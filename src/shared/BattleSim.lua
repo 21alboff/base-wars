@@ -28,7 +28,9 @@ function BattleSim.new(Config)
 		if ax >= Map.LaneEndX then
 			return off * Map.LaneEndScale
 		end
+		-- Плавный изгиб (та же формула, что в MapGeo.laneZ)
 		local t = (ax - Map.FlatHalf) / (Map.LaneEndX - Map.FlatHalf)
+		t = t * t * (3 - 2 * t)
 		return off * (1 - t * (1 - Map.LaneEndScale))
 	end
 
@@ -67,7 +69,8 @@ function BattleSim.new(Config)
 		return {
 			units = {},
 			buildings = {},
-			towers = { {}, {} }, -- towers[side][lane]
+			towers = { {}, {} }, -- towers[side][lane] = { внешняя, внутренняя }
+			gateOpen = { {}, {} }, -- gateOpen[side][lane]
 			gold = { 0, 0 },
 			carry = { 0, 0 },
 			bonus = { 0, 0 },
@@ -101,10 +104,15 @@ function BattleSim.new(Config)
 				return b
 			end
 			for lane = 1, 3 do
-				local x = baseX(side, Map.TowerX)
-				m.towers[side][lane] = add("Tower", x, Sim.laneZ(lane, x), lane)
+				-- Башни стоят по разные стороны дороги: внешняя с одной, внутренняя с другой
+				local out = (lane == 1) and -1 or 1
+				local xo = baseX(side, Map.OuterTowerX)
+				local xi = baseX(side, Map.InnerTowerX)
+				local outer = add("Tower", xo, Sim.laneZ(lane, xo) + out * Map.TowerSide, lane)
+				local inner = add("Tower", xi, Sim.laneZ(lane, xi) - out * Map.TowerSide, lane)
+				outer.slot, inner.slot = 1, 2
+				m.towers[side][lane] = { outer, inner }
 			end
-			add("Wall", baseX(side, Map.WallX), 0)
 			add("Barracks", baseX(side, Map.BarracksX), Map.BarracksZ)
 			m.citadel = m.citadel or {}
 			m.citadel[side] = add("Citadel", baseX(side, Map.CitadelX), 0)
@@ -114,7 +122,7 @@ function BattleSim.new(Config)
 	local function spawnUnit(m, side, class, rank, lane, x, z, isMilitia)
 		local cls = Config.Classes[class]
 		local rk = Config.Ranks[rank]
-		local scale = 1 + 0.25 * (rank - 1)
+		local scale = 1 + Config.RankScale * (rank - 1)
 		local u = newEntity(m, {
 			kind = "unit",
 			side = side,
@@ -153,9 +161,13 @@ function BattleSim.new(Config)
 			end
 			for _, group in ipairs({ { front, Map.SpawnFrontX }, { back, Map.SpawnBackX } }) do
 				local list, dist = group[1], group[2]
+				-- Шеренги по четыре, чтобы строй помещался на дороге
 				for i, it in ipairs(list) do
-					local z = Map.LaneOffset[lane] + (i - (#list + 1) / 2) * 3.5
-					spawnUnit(m, side, it.class, it.rank, lane, baseX(side, dist), z, false)
+					local row = math.floor((i - 1) / 4)
+					local inRow = math.min(4, #list - row * 4)
+					local col = (i - 1) % 4 + 1
+					local z = Map.LaneOffset[lane] + (col - (inRow + 1) / 2) * 3.6
+					spawnUnit(m, side, it.class, it.rank, lane, baseX(side, dist + row * 5), z, false)
 				end
 			end
 		end
@@ -185,8 +197,37 @@ function BattleSim.new(Config)
 			m.lostBuildings[e.side] += 1
 			if e.btype == "Citadel" then
 				m.winner = 3 - e.side
+			elseif e.btype == "Tower" and not Sim.towerAlive(m, e.side, e.lane) then
+				-- Обе башни линии пали: ворота открываются
+				m.gateOpen[e.side][e.lane] = true
+				if m.onGateOpen then
+					m.onGateOpen(e.side, e.lane)
+				end
 			end
 		end
+	end
+
+	-- Первая живая башня линии (сначала внешняя) или nil, если обе пали
+	function Sim.towerAlive(m, side, lane)
+		local pair = m.towers[side][lane]
+		if pair then
+			for _, t in ipairs(pair) do
+				if t.hp > 0 then
+					return t
+				end
+			end
+		end
+		return nil
+	end
+
+	-- Доля оставшейся прочности башен линии, от 0 до 1
+	function Sim.towerFraction(m, side, lane)
+		local hp, maxHp = 0, 0
+		for _, t in ipairs(m.towers[side][lane]) do
+			hp += math.max(t.hp, 0)
+			maxHp += t.maxHp
+		end
+		return hp / maxHp
 	end
 
 	local function lastStand(m, citadel)
@@ -234,8 +275,8 @@ function BattleSim.new(Config)
 		end
 	end
 
-	-- Цель юнита: враги на своей линии или любые враги рядом; затем башня своей линии;
-	-- затем стена и казарма; затем Цитадель.
+	-- Цель юнита: враги на своей линии или любые враги рядом; затем башни своей линии (внешняя, внутренняя);
+	-- затем казарма; затем Цитадель.
 	local function pickTarget(m, u)
 		local enemySide = 3 - u.side
 		local best, bestD = nil, math.huge
@@ -258,8 +299,8 @@ function BattleSim.new(Config)
 			return best
 		end
 
-		local tower = m.towers[enemySide][u.lane]
-		if tower and tower.hp > 0 then
+		local tower = Sim.towerAlive(m, enemySide, u.lane)
+		if tower then
 			return tower
 		end
 		for layer = 2, 3 do
@@ -304,7 +345,11 @@ function BattleSim.new(Config)
 
 	-- Один шаг боя. Возвращает true, когда бой закончен (кто-то победил или армий не осталось).
 	function Sim.step(m, dt)
-		for _, u in ipairs(m.units) do
+		-- Порядок обхода меняется каждый шаг, чтобы ни одна сторона не била первой всегда
+		m.tick = (m.tick or 0) + 1
+		local n = #m.units
+		for k = 1, n do
+			local u = m.units[(m.tick % 2 == 0) and k or (n + 1 - k)]
 			if u.hp > 0 then
 				u.cd -= dt
 				local t = pickTarget(m, u)
@@ -336,6 +381,33 @@ function BattleSim.new(Config)
 							m.onShot(u, t)
 						end
 						applyDamage(m, u, t)
+					end
+				end
+			end
+		end
+
+		-- Свои юниты не стоят друг в друге: мягко расталкиваем тех, кто сошёлся в одну точку
+		local push = Config.SeparationSpeed * dt
+		for i = 1, #m.units do
+			local a = m.units[i]
+			if a.hp > 0 then
+				for j = i + 1, #m.units do
+					local b = m.units[j]
+					if b.hp > 0 and b.side == a.side then
+						local need = (a.size[1] + b.size[1]) * 0.5
+						local dx, dz = b.x - a.x, b.z - a.z
+						local d = math.sqrt(dx * dx + dz * dz)
+						if d < need then
+							if d < 0.01 then
+								-- точно в одной точке: разводим поперёк направления взгляда
+								dx, dz, d = -a.fz, a.fx, 1
+							end
+							local s = math.min(push, (need - d) * 0.5) / d
+							a.x -= dx * s
+							a.z -= dz * s
+							b.x += dx * s
+							b.z += dz * s
+						end
 					end
 				end
 			end
@@ -489,13 +561,13 @@ function BattleSim.new(Config)
 		local w = {}
 		for lane = 1, 3 do
 			local v = 0.5 + math.random() * 2
-			local et, mt = m.towers[enemy][lane], m.towers[side][lane]
-			if et.hp <= 0 then
+			local et, mt = Sim.towerFraction(m, enemy, lane), Sim.towerFraction(m, side, lane)
+			if et <= 0 then
 				v += 1
-			elseif et.hp < et.maxHp * 0.5 then
+			elseif et < 0.5 then
 				v += 1.5
 			end
-			if mt.hp > 0 and mt.hp < mt.maxHp * 0.5 then
+			if mt > 0 and mt < 0.5 then
 				v += 1
 			end
 			w[lane] = v

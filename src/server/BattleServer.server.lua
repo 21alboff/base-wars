@@ -1,5 +1,5 @@
 -- Script "BattleServer" -> ServerScriptService
--- Прототип боя «база на базу»: игрок против бота, до 7 ходов, карта с тремя линиями.
+-- Бой «база на базу»: до 7 ходов, карта с тремя линиями, по две башни и ворота на линию.
 -- Вся логика боя лежит в Shared.BattleSim, здесь только графика, ходы и связь с клиентом.
 -- Один игрок играет против бота, два игрока — друг против друга. Арена одна на сервер.
 
@@ -32,16 +32,24 @@ local DraftEvent = makeRemote("Draft") -- клиент -> сервер: арми
 local NewMatchEvent = makeRemote("NewMatch") -- клиент -> сервер: начать матч
 
 ------------------------------------------------------------------
--- Арена
+-- Мир и арена
 ------------------------------------------------------------------
-local GROUND_Y = 1 -- верх площадки
+local Geo = Visuals.Geo
 local SIDE_COLORS = Visuals.TeamColors
 local SIM_DT = 0.1
 local MOVE_TWEEN = TweenInfo.new(SIM_DT, Enum.EasingStyle.Linear)
+local GATE_TWEEN = TweenInfo.new(3.5, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut)
 
-local arena = nil
-local commandSpawns = {} -- где появляется игрок каждой стороны в начале хода
+local arena = nil -- всё, что живёт один матч: постройки боя, створки ворот, юниты
+local gates = { {}, {} }
 local currentMatch = nil
+
+-- Мир (рельеф, природа, замки) строится один раз при запуске сервера
+local worldReady = false
+task.spawn(function()
+	Visuals.buildWorld()
+	worldReady = true
+end)
 
 local function resetArena()
 	if arena then
@@ -50,11 +58,7 @@ local function resetArena()
 	arena = Instance.new("Folder")
 	arena.Name = "Arena"
 	arena.Parent = workspace
-	Visuals.applyLighting()
-	Visuals.buildScenery(arena, Sim.laneZ, GROUND_Y)
-	for side = 1, 2 do
-		commandSpawns[side] = Visuals.buildCommandPost(arena, side, GROUND_Y)
-	end
+	gates = Visuals.buildGates(arena)
 end
 
 ------------------------------------------------------------------
@@ -65,6 +69,7 @@ local function makeHealthBar(part, height, labelText)
 	gui.Size = UDim2.fromOffset(70, 22)
 	gui.StudsOffset = Vector3.new(0, height, 0)
 	gui.AlwaysOnTop = true
+	gui.MaxDistance = 260
 	gui.Parent = part
 
 	local label = Instance.new("TextLabel")
@@ -94,20 +99,22 @@ local function makeHealthBar(part, height, labelText)
 end
 
 local function partCFrame(e)
-	local y = GROUND_Y + e.size[2] / 2
-	local pos = Vector3.new(e.x, y, e.z)
-	if e.kind == "unit" then
-		return CFrame.lookAt(pos, pos + Vector3.new(e.fx, 0, e.fz))
+	local y = Geo.walkHeight(e.x, e.z) + e.size[2] / 2
+	if e.moving then
+		y += math.abs(math.sin(os.clock() * 9 + e.phase)) * 0.22 -- лёгкое покачивание на ходу
 	end
-	return CFrame.new(pos)
+	local pos = Vector3.new(e.x, y, e.z)
+	return CFrame.lookAt(pos, pos + Vector3.new(e.fx, 0, e.fz))
 end
 
 local function onSpawn(e)
 	local labelText
 	if e.kind == "building" then
-		e.part, e.model = Visuals.buildBuilding(e, GROUND_Y, arena)
+		e.part, e.model = Visuals.buildBuilding(e, arena)
 		labelText = e.name
 	else
+		e.phase = math.random() * 6
+		e.lastX, e.lastZ = e.x, e.z
 		e.part, e.model = Visuals.buildUnit(e, partCFrame(e), arena)
 		labelText = Config.Classes[e.class].short .. " " .. Config.Ranks[e.rank].roman
 		if e.isMilitia then
@@ -123,28 +130,53 @@ local function onKill(e)
 		e.model = nil
 		e.part = nil
 	end
+	-- На месте башни или казармы остаются руины
+	if e.kind == "building" and e.btype ~= "Citadel" and arena then
+		Visuals.buildRubble(e, arena)
+	end
 end
 
+-- Обе башни линии пали: створка ворот этой линии уходит вверх
+local function onGateOpen(side, lane)
+	local gate = gates[side] and gates[side][lane]
+	if gate and gate.root and gate.root.Parent then
+		TweenService:Create(gate.root, GATE_TWEEN, { CFrame = gate.open }):Play()
+	end
+end
+
+-- Выстрел: стрела летит от стрелка к цели, осадные и башни бросают ядро
 local function onShot(a, b)
 	if not (a.part and b.part) then
 		return
 	end
-	local p1 = a.part.Position
+	local p1 = a.part.Position + Vector3.new(0, a.size[2] * 0.25, 0)
 	local p2 = b.part.Position
-	local len = (p2 - p1).Magnitude
-	if len < 0.1 then
+	local dist = (p2 - p1).Magnitude
+	if dist < 0.5 then
 		return
 	end
-	local beam = Instance.new("Part")
-	beam.Anchored = true
-	beam.CanCollide = false
-	beam.CanQuery = false
-	beam.Material = Enum.Material.Neon
-	beam.Color = SIDE_COLORS[a.side]
-	beam.Size = Vector3.new(0.2, 0.2, len)
-	beam.CFrame = CFrame.lookAt(p1, p2) * CFrame.new(0, 0, -len / 2)
-	beam.Parent = arena
-	Debris:AddItem(beam, 0.12)
+	local shot = Instance.new("Part")
+	shot.Anchored = true
+	shot.CanCollide = false
+	shot.CanQuery = false
+	shot.CanTouch = false
+	shot.CastShadow = false
+	local heavy = a.kind == "building" or a.class == "Siege"
+	if heavy then
+		shot.Shape = Enum.PartType.Ball
+		shot.Size = Vector3.new(1.3, 1.3, 1.3)
+		shot.Material = Enum.Material.Slate
+		shot.Color = Color3.fromRGB(70, 70, 74)
+	else
+		shot.Size = Vector3.new(0.14, 0.14, 2.6)
+		shot.Material = Enum.Material.Wood
+		shot.Color = Color3.fromRGB(150, 120, 80)
+	end
+	shot.CFrame = CFrame.lookAt(p1, p2)
+	shot.Parent = arena
+	local flight = math.clamp(dist / 110, 0.12, 0.45)
+	TweenService:Create(shot, TweenInfo.new(flight, Enum.EasingStyle.Linear), { CFrame = CFrame.lookAt(p2, p2 + (p2 - p1)) }):Play()
+	Debris:AddItem(shot, flight + 0.03)
 end
 
 local function onLastStand(citadel)
@@ -160,7 +192,7 @@ local function onLastStand(citadel)
 	fx.Color = Color3.fromRGB(255, 220, 90)
 	fx.Transparency = 0.6
 	fx.Size = Vector3.new(1, 1, 1) * Config.LastStandRadius * 2
-	fx.Position = citadel.part.Position
+	fx.Position = citadel.part.Position - Vector3.new(0, citadel.size[2] / 2, 0)
 	fx.Parent = arena
 	Debris:AddItem(fx, 0.4)
 end
@@ -168,6 +200,8 @@ end
 local function syncVisuals(m)
 	for _, u in ipairs(m.units) do
 		if u.hp > 0 and u.part then
+			u.moving = math.abs(u.x - u.lastX) + math.abs(u.z - u.lastZ) > 0.01
+			u.lastX, u.lastZ = u.x, u.z
 			-- Плавно доводим модель до новой точки за один шаг симуляции
 			TweenService:Create(u.part, MOVE_TWEEN, { CFrame = partCFrame(u) }):Play()
 		end
@@ -187,8 +221,7 @@ end
 local function towerState(m, side)
 	local t = {}
 	for lane = 1, 3 do
-		local b = m.towers[side][lane]
-		t[lane] = math.max(b.hp, 0) / b.maxHp
+		t[lane] = Sim.towerFraction(m, side, lane)
 	end
 	return t
 end
@@ -237,13 +270,28 @@ local function setMessage(m, text)
 	m.messages = { text, text }
 end
 
--- В начале хода каждый игрок появляется на командной площадке своей базы, у стола с картой.
-local function teleportToPosts(m)
+-- В начале хода каждый игрок появляется на крыше своей Цитадели, у стола с картой.
+local function teleportToRoof(m, side)
+	local player = m.players[side]
+	local character = player and player.Character
+	if character and character.PrimaryPart then
+		character:PivotTo(Visuals.roofSpawn(side))
+	end
+end
+
+-- Пока игрок не подтвердил армию, с крыши уйти нельзя. Основной барьер держит клиент,
+-- а сервер подстраховывает: если игрок всё же оказался за краем, возвращает его к столу.
+local function leashToRoof(m)
 	for side = 1, 2 do
 		local player = m.players[side]
 		local character = player and player.Character
-		if character and character.PrimaryPart and commandSpawns[side] then
-			character:PivotTo(commandSpawns[side])
+		local rootPart = character and character.PrimaryPart
+		if rootPart and not m.drafts[side] then
+			local center, half = Visuals.roofBounds(side)
+			local d = rootPart.Position - center
+			if math.abs(d.X) > half + 2 or math.abs(d.Z) > half + 2 or d.Y < -4 then
+				character:PivotTo(Visuals.roofSpawn(side))
+			end
 		end
 	end
 end
@@ -308,12 +356,16 @@ local function runMatch(starter)
 	end
 	m.drafts = {}
 	m.phase = "prep"
-	setMessage(m, "Соберите армию за столом с картой.")
+	setMessage(m, "Вы на крыше Цитадели. Соберите армию за столом с картой.")
 	m.onSpawn = onSpawn
 	m.onKill = onKill
 	m.onShot = onShot
 	m.onLastStand = onLastStand
+	m.onGateOpen = onGateOpen
 	currentMatch = m
+	while not worldReady do
+		task.wait(0.2)
+	end
 	resetArena()
 	Sim.buildBases(m)
 
@@ -327,9 +379,12 @@ local function runMatch(starter)
 		m.phase = "prep"
 		m.drafts = {}
 		m.deadline = os.clock() + Config.PrepTime
-		teleportToPosts(m)
+		for side = 1, 2 do
+			teleportToRoof(m, side)
+		end
 		sendState(m)
 		while not allReady(m) and os.clock() < m.deadline and not m.aborted do
+			leashToRoof(m)
 			task.wait(0.2)
 		end
 		if m.aborted then
@@ -350,7 +405,7 @@ local function runMatch(starter)
 
 		-- Бой: игроки свободно ходят по карте и смотрят
 		m.phase = "battle"
-		setMessage(m, "Ход " .. turn .. ": бой! Можно спуститься и смотреть вблизи.")
+		setMessage(m, "Ход " .. turn .. ": бой! Можно спрыгнуть с крыши и смотреть вблизи.")
 		sendState(m)
 		runBattle(m, armies)
 		if m.aborted or m.winner then

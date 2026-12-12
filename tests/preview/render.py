@@ -1,0 +1,280 @@
+"""Рисует сцену, собранную заглушкой Roblox API, в PNG. Простой растеризатор с буфером глубины.
+
+Запуск:  python3 tests/preview/render.py <сценарий> <папка для картинок>
+Сценарии описаны в tests/preview/driver.luau. Нужны luau (в PATH или LUAU=...), numpy и Pillow.
+"""
+import math, os, re, subprocess, sys
+import numpy as np
+from PIL import Image
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+LUAU = os.environ.get("LUAU", "luau")
+
+MODULES = {
+    "Config": "src/shared/Config.lua",
+    "BattleSim": "src/shared/BattleSim.lua",
+    "MapGeo": "src/shared/MapGeo.lua",
+    "Visuals": "src/server/Visuals/init.lua",
+}
+for f in sorted(os.listdir(os.path.join(ROOT, "src/server/Visuals"))) if os.path.isdir(os.path.join(ROOT, "src/server/Visuals")) else []:
+    if f.endswith(".lua") and f != "init.lua":
+        MODULES[f[:-4]] = "src/server/Visuals/" + f
+
+REQ = re.compile(r"require\(((?:[^()]|\([^()]*\))*)\)")
+
+
+def bundle(scenario):
+    parts = [open(os.path.join(ROOT, "tests/preview/shim.luau"), encoding="utf8").read()]
+    parts.append("local __MODULES, __CACHE = {}, {}\nlocal function __req(n)\n\tif __CACHE[n] == nil then\n\t\tassert(__MODULES[n], 'нет модуля ' .. n)\n\t\t__CACHE[n] = __MODULES[n]()\n\tend\n\treturn __CACHE[n]\nend\n")
+
+    def fix(src):
+        def sub(m):
+            expr = m.group(1)
+            names = re.findall(r'"([A-Za-z_]\w*)"', expr) or re.findall(r"\.([A-Za-z_]\w*)", expr)
+            return '__req("%s")' % names[-1]
+        return REQ.sub(sub, src)
+
+    for name, path in MODULES.items():
+        src = fix(open(os.path.join(ROOT, path), encoding="utf8").read())
+        parts.append("__MODULES[%r] = function()\nlocal script = {}\n%s\nend\n" % (name, src))
+    drv = fix(open(os.path.join(ROOT, "tests/preview/driver.luau"), encoding="utf8").read())
+    parts.append("local SCENARIO = %r\n%s\n" % (scenario, drv))
+    out = os.path.join(ROOT, "tests/preview/_bundle.luau")
+    open(out, "w", encoding="utf8").write("\n".join(parts))
+    return out
+
+
+TERRAIN_COLORS = {
+    "Grass": (0.36, 0.52, 0.22), "LeafyGrass": (0.30, 0.46, 0.20), "Ground": (0.45, 0.36, 0.25), "Mud": (0.33, 0.26, 0.19),
+    "Sand": (0.76, 0.70, 0.52), "Rock": (0.45, 0.45, 0.44), "Slate": (0.36, 0.37, 0.39), "Snow": (0.93, 0.94, 0.96),
+    "Cobblestone": (0.52, 0.50, 0.46), "Pavement": (0.58, 0.57, 0.54), "Water": (0.20, 0.42, 0.55), "Limestone": (0.72, 0.69, 0.60),
+    "Basalt": (0.25, 0.25, 0.27), "Sandstone": (0.70, 0.60, 0.42),
+}
+
+
+def load(scenario):
+    b = bundle(scenario)
+    res = subprocess.run([LUAU, b], capture_output=True, text=True, cwd=os.path.dirname(b))
+    if res.returncode != 0 or "|" not in res.stdout:
+        sys.stderr.write(res.stdout[-3000:] + res.stderr[-3000:])
+        raise SystemExit("сборка сцены не удалась")
+    parts, terrain, info = [], [], []
+    for line in res.stdout.splitlines():
+        f = line.split("|")
+        if f[0] not in ("P", "T"):
+            info.append(line)
+            continue
+        size = np.array(list(map(float, f[3].split(","))))
+        pos = np.array(list(map(float, f[4].split(","))))
+        rot = np.array(list(map(float, f[5].split(",")))).reshape(3, 3)
+        colr = tuple(map(float, f[6].split(",")))
+        rec = dict(cls=f[1], shape=f[2], size=size, pos=pos, rot=rot, color=colr, transp=float(f[7]), mat=f[8])
+        (parts if f[0] == "P" else terrain).append(rec)
+    return parts, terrain, info
+
+
+UNIT_BOX = np.array([[x, y, z] for x in (-.5, .5) for y in (-.5, .5) for z in (-.5, .5)])
+BOX_FACES = [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)]
+
+
+def prism(n):
+    # цилиндр Roblox: ось вдоль X
+    v, tris = [], []
+    for i in range(n):
+        a = 2 * math.pi * i / n
+        v.append((-.5, .5 * math.cos(a), .5 * math.sin(a)))
+        v.append((.5, .5 * math.cos(a), .5 * math.sin(a)))
+    v.append((-.5, 0, 0)); v.append((.5, 0, 0))
+    for i in range(n):
+        j = (i + 1) % n
+        tris += [(2 * i, 2 * j, 2 * j + 1), (2 * i, 2 * j + 1, 2 * i + 1), (2 * n, 2 * j, 2 * i), (2 * n + 1, 2 * i + 1, 2 * j + 1)]
+    return np.array(v), tris
+
+
+def sphere(seg, rings):
+    v, tris = [(0, .5, 0)], []
+    for r in range(1, rings):
+        ph = math.pi * r / rings
+        for s in range(seg):
+            th = 2 * math.pi * s / seg
+            v.append((.5 * math.sin(ph) * math.cos(th), .5 * math.cos(ph), .5 * math.sin(ph) * math.sin(th)))
+    v.append((0, -.5, 0))
+    last = len(v) - 1
+    for s in range(seg):
+        t = (s + 1) % seg
+        tris.append((0, 1 + t, 1 + s))
+        tris.append((last, last - seg + s, last - seg + t))
+    for r in range(rings - 2):
+        for s in range(seg):
+            t = (s + 1) % seg
+            a, b, c, d = 1 + r * seg + s, 1 + r * seg + t, 1 + (r + 1) * seg + s, 1 + (r + 1) * seg + t
+            tris += [(a, b, d), (a, d, c)]
+    return np.array(v), tris
+
+
+PRISM = {n: prism(n) for n in (6, 12)}
+SPHERE = {k: sphere(*k) for k in ((6, 4), (10, 6))}
+
+
+def build_mesh(parts, terrain):
+    V, T, Cc = [], [], []
+
+    def add(verts, tris, color):
+        base = sum(len(v) for v in V)
+        V.append(verts)
+        T.append(np.array(tris) + base)
+        Cc.append(np.tile(np.array(color), (len(tris), 1)))
+
+    for p in parts:
+        if p["transp"] >= 0.85:
+            continue
+        s = p["size"]
+        if p["shape"] == "Ball":
+            lv, tris = SPHERE[(10, 6) if s[0] > 2.5 else (6, 4)]
+            lv = lv * min(s)
+        elif p["shape"] == "Cylinder":
+            lv, tris = PRISM[12 if max(s[1], s[2]) > 1.2 else 6]
+            lv = lv * np.array([s[0], min(s[1], s[2]), min(s[1], s[2])])
+        else:
+            lv = UNIT_BOX * s
+            tris = []
+            for a, b, c, d in BOX_FACES:
+                tris += [(a, b, c), (a, c, d)]
+        add(lv @ p["rot"].T + p["pos"], tris, p["color"])
+
+    # рельеф: по столбикам строим сетку высот
+    cols, water = {}, []
+    for t in terrain:
+        s, c = t["size"], t["pos"]
+        if t["mat"] == "Water":
+            water.append(t)
+            continue
+        if t["shape"] != "B" or abs(s[0] - s[2]) > 0.01 or s[0] > 8:
+            lv = UNIT_BOX * s
+            tris = []
+            for a, b, cc, d in BOX_FACES:
+                tris += [(a, b, cc), (a, cc, d)]
+            add(lv @ t["rot"].T + c, tris, TERRAIN_COLORS.get(t["mat"], (.5, .5, .5)))
+            continue
+        cols[(round(c[0], 2), round(c[2], 2))] = (c[1] + s[1] / 2, t["mat"], s[0])
+    if cols:
+        step = next(iter(cols.values()))[2]
+        verts, tris, colors, idx = [], [], [], {}
+        for (x, z), (h, m, _) in cols.items():
+            idx[(x, z)] = len(verts)
+            verts.append((x, h, z))
+        for (x, z), (h, m, _) in cols.items():
+            a = idx[(x, z)]
+            b = idx.get((round(x + step, 2), z)); c = idx.get((x, round(z + step, 2))); d = idx.get((round(x + step, 2), round(z + step, 2)))
+            if b is not None and c is not None and d is not None:
+                tris += [(a, c, d), (a, d, b)]
+                colors += [TERRAIN_COLORS.get(m, (.5, .5, .5))] * 2
+        base = sum(len(v) for v in V)
+        V.append(np.array(verts)); T.append(np.array(tris) + base); Cc.append(np.array(colors))
+    for t in water:
+        s, c = t["size"], t["pos"]
+        y = c[1] + s[1] / 2
+        # дробим воду на клетки, чтобы большие треугольники не отбрасывались целиком у камеры
+        xs = np.arange(c[0] - s[0] / 2, c[0] + s[0] / 2 + 0.01, 8.0)
+        zs = np.arange(c[2] - s[2] / 2, c[2] + s[2] / 2 + 0.01, 8.0)
+        verts = np.array([(x, y, z) for x in xs for z in zs])
+        nzs = len(zs)
+        tris = []
+        for i in range(len(xs) - 1):
+            for j in range(nzs - 1):
+                a0 = i * nzs + j
+                tris += [(a0, a0 + nzs + 1, a0 + nzs), (a0, a0 + 1, a0 + nzs + 1)]
+        add(verts, tris, TERRAIN_COLORS["Water"])
+    return np.vstack(V), np.vstack(T), np.vstack(Cc)
+
+
+def render(mesh, eye, target, path, fov=55, W=1500, H=950):
+    V, T, Cc = mesh
+    eye, target = np.array(eye, float), np.array(target, float)
+    f = target - eye; f /= np.linalg.norm(f)
+    r = np.cross(f, [0, 1, 0]); r /= np.linalg.norm(r)
+    u = np.cross(r, f)
+    rel = V - eye
+    cx, cy, cz = rel @ r, rel @ u, rel @ f
+    k = (H / 2) / math.tan(math.radians(fov) / 2)
+    ok = cz > 1.0
+    czs = np.where(ok, cz, 1.0)
+    sx = W / 2 + cx / czs * k
+    sy = H / 2 - cy / czs * k
+
+    a, b, c = V[T[:, 0]], V[T[:, 1]], V[T[:, 2]]
+    n = np.cross(b - a, c - a)
+    ln = np.linalg.norm(n, axis=1); ln[ln == 0] = 1
+    n /= ln[:, None]
+    # нормаль к камере (двусторонняя закраска)
+    facing = np.einsum("ij,ij->i", n, a - eye)
+    n[facing > 0] *= -1
+    sun = np.array([0.45, 0.8, 0.35]); sun /= np.linalg.norm(sun)
+    light = 0.45 + 0.6 * np.clip(n @ sun, 0, 1)
+    col = np.clip(Cc * light[:, None], 0, 1)
+
+    tri_ok = ok[T].all(axis=1)
+    X, Y, Z = sx[T], sy[T], cz[T]
+    minx = np.floor(X.min(axis=1)).astype(int); maxx = np.ceil(X.max(axis=1)).astype(int)
+    miny = np.floor(Y.min(axis=1)).astype(int); maxy = np.ceil(Y.max(axis=1)).astype(int)
+    tri_ok &= (maxx >= 0) & (minx < W) & (maxy >= 0) & (miny < H)
+
+    img = np.zeros((H, W, 3), np.float32)
+    img[:] = (0.62, 0.76, 0.90)
+    zbuf = np.full((H, W), np.inf, np.float32)
+    for i in np.nonzero(tri_ok)[0]:
+        x0, x1 = max(minx[i], 0), min(maxx[i], W - 1)
+        y0, y1 = max(miny[i], 0), min(maxy[i], H - 1)
+        if x1 < x0 or y1 < y0:
+            continue
+        ax, ay, bx, by, cx_, cy_ = X[i, 0], Y[i, 0], X[i, 1], Y[i, 1], X[i, 2], Y[i, 2]
+        den = (by - cy_) * (ax - cx_) + (cx_ - bx) * (ay - cy_)
+        if abs(den) < 1e-9:
+            continue
+        xs = np.arange(x0, x1 + 1) + 0.5
+        ys = np.arange(y0, y1 + 1) + 0.5
+        gx, gy = np.meshgrid(xs, ys)
+        w0 = ((by - cy_) * (gx - cx_) + (cx_ - bx) * (gy - cy_)) / den
+        w1 = ((cy_ - ay) * (gx - cx_) + (ax - cx_) * (gy - cy_)) / den
+        w2 = 1 - w0 - w1
+        inside = (w0 >= -1e-4) & (w1 >= -1e-4) & (w2 >= -1e-4)
+        if not inside.any():
+            continue
+        z = w0 * Z[i, 0] + w1 * Z[i, 1] + w2 * Z[i, 2]
+        zb = zbuf[y0:y1 + 1, x0:x1 + 1]
+        m = inside & (z < zb)
+        zb[m] = z[m]
+        img[y0:y1 + 1, x0:x1 + 1][m] = col[i]
+    # лёгкая дымка вдали
+    fog = np.clip((zbuf - 150) / 900, 0, 0.45)
+    fog[~np.isfinite(zbuf)] = 0
+    img = img * (1 - fog[..., None]) + np.array([0.70, 0.80, 0.90]) * fog[..., None]
+    Image.fromarray((img * 255).astype(np.uint8)).save(path)
+
+
+VIEWS = {
+    "world": [("overview", (0, 330, 330), (0, 0, 20)), ("river", (-60, 40, 10), (5, -2, 45)), ("lane", (-78, 14, -80), (0, 4, -80)), ("hills", (-110, 60, 110), (-20, 5, 20)), ("bridge", (-34, 12, 22), (4, 2, 0)), ("rally", (-96, 12, -64), (-60, 6, -80))],
+    "castle": [("front", (-70, 70, 60), (-160, 18, 0)), ("yard", (-150, 75, -110), (-165, 12, 0)), ("roof", (-212, 78, 26), (-166, 50, 0)),
+               ("gate", (-104, 20, 20), (-134, 16, 0)), ("tower", (-70, 26, -110), (-92, 18, -92))],
+    "units": [("lineup", (0, 12, 44), (0, 3.5, 0)), ("spear", (-27, 5.5, 13), (-26, 3, 0)), ("cavalry", (-9, 6.5, 15), (-8, 3.6, 0)),
+              ("archer", (9, 5.5, 13), (10, 3, 0)), ("siege", (29, 7, 17), (28, 3.2, 0))],
+    "battle": [("siege", (-66, 20, 96), (-94, 8, 68)), ("archers", (36, 14, 16), (60, 7, 2)), ("wide", (-30, 80, 150), (-80, 5, 60))],
+    "nature": [("forest", (0, 14, 40), (0, 6, 0)), ("props", (0, 10, 24), (0, 2, 0))],
+}
+
+if __name__ == "__main__":
+    scenario = sys.argv[1]
+    outdir = sys.argv[2] if len(sys.argv) > 2 else os.path.join(ROOT, "tests/preview/out")
+    only = sys.argv[3] if len(sys.argv) > 3 else None
+    os.makedirs(outdir, exist_ok=True)
+    parts, terrain, info = load(scenario)
+    print("\n".join(info))
+    print("деталей: %d, заливок рельефа: %d" % (len(parts), len(terrain)))
+    mesh = build_mesh(parts, terrain)
+    print("треугольников: %d" % len(mesh[1]))
+    for name, eye, target in VIEWS[scenario]:
+        if only and name != only:
+            continue
+        p = os.path.join(outdir, "%s_%s.png" % (scenario, name))
+        render(mesh, eye, target, p)
+        print("нарисовано", p)

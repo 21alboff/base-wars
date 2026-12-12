@@ -64,8 +64,10 @@ for i = 1, N do
 	end
 	for side = 1, 2 do
 		for lane = 1, 3 do
-			if m.towers[side][lane].hp <= 0 then
-				towersLost[side] += 1
+			for _, t in ipairs(m.towers[side][lane]) do
+				if t.hp <= 0 then
+					towersLost[side] += 1
+				end
 			end
 		end
 	end

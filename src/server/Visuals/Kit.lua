@@ -1,0 +1,195 @@
+-- ModuleScript "Kit" -> Visuals
+-- Общие инструменты сборки моделей: палитра, материалы и «кисти» для деталей.
+-- Все модели игры собраны из обычных деталей Roblox со встроенными материалами, без внешних ассетов.
+
+local Kit = {}
+
+local M = Enum.Material
+
+-- Новые материалы есть не во всех версиях движка, поэтому берём их с запасным вариантом.
+local function mat(name, fallback)
+	local ok, value = pcall(function()
+		return (Enum.Material :: any)[name]
+	end)
+	if ok and value then
+		return value
+	end
+	return fallback
+end
+
+Kit.Mat = {
+	Stone = M.Cobblestone,
+	Brick = M.Brick,
+	Slate = M.Slate,
+	Rock = mat("Rock", M.Slate),
+	Basalt = mat("Basalt", M.Slate),
+	Limestone = mat("Limestone", M.Concrete),
+	Pavement = mat("Pavement", M.Concrete),
+	Concrete = M.Concrete,
+	Marble = M.Marble,
+	Wood = M.Wood,
+	Planks = M.WoodPlanks,
+	Metal = M.Metal,
+	Rust = M.CorrodedMetal,
+	Fabric = M.Fabric,
+	Leather = mat("Leather", M.Fabric),
+	Plaster = mat("Plaster", M.Concrete),
+	RoofTiles = mat("ClayRoofTiles", M.Slate),
+	Shingles = mat("RoofShingles", M.Slate),
+	Leaf = mat("LeafyGrass", M.Grass),
+	Grass = M.Grass,
+	Sand = M.Sand,
+	Ground = mat("Ground", M.Sand),
+	Mud = mat("Mud", M.Sand),
+	Neon = M.Neon,
+	Smooth = M.SmoothPlastic,
+	Glass = M.Glass,
+}
+
+local function rgb(r, g, b)
+	return Color3.fromRGB(r, g, b)
+end
+
+Kit.Team = { rgb(44, 86, 178), rgb(176, 44, 40) }
+Kit.TeamLight = { rgb(120, 160, 235), rgb(235, 130, 110) }
+Kit.TeamDark = { rgb(24, 44, 96), rgb(96, 22, 22) }
+
+Kit.C = {
+	stone = rgb(150, 146, 136),
+	stoneLight = rgb(176, 171, 158),
+	stoneDark = rgb(104, 102, 98),
+	stoneWarm = rgb(165, 152, 128),
+	mortar = rgb(88, 84, 78),
+	moss = rgb(74, 104, 52),
+	wood = rgb(124, 88, 54),
+	woodLight = rgb(160, 122, 80),
+	woodDark = rgb(74, 50, 32),
+	bark = rgb(84, 62, 44),
+	barkDark = rgb(58, 44, 34),
+	birch = rgb(222, 218, 204),
+	plaster = rgb(214, 202, 172),
+	thatch = rgb(184, 156, 86),
+	roof = rgb(120, 62, 44),
+	roofDark = rgb(70, 60, 62),
+	iron = rgb(70, 72, 78),
+	steel = rgb(170, 176, 186),
+	steelDark = rgb(112, 116, 126),
+	gold = rgb(214, 172, 62),
+	brass = rgb(168, 132, 58),
+	leather = rgb(108, 72, 44),
+	leatherDark = rgb(66, 44, 30),
+	cloth = rgb(196, 186, 160),
+	clothDark = rgb(90, 84, 76),
+	skin = rgb(226, 182, 142),
+	hair = rgb(70, 48, 30),
+	horse = rgb(118, 80, 48),
+	horseDark = rgb(52, 36, 26),
+	horseGrey = rgb(150, 146, 140),
+	rope = rgb(170, 146, 100),
+	hay = rgb(206, 176, 92),
+	fire = rgb(255, 170, 60),
+	glow = rgb(255, 214, 130),
+	dark = rgb(34, 32, 36),
+	white = rgb(240, 238, 232),
+	water = rgb(60, 110, 124),
+}
+
+-- Чуть сдвигает цвет, чтобы одинаковые детали не выглядели штампованными
+function Kit.vary(color, rng, amount)
+	local t = rng:NextNumber(-amount, amount)
+	if t >= 0 then
+		return color:Lerp(Color3.new(1, 1, 1), t)
+	end
+	return color:Lerp(Color3.new(0, 0, 0), -t)
+end
+
+local function newPart(parent, size, cf, color, material, shape)
+	local p = Instance.new("Part")
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	if shape then
+		p.Shape = shape
+	end
+	p.Size = size
+	p.CFrame = cf
+	p.Color = color
+	p.Material = material or M.SmoothPlastic
+	p.Parent = parent
+	return p
+end
+Kit.newPart = newPart
+
+-- Набор «кистей». origin — точка на земле под центром модели, перед модели смотрит в -Z, y считается от земли.
+-- Углы поворота задаются в градусах. Если передан root, детали привариваются к нему и двигаются вместе.
+function Kit.new(parent, origin, scale, root)
+	scale = scale or 1
+	local k = {}
+	k.origin = origin
+	k.scale = scale
+	k.parent = parent
+
+	local function finish(p)
+		if root then
+			p.Anchored = false
+			p.Massless = true
+			local w = Instance.new("WeldConstraint")
+			w.Part0 = root
+			w.Part1 = p
+			w.Parent = p
+		end
+		return p
+	end
+
+	local function at(x, y, z, rx, ry, rz)
+		local cf = origin * CFrame.new(x * scale, y * scale, z * scale)
+		if rx or ry or rz then
+			cf = cf * CFrame.Angles(math.rad(rx or 0), math.rad(ry or 0), math.rad(rz or 0))
+		end
+		return cf
+	end
+
+	function k.box(sx, sy, sz, x, y, z, color, material, rx, ry, rz)
+		return finish(newPart(parent, Vector3.new(sx, sy, sz) * scale, at(x, y, z, rx, ry, rz), color, material))
+	end
+
+	-- Цилиндр: диаметр d, длина len. Без поворота стоит вертикально; rx = 90 кладёт его вдоль «вперёд-назад»,
+	-- rz = 90 — вдоль «влево-вправо».
+	function k.tube(d, len, x, y, z, color, material, rx, ry, rz)
+		local cf = at(x, y, z, rx, ry, rz) * CFrame.Angles(0, 0, math.rad(90))
+		return finish(newPart(parent, Vector3.new(len, d, d) * scale, cf, color, material, Enum.PartType.Cylinder))
+	end
+
+	function k.ball(d, x, y, z, color, material)
+		return finish(newPart(parent, Vector3.new(d, d, d) * scale, at(x, y, z), color, material, Enum.PartType.Ball))
+	end
+
+	-- Вложенный набор со сдвигом и поворотом: удобно для повторяющихся узлов
+	function k.sub(x, y, z, rx, ry, rz, subScale)
+		return Kit.new(parent, at(x, y, z, rx, ry, rz), scale * (subScale or 1), root)
+	end
+
+	-- Мировая точка по локальным координатам
+	function k.point(x, y, z)
+		return (origin * CFrame.new(x * scale, y * scale, z * scale)).Position
+	end
+
+	return k
+end
+
+-- Детали, по которым можно ходить и сквозь которые нельзя пройти
+function Kit.solid(part)
+	part.CanCollide = true
+	return part
+end
+
+-- Мелочь не отбрасывает тень: так дешевле для движка
+function Kit.noShadow(part)
+	part.CastShadow = false
+	return part
+end
+
+return Kit
