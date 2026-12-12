@@ -16,6 +16,7 @@ src/client/DraftUI.client.lua      — интерфейс драфта арми�
 1. Установите Roblox Studio.
 2. Установите Rojo. Самый простой путь — [Aftman](https://github.com/LPGhatguy/aftman): в папке проекта выполните `aftman install`, нужная версия Rojo указана в `aftman.toml`. Либо скачайте `rojo` со страницы релизов [rojo-rbx/rojo](https://github.com/rojo-rbx/rojo/releases).
 3. Установите плагин Rojo для Studio: `rojo plugin install` (или найдите «Rojo» в Creator Store).
+   Если `rojo plugin install` выдаёт ошибку (например, не установлен Roblox Player), скачайте `Rojo.rbxm` со [страницы релизов](https://github.com/rojo-rbx/rojo/releases/latest) и положите его в папку плагинов Studio: в Studio откройте **Plugins → Plugins Folder** и скопируйте файл туда, затем перезапустите Studio.
 
 ## Синхронизация со Studio
 
