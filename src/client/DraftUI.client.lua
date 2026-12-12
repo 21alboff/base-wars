@@ -1,5 +1,5 @@
 -- LocalScript "DraftUI" -> StarterPlayer > StarterPlayerScripts
--- Экран подготовки армии и счёт матча. Интерфейс создаётся кодом.
+-- Экран подготовки армии по трём линиям, счёт матча и обзорная камера. Интерфейс создаётся кодом.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -23,6 +23,10 @@ local function make(className, props, parent)
 	end
 	inst.Parent = parent
 	return inst
+end
+
+local function rgb(c)
+	return Color3.fromRGB(c[1], c[2], c[3])
 end
 
 local function corner(parent)
@@ -65,41 +69,46 @@ end
 local gui = make("ScreenGui", { Name = "BattleUI", ResetOnSpawn = false }, player:WaitForChild("PlayerGui"))
 
 local header = make("Frame", {
-	Size = UDim2.new(0, 620, 0, 64),
+	Size = UDim2.new(0, 620, 0, 104),
 	Position = UDim2.new(0.5, -310, 0, 8),
 	BackgroundColor3 = Color3.fromRGB(25, 25, 35),
 	BackgroundTransparency = 0.2,
 }, gui)
 corner(header)
 local headerText = label(header, "Нажмите «Начать матч»", UDim2.new(1, -16, 0, 26), UDim2.new(0, 8, 0, 4))
-local messageText = label(header, "", UDim2.new(1, -16, 0, 30), UDim2.new(0, 8, 0, 30))
+local towersText = label(header, "", UDim2.new(1, -16, 0, 20), UDim2.new(0, 8, 0, 28))
+towersText.Font = Enum.Font.Gotham
+towersText.TextSize = 13
+local messageText = label(header, "", UDim2.new(1, -16, 0, 50), UDim2.new(0, 8, 0, 50))
 messageText.Font = Enum.Font.Gotham
 messageText.TextSize = 14
+messageText.TextYAlignment = Enum.TextYAlignment.Top
 
 local panel = make("Frame", {
-	Size = UDim2.new(0, 620, 0, 300),
-	Position = UDim2.new(0.5, -310, 1, -310),
+	Size = UDim2.new(0, 620, 0, 320),
+	Position = UDim2.new(0.5, -310, 1, -330),
 	BackgroundColor3 = Color3.fromRGB(25, 25, 35),
 	BackgroundTransparency = 0.15,
 	Visible = false,
 }, gui)
 corner(panel)
 
-local enemyText = label(panel, "", UDim2.new(1, -16, 0, 22), UDim2.new(0, 8, 0, 4))
+local enemyText = label(panel, "", UDim2.new(1, -16, 0, 40), UDim2.new(0, 8, 0, 4))
 enemyText.TextSize = 13
 enemyText.Font = Enum.Font.Gotham
+enemyText.TextYAlignment = Enum.TextYAlignment.Top
 
-local rowFrame = make("Frame", {
+local laneFrame = make("Frame", {
 	BackgroundTransparency = 1,
 	Size = UDim2.new(1, -16, 0, 28),
-	Position = UDim2.new(0, 8, 0, 30),
+	Position = UDim2.new(0, 8, 0, 48),
 }, panel)
-make("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6) }, rowFrame)
+make("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6) }, laneFrame)
 
 local shop = make("Frame", {
 	BackgroundTransparency = 1,
 	Size = UDim2.new(1, -16, 0, 130),
-	Position = UDim2.new(0, 8, 0, 64),
+	Position = UDim2.new(0, 8, 0, 82),
 }, panel)
 make("UIGridLayout", {
 	CellSize = UDim2.fromOffset(146, 28),
@@ -107,13 +116,13 @@ make("UIGridLayout", {
 	SortOrder = Enum.SortOrder.LayoutOrder,
 }, shop)
 
-local armyText = label(panel, "", UDim2.new(1, -16, 0, 20), UDim2.new(0, 8, 0, 198))
+local armyText = label(panel, "", UDim2.new(1, -16, 0, 20), UDim2.new(0, 8, 0, 216))
 armyText.TextSize = 14
 
 local armyList = make("Frame", {
 	BackgroundTransparency = 1,
 	Size = UDim2.new(1, -16, 0, 30),
-	Position = UDim2.new(0, 8, 0, 222),
+	Position = UDim2.new(0, 8, 0, 240),
 }, panel)
 make("UIListLayout", {
 	FillDirection = Enum.FillDirection.Horizontal,
@@ -127,11 +136,9 @@ make("UIListLayout", {
 local state = nil
 local timeLeft = 0
 local draft = {}
-local selectedRow = 1
+local selectedLane = 2
 local lastPrepTurn = -1
-local rowButtons = {}
-
-local ROW_SHORT = { "П", "С", "З" }
+local laneButtons = {}
 
 local function spentGold()
 	local s = 0
@@ -190,10 +197,10 @@ local function refreshShop()
 					cls.short .. " " .. rk.roman .. "  (" .. rk.cost .. " з.)",
 					UDim2.fromOffset(146, 28),
 					nil,
-					ok and cls.color:Lerp(Color3.new(0, 0, 0), 0.35) or Color3.fromRGB(70, 70, 70),
+					ok and rgb(cls.color):Lerp(Color3.new(0, 0, 0), 0.35) or Color3.fromRGB(70, 70, 70),
 					function()
 						if canBuy(r) then
-							table.insert(draft, { class = class, rank = r, row = selectedRow })
+							table.insert(draft, { class = class, rank = r, lane = selectedLane })
 							refreshAll()
 						end
 					end
@@ -211,10 +218,10 @@ local function refreshArmy()
 		local rk = Config.Ranks[it.rank]
 		local b = button(
 			armyList,
-			cls.short .. " " .. rk.roman .. " " .. ROW_SHORT[it.row],
+			cls.short .. " " .. rk.roman .. " " .. Config.LaneShort[it.lane],
 			UDim2.fromOffset(70, 28),
 			nil,
-			cls.color:Lerp(Color3.new(0, 0, 0), 0.35),
+			rgb(cls.color):Lerp(Color3.new(0, 0, 0), 0.35),
 			function()
 				table.remove(draft, i)
 				refreshAll()
@@ -230,47 +237,75 @@ local function refreshArmy()
 	)
 end
 
-local function refreshRows()
-	for i, b in ipairs(rowButtons) do
-		b.BackgroundColor3 = (i == selectedRow) and Color3.fromRGB(80, 140, 255) or Color3.fromRGB(60, 60, 75)
+local function refreshLanes()
+	local counts = { 0, 0, 0 }
+	for _, it in ipairs(draft) do
+		counts[it.lane] += 1
 	end
+	for i, b in ipairs(laneButtons) do
+		b.Text = string.format("Линия: %s (%d)", Config.LaneNames[i], counts[i])
+		b.BackgroundColor3 = (i == selectedLane) and Color3.fromRGB(80, 140, 255) or Color3.fromRGB(60, 60, 75)
+	end
+end
+
+local function towerLine(title, towers)
+	if not towers then
+		return ""
+	end
+	local parts = {}
+	for lane = 1, 3 do
+		local pct = math.ceil((towers[lane] or 0) * 100)
+		table.insert(parts, Config.LaneShort[lane] .. " " .. (pct > 0 and (pct .. "%") or "пала"))
+	end
+	return title .. ": " .. table.concat(parts, ", ")
+end
+
+local function formatLane(army, lane)
+	local counts, order = {}, {}
+	for _, it in ipairs(army) do
+		if it.lane == lane then
+			local key = Config.Classes[it.class].short .. " " .. Config.Ranks[it.rank].roman
+			if not counts[key] then
+				counts[key] = 0
+				table.insert(order, key)
+			end
+			counts[key] += 1
+		end
+	end
+	local parts = {}
+	for _, key in ipairs(order) do
+		table.insert(parts, key .. " ×" .. counts[key])
+	end
+	return #parts > 0 and table.concat(parts, ", ") or "пусто"
 end
 
 local function formatArmy(army)
 	if not army or #army == 0 then
 		return "нет данных"
 	end
-	local counts, order = {}, {}
-	for _, it in ipairs(army) do
-		local key = Config.Classes[it.class].short .. " " .. Config.Ranks[it.rank].roman
-		if not counts[key] then
-			counts[key] = 0
-			table.insert(order, key)
-		end
-		counts[key] += 1
-	end
 	local parts = {}
-	for _, key in ipairs(order) do
-		table.insert(parts, key .. " ×" .. counts[key])
+	for lane = 1, 3 do
+		table.insert(parts, Config.LaneNames[lane] .. ": " .. formatLane(army, lane))
 	end
-	return table.concat(parts, ", ")
+	return table.concat(parts, "  |  ")
 end
 
 function refreshAll()
 	refreshShop()
 	refreshArmy()
-	refreshRows()
+	refreshLanes()
 	if state then
-		enemyText.Text = "Прошлая армия врага: " .. formatArmy(state.enemyLastArmy)
+		enemyText.Text = "Прошлый ход врага — " .. formatArmy(state.enemyLastArmy)
+		towersText.Text = towerLine("Ваши башни", state.myTowers) .. "   ·   " .. towerLine("Башни врага", state.enemyTowers)
 	end
 end
 
-for i, name in ipairs(Config.RowNames) do
-	local b = button(rowFrame, "Ряд: " .. name, UDim2.fromOffset(150, 28), nil, Color3.fromRGB(60, 60, 75), function()
-		selectedRow = i
-		refreshRows()
+for i, name in ipairs(Config.LaneNames) do
+	local b = button(laneFrame, "Линия: " .. name, UDim2.fromOffset(170, 28), nil, Color3.fromRGB(60, 60, 75), function()
+		selectedLane = i
+		refreshLanes()
 	end)
-	rowButtons[i] = b
+	laneButtons[i] = b
 end
 
 button(panel, "В бой!", UDim2.fromOffset(200, 36), UDim2.new(1, -208, 1, -44), Color3.fromRGB(200, 60, 50), function()
@@ -283,6 +318,32 @@ local startButton = button(gui, "Начать матч", UDim2.fromOffset(220, 5
 	NewMatchEvent:FireServer()
 end)
 startButton.TextSize = 20
+
+------------------------------------------------------------------
+-- Камера: обзор всей карты сверху (ваша база слева) или обычная камера персонажа
+------------------------------------------------------------------
+local overview = true
+local inMatch = false
+
+local function applyCamera()
+	local camera = workspace.CurrentCamera
+	if not camera then
+		return
+	end
+	if overview and inMatch then
+		camera.CameraType = Enum.CameraType.Scriptable
+		camera.CFrame = CFrame.lookAt(Vector3.new(0, 125, 85), Vector3.new(0, 0, 6))
+	else
+		camera.CameraType = Enum.CameraType.Custom
+	end
+end
+
+local cameraButton
+cameraButton = button(gui, "Камера: обзор", UDim2.fromOffset(150, 30), UDim2.new(1, -160, 0, 8), Color3.fromRGB(60, 60, 75), function()
+	overview = not overview
+	cameraButton.Text = overview and "Камера: обзор" or "Камера: свободная"
+	applyCamera()
+end)
 
 ------------------------------------------------------------------
 -- События сервера
@@ -298,6 +359,9 @@ StateEvent.OnClientEvent:Connect(function(s)
 	if s.phase == "ended" then
 		lastPrepTurn = -1
 	end
+
+	inMatch = s.turn ~= nil
+	applyCamera()
 
 	panel.Visible = (s.phase == "prep")
 	startButton.Visible = (s.phase == "ended")
