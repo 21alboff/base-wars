@@ -1,0 +1,575 @@
+-- ModuleScript "BattleSim" -> ReplicatedStorage.Shared
+-- Чистая логика матча без графики: карта с тремя линиями, драфт, автобой, бот.
+-- Не использует Instance, поэтому её можно гонять и в Studio, и в консольном Luau (см. tests/sim.luau).
+-- Графику рисует сервер через колбэки m.onSpawn, m.onShot, m.onKill, m.onLastStand.
+
+local BattleSim = {}
+
+function BattleSim.new(Config)
+	local Map = Config.Map
+	local Sim = {}
+
+	-- Сторона 1 стоит слева (X < 0) и идёт в сторону +X, сторона 2 наоборот.
+	local function fwd(side)
+		return side == 1 and 1 or -1
+	end
+
+	local function baseX(side, dist)
+		return -fwd(side) * dist
+	end
+
+	-- Z дороги линии в точке X: прямая в середине карты, у баз линии сходятся.
+	function Sim.laneZ(lane, x)
+		local off = Map.LaneOffset[lane]
+		local ax = math.abs(x)
+		if ax <= Map.FlatHalf then
+			return off
+		end
+		if ax >= Map.LaneEndX then
+			return off * Map.LaneEndScale
+		end
+		local t = (ax - Map.FlatHalf) / (Map.LaneEndX - Map.FlatHalf)
+		return off * (1 - t * (1 - Map.LaneEndScale))
+	end
+
+	------------------------------------------------------------------
+	-- Сущности
+	------------------------------------------------------------------
+	local function newEntity(m, e, size, round)
+		e.size = size
+		if round then
+			local r = math.max(size[1], size[3]) / 2
+			e.hx, e.hz = r, r
+		else
+			e.hx, e.hz = size[1] / 2, size[3] / 2
+		end
+		e.maxHp = e.hp
+		e.cd = 0
+		if m.onSpawn then
+			m.onSpawn(e)
+		end
+		return e
+	end
+
+	local function centerDist(a, b)
+		local dx, dz = b.x - a.x, b.z - a.z
+		return math.sqrt(dx * dx + dz * dz)
+	end
+
+	-- Зазор между краями двух сущностей
+	local function gap(a, b)
+		local dx = math.max(math.abs(a.x - b.x) - a.hx - b.hx, 0)
+		local dz = math.max(math.abs(a.z - b.z) - a.hz - b.hz, 0)
+		return math.sqrt(dx * dx + dz * dz)
+	end
+
+	function Sim.newMatch()
+		return {
+			units = {},
+			buildings = {},
+			towers = { {}, {} }, -- towers[side][lane]
+			gold = { 0, 0 },
+			carry = { 0, 0 },
+			bonus = { 0, 0 },
+			lastArmy = { {}, {} },
+			lastStandUsed = { false, false },
+			lostBuildings = { 0, 0 },
+			laneWinner = {},
+			turn = 0,
+		}
+	end
+
+	function Sim.buildBases(m)
+		for side = 1, 2 do
+			local function add(btype, x, z, lane)
+				local cfg = Config.Buildings[btype]
+				local b = newEntity(m, {
+					kind = "building",
+					btype = btype,
+					name = cfg.name,
+					side = side,
+					lane = lane or 0,
+					x = x,
+					z = z,
+					hp = cfg.hp,
+					dmg = cfg.dmg or 0,
+					range = cfg.range or 0,
+					cooldown = cfg.cooldown or 1,
+					layer = cfg.layer,
+				}, cfg.size, false)
+				table.insert(m.buildings, b)
+				return b
+			end
+			for lane = 1, 3 do
+				local x = baseX(side, Map.TowerX)
+				m.towers[side][lane] = add("Tower", x, Sim.laneZ(lane, x), lane)
+			end
+			add("Wall", baseX(side, Map.WallX), 0)
+			add("Barracks", baseX(side, Map.BarracksX), Map.BarracksZ)
+			m.citadel = m.citadel or {}
+			m.citadel[side] = add("Citadel", baseX(side, Map.CitadelX), 0)
+		end
+	end
+
+	local function spawnUnit(m, side, class, rank, lane, x, z, isMilitia)
+		local cls = Config.Classes[class]
+		local rk = Config.Ranks[rank]
+		local scale = 1 + 0.25 * (rank - 1)
+		local u = newEntity(m, {
+			kind = "unit",
+			side = side,
+			class = class,
+			rank = rank,
+			lane = lane,
+			x = x,
+			z = z,
+			fx = fwd(side),
+			fz = 0,
+			hp = cls.hp * rk.mult,
+			dmg = cls.dmg * rk.mult,
+			range = cls.range,
+			speed = cls.speed,
+			cooldown = cls.cooldown,
+			strongVs = cls.strongVs,
+			buildingMult = cls.buildingMult,
+			isMilitia = isMilitia or false,
+		}, { cls.size[1] * scale, cls.size[2] * scale, cls.size[3] * scale }, true)
+		table.insert(m.units, u)
+		return u
+	end
+
+	-- Внутри линии строй собирается сам: ближний бой впереди, стрелки и осадные сзади.
+	local function spawnArmy(m, side, army)
+		for lane = 1, 3 do
+			local front, back = {}, {}
+			for _, it in ipairs(army) do
+				if it.lane == lane then
+					if Config.Classes[it.class].range <= 6 then
+						table.insert(front, it)
+					else
+						table.insert(back, it)
+					end
+				end
+			end
+			for _, group in ipairs({ { front, Map.SpawnFrontX }, { back, Map.SpawnBackX } }) do
+				local list, dist = group[1], group[2]
+				for i, it in ipairs(list) do
+					local z = Map.LaneOffset[lane] + (i - (#list + 1) / 2) * 3.5
+					spawnUnit(m, side, it.class, it.rank, lane, baseX(side, dist), z, false)
+				end
+			end
+		end
+	end
+
+	local function spawnMilitia(m, side)
+		for _, b in ipairs(m.buildings) do
+			if b.side == side and b.btype == "Barracks" and b.hp > 0 then
+				local count = Config.Buildings.Barracks.militia
+				for i = 1, count do
+					local z = (i - (count + 1) / 2) * 6
+					spawnUnit(m, side, "Spear", 1, 0, baseX(side, Map.MilitiaX), z, true)
+				end
+			end
+		end
+	end
+
+	------------------------------------------------------------------
+	-- Бой
+	------------------------------------------------------------------
+	local function kill(m, e)
+		e.hp = 0
+		if m.onKill then
+			m.onKill(e)
+		end
+		if e.kind == "building" then
+			m.lostBuildings[e.side] += 1
+			if e.btype == "Citadel" then
+				m.winner = 3 - e.side
+			end
+		end
+	end
+
+	local function lastStand(m, citadel)
+		if m.onLastStand then
+			m.onLastStand(citadel)
+		end
+		for _, u in ipairs(m.units) do
+			if u.side ~= citadel.side and u.hp > 0 and gap(citadel, u) <= Config.LastStandRadius then
+				u.hp -= Config.LastStandDamage
+				if u.hp <= 0 then
+					kill(m, u)
+				end
+			end
+		end
+	end
+
+	local function applyDamage(m, attacker, target)
+		if target.hp <= 0 then
+			return
+		end
+		local d = attacker.dmg
+		if target.kind == "building" then
+			d *= (attacker.buildingMult or 1)
+		else
+			if attacker.strongVs and target.class == attacker.strongVs then
+				d *= Config.CounterMult
+			end
+			if target.class == "Siege" and attacker.kind == "unit" then
+				d *= Config.SiegeVulnerability
+			end
+		end
+
+		target.hp -= d
+		if target.hp <= 0 then
+			kill(m, target)
+			return
+		end
+
+		if target.btype == "Citadel"
+			and not m.lastStandUsed[target.side]
+			and target.hp < target.maxHp * Config.LastStandThreshold
+		then
+			m.lastStandUsed[target.side] = true
+			lastStand(m, target)
+		end
+	end
+
+	-- Цель юнита: враги на своей линии или любые враги рядом; затем башня своей линии;
+	-- затем стена и казарма; затем Цитадель.
+	local function pickTarget(m, u)
+		local enemySide = 3 - u.side
+		local best, bestD = nil, math.huge
+
+		for _, e in ipairs(m.units) do
+			if e.side == enemySide and e.hp > 0 then
+				local d = centerDist(u, e)
+				local ok
+				if u.isMilitia then
+					ok = d <= Config.MilitiaAggro
+				else
+					ok = (e.lane == u.lane and not e.isMilitia) or d <= Map.Aggro
+				end
+				if ok and d < bestD then
+					best, bestD = e, d
+				end
+			end
+		end
+		if best or u.isMilitia then
+			return best
+		end
+
+		local tower = m.towers[enemySide][u.lane]
+		if tower and tower.hp > 0 then
+			return tower
+		end
+		for layer = 2, 3 do
+			for _, b in ipairs(m.buildings) do
+				if b.side == enemySide and b.hp > 0 and b.layer == layer then
+					local d = centerDist(u, b)
+					if d < bestD then
+						best, bestD = b, d
+					end
+				end
+			end
+			if best then
+				return best
+			end
+		end
+		return nil
+	end
+
+	local function laneCounts(m)
+		local c = { { 0, 0, 0 }, { 0, 0, 0 } }
+		local total = { 0, 0 }
+		for _, u in ipairs(m.units) do
+			if u.hp > 0 and not u.isMilitia then
+				c[u.side][u.lane] += 1
+				total[u.side] += 1
+			end
+		end
+		return c, total
+	end
+
+	function Sim.startBattle(m, armies)
+		m.units = {}
+		m.lostBuildings = { 0, 0 }
+		m.laneWinner = {}
+		m.clashLoser = nil
+		for side = 1, 2 do
+			spawnArmy(m, side, armies[side])
+			spawnMilitia(m, side)
+		end
+		m.battleArmies = armies
+	end
+
+	-- Один шаг боя. Возвращает true, когда бой закончен (кто-то победил или армий не осталось).
+	function Sim.step(m, dt)
+		for _, u in ipairs(m.units) do
+			if u.hp > 0 then
+				u.cd -= dt
+				local t = pickTarget(m, u)
+				if t then
+					local g = gap(u, t)
+					if g > u.range then
+						local f = fwd(u.side)
+						local direct = u.lane == 0
+							or centerDist(u, t) <= Map.Sight
+							or f * u.x >= Map.LaneEndX - 4
+						local tx, tz = t.x, t.z
+						local stepLen = u.speed * dt
+						if direct then
+							stepLen = math.min(stepLen, g - u.range + 0.05)
+						else
+							tx = u.x + f * 4
+							tz = Sim.laneZ(u.lane, tx)
+						end
+						local dx, dz = tx - u.x, tz - u.z
+						local len = math.sqrt(dx * dx + dz * dz)
+						if len > 0.001 then
+							u.fx, u.fz = dx / len, dz / len
+							u.x += u.fx * stepLen
+							u.z += u.fz * stepLen
+						end
+					elseif u.cd <= 0 then
+						u.cd = u.cooldown
+						if u.range > 6 and m.onShot then
+							m.onShot(u, t)
+						end
+						applyDamage(m, u, t)
+					end
+				end
+			end
+		end
+
+		for _, b in ipairs(m.buildings) do
+			if b.hp > 0 and b.dmg > 0 then
+				b.cd -= dt
+				if b.cd <= 0 then
+					local best, bestD = nil, math.huge
+					for _, u in ipairs(m.units) do
+						if u.side ~= b.side and u.hp > 0 then
+							local d = gap(b, u)
+							if d <= b.range and d < bestD then
+								best, bestD = u, d
+							end
+						end
+					end
+					if best then
+						b.cd = b.cooldown
+						if m.onShot then
+							m.onShot(b, best)
+						end
+						applyDamage(m, b, best)
+					end
+				end
+			end
+		end
+
+		local c, total = laneCounts(m)
+		for lane = 1, 3 do
+			if not m.laneWinner[lane] then
+				if c[1][lane] == 0 and c[2][lane] > 0 then
+					m.laneWinner[lane] = 2
+				elseif c[2][lane] == 0 and c[1][lane] > 0 then
+					m.laneWinner[lane] = 1
+				end
+			end
+		end
+		return m.winner ~= nil or (total[1] == 0 and total[2] == 0)
+	end
+
+	-- Конец боя: юниты не переходят в следующий ход, считаем линии и бонусы камбэка.
+	function Sim.endBattle(m)
+		for _, u in ipairs(m.units) do
+			if u.hp > 0 and m.onKill then
+				m.onKill(u)
+			end
+		end
+		m.units = {}
+		m.lastArmy = m.battleArmies
+
+		local wins = { 0, 0 }
+		for lane = 1, 3 do
+			local w = m.laneWinner[lane]
+			if w then
+				wins[w] += 1
+			end
+		end
+		m.laneWins = wins
+		if wins[1] > wins[2] then
+			m.clashLoser = 2
+		elseif wins[2] > wins[1] then
+			m.clashLoser = 1
+		end
+		for side = 1, 2 do
+			if m.clashLoser == side then
+				m.bonus[side] += Config.LostClashBonus
+			end
+			m.bonus[side] += m.lostBuildings[side] * Config.LostBuildingBonus
+		end
+	end
+
+	------------------------------------------------------------------
+	-- Ходы и драфт
+	------------------------------------------------------------------
+	function Sim.beginTurn(m, turn)
+		m.turn = turn
+		for side = 1, 2 do
+			m.gold[side] = math.min(m.carry[side], Config.CarryMax) + Config.Budget(turn) + m.bonus[side]
+			m.bonus[side] = 0
+		end
+	end
+
+	-- Проверка армии, присланной клиентом. Возвращает чистую армию и потраченное золото.
+	function Sim.validateDraft(draft, gold, turn)
+		local army, spent, legends = {}, 0, 0
+		if type(draft) ~= "table" then
+			return army, 0
+		end
+		for _, item in ipairs(draft) do
+			if #army >= Config.ArmySlots then
+				break
+			end
+			if type(item) == "table" then
+				local cls = Config.Classes[item.class]
+				local rank = Config.Ranks[item.rank]
+				local lane = tonumber(item.lane)
+				if cls and rank and (lane == 1 or lane == 2 or lane == 3) and rank.unlockTurn <= turn then
+					local legendBlocked = rank.maxPerArmy and legends >= rank.maxPerArmy
+					if not legendBlocked and spent + rank.cost <= gold then
+						spent += rank.cost
+						if rank.maxPerArmy then
+							legends += 1
+						end
+						table.insert(army, { class = item.class, rank = item.rank, lane = lane })
+					end
+				end
+			end
+		end
+		return army, spent
+	end
+
+	-- Кто бьёт данный класс
+	local COUNTER_OF = { Spear = "Archer", Cavalry = "Spear", Archer = "Cavalry" }
+
+	local function weightedLane(w)
+		local sum = w[1] + w[2] + w[3]
+		local r = math.random() * sum
+		if r < w[1] then
+			return 1
+		elseif r < w[1] + w[2] then
+			return 2
+		end
+		return 3
+	end
+
+	function Sim.botDraft(m, side)
+		local enemy = 3 - side
+		local gold = m.gold[side]
+		local army, spent, legends = {}, 0, 0
+
+		-- Наполовину контрит основной класс прошлой армии противника
+		local favored = nil
+		local counts = {}
+		for _, it in ipairs(m.lastArmy[enemy]) do
+			if it.class ~= "Siege" then
+				counts[it.class] = (counts[it.class] or 0) + 1
+			end
+		end
+		local bestCount = 0
+		for _, class in ipairs(Config.ClassOrder) do
+			local n = counts[class] or 0
+			if n > bestCount then
+				bestCount = n
+				favored = COUNTER_OF[class]
+			end
+		end
+
+		-- Веса линий: добивает слабую башню врага, прикрывает свою, иногда идёт ва-банк в одну линию
+		local w = {}
+		for lane = 1, 3 do
+			local v = 0.5 + math.random() * 2
+			local et, mt = m.towers[enemy][lane], m.towers[side][lane]
+			if et.hp <= 0 then
+				v += 1
+			elseif et.hp < et.maxHp * 0.5 then
+				v += 1.5
+			end
+			if mt.hp > 0 and mt.hp < mt.maxHp * 0.5 then
+				v += 1
+			end
+			w[lane] = v
+		end
+		if math.random() < 0.25 then
+			local f = math.random(3)
+			w[f] *= 4
+		end
+
+		for _ = 1, 50 do
+			if #army >= Config.ArmySlots then
+				break
+			end
+			local options = {}
+			for r, rk in ipairs(Config.Ranks) do
+				local blocked = rk.maxPerArmy and legends >= rk.maxPerArmy
+				if rk.unlockTurn <= m.turn and spent + rk.cost <= gold and not blocked then
+					table.insert(options, r)
+				end
+			end
+			if #options == 0 then
+				break
+			end
+			local r = options[#options]
+			if math.random() < 0.4 then
+				r = options[math.random(#options)]
+			end
+			local class
+			if favored and math.random() < 0.5 then
+				class = favored
+			else
+				class = Config.ClassOrder[math.random(#Config.ClassOrder)]
+			end
+			spent += Config.Ranks[r].cost
+			if Config.Ranks[r].maxPerArmy then
+				legends += 1
+			end
+			table.insert(army, { class = class, rank = r, lane = weightedLane(w) })
+		end
+		return army, spent
+	end
+
+	function Sim.setCarry(m, side, spent)
+		m.carry[side] = m.gold[side] - spent
+	end
+
+	function Sim.buildingHp(m, side)
+		local hp, maxHp = 0, 0
+		for _, b in ipairs(m.buildings) do
+			if b.side == side then
+				hp += math.max(b.hp, 0)
+				maxHp += b.maxHp
+			end
+		end
+		return hp, maxHp
+	end
+
+	-- Если Цитадели устояли до конца, побеждает тот, у кого осталось больше прочности построек.
+	function Sim.decideWinner(m)
+		if not m.winner then
+			local a = Sim.buildingHp(m, 1)
+			local b = Sim.buildingHp(m, 2)
+			if a > b then
+				m.winner = 1
+			elseif b > a then
+				m.winner = 2
+			else
+				m.winner = 0
+			end
+		end
+		return m.winner
+	end
+
+	return Sim
+end
+
+return BattleSim
