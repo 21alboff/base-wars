@@ -1,7 +1,7 @@
 -- Script "BattleServer" -> ServerScriptService
 -- Прототип боя «база на базу»: игрок против бота, до 7 ходов, карта с тремя линиями.
 -- Вся логика боя лежит в Shared.BattleSim, здесь только графика, ходы и связь с клиентом.
--- Рассчитан на одного игрока в Studio (Play). Арена одна на сервер.
+-- Один игрок играет против бота, два игрока — друг против друга. Арена одна на сервер.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -40,6 +40,7 @@ local SIM_DT = 0.1
 local MOVE_TWEEN = TweenInfo.new(SIM_DT, Enum.EasingStyle.Linear)
 
 local arena = nil
+local commandSpawns = {} -- где появляется игрок каждой стороны в начале хода
 local currentMatch = nil
 
 local function resetArena()
@@ -51,6 +52,9 @@ local function resetArena()
 	arena.Parent = workspace
 	Visuals.applyLighting()
 	Visuals.buildScenery(arena, Sim.laneZ, GROUND_Y)
+	for side = 1, 2 do
+		commandSpawns[side] = Visuals.buildCommandPost(arena, side, GROUND_Y)
+	end
 end
 
 ------------------------------------------------------------------
@@ -189,29 +193,68 @@ local function towerState(m, side)
 	return t
 end
 
+-- Состояние уходит каждому игроку со своей точки зрения: «моё» и «вражеское».
 local function sendState(m)
-	local myHp, myMax = Sim.buildingHp(m, 1)
-	local enHp, enMax = Sim.buildingHp(m, 2)
 	local timeLeft = 0
 	if m.phase == "prep" and m.deadline then
 		timeLeft = math.max(0, m.deadline - os.clock())
 	end
-	StateEvent:FireClient(m.player, {
-		phase = m.phase,
-		turn = m.turn,
-		maxTurns = Config.MaxTurns,
-		gold = m.gold[1],
-		timeLeft = timeLeft,
-		enemyLastArmy = m.lastArmy[2],
-		message = m.message,
-		myHp = myHp,
-		myMaxHp = myMax,
-		enemyHp = enHp,
-		enemyMaxHp = enMax,
-		myTowers = towerState(m, 1),
-		enemyTowers = towerState(m, 2),
-		winner = m.winner,
-	})
+	for side = 1, 2 do
+		local player = m.players[side]
+		if player then
+			local enemy = 3 - side
+			local myHp, myMax = Sim.buildingHp(m, side)
+			local enHp, enMax = Sim.buildingHp(m, enemy)
+			local result = nil
+			if m.winner then
+				result = (m.winner == 0 and "draw") or (m.winner == side and "win") or "lose"
+			end
+			StateEvent:FireClient(player, {
+				phase = m.phase,
+				side = side,
+				vsBot = m.players[enemy] == nil,
+				ready = m.drafts[side] ~= nil,
+				enemyReady = m.drafts[enemy] ~= nil,
+				turn = m.turn,
+				maxTurns = Config.MaxTurns,
+				gold = m.gold[side],
+				timeLeft = timeLeft,
+				enemyLastArmy = m.lastArmy[enemy],
+				message = m.messages[side],
+				myHp = myHp,
+				myMaxHp = myMax,
+				enemyHp = enHp,
+				enemyMaxHp = enMax,
+				myTowers = towerState(m, side),
+				enemyTowers = towerState(m, enemy),
+				result = result,
+			})
+		end
+	end
+end
+
+local function setMessage(m, text)
+	m.messages = { text, text }
+end
+
+-- В начале хода каждый игрок появляется на командной площадке своей базы, у стола с картой.
+local function teleportToPosts(m)
+	for side = 1, 2 do
+		local player = m.players[side]
+		local character = player and player.Character
+		if character and character.PrimaryPart and commandSpawns[side] then
+			character:PivotTo(commandSpawns[side])
+		end
+	end
+end
+
+local function allReady(m)
+	for side = 1, 2 do
+		if m.players[side] and not m.drafts[side] then
+			return false
+		end
+	end
+	return true
 end
 
 local function runBattle(m, armies)
@@ -229,26 +272,43 @@ local function runBattle(m, armies)
 	Sim.endBattle(m)
 end
 
-local function laneSummary(m)
+local function turnSummary(m, side)
+	local enemy = 3 - side
 	local parts = {}
 	for lane = 1, 3 do
 		local w = m.laneWinner[lane]
 		local who = "ничья"
-		if w == 1 then
+		if w == side then
 			who = "вы"
-		elseif w == 2 then
+		elseif w == enemy then
 			who = "враг"
 		end
 		table.insert(parts, Config.LaneNames[lane] .. ": " .. who)
 	end
-	return table.concat(parts, " · ")
+	local msg = "Линии — " .. table.concat(parts, " · ") .. "."
+	if m.clashLoser == side then
+		msg ..= " Вы уступили по линиям (+" .. Config.LostClashBonus .. " золота)."
+	end
+	if m.lostBuildings[1] + m.lostBuildings[2] > 0 then
+		msg ..= " Потеряно построек: ваших " .. m.lostBuildings[side] .. ", вражеских " .. m.lostBuildings[enemy] .. "."
+	end
+	return msg
 end
 
-local function runMatch(player)
+-- Матч начинает игрок starter. Если на сервере есть второй игрок, он играет за красную базу,
+-- иначе за неё играет бот.
+local function runMatch(starter)
 	local m = Sim.newMatch()
-	m.player = player
+	m.players = { starter, nil }
+	for _, p in ipairs(Players:GetPlayers()) do
+		if p ~= starter then
+			m.players[2] = p
+			break
+		end
+	end
+	m.drafts = {}
 	m.phase = "prep"
-	m.message = "Распределите войска по трём линиям."
+	setMessage(m, "Соберите армию за столом с картой.")
 	m.onSpawn = onSpawn
 	m.onKill = onKill
 	m.onShot = onShot
@@ -263,51 +323,53 @@ local function runMatch(player)
 		end
 		Sim.beginTurn(m, turn)
 
-		-- Подготовка
+		-- Подготовка: ждём, пока все живые игроки подтвердят армию, или пока не выйдет время
 		m.phase = "prep"
-		m.playerDraft = nil
+		m.drafts = {}
 		m.deadline = os.clock() + Config.PrepTime
+		teleportToPosts(m)
 		sendState(m)
-		while not m.playerDraft and os.clock() < m.deadline and not m.aborted do
+		while not allReady(m) and os.clock() < m.deadline and not m.aborted do
 			task.wait(0.2)
 		end
 		if m.aborted then
 			break
 		end
 
-		local pArmy, pSpent = Sim.validateDraft(m.playerDraft or {}, m.gold[1], turn)
-		local bArmy, bSpent = Sim.botDraft(m, 2)
-		Sim.setCarry(m, 1, pSpent)
-		Sim.setCarry(m, 2, bSpent)
+		local armies = {}
+		for side = 1, 2 do
+			local army, spent
+			if m.players[side] then
+				army, spent = Sim.validateDraft(m.drafts[side] or {}, m.gold[side], turn)
+			else
+				army, spent = Sim.botDraft(m, side)
+			end
+			armies[side] = army
+			Sim.setCarry(m, side, spent)
+		end
 
-		-- Бой
+		-- Бой: игроки свободно ходят по карте и смотрят
 		m.phase = "battle"
-		m.message = "Ход " .. turn .. ": бой!"
+		setMessage(m, "Ход " .. turn .. ": бой! Можно спуститься и смотреть вблизи.")
 		sendState(m)
-		runBattle(m, { pArmy, bArmy })
+		runBattle(m, armies)
 		if m.aborted or m.winner then
 			break
 		end
-
-		local msg = "Линии — " .. laneSummary(m) .. "."
-		if m.clashLoser == 1 then
-			msg ..= " Вы уступили по линиям (+" .. Config.LostClashBonus .. " золота)."
-		end
-		if m.lostBuildings[1] + m.lostBuildings[2] > 0 then
-			msg ..= " Потеряно построек: ваших " .. m.lostBuildings[1] .. ", вражеских " .. m.lostBuildings[2] .. "."
-		end
-		m.message = msg
+		m.messages = { turnSummary(m, 1), turnSummary(m, 2) }
 	end
 
 	if not m.aborted then
 		Sim.decideWinner(m)
 		m.phase = "ended"
-		if m.winner == 1 then
-			m.message = "Победа!"
-		elseif m.winner == 2 then
-			m.message = "Поражение."
-		else
-			m.message = "Ничья."
+		for side = 1, 2 do
+			if m.winner == 0 then
+				m.messages[side] = "Ничья."
+			elseif m.winner == side then
+				m.messages[side] = "Победа!"
+			else
+				m.messages[side] = "Поражение."
+			end
 		end
 		sendState(m)
 	end
@@ -317,6 +379,15 @@ end
 ------------------------------------------------------------------
 -- Подключения
 ------------------------------------------------------------------
+local function sideOf(m, player)
+	for side = 1, 2 do
+		if m.players[side] == player then
+			return side
+		end
+	end
+	return nil
+end
+
 NewMatchEvent.OnServerEvent:Connect(function(player)
 	if currentMatch then
 		StateEvent:FireClient(player, { phase = "ended", message = "Арена занята, подождите конца матча." })
@@ -327,13 +398,27 @@ end)
 
 DraftEvent.OnServerEvent:Connect(function(player, draft)
 	local m = currentMatch
-	if m and m.player == player and m.phase == "prep" and not m.playerDraft then
-		m.playerDraft = draft
+	if not m or m.phase ~= "prep" then
+		return
+	end
+	local side = sideOf(m, player)
+	if side and not m.drafts[side] then
+		m.drafts[side] = draft
+		sendState(m) -- соперник видит, что вы готовы
 	end
 end)
 
+-- Если игрок вышел, за его базу доигрывает бот. Если вышли оба, матч останавливается.
 Players.PlayerRemoving:Connect(function(player)
-	if currentMatch and currentMatch.player == player then
-		currentMatch.aborted = true
+	local m = currentMatch
+	if not m then
+		return
+	end
+	local side = sideOf(m, player)
+	if side then
+		m.players[side] = nil
+		if not m.players[1] and not m.players[2] then
+			m.aborted = true
+		end
 	end
 end)

@@ -1,9 +1,11 @@
 -- LocalScript "DraftUI" -> StarterPlayer > StarterPlayerScripts
--- Экран подготовки армии по трём линиям, счёт матча и обзорная камера. Интерфейс создаётся кодом.
+-- Экран подготовки армии по трём линиям и счёт матча. Интерфейс создаётся кодом.
+-- Панель армии открывается у стола с картой на командной площадке (клавиша E).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local ProximityPromptService = game:GetService("ProximityPromptService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 local remotes = ReplicatedStorage:WaitForChild("BattleRemotes")
@@ -138,6 +140,8 @@ local timeLeft = 0
 local draft = {}
 local selectedLane = 2
 local lastPrepTurn = -1
+local panelOpen = false -- панель открыта у стола
+local submitted = false -- армия на этот ход уже отправлена
 local laneButtons = {}
 
 local function spentGold()
@@ -310,8 +314,10 @@ end
 
 button(panel, "В бой!", UDim2.fromOffset(200, 36), UDim2.new(1, -208, 1, -44), Color3.fromRGB(200, 60, 50), function()
 	DraftEvent:FireServer(draft)
+	submitted = true
+	panelOpen = false
 	panel.Visible = false
-	messageText.Text = "Ждём бой..."
+	messageText.Text = "Армия готова. Ждём соперника..."
 end)
 
 local startButton = button(gui, "Начать матч", UDim2.fromOffset(220, 50), UDim2.new(0.5, -110, 0.5, -25), Color3.fromRGB(60, 170, 80), function()
@@ -320,9 +326,9 @@ end)
 startButton.TextSize = 20
 
 ------------------------------------------------------------------
--- Камера: обзор всей карты сверху (ваша база слева) или обычная камера персонажа
+-- Камера: по умолчанию обычная камера персонажа, кнопкой можно включить вид сверху на всю карту
 ------------------------------------------------------------------
-local overview = true
+local overview = false
 local inMatch = false
 
 local function applyCamera()
@@ -339,10 +345,35 @@ local function applyCamera()
 end
 
 local cameraButton
-cameraButton = button(gui, "Камера: обзор", UDim2.fromOffset(150, 30), UDim2.new(1, -160, 0, 8), Color3.fromRGB(60, 60, 75), function()
+cameraButton = button(gui, "Камера: свободная", UDim2.fromOffset(150, 30), UDim2.new(1, -160, 0, 8), Color3.fromRGB(60, 60, 75), function()
 	overview = not overview
-	cameraButton.Text = overview and "Камера: обзор" or "Камера: свободная"
+	cameraButton.Text = overview and "Камера: вид сверху" or "Камера: свободная"
 	applyCamera()
+end)
+
+------------------------------------------------------------------
+-- Стол с картой: E открывает и закрывает панель армии. Работает только свой стол и только в подготовку.
+------------------------------------------------------------------
+ProximityPromptService.PromptTriggered:Connect(function(prompt, who)
+	if who ~= player or prompt.Name ~= "DraftTable" then
+		return
+	end
+	if not state or state.phase ~= "prep" or submitted then
+		return
+	end
+	if prompt:GetAttribute("Side") ~= state.side then
+		return
+	end
+	panelOpen = not panelOpen
+	panel.Visible = panelOpen
+	if panelOpen then
+		refreshAll()
+	end
+end)
+
+button(panel, "Закрыть", UDim2.fromOffset(110, 36), UDim2.new(1, -326, 1, -44), Color3.fromRGB(60, 60, 75), function()
+	panelOpen = false
+	panel.Visible = false
 end)
 
 ------------------------------------------------------------------
@@ -354,6 +385,8 @@ StateEvent.OnClientEvent:Connect(function(s)
 
 	if s.phase == "prep" and s.turn ~= lastPrepTurn then
 		lastPrepTurn = s.turn
+		panelOpen = false
+		submitted = false
 		draft = {}
 	end
 	if s.phase == "ended" then
@@ -363,10 +396,25 @@ StateEvent.OnClientEvent:Connect(function(s)
 	inMatch = s.turn ~= nil
 	applyCamera()
 
-	panel.Visible = (s.phase == "prep")
+	if s.phase ~= "prep" then
+		panelOpen = false
+	end
+	panel.Visible = (s.phase == "prep") and panelOpen and not submitted
 	startButton.Visible = (s.phase == "ended")
 	startButton.Text = "Новый матч"
-	messageText.Text = s.message or ""
+
+	local msg = s.message or ""
+	if s.phase == "prep" then
+		if submitted then
+			msg ..= s.vsBot and "\nАрмия готова." or "\nАрмия готова. Ждём соперника..."
+		else
+			msg ..= "\nПодойдите к столу с картой и нажмите E, чтобы собрать армию."
+			if s.enemyReady and not s.vsBot then
+				msg ..= " Соперник уже готов!"
+			end
+		end
+	end
+	messageText.Text = msg
 	refreshAll()
 end)
 
@@ -381,6 +429,9 @@ RunService.Heartbeat:Connect(function(dt)
 		"Ход %d/%d · Золото %d · Ваша база %d%% · База врага %d%%",
 		state.turn, state.maxTurns or Config.MaxTurns, state.gold or 0, my, en
 	)
+	if state.side then
+		text = (state.side == 1 and "Вы синие · " or "Вы красные · ") .. text
+	end
 	if state.phase == "prep" then
 		text ..= string.format(" · %d с", math.ceil(timeLeft))
 	end

@@ -441,6 +441,68 @@ function Visuals.buildScenery(parent, laneZ, groundY)
 	end
 end
 
+-- Командная площадка: башня позади Цитадели, наверху стол с картой боя.
+-- Игрок появляется здесь в начале каждого хода и собирает армию, нажав E у стола.
+-- Возвращает CFrame, куда ставить персонажа (лицом к врагу).
+function Visuals.buildCommandPost(parent, side, groundY)
+	local team = TEAM[side]
+	local facing = side == 1 and 1 or -1
+	local ground = Vector3.new(-facing * Map.CommandX, groundY, 0)
+	local origin = CFrame.lookAt(ground, ground + Vector3.new(facing, 0, 0))
+	local model = Instance.new("Model")
+	model.Name = "CommandPost" .. side
+	local k = kit(model, origin, 1, nil)
+	local h = Map.CommandHeight
+
+	k.box(9, h, 9, 0, h / 2, 0, C.stone, M.Cobblestone).CanCollide = true
+	k.box(9.4, 0.6, 9.4, 0, h * 0.6, 0, team)
+	local floor = k.box(14, 1, 14, 0, h + 0.5, 0, C.wood, M.WoodPlanks)
+	floor.CanCollide = true
+	floor.Name = "Floor"
+	local top = h + 1
+
+	-- Перила с трёх сторон, спереди открыто: можно спрыгнуть к полю боя
+	k.box(14, 1.2, 0.4, 0, top + 0.6, 6.8, C.woodDark, M.Wood)
+	k.box(0.4, 1.2, 14, -6.8, top + 0.6, 0, C.woodDark, M.Wood)
+	k.box(0.4, 1.2, 14, 6.8, top + 0.6, 0, C.woodDark, M.Wood)
+	flag(k, -6.4, top, 6.4, team)
+	flag(k, 6.4, top, 6.4, team)
+
+	-- Стол
+	for _, x in ipairs({ -2.0, 2.0 }) do
+		for _, z in ipairs({ -6.3, -2.1 }) do
+			k.box(0.4, 2.4, 0.4, x, top + 1.2, z, C.woodDark, M.Wood)
+		end
+	end
+	local tableTop = k.box(4.8, 0.3, 5.2, 0, top + 2.55, -4.2, C.wood, M.WoodPlanks)
+	tableTop.Name = "MapTable"
+	tableTop.CanCollide = true
+
+	-- Карта на столе, как её видит игрок: своя база ближе к нему, вражеская дальше,
+	-- три линии уходят вперёд, поперёк течёт река.
+	local y = top + 2.72
+	k.box(4.2, 0.06, 4.6, 0, y, -4.2, C.grass)
+	k.box(4.2, 0.07, 0.3, 0, y + 0.01, -4.2, C.water)
+	for _, dx in ipairs({ -1.3, 0, 1.3 }) do
+		k.box(0.3, 0.07, 4.0, dx, y + 0.02, -4.2, C.road)
+	end
+	k.box(0.6, 0.4, 0.6, 0, y + 0.2, -2.3, team)
+	k.box(0.6, 0.4, 0.6, 0, y + 0.2, -6.1, TEAM[3 - side])
+
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = "DraftTable"
+	prompt.ActionText = "Собрать армию"
+	prompt.ObjectText = "Карта боя"
+	prompt.HoldDuration = 0
+	prompt.MaxActivationDistance = 12
+	prompt.RequiresLineOfSight = false
+	prompt:SetAttribute("Side", side)
+	prompt.Parent = tableTop
+
+	model.Parent = parent
+	return origin * CFrame.new(0, top + 3, 0.5)
+end
+
 -- Мягкий «мультяшный» свет: ясный день и чуть более насыщенные цвета.
 function Visuals.applyLighting()
 	Lighting.ClockTime = 14
