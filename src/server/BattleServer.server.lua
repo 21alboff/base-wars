@@ -6,10 +6,12 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Debris = game:GetService("Debris")
+local TweenService = game:GetService("TweenService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Sim = require(Shared:WaitForChild("BattleSim")).new(Config)
+local Visuals = require(script.Parent:WaitForChild("Visuals"))
 
 ------------------------------------------------------------------
 -- Remote-события
@@ -33,31 +35,12 @@ local NewMatchEvent = makeRemote("NewMatch") -- клиент -> сервер: н
 -- Арена
 ------------------------------------------------------------------
 local GROUND_Y = 1 -- верх площадки
-local SIDE_COLORS = { Color3.fromRGB(60, 120, 230), Color3.fromRGB(220, 70, 60) }
+local SIDE_COLORS = Visuals.TeamColors
 local SIM_DT = 0.1
-local Map = Config.Map
+local MOVE_TWEEN = TweenInfo.new(SIM_DT, Enum.EasingStyle.Linear)
 
 local arena = nil
 local currentMatch = nil
-
-local function rgb(c)
-	return Color3.fromRGB(c[1], c[2], c[3])
-end
-
-local function flatPart(name, size, cframe, color, material)
-	local p = Instance.new("Part")
-	p.Name = name
-	p.Anchored = true
-	p.CanCollide = false
-	p.CanQuery = false
-	p.Size = size
-	p.CFrame = cframe
-	p.Color = color
-	p.Material = material
-	p.TopSurface = Enum.SurfaceType.Smooth
-	p.Parent = arena
-	return p
-end
 
 local function resetArena()
 	if arena then
@@ -66,48 +49,12 @@ local function resetArena()
 	arena = Instance.new("Folder")
 	arena.Name = "Arena"
 	arena.Parent = workspace
-
-	local gs = Map.GroundSize
-	local ground = flatPart("Ground", Vector3.new(gs[1], 1, gs[2]), CFrame.new(0, GROUND_Y - 0.5, 0),
-		Color3.fromRGB(110, 170, 80), Enum.Material.Grass)
-	ground.CanCollide = true
-
-	-- Река посередине карты
-	flatPart("River", Vector3.new(7, 0.06, gs[2]), CFrame.new(0, GROUND_Y + 0.03, 0),
-		Color3.fromRGB(70, 150, 220), Enum.Material.SmoothPlastic)
-
-	-- Дороги трёх линий: отрезки по точкам изгиба
-	local xs = { -Map.CitadelX, -Map.LaneEndX, -Map.FlatHalf, Map.FlatHalf, Map.LaneEndX, Map.CitadelX }
-	for lane = 1, 3 do
-		for i = 1, #xs - 1 do
-			local a = Vector3.new(xs[i], GROUND_Y + 0.06, Sim.laneZ(lane, xs[i]))
-			local b = Vector3.new(xs[i + 1], GROUND_Y + 0.06, Sim.laneZ(lane, xs[i + 1]))
-			local len = (b - a).Magnitude
-			flatPart("Road" .. lane, Vector3.new(9, 0.08, len + 4), CFrame.lookAt((a + b) / 2, b),
-				Color3.fromRGB(205, 180, 130), Enum.Material.Sand)
-		end
-
-		local sign = flatPart("LaneSign" .. lane, Vector3.new(1, 1, 1),
-			CFrame.new(0, GROUND_Y + 4, Map.LaneOffset[lane]), Color3.new(1, 1, 1), Enum.Material.SmoothPlastic)
-		sign.Transparency = 1
-		local gui = Instance.new("BillboardGui")
-		gui.Size = UDim2.fromOffset(90, 26)
-		gui.AlwaysOnTop = true
-		gui.Parent = sign
-		local label = Instance.new("TextLabel")
-		label.BackgroundTransparency = 1
-		label.Size = UDim2.fromScale(1, 1)
-		label.Text = Config.LaneNames[lane]
-		label.TextColor3 = Color3.fromRGB(255, 245, 200)
-		label.TextStrokeTransparency = 0.2
-		label.Font = Enum.Font.GothamBold
-		label.TextScaled = true
-		label.Parent = gui
-	end
+	Visuals.applyLighting()
+	Visuals.buildScenery(arena, Sim.laneZ, GROUND_Y)
 end
 
 ------------------------------------------------------------------
--- Графика сущностей (пока простые блоки)
+-- Графика сущностей (модели собирает Visuals)
 ------------------------------------------------------------------
 local function makeHealthBar(part, height, labelText)
 	local gui = Instance.new("BillboardGui")
@@ -152,36 +99,24 @@ local function partCFrame(e)
 end
 
 local function onSpawn(e)
-	local color, material, labelText
+	local labelText
 	if e.kind == "building" then
-		color = SIDE_COLORS[e.side]:Lerp(Color3.fromRGB(150, 150, 150), 0.45)
-		material = Enum.Material.Slate
+		e.part, e.model = Visuals.buildBuilding(e, GROUND_Y, arena)
 		labelText = e.name
 	else
-		local cls = Config.Classes[e.class]
-		color = rgb(cls.color):Lerp(SIDE_COLORS[e.side], 0.35)
-		material = Enum.Material.SmoothPlastic
-		labelText = cls.short .. " " .. Config.Ranks[e.rank].roman
+		e.part, e.model = Visuals.buildUnit(e, partCFrame(e), arena)
+		labelText = Config.Classes[e.class].short .. " " .. Config.Ranks[e.rank].roman
 		if e.isMilitia then
 			labelText = "Ополч."
-			color = color:Lerp(Color3.fromRGB(120, 120, 120), 0.5)
 		end
 	end
-	local part = Instance.new("Part")
-	part.Anchored = true
-	part.CanCollide = false
-	part.Size = Vector3.new(e.size[1], e.size[2], e.size[3])
-	part.Color = color
-	part.Material = material
-	part.CFrame = partCFrame(e)
-	part.Parent = arena
-	e.part = part
-	e.bar = makeHealthBar(part, e.size[2] / 2 + 1.5, labelText)
+	e.bar = makeHealthBar(e.part, e.size[2] / 2 + 2, labelText)
 end
 
 local function onKill(e)
-	if e.part then
-		e.part:Destroy()
+	if e.model then
+		e.model:Destroy()
+		e.model = nil
 		e.part = nil
 	end
 end
@@ -229,7 +164,8 @@ end
 local function syncVisuals(m)
 	for _, u in ipairs(m.units) do
 		if u.hp > 0 and u.part then
-			u.part.CFrame = partCFrame(u)
+			-- Плавно доводим модель до новой точки за один шаг симуляции
+			TweenService:Create(u.part, MOVE_TWEEN, { CFrame = partCFrame(u) }):Play()
 		end
 	end
 	for _, list in ipairs({ m.units, m.buildings }) do
