@@ -17,6 +17,8 @@ local DraftEvent = remotes:WaitForChild("Draft")
 local NewMatchEvent = remotes:WaitForChild("NewMatch")
 local ChooseRaceEvent = remotes:WaitForChild("ChooseRace")
 
+local TableFigures = require(script.Parent:WaitForChild("TableFigures"))
+
 local player = Players.LocalPlayer
 
 ------------------------------------------------------------------
@@ -322,6 +324,12 @@ function refreshAll()
 	refreshShop()
 	refreshArmy()
 	refreshLanes()
+	-- фигурки на столе с картой повторяют собранную армию; ошибка в них не должна ломать панель
+	local showFigures = state ~= nil and (state.phase == "prep" or state.phase == "battle")
+	local ok, err = pcall(TableFigures.update, state and state.side, draft, state and state.enemyLastArmy, Config.Map.LaneOffset, showFigures)
+	if not ok then
+		warn("Фигурки на столе: " .. tostring(err))
+	end
 	if state then
 		local prefix = ""
 		if state.enemyRace then

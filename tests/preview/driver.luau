@@ -45,6 +45,28 @@ elseif SCENARIO == "castle" then
 	local m, gates, folder = buildMatch()
 	gates[1][3].root.CFrame = gates[1][3].open
 end
+if SCENARIO == "table" then
+	-- Стол с картой и фигурками: армия игрока на своей половине, прошлый ход врага на чужой
+	Visuals.buildWorld({ nature = false })
+	applyRace()
+	buildMatch()
+	local TableFigures = require("TableFigures")
+	local draft = {
+		{ class = "Spear", rank = 1, lane = 1 }, { class = "Spear", rank = 2, lane = 1 }, { class = "Archer", rank = 1, lane = 1 },
+		{ class = "Cavalry", rank = 3, lane = 2 }, { class = "Siege", rank = 2, lane = 2 }, { class = "Archer", rank = 4, lane = 2 },
+		{ class = "Cavalry", rank = 4, lane = 3 }, { class = "Siege", rank = 4, lane = 3 },
+	}
+	local enemy = { { class = "Spear", rank = 2, lane = 1 }, { class = "Cavalry", rank = 1, lane = 2 }, { class = "Archer", rank = 2, lane = 2 },
+		{ class = "Siege", rank = 1, lane = 3 }, { class = "Spear", rank = 3, lane = 3 } }
+	TableFigures.update(1, draft, enemy, Config.Map.LaneOffset, true)
+	local figures = workspace:FindFirstChild("TableFigures")
+	local count = figures and #figures:GetChildren() or 0
+	print("-- стол: деталей фигурок " .. count)
+	assert(count > 100, "фигурки не появились")
+	TableFigures.update(1, {}, nil, Config.Map.LaneOffset, false)
+	assert(#figures:GetChildren() == 0, "фигурки не убрались")
+	TableFigures.update(1, draft, enemy, Config.Map.LaneOffset, true)
+end
 if SCENARIO == "units" then
 	-- Все классы и ранги в ряд на ровной площадке; последний слева — ополченец
 	local folder = Instance.new("Folder")
