@@ -440,6 +440,11 @@ end
 
 local BUILDERS = { Spear = spear, Archer = archer, Cavalry = cavalry, Siege = siege }
 
+-- Общие части для моделей рас (RaceTemple и другие строят свои классы из тех же деталей)
+Units.body = body
+Units.cape = cape
+Units.glowLight = glowLight
+
 -- Собирает модель юнита. Возвращает невидимую корневую деталь (на ней висит полоска здоровья) и модель.
 -- builders — свои модели расы по классам (необязательно); чего в них нет, строится общей моделью.
 function Units.build(e, rootCFrame, parent, Config, builders)
@@ -458,6 +463,9 @@ function Units.build(e, rootCFrame, parent, Config, builders)
 	local k = Kit.new(model, origin, scale, root)
 	local build = (builders and builders[e.class]) or BUILDERS[e.class]
 	build(k, team, light, dark, e.rank, e.isMilitia)
+	if Kit.Shape.aura and not e.isMilitia then
+		Kit.Shape.aura(k, e.class, e.rank) -- «аура» старших рангов, если раса её рисует
+	end
 
 	model.Parent = parent
 	return root, model
