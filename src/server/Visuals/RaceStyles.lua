@@ -2,13 +2,15 @@
 -- Как выглядит каждая раса. Названия и описания рас лежат в Shared.Races, здесь только графика.
 --   palette   — какие цвета Kit.C раса подменяет на время сборки своих моделей
 --   materials — какие материалы Kit.Mat подменяет
---   shapes    — свои узлы замка: крыши, зубцы, флаги, украшения (модуль RaceShapes)
+--   shapes    — свои узлы: крыши, зубцы, флаги, украшения замка (модуль RaceShapes)
+--               и голова, скакун, осадная машина юнитов (модуль RaceUnits)
 --   units     — свои модели юнитов по классам (Spear, Cavalry, Archer, Siege); чего нет, берётся общая модель
 -- Цвета команд (синий и красный на знамёнах, щитах и одежде) у всех рас общие:
 -- по ним свою армию видно даже в бою двух одинаковых рас.
 
 local Kit = require(script.Parent.Kit)
 local RaceShapes = require(script.Parent.RaceShapes)
+local RaceUnits = require(script.Parent.RaceUnits)
 
 local M = Enum.Material
 local Mat = Kit.Mat
@@ -218,9 +220,15 @@ RaceStyles.List = {
 	},
 }
 
-for id, shapes in pairs(RaceShapes) do
-	if type(shapes) == "table" and RaceStyles.List[id] then
-		RaceStyles.List[id].shapes = shapes
+for _, source in ipairs({ RaceShapes, RaceUnits }) do
+	for id, shapes in pairs(source) do
+		local style = RaceStyles.List[id]
+		if type(shapes) == "table" and style then
+			style.shapes = style.shapes or {}
+			for key, fn in pairs(shapes) do
+				style.shapes[key] = fn
+			end
+		end
 	end
 end
 

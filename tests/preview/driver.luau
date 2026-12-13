@@ -3,10 +3,17 @@ local Config = require("Config")
 local Visuals = require("Visuals")
 local Sim = require("BattleSim").new(Config)
 
--- Сценарий можно запустить за расу: render.py castle@Deepforge. Обе стороны берут эту расу.
+-- Сценарий можно запустить за расу: render.py castle@Deepforge (обе стороны) или battle@Bone+Tusk (синие+красные).
+local RACE1, RACE2 = nil, nil
+if RACE then
+	RACE1, RACE2 = string.match(RACE, "^(%w+)%+(%w+)$")
+	RACE1 = RACE1 or RACE
+	RACE2 = RACE2 or RACE
+end
+
 local function applyRace()
 	if RACE then
-		Visuals.setRaces(RACE, RACE)
+		Visuals.setRaces(RACE1, RACE2)
 	end
 end
 
@@ -45,7 +52,7 @@ if SCENARIO == "units" then
 	ground.Color = Color3.fromRGB(96, 124, 62)
 	ground.Parent = folder
 	if RACE then
-		Visuals.sideRace = { RACE, RACE }
+		Visuals.sideRace = { RACE1, RACE2 }
 	end
 	local x = -36
 	local function put(class, rank, side, militia)
