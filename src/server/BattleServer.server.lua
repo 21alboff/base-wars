@@ -46,15 +46,27 @@ local currentMatch = nil
 
 -- Мир (рельеф, природа, замки) строится один раз при запуске сервера
 local worldReady = false
+local worldError = nil
 task.spawn(function()
-	Visuals.buildWorld()
-	worldReady = true
+	local ok, err = pcall(Visuals.buildWorld)
+	if ok then
+		worldReady = true
+	else
+		worldError = tostring(err)
+		warn("Не удалось построить мир: " .. worldError)
+	end
 end)
 
-local function resetArena()
+local function clearArena()
 	if arena then
 		arena:Destroy()
+		arena = nil
 	end
+	gates = { {}, {} }
+end
+
+local function resetArena()
+	clearArena()
 	arena = Instance.new("Folder")
 	arena.Name = "Arena"
 	arena.Parent = workspace
@@ -345,8 +357,7 @@ end
 
 -- Матч начинает игрок starter. Если на сервере есть второй игрок, он играет за красную базу,
 -- иначе за неё играет бот.
-local function runMatch(starter)
-	local m = Sim.newMatch()
+local function playMatch(m, starter)
 	m.players = { starter, nil }
 	for _, p in ipairs(Players:GetPlayers()) do
 		if p ~= starter then
@@ -355,6 +366,7 @@ local function runMatch(starter)
 		end
 	end
 	m.drafts = {}
+	m.pending = {}
 	m.phase = "prep"
 	setMessage(m, "Вы на крыше Цитадели. Соберите армию за столом с картой.")
 	m.onSpawn = onSpawn
@@ -362,8 +374,10 @@ local function runMatch(starter)
 	m.onShot = onShot
 	m.onLastStand = onLastStand
 	m.onGateOpen = onGateOpen
-	currentMatch = m
 	while not worldReady do
+		if worldError then
+			error("мир не построен: " .. worldError)
+		end
 		task.wait(0.2)
 	end
 	resetArena()
@@ -378,6 +392,7 @@ local function runMatch(starter)
 		-- Подготовка: ждём, пока все живые игроки подтвердят армию, или пока не выйдет время
 		m.phase = "prep"
 		m.drafts = {}
+		m.pending = {}
 		m.deadline = os.clock() + Config.PrepTime
 		for side = 1, 2 do
 			teleportToRoof(m, side)
@@ -395,7 +410,8 @@ local function runMatch(starter)
 		for side = 1, 2 do
 			local army, spent
 			if m.players[side] then
-				army, spent = Sim.validateDraft(m.drafts[side] or {}, m.gold[side], turn)
+				-- Кто не успел нажать «В бой!», отправляет то, что собрал к концу времени
+				army, spent = Sim.validateDraft(m.drafts[side] or m.pending[side] or {}, m.gold[side], turn)
 			else
 				army, spent = Sim.botDraft(m, side)
 			end
@@ -428,7 +444,29 @@ local function runMatch(starter)
 		end
 		sendState(m)
 	end
-	currentMatch = nil
+end
+
+-- Обёртка: что бы ни случилось внутри матча, арена освобождается, а игроки узнают об этом
+local function runMatch(starter)
+	local m = Sim.newMatch()
+	currentMatch = m
+	local ok, err = xpcall(playMatch, debug.traceback, m, starter)
+	if not ok then
+		warn("Матч прерван из-за ошибки: " .. tostring(err))
+		m.aborted = true
+		for side = 1, 2 do
+			local player = m.players and m.players[side]
+			if player then
+				StateEvent:FireClient(player, { phase = "ended", message = "Матч прерван из-за ошибки на сервере. Начните новый." })
+			end
+		end
+	end
+	if m.aborted then
+		clearArena() -- матч не доигран: убираем постройки и юнитов, чтобы не висели до следующего
+	end
+	if currentMatch == m then
+		currentMatch = nil
+	end
 end
 
 ------------------------------------------------------------------
@@ -444,27 +482,73 @@ local function sideOf(m, player)
 end
 
 NewMatchEvent.OnServerEvent:Connect(function(player)
-	if currentMatch then
-		StateEvent:FireClient(player, { phase = "ended", message = "Арена занята, подождите конца матча." })
+	local m = currentMatch
+	if m then
+		if m.players and sideOf(m, player) then
+			sendState(m) -- игрок уже в этом матче: просто напоминаем ему состояние
+		else
+			-- отдельная заметка, а не состояние матча: экран игрока не должен решить, что матч окончен
+			StateEvent:FireClient(player, { notice = "Арена занята, подождите конца матча." })
+		end
 		return
 	end
 	task.spawn(runMatch, player)
 end)
 
-DraftEvent.OnServerEvent:Connect(function(player, draft)
+-- Черновик от клиента не доверенный: берём только таблицу разумного размера из простых полей.
+-- Золото, ранги и лимиты позже проверяет Sim.validateDraft.
+local function cleanDraft(draft)
+	if type(draft) ~= "table" then
+		return nil
+	end
+	local out = {}
+	for i = 1, math.min(#draft, Config.ArmySlots) do
+		local it = draft[i]
+		if type(it) ~= "table" or type(it.class) ~= "string" or type(it.rank) ~= "number" or type(it.lane) ~= "number" then
+			return nil
+		end
+		if not Config.Classes[it.class] or not Config.Ranks[it.rank] or not Config.LaneNames[it.lane] then
+			return nil
+		end
+		out[i] = { class = it.class, rank = it.rank, lane = it.lane }
+	end
+	return out
+end
+
+local lastDraftAt = {} -- защита от слишком частых запросов
+
+-- Клиент шлёт черновик при каждом изменении (ready = false) и по кнопке «В бой!» (ready = true).
+DraftEvent.OnServerEvent:Connect(function(player, draft, ready, turn)
 	local m = currentMatch
-	if not m or m.phase ~= "prep" then
+	if not m or m.phase ~= "prep" or os.clock() > (m.deadline or 0) then
 		return
 	end
 	local side = sideOf(m, player)
-	if side and not m.drafts[side] then
-		m.drafts[side] = draft
+	if not side or m.drafts[side] then
+		return
+	end
+	if turn ~= nil and turn ~= m.turn then
+		return -- опоздавший запрос с прошлого хода
+	end
+	local now = os.clock()
+	if now - (lastDraftAt[player] or 0) < 0.08 then
+		return
+	end
+	lastDraftAt[player] = now
+	local clean = cleanDraft(draft)
+	if not clean then
+		return
+	end
+	m.pending[side] = clean
+	if ready == true then
+		m.drafts[side] = clean
 		sendState(m) -- соперник видит, что вы готовы
 	end
 end)
 
 -- Если игрок вышел, за его базу доигрывает бот. Если вышли оба, матч останавливается.
 Players.PlayerRemoving:Connect(function(player)
+	lastDraftAt[player] = nil
 	local m = currentMatch
 	if not m then
 		return

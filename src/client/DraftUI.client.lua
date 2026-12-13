@@ -172,6 +172,15 @@ local function clearChildren(frame)
 end
 
 local refreshAll -- объявлено ниже
+local applyRoofBarrier -- объявлено ниже, в разделе про барьер крыши
+
+-- Сервер получает черновик при каждой правке: если время выйдет раньше, чем нажата «В бой!»,
+-- в бой пойдёт то, что уже собрано.
+local function sendPending()
+	if state and state.phase == "prep" and not submitted then
+		DraftEvent:FireServer(draft, false, state.turn)
+	end
+end
 
 local function canBuy(rankIndex)
 	local rk = Config.Ranks[rankIndex]
@@ -206,6 +215,7 @@ local function refreshShop()
 					function()
 						if canBuy(r) then
 							table.insert(draft, { class = class, rank = r, lane = selectedLane })
+							sendPending()
 							refreshAll()
 						end
 					end
@@ -229,6 +239,7 @@ local function refreshArmy()
 			rgb(cls.color):Lerp(Color3.new(0, 0, 0), 0.35),
 			function()
 				table.remove(draft, i)
+				sendPending()
 				refreshAll()
 			end
 		)
@@ -314,7 +325,7 @@ for i, name in ipairs(Config.LaneNames) do
 end
 
 button(panel, "В бой!", UDim2.fromOffset(200, 36), UDim2.new(1, -208, 1, -44), Color3.fromRGB(200, 60, 50), function()
-	DraftEvent:FireServer(draft)
+	DraftEvent:FireServer(draft, true, state and state.turn)
 	submitted = true
 	panelOpen = false
 	panel.Visible = false
@@ -350,7 +361,7 @@ local function roofLocked()
 	return state ~= nil and state.phase == "prep" and not submitted and state.side ~= nil
 end
 
-local function applyRoofBarrier()
+function applyRoofBarrier()
 	local world = workspace:FindFirstChild("World")
 	if not world then
 		return
@@ -405,6 +416,11 @@ end)
 -- События сервера
 ------------------------------------------------------------------
 StateEvent.OnClientEvent:Connect(function(s)
+	if s.notice then
+		-- короткая заметка от сервера (например, «арена занята»): состояние матча не трогаем
+		messageText.Text = s.notice
+		return
+	end
 	state = s
 	timeLeft = s.timeLeft or 0
 
