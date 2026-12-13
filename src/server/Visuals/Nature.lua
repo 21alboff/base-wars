@@ -1,0 +1,384 @@
+-- ModuleScript "Nature" -> Visuals
+-- Живая природа: дубы, ели, берёзы, сухостой, кусты, валуны, трава, цветы, камыш, кувшинки, брёвна, пни, грибы.
+-- Всё расставляется по карте с постоянным зерном, поэтому мир каждый раз один и тот же.
+
+local Kit = require(script.Parent.Kit)
+local C, Mat = Kit.C, Kit.Mat
+
+local Nature = {}
+
+local function rgb(r, g, b)
+	return Color3.fromRGB(r, g, b)
+end
+
+local OAK_LEAVES = { rgb(62, 98, 44), rgb(74, 112, 48), rgb(54, 88, 42), rgb(88, 122, 52), rgb(70, 104, 40) }
+local PINE_LEAVES = { rgb(36, 68, 46), rgb(42, 78, 50), rgb(32, 60, 44) }
+local BIRCH_LEAVES = { rgb(124, 150, 62), rgb(142, 160, 66), rgb(110, 140, 58) }
+local BUSH_LEAVES = { rgb(58, 92, 46), rgb(70, 104, 50), rgb(84, 112, 56) }
+local GRASS_BLADES = { rgb(86, 124, 52), rgb(102, 138, 58), rgb(74, 110, 48), rgb(126, 146, 70) }
+local ROCKS = { rgb(120, 120, 118), rgb(104, 104, 106), rgb(134, 130, 124), rgb(92, 94, 98) }
+local PETALS = { rgb(240, 238, 230), rgb(236, 204, 70), rgb(150, 106, 190), rgb(206, 72, 66), rgb(232, 150, 180) }
+
+local function pick(list, rng)
+	return list[rng:NextInteger(1, #list)]
+end
+
+-- Дуб: толстый ствол с корнями, ветви и пышная крона из многих шаров
+function Nature.oak(k, rng)
+	local trunk = Kit.solid(k.tube(2.3, 7.5, 0, 3.6, 0, C.bark, Mat.Wood))
+	trunk.Name = "Trunk"
+	k.tube(1.7, 5, 0.3, 9.4, 0.2, C.bark, Mat.Wood, 4, 0, -5)
+	for i = 0, 3 do
+		local a = i * 90 + rng:NextNumber(-20, 20)
+		local r = k.sub(0, 0, 0, 0, a, 0)
+		r.box(0.7, 1.2, 2.2, 0, 0.4, -1.5, C.barkDark, Mat.Wood, 24, 0, 0)
+	end
+	local crownY = 13
+	for i = 0, 2 do
+		local a = i * 120 + rng:NextNumber(-25, 25)
+		local b = k.sub(0, 8.6, 0, 0, a, 0)
+		b.tube(0.8, 5.4, 0, 1.7, -2.0, C.bark, Mat.Wood, -50, 0, 0)
+		b.ball(rng:NextNumber(5.5, 7), 0, 4.2, -4.4, pick(OAK_LEAVES, rng), Mat.Leaf)
+		Kit.noShadow(b.ball(rng:NextNumber(3.5, 4.5), rng:NextNumber(-1.5, 1.5), 3.0, -6.4, pick(OAK_LEAVES, rng), Mat.Leaf))
+	end
+	k.ball(8.5, 0, crownY, 0, pick(OAK_LEAVES, rng), Mat.Leaf)
+	k.ball(6.5, 1.8, crownY + 3.2, -1.0, pick(OAK_LEAVES, rng), Mat.Leaf)
+	k.ball(6, -2.2, crownY + 2.0, 1.6, pick(OAK_LEAVES, rng), Mat.Leaf)
+	k.ball(5, 0.4, crownY + 5.4, 0.6, pick(OAK_LEAVES, rng), Mat.Leaf)
+end
+
+-- Ель: прямой ствол и ярусы лап, сужающиеся кверху
+function Nature.pine(k, rng)
+	local trunk = Kit.solid(k.tube(1.5, 9, 0, 4.5, 0, C.barkDark, Mat.Wood))
+	trunk.Name = "Trunk"
+	local leaf = pick(PINE_LEAVES, rng)
+	local y, d = 5.5, 10.5
+	for i = 1, 8 do
+		local tier = k.tube(d, 2.3, rng:NextNumber(-0.15, 0.15), y, rng:NextNumber(-0.15, 0.15), Kit.vary(leaf, rng, 0.08), Mat.Leaf)
+		if i > 3 then
+			Kit.noShadow(tier)
+		end
+		k.tube(d * 0.72, 1.4, 0, y + 1.5, 0, Kit.vary(leaf, rng, 0.08), Mat.Leaf)
+		y += 2.5
+		d *= 0.8
+	end
+	k.tube(0.9, 2.2, 0, y + 0.2, 0, leaf, Mat.Leaf)
+end
+
+-- Берёза: тонкий белый ствол с тёмными отметинами и лёгкая крона
+function Nature.birch(k, rng)
+	local trunk = Kit.solid(k.tube(0.95, 13, 0, 6.5, 0, C.birch, Mat.Wood))
+	trunk.Name = "Trunk"
+	for _ = 1, 5 do
+		Kit.noShadow(k.tube(1.0, rng:NextNumber(0.15, 0.4), 0, rng:NextNumber(1, 11), 0, C.dark, Mat.Wood))
+	end
+	k.tube(0.4, 4, 0.6, 11.5, -0.8, C.birch, Mat.Wood, -35, 40, 0)
+	k.tube(0.4, 3.6, -0.7, 10.4, 0.6, C.birch, Mat.Wood, 38, 20, 0)
+	for _ = 1, 6 do
+		local d = rng:NextNumber(3.4, 5)
+		k.ball(d, rng:NextNumber(-2.2, 2.2), rng:NextNumber(11, 16), rng:NextNumber(-2.2, 2.2), pick(BIRCH_LEAVES, rng), Mat.Leaf)
+	end
+end
+
+-- Сухое дерево: голый ствол и корявые ветки
+function Nature.deadTree(k, rng)
+	local grey = rgb(96, 86, 76)
+	Kit.solid(k.tube(1.6, 8, 0, 4, 0, grey, Mat.Wood))
+	k.tube(1.0, 4, 0.5, 9.5, 0, grey, Mat.Wood, 0, 0, -14)
+	for i = 0, 3 do
+		local b = k.sub(0, rng:NextNumber(5, 9), 0, 0, i * 90 + rng:NextNumber(-30, 30), 0)
+		b.tube(0.45, 4.2, 0, 1.4, -1.6, grey, Mat.Wood, -52, 0, 0)
+		Kit.noShadow(b.tube(0.25, 2.2, 0.4, 3.2, -3.4, grey, Mat.Wood, -20, 0, -30))
+	end
+end
+
+function Nature.bush(k, rng)
+	local leaf = pick(BUSH_LEAVES, rng)
+	k.ball(rng:NextNumber(2.6, 3.6), 0, 1.2, 0, leaf, Mat.Leaf)
+	k.ball(rng:NextNumber(2, 2.8), 1.4, 0.9, 0.5, Kit.vary(leaf, rng, 0.1), Mat.Leaf)
+	k.ball(rng:NextNumber(1.8, 2.6), -1.2, 0.8, -0.6, Kit.vary(leaf, rng, 0.1), Mat.Leaf)
+	if rng:NextNumber() < 0.35 then
+		local berry = rng:NextNumber() < 0.5 and rgb(176, 40, 44) or rgb(70, 60, 140)
+		for _ = 1, 5 do
+			Kit.noShadow(k.ball(0.28, rng:NextNumber(-1.2, 1.2), rng:NextNumber(1.3, 2.3), rng:NextNumber(-1.2, 1.2), berry, Mat.Smooth))
+		end
+	end
+end
+
+-- Группа валунов, наполовину ушедших в землю; на некоторых мох
+function Nature.rocks(k, rng, big)
+	local n = rng:NextInteger(2, 4)
+	for i = 1, n do
+		local s = (big and rng:NextNumber(3.5, 7.5) or rng:NextNumber(1.4, 3.6)) * (i == 1 and 1 or 0.6)
+		local x, z = rng:NextNumber(-s, s) * 0.7, rng:NextNumber(-s, s) * 0.7
+		local color = pick(ROCKS, rng)
+		local material = rng:NextNumber() < 0.5 and Mat.Slate or Mat.Rock
+		local rock
+		if rng:NextNumber() < 0.35 then
+			rock = k.ball(s, x, s * 0.15, z, color, material)
+		else
+			rock = k.box(s, s * rng:NextNumber(0.6, 0.9), s * rng:NextNumber(0.7, 1.1), x, s * 0.2, z, color, material,
+				rng:NextNumber(-18, 18), rng:NextNumber(0, 180), rng:NextNumber(-18, 18))
+		end
+		if s > 3 then
+			Kit.solid(rock)
+		end
+		if rng:NextNumber() < 0.3 and s > 2 then
+			Kit.noShadow(k.box(s * 0.7, 0.25, s * 0.6, x, s * 0.58, z, C.moss, Mat.Grass, rng:NextNumber(-8, 8), rng:NextNumber(0, 180), 0))
+		end
+	end
+end
+
+function Nature.grassTuft(k, rng)
+	for _ = 1, rng:NextInteger(5, 8) do
+		local h = rng:NextNumber(1.1, 2.4)
+		Kit.noShadow(k.box(0.14, h, 0.34, rng:NextNumber(-0.9, 0.9), h * 0.45, rng:NextNumber(-0.9, 0.9), pick(GRASS_BLADES, rng), Mat.Grass,
+			rng:NextNumber(-22, 22), rng:NextNumber(0, 180), rng:NextNumber(-22, 22)))
+	end
+end
+
+function Nature.flowers(k, rng)
+	local petal = pick(PETALS, rng)
+	for _ = 1, rng:NextInteger(3, 6) do
+		local x, z, h = rng:NextNumber(-1.4, 1.4), rng:NextNumber(-1.4, 1.4), rng:NextNumber(0.8, 1.5)
+		Kit.noShadow(k.box(0.08, h, 0.08, x, h / 2, z, rgb(80, 120, 52), Mat.Grass))
+		Kit.noShadow(k.ball(0.46, x, h + 0.1, z, petal, Mat.Smooth))
+		Kit.noShadow(k.ball(0.2, x, h + 0.32, z, rgb(240, 200, 60), Mat.Smooth))
+	end
+end
+
+function Nature.reeds(k, rng)
+	for _ = 1, rng:NextInteger(5, 9) do
+		local x, z, h = rng:NextNumber(-1.2, 1.2), rng:NextNumber(-1.2, 1.2), rng:NextNumber(3, 5.2)
+		local lean = rng:NextNumber(-8, 8)
+		Kit.noShadow(k.tube(0.14, h, x, h / 2, z, rgb(126, 138, 70), Mat.Grass, lean, 0, lean))
+		if rng:NextNumber() < 0.6 then
+			Kit.noShadow(k.tube(0.34, 0.8, x, h - 0.2, z, rgb(88, 58, 36), Mat.Fabric, lean, 0, lean))
+		end
+	end
+end
+
+function Nature.lilyPad(k, rng)
+	Kit.noShadow(k.tube(rng:NextNumber(1.4, 2.2), 0.1, 0, 0.05, 0, rgb(60, 110, 60), Mat.Leaf))
+	if rng:NextNumber() < 0.4 then
+		Kit.noShadow(k.ball(0.5, 0.2, 0.3, 0.1, rgb(240, 190, 210), Mat.Smooth))
+	end
+end
+
+function Nature.log(k, rng)
+	local len = rng:NextNumber(6, 10)
+	Kit.solid(k.tube(1.5, len, 0, 0.6, 0, C.bark, Mat.Wood, 90, 0, 0))
+	Kit.noShadow(k.tube(1.3, 0.1, 0, 0.6, -len / 2 - 0.03, C.woodLight, Mat.Wood, 90, 0, 0))
+	Kit.noShadow(k.tube(1.3, 0.1, 0, 0.6, len / 2 + 0.03, C.woodLight, Mat.Wood, 90, 0, 0))
+	Kit.noShadow(k.box(1.0, 0.2, len * 0.5, 0, 1.32, 0, C.moss, Mat.Grass))
+	k.tube(0.4, 1.6, 0.6, 1.4, len * 0.2, C.bark, Mat.Wood, 0, 0, -40)
+end
+
+function Nature.stump(k, rng)
+	Kit.solid(k.tube(2.0, 1.4, 0, 0.7, 0, C.bark, Mat.Wood))
+	Kit.noShadow(k.tube(1.75, 0.1, 0, 1.43, 0, C.woodLight, Mat.Wood))
+	for i = 0, 2 do
+		local r = k.sub(0, 0, 0, 0, i * 120 + rng:NextNumber(-20, 20), 0)
+		r.box(0.6, 0.8, 1.6, 0, 0.3, -1.2, C.barkDark, Mat.Wood, 20, 0, 0)
+	end
+end
+
+function Nature.mushrooms(k, rng)
+	local cap = rng:NextNumber() < 0.5 and rgb(176, 48, 40) or rgb(150, 110, 70)
+	for _ = 1, rng:NextInteger(2, 4) do
+		local x, z, s = rng:NextNumber(-0.8, 0.8), rng:NextNumber(-0.8, 0.8), rng:NextNumber(0.6, 1.1)
+		Kit.noShadow(k.tube(0.22 * s, 0.6 * s, x, 0.3 * s, z, C.white, Mat.Smooth))
+		Kit.noShadow(k.ball(0.7 * s, x, 0.62 * s, z, cap, Mat.Smooth))
+	end
+end
+
+------------------------------------------------------------------
+-- Расстановка по карте
+------------------------------------------------------------------
+function Nature.scatter(parent, Geo, Config)
+	local Map = Config.Map
+	local rng = Random.new(2024)
+	local folder = Instance.new("Folder")
+	folder.Name = "Nature"
+	folder.Parent = parent
+
+	local hx, hz = Map.HalfX + 34, Map.HalfZ + 34
+
+	local function slopeAt(x, z)
+		local h = Geo.heightAt(x, z)
+		return math.max(math.abs(Geo.heightAt(x + 3, z) - h), math.abs(Geo.heightAt(x, z + 3) - h)) / 3, h
+	end
+
+	local function nearTower(x, z)
+		local ax = math.abs(x)
+		local laneD = Geo.laneDist(x, z)
+		return laneD < 30 and (math.abs(ax - Map.OuterTowerX) < 16 or math.abs(ax - Map.InnerTowerX) < 16)
+	end
+
+	-- Общие запреты: дорога, река, замок, башни
+	local function free(x, z, roadGap, riverGap, castleGap)
+		if Geo.laneDist(x, z) < roadGap and math.abs(x) < Map.WallX + 4 then
+			return false
+		end
+		if math.abs(x - Geo.riverX(z)) < Map.RiverHalf + riverGap then
+			return false
+		end
+		if Geo.inCastle(x, z, castleGap) then
+			return false
+		end
+		return not nearTower(x, z)
+	end
+
+	local function place(x, z, yaw, scale, tilt)
+		local h = Geo.heightAt(x, z)
+		local cf = CFrame.new(x, h, z) * CFrame.Angles(0, math.rad(yaw), 0)
+		if tilt then
+			cf = cf * CFrame.Angles(math.rad(rng:NextNumber(-tilt, tilt)), 0, math.rad(rng:NextNumber(-tilt, tilt)))
+		end
+		return Kit.new(folder, cf, scale, nil), h
+	end
+
+	-- Деревья: гуще там, где шум «леса» высокий; минимальное расстояние между стволами
+	local taken = {}
+	local function crowded(x, z, cell)
+		local key = math.floor(x / cell) .. ":" .. math.floor(z / cell)
+		if taken[key] then
+			return true
+		end
+		taken[key] = true
+		return false
+	end
+
+	local trees = 0
+	for _ = 1, 5000 do
+		if trees >= 340 then
+			break
+		end
+		local x, z = rng:NextNumber(-hx, hx), rng:NextNumber(-hz, hz)
+		if free(x, z, 14, 6, 13) then
+			local slope, h = slopeAt(x, z)
+			local forest = math.noise(x / 52 + 100.5, z / 52 + 100.5) * 0.5 + 0.5
+			local chance = math.clamp(0.08 + 1.5 * (forest - 0.38), 0.03, 1)
+			if slope < 1.3 and h < 50 and h > 0.5 and rng:NextNumber() < chance and not crowded(x, z, 7) then
+				trees += 1
+				local k = place(x, z, rng:NextNumber(0, 360), rng:NextNumber(0.9, 1.5), 3)
+				local roll = rng:NextNumber()
+				local riverD = math.abs(x - Geo.riverX(z))
+				if h > 24 then
+					if roll < 0.78 then Nature.pine(k, rng) elseif roll < 0.93 then Nature.oak(k, rng) else Nature.deadTree(k, rng) end
+				elseif riverD < Map.RiverHalf + 30 then
+					if roll < 0.5 then Nature.birch(k, rng) elseif roll < 0.85 then Nature.oak(k, rng) else Nature.pine(k, rng) end
+				else
+					if roll < 0.5 then Nature.oak(k, rng) elseif roll < 0.74 then Nature.pine(k, rng) elseif roll < 0.95 then Nature.birch(k, rng) else Nature.deadTree(k, rng) end
+				end
+				if rng:NextNumber() < 0.14 then
+					local mk = place(x + rng:NextNumber(-3, 3), z + rng:NextNumber(-3, 3), 0, 1)
+					Nature.mushrooms(mk, rng)
+				end
+			end
+		end
+	end
+
+	local function sprinkle(count, tries, accept, build)
+		local done = 0
+		for _ = 1, tries do
+			if done >= count then
+				break
+			end
+			local x, z = rng:NextNumber(-hx, hx), rng:NextNumber(-hz, hz)
+			if accept(x, z) then
+				done += 1
+				build(x, z)
+			end
+		end
+	end
+
+	sprinkle(260, 3000, function(x, z)
+		local _, h = slopeAt(x, z)
+		return free(x, z, 9, 3, 6) and h > 0.3 and h < 46
+	end, function(x, z)
+		Nature.bush(place(x, z, rng:NextNumber(0, 360), rng:NextNumber(0.8, 1.4)), rng)
+	end)
+
+	-- Валуны любят склоны и берега
+	sprinkle(190, 6000, function(x, z)
+		if not free(x, z, 8.5, -3, 4) then
+			return false
+		end
+		local slope = slopeAt(x, z)
+		local riverD = math.abs(x - Geo.riverX(z))
+		return slope > 0.55 or riverD < Map.RiverHalf + 10 or rng:NextNumber() < 0.12
+	end, function(x, z)
+		local slope = slopeAt(x, z)
+		Nature.rocks(place(x, z, rng:NextNumber(0, 360), 1), rng, slope > 0.8 and rng:NextNumber() < 0.6)
+	end)
+
+	-- Трава и цветы только на игровом поле: там их видно
+	local px, pz = Map.HalfX + 6, Map.HalfZ + 6
+	local function inField(x, z)
+		return math.abs(x) < px and math.abs(z) < pz
+	end
+	sprinkle(520, 6000, function(x, z)
+		local _, h = slopeAt(x, z)
+		return inField(x, z) and free(x, z, 6.2, 2, 2) and h > 0.4 and h < 40
+	end, function(x, z)
+		Nature.grassTuft(place(x, z, rng:NextNumber(0, 360), rng:NextNumber(0.8, 1.3)), rng)
+	end)
+	sprinkle(200, 4000, function(x, z)
+		local slope, h = slopeAt(x, z)
+		local forest = math.noise(x / 52 + 100.5, z / 52 + 100.5) * 0.5 + 0.5
+		return inField(x, z) and free(x, z, 6.5, 4, 3) and slope < 0.6 and h > 0.5 and h < 30 and forest < 0.5
+	end, function(x, z)
+		Nature.flowers(place(x, z, 0, 1), rng)
+	end)
+
+	sprinkle(26, 2000, function(x, z)
+		local slope = slopeAt(x, z)
+		return inField(x, z) and free(x, z, 10, 5, 8) and slope < 0.5
+	end, function(x, z)
+		local k = place(x, z, rng:NextNumber(0, 360), rng:NextNumber(0.9, 1.2))
+		if rng:NextNumber() < 0.45 then
+			Nature.log(k, rng)
+		else
+			Nature.stump(k, rng)
+		end
+	end)
+
+	-- Берега реки: камыш у кромки воды, кувшинки и камни в воде
+	local bridgeGap = Map.RoadWidth / 2 + 6
+	local function nearBridge(z)
+		for lane = 1, 3 do
+			if math.abs(z - Map.LaneOffset[lane]) < bridgeGap then
+				return true
+			end
+		end
+		return false
+	end
+	for _ = 1, 120 do
+		local z = rng:NextNumber(-hz, hz)
+		if not nearBridge(z) then
+			local side = rng:NextNumber() < 0.5 and -1 or 1
+			local x = Geo.riverX(z) + side * (Map.RiverHalf - rng:NextNumber(-1.5, 3))
+			local h = Geo.heightAt(x, z)
+			if h < Map.WaterLevel + 1.5 and h > Map.WaterLevel - 2.5 then
+				local k = Kit.new(folder, CFrame.new(x, h, z) * CFrame.Angles(0, math.rad(rng:NextNumber(0, 360)), 0), rng:NextNumber(0.9, 1.3), nil)
+				Nature.reeds(k, rng)
+			end
+		end
+	end
+	for _ = 1, 46 do
+		local z = rng:NextNumber(-hz, hz)
+		if not nearBridge(z) then
+			local x = Geo.riverX(z) + rng:NextNumber(-Map.RiverHalf + 3, Map.RiverHalf - 3)
+			local k = Kit.new(folder, CFrame.new(x, Map.WaterLevel, z) * CFrame.Angles(0, math.rad(rng:NextNumber(0, 360)), 0), 1, nil)
+			if rng:NextNumber() < 0.6 then
+				Nature.lilyPad(k, rng)
+			else
+				local s = rng:NextNumber(1.6, 3.4)
+				k.ball(s, 0, -s * 0.2, 0, pick(ROCKS, rng), Mat.Slate)
+			end
+		end
+	end
+end
+
+return Nature

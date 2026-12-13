@@ -1,0 +1,344 @@
+-- Заглушка Roblox API для консольного Luau: настоящая математика Vector3/CFrame,
+-- запись всех созданных деталей и заливок рельефа. Нужна, чтобы без Studio собрать карту
+-- и нарисовать её в картинку (см. tests/preview/render.py).
+
+local V = {}
+V.__index = function(t, k)
+	if k == "Magnitude" then
+		return math.sqrt(t.X * t.X + t.Y * t.Y + t.Z * t.Z)
+	elseif k == "Unit" then
+		local m = math.sqrt(t.X * t.X + t.Y * t.Y + t.Z * t.Z)
+		return V.new(t.X / m, t.Y / m, t.Z / m)
+	end
+	return V[k]
+end
+function V.new(x, y, z)
+	return setmetatable({ X = x or 0, Y = y or 0, Z = z or 0 }, V)
+end
+local function isV(a)
+	return getmetatable(a) == V
+end
+V.__add = function(a, b) assert(isV(a) and isV(b), "Vector3 + ?") return V.new(a.X + b.X, a.Y + b.Y, a.Z + b.Z) end
+V.__sub = function(a, b) assert(isV(a) and isV(b), "Vector3 - ?") return V.new(a.X - b.X, a.Y - b.Y, a.Z - b.Z) end
+V.__unm = function(a) return V.new(-a.X, -a.Y, -a.Z) end
+V.__mul = function(a, b)
+	if type(a) == "number" then return V.new(a * b.X, a * b.Y, a * b.Z) end
+	if type(b) == "number" then return V.new(a.X * b, a.Y * b, a.Z * b) end
+	assert(isV(a) and isV(b), "Vector3 * ?")
+	return V.new(a.X * b.X, a.Y * b.Y, a.Z * b.Z)
+end
+V.__div = function(a, b)
+	assert(type(b) == "number", "Vector3 / ?")
+	return V.new(a.X / b, a.Y / b, a.Z / b)
+end
+function V:Dot(o) return self.X * o.X + self.Y * o.Y + self.Z * o.Z end
+function V:Cross(o)
+	return V.new(self.Y * o.Z - self.Z * o.Y, self.Z * o.X - self.X * o.Z, self.X * o.Y - self.Y * o.X)
+end
+function V:Lerp(o, t) return self + (o - self) * t end
+Vector3 = { new = V.new, zero = V.new(0, 0, 0), one = V.new(1, 1, 1), xAxis = V.new(1, 0, 0), yAxis = V.new(0, 1, 0), zAxis = V.new(0, 0, 1) }
+
+-- CFrame: p (Vector3) и матрица поворота r (по строкам, 9 чисел)
+local C = {}
+local function mk(p, r)
+	return setmetatable({ p = p, r = r }, C)
+end
+local ID = { 1, 0, 0, 0, 1, 0, 0, 0, 1 }
+local function isC(a)
+	return getmetatable(a) == C
+end
+local function mmul(a, b)
+	local o = {}
+	for i = 0, 2 do
+		for j = 0, 2 do
+			o[i * 3 + j + 1] = a[i * 3 + 1] * b[j + 1] + a[i * 3 + 2] * b[3 + j + 1] + a[i * 3 + 3] * b[6 + j + 1]
+		end
+	end
+	return o
+end
+local function mvec(r, v)
+	return V.new(r[1] * v.X + r[2] * v.Y + r[3] * v.Z, r[4] * v.X + r[5] * v.Y + r[6] * v.Z, r[7] * v.X + r[8] * v.Y + r[9] * v.Z)
+end
+C.__index = function(t, k)
+	if k == "Position" then return t.p
+	elseif k == "X" then return t.p.X
+	elseif k == "Y" then return t.p.Y
+	elseif k == "Z" then return t.p.Z
+	elseif k == "LookVector" then return V.new(-t.r[3], -t.r[6], -t.r[9])
+	elseif k == "RightVector" then return V.new(t.r[1], t.r[4], t.r[7])
+	elseif k == "UpVector" then return V.new(t.r[2], t.r[5], t.r[8])
+	elseif k == "Rotation" then return mk(V.new(0, 0, 0), t.r)
+	end
+	return C[k]
+end
+C.__mul = function(a, b)
+	assert(isC(a), "? * CFrame")
+	if isV(b) then return mvec(a.r, b) + a.p end
+	assert(isC(b), "CFrame * ?")
+	return mk(mvec(a.r, b.p) + a.p, mmul(a.r, b.r))
+end
+C.__add = function(a, b) assert(isC(a) and isV(b)) return mk(a.p + b, a.r) end
+C.__sub = function(a, b) assert(isC(a) and isV(b)) return mk(a.p - b, a.r) end
+function C:Inverse()
+	local r = self.r
+	local t = { r[1], r[4], r[7], r[2], r[5], r[8], r[3], r[6], r[9] }
+	return mk(-mvec(t, self.p), t)
+end
+function C:ToWorldSpace(o) return self * o end
+function C:PointToWorldSpace(v) return self * v end
+function C:VectorToWorldSpace(v) return mvec(self.r, v) end
+function C:Lerp(o, t) return mk(self.p:Lerp(o.p, t), self.r) end
+CFrame = {}
+CFrame.identity = mk(V.new(0, 0, 0), ID)
+function CFrame.new(a, b, c)
+	if a == nil then return mk(V.new(0, 0, 0), ID) end
+	if isV(a) then
+		if isV(b) then return CFrame.lookAt(a, b) end
+		return mk(a, ID)
+	end
+	assert(type(a) == "number" and type(b) == "number" and type(c) == "number", "CFrame.new bad args")
+	return mk(V.new(a, b, c), ID)
+end
+function CFrame.lookAt(at, target, up)
+	assert(isV(at) and isV(target), "lookAt bad args")
+	up = up or V.new(0, 1, 0)
+	local f = (target - at).Unit
+	local rgt = f:Cross(up)
+	if rgt.Magnitude < 1e-6 then
+		rgt = V.new(1, 0, 0)
+	else
+		rgt = rgt.Unit
+	end
+	local u = rgt:Cross(f)
+	return mk(at, { rgt.X, u.X, -f.X, rgt.Y, u.Y, -f.Y, rgt.Z, u.Z, -f.Z })
+end
+function CFrame.Angles(rx, ry, rz)
+	assert(type(rx) == "number" and type(ry) == "number" and type(rz) == "number", "Angles bad args")
+	local cx, sx, cy, sy, cz, sz = math.cos(rx), math.sin(rx), math.cos(ry), math.sin(ry), math.cos(rz), math.sin(rz)
+	local X = { 1, 0, 0, 0, cx, -sx, 0, sx, cx }
+	local Y = { cy, 0, sy, 0, 1, 0, -sy, 0, cy }
+	local Z = { cz, -sz, 0, sz, cz, 0, 0, 0, 1 }
+	return mk(V.new(0, 0, 0), mmul(mmul(X, Y), Z))
+end
+CFrame.fromEulerAnglesXYZ = CFrame.Angles
+
+local Col = {}
+Col.__index = Col
+local function col(r, g, b)
+	return setmetatable({ R = r, G = g, B = b }, Col)
+end
+function Col:Lerp(o, t)
+	assert(getmetatable(o) == Col and type(t) == "number", "Color3:Lerp bad args")
+	return col(self.R + (o.R - self.R) * t, self.G + (o.G - self.G) * t, self.B + (o.B - self.B) * t)
+end
+Color3 = {
+	fromRGB = function(r, g, b) assert(r and g and b, "fromRGB") return col(r / 255, g / 255, b / 255) end,
+	new = function(r, g, b) return col(r or 0, g or 0, b or 0) end,
+	fromHSV = function(h, s, v)
+		local i = math.floor(h * 6)
+		local f = h * 6 - i
+		local p, q, t = v * (1 - s), v * (1 - f * s), v * (1 - (1 - f) * s)
+		i = i % 6
+		if i == 0 then return col(v, t, p) elseif i == 1 then return col(q, v, p) elseif i == 2 then return col(p, v, t)
+		elseif i == 3 then return col(p, q, v) elseif i == 4 then return col(t, p, v) end
+		return col(v, p, q)
+	end,
+}
+
+local function stub()
+	return setmetatable({}, { __index = function() return function() return {} end end })
+end
+UDim2 = { new = function() return {} end, fromOffset = function() return {} end, fromScale = function() return {} end }
+UDim = { new = function() return {} end }
+TweenInfo = { new = function() return {} end }
+NumberSequence = { new = function() return {} end }
+NumberSequenceKeypoint = { new = function() return {} end }
+ColorSequence = { new = function() return {} end }
+NumberRange = { new = function() return {} end }
+Vector2 = { new = function(x, y) return { X = x, Y = y } end }
+
+-- Enum.Material.X и т.п.: любой путь даёт объект с именем. Список материалов сверяется с настоящим.
+local MATERIALS = {}
+for _, n in ipairs({ "Plastic", "SmoothPlastic", "Neon", "Wood", "WoodPlanks", "Marble", "Basalt", "Slate", "CrackedLava", "Concrete",
+	"Limestone", "Granite", "Pavement", "Brick", "Pebble", "Cobblestone", "Rock", "Sandstone", "CorrodedMetal", "DiamondPlate", "Foil",
+	"Metal", "Grass", "LeafyGrass", "Sand", "Fabric", "Snow", "Mud", "Ground", "Asphalt", "Salt", "Ice", "Glacier", "Glass", "ForceField",
+	"Air", "Water", "Cardboard", "Carpet", "CeramicTiles", "ClayRoofTiles", "RoofShingles", "Leather", "Plaster", "Rubber" }) do
+	MATERIALS[n] = true
+end
+local function enumNode(path)
+	return setmetatable({ Name = path[#path], __path = table.concat(path, ".") }, {
+		__index = function(_, k)
+			if path[1] == "Material" and #path == 1 and not MATERIALS[k] then
+				error("нет такого материала: Enum.Material." .. tostring(k))
+			end
+			local p = table.clone(path)
+			table.insert(p, k)
+			return enumNode(p)
+		end,
+		__tostring = function() return "Enum." .. table.concat(path, ".") end,
+	})
+end
+Enum = setmetatable({}, { __index = function(_, k) return enumNode({ k }) end })
+
+-- Instance
+__ALL = {}
+__TERRAIN = {}
+local PART_CLASSES = { Part = true, WedgePart = true, TrussPart = true, CornerWedgePart = true, SpawnLocation = true, Seat = true }
+local Inst = {}
+Inst.__index = function(t, k)
+	local v = Inst[k]
+	if v ~= nil then return v end
+	local props = rawget(t, "__props")
+	local pv = props[k]
+	if pv ~= nil then return pv end
+	if k == "Position" and props.CFrame then return props.CFrame.Position end
+	local children = rawget(t, "__children")
+	for _, c in ipairs(children) do
+		if c.Name == k then return c end
+	end
+	return nil
+end
+Inst.__newindex = function(t, k, v)
+	local props = rawget(t, "__props")
+	if k == "Parent" then
+		local old = props.Parent
+		if old then
+			local ch = rawget(old, "__children")
+			local i = table.find(ch, t)
+			if i then table.remove(ch, i) end
+		end
+		props.Parent = v
+		if v then table.insert(rawget(v, "__children"), t) end
+		return
+	end
+	if k == "CFrame" then assert(isC(v), "CFrame expected for " .. tostring(props.Name)) end
+	if k == "Size" and PART_CLASSES[rawget(t, "ClassName")] then assert(isV(v), "Vector3 Size expected") end
+	if k == "Color" then assert(getmetatable(v) == Col, "Color3 expected") end
+	if k == "Position" then
+		assert(isV(v))
+		props.CFrame = mk(v, props.CFrame and props.CFrame.r or ID)
+		return
+	end
+	props[k] = v
+end
+function Inst:Destroy()
+	self.Parent = nil
+	rawset(self, "__dead", true)
+	for _, c in ipairs(table.clone(rawget(self, "__children"))) do c:Destroy() end
+end
+function Inst:SetAttribute(k, v) rawget(self, "__attrs")[k] = v end
+function Inst:GetAttribute(k) return rawget(self, "__attrs")[k] end
+function Inst:FindFirstChild(n)
+	for _, c in ipairs(rawget(self, "__children")) do
+		if c.Name == n then return c end
+	end
+	return nil
+end
+Inst.WaitForChild = Inst.FindFirstChild
+function Inst:GetChildren() return table.clone(rawget(self, "__children")) end
+function Inst:GetDescendants()
+	local out = {}
+	local function walk(n)
+		for _, c in ipairs(rawget(n, "__children")) do
+			table.insert(out, c)
+			walk(c)
+		end
+	end
+	walk(self)
+	return out
+end
+function Inst:IsA(c)
+	local cn = rawget(self, "ClassName")
+	return cn == c or (c == "BasePart" and PART_CLASSES[cn] == true)
+end
+function Inst:PivotTo() end
+function Inst:GetPivot() return CFrame.new() end
+Instance = {}
+function Instance.new(className, parent)
+	local t = setmetatable({ ClassName = className, __props = { Name = className }, __children = {}, __attrs = {} }, Inst)
+	if PART_CLASSES[className] then
+		t.Size = V.new(4, 1, 2)
+		t.CFrame = CFrame.new()
+		t.Color = col(0.64, 0.64, 0.64)
+		t.Transparency = 0
+		t.Shape = Enum.PartType.Block
+		t.Material = Enum.Material.Plastic
+	end
+	table.insert(__ALL, t)
+	if parent then t.Parent = parent end
+	return t
+end
+
+workspace = Instance.new("Workspace")
+local terrain = Instance.new("Terrain")
+terrain.Parent = workspace
+rawset(terrain, "FillBlock", function(_, cf, size, material)
+	assert(isC(cf) and isV(size) and material, "FillBlock bad args")
+	table.insert(__TERRAIN, { "B", cf, size, material.Name })
+end)
+rawset(terrain, "FillBall", function(_, center, radius, material)
+	assert(isV(center) and type(radius) == "number" and material, "FillBall bad args")
+	table.insert(__TERRAIN, { "S", CFrame.new(center), V.new(radius * 2, radius * 2, radius * 2), material.Name })
+end)
+rawset(terrain, "FillCylinder", function(_, cf, height, radius, material)
+	assert(isC(cf) and type(height) == "number" and type(radius) == "number" and material, "FillCylinder bad args")
+	table.insert(__TERRAIN, { "B", cf, V.new(radius * 2, height, radius * 2), material.Name })
+end)
+rawset(terrain, "Clear", function() __TERRAIN = {} end)
+rawset(terrain, "SetMaterialColor", function(_, material, color)
+	assert(material and getmetatable(color) == Col, "SetMaterialColor bad args")
+end)
+
+local services = {}
+game = {
+	GetService = function(_, name)
+		if name == "Workspace" then return workspace end
+		if not services[name] then
+			services[name] = Instance.new(name)
+		end
+		return services[name]
+	end,
+}
+
+local RNG = {}
+RNG.__index = RNG
+function RNG:NextNumber(a, b)
+	self.s = (self.s * 1103515245 + 12345) % 2147483648
+	local u = self.s / 2147483648
+	if a then return a + u * (b - a) end
+	return u
+end
+function RNG:NextInteger(a, b)
+	return math.min(b, a + math.floor(self:NextNumber() * (b - a + 1)))
+end
+Random = { new = function(seed) return setmetatable({ s = (seed or 1) * 7919 + 17 }, RNG) end }
+
+task = { wait = function() end, spawn = function(f, ...) f(...) end, defer = function(f, ...) f(...) end, delay = function() end }
+
+-- Выгрузка сцены: по строке на деталь и на заливку рельефа
+function __DUMP()
+	local function alive(t)
+		local n = t
+		while n do
+			if n == workspace then return true end
+			n = rawget(n, "__props").Parent
+		end
+		return false
+	end
+	local out = {}
+	for _, t in ipairs(__ALL) do
+		if PART_CLASSES[t.ClassName] and alive(t) then
+			local p = rawget(t, "__props")
+			local c, s, r = p.CFrame, p.Size, p.CFrame.r
+			table.insert(out, string.format("P|%s|%s|%.3f,%.3f,%.3f|%.3f,%.3f,%.3f|%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f|%.3f,%.3f,%.3f|%.2f|%s",
+				t.ClassName, p.Shape.Name, s.X, s.Y, s.Z, c.p.X, c.p.Y, c.p.Z, r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], r[9],
+				p.Color.R, p.Color.G, p.Color.B, p.Transparency or 0, p.Material.Name))
+		end
+	end
+	for _, f in ipairs(__TERRAIN) do
+		local c, s, r = f[2], f[3], f[2].r
+		table.insert(out, string.format("T|%s|%s|%.3f,%.3f,%.3f|%.3f,%.3f,%.3f|%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f|0,0,0|0|%s",
+			f[1], f[1], s.X, s.Y, s.Z, c.p.X, c.p.Y, c.p.Z, r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], r[9], f[4]))
+	end
+	print(table.concat(out, "\n"))
+end

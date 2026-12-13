@@ -1,6 +1,7 @@
 -- LocalScript "DraftUI" -> StarterPlayer > StarterPlayerScripts
 -- Экран подготовки армии по трём линиям и счёт матча. Интерфейс создаётся кодом.
--- Панель армии открывается у стола с картой на командной площадке (клавиша E).
+-- Панель армии открывается у стола с картой на крыше Цитадели (клавиша E).
+-- Камера всегда от персонажа. До подтверждения армии игрок заперт на крыше.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -259,7 +260,7 @@ local function towerLine(title, towers)
 	local parts = {}
 	for lane = 1, 3 do
 		local pct = math.ceil((towers[lane] or 0) * 100)
-		table.insert(parts, Config.LaneShort[lane] .. " " .. (pct > 0 and (pct .. "%") or "пала"))
+		table.insert(parts, Config.LaneShort[lane] .. " " .. (pct > 0 and (pct .. "%") or "ворота открыты"))
 	end
 	return title .. ": " .. table.concat(parts, ", ")
 end
@@ -317,7 +318,8 @@ button(panel, "В бой!", UDim2.fromOffset(200, 36), UDim2.new(1, -208, 1, -44
 	submitted = true
 	panelOpen = false
 	panel.Visible = false
-	messageText.Text = "Армия готова. Ждём соперника..."
+	messageText.Text = "Армия готова. Крыша открыта, можно спускаться. Ждём соперника..."
+	applyRoofBarrier()
 end)
 
 local startButton = button(gui, "Начать матч", UDim2.fromOffset(220, 50), UDim2.new(0.5, -110, 0.5, -25), Color3.fromRGB(60, 170, 80), function()
@@ -326,29 +328,52 @@ end)
 startButton.TextSize = 20
 
 ------------------------------------------------------------------
--- Камера: по умолчанию обычная камера персонажа, кнопкой можно включить вид сверху на всю карту
+-- Камера всегда обычная, от персонажа. Вида сверху в игре нет.
 ------------------------------------------------------------------
-local overview = false
-local inMatch = false
-
-local function applyCamera()
+local function forceCharacterCamera()
 	local camera = workspace.CurrentCamera
-	if not camera then
-		return
-	end
-	if overview and inMatch then
-		camera.CameraType = Enum.CameraType.Scriptable
-		camera.CFrame = CFrame.lookAt(Vector3.new(0, 125, 85), Vector3.new(0, 0, 6))
-	else
+	if camera and camera.CameraType ~= Enum.CameraType.Custom then
 		camera.CameraType = Enum.CameraType.Custom
 	end
 end
+forceCharacterCamera()
+workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(forceCharacterCamera)
+player.CharacterAdded:Connect(function()
+	task.defer(forceCharacterCamera)
+end)
 
-local cameraButton
-cameraButton = button(gui, "Камера: свободная", UDim2.fromOffset(150, 30), UDim2.new(1, -160, 0, 8), Color3.fromRGB(60, 60, 75), function()
-	overview = not overview
-	cameraButton.Text = overview and "Камера: вид сверху" or "Камера: свободная"
-	applyCamera()
+------------------------------------------------------------------
+-- Барьер крыши: пока идёт подготовка и армия не подтверждена, со своей крыши не уйти.
+-- Невидимые стены стоят на карте всегда, а твёрдыми становятся только у этого игрока.
+------------------------------------------------------------------
+local function roofLocked()
+	return state ~= nil and state.phase == "prep" and not submitted and state.side ~= nil
+end
+
+local function applyRoofBarrier()
+	local world = workspace:FindFirstChild("World")
+	if not world then
+		return
+	end
+	local locked = roofLocked()
+	for side = 1, 2 do
+		local folder = world:FindFirstChild("RoofBarrier" .. side)
+		if folder then
+			local solid = locked and state.side == side
+			for _, part in ipairs(folder:GetChildren()) do
+				if part:IsA("BasePart") and part.CanCollide ~= solid then
+					part.CanCollide = solid
+				end
+			end
+		end
+	end
+end
+
+task.spawn(function()
+	while true do
+		applyRoofBarrier() -- повторяем: детали карты могут подгрузиться позже
+		task.wait(0.25)
+	end
 end)
 
 ------------------------------------------------------------------
@@ -393,8 +418,8 @@ StateEvent.OnClientEvent:Connect(function(s)
 		lastPrepTurn = -1
 	end
 
-	inMatch = s.turn ~= nil
-	applyCamera()
+	forceCharacterCamera()
+	applyRoofBarrier()
 
 	if s.phase ~= "prep" then
 		panelOpen = false
@@ -406,9 +431,9 @@ StateEvent.OnClientEvent:Connect(function(s)
 	local msg = s.message or ""
 	if s.phase == "prep" then
 		if submitted then
-			msg ..= s.vsBot and "\nАрмия готова." or "\nАрмия готова. Ждём соперника..."
+			msg ..= s.vsBot and "\nАрмия готова. Крыша открыта." or "\nАрмия готова. Крыша открыта. Ждём соперника..."
 		else
-			msg ..= "\nПодойдите к столу с картой и нажмите E, чтобы собрать армию."
+			msg ..= "\nВы на крыше Цитадели. Подойдите к столу с картой (E), соберите армию и нажмите «В бой!». До этого с крыши не уйти."
 			if s.enemyReady and not s.vsBot then
 				msg ..= " Соперник уже готов!"
 			end

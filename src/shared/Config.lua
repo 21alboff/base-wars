@@ -1,12 +1,13 @@
 -- ModuleScript "Config" -> ReplicatedStorage.Shared (синхронизируется Rojo)
 -- Все числа стартовые, их нужно крутить по итогам тестов.
+-- Расстояния в стадах Roblox. Персонаж игрока ростом около 5 стадов.
 
 local Config = {}
 
 -- Матч
 Config.MaxTurns = 7
-Config.PrepTime = 45 -- секунд на подготовку армии
-Config.BattleTime = 75 -- максимум секунд на столкновение + штурм
+Config.PrepTime = 90 -- секунд на размышление и сбор армии
+Config.BattleTime = 120 -- максимум секунд на столкновение + штурм
 Config.ArmySlots = 8
 Config.CarryMax = 3 -- сколько непотраченного золота переносится
 
@@ -15,12 +16,14 @@ Config.LostClashBonus = 3 -- тому, кто проиграл больше ли
 Config.LostBuildingBonus = 2
 Config.LastStandThreshold = 0.5 -- доля прочности Цитадели
 Config.LastStandDamage = 150
-Config.LastStandRadius = 30
+Config.LastStandRadius = 50
 
 -- Бой
 Config.CounterMult = 1.5 -- бонус урона по классу, против которого юнит силён
 Config.SiegeVulnerability = 1.3 -- осадные получают больше урона от юнитов
-Config.MilitiaAggro = 22 -- ополченцы стоят у базы, пока враг не подойдёт ближе
+Config.MilitiaAggro = 40 -- ополченцы стоят во дворе, пока враг не подойдёт ближе
+Config.RankScale = 0.1 -- насколько юнит крупнее с каждым рангом
+Config.SeparationSpeed = 5 -- с какой скоростью (шипов в секунду) свои юниты расходятся, если встали друг в друга
 
 function Config.Budget(turn)
 	return 6 + 2 * (turn - 1)
@@ -31,27 +34,27 @@ Config.ClassOrder = { "Spear", "Cavalry", "Archer", "Siege" }
 Config.Classes = {
 	Spear = {
 		name = "Копейщики", short = "Коп",
-		hp = 110, dmg = 10, range = 3, speed = 8, cooldown = 1.0,
+		hp = 110, dmg = 10, range = 4, speed = 14, cooldown = 1.0,
 		strongVs = "Cavalry", buildingMult = 1,
-		size = { 2, 3, 2 }, color = { 90, 140, 255 },
+		size = { 2.6, 5, 2.6 }, color = { 90, 140, 255 },
 	},
 	Cavalry = {
 		name = "Всадники", short = "Всад",
-		hp = 100, dmg = 12, range = 3, speed = 14, cooldown = 1.0,
+		hp = 100, dmg = 12, range = 4, speed = 24, cooldown = 1.0,
 		strongVs = "Archer", buildingMult = 1,
-		size = { 2.5, 3.5, 4 }, color = { 255, 190, 60 },
+		size = { 3, 6.5, 6 }, color = { 255, 190, 60 },
 	},
 	Archer = {
 		name = "Стрелки", short = "Стрел",
-		hp = 65, dmg = 9, range = 18, speed = 8, cooldown = 1.0,
+		hp = 65, dmg = 9, range = 30, speed = 14, cooldown = 1.0,
 		strongVs = "Spear", buildingMult = 0.7,
-		size = { 1.6, 3, 1.6 }, color = { 90, 220, 110 },
+		size = { 2.4, 5, 2.4 }, color = { 90, 220, 110 },
 	},
 	Siege = {
 		name = "Осадные", short = "Осад",
-		hp = 90, dmg = 7, range = 14, speed = 6, cooldown = 1.5,
+		hp = 90, dmg = 7, range = 26, speed = 10, cooldown = 1.5,
 		strongVs = nil, buildingMult = 3,
-		size = { 3.5, 2.5, 3.5 }, color = { 170, 110, 70 },
+		size = { 5, 5, 7 }, color = { 170, 110, 70 },
 	},
 }
 
@@ -62,38 +65,55 @@ Config.Ranks = {
 	{ name = "Легенда", roman = "IV", unlockTurn = 6, cost = 7, mult = 10, maxPerArmy = 1 },
 }
 
--- Башня стоит на каждой линии. Пока башня линии жива, юниты этой линии бьют её.
--- После неё идут стена и казарма, затем Цитадель.
+-- На каждой линии у базы две башни: внешняя и внутренняя. Юниты линии ломают их по очереди.
+-- Когда обе башни линии пали, ворота этой линии открываются и путь к казарме и Цитадели свободен.
 Config.Buildings = {
-	Tower = { name = "Башня", hp = 600, dmg = 25, range = 20, cooldown = 1.2, layer = 1, size = { 5, 12, 5 } },
-	Wall = { name = "Стена", hp = 900, layer = 2, size = { 3, 7, 26 } },
-	Barracks = { name = "Казарма", hp = 500, layer = 2, militia = 2, size = { 8, 7, 8 } },
-	Citadel = { name = "Цитадель", hp = 1500, dmg = 30, range = 18, cooldown = 1.5, layer = 3, size = { 11, 16, 11 } },
+	Tower = { name = "Башня", hp = 450, dmg = 25, range = 36, cooldown = 1.2, layer = 1, size = { 10, 26, 10 } },
+	Barracks = { name = "Казарма", hp = 500, layer = 2, militia = 2, size = { 12, 10, 12 } },
+	Citadel = { name = "Цитадель", hp = 1500, dmg = 30, range = 40, cooldown = 1.5, layer = 3, size = { 28, 48, 28 } },
 }
 
 -- Линии: 1 верх, 2 центр, 3 низ
 Config.LaneNames = { "Верх", "Центр", "Низ" }
 Config.LaneShort = { "В", "Ц", "Н" }
 
--- География карты. База игрока слева (X < 0), база врага справа.
+-- География карты. Синяя база слева (X < 0), красная справа.
 Config.Map = {
-	GroundSize = { 200, 120 }, -- длина и ширина площадки
-	LaneOffset = { -40, 0, 40 }, -- Z каждой линии в середине карты
-	FlatHalf = 40, -- до этого |X| линии идут прямо
-	LaneEndX = 64, -- здесь линии сходятся к базе
-	LaneEndScale = 0.3, -- насколько боковые линии прижаты к центру у базы
-	TowerX = 52,
-	WallX = 64,
-	BarracksX = 72,
-	BarracksZ = 20,
-	CitadelX = 80,
-	MilitiaX = 58,
-	SpawnFrontX = 32, -- ближний бой выходит отсюда
-	SpawnBackX = 38, -- стрелки и осадные чуть позади
-	CommandX = 93, -- командная площадка игрока позади Цитадели
-	CommandHeight = 20, -- высота площадки над землёй
-	Sight = 26, -- с этой дистанции юнит идёт прямо на цель, а не по дороге
-	Aggro = 16, -- враг с чужой линии ближе этого тоже становится целью
+	HalfX = 200, -- половина длины игрового поля
+	HalfZ = 120, -- половина ширины игрового поля
+	LaneOffset = { -80, 0, 80 }, -- Z каждой линии в середине карты
+	FlatHalf = 80, -- до этого |X| линии идут прямо
+	LaneEndX = 132, -- здесь линии упираются в ворота замка
+	LaneEndScale = 0.4, -- насколько боковые линии прижаты к центру у замка
+	RoadWidth = 11,
+
+	OuterTowerX = 92, -- внешняя башня линии
+	InnerTowerX = 114, -- внутренняя башня линии
+	TowerSide = 12, -- башни стоят сбоку от дороги на таком расстоянии
+
+	WallX = 132, -- передняя стена замка с тремя воротами
+	WallBackX = 196, -- задняя стена
+	WallHalfZ = 54, -- половина ширины замка
+	WallHeight = 16,
+	GateWidth = 12,
+	CitadelX = 166,
+	BarracksX = 143,
+	BarracksZ = 17,
+	MilitiaX = 144,
+
+	SpawnFrontX = 66, -- ближний бой строится здесь
+	SpawnBackX = 76, -- стрелки и осадные чуть позади
+	Sight = 50, -- с этой дистанции юнит идёт прямо на цель, а не по дороге
+	Aggro = 28, -- враг с чужой линии ближе этого тоже становится целью
+
+	-- Рельеф
+	BaseHeight = 10, -- плато, на котором стоят замки
+	HillHeight = 30, -- высота холмов между линиями
+	BorderHeight = 62, -- горы по краю карты
+	WaterLevel = -1.6,
+	RiverHalf = 11, -- половина ширины русла
+	RiverDepth = 7,
+	TerrainMargin = 56, -- насколько рельеф выходит за игровое поле
 }
 
 return Config

@@ -3,3 +3,6 @@
 *.rbxl.lock
 *.rbxlx.lock
 sourcemap.json
+tests/preview/_bundle.luau
+tests/preview/out/
+__pycache__/
