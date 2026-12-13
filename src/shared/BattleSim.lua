@@ -22,16 +22,15 @@ function BattleSim.new(Config)
 	function Sim.laneZ(lane, x)
 		local off = Map.LaneOffset[lane]
 		local ax = math.abs(x)
-		if ax <= Map.FlatHalf then
-			return off
+		local gz, gx = Map.GateZ[lane], Map.GateX[lane]
+		if ax <= Map.LaneTurnX or gx <= Map.LaneTurnX then
+			return (ax >= gx) and gz or off
 		end
-		if ax >= Map.LaneEndX then
-			return off * Map.LaneEndScale
+		if ax >= gx then
+			return gz
 		end
-		-- Плавный изгиб (та же формула, что в MapGeo.laneZ)
-		local t = (ax - Map.FlatHalf) / (Map.LaneEndX - Map.FlatHalf)
-		t = t * t * (3 - 2 * t)
-		return off * (1 - t * (1 - Map.LaneEndScale))
+		local t = (ax - Map.LaneTurnX) / (gx - Map.LaneTurnX)
+		return off + (gz - off) * t * t -- диагональ, которая становится круче у ворот
 	end
 
 	------------------------------------------------------------------
@@ -69,7 +68,7 @@ function BattleSim.new(Config)
 		return {
 			units = {},
 			buildings = {},
-			towers = { {}, {} }, -- towers[side][lane] = { внешняя, внутренняя }
+			towers = { {}, {} }, -- towers[side][lane] = { две внешние, две привратные }
 			gateOpen = { {}, {} }, -- gateOpen[side][lane]
 			gold = { 0, 0 },
 			carry = { 0, 0 },
@@ -84,8 +83,8 @@ function BattleSim.new(Config)
 
 	function Sim.buildBases(m)
 		for side = 1, 2 do
-			local function add(btype, x, z, lane)
-				local cfg = Config.Buildings[btype]
+			local function add(btype, x, z, lane, cfgName)
+				local cfg = Config.Buildings[cfgName or btype]
 				local b = newEntity(m, {
 					kind = "building",
 					btype = btype,
@@ -104,14 +103,28 @@ function BattleSim.new(Config)
 				return b
 			end
 			for lane = 1, 3 do
-				-- Башни стоят по разные стороны дороги: внешняя с одной, внутренняя с другой
-				local out = (lane == 1) and -1 or 1
+				-- Внешняя пара: по обе стороны дороги недалеко от моста
+				local list = {}
 				local xo = baseX(side, Map.OuterTowerX)
-				local xi = baseX(side, Map.InnerTowerX)
-				local outer = add("Tower", xo, Sim.laneZ(lane, xo) + out * Map.TowerSide, lane)
-				local inner = add("Tower", xi, Sim.laneZ(lane, xi) - out * Map.TowerSide, lane)
-				outer.slot, inner.slot = 1, 2
-				m.towers[side][lane] = { outer, inner }
+				for _, e in ipairs({ -1, 1 }) do
+					table.insert(list, add("Tower", xo, Sim.laneZ(lane, xo) + e * Map.TowerSide, lane))
+				end
+				-- Привратная пара: встроена в стену замка по бокам ворот линии, смотрит наружу от грани
+				local f = fwd(side)
+				local phi = math.rad((lane - 2) * 60)
+				local nx, nz = f * math.cos(phi), math.sin(phi) -- наружу от стены
+				local gx, gz = baseX(side, Map.GateX[lane]), Map.GateZ[lane]
+				for _, e in ipairs({ -1, 1 }) do
+					local t = add("Tower", gx + nx * Map.GateTowerOut - nz * e * Map.GateTowerSide,
+						gz + nz * Map.GateTowerOut + nx * e * Map.GateTowerSide, lane, "GateTower")
+					t.isGateTower = true
+					t.nx, t.nz = nx, nz
+					table.insert(list, t)
+				end
+				for i, t in ipairs(list) do
+					t.slot = i
+				end
+				m.towers[side][lane] = list
 			end
 			add("Barracks", baseX(side, Map.BarracksX), Map.BarracksZ)
 			m.citadel = m.citadel or {}
@@ -198,7 +211,7 @@ function BattleSim.new(Config)
 			if e.btype == "Citadel" then
 				m.winner = 3 - e.side
 			elseif e.btype == "Tower" and not Sim.towerAlive(m, e.side, e.lane) then
-				-- Обе башни линии пали: ворота открываются
+				-- Все башни линии пали: ворота открываются
 				m.gateOpen[e.side][e.lane] = true
 				if m.onGateOpen then
 					m.onGateOpen(e.side, e.lane)
@@ -207,7 +220,7 @@ function BattleSim.new(Config)
 		end
 	end
 
-	-- Первая живая башня линии (сначала внешняя) или nil, если обе пали
+	-- Первая живая башня линии (сначала внешние, потом привратные) или nil, если пали все
 	function Sim.towerAlive(m, side, lane)
 		local pair = m.towers[side][lane]
 		if pair then
@@ -359,7 +372,7 @@ function BattleSim.new(Config)
 						local f = fwd(u.side)
 						local direct = u.lane == 0
 							or centerDist(u, t) <= Map.Sight
-							or f * u.x >= Map.LaneEndX - 4
+							or f * u.x >= (Map.GateX[u.lane] or Map.WallX) - 4
 						local tx, tz = t.x, t.z
 						local stepLen = u.speed * dt
 						if direct then

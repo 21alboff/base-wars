@@ -134,7 +134,7 @@ function Visuals.buildBuilding(e, parent)
 	local model = Instance.new("Model")
 	model.Name = e.btype
 	local groundY = Geo.heightAt(e.x, e.z)
-	if e.btype ~= "Tower" then
+	if e.btype ~= "Tower" or e.isGateTower then
 		groundY = Map.BaseHeight
 	end
 	local ground = Vector3.new(e.x, groundY, e.z)
@@ -146,6 +146,9 @@ function Visuals.buildBuilding(e, parent)
 
 	local f = facingOf(e.side)
 	local origin = CFrame.lookAt(ground, ground + Vector3.new(f, 0, 0))
+	if e.isGateTower then
+		origin = CFrame.lookAt(ground, ground + Vector3.new(e.nx, 0, e.nz)) -- лицом наружу от своей грани стены
+	end
 	local rng = Random.new(math.floor(e.x * 13 + e.z * 7) + 500)
 	Kit.withStyle(styleOf(e.side), function()
 		if e.btype == "Tower" then
