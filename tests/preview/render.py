@@ -15,6 +15,8 @@ MODULES = {
     "BattleSim": "src/shared/BattleSim.lua",
     "MapGeo": "src/shared/MapGeo.lua",
     "Races": "src/shared/Races.lua",
+    "UnitAnimator": "src/shared/UnitAnimator.lua",
+    "BattleFX": "src/client/BattleFX.client.lua",
     "Visuals": "src/server/Visuals/init.lua",
 }
 for f in sorted(os.listdir(os.path.join(ROOT, "src/server/Visuals"))) if os.path.isdir(os.path.join(ROOT, "src/server/Visuals")) else []:
@@ -263,6 +265,9 @@ VIEWS = {
     "units": [("lineup", (0, 12, 44), (0, 3.5, 0)), ("spear", (-27, 5.5, 13), (-26, 3, 0)), ("cavalry", (-9, 6.5, 15), (-8, 3.6, 0)),
               ("archer", (9, 5.5, 13), (10, 3, 0)), ("siege", (29, 7, 17), (28, 3.2, 0))],
     "battle": [("siege", (-66, 20, 96), (-94, 8, 68)), ("archers", (36, 14, 16), (60, 7, 2)), ("wide", (-30, 80, 150), (-80, 5, 60))],
+    "anim": [("spear", (0, 10, -19), (0, 3, -45)), ("cavalry", (0, 11, 13), (0, 3.5, -15)),
+             ("archer", (0, 10, 41), (0, 3, 15)), ("siege", (0, 12, 73), (0, 3.5, 45))],
+    "fx": [("all", (0, 26, 62), (4, 6, 0)), ("collapse", (30, 14, 26), (30, 10, -10))],
     "nature": [("forest", (0, 14, 40), (0, 6, 0)), ("props", (0, 10, 24), (0, 2, 0))],
 }
 

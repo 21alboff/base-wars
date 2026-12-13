@@ -327,13 +327,13 @@ end
 ------------------------------------------------------------------
 local function boarder(k, team, teamLight, teamDark, rank, militia)
 	local hat = (rank >= 2 and not militia) and "tricorn" or nil
-	Units.body(k, { tunic = SAIL, trousers = militia and C.leather or teamDark, sleeve = SAIL, armR = 70, armL = 25, hat = hat, bandana = team })
+	local arms = Units.body(k, { tunic = SAIL, trousers = militia and C.leather or teamDark, sleeve = SAIL, armR = 70, armL = 25, hat = hat, bandana = team })
 	stripes(k, 0, team)
 	k.box(1.6, 0.36, 0.85, 0, 2.2, 0, rgb(200, 40, 40), Mat.Fabric) -- кушак
 	Kit.noShadow(k.box(0.3, 0.8, 0.1, -0.5, 1.8, -0.45, rgb(200, 40, 40), Mat.Fabric))
 	if militia then
 		-- юнга со шваброй
-		local m = k.sub(1.1, 2.3, -0.6, -60, 0, 0)
+		local m = arms.R.sub(1.1, 2.3, -0.6, -60, 0, 0)
 		m.tube(0.14, 5.0, 0, 1.4, 0, C.wood, Mat.Wood)
 		Kit.noShadow(m.box(0.7, 0.8, 0.3, 0, 4.1, 0, C.rope, Mat.Fabric))
 		return
@@ -341,9 +341,9 @@ local function boarder(k, team, teamLight, teamDark, rank, militia)
 	if rank >= 3 then
 		coat(k, 0, teamDark, rank >= 4)
 	end
-	cutlass(k, 1.15, 2.4, -0.9, -60, rank)
+	cutlass(arms.R, 1.15, 2.4, -0.9, -60, rank) -- сабля в руке: двигается вместе с ней при ударе
 	-- баклер на левой руке
-	local sh = k.sub(-1.2, 2.7, -0.6, 0, 15, 0)
+	local sh = arms.L.sub(-1.2, 2.7, -0.6, 0, 15, 0)
 	sh.tube(1.3, 0.14, 0, 0, 0, C.wood, Mat.Planks, 90, 0, 0)
 	Kit.noShadow(sh.tube(1.4, 0.1, 0, 0, 0.02, C.iron, Mat.Metal, 90, 0, 0))
 	Kit.noShadow(sh.tube(0.5, 0.2, 0, 0, -0.1, team, Mat.Smooth, 90, 0, 0))
@@ -360,7 +360,7 @@ end
 ------------------------------------------------------------------
 local function musketeer(k, team, teamLight, teamDark, rank)
 	local hat = (rank >= 3) and "tricorn" or nil
-	Units.body(k, { tunic = rgb(200, 180, 140), trousers = C.clothDark, sleeve = rgb(200, 180, 140), armR = 80, armL = 85, hat = hat, bandana = team })
+	local arms = Units.body(k, { tunic = rgb(200, 180, 140), trousers = C.clothDark, sleeve = rgb(200, 180, 140), armR = 80, armL = 85, hat = hat, bandana = team })
 	k.box(1.62, 1.3, 0.92, 0, 3.05, 0, teamDark, Mat.Fabric) -- жилет
 	Kit.noShadow(k.box(0.3, 2.1, 0.1, 0, 3.0, -0.5, C.leather, Mat.Leather, 0, 0, -35)) -- перевязь
 	for i = 0, 3 do
@@ -370,7 +370,7 @@ local function musketeer(k, team, teamLight, teamDark, rank)
 		coat(k, 0, team, rank >= 3)
 	end
 	-- мушкет: приклад у плеча, ствол вперёд
-	local m = k.sub(0.35, 4.0, -0.6, 0, 0, 0)
+	local m = arms.R.sub(0.35, 4.0, -0.6, 0, 0, 0)
 	m.box(0.3, 0.45, 1.3, 0, -0.1, 0.4, C.woodDark, Mat.Wood)
 	m.box(0.22, 0.22, 2.2, 0, 0, -1.2, C.wood, Mat.Wood)
 	m.tube(0.16, 3.0, 0, 0.1, -1.8, (rank >= 4) and C.gold or C.iron, Mat.Metal, 90, 0, 0)
@@ -400,9 +400,11 @@ local function crabRider(k, team, teamLight, teamDark, rank)
 	for _, e in ipairs({ -1, 1 }) do
 		for i = 0, 3 do
 			local z = -0.9 + i * 0.65
-			local l = k.sub(e * 1.4, 2.5, z, 0, 0, e * -40)
+			-- ноги через одну ходят в противофазе
+			local hip = k.joint(((i + (e == 1 and 1 or 0)) % 2 == 0) and "LegL" or "LegR", e * 1.4, 2.5, z)
+			local l = hip.sub(e * 1.4, 2.5, z, 0, 0, e * -40)
 			l.box(0.35, 1.6, 0.35, 0, -0.7, 0, shell, Mat.Smooth)
-			local lower = k.sub(e * 2.4, 1.6, z, 0, 0, e * 20)
+			local lower = hip.sub(e * 2.4, 1.6, z, 0, 0, e * 20)
 			lower.box(0.28, 1.8, 0.28, 0, -0.75, 0, shellDark, Mat.Smooth)
 		end
 		-- клешни
@@ -426,13 +428,13 @@ local function crabRider(k, team, teamLight, teamDark, rank)
 	-- наездник
 	local dy = 1.65
 	local hat = (rank >= 2) and "tricorn" or nil
-	Units.body(k, { tunic = SAIL, trousers = teamDark, sleeve = SAIL, dy = dy, seated = true, armR = 55, armL = 30, hat = hat, bandana = team })
+	local arms = Units.body(k, { tunic = SAIL, trousers = teamDark, sleeve = SAIL, dy = dy, seated = true, armR = 55, armL = 30, hat = hat, bandana = team })
 	stripes(k, dy, team)
 	if rank >= 3 then
 		coat(k, dy, teamDark, true)
 	end
 	-- гарпун с канатом
-	local h = k.sub(1.15, 2.4 + dy, -0.9, -78, 0, 0)
+	local h = arms.R.sub(1.15, 2.4 + dy, -0.9, -78, 0, 0)
 	h.tube(0.16, 6.5, 0, 1.6, 0, C.wood, Mat.Wood)
 	local tip = Kit.noShadow(h.box(0.35, 0.9, 0.12, 0, 5.0, 0, (rank >= 4) and C.gold or C.steel, (rank >= 4) and Mat.Neon or Mat.Metal))
 	for _, e in ipairs({ -1, 1 }) do

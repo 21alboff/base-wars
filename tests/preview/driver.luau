@@ -135,4 +135,213 @@ if SCENARIO == "battle" then
 	end
 	print(string.format("-- бой: юнитов построено %d, руин %d, ворот открыто %d", stats.units, stats.rubble, stats.gates))
 end
+if SCENARIO == "anim" then
+	-- Позы анимации: по строке на класс, слева направо покой, два кадра шага, замах, удар, попадание, гибель.
+	-- В рендере сварка не двигает детали, поэтому позу применяем сами: тем же расчётом, что и клиент в игре.
+	local Animator = require("UnitAnimator")
+	local folder = Instance.new("Folder")
+	folder.Parent = workspace
+	local ground = Instance.new("Part")
+	ground.Size = Vector3.new(110, 1, 150)
+	ground.CFrame = CFrame.new(0, -0.5, 0)
+	ground.Color = Color3.fromRGB(96, 124, 62)
+	ground.Parent = folder
+	if RACE then
+		Visuals.sideRace = { RACE1, RACE2 }
+	end
+	local function applyPose(model, pose)
+		local joints, welded = {}, {}
+		for _, d in ipairs(model:GetDescendants()) do
+			if d.ClassName == "Weld" then
+				joints[d.Part0] = joints[d.Part0] or {}
+				table.insert(joints[d.Part0], d)
+			elseif d.ClassName == "WeldConstraint" then
+				welded[d.Part0] = welded[d.Part0] or {}
+				table.insert(welded[d.Part0], d.Part1)
+			end
+		end
+		local moved = 0
+		local function place(part0, newCF, oldCF)
+			local delta = newCF * oldCF:Inverse()
+			for _, p in ipairs(welded[part0] or {}) do
+				p.CFrame = delta * p.CFrame
+			end
+			for _, w in ipairs(joints[part0] or {}) do
+				local pivot = w.Part1
+				local old = pivot.CFrame
+				local off = pose[string.sub(w.Name, 3)]
+				if off then
+					moved += 1
+				end
+				local new = newCF * w.C0 * (off or CFrame.new())
+				place(pivot, new, old)
+				pivot.CFrame = new
+			end
+		end
+		local root = model.PrimaryPart
+		place(root, root.CFrame, root.CFrame)
+		return moved
+	end
+	local T = Animator.AttackTime
+	local total = 0
+	for row, class in ipairs(Config.ClassOrder) do
+		local cls = Config.Classes[class]
+		local frames = {
+			{ move = 0 },
+			{ move = 1, phase = math.pi / 2 },
+			{ move = 1, phase = math.pi * 1.5 },
+			{ move = 0, atk = T[class] * (class == "Siege" and 0.04 or 0.2) },
+			{ move = 0, atk = T[class] * (class == "Siege" and 0.15 or 0.4) },
+			{ move = 0, hit = Animator.HitTime / 2 },
+			{ move = 0, die = Animator.DeathTime },
+		}
+		for col, f in ipairs(frames) do
+			local rank = 2
+			local e = { class = class, rank = rank, side = (row % 2 == 0) and 2 or 1, size = { cls.size[1] * 1.1, cls.size[2] * 1.1, cls.size[3] * 1.1 } }
+			local pos = Vector3.new(-36 + (col - 1) * 12, e.size[2] / 2, -45 + (row - 1) * 30)
+			local _, model = Visuals.buildUnit(e, CFrame.lookAt(pos, pos + Vector3.new(1, 0, 0.35)), folder)
+			f.cls, f.now, f.seed = class, 0, 0
+			total += applyPose(model, Animator.pose(f))
+		end
+	end
+	print("-- анимация: суставов сдвинуто " .. total)
+end
+if SCENARIO == "fx" then
+	-- Прогон клиентского скрипта эффектов без Studio: настоящие модели юнитов, все виды событий с сервера
+	-- и две секунды кадров. Проверяет, что скрипт не падает, суставы двигаются, а эффекты появляются и исчезают.
+	local realTypeof = typeof
+	typeof = function(v)
+		if isV(v) then return "Vector3" end
+		if isC(v) then return "CFrame" end
+		return realTypeof(v)
+	end
+	local clock = 100
+	os = setmetatable({ clock = function() return clock end }, { __index = os })
+	local delayed = {}
+	task.delay = function(t, f, ...)
+		table.insert(delayed, { at = clock + t, f = f, args = { ... } })
+	end
+
+	local arena = Instance.new("Folder")
+	arena.Name = "Arena"
+	arena.Parent = workspace
+	local ground = Instance.new("Part")
+	ground.Size = Vector3.new(120, 1, 80)
+	ground.CFrame = CFrame.new(0, -0.5, 0)
+	ground.Color = Color3.fromRGB(96, 124, 62)
+	ground.Parent = workspace
+	if RACE then
+		Visuals.sideRace = { RACE1, RACE2 }
+	end
+	local models = {}
+	for i, class in ipairs(Config.ClassOrder) do
+		for side = 1, 2 do
+			local cls = Config.Classes[class]
+			local e = { class = class, rank = 3, side = side, size = { cls.size[1] * 1.2, cls.size[2] * 1.2, cls.size[3] * 1.2 } }
+			local f = (side == 1) and 1 or -1
+			local pos = Vector3.new(-f * 9, e.size[2] / 2, -24 + i * 12)
+			local root, model = Visuals.buildUnit(e, CFrame.lookAt(pos, pos + Vector3.new(f, 0, 0)), arena)
+			table.insert(models, { root = root, model = model, class = class, f = f })
+		end
+	end
+
+	local RS = game:GetService("ReplicatedStorage")
+	local sharedFolder = Instance.new("Folder")
+	sharedFolder.Name = "Shared"
+	sharedFolder.Parent = RS
+	local remotes = Instance.new("Folder")
+	remotes.Name = "BattleRemotes"
+	remotes.Parent = RS
+	for _, n in ipairs({ "Fx", "State" }) do
+		local r = Instance.new("RemoteEvent")
+		r.Name = n
+		r.Parent = remotes
+	end
+	local hum = Instance.new("Humanoid")
+	local character = Instance.new("Model")
+	hum.Parent = character
+	game:GetService("Players").LocalPlayer = { Character = character }
+	workspace.CurrentCamera = { CFrame = CFrame.new(0, 20, 40) }
+
+	require("BattleFX")
+
+	local function welds()
+		local sum, n = 0, 0
+		for _, u in ipairs(models) do
+			for _, d in ipairs(u.model:GetDescendants()) do
+				if d.ClassName == "Weld" then
+					n += 1
+					sum += d.C0.Position.X + d.C0.Position.Y * 3 + d.C0.Position.Z * 7 + d.C0.LookVector.Y * 11
+				end
+			end
+		end
+		return sum, n
+	end
+	local before, jointCount = welds()
+	local Fx = remotes.Fx.OnClientEvent
+	local events = {}
+	for _, u in ipairs(models) do
+		local p = u.root.Position
+		table.insert(events, { k = "hit", unit = u.model, target = models[1].model, pos = p + Vector3.new(u.f * 4, 0, 0), cls = u.class })
+		table.insert(events, { k = "shot", from = p, to = p + Vector3.new(u.f * 30, 0, 6), heavy = u.class == "Siege", unit = u.model, target = models[2].model })
+	end
+	table.insert(events, { k = "shot", from = Vector3.new(-40, 20, 0), to = Vector3.new(0, 3, 0), heavy = true }) -- башня: без моделей
+	table.insert(events, { k = "boom", pos = Vector3.new(30, 0, -10), size = Vector3.new(10, 26, 10), big = false })
+	table.insert(events, { k = "gate", pos = Vector3.new(-40, 8, 10), time = 3.5 })
+	table.insert(events, { k = "stand", pos = Vector3.new(0, 0, 20), radius = 20 })
+	table.insert(events, { k = "нет такого" })
+	table.insert(events, { k = "shot", from = "мусор" })
+	Fx:__fire(events)
+
+	local frame = game:GetService("RunService").RenderStepped
+	local fxFolder = workspace:FindFirstChild("BattleFX")
+	local peak, moved = 0, false
+	local function step(n)
+		for _ = 1, n do
+			clock += 1 / 30
+			for i = #delayed, 1, -1 do
+				if delayed[i].at <= clock then
+					local d = table.remove(delayed, i)
+					d.f(table.unpack(d.args))
+				end
+			end
+			for _, u in ipairs(models) do
+				if u.model.Parent then
+					u.root.CFrame = u.root.CFrame + Vector3.new(u.f * 0.2, 0, 0) -- идут навстречу друг другу
+				end
+			end
+			frame:__fire(1 / 30)
+			peak = math.max(peak, #fxFolder:GetChildren())
+			local nowSum = welds()
+			if math.abs(nowSum - before) > 0.01 then
+				moved = true
+			end
+		end
+	end
+	step(12)
+	Fx:__fire({ { k = "die", unit = models[3].model, cls = models[3].class }, { k = "die", unit = models[8].model, cls = "Siege" } })
+	step(10)
+	local midCount = #fxFolder:GetChildren()
+	-- кадр для рендера снимаем здесь, в разгар эффектов
+	local snapshot = {}
+	for _, p in ipairs(fxFolder:GetChildren()) do
+		local c = Instance.new("Part")
+		c.Size, c.CFrame, c.Color, c.Shape = p.Size, p.CFrame, p.Color, p.Shape
+		c.Transparency = (p.Transparency > 0.85) and 1 or 0
+		table.insert(snapshot, c)
+	end
+	models[3].model:Destroy()
+	arena.ChildRemoved:__fire(models[3].model)
+	step(200)
+	local left = #fxFolder:GetChildren()
+	print(string.format("-- эффекты: суставов %d, двигались %s, деталей эффектов на пике %d, в середине %d, осталось %d",
+		jointCount, tostring(moved), peak, midCount, left))
+	assert(moved, "суставы не двигались")
+	assert(peak > 20, "эффекты не появились")
+	assert(peak <= (Config.Graphics.MaxFxParts or 180) + 30, "эффектов больше лимита")
+	assert(left == 0, "эффекты не убрались: " .. left)
+	for _, c in ipairs(snapshot) do
+		c.Parent = workspace
+	end
+end
 __DUMP()
