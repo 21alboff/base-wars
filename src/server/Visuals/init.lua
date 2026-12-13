@@ -49,6 +49,7 @@ function Visuals.buildWorld(options)
 		local c = Visuals.citadelFrame(side)
 		Castle.roofBarrier(world, c, side)
 	end
+	Kit.trimShadows(world, Config.Graphics and Config.Graphics.ShadowMinSize or 3)
 	return world
 end
 
@@ -113,6 +114,7 @@ function Visuals.buildBuilding(e, parent)
 	else
 		Castle.citadel(Kit.new(model, origin, 1, nil), e.side, rng)
 	end
+	Kit.trimShadows(model, Config.Graphics and Config.Graphics.ShadowMinSize or 3)
 	model.Parent = parent
 	return root, model
 end

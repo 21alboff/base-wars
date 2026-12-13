@@ -186,6 +186,22 @@ function Kit.solid(part)
 	return part
 end
 
+-- Отключает тени у всех деталей внутри root, которые мельче minSize по самой длинной стороне.
+-- Тени мелочи почти не видны, а считать их движку дорого.
+function Kit.trimShadows(root, minSize)
+	local trimmed = 0
+	for _, d in ipairs(root:GetDescendants()) do
+		if d:IsA("BasePart") and d.CastShadow then
+			local s = d.Size
+			if math.max(s.X, s.Y, s.Z) < minSize then
+				d.CastShadow = false
+				trimmed += 1
+			end
+		end
+	end
+	return trimmed
+end
+
 -- Мелочь не отбрасывает тень: так дешевле для движка
 function Kit.noShadow(part)
 	part.CastShadow = false

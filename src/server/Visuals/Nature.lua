@@ -130,7 +130,7 @@ function Nature.rocks(k, rng, big)
 end
 
 function Nature.grassTuft(k, rng)
-	for _ = 1, rng:NextInteger(5, 8) do
+	for _ = 1, rng:NextInteger(3, 5) do
 		local h = rng:NextNumber(1.1, 2.4)
 		Kit.noShadow(k.box(0.14, h, 0.34, rng:NextNumber(-0.9, 0.9), h * 0.45, rng:NextNumber(-0.9, 0.9), pick(GRASS_BLADES, rng), Mat.Grass,
 			rng:NextNumber(-22, 22), rng:NextNumber(0, 180), rng:NextNumber(-22, 22)))
@@ -139,11 +139,10 @@ end
 
 function Nature.flowers(k, rng)
 	local petal = pick(PETALS, rng)
-	for _ = 1, rng:NextInteger(3, 6) do
+	for _ = 1, rng:NextInteger(3, 5) do
 		local x, z, h = rng:NextNumber(-1.4, 1.4), rng:NextNumber(-1.4, 1.4), rng:NextNumber(0.8, 1.5)
 		Kit.noShadow(k.box(0.08, h, 0.08, x, h / 2, z, rgb(80, 120, 52), Mat.Grass))
-		Kit.noShadow(k.ball(0.46, x, h + 0.1, z, petal, Mat.Smooth))
-		Kit.noShadow(k.ball(0.2, x, h + 0.32, z, rgb(240, 200, 60), Mat.Smooth))
+		Kit.noShadow(k.ball(0.5, x, h + 0.1, z, petal, Mat.Smooth))
 	end
 end
 
@@ -204,7 +203,7 @@ function Nature.scatter(parent, Geo, Config)
 
 	local hx, hz = Map.HalfX + 34, Map.HalfZ + 34
 	-- Карта росла, а числа ниже подобраны для поля 400 на 240: держим ту же густоту, но не больше чем в 1,6 раза деталей
-	local dens = math.clamp((hx * hz) / (234 * 154), 1, 1.6)
+	local dens = math.clamp((hx * hz) / (234 * 154), 1, 1.6) * (Config.Graphics and Config.Graphics.NatureDensity or 1)
 
 	local function slopeAt(x, z)
 		local h = Geo.heightAt(x, z)
@@ -321,13 +320,13 @@ function Nature.scatter(parent, Geo, Config)
 	local function inField(x, z)
 		return math.abs(x) < px and math.abs(z) < pz
 	end
-	sprinkle(520, 6000, function(x, z)
+	sprinkle(380, 6000, function(x, z)
 		local _, h = slopeAt(x, z)
 		return inField(x, z) and free(x, z, 6.2, 2, 2) and h > 0.4 and h < 40
 	end, function(x, z)
 		Nature.grassTuft(place(x, z, rng:NextNumber(0, 360), rng:NextNumber(0.8, 1.3)), rng)
 	end)
-	sprinkle(200, 4000, function(x, z)
+	sprinkle(150, 4000, function(x, z)
 		local slope, h = slopeAt(x, z)
 		local forest = math.noise(x / 52 + 100.5, z / 52 + 100.5) * 0.5 + 0.5
 		return inField(x, z) and free(x, z, 6.5, 4, 3) and slope < 0.6 and h > 0.5 and h < 30 and forest < 0.5

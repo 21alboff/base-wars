@@ -261,6 +261,8 @@ function Instance.new(className, parent)
 		t.CFrame = CFrame.new()
 		t.Color = col(0.64, 0.64, 0.64)
 		t.Transparency = 0
+		t.CastShadow = true
+		t.CanCollide = true
 		t.Shape = Enum.PartType.Block
 		t.Material = Enum.Material.Plastic
 	end
@@ -316,7 +318,61 @@ Random = { new = function(seed) return setmetatable({ s = (seed or 1) * 7919 + 1
 task = { wait = function() end, spawn = function(f, ...) f(...) end, defer = function(f, ...) f(...) end, delay = function() end }
 
 -- Выгрузка сцены: по строке на деталь и на заливку рельефа
+-- Сводка нагрузки: сколько деталей в каждой группе мира, сколько из них отбрасывают тень,
+-- сколько твёрдых, сколько источников света и огней. Печатается строками, которые render.py показывает как есть.
+function __STATS()
+	local function groupOf(t)
+		local n, name = t, "прочее"
+		while n do
+			local parent = rawget(n, "__props").Parent
+			if parent == workspace then
+				return name == "прочее" and rawget(n, "__props").Name or name
+			end
+			if parent and rawget(parent, "__props").Name == "World" then
+				name = rawget(n, "__props").Name
+			end
+			n = parent
+		end
+		return nil
+	end
+	local groups, order = {}, {}
+	local total = { parts = 0, shadow = 0, solid = 0, lights = 0, fires = 0 }
+	for _, t in ipairs(__ALL) do
+		local g = groupOf(t)
+		if g then
+			local rec = groups[g]
+			if not rec then
+				rec = { parts = 0, shadow = 0, solid = 0, lights = 0, fires = 0 }
+				groups[g] = rec
+				table.insert(order, g)
+			end
+			local p = rawget(t, "__props")
+			local function add(key)
+				rec[key] += 1
+				total[key] += 1
+			end
+			if PART_CLASSES[t.ClassName] then
+				add("parts")
+				if p.CastShadow ~= false and (p.Transparency or 0) < 1 then add("shadow") end
+				if p.CanCollide then add("solid") end
+			elseif t.ClassName == "PointLight" or t.ClassName == "SpotLight" or t.ClassName == "SurfaceLight" then
+				add("lights")
+			elseif t.ClassName == "Fire" or t.ClassName == "Smoke" or t.ClassName == "ParticleEmitter" then
+				add("fires")
+			end
+		end
+	end
+	table.sort(order)
+	print("-- нагрузка: группа | деталей | с тенью | твёрдых | света | огней")
+	for _, g in ipairs(order) do
+		local r = groups[g]
+		print(string.format("-- %-12s | %6d | %6d | %6d | %4d | %4d", g, r.parts, r.shadow, r.solid, r.lights, r.fires))
+	end
+	print(string.format("-- %-12s | %6d | %6d | %6d | %4d | %4d", "ВСЕГО", total.parts, total.shadow, total.solid, total.lights, total.fires))
+end
+
 function __DUMP()
+	__STATS()
 	local function alive(t)
 		local n = t
 		while n do
