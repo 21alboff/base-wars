@@ -27,8 +27,7 @@ function MapGeo.new(Config)
 			return gz
 		end
 		local t = (ax - Map.LaneTurnX) / (gx - Map.LaneTurnX)
-		t = t * t * (3 - 2 * t)
-		return off + (gz - off) * t
+		return off + (gz - off) * t * t -- диагональ, которая становится круче у ворот
 	end
 
 	-- Расстояние по Z до ближайшей дороги и номер этой линии
