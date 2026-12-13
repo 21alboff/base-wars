@@ -194,7 +194,11 @@ end
 
 -- Стиль расы. Модули моделей берут цвета и материалы из Kit.C и Kit.Mat, поэтому раса подменяет
 -- их содержимое только на время сборки своей модели и сразу возвращает обратно.
--- style = { palette = { ключ Kit.C = Color3 }, materials = { ключ Kit.Mat = Enum.Material } }
+-- style = { palette = { ключ Kit.C = Color3 }, materials = { ключ Kit.Mat = Enum.Material },
+--           shapes = { ключ Kit.Shape = функция } }
+-- Kit.Shape — узлы, которые раса строит по-своему (крыши, зубцы, флаги, украшения). Пустой ключ значит общий узел.
+Kit.Shape = {}
+
 local function swap(target, overrides, saved)
 	for key, value in pairs(overrides) do
 		if saved[key] == nil then
@@ -214,12 +218,14 @@ function Kit.withStyle(style, fn, ...)
 	if not style then
 		return fn(...)
 	end
-	local savedC, savedMat = {}, {}
+	local savedC, savedMat, savedShape = {}, {}, {}
 	swap(Kit.C, style.palette or {}, savedC)
 	swap(Kit.Mat, style.materials or {}, savedMat)
+	swap(Kit.Shape, style.shapes or {}, savedShape)
 	local result = table.pack(pcall(fn, ...))
 	restore(Kit.C, savedC)
 	restore(Kit.Mat, savedMat)
+	restore(Kit.Shape, savedShape)
 	if not result[1] then
 		error(result[2], 0)
 	end
