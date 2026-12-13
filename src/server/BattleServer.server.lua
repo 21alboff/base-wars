@@ -292,6 +292,15 @@ local function teleportToRoof(m, side)
 	local character = player and player.Character
 	if character and character.PrimaryPart then
 		character:PivotTo(Visuals.roofSpawn(side))
+		-- на крыше игрок — повелитель своей расы; облик ставится один раз и после возрождения заново
+		local race = m.races and m.races[side]
+		local lord = character:FindFirstChild("RaceLord")
+		if race and not (lord and lord:GetAttribute("Race") == race) then
+			local ok, err = pcall(Visuals.dressLord, character, side, race)
+			if not ok then
+				warn("Облик повелителя не надет: " .. tostring(err))
+			end
+		end
 	end
 end
 

@@ -70,6 +70,21 @@ if SCENARIO == "units" then
 		end
 	end
 end
+if SCENARIO == "lords" then
+	-- Повелители четырёх рас на манекенах: синяя сторона, последний красный
+	local Lords = require("Lords")
+	local folder = Instance.new("Folder")
+	folder.Parent = workspace
+	local ground = Instance.new("Part")
+	ground.Size = Vector3.new(40, 1, 16)
+	ground.CFrame = CFrame.new(0, -0.5, 0)
+	ground.Color = Color3.fromRGB(120, 116, 108)
+	ground.Parent = folder
+	for i, race in ipairs({ "Kingdom", "Midnight", "Temple", "Pirates" }) do
+		local cf = CFrame.lookAt(Vector3.new(-13.5 + (i - 1) * 9, 0, 0), Vector3.new(-13.5 + (i - 1) * 9 + 0.35, 0, 1))
+		Lords.apply(Lords.dummy(folder, cf), race, i == 4 and 2 or 1)
+	end
+end
 if SCENARIO == "battle" then
 	-- Настоящий бой: сим играет четыре хода ботами, на карте стоят юниты, руины и открытые ворота.
 	-- Заодно это проверка всех вызовов, которыми сервер строит и убирает графику.

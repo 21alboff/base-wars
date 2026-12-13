@@ -20,6 +20,7 @@ local Roads = require(script.Roads)
 local Castle = require(script.Castle)
 local Units = require(script.Units)
 local RaceStyles = require(script.RaceStyles)
+local Lords = require(script.Lords)
 local Races = require(Shared:WaitForChild("Races"))
 
 local Map = Config.Map
@@ -97,6 +98,15 @@ function Visuals.setRaces(race1, race2)
 end
 
 -- Точка на земле под центром Цитадели, лицом к врагу
+-- Повелитель расы: облик игрока на крыше (модуль Lords). race по умолчанию — раса стороны.
+function Visuals.dressLord(character, side, race)
+	Lords.apply(character, race or Visuals.sideRace[side] or Races.Default, side)
+end
+
+function Visuals.undressLord(character)
+	Lords.clear(character)
+end
+
 function Visuals.citadelFrame(side)
 	local f = facingOf(side)
 	local p = Vector3.new(-f * Map.CitadelX, Map.BaseHeight, 0)
