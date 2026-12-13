@@ -13,6 +13,7 @@ local RaceShapes = require(script.Parent.RaceShapes)
 local RaceUnits = require(script.Parent.RaceUnits)
 local RaceMidnight = require(script.Parent.RaceMidnight)
 local RaceTemple = require(script.Parent.RaceTemple)
+local RacePirates = require(script.Parent.RacePirates)
 
 local M = Enum.Material
 local Mat = Kit.Mat
@@ -102,6 +103,43 @@ RaceStyles.List = {
 			Shingles = Mat.RoofTiles,
 		},
 		units = RaceTemple.builders,
+	},
+
+	-- Вольное Братство: просоленное корабельное дерево, песок, латунь, яркие паруса
+	Pirates = {
+		palette = {
+			stone = rgb(140, 104, 70),
+			stoneLight = rgb(176, 138, 96),
+			stoneDark = rgb(92, 68, 48),
+			stoneWarm = rgb(156, 116, 76),
+			mortar = rgb(70, 52, 38),
+			moss = rgb(90, 120, 80),
+			roof = rgb(150, 60, 44),
+			roofDark = rgb(100, 40, 32),
+			wood = rgb(138, 96, 60),
+			woodLight = rgb(176, 132, 86),
+			woodDark = rgb(84, 58, 38),
+			iron = rgb(56, 56, 60),
+			steel = rgb(196, 200, 206),
+			steelDark = rgb(120, 124, 132),
+			gold = rgb(250, 204, 64),
+			brass = rgb(200, 156, 70),
+			cloth = rgb(236, 226, 200),
+			clothDark = rgb(60, 70, 96),
+			plaster = rgb(230, 220, 196),
+			skin = rgb(214, 162, 116),
+			hair = rgb(60, 40, 28),
+			glow = rgb(255, 214, 130),
+			fire = rgb(255, 160, 60),
+		},
+		materials = {
+			Stone = M.WoodPlanks,
+			Brick = M.Wood,
+			Limestone = M.WoodPlanks,
+			Pavement = Mat.Sand,
+			Rock = M.Wood,
+		},
+		units = RacePirates.builders,
 	},
 
 	-- Лесной народ: стены из коры и живого дерева, кровли из листвы, бронза и зелень
@@ -296,7 +334,7 @@ RaceStyles.List = {
 	},
 }
 
-for _, source in ipairs({ RaceShapes, RaceUnits, { Midnight = RaceMidnight.shapes, Temple = RaceTemple.shapes } }) do
+for _, source in ipairs({ RaceShapes, RaceUnits, { Midnight = RaceMidnight.shapes, Temple = RaceTemple.shapes, Pirates = RacePirates.shapes } }) do
 	for id, shapes in pairs(source) do
 		local style = RaceStyles.List[id]
 		if type(shapes) == "table" and style then
