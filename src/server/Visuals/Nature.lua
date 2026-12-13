@@ -203,6 +203,8 @@ function Nature.scatter(parent, Geo, Config)
 	folder.Parent = parent
 
 	local hx, hz = Map.HalfX + 34, Map.HalfZ + 34
+	-- Карта росла, а числа ниже подобраны для поля 400 на 240: держим ту же густоту, но не больше чем в 1,6 раза деталей
+	local dens = math.clamp((hx * hz) / (234 * 154), 1, 1.6)
 
 	local function slopeAt(x, z)
 		local h = Geo.heightAt(x, z)
@@ -217,7 +219,8 @@ function Nature.scatter(parent, Geo, Config)
 
 	-- Общие запреты: дорога, река, замок, башни
 	local function free(x, z, roadGap, riverGap, castleGap)
-		if Geo.laneDist(x, z) < roadGap and math.abs(x) < Map.WallX + 4 then
+		local laneD, lane = Geo.laneDist(x, z)
+		if laneD < roadGap and math.abs(x) < Geo.laneEndX(lane) + 4 then
 			return false
 		end
 		if math.abs(x - Geo.riverX(z)) < Map.RiverHalf + riverGap then
@@ -250,8 +253,8 @@ function Nature.scatter(parent, Geo, Config)
 	end
 
 	local trees = 0
-	for _ = 1, 5000 do
-		if trees >= 340 then
+	for _ = 1, 5000 * dens do
+		if trees >= 340 * dens then
 			break
 		end
 		local x, z = rng:NextNumber(-hx, hx), rng:NextNumber(-hz, hz)
@@ -281,8 +284,8 @@ function Nature.scatter(parent, Geo, Config)
 
 	local function sprinkle(count, tries, accept, build)
 		local done = 0
-		for _ = 1, tries do
-			if done >= count then
+		for _ = 1, tries * dens do
+			if done >= count * dens then
 				break
 			end
 			local x, z = rng:NextNumber(-hx, hx), rng:NextNumber(-hz, hz)

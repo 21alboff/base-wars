@@ -177,7 +177,8 @@ function Roads.build(parent, Geo, Config)
 
 		-- Фонари через равные промежутки, по очереди с разных сторон
 		local i = 0
-		for x = -118, 118, 34 do
+		local lampEnd = Map.WallX - 14
+		for x = -lampEnd, lampEnd, 34.4 do
 			i += 1
 			if math.abs(x - rx) > Map.RiverHalf + 14 then
 				local e = (i % 2 == 0) and 1 or -1
