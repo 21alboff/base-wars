@@ -86,6 +86,7 @@ function C:Inverse()
 end
 function C:ToWorldSpace(o) return self * o end
 function C:ToObjectSpace(o) return self:Inverse() * o end
+function C:PointToObjectSpace(v) return self:Inverse() * v end
 function C:PointToWorldSpace(v) return self * v end
 function C:VectorToWorldSpace(v) return mvec(self.r, v) end
 function C:Lerp(o, t) return mk(self.p:Lerp(o.p, t), self.r) end
@@ -275,6 +276,19 @@ function Inst:FindFirstChildOfClass(c)
 		if rawget(ch, "ClassName") == c then return ch end
 	end
 	return nil
+end
+function Inst:IsDescendantOf(a)
+	local n = rawget(self, "__props").Parent
+	while n do
+		if n == a then return true end
+		n = rawget(n, "__props").Parent
+	end
+	return false
+end
+function Inst:Create(target, _, goals) -- TweenService: в рендере твин сразу приходит в конец
+	return { Play = function()
+		for key, value in pairs(goals or {}) do target[key] = value end
+	end }
 end
 function Inst:AddItem() end
 function Inst:Play() end
