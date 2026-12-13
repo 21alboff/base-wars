@@ -31,8 +31,11 @@ local function buildMatch()
 	return m, gates, folder
 end
 
-if SCENARIO == "world" then
+if SCENARIO == "world" or SCENARIO == "landmarks" then
 	Visuals.buildWorld()
+	for _, site in ipairs(Visuals.Landmarks.sites(Visuals.Geo, Config)) do
+		print(string.format("-- место %s: x=%.0f z=%.0f h=%.1f", site.kind, site.x, site.z, site.h))
+	end
 	applyRace()
 	local _, gates = buildMatch()
 	gates[1][1].root.CFrame = gates[1][1].open
@@ -264,6 +267,19 @@ if SCENARIO == "fx" then
 	workspace.CurrentCamera = { CFrame = CFrame.new(0, 20, 40) }
 
 	require("BattleFX")
+	-- заодно прогоняем скрипт окружения: мельничное колесо, птицы, листья
+	local world = Instance.new("Folder")
+	world.Name = "World"
+	world.Parent = workspace
+	local spin = Instance.new("Model")
+	spin.Name = "Spinner"
+	spin:SetAttribute("SpinSpeed", 1)
+	local hub = Instance.new("Part")
+	hub.Name = "Hub"
+	hub.Parent = spin
+	spin.Parent = world
+	local hubStart = hub.CFrame
+	require("Ambience")
 
 	local function welds()
 		local sum, n = 0, 0
@@ -336,6 +352,9 @@ if SCENARIO == "fx" then
 	local left = #fxFolder:GetChildren()
 	print(string.format("-- эффекты: суставов %d, двигались %s, деталей эффектов на пике %d, в середине %d, осталось %d",
 		jointCount, tostring(moved), peak, midCount, left))
+	local ambience = workspace:FindFirstChild("Ambience")
+	assert(ambience and #ambience:GetChildren() >= 15, "птицы не появились")
+	assert(math.abs(hub.CFrame.RightVector.X - hubStart.RightVector.X) > 0.001, "мельница не крутится")
 	assert(moved, "суставы не двигались")
 	assert(peak > 20, "эффекты не появились")
 	assert(peak <= (Config.Graphics.MaxFxParts or 180) + 30, "эффектов больше лимита")
@@ -343,5 +362,7 @@ if SCENARIO == "fx" then
 	for _, c in ipairs(snapshot) do
 		c.Parent = workspace
 	end
+	world:Destroy()
+	ambience:Destroy()
 end
 __DUMP()

@@ -17,6 +17,7 @@ MODULES = {
     "Races": "src/shared/Races.lua",
     "UnitAnimator": "src/shared/UnitAnimator.lua",
     "BattleFX": "src/client/BattleFX.client.lua",
+    "Ambience": "src/client/Ambience.client.lua",
     "Visuals": "src/server/Visuals/init.lua",
 }
 for f in sorted(os.listdir(os.path.join(ROOT, "src/server/Visuals"))) if os.path.isdir(os.path.join(ROOT, "src/server/Visuals")) else []:
@@ -268,6 +269,9 @@ VIEWS = {
     "anim": [("spear", (0, 10, -19), (0, 3, -45)), ("cavalry", (0, 11, 13), (0, 3.5, -15)),
              ("archer", (0, 10, 41), (0, 3, 15)), ("siege", (0, 12, 73), (0, 3.5, 45))],
     "fx": [("all", (0, 26, 62), (4, 6, 0)), ("collapse", (30, 14, 26), (30, 10, -10))],
+    "landmarks": [("watermill", (6, 16, 60), (28, 4, 84)), ("pier", (-44, 12, -54), (-18, 0, -34)), ("windmill", (-142, 44, -100), (-112, 34, -68)),
+                  ("camp", (-132, 38, 78), (-108, 20, 52)), ("circle", (-80, 36, -94), (-58, 22, -70)), ("ruin", (58, 64, -112), (56, 16, -80)),
+                  ("field", (80, 56, 104), (78, 14, 70))],
     "nature": [("forest", (0, 14, 40), (0, 6, 0)), ("props", (0, 10, 24), (0, 2, 0))],
 }
 

@@ -480,6 +480,7 @@ local function campfire(k)
 	k.tube(1.4, 5, -3.2, 0.7, 1.4, C.bark, Mat.Wood, 90, -30, 0)
 end
 Castle.campfire = campfire
+Castle.props = { tent = tent, well = well, haystack = haystack, cart = cart, weaponRack = weaponRack } -- для лагерей и хуторов на карте
 
 ------------------------------------------------------------------
 -- Статичная часть замка: стены, башни, ворота без створок, двор
