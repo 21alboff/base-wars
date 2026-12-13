@@ -61,22 +61,52 @@ local function fence(k, rng)
 	Kit.noShadow(k.box(6.6, 0.3, 0.22, 0, 1.2, 0, C.wood, Mat.Wood, 0, 0, rng:NextNumber(-3, 3)))
 end
 
--- Фонарный столб: фонарь висит над дорогой (в сторону -Z)
+-- Фонарный столб: тёсаный брус на каменном основании, кованый кронштейн с завитком,
+-- фонарь на цепи висит над дорогой (в сторону -Z)
 local function lampPost(k)
-	Kit.solid(k.tube(0.5, 9, 0, 4.5, 0, C.woodDark, Mat.Wood))
-	k.box(0.3, 0.3, 2.6, 0, 8.4, -1.2, C.woodDark, Mat.Wood)
-	Kit.noShadow(k.box(0.25, 1.6, 0.25, 0, 7.8, -0.6, C.woodDark, Mat.Wood, 40, 0, 0))
-	Kit.noShadow(k.tube(0.08, 0.9, 0, 7.9, -2.2, C.iron, Mat.Metal))
-	k.box(1.0, 1.3, 1.0, 0, 6.9, -2.2, C.iron, Mat.Metal)
-	Kit.noShadow(k.box(0.8, 0.9, 0.8, 0, 6.9, -2.2, C.glow, Mat.Neon))
-	Kit.noShadow(k.box(1.3, 0.2, 1.3, 0, 7.6, -2.2, C.iron, Mat.Metal))
-	local core = Kit.noShadow(k.ball(0.3, 0, 6.9, -2.2, C.fire, Mat.Neon))
+	-- основание
+	k.box(1.7, 0.5, 1.7, 0, 0.25, 0, C.stoneDark, Mat.Stone)
+	k.box(1.3, 0.5, 1.3, 0, 0.75, 0, C.stone, Mat.Stone)
+	Kit.noShadow(k.ball(1.0, 0.9, 0.15, 0.7, C.stoneDark, Mat.Slate))
+	-- столб с железными обручами и навершием
+	Kit.solid(k.box(0.55, 8.6, 0.55, 0, 5.2, 0, C.woodDark, Mat.Wood))
+	Kit.noShadow(k.box(0.66, 0.22, 0.66, 0, 1.3, 0, C.iron, Mat.Metal))
+	Kit.noShadow(k.box(0.66, 0.22, 0.66, 0, 8.3, 0, C.iron, Mat.Metal))
+	Kit.noShadow(k.box(0.8, 0.2, 0.8, 0, 9.55, 0, C.woodDark, Mat.Wood))
+	Kit.noShadow(k.box(0.5, 0.3, 0.5, 0, 9.8, 0, C.woodDark, Mat.Wood, 0, 45, 0))
+	-- кронштейн: перекладина, подкос и завиток на конце
+	k.box(0.22, 0.22, 2.9, 0, 8.7, -1.5, C.iron, Mat.Metal)
+	Kit.noShadow(k.box(0.16, 0.16, 2.3, 0, 7.95, -1.0, C.iron, Mat.Metal, -42, 0, 0))
+	Kit.noShadow(k.box(0.16, 0.5, 0.16, 0, 8.9, -2.9, C.iron, Mat.Metal))
+	Kit.noShadow(k.box(0.16, 0.16, 0.4, 0, 9.1, -2.75, C.iron, Mat.Metal))
+	-- цепь из трёх звеньев
+	for i = 0, 2 do
+		Kit.noShadow(k.box(0.1, 0.26, 0.2, 0, 8.45 - i * 0.24, -2.5, C.iron, Mat.Metal, 0, (i % 2) * 90, 0))
+	end
+	-- фонарь: крышка в два яруса, рама из четырёх стоек, стёкла, поддон
+	local ly = 7.0
+	Kit.noShadow(k.tube(0.16, 0.14, 0, ly + 0.92, -2.5, C.iron, Mat.Metal, 90, 0, 0)) -- кольцо
+	Kit.noShadow(k.box(0.5, 0.22, 0.5, 0, ly + 0.74, -2.5, C.iron, Mat.Metal))
+	Kit.noShadow(k.box(0.95, 0.2, 0.95, 0, ly + 0.55, -2.5, C.iron, Mat.Metal))
+	k.box(1.3, 0.14, 1.3, 0, ly + 0.4, -2.5, C.iron, Mat.Metal)
+	for _, ex in ipairs({ -1, 1 }) do
+		for _, ez in ipairs({ -1, 1 }) do
+			Kit.noShadow(k.box(0.1, 1.1, 0.1, ex * 0.45, ly - 0.2, -2.5 + ez * 0.45, C.iron, Mat.Metal))
+		end
+	end
+	local glass = Kit.noShadow(k.box(0.86, 1.05, 0.86, 0, ly - 0.2, -2.5, C.glow, Mat.Glass))
+	glass.Transparency = 0.45
+	Kit.noShadow(k.box(1.1, 0.12, 1.1, 0, ly - 0.8, -2.5, C.iron, Mat.Metal))
+	Kit.noShadow(k.box(0.3, 0.2, 0.3, 0, ly - 0.95, -2.5, C.iron, Mat.Metal))
+	-- свеча и огонёк
+	Kit.noShadow(k.tube(0.22, 0.45, 0, ly - 0.5, -2.5, C.white, Mat.Smooth))
+	local core = Kit.noShadow(k.ball(0.36, 0, ly - 0.1, -2.5, C.fire, Mat.Neon))
+	Kit.noShadow(k.ball(0.2, 0, ly + 0.12, -2.5, C.glow, Mat.Neon))
 	local light = Instance.new("PointLight")
 	light.Color = Color3.fromRGB(255, 200, 130)
-	light.Range = 22
-	light.Brightness = 1.1
+	light.Range = 24
+	light.Brightness = 1.2
 	light.Parent = core
-	Kit.noShadow(k.ball(1.1, 0.3, 0.2, 0.4, C.stoneDark, Mat.Slate))
 end
 
 local function signpost(k, names)

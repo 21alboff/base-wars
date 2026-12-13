@@ -35,22 +35,40 @@ local function flame(k, x, y, z, size)
 end
 Castle.flame = flame
 
--- Факел на стене: кронштейн смотрит в -Z
+-- Факел на стене: кованая пластина, кронштейн и корзина с огнём. Кронштейн смотрит в -Z
 local function wallTorch(k, x, y, z)
-	k.box(0.25, 0.25, 1.0, x, y, z - 0.5, C.iron, Mat.Metal)
-	k.tube(0.3, 1.4, x, y + 0.5, z - 1.0, C.woodDark, Mat.Wood)
-	flame(k, x, y + 1.4, z - 1.0, 0.8)
+	Kit.noShadow(k.box(0.7, 1.1, 0.12, x, y + 0.1, z - 0.06, C.iron, Mat.Metal))
+	k.box(0.2, 0.2, 1.0, x, y, z - 0.5, C.iron, Mat.Metal)
+	Kit.noShadow(k.box(0.16, 0.16, 0.9, x, y - 0.35, z - 0.42, C.iron, Mat.Metal, 38, 0, 0)) -- подкос
+	k.tube(0.26, 1.5, x, y + 0.55, z - 1.05, C.woodDark, Mat.Wood, -12, 0, 0)
+	Kit.noShadow(k.tube(0.34, 0.14, x, y + 0.2, z - 0.98, C.iron, Mat.Metal, -12, 0, 0))
+	-- корзина: два обруча и четыре прутка
+	Kit.noShadow(k.tube(0.62, 0.1, x, y + 1.25, z - 1.2, C.iron, Mat.Metal))
+	Kit.noShadow(k.tube(0.74, 0.1, x, y + 1.6, z - 1.2, C.iron, Mat.Metal))
+	for i = 0, 3 do
+		local b = k.sub(x, y + 1.42, z - 1.2, 0, i * 90 + 45, 0)
+		Kit.noShadow(b.box(0.07, 0.5, 0.07, 0, 0, -0.33, C.iron, Mat.Metal, -10, 0, 0))
+	end
+	flame(k, x, y + 1.7, z - 1.2, 0.8)
 end
 
--- Жаровня на треноге
+-- Жаровня на треноге: чаша с ободом, угли и огонь
 local function brazier(k, x, y, z)
 	for i = 0, 2 do
 		local s = k.sub(x, y, z, 0, i * 120, 0)
 		s.tube(0.18, 2.6, 0, 1.2, -0.45, C.iron, Mat.Metal, 18, 0, 0)
+		Kit.noShadow(s.box(0.3, 0.12, 0.4, 0, 0.06, -0.86, C.iron, Mat.Metal)) -- лапа
+		Kit.noShadow(s.box(0.1, 0.1, 0.9, 0, 1.3, -0.1, C.iron, Mat.Metal)) -- стяжка
 	end
-	k.tube(1.6, 0.5, x, y + 2.5, z, C.iron, Mat.Metal)
-	k.tube(1.3, 0.3, x, y + 2.75, z, C.dark, Mat.Slate)
-	flame(k, x, y + 3.2, z, 1.2)
+	k.tube(1.1, 0.3, x, y + 2.3, z, C.iron, Mat.Metal)
+	k.tube(1.5, 0.35, x, y + 2.55, z, C.iron, Mat.Metal)
+	Kit.noShadow(k.tube(1.8, 0.14, x, y + 2.78, z, C.dark, Mat.Metal)) -- обод
+	Kit.noShadow(k.tube(1.45, 0.16, x, y + 2.84, z, C.dark, Mat.Slate)) -- угли
+	for i = 0, 4 do
+		local s = k.sub(x, y + 2.95, z, 0, i * 72 + 20, 0)
+		Kit.noShadow(s.box(0.32, 0.22, 0.32, 0, 0, -0.38, C.fire, Mat.Neon, 20, 30, 0))
+	end
+	flame(k, x, y + 3.25, z, 1.2)
 end
 Castle.brazier = brazier
 
@@ -65,28 +83,68 @@ local function banner(k, x, yTop, z, w, h, side)
 end
 Castle.banner = banner
 
--- Флаг на шесте
+-- Флаг на шесте: полотнище из четырёх полос идёт волной, на конце два «ласточкиных» хвоста
 local function flagPole(k, x, y, z, height, side, big)
 	local s = big and 1.6 or 1
 	k.tube(0.3 * s, height, x, y + height / 2, z, C.woodDark, Mat.Wood)
-	Kit.noShadow(k.ball(0.55 * s, x, y + height + 0.2, z, C.gold, Mat.Metal))
-	k.box(3.2 * s, 2.0 * s, 0.1, x + 1.75 * s, y + height - 1.2 * s, z, Kit.Team[side], Mat.Fabric)
-	Kit.noShadow(k.box(1.0 * s, 1.0 * s, 0.12, x + 1.75 * s, y + height - 1.2 * s, z, Kit.TeamLight[side], Mat.Fabric, 0, 0, 45))
+	Kit.noShadow(k.tube(0.42 * s, 0.2 * s, x, y + height - 0.1 * s, z, C.gold, Mat.Metal))
+	Kit.noShadow(k.ball(0.5 * s, x, y + height + 0.3 * s, z, C.gold, Mat.Metal))
+	Kit.noShadow(k.tube(0.12 * s, 0.7 * s, x, y + height + 0.8 * s, z, C.gold, Mat.Metal))
+	local fy = y + height - 1.25 * s
+	local seg = 0.86 * s
+	local yaws = { 16, -18, 20, -14 }
+	local zs = { 0.12, 0.2, 0.2, 0.3 }
+	for i = 1, 4 do
+		local fx = x + (0.15 + (i - 0.5) * 0.8) * s
+		local drop = (i - 1) * 0.05 * s
+		k.box(seg, 2.0 * s, 0.1, fx, fy - drop, z + zs[i] * s * ((i % 2 == 0) and -1 or 1), Kit.Team[side], Mat.Fabric, 0, yaws[i], 0)
+		Kit.noShadow(k.box(seg, 0.2 * s, 0.12, fx, fy - drop + 0.9 * s, z + zs[i] * s * ((i % 2 == 0) and -1 or 1), C.gold, Mat.Fabric, 0, yaws[i], 0))
+		Kit.noShadow(k.box(seg, 0.2 * s, 0.12, fx, fy - drop - 0.9 * s, z + zs[i] * s * ((i % 2 == 0) and -1 or 1), C.gold, Mat.Fabric, 0, yaws[i], 0))
+	end
+	Kit.noShadow(k.box(0.9 * s, 0.9 * s, 0.13, x + 1.35 * s, fy - 0.05 * s, z, Kit.TeamLight[side], Mat.Fabric, 0, 0, 45))
+	for _, e in ipairs({ -1, 1 }) do
+		Kit.noShadow(k.box(0.9 * s, 0.8 * s, 0.1, x + 3.6 * s, fy - 0.2 * s + e * 0.6 * s, z + 0.1 * s, Kit.Team[side], Mat.Fabric, 0, 12, e * 16))
+	end
 end
 Castle.flagPole = flagPole
 
--- Коническая крыша из сужающихся ярусов черепицы
-local function coneRoof(k, x, y, z, d, height, side, tiers)
-	tiers = tiers or 7
-	local color = Kit.Team[side]:Lerp(C.roofDark, 0.35)
-	local step = height / tiers
-	for i = 0, tiers - 1 do
-		local t = i / tiers
-		local dd = d * (1 - t) + 0.9 * t
-		k.tube(dd, step + 0.05, x, y + step * (i + 0.5), z, (i % 2 == 0) and color or color:Lerp(C.dark, 0.12), Mat.RoofTiles)
+-- Шатровая крыша. Много тонких рядов черепицы дают плавный силуэт с лёгким выносом у карниза,
+-- под карнизом деревянная подшивка и торцы стропил, наверху свинцовый колпак и шпиль.
+local function coneRoof(k, x, y, z, d, height, side)
+	local base = Kit.Team[side]:Lerp(C.roofDark, 0.35)
+	local rows = math.max(10, math.ceil(height / 0.42))
+	local step = height / rows
+	-- подшивка карниза, обвязка и торцы стропил
+	k.tube(d - 0.2, 0.22, x, y - 0.12, z, C.woodDark, Mat.Wood)
+	k.tube(d - 2.2, 0.5, x, y - 0.45, z, C.wood, Mat.Wood)
+	local rafters = math.floor(d * 1.3)
+	for i = 0, rafters - 1 do
+		local r = k.sub(x, y, z, 0, (i + 0.5) * 360 / rafters, 0)
+		Kit.noShadow(r.box(0.32, 0.3, 1.3, 0, -0.36, -(d / 2 - 0.55), C.woodDark, Mat.Wood))
 	end
-	Kit.noShadow(k.tube(0.35, 1.6, x, y + height + 0.6, z, C.gold, Mat.Metal))
-	Kit.noShadow(k.ball(0.7, x, y + height + 1.5, z, C.gold, Mat.Metal))
+	-- ряды черепицы: профиль чуть вогнутый, у карниза вынос
+	for i = 0, rows - 1 do
+		local t = i / rows
+		local dd = d * ((1 - t) ^ 1.12) + d * 0.07 * math.exp(-t * 8) + 0.8 * t
+		local color = base
+		if i % 6 == 5 then
+			color = base:Lerp(C.dark, 0.2) -- тёмный поясок
+		elseif i % 2 == 1 then
+			color = base:Lerp(C.dark, 0.07)
+		end
+		local row = k.tube(dd, step + 0.04, x, y + step * (i + 0.5), z, color, Mat.RoofTiles)
+		if i > 0 then
+			Kit.noShadow(row)
+		end
+	end
+	Kit.noShadow(k.tube(d * 1.07 + 0.12, 0.16, x, y + 0.08, z, base:Lerp(C.dark, 0.3), Mat.RoofTiles)) -- кромка карниза
+	-- свинцовый колпак, шпиль и шар
+	local top = y + height
+	Kit.noShadow(k.tube(1.3, 0.5, x, top - 0.1, z, C.iron, Mat.Metal))
+	Kit.noShadow(k.tube(0.8, 0.5, x, top + 0.35, z, C.iron, Mat.Metal))
+	Kit.noShadow(k.tube(0.3, 1.6, x, top + 1.3, z, C.gold, Mat.Metal))
+	Kit.noShadow(k.ball(0.75, x, top + 1.0, z, C.gold, Mat.Metal))
+	Kit.noShadow(k.ball(0.4, x, top + 2.2, z, C.gold, Mat.Metal))
 end
 
 -- Кольцо зубцов по кругу
@@ -196,8 +254,8 @@ local function roundTower(k, d, height, side, rng)
 		local s = k.sub(0, 0, 0, 0, i * 60, 0)
 		s.box(0.5, 4.2, 0.5, 0, height + 3.2, -(d / 2 - 0.6), C.woodDark, Mat.Wood)
 	end
-	coneRoof(k, 0, height + 5.2, 0, d + 3, d * 0.75, side, 8)
-	flagPole(k, 0, height + 5.2 + d * 0.75, 0, 5, side, false)
+	coneRoof(k, 0, height + 5.2, 0, d + 3, d * 0.95, side)
+	flagPole(k, 0, height + 5.2 + d * 0.95, 0, 5, side, false)
 end
 
 -- Ворота линии: проём с башенками по бокам. Возвращает ничего; сама створка строится отдельно на каждый матч.
@@ -602,14 +660,14 @@ function Castle.citadel(k, side, rng)
 			t.tube(8.5, 0.7, 0, 23, 0, C.stoneLight, Mat.Brick)
 			t.tube(9.8, 1.4, 0, 42.2, 0, C.stoneDark, Mat.Stone)
 			merlonRing(t, 0, 42.9, 0, 4.4, 8, stone)
-			coneRoof(t, 0, 45.4, 0, 10.5, 8, side, 7)
+			coneRoof(t, 0, 45.4, 0, 10.5, 11, side)
 			for i = 0, 3 do
 				local w = t.sub(0, 0, 0, 0, i * 90 + 45, 0)
 				Kit.noShadow(w.box(0.5, 2.4, 0.3, 0, 30, -4.02, C.dark, Mat.Slate))
 				Kit.noShadow(w.box(0.5, 2.4, 0.3, 0, 18, -4.02, C.dark, Mat.Slate))
 			end
 			if ez == -1 then
-				flagPole(t, 0, 53.4, 0, 6, side, false)
+				flagPole(t, 0, 56.4, 0, 6, side, false)
 			end
 		end
 	end
@@ -811,8 +869,8 @@ function Castle.tower(k, side, rng)
 		local s = k.sub(0, 0, 0, 0, i * 60 + 30, 0)
 		s.box(0.5, 4.4, 0.5, 0, 23.4, -4.2, C.woodDark, Mat.Wood)
 	end
-	coneRoof(k, 0, 25.6, 0, 12.5, 8, side, 8)
-	flagPole(k, 0, 33.6, 0, 5, side, false)
+	coneRoof(k, 0, 25.6, 0, 12.5, 11, side)
+	flagPole(k, 0, 36.6, 0, 5, side, false)
 	brazier(k, 0, 21.2, 0)
 	banner(k, 0, 18.5, -4.6, 2.6, 8, side)
 end
