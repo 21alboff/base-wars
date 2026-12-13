@@ -304,7 +304,7 @@ local function gatehouse(k, gateW, height, side, rng)
 	k.box(gateW, 0.3, 12, 0, 0.1, 0, C.stoneDark, Mat.Pavement)
 end
 
--- Створка ворот (опускная решётка из дуба с железом). Создаётся закрытой; сервер поднимает её, когда пали обе башни линии.
+-- Створка ворот (опускная решётка из дуба с железом). Создаётся закрытой; сервер поднимает её, когда пали все башни линии.
 function Castle.buildGate(parent, cf, gateW, side)
 	local gh = 11
 	local model = Instance.new("Model")

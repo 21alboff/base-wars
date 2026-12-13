@@ -31,7 +31,7 @@ local function pickMaterial(Geo, Map, x, z, h, slope)
 		return M.Sand
 	end
 	if laneD < Map.RoadWidth / 2 and ax < Geo.laneEndX(lane) + 2 then
-		if ax > Map.InnerTowerX - 4 then
+		if ax > Map.PlateauX - 10 then
 			return M.Cobblestone
 		end
 		return (patch > 0.35) and M.Mud or M.Ground

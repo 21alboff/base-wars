@@ -73,7 +73,7 @@ function MapGeo.new(Config)
 		local ax, az = math.abs(x), math.abs(z)
 
 		-- Общий подъём от реки к плато замков
-		local h = Map.BaseHeight * smooth(24, Map.InnerTowerX + 6, ax)
+		local h = Map.BaseHeight * smooth(24, Map.PlateauX, ax)
 
 		-- Холмы: чем дальше от дорог и замков, тем выше
 		local laneD = Geo.laneDist(x, z)
