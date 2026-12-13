@@ -486,6 +486,79 @@ Castle.campfire = campfire
 ------------------------------------------------------------------
 
 -- Строит замок стороны side. Возвращает таблицу gates[lane] = CFrame створки ворот (центр проёма на земле).
+-- Площадка под будущее здание: каменный фундамент, разметка верёвкой, вывеска и стройматериалы.
+-- Рамка k стоит в центре площадки, вывеска смотрит в -Z. w по ширине, d в глубину.
+-- Невидимая деталь «BuildPlot» с атрибутами Side и Index отмечает место для кода, который будет ставить здания.
+function Castle.buildPlot(k, w, d, side, index, rng)
+	local slab = k.box(w, 0.5, d, 0, 0.1, 0, C.stoneDark, Mat.Stone)
+	slab.Name = "BuildPlot"
+	slab:SetAttribute("Side", side)
+	slab:SetAttribute("Index", index)
+	Kit.noShadow(k.box(w - 1.6, 0.14, d - 1.6, 0, 0.42, 0, C.stone, Mat.Pavement))
+	-- бордюр из тёсаных камней по периметру
+	local nx = math.floor(w / 2.2)
+	for i = 1, nx do
+		local x = -w / 2 + (i - 0.5) * (w / nx)
+		for _, e in ipairs({ -1, 1 }) do
+			Kit.noShadow(k.box(w / nx - 0.15, 0.5, 0.8, x, 0.45, e * (d / 2 - 0.4), Kit.vary(C.stoneLight, rng, 0.08), Mat.Stone))
+		end
+	end
+	local nz = math.floor(d / 2.2)
+	for i = 1, nz do
+		local z = -d / 2 + (i - 0.5) * (d / nz)
+		for _, e in ipairs({ -1, 1 }) do
+			Kit.noShadow(k.box(0.8, 0.5, d / nz - 0.15, e * (w / 2 - 0.4), 0.45, z, Kit.vary(C.stoneLight, rng, 0.08), Mat.Stone))
+		end
+	end
+	-- колышки по углам и верёвка с флажками команды
+	for _, ex in ipairs({ -1, 1 }) do
+		for _, ez in ipairs({ -1, 1 }) do
+			k.tube(0.3, 2.6, ex * (w / 2 - 0.4), 1.5, ez * (d / 2 - 0.4), C.woodDark, Mat.Wood)
+		end
+		Kit.noShadow(k.box(0.08, 0.08, d - 0.8, ex * (w / 2 - 0.4), 2.5, 0, C.cloth, Mat.Fabric))
+		for j = -1, 1 do
+			Kit.noShadow(k.box(0.06, 0.5, 0.4, ex * (w / 2 - 0.4), 2.2, j * d / 4, Kit.Team[side], Mat.Fabric))
+		end
+	end
+	Kit.noShadow(k.box(w - 0.8, 0.08, 0.08, 0, 2.5, d / 2 - 0.4, C.cloth, Mat.Fabric))
+	-- вывеска у входа на площадку
+	local sx = -w / 2 + 2.2
+	k.tube(0.35, 4.4, sx, 2.2, -d / 2 - 1.2, C.woodDark, Mat.Wood)
+	k.box(3.2, 1.8, 0.2, sx, 3.9, -d / 2 - 1.35, C.woodLight, Mat.Planks)
+	Kit.noShadow(k.box(3.4, 0.2, 0.26, sx, 4.85, -d / 2 - 1.35, C.woodDark, Mat.Wood))
+	Kit.noShadow(k.box(0.22, 1.2, 0.08, sx, 3.9, -d / 2 - 1.47, C.woodDark, Mat.Wood, 0, 0, 40)) -- молот: рукоять
+	Kit.noShadow(k.box(0.9, 0.45, 0.1, sx + 0.38, 4.36, -d / 2 - 1.48, C.iron, Mat.Metal, 0, 0, 40)) -- молот: боёк
+	-- стройматериалы: штабель досок, тёсаные блоки, брёвна, козлы
+	local pile = k.sub(w / 2 - 4.5, 0.5, d / 2 - 4, 0, rng:NextNumber(-12, 12), 0)
+	for row = 0, 2 do
+		for i = 0, 3 - row do
+			Kit.noShadow(pile.box(0.9, 0.28, 6, (i - (3 - row) / 2) * 1.0, 0.16 + row * 0.3, 0, Kit.vary(C.woodLight, rng, 0.08), Mat.Planks,
+				0, rng:NextNumber(-3, 3), 0))
+		end
+	end
+	local blocks = k.sub(-w / 2 + 4.5, 0.5, d / 2 - 4, 0, rng:NextNumber(-10, 10), 0)
+	for i = 0, 2 do
+		blocks.box(2.2, 1.2, 1.4, (i - 1) * 2.4, 0.6, 0, Kit.vary(C.stoneLight, rng, 0.07), Mat.Stone)
+	end
+	blocks.box(2.2, 1.2, 1.4, -1.2, 1.8, 0.1, Kit.vary(C.stoneLight, rng, 0.07), Mat.Stone, 0, 6, 0)
+	blocks.box(2.2, 1.2, 1.4, 1.3, 1.8, -0.1, Kit.vary(C.stoneLight, rng, 0.07), Mat.Stone, 0, -5, 0)
+	local logs = k.sub(w / 2 - 5, 0.5, -d / 2 + 4, 0, 90 + rng:NextNumber(-8, 8), 0)
+	for i = 0, 2 do
+		logs.tube(0.9, 7, 0, 0.45, (i - 1) * 0.95, C.bark, Mat.Wood, 0, 0, 90)
+	end
+	logs.tube(0.9, 7, 0, 1.25, -0.45, C.bark, Mat.Wood, 0, 0, 90)
+	logs.tube(0.9, 7, 0, 1.25, 0.5, C.barkDark, Mat.Wood, 0, 0, 90)
+	-- козлы с доской и ящик с инструментом в середине
+	local horse = k.sub(-1, 0.5, 0, 0, rng:NextNumber(-25, 25), 0)
+	for _, e in ipairs({ -1, 1 }) do
+		Kit.noShadow(horse.box(0.25, 2.2, 0.25, e * 1.8, 1.0, -0.5, C.woodDark, Mat.Wood, 16, 0, 0))
+		Kit.noShadow(horse.box(0.25, 2.2, 0.25, e * 1.8, 1.0, 0.5, C.woodDark, Mat.Wood, -16, 0, 0))
+	end
+	horse.box(4.6, 0.25, 1.1, 0, 2.05, 0, C.woodLight, Mat.Planks)
+	Kit.noShadow(horse.box(1.4, 0.5, 0.7, 0.6, 2.42, 0, C.wood, Mat.Planks, 0, 20, 0))
+	Kit.noShadow(horse.box(0.16, 0.16, 1.3, -1.0, 2.26, 0, C.iron, Mat.Metal, 0, 35, 0))
+end
+
 function Castle.buildStatic(parent, side, Geo, Config)
 	local Map = Config.Map
 	local rng = Random.new(100 + side)
@@ -560,26 +633,32 @@ function Castle.buildStatic(parent, side, Geo, Config)
 		end
 	end
 
-	-- Двор. Проходы от ворот к Цитадели остаются свободными.
+	-- Двор. Проходы от ворот к Цитадели остаются свободными, вдоль боковых стен четыре площадки
+	-- под будущие здания, хозяйственный лагерь стоит за Цитаделью.
 	local s = (side == 1) and 1 or -1 -- казарма стоит по разные стороны в локальных координатах
-	tent(k.sub(-44, 0, 6, 0, 80, 0), side, rng)
-	tent(k.sub(-42, 0, 18, 0, 100, 0), side, rng)
-	tent(k.sub(43, 0, 16, 0, -95, 0), side, rng)
-	tent(k.sub(-30, 0, 24, 0, 170, 0), side, rng)
-	campfire(k.sub(-34, 0, 12, 0, 0, 0))
-	well(k.sub(-46, 0, -22, 0, 0, 0))
-	smithy(k.sub(46, 0, -4, 0, -90, 0))
-	haystack(k.sub(44, 0, -24, 0, 0, 0), rng)
-	haystack(k.sub(39, 0, -27, 0, 0, 0.8), rng)
-	cart(k.sub(30, 0, 23, 0, 110, 0))
-	for i = 0, 2 do
-		trainingDummy(k.sub(-s * 28 + i * 5, 0, -27, 0, 180, 0))
+	for i, p in ipairs(Map.BuildPlots) do
+		local yaw = (p[1] < 0) and 90 or -90 -- вывеска смотрит во двор
+		Castle.buildPlot(k.sub(p[1], 0, p[2], 0, yaw, 0), Map.BuildPlotSize[2], Map.BuildPlotSize[1], side, i, rng)
 	end
-	archeryTarget(k.sub(s * 44, 0, 25, 0, 180, 0))
-	archeryTarget(k.sub(s * 38, 0, 26, 0, 190, 0))
-	weaponRack(k.sub(22, 0, 26, 0, 180, 0), side)
-	weaponRack(k.sub(-20, 0, 26, 0, 180, 0), side)
-	local stacks = { { -24, 20 }, { 24, 18 }, { 48, 24 }, { -48, -10 }, { 20, -30 }, { -18, -30 } }
+	tent(k.sub(-50, 0, 30, 0, 80, 0), side, rng)
+	tent(k.sub(-48, 0, 44, 0, 100, 0), side, rng)
+	tent(k.sub(-34, 0, 46, 0, 170, 0), side, rng)
+	tent(k.sub(40, 0, 46, 0, -95, 0), side, rng)
+	campfire(k.sub(-40, 0, 37, 0, 0, 0))
+	well(k.sub(27, 0, 30, 0, 0, 0))
+	smithy(k.sub(54, 0, 30, 0, -90, 0))
+	haystack(k.sub(60, 0, 48, 0, 0, 0), rng)
+	haystack(k.sub(54, 0, 50, 0, 0, 0.8), rng)
+	cart(k.sub(16, 0, 45, 0, 110, 0))
+	for i = 0, 2 do
+		trainingDummy(k.sub(-s * 24 + i * 5, 0, -56, 0, 180, 0))
+	end
+	archeryTarget(k.sub(-7, 0, 50, 0, 180, 0))
+	archeryTarget(k.sub(5, 0, 51, 0, 190, 0))
+	weaponRack(k.sub(24, 0, 51, 0, 180, 0), side)
+	weaponRack(k.sub(-22, 0, 51, 0, 180, 0), side)
+	local stacks = { { -28, 26 }, { 34, 22 }, { 68, 42 }, { -68, 16 }, { 22, -58 }, { -44, -58 }, { 68, -24 }, { -68, -23 },
+		{ 44, -58 }, { -66, 50 } }
 	for _, p in ipairs(stacks) do
 		local st = k.sub(p[1], 0, p[2], 0, rng:NextNumber(0, 90), 0)
 		barrel(st, 0, 0, 0)
@@ -589,11 +668,16 @@ function Castle.buildStatic(parent, side, Geo, Config)
 		st.box(2.4, 0.9, 1.5, 0.6, 0.45, -1.9, C.cloth, Mat.Fabric, 0, rng:NextNumber(0, 60), 0)
 	end
 	-- фонарные столбы вдоль проходов
-	for _, p in ipairs({ { -16, -26 }, { 16, -26 }, { -24, -6 }, { 24, -6 }, { -24, 10 }, { 24, 10 } }) do
+	local lamps = { { -8, -54 }, { 8, -54 }, { -40, -52 }, { 40, -52 }, { -24, -30 }, { 24, -30 }, { -40, -23 }, { 40, -23 },
+		{ -27, 4 }, { 27, 4 }, { -27, 24 }, { 27, 24 }, { -10, 38 }, { 10, 38 } }
+	for _, p in ipairs(lamps) do
 		local lamp = k.sub(p[1], 0, p[2], 0, 0, 0)
+		lamp.box(1.2, 0.5, 1.2, 0, 0.25, 0, C.stoneDark, Mat.Stone)
 		lamp.tube(0.45, 8, 0, 4, 0, C.woodDark, Mat.Wood)
 		lamp.box(0.3, 0.3, 1.8, 0, 7.6, -0.8, C.woodDark, Mat.Wood)
+		Kit.noShadow(lamp.box(0.2, 0.2, 1.3, 0, 7.1, -0.5, C.woodDark, Mat.Wood, -40, 0, 0))
 		lamp.box(0.9, 1.2, 0.9, 0, 6.6, -1.5, C.iron, Mat.Metal)
+		Kit.noShadow(lamp.box(1.2, 0.15, 1.2, 0, 7.25, -1.5, C.iron, Mat.Metal))
 		flame(lamp, 0, 6.6, -1.5, 0.6)
 	end
 
