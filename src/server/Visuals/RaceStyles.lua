@@ -14,6 +14,7 @@ local RaceUnits = require(script.Parent.RaceUnits)
 local RaceMidnight = require(script.Parent.RaceMidnight)
 local RaceTemple = require(script.Parent.RaceTemple)
 local RacePirates = require(script.Parent.RacePirates)
+local RaceBuildings = require(script.Parent.RaceBuildings)
 
 local M = Enum.Material
 local Mat = Kit.Mat
@@ -334,7 +335,7 @@ RaceStyles.List = {
 	},
 }
 
-for _, source in ipairs({ RaceShapes, RaceUnits, { Midnight = RaceMidnight.shapes, Temple = RaceTemple.shapes, Pirates = RacePirates.shapes } }) do
+for _, source in ipairs({ RaceShapes, RaceUnits, RaceBuildings, { Midnight = RaceMidnight.shapes, Temple = RaceTemple.shapes, Pirates = RacePirates.shapes } }) do
 	for id, shapes in pairs(source) do
 		local style = RaceStyles.List[id]
 		if type(shapes) == "table" and style then
