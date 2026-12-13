@@ -7,8 +7,12 @@ local Races = {}
 
 Races.Default = "Kingdom"
 
--- Порядок карточек на экране выбора
-Races.Order = { "Kingdom", "Deepforge", "Sylvan", "Bone", "Tusk", "Scaled" }
+-- Порядок карточек на экране выбора: только утверждённые расы
+Races.Order = { "Kingdom", "Midnight" }
+
+-- Готовые кандидаты на свободные места. Они полностью нарисованы, но в выбор не попадают,
+-- пока их не перенесут в Races.Order. Рендеры можно смотреть через tests/preview/render.py castle@<id>.
+Races.Candidates = { "Deepforge", "Sylvan", "Bone", "Tusk", "Scaled" }
 
 -- units: как называются классы этой расы (в интерфейсе выбора), по тем же ключам, что Config.Classes
 -- color: цвет карточки на экране выбора
@@ -18,6 +22,12 @@ Races.List = {
 		tagline = "Каменные замки, красная черепица и рыцари в стальных доспехах.",
 		units = { Spear = "Пехотинцы", Cavalry = "Рыцари на конях", Archer = "Лучники", Siege = "Катапульта" },
 		color = { 70, 110, 200 },
+	},
+	Midnight = {
+		name = "Дети Полуночи",
+		tagline = "Замок-лаборатория с громоотводами и тыквами. Сшитые громилы, оборотни и банши.",
+		units = { Spear = "Сшитые громилы", Cavalry = "Оборотни", Archer = "Банши", Siege = "Катушка молний" },
+		color = { 120, 70, 170 },
 	},
 	Sylvan = {
 		name = "Лесной народ",
@@ -51,8 +61,17 @@ Races.List = {
 	},
 }
 
+-- Раса доступна для игры, только если она есть в Races.Order
 function Races.isValid(id)
-	return type(id) == "string" and Races.List[id] ~= nil
+	if type(id) ~= "string" then
+		return false
+	end
+	for _, v in ipairs(Races.Order) do
+		if v == id then
+			return true
+		end
+	end
+	return false
 end
 
 function Races.get(id)

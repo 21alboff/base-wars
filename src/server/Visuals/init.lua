@@ -91,7 +91,7 @@ end
 -- Расы сторон на новый матч: запоминает их и перестраивает замки, где раса сменилась
 function Visuals.setRaces(race1, race2)
 	for side, race in ipairs({ race1, race2 }) do
-		Visuals.sideRace[side] = Races.isValid(race) and race or Races.Default
+		Visuals.sideRace[side] = Races.List[race] and race or Races.Default -- кандидатов тоже можно построить (для рендеров)
 		Visuals.buildCastle(side)
 	end
 end
