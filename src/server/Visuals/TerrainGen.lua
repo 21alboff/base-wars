@@ -45,7 +45,7 @@ local function pickMaterial(Geo, Map, x, z, h, slope)
 	if slope > 0.8 and patch > 0 then
 		return M.Rock
 	end
-	if laneD < Map.RoadWidth / 2 + 2.5 and patch > -0.1 then
+	if laneD < Map.RoadWidth / 2 + 2.5 and patch > -0.1 and ax < Map.WallX + 2 then
 		return M.Ground -- вытоптанная обочина
 	end
 	if riverD < Map.RiverHalf + 12 and patch > 0.15 then
