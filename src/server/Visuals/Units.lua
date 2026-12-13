@@ -414,7 +414,8 @@ end
 local BUILDERS = { Spear = spear, Archer = archer, Cavalry = cavalry, Siege = siege }
 
 -- Собирает модель юнита. Возвращает невидимую корневую деталь (на ней висит полоска здоровья) и модель.
-function Units.build(e, rootCFrame, parent, Config)
+-- builders — свои модели расы по классам (необязательно); чего в них нет, строится общей моделью.
+function Units.build(e, rootCFrame, parent, Config, builders)
 	local cls = Config.Classes[e.class]
 	local scale = e.size[2] / cls.size[2]
 	local model = Instance.new("Model")
@@ -428,7 +429,8 @@ function Units.build(e, rootCFrame, parent, Config)
 	local team, light, dark = Kit.Team[e.side], Kit.TeamLight[e.side], Kit.TeamDark[e.side]
 	local origin = rootCFrame * CFrame.new(0, -e.size[2] / 2, 0)
 	local k = Kit.new(model, origin, scale, root)
-	BUILDERS[e.class](k, team, light, dark, e.rank, e.isMilitia)
+	local build = (builders and builders[e.class]) or BUILDERS[e.class]
+	build(k, team, light, dark, e.rank, e.isMilitia)
 
 	model.Parent = parent
 	return root, model

@@ -192,4 +192,38 @@ function Kit.noShadow(part)
 	return part
 end
 
+-- Стиль расы. Модули моделей берут цвета и материалы из Kit.C и Kit.Mat, поэтому раса подменяет
+-- их содержимое только на время сборки своей модели и сразу возвращает обратно.
+-- style = { palette = { ключ Kit.C = Color3 }, materials = { ключ Kit.Mat = Enum.Material } }
+local function swap(target, overrides, saved)
+	for key, value in pairs(overrides) do
+		if saved[key] == nil then
+			saved[key] = target[key] or false
+		end
+		target[key] = value
+	end
+end
+
+local function restore(target, saved)
+	for key, value in pairs(saved) do
+		target[key] = value or nil
+	end
+end
+
+function Kit.withStyle(style, fn, ...)
+	if not style then
+		return fn(...)
+	end
+	local savedC, savedMat = {}, {}
+	swap(Kit.C, style.palette or {}, savedC)
+	swap(Kit.Mat, style.materials or {}, savedMat)
+	local result = table.pack(pcall(fn, ...))
+	restore(Kit.C, savedC)
+	restore(Kit.Mat, savedMat)
+	if not result[1] then
+		error(result[2], 0)
+	end
+	return table.unpack(result, 2, result.n)
+end
+
 return Kit

@@ -3,6 +3,13 @@ local Config = require("Config")
 local Visuals = require("Visuals")
 local Sim = require("BattleSim").new(Config)
 
+-- Сценарий можно запустить за расу: render.py castle@Deepforge. Обе стороны берут эту расу.
+local function applyRace()
+	if RACE then
+		Visuals.setRaces(RACE, RACE)
+	end
+end
+
 local function buildMatch()
 	local folder = Instance.new("Folder")
 	folder.Parent = workspace
@@ -19,10 +26,12 @@ end
 
 if SCENARIO == "world" then
 	Visuals.buildWorld()
+	applyRace()
 	local _, gates = buildMatch()
 	gates[1][1].root.CFrame = gates[1][1].open
 elseif SCENARIO == "castle" then
 	Visuals.buildWorld({ nature = false })
+	applyRace()
 	local m, gates, folder = buildMatch()
 	gates[1][3].root.CFrame = gates[1][3].open
 end
@@ -35,6 +44,9 @@ if SCENARIO == "units" then
 	ground.CFrame = CFrame.new(0, -0.5, 0)
 	ground.Color = Color3.fromRGB(96, 124, 62)
 	ground.Parent = folder
+	if RACE then
+		Visuals.sideRace = { RACE, RACE }
+	end
 	local x = -36
 	local function put(class, rank, side, militia)
 		local cls = Config.Classes[class]
@@ -55,6 +67,7 @@ if SCENARIO == "battle" then
 	-- Настоящий бой: сим играет четыре хода ботами, на карте стоят юниты, руины и открытые ворота.
 	-- Заодно это проверка всех вызовов, которыми сервер строит и убирает графику.
 	Visuals.buildWorld()
+	applyRace()
 	local Geo = Visuals.Geo
 	local folder = Instance.new("Folder")
 	folder.Parent = workspace

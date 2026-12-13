@@ -6,6 +6,7 @@
 --   Roads      — мосты, изгороди, фонари, указатели, лагерные мелочи вдоль дорог
 --   Castle     — стены, ворота, Цитадель с крышей-штабом, казарма, башни линий
 --   Units      — модели юнитов четырёх классов и четырёх рангов
+--   RaceStyles — вид каждой расы: палитра, материалы, свои модели юнитов
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -18,6 +19,8 @@ local Nature = require(script.Nature)
 local Roads = require(script.Roads)
 local Castle = require(script.Castle)
 local Units = require(script.Units)
+local RaceStyles = require(script.RaceStyles)
+local Races = require(Shared:WaitForChild("Races"))
 
 local Map = Config.Map
 
@@ -26,6 +29,16 @@ Visuals.TeamColors = Kit.Team
 Visuals.Geo = Geo
 
 local gateFrames = { {}, {} } -- gateFrames[side][lane] = CFrame проёма ворот
+local worldFolder = nil
+local castleModels = { nil, nil } -- статичный замок каждой стороны
+local castleRace = { nil, nil } -- раса, под которую он сейчас построен
+
+-- Раса каждой стороны в текущем матче
+Visuals.sideRace = { Races.Default, Races.Default }
+
+local function styleOf(side)
+	return RaceStyles.get(Visuals.sideRace[side])
+end
 
 local function facingOf(side)
 	return side == 1 and 1 or -1
@@ -44,12 +57,43 @@ function Visuals.buildWorld(options)
 		Nature.scatter(world, Geo, Config)
 	end
 	Roads.build(world, Geo, Config)
+	worldFolder = world
 	for side = 1, 2 do
-		gateFrames[side] = Castle.buildStatic(world, side, Geo, Config)
+		Visuals.buildCastle(side)
 		local c = Visuals.citadelFrame(side)
 		Castle.roofBarrier(world, c, side)
 	end
 	return world
+end
+
+-- Строит (или перестраивает) стены, ворота и двор замка стороны под её расу.
+-- Если замок уже стоит в нужной расе, ничего не делает.
+function Visuals.buildCastle(side)
+	local race = Visuals.sideRace[side]
+	if not worldFolder or (castleModels[side] and castleRace[side] == race) then
+		return
+	end
+	if castleModels[side] then
+		castleModels[side]:Destroy()
+		castleModels[side] = nil
+	end
+	local holder = Instance.new("Folder")
+	gateFrames[side] = Kit.withStyle(styleOf(side), Castle.buildStatic, holder, side, Geo, Config)
+	local model = holder:GetChildren()[1]
+	if model then
+		model.Parent = worldFolder
+	end
+	holder:Destroy()
+	castleModels[side] = model
+	castleRace[side] = race
+end
+
+-- Расы сторон на новый матч: запоминает их и перестраивает замки, где раса сменилась
+function Visuals.setRaces(race1, race2)
+	for side, race in ipairs({ race1, race2 }) do
+		Visuals.sideRace[side] = Races.isValid(race) and race or Races.Default
+		Visuals.buildCastle(side)
+	end
 end
 
 -- Точка на земле под центром Цитадели, лицом к врагу
@@ -77,7 +121,7 @@ function Visuals.buildGates(parent)
 		for lane = 1, 3 do
 			local cf = gateFrames[side][lane]
 			if cf then
-				local root = Castle.buildGate(parent, cf, Map.GateWidth, side)
+				local root = Kit.withStyle(styleOf(side), Castle.buildGate, parent, cf, Map.GateWidth, side)
 				gates[side][lane] = { root = root, closed = root.CFrame, open = root.CFrame * CFrame.new(0, 10.4, 0) }
 			end
 		end
@@ -103,13 +147,15 @@ function Visuals.buildBuilding(e, parent)
 	local f = facingOf(e.side)
 	local origin = CFrame.lookAt(ground, ground + Vector3.new(f, 0, 0))
 	local rng = Random.new(math.floor(e.x * 13 + e.z * 7) + 500)
-	if e.btype == "Tower" then
-		Castle.tower(Kit.new(model, origin * CFrame.new(0, -0.6, 0), 1, nil), e.side, rng)
-	elseif e.btype == "Barracks" then
-		Castle.barracks(Kit.new(model, origin, 1, nil), e.side, rng)
-	else
-		Castle.citadel(Kit.new(model, origin, 1, nil), e.side, rng)
-	end
+	Kit.withStyle(styleOf(e.side), function()
+		if e.btype == "Tower" then
+			Castle.tower(Kit.new(model, origin * CFrame.new(0, -0.6, 0), 1, nil), e.side, rng)
+		elseif e.btype == "Barracks" then
+			Castle.barracks(Kit.new(model, origin, 1, nil), e.side, rng)
+		else
+			Castle.citadel(Kit.new(model, origin, 1, nil), e.side, rng)
+		end
+	end)
 	model.Parent = parent
 	return root, model
 end
@@ -120,14 +166,15 @@ function Visuals.buildRubble(e, parent)
 	model.Name = "Rubble"
 	local groundY = (e.btype == "Tower") and Geo.heightAt(e.x, e.z) or Map.BaseHeight
 	local rng = Random.new(math.floor(e.x * 5 + e.z * 3) + 900)
-	Castle.rubble(Kit.new(model, CFrame.new(e.x, groundY - 0.3, e.z), 1, nil), e.size, rng)
+	Kit.withStyle(styleOf(e.side), Castle.rubble, Kit.new(model, CFrame.new(e.x, groundY - 0.3, e.z), 1, nil), e.size, rng)
 	model.Parent = parent
 	return model
 end
 
 -- Собирает модель юнита. rootCFrame — центр «коробки» юнита, как её считает сервер.
 function Visuals.buildUnit(e, rootCFrame, parent)
-	return Units.build(e, rootCFrame, parent, Config)
+	local style = styleOf(e.side)
+	return Kit.withStyle(style, Units.build, e, rootCFrame, parent, Config, style.units)
 end
 
 return Visuals

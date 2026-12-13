@@ -14,6 +14,7 @@ MODULES = {
     "Config": "src/shared/Config.lua",
     "BattleSim": "src/shared/BattleSim.lua",
     "MapGeo": "src/shared/MapGeo.lua",
+    "Races": "src/shared/Races.lua",
     "Visuals": "src/server/Visuals/init.lua",
 }
 for f in sorted(os.listdir(os.path.join(ROOT, "src/server/Visuals"))) if os.path.isdir(os.path.join(ROOT, "src/server/Visuals")) else []:
@@ -38,7 +39,8 @@ def bundle(scenario):
         src = fix(open(os.path.join(ROOT, path), encoding="utf8").read())
         parts.append("__MODULES[%r] = function()\nlocal script = {}\n%s\nend\n" % (name, src))
     drv = fix(open(os.path.join(ROOT, "tests/preview/driver.luau"), encoding="utf8").read())
-    parts.append("local SCENARIO = %r\n%s\n" % (scenario, drv))
+    scenario, _, race = scenario.partition("@")
+    parts.append("local SCENARIO = %r\nlocal RACE = %s\n%s\n" % (scenario, ("%r" % race) if race else "nil", drv))
     out = os.path.join(ROOT, "tests/preview/_bundle.luau")
     open(out, "w", encoding="utf8").write("\n".join(parts))
     return out
@@ -273,9 +275,10 @@ if __name__ == "__main__":
     print("деталей: %d, заливок рельефа: %d" % (len(parts), len(terrain)))
     mesh = build_mesh(parts, terrain)
     print("треугольников: %d" % len(mesh[1]))
-    for name, eye, target in VIEWS[scenario]:
+    base, _, race = scenario.partition("@")
+    for name, eye, target in VIEWS[base]:
         if only and name != only:
             continue
-        p = os.path.join(outdir, "%s_%s.png" % (scenario, name))
+        p = os.path.join(outdir, "%s_%s%s.png" % (base, name, ("_" + race) if race else ""))
         render(mesh, eye, target, p)
         print("нарисовано", p)

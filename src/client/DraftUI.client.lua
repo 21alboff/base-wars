@@ -2,6 +2,7 @@
 -- Экран подготовки армии по трём линиям и счёт матча. Интерфейс создаётся кодом.
 -- Панель армии открывается у стола с картой на крыше Цитадели (клавиша E).
 -- Камера всегда от персонажа. До подтверждения армии игрок заперт на крыше.
+-- Перед матчем игрок выбирает расу: от неё зависит вид его замка и войск, но не сила.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -9,10 +10,12 @@ local RunService = game:GetService("RunService")
 local ProximityPromptService = game:GetService("ProximityPromptService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local Races = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Races"))
 local remotes = ReplicatedStorage:WaitForChild("BattleRemotes")
 local StateEvent = remotes:WaitForChild("State")
 local DraftEvent = remotes:WaitForChild("Draft")
 local NewMatchEvent = remotes:WaitForChild("NewMatch")
+local ChooseRaceEvent = remotes:WaitForChild("ChooseRace")
 
 local player = Players.LocalPlayer
 
@@ -300,7 +303,11 @@ function refreshAll()
 	refreshArmy()
 	refreshLanes()
 	if state then
-		enemyText.Text = "Прошлый ход врага — " .. formatArmy(state.enemyLastArmy)
+		local prefix = ""
+		if state.enemyRace then
+			prefix = "Враг: " .. Races.get(state.enemyRace).name .. ". "
+		end
+		enemyText.Text = prefix .. "Прошлый ход врага — " .. formatArmy(state.enemyLastArmy)
 		towersText.Text = towerLine("Ваши башни", state.myTowers) .. "   ·   " .. towerLine("Башни врага", state.enemyTowers)
 	end
 end
@@ -322,7 +329,77 @@ button(panel, "В бой!", UDim2.fromOffset(200, 36), UDim2.new(1, -208, 1, -44
 	applyRoofBarrier()
 end)
 
+------------------------------------------------------------------
+-- Выбор расы: карточки над кнопкой «Начать матч», видны только между матчами
+------------------------------------------------------------------
+local CARD_W, CARD_H, CARD_GAP, CARD_COLS = 200, 118, 10, 3
+local cardRows = math.ceil(#Races.Order / CARD_COLS)
+local racePanel = make("Frame", {
+	Size = UDim2.fromOffset(CARD_COLS * CARD_W + (CARD_COLS - 1) * CARD_GAP + 20, cardRows * (CARD_H + CARD_GAP) + 38),
+	AnchorPoint = Vector2.new(0.5, 1),
+	Position = UDim2.new(0.5, 0, 0.5, -36),
+	BackgroundColor3 = Color3.fromRGB(25, 25, 35),
+	BackgroundTransparency = 0.15,
+}, gui)
+corner(racePanel)
+local raceTitle = label(racePanel, "Выберите расу", UDim2.new(1, -20, 0, 26), UDim2.fromOffset(10, 6))
+raceTitle.TextSize = 18
+raceTitle.TextXAlignment = Enum.TextXAlignment.Center
+
+local selectedRace = player:GetAttribute("Race")
+if not Races.isValid(selectedRace) then
+	selectedRace = Races.Default
+end
+local raceCards = {}
+
+local function refreshRaceCards()
+	for id, card in pairs(raceCards) do
+		local chosen = id == selectedRace
+		card.stroke.Thickness = chosen and 3 or 1
+		card.stroke.Color = chosen and Color3.fromRGB(255, 220, 110) or Color3.fromRGB(80, 80, 95)
+		card.frame.BackgroundTransparency = chosen and 0.05 or 0.35
+	end
+end
+
+local function chooseRace(id)
+	selectedRace = id
+	ChooseRaceEvent:FireServer(id)
+	refreshRaceCards()
+end
+
+for i, id in ipairs(Races.Order) do
+	local race = Races.List[id]
+	local frame = make("TextButton", {
+		Size = UDim2.fromOffset(CARD_W, CARD_H),
+		Position = UDim2.fromOffset(10 + ((i - 1) % CARD_COLS) * (CARD_W + CARD_GAP), 38 + math.floor((i - 1) / CARD_COLS) * (CARD_H + CARD_GAP)),
+		BackgroundColor3 = rgb(race.color):Lerp(Color3.fromRGB(20, 20, 28), 0.45),
+		Text = "",
+		AutoButtonColor = true,
+	}, racePanel)
+	corner(frame)
+	local stroke = make("UIStroke", { ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, frame)
+	make("Frame", {
+		Size = UDim2.new(1, -16, 0, 6),
+		Position = UDim2.fromOffset(8, 8),
+		BackgroundColor3 = rgb(race.color),
+		BorderSizePixel = 0,
+	}, frame)
+	label(frame, race.name, UDim2.new(1, -16, 0, 22), UDim2.fromOffset(8, 18)).TextSize = 16
+	local tagline = label(frame, race.tagline, UDim2.new(1, -16, 0, 72), UDim2.fromOffset(8, 42))
+	tagline.Font = Enum.Font.Gotham
+	tagline.TextSize = 13
+	tagline.TextYAlignment = Enum.TextYAlignment.Top
+	tagline.TextColor3 = Color3.fromRGB(225, 225, 230)
+	frame.MouseButton1Click:Connect(function()
+		chooseRace(id)
+	end)
+	raceCards[id] = { frame = frame, stroke = stroke }
+end
+refreshRaceCards()
+ChooseRaceEvent:FireServer(selectedRace) -- сервер узнаёт выбор сразу, даже если игрок ничего не трогал
+
 local startButton = button(gui, "Начать матч", UDim2.fromOffset(220, 50), UDim2.new(0.5, -110, 0.5, -25), Color3.fromRGB(60, 170, 80), function()
+	ChooseRaceEvent:FireServer(selectedRace)
 	NewMatchEvent:FireServer()
 end)
 startButton.TextSize = 20
@@ -427,6 +504,7 @@ StateEvent.OnClientEvent:Connect(function(s)
 	panel.Visible = (s.phase == "prep") and panelOpen and not submitted
 	startButton.Visible = (s.phase == "ended")
 	startButton.Text = "Новый матч"
+	racePanel.Visible = startButton.Visible
 
 	local msg = s.message or ""
 	if s.phase == "prep" then
@@ -455,7 +533,8 @@ RunService.Heartbeat:Connect(function(dt)
 		state.turn, state.maxTurns or Config.MaxTurns, state.gold or 0, my, en
 	)
 	if state.side then
-		text = (state.side == 1 and "Вы синие · " or "Вы красные · ") .. text
+		local race = state.myRace and (Races.get(state.myRace).name .. ", ") or ""
+		text = "Вы: " .. race .. (state.side == 1 and "синие · " or "красные · ") .. text
 	end
 	if state.phase == "prep" then
 		text ..= string.format(" · %d с", math.ceil(timeLeft))
