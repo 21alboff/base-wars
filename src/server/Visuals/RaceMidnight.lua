@@ -5,6 +5,7 @@
 --   RaceMidnight.builders — целые модели классов, которые у этой расы не люди: оборотень и банши
 
 local Kit = require(script.Parent.Kit)
+local Units = require(script.Parent.Units)
 local C, Mat = Kit.C, Kit.Mat
 
 local RaceMidnight = {}
@@ -352,7 +353,116 @@ local function banshee(k, team, teamLight, teamDark, rank)
 	end
 end
 
+------------------------------------------------------------------
+-- Сшитый громила (копейщики): широкие плечи, одна рука чужая и огромная, тесак, щит из двери склепа.
+-- Ополченец — горбатый помощник доктора с фонарём.
+------------------------------------------------------------------
+local function brute(k, team, teamLight, teamDark, rank, militia)
+	local rag = rgb(70, 62, 66)
+	if militia then
+		Units.body(k, { tunic = rgb(96, 86, 74), trousers = rgb(60, 52, 48), armR = 55, armL = 20 })
+		k.ball(1.2, 0.25, 3.9, 0.45, rgb(96, 86, 74), Mat.Fabric) -- горб
+		Kit.noShadow(k.box(1.2, 1.6, 0.1, 0, 2.7, -0.46, rgb(200, 196, 180), Mat.Fabric)) -- фартук в пятнах
+		Kit.noShadow(k.box(0.4, 0.3, 0.06, 0.2, 2.6, -0.52, C.glow, Mat.Neon))
+		Kit.noShadow(k.box(0.5, 0.16, 0.9, 0, 5.1, 0, team, Mat.Fabric)) -- повязка цвета команды
+		local l = k.sub(1.1, 2.5, -1.0, 0, 0, 0)
+		Kit.noShadow(l.box(0.08, 0.6, 0.08, 0, 0.6, 0, C.iron, Mat.Metal))
+		local lamp = Kit.noShadow(l.box(0.5, 0.6, 0.5, 0, 0, 0, C.glow, Mat.Neon))
+		glow(lamp, C.glow, 8, 0.9)
+		Kit.noShadow(l.box(0.6, 0.1, 0.6, 0, 0.35, 0, C.iron, Mat.Metal))
+		return
+	end
+	Units.body(k, { tunic = rag, trousers = rgb(52, 46, 52), sleeve = C.skin, armR = 62, armL = 18 })
+	-- плечи и грудь шире обычного, рваная безрукавка, пояс цвета команды
+	k.box(2.5, 0.7, 1.05, 0, 3.75, 0, rag, Mat.Fabric)
+	k.box(1.75, 1.0, 0.95, 0, 3.2, 0, rag, Mat.Fabric)
+	k.box(1.6, 0.4, 0.9, 0, 2.25, 0, team, Mat.Fabric)
+	Kit.noShadow(k.box(0.5, 0.9, 0.1, 0.45, 1.75, -0.46, team, Mat.Fabric))
+	for i = 0, 3 do -- рваный подол
+		Kit.noShadow(k.box(0.3, 0.3 + (i % 2) * 0.25, 0.08, -0.6 + i * 0.4, 2.0, 0.46, rag, Mat.Fabric))
+	end
+	-- шов через грудь со скобами
+	Kit.noShadow(k.box(0.06, 1.3, 0.06, -0.2, 3.3, -0.5, C.dark, Mat.Smooth, 0, 0, 20))
+	for i = 0, 4 do
+		Kit.noShadow(k.box(0.3, 0.06, 0.08, -0.42 + i * 0.1, 2.8 + i * 0.26, -0.51, C.steel, Mat.Metal, 0, 0, 20))
+	end
+	-- чужая правая рука: другого цвета, вдвое толще, с железным обручем
+	local other = C.skin:Lerp(rgb(96, 120, 150), 0.55)
+	local a = k.sub(1.25, 3.8, 0, 62, 0, 4)
+	a.box(0.75, 1.1, 0.8, 0, -0.5, 0, other, Mat.Smooth)
+	a.box(0.85, 1.1, 0.9, 0, -1.5, 0, other, Mat.Smooth)
+	Kit.noShadow(a.box(0.8, 0.14, 0.84, 0, -0.02, 0, C.dark, Mat.Smooth))
+	Kit.noShadow(a.box(0.92, 0.22, 0.96, 0, -1.0, 0, C.iron, Mat.Metal))
+	a.ball(0.8, 0, -2.2, 0, other, Mat.Smooth)
+	-- тесак в большой руке: с рангом длиннее, на IV ранге по лезвию бегут искры
+	local len = 2.0 + rank * 0.35
+	local w = a.sub(0, -2.2, 0, -70, 0, 0)
+	w.box(0.2, 1.0, 0.2, 0, 0.2, 0, C.woodDark, Mat.Wood)
+	w.box(0.14, len, 0.9, 0, 0.7 + len / 2, 0.2, C.iron, Mat.Metal)
+	Kit.noShadow(w.box(0.16, len, 0.16, 0, 0.7 + len / 2, -0.25, C.cloth, Mat.Metal)) -- заточенная кромка
+	Kit.noShadow(w.box(0.18, 0.4, 0.5, 0, 0.7 + len, 0.4, C.iron, Mat.Metal, 30, 0, 0))
+	if rank >= 4 then
+		local edge = Kit.noShadow(w.box(0.2, len * 0.9, 0.08, 0, 0.7 + len / 2, -0.36, C.glow, Mat.Neon))
+		glow(edge, C.glow, 8, 1.2)
+	end
+	-- щит: дверь склепа с решёткой и полосой цвета команды
+	local sh = k.sub(-1.3, 2.9, -0.55, 0, 12, 0)
+	local sw, shh = 1.3 + rank * 0.12, 1.9 + rank * 0.2
+	sh.box(sw, shh, 0.2, 0, 0, 0, C.woodDark, Mat.Planks)
+	Kit.noShadow(sh.box(sw + 0.1, 0.2, 0.26, 0, shh / 2 - 0.2, 0, C.iron, Mat.Metal))
+	Kit.noShadow(sh.box(sw + 0.1, 0.2, 0.26, 0, -shh / 2 + 0.2, 0, C.iron, Mat.Metal))
+	Kit.noShadow(sh.box(sw * 0.8, 0.36, 0.24, 0, 0, -0.02, team, Mat.Fabric))
+	for i = -1, 1 do
+		Kit.noShadow(sh.box(0.08, 0.5, 0.26, i * 0.22, shh / 4 + 0.1, -0.02, C.iron, Mat.Metal))
+	end
+	if rank >= 3 then
+		Kit.noShadow(sh.box(0.5, 0.5, 0.26, 0, -shh / 4, -0.04, teamLight, Mat.Smooth, 0, 0, 45))
+	end
+	-- ранец-аккумулятор: с II ранга, колб и проводов больше с рангом
+	if rank >= 2 then
+		k.box(1.2, 1.3, 0.5, 0, 3.2, 0.7, C.iron, Mat.Metal)
+		for i = 1, math.min(rank - 1, 3) do
+			local x = (i - (math.min(rank - 1, 3) + 1) / 2) * 0.42
+			local v = Kit.noShadow(k.tube(0.3, 0.9, x, 4.2, 0.7, C.glow, Mat.Neon))
+			v.Transparency = 0.15
+			Kit.noShadow(k.tube(0.36, 0.1, x, 4.7, 0.7, C.steel, Mat.Metal))
+		end
+		Kit.noShadow(k.box(0.1, 0.1, 0.8, 0.4, 4.0, 0.25, C.steel, Mat.Metal, 25, 0, 0)) -- провод к шее
+	end
+	if rank >= 3 then
+		-- железный наплечник с шипами на «своём» плече
+		k.box(0.9, 0.4, 1.0, -1.1, 4.0, 0, C.iron, Mat.Metal)
+		for i = -1, 1 do
+			Kit.noShadow(k.box(0.14, 0.4, 0.14, -1.1, 4.35, i * 0.3, C.steel, Mat.Metal))
+		end
+	end
+end
+
+-- «Аура» старших рангов: зелёные разряды вокруг, на IV ранге светящийся круг и молнии у ног
+function S.aura(k, class, rank)
+	if rank < 3 or class == "Siege" then
+		return
+	end
+	local dy = (class == "Cavalry") and 0.6 or 0
+	local r = (class == "Cavalry") and 2.2 or 1.5
+	for i = 0, 3 do
+		local s = k.sub(0, 0, 0, 0, i * 90 + 30, 0)
+		local arc = Kit.noShadow(s.box(0.07, 1.1, 0.07, 0, 3.2 + dy + (i % 2) * 0.9, -r, C.glow, Mat.Neon, 0, 0, 25))
+		arc.Transparency = 0.2
+		Kit.noShadow(s.box(0.07, 0.7, 0.07, 0.3, 2.5 + dy + (i % 2) * 0.9, -r, C.glow, Mat.Neon, 0, 0, -35)).Transparency = 0.2
+	end
+	if rank >= 4 then
+		local ring = Kit.noShadow(k.tube(r * 2 + 0.6, 0.1, 0, 0.2, 0, C.glow, Mat.Neon))
+		ring.Transparency = 0.35
+		glow(ring, C.glow, 10, 1.1)
+		for i = 0, 5 do
+			local s = k.sub(0, 0, 0, 0, i * 60, 0)
+			Kit.noShadow(s.box(0.1, 0.1, 0.9, 0, 0.22, -(r + 0.6), C.glow, Mat.Neon, 0, 20, 0))
+		end
+	end
+end
+
 RaceMidnight.shapes = S
-RaceMidnight.builders = { Cavalry = werewolf, Archer = banshee }
+RaceMidnight.builders = { Spear = brute, Cavalry = werewolf, Archer = banshee }
 
 return RaceMidnight
