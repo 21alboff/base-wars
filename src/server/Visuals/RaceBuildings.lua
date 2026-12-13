@@ -1031,6 +1031,92 @@ function Pirates.citadelBody(k, side, rng, R)
 	Kit.noShadow(k.ball(0.9, x + 1.9, R + 18.8, z - 0.08, C.white, Mat.Smooth))
 end
 
+------------------------------------------------------------------
+-- Верх углового бастиона соты: Castle вызывает Kit.Shape.bastionTop(k, d, height, side, rng)
+-- вместо обычной жаровни. Рамка k стоит в центре бастиона на земле, height — высота площадки.
+------------------------------------------------------------------
+
+-- Полночь: катушка Теслы в медных кольцах, зелёные колбы по кругу
+function Midnight.bastionTop(k, d, height, side, rng)
+	local y = height + 0.8
+	k.tube(5, 0.8, 0, y + 0.4, 0, C.stoneDark, Mat.Stone)
+	k.tube(1.6, 9, 0, y + 5.3, 0, C.iron, Mat.Metal)
+	for i = 0, 5 do
+		Kit.noShadow(k.tube(3.4 - i * 0.3, 0.45, 0, y + 1.6 + i * 1.3, 0, C.steel, Mat.Metal))
+	end
+	local orb = k.ball(2.6, 0, y + 10.8, 0, C.glow, Mat.Neon)
+	glow(orb, C.glow, 34, 1.6)
+	Kit.noShadow(k.tube(4.4, 0.3, 0, y + 10.8, 0, C.steel, Mat.Metal))
+	for i = 0, 3 do
+		local s = k.sub(0, 0, 0, 0, i * 90 + 45, 0)
+		Kit.noShadow(s.tube(1.5, 0.4, 0, y + 0.2, -(d / 2 - 2.6), C.iron, Mat.Metal))
+		local flask = Kit.noShadow(s.tube(1.2, 2.4, 0, y + 1.6, -(d / 2 - 2.6), C.glow, Mat.Glass))
+		flask.Transparency = 0.35
+		Kit.noShadow(s.tube(0.8, 1.6, 0, y + 1.4, -(d / 2 - 2.6), C.glow, Mat.Neon))
+		Kit.noShadow(s.tube(1.5, 0.3, 0, y + 2.9, -(d / 2 - 2.6), C.steel, Mat.Metal))
+		-- медный провод от колбы к катушке
+		Kit.noShadow(s.box(0.14, 0.14, d / 2 - 3, 0, y + 3.2, -(d / 4 - 1.0), C.steel, Mat.Metal))
+	end
+end
+
+-- Орден: шестигранная беседка под нефритовой крышей с золотым навершием и фонарями
+function Temple.bastionTop(k, d, height, side, rng)
+	local y = height + 0.8
+	k.tube(d - 4.5, 0.6, 0, y + 0.3, 0, C.stoneLight, Mat.Marble)
+	for i = 0, 5 do
+		local s = k.sub(0, 0, 0, 0, i * 60, 0)
+		s.tube(0.7, 5.4, 0, y + 3.3, -(d / 2 - 3.4), C.wood, Mat.Wood)
+		Kit.noShadow(s.tube(1.0, 0.3, 0, y + 0.75, -(d / 2 - 3.4), C.gold, Mat.Metal))
+		Kit.noShadow(s.tube(1.0, 0.3, 0, y + 5.85, -(d / 2 - 3.4), C.gold, Mat.Metal))
+		-- скат крыши с загнутым краем
+		s.box(d * 0.56, 0.4, d * 0.5, 0, y + 7.1, -(d * 0.2), C.roof, Mat.RoofTiles, 22, 0, 0)
+		Kit.noShadow(s.box(d * 0.6, 0.4, 1.6, 0, y + 6.25, -(d * 0.46), C.roofDark, Mat.RoofTiles, -12, 0, 0))
+		Kit.noShadow(s.box(d * 0.6, 0.2, 0.3, 0, y + 6.45, -(d * 0.52), C.gold, Mat.Metal, -12, 0, 0))
+		if i % 2 == 0 then
+			lantern(s, 0, y + 4.4, -(d / 2 - 2.2), 0.9)
+		end
+	end
+	k.tube(d * 0.5, 0.5, 0, y + 8.1, 0, C.roofDark, Mat.RoofTiles)
+	k.tube(1.0, 2.2, 0, y + 9.3, 0, C.gold, Mat.Metal)
+	Kit.noShadow(k.ball(1.5, 0, y + 10.6, 0, C.gold, Mat.Metal))
+	-- нефритовый шар-ядро под крышей светится
+	local core = k.ball(2.2, 0, y + 2.6, 0, C.glow, Mat.Neon)
+	glow(core, C.glow, 26, 1.3)
+	Kit.noShadow(k.tube(3.0, 0.8, 0, y + 1.0, 0, C.brass, Mat.Metal))
+end
+
+-- Пираты: батарея пушек по кругу, мачта с «вороньим гнездом» и чёрным флагом
+function Pirates.bastionTop(k, d, height, side, rng)
+	local y = height + 0.8
+	for i = 0, 2 do
+		local s = k.sub(0, 0, 0, 0, i * 60 - 60, 0) -- пушки смотрят наружу, в поле
+		s.box(1.8, 0.8, 2.6, 0, y + 0.5, -(d / 2 - 2.6), C.woodDark, Mat.Wood)
+		Kit.noShadow(s.tube(1.0, 0.4, -1.0, y + 0.5, -(d / 2 - 2.6), C.iron, Mat.Metal, 0, 0, 90))
+		Kit.noShadow(s.tube(1.0, 0.4, 1.0, y + 0.5, -(d / 2 - 2.6), C.iron, Mat.Metal, 0, 0, 90))
+		s.tube(1.0, 4.2, 0, y + 1.4, -(d / 2 - 1.6), C.iron, Mat.Metal, 80, 0, 0)
+		Kit.noShadow(s.tube(1.25, 0.4, 0, y + 1.75, -(d / 2 + 0.3), C.brass, Mat.Metal, 80, 0, 0))
+		-- пирамидка ядер
+		for j = 0, 2 do
+			Kit.noShadow(s.ball(0.6, 1.7 + (j % 2) * 0.6, y + 0.3 + (j == 2 and 0.5 or 0), -(d / 2 - 3.4) + (j == 2 and 0.3 or 0), C.iron, Mat.Metal))
+		end
+	end
+	k.tube(0.8, 15, 0, y + 7.5, 0, C.woodDark, Mat.Wood)
+	k.tube(3.6, 0.4, 0, y + 9.6, 0, C.wood, Mat.Planks)
+	Kit.noShadow(k.tube(3.8, 1.2, 0, y + 10.4, 0, C.woodLight, Mat.Planks)).Transparency = 0
+	Kit.noShadow(k.tube(3.2, 1.3, 0, y + 10.45, 0, C.woodDark, Mat.Wood))
+	k.box(4.2, 2.8, 0.1, 2.3, y + 13.4, 0, rgb(24, 24, 28), Mat.Fabric)
+	Kit.noShadow(k.ball(1.1, 2.3, y + 13.7, -0.08, C.white, Mat.Smooth))
+	Kit.noShadow(k.ball(1.1, 2.3, y + 13.7, 0.08, C.white, Mat.Smooth))
+	Kit.noShadow(k.ball(0.7, 0, y + 15.2, 0, C.gold, Mat.Metal))
+	-- фонарь на мачте и сундук с золотом
+	local lamp = Kit.noShadow(k.box(0.7, 0.9, 0.7, 0.8, y + 4.6, 0, C.glow, Mat.Neon))
+	glow(lamp, C.glow, 22, 1.2)
+	chest(k, -2.6, y, 2.4, 1.0, 30)
+	for i = 1, 3 do
+		Kit.noShadow(k.tube(0.4, 0.5 + i * 0.4, 1.8 + i * 0.5, y + 0.2 + i * 0.2, 2.6, C.rope or C.cloth, Mat.Fabric, 0, 0, 90))
+	end
+end
+
 RaceBuildings.Kingdom = Kingdom
 RaceBuildings.Midnight = Midnight
 RaceBuildings.Temple = Temple

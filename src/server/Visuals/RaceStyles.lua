@@ -64,7 +64,8 @@ RaceStyles.List = {
 			Brick = M.Slate,
 			RoofTiles = M.Slate,
 			Shingles = M.Slate,
-			Pavement = M.Slate,
+			Pavement = Mat.Basalt,
+			Rock = Mat.Basalt,
 		},
 		units = RaceMidnight.builders,
 	},
@@ -99,7 +100,7 @@ RaceStyles.List = {
 		materials = {
 			Stone = Mat.Plaster,
 			Brick = Mat.Limestone,
-			Pavement = Mat.Limestone,
+			Pavement = M.Marble,
 			RoofTiles = Mat.RoofTiles,
 			Shingles = Mat.RoofTiles,
 		},

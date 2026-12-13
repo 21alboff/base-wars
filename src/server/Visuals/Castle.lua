@@ -487,7 +487,7 @@ Castle.campfire = campfire
 
 -- Строит замок стороны side. Возвращает таблицу gates[lane] = CFrame створки ворот (центр проёма на земле).
 -- Угловой бастион: низкий круглый барабан чуть выше стены, с зубцами и жаровней. Соединяет две грани.
-local function cornerBastion(k, d, height, rng)
+local function cornerBastion(k, d, height, side, rng)
 	local stone = stoneOf(rng)
 	Kit.solid(k.tube(d + 2.4, 3, 0, 0.5, 0, C.stoneDark, Mat.Stone))
 	Kit.solid(k.tube(d, height, 0, height / 2, 0, stone, Mat.Stone))
@@ -500,7 +500,14 @@ local function cornerBastion(k, d, height, rng)
 		Kit.noShadow(s.box(rng:NextNumber(1.5, 3), rng:NextNumber(1.5, 4), 0.25, rng:NextNumber(-1, 1), rng:NextNumber(1.5, 4), -(d / 2 + 0.05),
 			C.moss, Mat.Grass))
 	end
-	brazier(k, 0, height + 0.8, 0)
+	if Kit.Shape.towerDecor then
+		Kit.Shape.towerDecor(k, d, height, side, rng)
+	end
+	if Kit.Shape.bastionTop then
+		Kit.Shape.bastionTop(k, d, height, side, rng) -- раса ставит на бастион своё: катушку, беседку, батарею
+	else
+		brazier(k, 0, height + 0.8, 0)
+	end
 end
 
 -- Площадка под будущее здание: каменный фундамент, разметка верёвкой, вывеска и стройматериалы.
@@ -628,7 +635,7 @@ function Castle.buildStatic(parent, side, Geo, Config)
 	-- Высокими остаются только привратные башни и Цитадель.
 	for i = 0, 5 do
 		local r = math.rad(30 + i * 60)
-		cornerBastion(k.sub(R * math.sin(r), 0, -R * math.cos(r), 0, 0, 0), 15, H + 1.5, rng)
+		cornerBastion(k.sub(R * math.sin(r), 0, -R * math.cos(r), 0, -(30 + i * 60), 0), 15, H + 1.5, side, rng)
 	end
 
 	-- Двор. Проходы от ворот к Цитадели остаются свободными, вдоль боковых стен четыре площадки
