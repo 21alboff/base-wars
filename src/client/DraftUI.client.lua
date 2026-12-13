@@ -175,11 +175,29 @@ local function clearChildren(frame)
 end
 
 local refreshAll -- объявлено ниже
+local applyRoofBarrier -- объявлено ниже, в разделе про барьер крыши
+
+-- Сервер получает черновик при каждой правке: если время выйдет раньше, чем нажата «В бой!»,
+-- в бой пойдёт то, что уже собрано.
+local function sendPending()
+	if state and state.phase == "prep" and not submitted then
+		DraftEvent:FireServer(draft, false, state.turn)
+	end
+end
 
 local function canBuy(rankIndex)
 	local rk = Config.Ranks[rankIndex]
 	if not state or #draft >= Config.ArmySlots then
 		return false
+	end
+	local onLane = 0
+	for _, it in ipairs(draft) do
+		if it.lane == selectedLane then
+			onLane += 1
+		end
+	end
+	if onLane >= Config.LaneSlots then
+		return false -- на эту линию больше нельзя
 	end
 	if spentGold() + rk.cost > (state.gold or 0) then
 		return false
@@ -209,6 +227,7 @@ local function refreshShop()
 					function()
 						if canBuy(r) then
 							table.insert(draft, { class = class, rank = r, lane = selectedLane })
+							sendPending()
 							refreshAll()
 						end
 					end
@@ -232,6 +251,7 @@ local function refreshArmy()
 			rgb(cls.color):Lerp(Color3.new(0, 0, 0), 0.35),
 			function()
 				table.remove(draft, i)
+				sendPending()
 				refreshAll()
 			end
 		)
@@ -251,7 +271,7 @@ local function refreshLanes()
 		counts[it.lane] += 1
 	end
 	for i, b in ipairs(laneButtons) do
-		b.Text = string.format("Линия: %s (%d)", Config.LaneNames[i], counts[i])
+		b.Text = string.format("Линия: %s (%d/%d)", Config.LaneNames[i], counts[i], Config.LaneSlots)
 		b.BackgroundColor3 = (i == selectedLane) and Color3.fromRGB(80, 140, 255) or Color3.fromRGB(60, 60, 75)
 	end
 end
@@ -315,13 +335,13 @@ end
 for i, name in ipairs(Config.LaneNames) do
 	local b = button(laneFrame, "Линия: " .. name, UDim2.fromOffset(170, 28), nil, Color3.fromRGB(60, 60, 75), function()
 		selectedLane = i
-		refreshLanes()
+		refreshAll() -- у каждой линии свой лимит, кнопки покупки зависят от выбранной
 	end)
 	laneButtons[i] = b
 end
 
 button(panel, "В бой!", UDim2.fromOffset(200, 36), UDim2.new(1, -208, 1, -44), Color3.fromRGB(200, 60, 50), function()
-	DraftEvent:FireServer(draft)
+	DraftEvent:FireServer(draft, true, state and state.turn)
 	submitted = true
 	panelOpen = false
 	panel.Visible = false
@@ -427,7 +447,7 @@ local function roofLocked()
 	return state ~= nil and state.phase == "prep" and not submitted and state.side ~= nil
 end
 
-local function applyRoofBarrier()
+function applyRoofBarrier()
 	local world = workspace:FindFirstChild("World")
 	if not world then
 		return
@@ -482,6 +502,11 @@ end)
 -- События сервера
 ------------------------------------------------------------------
 StateEvent.OnClientEvent:Connect(function(s)
+	if s.notice then
+		-- короткая заметка от сервера (например, «арена занята»): состояние матча не трогаем
+		messageText.Text = s.notice
+		return
+	end
 	state = s
 	timeLeft = s.timeLeft or 0
 
