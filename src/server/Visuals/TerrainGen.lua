@@ -17,7 +17,7 @@ end
 local function pickMaterial(Geo, Map, x, z, h, slope)
 	local M = Enum.Material
 	local ax = math.abs(x)
-	local laneD = Geo.laneDist(x, z)
+	local laneD, lane = Geo.laneDist(x, z)
 	local riverD = math.abs(x - Geo.riverX(z))
 	local patch = math.noise(x / 17 + 5.5, z / 17 - 2.5)
 
@@ -30,7 +30,7 @@ local function pickMaterial(Geo, Map, x, z, h, slope)
 		end
 		return M.Sand
 	end
-	if laneD < Map.RoadWidth / 2 and ax < Map.WallX + 2 then
+	if laneD < Map.RoadWidth / 2 and ax < Geo.laneEndX(lane) + 2 then
 		if ax > Map.InnerTowerX - 4 then
 			return M.Cobblestone
 		end
@@ -45,7 +45,7 @@ local function pickMaterial(Geo, Map, x, z, h, slope)
 	if slope > 0.8 and patch > 0 then
 		return M.Rock
 	end
-	if laneD < Map.RoadWidth / 2 + 2.5 and patch > -0.1 and ax < Map.WallX + 2 then
+	if laneD < Map.RoadWidth / 2 + 2.5 and patch > -0.1 and ax < Geo.laneEndX(lane) + 2 then
 		return M.Ground -- вытоптанная обочина
 	end
 	if riverD < Map.RiverHalf + 12 and patch > 0.15 then

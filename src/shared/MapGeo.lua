@@ -19,14 +19,16 @@ function MapGeo.new(Config)
 	function Geo.laneZ(lane, x)
 		local off = Map.LaneOffset[lane]
 		local ax = math.abs(x)
-		if ax <= Map.FlatHalf then
-			return off
+		local gz, gx = Map.GateZ[lane], Map.GateX[lane]
+		if ax <= Map.LaneTurnX or gx <= Map.LaneTurnX then
+			return (ax >= gx) and gz or off
 		end
-		if ax >= Map.LaneEndX then
-			return off * Map.LaneEndScale
+		if ax >= gx then
+			return gz
 		end
-		local t = smooth(Map.FlatHalf, Map.LaneEndX, ax)
-		return off * (1 - t * (1 - Map.LaneEndScale))
+		local t = (ax - Map.LaneTurnX) / (gx - Map.LaneTurnX)
+		t = t * t * (3 - 2 * t)
+		return off + (gz - off) * t
 	end
 
 	-- Расстояние по Z до ближайшей дороги и номер этой линии
@@ -49,8 +51,20 @@ function MapGeo.new(Config)
 	-- Внутри ли точка замка стороны side (1 или 2) с запасом margin
 	function Geo.inCastle(x, z, margin)
 		margin = margin or 0
-		local ax = math.abs(x)
-		return ax > Map.WallX - margin and ax < Map.WallBackX + margin and math.abs(z) < Map.WallHalfZ + margin
+		return Geo.castleDist(x, z) < margin
+	end
+
+	-- Расстояние до стены замка-соты: меньше нуля внутри, больше нуля снаружи
+	local COS60, SIN60 = 0.5, math.sin(math.rad(60))
+	function Geo.castleDist(x, z)
+		local u = Map.CastleX - math.abs(x) -- вперёд, к врагу
+		local d = math.max(math.abs(u), math.abs(u * COS60 + z * SIN60), math.abs(u * COS60 - z * SIN60))
+		return d - Map.CastleApothem
+	end
+
+	-- X, на котором дорога линии упирается в свои ворота
+	function Geo.laneEndX(lane)
+		return Map.GateX[lane]
 	end
 
 	-- Высота земли. Середина карты низкая (долина реки), замки стоят на плато,
@@ -64,10 +78,7 @@ function MapGeo.new(Config)
 		-- Холмы: чем дальше от дорог и замков, тем выше
 		local laneD = Geo.laneDist(x, z)
 		local roadMask = smooth(Map.RoadWidth * 0.5 + 4, 34, laneD)
-		local castleD = math.max(Map.WallX - 14 - ax, az - Map.WallHalfZ - 14)
-		if ax > Map.WallBackX then
-			castleD = math.max(castleD, ax - Map.WallBackX - 14)
-		end
+		local castleD = Geo.castleDist(x, z) - 14
 		local castleMask = smooth(0, 26, castleD) -- 0 внутри и рядом с замком
 		local riverD = math.abs(x - Geo.riverX(z))
 		local riverMask = smooth(Map.RiverHalf + 2, Map.RiverHalf + 30, riverD)

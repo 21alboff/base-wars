@@ -549,43 +549,40 @@ function Castle.buildStatic(parent, side, Geo, Config)
 	local k = Kit.new(model, origin, 1, nil)
 
 	local H = Map.WallHeight
-	local zFront = -(Map.CitadelX - Map.WallX) -- передняя стена в локальных координатах
-	local zBack = Map.WallBackX - Map.CitadelX
-	local half = Map.WallHalfZ
+	local apothem = Map.CastleApothem
+	local R = Map.CastleRadius -- расстояние до угла и длина грани
 	local gateW = Map.GateWidth
-	local gateX = { -Map.LaneOffset[3] * Map.LaneEndScale, 0, Map.LaneOffset[3] * Map.LaneEndScale }
 
-	-- Передняя стена: участки между воротами
-	local edges = { -half + 7 }
-	for _, gx in ipairs(gateX) do
-		table.insert(edges, gx - gateW / 2 - 7)
-		table.insert(edges, gx + gateW / 2 + 7)
+	-- Замок-сота: шесть граней. Рамка грани стоит в её середине, стена идёт вдоль X, наружу смотрит -Z.
+	-- phi — угол грани от направления на врага: 0 передняя, ±60 передние боковые, ±120 задние боковые, 180 задняя.
+	local function face(phi)
+		local r = math.rad(phi)
+		return k.sub(apothem * math.sin(r), 0, -apothem * math.cos(r), 0, -phi, 0)
 	end
-	table.insert(edges, half - 7)
-	for i = 1, #edges, 2 do
-		local a, b = edges[i], edges[i + 1]
-		if b - a > 1 then
-			wallRun(k.sub((a + b) / 2, 0, zFront, 0, 0, 0), b - a, H, side, rng, true)
-		end
-	end
+	local runMax = R - 14 -- по 7 с каждого конца занимают угловые башни
+
+	-- Три передние грани: ворота посередине, по участку стены с каждой стороны
 	local gates = {}
-	for _, gx in ipairs(gateX) do
-		gatehouse(k.sub(gx, 0, zFront, 0, 0, 0), gateW, H, side, rng)
-		local worldZ = gx * facing
+	for _, phi in ipairs({ -60, 0, 60 }) do
+		local f = face(phi)
+		local runLen = (runMax - (gateW + 14)) / 2
+		for _, e in ipairs({ -1, 1 }) do
+			wallRun(f.sub(e * (gateW / 2 + 7 + runLen / 2), 0, 0, 0, 0, 0), runLen, H, side, rng, true)
+		end
+		gatehouse(f, gateW, H, side, rng)
+		local worldZ = f.origin.Position.Z
 		local lane = (worldZ < -1 and 1) or (worldZ > 1 and 3) or 2
-		gates[lane] = origin * CFrame.new(gx, 0, zFront)
+		gates[lane] = f.origin
 	end
 
-	-- Боковые и задняя стены
-	local depth = zBack - zFront
-	local midZ = (zFront + zBack) / 2
-	for _, e in ipairs({ -1, 1 }) do
-		local yaw = e == 1 and -90 or 90
-		local runLen = (depth - 14 - 10) / 2
-		wallRun(k.sub(e * half, 0, zFront + 7 + runLen / 2, 0, yaw, 0), runLen, H, side, rng, true)
-		wallRun(k.sub(e * half, 0, zBack - 7 - runLen / 2, 0, yaw, 0), runLen, H, side, rng, true)
-		-- квадратная башня посреди боковой стены
-		local t = k.sub(e * half, 0, midZ, 0, yaw, 0)
+	-- Две задние боковые грани: квадратная башня посередине
+	for _, phi in ipairs({ -120, 120 }) do
+		local f = face(phi)
+		local runLen = (runMax - 10) / 2
+		for _, e in ipairs({ -1, 1 }) do
+			wallRun(f.sub(e * (5 + runLen / 2), 0, 0, 0, 0, 0), runLen, H, side, rng, true)
+		end
+		local t = f
 		local stone = stoneOf(rng)
 		Kit.solid(t.box(10.6, 3, 10.6, 0, 0, 0, C.stoneDark, Mat.Stone))
 		Kit.solid(t.box(10, H + 8, 10, 0, (H + 8) / 2, 0, stone, Mat.Stone))
@@ -602,13 +599,14 @@ function Castle.buildStatic(parent, side, Geo, Config)
 		banner(t, 0, H + 2, -5.05, 3, 9, side)
 		flagPole(t, 0, H + 9.2, 0, 7, side, false)
 	end
-	wallRun(k.sub(0, 0, zBack, 0, 180, 0), 2 * half - 14, H, side, rng, false)
 
-	-- Угловые круглые башни
-	for _, ex in ipairs({ -1, 1 }) do
-		for _, zz in ipairs({ zFront, zBack }) do
-			roundTower(k.sub(ex * half, 0, zz, 0, 0, 0), 15, H + 10, side, rng)
-		end
+	-- Задняя грань: сплошная стена
+	wallRun(face(180), runMax, H, side, rng, false)
+
+	-- Шесть круглых башен по углам соты
+	for i = 0, 5 do
+		local r = math.rad(30 + i * 60)
+		roundTower(k.sub(R * math.sin(r), 0, -R * math.cos(r), 0, 0, 0), 15, H + 10, side, rng)
 	end
 
 	-- Двор. Проходы от ворот к Цитадели остаются свободными, вдоль боковых стен четыре площадки
@@ -618,25 +616,28 @@ function Castle.buildStatic(parent, side, Geo, Config)
 		local yaw = (p[1] < 0) and 90 or -90 -- вывеска смотрит во двор
 		Castle.buildPlot(k.sub(p[1], 0, p[2], 0, yaw, 0), Map.BuildPlotSize[2], Map.BuildPlotSize[1], side, i, rng)
 	end
-	tent(k.sub(-50, 0, 30, 0, 80, 0), side, rng)
-	tent(k.sub(-48, 0, 44, 0, 100, 0), side, rng)
-	tent(k.sub(-34, 0, 46, 0, 170, 0), side, rng)
-	tent(k.sub(40, 0, 46, 0, -95, 0), side, rng)
-	campfire(k.sub(-40, 0, 37, 0, 0, 0))
-	well(k.sub(27, 0, 30, 0, 0, 0))
-	smithy(k.sub(54, 0, 30, 0, -90, 0))
-	haystack(k.sub(60, 0, 48, 0, 0, 0), rng)
-	haystack(k.sub(54, 0, 50, 0, 0, 0.8), rng)
-	cart(k.sub(16, 0, 45, 0, 110, 0))
+	-- лагерь за Цитаделью
+	tent(k.sub(-10, 0, 33, 0, 80, 0), side, rng)
+	tent(k.sub(-9, 0, 51, 0, 100, 0), side, rng)
+	tent(k.sub(10, 0, 34, 0, -95, 0), side, rng)
+	tent(k.sub(9, 0, 52, 0, -80, 0), side, rng)
+	campfire(k.sub(0, 0, 43, 0, 0, 0))
+	-- хозяйство у боковых углов
+	well(k.sub(-58, 0, -12, 0, 0, 0))
+	smithy(k.sub(60, 0, -12, 0, -90, 0))
+	haystack(k.sub(60, 0, 26, 0, 0, 0), rng)
+	haystack(k.sub(55, 0, 30, 0, 0, 0.8), rng)
+	cart(k.sub(-58, 0, 27, 0, 110, 0))
+	-- плац перед Цитаделью, со стороны, свободной от казармы
 	for i = 0, 2 do
-		trainingDummy(k.sub(-s * 24 + i * 5, 0, -56, 0, 180, 0))
+		trainingDummy(k.sub(-s * 24 + i * 5, 0, -55, 0, 180, 0))
 	end
-	archeryTarget(k.sub(-7, 0, 50, 0, 180, 0))
-	archeryTarget(k.sub(5, 0, 51, 0, 190, 0))
-	weaponRack(k.sub(24, 0, 51, 0, 180, 0), side)
-	weaponRack(k.sub(-22, 0, 51, 0, 180, 0), side)
-	local stacks = { { -28, 26 }, { 34, 22 }, { 68, 42 }, { -68, 16 }, { 22, -58 }, { -44, -58 }, { 68, -24 }, { -68, -23 },
-		{ 44, -58 }, { -66, 50 } }
+	archeryTarget(k.sub(-s * 33, 0, -44, 0, 180, 0))
+	archeryTarget(k.sub(-s * 27, 0, -45, 0, 190, 0))
+	weaponRack(k.sub(-s * 12, 0, -60, 0, 0, 0), side)
+	weaponRack(k.sub(s * 30, 0, -58, 0, 0, 0), side)
+	local stacks = { { -40, -18 }, { 40, -18 }, { 66, 6 }, { -66, 6 }, { 18, 60 }, { -18, 60 }, { 46, 27 }, { -46, 27 },
+		{ s * 8, -60 }, { -34, -56 } }
 	for _, p in ipairs(stacks) do
 		local st = k.sub(p[1], 0, p[2], 0, rng:NextNumber(0, 90), 0)
 		barrel(st, 0, 0, 0)
@@ -646,8 +647,8 @@ function Castle.buildStatic(parent, side, Geo, Config)
 		st.box(2.4, 0.9, 1.5, 0.6, 0.45, -1.9, C.cloth, Mat.Fabric, 0, rng:NextNumber(0, 60), 0)
 	end
 	-- фонарные столбы вдоль проходов
-	local lamps = { { -8, -54 }, { 8, -54 }, { -40, -52 }, { 40, -52 }, { -24, -30 }, { 24, -30 }, { -40, -23 }, { 40, -23 },
-		{ -27, 4 }, { 27, 4 }, { -27, 24 }, { 27, 24 }, { -10, 38 }, { 10, 38 } }
+	local lamps = { { -8, -56 }, { 8, -56 }, { -24, -28 }, { 24, -28 }, { -46, -42 }, { 46, -42 }, { -52, -20 }, { 52, -20 },
+		{ -27, 4 }, { 27, 4 }, { -24, 26 }, { 24, 26 }, { -14, 43 }, { 14, 43 } }
 	for _, p in ipairs(lamps) do
 		local lamp = k.sub(p[1], 0, p[2], 0, 0, 0)
 		lamp.box(1.2, 0.5, 1.2, 0, 0.25, 0, C.stoneDark, Mat.Stone)

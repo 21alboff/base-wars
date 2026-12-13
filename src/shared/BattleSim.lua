@@ -22,16 +22,16 @@ function BattleSim.new(Config)
 	function Sim.laneZ(lane, x)
 		local off = Map.LaneOffset[lane]
 		local ax = math.abs(x)
-		if ax <= Map.FlatHalf then
-			return off
+		local gz, gx = Map.GateZ[lane], Map.GateX[lane]
+		if ax <= Map.LaneTurnX or gx <= Map.LaneTurnX then
+			return (ax >= gx) and gz or off
 		end
-		if ax >= Map.LaneEndX then
-			return off * Map.LaneEndScale
+		if ax >= gx then
+			return gz
 		end
-		-- Плавный изгиб (та же формула, что в MapGeo.laneZ)
-		local t = (ax - Map.FlatHalf) / (Map.LaneEndX - Map.FlatHalf)
+		local t = (ax - Map.LaneTurnX) / (gx - Map.LaneTurnX)
 		t = t * t * (3 - 2 * t)
-		return off * (1 - t * (1 - Map.LaneEndScale))
+		return off + (gz - off) * t
 	end
 
 	------------------------------------------------------------------
@@ -359,7 +359,7 @@ function BattleSim.new(Config)
 						local f = fwd(u.side)
 						local direct = u.lane == 0
 							or centerDist(u, t) <= Map.Sight
-							or f * u.x >= Map.LaneEndX - 4
+							or f * u.x >= (Map.GateX[u.lane] or Map.WallX) - 4
 						local tx, tz = t.x, t.z
 						local stepLen = u.speed * dt
 						if direct then

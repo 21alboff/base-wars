@@ -217,7 +217,8 @@ function Nature.scatter(parent, Geo, Config)
 
 	-- Общие запреты: дорога, река, замок, башни
 	local function free(x, z, roadGap, riverGap, castleGap)
-		if Geo.laneDist(x, z) < roadGap and math.abs(x) < Map.WallX + 4 then
+		local laneD, lane = Geo.laneDist(x, z)
+		if laneD < roadGap and math.abs(x) < Geo.laneEndX(lane) + 4 then
 			return false
 		end
 		if math.abs(x - Geo.riverX(z)) < Map.RiverHalf + riverGap then
