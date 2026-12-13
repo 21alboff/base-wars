@@ -17,6 +17,7 @@ local Kit = require(script.Kit)
 local TerrainGen = require(script.TerrainGen)
 local Nature = require(script.Nature)
 local Roads = require(script.Roads)
+local Landmarks = require(script.Landmarks)
 local Castle = require(script.Castle)
 local Units = require(script.Units)
 local RaceStyles = require(script.RaceStyles)
@@ -27,6 +28,7 @@ local Map = Config.Map
 local Visuals = {}
 Visuals.TeamColors = Kit.Team
 Visuals.Geo = Geo
+Visuals.Landmarks = Landmarks
 
 local gateFrames = { {}, {} } -- gateFrames[side][lane] = CFrame проёма ворот
 local worldFolder = nil
@@ -53,10 +55,12 @@ function Visuals.buildWorld(options)
 	world.Parent = workspace
 	TerrainGen.applyLighting()
 	TerrainGen.build(Geo, Config)
+	local sites = Landmarks.sites(Geo, Config)
 	if options.nature ~= false then
-		Nature.scatter(world, Geo, Config)
+		Nature.scatter(world, Geo, Config, sites)
 	end
 	Roads.build(world, Geo, Config)
+	Landmarks.build(world, Geo, Config, sites)
 	worldFolder = world
 	for side = 1, 2 do
 		Visuals.buildCastle(side)

@@ -194,7 +194,8 @@ end
 ------------------------------------------------------------------
 -- Расстановка по карте
 ------------------------------------------------------------------
-function Nature.scatter(parent, Geo, Config)
+-- clearings — список полян { x, z, r }: там стоят мельницы, лагеря и прочие места, природа их не занимает
+function Nature.scatter(parent, Geo, Config, clearings)
 	local Map = Config.Map
 	local rng = Random.new(2024)
 	local folder = Instance.new("Folder")
@@ -227,6 +228,12 @@ function Nature.scatter(parent, Geo, Config)
 		end
 		if Geo.inCastle(x, z, castleGap) then
 			return false
+		end
+		for _, c in ipairs(clearings or {}) do
+			local dx, dz = x - c.x, z - c.z
+			if dx * dx + dz * dz < (c.r + 3) * (c.r + 3) then
+				return false
+			end
 		end
 		return not nearTower(x, z)
 	end
