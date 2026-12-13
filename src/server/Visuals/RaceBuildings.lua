@@ -1117,6 +1117,27 @@ function Pirates.bastionTop(k, d, height, side, rng)
 	end
 end
 
+-- Королевство: «аура» старших рангов. III ранг — сияние за шлемом, IV — золотой круг и лучи у ног.
+function Kingdom.aura(k, class, rank)
+	if rank < 3 or class == "Siege" then
+		return
+	end
+	local dy = (class == "Cavalry") and 1.95 or 0
+	local gold = rgb(255, 220, 120)
+	local halo = Kit.noShadow(k.tube(1.5, 0.08, 0, 4.8 + dy, 0.7, gold, Mat.Neon, 90, 0, 0))
+	halo.Transparency = 0.3
+	if rank >= 4 then
+		local wide = (class == "Cavalry") and 5 or 2.8
+		local ring = Kit.noShadow(k.tube(wide, 0.1, 0, 0.2, 0, gold, Mat.Neon))
+		ring.Transparency = 0.35
+		glow(ring, gold, 10, 1.0)
+		for i = 0, 7 do
+			local s = k.sub(0, 0, 0, 0, i * 45, 0)
+			Kit.noShadow(s.box(0.16, 0.1, 0.7, 0, 0.22, -(wide / 2 + 0.5), gold, Mat.Neon))
+		end
+	end
+end
+
 RaceBuildings.Kingdom = Kingdom
 RaceBuildings.Midnight = Midnight
 RaceBuildings.Temple = Temple
