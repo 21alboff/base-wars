@@ -464,6 +464,23 @@ Castle.campfire = campfire
 ------------------------------------------------------------------
 
 -- Строит замок стороны side. Возвращает таблицу gates[lane] = CFrame створки ворот (центр проёма на земле).
+-- Угловой бастион: низкий круглый барабан чуть выше стены, с зубцами и жаровней. Соединяет две грани.
+local function cornerBastion(k, d, height, rng)
+	local stone = stoneOf(rng)
+	Kit.solid(k.tube(d + 2.4, 3, 0, 0.5, 0, C.stoneDark, Mat.Stone))
+	Kit.solid(k.tube(d, height, 0, height / 2, 0, stone, Mat.Stone))
+	k.tube(d + 0.5, 0.6, 0, height * 0.5, 0, C.stoneLight, Mat.Brick)
+	Kit.solid(k.tube(d + 2.2, 1.2, 0, height + 0.2, 0, C.stoneDark, Mat.Stone))
+	merlonRing(k, 0, height + 0.8, 0, d / 2 + 0.6, math.floor(d * 0.9), stone)
+	for i = 0, 5 do
+		local s = k.sub(0, 0, 0, 0, i * 60 + 30, 0)
+		Kit.noShadow(s.box(0.5, 2.4, 0.3, 0, height * 0.68, -(d / 2 + 0.02), C.dark, Mat.Slate))
+		Kit.noShadow(s.box(rng:NextNumber(1.5, 3), rng:NextNumber(1.5, 4), 0.25, rng:NextNumber(-1, 1), rng:NextNumber(1.5, 4), -(d / 2 + 0.05),
+			C.moss, Mat.Grass))
+	end
+	brazier(k, 0, height + 0.8, 0)
+end
+
 -- Площадка под будущее здание: каменный фундамент, разметка верёвкой, вывеска и стройматериалы.
 -- Рамка k стоит в центре площадки, вывеска смотрит в -Z. w по ширине, d в глубину.
 -- Невидимая деталь «BuildPlot» с атрибутами Side и Index отмечает место для кода, который будет ставить здания.
@@ -575,38 +592,16 @@ function Castle.buildStatic(parent, side, Geo, Config)
 		gates[lane] = f.origin
 	end
 
-	-- Две задние боковые грани: квадратная башня посередине
-	for _, phi in ipairs({ -120, 120 }) do
-		local f = face(phi)
-		local runLen = (runMax - 10) / 2
-		for _, e in ipairs({ -1, 1 }) do
-			wallRun(f.sub(e * (5 + runLen / 2), 0, 0, 0, 0, 0), runLen, H, side, rng, true)
-		end
-		local t = f
-		local stone = stoneOf(rng)
-		Kit.solid(t.box(10.6, 3, 10.6, 0, 0, 0, C.stoneDark, Mat.Stone))
-		Kit.solid(t.box(10, H + 8, 10, 0, (H + 8) / 2, 0, stone, Mat.Stone))
-		t.box(10.4, 0.6, 10.4, 0, H * 0.6, 0, C.stoneLight, Mat.Brick)
-		Kit.solid(t.box(11.6, 1.2, 11.6, 0, H + 8.6, 0, C.stoneDark, Mat.Stone))
-		for _, m in ipairs({ -4.4, -1.5, 1.5, 4.4 }) do
-			t.box(1.8, 2, 1, m, H + 10.2, -5.3, stone, Mat.Stone)
-			t.box(1.8, 2, 1, m, H + 10.2, 5.3, stone, Mat.Stone)
-			t.box(1, 2, 1.8, -5.3, H + 10.2, m, stone, Mat.Stone)
-			t.box(1, 2, 1.8, 5.3, H + 10.2, m, stone, Mat.Stone)
-		end
-		Kit.noShadow(t.box(0.5, 2.6, 0.3, 0, H * 0.6 + 3, -5.02, C.dark, Mat.Slate))
-		Kit.noShadow(t.box(0.5, 2.6, 0.3, 0, H + 4, -5.02, C.dark, Mat.Slate))
-		banner(t, 0, H + 2, -5.05, 3, 9, side)
-		flagPole(t, 0, H + 9.2, 0, 7, side, false)
+	-- Три задние грани: сплошная стена без башен
+	for _, phi in ipairs({ -120, 120, 180 }) do
+		wallRun(face(phi), runMax, H, side, rng, phi ~= 180)
 	end
 
-	-- Задняя грань: сплошная стена
-	wallRun(face(180), runMax, H, side, rng, false)
-
-	-- Шесть круглых башен по углам соты
+	-- Углы соты: низкие круглые бастионы вровень со стеной, без шатров.
+	-- Высокими остаются только привратные башни и Цитадель.
 	for i = 0, 5 do
 		local r = math.rad(30 + i * 60)
-		roundTower(k.sub(R * math.sin(r), 0, -R * math.cos(r), 0, 0, 0), 15, H + 10, side, rng)
+		cornerBastion(k.sub(R * math.sin(r), 0, -R * math.cos(r), 0, 0, 0), 15, H + 1.5, rng)
 	end
 
 	-- Двор. Проходы от ворот к Цитадели остаются свободными, вдоль боковых стен четыре площадки
