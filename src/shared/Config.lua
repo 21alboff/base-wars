@@ -13,6 +13,25 @@ Config.ArmySlots = 8
 Config.Graphics = {
 	NatureDensity = 1.0, -- множитель числа деревьев, кустов, камней, травы и цветов
 	ShadowMinSize = 3.0, -- детали мира мельче этого размера не отбрасывают тень
+	AnimDistance = 240, -- дальше этого расстояния от камеры юниты не анимируются
+	MaxFxParts = 180, -- сколько деталей эффектов (обломки, искры, пыль) живёт одновременно
+	CameraShake = 1.0, -- сила тряски камеры при обвале башни; 0 выключает
+}
+
+-- Звуки боя. Здесь только файлы, которые идут вместе с клиентом Roblox, чужих ассетов нет.
+-- Чтобы заменить звук, впишите сюда свой "rbxassetid://номер". Пустая строка выключает звук.
+Config.Sounds = {
+	Enabled = true,
+	Volume = 0.5,
+	Melee = "rbxasset://sounds/swordslash.wav",
+	Charge = "rbxasset://sounds/swordlunge.wav",
+	Bow = "rbxasset://sounds/Rubber band sling shot.wav",
+	Catapult = "rbxasset://sounds/Rocket shot.wav",
+	Impact = "rbxasset://sounds/collide.wav",
+	Collapse = "rbxasset://sounds/impact_explosion_03.mp3",
+	Gate = "rbxasset://sounds/impact_explosion_03.mp3",
+	Death = "rbxasset://sounds/splat.wav",
+	Victory = "rbxasset://sounds/victory.wav",
 }
 
 Config.LaneSlots = 4 -- не больше стольких юнитов на одну линию: всю армию в одни ворота не бросить

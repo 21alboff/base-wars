@@ -31,6 +31,7 @@ end
 local StateEvent = makeRemote("State") -- сервер -> клиент: состояние матча
 local DraftEvent = makeRemote("Draft") -- клиент -> сервер: армия на ход
 local NewMatchEvent = makeRemote("NewMatch") -- клиент -> сервер: начать матч
+local FxEvent = makeRemote("Fx") -- сервер -> клиент: пачка эффектов боя за шаг симуляции
 local ChooseRaceEvent = makeRemote("ChooseRace") -- клиент -> сервер: выбранная раса (id из Shared.Races)
 
 ------------------------------------------------------------------
@@ -113,12 +114,30 @@ local function makeHealthBar(part, height, labelText)
 end
 
 local function partCFrame(e)
+	-- покачивание на ходу, шаг и удары рисует клиент (BattleFX), сервер двигает только корень модели
 	local y = Geo.walkHeight(e.x, e.z) + e.size[2] / 2
-	if e.moving then
-		y += math.abs(math.sin(os.clock() * 9 + e.phase)) * 0.22 -- лёгкое покачивание на ходу
-	end
 	local pos = Vector3.new(e.x, y, e.z)
 	return CFrame.lookAt(pos, pos + Vector3.new(e.fx, 0, e.fz))
+end
+
+-- Эффекты боя (выстрелы, удары, обвалы, звуки) рисует каждый клиент у себя. Сервер копит события
+-- за шаг симуляции и отправляет их одной пачкой: так сеть не дёргается на каждый удар.
+local fxQueue = {}
+local FX_LIMIT = 120 -- больше за один шаг не шлём: лишнее всё равно не разглядеть
+
+-- Событие — словарь с полем k (вид эффекта). Словарь, а не массив: модель, которая ещё не доехала
+-- до клиента, придёт как nil, и в массиве это сдвинуло бы остальные поля.
+local function fx(event)
+	if #fxQueue < FX_LIMIT then
+		table.insert(fxQueue, event)
+	end
+end
+
+local function flushFx()
+	if #fxQueue > 0 then
+		FxEvent:FireAllClients(fxQueue)
+		fxQueue = {}
+	end
 end
 
 local function onSpawn(e)
@@ -127,7 +146,6 @@ local function onSpawn(e)
 		e.part, e.model = Visuals.buildBuilding(e, arena)
 		labelText = e.name
 	else
-		e.phase = math.random() * 6
 		e.lastX, e.lastZ = e.x, e.z
 		e.part, e.model = Visuals.buildUnit(e, partCFrame(e), arena)
 		labelText = Config.Classes[e.class].short .. " " .. Config.Ranks[e.rank].roman
@@ -139,11 +157,29 @@ local function onSpawn(e)
 end
 
 local function onKill(e)
-	if e.model then
-		e.model:Destroy()
-		e.model = nil
-		e.part = nil
+	if e.kind == "building" then
+		if e.part then
+			-- обвал: клиент рисует обломки и пыль на месте постройки
+			local ground = e.part.Position - Vector3.new(0, e.size[2] / 2, 0)
+			fx({ k = "boom", pos = ground, size = Vector3.new(e.size[1], e.size[2], e.size[3]), big = e.btype == "Citadel" })
+		end
+		if e.model then
+			e.model:Destroy()
+		end
+	elseif e.model and e.hp > 0 then
+		e.model:Destroy() -- бой окончен: выжившие уходят с поля без падения
+	elseif e.model then
+		-- юнит падает: клиент заваливает тело, сервер убирает модель чуть позже
+		fx({ k = "die", unit = e.model, cls = e.class })
+		local gui = e.part and e.part:FindFirstChildOfClass("BillboardGui")
+		if gui then
+			gui:Destroy()
+		end
+		Debris:AddItem(e.model, 1.1)
 	end
+	e.model = nil
+	e.part = nil
+	e.bar = nil
 	-- На месте башни или казармы остаются руины
 	if e.kind == "building" and e.btype ~= "Citadel" and arena then
 		Visuals.buildRubble(e, arena)
@@ -155,67 +191,41 @@ local function onGateOpen(side, lane)
 	local gate = gates[side] and gates[side][lane]
 	if gate and gate.root and gate.root.Parent then
 		TweenService:Create(gate.root, GATE_TWEEN, { CFrame = gate.open }):Play()
+		fx({ k = "gate", pos = gate.closed.Position, time = GATE_TWEEN.Time })
 	end
 end
 
--- Выстрел: стрела летит от стрелка к цели, осадные и башни бросают ядро
+-- Выстрел: клиент рисует полёт по дуге. Стрелки пускают стрелу, осадные машины и башни бросают ядро.
 local function onShot(a, b)
 	if not (a.part and b.part) then
 		return
 	end
 	local p1 = a.part.Position + Vector3.new(0, a.size[2] * 0.25, 0)
 	local p2 = b.part.Position
-	local dist = (p2 - p1).Magnitude
-	if dist < 0.5 then
+	if (p2 - p1).Magnitude < 0.5 then
 		return
 	end
-	local shot = Instance.new("Part")
-	shot.Anchored = true
-	shot.CanCollide = false
-	shot.CanQuery = false
-	shot.CanTouch = false
-	shot.CastShadow = false
 	local heavy = a.kind == "building" or a.class == "Siege"
-	if heavy then
-		shot.Shape = Enum.PartType.Ball
-		shot.Size = Vector3.new(1.3, 1.3, 1.3)
-		shot.Material = Enum.Material.Slate
-		shot.Color = Color3.fromRGB(70, 70, 74)
-	else
-		shot.Size = Vector3.new(0.14, 0.14, 2.6)
-		shot.Material = Enum.Material.Wood
-		shot.Color = Color3.fromRGB(150, 120, 80)
+	fx({ k = "shot", from = p1, to = p2, heavy = heavy, unit = a.kind ~= "building" and a.model or nil,
+		target = b.kind ~= "building" and b.model or nil })
+end
+
+-- Любой удар. Ближний бой: атакующий делает выпад, цель отшатывается. Выстрелы приходят через onShot.
+local function onHit(a, b)
+	if a.kind ~= "building" and (a.range or 0) <= 6 and a.model and b.part then
+		fx({ k = "hit", unit = a.model, target = b.kind ~= "building" and b.model or nil, pos = b.part.Position, cls = a.class })
 	end
-	shot.CFrame = CFrame.lookAt(p1, p2)
-	shot.Parent = arena
-	local flight = math.clamp(dist / 110, 0.12, 0.45)
-	TweenService:Create(shot, TweenInfo.new(flight, Enum.EasingStyle.Linear), { CFrame = CFrame.lookAt(p2, p2 + (p2 - p1)) }):Play()
-	Debris:AddItem(shot, flight + 0.03)
 end
 
 local function onLastStand(citadel)
-	if not citadel.part then
-		return
+	if citadel.part then
+		fx({ k = "stand", pos = citadel.part.Position - Vector3.new(0, citadel.size[2] / 2, 0), radius = Config.LastStandRadius })
 	end
-	local fx = Instance.new("Part")
-	fx.Shape = Enum.PartType.Ball
-	fx.Anchored = true
-	fx.CanCollide = false
-	fx.CanQuery = false
-	fx.Material = Enum.Material.Neon
-	fx.Color = Color3.fromRGB(255, 220, 90)
-	fx.Transparency = 0.6
-	fx.Size = Vector3.new(1, 1, 1) * Config.LastStandRadius * 2
-	fx.Position = citadel.part.Position - Vector3.new(0, citadel.size[2] / 2, 0)
-	fx.Parent = arena
-	Debris:AddItem(fx, 0.4)
 end
 
 local function syncVisuals(m)
 	for _, u in ipairs(m.units) do
 		if u.hp > 0 and u.part then
-			u.moving = math.abs(u.x - u.lastX) + math.abs(u.z - u.lastZ) > 0.01
-			u.lastX, u.lastZ = u.x, u.z
 			-- Плавно доводим модель до новой точки за один шаг симуляции
 			TweenService:Create(u.part, MOVE_TWEEN, { CFrame = partCFrame(u) }):Play()
 		end
@@ -322,11 +332,13 @@ local function allReady(m)
 end
 
 local function runBattle(m, armies)
+	fxQueue = {}
 	Sim.startBattle(m, armies)
 	local elapsed = 0
 	while elapsed < Config.BattleTime and not m.aborted do
 		local done = Sim.step(m, SIM_DT)
 		syncVisuals(m)
+		flushFx()
 		if done then
 			break
 		end
@@ -334,6 +346,7 @@ local function runBattle(m, armies)
 		elapsed += SIM_DT
 	end
 	Sim.endBattle(m)
+	flushFx()
 end
 
 local function turnSummary(m, side)
@@ -386,6 +399,7 @@ local function playMatch(m, starter)
 	m.onSpawn = onSpawn
 	m.onKill = onKill
 	m.onShot = onShot
+	m.onHit = onHit
 	m.onLastStand = onLastStand
 	m.onGateOpen = onGateOpen
 	while not worldReady do

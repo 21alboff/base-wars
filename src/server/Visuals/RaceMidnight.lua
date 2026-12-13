@@ -226,7 +226,7 @@ local function werewolf(k, team, teamLight, teamDark, rank)
 	-- ноги с вывернутым коленом
 	for _, e in ipairs({ -1, 1 }) do
 		local step = (e == 1) and -20 or 14
-		local l = k.sub(e * 0.75, 2.9, 0.4, step, 0, 0)
+		local l = k.joint(e == 1 and "LegR" or "LegL", e * 0.75, 2.9, 0.4).sub(e * 0.75, 2.9, 0.4, step, 0, 0)
 		l.box(0.9, 1.6, 1.2, 0, -0.6, 0, fur, Mat.Fabric)
 		l.box(0.6, 1.4, 0.7, 0, -1.7, 0.6, furDark, Mat.Fabric, 35, 0, 0)
 		Kit.noShadow(l.box(0.7, 0.3, 1.1, 0, -2.6, 0.2, furDark, Mat.Fabric))
@@ -249,7 +249,7 @@ local function werewolf(k, team, teamLight, teamDark, rank)
 	end
 	-- руки до колен с когтями
 	for _, e in ipairs({ -1, 1 }) do
-		local a = k.sub(e * 1.35, 4.6, -0.9, -50 + e * 10, 0, e * 12)
+		local a = k.joint(e == 1 and "ArmR" or "ArmL", e * 1.35, 4.6, -0.9).sub(e * 1.35, 4.6, -0.9, -50 + e * 10, 0, e * 12)
 		a.box(0.7, 1.5, 0.75, 0, -0.7, 0, fur, Mat.Fabric)
 		a.box(0.6, 1.4, 0.6, 0, -2.0, -0.1, fur, Mat.Fabric, -20, 0, 0)
 		Kit.noShadow(a.box(0.75, 0.5, 0.7, 0, -2.85, -0.2, furDark, Mat.Fabric))
@@ -317,7 +317,7 @@ local function banshee(k, team, teamLight, teamDark, rank)
 	Kit.noShadow(k.tube(1.25, 0.25, 0, 3.0, 0, team, Mat.Fabric))
 	-- руки, раскинутые вперёд
 	for _, e in ipairs({ -1, 1 }) do
-		local a = k.sub(e * 0.7, 3.95, 0, -70, 0, e * 25)
+		local a = k.joint(e == 1 and "ArmR" or "ArmL", e * 0.7, 3.95, 0).sub(e * 0.7, 3.95, 0, -70, 0, e * 25)
 		local sl = a.box(0.4, 1.4, 0.4, 0, -0.6, 0, shroud, Mat.Neon)
 		sl.Transparency = 0.35
 		Kit.noShadow(a.box(0.22, 0.6, 0.22, 0, -1.5, 0, C.skin, Mat.Smooth))
@@ -360,19 +360,19 @@ end
 local function brute(k, team, teamLight, teamDark, rank, militia)
 	local rag = rgb(70, 62, 66)
 	if militia then
-		Units.body(k, { tunic = rgb(96, 86, 74), trousers = rgb(60, 52, 48), armR = 55, armL = 20 })
+		local arms = Units.body(k, { tunic = rgb(96, 86, 74), trousers = rgb(60, 52, 48), armR = 55, armL = 20 })
 		k.ball(1.2, 0.25, 3.9, 0.45, rgb(96, 86, 74), Mat.Fabric) -- горб
 		Kit.noShadow(k.box(1.2, 1.6, 0.1, 0, 2.7, -0.46, rgb(200, 196, 180), Mat.Fabric)) -- фартук в пятнах
 		Kit.noShadow(k.box(0.4, 0.3, 0.06, 0.2, 2.6, -0.52, C.glow, Mat.Neon))
 		Kit.noShadow(k.box(0.5, 0.16, 0.9, 0, 5.1, 0, team, Mat.Fabric)) -- повязка цвета команды
-		local l = k.sub(1.1, 2.5, -1.0, 0, 0, 0)
+		local l = arms.R.sub(1.1, 2.5, -1.0, 0, 0, 0)
 		Kit.noShadow(l.box(0.08, 0.6, 0.08, 0, 0.6, 0, C.iron, Mat.Metal))
 		local lamp = Kit.noShadow(l.box(0.5, 0.6, 0.5, 0, 0, 0, C.glow, Mat.Neon))
 		glow(lamp, C.glow, 8, 0.9)
 		Kit.noShadow(l.box(0.6, 0.1, 0.6, 0, 0.35, 0, C.iron, Mat.Metal))
 		return
 	end
-	Units.body(k, { tunic = rag, trousers = rgb(52, 46, 52), sleeve = C.skin, armR = 62, armL = 18 })
+	local arms = Units.body(k, { tunic = rag, trousers = rgb(52, 46, 52), sleeve = C.skin, armR = 62, armL = 18 })
 	-- плечи и грудь шире обычного, рваная безрукавка, пояс цвета команды
 	k.box(2.5, 0.7, 1.05, 0, 3.75, 0, rag, Mat.Fabric)
 	k.box(1.75, 1.0, 0.95, 0, 3.2, 0, rag, Mat.Fabric)
@@ -388,7 +388,7 @@ local function brute(k, team, teamLight, teamDark, rank, militia)
 	end
 	-- чужая правая рука: другого цвета, вдвое толще, с железным обручем
 	local other = C.skin:Lerp(rgb(96, 120, 150), 0.55)
-	local a = k.sub(1.25, 3.8, 0, 62, 0, 4)
+	local a = arms.R.sub(1.25, 3.8, 0, 62, 0, 4)
 	a.box(0.75, 1.1, 0.8, 0, -0.5, 0, other, Mat.Smooth)
 	a.box(0.85, 1.1, 0.9, 0, -1.5, 0, other, Mat.Smooth)
 	Kit.noShadow(a.box(0.8, 0.14, 0.84, 0, -0.02, 0, C.dark, Mat.Smooth))
@@ -406,7 +406,7 @@ local function brute(k, team, teamLight, teamDark, rank, militia)
 		glow(edge, C.glow, 8, 1.2)
 	end
 	-- щит: дверь склепа с решёткой и полосой цвета команды
-	local sh = k.sub(-1.3, 2.9, -0.55, 0, 12, 0)
+	local sh = arms.L.sub(-1.3, 2.9, -0.55, 0, 12, 0)
 	local sw, shh = 1.3 + rank * 0.12, 1.9 + rank * 0.2
 	sh.box(sw, shh, 0.2, 0, 0, 0, C.woodDark, Mat.Planks)
 	Kit.noShadow(sh.box(sw + 0.1, 0.2, 0.26, 0, shh / 2 - 0.2, 0, C.iron, Mat.Metal))

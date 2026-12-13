@@ -85,6 +85,7 @@ function C:Inverse()
 	return mk(-mvec(t, self.p), t)
 end
 function C:ToWorldSpace(o) return self * o end
+function C:ToObjectSpace(o) return self:Inverse() * o end
 function C:PointToWorldSpace(v) return self * v end
 function C:VectorToWorldSpace(v) return mvec(self.r, v) end
 function C:Lerp(o, t) return mk(self.p:Lerp(o.p, t), self.r) end
@@ -183,6 +184,7 @@ Enum = setmetatable({}, { __index = function(_, k) return enumNode({ k }) end })
 -- Instance
 __ALL = {}
 __TERRAIN = {}
+__SIGNALS = { RenderStepped = true, Heartbeat = true, OnClientEvent = true, OnServerEvent = true, Triggered = true }
 local PART_CLASSES = { Part = true, WedgePart = true, TrussPart = true, CornerWedgePart = true, SpawnLocation = true, Seat = true }
 local Inst = {}
 Inst.__index = function(t, k)
@@ -195,6 +197,23 @@ Inst.__index = function(t, k)
 	local children = rawget(t, "__children")
 	for _, c in ipairs(children) do
 		if c.Name == k then return c end
+	end
+	-- события (ChildAdded, RenderStepped, OnClientEvent...): простая заглушка, которую тест может «выстрелить» через __fire
+	if type(k) == "string" and (__SIGNALS[k] or string.match(k, "Added$") or string.match(k, "Removed$")) then
+		local sig = { handlers = {} }
+		function sig:Connect(f)
+			table.insert(self.handlers, f)
+			local list = self.handlers
+			return { Disconnect = function()
+				local i = table.find(list, f)
+				if i then table.remove(list, i) end
+			end }
+		end
+		function sig:__fire(...)
+			for _, f in ipairs(table.clone(self.handlers)) do f(...) end
+		end
+		props[k] = sig
+		return sig
 	end
 	return nil
 end
@@ -213,7 +232,7 @@ Inst.__newindex = function(t, k, v)
 	end
 	if k == "CFrame" then assert(isC(v), "CFrame expected for " .. tostring(props.Name)) end
 	if k == "Size" and PART_CLASSES[rawget(t, "ClassName")] then assert(isV(v), "Vector3 Size expected") end
-	if k == "Color" then assert(getmetatable(v) == Col, "Color3 expected") end
+	if k == "Color" and PART_CLASSES[rawget(t, "ClassName")] then assert(getmetatable(v) == Col, "Color3 expected") end
 	if k == "Position" then
 		assert(isV(v))
 		props.CFrame = mk(v, props.CFrame and props.CFrame.r or ID)
@@ -251,6 +270,14 @@ function Inst:IsA(c)
 	local cn = rawget(self, "ClassName")
 	return cn == c or (c == "BasePart" and PART_CLASSES[cn] == true)
 end
+function Inst:FindFirstChildOfClass(c)
+	for _, ch in ipairs(rawget(self, "__children")) do
+		if rawget(ch, "ClassName") == c then return ch end
+	end
+	return nil
+end
+function Inst:AddItem() end
+function Inst:Play() end
 function Inst:PivotTo() end
 function Inst:GetPivot() return CFrame.new() end
 Instance = {}

@@ -30,9 +30,10 @@ local function body(k, o)
 		end
 	else
 		for _, e in ipairs({ -1, 1 }) do
-			k.box(0.58, 1.6, 0.62, e * 0.38, 1.3, 0, trousers, Mat.Fabric)
-			k.box(0.64, 0.6, 1.0, e * 0.38, 0.3, -0.1, C.leatherDark, Mat.Leather)
-			Kit.noShadow(k.box(0.66, 0.16, 0.66, e * 0.38, 0.75, 0, C.leather, Mat.Leather))
+			local leg = k.joint(e == 1 and "LegR" or "LegL", e * 0.38, 2.1, 0) -- ось в бедре
+			leg.box(0.58, 1.6, 0.62, e * 0.38, 1.3, 0, trousers, Mat.Fabric)
+			leg.box(0.64, 0.6, 1.0, e * 0.38, 0.3, -0.1, C.leatherDark, Mat.Leather)
+			Kit.noShadow(leg.box(0.66, 0.16, 0.66, e * 0.38, 0.75, 0, C.leather, Mat.Leather))
 		end
 	end
 	k.box(1.5, 0.36, 0.82, 0, 2.2 + dy, 0, C.leather, Mat.Leather) -- пояс
@@ -40,9 +41,13 @@ local function body(k, o)
 	k.box(1.55, 1.5, 0.85, 0, 3.1 + dy, 0, o.tunic, Mat.Fabric)
 	k.box(2.1, 0.36, 0.9, 0, 3.72 + dy, 0, o.tunic, Mat.Fabric)
 	local sleeve = o.sleeve or o.tunic
+	local arms = {}
 	for _, e in ipairs({ -1, 1 }) do
 		local rx = (e == 1) and (o.armR or 12) or (o.armL or 12)
-		local a = k.sub(e * 1.02, 3.75 + dy, 0, rx, 0, e * 4)
+		local hand = (e == 1) and "R" or "L"
+		local shoulder = k.joint("Arm" .. hand, e * 1.02, 3.75 + dy, 0) -- ось в плече
+		arms[hand] = shoulder -- оружие и щит крепятся к руке и двигаются вместе с ней
+		local a = shoulder.sub(e * 1.02, 3.75 + dy, 0, rx, 0, e * 4)
 		a.box(0.44, 0.9, 0.5, 0, -0.45, 0, sleeve, Mat.Fabric)
 		a.box(0.4, 0.75, 0.44, 0, -1.2, 0, o.bracer or sleeve, o.bracer and Mat.Leather or Mat.Fabric)
 		Kit.noShadow(a.ball(0.4, 0, -1.7, 0, C.skin, Mat.Smooth))
@@ -59,6 +64,7 @@ local function body(k, o)
 	if Kit.Shape.unitExtra then
 		Kit.Shape.unitExtra(k, dy, o) -- хвост, борода поверх доспеха и прочее
 	end
+	return arms
 end
 
 -- Шлем-шапель с наносником
@@ -99,11 +105,11 @@ local function spear(k, team, teamLight, teamDark, rank, militia)
 	local metal = (rank >= 4) and C.gold or C.steel
 	if militia then
 		-- Ополченец: рубаха, соломенная шляпа и вилы
-		body(k, { tunic = C.cloth, trousers = C.leather, armR = 40 })
+		local arms = body(k, { tunic = C.cloth, trousers = C.leather, armR = 40 })
 		k.tube(1.7, 0.12, 0, 4.9, 0, C.hay, Mat.Fabric)
 		k.tube(0.9, 0.5, 0, 5.1, 0, C.hay, Mat.Fabric)
 		Kit.noShadow(k.box(0.3, 1.2, 0.08, 0, 3.0, -0.45, team, Mat.Fabric, 0, 0, 30)) -- повязка
-		local f = k.sub(1.1, 2.3, -0.6, -72, 0, 0)
+		local f = arms.R.sub(1.1, 2.3, -0.6, -72, 0, 0)
 		f.tube(0.14, 5.6, 0, 1.4, 0, C.wood, Mat.Wood)
 		f.box(0.9, 0.1, 0.1, 0, 4.2, 0, C.iron, Mat.Metal)
 		for _, x in ipairs({ -0.4, 0, 0.4 }) do
@@ -112,7 +118,7 @@ local function spear(k, team, teamLight, teamDark, rank, militia)
 		return
 	end
 
-	body(k, { tunic = team, trousers = C.clothDark, sleeve = C.steelDark, armR = 42, armL = 30, bracer = C.leather })
+	local arms = body(k, { tunic = team, trousers = C.clothDark, sleeve = C.steelDark, armR = 42, armL = 30, bracer = C.leather })
 	k.box(1.62, 0.55, 0.9, 0, 2.05, 0, C.steelDark, Mat.Metal) -- кольчужная юбка
 	-- накидка с гербом
 	Kit.noShadow(k.box(1.0, 1.9, 0.08, 0, 2.85, -0.46, team, Mat.Fabric))
@@ -136,7 +142,7 @@ local function spear(k, team, teamLight, teamDark, rank, militia)
 	end
 
 	-- щит на левой руке
-	local sh = k.sub(-1.25, 2.9, -0.75, 0, 12, 0)
+	local sh = arms.L.sub(-1.25, 2.9, -0.75, 0, 12, 0)
 	if rank >= 3 then
 		sh.box(1.7, 2.0, 0.16, 0, 0.3, 0, team, Mat.Smooth) -- каплевидный
 		sh.box(1.2, 0.9, 0.16, 0, -1.0, 0, team, Mat.Smooth)
@@ -152,7 +158,7 @@ local function spear(k, team, teamLight, teamDark, rank, militia)
 	end
 
 	-- копьё в правой руке, остриём вперёд и вверх
-	local sp = k.sub(1.12, 2.35, -1.0, -68, 0, 0)
+	local sp = arms.R.sub(1.12, 2.35, -1.0, -68, 0, 0)
 	sp.tube(0.15, 7.4, 0, 1.3, 0, C.wood, Mat.Wood)
 	Kit.noShadow(sp.tube(0.24, 0.3, 0, 4.9, 0, metal, Mat.Metal))
 	local tip = Kit.noShadow(sp.box(0.3, 1.0, 0.1, 0, 5.55, 0, (rank >= 4) and C.glow or C.steel, (rank >= 4) and Mat.Neon or Mat.Metal))
@@ -170,7 +176,7 @@ end
 ------------------------------------------------------------------
 local function archer(k, team, teamLight, teamDark, rank)
 	local green = Color3.fromRGB(64, 78, 48)
-	body(k, { tunic = C.leather, trousers = green, sleeve = C.cloth, armL = 62, armR = 20, bracer = C.leatherDark })
+	local arms = body(k, { tunic = C.leather, trousers = green, sleeve = C.cloth, armL = 62, armR = 20, bracer = C.leatherDark })
 	-- куртка со шнуровкой и перевязь цвета команды
 	k.box(1.62, 1.2, 0.9, 0, 3.0, 0, C.leather, Mat.Leather)
 	for i = 0, 2 do
@@ -202,7 +208,7 @@ local function archer(k, team, teamLight, teamDark, rank)
 	end
 
 	-- длинный лук в вытянутой левой руке
-	local bow = k.sub(-1.1, 3.15, -1.55, 0, 0, 0)
+	local bow = arms.L.sub(-1.1, 3.15, -1.55, 0, 0, 0)
 	local wood = (rank >= 4) and C.gold or ((rank >= 3) and C.woodDark or C.wood)
 	bow.box(0.16, 1.0, 0.18, 0, 0, 0, C.leather, Mat.Leather)
 	bow.box(0.13, 1.5, 0.14, 0, 1.15, 0.2, wood, Mat.Wood, 17, 0, 0)
@@ -214,8 +220,8 @@ local function archer(k, team, teamLight, teamDark, rank)
 		glowLight(string, Color3.fromRGB(255, 220, 140), 9)
 	end
 	-- стрела на тетиве
-	Kit.noShadow(bow.tube(0.06, 2.6, 0, 0.1, -0.4, C.woodLight, Mat.Wood, 90, 0, 0))
-	Kit.noShadow(bow.box(0.14, 0.14, 0.3, 0, 0.1, -1.8, C.steel, Mat.Metal))
+	Kit.noShadow(bow.tube(0.06, 2.6, 0, 0.1, -0.4, C.woodLight, Mat.Wood, 90, 0, 0)).Name = "Ammo" -- клиент прячет на время выстрела
+	Kit.noShadow(bow.box(0.14, 0.14, 0.3, 0, 0.1, -1.8, C.steel, Mat.Metal)).Name = "Ammo"
 end
 
 ------------------------------------------------------------------
@@ -236,10 +242,11 @@ local function cavalry(k, team, teamLight, teamDark, rank)
 		k.box(1.5, 1.6, 3.4, 0, 3.0, 0, coat, Mat.Smooth)
 		k.ball(1.75, 0, 3.1, -1.55, coat, Mat.Smooth)
 		k.ball(1.8, 0, 3.15, 1.5, coat, Mat.Smooth)
-		local neck = k.sub(0, 3.5, -1.9, -34, 0, 0)
+		local headJoint = k.joint("HorseHead", 0, 3.5, -1.9) -- шея и голова кивают на скаку
+		local neck = headJoint.sub(0, 3.5, -1.9, -34, 0, 0)
 		neck.box(0.85, 2.0, 1.1, 0, 0.9, 0, coat, Mat.Smooth)
 		neck.box(0.22, 1.9, 0.5, 0, 1.0, 0.62, dark, Mat.Fabric) -- грива
-		head = k.sub(0, 5.15, -3.05, -24, 0, 0)
+		head = headJoint.sub(0, 5.15, -3.05, -24, 0, 0)
 		head.box(0.75, 0.85, 1.5, 0, 0, -0.3, coat, Mat.Smooth)
 		head.box(0.6, 0.62, 0.55, 0, -0.08, -1.2, coat:Lerp(dark, 0.45), Mat.Smooth)
 		Kit.noShadow(head.box(0.14, 0.4, 0.18, -0.26, 0.6, 0.3, coat, Mat.Smooth))
@@ -257,13 +264,14 @@ local function cavalry(k, team, teamLight, teamDark, rank)
 			for _, z in ipairs({ -1.35, 1.4 }) do
 				local front = z < 0
 				local bend = (front and e == 1) and -24 or 0 -- одна передняя нога в шаге
-				local leg = k.sub(e * 0.5, 2.5, z, bend, 0, 0)
+				local hip = k.joint("Horse" .. (front and "F" or "B") .. (e == 1 and "R" or "L"), e * 0.5, 2.5, z)
+				local leg = hip.sub(e * 0.5, 2.5, z, bend, 0, 0)
 				leg.box(0.55, 1.3, 0.6, 0, -0.55, 0, coat, Mat.Smooth)
 				leg.box(0.38, 1.25, 0.42, 0, -1.75, bend ~= 0 and 0.25 or 0, coat:Lerp(dark, 0.3), Mat.Smooth, -bend * 1.4, 0, 0)
 				Kit.noShadow(leg.box(0.48, 0.32, 0.52, 0, -2.38, bend ~= 0 and 0.55 or 0, dark, Mat.Smooth, -bend * 1.4, 0, 0))
 			end
 		end
-		local tail = k.sub(0, 3.6, 2.35, 24, 0, 0)
+		local tail = k.joint("Tail", 0, 3.6, 2.35).sub(0, 3.6, 2.35, 24, 0, 0)
 		tail.box(0.32, 1.9, 0.34, 0, -0.9, 0, dark, Mat.Fabric)
 		Kit.noShadow(tail.box(0.4, 0.8, 0.42, 0, -1.9, 0, dark, Mat.Fabric))
 
@@ -289,7 +297,7 @@ local function cavalry(k, team, teamLight, teamDark, rank)
 
 	-- всадник
 	local dy = 1.95
-	body(k, { tunic = team, trousers = C.clothDark, sleeve = C.steelDark, dy = dy, seated = true, armR = 50, armL = 35, bracer = C.steelDark })
+	local arms = body(k, { tunic = team, trousers = C.clothDark, sleeve = C.steelDark, dy = dy, seated = true, armR = 50, armL = 35, bracer = C.steelDark })
 	k.box(1.64, 1.1, 0.95, 0, 3.25 + dy, 0, metal, Mat.Metal) -- кираса
 	Kit.noShadow(k.box(0.5, 0.5, 0.1, 0, 3.3 + dy, -0.5, team, Mat.Smooth, 0, 0, 45))
 	for _, e in ipairs({ -1, 1 }) do
@@ -310,12 +318,12 @@ local function cavalry(k, team, teamLight, teamDark, rank)
 	end
 	sheathedSword(k, dy, rank >= 3)
 	-- щит и пика
-	local sh = k.sub(-1.3, 3.0 + dy, -0.5, 0, 20, 0)
+	local sh = arms.L.sub(-1.3, 3.0 + dy, -0.5, 0, 20, 0)
 	sh.box(1.5, 1.7, 0.16, 0, 0.25, 0, team, Mat.Smooth)
 	sh.box(1.0, 0.8, 0.16, 0, -0.9, 0, team, Mat.Smooth)
 	Kit.noShadow(sh.box(1.62, 0.16, 0.2, 0, 1.1, 0, metal, Mat.Metal))
 	Kit.noShadow(sh.box(0.6, 0.6, 0.2, 0, 0.2, -0.02, teamLight, Mat.Smooth, 0, 0, 45))
-	local lance = k.sub(1.15, 2.6 + dy, -0.9, -82, 0, 0)
+	local lance = arms.R.sub(1.15, 2.6 + dy, -0.9, -82, 0, 0)
 	lance.tube(0.18, 9, 0, 1.6, 0, C.wood, Mat.Wood)
 	Kit.noShadow(lance.tube(0.5, 0.5, 0, -0.4, 0, metal, Mat.Metal)) -- гарда
 	local tip = Kit.noShadow(lance.box(0.3, 1.1, 0.12, 0, 6.6, 0, (rank >= 4) and C.glow or C.steel, (rank >= 4) and Mat.Neon or Mat.Metal))
@@ -329,7 +337,8 @@ end
 ------------------------------------------------------------------
 -- Осадная катапульта с расчётом
 ------------------------------------------------------------------
-local function wheel(k, x, y, z)
+local function wheel(k0, x, y, z, index)
+	local k = k0.joint("Wheel" .. index, x, y, z) -- колёса крутятся на ходу
 	k.tube(2.5, 0.42, x, y, z, C.woodDark, Mat.Wood, 0, 0, 90)
 	Kit.noShadow(k.tube(2.1, 0.46, x, y, z, C.wood, Mat.Planks, 0, 0, 90))
 	Kit.noShadow(k.tube(0.7, 0.7, x, y, z, C.iron, Mat.Metal, 0, 0, 90))
@@ -360,7 +369,7 @@ local function siege(k, team, teamLight, teamDark, rank)
 	k.box(2.6, 0.2, 5.4, 0, 1.25, 0, C.woodLight, Mat.Planks)
 	for _, e in ipairs({ -1, 1 }) do
 		for _, z in ipairs({ -2.1, 2.1 }) do
-			wheel(k, e * 2.1, 1.25, z)
+			wheel(k, e * 2.1, 1.25, z, (e == 1 and 1 or 3) + (z > 0 and 1 or 0))
 		end
 	end
 	k.tube(0.3, 4.4, 0, 1.25, -2.1, C.iron, Mat.Metal, 0, 0, 90)
@@ -379,7 +388,7 @@ local function siege(k, team, teamLight, teamDark, rank)
 	k.tube(0.8, 1.2, 0, 5.0, -0.6, C.rope, Mat.Fabric, 0, 0, 90) -- обмотка упора
 	-- торсион из канатов и взведённый рычаг с ковшом
 	k.tube(0.95, 3.0, 0, 2.2, -0.4, C.rope, Mat.Fabric, 0, 0, 90)
-	local arm = k.sub(0, 2.2, -0.4, 68, 0, 0)
+	local arm = k.joint("Catapult", 0, 2.2, -0.4).sub(0, 2.2, -0.4, 68, 0, 0)
 	arm.box(0.42, 5.4, 0.42, 0, 2.6, 0, C.wood, Mat.Wood)
 	if rank >= 2 then
 		Kit.noShadow(arm.box(0.48, 0.3, 0.48, 0, 1.2, 0, metal, Mat.Metal))
@@ -391,6 +400,7 @@ local function siege(k, team, teamLight, teamDark, rank)
 	end
 	local stoneMat = (rank >= 4) and Mat.Neon or Mat.Slate
 	local shot = arm.ball(1.0, 0, 5.45, -0.72, (rank >= 4) and C.fire or C.stoneDark, stoneMat)
+	shot.Name = "Ammo" -- после броска клиент прячет ядро, пока рычаг взводится
 	if rank >= 4 then
 		glowLight(shot, Color3.fromRGB(255, 160, 70), 14)
 		local fire = Instance.new("Fire")
@@ -460,7 +470,9 @@ function Units.build(e, rootCFrame, parent, Config, builders)
 
 	local team, light, dark = Kit.Team[e.side], Kit.TeamLight[e.side], Kit.TeamDark[e.side]
 	local origin = rootCFrame * CFrame.new(0, -e.size[2] / 2, 0)
-	local k = Kit.new(model, origin, scale, root)
+	-- Всё тело висит на суставе Body: клиент качает его на ходу, подаёт вперёд при ударе и роняет при гибели
+	local k = Kit.new(model, origin, scale, root).joint("Body", 0, 0, 0)
+	model:SetAttribute("Cls", e.class) -- по классу клиент выбирает анимацию
 	local build = (builders and builders[e.class]) or BUILDERS[e.class]
 	build(k, team, light, dark, e.rank, e.isMilitia)
 	if Kit.Shape.aura and not e.isMilitia then

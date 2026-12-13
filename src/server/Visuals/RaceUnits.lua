@@ -29,8 +29,8 @@ local function eyes(k, y, z, spread, size, color, material)
 end
 
 -- Нога зверя из двух частей. bend наклоняет ногу вперёд (шаг).
-local function leg(k, x, y, z, upper, lower, d, color, hoof, bend)
-	local l = k.sub(x, y, z, bend or 0, 0, 0)
+local function leg(k, x, y, z, upper, lower, d, color, hoof, bend, jointName)
+	local l = (jointName and k.joint(jointName, x, y, z) or k).sub(x, y, z, bend or 0, 0, 0)
 	l.box(d, upper, d * 1.1, 0, -upper / 2, 0, color, Mat.Smooth)
 	l.box(d * 0.72, lower, d * 0.8, 0, -upper - lower / 2 + 0.1, 0, color, Mat.Smooth, -(bend or 0) * 1.2, 0, 0)
 	Kit.noShadow(l.box(d * 0.85, 0.3, d * 0.9, 0, -upper - lower + 0.1, (bend or 0) ~= 0 and 0.2 or 0, hoof, Mat.Smooth))
@@ -39,8 +39,9 @@ end
 -- Четыре ноги в шаге: одна передняя поднята
 local function fourLegs(k, halfX, frontZ, backZ, y, upper, lower, d, color, hoof)
 	for _, e in ipairs({ -1, 1 }) do
-		leg(k, e * halfX, y, frontZ, upper, lower, d, color, hoof, (e == 1) and -22 or 0)
-		leg(k, e * halfX, y, backZ, upper, lower, d, color, hoof, 0)
+		local s = (e == 1) and "R" or "L"
+		leg(k, e * halfX, y, frontZ, upper, lower, d, color, hoof, (e == 1) and -22 or 0, "HorseF" .. s)
+		leg(k, e * halfX, y, backZ, upper, lower, d, color, hoof, 0, "HorseB" .. s)
 	end
 end
 
@@ -438,7 +439,7 @@ function Scaled.mount(k, team, teamLight, teamDark, rank)
 	Kit.noShadow(k.box(1.1, 0.3, 2.6, 0, 2.7, 0.2, belly, Mat.Smooth))
 	-- мощные задние ноги
 	for _, e in ipairs({ -1, 1 }) do
-		local l = k.sub(e * 0.7, 3.2, 0.9, (e == 1) and -18 or 10, 0, 0)
+		local l = k.joint(e == 1 and "LegR" or "LegL", e * 0.7, 3.2, 0.9).sub(e * 0.7, 3.2, 0.9, (e == 1) and -18 or 10, 0, 0)
 		l.box(0.7, 1.5, 1.1, 0, -0.6, 0, scales, Mat.Smooth)
 		l.box(0.42, 1.4, 0.5, 0, -1.8, 0.35, scales, Mat.Smooth, 25, 0, 0)
 		Kit.noShadow(l.box(0.5, 0.25, 1.1, 0, -2.55, 0.0, C.dark, Mat.Smooth))

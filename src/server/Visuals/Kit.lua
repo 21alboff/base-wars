@@ -188,6 +188,30 @@ function Kit.new(parent, origin, scale, root)
 		return Kit.new(parent, at(x, y, z, rx, ry, rz), scale * (subScale or 1), root)
 	end
 
+	-- Сустав: невидимая ось в точке (x, y, z), приваренная к корню обычным Weld с именем "J_<name>".
+	-- Возвращает набор с теми же координатами, но его детали привариваются к оси. Клиент поворачивает
+	-- ось (меняет C0 сварки) и так шевелит ногу, руку с оружием или рычаг катапульты.
+	-- Суставы вкладываются: сустав, созданный из набора сустава, двигается вместе с ним.
+	-- У неподвижных моделей без корня сустав ничего не делает.
+	function k.joint(name, x, y, z)
+		if not root then
+			return k
+		end
+		local pivot = newPart(parent, Vector3.new(0.2, 0.2, 0.2), at(x, y, z), Color3.new(1, 1, 1))
+		pivot.Name = "Joint"
+		pivot.Transparency = 1
+		pivot.CastShadow = false
+		pivot.Anchored = false
+		pivot.Massless = true
+		local w = Instance.new("Weld")
+		w.Name = "J_" .. name
+		w.Part0 = root
+		w.Part1 = pivot
+		w.C0 = root.CFrame:ToObjectSpace(pivot.CFrame)
+		w.Parent = pivot
+		return Kit.new(parent, origin, scale, pivot)
+	end
+
 	-- Мировая точка по локальным координатам
 	function k.point(x, y, z)
 		return (origin * CFrame.new(x * scale, y * scale, z * scale)).Position
