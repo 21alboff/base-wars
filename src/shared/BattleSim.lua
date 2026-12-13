@@ -570,6 +570,7 @@ function BattleSim.new(Config)
 	-- Проверка армии, присланной клиентом. Возвращает чистую армию и потраченное золото.
 	function Sim.validateDraft(draft, gold, turn)
 		local army, spent, legends = {}, 0, 0
+		local perLane = { 0, 0, 0 }
 		if type(draft) ~= "table" then
 			return army, 0
 		end
@@ -581,13 +582,16 @@ function BattleSim.new(Config)
 				local cls = Config.Classes[item.class]
 				local rank = Config.Ranks[item.rank]
 				local lane = tonumber(item.lane)
-				if cls and rank and (lane == 1 or lane == 2 or lane == 3) and rank.unlockTurn <= turn then
+				if cls and rank and (lane == 1 or lane == 2 or lane == 3) and rank.unlockTurn <= turn
+					and perLane[lane] < Config.LaneSlots
+				then
 					local legendBlocked = rank.maxPerArmy and legends >= rank.maxPerArmy
 					if not legendBlocked and spent + rank.cost <= gold then
 						spent += rank.cost
 						if rank.maxPerArmy then
 							legends += 1
 						end
+						perLane[lane] += 1
 						table.insert(army, { class = item.class, rank = item.rank, lane = lane })
 					end
 				end
@@ -614,6 +618,7 @@ function BattleSim.new(Config)
 		local enemy = 3 - side
 		local gold = m.gold[side]
 		local army, spent, legends = {}, 0, 0
+		local perLane = { 0, 0, 0 }
 
 		-- Наполовину контрит основной класс прошлой армии противника
 		local favored = nil
@@ -680,7 +685,12 @@ function BattleSim.new(Config)
 			if Config.Ranks[r].maxPerArmy then
 				legends += 1
 			end
-			table.insert(army, { class = class, rank = r, lane = weightedLane(w) })
+			local lane = weightedLane(w)
+			perLane[lane] += 1
+			if perLane[lane] >= Config.LaneSlots then
+				w[lane] = 0 -- линия заполнена
+			end
+			table.insert(army, { class = class, rank = r, lane = lane })
 		end
 		return army, spent
 	end

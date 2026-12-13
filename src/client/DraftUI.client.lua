@@ -187,6 +187,15 @@ local function canBuy(rankIndex)
 	if not state or #draft >= Config.ArmySlots then
 		return false
 	end
+	local onLane = 0
+	for _, it in ipairs(draft) do
+		if it.lane == selectedLane then
+			onLane += 1
+		end
+	end
+	if onLane >= Config.LaneSlots then
+		return false -- на эту линию больше нельзя
+	end
 	if spentGold() + rk.cost > (state.gold or 0) then
 		return false
 	end
@@ -259,7 +268,7 @@ local function refreshLanes()
 		counts[it.lane] += 1
 	end
 	for i, b in ipairs(laneButtons) do
-		b.Text = string.format("Линия: %s (%d)", Config.LaneNames[i], counts[i])
+		b.Text = string.format("Линия: %s (%d/%d)", Config.LaneNames[i], counts[i], Config.LaneSlots)
 		b.BackgroundColor3 = (i == selectedLane) and Color3.fromRGB(80, 140, 255) or Color3.fromRGB(60, 60, 75)
 	end
 end
@@ -319,7 +328,7 @@ end
 for i, name in ipairs(Config.LaneNames) do
 	local b = button(laneFrame, "Линия: " .. name, UDim2.fromOffset(170, 28), nil, Color3.fromRGB(60, 60, 75), function()
 		selectedLane = i
-		refreshLanes()
+		refreshAll() -- у каждой линии свой лимит, кнопки покупки зависят от выбранной
 	end)
 	laneButtons[i] = b
 end
