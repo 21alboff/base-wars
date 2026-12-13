@@ -11,6 +11,7 @@ local TweenService = game:GetService("TweenService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Sim = require(Shared:WaitForChild("BattleSim")).new(Config)
+local Races = require(Shared:WaitForChild("Races"))
 local Visuals = require(script.Parent:WaitForChild("Visuals"))
 
 ------------------------------------------------------------------
@@ -30,6 +31,7 @@ end
 local StateEvent = makeRemote("State") -- сервер -> клиент: состояние матча
 local DraftEvent = makeRemote("Draft") -- клиент -> сервер: армия на ход
 local NewMatchEvent = makeRemote("NewMatch") -- клиент -> сервер: начать матч
+local ChooseRaceEvent = makeRemote("ChooseRace") -- клиент -> сервер: выбранная раса (id из Shared.Races)
 
 ------------------------------------------------------------------
 -- Мир и арена
@@ -257,6 +259,8 @@ local function sendState(m)
 			StateEvent:FireClient(player, {
 				phase = m.phase,
 				side = side,
+				myRace = m.races[side],
+				enemyRace = m.races[enemy],
 				vsBot = m.players[enemy] == nil,
 				ready = m.drafts[side] ~= nil,
 				enemyReady = m.drafts[enemy] ~= nil,
@@ -368,7 +372,17 @@ local function playMatch(m, starter)
 	m.drafts = {}
 	m.pending = {}
 	m.phase = "prep"
-	setMessage(m, "Вы на крыше Цитадели. Соберите армию за столом с картой.")
+	-- Раса игрока — та, что он выбрал на экране выбора; бот берёт случайную
+	m.races = {}
+	for side = 1, 2 do
+		local p = m.players[side]
+		local race = p and p:GetAttribute("Race")
+		m.races[side] = Races.isValid(race) and race or (p and Races.Default or Races.random())
+	end
+	m.messages = {}
+	for side = 1, 2 do
+		m.messages[side] = "Враг играет за расу «" .. Races.get(m.races[3 - side]).name .. "». Соберите армию за столом с картой."
+	end
 	m.onSpawn = onSpawn
 	m.onKill = onKill
 	m.onShot = onShot
@@ -380,6 +394,7 @@ local function playMatch(m, starter)
 		end
 		task.wait(0.2)
 	end
+	Visuals.setRaces(m.races[1], m.races[2]) -- замки перестраиваются, только если раса сменилась
 	resetArena()
 	Sim.buildBases(m)
 
@@ -480,6 +495,17 @@ local function sideOf(m, player)
 	end
 	return nil
 end
+
+-- Расу можно сменить только между матчами: во время матча база и армия уже построены
+ChooseRaceEvent.OnServerEvent:Connect(function(player, race)
+	if not Races.isValid(race) then
+		return
+	end
+	if currentMatch and (currentMatch.players[1] == player or currentMatch.players[2] == player) then
+		return
+	end
+	player:SetAttribute("Race", race)
+end)
 
 NewMatchEvent.OnServerEvent:Connect(function(player)
 	local m = currentMatch

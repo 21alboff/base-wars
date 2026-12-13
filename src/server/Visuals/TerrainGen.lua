@@ -186,9 +186,9 @@ function TerrainGen.applyLighting()
 	Lighting.OutdoorAmbient = Color3.fromRGB(128, 134, 148)
 	Lighting.ColorShift_Top = Color3.fromRGB(255, 236, 205)
 	Lighting.GlobalShadows = true
-	Lighting.ShadowSoftness = 0.25
+	Lighting.ShadowSoftness = 0.15
 	Lighting.EnvironmentDiffuseScale = 1
-	Lighting.EnvironmentSpecularScale = 0.6
+	Lighting.EnvironmentSpecularScale = 1
 	Lighting.ExposureCompensation = 0.1
 
 	local function effect(className, name)
@@ -218,9 +218,9 @@ function TerrainGen.applyLighting()
 	end)
 	try(function()
 		local bloom = effect("BloomEffect", "BaseWarsBloom")
-		bloom.Intensity = 0.35
+		bloom.Intensity = 0.55
 		bloom.Size = 24
-		bloom.Threshold = 1.6
+		bloom.Threshold = 1.25
 	end)
 	try(function()
 		local rays = effect("SunRaysEffect", "BaseWarsSunRays")

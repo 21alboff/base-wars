@@ -103,6 +103,14 @@ function Kit.vary(color, rng, amount)
 	return color:Lerp(Color3.new(0, 0, 0), -t)
 end
 
+-- Отражение по материалу (Part.Reflectance)
+Kit.Shine = {
+	[M.Metal] = 0.2,
+	[M.Glass] = 0.3,
+	[M.Marble] = 0.14,
+	[M.DiamondPlate] = 0.25,
+}
+
 local function newPart(parent, size, cf, color, material, shape)
 	local p = Instance.new("Part")
 	p.Anchored = true
@@ -118,6 +126,14 @@ local function newPart(parent, size, cf, color, material, shape)
 	p.CFrame = cf
 	p.Color = color
 	p.Material = material or M.SmoothPlastic
+	-- Блеск: металл, стекло и мрамор отражают небо и свет, золото и латунь блестят сильнее
+	local shine = Kit.Shine[p.Material]
+	if shine then
+		if p.Material == M.Metal and color.R > 0.6 and color.G > 0.4 * color.R and color.G < color.R and color.B < 0.45 * color.R then
+			shine = 0.42
+		end
+		p.Reflectance = shine
+	end
 	p.Parent = parent
 	return p
 end
@@ -190,6 +206,46 @@ end
 function Kit.noShadow(part)
 	part.CastShadow = false
 	return part
+end
+
+-- Стиль расы. Модули моделей берут цвета и материалы из Kit.C и Kit.Mat, поэтому раса подменяет
+-- их содержимое только на время сборки своей модели и сразу возвращает обратно.
+-- style = { palette = { ключ Kit.C = Color3 }, materials = { ключ Kit.Mat = Enum.Material },
+--           shapes = { ключ Kit.Shape = функция } }
+-- Kit.Shape — узлы, которые раса строит по-своему (крыши, зубцы, флаги, украшения). Пустой ключ значит общий узел.
+Kit.Shape = {}
+
+local function swap(target, overrides, saved)
+	for key, value in pairs(overrides) do
+		if saved[key] == nil then
+			saved[key] = target[key] or false
+		end
+		target[key] = value
+	end
+end
+
+local function restore(target, saved)
+	for key, value in pairs(saved) do
+		target[key] = value or nil
+	end
+end
+
+function Kit.withStyle(style, fn, ...)
+	if not style then
+		return fn(...)
+	end
+	local savedC, savedMat, savedShape = {}, {}, {}
+	swap(Kit.C, style.palette or {}, savedC)
+	swap(Kit.Mat, style.materials or {}, savedMat)
+	swap(Kit.Shape, style.shapes or {}, savedShape)
+	local result = table.pack(pcall(fn, ...))
+	restore(Kit.C, savedC)
+	restore(Kit.Mat, savedMat)
+	restore(Kit.Shape, savedShape)
+	if not result[1] then
+		error(result[2], 0)
+	end
+	return table.unpack(result, 2, result.n)
 end
 
 return Kit

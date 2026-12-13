@@ -48,9 +48,17 @@ local function body(k, o)
 		Kit.noShadow(a.ball(0.4, 0, -1.7, 0, C.skin, Mat.Smooth))
 	end
 	Kit.noShadow(k.tube(0.42, 0.3, 0, 3.98 + dy, 0, C.skin, Mat.Smooth))
-	k.ball(0.96, 0, 4.5 + dy, 0, C.skin, Mat.Smooth)
-	Kit.noShadow(k.box(0.1, 0.12, 0.06, -0.19, 4.58 + dy, -0.45, C.dark, Mat.Smooth))
-	Kit.noShadow(k.box(0.1, 0.12, 0.06, 0.19, 4.58 + dy, -0.45, C.dark, Mat.Smooth))
+	-- голову раса может строить по-своему (череп, морда ящера, борода); центр головы на высоте 4.5
+	if Kit.Shape.unitHead then
+		Kit.Shape.unitHead(k, dy, o)
+	else
+		k.ball(0.96, 0, 4.5 + dy, 0, C.skin, Mat.Smooth)
+		Kit.noShadow(k.box(0.1, 0.12, 0.06, -0.19, 4.58 + dy, -0.45, C.dark, Mat.Smooth))
+		Kit.noShadow(k.box(0.1, 0.12, 0.06, 0.19, 4.58 + dy, -0.45, C.dark, Mat.Smooth))
+	end
+	if Kit.Shape.unitExtra then
+		Kit.Shape.unitExtra(k, dy, o) -- хвост, борода поверх доспеха и прочее
+	end
 end
 
 -- Шлем-шапель с наносником
@@ -218,40 +226,48 @@ local function cavalry(k, team, teamLight, teamDark, rank)
 	local coat = (rank >= 3) and C.horseGrey or C.horse
 	local dark = C.horseDark
 
-	-- конь
-	k.box(1.5, 1.6, 3.4, 0, 3.0, 0, coat, Mat.Smooth)
-	k.ball(1.75, 0, 3.1, -1.55, coat, Mat.Smooth)
-	k.ball(1.8, 0, 3.15, 1.5, coat, Mat.Smooth)
-	local neck = k.sub(0, 3.5, -1.9, -34, 0, 0)
-	neck.box(0.85, 2.0, 1.1, 0, 0.9, 0, coat, Mat.Smooth)
-	neck.box(0.22, 1.9, 0.5, 0, 1.0, 0.62, dark, Mat.Fabric) -- грива
-	local head = k.sub(0, 5.15, -3.05, -24, 0, 0)
-	head.box(0.75, 0.85, 1.5, 0, 0, -0.3, coat, Mat.Smooth)
-	head.box(0.6, 0.62, 0.55, 0, -0.08, -1.2, coat:Lerp(dark, 0.45), Mat.Smooth)
-	Kit.noShadow(head.box(0.14, 0.4, 0.18, -0.26, 0.6, 0.3, coat, Mat.Smooth))
-	Kit.noShadow(head.box(0.14, 0.4, 0.18, 0.26, 0.6, 0.3, coat, Mat.Smooth))
-	Kit.noShadow(head.box(0.08, 0.14, 0.14, -0.39, 0.15, -0.3, C.dark, Mat.Smooth))
-	Kit.noShadow(head.box(0.08, 0.14, 0.14, 0.39, 0.15, -0.3, C.dark, Mat.Smooth))
-	Kit.noShadow(head.box(0.2, 0.5, 0.4, 0, 0.5, 0.0, dark, Mat.Fabric)) -- чёлка
-	-- уздечка и поводья
-	Kit.noShadow(head.box(0.8, 0.1, 0.12, 0, -0.1, -0.85, C.leatherDark, Mat.Leather))
-	Kit.noShadow(head.box(0.8, 0.9, 0.08, 0, 0, 0.1, C.leatherDark, Mat.Leather))
-	for _, e in ipairs({ -1, 1 }) do
-		Kit.noShadow(k.box(0.06, 0.08, 2.9, e * 0.5, 4.75, -1.5, C.leatherDark, Mat.Leather, 12, 0, 0))
-	end
-	for _, e in ipairs({ -1, 1 }) do
-		for _, z in ipairs({ -1.35, 1.4 }) do
-			local front = z < 0
-			local bend = (front and e == 1) and -24 or 0 -- одна передняя нога в шаге
-			local leg = k.sub(e * 0.5, 2.5, z, bend, 0, 0)
-			leg.box(0.55, 1.3, 0.6, 0, -0.55, 0, coat, Mat.Smooth)
-			leg.box(0.38, 1.25, 0.42, 0, -1.75, bend ~= 0 and 0.25 or 0, coat:Lerp(dark, 0.3), Mat.Smooth, -bend * 1.4, 0, 0)
-			Kit.noShadow(leg.box(0.48, 0.32, 0.52, 0, -2.38, bend ~= 0 and 0.55 or 0, dark, Mat.Smooth, -bend * 1.4, 0, 0))
+	-- скакун: раса может посадить всадника на своего зверя (баран, олень, кабан, ящер); седло на высоте около 4
+	local customMount = Kit.Shape.mount ~= nil
+	local head
+	if customMount then
+		Kit.Shape.mount(k, team, teamLight, teamDark, rank)
+	else
+		-- конь
+		k.box(1.5, 1.6, 3.4, 0, 3.0, 0, coat, Mat.Smooth)
+		k.ball(1.75, 0, 3.1, -1.55, coat, Mat.Smooth)
+		k.ball(1.8, 0, 3.15, 1.5, coat, Mat.Smooth)
+		local neck = k.sub(0, 3.5, -1.9, -34, 0, 0)
+		neck.box(0.85, 2.0, 1.1, 0, 0.9, 0, coat, Mat.Smooth)
+		neck.box(0.22, 1.9, 0.5, 0, 1.0, 0.62, dark, Mat.Fabric) -- грива
+		head = k.sub(0, 5.15, -3.05, -24, 0, 0)
+		head.box(0.75, 0.85, 1.5, 0, 0, -0.3, coat, Mat.Smooth)
+		head.box(0.6, 0.62, 0.55, 0, -0.08, -1.2, coat:Lerp(dark, 0.45), Mat.Smooth)
+		Kit.noShadow(head.box(0.14, 0.4, 0.18, -0.26, 0.6, 0.3, coat, Mat.Smooth))
+		Kit.noShadow(head.box(0.14, 0.4, 0.18, 0.26, 0.6, 0.3, coat, Mat.Smooth))
+		Kit.noShadow(head.box(0.08, 0.14, 0.14, -0.39, 0.15, -0.3, C.dark, Mat.Smooth))
+		Kit.noShadow(head.box(0.08, 0.14, 0.14, 0.39, 0.15, -0.3, C.dark, Mat.Smooth))
+		Kit.noShadow(head.box(0.2, 0.5, 0.4, 0, 0.5, 0.0, dark, Mat.Fabric)) -- чёлка
+		-- уздечка и поводья
+		Kit.noShadow(head.box(0.8, 0.1, 0.12, 0, -0.1, -0.85, C.leatherDark, Mat.Leather))
+		Kit.noShadow(head.box(0.8, 0.9, 0.08, 0, 0, 0.1, C.leatherDark, Mat.Leather))
+		for _, e in ipairs({ -1, 1 }) do
+			Kit.noShadow(k.box(0.06, 0.08, 2.9, e * 0.5, 4.75, -1.5, C.leatherDark, Mat.Leather, 12, 0, 0))
 		end
+		for _, e in ipairs({ -1, 1 }) do
+			for _, z in ipairs({ -1.35, 1.4 }) do
+				local front = z < 0
+				local bend = (front and e == 1) and -24 or 0 -- одна передняя нога в шаге
+				local leg = k.sub(e * 0.5, 2.5, z, bend, 0, 0)
+				leg.box(0.55, 1.3, 0.6, 0, -0.55, 0, coat, Mat.Smooth)
+				leg.box(0.38, 1.25, 0.42, 0, -1.75, bend ~= 0 and 0.25 or 0, coat:Lerp(dark, 0.3), Mat.Smooth, -bend * 1.4, 0, 0)
+				Kit.noShadow(leg.box(0.48, 0.32, 0.52, 0, -2.38, bend ~= 0 and 0.55 or 0, dark, Mat.Smooth, -bend * 1.4, 0, 0))
+			end
+		end
+		local tail = k.sub(0, 3.6, 2.35, 24, 0, 0)
+		tail.box(0.32, 1.9, 0.34, 0, -0.9, 0, dark, Mat.Fabric)
+		Kit.noShadow(tail.box(0.4, 0.8, 0.42, 0, -1.9, 0, dark, Mat.Fabric))
+
 	end
-	local tail = k.sub(0, 3.6, 2.35, 24, 0, 0)
-	tail.box(0.32, 1.9, 0.34, 0, -0.9, 0, dark, Mat.Fabric)
-	Kit.noShadow(tail.box(0.4, 0.8, 0.42, 0, -1.9, 0, dark, Mat.Fabric))
 
 	-- попона цвета команды, седло
 	k.box(1.62, 0.14, 2.2, 0, 3.86, 0.1, team, Mat.Fabric)
@@ -263,7 +279,7 @@ local function cavalry(k, team, teamLight, teamDark, rank)
 	k.box(1.1, 0.34, 1.4, 0, 4.05, 0.1, C.leatherDark, Mat.Leather)
 	Kit.noShadow(k.box(0.9, 0.5, 0.25, 0, 4.25, 0.8, C.leatherDark, Mat.Leather))
 	Kit.noShadow(k.box(0.5, 0.45, 0.25, 0, 4.25, -0.6, C.leatherDark, Mat.Leather))
-	if rank >= 3 then
+	if rank >= 3 and not customMount then
 		-- конский доспех: налобник и нагрудник
 		head.box(0.82, 0.3, 1.3, 0, 0.42, -0.4, metal, Mat.Metal)
 		k.box(1.7, 1.1, 0.3, 0, 3.2, -2.35, metal, Mat.Metal)
@@ -323,6 +339,14 @@ local function wheel(k, x, y, z)
 end
 
 local function siege(k, team, teamLight, teamDark, rank)
+	-- свою осадную машину раса строит целиком; расчёт у ворота остаётся общим
+	if Kit.Shape.siegeMachine then
+		Kit.Shape.siegeMachine(k, team, teamLight, teamDark, rank)
+		local crew = k.sub(-2.9, 0, 2.6, 0, 150, 0, 0.92)
+		body(crew, { tunic = team, trousers = C.clothDark, armR = 55, armL = 55 })
+		Kit.noShadow(crew.box(1.6, 1.3, 0.1, 0, 2.9, -0.45, C.leather, Mat.Leather))
+		return
+	end
 	local metal = (rank >= 4) and C.gold or C.iron
 	-- рама
 	for _, e in ipairs({ -1, 1 }) do
@@ -404,6 +428,9 @@ local function siege(k, team, teamLight, teamDark, rank)
 		Kit.noShadow(k.box(4.5, 0.4, 0.34, 0, 2.0, -3.6, metal, Mat.Metal, -8, 0, 0))
 		Kit.noShadow(k.box(1.3, 1.3, 0.34, 0, 3.1, -3.78, team, Mat.Smooth, -8, 0, 45))
 	end
+	if Kit.Shape.siegeExtra then
+		Kit.Shape.siegeExtra(k, team, teamLight, teamDark, rank, arm)
+	end
 	-- расчёт: воин у ворота
 	local crew = k.sub(-2.9, 0, 2.6, 0, 150, 0, 0.92)
 	body(crew, { tunic = team, trousers = C.clothDark, armR = 55, armL = 55 })
@@ -413,8 +440,14 @@ end
 
 local BUILDERS = { Spear = spear, Archer = archer, Cavalry = cavalry, Siege = siege }
 
+-- Общие части для моделей рас (RaceTemple и другие строят свои классы из тех же деталей)
+Units.body = body
+Units.cape = cape
+Units.glowLight = glowLight
+
 -- Собирает модель юнита. Возвращает невидимую корневую деталь (на ней висит полоска здоровья) и модель.
-function Units.build(e, rootCFrame, parent, Config)
+-- builders — свои модели расы по классам (необязательно); чего в них нет, строится общей моделью.
+function Units.build(e, rootCFrame, parent, Config, builders)
 	local cls = Config.Classes[e.class]
 	local scale = e.size[2] / cls.size[2]
 	local model = Instance.new("Model")
@@ -428,7 +461,11 @@ function Units.build(e, rootCFrame, parent, Config)
 	local team, light, dark = Kit.Team[e.side], Kit.TeamLight[e.side], Kit.TeamDark[e.side]
 	local origin = rootCFrame * CFrame.new(0, -e.size[2] / 2, 0)
 	local k = Kit.new(model, origin, scale, root)
-	BUILDERS[e.class](k, team, light, dark, e.rank, e.isMilitia)
+	local build = (builders and builders[e.class]) or BUILDERS[e.class]
+	build(k, team, light, dark, e.rank, e.isMilitia)
+	if Kit.Shape.aura and not e.isMilitia then
+		Kit.Shape.aura(k, e.class, e.rank) -- «аура» старших рангов, если раса её рисует
+	end
 
 	model.Parent = parent
 	return root, model
