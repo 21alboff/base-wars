@@ -85,6 +85,9 @@ Castle.banner = banner
 
 -- Флаг на шесте: полотнище из четырёх полос идёт волной, на конце два «ласточкиных» хвоста
 local function flagPole(k, x, y, z, height, side, big)
+	if Kit.Shape.flag then
+		return Kit.Shape.flag(k, x, y, z, height, side, big)
+	end
 	local s = big and 1.6 or 1
 	k.tube(0.3 * s, height, x, y + height / 2, z, C.woodDark, Mat.Wood)
 	Kit.noShadow(k.tube(0.42 * s, 0.2 * s, x, y + height - 0.1 * s, z, C.gold, Mat.Metal))
@@ -111,6 +114,9 @@ Castle.flagPole = flagPole
 -- Шатровая крыша. Много тонких рядов черепицы дают плавный силуэт с лёгким выносом у карниза,
 -- под карнизом деревянная подшивка и торцы стропил, наверху свинцовый колпак и шпиль.
 local function coneRoof(k, x, y, z, d, height, side)
+	if Kit.Shape.roof then
+		return Kit.Shape.roof(k, x, y, z, d, height, side)
+	end
 	local base = Kit.Team[side]:Lerp(C.roofDark, 0.35)
 	local rows = math.max(10, math.ceil(height / 0.42))
 	local step = height / rows
@@ -149,6 +155,9 @@ end
 
 -- Кольцо зубцов по кругу
 local function merlonRing(k, x, y, z, radius, count, color)
+	if Kit.Shape.merlonRing then
+		return Kit.Shape.merlonRing(k, x, y, z, radius, count, color)
+	end
 	for i = 0, count - 1 do
 		local s = k.sub(x, y, z, 0, i * 360 / count, 0)
 		s.box(1.7, 2.2, 1.1, 0, 1.1, -radius, color, Mat.Stone)
@@ -194,7 +203,11 @@ local function wallRun(k, len, height, side, rng, withBanner)
 	local pitch = len / n
 	for i = 1, n do
 		local x = -len / 2 + (i - 0.5) * pitch
-		k.box(pitch * 0.55, 2.0, 1.0, x, top + 2.2, -(WALL_T / 2 + 0.4), stone, Mat.Stone) -- зубец
+		if Kit.Shape.merlon then
+			Kit.Shape.merlon(k, pitch * 0.55, x, top + 1.2, -(WALL_T / 2 + 0.4), stone)
+		else
+			k.box(pitch * 0.55, 2.0, 1.0, x, top + 2.2, -(WALL_T / 2 + 0.4), stone, Mat.Stone) -- зубец
+		end
 		Kit.noShadow(k.box(0.8, 0.8, 0.9, x, height - 0.2, -(WALL_T / 2 + 0.55), C.stoneDark, Mat.Stone)) -- кронштейн
 	end
 	-- деревянные перила со стороны двора
@@ -223,6 +236,9 @@ local function wallRun(k, len, height, side, rng, withBanner)
 	end
 	if withBanner and len > 9 then
 		banner(k, 0, height - 1.5, -(WALL_T / 2 + 0.1), 2.6, 7, side)
+	end
+	if Kit.Shape.wallDecor then
+		Kit.Shape.wallDecor(k, len, height, WALL_T, side, rng)
 	end
 	-- факел со стороны двора
 	if len > 12 then
@@ -256,6 +272,9 @@ local function roundTower(k, d, height, side, rng)
 	end
 	coneRoof(k, 0, height + 5.2, 0, d + 3, d * 0.95, side)
 	flagPole(k, 0, height + 5.2 + d * 0.95, 0, 5, side, false)
+	if Kit.Shape.towerDecor then
+		Kit.Shape.towerDecor(k, d, height, side, rng)
+	end
 end
 
 -- Ворота линии: проём с башенками по бокам. Возвращает ничего; сама створка строится отдельно на каждый матч.
@@ -302,6 +321,9 @@ local function gatehouse(k, gateW, height, side, rng)
 	Kit.noShadow(k.box(1.3, 1.3, 0.2, 0, gh + lintelH * 0.55, -3.7, Kit.TeamLight[side], Mat.Smooth, 0, 0, 45))
 	-- мощёный порог
 	k.box(gateW, 0.3, 12, 0, 0.1, 0, C.stoneDark, Mat.Pavement)
+	if Kit.Shape.gateDecor then
+		Kit.Shape.gateDecor(k, gateW, height, gh, side, rng)
+	end
 end
 
 -- Створка ворот (опускная решётка из дуба с железом). Создаётся закрытой; сервер поднимает её, когда пали все башни линии.
@@ -465,7 +487,7 @@ Castle.campfire = campfire
 
 -- Строит замок стороны side. Возвращает таблицу gates[lane] = CFrame створки ворот (центр проёма на земле).
 -- Угловой бастион: низкий круглый барабан чуть выше стены, с зубцами и жаровней. Соединяет две грани.
-local function cornerBastion(k, d, height, rng)
+local function cornerBastion(k, d, height, side, rng)
 	local stone = stoneOf(rng)
 	Kit.solid(k.tube(d + 2.4, 3, 0, 0.5, 0, C.stoneDark, Mat.Stone))
 	Kit.solid(k.tube(d, height, 0, height / 2, 0, stone, Mat.Stone))
@@ -478,7 +500,14 @@ local function cornerBastion(k, d, height, rng)
 		Kit.noShadow(s.box(rng:NextNumber(1.5, 3), rng:NextNumber(1.5, 4), 0.25, rng:NextNumber(-1, 1), rng:NextNumber(1.5, 4), -(d / 2 + 0.05),
 			C.moss, Mat.Grass))
 	end
-	brazier(k, 0, height + 0.8, 0)
+	if Kit.Shape.towerDecor then
+		Kit.Shape.towerDecor(k, d, height, side, rng)
+	end
+	if Kit.Shape.bastionTop then
+		Kit.Shape.bastionTop(k, d, height, side, rng) -- раса ставит на бастион своё: катушку, беседку, батарею
+	else
+		brazier(k, 0, height + 0.8, 0)
+	end
 end
 
 -- Площадка под будущее здание: каменный фундамент, разметка верёвкой, вывеска и стройматериалы.
@@ -504,6 +533,11 @@ function Castle.buildPlot(k, w, d, side, index, rng)
 		for _, e in ipairs({ -1, 1 }) do
 			Kit.noShadow(k.box(0.8, 0.5, d / nz - 0.15, e * (w / 2 - 0.4), 0.45, z, Kit.vary(C.stoneLight, rng, 0.08), Mat.Stone))
 		end
+	end
+	-- у расы может быть своё здание на этой площадке (вход смотрит в -Z, во двор)
+	if Kit.Shape.plotBuilding then
+		Kit.Shape.plotBuilding(k, w, d, side, index, rng)
+		return
 	end
 	-- колышки по углам и верёвка с флажками команды
 	for _, ex in ipairs({ -1, 1 }) do
@@ -601,7 +635,7 @@ function Castle.buildStatic(parent, side, Geo, Config)
 	-- Высокими остаются только привратные башни и Цитадель.
 	for i = 0, 5 do
 		local r = math.rad(30 + i * 60)
-		cornerBastion(k.sub(R * math.sin(r), 0, -R * math.cos(r), 0, 0, 0), 15, H + 1.5, rng)
+		cornerBastion(k.sub(R * math.sin(r), 0, -R * math.cos(r), 0, -(30 + i * 60), 0), 15, H + 1.5, side, rng)
 	end
 
 	-- Двор. Проходы от ворот к Цитадели остаются свободными, вдоль боковых стен четыре площадки
@@ -668,86 +702,95 @@ function Castle.citadel(k, side, rng)
 	local stone = stoneOf(rng)
 	local team = Kit.Team[side]
 
-	Kit.solid(k.box(31, 4, 31, 0, 1, 0, C.stoneDark, Mat.Stone))
-	for i = 0, 2 do
-		Kit.solid(k.box(12 - i * 0.6, 1, 2, 0, 0.5 + i, -16.5 - (2 - i) * 1.6, C.stoneLight, Mat.Pavement)) -- крыльцо
-	end
-	Kit.solid(k.box(26, 31, 26, 0, 18.5, 0, stone, Mat.Stone))
-	k.box(26.8, 0.7, 26.8, 0, 12, 0, C.stoneLight, Mat.Brick)
-	k.box(26.8, 0.7, 26.8, 0, 23, 0, C.stoneLight, Mat.Brick)
-	k.box(27.2, 3.4, 27.2, 0, 4.6, 0, stone:Lerp(C.stoneDark, 0.5), Mat.Stone)
-
-	-- Четыре грани: пилястры, окна, пятна кладки
-	for f = 0, 3 do
-		local s = k.sub(0, 0, 0, 0, f * 90, 0)
-		for _, x in ipairs({ -8.5, 8.5 }) do
-			s.box(2, 31, 0.9, x, 18.5, -13.2, stone:Lerp(C.stoneLight, 0.4), Mat.Stone)
+	-- Корпус под крышей раса может строить своей формы; крыша-штаб со столом, парапетом и лестницей общая.
+	-- Корпус должен держать пол крыши (29 на 29 на высоте RoofY - 2) и оставлять место для лестницы сзади (z около 15.6).
+	if Kit.Shape.citadelBody then
+		Kit.Shape.citadelBody(k, side, rng, Castle.RoofY)
+	else
+		Kit.solid(k.box(31, 4, 31, 0, 1, 0, C.stoneDark, Mat.Stone))
+		for i = 0, 2 do
+			Kit.solid(k.box(12 - i * 0.6, 1, 2, 0, 0.5 + i, -16.5 - (2 - i) * 1.6, C.stoneLight, Mat.Pavement)) -- крыльцо
 		end
-		for row, y in ipairs({ 16, 27 }) do
-			for _, x in ipairs({ -4.4, 0, 4.4 }) do
-				if not (f == 0 and row == 1) then
-					s.box(2.2, 4, 0.4, x, y, -13.05, C.stoneDark, Mat.Stone)
-					Kit.noShadow(s.box(1.5, 3.2, 0.3, x, y, -13.2, C.glow, Mat.Neon))
-					Kit.noShadow(s.box(0.2, 3.2, 0.34, x, y, -13.22, C.dark, Mat.Metal))
-					Kit.noShadow(s.box(1.5, 0.2, 0.34, x, y + 0.3, -13.22, C.dark, Mat.Metal))
-					s.box(2.6, 0.5, 0.9, x, y - 2.2, -13.3, C.stoneLight, Mat.Stone)
-					s.box(2.6, 0.6, 0.7, x, y + 2.3, -13.2, C.stoneLight, Mat.Stone)
+		Kit.solid(k.box(26, 31, 26, 0, 18.5, 0, stone, Mat.Stone))
+		k.box(26.8, 0.7, 26.8, 0, 12, 0, C.stoneLight, Mat.Brick)
+		k.box(26.8, 0.7, 26.8, 0, 23, 0, C.stoneLight, Mat.Brick)
+		k.box(27.2, 3.4, 27.2, 0, 4.6, 0, stone:Lerp(C.stoneDark, 0.5), Mat.Stone)
+
+		-- Четыре грани: пилястры, окна, пятна кладки
+		for f = 0, 3 do
+			local s = k.sub(0, 0, 0, 0, f * 90, 0)
+			for _, x in ipairs({ -8.5, 8.5 }) do
+				s.box(2, 31, 0.9, x, 18.5, -13.2, stone:Lerp(C.stoneLight, 0.4), Mat.Stone)
+			end
+			for row, y in ipairs({ 16, 27 }) do
+				for _, x in ipairs({ -4.4, 0, 4.4 }) do
+					if not (f == 0 and row == 1) then
+						s.box(2.2, 4, 0.4, x, y, -13.05, C.stoneDark, Mat.Stone)
+						Kit.noShadow(s.box(1.5, 3.2, 0.3, x, y, -13.2, C.glow, Mat.Neon))
+						Kit.noShadow(s.box(0.2, 3.2, 0.34, x, y, -13.22, C.dark, Mat.Metal))
+						Kit.noShadow(s.box(1.5, 0.2, 0.34, x, y + 0.3, -13.22, C.dark, Mat.Metal))
+						s.box(2.6, 0.5, 0.9, x, y - 2.2, -13.3, C.stoneLight, Mat.Stone)
+						s.box(2.6, 0.6, 0.7, x, y + 2.3, -13.2, C.stoneLight, Mat.Stone)
+					end
 				end
 			end
-		end
-		for _ = 1, 9 do
-			Kit.noShadow(s.box(rng:NextNumber(1.4, 2.8), rng:NextNumber(0.8, 1.3), 0.16, rng:NextNumber(-11, 11), rng:NextNumber(6, 32), -13.04,
-				Kit.vary(stone, rng, 0.14), Mat.Stone))
-		end
-		for _ = 1, 4 do
-			Kit.noShadow(s.box(rng:NextNumber(2, 4), rng:NextNumber(1.5, 3.5), 0.2, rng:NextNumber(-11, 11), rng:NextNumber(3.4, 6), -13.66,
-				C.moss, Mat.Grass))
-		end
-		-- машикули под крышей
-		for i = -4, 4 do
-			Kit.noShadow(s.box(1.2, 1.4, 1.4, i * 3.1, 33.4, -13.7, C.stoneDark, Mat.Stone))
-		end
-	end
-
-	-- Парадный вход
-	k.box(8.4, 11, 1.2, 0, 8.5, -13.4, C.stoneLight, Mat.Stone)
-	k.box(9.6, 1.2, 1.6, 0, 14.4, -13.5, C.stoneDark, Mat.Stone)
-	k.box(2.2, 1.6, 1.7, 0, 14.6, -13.6, C.stoneLight, Mat.Stone)
-	for i = 0, 5 do
-		k.box(1.02, 9.4, 0.5, -2.75 + i * 1.1, 7.7, -13.9, (i % 2 == 0) and C.wood or C.woodDark, Mat.Planks)
-	end
-	for _, y in ipairs({ 5, 8, 11 }) do
-		Kit.noShadow(k.box(6.7, 0.45, 0.6, 0, y, -14.0, C.iron, Mat.Metal))
-	end
-	Kit.noShadow(k.tube(0.9, 0.3, -0.7, 7.6, -14.25, C.brass, Mat.Metal, 90, 0, 0))
-	Kit.noShadow(k.tube(0.9, 0.3, 0.7, 7.6, -14.25, C.brass, Mat.Metal, 90, 0, 0))
-	wallTorch(k, -5.6, 8, -13.6)
-	wallTorch(k, 5.6, 8, -13.6)
-	banner(k, -8.5, 31, -13.7, 3.4, 13, side)
-	banner(k, 8.5, 31, -13.7, 3.4, 13, side)
-	-- большой герб над входом
-	k.tube(5.4, 0.5, 0, 20, -13.2, C.gold, Mat.Metal, 90, 0, 0)
-	k.tube(4.7, 0.6, 0, 20, -13.25, team, Mat.Smooth, 90, 0, 0)
-	Kit.noShadow(k.box(2.2, 2.2, 0.25, 0, 20, -13.6, Kit.TeamLight[side], Mat.Smooth, 0, 0, 45))
-
-	-- Угловые башенки
-	for _, ex in ipairs({ -1, 1 }) do
-		for _, ez in ipairs({ -1, 1 }) do
-			local t = k.sub(ex * 13, 0, ez * 13, 0, 0, 0)
-			Kit.solid(t.tube(9.6, 4, 0, 1, 0, C.stoneDark, Mat.Stone))
-			Kit.solid(t.tube(8, 41, 0, 21.5, 0, stone, Mat.Stone))
-			t.tube(8.5, 0.7, 0, 12, 0, C.stoneLight, Mat.Brick)
-			t.tube(8.5, 0.7, 0, 23, 0, C.stoneLight, Mat.Brick)
-			t.tube(9.8, 1.4, 0, 42.2, 0, C.stoneDark, Mat.Stone)
-			merlonRing(t, 0, 42.9, 0, 4.4, 8, stone)
-			coneRoof(t, 0, 45.4, 0, 10.5, 11, side)
-			for i = 0, 3 do
-				local w = t.sub(0, 0, 0, 0, i * 90 + 45, 0)
-				Kit.noShadow(w.box(0.5, 2.4, 0.3, 0, 30, -4.02, C.dark, Mat.Slate))
-				Kit.noShadow(w.box(0.5, 2.4, 0.3, 0, 18, -4.02, C.dark, Mat.Slate))
+			for _ = 1, 9 do
+				Kit.noShadow(s.box(rng:NextNumber(1.4, 2.8), rng:NextNumber(0.8, 1.3), 0.16, rng:NextNumber(-11, 11), rng:NextNumber(6, 32), -13.04,
+					Kit.vary(stone, rng, 0.14), Mat.Stone))
 			end
-			if ez == -1 then
-				flagPole(t, 0, 56.4, 0, 6, side, false)
+			for _ = 1, 4 do
+				Kit.noShadow(s.box(rng:NextNumber(2, 4), rng:NextNumber(1.5, 3.5), 0.2, rng:NextNumber(-11, 11), rng:NextNumber(3.4, 6), -13.66,
+					C.moss, Mat.Grass))
+			end
+			-- машикули под крышей
+			for i = -4, 4 do
+				Kit.noShadow(s.box(1.2, 1.4, 1.4, i * 3.1, 33.4, -13.7, C.stoneDark, Mat.Stone))
+			end
+		end
+
+		-- Парадный вход
+		k.box(8.4, 11, 1.2, 0, 8.5, -13.4, C.stoneLight, Mat.Stone)
+		k.box(9.6, 1.2, 1.6, 0, 14.4, -13.5, C.stoneDark, Mat.Stone)
+		k.box(2.2, 1.6, 1.7, 0, 14.6, -13.6, C.stoneLight, Mat.Stone)
+		for i = 0, 5 do
+			k.box(1.02, 9.4, 0.5, -2.75 + i * 1.1, 7.7, -13.9, (i % 2 == 0) and C.wood or C.woodDark, Mat.Planks)
+		end
+		for _, y in ipairs({ 5, 8, 11 }) do
+			Kit.noShadow(k.box(6.7, 0.45, 0.6, 0, y, -14.0, C.iron, Mat.Metal))
+		end
+		Kit.noShadow(k.tube(0.9, 0.3, -0.7, 7.6, -14.25, C.brass, Mat.Metal, 90, 0, 0))
+		Kit.noShadow(k.tube(0.9, 0.3, 0.7, 7.6, -14.25, C.brass, Mat.Metal, 90, 0, 0))
+		wallTorch(k, -5.6, 8, -13.6)
+		wallTorch(k, 5.6, 8, -13.6)
+		banner(k, -8.5, 31, -13.7, 3.4, 13, side)
+		banner(k, 8.5, 31, -13.7, 3.4, 13, side)
+		-- большой герб над входом
+		k.tube(5.4, 0.5, 0, 20, -13.2, C.gold, Mat.Metal, 90, 0, 0)
+		k.tube(4.7, 0.6, 0, 20, -13.25, team, Mat.Smooth, 90, 0, 0)
+		Kit.noShadow(k.box(2.2, 2.2, 0.25, 0, 20, -13.6, Kit.TeamLight[side], Mat.Smooth, 0, 0, 45))
+
+		-- Угловые башенки
+		for _, ex in ipairs({ -1, 1 }) do
+			for _, ez in ipairs({ -1, 1 }) do
+				local t = k.sub(ex * 13, 0, ez * 13, 0, 0, 0)
+				Kit.solid(t.tube(9.6, 4, 0, 1, 0, C.stoneDark, Mat.Stone))
+				Kit.solid(t.tube(8, 41, 0, 21.5, 0, stone, Mat.Stone))
+				t.tube(8.5, 0.7, 0, 12, 0, C.stoneLight, Mat.Brick)
+				t.tube(8.5, 0.7, 0, 23, 0, C.stoneLight, Mat.Brick)
+				t.tube(9.8, 1.4, 0, 42.2, 0, C.stoneDark, Mat.Stone)
+				merlonRing(t, 0, 42.9, 0, 4.4, 8, stone)
+				coneRoof(t, 0, 45.4, 0, 10.5, 11, side)
+				if Kit.Shape.towerDecor then
+					Kit.Shape.towerDecor(t, 8, 41, side, rng)
+				end
+				for i = 0, 3 do
+					local w = t.sub(0, 0, 0, 0, i * 90 + 45, 0)
+					Kit.noShadow(w.box(0.5, 2.4, 0.3, 0, 30, -4.02, C.dark, Mat.Slate))
+					Kit.noShadow(w.box(0.5, 2.4, 0.3, 0, 18, -4.02, C.dark, Mat.Slate))
+				end
+				if ez == -1 then
+					flagPole(t, 0, 56.4, 0, 6, side, false)
+				end
 			end
 		end
 	end
@@ -953,6 +996,9 @@ function Castle.tower(k, side, rng)
 	flagPole(k, 0, 36.6, 0, 5, side, false)
 	brazier(k, 0, 21.2, 0)
 	banner(k, 0, 18.5, -4.6, 2.6, 8, side)
+	if Kit.Shape.towerDecor then
+		Kit.Shape.towerDecor(k, 9, 20, side, rng)
+	end
 end
 
 -- Руины на месте разрушенной башни или казармы
@@ -984,6 +1030,9 @@ end
 -- Казарма
 ------------------------------------------------------------------
 function Castle.barracks(k, side, rng)
+	if Kit.Shape.barracks then
+		return Kit.Shape.barracks(k, side, rng)
+	end
 	local team = Kit.Team[side]
 	Kit.solid(k.box(12.4, 2, 12.4, 0, 0.6, 0, C.stoneDark, Mat.Stone))
 	Kit.solid(k.box(11.4, 6, 11.4, 0, 4.6, 0, C.plaster, Mat.Plaster))
