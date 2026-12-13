@@ -64,6 +64,26 @@ function BattleSim.new(Config)
 		return math.sqrt(dx * dx + dz * dz)
 	end
 
+	-- Внутри ли точка стен замка стороны side (замок-сота, та же формула, что в MapGeo.castleDist)
+	local SIN60 = math.sin(math.rad(60))
+	function Sim.inCastle(side, x, z)
+		if (x < 0) ~= (side == 1) then
+			return false
+		end
+		local u = Map.CastleX - math.abs(x)
+		local d = math.max(math.abs(u), math.abs(u * 0.5 + z * SIN60), math.abs(u * 0.5 - z * SIN60))
+		return d < Map.CastleApothem - 1
+	end
+
+	-- Ворота линии lane в замке стороны side: точка снаружи перед проёмом и точка внутри двора.
+	-- Сквозь стену не ходят и не бьют: во двор попадают только через эти две точки.
+	local function gatePoints(side, lane)
+		local phi = math.rad((lane - 2) * 60)
+		local nx, nz = fwd(side) * math.cos(phi), math.sin(phi) -- наружу от стены
+		local gx, gz = -fwd(side) * Map.GateX[lane], Map.GateZ[lane]
+		return gx + nx * 9, gz + nz * 9, gx - nx * 9, gz - nz * 9
+	end
+
 	function Sim.newMatch()
 		return {
 			units = {},
@@ -209,7 +229,9 @@ function BattleSim.new(Config)
 		if e.kind == "building" then
 			m.lostBuildings[e.side] += 1
 			if e.btype == "Citadel" then
-				m.winner = 3 - e.side
+				local w = 3 - e.side
+				-- Обе Цитадели пали в один шаг боя: это ничья, а не победа того, кто ходил вторым
+				m.winner = (m.winner ~= nil and m.winner ~= w) and 0 or w
 			elseif e.btype == "Tower" and not Sim.towerAlive(m, e.side, e.lane) then
 				-- Все башни линии пали: ворота открываются
 				m.gateOpen[e.side][e.lane] = true
@@ -261,6 +283,9 @@ function BattleSim.new(Config)
 		if target.hp <= 0 then
 			return
 		end
+		if m.onHit then
+			m.onHit(attacker, target) -- для тестов правил
+		end
 		local d = attacker.dmg
 		if target.kind == "building" then
 			d *= (attacker.buildingMult or 1)
@@ -299,9 +324,16 @@ function BattleSim.new(Config)
 				local d = centerDist(u, e)
 				local ok
 				if u.isMilitia then
-					ok = d <= Config.MilitiaAggro
+					-- ополчение защищает двор: выходит на врага, только когда тот прошёл ворота
+					ok = d <= Config.MilitiaAggro and Sim.inCastle(u.side, e.x, e.z)
 				else
 					ok = (e.lane == u.lane and not e.isMilitia) or d <= Map.Aggro
+					-- врага за стеной не достать, пока ворота своей линии закрыты
+					if ok and Sim.inCastle(enemySide, e.x, e.z) and not Sim.inCastle(enemySide, u.x, u.z)
+						and not m.gateOpen[enemySide][u.lane]
+					then
+						ok = false
+					end
 				end
 				if ok and d < bestD then
 					best, bestD = e, d
@@ -366,7 +398,37 @@ function BattleSim.new(Config)
 			if u.hp > 0 then
 				u.cd -= dt
 				local t = pickTarget(m, u)
-				if t then
+				local enemySide = 3 - u.side
+				if t and u.lane ~= 0 and Sim.inCastle(enemySide, t.x, t.z) and not Sim.inCastle(enemySide, u.x, u.z) then
+					-- Цель во дворе, а юнит снаружи: сначала к воротам своей линии, потом сквозь проём.
+					-- Пока он не внутри, атаковать нельзя.
+					local ox, oz, ix, iz = gatePoints(enemySide, u.lane)
+					local f = fwd(u.side)
+					local tx, tz
+					if u.throughGate then
+						tx, tz = ix, iz
+					else
+						local dx, dz = ox - u.x, oz - u.z
+						local far = math.sqrt(dx * dx + dz * dz)
+						if far < 2.5 then
+							u.throughGate = true
+							tx, tz = ix, iz
+						elseif far > 14 and f * u.x < Map.GateX[u.lane] - 8 then
+							tx = u.x + f * 4
+							tz = Sim.laneZ(u.lane, tx)
+						else
+							tx, tz = ox, oz
+						end
+					end
+					local dx, dz = tx - u.x, tz - u.z
+					local len = math.sqrt(dx * dx + dz * dz)
+					if len > 0.001 then
+						u.fx, u.fz = dx / len, dz / len
+						local stepLen = math.min(u.speed * dt, len)
+						u.x += u.fx * stepLen
+						u.z += u.fz * stepLen
+					end
+				elseif t then
 					local g = gap(u, t)
 					if g > u.range then
 						local f = fwd(u.side)
