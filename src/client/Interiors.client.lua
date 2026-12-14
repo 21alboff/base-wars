@@ -15,7 +15,7 @@ local hidden = setmetatable({}, { __mode = "k" }) -- модель построй
 
 -- Двери: у модели Door две створки (LeafL, LeafR), у каждой атрибуты Hinge (петля) и Dir (куда крутить).
 -- Угол открытия плавно догоняет цель, детали створки поворачиваются вокруг своей петли. Открываются наружу.
-local DOOR_DISTANCE = 11 -- ближе этого (от середины проёма) дверь открывается
+local DOOR_DISTANCE = 13 -- ближе этого (от середины проёма) дверь открывается
 local DOOR_ANGLE = math.rad(100)
 local DOOR_SPEED = math.rad(260) -- градусов в секунду
 -- Обычная таблица, не слабая: иначе сборщик мусора мог выбросить запись открытой двери, и она «забывала»
@@ -135,7 +135,12 @@ while true do
 				local st = door and doorState(door)
 				if st then
 					local c = door:GetAttribute("Center")
-					local near = hrp ~= nil and typeof(c) == "Vector3" and (hrp.Position - c).Magnitude < DOOR_DISTANCE
+					local near = false
+					if hrp ~= nil and typeof(c) == "Vector3" then
+						-- по земле, без высоты: дверь открывается одинаково, стоит игрок, прыгает или бежит
+						local d = hrp.Position - c
+						near = Vector2.new(d.X, d.Z).Magnitude < DOOR_DISTANCE and math.abs(d.Y) < 12
+					end
 					st.want = near and DOOR_ANGLE or 0
 				end
 			end

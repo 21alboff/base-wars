@@ -387,6 +387,23 @@ function HDModels.room(model, origin, template, shell, parts, lo, hi)
 		du1 = math.clamp(math.max(phi.X, 2.2), 2.2, W / 2 - t - 0.3)
 		dy1 = math.clamp(phi.Y, 7, H - 0.5)
 	end
+	-- DoorArch = "x0,x1,top,depth": настоящий проём арки в каменной стене оболочки, в стадах в осях комнаты
+	-- (x от центра комнаты, top — высота, depth — на сколько плоскость створок вынесена вперёд от стены комнаты,
+	-- к фасаду). Габарит части door у генератора обычно больше видимого проёма, поэтому створки делаем по арке.
+	local depth = 0
+	local arch = shell:GetAttribute("DoorArch")
+	if type(arch) == "string" then
+		local f = {}
+		for v in string.gmatch(arch, "-?[%d%.]+") do
+			table.insert(f, tonumber(v))
+		end
+		if #f >= 3 and f[2] > f[1] then
+			du0 = math.clamp(f[1], -W / 2 + t + 0.3, W / 2 - t - 2)
+			du1 = math.clamp(f[2], du0 + 2, W / 2 - t - 0.3)
+			dy1 = math.clamp(f[3], 6, H - 0.5)
+			depth = math.clamp(f[4] or 0, 0, 6)
+		end
+	end
 	table.insert(holes.front, { du0, du1, 0, dy1 })
 
 	wallWithHoles(k, true, -D / 2 + t / 2, W, H, t, holes.front, C.plaster, Mat.Plaster)
@@ -403,7 +420,7 @@ function HDModels.room(model, origin, template, shell, parts, lo, hi)
 	local door = Instance.new("Model")
 	door.Name = "Door"
 	door.Parent = model
-	local zc = -D / 2 + t / 2
+	local zc = -D / 2 + t / 2 - depth
 	local mid = (du0 + du1) / 2
 	for _, leafInfo in ipairs({ { "LeafL", du0, mid, 1 }, { "LeafR", mid, du1, -1 } }) do
 		local a, b, dir = leafInfo[2], leafInfo[3], leafInfo[4]
@@ -425,7 +442,7 @@ function HDModels.room(model, origin, template, shell, parts, lo, hi)
 		leaf:SetAttribute("Hinge", frame * CFrame.new((dir == 1) and a or b, 0, zc))
 		leaf:SetAttribute("Dir", dir)
 	end
-	door:SetAttribute("Center", (frame * CFrame.new(mid, dy1 / 2, -D / 2)).Position)
+	door:SetAttribute("Center", (frame * CFrame.new(mid, 3, zc)).Position)
 
 	-- балки под потолком и потолок: твёрдый, чтобы изнутри не выпрыгнуть на крышу
 	for _, x in ipairs({ -W / 4, W / 4 }) do
