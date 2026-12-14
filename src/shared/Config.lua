@@ -16,6 +16,7 @@ Config.Graphics = {
 	AnimDistance = 240, -- дальше этого расстояния от камеры юниты не анимируются
 	MaxFxParts = 180, -- сколько деталей эффектов (обломки, искры, пыль) живёт одновременно
 	CameraShake = 1.0, -- сила тряски камеры при обвале башни; 0 выключает
+	HDModels = true, -- false: всегда старые модели из деталей, даже если в ServerStorage.HDModels есть HD-модели
 	Ambience = { Enabled = true, Flocks = 3, BirdsPerFlock = 5, Leaves = 14 }, -- птицы, листья и вращение мельниц (рисует клиент)
 }
 

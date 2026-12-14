@@ -231,6 +231,134 @@ if SCENARIO == "anim" then
 	end
 	print("-- анимация: суставов сдвинуто " .. total)
 end
+if SCENARIO == "hd" then
+	-- HD-модели: вместо настоящих мешей из генератора — грубые заготовки из деталей с теми же именами частей.
+	-- Заготовки нарочно в 3 раза крупнее, сдвинуты и с атрибутом Yaw: код должен сам вписать и поставить их.
+	-- Слева направо: старый копейщик, HD синий и красный (ранги 1 и 4), затем HD-поза шага, удара и гибели;
+	-- справа старая казарма и HD-казарма.
+	local Animator = require("UnitAnimator")
+	local store = Instance.new("Folder")
+	store.Name = "HDModels"
+	store.Parent = game:GetService("ServerStorage")
+	local function piece(m, name, size, pos, color, shape)
+		local p = Instance.new("Part")
+		p.Name = name
+		p.Size = size
+		p.CFrame = CFrame.new(Vector3.new(100, 50, 100) + pos)
+		p.Color = color
+		if shape then p.Shape = shape end
+		p.Parent = m
+		return p
+	end
+	local steel, cloth, wood = Color3.fromRGB(170, 176, 186), Color3.fromRGB(200, 200, 196), Color3.fromRGB(124, 88, 54)
+	local spear = Instance.new("Model")
+	spear.Name = "Kingdom_Spear"
+	piece(spear, "body", Vector3.new(4.6, 4.8, 2.6), Vector3.new(0, 9.6, 0), cloth)
+	piece(spear, "body", Vector3.new(2.9, 2.9, 2.9), Vector3.new(0, 13.5, 0), steel, Enum.PartType.Ball)
+	piece(spear, "left leg", Vector3.new(1.7, 7.2, 1.8), Vector3.new(-1.2, 3.6, 0), wood)
+	piece(spear, "right leg", Vector3.new(1.7, 7.2, 1.8), Vector3.new(1.2, 3.6, 0), wood)
+	piece(spear, "left arm with shield", Vector3.new(1.3, 4.2, 1.4), Vector3.new(-3.0, 9.6, 0), cloth)
+	piece(spear, "left arm with shield", Vector3.new(0.5, 4.6, 4.6), Vector3.new(-3.8, 9.0, -0.6), steel)
+	piece(spear, "right arm with spear", Vector3.new(1.3, 4.2, 1.4), Vector3.new(3.0, 9.6, 0), cloth)
+	piece(spear, "right arm with spear", Vector3.new(0.5, 16, 0.5), Vector3.new(3.4, 10, -1), wood)
+	spear.Parent = store
+	local barr = Instance.new("Model")
+	barr.Name = "Kingdom_Barracks"
+	barr:SetAttribute("Yaw", 90)
+	piece(barr, "body", Vector3.new(26, 10, 34), Vector3.new(0, 5, 0), Color3.fromRGB(150, 146, 136))
+	piece(barr, "body", Vector3.new(24, 9, 32), Vector3.new(0, 14.5, 0), Color3.fromRGB(230, 224, 210))
+	piece(barr, "body", Vector3.new(28, 6, 36), Vector3.new(0, 22, 0), Color3.fromRGB(120, 62, 44))
+	piece(barr, "body", Vector3.new(1, 7, 5), Vector3.new(13.2, 3.5, 0), Color3.fromRGB(84, 58, 36)) -- дверь на +X: Yaw 90 разворачивает её вперёд
+	barr.Parent = store
+
+	local folder = Instance.new("Folder")
+	folder.Parent = workspace
+	local ground = Instance.new("Part")
+	ground.Size = Vector3.new(120, 1, 50)
+	ground.CFrame = CFrame.new(0, -0.5, 0)
+	ground.Color = Color3.fromRGB(96, 124, 62)
+	ground.Parent = folder
+	local function applyPose(model, pose)
+		local joints, welded = {}, {}
+		for _, d in ipairs(model:GetDescendants()) do
+			if d.ClassName == "Weld" then
+				joints[d.Part0] = joints[d.Part0] or {}
+				table.insert(joints[d.Part0], d)
+			elseif d.ClassName == "WeldConstraint" then
+				welded[d.Part0] = welded[d.Part0] or {}
+				table.insert(welded[d.Part0], d.Part1)
+			end
+		end
+		local function place(part0, newCF, oldCF)
+			local delta = newCF * oldCF:Inverse()
+			for _, p in ipairs(welded[part0] or {}) do
+				p.CFrame = delta * p.CFrame
+			end
+			for _, w in ipairs(joints[part0] or {}) do
+				local pivot = w.Part1
+				local old = pivot.CFrame
+				local new = newCF * w.C0 * (pose[string.sub(w.Name, 3)] or CFrame.new())
+				place(pivot, new, old)
+				pivot.CFrame = new
+			end
+		end
+		place(model.PrimaryPart, model.PrimaryPart.CFrame, model.PrimaryPart.CFrame)
+	end
+	local cls = Config.Classes.Spear
+	local x = -40
+	local function unit(rank, side, pose, hd)
+		local s = 1 + Config.RankScale * (rank - 1)
+		local e = { class = "Spear", rank = rank, side = side, size = { cls.size[1] * s, cls.size[2] * s, cls.size[3] * s } }
+		Config.Graphics.HDModels = hd
+		local cf = CFrame.lookAt(Vector3.new(x, e.size[2] / 2, 0), Vector3.new(x + 0.5, e.size[2] / 2, 1))
+		local _, model = Visuals.buildUnit(e, cf, folder)
+		Config.Graphics.HDModels = true
+		if pose then
+			pose.cls, pose.now, pose.seed = "Spear", 0, 0
+			applyPose(model, Animator.pose(pose))
+		end
+		x += 6
+		return model
+	end
+	unit(1, 1, nil, false)
+	local m = unit(1, 1, nil, true)
+	local top, bottom, joints, hdParts = -math.huge, math.huge, {}, 0
+	for _, d in ipairs(m:GetDescendants()) do
+		if d.ClassName == "Weld" then
+			table.insert(joints, string.sub(d.Name, 3))
+		elseif d:IsA("BasePart") and d.Name ~= "Root" and d.Name ~= "Joint" then
+			top = math.max(top, d.CFrame.Y + d.Size.Y / 2)
+			bottom = math.min(bottom, d.CFrame.Y - d.Size.Y / 2)
+			hdParts += 1
+		end
+	end
+	table.sort(joints)
+	print(string.format("-- hd юнит: деталей %d, низ %.2f, верх %.2f, суставы %s", hdParts, bottom, top, table.concat(joints, ",")))
+	unit(4, 2, nil, true)
+	local T = Animator.AttackTime.Spear
+	unit(2, 1, { move = 1, phase = math.pi / 2 }, true)
+	unit(2, 1, { move = 0, atk = T * 0.4 }, true)
+	unit(2, 2, { move = 0, die = Animator.DeathTime }, true)
+	for i, hd in ipairs({ false, true }) do
+		local b = Config.Buildings.Barracks
+		local e = { btype = "Barracks", side = 1, x = 14 + (i - 1) * 22, z = 0, size = b.size }
+		Config.Graphics.HDModels = hd
+		local bm = select(2, Visuals.buildBuilding(e, folder))
+		Config.Graphics.HDModels = true
+		local h = bm:FindFirstChild("HD")
+		if h then
+			local lo, hi = Vector3.new(math.huge, math.huge, math.huge), Vector3.new(-math.huge, -math.huge, -math.huge)
+			for _, p in ipairs(h:GetDescendants()) do
+				if p:IsA("BasePart") then
+					local c, sz = p.CFrame.Position, p.Size / 2
+					lo = Vector3.new(math.min(lo.X, c.X - sz.X), math.min(lo.Y, c.Y - sz.Y), math.min(lo.Z, c.Z - sz.Z))
+					hi = Vector3.new(math.max(hi.X, c.X + sz.X), math.max(hi.Y, c.Y + sz.Y), math.max(hi.Z, c.Z + sz.Z))
+				end
+			end
+			print(string.format("-- hd казарма: x %.1f..%.1f, y %.1f..%.1f, z %.1f..%.1f", lo.X, hi.X, lo.Y, hi.Y, lo.Z, hi.Z))
+		end
+	end
+end
 if SCENARIO == "fx" then
 	-- Прогон клиентского скрипта эффектов без Studio: настоящие модели юнитов, все виды событий с сервера
 	-- и две секунды кадров. Проверяет, что скрипт не падает, суставы двигаются, а эффекты появляются и исчезают.

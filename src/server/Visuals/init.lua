@@ -7,6 +7,7 @@
 --   Castle     — стены, ворота, Цитадель с крышей-штабом, казарма, башни линий
 --   Units      — модели юнитов четырёх классов и четырёх рангов
 --   RaceStyles — вид каждой расы: палитра, материалы, свои модели юнитов
+--   HDModels   — готовые HD-модели из ServerStorage.HDModels вместо моделей из деталей
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -20,6 +21,7 @@ local Roads = require(script.Roads)
 local Landmarks = require(script.Landmarks)
 local Castle = require(script.Castle)
 local Units = require(script.Units)
+local HDModels = require(script.HDModels)
 local RaceStyles = require(script.RaceStyles)
 local Races = require(Shared:WaitForChild("Races"))
 
@@ -156,8 +158,11 @@ function Visuals.buildBuilding(e, parent)
 		origin = CFrame.lookAt(ground, ground + Vector3.new(e.nx, 0, e.nz)) -- лицом наружу от своей грани стены
 	end
 	local rng = Random.new(math.floor(e.x * 13 + e.z * 7) + 500)
+	local hd = HDModels.find(Visuals.sideRace[e.side], e.btype)
 	Kit.withStyle(styleOf(e.side), function()
-		if e.btype == "Tower" then
+		if hd and HDModels.building(hd, model, origin, e.size, e.side) then
+			return
+		elseif e.btype == "Tower" then
 			Castle.tower(Kit.new(model, origin * CFrame.new(0, -0.6, 0), 1, nil), e.side, rng)
 		elseif e.btype == "Barracks" then
 			Castle.barracks(Kit.new(model, origin, 1, nil), e.side, rng)
@@ -184,6 +189,10 @@ end
 -- Собирает модель юнита. rootCFrame — центр «коробки» юнита, как её считает сервер.
 function Visuals.buildUnit(e, rootCFrame, parent)
 	local style = styleOf(e.side)
+	local hd = not e.isMilitia and HDModels.find(Visuals.sideRace[e.side], e.class)
+	if hd then
+		return Kit.withStyle(style, HDModels.unit, e, rootCFrame, parent, Config, hd)
+	end
 	return Kit.withStyle(style, Units.build, e, rootCFrame, parent, Config, style.units)
 end
 

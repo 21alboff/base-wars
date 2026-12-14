@@ -209,7 +209,9 @@ function Kit.new(parent, origin, scale, root)
 		w.Part1 = pivot
 		w.C0 = root.CFrame:ToObjectSpace(pivot.CFrame)
 		w.Parent = pivot
-		return Kit.new(parent, origin, scale, pivot)
+		local j = Kit.new(parent, origin, scale, pivot)
+		j.pivot = pivot -- сама ось: к ней можно приварить готовую деталь (HD-модели)
+		return j
 	end
 
 	-- Мировая точка по локальным координатам
