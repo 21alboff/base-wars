@@ -168,14 +168,19 @@ function Visuals.buildBuilding(e, parent)
 	local hd = HDModels.find(Visuals.sideRace[e.side], e.btype)
 	local interior = hd and HDModels.find(Visuals.sideRace[e.side], e.btype .. "_Interior")
 	Kit.withStyle(styleOf(e.side), function()
-		if hd and HDModels.building(hd, model, origin, e.size, e.side, interior) then
+		if e.btype == "Citadel" then
+			-- у Цитадели HD-модель заменяет только корпус: крыша-штаб со столом, парапетом и лестницей остаётся общей
+			local body = hd and function()
+				return HDModels.building(hd, model, origin, { e.size[1], Castle.RoofY - 2, e.size[3] }, e.side, interior,
+					{ roof = Castle.RoofY - 2 })
+			end
+			Castle.citadel(Kit.new(model, origin, 1, nil), e.side, rng, body)
+		elseif hd and HDModels.building(hd, model, origin, e.size, e.side, interior) then
 			return
 		elseif e.btype == "Tower" then
 			Castle.tower(Kit.new(model, origin * CFrame.new(0, -0.6, 0), 1, nil), e.side, rng)
-		elseif e.btype == "Barracks" then
-			Castle.barracks(Kit.new(model, origin, 1, nil), e.side, rng)
 		else
-			Castle.citadel(Kit.new(model, origin, 1, nil), e.side, rng)
+			Castle.barracks(Kit.new(model, origin, 1, nil), e.side, rng)
 		end
 	end)
 	Kit.trimShadows(model, Config.Graphics and Config.Graphics.ShadowMinSize or 3)

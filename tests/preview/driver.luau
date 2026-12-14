@@ -379,6 +379,26 @@ if SCENARIO == "hd" then
 			print(string.format("-- hd казарма: x %.1f..%.1f, y %.1f..%.1f, z %.1f..%.1f", lo.X, hi.X, lo.Y, hi.Y, lo.Z, hi.Z))
 		end
 	end
+	-- Цитадель: HD-корпус должен встать ровно под общую крышу-штаб (верх корпуса на RoofY - 2), крыша остаётся
+	do
+		local cit = Instance.new("Model")
+		cit.Name = "Kingdom_Citadel"
+		piece(cit, "walls", Vector3.new(60, 90, 60), Vector3.new(0, 45, 0), Color3.fromRGB(150, 150, 150))
+		cit.Parent = store
+		local c = Config.Buildings.Citadel
+		local cm = select(2, Visuals.buildBuilding({ btype = "Citadel", side = 1, x = 80, z = 0, size = c.size }, folder))
+		local h = cm:FindFirstChild("HD")
+		local top, n = -math.huge, 0
+		for _, p in ipairs(h and h:GetDescendants() or {}) do
+			if p:IsA("BasePart") then top = math.max(top, p.CFrame.Position.Y + p.Size.Y / 2) end
+		end
+		for _, p in ipairs(cm:GetDescendants()) do
+			if p:IsA("BasePart") and not (h and p:IsDescendantOf(h)) then n += 1 end
+		end
+		print(string.format("-- hd цитадель: корпус %s, верх корпуса над основанием %.2f, деталей крыши %d",
+			tostring(h ~= nil), top - Config.Map.BaseHeight, n))
+		cit:Destroy()
+	end
 	-- казарма с интерьером «глазами игрока внутри»: внешняя модель и потолок спрятаны, как это делает клиент
 	local b = Config.Buildings.Barracks
 	local bm = select(2, Visuals.buildBuilding({ btype = "Barracks", side = 2, x = 14, z = 30, size = b.size }, folder))

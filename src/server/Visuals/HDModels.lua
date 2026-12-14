@@ -176,7 +176,10 @@ end
 -- size — габарит постройки из Config (ширина, высота, глубина). interior — шаблон мебели или nil.
 -- Атрибуты шаблона: Yaw (поворот), Fit (во сколько раз оболочка шире габарита из Config), Tall (предел высоты
 -- в «коробках»). Возвращает true, если поставила.
-function HDModels.building(template, model, origin, size, side, interior)
+-- opts (необязательно): roof — высота в стадах, на которой у здания должна оказаться плоская крыша (для Цитадели:
+-- на ней стоит общий штаб игрока). Тогда модель масштабируется ровно под эту высоту (атрибут шаблона RoofAt —
+-- доля высоты модели, где у неё плоская крыша, по умолчанию 1), стоит точно на origin и не разворачивается.
+function HDModels.building(template, model, origin, size, side, interior, opts)
 	local m, parts = cloneClean(template)
 	if #parts == 0 then
 		m:Destroy()
@@ -194,8 +197,14 @@ function HDModels.building(template, model, origin, size, side, interior)
 	local tall = tonumber(m:GetAttribute("Tall")) or (interior and 2.5 or 2) * fit / (interior and 1.5 or 1.25)
 	local s = math.min(size[1] * fit / math.max(e.X, 0.1), size[3] * fit / math.max(e.Z, 0.1),
 		size[2] * tall / math.max(e.Y, 0.1))
-	origin = groundAt(origin, model)
-	if interior then
+	local roof = opts and opts.roof
+	if roof then
+		local at = math.clamp(tonumber(m:GetAttribute("RoofAt")) or 1, 0.3, 1)
+		s = roof / math.max(e.Y * at, 0.1)
+	else
+		origin = groundAt(origin, model)
+	end
+	if interior and not roof then
 		origin = origin * CFrame.Angles(0, math.pi, 0) -- дом с комнатой смотрит дверью во двор, а не на стену замка
 	end
 	scaleAndPlace(m, parts, s, origin)

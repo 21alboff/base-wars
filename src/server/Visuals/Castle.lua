@@ -698,13 +698,16 @@ end
 ------------------------------------------------------------------
 Castle.RoofY = 36 -- высота пола крыши над основанием Цитадели
 
-function Castle.citadel(k, side, rng)
+-- body (необязательно) — функция, которая сама строит корпус под крышей (HD-модель из Studio) и возвращает true
+function Castle.citadel(k, side, rng, body)
 	local stone = stoneOf(rng)
 	local team = Kit.Team[side]
 
 	-- Корпус под крышей раса может строить своей формы; крыша-штаб со столом, парапетом и лестницей общая.
 	-- Корпус должен держать пол крыши (29 на 29 на высоте RoofY - 2) и оставлять место для лестницы сзади (z около 15.6).
-	if Kit.Shape.citadelBody then
+	if body and body() then
+		-- корпус уже построен
+	elseif Kit.Shape.citadelBody then
 		Kit.Shape.citadelBody(k, side, rng, Castle.RoofY)
 	else
 		Kit.solid(k.box(31, 4, 31, 0, 1, 0, C.stoneDark, Mat.Stone))
