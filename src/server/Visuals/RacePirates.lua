@@ -421,7 +421,16 @@ local function crabRider(k, team, teamLight, teamDark, rank)
 	k.box(1.4, 0.3, 1.4, 0, 3.8, 0.2, C.leatherDark, Mat.Leather)
 	for _, e in ipairs({ -1, 1 }) do
 		Kit.noShadow(k.box(0.1, 1.0, 1.6, e * 1.21, 3.2, 0.2, team, Mat.Fabric))
+		-- широкая попона по бокам панциря: красный краб не должен читаться как красная команда
+		Kit.noShadow(k.box(0.12, 1.1, 2.5, e * 1.53, 2.65, 0, team, Mat.Fabric))
+		Kit.noShadow(k.box(0.14, 0.16, 2.5, e * 1.54, 2.15, 0, C.white, Mat.Fabric))
+		Kit.noShadow(k.box(0.14, 0.6, 0.6, e * 1.55, 2.7, 0, teamLight, Mat.Fabric, 45, 0, 0))
 	end
+	Kit.noShadow(k.box(2.6, 1.0, 0.12, 0, 2.7, 1.43, team, Mat.Fabric)) -- и сзади
+	-- вымпел команды на шесте за седлом
+	k.tube(0.12, 3.2, 0.9, 5.2, 1.1, C.woodDark, Mat.Wood)
+	Kit.noShadow(k.box(0.08, 0.8, 1.3, 0.9, 6.3, 1.8, team, Mat.Fabric))
+	Kit.noShadow(k.box(0.1, 0.3, 0.3, 0.9, 6.3, 1.7, teamLight, Mat.Fabric, 45, 0, 0))
 	if rank >= 3 then
 		chest(k, 0, 3.7, 1.25, 0.5, 180) -- сундук с добычей за седлом
 	end

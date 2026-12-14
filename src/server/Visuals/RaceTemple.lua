@@ -207,6 +207,13 @@ function S.mount(k, team, teamLight, teamDark, rank)
 		Kit.noShadow(k.box(1.56, 0.2, 0.2, 0, 3.0, -1.2 + i * 0.8, C.dark, Mat.Smooth)) -- полосы-стыки
 	end
 	Kit.noShadow(k.box(0.8, 0.3, 2.0, 0, 3.75, 0, dark, Mat.Metal))
+	-- попона цвета команды: матовая ткань с золотой каймой, чтобы метку не путать со свечением ядра и глаз
+	for _, e in ipairs({ -1, 1 }) do
+		Kit.noShadow(k.box(0.1, 1.5, 1.9, e * 0.81, 2.95, 0.15, team, Mat.Fabric))
+		Kit.noShadow(k.box(0.12, 0.16, 1.9, e * 0.82, 2.2, 0.15, C.gold, Mat.Fabric))
+		Kit.noShadow(k.box(0.12, 0.6, 0.6, e * 0.83, 3.0, 0.15, teamLight, Mat.Fabric, 45, 0, 0))
+	end
+	Kit.noShadow(k.box(1.6, 0.1, 1.9, 0, 3.72, 0.15, team, Mat.Fabric))
 	for _, e in ipairs({ -1, 1 }) do
 		for _, z in ipairs({ -1.3, 1.3 }) do
 			local bend = (e == 1 and z < 0) and -22 or 0

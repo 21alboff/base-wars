@@ -239,6 +239,10 @@ local function werewolf(k, team, teamLight, teamDark, rank)
 	torso.box(1.8, 1.4, 1.3, 0, 0.6, 0, fur, Mat.Fabric)
 	torso.box(2.3, 1.5, 1.5, 0, 1.9, -0.05, fur, Mat.Fabric)
 	Kit.noShadow(torso.box(1.4, 1.4, 0.3, 0, 1.4, -0.75, furDark:Lerp(C.white, 0.15), Mat.Fabric)) -- грудь
+	-- обрывок куртки на спине: крупный знак команды, виден сверху и сзади
+	Kit.noShadow(torso.box(1.9, 1.7, 0.14, 0, 1.75, 0.76, team, Mat.Fabric))
+	Kit.noShadow(torso.box(0.8, 0.8, 0.16, 0, 1.8, 0.78, teamLight, Mat.Fabric, 0, 0, 45))
+	Kit.noShadow(torso.box(2.36, 0.3, 1.56, 0, 2.5, -0.05, team, Mat.Fabric)) -- ремень через плечи
 	for i = 0, 3 do
 		Kit.noShadow(torso.box(0.5, 0.6, 0.5, 0, 2.6 - i * 0.6, 0.8, furDark, Mat.Fabric, 30, 0, 0)) -- шерсть на загривке
 	end
