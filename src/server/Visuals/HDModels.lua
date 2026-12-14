@@ -134,6 +134,23 @@ end
 -- Постройки
 ------------------------------------------------------------------
 
+-- Старые постройки стоят на своём цоколе, а у HD-модели цоколя нет: в замке двор вымощен выше точки
+-- постройки, и модель уходила бы в мостовую. Ищем лучом сверху настоящую поверхность под центром
+-- и поднимаем модель на неё (не больше чем на 4 стада, чтобы не встать на чужую крышу).
+local function groundAt(origin, model)
+	local ok, hit = pcall(function()
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.FilterDescendantsInstances = { model }
+		return workspace:Raycast(origin.Position + Vector3.new(0, 6, 0), Vector3.new(0, -12, 0), params)
+	end)
+	if ok and hit then
+		local lift = math.clamp(hit.Position.Y - origin.Position.Y, 0, 4)
+		return origin + Vector3.new(0, lift, 0)
+	end
+	return origin
+end
+
 -- Ставит HD-постройку в model. origin — точка на земле под центром, перед смотрит в -Z.
 -- size — габарит постройки из Config (ширина, высота, глубина). Возвращает true, если поставила.
 function HDModels.building(template, model, origin, size, side)
@@ -147,9 +164,11 @@ function HDModels.building(template, model, origin, size, side)
 	if math.abs(math.cos(math.rad(yaw))) < 0.5 then
 		e = Vector3.new(e.Z, e.Y, e.X) -- повёрнута на 90°: ширина и глубина меняются местами
 	end
-	-- вписываем по площади основания чуть с запасом, как у старых моделей; высоту не ограничиваем больше чем вдвое
-	local s = math.min(size[1] * 1.05 / math.max(e.X, 0.1), size[3] * 1.05 / math.max(e.Z, 0.1),
+	-- старые постройки шире своей «коробки» (крыльцо, навесы, стойки), поэтому HD берём с запасом в четверть;
+	-- по высоте — не выше двух «коробок»
+	local s = math.min(size[1] * 1.25 / math.max(e.X, 0.1), size[3] * 1.25 / math.max(e.Z, 0.1),
 		size[2] * 2 / math.max(e.Y, 0.1))
+	origin = groundAt(origin, model)
 	scaleAndPlace(m, parts, s, origin)
 	m.Name = "HD"
 	m.Parent = model
@@ -160,7 +179,7 @@ function HDModels.building(template, model, origin, size, side)
 	body.Transparency = 1
 	body.CastShadow = false
 	-- флаг команды у входа, слева от двери
-	teamFlag(k, side, -size[1] * 0.55, -size[3] * 0.55, 0, size[2] * 1.1, size[1] * 0.22, 0)
+	teamFlag(k, side, -size[1] * 0.7, -size[3] * 0.7, 0, size[2] * 1.1, size[1] * 0.22, 0)
 	return true
 end
 
