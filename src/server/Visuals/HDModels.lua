@@ -236,7 +236,14 @@ function HDModels.building(template, model, origin, size, side, interior, opts)
 
 	local k = Kit.new(model, origin, 1, nil)
 	if interior then
-		HDModels.room(model, origin, interior, m, parts, lo, hi)
+		local ro = origin
+		if roof then
+			-- корпус Цитадели стоит на её основании, а пол зала кладём на настоящую землю (мостовая двора выше)
+			ro = groundAt(origin, model)
+			local dy = Vector3.new(0, ro.Position.Y - origin.Position.Y, 0)
+			lo, hi = lo - dy, hi - dy
+		end
+		HDModels.room(model, ro, interior, m, parts, lo, hi)
 	else
 		-- невидимая «коробка», чтобы сквозь дом нельзя было пройти (сталкиваться с самим мешем дорого)
 		local body = Kit.solid(k.box(size[1] * 0.9, size[2], size[3] * 0.9, 0, size[2] / 2, 0, Kit.C.white, Kit.Mat.Smooth))
