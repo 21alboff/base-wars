@@ -265,6 +265,7 @@ if SCENARIO == "hd" then
 	local barr = Instance.new("Model")
 	barr.Name = "Kingdom_Barracks"
 	barr:SetAttribute("Yaw", 90)
+	barr:SetAttribute("RoomRect", "0.1,0.8,0.15,0.85")
 	piece(barr, "walls", Vector3.new(26, 10, 34), Vector3.new(0, 5, 0), Color3.fromRGB(150, 146, 136))
 	piece(barr, "walls", Vector3.new(24, 9, 32), Vector3.new(0, 14.5, 0), Color3.fromRGB(230, 224, 210))
 	piece(barr, "roof", Vector3.new(28, 6, 36), Vector3.new(0, 22, 0), Color3.fromRGB(120, 62, 44))
@@ -390,7 +391,11 @@ if SCENARIO == "hd" then
 	print(string.format("-- hd интерьер: атрибут %s, стен %d, мебели %d, размер %s", tostring(bm:GetAttribute("Interior")),
 		walls, furniture, tostring(bm:GetAttribute("InteriorSize") and bm:GetAttribute("InteriorSize").X)))
 	local door = bm:FindFirstChild("Door")
-	print(string.format("-- hd дверь: деталей %d, петля %s", door and #door:GetChildren() or 0, tostring(door and door:GetAttribute("Hinge") ~= nil)))
+	local leaves, hinged = door and door:GetChildren() or {}, 0
+	for _, leaf in ipairs(leaves) do
+		if leaf:GetAttribute("Hinge") and #leaf:GetChildren() > 0 then hinged += 1 end
+	end
+	print(string.format("-- hd дверь: створок %d, с петлями %d", #leaves, hinged))
 	bm:FindFirstChild("HD"):Destroy()
 	for _, d in ipairs(room:GetChildren()) do
 		if d.Name == "Ceiling" then d:Destroy() end

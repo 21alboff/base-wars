@@ -2,7 +2,7 @@
 -- Вход в HD-постройки с интерьером. Сервер ставит внутри HD-модели комнату (Visuals/HDModels.room)
 -- и помечает модель атрибутами Interior, InteriorFrame и InteriorSize. Когда игрок внутри комнаты,
 -- этот клиент прячет у себя внешнюю модель и потолок, чтобы камера видела комнату.
--- Ещё он открывает дверь (модель Door с атрибутами Hinge и Center), когда игрок рядом, и закрывает,
+-- Ещё он открывает дверь (модель Door: створки с атрибутом Hinge, у самой двери Center), когда игрок рядом, и закрывает,
 -- когда отошёл. Другие игроки и сервер ничего не замечают: всё меняется только на этом клиенте.
 
 local Players = game:GetService("Players")
@@ -13,24 +13,31 @@ local MARGIN = 0.6 -- запас у стен и двери, чтобы крыш�
 
 local hidden = setmetatable({}, { __mode = "k" }) -- модель постройки -> список спрятанных деталей
 
--- Двери: угол открытия плавно догоняет цель, детали створки поворачиваются вокруг петли
-local DOOR_DISTANCE = 9 -- ближе этого (от середины проёма) дверь открывается
-local DOOR_ANGLE = math.rad(-100) -- внутрь комнаты
+-- Двери: у модели Door две створки (LeafL, LeafR), у каждой атрибуты Hinge (петля) и Dir (куда крутить).
+-- Угол открытия плавно догоняет цель, детали створки поворачиваются вокруг своей петли. Открываются наружу.
+local DOOR_DISTANCE = 11 -- ближе этого (от середины проёма) дверь открывается
+local DOOR_ANGLE = math.rad(100)
 local DOOR_SPEED = math.rad(260) -- градусов в секунду
-local doors = setmetatable({}, { __mode = "k" }) -- модель Door -> { hinge, parts = { [part] = CFrame }, angle, want }
+local doors = setmetatable({}, { __mode = "k" }) -- модель Door -> { leaves = { { hinge, dir, parts } }, angle, want }
 
 local function doorState(door)
 	local st = doors[door]
 	if not st then
-		local hinge = door:GetAttribute("Hinge")
-		if typeof(hinge) ~= "CFrame" then
-			return nil
-		end
-		st = { hinge = hinge, parts = {}, angle = 0, want = 0 }
-		for _, d in ipairs(door:GetDescendants()) do
-			if d:IsA("BasePart") then
-				st.parts[d] = hinge:ToObjectSpace(d.CFrame)
+		st = { leaves = {}, angle = 0, want = 0 }
+		for _, leaf in ipairs(door:GetChildren()) do
+			local hinge = leaf:GetAttribute("Hinge")
+			if typeof(hinge) == "CFrame" then
+				local parts = {}
+				for _, d in ipairs(leaf:GetDescendants()) do
+					if d:IsA("BasePart") then
+						parts[d] = hinge:ToObjectSpace(d.CFrame)
+					end
+				end
+				table.insert(st.leaves, { hinge = hinge, dir = tonumber(leaf:GetAttribute("Dir")) or 1, parts = parts })
 			end
+		end
+		if #st.leaves == 0 then
+			return nil
 		end
 		doors[door] = st
 	end
@@ -48,10 +55,12 @@ RunService.RenderStepped:Connect(function(dt)
 			else
 				st.angle += (st.want > st.angle) and step or -step
 			end
-			local turn = st.hinge * CFrame.Angles(0, st.angle, 0)
-			for part, rel in pairs(st.parts) do
-				if part.Parent then
-					part.CFrame = turn * rel
+			for _, leaf in ipairs(st.leaves) do
+				local turn = leaf.hinge * CFrame.Angles(0, st.angle * leaf.dir, 0)
+				for part, rel in pairs(leaf.parts) do
+					if part.Parent then
+						part.CFrame = turn * rel
+					end
 				end
 			end
 		end
