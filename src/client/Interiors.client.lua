@@ -18,7 +18,9 @@ local hidden = setmetatable({}, { __mode = "k" }) -- модель построй
 local DOOR_DISTANCE = 11 -- ближе этого (от середины проёма) дверь открывается
 local DOOR_ANGLE = math.rad(100)
 local DOOR_SPEED = math.rad(260) -- градусов в секунду
-local doors = setmetatable({}, { __mode = "k" }) -- модель Door -> { leaves = { { hinge, dir, parts } }, angle, want }
+-- Обычная таблица, не слабая: иначе сборщик мусора мог выбросить запись открытой двери, и она «забывала»
+-- закрытое положение. Записи убираются сами, когда дверь удалена (door.Parent == nil).
+local doors = {} -- модель Door -> { leaves = { { hinge, dir, parts } }, angle, want }
 
 local function doorState(door)
 	local st = doors[door]
