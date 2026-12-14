@@ -224,6 +224,56 @@ local function onLastStand(citadel)
 	end
 end
 
+-- Следы повреждений на постройке: ниже 60% прочности из неё идёт дым, ниже 30% она горит.
+-- Дым и огонь висят на невидимых деталях внутри модели и исчезают вместе с ней.
+local function damageEmitter(e, dx, dy, dz)
+	local p = Instance.new("Part")
+	p.Name = "Damage"
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.CastShadow = false
+	p.Transparency = 1
+	p.Size = Vector3.new(2, 1, 2)
+	p.CFrame = e.part.CFrame * CFrame.new(e.size[1] * dx, e.size[2] * dy, e.size[3] * dz)
+	p.Parent = e.model
+	return p
+end
+
+local function updateDamage(e)
+	local frac = e.hp / e.maxHp
+	local stage = (frac < 0.3 and 2) or (frac < 0.6 and 1) or 0
+	if stage <= (e.damageStage or 0) or not (e.model and e.part) then
+		return
+	end
+	e.damageStage = stage
+	local big = e.btype == "Citadel"
+	local spots = big and { { -0.25, 0.2, 0.2 }, { 0.28, 0.05, -0.25 }, { 0.05, 0.35, 0.3 } } or { { 0.15, 0.3, -0.1 } }
+	for _, spot in ipairs(spots) do
+		local holder = damageEmitter(e, spot[1] * (stage == 2 and -1 or 1), spot[2], spot[3])
+		local smoke = Instance.new("Smoke")
+		smoke.Color = (stage == 2) and Color3.fromRGB(60, 56, 54) or Color3.fromRGB(120, 116, 110)
+		smoke.Opacity = (stage == 2) and 0.4 or 0.25
+		smoke.RiseVelocity = 6
+		smoke.Size = big and 6 or 3.5
+		smoke.Parent = holder
+		if stage == 2 then
+			local fire = Instance.new("Fire")
+			fire.Size = big and 9 or 6
+			fire.Heat = 12
+			fire.Parent = holder
+			local light = Instance.new("PointLight")
+			light.Color = Color3.fromRGB(255, 150, 70)
+			light.Range = big and 26 or 16
+			light.Brightness = 1.2
+			light.Parent = holder
+		end
+	end
+	-- со стены сыплются камни
+	fx({ k = "crumble", pos = e.part.Position, size = Vector3.new(e.size[1], e.size[2], e.size[3]) })
+end
+
 local function syncVisuals(m)
 	for _, u in ipairs(m.units) do
 		if u.hp > 0 and u.part then
@@ -235,6 +285,9 @@ local function syncVisuals(m)
 		for _, e in ipairs(list) do
 			if e.hp > 0 and e.bar then
 				e.bar.Size = UDim2.fromScale(math.clamp(e.hp / e.maxHp, 0, 1), 1)
+				if e.kind == "building" then
+					updateDamage(e)
+				end
 			end
 		end
 	end

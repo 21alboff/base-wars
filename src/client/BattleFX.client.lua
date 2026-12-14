@@ -30,10 +30,48 @@ local rng = Random.new()
 ------------------------------------------------------------------
 local lastPlayed = {}
 
+-- Какой из вариантов звука есть в этом клиенте: пробуем загрузить все и берём первый удачный.
+-- Пока проверка идёт (до нескольких секунд после входа), звук молчит.
+local soundId = {}
+local SoundService = game:GetService("SoundService")
+for name, list in pairs(SOUNDS) do
+	if type(list) == "string" then
+		list = { list }
+	end
+	if type(list) == "table" and #list > 0 then
+		task.spawn(function()
+			local probes = {}
+			for i, id in ipairs(list) do
+				local s = Instance.new("Sound")
+				s.Name = "Probe_" .. name .. i
+				s.SoundId = id
+				s.Volume = 0
+				s.Parent = SoundService
+				probes[i] = s
+			end
+			local deadline = os.clock() + 8
+			while not soundId[name] and os.clock() < deadline do
+				for i, s in ipairs(probes) do
+					if s.IsLoaded and s.TimeLength > 0 then
+						soundId[name] = list[i]
+						break
+					end
+				end
+				if not soundId[name] then
+					task.wait(0.25)
+				end
+			end
+			for _, s in ipairs(probes) do
+				s:Destroy()
+			end
+		end)
+	end
+end
+
 -- Играет звук в точке мира. Одинаковые звуки не чаще, чем раз в gap секунд, чтобы залп не сливался в шум.
 local function playSound(name, pos, volume, pitch, gap)
-	local id = SOUNDS[name]
-	if not SOUNDS.Enabled or not id or id == "" then
+	local id = soundId[name]
+	if not SOUNDS.Enabled or not id then
 		return
 	end
 	local now = os.clock()
@@ -590,6 +628,19 @@ function handlers.boom(e)
 	ring(pos, spread * 3.2, Color3.fromRGB(214, 200, 176), 0.7)
 	playSound("Collapse", pos, 1.3 * big, e.big and 0.6 or 0.85, 0.2)
 	addShake(pos, 0.9 * big, 190 * big)
+end
+
+-- Постройка сильно повреждена: со стены срывается несколько камней и облако пыли
+function handlers.crumble(e)
+	if typeof(e.pos) ~= "Vector3" or typeof(e.size) ~= "Vector3" then
+		return
+	end
+	local ground = e.pos - Vector3.new(0, e.size.Y / 2, 0)
+	local spread = math.max(e.size.X, e.size.Z) * 0.5
+	chunks(ground, 8, spread, e.size.Y * 0.8, 14, STONE, 0.4, 1.2)
+	dust(e.pos, 4, spread, nil, 3, 1.4)
+	playSound("Impact", e.pos, 1, 0.6, 0.2)
+	addShake(e.pos, 0.25, 90)
 end
 
 function handlers.gate(e)

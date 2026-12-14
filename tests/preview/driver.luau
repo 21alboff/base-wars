@@ -242,6 +242,9 @@ if SCENARIO == "fx" then
 	end
 	local clock = 100
 	os = setmetatable({ clock = function() return clock end }, { __index = os })
+	task.wait = function(t)
+		clock += (t or 0.03) -- иначе ожидание загрузки звуков никогда не кончится
+	end
 	local delayed = {}
 	task.delay = function(t, f, ...)
 		table.insert(delayed, { at = clock + t, f = f, args = { ... } })
@@ -299,8 +302,12 @@ if SCENARIO == "fx" then
 	local hub = Instance.new("Part")
 	hub.Name = "Hub"
 	hub.Parent = spin
+	local blade = Instance.new("Part")
+	blade.Name = "Blade"
+	blade.CFrame = CFrame.new(0, 5, 0)
+	blade.Parent = spin
 	spin.Parent = world
-	local hubStart = hub.CFrame
+	local bladeStart = blade.CFrame
 	require("Ambience")
 
 	local function welds()
@@ -326,6 +333,7 @@ if SCENARIO == "fx" then
 	table.insert(events, { k = "shot", from = Vector3.new(-40, 20, 0), to = Vector3.new(0, 3, 0), heavy = true }) -- башня: без моделей
 	table.insert(events, { k = "boom", pos = Vector3.new(30, 0, -10), size = Vector3.new(10, 26, 10), big = false })
 	table.insert(events, { k = "gate", pos = Vector3.new(-40, 8, 10), time = 3.5 })
+	table.insert(events, { k = "crumble", pos = Vector3.new(-30, 13, -20), size = Vector3.new(10, 26, 10) })
 	table.insert(events, { k = "stand", pos = Vector3.new(0, 0, 20), radius = 20 })
 	table.insert(events, { k = "нет такого" })
 	table.insert(events, { k = "shot", from = "мусор" })
@@ -376,7 +384,8 @@ if SCENARIO == "fx" then
 		jointCount, tostring(moved), peak, midCount, left))
 	local ambience = workspace:FindFirstChild("Ambience")
 	assert(ambience and #ambience:GetChildren() >= 15, "птицы не появились")
-	assert(math.abs(hub.CFrame.RightVector.X - hubStart.RightVector.X) > 0.001, "мельница не крутится")
+	assert((blade.CFrame.Position - bladeStart.Position).Magnitude > 0.5, "мельница не крутится")
+	assert(math.abs(blade.CFrame.Position.Magnitude - 5) < 0.01, "лопасть ушла с окружности")
 	assert(moved, "суставы не двигались")
 	assert(peak > 20, "эффекты не появились")
 	assert(peak <= (Config.Graphics.MaxFxParts or 180) + 30, "эффектов больше лимита")
@@ -502,6 +511,13 @@ if SCENARIO == "lobby" then
 	check("Вика играла против бота", last("State", C).vsBot == true)
 	check("в конце арена свободна", last("Lobby", C).status == "idle" and last("Lobby", C).arena == nil)
 	check("эффекты боя уходили клиентам", count("Fx", nil) > 0)
+	local smoking = 0
+	for _, d in ipairs(workspace:GetDescendants()) do
+		if d.ClassName == "Smoke" and d.Parent and d.Parent.Name == "Damage" then
+			smoking += 1
+		end
+	end
+	check("повреждённые постройки дымятся (" .. smoking .. ")", smoking > 0)
 	for _, line in ipairs(checks) do
 		print("-- лобби: " .. line)
 	end

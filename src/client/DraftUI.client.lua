@@ -84,7 +84,7 @@ local header = make("Frame", {
 	BackgroundTransparency = 0.2,
 }, gui)
 corner(header)
-local headerText = label(header, "Нажмите «Начать матч»", UDim2.new(1, -16, 0, 26), UDim2.new(0, 8, 0, 4))
+local headerText = label(header, "Выберите расу и вид боя", UDim2.new(1, -16, 0, 26), UDim2.new(0, 8, 0, 4))
 local towersText = label(header, "", UDim2.new(1, -16, 0, 20), UDim2.new(0, 8, 0, 28))
 towersText.Font = Enum.Font.Gotham
 towersText.TextSize = 13

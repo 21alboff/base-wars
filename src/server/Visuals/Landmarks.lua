@@ -66,7 +66,8 @@ local function cottage(k, w, len, wallH, rng, roofColor)
 	smoke.Parent = chimney
 end
 
--- Модель, которую крутит клиент: невидимая ось Hub и приваренные к ней детали.
+-- Модель, которую крутит клиент: невидимая ось Hub и детали вокруг неё. Все детали закреплены,
+-- клиент каждый кадр сам ставит каждую на место (так вращение не зависит от поведения сварки на клиенте).
 -- axisCF — положение оси: вращение идёт вокруг её оси Z. speed — радианы в секунду.
 local function spinner(parent, axisCF, speed, name)
 	local model = Instance.new("Model")
@@ -78,7 +79,7 @@ local function spinner(parent, axisCF, speed, name)
 	model:SetAttribute("SpinSpeed", speed)
 	model:SetAttribute("Kind", name)
 	model.Parent = parent
-	return Kit.new(model, axisCF, 1, hub)
+	return Kit.new(model, axisCF, 1, nil)
 end
 
 ------------------------------------------------------------------
