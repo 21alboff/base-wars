@@ -266,6 +266,7 @@ if SCENARIO == "hd" then
 	barr.Name = "Kingdom_Barracks"
 	barr:SetAttribute("Yaw", 90)
 	barr:SetAttribute("RoomRect", "0.1,0.8,0.15,0.85")
+	barr:SetAttribute("DoorArch", "-3,3,9,1.5")
 	piece(barr, "walls", Vector3.new(26, 10, 34), Vector3.new(0, 5, 0), Color3.fromRGB(150, 146, 136))
 	piece(barr, "walls", Vector3.new(24, 9, 32), Vector3.new(0, 14.5, 0), Color3.fromRGB(230, 224, 210))
 	piece(barr, "roof", Vector3.new(28, 6, 36), Vector3.new(0, 22, 0), Color3.fromRGB(120, 62, 44))

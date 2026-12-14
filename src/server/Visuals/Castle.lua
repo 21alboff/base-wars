@@ -646,12 +646,11 @@ function Castle.buildStatic(parent, side, Geo, Config)
 		local yaw = (p[1] < 0) and 90 or -90 -- вывеска смотрит во двор
 		Castle.buildPlot(k.sub(p[1], 0, p[2], 0, yaw, 0), Map.BuildPlotSize[2], Map.BuildPlotSize[1], side, i, rng)
 	end
-	-- лагерь за Цитаделью
-	tent(k.sub(-10, 0, 33, 0, 80, 0), side, rng)
-	tent(k.sub(-9, 0, 51, 0, 100, 0), side, rng)
-	tent(k.sub(10, 0, 34, 0, -95, 0), side, rng)
-	tent(k.sub(9, 0, 52, 0, -80, 0), side, rng)
-	campfire(k.sub(0, 0, 43, 0, 0, 0))
+	-- За Цитаделью стоит казарма (Map.BarracksX): большая, с комнатой внутри. Её место (x от -19 до 19,
+	-- z от 22 до 60, вместе с площадкой перед дверью) держим пустым. Палатки лагеря ушли к задним углам двора.
+	tent(k.sub(-44, 0, 62, 0, 60, 0), side, rng)
+	tent(k.sub(44, 0, 62, 0, -60, 0), side, rng)
+	campfire(k.sub(-36, 0, 66, 0, 0, 0))
 	-- хозяйство у боковых углов
 	well(k.sub(-58, 0, -12, 0, 0, 0))
 	smithy(k.sub(60, 0, -12, 0, -90, 0))
@@ -666,7 +665,7 @@ function Castle.buildStatic(parent, side, Geo, Config)
 	archeryTarget(k.sub(-s * 27, 0, -45, 0, 190, 0))
 	weaponRack(k.sub(-s * 12, 0, -60, 0, 0, 0), side)
 	weaponRack(k.sub(s * 30, 0, -58, 0, 0, 0), side)
-	local stacks = { { -40, -18 }, { 40, -18 }, { 66, 6 }, { -66, 6 }, { 18, 60 }, { -18, 60 }, { 46, 27 }, { -46, 27 },
+	local stacks = { { -40, -18 }, { 40, -18 }, { 66, 6 }, { -66, 6 }, { 24, 64 }, { -24, 64 }, { 46, 27 }, { -46, 27 },
 		{ s * 8, -60 }, { -34, -56 } }
 	for _, p in ipairs(stacks) do
 		local st = k.sub(p[1], 0, p[2], 0, rng:NextNumber(0, 90), 0)
@@ -678,7 +677,7 @@ function Castle.buildStatic(parent, side, Geo, Config)
 	end
 	-- фонарные столбы вдоль проходов
 	local lamps = { { -8, -56 }, { 8, -56 }, { -24, -28 }, { 24, -28 }, { -46, -42 }, { 46, -42 }, { -52, -20 }, { 52, -20 },
-		{ -27, 4 }, { 27, 4 }, { -24, 26 }, { 24, 26 }, { -14, 43 }, { 14, 43 } }
+		{ -27, 4 }, { 27, 4 }, { -24, 26 }, { 24, 26 }, { -13, 24 }, { 13, 24 } }
 	for _, p in ipairs(lamps) do
 		local lamp = k.sub(p[1], 0, p[2], 0, 0, 0)
 		lamp.box(1.2, 0.5, 1.2, 0, 0.25, 0, C.stoneDark, Mat.Stone)
