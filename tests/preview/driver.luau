@@ -511,13 +511,18 @@ if SCENARIO == "lobby" then
 	check("Вика играла против бота", last("State", C).vsBot == true)
 	check("в конце арена свободна", last("Lobby", C).status == "idle" and last("Lobby", C).arena == nil)
 	check("эффекты боя уходили клиентам", count("Fx", nil) > 0)
-	local smoking = 0
-	for _, d in ipairs(workspace:GetDescendants()) do
-		if d.ClassName == "Smoke" and d.Parent and d.Parent.Name == "Damage" then
-			smoking += 1
+	-- Дым считаем по событиям за весь прогон: к концу матча повреждённые постройки могут быть уже разрушены.
+	local crumbles = 0
+	for _, f in ipairs(__FIRED) do
+		if f.remote == "Fx" and type(f.data) == "table" then
+			for _, ev in ipairs(f.data) do
+				if type(ev) == "table" and ev.k == "crumble" then
+					crumbles += 1
+				end
+			end
 		end
 	end
-	check("повреждённые постройки дымятся (" .. smoking .. ")", smoking > 0)
+	check("повреждённые постройки дымились (" .. crumbles .. ")", crumbles > 0)
 	for _, line in ipairs(checks) do
 		print("-- лобби: " .. line)
 	end
