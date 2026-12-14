@@ -454,7 +454,7 @@ function HDModels.room(model, origin, template, shell, parts, lo, hi)
 		local lw = b - a
 		Kit.solid(dk.box(lw - 0.06, dy1 - 0.05, 0.34, (a + b) / 2, dy1 / 2, zc, C.wood, Mat.Planks))
 		for _, y in ipairs({ dy1 * 0.18, dy1 * 0.5, dy1 * 0.82 }) do
-			Kit.noShadow(dk.box(lw - 0.2, 0.3, 0.42, (a + b) / 2, y, zc, C.iron or C.steelDark, Mat.Metal))
+			Kit.noShadow(dk.box(lw - 0.2, 0.3, 0.42, (a + b) / 2, y, zc, Color3.fromRGB(46, 43, 40), Enum.Material.CorrodedMetal))
 		end
 		Kit.noShadow(dk.box(0.3, dy1 - 0.2, 0.4, (dir == 1) and (b - 0.2) or (a + 0.2), dy1 / 2, zc, C.woodDark, Mat.Wood))
 		-- кольцо-ручка с обеих сторон
@@ -466,6 +466,21 @@ function HDModels.room(model, origin, template, shell, parts, lo, hi)
 		leaf:SetAttribute("Dir", dir)
 	end
 	door:SetAttribute("Center", (frame * CFrame.new(mid, 3, zc)).Position)
+	-- дверная рама: два косяка и перекладина перед фасадом, закрывают края оболочки вокруг проёма
+	for _, x in ipairs({ du0 - 0.75, du1 + 0.75 }) do
+		Kit.solid(k.box(1.1, dy1 + 0.8, 0.9, x, (dy1 + 0.8) / 2, zc - 0.2, C.woodDark, Mat.Wood)).Name = "DoorFrame"
+	end
+	Kit.solid(k.box(du1 - du0 + 2.6, 0.8, 0.9, mid, dy1 + 0.4, zc - 0.2, C.woodDark, Mat.Wood)).Name = "DoorFrame"
+	-- тёмная ниша: если створки вынесены вперёд (depth > 0), значит у оболочки нет сквозного проёма и за
+	-- открытыми створками была бы видна её глухая стена. Закрываем её тёмным входом.
+	if depth > 0.5 then
+		local dark = k.box(du1 - du0, dy1, depth + 0.5, mid, dy1 / 2, zc + 0.2 + (depth + 0.5) / 2,
+			Color3.fromRGB(34, 25, 18), Enum.Material.SmoothPlastic)
+		dark.Name = "DoorDark"
+		dark.CanCollide = false
+		dark.CanQuery = false
+		dark.CastShadow = false
+	end
 
 	-- балки под потолком и потолок: твёрдый, чтобы изнутри не выпрыгнуть на крышу
 	for _, x in ipairs({ -W / 4, W / 4 }) do
