@@ -277,6 +277,12 @@ function Inst:FindFirstChildOfClass(c)
 	end
 	return nil
 end
+function Inst:FindFirstChildWhichIsA(c, recursive)
+	for _, ch in ipairs(recursive and self:GetDescendants() or rawget(self, "__children")) do
+		if ch:IsA(c) then return ch end
+	end
+	return nil
+end
 function Inst:IsDescendantOf(a)
 	local n = rawget(self, "__props").Parent
 	while n do
@@ -297,8 +303,64 @@ function Inst:FireAllClients(data) table.insert(__FIRED, { remote = self.Name, d
 function Inst:GetPlayers() return table.clone(rawget(self, "__players") or {}) end
 function Inst:AddItem() end
 function Inst:Play() end
-function Inst:PivotTo() end
-function Inst:GetPivot() return CFrame.new() end
+-- Опора модели (Model:GetPivot/PivotTo), масштаб (ScaleTo) и копия (Clone): нужны HD-моделям
+local function partsOf(n)
+	local out = {}
+	for _, d in ipairs(n:GetDescendants()) do
+		if PART_CLASSES[rawget(d, "ClassName")] then table.insert(out, d) end
+	end
+	return out
+end
+function Inst:GetPivot()
+	local props = rawget(self, "__props")
+	if PART_CLASSES[rawget(self, "ClassName")] then return props.CFrame end
+	if props.WorldPivot then return props.WorldPivot end
+	if props.PrimaryPart then return props.PrimaryPart.CFrame end
+	return CFrame.new()
+end
+function Inst:PivotTo(cf)
+	if PART_CLASSES[rawget(self, "ClassName")] then self.CFrame = cf return end
+	if rawget(self, "ClassName") ~= "Model" then return end
+	local delta = cf * self:GetPivot():Inverse()
+	for _, p in ipairs(partsOf(self)) do p.CFrame = delta * p.CFrame end
+	rawget(self, "__props").WorldPivot = cf
+end
+function Inst:GetScale() return rawget(self, "__props").__scale or 1 end
+function Inst:ScaleTo(s)
+	local props = rawget(self, "__props")
+	local k = s / (props.__scale or 1)
+	local pv = self:GetPivot().Position
+	for _, p in ipairs(partsOf(self)) do
+		local cf = p.CFrame
+		p.CFrame = cf - cf.Position + (pv + (cf.Position - pv) * k)
+		p.Size = p.Size * k
+	end
+	props.__scale = s
+end
+function Inst:Clone()
+	local map = {}
+	local function copy(n)
+		local t = setmetatable({ ClassName = rawget(n, "ClassName"), __props = table.clone(rawget(n, "__props")),
+			__children = {}, __attrs = table.clone(rawget(n, "__attrs")) }, Inst)
+		rawget(t, "__props").Parent = nil
+		map[n] = t
+		table.insert(__ALL, t)
+		for _, c in ipairs(rawget(n, "__children")) do
+			local cc = copy(c)
+			cc.Parent = t
+		end
+		return t
+	end
+	local root = copy(self)
+	for old, new in pairs(map) do -- ссылки внутри копии (PrimaryPart, Part0/Part1) ведут на копии
+		local props = rawget(new, "__props")
+		for key, v in pairs(props) do
+			if map[v] and key ~= "Parent" then props[key] = map[v] end
+		end
+		local _ = old
+	end
+	return root
+end
 Instance = {}
 function Instance.new(className, parent)
 	local t = setmetatable({ ClassName = className, __props = { Name = className }, __children = {}, __attrs = {} }, Inst)
