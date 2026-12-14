@@ -192,6 +192,8 @@ end
 local function onGateOpen(side, lane)
 	local gate = gates[side] and gates[side][lane]
 	if gate and gate.root and gate.root.Parent then
+		-- Ворота пали: клиенты больше не открывают и не закрывают их перед игроком
+		gate.root.Parent:SetAttribute("Broken", true)
 		TweenService:Create(gate.root, GATE_TWEEN, { CFrame = gate.open }):Play()
 		fx({ k = "gate", pos = gate.closed.Position, time = GATE_TWEEN.Time })
 	end
