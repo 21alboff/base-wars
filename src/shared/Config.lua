@@ -101,7 +101,7 @@ Config.Ranks = {
 Config.Buildings = {
 	Tower = { name = "Башня", hp = 330, dmg = 25, range = 36, cooldown = 1.2, layer = 1, size = { 10, 26, 10 } },
 	GateTower = { name = "Башня ворот", hp = 330, dmg = 25, range = 36, cooldown = 1.2, layer = 1, size = { 10, 26, 10 } },
-	Barracks = { name = "Казарма", hp = 500, layer = 2, militia = 2, size = { 12, 10, 12 } },
+	Barracks = { name = "Казарма", hp = 500, layer = 2, militia = 2, size = { 24, 20, 24 } }, -- большая, с комнатой внутри
 	Citadel = { name = "Цитадель", hp = 1500, dmg = 30, range = 40, cooldown = 1.5, layer = 3, size = { 28, 48, 28 } },
 }
 
@@ -135,8 +135,8 @@ Config.Map = {
 	WallHeight = 16,
 	GateWidth = 12,
 	CitadelX = 252,
-	BarracksX = 204,
-	BarracksZ = 17,
+	BarracksX = 296, -- в тылу двора, за Цитаделью (позади неё лестница с крыши, x около 268)
+	BarracksZ = 0,
 	MilitiaX = 206,
 	-- Площадки под будущие здания во дворе: { вдоль ширины замка, вглубь от Цитадели (минус = к воротам) }
 	BuildPlots = { { -52, 8 }, { 52, 8 }, { -29, 44 }, { 29, 44 } },
