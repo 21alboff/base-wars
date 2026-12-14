@@ -211,6 +211,28 @@ function HDModels.building(template, model, origin, size, side, interior, opts)
 	m.Name = "HD"
 	m.Parent = model
 	local lo, hi = bounds(parts, origin)
+	if not interior and not roof then
+		-- на склоне: опускаем здание до самой низкой точки земли под подошвой, чтобы край не висел в воздухе
+		-- (groundAt смотрит только в центр). Восемь лучей по кругу, не больше 3 стадов.
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.FilterDescendantsInstances = { model }
+		local r = math.min(hi.X - lo.X, hi.Z - lo.Z) * 0.45
+		local footY = (origin * CFrame.new(0, lo.Y, 0)).Position.Y
+		local sink = 0
+		for i = 0, 7 do
+			local a = i * math.pi / 4
+			local p = origin * CFrame.new((lo.X + hi.X) / 2 + math.cos(a) * r, lo.Y + 6, (lo.Z + hi.Z) / 2 + math.sin(a) * r)
+			local hit = workspace:Raycast(p.Position, Vector3.new(0, -16, 0), params)
+			if hit then
+				sink = math.max(sink, footY - hit.Position.Y)
+			end
+		end
+		sink = math.min(sink, 3)
+		if sink > 0.05 then
+			m:PivotTo(m:GetPivot() - Vector3.new(0, sink, 0))
+		end
+	end
 
 	local k = Kit.new(model, origin, 1, nil)
 	if interior then
