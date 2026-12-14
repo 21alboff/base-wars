@@ -16,6 +16,7 @@ local StateEvent = remotes:WaitForChild("State")
 local DraftEvent = remotes:WaitForChild("Draft")
 local NewMatchEvent = remotes:WaitForChild("NewMatch")
 local ChooseRaceEvent = remotes:WaitForChild("ChooseRace")
+local LobbyEvent = remotes:WaitForChild("Lobby")
 
 local TableFigures = require(script.Parent:WaitForChild("TableFigures"))
 
@@ -426,11 +427,85 @@ end
 refreshRaceCards()
 ChooseRaceEvent:FireServer(selectedRace) -- сервер узнаёт выбор сразу, даже если игрок ничего не трогал
 
-local startButton = button(gui, "Начать матч", UDim2.fromOffset(220, 50), UDim2.new(0.5, -110, 0.5, -25), Color3.fromRGB(60, 170, 80), function()
+-- Лобби: бой с ботом или с другим игроком. Арена на сервере одна, поэтому есть очередь.
+local lobby = { status = "idle" }
+local inMatch = false -- идёт ли у этого игрока матч (обновляется по состоянию с сервера)
+
+local startButton = button(gui, "Бой с ботом", UDim2.fromOffset(220, 50), UDim2.new(0.5, -230, 0.5, -25), Color3.fromRGB(60, 170, 80), function()
 	ChooseRaceEvent:FireServer(selectedRace)
-	NewMatchEvent:FireServer()
+	LobbyEvent:FireServer("bot")
 end)
 startButton.TextSize = 20
+local pvpButton = button(gui, "Бой с игроком", UDim2.fromOffset(220, 50), UDim2.new(0.5, 10, 0.5, -25), Color3.fromRGB(70, 110, 200), function()
+	ChooseRaceEvent:FireServer(selectedRace)
+	LobbyEvent:FireServer("pvp")
+end)
+pvpButton.TextSize = 20
+local cancelButton = button(gui, "Отменить поиск", UDim2.fromOffset(220, 44), UDim2.new(0.5, -110, 0.5, -22), Color3.fromRGB(150, 70, 60), function()
+	LobbyEvent:FireServer("cancel")
+end)
+cancelButton.Visible = false
+local lobbyText = label(gui, "", UDim2.fromOffset(520, 44), UDim2.new(0.5, -260, 0.5, 34))
+lobbyText.TextXAlignment = Enum.TextXAlignment.Center
+lobbyText.TextSize = 15
+lobbyText.TextStrokeTransparency = 0.4
+
+-- Выход из матча: первое нажатие спрашивает, второе подтверждает
+local leaveArmed = 0
+local leaveButton
+leaveButton = button(gui, "Выйти из матча", UDim2.fromOffset(150, 30), UDim2.new(1, -160, 1, -40), Color3.fromRGB(90, 60, 60), function()
+	if os.clock() - leaveArmed < 4 then
+		leaveArmed = 0
+		leaveButton.Text = "Выйти из матча"
+		LobbyEvent:FireServer("leave")
+	else
+		leaveArmed = os.clock()
+		leaveButton.Text = "Точно выйти?"
+		task.delay(4, function()
+			if os.clock() - leaveArmed >= 4 then
+				leaveButton.Text = "Выйти из матча"
+			end
+		end)
+	end
+end)
+leaveButton.TextSize = 13
+leaveButton.Visible = false
+
+local function refreshLobby()
+	local queued = lobby.status == "queued"
+	local free = not inMatch and not queued
+	startButton.Visible = free
+	pvpButton.Visible = free
+	racePanel.Visible = free
+	cancelButton.Visible = queued and not inMatch
+	leaveButton.Visible = inMatch
+	local text = ""
+	if not inMatch then
+		if queued then
+			if lobby.mode == "pvp" and (lobby.waitingPvp or 0) < 2 then
+				text = "Ищем соперника. Как только второй игрок нажмёт «Бой с игроком», матч начнётся."
+			else
+				text = string.format("Вы в очереди, место %d. Матч начнётся, когда арена освободится.", lobby.position or 1)
+			end
+		elseif (lobby.online or 1) > 1 then
+			text = string.format("Игроков на сервере: %d. Соперника ждут: %d.", lobby.online, lobby.waitingPvp or 0)
+		end
+		if lobby.arena then
+			text ..= (text ~= "" and "\n" or "") .. "Сейчас на арене: " .. lobby.arena .. "."
+		end
+	end
+	lobbyText.Text = text
+	lobbyText.Visible = text ~= ""
+end
+
+LobbyEvent.OnClientEvent:Connect(function(info)
+	if type(info) == "table" then
+		lobby = info
+		refreshLobby()
+	end
+end)
+refreshLobby()
+LobbyEvent:FireServer("hello") -- просим у сервера состояние лобби
 
 ------------------------------------------------------------------
 -- Камера всегда обычная, от персонажа. Вида сверху в игре нет.
@@ -535,9 +610,8 @@ StateEvent.OnClientEvent:Connect(function(s)
 		panelOpen = false
 	end
 	panel.Visible = (s.phase == "prep") and panelOpen and not submitted
-	startButton.Visible = (s.phase == "ended")
-	startButton.Text = "Новый матч"
-	racePanel.Visible = startButton.Visible
+	inMatch = s.phase ~= "ended"
+	refreshLobby()
 
 	local msg = s.message or ""
 	if s.phase == "prep" then

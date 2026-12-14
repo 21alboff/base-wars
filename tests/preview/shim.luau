@@ -185,7 +185,7 @@ Enum = setmetatable({}, { __index = function(_, k) return enumNode({ k }) end })
 -- Instance
 __ALL = {}
 __TERRAIN = {}
-__SIGNALS = { DescendantRemoving = true, RenderStepped = true, Heartbeat = true, OnClientEvent = true, OnServerEvent = true, Triggered = true }
+__SIGNALS = { PlayerRemoving = true, DescendantRemoving = true, RenderStepped = true, Heartbeat = true, OnClientEvent = true, OnServerEvent = true, Triggered = true }
 local PART_CLASSES = { Part = true, WedgePart = true, TrussPart = true, CornerWedgePart = true, SpawnLocation = true, Seat = true }
 local Inst = {}
 Inst.__index = function(t, k)
@@ -234,7 +234,7 @@ Inst.__newindex = function(t, k, v)
 	if k == "CFrame" then assert(isC(v), "CFrame expected for " .. tostring(props.Name)) end
 	if k == "Size" and PART_CLASSES[rawget(t, "ClassName")] then assert(isV(v), "Vector3 Size expected") end
 	if k == "Color" and PART_CLASSES[rawget(t, "ClassName")] then assert(getmetatable(v) == Col, "Color3 expected") end
-	if k == "Position" then
+	if k == "Position" and PART_CLASSES[rawget(t, "ClassName")] then
 		assert(isV(v))
 		props.CFrame = mk(v, props.CFrame and props.CFrame.r or ID)
 		return
@@ -290,6 +290,11 @@ function Inst:Create(target, _, goals) -- TweenService: в рендере тви
 		for key, value in pairs(goals or {}) do target[key] = value end
 	end }
 end
+warn = function(...) print("-- warn:", ...) end
+__FIRED = {} -- всё, что сервер отправил клиентам: { remote = имя, player = игрок или nil, data = ... }
+function Inst:FireClient(player, data) table.insert(__FIRED, { remote = self.Name, player = player, data = data }) end
+function Inst:FireAllClients(data) table.insert(__FIRED, { remote = self.Name, data = data }) end
+function Inst:GetPlayers() return table.clone(rawget(self, "__players") or {}) end
 function Inst:AddItem() end
 function Inst:Play() end
 function Inst:PivotTo() end

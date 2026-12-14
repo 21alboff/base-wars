@@ -32,6 +32,7 @@ local StateEvent = makeRemote("State") -- сервер -> клиент: сост
 local DraftEvent = makeRemote("Draft") -- клиент -> сервер: армия на ход
 local NewMatchEvent = makeRemote("NewMatch") -- клиент -> сервер: начать матч
 local FxEvent = makeRemote("Fx") -- сервер -> клиент: пачка эффектов боя за шаг симуляции
+local LobbyEvent = makeRemote("Lobby") -- клиент -> сервер: "bot" / "pvp" / "cancel" / "leave"; сервер -> клиент: состояние лобби
 local ChooseRaceEvent = makeRemote("ChooseRace") -- клиент -> сервер: выбранная раса (id из Shared.Races)
 
 ------------------------------------------------------------------
@@ -374,14 +375,9 @@ end
 
 -- Матч начинает игрок starter. Если на сервере есть второй игрок, он играет за красную базу,
 -- иначе за неё играет бот.
-local function playMatch(m, starter)
-	m.players = { starter, nil }
-	for _, p in ipairs(Players:GetPlayers()) do
-		if p ~= starter then
-			m.players[2] = p
-			break
-		end
-	end
+-- Матч между first и second. Если second нет, за красную базу играет бот.
+local function playMatch(m, first, second)
+	-- m.players уже задал runMatch: если кто-то успел выйти, его место занято ботом
 	m.drafts = {}
 	m.pending = {}
 	m.phase = "prep"
@@ -475,11 +471,91 @@ local function playMatch(m, starter)
 	end
 end
 
+------------------------------------------------------------------
+-- Лобби: очередь на арену
+------------------------------------------------------------------
+-- Арена на сервере одна. Игрок выбирает «бой с ботом» или «бой с игроком» и встаёт в очередь.
+-- Когда арена свободна, сервер берёт из очереди первую пару на бой с игроком или первого желающего на бой с ботом.
+local queue = {} -- { player = Player, mode = "bot" | "pvp" }
+local startNext -- объявлено ниже
+
+local function sideOf(m, player)
+	for side = 1, 2 do
+		if m.players and m.players[side] == player then
+			return side
+		end
+	end
+	return nil
+end
+
+local function queueIndex(player)
+	for i, q in ipairs(queue) do
+		if q.player == player then
+			return i
+		end
+	end
+	return nil
+end
+
+local function removeFromQueue(player)
+	local i = queueIndex(player)
+	if i then
+		table.remove(queue, i)
+	end
+end
+
+-- Что сейчас происходит на арене, одной строкой для лобби
+local function arenaLine()
+	local m = currentMatch
+	if not m or not m.players then
+		return nil
+	end
+	local names = {}
+	for side = 1, 2 do
+		local p = m.players[side]
+		names[side] = p and p.DisplayName or "бот"
+	end
+	return string.format("%s против %s, ход %d из %d", names[1], names[2], m.turn or 1, Config.MaxTurns)
+end
+
+-- Каждому игроку уходит его статус: в матче, в очереди или свободен
+local function sendLobby()
+	local waitingPvp = 0
+	for _, q in ipairs(queue) do
+		if q.mode == "pvp" then
+			waitingPvp += 1
+		end
+	end
+	local arena = arenaLine()
+	for _, p in ipairs(Players:GetPlayers()) do
+		local status, mode, position = "idle", nil, nil
+		if currentMatch and sideOf(currentMatch, p) then
+			status = "playing"
+		else
+			local i = queueIndex(p)
+			if i then
+				status, mode, position = "queued", queue[i].mode, i
+			end
+		end
+		LobbyEvent:FireClient(p, {
+			status = status,
+			mode = mode,
+			position = position,
+			queueSize = #queue,
+			waitingPvp = waitingPvp,
+			arena = arena,
+			online = #Players:GetPlayers(),
+		})
+	end
+end
+
 -- Обёртка: что бы ни случилось внутри матча, арена освобождается, а игроки узнают об этом
-local function runMatch(starter)
+local function runMatch(first, second)
 	local m = Sim.newMatch()
 	currentMatch = m
-	local ok, err = xpcall(playMatch, debug.traceback, m, starter)
+	m.players = { first, second }
+	sendLobby()
+	local ok, err = xpcall(playMatch, debug.traceback, m, first, second)
 	if not ok then
 		warn("Матч прерван из-за ошибки: " .. tostring(err))
 		m.aborted = true
@@ -496,19 +572,106 @@ local function runMatch(starter)
 	if currentMatch == m then
 		currentMatch = nil
 	end
+	sendLobby()
+	task.defer(startNext) -- арена свободна: запускаем следующих из очереди
+end
+
+function startNext()
+	if currentMatch then
+		return
+	end
+	-- вышедших из игры в очереди быть не должно, но проверяем
+	for i = #queue, 1, -1 do
+		if queue[i].player.Parent ~= Players then
+			table.remove(queue, i)
+		end
+	end
+	local firstPvp = nil
+	for i, q in ipairs(queue) do
+		if q.mode == "pvp" then
+			if firstPvp then
+				local a, b = queue[firstPvp].player, q.player
+				table.remove(queue, i)
+				table.remove(queue, firstPvp)
+				task.spawn(runMatch, a, b)
+				return
+			end
+			firstPvp = i
+		end
+	end
+	for i, q in ipairs(queue) do
+		if q.mode == "bot" then
+			table.remove(queue, i)
+			task.spawn(runMatch, q.player, nil)
+			return
+		end
+	end
+	sendLobby()
+end
+
+-- Игрок покидает матч (вышел из игры или нажал «Выйти из матча»): за его базу доигрывает бот.
+-- Если людей в матче не осталось, матч останавливается и арена освобождается.
+local function dropFromMatch(m, side, stillOnline)
+	local player = m.players[side]
+	m.players[side] = nil
+	local other = m.players[3 - side]
+	if not other then
+		m.aborted = true
+	elseif m.messages then
+		m.messages[3 - side] = "Соперник вышел из матча. За его базу доигрывает бот."
+		sendState(m)
+	end
+	if stillOnline and player then
+		StateEvent:FireClient(player, { phase = "ended", message = "Вы вышли из матча." })
+		local character = player.Character
+		local spawn = workspace:FindFirstChild("LobbySpawn")
+		if character and character.PrimaryPart and spawn then
+			character:PivotTo(spawn.CFrame + Vector3.new(0, 4, 0))
+		end
+	end
+	sendLobby()
 end
 
 ------------------------------------------------------------------
 -- Подключения
 ------------------------------------------------------------------
-local function sideOf(m, player)
-	for side = 1, 2 do
-		if m.players[side] == player then
-			return side
-		end
+local function enqueue(player, mode)
+	if currentMatch and sideOf(currentMatch, player) then
+		sendState(currentMatch) -- игрок уже в матче: просто напоминаем ему состояние
+		return
 	end
-	return nil
+	removeFromQueue(player)
+	table.insert(queue, { player = player, mode = mode })
+	if currentMatch then
+		sendLobby()
+	else
+		startNext()
+	end
 end
+
+local lastLobbyAt = {}
+
+LobbyEvent.OnServerEvent:Connect(function(player, action)
+	local now = os.clock()
+	if now - (lastLobbyAt[player] or 0) < 0.3 then
+		return
+	end
+	lastLobbyAt[player] = now
+	if action == "bot" or action == "pvp" then
+		enqueue(player, action)
+	elseif action == "cancel" then
+		removeFromQueue(player)
+		sendLobby()
+	elseif action == "leave" then
+		local m = currentMatch
+		local side = m and sideOf(m, player)
+		if side then
+			dropFromMatch(m, side, true)
+		end
+	elseif action == "hello" then
+		sendLobby()
+	end
+end)
 
 -- Расу можно сменить только между матчами: во время матча база и армия уже построены
 ChooseRaceEvent.OnServerEvent:Connect(function(player, race)
@@ -521,18 +684,9 @@ ChooseRaceEvent.OnServerEvent:Connect(function(player, race)
 	player:SetAttribute("Race", race)
 end)
 
+-- Старая кнопка «Новый матч»: то же, что «бой с ботом»
 NewMatchEvent.OnServerEvent:Connect(function(player)
-	local m = currentMatch
-	if m then
-		if m.players and sideOf(m, player) then
-			sendState(m) -- игрок уже в этом матче: просто напоминаем ему состояние
-		else
-			-- отдельная заметка, а не состояние матча: экран игрока не должен решить, что матч окончен
-			StateEvent:FireClient(player, { notice = "Арена занята, подождите конца матча." })
-		end
-		return
-	end
-	task.spawn(runMatch, player)
+	enqueue(player, "bot")
 end)
 
 -- Черновик от клиента не доверенный: берём только таблицу разумного размера из простых полей.
@@ -586,18 +740,20 @@ DraftEvent.OnServerEvent:Connect(function(player, draft, ready, turn)
 	end
 end)
 
--- Если игрок вышел, за его базу доигрывает бот. Если вышли оба, матч останавливается.
+-- Игрок вышел из игры: убираем его из очереди, а в матче за его базу доигрывает бот
 Players.PlayerRemoving:Connect(function(player)
 	lastDraftAt[player] = nil
+	lastLobbyAt[player] = nil
+	removeFromQueue(player)
 	local m = currentMatch
-	if not m then
-		return
-	end
-	local side = sideOf(m, player)
+	local side = m and sideOf(m, player)
 	if side then
-		m.players[side] = nil
-		if not m.players[1] and not m.players[2] then
-			m.aborted = true
-		end
+		dropFromMatch(m, side, false)
+	else
+		sendLobby()
 	end
+end)
+
+Players.PlayerAdded:Connect(function()
+	task.delay(2, sendLobby)
 end)

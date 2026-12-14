@@ -387,4 +387,126 @@ if SCENARIO == "fx" then
 	world:Destroy()
 	ambience:Destroy()
 end
+if SCENARIO == "lobby" then
+	-- Прогон серверного скрипта без Studio: очередь, бой двух игроков, выход из матча, выход из игры, следующий матч.
+	-- Время поддельное: task.wait двигает часы и выполняет действия «игроков», назначенные на этот момент.
+	local clock = 1000
+	os = setmetatable({ clock = function() return clock end }, { __index = os })
+	local actions = {}
+	local function at(delay, f)
+		table.insert(actions, { t = clock + delay, f = f })
+	end
+	local function runDue()
+		local again = true
+		while again do
+			again = false
+			for i, a in ipairs(actions) do
+				if a.t <= clock then
+					table.remove(actions, i)
+					a.f()
+					again = true
+					break
+				end
+			end
+		end
+	end
+	task.wait = function(t)
+		clock += (t or 0.03)
+		runDue()
+	end
+	task.spawn = function(f, ...)
+		return f(...)
+	end
+
+	local PlayersService = game:GetService("Players")
+	local list = {}
+	rawset(PlayersService, "__players", list)
+	local function newPlayer(name)
+		local p = Instance.new("Player")
+		p.Name = name
+		p.DisplayName = name
+		p.Parent = PlayersService
+		table.insert(list, p)
+		return p
+	end
+	local A, B, C = newPlayer("Аня"), newPlayer("Боря"), newPlayer("Вика")
+
+	require("BattleServer")
+	local remotes = game:GetService("ReplicatedStorage"):FindFirstChild("BattleRemotes")
+	local Lobby, Draft = remotes.Lobby.OnServerEvent, remotes.Draft.OnServerEvent
+
+	-- последнее сообщение игроку по событию remote, подходящее под условие
+	local function last(remote, player, pred)
+		for i = #__FIRED, 1, -1 do
+			local f = __FIRED[i]
+			if f.remote == remote and f.player == player and (not pred or pred(f.data)) then
+				return f.data
+			end
+		end
+		return nil
+	end
+	local function count(remote, player, pred)
+		local n = 0
+		for _, f in ipairs(__FIRED) do
+			if f.remote == remote and f.player == player and (not pred or pred(f.data)) then
+				n += 1
+			end
+		end
+		return n
+	end
+	local checks = {}
+	local function check(name, ok)
+		table.insert(checks, (ok and "да " or "НЕТ ") .. name)
+		assert(ok, "лобби: " .. name)
+	end
+
+	clock += 1
+	Lobby:__fire(A, "pvp")
+	check("Аня одна в очереди на бой с игроком", last("Lobby", A).status == "queued" and last("Lobby", A).mode == "pvp")
+	check("матч без второго игрока не начался", last("State", A) == nil)
+	clock += 1
+	Lobby:__fire(A, "cancel")
+	check("отмена поиска возвращает в лобби", last("Lobby", A).status == "idle")
+	clock += 1
+	Lobby:__fire(A, "pvp")
+
+	-- дальше всё происходит внутри матча, который запустит нажатие Бори
+	at(20, function()
+		check("Аня и Боря в одном матче", last("Lobby", A).status == "playing" and last("Lobby", B).status == "playing")
+		check("Аня играет не с ботом", last("State", A).vsBot == false)
+		Lobby:__fire(C, "bot")
+		local c = last("Lobby", C)
+		check("Вика в очереди, арена занята", c.status == "queued" and c.position == 1 and c.arena ~= nil)
+		check("Вике матч не начали", last("State", C) == nil)
+		-- Аня собирает армию и подтверждает
+		Draft:__fire(A, { { class = "Spear", rank = 1, lane = 2 }, { class = "Archer", rank = 1, lane = 2 } }, true, 1)
+		check("сервер принял армию Ани", last("State", A).ready == true)
+	end)
+	at(40, function()
+		Lobby:__fire(B, "leave")
+		check("Боре пришёл конец матча", last("State", B).phase == "ended")
+		check("Ане сказали, что соперник вышел", string.find(last("State", A).message or "", "вышел") ~= nil and last("State", A).vsBot == true)
+		check("Боря снова в лобби", last("Lobby", B).status == "idle")
+	end)
+	at(200, function()
+		check("матч Ани продолжается против бота", last("Lobby", A).status == "playing")
+		-- Аня выходит из игры
+		table.remove(list, table.find(list, A))
+		A.Parent = nil
+		PlayersService.PlayerRemoving:__fire(A)
+	end)
+	Lobby:__fire(B, "pvp")
+	-- сюда управление возвращается, когда доиграны оба матча: Ани с Борей (прерван) и Вики с ботом
+	local cEnd = last("State", C, function(d) return d.phase == "ended" end)
+	check("после ухода Ани арена освободилась и Вика сыграла с ботом", cEnd ~= nil and cEnd.result ~= nil)
+	check("Вика играла против бота", last("State", C).vsBot == true)
+	check("в конце арена свободна", last("Lobby", C).status == "idle" and last("Lobby", C).arena == nil)
+	check("эффекты боя уходили клиентам", count("Fx", nil) > 0)
+	for _, line in ipairs(checks) do
+		print("-- лобби: " .. line)
+	end
+	print(string.format("-- лобби: проверок %d, сообщений клиентам %d, игровое время %.0f с", #checks, #__FIRED, clock - 1000))
+	workspace = Instance.new("Workspace") -- рисовать нечего
+	return
+end
 __DUMP()

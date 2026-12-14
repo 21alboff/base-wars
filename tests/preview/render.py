@@ -18,6 +18,7 @@ MODULES = {
     "UnitAnimator": "src/shared/UnitAnimator.lua",
     "BattleFX": "src/client/BattleFX.client.lua",
     "Ambience": "src/client/Ambience.client.lua",
+    "BattleServer": "src/server/BattleServer.server.lua",
     "TableFigures": "src/client/TableFigures.lua",
     "Visuals": "src/server/Visuals/init.lua",
 }
@@ -61,6 +62,10 @@ TERRAIN_COLORS = {
 def load(scenario):
     b = bundle(scenario)
     res = subprocess.run([LUAU, b], capture_output=True, text=True, cwd=os.path.dirname(b))
+    if res.returncode == 0 and not VIEWS.get(scenario.partition("@")[0]):
+        # сценарий-проверка без картинки (например, lobby): печатаем его отчёт и выходим
+        sys.stdout.write("".join(l + "\n" for l in res.stdout.splitlines() if l.startswith("-- ")))
+        raise SystemExit(0)
     if res.returncode != 0 or "|" not in res.stdout:
         sys.stderr.write(res.stdout[-3000:] + res.stderr[-3000:])
         raise SystemExit("сборка сцены не удалась")
@@ -274,6 +279,7 @@ VIEWS = {
                   ("camp", (-132, 38, 78), (-108, 20, 52)), ("circle", (-80, 36, -94), (-58, 22, -70)), ("ruin", (58, 64, -112), (56, 16, -80)),
                   ("field", (80, 56, 104), (78, 14, 70))],
     "table": [("player", (-255.5, 53.6, 0), (-246.7, 48.6, 0)), ("close", (-250.5, 51.4, 2.6), (-246.2, 48.9, -0.6))],
+    "lobby": [],
     "nature": [("forest", (0, 14, 40), (0, 6, 0)), ("props", (0, 10, 24), (0, 2, 0))],
 }
 
