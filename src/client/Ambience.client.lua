@@ -18,7 +18,17 @@ local rng = Random.new(31)
 ------------------------------------------------------------------
 -- Вращение мельниц: модели "Spinner" с осью Hub, сервер задаёт скорость атрибутом SpinSpeed
 ------------------------------------------------------------------
-local spinners = {} -- [model] = { hub, base, speed, angle }
+local spinners = {} -- [model] = { base, speed, angle, parts = { { part, offset } } }
+local SPIN_DISTANCE = A.SpinDistance or 420 -- дальше этого расстояния от камеры мельницы стоят
+
+-- Запоминает, где каждая деталь стоит относительно оси. Детали могут доехать с сервера не сразу,
+-- поэтому новые добавляются по мере появления (по своему положению на сервере, до вращения).
+local function addSpinnerPart(s, d)
+	if d:IsA("BasePart") and d.Name ~= "Hub" and not s.known[d] then
+		s.known[d] = true
+		table.insert(s.parts, { part = d, offset = s.base:ToObjectSpace(d.CFrame) })
+	end
+end
 
 local function trackSpinner(model)
 	if spinners[model] or not model:IsA("Model") or model.Name ~= "Spinner" then
@@ -26,8 +36,15 @@ local function trackSpinner(model)
 	end
 	task.spawn(function()
 		local hub = model:WaitForChild("Hub", 10)
-		if hub and hub:IsA("BasePart") then
-			spinners[model] = { hub = hub, base = hub.CFrame, speed = model:GetAttribute("SpinSpeed") or 0.5, angle = rng:NextNumber(0, 6) }
+		if hub and hub:IsA("BasePart") and not spinners[model] then
+			local s = { base = hub.CFrame, speed = model:GetAttribute("SpinSpeed") or 0.5, angle = 0, parts = {}, known = {} }
+			spinners[model] = s
+			for _, d in ipairs(model:GetDescendants()) do
+				addSpinnerPart(s, d)
+			end
+			model.DescendantAdded:Connect(function(d)
+				addSpinnerPart(s, d)
+			end)
 		end
 	end)
 end
@@ -153,9 +170,16 @@ end
 
 RunService.RenderStepped:Connect(function(dt)
 	local now = os.clock()
+	local cam = workspace.CurrentCamera
+	local camPos = cam and cam.CFrame.Position or Vector3.zero
 	for _, s in pairs(spinners) do
 		s.angle += s.speed * dt
-		s.hub.CFrame = s.base * CFrame.Angles(0, 0, s.angle)
+		if (s.base.Position - camPos).Magnitude < SPIN_DISTANCE then
+			local turn = s.base * CFrame.Angles(0, 0, s.angle)
+			for _, e in ipairs(s.parts) do
+				e.part.CFrame = turn * e.offset
+			end
+		end
 	end
 	updateBirds(dt, now)
 	updateLeaves(dt, now)

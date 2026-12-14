@@ -20,19 +20,21 @@ Config.Graphics = {
 }
 
 -- Звуки боя. Здесь только файлы, которые идут вместе с клиентом Roblox, чужих ассетов нет.
--- Чтобы заменить звук, впишите сюда свой "rbxassetid://номер". Пустая строка выключает звук.
+-- У каждого звука список вариантов: клиент берёт первый, который загрузился (в разных версиях клиента
+-- файлы лежат с разными расширениями). Чтобы поставить свой звук, впишите первым "rbxassetid://номер".
+-- Пустой список выключает звук.
 Config.Sounds = {
 	Enabled = true,
 	Volume = 0.5,
-	Melee = "rbxasset://sounds/swordslash.wav",
-	Charge = "rbxasset://sounds/swordlunge.wav",
-	Bow = "rbxasset://sounds/Rubber band sling shot.wav",
-	Catapult = "rbxasset://sounds/Rocket shot.wav",
-	Impact = "rbxasset://sounds/collide.wav",
-	Collapse = "rbxasset://sounds/impact_explosion_03.mp3",
-	Gate = "rbxasset://sounds/impact_explosion_03.mp3",
-	Death = "rbxasset://sounds/splat.wav",
-	Victory = "rbxasset://sounds/victory.wav",
+	Melee = { "rbxasset://sounds/swordslash.wav", "rbxasset://sounds/swordslash.mp3" },
+	Charge = { "rbxasset://sounds/swordlunge.wav", "rbxasset://sounds/swordlunge.mp3" },
+	Bow = { "rbxasset://sounds/Rubber band sling shot.wav", "rbxasset://sounds/Rubber band sling shot.mp3", "rbxasset://sounds/snap.mp3" },
+	Catapult = { "rbxasset://sounds/Rocket shot.wav", "rbxasset://sounds/swoosh.wav", "rbxasset://sounds/swoosh.mp3" },
+	Impact = { "rbxasset://sounds/collide.wav", "rbxasset://sounds/collide.mp3" },
+	Collapse = { "rbxasset://sounds/impact_explosion_03.mp3", "rbxasset://sounds/collide.wav", "rbxasset://sounds/collide.mp3" },
+	Gate = { "rbxasset://sounds/impact_explosion_03.mp3", "rbxasset://sounds/collide.wav", "rbxasset://sounds/collide.mp3" },
+	Death = { "rbxasset://sounds/splat.wav", "rbxasset://sounds/splat.mp3" },
+	Victory = { "rbxasset://sounds/victory.wav", "rbxasset://sounds/victory.mp3" },
 }
 
 Config.LaneSlots = 4 -- не больше стольких юнитов на одну линию: всю армию в одни ворота не бросить
