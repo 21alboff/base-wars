@@ -13,6 +13,22 @@ local function check(ok, text)
 	end
 end
 
+-- 0. Привратная башня знает свой тип и направление уже в момент появления (графика строит её в onSpawn)
+do
+	local m = Sim.newMatch()
+	local gates, good = 0, 0
+	m.onSpawn = function(e)
+		if e.kind == "building" and e.name == Config.Buildings.GateTower.name then
+			gates += 1
+			if e.isGateTower and e.nx and e.nz then
+				good += 1
+			end
+		end
+	end
+	Sim.buildBases(m)
+	check(gates == 12 and good == 12, string.format("привратные башни с направлением при появлении: %d из %d", good, gates))
+end
+
 -- 1. Двойной снос
 do
 	local m = Sim.newMatch()

@@ -774,14 +774,19 @@ DraftEvent.OnServerEvent:Connect(function(player, draft, ready, turn)
 	if not side or m.drafts[side] then
 		return
 	end
-	if turn ~= nil and turn ~= m.turn then
-		return -- опоздавший запрос с прошлого хода
+	if turn ~= m.turn then
+		return -- опоздавший запрос с прошлого хода или запрос без номера хода
 	end
-	local now = os.clock()
-	if now - (lastDraftAt[player] or 0) < 0.08 then
-		return
+	-- Частоту ограничиваем только у автосохранений. Подтверждение «В бой!» одно на ход
+	-- (после него m.drafts[side] закрывает приём), и терять его нельзя: иначе клиент считает
+	-- армию отправленной, а сервер ждёт таймера и берёт прошлый черновик.
+	if ready ~= true then
+		local now = os.clock()
+		if now - (lastDraftAt[player] or 0) < 0.08 then
+			return
+		end
+		lastDraftAt[player] = now
 	end
-	lastDraftAt[player] = now
 	local clean = cleanDraft(draft)
 	if not clean then
 		return

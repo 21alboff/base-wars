@@ -488,8 +488,13 @@ if SCENARIO == "lobby" then
 		check("Вика в очереди, арена занята", c.status == "queued" and c.position == 1 and c.arena ~= nil)
 		check("Вике матч не начали", last("State", C) == nil)
 		-- Аня собирает армию и подтверждает
+		-- автосохранение и сразу «В бой!» в тот же миг: подтверждение не должно теряться из-за ограничения частоты
+		Draft:__fire(A, { { class = "Spear", rank = 1, lane = 2 } }, false, 1)
 		Draft:__fire(A, { { class = "Spear", rank = 1, lane = 2 }, { class = "Archer", rank = 1, lane = 2 } }, true, 1)
-		check("сервер принял армию Ани", last("State", A).ready == true)
+		check("сервер принял армию Ани сразу после автосохранения", last("State", A).ready == true)
+		-- запрос без номера хода сервер не принимает
+		Draft:__fire(B, { { class = "Spear", rank = 1, lane = 1 } }, true)
+		check("армия Бори без номера хода не принята", last("State", B).ready ~= true)
 	end)
 	at(40, function()
 		Lobby:__fire(B, "leave")

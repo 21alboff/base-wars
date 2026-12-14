@@ -149,6 +149,7 @@ local selectedLane = 2
 local lastPrepTurn = -1
 local panelOpen = false -- панель открыта у стола
 local submitted = false -- армия на этот ход уже отправлена
+local submittedAt = 0 -- когда нажали «В бой!»: если сервер так и не подтвердил, панель вернётся
 local laneButtons = {}
 
 local function spentGold()
@@ -182,10 +183,20 @@ local applyRoofBarrier -- объявлено ниже, в разделе про 
 
 -- Сервер получает черновик при каждой правке: если время выйдет раньше, чем нажата «В бой!»,
 -- в бой пойдёт то, что уже собрано.
+-- Быстрые правки подряд склеиваются в одну отправку последнего состояния: сервер отбрасывает
+-- автосохранения чаще 80 мс, и без склейки последняя покупка могла бы потеряться.
+local pendingQueued = false
 local function sendPending()
-	if state and state.phase == "prep" and not submitted then
-		DraftEvent:FireServer(draft, false, state.turn)
+	if pendingQueued then
+		return
 	end
+	pendingQueued = true
+	task.delay(0.12, function()
+		pendingQueued = false
+		if state and state.phase == "prep" and not submitted then
+			DraftEvent:FireServer(draft, false, state.turn)
+		end
+	end)
 end
 
 local function canBuy(rankIndex)
@@ -352,6 +363,7 @@ end
 button(panel, "В бой!", UDim2.fromOffset(200, 36), UDim2.new(1, -208, 1, -44), Color3.fromRGB(200, 60, 50), function()
 	DraftEvent:FireServer(draft, true, state and state.turn)
 	submitted = true
+	submittedAt = os.clock()
 	panelOpen = false
 	panel.Visible = false
 	messageText.Text = "Армия готова. Крыша открыта, можно спускаться. Ждём соперника..."
@@ -601,6 +613,10 @@ StateEvent.OnClientEvent:Connect(function(s)
 	end
 	if s.phase == "ended" then
 		lastPrepTurn = -1
+	end
+	-- Сервер не подтвердил армию (запрос потерялся или отклонён): возвращаем возможность отправить ещё раз
+	if s.phase == "prep" and submitted and s.ready == false and os.clock() - submittedAt > 1.5 then
+		submitted = false
 	end
 
 	forceCharacterCamera()
