@@ -489,15 +489,30 @@ if SCENARIO == "lobby" then
 		check("Вике матч не начали", last("State", C) == nil)
 		-- Аня собирает армию и подтверждает
 		-- автосохранение и сразу «В бой!» в тот же миг: подтверждение не должно теряться из-за ограничения частоты
-		Draft:__fire(A, { { class = "Spear", rank = 1, lane = 2 } }, false, 1)
-		Draft:__fire(A, { { class = "Spear", rank = 1, lane = 2 }, { class = "Archer", rank = 1, lane = 2 } }, true, 1)
+		local id = last("State", A).matchId
+		check("в состоянии есть номер матча", type(id) == "number")
+		-- армия с номером чужого матча не принимается
+		Draft:__fire(A, { { class = "Spear", rank = 1, lane = 2 } }, true, 1, id + 1)
+		check("армия с чужим номером матча не принята", last("State", A).ready ~= true)
+		Draft:__fire(A, { { class = "Spear", rank = 1, lane = 2 } }, false, 1, id)
+		Draft:__fire(A, { { class = "Spear", rank = 1, lane = 2 }, { class = "Archer", rank = 1, lane = 2 } }, true, 1, id)
 		check("сервер принял армию Ани сразу после автосохранения", last("State", A).ready == true)
 		-- запрос без номера хода сервер не принимает
 		Draft:__fire(B, { { class = "Spear", rank = 1, lane = 1 } }, true)
 		check("армия Бори без номера хода не принята", last("State", B).ready ~= true)
 	end)
 	at(40, function()
-		Lobby:__fire(B, "leave")
+		Lobby:__fire(B, "leave", last("State", B).matchId - 1)
+		check("выход с номером прошлого матча не сработал", last("State", B).phase ~= "ended")
+		clock += 1
+		local before = #__FIRED
+		Lobby:__fire(C, "hello")
+		check("на hello сервер ответил только отправителю", #__FIRED == before + 1 and __FIRED[#__FIRED].player == C)
+		clock += 1
+		Lobby:__fire(C, "bot")
+		check("повтор заявки не меняет место Вики в очереди", last("Lobby", C).position == 1 and #__FIRED == before + 2)
+		clock += 1
+		Lobby:__fire(B, "leave", last("State", B).matchId)
 		check("Боре пришёл конец матча", last("State", B).phase == "ended")
 		check("Ане сказали, что соперник вышел", string.find(last("State", A).message or "", "вышел") ~= nil and last("State", A).vsBot == true)
 		check("Боря снова в лобби", last("Lobby", B).status == "idle")

@@ -42,7 +42,8 @@ local Geo = Visuals.Geo
 local SIDE_COLORS = Visuals.TeamColors
 local SIM_DT = 0.1
 local MOVE_TWEEN = TweenInfo.new(SIM_DT, Enum.EasingStyle.Linear)
-local GATE_TWEEN = TweenInfo.new(3.5, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut)
+-- Правила пускают в ворота сразу после падения башен, поэтому решётка уходит быстро: проём виден почти сразу
+local GATE_TWEEN = TweenInfo.new(1.0, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 
 local arena = nil -- всё, что живёт один матч: постройки боя, створки ворот, юниты
 local gates = { {}, {} }
@@ -278,7 +279,11 @@ local function syncVisuals(m)
 	for _, u in ipairs(m.units) do
 		if u.hp > 0 and u.part then
 			-- Плавно доводим модель до новой точки за один шаг симуляции
-			TweenService:Create(u.part, MOVE_TWEEN, { CFrame = partCFrame(u) }):Play()
+			local cf = partCFrame(u)
+			if cf ~= u.shownCF then -- стоящему юниту твин не нужен
+				u.shownCF = cf
+				TweenService:Create(u.part, MOVE_TWEEN, { CFrame = cf }):Play()
+			end
 		end
 	end
 	for _, list in ipairs({ m.units, m.buildings }) do
@@ -322,6 +327,7 @@ local function sendState(m)
 			end
 			StateEvent:FireClient(player, {
 				phase = m.phase,
+				matchId = m.id,
 				side = side,
 				myRace = m.races[side],
 				enemyRace = m.races[enemy],
@@ -457,6 +463,17 @@ local function playMatch(m, first, second)
 		end
 		task.wait(0.2)
 	end
+	-- Кто остался гулять у замков после прошлого матча, уходит на площадку лобби:
+	-- при смене расы замок перестраивается, и пол под ним на миг исчезает.
+	local lobbySpawn = workspace:FindFirstChild("LobbySpawn")
+	for _, p in ipairs(Players:GetPlayers()) do
+		local character = p.Character
+		local rootPart = character and character.PrimaryPart
+		if lobbySpawn and rootPart and m.players[1] ~= p and m.players[2] ~= p
+			and math.abs(math.abs(rootPart.Position.X) - Config.Map.CitadelX) < Config.Map.CastleRadius + 20 then
+			character:PivotTo(lobbySpawn.CFrame + Vector3.new(0, 4, 0))
+		end
+	end
 	Visuals.setRaces(m.races[1], m.races[2]) -- замки перестраиваются, только если раса сменилась
 	resetArena()
 	Sim.buildBases(m)
@@ -572,7 +589,7 @@ local function arenaLine()
 end
 
 -- Каждому игроку уходит его статус: в матче, в очереди или свободен
-local function sendLobby()
+local function sendLobby(only)
 	local waitingPvp = 0
 	for _, q in ipairs(queue) do
 		if q.mode == "pvp" then
@@ -580,7 +597,7 @@ local function sendLobby()
 		end
 	end
 	local arena = arenaLine()
-	for _, p in ipairs(Players:GetPlayers()) do
+	for _, p in ipairs(only and { only } or Players:GetPlayers()) do
 		local status, mode, position = "idle", nil, nil
 		if currentMatch and sideOf(currentMatch, p) then
 			status = "playing"
@@ -603,8 +620,11 @@ local function sendLobby()
 end
 
 -- Обёртка: что бы ни случилось внутри матча, арена освобождается, а игроки узнают об этом
+local matchCounter = 0
 local function runMatch(first, second)
 	local m = Sim.newMatch()
+	matchCounter += 1
+	m.id = matchCounter -- клиент возвращает его с каждым действием: действие из прошлого матча не заденет новый
 	currentMatch = m
 	m.players = { first, second }
 	sendLobby()
@@ -639,25 +659,32 @@ function startNext()
 			table.remove(queue, i)
 		end
 	end
-	local firstPvp = nil
+	-- Арену получает тот, кто раньше встал в очередь: заявка на бота или пара на бой с игроком
+	-- (пара считается по месту её первого участника).
+	local firstPvp, secondPvp, firstBot = nil, nil, nil
 	for i, q in ipairs(queue) do
 		if q.mode == "pvp" then
-			if firstPvp then
-				local a, b = queue[firstPvp].player, q.player
-				table.remove(queue, i)
-				table.remove(queue, firstPvp)
-				task.spawn(runMatch, a, b)
-				return
+			if not firstPvp then
+				firstPvp = i
+			elseif not secondPvp then
+				secondPvp = i
 			end
-			firstPvp = i
+		elseif q.mode == "bot" and not firstBot then
+			firstBot = i
 		end
 	end
-	for i, q in ipairs(queue) do
-		if q.mode == "bot" then
-			table.remove(queue, i)
-			task.spawn(runMatch, q.player, nil)
-			return
-		end
+	if secondPvp and (not firstBot or firstPvp < firstBot) then
+		local a, b = queue[firstPvp].player, queue[secondPvp].player
+		table.remove(queue, secondPvp)
+		table.remove(queue, firstPvp)
+		task.spawn(runMatch, a, b)
+		return
+	end
+	if firstBot then
+		local p = queue[firstBot].player
+		table.remove(queue, firstBot)
+		task.spawn(runMatch, p, nil)
+		return
 	end
 	sendLobby()
 end
@@ -693,6 +720,11 @@ local function enqueue(player, mode)
 		sendState(currentMatch) -- игрок уже в матче: просто напоминаем ему состояние
 		return
 	end
+	local at = queueIndex(player)
+	if at and queue[at].mode == mode then
+		sendLobby(player) -- повтор той же заявки место в очереди не меняет
+		return
+	end
 	removeFromQueue(player)
 	table.insert(queue, { player = player, mode = mode })
 	if currentMatch then
@@ -704,12 +736,19 @@ end
 
 local lastLobbyAt = {}
 
-LobbyEvent.OnServerEvent:Connect(function(player, action)
+local function lobbyTooOften(player)
 	local now = os.clock()
 	if now - (lastLobbyAt[player] or 0) < 0.3 then
-		return
+		return true
 	end
 	lastLobbyAt[player] = now
+	return false
+end
+
+LobbyEvent.OnServerEvent:Connect(function(player, action, matchId)
+	if lobbyTooOften(player) then
+		return
+	end
 	if action == "bot" or action == "pvp" then
 		enqueue(player, action)
 	elseif action == "cancel" then
@@ -718,19 +757,25 @@ LobbyEvent.OnServerEvent:Connect(function(player, action)
 	elseif action == "leave" then
 		local m = currentMatch
 		local side = m and sideOf(m, player)
-		if side then
+		if side and matchId == m.id then -- выход из прошлого матча не должен задеть новый
 			dropFromMatch(m, side, true)
 		end
 	elseif action == "hello" then
-		sendLobby()
+		sendLobby(player)
 	end
 end)
 
 -- Расу можно сменить только между матчами: во время матча база и армия уже построены
+local lastRaceAt = {}
 ChooseRaceEvent.OnServerEvent:Connect(function(player, race)
 	if not Races.isValid(race) then
 		return
 	end
+	local now = os.clock()
+	if player:GetAttribute("Race") ~= race and now - (lastRaceAt[player] or 0) < 0.1 then
+		return
+	end
+	lastRaceAt[player] = now
 	if currentMatch and (currentMatch.players[1] == player or currentMatch.players[2] == player) then
 		return
 	end
@@ -739,6 +784,9 @@ end)
 
 -- Старая кнопка «Новый матч»: то же, что «бой с ботом»
 NewMatchEvent.OnServerEvent:Connect(function(player)
+	if lobbyTooOften(player) then
+		return
+	end
 	enqueue(player, "bot")
 end)
 
@@ -765,7 +813,7 @@ end
 local lastDraftAt = {} -- защита от слишком частых запросов
 
 -- Клиент шлёт черновик при каждом изменении (ready = false) и по кнопке «В бой!» (ready = true).
-DraftEvent.OnServerEvent:Connect(function(player, draft, ready, turn)
+DraftEvent.OnServerEvent:Connect(function(player, draft, ready, turn, matchId)
 	local m = currentMatch
 	if not m or m.phase ~= "prep" or os.clock() > (m.deadline or 0) then
 		return
@@ -774,8 +822,8 @@ DraftEvent.OnServerEvent:Connect(function(player, draft, ready, turn)
 	if not side or m.drafts[side] then
 		return
 	end
-	if turn ~= m.turn then
-		return -- опоздавший запрос с прошлого хода или запрос без номера хода
+	if turn ~= m.turn or matchId ~= m.id then
+		return -- опоздавший запрос с прошлого хода или матча, либо запрос без номера хода
 	end
 	-- Частоту ограничиваем только у автосохранений. Подтверждение «В бой!» одно на ход
 	-- (после него m.drafts[side] закрывает приём), и терять его нельзя: иначе клиент считает
@@ -802,6 +850,7 @@ end)
 Players.PlayerRemoving:Connect(function(player)
 	lastDraftAt[player] = nil
 	lastLobbyAt[player] = nil
+	lastRaceAt[player] = nil
 	removeFromQueue(player)
 	local m = currentMatch
 	local side = m and sideOf(m, player)

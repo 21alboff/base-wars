@@ -194,7 +194,7 @@ local function sendPending()
 	task.delay(0.12, function()
 		pendingQueued = false
 		if state and state.phase == "prep" and not submitted then
-			DraftEvent:FireServer(draft, false, state.turn)
+			DraftEvent:FireServer(draft, false, state.turn, state.matchId)
 		end
 	end)
 end
@@ -361,7 +361,7 @@ for i, name in ipairs(Config.LaneNames) do
 end
 
 button(panel, "В бой!", UDim2.fromOffset(200, 36), UDim2.new(1, -208, 1, -44), Color3.fromRGB(200, 60, 50), function()
-	DraftEvent:FireServer(draft, true, state and state.turn)
+	DraftEvent:FireServer(draft, true, state and state.turn, state and state.matchId)
 	submitted = true
 	submittedAt = os.clock()
 	panelOpen = false
@@ -469,7 +469,7 @@ leaveButton = button(gui, "Выйти из матча", UDim2.fromOffset(150, 30
 	if os.clock() - leaveArmed < 4 then
 		leaveArmed = 0
 		leaveButton.Text = "Выйти из матча"
-		LobbyEvent:FireServer("leave")
+		LobbyEvent:FireServer("leave", state and state.matchId)
 	else
 		leaveArmed = os.clock()
 		leaveButton.Text = "Точно выйти?"
@@ -483,10 +483,21 @@ end)
 leaveButton.TextSize = 13
 leaveButton.Visible = false
 
+local pvpSince = nil -- с какого момента ищем соперника
+local BOT_OFFER_AFTER = 30 -- через сколько секунд поиска предложить бой с ботом
+
 local function refreshLobby()
 	local queued = lobby.status == "queued"
 	local free = not inMatch and not queued
-	startButton.Visible = free
+	local searching = queued and not inMatch and lobby.mode == "pvp" and (lobby.waitingPvp or 0) < 2
+	if not searching then
+		pvpSince = nil
+	elseif not pvpSince then
+		pvpSince = os.clock()
+	end
+	local offerBot = searching and os.clock() - pvpSince >= BOT_OFFER_AFTER
+	startButton.Visible = free or offerBot
+	cancelButton.Position = offerBot and UDim2.new(0.5, 10, 0.5, -22) or UDim2.new(0.5, -110, 0.5, -22)
 	pvpButton.Visible = free
 	racePanel.Visible = free
 	cancelButton.Visible = queued and not inMatch
@@ -495,7 +506,10 @@ local function refreshLobby()
 	if not inMatch then
 		if queued then
 			if lobby.mode == "pvp" and (lobby.waitingPvp or 0) < 2 then
-				text = "Ищем соперника. Как только второй игрок нажмёт «Бой с игроком», матч начнётся."
+				text = "Ищем соперника на этом сервере. Как только второй игрок нажмёт «Бой с игроком», матч начнётся."
+				if offerBot then
+					text = "Соперник пока не найден. Можно сыграть с ботом или продолжить поиск."
+				end
 			else
 				text = string.format("Вы в очереди, место %d. Матч начнётся, когда арена освободится.", lobby.position or 1)
 			end
@@ -644,7 +658,14 @@ StateEvent.OnClientEvent:Connect(function(s)
 	refreshAll()
 end)
 
+local botOffered = false
 RunService.Heartbeat:Connect(function(dt)
+	-- предложение боя с ботом появляется само, когда поиск затянулся
+	local due = pvpSince ~= nil and os.clock() - pvpSince >= BOT_OFFER_AFTER
+	if due ~= botOffered then
+		botOffered = due
+		refreshLobby()
+	end
 	if not state or not state.turn then
 		return
 	end

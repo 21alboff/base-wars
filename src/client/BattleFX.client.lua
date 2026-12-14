@@ -461,7 +461,8 @@ local function launch(e)
 		p1 = p1,
 		p2 = p2,
 		t = 0,
-		dur = e.heavy and math.clamp(dist / 70, 0.3, 0.95) or math.clamp(dist / 110, 0.14, 0.5),
+		-- урон на сервере наносится в момент выстрела, поэтому полёт короткий: иначе цель падает раньше прилёта
+		dur = e.heavy and math.clamp(dist / 160, 0.2, 0.35) or math.clamp(dist / 220, 0.1, 0.28),
 		arc = dist * (e.heavy and 0.2 or 0.07),
 		heavy = e.heavy,
 		target = e.target,
@@ -592,6 +593,20 @@ end
 function handlers.die(e, now)
 	local st = e.unit and units[e.unit]
 	if not st or st.dieT then
+		return
+	end
+	-- если в юнита ещё летит снаряд, падение начинается с его прилётом
+	local wait = 0
+	for _, s in ipairs(shots) do
+		if s.target == e.unit then
+			wait = math.max(wait, s.dur - s.t)
+		end
+	end
+	if wait > 0.03 and not e.delayed then
+		e.delayed = true
+		task.delay(wait, function()
+			handlers.die(e, os.clock())
+		end)
 		return
 	end
 	st.dieT = now
