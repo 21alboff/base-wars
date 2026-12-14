@@ -269,8 +269,8 @@ if SCENARIO == "hd" then
 	piece(barr, "walls", Vector3.new(24, 9, 32), Vector3.new(0, 14.5, 0), Color3.fromRGB(230, 224, 210))
 	piece(barr, "roof", Vector3.new(28, 6, 36), Vector3.new(0, 22, 0), Color3.fromRGB(120, 62, 44))
 	piece(barr, "door", Vector3.new(1, 7, 5), Vector3.new(13.2, 3.5, 0), Color3.fromRGB(84, 58, 36)) -- дверь на +X: Yaw 90 разворачивает её вперёд
-	piece(barr, "windows", Vector3.new(4, 3, 1), Vector3.new(0, 5, 17.2), Color3.fromRGB(160, 200, 230)) -- окно сбоку
-	piece(barr, "windows", Vector3.new(1, 3, 4), Vector3.new(-13.2, 5, 8), Color3.fromRGB(160, 200, 230)) -- окно сзади
+	piece(barr, "windows", Vector3.new(1, 1, 1), Vector3.new(0, 1, 17.2), Color3.fromRGB(160, 200, 230)) -- мелочь, не окно
+	
 	barr.Parent = store
 	-- мебель казармы: две койки, стол и стойка с копьями; опора — центр пола
 	local inter = Instance.new("Model")

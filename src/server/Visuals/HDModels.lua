@@ -283,7 +283,7 @@ function HDModels.room(model, origin, template, shell, parts, lo, hi)
 	local inset = tonumber(shell:GetAttribute("Room")) or Interior.Inset
 	local cx, cz = (lo.X + hi.X) / 2, (lo.Z + hi.Z) / 2
 	local sw, sd = (hi.X - lo.X) * inset, (hi.Z - lo.Z) * inset
-	local H = math.max(8, (hi.Y - lo.Y) * (tonumber(shell:GetAttribute("RoomHeight")) or 0.5))
+	local H = math.clamp((hi.Y - lo.Y) * (tonumber(shell:GetAttribute("RoomHeight")) or 0.5), 8, 14)
 
 	-- части оболочки по ролям
 	local doors, windows = {}, {}
@@ -291,7 +291,8 @@ function HDModels.room(model, origin, template, shell, parts, lo, hi)
 		local r = roleOf(p.Name)
 		if r == "door" then
 			table.insert(doors, p)
-		elseif r == "window" then
+		elseif r == "window" and math.max(p.Size.X, p.Size.Z) >= 3 and p.Size.Y >= 2 then
+			-- мелочь, которую генератор назвал окном (бывает ящик у входа), окном не считаем
 			table.insert(windows, p)
 			p.Transparency = math.max(p.Transparency, 0.45)
 			p.CastShadow = false
@@ -347,6 +348,21 @@ function HDModels.room(model, origin, template, shell, parts, lo, hi)
 	end
 	for _, p in ipairs(windows) do
 		addHole({ p }, p, true)
+	end
+	-- генератор обычно рисует окна на стенах, а не вырезает их: тогда прорезаем свои окна в боковых и задней
+	-- стенах комнаты. Изнутри (оболочка спрятана) через них видно двор, снаружи видны окна оболочки.
+	if #windows == 0 then
+		local wy0, wy1 = 3.2, math.min(H - 1.5, 7.2)
+		local function row(list, L)
+			local n = math.max(1, math.floor(L / 9))
+			for i = 1, n do
+				local u = -L / 2 + L * (i - 0.5) / n
+				table.insert(list, { u - 1.4, u + 1.4, wy0, wy1 })
+			end
+		end
+		row(holes.left, D)
+		row(holes.right, D)
+		row(holes.back, W)
 	end
 	-- дверной проём: под дверью оболочки, а если её нет — по центру фасада
 	local dw, dh = math.max(4.4, W * 0.3), math.min(H - 1, math.max(7.5, H * 0.6))
