@@ -404,6 +404,29 @@ function HDModels.room(model, origin, template, shell, parts, lo, hi)
 			depth = math.clamp(f[4] or 0, 0, 6)
 		end
 	end
+	-- стекло в окнах: невидимое, но твёрдое, чтобы через окно можно было смотреть, но не пролезть
+	local function glassRow(list, alongX, c, L)
+		for _, h in ipairs(list) do
+			local u0, u1 = math.clamp(h[1], -L / 2, L / 2), math.clamp(h[2], -L / 2, L / 2)
+			local y0, y1 = math.max(0, h[3]), math.min(H, h[4])
+			if u1 - u0 > 0.05 and y1 - y0 > 0.05 then
+				local g
+				if alongX then
+					g = k.box(u1 - u0, y1 - y0, 0.2, (u0 + u1) / 2, (y0 + y1) / 2, c, C.plaster, Mat.Plaster)
+				else
+					g = k.box(0.2, y1 - y0, u1 - u0, c, (y0 + y1) / 2, (u0 + u1) / 2, C.plaster, Mat.Plaster)
+				end
+				Kit.solid(g).Name = "Glass"
+				g.Transparency = 1
+				g.CastShadow = false
+			end
+		end
+	end
+	glassRow(holes.front, true, -D / 2 + t / 2, W)
+	glassRow(holes.back, true, D / 2 - t / 2, W)
+	glassRow(holes.left, false, -W / 2 + t / 2, D)
+	glassRow(holes.right, false, W / 2 - t / 2, D)
+
 	table.insert(holes.front, { du0, du1, 0, dy1 })
 
 	wallWithHoles(k, true, -D / 2 + t / 2, W, H, t, holes.front, C.plaster, Mat.Plaster)
