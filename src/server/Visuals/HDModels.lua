@@ -269,7 +269,7 @@ end
 -- Комната внутри HD-постройки: пол, стены с настоящими проёмами двери и окон, потолок, свет и мебель
 -- из шаблона «Раса_Что_Interior». Комната повторяет стены оболочки: если генератор отдал дверь (door)
 -- и окна (window) отдельными частями, проёмы вырезаются ровно под ними, окна становятся полупрозрачными,
--- а дверь — настоящей створкой на петлях (её открывает клиент, Interiors.client.lua). Крыша (roof) твёрдая.
+-- а дверь — двумя настоящими створками на петлях (их открывает клиент, Interiors.client.lua). Крыша (roof) твёрдая.
 -- Когда игрок внутри, его клиент прячет у себя оболочку и потолок, дверь остаётся.
 -- Шаблон интерьера: модель с мебелью, опора (WorldPivot) — центр пола, перед (дверь) смотрит в -Z.
 -- Атрибуты шаблона оболочки: Room (доля габарита оболочки под комнату, 0.72), RoomHeight (доля высоты, 0.5).
@@ -283,6 +283,20 @@ function HDModels.room(model, origin, template, shell, parts, lo, hi)
 	local inset = tonumber(shell:GetAttribute("Room")) or Interior.Inset
 	local cx, cz = (lo.X + hi.X) / 2, (lo.Z + hi.Z) / 2
 	local sw, sd = (hi.X - lo.X) * inset, (hi.Z - lo.Z) * inset
+	-- RoomRect = "x0,x1,z0,z1": где стены дома внутри габарита оболочки, долями от 0 до 1 (в осях постройки:
+	-- X вправо, Z назад). Нужен, когда коробка стен смещена от центра габарита (труба, пристройка сбоку).
+	local rect = shell:GetAttribute("RoomRect")
+	if type(rect) == "string" then
+		local f = {}
+		for v in string.gmatch(rect, "[%d%.]+") do
+			table.insert(f, tonumber(v))
+		end
+		if #f == 4 and f[2] > f[1] and f[4] > f[3] then
+			local x0, x1 = lo.X + (hi.X - lo.X) * f[1], lo.X + (hi.X - lo.X) * f[2]
+			local z0, z1 = lo.Z + (hi.Z - lo.Z) * f[3], lo.Z + (hi.Z - lo.Z) * f[4]
+			cx, cz, sw, sd = (x0 + x1) / 2, (z0 + z1) / 2, x1 - x0, z1 - z0
+		end
+	end
 	local H = math.clamp((hi.Y - lo.Y) * (tonumber(shell:GetAttribute("RoomHeight")) or 0.5), 8, 14)
 
 	-- части оболочки по ролям
@@ -369,7 +383,8 @@ function HDModels.room(model, origin, template, shell, parts, lo, hi)
 	local du0, du1, dy1 = -dw / 2, dw / 2, dh
 	if #doors > 0 then
 		local plo, phi = bounds(doors, frame)
-		du0, du1 = math.min(plo.X, -2.2), math.max(phi.X, 2.2)
+		du0 = math.clamp(math.min(plo.X, -2.2), -W / 2 + t + 0.3, -2.2)
+		du1 = math.clamp(math.max(phi.X, 2.2), 2.2, W / 2 - t - 0.3)
 		dy1 = math.clamp(phi.Y, 7, H - 0.5)
 	end
 	table.insert(holes.front, { du0, du1, 0, dy1 })
@@ -379,22 +394,38 @@ function HDModels.room(model, origin, template, shell, parts, lo, hi)
 	wallWithHoles(k, false, -W / 2 + t / 2, D, H, t, holes.left, C.plaster, Mat.Plaster)
 	wallWithHoles(k, false, W / 2 - t / 2, D, H, t, holes.right, C.plaster, Mat.Plaster)
 
-	-- дверь: створка из досок в проёме, на петлях у левого края; нарисованная дверь оболочки ходит вместе с ней
+	-- дверь: две створки из досок с железными полосами и кольцами, каждая на своей петле у края проёма.
+	-- Открываются наружу (клиент, Interiors.client.lua), поэтому не задевают мебель. Нарисованную дверь
+	-- оболочки убираем: мешем нельзя пользоваться как двумя створками.
+	for _, p in ipairs(doors) do
+		p:Destroy()
+	end
 	local door = Instance.new("Model")
 	door.Name = "Door"
 	door.Parent = model
-	local dk = Kit.new(door, frame, 1, nil)
-	local leafW = du1 - du0
-	local leaf = Kit.solid(dk.box(leafW - 0.1, dy1 - 0.05, 0.3, (du0 + du1) / 2, dy1 / 2, -D / 2 + t / 2, C.woodDark, Mat.Planks))
-	leaf.Name = "DoorLeaf"
-	for _, y in ipairs({ dy1 * 0.25, dy1 * 0.75 }) do
-		Kit.noShadow(dk.box(leafW - 0.3, 0.25, 0.36, (du0 + du1) / 2, y, -D / 2 + t / 2, C.iron or C.steel, Mat.Metal)).Name = "DoorLeaf"
+	local zc = -D / 2 + t / 2
+	local mid = (du0 + du1) / 2
+	for _, leafInfo in ipairs({ { "LeafL", du0, mid, 1 }, { "LeafR", mid, du1, -1 } }) do
+		local a, b, dir = leafInfo[2], leafInfo[3], leafInfo[4]
+		local leaf = Instance.new("Model")
+		leaf.Name = leafInfo[1]
+		leaf.Parent = door
+		local dk = Kit.new(leaf, frame, 1, nil)
+		local lw = b - a
+		Kit.solid(dk.box(lw - 0.06, dy1 - 0.05, 0.34, (a + b) / 2, dy1 / 2, zc, C.wood, Mat.Planks))
+		for _, y in ipairs({ dy1 * 0.18, dy1 * 0.5, dy1 * 0.82 }) do
+			Kit.noShadow(dk.box(lw - 0.2, 0.3, 0.42, (a + b) / 2, y, zc, C.iron or C.steelDark, Mat.Metal))
+		end
+		Kit.noShadow(dk.box(0.3, dy1 - 0.2, 0.4, (dir == 1) and (b - 0.2) or (a + 0.2), dy1 / 2, zc, C.woodDark, Mat.Wood))
+		-- кольцо-ручка с обеих сторон
+		local hx = (dir == 1) and (b - 0.9) or (a + 0.9)
+		for _, dz in ipairs({ -0.26, 0.26 }) do
+			Kit.noShadow(dk.tube(0.7, 0.1, hx, dy1 * 0.45, zc + dz, C.brass or C.gold, Mat.Metal, 90, 0, 0))
+		end
+		leaf:SetAttribute("Hinge", frame * CFrame.new((dir == 1) and a or b, 0, zc))
+		leaf:SetAttribute("Dir", dir)
 	end
-	for _, p in ipairs(doors) do
-		p.Parent = door -- из оболочки в дверь: оболочку клиент прячет внутри, а дверь должна оставаться
-	end
-	door:SetAttribute("Hinge", frame * CFrame.new(du0, 0, -D / 2 + t / 2))
-	door:SetAttribute("Center", (frame * CFrame.new((du0 + du1) / 2, dy1 / 2, -D / 2)).Position)
+	door:SetAttribute("Center", (frame * CFrame.new(mid, dy1 / 2, -D / 2)).Position)
 
 	-- балки под потолком и потолок: твёрдый, чтобы изнутри не выпрыгнуть на крышу
 	for _, x in ipairs({ -W / 4, W / 4 }) do
