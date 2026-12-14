@@ -103,9 +103,10 @@ function BattleSim.new(Config)
 
 	function Sim.buildBases(m)
 		for side = 1, 2 do
-			local function add(btype, x, z, lane, cfgName)
+			-- extra попадает в сущность до onSpawn: графике нужны тип и направление башни уже при постройке
+			local function add(btype, x, z, lane, cfgName, extra)
 				local cfg = Config.Buildings[cfgName or btype]
-				local b = newEntity(m, {
+				local data = {
 					kind = "building",
 					btype = btype,
 					name = cfg.name,
@@ -118,7 +119,11 @@ function BattleSim.new(Config)
 					range = cfg.range or 0,
 					cooldown = cfg.cooldown or 1,
 					layer = cfg.layer,
-				}, cfg.size, false)
+				}
+				for k, v in pairs(extra or {}) do
+					data[k] = v
+				end
+				local b = newEntity(m, data, cfg.size, false)
 				table.insert(m.buildings, b)
 				return b
 			end
@@ -136,9 +141,8 @@ function BattleSim.new(Config)
 				local gx, gz = baseX(side, Map.GateX[lane]), Map.GateZ[lane]
 				for _, e in ipairs({ -1, 1 }) do
 					local t = add("Tower", gx + nx * Map.GateTowerOut - nz * e * Map.GateTowerSide,
-						gz + nz * Map.GateTowerOut + nx * e * Map.GateTowerSide, lane, "GateTower")
-					t.isGateTower = true
-					t.nx, t.nz = nx, nz
+						gz + nz * Map.GateTowerOut + nx * e * Map.GateTowerSide, lane, "GateTower",
+						{ isGateTower = true, nx = nx, nz = nz })
 					table.insert(list, t)
 				end
 				for i, t in ipairs(list) do
