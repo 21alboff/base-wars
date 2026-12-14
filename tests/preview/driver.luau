@@ -270,6 +270,23 @@ if SCENARIO == "hd" then
 	piece(barr, "body", Vector3.new(28, 6, 36), Vector3.new(0, 22, 0), Color3.fromRGB(120, 62, 44))
 	piece(barr, "body", Vector3.new(1, 7, 5), Vector3.new(13.2, 3.5, 0), Color3.fromRGB(84, 58, 36)) -- дверь на +X: Yaw 90 разворачивает её вперёд
 	barr.Parent = store
+	-- мебель казармы: две койки, стол и стойка с копьями; опора — центр пола
+	local inter = Instance.new("Model")
+	inter.Name = "Kingdom_Barracks_Interior"
+	local function prop(name, size, pos, color)
+		local p = Instance.new("Part")
+		p.Name = name
+		p.Size = size
+		p.CFrame = CFrame.new(Vector3.new(0, 0, 0) + pos)
+		p.Color = color
+		p.Parent = inter
+	end
+	prop("bunk", Vector3.new(2.4, 1.2, 5), Vector3.new(-4, 0.9, 2), wood)
+	prop("bunk", Vector3.new(2.4, 1.2, 5), Vector3.new(4, 0.9, 2), wood)
+	prop("table", Vector3.new(3, 1.6, 2), Vector3.new(0, 1.1, 3.5), Color3.fromRGB(150, 100, 60))
+	prop("rack", Vector3.new(3, 4, 0.6), Vector3.new(-3.6, 2, -4.6), steel)
+	inter.WorldPivot = CFrame.new()
+	inter.Parent = store
 
 	local folder = Instance.new("Folder")
 	folder.Parent = workspace
@@ -357,6 +374,22 @@ if SCENARIO == "hd" then
 			end
 			print(string.format("-- hd казарма: x %.1f..%.1f, y %.1f..%.1f, z %.1f..%.1f", lo.X, hi.X, lo.Y, hi.Y, lo.Z, hi.Z))
 		end
+	end
+	-- казарма с интерьером «глазами игрока внутри»: внешняя модель и потолок спрятаны, как это делает клиент
+	local b = Config.Buildings.Barracks
+	local bm = select(2, Visuals.buildBuilding({ btype = "Barracks", side = 2, x = 14, z = 30, size = b.size }, folder))
+	local room = bm:FindFirstChild("Interior")
+	local walls, furniture = 0, 0
+	for _, d in ipairs(room and room:GetDescendants() or {}) do
+		if d.Name == "Wall" then walls += 1 end
+	end
+	local f = room and room:FindFirstChild("Furniture")
+	furniture = f and #f:GetChildren() or 0
+	print(string.format("-- hd интерьер: атрибут %s, стен %d, мебели %d, размер %s", tostring(bm:GetAttribute("Interior")),
+		walls, furniture, tostring(bm:GetAttribute("InteriorSize") and bm:GetAttribute("InteriorSize").X)))
+	bm:FindFirstChild("HD"):Destroy()
+	for _, d in ipairs(room:GetChildren()) do
+		if d.Name == "Ceiling" then d:Destroy() end
 	end
 end
 if SCENARIO == "fx" then

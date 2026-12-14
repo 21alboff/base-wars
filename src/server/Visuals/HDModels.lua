@@ -153,7 +153,7 @@ end
 
 -- Ставит HD-постройку в model. origin — точка на земле под центром, перед смотрит в -Z.
 -- size — габарит постройки из Config (ширина, высота, глубина). Возвращает true, если поставила.
-function HDModels.building(template, model, origin, size, side)
+function HDModels.building(template, model, origin, size, side, interior)
 	local m, parts = cloneClean(template)
 	if #parts == 0 then
 		m:Destroy()
@@ -174,13 +174,87 @@ function HDModels.building(template, model, origin, size, side)
 	m.Parent = model
 
 	local k = Kit.new(model, origin, 1, nil)
-	-- невидимая «коробка», чтобы сквозь дом нельзя было пройти (сталкиваться с самим мешем дорого)
-	local body = Kit.solid(k.box(size[1] * 0.9, size[2], size[3] * 0.9, 0, size[2] / 2, 0, Kit.C.white, Kit.Mat.Smooth))
-	body.Transparency = 1
-	body.CastShadow = false
+	if interior then
+		HDModels.room(model, origin, size, interior)
+	else
+		-- невидимая «коробка», чтобы сквозь дом нельзя было пройти (сталкиваться с самим мешем дорого)
+		local body = Kit.solid(k.box(size[1] * 0.9, size[2], size[3] * 0.9, 0, size[2] / 2, 0, Kit.C.white, Kit.Mat.Smooth))
+		body.Transparency = 1
+		body.CastShadow = false
+	end
 	-- флаг команды у входа, слева от двери
 	teamFlag(k, side, -size[1] * 0.7, -size[3] * 0.7, 0, size[2] * 1.1, size[1] * 0.22, 0)
 	return true
+end
+
+-- Комната внутри HD-постройки: пол, стены с дверным проёмом спереди (-Z), потолок, свет и мебель
+-- из шаблона «Раса_Что_Interior». Снаружи комнату закрывает сама HD-модель; когда свой или чужой
+-- игрок заходит внутрь, его клиент (Interiors.client.lua) прячет у себя внешнюю модель и потолок.
+-- Шаблон интерьера: модель с мебелью, опора (WorldPivot) — центр пола, перед смотрит в -Z.
+-- Комната занимает габарит постройки из Config; мебель ставится как есть, без масштаба.
+local Interior = {
+	Wall = 0.5, -- толщина стен
+	DoorWidth = 4.4,
+	DoorHeight = 7,
+}
+function HDModels.room(model, origin, size, template)
+	local C, Mat = Kit.C, Kit.Mat
+	local W, D = size[1], size[3]
+	local H = math.max(8, size[2] * 0.85)
+	local t = Interior.Wall
+	local folder = Instance.new("Model")
+	folder.Name = "Interior"
+	folder.Parent = model
+	local k = Kit.new(folder, origin, 1, nil)
+	k.box(W, 0.3, D, 0, 0.15, 0, C.wood, Mat.Planks).Name = "Floor"
+	local function wall(sx, sy, sz, x, y, z)
+		local p = Kit.solid(k.box(sx, sy, sz, x, y, z, C.plaster, Mat.Plaster))
+		p.Name = "Wall"
+		return p
+	end
+	wall(W, H, t, 0, H / 2, D / 2 - t / 2) -- задняя
+	wall(t, H, D, -W / 2 + t / 2, H / 2, 0)
+	wall(t, H, D, W / 2 - t / 2, H / 2, 0)
+	-- передняя стена: два куска по бокам двери и перемычка над ней
+	local dw, dh = Interior.DoorWidth, Interior.DoorHeight
+	local side = (W - dw) / 2
+	wall(side, H, t, -(dw / 2 + side / 2), H / 2, -D / 2 + t / 2)
+	wall(side, H, t, dw / 2 + side / 2, H / 2, -D / 2 + t / 2)
+	wall(dw, H - dh, t, 0, dh + (H - dh) / 2, -D / 2 + t / 2)
+	-- балки под потолком и потолок (его клиент прячет, когда игрок внутри, чтобы камера видела комнату)
+	for _, x in ipairs({ -W / 4, W / 4 }) do
+		Kit.noShadow(k.box(0.5, 0.6, D - 2 * t, x, H - 0.3, 0, C.woodDark, Mat.Wood)).Name = "Ceiling"
+	end
+	local ceiling = k.box(W, 0.4, D, 0, H + 0.2, 0, C.woodDark, Mat.Wood)
+	ceiling.Name = "Ceiling"
+	-- тёплый свет, чтобы внутри не было темно
+	local lamp = Kit.noShadow(k.box(0.6, 0.6, 0.6, 0, H - 1, 0, C.glow, Mat.Neon))
+	lamp.Name = "Lamp"
+	local light = Instance.new("PointLight")
+	light.Color = Color3.fromRGB(255, 200, 140)
+	light.Range = math.max(W, D) * 1.1
+	light.Brightness = 1.6
+	light.Shadows = true
+	light.Parent = lamp
+	-- мебель
+	local m = template:Clone()
+	for _, d in ipairs(m:GetDescendants()) do
+		if d:IsA("LuaSourceContainer") then
+			d:Destroy()
+		elseif d:IsA("BasePart") then
+			d.Anchored = true
+			d.CanQuery = false
+			d.CanTouch = false
+		end
+	end
+	m:PivotTo(origin)
+	m.Name = "Furniture"
+	m.Parent = folder
+	-- клиенту: где комната и какого она размера
+	model:SetAttribute("Interior", true)
+	model:SetAttribute("InteriorFrame", origin)
+	model:SetAttribute("InteriorSize", Vector3.new(W, H, D))
+	return folder
 end
 
 ------------------------------------------------------------------

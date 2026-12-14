@@ -166,8 +166,9 @@ function Visuals.buildBuilding(e, parent)
 	end
 	local rng = Random.new(math.floor(e.x * 13 + e.z * 7) + 500)
 	local hd = HDModels.find(Visuals.sideRace[e.side], e.btype)
+	local interior = hd and HDModels.find(Visuals.sideRace[e.side], e.btype .. "_Interior")
 	Kit.withStyle(styleOf(e.side), function()
-		if hd and HDModels.building(hd, model, origin, e.size, e.side) then
+		if hd and HDModels.building(hd, model, origin, e.size, e.side, interior) then
 			return
 		elseif e.btype == "Tower" then
 			Castle.tower(Kit.new(model, origin * CFrame.new(0, -0.6, 0), 1, nil), e.side, rng)
