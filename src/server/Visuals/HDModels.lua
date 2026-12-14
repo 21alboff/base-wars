@@ -165,9 +165,12 @@ function HDModels.building(template, model, origin, size, side, interior)
 		e = Vector3.new(e.Z, e.Y, e.X) -- повёрнута на 90°: ширина и глубина меняются местами
 	end
 	-- старые постройки шире своей «коробки» (крыльцо, навесы, стойки), поэтому HD берём с запасом в четверть;
-	-- по высоте — не выше двух «коробок»
-	local s = math.min(size[1] * 1.25 / math.max(e.X, 0.1), size[3] * 1.25 / math.max(e.Z, 0.1),
-		size[2] * 2 / math.max(e.Y, 0.1))
+	-- по высоте — не выше двух «коробок». Если внутри комната, оболочка должна её целиком закрывать:
+	-- стены у сгенерированного дома заметно уже его габарита (крыша и цоколь шире), поэтому запас в полтора раза.
+	local fit = interior and 1.5 or 1.25
+	local tall = interior and 2.5 or 2
+	local s = math.min(size[1] * fit / math.max(e.X, 0.1), size[3] * fit / math.max(e.Z, 0.1),
+		size[2] * tall / math.max(e.Y, 0.1))
 	origin = groundAt(origin, model)
 	scaleAndPlace(m, parts, s, origin)
 	m.Name = "HD"
@@ -183,7 +186,7 @@ function HDModels.building(template, model, origin, size, side, interior)
 		body.CastShadow = false
 	end
 	-- флаг команды у входа, слева от двери
-	teamFlag(k, side, -size[1] * 0.7, -size[3] * 0.7, 0, size[2] * 1.1, size[1] * 0.22, 0)
+	teamFlag(k, side, -size[1] * fit * 0.58, -size[3] * fit * 0.58, 0, size[2] * 1.1, size[1] * 0.22, 0)
 	return true
 end
 
