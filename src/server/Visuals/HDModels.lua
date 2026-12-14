@@ -466,14 +466,14 @@ function HDModels.room(model, origin, template, shell, parts, lo, hi)
 		leaf:SetAttribute("Dir", dir)
 	end
 	door:SetAttribute("Center", (frame * CFrame.new(mid, 3, zc)).Position)
-	-- дверная рама: два косяка и перекладина перед фасадом, закрывают края оболочки вокруг проёма
-	for _, x in ipairs({ du0 - 0.75, du1 + 0.75 }) do
-		Kit.solid(k.box(1.1, dy1 + 0.8, 0.9, x, (dy1 + 0.8) / 2, zc - 0.2, C.woodDark, Mat.Wood)).Name = "DoorFrame"
-	end
-	Kit.solid(k.box(du1 - du0 + 2.6, 0.8, 0.9, mid, dy1 + 0.4, zc - 0.2, C.woodDark, Mat.Wood)).Name = "DoorFrame"
-	-- тёмная ниша: если створки вынесены вперёд (depth > 0), значит у оболочки нет сквозного проёма и за
-	-- открытыми створками была бы видна её глухая стена. Закрываем её тёмным входом.
+	-- Если створки вынесены вперёд (depth > 0.5), значит у оболочки нет сквозного проёма: ставим деревянную
+	-- раму (закрывает края оболочки) и тёмную нишу (иначе за открытыми створками видна глухая стена).
+	-- У оболочки с настоящей каменной аркой ни рама, ни ниша не нужны.
 	if depth > 0.5 then
+		for _, x in ipairs({ du0 - 0.75, du1 + 0.75 }) do
+			Kit.solid(k.box(1.1, dy1 + 0.8, 0.9, x, (dy1 + 0.8) / 2, zc - 0.2, C.woodDark, Mat.Wood)).Name = "DoorFrame"
+		end
+		Kit.solid(k.box(du1 - du0 + 2.6, 0.8, 0.9, mid, dy1 + 0.4, zc - 0.2, C.woodDark, Mat.Wood)).Name = "DoorFrame"
 		local dark = k.box(du1 - du0, dy1, depth + 0.5, mid, dy1 / 2, zc + 0.2 + (depth + 0.5) / 2,
 			Color3.fromRGB(34, 25, 18), Enum.Material.SmoothPlastic)
 		dark.Name = "DoorDark"
