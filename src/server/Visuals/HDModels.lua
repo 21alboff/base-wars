@@ -151,8 +151,31 @@ local function groundAt(origin, model)
 	return origin
 end
 
--- Ставит HD-постройку в model. origin — точка на земле под центром, перед смотрит в -Z.
--- size — габарит постройки из Config (ширина, высота, глубина). Возвращает true, если поставила.
+-- Роль части HD-оболочки по имени (генератор режет здание на части по нашим именам)
+local function roleOf(name)
+	local n = string.lower(name)
+	local function has(...)
+		for _, w in ipairs({ ... }) do
+			if string.find(n, w, 1, true) then
+				return true
+			end
+		end
+		return false
+	end
+	if has("door", "двер", "gate") then
+		return "door"
+	elseif has("window", "окн", "окон") then
+		return "window"
+	elseif has("roof", "крыш", "chimney", "труб") then
+		return "roof"
+	end
+	return "body"
+end
+
+-- Ставит HD-постройку в model. origin — точка на земле под центром, перед смотрит в -Z (к врагу).
+-- size — габарит постройки из Config (ширина, высота, глубина). interior — шаблон мебели или nil.
+-- Атрибуты шаблона: Yaw (поворот), Fit (во сколько раз оболочка шире габарита из Config), Tall (предел высоты
+-- в «коробках»). Возвращает true, если поставила.
 function HDModels.building(template, model, origin, size, side, interior)
 	local m, parts = cloneClean(template)
 	if #parts == 0 then
@@ -167,69 +190,201 @@ function HDModels.building(template, model, origin, size, side, interior)
 	-- старые постройки шире своей «коробки» (крыльцо, навесы, стойки), поэтому HD берём с запасом в четверть;
 	-- по высоте — не выше двух «коробок». Если внутри комната, оболочка должна её целиком закрывать:
 	-- стены у сгенерированного дома заметно уже его габарита (крыша и цоколь шире), поэтому запас в полтора раза.
-	local fit = interior and 1.5 or 1.25
-	local tall = interior and 2.5 or 2
+	local fit = tonumber(m:GetAttribute("Fit")) or (interior and 1.5 or 1.25)
+	local tall = tonumber(m:GetAttribute("Tall")) or (interior and 2.5 or 2) * fit / (interior and 1.5 or 1.25)
 	local s = math.min(size[1] * fit / math.max(e.X, 0.1), size[3] * fit / math.max(e.Z, 0.1),
 		size[2] * tall / math.max(e.Y, 0.1))
 	origin = groundAt(origin, model)
+	if interior then
+		origin = origin * CFrame.Angles(0, math.pi, 0) -- дом с комнатой смотрит дверью во двор, а не на стену замка
+	end
 	scaleAndPlace(m, parts, s, origin)
 	m.Name = "HD"
 	m.Parent = model
+	local lo, hi = bounds(parts, origin)
 
 	local k = Kit.new(model, origin, 1, nil)
 	if interior then
-		HDModels.room(model, origin, size, interior)
+		HDModels.room(model, origin, interior, m, parts, lo, hi)
 	else
 		-- невидимая «коробка», чтобы сквозь дом нельзя было пройти (сталкиваться с самим мешем дорого)
 		local body = Kit.solid(k.box(size[1] * 0.9, size[2], size[3] * 0.9, 0, size[2] / 2, 0, Kit.C.white, Kit.Mat.Smooth))
 		body.Transparency = 1
 		body.CastShadow = false
 	end
-	-- флаг команды у входа, слева от двери
-	teamFlag(k, side, -size[1] * fit * 0.58, -size[3] * fit * 0.58, 0, size[2] * 1.1, size[1] * 0.22, 0)
+	-- флаг команды у угла дома, слева от фасада
+	local w = size[1] * 0.22
+	teamFlag(k, side, lo.X - w * 0.3, lo.Z - w * 0.3, 0, math.max(size[2] * 1.1, (hi.Y - lo.Y) * 0.8), w, 0)
 	return true
 end
 
--- Комната внутри HD-постройки: пол, стены с дверным проёмом спереди (-Z), потолок, свет и мебель
--- из шаблона «Раса_Что_Interior». Снаружи комнату закрывает сама HD-модель; когда свой или чужой
--- игрок заходит внутрь, его клиент (Interiors.client.lua) прячет у себя внешнюю модель и потолок.
--- Шаблон интерьера: модель с мебелью, опора (WorldPivot) — центр пола, перед смотрит в -Z.
--- Комната занимает габарит постройки из Config; мебель ставится как есть, без масштаба.
+-- Стена с проёмами. k — набор Kit в системе комнаты, стена стоит вдоль оси u (X или Z) на расстоянии c
+-- от центра, длина L, высота H, толщина t. holes — список { u0, u1, y0, y1 } в координатах вдоль стены.
+-- Стена режется на прямоугольники так, чтобы проёмы остались пустыми.
+local function wallWithHoles(k, alongX, c, L, H, t, holes, color, material)
+	local us = { -L / 2, L / 2 }
+	for _, h in ipairs(holes) do
+		table.insert(us, math.clamp(h[1], -L / 2, L / 2))
+		table.insert(us, math.clamp(h[2], -L / 2, L / 2))
+	end
+	table.sort(us)
+	local made = {}
+	for i = 1, #us - 1 do
+		local a, b = us[i], us[i + 1]
+		if b - a > 0.05 then
+			local mid = (a + b) / 2
+			-- какие высоты заняты проёмами на этом отрезке
+			local cuts = {}
+			for _, h in ipairs(holes) do
+				if h[1] < mid and h[2] > mid then
+					table.insert(cuts, { math.max(0, h[3]), math.min(H, h[4]) })
+				end
+			end
+			table.sort(cuts, function(x, y)
+				return x[1] < y[1]
+			end)
+			local y = 0
+			local function piece(y0, y1)
+				if y1 - y0 > 0.05 then
+					local p
+					if alongX then
+						p = k.box(b - a, y1 - y0, t, mid, (y0 + y1) / 2, c, color, material)
+					else
+						p = k.box(t, y1 - y0, b - a, c, (y0 + y1) / 2, mid, color, material)
+					end
+					Kit.solid(p).Name = "Wall"
+					table.insert(made, p)
+				end
+			end
+			for _, cut in ipairs(cuts) do
+				piece(y, cut[1])
+				y = math.max(y, cut[2])
+			end
+			piece(y, H)
+		end
+	end
+	return made
+end
+
+-- Комната внутри HD-постройки: пол, стены с настоящими проёмами двери и окон, потолок, свет и мебель
+-- из шаблона «Раса_Что_Interior». Комната повторяет стены оболочки: если генератор отдал дверь (door)
+-- и окна (window) отдельными частями, проёмы вырезаются ровно под ними, окна становятся полупрозрачными,
+-- а дверь — настоящей створкой на петлях (её открывает клиент, Interiors.client.lua). Крыша (roof) твёрдая.
+-- Когда игрок внутри, его клиент прячет у себя оболочку и потолок, дверь остаётся.
+-- Шаблон интерьера: модель с мебелью, опора (WorldPivot) — центр пола, перед (дверь) смотрит в -Z.
+-- Атрибуты шаблона оболочки: Room (доля габарита оболочки под комнату, 0.72), RoomHeight (доля высоты, 0.5).
 local Interior = {
 	Wall = 0.5, -- толщина стен
-	DoorWidth = 4.4,
-	DoorHeight = 7,
+	Inset = 0.72, -- стены сгенерированного дома от его габарита (крыша и цоколь шире стен)
 }
-function HDModels.room(model, origin, size, template)
+function HDModels.room(model, origin, template, shell, parts, lo, hi)
 	local C, Mat = Kit.C, Kit.Mat
-	local W, D = size[1], size[3]
-	local H = math.max(8, size[2] * 0.85)
 	local t = Interior.Wall
+	local inset = tonumber(shell:GetAttribute("Room")) or Interior.Inset
+	local cx, cz = (lo.X + hi.X) / 2, (lo.Z + hi.Z) / 2
+	local sw, sd = (hi.X - lo.X) * inset, (hi.Z - lo.Z) * inset
+	local H = math.max(8, (hi.Y - lo.Y) * (tonumber(shell:GetAttribute("RoomHeight")) or 0.5))
+
+	-- части оболочки по ролям
+	local doors, windows = {}, {}
+	for _, p in ipairs(parts) do
+		local r = roleOf(p.Name)
+		if r == "door" then
+			table.insert(doors, p)
+		elseif r == "window" then
+			table.insert(windows, p)
+			p.Transparency = math.max(p.Transparency, 0.45)
+			p.CastShadow = false
+		elseif r == "roof" then
+			p.CanCollide = true -- по крыше не пройти насквозь
+		end
+	end
+
+	-- в какую сторону смотрит дверь: по умолчанию вперёд (-Z), иначе туда, где стоит дверь оболочки
+	local center = origin * CFrame.new(cx, 0, cz)
+	local turn = 0
+	if #doors > 0 then
+		local dlo, dhi = bounds(doors, center)
+		local d = (dlo + dhi) / 2
+		if math.abs(d.X) / sw > math.abs(d.Z) / sd then
+			turn = d.X > 0 and math.pi / 2 or -math.pi / 2
+		else
+			turn = d.Z > 0 and math.pi or 0
+		end
+	end
+	local frame = center * CFrame.Angles(0, turn, 0) -- система комнаты: дверь в -Z
+	local W, D = sw, sd
+	if math.abs(math.sin(turn)) > 0.5 then
+		W, D = sd, sw
+	end
+
 	local folder = Instance.new("Model")
 	folder.Name = "Interior"
 	folder.Parent = model
-	local k = Kit.new(folder, origin, 1, nil)
+	local k = Kit.new(folder, frame, 1, nil)
 	k.box(W, 0.3, D, 0, 0.15, 0, C.wood, Mat.Planks).Name = "Floor"
-	local function wall(sx, sy, sz, x, y, z)
-		local p = Kit.solid(k.box(sx, sy, sz, x, y, z, C.plaster, Mat.Plaster))
-		p.Name = "Wall"
-		return p
+
+	-- проёмы на каждой из четырёх стен: «front» (-Z), «back» (+Z), «left» (-X), «right» (+X)
+	local holes = { front = {}, back = {}, left = {}, right = {} }
+	local function addHole(list, p, glass)
+		local plo, phi = bounds(list, frame)
+		local c = (plo + phi) / 2
+		local fx, fz = math.abs(c.X) / (W / 2), math.abs(c.Z) / (D / 2)
+		local wallName, u0, u1
+		if fz >= fx then
+			wallName = c.Z < 0 and "front" or "back"
+			u0, u1 = plo.X, phi.X
+		else
+			wallName = c.X < 0 and "left" or "right"
+			u0, u1 = plo.Z, phi.Z
+		end
+		local y0, y1 = math.max(plo.Y, glass and 1 or 0), math.min(phi.Y, H - 0.5)
+		if y1 - y0 > 0.5 and u1 - u0 > 0.5 then
+			table.insert(holes[wallName], { u0, u1, y0, y1 })
+			return wallName, u0, u1, y0, y1
+		end
+		return nil
 	end
-	wall(W, H, t, 0, H / 2, D / 2 - t / 2) -- задняя
-	wall(t, H, D, -W / 2 + t / 2, H / 2, 0)
-	wall(t, H, D, W / 2 - t / 2, H / 2, 0)
-	-- передняя стена: два куска по бокам двери и перемычка над ней
-	local dw, dh = Interior.DoorWidth, Interior.DoorHeight
-	local side = (W - dw) / 2
-	wall(side, H, t, -(dw / 2 + side / 2), H / 2, -D / 2 + t / 2)
-	wall(side, H, t, dw / 2 + side / 2, H / 2, -D / 2 + t / 2)
-	wall(dw, H - dh, t, 0, dh + (H - dh) / 2, -D / 2 + t / 2)
-	-- балки под потолком и потолок (его клиент прячет, когда игрок внутри, чтобы камера видела комнату)
+	for _, p in ipairs(windows) do
+		addHole({ p }, p, true)
+	end
+	-- дверной проём: под дверью оболочки, а если её нет — по центру фасада
+	local dw, dh = math.max(4.4, W * 0.3), math.min(H - 1, math.max(7.5, H * 0.6))
+	local du0, du1, dy1 = -dw / 2, dw / 2, dh
+	if #doors > 0 then
+		local plo, phi = bounds(doors, frame)
+		du0, du1 = math.min(plo.X, -2.2), math.max(phi.X, 2.2)
+		dy1 = math.clamp(phi.Y, 7, H - 0.5)
+	end
+	table.insert(holes.front, { du0, du1, 0, dy1 })
+
+	wallWithHoles(k, true, -D / 2 + t / 2, W, H, t, holes.front, C.plaster, Mat.Plaster)
+	wallWithHoles(k, true, D / 2 - t / 2, W, H, t, holes.back, C.plaster, Mat.Plaster)
+	wallWithHoles(k, false, -W / 2 + t / 2, D, H, t, holes.left, C.plaster, Mat.Plaster)
+	wallWithHoles(k, false, W / 2 - t / 2, D, H, t, holes.right, C.plaster, Mat.Plaster)
+
+	-- дверь: створка из досок в проёме, на петлях у левого края; нарисованная дверь оболочки ходит вместе с ней
+	local door = Instance.new("Model")
+	door.Name = "Door"
+	door.Parent = model
+	local dk = Kit.new(door, frame, 1, nil)
+	local leafW = du1 - du0
+	local leaf = Kit.solid(dk.box(leafW - 0.1, dy1 - 0.05, 0.3, (du0 + du1) / 2, dy1 / 2, -D / 2 + t / 2, C.woodDark, Mat.Planks))
+	leaf.Name = "DoorLeaf"
+	for _, y in ipairs({ dy1 * 0.25, dy1 * 0.75 }) do
+		Kit.noShadow(dk.box(leafW - 0.3, 0.25, 0.36, (du0 + du1) / 2, y, -D / 2 + t / 2, C.iron or C.steel, Mat.Metal)).Name = "DoorLeaf"
+	end
+	for _, p in ipairs(doors) do
+		p.Parent = door -- из оболочки в дверь: оболочку клиент прячет внутри, а дверь должна оставаться
+	end
+	door:SetAttribute("Hinge", frame * CFrame.new(du0, 0, -D / 2 + t / 2))
+	door:SetAttribute("Center", (frame * CFrame.new((du0 + du1) / 2, dy1 / 2, -D / 2)).Position)
+
+	-- балки под потолком и потолок: твёрдый, чтобы изнутри не выпрыгнуть на крышу
 	for _, x in ipairs({ -W / 4, W / 4 }) do
 		Kit.noShadow(k.box(0.5, 0.6, D - 2 * t, x, H - 0.3, 0, C.woodDark, Mat.Wood)).Name = "Ceiling"
 	end
-	local ceiling = k.box(W, 0.4, D, 0, H + 0.2, 0, C.woodDark, Mat.Wood)
-	ceiling.Name = "Ceiling"
+	Kit.solid(k.box(W, 0.4, D, 0, H + 0.2, 0, C.woodDark, Mat.Wood)).Name = "Ceiling"
 	-- тёплый свет, чтобы внутри не было темно
 	local lamp = Kit.noShadow(k.box(0.6, 0.6, 0.6, 0, H - 1, 0, C.glow, Mat.Neon))
 	lamp.Name = "Lamp"
@@ -250,12 +405,12 @@ function HDModels.room(model, origin, size, template)
 			d.CanTouch = false
 		end
 	end
-	m:PivotTo(origin)
+	m:PivotTo(frame)
 	m.Name = "Furniture"
 	m.Parent = folder
 	-- клиенту: где комната и какого она размера
 	model:SetAttribute("Interior", true)
-	model:SetAttribute("InteriorFrame", origin)
+	model:SetAttribute("InteriorFrame", frame)
 	model:SetAttribute("InteriorSize", Vector3.new(W, H, D))
 	return folder
 end
