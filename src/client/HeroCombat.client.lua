@@ -1,0 +1,555 @@
+-- LocalScript "HeroCombat" -> StarterPlayerScripts.Client
+-- Управление героем и ощущение боя: взмахи меча, серия ударов, сильный удар, кувырок, блок,
+-- отбрасывание от тычка, стоп-кадр, вспышки и цифры урона.
+-- Взмах рисуется сразу у игрока, по кому попал, тоже находит клиент. Сервер (Server.Heroes) проверяет и считает урон.
+--
+-- Компьютер: ЛКМ удар, удерживать ЛКМ — сильный удар, Shift или Q — кувырок, F (удерживать) — блок, Пробел — прыжок.
+-- Телефон: кнопки «Удар» (удерживать — сильный), «Кувырок», «Блок».
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
+local ContextActionService = game:GetService("ContextActionService")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local Debris = game:GetService("Debris")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local H = Config.Hero
+
+local remotes = ReplicatedStorage:WaitForChild("HeroRemotes")
+local AttackEvent = remotes:WaitForChild("Attack")
+local ActionEvent = remotes:WaitForChild("Action")
+local HitEvent = remotes:WaitForChild("Hit")
+local KnockEvent = remotes:WaitForChild("Knock")
+
+local player = Players.LocalPlayer
+local camera = workspace.CurrentCamera
+
+------------------------------------------------------------------
+-- Персонаж и плечо с мечом
+------------------------------------------------------------------
+local character, humanoid, root = nil, nil, nil
+local shoulder, shoulderC0 = nil, nil
+local baseWalkSpeed = 16
+
+local function bindCharacter(c)
+	character = c
+	humanoid = c:WaitForChild("Humanoid")
+	root = c:WaitForChild("HumanoidRootPart")
+	baseWalkSpeed = humanoid.WalkSpeed
+	local upper = c:WaitForChild("RightUpperArm", 3)
+	shoulder = upper and upper:FindFirstChild("RightShoulder")
+	if not shoulder then
+		local torso = c:FindFirstChild("Torso")
+		shoulder = torso and torso:FindFirstChild("Right Shoulder")
+	end
+	shoulderC0 = shoulder and shoulder.C0
+end
+
+player.CharacterAdded:Connect(bindCharacter)
+if player.Character then
+	task.spawn(bindCharacter, player.Character)
+end
+
+local function alive()
+	return humanoid ~= nil and root ~= nil and humanoid.Health > 0 and character.Parent ~= nil
+end
+
+------------------------------------------------------------------
+-- Взмахи: поворот плеча. forward — насколько рука поднята вперёд (0 — опущена, 90 — вперёд, 180 — вверх),
+-- yaw — поворот по горизонтали (плюс — влево, минус — вправо)
+------------------------------------------------------------------
+local poseTween = nil
+
+local function poseC0(forward, yaw)
+	local rot = CFrame.Angles(0, math.rad(yaw), 0) * CFrame.Angles(math.rad(forward), 0, 0)
+	return CFrame.new(shoulderC0.Position) * rot * (shoulderC0 - shoulderC0.Position)
+end
+
+local function pose(forward, yaw, duration, style)
+	if not shoulder or not shoulderC0 then
+		return
+	end
+	if poseTween then
+		poseTween:Cancel()
+	end
+	poseTween = TweenService:Create(shoulder, TweenInfo.new(duration, style or Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		C0 = poseC0(forward, yaw),
+	})
+	poseTween:Play()
+end
+
+local function restPose(duration)
+	if not shoulder or not shoulderC0 then
+		return
+	end
+	if poseTween then
+		poseTween:Cancel()
+	end
+	poseTween = TweenService:Create(shoulder, TweenInfo.new(duration or 0.2), { C0 = shoulderC0 })
+	poseTween:Play()
+end
+
+-- Замах и удар для каждого удара серии: { замах forward, yaw }, { конец удара forward, yaw }
+local SWINGS = {
+	{ { 130, -45 }, { 45, 45 } }, -- справа налево
+	{ { 130, 45 }, { 45, -45 } }, -- слева направо
+	{ { 170, 0 }, { 20, 0 } }, -- сверху, тяжелее
+}
+
+------------------------------------------------------------------
+-- Скорость: блок, зарядка, оглушение и стоп-кадр замедляют героя
+------------------------------------------------------------------
+local blocking = false
+local charging = false
+local chargeStart = 0
+local stunUntil = 0
+local hitStopUntil = 0
+local dodgeUntil = 0
+local lastDodge = -math.huge
+local runTime = 0
+
+RunService.RenderStepped:Connect(function(dt)
+	if not alive() then
+		return
+	end
+	local now = os.clock()
+	local mult = 1
+	if blocking then
+		mult = math.min(mult, H.block.speedMult)
+	end
+	if charging then
+		mult = math.min(mult, H.heavy.chargeSpeed)
+	end
+	if now < stunUntil or now < hitStopUntil then
+		mult = 0
+	end
+	humanoid.WalkSpeed = baseWalkSpeed * mult
+
+	-- Сколько герой уже бежит без остановки: для удара с разбега
+	local v = root.AssemblyLinearVelocity
+	if Vector3.new(v.X, 0, v.Z).Magnitude > baseWalkSpeed * 0.8 then
+		runTime += dt
+	else
+		runTime = 0
+	end
+end)
+
+------------------------------------------------------------------
+-- Кого задел удар
+------------------------------------------------------------------
+local function findTargets()
+	local params = OverlapParams.new()
+	params.FilterDescendantsInstances = { character }
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	local boxCf = root.CFrame * CFrame.new(0, 0, -H.reach / 2)
+	local parts = workspace:GetPartBoundsInBox(boxCf, Vector3.new(H.width, 7, H.reach + 1), params)
+	local found, list = {}, {}
+	for _, p in ipairs(parts) do
+		local model = p:FindFirstAncestorOfClass("Model")
+		while model and not model:FindFirstChildOfClass("Humanoid") do
+			model = model:FindFirstAncestorOfClass("Model")
+		end
+		if model and model ~= character and not found[model] then
+			local hum = model:FindFirstChildOfClass("Humanoid")
+			if hum and hum.Health > 0 then
+				found[model] = true
+				table.insert(list, model)
+			end
+		end
+	end
+	return list
+end
+
+-- Мягкое наведение: удар доворачивает героя к ближайшей цели в конусе 60°
+local function softAim()
+	local params = OverlapParams.new()
+	params.FilterDescendantsInstances = { character }
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	local look = root.CFrame.LookVector
+	local flatLook = Vector3.new(look.X, 0, look.Z).Unit
+	local best, bestDist = nil, H.reach + 3
+	local seen = {}
+	for _, p in ipairs(workspace:GetPartBoundsInRadius(root.Position, H.reach + 3, params)) do
+		local model = p:FindFirstAncestorOfClass("Model")
+		local hum = model and model:FindFirstChildOfClass("Humanoid")
+		if hum and hum.Health > 0 and not seen[model] then
+			seen[model] = true
+			local troot = model:FindFirstChild("HumanoidRootPart") or model.PrimaryPart
+			if troot then
+				local offset = troot.Position - root.Position
+				offset = Vector3.new(offset.X, 0, offset.Z)
+				local d = offset.Magnitude
+				if d > 0.5 and d < bestDist and flatLook:Dot(offset.Unit) > math.cos(math.rad(30)) then
+					best, bestDist = offset, d
+				end
+			end
+		end
+	end
+	if best then
+		root.CFrame = CFrame.lookAt(root.Position, root.Position + best)
+	end
+end
+
+------------------------------------------------------------------
+-- Удары
+------------------------------------------------------------------
+local combo = 0
+local lastAttack = -math.huge
+local busyUntil = 0
+
+local function isFalling()
+	return humanoid.FloorMaterial == Enum.Material.Air and root.AssemblyLinearVelocity.Y < -1
+end
+
+local function lightAttack()
+	local now = os.clock()
+	if not alive() or now < busyUntil or now < stunUntil or blocking then
+		return
+	end
+	if now - lastAttack <= H.light.comboWindow then
+		combo = combo % #H.light.mults + 1
+	else
+		combo = 1
+	end
+	lastAttack = now
+	busyUntil = now + H.light.time
+	local swing = SWINGS[combo]
+	softAim()
+	pose(swing[1][1], swing[1][2], H.light.hitDelay * 0.8)
+	local falling = isFalling()
+	local sprint = runTime >= H.sprintAfter
+	task.delay(H.light.hitDelay, function()
+		if not alive() then
+			return
+		end
+		pose(swing[2][1], swing[2][2], 0.1, Enum.EasingStyle.Quart)
+		AttackEvent:FireServer("light", findTargets(), { falling = falling or isFalling(), sprint = sprint })
+		task.delay(H.light.time - H.light.hitDelay, function()
+			if os.clock() >= busyUntil and not charging and not blocking then
+				restPose(0.15)
+			end
+		end)
+	end)
+end
+
+local function startCharge()
+	if not alive() or blocking or os.clock() < stunUntil then
+		return
+	end
+	charging = true
+	chargeStart = os.clock()
+	ActionEvent:FireServer("charge")
+	pose(175, 0, H.heavy.charge, Enum.EasingStyle.Sine)
+end
+
+local function releaseCharge()
+	if not charging then
+		return
+	end
+	charging = false
+	local now = os.clock()
+	if not alive() or now - chargeStart < H.heavy.charge then
+		restPose(0.15)
+		return
+	end
+	busyUntil = now + H.heavy.time
+	combo = 0
+	softAim()
+	pose(10, 0, 0.12, Enum.EasingStyle.Quart)
+	AttackEvent:FireServer("heavy", findTargets(), { falling = isFalling(), sprint = runTime >= H.sprintAfter })
+	task.delay(H.heavy.time, function()
+		if not charging and not blocking then
+			restPose(0.2)
+		end
+	end)
+end
+
+-- Нажатие: сразу обычный удар; если держать дальше, начинается зарядка сильного
+local pressId = 0
+local function attackPressed()
+	pressId += 1
+	local id = pressId
+	lightAttack()
+	task.delay(0.25, function()
+		if id == pressId and not charging then
+			startCharge()
+		end
+	end)
+end
+
+local function attackReleased()
+	pressId += 1
+	releaseCharge()
+end
+
+------------------------------------------------------------------
+-- Кувырок и блок
+------------------------------------------------------------------
+local function pushSelf(velocity, duration)
+	if not alive() then
+		return
+	end
+	local att = Instance.new("Attachment")
+	att.Parent = root
+	local lv = Instance.new("LinearVelocity")
+	lv.Attachment0 = att
+	lv.RelativeTo = Enum.ActuatorRelativeTo.World
+	lv.MaxForce = 1e6
+	lv.VectorVelocity = velocity
+	lv.Parent = root
+	if velocity.Y > 0 then
+		humanoid:ChangeState(Enum.HumanoidStateType.Freefall)
+	end
+	Debris:AddItem(lv, duration)
+	Debris:AddItem(att, duration)
+end
+
+local function dodge()
+	local now = os.clock()
+	if not alive() or now - lastDodge < H.dodge.cooldown or now < stunUntil then
+		return
+	end
+	lastDodge = now
+	dodgeUntil = now + H.dodge.time
+	charging = false
+	blocking = false
+	ActionEvent:FireServer("dodge")
+	local dir = humanoid.MoveDirection
+	if dir.Magnitude < 0.1 then
+		dir = root.CFrame.LookVector
+	end
+	dir = Vector3.new(dir.X, 0, dir.Z).Unit
+	pushSelf(dir * H.dodge.speed, H.dodge.time)
+	pose(60, 0, 0.1)
+	task.delay(H.dodge.time, function()
+		restPose(0.15)
+	end)
+end
+
+local function setBlock(on)
+	if on and (not alive() or os.clock() < stunUntil) then
+		return
+	end
+	if blocking == on then
+		return
+	end
+	blocking = on
+	if on then
+		charging = false
+		pressId += 1
+		pose(100, 70, 0.1) -- меч поперёк груди
+	else
+		restPose(0.15)
+	end
+	ActionEvent:FireServer(on and "blockOn" or "blockOff")
+end
+
+------------------------------------------------------------------
+-- Ввод: клавиатура и мышь
+------------------------------------------------------------------
+UserInputService.InputBegan:Connect(function(input, processed)
+	if processed then
+		return
+	end
+	if input.UserInputType == Enum.UserInputType.MouseButton1 then
+		attackPressed()
+	elseif input.KeyCode == Enum.KeyCode.LeftShift or input.KeyCode == Enum.KeyCode.Q then
+		dodge()
+	elseif input.KeyCode == Enum.KeyCode.F then
+		setBlock(true)
+	end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 then
+		attackReleased()
+	elseif input.KeyCode == Enum.KeyCode.F then
+		setBlock(false)
+	end
+end)
+
+------------------------------------------------------------------
+-- Ввод: кнопки на телефоне и геймпад
+------------------------------------------------------------------
+local function touchAction(handler)
+	return function(_, inputState)
+		if inputState == Enum.UserInputState.Begin then
+			handler(true)
+		elseif inputState == Enum.UserInputState.End or inputState == Enum.UserInputState.Cancel then
+			handler(false)
+		end
+		return Enum.ContextActionResult.Sink
+	end
+end
+
+ContextActionService:BindAction("HeroAttack", touchAction(function(down)
+	if down then
+		attackPressed()
+	else
+		attackReleased()
+	end
+end), true, Enum.KeyCode.ButtonR2)
+ContextActionService:BindAction("HeroDodge", touchAction(function(down)
+	if down then
+		dodge()
+	end
+end), true, Enum.KeyCode.ButtonB)
+ContextActionService:BindAction("HeroBlock", touchAction(setBlock), true, Enum.KeyCode.ButtonL2)
+
+ContextActionService:SetTitle("HeroAttack", "Удар")
+ContextActionService:SetTitle("HeroDodge", "Кувырок")
+ContextActionService:SetTitle("HeroBlock", "Блок")
+ContextActionService:SetPosition("HeroAttack", UDim2.new(1, -170, 1, -150))
+ContextActionService:SetPosition("HeroDodge", UDim2.new(1, -230, 1, -90))
+ContextActionService:SetPosition("HeroBlock", UDim2.new(1, -250, 1, -170))
+
+------------------------------------------------------------------
+-- Тычок по своему герою
+------------------------------------------------------------------
+KnockEvent.OnClientEvent:Connect(function(data)
+	if typeof(data) ~= "table" or typeof(data.velocity) ~= "Vector3" then
+		return
+	end
+	local now = os.clock()
+	if data.stun and data.stun > 0 then
+		stunUntil = now + data.stun
+		blocking = false
+		charging = false
+		restPose(0.1)
+	end
+	if now < dodgeUntil then
+		return -- в кувырке не сбивает с траектории
+	end
+	pushSelf(data.velocity, data.duration or H.knock.duration)
+end)
+
+------------------------------------------------------------------
+-- Эффекты попаданий: вспышка цели, искры, цифра, звук; у бьющего — стоп-кадр и тряска
+------------------------------------------------------------------
+local LABEL_TEXT = { push = "толчок", block = "блок", dodge = "уклон" }
+local LABEL_COLOR = {
+	light = Color3.fromRGB(255, 255, 255),
+	heavy = Color3.fromRGB(255, 170, 60),
+	crit = Color3.fromRGB(255, 230, 60),
+	push = Color3.fromRGB(170, 210, 255),
+	block = Color3.fromRGB(150, 200, 255),
+	dodge = Color3.fromRGB(180, 255, 180),
+}
+
+local function playSound(position)
+	local ids = Config.Sounds and Config.Sounds.Enabled and Config.Sounds.Melee
+	if not ids or not ids[1] then
+		return
+	end
+	local holder = Instance.new("Attachment")
+	holder.WorldPosition = position
+	holder.Parent = workspace.Terrain
+	local sound = Instance.new("Sound")
+	sound.SoundId = ids[1]
+	sound.Volume = Config.Sounds.Volume or 0.5
+	sound.PlaybackSpeed = 0.9 + math.random() * 0.2
+	sound.Parent = holder
+	sound:Play()
+	Debris:AddItem(holder, 2)
+end
+
+local function flash(model)
+	if not model or not model.Parent then
+		return
+	end
+	local hl = Instance.new("Highlight")
+	hl.FillColor = Color3.fromRGB(255, 40, 40)
+	hl.FillTransparency = 0.35
+	hl.OutlineTransparency = 1
+	hl.DepthMode = Enum.HighlightDepthMode.Occluded
+	hl.Parent = model
+	Debris:AddItem(hl, 0.15)
+end
+
+local function sparks(position, heavy)
+	local holder = Instance.new("Attachment")
+	holder.WorldPosition = position
+	holder.Parent = workspace.Terrain
+	local pe = Instance.new("ParticleEmitter")
+	pe.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	pe.Color = ColorSequence.new(Color3.fromRGB(255, 235, 170))
+	pe.LightEmission = 1
+	pe.Size = NumberSequence.new(0.5, 0)
+	pe.Lifetime = NumberRange.new(0.15, 0.3)
+	pe.Speed = NumberRange.new(12, 22)
+	pe.SpreadAngle = Vector2.new(180, 180)
+	pe.Rate = 0
+	pe.Parent = holder
+	pe:Emit(heavy and 18 or 8)
+	Debris:AddItem(holder, 1)
+end
+
+local function floatingText(position, text, color, big)
+	local holder = Instance.new("Attachment")
+	holder.WorldPosition = position + Vector3.new(0, 3, 0)
+	holder.Parent = workspace.Terrain
+	local gui = Instance.new("BillboardGui")
+	gui.Size = UDim2.fromOffset(big and 90 or 70, big and 36 or 28)
+	gui.AlwaysOnTop = true
+	gui.MaxDistance = 120
+	gui.Parent = holder
+	local label = Instance.new("TextLabel")
+	label.BackgroundTransparency = 1
+	label.Size = UDim2.fromScale(1, 1)
+	label.Text = text
+	label.TextColor3 = color
+	label.TextStrokeTransparency = 0.2
+	label.Font = Enum.Font.GothamBlack
+	label.TextScaled = true
+	label.Parent = gui
+	TweenService:Create(holder, TweenInfo.new(0.7, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		WorldPosition = holder.WorldPosition + Vector3.new(math.random(-10, 10) / 10, 3, 0),
+	}):Play()
+	TweenService:Create(label, TweenInfo.new(0.7, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+		TextTransparency = 1,
+		TextStrokeTransparency = 1,
+	}):Play()
+	Debris:AddItem(holder, 0.8)
+end
+
+local shakeUntil, shakePower = 0, 0
+RunService:BindToRenderStep("HeroShake", Enum.RenderPriority.Camera.Value + 1, function()
+	local now = os.clock()
+	if now < shakeUntil and (Config.Graphics.CameraShake or 1) > 0 then
+		local p = shakePower * (Config.Graphics.CameraShake or 1)
+		camera.CFrame = camera.CFrame * CFrame.new((math.random() - 0.5) * p, (math.random() - 0.5) * p, 0)
+	end
+end)
+
+HitEvent.OnClientEvent:Connect(function(data)
+	if typeof(data) ~= "table" or typeof(data.position) ~= "Vector3" then
+		return
+	end
+	local label = data.label or "light"
+	local heavy = label == "heavy" or label == "crit"
+	if label ~= "dodge" and label ~= "block" then
+		flash(data.target)
+	end
+	if label ~= "dodge" then
+		sparks(data.position, heavy)
+		playSound(data.position)
+	end
+	local text = LABEL_TEXT[label] or tostring(data.amount or 0)
+	if label == "crit" then
+		text ..= "!"
+	end
+	floatingText(data.position, text, LABEL_COLOR[label] or LABEL_COLOR.light, heavy)
+
+	-- Свой удар попал: короткий стоп-кадр, у сильного ещё и тряска камеры
+	if data.attacker == player then
+		local now = os.clock()
+		hitStopUntil = now + (heavy and H.hitStop.heavy or H.hitStop.light)
+		if heavy then
+			shakeUntil = now + 0.12
+			shakePower = 0.35
+		end
+	end
+end)
