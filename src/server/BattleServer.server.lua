@@ -397,15 +397,30 @@ local function runBattle(m, armies)
 	fxQueue = {}
 	Sim.startBattle(m, armies)
 	local elapsed = 0
+	local cheered = {}
 	while elapsed < Config.BattleTime and not m.aborted do
 		local done = Sim.step(m, SIM_DT)
 		syncVisuals(m)
+		-- линия очищена: её победители коротко радуются (клиент), бой идёт дальше
+		for lane = 1, 3 do
+			local w = m.laneWinner[lane]
+			if w and not cheered[lane] then
+				cheered[lane] = true
+				fx({ k = "cheer", side = w, lane = lane })
+			end
+		end
 		flushFx()
 		if done then
 			break
 		end
 		task.wait(SIM_DT)
 		elapsed += SIM_DT
+	end
+	-- матч решён: выжившие победители празднуют, проигравшие сникают, и только потом поле пустеет
+	if m.winner and m.winner ~= 0 and not m.aborted then
+		fx({ k = "cheer", side = m.winner })
+		flushFx()
+		task.wait(Config.VictoryPause or 3.5)
 	end
 	Sim.endBattle(m)
 	flushFx()

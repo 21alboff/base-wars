@@ -30,6 +30,7 @@ src/client/DraftUI.client.lua      — интерфейс драфта и бар
 src/client/Interiors.client.lua    — вход в HD-постройки: внутри прячет внешнюю модель и потолок
 src/client/GateDoors.client.lua    — свои ворота поднимаются перед своим игроком, чтобы выйти из замка и вернуться
 tests/sim.luau              — прогон сотен матчей без Studio
+tests/matchup.luau          — все отряды из 4 рекрутов друг против друга на одной линии (баланс классов и тактики)
 tests/preview/              — рендер карты в картинки без Studio
 ```
 

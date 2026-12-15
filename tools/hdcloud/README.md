@@ -23,3 +23,14 @@ python3 tools/hdcloud/hdcloud.py upload   tools/hdcloud/pilot.json   # загр�
 - `Config.Graphics.HDModels = false` выключает всё сразу.
 
 Проверка без Studio: `python3 tests/preview/render.py props out` ставит заготовки рядом со старыми моделями и печатает их габариты.
+
+## Бойцы со скелетом (руки и ноги двигаются отдельно)
+Пешие бойцы (копейщики и стрелки всех рас) получают скелет в Meshy, остальные двигаются целиком.
+```
+python3 tools/hdcloud/rig.py rig tools/hdcloud/units-rig.json --src out-units --out out-rig   # 5 кредитов за модель
+python3 tools/hdcloud/rig.py fix tools/hdcloud/units-rig.json --out out-rig                    # оружие к кисти, без растяжек
+python3 tools/hdcloud/hdcloud.py upload tools/hdcloud/units-rig.json --out out-rig
+```
+Движения костей считает `src/shared/UnitSkeleton.lua`, ставит их клиент (`BattleFX`). Проверка без Studio:
+`python3 tests/preview/rigpose.py out-rig/Kingdom_Spear/model.glb Kingdom_Spear attack out.png` (сценарии: walk, attack, idle, death, cheer).
+Если у модели в игре нет костей (например, загрузка их потеряла), боец двигается целиком, как раньше.

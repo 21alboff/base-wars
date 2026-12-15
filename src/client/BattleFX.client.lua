@@ -12,12 +12,15 @@ local Debris = game:GetService("Debris")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Animator = require(Shared:WaitForChild("UnitAnimator"))
+local Skeleton = require(Shared:WaitForChild("UnitSkeleton"))
 local remotes = ReplicatedStorage:WaitForChild("BattleRemotes")
 local FxEvent = remotes:WaitForChild("Fx")
 local StateEvent = remotes:WaitForChild("State")
 
 local G = Config.Graphics or {}
 local ANIM_DISTANCE = G.AnimDistance or 240
+local BONE_DISTANCE = G.BoneDistance or 170 -- дальше руки и ноги со скелетом не двигаются, только тело целиком
+local BONE_HALF_RATE = G.BoneHalfRateDistance or 90 -- дальше этого кости обновляются через кадр
 local MAX_FX = G.MaxFxParts or 180
 local SHAKE = G.CameraShake or 1
 local SOUNDS = Config.Sounds or {}
@@ -291,9 +294,13 @@ end
 local units = {} -- [model] = состояние
 local baseC0 = setmetatable({}, { __mode = "k" }) -- исходное положение каждого сустава
 
+local boneRest = setmetatable({}, { __mode = "k" }) -- поворот кости в покое в осях юнита и обратный к нему
+
 local function collectJoints(st)
 	st.joints = {}
 	st.ammo = {}
+	local bones = nil
+	local root = st.model.PrimaryPart
 	for _, d in ipairs(st.model:GetDescendants()) do
 		if d:IsA("Weld") and string.sub(d.Name, 1, 2) == "J_" then
 			if not baseC0[d] then
@@ -308,8 +315,22 @@ local function collectJoints(st)
 			table.insert(list, d)
 		elseif d:IsA("BasePart") and d.Name == "Ammo" then
 			table.insert(st.ammo, d)
+		elseif d:IsA("Bone") and root then
+			-- кости HD-бойца со скелетом: запоминаем, как кость повёрнута в покое относительно юнита.
+			-- Поворот из UnitSkeleton (в осях юнита) переводится в оси кости: Transform = R⁻¹ · Q · R.
+			if not boneRest[d] then
+				d.Transform = CFrame.identity
+				local r = root.CFrame:ToObjectSpace(d.WorldCFrame).Rotation
+				boneRest[d] = { r, r:Inverse() }
+			end
+			bones = bones or {}
+			bones[d.Name] = d
 		end
 	end
+	st.bones = bones
+	st.kind = st.model:GetAttribute("Kind")
+	st.side = st.model:GetAttribute("Side")
+	st.lane = st.model:GetAttribute("Lane")
 	st.dirty = false
 end
 
@@ -324,7 +345,9 @@ local function trackUnit(model)
 		speed = 0,
 		dirty = true,
 		pose = {},
+		skel = {},
 		args = {},
+		atkN = 0,
 	}
 	units[model] = st
 	-- детали модели могут доехать с сервера не сразу: пересобираем список суставов, когда что-то добавилось
@@ -392,6 +415,30 @@ local function applyPose(st, pose)
 	end
 end
 
+local function applyBones(st, pose)
+	for name, bone in pairs(st.bones) do
+		local r = pose[name]
+		local rest = boneRest[bone]
+		if r and rest then
+			bone.Transform = rest[2] * CFrame.Angles(r[1], r[2], r[3]) * rest[1]
+		elseif bone.Transform ~= CFrame.identity then
+			bone.Transform = CFrame.identity
+		end
+	end
+end
+
+-- Насколько юнит ранен: полоска здоровья над ним (её ширину выставляет сервер)
+local function woundOf(st)
+	local root = st.model.PrimaryPart
+	local gui = root and root:FindFirstChildOfClass("BillboardGui")
+	local bg = gui and gui:FindFirstChildOfClass("Frame")
+	local fill = bg and bg:FindFirstChildOfClass("Frame")
+	if not fill then
+		return 0
+	end
+	return math.clamp((0.45 - fill.Size.X.Scale) / 0.35, 0, 1)
+end
+
 local RELOAD = { Archer = 0.45, Siege = 1.2 }
 
 local function updateUnits(dt, now)
@@ -411,16 +458,53 @@ local function updateUnits(dt, now)
 			local v = Vector3.new(pos.X - last.X, 0, pos.Z - last.Z).Magnitude / math.max(dt, 1 / 240)
 			st.speed += (math.min(v, 40) - st.speed) * math.min(1, dt * 10)
 			local dying = st.dieT ~= nil
-			if dying or (pos - camPos).Magnitude < ANIM_DISTANCE then
+			local dist = (pos - camPos).Magnitude
+			if dying or dist < ANIM_DISTANCE then
 				local move = dying and 0 or math.clamp(st.speed / 2.5, 0, 1)
 				st.phase += st.speed * dt * (Animator.Stride[cls] or 1)
 				local a = st.args
-				a.cls, a.phase, a.move, a.now, a.seed = cls, st.phase, move, now, st.seed
+				a.cls, a.phase, a.move, a.now, a.seed, a.kind = cls, st.phase, move, now, st.seed, st.kind
 				a.atk = st.atkT and (now - st.atkT) or nil
 				a.hit = st.hitT and (now - st.hitT) or nil
 				a.die = st.dieT and (now - st.dieT) or nil
+				a.dieKind = st.dieKind
+				a.cheer = st.cheerT and (now - st.cheerT) or nil
+				if a.cheer and st.cheerUntil and now > st.cheerUntil then
+					a.cheer = nil
+				end
+				a.defeat = st.defeatT and (now - st.defeatT) or nil
 				applyPose(st, Animator.pose(a, st.pose))
 				st.posed = true
+				-- руки и ноги со скелетом: только вблизи, а подальше — через кадр
+				if st.bones and (dying or dist < BONE_DISTANCE) then
+					st.boneTick = (st.boneTick or 0) + 1
+					if dist < BONE_HALF_RATE or st.boneTick % 2 == 0 then
+						local fight = math.max(st.atkT or -99, st.hitT or -99)
+						a.combat = math.clamp(1 - (now - fight - 2) / 1.5, 0, 1)
+						a.atkN = st.atkN
+						a.atkTime = Animator.AttackTime[cls]
+						a.mourn = st.mournT and (now - st.mournT) or nil
+						a.mournYaw = st.mournYaw
+						if st.boneTick % 15 == 1 then
+							st.wounded = woundOf(st)
+						end
+						a.wounded = st.wounded or 0
+						applyBones(st, Skeleton.pose(a, st.skel))
+						st.bonesPosed = true
+					end
+				elseif st.bonesPosed then
+					applyBones(st, {})
+					st.bonesPosed = false
+				end
+				-- призрак при гибели тает
+				if dying and st.kind == "Midnight_Archer" then
+					local k = math.clamp(a.die / Animator.DeathTime, 0, 1)
+					for _, p in ipairs(st.model:GetDescendants()) do
+						if p:IsA("BasePart") then
+							p.LocalTransparencyModifier = k
+						end
+					end
+				end
 				-- стрела на тетиве и ядро в ковше пропадают на время перезарядки
 				if RELOAD[cls] then
 					setAmmoHidden(st, a.atk ~= nil and a.atk < RELOAD[cls])
@@ -429,6 +513,10 @@ local function updateUnits(dt, now)
 				-- далеко от камеры: возвращаем позу покоя и больше не трогаем
 				applyPose(st, {})
 				st.posed = false
+				if st.bonesPosed then
+					applyBones(st, {})
+					st.bonesPosed = false
+				end
 			end
 		end
 	end
@@ -477,6 +565,7 @@ local function land(s, now)
 	local st = s.target and units[s.target]
 	if st then
 		st.hitT = now
+		st.lastHitBy = s.heavy and "heavy" or "shot"
 	end
 	if s.heavy then
 		dust(s.p2, 4, 1.5, nil, 2.0, 0.8)
@@ -561,6 +650,7 @@ function handlers.shot(e, now)
 	local st = e.unit and units[e.unit]
 	if st then
 		st.atkT = now
+		st.atkN += 1
 	end
 	if e.heavy then
 		playSound("Catapult", e.from, 0.7, 0.7, 0.12)
@@ -573,6 +663,7 @@ function handlers.hit(e, now)
 	local st = e.unit and units[e.unit]
 	if st then
 		st.atkT = now
+		st.atkN += 1
 	end
 	local pos = e.pos
 	if typeof(pos) ~= "Vector3" then
@@ -584,6 +675,7 @@ function handlers.hit(e, now)
 		local target = e.target and units[e.target]
 		if target then
 			target.hitT = os.clock()
+			target.lastHitBy = cavalry and "heavy" or "melee"
 		end
 		sparks(pos + Vector3.new(rng:NextNumber(-0.6, 0.6), rng:NextNumber(0, 1.2), rng:NextNumber(-0.6, 0.6)), 3)
 		playSound(cavalry and "Charge" or "Melee", pos, 0.55, cavalry and 0.9 or 1, 0.09)
@@ -610,8 +702,25 @@ function handlers.die(e, now)
 		return
 	end
 	st.dieT = now
+	st.dieKind = st.lastHitBy or "melee"
 	local root = st.model.PrimaryPart
 	if root then
+		-- соседи по отряду оглядываются на павшего
+		for _, o in pairs(units) do
+			local oroot = o.model.PrimaryPart
+			if o ~= st and not o.dieT and oroot and o.side == st.side then
+				local rel = oroot.CFrame:PointToObjectSpace(root.Position)
+				local d = rel.Magnitude
+				if d < 14 and d > 0.5 and (not o.mournT or now - o.mournT > 3) then
+					o.mournT = now + rng:NextNumber(0, 0.25)
+					o.mournYaw = math.atan2(-rel.X, -rel.Z)
+				end
+			end
+		end
+		if st.kind and string.sub(st.kind, 1, 6) == "Temple" and e.cls ~= "Siege" then
+			-- механизм ломается: искры из корпуса
+			sparks(root.Position + Vector3.new(0, 1, 0), 6, Color3.fromRGB(120, 255, 210))
+		end
 		local ground = root.Position - Vector3.new(0, root.Size.Y / 2, 0)
 		task.delay(Animator.DeathTime * 0.8, function()
 			dust(ground, 3, 1.2, nil, 1.8, 0.9)
@@ -687,6 +796,23 @@ function handlers.stand(e)
 	sparks(e.pos + Vector3.new(0, 4, 0), 10, Color3.fromRGB(255, 220, 110))
 	playSound("Collapse", e.pos, 1, 1.4, 0.2)
 	addShake(e.pos, 0.5, 140)
+end
+
+-- Конец боя или линия очищена: победители радуются, проигравшие сникают.
+-- lane = номер линии (только её бойцы, коротко), иначе весь матч.
+function handlers.cheer(e, now)
+	for _, st in pairs(units) do
+		if not st.dieT and st.side then
+			if e.lane == nil or st.lane == e.lane then
+				if st.side == e.side then
+					st.cheerT = now + rng:NextNumber(0, 0.3)
+					st.cheerUntil = e.lane and (now + 2.2) or nil
+				elseif e.lane == nil then
+					st.defeatT = now
+				end
+			end
+		end
+	end
 end
 
 FxEvent.OnClientEvent:Connect(function(list)
