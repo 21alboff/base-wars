@@ -1,7 +1,10 @@
 -- Опыт: насколько выгодно бросить всю армию в одну линию. luau tests/onelane.luau -a <LostClashBonus> <LostBuildingBonus>
 local Config = require("../src/shared/Config")
 local args = { ... }
-Config.LostClashBonus = tonumber(args[1]); Config.LostBuildingBonus = tonumber(args[2])
+-- без аргументов берутся бонусы из Config.lua
+Config.LostClashBonus = tonumber(args[1]) or Config.LostClashBonus
+Config.LostBuildingBonus = tonumber(args[2]) or Config.LostBuildingBonus
+args[1], args[2] = tostring(Config.LostClashBonus), tostring(Config.LostBuildingBonus)
 local Sim = require("../src/shared/BattleSim").new(Config)
 local function run(oneLane, N)
 	local w, turns, bonus = 0, 0, 0
