@@ -21,11 +21,15 @@ local function bridge(k, length, width, deckY, rng, groundAt)
 	for _, e in ipairs({ -1, 1 }) do
 		local x0 = e * half
 		local x1 = e * (half + RAMP)
-		local y1 = math.min(deckY, groundAt(x1) - 0.35)
+		local y1 = math.min(deckY, groundAt(x1) - 0.4)
 		local dy = y1 - deckY
-		local len = math.sqrt(RAMP * RAMP + dy * dy) + 1
+		local hyp = math.sqrt(RAMP * RAMP + dy * dy)
+		local ux, uy = e * RAMP / hyp, dy / hyp
+		-- плита длиннее съезда: начало заходит под настил, а конец продолжает уклон и уходит в землю на 2 стада,
+		-- поэтому даже если воксели рельефа легли чуть ниже расчётной высоты, ступеньки не видно
+		local len = hyp + 2.5
 		local rz = e * math.deg(math.atan2(dy, RAMP))
-		local mx, my = (x0 + x1) / 2, (deckY + y1) / 2
+		local mx, my = (x0 + x1) / 2 + ux, (deckY + y1) / 2 + uy
 		Kit.solid(k.box(len, 1.4, width, mx, my - 0.7, 0, C.stone, Mat.Stone, 0, 0, rz))
 		Kit.noShadow(k.box(len, 0.12, width - 2.4, mx, my + 0.04, 0, C.stoneDark, Mat.Pavement, 0, 0, rz))
 		-- бордюры съезда
@@ -195,7 +199,18 @@ function Roads.build(parent, Geo, Config)
 		-- Мост
 		local bk = Kit.new(folder, CFrame.new(rx, 0, z0), 1, nil)
 		bridge(bk, 2 * (Map.RiverHalf + 9), Map.RoadWidth + 3, Geo.bridgeY(), rng, function(xl)
-			return Geo.heightAt(rx + xl, z0)
+			-- настоящая поверхность рельефа (воксели по 4 стада ложатся не точно по расчёту), иначе расчётная
+			local x, h = rx + xl, Geo.heightAt(rx + xl, z0)
+			local ok, hit = pcall(function()
+				local params = RaycastParams.new()
+				params.FilterType = Enum.RaycastFilterType.Include
+				params.FilterDescendantsInstances = { workspace.Terrain }
+				return workspace:Raycast(Vector3.new(x, h + 8, z0), Vector3.new(0, -16, 0), params)
+			end)
+			if ok and hit then
+				return math.min(h, hit.Position.Y)
+			end
+			return h
 		end)
 
 		-- Изгороди на прямых участках
