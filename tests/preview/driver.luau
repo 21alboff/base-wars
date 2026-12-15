@@ -94,6 +94,14 @@ if SCENARIO == "hdreal" then
 				print("   walls   " .. fmt(box(partsIn(room, function(d) return d.Name == "Wall" end), frame)))
 				local f = room and room:FindFirstChild("Furniture")
 				print("   furnit  " .. fmt(box(partsIn(f), frame)))
+				-- что из мебели выходит за внутреннюю грань стен (стены толщиной 0.5) или под пол
+				local wlo, whi = box(partsIn(room, function(d) return d.Name == "Wall" end), frame)
+				for _, p in ipairs(partsIn(f)) do
+					local lo, hi = box({ p }, frame)
+					if lo.X < wlo.X or hi.X > whi.X or lo.Z < wlo.Z or hi.Z > whi.Z or lo.Y < -0.3 then
+						print(string.format("     снаружи: %-12s %s", p.Parent.Name .. "/" .. p.Name, fmt(lo, hi)))
+					end
+				end
 				print("   door    " .. fmt(box(partsIn(bm:FindFirstChild("Door")), frame)))
 			end
 		end
