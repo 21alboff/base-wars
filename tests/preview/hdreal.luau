@@ -1,5 +1,3 @@
--- Габариты настоящих шаблонов из assets/HDModels.rbxm (детали как коробки, пивоты, атрибуты). Файл сгенерирован из выгрузки Studio.
--- Нужен сценарию hdreal в driver.luau: проверка, что комната, мебель и дверь встают внутрь оболочки.
 return function(store)
 local function cf(...) return CFrame.new(...) end
 local i1 = Instance.new("Model")
@@ -248,53 +246,53 @@ i47.Parent = i42
 i42.Parent = store
 local i49 = Instance.new("Model")
 i49.Name = "Kingdom_Citadel"
-i49.WorldPivot = cf(-0.051308632,389.69897,-1190.5508,1,0,0,0,1,0,0,0,1)
-i49:SetAttribute("DoorArch", "-4,4,11,0.5")
+i49.WorldPivot = cf(-0.08606911,389.45313,-1190.5083,1,0,0,0,1,0,0,0,1)
+i49:SetAttribute("DoorArch", "-5,5,10,0.3")
 i49:SetAttribute("RoofAt", 1.0)
-i49:SetAttribute("RoomRect", "0.093,0.907,0.1179,0.8854")
+i49:SetAttribute("RoomRect", "0.14,0.86,0.14,0.86")
 i49:SetAttribute("Yaw", 0.0)
 local i50 = Instance.new("Model")
 i50.Name = "keep"
-i50.WorldPivot = cf(-0.051308632,389.69897,-1190.5508,1,0,0,0,1,0,0,0,1)
+i50.WorldPivot = cf(-0.08606911,389.45313,-1190.5083,1,0,0,0,1,0,0,0,1)
 local i51 = Instance.new("Part")
 i51.Name = "keep_geom"
-i51.Size = Vector3.new(28,33.401638,27.00132)
-i51.CFrame = cf(0,389.64023,-1190.5262,1,0,0,0,1,0,0,0,1)
+i51.Size = Vector3.new(28,28.85735,22.9503)
+i51.CFrame = cf(0.00034236908,389.35776,-1190.527,1,0,0,0,1,0,0,0,1)
 i51:SetAttribute("__mesh", true)
 i51.Parent = i50
 i50.Parent = i49
 local i52 = Instance.new("Model")
 i52.Name = "door"
-i52.WorldPivot = cf(-0.051308632,389.69897,-1190.5508,1,0,0,0,1,0,0,0,1)
+i52.WorldPivot = cf(-0.08606911,389.45313,-1190.5083,1,0,0,0,1,0,0,0,1)
 local i53 = Instance.new("Part")
 i53.Name = "door_geom"
-i53.Size = Vector3.new(15.680882,20.804386,3.345432)
-i53.CFrame = cf(-0.011277199,383.37796,-1201.1082,1,0,0,0,1,0,0,0,1)
+i53.Size = Vector3.new(11.552584,14.884224,2.9020324)
+i53.CFrame = cf(-0.050194025,382.4068,-1198.7213,1,0,0,0,1,0,0,0,1)
 i53:SetAttribute("__mesh", true)
 i53.Parent = i52
 i52.Parent = i49
 local i54 = Instance.new("Part")
-i54.Name = "ArchFill_Transom"
-i54.Size = Vector3.new(14.931764,7.8588233,0.29470587)
-i54.CFrame = cf(-0.0000023320317,389.64023,-1201.283,1,0,0,0,1,0,0,0,1)
+i54.Name = "ArchFill_PostL"
+i54.Size = Vector3.new(1.9096782,8.487459,0.25462377)
+i54.CFrame = cf(-5.240664,381.41733,-1198.9296,1,0,0,0,1,0,0,0,1)
 i54:SetAttribute("__mesh", false)
 i54.Parent = i49
 local i55 = Instance.new("Part")
-i55.Name = "ArchFill_PostL"
-i55.Size = Vector3.new(3.5364704,12.770588,0.49117646)
-i55.CFrame = cf(-5.697649,379.3255,-1201.283,1,0,0,0,1,0,0,0,1)
+i55.Name = "ArchFill_PostR"
+i55.Size = Vector3.new(1.9096782,8.487459,0.25462377)
+i55.CFrame = cf(5.241348,381.41733,-1198.9296,1,0,0,0,1,0,0,0,1)
 i55:SetAttribute("__mesh", false)
 i55.Parent = i49
 local i56 = Instance.new("Part")
-i56.Name = "ArchFill_PostR"
-i56.Size = Vector3.new(3.5364704,12.770588,0.49117646)
-i56.CFrame = cf(5.697644,379.3255,-1201.283,1,0,0,0,1,0,0,0,1)
+i56.Name = "ArchFill_Transom"
+i56.Size = Vector3.new(12.39169,3.2252343,0.21218647)
+i56.CFrame = cf(0.00034209716,387.27368,-1198.9083,1,0,0,0,1,0,0,0,1)
 i56:SetAttribute("__mesh", false)
 i56.Parent = i49
 local i57 = Instance.new("Part")
 i57.Name = "ArchFill_Lintel"
-i57.Size = Vector3.new(14.931764,0.8841176,0.58941174)
-i57.CFrame = cf(-0.0000023320317,386.1529,-1201.3812,1,0,0,0,1,0,0,0,1)
+i57.Size = Vector3.new(10.524448,0.5941221,0.25462377)
+i57.CFrame = cf(0.00034209716,385.95813,-1199.0994,1,0,0,0,1,0,0,0,1)
 i57:SetAttribute("__mesh", false)
 i57.Parent = i49
 i49.Parent = store
