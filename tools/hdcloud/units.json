@@ -17,6 +17,90 @@
    "variants": 1,
    "polys": 2500,
    "prompt": "Human medieval kingdom archer soldier, steel kettle helmet, padded grey-beige gambeson with leather belt and quiver of arrows on the back, holding a big wooden longbow in the left hand at his side, neutral grey, beige and brown colors, no team colors."
+  },
+  {
+   "name": "Kingdom_Cavalry",
+   "variants": 1,
+   "polys": 3000,
+   "prompt": "Human medieval knight in steel plate armor with a great helm riding a sturdy armored warhorse with a plain grey-beige caparison, holding a lance upright, side by side readable silhouette. Neutral colors of the faction, no team colors."
+  },
+  {
+   "name": "Kingdom_Siege",
+   "variants": 1,
+   "polys": 3000,
+   "prompt": "Medieval wooden catapult siege engine on four wooden wheels, throwing arm with a stone in the bucket, iron fittings and rope, no crew. Neutral colors of the faction, no team colors."
+  },
+  {
+   "name": "Midnight_Spear",
+   "variants": 1,
+   "polys": 2500,
+   "prompt": "Hulking stitched flesh golem brute from a mad scientist's lab, grey-green patched skin with big stitches, bolts in the neck, leather apron, holding a huge iron wrench, hunched powerful pose. Neutral colors of the faction, no team colors."
+  },
+  {
+   "name": "Midnight_Cavalry",
+   "variants": 1,
+   "polys": 2500,
+   "prompt": "Big snarling werewolf warrior on all fours ready to pounce, dark grey fur, torn purple cloth sash, metal collar with a copper coil, glowing green eyes. Neutral colors of the faction, no team colors."
+  },
+  {
+   "name": "Midnight_Archer",
+   "variants": 1,
+   "polys": 2500,
+   "prompt": "Floating banshee ghost woman, pale translucent mint-green flowing dress fading into wisps at the bottom, long white hair, screaming pose with arms forward, no legs. Neutral colors of the faction, no team colors."
+  },
+  {
+   "name": "Midnight_Siege",
+   "variants": 1,
+   "polys": 3000,
+   "prompt": "Mad scientist lightning cannon: big copper tesla coil with a glowing sphere on top mounted on a wooden cart with four wheels, glass tubes with green liquid, cables. Neutral colors of the faction, no team colors."
+  },
+  {
+   "name": "Temple_Spear",
+   "variants": 1,
+   "polys": 2500,
+   "prompt": "Bronze clockwork robot monk guard, round head with glowing jade eyes, red lacquered shoulder plates, jade-green sash, holding with both hands a huge oversized glaive pole weapon upright beside him, long thick wooden pole taller than him with a big broad curved bronze blade on top, sturdy stance. Neutral colors of the faction, no team colors."
+  },
+  {
+   "name": "Temple_Cavalry",
+   "variants": 1,
+   "polys": 3000,
+   "prompt": "Bronze robot monk rider on a big steel mechanical tiger with jade glowing stripes, tiger walking forward, rider holding a short spear. Neutral colors of the faction, no team colors."
+  },
+  {
+   "name": "Temple_Archer",
+   "variants": 1,
+   "polys": 2500,
+   "prompt": "Bronze robot qi monk with a round head and glowing jade eyes, red and jade robes, one palm pushing forward casting a glowing jade energy orb. Neutral colors of the faction, no team colors."
+  },
+  {
+   "name": "Temple_Siege",
+   "variants": 1,
+   "polys": 3000,
+   "prompt": "Big bronze temple thunder bell hanging in a wooden frame with an upturned jade roof, mounted on a wheeled wooden cart, striking log on ropes. Neutral colors of the faction, no team colors."
+  },
+  {
+   "name": "Pirates_Spear",
+   "variants": 1,
+   "polys": 2500,
+   "prompt": "Pirate boarder with a bandana and striped shirt, leather vest, holding a cutlass and a small round buckler, wide stance, short beard. Neutral colors of the faction, no team colors."
+  },
+  {
+   "name": "Pirates_Cavalry",
+   "variants": 1,
+   "polys": 3000,
+   "prompt": "Pirate rider sitting in a saddle on a giant orange crab with big claws, rider with a tricorn hat holding a cutlass. Neutral colors of the faction, no team colors."
+  },
+  {
+   "name": "Pirates_Archer",
+   "variants": 1,
+   "polys": 2500,
+   "prompt": "Pirate musketeer in a long coat and tricorn hat holding a long musket at the ready, belt with powder horn, boots. Neutral colors of the faction, no team colors."
+  },
+  {
+   "name": "Pirates_Siege",
+   "variants": 1,
+   "polys": 3000,
+   "prompt": "Ship cannon on a wooden deck carriage with four small wheels, big dark iron barrel pointing forward, a stack of cannonballs and a powder barrel on the carriage. Neutral colors of the faction, no team colors."
   }
  ]
 }
