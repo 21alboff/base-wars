@@ -1,0 +1,59 @@
+{
+ "comment": "Дома с комнатой: та же модель, но нарисованная дверь вырезана по проёму настоящей двери (cutdoor.py). Числа повторяют HOUSES в RaceBuildings.lua.",
+ "items": [
+  {
+   "name": "Kingdom_Chapel",
+   "variants": 1,
+   "source": "buildings",
+   "height": 32,
+   "rect": "0.145,0.853,0.115,0.945",
+   "roomHeight": 0.276,
+   "door": "-1.9,1.9,6.9,1.1,4.6"
+  },
+  {
+   "name": "Kingdom_Tavern",
+   "variants": 1,
+   "source": "buildings",
+   "height": 27,
+   "rect": "0.175,0.823,0.353,0.821",
+   "roomHeight": 0.319,
+   "door": "-2.0,2.0,7.0,0.95,4.8"
+  },
+  {
+   "name": "Midnight_Lab",
+   "variants": 1,
+   "source": "houses",
+   "height": 21,
+   "rect": "0.097,0.906,0.133,0.887",
+   "roomHeight": 0.419,
+   "door": "-2.1,3.6,8.0,1.07,6.4"
+  },
+  {
+   "name": "Temple_TeaHouse",
+   "variants": 1,
+   "source": "houses",
+   "height": 19,
+   "rect": "0.157,0.845,0.185,0.855",
+   "roomHeight": 0.421,
+   "door": "0.1,4.6,7.5,0.90"
+  },
+  {
+   "name": "Pirates_Tavern",
+   "variants": 1,
+   "source": "buildings",
+   "height": 22,
+   "rect": "0.257,0.745,0.294,0.839",
+   "roomHeight": 0.373,
+   "door": "-4.75,-1.15,6.8,1.48"
+  },
+  {
+   "name": "Pirates_Treasury",
+   "variants": 1,
+   "source": "buildings",
+   "height": 18,
+   "rect": "0.279,0.721,0.250,0.742",
+   "roomHeight": 0.444,
+   "door": "-3.6,3.6,7.5,1.65,4.2"
+  }
+ ]
+}
