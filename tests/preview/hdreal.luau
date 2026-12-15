@@ -1,3 +1,5 @@
+-- Габариты настоящих шаблонов из assets/HDModels.rbxm (детали как коробки, пивоты, атрибуты). Файл сгенерирован из выгрузки Studio.
+-- Нужен сценарию hdreal в driver.luau: проверка, что комната, мебель и дверь встают внутрь оболочки.
 return function(store)
 local function cf(...) return CFrame.new(...) end
 local i1 = Instance.new("Model")
