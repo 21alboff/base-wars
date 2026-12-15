@@ -10,7 +10,10 @@
 local Animator = {}
 
 -- Сколько секунд длится анимация атаки у класса
-Animator.AttackTime = { Spear = 0.5, Cavalry = 0.55, Archer = 0.6, Siege = 1.5 }
+Animator.AttackTime = { Spear = 0.5, Cavalry = 0.7, Archer = 0.6, Siege = 1.5 }
+-- Сколько секунд перед следующим ударом юнит к нему готовится (s.draw): стрелок натягивает тетиву,
+-- конь встаёт на дыбы, зверь припадает к земле, катушка заряжается. Удар приходит с событием сервера.
+Animator.DrawTime = { Spear = 0, Cavalry = 0.35, Archer = 0.5, Siege = 0.6 }
 Animator.HitTime = 0.28
 Animator.DeathTime = 0.75
 
@@ -19,6 +22,7 @@ Animator.Stride = { Spear = 1.05, Archer = 1.05, Cavalry = 0.62, Siege = 0.8 }
 
 local sin, cos, abs, min, max, rad = math.sin, math.cos, math.abs, math.min, math.max, math.rad
 local IDENTITY = CFrame.new()
+local bodyYawExtra = 0 -- поворот корпуса вокруг вертикали в этом кадре (краб доворачивается при ударе)
 
 local function clamp01(x)
 	return max(0, min(1, x))
@@ -66,6 +70,7 @@ function Animator.pose(s, out)
 
 	local bodyY = sin(now * 1.7 + seed) * 0.03 -- дыхание
 	local bodyZ, bodyPitch, bodyRoll = 0, 0, 0
+	bodyYawExtra = 0
 
 	-- атака: доля пройденной анимации от 0 до 1
 	local atk = nil
@@ -98,18 +103,47 @@ function Animator.pose(s, out)
 			bodyPitch -= 0.1 * bump(atk, 0.2, 0.75)
 		end
 		out.ArmR, out.ArmL = armR, armL
+		-- HD-всадники цельные: весь приём играет тело. draw — подготовка к удару, held — на сколько успел подготовиться.
 		local kind = s.kind
-		if atk and (kind == "Midnight_Cavalry" or kind == "Temple_Cavalry") then
-			-- зверь прыгает на врага: дуга вверх-вперёд, приземление с нырком
-			local j = bump(atk, 0.05, 0.55)
-			bodyY += 1.4 * j
-			bodyZ -= 1.6 * j
-			bodyPitch += 0.25 * bump(atk, 0.05, 0.3) - 0.2 * bump(atk, 0.35, 0.65)
-		elseif kind == "Pirates_Cavalry" then
-			-- краб ходит боком вразвалку и вскидывает клешни перед ударом
-			bodyRoll += sin(phase * 1.6) * 0.08 * move
+		local draw = s.draw or 0
+		local held = (s.drawHeld or 0) * (1 - smooth((s.atk or 0) / 0.12))
+		if kind == "Midnight_Cavalry" or kind == "Temple_Cavalry" then
+			-- зверь припадает к земле, отводит корпус назад и прыгает на врага; волк на лету бьёт лапой
+			local crouch = max(draw, atk and held or 0)
+			bodyY -= 0.4 * crouch
+			bodyZ += 0.45 * crouch
+			bodyPitch -= 0.1 * crouch
 			if atk then
-				bodyPitch += 0.22 * bump(atk, 0, 0.35) - 0.12 * bump(atk, 0.35, 0.7)
+				local j = bump(atk, 0, 0.5)
+				bodyY += 2.0 * j
+				bodyZ -= 2.6 * bump(atk, 0, 0.62)
+				bodyPitch += 0.3 * bump(atk, 0, 0.28) - 0.28 * bump(atk, 0.3, 0.7)
+				if kind == "Midnight_Cavalry" then
+					bodyRoll += 0.25 * bump(atk, 0.2, 0.55) * ((seed % 2 < 1) and 1 or -1)
+				end
+				bodyY -= 0.25 * bump(atk, 0.55, 0.85) -- приземление с упором
+			end
+		elseif kind == "Pirates_Cavalry" then
+			-- краб ходит боком вразвалку, задирает клешни и щёлкает дважды с разворотом
+			bodyRoll += sin(phase * 1.6) * 0.08 * move
+			local up = max(draw, atk and held or 0)
+			bodyPitch += 0.35 * up
+			bodyY += 0.2 * up
+			if atk then
+				bodyPitch -= 0.3 * bump(atk, 0, 0.22) + 0.25 * bump(atk, 0.3, 0.52)
+				bodyYawExtra = 0.35 * bump(atk, 0, 0.3) - 0.35 * bump(atk, 0.28, 0.58)
+				bodyZ -= 0.6 * bump(atk, 0, 0.6)
+			end
+		elseif kind then
+			-- конь встаёт на дыбы перед ударом и обрушивается вперёд с копьём
+			local rear = max(draw, atk and held or 0)
+			bodyPitch += 0.5 * rear
+			bodyY += 0.9 * rear
+			bodyZ += 0.3 * rear
+			if atk then
+				bodyPitch -= 0.2 * bump(atk, 0.08, 0.5)
+				bodyZ -= 1.8 * bump(atk, 0.05, 0.6)
+				bodyY -= 0.15 * bump(atk, 0.2, 0.5)
 			end
 		end
 	elseif cls == "Siege" then
@@ -122,6 +156,20 @@ function Animator.pose(s, out)
 		out.LegL = CFrame.Angles(leg, 0, 0)
 		out.LegR = CFrame.Angles(-leg, 0, 0)
 		local crank = 0
+		local d = s.draw or 0
+		if d > 0 and s.kind == "Midnight_Siege" then
+			-- катушка заряжается: машину трясёт всё сильнее
+			bodyZ += sin(now * 63) * 0.05 * d
+			bodyRoll += sin(now * 47) * 0.03 * d
+		elseif d > 0 and s.kind == "Temple_Siege" then
+			-- бревно отводят назад: машина чуть кренится
+			bodyPitch += 0.04 * d
+		elseif d > 0 then
+			-- катапульту взводят и пушку наводят: машина приседает на задние колёса и задирает нос
+			bodyPitch += 0.07 * d
+			bodyZ += 0.25 * d
+			bodyY -= 0.1 * d
+		end
 		if s.atk and s.atk >= 0 and s.atk < Animator.AttackTime.Siege then
 			local t = s.atk
 			-- бросок: рычаг за 0.12 с летит вперёд до упора, дрожит и медленно взводится обратно
@@ -159,6 +207,10 @@ function Animator.pose(s, out)
 		bodyY += 0.45 + sin(now * 1.4 + seed) * 0.3
 		bodyRoll += sin(now * 0.9 + seed) * 0.08
 		bodyPitch -= 0.12 * move
+		-- перед криком набирает воздух: поднимается и откидывается назад
+		local d = s.draw or 0
+		bodyY += 0.6 * d
+		bodyPitch += 0.25 * d
 		if atk then
 			-- крик: рывок вперёд и вверх
 			bodyZ -= 0.6 * bump(atk, 0, 0.6)
@@ -203,7 +255,7 @@ function Animator.pose(s, out)
 	end
 
 	-- конец боя: победители радуются (пешие подпрыгивают, конь встаёт на дыбы, машину качает), проигравшие сникают
-	local bodyYaw = 0
+	local bodyYaw = bodyYawExtra
 	if s.cheer and s.cheer >= 0 then
 		local t = s.cheer + seed * 0.37
 		local w = smooth(s.cheer / 0.4)

@@ -22,6 +22,10 @@ elseif scene == "attack" then
 	for n = 0, 2 do
 		for i = 0, 3 do frame({ atk = ({ 0.2, 0.42, 0.55, 0.75 })[i + 1] * AT[cls], atkTime = AT[cls], atkN = n, combat = 1, now = 0 }) end
 	end
+elseif scene == "shoot" then
+	-- стрелок: натяжение перед выстрелом, затем спуск
+	for _, d in ipairs({ 0.3, 0.6, 1 }) do frame({ draw = d, atkN = 0, combat = 1, now = 0 }) end
+	for _, t in ipairs({ 0.04, 0.12, 0.3 }) do frame({ atk = t, atkTime = AT[cls], atkN = 1, combat = 1, now = 0 }) end
 elseif scene == "idle" then
 	for n = 0, 7 do frame({ now = n * 6.5 + 1.1 - 3.1, seed = 0 }) end
 elseif scene == "death" then

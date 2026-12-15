@@ -102,44 +102,73 @@ local ATTACKS = {
 		{ 0.7, { RightArm = { 0.6, 0, 0 }, LeftArm = { 0.6, 0, 0 }, Spine02 = { -0.15, 0.45, 0 } } },
 		{ 1, {} },
 	},
-	-- выстрел из лука: лук вперёд (кисть держит его вертикально), тетива к щеке, отпустил
+	-- Выстрелы: сервер сообщает о выстреле в момент, когда стрела уже летит. Поэтому приём стрелка делится на два:
+	-- натяжение (DRAWS, s.draw от 0 до 1 — перед следующим выстрелом) и спуск (здесь, от момента выстрела).
+	-- лук: спуск — правая рука рывком уходит назад от щеки, лук ещё миг на линии и опускается
 	bow = {
-		{ 0, {} },
-		{ 0.3, { Spine02 = { 0, -0.55, 0 }, Head = { 0, 0.45, 0 }, LeftArm = { 1.45, 0, 0 }, LeftHand = { -1.45, 0, 0 },
-			RightArm = { 1.3, 0, 0.35 }, RightForeArm = { 1.7, 0, 0 } } },
-		{ 0.46, { Spine02 = { 0.03, -0.6, 0 }, Head = { 0, 0.5, 0 }, LeftArm = { 1.5, 0, 0 }, LeftHand = { -1.5, 0, 0 },
+		{ 0, { Spine02 = { 0.03, -0.6, 0 }, Head = { 0, 0.5, 0 }, LeftArm = { 1.5, 0, 0 }, LeftHand = { -1.5, 0, 0 },
 			RightArm = { 1.1, 0, 0.6 }, RightForeArm = { 2.1, 0, 0 } } },
-		{ 0.52, { Spine02 = { 0.08, -0.6, 0 }, Head = { 0, 0.5, 0 }, LeftArm = { 1.45, 0, 0 }, LeftHand = { -1.45, 0, 0 },
-			RightArm = { 0.6, 0, 0.9 }, RightForeArm = { 0.6, 0, 0 } } },
+		{ 0.12, { Spine02 = { 0.1, -0.62, 0 }, Head = { 0, 0.5, 0 }, LeftArm = { 1.5, 0, 0 }, LeftHand = { -1.5, 0, 0 },
+			RightArm = { 0.55, 0, 1.1 }, RightForeArm = { 0.4, 0, 0 } } },
+		{ 0.45, { Spine02 = { 0.05, -0.5, 0 }, Head = { 0, 0.4, 0 }, LeftArm = { 1.3, 0, 0 }, LeftHand = { -1.3, 0, 0 },
+			RightArm = { 0.4, 0, 0.8 }, RightForeArm = { 0.3, 0, 0 } } },
 		{ 1, {} },
 	},
-	-- мушкет: вскинул к плечу, выстрел толкает корпус назад
+	-- мушкет: стрелок стоит боком (корпус развёрнут вправо, голова к цели), приклад у плеча.
+	-- Выстрел: ствол подбрасывает, корпус отдаёт назад, полшага назад
 	musket = {
-		{ 0, {} },
-		{ 0.22, { RightArm = { 0.55, 0, 0 }, LeftArm = { 0.55, 0, 0 }, Spine02 = { -0.05, -0.35, 0 }, Head = { 0.05, 0.3, 0 } } },
-		{ 0.3, { RightArm = { 0.85, 0, 0 }, LeftArm = { 0.85, 0, 0 }, Spine02 = { 0.25, -0.35, 0 }, Head = { 0.15, 0.3, 0 } } },
-		{ 0.55, { RightArm = { 0.6, 0, 0 }, LeftArm = { 0.6, 0, 0 }, Spine02 = { 0.05, -0.3, 0 }, Head = { 0.05, 0.25, 0 } } },
+		{ 0, { Spine02 = { 0, -1.0, 0 }, Spine = { 0, -0.35, 0 }, Head = { 0, 1.1, 0 }, RightArm = { 0.3, 0, 0.3 }, LeftArm = { 0.3, 0, 0.3 } } },
+		{ 0.1, { Spine02 = { 0.25, -1.0, 0 }, Spine = { 0.1, -0.35, 0 }, Head = { 0.2, 1.1, 0 }, RightArm = { 0.75, 0, 0.3 }, LeftArm = { 0.75, 0, 0.3 },
+			RightUpLeg = { -0.3, 0, 0 }, RightLeg = { -0.25, 0, 0 } } },
+		{ 0.45, { Spine02 = { 0.05, -0.8, 0 }, Spine = { 0, -0.25, 0 }, Head = { 0.05, 0.9, 0 }, RightArm = { 0.35, 0, 0.2 }, LeftArm = { 0.35, 0, 0.2 } } },
 		{ 1, {} },
 	},
-	-- толчок ладонью: корпус доворачивается, раскрытая ладонь бьёт вперёд
+	-- ладонь: шар ци срывается с ладони, корпус и ладонь выбрасываются вперёд
 	palm = {
-		{ 0, {} },
-		{ 0.25, { RightArm = { -0.3, 0, 0.3 }, RightForeArm = { 0.9, 0, 0 }, Spine02 = { 0.1, -0.4, 0 }, LeftArm = { 0.4, 0, 0 } } },
-		{ 0.42, { RightArm = { 0.9, 0, 0 }, RightForeArm = { -0.4, 0, 0 }, Spine02 = { -0.25, 0.4, 0 }, LeftArm = { -0.3, 0, -0.2 },
-			LeftUpLeg = { 0.45, 0, 0 }, LeftLeg = { -0.4, 0, 0 } } },
-		{ 0.65, { RightArm = { 0.7, 0, 0 }, RightForeArm = { -0.2, 0, 0 }, Spine02 = { -0.15, 0.3, 0 }, LeftUpLeg = { 0.3, 0, 0 } } },
+		{ 0, { RightArm = { 1.2, 0, 0 }, RightForeArm = { -0.4, 0, 0 }, Spine02 = { -0.3, 0.45, 0 }, LeftArm = { -0.4, 0, -0.3 },
+			LeftUpLeg = { 0.5, 0, 0 }, LeftLeg = { -0.45, 0, 0 } } },
+		{ 0.35, { RightArm = { 0.9, 0, 0 }, RightForeArm = { -0.2, 0, 0 }, Spine02 = { -0.15, 0.3, 0 }, LeftUpLeg = { 0.3, 0, 0 } } },
 		{ 1, {} },
 	},
 	palm2 = {
-		{ 0, {} },
-		{ 0.25, { RightArm = { 0.2, 0, 0 }, LeftArm = { 0.2, 0, 0 }, RightForeArm = { 1.2, 0, 0 }, LeftForeArm = { 1.2, 0, 0 }, Spine02 = { 0.15, 0, 0 } } },
-		{ 0.42, { RightArm = { 1.2, 0, 0.15 }, LeftArm = { 1.2, 0, -0.15 }, RightForeArm = { -0.2, 0, 0 }, LeftForeArm = { -0.2, 0, 0 },
-			Spine02 = { -0.3, 0, 0 }, RightUpLeg = { 0.4, 0, 0 }, RightLeg = { -0.35, 0, 0 } } },
-		{ 0.7, { RightArm = { 0.9, 0, 0 }, LeftArm = { 0.9, 0, 0 }, Spine02 = { -0.15, 0, 0 } } },
+		{ 0, { RightArm = { 1.3, 0, 0.15 }, LeftArm = { 1.3, 0, -0.15 }, RightForeArm = { -0.3, 0, 0 }, LeftForeArm = { -0.3, 0, 0 },
+			Spine02 = { -0.35, 0, 0 }, RightUpLeg = { 0.45, 0, 0 }, RightLeg = { -0.4, 0, 0 } } },
+		{ 0.35, { RightArm = { 0.9, 0, 0 }, LeftArm = { 0.9, 0, 0 }, Spine02 = { -0.15, 0, 0 } } },
 		{ 1, {} },
 	},
 }
 Skeleton.Attacks = ATTACKS
+
+-- Натяжение перед выстрелом: s.draw от 0 (отдых) до 1 (прицелился, сейчас выстрелит)
+local DRAWS = {
+	bow = {
+		{ 0, {} },
+		{ 0.35, { Spine02 = { 0, -0.45, 0 }, Head = { 0, 0.35, 0 }, LeftArm = { 1.2, 0, 0 }, LeftHand = { -1.2, 0, 0 },
+			RightArm = { 2.2, 0, 0.5 }, RightForeArm = { 1.6, 0, 0 } } }, -- тянется за стрелой в колчан
+		{ 0.6, { Spine02 = { 0, -0.55, 0 }, Head = { 0, 0.45, 0 }, LeftArm = { 1.45, 0, 0 }, LeftHand = { -1.45, 0, 0 },
+			RightArm = { 1.4, 0, 0.2 }, RightForeArm = { 1.2, 0, 0 } } }, -- стрела на тетиве
+		{ 1, { Spine02 = { 0.03, -0.6, 0 }, Head = { 0, 0.5, 0 }, LeftArm = { 1.5, 0, 0 }, LeftHand = { -1.5, 0, 0 },
+			RightArm = { 1.1, 0, 0.6 }, RightForeArm = { 2.1, 0, 0 } } }, -- тетива у щеки
+	},
+	musket = {
+		{ 0, {} },
+		{ 0.45, { Spine02 = { 0, -0.6, 0 }, Spine = { 0, -0.2, 0 }, Head = { 0, 0.6, 0 }, RightArm = { 0.5, 0, 0.1 }, LeftArm = { 0.5, 0, 0.1 } } },
+		{ 1, { Spine02 = { 0, -1.0, 0 }, Spine = { 0, -0.35, 0 }, Head = { 0, 1.1, 0 }, RightArm = { 0.3, 0, 0.3 }, LeftArm = { 0.3, 0, 0.3 } } },
+	},
+	palm = {
+		{ 0, {} },
+		{ 0.6, { RightArm = { -0.4, 0, 0.35 }, RightForeArm = { 1.1, 0, 0 }, Spine02 = { 0.12, -0.5, 0 }, LeftArm = { 0.7, 0, 0.1 },
+			LeftForeArm = { 0.4, 0, 0 }, Head = { 0, -0.2, 0 } } }, -- ладонь у бедра, собирает ци
+		{ 1, { RightArm = { -0.5, 0, 0.4 }, RightForeArm = { 1.3, 0, 0 }, Spine02 = { 0.15, -0.55, 0 }, LeftArm = { 0.8, 0, 0.1 },
+			RightUpLeg = { -0.2, 0, 0 }, LeftUpLeg = { 0.3, 0, 0 }, Head = { 0, -0.25, 0 } } },
+	},
+	palm2 = {
+		{ 0, {} },
+		{ 1, { RightArm = { 0.3, 0, 0.3 }, LeftArm = { 0.3, 0, -0.3 }, RightForeArm = { 1.4, 0, 0 }, LeftForeArm = { 1.4, 0, 0 },
+			Spine02 = { 0.2, 0, 0 }, Head = { -0.15, 0, 0 } } }, -- обе ладони у груди
+	},
+}
+Skeleton.Draws = DRAWS
 
 ------------------------------------------------------------------
 -- Помощники
@@ -385,6 +414,7 @@ end
 ------------------------------------------------------------------
 -- s: kind (имя модели, например Kingdom_Spear), cls, phase, move (0..1), now, seed,
 -- atk / hit / die (секунды с события или nil), atkN (номер атаки, для смены приёмов),
+-- draw (0..1: стрелок готовит следующий выстрел, см. DRAWS),
 -- combat (0..1: бой рядом — боевая стойка), wounded (0..1: насколько ранен),
 -- cheer / defeat (секунды с конца матча), mourn (секунды с гибели соседа) и mournYaw (куда смотреть),
 -- dieKind ("shot" | "melee" | "heavy").
@@ -446,8 +476,12 @@ function Skeleton.pose(s, out)
 	end
 
 	-- атака: приёмы по очереди
-	if s.atk and s.atkTime and s.atk >= 0 and s.atk < s.atkTime then
-		local list = style.attacks
+	local list = style.attacks
+	local drawKeys = s.draw and s.draw > 0 and DRAWS[list[1 + (((s.atkN or 0) + 1) % #list)]]
+	if drawKeys then
+		-- стрелок готовит следующий выстрел: натягивает, вскидывает, собирает ци
+		sampleKeys(drawKeys, s.draw, out, 1, style.robot)
+	elseif s.atk and s.atkTime and s.atk >= 0 and s.atk < s.atkTime then
 		local name = list[1 + ((s.atkN or 0) % #list)]
 		sampleKeys(ATTACKS[name], s.atk / s.atkTime, out, 1, style.robot)
 	elseif move < 0.2 and combat < 0.5 and not s.cheer and not s.defeat then
