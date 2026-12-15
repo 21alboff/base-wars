@@ -663,6 +663,134 @@ function HDModels.unit(e, rootCFrame, parent, ConfigTable, template)
 	return root, model
 end
 
+------------------------------------------------------------------
+-- Модели из облака (Meshy и т. п.), загруженные в Roblox по API
+------------------------------------------------------------------
+
+-- Список в ReplicatedStorage.Shared.HDAssets: имя → { id = номер ассета, yaw = поворот }.
+-- Его пишет tools/hdcloud/hdcloud.py после загрузки. На старте сервера модели скачиваются
+-- и кладутся в ServerStorage.HDModels под своими именами, дальше всё работает как с моделями из Studio.
+-- Модель, которая уже лежит в папке (положена в Studio), не заменяется.
+function HDModels.loadAssets()
+	if not enabled() then
+		return 0
+	end
+	local okList, list = pcall(function()
+		return require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("HDAssets"))
+	end)
+	if not okList or type(list) ~= "table" or next(list) == nil then
+		return 0
+	end
+	local okIns, InsertService = pcall(game.GetService, game, "InsertService")
+	if not okIns or not InsertService then
+		return 0
+	end
+	local folder = ServerStorage:FindFirstChild("HDModels")
+	if not folder then
+		folder = Instance.new("Folder")
+		folder.Name = "HDModels"
+		folder.Parent = ServerStorage
+	end
+	local loaded = 0
+	for name, entry in pairs(list) do
+		local id = type(entry) == "table" and tonumber(entry.id) or tonumber(entry)
+		if id and id > 0 and not folder:FindFirstChild(name) then
+			local ok, container = pcall(InsertService.LoadAsset, InsertService, id)
+			if ok and container then
+				local kids = container:GetChildren()
+				local m = #kids == 1 and kids[1] or container
+				m.Name = name
+				if type(entry) == "table" then
+					if entry.yaw then
+						m:SetAttribute("Yaw", entry.yaw)
+					end
+					if entry.height then
+						m:SetAttribute("Height", entry.height)
+					end
+				end
+				m.Parent = folder
+				if m ~= container then
+					container:Destroy()
+				end
+				loaded += 1
+			else
+				warn("HDModels: не удалось загрузить ассет " .. tostring(id) .. " для " .. name .. ": " .. tostring(container))
+			end
+		end
+	end
+	return loaded
+end
+
+------------------------------------------------------------------
+-- Мелкие объекты мира: деревья, камни, изгороди, лодки
+------------------------------------------------------------------
+
+-- Габарит каждого объекта у старой модели из деталей (ширина, высота, длина вдоль «вперёд»).
+-- HD-модель вписывается в него с тем же масштабом, что и старая.
+HDModels.PropBox = {
+	Oak = { 16, 21, 16 },
+	Pine = { 10.5, 27, 10.5 },
+	Birch = { 8, 18, 8 },
+	DeadTree = { 8, 12, 8 },
+	Bush = { 5, 3.2, 5 },
+	Rocks = { 6, 3, 6 },
+	Stump = { 3.5, 1.6, 3.5 },
+	Log = { 2, 2.2, 8 },
+	Fence = { 6.6, 3.2, 0.6 },
+	Rowboat = { 3.2, 1.6, 9 },
+}
+
+-- Вместо старой модели ставит HD-модель «Prop_Что» (или один из вариантов «Prop_Что_2», «Prop_Что_3»...)
+-- в точку набора k. boxOverride заменяет габарит из PropBox (например, для крупных валунов).
+-- Возвращает true, если поставила; тогда старую модель строить не нужно.
+function HDModels.prop(k, what, rng, boxOverride)
+	if not enabled() then
+		return false
+	end
+	local folder = ServerStorage:FindFirstChild("HDModels")
+	if not folder then
+		return false
+	end
+	local variants = {}
+	local first = folder:FindFirstChild("Prop_" .. what)
+	if first then
+		table.insert(variants, first)
+	end
+	local i = 2
+	while true do
+		local v = folder:FindFirstChild("Prop_" .. what .. "_" .. i)
+		if not v then
+			break
+		end
+		table.insert(variants, v)
+		i += 1
+	end
+	if #variants == 0 then
+		return false
+	end
+	local template = variants[(rng and #variants > 1) and rng:NextInteger(1, #variants) or 1]
+	local m, parts = cloneClean(template)
+	if #parts == 0 then
+		m:Destroy()
+		return false
+	end
+	local e = extents(parts, m)
+	local yaw = tonumber(m:GetAttribute("Yaw")) or 0
+	if math.abs(math.cos(math.rad(yaw))) < 0.5 then
+		e = Vector3.new(e.Z, e.Y, e.X)
+	end
+	local box = boxOverride or HDModels.PropBox[what] or { 4, 4, 4 }
+	local h = tonumber(m:GetAttribute("Height")) or box[2]
+	-- по высоте и по самой длинной стороне в плане: так не важно, вдоль какой оси генератор положил бревно
+	local s = math.min(h / math.max(e.Y, 0.05), math.max(box[1], box[3]) / math.max(e.X, e.Z, 0.05)) * (k.scale or 1)
+	for _, p in ipairs(parts) do
+		p.CanCollide = false
+	end
+	scaleAndPlace(m, parts, s, k.origin)
+	m.Parent = k.parent
+	return true
+end
+
 HDModels._groupOf = groupOf -- для тестов
 
 return HDModels

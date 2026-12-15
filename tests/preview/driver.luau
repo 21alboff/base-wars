@@ -741,4 +741,93 @@ if SCENARIO == "lobby" then
 	workspace = Instance.new("Workspace") -- рисовать нечего
 	return
 end
+
+if SCENARIO == "props" then
+	-- Мелочи мира из облака: вместо настоящих мешей — заготовки из деталей с именами Prop_*.
+	-- Заготовки нарочно в 4 раза крупнее, висят в воздухе и у изгороди лежат вдоль Z с Yaw 90.
+	-- Задний ряд (z = -14) — старые модели из деталей, передний (z = 0) — HD на их месте.
+	local Kit = require("Kit")
+	local Nature = require("Nature")
+	local HDModels = require("HDModels")
+	local folder = Instance.new("Folder")
+	folder.Parent = workspace
+	local ground = Instance.new("Part")
+	ground.Size = Vector3.new(150, 1, 40)
+	ground.CFrame = CFrame.new(0, -0.5, -6)
+	ground.Color = Color3.fromRGB(96, 124, 62)
+	ground.Parent = folder
+	local names = { "Oak", "Pine", "Birch", "DeadTree", "Bush", "Rocks", "Stump", "Log", "Fence" }
+	local function row(z)
+		local rng = Random.new(7)
+		local x = -60
+		local out = {}
+		for _, what in ipairs(names) do
+			local sub = Instance.new("Folder")
+			sub.Parent = folder
+			local k = Kit.new(sub, CFrame.new(x, 0, z), 1, nil)
+			if what == "Fence" then
+				if not HDModels.prop(k, "Fence", rng) then
+					k.box(6.6, 3.2, 0.6, 0, 1.6, 0, Color3.fromRGB(120, 90, 60), Enum.Material.Wood) -- старая изгородь локальна в Roads
+				end
+			else
+				local fn = Nature[string.lower(string.sub(what, 1, 1)) .. string.sub(what, 2)]
+				fn(k, rng)
+			end
+			out[what] = sub
+			x += 15
+		end
+		return out
+	end
+	row(-14)
+	local store = Instance.new("Folder")
+	store.Name = "HDModels"
+	store.Parent = game:GetService("ServerStorage")
+	local palette = { Color3.fromRGB(110, 80, 50), Color3.fromRGB(70, 130, 60), Color3.fromRGB(140, 140, 130) }
+	for i, what in ipairs(names) do
+		local m = Instance.new("Model")
+		m.Name = "Prop_" .. what
+		local box = HDModels.PropBox[what]
+		local sx, sy, sz = box[1] * 4, box[2] * 4, box[3] * 4
+		if what == "Fence" then
+			m:SetAttribute("Yaw", 90)
+			sx, sz = sz, sx
+		end
+		local base = Vector3.new(200, 80, 200)
+		local p = Instance.new("Part")
+		p.Size = Vector3.new(sx * 0.3, sy * 0.5, sz * 0.3)
+		p.CFrame = CFrame.new(base + Vector3.new(0, sy * 0.25, 0))
+		p.Color = palette[1]
+		p.Parent = m
+		local q = Instance.new("Part")
+		q.Size = Vector3.new(sx, sy * 0.5, sz)
+		q.CFrame = CFrame.new(base + Vector3.new(0, sy * 0.75, 0))
+		q.Color = palette[(i % 2) + 2]
+		q.Parent = m
+		m.Parent = store
+	end
+	local hd = row(0)
+	for _, what in ipairs(names) do
+		local sub = hd[what]
+		local m = sub:FindFirstChildWhichIsA("Model")
+		local box = HDModels.PropBox[what]
+		if not m then
+			print("ОШИБКА: нет HD-модели " .. what)
+		else
+			local lo, hi = math.huge, -math.huge
+			local lx, hx, lz, hz = math.huge, -math.huge, math.huge, -math.huge
+			for _, d in ipairs(m:GetDescendants()) do
+				if d:IsA("BasePart") then
+					lo = math.min(lo, d.Position.Y - d.Size.Y / 2)
+					hi = math.max(hi, d.Position.Y + d.Size.Y / 2)
+					local ex = math.abs(d.CFrame.RightVector.X) * d.Size.X + math.abs(d.CFrame.LookVector.X) * d.Size.Z
+					local ez = math.abs(d.CFrame.RightVector.Z) * d.Size.X + math.abs(d.CFrame.LookVector.Z) * d.Size.Z
+					lx, hx = math.min(lx, d.Position.X - ex / 2), math.max(hx, d.Position.X + ex / 2)
+					lz, hz = math.min(lz, d.Position.Z - ez / 2), math.max(hz, d.Position.Z + ez / 2)
+				end
+			end
+			print(string.format("-- %s: низ %.2f, высота %.1f (габарит %.1f), ширина X %.1f, длина Z %.1f", what, lo, hi - lo, box[2], hx - lx, hz - lz))
+		end
+	end
+end
+
 __DUMP()

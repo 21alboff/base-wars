@@ -1,0 +1,25 @@
+# Облачные HD-модели (без Roblox Studio)
+
+Конвейер для мелочей мира, а позже и для юнитов и построек: генерация в Meshy → проверка → загрузка в Roblox через Open Cloud → номер ассета в `src/shared/HDAssets.lua`. Игра на старте сервера сама скачивает эти модели в `ServerStorage.HDModels`, поэтому Studio для этого не нужен.
+
+## Что нужно один раз
+- Аккаунт Meshy с тарифом, где есть API, и ключ API.
+- Ключ Roblox Open Cloud с доступом **Assets** (Read и Write). Игра должна быть опубликована тем же пользователем или группой, которой принадлежат модели: `InsertService:LoadAsset` грузит только свои ассеты.
+- Переменные окружения: `MESHY_API_KEY`, `ROBLOX_API_KEY`, `ROBLOX_CREATOR_ID`, при игре в группе ещё `ROBLOX_CREATOR_TYPE=group`.
+
+## Как пользоваться
+```
+python3 tools/hdcloud/hdcloud.py generate tools/hdcloud/pilot.json   # 10–15 минут на всю пачку
+python3 tools/hdcloud/hdcloud.py sheet    tools/hdcloud/pilot.json   # лист всех превью: out/sheet.png
+python3 tools/hdcloud/hdcloud.py check    tools/hdcloud/pilot.json   # треугольники и габариты
+# неудачную модель: пустой файл out/<имя>/skip или удалить папку и снова generate
+python3 tools/hdcloud/hdcloud.py upload   tools/hdcloud/pilot.json   # загрузка и запись HDAssets.lua
+```
+
+## Как модели попадают в игру
+- `Prop_Что` заменяет мелочь мира из деталей: `Oak`, `Pine`, `Birch`, `DeadTree`, `Bush`, `Rocks`, `Stump`, `Log`, `Fence`, `Rowboat`. Варианты `Prop_Oak_2`, `Prop_Oak_3` берутся случайно.
+- Модель вписывается в габарит старой (таблица `HDModels.PropBox`) и ставится на землю; если смотрит не туда, впишите `yaw` в пачку или в `HDAssets.lua`.
+- `Раса_Что` (например, `Kingdom_Spear`) работает так же, как модели, положенные в Studio. Модель из Studio с тем же именем главнее.
+- `Config.Graphics.HDModels = false` выключает всё сразу.
+
+Проверка без Studio: `python3 tests/preview/render.py props out` ставит заготовки рядом со старыми моделями и печатает их габариты.

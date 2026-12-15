@@ -5,6 +5,7 @@
 -- Колесо мельницы и крылья ветряков собраны как отдельные модели "Spinner": их крутит клиент (Ambience).
 
 local Kit = require(script.Parent.Kit)
+local HDModels = require(script.Parent.HDModels)
 local Castle = require(script.Parent.Castle)
 local C, Mat = Kit.C, Kit.Mat
 
@@ -205,6 +206,9 @@ end
 -- Рыбацкий причал с лодкой
 ------------------------------------------------------------------
 local function rowboat(k, color)
+	if HDModels.prop(k, "Rowboat", nil) then
+		return
+	end
 	k.box(2.6, 0.3, 7, 0, 0.15, 0, color, Mat.Planks)
 	for _, e in ipairs({ -1, 1 }) do
 		k.box(0.3, 1.3, 7.2, e * 1.5, 0.75, 0, color, Mat.Planks, 0, 0, e * -16)

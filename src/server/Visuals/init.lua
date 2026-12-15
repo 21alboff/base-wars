@@ -52,6 +52,7 @@ end
 -- options.nature = false пропускает растительность (для быстрых проверок).
 function Visuals.buildWorld(options)
 	options = options or {}
+	HDModels.loadAssets() -- модели из облака (Shared.HDAssets) → ServerStorage.HDModels
 	local world = Instance.new("Folder")
 	world.Name = "World"
 	world.Parent = workspace

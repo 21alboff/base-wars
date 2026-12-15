@@ -15,6 +15,7 @@ MODULES = {
     "BattleSim": "src/shared/BattleSim.lua",
     "MapGeo": "src/shared/MapGeo.lua",
     "Races": "src/shared/Races.lua",
+    "HDAssets": "src/shared/HDAssets.lua",
     "UnitAnimator": "src/shared/UnitAnimator.lua",
     "BattleFX": "src/client/BattleFX.client.lua",
     "Ambience": "src/client/Ambience.client.lua",
@@ -281,6 +282,7 @@ VIEWS = {
                   ("field", (80, 56, 104), (78, 14, 70))],
     "table": [("player", (-255.5, 53.6, 0), (-246.7, 48.6, 0)), ("close", (-250.5, 51.4, 2.6), (-246.2, 48.9, -0.6))],
     "lobby": [],
+    "props": [("rows", (0, 34, 105), (0, 6, -6))],
     "nature": [("forest", (0, 14, 40), (0, 6, 0)), ("props", (0, 10, 24), (0, 2, 0))],
 }
 

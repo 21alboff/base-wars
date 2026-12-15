@@ -3,6 +3,7 @@
 -- частокол у внешних башен и походный костёр.
 
 local Kit = require(script.Parent.Kit)
+local HDModels = require(script.Parent.HDModels)
 local Castle = require(script.Parent.Castle)
 local C, Mat = Kit.C, Kit.Mat
 
@@ -54,6 +55,9 @@ end
 
 -- Секция изгороди вдоль оси X
 local function fence(k, rng)
+	if HDModels.prop(k, "Fence", rng) then
+		return
+	end
 	local lean = rng:NextNumber(-5, 5)
 	Kit.noShadow(k.box(0.45, 3.2, 0.45, -3, 1.4, 0, C.woodDark, Mat.Wood, lean, 0, rng:NextNumber(-4, 4)))
 	Kit.noShadow(k.box(0.45, 3.2, 0.45, 3, 1.4, 0, C.woodDark, Mat.Wood, -lean, 0, rng:NextNumber(-4, 4)))

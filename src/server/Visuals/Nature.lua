@@ -3,6 +3,7 @@
 -- Всё расставляется по карте с постоянным зерном, поэтому мир каждый раз один и тот же.
 
 local Kit = require(script.Parent.Kit)
+local HDModels = require(script.Parent.HDModels)
 local C, Mat = Kit.C, Kit.Mat
 
 local Nature = {}
@@ -25,6 +26,9 @@ end
 
 -- Дуб: толстый ствол с корнями, ветви и пышная крона из многих шаров
 function Nature.oak(k, rng)
+	if HDModels.prop(k, "Oak", rng) then
+		return
+	end
 	local trunk = Kit.solid(k.tube(2.3, 7.5, 0, 3.6, 0, C.bark, Mat.Wood))
 	trunk.Name = "Trunk"
 	k.tube(1.7, 5, 0.3, 9.4, 0.2, C.bark, Mat.Wood, 4, 0, -5)
@@ -49,6 +53,9 @@ end
 
 -- Ель: прямой ствол и ярусы лап, сужающиеся кверху
 function Nature.pine(k, rng)
+	if HDModels.prop(k, "Pine", rng) then
+		return
+	end
 	local trunk = Kit.solid(k.tube(1.5, 9, 0, 4.5, 0, C.barkDark, Mat.Wood))
 	trunk.Name = "Trunk"
 	local leaf = pick(PINE_LEAVES, rng)
@@ -67,6 +74,9 @@ end
 
 -- Берёза: тонкий белый ствол с тёмными отметинами и лёгкая крона
 function Nature.birch(k, rng)
+	if HDModels.prop(k, "Birch", rng) then
+		return
+	end
 	local trunk = Kit.solid(k.tube(0.95, 13, 0, 6.5, 0, C.birch, Mat.Wood))
 	trunk.Name = "Trunk"
 	for _ = 1, 5 do
@@ -82,6 +92,9 @@ end
 
 -- Сухое дерево: голый ствол и корявые ветки
 function Nature.deadTree(k, rng)
+	if HDModels.prop(k, "DeadTree", rng) then
+		return
+	end
 	local grey = rgb(96, 86, 76)
 	Kit.solid(k.tube(1.6, 8, 0, 4, 0, grey, Mat.Wood))
 	k.tube(1.0, 4, 0.5, 9.5, 0, grey, Mat.Wood, 0, 0, -14)
@@ -93,6 +106,9 @@ function Nature.deadTree(k, rng)
 end
 
 function Nature.bush(k, rng)
+	if HDModels.prop(k, "Bush", rng) then
+		return
+	end
 	local leaf = pick(BUSH_LEAVES, rng)
 	k.ball(rng:NextNumber(2.6, 3.6), 0, 1.2, 0, leaf, Mat.Leaf)
 	k.ball(rng:NextNumber(2, 2.8), 1.4, 0.9, 0.5, Kit.vary(leaf, rng, 0.1), Mat.Leaf)
@@ -107,6 +123,9 @@ end
 
 -- Группа валунов, наполовину ушедших в землю; на некоторых мох
 function Nature.rocks(k, rng, big)
+	if HDModels.prop(k, "Rocks", rng, big and { 12, 6, 12 } or nil) then
+		return
+	end
 	local n = rng:NextInteger(2, 4)
 	for i = 1, n do
 		local s = (big and rng:NextNumber(3.5, 7.5) or rng:NextNumber(1.4, 3.6)) * (i == 1 and 1 or 0.6)
@@ -165,6 +184,9 @@ function Nature.lilyPad(k, rng)
 end
 
 function Nature.log(k, rng)
+	if HDModels.prop(k, "Log", rng) then
+		return
+	end
 	local len = rng:NextNumber(6, 10)
 	Kit.solid(k.tube(1.5, len, 0, 0.6, 0, C.bark, Mat.Wood, 90, 0, 0))
 	Kit.noShadow(k.tube(1.3, 0.1, 0, 0.6, -len / 2 - 0.03, C.woodLight, Mat.Wood, 90, 0, 0))
@@ -174,6 +196,9 @@ function Nature.log(k, rng)
 end
 
 function Nature.stump(k, rng)
+	if HDModels.prop(k, "Stump", rng) then
+		return
+	end
 	Kit.solid(k.tube(2.0, 1.4, 0, 0.7, 0, C.bark, Mat.Wood))
 	Kit.noShadow(k.tube(1.75, 0.1, 0, 1.43, 0, C.woodLight, Mat.Wood))
 	for i = 0, 2 do
