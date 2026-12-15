@@ -204,10 +204,19 @@ end
 function Visuals.buildUnit(e, rootCFrame, parent)
 	local style = styleOf(e.side)
 	local hd = not e.isMilitia and HDModels.find(Visuals.sideRace[e.side], e.class)
+	local root, model
 	if hd then
-		return Kit.withStyle(style, HDModels.unit, e, rootCFrame, parent, Config, hd)
+		root, model = Kit.withStyle(style, HDModels.unit, e, rootCFrame, parent, Config, hd)
+	else
+		root, model = Kit.withStyle(style, Units.build, e, rootCFrame, parent, Config, style.units)
 	end
-	return Kit.withStyle(style, Units.build, e, rootCFrame, parent, Config, style.units)
+	-- клиенту (BattleFX): чей боец, на какой линии и какой он модели — от этого его движения и характер
+	if model then
+		model:SetAttribute("Kind", tostring(Visuals.sideRace[e.side]) .. "_" .. e.class)
+		model:SetAttribute("Side", e.side)
+		model:SetAttribute("Lane", e.lane)
+	end
+	return root, model
 end
 
 return Visuals

@@ -319,6 +319,35 @@ function BattleSim.new(Config)
 
 	-- Цель юнита: враги на своей линии или любые враги рядом; затем башни своей линии (внешняя, внутренняя);
 	-- затем казарма; затем Цитадель.
+	-- Ближайший враг ближнего боя (не дальше reach по зазору) или nil
+	local function nearestMelee(m, u, reach)
+		local best, bestG = nil, reach
+		for _, e in ipairs(m.units) do
+			if e.side ~= u.side and e.hp > 0 and e.range <= 6 then
+				local g = gap(u, e)
+				if g < bestG then
+					best, bestG = e, g
+				end
+			end
+		end
+		return best, bestG
+	end
+
+	-- Насколько далеко вперёд (по направлению атаки стороны) ушёл передний ряд своей пехоты на линии юнита
+	local function frontLine(m, u)
+		local f = fwd(u.side)
+		local best = nil
+		for _, e in ipairs(m.units) do
+			if e.side == u.side and e.hp > 0 and e.lane == u.lane and e.range <= 6 and not e.isMilitia then
+				local x = f * e.x
+				if not best or x > best then
+					best = x
+				end
+			end
+		end
+		return best
+	end
+
 	local function pickTarget(m, u)
 		local enemySide = 3 - u.side
 		local best, bestD = nil, math.huge
@@ -434,7 +463,33 @@ function BattleSim.new(Config)
 					end
 				elseif t then
 					local g = gap(u, t)
-					if g > u.range then
+					local T = Config.Tactics
+					local tactic = T and T.Enabled and not u.isMilitia
+					local threat, tg = nil, math.huge
+					if tactic and (u.class == "Archer" or u.class == "Siege") and u.cd > 0 and (u.kited or 0) < T.KiteBudget then
+						threat, tg = nearestMelee(m, u, T.KiteDist)
+					end
+					if threat then
+						-- враг вплотную, а выстрел ещё не готов: пятимся от него, лицом к нему
+						local dx, dz = u.x - threat.x, u.z - threat.z
+						local len = math.sqrt(dx * dx + dz * dz)
+						if len > 0.001 then
+							local stepLen = math.min(u.speed * T.KiteSpeed * dt, T.KiteBudget - (u.kited or 0))
+							u.x += dx / len * stepLen
+							u.z += dz / len * stepLen
+							u.fx, u.fz = -dx / len, -dz / len
+							u.kited = (u.kited or 0) + stepLen
+						end
+					elseif tactic and u.class == "Spear" and t.kind == "unit" and t.range <= 6 and t.class ~= "Spear"
+						and g > u.range and g < T.SpearHold and (t.fightTick or -99) < m.tick - 3
+					then
+						-- стена копий: стоим и ждём, только поворачиваемся к врагу
+						local dx, dz = t.x - u.x, t.z - u.z
+						local len = math.sqrt(dx * dx + dz * dz)
+						if len > 0.001 then
+							u.fx, u.fz = dx / len, dz / len
+						end
+					elseif g > u.range then
 						local f = fwd(u.side)
 						local direct = u.lane == 0
 							or centerDist(u, t) <= Map.Sight
@@ -447,6 +502,14 @@ function BattleSim.new(Config)
 							tx = u.x + f * 4
 							tz = Sim.laneZ(u.lane, tx)
 						end
+						if tactic and u.class == "Siege" then
+							-- осадная машина идёт за своей пехотой, а не впереди неё
+							local front = frontLine(m, u)
+							if front then
+								local f = fwd(u.side)
+								stepLen = math.max(0, math.min(stepLen, front - T.SiegeBehind - f * u.x))
+							end
+						end
 						local dx, dz = tx - u.x, tz - u.z
 						local len = math.sqrt(dx * dx + dz * dz)
 						if len > 0.001 then
@@ -456,6 +519,7 @@ function BattleSim.new(Config)
 						end
 					elseif u.cd <= 0 then
 						u.cd = u.cooldown
+						u.fightTick = m.tick
 						if u.range > 6 and m.onShot then
 							m.onShot(u, t)
 						end
