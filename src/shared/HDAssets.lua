@@ -72,6 +72,7 @@ return {
 	["Kingdom_Archer"] = { id = 125637867336440 },
 	["Kingdom_Cavalry"] = { id = 90568616041385 },
 	["Kingdom_Siege"] = { id = 132485338449680 },
+	["Kingdom_Spear"] = { id = 110368028975737 },
 	["Midnight_Archer"] = { id = 135356211087897 },
 	["Midnight_Cavalry"] = { id = 122374473365475 },
 	["Midnight_Siege"] = { id = 101287059191767 },

@@ -13,6 +13,12 @@
  },
  "items": [
   {
+   "name": "Kingdom_Spear",
+   "variants": 1,
+   "polys": 2500,
+   "prompt": "Human medieval kingdom spearman foot soldier, steel helmet with nose guard, chainmail under a grey-beige tabard, big kite shield in the left hand, long spear with a steel tip held upright in the right hand, sturdy stance. Neutral colors of the faction, no team colors."
+  },
+  {
    "name": "Kingdom_Archer",
    "variants": 1,
    "polys": 2500,
