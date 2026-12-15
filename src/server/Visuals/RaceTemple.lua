@@ -153,6 +153,9 @@ end
 
 -- Бронзовый лев-страж: робот на постаменте у ворот
 local function guardian(k, x, z, s)
+	if HDModels.propAt(k, "GuardianLion", x, 0, z, 0, { 2.6, 4.6, 2.6 }, s) then
+		return
+	end
 	k.box(2.4 * s, 1.6 * s, 2.4 * s, x, 0.8 * s, z, C.stoneLight, Mat.Stone)
 	local b = k.sub(x, 1.6 * s, z, 0, 0, 0, s)
 	b.box(1.4, 1.6, 1.8, 0, 0.9, 0.1, C.steel, Mat.Metal)

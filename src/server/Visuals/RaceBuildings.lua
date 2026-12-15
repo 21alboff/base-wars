@@ -398,6 +398,12 @@ local function pumpkinPatch(k, w, d, side, rng)
 	p.tube(0.9, 0.9, 0, 6.9, 0, C.dark, Mat.Fabric)
 	-- котёл с варевом на огне
 	local c = k.sub(-5, G, 6, 0, 0, 0)
+	if HDModels.prop(c, "Cauldron", nil, { 3.4, 3.4, 3.4 }) then
+		local brew = HDModels.lightPoint(c, 0, 2.4, 0)
+		glow(brew, C.glow, 10, 1.0)
+		smoke(brew, rgb(140, 220, 120))
+		return
+	end
 	for i = 0, 2 do
 		local s = c.sub(0, 0, 0, 0, i * 120, 0)
 		Kit.noShadow(s.tube(0.2, 3.2, 0, 1.5, -1.0, C.woodDark, Mat.Wood, 20, 0, 0))
@@ -572,10 +578,12 @@ local function zenGarden(k, w, d, side, rng)
 	end
 	-- вишня в цвету
 	local tr = k.sub(-6, G, 6, 0, 0, 0)
-	tr.tube(0.8, 4, 0, 2, 0, C.barkDark, Mat.Wood)
-	tr.box(0.5, 3, 0.5, 0.8, 4.4, 0, C.barkDark, Mat.Wood, 0, 0, -35)
-	for _, p in ipairs({ { 0, 5.4, 0, 3.4 }, { 1.6, 5.6, 0.6, 2.6 }, { -1.2, 5.0, -0.6, 2.4 }, { 0.6, 6.4, -0.4, 2.2 } }) do
-		Kit.noShadow(tr.ball(p[4], p[1], p[2], p[3], rgb(246, 180, 200), Mat.Leaf))
+	if not HDModels.prop(tr, "CherryTree", nil, { 7, 8, 7 }) then
+		tr.tube(0.8, 4, 0, 2, 0, C.barkDark, Mat.Wood)
+		tr.box(0.5, 3, 0.5, 0.8, 4.4, 0, C.barkDark, Mat.Wood, 0, 0, -35)
+		for _, p in ipairs({ { 0, 5.4, 0, 3.4 }, { 1.6, 5.6, 0.6, 2.6 }, { -1.2, 5.0, -0.6, 2.4 }, { 0.6, 6.4, -0.4, 2.2 } }) do
+			Kit.noShadow(tr.ball(p[4], p[1], p[2], p[3], rgb(246, 180, 200), Mat.Leaf))
+		end
 	end
 	-- каменный фонарь
 	local l = k.sub(6, G, 6, 0, 0, 0)
