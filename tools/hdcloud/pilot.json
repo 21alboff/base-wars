@@ -1,24 +1,76 @@
 {
-  "comment": "Проба: 10 мелочей мира вне замка. Имя = имя модели в игре (Prop_Что). Стиль общий для всех, в запросе предмета только сам предмет.",
-  "style": "Stylized hand-painted game asset for a premium medieval strategy game, chunky readable silhouette, clean simple shapes, crisp details, warm muted natural palette. Single isolated object, centered, no ground plane, no base, no pedestal, no text.",
-  "meshy": {
-    "ai_model": "latest",
-    "should_texture": true,
-    "texture_model": "meshy-7",
-    "texture_resolution": "2k",
-    "should_remesh": true,
-    "target_formats": ["glb"]
-  },
-  "items": [
-    { "name": "Prop_Oak", "variants": 2, "polys": 900, "prompt": "Broad old oak tree, thick gnarled trunk with visible roots, three big branches, large rounded lush green crown made of clustered leaf clumps." },
-    { "name": "Prop_Pine", "variants": 2, "polys": 700, "prompt": "Tall slender spruce pine tree, straight dark trunk, stacked tiers of dark green needle branches narrowing to a pointed top." },
-    { "name": "Prop_Birch", "variants": 1, "polys": 700, "prompt": "Young birch tree, thin white trunk with black bark marks, light airy yellow-green leafy crown." },
-    { "name": "Prop_DeadTree", "variants": 1, "polys": 500, "prompt": "Dead leafless tree, grey weathered twisted trunk, a few crooked bare branches." },
-    { "name": "Prop_Bush", "variants": 2, "polys": 300, "prompt": "Low round leafy green shrub made of three soft clumps, a few small red berries." },
-    { "name": "Prop_Rocks", "variants": 2, "polys": 300, "prompt": "Cluster of three grey granite boulders of different sizes half sunk together, a patch of green moss on top." },
-    { "name": "Prop_Stump", "variants": 1, "polys": 300, "prompt": "Short cut tree stump with light wood rings on top, dark bark and three roots spreading outward." },
-    { "name": "Prop_Log", "variants": 1, "polys": 300, "prompt": "Fallen tree log lying horizontally on its side, bark with moss strip on top, light cut ends, one short broken branch." },
-    { "name": "Prop_Fence", "variants": 1, "polys": 200, "prompt": "Rustic wooden fence section, two dark wooden posts and two horizontal split rails between them, straight front view, long side left to right." },
-    { "name": "Prop_Rowboat", "variants": 1, "polys": 600, "prompt": "Small wooden fishing rowboat, planked hull, two bench seats, two oars resting inside, empty, no people." }
+ "comment": "Проба: 10 мелочей мира вне замка. Имя = имя модели в игре (Prop_Что). Стиль общий для всех, в запросе предмета только сам предмет.",
+ "style": "Stylized hand-painted game asset for a premium medieval strategy game seen from above. Solid chunky proportions, slightly exaggerated but not cartoonish, thick sturdy shapes, large simple volumes, soft painted texture without fine noise, rich saturated natural colors. Single isolated object, centered, no ground plane, no base, no pedestal, no text.",
+ "meshy": {
+  "ai_model": "latest",
+  "should_texture": true,
+  "texture_model": "meshy-7",
+  "texture_resolution": "2k",
+  "should_remesh": true,
+  "target_formats": [
+   "glb"
   ]
+ },
+ "items": [
+  {
+   "name": "Prop_Oak",
+   "variants": 2,
+   "polys": 1500,
+   "prompt": "Broad old oak tree, short thick gnarled trunk with visible roots, large rounded solid crown built from four or five big soft puffy leaf masses, no flat paper leaves, no gaps."
+  },
+  {
+   "name": "Prop_Pine",
+   "variants": 2,
+   "polys": 1000,
+   "prompt": "Stout spruce pine tree, thick short trunk, four chunky stacked cone tiers of dense dark green needles, wide at the bottom, tiers solid and rounded, not thin."
+  },
+  {
+   "name": "Prop_Birch",
+   "variants": 1,
+   "polys": 1500,
+   "prompt": "Birch tree with one single straight white trunk with black bark marks, on top a solid rounded oval crown built from three big soft puffy light yellow-green leaf masses, same construction as a stylized oak crown, no flat paper leaves, no split trunk."
+  },
+  {
+   "name": "Prop_DeadTree",
+   "variants": 1,
+   "polys": 500,
+   "prompt": "Dead leafless tree, grey weathered twisted trunk, a few crooked bare branches."
+  },
+  {
+   "name": "Prop_Bush",
+   "variants": 2,
+   "polys": 600,
+   "prompt": "Low round dense shrub made of three big soft rounded leaf clumps, solid volume, a few small red berries, no flat leaves."
+  },
+  {
+   "name": "Prop_Rocks",
+   "variants": 2,
+   "polys": 300,
+   "prompt": "Cluster of three grey granite boulders of different sizes half sunk together, a patch of green moss on top."
+  },
+  {
+   "name": "Prop_Stump",
+   "variants": 1,
+   "polys": 300,
+   "prompt": "Short cut tree stump with light wood rings on top, dark bark and three roots spreading outward."
+  },
+  {
+   "name": "Prop_Log",
+   "variants": 1,
+   "polys": 300,
+   "prompt": "Fallen tree log lying horizontally on its side, bark with moss strip on top, light cut ends, one short broken branch."
+  },
+  {
+   "name": "Prop_Fence",
+   "variants": 1,
+   "polys": 200,
+   "prompt": "Rustic wooden fence section, two dark wooden posts and two horizontal split rails between them, straight front view, long side left to right."
+  },
+  {
+   "name": "Prop_Rowboat",
+   "variants": 1,
+   "polys": 600,
+   "prompt": "Small wooden fishing rowboat, planked hull, two bench seats, two oars resting inside, empty, no people."
+  }
+ ]
 }
