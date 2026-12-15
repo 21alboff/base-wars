@@ -480,6 +480,10 @@ function HDModels.room(model, origin, template, shell, parts, lo, hi)
 	end
 	local door = Instance.new("Model")
 	door.Name = "Door"
+	-- дверь должна приезжать клиенту целиком (при подгрузке карты по расстоянию детали иначе приходят порознь)
+	pcall(function()
+		door.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
+	end)
 	door.Parent = model
 	local zc = -D / 2 + t / 2 - depth
 	local mid = (du0 + du1) / 2
