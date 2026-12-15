@@ -41,3 +41,13 @@ python3 tools/hdcloud/hdcloud.py upload tools/hdcloud/units-rig.json --out out-r
 ### Дверь, вырезанная из модели дома
 
 У домов с комнатой нарисованная дверь модели вырезается из меша (`cutdoor.py`) ровно по проёму настоящей двери, иначе при открытых створках в арке видна нарисованная. Если поменять `height`, `rect`, `roomHeight` или `door` у дома в `HOUSES`, поправьте те же числа в `houses-cut.json`, вырежьте заново и загрузите: `python3 hdcloud.py upload houses-cut.json --out <папка>` (старый `asset.json` удалить).
+
+## Звери и всадники: свой скелет (beast_rig.py)
+
+Риггинг Meshy ставит скелет только двуногим. Оборотню, тигру с монахом, рыцарю на коне и пирату на крабе скелет ставит
+`beast_rig.py` по точкам из `beasts-rig.json`, бесплатно и локально:
+
+    python3 tools/hdcloud/beast_rig.py tools/hdcloud/beasts-rig.json --src ПАПКА_ЮНИТОВ --out ПАПКА
+    python3 tools/hdcloud/hdcloud.py upload tools/hdcloud/beasts-rig.json --out ПАПКА
+
+Позы считает `src/shared/UnitSkeleton.lua` (стили с `mount`), проверка без Studio: `tests/preview/skeleton.luau -a <модель> strike`.

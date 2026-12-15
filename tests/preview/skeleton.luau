@@ -26,6 +26,13 @@ elseif scene == "shoot" then
 	-- стрелок: натяжение перед выстрелом, затем спуск
 	for _, d in ipairs({ 0.3, 0.6, 1 }) do frame({ draw = d, atkN = 0, combat = 1, now = 0 }) end
 	for _, t in ipairs({ 0.04, 0.12, 0.3 }) do frame({ atk = t, atkTime = AT[cls], atkN = 1, combat = 1, now = 0 }) end
+elseif scene == "strike" then
+	-- всадник или зверь: замах (подготовка за DrawTime до удара) и сам удар, по каждому приёму
+	local n = #Skeleton.style(kind).attacks
+	for k = 0, n - 1 do
+		for _, d in ipairs({ 0.5, 1 }) do frame({ draw = d, atkN = k - 1, combat = 1, now = 0 }) end
+		for _, t in ipairs({ 0.06, 0.13, 0.35 }) do frame({ atk = t, atkTime = 0.7, atkN = k, combat = 1, now = 0 }) end
+	end
 elseif scene == "idle" then
 	for n = 0, 7 do frame({ now = n * 6.5 + 1.1 - 3.1, seed = 0 }) end
 elseif scene == "death" then
