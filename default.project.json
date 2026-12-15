@@ -28,6 +28,11 @@
       "$properties": {
         "Use2022Materials": true
       }
+    },
+    "ServerStorage": {
+      "HDModels": {
+        "$path": "assets/HDModels.rbxm"
+      }
     }
   }
 }
