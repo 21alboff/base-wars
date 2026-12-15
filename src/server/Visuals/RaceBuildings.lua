@@ -6,9 +6,42 @@
 
 local Kit = require(script.Parent.Kit)
 local HDModels = require(script.Parent.HDModels)
+local Furnish = require(script.Parent.Furnish)
 local C, Mat = Kit.C, Kit.Mat
 
 local RaceBuildings = {}
+
+-- HD-здания двора из облака (HDModels.house). height — высота всей модели в стадах: дома в масштабе игрока
+-- (рост около 5, дверь 7–8, этаж 8–10). Если у здания есть room, внутри комната с дверью и мебелью.
+-- Числа rect, door и shift сняты с самих моделей (лучами по мешу, tools/hdcloud): где стены, где нарисована дверь.
+local HOUSES = {
+	Kingdom_Stable = { height = 10 },
+	Kingdom_SiegeWorkshop = { height = 15 },
+	Kingdom_Chapel = { height = 29, shift = { 0, -0.7 }, room = { rect = "0.145,0.853,0.115,0.945", roomHeight = 0.276,
+		door = "-2.4,2.4,7.6,1.37", furnish = Furnish.chapel, walls = { Color3.fromRGB(226, 220, 204), "Plaster" } } },
+	Kingdom_Tavern = { height = 27, shift = { 0, -2.05 }, room = { rect = "0.175,0.823,0.353,0.821", roomHeight = 0.319,
+		door = "-2.4,2.4,7.6,0.95", furnish = Furnish.tavern, walls = { Color3.fromRGB(150, 146, 136), "Stone" } } },
+	Midnight_Lab = { height = 21, shift = { 0, -0.16 }, room = { rect = "0.097,0.906,0.133,0.887", roomHeight = 0.381,
+		door = "-2.2,3.7,7.6,1.07", furnish = Furnish.lab, walls = { Color3.fromRGB(84, 80, 92), "Stone" } } },
+	Midnight_GeneratorTower = { height = 30 },
+	Midnight_WolfDen = { height = 21 },
+	Temple_RobotWorkshop = { height = 16 },
+	Temple_StupaBell = { height = 21 },
+	Temple_TeaHouse = { height = 19, shift = { 0, -0.38 }, room = { rect = "0.157,0.845,0.185,0.855", roomHeight = 0.421,
+		door = "0,4.6,7.4,0.90", furnish = Furnish.teahouse, walls = { Color3.fromRGB(236, 222, 190), "Plaster" } } },
+	Pirates_Shipyard = { height = 15 },
+	Pirates_Tavern = { height = 22, shift = { 0, -1.2 }, room = { rect = "0.257,0.745,0.294,0.839", roomHeight = 0.373,
+		door = "-4.7,-0.6,7.4,1.48", furnish = Furnish.tavern, walls = { Color3.fromRGB(150, 110, 70), "Planks" } } },
+	Pirates_Treasury = { height = 18, shift = { 0, 0.05 }, room = { rect = "0.279,0.721,0.250,0.742", roomHeight = 0.444,
+		door = "-3.4,3.4,7.3,1.65", furnish = Furnish.treasury, walls = { Color3.fromRGB(120, 118, 116), "Stone" } } },
+	Pirates_Lighthouse = { height = 28 },
+}
+
+-- Ставит HD-здание «race_what» на площадку; false — шаблона нет, площадка строит старое здание
+local function hdHouse(k, race, what, w, d, side, rng)
+	local spec = HOUSES[race .. "_" .. what]
+	return spec ~= nil and HDModels.house(k, race, what, spec, w, d, side, rng)
+end
 
 local function rgb(r, g, b)
 	return Color3.fromRGB(r, g, b)
@@ -221,12 +254,12 @@ local function tavern(k, w, d, side, rng)
 end
 
 local KINGDOM_PLOTS = { stable, chapel, siegeWorkshop, tavern }
--- HD-здание из облака на месте здания из деталей: { имя шаблона, высота }; false — площадка без здания (сад, грядки)
-local KINGDOM_PLOTS_HD = { { "Stable", 12 }, { "Chapel", 18 }, { "SiegeWorkshop", 12 }, { "Tavern", 14 } }
+-- HD-здание из облака на месте здания из деталей (размеры в HOUSES); false — площадка без здания (сад, кладбище)
+local KINGDOM_PLOTS_HD = { "Stable", "Chapel", "SiegeWorkshop", "Tavern" }
 function Kingdom.plotBuilding(k, w, d, side, index, rng)
 	local i = (index - 1) % #KINGDOM_PLOTS + 1
 	local hd = KINGDOM_PLOTS_HD[i]
-	if hd and HDModels.plot(k, "Kingdom", hd[1], w, d, hd[2], side) then
+	if hd and hdHouse(k, "Kingdom", hd, w, d, side, rng) then
 		return
 	end
 	KINGDOM_PLOTS[i](k, w, d, side, rng)
@@ -439,12 +472,12 @@ local function wolfDen(k, w, d, side, rng)
 end
 
 local MIDNIGHT_PLOTS = { graveyard, pumpkinPatch, generatorTower, wolfDen }
--- HD-здание из облака на месте здания из деталей: { имя шаблона, высота }; false — площадка без здания (сад, грядки)
-local MIDNIGHT_PLOTS_HD = { false, false, { "GeneratorTower", 24 }, { "WolfDen", 10 } }
+-- HD-здание из облака на месте здания из деталей (размеры в HOUSES); false — площадка без здания (сад, кладбище)
+local MIDNIGHT_PLOTS_HD = { false, "Lab", "GeneratorTower", "WolfDen" } -- лаборатория встаёт вместо тыквенной грядки
 function Midnight.plotBuilding(k, w, d, side, index, rng)
 	local i = (index - 1) % #MIDNIGHT_PLOTS + 1
 	local hd = MIDNIGHT_PLOTS_HD[i]
-	if hd and HDModels.plot(k, "Midnight", hd[1], w, d, hd[2], side) then
+	if hd and hdHouse(k, "Midnight", hd, w, d, side, rng) then
 		return
 	end
 	MIDNIGHT_PLOTS[i](k, w, d, side, rng)
@@ -647,12 +680,12 @@ local function trainingYard(k, w, d, side, rng)
 end
 
 local TEMPLE_PLOTS = { zenGarden, robotWorkshop, stupaBell, trainingYard }
--- HD-здание из облака на месте здания из деталей: { имя шаблона, высота }; false — площадка без здания (сад, грядки)
-local TEMPLE_PLOTS_HD = { false, { "RobotWorkshop", 12 }, { "StupaBell", 14 }, false }
+-- HD-здание из облака на месте здания из деталей (размеры в HOUSES); false — площадка без здания (сад, кладбище)
+local TEMPLE_PLOTS_HD = { false, "RobotWorkshop", "StupaBell", "TeaHouse" } -- чайный дом вместо площадки для тренировок (плац есть во дворе)
 function Temple.plotBuilding(k, w, d, side, index, rng)
 	local i = (index - 1) % #TEMPLE_PLOTS + 1
 	local hd = TEMPLE_PLOTS_HD[i]
-	if hd and HDModels.plot(k, "Temple", hd[1], w, d, hd[2], side) then
+	if hd and hdHouse(k, "Temple", hd, w, d, side, rng) then
 		return
 	end
 	TEMPLE_PLOTS[i](k, w, d, side, rng)
@@ -853,12 +886,12 @@ local function lighthouse(k, w, d, side, rng)
 end
 
 local PIRATE_PLOTS = { shipyard, pirateTavern, treasury, lighthouse }
--- HD-здание из облака на месте здания из деталей: { имя шаблона, высота }; false — площадка без здания (сад, грядки)
-local PIRATE_PLOTS_HD = { { "Shipyard", 14 }, { "Tavern", 14 }, { "Treasury", 12 }, { "Lighthouse", 26 } }
+-- HD-здание из облака на месте здания из деталей (размеры в HOUSES); false — площадка без здания (сад, кладбище)
+local PIRATE_PLOTS_HD = { "Shipyard", "Tavern", "Treasury", "Lighthouse" }
 function Pirates.plotBuilding(k, w, d, side, index, rng)
 	local i = (index - 1) % #PIRATE_PLOTS + 1
 	local hd = PIRATE_PLOTS_HD[i]
-	if hd and HDModels.plot(k, "Pirates", hd[1], w, d, hd[2], side) then
+	if hd and hdHouse(k, "Pirates", hd, w, d, side, rng) then
 		return
 	end
 	PIRATE_PLOTS[i](k, w, d, side, rng)

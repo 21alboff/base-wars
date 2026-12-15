@@ -22,6 +22,7 @@ MODULES = {
     "BattleServer": "src/server/BattleServer.server.lua",
     "TableFigures": "src/client/TableFigures.lua",
     "Visuals": "src/server/Visuals/init.lua",
+    "HouseStandins": "tests/preview/houses_standins.luau",
 }
 for f in sorted(os.listdir(os.path.join(ROOT, "src/server/Visuals"))) if os.path.isdir(os.path.join(ROOT, "src/server/Visuals")) else []:
     if f.endswith(".lua") and f != "init.lua":
@@ -282,6 +283,10 @@ VIEWS = {
                   ("field", (80, 56, 104), (78, 14, 70))],
     "table": [("player", (-255.5, 53.6, 0), (-246.7, 48.6, 0)), ("close", (-250.5, 51.4, 2.6), (-246.2, 48.9, -0.6))],
     "lobby": [],
+    "houses": [("p1", (-260, 22, -18), (-260, 6, -52)), ("p2", (-260, 22, 18), (-260, 6, 52)), ("p3", (-274, 20, -6), (-296, 6, -31)),
+               ("p4", (-274, 20, 6), (-296, 6, 31)), ("all", (-200, 80, 0), (-275, 4, 0))],
+    "housesin": [("p1", (-260, 30, -40), (-260, 0, -52)), ("p2", (-260, 30, 40), (-260, 0, 52)), ("p3", (-296, 30, -19), (-296, 0, -31)),
+                 ("p4", (-296, 30, 19), (-296, 0, 31))],
     "props": [("rows", (0, 34, 105), (0, 6, -6))],
     "nature": [("forest", (0, 14, 40), (0, 6, 0)), ("props", (0, 10, 24), (0, 2, 0))],
 }

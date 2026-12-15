@@ -1,0 +1,28 @@
+{
+ "comment": "Дома двора, в которые можно зайти: закрытые стены со всех сторон, одна большая дверь посередине фасада. Проём и комнату игра делает сама (HDModels.house), генератор рисует только оболочку.",
+ "style": "Stylized hand-painted game asset for a premium medieval strategy game seen from above. Solid chunky proportions, slightly exaggerated but not cartoonish, thick sturdy shapes, large simple volumes, soft painted texture without fine noise, rich saturated natural colors. Single isolated building, centered, no ground plane, no base, no pedestal, no text.",
+ "meshy": {
+  "ai_model": "latest",
+  "should_texture": true,
+  "texture_model": "meshy-7",
+  "texture_resolution": "2k",
+  "should_remesh": true,
+  "target_formats": [
+   "glb"
+  ]
+ },
+ "items": [
+  {
+   "name": "Temple_TeaHouse",
+   "variants": 1,
+   "polys": 3500,
+   "prompt": "Tea house of a jade lotus monastery faction, East Asian temple architecture: light sandstone (224,210,182), jade-green tiled roof with upturned corners (36,112,96), red lacquered columns (150,50,40), bronze details, warm paper lanterns. Wide single-storey hall on a low stone plinth, almost square footprint, closed walls on all four sides with paper lattice windows, one large wooden double door in the middle of the front wall, solid back wall, one big jade hip roof with upturned eaves."
+  },
+  {
+   "name": "Midnight_Lab",
+   "variants": 1,
+   "polys": 3500,
+   "prompt": "Laboratory house of a spooky mad-scientist halloween faction: dark purple-grey stone (84,80,92), crooked purple roof (76,50,104), copper pipes and coils (190,120,70), dark wood (84,64,56), glowing mint-green windows (140,255,120). Wide single-storey stone cottage with a steep crooked attic roof, almost square footprint, closed walls on all four sides, one large wooden double door in the middle of the front wall, solid back wall, a short copper chimney pipe, a carved pumpkin above the door."
+  }
+ ]
+}

@@ -467,10 +467,14 @@ function HDModels.room(model, origin, template, shell, parts, lo, hi)
 
 	table.insert(holes.front, { du0, du1, 0, dy1 })
 
-	wallWithHoles(k, true, -D / 2 + t / 2, W, H, t, holes.front, C.plaster, Mat.Plaster)
-	wallWithHoles(k, true, D / 2 - t / 2, W, H, t, holes.back, C.plaster, Mat.Plaster)
-	wallWithHoles(k, false, -W / 2 + t / 2, D, H, t, holes.left, C.plaster, Mat.Plaster)
-	wallWithHoles(k, false, W / 2 - t / 2, D, H, t, holes.right, C.plaster, Mat.Plaster)
+	-- цвет и материал стен изнутри: атрибуты оболочки WallColor (Color3) и WallMaterial (имя), иначе штукатурка
+	local wallC = shell:GetAttribute("WallColor")
+	wallC = typeof(wallC) == "Color3" and wallC or C.plaster
+	local wallM = Mat[tostring(shell:GetAttribute("WallMaterial"))] or Mat.Plaster
+	wallWithHoles(k, true, -D / 2 + t / 2, W, H, t, holes.front, wallC, wallM)
+	wallWithHoles(k, true, D / 2 - t / 2, W, H, t, holes.back, wallC, wallM)
+	wallWithHoles(k, false, -W / 2 + t / 2, D, H, t, holes.left, wallC, wallM)
+	wallWithHoles(k, false, W / 2 - t / 2, D, H, t, holes.right, wallC, wallM)
 
 	-- дверь: две створки из досок с железными полосами и кольцами, каждая на своей петле у края проёма.
 	-- Открываются наружу (клиент, Interiors.client.lua), поэтому не задевают мебель. Нарисованную дверь
@@ -538,24 +542,34 @@ function HDModels.room(model, origin, template, shell, parts, lo, hi)
 	light.Brightness = 1.6
 	light.Shadows = true
 	light.Parent = lamp
-	-- мебель
-	local m = template:Clone()
-	for _, d in ipairs(m:GetDescendants()) do
-		if d:IsA("LuaSourceContainer") then
-			d:Destroy()
-		elseif d:IsA("BasePart") then
-			d.Anchored = true
-			d.CanQuery = false
-			d.CanTouch = false
+	-- мебель: шаблон из Studio или функция, которая расставляет её сама (дома двора, Visuals/Furnish)
+	if type(template) == "function" then
+		local m = Instance.new("Model")
+		m.Name = "Furniture"
+		m.Parent = folder
+		template(Kit.new(m, frame, 1, nil), W, H, D)
+	else
+		local m = template:Clone()
+		for _, d in ipairs(m:GetDescendants()) do
+			if d:IsA("LuaSourceContainer") then
+				d:Destroy()
+			elseif d:IsA("BasePart") then
+				d.Anchored = true
+				d.CanQuery = false
+				d.CanTouch = false
+			end
 		end
+		m:PivotTo(frame)
+		m.Name = "Furniture"
+		m.Parent = folder
 	end
-	m:PivotTo(frame)
-	m.Name = "Furniture"
-	m.Parent = folder
-	-- клиенту: где комната и какого она размера
+	-- клиенту: где комната и какого она размера. Метка HDInterior — для домов, которые стоят не в Arena (двор замка)
 	model:SetAttribute("Interior", true)
 	model:SetAttribute("InteriorFrame", frame)
 	model:SetAttribute("InteriorSize", Vector3.new(W, H, D))
+	pcall(function()
+		game:GetService("CollectionService"):AddTag(model, "HDInterior")
+	end)
 	return folder
 end
 
@@ -852,6 +866,89 @@ function HDModels.plot(k, race, what, w, d, height, side)
 	body.Transparency = 1
 	body.CastShadow = false
 	teamFlag(base, side, -w / 2 + 1, -d / 2 + 1, 0, height * 0.7, w * 0.15, 0)
+	return true
+end
+
+------------------------------------------------------------------
+-- Дома двора из облака: в росте игрока, некоторые с комнатой и дверью
+------------------------------------------------------------------
+
+-- Поворот облачной модели. Meshy рисует фасад в +Z glTF, а по стандарту glTF это и есть «перед» модели;
+-- импорт Roblox переводит его в перед Roblox (-Z), поэтому облачные бойцы и так идут лицом вперёд.
+-- Если когда-нибудь окажется, что дома стоят задом к двору, достаточно поставить здесь 180.
+-- Атрибут Yaw у шаблона (из HDAssets) главнее.
+HDModels.CloudYaw = 0
+
+-- Ставит облачное здание «Раса_Что» на площадку двора. k — набор площадки: (0, 0, 0) в центре плиты,
+-- вход смотрит в -Z (во двор). w, d — ширина и глубина площадки. spec:
+--   height  — высота всей модели в стадах (так здание выходит в масштабе игрока, а не втиснутым в коробку);
+--   shift   — { x, z }: сдвиг габарита модели, чтобы середина стен (а не крыши с навесами) пришлась на центр плиты;
+--   room    — если есть, внутри делается комната с настоящей дверью (HDModels.room). Поля: rect (RoomRect),
+--             roomHeight (RoomHeight), door (DoorArch), furnish (функция мебели из Visuals/Furnish), walls ({ цвет, материал });
+--   body    — { ширина, высота, глубина } невидимой коробки, сквозь которую нельзя пройти (у зданий без комнаты).
+-- Возвращает true, если поставила; иначе площадка строит старое здание из деталей.
+function HDModels.house(k, race, what, spec, w, d, side, rng)
+	if k.root then
+		return false
+	end
+	local template = HDModels.find(race, what)
+	if not template then
+		return false
+	end
+	local m, parts = cloneClean(template)
+	if #parts == 0 then
+		m:Destroy()
+		return false
+	end
+	if m:GetAttribute("Yaw") == nil then
+		m:SetAttribute("Yaw", HDModels.CloudYaw)
+	end
+	for _, p in ipairs(parts) do
+		p.Name = "Shell" -- имя меша от генератора не должно случайно сделать его «дверью» или «окном» для HDModels.room
+	end
+	local e = extents(parts, m)
+	local s = spec.height / math.max(e.Y, 0.05)
+	local shift = spec.shift or { 0, 0 }
+	local house = Instance.new("Model")
+	house.Name = "House"
+	house.Parent = k.parent
+	-- на плиту площадки, а если мостовая двора (рельеф) выше плиты — на мостовую
+	local origin = groundAt(k.origin * CFrame.new(shift[1], 0.5, shift[2]), house)
+	scaleAndPlace(m, parts, s, origin)
+	m.Name = "HD"
+	m.Parent = house
+	local lo, hi = bounds(parts, origin)
+	local room = spec.room
+	if room then
+		m:SetAttribute("RoomRect", room.rect)
+		m:SetAttribute("RoomHeight", room.roomHeight)
+		m:SetAttribute("DoorArch", room.door)
+		if room.walls then
+			m:SetAttribute("WallColor", room.walls[1])
+			m:SetAttribute("WallMaterial", room.walls[2])
+		end
+		local furnish = room.furnish
+		local folder = HDModels.room(house, origin, function(fk, W, H, D)
+			if furnish then
+				furnish(fk, W, H, D, side, rng or Random.new(7))
+			end
+		end, m, parts, lo, hi)
+		-- пол твёрдый: дом стоит на плите выше мостовой, без этого ноги игрока утопали бы в полу
+		local floor = folder:FindFirstChild("Floor")
+		if floor then
+			Kit.solid(floor)
+		end
+	else
+		local b = spec.body or { (hi.X - lo.X) * 0.7, (hi.Y - lo.Y) * 0.6, (hi.Z - lo.Z) * 0.7 }
+		local hk = Kit.new(house, origin, 1, nil)
+		local body = Kit.solid(hk.box(b[1], b[2], b[3], (lo.X + hi.X) / 2, b[2] / 2, (lo.Z + hi.Z) / 2, Kit.C.white, Kit.Mat.Smooth))
+		body.Transparency = 1
+		body.CastShadow = false
+		body.Name = "Body"
+	end
+	-- флаг команды на углу плиты, слева от входа
+	teamFlag(Kit.new(house, k.origin * CFrame.new(0, 0.5, 0), 1, nil), side, -w / 2 + 1, -d / 2 + 1, 0,
+		math.max(8, math.min(spec.height * 0.55, 14)), 2.6, 0)
 	return true
 end
 

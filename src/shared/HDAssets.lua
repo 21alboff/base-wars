@@ -85,4 +85,6 @@ return {
 	["Temple_Cavalry"] = { id = 122264481425319 },
 	["Temple_Siege"] = { id = 79774194041188 },
 	["Temple_Spear"] = { id = 101615707226435 },
+	["Midnight_Lab"] = { id = 110430273680256 },
+	["Temple_TeaHouse"] = { id = 111713124799027 },
 }

@@ -764,6 +764,91 @@ if SCENARIO == "lobby" then
 	return
 end
 
+-- houses / housesin: дома двора из облака на заготовках (houses_standins.luau: габарит модели, коробка стен,
+-- крыша и зелёная «нарисованная дверь» по замерам настоящих мешей, фасад в -Z, как после импорта). Строит замки обеих
+-- сторон за расу RACE и печатает по каждому дому: размер комнаты, влезает ли она в стены, где дверь относительно
+-- нарисованной. housesin — вид изнутри: оболочка и потолок спрятаны, как у игрока в комнате.
+if SCENARIO == "houses" or SCENARIO == "housesin" then
+	local store = Instance.new("Folder")
+	store.Name = "HDModels"
+	store.Parent = game:GetService("ServerStorage")
+	for name, list in pairs(require("HouseStandins")) do
+		local m = Instance.new("Model")
+		m.Name = name
+		for _, it in ipairs(list) do
+			local p = Instance.new("Part")
+			p.Name = it[1]
+			p.Size = Vector3.new(it[2][1], it[2][2], it[2][3])
+			p.CFrame = CFrame.new(300 + it[3][1], 60 + it[3][2], 300 + it[3][3])
+			p.Color = Color3.fromRGB(it[4][1], it[4][2], it[4][3])
+			p.Parent = m
+		end
+		m.Parent = store
+	end
+	applyRace()
+	Visuals.buildWorld()
+	for _, h in ipairs(workspace:GetDescendants()) do
+		if h.Name == "House" and h:IsA("Model") then
+			local hd = h:FindFirstChild("HD")
+			-- дом переименовывает части оболочки в Shell, поэтому заготовки узнаём по цвету
+			local function boxOf(name)
+				local want = (name == "walls") and Color3.fromRGB(150, 140, 120) or Color3.fromRGB(40, 200, 40)
+				for _, d in ipairs(hd:GetDescendants()) do
+					if d:IsA("BasePart") and math.abs(d.Color.R - want.R) + math.abs(d.Color.G - want.G) + math.abs(d.Color.B - want.B) < 0.02 then
+						return d
+					end
+				end
+			end
+			local frame = h:GetAttribute("InteriorFrame")
+			if frame then
+				local size = h:GetAttribute("InteriorSize")
+				local walls, paint = boxOf("walls"), boxOf("paint")
+				-- комната в системе стен заготовки: насколько она внутри (минус — вылезает наружу)
+				local margin = math.huge
+				for _, sx in ipairs({ -1, 1 }) do
+					for _, sz in ipairs({ -1, 1 }) do
+						for _, sy in ipairs({ 0, 1 }) do
+							local c = walls.CFrame:PointToObjectSpace(frame:PointToWorldSpace(Vector3.new(sx * size.X / 2, sy * size.Y, sz * size.Z / 2)))
+							margin = math.min(margin, walls.Size.X / 2 - math.abs(c.X), walls.Size.Z / 2 - math.abs(c.Z))
+						end
+					end
+				end
+				local door = h:FindFirstChild("Door")
+				local c = door:GetAttribute("Center")
+				local pd = frame:PointToObjectSpace(paint.Position)
+				local dd = frame:PointToObjectSpace(c)
+				-- вход должен смотреть во двор: от рамки комнаты к двери — в сторону Цитадели
+				local anc = h.Parent
+				while anc and not string.match(anc.Name, "^Castle%d") do
+					anc = anc.Parent
+				end
+				local castleX = ((anc and anc.Name == "Castle1") and -1 or 1) * Config.Map.CastleX
+				local toCenter = Vector3.new(castleX - frame.Position.X, 0, -frame.Position.Z).Unit
+				local facing = (c - frame.Position) * Vector3.new(1, 0, 1)
+				print(string.format("-- дом %s: комната %.1f x %.1f, высота %.1f; запас до стен %.2f; дверь x %.1f, нарисованная x %.1f; к центру двора %.2f; глубина рамы: дверь %.1f, фасад %.1f",
+					hd.Parent.Parent and hd.Parent.Parent.Name or "?", size.X, size.Z, size.Y, margin, dd.X, pd.X,
+					facing.Unit:Dot(toCenter), -dd.Z, -pd.Z))
+			else
+				local lo, hi = math.huge, -math.huge
+				for _, d in ipairs(hd:GetDescendants()) do
+					if d:IsA("BasePart") then
+						lo = math.min(lo, d.Position.Y - d.Size.Y / 2)
+						hi = math.max(hi, d.Position.Y + d.Size.Y / 2)
+					end
+				end
+				print(string.format("-- здание без комнаты: высота %.1f", hi - lo))
+			end
+			if SCENARIO == "housesin" then
+				for _, d in ipairs(h:GetDescendants()) do
+					if d:IsA("BasePart") and (d:IsDescendantOf(hd) or d.Name == "Ceiling") then
+						d.Transparency = 1
+					end
+				end
+			end
+		end
+	end
+end
+
 if SCENARIO == "props" then
 	-- Мелочи мира из облака: вместо настоящих мешей — заготовки из деталей с именами Prop_*.
 	-- Заготовки нарочно в 4 раза крупнее, висят в воздухе и у изгороди лежат вдоль Z с Yaw 90.

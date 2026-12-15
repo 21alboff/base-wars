@@ -665,7 +665,8 @@ function Castle.buildStatic(parent, side, Geo, Config)
 	-- под будущие здания, хозяйственный лагерь стоит за Цитаделью.
 	local s = (side == 1) and 1 or -1 -- казарма стоит по разные стороны в локальных координатах
 	for i, p in ipairs(Map.BuildPlots) do
-		local yaw = (p[1] < 0) and 90 or -90 -- вывеска смотрит во двор
+		-- вход площадки (-Z рамки) смотрит во двор, к Цитадели: слева от неё поворот -90, справа +90
+		local yaw = (p[1] < 0) and -90 or 90
 		Castle.buildPlot(k.sub(p[1], 0, p[2], 0, yaw, 0), Map.BuildPlotSize[2], Map.BuildPlotSize[1], side, i, rng)
 	end
 	-- За Цитаделью стоит казарма (Map.BarracksX): большая, с комнатой внутри. Её место (x от -19 до 19,

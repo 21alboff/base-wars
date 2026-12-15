@@ -7,6 +7,7 @@
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
+local CollectionService = game:GetService("CollectionService")
 
 local player = Players.LocalPlayer
 local MARGIN = 0.6 -- запас у стен и двери, чтобы крыша не мигала на пороге
@@ -139,8 +140,15 @@ while true do
 			hidden[model] = nil
 		end
 	end
-	if arena then
-		for _, model in ipairs(arena:GetChildren()) do
+	-- постройки с комнатой: казармы и Цитадели лежат в Arena, дома двора помечены HDInterior (стоят в замке)
+	local list = arena and arena:GetChildren() or {}
+	for _, model in ipairs(CollectionService:GetTagged("HDInterior")) do
+		if model.Parent ~= arena then
+			table.insert(list, model)
+		end
+	end
+	do
+		for _, model in ipairs(list) do
 			if model:IsA("Model") and model:GetAttribute("Interior") then
 				setHidden(model, hrp ~= nil and inside(model, hrp.Position))
 				local door = model:FindFirstChild("Door")
