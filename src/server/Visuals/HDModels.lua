@@ -758,6 +758,30 @@ HDModels.PropBox = {
 	WeaponRack = { 5.4, 6.8, 1.2 },
 }
 
+-- Ставит копию шаблона в рамку k, вписав её в габарит box = { ширина, высота, длина } (с учётом k.scale).
+-- Возвращает модель или nil.
+local function placeFit(template, k, box)
+	local m, parts = cloneClean(template)
+	if #parts == 0 then
+		m:Destroy()
+		return nil
+	end
+	local e = extents(parts, m)
+	local yaw = tonumber(m:GetAttribute("Yaw")) or 0
+	if math.abs(math.cos(math.rad(yaw))) < 0.5 then
+		e = Vector3.new(e.Z, e.Y, e.X)
+	end
+	local h = tonumber(m:GetAttribute("Height")) or box[2]
+	-- по высоте и по самой длинной стороне в плане: так не важно, вдоль какой оси генератор положил бревно
+	local s = math.min(h / math.max(e.Y, 0.05), math.max(box[1], box[3]) / math.max(e.X, e.Z, 0.05)) * (k.scale or 1)
+	for _, p in ipairs(parts) do
+		p.CanCollide = false
+	end
+	scaleAndPlace(m, parts, s, k.origin)
+	m.Parent = k.parent
+	return m
+end
+
 -- Вместо старой модели ставит HD-модель «Prop_Что» (или один из вариантов «Prop_Что_2», «Prop_Что_3»...)
 -- в точку набора k. boxOverride заменяет габарит из PropBox (например, для крупных валунов).
 -- Возвращает true, если поставила; тогда старую модель строить не нужно.
@@ -797,27 +821,7 @@ function HDModels.prop(k, what, rng, boxOverride)
 			pick = math.floor(math.abs(p.X * 7.31 + p.Z * 3.17)) % #variants + 1
 		end
 	end
-	local template = variants[pick]
-	local m, parts = cloneClean(template)
-	if #parts == 0 then
-		m:Destroy()
-		return false
-	end
-	local e = extents(parts, m)
-	local yaw = tonumber(m:GetAttribute("Yaw")) or 0
-	if math.abs(math.cos(math.rad(yaw))) < 0.5 then
-		e = Vector3.new(e.Z, e.Y, e.X)
-	end
-	local box = boxOverride or HDModels.PropBox[what] or { 4, 4, 4 }
-	local h = tonumber(m:GetAttribute("Height")) or box[2]
-	-- по высоте и по самой длинной стороне в плане: так не важно, вдоль какой оси генератор положил бревно
-	local s = math.min(h / math.max(e.Y, 0.05), math.max(box[1], box[3]) / math.max(e.X, e.Z, 0.05)) * (k.scale or 1)
-	for _, p in ipairs(parts) do
-		p.CanCollide = false
-	end
-	scaleAndPlace(m, parts, s, k.origin)
-	m.Parent = k.parent
-	return true
+	return placeFit(variants[pick], k, boxOverride or HDModels.PropBox[what] or { 4, 4, 4 }) ~= nil
 end
 
 -- То же, но в точке (x, y, z) рамки k с поворотом yaw и масштабом s; box — габарит старой мелочи при s = 1
@@ -826,6 +830,29 @@ function HDModels.propAt(k, what, x, y, z, yaw, box, s, rng)
 		return false
 	end
 	return HDModels.prop(k.sub(x, y, z, 0, yaw or 0, 0, s or 1), what, rng, box)
+end
+
+-- Здание на площадке двора: шаблон «Раса_Что» (например, Kingdom_Stable) вписывается в площадку w × d
+-- и в высоту height, стоит на плите (y = 0.5), рядом флаг команды. Внутрь не войти: сквозь здание не пройти
+-- благодаря невидимой коробке. Возвращает true, если поставило.
+function HDModels.plot(k, race, what, w, d, height, side)
+	if k.root then
+		return false
+	end
+	local template = HDModels.find(race, what)
+	if not template then
+		return false
+	end
+	local base = k.sub(0, 0.5, 0, 0, 0, 0)
+	local m = placeFit(template, base, { w * 0.85, height, d * 0.85 })
+	if not m then
+		return false
+	end
+	local body = Kit.solid(base.box(w * 0.6, height * 0.6, d * 0.6, 0, height * 0.3, 0, Kit.C.white, Kit.Mat.Smooth))
+	body.Transparency = 1
+	body.CastShadow = false
+	teamFlag(base, side, -w / 2 + 1, -d / 2 + 1, 0, height * 0.7, w * 0.15, 0)
+	return true
 end
 
 -- Невидимая точка в рамке k: к ней вешают свет HD-фонаря или тыквы

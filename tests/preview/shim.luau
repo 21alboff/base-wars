@@ -380,6 +380,11 @@ function Instance.new(className, parent)
 end
 
 workspace = Instance.new("Workspace")
+-- лучей нет: Raycast ничего не находит, здания остаются на своей высоте
+RaycastParams = { new = function() return {} end }
+function workspace:Raycast()
+	return nil
+end
 local terrain = Instance.new("Terrain")
 terrain.Parent = workspace
 rawset(terrain, "FillBlock", function(_, cf, size, material)

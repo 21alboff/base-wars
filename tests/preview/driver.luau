@@ -31,6 +31,28 @@ local function buildMatch()
 	return m, gates, folder
 end
 
+-- castlehd / worldhd: то же, но в ServerStorage.HDModels лежат заготовки на каждое имя из HDAssets
+-- (коробка 3 × 5 × 4 далеко в стороне): проверка, что код облачных моделей отрабатывает без ошибок
+if SCENARIO == "castlehd" or SCENARIO == "worldhd" then
+	local store = Instance.new("Folder")
+	store.Name = "HDModels"
+	store.Parent = game:GetService("ServerStorage")
+	local n = 0
+	for name in pairs(require("HDAssets")) do
+		local m = Instance.new("Model")
+		m.Name = name
+		local p = Instance.new("Part")
+		p.Size = Vector3.new(3, 5, 4)
+		p.CFrame = CFrame.new(500, 40, 500)
+		p.Color = Color3.fromRGB(255, 0, 255)
+		p.Parent = m
+		m.Parent = store
+		n += 1
+	end
+	print("-- заготовок HD: " .. n)
+	SCENARIO = (SCENARIO == "castlehd") and "castle" or "world"
+end
+
 if SCENARIO == "world" or SCENARIO == "landmarks" then
 	Visuals.buildWorld()
 	for _, site in ipairs(Visuals.Landmarks.sites(Visuals.Geo, Config)) do

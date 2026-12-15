@@ -1,0 +1,112 @@
+{
+ "comment": "Постройки без входа: башни и здания двора четырёх рас. Казармы и Цитадели не здесь, они из Studio.",
+ "style": "Stylized hand-painted game asset for a premium medieval strategy game seen from above. Solid chunky proportions, slightly exaggerated but not cartoonish, thick sturdy shapes, large simple volumes, soft painted texture without fine noise, rich saturated natural colors. Single isolated building, centered, no ground plane, no base, no pedestal, no text.",
+ "meshy": {
+  "ai_model": "latest",
+  "should_texture": true,
+  "texture_model": "meshy-7",
+  "texture_resolution": "2k",
+  "should_remesh": true,
+  "target_formats": [
+   "glb"
+  ]
+ },
+ "items": [
+  {
+   "name": "Kingdom_Tower",
+   "variants": 1,
+   "polys": 3500,
+   "prompt": "Medieval defensive watchtower of a human medieval kingdom: grey-beige stone (150,146,136), red-brown roof tiles (120,62,44), warm wood, steel and brass accents. Round sturdy stone tower with battlements on top and a pointed conical red tiled roof, small arrow slits, no door."
+  },
+  {
+   "name": "Midnight_Tower",
+   "variants": 1,
+   "polys": 3500,
+   "prompt": "Defensive tower of a spooky mad-scientist halloween faction: dark purple-grey stone (84,80,92), crooked purple roofs (76,50,104), copper pipes and coils (190,120,70), glowing mint-green flasks. Crooked round stone tower with a twisted pointed roof, lightning rod and copper coil on top, a few glowing green windows, no door."
+  },
+  {
+   "name": "Temple_Tower",
+   "variants": 1,
+   "polys": 3500,
+   "prompt": "Defensive tower of a jade lotus monastery faction, East Asian temple architecture: light sandstone (224,210,182), jade-green tiled roofs with upturned corners (36,112,96), red lacquered columns (150,50,40), bronze details, warm paper lanterns. Square three-tier pagoda watchtower with upturned jade roofs and a gold finial, red columns on the top level, no door."
+  },
+  {
+   "name": "Pirates_Tower",
+   "variants": 1,
+   "polys": 3500,
+   "prompt": "Defensive tower of a free pirate brotherhood: weathered ship timber (138,96,60), light planks, canvas sails (236,226,200), dark iron, brass fittings, ropes. Wooden crow's nest lookout tower built of ship timber on stone base, a mast with a black flag on top, rope ladders and barrels, no door."
+  },
+  {
+   "name": "Kingdom_Stable",
+   "variants": 1,
+   "polys": 3000,
+   "prompt": "Stable building of a human medieval kingdom: grey-beige stone (150,146,136), red-brown roof tiles (120,62,44), warm wood, steel and brass accents. Long wooden barn with stone foundation, gable red tile roof, open stall doors, hay bales and a water trough in front."
+  },
+  {
+   "name": "Kingdom_Chapel",
+   "variants": 1,
+   "polys": 3000,
+   "prompt": "Small chapel of a human medieval kingdom: grey-beige stone (150,146,136), red-brown roof tiles (120,62,44), warm wood, steel and brass accents. Stone nave with red tile roof, square bell tower with a tall pointed spire, round stained glass window, closed wooden door."
+  },
+  {
+   "name": "Kingdom_SiegeWorkshop",
+   "variants": 1,
+   "polys": 3000,
+   "prompt": "Siege workshop of a human medieval kingdom: grey-beige stone (150,146,136), red-brown roof tiles (120,62,44), warm wood, steel and brass accents. Open timber shed with a tile roof over a half-built wooden catapult, a small wooden crane, stacked logs and tools."
+  },
+  {
+   "name": "Kingdom_Tavern",
+   "variants": 1,
+   "polys": 3000,
+   "prompt": "Tavern of a human medieval kingdom: grey-beige stone (150,146,136), red-brown roof tiles (120,62,44), warm wood, steel and brass accents. Two-storey half-timbered house on a stone ground floor, upper floor overhanging, red tile roof, chimney, hanging sign with a beer mug, closed door."
+  },
+  {
+   "name": "Midnight_GeneratorTower",
+   "variants": 1,
+   "polys": 3000,
+   "prompt": "Generator tower of a spooky mad-scientist halloween faction: dark purple-grey stone (84,80,92), crooked purple roofs (76,50,104), copper pipes and coils (190,120,70), glowing mint-green flasks. Tall iron lattice tower with a huge copper tesla coil and sphere on top, glowing green glass tubes, cables, small control box at the base."
+  },
+  {
+   "name": "Midnight_WolfDen",
+   "variants": 1,
+   "polys": 3000,
+   "prompt": "Werewolf den of a spooky mad-scientist halloween faction: dark purple-grey stone (84,80,92), crooked purple roofs (76,50,104), copper pipes and coils (190,120,70), glowing mint-green flasks. Half-ruined dark wooden barn with broken purple roof, deep claw marks on the walls, scattered gnawed bones, torn banner."
+  },
+  {
+   "name": "Temple_RobotWorkshop",
+   "variants": 1,
+   "polys": 3000,
+   "prompt": "Mechanical workshop of a jade lotus monastery faction, East Asian temple architecture: light sandstone (224,210,182), jade-green tiled roofs with upturned corners (36,112,96), red lacquered columns (150,50,40), bronze details, warm paper lanterns. Open forge hall under a jade-tiled roof on red columns, a bronze clockwork monk robot standing on an assembly frame, an anvil and glowing forge."
+  },
+  {
+   "name": "Temple_StupaBell",
+   "variants": 1,
+   "polys": 3000,
+   "prompt": "Bell shrine of a jade lotus monastery faction, East Asian temple architecture: light sandstone (224,210,182), jade-green tiled roofs with upturned corners (36,112,96), red lacquered columns (150,50,40), bronze details, warm paper lanterns. Small pavilion with an upturned jade roof on four red lacquered columns, a big bronze temple bell hanging inside, a wooden striking log on ropes, stone platform."
+  },
+  {
+   "name": "Pirates_Shipyard",
+   "variants": 1,
+   "polys": 3000,
+   "prompt": "Shipyard of a free pirate brotherhood: weathered ship timber (138,96,60), light planks, canvas sails (236,226,200), dark iron, brass fittings, ropes. A half-built wooden pirate ship hull on a slipway, exposed ribs on one end, wooden scaffolding around it, stacked planks."
+  },
+  {
+   "name": "Pirates_Tavern",
+   "variants": 1,
+   "polys": 3000,
+   "prompt": "Pirate tavern of a free pirate brotherhood: weathered ship timber (138,96,60), light planks, canvas sails (236,226,200), dark iron, brass fittings, ropes. Two-storey wooden tavern built of ship timber, big anchor on the wall, ship's wheel above the closed door, barrels in front, crooked roof."
+  },
+  {
+   "name": "Pirates_Treasury",
+   "variants": 1,
+   "polys": 3000,
+   "prompt": "Treasury vault of a free pirate brotherhood: weathered ship timber (138,96,60), light planks, canvas sails (236,226,200), dark iron, brass fittings, ropes. Squat stone vault with a heavy iron barred gate, piles of gold coins and treasure chests visible inside, skull emblem above the gate."
+  },
+  {
+   "name": "Pirates_Lighthouse",
+   "variants": 1,
+   "polys": 3000,
+   "prompt": "Lighthouse of a free pirate brotherhood: weathered ship timber (138,96,60), light planks, canvas sails (236,226,200), dark iron, brass fittings, ropes. Tall round white lighthouse tower with red stripes on a rocky base, glowing lantern room with a railing balcony on top, small wooden door."
+  }
+ ]
+}

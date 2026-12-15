@@ -221,8 +221,15 @@ local function tavern(k, w, d, side, rng)
 end
 
 local KINGDOM_PLOTS = { stable, chapel, siegeWorkshop, tavern }
+-- HD-здание из облака на месте здания из деталей: { имя шаблона, высота }; false — площадка без здания (сад, грядки)
+local KINGDOM_PLOTS_HD = { { "Stable", 12 }, { "Chapel", 18 }, { "SiegeWorkshop", 12 }, { "Tavern", 14 } }
 function Kingdom.plotBuilding(k, w, d, side, index, rng)
-	KINGDOM_PLOTS[(index - 1) % #KINGDOM_PLOTS + 1](k, w, d, side, rng)
+	local i = (index - 1) % #KINGDOM_PLOTS + 1
+	local hd = KINGDOM_PLOTS_HD[i]
+	if hd and HDModels.plot(k, "Kingdom", hd[1], w, d, hd[2], side) then
+		return
+	end
+	KINGDOM_PLOTS[i](k, w, d, side, rng)
 end
 
 ------------------------------------------------------------------
@@ -432,8 +439,15 @@ local function wolfDen(k, w, d, side, rng)
 end
 
 local MIDNIGHT_PLOTS = { graveyard, pumpkinPatch, generatorTower, wolfDen }
+-- HD-здание из облака на месте здания из деталей: { имя шаблона, высота }; false — площадка без здания (сад, грядки)
+local MIDNIGHT_PLOTS_HD = { false, false, { "GeneratorTower", 24 }, { "WolfDen", 10 } }
 function Midnight.plotBuilding(k, w, d, side, index, rng)
-	MIDNIGHT_PLOTS[(index - 1) % #MIDNIGHT_PLOTS + 1](k, w, d, side, rng)
+	local i = (index - 1) % #MIDNIGHT_PLOTS + 1
+	local hd = MIDNIGHT_PLOTS_HD[i]
+	if hd and HDModels.plot(k, "Midnight", hd[1], w, d, hd[2], side) then
+		return
+	end
+	MIDNIGHT_PLOTS[i](k, w, d, side, rng)
 end
 
 ------------------------------------------------------------------
@@ -633,8 +647,15 @@ local function trainingYard(k, w, d, side, rng)
 end
 
 local TEMPLE_PLOTS = { zenGarden, robotWorkshop, stupaBell, trainingYard }
+-- HD-здание из облака на месте здания из деталей: { имя шаблона, высота }; false — площадка без здания (сад, грядки)
+local TEMPLE_PLOTS_HD = { false, { "RobotWorkshop", 12 }, { "StupaBell", 14 }, false }
 function Temple.plotBuilding(k, w, d, side, index, rng)
-	TEMPLE_PLOTS[(index - 1) % #TEMPLE_PLOTS + 1](k, w, d, side, rng)
+	local i = (index - 1) % #TEMPLE_PLOTS + 1
+	local hd = TEMPLE_PLOTS_HD[i]
+	if hd and HDModels.plot(k, "Temple", hd[1], w, d, hd[2], side) then
+		return
+	end
+	TEMPLE_PLOTS[i](k, w, d, side, rng)
 end
 
 ------------------------------------------------------------------
@@ -832,8 +853,15 @@ local function lighthouse(k, w, d, side, rng)
 end
 
 local PIRATE_PLOTS = { shipyard, pirateTavern, treasury, lighthouse }
+-- HD-здание из облака на месте здания из деталей: { имя шаблона, высота }; false — площадка без здания (сад, грядки)
+local PIRATE_PLOTS_HD = { { "Shipyard", 14 }, { "Tavern", 14 }, { "Treasury", 12 }, { "Lighthouse", 26 } }
 function Pirates.plotBuilding(k, w, d, side, index, rng)
-	PIRATE_PLOTS[(index - 1) % #PIRATE_PLOTS + 1](k, w, d, side, rng)
+	local i = (index - 1) % #PIRATE_PLOTS + 1
+	local hd = PIRATE_PLOTS_HD[i]
+	if hd and HDModels.plot(k, "Pirates", hd[1], w, d, hd[2], side) then
+		return
+	end
+	PIRATE_PLOTS[i](k, w, d, side, rng)
 end
 
 ------------------------------------------------------------------
