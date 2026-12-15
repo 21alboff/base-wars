@@ -311,6 +311,30 @@ end
 -- Когда игрок внутри, его клиент прячет у себя оболочку и потолок, дверь остаётся.
 -- Шаблон интерьера: модель с мебелью, опора (WorldPivot) — центр пола, перед (дверь) смотрит в -Z.
 -- Атрибуты шаблона оболочки: Room (доля габарита оболочки под комнату, 0.72), RoomHeight (доля высоты, 0.5).
+-- Стили дверей комнат: цвет и материал створок, полос, колец и рамы. DoorStyle у оболочки выбирает стиль;
+-- без него — по расе из имени шаблона интерьера (RACE_DOOR).
+local function rgb(r, g, b)
+	return Color3.fromRGB(r, g, b)
+end
+local M = Enum.Material
+local DOOR_STYLES = {
+	oak = { leaf = rgb(124, 88, 54), leafMat = M.WoodPlanks, strap = rgb(46, 43, 40), strapMat = M.CorrodedMetal, strapW = 0.3,
+		edge = rgb(74, 50, 32), ring = rgb(168, 132, 58), frame = rgb(74, 50, 32), frameMat = M.Wood, frameW = 1.1 },
+	oakStone = { leaf = rgb(110, 74, 44), leafMat = M.WoodPlanks, strap = rgb(46, 43, 40), strapMat = M.CorrodedMetal, strapW = 0.3,
+		edge = rgb(74, 50, 32), ring = rgb(60, 58, 60), frame = rgb(176, 171, 158), frameMat = M.Cobblestone, frameW = 1.2 },
+	chapel = { leaf = rgb(120, 72, 40), leafMat = M.WoodPlanks, strap = rgb(40, 38, 40), strapMat = M.Metal, strapW = 0.22,
+		edge = rgb(84, 52, 30), ring = rgb(214, 172, 62), frame = rgb(226, 222, 210), frameMat = Kit.Mat.Limestone, frameW = 1.0 },
+	lab = { leaf = rgb(92, 66, 50), leafMat = M.WoodPlanks, strap = rgb(56, 54, 62), strapMat = M.Metal, strapW = 0.34,
+		edge = rgb(60, 44, 36), ring = rgb(56, 54, 62), frame = rgb(110, 104, 120), frameMat = M.Cobblestone, frameW = 1.2 },
+	lacquer = { leaf = rgb(150, 44, 36), leafMat = M.Wood, strap = rgb(190, 150, 70), strapMat = M.Metal, strapW = 0.16,
+		edge = rgb(110, 30, 26), ring = rgb(214, 172, 62), frame = rgb(120, 34, 28), frameMat = M.Wood, frameW = 0.9 },
+	plank = { leaf = rgb(150, 108, 64), leafMat = M.WoodPlanks, strap = rgb(58, 56, 58), strapMat = M.Metal, strapW = 0.32,
+		edge = rgb(100, 70, 42), ring = rgb(58, 56, 58), frame = rgb(108, 78, 48), frameMat = M.Wood, frameW = 1.0 },
+	grate = { grate = true, leaf = rgb(52, 54, 60), leafMat = M.Metal, strap = rgb(80, 70, 50), strapMat = M.Metal, strapW = 0.3,
+		edge = rgb(52, 54, 60), ring = rgb(214, 172, 62), frame = rgb(140, 138, 134), frameMat = M.Cobblestone, frameW = 1.2 },
+}
+local RACE_DOOR = { Kingdom = "oak", Midnight = "lab", Temple = "lacquer", Pirates = "plank" }
+
 local Interior = {
 	Wall = 0.5, -- толщина стен
 	Inset = 0.72, -- стены сгенерированного дома от его габарита (крыша и цоколь шире стен)
@@ -425,10 +449,12 @@ function HDModels.room(model, origin, template, shell, parts, lo, hi)
 		du1 = math.clamp(math.max(phi.X, 2.2), 2.2, W / 2 - t - 0.3)
 		dy1 = math.clamp(phi.Y, 7, H - 0.5)
 	end
-	-- DoorArch = "x0,x1,top,depth": настоящий проём арки в каменной стене оболочки, в стадах в осях комнаты
+	-- DoorArch = "x0,x1,top,depth[,spring]": настоящий проём арки в каменной стене оболочки, в стадах в осях комнаты
 	-- (x от центра комнаты, top — высота, depth — на сколько плоскость створок вынесена вперёд от стены комнаты,
-	-- к фасаду). Габарит части door у генератора обычно больше видимого проёма, поэтому створки делаем по арке.
+	-- к фасаду; spring — высота, с которой начинается полукруглый верх, без него дверь прямоугольная).
+	-- Габарит части door у генератора обычно больше видимого проёма, поэтому створки делаем по арке.
 	local depth = 0
+	local spring = nil
 	local arch = shell:GetAttribute("DoorArch")
 	if type(arch) == "string" then
 		local f = {}
@@ -440,6 +466,9 @@ function HDModels.room(model, origin, template, shell, parts, lo, hi)
 			du1 = math.clamp(f[2], du0 + 2, W / 2 - t - 0.3)
 			dy1 = math.clamp(f[3], 6, H - 0.5)
 			depth = math.clamp(f[4] or 0, 0, 6)
+			if f[5] then
+				spring = math.clamp(f[5], 2, dy1)
+			end
 		end
 	end
 	-- стекло в окнах: невидимое, но твёрдое, чтобы через окно можно было смотреть, но не пролезть
@@ -476,12 +505,17 @@ function HDModels.room(model, origin, template, shell, parts, lo, hi)
 	wallWithHoles(k, false, -W / 2 + t / 2, D, H, t, holes.left, wallC, wallM)
 	wallWithHoles(k, false, W / 2 - t / 2, D, H, t, holes.right, wallC, wallM)
 
-	-- дверь: две створки из досок с железными полосами и кольцами, каждая на своей петле у края проёма.
-	-- Открываются наружу (клиент, Interiors.client.lua), поэтому не задевают мебель. Нарисованную дверь
-	-- оболочки убираем: мешем нельзя пользоваться как двумя створками.
+	-- дверь: две створки на петлях у краёв проёма, в стиле здания (DoorStyle, см. DOOR_STYLES), с полукруглым верхом,
+	-- если в DoorArch задано начало арки. Открываются наружу (клиент, Interiors.client.lua), поэтому не задевают мебель.
+	-- Нарисованную дверь оболочки убираем: мешем нельзя пользоваться как двумя створками.
 	for _, p in ipairs(doors) do
 		p:Destroy()
 	end
+	local styleName = shell:GetAttribute("DoorStyle")
+	if styleName == nil and typeof(template) == "Instance" then
+		styleName = RACE_DOOR[string.match(template.Name, "^(%a+)_") or ""]
+	end
+	local st = DOOR_STYLES[styleName] or DOOR_STYLES.oak
 	local door = Instance.new("Model")
 	door.Name = "Door"
 	-- дверь должна приезжать клиенту целиком (при подгрузке карты по расстоянию детали иначе приходят порознь)
@@ -491,6 +525,13 @@ function HDModels.room(model, origin, template, shell, parts, lo, hi)
 	door.Parent = model
 	local zc = -D / 2 + t / 2 - depth
 	local mid = (du0 + du1) / 2
+	local half = (du1 - du0) / 2
+	local sp = spring or dy1
+	-- верх проёма над точкой x: прямо до начала арки, дальше по полуэллипсу до dy1
+	local function topAt(x)
+		local u = math.clamp(math.abs(x - mid) / half, 0, 1)
+		return sp + (dy1 - sp) * math.sqrt(1 - u * u)
+	end
 	for _, leafInfo in ipairs({ { "LeafL", du0, mid, 1 }, { "LeafR", mid, du1, -1 } }) do
 		local a, b, dir = leafInfo[2], leafInfo[3], leafInfo[4]
 		local leaf = Instance.new("Model")
@@ -498,41 +539,112 @@ function HDModels.room(model, origin, template, shell, parts, lo, hi)
 		leaf.Parent = door
 		local dk = Kit.new(leaf, frame, 1, nil)
 		local lw = b - a
-		Kit.solid(dk.box(lw - 0.06, dy1 - 0.05, 0.34, (a + b) / 2, dy1 / 2, zc, C.wood, Mat.Planks))
-		for _, y in ipairs({ dy1 * 0.18, dy1 * 0.5, dy1 * 0.82 }) do
-			Kit.noShadow(dk.box(lw - 0.2, 0.3, 0.42, (a + b) / 2, y, zc, Color3.fromRGB(46, 43, 40), Enum.Material.CorrodedMetal))
+		if st.grate then
+			-- решётка: вертикальные и поперечные прутья, сквозь неё видно комнату
+			local n = math.max(2, math.floor(lw / 0.75 + 0.5))
+			for i = 0, n do
+				local x = a + 0.12 + (lw - 0.24) * i / n
+				local h = topAt(x) - 0.05
+				Kit.solid(dk.box(0.24, h, 0.24, x, h / 2, zc, st.leaf, st.leafMat))
+			end
+			for _, y in ipairs({ 0.6, sp * 0.45, sp * 0.85 }) do
+				Kit.noShadow(dk.box(lw - 0.1, 0.26, 0.3, (a + b) / 2, y, zc, st.strap, st.strapMat))
+			end
+		else
+			-- доски по ширине створки, каждая своей высоты: так верх повторяет арку
+			local n = math.max(2, math.ceil(lw / 0.7))
+			for i = 0, n - 1 do
+				local x0 = a + 0.03 + (lw - 0.06) * i / n
+				local x1 = a + 0.03 + (lw - 0.06) * (i + 1) / n
+				local h = math.max(topAt(x0), topAt(x1)) - 0.05 -- верх доски заходит за раму арки, щелей под аркой нет
+				local pc = (i % 2 == 0) and st.leaf or st.leaf:Lerp(Color3.new(0, 0, 0), 0.08)
+				Kit.solid(dk.box(x1 - x0, h, 0.34, (x0 + x1) / 2, h / 2, zc, pc, st.leafMat))
+			end
+			for _, y in ipairs({ sp * 0.2, sp * 0.62 }) do
+				Kit.noShadow(dk.box(lw - 0.2, st.strapW, 0.42, (a + b) / 2, y, zc, st.strap, st.strapMat))
+			end
+			-- кромка у середины, где сходятся створки
+			local ex = (dir == 1) and (b - 0.17) or (a + 0.17)
+			Kit.noShadow(dk.box(0.3, topAt(ex) - 0.2, 0.4, ex, (topAt(ex) - 0.2) / 2, zc, st.edge, st.leafMat))
 		end
-		Kit.noShadow(dk.box(0.3, dy1 - 0.2, 0.4, (dir == 1) and (b - 0.2) or (a + 0.2), dy1 / 2, zc, C.woodDark, Mat.Wood))
 		-- кольцо-ручка с обеих сторон
-		local hx = (dir == 1) and (b - 0.9) or (a + 0.9)
+		local hx = (dir == 1) and (b - 0.8) or (a + 0.8)
 		for _, dz in ipairs({ -0.26, 0.26 }) do
-			Kit.noShadow(dk.tube(0.7, 0.1, hx, dy1 * 0.45, zc + dz, C.brass or C.gold, Mat.Metal, 90, 0, 0))
+			Kit.noShadow(dk.tube(0.7, 0.1, hx, math.min(sp * 0.55, 3.4), zc + dz, st.ring, Mat.Metal, 90, 0, 0))
+		end
+		for _, d in ipairs(leaf:GetDescendants()) do
+			if d:IsA("BasePart") then
+				d.CanQuery = true -- камера упирается в закрытую дверь, а не пролетает сквозь неё
+			end
 		end
 		leaf:SetAttribute("Hinge", frame * CFrame.new((dir == 1) and a or b, 0, zc))
 		leaf:SetAttribute("Dir", dir)
 	end
 	door:SetAttribute("Center", (frame * CFrame.new(mid, 3, zc)).Position)
-	-- Если створки вынесены вперёд (depth > 0.5), значит у оболочки нет сквозного проёма: ставим деревянную
-	-- раму (закрывает края оболочки) и тёмную нишу (иначе за открытыми створками видна глухая стена).
-	-- У оболочки с настоящей каменной аркой ни рама, ни ниша не нужны.
+	-- Если створки вынесены вперёд (depth > 0.5), значит у оболочки нет сквозного проёма: ставим раму в стиле
+	-- здания (закрывает края нарисованной двери) и облицовку прохода от створок до стены комнаты. Сквозь
+	-- открытую дверь видно проход и комнату, а не глухую стену оболочки.
 	if depth > 0.5 then
-		for _, x in ipairs({ du0 - 0.75, du1 + 0.75 }) do
-			Kit.solid(k.box(1.1, dy1 + 0.8, 0.9, x, (dy1 + 0.8) / 2, zc - 0.2, C.woodDark, Mat.Wood)).Name = "DoorFrame"
+		local fc, fm = st.frame, st.frameMat
+		local fw = st.frameW
+		local zf = zc - 0.2
+		for _, x in ipairs({ du0 - fw / 2, du1 + fw / 2 }) do
+			Kit.solid(k.box(fw, sp + 0.1, 0.9, x, (sp + 0.1) / 2, zf, fc, fm)).Name = "DoorFrame"
 		end
-		Kit.solid(k.box(du1 - du0 + 2.6, 0.8, 0.9, mid, dy1 + 0.4, zc - 0.2, C.woodDark, Mat.Wood)).Name = "DoorFrame"
-		local dark = k.box(du1 - du0, dy1, depth + 0.5, mid, dy1 / 2, zc + 0.2 + (depth + 0.5) / 2,
-			Color3.fromRGB(34, 25, 18), Enum.Material.SmoothPlastic)
-		dark.Name = "DoorDark"
-		dark.CanCollide = false
-		dark.CanQuery = false
-		dark.CastShadow = false
+		if spring and spring < dy1 - 0.2 then
+			-- арка из клиньев по полуэллипсу и заполнение углов над створками
+			local seg = 9
+			for i = 0, seg - 1 do
+				local a0, a1 = math.pi * i / seg, math.pi * (i + 1) / seg
+				local function pt(ang, grow)
+					return mid + math.cos(ang) * (half + grow), sp + math.sin(ang) * (dy1 - sp + grow)
+				end
+				local x0, y0 = pt(a0, fw / 2)
+				local x1, y1 = pt(a1, fw / 2)
+				local len = math.sqrt((x1 - x0) ^ 2 + (y1 - y0) ^ 2) + 0.15
+				local ang = math.deg(math.atan2(y1 - y0, x1 - x0))
+				Kit.solid(k.box(len, fw, 0.9, (x0 + x1) / 2, (y0 + y1) / 2, zf, fc, fm, 0, 0, ang)).Name = "DoorFrame"
+			end
+			local n = 16
+			for i = 0, n - 1 do
+				local x0 = du0 + (du1 - du0) * i / n
+				local x1 = du0 + (du1 - du0) * (i + 1) / n
+				local y = math.min(topAt(x0), topAt(x1))
+				local h = dy1 + 0.1 - y
+				if h > 0.05 then
+					Kit.noShadow(k.box(x1 - x0 + 0.02, h, 0.3, (x0 + x1) / 2, y + h / 2, zc + 0.05, fc, fm)).Name = "DoorFrame"
+				end
+			end
+		else
+			Kit.solid(k.box(du1 - du0 + fw * 2, fw, 0.9, mid, dy1 + fw / 2, zf, fc, fm)).Name = "DoorFrame"
+		end
+		-- облицовка прохода: боковины, перемычка и порог
+		local zl0, zl1 = zc + 0.17, -D / 2 + t
+		local len = zl1 - zl0
+		if len > 0.1 then
+			local zm = (zl0 + zl1) / 2
+			for _, x in ipairs({ du0 - 0.15, du1 + 0.15 }) do
+				Kit.solid(k.box(0.3, dy1, len, x, dy1 / 2, zm, fc, fm)).Name = "DoorLining"
+			end
+			Kit.solid(k.box(du1 - du0 + 0.6, 0.3, len, mid, dy1 + 0.15, zm, fc, fm)).Name = "DoorLining"
+			Kit.solid(k.box(du1 - du0, 0.3, len + 0.3, mid, 0.15, zm, fc, fm)).Name = "DoorLining"
+		end
+	end
+	-- камера Roblox считает преградой твёрдые непрозрачные детали, которые видны запросам: стены, пол,
+	-- потолок, рама и облицовка. Так камера внутри упирается в потолок и не вылетает сквозь крышу.
+	for _, d in ipairs(folder:GetDescendants()) do
+		if d:IsA("BasePart") and d.CanCollide then
+			d.CanQuery = true
+		end
 	end
 
 	-- балки под потолком и потолок: твёрдый, чтобы изнутри не выпрыгнуть на крышу
 	for _, x in ipairs({ -W / 4, W / 4 }) do
 		Kit.noShadow(k.box(0.5, 0.6, D - 2 * t, x, H - 0.3, 0, C.woodDark, Mat.Wood)).Name = "Ceiling"
 	end
-	Kit.solid(k.box(W, 0.4, D, 0, H + 0.2, 0, C.woodDark, Mat.Wood)).Name = "Ceiling"
+	local ceiling = Kit.solid(k.box(W, 0.4, D, 0, H + 0.2, 0, C.woodDark, Mat.Wood))
+	ceiling.Name = "Ceiling"
+	ceiling.CanQuery = true -- преграда для камеры (см. выше)
 	-- тёплый свет, чтобы внутри не было темно
 	local lamp = Kit.noShadow(k.box(0.6, 0.6, 0.6, 0, H - 1, 0, C.glow, Mat.Neon))
 	lamp.Name = "Lamp"
@@ -923,6 +1035,7 @@ function HDModels.house(k, race, what, spec, w, d, side, rng)
 		m:SetAttribute("RoomRect", room.rect)
 		m:SetAttribute("RoomHeight", room.roomHeight)
 		m:SetAttribute("DoorArch", room.door)
+		m:SetAttribute("DoorStyle", room.style)
 		if room.walls then
 			m:SetAttribute("WallColor", room.walls[1])
 			m:SetAttribute("WallMaterial", room.walls[2])

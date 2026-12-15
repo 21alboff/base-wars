@@ -13,27 +13,29 @@ local RaceBuildings = {}
 
 -- HD-здания двора из облака (HDModels.house). height — высота всей модели в стадах: дома в масштабе игрока
 -- (рост около 5, дверь 7–8, этаж 8–10). Если у здания есть room, внутри комната с дверью и мебелью.
--- Числа rect, door и shift сняты с самих моделей (лучами по мешу, tools/hdcloud): где стены, где нарисована дверь.
+-- Числа rect, door и shift сняты с самих моделей (лучами по мешу, tools/hdcloud/measure.py): где стены, где нарисована
+-- дверь. door = "x0,x1,верх,вынос[,начало арки]" повторяет нарисованную дверь (не уже 3,6 и не ниже 6,8, чтобы игрок
+-- проходил); style — стиль створок и рамы (HDModels, DOOR_STYLES) под вход здания.
 local HOUSES = {
 	Kingdom_Stable = { height = 10 },
 	Kingdom_SiegeWorkshop = { height = 15 },
-	Kingdom_Chapel = { height = 29, shift = { 0, -0.7 }, room = { rect = "0.145,0.853,0.115,0.945", roomHeight = 0.276,
-		door = "-2.4,2.4,7.6,1.37", furnish = Furnish.chapel, walls = { Color3.fromRGB(226, 220, 204), "Plaster" } } },
+	Kingdom_Chapel = { height = 32, shift = { 0, -0.77 }, room = { rect = "0.145,0.853,0.115,0.945", roomHeight = 0.276,
+		door = "-1.9,1.9,6.9,1.1,4.6", style = "chapel", furnish = Furnish.chapel, walls = { Color3.fromRGB(226, 220, 204), "Plaster" } } },
 	Kingdom_Tavern = { height = 27, shift = { 0, -2.05 }, room = { rect = "0.175,0.823,0.353,0.821", roomHeight = 0.319,
-		door = "-2.4,2.4,7.6,0.95", furnish = Furnish.tavern, walls = { Color3.fromRGB(150, 146, 136), "Stone" } } },
-	Midnight_Lab = { height = 21, shift = { 0, -0.16 }, room = { rect = "0.097,0.906,0.133,0.887", roomHeight = 0.381,
-		door = "-2.2,3.7,7.6,1.07", furnish = Furnish.lab, walls = { Color3.fromRGB(84, 80, 92), "Stone" } } },
+		door = "-2.0,2.0,7.0,0.95,4.8", style = "oakStone", furnish = Furnish.tavern, walls = { Color3.fromRGB(150, 146, 136), "Stone" } } },
+	Midnight_Lab = { height = 21, shift = { 0, -0.16 }, room = { rect = "0.097,0.906,0.133,0.887", roomHeight = 0.419,
+		door = "-2.1,3.6,8.0,1.07,6.4", style = "lab", furnish = Furnish.lab, walls = { Color3.fromRGB(84, 80, 92), "Stone" } } },
 	Midnight_GeneratorTower = { height = 30 },
 	Midnight_WolfDen = { height = 21 },
 	Temple_RobotWorkshop = { height = 16 },
 	Temple_StupaBell = { height = 21 },
 	Temple_TeaHouse = { height = 19, shift = { 0, -0.38 }, room = { rect = "0.157,0.845,0.185,0.855", roomHeight = 0.421,
-		door = "0,4.6,7.4,0.90", furnish = Furnish.teahouse, walls = { Color3.fromRGB(236, 222, 190), "Plaster" } } },
+		door = "0.1,4.6,7.5,0.90", style = "lacquer", furnish = Furnish.teahouse, walls = { Color3.fromRGB(236, 222, 190), "Plaster" } } },
 	Pirates_Shipyard = { height = 15 },
 	Pirates_Tavern = { height = 22, shift = { 0, -1.2 }, room = { rect = "0.257,0.745,0.294,0.839", roomHeight = 0.373,
-		door = "-4.7,-0.6,7.4,1.48", furnish = Furnish.tavern, walls = { Color3.fromRGB(150, 110, 70), "Planks" } } },
+		door = "-4.75,-1.15,6.8,1.48", style = "plank", furnish = Furnish.tavern, walls = { Color3.fromRGB(150, 110, 70), "Planks" } } },
 	Pirates_Treasury = { height = 18, shift = { 0, 0.05 }, room = { rect = "0.279,0.721,0.250,0.742", roomHeight = 0.444,
-		door = "-3.4,3.4,7.3,1.65", furnish = Furnish.treasury, walls = { Color3.fromRGB(120, 118, 116), "Stone" } } },
+		door = "-3.6,3.6,7.5,1.65,4.2", style = "grate", furnish = Furnish.treasury, walls = { Color3.fromRGB(120, 118, 116), "Stone" } } },
 	Pirates_Lighthouse = { height = 28 },
 }
 

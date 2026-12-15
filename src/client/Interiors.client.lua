@@ -1,7 +1,8 @@
 -- LocalScript "Interiors" -> StarterPlayer > StarterPlayerScripts
 -- Вход в HD-постройки с интерьером. Сервер ставит внутри HD-модели комнату (Visuals/HDModels.room)
 -- и помечает модель атрибутами Interior, InteriorFrame и InteriorSize. Когда игрок внутри комнаты,
--- этот клиент прячет у себя внешнюю модель и потолок, чтобы камера видела комнату.
+-- этот клиент прячет у себя внешнюю модель (её части могут заходить в комнату). Потолок остаётся:
+-- камера упирается в него и смотрит на игрока изнутри.
 -- Ещё он открывает дверь (модель Door: створки с атрибутом Hinge, у самой двери Center), когда игрок рядом, и закрывает,
 -- когда отошёл. Другие игроки и сервер ничего не замечают: всё меняется только на этом клиенте.
 
@@ -92,14 +93,8 @@ local function partsToHide(model)
 			end
 		end
 	end
-	local room = model:FindFirstChild("Interior")
-	if room then
-		for _, d in ipairs(room:GetChildren()) do
-			if d:IsA("BasePart") and d.Name == "Ceiling" then
-				table.insert(list, d)
-			end
-		end
-	end
+	-- потолок комнаты не прячем: он твёрдый и виден камере, поэтому камера остаётся в комнате и не смотрит
+	-- сквозь крышу сверху
 	return list
 end
 
