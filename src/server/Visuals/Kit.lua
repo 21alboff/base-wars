@@ -147,6 +147,7 @@ function Kit.new(parent, origin, scale, root)
 	k.origin = origin
 	k.scale = scale
 	k.parent = parent
+	k.root = root
 
 	local function finish(p)
 		if root then

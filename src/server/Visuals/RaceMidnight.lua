@@ -5,6 +5,7 @@
 --   RaceMidnight.builders — целые модели классов, которые у этой расы не люди: оборотень и банши
 
 local Kit = require(script.Parent.Kit)
+local HDModels = require(script.Parent.HDModels)
 local Units = require(script.Parent.Units)
 local C, Mat = Kit.C, Kit.Mat
 
@@ -28,6 +29,12 @@ end
 
 -- Тыква-светильник: лицо смотрит в -Z
 local function jackLantern(k, x, y, z, s, lit)
+	if HDModels.propAt(k, "JackLantern", x, y - 0.55 * s, z, 0, { 1.3, 1.4, 1.3 }, s) then
+		if lit then
+			glow(HDModels.lightPoint(k, x, y, z - 0.3 * s), rgb(255, 170, 70), 8 * s, 0.9)
+		end
+		return
+	end
 	for i = 0, 3 do
 		local seg = k.sub(x, y, z, 0, i * 45, 0)
 		Kit.noShadow(seg.ball(1.0 * s, 0, 0, 0, PUMPKIN, Mat.Smooth))

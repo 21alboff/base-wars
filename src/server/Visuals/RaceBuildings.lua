@@ -5,6 +5,7 @@
 -- Здания пока декоративные: что они дают в бою, ещё не решено.
 
 local Kit = require(script.Parent.Kit)
+local HDModels = require(script.Parent.HDModels)
 local C, Mat = Kit.C, Kit.Mat
 
 local RaceBuildings = {}
@@ -71,12 +72,18 @@ local function door(k, x, y, z, w, h)
 end
 
 local function barrel(k, x, y, z, s)
+	if HDModels.propAt(k, "Barrel", x, y, z, 0, { 1.06, 1.3, 1.06 }, s) then
+		return
+	end
 	k.tube(1.0 * s, 1.3 * s, x, y + 0.65 * s, z, C.wood, Mat.Planks)
 	Kit.noShadow(k.tube(1.06 * s, 0.1 * s, x, y + 0.25 * s, z, C.iron, Mat.Metal))
 	Kit.noShadow(k.tube(1.06 * s, 0.1 * s, x, y + 1.05 * s, z, C.iron, Mat.Metal))
 end
 
 local function hay(k, x, y, z, s)
+	if HDModels.propAt(k, "HayBlock", x, y, z, 0, { 1.6, 1.0, 1.0 }, s) then
+		return
+	end
 	k.box(1.6 * s, 1.0 * s, 1.0 * s, x, y + 0.5 * s, z, C.hay, Mat.Fabric)
 	Kit.noShadow(k.box(1.65 * s, 0.1 * s, 1.05 * s, x, y + 0.3 * s, z, C.rope, Mat.Fabric))
 end
@@ -226,6 +233,12 @@ local PUMPKIN = rgb(236, 120, 30)
 local VOLT = rgb(170, 120, 255)
 
 local function pumpkin(k, x, y, z, s, lit)
+	if HDModels.propAt(k, lit and "JackLantern" or "Pumpkin", x, y, z, 0, { 1.1, 1.2, 1.1 }, s) then
+		if lit then
+			glow(HDModels.lightPoint(k, x, y + 0.5 * s, z - 0.3 * s), rgb(255, 170, 70), 6 * s, 0.7)
+		end
+		return
+	end
 	k.ball(1.0 * s, x, y + 0.45 * s, z, PUMPKIN, Mat.Smooth)
 	Kit.noShadow(k.ball(0.85 * s, x - 0.25 * s, y + 0.42 * s, z, PUMPKIN:Lerp(C.dark, 0.1), Mat.Smooth))
 	Kit.noShadow(k.tube(0.15 * s, 0.3 * s, x, y + 1.0 * s, z, rgb(80, 110, 50), Mat.Wood))
@@ -237,6 +250,9 @@ end
 
 local function grave(k, x, y, z, rng)
 	local tilt = rng:NextNumber(-12, 12)
+	if HDModels.propAt(k, "Grave", x, y, z, tilt, { 1.4, 2.4, 2.2 }, 1, rng) then
+		return
+	end
 	if rng:NextNumber() < 0.5 then
 		k.box(1.4, 2.0, 0.4, x, y + 1.0, z, C.stoneLight, Mat.Slate, tilt * 0.4, 0, tilt)
 		Kit.noShadow(k.tube(1.4, 0.4, x, y + 2.0, z, C.stoneLight, Mat.Slate, 90, 0, tilt))
@@ -446,6 +462,10 @@ local function templeRoof(k, x, y, z, w, d, color)
 end
 
 local function lantern(k, x, y, z, s)
+	if HDModels.propAt(k, "PaperLantern", x, y - 0.95 * s, z, 0, { 0.9, 2.0, 0.9 }, s) then
+		glow(HDModels.lightPoint(k, x, y, z), rgb(255, 190, 110), 7 * s, 0.7)
+		return
+	end
 	Kit.noShadow(k.tube(0.06 * s, 0.6 * s, x, y + 0.75 * s, z, C.dark, Mat.Smooth))
 	local b = Kit.noShadow(k.tube(0.75 * s, 0.7 * s, x, y, z, PAPER, Mat.Neon))
 	Kit.noShadow(k.tube(0.8 * s, 0.14 * s, x, y + 0.38 * s, z, LACQUER, Mat.Wood))
@@ -625,6 +645,9 @@ local SAIL = rgb(240, 232, 210)
 local JOLLY = rgb(26, 24, 28)
 
 local function chest(k, x, y, z, s, yaw)
+	if HDModels.propAt(k, "Chest", x, y, z, yaw, { 1.7, 1.3, 1.05 }, s) then
+		return HDModels.lightPoint(k, x, y + 1.0 * s, z) -- к ней вешают свет золота
+	end
 	local c = k.sub(x, y, z, 0, yaw or 0, 0, s)
 	c.box(1.6, 0.9, 1.0, 0, 0.45, 0, C.woodDark, Mat.Planks)
 	c.box(1.6, 0.4, 1.0, 0, 1.05, 0.15, C.woodDark, Mat.Planks, -25, 0, 0)

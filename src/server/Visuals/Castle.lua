@@ -167,6 +167,9 @@ end
 
 -- Бочка, ящик, мешки
 local function barrel(k, x, y, z)
+	if HDModels.propAt(k, "Barrel", x, y, z, 0, { 1.8, 2.4, 1.8 }) then
+		return
+	end
 	k.tube(1.7, 2.3, x, y + 1.15, z, C.wood, Mat.Planks)
 	Kit.noShadow(k.tube(1.78, 0.18, x, y + 0.5, z, C.iron, Mat.Metal))
 	Kit.noShadow(k.tube(1.78, 0.18, x, y + 1.8, z, C.iron, Mat.Metal))
@@ -175,6 +178,9 @@ end
 Castle.barrel = barrel
 
 local function crate(k, x, y, z, s, yaw)
+	if HDModels.propAt(k, "Crate", x, y, z, yaw, { s, s, s }) then
+		return
+	end
 	local c = k.sub(x, y, z, 0, yaw or 0, 0)
 	c.box(s, s, s, 0, s / 2, 0, C.woodLight, Mat.Planks)
 	for _, e in ipairs({ -1, 1 }) do
@@ -464,6 +470,12 @@ local function smithy(k)
 end
 
 local function weaponRack(k, side)
+	if HDModels.prop(k, "WeaponRack", nil) then
+		-- щит цвета команды остаётся у стойки
+		k.tube(2.2, 0.3, 3.4, 1.4, 0.2, Kit.Team[side], Mat.Smooth, 80, 0, 0)
+		Kit.noShadow(k.tube(0.7, 0.35, 3.4, 1.4, 0.1, C.steel, Mat.Metal, 80, 0, 0))
+		return
+	end
 	k.box(5, 0.3, 0.3, 0, 3.6, 0, C.woodDark, Mat.Wood)
 	k.box(5, 0.3, 0.3, 0, 1.0, 0.5, C.woodDark, Mat.Wood)
 	k.box(0.3, 4, 0.3, -2.5, 2, 0.2, C.woodDark, Mat.Wood, 8, 0, 0)

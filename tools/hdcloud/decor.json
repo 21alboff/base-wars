@@ -1,0 +1,76 @@
+{
+ "comment": "Декор баз: бочки, ящики, сено, стойки, тыквы, могилы, бумажные фонари, сундуки, пушки. Стиль общий с pilot.json.",
+ "style": "Stylized hand-painted game asset for a premium medieval strategy game seen from above. Solid chunky proportions, slightly exaggerated but not cartoonish, thick sturdy shapes, large simple volumes, soft painted texture without fine noise, rich saturated natural colors. Single isolated object, centered, no ground plane, no base, no pedestal, no text.",
+ "meshy": {
+  "ai_model": "latest",
+  "should_texture": true,
+  "texture_model": "meshy-7",
+  "texture_resolution": "2k",
+  "should_remesh": true,
+  "target_formats": [
+   "glb"
+  ]
+ },
+ "items": [
+  {
+   "name": "Prop_Barrel",
+   "variants": 2,
+   "polys": 400,
+   "prompt": "Sturdy wooden storage barrel standing upright, warm brown planks, two dark iron hoops, closed round lid."
+  },
+  {
+   "name": "Prop_Crate",
+   "variants": 2,
+   "polys": 300,
+   "prompt": "Square wooden supply crate, light planks with darker cross braces on the sides, closed lid."
+  },
+  {
+   "name": "Prop_HayBlock",
+   "variants": 1,
+   "polys": 300,
+   "prompt": "Rectangular block of golden hay tied with two rope bands, straw sticking out at the ends."
+  },
+  {
+   "name": "Prop_WeaponRack",
+   "variants": 1,
+   "polys": 1000,
+   "prompt": "Medieval A-frame wooden weapon stand on the ground, sturdy wooden frame with a top crossbar and a bottom rail, four long spears and one sword leaning against the crossbar at an angle, a round wooden shield leaning at one end, chunky readable shapes."
+  },
+  {
+   "name": "Prop_JackLantern",
+   "variants": 2,
+   "polys": 500,
+   "prompt": "Carved halloween pumpkin lantern, big orange pumpkin with short green stem, carved triangle eyes and jagged grin glowing warm yellow from inside, face looking forward."
+  },
+  {
+   "name": "Prop_Pumpkin",
+   "variants": 2,
+   "polys": 400,
+   "prompt": "Big ripe orange pumpkin with deep ribs and a curly green stem with one leaf, uncarved."
+  },
+  {
+   "name": "Prop_Grave",
+   "variants": 2,
+   "polys": 400,
+   "prompt": "Old weathered gothic gravestone, grey stone slab with rounded top and a small carved cross, cracked edge, a little moss, small mound of dirt in front."
+  },
+  {
+   "name": "Prop_PaperLantern",
+   "variants": 2,
+   "polys": 400,
+   "prompt": "Chinese red paper lantern, round glowing warm paper body with red lacquer ribs, gold caps on top and bottom, short red tassel below, hanging cord on top."
+  },
+  {
+   "name": "Prop_Chest",
+   "variants": 1,
+   "polys": 600,
+   "prompt": "Pirate treasure chest, dark wood with brass bands and lock, lid half open, overflowing with shiny gold coins."
+  },
+  {
+   "name": "Prop_Cannon",
+   "variants": 1,
+   "polys": 700,
+   "prompt": "Ship deck cannon, dark iron barrel on a wooden carriage with four small wooden wheels, barrel pointing forward."
+  }
+ ]
+}

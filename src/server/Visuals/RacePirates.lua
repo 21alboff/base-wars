@@ -7,6 +7,7 @@
 --   RacePirates.builders — целые модели: абордажник, мушкетёр, наездник на крабе
 
 local Kit = require(script.Parent.Kit)
+local HDModels = require(script.Parent.HDModels)
 local Units = require(script.Parent.Units)
 local C, Mat = Kit.C, Kit.Mat
 
@@ -42,6 +43,9 @@ local function jollyRoger(k, x, y, z, s, side)
 end
 
 local function barrel(k, x, y, z, s, color)
+	if HDModels.propAt(k, "Barrel", x, y, z, 0, { 1.06, 1.3, 1.06 }, s) then
+		return
+	end
 	k.tube(1.0 * s, 1.3 * s, x, y + 0.65 * s, z, color or C.wood, Mat.Planks)
 	for _, h in ipairs({ 0.2, 0.65, 1.1 }) do
 		Kit.noShadow(k.tube(1.06 * s, 0.1 * s, x, y + h * s, z, C.iron, Mat.Metal))
@@ -49,6 +53,9 @@ local function barrel(k, x, y, z, s, color)
 end
 
 local function chest(k, x, y, z, s, yaw)
+	if HDModels.propAt(k, "Chest", x, y, z, yaw, { 1.7, 1.3, 1.05 }, s) then
+		return HDModels.lightPoint(k, x, y + 1.0 * s, z) -- к ней вешают свет золота
+	end
 	local c = k.sub(x, y, z, 0, yaw or 0, 0, s)
 	c.box(1.6, 0.9, 1.0, 0, 0.45, 0, C.woodDark, Mat.Planks)
 	c.box(1.6, 0.4, 1.0, 0, 1.05, 0.15, C.woodDark, Mat.Planks, -25, 0, 0)
@@ -61,6 +68,9 @@ local function chest(k, x, y, z, s, yaw)
 end
 
 local function cannon(k, x, y, z, s, yaw)
+	if HDModels.propAt(k, "Cannon", x, y, z, yaw, { 1.5, 1.6, 3.0 }, s) then
+		return
+	end
 	local c = k.sub(x, y, z, 0, yaw or 0, 0, s)
 	c.box(1.4, 0.6, 2.0, 0, 0.5, 0.2, C.woodDark, Mat.Wood)
 	for _, e in ipairs({ -1, 1 }) do

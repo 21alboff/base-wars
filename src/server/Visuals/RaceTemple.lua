@@ -6,6 +6,7 @@
 --   RaceTemple.builders — целые модели: монах ци (стрелки)
 
 local Kit = require(script.Parent.Kit)
+local HDModels = require(script.Parent.HDModels)
 local Units = require(script.Parent.Units)
 local C, Mat = Kit.C, Kit.Mat
 
@@ -29,6 +30,12 @@ end
 
 -- Бумажный фонарь: красный каркас, тёплый свет
 local function lantern(k, x, y, z, s, lit)
+	if HDModels.propAt(k, "PaperLantern", x, y - 0.95 * s, z, 0, { 0.9, 2.0, 0.9 }, s) then
+		if lit then
+			glow(HDModels.lightPoint(k, x, y, z), rgb(255, 190, 110), 10 * s, 0.9)
+		end
+		return
+	end
 	Kit.noShadow(k.tube(0.06 * s, 0.6 * s, x, y + 0.75 * s, z, C.dark, Mat.Smooth))
 	local body = Kit.noShadow(k.ball(0.9 * s, x, y, z, LACQUER, Mat.Fabric))
 	Kit.noShadow(k.tube(0.75 * s, 0.5 * s, x, y, z, PAPER, Mat.Neon))

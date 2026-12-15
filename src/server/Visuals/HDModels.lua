@@ -751,13 +751,19 @@ HDModels.PropBox = {
 	Haystack = { 5, 5.2, 5 },
 	Cart = { 6, 4, 13.5 },
 	Well = { 5, 8, 5 },
+	-- декор баз (обычно ставится через propAt со своим габаритом)
+	Barrel = { 1.8, 2.4, 1.8 },
+	Crate = { 2, 2, 2 },
+	HayBlock = { 1.6, 1, 1 },
+	WeaponRack = { 5.4, 6.8, 1.2 },
 }
 
 -- Вместо старой модели ставит HD-модель «Prop_Что» (или один из вариантов «Prop_Что_2», «Prop_Что_3»...)
 -- в точку набора k. boxOverride заменяет габарит из PropBox (например, для крупных валунов).
 -- Возвращает true, если поставила; тогда старую модель строить не нужно.
 function HDModels.prop(k, what, rng, boxOverride)
-	if not enabled() then
+	-- у юнитов и осадных машин детали приварены к корню и двигаются: туда HD-мелочь не ставим
+	if k.root or not enabled() then
 		return false
 	end
 	local folder = ServerStorage:FindFirstChild("HDModels")
@@ -781,7 +787,17 @@ function HDModels.prop(k, what, rng, boxOverride)
 	if #variants == 0 then
 		return false
 	end
-	local template = variants[(rng and #variants > 1) and rng:NextInteger(1, #variants) or 1]
+	local pick = 1
+	if #variants > 1 then
+		if rng then
+			pick = rng:NextInteger(1, #variants)
+		else
+			-- без генератора вариант выбирается по месту: соседние бочки разные, а при перестройке те же
+			local p = k.origin.Position
+			pick = math.floor(math.abs(p.X * 7.31 + p.Z * 3.17)) % #variants + 1
+		end
+	end
+	local template = variants[pick]
 	local m, parts = cloneClean(template)
 	if #parts == 0 then
 		m:Destroy()
@@ -802,6 +818,24 @@ function HDModels.prop(k, what, rng, boxOverride)
 	scaleAndPlace(m, parts, s, k.origin)
 	m.Parent = k.parent
 	return true
+end
+
+-- То же, но в точке (x, y, z) рамки k с поворотом yaw и масштабом s; box — габарит старой мелочи при s = 1
+function HDModels.propAt(k, what, x, y, z, yaw, box, s, rng)
+	if k.root or not enabled() then
+		return false
+	end
+	return HDModels.prop(k.sub(x, y, z, 0, yaw or 0, 0, s or 1), what, rng, box)
+end
+
+-- Невидимая точка в рамке k: к ней вешают свет HD-фонаря или тыквы
+function HDModels.lightPoint(k, x, y, z)
+	local p = Kit.noShadow(k.ball(0.2, x, y, z, Color3.new(1, 1, 1), Kit.Mat.Smooth))
+	p.Transparency = 1
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	return p
 end
 
 HDModels._groupOf = groupOf -- для тестов
