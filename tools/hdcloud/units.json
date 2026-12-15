@@ -1,0 +1,22 @@
+{
+ "comment": "Проба юнита: один лучник Королевства цельной моделью. Цвет команды даёт флажок за спиной, поэтому модель в нейтральных цветах.",
+ "style": "Stylized hand-painted game character for a premium medieval strategy game seen from above, like a tabletop miniature. Stocky heroic proportions like a tabletop miniature: short sturdy body, slightly large head about one fifth of the height, oversized helmet and weapon so the class reads from far above, not chibi, not cartoonish, large simple volumes, soft painted texture without fine noise. Single character, full body, standing, centered, facing forward, no base, no pedestal, no text.",
+ "meshy": {
+  "ai_model": "latest",
+  "should_texture": true,
+  "texture_model": "meshy-7",
+  "texture_resolution": "2k",
+  "should_remesh": true,
+  "target_formats": [
+   "glb"
+  ]
+ },
+ "items": [
+  {
+   "name": "Kingdom_Archer",
+   "variants": 1,
+   "polys": 2500,
+   "prompt": "Human medieval kingdom archer soldier, steel kettle helmet, padded grey-beige gambeson with leather belt and quiver of arrows on the back, holding a big wooden longbow in the left hand at his side, neutral grey, beige and brown colors, no team colors."
+  }
+ ]
+}

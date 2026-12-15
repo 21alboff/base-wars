@@ -69,4 +69,5 @@ return {
 	["Temple_RobotWorkshop"] = { id = 137820552786989 },
 	["Temple_StupaBell"] = { id = 134441699541699 },
 	["Temple_Tower"] = { id = 98369763264585 },
+	["Kingdom_Archer"] = { id = 125637867336440 },
 }
