@@ -473,6 +473,21 @@ local function updateUnits(dt, now)
 					a.cheer = nil
 				end
 				a.defeat = st.defeatT and (now - st.defeatT) or nil
+				-- подготовка к следующему удару: за DrawTime до конца перезарядки (сервер бьёт ровно по ней)
+				local drawTime = Animator.DrawTime[cls] or 0
+				local draw = 0
+				if drawTime > 0 and st.atkT and not dying then
+					local cd = Config.Classes[cls] and Config.Classes[cls].cooldown or 1
+					local since = now - st.atkT
+					if since < cd then
+						draw = math.clamp((since - (cd - drawTime)) / drawTime, 0, 1)
+					else
+						draw = math.clamp(1 - (since - cd) / 0.5, 0, 1) -- выстрела не было: опускает оружие
+					end
+				end
+				a.draw = draw
+				st.draw = draw
+				a.drawHeld = st.drawHeld
 				applyPose(st, Animator.pose(a, st.pose))
 				st.posed = true
 				-- руки и ноги со скелетом: только вблизи, а подальше — через кадр
@@ -525,9 +540,185 @@ end
 ------------------------------------------------------------------
 -- Снаряды
 ------------------------------------------------------------------
-local function launch(e)
+-- Снаряд с хвостом-следом: светящийся шар (ци, призрачный огонёк) или пуля
+local function glowBall(pos, size, color, trailColor, life)
+	local part = fxPart(Vector3.new(size, size, size), pos, color, Enum.Material.Neon, Enum.PartType.Ball)
+	part.Transparency = 0.1
+	local a0, a1 = Instance.new("Attachment"), Instance.new("Attachment")
+	a0.Position = Vector3.new(0, size * 0.4, 0)
+	a1.Position = Vector3.new(0, -size * 0.4, 0)
+	a0.Parent, a1.Parent = part, part
+	local trail = Instance.new("Trail")
+	trail.Attachment0, trail.Attachment1 = a0, a1
+	trail.Lifetime = life or 0.25
+	trail.LightEmission = 1
+	trail.Color = ColorSequence.new(trailColor or color)
+	trail.Transparency = NumberSequence.new(0.2, 1)
+	trail.Parent = part
+	return part
+end
+
+-- Вспышка: светящийся шар, который за миг раздувается и тает
+local function flash(pos, size, color, life)
+	return mote({
+		size = Vector3.new(size, size, size),
+		pos = pos,
+		color = color,
+		material = Enum.Material.Neon,
+		shape = Enum.PartType.Ball,
+		life = life or 0.15,
+		grow = 2.4,
+		alpha = 0.2,
+	})
+end
+
+-- Звуковая волна колокола грома: кольца одно за другим летят к цели и растут, у цели — волна по земле
+local function soundWaves(p1, p2, target)
+	local dir = p2 - p1
+	if dir.Magnitude < 0.5 then
+		return
+	end
+	local face = CFrame.lookAt(p1, p2) * CFrame.Angles(0, math.rad(90), 0) -- ось цилиндра вдоль полёта
+	local gold, jade = Color3.fromRGB(255, 226, 140), Color3.fromRGB(120, 255, 200)
+	for i = 0, 4 do
+		task.delay(i * 0.06, function()
+			local p = mote({
+				size = Vector3.new(0.3, 2, 2),
+				pos = p1,
+				color = (i % 2 == 0) and gold or jade,
+				material = Enum.Material.Neon,
+				shape = Enum.PartType.Cylinder,
+				vel = dir.Unit * dir.Magnitude / 0.3,
+				life = 0.3,
+				alpha = 0.3,
+			})
+			if p then
+				p.CFrame = face.Rotation + p1
+				motes[#motes].ringTo = 7 + i * 0.6
+			end
+		end)
+	end
+	task.delay(0.3, function()
+		ring(p2 - Vector3.new(0, 1.5, 0), 9, jade, 0.55)
+		ring(p2 - Vector3.new(0, 1.5, 0), 5, gold, 0.4)
+		dust(p2 - Vector3.new(0, 1.5, 0), 3, 2, nil, 2, 0.8)
+		local st = target and units[target]
+		if st then
+			st.hitT = os.clock()
+			st.lastHitBy = "heavy"
+		end
+	end)
+	playSound("Gate", p1, 0.9, 1.6, 0.15)
+	playSound("Impact", p2, 0.6, 0.6, 0.15)
+end
+
+-- Молния катушки: ломаная из светящихся отрезков, трижды перескакивает, у цели искры
+local function lightning(p1, p2, target)
+	local bolt = {}
+	local function draw()
+		for _, part in ipairs(bolt) do
+			part:Destroy()
+		end
+		bolt = {}
+		local n = 8
+		local prev = p1
+		for i = 1, n do
+			local t = i / n
+			local nextP = p1:Lerp(p2, t)
+			if i < n then
+				nextP += Vector3.new(rng:NextNumber(-1.4, 1.4), rng:NextNumber(-1, 1.6), rng:NextNumber(-1.4, 1.4)) * math.sin(t * math.pi)
+			end
+			local len = (nextP - prev).Magnitude
+			if len > 0.05 then
+				local part = fxPart(Vector3.new(0.28, 0.28, len), prev, Color3.fromRGB(190, 140, 255), Enum.Material.Neon)
+				part.CFrame = CFrame.lookAt((prev + nextP) / 2, nextP)
+				part.Transparency = 0.05
+				table.insert(bolt, part)
+			end
+			prev = nextP
+		end
+	end
+	draw()
+	local glow = flash(p2, 1.2, Color3.fromRGB(200, 170, 255), 0.25)
+	if glow then
+		local light = Instance.new("PointLight")
+		light.Color = Color3.fromRGB(170, 140, 255)
+		light.Range = 18
+		light.Brightness = 3
+		light.Parent = glow
+	end
+	task.delay(0.07, draw)
+	task.delay(0.14, draw)
+	task.delay(0.24, function()
+		for _, part in ipairs(bolt) do
+			part:Destroy()
+		end
+	end)
+	sparks(p2, 7, Color3.fromRGB(180, 160, 255))
+	flash(p1, 1.6, Color3.fromRGB(150, 255, 170), 0.2)
+	local st = target and units[target]
+	if st then
+		st.hitT = os.clock()
+		st.lastHitBy = "shot"
+	end
+	playSound("Impact", p2, 0.7, 1.8, 0.1)
+end
+
+-- Выстрел. kind — модель стрелка («Раса_Класс»): у каждой расы свой снаряд.
+local function launch(e, kind)
 	local p1, p2 = e.from, e.to
+	if kind == "Temple_Siege" then
+		soundWaves(p1 + Vector3.new(0, 1.5, 0), p2, e.target)
+		return
+	elseif kind == "Midnight_Siege" then
+		lightning(p1 + Vector3.new(0, 3, 0), p2, e.target)
+		return
+	end
+	if kind == "Pirates_Siege" then
+		-- пушка: вспышка и густой дым у жерла
+		local dir = (p2 - p1).Unit
+		flash(p1 + dir * 3, 2.2, Color3.fromRGB(255, 200, 110), 0.14)
+		dust(p1 + dir * 3.5, 5, 1.2, Color3.fromRGB(205, 205, 200), 2.6, 1.3)
+		addShake(p1, 0.25, 70)
+	elseif kind == "Kingdom_Siege" then
+		p1 += Vector3.new(0, 3, 0) -- камень срывается с верха рычага
+	end
 	local dist = (p2 - p1).Magnitude
+	local part
+	local speed = nil
+	if kind == "Pirates_Archer" then
+		-- мушкет: вспышка и клуб дыма у ствола, пуля летит почти прямо и быстро
+		local dir = (p2 - p1).Unit
+		flash(p1 + dir * 1.8, 0.9, Color3.fromRGB(255, 214, 120), 0.1)
+		dust(p1 + dir * 2, 2, 0.4, Color3.fromRGB(215, 215, 210), 1.4, 0.9)
+		part = glowBall(p1, 0.3, Color3.fromRGB(60, 60, 64), Color3.fromRGB(240, 230, 200), 0.08)
+		part.Material = Enum.Material.Metal
+		speed = 400
+	elseif kind == "Temple_Archer" then
+		-- шар ци
+		part = glowBall(p1, 1.0, Color3.fromRGB(110, 255, 190), Color3.fromRGB(80, 230, 170), 0.3)
+		speed = 120
+	elseif kind == "Midnight_Archer" then
+		-- крик баньши: призрачный огонёк и кольцо крика у рта
+		part = glowBall(p1, 0.9, Color3.fromRGB(170, 255, 210), Color3.fromRGB(120, 220, 190), 0.35)
+		ring(p1, 2.5, Color3.fromRGB(170, 255, 220), 0.3)
+		speed = 110
+	end
+	if part then
+		table.insert(shots, {
+			part = part,
+			p1 = p1,
+			p2 = p2,
+			t = 0,
+			dur = math.clamp(dist / speed, 0.06, 0.3),
+			arc = kind == "Pirates_Archer" and 0 or dist * 0.03,
+			heavy = false,
+			target = e.target,
+			glow = kind,
+		})
+		return
+	end
+	dist = (p2 - p1).Magnitude
 	local part
 	if e.heavy then
 		part = fxPart(Vector3.new(1.4, 1.4, 1.4), p1, Color3.fromRGB(72, 72, 78), Enum.Material.Slate, Enum.PartType.Ball)
@@ -567,7 +758,11 @@ local function land(s, now)
 		st.hitT = now
 		st.lastHitBy = s.heavy and "heavy" or "shot"
 	end
-	if s.heavy then
+	if s.glow == "Temple_Archer" or s.glow == "Midnight_Archer" then
+		local c = s.glow == "Temple_Archer" and Color3.fromRGB(120, 255, 200) or Color3.fromRGB(170, 255, 220)
+		flash(s.p2, 1.2, c, 0.18)
+		sparks(s.p2, 3, c)
+	elseif s.heavy then
 		dust(s.p2, 4, 1.5, nil, 2.0, 0.8)
 		chunks(s.p2 - Vector3.new(0, 1.5, 0), 5, 1, 1.5, 16, STONE, 0.3, 0.7)
 		playSound("Impact", s.p2, 0.9, 0.8, 0.1)
@@ -646,13 +841,21 @@ function handlers.shot(e, now)
 	if typeof(e.from) ~= "Vector3" or typeof(e.to) ~= "Vector3" then
 		return
 	end
-	launch(e)
 	local st = e.unit and units[e.unit]
 	if st then
+		st.drawHeld = st.draw or 0
 		st.atkT = now
 		st.atkN += 1
 	end
-	if e.heavy then
+	local kind = st and st.kind
+	launch(e, kind)
+	if kind == "Temple_Siege" or kind == "Midnight_Siege" then
+		return -- свой звук у волны и молнии
+	elseif kind == "Pirates_Archer" then
+		playSound("Impact", e.from, 0.5, 2.2, 0.06) -- хлопок выстрела
+	elseif kind == "Temple_Archer" or kind == "Midnight_Archer" then
+		playSound("Bow", e.from, 0.5, 0.6, 0.06)
+	elseif e.heavy then
 		playSound("Catapult", e.from, 0.7, 0.7, 0.12)
 	else
 		playSound("Bow", e.from, 0.6, 1.1, 0.06)
@@ -662,6 +865,7 @@ end
 function handlers.hit(e, now)
 	local st = e.unit and units[e.unit]
 	if st then
+		st.drawHeld = st.draw or 0
 		st.atkT = now
 		st.atkN += 1
 	end

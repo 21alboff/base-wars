@@ -115,9 +115,40 @@ local function makeHealthBar(part, height, labelText)
 	return fill
 end
 
+-- Высота земли под точкой. Рельеф Roblox сглаживает воксели по сетке 4×4 стада, и на склонах у мостов он
+-- выше расчётной высоты дороги: бойцы стояли по пояс в земле. Поэтому спрашиваем сам рельеф и настил дорог
+-- и мостов (луч сверху вниз), а расчётная высота остаётся нижней границей. Ответы кешируются по клеткам в полстада:
+-- рельеф во время боя не меняется.
+local groundParams = RaycastParams.new()
+groundParams.FilterType = Enum.RaycastFilterType.Include
+groundParams.IgnoreWater = true
+local groundCache = {}
+local groundReady = false
+
+local function groundY(x, z)
+	local base = Geo.walkHeight(x, z)
+	if not groundReady then
+		local world = workspace:FindFirstChild("World")
+		local roads = world and world:FindFirstChild("Roads")
+		if not roads then
+			return base -- мир ещё строится
+		end
+		groundParams.FilterDescendantsInstances = { workspace.Terrain, roads }
+		groundReady = true
+	end
+	local key = math.floor(x * 2) * 100000 + math.floor(z * 2)
+	local y = groundCache[key]
+	if y == nil then
+		local hit = workspace:Raycast(Vector3.new(x, base + 30, z), Vector3.new(0, -60, 0), groundParams)
+		y = hit and math.max(base, math.min(hit.Position.Y, base + 8)) or base
+		groundCache[key] = y
+	end
+	return y
+end
+
 local function partCFrame(e)
 	-- покачивание на ходу, шаг и удары рисует клиент (BattleFX), сервер двигает только корень модели
-	local y = Geo.walkHeight(e.x, e.z) + e.size[2] / 2
+	local y = groundY(e.x, e.z) + e.size[2] / 2
 	local pos = Vector3.new(e.x, y, e.z)
 	return CFrame.lookAt(pos, pos + Vector3.new(e.fx, 0, e.fz))
 end
