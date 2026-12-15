@@ -22,26 +22,37 @@ local DOOR_SPEED = math.rad(260) -- градусов в секунду
 -- закрытое положение. Записи убираются сами, когда дверь удалена (door.Parent == nil).
 local doors = {} -- модель Door -> { leaves = { { hinge, dir, parts } }, angle, want }
 
+-- Детали двери приходят с сервера не разом: в момент, когда клиент впервые видит модель Door, части створок
+-- (доски, полосы, кольца) могут ещё не доехать. Поэтому створки и их детали добираем при каждом проходе:
+-- деталь, которую мы ещё не двигали, стоит в закрытом положении, и её место относительно петли считается верно
+-- при любом текущем угле двери.
 local function doorState(door)
 	local st = doors[door]
 	if not st then
-		st = { leaves = {}, angle = 0, want = 0 }
-		for _, leaf in ipairs(door:GetChildren()) do
-			local hinge = leaf:GetAttribute("Hinge")
+		st = { leaves = {}, byModel = {}, angle = 0, want = 0, dirty = false }
+		doors[door] = st
+	end
+	for _, leafModel in ipairs(door:GetChildren()) do
+		local leaf = st.byModel[leafModel]
+		if not leaf then
+			local hinge = leafModel:GetAttribute("Hinge")
 			if typeof(hinge) == "CFrame" then
-				local parts = {}
-				for _, d in ipairs(leaf:GetDescendants()) do
-					if d:IsA("BasePart") then
-						parts[d] = hinge:ToObjectSpace(d.CFrame)
-					end
-				end
-				table.insert(st.leaves, { hinge = hinge, dir = tonumber(leaf:GetAttribute("Dir")) or 1, parts = parts })
+				leaf = { hinge = hinge, dir = tonumber(leafModel:GetAttribute("Dir")) or 1, parts = {} }
+				st.byModel[leafModel] = leaf
+				table.insert(st.leaves, leaf)
 			end
 		end
-		if #st.leaves == 0 then
-			return nil
+		if leaf then
+			for _, d in ipairs(leafModel:GetDescendants()) do
+				if d:IsA("BasePart") and leaf.parts[d] == nil then
+					leaf.parts[d] = leaf.hinge:ToObjectSpace(d.CFrame)
+					st.dirty = true
+				end
+			end
 		end
-		doors[door] = st
+	end
+	if #st.leaves == 0 then
+		return nil
 	end
 	return st
 end
@@ -50,7 +61,8 @@ RunService.RenderStepped:Connect(function(dt)
 	for door, st in pairs(doors) do
 		if not door.Parent then
 			doors[door] = nil
-		elseif st.angle ~= st.want then
+		elseif st.angle ~= st.want or st.dirty then
+			st.dirty = false
 			local step = DOOR_SPEED * dt
 			if math.abs(st.want - st.angle) <= step then
 				st.angle = st.want
