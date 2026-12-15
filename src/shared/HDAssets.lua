@@ -85,4 +85,11 @@ return {
 	["Temple_Cavalry"] = { id = 122264481425319 },
 	["Temple_Siege"] = { id = 79774194041188 },
 	["Temple_Spear"] = { id = 101615707226435 },
+	["Prop_Anchor"] = { id = 120635409464520 },
+	["Prop_Brazier"] = { id = 131072727863452 },
+	["Prop_Cauldron"] = { id = 82789324277183 },
+	["Prop_CherryTree"] = { id = 132357247671067 },
+	["Prop_GuardianLion"] = { id = 114022350114964 },
+	["Prop_ShipWheel"] = { id = 98461000673956 },
+	["Prop_Vat"] = { id = 128993796983095 },
 }

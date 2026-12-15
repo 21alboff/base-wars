@@ -1,0 +1,58 @@
+{
+ "comment": "Декор баз, вторая партия: жаровня, колба и котёл Полуночи, якорь и штурвал Братства, лев-страж и сакура Ордена.",
+ "style": "Stylized hand-painted game asset for a premium medieval strategy game seen from above. Solid chunky proportions, slightly exaggerated but not cartoonish, thick sturdy shapes, large simple volumes, soft painted texture without fine noise, rich saturated natural colors. Single isolated object, centered, no ground plane, no base, no pedestal, no text.",
+ "meshy": {
+  "ai_model": "latest",
+  "should_texture": true,
+  "texture_model": "meshy-7",
+  "texture_resolution": "2k",
+  "should_remesh": true,
+  "target_formats": [
+   "glb"
+  ]
+ },
+ "items": [
+  {
+   "name": "Prop_Brazier",
+   "variants": 1,
+   "polys": 600,
+   "prompt": "Medieval iron fire brazier, round iron bowl full of glowing embers and a flame on three curved iron legs."
+  },
+  {
+   "name": "Prop_Vat",
+   "variants": 1,
+   "polys": 700,
+   "prompt": "Mad scientist lab vat: tall glass cylinder flask full of glowing mint-green bubbling liquid in a copper frame with rivets, copper cap with a pipe on top, iron base."
+  },
+  {
+   "name": "Prop_Cauldron",
+   "variants": 1,
+   "polys": 700,
+   "prompt": "Big black iron witch cauldron full of glowing mint-green bubbling brew, standing over a small campfire of logs on three wooden poles tied at the top."
+  },
+  {
+   "name": "Prop_Anchor",
+   "variants": 1,
+   "polys": 400,
+   "prompt": "Heavy dark iron ship anchor standing upright, ring on top, crossbar, curved flukes at the bottom, a coil of rope wrapped around the shank, flat front view."
+  },
+  {
+   "name": "Prop_ShipWheel",
+   "variants": 1,
+   "polys": 600,
+   "prompt": "Big wooden ship steering wheel with eight handles and brass center hub and brass rim fittings, flat front view, standing upright, no stand."
+  },
+  {
+   "name": "Prop_GuardianLion",
+   "variants": 1,
+   "polys": 900,
+   "prompt": "East Asian guardian lion statue made of polished bronze clockwork, sitting on a light stone pedestal, curly golden mane, one paw on a ball, glowing jade eyes."
+  },
+  {
+   "name": "Prop_CherryTree",
+   "variants": 1,
+   "polys": 1500,
+   "prompt": "Japanese cherry blossom tree, short twisted dark trunk, wide rounded crown made of big soft puffy masses of pink blossoms, solid volume."
+  }
+ ]
+}

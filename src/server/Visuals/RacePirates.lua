@@ -167,11 +167,13 @@ function S.wallDecor(k, len, height, wallT, side, rng)
 			Kit.noShadow(r.box(0.4, 0.5, 0.42, 0, 0.75, 0, rgb(210, 60, 50), Mat.Smooth))
 		end
 		local a = k.sub(-len * 0.28, height * 0.4, f - 0.3, 0, 0, 0)
-		a.box(0.4, 3.0, 0.3, 0, 0.6, 0, C.iron, Mat.Metal)
-		a.box(1.6, 0.3, 0.3, 0, 1.6, 0, C.iron, Mat.Metal)
-		Kit.noShadow(a.tube(0.9, 0.2, 0, 2.4, 0, C.iron, Mat.Metal, 90, 0, 0))
-		for _, e in ipairs({ -1, 1 }) do
-			Kit.noShadow(a.box(0.3, 1.2, 0.3, e * 0.55, -0.7, 0, C.iron, Mat.Metal, 0, 0, e * 45))
+		if not HDModels.propAt(a, "Anchor", 0, -1.2, -0.1, 0, { 2.2, 4.0, 0.5 }) then
+			a.box(0.4, 3.0, 0.3, 0, 0.6, 0, C.iron, Mat.Metal)
+			a.box(1.6, 0.3, 0.3, 0, 1.6, 0, C.iron, Mat.Metal)
+			Kit.noShadow(a.tube(0.9, 0.2, 0, 2.4, 0, C.iron, Mat.Metal, 90, 0, 0))
+			for _, e in ipairs({ -1, 1 }) do
+				Kit.noShadow(a.box(0.3, 1.2, 0.3, e * 0.55, -0.7, 0, C.iron, Mat.Metal, 0, 0, e * 45))
+			end
 		end
 	end
 	-- у подножия бочки с порохом и сундук
@@ -194,13 +196,17 @@ end
 function S.gateDecor(k, gateW, height, gh, side, rng)
 	-- над воротами огромный штурвал, по краям скрещённые сабли, у входа сундуки с золотом
 	local y = gh + (height + 3 - gh) * 0.55
-	k.tube(4.2, 0.4, 0, y, -4.0, C.woodDark, Mat.Wood, 90, 0, 0)
-	Kit.noShadow(k.tube(3.2, 0.5, 0, y, -4.05, C.dark, Mat.Smooth, 90, 0, 0))
-	Kit.noShadow(k.tube(1.0, 0.6, 0, y, -4.1, C.gold, Mat.Metal, 90, 0, 0))
-	for i = 0, 7 do
-		local r = k.sub(0, y, -4.15, 0, 0, i * 45)
-		Kit.noShadow(r.box(0.3, 2.6, 0.3, 0, 1.3, 0, C.wood, Mat.Wood))
-		Kit.noShadow(r.ball(0.45, 0, 2.7, 0, C.gold, Mat.Metal))
+	if HDModels.propAt(k, "ShipWheel", 0, y - 4.2, -4.2, 0, { 8.4, 8.4, 0.6 }) then
+		-- штурвал из облака; ниже сабли и сундуки как обычно
+	else
+		k.tube(4.2, 0.4, 0, y, -4.0, C.woodDark, Mat.Wood, 90, 0, 0)
+		Kit.noShadow(k.tube(3.2, 0.5, 0, y, -4.05, C.dark, Mat.Smooth, 90, 0, 0))
+		Kit.noShadow(k.tube(1.0, 0.6, 0, y, -4.1, C.gold, Mat.Metal, 90, 0, 0))
+		for i = 0, 7 do
+			local r = k.sub(0, y, -4.15, 0, 0, i * 45)
+			Kit.noShadow(r.box(0.3, 2.6, 0.3, 0, 1.3, 0, C.wood, Mat.Wood))
+			Kit.noShadow(r.ball(0.45, 0, 2.7, 0, C.gold, Mat.Metal))
+		end
 	end
 	for _, e in ipairs({ -1, 1 }) do
 		local sw = k.sub(e * (gateW / 2 - 0.6), gh - 2.5, -4.0, 0, 0, e * 35)

@@ -55,6 +55,15 @@ end
 
 -- Жаровня на треноге: чаша с ободом, угли и огонь
 local function brazier(k, x, y, z)
+	if HDModels.propAt(k, "Brazier", x, y, z, 0, { 1.8, 3.3, 1.8 }) then
+		-- огонь нарисован в модели, остаётся только тёплый свет
+		local light = Instance.new("PointLight")
+		light.Color = Color3.fromRGB(255, 170, 90)
+		light.Range = 18
+		light.Brightness = 1.4
+		light.Parent = HDModels.lightPoint(k, x, y + 3.0, z)
+		return
+	end
 	for i = 0, 2 do
 		local s = k.sub(x, y, z, 0, i * 120, 0)
 		s.tube(0.18, 2.6, 0, 1.2, -0.45, C.iron, Mat.Metal, 18, 0, 0)

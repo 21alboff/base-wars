@@ -123,7 +123,10 @@ end
 function S.wallDecor(k, len, height, wallT, side, rng)
 	local f = -(wallT / 2 + 0.2)
 	-- колба с зелёным варевом на кронштейне и трубы
-	if len > 9 then
+	if len > 9 and HDModels.propAt(k, "Vat", 0, height * 0.35 - 1.8, f - 1.0, 0, { 1.8, 3.8, 1.8 }) then
+		glow(HDModels.lightPoint(k, 0, height * 0.35, f - 1.2), C.glow, 12, 0.9)
+		Kit.noShadow(k.tube(0.3, len * 0.4, len * 0.2 + 0.8, height * 0.35 + 1.4, f - 0.5, C.steel, Mat.Metal, 0, 0, 90))
+	elseif len > 9 then
 		k.tube(1.8, 0.4, 0, height * 0.35 - 1.6, f - 1.0, C.iron, Mat.Metal)
 		local vat = k.tube(1.5, 2.6, 0, height * 0.35, f - 1.0, C.glow, Mat.Neon)
 		vat.Transparency = 0.25
