@@ -24,6 +24,8 @@ MODULES = {
     "Visuals": "src/server/Visuals/init.lua",
     "HouseStandins": "tests/preview/houses_standins.luau",
 }
+if os.path.exists(os.path.join(ROOT, "tests/preview/hdreal.luau")):
+    MODULES["HDReal"] = "tests/preview/hdreal.luau"
 for f in sorted(os.listdir(os.path.join(ROOT, "src/server/Visuals"))) if os.path.isdir(os.path.join(ROOT, "src/server/Visuals")) else []:
     if f.endswith(".lua") and f != "init.lua":
         MODULES[f[:-4]] = "src/server/Visuals/" + f

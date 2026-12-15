@@ -31,7 +31,7 @@
     },
     "ServerStorage": {
       "HDModels": {
-        "$path": "assets/HDModels.rbxm"
+        "$path": "assets/HDModels.rbxmx"
       }
     }
   }

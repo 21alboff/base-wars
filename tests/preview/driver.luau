@@ -67,6 +67,60 @@ elseif SCENARIO == "castle" then
 	local m, gates, folder = buildMatch()
 	gates[1][3].root.CFrame = gates[1][3].open
 end
+if SCENARIO == "hdreal" then
+	local store = Instance.new("Folder")
+	store.Name = "HDModels"
+	store.Parent = game:GetService("ServerStorage")
+	require("HDReal")(store)
+	local folder = Instance.new("Folder")
+	folder.Parent = workspace
+	local function box(list, frame)
+		local lo, hi = Vector3.new(math.huge, math.huge, math.huge), Vector3.new(-math.huge, -math.huge, -math.huge)
+		for _, p in ipairs(list) do
+			local h = p.Size / 2
+			for _, sx in ipairs({ -1, 1 }) do for _, sy in ipairs({ -1, 1 }) do for _, sz in ipairs({ -1, 1 }) do
+				local c = frame:PointToObjectSpace(p.CFrame:PointToWorldSpace(Vector3.new(sx * h.X, sy * h.Y, sz * h.Z)))
+				lo = Vector3.new(math.min(lo.X, c.X), math.min(lo.Y, c.Y), math.min(lo.Z, c.Z))
+				hi = Vector3.new(math.max(hi.X, c.X), math.max(hi.Y, c.Y), math.max(hi.Z, c.Z))
+			end end end
+		end
+		return lo, hi
+	end
+	local function fmt(lo, hi)
+		return string.format("x %6.1f..%6.1f  y %6.1f..%6.1f  z %6.1f..%6.1f", lo.X, hi.X, lo.Y, hi.Y, lo.Z, hi.Z)
+	end
+	local function partsIn(root, pred)
+		local out = {}
+		for _, d in ipairs(root and root:GetDescendants() or {}) do
+			if d:IsA("BasePart") and (not pred or pred(d)) then table.insert(out, d) end
+		end
+		return out
+	end
+	local i = 0
+	for _, race in ipairs({ "Kingdom", "Midnight", "Temple", "Pirates" }) do
+		Visuals.sideRace = { race, race }
+		for _, bt in ipairs({ "Barracks", "Citadel" }) do
+			i += 1
+			local b = Config.Buildings[bt]
+			local e = { btype = bt, side = 1, x = i * 60, z = 0, size = b.size }
+			local bm = select(2, Visuals.buildBuilding(e, folder))
+			local frame = bm:GetAttribute("InteriorFrame")
+			print("== " .. race .. " " .. bt .. " interior=" .. tostring(bm:GetAttribute("Interior")) .. " size=" .. tostring(bm:GetAttribute("InteriorSize")))
+			if frame then
+				local hd = bm:FindFirstChild("HD")
+				print("   shell   " .. fmt(box(partsIn(hd), frame)))
+				for _, p in ipairs(partsIn(hd)) do
+					print(string.format("     %-14s %s", p.Name, fmt(box({ p }, frame))))
+				end
+				local room = bm:FindFirstChild("Interior")
+				print("   walls   " .. fmt(box(partsIn(room, function(d) return d.Name == "Wall" end), frame)))
+				local f = room and room:FindFirstChild("Furniture")
+				print("   furnit  " .. fmt(box(partsIn(f), frame)))
+				print("   door    " .. fmt(box(partsIn(bm:FindFirstChild("Door")), frame)))
+			end
+		end
+	end
+end
 if SCENARIO == "table" then
 	-- Стол с картой и фигурками: армия игрока на своей половине, прошлый ход врага на чужой
 	Visuals.buildWorld({ nature = false })
