@@ -10,13 +10,28 @@ local C, Mat = Kit.C, Kit.Mat
 local Roads = {}
 
 -- Каменный мост вдоль оси X. Рамка k стоит в середине моста на уровне воды, настил на высоте deckY.
-local function bridge(k, length, width, deckY, rng)
+-- groundAt(xLocal) — высота земли на оси дороги в точке xLocal вдоль моста (рамка k без поворота)
+local function bridge(k, length, width, deckY, rng, groundAt)
 	local half = length / 2
 	Kit.solid(k.box(length, 1.4, width, 0, deckY - 0.7, 0, C.stone, Mat.Stone))
 	Kit.noShadow(k.box(length, 0.12, width - 2.4, 0, deckY + 0.04, 0, C.stoneDark, Mat.Pavement))
-	-- съезды на берега
+	-- съезды на берега: ровно от края настила до земли, конец уходит в землю, а дальше дорога
+	-- вымощена тем же камнем (TerrainGen), поэтому шва «камень — грязь» у моста нет
+	local RAMP = 7 -- как у Geo.walkHeight: настил плавно сходит к земле за 7 стадов от края
 	for _, e in ipairs({ -1, 1 }) do
-		Kit.solid(k.box(8, 1.2, width, e * (half + 3.4), deckY - 1.25, 0, C.stone, Mat.Stone, 0, 0, e * -9))
+		local x0 = e * half
+		local x1 = e * (half + RAMP)
+		local y1 = math.min(deckY, groundAt(x1) - 0.35)
+		local dy = y1 - deckY
+		local len = math.sqrt(RAMP * RAMP + dy * dy) + 1
+		local rz = e * math.deg(math.atan2(dy, RAMP))
+		local mx, my = (x0 + x1) / 2, (deckY + y1) / 2
+		Kit.solid(k.box(len, 1.4, width, mx, my - 0.7, 0, C.stone, Mat.Stone, 0, 0, rz))
+		Kit.noShadow(k.box(len, 0.12, width - 2.4, mx, my + 0.04, 0, C.stoneDark, Mat.Pavement, 0, 0, rz))
+		-- бордюры съезда
+		for _, s in ipairs({ -1, 1 }) do
+			Kit.noShadow(k.box(len, 0.5, 0.9, mx, my + 0.2, s * (width / 2 - 0.5), C.stoneLight, Mat.Stone, 0, 0, rz))
+		end
 	end
 	-- опоры и «арки» между ними
 	for _, x in ipairs({ -half * 0.45, half * 0.45 }) do
@@ -179,7 +194,9 @@ function Roads.build(parent, Geo, Config)
 
 		-- Мост
 		local bk = Kit.new(folder, CFrame.new(rx, 0, z0), 1, nil)
-		bridge(bk, 2 * (Map.RiverHalf + 9), Map.RoadWidth + 3, Geo.bridgeY(), rng)
+		bridge(bk, 2 * (Map.RiverHalf + 9), Map.RoadWidth + 3, Geo.bridgeY(), rng, function(xl)
+			return Geo.heightAt(rx + xl, z0)
+		end)
 
 		-- Изгороди на прямых участках
 		for _, e in ipairs({ -1, 1 }) do

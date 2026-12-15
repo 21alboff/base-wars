@@ -31,6 +31,11 @@ local function pickMaterial(Geo, Map, x, z, h, slope)
 		return M.Sand
 	end
 	if laneD < Map.RoadWidth / 2 and ax < Geo.laneEndX(lane) + 2 then
+		-- у моста дорога вымощена тем же камнем, что и съезд, и постепенно переходит в грунт
+		local fromBridge = riverD - (Map.RiverHalf + 9)
+		if fromBridge < 12 or (fromBridge < 22 and patch > (fromBridge - 12) / 10 - 0.5) then
+			return M.Cobblestone
+		end
 		if ax > Map.PlateauX - 10 then
 			return M.Cobblestone
 		end
