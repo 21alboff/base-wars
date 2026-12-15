@@ -12,6 +12,8 @@ rig кладёт в ПАПКА/<имя>/rigged.glb скелет от Meshy, fix 
    идущие от предмета, тянут за собой и другой конец (древко целиком, даже если капсула задела только середину).
 2. Вершины, у которых есть хоть немного веса кисти, но они дальше 30 см от неё (концы древка, края щита), — тоже к кисти.
 3. Одежда у пояса и бёдер, которую тянуло предплечье, отдаётся только телу: иначе при взмахе её растягивает в простыню.
+   Ниже подмышек каждая вершина принадлежит либо руке, либо телу, а треугольники между ними убираются:
+   опущенная кисть касается куртки, и без этого при натяжении лука за ней тянулась плёнка.
 4. Треугольники стыка оружия с телом (древко стоит на ступне) убираются: при взмахе они рвались бы в простыню.
 5. Анимация из файла Meshy убирается: движения считает игра (src/shared/UnitSkeleton.lua).
 Проверка без Studio: python3 tests/preview/rigpose.py ПАПКА/<имя>/model.glb <имя> attack out.png
@@ -100,6 +102,19 @@ def fix_one(path_in, path_out, items):
     Wc = W[cloth]
     Wc[arm[J[cloth]]] = 0
     W[cloth] = Wc / Wc.sum(1, keepdims=True)
+    # 3б. ниже подмышек рука и тело не делят вершины: опущенная кисть касается куртки, и при замахе
+    # общие вершины тянулись за кистью плёнкой. Каждая вершина отдаётся тому, чей вес больше.
+    armpit = min(heads["LeftArm"][1], heads["RightArm"][1]) - 0.1
+    torso = body | np.array([n == "Spine" for n in names])
+    low = V[:, 1] < armpit
+    aw = (W * arm[J]).sum(1)
+    tw = (W * torso[J]).sum(1)
+    mixed = low & (aw > 0) & (tw > 0)
+    Wm = W[mixed]
+    Jm = J[mixed]
+    keep_arm = (aw[mixed] >= tw[mixed])[:, None]
+    Wm[np.where(keep_arm, torso[Jm], arm[Jm])] = 0
+    W[mixed] = Wm / np.maximum(Wm.sum(1, keepdims=True), 1e-9)
     # 1. предметы — к кисти
     for p, sel in zip(items, select(V, T, items)):
         J[sel] = [names.index(p["bone"]), 0, 0, 0]
@@ -117,6 +132,11 @@ def fix_one(path_in, path_out, items):
         dom = np.array([names[J[v, np.argmax(W[v])]] for v in range(len(V))])
         limb = np.array([any(n.endswith(a) for a in ("Arm", "ForeArm", "Hand", "Shoulder")) for n in dom])
         drop |= sel[T].any(1) & (~sel & ~limb & far)[T].any(1)
+
+    # 4б. треугольники-перемычки между рукой и телом ниже подмышек
+    side = (W * arm[J]).sum(1) >= 0.5
+    tri_low = low[T].all(1)
+    drop |= tri_low & side[T].any(1) & ~side[T].all(1)
 
     blob = bytearray(g.binary_blob())
     prim = g.meshes[0].primitives[0]

@@ -38,6 +38,14 @@ Skeleton.Styles = {
 	Temple_Archer = { robot = true, attacks = { "palm", "palm2" }, cheer = "bow", idle = { "glitch", "breathe" } },
 	Pirates_Spear = { attacks = { "slash", "bash", "slash" }, cheer = "jig", idle = { "twirl", "shift", "look" } },
 	Pirates_Archer = { twoHand = true, attacks = { "musket" }, cheer = "musket", idle = { "shoulder", "look" } },
+	-- Всадники и звери: скелет свой (tools/hdcloud/beasts-rig.json), позы считает mountPose ниже.
+	-- mount: как устроены ноги. wolf — передние лапы это руки (RightArm/LeftArm), задние BackRight/BackLeft;
+	-- quad — у скакуна FrontLeft/FrontRight/BackLeft/BackRight (Up — бедро, Low — голень), всадник сверху;
+	-- crab — клешни ClawRight/ClawLeft, ноги пучком LegsRight/LegsLeft, всадник сверху.
+	Midnight_Cavalry = { mount = "wolf", attacks = { "wolfR", "wolfL", "wolfBoth" } },
+	Temple_Cavalry = { mount = "quad", tail = false, attacks = { "tigerSpear", "tigerPaw" } },
+	Kingdom_Cavalry = { mount = "quad", attacks = { "lance", "lanceRear" } },
+	Pirates_Cavalry = { mount = "crab", attacks = { "crabSlash", "crabClaws" } },
 }
 local DEFAULT_STYLE = { attacks = { "thrust" }, cheer = "raise", idle = { "look", "shift" } }
 
@@ -169,6 +177,117 @@ local DRAWS = {
 	},
 }
 Skeleton.Draws = DRAWS
+
+------------------------------------------------------------------
+-- Приёмы всадников и зверей. Подготовка (MOUNT_DRAWS) идёт за DrawTime до удара, удар (здесь) — с момента удара.
+-- Удар у всадника приходится на начало: сервер шлёт событие, когда урон уже нанесён.
+------------------------------------------------------------------
+-- оборотень: правая лапа с тесаком взлетает над головой и рубит наискось вниз, корпус бросается вперёд
+local WOLF_R_UP = { RightArm = { 1.7, 0, 0.35 }, RightForeArm = { 0.6, 0, 0 }, Spine = { 0.35, 0.25, 0 }, Head = { -0.25, -0.2, 0 },
+	LeftArm = { 0.3, 0, -0.2 }, BackRightUp = { -0.2, 0, 0 }, BackLeftUp = { -0.2, 0, 0 } }
+local WOLF_L_UP = { LeftArm = { 1.4, 0, -0.35 }, LeftForeArm = { 0.6, 0, 0 }, Spine = { 0.35, -0.25, 0 }, Head = { -0.25, 0.2, 0 },
+	RightArm = { 0.3, 0, 0.2 }, BackRightUp = { -0.2, 0, 0 }, BackLeftUp = { -0.2, 0, 0 } }
+local WOLF_BOTH_UP = { RightArm = { 1.9, 0, 0.45 }, LeftArm = { 1.5, 0, -0.45 }, RightForeArm = { 0.5, 0, 0 }, LeftForeArm = { 0.5, 0, 0 },
+	Spine = { 0.5, 0, 0 }, Head = { -0.4, 0, 0 }, BackRightUp = { -0.3, 0, 0 }, BackLeftUp = { -0.3, 0, 0 } }
+-- тигр с монахом: монах опускает копьё вперёд, тигр поднимает переднюю лапу; удар — укол и шлепок лапой разом
+local TIGER_SPEAR_UP = { RightArm = { -0.5, 0, 0.3 }, RightHand = { -1.3, 0, 0 }, Spine = { 0.15, -0.35, 0 },
+	FrontRightUp = { 1.2, 0, 0 }, FrontRightLow = { -1.0, 0, 0 }, Chest = { 0.2, 0, 0 }, MountHead = { 0.25, 0, 0 } }
+local TIGER_PAW_UP = { FrontLeftUp = { 1.4, 0, -0.2 }, FrontLeftLow = { -1.1, 0, 0 }, FrontRightUp = { 1.0, 0, 0.2 }, FrontRightLow = { -1.0, 0, 0 },
+	Chest = { 0.35, 0, 0 }, MountHead = { 0.35, 0, 0 }, BackLeftUp = { -0.3, 0, 0 }, BackRightUp = { -0.3, 0, 0 },
+	RightArm = { 1.3, 0, 0.3 }, RightForeArm = { 0.4, 0, 0 }, Spine = { 0.1, 0.2, 0 } }
+-- рыцарь: копьё ложится вперёд (кисть опускает его), конь встаёт на дыбы
+local LANCE_UP = { RightHand = { -1.35, 0, 0 }, RightArm = { -0.3, 0, 0.15 }, Spine = { 0.1, -0.25, 0 }, MountHead = { 0.2, 0, 0 } }
+local LANCE_REAR_UP = { RightHand = { -1.35, 0, 0 }, RightArm = { -0.2, 0, 0.15 }, Spine = { -0.1, -0.2, 0 },
+	FrontLeftUp = { 1.0, 0, 0 }, FrontLeftLow = { -1.4, 0, 0 }, FrontRightUp = { 0.75, 0, 0 }, FrontRightLow = { -1.3, 0, 0 },
+	MountHead = { 0.45, 0, 0 }, Chest = { 0.15, 0, 0 } }
+-- пират: сабля заносится за голову, краб разводит клешни
+local CRAB_SLASH_UP = { RightArm = { 1.3, 0.4, 0 }, RightForeArm = { 0.4, 0, 0 }, Spine = { 0.15, 0.45, 0 }, Head = { 0, -0.3, 0 },
+	ClawRightUp = { 0.5, 0, 0 }, ClawLeftUp = { 0.5, 0, 0 } }
+local CRAB_CLAWS_UP = { ClawRightUp = { 1.0, 0.4, 0 }, ClawLeftUp = { 1.0, -0.4, 0 }, ClawRightLow = { 0.5, 0, 0 }, ClawLeftLow = { 0.5, 0, 0 },
+	RightArm = { 0.9, 0.3, 0 }, Spine = { 0.1, 0.3, 0 } }
+
+local MOUNT_DRAWS = {
+	wolfR = { { 0, {} }, { 1, WOLF_R_UP } },
+	wolfL = { { 0, {} }, { 1, WOLF_L_UP } },
+	wolfBoth = { { 0, {} }, { 1, WOLF_BOTH_UP } },
+	tigerSpear = { { 0, {} }, { 1, TIGER_SPEAR_UP } },
+	tigerPaw = { { 0, {} }, { 1, TIGER_PAW_UP } },
+	lance = { { 0, {} }, { 1, LANCE_UP } },
+	lanceRear = { { 0, {} }, { 1, LANCE_REAR_UP } },
+	crabSlash = { { 0, {} }, { 1, CRAB_SLASH_UP } },
+	crabClaws = { { 0, {} }, { 1, CRAB_CLAWS_UP } },
+}
+for k, v in pairs(MOUNT_DRAWS) do
+	DRAWS[k] = v
+end
+
+ATTACKS.wolfR = {
+	{ 0, WOLF_R_UP },
+	{ 0.18, { RightArm = { -0.5, 0, -0.35 }, RightForeArm = { -0.2, 0, 0 }, Spine = { -0.35, -0.45, 0 }, Head = { 0.2, -0.35, 0 },
+		LeftArm = { -0.3, 0, -0.1 }, BackRightUp = { 0.3, 0, 0 }, BackLeftUp = { 0.3, 0, 0 } } },
+	{ 0.5, { RightArm = { -0.3, 0, -0.2 }, Spine = { -0.2, -0.3, 0 }, Head = { 0.1, -0.2, 0 } } },
+	{ 1, {} },
+}
+ATTACKS.wolfL = {
+	{ 0, WOLF_L_UP },
+	{ 0.18, { LeftArm = { -0.5, 0, 0.35 }, LeftForeArm = { -0.2, 0, 0 }, Spine = { -0.35, 0.45, 0 }, Head = { 0.2, 0.35, 0 },
+		RightArm = { -0.3, 0, 0.1 }, BackRightUp = { 0.3, 0, 0 }, BackLeftUp = { 0.3, 0, 0 } } },
+	{ 0.5, { LeftArm = { -0.3, 0, 0.2 }, Spine = { -0.2, 0.3, 0 }, Head = { 0.1, 0.2, 0 } } },
+	{ 1, {} },
+}
+ATTACKS.wolfBoth = {
+	{ 0, WOLF_BOTH_UP },
+	{ 0.2, { RightArm = { -0.4, 0, -0.5 }, LeftArm = { -0.4, 0, 0.5 }, RightForeArm = { -0.2, 0, 0 }, LeftForeArm = { -0.2, 0, 0 },
+		Spine = { -0.45, 0, 0 }, Head = { 0.3, 0, 0 }, BackRightUp = { 0.4, 0, 0 }, BackLeftUp = { 0.4, 0, 0 } } },
+	{ 0.55, { RightArm = { -0.2, 0, -0.2 }, LeftArm = { -0.2, 0, 0.2 }, Spine = { -0.25, 0, 0 }, Head = { 0.15, 0, 0 } } },
+	{ 1, {} },
+}
+ATTACKS.tigerSpear = {
+	{ 0, TIGER_SPEAR_UP },
+	{ 0.15, { RightArm = { 0.9, 0, 0.1 }, RightHand = { -1.45, 0, 0 }, RightForeArm = { -0.3, 0, 0 }, Spine = { -0.3, 0.35, 0 },
+		FrontRightUp = { 0.3, 0, 0 }, FrontRightLow = { -0.2, 0, 0 }, Chest = { -0.15, 0, 0 }, MountHead = { -0.2, 0, 0 } } },
+	{ 0.5, { RightArm = { 0.5, 0, 0.1 }, RightHand = { -1.0, 0, 0 }, Spine = { -0.15, 0.2, 0 } } },
+	{ 1, {} },
+}
+ATTACKS.tigerPaw = {
+	{ 0, TIGER_PAW_UP },
+	{ 0.16, { FrontLeftUp = { -0.2, 0, 0.35 }, FrontLeftLow = { 0.2, 0, 0 }, FrontRightUp = { 0.6, 0, -0.3 }, FrontRightLow = { -0.7, 0, 0 },
+		Chest = { -0.2, -0.3, 0 }, MountHead = { -0.25, -0.3, 0 }, BackLeftUp = { 0.2, 0, 0 }, BackRightUp = { 0.2, 0, 0 },
+		RightArm = { -0.6, 0, -0.3 }, RightForeArm = { -0.3, 0, 0 }, Spine = { -0.3, -0.45, 0 } } },
+	{ 0.32, { FrontRightUp = { -0.2, 0, -0.3 }, FrontRightLow = { 0.1, 0, 0 }, Chest = { -0.15, 0.25, 0 }, MountHead = { -0.1, 0.3, 0 },
+		RightArm = { -0.3, 0, -0.1 }, Spine = { -0.15, -0.2, 0 } } },
+	{ 1, {} },
+}
+ATTACKS.lance = {
+	{ 0, LANCE_UP },
+	{ 0.15, { RightHand = { -1.5, 0, 0 }, RightArm = { 0.7, 0, 0.05 }, RightForeArm = { -0.2, 0, 0 }, Spine = { -0.35, 0.2, 0 },
+		MountHead = { -0.3, 0, 0 }, Chest = { -0.1, 0, 0 } } },
+	{ 0.5, { RightHand = { -1.1, 0, 0 }, RightArm = { 0.3, 0, 0.1 }, Spine = { -0.15, 0.1, 0 } } },
+	{ 1, {} },
+}
+ATTACKS.lanceRear = {
+	{ 0, LANCE_REAR_UP },
+	{ 0.15, { RightHand = { -1.5, 0, 0 }, RightArm = { 0.8, 0, 0.05 }, Spine = { -0.35, 0.25, 0 },
+		FrontLeftUp = { -0.3, 0, 0 }, FrontRightUp = { -0.2, 0, 0 }, MountHead = { -0.35, 0, 0 }, Chest = { -0.2, 0, 0 } } },
+	{ 0.5, { RightHand = { -1.0, 0, 0 }, RightArm = { 0.3, 0, 0.1 }, Spine = { -0.1, 0.1, 0 } } },
+	{ 1, {} },
+}
+ATTACKS.crabSlash = {
+	{ 0, CRAB_SLASH_UP },
+	{ 0.15, { RightArm = { -0.9, -0.3, 0.6 }, RightForeArm = { -0.5, 0, 0 }, Spine = { -0.2, -0.5, 0 }, Head = { 0, 0.2, 0 },
+		ClawRightUp = { -0.2, 0, 0 }, ClawLeftUp = { -0.2, 0, 0 } } },
+	{ 0.5, { RightArm = { -0.5, 0, 0.4 }, Spine = { -0.1, -0.25, 0 } } },
+	{ 1, {} },
+}
+ATTACKS.crabClaws = {
+	{ 0, CRAB_CLAWS_UP },
+	{ 0.12, { ClawRightUp = { -0.3, -0.3, 0 }, ClawLeftUp = { 0.6, -0.2, 0 }, ClawRightLow = { -0.4, 0, 0 }, ClawLeftLow = { 0.3, 0, 0 },
+		RightArm = { -0.7, 0, 0.5 }, RightForeArm = { -0.4, 0, 0 }, Spine = { -0.2, -0.4, 0 } } },
+	{ 0.3, { ClawRightUp = { 0.4, 0.2, 0 }, ClawLeftUp = { -0.3, 0.3, 0 }, ClawRightLow = { 0.2, 0, 0 }, ClawLeftLow = { -0.4, 0, 0 },
+		RightArm = { -0.4, 0, 0.3 }, Spine = { -0.1, -0.2, 0 } } },
+	{ 0.6, { ClawRightUp = { 0.1, 0, 0 }, ClawLeftUp = { 0.1, 0, 0 } } },
+	{ 1, {} },
+}
 
 ------------------------------------------------------------------
 -- Помощники
@@ -410,6 +529,168 @@ local function deathPose(s, acc)
 end
 
 ------------------------------------------------------------------
+-- Всадники и звери
+------------------------------------------------------------------
+-- Шаг на четырёх ногах: диагональные пары вместе (рысь), голень подгибается, когда нога идёт вперёд
+local function gait(acc, front, back, phase, amp, w)
+	local sw = sin(phase)
+	local fl, fr, bl, br = front .. "Left", front .. "Right", back .. "Left", back .. "Right"
+	add(acc, fl .. "Up", amp * sw, 0, 0, w)
+	add(acc, fr .. "Up", -amp * sw, 0, 0, w)
+	add(acc, bl .. "Up", -amp * sw, 0, 0, w)
+	add(acc, br .. "Up", amp * sw, 0, 0, w)
+	add(acc, fl .. "Low", -0.9 * amp * max(0, cos(phase)), 0, 0, w)
+	add(acc, fr .. "Low", -0.9 * amp * max(0, -cos(phase)), 0, 0, w)
+	add(acc, bl .. "Low", 0.6 * amp * max(0, -cos(phase)), 0, 0, w)
+	add(acc, br .. "Low", 0.6 * amp * max(0, cos(phase)), 0, 0, w)
+end
+
+local function mountPose(style, s, acc)
+	local move = s.move or 0
+	local phase = s.phase or 0
+	local now = s.now or 0
+	local seed = s.seed or 0
+	local kind = style.mount
+
+	-- гибель: всадник валится набок, лапы и ноги подламываются (само тело роняет UnitAnimator)
+	if s.die and s.die >= 0 then
+		local fall = smooth(s.die / 0.6)
+		local kick = sin(s.die * 16) * (1 - fall)
+		if kind == "wolf" then
+			add(acc, "RightArm", -0.6 * fall + kick * 0.3, 0, 0.5 * fall)
+			add(acc, "LeftArm", -0.4 * fall - kick * 0.3, 0, -0.5 * fall)
+			add(acc, "Head", 0.5 * fall, 0, 0.3 * fall)
+			add(acc, "BackRightUp", 0.5 * fall, 0, 0)
+		else
+			add(acc, "Spine", -0.5 * fall, 0, 0.7 * fall)
+			add(acc, "Head", 0.4 * fall, 0, 0)
+			add(acc, "RightArm", 0.5 * fall, 0, 1.0 * fall)
+			add(acc, "LeftArm", 0.3 * fall, 0, -0.8 * fall)
+			if kind == "quad" then
+				add(acc, "FrontLeftUp", 0.9 * fall + kick * 0.3, 0, 0)
+				add(acc, "FrontLeftLow", -1.2 * fall, 0, 0)
+				add(acc, "FrontRightUp", 0.7 * fall - kick * 0.3, 0, 0)
+				add(acc, "FrontRightLow", -1.1 * fall, 0, 0)
+				add(acc, "MountHead", -0.4 * fall, 0, 0)
+			else
+				add(acc, "ClawRightUp", -0.4 * fall, 0, 0)
+				add(acc, "ClawLeftUp", -0.4 * fall, 0, 0)
+				add(acc, "LegsRight", 0, 0, (0.5 + kick * 0.4) * fall)
+				add(acc, "LegsLeft", 0, 0, -(0.5 - kick * 0.4) * fall)
+			end
+		end
+		return
+	end
+
+	-- дыхание и хвост
+	local breath = sin(now * 1.6 + seed)
+	if kind == "wolf" then
+		add(acc, "Spine", breath * 0.04, 0, 0)
+		add(acc, "Tail", 0, sin(now * 2.3 + seed) * 0.25 + sin(phase) * 0.4 * move, 0)
+	else
+		add(acc, "Spine", breath * 0.03, 0, 0)
+		if kind == "quad" then
+			add(acc, "Chest", breath * 0.025, 0, 0)
+			add(acc, "MountHead", sin(now * 0.9 + seed) * 0.06, sin(now * 0.5 + seed * 3) * 0.15, 0)
+			add(acc, "Tail", 0, sin(now * 1.9 + seed) * 0.3, 0)
+		else
+			-- краб шевелит клешнями и пощёлкивает
+			add(acc, "ClawRightUp", sin(now * 1.3 + seed) * 0.08, 0, 0)
+			add(acc, "ClawLeftUp", sin(now * 1.1 + seed + 1) * 0.08, 0, 0)
+			add(acc, "ClawRightLow", max(0, sin(now * 3.1 + seed)) * 0.15, 0, 0)
+		end
+	end
+
+	-- бег
+	if move > 0.01 then
+		if kind == "wolf" then
+			-- галоп: передние лапы вместе, задние вместе, спина волной
+			local sw = sin(phase)
+			add(acc, "RightArm", 0.8 * sw * move, 0, 0)
+			add(acc, "LeftArm", 0.7 * sin(phase + 0.4) * move, 0, 0)
+			add(acc, "RightForeArm", -0.5 * max(0, cos(phase)) * move, 0, 0)
+			add(acc, "LeftForeArm", -0.5 * max(0, cos(phase + 0.4)) * move, 0, 0)
+			add(acc, "BackRightUp", -0.7 * sw * move, 0, 0)
+			add(acc, "BackLeftUp", -0.6 * sin(phase + 0.4) * move, 0, 0)
+			add(acc, "BackRightLow", 0.5 * max(0, -cos(phase)) * move, 0, 0)
+			add(acc, "BackLeftLow", 0.5 * max(0, -cos(phase + 0.4)) * move, 0, 0)
+			add(acc, "Spine", 0.15 * cos(phase) * move, 0, 0)
+			add(acc, "Head", -0.12 * cos(phase) * move, 0, 0)
+		elseif kind == "quad" then
+			gait(acc, "Front", "Back", phase, 0.55 * move, 1)
+			add(acc, "MountHead", 0.1 * sin(phase * 2) * move, 0, 0)
+			add(acc, "Spine", -0.08 * move + 0.06 * sin(phase * 2) * move, 0, 0)
+		else
+			-- краб бежит боком: ноги перебирают пучками, клешни раскачиваются
+			add(acc, "LegsRight", 0.35 * sin(phase * 2) * move, 0, 0.3 * max(0, cos(phase * 2)) * move)
+			add(acc, "LegsLeft", -0.35 * sin(phase * 2) * move, 0, -0.3 * max(0, -cos(phase * 2)) * move)
+			add(acc, "ClawRightUp", 0.15 * sin(phase) * move, 0, 0)
+			add(acc, "ClawLeftUp", -0.15 * sin(phase) * move, 0, 0)
+			add(acc, "Spine", 0, 0, 0.1 * sin(phase * 2) * move)
+		end
+		if kind ~= "wolf" then
+			add(acc, "RightArm", 0.1 * sin(phase * 2) * move, 0, 0) -- всадник покачивается в седле
+		end
+	end
+
+	-- удары
+	local list = style.attacks
+	local drawKeys = s.draw and s.draw > 0 and DRAWS[list[1 + (((s.atkN or 0) + 1) % #list)]]
+	if drawKeys then
+		sampleKeys(drawKeys, s.draw, acc, 1)
+	elseif s.atk and s.atkTime and s.atk >= 0 and s.atk < s.atkTime then
+		local name = list[1 + ((s.atkN or 0) % #list)]
+		sampleKeys(ATTACKS[name], s.atk / s.atkTime, acc, 1)
+	end
+
+	-- попадание: отшатывается
+	if s.hit and s.hit >= 0 and s.hit < 0.3 then
+		local h = bump(s.hit, 0, 0.3)
+		add(acc, "Spine", 0.3, 0, 0, h)
+		add(acc, "Head", 0.3, 0, 0.2, h)
+		if kind == "quad" then
+			add(acc, "MountHead", 0.4, 0, 0, h)
+		end
+	end
+
+	-- победа: оборотень встаёт и воет, лапы вверх; всадник потрясает оружием, конь и тигр вскидывают голову
+	if s.cheer then
+		local w = smooth(s.cheer / 0.4)
+		local pump = sin(s.cheer * 6 + seed) * 0.25
+		if kind == "wolf" then
+			add(acc, "Spine", 0.6, 0, 0, w)
+			add(acc, "Head", 0.5, 0, 0, w)
+			add(acc, "RightArm", 1.9 + pump, 0, 0.5, w)
+			add(acc, "LeftArm", 1.2 - pump * 0.5, 0, -0.6, w) -- выше левая лапа тянет перевязь
+		else
+			add(acc, "RightArm", 1.4 + pump, 0, 0.6, w)
+			add(acc, "RightForeArm", 0.3, 0, 0, w)
+			add(acc, "Head", -0.2, 0, 0, w)
+			if kind == "quad" then
+				add(acc, "MountHead", -0.4 + pump * 0.5, 0, 0, w)
+				add(acc, "FrontLeftUp", 0.6 + pump, 0, 0, w)
+				add(acc, "FrontLeftLow", -1.0, 0, 0, w)
+			else
+				add(acc, "ClawRightUp", 1.1 + pump, 0, 0, w)
+				add(acc, "ClawLeftUp", 1.1 - pump, 0, 0, w)
+			end
+		end
+	elseif s.defeat then
+		local w = smooth(s.defeat / 1.2)
+		add(acc, "Spine", -0.35, 0, 0, w)
+		add(acc, "Head", 0.5, 0, 0, w)
+		if kind == "wolf" then
+			add(acc, "Tail", -0.6, 0, 0, w)
+		elseif kind == "quad" then
+			add(acc, "MountHead", -0.5, 0, 0, w)
+		else
+			add(acc, "ClawRightUp", -0.4, 0, 0, w)
+			add(acc, "ClawLeftUp", -0.4, 0, 0, w)
+		end
+	end
+end
+
+------------------------------------------------------------------
 -- Главная функция
 ------------------------------------------------------------------
 -- s: kind (имя модели, например Kingdom_Spear), cls, phase, move (0..1), now, seed,
@@ -429,6 +710,11 @@ function Skeleton.pose(s, out)
 	local phase = s.phase or 0
 	local now = s.now or 0
 	local seed = s.seed or 0
+
+	if style.mount then
+		mountPose(style, s, out)
+		return out
+	end
 
 	if s.die and s.die >= 0 then
 		deathPose(s, out)

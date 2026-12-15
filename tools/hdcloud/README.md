@@ -34,3 +34,13 @@ python3 tools/hdcloud/hdcloud.py upload tools/hdcloud/units-rig.json --out out-r
 Движения костей считает `src/shared/UnitSkeleton.lua`, ставит их клиент (`BattleFX`). Проверка без Studio:
 `python3 tests/preview/rigpose.py out-rig/Kingdom_Spear/model.glb Kingdom_Spear attack out.png` (сценарии: walk, attack, idle, death, cheer).
 Если у модели в игре нет костей (например, загрузка их потеряла), боец двигается целиком, как раньше.
+
+## Звери и всадники: свой скелет (beast_rig.py)
+
+Риггинг Meshy ставит скелет только двуногим. Оборотню, тигру с монахом, рыцарю на коне и пирату на крабе скелет ставит
+`beast_rig.py` по точкам из `beasts-rig.json`, бесплатно и локально:
+
+    python3 tools/hdcloud/beast_rig.py tools/hdcloud/beasts-rig.json --src ПАПКА_ЮНИТОВ --out ПАПКА
+    python3 tools/hdcloud/hdcloud.py upload tools/hdcloud/beasts-rig.json --out ПАПКА
+
+Позы считает `src/shared/UnitSkeleton.lua` (стили с `mount`), проверка без Studio: `tests/preview/skeleton.luau -a <модель> strike`.
