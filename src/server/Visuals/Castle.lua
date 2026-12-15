@@ -3,6 +3,7 @@
 -- Цитадель с крышей-штабом, казарма и башни линий. Постройки нельзя пройти насквозь.
 
 local Kit = require(script.Parent.Kit)
+local HDModels = require(script.Parent.HDModels)
 local C, Mat = Kit.C, Kit.Mat
 
 local Castle = {}
@@ -378,6 +379,9 @@ local function tent(k, side, rng)
 end
 
 local function well(k)
+	if HDModels.prop(k, "Well", nil) then
+		return
+	end
 	Kit.solid(k.tube(5, 2.4, 0, 1.2, 0, C.stone, Mat.Stone))
 	k.tube(3.8, 0.3, 0, 2.3, 0, C.dark, Mat.Slate)
 	k.tube(3.6, 0.1, 0, 1.9, 0, C.water, Mat.Glass)
@@ -391,12 +395,18 @@ local function well(k)
 end
 
 local function haystack(k, rng)
+	if HDModels.prop(k, "Haystack", rng) then
+		return
+	end
 	k.ball(5, 0, 1.6, 0, C.hay, Mat.Grass)
 	k.ball(3.6, rng:NextNumber(-0.5, 0.5), 3.4, rng:NextNumber(-0.5, 0.5), Kit.vary(C.hay, rng, 0.08), Mat.Grass)
 	Kit.noShadow(k.tube(0.2, 5, 1.4, 3.2, 0.6, C.woodDark, Mat.Wood, 0, 0, -25)) -- вилы
 end
 
 local function cart(k)
+	if HDModels.prop(k, "Cart", nil) then
+		return
+	end
 	k.box(4.6, 0.4, 7.5, 0, 2.2, 0, C.wood, Mat.Planks)
 	k.box(0.3, 1.4, 7.5, -2.3, 3.0, 0, C.woodDark, Mat.Planks)
 	k.box(0.3, 1.4, 7.5, 2.3, 3.0, 0, C.woodDark, Mat.Planks)

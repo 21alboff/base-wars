@@ -157,6 +157,9 @@ function Nature.grassTuft(k, rng)
 end
 
 function Nature.flowers(k, rng)
+	if HDModels.prop(k, "Flowers", rng) then
+		return
+	end
 	local petal = pick(PETALS, rng)
 	for _ = 1, rng:NextInteger(3, 5) do
 		local x, z, h = rng:NextNumber(-1.4, 1.4), rng:NextNumber(-1.4, 1.4), rng:NextNumber(0.8, 1.5)
@@ -166,6 +169,9 @@ function Nature.flowers(k, rng)
 end
 
 function Nature.reeds(k, rng)
+	if HDModels.prop(k, "Reeds", rng) then
+		return
+	end
 	for _ = 1, rng:NextInteger(5, 9) do
 		local x, z, h = rng:NextNumber(-1.2, 1.2), rng:NextNumber(-1.2, 1.2), rng:NextNumber(3, 5.2)
 		local lean = rng:NextNumber(-8, 8)
@@ -208,6 +214,9 @@ function Nature.stump(k, rng)
 end
 
 function Nature.mushrooms(k, rng)
+	if HDModels.prop(k, "Mushrooms", rng) then
+		return
+	end
 	local cap = rng:NextNumber() < 0.5 and rgb(176, 48, 40) or rgb(150, 110, 70)
 	for _ = 1, rng:NextInteger(2, 4) do
 		local x, z, s = rng:NextNumber(-0.8, 0.8), rng:NextNumber(-0.8, 0.8), rng:NextNumber(0.6, 1.1)

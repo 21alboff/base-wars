@@ -68,6 +68,18 @@ end
 -- Фонарный столб: тёсаный брус на каменном основании, кованый кронштейн с завитком,
 -- фонарь на цепи висит над дорогой (в сторону -Z)
 local function lampPost(k)
+	if HDModels.prop(k, "LampPost", nil) then
+		-- у HD-фонаря свой огонёк в текстуре, свет даёт невидимый шар на месте фонаря
+		local core = Kit.noShadow(k.ball(0.3, 0, 7, 0, C.glow, Mat.Neon))
+		core.Transparency = 1
+		core.CanCollide = false
+		local light = Instance.new("PointLight")
+		light.Color = Color3.fromRGB(255, 200, 130)
+		light.Range = 24
+		light.Brightness = 1.2
+		light.Parent = core
+		return
+	end
 	-- основание
 	k.box(1.7, 0.5, 1.7, 0, 0.25, 0, C.stoneDark, Mat.Stone)
 	k.box(1.3, 0.5, 1.3, 0, 0.75, 0, C.stone, Mat.Stone)
@@ -114,6 +126,9 @@ local function lampPost(k)
 end
 
 local function signpost(k, names)
+	if HDModels.prop(k, "Signpost", nil) then
+		return
+	end
 	Kit.solid(k.tube(0.5, 7, 0, 3.5, 0, C.woodDark, Mat.Wood))
 	for i, _ in ipairs(names) do
 		local y = 6.4 - (i - 1) * 1.1

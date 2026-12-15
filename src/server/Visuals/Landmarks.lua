@@ -402,19 +402,23 @@ local function field(parent, Geo, site, rng)
 	end
 	-- пугало
 	local k = at(3.4, -2)
-	k.box(0.3, 7, 0.3, 0, 3.5, 0, C.woodDark, Mat.Wood)
-	k.box(5, 0.3, 0.3, 0, 5.2, 0, C.woodDark, Mat.Wood)
-	k.box(2.0, 2.4, 0.8, 0, 4.4, 0, rgb(120, 70, 60), Mat.Fabric)
-	Kit.noShadow(k.box(1.0, 1.6, 0.5, -1.9, 4.9, 0, rgb(120, 70, 60), Mat.Fabric, 0, 0, 80))
-	Kit.noShadow(k.box(1.0, 1.6, 0.5, 1.9, 4.9, 0, rgb(120, 70, 60), Mat.Fabric, 0, 0, -80))
-	k.ball(1.5, 0, 6.5, 0, C.cloth, Mat.Fabric)
-	k.tube(2.6, 0.15, 0, 7.1, 0, C.hay, Mat.Fabric)
-	Kit.noShadow(k.tube(1.3, 0.9, 0, 7.5, 0, C.hay, Mat.Fabric))
+	if not HDModels.prop(k, "Scarecrow", rng) then
+		k.box(0.3, 7, 0.3, 0, 3.5, 0, C.woodDark, Mat.Wood)
+		k.box(5, 0.3, 0.3, 0, 5.2, 0, C.woodDark, Mat.Wood)
+		k.box(2.0, 2.4, 0.8, 0, 4.4, 0, rgb(120, 70, 60), Mat.Fabric)
+		Kit.noShadow(k.box(1.0, 1.6, 0.5, -1.9, 4.9, 0, rgb(120, 70, 60), Mat.Fabric, 0, 0, 80))
+		Kit.noShadow(k.box(1.0, 1.6, 0.5, 1.9, 4.9, 0, rgb(120, 70, 60), Mat.Fabric, 0, 0, -80))
+		k.ball(1.5, 0, 6.5, 0, C.cloth, Mat.Fabric)
+		k.tube(2.6, 0.15, 0, 7.1, 0, C.hay, Mat.Fabric)
+		Kit.noShadow(k.tube(1.3, 0.9, 0, 7.5, 0, C.hay, Mat.Fabric))
+	end
 	-- тюки сена и изгородь по краю
 	for i = 1, 4 do
 		local b = at(-16 + rng:NextNumber(-1, 1), -10 + i * 5.5, rng:NextNumber(0, 180))
-		b.tube(3.2, 3.6, 0, 1.6, 0, Kit.vary(C.hay, rng, 0.06), Mat.Grass, 0, 0, 90)
-		Kit.noShadow(b.tube(3.3, 0.3, 0.8, 1.6, 0, C.rope, Mat.Fabric, 0, 0, 90))
+		if not HDModels.prop(b, "HayBale", rng) then
+			b.tube(3.2, 3.6, 0, 1.6, 0, Kit.vary(C.hay, rng, 0.06), Mat.Grass, 0, 0, 90)
+			Kit.noShadow(b.tube(3.3, 0.3, 0.8, 1.6, 0, C.rope, Mat.Fabric, 0, 0, 90))
+		end
 	end
 	for _, e in ipairs({ -1, 1 }) do
 		for i = -3, 3 do
@@ -441,6 +445,9 @@ local function roadside(parent, Geo, Config, rng)
 				local e = (i % 2 == 0) and -1 or 1
 				local z = Geo.laneZ(lane, x) + e * (side + 3.4)
 				local k = Kit.new(parent, CFrame.new(x, Geo.heightAt(x, z) - 0.3, z) * CFrame.Angles(0, math.rad(rng:NextNumber(-12, 12)), 0), 1, nil)
+				if HDModels.prop(k, "Milestone", rng) then
+					continue
+				end
 				Kit.solid(k.box(1.5, 2.6, 0.9, 0, 1.3, 0, C.stoneLight, Mat.Stone, rng:NextNumber(-4, 4), 0, rng:NextNumber(-4, 4)))
 				Kit.noShadow(k.tube(1.5, 0.9, 0, 2.6, 0, C.stoneLight, Mat.Stone, 90, 0, 0))
 				Kit.noShadow(k.box(0.8, 0.5, 0.1, 0, 1.9, -e * 0.48, C.stoneDark, Mat.Slate))
@@ -451,6 +458,9 @@ local function roadside(parent, Geo, Config, rng)
 	for _, f in ipairs({ -1, 1 }) do
 		local x, z = f * 42, (side + 6) * f
 		local k = Kit.new(parent, CFrame.new(x, Geo.heightAt(x, z) - 0.3, z) * CFrame.Angles(0, math.rad(f == 1 and 180 or 0), 0), 1, nil)
+		if HDModels.prop(k, "Shrine", nil) then
+			continue
+		end
 		Kit.solid(k.box(3.4, 1.0, 3.0, 0, 0.5, 0, C.stoneDark, Mat.Stone))
 		Kit.solid(k.box(2.4, 3.6, 2.0, 0, 2.8, 0.2, C.stone, Mat.Stone))
 		k.box(1.4, 1.8, 0.6, 0, 3.1, -0.75, C.dark, Mat.Slate) -- ниша

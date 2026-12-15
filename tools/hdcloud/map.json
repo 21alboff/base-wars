@@ -1,0 +1,106 @@
+{
+ "comment": "Карта вне замка: мелочи у дорог, на полях и у реки. Стиль общий с pilot.json.",
+ "style": "Stylized hand-painted game asset for a premium medieval strategy game seen from above. Solid chunky proportions, slightly exaggerated but not cartoonish, thick sturdy shapes, large simple volumes, soft painted texture without fine noise, rich saturated natural colors. Single isolated object, centered, no ground plane, no base, no pedestal, no text.",
+ "meshy": {
+  "ai_model": "latest",
+  "should_texture": true,
+  "texture_model": "meshy-7",
+  "texture_resolution": "2k",
+  "should_remesh": true,
+  "target_formats": [
+   "glb"
+  ]
+ },
+ "items": [
+  {
+   "name": "Prop_Oak",
+   "variants": 3,
+   "polys": 1500,
+   "prompt": "Broad old oak tree, short thick gnarled trunk with visible roots, large rounded solid crown built from four or five big soft puffy leaf masses, no flat paper leaves, no gaps."
+  },
+  {
+   "name": "Prop_Pine",
+   "variants": 3,
+   "polys": 1000,
+   "prompt": "Stout spruce pine tree, thick short trunk, four chunky stacked cone tiers of dense dark green needles, wide at the bottom, tiers solid and rounded, not thin."
+  },
+  {
+   "name": "Prop_Rocks",
+   "variants": 3,
+   "polys": 300,
+   "prompt": "Cluster of three grey granite boulders of different sizes half sunk together, a patch of green moss on top."
+  },
+  {
+   "name": "Prop_Flowers",
+   "variants": 2,
+   "polys": 500,
+   "prompt": "Small patch of wild meadow flowers, five thick green stems with big round soft blossoms, a few leaves at the bottom, compact cluster."
+  },
+  {
+   "name": "Prop_Reeds",
+   "variants": 2,
+   "polys": 500,
+   "prompt": "Clump of tall marsh reeds and cattails, thick green stalks of different heights, several brown cattail heads, compact clump."
+  },
+  {
+   "name": "Prop_Mushrooms",
+   "variants": 2,
+   "polys": 400,
+   "prompt": "Small cluster of three forest mushrooms of different sizes, thick white stems, round red caps with white spots."
+  },
+  {
+   "name": "Prop_Signpost",
+   "variants": 1,
+   "polys": 500,
+   "prompt": "Wooden road signpost, one thick vertical post with three plank arrow signs pointing in different directions, blank boards with no letters, small stone at the foot."
+  },
+  {
+   "name": "Prop_LampPost",
+   "variants": 1,
+   "polys": 900,
+   "prompt": "Medieval street lamp post, thick wooden post on a square stone base, iron bracket arm sticking out to one side, iron lantern with warm glowing glass hanging from the end of the arm."
+  },
+  {
+   "name": "Prop_Milestone",
+   "variants": 1,
+   "polys": 300,
+   "prompt": "Medieval roadside milestone, short upright grey stone slab with rounded top, carved blank plaque on the front, a little moss."
+  },
+  {
+   "name": "Prop_Shrine",
+   "variants": 1,
+   "polys": 700,
+   "prompt": "Small roadside stone shrine, square stone pillar on a low base, dark niche in the front with a lit candle, small two-sided shingle roof on top, a few offerings in front."
+  },
+  {
+   "name": "Prop_Scarecrow",
+   "variants": 1,
+   "polys": 600,
+   "prompt": "Farm scarecrow, wooden cross post, stuffed burlap head with wide straw hat, patched red cloth shirt, straw sticking out of the sleeves, arms spread to the sides."
+  },
+  {
+   "name": "Prop_HayBale",
+   "variants": 2,
+   "polys": 300,
+   "prompt": "Round hay bale lying on its side, golden straw, two rope bands around it."
+  },
+  {
+   "name": "Prop_Haystack",
+   "variants": 1,
+   "polys": 500,
+   "prompt": "Rounded farm haystack, big golden straw mound with a smaller mound on top, a wooden pitchfork leaning on it."
+  },
+  {
+   "name": "Prop_Cart",
+   "variants": 1,
+   "polys": 900,
+   "prompt": "Medieval wooden farm cart, plank box body, two big spoked wooden wheels, two long shafts in front, a barrel, a crate and a grain sack in the back, no horse."
+  },
+  {
+   "name": "Prop_Well",
+   "variants": 1,
+   "polys": 900,
+   "prompt": "Medieval village well, round stone wall, two wooden posts with a crank roller and rope with a bucket, small two-sided shingle roof on top."
+  }
+ ]
+}
