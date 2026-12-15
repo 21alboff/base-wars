@@ -500,6 +500,7 @@ local function playMatch(m, first, second)
 			break
 		end
 		Sim.beginTurn(m, turn)
+		workspace:SetAttribute("BattleTurn", turn)
 
 		-- Подготовка: ждём, пока все живые игроки подтвердят армию, или пока не выйдет время
 		m.phase = "prep"
@@ -644,8 +645,18 @@ local function runMatch(first, second)
 	m.id = matchCounter -- клиент возвращает его с каждым действием: действие из прошлого матча не заденет новый
 	currentMatch = m
 	m.players = { first, second }
+	-- Герои (Server.Heroes) по этим меткам знают, чей алтарь и сколько ждать возрождения
+	for side, p in ipairs({ first, second }) do
+		p:SetAttribute("MatchSide", side)
+	end
 	sendLobby()
 	local ok, err = xpcall(playMatch, debug.traceback, m, first, second)
+	workspace:SetAttribute("BattleTurn", nil)
+	for _, p in ipairs({ first, second }) do
+		if p.Parent then
+			p:SetAttribute("MatchSide", nil)
+		end
+	end
 	if not ok then
 		warn("Матч прерван из-за ошибки: " .. tostring(err))
 		m.aborted = true
@@ -711,6 +722,9 @@ end
 local function dropFromMatch(m, side, stillOnline)
 	local player = m.players[side]
 	m.players[side] = nil
+	if player and player.Parent then
+		player:SetAttribute("MatchSide", nil)
+	end
 	local other = m.players[3 - side]
 	if not other then
 		m.aborted = true

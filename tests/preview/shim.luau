@@ -92,8 +92,9 @@ function C:VectorToWorldSpace(v) return mvec(self.r, v) end
 function C:Lerp(o, t) return mk(self.p:Lerp(o.p, t), self.r) end
 CFrame = {}
 CFrame.identity = mk(V.new(0, 0, 0), ID)
-function CFrame.new(a, b, c)
+function CFrame.new(a, b, c, r00, r01, r02, r10, r11, r12, r20, r21, r22)
 	if a == nil then return mk(V.new(0, 0, 0), ID) end
+	if r22 ~= nil then return mk(V.new(a, b, c), { r00, r01, r02, r10, r11, r12, r20, r21, r22 }) end
 	if isV(a) then
 		if isV(b) then return CFrame.lookAt(a, b) end
 		return mk(a, ID)
