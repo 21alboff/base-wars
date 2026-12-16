@@ -19,6 +19,7 @@ local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local T = require(Shared:WaitForChild("Tutorial"))
+local Geo = require(Shared:WaitForChild("MapGeo")).new(Config)
 
 local battleRemotes = ReplicatedStorage:WaitForChild("BattleRemotes")
 local StateEvent = battleRemotes:WaitForChild("State")
@@ -340,19 +341,6 @@ end
 ------------------------------------------------------------------
 -- Цели: что обвести на экране и куда указать в мире
 ------------------------------------------------------------------
-local function findCampMarker(level)
-	local folder = workspace:FindFirstChild("Creeps")
-	if not folder then
-		return nil
-	end
-	for _, m in ipairs(folder:GetChildren()) do
-		if m.Name == "CampMarker" and m:GetAttribute("CampSide") == mySide() and m:GetAttribute("CampLevel") == level then
-			return m
-		end
-	end
-	return nil
-end
-
 local function modelPart(model)
 	if not model then
 		return nil
@@ -379,18 +367,39 @@ local function weakestCannon()
 	return arena:FindFirstChild("Cannon" .. tostring(mySide()) .. "_" .. lane, true)
 end
 
+-- Невидимая точка, к которой крепится стрелка «Сюда», когда цель посчитана по карте
+local anchor = Instance.new("Part")
+anchor.Name = "TutorialAnchor"
+anchor.Anchored = true
+anchor.CanCollide = false
+anchor.CanQuery = false
+anchor.CanTouch = false
+anchor.Transparency = 1
+anchor.Size = Vector3.new(1, 1, 1)
+local ANCHOR_HEIGHT = { camp1 = 10, treasury = 3, goblin = 3 }
+
+local function placedAnchor(name)
+	local x, z = T.place(Config, mySide(), name)
+	if not x then
+		return nil
+	end
+	local pos = Vector3.new(x, Geo.walkHeight(x, z) + (ANCHOR_HEIGHT[name] or 3), z)
+	if anchor.Position ~= pos then
+		anchor.Position = pos
+	end
+	if anchor.Parent ~= workspace then
+		anchor.Parent = workspace
+	end
+	return anchor
+end
+
+-- Лагерь, казна и гоблин считаются по карте: на телефоне дальняя часть мира может быть ещё не подгружена.
+-- Пушка стоит на арене матча, её ищем среди подгруженного.
 local function worldTarget(name)
-	local altars = workspace:FindFirstChild("HeroAltars")
-	if name == "camp1" then
-		return findCampMarker(1)
-	elseif name == "treasury" then
-		return modelPart(altars and altars:FindFirstChild("Treasury" .. tostring(mySide())))
-	elseif name == "goblin" then
-		return modelPart(altars and altars:FindFirstChild("Goblin" .. tostring(mySide())))
-	elseif name == "cannon" then
+	if name == "cannon" then
 		return modelPart(weakestCannon())
 	end
-	return nil
+	return placedAnchor(name)
 end
 
 local function screenTarget(name)
@@ -512,6 +521,7 @@ end
 
 local function stop()
 	active = false
+	anchor.Parent = nil
 	setCurrent(nil)
 	ring.Visible = false
 	stickGhost.Visible = false
@@ -734,12 +744,9 @@ RunService.RenderStepped:Connect(function()
 
 	-- Шаг «Бегите в лес» засчитан у лагеря 1 уровня
 	if root and not done.move then
-		local camp = findCampMarker(1)
-		if camp then
-			local d = camp.Position - root.Position
-			if Vector3.new(d.X, 0, d.Z).Magnitude < REACH_CAMP then
-				markDone("move")
-			end
+		local x, z = T.place(Config, mySide(), "camp1")
+		if x and Vector2.new(x - root.Position.X, z - root.Position.Z).Magnitude < REACH_CAMP then
+			markDone("move")
 		end
 	end
 	-- Подсказка-событие ушла по времени, если игрок её не выполнил (выбор бойца закрывается сам)

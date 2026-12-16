@@ -161,6 +161,26 @@ function M.caption(id, touch)
 	return s and s.short and (touch and s.short.touch or s.short.pc) or nil
 end
 
+-- Где цели стрелки «Сюда» на карте (X и Z). Клиент считает их сам: при подгрузке мира по частям
+-- дальний лагерь или казна могут ещё не прийти на телефон, а стрелка нужна сразу.
+-- Те же формулы, что у сервера: Server.Heroes (алтарь, казна, гоблин) и Server.Heroes.Creeps (лагеря).
+function M.place(config, side, name)
+	local f = side == 1 and 1 or -1
+	local altarX = -f * (config.Map.CitadelX - config.Hero.altarForward)
+	if name == "camp1" then
+		for _, def in ipairs(config.Creeps.camps) do
+			if def.level == 1 then
+				return -f * def.x, def.z
+			end
+		end
+	elseif name == "treasury" then
+		return altarX, config.Army.treasuryOffset
+	elseif name == "goblin" then
+		return altarX, config.Goblin.offset
+	end
+	return nil
+end
+
 function M.finished(done)
 	for _, id in ipairs(M.REQUIRED) do
 		if not done[id] then

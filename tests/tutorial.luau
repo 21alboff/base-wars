@@ -58,6 +58,19 @@ end
 check(Config.HeroClasses.unlock.Q == 1, "первая способность с 1 уровня")
 check(string.find(T.text("skillF", false), tostring(Config.HeroClasses.unlock.E), 1, true) ~= nil, "уровень пассивной в тексте")
 
+-- Цели стрелки: на своей половине карты, казна и гоблин по разные стороны от алтаря
+for side = 1, 2 do
+	local own = side == 1 and -1 or 1 -- синие слева (X < 0), красные справа
+	for _, name in ipairs({ "camp1", "treasury", "goblin" }) do
+		local x, z = T.place(Config, side, name)
+		check(x ~= nil and z ~= nil, "есть место цели " .. name)
+		check(x ~= nil and x * own > 0, name .. " на своей половине, сторона " .. side)
+	end
+	local _, tz = T.place(Config, side, "treasury")
+	local _, gz = T.place(Config, side, "goblin")
+	check(tz * gz < 0, "казна и гоблин по разные стороны алтаря")
+end
+
 -- Порядок шагов
 local done, dropped = {}, {}
 local snap = { phase = "battle", level = 1, shards = 0, skillWLevel = Config.HeroClasses.unlock.W }
