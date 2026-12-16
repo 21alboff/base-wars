@@ -56,7 +56,7 @@ end
 -- Плечо бывает двух видов. У старых аватаров это Motor6D: поворачиваем его C0.
 -- У новых аватаров Roblox через полсекунды после появления пересобирает тело и ставит суставы
 -- AnimationConstraint: у них C0 нет (только чтение), поэтому пишем поворот в Transform каждый кадр,
--- поверх анимации ходьбы. Сам поворот твиним в CFrameValue, а к плечу его прикладывает RenderStepped.
+-- поверх анимации ходьбы. Сам поворот твиним в CFrameValue, а к плечу его прикладывает PreSimulation.
 -- Плечо ищется заново, если старое удалено вместе с рукой.
 ------------------------------------------------------------------
 local shoulder, shoulderC0 = nil, nil
@@ -101,9 +101,7 @@ local function applyPose()
 		s.C0 = CFrame.new(shoulderC0.Position) * rot * (shoulderC0 - shoulderC0.Position)
 	elseif posing then
 		-- AnimationConstraint: поворот поверх того, что поставила анимация
-		pcall(function()
-			s.Transform = rot
-		end)
+		s.Transform = rot
 	end
 end
 
@@ -133,7 +131,9 @@ local function restPose(duration)
 	end)
 end
 
-RunService.RenderStepped:Connect(function()
+-- PreSimulation идёт после того, как Animator записал позу ходьбы: наш поворот ложится поверх неё.
+-- В RenderStepped запись в Transform затиралась анимацией и рука не поднималась.
+RunService.PreSimulation:Connect(function()
 	if posing then
 		applyPose()
 	end
