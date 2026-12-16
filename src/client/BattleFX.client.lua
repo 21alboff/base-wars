@@ -106,6 +106,18 @@ fxFolder.Parent = workspace
 
 local motes = {} -- { part, vel, gravity, life, age, floorY, spin, grow, t0 (начальная прозрачность) }
 local shots = {} -- летящие снаряды
+local incoming = {} -- [юнит] = когда до него долетит снаряд без летящей детали (волна колокола)
+-- Отложенные эффекты (вспышки, пыль, перерисовки молнии) привязаны к бою: когда бой кончается, эпоха
+-- меняется, и всё отложенное из прошлого боя молча отменяется
+local fxEpoch = 0
+local function later(t, fn)
+	local ep = fxEpoch
+	task.delay(t, function()
+		if ep == fxEpoch then
+			fn()
+		end
+	end)
+end
 
 local function fxPart(size, pos, color, material, shape)
 	local p = Instance.new("Part")
@@ -581,7 +593,7 @@ local function soundWaves(p1, p2, target)
 	local face = CFrame.lookAt(p1, p2) * CFrame.Angles(0, math.rad(90), 0) -- ось цилиндра вдоль полёта
 	local gold, jade = Color3.fromRGB(255, 226, 140), Color3.fromRGB(120, 255, 200)
 	for i = 0, 4 do
-		task.delay(i * 0.06, function()
+		later(i * 0.06, function()
 			local p = mote({
 				size = Vector3.new(0.3, 2, 2),
 				pos = p1,
@@ -598,7 +610,10 @@ local function soundWaves(p1, p2, target)
 			end
 		end)
 	end
-	task.delay(0.3, function()
+	if target then
+		incoming[target] = math.max(incoming[target] or 0, os.clock() + 0.3)
+	end
+	later(0.3, function()
 		ring(p2 - Vector3.new(0, 1.5, 0), 9, jade, 0.55)
 		ring(p2 - Vector3.new(0, 1.5, 0), 5, gold, 0.4)
 		dust(p2 - Vector3.new(0, 1.5, 0), 3, 2, nil, 2, 0.8)
@@ -614,13 +629,18 @@ end
 
 -- Молния катушки: ломаная из светящихся отрезков, трижды перескакивает, у цели искры
 local function lightning(p1, p2, target)
+	-- восемь отрезков создаются один раз и при каждом перескоке только переставляются
+	if #motes + 8 > MAX_FX then
+		return
+	end
 	local bolt = {}
+	local n = 8
+	for i = 1, n do
+		local part = fxPart(Vector3.new(0.28, 0.28, 1), p1, Color3.fromRGB(190, 140, 255), Enum.Material.Neon)
+		part.Transparency = 0.05
+		bolt[i] = part
+	end
 	local function draw()
-		for _, part in ipairs(bolt) do
-			part:Destroy()
-		end
-		bolt = {}
-		local n = 8
 		local prev = p1
 		for i = 1, n do
 			local t = i / n
@@ -628,12 +648,10 @@ local function lightning(p1, p2, target)
 			if i < n then
 				nextP += Vector3.new(rng:NextNumber(-1.4, 1.4), rng:NextNumber(-1, 1.6), rng:NextNumber(-1.4, 1.4)) * math.sin(t * math.pi)
 			end
-			local len = (nextP - prev).Magnitude
-			if len > 0.05 then
-				local part = fxPart(Vector3.new(0.28, 0.28, len), prev, Color3.fromRGB(190, 140, 255), Enum.Material.Neon)
+			local part = bolt[i]
+			if part.Parent then
+				part.Size = Vector3.new(0.28, 0.28, math.max((nextP - prev).Magnitude, 0.05))
 				part.CFrame = CFrame.lookAt((prev + nextP) / 2, nextP)
-				part.Transparency = 0.05
-				table.insert(bolt, part)
 			end
 			prev = nextP
 		end
@@ -647,9 +665,9 @@ local function lightning(p1, p2, target)
 		light.Brightness = 3
 		light.Parent = glow
 	end
-	task.delay(0.07, draw)
-	task.delay(0.14, draw)
-	task.delay(0.24, function()
+	later(0.07, draw)
+	later(0.14, draw)
+	task.delay(0.24, function() -- убирается всегда, даже если бой уже кончился
 		for _, part in ipairs(bolt) do
 			part:Destroy()
 		end
@@ -875,7 +893,7 @@ function handlers.hit(e, now)
 	end
 	-- удар доходит до цели в середине выпада
 	local cavalry = e.cls == "Cavalry"
-	task.delay(cavalry and 0.2 or 0.18, function()
+	later(cavalry and 0.2 or 0.18, function()
 		local target = e.target and units[e.target]
 		if target then
 			target.hitT = os.clock()
@@ -898,9 +916,13 @@ function handlers.die(e, now)
 			wait = math.max(wait, s.dur - s.t)
 		end
 	end
+	if incoming[e.unit] then
+		wait = math.max(wait, incoming[e.unit] - now)
+		incoming[e.unit] = nil
+	end
 	if wait > 0.03 and not e.delayed then
 		e.delayed = true
-		task.delay(wait, function()
+		later(wait, function()
 			handlers.die(e, os.clock())
 		end)
 		return
@@ -926,7 +948,7 @@ function handlers.die(e, now)
 			sparks(root.Position + Vector3.new(0, 1, 0), 6, Color3.fromRGB(120, 255, 210))
 		end
 		local ground = root.Position - Vector3.new(0, root.Size.Y / 2, 0)
-		task.delay(Animator.DeathTime * 0.8, function()
+		later(Animator.DeathTime * 0.8, function()
 			dust(ground, 3, 1.2, nil, 1.8, 0.9)
 		end)
 		if e.cls == "Siege" then
@@ -947,7 +969,7 @@ function handlers.boom(e)
 	local big = e.big and 2 or 1
 	-- обвал идёт тремя волнами сверху вниз
 	for wave = 0, 2 do
-		task.delay(wave * 0.22, function()
+		later(wave * 0.22, function()
 			local top = size.Y * (1 - wave * 0.3)
 			chunks(pos, 12 * big, spread, top, 26 + wave * 4, STONE, 0.6, 2.2)
 			dust(pos + Vector3.new(0, top * 0.3, 0), 6 * big, spread * 1.3, nil, 4.5, 2.2)
@@ -982,7 +1004,7 @@ function handlers.gate(e)
 	-- пока створка идёт вверх, из-под неё сыплется пыль и мелкий щебень
 	local steps = math.floor(duration / 0.35)
 	for i = 0, steps do
-		task.delay(i * 0.35, function()
+		later(i * 0.35, function()
 			local ground = pos - Vector3.new(0, 6, 0)
 			dust(ground, 2, 5, nil, 2.2, 1.3)
 			chunks(ground + Vector3.new(0, 3 + i, 0), 2, 4.5, 2, 6, STONE, 0.2, 0.45)
@@ -1034,9 +1056,17 @@ end)
 
 -- Победная фанфара
 local lastResult = nil
+local lastPhase = nil
 StateEvent.OnClientEvent:Connect(function(s)
 	if type(s) ~= "table" then
 		return
+	end
+	if s.phase ~= lastPhase then
+		if lastPhase == "battle" then
+			fxEpoch += 1 -- бой кончился: отложенные эффекты прошлого боя отменяются
+			table.clear(incoming)
+		end
+		lastPhase = s.phase
 	end
 	if s.result ~= lastResult then
 		lastResult = s.result
