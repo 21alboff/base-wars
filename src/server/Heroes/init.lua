@@ -669,7 +669,7 @@ end
 
 -- Где появляется герой этой стороны: рядом с алтарём, лицом к воротам
 -- Перенос героя: сначала просим движок подгрузить мир вокруг новой точки. При подгрузке мира по частям
--- (StreamingIntegrityMode = PauseOutsideLoadedArea) герой в незагруженном месте стоит замороженным,
+-- (StreamingIntegrityMode в default.project.json) герой в незагруженном месте стоит замороженным,
 -- пока детали не придут, — так игрок и стоял на месте перед началом хода.
 function Heroes.teleport(player, cf)
 	local character = player.Character

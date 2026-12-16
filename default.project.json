@@ -24,7 +24,7 @@
         "StreamingEnabled": true,
         "StreamingMinRadius": 128,
         "StreamingTargetRadius": 512,
-        "StreamingIntegrityMode": "PauseOutsideLoadedArea",
+        "StreamingIntegrityMode": "MinimumRadiusPause",
         "ModelStreamingBehavior": "Improved"
       }
     },
