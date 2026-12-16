@@ -275,7 +275,17 @@ local function findTargets()
 	local boxCf = root.CFrame * CFrame.new(0, 0, -H.reach / 2)
 	local parts = workspace:GetPartBoundsInBox(boxCf, Vector3.new(H.width, 7, H.reach + 1), params)
 	local found, list = {}, {}
+	local mySide = player:GetAttribute("MatchSide")
 	for _, p in ipairs(parts) do
+		-- вражеский солдат на линии: у его модели атрибуты Soldier и Side
+		local soldier = p:FindFirstAncestorOfClass("Model")
+		while soldier and not soldier:GetAttribute("Soldier") do
+			soldier = soldier:FindFirstAncestorOfClass("Model")
+		end
+		if soldier and mySide and soldier:GetAttribute("Side") ~= mySide and not found[soldier] then
+			found[soldier] = true
+			table.insert(list, soldier)
+		end
 		local model = p:FindFirstAncestorOfClass("Model")
 		while model and not model:FindFirstChildOfClass("Humanoid") do
 			model = model:FindFirstAncestorOfClass("Model")

@@ -158,7 +158,7 @@ if SCENARIO == "units" then
 	end
 end
 if SCENARIO == "battle" then
-	-- Настоящий бой: сим играет четыре хода ботами, на карте стоят юниты, руины и открытые ворота.
+	-- Настоящий бой: сим играет 13 волн за обе стороны, на карте стоят юниты, руины и открытые ворота.
 	-- Заодно это проверка всех вызовов, которыми сервер строит и убирает графику.
 	Visuals.buildWorld()
 	applyRace()
@@ -195,23 +195,28 @@ if SCENARIO == "battle" then
 	end
 	Sim.buildBases(m)
 	gates = Visuals.buildGates(folder)
-	local STOP_TURN, STOP_TIME = 4, 14
-	for turn = 1, STOP_TURN do
-		Sim.beginTurn(m, turn)
-		local a1, s1 = Sim.botDraft(m, 1)
-		local a2, s2 = Sim.botDraft(m, 2)
-		Sim.setCarry(m, 1, s1)
-		Sim.setCarry(m, 2, s2)
-		Sim.startBattle(m, { a1, a2 })
-		local t, done = 0, false
-		local limit = (turn == STOP_TURN) and STOP_TIME or Config.BattleTime
-		while t < limit and not done do
-			done = Sim.step(m, 0.1)
+	-- Бой волнами, как в «Главнокомандующем»: обе армии растут, на последней волне стоп-кадр
+	m.buildingHpMult = Config.Army.buildingHpMult
+	Sim.startWar(m)
+	local ArmyM = require("Army").new(Config)
+	local armies = { ArmyM.newState(), ArmyM.newState() }
+	local WAVES, STOP_TIME = 13, 14
+	for wave = 1, WAVES do
+		for side = 1, 2 do
+			local st = armies[side]
+			ArmyM.deposit(st, 40, "bot")
+			if ArmyM.tryOpenChoice(st, 0) then
+				ArmyM.resolve(st, 1e9, {})
+			end
+			Sim.spawnWave(m, side, ArmyM.wave(st, wave), ArmyM.multiplier(st), Config.Army.maxAlivePerLane)
+		end
+		local t = 0
+		local limit = (wave == WAVES) and STOP_TIME or Config.Army.waveEvery
+		while t < limit and not m.winner do
+			Sim.step(m, 0.1)
 			t += 0.1
 		end
-		if turn < STOP_TURN then
-			Sim.endBattle(m)
-		end
+		Sim.prune(m)
 	end
 	for _, e in ipairs(m.units) do
 		if e.hp > 0 then
@@ -865,6 +870,65 @@ if SCENARIO == "lobby" then
 		check("Костяной амулет добавил здоровья (" .. before .. " -> " .. hum.MaxHealth .. ")", hum.MaxHealth == before + 60)
 		A:SetAttribute("Item_boneAmulet", nil)
 		Heroes.applyStats(A)
+		-- Защита линий: пушки за внешними башнями, «Укрепить» на каждой башне
+		local arenaF = workspace:FindFirstChild("Arena")
+		local cannons, forts, myCannon, myFort = 0, 0, nil, nil
+		local mySide = A:GetAttribute("MatchSide")
+		for _, d in ipairs(arenaF:GetDescendants()) do
+			if d.ClassName == "ProximityPrompt" then
+				if d.Name == "Cannon" then
+					cannons += 1
+					if d:GetAttribute("Side") == mySide and d:GetAttribute("Lane") == 2 then
+						myCannon = d
+					end
+				elseif d.Name == "Fortify" then
+					forts += 1
+					if d:GetAttribute("Side") == mySide then
+						myFort = d
+					end
+				end
+			end
+		end
+		check("на линиях 6 пушек и 24 кнопки «Укрепить» (" .. cannons .. ", " .. forts .. ")", cannons == 6 and forts == 24)
+		local PPS = game:GetService("ProximityPromptService")
+		PPS.PromptTriggered:__fire(myCannon, A)
+		check("Аня села за пушку центральной линии", A:GetAttribute("Gunner") == 2)
+		PPS.PromptTriggered:__fire(myCannon, A)
+		check("и встала из-за пушки", A:GetAttribute("Gunner") == nil)
+		PPS.PromptTriggered:__fire(myFort, A)
+		check("башня укреплена, кнопка ждёт перезарядки", myFort.Enabled == false)
+		-- Солдаты: меч и способности бьют вражеских солдат вполсилы
+		local prov = Heroes.soldierProvider()
+		local enemy
+		for _, d in ipairs(arenaF:GetDescendants()) do
+			if d:GetAttribute("Soldier") and d:GetAttribute("Side") ~= mySide and prov.get(d) then
+				enemy = d
+				break
+			end
+		end
+		check("на линии есть вражеский солдат", enemy ~= nil)
+		if enemy then
+			local info = prov.get(enemy)
+			local before = info.hum.Health
+			local friendOk = true
+			for _, d in ipairs(arenaF:GetDescendants()) do
+				if d:GetAttribute("Soldier") and d:GetAttribute("Side") == mySide and prov.get(d) then
+					friendOk = prov.damage(d, 5, A, Vector3.xAxis, false) == 0
+					break
+				end
+			end
+			check("свой солдат от героя не получает урона", friendOk)
+			A:SetAttribute("HeroClass", "mage")
+			Skills.reset(A)
+			Skills.pick(A, "Q", "A")
+			Skills.pick(A, "W", "B")
+			root.CFrame = CFrame.new(info.root.Position + Vector3.new(4, 0, 0))
+			Skills.use(A, "W", info.root.Position)
+			local after = prov.get(enemy) and prov.get(enemy).hum.Health or 0
+			local want = math.min(before, 3.5 * Heroes.swordHit(A) * 1.2 * require("Config").HeroLevels.soldierMult)
+			check(string.format("стрела по солдату сняла %.0f из ожидаемых %.0f (вполсилы)", before - after, want), math.abs((before - after) - want) < 1)
+		end
+		check("Рог на 1 ходу не дают", Heroes.hornCheck(A) ~= nil)
 		Skills.reset(A)
 		A:SetAttribute("HeroClass", "mage")
 		A.Character = nil

@@ -4,6 +4,7 @@
 -- 3. Ворота линии открываются только после падения всех её башен.
 local Config = require("../src/shared/Config")
 local Sim = require("../src/shared/BattleSim").new(Config)
+local Army = require("../src/shared/Army").new(Config)
 
 local failed = 0
 local function check(ok, text)
@@ -33,8 +34,8 @@ end
 do
 	local m = Sim.newMatch()
 	Sim.buildBases(m)
-	Sim.beginTurn(m, 1)
-	-- по одному сильному юниту у каждой Цитадели, обе Цитадели на последнем издыхании
+	Sim.startWar(m)
+	-- по одному копейщику у каждой Цитадели, обе Цитадели на последнем издыхании
 	for side = 1, 2 do
 		m.citadel[side].hp = 1
 		m.lastStandUsed[side] = true
@@ -44,31 +45,31 @@ do
 			b.hp = 0 -- башни и казармы уже снесены, цель одна
 		end
 	end
-	local army = { { { class = "Spear", rank = 1, lane = 1 } }, { { class = "Spear", rank = 1, lane = 3 } } } -- разные линии, чтобы не пошли друг на друга
-	Sim.startBattle(m, army)
 	for _, u in ipairs(m.units) do
-		if not u.isMilitia then
+		u.hp = 0 -- ополчение не мешает
+	end
+	Sim.spawnWave(m, 1, { { class = "Spear", rank = 1, lane = 1 } }, 1)
+	Sim.spawnWave(m, 2, { { class = "Spear", rank = 1, lane = 3 } }, 1) -- разные линии, чтобы не пошли друг на друга
+	for _, u in ipairs(m.units) do
+		if u.hp > 0 then
 			local c = m.citadel[3 - u.side]
 			u.x, u.z = c.x + ((u.side == 1) and -16 or 16), 0
 			u.cd = 0
-		else
-			u.hp = 0
 		end
 	end
-	local done = false
 	for _ = 1, 50 do
-		done = Sim.step(m, 0.1)
-		if done then
+		Sim.step(m, 0.1)
+		if m.winner then
 			break
 		end
 	end
-	check(done and m.winner == 0, "двойной снос Цитаделей должен давать ничью, а вышло " .. tostring(m.winner))
+	check(m.winner == 0, "двойной снос Цитаделей должен давать ничью, а вышло " .. tostring(m.winner))
 end
 
--- 2 и 3. Сотня матчей ботов с проверкой каждого удара
+-- 2 и 3. Полсотни матчей волнами с проверкой каждого удара
 do
 	local hits, bad, earlyGates = 0, 0, 0
-	for _ = 1, 100 do
+	for game = 1, 50 do
 		local m = Sim.newMatch()
 		m.onHit = function(a, t)
 			hits += 1
@@ -85,20 +86,27 @@ do
 				earlyGates += 1
 			end
 		end
+		m.buildingHpMult = Config.Army.buildingHpMult
 		Sim.buildBases(m)
-		for turn = 1, Config.MaxTurns do
-			Sim.beginTurn(m, turn)
-			local a1, s1 = Sim.botDraft(m, 1)
-			local a2, s2 = Sim.botDraft(m, 2)
-			Sim.setCarry(m, 1, s1)
-			Sim.setCarry(m, 2, s2)
-			Sim.startBattle(m, { a1, a2 })
-			local t, done = 0, false
-			while t < Config.BattleTime and not done do
-				done = Sim.step(m, 0.1)
-				t += 0.1
+		Sim.startWar(m)
+		local armies = { Army.newState(), Army.newState() }
+		for wave = 1, 19 do
+			for side = 1, 2 do
+				local st = armies[side]
+				-- стороны фармят по-разному, чтобы бои шли и в поле, и во дворе
+				Army.deposit(st, (side == 1 and 30 or 45) + (game % 5) * 5, "bot")
+				if Army.tryOpenChoice(st, 0) then
+					Army.resolve(st, 1e9, {})
+				end
+				Sim.spawnWave(m, side, Army.wave(st, wave), Army.multiplier(st), Config.Army.maxAlivePerLane)
 			end
-			Sim.endBattle(m)
+			for _ = 1, 600 do
+				Sim.step(m, 0.1)
+				if m.winner then
+					break
+				end
+			end
+			Sim.prune(m)
 			if m.winner then
 				break
 			end

@@ -16,6 +16,8 @@ local Races = require(Shared:WaitForChild("Races"))
 local Army = require(Shared:WaitForChild("Army")).new(Config)
 local Visuals = require(script.Parent:WaitForChild("Visuals"))
 local Heroes = require(script.Parent:WaitForChild("Heroes"))
+local LaneDefense = require(script.Parent:WaitForChild("LaneDefense"))
+local LDC = Config.LaneDefense
 
 ------------------------------------------------------------------
 -- Remote-события
@@ -145,6 +147,8 @@ local function flushFx()
 	end
 end
 
+local unitByModel = setmetatable({}, { __mode = "k" }) -- модель солдата -> сущность боя
+
 local function onSpawn(e)
 	local labelText
 	if e.kind == "building" then
@@ -156,6 +160,18 @@ local function onSpawn(e)
 		labelText = Config.Classes[e.class].short .. " " .. Config.Ranks[e.rank].roman
 		if e.isMilitia then
 			labelText = "Ополч."
+		end
+		-- герой может бить солдат мечом и способностями: модель знает свою сторону и сущность боя
+		if e.model then
+			e.model:SetAttribute("Soldier", true)
+			e.model:SetAttribute("Side", e.side)
+			if not e.model.PrimaryPart and e.part and e.part:IsDescendantOf(e.model) then
+				e.model.PrimaryPart = e.part
+			end
+			if e.part then
+				e.part.CanQuery = true -- удар героя находит солдата по его невидимой коробке
+			end
+			unitByModel[e.model] = e
 		end
 	end
 	e.bar = makeHealthBar(e.part, e.size[2] / 2 + 2, labelText)
@@ -315,6 +331,31 @@ local function towerState(m, side)
 end
 
 -- Состояние уходит каждому игроку со своей точки зрения: «моё» и «вражеское».
+-- Можно ли этой стороне купить Рог последнего рубежа. Возвращает причину отказа или nil.
+local function hornCheck(m, player)
+	local side
+	for s = 1, 2 do
+		if m.players and m.players[s] == player then
+			side = s
+		end
+	end
+	if not side or m.phase == "ended" then
+		return "только в матче"
+	end
+	if m.hornUsed and m.hornUsed[side] then
+		return "Рог уже трубил в этом матче"
+	end
+	if (m.turn or 1) < LDC.horn.fromTurn then
+		return "Рог появится с " .. LDC.horn.fromTurn .. " хода"
+	end
+	local myHp = Sim.buildingHp(m, side)
+	local enHp = Sim.buildingHp(m, 3 - side)
+	if myHp > enHp * LDC.horn.weaker then
+		return "Рог дают только тому, чья база слабее на четверть"
+	end
+	return nil
+end
+
 local function sendState(m)
 	local now = os.clock()
 	local timeLeft = 0
@@ -337,6 +378,7 @@ local function sendState(m)
 			if choice then
 				choice.myVote = army.choice.votes[player]
 			end
+			player:SetAttribute("HornReady", hornCheck(m, player) == nil or nil)
 			StateEvent:FireClient(player, {
 				phase = m.phase,
 				matchId = m.id,
@@ -423,6 +465,7 @@ local function runFor(m, seconds)
 	local elapsed, sinceState, sincePrune = 0, 0, 0
 	while elapsed < seconds and not m.aborted and not m.winner do
 		Sim.step(m, SIM_DT)
+		LaneDefense.tick(m)
 		syncVisuals(m)
 		flushFx()
 		local changed = processArmy(m) or m.dirty
@@ -452,6 +495,7 @@ local function spawnWaves(m)
 		end
 		processArmy(m)
 		Sim.spawnWave(m, side, Army.wave(st, m.waveIndex), Army.multiplier(st), Config.Army.maxAlivePerLane)
+		Sim.hornWave(m, side)
 	end
 end
 
@@ -509,6 +553,19 @@ local function playMatch(m, first, second)
 	m.buildingHpMult = Config.Army.buildingHpMult
 	Sim.buildBases(m)
 	Sim.startWar(m)
+	m.hornUsed = { false, false }
+	LaneDefense.setup(m, arena, {
+		Config = Config,
+		Sim = Sim,
+		Geo = Geo,
+		fx = fx,
+		notify = function(player, text)
+			Heroes.notify(player, text)
+		end,
+		match = function()
+			return currentMatch == m and m or nil
+		end,
+	})
 	Heroes.resetGold()
 
 	for turn = 1, Config.Army.turns do
@@ -568,6 +625,7 @@ local function playMatch(m, first, second)
 		end
 		sendState(m)
 	end
+	LaneDefense.clear()
 	Heroes.resetGold()
 end
 
@@ -855,6 +913,85 @@ ArmyChoiceEvent.OnServerEvent:Connect(function(player, index, matchId)
 end)
 
 -- Золото из кармана героя пришло в казну его стороны
+-- Солдаты для меча и способностей героя: найти рядом, прочитать, ранить
+Heroes.setSoldiers({
+	near = function(side, pos, radius)
+		local m = currentMatch
+		local list = {}
+		if m and m.units and m.phase ~= "ended" then
+			for _, u in ipairs(Sim.unitsNear(m, side, pos.X, pos.Z, radius)) do
+				if u.model and u.part then
+					table.insert(list, u.model)
+				end
+			end
+		end
+		return list
+	end,
+	get = function(model)
+		local e = unitByModel[model]
+		if e and e.hp > 0 and e.part then
+			return { root = e.part, hum = { Health = e.hp, MaxHealth = e.maxHp }, soldier = e }
+		end
+		return nil
+	end,
+	damage = function(model, amount, player, dir, push)
+		local m = currentMatch
+		local e = unitByModel[model]
+		if not m or not e or e.hp <= 0 or m.phase == "ended" or player:GetAttribute("MatchSide") == e.side then
+			return 0
+		end
+		local dealt = Sim.hurt(m, e, amount)
+		if push and dir then
+			Sim.pushUnits(m, e.side, e.x, e.z, LDC.push.radius, dir.X, dir.Z, LDC.push.dist)
+		end
+		return dealt
+	end,
+})
+
+-- С 4 хода смерть героя роняет знамя: армия этой стороны 10 с бьёт слабее
+Heroes.onHeroDied = function(player)
+	local m = currentMatch
+	if not m or not m.players or m.phase ~= "battle" or (m.turn or 1) < LDC.banner.fromTurn then
+		return
+	end
+	for side = 1, 2 do
+		if m.players[side] == player then
+			Sim.weaken(m, side, LDC.banner.duration, LDC.banner.mult)
+			m.messages[side] = string.format("Герой пал, знамя упало: армия %d с бьёт на %d%% слабее.",
+				LDC.banner.duration, math.floor((1 - LDC.banner.mult) * 100 + 0.5))
+			m.messages[3 - side] = "Вражеский герой пал: его армия ненадолго ослабла."
+			m.dirty = true
+		end
+	end
+end
+
+-- Рог последнего рубежа: проверка и действие
+Heroes.hornCheck = function(player)
+	local m = currentMatch
+	if not m then
+		return "только в матче"
+	end
+	return hornCheck(m, player)
+end
+Heroes.onHorn = function(player, lane)
+	local m = currentMatch
+	if not m or hornCheck(m, player) then
+		return false
+	end
+	for side = 1, 2 do
+		if m.players[side] == player then
+			m.hornUsed[side] = true
+			Sim.horn(m, side, lane)
+			local names = { "верхней", "центральной", "нижней" }
+			m.messages[side] = "Рог протрубил: у ворот " .. names[lane] .. " линии встали защитники, башни бьют сильнее две волны."
+			m.messages[3 - side] = "Враг протрубил в Рог последнего рубежа на " .. names[lane] .. " линии."
+			m.dirty = true
+			return true
+		end
+	end
+	return false
+end
+
 Heroes.onDeposit = function(player, side, amount)
 	local m = currentMatch
 	if m and m.armies and m.players[side] == player and m.phase ~= "ended" then
