@@ -1,7 +1,12 @@
 -- ModuleScript "Creeps" -> ServerScriptService.Server.Heroes
--- Существа из кэмпов. Пока одна тренировочная волчья стая у стены каждой базы, чтобы проверить бой героя:
--- два волка и вожак. Пока вожак жив, стая бьёт сильнее, поэтому его выгодно убить первым.
--- Укус видно заранее: волк приседает и краснеет, от укуса можно уйти кувырком или закрыться блоком.
+-- Существа из кэмпов. У каждой стороны свои кэмпы (Config.Creeps.camps), расставлены зеркально.
+-- У каждого вида своя механика, её видно заранее:
+--   волки   — вожак воем усиливает стаю, его выгодно убить первым; перед укусом волк краснеет;
+--   кабаны  — разбег по прямой, перед ним на земле красная полоса: шаг в сторону, и кабан оглушён;
+--   голем   — удар о землю по красному кругу; после удара 2 с открыт и получает двойной урон;
+--   тролль  — если его не бить 3 с, лечится на 4% в секунду: бой бросать нельзя.
+-- Награды: опыт за каждого моба поровну между теми, кто его бил; золото за зачистку по доле урона;
+-- куски реликвии за зачистку поровну между всеми, кто бил кэмп. Раздаёт награды Heroes (api.onCampCleared).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -15,10 +20,10 @@ local Geo = require(Shared:WaitForChild("MapGeo")).new(Config)
 local CC = Config.Creeps
 local Creeps = {}
 
-local api = nil -- { damageHero, broadcastHit } от Heroes
+local api = nil -- { damageHero, broadcastHit, onCampCleared, onCreepKilled } от Heroes
 local folder = nil
 local creeps = {} -- [Model] = данные существа
-local camps = {} -- [side] = { center = Vector3, members = { Model }, clearedAt = время? }
+local camps = {} -- список кэмпов обеих сторон
 
 function Creeps.init(heroApi)
 	api = heroApi
@@ -30,7 +35,7 @@ function Creeps.isCreep(model)
 end
 
 ------------------------------------------------------------------
--- Модель волка из деталей
+-- Модели из деталей
 ------------------------------------------------------------------
 local function piece(parent, name, size, cf, color, material)
 	local p = Instance.new("Part")
@@ -46,25 +51,7 @@ local function piece(parent, name, size, cf, color, material)
 	return p
 end
 
-local function buildWolf(spec, position)
-	local s = spec.scale
-	local model = Instance.new("Model")
-	model.Name = spec.name
-	local fur = spec == CC.WolfLeader and Color3.fromRGB(70, 68, 72) or Color3.fromRGB(128, 124, 120)
-	local legLen = 1.4 * s
-	local bodyCf = CFrame.new(position + Vector3.new(0, legLen + 0.8 * s, 0))
-
-	local root = piece(model, "HumanoidRootPart", Vector3.new(1.6, 1.6, 3.4) * s, bodyCf, fur)
-	root.Massless = false
-	local head = piece(model, "Head", Vector3.new(1.2, 1.2, 1.4) * s, bodyCf * CFrame.new(0, 0.5 * s, -2.1 * s), fur)
-	piece(model, "Snout", Vector3.new(0.6, 0.5, 0.8) * s, head.CFrame * CFrame.new(0, -0.2 * s, -1.0 * s), fur)
-	piece(model, "EarL", Vector3.new(0.3, 0.5, 0.2) * s, head.CFrame * CFrame.new(-0.35 * s, 0.8 * s, 0.2 * s), fur)
-	piece(model, "EarR", Vector3.new(0.3, 0.5, 0.2) * s, head.CFrame * CFrame.new(0.35 * s, 0.8 * s, 0.2 * s), fur)
-	piece(model, "Tail", Vector3.new(0.4, 0.4, 1.6) * s, bodyCf * CFrame.new(0, 0.4 * s, 2.2 * s) * CFrame.Angles(math.rad(25), 0, 0), fur)
-	for _, xz in ipairs({ { -0.55, -1.2 }, { 0.55, -1.2 }, { -0.55, 1.2 }, { 0.55, 1.2 } }) do
-		piece(model, "Leg", Vector3.new(0.4 * s, legLen + 0.4 * s, 0.4 * s),
-			bodyCf * CFrame.new(xz[1] * s, -(legLen + 0.4 * s) / 2 - 0.4 * s, xz[2] * s), fur)
-	end
+local function finishModel(model, root, spec, hipHeight)
 	for _, p in ipairs(model:GetChildren()) do
 		if p ~= root and p:IsA("BasePart") then
 			local w = Instance.new("WeldConstraint")
@@ -73,9 +60,8 @@ local function buildWolf(spec, position)
 			w.Parent = p
 		end
 	end
-
 	local hum = Instance.new("Humanoid")
-	hum.HipHeight = legLen
+	hum.HipHeight = hipHeight
 	hum.MaxHealth = spec.hp
 	hum.Health = spec.hp
 	hum.WalkSpeed = spec.speed
@@ -90,6 +76,81 @@ local function buildWolf(spec, position)
 	model.PrimaryPart = root
 	model:SetAttribute("Creep", true)
 	model:SetAttribute("Weight", spec.weight)
+	return hum
+end
+
+-- Четвероногий зверь: волк или кабан
+local function buildBeast(spec, position)
+	local s = spec.scale
+	local model = Instance.new("Model")
+	model.Name = spec.name
+	local boar = spec.behavior == "charge"
+	local fur
+	if boar then
+		fur = Color3.fromRGB(96, 70, 52)
+	else
+		fur = spec.leader and Color3.fromRGB(70, 68, 72) or Color3.fromRGB(128, 124, 120)
+	end
+	local legLen = (boar and 1.1 or 1.4) * s
+	local bodyCf = CFrame.new(position + Vector3.new(0, legLen + 0.8 * s, 0))
+	local bodySize = boar and Vector3.new(2.2, 1.9, 3.6) or Vector3.new(1.6, 1.6, 3.4)
+	local root = piece(model, "HumanoidRootPart", bodySize * s, bodyCf, fur)
+	root.Massless = false
+	local head = piece(model, "Head", (boar and Vector3.new(1.5, 1.4, 1.4) or Vector3.new(1.2, 1.2, 1.4)) * s,
+		bodyCf * CFrame.new(0, (boar and 0.1 or 0.5) * s, -2.1 * s), fur)
+	if boar then
+		piece(model, "Snout", Vector3.new(0.9, 0.7, 0.5) * s, head.CFrame * CFrame.new(0, -0.2 * s, -0.9 * s), Color3.fromRGB(150, 110, 100))
+		local tusk = Color3.fromRGB(235, 228, 205)
+		piece(model, "TuskL", Vector3.new(0.18, 0.5, 0.18) * s, head.CFrame * CFrame.new(-0.45 * s, -0.25 * s, -0.95 * s) * CFrame.Angles(math.rad(-30), 0, 0), tusk, Enum.Material.SmoothPlastic)
+		piece(model, "TuskR", Vector3.new(0.18, 0.5, 0.18) * s, head.CFrame * CFrame.new(0.45 * s, -0.25 * s, -0.95 * s) * CFrame.Angles(math.rad(-30), 0, 0), tusk, Enum.Material.SmoothPlastic)
+		piece(model, "Mane", Vector3.new(0.5, 0.4, 2.8) * s, bodyCf * CFrame.new(0, 1.05 * s, -0.2 * s), Color3.fromRGB(60, 44, 34))
+	else
+		piece(model, "Snout", Vector3.new(0.6, 0.5, 0.8) * s, head.CFrame * CFrame.new(0, -0.2 * s, -1.0 * s), fur)
+		piece(model, "EarL", Vector3.new(0.3, 0.5, 0.2) * s, head.CFrame * CFrame.new(-0.35 * s, 0.8 * s, 0.2 * s), fur)
+		piece(model, "EarR", Vector3.new(0.3, 0.5, 0.2) * s, head.CFrame * CFrame.new(0.35 * s, 0.8 * s, 0.2 * s), fur)
+		piece(model, "Tail", Vector3.new(0.4, 0.4, 1.6) * s, bodyCf * CFrame.new(0, 0.4 * s, 2.2 * s) * CFrame.Angles(math.rad(25), 0, 0), fur)
+	end
+	local lx = boar and 0.7 or 0.55
+	for _, xz in ipairs({ { -lx, -1.2 }, { lx, -1.2 }, { -lx, 1.2 }, { lx, 1.2 } }) do
+		piece(model, "Leg", Vector3.new(0.45 * s, legLen + 0.4 * s, 0.45 * s),
+			bodyCf * CFrame.new(xz[1] * s, -(legLen + 0.4 * s) / 2 - 0.4 * s, xz[2] * s), fur)
+	end
+	local hum = finishModel(model, root, spec, legLen)
+	return model, root, hum, head
+end
+
+-- Двуногий великан: голем или тролль
+local function buildGiant(spec, position)
+	local model = Instance.new("Model")
+	model.Name = spec.name
+	local golem = spec.behavior == "slam"
+	local skin = golem and Color3.fromRGB(120, 118, 112) or Color3.fromRGB(88, 112, 70)
+	local mat = golem and Enum.Material.Slate or Enum.Material.Fabric
+	local legLen = golem and 3.2 or 3.0
+	local torso = golem and Vector3.new(5, 4.4, 3.2) or Vector3.new(4, 4, 2.6)
+	local bodyCf = CFrame.new(position + Vector3.new(0, legLen + torso.Y / 2, 0))
+	local root = piece(model, "HumanoidRootPart", torso, bodyCf, skin, mat)
+	root.Massless = false
+	local head = piece(model, "Head", golem and Vector3.new(2, 1.8, 2) or Vector3.new(2, 2, 2.2),
+		bodyCf * CFrame.new(0, torso.Y / 2 + 0.9, golem and -0.3 or -0.5), skin, mat)
+	if golem then
+		local eye = Color3.fromRGB(120, 220, 255)
+		piece(model, "EyeL", Vector3.new(0.4, 0.3, 0.2), head.CFrame * CFrame.new(-0.45, 0.1, -1.0), eye, Enum.Material.Neon)
+		piece(model, "EyeR", Vector3.new(0.4, 0.3, 0.2), head.CFrame * CFrame.new(0.45, 0.1, -1.0), eye, Enum.Material.Neon)
+		piece(model, "Moss", Vector3.new(3.6, 0.5, 2.4), bodyCf * CFrame.new(0, torso.Y / 2 + 0.1, 0.2), Color3.fromRGB(80, 120, 60), Enum.Material.Grass)
+	else
+		piece(model, "Nose", Vector3.new(0.6, 0.9, 0.7), head.CFrame * CFrame.new(0, -0.1, -1.2), skin)
+		piece(model, "TuskL", Vector3.new(0.25, 0.6, 0.25), head.CFrame * CFrame.new(-0.6, -0.8, -1.0), Color3.fromRGB(235, 228, 205), Enum.Material.SmoothPlastic)
+		piece(model, "TuskR", Vector3.new(0.25, 0.6, 0.25), head.CFrame * CFrame.new(0.6, -0.8, -1.0), Color3.fromRGB(235, 228, 205), Enum.Material.SmoothPlastic)
+		piece(model, "Club", Vector3.new(1.1, 5, 1.1), bodyCf * CFrame.new(3.0, -0.6, -1.2) * CFrame.Angles(math.rad(-60), 0, 0), Color3.fromRGB(100, 70, 45), Enum.Material.Wood)
+	end
+	local armW = golem and 1.6 or 1.2
+	for _, sx in ipairs({ -1, 1 }) do
+		piece(model, "Arm", Vector3.new(armW, torso.Y + 0.8, armW), bodyCf * CFrame.new(sx * (torso.X / 2 + armW / 2), -0.6, 0), skin, mat)
+		piece(model, "Leg", Vector3.new(armW + 0.2, legLen + 0.4, armW + 0.2),
+			bodyCf * CFrame.new(sx * torso.X / 4, -torso.Y / 2 - legLen / 2 + 0.2, 0), skin, mat)
+	end
+	local hum = finishModel(model, root, spec, legLen)
 	return model, root, hum, head
 end
 
@@ -100,12 +161,6 @@ local function facingOf(side)
 	return side == 1 and 1 or -1
 end
 
-local function campCenter(side)
-	local x = -facingOf(side) * CC.trainingCamp.x
-	local z = CC.trainingCamp.z
-	return Vector3.new(x, Geo.walkHeight(x, z), z)
-end
-
 local function heroes()
 	local list = {}
 	for _, p in ipairs(Players:GetPlayers()) do
@@ -113,26 +168,84 @@ local function heroes()
 		local hum = character and character:FindFirstChildOfClass("Humanoid")
 		local root = character and character:FindFirstChild("HumanoidRootPart")
 		if hum and root and hum.Health > 0 then
-			table.insert(list, { player = p, root = root })
+			table.insert(list, { player = p, root = root, character = character })
 		end
 	end
 	return list
 end
 
-local function spawnCamp(side)
-	local center = campCenter(side)
-	local camp = { side = side, center = center, members = {}, clearedAt = nil, damageBy = {}, gold = CC.trainingGold }
-	camps[side] = camp
-	local layout = {
-		{ CC.WolfLeader, Vector3.new(0, 0, 0) },
-		{ CC.Wolf, Vector3.new(-4, 0, 3) },
-		{ CC.Wolf, Vector3.new(4, 0, 3) },
-	}
-	for _, entry in ipairs(layout) do
-		local spec, offset = entry[1], entry[2]
-		local pos = center + offset
+-- Метка над кэмпом: уровень и цвет, видна издалека над деревьями
+local function buildMarker(camp)
+	local old = camp.marker
+	if old then
+		old:Destroy()
+	end
+	local lv = CC.levels[camp.level]
+	local anchor = Instance.new("Part")
+	anchor.Name = "CampMarker"
+	anchor.Anchored = true
+	anchor.CanCollide = false
+	anchor.CanQuery = false
+	anchor.CanTouch = false
+	anchor.Transparency = 1
+	anchor.Size = Vector3.new(1, 1, 1)
+	anchor.CFrame = CFrame.new(camp.center + Vector3.new(0, 16, 0))
+	local gui = Instance.new("BillboardGui")
+	gui.Size = UDim2.fromOffset(60, 60)
+	gui.AlwaysOnTop = true
+	gui.MaxDistance = 220
+	local text = Instance.new("TextLabel")
+	text.Size = UDim2.fromScale(1, 1)
+	text.BackgroundTransparency = 1
+	text.Text = tostring(camp.level)
+	text.TextColor3 = Color3.fromRGB(lv.color[1], lv.color[2], lv.color[3])
+	text.TextStrokeTransparency = 0.2
+	text.Font = Enum.Font.GothamBlack
+	text.TextScaled = true
+	text.Parent = gui
+	gui.Parent = anchor
+	anchor:SetAttribute("CampLevel", camp.level)
+	anchor:SetAttribute("CampSide", camp.side)
+	anchor.Parent = folder
+	camp.marker = anchor
+end
+
+local function setMarkerVisible(camp, on)
+	if camp.marker then
+		local gui = camp.marker:FindFirstChildOfClass("BillboardGui")
+		if gui then
+			gui.Enabled = on
+		end
+	end
+end
+
+local function aliveCount(camp)
+	local alive = 0
+	for _, m in ipairs(camp.members) do
+		if creeps[m] then
+			alive += 1
+		end
+	end
+	return alive
+end
+
+local function spawnCamp(camp)
+	camp.members = {}
+	camp.clearedAt = nil
+	camp.clearedTurn = nil
+	camp.damageBy = {}
+	setMarkerVisible(camp, true)
+	for _, entry in ipairs(CC.packs[camp.kind]) do
+		local spec = CC[entry[1]]
+		local f = facingOf(camp.side)
+		local pos = camp.center + Vector3.new(entry[2] * f, 0, entry[3])
 		pos = Vector3.new(pos.X, Geo.walkHeight(pos.X, pos.Z), pos.Z)
-		local model, root, hum, head = buildWolf(spec, pos)
+		local model, root, hum, head
+		if spec.behavior == "slam" or entry[1] == "Troll" then
+			model, root, hum, head = buildGiant(spec, pos)
+		else
+			model, root, hum, head = buildBeast(spec, pos)
+		end
 		model.Parent = folder
 		root:SetNetworkOwner(nil)
 		local c = {
@@ -148,12 +261,20 @@ local function spawnCamp(side)
 			nextAttack = 0,
 			windupUntil = nil,
 			stunUntil = 0,
+			exposedUntil = 0,
+			lastHurt = 0,
 			returning = false,
+			hitBy = {}, -- [Player] = время последнего удара (защита от двойного попадания)
+			hurtBy = {}, -- [Player] = true: кто бил этого моба, делят опыт
 		}
 		creeps[model] = c
 		table.insert(camp.members, model)
 		hum.Died:Connect(function()
 			creeps[model] = nil
+			if c.telegraph then
+				c.telegraph:Destroy()
+				c.telegraph = nil
+			end
 			for _, p in ipairs(model:GetDescendants()) do
 				if p:IsA("BasePart") then
 					p.Color = Color3.fromRGB(60, 50, 50)
@@ -162,14 +283,19 @@ local function spawnCamp(side)
 			task.delay(1.5, function()
 				model:Destroy()
 			end)
-			local alive = 0
-			for _, m in ipairs(camp.members) do
-				if creeps[m] then
-					alive += 1
+			-- Опыт за моба: его доля опыта кэмпа по здоровью, поровну между теми, кто его бил
+			if api and api.onCreepKilled then
+				local campHp = 0
+				for _, e in ipairs(CC.packs[camp.kind]) do
+					campHp += CC[e[1]].hp
 				end
+				local xp = CC.levels[camp.level].xp * spec.hp / campHp
+				task.spawn(api.onCreepKilled, c.hurtBy, xp, root.Position)
 			end
-			if alive == 0 then
+			if aliveCount(camp) == 0 then
 				camp.clearedAt = os.clock()
+				camp.clearedTurn = workspace:GetAttribute("BattleTurn")
+				setMarkerVisible(camp, false)
 				if api and api.onCampCleared then
 					task.spawn(api.onCampCleared, camp)
 				end
@@ -178,8 +304,19 @@ local function spawnCamp(side)
 	end
 end
 
--- Тренировочные кэмпы появляются один раз за запуск сервера и потом возрождаются сами
-function Creeps.spawnTrainingCamps()
+local function clearCamp(camp)
+	for _, m in ipairs(camp.members) do
+		local c = creeps[m]
+		if c and c.telegraph then
+			c.telegraph:Destroy()
+		end
+		creeps[m] = nil
+		m:Destroy()
+	end
+	camp.members = {}
+end
+
+local function ensureCamps()
 	if folder then
 		return
 	end
@@ -187,18 +324,83 @@ function Creeps.spawnTrainingCamps()
 	folder.Name = "Creeps"
 	folder.Parent = workspace
 	for side = 1, 2 do
-		spawnCamp(side)
+		local f = facingOf(side)
+		for _, def in ipairs(CC.camps) do
+			local x, z = -f * def.x, def.z
+			local camp = {
+				side = side,
+				kind = def.kind,
+				level = def.level,
+				center = Vector3.new(x, Geo.walkHeight(x, z), z),
+				members = {},
+				damageBy = {},
+				gold = CC.levels[def.level].gold,
+				shards = CC.levels[def.level].shards,
+			}
+			table.insert(camps, camp)
+			buildMarker(camp)
+			spawnCamp(camp)
+		end
 	end
+end
+
+-- Кэмпы появляются при первом ходе матча (или сразу вне матча) и потом живут по своим правилам
+function Creeps.spawnTrainingCamps()
+	ensureCamps()
+end
+
+-- Новый ход матча. На первом ходу все кэмпы обновляются заново, дальше зачищенный кэмп
+-- возвращается, когда прошло respawnTurns ходов.
+function Creeps.onTurn(turn)
+	ensureCamps()
+	for _, camp in ipairs(camps) do
+		if turn == 1 then
+			clearCamp(camp)
+			spawnCamp(camp)
+		elseif camp.clearedAt then
+			local wait = CC.levels[camp.level].respawnTurns
+			if not camp.clearedTurn or turn - camp.clearedTurn >= wait then
+				spawnCamp(camp)
+			end
+		end
+	end
+end
+
+function Creeps.campList()
+	return camps
 end
 
 local function leaderAlive(camp)
 	for _, m in ipairs(camp.members) do
 		local c = creeps[m]
-		if c and c.spec == CC.WolfLeader then
+		if c and c.spec.leader then
 			return true
 		end
 	end
 	return false
+end
+
+local function push(c, velocity, duration)
+	local att = Instance.new("Attachment")
+	att.Parent = c.root
+	local lv = Instance.new("LinearVelocity")
+	lv.Attachment0 = att
+	lv.RelativeTo = Enum.ActuatorRelativeTo.World
+	lv.MaxForce = 1e6
+	lv.VectorVelocity = velocity
+	lv.Parent = c.root
+	task.delay(duration, function()
+		lv:Destroy()
+		att:Destroy()
+	end)
+end
+
+local function clearTelegraph(c)
+	if c.telegraph then
+		c.telegraph:Destroy()
+		c.telegraph = nil
+	end
+	c.head.Color = c.headColor
 end
 
 -- Удар героя по существу. dir — направление удара по земле (единичный Vector3)
@@ -208,16 +410,20 @@ function Creeps.damage(model, amount, attacker, dir, knockKind, sprint)
 		return false
 	end
 	local now = os.clock()
-	c.hitBy = c.hitBy or {}
 	if not Combat.canHitAgain(c.hitBy[attacker], now) then
 		return false
 	end
 	c.hitBy[attacker] = now
+	if now < c.exposedUntil then
+		amount *= c.spec.exposedMult or 1 -- голем открыт после удара о землю
+	end
 	-- Урон по кэмпу копится по игрокам: золото за зачистку делится по доле урона
 	local dealt = math.min(amount, c.hum.Health)
 	c.camp.damageBy[attacker] = (c.camp.damageBy[attacker] or 0) + dealt
+	c.hurtBy[attacker] = true
+	c.lastHurt = now
 	c.hum:TakeDamage(amount)
-	-- Будит всю стаю, цель — тот, кто ударил
+	-- Будит весь кэмп, цель — тот, кто ударил
 	for _, m in ipairs(c.camp.members) do
 		local other = creeps[m]
 		if other and not other.target then
@@ -227,23 +433,13 @@ function Creeps.damage(model, amount, attacker, dir, knockKind, sprint)
 	c.target = attacker
 	c.returning = false
 
-	-- Тычок: на короткое время скорость задаёт сила удара, а не ноги волка
+	-- Тычок: на короткое время скорость задаёт сила удара, а не ноги существа. Разбег кабана не сбивается.
 	local side, up = Combat.knockSpeed(knockKind, sprint, c.spec.weight, false)
-	if side > 0 or up > 0 then
-		c.stunUntil = now + Config.Hero.knock.duration
+	if (side > 0 or up > 0) and not c.dashUntil then
+		c.stunUntil = math.max(c.stunUntil, now + Config.Hero.knock.duration)
 		c.windupUntil = nil
-		local att = Instance.new("Attachment")
-		att.Parent = c.root
-		local lv = Instance.new("LinearVelocity")
-		lv.Attachment0 = att
-		lv.RelativeTo = Enum.ActuatorRelativeTo.World
-		lv.MaxForce = 1e6
-		lv.VectorVelocity = dir * side + Vector3.new(0, up, 0)
-		lv.Parent = c.root
-		task.delay(Config.Hero.knock.duration, function()
-			lv:Destroy()
-			att:Destroy()
-		end)
+		clearTelegraph(c)
+		push(c, dir * side + Vector3.new(0, up, 0), Config.Hero.knock.duration)
 	end
 	return true
 end
@@ -251,16 +447,118 @@ end
 ------------------------------------------------------------------
 -- Поведение
 ------------------------------------------------------------------
-local function setWindupLook(c, on)
-	c.head.Color = on and Color3.fromRGB(200, 60, 50) or c.headColor
+local function telegraphPart(size, cf, shape)
+	local p = Instance.new("Part")
+	p.Name = "Telegraph"
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.CastShadow = false
+	p.Material = Enum.Material.Neon
+	p.Color = Color3.fromRGB(230, 50, 40)
+	p.Transparency = 0.45
+	if shape then
+		p.Shape = shape
+	end
+	p.Size = size
+	p.CFrame = cf
+	p.Parent = folder
+	return p
+end
+
+local function hitHero(c, player, damage)
+	api.damageHero(player, damage, c.model, c.root.Position, {
+		kind = c.spec.knock == "strong" and "heavy" or "light",
+		knock = c.spec.knock,
+	})
+end
+
+-- Начало атаки: замах и подсказка, куда придёт удар
+local function startAttack(c, now, targetRoot)
+	local spec = c.spec
+	local pos = c.root.Position
+	c.windupUntil = now + spec.windup
+	c.nextAttack = now + spec.cooldown
+	c.hum:MoveTo(pos)
+	c.head.Color = Color3.fromRGB(200, 60, 50)
+	local ground = Geo.walkHeight(pos.X, pos.Z) + 0.15
+	if spec.behavior == "charge" then
+		-- Направление разбега выбрано сейчас и больше не меняется: от него можно уйти шагом в сторону
+		local d = targetRoot.Position - pos
+		d = Vector3.new(d.X, 0, d.Z)
+		c.dashDir = d.Magnitude > 0.1 and d.Unit or c.root.CFrame.LookVector
+		local len = spec.dashSpeed * spec.dashTime + 3
+		local mid = Vector3.new(pos.X, ground, pos.Z) + c.dashDir * (len / 2)
+		c.telegraph = telegraphPart(Vector3.new(2.4, 0.2, len), CFrame.lookAt(mid, mid + c.dashDir))
+		c.root.CFrame = CFrame.lookAt(pos, pos + c.dashDir)
+	elseif spec.behavior == "slam" then
+		local r = spec.radius
+		c.telegraph = telegraphPart(Vector3.new(0.2, r * 2, r * 2),
+			CFrame.new(pos.X, ground, pos.Z) * CFrame.Angles(0, 0, math.rad(90)), Enum.PartType.Cylinder)
+	end
+end
+
+-- Конец замаха: удар
+local function finishAttack(c, now, list)
+	local spec = c.spec
+	local pos = c.root.Position
+	clearTelegraph(c)
+	if spec.behavior == "charge" then
+		c.dashUntil = now + spec.dashTime
+		c.dashHit = {}
+		push(c, c.dashDir * spec.dashSpeed, spec.dashTime)
+	elseif spec.behavior == "slam" then
+		for _, h in ipairs(list) do
+			local d = h.root.Position - pos
+			if Vector3.new(d.X, 0, d.Z).Magnitude <= spec.radius then
+				hitHero(c, h.player, spec.damage)
+			end
+		end
+		c.exposedUntil = now + spec.exposed -- после удара голем открыт
+		api.broadcastHit(nil, c.model, pos, 0, "slam")
+	else
+		local character = c.target and c.target.Character
+		local targetRoot = character and character:FindFirstChild("HumanoidRootPart")
+		if targetRoot and (targetRoot.Position - pos).Magnitude <= spec.range + 1.5 then
+			local mult = (c.camp.kind == "wolves" and leaderAlive(c.camp)) and CC.howlMult or 1
+			hitHero(c, c.target, math.max(1, math.floor(spec.damage * mult + 0.5)))
+		end
+	end
 end
 
 local function think(c, now, list)
-	if c.hum.Health <= 0 or now < c.stunUntil then
+	if c.hum.Health <= 0 then
 		return
 	end
+	local spec = c.spec
 	local camp = c.camp
 	local pos = c.root.Position
+
+	-- Разбег кабана: кого задел — того отбросило; после разбега кабан оглушён
+	if c.dashUntil then
+		for _, h in ipairs(list) do
+			if not c.dashHit[h.player] and (h.root.Position - pos).Magnitude <= 4 then
+				c.dashHit[h.player] = true
+				hitHero(c, h.player, spec.damage)
+			end
+		end
+		if now >= c.dashUntil then
+			c.dashUntil = nil
+			c.stunUntil = now + spec.stun
+			api.broadcastHit(nil, c.model, pos, 0, "stun")
+		end
+		return
+	end
+
+	-- Тролль лечится, если его давно не били
+	if spec.regen and now - c.lastHurt >= spec.regenDelay and c.hum.Health < c.hum.MaxHealth then
+		c.hum.Health = math.min(c.hum.MaxHealth, c.hum.Health + c.hum.MaxHealth * spec.regen * 0.1)
+	end
+
+	if now < c.stunUntil then
+		return
+	end
 
 	-- Проснуться: герой подошёл к кэмпу
 	if not c.target and not c.returning then
@@ -284,7 +582,7 @@ local function think(c, now, list)
 			targetRoot = nil
 			c.returning = true
 			c.windupUntil = nil
-			setWindupLook(c, false)
+			clearTelegraph(c)
 		end
 	end
 
@@ -293,7 +591,7 @@ local function think(c, now, list)
 		if (pos - c.home).Magnitude < 3 then
 			c.returning = false
 			c.hum.Health = c.hum.MaxHealth -- бросили погоню — вылечились
-			-- Вся стая успокоилась: старый урон не считается, делёж золота начинается заново
+			-- Весь кэмп успокоился: старый урон не считается, делёж наград начинается заново
 			local calm = true
 			for _, m in ipairs(camp.members) do
 				local o = creeps[m]
@@ -303,6 +601,12 @@ local function think(c, now, list)
 			end
 			if calm then
 				camp.damageBy = {}
+				for _, m in ipairs(camp.members) do
+					local o = creeps[m]
+					if o then
+						o.hurtBy = {}
+					end
+				end
 			end
 		end
 		return
@@ -312,28 +616,20 @@ local function think(c, now, list)
 		return
 	end
 
-	-- Укус после замаха: попадает, только если герой всё ещё рядом
 	if c.windupUntil then
 		if now >= c.windupUntil then
 			c.windupUntil = nil
-			setWindupLook(c, false)
-			if (targetRoot.Position - pos).Magnitude <= c.spec.range + 1.5 then
-				local mult = leaderAlive(camp) and CC.howlMult or 1
-				api.damageHero(c.target, math.max(1, math.floor(c.spec.damage * mult + 0.5)), c.model, pos, {
-					kind = "light",
-					knock = "weak",
-				})
-			end
+			finishAttack(c, now, list)
 		end
 		return
 	end
 
 	local dist = (targetRoot.Position - pos).Magnitude
-	if dist <= c.spec.range and now >= c.nextAttack then
-		c.hum:MoveTo(pos)
-		c.windupUntil = now + c.spec.windup
-		c.nextAttack = now + c.spec.cooldown
-		setWindupLook(c, true)
+	local reach = spec.range
+	if dist <= reach and now >= c.nextAttack then
+		startAttack(c, now, targetRoot)
+	elseif spec.behavior == "charge" and dist <= reach then
+		c.hum:MoveTo(pos) -- кабан ждёт разбега, а не бодается вплотную
 	else
 		c.hum:MoveTo(targetRoot.Position)
 	end
@@ -351,9 +647,12 @@ RunService.Heartbeat:Connect(function(dt)
 	for _, c in pairs(creeps) do
 		think(c, now, list)
 	end
-	for side, camp in pairs(camps) do
-		if camp.clearedAt and now - camp.clearedAt >= CC.respawn then
-			spawnCamp(side)
+	-- Вне матча зачищенный кэмп возвращается сам через полминуты, чтобы было на ком тренироваться
+	if not workspace:GetAttribute("BattleTurn") then
+		for _, camp in ipairs(camps) do
+			if camp.clearedAt and now - camp.clearedAt >= CC.respawn then
+				spawnCamp(camp)
+			end
 		end
 	end
 end)
