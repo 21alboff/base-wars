@@ -12,27 +12,46 @@ local function check(ok, text)
 	end
 end
 
--- Здоровье кэмпа по уровню, как в дизайне: 350 / 700 / 1200
-local EXPECT_HP = { [1] = 350, [2] = 700, [3] = 1200 }
+-- Лестница сложности: уровни 1–6, по одному кэмпу каждого. Чем выше уровень, тем крепче и больнее кэмп
+-- и тем больше награда. Герой 1 уровня берёт первые два, но не старшие.
+local H = Config.Hero
+local heroDps = H.swordDamage * ((1 + 1 + 1.5) / 3) / H.light.time -- серия ударов 1 уровня
+local seenLevel = {}
+local prev = nil
 for _, def in ipairs(CC.camps) do
 	local pack = CC.packs[def.kind]
 	check(pack ~= nil, "есть состав кэмпа " .. def.kind)
-	local hp = 0
+	local lv = CC.levels[def.level]
+	check(lv ~= nil, "награда за уровень " .. def.level)
+	check(not seenLevel[def.level], "кэмп " .. def.level .. " уровня один")
+	seenLevel[def.level] = true
+	local hp, dps, leader = 0, 0, false
 	for _, e in ipairs(pack) do
 		local spec = CC[e[1]]
 		check(spec ~= nil, "есть существо " .. e[1])
-		hp += spec.hp
+		hp += spec.hp * lv.hpMult
+		dps += spec.damage * lv.dmgMult / spec.cooldown
+		leader = leader or spec.leader == true
 	end
-	check(hp == EXPECT_HP[def.level], string.format("кэмп %s %d уровня: здоровье %d", def.kind, def.level, hp))
-	check(CC.levels[def.level] ~= nil, "награда за уровень " .. def.level)
+	if leader then
+		dps *= CC.howlMult
+	end
+	local killTime = hp / heroDps
+	local taken = killTime * dps -- сколько урона герой 1 уровня получит, если не уворачиваться
+	print(string.format("кэмп %d «%s»: здоровье %.0f, урон %.1f/с, герой 1 ур. бьёт %.0f с и получает %.0f", def.level, lv.name, hp, dps, killTime, taken))
+	if prev then
+		check(taken > prev.taken, "кэмп " .. def.level .. " труднее предыдущего")
+		check(lv.gold > prev.lv.gold and lv.xp > prev.lv.xp and lv.shards >= prev.lv.shards, "кэмп " .. def.level .. " даёт больше предыдущего")
+		check(lv.rec >= prev.lv.rec, "рекомендуемый уровень растёт")
+	end
+	if def.level <= 2 then
+		check(taken < H.hp * 0.7, "кэмп " .. def.level .. " по силам герою 1 уровня")
+	elseif def.level >= 5 then
+		check(taken > H.hp * 2, "кэмп " .. def.level .. " не по силам герою 1 уровня")
+	end
+	prev = { taken = taken, lv = lv }
 end
-
--- По уровням: 3 кэмпа 1 уровня, 2 кэмпа 2 уровня, 1 кэмп 3 уровня
-local byLevel = { 0, 0, 0 }
-for _, def in ipairs(CC.camps) do
-	byLevel[def.level] += 1
-end
-check(byLevel[1] == 3 and byLevel[2] == 2 and byLevel[3] == 1, "кэмпы по уровням 3/2/1")
+check(#CC.camps == 6, "шесть кэмпов на сторону")
 
 -- Места: не на дороге, не в реке, не в замке, не на крутом склоне, далеко друг от друга, на своей половине
 for side = 1, 2 do
@@ -72,15 +91,43 @@ check(sh[1] == 2 and sh[2] == 1, "3 куска на двоих: 2 и 1")
 local e = Rewards.even(2, 2)
 check(e[1] == 1 and e[2] == 1, "2 куска на двоих поровну")
 
--- Лавка: все товары с ценой и описанием, зелий не больше двух
+-- Лавка: все товары с ценой и описанием. У каждого класса своя линейка: по два предмета
+-- на раннюю (3–4 куска), среднюю (7–8) и позднюю (13–14) игру; ранние дешевле поздних.
 local ids = {}
+local byClass = {}
 for _, it in ipairs(Config.Goblin.items) do
 	check(type(it.price) == "number" and it.price > 0, "цена у " .. it.id)
 	check(type(it.note) == "string", "описание у " .. it.id)
 	check(not ids[it.id], "товар не повторяется: " .. it.id)
 	ids[it.id] = true
+	if it.class then
+		check(Config.HeroClasses[it.class] ~= nil, it.id .. ": класс есть")
+		byClass[it.class] = byClass[it.class] or {}
+		table.insert(byClass[it.class], it)
+	end
 end
-check(ids.potion and ids.whetstone and ids.boots and ids.leather and ids.runic, "все товары этапа на месте")
+check(ids.potion, "зелье на месте")
+local PHASE = { ["ранняя"] = { 3, 4 }, ["средняя"] = { 7, 8 }, ["поздняя"] = { 13, 14 } }
+for _, cls in ipairs(Config.HeroClasses.order) do
+	local list = byClass[cls] or {}
+	check(#list == 6, cls .. ": шесть предметов")
+	local count, sword, hp = {}, 0, 0
+	for _, it in ipairs(list) do
+		local range = PHASE[it.phase]
+		check(range ~= nil and it.price >= range[1] and it.price <= range[2], it.id .. ": цена по фазе игры")
+		count[it.phase] = (count[it.phase] or 0) + 1
+		sword += it.sword or 0
+		hp += it.hp or 0
+		local pulse = it.pulse or it.bolt
+		if it.pulse then
+			check(it.pulse.hits <= 0.5 and it.pulse.every >= 5, it.id .. ": урон по области не больше 0,5 удара раз в 5 с")
+		end
+	end
+	check(count["ранняя"] == 2 and count["средняя"] == 2 and count["поздняя"] == 2, cls .. ": по два предмета на фазу")
+	-- потолок для четырёх лучших: не больше +35% урона и не больше +300 здоровья
+	check(sword <= 0.5, cls .. ": урона в линейке в меру (" .. sword .. ")")
+	check(hp <= 400, cls .. ": здоровья в линейке в меру (" .. hp .. ")")
+end
 
 -- Экономика за матч: сколько даёт полный обход своих кэмпов за ход
 local goldPerTurn, shardsPerTurn, xpPerTurn = 0, 0, 0

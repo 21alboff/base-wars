@@ -45,14 +45,26 @@ end
 ------------------------------------------------------------------
 -- Тени: в лёгком режиме выключаются у этого игрока
 ------------------------------------------------------------------
-local shadowsBefore = Lighting.GlobalShadows
+-- Как было до лёгкого режима, запоминаем в момент включения: сервер выставляет свет уже после входа игрока
+local shadowsBefore = nil
 local function applyShadows()
 	if on and L.Shadows == false then
+		if shadowsBefore == nil then
+			shadowsBefore = Lighting.GlobalShadows
+		end
 		Lighting.GlobalShadows = false
-	else
+	elseif shadowsBefore ~= nil then
 		Lighting.GlobalShadows = shadowsBefore
+		shadowsBefore = nil
 	end
 end
+-- сервер может выставить тени позже (когда строит мир): в лёгком режиме гасим их снова
+Lighting:GetPropertyChangedSignal("GlobalShadows"):Connect(function()
+	if on and L.Shadows == false and Lighting.GlobalShadows then
+		shadowsBefore = true
+		Lighting.GlobalShadows = false
+	end
+end)
 
 ------------------------------------------------------------------
 -- Мелкая трава, цветы и камыш: прячутся у этого игрока (детали остаются на сервере)
