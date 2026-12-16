@@ -170,8 +170,13 @@ for _, n in ipairs({ "Plastic", "SmoothPlastic", "Neon", "Wood", "WoodPlanks", "
 	"Air", "Water", "Cardboard", "Carpet", "CeramicTiles", "ClayRoofTiles", "RoofShingles", "Leather", "Plaster", "Rubber" }) do
 	MATERIALS[n] = true
 end
+-- два обращения к Enum.KeyCode.L дают разные таблицы, но сравниваются как равные (как в Roblox)
+local function enumEq(a, b)
+	return rawget(a, "__path") == rawget(b, "__path")
+end
 local function enumNode(path)
 	return setmetatable({ Name = path[#path], __path = table.concat(path, ".") }, {
+		__eq = enumEq,
 		__index = function(_, k)
 			if path[1] == "Material" and #path == 1 and not MATERIALS[k] then
 				error("нет такого материала: Enum.Material." .. tostring(k))
@@ -188,7 +193,7 @@ Enum = setmetatable({}, { __index = function(_, k) return enumNode({ k }) end })
 -- Instance
 __ALL = {}
 __TERRAIN = {}
-__SIGNALS = { Died = true, MouseButton1Click = true, PlayerRemoving = true, DescendantRemoving = true, RenderStepped = true, Heartbeat = true, OnClientEvent = true, OnServerEvent = true, Triggered = true, Activated = true, Event = true }
+__SIGNALS = { Died = true, MouseButton1Click = true, PlayerRemoving = true, DescendantRemoving = true, RenderStepped = true, Heartbeat = true, OnClientEvent = true, OnServerEvent = true, Triggered = true, Activated = true, Event = true, InputBegan = true }
 local PART_CLASSES = { Part = true, WedgePart = true, TrussPart = true, CornerWedgePart = true, SpawnLocation = true, Seat = true }
 local Inst = {}
 Inst.__index = function(t, k)

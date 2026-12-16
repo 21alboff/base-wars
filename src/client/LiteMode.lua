@@ -2,7 +2,8 @@
 -- Режим «Лёгкая графика» для слабых телефонов. Всё меняется только у этого игрока, на бой и на других не влияет:
 -- меньше бойцов полной моделью (дальние становятся простыми фигурками), короче дальность анимаций,
 -- меньше обломков и искр, без теней, без мелкой травы и падающих листьев.
--- На телефоне и планшете включается сам; кнопка «Графика» в правом верхнем углу переключает режим.
+-- На телефоне и планшете включается сам; кнопка «Графика» у правого края экрана (на компьютере ещё клавиша L)
+-- переключает режим.
 --
 -- Другие скрипты читают LiteMode.get("DetailUnits") и подписываются на LiteMode.Changed.
 
@@ -133,7 +134,8 @@ local button = nil
 
 local function refreshButton()
 	if button then
-		button.Text = on and "Графика: лёгкая" or "Графика: полная"
+		local key = UserInputService.KeyboardEnabled and " (L)" or ""
+		button.Text = (on and "Графика: лёгкая" or "Графика: полная") .. key
 		button.BackgroundColor3 = on and Color3.fromRGB(46, 110, 64) or Color3.fromRGB(40, 44, 56)
 	end
 end
@@ -158,9 +160,11 @@ local function makeButton()
 	gui.DisplayOrder = 5
 	local b = Instance.new("TextButton")
 	b.Name = "Toggle"
-	b.AnchorPoint = Vector2.new(1, 0)
-	b.Position = UDim2.new(1, -8, 0, 48)
-	b.Size = UDim2.fromOffset(150, 30)
+	-- справа посередине высоты: верхний правый угол занят списком игроков Roblox, а он перехватывает нажатия
+	b.AnchorPoint = Vector2.new(1, 0.5)
+	b.Position = UDim2.new(1, -8, 0.4, 0)
+	b.Size = UDim2.fromOffset(170, 30)
+	b.ZIndex = 10
 	b.Font = Enum.Font.GothamBold
 	b.TextSize = 14
 	b.TextColor3 = Color3.new(1, 1, 1)
@@ -172,6 +176,12 @@ local function makeButton()
 	b.Parent = gui
 	b.Activated:Connect(function()
 		LiteMode.set(not on)
+	end)
+	-- на компьютере то же самое делает клавиша L
+	UserInputService.InputBegan:Connect(function(input, processed)
+		if not processed and input.KeyCode == Enum.KeyCode.L then
+			LiteMode.set(not on)
+		end
 	end)
 	button = b
 	refreshButton()

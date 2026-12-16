@@ -705,6 +705,12 @@ if SCENARIO == "fx" then
 	local liteHidden = hiddenCount()
 	LiteMode.set(false)
 	Config.Graphics.Lite.DetailUnits = liteLimit
+	-- клавиша L переключает режим туда и обратно
+	local uis = game:GetService("UserInputService")
+	uis.InputBegan:__fire({ KeyCode = Enum.KeyCode.L }, false)
+	assert(LiteMode.isOn(), "клавиша L не включила лёгкий режим")
+	uis.InputBegan:__fire({ KeyCode = Enum.KeyCode.L }, false)
+	assert(not LiteMode.isOn(), "клавиша L не выключила лёгкий режим")
 	step(10)
 	print(string.format("-- дальние бойцы: камера далеко — фигурок %d, спрятано моделей %d; рядом — фигурок %d, спрятано %d; лёгкий режим (3 полных) — спрятано %d",
 		farProxies, farHidden, nearProxies, nearHidden, liteHidden))
