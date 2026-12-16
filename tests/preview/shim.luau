@@ -90,6 +90,19 @@ function C:PointToObjectSpace(v) return self:Inverse() * v end
 function C:PointToWorldSpace(v) return self * v end
 function C:VectorToWorldSpace(v) return mvec(self.r, v) end
 function C:Lerp(o, t) return mk(self.p:Lerp(o.p, t), self.r) end
+-- typeof как в Roblox для своих векторов и CFrame, остальное как type
+do
+	local rawTypeof = typeof or type
+	typeof = function(v)
+		local mt = type(v) == "table" and getmetatable(v)
+		if mt == V then
+			return "Vector3"
+		elseif mt == C then
+			return "CFrame"
+		end
+		return rawTypeof(v)
+	end
+end
 CFrame = {}
 CFrame.identity = mk(V.new(0, 0, 0), ID)
 function CFrame.new(a, b, c, r00, r01, r02, r10, r11, r12, r20, r21, r22)
@@ -341,6 +354,9 @@ __FIRED = {} -- всё, что сервер отправил клиентам: {
 function Inst:FireClient(player, data) table.insert(__FIRED, { remote = self.Name, player = player, data = data }) end
 function Inst:FireAllClients(data) table.insert(__FIRED, { remote = self.Name, data = data }) end
 function Inst:GetPlayers() return table.clone(rawget(self, "__players") or {}) end
+function Inst:GetServerTimeNow() return os.clock() end
+function Inst:MoveTo(p) rawset(self, "__moveTo", p) end
+function Inst:TakeDamage(n) self.Health = math.max(0, (self.Health or 0) - n) end
 function Inst:AddItem() end
 function Inst:Play() end
 -- Опора модели (Model:GetPivot/PivotTo), масштаб (ScaleTo) и копия (Clone): нужны HD-моделям

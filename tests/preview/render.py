@@ -26,6 +26,9 @@ MODULES = {
     "Heroes": "src/server/Heroes/init.lua",
     "Creeps": "src/server/Heroes/Creeps.lua",
     "Rewards": "src/shared/Rewards.lua",
+    "HeroLevels": "src/shared/HeroLevels.lua",
+    "Skills": "src/server/Heroes/Skills.lua",
+    "HeroUpgrades": "src/shared/HeroUpgrades.lua",
 }
 if os.path.exists(os.path.join(ROOT, "tests/preview/hdreal.luau")):
     MODULES["HDReal"] = "tests/preview/hdreal.luau"

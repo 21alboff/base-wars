@@ -1,0 +1,999 @@
+-- ModuleScript "Skills" -> ServerScriptService.Server.Heroes
+-- Навыки классов героя в «Главнокомандующем»: бьют только существ из кэмпов (по чужому герою не действуют).
+-- Настройки лежат в Config.HeroClasses, уровень и ранги считает Shared.HeroLevels.
+-- Урон навыков считается в «ударах меча» героя, поэтому растёт вместе с уровнем и мечом.
+--
+-- У героя две активные способности (Q, W) и пассивная (E). Карточки усилений на уровнях — Config.HeroUpgrades.
+-- Состояние для интерфейса уходит атрибутами игрока:
+--   HeroClass       — класс ("mage" / "rogue" / "necro")
+--   Skill_Q/W/E     — выбранный вариант ("A" / "B" / "C"), nil — ещё не выбран
+--   CD_Q/W          — до какого времени сервера (workspace:GetServerTimeNow) копится следующий заряд
+--   Stock_Q         — сколько зарядов готово, если карточка «Второй заряд» дала их больше одного
+--   Upgrades        — взятые карточки "id,id", Cards — предложенные сейчас на выбор
+--   HasteUntil      — до какого времени сервера герой бежит быстрее (карточка «Охота»)
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Debris = game:GetService("Debris")
+local TweenService = game:GetService("TweenService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local Levels = require(Shared:WaitForChild("HeroLevels")).new(Config)
+local Upgrades = require(Shared:WaitForChild("HeroUpgrades")).new(Config)
+local Creeps = require(script.Parent.Creeps)
+
+local HC = Config.HeroClasses
+local Skills = {}
+
+local deps = nil -- { broadcastHit, notify, swordHit, groundY, heal }
+local state = {} -- [Player] = { ... }
+local summons = {} -- [Model] = { owner, hum, root, untilT, nextHit, hits }
+local GC = Config.Goblin
+local recentDeaths = {} -- { pos, time } — для «Армии павших»
+local fxFolder = Instance.new("Folder")
+fxFolder.Name = "SkillFx"
+fxFolder.Parent = workspace
+
+function Skills.init(d)
+	deps = d
+end
+
+local function now()
+	return os.clock()
+end
+
+local function stOf(player)
+	local s = state[player]
+	if not s then
+		s = { cd = {}, stock = {}, casts = 0, poisonCharges = 0, poisons = {}, swordHits = 0, seen = {}, itemNext = {} }
+		state[player] = s
+	end
+	return s
+end
+
+local function classOf(player)
+	local c = player:GetAttribute("HeroClass")
+	return HC[c] and c or "mage"
+end
+
+local function levelOf(player)
+	return player:GetAttribute("HeroLevel") or 1
+end
+
+local function variantOf(player, slot)
+	return player:GetAttribute("Skill_" .. slot)
+end
+
+-- Взятые карточки усилений вместе
+local function ups(player)
+	return Upgrades.totals(Upgrades.split(player:GetAttribute("Upgrades")))
+end
+
+-- Предметы героя из лавки гоблина
+local function itemsOf(player)
+	local list = {}
+	for _, it in ipairs(GC.items) do
+		if not it.stack and player:GetAttribute("Item_" .. it.id) then
+			table.insert(list, it)
+		end
+	end
+	return list
+end
+
+-- Настройки навыка игрока и ранг (0 — закрыт или не выбран вариант)
+local function skillOf(player, slot)
+	local v = variantOf(player, slot)
+	if not v then
+		return nil, 0
+	end
+	local rank = Levels.rank(slot, levelOf(player))
+	return Levels.skill(classOf(player), slot, v), rank, v
+end
+
+local function charParts(player)
+	local character = player.Character
+	local hum = character and character:FindFirstChildOfClass("Humanoid")
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if hum and root and hum.Health > 0 then
+		return character, hum, root
+	end
+	return nil
+end
+
+local function flat(v)
+	return Vector3.new(v.X, 0, v.Z)
+end
+
+------------------------------------------------------------------
+-- Эффекты: простые светящиеся детали, которые тают сами
+------------------------------------------------------------------
+local function fxPart(size, cf, color, life, shape, fadeTo)
+	local p = Instance.new("Part")
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.CastShadow = false
+	p.Material = Enum.Material.Neon
+	p.Color = color
+	p.Transparency = 0.35
+	if shape then
+		p.Shape = shape
+	end
+	p.Size = size
+	p.CFrame = cf
+	p.Parent = fxFolder
+	TweenService:Create(p, TweenInfo.new(life), { Transparency = fadeTo or 1 }):Play()
+	Debris:AddItem(p, life)
+	return p
+end
+
+local function ringFx(center, radius, color, life)
+	local y = deps.groundY(center.X, center.Z) + 0.2
+	return fxPart(Vector3.new(0.3, radius * 2, radius * 2), CFrame.new(center.X, y, center.Z) * CFrame.Angles(0, 0, math.rad(90)),
+		color, life or 0.6, Enum.PartType.Cylinder)
+end
+
+local function boltFx(from, to, color, life)
+	local d = to - from
+	if d.Magnitude < 0.1 then
+		return
+	end
+	fxPart(Vector3.new(0.5, 0.5, d.Magnitude), CFrame.lookAt(from + d / 2, to), color, life or 0.3)
+end
+
+local function classColor(player)
+	local c = HC[classOf(player)].color
+	return Color3.fromRGB(c[1], c[2], c[3])
+end
+
+------------------------------------------------------------------
+-- Урон навыками
+------------------------------------------------------------------
+-- Модификаторы урона героя по существу: пассивы и метки. Работают и для меча, и для навыков.
+function Skills.modifyOutgoing(player, model, amount, fromPos)
+	local c = Creeps.get(model)
+	if not c then
+		return amount
+	end
+	local cls = classOf(player)
+	local s = stOf(player)
+	local e, eRank = skillOf(player, "E")
+	if cls == "rogue" and e and eRank > 0 then
+		if variantOf(player, "E") == "A" then
+			-- удар в спину: герой позади существа
+			local look = flat(c.root.CFrame.LookVector)
+			local toHero = flat(fromPos - c.root.Position)
+			if look.Magnitude > 0 and toHero.Magnitude > 0 and look.Unit:Dot(toHero.Unit) < -0.3 then
+				amount *= e.mult
+			end
+		elseif math.random() < e.chance then
+			amount *= e.mult
+		end
+	end
+	if cls == "necro" and e and eRank > 0 and variantOf(player, "E") == "A" then
+		local _, _, root = charParts(player)
+		if root and flat(c.root.Position - root.Position).Magnitude <= e.radius then
+			amount *= e.mult
+		end
+	end
+	if s.mark == model and now() < (s.markUntil or 0) then
+		amount *= HC.rogue.W.C.mult
+	end
+	-- Кинжал теней: первый удар по новому врагу двойной
+	if not s.seen[model] then
+		s.seen[model] = true
+		for _, it in ipairs(itemsOf(player)) do
+			if it.firstHit then
+				amount *= it.firstHit.mult
+			end
+		end
+	end
+	return amount
+end
+
+local hitCreep -- ниже
+
+-- После удара мечом: яд, лечение от метки, Чародейский клинок
+function Skills.afterSwordHit(player, model, dealt)
+	local s = stOf(player)
+	local e = skillOf(player, "E")
+	if classOf(player) == "mage" and variantOf(player, "E") == "C" and e then
+		s.swordHits += 1
+		local c = Creeps.get(model)
+		if c and s.swordHits % e.every == 0 then
+			ringFx(c.root.Position, e.radius, Color3.fromRGB(150, 160, 255), 0.35)
+			for _, m in ipairs(Creeps.inRadius(c.root.Position, e.radius)) do
+				hitCreep(player, m, e.hits, c.root.Position, nil)
+			end
+		end
+	end
+	if s.poisonCharges > 0 then
+		s.poisonCharges -= 1
+		local w, rank = skillOf(player, "W")
+		if w and w.poisonHits then
+			table.insert(s.poisons, {
+				model = model,
+				dps = Levels.byRank(w.poisonHits, rank) * deps.swordHit(player) * (player:GetAttribute("SkillPower") or 1) * (1 + (ups(player).power.W or 0)),
+				untilT = now() + w.poisonTime,
+			})
+		end
+	end
+	if s.mark == model and now() < (s.markUntil or 0) then
+		deps.heal(player, dealt * HC.rogue.W.C.heal)
+	end
+end
+
+-- Урон навыком по одному существу: сила класса, предметы, карточка «Мощь», резонанс, пассивы.
+-- slot — какая способность бьёт ("Q"/"W"), nil — предмет или пассивка. Возвращает нанесённый урон.
+function hitCreep(player, model, hits, fromPos, knock, mult, slot)
+	local cls = classOf(player)
+	local s = stOf(player)
+	slot = slot or s.slotNow
+	local amount = hits * deps.swordHit(player) * (mult or 1) * (player:GetAttribute("SkillPower") or 1)
+	if HC[cls].skillMult then
+		amount *= HC[cls].skillMult
+	end
+	if slot then
+		local extra = 0
+		if slot == "W" then
+			for _, it in ipairs(itemsOf(player)) do
+				extra += it.powerW or 0 -- Корона затмения
+			end
+		end
+		amount *= 1 + (ups(player).power[slot] or 0) + extra
+		if s.slotNow == slot then
+			amount *= s.resonance or 1
+		end
+	end
+	amount = Skills.modifyOutgoing(player, model, amount, fromPos)
+	local c = Creeps.get(model)
+	if not c then
+		return 0
+	end
+	local dir = flat(c.root.Position - fromPos)
+	dir = dir.Magnitude > 0.01 and dir.Unit or Vector3.xAxis
+	local dealt = Creeps.damage(model, amount, player, dir, knock or "weak", false, { skill = true, noKnock = knock == nil })
+	if dealt > 0 then
+		deps.broadcastHit(player, model, c.root.Position, math.floor(dealt + 0.5), "skill")
+		-- Отток: попадание способностью сокращает перезарядку другой (раз за применение)
+		local e, eRank = skillOf(player, "E")
+		if cls == "mage" and e and eRank > 0 and variantOf(player, "E") == "A" and slot and s.refundCast ~= s.casts then
+			s.refundCast = s.casts
+			local other = slot == "Q" and "W" or "Q"
+			if s.cd[other] and s.cd[other] > now() then
+				s.cd[other] -= e.refund
+				player:SetAttribute("CD_" .. other, workspace:GetServerTimeNow() + math.max(0, s.cd[other] - now()))
+			end
+		end
+	end
+	return dealt
+end
+
+-- Резонанс мага: каждый третий навык сильнее
+local function castMult(player)
+	local s = stOf(player)
+	local e, eRank = skillOf(player, "E")
+	if classOf(player) == "mage" and e and eRank > 0 and variantOf(player, "E") == "B" and s.casts % e.every == 0 then
+		return e.mult
+	end
+	return 1
+end
+
+-- Существа на отрезке от from в направлении dir длиной len и шириной width
+local function inLine(from, dir, len, width)
+	local list = {}
+	for _, model in ipairs(Creeps.inRadius(from + dir * (len / 2), len / 2 + width)) do
+		local c = Creeps.get(model)
+		local d = flat(c.root.Position - from)
+		local along = d:Dot(dir)
+		local side = (d - dir * along).Magnitude
+		if along >= -1 and along <= len + 1 and side <= width / 2 + 1.5 then
+			table.insert(list, model)
+		end
+	end
+	return list
+end
+
+------------------------------------------------------------------
+-- Скелеты Повелителя мёртвых
+------------------------------------------------------------------
+local function countSummons(owner)
+	local n = 0
+	for _, sm in pairs(summons) do
+		if sm.owner == owner then
+			n += 1
+		end
+	end
+	return n
+end
+
+local function spawnSkeleton(owner, position, duration, hits)
+	local u = ups(owner)
+	if countSummons(owner) >= (u.maxSkeletons or HC.maxSkeletons) then
+		return -- у одного героя не больше 6 призванных (с «Ордой» 9)
+	end
+	hits *= 1 + (u.power.W or 0)
+	for _, it in ipairs(itemsOf(owner)) do
+		if it.skeletonTime then
+			duration *= it.skeletonTime -- Корона костяного короля
+		end
+	end
+	local model = Instance.new("Model")
+	model.Name = "Skeleton"
+	local bone = Color3.fromRGB(225, 220, 200)
+	local y = deps.groundY(position.X, position.Z)
+	local root = Instance.new("Part")
+	root.Name = "HumanoidRootPart"
+	root.Size = Vector3.new(1.4, 2, 1)
+	root.CFrame = CFrame.new(position.X, y + 3, position.Z)
+	root.Color = bone
+	root.Material = Enum.Material.SmoothPlastic
+	root.Parent = model
+	local function add(name, size, offset)
+		local p = Instance.new("Part")
+		p.Name = name
+		p.Size = size
+		p.CFrame = root.CFrame * offset
+		p.Color = bone
+		p.Material = Enum.Material.SmoothPlastic
+		p.CanCollide = false
+		p.Massless = true
+		p.Parent = model
+		local w = Instance.new("WeldConstraint")
+		w.Part0 = root
+		w.Part1 = p
+		w.Parent = p
+	end
+	add("Head", Vector3.new(1, 1, 1), CFrame.new(0, 1.5, 0))
+	add("LegL", Vector3.new(0.4, 1.8, 0.4), CFrame.new(-0.35, -1.9, 0))
+	add("LegR", Vector3.new(0.4, 1.8, 0.4), CFrame.new(0.35, -1.9, 0))
+	add("Blade", Vector3.new(0.2, 0.2, 2.2), CFrame.new(0.9, 0, -1))
+	local hum = Instance.new("Humanoid")
+	hum.HipHeight = 2
+	hum.MaxHealth = HC.necro.W.A.hp
+	hum.Health = HC.necro.W.A.hp
+	hum.WalkSpeed = 18
+	hum.DisplayName = "Скелет"
+	hum.Parent = model
+	model.PrimaryPart = root
+	model:SetAttribute("Summon", true)
+	model.Parent = fxFolder
+	root:SetNetworkOwner(nil)
+	summons[model] = { owner = owner, hum = hum, root = root, untilT = now() + duration, nextHit = 0, hits = hits }
+	hum.Died:Connect(function()
+		summons[model] = nil
+		Debris:AddItem(model, 0.5)
+		-- Взрывные кости: скелет при гибели бьёт мобов рядом
+		local boom = ups(owner).boom
+		if boom and owner.Parent then
+			ringFx(root.Position, 6, Color3.fromRGB(225, 220, 200), 0.4)
+			for _, m in ipairs(Creeps.inRadius(root.Position, 6)) do
+				hitCreep(owner, m, boom, root.Position, "weak", 1, "W")
+			end
+		end
+	end)
+	ringFx(root.Position, 2.5, Color3.fromRGB(190, 110, 200), 0.5)
+end
+
+------------------------------------------------------------------
+-- Сами навыки. aim — точка, куда целится игрок (мышь или взгляд).
+------------------------------------------------------------------
+local Cast = {}
+
+Cast.mage = {
+	Q = function(player, sk, rank, v, root, aim)
+		if v == "A" then
+			local look = flat(root.CFrame.LookVector).Unit
+			local from = root.Position
+			local to = from + look * sk.distance
+			local y = deps.groundY(to.X, to.Z) + 3
+			ringFx(from, 3, classColor(player), 0.4)
+			player.Character:PivotTo(CFrame.lookAt(Vector3.new(to.X, y, to.Z), Vector3.new(to.X, y, to.Z) + look))
+			ringFx(to, 3, classColor(player), 0.4)
+		else
+			local s = stOf(player)
+			s.shield = Levels.byRank(sk.shieldHits, rank) * deps.swordHit(player) * (HC.mage.skillMult or 1)
+			s.shieldUntil = now() + sk.duration
+			local bubble = fxPart(Vector3.new(7, 7, 7), root.CFrame, Color3.fromRGB(140, 170, 255), sk.duration, Enum.PartType.Ball, 1)
+			local weld = Instance.new("WeldConstraint")
+			bubble.Anchored = false
+			bubble.Massless = true
+			weld.Part0 = root
+			weld.Part1 = bubble
+			weld.Parent = bubble
+		end
+		return true
+	end,
+	W = function(player, sk, rank, v, root, aim)
+		local mult = 1
+		local u = ups(player)
+		if v == "C" then
+			-- Мистическое затмение: шары сами бьют ближайших мобов
+			local s = stOf(player)
+			local orbs = u.orbs or sk.orbs
+			s.eclipse = { untilT = now() + sk.duration, orbs = {}, hits = Levels.byRank(sk.hits, rank), radius = u.radius or sk.radius, sk = sk }
+			for i = 1, orbs do
+				s.eclipse.orbs[i] = now() + (i - 1) * sk.every
+			end
+			ringFx(root.Position, s.eclipse.radius, Color3.fromRGB(120, 140, 255), 1)
+			return true
+		end
+		local hits = Levels.byRank(sk.hits, rank)
+		if v == "A" then
+			local d = flat(aim - root.Position)
+			if d.Magnitude > sk.range then
+				d = d.Unit * sk.range
+			end
+			local center = root.Position + d
+			ringFx(center, sk.radius, Color3.fromRGB(150, 120, 255), 0.7)
+			for _, model in ipairs(Creeps.inRadius(center, sk.radius)) do
+				if hitCreep(player, model, hits, center, nil, mult) > 0 then
+					Creeps.slow(model, 1 - sk.slow, sk.slowTime * (u.slowTime or 1))
+				end
+			end
+		else
+			local dir = flat(aim - root.Position)
+			dir = dir.Magnitude > 0.1 and dir.Unit or flat(root.CFrame.LookVector).Unit
+			boltFx(root.Position, root.Position + dir * sk.length, Color3.fromRGB(170, 200, 255), 0.4)
+			for _, model in ipairs(inLine(root.Position, dir, sk.length, sk.width)) do
+				hitCreep(player, model, hits, root.Position, "weak", mult)
+			end
+		end
+		return true
+	end,
+}
+
+Cast.rogue = {
+	Q = function(player, sk, rank, v, root, aim)
+		if v == "A" then
+			local look = flat(root.CFrame.LookVector).Unit
+			local from = root.Position
+			local victims = inLine(from, look, sk.distance, sk.width)
+			local to = from + look * sk.distance
+			local y = deps.groundY(to.X, to.Z) + 3
+			boltFx(from, Vector3.new(to.X, y, to.Z), Color3.fromRGB(140, 240, 140), 0.25)
+			player.Character:PivotTo(CFrame.lookAt(Vector3.new(to.X, y, to.Z), Vector3.new(to.X, y, to.Z) + look))
+			stOf(player).dashKillWindow = now() + 1
+			for _, model in ipairs(victims) do
+				hitCreep(player, model, Levels.byRank(sk.hits, rank), from, "medium")
+			end
+		else
+			local s = stOf(player)
+			s.smoke = { pos = root.Position, untilT = now() + sk.duration, radius = sk.radius, miss = sk.miss }
+			local cloud = fxPart(Vector3.new(sk.radius * 2, sk.radius, sk.radius * 2), CFrame.new(root.Position),
+				Color3.fromRGB(90, 90, 100), sk.duration, Enum.PartType.Ball, 1)
+			cloud.Material = Enum.Material.SmoothPlastic
+			cloud.Transparency = 0.3
+		end
+		return true
+	end,
+	W = function(player, sk, rank, v, root, aim)
+		if v == "C" then
+			return Cast.rogue.mark(player, sk, rank, v, root, aim)
+		end
+		if v == "A" then
+			stOf(player).poisonCharges = ups(player).poisonCharges or sk.charges
+			deps.notify(player, root.Position + Vector3.new(0, 3, 0), "клинок отравлен")
+		else
+			local look = flat(root.CFrame.LookVector).Unit
+			fxPart(Vector3.new(sk.range * 1.6, 0.3, sk.range), root.CFrame * CFrame.new(0, -2.5, -sk.range / 2),
+				Color3.fromRGB(140, 240, 140), 0.3)
+			for _, model in ipairs(Creeps.inRadius(root.Position, sk.range)) do
+				local c = Creeps.get(model)
+				local d = flat(c.root.Position - root.Position)
+				if d.Magnitude < 2 or look:Dot(d.Unit) > 0.4 then
+					if hitCreep(player, model, Levels.byRank(sk.hits, rank), root.Position, "strong") > 0 then
+						Creeps.stun(model, Levels.byRank(sk.stun, rank))
+					end
+				end
+			end
+		end
+		return true
+	end,
+	mark = function(player, sk, rank, v, root, aim)
+		local best, bestHp = nil, -1
+		for _, model in ipairs(Creeps.inRadius(root.Position, sk.radius)) do
+			local c = Creeps.get(model)
+			if c.hum.Health > bestHp then
+				best, bestHp = model, c.hum.Health
+			end
+		end
+		if not best then
+			return false
+		end
+		local s = stOf(player)
+		local u = ups(player)
+		s.mark = best
+		s.markUntil = now() + (u.markTime or sk.duration)
+		if u.markSpeed then
+			player:SetAttribute("HasteMult", 1 + u.markSpeed)
+			player:SetAttribute("HasteUntil", workspace:GetServerTimeNow() + (u.markTime or sk.duration)) -- Охота
+		end
+		deps.broadcastHit(player, best, Creeps.get(best).root.Position, 0, "mark")
+		return true
+	end,
+}
+
+Cast.necro = {
+	Q = function(player, sk, rank, v, root, aim)
+		if v == "A" then
+			-- Костяная стена
+			local look = flat(root.CFrame.LookVector).Unit
+			local center = root.Position + look * 6
+			local y = deps.groundY(center.X, center.Z)
+			local wall = Instance.new("Part")
+			wall.Name = "BoneWall"
+			wall.Anchored = true
+			wall.Size = Vector3.new(sk.length * (ups(player).wallMult or 1), 6, 1.6)
+			wall.CFrame = CFrame.lookAt(Vector3.new(center.X, y + 3, center.Z), Vector3.new(center.X, y + 3, center.Z) + look)
+			wall.Color = Color3.fromRGB(225, 220, 200)
+			wall.Material = Enum.Material.Slate
+			wall.Parent = fxFolder
+			Debris:AddItem(wall, sk.duration)
+		else
+			-- Хватка мёртвых
+			ringFx(root.Position, sk.radius, Color3.fromRGB(120, 200, 120), 0.8)
+			for _, model in ipairs(Creeps.inRadius(root.Position, sk.radius)) do
+				Creeps.stun(model, Levels.byRank(sk.root, rank))
+			end
+		end
+		return true
+	end,
+	W = function(player, sk, rank, v, root, aim)
+		if v == "A" then
+			local n = Levels.byRank(sk.count, rank)
+			for i = 1, n do
+				local a = (i / n) * math.pi * 2
+				spawnSkeleton(player, root.Position + Vector3.new(math.cos(a) * 3, 0, math.sin(a) * 3), sk.duration, sk.hits)
+			end
+		elseif v == "B" then
+			local best, bestD = nil, math.huge
+			for _, model in ipairs(Creeps.inRadius(root.Position, sk.range)) do
+				local d = (Creeps.get(model).root.Position - root.Position).Magnitude
+				if d < bestD then
+					best, bestD = model, d
+				end
+			end
+			if not best then
+				return false
+			end
+			stOf(player).tether = { model = best, untilT = now() + sk.duration, next = now(), perTick = Levels.byRank(sk.hitsPerSec, rank) * 0.5 }
+		else
+			-- Армия павших: встают те, кто погиб рядом за последние 10 с, и те, кто погибнет в ближайшие 10 с
+			local s = stOf(player)
+			s.army = { untilT = now() + sk.window, raised = 0, sk = sk, center = root.Position }
+			ringFx(root.Position, sk.radius, Color3.fromRGB(190, 110, 200), 1)
+			for _, d in ipairs(recentDeaths) do
+				if now() - d.time <= sk.window and flat(d.pos - root.Position).Magnitude <= sk.radius and s.army.raised < sk.max then
+					s.army.raised += 1
+					spawnSkeleton(player, d.pos, sk.duration, HC.necro.W.A.hits)
+				end
+			end
+		end
+		return true
+	end,
+}
+
+------------------------------------------------------------------
+-- Вход: выбор варианта и применение навыка
+------------------------------------------------------------------
+-- Новый уровень: если способность не ждёт выбора, а карточек положено больше, чем взято, — предложить три.
+-- Карточки висят, пока герой не возьмёт одну; бой при этом не останавливается.
+function Skills.offerCards(player)
+	if player:GetAttribute("Cards") then
+		return
+	end
+	local taken = Upgrades.split(player:GetAttribute("Upgrades"))
+	if #taken >= Upgrades.earned(levelOf(player)) then
+		return
+	end
+	local skills = { Q = variantOf(player, "Q"), W = variantOf(player, "W"), E = variantOf(player, "E") }
+	local offer = Upgrades.offer(classOf(player), taken, skills)
+	if #offer > 0 then
+		player:SetAttribute("Cards", table.concat(offer, ","))
+	end
+end
+
+function Skills.pickCard(player, id)
+	local offered = Upgrades.split(player:GetAttribute("Cards"))
+	if type(id) ~= "string" or not table.find(offered, id) then
+		return false
+	end
+	local taken = Upgrades.split(player:GetAttribute("Upgrades"))
+	table.insert(taken, id)
+	player:SetAttribute("Upgrades", table.concat(taken, ","))
+	player:SetAttribute("Cards", nil)
+	local card = Upgrades.card(id)
+	if card.charges and card.slot then
+		local s = stOf(player)
+		s.stock[card.slot] = (s.stock[card.slot] or 1) + (card.charges - 1) -- новый заряд сразу готов
+		player:SetAttribute("Stock_" .. card.slot, s.stock[card.slot])
+	end
+	Skills.offerCards(player) -- если положена ещё одна (например, взял уровень через два)
+	return true
+end
+
+function Skills.pick(player, slot, variant)
+	if slot ~= "Q" and slot ~= "W" and slot ~= "E" then
+		return
+	end
+	local cls = HC[classOf(player)]
+	if type(variant) ~= "string" or not cls[slot][variant] then
+		return
+	end
+	if player:GetAttribute("Skill_" .. slot) then
+		return -- вариант выбирается один раз до конца матча
+	end
+	if Levels.rank(slot, levelOf(player)) <= 0 then
+		return
+	end
+	player:SetAttribute("Skill_" .. slot, variant)
+	Skills.offerCards(player)
+end
+
+-- Заряды способности: копятся по одному за перезарядку, до максимума (обычно 1, «Второй заряд» — 2)
+local function maxCharges(player, slot)
+	return ups(player).charges[slot] or 1
+end
+
+local function refill(player, slot)
+	local s = stOf(player)
+	local maxC = maxCharges(player, slot)
+	local stock = s.stock[slot] or maxC
+	while stock < maxC and now() >= (s.cd[slot] or 0) do
+		stock += 1
+		if stock < maxC then
+			s.cd[slot] = (s.cd[slot] or now()) + (s.cdLen and s.cdLen[slot] or 0)
+			player:SetAttribute("CD_" .. slot, workspace:GetServerTimeNow() + math.max(0, s.cd[slot] - now()))
+		end
+	end
+	s.stock[slot] = stock
+	if maxC > 1 then
+		player:SetAttribute("Stock_" .. slot, stock)
+	end
+	return stock
+end
+
+function Skills.use(player, slot, aim)
+	if slot ~= "Q" and slot ~= "W" then
+		return
+	end
+	local rank = Levels.rank(slot, levelOf(player))
+	if rank <= 0 then
+		return
+	end
+	if not player:GetAttribute("Skill_" .. slot) then
+		player:SetAttribute("Skill_" .. slot, "A") -- не выбрал — первый вариант
+		Skills.offerCards(player)
+	end
+	local character, _, root = charParts(player)
+	if not character then
+		return
+	end
+	local s = stOf(player)
+	if refill(player, slot) <= 0 then
+		return
+	end
+	local cls = classOf(player)
+	local sk, _, v = skillOf(player, slot)
+	if not sk or not Cast[cls][slot] then
+		return
+	end
+	if typeof(aim) ~= "Vector3" or (aim - root.Position).Magnitude > 200 then
+		aim = root.Position + root.CFrame.LookVector * 20
+	end
+	s.casts += 1
+	s.slotNow = slot
+	s.resonance = castMult(player)
+	local ok = Cast[cls][slot](player, sk, rank, v, root, aim)
+	s.slotNow = nil
+	s.resonance = nil
+	if ok then
+		for _, it in ipairs(itemsOf(player)) do
+			if it.castHaste then
+				player:SetAttribute("HasteMult", 1 + it.castHaste.mult)
+				player:SetAttribute("HasteUntil", workspace:GetServerTimeNow() + it.castHaste.time)
+			end
+		end
+		local cd = (Levels.byRank(sk.cooldown, rank) or 5) * (player:GetAttribute("CdMult") or 1) * (1 - (ups(player).cd[slot] or 0))
+		s.cdLen = s.cdLen or {}
+		s.cdLen[slot] = cd
+		local maxC = maxCharges(player, slot)
+		if s.stock[slot] >= maxC then
+			s.cd[slot] = now() + cd -- копить следующий заряд начинаем только с полного запаса
+		end
+		s.stock[slot] -= 1
+		if maxC > 1 then
+			player:SetAttribute("Stock_" .. slot, s.stock[slot])
+		end
+		player:SetAttribute("CD_" .. slot, workspace:GetServerTimeNow() + math.max(0, s.cd[slot] - now()))
+	else
+		s.casts -= 1
+	end
+end
+
+-- Щит мага поглощает урон. Возвращает, сколько урона осталось.
+function Skills.absorb(player, amount)
+	local s = state[player]
+	if not s or not s.shield or now() > (s.shieldUntil or 0) then
+		return amount
+	end
+	local take = math.min(s.shield, amount)
+	s.shield -= take
+	return amount - take
+end
+
+-- Неупокоенный: смертельный удар оставляет живым. Возвращает true, если спас.
+function Skills.preventDeath(player)
+	if classOf(player) ~= "necro" or variantOf(player, "E") ~= "B" or Levels.rank("E", levelOf(player)) <= 0 then
+		return false
+	end
+	local s = stOf(player)
+	if now() < (s.undyingReady or 0) then
+		return false
+	end
+	local e = HC.necro.E.B
+	s.undyingReady = now() + e.cooldown
+	s.invulnUntil = now() + e.invuln
+	return true
+end
+
+function Skills.invulnerable(player)
+	local s = state[player]
+	return s ~= nil and now() < (s.invulnUntil or 0)
+end
+
+-- Дымовая шашка: шанс промаха существа по герою
+function Skills.missChance(player)
+	local s = state[player]
+	if not s or not s.smoke or now() > s.smoke.untilT then
+		return 0
+	end
+	local _, _, root = charParts(player)
+	if root and flat(root.Position - s.smoke.pos).Magnitude <= s.smoke.radius then
+		return s.smoke.miss
+	end
+	return 0
+end
+
+-- Существо убито: сброс рывка, прыжок метки, «Армия павших»
+function Skills.onCreepKilled(killer, model, position)
+	table.insert(recentDeaths, { pos = position, time = now() })
+	while #recentDeaths > 30 do
+		table.remove(recentDeaths, 1)
+	end
+	if typeof(killer) == "Instance" and killer:IsA("Player") then
+		local s = stOf(killer)
+		local maskReset = false
+		for _, it in ipairs(itemsOf(killer)) do
+			maskReset = maskReset or it.killResetQ == true -- Маска охотника
+		end
+		if maskReset or (now() < (s.dashKillWindow or 0) and classOf(killer) == "rogue") then
+			s.cd.Q = 0
+			s.stock.Q = maxCharges(killer, "Q")
+			killer:SetAttribute("CD_Q", 0)
+			if s.stock.Q > 1 then
+				killer:SetAttribute("Stock_Q", s.stock.Q)
+			end
+		end
+	end
+	for player, s in pairs(state) do
+		if s.mark == model and now() < (s.markUntil or 0) then
+			-- метка перескакивает на ближайшее существо
+			local best, bestD = nil, math.huge
+			for _, m in ipairs(Creeps.inRadius(position, HC.rogue.W.C.radius)) do
+				local d = (Creeps.get(m).root.Position - position).Magnitude
+				if d < bestD then
+					best, bestD = m, d
+				end
+			end
+			s.mark = best
+			if best then
+				deps.broadcastHit(player, best, Creeps.get(best).root.Position, 0, "mark")
+			end
+		end
+		local army = s.army
+		if army and now() < army.untilT and army.raised < army.sk.max and flat(position - army.center).Magnitude <= army.sk.radius then
+			army.raised += 1
+			spawnSkeleton(player, position, army.sk.duration, HC.necro.W.A.hits)
+		end
+	end
+end
+
+-- Начало матча: всё с чистого листа
+function Skills.reset(player)
+	state[player] = nil
+	for _, slot in ipairs({ "Q", "W", "E" }) do
+		player:SetAttribute("Skill_" .. slot, nil)
+		player:SetAttribute("CD_" .. slot, nil)
+		player:SetAttribute("Stock_" .. slot, nil)
+	end
+	player:SetAttribute("Upgrades", nil)
+	player:SetAttribute("Cards", nil)
+	player:SetAttribute("HasteUntil", nil)
+	player:SetAttribute("HasteMult", nil)
+	for model, sm in pairs(summons) do
+		if sm.owner == player then
+			model:Destroy()
+			summons[model] = nil
+		end
+	end
+end
+
+Players.PlayerRemoving:Connect(function(player)
+	Skills.reset(player)
+end)
+
+------------------------------------------------------------------
+-- Каждые 0,1 с: яд, связь, шары затмения, скелеты
+------------------------------------------------------------------
+local acc = 0
+RunService.Heartbeat:Connect(function(dt)
+	acc += dt
+	if acc < 0.1 then
+		return
+	end
+	local step = acc
+	acc = 0
+	local t = now()
+	for player, s in pairs(state) do
+		if player.Parent then
+			-- заряды «Второго заряда» копятся и без нажатий: интерфейс видит их сразу
+			for _, slot in ipairs({ "Q", "W" }) do
+				if player:GetAttribute("Stock_" .. slot) then
+					refill(player, slot)
+				end
+			end
+			-- яд
+			for i = #s.poisons, 1, -1 do
+				local p = s.poisons[i]
+				if t > p.untilT or not Creeps.get(p.model) then
+					table.remove(s.poisons, i)
+				else
+					local c = Creeps.get(p.model)
+					Creeps.damage(p.model, p.dps * step, player, Vector3.xAxis, "weak", false, { skill = true, noKnock = true })
+					if math.random() < 0.15 then
+						deps.broadcastHit(player, p.model, c.root.Position, 0, "poison")
+					end
+				end
+			end
+			-- похищение жизни
+			local tether = s.tether
+			if tether then
+				local c = Creeps.get(tether.model)
+				local _, _, root = charParts(player)
+				if t > tether.untilT or not c or not root then
+					s.tether = nil
+				elseif t >= tether.next then
+					tether.next = t + 0.5
+					boltFx(root.Position, c.root.Position, Color3.fromRGB(200, 60, 90), 0.45)
+					local dealt = hitCreep(player, tether.model, tether.perTick, root.Position, nil, 1, "W")
+					deps.heal(player, dealt)
+				end
+			end
+			-- мистическое затмение
+			local ec = s.eclipse
+			if ec then
+				local _, _, root = charParts(player)
+				if t > ec.untilT or not root then
+					s.eclipse = nil
+				else
+					for i, ready in ipairs(ec.orbs) do
+						if t >= ready then
+							local best, bestD = nil, math.huge
+							for _, m in ipairs(Creeps.inRadius(root.Position, ec.radius)) do
+								local d = (Creeps.get(m).root.Position - root.Position).Magnitude
+								if d < bestD then
+									best, bestD = m, d
+								end
+							end
+							if best then
+								ec.orbs[i] = t + ec.sk.recharge
+								boltFx(root.Position + Vector3.new(0, 3, 0), Creeps.get(best).root.Position, Color3.fromRGB(150, 160, 255), 0.35)
+								hitCreep(player, best, ec.hits, root.Position, "weak", 1, "W")
+							end
+							break -- не больше одного выстрела за тик
+						end
+					end
+				end
+			end
+		end
+	end
+	-- предметы из лавки гоблина: разряд, волна, яд вокруг, скелет из фонаря.
+	-- Эффекты одного вида не складываются: работает сильнейший (молния заменяет искру).
+	for _, player in ipairs(Players:GetPlayers()) do
+		local _, _, root = charParts(player)
+		if root and player:GetAttribute("MatchSide") then
+			local best = {}
+			for _, it in ipairs(itemsOf(player)) do
+				for _, kind in ipairs({ "bolt", "pulse", "skeleton" }) do
+					local fx = it[kind]
+					if fx then
+						local key = kind == "pulse" and fx.poison and "poison" or kind
+						if not best[key] or (fx.hits or 0) > (best[key].fx.hits or 0) then
+							best[key] = { fx = fx, kind = kind }
+						end
+					end
+				end
+			end
+			local s = stOf(player)
+			for key, e in pairs(best) do
+				local fx = e.fx
+				if t >= (s.itemNext[key] or 0) then
+					if e.kind == "bolt" then
+						local target, bestD = nil, math.huge
+						for _, m in ipairs(Creeps.inRadius(root.Position, fx.radius)) do
+							local d = (Creeps.get(m).root.Position - root.Position).Magnitude
+							if d < bestD then
+								target, bestD = m, d
+							end
+						end
+						if target then
+							s.itemNext[key] = t + fx.every
+							boltFx(root.Position + Vector3.new(0, 4, 0), Creeps.get(target).root.Position, Color3.fromRGB(190, 210, 255), 0.3)
+							hitCreep(player, target, fx.hits, root.Position, "weak")
+						end
+					elseif e.kind == "pulse" then
+						local list = Creeps.inRadius(root.Position, fx.radius)
+						if #list > 0 then
+							s.itemNext[key] = t + fx.every
+							ringFx(root.Position, fx.radius, fx.poison and Color3.fromRGB(140, 230, 90) or classColor(player), 0.5)
+							local total = 0
+							for _, m in ipairs(list) do
+								total += hitCreep(player, m, fx.hits, root.Position, nil)
+							end
+							if fx.heal then
+								deps.heal(player, total * fx.heal)
+							end
+						end
+					elseif e.kind == "skeleton" then
+						if #Creeps.inRadius(root.Position, 20) > 0 then
+							s.itemNext[key] = t + fx.every
+							spawnSkeleton(player, root.Position + flat(root.CFrame.RightVector) * 3, fx.duration, HC.necro.W.A.hits)
+						end
+					end
+				end
+			end
+		end
+	end
+	-- скелеты: идут к ближайшему существу рядом с хозяином и бьют его
+	for model, sm in pairs(summons) do
+		if t > sm.untilT or not sm.owner.Parent or sm.hum.Health <= 0 then
+			summons[model] = nil
+			model:Destroy()
+		else
+			local best, bestD = nil, math.huge
+			for _, m in ipairs(Creeps.inRadius(sm.root.Position, 35)) do
+				local d = (Creeps.get(m).root.Position - sm.root.Position).Magnitude
+				if d < bestD then
+					best, bestD = m, d
+				end
+			end
+			if best then
+				local c = Creeps.get(best)
+				if bestD <= 4.5 then
+					sm.hum:MoveTo(sm.root.Position)
+					if t >= sm.nextHit then
+						sm.nextHit = t + 1
+						local dir = flat(c.root.Position - sm.root.Position)
+						dir = dir.Magnitude > 0.01 and dir.Unit or Vector3.xAxis
+						Creeps.damage(best, sm.hits * deps.swordHit(sm.owner), sm.owner, dir, "weak", false,
+							{ skill = true, taunt = model, noKnock = true })
+					end
+				else
+					sm.hum:MoveTo(c.root.Position)
+				end
+			else
+				local _, _, oroot = charParts(sm.owner)
+				if oroot and (oroot.Position - sm.root.Position).Magnitude > 8 then
+					sm.hum:MoveTo(oroot.Position)
+				end
+			end
+		end
+	end
+end)
+
+return Skills
