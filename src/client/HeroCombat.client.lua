@@ -87,8 +87,9 @@ local function findShoulder()
 	return shoulder
 end
 
-local function poseCFrame(forward, yaw)
-	return CFrame.Angles(0, math.rad(yaw), 0) * CFrame.Angles(math.rad(forward), 0, 0)
+-- roll — поворот руки вокруг её оси: +90 разворачивает клинок из «вверх» в «влево поперёк груди»
+local function poseCFrame(forward, yaw, roll)
+	return CFrame.Angles(0, math.rad(yaw), 0) * CFrame.Angles(math.rad(forward), 0, 0) * CFrame.Angles(0, math.rad(roll or 0), 0)
 end
 
 local function applyPose()
@@ -117,8 +118,8 @@ local function tweenPose(target, duration, style)
 	return poseTween
 end
 
-local function pose(forward, yaw, duration, style)
-	tweenPose(poseCFrame(forward, yaw), duration, style)
+local function pose(forward, yaw, duration, style, roll)
+	tweenPose(poseCFrame(forward, yaw, roll), duration, style)
 end
 
 local function restPose(duration)
@@ -399,7 +400,7 @@ local function setBlock(on)
 	if on then
 		charging = false
 		pressId += 1
-		pose(100, 70, 0.1) -- меч поперёк груди
+		pose(85, 35, 0.1, nil, 90) -- рука вперёд, клинок развёрнут влево поперёк груди
 	else
 		restPose(0.15)
 	end
