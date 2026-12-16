@@ -40,6 +40,7 @@ local NewMatchEvent = makeRemote("NewMatch") -- клиент -> сервер: н
 local FxEvent = makeRemote("Fx") -- сервер -> клиент: пачка эффектов боя за шаг симуляции
 local LobbyEvent = makeRemote("Lobby") -- клиент -> сервер: "bot" / "pvp" / "cancel" / "leave"; сервер -> клиент: состояние лобби
 local ChooseRaceEvent = makeRemote("ChooseRace") -- клиент -> сервер: выбранная раса (id из Shared.Races)
+local LeaveCannonEvent = makeRemote("LeaveCannon") -- клиент -> сервер: встать из-за пушки (кнопка, прыжок)
 
 ------------------------------------------------------------------
 -- Мир и арена
@@ -1049,6 +1050,13 @@ Heroes.onHorn = function(player, lane)
 	end
 	return false
 end
+
+Heroes.onTeleport = function(player)
+	LaneDefense.leave(player)
+end
+LeaveCannonEvent.OnServerEvent:Connect(function(player)
+	LaneDefense.leave(player)
+end)
 
 Heroes.onDeposit = function(player, side, amount)
 	local m = currentMatch

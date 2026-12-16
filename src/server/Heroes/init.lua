@@ -29,7 +29,8 @@ Heroes.Creeps = Creeps -- бот-соперник (Server/BotHero) рубит к
 Heroes.onDeposit = nil
 Heroes.onHeroDied = nil -- (player) герой погиб: BattleServer роняет знамя армии
 Heroes.hornCheck = nil -- (player) -> причина отказа или nil: можно ли купить Рог
-Heroes.onHorn = nil -- (player, lane) -> true, если Рог протрубил
+Heroes.onHorn = nil
+Heroes.onTeleport = nil -- (player) героя переносят: BattleServer поднимает его из-за пушки -- (player, lane) -> true, если Рог протрубил
 local soldiers = nil -- солдаты на линиях: { near, get, damage }, их даёт BattleServer
 
 ------------------------------------------------------------------
@@ -675,6 +676,9 @@ function Heroes.teleport(player, cf)
 	local character = player.Character
 	if not character then
 		return
+	end
+	if Heroes.onTeleport then
+		Heroes.onTeleport(player) -- сидел за пушкой: сначала встаёт (снимается якорь)
 	end
 	pcall(function()
 		player:RequestStreamAroundAsync(cf.Position, 10)
