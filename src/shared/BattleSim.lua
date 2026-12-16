@@ -241,11 +241,11 @@ function BattleSim.new(Config)
 		end
 	end
 
-	local function applyDamage(m, attacker, target)
+	local function applyDamage(m, attacker, target, hooked)
 		if target.hp <= 0 then
 			return
 		end
-		if m.onHit then
+		if m.onHit and not hooked then
 			m.onHit(attacker, target) -- для тестов правил
 		end
 		local d = attacker.dmg
@@ -439,6 +439,10 @@ function BattleSim.new(Config)
 						if u.range > 6 and m.onShot then
 							m.onShot(u, t)
 						end
+						-- удар засчитан там, где стояли бойцы в момент замаха; урон придёт в конце шага
+						if m.onHit and t.hp > 0 then
+							m.onHit(u, t)
+						end
 						table.insert(hits, u)
 						table.insert(hits, t)
 					end
@@ -457,7 +461,7 @@ function BattleSim.new(Config)
 		end
 
 		for i = 1, #hits, 2 do
-			applyDamage(m, hits[i], hits[i + 1])
+			applyDamage(m, hits[i], hits[i + 1], true)
 		end
 
 		-- Свои юниты не стоят друг в друге: мягко расталкиваем тех, кто сошёлся в одну точку
