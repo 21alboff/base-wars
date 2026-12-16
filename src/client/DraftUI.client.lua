@@ -91,8 +91,8 @@ messageText.TextYAlignment = Enum.TextYAlignment.Top
 
 -- Армия и казна
 local armyPanel = make("Frame", {
-	Size = UDim2.fromOffset(300, 112),
-	Position = UDim2.new(0, 10, 1, -122),
+	Size = UDim2.fromOffset(300, 134),
+	Position = UDim2.new(0, 10, 1, -144),
 	BackgroundColor3 = Color3.fromRGB(25, 25, 35),
 	BackgroundTransparency = 0.2,
 	Visible = false,
@@ -118,7 +118,10 @@ treasuryText.TextXAlignment = Enum.TextXAlignment.Center
 treasuryText.TextStrokeTransparency = 0.4
 local pocketText = label(armyPanel, "", UDim2.new(1, -16, 0, 22), UDim2.fromOffset(8, 52))
 pocketText.TextColor3 = Color3.fromRGB(255, 220, 110)
-local hintText = label(armyPanel, "", UDim2.new(1, -16, 0, 34), UDim2.fromOffset(8, 74))
+local heroText = label(armyPanel, "", UDim2.new(1, -16, 0, 20), UDim2.fromOffset(8, 74))
+heroText.TextSize = 13
+heroText.TextColor3 = Color3.fromRGB(200, 180, 255)
+local hintText = label(armyPanel, "", UDim2.new(1, -16, 0, 34), UDim2.fromOffset(8, 96))
 hintText.Font = Enum.Font.Gotham
 hintText.TextSize = 12
 hintText.TextYAlignment = Enum.TextYAlignment.Top
@@ -220,6 +223,8 @@ local function refreshPocket()
 	local pocket = player:GetAttribute("Pocket") or 0
 	local where = player:GetAttribute("Depositing")
 	pocketText.Text = string.format("В кармане: %d золота", pocket)
+	heroText.Text = string.format("Опыт %d · реликвии %d · зелья %d (H)",
+		player:GetAttribute("XP") or 0, player:GetAttribute("Shards") or 0, player:GetAttribute("Potions") or 0)
 	if where == "near" then
 		hintText.Text = "Сдаёте в казну: 40 золота в секунду."
 	elseif where == "far" then
@@ -227,11 +232,14 @@ local function refreshPocket()
 	elseif pocket > 0 then
 		hintText.Text = "Зажмите G (на телефоне «В казну»), чтобы сдать золото. На чужой половине карты нельзя."
 	else
-		hintText.Text = "Золото дают кэмпы: зачистите стаю волков у своей стены."
+		hintText.Text = "Золото, опыт и реликвии дают кэмпы (цифра над ними — уровень). Реликвии меняйте у гоблина возле алтаря."
 	end
 end
 player:GetAttributeChangedSignal("Pocket"):Connect(refreshPocket)
 player:GetAttributeChangedSignal("Depositing"):Connect(refreshPocket)
+for _, attr in ipairs({ "XP", "Shards", "Potions" }) do
+	player:GetAttributeChangedSignal(attr):Connect(refreshPocket)
+end
 refreshPocket()
 
 -- Клавиши 1 и 2 выбирают вариант, пока открыт выбор

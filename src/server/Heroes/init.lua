@@ -12,10 +12,12 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Combat = require(Shared:WaitForChild("HeroCombat")).new(Config)
 local Geo = require(Shared:WaitForChild("MapGeo")).new(Config)
+local Rewards = require(Shared:WaitForChild("Rewards"))
 local Creeps = require(script.Creeps)
 
 local H = Config.Hero
 local AC = Config.Army
+local GC = Config.Goblin
 local Heroes = {}
 
 -- Колбэки режима «Главнокомандующий», их задаёт BattleServer:
@@ -40,6 +42,7 @@ local AttackEvent = makeRemote("Attack") -- клиент -> сервер: kind, 
 local ActionEvent = makeRemote("Action") -- клиент -> сервер: "charge" / "dodge" / "blockOn" / "blockOff" / "depositOn" / "depositOff"
 local HitEvent = makeRemote("Hit") -- сервер -> все: попадание для эффектов
 local KnockEvent = makeRemote("Knock") -- сервер -> жертва: { velocity, duration, stun }
+local ShopEvent = makeRemote("Shop") -- клиент -> сервер: id товара в лавке гоблина
 
 ------------------------------------------------------------------
 -- Состояние героев
@@ -105,10 +108,37 @@ local function part(name, size, color, material)
 	return p
 end
 
+-- Рукоять в кулаке, клинок смотрит вперёд, пока рука опущена
+local function weldToHand(grip, hand)
+	local old = grip:FindFirstChild("HandWeld")
+	if old then
+		old:Destroy()
+	end
+	local weld = Instance.new("Weld")
+	weld.Name = "HandWeld"
+	weld.Part0 = hand
+	weld.Part1 = grip
+	weld.C0 = CFrame.new(0, -hand.Size.Y / 2 + 0.1, 0) * CFrame.Angles(math.rad(-90), 0, 0)
+	weld.Parent = grip
+end
+
+-- Меч в правой руке. Вызывается при появлении и всякий раз, когда рука сменилась:
+-- у новых аватаров Roblox примерно через полсекунды после появления пересобирает тело
+-- (новые суставы AnimationConstraint), старая рука удаляется, и меч надо приварить к новой.
 local function giveSword(character)
 	local hand = character:FindFirstChild("RightHand") or character:FindFirstChild("Right Arm")
-	if not hand or character:FindFirstChild("HeroSword") then
+	if not hand then
 		return
+	end
+	local existing = character:FindFirstChild("HeroSword")
+	if existing and existing.PrimaryPart then
+		local weld = existing.PrimaryPart:FindFirstChild("HandWeld")
+		if not weld or weld.Part0 ~= hand then
+			weldToHand(existing.PrimaryPart, hand)
+		end
+		return
+	elseif existing then
+		existing:Destroy()
 	end
 	local sword = Instance.new("Model")
 	sword.Name = "HeroSword"
@@ -133,13 +163,7 @@ local function giveSword(character)
 		w.Parent = p
 	end
 	sword.PrimaryPart = grip
-
-	-- Рукоять в кулаке, клинок смотрит вперёд, пока рука опущена
-	local weld = Instance.new("Weld")
-	weld.Part0 = hand
-	weld.Part1 = grip
-	weld.C0 = CFrame.new(0, -hand.Size.Y / 2 + 0.1, 0) * CFrame.Angles(math.rad(-90), 0, 0)
-	weld.Parent = grip
+	weldToHand(grip, hand)
 	sword.Parent = character
 end
 
@@ -221,6 +245,7 @@ local function buildAltar(side)
 	model.PrimaryPart = base
 	model.Parent = altarFolder
 	Heroes.buildTreasury(side)
+	Heroes.buildGoblin(side)
 	return model
 end
 
@@ -286,6 +311,156 @@ function Heroes.buildTreasury(side)
 	return model
 end
 
+------------------------------------------------------------------
+-- Лавка гоблина: по другую сторону алтаря от казны. Куски реликвии меняются на снаряжение.
+------------------------------------------------------------------
+function Heroes.goblinPosition(side)
+	local x, z = altarPosition(side)
+	z += GC.offset
+	return Vector3.new(x, groundY(x, z), z)
+end
+
+function Heroes.buildGoblin(side)
+	local old = altarFolder:FindFirstChild("Goblin" .. side)
+	if old then
+		old:Destroy()
+	end
+	local pos = Heroes.goblinPosition(side)
+	local f = facingOf(side)
+	local cf = CFrame.lookAt(pos, pos + Vector3.new(f, 0, 0))
+	local model = Instance.new("Model")
+	model.Name = "Goblin" .. side
+	local skin = Color3.fromRGB(110, 160, 70)
+	local cloth = Color3.fromRGB(120, 70, 120)
+	local function add(name, size, offset, color, material, shape)
+		local p = Instance.new("Part")
+		p.Name = name
+		p.Anchored = true
+		p.Size = size
+		p.CFrame = cf * offset
+		p.Color = color
+		p.Material = material or Enum.Material.SmoothPlastic
+		if shape then
+			p.Shape = shape
+		end
+		p.Parent = model
+		return p
+	end
+	-- прилавок и сам гоблин за ним
+	local counter = add("Counter", Vector3.new(6, 2.6, 2), CFrame.new(0, 1.3, -1.5), Color3.fromRGB(110, 72, 40), Enum.Material.WoodPlanks)
+	add("Cloth", Vector3.new(6.2, 0.2, 2.2), CFrame.new(0, 2.7, -1.5), cloth, Enum.Material.Fabric)
+	add("Body", Vector3.new(1.8, 2.2, 1.2), CFrame.new(0, 2.6, 0.6), cloth, Enum.Material.Fabric)
+	local head = add("Head", Vector3.new(1.6, 1.4, 1.4), CFrame.new(0, 4.4, 0.6), skin)
+	add("EarL", Vector3.new(1.2, 0.3, 0.3), CFrame.new(-1.1, 4.6, 0.6) * CFrame.Angles(0, 0, math.rad(20)), skin)
+	add("EarR", Vector3.new(1.2, 0.3, 0.3), CFrame.new(1.1, 4.6, 0.6) * CFrame.Angles(0, 0, math.rad(-20)), skin)
+	add("Nose", Vector3.new(0.4, 0.4, 0.7), CFrame.new(0, 4.3, -0.2), skin)
+	add("Relic", Vector3.new(0.8, 0.8, 0.8), CFrame.new(-1.8, 3.2, -1.5) * CFrame.Angles(0.6, 0.6, 0), Color3.fromRGB(190, 140, 255), Enum.Material.Neon)
+	add("Potion", Vector3.new(0.6, 0.9, 0.6), CFrame.new(1.8, 3.2, -1.5), Color3.fromRGB(230, 60, 70), Enum.Material.Glass)
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = "GoblinShop"
+	prompt.ActionText = "Лавка"
+	prompt.ObjectText = "Гоблин: снаряжение за куски реликвии"
+	prompt.HoldDuration = 0
+	prompt.MaxActivationDistance = GC.radius
+	prompt.RequiresLineOfSight = false
+	prompt.KeyboardKeyCode = Enum.KeyCode.E
+	prompt:SetAttribute("Side", side)
+	prompt.Parent = counter
+	model.PrimaryPart = counter
+	model.Parent = altarFolder
+	return model, head
+end
+
+-- Снаряжение: что куплено, хранится атрибутами игрока Item_<id>; производные множители видит клиент
+local function applyItems(player)
+	local armor = 0
+	if player:GetAttribute("Item_runic") then
+		armor = GC.runic
+	elseif player:GetAttribute("Item_leather") then
+		armor = GC.leather
+	end
+	player:SetAttribute("Armor", armor > 0 and armor or nil)
+	player:SetAttribute("SwordMult", player:GetAttribute("Item_whetstone") and (1 + GC.whetstone) or nil)
+	player:SetAttribute("SpeedMult", player:GetAttribute("Item_boots") and (1 + GC.boots) or nil)
+end
+
+local function shopItem(id)
+	for _, it in ipairs(GC.items) do
+		if it.id == id then
+			return it
+		end
+	end
+	return nil
+end
+
+-- Покупка у гоблина. Возвращает причину отказа или nil.
+function Heroes.buy(player, id)
+	local item = shopItem(id)
+	if not item then
+		return "нет такого товара"
+	end
+	local side = player:GetAttribute("MatchSide")
+	local character = player.Character
+	local root = character and rootOf(character)
+	if not side or not root or not aliveHumanoid(character) then
+		return "покупать можно только в матче"
+	end
+	if (flat(root.Position - Heroes.goblinPosition(side))).Magnitude > GC.radius + 4 then
+		return "подойдите к гоблину"
+	end
+	local shards = player:GetAttribute("Shards") or 0
+	if shards < item.price then
+		return "не хватает кусков реликвии"
+	end
+	if item.stack then
+		local n = player:GetAttribute("Potions") or 0
+		if n >= item.stack then
+			return "больше не унести"
+		end
+		player:SetAttribute("Potions", n + 1)
+	else
+		if player:GetAttribute("Item_" .. id) or (id == "leather" and player:GetAttribute("Item_runic")) then
+			return "уже куплено"
+		end
+		player:SetAttribute("Item_" .. id, true)
+		if item.replaces then
+			player:SetAttribute("Item_" .. item.replaces, nil)
+		end
+		applyItems(player)
+	end
+	player:SetAttribute("Shards", shards - item.price)
+	return nil
+end
+
+local lastBuyAt = {}
+ShopEvent.OnServerEvent:Connect(function(player, id)
+	local now = os.clock()
+	if now - (lastBuyAt[player] or 0) < 0.25 or type(id) ~= "string" then
+		return
+	end
+	lastBuyAt[player] = now
+	local why = Heroes.buy(player, id)
+	local character = player.Character
+	local root = character and rootOf(character)
+	if root then
+		HitEvent:FireClient(player, { position = root.Position + Vector3.new(0, 3, 0), note = why or "куплено" })
+	end
+end)
+
+-- Зелье лечения: +50% здоровья, носить можно до двух
+function Heroes.drinkPotion(player)
+	local n = player:GetAttribute("Potions") or 0
+	local character = player.Character
+	local hum = aliveHumanoid(character)
+	local root = character and rootOf(character)
+	if n <= 0 or not hum or not root or hum.Health >= hum.MaxHealth then
+		return
+	end
+	player:SetAttribute("Potions", n - 1)
+	hum.Health = math.min(hum.MaxHealth, hum.Health + hum.MaxHealth * GC.potionHeal)
+	HitEvent:FireClient(player, { position = root.Position + Vector3.new(0, 3, 0), note = "+" .. math.floor(GC.potionHeal * 100) .. "% здоровья" })
+end
+
 -- Карман героя: золото с кэмпов, ещё не сданное в казну. Хранится атрибутом игрока, его видит интерфейс.
 function Heroes.pocket(player)
 	return player:GetAttribute("Pocket") or 0
@@ -343,6 +518,7 @@ function Heroes.damageHero(victim, amount, source, fromPos, opts)
 	local look = root.CFrame.LookVector
 	local toAttacker = fromPos - root.Position
 	local frontal = Combat.inFront(look.X, look.Z, toAttacker.X, toAttacker.Z)
+	amount *= 1 - (victim:GetAttribute("Armor") or 0) -- броня из лавки гоблина
 	local damage, held, stun = Combat.applyBlock(amount, opts.kind or "light", st.blocking, frontal)
 	if stun > 0 then
 		st.blocking = false
@@ -421,7 +597,7 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 	local falling = flags.falling == true and hum.FloorMaterial == Enum.Material.Air
 	local horizontalSpeed = flat(root.AssemblyLinearVelocity).Magnitude
 	local sprint = flags.sprint == true and horizontalSpeed > hum.WalkSpeed * 0.6
-	local damage, crit = Combat.damage(H.swordDamage, kind, combo, falling)
+	local damage, crit = Combat.damage(H.swordDamage * (player:GetAttribute("SwordMult") or 1), kind, combo, falling)
 	local knock = Combat.knockKind(kind, combo)
 	local look = flat(root.CFrame.LookVector)
 	look = unitOr(look, Vector3.xAxis)
@@ -481,6 +657,8 @@ ActionEvent.OnServerEvent:Connect(function(player, action)
 		end
 	elseif action == "blockOff" then
 		st.blocking = false
+	elseif action == "potion" then
+		Heroes.drinkPotion(player)
 	elseif action == "depositOn" then
 		st.depositing = true
 		st.blocking = false
@@ -520,6 +698,12 @@ local function onCharacter(player, character)
 	hum.MaxHealth = H.hp
 	hum.Health = H.hp
 	giveSword(character)
+	-- Рука сменилась (пересборка тела аватара): переварить меч к новой руке
+	character.ChildAdded:Connect(function(child)
+		if child.Name == "RightHand" or child.Name == "Right Arm" then
+			task.defer(giveSword, character)
+		end
+	end)
 	state[player] = nil -- новая жизнь, чистое состояние
 
 	local side = player:GetAttribute("MatchSide")
@@ -561,6 +745,7 @@ for _, p in ipairs(Players:GetPlayers()) do
 	task.spawn(onPlayer, p)
 end
 Players.PlayerRemoving:Connect(function(player)
+	lastBuyAt[player] = nil
 	state[player] = nil
 	pendingRespawn[player] = nil
 end)
@@ -573,7 +758,7 @@ workspace:GetAttributeChangedSignal("BattleTurn"):Connect(function()
 	end
 	buildAltar(1)
 	buildAltar(2)
-	Creeps.spawnTrainingCamps()
+	Creeps.onTurn(currentTurn())
 	for player in pairs(pendingRespawn) do
 		if player:GetAttribute("MatchSide") then
 			task.spawn(respawn, player)
@@ -600,44 +785,55 @@ function Heroes.depositRate(side, position)
 	return 0, nil
 end
 
+local swordCheck = 0
 local drops = {} -- { part, amount, expires }
 local dropFolder = Instance.new("Folder")
 dropFolder.Name = "GoldDrops"
 dropFolder.Parent = workspace
 
--- Смерть: доля золота из кармана падает на землю, её может подобрать любой герой
+-- Смерть: доля золота из кармана и все несданные куски реликвии падают на землю.
+-- Лежат минуту, подобрать может любой герой.
 function Heroes.dropPocket(player, position)
-	local amount = math.floor(Heroes.pocket(player) * AC.deathDrop)
-	if amount <= 0 then
+	local gold = math.floor(Heroes.pocket(player) * AC.deathDrop)
+	local shards = player:GetAttribute("Shards") or 0
+	if gold <= 0 and shards <= 0 then
 		return
 	end
-	Heroes.addPocket(player, -amount)
+	Heroes.addPocket(player, -gold)
+	player:SetAttribute("Shards", 0)
 	local y = groundY(position.X, position.Z)
 	local pile = Instance.new("Part")
-	pile.Name = "Gold"
+	pile.Name = "Loot"
 	pile.Anchored = true
 	pile.CanCollide = false
 	pile.Shape = Enum.PartType.Cylinder
 	pile.Size = Vector3.new(0.8, 3, 3)
 	pile.CFrame = CFrame.new(position.X, y + 0.4, position.Z) * CFrame.Angles(0, 0, math.rad(90))
 	pile.Material = Enum.Material.Neon
-	pile.Color = Color3.fromRGB(240, 196, 70)
+	pile.Color = gold > 0 and Color3.fromRGB(240, 196, 70) or Color3.fromRGB(190, 140, 255)
 	pile.Parent = dropFolder
 	local gui = Instance.new("BillboardGui")
-	gui.Size = UDim2.fromOffset(80, 24)
+	gui.Size = UDim2.fromOffset(140, 24)
 	gui.StudsOffset = Vector3.new(0, 2.5, 0)
 	gui.MaxDistance = 60
 	local text = Instance.new("TextLabel")
 	text.Size = UDim2.fromScale(1, 1)
 	text.BackgroundTransparency = 1
-	text.Text = amount .. " з."
+	local parts = {}
+	if gold > 0 then
+		table.insert(parts, gold .. " з.")
+	end
+	if shards > 0 then
+		table.insert(parts, shards .. " реликв.")
+	end
+	text.Text = table.concat(parts, " + ")
 	text.TextColor3 = pile.Color
 	text.TextStrokeTransparency = 0.3
 	text.Font = Enum.Font.GothamBold
 	text.TextScaled = true
 	text.Parent = gui
 	gui.Parent = pile
-	table.insert(drops, { part = pile, amount = amount, expires = os.clock() + AC.dropLifetime })
+	table.insert(drops, { part = pile, amount = gold, shards = shards, expires = os.clock() + AC.dropLifetime })
 end
 
 -- Убрать всё выпавшее золото и обнулить карманы (начало и конец матча)
@@ -649,6 +845,13 @@ function Heroes.resetGold()
 	for _, p in ipairs(Players:GetPlayers()) do
 		p:SetAttribute("Pocket", 0)
 		p:SetAttribute("Depositing", nil)
+		p:SetAttribute("Shards", 0)
+		p:SetAttribute("XP", 0)
+		p:SetAttribute("Potions", 0)
+		for _, it in ipairs(GC.items) do
+			p:SetAttribute("Item_" .. it.id, nil)
+		end
+		applyItems(p)
 	end
 end
 
@@ -661,38 +864,55 @@ function Heroes.sendToAltar(player)
 	end
 end
 
--- Кэмп зачищен: золото делится по доле урона. Остаток от округления получает тот, кто нанёс больше всех.
+-- Кэмп зачищен: золото делится по доле урона, куски реликвии поровну между всеми, кто бил кэмп.
 local function onCampCleared(camp)
-	local total, top, topDmg = 0, nil, -1
+	local damage = {}
 	for p, d in pairs(camp.damageBy) do
-		if typeof(p) == "Instance" and p.Parent then
-			total += d
-			if d > topDmg then
-				top, topDmg = p, d
-			end
+		if typeof(p) == "Instance" and p.Parent and d > 0 then
+			table.insert(damage, { who = p, dealt = d })
 		end
-	end
-	if total <= 0 or not camp.gold then
-		return
-	end
-	local given = 0
-	for p, d in pairs(camp.damageBy) do
-		if typeof(p) == "Instance" and p.Parent then
-			local share = math.floor(camp.gold * d / total)
-			given += share
-			Heroes.addPocket(p, share)
-			if share > 0 and p.Character then
-				local root = rootOf(p.Character)
-				if root then
-					HitEvent:FireClient(p, { position = root.Position + Vector3.new(0, 3, 0), gold = share })
-				end
-			end
-		end
-	end
-	if top and camp.gold - given > 0 then
-		Heroes.addPocket(top, camp.gold - given)
 	end
 	camp.damageBy = {}
+	if #damage == 0 then
+		return
+	end
+	table.sort(damage, function(a, b)
+		return a.dealt > b.dealt
+	end)
+	local gold = Rewards.byDamage(camp.gold or 0, damage)
+	local shards = Rewards.even(camp.shards or 0, #damage)
+	for i, d in ipairs(damage) do
+		local p = d.who
+		local g, sh = gold[i].got, shards[i]
+		if g > 0 then
+			Heroes.addPocket(p, g)
+		end
+		if sh > 0 then
+			p:SetAttribute("Shards", (p:GetAttribute("Shards") or 0) + sh)
+		end
+		local root = p.Character and rootOf(p.Character)
+		if root and (g > 0 or sh > 0) then
+			HitEvent:FireClient(p, { position = root.Position + Vector3.new(0, 3, 0), gold = g, shards = sh })
+		end
+	end
+end
+
+-- Моб убит: его опыт поровну между всеми, кто его бил. Опыт копится в атрибуте XP (уровни героя — следующий этап).
+local function onCreepKilled(hurtBy, xp, position)
+	local list = {}
+	for p in pairs(hurtBy) do
+		if typeof(p) == "Instance" and p.Parent then
+			table.insert(list, p)
+		end
+	end
+	if #list == 0 then
+		return
+	end
+	local each = math.floor(xp / #list + 0.5)
+	for _, p in ipairs(list) do
+		p:SetAttribute("XP", (p:GetAttribute("XP") or 0) + each)
+		HitEvent:FireClient(p, { position = position + Vector3.new(0, 3, 0), xp = each })
+	end
 end
 
 local acc = 0
@@ -704,6 +924,17 @@ RunService.Heartbeat:Connect(function(dt)
 	local step = acc
 	acc = 0
 	local now = os.clock()
+	-- Раз в секунду: меч на месте и приварен к живой руке (страховка к ChildAdded)
+	swordCheck = (swordCheck or 0) + step
+	if swordCheck >= 1 then
+		swordCheck = 0
+		for _, p in ipairs(Players:GetPlayers()) do
+			local character = p.Character
+			if character and aliveHumanoid(character) then
+				giveSword(character)
+			end
+		end
+	end
 	-- Сдача в казну
 	for player, st in pairs(state) do
 		if st.depositing then
@@ -740,7 +971,10 @@ RunService.Heartbeat:Connect(function(dt)
 				if root and aliveHumanoid(character)
 					and (flat(root.Position - d.part.Position)).Magnitude <= AC.pickupRadius then
 					Heroes.addPocket(p, d.amount)
-					HitEvent:FireClient(p, { position = d.part.Position + Vector3.new(0, 2, 0), gold = d.amount })
+					if d.shards > 0 then
+						p:SetAttribute("Shards", (p:GetAttribute("Shards") or 0) + d.shards)
+					end
+					HitEvent:FireClient(p, { position = d.part.Position + Vector3.new(0, 2, 0), gold = d.amount, shards = d.shards })
 					taken = true
 					break
 				end
@@ -757,6 +991,8 @@ Creeps.init({
 	damageHero = Heroes.damageHero,
 	broadcastHit = broadcastHit,
 	onCampCleared = onCampCleared,
+	onCreepKilled = onCreepKilled,
 })
+Creeps.spawnTrainingCamps() -- кэмпы стоят и вне матча, чтобы было на ком тренироваться
 
 return Heroes

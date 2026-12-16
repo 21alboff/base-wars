@@ -31,7 +31,6 @@ local camera = workspace.CurrentCamera
 -- Персонаж и плечо с мечом
 ------------------------------------------------------------------
 local character, humanoid, root = nil, nil, nil
-local shoulder, shoulderC0 = nil, nil
 local baseWalkSpeed = 16
 
 local function bindCharacter(c)
@@ -39,14 +38,6 @@ local function bindCharacter(c)
 	humanoid = c:WaitForChild("Humanoid")
 	root = c:WaitForChild("HumanoidRootPart")
 	baseWalkSpeed = humanoid.WalkSpeed
-	local upper = c:WaitForChild("RightUpperArm", 3)
-	shoulder = upper and upper:FindFirstChild("RightShoulder")
-	if not shoulder then
-		local torso = c:FindFirstChild("Torso")
-		shoulder = torso and torso:FindFirstChild("Right Shoulder")
-	end
-	shoulderC0 = shoulder and shoulder.C0
-	depositing = false
 end
 
 player.CharacterAdded:Connect(bindCharacter)
@@ -60,38 +51,103 @@ end
 
 ------------------------------------------------------------------
 -- Взмахи: поворот плеча. forward — насколько рука поднята вперёд (0 — опущена, 90 — вперёд, 180 — вверх),
--- yaw — поворот по горизонтали (плюс — влево, минус — вправо)
+-- yaw — поворот по горизонтали (плюс — влево, минус — вправо).
+--
+-- Плечо бывает двух видов. У старых аватаров это Motor6D: поворачиваем его C0.
+-- У новых аватаров Roblox через полсекунды после появления пересобирает тело и ставит суставы
+-- AnimationConstraint: у них C0 нет (только чтение), поэтому пишем поворот в Transform каждый кадр,
+-- поверх анимации ходьбы. Сам поворот твиним в CFrameValue, а к плечу его прикладывает PreSimulation.
+-- Плечо ищется заново, если старое удалено вместе с рукой.
 ------------------------------------------------------------------
+local shoulder, shoulderC0 = nil, nil
+local poseValue = Instance.new("CFrameValue") -- текущий поворот плеча относительно покоя
+local posing = false -- поворот не нулевой: пока он есть, плечо держим мы, а не анимация
 local poseTween = nil
 
-local function poseC0(forward, yaw)
-	local rot = CFrame.Angles(0, math.rad(yaw), 0) * CFrame.Angles(math.rad(forward), 0, 0)
-	return CFrame.new(shoulderC0.Position) * rot * (shoulderC0 - shoulderC0.Position)
+local function findShoulder()
+	if shoulder and character and shoulder:IsDescendantOf(character) then
+		return shoulder
+	end
+	shoulder, shoulderC0 = nil, nil
+	if not character then
+		return nil
+	end
+	local upper = character:FindFirstChild("RightUpperArm")
+	local s = upper and upper:FindFirstChild("RightShoulder")
+	if not s then
+		local torso = character:FindFirstChild("Torso")
+		s = torso and torso:FindFirstChild("Right Shoulder")
+	end
+	if s then
+		shoulder = s
+		if s:IsA("Motor6D") then
+			shoulderC0 = s.C0
+		end
+	end
+	return shoulder
 end
 
-local function pose(forward, yaw, duration, style)
-	if not shoulder or not shoulderC0 then
+-- roll — поворот руки вокруг её оси: +90 разворачивает клинок из «вверх» в «влево поперёк груди»
+local function poseCFrame(forward, yaw, roll)
+	return CFrame.Angles(0, math.rad(yaw), 0) * CFrame.Angles(math.rad(forward), 0, 0) * CFrame.Angles(0, math.rad(roll or 0), 0)
+end
+
+local function applyPose()
+	local s = findShoulder()
+	if not s then
 		return
 	end
+	local rot = poseValue.Value
+	if s:IsA("Motor6D") then
+		s.C0 = CFrame.new(shoulderC0.Position) * rot * (shoulderC0 - shoulderC0.Position)
+	elseif posing then
+		-- AnimationConstraint: поворот поверх того, что поставила анимация
+		s.Transform = rot
+	end
+end
+
+local function tweenPose(target, duration, style)
 	if poseTween then
 		poseTween:Cancel()
 	end
-	poseTween = TweenService:Create(shoulder, TweenInfo.new(duration, style or Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-		C0 = poseC0(forward, yaw),
+	posing = true
+	poseTween = TweenService:Create(poseValue, TweenInfo.new(duration, style or Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Value = target,
 	})
 	poseTween:Play()
+	return poseTween
+end
+
+local function pose(forward, yaw, duration, style, roll)
+	tweenPose(poseCFrame(forward, yaw, roll), duration, style)
 end
 
 local function restPose(duration)
-	if not shoulder or not shoulderC0 then
-		return
+	local t = tweenPose(CFrame.new(), duration or 0.2)
+	t.Completed:Connect(function(state)
+		if state == Enum.PlaybackState.Completed then
+			posing = false
+			applyPose() -- Motor6D возвращается в покой
+		end
+	end)
+end
+
+-- PreSimulation идёт после того, как Animator записал позу ходьбы: наш поворот ложится поверх неё.
+-- В RenderStepped запись в Transform затиралась анимацией и рука не поднималась.
+RunService.PreSimulation:Connect(function()
+	if posing then
+		applyPose()
 	end
+end)
+
+player.CharacterAdded:Connect(function()
 	if poseTween then
 		poseTween:Cancel()
 	end
-	poseTween = TweenService:Create(shoulder, TweenInfo.new(duration or 0.2), { C0 = shoulderC0 })
-	poseTween:Play()
-end
+	poseValue.Value = CFrame.new()
+	posing = false
+	shoulder, shoulderC0 = nil, nil
+end)
 
 -- Замах и удар для каждого удара серии: { замах forward, yaw }, { конец удара forward, yaw }
 local SWINGS = {
@@ -128,7 +184,8 @@ RunService.RenderStepped:Connect(function(dt)
 	if now < stunUntil or now < hitStopUntil then
 		mult = 0
 	end
-	humanoid.WalkSpeed = baseWalkSpeed * mult
+	-- Сапоги следопыта из лавки гоблина: сервер пишет множитель скорости в атрибут игрока
+	humanoid.WalkSpeed = baseWalkSpeed * mult * (player:GetAttribute("SpeedMult") or 1)
 
 	-- Сколько герой уже бежит без остановки: для удара с разбега
 	local v = root.AssemblyLinearVelocity
@@ -343,7 +400,7 @@ local function setBlock(on)
 	if on then
 		charging = false
 		pressId += 1
-		pose(100, 70, 0.1) -- меч поперёк груди
+		pose(85, 35, 0.1, nil, 90) -- рука вперёд, клинок развёрнут влево поперёк груди
 	else
 		restPose(0.15)
 	end
@@ -367,6 +424,9 @@ local function setDeposit(on)
 	end
 	ActionEvent:FireServer(on and "depositOn" or "depositOff")
 end
+player.CharacterAdded:Connect(function()
+	depositing = false -- новая жизнь: кнопка «В казну» отпущена
+end)
 
 ------------------------------------------------------------------
 -- Ввод: клавиатура и мышь
@@ -383,6 +443,8 @@ UserInputService.InputBegan:Connect(function(input, processed)
 		setBlock(true)
 	elseif input.KeyCode == Enum.KeyCode.G then
 		setDeposit(true)
+	elseif input.KeyCode == Enum.KeyCode.H then
+		ActionEvent:FireServer("potion")
 	end
 end)
 
@@ -427,6 +489,13 @@ ContextActionService:BindAction("HeroBlock", touchAction(setBlock), true, Enum.K
 ContextActionService:BindAction("HeroDeposit", touchAction(setDeposit), true, Enum.KeyCode.ButtonY)
 
 ContextActionService:SetTitle("HeroAttack", "Удар")
+ContextActionService:BindAction("HeroPotion", touchAction(function(down)
+	if down then
+		ActionEvent:FireServer("potion")
+	end
+end), true, Enum.KeyCode.ButtonX)
+ContextActionService:SetTitle("HeroPotion", "Зелье")
+ContextActionService:SetPosition("HeroPotion", UDim2.new(1, -320, 1, -170))
 ContextActionService:SetTitle("HeroDeposit", "В казну")
 ContextActionService:SetPosition("HeroDeposit", UDim2.new(1, -320, 1, -110))
 ContextActionService:SetTitle("HeroDodge", "Кувырок")
@@ -458,7 +527,7 @@ end)
 ------------------------------------------------------------------
 -- Эффекты попаданий: вспышка цели, искры, цифра, звук; у бьющего — стоп-кадр и тряска
 ------------------------------------------------------------------
-local LABEL_TEXT = { push = "толчок", block = "блок", dodge = "уклон" }
+local LABEL_TEXT = { push = "толчок", block = "блок", dodge = "уклон", slam = "БУМ!", stun = "оглушён" }
 local LABEL_COLOR = {
 	light = Color3.fromRGB(255, 255, 255),
 	heavy = Color3.fromRGB(255, 170, 60),
@@ -466,6 +535,8 @@ local LABEL_COLOR = {
 	push = Color3.fromRGB(170, 210, 255),
 	block = Color3.fromRGB(150, 200, 255),
 	dodge = Color3.fromRGB(180, 255, 180),
+	slam = Color3.fromRGB(255, 120, 90),
+	stun = Color3.fromRGB(255, 240, 140),
 }
 
 local function playSound(position)
@@ -557,9 +628,24 @@ HitEvent.OnClientEvent:Connect(function(data)
 	if typeof(data) ~= "table" or typeof(data.position) ~= "Vector3" then
 		return
 	end
-	if data.gold then
-		-- золото в карман: с зачищенного кэмпа или подобранное с земли
-		floatingText(data.position, "+" .. tostring(data.gold) .. " золота", Color3.fromRGB(255, 210, 80), true)
+	if data.gold or data.xp or data.shards or data.note then
+		-- награды: золото в карман, опыт, куски реликвии; note — короткая надпись (лечение, покупка)
+		local y = 0
+		if data.gold and data.gold > 0 then
+			floatingText(data.position, "+" .. tostring(data.gold) .. " золота", Color3.fromRGB(255, 210, 80), true)
+			y += 1.5
+		end
+		if data.shards and data.shards > 0 then
+			floatingText(data.position + Vector3.new(0, y, 0), "+" .. tostring(data.shards) .. " реликв.", Color3.fromRGB(190, 140, 255), true)
+			y += 1.5
+		end
+		if data.xp and data.xp > 0 then
+			floatingText(data.position + Vector3.new(0, y, 0), "+" .. tostring(data.xp) .. " опыта", Color3.fromRGB(130, 220, 255), false)
+			y += 1.5
+		end
+		if data.note then
+			floatingText(data.position + Vector3.new(0, y, 0), tostring(data.note), Color3.fromRGB(150, 255, 150), true)
+		end
 		return
 	end
 	local label = data.label or "light"
