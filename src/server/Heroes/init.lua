@@ -668,6 +668,22 @@ function Heroes.addPocket(player, amount)
 end
 
 -- Где появляется герой этой стороны: рядом с алтарём, лицом к воротам
+-- Перенос героя: сначала просим движок подгрузить мир вокруг новой точки. При подгрузке мира по частям
+-- (StreamingIntegrityMode = PauseOutsideLoadedArea) герой в незагруженном месте стоит замороженным,
+-- пока детали не придут, — так игрок и стоял на месте перед началом хода.
+function Heroes.teleport(player, cf)
+	local character = player.Character
+	if not character then
+		return
+	end
+	pcall(function()
+		player:RequestStreamAroundAsync(cf.Position, 10)
+	end)
+	if character.Parent then
+		character:PivotTo(cf)
+	end
+end
+
 local function altarSpawn(side)
 	local x, z = altarPosition(side)
 	local f = facingOf(side)
@@ -973,7 +989,7 @@ local function onCharacter(player, character)
 		if root then
 			task.defer(function()
 				if character.Parent then
-					character:PivotTo(altarSpawn(side))
+					Heroes.teleport(player, altarSpawn(side))
 				end
 			end)
 		end
@@ -1133,7 +1149,7 @@ function Heroes.sendToAltar(player)
 	local side = player:GetAttribute("MatchSide")
 	local character = player.Character
 	if side and character and aliveHumanoid(character) then
-		character:PivotTo(altarSpawn(side))
+		task.spawn(Heroes.teleport, player, altarSpawn(side)) -- без ожидания: двух игроков переносим сразу
 	end
 end
 

@@ -680,7 +680,7 @@ local function playMatch(m, first, second)
 		local rootPart = character and character.PrimaryPart
 		if lobbySpawn and rootPart and m.players[1] ~= p and m.players[2] ~= p
 			and math.abs(math.abs(rootPart.Position.X) - Config.Map.CitadelX) < Config.Map.CastleRadius + 20 then
-			character:PivotTo(lobbySpawn.CFrame + Vector3.new(0, 4, 0))
+			task.spawn(Heroes.teleport, p, lobbySpawn.CFrame + Vector3.new(0, 4, 0))
 		end
 	end
 	Visuals.setRaces(m.races[1], m.races[2]) -- замки перестраиваются, только если раса сменилась
@@ -980,7 +980,7 @@ local function dropFromMatch(m, side, stillOnline)
 		local character = player.Character
 		local spawn = workspace:FindFirstChild("LobbySpawn")
 		if character and character.PrimaryPart and spawn then
-			character:PivotTo(spawn.CFrame + Vector3.new(0, 4, 0))
+			task.spawn(Heroes.teleport, player, spawn.CFrame + Vector3.new(0, 4, 0))
 		end
 	end
 	sendLobby()
