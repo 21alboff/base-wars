@@ -101,13 +101,14 @@ for i, item in ipairs(GC.items) do
 	}, b)
 	make("TextLabel", {
 		BackgroundTransparency = 1,
-		Size = UDim2.new(1, -90, 0, 18),
+		Size = UDim2.new(1, item.horn and -260 or -90, 0, 18),
 		Position = UDim2.fromOffset(10, 24),
 		Font = Enum.Font.Gotham,
 		TextSize = 12,
 		TextColor3 = Color3.fromRGB(210, 210, 220),
 		TextXAlignment = Enum.TextXAlignment.Left,
 		Text = item.note,
+		TextTruncate = Enum.TextTruncate.AtEnd,
 	}, b)
 	local price = make("TextLabel", {
 		BackgroundTransparency = 1,
@@ -119,10 +120,30 @@ for i, item in ipairs(GC.items) do
 		TextXAlignment = Enum.TextXAlignment.Right,
 		Text = item.price .. " реликв.",
 	}, b)
-	b.MouseButton1Click:Connect(function()
-		ShopEvent:FireServer(item.id)
-		SoundBank.ui("Buy")
-	end)
+	if item.horn then
+		-- Рог: сначала выбрать линию, кнопки прямо в строке
+		for lane, text in ipairs({ "Верх", "Центр", "Низ" }) do
+			local lb = make("TextButton", {
+				Size = UDim2.fromOffset(52, 22),
+				Position = UDim2.new(1, -86 - (4 - lane) * 56, 0, 22),
+				BackgroundColor3 = Color3.fromRGB(150, 70, 50),
+				Font = Enum.Font.GothamBold,
+				TextSize = 12,
+				TextColor3 = Color3.new(1, 1, 1),
+				Text = text,
+			}, b)
+			make("UICorner", { CornerRadius = UDim.new(0, 4) }, lb)
+			lb.MouseButton1Click:Connect(function()
+				ShopEvent:FireServer(item.id, lane)
+				SoundBank.ui("Buy")
+			end)
+		end
+	else
+		b.MouseButton1Click:Connect(function()
+			ShopEvent:FireServer(item.id)
+			SoundBank.ui("Buy")
+		end)
+	end
 	rows[i] = { button = b, name = name, price = price, item = item }
 end
 
@@ -146,7 +167,7 @@ local function refresh()
 	-- только зелья и предметы своего класса, по порядку от ранних к поздним
 	local y = 0
 	for _, r in ipairs(rows) do
-		local show = not r.item.class or r.item.class == classOf()
+		local show = (not r.item.class or r.item.class == classOf()) and (not r.item.horn or player:GetAttribute("HornReady") == true)
 		r.button.Visible = show
 		if show then
 			r.button.Position = UDim2.fromOffset(12, 60 + y * (ROW + 6))
@@ -167,6 +188,7 @@ end
 player:GetAttributeChangedSignal("Shards"):Connect(refresh)
 player:GetAttributeChangedSignal("Potions"):Connect(refresh)
 player:GetAttributeChangedSignal("HeroClass"):Connect(refresh)
+player:GetAttributeChangedSignal("HornReady"):Connect(refresh)
 for _, item in ipairs(GC.items) do
 	player:GetAttributeChangedSignal("Item_" .. item.id):Connect(refresh)
 end
