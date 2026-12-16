@@ -243,9 +243,6 @@ RunService.RenderStepped:Connect(function(dt)
 		sprintLocked = false
 	end
 	sprinting = (wantSprintKey or wantSprintTouch) and moving and not sprintLocked and mult > 0 and not charging
-	if player:GetAttribute("Sprinting") ~= (sprinting or nil) then
-		player:SetAttribute("Sprinting", sprinting or nil) -- только у себя: по нему обучение видит, что игрок побежал
-	end
 	if sprinting then
 		stamina = math.max(0, stamina - dt)
 		lastSprintAt = now
