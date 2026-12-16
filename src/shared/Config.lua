@@ -21,22 +21,22 @@ Config.Graphics = {
 	Ambience = { Enabled = true, Flocks = 3, BirdsPerFlock = 5, Leaves = 14 }, -- птицы, листья и вращение мельниц (рисует клиент)
 }
 
--- Звуки боя. Здесь только файлы, которые идут вместе с клиентом Roblox, чужих ассетов нет.
--- У каждого звука список вариантов: клиент берёт первый, который загрузился (в разных версиях клиента
--- файлы лежат с разными расширениями). Чтобы поставить свой звук, впишите первым "rbxassetid://номер".
--- Пустой список выключает звук.
+-- Звуки боя, их играет BattleFX. У каждого звука список вариантов: клиент берёт первый, который загрузился.
+-- Первым стоит бесплатный ассет из Creator Store (подбор dots/reports/07-sounds-music.md), за ним встроенные
+-- файлы клиента Roblox на случай, если ассет недоступен. Пустой список выключает звук.
+-- Музыка, шаги, башни, ворота, залп, интерфейс и победа/поражение — в Shared.SoundBank (скрипт Audio).
 Config.Sounds = {
 	Enabled = true,
 	Volume = 0.5,
-	Melee = { "rbxasset://sounds/swordslash.wav", "rbxasset://sounds/swordslash.mp3" },
-	Charge = { "rbxasset://sounds/swordlunge.wav", "rbxasset://sounds/swordlunge.mp3" },
-	Bow = { "rbxasset://sounds/Rubber band sling shot.wav", "rbxasset://sounds/Rubber band sling shot.mp3", "rbxasset://sounds/snap.mp3" },
-	Catapult = { "rbxasset://sounds/Rocket shot.wav", "rbxasset://sounds/swoosh.wav", "rbxasset://sounds/swoosh.mp3" },
+	Melee = { "rbxassetid://9119072660", "rbxasset://sounds/swordslash.wav", "rbxasset://sounds/swordslash.mp3" },
+	Charge = { "rbxassetid://9120918694", "rbxasset://sounds/swordlunge.wav", "rbxasset://sounds/swordlunge.mp3" },
+	Bow = { "rbxassetid://9113166206", "rbxasset://sounds/Rubber band sling shot.wav", "rbxasset://sounds/Rubber band sling shot.mp3", "rbxasset://sounds/snap.mp3" },
+	Catapult = { "rbxassetid://9126229280", "rbxasset://sounds/Rocket shot.wav", "rbxasset://sounds/swoosh.wav", "rbxasset://sounds/swoosh.mp3" },
 	Impact = { "rbxasset://sounds/collide.wav", "rbxasset://sounds/collide.mp3" },
-	Collapse = { "rbxasset://sounds/impact_explosion_03.mp3", "rbxasset://sounds/collide.wav", "rbxasset://sounds/collide.mp3" },
+	Collapse = { "rbxassetid://9125869108", "rbxasset://sounds/impact_explosion_03.mp3", "rbxasset://sounds/collide.wav", "rbxasset://sounds/collide.mp3" },
 	Gate = { "rbxasset://sounds/impact_explosion_03.mp3", "rbxasset://sounds/collide.wav", "rbxasset://sounds/collide.mp3" },
 	Death = { "rbxasset://sounds/splat.wav", "rbxasset://sounds/splat.mp3" },
-	Victory = { "rbxasset://sounds/victory.wav", "rbxasset://sounds/victory.mp3" },
+	Victory = {}, -- победу и поражение играет скрипт Audio (Shared.SoundBank), один раз за матч
 }
 
 Config.LaneSlots = 4 -- не больше стольких юнитов на одну линию: всю армию в одни ворота не бросить
