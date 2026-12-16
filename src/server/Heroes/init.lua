@@ -108,10 +108,37 @@ local function part(name, size, color, material)
 	return p
 end
 
+-- Рукоять в кулаке, клинок смотрит вперёд, пока рука опущена
+local function weldToHand(grip, hand)
+	local old = grip:FindFirstChild("HandWeld")
+	if old then
+		old:Destroy()
+	end
+	local weld = Instance.new("Weld")
+	weld.Name = "HandWeld"
+	weld.Part0 = hand
+	weld.Part1 = grip
+	weld.C0 = CFrame.new(0, -hand.Size.Y / 2 + 0.1, 0) * CFrame.Angles(math.rad(-90), 0, 0)
+	weld.Parent = grip
+end
+
+-- Меч в правой руке. Вызывается при появлении и всякий раз, когда рука сменилась:
+-- у новых аватаров Roblox примерно через полсекунды после появления пересобирает тело
+-- (новые суставы AnimationConstraint), старая рука удаляется, и меч надо приварить к новой.
 local function giveSword(character)
 	local hand = character:FindFirstChild("RightHand") or character:FindFirstChild("Right Arm")
-	if not hand or character:FindFirstChild("HeroSword") then
+	if not hand then
 		return
+	end
+	local existing = character:FindFirstChild("HeroSword")
+	if existing and existing.PrimaryPart then
+		local weld = existing.PrimaryPart:FindFirstChild("HandWeld")
+		if not weld or weld.Part0 ~= hand then
+			weldToHand(existing.PrimaryPart, hand)
+		end
+		return
+	elseif existing then
+		existing:Destroy()
 	end
 	local sword = Instance.new("Model")
 	sword.Name = "HeroSword"
@@ -136,13 +163,7 @@ local function giveSword(character)
 		w.Parent = p
 	end
 	sword.PrimaryPart = grip
-
-	-- Рукоять в кулаке, клинок смотрит вперёд, пока рука опущена
-	local weld = Instance.new("Weld")
-	weld.Part0 = hand
-	weld.Part1 = grip
-	weld.C0 = CFrame.new(0, -hand.Size.Y / 2 + 0.1, 0) * CFrame.Angles(math.rad(-90), 0, 0)
-	weld.Parent = grip
+	weldToHand(grip, hand)
 	sword.Parent = character
 end
 
@@ -677,6 +698,12 @@ local function onCharacter(player, character)
 	hum.MaxHealth = H.hp
 	hum.Health = H.hp
 	giveSword(character)
+	-- Рука сменилась (пересборка тела аватара): переварить меч к новой руке
+	character.ChildAdded:Connect(function(child)
+		if child.Name == "RightHand" or child.Name == "Right Arm" then
+			task.defer(giveSword, character)
+		end
+	end)
 	state[player] = nil -- новая жизнь, чистое состояние
 
 	local side = player:GetAttribute("MatchSide")
@@ -758,6 +785,7 @@ function Heroes.depositRate(side, position)
 	return 0, nil
 end
 
+local swordCheck = 0
 local drops = {} -- { part, amount, expires }
 local dropFolder = Instance.new("Folder")
 dropFolder.Name = "GoldDrops"
@@ -896,6 +924,17 @@ RunService.Heartbeat:Connect(function(dt)
 	local step = acc
 	acc = 0
 	local now = os.clock()
+	-- Раз в секунду: меч на месте и приварен к живой руке (страховка к ChildAdded)
+	swordCheck = (swordCheck or 0) + step
+	if swordCheck >= 1 then
+		swordCheck = 0
+		for _, p in ipairs(Players:GetPlayers()) do
+			local character = p.Character
+			if character and aliveHumanoid(character) then
+				giveSword(character)
+			end
+		end
+	end
 	-- Сдача в казну
 	for player, st in pairs(state) do
 		if st.depositing then
