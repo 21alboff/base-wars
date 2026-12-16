@@ -21,9 +21,8 @@ local G = Config.Graphics or {}
 local LiteMode = require(script.Parent:WaitForChild("LiteMode"))
 local MoveEvent = remotes:WaitForChild("Move", 10)
 -- Дальности и пределы зависят от режима «Лёгкая графика» и меняются, когда игрок его переключает
-local ANIM_DISTANCE, BONE_DISTANCE, BONE_HALF_RATE, MAX_FX, DETAIL_UNITS, DETAIL_DISTANCE
+local BONE_DISTANCE, BONE_HALF_RATE, MAX_FX, DETAIL_UNITS, DETAIL_DISTANCE
 local function readGraphics()
-	ANIM_DISTANCE = LiteMode.get("AnimDistance", 240)
 	BONE_DISTANCE = LiteMode.get("BoneDistance", 170) -- дальше кости обновляются раз в 4 кадра
 	BONE_HALF_RATE = LiteMode.get("BoneHalfRateDistance", 90) -- дальше этого кости обновляются через кадр
 	MAX_FX = LiteMode.get("MaxFxParts", 180)
@@ -717,8 +716,9 @@ local function updateUnits(dt, now)
 			st.speed += (math.min(v, 40) - st.speed) * math.min(1, dt * 10)
 			local dying = st.dieT ~= nil
 			local dist = (pos - camPos).Magnitude
-			-- полную модель всегда анимируем: их число ограничено DETAIL_UNITS, а застывший всадник вдали заметен
-			if not st.far and (dying or dist < math.max(ANIM_DISTANCE, DETAIL_DISTANCE)) then
+			-- полную модель анимируем на любом расстоянии: их число ограничено DETAIL_UNITS, а застывший всадник
+			-- вдали заметен. Дальше DETAIL_DISTANCE боец становится фигуркой, и поза ему уже не нужна.
+			if not st.far then
 				local move = dying and 0 or math.clamp(st.speed / 2.5, 0, 1)
 				st.phase += st.speed * dt * (Animator.Stride[cls] or 1)
 				local a = st.args

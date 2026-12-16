@@ -706,12 +706,16 @@ if SCENARIO == "fx" then
 	local torch = Instance.new("PointLight")
 	torch.Enabled = true
 	torch.Parent = torchPart
+	local Lighting = game:GetService("Lighting")
+	Lighting.GlobalShadows = true -- сервер включил тени уже после входа игрока
 	LiteMode.set(true)
 	step(10)
+	assert(Lighting.GlobalShadows == false, "тени не погасли в лёгком режиме")
 	assert(torch.Enabled == false, "свет в мире не погас в лёгком режиме")
 	local liteHidden = hiddenCount()
 	LiteMode.set(false)
 	assert(torch.Enabled == true, "свет в мире не вернулся после лёгкого режима")
+	assert(Lighting.GlobalShadows == true, "тени не вернулись после лёгкого режима")
 	torchPart:Destroy()
 	Config.Graphics.Lite.DetailUnits = liteLimit
 	-- клавиша L переключает режим туда и обратно
