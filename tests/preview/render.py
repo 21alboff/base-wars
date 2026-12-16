@@ -11,6 +11,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 LUAU = os.environ.get("LUAU", "luau")
 
 MODULES = {
+    "Profiles": "tests/preview/profiles_stub.luau",
     "Config": "src/shared/Config.lua",
     "BattleSim": "src/shared/BattleSim.lua",
     "MapGeo": "src/shared/MapGeo.lua",
