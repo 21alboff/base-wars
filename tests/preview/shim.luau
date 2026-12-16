@@ -159,6 +159,8 @@ NumberSequenceKeypoint = { new = function() return {} end }
 ColorSequence = { new = function() return {} end }
 NumberRange = { new = function() return {} end }
 Vector2 = { new = function(x, y) return { X = x, Y = y } end }
+RaycastParams = { new = function() return {} end }
+OverlapParams = { new = function() return {} end }
 
 -- Enum.Material.X и т.п.: любой путь даёт объект с именем. Список материалов сверяется с настоящим.
 local MATERIALS = {}
@@ -186,7 +188,7 @@ Enum = setmetatable({}, { __index = function(_, k) return enumNode({ k }) end })
 -- Instance
 __ALL = {}
 __TERRAIN = {}
-__SIGNALS = { PlayerRemoving = true, DescendantRemoving = true, RenderStepped = true, Heartbeat = true, OnClientEvent = true, OnServerEvent = true, Triggered = true }
+__SIGNALS = { Died = true, MouseButton1Click = true, PlayerRemoving = true, DescendantRemoving = true, RenderStepped = true, Heartbeat = true, OnClientEvent = true, OnServerEvent = true, Triggered = true }
 local PART_CLASSES = { Part = true, WedgePart = true, TrussPart = true, CornerWedgePart = true, SpawnLocation = true, Seat = true }
 local Inst = {}
 Inst.__index = function(t, k)
@@ -247,8 +249,45 @@ function Inst:Destroy()
 	rawset(self, "__dead", true)
 	for _, c in ipairs(table.clone(rawget(self, "__children"))) do c:Destroy() end
 end
-function Inst:SetAttribute(k, v) rawget(self, "__attrs")[k] = v end
+local function newSignal()
+	local sig = { handlers = {} }
+	function sig:Connect(f)
+		table.insert(self.handlers, f)
+		local list = self.handlers
+		return { Disconnect = function()
+			local i = table.find(list, f)
+			if i then table.remove(list, i) end
+		end }
+	end
+	function sig:__fire(...)
+		for _, f in ipairs(table.clone(self.handlers)) do f(...) end
+	end
+	return sig
+end
+function Inst:GetAttributeChangedSignal(k)
+	local sigs = rawget(self, "__attrSignals")
+	if not sigs then
+		sigs = {}
+		rawset(self, "__attrSignals", sigs)
+	end
+	sigs[k] = sigs[k] or newSignal()
+	return sigs[k]
+end
+function Inst:GetPropertyChangedSignal(_)
+	return newSignal()
+end
+function Inst:SetAttribute(k, v)
+	local attrs = rawget(self, "__attrs")
+	local old = attrs[k]
+	attrs[k] = v
+	local sigs = rawget(self, "__attrSignals")
+	if old ~= v and sigs and sigs[k] then
+		sigs[k]:__fire()
+	end
+end
 function Inst:GetAttribute(k) return rawget(self, "__attrs")[k] end
+function Inst:Raycast() return nil end
+function Inst:SetNetworkOwner() end
 function Inst:FindFirstChild(n)
 	for _, c in ipairs(rawget(self, "__children")) do
 		if c.Name == n then return c end

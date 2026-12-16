@@ -121,7 +121,7 @@ end
 
 local function spawnCamp(side)
 	local center = campCenter(side)
-	local camp = { side = side, center = center, members = {}, clearedAt = nil }
+	local camp = { side = side, center = center, members = {}, clearedAt = nil, damageBy = {}, gold = CC.trainingGold }
 	camps[side] = camp
 	local layout = {
 		{ CC.WolfLeader, Vector3.new(0, 0, 0) },
@@ -170,6 +170,9 @@ local function spawnCamp(side)
 			end
 			if alive == 0 then
 				camp.clearedAt = os.clock()
+				if api and api.onCampCleared then
+					task.spawn(api.onCampCleared, camp)
+				end
 			end
 		end)
 	end
@@ -210,6 +213,9 @@ function Creeps.damage(model, amount, attacker, dir, knockKind, sprint)
 		return false
 	end
 	c.hitBy[attacker] = now
+	-- Урон по кэмпу копится по игрокам: золото за зачистку делится по доле урона
+	local dealt = math.min(amount, c.hum.Health)
+	c.camp.damageBy[attacker] = (c.camp.damageBy[attacker] or 0) + dealt
 	c.hum:TakeDamage(amount)
 	-- Будит всю стаю, цель — тот, кто ударил
 	for _, m in ipairs(c.camp.members) do
@@ -287,6 +293,17 @@ local function think(c, now, list)
 		if (pos - c.home).Magnitude < 3 then
 			c.returning = false
 			c.hum.Health = c.hum.MaxHealth -- бросили погоню — вылечились
+			-- Вся стая успокоилась: старый урон не считается, делёж золота начинается заново
+			local calm = true
+			for _, m in ipairs(camp.members) do
+				local o = creeps[m]
+				if o and (o.target or o.returning) then
+					calm = false
+				end
+			end
+			if calm then
+				camp.damageBy = {}
+			end
 		end
 		return
 	end

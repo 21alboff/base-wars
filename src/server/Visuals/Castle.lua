@@ -870,6 +870,7 @@ function Castle.citadel(k, side, rng, body)
 	prompt.ObjectText = "Карта боя"
 	prompt.HoldDuration = 0
 	prompt.MaxActivationDistance = 14
+	prompt.Enabled = false -- в «Главнокомандующем» армию не собирают за столом: стол остаётся украшением
 	prompt.RequiresLineOfSight = false
 	prompt:SetAttribute("Side", side)
 	prompt.Parent = tableTop
@@ -941,12 +942,14 @@ function Castle.roofBarrier(parent, cf, side)
 		local c = cf * CFrame.Angles(0, math.rad(f * 90), 0) * CFrame.new(0, R + 20, -13.0)
 		local p = Kit.newPart(folder, Vector3.new(28, 40, 1), c, C.white)
 		p.Name = "RoofBarrier"
+		p.CanCollide = false -- драфта больше нет, с крыши можно уйти всегда
 		p.Transparency = 1
 		p.CastShadow = false
 		p:SetAttribute("Side", side)
 	end
 	local lid = Kit.newPart(folder, Vector3.new(28, 1, 28), cf * CFrame.new(0, R + 40, 0), C.white)
 	lid.Name = "RoofBarrier"
+	lid.CanCollide = false
 	lid.Transparency = 1
 	lid.CastShadow = false
 	lid:SetAttribute("Side", side)

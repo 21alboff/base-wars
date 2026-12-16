@@ -695,7 +695,7 @@ if SCENARIO == "lobby" then
 
 	require("BattleServer")
 	local remotes = game:GetService("ReplicatedStorage"):FindFirstChild("BattleRemotes")
-	local Lobby, Draft = remotes.Lobby.OnServerEvent, remotes.Draft.OnServerEvent
+	local Lobby, ArmyChoice = remotes.Lobby.OnServerEvent, remotes.ArmyChoice.OnServerEvent
 
 	-- последнее сообщение игроку по событию remote, подходящее под условие
 	local function last(remote, player, pred)
@@ -740,21 +740,24 @@ if SCENARIO == "lobby" then
 		local c = last("Lobby", C)
 		check("Вика в очереди, арена занята", c.status == "queued" and c.position == 1 and c.arena ~= nil)
 		check("Вике матч не начали", last("State", C) == nil)
-		-- Аня собирает армию и подтверждает
-		-- автосохранение и сразу «В бой!» в тот же миг: подтверждение не должно теряться из-за ограничения частоты
 		local id = last("State", A).matchId
 		check("в состоянии есть номер матча", type(id) == "number")
-		-- армия с номером чужого матча не принимается
-		Draft:__fire(A, { { class = "Spear", rank = 1, lane = 2 } }, true, 1, id + 1)
-		check("армия с чужим номером матча не принята", last("State", A).ready ~= true)
-		Draft:__fire(A, { { class = "Spear", rank = 1, lane = 2 } }, false, 1, id)
-		Draft:__fire(A, { { class = "Spear", rank = 1, lane = 2 }, { class = "Archer", rank = 1, lane = 2 } }, true, 1, id)
-		check("сервер принял армию Ани сразу после автосохранения", last("State", A).ready == true)
-		-- запрос без номера хода сервер не принимает
-		Draft:__fire(B, { { class = "Spear", rank = 1, lane = 1 } }, true)
-		check("армия Бори без номера хода не принята", last("State", B).ready ~= true)
+		local a = last("State", A).army
+		check("армия Ани на 1 уровне, волна идёт сама", a ~= nil and a.level == 1 and last("State", A).wave == 1)
 	end)
-	at(40, function()
+	at(66, function()
+		-- две волны по 15 золота: в казне 30, открылся выбор 2 уровня
+		local s = last("State", A, function(d) return d.army and d.army.choice ~= nil end)
+		check("Ане открылся выбор нового бойца", s ~= nil and s.army.choice.level == 2 and #s.army.choice.options == 2)
+		local id = last("State", A).matchId
+		ArmyChoice:__fire(A, 2, id + 1)
+		check("выбор с чужим номером матча не принят", (last("State", A).army.choice or {}).myVote == nil)
+		ArmyChoice:__fire(A, 2, id)
+	end)
+	at(70, function()
+		local a = last("State", A).army
+		check("армия Ани выросла до 2 уровня с выбранным вариантом", a.level == 2 and a.picks[2] == 2 and a.choice == nil)
+		check("Ане сказали про новый уровень", string.find(last("State", A).message or "", "2 уровень") ~= nil)
 		Lobby:__fire(B, "leave", last("State", B).matchId - 1)
 		check("выход с номером прошлого матча не сработал", last("State", B).phase ~= "ended")
 		clock += 1
@@ -770,7 +773,7 @@ if SCENARIO == "lobby" then
 		check("Ане сказали, что соперник вышел", string.find(last("State", A).message or "", "вышел") ~= nil and last("State", A).vsBot == true)
 		check("Боря снова в лобби", last("Lobby", B).status == "idle")
 	end)
-	at(200, function()
+	at(260, function()
 		check("матч Ани продолжается против бота", last("Lobby", A).status == "playing")
 		-- Аня выходит из игры
 		table.remove(list, table.find(list, A))

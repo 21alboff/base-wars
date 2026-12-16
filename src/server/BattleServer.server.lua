@@ -1,5 +1,6 @@
 -- Script "BattleServer" -> ServerScriptService
--- Бой «база на базу»: до 7 ходов, карта с тремя линиями, на каждой линии пара внешних башен, пара привратных и ворота.
+-- Бой «база на базу», режим «Главнокомандующий»: 5 ходов, армия выходит волнами на три линии,
+-- на каждой линии пара внешних башен, пара привратных и ворота. Герой фармит кэмпы и сдаёт золото в казну.
 -- Вся логика боя лежит в Shared.BattleSim, здесь только графика, ходы и связь с клиентом.
 -- Один игрок играет против бота, два игрока — друг против друга. Арена одна на сервер.
 
@@ -12,7 +13,9 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Sim = require(Shared:WaitForChild("BattleSim")).new(Config)
 local Races = require(Shared:WaitForChild("Races"))
+local Army = require(Shared:WaitForChild("Army")).new(Config)
 local Visuals = require(script.Parent:WaitForChild("Visuals"))
+local Heroes = require(script.Parent:WaitForChild("Heroes"))
 
 ------------------------------------------------------------------
 -- Remote-события
@@ -29,7 +32,7 @@ local function makeRemote(name)
 end
 
 local StateEvent = makeRemote("State") -- сервер -> клиент: состояние матча
-local DraftEvent = makeRemote("Draft") -- клиент -> сервер: армия на ход
+local ArmyChoiceEvent = makeRemote("ArmyChoice") -- клиент -> сервер: номер варианта нового уровня армии
 local NewMatchEvent = makeRemote("NewMatch") -- клиент -> сервер: начать матч
 local FxEvent = makeRemote("Fx") -- сервер -> клиент: пачка эффектов боя за шаг симуляции
 local LobbyEvent = makeRemote("Lobby") -- клиент -> сервер: "bot" / "pvp" / "cancel" / "leave"; сервер -> клиент: состояние лобби
@@ -313,9 +316,10 @@ end
 
 -- Состояние уходит каждому игроку со своей точки зрения: «моё» и «вражеское».
 local function sendState(m)
+	local now = os.clock()
 	local timeLeft = 0
-	if m.phase == "prep" and m.deadline then
-		timeLeft = math.max(0, m.deadline - os.clock())
+	if m.deadline then
+		timeLeft = math.max(0, m.deadline - now)
 	end
 	for side = 1, 2 do
 		local player = m.players[side]
@@ -327,6 +331,12 @@ local function sendState(m)
 			if m.winner then
 				result = (m.winner == 0 and "draw") or (m.winner == side and "win") or "lose"
 			end
+			local army = m.armies and m.armies[side]
+			local enemyArmy = m.armies and m.armies[enemy]
+			local choice = army and Army.choiceInfo(army, now)
+			if choice then
+				choice.myVote = army.choice.votes[player]
+			end
 			StateEvent:FireClient(player, {
 				phase = m.phase,
 				matchId = m.id,
@@ -334,13 +344,11 @@ local function sendState(m)
 				myRace = m.races[side],
 				enemyRace = m.races[enemy],
 				vsBot = m.players[enemy] == nil,
-				ready = m.drafts[side] ~= nil,
-				enemyReady = m.drafts[enemy] ~= nil,
 				turn = m.turn,
-				maxTurns = Config.MaxTurns,
-				gold = m.gold[side],
+				maxTurns = Config.Army.turns,
+				wave = m.waveInTurn,
+				waves = m.wavesInTurn,
 				timeLeft = timeLeft,
-				enemyLastArmy = m.lastArmy[enemy],
 				message = m.messages[side],
 				myHp = myHp,
 				myMaxHp = myMax,
@@ -348,6 +356,15 @@ local function sendState(m)
 				enemyMaxHp = enMax,
 				myTowers = towerState(m, side),
 				enemyTowers = towerState(m, enemy),
+				army = army and {
+					level = army.level,
+					treasury = math.floor(army.treasury),
+					nextPrice = Army.nextPrice(army),
+					power = Army.multiplier(army),
+					choice = choice,
+					picks = army.picks,
+				} or nil,
+				enemyArmyLevel = enemyArmy and enemyArmy.level or nil,
 				result = result,
 			})
 		end
@@ -358,91 +375,92 @@ local function setMessage(m, text)
 	m.messages = { text, text }
 end
 
--- В начале хода каждый игрок появляется на крыше своей Цитадели, у стола с картой.
-local function teleportToRoof(m, side)
-	local player = m.players[side]
-	local character = player and player.Character
-	if character and character.PrimaryPart then
-		character:PivotTo(Visuals.roofSpawn(side))
+-- Кто из живых игроков выбирает уровень армии этой стороны
+local function votersOf(m, side)
+	local list = {}
+	if m.players[side] then
+		table.insert(list, m.players[side])
 	end
+	return list
 end
 
--- Пока игрок не подтвердил армию, с крыши уйти нельзя. Основной барьер держит клиент,
--- а сервер подстраховывает: если игрок всё же оказался за краем, возвращает его к столу.
-local function leashToRoof(m)
+-- Выборы уровня армии: открываем, когда хватает золота; бот выбирает сразу, игрок — за отведённое время.
+-- Возвращает true, если что-то поменялось и клиентам нужно новое состояние.
+local function processArmy(m)
+	local changed = false
+	local now = os.clock()
 	for side = 1, 2 do
-		local player = m.players[side]
-		local character = player and player.Character
-		local rootPart = character and character.PrimaryPart
-		if rootPart and not m.drafts[side] then
-			local center, half = Visuals.roofBounds(side)
-			local d = rootPart.Position - center
-			if math.abs(d.X) > half + 2 or math.abs(d.Z) > half + 2 or d.Y < -4 then
-				character:PivotTo(Visuals.roofSpawn(side))
+		local st = m.armies[side]
+		for _ = 1, 9 do -- запасы казны могут хватить на несколько уровней подряд
+			if Army.tryOpenChoice(st, now) then
+				changed = true
+				if not m.players[side] then
+					Army.vote(st, "bot", Army.botPick(st))
+				end
+			end
+			local voters = votersOf(m, side)
+			local picked = Army.resolve(st, now, voters)
+			if not picked then
+				break
+			end
+			changed = true
+			local opt = Config.Army.levels[st.level].options[picked]
+			local text = string.format("Армия получила %d уровень: %s.", st.level, opt.name)
+			if m.players[side] then
+				m.messages[side] = text .. " Новые бойцы выйдут со следующей волной."
+			end
+			local enemy = 3 - side
+			if m.players[enemy] then
+				m.messages[enemy] = string.format("Армия врага выросла до %d уровня (%s).", st.level, opt.name)
 			end
 		end
 	end
+	return changed
 end
 
-local function allReady(m)
-	for side = 1, 2 do
-		if m.players[side] and not m.drafts[side] then
-			return false
-		end
-	end
-	return true
-end
-
-local function runBattle(m, armies)
-	fxQueue = {}
-	Sim.startBattle(m, armies)
-	local elapsed = 0
-	while elapsed < Config.BattleTime and not m.aborted do
-		local done = Sim.step(m, SIM_DT)
+-- Бой идёт seconds секунд: шаги симуляции, графика, выборы армии. Прерывается при победе или выходе.
+local function runFor(m, seconds)
+	local elapsed, sinceState, sincePrune = 0, 0, 0
+	while elapsed < seconds and not m.aborted and not m.winner do
+		Sim.step(m, SIM_DT)
 		syncVisuals(m)
 		flushFx()
-		if done then
-			break
+		local changed = processArmy(m) or m.dirty
+		m.dirty = false
+		sinceState += SIM_DT
+		sincePrune += SIM_DT
+		if sincePrune >= 5 then
+			sincePrune = 0
+			Sim.prune(m)
+		end
+		if changed or sinceState >= 2 then
+			sinceState = 0
+			sendState(m)
 		end
 		task.wait(SIM_DT)
 		elapsed += SIM_DT
 	end
-	Sim.endBattle(m)
-	flushFx()
 end
 
-local function turnSummary(m, side)
-	local enemy = 3 - side
-	local parts = {}
-	for lane = 1, 3 do
-		local w = m.laneWinner[lane]
-		local who = "ничья"
-		if w == side then
-			who = "вы"
-		elseif w == enemy then
-			who = "враг"
+local function spawnWaves(m)
+	m.waveIndex += 1
+	for side = 1, 2 do
+		local st = m.armies[side]
+		Army.deposit(st, Config.Army.waveIncome)
+		if not m.players[side] then
+			Army.deposit(st, Config.Army.botFarmPerWave) -- у бота нет героя: доход «с леса» идёт сам
 		end
-		table.insert(parts, Config.LaneNames[lane] .. ": " .. who)
+		processArmy(m)
+		Sim.spawnWave(m, side, Army.wave(st, m.waveIndex), Army.multiplier(st), Config.Army.maxAlivePerLane)
 	end
-	local msg = "Линии — " .. table.concat(parts, " · ") .. "."
-	if m.clashLoser == side then
-		msg ..= " Вы уступили по линиям (+" .. Config.LostClashBonus .. " золота)."
-	end
-	if m.lostBuildings[1] + m.lostBuildings[2] > 0 then
-		msg ..= " Потеряно построек: ваших " .. m.lostBuildings[side] .. ", вражеских " .. m.lostBuildings[enemy] .. "."
-	end
-	return msg
 end
 
--- Матч начинает игрок starter. Если на сервере есть второй игрок, он играет за красную базу,
--- иначе за неё играет бот.
--- Матч между first и second. Если second нет, за красную базу играет бот.
+-- Матч «Главнокомандующего» между first и second. Если second нет, за красную базу играет бот.
+-- Драфта нет: армия выходит волнами из своих ворот, её состав и силу задаёт уровень армии,
+-- а уровень растёт от золота, которое герой сдаёт в казну.
 local function playMatch(m, first, second)
 	-- m.players уже задал runMatch: если кто-то успел выйти, его место занято ботом
-	m.drafts = {}
-	m.pending = {}
-	m.phase = "prep"
-	-- Раса игрока — та, что он выбрал на экране выбора; бот берёт случайную
+	m.phase = "battle"
 	m.races = {}
 	for side = 1, 2 do
 		local p = m.players[side]
@@ -451,10 +469,20 @@ local function playMatch(m, first, second)
 	end
 	m.messages = {}
 	for side = 1, 2 do
-		m.messages[side] = "Враг играет за расу «" .. Races.get(m.races[3 - side]).name .. "». Соберите армию за столом с картой."
+		m.messages[side] = "Враг играет за расу «" .. Races.get(m.races[3 - side]).name .. "». Армия выходит волнами сама. "
+			.. "Зачищайте кэмпы, несите золото в казну у алтаря (зажмите G) и выбирайте новых бойцов."
 	end
+	m.armies = { Army.newState(), Army.newState() }
+	m.waveIndex = 0
 	m.onSpawn = onSpawn
-	m.onKill = onKill
+	m.onKill = function(e)
+		onKill(e)
+		-- снесённая башня приносит золото в казну того, кто её снёс
+		if e.kind == "building" and (e.btype == "Tower" or e.btype == "GateTower") and m.armies then
+			Army.deposit(m.armies[3 - e.side], Config.Army.towerIncome)
+			m.dirty = true
+		end
+	end
 	m.onShot = onShot
 	m.onHit = onHit
 	m.onLastStand = onLastStand
@@ -478,59 +506,57 @@ local function playMatch(m, first, second)
 	end
 	Visuals.setRaces(m.races[1], m.races[2]) -- замки перестраиваются, только если раса сменилась
 	resetArena()
+	m.buildingHpMult = Config.Army.buildingHpMult
 	Sim.buildBases(m)
+	Sim.startWar(m)
+	Heroes.resetGold()
 
-	for turn = 1, Config.MaxTurns do
-		if m.aborted then
-			break
-		end
-		Sim.beginTurn(m, turn)
-		workspace:SetAttribute("BattleTurn", turn)
-
-		-- Подготовка: ждём, пока все живые игроки подтвердят армию, или пока не выйдет время
-		m.phase = "prep"
-		m.drafts = {}
-		m.pending = {}
-		m.deadline = os.clock() + Config.PrepTime
-		for side = 1, 2 do
-			teleportToRoof(m, side)
-		end
-		sendState(m)
-		while not allReady(m) and os.clock() < m.deadline and not m.aborted do
-			leashToRoof(m)
-			task.wait(0.2)
-		end
-		if m.aborted then
-			break
-		end
-
-		local armies = {}
-		for side = 1, 2 do
-			local army, spent
-			if m.players[side] then
-				-- Кто не успел нажать «В бой!», отправляет то, что собрал к концу времени
-				army, spent = Sim.validateDraft(m.drafts[side] or m.pending[side] or {}, m.gold[side], turn)
-			else
-				army, spent = Sim.botDraft(m, side)
-			end
-			armies[side] = army
-			Sim.setCarry(m, side, spent)
-		end
-
-		-- Бой: игроки свободно ходят по карте и смотрят
-		m.phase = "battle"
-		setMessage(m, "Ход " .. turn .. ": бой! Можно спрыгнуть с крыши и смотреть вблизи.")
-		sendState(m)
-		runBattle(m, armies)
+	for turn = 1, Config.Army.turns do
 		if m.aborted or m.winner then
 			break
 		end
-		m.messages = { turnSummary(m, 1), turnSummary(m, 2) }
+		m.turn = turn
+		workspace:SetAttribute("BattleTurn", turn) -- алтари, возрождение героев, кэмпы
+		if turn == 1 then
+			for side = 1, 2 do
+				if m.players[side] then
+					Heroes.sendToAltar(m.players[side])
+				end
+			end
+		end
+		for side = 1, 2 do
+			Sim.refillMilitia(m, side)
+		end
+		m.phase = "battle"
+		m.wavesInTurn = Army.wavesIn(turn)
+		for w = 1, m.wavesInTurn do
+			if m.aborted or m.winner then
+				break
+			end
+			m.waveInTurn = w
+			m.deadline = os.clock() + Config.Army.waveEvery
+			spawnWaves(m)
+			sendState(m)
+			runFor(m, Config.Army.waveEvery)
+		end
+		if m.aborted or m.winner or turn == Config.Army.turns then
+			break
+		end
+		-- Передышка: новые волны не выходят, бой на линиях доигрывается
+		m.phase = "pause"
+		m.waveInTurn = nil
+		m.deadline = os.clock() + Config.Army.pause
+		workspace:SetAttribute("BattleTurn", turn + 1) -- в передышку мёртвые герои возрождаются сразу
+		setMessage(m, "Передышка перед ходом " .. (turn + 1) .. ". Сдайте золото в казну и выберите новых бойцов.")
+		sendState(m)
+		runFor(m, Config.Army.pause)
 	end
 
 	if not m.aborted then
 		Sim.decideWinner(m)
+		Sim.endBattle(m) -- выжившие уходят с поля
 		m.phase = "ended"
+		m.deadline = nil
 		for side = 1, 2 do
 			if m.winner == 0 then
 				m.messages[side] = "Ничья."
@@ -542,6 +568,7 @@ local function playMatch(m, first, second)
 		end
 		sendState(m)
 	end
+	Heroes.resetGold()
 end
 
 ------------------------------------------------------------------
@@ -588,7 +615,7 @@ local function arenaLine()
 		local p = m.players[side]
 		names[side] = p and p.DisplayName or "бот"
 	end
-	return string.format("%s против %s, ход %d из %d", names[1], names[2], m.turn or 1, Config.MaxTurns)
+	return string.format("%s против %s, ход %d из %d", names[1], names[2], m.turn or 1, Config.Army.turns)
 end
 
 -- Каждому игроку уходит его статус: в матче, в очереди или свободен
@@ -806,65 +833,39 @@ NewMatchEvent.OnServerEvent:Connect(function(player)
 	enqueue(player, "bot")
 end)
 
--- Черновик от клиента не доверенный: берём только таблицу разумного размера из простых полей.
--- Золото, ранги и лимиты позже проверяет Sim.validateDraft.
-local function cleanDraft(draft)
-	if type(draft) ~= "table" then
-		return nil
-	end
-	local out = {}
-	for i = 1, math.min(#draft, Config.ArmySlots) do
-		local it = draft[i]
-		if type(it) ~= "table" or type(it.class) ~= "string" or type(it.rank) ~= "number" or type(it.lane) ~= "number" then
-			return nil
-		end
-		if not Config.Classes[it.class] or not Config.Ranks[it.rank] or not Config.LaneNames[it.lane] then
-			return nil
-		end
-		out[i] = { class = it.class, rank = it.rank, lane = it.lane }
-	end
-	return out
-end
-
-local lastDraftAt = {} -- защита от слишком частых запросов
-
--- Клиент шлёт черновик при каждом изменении (ready = false) и по кнопке «В бой!» (ready = true).
-DraftEvent.OnServerEvent:Connect(function(player, draft, ready, turn, matchId)
+-- Выбор варианта нового уровня армии. В 1х1 выбирает сам игрок, в 2х2 оба голосуют.
+local lastChoiceAt = {}
+ArmyChoiceEvent.OnServerEvent:Connect(function(player, index, matchId)
 	local m = currentMatch
-	if not m or m.phase ~= "prep" or os.clock() > (m.deadline or 0) then
+	if not m or not m.armies or matchId ~= m.id then
 		return
 	end
 	local side = sideOf(m, player)
-	if not side or m.drafts[side] then
+	if not side then
 		return
 	end
-	if turn ~= m.turn or matchId ~= m.id then
-		return -- опоздавший запрос с прошлого хода или матча, либо запрос без номера хода
-	end
-	-- Частоту ограничиваем только у автосохранений. Подтверждение «В бой!» одно на ход
-	-- (после него m.drafts[side] закрывает приём), и терять его нельзя: иначе клиент считает
-	-- армию отправленной, а сервер ждёт таймера и берёт прошлый черновик.
-	if ready ~= true then
-		local now = os.clock()
-		if now - (lastDraftAt[player] or 0) < 0.08 then
-			return
-		end
-		lastDraftAt[player] = now
-	end
-	local clean = cleanDraft(draft)
-	if not clean then
+	local now = os.clock()
+	if now - (lastChoiceAt[player] or 0) < 0.2 then
 		return
 	end
-	m.pending[side] = clean
-	if ready == true then
-		m.drafts[side] = clean
-		sendState(m) -- соперник видит, что вы готовы
+	lastChoiceAt[player] = now
+	if Army.vote(m.armies[side], player, index) then
+		m.dirty = true
 	end
 end)
 
+-- Золото из кармана героя пришло в казну его стороны
+Heroes.onDeposit = function(player, side, amount)
+	local m = currentMatch
+	if m and m.armies and m.players[side] == player and m.phase ~= "ended" then
+		Army.deposit(m.armies[side], amount, player)
+		m.dirty = true
+	end
+end
+
 -- Игрок вышел из игры: убираем его из очереди, а в матче за его базу доигрывает бот
 Players.PlayerRemoving:Connect(function(player)
-	lastDraftAt[player] = nil
+	lastChoiceAt[player] = nil
 	lastLobbyAt[player] = nil
 	lastRaceAt[player] = nil
 	removeFromQueue(player)
