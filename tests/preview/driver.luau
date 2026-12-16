@@ -806,6 +806,7 @@ if SCENARIO == "lobby" then
 
 	require("BattleServer")
 	local remotes = game:GetService("ReplicatedStorage"):FindFirstChild("BattleRemotes")
+	local botStart, botArmyAt70 = nil, nil -- герой бота, вставший за Борю
 	local Lobby, ArmyChoice = remotes.Lobby.OnServerEvent, remotes.ArmyChoice.OnServerEvent
 
 	-- последнее сообщение игроку по событию remote, подходящее под условие
@@ -1060,13 +1061,47 @@ if SCENARIO == "lobby" then
 		Lobby:__fire(C, "hello")
 		check("на hello сервер ответил только отправителю", #__FIRED == before + 1 and __FIRED[#__FIRED].player == C)
 		clock += 1
-		Lobby:__fire(C, "bot")
+		Lobby:__fire(C, "bot", "hard")
 		check("повтор заявки не меняет место Вики в очереди", last("Lobby", C).position == 1 and #__FIRED == before + 2)
 		clock += 1
 		Lobby:__fire(B, "leave", last("State", B).matchId)
 		check("Боре пришёл конец матча", last("State", B).phase == "ended")
 		check("Ане сказали, что соперник вышел", string.find(last("State", A).message or "", "вышел") ~= nil and last("State", A).vsBot == true)
 		check("Боря снова в лобби", last("Lobby", B).status == "idle")
+		local bot = workspace:FindFirstChild("BotHero2")
+		check("за базу Бори встал герой бота", bot ~= nil and bot:GetAttribute("Side") == 2)
+		local brain = require("BotHero").brain(2)
+		botStart = brain and Vector3.new(brain.pos.x, 0, brain.pos.z)
+		botArmyAt70 = last("State", A).enemyArmyLevel or 1
+	end)
+	at(160, function()
+		-- третья волна первого хода: кэмпы, которые бот зачистил, и в мире пусты (вернутся со следующим ходом)
+		local brain = require("BotHero").brain(2)
+		local cleared, match = 0, true
+		for i, c in ipairs(require("Creeps").campsOf(2)) do
+			if c.clearedAt then
+				cleared += 1
+			end
+			if brain and not brain.camps[i].alive and #require("Creeps").aliveIn(c) > 0 then
+				match = false
+			end
+		end
+		check("бот зачистил свои кэмпы в мире (" .. cleared .. ")", cleared >= 1)
+		check("кэмпы, зачищенные ботом, в мире пусты", match)
+	end)
+	at(250, function()
+		local bot = workspace:FindFirstChild("BotHero2")
+		local brain = require("BotHero").brain(2)
+		local moved = brain and botStart and (Vector3.new(brain.pos.x, 0, brain.pos.z) - botStart).Magnitude or 0
+		print(string.format("-- лобби: бот за Борю: уровень героя %d, кэмпов %d, сдал в казну %d", brain.level, brain.stats.camps, brain.stats.deposited))
+		check(string.format("герой бота ушёл от алтаря (%d стадов)", math.floor(moved)), moved > 20)
+		local title = nil
+		for _, d in ipairs(bot and bot:GetDescendants() or {}) do
+			if d.Name == "Title" then
+				title = d
+			end
+		end
+		check("над героем бота подпись со сложностью и уровнем", title ~= nil and string.find(title.Text, "Средний") ~= nil)
 	end)
 	at(260, function()
 		check("матч Ани продолжается против бота", last("Lobby", A).status == "playing")
@@ -1080,6 +1115,9 @@ if SCENARIO == "lobby" then
 	local cEnd = last("State", C, function(d) return d.phase == "ended" end)
 	check("после ухода Ани арена освободилась и Вика сыграла с ботом", cEnd ~= nil and cEnd.result ~= nil)
 	check("Вика играла против бота", last("State", C).vsBot == true)
+	check("Вика выбрала сложного бота", last("State", C, function(d) return d.botLevel ~= nil end) ~= nil
+		and last("State", C, function(d) return d.botLevel ~= nil end).botLevel == "Сложный")
+	check("после матча героя бота нет", workspace:FindFirstChild("BotHero2") == nil and workspace:FindFirstChild("BotHero1") == nil)
 	check("в конце арена свободна", last("Lobby", C).status == "idle" and last("Lobby", C).arena == nil)
 	check("эффекты боя уходили клиентам", count("Fx", nil) > 0)
 	-- движение бойцов: пачки по 10 байт на бойца, каждая влезает в ненадёжное событие (до ~900 байт)

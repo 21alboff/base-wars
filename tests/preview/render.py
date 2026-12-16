@@ -34,6 +34,8 @@ MODULES = {
     "HeroLevels": "src/shared/HeroLevels.lua",
     "Skills": "src/server/Heroes/Skills.lua",
     "LaneDefense": "src/server/LaneDefense.lua",
+    "BotHero": "src/server/BotHero.lua",
+    "BotBrain": "src/shared/BotBrain.lua",
     "HeroUpgrades": "src/shared/HeroUpgrades.lua",
 }
 if os.path.exists(os.path.join(ROOT, "tests/preview/hdreal.luau")):

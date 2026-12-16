@@ -790,6 +790,25 @@ function BattleSim.new(Config)
 		end
 	end
 
+	-- Почему стороне side сейчас нельзя купить Рог (nil — можно): с какого хода, раз за матч,
+	-- и только тому, чья база слабее врага на четверть
+	function Sim.hornBlock(m, side)
+		local H = Config.LaneDefense.horn
+		if m.phase == "ended" then
+			return "только в матче"
+		end
+		if m.hornUsed and m.hornUsed[side] then
+			return "Рог уже трубил в этом матче"
+		end
+		if (m.turn or 1) < H.fromTurn then
+			return "Рог появится с " .. H.fromTurn .. " хода"
+		end
+		if Sim.buildingHp(m, side) > Sim.buildingHp(m, 3 - side) * H.weaker then
+			return "Рог дают только тому, чья база слабее на четверть"
+		end
+		return nil
+	end
+
 	-- Новая волна: Рог действует ещё на одну волну меньше
 	function Sim.hornWave(m, side)
 		local h = m.horn and m.horn[side]

@@ -18,6 +18,7 @@ local Visuals = require(script.Parent:WaitForChild("Visuals"))
 local Profiles = require(script.Parent:WaitForChild("Profiles")) -- сохранение прогресса: итоги матчей в статистику
 local Heroes = require(script.Parent:WaitForChild("Heroes"))
 local LaneDefense = require(script.Parent:WaitForChild("LaneDefense"))
+local BotHero = require(script.Parent:WaitForChild("BotHero"))
 local LDC = Config.LaneDefense
 
 ------------------------------------------------------------------
@@ -433,21 +434,10 @@ local function hornCheck(m, player)
 			side = s
 		end
 	end
-	if not side or m.phase == "ended" then
+	if not side then
 		return "только в матче"
 	end
-	if m.hornUsed and m.hornUsed[side] then
-		return "Рог уже трубил в этом матче"
-	end
-	if (m.turn or 1) < LDC.horn.fromTurn then
-		return "Рог появится с " .. LDC.horn.fromTurn .. " хода"
-	end
-	local myHp = Sim.buildingHp(m, side)
-	local enHp = Sim.buildingHp(m, 3 - side)
-	if myHp > enHp * LDC.horn.weaker then
-		return "Рог дают только тому, чья база слабее на четверть"
-	end
-	return nil
+	return Sim.hornBlock(m, side)
 end
 
 local function sendState(m)
@@ -480,6 +470,7 @@ local function sendState(m)
 				myRace = m.races[side],
 				enemyRace = m.races[enemy],
 				vsBot = m.players[enemy] == nil,
+				botLevel = m.botSides and m.botSides[enemy] and Config.Bot.levels[m.botSides[enemy]].name or nil,
 				turn = m.turn,
 				maxTurns = Config.Army.turns,
 				wave = m.waveInTurn,
@@ -531,7 +522,7 @@ local function processArmy(m)
 			if Army.tryOpenChoice(st, now) then
 				changed = true
 				if not m.players[side] then
-					Army.vote(st, "bot", Army.botPick(st))
+					Army.vote(st, "bot", BotHero.pick(m, side, st.choice.level) or Army.botPick(st))
 				end
 			end
 			local voters = votersOf(m, side)
@@ -560,6 +551,7 @@ local function runFor(m, seconds)
 	while elapsed < seconds and not m.aborted and not m.winner do
 		Sim.step(m, SIM_DT)
 		LaneDefense.tick(m)
+		BotHero.tick(m, SIM_DT)
 		syncVisuals(m)
 		flushFx()
 		local changed = processArmy(m) or m.dirty
@@ -584,13 +576,49 @@ local function spawnWaves(m)
 	for side = 1, 2 do
 		local st = m.armies[side]
 		Army.deposit(st, Config.Army.waveIncome)
-		if not m.players[side] then
-			Army.deposit(st, Config.Army.botFarmPerWave) -- у бота нет героя: доход «с леса» идёт сам
+		if not m.players[side] and not BotHero.has(side) then
+			Army.deposit(st, Config.Army.botFarmPerWave) -- запасной доход, если герой бота не встал
 		end
 		processArmy(m)
 		Sim.spawnWave(m, side, Army.wave(st, m.waveIndex), Army.multiplier(st), Config.Army.maxAlivePerLane)
 		Sim.hornWave(m, side)
 	end
+end
+
+-- Рог последнего рубежа стороны side на линии lane (игрок купил у гоблина или решил бот)
+local LANE_NAMES = { "верхней", "центральной", "нижней" }
+local function blowHorn(m, side, lane)
+	if Sim.hornBlock(m, side) then
+		return false
+	end
+	m.hornUsed[side] = true
+	Sim.horn(m, side, lane)
+	local mine = "Рог протрубил: у ворот " .. LANE_NAMES[lane] .. " линии встали защитники, башни бьют сильнее две волны."
+	local theirs = "Враг протрубил в Рог последнего рубежа на " .. LANE_NAMES[lane] .. " линии."
+	m.messages[side] = mine
+	m.messages[3 - side] = theirs
+	m.dirty = true
+	return true
+end
+
+-- Бот-соперник занимает сторону side: его герой бегает по лесу, сдаёт золото, сидит за пушкой
+local function startBot(m, side, difficulty)
+	BotHero.start(m, side, difficulty or m.botDifficulty or Config.Bot.default, {
+		Config = Config,
+		Sim = Sim,
+		Army = Army,
+		Geo = Geo,
+		LaneDefense = LaneDefense,
+		Creeps = Heroes.Creeps,
+		horn = function(s, lane)
+			if currentMatch == m then
+				blowHorn(m, s, lane)
+			end
+		end,
+		changed = function()
+			m.dirty = true
+		end,
+	})
 end
 
 -- Матч «Главнокомандующего» между first и second. Если second нет, за красную базу играет бот.
@@ -663,6 +691,14 @@ local function playMatch(m, first, second)
 		end,
 	})
 	Heroes.resetGold()
+	for side = 1, 2 do
+		if not m.players[side] then
+			local ok, err = pcall(startBot, m, side)
+			if not ok then
+				warn("Герой бота не встал, бот получает доход без него: " .. tostring(err))
+			end
+		end
+	end
 
 	for turn = 1, Config.Army.turns do
 		if m.aborted or m.winner then
@@ -819,8 +855,9 @@ end
 
 -- Обёртка: что бы ни случилось внутри матча, арена освобождается, а игроки узнают об этом
 local matchCounter = 0
-local function runMatch(first, second)
+local function runMatch(first, second, botDifficulty)
 	local m = Sim.newMatch()
+	m.botDifficulty = botDifficulty or Config.Bot.default
 	matchCounter += 1
 	m.id = matchCounter -- клиент возвращает его с каждым действием: действие из прошлого матча не заденет новый
 	currentMatch = m
@@ -832,6 +869,7 @@ local function runMatch(first, second)
 	end
 	sendLobby()
 	local ok, err = xpcall(playMatch, debug.traceback, m, first, second)
+	BotHero.stop(m)
 	workspace:SetAttribute("BattleTurn", nil)
 	for _, p in ipairs({ first, second }) do
 		if p.Parent then
@@ -891,8 +929,9 @@ function startNext()
 	end
 	if firstBot then
 		local p = queue[firstBot].player
+		local difficulty = queue[firstBot].difficulty
 		table.remove(queue, firstBot)
-		task.spawn(runMatch, p, nil)
+		task.spawn(runMatch, p, nil, difficulty)
 		return
 	end
 	sendLobby()
@@ -914,6 +953,12 @@ local function dropFromMatch(m, side, stillOnline)
 		m.aborted = true
 	elseif m.messages then
 		m.messages[3 - side] = "Соперник вышел из матча. За его базу доигрывает бот."
+		if m.armies and m.phase ~= "ended" and not BotHero.has(side) then
+			local ok, err = pcall(startBot, m, side, Config.Bot.default)
+			if not ok then
+				warn("Герой бота не встал: " .. tostring(err))
+			end
+		end
 		sendState(m)
 	end
 	if stillOnline and player then
@@ -930,18 +975,19 @@ end
 ------------------------------------------------------------------
 -- Подключения
 ------------------------------------------------------------------
-local function enqueue(player, mode)
+local function enqueue(player, mode, difficulty)
 	if currentMatch and sideOf(currentMatch, player) then
 		sendState(currentMatch) -- игрок уже в матче: просто напоминаем ему состояние
 		return
 	end
 	local at = queueIndex(player)
 	if at and queue[at].mode == mode then
+		queue[at].difficulty = difficulty or queue[at].difficulty -- сложность бота можно сменить, стоя в очереди
 		sendLobby(player) -- повтор той же заявки место в очереди не меняет
 		return
 	end
 	removeFromQueue(player)
-	table.insert(queue, { player = player, mode = mode })
+	table.insert(queue, { player = player, mode = mode, difficulty = difficulty })
 	if currentMatch then
 		sendLobby()
 	else
@@ -964,7 +1010,11 @@ LobbyEvent.OnServerEvent:Connect(function(player, action, matchId)
 	if lobbyTooOften(player) then
 		return
 	end
-	if action == "bot" or action == "pvp" then
+	if action == "bot" then
+		-- второй аргумент — сложность бота: easy / normal / hard
+		local difficulty = Config.Bot.levels[matchId] and matchId or Config.Bot.default
+		enqueue(player, action, difficulty)
+	elseif action == "pvp" then
 		enqueue(player, action)
 	elseif action == "cancel" then
 		removeFromQueue(player)
@@ -1094,13 +1144,7 @@ Heroes.onHorn = function(player, lane)
 	end
 	for side = 1, 2 do
 		if m.players[side] == player then
-			m.hornUsed[side] = true
-			Sim.horn(m, side, lane)
-			local names = { "верхней", "центральной", "нижней" }
-			m.messages[side] = "Рог протрубил: у ворот " .. names[lane] .. " линии встали защитники, башни бьют сильнее две волны."
-			m.messages[3 - side] = "Враг протрубил в Рог последнего рубежа на " .. names[lane] .. " линии."
-			m.dirty = true
-			return true
+			return blowHorn(m, side, lane)
 		end
 	end
 	return false
