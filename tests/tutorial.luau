@@ -1,0 +1,98 @@
+-- Обучение без Studio: luau tests/tutorial.luau
+local Config = require("../src/shared/Config")
+local T = require("../src/shared/Tutorial")
+
+local failed = 0
+local function check(ok, text)
+	if not ok then
+		failed += 1
+		print("ОШИБКА: " .. text)
+	end
+end
+
+-- У каждого шага есть заголовок и текст для компьютера и для телефона
+local function allSteps()
+	local list = {}
+	for _, id in ipairs(T.CORE) do
+		table.insert(list, id)
+	end
+	for _, id in ipairs(T.EVENTS) do
+		table.insert(list, id)
+	end
+	table.insert(list, "finish")
+	return list
+end
+for _, id in ipairs(allSteps()) do
+	local s = T.STEPS[id]
+	check(s ~= nil, "есть шаг " .. id)
+	if s then
+		check(type(s.title) == "string" and #s.title > 0, id .. ": заголовок")
+		local pc, touch = T.text(id, false), T.text(id, true)
+		check(#pc > 0 and #touch > 0, id .. ": текст для обоих устройств")
+		-- Короткие шаги: на телефоне текст должен влезть в карточку в три-четыре строки
+		check(utf8.len(pc) <= 190 and utf8.len(touch) <= 190, id .. ": текст не длиннее 190 знаков")
+		-- Телефонный текст не говорит про клавиатуру и мышь
+		if not s.text then
+			for _, word in ipairs({ "Shift", "мыш", "клавиш", " G", " E", " Q", " F" }) do
+				check(not string.find(touch, word, 1, true), id .. ": в тексте для телефона нет «" .. word .. "»")
+			end
+		end
+	end
+end
+
+-- Клавиши в тексте совпадают с теми, что работают в игре
+check(string.find(T.text("skill", false), Config.HeroClasses.keys.Q, 1, true) ~= nil, "клавиша первой способности")
+check(string.find(T.text("skillF", false), Config.HeroClasses.keys.W, 1, true) ~= nil, "клавиша второй способности")
+
+-- Подстановки в передышке
+local pauseText = T.text("pause", false, { turn = 1, turns = Config.Army.turns, pause = Config.Army.pause })
+check(not string.find(pauseText, "{", 1, true), "в передышке подставлены все числа")
+check(string.find(pauseText, tostring(Config.Army.pause), 1, true) ~= nil, "передышка называет свои секунды")
+
+-- Подсказка над каждым видом лагеря
+for _, camp in ipairs(Config.Creeps.camps) do
+	check(T.CAMP_HINTS[camp.kind] ~= nil, "подсказка над лагерем " .. camp.kind)
+end
+
+-- Способности открываются на тех уровнях, что обещает текст
+check(Config.HeroClasses.unlock.Q == 1, "первая способность с 1 уровня")
+check(string.find(T.text("skillF", false), tostring(Config.HeroClasses.unlock.E), 1, true) ~= nil, "уровень пассивной в тексте")
+
+-- Порядок шагов
+local done, dropped = {}, {}
+local snap = { phase = "battle", level = 1, shards = 0, skillWLevel = Config.HeroClasses.unlock.W }
+check(T.pick(snap, done) == "intro", "сначала вступление")
+done.intro = true
+check(T.pick(snap, done) == "move", "потом бег к лагерю")
+-- Выбор бойца перебивает основной шаг
+snap.choiceOpen = true
+check(T.pick(snap, done) == "choice", "выбор бойца важнее всего")
+done.choice = true
+snap.choiceOpen = false
+check(T.pick(snap, done) == "move", "после выбора снова основной шаг")
+-- Шаг засчитан в фоне: карточка переходит дальше
+done.move, done.fight = true, true
+check(T.pick(snap, done) == "skill", "удар засчитан, пока карточка висела — дальше способность")
+-- Реликвии появились — лавка; подсказку убрали по времени — больше не всплывает
+snap.shards = 2
+check(T.pick(snap, done) == "shop", "куски реликвии — лавка")
+dropped.shop = true
+check(T.pick(snap, done, dropped) == "skill", "убранная подсказка не возвращается")
+done.skill, done.deposit = true, true
+check(T.finished(done), "основное пройдено")
+check(T.pick(snap, done, dropped) == nil, "больше показывать нечего")
+-- Вторая способность и передышка приходят и после основного
+snap.level = Config.HeroClasses.unlock.W
+check(T.pick(snap, done, dropped) == "skillF", "вторая способность на своём уровне")
+done.skillF = true
+snap.phase = "pause"
+check(T.pick(snap, done, dropped) == "pause", "передышка")
+
+-- Без выбора бойца обучение не пройдено
+check(not T.finished({ intro = true, move = true, fight = true, skill = true, deposit = true }), "нужен выбор бойца")
+
+if failed > 0 then
+	print(string.format("tutorial: ошибок %d", failed))
+	os.exit(1)
+end
+print("tutorial: всё в порядке")

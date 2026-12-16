@@ -1,0 +1,209 @@
+-- ModuleScript "Tutorial" -> ReplicatedStorage.Shared
+-- Обучение новичка в режиме «Главнокомандующий»: тексты шагов и выбор, какой шаг показать.
+-- Чистые функции без Roblox API, их проверяет tests/tutorial.luau. Показ — Client/TutorialUI.
+--
+-- Обучение идёт в первом матче против лёгкого бота и не останавливает игру. Шаги короткие, по одному действию.
+-- Основные шаги идут по порядку: лес → удар → способность → казна. Шаги-события всплывают, когда
+-- в матче случилось то, чему пора научить: открылся выбор бойца, враг у башни, есть куски реликвии,
+-- открылась вторая способность, началась передышка. Шаг засчитывается, когда игрок сделал действие,
+-- даже если карточка в этот момент не была на экране.
+-- Каждый текст в двух видах: pc — клавиши и мышь, touch — кнопки на экране телефона.
+
+local M = {}
+
+M.CORE = { "intro", "move", "fight", "skill", "deposit" }
+-- Шаги-события по важности: выбор бойца ограничен 15 секундами, поэтому он первый
+M.EVENTS = { "choice", "defense", "pause", "skillF", "shop" }
+-- Обучение пройдено, когда сделаны все основные шаги и хотя бы раз выбран боец
+M.REQUIRED = { "intro", "move", "fight", "skill", "deposit", "choice" }
+
+M.FINISH_TIME = 9 -- столько секунд висит карточка «Готово»
+M.EVENT_TIMEOUT = 30 -- подсказка-событие (кроме выбора бойца) сама уходит, если игрок не сделал действие
+
+-- target: на что указывает стрелка. Мир: "camp1" — свой лагерь 1 уровня, "treasury", "goblin", "cannon".
+-- Экран телефона: "attack", "deposit", "skillQ", "skillW", "choice", "stick".
+M.STEPS = {
+	intro = {
+		title = "Как победить",
+		text = "Снесите Цитадель врага. Ваша армия сама идёт волнами по трём линиям. "
+			.. "Вы — герой: бейте лагеря в лесу и несите золото в казну, тогда армия растёт. В матче 5 ходов.",
+		button = "Понятно",
+	},
+	move = {
+		title = "Бегите в лес",
+		pc = "W A S D — идти. Зажмите Shift — бег. Бегите к лагерю с цифрой 1.",
+		touch = "Джойстик слева — идти. Дотяните его вверх до края — бег. Бегите к лагерю с цифрой 1.",
+		target = "camp1",
+		touchTarget = "stick",
+	},
+	fight = {
+		title = "Бейте волков",
+		pc = "Щёлкайте мышью — серия ударов. Зажмите кнопку мыши — сильный удар. Сначала бейте вожака, он крупнее всех.",
+		touch = "Жмите «Удар» справа. Зажмите — сильный удар. Сначала бейте вожака, он крупнее всех.",
+		target = "camp1",
+		touchTarget = "attack",
+	},
+	skill = {
+		title = "Способность",
+		pick = "Выберите способность в окне. Она останется с вами до конца матча.",
+		pc = "Нажмите Q рядом с врагами — это ваша первая способность.",
+		touch = "Нажмите кнопку способности справа — это ваша первая способность.",
+		touchTarget = "skillQ",
+	},
+	deposit = {
+		title = "Золото — в казну",
+		pc = "Бегите к сундуку у алтаря и зажмите G. У сундука золото уходит быстрее.",
+		touch = "Бегите к сундуку у алтаря и зажмите кнопку «В казну». У сундука золото уходит быстрее.",
+		target = "treasury",
+		touchTarget = "deposit",
+	},
+	choice = {
+		title = "Новый боец",
+		compact = true, -- карточку не показываем: окно выбора само крупное, под ним только подпись
+		short = { pc = "Выберите бойца мышью или клавишами 1 и 2", touch = "Нажмите на карточку бойца" },
+		pc = "Казна набрала на новый уровень армии. Выберите бойца мышью или клавишами 1 и 2. Он выйдет со следующей волной.",
+		touch = "Казна набрала на новый уровень армии. Нажмите на карточку бойца. Он выйдет со следующей волной.",
+		touchTarget = "choice",
+		pcTarget = "choice",
+	},
+	defense = {
+		title = "Защитите башню",
+		pc = "Враги бьют вашу башню. Встаньте у пушки и нажмите E — она стреляет сама. Или зажмите E у башни, чтобы укрепить её.",
+		touch = "Враги бьют вашу башню. Встаньте у пушки и нажмите «Сесть за пушку». Или зажмите «Укрепить башню» у башни.",
+		target = "cannon",
+	},
+	pause = {
+		title = "Передышка",
+		text = "Ход {turn} из {turns} окончен. Волн нет {pause} секунд: сдайте золото и выберите бойцов. "
+			.. "После {turns} хода побеждает тот, у кого крепче постройки.",
+		button = "Понятно",
+	},
+	skillF = {
+		title = "Вторая способность",
+		pick = "Открылась вторая способность. Выберите её в окне.",
+		pc = "Открылась вторая способность: клавиша F. На 5 уровне откроется третья, она работает сама.",
+		touch = "Открылась вторая способность: вторая кнопка справа. На 5 уровне откроется третья, она работает сама.",
+		touchTarget = "skillW",
+	},
+	shop = {
+		title = "Лавка гоблина",
+		pc = "У вас есть куски реликвии. Гоблин у алтаря меняет их на зелья и вещи: подойдите и нажмите E.",
+		touch = "У вас есть куски реликвии. Гоблин у алтаря меняет их на зелья и вещи: подойдите и нажмите «Лавка».",
+		target = "goblin",
+	},
+	finish = {
+		title = "Готово!",
+		text = "Дальше сами. Лагеря с цифрой побольше дают больше золота, но они опаснее. "
+			.. "Красная цифра — пока рано, сначала прокачайте героя.",
+		button = "Играть",
+	},
+}
+
+-- Подсказка над лагерем при первой встрече: по виду лагеря (Config.Creeps.camps[].kind)
+M.CAMP_HINTS = {
+	wolves = "Сначала вожак: пока он жив, стая бьёт сильнее",
+	boars = "Кабан встал и целится — шагните вбок с его пути",
+	golem = "Красный круг — сейчас ударит. Выйдите, потом бейте",
+	golemBoars = "Голем бьёт по кругу, кабаны разбегаются. Не стойте на месте",
+	troll = "Тролль лечится, если его не бить. Бейте без перерыва",
+	trollDen = "Сначала вожак, потом тролль. Тролля бейте без перерыва",
+}
+
+local function isIn(list, id)
+	for _, v in ipairs(list) do
+		if v == id then
+			return true
+		end
+	end
+	return false
+end
+
+-- Какие шаги-события сейчас уместны. snap — снимок матча у клиента:
+--   choiceOpen, towerHurt, phase ("battle"/"pause"), level, shards, skillWReady
+function M.triggered(id, snap)
+	if id == "choice" then
+		return snap.choiceOpen == true
+	elseif id == "defense" then
+		return snap.towerHurt == true
+	elseif id == "pause" then
+		return snap.phase == "pause"
+	elseif id == "skillF" then
+		return (snap.level or 1) >= (snap.skillWLevel or 3)
+	elseif id == "shop" then
+		return (snap.shards or 0) >= 1
+	end
+	return false
+end
+
+-- Какой шаг показать. done[id] = true — шаг сделан, dropped[id] = true — подсказку убрали по времени.
+-- Возвращает id шага или nil, если показывать нечего.
+function M.pick(snap, done, dropped)
+	dropped = dropped or {}
+	if not done.intro then
+		return "intro"
+	end
+	for _, id in ipairs(M.EVENTS) do
+		if not done[id] and not dropped[id] and M.triggered(id, snap) then
+			return id
+		end
+	end
+	for _, id in ipairs(M.CORE) do
+		if not done[id] then
+			return id
+		end
+	end
+	return nil
+end
+
+-- Короткая подпись под обведённым окном (для шагов compact)
+function M.caption(id, touch)
+	local s = M.STEPS[id]
+	return s and s.short and (touch and s.short.touch or s.short.pc) or nil
+end
+
+function M.finished(done)
+	for _, id in ipairs(M.REQUIRED) do
+		if not done[id] then
+			return false
+		end
+	end
+	return true
+end
+
+function M.isEvent(id)
+	return isIn(M.EVENTS, id)
+end
+
+-- Текст шага под устройство. touch = true — телефон или планшет.
+-- vars подставляются в {скобки}; picked = false — способность ещё не выбрана, показать текст выбора.
+function M.text(id, touch, vars, picked)
+	local s = M.STEPS[id]
+	if not s then
+		return ""
+	end
+	local t
+	if s.pick and picked == false then
+		t = s.pick
+	else
+		t = s.text or (touch and s.touch or s.pc) or ""
+	end
+	if vars then
+		t = string.gsub(t, "{(%w+)}", function(k)
+			local v = vars[k]
+			return v ~= nil and tostring(v) or "{" .. k .. "}"
+		end)
+	end
+	return t
+end
+
+-- На что указывать: на телефоне сначала кнопка экрана, если она есть у шага
+function M.target(id, touch)
+	local s = M.STEPS[id]
+	if not s then
+		return nil, nil
+	end
+	local screen = touch and s.touchTarget or (not touch and s.pcTarget) or nil
+	return s.target, screen
+end
+
+return M

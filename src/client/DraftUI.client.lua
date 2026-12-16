@@ -129,6 +129,7 @@ hintText.TextColor3 = Color3.fromRGB(210, 210, 220)
 
 -- Выбор нового бойца
 local choicePanel = make("Frame", {
+	Name = "ChoicePanel", -- обучение подсвечивает выбор бойца
 	Size = UDim2.fromOffset(440, 150),
 	Position = UDim2.new(0.5, -220, 0, 122),
 	BackgroundColor3 = Color3.fromRGB(30, 28, 22),

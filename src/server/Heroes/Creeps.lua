@@ -220,6 +220,7 @@ local function buildMarker(camp)
 	anchor:SetAttribute("CampLevel", camp.level)
 	anchor:SetAttribute("RecLevel", lv.rec)
 	anchor:SetAttribute("CampSide", camp.side)
+	anchor:SetAttribute("CampKind", camp.kind) -- подсказка над лагерем при первой встрече (Client/TutorialUI)
 	anchor.Parent = folder
 	camp.marker = anchor
 end

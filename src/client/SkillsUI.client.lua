@@ -125,6 +125,7 @@ local bar = make("Frame", {
 local slotUi = {}
 for i, slot in ipairs(SLOTS) do
 	local button = make("TextButton", {
+		Name = "Slot_" .. slot, -- обучение подсвечивает кнопку способности на телефоне
 		Size = UDim2.fromOffset(SLOT_W, 96),
 		Position = UDim2.fromOffset((i - 1) * (SLOT_W + SLOT_GAP), 0),
 		BackgroundColor3 = Color3.fromRGB(30, 30, 38),

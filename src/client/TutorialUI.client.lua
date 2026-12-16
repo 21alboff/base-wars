@@ -1,0 +1,790 @@
+-- LocalScript "TutorialUI" -> StarterPlayerScripts.Client
+-- Обучение новичка в режиме «Главнокомандующий» и подсказки над лагерями при первой встрече.
+--  * В лобби кнопка «Обучение»: матч против лёгкого бота, в котором карточка слева шаг за шагом
+--    показывает одно действие. Игра при этом не останавливается.
+--  * Обучение само включается в первом матче, пока игрок его не прошёл (флаг TutorialDone от сервера).
+--  * На телефоне текст говорит про кнопки экрана, а нужная кнопка обводится и над ней прыгает стрелка.
+--    На компьютере текст говорит про клавиши и мышь. Вид меняется сам, если игрок сменил ввод.
+--  * Куда бежать, показывает стрелка «Сюда» над целью в мире: лагерь, казна, гоблин, пушка.
+-- Тексты и порядок шагов — Shared.Tutorial, флаг «пройдено» хранит Server.TutorialServer.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
+local ContextActionService = game:GetService("ContextActionService")
+local ProximityPromptService = game:GetService("ProximityPromptService")
+local GuiService = game:GetService("GuiService")
+local RunService = game:GetService("RunService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local T = require(Shared:WaitForChild("Tutorial"))
+
+local battleRemotes = ReplicatedStorage:WaitForChild("BattleRemotes")
+local StateEvent = battleRemotes:WaitForChild("State")
+local LobbyEvent = battleRemotes:WaitForChild("Lobby")
+local TutorialEvent = ReplicatedStorage:WaitForChild("TutorialRemotes"):WaitForChild("Tutorial")
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+
+local YELLOW = Color3.fromRGB(255, 214, 80)
+local CAMP_HINT_RADIUS = 45 -- с такого расстояния до лагеря всплывает подсказка над ним
+local CAMP_HINT_TIME = 12
+local REACH_CAMP = 30 -- шаг «Бегите в лес» засчитан у лагеря
+
+------------------------------------------------------------------
+-- Телефон или компьютер
+------------------------------------------------------------------
+local touch = UserInputService.TouchEnabled and not UserInputService.MouseEnabled
+local refreshCard -- объявлено ниже
+
+UserInputService.LastInputTypeChanged:Connect(function(kind)
+	local now
+	if kind == Enum.UserInputType.Touch then
+		now = true
+	elseif kind == Enum.UserInputType.Keyboard or kind == Enum.UserInputType.MouseButton1
+		or kind == Enum.UserInputType.MouseMovement then
+		now = false
+	else
+		return
+	end
+	if now ~= touch then
+		touch = now
+		if refreshCard then
+			refreshCard()
+		end
+	end
+end)
+
+------------------------------------------------------------------
+-- Интерфейс
+------------------------------------------------------------------
+local function make(className, props, parent)
+	local inst = Instance.new(className)
+	for k, v in pairs(props) do
+		inst[k] = v
+	end
+	inst.Parent = parent
+	return inst
+end
+
+local function corner(parent, r)
+	make("UICorner", { CornerRadius = UDim.new(0, r or 8) }, parent)
+end
+
+local gui = make("ScreenGui", {
+	Name = "TutorialUI",
+	ResetOnSpawn = false,
+	IgnoreGuiInset = true,
+	DisplayOrder = 20, -- поверх остального интерфейса, чтобы обводка была видна
+}, playerGui)
+
+-- Карточка шага: слева под верхней плашкой, чтобы не закрывать джойстик и кнопки боя
+local card = make("Frame", {
+	Size = UDim2.fromOffset(300, 0),
+	AutomaticSize = Enum.AutomaticSize.Y,
+	Position = UDim2.new(0, 10, 0, 120),
+	BackgroundColor3 = Color3.fromRGB(28, 26, 34),
+	BackgroundTransparency = 0.08,
+	Visible = false,
+}, gui)
+corner(card)
+make("UIStroke", { Color = YELLOW, Thickness = 2 }, card)
+make("UIPadding", {
+	PaddingLeft = UDim.new(0, 10),
+	PaddingRight = UDim.new(0, 10),
+	PaddingTop = UDim.new(0, 8),
+	PaddingBottom = UDim.new(0, 10),
+}, card)
+make("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, card)
+
+-- Верхняя строка: номер шага и «Пропустить» (крупная, под палец)
+local topRow = make("Frame", {
+	LayoutOrder = 1,
+	BackgroundTransparency = 1,
+	Size = UDim2.new(1, 0, 0, 26),
+}, card)
+local counterText = make("TextLabel", {
+	BackgroundTransparency = 1,
+	Size = UDim2.new(1, -100, 1, 0),
+	Font = Enum.Font.Gotham,
+	TextSize = 12,
+	TextColor3 = Color3.fromRGB(200, 195, 170),
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "",
+}, topRow)
+local skipButton = make("TextButton", {
+	Size = UDim2.fromOffset(96, 26),
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.fromScale(1, 0),
+	BackgroundColor3 = Color3.fromRGB(60, 58, 70),
+	Font = Enum.Font.Gotham,
+	TextSize = 13,
+	TextColor3 = Color3.fromRGB(220, 220, 230),
+	Text = "Пропустить",
+}, topRow)
+corner(skipButton, 6)
+local titleText = make("TextLabel", {
+	LayoutOrder = 2,
+	BackgroundTransparency = 1,
+	Size = UDim2.new(1, 0, 0, 24),
+	Font = Enum.Font.GothamBlack,
+	TextSize = 20,
+	TextColor3 = YELLOW,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "",
+}, card)
+local bodyText = make("TextLabel", {
+	LayoutOrder = 3,
+	BackgroundTransparency = 1,
+	Size = UDim2.new(1, 0, 0, 0),
+	AutomaticSize = Enum.AutomaticSize.Y,
+	Font = Enum.Font.GothamMedium,
+	TextSize = 16,
+	TextWrapped = true,
+	TextColor3 = Color3.new(1, 1, 1),
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextYAlignment = Enum.TextYAlignment.Top,
+	Text = "",
+}, card)
+-- Кнопка «Понятно» только у шагов без действия: вступление, передышка, финал
+local buttonRow = make("Frame", {
+	LayoutOrder = 4,
+	BackgroundTransparency = 1,
+	Size = UDim2.new(1, 0, 0, 40),
+}, card)
+-- Кнопки крупные: по ним попадает большой палец
+local okButton = make("TextButton", {
+	Size = UDim2.fromOffset(150, 40),
+	BackgroundColor3 = Color3.fromRGB(70, 160, 80),
+	Font = Enum.Font.GothamBold,
+	TextSize = 17,
+	TextColor3 = Color3.new(1, 1, 1),
+	Text = "Понятно",
+}, buttonRow)
+corner(okButton)
+
+-- Обводка кнопки на экране и стрелка над ней
+local ring = make("Frame", {
+	BackgroundTransparency = 1,
+	Visible = false,
+	ZIndex = 5,
+}, gui)
+corner(ring, 14)
+local ringStroke = make("UIStroke", { Color = YELLOW, Thickness = 4 }, ring)
+local ringArrow = make("TextLabel", {
+	BackgroundTransparency = 1,
+	Size = UDim2.fromOffset(40, 40),
+	AnchorPoint = Vector2.new(0.5, 1),
+	Position = UDim2.new(0.5, 0, 0, -4),
+	Font = Enum.Font.GothamBlack,
+	TextSize = 36,
+	TextColor3 = YELLOW,
+	TextStrokeTransparency = 0.2,
+	Text = "▼",
+	ZIndex = 5,
+}, ring)
+
+local ringCaption = make("TextLabel", {
+	BackgroundColor3 = Color3.fromRGB(28, 26, 34),
+	BackgroundTransparency = 0.1,
+	Size = UDim2.new(1, 0, 0, 30),
+	Position = UDim2.new(0, 0, 1, 6),
+	Font = Enum.Font.GothamBold,
+	TextSize = 16,
+	TextColor3 = YELLOW,
+	Text = "",
+	Visible = false,
+	ZIndex = 5,
+}, ring)
+corner(ringCaption, 6)
+
+-- Подсказка к джойстику: призрачный круг слева внизу и стрелка вверх до края
+local stickGhost = make("Frame", {
+	Size = UDim2.fromOffset(130, 130),
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.new(0, 120, 1, -110),
+	BackgroundColor3 = Color3.new(1, 1, 1),
+	BackgroundTransparency = 0.8,
+	Visible = false,
+}, gui)
+corner(stickGhost, 65)
+make("UIStroke", { Color = YELLOW, Thickness = 3 }, stickGhost)
+local stickArrow = make("TextLabel", {
+	BackgroundTransparency = 1,
+	Size = UDim2.fromOffset(60, 60),
+	AnchorPoint = Vector2.new(0.5, 1),
+	Position = UDim2.new(0.5, 0, 0, 10),
+	Font = Enum.Font.GothamBlack,
+	TextSize = 48,
+	TextColor3 = YELLOW,
+	TextStrokeTransparency = 0.2,
+	Text = "▲",
+}, stickGhost)
+make("TextLabel", {
+	BackgroundTransparency = 1,
+	Size = UDim2.new(1, 0, 0, 20),
+	Position = UDim2.new(0, 0, 1, 4),
+	Font = Enum.Font.GothamBold,
+	TextSize = 14,
+	TextColor3 = Color3.new(1, 1, 1),
+	TextStrokeTransparency = 0.3,
+	Text = "до края — бег",
+}, stickGhost)
+
+-- Стрелка «Сюда» над целью в мире
+local pointer = make("BillboardGui", {
+	Name = "TutorialPointer",
+	Size = UDim2.fromOffset(120, 64),
+	StudsOffset = Vector3.new(0, 7, 0),
+	AlwaysOnTop = true,
+	ResetOnSpawn = false,
+	Enabled = false,
+}, playerGui)
+local pointerText = make("TextLabel", {
+	BackgroundTransparency = 1,
+	Size = UDim2.new(1, 0, 0, 24),
+	Font = Enum.Font.GothamBlack,
+	TextSize = 18,
+	TextColor3 = YELLOW,
+	TextStrokeTransparency = 0.1,
+	Text = "Сюда",
+}, pointer)
+make("TextLabel", {
+	BackgroundTransparency = 1,
+	Size = UDim2.new(1, 0, 0, 36),
+	Position = UDim2.fromOffset(0, 24),
+	Font = Enum.Font.GothamBlack,
+	TextSize = 34,
+	TextColor3 = YELLOW,
+	TextStrokeTransparency = 0.1,
+	Text = "▼",
+}, pointer)
+
+------------------------------------------------------------------
+-- Кнопка «Обучение» в лобби
+------------------------------------------------------------------
+local lobbyButton = make("TextButton", {
+	Size = UDim2.fromOffset(220, 46),
+	Position = UDim2.new(0.5, -110, 0.5, 116),
+	BackgroundColor3 = Color3.fromRGB(200, 150, 40),
+	Font = Enum.Font.GothamBold,
+	TextSize = 18,
+	TextColor3 = Color3.new(1, 1, 1),
+	Text = "Обучение · 5 минут",
+	Visible = false,
+}, gui)
+corner(lobbyButton)
+local lobbyStroke = make("UIStroke", { Color = YELLOW, Thickness = 0 }, lobbyButton)
+local lobbyNote = make("TextLabel", {
+	BackgroundTransparency = 1,
+	Size = UDim2.new(1, 0, 0, 18),
+	Position = UDim2.new(0, 0, 1, 4),
+	Font = Enum.Font.GothamBold,
+	TextSize = 14,
+	TextColor3 = YELLOW,
+	TextStrokeTransparency = 0.3,
+	Text = "Впервые здесь? Начните отсюда",
+}, lobbyButton)
+
+------------------------------------------------------------------
+-- Состояние
+------------------------------------------------------------------
+local state = nil -- последнее состояние матча с сервера
+local lobby = { status = "idle" }
+local requested = false -- игрок сам нажал «Обучение»
+local active = false -- обучение идёт в этом матче
+local finishedShown = false
+local skipped = false
+local done, dropped = {}, {}
+local current = nil -- id шага на экране
+local shownAt = 0
+local finishUntil = 0
+local seenChoice = false -- выбор бойца был открыт
+local campHintsShown = {} -- [вид лагеря] = true: подсказка уже была в этой сессии
+local campBubbles = {}
+
+local function mySide()
+	return player:GetAttribute("MatchSide")
+end
+
+local function inMatch()
+	return mySide() ~= nil and state ~= nil and state.phase ~= "ended"
+end
+
+local function tutorialDone()
+	return player:GetAttribute("TutorialDone") == true
+end
+
+local function snapshot()
+	local towerHurt = false
+	if state and state.myTowers then
+		for lane = 1, 3 do
+			local t = state.myTowers[lane]
+			if t and t > 0 and t < 0.97 then
+				towerHurt = true
+			end
+		end
+	end
+	return {
+		phase = state and state.phase,
+		choiceOpen = state ~= nil and state.army ~= nil and state.army.choice ~= nil,
+		towerHurt = towerHurt,
+		level = player:GetAttribute("HeroLevel") or 1,
+		shards = player:GetAttribute("Shards") or 0,
+		skillWLevel = Config.HeroClasses.unlock.W,
+	}
+end
+
+------------------------------------------------------------------
+-- Цели: что обвести на экране и куда указать в мире
+------------------------------------------------------------------
+local function findCampMarker(level)
+	local folder = workspace:FindFirstChild("Creeps")
+	if not folder then
+		return nil
+	end
+	for _, m in ipairs(folder:GetChildren()) do
+		if m.Name == "CampMarker" and m:GetAttribute("CampSide") == mySide() and m:GetAttribute("CampLevel") == level then
+			return m
+		end
+	end
+	return nil
+end
+
+local function modelPart(model)
+	if not model then
+		return nil
+	end
+	if model:IsA("BasePart") then
+		return model
+	end
+	return model.PrimaryPart or model:FindFirstChildWhichIsA("BasePart", true)
+end
+
+-- Пушка у той линии, где своя башня просела сильнее всего
+local function weakestCannon()
+	local arena = workspace:FindFirstChild("Arena")
+	if not arena or not state or not state.myTowers then
+		return nil
+	end
+	local lane, worst = 2, 2
+	for l = 1, 3 do
+		local t = state.myTowers[l]
+		if t and t > 0 and t < worst then
+			lane, worst = l, t
+		end
+	end
+	return arena:FindFirstChild("Cannon" .. tostring(mySide()) .. "_" .. lane, true)
+end
+
+local function worldTarget(name)
+	local altars = workspace:FindFirstChild("HeroAltars")
+	if name == "camp1" then
+		return findCampMarker(1)
+	elseif name == "treasury" then
+		return modelPart(altars and altars:FindFirstChild("Treasury" .. tostring(mySide())))
+	elseif name == "goblin" then
+		return modelPart(altars and altars:FindFirstChild("Goblin" .. tostring(mySide())))
+	elseif name == "cannon" then
+		return modelPart(weakestCannon())
+	end
+	return nil
+end
+
+local function screenTarget(name)
+	if name == "attack" then
+		return ContextActionService:GetButton("HeroAttack")
+	elseif name == "deposit" then
+		return ContextActionService:GetButton("HeroDeposit")
+	elseif name == "skillQ" or name == "skillW" then
+		local skills = playerGui:FindFirstChild("SkillsUI")
+		return skills and skills:FindFirstChild(name == "skillQ" and "Slot_Q" or "Slot_W", true)
+	elseif name == "choice" then
+		local battle = playerGui:FindFirstChild("BattleUI")
+		local panel = battle and battle:FindFirstChild("ChoicePanel")
+		return panel and panel.Visible and panel or nil
+	end
+	return nil
+end
+
+local function shownOnScreen(obj)
+	if not obj or not obj:IsA("GuiObject") or not obj.Visible or obj.AbsoluteSize.X < 1 then
+		return false
+	end
+	local screen = obj:FindFirstAncestorWhichIsA("LayerCollector")
+	if screen and not screen.Enabled then
+		return false
+	end
+	local parent = obj.Parent
+	while parent and parent:IsA("GuiObject") do
+		if not parent.Visible then
+			return false
+		end
+		parent = parent.Parent
+	end
+	return true
+end
+
+------------------------------------------------------------------
+-- Карточка
+------------------------------------------------------------------
+local function requiredDone()
+	local n = 0
+	for _, id in ipairs(T.REQUIRED) do
+		if done[id] then
+			n += 1
+		end
+	end
+	return n
+end
+
+local function stepVars()
+	return {
+		turn = state and state.turn or 1,
+		turns = Config.Army.turns,
+		pause = Config.Army.pause,
+	}
+end
+
+local function skillPicked(id)
+	if id == "skill" then
+		return player:GetAttribute("Skill_Q") ~= nil
+	elseif id == "skillF" then
+		return player:GetAttribute("Skill_W") ~= nil
+	end
+	return nil
+end
+
+refreshCard = function()
+	local id = current
+	local s = id and T.STEPS[id]
+	card.Visible = s ~= nil and not s.compact
+	local caption = id and T.caption(id, touch)
+	ringCaption.Text = caption or ""
+	ringCaption.Visible = caption ~= nil
+	if not s then
+		return
+	end
+	bodyText.TextSize = touch and 15 or 16
+	titleText.Text = s.title
+	bodyText.Text = T.text(id, touch, stepVars(), skillPicked(id))
+	buttonRow.Visible = s.button ~= nil
+	okButton.Text = s.button or ""
+	skipButton.Visible = id ~= "finish"
+	if id == "finish" then
+		counterText.Text = "Обучение пройдено"
+	elseif T.isEvent(id) and id ~= "choice" then
+		counterText.Text = "Подсказка"
+	else
+		counterText.Text = string.format("Обучение · шаг %d из %d", math.min(requiredDone() + 1, #T.REQUIRED), #T.REQUIRED)
+	end
+end
+
+local function setCurrent(id)
+	if id == current then
+		return
+	end
+	current = id
+	shownAt = os.clock()
+	refreshCard()
+end
+
+local function finishTutorial()
+	if finishedShown then
+		return
+	end
+	finishedShown = true
+	finishUntil = os.clock() + T.FINISH_TIME
+	TutorialEvent:FireServer("done")
+end
+
+local function markDone(id)
+	if not active or done[id] then
+		return
+	end
+	done[id] = true
+	if not finishedShown and T.finished(done) then
+		finishTutorial()
+	end
+end
+
+local function stop()
+	active = false
+	setCurrent(nil)
+	ring.Visible = false
+	stickGhost.Visible = false
+	pointer.Enabled = false
+	pointer.Adornee = nil
+end
+
+local function startCoach()
+	active = true
+	done, dropped = {}, {}
+	finishedShown, skipped, seenChoice = false, false, false
+	campHintsShown = {}
+	current = nil
+end
+
+okButton.MouseButton1Click:Connect(function()
+	if current == "finish" then
+		finishUntil = 0
+	elseif current then
+		markDone(current)
+	end
+end)
+
+skipButton.MouseButton1Click:Connect(function()
+	skipped = true
+	requested = false
+	TutorialEvent:FireServer("done") -- пропустил — больше не навязываем; в лобби можно пройти заново
+	stop()
+end)
+
+lobbyButton.MouseButton1Click:Connect(function()
+	requested = true
+	LobbyEvent:FireServer("bot", "easy") -- обучение всегда против лёгкого бота
+end)
+
+------------------------------------------------------------------
+-- Что сделал игрок
+------------------------------------------------------------------
+local lastPocket = player:GetAttribute("Pocket") or 0
+player:GetAttributeChangedSignal("Pocket"):Connect(function()
+	local pocket = player:GetAttribute("Pocket") or 0
+	if pocket > lastPocket then
+		markDone("move")
+		markDone("fight") -- золото приходит за полную зачистку лагеря
+	elseif pocket < lastPocket and player:GetAttribute("Depositing") ~= nil then
+		markDone("deposit")
+	end
+	lastPocket = pocket
+end)
+
+player:GetAttributeChangedSignal("CD_Q"):Connect(function()
+	if player:GetAttribute("CD_Q") ~= nil then
+		markDone("skill")
+	end
+end)
+player:GetAttributeChangedSignal("CD_W"):Connect(function()
+	if player:GetAttribute("CD_W") ~= nil then
+		markDone("skillF")
+	end
+end)
+for _, attr in ipairs({ "Skill_Q", "Skill_W" }) do
+	player:GetAttributeChangedSignal(attr):Connect(function()
+		refreshCard()
+	end)
+end
+
+ProximityPromptService.PromptTriggered:Connect(function(prompt, who)
+	if who ~= player then
+		return
+	end
+	if prompt.Name == "GoblinShop" then
+		markDone("shop")
+	elseif prompt.Name == "Cannon" or prompt.Name == "Fortify" then
+		markDone("defense")
+	end
+end)
+
+StateEvent.OnClientEvent:Connect(function(s)
+	if type(s) ~= "table" or s.notice then
+		return
+	end
+	local wasIn = state ~= nil and state.phase ~= "ended"
+	state = s
+	local nowIn = s.phase ~= "ended"
+	if nowIn and not wasIn then
+		-- начался матч: обучение, если игрок просил или ещё не проходил
+		if requested or player:GetAttribute("TutorialDone") == false then
+			startCoach()
+		end
+		requested = false
+	elseif not nowIn and wasIn then
+		stop()
+	end
+	if active then
+		local open = s.army ~= nil and s.army.choice ~= nil
+		if open then
+			seenChoice = true
+		elseif seenChoice then
+			markDone("choice")
+		end
+		if s.army and s.army.choice and s.army.choice.myVote then
+			markDone("choice")
+		end
+		if s.phase ~= "pause" and current == "pause" then
+			markDone("pause")
+		end
+	end
+end)
+
+LobbyEvent.OnClientEvent:Connect(function(info)
+	if type(info) == "table" then
+		lobby = info
+	end
+end)
+
+------------------------------------------------------------------
+-- Подсказки над лагерями при первой встрече
+------------------------------------------------------------------
+local function campHint(marker, text)
+	local bubble = make("BillboardGui", {
+		Name = "CampHint",
+		Adornee = marker,
+		Size = UDim2.fromOffset(260, 60),
+		StudsOffset = Vector3.new(0, 7, 0),
+		AlwaysOnTop = true,
+		ResetOnSpawn = false,
+		MaxDistance = 120,
+	}, playerGui)
+	local frame = make("TextLabel", {
+		BackgroundColor3 = Color3.fromRGB(28, 26, 34),
+		BackgroundTransparency = 0.15,
+		Size = UDim2.fromScale(1, 1),
+		Font = Enum.Font.GothamBold,
+		TextSize = 16,
+		TextWrapped = true,
+		TextColor3 = Color3.new(1, 1, 1),
+		Text = text,
+	}, bubble)
+	corner(frame)
+	make("UIStroke", { Color = YELLOW, Thickness = 2 }, frame)
+	make("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8) }, frame)
+	table.insert(campBubbles, bubble)
+	task.delay(CAMP_HINT_TIME, function()
+		bubble:Destroy()
+	end)
+end
+
+local function checkCamps(root)
+	local folder = workspace:FindFirstChild("Creeps")
+	if not folder then
+		return
+	end
+	for _, m in ipairs(folder:GetChildren()) do
+		local kind = m.Name == "CampMarker" and m:GetAttribute("CampKind")
+		if kind and not campHintsShown[kind] and T.CAMP_HINTS[kind] then
+			local d = m.Position - root.Position
+			if Vector3.new(d.X, 0, d.Z).Magnitude < CAMP_HINT_RADIUS then
+				local bill = m:FindFirstChildOfClass("BillboardGui")
+				if not bill or bill.Enabled then -- лагерь не зачищен: метка видна
+					campHintsShown[kind] = true
+					campHint(m, T.CAMP_HINTS[kind])
+				end
+			end
+		end
+	end
+end
+
+------------------------------------------------------------------
+-- Каждый кадр: шаг, обводка, стрелки
+------------------------------------------------------------------
+local function placeRing(target)
+	if not shownOnScreen(target) then
+		ring.Visible = false
+		return
+	end
+	local pos, size = target.AbsolutePosition, target.AbsoluteSize
+	local screen = target:FindFirstAncestorWhichIsA("ScreenGui")
+	if screen and not screen.IgnoreGuiInset then
+		pos += GuiService:GetGuiInset() -- у этого экрана координаты ниже верхней полосы Roblox
+	end
+	ring.Position = UDim2.fromOffset(pos.X - 6, pos.Y - 6)
+	ring.Size = UDim2.fromOffset(size.X + 12, size.Y + 12)
+	ring.Visible = true
+end
+
+local campCheckAt = 0
+RunService.RenderStepped:Connect(function()
+	local now = os.clock()
+	local bounce = math.abs(math.sin(now * 4)) * 8
+	ringArrow.Position = UDim2.new(0.5, 0, 0, -4 - bounce)
+	stickArrow.Position = UDim2.new(0.5, 0, 0, 10 - bounce)
+	ringStroke.Transparency = 0.15 + 0.35 * math.abs(math.sin(now * 3))
+
+	-- Лобби: кнопка обучения видна, когда игрок свободен
+	local free = not inMatch() and lobby.status ~= "queued" and player:GetAttribute("TutorialDone") ~= nil
+	lobbyButton.Visible = free
+	if free then
+		local fresh = not tutorialDone()
+		lobbyButton.Text = fresh and "Обучение · 5 минут" or "Повторить обучение"
+		lobbyButton.TextSize = fresh and 18 or 15
+		lobbyNote.Visible = fresh
+		lobbyStroke.Thickness = fresh and (2 + 2 * math.abs(math.sin(now * 3))) or 0
+	end
+
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+
+	-- Подсказки над лагерями: пока идёт обучение или игрок его ещё не прошёл
+	if root and inMatch() and (active or not tutorialDone()) and not skipped and now >= campCheckAt then
+		campCheckAt = now + 0.5
+		checkCamps(root)
+	end
+
+	if not active or not inMatch() then
+		if current then
+			stop()
+		end
+		return
+	end
+
+	-- Шаг «Бегите в лес» засчитан у лагеря 1 уровня
+	if root and not done.move then
+		local camp = findCampMarker(1)
+		if camp then
+			local d = camp.Position - root.Position
+			if Vector3.new(d.X, 0, d.Z).Magnitude < REACH_CAMP then
+				markDone("move")
+			end
+		end
+	end
+	-- Подсказка-событие ушла по времени, если игрок её не выполнил (выбор бойца закрывается сам)
+	if current and T.isEvent(current) and current ~= "choice" and current ~= "pause"
+		and now - shownAt > T.EVENT_TIMEOUT then
+		dropped[current] = true
+	end
+	if current == "intro" and now - shownAt > 20 then
+		markDone("intro") -- вступление не держит игрока, если он не заметил кнопку
+	end
+
+	local id
+	if finishedShown and now < finishUntil then
+		id = "finish"
+	else
+		id = T.pick(snapshot(), done, dropped)
+	end
+	setCurrent(id)
+
+	-- Стрелка в мире и обводка на экране
+	local worldName, screenName = nil, nil
+	if id then
+		worldName, screenName = T.target(id, touch)
+	end
+	local part = worldName and worldTarget(worldName)
+	pointer.Adornee = part
+	pointer.Enabled = part ~= nil
+	if part and root then
+		local dist = (part.Position - root.Position).Magnitude
+		pointerText.Text = dist > 25 and string.format("Сюда · %d", math.floor(dist)) or "Сюда"
+	end
+	stickGhost.Visible = screenName == "stick"
+	if screenName and screenName ~= "stick" then
+		placeRing(screenTarget(screenName))
+	else
+		ring.Visible = false
+	end
+end)
+
+player:GetAttributeChangedSignal("MatchSide"):Connect(function()
+	if mySide() == nil then
+		stop()
+		for _, b in ipairs(campBubbles) do
+			b:Destroy()
+		end
+		campBubbles = {}
+	end
+end)
