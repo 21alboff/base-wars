@@ -1,5 +1,3 @@
--- Габариты настоящих шаблонов из assets/HDModels.rbxm (детали как коробки, пивоты, атрибуты). Файл сгенерирован из выгрузки Studio.
--- Нужен сценарию hdreal в driver.luau: проверка, что комната, мебель и дверь встают внутрь оболочки.
 return function(store)
 local function cf(...) return CFrame.new(...) end
 local i1 = Instance.new("Model")
@@ -248,53 +246,53 @@ i47.Parent = i42
 i42.Parent = store
 local i49 = Instance.new("Model")
 i49.Name = "Kingdom_Citadel"
-i49.WorldPivot = cf(-0.051308632,389.69897,-1190.5508,1,0,0,0,1,0,0,0,1)
-i49:SetAttribute("DoorArch", "-4,4,11,0.5")
+i49.WorldPivot = cf(-0.08606911,389.45313,-1190.5083,1,0,0,0,1,0,0,0,1)
+i49:SetAttribute("DoorArch", "-5,5,10,0.3")
 i49:SetAttribute("RoofAt", 1.0)
-i49:SetAttribute("RoomRect", "0.093,0.907,0.1179,0.8854")
+i49:SetAttribute("RoomRect", "0.14,0.86,0.14,0.86")
 i49:SetAttribute("Yaw", 0.0)
 local i50 = Instance.new("Model")
 i50.Name = "keep"
-i50.WorldPivot = cf(-0.051308632,389.69897,-1190.5508,1,0,0,0,1,0,0,0,1)
+i50.WorldPivot = cf(-0.08606911,389.45313,-1190.5083,1,0,0,0,1,0,0,0,1)
 local i51 = Instance.new("Part")
 i51.Name = "keep_geom"
-i51.Size = Vector3.new(28,33.401638,27.00132)
-i51.CFrame = cf(0,389.64023,-1190.5262,1,0,0,0,1,0,0,0,1)
+i51.Size = Vector3.new(28,28.85735,22.9503)
+i51.CFrame = cf(0.00034236908,389.35776,-1190.527,1,0,0,0,1,0,0,0,1)
 i51:SetAttribute("__mesh", true)
 i51.Parent = i50
 i50.Parent = i49
 local i52 = Instance.new("Model")
 i52.Name = "door"
-i52.WorldPivot = cf(-0.051308632,389.69897,-1190.5508,1,0,0,0,1,0,0,0,1)
+i52.WorldPivot = cf(-0.08606911,389.45313,-1190.5083,1,0,0,0,1,0,0,0,1)
 local i53 = Instance.new("Part")
 i53.Name = "door_geom"
-i53.Size = Vector3.new(15.680882,20.804386,3.345432)
-i53.CFrame = cf(-0.011277199,383.37796,-1201.1082,1,0,0,0,1,0,0,0,1)
+i53.Size = Vector3.new(11.552584,14.884224,2.9020324)
+i53.CFrame = cf(-0.050194025,382.4068,-1198.7213,1,0,0,0,1,0,0,0,1)
 i53:SetAttribute("__mesh", true)
 i53.Parent = i52
 i52.Parent = i49
 local i54 = Instance.new("Part")
-i54.Name = "ArchFill_Transom"
-i54.Size = Vector3.new(14.931764,7.8588233,0.29470587)
-i54.CFrame = cf(-0.0000023320317,389.64023,-1201.283,1,0,0,0,1,0,0,0,1)
+i54.Name = "ArchFill_PostL"
+i54.Size = Vector3.new(1.9096782,8.487459,0.25462377)
+i54.CFrame = cf(-5.240664,381.41733,-1198.9296,1,0,0,0,1,0,0,0,1)
 i54:SetAttribute("__mesh", false)
 i54.Parent = i49
 local i55 = Instance.new("Part")
-i55.Name = "ArchFill_PostL"
-i55.Size = Vector3.new(3.5364704,12.770588,0.49117646)
-i55.CFrame = cf(-5.697649,379.3255,-1201.283,1,0,0,0,1,0,0,0,1)
+i55.Name = "ArchFill_PostR"
+i55.Size = Vector3.new(1.9096782,8.487459,0.25462377)
+i55.CFrame = cf(5.241348,381.41733,-1198.9296,1,0,0,0,1,0,0,0,1)
 i55:SetAttribute("__mesh", false)
 i55.Parent = i49
 local i56 = Instance.new("Part")
-i56.Name = "ArchFill_PostR"
-i56.Size = Vector3.new(3.5364704,12.770588,0.49117646)
-i56.CFrame = cf(5.697644,379.3255,-1201.283,1,0,0,0,1,0,0,0,1)
+i56.Name = "ArchFill_Transom"
+i56.Size = Vector3.new(12.39169,3.2252343,0.21218647)
+i56.CFrame = cf(0.00034209716,387.27368,-1198.9083,1,0,0,0,1,0,0,0,1)
 i56:SetAttribute("__mesh", false)
 i56.Parent = i49
 local i57 = Instance.new("Part")
 i57.Name = "ArchFill_Lintel"
-i57.Size = Vector3.new(14.931764,0.8841176,0.58941174)
-i57.CFrame = cf(-0.0000023320317,386.1529,-1201.3812,1,0,0,0,1,0,0,0,1)
+i57.Size = Vector3.new(10.524448,0.5941221,0.25462377)
+i57.CFrame = cf(0.00034209716,385.95813,-1199.0994,1,0,0,0,1,0,0,0,1)
 i57:SetAttribute("__mesh", false)
 i57.Parent = i49
 i49.Parent = store
@@ -1655,345 +1653,359 @@ i325.Parent = store
 local i332 = Instance.new("Model")
 i332.Name = "Pirates_Citadel"
 i332.WorldPivot = cf(-0.011346817,384.94537,-1190.5532,1,0,0,0,1,0,0,0,1)
-i332:SetAttribute("DoorArch", "-3.2,3.2,14,0.5")
-i332:SetAttribute("RoofAt", 0.8390849917240334)
-i332:SetAttribute("RoomRect", "0.1088,0.8915,0.1627,0.8677")
+i332:SetAttribute("DoorArch", "-4.3,4.3,13.5,0")
+i332:SetAttribute("RoofAt", 0.86)
+i332:SetAttribute("RoomRect", "0.129,0.871,0.1625,0.8375")
 i332:SetAttribute("Yaw", 0.0)
 local i333 = Instance.new("Model")
 i333.Name = "keep"
 i333.WorldPivot = cf(-0.011346817,384.94537,-1190.5532,1,0,0,0,1,0,0,0,1)
 local i334 = Instance.new("Part")
 i334.Name = "keep_geom"
-i334.Size = Vector3.new(28,39.123077,26.6)
-i334.CFrame = cf(0,384.92032,-1190.5275,1,0,0,0,1,0,0,0,1)
+i334.Size = Vector3.new(28,39.5,27.2)
+i334.CFrame = cf(0,384.92,-1190.53,1,0,0,0,1,0,0,0,1)
 i334:SetAttribute("__mesh", true)
 i334.Parent = i333
+local i335 = Instance.new("Part")
+i335.Name = "barrels_geom"
+i335.Size = Vector3.new(30.7467,8.4369,30.3655)
+i335.CFrame = cf(0.0117,369.3885,-1190.5549,1,0,0,0,1,0,0,0,1)
+i335:SetAttribute("__mesh", true)
+i335.Parent = i333
 i333.Parent = i332
-local i335 = Instance.new("Model")
-i335.Name = "door"
-i335.WorldPivot = cf(-0.011346817,384.94537,-1190.5532,1,0,0,0,1,0,0,0,1)
 local i336 = Instance.new("Part")
-i336.Name = "door_geom"
-i336.Size = Vector3.new(8.53827,21.430468,3.435246)
-i336.CFrame = cf(0.0085811615,376.62003,-1199.8132,1,0,0,0,1,0,0,0,1)
-i336:SetAttribute("__mesh", true)
-i336.Parent = i335
-i335.Parent = i332
-i332.Parent = store
-local i337 = Instance.new("Model")
-i337.Name = "Pirates_Barracks_Interior"
+i336.Name = "ArchFill_Transom"
+i336.Size = Vector3.new(8.8,11.5,0.2)
+i336.CFrame = cf(0,384.42,-1203.53,1,0,0,0,1,0,0,0,1)
+i336:SetAttribute("__mesh", false)
+i336.Parent = i332
+local i337 = Instance.new("Part")
+i337.Name = "ArchFill_SideL"
+i337.Size = Vector3.new(0.2,24.6,8.8)
+i337.CFrame = cf(-13,377.87,-1190.53,1,0,0,0,1,0,0,0,1)
+i337:SetAttribute("__mesh", false)
+i337.Parent = i332
 local i338 = Instance.new("Part")
-i338.Name = "Origin"
-i338.Size = Vector3.new(0.2,0.2,0.2)
-i338.CFrame = cf(0,1000,0,1,0,0,0,1,0,0,0,1)
+i338.Name = "ArchFill_SideR"
+i338.Size = Vector3.new(0.2,24.6,8.8)
+i338.CFrame = cf(13,377.87,-1190.53,1,0,0,0,1,0,0,0,1)
 i338:SetAttribute("__mesh", false)
-i338.Parent = i337
+i338.Parent = i332
+i332.Parent = store
 local i339 = Instance.new("Model")
-i339.Name = "Hammock_L"
-i339.WorldPivot = cf(-8.603296,1001.0348,0.6021539,-0.00000004371139,0,1,0,1,0,-1,0,-0.00000004371139)
-local i340 = Instance.new("Model")
-i340.Name = "body"
-i340.WorldPivot = cf(-8.603296,1001.0348,0.6021539,-0.00000004371139,0,1,0,1,0,-1,0,-0.00000004371139)
-local i341 = Instance.new("Part")
-i341.Name = "body_geom"
-i341.Size = Vector3.new(0.8648296,1.4636286,2)
-i341.CFrame = cf(-8.6,1001.0318,0.6,-0.00000004371139,0,1,0,1,0,-1,0,-0.00000004371139)
-i341:SetAttribute("__mesh", true)
-i341.Parent = i340
+i339.Name = "Pirates_Barracks_Interior"
+local i340 = Instance.new("Part")
+i340.Name = "Origin"
+i340.Size = Vector3.new(0.2,0.2,0.2)
+i340.CFrame = cf(0,1000,0,1,0,0,0,1,0,0,0,1)
+i340:SetAttribute("__mesh", false)
 i340.Parent = i339
-i339.Parent = i337
+local i341 = Instance.new("Model")
+i341.Name = "Hammock_L"
+i341.WorldPivot = cf(-8.603296,1001.0348,0.6021539,-0.00000004371139,0,1,0,1,0,-1,0,-0.00000004371139)
 local i342 = Instance.new("Model")
-i342.Name = "Hammock_R"
-i342.WorldPivot = cf(8.5967045,1001.0348,0.6021539,-0.00000004371139,0,1,0,1,0,-1,0,-0.00000004371139)
-local i343 = Instance.new("Model")
-i343.Name = "body"
-i343.WorldPivot = cf(8.5967045,1001.0348,0.6021539,-0.00000004371139,0,1,0,1,0,-1,0,-0.00000004371139)
-local i344 = Instance.new("Part")
-i344.Name = "body_geom"
-i344.Size = Vector3.new(0.8648296,1.4636286,2)
-i344.CFrame = cf(8.6,1001.0318,0.6,-0.00000004371139,0,1,0,1,0,-1,0,-0.00000004371139)
-i344:SetAttribute("__mesh", true)
-i344.Parent = i343
+i342.Name = "body"
+i342.WorldPivot = cf(-8.603296,1001.0348,0.6021539,-0.00000004371139,0,1,0,1,0,-1,0,-0.00000004371139)
+local i343 = Instance.new("Part")
+i343.Name = "body_geom"
+i343.Size = Vector3.new(0.8648296,1.4636286,2)
+i343.CFrame = cf(-8.6,1001.0318,0.6,-0.00000004371139,0,1,0,1,0,-1,0,-0.00000004371139)
+i343:SetAttribute("__mesh", true)
 i343.Parent = i342
-i342.Parent = i337
+i342.Parent = i341
+i341.Parent = i339
+local i344 = Instance.new("Model")
+i344.Name = "Hammock_R"
+i344.WorldPivot = cf(8.5967045,1001.0348,0.6021539,-0.00000004371139,0,1,0,1,0,-1,0,-0.00000004371139)
 local i345 = Instance.new("Model")
-i345.Name = "MapTable"
-i345.WorldPivot = cf(-0.003726244,1001.9014,3.4957275,1,0,0,0,1,0,0,0,1)
--- ScaleFactor MapTable 0.9404621
-local i346 = Instance.new("Model")
-i346.Name = "body"
-i346.WorldPivot = cf(-0.003726244,1001.9014,3.4957275,1,0,0,0,1,0,0,0,1)
--- ScaleFactor body 0.9404621
-local i347 = Instance.new("Part")
-i347.Name = "body_geom"
-i347.Size = Vector3.new(4.656742,3.1975713,3.2001567)
-i347.CFrame = cf(0.000056969468,1001.89874,3.4999752,1,0,0,0,1,0,0,0,1)
-i347:SetAttribute("__mesh", true)
-i347.Parent = i346
+i345.Name = "body"
+i345.WorldPivot = cf(8.5967045,1001.0348,0.6021539,-0.00000004371139,0,1,0,1,0,-1,0,-0.00000004371139)
+local i346 = Instance.new("Part")
+i346.Name = "body_geom"
+i346.Size = Vector3.new(0.8648296,1.4636286,2)
+i346.CFrame = cf(8.6,1001.0318,0.6,-0.00000004371139,0,1,0,1,0,-1,0,-0.00000004371139)
+i346:SetAttribute("__mesh", true)
 i346.Parent = i345
-i345.Parent = i337
-local i349 = Instance.new("Model")
-i349.Name = "Barrels_L"
-i349.WorldPivot = cf(-8.001395,1001.57385,4.4935303,1,0,0,0,1,0,0,0,1)
-local i350 = Instance.new("Model")
-i350.Name = "body"
-i350.WorldPivot = cf(-8.001395,1001.57385,4.4935303,1,0,0,0,1,0,0,0,1)
-local i351 = Instance.new("Part")
-i351.Name = "body_geom"
-i351.Size = Vector3.new(2.1987524,2.549724,1.9999999)
-i351.CFrame = cf(-7.999973,1001.5748,4.5,1,0,0,0,1,0,0,0,1)
-i351:SetAttribute("__mesh", true)
-i351.Parent = i350
-i350.Parent = i349
-i349.Parent = i337
-local i352 = Instance.new("Model")
-i352.Name = "Barrels_R"
-i352.WorldPivot = cf(8.001395,1001.57385,4.5064697,-1,0,-0.00000008742278,0,1,0,0.00000008742278,0,-1)
-local i353 = Instance.new("Model")
-i353.Name = "body"
-i353.WorldPivot = cf(8.001395,1001.57385,4.5064697,-1,0,-0.00000008742278,0,1,0,0.00000008742278,0,-1)
-local i354 = Instance.new("Part")
-i354.Name = "body_geom"
-i354.Size = Vector3.new(2.1987524,2.549724,1.9999999)
-i354.CFrame = cf(7.999973,1001.5748,4.5,-1,0,-0.00000008742278,0,1,0,0.00000008742278,0,-1)
-i354:SetAttribute("__mesh", true)
-i354.Parent = i353
-i353.Parent = i352
-i352.Parent = i337
-local i355 = Instance.new("Model")
-i355.Name = "Lantern_L"
-i355.WorldPivot = cf(-9.003013,1001.9918,-4.498169,1,0,0,0,1,0,0,0,1)
--- ScaleFactor Lantern_L 0.9285714
-local i356 = Instance.new("Model")
-i356.Name = "body"
-i356.WorldPivot = cf(-9.003013,1001.9918,-4.498169,1,0,0,0,1,0,0,0,1)
--- ScaleFactor body 0.9285714
-local i357 = Instance.new("Part")
-i357.Name = "body_geom"
-i357.Size = Vector3.new(0.96250796,3.3785706,1.3)
-i357.CFrame = cf(-8.999989,1001.9893,-4.4999824,1,0,0,0,1,0,0,0,1)
-i357:SetAttribute("__mesh", true)
-i357.Parent = i356
-i356.Parent = i355
-i355.Parent = i337
-local i359 = Instance.new("Model")
-i359.Name = "Lantern_R"
-i359.WorldPivot = cf(8.996987,1001.9918,-4.498169,1,0,0,0,1,0,0,0,1)
--- ScaleFactor Lantern_R 0.9285714
-local i360 = Instance.new("Model")
-i360.Name = "body"
-i360.WorldPivot = cf(8.996987,1001.9918,-4.498169,1,0,0,0,1,0,0,0,1)
--- ScaleFactor body 0.9285714
-local i361 = Instance.new("Part")
-i361.Name = "body_geom"
-i361.Size = Vector3.new(0.96250796,3.3785706,1.3)
-i361.CFrame = cf(9.000011,1001.9893,-4.4999824,1,0,0,0,1,0,0,0,1)
-i361:SetAttribute("__mesh", true)
-i361.Parent = i360
-i360.Parent = i359
-i359.Parent = i337
-local i363 = Instance.new("Model")
-i363.Name = "Cannon"
-i363.WorldPivot = cf(-4.6024375,1001.0713,4.2973146,1,0,0,0,1,0,0,0,1)
--- ScaleFactor Cannon 1.0000122
-local i364 = Instance.new("Model")
-i364.Name = "body"
-i364.WorldPivot = cf(-4.6024375,1001.0713,4.2973146,1,0,0,0,1,0,0,0,1)
--- ScaleFactor body 1.0000122
-local i365 = Instance.new("Part")
-i365.Name = "body_geom"
-i365.Size = Vector3.new(0.70905215,1.5372933,2.0000243)
-i365.CFrame = cf(-4.6,1001.0686,4.3,1,0,0,0,1,0,0,0,1)
-i365:SetAttribute("__mesh", true)
-i365.Parent = i364
-i364.Parent = i363
-i363.Parent = i337
-i337.PrimaryPart = i338
-i337.Parent = store
-local i366 = Instance.new("Model")
-i366.Name = "Pirates_Citadel_Interior"
-local i367 = Instance.new("Part")
-i367.Name = "Origin"
-i367.Size = Vector3.new(0.2,0.2,0.2)
-i367.CFrame = cf(0,1000,0,1,0,0,0,1,0,0,0,1)
-i367:SetAttribute("__mesh", false)
-i367.Parent = i366
-local i368 = Instance.new("Model")
-i368.Name = "Throne"
-i368.WorldPivot = cf(-0.0065994263,1003.7068,8.300855,1,0,0,0,1,0,0,0,1)
--- ScaleFactor Throne 0.93752116
-local i369 = Instance.new("Model")
-i369.Name = "body"
-i369.WorldPivot = cf(-0.0065994263,1003.7068,8.300855,1,0,0,0,1,0,0,0,1)
--- ScaleFactor body 0.93752116
-local i370 = Instance.new("Part")
-i370.Name = "body_geom"
-i370.Size = Vector3.new(2.714373,4.7995076,3.000068)
-i370.CFrame = cf(-0.000000037252903,1003.6997,8.300054,1,0,0,0,1,0,0,0,1)
-i370:SetAttribute("__mesh", true)
-i370.Parent = i369
-i369.Parent = i368
-i368.Parent = i366
-local i371 = Instance.new("Model")
-i371.Name = "Wheel"
-i371.WorldPivot = cf(-9.008048,1002.2527,7.1977396,0.8660254,0,0.5,0,1,0,-0.5,0,0.8660254)
--- ScaleFactor Wheel 0.9375
-local i372 = Instance.new("Model")
-i372.Name = "body"
-i372.WorldPivot = cf(-9.008048,1002.2527,7.1977396,0.8660254,0,0.5,0,1,0,-0.5,0,0.8660254)
--- ScaleFactor body 0.9375
-local i373 = Instance.new("Part")
-i373.Name = "body_geom"
-i373.Size = Vector3.new(3.4213266,3.8934758,1.5)
-i373.CFrame = cf(-9.000015,1002.2467,7.1999736,0.8660254,0,0.5,0,1,0,-0.5,0,0.8660254)
-i373:SetAttribute("__mesh", true)
-i373.Parent = i372
-i372.Parent = i371
-i371.Parent = i366
-local i374 = Instance.new("Model")
-i374.Name = "Gold_L"
-i374.WorldPivot = cf(-3.6044848,1001.4014,5.596956,0.9396926,0,0.34202012,0,1,0,-0.34202012,0,0.9396926)
--- ScaleFactor Gold_L 0.9166666
-local i375 = Instance.new("Model")
-i375.Name = "body"
-i375.WorldPivot = cf(-3.6044848,1001.4014,5.596956,0.9396926,0,0.34202012,0,1,0,-0.34202012,0,0.9396926)
--- ScaleFactor body 0.9166666
-local i376 = Instance.new("Part")
-i376.Name = "body_geom"
-i376.Size = Vector3.new(2.1708117,2.2,1.7888421)
-i376.CFrame = cf(-3.6000354,1001.4,5.5999804,0.9396926,0,0.34202012,0,1,0,-0.34202012,0,0.9396926)
-i376:SetAttribute("__mesh", true)
-i376.Parent = i375
-i375.Parent = i374
-i374.Parent = i366
-local i378 = Instance.new("Model")
-i378.Name = "Gold_R"
-i378.WorldPivot = cf(3.598521,1001.4014,5.594785,0.9396926,0,-0.34202012,0,1,0,0.34202012,0,0.9396926)
--- ScaleFactor Gold_R 0.9166666
-local i379 = Instance.new("Model")
-i379.Name = "body"
-i379.WorldPivot = cf(3.598521,1001.4014,5.594785,0.9396926,0,-0.34202012,0,1,0,0.34202012,0,0.9396926)
--- ScaleFactor body 0.9166666
-local i380 = Instance.new("Part")
-i380.Name = "body_geom"
-i380.Size = Vector3.new(2.1708117,2.2,1.7888421)
-i380.CFrame = cf(3.5999854,1001.4,5.599962,0.9396926,0,-0.34202012,0,1,0,0.34202012,0,0.9396926)
-i380:SetAttribute("__mesh", true)
-i380.Parent = i379
-i379.Parent = i378
-i378.Parent = i366
-local i382 = Instance.new("Model")
-i382.Name = "MapTable"
-i382.WorldPivot = cf(8.604273,1001.9014,-0.0037262437,-0.00000004371139,0,-1,0,1,0,1,0,-0.00000004371139)
+i345.Parent = i344
+i344.Parent = i339
+local i347 = Instance.new("Model")
+i347.Name = "MapTable"
+i347.WorldPivot = cf(-0.003726244,1001.9014,3.4957275,1,0,0,0,1,0,0,0,1)
 -- ScaleFactor MapTable 0.9404621
-local i383 = Instance.new("Model")
-i383.Name = "body"
-i383.WorldPivot = cf(8.604273,1001.9014,-0.0037262437,-0.00000004371139,0,-1,0,1,0,1,0,-0.00000004371139)
+local i348 = Instance.new("Model")
+i348.Name = "body"
+i348.WorldPivot = cf(-0.003726244,1001.9014,3.4957275,1,0,0,0,1,0,0,0,1)
 -- ScaleFactor body 0.9404621
-local i384 = Instance.new("Part")
-i384.Name = "body_geom"
-i384.Size = Vector3.new(4.656742,3.1975713,3.2001567)
-i384.CFrame = cf(8.600025,1001.89874,0.000056969468,-0.00000004371139,0,-1,0,1,0,1,0,-0.00000004371139)
-i384:SetAttribute("__mesh", true)
-i384.Parent = i383
-i383.Parent = i382
-i382.Parent = i366
+local i349 = Instance.new("Part")
+i349.Name = "body_geom"
+i349.Size = Vector3.new(4.656742,3.1975713,3.2001567)
+i349.CFrame = cf(0.000056969468,1001.89874,3.4999752,1,0,0,0,1,0,0,0,1)
+i349:SetAttribute("__mesh", true)
+i349.Parent = i348
+i348.Parent = i347
+i347.Parent = i339
+local i351 = Instance.new("Model")
+i351.Name = "Barrels_L"
+i351.WorldPivot = cf(-8.001395,1001.57385,4.4935303,1,0,0,0,1,0,0,0,1)
+local i352 = Instance.new("Model")
+i352.Name = "body"
+i352.WorldPivot = cf(-8.001395,1001.57385,4.4935303,1,0,0,0,1,0,0,0,1)
+local i353 = Instance.new("Part")
+i353.Name = "body_geom"
+i353.Size = Vector3.new(2.1987524,2.549724,1.9999999)
+i353.CFrame = cf(-7.999973,1001.5748,4.5,1,0,0,0,1,0,0,0,1)
+i353:SetAttribute("__mesh", true)
+i353.Parent = i352
+i352.Parent = i351
+i351.Parent = i339
+local i354 = Instance.new("Model")
+i354.Name = "Barrels_R"
+i354.WorldPivot = cf(8.001395,1001.57385,4.5064697,-1,0,-0.00000008742278,0,1,0,0.00000008742278,0,-1)
+local i355 = Instance.new("Model")
+i355.Name = "body"
+i355.WorldPivot = cf(8.001395,1001.57385,4.5064697,-1,0,-0.00000008742278,0,1,0,0.00000008742278,0,-1)
+local i356 = Instance.new("Part")
+i356.Name = "body_geom"
+i356.Size = Vector3.new(2.1987524,2.549724,1.9999999)
+i356.CFrame = cf(7.999973,1001.5748,4.5,-1,0,-0.00000008742278,0,1,0,0.00000008742278,0,-1)
+i356:SetAttribute("__mesh", true)
+i356.Parent = i355
+i355.Parent = i354
+i354.Parent = i339
+local i357 = Instance.new("Model")
+i357.Name = "Lantern_L"
+i357.WorldPivot = cf(-9.003013,1001.9918,-4.498169,1,0,0,0,1,0,0,0,1)
+-- ScaleFactor Lantern_L 0.9285714
+local i358 = Instance.new("Model")
+i358.Name = "body"
+i358.WorldPivot = cf(-9.003013,1001.9918,-4.498169,1,0,0,0,1,0,0,0,1)
+-- ScaleFactor body 0.9285714
+local i359 = Instance.new("Part")
+i359.Name = "body_geom"
+i359.Size = Vector3.new(0.96250796,3.3785706,1.3)
+i359.CFrame = cf(-8.999989,1001.9893,-4.4999824,1,0,0,0,1,0,0,0,1)
+i359:SetAttribute("__mesh", true)
+i359.Parent = i358
+i358.Parent = i357
+i357.Parent = i339
+local i361 = Instance.new("Model")
+i361.Name = "Lantern_R"
+i361.WorldPivot = cf(8.996987,1001.9918,-4.498169,1,0,0,0,1,0,0,0,1)
+-- ScaleFactor Lantern_R 0.9285714
+local i362 = Instance.new("Model")
+i362.Name = "body"
+i362.WorldPivot = cf(8.996987,1001.9918,-4.498169,1,0,0,0,1,0,0,0,1)
+-- ScaleFactor body 0.9285714
+local i363 = Instance.new("Part")
+i363.Name = "body_geom"
+i363.Size = Vector3.new(0.96250796,3.3785706,1.3)
+i363.CFrame = cf(9.000011,1001.9893,-4.4999824,1,0,0,0,1,0,0,0,1)
+i363:SetAttribute("__mesh", true)
+i363.Parent = i362
+i362.Parent = i361
+i361.Parent = i339
+local i365 = Instance.new("Model")
+i365.Name = "Cannon"
+i365.WorldPivot = cf(-4.6024375,1001.0713,4.2973146,1,0,0,0,1,0,0,0,1)
+-- ScaleFactor Cannon 1.0000122
+local i366 = Instance.new("Model")
+i366.Name = "body"
+i366.WorldPivot = cf(-4.6024375,1001.0713,4.2973146,1,0,0,0,1,0,0,0,1)
+-- ScaleFactor body 1.0000122
+local i367 = Instance.new("Part")
+i367.Name = "body_geom"
+i367.Size = Vector3.new(0.70905215,1.5372933,2.0000243)
+i367.CFrame = cf(-4.6,1001.0686,4.3,1,0,0,0,1,0,0,0,1)
+i367:SetAttribute("__mesh", true)
+i367.Parent = i366
+i366.Parent = i365
+i365.Parent = i339
+i339.PrimaryPart = i340
+i339.Parent = store
+local i368 = Instance.new("Model")
+i368.Name = "Pirates_Citadel_Interior"
+local i369 = Instance.new("Part")
+i369.Name = "Origin"
+i369.Size = Vector3.new(0.2,0.2,0.2)
+i369.CFrame = cf(0,1000,0,1,0,0,0,1,0,0,0,1)
+i369:SetAttribute("__mesh", false)
+i369.Parent = i368
+local i370 = Instance.new("Model")
+i370.Name = "Throne"
+i370.WorldPivot = cf(-0.0065994263,1003.7068,8.300855,1,0,0,0,1,0,0,0,1)
+-- ScaleFactor Throne 0.93752116
+local i371 = Instance.new("Model")
+i371.Name = "body"
+i371.WorldPivot = cf(-0.0065994263,1003.7068,8.300855,1,0,0,0,1,0,0,0,1)
+-- ScaleFactor body 0.93752116
+local i372 = Instance.new("Part")
+i372.Name = "body_geom"
+i372.Size = Vector3.new(2.714373,4.7995076,3.000068)
+i372.CFrame = cf(-0.000000037252903,1003.6997,8.300054,1,0,0,0,1,0,0,0,1)
+i372:SetAttribute("__mesh", true)
+i372.Parent = i371
+i371.Parent = i370
+i370.Parent = i368
+local i373 = Instance.new("Model")
+i373.Name = "Wheel"
+i373.WorldPivot = cf(-9.008048,1002.2527,7.1977396,0.8660254,0,0.5,0,1,0,-0.5,0,0.8660254)
+-- ScaleFactor Wheel 0.9375
+local i374 = Instance.new("Model")
+i374.Name = "body"
+i374.WorldPivot = cf(-9.008048,1002.2527,7.1977396,0.8660254,0,0.5,0,1,0,-0.5,0,0.8660254)
+-- ScaleFactor body 0.9375
+local i375 = Instance.new("Part")
+i375.Name = "body_geom"
+i375.Size = Vector3.new(3.4213266,3.8934758,1.5)
+i375.CFrame = cf(-9.000015,1002.2467,7.1999736,0.8660254,0,0.5,0,1,0,-0.5,0,0.8660254)
+i375:SetAttribute("__mesh", true)
+i375.Parent = i374
+i374.Parent = i373
+i373.Parent = i368
+local i376 = Instance.new("Model")
+i376.Name = "Gold_L"
+i376.WorldPivot = cf(-3.6044848,1001.4014,5.596956,0.9396926,0,0.34202012,0,1,0,-0.34202012,0,0.9396926)
+-- ScaleFactor Gold_L 0.9166666
+local i377 = Instance.new("Model")
+i377.Name = "body"
+i377.WorldPivot = cf(-3.6044848,1001.4014,5.596956,0.9396926,0,0.34202012,0,1,0,-0.34202012,0,0.9396926)
+-- ScaleFactor body 0.9166666
+local i378 = Instance.new("Part")
+i378.Name = "body_geom"
+i378.Size = Vector3.new(2.1708117,2.2,1.7888421)
+i378.CFrame = cf(-3.6000354,1001.4,5.5999804,0.9396926,0,0.34202012,0,1,0,-0.34202012,0,0.9396926)
+i378:SetAttribute("__mesh", true)
+i378.Parent = i377
+i377.Parent = i376
+i376.Parent = i368
+local i380 = Instance.new("Model")
+i380.Name = "Gold_R"
+i380.WorldPivot = cf(3.598521,1001.4014,5.594785,0.9396926,0,-0.34202012,0,1,0,0.34202012,0,0.9396926)
+-- ScaleFactor Gold_R 0.9166666
+local i381 = Instance.new("Model")
+i381.Name = "body"
+i381.WorldPivot = cf(3.598521,1001.4014,5.594785,0.9396926,0,-0.34202012,0,1,0,0.34202012,0,0.9396926)
+-- ScaleFactor body 0.9166666
+local i382 = Instance.new("Part")
+i382.Name = "body_geom"
+i382.Size = Vector3.new(2.1708117,2.2,1.7888421)
+i382.CFrame = cf(3.5999854,1001.4,5.599962,0.9396926,0,-0.34202012,0,1,0,0.34202012,0,0.9396926)
+i382:SetAttribute("__mesh", true)
+i382.Parent = i381
+i381.Parent = i380
+i380.Parent = i368
+local i384 = Instance.new("Model")
+i384.Name = "MapTable"
+i384.WorldPivot = cf(8.604273,1001.9014,-0.0037262437,-0.00000004371139,0,-1,0,1,0,1,0,-0.00000004371139)
+-- ScaleFactor MapTable 0.9404621
 local i385 = Instance.new("Model")
-i385.Name = "Barrels"
-i385.WorldPivot = cf(-9.20647,1001.57385,-7.3986044,-0.00000004371139,0,1,0,1,0,-1,0,-0.00000004371139)
-local i386 = Instance.new("Model")
-i386.Name = "body"
-i386.WorldPivot = cf(-9.20647,1001.57385,-7.3986044,-0.00000004371139,0,1,0,1,0,-1,0,-0.00000004371139)
-local i387 = Instance.new("Part")
-i387.Name = "body_geom"
-i387.Size = Vector3.new(2.1987524,2.549724,1.9999999)
-i387.CFrame = cf(-9.2,1001.5748,-7.400027,-0.00000004371139,0,1,0,1,0,-1,0,-0.00000004371139)
-i387:SetAttribute("__mesh", true)
-i387.Parent = i386
+i385.Name = "body"
+i385.WorldPivot = cf(8.604273,1001.9014,-0.0037262437,-0.00000004371139,0,-1,0,1,0,1,0,-0.00000004371139)
+-- ScaleFactor body 0.9404621
+local i386 = Instance.new("Part")
+i386.Name = "body_geom"
+i386.Size = Vector3.new(4.656742,3.1975713,3.2001567)
+i386.CFrame = cf(8.600025,1001.89874,0.000056969468,-0.00000004371139,0,-1,0,1,0,1,0,-0.00000004371139)
+i386:SetAttribute("__mesh", true)
 i386.Parent = i385
-i385.Parent = i366
+i385.Parent = i384
+i384.Parent = i368
+local i387 = Instance.new("Model")
+i387.Name = "Barrels"
+i387.WorldPivot = cf(-9.20647,1001.57385,-7.3986044,-0.00000004371139,0,1,0,1,0,-1,0,-0.00000004371139)
 local i388 = Instance.new("Model")
-i388.Name = "Lantern"
-i388.WorldPivot = cf(-10.003013,1001.9918,8.401831,1,0,0,0,1,0,0,0,1)
--- ScaleFactor Lantern 0.9285714
-local i389 = Instance.new("Model")
-i389.Name = "body"
-i389.WorldPivot = cf(-10.003013,1001.9918,8.401831,1,0,0,0,1,0,0,0,1)
--- ScaleFactor body 0.9285714
-local i390 = Instance.new("Part")
-i390.Name = "body_geom"
-i390.Size = Vector3.new(0.96250796,3.3785706,1.3)
-i390.CFrame = cf(-9.999989,1001.9893,8.400017,1,0,0,0,1,0,0,0,1)
-i390:SetAttribute("__mesh", true)
-i390.Parent = i389
+i388.Name = "body"
+i388.WorldPivot = cf(-9.20647,1001.57385,-7.3986044,-0.00000004371139,0,1,0,1,0,-1,0,-0.00000004371139)
+local i389 = Instance.new("Part")
+i389.Name = "body_geom"
+i389.Size = Vector3.new(2.1987524,2.549724,1.9999999)
+i389.CFrame = cf(-9.2,1001.5748,-7.400027,-0.00000004371139,0,1,0,1,0,-1,0,-0.00000004371139)
+i389:SetAttribute("__mesh", true)
 i389.Parent = i388
-i388.Parent = i366
-local i392 = Instance.new("Model")
-i392.Name = "Lantern"
-i392.WorldPivot = cf(9.996987,1001.9918,8.401831,1,0,0,0,1,0,0,0,1)
+i388.Parent = i387
+i387.Parent = i368
+local i390 = Instance.new("Model")
+i390.Name = "Lantern"
+i390.WorldPivot = cf(-10.003013,1001.9918,8.401831,1,0,0,0,1,0,0,0,1)
 -- ScaleFactor Lantern 0.9285714
-local i393 = Instance.new("Model")
-i393.Name = "body"
-i393.WorldPivot = cf(9.996987,1001.9918,8.401831,1,0,0,0,1,0,0,0,1)
+local i391 = Instance.new("Model")
+i391.Name = "body"
+i391.WorldPivot = cf(-10.003013,1001.9918,8.401831,1,0,0,0,1,0,0,0,1)
 -- ScaleFactor body 0.9285714
-local i394 = Instance.new("Part")
-i394.Name = "body_geom"
-i394.Size = Vector3.new(0.96250796,3.3785706,1.3)
-i394.CFrame = cf(10.000011,1001.9893,8.400017,1,0,0,0,1,0,0,0,1)
-i394:SetAttribute("__mesh", true)
-i394.Parent = i393
-i393.Parent = i392
-i392.Parent = i366
-local i396 = Instance.new("Model")
-i396.Name = "Lantern"
-i396.WorldPivot = cf(-10.003013,1001.9918,-8.198169,1,0,0,0,1,0,0,0,1)
+local i392 = Instance.new("Part")
+i392.Name = "body_geom"
+i392.Size = Vector3.new(0.96250796,3.3785706,1.3)
+i392.CFrame = cf(-9.999989,1001.9893,8.400017,1,0,0,0,1,0,0,0,1)
+i392:SetAttribute("__mesh", true)
+i392.Parent = i391
+i391.Parent = i390
+i390.Parent = i368
+local i394 = Instance.new("Model")
+i394.Name = "Lantern"
+i394.WorldPivot = cf(9.996987,1001.9918,8.401831,1,0,0,0,1,0,0,0,1)
 -- ScaleFactor Lantern 0.9285714
-local i397 = Instance.new("Model")
-i397.Name = "body"
-i397.WorldPivot = cf(-10.003013,1001.9918,-8.198169,1,0,0,0,1,0,0,0,1)
+local i395 = Instance.new("Model")
+i395.Name = "body"
+i395.WorldPivot = cf(9.996987,1001.9918,8.401831,1,0,0,0,1,0,0,0,1)
 -- ScaleFactor body 0.9285714
-local i398 = Instance.new("Part")
-i398.Name = "body_geom"
-i398.Size = Vector3.new(0.96250796,3.3785706,1.3)
-i398.CFrame = cf(-9.999989,1001.9893,-8.199983,1,0,0,0,1,0,0,0,1)
-i398:SetAttribute("__mesh", true)
-i398.Parent = i397
-i397.Parent = i396
-i396.Parent = i366
-local i400 = Instance.new("Model")
-i400.Name = "Lantern"
-i400.WorldPivot = cf(9.996987,1001.9918,-8.198169,1,0,0,0,1,0,0,0,1)
+local i396 = Instance.new("Part")
+i396.Name = "body_geom"
+i396.Size = Vector3.new(0.96250796,3.3785706,1.3)
+i396.CFrame = cf(10.000011,1001.9893,8.400017,1,0,0,0,1,0,0,0,1)
+i396:SetAttribute("__mesh", true)
+i396.Parent = i395
+i395.Parent = i394
+i394.Parent = i368
+local i398 = Instance.new("Model")
+i398.Name = "Lantern"
+i398.WorldPivot = cf(-10.003013,1001.9918,-8.198169,1,0,0,0,1,0,0,0,1)
 -- ScaleFactor Lantern 0.9285714
-local i401 = Instance.new("Model")
-i401.Name = "body"
-i401.WorldPivot = cf(9.996987,1001.9918,-8.198169,1,0,0,0,1,0,0,0,1)
+local i399 = Instance.new("Model")
+i399.Name = "body"
+i399.WorldPivot = cf(-10.003013,1001.9918,-8.198169,1,0,0,0,1,0,0,0,1)
 -- ScaleFactor body 0.9285714
-local i402 = Instance.new("Part")
-i402.Name = "body_geom"
-i402.Size = Vector3.new(0.96250796,3.3785706,1.3)
-i402.CFrame = cf(10.000011,1001.9893,-8.199983,1,0,0,0,1,0,0,0,1)
-i402:SetAttribute("__mesh", true)
-i402.Parent = i401
-i401.Parent = i400
-i400.Parent = i366
+local i400 = Instance.new("Part")
+i400.Name = "body_geom"
+i400.Size = Vector3.new(0.96250796,3.3785706,1.3)
+i400.CFrame = cf(-9.999989,1001.9893,-8.199983,1,0,0,0,1,0,0,0,1)
+i400:SetAttribute("__mesh", true)
+i400.Parent = i399
+i399.Parent = i398
+i398.Parent = i368
+local i402 = Instance.new("Model")
+i402.Name = "Lantern"
+i402.WorldPivot = cf(9.996987,1001.9918,-8.198169,1,0,0,0,1,0,0,0,1)
+-- ScaleFactor Lantern 0.9285714
+local i403 = Instance.new("Model")
+i403.Name = "body"
+i403.WorldPivot = cf(9.996987,1001.9918,-8.198169,1,0,0,0,1,0,0,0,1)
+-- ScaleFactor body 0.9285714
 local i404 = Instance.new("Part")
-i404.Name = "Dais"
-i404.Size = Vector3.new(8,1,3)
-i404.CFrame = cf(0,1000.8,8,1,0,0,0,1,0,0,0,1)
-i404:SetAttribute("__mesh", false)
-i404.Parent = i366
-local i405 = Instance.new("Part")
-i405.Name = "DaisStep"
-i405.Size = Vector3.new(6,0.5,0.9)
-i405.CFrame = cf(0,1000.55,6.05,1,0,0,0,1,0,0,0,1)
-i405:SetAttribute("__mesh", false)
-i405.Parent = i366
+i404.Name = "body_geom"
+i404.Size = Vector3.new(0.96250796,3.3785706,1.3)
+i404.CFrame = cf(10.000011,1001.9893,-8.199983,1,0,0,0,1,0,0,0,1)
+i404:SetAttribute("__mesh", true)
+i404.Parent = i403
+i403.Parent = i402
+i402.Parent = i368
 local i406 = Instance.new("Part")
-i406.Name = "Carpet"
-i406.Size = Vector3.new(3,0.08,14.6)
-i406.CFrame = cf(0,1000.34,-1.6,1,0,0,0,1,0,0,0,1)
+i406.Name = "Dais"
+i406.Size = Vector3.new(8,1,3)
+i406.CFrame = cf(0,1000.8,8,1,0,0,0,1,0,0,0,1)
 i406:SetAttribute("__mesh", false)
-i406.Parent = i366
-i366.PrimaryPart = i367
-i366.Parent = store
+i406.Parent = i368
+local i407 = Instance.new("Part")
+i407.Name = "DaisStep"
+i407.Size = Vector3.new(6,0.5,0.9)
+i407.CFrame = cf(0,1000.55,6.05,1,0,0,0,1,0,0,0,1)
+i407:SetAttribute("__mesh", false)
+i407.Parent = i368
+local i408 = Instance.new("Part")
+i408.Name = "Carpet"
+i408.Size = Vector3.new(3,0.08,14.6)
+i408.CFrame = cf(0,1000.34,-1.6,1,0,0,0,1,0,0,0,1)
+i408:SetAttribute("__mesh", false)
+i408.Parent = i368
+i368.PrimaryPart = i369
+i368.Parent = store
 end
