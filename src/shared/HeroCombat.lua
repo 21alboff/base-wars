@@ -1,0 +1,93 @@
+-- ModuleScript "HeroCombat" -> ReplicatedStorage.Shared
+-- Правила боя героя без графики и без Roblox: урон удара, серия, тычок, блок.
+-- Сервер и клиент считают по одним правилам, тесты гоняют их в обычном Luau (tests/hero.luau).
+-- Векторы здесь — пары чисел x, z на плоскости земли.
+
+local HeroCombat = {}
+
+function HeroCombat.new(Config)
+	local H = Config.Hero
+	local C = {}
+
+	-- Номер следующего удара серии: продолжается, если с прошлого удара прошло не больше comboWindow
+	function C.nextCombo(prevIndex, sinceLast)
+		if prevIndex and prevIndex > 0 and sinceLast <= H.light.comboWindow then
+			return prevIndex % #H.light.mults + 1
+		end
+		return 1
+	end
+
+	-- Урон удара и признак крита (удар в падении)
+	function C.damage(base, kind, comboIndex, falling)
+		local mult
+		if kind == "heavy" then
+			mult = H.heavy.mult
+		else
+			mult = H.light.mults[comboIndex] or 1
+		end
+		if falling then
+			mult *= 1 + H.fallBonus
+		end
+		return math.floor(base * mult + 0.5), falling == true
+	end
+
+	-- Сила тычка у удара
+	function C.knockKind(kind, comboIndex)
+		if kind == "heavy" then
+			return H.heavy.knock
+		end
+		return H.light.knocks[comboIndex] or "weak"
+	end
+
+	-- Скорость отбрасывания вбок и вверх с учётом разбега, веса цели и блока
+	function C.knockSpeed(knockKind, sprinting, weight, blocking)
+		local k = H.knock[knockKind] or H.knock.weak
+		local side, up = k[1], k[2]
+		if sprinting then
+			side *= 1 + H.sprintKnockBonus
+		end
+		local keep = 1 - math.clamp(weight or 0, 0, 1)
+		if blocking then
+			keep *= 1 - H.block.knockReduce
+		end
+		return side * keep, up * keep
+	end
+
+	-- Стоит ли атакующий перед лицом цели (блок держит только удары спереди)
+	function C.inFront(lookX, lookZ, toAttackerX, toAttackerZ)
+		local l = math.sqrt(lookX * lookX + lookZ * lookZ)
+		local d = math.sqrt(toAttackerX * toAttackerX + toAttackerZ * toAttackerZ)
+		if l < 1e-6 or d < 1e-6 then
+			return true
+		end
+		return (lookX * toAttackerX + lookZ * toAttackerZ) / (l * d) >= H.block.frontCos
+	end
+
+	-- Что делает с ударом блок. Возвращает: урон, держит ли блок, оглушение
+	function C.applyBlock(damage, kind, blocking, frontal)
+		if not blocking or not frontal then
+			return damage, false, 0
+		end
+		if kind == "heavy" then
+			return damage, false, H.block.breakStun -- сильный удар пробивает блок
+		end
+		return math.floor(damage * (1 - H.block.reduce) + 0.5), true, 0
+	end
+
+	-- Можно ли снова ранить цель тем же бойцом: после попадания у цели короткая неуязвимость к нему
+	function C.canHitAgain(lastHitTime, now)
+		return lastHitTime == nil or now - lastHitTime >= H.hitImmunity
+	end
+
+	-- Сколько ждать возрождения у алтаря на этом ходу
+	function C.respawnDelay(turn)
+		if not turn then
+			return H.lobbyRespawn
+		end
+		return H.respawnBase + H.respawnPerTurn * math.max(0, turn - 1)
+	end
+
+	return C
+end
+
+return HeroCombat
