@@ -186,7 +186,7 @@ Enum = setmetatable({}, { __index = function(_, k) return enumNode({ k }) end })
 -- Instance
 __ALL = {}
 __TERRAIN = {}
-__SIGNALS = { PlayerRemoving = true, DescendantRemoving = true, RenderStepped = true, Heartbeat = true, OnClientEvent = true, OnServerEvent = true, Triggered = true }
+__SIGNALS = { PlayerRemoving = true, DescendantRemoving = true, RenderStepped = true, Heartbeat = true, OnClientEvent = true, OnServerEvent = true, Triggered = true, Activated = true, Event = true }
 local PART_CLASSES = { Part = true, WedgePart = true, TrussPart = true, CornerWedgePart = true, SpawnLocation = true, Seat = true }
 local Inst = {}
 Inst.__index = function(t, k)
@@ -404,6 +404,21 @@ rawset(terrain, "Clear", function() __TERRAIN = {} end)
 rawset(terrain, "SetMaterialColor", function(_, material, color)
 	assert(material and getmetatable(color) == Col, "SetMaterialColor bad args")
 end)
+
+-- BulkMoveTo: то же, что выставить CFrame каждой детали
+function workspace:BulkMoveTo(parts, cframes)
+	assert(#parts == #cframes, "BulkMoveTo: разное число деталей и положений")
+	for i, p in ipairs(parts) do
+		p.CFrame = cframes[i]
+	end
+end
+typeof = typeof or function(v)
+	return type(v)
+end
+-- BindableEvent:Fire передаёт значения подписчикам .Event
+function Inst:Fire(...)
+	self.Event:__fire(...)
+end
 
 local services = {}
 game = {

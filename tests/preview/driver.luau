@@ -544,6 +544,7 @@ if SCENARIO == "fx" then
 			local f = (side == 1) and 1 or -1
 			local pos = Vector3.new(-f * 9, e.size[2] / 2, -24 + i * 12)
 			local root, model = Visuals.buildUnit(e, CFrame.lookAt(pos, pos + Vector3.new(f, 0, 0)), arena)
+			model:SetAttribute("UnitId", #models + 1)
 			table.insert(models, { root = root, model = model, class = class, f = f })
 		end
 	end
@@ -555,7 +556,7 @@ if SCENARIO == "fx" then
 	local remotes = Instance.new("Folder")
 	remotes.Name = "BattleRemotes"
 	remotes.Parent = RS
-	for _, n in ipairs({ "Fx", "State" }) do
+	for _, n in ipairs({ "Fx", "State", "Move" }) do
 		local r = Instance.new("RemoteEvent")
 		r.Name = n
 		r.Parent = remotes
@@ -563,7 +564,11 @@ if SCENARIO == "fx" then
 	local hum = Instance.new("Humanoid")
 	local character = Instance.new("Model")
 	hum.Parent = character
-	game:GetService("Players").LocalPlayer = { Character = character }
+	local localPlayer = Instance.new("Player")
+	localPlayer.Character = character
+	Instance.new("PlayerGui").Parent = localPlayer
+	localPlayer.PlayerGui.Name = "PlayerGui"
+	game:GetService("Players").LocalPlayer = localPlayer
 	workspace.CurrentCamera = { CFrame = CFrame.new(0, 20, 40) }
 
 	require("BattleFX")
@@ -617,6 +622,7 @@ if SCENARIO == "fx" then
 	local frame = game:GetService("RunService").RenderStepped
 	local fxFolder = workspace:FindFirstChild("BattleFX")
 	local peak, moved = 0, false
+	local tick = 0
 	local function step(n)
 		for _ = 1, n do
 			clock += 1 / 30
@@ -626,10 +632,20 @@ if SCENARIO == "fx" then
 					d.f(table.unpack(d.args))
 				end
 			end
-			for _, u in ipairs(models) do
-				if u.model.Parent then
-					u.root.CFrame = u.root.CFrame + Vector3.new(u.f * 0.2, 0, 0) -- идут навстречу друг другу
+			-- идут навстречу друг другу: как на сервере, 10 раз в секунду пачка «номер, x, y, z, поворот»
+			tick += 1
+			if tick % 3 == 0 then
+				local b = buffer.create(#models * 10)
+				for i, u in ipairs(models) do
+					u.x = (u.x or u.root.Position.X) + u.f * 0.6
+					local o = (i - 1) * 10
+					buffer.writeu16(b, o, i)
+					buffer.writei16(b, o + 2, math.floor(u.x * 16 + 0.5))
+					buffer.writei16(b, o + 4, math.floor(u.root.Position.Y * 16 + 0.5))
+					buffer.writei16(b, o + 6, math.floor(u.root.Position.Z * 16 + 0.5))
+					buffer.writei16(b, o + 8, math.floor(math.atan2(-u.f, 0) / math.pi * 32767 + 0.5))
 				end
+				remotes.Move.OnClientEvent:__fire(b)
 			end
 			frame:__fire(1 / 30)
 			peak = math.max(peak, #fxFolder:GetChildren())
@@ -653,6 +669,55 @@ if SCENARIO == "fx" then
 	end
 	models[3].model:Destroy()
 	arena.ChildRemoved:__fire(models[3].model)
+	-- модели едут по пачкам сервера
+	assert(math.abs(models[1].root.Position.X - models[1].x) < 0.7, "боец не доехал до места из пачки: "
+		.. models[1].root.Position.X .. " / " .. models[1].x)
+	-- дальние бойцы: камера далеко, полных моделей не больше лимита, остальные — фигурки
+	local lod = workspace:FindFirstChild("UnitLod")
+	local function hiddenCount()
+		local n = 0
+		for _, u in ipairs(models) do
+			local any = nil
+			for _, d in ipairs(u.model:GetDescendants()) do
+				if d:IsA("BasePart") and d ~= u.root then
+					any = d
+					break
+				end
+			end
+			if u.model.Parent and any and any.LocalTransparencyModifier == 1 then
+				n += 1
+			end
+		end
+		return n
+	end
+	workspace.CurrentCamera = { CFrame = CFrame.new(0, 20, 1000) }
+	step(10)
+	local farProxies, farHidden = #lod:GetChildren(), hiddenCount()
+	workspace.CurrentCamera = { CFrame = CFrame.new(0, 20, 40) }
+	step(10)
+	local nearProxies, nearHidden = #lod:GetChildren(), hiddenCount()
+	-- лёгкий режим: полной моделью только DetailUnits ближайших
+	local LiteMode = require("LiteMode")
+	local liteLimit = Config.Graphics.Lite.DetailUnits
+	Config.Graphics.Lite.DetailUnits = 3
+	LiteMode.set(true)
+	step(10)
+	local liteHidden = hiddenCount()
+	LiteMode.set(false)
+	Config.Graphics.Lite.DetailUnits = liteLimit
+	step(10)
+	print(string.format("-- дальние бойцы: камера далеко — фигурок %d, спрятано моделей %d; рядом — фигурок %d, спрятано %d; лёгкий режим (3 полных) — спрятано %d",
+		farProxies, farHidden, nearProxies, nearHidden, liteHidden))
+	local alive = 0
+	for _, u in ipairs(models) do
+		if u.model.Parent then
+			alive += 1
+		end
+	end
+	assert(farHidden >= alive - 1 and farProxies >= (alive - 1) * 2, "вдали бойцы не стали фигурками")
+	assert(nearHidden == 0 and nearProxies == 0, "вблизи остались фигурки")
+	assert(liteHidden >= alive - 3 - 1, "лёгкий режим не ограничил полные модели")
+	assert(hiddenCount() == 0, "после выхода из лёгкого режима модели не вернулись")
 	step(200)
 	local left = #fxFolder:GetChildren()
 	print(string.format("-- эффекты: суставов %d, двигались %s, деталей эффектов на пике %d, в середине %d, осталось %d",
@@ -806,6 +871,17 @@ if SCENARIO == "lobby" then
 	check("Вика играла против бота", last("State", C).vsBot == true)
 	check("в конце арена свободна", last("Lobby", C).status == "idle" and last("Lobby", C).arena == nil)
 	check("эффекты боя уходили клиентам", count("Fx", nil) > 0)
+	-- движение бойцов: пачки по 10 байт на бойца, каждая влезает в ненадёжное событие (до ~900 байт)
+	local moves, biggest, records = 0, 0, 0
+	for _, f in ipairs(__FIRED) do
+		if f.remote == "Move" then
+			moves += 1
+			biggest = math.max(biggest, buffer.len(f.data))
+			records += buffer.len(f.data) // 10
+		end
+	end
+	check("сервер слал пачки движения бойцов (" .. moves .. " пачек, " .. records .. " записей, самая большая " .. biggest .. " байт)",
+		moves > 0 and biggest <= 800 and biggest % 10 == 0)
 	-- Дым считаем по событиям за весь прогон: к концу матча повреждённые постройки могут быть уже разрушены.
 	local crumbles = 0
 	for _, f in ipairs(__FIRED) do
