@@ -389,6 +389,39 @@ function Creeps.campList()
 	return camps
 end
 
+-- Кэмпы одной стороны в порядке Config.Creeps.camps (так их считает бот: Shared/BotBrain)
+function Creeps.campsOf(side)
+	local list = {}
+	for _, camp in ipairs(camps) do
+		if camp.side == side then
+			table.insert(list, camp)
+		end
+	end
+	return list
+end
+
+function Creeps.aliveIn(camp)
+	local list = {}
+	for _, m in ipairs(camp.members) do
+		local c = creeps[m]
+		if c and c.hum.Health > 0 then
+			table.insert(list, c)
+		end
+	end
+	return list
+end
+
+-- Удар героя бота: только урон, без тычка и без погони (существа гоняются лишь за игроками).
+-- Опыт и золото бот считает сам, поэтому в damageBy и hurtBy его нет.
+function Creeps.botHit(model, amount)
+	local c = creeps[model]
+	if not c or c.hum.Health <= 0 then
+		return
+	end
+	c.lastHurt = os.clock() -- тролль не лечится, пока его бьют
+	c.hum:TakeDamage(amount)
+end
+
 local function leaderAlive(camp)
 	for _, m in ipairs(camp.members) do
 		local c = creeps[m]

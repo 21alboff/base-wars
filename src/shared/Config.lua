@@ -450,7 +450,7 @@ Config.Army = {
 	},
 	waveIncome = 15, -- казна получает за каждую свою волну
 	towerIncome = 40, -- и за каждую снесённую вражескую башню
-	botFarmPerWave = 20, -- бот без героя: столько золота «с леса» за волну, как у среднего игрока
+	botFarmPerWave = 20, -- запасной доход бота «с леса» за волну, если его герой не встал (и для tests/army.luau)
 	deposit = { near = 40, far = 10, radius = 16 }, -- золота в секунду у казны и на своей половине карты
 	deathDrop = 0.5, -- при смерти эта доля золота из кармана падает на землю
 	dropLifetime = 60, -- столько секунд выпавшее золото лежит на земле
@@ -478,6 +478,46 @@ Config.LaneDefense = {
 	-- не больше weaker от прочности соперника. Один на матч. У ворот выбранной линии встают guards
 	-- ополченцев ранга guardRank, а башни этой линии следующие waves волн бьют на towerMult сильнее.
 	horn = { fromTurn = 3, weaker = 0.75, guards = 4, guardRank = 2, guardRadius = 30, waves = 2, towerMult = 1.5 },
+}
+
+-- Бот-соперник «Главнокомандующего». Логика в Shared/BotBrain (её гоняет tests/bot.luau), в мире бота
+-- водит Server/BotHero: виден его герой, он бегает по своему лесу, зачищает кэмпы, носит золото в казну,
+-- садится за пушку и укрепляет башни. Награда за кэмп та же, что у игрока (Config.Creeps.levels).
+-- dps — урон героя бота по кэмпу в секунду на 1 уровне и прибавка за уровень (меч, способности, уклонение от механик).
+-- Сложность:
+--   skill   — множитель урона по кэмпу (чем ниже, тем дольше бот возится с кэмпом)
+--   think   — секунд между решениями; idle — шанс постоять без дела 3–6 с после задачи
+--   reach   — бот идёт в кэмп с рекомендуемым уровнем до «свой уровень + reach»
+--   carry   — с каким золотом в кармане идти к казне (hard ещё и сразу, как хватает на новый уровень армии)
+--   cannonAt — столько врагов у внешних башен линии, и бот бежит за пушку (nil — не садится)
+--   fortify — укрепляет башню, если её пара проседает ниже fortifyBelow; horn — покупает Рог, когда можно
+--   picks   — как выбирает уровни армии: random — наугад, plan — по готовому плану, counter — против состава врага
+Config.Bot = {
+	default = "normal",
+	order = { "easy", "normal", "hard" },
+	walkSpeed = 16,
+	dps = { base = 18, perLevel = 5 },
+	risk = 0.5, -- кэмп выше уровня героя на 1 бот бьёт на 50% дольше: уворачивается и лечится
+	depositRate = 40, -- золота в секунду у казны (как Config.Army.deposit.near)
+	cannonRadius = 45, -- враги в стольких стадах от пушки считаются давлением на линию
+	cannonStay = 30, -- дольше не сидит за пушкой, если лес ждёт
+	calmLeave = 4, -- столько секунд без врагов рядом, и бот встаёт из-за пушки
+	levels = {
+		easy = { name = "Лёгкий", skill = 0.6, think = 3, idle = 0.25, reach = 1, carry = 25,
+			cannonAt = nil, fortify = false, horn = false, picks = "random", items = false },
+		normal = { name = "Средний", skill = 0.85, think = 1.5, idle = 0.08, reach = 1, carry = 40,
+			cannonAt = 6, fortify = false, fortifyBelow = 0.5, horn = true, picks = "plan", items = true },
+		hard = { name = "Сложный", skill = 1.0, think = 0.5, idle = 0, reach = 2, carry = 60, carryLevel = true,
+			cannonAt = 4, fortify = true, fortifyBelow = 0.7, horn = true, picks = "counter", items = true },
+	},
+	-- План уровней армии для «Среднего»: номер варианта на каждом уровне
+	plan = { [2] = 2, [3] = 1, [4] = 2, [5] = 1, [6] = 1, [7] = 1, [8] = 1, [9] = 1 },
+	-- Порядок покупки предметов по классу героя бота
+	builds = {
+		mage = { "sparkRing", "apprentice", "stormStaff", "starMantle", "stormEye", "eclipseCrown" },
+		rogue = { "shadowDagger", "lightBoots", "twinBlades", "windCloak", "hunterMask", "poisonBelt" },
+		necro = { "boneAmulet", "heavyBracer", "ribArmor", "skullLantern", "decayShroud", "boneCrown" },
+	},
 }
 
 do

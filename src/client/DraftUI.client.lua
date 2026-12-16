@@ -327,11 +327,36 @@ ChooseRaceEvent:FireServer(selectedRace) -- сервер узнаёт выбор
 local lobby = { status = "idle" }
 local inMatch = false -- идёт ли у этого игрока матч (обновляется по состоянию с сервера)
 
+-- Сложность бота: выбор под кнопкой «Бой с ботом», запоминается до конца сессии
+local botDifficulty = Config.Bot.default
 local startButton = button(gui, "Бой с ботом", UDim2.fromOffset(220, 50), UDim2.new(0.5, -230, 0.5, -25), Color3.fromRGB(60, 170, 80), function()
 	ChooseRaceEvent:FireServer(selectedRace)
-	LobbyEvent:FireServer("bot")
+	LobbyEvent:FireServer("bot", botDifficulty)
 end)
 startButton.TextSize = 20
+local difficultyRow = make("Frame", {
+	Size = UDim2.fromOffset(220, 28),
+	Position = UDim2.new(0.5, -230, 0.5, 30),
+	BackgroundTransparency = 1,
+}, gui)
+local difficultyButtons = {}
+local function refreshDifficulty()
+	for id, b in pairs(difficultyButtons) do
+		local on = id == botDifficulty
+		b.BackgroundColor3 = on and Color3.fromRGB(60, 170, 80) or Color3.fromRGB(45, 50, 60)
+		b.TextColor3 = on and Color3.new(1, 1, 1) or Color3.fromRGB(190, 195, 205)
+	end
+end
+for i, id in ipairs(Config.Bot.order) do
+	local b = button(difficultyRow, Config.Bot.levels[id].name, UDim2.fromOffset(70, 28), UDim2.fromOffset((i - 1) * 75, 0),
+		Color3.fromRGB(45, 50, 60), function()
+			botDifficulty = id
+			refreshDifficulty()
+		end)
+	b.TextSize = 13
+	difficultyButtons[id] = b
+end
+refreshDifficulty()
 local pvpButton = button(gui, "Бой с игроком", UDim2.fromOffset(220, 50), UDim2.new(0.5, 10, 0.5, -25), Color3.fromRGB(70, 110, 200), function()
 	ChooseRaceEvent:FireServer(selectedRace)
 	LobbyEvent:FireServer("pvp")
@@ -341,7 +366,7 @@ local cancelButton = button(gui, "Отменить поиск", UDim2.fromOffset
 	LobbyEvent:FireServer("cancel")
 end)
 cancelButton.Visible = false
-local lobbyText = label(gui, "", UDim2.fromOffset(520, 44), UDim2.new(0.5, -260, 0.5, 34))
+local lobbyText = label(gui, "", UDim2.fromOffset(520, 44), UDim2.new(0.5, -260, 0.5, 64))
 lobbyText.TextXAlignment = Enum.TextXAlignment.Center
 lobbyText.TextSize = 15
 lobbyText.TextStrokeTransparency = 0.4
@@ -381,6 +406,7 @@ local function refreshLobby()
 	end
 	local offerBot = searching and os.clock() - pvpSince >= BOT_OFFER_AFTER
 	startButton.Visible = free or offerBot
+	difficultyRow.Visible = free or offerBot
 	cancelButton.Position = offerBot and UDim2.new(0.5, 10, 0.5, -22) or UDim2.new(0.5, -110, 0.5, -22)
 	pvpButton.Visible = free
 	racePanel.Visible = free
@@ -448,7 +474,7 @@ StateEvent.OnClientEvent:Connect(function(s)
 	inMatch = s.phase ~= "ended"
 	refreshLobby()
 	messageText.Text = s.message or ""
-	towersText.Text = towerLine("Ваши башни", s.myTowers) .. "   ·   " .. towerLine("Башни врага", s.enemyTowers)
+	towersText.Text = s.myTowers and (towerLine("Ваши башни", s.myTowers) .. "   ·   " .. towerLine("Башни врага", s.enemyTowers)) or ""
 	refreshArmy()
 	refreshChoice()
 	refreshPocket()
@@ -462,7 +488,16 @@ RunService.Heartbeat:Connect(function(dt)
 		botOffered = due
 		refreshLobby()
 	end
-	if not state or not state.turn then
+	if not state or not state.turn or state.phase == "ended" then
+		-- вне матча верхняя плашка снова про лобби: таймер и ход прошлого матча не висят
+		local title = "Выберите расу и вид боя"
+		if state and state.result then
+			local words = { win = "Победа!", lose = "Поражение.", draw = "Ничья." }
+			title = "Матч окончен: " .. (words[state.result] or "") .. " " .. title
+		end
+		if headerText.Text ~= title then
+			headerText.Text = title
+		end
 		return
 	end
 	timeLeft = math.max(0, timeLeft - dt)
@@ -484,6 +519,9 @@ RunService.Heartbeat:Connect(function(dt)
 	text ..= string.format(" · база %d%% · враг %d%%", my, en)
 	if state.side then
 		text = (state.side == 1 and "Синие · " or "Красные · ") .. text
+	end
+	if state.botLevel then
+		text ..= " · бот: " .. state.botLevel
 	end
 	headerText.Text = text
 end)
