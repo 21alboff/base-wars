@@ -19,6 +19,15 @@
         }
       }
     },
+    "Workspace": {
+      "$properties": {
+        "StreamingEnabled": true,
+        "StreamingMinRadius": 128,
+        "StreamingTargetRadius": 512,
+        "StreamingIntegrityMode": "PauseOutsideLoadedArea",
+        "ModelStreamingBehavior": "Improved"
+      }
+    },
     "Lighting": {
       "$properties": {
         "Technology": "Future"

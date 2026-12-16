@@ -57,8 +57,8 @@ end
 ------------------------------------------------------------------
 -- Мелкая трава, цветы и камыш: прячутся у этого игрока (детали остаются на сервере)
 ------------------------------------------------------------------
-local small = {} -- список мелких деталей природы
-local smallSet = {}
+-- Слабые ссылки: при подгрузке мира по частям выгруженные детали не должны держаться в памяти этим списком
+local small = setmetatable({}, { __mode = "k" }) -- [мелкая деталь природы] = true
 local natureConn = nil
 
 local function isSmall(p)
@@ -68,9 +68,8 @@ local function isSmall(p)
 end
 
 local function addNature(d)
-	if d:IsA("BasePart") and not smallSet[d] and isSmall(d) then
-		smallSet[d] = true
-		table.insert(small, d)
+	if d:IsA("BasePart") and not small[d] and isSmall(d) then
+		small[d] = true
 		if on then
 			d.LocalTransparencyModifier = 1
 		end
@@ -81,7 +80,11 @@ end
 local function applyNature()
 	local hide = on and 1 or 0
 	task.spawn(function()
-		for i, p in ipairs(small) do
+		local list = {}
+		for p in pairs(small) do
+			table.insert(list, p)
+		end
+		for i, p in ipairs(list) do
 			if p.Parent then
 				p.LocalTransparencyModifier = hide
 			end
@@ -97,7 +100,6 @@ local function watchNature(folder)
 		natureConn:Disconnect()
 	end
 	table.clear(small)
-	table.clear(smallSet)
 	natureConn = folder.DescendantAdded:Connect(addNature)
 	task.spawn(function()
 		for i, d in ipairs(folder:GetDescendants()) do
