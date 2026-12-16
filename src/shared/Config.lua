@@ -4,11 +4,6 @@
 
 local Config = {}
 
--- Матч
-Config.MaxTurns = 7
-Config.PrepTime = 90 -- секунд на размышление и сбор армии
-Config.BattleTime = 120 -- максимум секунд на столкновение + штурм
-Config.ArmySlots = 8
 -- Графика. Если на слабом компьютере мало кадров, первым делом уменьшайте NatureDensity (например, до 0.6).
 Config.Graphics = {
 	NatureDensity = 1.0, -- множитель числа деревьев, кустов, камней, травы и цветов
@@ -38,12 +33,8 @@ Config.Sounds = {
 	Victory = { "rbxasset://sounds/victory.wav", "rbxasset://sounds/victory.mp3" },
 }
 
-Config.LaneSlots = 4 -- не больше стольких юнитов на одну линию: всю армию в одни ворота не бросить
-Config.CarryMax = 3 -- сколько непотраченного золота переносится
 
--- Камбэк
-Config.LostClashBonus = 3 -- тому, кто проиграл больше линий за ход
-Config.LostBuildingBonus = 2
+-- Последний рубеж Цитадели: один залп, когда прочность падает ниже порога
 Config.LastStandThreshold = 0.5 -- доля прочности Цитадели
 Config.LastStandDamage = 150
 Config.LastStandRadius = 50
@@ -54,10 +45,6 @@ Config.SiegeVulnerability = 1.3 -- осадные получают больше 
 Config.MilitiaAggro = 40 -- ополченцы стоят во дворе, пока враг не подойдёт ближе
 Config.RankScale = 0.1 -- насколько юнит крупнее с каждым рангом
 Config.SeparationSpeed = 5 -- с какой скоростью (шипов в секунду) свои юниты расходятся, если встали друг в друга
-
-function Config.Budget(turn)
-	return 6 + 2 * (turn - 1)
-end
 
 Config.ClassOrder = { "Spear", "Cavalry", "Archer", "Siege" }
 
@@ -376,6 +363,9 @@ Config.Goblin = {
 	maxItems = 4,
 	items = {
 		{ id = "potion", name = "Зелье лечения", price = 1, note = "+50% здоровья, носить до 2, клавиша H", stack = 2 },
+		-- Камбэк: виден, только когда база слабее соперника на четверть (Config.LaneDefense.horn), один на матч
+		{ id = "horn", name = "Рог последнего рубежа", price = 10, horn = true,
+			note = "4 защитника у ворот выбранной линии, её башни 2 волны бьют на 50% сильнее" },
 		-- Магические (Тайная магия)
 		{ id = "sparkRing", class = "mage", phase = "ранняя", name = "Кольцо искры", price = 3, note = "+8% урона; раз в 5 с искра бьёт ближайшего врага на 0,5 удара",
 			sword = 0.08, bolt = { every = 5, radius = 16, hits = 0.5 } },
@@ -469,6 +459,25 @@ Config.Army = {
 	banner = { radius = 16, mult = 1.1 },
 	treasuryOffset = 14, -- казна стоит сбоку от алтаря
 	buildingHpMult = 2, -- постройки в этом режиме вдвое прочнее: волны идут непрерывно, и без этого Цитадель падала к 3–4 ходу
+}
+
+-- Защита линий и камбэк в «Главнокомандующем». У героя три способа помочь проседающей линии,
+-- каждый весит не больше 10–15% исхода боя на линии: остальное решает армия.
+Config.LaneDefense = {
+	-- Пушка у внешней башни каждой линии: герой садится (E), пушка сама бьёт по самой плотной группе врагов.
+	-- Урон base + perTurn × (ход − 1) по кругу radius, раз в every секунд. Пала башня — пушка не работает.
+	cannon = { base = 30, perTurn = 10, radius = 6, every = 2.5, range = 45 },
+	-- Укрепить башню: удерживать E у своей башни hold секунд — башня получает на reduce меньше урона duration секунд
+	fortify = { hold = 2, reduce = 0.4, duration = 12, cooldown = 45 },
+	-- Меч и способности по вражеским солдатам бьют вполсилы (Config.HeroLevels.soldierMult),
+	-- сильный удар отталкивает солдат в радиусе push.radius на push.dist стадов
+	push = { radius = 5, dist = 4 },
+	-- С fromTurn хода смерть героя роняет знамя: его армия duration секунд бьёт слабее (mult)
+	banner = { fromTurn = 4, duration = 10, mult = 0.85 },
+	-- Рог последнего рубежа у гоблина: с fromTurn хода, только той стороне, чья прочность построек
+	-- не больше weaker от прочности соперника. Один на матч. У ворот выбранной линии встают guards
+	-- ополченцев ранга guardRank, а башни этой линии следующие waves волн бьют на towerMult сильнее.
+	horn = { fromTurn = 3, weaker = 0.75, guards = 4, guardRank = 2, guardRadius = 30, waves = 2, towerMult = 1.5 },
 }
 
 do

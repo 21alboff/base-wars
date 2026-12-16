@@ -66,6 +66,39 @@ local function variantOf(player, slot)
 	return player:GetAttribute("Skill_" .. slot)
 end
 
+-- Цели способностей: существа кэмпов и вражеские солдаты на линиях (их даёт BattleServer через Heroes).
+-- По солдатам способности бьют вполсилы (Config.HeroLevels.soldierMult).
+local soldiers = nil
+
+function Skills.setSoldiers(provider)
+	soldiers = provider
+end
+
+local function near(player, position, radius)
+	local list = Creeps.inRadius(position, radius)
+	local side = player and player:GetAttribute("MatchSide")
+	if soldiers and side then
+		for _, model in ipairs(soldiers.near(3 - side, position, radius)) do
+			table.insert(list, model)
+		end
+	end
+	return list
+end
+
+local function getT(model)
+	return Creeps.get(model) or (soldiers and soldiers.get(model)) or nil
+end
+
+local function dmgT(model, amount, player, dir, knock, sprint, opts)
+	if Creeps.get(model) then
+		return Creeps.damage(model, amount, player, dir, knock, sprint, opts)
+	end
+	if soldiers and soldiers.get(model) then
+		return soldiers.damage(model, amount * Config.HeroLevels.soldierMult, player, dir, knock == "strong")
+	end
+	return 0
+end
+
 -- Взятые карточки усилений вместе
 local function ups(player)
 	return Upgrades.totals(Upgrades.split(player:GetAttribute("Upgrades")))
@@ -154,7 +187,7 @@ end
 ------------------------------------------------------------------
 -- Модификаторы урона героя по существу: пассивы и метки. Работают и для меча, и для навыков.
 function Skills.modifyOutgoing(player, model, amount, fromPos)
-	local c = Creeps.get(model)
+	local c = getT(model)
 	if not c then
 		return amount
 	end
@@ -202,10 +235,10 @@ function Skills.afterSwordHit(player, model, dealt)
 	local e = skillOf(player, "E")
 	if classOf(player) == "mage" and variantOf(player, "E") == "C" and e then
 		s.swordHits += 1
-		local c = Creeps.get(model)
+		local c = getT(model)
 		if c and s.swordHits % e.every == 0 then
 			ringFx(c.root.Position, e.radius, Color3.fromRGB(150, 160, 255), 0.35)
-			for _, m in ipairs(Creeps.inRadius(c.root.Position, e.radius)) do
+			for _, m in ipairs(near(player, c.root.Position, e.radius)) do
 				hitCreep(player, m, e.hits, c.root.Position, nil)
 			end
 		end
@@ -249,13 +282,13 @@ function hitCreep(player, model, hits, fromPos, knock, mult, slot)
 		end
 	end
 	amount = Skills.modifyOutgoing(player, model, amount, fromPos)
-	local c = Creeps.get(model)
+	local c = getT(model)
 	if not c then
 		return 0
 	end
 	local dir = flat(c.root.Position - fromPos)
 	dir = dir.Magnitude > 0.01 and dir.Unit or Vector3.xAxis
-	local dealt = Creeps.damage(model, amount, player, dir, knock or "weak", false, { skill = true, noKnock = knock == nil })
+	local dealt = dmgT(model, amount, player, dir, knock or "weak", false, { skill = true, noKnock = knock == nil })
 	if dealt > 0 then
 		deps.broadcastHit(player, model, c.root.Position, math.floor(dealt + 0.5), "skill")
 		-- Отток: попадание способностью сокращает перезарядку другой (раз за применение)
@@ -283,10 +316,10 @@ local function castMult(player)
 end
 
 -- Существа на отрезке от from в направлении dir длиной len и шириной width
-local function inLine(from, dir, len, width)
+local function inLine(player, from, dir, len, width)
 	local list = {}
-	for _, model in ipairs(Creeps.inRadius(from + dir * (len / 2), len / 2 + width)) do
-		local c = Creeps.get(model)
+	for _, model in ipairs(near(player, from + dir * (len / 2), len / 2 + width)) do
+		local c = getT(model)
 		local d = flat(c.root.Position - from)
 		local along = d:Dot(dir)
 		local side = (d - dir * along).Magnitude
@@ -370,7 +403,7 @@ local function spawnSkeleton(owner, position, duration, hits)
 		local boom = ups(owner).boom
 		if boom and owner.Parent then
 			ringFx(root.Position, 6, Color3.fromRGB(225, 220, 200), 0.4)
-			for _, m in ipairs(Creeps.inRadius(root.Position, 6)) do
+			for _, m in ipairs(near(owner, root.Position, 6)) do
 				hitCreep(owner, m, boom, root.Position, "weak", 1, "W")
 			end
 		end
@@ -429,7 +462,7 @@ Cast.mage = {
 			end
 			local center = root.Position + d
 			ringFx(center, sk.radius, Color3.fromRGB(150, 120, 255), 0.7)
-			for _, model in ipairs(Creeps.inRadius(center, sk.radius)) do
+			for _, model in ipairs(near(player, center, sk.radius)) do
 				if hitCreep(player, model, hits, center, nil, mult) > 0 then
 					Creeps.slow(model, 1 - sk.slow, sk.slowTime * (u.slowTime or 1))
 				end
@@ -438,7 +471,7 @@ Cast.mage = {
 			local dir = flat(aim - root.Position)
 			dir = dir.Magnitude > 0.1 and dir.Unit or flat(root.CFrame.LookVector).Unit
 			boltFx(root.Position, root.Position + dir * sk.length, Color3.fromRGB(170, 200, 255), 0.4)
-			for _, model in ipairs(inLine(root.Position, dir, sk.length, sk.width)) do
+			for _, model in ipairs(inLine(player, root.Position, dir, sk.length, sk.width)) do
 				hitCreep(player, model, hits, root.Position, "weak", mult)
 			end
 		end
@@ -451,7 +484,7 @@ Cast.rogue = {
 		if v == "A" then
 			local look = flat(root.CFrame.LookVector).Unit
 			local from = root.Position
-			local victims = inLine(from, look, sk.distance, sk.width)
+			local victims = inLine(player, from, look, sk.distance, sk.width)
 			local to = from + look * sk.distance
 			local y = deps.groundY(to.X, to.Z) + 3
 			boltFx(from, Vector3.new(to.X, y, to.Z), Color3.fromRGB(140, 240, 140), 0.25)
@@ -481,8 +514,8 @@ Cast.rogue = {
 			local look = flat(root.CFrame.LookVector).Unit
 			fxPart(Vector3.new(sk.range * 1.6, 0.3, sk.range), root.CFrame * CFrame.new(0, -2.5, -sk.range / 2),
 				Color3.fromRGB(140, 240, 140), 0.3)
-			for _, model in ipairs(Creeps.inRadius(root.Position, sk.range)) do
-				local c = Creeps.get(model)
+			for _, model in ipairs(near(player, root.Position, sk.range)) do
+				local c = getT(model)
 				local d = flat(c.root.Position - root.Position)
 				if d.Magnitude < 2 or look:Dot(d.Unit) > 0.4 then
 					if hitCreep(player, model, Levels.byRank(sk.hits, rank), root.Position, "strong") > 0 then
@@ -495,8 +528,8 @@ Cast.rogue = {
 	end,
 	mark = function(player, sk, rank, v, root, aim)
 		local best, bestHp = nil, -1
-		for _, model in ipairs(Creeps.inRadius(root.Position, sk.radius)) do
-			local c = Creeps.get(model)
+		for _, model in ipairs(near(player, root.Position, sk.radius)) do
+			local c = getT(model)
 			if c.hum.Health > bestHp then
 				best, bestHp = model, c.hum.Health
 			end
@@ -512,7 +545,7 @@ Cast.rogue = {
 			player:SetAttribute("HasteMult", 1 + u.markSpeed)
 			player:SetAttribute("HasteUntil", workspace:GetServerTimeNow() + (u.markTime or sk.duration)) -- Охота
 		end
-		deps.broadcastHit(player, best, Creeps.get(best).root.Position, 0, "mark")
+		deps.broadcastHit(player, best, getT(best).root.Position, 0, "mark")
 		return true
 	end,
 }
@@ -536,7 +569,7 @@ Cast.necro = {
 		else
 			-- Хватка мёртвых
 			ringFx(root.Position, sk.radius, Color3.fromRGB(120, 200, 120), 0.8)
-			for _, model in ipairs(Creeps.inRadius(root.Position, sk.radius)) do
+			for _, model in ipairs(near(player, root.Position, sk.radius)) do
 				Creeps.stun(model, Levels.byRank(sk.root, rank))
 			end
 		end
@@ -551,8 +584,8 @@ Cast.necro = {
 			end
 		elseif v == "B" then
 			local best, bestD = nil, math.huge
-			for _, model in ipairs(Creeps.inRadius(root.Position, sk.range)) do
-				local d = (Creeps.get(model).root.Position - root.Position).Magnitude
+			for _, model in ipairs(near(player, root.Position, sk.range)) do
+				local d = (getT(model).root.Position - root.Position).Magnitude
 				if d < bestD then
 					best, bestD = model, d
 				end
@@ -784,15 +817,15 @@ function Skills.onCreepKilled(killer, model, position)
 		if s.mark == model and now() < (s.markUntil or 0) then
 			-- метка перескакивает на ближайшее существо
 			local best, bestD = nil, math.huge
-			for _, m in ipairs(Creeps.inRadius(position, HC.rogue.W.C.radius)) do
-				local d = (Creeps.get(m).root.Position - position).Magnitude
+			for _, m in ipairs(near(player, position, HC.rogue.W.C.radius)) do
+				local d = (getT(m).root.Position - position).Magnitude
 				if d < bestD then
 					best, bestD = m, d
 				end
 			end
 			s.mark = best
 			if best then
-				deps.broadcastHit(player, best, Creeps.get(best).root.Position, 0, "mark")
+				deps.broadcastHit(player, best, getT(best).root.Position, 0, "mark")
 			end
 		end
 		local army = s.army
@@ -850,11 +883,11 @@ RunService.Heartbeat:Connect(function(dt)
 			-- яд
 			for i = #s.poisons, 1, -1 do
 				local p = s.poisons[i]
-				if t > p.untilT or not Creeps.get(p.model) then
+				if t > p.untilT or not getT(p.model) then
 					table.remove(s.poisons, i)
 				else
-					local c = Creeps.get(p.model)
-					Creeps.damage(p.model, p.dps * step, player, Vector3.xAxis, "weak", false, { skill = true, noKnock = true })
+					local c = getT(p.model)
+					dmgT(p.model, p.dps * step, player, Vector3.xAxis, "weak", false, { skill = true, noKnock = true })
 					if math.random() < 0.15 then
 						deps.broadcastHit(player, p.model, c.root.Position, 0, "poison")
 					end
@@ -863,7 +896,7 @@ RunService.Heartbeat:Connect(function(dt)
 			-- похищение жизни
 			local tether = s.tether
 			if tether then
-				local c = Creeps.get(tether.model)
+				local c = getT(tether.model)
 				local _, _, root = charParts(player)
 				if t > tether.untilT or not c or not root then
 					s.tether = nil
@@ -884,15 +917,15 @@ RunService.Heartbeat:Connect(function(dt)
 					for i, ready in ipairs(ec.orbs) do
 						if t >= ready then
 							local best, bestD = nil, math.huge
-							for _, m in ipairs(Creeps.inRadius(root.Position, ec.radius)) do
-								local d = (Creeps.get(m).root.Position - root.Position).Magnitude
+							for _, m in ipairs(near(player, root.Position, ec.radius)) do
+								local d = (getT(m).root.Position - root.Position).Magnitude
 								if d < bestD then
 									best, bestD = m, d
 								end
 							end
 							if best then
 								ec.orbs[i] = t + ec.sk.recharge
-								boltFx(root.Position + Vector3.new(0, 3, 0), Creeps.get(best).root.Position, Color3.fromRGB(150, 160, 255), 0.35)
+								boltFx(root.Position + Vector3.new(0, 3, 0), getT(best).root.Position, Color3.fromRGB(150, 160, 255), 0.35)
 								hitCreep(player, best, ec.hits, root.Position, "weak", 1, "W")
 							end
 							break -- не больше одного выстрела за тик
@@ -925,19 +958,19 @@ RunService.Heartbeat:Connect(function(dt)
 				if t >= (s.itemNext[key] or 0) then
 					if e.kind == "bolt" then
 						local target, bestD = nil, math.huge
-						for _, m in ipairs(Creeps.inRadius(root.Position, fx.radius)) do
-							local d = (Creeps.get(m).root.Position - root.Position).Magnitude
+						for _, m in ipairs(near(player, root.Position, fx.radius)) do
+							local d = (getT(m).root.Position - root.Position).Magnitude
 							if d < bestD then
 								target, bestD = m, d
 							end
 						end
 						if target then
 							s.itemNext[key] = t + fx.every
-							boltFx(root.Position + Vector3.new(0, 4, 0), Creeps.get(target).root.Position, Color3.fromRGB(190, 210, 255), 0.3)
+							boltFx(root.Position + Vector3.new(0, 4, 0), getT(target).root.Position, Color3.fromRGB(190, 210, 255), 0.3)
 							hitCreep(player, target, fx.hits, root.Position, "weak")
 						end
 					elseif e.kind == "pulse" then
-						local list = Creeps.inRadius(root.Position, fx.radius)
+						local list = near(player, root.Position, fx.radius)
 						if #list > 0 then
 							s.itemNext[key] = t + fx.every
 							ringFx(root.Position, fx.radius, fx.poison and Color3.fromRGB(140, 230, 90) or classColor(player), 0.5)
@@ -950,7 +983,7 @@ RunService.Heartbeat:Connect(function(dt)
 							end
 						end
 					elseif e.kind == "skeleton" then
-						if #Creeps.inRadius(root.Position, 20) > 0 then
+						if #near(player, root.Position, 20) > 0 then
 							s.itemNext[key] = t + fx.every
 							spawnSkeleton(player, root.Position + flat(root.CFrame.RightVector) * 3, fx.duration, HC.necro.W.A.hits)
 						end
@@ -966,21 +999,21 @@ RunService.Heartbeat:Connect(function(dt)
 			model:Destroy()
 		else
 			local best, bestD = nil, math.huge
-			for _, m in ipairs(Creeps.inRadius(sm.root.Position, 35)) do
-				local d = (Creeps.get(m).root.Position - sm.root.Position).Magnitude
+			for _, m in ipairs(near(sm.owner, sm.root.Position, 35)) do
+				local d = (getT(m).root.Position - sm.root.Position).Magnitude
 				if d < bestD then
 					best, bestD = m, d
 				end
 			end
 			if best then
-				local c = Creeps.get(best)
+				local c = getT(best)
 				if bestD <= 4.5 then
 					sm.hum:MoveTo(sm.root.Position)
 					if t >= sm.nextHit then
 						sm.nextHit = t + 1
 						local dir = flat(c.root.Position - sm.root.Position)
 						dir = dir.Magnitude > 0.01 and dir.Unit or Vector3.xAxis
-						Creeps.damage(best, sm.hits * deps.swordHit(sm.owner), sm.owner, dir, "weak", false,
+						dmgT(best, sm.hits * deps.swordHit(sm.owner), sm.owner, dir, "weak", false,
 							{ skill = true, taunt = model, noKnock = true })
 					end
 				else

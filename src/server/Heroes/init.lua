@@ -26,6 +26,10 @@ local Heroes = {}
 -- Колбэки режима «Главнокомандующий», их задаёт BattleServer:
 -- onDeposit(player, side, amount) — золото из кармана ушло в казну стороны
 Heroes.onDeposit = nil
+Heroes.onHeroDied = nil -- (player) герой погиб: BattleServer роняет знамя армии
+Heroes.hornCheck = nil -- (player) -> причина отказа или nil: можно ли купить Рог
+Heroes.onHorn = nil -- (player, lane) -> true, если Рог протрубил
+local soldiers = nil -- солдаты на линиях: { near, get, damage }, их даёт BattleServer
 
 ------------------------------------------------------------------
 -- Remote-события
@@ -440,7 +444,7 @@ local function shopItem(id)
 end
 
 -- Покупка у гоблина. Возвращает причину отказа или nil.
-function Heroes.buy(player, id)
+function Heroes.buy(player, id, lane)
 	local item = shopItem(id)
 	if not item then
 		return "нет такого товара"
@@ -457,6 +461,24 @@ function Heroes.buy(player, id)
 	local shards = player:GetAttribute("Shards") or 0
 	if shards < item.price then
 		return "не хватает кусков реликвии"
+	end
+	if item.horn then
+		-- Рог последнего рубежа: не носится, а сразу трубит на выбранной линии
+		if type(lane) ~= "number" or lane ~= 1 and lane ~= 2 and lane ~= 3 then
+			return "выберите линию"
+		end
+		local why = "Рог сейчас недоступен"
+		if Heroes.hornCheck then
+			why = Heroes.hornCheck(player)
+		end
+		if why then
+			return why
+		end
+		if not (Heroes.onHorn and Heroes.onHorn(player, lane)) then
+			return "Рог сейчас недоступен"
+		end
+		player:SetAttribute("Shards", shards - item.price)
+		return nil
 	end
 	if item.class and item.class ~= (player:GetAttribute("HeroClass") or Config.HeroClasses.order[1]) then
 		return "это предмет другого класса"
@@ -488,19 +510,36 @@ function Heroes.buy(player, id)
 end
 
 local lastBuyAt = {}
-ShopEvent.OnServerEvent:Connect(function(player, id)
+ShopEvent.OnServerEvent:Connect(function(player, id, lane)
 	local now = os.clock()
 	if now - (lastBuyAt[player] or 0) < 0.25 or type(id) ~= "string" then
 		return
 	end
 	lastBuyAt[player] = now
-	local why = Heroes.buy(player, id)
+	local why = Heroes.buy(player, id, lane)
 	local character = player.Character
 	local root = character and rootOf(character)
 	if root then
 		HitEvent:FireClient(player, { position = root.Position + Vector3.new(0, 3, 0), note = why or "куплено" })
 	end
 end)
+
+-- Короткая надпись над своим героем (видит только он)
+function Heroes.notify(player, text)
+	local root = player.Character and rootOf(player.Character)
+	if root then
+		HitEvent:FireClient(player, { position = root.Position + Vector3.new(0, 3, 0), note = text })
+	end
+end
+
+function Heroes.setSoldiers(provider)
+	soldiers = provider
+	Skills.setSoldiers(provider)
+end
+
+function Heroes.soldierProvider()
+	return soldiers
+end
 
 -- Зелье лечения: +50% здоровья, носить можно до двух
 function Heroes.drinkPotion(player)
@@ -809,6 +848,15 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 								Heroes.heal(player, dealt * sword.lifesteal) -- рунный меч
 							end
 						end
+					elseif target:GetAttribute("Soldier") and soldiers then
+						-- вражеский солдат на линии: меч бьёт вполсилы, сильный удар отталкивает группу
+						if target:GetAttribute("Side") ~= player:GetAttribute("MatchSide") then
+							local amount = damage * Config.HeroLevels.soldierMult
+							local dealt = soldiers.damage(target, amount, player, dir, kind == "heavy")
+							if dealt > 0 then
+								broadcastHit(player, target, troot.Position, math.floor(dealt + 0.5), crit and "crit" or kind)
+							end
+						end
 					else
 						local victim = Players:GetPlayerFromCharacter(target)
 						if victim and not sameTeam(player, victim) then
@@ -931,6 +979,9 @@ local function onCharacter(player, character)
 	end
 
 	hum.Died:Connect(function()
+		if Heroes.onHeroDied then
+			task.spawn(Heroes.onHeroDied, player)
+		end
 		state[player] = nil
 		player:SetAttribute("Depositing", nil)
 		local root = rootOf(character)
