@@ -13,6 +13,7 @@ local Config = require(Shared:WaitForChild("Config"))
 local Sim = require(Shared:WaitForChild("BattleSim")).new(Config)
 local Races = require(Shared:WaitForChild("Races"))
 local Visuals = require(script.Parent:WaitForChild("Visuals"))
+local Profiles = require(script.Parent:WaitForChild("Profiles")) -- сохранение прогресса: итоги матчей в статистику
 
 ------------------------------------------------------------------
 -- Remote-события
@@ -596,6 +597,14 @@ local function playMatch(m, first, second)
 			end
 		end
 		sendState(m)
+		-- В профиль: итог матча для статистики и наград дня и недели
+		for side = 1, 2 do
+			local p = m.players[side]
+			if p then
+				local result = (m.winner == 0 and "draw") or (m.winner == side and "win") or "lose"
+				Profiles.recordMatch(p, result, m.profileMode)
+			end
+		end
 	end
 end
 
@@ -685,6 +694,7 @@ local function runMatch(first, second)
 	m.id = matchCounter -- клиент возвращает его с каждым действием: действие из прошлого матча не заденет новый
 	currentMatch = m
 	m.players = { first, second }
+	m.profileMode = second and "pvp" or "bot"
 	-- Герои (Server.Heroes) по этим меткам знают, чей алтарь и сколько ждать возрождения
 	for side, p in ipairs({ first, second }) do
 		p:SetAttribute("MatchSide", side)
@@ -762,6 +772,9 @@ end
 local function dropFromMatch(m, side, stillOnline)
 	local player = m.players[side]
 	m.players[side] = nil
+	if player and m.phase ~= "ended" then
+		Profiles.recordMatch(player, "left", m.profileMode) -- вышел до конца: матч в счётчики наград не идёт
+	end
 	if player and player.Parent then
 		player:SetAttribute("MatchSide", nil)
 	end
