@@ -742,6 +742,19 @@ if SCENARIO == "lobby" then
 		check("Вике матч не начали", last("State", C) == nil)
 		local id = last("State", A).matchId
 		check("в состоянии есть номер матча", type(id) == "number")
+		local creepFolder = workspace:FindFirstChild("Creeps")
+		local markers, mobs = 0, 0
+		for _, ch in ipairs(creepFolder and creepFolder:GetChildren() or {}) do
+			if ch.Name == "CampMarker" then
+				markers += 1
+			elseif ch:GetAttribute("Creep") then
+				mobs += 1
+			end
+		end
+		check("на карте 12 кэмпов с метками (" .. markers .. ") и существа в них (" .. mobs .. ")", markers == 12 and mobs >= 12)
+		local altars = workspace:FindFirstChild("HeroAltars")
+		check("у алтарей стоят казна и гоблин", altars ~= nil and altars:FindFirstChild("Treasury1") ~= nil and altars:FindFirstChild("Goblin2") ~= nil)
+		check("у гоблина есть лавка", game:GetService("ReplicatedStorage"):FindFirstChild("HeroRemotes"):FindFirstChild("Shop") ~= nil)
 		local a = last("State", A).army
 		check("армия Ани на 1 уровне, волна идёт сама", a ~= nil and a.level == 1 and last("State", A).wave == 1)
 	end)

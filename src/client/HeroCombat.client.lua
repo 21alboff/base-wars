@@ -46,7 +46,6 @@ local function bindCharacter(c)
 		shoulder = torso and torso:FindFirstChild("Right Shoulder")
 	end
 	shoulderC0 = shoulder and shoulder.C0
-	depositing = false
 end
 
 player.CharacterAdded:Connect(bindCharacter)
@@ -128,7 +127,8 @@ RunService.RenderStepped:Connect(function(dt)
 	if now < stunUntil or now < hitStopUntil then
 		mult = 0
 	end
-	humanoid.WalkSpeed = baseWalkSpeed * mult
+	-- Сапоги следопыта из лавки гоблина: сервер пишет множитель скорости в атрибут игрока
+	humanoid.WalkSpeed = baseWalkSpeed * mult * (player:GetAttribute("SpeedMult") or 1)
 
 	-- Сколько герой уже бежит без остановки: для удара с разбега
 	local v = root.AssemblyLinearVelocity
@@ -367,6 +367,9 @@ local function setDeposit(on)
 	end
 	ActionEvent:FireServer(on and "depositOn" or "depositOff")
 end
+player.CharacterAdded:Connect(function()
+	depositing = false -- новая жизнь: кнопка «В казну» отпущена
+end)
 
 ------------------------------------------------------------------
 -- Ввод: клавиатура и мышь
@@ -383,6 +386,8 @@ UserInputService.InputBegan:Connect(function(input, processed)
 		setBlock(true)
 	elseif input.KeyCode == Enum.KeyCode.G then
 		setDeposit(true)
+	elseif input.KeyCode == Enum.KeyCode.H then
+		ActionEvent:FireServer("potion")
 	end
 end)
 
@@ -427,6 +432,13 @@ ContextActionService:BindAction("HeroBlock", touchAction(setBlock), true, Enum.K
 ContextActionService:BindAction("HeroDeposit", touchAction(setDeposit), true, Enum.KeyCode.ButtonY)
 
 ContextActionService:SetTitle("HeroAttack", "Удар")
+ContextActionService:BindAction("HeroPotion", touchAction(function(down)
+	if down then
+		ActionEvent:FireServer("potion")
+	end
+end), true, Enum.KeyCode.ButtonX)
+ContextActionService:SetTitle("HeroPotion", "Зелье")
+ContextActionService:SetPosition("HeroPotion", UDim2.new(1, -320, 1, -170))
 ContextActionService:SetTitle("HeroDeposit", "В казну")
 ContextActionService:SetPosition("HeroDeposit", UDim2.new(1, -320, 1, -110))
 ContextActionService:SetTitle("HeroDodge", "Кувырок")
@@ -458,7 +470,7 @@ end)
 ------------------------------------------------------------------
 -- Эффекты попаданий: вспышка цели, искры, цифра, звук; у бьющего — стоп-кадр и тряска
 ------------------------------------------------------------------
-local LABEL_TEXT = { push = "толчок", block = "блок", dodge = "уклон" }
+local LABEL_TEXT = { push = "толчок", block = "блок", dodge = "уклон", slam = "БУМ!", stun = "оглушён" }
 local LABEL_COLOR = {
 	light = Color3.fromRGB(255, 255, 255),
 	heavy = Color3.fromRGB(255, 170, 60),
@@ -466,6 +478,8 @@ local LABEL_COLOR = {
 	push = Color3.fromRGB(170, 210, 255),
 	block = Color3.fromRGB(150, 200, 255),
 	dodge = Color3.fromRGB(180, 255, 180),
+	slam = Color3.fromRGB(255, 120, 90),
+	stun = Color3.fromRGB(255, 240, 140),
 }
 
 local function playSound(position)
@@ -557,9 +571,24 @@ HitEvent.OnClientEvent:Connect(function(data)
 	if typeof(data) ~= "table" or typeof(data.position) ~= "Vector3" then
 		return
 	end
-	if data.gold then
-		-- золото в карман: с зачищенного кэмпа или подобранное с земли
-		floatingText(data.position, "+" .. tostring(data.gold) .. " золота", Color3.fromRGB(255, 210, 80), true)
+	if data.gold or data.xp or data.shards or data.note then
+		-- награды: золото в карман, опыт, куски реликвии; note — короткая надпись (лечение, покупка)
+		local y = 0
+		if data.gold and data.gold > 0 then
+			floatingText(data.position, "+" .. tostring(data.gold) .. " золота", Color3.fromRGB(255, 210, 80), true)
+			y += 1.5
+		end
+		if data.shards and data.shards > 0 then
+			floatingText(data.position + Vector3.new(0, y, 0), "+" .. tostring(data.shards) .. " реликв.", Color3.fromRGB(190, 140, 255), true)
+			y += 1.5
+		end
+		if data.xp and data.xp > 0 then
+			floatingText(data.position + Vector3.new(0, y, 0), "+" .. tostring(data.xp) .. " опыта", Color3.fromRGB(130, 220, 255), false)
+			y += 1.5
+		end
+		if data.note then
+			floatingText(data.position + Vector3.new(0, y, 0), tostring(data.note), Color3.fromRGB(150, 255, 150), true)
+		end
 		return
 	end
 	local label = data.label or "light"
