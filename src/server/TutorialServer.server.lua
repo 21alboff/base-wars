@@ -1,0 +1,80 @@
+-- Script "TutorialServer" -> ServerScriptService.Server
+-- Помнит, прошёл ли игрок обучение. Само обучение показывает клиент (Client/TutorialUI).
+-- Если в игре есть сохранение прогресса (модуль Server.Profiles), флаг хранится в профиле
+-- (tutorial.done) и переживает перезаход. Без него флаг живёт до выхода с сервера.
+-- Клиент видит флаг в атрибуте игрока TutorialDone: nil — ещё не известно, true / false — известно.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local remotes = Instance.new("Folder")
+remotes.Name = "TutorialRemotes"
+remotes.Parent = ReplicatedStorage
+local TutorialEvent = Instance.new("RemoteEvent")
+TutorialEvent.Name = "Tutorial" -- клиент -> сервер: "done" (прошёл или пропустил) / "reset" (пройти заново)
+TutorialEvent.Parent = remotes
+
+local Profiles = nil
+local module = script.Parent:FindFirstChild("Profiles")
+if module then
+	local ok, result = pcall(require, module)
+	if ok then
+		Profiles = result
+	else
+		warn("Обучение: сохранение прогресса не подключилось, флаг обучения живёт до выхода: " .. tostring(result))
+	end
+end
+
+local PROFILE_WAIT = 15 -- столько секунд ждём профиль, потом считаем игрока новичком
+
+local function fromProfile(data)
+	return type(data) == "table" and type(data.tutorial) == "table" and data.tutorial.done == true
+end
+
+if Profiles then
+	Profiles.onLoaded(function(player, data)
+		player:SetAttribute("TutorialDone", fromProfile(data))
+	end)
+end
+
+local function onPlayer(player)
+	if not Profiles then
+		player:SetAttribute("TutorialDone", false)
+		return
+	end
+	task.delay(PROFILE_WAIT, function()
+		if player.Parent == Players and player:GetAttribute("TutorialDone") == nil then
+			player:SetAttribute("TutorialDone", false) -- профиль не загрузился: обучение предложим, вреда нет
+		end
+	end)
+end
+Players.PlayerAdded:Connect(onPlayer)
+for _, p in ipairs(Players:GetPlayers()) do
+	task.spawn(onPlayer, p)
+end
+
+local lastAt = {}
+TutorialEvent.OnServerEvent:Connect(function(player, action)
+	local now = os.clock()
+	if now - (lastAt[player] or 0) < 1 then
+		return
+	end
+	lastAt[player] = now
+	if action ~= "done" and action ~= "reset" then
+		return
+	end
+	local done = action == "done"
+	player:SetAttribute("TutorialDone", done)
+	if Profiles then
+		Profiles.update(player, function(data)
+			if type(data.tutorial) ~= "table" then
+				data.tutorial = { done = false, step = 0 }
+			end
+			data.tutorial.done = done
+		end)
+	end
+end)
+
+Players.PlayerRemoving:Connect(function(player)
+	lastAt[player] = nil
+end)
