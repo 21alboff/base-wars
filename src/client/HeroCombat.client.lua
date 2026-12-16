@@ -46,6 +46,7 @@ local function bindCharacter(c)
 		shoulder = torso and torso:FindFirstChild("Right Shoulder")
 	end
 	shoulderC0 = shoulder and shoulder.C0
+	depositing = false
 end
 
 player.CharacterAdded:Connect(bindCharacter)
@@ -103,6 +104,7 @@ local SWINGS = {
 -- Скорость: блок, зарядка, оглушение и стоп-кадр замедляют героя
 ------------------------------------------------------------------
 local blocking = false
+local depositing = false -- держит кнопку «В казну»: меч опущен
 local charging = false
 local chargeStart = 0
 local stunUntil = 0
@@ -206,7 +208,7 @@ end
 
 local function lightAttack()
 	local now = os.clock()
-	if not alive() or now < busyUntil or now < stunUntil or blocking then
+	if not alive() or now < busyUntil or now < stunUntil or blocking or depositing then
 		return
 	end
 	if now - lastAttack <= H.light.comboWindow then
@@ -236,7 +238,7 @@ local function lightAttack()
 end
 
 local function startCharge()
-	if not alive() or blocking or os.clock() < stunUntil then
+	if not alive() or blocking or depositing or os.clock() < stunUntil then
 		return
 	end
 	charging = true
@@ -316,6 +318,7 @@ local function dodge()
 	dodgeUntil = now + H.dodge.time
 	charging = false
 	blocking = false
+	depositing = false -- сервер тоже прекращает сдачу золота при кувырке
 	ActionEvent:FireServer("dodge")
 	local dir = humanoid.MoveDirection
 	if dir.Magnitude < 0.1 then
@@ -347,6 +350,24 @@ local function setBlock(on)
 	ActionEvent:FireServer(on and "blockOn" or "blockOff")
 end
 
+-- «В казну»: пока кнопка зажата, золото из кармана уходит в армию. Сервер сам решает, с какой скоростью:
+-- у сундука казны быстро, на своей половине карты медленно, на чужой никак.
+local function setDeposit(on)
+	if on and not alive() then
+		return
+	end
+	if depositing == on then
+		return
+	end
+	depositing = on
+	if on then
+		setBlock(false)
+		charging = false
+		pressId += 1
+	end
+	ActionEvent:FireServer(on and "depositOn" or "depositOff")
+end
+
 ------------------------------------------------------------------
 -- Ввод: клавиатура и мышь
 ------------------------------------------------------------------
@@ -360,6 +381,8 @@ UserInputService.InputBegan:Connect(function(input, processed)
 		dodge()
 	elseif input.KeyCode == Enum.KeyCode.F then
 		setBlock(true)
+	elseif input.KeyCode == Enum.KeyCode.G then
+		setDeposit(true)
 	end
 end)
 
@@ -368,6 +391,8 @@ UserInputService.InputEnded:Connect(function(input)
 		attackReleased()
 	elseif input.KeyCode == Enum.KeyCode.F then
 		setBlock(false)
+	elseif input.KeyCode == Enum.KeyCode.G then
+		setDeposit(false)
 	end
 end)
 
@@ -399,7 +424,11 @@ ContextActionService:BindAction("HeroDodge", touchAction(function(down)
 end), true, Enum.KeyCode.ButtonB)
 ContextActionService:BindAction("HeroBlock", touchAction(setBlock), true, Enum.KeyCode.ButtonL2)
 
+ContextActionService:BindAction("HeroDeposit", touchAction(setDeposit), true, Enum.KeyCode.ButtonY)
+
 ContextActionService:SetTitle("HeroAttack", "Удар")
+ContextActionService:SetTitle("HeroDeposit", "В казну")
+ContextActionService:SetPosition("HeroDeposit", UDim2.new(1, -320, 1, -110))
 ContextActionService:SetTitle("HeroDodge", "Кувырок")
 ContextActionService:SetTitle("HeroBlock", "Блок")
 ContextActionService:SetPosition("HeroAttack", UDim2.new(1, -170, 1, -150))
@@ -528,6 +557,11 @@ HitEvent.OnClientEvent:Connect(function(data)
 	if typeof(data) ~= "table" or typeof(data.position) ~= "Vector3" then
 		return
 	end
+	if data.gold then
+		-- золото в карман: с зачищенного кэмпа или подобранное с земли
+		floatingText(data.position, "+" .. tostring(data.gold) .. " золота", Color3.fromRGB(255, 210, 80), true)
+		return
+	end
 	local label = data.label or "light"
 	local heavy = label == "heavy" or label == "crit"
 	if label ~= "dodge" and label ~= "block" then
@@ -552,4 +586,50 @@ HitEvent.OnClientEvent:Connect(function(data)
 			shakePower = 0.35
 		end
 	end
+end)
+
+------------------------------------------------------------------
+-- Банкноты: пока золото уходит в казну, из рук героя летят купюры.
+-- У сундука они летят в сундук, на своей половине карты — вверх и тают.
+------------------------------------------------------------------
+local noteAcc = 0
+RunService.Heartbeat:Connect(function(dt)
+	local where = player:GetAttribute("Depositing")
+	if not where or not alive() then
+		return
+	end
+	noteAcc += dt
+	local every = where == "near" and 0.08 or 0.25
+	if noteAcc < every then
+		return
+	end
+	noteAcc = 0
+	local side = player:GetAttribute("MatchSide")
+	local altars = workspace:FindFirstChild("HeroAltars")
+	local chest = altars and side and altars:FindFirstChild("Treasury" .. side)
+	local from = root.Position + root.CFrame.LookVector * 1.5 + Vector3.new(0, 1, 0)
+	local to
+	if where == "near" and chest and chest.PrimaryPart then
+		to = chest.PrimaryPart.Position + Vector3.new(0, 2.5, 0)
+	else
+		to = from + Vector3.new((math.random() - 0.5) * 4, 7, (math.random() - 0.5) * 4)
+	end
+	local note = Instance.new("Part")
+	note.Anchored = true
+	note.CanCollide = false
+	note.CanQuery = false
+	note.CastShadow = false
+	note.Size = Vector3.new(1.1, 0.05, 0.55)
+	note.Color = Color3.fromRGB(110, 190, 90)
+	note.Material = Enum.Material.SmoothPlastic
+	note.CFrame = CFrame.new(from) * CFrame.Angles(math.random() * 6, math.random() * 6, 0)
+	note.Parent = workspace
+	local t = where == "near" and 0.45 or 0.8
+	TweenService:Create(note, TweenInfo.new(t, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		CFrame = CFrame.new(to) * CFrame.Angles(math.random() * 6, math.random() * 6, 0),
+		Transparency = where == "near" and 0 or 1,
+	}):Play()
+	task.delay(t, function()
+		note:Destroy()
+	end)
 end)

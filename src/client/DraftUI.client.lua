@@ -1,25 +1,21 @@
 -- LocalScript "DraftUI" -> StarterPlayer > StarterPlayerScripts
--- Экран подготовки армии по трём линиям и счёт матча. Интерфейс создаётся кодом.
--- Панель армии открывается у стола с картой на крыше Цитадели (клавиша E).
--- Камера всегда от персонажа. До подтверждения армии игрок заперт на крыше.
+-- Интерфейс режима «Главнокомандующий»: ход и волна, база, казна и уровень армии, карман героя,
+-- выбор нового бойца при новом уровне армии. Интерфейс создаётся кодом.
 -- Перед матчем игрок выбирает расу: от неё зависит вид его замка и войск, но не сила.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local ProximityPromptService = game:GetService("ProximityPromptService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 local Races = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Races"))
-local SoundBank = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("SoundBank")) -- звук покупки
+local SoundBank = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("SoundBank")) -- звук выбора
 local remotes = ReplicatedStorage:WaitForChild("BattleRemotes")
 local StateEvent = remotes:WaitForChild("State")
-local DraftEvent = remotes:WaitForChild("Draft")
+local ArmyChoiceEvent = remotes:WaitForChild("ArmyChoice")
 local NewMatchEvent = remotes:WaitForChild("NewMatch")
 local ChooseRaceEvent = remotes:WaitForChild("ChooseRace")
 local LobbyEvent = remotes:WaitForChild("Lobby")
-
-local TableFigures = require(script.Parent:WaitForChild("TableFigures"))
 
 local player = Players.LocalPlayer
 
@@ -74,7 +70,7 @@ local function button(parent, text, size, pos, color, onClick)
 end
 
 ------------------------------------------------------------------
--- Каркас
+-- Каркас: сверху счёт матча, слева внизу армия и карман, по центру выбор нового бойца
 ------------------------------------------------------------------
 local gui = make("ScreenGui", { Name = "BattleUI", ResetOnSpawn = false }, player:WaitForChild("PlayerGui"))
 
@@ -94,201 +90,100 @@ messageText.Font = Enum.Font.Gotham
 messageText.TextSize = 14
 messageText.TextYAlignment = Enum.TextYAlignment.Top
 
-local panel = make("Frame", {
-	Size = UDim2.new(0, 620, 0, 320),
-	Position = UDim2.new(0.5, -310, 1, -330),
+-- Армия и казна
+local armyPanel = make("Frame", {
+	Size = UDim2.fromOffset(300, 112),
+	Position = UDim2.new(0, 10, 1, -122),
 	BackgroundColor3 = Color3.fromRGB(25, 25, 35),
-	BackgroundTransparency = 0.15,
+	BackgroundTransparency = 0.2,
 	Visible = false,
 }, gui)
-corner(panel)
+corner(armyPanel)
+local armyTitle = label(armyPanel, "", UDim2.new(1, -16, 0, 22), UDim2.fromOffset(8, 4))
+local treasuryBack = make("Frame", {
+	Size = UDim2.new(1, -16, 0, 16),
+	Position = UDim2.fromOffset(8, 30),
+	BackgroundColor3 = Color3.fromRGB(55, 50, 40),
+	BorderSizePixel = 0,
+}, armyPanel)
+corner(treasuryBack)
+local treasuryFill = make("Frame", {
+	Size = UDim2.fromScale(0, 1),
+	BackgroundColor3 = Color3.fromRGB(240, 196, 70),
+	BorderSizePixel = 0,
+}, treasuryBack)
+corner(treasuryFill)
+local treasuryText = label(treasuryBack, "", UDim2.fromScale(1, 1), UDim2.new())
+treasuryText.TextSize = 12
+treasuryText.TextXAlignment = Enum.TextXAlignment.Center
+treasuryText.TextStrokeTransparency = 0.4
+local pocketText = label(armyPanel, "", UDim2.new(1, -16, 0, 22), UDim2.fromOffset(8, 52))
+pocketText.TextColor3 = Color3.fromRGB(255, 220, 110)
+local hintText = label(armyPanel, "", UDim2.new(1, -16, 0, 34), UDim2.fromOffset(8, 74))
+hintText.Font = Enum.Font.Gotham
+hintText.TextSize = 12
+hintText.TextYAlignment = Enum.TextYAlignment.Top
+hintText.TextColor3 = Color3.fromRGB(210, 210, 220)
 
-local enemyText = label(panel, "", UDim2.new(1, -16, 0, 40), UDim2.new(0, 8, 0, 4))
-enemyText.TextSize = 13
-enemyText.Font = Enum.Font.Gotham
-enemyText.TextYAlignment = Enum.TextYAlignment.Top
-
-local laneFrame = make("Frame", {
-	BackgroundTransparency = 1,
-	Size = UDim2.new(1, -16, 0, 28),
-	Position = UDim2.new(0, 8, 0, 48),
-}, panel)
-make("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6) }, laneFrame)
-
-local shop = make("Frame", {
-	BackgroundTransparency = 1,
-	Size = UDim2.new(1, -16, 0, 130),
-	Position = UDim2.new(0, 8, 0, 82),
-}, panel)
-make("UIGridLayout", {
-	CellSize = UDim2.fromOffset(146, 28),
-	CellPadding = UDim2.fromOffset(6, 5),
-	SortOrder = Enum.SortOrder.LayoutOrder,
-}, shop)
-
-local armyText = label(panel, "", UDim2.new(1, -16, 0, 20), UDim2.new(0, 8, 0, 216))
-armyText.TextSize = 14
-
-local armyList = make("Frame", {
-	BackgroundTransparency = 1,
-	Size = UDim2.new(1, -16, 0, 30),
-	Position = UDim2.new(0, 8, 0, 240),
-}, panel)
-make("UIListLayout", {
-	FillDirection = Enum.FillDirection.Horizontal,
-	Padding = UDim.new(0, 4),
-	SortOrder = Enum.SortOrder.LayoutOrder,
-}, armyList)
+-- Выбор нового бойца
+local choicePanel = make("Frame", {
+	Size = UDim2.fromOffset(440, 150),
+	Position = UDim2.new(0.5, -220, 0, 122),
+	BackgroundColor3 = Color3.fromRGB(30, 28, 22),
+	BackgroundTransparency = 0.1,
+	Visible = false,
+}, gui)
+corner(choicePanel)
+make("UIStroke", { Color = Color3.fromRGB(240, 196, 70), Thickness = 2 }, choicePanel)
+local choiceTitle = label(choicePanel, "", UDim2.new(1, -16, 0, 24), UDim2.fromOffset(8, 6))
+choiceTitle.TextXAlignment = Enum.TextXAlignment.Center
+local choiceTimer = label(choicePanel, "", UDim2.new(1, -16, 0, 18), UDim2.fromOffset(8, 30))
+choiceTimer.Font = Enum.Font.Gotham
+choiceTimer.TextSize = 13
+choiceTimer.TextXAlignment = Enum.TextXAlignment.Center
+local choiceButtons = {}
 
 ------------------------------------------------------------------
 -- Состояние
 ------------------------------------------------------------------
 local state = nil
 local timeLeft = 0
-local draft = {}
-local selectedLane = 2
-local lastPrepTurn = -1
-local panelOpen = false -- панель открыта у стола
-local submitted = false -- армия на этот ход уже отправлена
-local submittedAt = 0 -- когда нажали «В бой!»: если сервер так и не подтвердил, панель вернётся
-local laneButtons = {}
+local choiceLeft = 0
 
-local function spentGold()
-	local s = 0
-	for _, it in ipairs(draft) do
-		s += Config.Ranks[it.rank].cost
-	end
-	return s
-end
-
-local function legendsInDraft()
-	local n = 0
-	for _, it in ipairs(draft) do
-		if Config.Ranks[it.rank].maxPerArmy then
-			n += 1
-		end
-	end
-	return n
-end
-
-local function clearChildren(frame)
-	for _, c in ipairs(frame:GetChildren()) do
-		if c:IsA("GuiButton") then
-			c:Destroy()
-		end
+local refreshChoice -- объявлено ниже
+local function sendChoice(index)
+	if state and state.army and state.army.choice then
+		ArmyChoiceEvent:FireServer(index, state.matchId)
+		SoundBank.ui("Buy")
+		state.army.choice.myVote = index
+		refreshChoice()
 	end
 end
 
-local refreshAll -- объявлено ниже
-local applyRoofBarrier -- объявлено ниже, в разделе про барьер крыши
+for i = 1, 2 do
+	local b = button(choicePanel, "", UDim2.fromOffset(204, 84), UDim2.fromOffset(12 + (i - 1) * 212, 54),
+		Color3.fromRGB(70, 60, 40), function()
+			sendChoice(i)
+		end)
+	b.TextWrapped = true
+	b.TextSize = 15
+	choiceButtons[i] = b
+end
 
--- Сервер получает черновик при каждой правке: если время выйдет раньше, чем нажата «В бой!»,
--- в бой пойдёт то, что уже собрано.
--- Быстрые правки подряд склеиваются в одну отправку последнего состояния: сервер отбрасывает
--- автосохранения чаще 80 мс, и без склейки последняя покупка могла бы потеряться.
-local pendingQueued = false
-local function sendPending()
-	if pendingQueued then
+refreshChoice = function()
+	local c = state and state.army and state.army.choice
+	choicePanel.Visible = c ~= nil and state.phase ~= "ended"
+	if not c then
 		return
 	end
-	pendingQueued = true
-	task.delay(0.12, function()
-		pendingQueued = false
-		if state and state.phase == "prep" and not submitted then
-			DraftEvent:FireServer(draft, false, state.turn, state.matchId)
+	choiceTitle.Text = string.format("Армия %d уровня: кого добавить в волну?", c.level)
+	for i, b in ipairs(choiceButtons) do
+		local o = c.options[i]
+		if o then
+			b.Text = o.name .. (o.note and ("\n(" .. o.note .. ")") or "") .. "\n[" .. i .. "]"
+			local chosen = c.myVote == i
+			b.BackgroundColor3 = chosen and Color3.fromRGB(150, 120, 40) or Color3.fromRGB(70, 60, 40)
 		end
-	end)
-end
-
-local function canBuy(rankIndex)
-	local rk = Config.Ranks[rankIndex]
-	if not state or #draft >= Config.ArmySlots then
-		return false
-	end
-	local onLane = 0
-	for _, it in ipairs(draft) do
-		if it.lane == selectedLane then
-			onLane += 1
-		end
-	end
-	if onLane >= Config.LaneSlots then
-		return false -- на эту линию больше нельзя
-	end
-	if spentGold() + rk.cost > (state.gold or 0) then
-		return false
-	end
-	if rk.maxPerArmy and legendsInDraft() >= rk.maxPerArmy then
-		return false
-	end
-	return true
-end
-
-local function refreshShop()
-	clearChildren(shop)
-	local turn = state and state.turn or 1
-	local order = 0
-	for r, rk in ipairs(Config.Ranks) do
-		if rk.unlockTurn <= turn then
-			for _, class in ipairs(Config.ClassOrder) do
-				local cls = Config.Classes[class]
-				order += 1
-				local ok = canBuy(r)
-				local b = button(
-					shop,
-					cls.short .. " " .. rk.roman .. "  (" .. rk.cost .. " з.)",
-					UDim2.fromOffset(146, 28),
-					nil,
-					ok and rgb(cls.color):Lerp(Color3.new(0, 0, 0), 0.35) or Color3.fromRGB(70, 70, 70),
-					function()
-						if canBuy(r) then
-							table.insert(draft, { class = class, rank = r, lane = selectedLane })
-							SoundBank.ui("Buy")
-							sendPending()
-							refreshAll()
-						end
-					end
-				)
-				b.LayoutOrder = order
-			end
-		end
-	end
-end
-
-local function refreshArmy()
-	clearChildren(armyList)
-	for i, it in ipairs(draft) do
-		local cls = Config.Classes[it.class]
-		local rk = Config.Ranks[it.rank]
-		local b = button(
-			armyList,
-			cls.short .. " " .. rk.roman .. " " .. Config.LaneShort[it.lane],
-			UDim2.fromOffset(70, 28),
-			nil,
-			rgb(cls.color):Lerp(Color3.new(0, 0, 0), 0.35),
-			function()
-				table.remove(draft, i)
-				sendPending()
-				refreshAll()
-			end
-		)
-		b.LayoutOrder = i
-		b.TextSize = 12
-	end
-	local gold = state and state.gold or 0
-	armyText.Text = string.format(
-		"Армия %d/%d · осталось золота %d из %d · нажмите на юнита, чтобы убрать",
-		#draft, Config.ArmySlots, gold - spentGold(), gold
-	)
-end
-
-local function refreshLanes()
-	local counts = { 0, 0, 0 }
-	for _, it in ipairs(draft) do
-		counts[it.lane] += 1
-	end
-	for i, b in ipairs(laneButtons) do
-		b.Text = string.format("Линия: %s (%d/%d)", Config.LaneNames[i], counts[i], Config.LaneSlots)
-		b.BackgroundColor3 = (i == selectedLane) and Color3.fromRGB(80, 140, 255) or Color3.fromRGB(60, 60, 75)
 	end
 end
 
@@ -298,78 +193,59 @@ local function towerLine(title, towers)
 	end
 	local parts = {}
 	for lane = 1, 3 do
-		local pct = math.ceil((towers[lane] or 0) * 100)
-		table.insert(parts, Config.LaneShort[lane] .. " " .. (pct > 0 and (pct .. "%") or "ворота открыты"))
+		local t = towers[lane] or 0
+		table.insert(parts, Config.LaneShort[lane] .. " " .. (t <= 0 and "пала" or (math.floor(t * 100) .. "%")))
 	end
-	return title .. ": " .. table.concat(parts, ", ")
+	return title .. ": " .. table.concat(parts, " ")
 end
 
-local function formatLane(army, lane)
-	local counts, order = {}, {}
-	for _, it in ipairs(army) do
-		if it.lane == lane then
-			local key = Config.Classes[it.class].short .. " " .. Config.Ranks[it.rank].roman
-			if not counts[key] then
-				counts[key] = 0
-				table.insert(order, key)
-			end
-			counts[key] += 1
-		end
+local function refreshArmy()
+	local a = state and state.army
+	armyPanel.Visible = a ~= nil and state.phase ~= "ended"
+	if not a then
+		return
 	end
-	local parts = {}
-	for _, key in ipairs(order) do
-		table.insert(parts, key .. " ×" .. counts[key])
+	armyTitle.Text = string.format("Армия: %d уровень · сила %d%%", a.level, math.floor(a.power * 100 + 0.5))
+	if state.enemyArmyLevel then
+		armyTitle.Text ..= string.format(" · у врага %d", state.enemyArmyLevel)
 	end
-	return #parts > 0 and table.concat(parts, ", ") or "пусто"
-end
-
-local function formatArmy(army)
-	if not army or #army == 0 then
-		return "нет данных"
-	end
-	local parts = {}
-	for lane = 1, 3 do
-		table.insert(parts, Config.LaneNames[lane] .. ": " .. formatLane(army, lane))
-	end
-	return table.concat(parts, "  |  ")
-end
-
-function refreshAll()
-	refreshShop()
-	refreshArmy()
-	refreshLanes()
-	-- фигурки на столе с картой повторяют собранную армию; ошибка в них не должна ломать панель
-	local showFigures = state ~= nil and (state.phase == "prep" or state.phase == "battle")
-	local ok, err = pcall(TableFigures.update, state and state.side, draft, state and state.enemyLastArmy, Config.Map.LaneOffset, showFigures)
-	if not ok then
-		warn("Фигурки на столе: " .. tostring(err))
-	end
-	if state then
-		local prefix = ""
-		if state.enemyRace then
-			prefix = "Враг: " .. Races.get(state.enemyRace).name .. ". "
-		end
-		enemyText.Text = prefix .. "Прошлый ход врага — " .. formatArmy(state.enemyLastArmy)
-		towersText.Text = towerLine("Ваши башни", state.myTowers) .. "   ·   " .. towerLine("Башни врага", state.enemyTowers)
+	if a.nextPrice then
+		treasuryFill.Size = UDim2.fromScale(math.clamp(a.treasury / a.nextPrice, 0, 1), 1)
+		treasuryText.Text = string.format("Казна %d / %d до %d уровня", a.treasury, a.nextPrice, a.level + 1)
+	else
+		treasuryFill.Size = UDim2.fromScale(1, 1)
+		treasuryText.Text = string.format("Казна %d · армия на потолке", a.treasury)
 	end
 end
 
-for i, name in ipairs(Config.LaneNames) do
-	local b = button(laneFrame, "Линия: " .. name, UDim2.fromOffset(170, 28), nil, Color3.fromRGB(60, 60, 75), function()
-		selectedLane = i
-		refreshAll() -- у каждой линии свой лимит, кнопки покупки зависят от выбранной
-	end)
-	laneButtons[i] = b
+local function refreshPocket()
+	local pocket = player:GetAttribute("Pocket") or 0
+	local where = player:GetAttribute("Depositing")
+	pocketText.Text = string.format("В кармане: %d золота", pocket)
+	if where == "near" then
+		hintText.Text = "Сдаёте в казну: 40 золота в секунду."
+	elseif where == "far" then
+		hintText.Text = "Сдаёте издалека: 10 в секунду. У сундука казны быстрее."
+	elseif pocket > 0 then
+		hintText.Text = "Зажмите G (на телефоне «В казну»), чтобы сдать золото. На чужой половине карты нельзя."
+	else
+		hintText.Text = "Золото дают кэмпы: зачистите стаю волков у своей стены."
+	end
 end
+player:GetAttributeChangedSignal("Pocket"):Connect(refreshPocket)
+player:GetAttributeChangedSignal("Depositing"):Connect(refreshPocket)
+refreshPocket()
 
-button(panel, "В бой!", UDim2.fromOffset(200, 36), UDim2.new(1, -208, 1, -44), Color3.fromRGB(200, 60, 50), function()
-	DraftEvent:FireServer(draft, true, state and state.turn, state and state.matchId)
-	submitted = true
-	submittedAt = os.clock()
-	panelOpen = false
-	panel.Visible = false
-	messageText.Text = "Армия готова. Крыша открыта, можно спускаться. Ждём соперника..."
-	applyRoofBarrier()
+-- Клавиши 1 и 2 выбирают вариант, пока открыт выбор
+game:GetService("UserInputService").InputBegan:Connect(function(input, processed)
+	if processed or not choicePanel.Visible then
+		return
+	end
+	if input.KeyCode == Enum.KeyCode.One then
+		sendChoice(1)
+	elseif input.KeyCode == Enum.KeyCode.Two then
+		sendChoice(2)
+	end
 end)
 
 ------------------------------------------------------------------
@@ -551,65 +427,6 @@ player.CharacterAdded:Connect(function()
 end)
 
 ------------------------------------------------------------------
--- Барьер крыши: пока идёт подготовка и армия не подтверждена, со своей крыши не уйти.
--- Невидимые стены стоят на карте всегда, а твёрдыми становятся только у этого игрока.
-------------------------------------------------------------------
-local function roofLocked()
-	return state ~= nil and state.phase == "prep" and not submitted and state.side ~= nil
-end
-
-function applyRoofBarrier()
-	local world = workspace:FindFirstChild("World")
-	if not world then
-		return
-	end
-	local locked = roofLocked()
-	for side = 1, 2 do
-		local folder = world:FindFirstChild("RoofBarrier" .. side)
-		if folder then
-			local solid = locked and state.side == side
-			for _, part in ipairs(folder:GetChildren()) do
-				if part:IsA("BasePart") and part.CanCollide ~= solid then
-					part.CanCollide = solid
-				end
-			end
-		end
-	end
-end
-
-task.spawn(function()
-	while true do
-		applyRoofBarrier() -- повторяем: детали карты могут подгрузиться позже
-		task.wait(0.25)
-	end
-end)
-
-------------------------------------------------------------------
--- Стол с картой: E открывает и закрывает панель армии. Работает только свой стол и только в подготовку.
-------------------------------------------------------------------
-ProximityPromptService.PromptTriggered:Connect(function(prompt, who)
-	if who ~= player or prompt.Name ~= "DraftTable" then
-		return
-	end
-	if not state or state.phase ~= "prep" or submitted then
-		return
-	end
-	if prompt:GetAttribute("Side") ~= state.side then
-		return
-	end
-	panelOpen = not panelOpen
-	panel.Visible = panelOpen
-	if panelOpen then
-		refreshAll()
-	end
-end)
-
-button(panel, "Закрыть", UDim2.fromOffset(110, 36), UDim2.new(1, -326, 1, -44), Color3.fromRGB(60, 60, 75), function()
-	panelOpen = false
-	panel.Visible = false
-end)
-
-------------------------------------------------------------------
 -- События сервера
 ------------------------------------------------------------------
 StateEvent.OnClientEvent:Connect(function(s)
@@ -620,44 +437,15 @@ StateEvent.OnClientEvent:Connect(function(s)
 	end
 	state = s
 	timeLeft = s.timeLeft or 0
-
-	if s.phase == "prep" and s.turn ~= lastPrepTurn then
-		lastPrepTurn = s.turn
-		panelOpen = false
-		submitted = false
-		draft = {}
-	end
-	if s.phase == "ended" then
-		lastPrepTurn = -1
-	end
-	-- Сервер не подтвердил армию (запрос потерялся или отклонён): возвращаем возможность отправить ещё раз
-	if s.phase == "prep" and submitted and s.ready == false and os.clock() - submittedAt > 1.5 then
-		submitted = false
-	end
-
+	choiceLeft = s.army and s.army.choice and s.army.choice.timeLeft or 0
 	forceCharacterCamera()
-	applyRoofBarrier()
-
-	if s.phase ~= "prep" then
-		panelOpen = false
-	end
-	panel.Visible = (s.phase == "prep") and panelOpen and not submitted
 	inMatch = s.phase ~= "ended"
 	refreshLobby()
-
-	local msg = s.message or ""
-	if s.phase == "prep" then
-		if submitted then
-			msg ..= s.vsBot and "\nАрмия готова. Крыша открыта." or "\nАрмия готова. Крыша открыта. Ждём соперника..."
-		else
-			msg ..= "\nВы на крыше Цитадели. Подойдите к столу с картой (E), соберите армию и нажмите «В бой!». До этого с крыши не уйти."
-			if s.enemyReady and not s.vsBot then
-				msg ..= " Соперник уже готов!"
-			end
-		end
-	end
-	messageText.Text = msg
-	refreshAll()
+	messageText.Text = s.message or ""
+	towersText.Text = towerLine("Ваши башни", s.myTowers) .. "   ·   " .. towerLine("Башни врага", s.enemyTowers)
+	refreshArmy()
+	refreshChoice()
+	refreshPocket()
 end)
 
 local botOffered = false
@@ -672,18 +460,24 @@ RunService.Heartbeat:Connect(function(dt)
 		return
 	end
 	timeLeft = math.max(0, timeLeft - dt)
+	choiceLeft = math.max(0, choiceLeft - dt)
+	if choicePanel.Visible then
+		choiceTimer.Text = string.format("Осталось %d с. Не выберете — возьмём первый вариант. Клавиши 1 и 2.", math.ceil(choiceLeft))
+	end
 	local my = state.myMaxHp and state.myMaxHp > 0 and math.floor(state.myHp / state.myMaxHp * 100) or 0
 	local en = state.enemyMaxHp and state.enemyMaxHp > 0 and math.floor(state.enemyHp / state.enemyMaxHp * 100) or 0
-	local text = string.format(
-		"Ход %d/%d · Золото %d · Ваша база %d%% · База врага %d%%",
-		state.turn, state.maxTurns or Config.MaxTurns, state.gold or 0, my, en
-	)
-	if state.side then
-		local race = state.myRace and (Races.get(state.myRace).name .. ", ") or ""
-		text = "Вы: " .. race .. (state.side == 1 and "синие · " or "красные · ") .. text
+	local text = string.format("Ход %d/%d", state.turn, state.maxTurns or 5)
+	if state.phase == "battle" and state.wave then
+		text ..= string.format(" · волна %d/%d, следующая через %d с", state.wave, state.waves or 4, math.ceil(timeLeft))
+		if state.wave == state.waves then
+			text = string.format("Ход %d/%d · последняя волна хода, %d с", state.turn, state.maxTurns or 5, math.ceil(timeLeft))
+		end
+	elseif state.phase == "pause" then
+		text ..= string.format(" · передышка %d с", math.ceil(timeLeft))
 	end
-	if state.phase == "prep" then
-		text ..= string.format(" · %d с", math.ceil(timeLeft))
+	text ..= string.format(" · база %d%% · враг %d%%", my, en)
+	if state.side then
+		text = (state.side == 1 and "Синие · " or "Красные · ") .. text
 	end
 	headerText.Text = text
 end)

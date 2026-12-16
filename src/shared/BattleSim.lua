@@ -114,7 +114,7 @@ function BattleSim.new(Config)
 					lane = lane or 0,
 					x = x,
 					z = z,
-					hp = cfg.hp,
+					hp = cfg.hp * (m.buildingHpMult or 1),
 					dmg = cfg.dmg or 0,
 					range = cfg.range or 0,
 					cooldown = cfg.cooldown or 1,
@@ -156,10 +156,11 @@ function BattleSim.new(Config)
 		end
 	end
 
-	local function spawnUnit(m, side, class, rank, lane, x, z, isMilitia)
+	local function spawnUnit(m, side, class, rank, lane, x, z, isMilitia, mult)
 		local cls = Config.Classes[class]
 		local rk = Config.Ranks[rank]
 		local scale = 1 + Config.RankScale * (rank - 1)
+		mult = mult or 1
 		local u = newEntity(m, {
 			kind = "unit",
 			side = side,
@@ -170,8 +171,8 @@ function BattleSim.new(Config)
 			z = z,
 			fx = fwd(side),
 			fz = 0,
-			hp = cls.hp * rk.mult,
-			dmg = cls.dmg * rk.mult,
+			hp = cls.hp * rk.mult * mult,
+			dmg = cls.dmg * rk.mult * mult,
 			range = cls.range,
 			speed = cls.speed,
 			cooldown = cls.cooldown,
@@ -291,6 +292,16 @@ function BattleSim.new(Config)
 			m.onHit(attacker, target) -- для тестов правил
 		end
 		local d = attacker.dmg
+		if attacker.kind == "unit" and m.banners and Config.Army then
+			-- знаменосец рядом: свои бьют сильнее (сам знаменосец тоже)
+			local B = Config.Army.banner
+			for _, b in ipairs(m.banners) do
+				if b.hp > 0 and b.side == attacker.side and centerDist(b, attacker) <= B.radius then
+					d *= B.mult
+					break
+				end
+			end
+		end
 		if target.kind == "building" then
 			d *= (attacker.buildingMult or 1)
 		else
@@ -644,6 +655,116 @@ function BattleSim.new(Config)
 				m.bonus[side] += Config.LostClashBonus
 			end
 			m.bonus[side] += m.lostBuildings[side] * Config.LostBuildingBonus
+		end
+	end
+
+	------------------------------------------------------------------
+	-- Волны (режим «Главнокомандующий»): армия выходит из своих ворот каждые N секунд,
+	-- бой не прерывается между волнами, выжившие идут дальше.
+	------------------------------------------------------------------
+	function Sim.startWar(m)
+		m.units = {}
+		m.banners = {}
+		m.lostBuildings = { 0, 0 }
+		m.laneWinner = {}
+		m.clashLoser = nil
+		for side = 1, 2 do
+			Sim.refillMilitia(m, side)
+		end
+	end
+
+	-- Ополчение казармы: если кого-то убили, к новому ходу оно пополняется (пока казарма стоит)
+	function Sim.refillMilitia(m, side)
+		local alive = 0
+		for _, u in ipairs(m.units) do
+			if u.side == side and u.isMilitia and u.hp > 0 then
+				alive += 1
+			end
+		end
+		for _, b in ipairs(m.buildings) do
+			if b.side == side and b.btype == "Barracks" and b.hp > 0 then
+				local count = Config.Buildings.Barracks.militia
+				for i = alive + 1, count do
+					local z = (i - (count + 1) / 2) * 6
+					spawnUnit(m, side, "Spear", 1, 0, baseX(side, Map.MilitiaX), z, true)
+				end
+			end
+		end
+	end
+
+	-- Сколько своих живых бойцов на линии (без ополчения)
+	function Sim.aliveOnLane(m, side, lane)
+		local n = 0
+		for _, u in ipairs(m.units) do
+			if u.side == side and u.lane == lane and u.hp > 0 and not u.isMilitia then
+				n += 1
+			end
+		end
+		return n
+	end
+
+	-- Волна выходит из своих ворот: колонна по двое, стрелки и осадные у стены, ближний бой впереди.
+	-- wave — список { class, rank, lane, banner }; mult — сила армии; cap — предел живых на линию.
+	-- Возвращает, сколько бойцов вышло.
+	function Sim.spawnWave(m, side, wave, mult, cap)
+		local spawned = 0
+		m.banners = m.banners or {}
+		for lane = 1, 3 do
+			local room = (cap or math.huge) - Sim.aliveOnLane(m, side, lane)
+			local back, front = {}, {}
+			for _, it in ipairs(wave) do
+				if it.lane == lane then
+					if Config.Classes[it.class].range <= 6 then
+						table.insert(front, it)
+					else
+						table.insert(back, it)
+					end
+				end
+			end
+			local order = {}
+			for _, it in ipairs(back) do
+				table.insert(order, it)
+			end
+			for _, it in ipairs(front) do
+				table.insert(order, it)
+			end
+			local gx = Map.GateX[lane]
+			for i, it in ipairs(order) do
+				if i > room then
+					break
+				end
+				local row = math.floor((i - 1) / 2)
+				local col = (i - 1) % 2
+				local x = baseX(side, gx - 10 - row * 4)
+				local z = Sim.laneZ(lane, x) + (col - 0.5) * 3.6
+				local u = spawnUnit(m, side, it.class, it.rank, lane, x, z, false, mult)
+				if it.banner then
+					u.banner = true
+					table.insert(m.banners, u)
+				end
+				spawned += 1
+			end
+		end
+		return spawned
+	end
+
+	-- Мёртвые убираются из списков, чтобы бой за 20 минут не копил тысячи тел
+	function Sim.prune(m)
+		local keep = {}
+		for _, u in ipairs(m.units) do
+			if u.hp > 0 then
+				table.insert(keep, u)
+			end
+		end
+		m.units = keep
+		if m.banners then
+			local b = {}
+			for _, u in ipairs(m.banners) do
+				if u.hp > 0 then
+					table.insert(b, u)
+				end
+			end
+			m.banners = b
 		end
 	end
 

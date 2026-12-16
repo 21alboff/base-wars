@@ -26,6 +26,10 @@ MODULES = {
     "TableFigures": "src/client/TableFigures.lua",
     "Visuals": "src/server/Visuals/init.lua",
     "HouseStandins": "tests/preview/houses_standins.luau",
+    "Army": "src/shared/Army.lua",
+    "HeroCombat": "src/shared/HeroCombat.lua",
+    "Heroes": "src/server/Heroes/init.lua",
+    "Creeps": "src/server/Heroes/Creeps.lua",
 }
 if os.path.exists(os.path.join(ROOT, "tests/preview/hdreal.luau")):
     MODULES["HDReal"] = "tests/preview/hdreal.luau"

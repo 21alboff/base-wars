@@ -6,6 +6,7 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
@@ -14,7 +15,12 @@ local Geo = require(Shared:WaitForChild("MapGeo")).new(Config)
 local Creeps = require(script.Creeps)
 
 local H = Config.Hero
+local AC = Config.Army
 local Heroes = {}
+
+-- Колбэки режима «Главнокомандующий», их задаёт BattleServer:
+-- onDeposit(player, side, amount) — золото из кармана ушло в казну стороны
+Heroes.onDeposit = nil
 
 ------------------------------------------------------------------
 -- Remote-события
@@ -31,7 +37,7 @@ local function makeRemote(name)
 end
 
 local AttackEvent = makeRemote("Attack") -- клиент -> сервер: kind, цели, { falling, sprint }
-local ActionEvent = makeRemote("Action") -- клиент -> сервер: "charge" / "dodge" / "blockOn" / "blockOff"
+local ActionEvent = makeRemote("Action") -- клиент -> сервер: "charge" / "dodge" / "blockOn" / "blockOff" / "depositOn" / "depositOff"
 local HitEvent = makeRemote("Hit") -- сервер -> все: попадание для эффектов
 local KnockEvent = makeRemote("Knock") -- сервер -> жертва: { velocity, duration, stun }
 
@@ -214,7 +220,81 @@ local function buildAltar(side)
 	light.Parent = crystal
 	model.PrimaryPart = base
 	model.Parent = altarFolder
+	Heroes.buildTreasury(side)
 	return model
+end
+
+------------------------------------------------------------------
+-- Казна: сундук рядом с алтарём. Герой зажимает кнопку, и золото из кармана уходит в армию.
+------------------------------------------------------------------
+function Heroes.treasuryPosition(side)
+	local x, z = altarPosition(side)
+	z += AC.treasuryOffset
+	return Vector3.new(x, groundY(x, z), z)
+end
+
+function Heroes.buildTreasury(side)
+	local old = altarFolder:FindFirstChild("Treasury" .. side)
+	if old then
+		old:Destroy()
+	end
+	local pos = Heroes.treasuryPosition(side)
+	local f = facingOf(side)
+	local model = Instance.new("Model")
+	model.Name = "Treasury" .. side
+	local wood = Color3.fromRGB(110, 72, 40)
+	local gold = Color3.fromRGB(240, 196, 70)
+	local cf = CFrame.lookAt(pos, pos + Vector3.new(f, 0, 0))
+	local function add(name, size, offset, color, material)
+		local p = Instance.new("Part")
+		p.Name = name
+		p.Anchored = true
+		p.Size = size
+		p.CFrame = cf * CFrame.new(offset)
+		p.Color = color
+		p.Material = material
+		p.Parent = model
+		return p
+	end
+	local box = add("Chest", Vector3.new(5, 3, 3.4), Vector3.new(0, 1.5, 0), wood, Enum.Material.WoodPlanks)
+	add("Lid", Vector3.new(5.2, 0.8, 3.6), Vector3.new(0, 3.4, 0), wood, Enum.Material.WoodPlanks)
+	add("Band", Vector3.new(5.3, 0.4, 3.7), Vector3.new(0, 2.6, 0), gold, Enum.Material.Metal)
+	local coins = add("Coins", Vector3.new(4.2, 0.6, 2.8), Vector3.new(0, 3.95, 0), gold, Enum.Material.Neon)
+	coins.CanCollide = false
+	local light = Instance.new("PointLight")
+	light.Color = gold
+	light.Range = 12
+	light.Brightness = 1.2
+	light.Parent = coins
+	local gui = Instance.new("BillboardGui")
+	gui.Size = UDim2.fromOffset(160, 30)
+	gui.StudsOffset = Vector3.new(0, 6, 0)
+	gui.AlwaysOnTop = false
+	gui.MaxDistance = 80
+	local text = Instance.new("TextLabel")
+	text.Size = UDim2.fromScale(1, 1)
+	text.BackgroundTransparency = 1
+	text.Text = "Казна армии"
+	text.TextColor3 = gold
+	text.TextStrokeTransparency = 0.3
+	text.Font = Enum.Font.GothamBold
+	text.TextScaled = true
+	text.Parent = gui
+	gui.Parent = box
+	model.PrimaryPart = box
+	model.Parent = altarFolder
+	return model
+end
+
+-- Карман героя: золото с кэмпов, ещё не сданное в казну. Хранится атрибутом игрока, его видит интерфейс.
+function Heroes.pocket(player)
+	return player:GetAttribute("Pocket") or 0
+end
+
+function Heroes.addPocket(player, amount)
+	if amount ~= 0 then
+		player:SetAttribute("Pocket", math.max(0, Heroes.pocket(player) + amount))
+	end
 end
 
 -- Где появляется герой этой стороны: рядом с алтарём, лицом к воротам
@@ -314,7 +394,7 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 	end
 	local st = stateOf(player)
 	local now = os.clock()
-	if st.stunUntil > now then
+	if st.stunUntil > now or st.depositing then
 		return
 	end
 
@@ -401,6 +481,17 @@ ActionEvent.OnServerEvent:Connect(function(player, action)
 		end
 	elseif action == "blockOff" then
 		st.blocking = false
+	elseif action == "depositOn" then
+		st.depositing = true
+		st.blocking = false
+		st.chargeStart = nil
+	elseif action == "depositOff" then
+		st.depositing = false
+		player:SetAttribute("Depositing", nil)
+	end
+	if action == "dodge" or action == "charge" or action == "blockOn" then
+		st.depositing = false
+		player:SetAttribute("Depositing", nil)
 	end
 end)
 
@@ -444,6 +535,12 @@ local function onCharacter(player, character)
 	end
 
 	hum.Died:Connect(function()
+		state[player] = nil
+		player:SetAttribute("Depositing", nil)
+		local root = rootOf(character)
+		if root then
+			Heroes.dropPocket(player, root.Position)
+		end
 		pendingRespawn[player] = true
 		local delay = Combat.respawnDelay(player:GetAttribute("MatchSide") and currentTurn() or nil)
 		task.delay(delay, respawn, player)
@@ -484,9 +581,182 @@ workspace:GetAttributeChangedSignal("BattleTurn"):Connect(function()
 	end
 end)
 
+------------------------------------------------------------------
+-- Сдача золота в казну и выпавшее золото
+------------------------------------------------------------------
+-- Своя половина карты: синие слева (X < 0), красные справа
+local function onOwnHalf(side, position)
+	return (side == 1 and position.X < 0) or (side == 2 and position.X > 0)
+end
+
+-- Скорость сдачи в этой точке: у казны быстро, на своей половине медленно, на чужой нельзя
+function Heroes.depositRate(side, position)
+	local t = Heroes.treasuryPosition(side)
+	if (flat(position - t)).Magnitude <= AC.deposit.radius then
+		return AC.deposit.near, "near"
+	elseif onOwnHalf(side, position) then
+		return AC.deposit.far, "far"
+	end
+	return 0, nil
+end
+
+local drops = {} -- { part, amount, expires }
+local dropFolder = Instance.new("Folder")
+dropFolder.Name = "GoldDrops"
+dropFolder.Parent = workspace
+
+-- Смерть: доля золота из кармана падает на землю, её может подобрать любой герой
+function Heroes.dropPocket(player, position)
+	local amount = math.floor(Heroes.pocket(player) * AC.deathDrop)
+	if amount <= 0 then
+		return
+	end
+	Heroes.addPocket(player, -amount)
+	local y = groundY(position.X, position.Z)
+	local pile = Instance.new("Part")
+	pile.Name = "Gold"
+	pile.Anchored = true
+	pile.CanCollide = false
+	pile.Shape = Enum.PartType.Cylinder
+	pile.Size = Vector3.new(0.8, 3, 3)
+	pile.CFrame = CFrame.new(position.X, y + 0.4, position.Z) * CFrame.Angles(0, 0, math.rad(90))
+	pile.Material = Enum.Material.Neon
+	pile.Color = Color3.fromRGB(240, 196, 70)
+	pile.Parent = dropFolder
+	local gui = Instance.new("BillboardGui")
+	gui.Size = UDim2.fromOffset(80, 24)
+	gui.StudsOffset = Vector3.new(0, 2.5, 0)
+	gui.MaxDistance = 60
+	local text = Instance.new("TextLabel")
+	text.Size = UDim2.fromScale(1, 1)
+	text.BackgroundTransparency = 1
+	text.Text = amount .. " з."
+	text.TextColor3 = pile.Color
+	text.TextStrokeTransparency = 0.3
+	text.Font = Enum.Font.GothamBold
+	text.TextScaled = true
+	text.Parent = gui
+	gui.Parent = pile
+	table.insert(drops, { part = pile, amount = amount, expires = os.clock() + AC.dropLifetime })
+end
+
+-- Убрать всё выпавшее золото и обнулить карманы (начало и конец матча)
+function Heroes.resetGold()
+	for _, d in ipairs(drops) do
+		d.part:Destroy()
+	end
+	drops = {}
+	for _, p in ipairs(Players:GetPlayers()) do
+		p:SetAttribute("Pocket", 0)
+		p:SetAttribute("Depositing", nil)
+	end
+end
+
+-- Герой этой стороны встаёт у алтаря (начало матча)
+function Heroes.sendToAltar(player)
+	local side = player:GetAttribute("MatchSide")
+	local character = player.Character
+	if side and character and aliveHumanoid(character) then
+		character:PivotTo(altarSpawn(side))
+	end
+end
+
+-- Кэмп зачищен: золото делится по доле урона. Остаток от округления получает тот, кто нанёс больше всех.
+local function onCampCleared(camp)
+	local total, top, topDmg = 0, nil, -1
+	for p, d in pairs(camp.damageBy) do
+		if typeof(p) == "Instance" and p.Parent then
+			total += d
+			if d > topDmg then
+				top, topDmg = p, d
+			end
+		end
+	end
+	if total <= 0 or not camp.gold then
+		return
+	end
+	local given = 0
+	for p, d in pairs(camp.damageBy) do
+		if typeof(p) == "Instance" and p.Parent then
+			local share = math.floor(camp.gold * d / total)
+			given += share
+			Heroes.addPocket(p, share)
+			if share > 0 and p.Character then
+				local root = rootOf(p.Character)
+				if root then
+					HitEvent:FireClient(p, { position = root.Position + Vector3.new(0, 3, 0), gold = share })
+				end
+			end
+		end
+	end
+	if top and camp.gold - given > 0 then
+		Heroes.addPocket(top, camp.gold - given)
+	end
+	camp.damageBy = {}
+end
+
+local acc = 0
+RunService.Heartbeat:Connect(function(dt)
+	acc += dt
+	if acc < 0.1 then
+		return
+	end
+	local step = acc
+	acc = 0
+	local now = os.clock()
+	-- Сдача в казну
+	for player, st in pairs(state) do
+		if st.depositing then
+			local side = player:GetAttribute("MatchSide")
+			local character = player.Character
+			local root = character and rootOf(character)
+			local pocket = Heroes.pocket(player)
+			if not side or not root or not aliveHumanoid(character) or pocket <= 0 or not Heroes.onDeposit then
+				player:SetAttribute("Depositing", nil)
+				st.depositAcc = 0
+			else
+				local rate, where = Heroes.depositRate(side, root.Position)
+				player:SetAttribute("Depositing", where)
+				st.depositAcc = (st.depositAcc or 0) + rate * step
+				local amount = math.min(pocket, math.floor(st.depositAcc))
+				if amount > 0 then
+					st.depositAcc -= amount
+					Heroes.addPocket(player, -amount)
+					Heroes.onDeposit(player, side, amount)
+				end
+			end
+		end
+	end
+	-- Выпавшее золото: подбирает любой живой герой рядом, через минуту оно исчезает
+	for i = #drops, 1, -1 do
+		local d = drops[i]
+		local taken = false
+		if now >= d.expires then
+			taken = true
+		else
+			for _, p in ipairs(Players:GetPlayers()) do
+				local character = p.Character
+				local root = character and rootOf(character)
+				if root and aliveHumanoid(character)
+					and (flat(root.Position - d.part.Position)).Magnitude <= AC.pickupRadius then
+					Heroes.addPocket(p, d.amount)
+					HitEvent:FireClient(p, { position = d.part.Position + Vector3.new(0, 2, 0), gold = d.amount })
+					taken = true
+					break
+				end
+			end
+		end
+		if taken then
+			d.part:Destroy()
+			table.remove(drops, i)
+		end
+	end
+end)
+
 Creeps.init({
 	damageHero = Heroes.damageHero,
 	broadcastHit = broadcastHit,
+	onCampCleared = onCampCleared,
 })
 
 return Heroes
