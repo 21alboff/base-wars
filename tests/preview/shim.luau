@@ -356,7 +356,14 @@ function Inst:FireAllClients(data) table.insert(__FIRED, { remote = self.Name, d
 function Inst:GetPlayers() return table.clone(rawget(self, "__players") or {}) end
 function Inst:GetServerTimeNow() return os.clock() end
 function Inst:MoveTo(p) rawset(self, "__moveTo", p) end
-function Inst:TakeDamage(n) self.Health = math.max(0, (self.Health or 0) - n) end
+function Inst:TakeDamage(n)
+	local before = self.Health or 0
+	self.Health = math.max(0, before - n)
+	-- как в Roblox: на нуле здоровья срабатывает Died (кэмп узнаёт, что он зачищен)
+	if before > 0 and self.Health <= 0 and self.ClassName == "Humanoid" then
+		self.Died:__fire()
+	end
+end
 function Inst:AddItem() end
 function Inst:Play() end
 -- Опора модели (Model:GetPivot/PivotTo), масштаб (ScaleTo) и копия (Clone): нужны HD-моделям

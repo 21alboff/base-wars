@@ -22,6 +22,7 @@ local H = Config.Hero
 local AC = Config.Army
 local GC = Config.Goblin
 local Heroes = {}
+Heroes.Creeps = Creeps -- бот-соперник (Server/BotHero) рубит кэмпы своей стороны
 
 -- Колбэки режима «Главнокомандующий», их задаёт BattleServer:
 -- onDeposit(player, side, amount) — золото из кармана ушло в казну стороны

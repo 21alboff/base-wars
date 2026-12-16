@@ -95,7 +95,11 @@ local function release(c)
 	if c.prompt then
 		c.prompt.ActionText = "Сесть за пушку"
 	end
-	if p then
+	if p and p.bot then
+		if p.onStand then
+			p.onStand()
+		end
+	elseif p then
 		p:SetAttribute("Gunner", nil)
 		local root = p.Character and p.Character:FindFirstChild("HumanoidRootPart")
 		if root then
@@ -127,6 +131,8 @@ local function onPrompt(prompt, player)
 			if c.prompt == prompt then
 				if c.gunner == player then
 					release(c)
+				elseif c.gunner and c.gunner.bot then
+					deps.notify(player, "За пушкой уже сидит герой бота")
 				elseif c.gunner == nil then
 					if not outerAlive(c) then
 						deps.notify(player, "Башни этой линии пали: пушка молчит")
@@ -243,10 +249,15 @@ function LaneDefense.tick(m)
 	for _, c in ipairs(cannons) do
 		local p = c.gunner
 		if p then
-			local root = p.Character and p.Character:FindFirstChild("HumanoidRootPart")
-			local hum = p.Character and p.Character:FindFirstChildOfClass("Humanoid")
-			if not root or not hum or hum.Health <= 0 or not p.Parent or p:GetAttribute("MatchSide") ~= c.side
-				or not outerAlive(c) or m.phase == "ended" then
+			local gone
+			if p.bot then
+				gone = not p.alive()
+			else
+				local root = p.Character and p.Character:FindFirstChild("HumanoidRootPart")
+				local hum = p.Character and p.Character:FindFirstChildOfClass("Humanoid")
+				gone = not root or not hum or hum.Health <= 0 or not p.Parent or p:GetAttribute("MatchSide") ~= c.side
+			end
+			if gone or not outerAlive(c) or m.phase == "ended" then
 				release(c)
 			elseif now >= c.nextShot then
 				local x, z = c.seat.Position.X, c.seat.Position.Z
@@ -259,13 +270,94 @@ function LaneDefense.tick(m)
 						or Vector3.new(target.x, deps.Geo.walkHeight(target.x, target.z), target.z)
 					deps.fx({ k = "shot", from = c.barrel.Position, to = to, heavy = true })
 					deps.fx({ k = "stand", pos = to, radius = C.radius })
-					if hit > 0 then
+					if hit > 0 and not p.bot then
 						p:SetAttribute("CannonHits", (p:GetAttribute("CannonHits") or 0) + hit)
 					end
 				end
 			end
 		end
 	end
+end
+
+------------------------------------------------------------------
+-- Бот-соперник (Server/BotHero): садится за пушку и укрепляет башни без кнопок
+------------------------------------------------------------------
+local function cannonAt(side, lane)
+	for _, c in ipairs(cannons) do
+		if c.side == side and c.lane == lane then
+			return c
+		end
+	end
+	return nil
+end
+
+-- Место стрелка у пушки линии (CFrame) или nil
+function LaneDefense.seat(side, lane)
+	local c = cannonAt(side, lane)
+	return c and c.seat or nil
+end
+
+-- gunner = { bot = true, alive = function() -> bool, onStand = function() }
+function LaneDefense.botSit(side, lane, gunner)
+	LaneDefense.botStand(side, gunner)
+	local c = cannonAt(side, lane)
+	if not c or c.gunner or not outerAlive(c) then
+		return false
+	end
+	c.gunner = gunner
+	c.nextShot = os.clock() + 0.5
+	if c.prompt then
+		c.prompt.ActionText = "Занято"
+	end
+	return true
+end
+
+function LaneDefense.botStand(side, gunner)
+	for _, c in ipairs(cannons) do
+		if c.side == side and c.gunner and c.gunner == gunner then
+			local onStand = gunner.onStand
+			gunner.onStand = nil -- бот сам встал: не зовём его обратно
+			release(c)
+			gunner.onStand = onStand
+		end
+	end
+end
+
+-- Внешняя пара башен линии: самая побитая живая башня
+local function weakestOuter(m, side, lane)
+	local best = nil
+	for i, t in ipairs((m.towers and m.towers[side] and m.towers[side][lane]) or {}) do
+		if i <= 2 and t.hp > 0 and (not best or t.hp / t.maxHp < best.hp / best.maxHp) then
+			best = t
+		end
+	end
+	return best
+end
+
+function LaneDefense.fortifyReady(m, side, lane)
+	local t = weakestOuter(m, side, lane)
+	return t ~= nil and os.clock() >= (fortReady[t] or 0)
+end
+
+function LaneDefense.botFortify(m, side, lane)
+	local t = weakestOuter(m, side, lane)
+	local now = os.clock()
+	if not t or now < (fortReady[t] or 0) then
+		return false
+	end
+	local F = LD().fortify
+	deps.Sim.fortify(m, t, F.duration)
+	fortReady[t] = now + F.cooldown
+	if t.model then
+		local h = Instance.new("Highlight")
+		h.Name = "Fortified"
+		h.FillColor = Color3.fromRGB(255, 140, 120)
+		h.FillTransparency = 0.7
+		h.OutlineColor = Color3.fromRGB(255, 190, 170)
+		h.Parent = t.model
+		Debris:AddItem(h, F.duration)
+	end
+	return true
 end
 
 -- Конец матча: все встают из-за пушек

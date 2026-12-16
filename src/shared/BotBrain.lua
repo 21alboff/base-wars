@@ -1,0 +1,629 @@
+-- ModuleScript "BotBrain" -> ReplicatedStorage.Shared
+-- Мозг бота-соперника «Главнокомандующего». Чистая логика без Instance: её гоняет tests/bot.luau,
+-- в мире её водит Server/BotHero, а в симуляциях баланса (A8) её можно крутить без Roblox.
+--
+-- Бот играет так же, как игрок: у него виртуальный герой с опытом и уровнем, он ходит по своему лесу,
+-- зачищает кэмпы по силам, носит золото в казну, покупает у гоблина предметы и Рог, садится за пушку
+-- и укрепляет башни, когда на линию давят. Числа в Config.Bot.
+--
+-- bot = Brain.create({ side, difficulty, world, hooks, rng, class })
+--   world  — точки на карте { altar, treasury, goblin, camps = { {x,z,level,kind} }, cannons[lane], towers[lane],
+--            gates[lane] = { inside, outside }, inCastle(x,z) }. Точки — таблицы { x =, z = }.
+--   hooks  — что сделать в мире: deposit(gold), campCleared(i), sit(lane), stand(), fortify(lane), horn(lane), buy(id)
+-- Brain.update(bot, dt, view) — шаг. view = { turn, phase, treasury, nextPrice, hornAllowed,
+--   lanes[lane] = { pressure = врагов у пушки, towerHp = 0..1 пары внешних башен, fortifyReady, cannonOk } }
+-- Brain.pick(bot, options, myState, enemyWave, enemyTowers) — какой вариант уровня армии взять
+
+local BotBrain = {}
+
+function BotBrain.new(Config, HeroLevels)
+	local B = Config.Bot
+	local CC = Config.Creeps
+	local Levels = HeroLevels.new(Config)
+	local M = {}
+
+	local itemById = {}
+	for _, it in ipairs(Config.Goblin.items) do
+		itemById[it.id] = it
+	end
+
+	local function campHp(kind, level)
+		local hp = 0
+		for _, e in ipairs(CC.packs[kind]) do
+			hp += CC[e[1]].hp
+		end
+		return hp * (CC.levels[level].hpMult or 1)
+	end
+	M.campHp = campHp
+
+	local function dist(a, b)
+		local dx, dz = a.x - b.x, a.z - b.z
+		return math.sqrt(dx * dx + dz * dz)
+	end
+
+	function M.create(opts)
+		local diffId = B.levels[opts.difficulty or ""] and opts.difficulty or B.default
+		local rng = opts.rng or math.random
+		local classes = { "mage", "rogue", "necro" }
+		local world = opts.world
+		local bot = {
+			side = opts.side,
+			difficulty = diffId,
+			D = B.levels[diffId],
+			world = world,
+			hooks = opts.hooks or {},
+			rng = rng,
+			class = opts.class or classes[math.floor(rng() * 3) + 1],
+			pos = { x = world.altar.x, z = world.altar.z },
+			xp = 0,
+			level = 1,
+			pocket = 0,
+			shards = 0,
+			items = {},
+			camps = {},
+			task = nil,
+			path = nil,
+			turn = 0,
+			time = 0,
+			stats = { camps = 0, gold = 0, deposited = 0, cannonTime = 0, fortified = 0, horns = 0, idle = 0 },
+		}
+		for i = 1, #world.camps do
+			bot.camps[i] = { alive = true, clearedTurn = nil }
+		end
+		return bot
+	end
+
+	------------------------------------------------------------------
+	-- Сила героя бота
+	------------------------------------------------------------------
+	function M.power(bot)
+		local mult, passives = 1, 0
+		for _, id in ipairs(bot.items) do
+			local it = itemById[id]
+			if it then
+				mult *= (1 + (it.sword or 0)) / (it.attackSpeed or 1) * (1 + (it.powerW or 0) * 0.3)
+				if it.bolt or it.pulse or it.skeleton or it.firstHit then
+					passives += 1
+				end
+			end
+		end
+		return mult * (1 + 0.08 * passives)
+	end
+
+	function M.dps(bot)
+		return (B.dps.base + B.dps.perLevel * (bot.level - 1)) * M.power(bot) * bot.D.skill
+	end
+
+	-- Сколько секунд бот возится с кэмпом i
+	function M.clearTime(bot, i)
+		local c = bot.world.camps[i]
+		local rec = CC.levels[c.level].rec
+		local over = math.max(0, rec - bot.level)
+		return campHp(c.kind, c.level) / M.dps(bot) * (1 + B.risk * over)
+	end
+
+	function M.canTake(bot, i)
+		local c = bot.world.camps[i]
+		return bot.camps[i].alive and CC.levels[c.level].rec <= bot.level + bot.D.reach
+	end
+
+	------------------------------------------------------------------
+	-- Дорога: через ворота, если одна точка в замке, а другая снаружи
+	------------------------------------------------------------------
+	local function nearestGate(bot, p)
+		local best, bestD = nil, math.huge
+		for lane, g in pairs(bot.world.gates) do
+			local d = dist(p, g.inside)
+			if d < bestD then
+				best, bestD = lane, d
+			end
+		end
+		return bot.world.gates[best]
+	end
+
+	function M.route(bot, to)
+		local w = bot.world
+		local from = bot.pos
+		local path = {}
+		local fromIn = w.inCastle and w.inCastle(from.x, from.z) or false
+		local toIn = w.inCastle and w.inCastle(to.x, to.z) or false
+		if fromIn and not toIn then
+			local g = nearestGate(bot, to)
+			table.insert(path, g.inside)
+			table.insert(path, g.outside)
+		elseif toIn and not fromIn then
+			local g = nearestGate(bot, from)
+			table.insert(path, g.outside)
+			table.insert(path, g.inside)
+		end
+		table.insert(path, { x = to.x, z = to.z })
+		return path
+	end
+
+	function M.travelTime(bot, to)
+		local t, p = 0, bot.pos
+		for _, q in ipairs(M.route(bot, to)) do
+			t += dist(p, q) / B.walkSpeed
+			p = q
+		end
+		return t
+	end
+
+	------------------------------------------------------------------
+	-- Решения
+	------------------------------------------------------------------
+	local function setTask(bot, task, dest)
+		bot.task = task
+		bot.path = dest and M.route(bot, dest) or nil
+	end
+
+	-- Самая трудная линия: где больше всего врагов у пушки (и пушка ещё может стрелять)
+	local function hotLane(bot, view)
+		local best, bestP = nil, 0
+		for lane = 1, 3 do
+			local l = view.lanes and view.lanes[lane]
+			if l and l.cannonOk and l.pressure > bestP then
+				best, bestP = lane, l.pressure
+			end
+		end
+		return best, bestP
+	end
+
+	-- Линия для Рога: где башни слабее всего, при равенстве — где больше врагов
+	local function hornLane(view)
+		local best, score = 2, -math.huge
+		for lane = 1, 3 do
+			local l = view.lanes and view.lanes[lane]
+			if l then
+				local s = (1 - (l.towerHp or 1)) * 10 + (l.pressure or 0)
+				if s > score then
+					best, score = lane, s
+				end
+			end
+		end
+		return best
+	end
+
+	local function bestCamp(bot)
+		local best, bestScore = nil, -1
+		local options = {}
+		for i, c in ipairs(bot.world.camps) do
+			if M.canTake(bot, i) then
+				local lv = CC.levels[c.level]
+				local t = M.travelTime(bot, c) + M.clearTime(bot, i)
+				local score = (lv.gold + lv.xp * 0.1 + lv.shards * 2) / t
+				table.insert(options, i)
+				if score > bestScore then
+					best, bestScore = i, score
+				end
+			end
+		end
+		if bot.difficulty == "easy" and #options > 0 then
+			return options[math.floor(bot.rng() * #options) + 1] -- лёгкий бот берёт что попало
+		end
+		return best
+	end
+
+	local function wantsDeposit(bot, view)
+		if bot.pocket <= 0 then
+			return false
+		end
+		if view.phase == "pause" then
+			return true -- в передышку все несут золото в казну
+		end
+		if bot.pocket >= bot.D.carry then
+			return true
+		end
+		if bot.D.carryLevel and view.nextPrice and (view.treasury or 0) + bot.pocket >= view.nextPrice then
+			return true
+		end
+		return false
+	end
+
+	local function defendTask(bot, view)
+		local D = bot.D
+		if not D.cannonAt then
+			return nil
+		end
+		local lane, pressure = hotLane(bot, view)
+		if not lane or pressure < D.cannonAt then
+			return nil
+		end
+		local l = view.lanes[lane]
+		if D.fortify and l.fortifyReady and (l.towerHp or 1) < (D.fortifyBelow or 0) then
+			return { kind = "fortify", lane = lane }, bot.world.towers[lane]
+		end
+		return { kind = "cannon", lane = lane }, bot.world.cannons[lane]
+	end
+
+	function M.think(bot, view)
+		local D = bot.D
+		local task, dest = defendTask(bot, view)
+		if task then
+			return setTask(bot, task, dest)
+		end
+		if wantsDeposit(bot, view) then
+			return setTask(bot, { kind = "deposit" }, bot.world.treasury)
+		end
+		if bot.rng() < D.idle then
+			bot.stats.idle += 1
+			return setTask(bot, { kind = "idle", left = 3 + bot.rng() * 3 })
+		end
+		local i = bestCamp(bot)
+		if i then
+			return setTask(bot, { kind = "farm", camp = i }, bot.world.camps[i])
+		end
+		if bot.pocket > 0 then
+			return setTask(bot, { kind = "deposit" }, bot.world.treasury)
+		end
+		-- лес пуст: ждём у самой трудной линии или у алтаря
+		local lane = hotLane(bot, view)
+		if lane and D.cannonAt then
+			return setTask(bot, { kind = "cannon", lane = lane }, bot.world.cannons[lane])
+		end
+		return setTask(bot, { kind = "idle", left = D.think + 2 }, bot.world.altar)
+	end
+
+	------------------------------------------------------------------
+	-- Шаг
+	------------------------------------------------------------------
+	local function walk(bot, dt)
+		local path = bot.path
+		local left = B.walkSpeed * dt
+		while path and #path > 0 and left > 0 do
+			local q = path[1]
+			local d = dist(bot.pos, q)
+			if d <= left then
+				bot.pos = { x = q.x, z = q.z }
+				left -= d
+				table.remove(path, 1)
+			else
+				bot.pos = { x = bot.pos.x + (q.x - bot.pos.x) * left / d, z = bot.pos.z + (q.z - bot.pos.z) * left / d }
+				left = 0
+			end
+		end
+		if path and #path == 0 then
+			bot.path = nil
+		end
+		return bot.path == nil -- пришли
+	end
+
+	local function addXp(bot, xp)
+		bot.xp += xp
+		local lv = Levels.levelFor(bot.xp)
+		if lv ~= bot.level then
+			bot.level = lv
+			if bot.hooks.levelUp then
+				bot.hooks.levelUp(lv)
+			end
+		end
+	end
+
+	-- У гоблина: Рог, если можно и он нужен, потом следующий предмет из плана
+	local function shop(bot, view)
+		local D = bot.D
+		local horn = itemById.horn
+		if D.horn and horn and view.hornAllowed and bot.shards >= horn.price then
+			bot.shards -= horn.price
+			bot.stats.horns += 1
+			if bot.hooks.horn then
+				bot.hooks.horn(hornLane(view))
+			end
+			return
+		end
+		if not D.items then
+			return
+		end
+		local build = B.builds[bot.class] or {}
+		local nextId = build[#bot.items + 1]
+		local it = nextId and itemById[nextId]
+		-- пока Рог можно купить, копим на него, а не на предмет
+		if it and #bot.items < (Config.Goblin.maxItems or 4) and bot.shards >= it.price
+			and not (D.horn and view.hornAllowed) then
+			bot.shards -= it.price
+			table.insert(bot.items, nextId)
+			if bot.hooks.buy then
+				bot.hooks.buy(nextId)
+			end
+		end
+	end
+
+	local function finish(bot)
+		bot.task = nil
+		bot.path = nil
+	end
+
+	-- Новый ход: зачищенные кэмпы возвращаются по тем же правилам, что у Creeps.onTurn
+	local function newTurn(bot, turn)
+		bot.turn = turn
+		for i, st in ipairs(bot.camps) do
+			local c = bot.world.camps[i]
+			if turn == 1 then
+				st.alive, st.clearedTurn = true, nil
+			elseif not st.alive and (not st.clearedTurn or turn - st.clearedTurn >= CC.levels[c.level].respawnTurns) then
+				st.alive, st.clearedTurn = true, nil
+			end
+		end
+	end
+
+	-- Кэмп зачистил кто-то другой (игрок забежал в лес бота): награды боту нет
+	function M.campGone(bot, i)
+		local st = bot.camps[i]
+		if st and st.alive then
+			st.alive, st.clearedTurn = false, bot.turn
+			if bot.task and bot.task.kind == "farm" and bot.task.camp == i then
+				finish(bot)
+			end
+		end
+	end
+
+	function M.update(bot, dt, view)
+		bot.time += dt
+		if view.turn and view.turn ~= bot.turn then
+			newTurn(bot, view.turn)
+		end
+		if view.phase == "ended" then
+			return
+		end
+		local task = bot.task
+		if not task then
+			bot.nextThink = bot.nextThink or 0
+			if bot.time < bot.nextThink then
+				return
+			end
+			M.think(bot, view)
+			bot.nextThink = bot.time + bot.D.think
+			task = bot.task
+			if not task then
+				return
+			end
+		end
+
+		-- В пути: срочная защита линии важнее похода в лес (не чаще раза в think секунд)
+		if bot.path and task.kind == "farm" and bot.time >= (bot.nextThink or 0) then
+			bot.nextThink = bot.time + bot.D.think
+			local defend, dest = defendTask(bot, view)
+			if defend then
+				setTask(bot, defend, dest)
+				task = bot.task
+			end
+		end
+
+		if bot.path then
+			if not walk(bot, dt) then
+				return
+			end
+		end
+
+		local kind = task.kind
+		if kind == "idle" then
+			task.left -= dt
+			if task.left <= 0 then
+				finish(bot)
+			end
+		elseif kind == "farm" then
+			local i = task.camp
+			if not bot.camps[i].alive then
+				return finish(bot)
+			end
+			task.left = task.left or M.clearTime(bot, i)
+			task.total = task.total or task.left
+			task.left -= dt
+			if task.left <= 0 then
+				local c = bot.world.camps[i]
+				local lv = CC.levels[c.level]
+				bot.camps[i].alive, bot.camps[i].clearedTurn = false, bot.turn
+				bot.pocket += lv.gold
+				bot.shards += lv.shards
+				bot.stats.camps += 1
+				bot.stats.gold += lv.gold
+				addXp(bot, lv.xp)
+				if bot.hooks.campCleared then
+					bot.hooks.campCleared(i)
+				end
+				finish(bot)
+			end
+		elseif kind == "deposit" then
+			task.left = task.left or bot.pocket / B.depositRate
+			task.left -= dt
+			if task.left <= 0 then
+				local gold = bot.pocket
+				bot.pocket = 0
+				bot.stats.deposited += gold
+				if gold > 0 and bot.hooks.deposit then
+					bot.hooks.deposit(gold)
+				end
+				shop(bot, view)
+				finish(bot)
+			end
+		elseif kind == "fortify" then
+			task.left = task.left or Config.LaneDefense.fortify.hold
+			task.left -= dt
+			if task.left <= 0 then
+				local l = view.lanes and view.lanes[task.lane]
+				if l and l.fortifyReady then
+					bot.stats.fortified += 1
+					if bot.hooks.fortify then
+						bot.hooks.fortify(task.lane)
+					end
+				end
+				-- сразу за пушку той же линии
+				setTask(bot, { kind = "cannon", lane = task.lane }, bot.world.cannons[task.lane])
+			end
+		elseif kind == "cannon" then
+			local l = view.lanes and view.lanes[task.lane]
+			if not task.seated then
+				if not l or not l.cannonOk then
+					return finish(bot)
+				end
+				task.seated = true
+				task.since = 0
+				task.calm = 0
+				if bot.hooks.sit then
+					bot.hooks.sit(task.lane)
+				end
+			end
+			task.since += dt
+			bot.stats.cannonTime += dt
+			if l and l.pressure > 0 then
+				task.calm = 0
+			else
+				task.calm += dt
+			end
+			local leave = not l or not l.cannonOk or task.calm >= B.calmLeave or view.phase == "pause"
+			-- засиделся, а в лесу ждёт добыча и на линии уже не жарко
+			if task.since >= B.cannonStay and l and l.pressure < (bot.D.cannonAt or 0) then
+				leave = true
+			end
+			if leave then
+				if bot.hooks.stand then
+					bot.hooks.stand()
+				end
+				finish(bot)
+			end
+		end
+	end
+
+	-- Что сейчас делает бот: для подписи над героем
+	function M.doing(bot)
+		local t = bot.task
+		if not t then
+			return "думает"
+		end
+		if bot.path then
+			return t.kind == "farm" and "идёт в лес" or (t.kind == "deposit" and "несёт золото") or "бежит к линии"
+		end
+		return ({ farm = "бьёт кэмп", deposit = "сдаёт золото", cannon = "за пушкой", fortify = "укрепляет башню", idle = "отдыхает" })[t.kind] or t.kind
+	end
+
+	------------------------------------------------------------------
+	-- Карта для бота стороны side и что творится на его линиях (общее для сервера и проверок)
+	------------------------------------------------------------------
+	function M.world(Geo, side)
+		local Map = Config.Map
+		local f = side == 1 and 1 or -1
+		local function bx(d)
+			return -f * d
+		end
+		local ax = bx(Map.CitadelX - Config.Hero.altarForward)
+		local w = {
+			altar = { x = ax, z = 0 },
+			treasury = { x = ax, z = Config.Army.treasuryOffset },
+			goblin = { x = ax, z = Config.Goblin.offset },
+			camps = {},
+			cannons = {},
+			towers = {},
+			gates = {},
+			inCastle = function(x, z)
+				return f * x < 0 and Geo.castleDist(x, z) < 0
+			end,
+		}
+		for _, def in ipairs(CC.camps) do
+			table.insert(w.camps, { x = bx(def.x), z = def.z, level = def.level, kind = def.kind })
+		end
+		local cx = bx(Map.CastleX)
+		for lane = 1, 3 do
+			local x = bx(Map.OuterTowerX + 9)
+			w.cannons[lane] = { x = x, z = Geo.laneZ(lane, x) }
+			local tx = bx(Map.OuterTowerX)
+			w.towers[lane] = { x = tx, z = Geo.laneZ(lane, tx) }
+			local gx, gz = bx(Map.GateX[lane]), Map.GateZ[lane]
+			local dx, dz = gx - cx, gz
+			local len = math.sqrt(dx * dx + dz * dz)
+			dx, dz = dx / len, dz / len
+			w.gates[lane] = {
+				inside = { x = gx - dx * 12, z = gz - dz * 12 },
+				outside = { x = gx + dx * 14, z = gz + dz * 14 },
+			}
+		end
+		return w
+	end
+
+	-- Линии стороны side: давление врагов у пушки, прочность внешней пары башен, может ли пушка стрелять
+	function M.lanes(m, side, Sim, world)
+		local lanes = {}
+		for lane = 1, 3 do
+			local c = world.cannons[lane]
+			local hp, maxHp, alive = 0, 0, false
+			for i, t in ipairs((m.towers and m.towers[side] and m.towers[side][lane]) or {}) do
+				if i <= 2 then
+					hp += math.max(t.hp, 0)
+					maxHp += t.maxHp
+					alive = alive or t.hp > 0
+				end
+			end
+			lanes[lane] = {
+				pressure = #Sim.unitsNear(m, 3 - side, c.x, c.z, B.cannonRadius),
+				towerHp = maxHp > 0 and hp / maxHp or 0,
+				cannonOk = alive,
+				fortifyReady = false,
+			}
+		end
+		return lanes
+	end
+
+	------------------------------------------------------------------
+	-- Выбор уровня армии
+	------------------------------------------------------------------
+	-- options — варианты уровня из Config.Army.levels[n].options; enemyWave — состав волны врага (Army.wave)
+	function M.pick(bot, level, options, enemyWave, enemyTowersAlive)
+		local how = bot.D.picks
+		if how == "random" then
+			return bot.rng() < 0.5 and 1 or 2
+		end
+		if how == "plan" then
+			local p = B.plan[level]
+			return (p and options[p]) and p or 1
+		end
+		-- counter: кто силён против того, чего у врага больше всего
+		local count, total = {}, 0
+		for _, u in ipairs(enemyWave or {}) do
+			count[u.class] = (count[u.class] or 0) + 1
+			total += 1
+		end
+		local function share(class)
+			return total > 0 and (count[class] or 0) / total or 0
+		end
+		-- основа — проверенный план (он же у «Среднего»), от него уходим, только когда враг явно перекошен
+		local plan = B.plan[level]
+		local best, bestScore = 1, -math.huge
+		for idx, o in ipairs(options) do
+			local s = idx == plan and 1.8 or 1
+			if o.add then
+				local cls = Config.Classes[o.add.class]
+				s += 0.25 * ((o.add.rank or 1) - 1)
+				if cls and cls.strongVs then
+					s += 1.2 * share(cls.strongVs)
+				end
+				for name, other in pairs(Config.Classes) do
+					if other.strongVs == o.add.class then
+						s -= 0.8 * share(name)
+					end
+				end
+				if o.add.class == "Siege" then
+					s += 0.05 * (enemyTowersAlive or 0) -- осадные нужны, пока у врага стоят башни
+				end
+				if o.add.banner then
+					s += 0.4
+				end
+				if o.add.rotate then
+					s += 1.2
+				end
+			end
+			if o.veterans then
+				s += 1.3
+			end
+			if o.bonus then
+				s += o.bonus * 5
+			end
+			if s > bestScore then
+				best, bestScore = idx, s
+			end
+		end
+		return best
+	end
+
+	return M
+end
+
+return BotBrain
