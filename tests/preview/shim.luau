@@ -315,6 +315,15 @@ end
 function Inst:IsA(c)
 	local cn = rawget(self, "ClassName")
 	return cn == c or (c == "BasePart" and PART_CLASSES[cn] == true)
+		or (c == "Light" and (cn == "PointLight" or cn == "SpotLight" or cn == "SurfaceLight"))
+end
+function Inst:FindFirstAncestorOfClass(c)
+	local p = self.Parent
+	while p do
+		if rawget(p, "ClassName") == c then return p end
+		p = p.Parent
+	end
+	return nil
 end
 function Inst:FindFirstChildOfClass(c)
 	for _, ch in ipairs(rawget(self, "__children")) do

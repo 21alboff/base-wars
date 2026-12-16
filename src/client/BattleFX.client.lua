@@ -24,7 +24,7 @@ local MoveEvent = remotes:WaitForChild("Move", 10)
 local ANIM_DISTANCE, BONE_DISTANCE, BONE_HALF_RATE, MAX_FX, DETAIL_UNITS, DETAIL_DISTANCE
 local function readGraphics()
 	ANIM_DISTANCE = LiteMode.get("AnimDistance", 240)
-	BONE_DISTANCE = LiteMode.get("BoneDistance", 170) -- дальше руки и ноги со скелетом не двигаются, только тело целиком
+	BONE_DISTANCE = LiteMode.get("BoneDistance", 170) -- дальше кости обновляются раз в 4 кадра
 	BONE_HALF_RATE = LiteMode.get("BoneHalfRateDistance", 90) -- дальше этого кости обновляются через кадр
 	MAX_FX = LiteMode.get("MaxFxParts", 180)
 	DETAIL_UNITS = LiteMode.get("DetailUnits", 48) -- сколько ближайших бойцов рисуются полной моделью
@@ -717,7 +717,8 @@ local function updateUnits(dt, now)
 			st.speed += (math.min(v, 40) - st.speed) * math.min(1, dt * 10)
 			local dying = st.dieT ~= nil
 			local dist = (pos - camPos).Magnitude
-			if not st.far and (dying or dist < ANIM_DISTANCE) then
+			-- полную модель всегда анимируем: их число ограничено DETAIL_UNITS, а застывший всадник вдали заметен
+			if not st.far and (dying or dist < math.max(ANIM_DISTANCE, DETAIL_DISTANCE)) then
 				local move = dying and 0 or math.clamp(st.speed / 2.5, 0, 1)
 				st.phase += st.speed * dt * (Animator.Stride[cls] or 1)
 				local a = st.args
@@ -748,10 +749,12 @@ local function updateUnits(dt, now)
 				a.drawHeld = st.drawHeld
 				applyPose(st, Animator.pose(a, st.pose))
 				st.posed = true
-				-- руки и ноги со скелетом: только вблизи, а подальше — через кадр
-				if st.bones and (dying or dist < BONE_DISTANCE) then
+				-- руки и ноги со скелетом: вблизи каждый кадр, подальше через кадр, ещё дальше раз в 4 кадра
+				-- (грубее, но боец не застывает; совсем дальние — уже фигурки без костей)
+				if st.bones then
 					st.boneTick = (st.boneTick or 0) + 1
-					if dist < BONE_HALF_RATE or st.boneTick % 2 == 0 then
+					local every = (dying or dist < BONE_HALF_RATE) and 1 or (dist < BONE_DISTANCE and 2 or 4)
+					if st.boneTick % every == 0 then
 						local fight = math.max(st.atkT or -99, st.hitT or -99)
 						a.combat = math.clamp(1 - (now - fight - 2) / 1.5, 0, 1)
 						a.atkN = st.atkN

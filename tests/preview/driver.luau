@@ -700,10 +700,19 @@ if SCENARIO == "fx" then
 	local LiteMode = require("LiteMode")
 	local liteLimit = Config.Graphics.Lite.DetailUnits
 	Config.Graphics.Lite.DetailUnits = 3
+	-- факел в мире гаснет в лёгком режиме и загорается обратно
+	local torchPart = Instance.new("Part")
+	torchPart.Parent = workspace
+	local torch = Instance.new("PointLight")
+	torch.Enabled = true
+	torch.Parent = torchPart
 	LiteMode.set(true)
 	step(10)
+	assert(torch.Enabled == false, "свет в мире не погас в лёгком режиме")
 	local liteHidden = hiddenCount()
 	LiteMode.set(false)
+	assert(torch.Enabled == true, "свет в мире не вернулся после лёгкого режима")
+	torchPart:Destroy()
 	Config.Graphics.Lite.DetailUnits = liteLimit
 	-- клавиша L переключает режим туда и обратно
 	local uis = game:GetService("UserInputService")

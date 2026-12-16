@@ -128,6 +128,111 @@ if workspace:FindFirstChild("World") then
 end
 
 ------------------------------------------------------------------
+-- Свет, огонь, дым и частицы в мире, послесвечение и лучи солнца, облака: в лёгком режиме гаснут у этого игрока.
+-- Точечный свет при освещении Future дорогой, а у HD-построек его десятки (факелы, камины, окна).
+-- Бойцов не трогаем: их эффекты гасит BattleFX вместе с моделью, когда боец далеко.
+------------------------------------------------------------------
+local EFFECTS = { "Light", "Fire", "Smoke", "Sparkles", "ParticleEmitter", "Beam", "Trail" }
+local POST = { "BloomEffect", "SunRaysEffect", "DepthOfFieldEffect", "BlurEffect" }
+local saved = {} -- [эффект] = как было до лёгкого режима
+local effectConn = nil
+
+local function isA(d, list)
+	for _, c in ipairs(list) do
+		if d:IsA(c) then
+			return true
+		end
+	end
+	return false
+end
+
+local function quiet(d)
+	if saved[d] ~= nil then
+		return
+	end
+	-- эффекты бойцов и вспышки боя живут своей жизнью
+	local arena = workspace:FindFirstChild("Arena")
+	if arena and d:IsDescendantOf(arena) then
+		local model = d:FindFirstAncestorOfClass("Model")
+		while model and model.Parent ~= arena do
+			model = model:FindFirstAncestorOfClass("Model")
+		end
+		if model and model:GetAttribute("UnitId") then
+			return
+		end
+	end
+	local fx = workspace:FindFirstChild("BattleFX")
+	if fx and d:IsDescendantOf(fx) then
+		return
+	end
+	saved[d] = d.Enabled
+	d.Enabled = false
+end
+
+local function applyEffects()
+	local wantOff = on and L.Lights == false
+	if effectConn then
+		effectConn:Disconnect()
+		effectConn = nil
+	end
+	if wantOff then
+		effectConn = workspace.DescendantAdded:Connect(function(d)
+			if isA(d, EFFECTS) then
+				quiet(d)
+			end
+		end)
+		task.spawn(function()
+			for i, d in ipairs(workspace:GetDescendants()) do
+				if not on then
+					return
+				end
+				if isA(d, EFFECTS) then
+					quiet(d)
+				end
+				if i % 4000 == 0 then
+					RunService.Heartbeat:Wait()
+				end
+			end
+		end)
+	else
+		for d, was in pairs(saved) do
+			if d.Parent then
+				d.Enabled = was
+			end
+		end
+		table.clear(saved)
+	end
+	-- послесвечение, лучи, облака
+	local postOff = on and L.PostEffects == false
+	for _, d in ipairs(Lighting:GetChildren()) do
+		if isA(d, POST) then
+			if postOff then
+				if saved[d] == nil then
+					saved[d] = d.Enabled
+				end
+				d.Enabled = false
+			elseif saved[d] ~= nil then
+				d.Enabled = saved[d]
+				saved[d] = nil
+			end
+		end
+	end
+	local terrain = workspace:FindFirstChildOfClass("Terrain")
+	local clouds = terrain and terrain:FindFirstChildOfClass("Clouds")
+	if clouds then
+		if postOff then
+			if saved[clouds] == nil then
+				saved[clouds] = clouds.Enabled
+			end
+			clouds.Enabled = false
+		elseif saved[clouds] ~= nil then
+			clouds.Enabled = saved[clouds]
+			saved[clouds] = nil
+		end
+	end
+end
+
+------------------------------------------------------------------
 -- Кнопка
 ------------------------------------------------------------------
 local button = nil
@@ -148,6 +253,7 @@ function LiteMode.set(value)
 	on = value
 	applyShadows()
 	applyNature()
+	applyEffects()
 	refreshButton()
 	changed:Fire(on)
 end
@@ -190,5 +296,10 @@ end
 
 task.spawn(makeButton)
 applyShadows()
+-- мир и свет сервер строит после запуска: если режим уже включён, гасим эффекты, когда они появятся
+if on then
+	applyEffects()
+	task.delay(5, applyEffects)
+end
 
 return LiteMode
