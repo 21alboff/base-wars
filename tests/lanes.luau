@@ -146,6 +146,42 @@ end
 local normal, horned = towerShot(false), towerShot(true)
 check(normal > 0 and math.abs(horned - normal * LD.horn.towerMult) < 1e-6, string.format("башня с Рогом бьёт сильнее: %.1f против %.1f", horned, normal))
 
+-- Рог: только тому, кто отстаёт behindTurns ходов подряд, и не раньше fromTurn
+do
+	local m = Sim.newMatch()
+	m.buildingHpMult = Config.Army.buildingHpMult
+	Sim.buildBases(m)
+	Sim.startWar(m)
+	m.hornUsed = { false, false }
+	m.turn = 1
+	m.towers[1][1][1].hp *= 0.5 -- синие чуть слабее
+	Sim.turnEnd(m)
+	check(Sim.hornBlock(m, 1) ~= nil, "на 1 ходу Рога нет")
+	m.turn = 3
+	check(Sim.hornBlock(m, 1) ~= nil, "одного хода отставания мало")
+	Sim.turnEnd(m)
+	check(Sim.hornBlock(m, 1) == nil, "два хода отставания подряд — Рог можно купить")
+	check(Sim.hornBlock(m, 2) ~= nil, "впереди идущему Рог не дают")
+	m.towers[2][1][1].hp *= 0.2 -- красные просели сильнее: синие больше не отстают
+	Sim.turnEnd(m)
+	check(Sim.hornBlock(m, 1) ~= nil, "перестал отставать — счёт ходов сброшен")
+	m.hornUsed[1] = true
+	check(Sim.hornBlock(m, 1) ~= nil, "Рог один на матч")
+end
+
+-- Потолок дохода с леса за ход
+do
+	local F = Config.Army.forest
+	local st = Army.newState()
+	local got = Army.forestDeposit(st, F.cap - 5, 1)
+	check(got == F.cap - 5, "до потолка лес идёт полностью")
+	got = Army.forestDeposit(st, 15, 1)
+	check(math.abs(got - (5 + 10 * F.over)) < 1e-9, string.format("сверх потолка с множителем: %.1f", got))
+	check(Army.forestLeft(st, 1) == 0, "потолок хода выбран")
+	got = Army.forestDeposit(st, 10, 2)
+	check(got == 10 and Army.forestLeft(st, 2) == F.cap - 10, "новый ход — новый потолок")
+end
+
 if failed == 0 then
 	print("защита линий и Рог в порядке")
 else

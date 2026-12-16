@@ -646,7 +646,19 @@ local function playMatch(m, first, second)
 		onKill(e)
 		-- снесённая башня приносит золото в казну того, кто её снёс
 		if e.kind == "building" and (e.btype == "Tower" or e.btype == "GateTower") and m.armies then
-			Army.deposit(m.armies[3 - e.side], Config.Army.towerIncome)
+			local taker = 3 - e.side
+			Army.deposit(m.armies[taker], Config.Army.towerIncome)
+			-- цель на линии: герой стороны получает опыт за снесённую башню
+			local xp = Config.Army.towerXp or 0
+			if xp > 0 then
+				local p = m.players[taker]
+				if p and p.Parent then
+					Heroes.addXp(p, xp)
+					Heroes.notify(p, string.format("Армия снесла башню: +%d опыта", xp))
+				else
+					BotHero.addXp(taker, xp)
+				end
+			end
 			m.dirty = true
 		end
 	end
@@ -729,6 +741,7 @@ local function playMatch(m, first, second)
 			sendState(m)
 			runFor(m, Config.Army.waveEvery)
 		end
+		Sim.turnEnd(m) -- кто сколько ходов подряд отстаёт (Рог)
 		if m.aborted or m.winner or turn == Config.Army.turns then
 			break
 		end
@@ -1154,7 +1167,13 @@ end
 Heroes.onDeposit = function(player, side, amount)
 	local m = currentMatch
 	if m and m.armies and m.players[side] == player and m.phase ~= "ended" then
-		Army.deposit(m.armies[side], amount, player)
+		local st = m.armies[side]
+		local before = Army.forestLeft(st, m.turn or 1)
+		Army.forestDeposit(st, amount, m.turn or 1, player)
+		if before > 0 and Army.forestLeft(st, m.turn or 1) <= 0 and Config.Army.forest then
+			Heroes.notify(player, string.format("Лес в этом ходу дал %d золота: дальше до конца хода в казну идёт %d%%",
+				Config.Army.forest.cap, math.floor((Config.Army.forest.over or 0) * 100 + 0.5)))
+		end
 		m.dirty = true
 	end
 end

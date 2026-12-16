@@ -299,6 +299,8 @@ function BotBrain.new(Config, HeroLevels)
 		end
 	end
 
+	M.addXp = addXp
+
 	-- У гоблина: Рог, если можно и он нужен, потом следующий предмет из плана
 	local function shop(bot, view)
 		local D = bot.D

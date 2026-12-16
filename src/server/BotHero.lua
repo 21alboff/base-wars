@@ -247,7 +247,7 @@ function BotHero.start(m, side, difficulty, d)
 		hooks = {
 			deposit = function(gold)
 				if m.armies then
-					deps.Army.deposit(m.armies[side], gold, "bot")
+					deps.Army.forestDeposit(m.armies[side], gold, m.turn or 1, "bot")
 					deps.changed()
 				end
 			end,
@@ -326,6 +326,14 @@ end
 
 function BotHero.has(side)
 	return bots[side] ~= nil
+end
+
+-- Опыт герою бота (армия снесла вражескую башню)
+function BotHero.addXp(side, amount)
+	local b = bots[side]
+	if b and amount > 0 then
+		Brain.addXp(b.brain, amount)
+	end
 end
 
 -- Мозг бота стороны side (для проверок)

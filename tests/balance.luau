@@ -64,15 +64,8 @@ local function batch(n, diffA, diffB, opts, flip)
 		local w = r.winner ~= 0 and r.winner or 1
 		s.lostLoser += 1 - r.final.hp[3 - w] / r.final.maxHp[3 - w]
 		s.lostWinner += 1 - r.final.hp[w] / r.final.maxHp[w]
-		-- было ли окно для Рога: с 3 хода чья-то база слабее врага на четверть
-		local window = false
-		for t = 3, 5 do
-			local tt = r.turns[t]
-			if tt and (tt.hp[1] <= tt.hp[2] * Config.LaneDefense.horn.weaker or tt.hp[2] <= tt.hp[1] * Config.LaneDefense.horn.weaker) then
-				window = true
-			end
-		end
-		if window then
+		-- было ли окно для Рога: кто-то трубил или мог трубить
+		if r.horns[1] + r.horns[2] > 0 or (r.m.behindStreak and math.max(r.m.behindStreak[1], r.m.behindStreak[2]) >= (Config.LaneDefense.horn.behindTurns or 99)) then
 			s.hornWindow += 1
 		end
 		if r.endTurn <= 3 and r.destroyed then
