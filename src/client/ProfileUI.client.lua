@@ -1,0 +1,78 @@
+-- LocalScript "ProfileUI" -> StarterPlayerScripts.Client
+-- Короткая надпись при входе: прогресс загружен (или почему сохранение не работает).
+-- Экраны магазина, коллекции и настроек будут читать профиль через ProfileClient.
+
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+
+local ProfileClient = require(script.Parent:WaitForChild("ProfileClient"))
+
+local player = Players.LocalPlayer
+local gui = Instance.new("ScreenGui")
+gui.Name = "ProfileToast"
+gui.ResetOnSpawn = false
+gui.DisplayOrder = 5
+gui.Parent = player:WaitForChild("PlayerGui")
+
+local label = Instance.new("TextLabel")
+label.AnchorPoint = Vector2.new(0.5, 0)
+label.Position = UDim2.new(0.5, 0, 0, 12)
+label.Size = UDim2.new(0, 520, 0, 0)
+label.AutomaticSize = Enum.AutomaticSize.Y
+label.BackgroundColor3 = Color3.fromRGB(20, 24, 32)
+label.BackgroundTransparency = 0.25
+label.TextColor3 = Color3.fromRGB(240, 240, 240)
+label.Font = Enum.Font.GothamMedium
+label.TextSize = 16
+label.TextWrapped = true
+label.Visible = false
+label.Parent = gui
+local pad = Instance.new("UIPadding")
+pad.PaddingTop = UDim.new(0, 8)
+pad.PaddingBottom = UDim.new(0, 8)
+pad.PaddingLeft = UDim.new(0, 12)
+pad.PaddingRight = UDim.new(0, 12)
+pad.Parent = label
+Instance.new("UICorner").Parent = label
+local sizeLimit = Instance.new("UISizeConstraint")
+sizeLimit.MaxSize = Vector2.new(520, math.huge)
+sizeLimit.Parent = label
+
+local shown = false
+local function show(text, seconds, warnColor)
+	label.Text = text
+	label.TextColor3 = warnColor and Color3.fromRGB(255, 210, 120) or Color3.fromRGB(240, 240, 240)
+	label.TextTransparency = 0
+	label.BackgroundTransparency = 0.25
+	label.Visible = true
+	task.delay(seconds, function()
+		if label.Text ~= text then
+			return
+		end
+		local info = TweenInfo.new(0.6)
+		TweenService:Create(label, info, { TextTransparency = 1, BackgroundTransparency = 1 }):Play()
+		task.wait(0.6)
+		if label.Text == text then
+			label.Visible = false
+		end
+	end)
+end
+
+ProfileClient.onChanged(function(profile, status, note)
+	if shown then
+		return
+	end
+	shown = true
+	local s = profile.stats
+	local text
+	if s.matches == 0 and s.left == 0 then
+		text = "Добро пожаловать! Ваш прогресс будет сохраняться."
+	else
+		text = ("Прогресс загружен: матчей %d, побед %d, печатей %d."):format(s.matches, s.wins, profile.currencies.seals or 0)
+	end
+	if note then
+		show(text .. "\n" .. note, 10, true)
+	else
+		show(text, 6, false)
+	end
+end)

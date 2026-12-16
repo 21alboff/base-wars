@@ -1,0 +1,307 @@
+-- ModuleScript "ProfileSchema" -> ReplicatedStorage.Shared
+-- Что хранится в профиле игрока между заходами, значения по умолчанию и перевод старых профилей на новый вид.
+-- Модуль без обращений к Roblox: его же проверяет tests/profile.luau.
+--
+-- Правила для всех, кто добавляет сюда поля:
+--   * ключи таблиц только строки (DataStore хранит JSON, числовые ключи вперемешку со строками ломаются);
+--   * новое поле достаточно добавить в Defaults: у старых профилей оно появится само при загрузке;
+--   * переименование или перенос поля: поднять VERSION и дописать шаг в Migrations, старые данные не терять.
+
+local Schema = {}
+
+Schema.VERSION = 1
+
+-- Валюты. Сила за деньги не продаётся: валюты тратятся только на облики и на прокачку палки в Коридоре.
+Schema.Currencies = {
+	seals = { name = "Печати", max = 10000000 }, -- за матчи, обучение, задания дня и недели (Ж1), тратятся в магазине (Ж2)
+	marks = { name = "Знаки испытаний", max = 10000000 }, -- за уровни Коридора испытаний (В3), тратятся на облики построек базы
+}
+
+-- Виды открываемых обликов. Внутри каждого вида набор id -> true.
+Schema.UnlockKinds = {
+	unitSkins = true, -- облики бойцов: "<раса>.<класс>.<вариант>", например "Kingdom.Cavalry.gold"
+	banners = true, -- знамёна
+	citadelSkins = true, -- облики Цитадели: "<раса>.<вариант>"
+	heroSkins = true, -- облики героя
+	buildingSkins = true, -- облики построек своей базы: "<раса>.<постройка>.<вариант>"
+	bundles = true, -- купленные за Robux наборы навсегда ("heraldry", "stoneyard")
+}
+
+-- Настройки, которые игрок меняет сам. Клиент присылает только их, и каждое значение проверяется здесь.
+Schema.Settings = {
+	music = { kind = "number", min = 0, max = 1, default = 0.6 },
+	sfx = { kind = "number", min = 0, max = 1, default = 0.8 },
+	lowGraphics = { kind = "boolean", default = false }, -- режим «слабый телефон» (Е2)
+	cameraShake = { kind = "boolean", default = true },
+	showDamage = { kind = "boolean", default = true },
+}
+
+-- Сколько последних покупок за Robux помнить, чтобы не выдать одну покупку дважды
+Schema.MAX_RECEIPTS = 100
+-- Сколько бойцов может жить на своей базе одновременно
+Schema.MAX_RESIDENTS = 12
+
+local function settingsDefaults()
+	local t = {}
+	for key, rule in pairs(Schema.Settings) do
+		t[key] = rule.default
+	end
+	return t
+end
+
+-- Пустой профиль нового игрока
+function Schema.defaults()
+	local unlocks = {}
+	for kind in pairs(Schema.UnlockKinds) do
+		unlocks[kind] = {}
+	end
+	local currencies = {}
+	for id in pairs(Schema.Currencies) do
+		currencies[id] = 0
+	end
+	return {
+		version = Schema.VERSION,
+		currencies = currencies,
+		unlocks = unlocks,
+		-- Что надето сейчас. Пусто = облик по умолчанию.
+		equipped = {
+			banner = nil,
+			heroSkin = nil,
+			citadel = {}, -- раса -> облик Цитадели
+			units = {}, -- раса -> { класс -> облик бойца }
+		},
+		-- Своя база вне боя (В2)
+		base = {
+			race = nil, -- чей замок стоит на базе; пусто = последняя выбранная раса
+			residents = {}, -- кто из бойцов живёт на базе: список "<раса>.<класс>"
+			buildings = {}, -- постройка -> облик
+			visitors = "friends", -- кто может зайти в гости: "friends" | "all" | "nobody"
+		},
+		-- Коридор испытаний (В3)
+		trials = {
+			stickLevel = 1, -- сила палки, работает только в Коридоре
+			stickXp = 0,
+			reached = 1, -- самый дальний открытый уровень
+			best = {}, -- уровень (строкой) -> лучшее время победы в секундах
+		},
+		-- Счётчики для наград дня и недели (Ж1)
+		rewards = {
+			day = 0, -- номер дня (UTC), к которому относятся счётчики дня
+			firstMatchToday = false, -- награда за первый матч дня уже выдана
+			week = 0, -- номер недели (UTC, с понедельника)
+			weekMatches = 0,
+			weekClaimed = {}, -- "3" / "6" -> true: награда за 3 и 6 матчей недели выдана
+		},
+		stats = {
+			matches = 0,
+			wins = 0,
+			losses = 0,
+			draws = 0,
+			botMatches = 0,
+			pvpMatches = 0,
+			left = 0, -- вышел из матча до конца
+			playSeconds = 0,
+		},
+		lastRace = nil,
+		tutorial = { done = false, step = 0 },
+		settings = settingsDefaults(),
+		purchases = { receipts = {} }, -- последние PurchaseId, уже выданные (Ж3)
+		meta = { created = 0, lastJoin = 0, joins = 0 },
+	}
+end
+
+function Schema.deepCopy(value)
+	if type(value) ~= "table" then
+		return value
+	end
+	local t = {}
+	for k, v in pairs(value) do
+		t[k] = Schema.deepCopy(v)
+	end
+	return t
+end
+
+-- Дописывает в data всё, чего в нём нет по сравнению с образцом. Лишние ключи не трогает:
+-- их мог записать более новый сервер, и они не должны пропасть.
+local function reconcile(data, template)
+	for k, v in pairs(template) do
+		local cur = data[k]
+		if cur == nil then
+			data[k] = Schema.deepCopy(v)
+		elseif type(v) == "table" and type(cur) == "table" then
+			reconcile(cur, v)
+		elseif type(v) ~= type(cur) and v ~= nil then
+			-- Тип поля поменялся или данные испорчены: берём значение по умолчанию
+			data[k] = Schema.deepCopy(v)
+		end
+	end
+end
+
+-- Шаги перевода: Migrations[n] переводит профиль версии n в версию n + 1
+Schema.Migrations = {}
+
+-- Приводит сохранённые данные к текущему виду. Возвращает таблицу (ту же или новую).
+function Schema.migrate(data)
+	if type(data) ~= "table" then
+		return Schema.defaults()
+	end
+	local v = tonumber(data.version) or 1
+	while v < Schema.VERSION do
+		local step = Schema.Migrations[v]
+		if step then
+			data = step(data) or data
+		end
+		v += 1
+	end
+	-- Профиль от более новой версии игры не понижаем: только дописываем недостающее
+	if (tonumber(data.version) or 0) < Schema.VERSION then
+		data.version = Schema.VERSION
+	end
+	reconcile(data, Schema.defaults())
+	return data
+end
+
+-- Проверяет значение настройки от клиента. Возвращает годное значение или nil.
+function Schema.cleanSetting(key, value)
+	local rule = Schema.Settings[key]
+	if not rule then
+		return nil
+	end
+	if rule.kind == "boolean" then
+		if type(value) == "boolean" then
+			return value
+		end
+		return nil
+	end
+	if type(value) ~= "number" or value ~= value then
+		return nil
+	end
+	return math.clamp(value, rule.min, rule.max)
+end
+
+-- Номер дня и недели по времени UTC. Неделя начинается в понедельник (1 января 1970 был четверг).
+function Schema.dayNumber(unixTime)
+	return math.floor(unixTime / 86400)
+end
+
+function Schema.weekNumber(unixTime)
+	return math.floor((Schema.dayNumber(unixTime) + 3) / 7)
+end
+
+-- Сбрасывает счётчики дня и недели, если наступил новый день или неделя
+function Schema.rollRewards(data, unixTime)
+	local r = data.rewards
+	local day = Schema.dayNumber(unixTime)
+	if r.day ~= day then
+		r.day = day
+		r.firstMatchToday = false
+	end
+	local week = Schema.weekNumber(unixTime)
+	if r.week ~= week then
+		r.week = week
+		r.weekMatches = 0
+		r.weekClaimed = {}
+	end
+end
+
+-- Записывает итог матча в статистику и счётчики наград.
+-- result: "win" | "lose" | "draw" | "left"; mode: "bot" | "pvp".
+-- Возвращает, что изменилось, чтобы награды (Ж1) решили, что выдать:
+--   { firstOfDay = true, если это первый законченный матч за день; weekMatches = матчей за неделю }
+-- Вышедший из матча не получает ни матча в счётчик, ни первого матча дня.
+function Schema.recordMatch(data, result, mode, unixTime)
+	Schema.rollRewards(data, unixTime)
+	local s = data.stats
+	if result == "left" then
+		s.left += 1
+		return { firstOfDay = false, weekMatches = data.rewards.weekMatches }
+	end
+	s.matches += 1
+	if result == "win" then
+		s.wins += 1
+	elseif result == "lose" then
+		s.losses += 1
+	else
+		s.draws += 1
+	end
+	if mode == "pvp" then
+		s.pvpMatches += 1
+	else
+		s.botMatches += 1
+	end
+	local r = data.rewards
+	local firstOfDay = not r.firstMatchToday
+	r.firstMatchToday = true
+	r.weekMatches += 1
+	return { firstOfDay = firstOfDay, weekMatches = r.weekMatches }
+end
+
+-- Добавляет валюту с потолком. Возвращает новый остаток или nil, если валюта неизвестна или сумма плохая.
+function Schema.addCurrency(data, currency, amount)
+	local info = Schema.Currencies[currency]
+	if not info or type(amount) ~= "number" or amount ~= amount or amount < 0 or amount % 1 ~= 0 then
+		return nil
+	end
+	local now = math.min((data.currencies[currency] or 0) + amount, info.max)
+	data.currencies[currency] = now
+	return now
+end
+
+-- Тратит валюту, только если её хватает. Возвращает true, если списано.
+function Schema.spendCurrency(data, currency, amount)
+	if not Schema.Currencies[currency] or type(amount) ~= "number" or amount ~= amount or amount < 0 or amount % 1 ~= 0 then
+		return false
+	end
+	local have = data.currencies[currency] or 0
+	if have < amount then
+		return false
+	end
+	data.currencies[currency] = have - amount
+	return true
+end
+
+-- Открывает облик. Возвращает true, если он открыт впервые.
+function Schema.unlock(data, kind, id)
+	if not Schema.UnlockKinds[kind] or type(id) ~= "string" or id == "" or #id > 64 then
+		return false
+	end
+	local set = data.unlocks[kind]
+	if set[id] then
+		return false
+	end
+	set[id] = true
+	return true
+end
+
+function Schema.isUnlocked(data, kind, id)
+	local set = data.unlocks[kind]
+	return set ~= nil and set[id] == true
+end
+
+-- Покупка за Robux: была ли уже выдана
+function Schema.hasReceipt(data, purchaseId)
+	for _, id in ipairs(data.purchases.receipts) do
+		if id == purchaseId then
+			return true
+		end
+	end
+	return false
+end
+
+-- Запоминает выданную покупку, храня только последние MAX_RECEIPTS
+function Schema.addReceipt(data, purchaseId)
+	local list = data.purchases.receipts
+	table.insert(list, purchaseId)
+	while #list > Schema.MAX_RECEIPTS do
+		table.remove(list, 1)
+	end
+end
+
+-- Копия профиля для клиента: без служебного списка покупок
+function Schema.forClient(data)
+	local copy = Schema.deepCopy(data)
+	copy.purchases = nil
+	return copy
+end
+
+return Schema

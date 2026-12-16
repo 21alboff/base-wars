@@ -1,0 +1,139 @@
+-- Проверка сохранения прогресса без Studio: luau tests/profile.luau
+local Schema = require("../src/shared/ProfileSchema")
+local SessionStore = require("../src/server/Profiles/SessionStore")
+
+local failed = 0
+local function check(ok, text)
+	if not ok then
+		failed += 1
+		print("ОШИБКА: " .. text)
+	end
+end
+
+-- Новый профиль и перевод старого
+local d = Schema.defaults()
+check(d.version == Schema.VERSION and d.currencies.seals == 0 and d.trials.stickLevel == 1, "профиль по умолчанию")
+local old = { version = 1, currencies = { seals = 120 }, stats = { wins = 3 }, settings = { music = 0.1 }, future = { x = 1 } }
+local m = Schema.migrate(old)
+check(m.currencies.seals == 120 and m.currencies.marks == 0, "старые валюты сохранены, новые дописаны")
+check(m.stats.wins == 3 and m.stats.matches == 0, "старая статистика сохранена")
+check(m.settings.music == 0.1 and m.settings.sfx == Schema.Settings.sfx.default, "настройки дописаны")
+check(m.future and m.future.x == 1, "неизвестные поля от новой версии не стираются")
+check(type(m.unlocks.unitSkins) == "table" and type(m.base.residents) == "table", "облики и база дописаны")
+local broken = Schema.migrate({ currencies = "мусор" })
+check(type(broken.currencies) == "table" and broken.currencies.seals == 0, "испорченное поле заменено")
+check(Schema.migrate(nil).version == Schema.VERSION, "пустые данные дают новый профиль")
+
+-- Валюты
+check(Schema.addCurrency(d, "seals", 50) == 50, "начислить печати")
+check(Schema.addCurrency(d, "seals", -5) == nil and Schema.addCurrency(d, "seals", 1.5) == nil, "плохие суммы отклоняются")
+check(Schema.addCurrency(d, "gems", 5) == nil, "неизвестная валюта отклоняется")
+check(not Schema.spendCurrency(d, "seals", 51) and d.currencies.seals == 50, "не хватает: ничего не списано")
+check(Schema.spendCurrency(d, "seals", 30) and d.currencies.seals == 20, "списание")
+Schema.addCurrency(d, "seals", 1e9)
+check(d.currencies.seals == Schema.Currencies.seals.max, "потолок валюты")
+
+-- Облики
+check(Schema.unlock(d, "banners", "lion"), "облик открыт")
+check(not Schema.unlock(d, "banners", "lion"), "повторно не открывается")
+check(not Schema.unlock(d, "weapons", "x"), "неизвестный вид обликов")
+check(Schema.isUnlocked(d, "banners", "lion") and not Schema.isUnlocked(d, "banners", "wolf"), "проверка облика")
+
+-- Настройки от клиента
+check(Schema.cleanSetting("music", 5) == 1 and Schema.cleanSetting("music", -1) == 0, "громкость в пределах")
+check(Schema.cleanSetting("music", "громко") == nil and Schema.cleanSetting("music", 0 / 0) == nil, "плохие значения")
+check(Schema.cleanSetting("lowGraphics", true) == true and Schema.cleanSetting("lowGraphics", 1) == nil, "флажки")
+check(Schema.cleanSetting("admin", true) == nil, "неизвестная настройка")
+
+-- Матчи, день и неделя. 2026-12-14 (понедельник) 10:00 UTC
+local MON = 1797242400
+check(Schema.weekNumber(MON) == Schema.weekNumber(MON + 6 * 86400) and Schema.weekNumber(MON) + 1 == Schema.weekNumber(MON + 7 * 86400), "неделя с понедельника")
+check(Schema.weekNumber(MON - 11 * 3600) == Schema.weekNumber(MON) - 1, "воскресенье ещё прошлая неделя")
+local p = Schema.defaults()
+local r = Schema.recordMatch(p, "win", "bot", MON)
+check(r.firstOfDay and r.weekMatches == 1 and p.stats.wins == 1 and p.stats.botMatches == 1, "первый матч дня")
+r = Schema.recordMatch(p, "lose", "pvp", MON + 60)
+check(not r.firstOfDay and r.weekMatches == 2 and p.stats.pvpMatches == 1, "второй матч дня")
+r = Schema.recordMatch(p, "left", "pvp", MON + 120)
+check(r.weekMatches == 2 and p.stats.left == 1 and p.stats.matches == 2, "выход из матча не считается")
+r = Schema.recordMatch(p, "draw", "bot", MON + 86400)
+check(r.firstOfDay and r.weekMatches == 3, "новый день: снова первый матч")
+p.rewards.weekClaimed["3"] = true
+r = Schema.recordMatch(p, "win", "bot", MON + 7 * 86400)
+check(r.weekMatches == 1 and next(p.rewards.weekClaimed) == nil, "новая неделя сбрасывает счётчик")
+
+-- Покупки
+local q = Schema.defaults()
+Schema.addReceipt(q, "A")
+check(Schema.hasReceipt(q, "A") and not Schema.hasReceipt(q, "B"), "покупка запомнена")
+for i = 1, Schema.MAX_RECEIPTS + 5 do
+	Schema.addReceipt(q, "r" .. i)
+end
+check(#q.purchases.receipts == Schema.MAX_RECEIPTS and not Schema.hasReceipt(q, "A"), "хранятся только последние покупки")
+check(Schema.forClient(q).purchases == nil and q.purchases ~= nil, "клиенту без списка покупок")
+
+-- Замок сессии
+local clock = 1000
+local mem = SessionStore.memoryStore()
+local function server(job)
+	return SessionStore.new({
+		store = mem,
+		jobId = job,
+		now = function()
+			return clock
+		end,
+		wait = function(s)
+			clock += s
+		end,
+	})
+end
+local A, B = server("A"), server("B")
+
+local st, data, sa = A:load("p_1")
+check(st == "ok" and data == nil and sa, "новый игрок загружен")
+local prof = Schema.migrate(data)
+Schema.addCurrency(prof, "seals", 10)
+check(A:save("p_1", sa, prof, false) == "ok", "автосохранение")
+
+-- Второй сервер ждёт, пока первый держит профиль, и через несколько попыток забирает его
+local start = clock
+local st2, data2, sb = B:load("p_1")
+check(st2 == "ok" and data2.currencies.seals == 10, "второй сервер получил данные первого")
+check(clock - start >= (B.loadAttempts - 1) * B.lockWait, "второй сервер сначала ждал")
+check(A:save("p_1", sa, prof, false) == "lost", "первый сервер после этого не пишет")
+check(B:save("p_1", sb, data2, true) == "ok", "второй отпускает профиль")
+
+-- Обычный переход: первый отпустил, второй загрузил сразу
+local s3, d3, sc = A:load("p_1")
+start = clock
+check(s3 == "ok" and clock == start and d3.currencies.seals == 10, "свободный профиль грузится без ожидания")
+Schema.addCurrency(d3, "seals", 5)
+check(A:save("p_1", sc, d3, true) == "ok", "выход игрока")
+local _, d4 = B:load("p_1")
+check(d4.currencies.seals == 15, "на другом сервере видны изменения")
+
+-- Брошенная метка (сервер упал) забирается сразу
+local C = server("C")
+local _, _, sd = C:load("p_2")
+clock += C.lockStale + 1
+start = clock
+local s5 = A:load("p_2")
+check(s5 == "ok" and clock == start, "брошенная метка забирается без ожидания")
+check(C:save("p_2", sd, {}, false) == "lost", "упавший сервер не перезапишет")
+
+-- Сбои хранилища: повтор, а если не помогло — ошибка, а не пустой профиль
+mem.failNext = 2
+local s6 = B:load("p_3")
+check(s6 == "ok", "два сбоя подряд переживаем повтором")
+mem.failNext = 100
+local s7 = B:load("p_4")
+check(s7 == "error", "хранилище лежит: загрузка не удалась, пустой профиль не пишется")
+check(mem.data.p_4 == nil, "ничего не записано")
+mem.failNext = 0
+
+if failed == 0 then
+	print("сохранение прогресса работает")
+else
+	print("ошибок: " .. failed)
+	os.exit(1)
+end
