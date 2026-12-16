@@ -31,7 +31,6 @@ local camera = workspace.CurrentCamera
 -- Персонаж и плечо с мечом
 ------------------------------------------------------------------
 local character, humanoid, root = nil, nil, nil
-local shoulder, shoulderC0 = nil, nil
 local baseWalkSpeed = 16
 
 local function bindCharacter(c)
@@ -39,13 +38,6 @@ local function bindCharacter(c)
 	humanoid = c:WaitForChild("Humanoid")
 	root = c:WaitForChild("HumanoidRootPart")
 	baseWalkSpeed = humanoid.WalkSpeed
-	local upper = c:WaitForChild("RightUpperArm", 3)
-	shoulder = upper and upper:FindFirstChild("RightShoulder")
-	if not shoulder then
-		local torso = c:FindFirstChild("Torso")
-		shoulder = torso and torso:FindFirstChild("Right Shoulder")
-	end
-	shoulderC0 = shoulder and shoulder.C0
 end
 
 player.CharacterAdded:Connect(bindCharacter)
@@ -59,38 +51,102 @@ end
 
 ------------------------------------------------------------------
 -- Взмахи: поворот плеча. forward — насколько рука поднята вперёд (0 — опущена, 90 — вперёд, 180 — вверх),
--- yaw — поворот по горизонтали (плюс — влево, минус — вправо)
+-- yaw — поворот по горизонтали (плюс — влево, минус — вправо).
+--
+-- Плечо бывает двух видов. У старых аватаров это Motor6D: поворачиваем его C0.
+-- У новых аватаров Roblox через полсекунды после появления пересобирает тело и ставит суставы
+-- AnimationConstraint: у них C0 нет (только чтение), поэтому пишем поворот в Transform каждый кадр,
+-- поверх анимации ходьбы. Сам поворот твиним в CFrameValue, а к плечу его прикладывает RenderStepped.
+-- Плечо ищется заново, если старое удалено вместе с рукой.
 ------------------------------------------------------------------
+local shoulder, shoulderC0 = nil, nil
+local poseValue = Instance.new("CFrameValue") -- текущий поворот плеча относительно покоя
+local posing = false -- поворот не нулевой: пока он есть, плечо держим мы, а не анимация
 local poseTween = nil
 
-local function poseC0(forward, yaw)
-	local rot = CFrame.Angles(0, math.rad(yaw), 0) * CFrame.Angles(math.rad(forward), 0, 0)
-	return CFrame.new(shoulderC0.Position) * rot * (shoulderC0 - shoulderC0.Position)
+local function findShoulder()
+	if shoulder and character and shoulder:IsDescendantOf(character) then
+		return shoulder
+	end
+	shoulder, shoulderC0 = nil, nil
+	if not character then
+		return nil
+	end
+	local upper = character:FindFirstChild("RightUpperArm")
+	local s = upper and upper:FindFirstChild("RightShoulder")
+	if not s then
+		local torso = character:FindFirstChild("Torso")
+		s = torso and torso:FindFirstChild("Right Shoulder")
+	end
+	if s then
+		shoulder = s
+		if s:IsA("Motor6D") then
+			shoulderC0 = s.C0
+		end
+	end
+	return shoulder
+end
+
+local function poseCFrame(forward, yaw)
+	return CFrame.Angles(0, math.rad(yaw), 0) * CFrame.Angles(math.rad(forward), 0, 0)
+end
+
+local function applyPose()
+	local s = findShoulder()
+	if not s then
+		return
+	end
+	local rot = poseValue.Value
+	if s:IsA("Motor6D") then
+		s.C0 = CFrame.new(shoulderC0.Position) * rot * (shoulderC0 - shoulderC0.Position)
+	elseif posing then
+		-- AnimationConstraint: поворот поверх того, что поставила анимация
+		pcall(function()
+			s.Transform = rot
+		end)
+	end
+end
+
+local function tweenPose(target, duration, style)
+	if poseTween then
+		poseTween:Cancel()
+	end
+	posing = true
+	poseTween = TweenService:Create(poseValue, TweenInfo.new(duration, style or Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Value = target,
+	})
+	poseTween:Play()
+	return poseTween
 end
 
 local function pose(forward, yaw, duration, style)
-	if not shoulder or not shoulderC0 then
-		return
-	end
-	if poseTween then
-		poseTween:Cancel()
-	end
-	poseTween = TweenService:Create(shoulder, TweenInfo.new(duration, style or Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-		C0 = poseC0(forward, yaw),
-	})
-	poseTween:Play()
+	tweenPose(poseCFrame(forward, yaw), duration, style)
 end
 
 local function restPose(duration)
-	if not shoulder or not shoulderC0 then
-		return
+	local t = tweenPose(CFrame.new(), duration or 0.2)
+	t.Completed:Connect(function(state)
+		if state == Enum.PlaybackState.Completed then
+			posing = false
+			applyPose() -- Motor6D возвращается в покой
+		end
+	end)
+end
+
+RunService.RenderStepped:Connect(function()
+	if posing then
+		applyPose()
 	end
+end)
+
+player.CharacterAdded:Connect(function()
 	if poseTween then
 		poseTween:Cancel()
 	end
-	poseTween = TweenService:Create(shoulder, TweenInfo.new(duration or 0.2), { C0 = shoulderC0 })
-	poseTween:Play()
-end
+	poseValue.Value = CFrame.new()
+	posing = false
+	shoulder, shoulderC0 = nil, nil
+end)
 
 -- Замах и удар для каждого удара серии: { замах forward, yaw }, { конец удара forward, yaw }
 local SWINGS = {
