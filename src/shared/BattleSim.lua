@@ -374,6 +374,9 @@ function BattleSim.new(Config)
 		m.tick = (m.tick or 0) + 1
 		m.now = (m.now or 0) + dt
 		local n = #m.units
+		-- Удары юнитов за шаг копятся и применяются после хода всех: бой одновременный,
+		-- и тот, кто стоит раньше в списке, не успевает убить врага до его удара (иначе синие выигрывали зеркальные матчи)
+		local hits = {}
 		for k = 1, n do
 			local u = m.units[(m.tick % 2 == 0) and k or (n + 1 - k)]
 			if u.hp > 0 then
@@ -436,7 +439,8 @@ function BattleSim.new(Config)
 						if u.range > 6 and m.onShot then
 							m.onShot(u, t)
 						end
-						applyDamage(m, u, t)
+						table.insert(hits, u)
+						table.insert(hits, t)
 					end
 				elseif u.guard then
 					-- врагов рядом нет: защитник возвращается на своё место у ворот
@@ -450,6 +454,10 @@ function BattleSim.new(Config)
 					end
 				end
 			end
+		end
+
+		for i = 1, #hits, 2 do
+			applyDamage(m, hits[i], hits[i + 1])
 		end
 
 		-- Свои юниты не стоят друг в друге: мягко расталкиваем тех, кто сошёлся в одну точку
@@ -466,7 +474,9 @@ function BattleSim.new(Config)
 						if d < need then
 							if d < 0.01 then
 								-- точно в одной точке: разводим поперёк направления взгляда
-								dx, dz, d = -a.fz, a.fx, 1
+								-- (зеркально для красных, чтобы стороны были равны)
+								local f = fwd(a.side)
+								dx, dz, d = -a.fz * f, a.fx * f, 1
 							end
 							local s = math.min(push, (need - d) * 0.5) / d
 							a.x -= dx * s

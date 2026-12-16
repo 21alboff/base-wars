@@ -479,7 +479,8 @@ end
 
 local function spawnWaves(m)
 	m.waveIndex += 1
-	for side = 1, 2 do
+	-- кто выходит первым, меняется каждую волну: в зеркальном матче ни одна сторона не получает перевеса
+	for _, side in ipairs(m.waveIndex % 2 == 1 and { 1, 2 } or { 2, 1 }) do
 		local st = m.armies[side]
 		Army.deposit(st, Config.Army.waveIncome)
 		if not m.players[side] and not BotHero.has(side) then
