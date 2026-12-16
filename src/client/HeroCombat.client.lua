@@ -1,10 +1,11 @@
 -- LocalScript "HeroCombat" -> StarterPlayerScripts.Client
--- Управление героем и ощущение боя: взмахи меча, серия ударов, сильный удар, кувырок, блок,
--- отбрасывание от тычка, стоп-кадр, вспышки и цифры урона.
+-- Управление героем и ощущение боя: взмахи меча, серия ударов, сильный удар, спринт с выносливостью,
+-- отбрасывание от тычка, стоп-кадр, вспышки и цифры урона. Две способности класса — в SkillsUI.
 -- Взмах рисуется сразу у игрока, по кому попал, тоже находит клиент. Сервер (Server.Heroes) проверяет и считает урон.
 --
--- Компьютер: ЛКМ удар, удерживать ЛКМ — сильный удар, Shift или Q — кувырок, F (удерживать) — блок, Пробел — прыжок.
--- Телефон: кнопки «Удар» (удерживать — сильный), «Кувырок», «Блок».
+-- Компьютер: ЛКМ удар, удерживать ЛКМ — сильный удар, Shift (удерживать) — спринт, Пробел — прыжок.
+-- Телефон: кнопка «Удар» (удерживать — сильный). Спринт: дотянуть джойстик вверх за край.
+-- Стик чуть сдвинут — герой идёт медленно, у края бежит (это делает сам Roblox).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -157,17 +158,69 @@ local SWINGS = {
 }
 
 ------------------------------------------------------------------
--- Скорость: блок, зарядка, оглушение и стоп-кадр замедляют героя
+-- Скорость: спринт, зарядка, оглушение и стоп-кадр замедляют героя
 ------------------------------------------------------------------
-local blocking = false
 local depositing = false -- держит кнопку «В казну»: меч опущен
 local charging = false
 local chargeStart = 0
 local stunUntil = 0
 local hitStopUntil = 0
-local dodgeUntil = 0
-local lastDodge = -math.huge
-local runTime = 0
+local runTime = 0 -- сколько секунд подряд идёт спринт: для удара с разбега
+local SP = H.sprint
+local stamina = SP.stamina
+local lastSprintAt = -math.huge
+local sprintLocked = false -- выдохся: спринт вернётся, когда полоска наберётся на четверть
+local wantSprintKey = false
+local wantSprintTouch = false
+local sprinting = false
+
+local function maxStamina()
+	return SP.stamina * (player:GetAttribute("StaminaMult") or 1)
+end
+
+-- Полоска выносливости под героем: видна, пока не полная
+local staminaGui = Instance.new("ScreenGui")
+staminaGui.Name = "Stamina"
+staminaGui.ResetOnSpawn = false
+staminaGui.Parent = player:WaitForChild("PlayerGui")
+local staminaBack = Instance.new("Frame")
+staminaBack.Size = UDim2.fromOffset(120, 8)
+staminaBack.Position = UDim2.new(0.5, -60, 0.62, 0)
+staminaBack.BackgroundColor3 = Color3.fromRGB(20, 20, 25)
+staminaBack.BackgroundTransparency = 0.3
+staminaBack.BorderSizePixel = 0
+staminaBack.Visible = false
+staminaBack.Parent = staminaGui
+local staminaFill = Instance.new("Frame")
+staminaFill.Size = UDim2.fromScale(1, 1)
+staminaFill.BackgroundColor3 = Color3.fromRGB(255, 210, 90)
+staminaFill.BorderSizePixel = 0
+staminaFill.Parent = staminaBack
+
+-- Телефон: палец, который двигает джойстик (касание в левой нижней части экрана)
+local stickTouch, stickStart = nil, nil
+UserInputService.TouchStarted:Connect(function(input)
+	local view = camera.ViewportSize
+	local p = input.Position
+	if not stickTouch and p.X < view.X * 0.45 and p.Y > view.Y * 0.35 then
+		stickTouch, stickStart = input, Vector2.new(p.X, p.Y)
+	end
+end)
+UserInputService.TouchMoved:Connect(function(input)
+	if input ~= stickTouch then
+		return
+	end
+	local view = camera.ViewportSize
+	local radius = math.clamp(math.min(view.X, view.Y) * 0.12, 45, 90) -- примерно радиус джойстика Roblox
+	local d = Vector2.new(input.Position.X, input.Position.Y) - stickStart
+	wantSprintTouch = -d.Y > radius * SP.touchPull and -d.Y > math.abs(d.X)
+end)
+UserInputService.TouchEnded:Connect(function(input)
+	if input == stickTouch then
+		stickTouch, stickStart = nil, nil
+		wantSprintTouch = false
+	end
+end)
 
 RunService.RenderStepped:Connect(function(dt)
 	if not alive() then
@@ -175,25 +228,41 @@ RunService.RenderStepped:Connect(function(dt)
 	end
 	local now = os.clock()
 	local mult = 1
-	if blocking then
-		mult = math.min(mult, H.block.speedMult)
-	end
 	if charging then
 		mult = math.min(mult, H.heavy.chargeSpeed)
 	end
 	if now < stunUntil or now < hitStopUntil then
 		mult = 0
 	end
-	-- Сапоги следопыта из лавки гоблина: сервер пишет множитель скорости в атрибут игрока
-	humanoid.WalkSpeed = baseWalkSpeed * mult * (player:GetAttribute("SpeedMult") or 1)
-
-	-- Сколько герой уже бежит без остановки: для удара с разбега
-	local v = root.AssemblyLinearVelocity
-	if Vector3.new(v.X, 0, v.Z).Magnitude > baseWalkSpeed * 0.8 then
+	-- Спринт: пока зажат Shift (или джойстик дотянут вверх за край) и есть выносливость
+	local moving = humanoid.MoveDirection.Magnitude > 0.1
+	local full = maxStamina()
+	if stamina <= 0 then
+		sprintLocked = true
+	elseif sprintLocked and stamina >= full * 0.25 then
+		sprintLocked = false
+	end
+	sprinting = (wantSprintKey or wantSprintTouch) and moving and not sprintLocked and mult > 0 and not charging
+	if sprinting then
+		stamina = math.max(0, stamina - dt)
+		lastSprintAt = now
 		runTime += dt
 	else
 		runTime = 0
+		if now - lastSprintAt >= SP.regenDelay then
+			stamina = math.min(full, stamina + dt * full / SP.regenTime)
+		end
 	end
+	staminaBack.Visible = stamina < full - 0.01
+	staminaFill.Size = UDim2.fromScale(stamina / full, 1)
+	staminaFill.BackgroundColor3 = sprintLocked and Color3.fromRGB(200, 90, 70) or Color3.fromRGB(255, 210, 90)
+
+	-- Предметы и класс: сервер пишет множитель скорости в атрибут игрока; «Охота» и амулет ученика ускоряют на время
+	local haste = 1
+	if workspace:GetServerTimeNow() < (player:GetAttribute("HasteUntil") or 0) then
+		haste = player:GetAttribute("HasteMult") or 1
+	end
+	humanoid.WalkSpeed = baseWalkSpeed * mult * (player:GetAttribute("SpeedMult") or 1) * haste * (sprinting and SP.speed or 1)
 end)
 
 ------------------------------------------------------------------
@@ -265,7 +334,7 @@ end
 
 local function lightAttack()
 	local now = os.clock()
-	if not alive() or now < busyUntil or now < stunUntil or blocking or depositing then
+	if not alive() or now < busyUntil or now < stunUntil or depositing then
 		return
 	end
 	if now - lastAttack <= H.light.comboWindow then
@@ -274,7 +343,8 @@ local function lightAttack()
 		combo = 1
 	end
 	lastAttack = now
-	busyUntil = now + H.light.time
+	local lightTime = H.light.time * (player:GetAttribute("AttackSpeed") or 1) -- Ловкость бьёт серию быстрее
+	busyUntil = now + lightTime
 	local swing = SWINGS[combo]
 	softAim()
 	pose(swing[1][1], swing[1][2], H.light.hitDelay * 0.8)
@@ -286,8 +356,8 @@ local function lightAttack()
 		end
 		pose(swing[2][1], swing[2][2], 0.1, Enum.EasingStyle.Quart)
 		AttackEvent:FireServer("light", findTargets(), { falling = falling or isFalling(), sprint = sprint })
-		task.delay(H.light.time - H.light.hitDelay, function()
-			if os.clock() >= busyUntil and not charging and not blocking then
+		task.delay(math.max(0.05, lightTime - H.light.hitDelay), function()
+			if os.clock() >= busyUntil and not charging then
 				restPose(0.15)
 			end
 		end)
@@ -295,7 +365,7 @@ local function lightAttack()
 end
 
 local function startCharge()
-	if not alive() or blocking or depositing or os.clock() < stunUntil then
+	if not alive() or depositing or os.clock() < stunUntil then
 		return
 	end
 	charging = true
@@ -320,7 +390,7 @@ local function releaseCharge()
 	pose(10, 0, 0.12, Enum.EasingStyle.Quart)
 	AttackEvent:FireServer("heavy", findTargets(), { falling = isFalling(), sprint = runTime >= H.sprintAfter })
 	task.delay(H.heavy.time, function()
-		if not charging and not blocking then
+		if not charging then
 			restPose(0.2)
 		end
 	end)
@@ -345,7 +415,7 @@ local function attackReleased()
 end
 
 ------------------------------------------------------------------
--- Кувырок и блок
+-- Толчок своего героя (тычок врага)
 ------------------------------------------------------------------
 local function pushSelf(velocity, duration)
 	if not alive() then
@@ -366,47 +436,6 @@ local function pushSelf(velocity, duration)
 	Debris:AddItem(att, duration)
 end
 
-local function dodge()
-	local now = os.clock()
-	if not alive() or now - lastDodge < H.dodge.cooldown or now < stunUntil then
-		return
-	end
-	lastDodge = now
-	dodgeUntil = now + H.dodge.time
-	charging = false
-	blocking = false
-	depositing = false -- сервер тоже прекращает сдачу золота при кувырке
-	ActionEvent:FireServer("dodge")
-	local dir = humanoid.MoveDirection
-	if dir.Magnitude < 0.1 then
-		dir = root.CFrame.LookVector
-	end
-	dir = Vector3.new(dir.X, 0, dir.Z).Unit
-	pushSelf(dir * H.dodge.speed, H.dodge.time)
-	pose(60, 0, 0.1)
-	task.delay(H.dodge.time, function()
-		restPose(0.15)
-	end)
-end
-
-local function setBlock(on)
-	if on and (not alive() or os.clock() < stunUntil) then
-		return
-	end
-	if blocking == on then
-		return
-	end
-	blocking = on
-	if on then
-		charging = false
-		pressId += 1
-		pose(85, 35, 0.1, nil, 90) -- рука вперёд, клинок развёрнут влево поперёк груди
-	else
-		restPose(0.15)
-	end
-	ActionEvent:FireServer(on and "blockOn" or "blockOff")
-end
-
 -- «В казну»: пока кнопка зажата, золото из кармана уходит в армию. Сервер сам решает, с какой скоростью:
 -- у сундука казны быстро, на своей половине карты медленно, на чужой никак.
 local function setDeposit(on)
@@ -418,7 +447,6 @@ local function setDeposit(on)
 	end
 	depositing = on
 	if on then
-		setBlock(false)
 		charging = false
 		pressId += 1
 	end
@@ -426,6 +454,8 @@ local function setDeposit(on)
 end
 player.CharacterAdded:Connect(function()
 	depositing = false -- новая жизнь: кнопка «В казну» отпущена
+	stamina = maxStamina()
+	sprintLocked = false
 end)
 
 ------------------------------------------------------------------
@@ -437,10 +467,8 @@ UserInputService.InputBegan:Connect(function(input, processed)
 	end
 	if input.UserInputType == Enum.UserInputType.MouseButton1 then
 		attackPressed()
-	elseif input.KeyCode == Enum.KeyCode.LeftShift or input.KeyCode == Enum.KeyCode.Q then
-		dodge()
-	elseif input.KeyCode == Enum.KeyCode.F then
-		setBlock(true)
+	elseif input.KeyCode == Enum.KeyCode.LeftShift or input.KeyCode == Enum.KeyCode.RightShift then
+		wantSprintKey = true
 	elseif input.KeyCode == Enum.KeyCode.G then
 		setDeposit(true)
 	elseif input.KeyCode == Enum.KeyCode.H then
@@ -451,8 +479,8 @@ end)
 UserInputService.InputEnded:Connect(function(input)
 	if input.UserInputType == Enum.UserInputType.MouseButton1 then
 		attackReleased()
-	elseif input.KeyCode == Enum.KeyCode.F then
-		setBlock(false)
+	elseif input.KeyCode == Enum.KeyCode.LeftShift or input.KeyCode == Enum.KeyCode.RightShift then
+		wantSprintKey = false
 	elseif input.KeyCode == Enum.KeyCode.G then
 		setDeposit(false)
 	end
@@ -479,12 +507,10 @@ ContextActionService:BindAction("HeroAttack", touchAction(function(down)
 		attackReleased()
 	end
 end), true, Enum.KeyCode.ButtonR2)
-ContextActionService:BindAction("HeroDodge", touchAction(function(down)
-	if down then
-		dodge()
-	end
-end), true, Enum.KeyCode.ButtonB)
-ContextActionService:BindAction("HeroBlock", touchAction(setBlock), true, Enum.KeyCode.ButtonL2)
+-- Геймпад: спринт на левом стике (нажатие)
+ContextActionService:BindAction("HeroSprint", touchAction(function(down)
+	wantSprintKey = down
+end), false, Enum.KeyCode.ButtonL3)
 
 ContextActionService:BindAction("HeroDeposit", touchAction(setDeposit), true, Enum.KeyCode.ButtonY)
 
@@ -498,11 +524,8 @@ ContextActionService:SetTitle("HeroPotion", "Зелье")
 ContextActionService:SetPosition("HeroPotion", UDim2.new(1, -320, 1, -170))
 ContextActionService:SetTitle("HeroDeposit", "В казну")
 ContextActionService:SetPosition("HeroDeposit", UDim2.new(1, -320, 1, -110))
-ContextActionService:SetTitle("HeroDodge", "Кувырок")
-ContextActionService:SetTitle("HeroBlock", "Блок")
 ContextActionService:SetPosition("HeroAttack", UDim2.new(1, -170, 1, -150))
-ContextActionService:SetPosition("HeroDodge", UDim2.new(1, -230, 1, -90))
-ContextActionService:SetPosition("HeroBlock", UDim2.new(1, -250, 1, -170))
+
 
 ------------------------------------------------------------------
 -- Тычок по своему герою
@@ -514,12 +537,8 @@ KnockEvent.OnClientEvent:Connect(function(data)
 	local now = os.clock()
 	if data.stun and data.stun > 0 then
 		stunUntil = now + data.stun
-		blocking = false
 		charging = false
 		restPose(0.1)
-	end
-	if now < dodgeUntil then
-		return -- в кувырке не сбивает с траектории
 	end
 	pushSelf(data.velocity, data.duration or H.knock.duration)
 end)
@@ -527,7 +546,7 @@ end)
 ------------------------------------------------------------------
 -- Эффекты попаданий: вспышка цели, искры, цифра, звук; у бьющего — стоп-кадр и тряска
 ------------------------------------------------------------------
-local LABEL_TEXT = { push = "толчок", block = "блок", dodge = "уклон", slam = "БУМ!", stun = "оглушён" }
+local LABEL_TEXT = { push = "толчок", block = "блок", dodge = "уклон", slam = "БУМ!", stun = "оглушён", mark = "МЕТКА", poison = "яд" }
 local LABEL_COLOR = {
 	light = Color3.fromRGB(255, 255, 255),
 	heavy = Color3.fromRGB(255, 170, 60),
@@ -537,6 +556,9 @@ local LABEL_COLOR = {
 	dodge = Color3.fromRGB(180, 255, 180),
 	slam = Color3.fromRGB(255, 120, 90),
 	stun = Color3.fromRGB(255, 240, 140),
+	skill = Color3.fromRGB(150, 190, 255),
+	mark = Color3.fromRGB(255, 80, 80),
+	poison = Color3.fromRGB(140, 230, 90),
 }
 
 local function playSound(position)

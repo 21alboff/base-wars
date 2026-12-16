@@ -1,5 +1,6 @@
 -- LocalScript "ShopUI" -> StarterPlayer > StarterPlayerScripts
 -- Лавка гоблина у алтаря: E у прилавка открывает список товаров. Платят кусками реликвии с кэмпов.
+-- Гоблин показывает зелья и линейку предметов своего класса героя: от ранних к поздним.
 -- Что можно купить и почём, лежит в Config.Goblin; проверяет и списывает сервер (Server.Heroes).
 
 local Players = game:GetService("Players")
@@ -24,9 +25,22 @@ end
 
 local gui = make("ScreenGui", { Name = "ShopUI", ResetOnSpawn = false }, player:WaitForChild("PlayerGui"))
 local ROW = 46
+local function classOf()
+	local c = player:GetAttribute("HeroClass")
+	return Config.HeroClasses[c] and c or Config.HeroClasses.order[1]
+end
+local function visibleItems()
+	local list = {}
+	for _, item in ipairs(GC.items) do
+		if not item.class or item.class == classOf() then
+			table.insert(list, item)
+		end
+	end
+	return list
+end
 local panel = make("Frame", {
-	Size = UDim2.fromOffset(380, 70 + #GC.items * (ROW + 6)),
-	Position = UDim2.new(0.5, -190, 0.5, -170),
+	Size = UDim2.fromOffset(440, 70 + #visibleItems() * (ROW + 6)),
+	Position = UDim2.new(0.5, -220, 0.5, -230),
 	BackgroundColor3 = Color3.fromRGB(32, 26, 36),
 	BackgroundTransparency = 0.08,
 	Visible = false,
@@ -82,7 +96,7 @@ for i, item in ipairs(GC.items) do
 		TextSize = 15,
 		TextColor3 = Color3.new(1, 1, 1),
 		TextXAlignment = Enum.TextXAlignment.Left,
-		Text = item.name,
+		Text = item.phase and (item.name .. " · " .. item.phase) or item.name,
 	}, b)
 	make("TextLabel", {
 		BackgroundTransparency = 1,
@@ -114,15 +128,30 @@ local function owned(item)
 	if item.stack then
 		return (player:GetAttribute("Potions") or 0) >= item.stack
 	end
-	if item.id == "leather" and player:GetAttribute("Item_runic") then
-		return true
-	end
 	return player:GetAttribute("Item_" .. item.id) == true
 end
 
 local function refresh()
 	local shards = player:GetAttribute("Shards") or 0
-	shardsText.Text = string.format("У вас кусков реликвии: %d. Зелий: %d из 2.", shards, player:GetAttribute("Potions") or 0)
+	local carried = 0
+	for _, item in ipairs(GC.items) do
+		if not item.stack and player:GetAttribute("Item_" .. item.id) then
+			carried += 1
+		end
+	end
+	shardsText.Text = string.format("Кусков реликвии: %d. Зелий: %d из 2. Предметов: %d из %d.", shards,
+		player:GetAttribute("Potions") or 0, carried, GC.maxItems)
+	-- только зелья и предметы своего класса, по порядку от ранних к поздним
+	local y = 0
+	for _, r in ipairs(rows) do
+		local show = not r.item.class or r.item.class == classOf()
+		r.button.Visible = show
+		if show then
+			r.button.Position = UDim2.fromOffset(12, 60 + y * (ROW + 6))
+			y += 1
+		end
+	end
+	panel.Size = UDim2.fromOffset(440, 70 + y * (ROW + 6))
 	for _, r in ipairs(rows) do
 		local have = owned(r.item)
 		local afford = shards >= r.item.price
@@ -133,8 +162,11 @@ local function refresh()
 	end
 end
 
-for _, attr in ipairs({ "Shards", "Potions", "Item_whetstone", "Item_boots", "Item_leather", "Item_runic" }) do
-	player:GetAttributeChangedSignal(attr):Connect(refresh)
+player:GetAttributeChangedSignal("Shards"):Connect(refresh)
+player:GetAttributeChangedSignal("Potions"):Connect(refresh)
+player:GetAttributeChangedSignal("HeroClass"):Connect(refresh)
+for _, item in ipairs(GC.items) do
+	player:GetAttributeChangedSignal("Item_" .. item.id):Connect(refresh)
 end
 
 local openSide = nil

@@ -1,0 +1,88 @@
+-- ModuleScript "HeroLevels" -> ReplicatedStorage.Shared
+-- Уровень героя, меч и навыки класса по уровню. Чистые функции, их проверяет tests/herolevels.luau.
+
+local HeroLevels = {}
+
+function HeroLevels.new(Config)
+	local L = Config.HeroLevels
+	local HC = Config.HeroClasses
+	local M = {}
+
+	-- Уровень по опыту, 1..10
+	function M.levelFor(xp)
+		local lv = 1
+		for i, need in ipairs(L.xp) do
+			if xp >= need then
+				lv = i + 1
+			end
+		end
+		return lv
+	end
+
+	-- Сколько опыта нужно до следующего уровня: { сейчас, порог } или nil на потолке
+	function M.progress(xp)
+		local lv = M.levelFor(xp)
+		local need = L.xp[lv]
+		if not need then
+			return nil
+		end
+		local from = L.xp[lv - 1] or 0
+		return xp - from, need - from
+	end
+
+	function M.maxHp(level, class)
+		local hp = Config.Hero.hp + L.hpPerLevel * (level - 1)
+		local c = class and HC[class]
+		if c and c.hpMult then
+			hp *= c.hpMult
+		end
+		return math.floor(hp + 0.5)
+	end
+
+	function M.swordDamage(level)
+		return Config.Hero.swordDamage + L.damagePerLevel * (level - 1)
+	end
+
+	-- Меч по уровню: запись из Config.HeroLevels.swords и её номер
+	function M.sword(level)
+		local best, idx = L.swords[1], 1
+		for i, s in ipairs(L.swords) do
+			if level >= s.level then
+				best, idx = s, i
+			end
+		end
+		return best, idx
+	end
+
+	-- Ранг навыка slot ("Q","W","E","R") на уровне героя: 0 — ещё закрыт
+	function M.rank(slot, level)
+		local r = 0
+		for _, at in ipairs(HC.ranks[slot]) do
+			if level >= at then
+				r += 1
+			end
+		end
+		return r
+	end
+
+	-- Настройки навыка класса: вариант A/B. У R варианта нет (всегда A).
+	function M.skill(class, slot, variant)
+		local c = HC[class]
+		if not c or not c[slot] then
+			return nil
+		end
+		return c[slot][variant or "A"] or c[slot].A
+	end
+
+	-- Значение, которое зависит от ранга: таблица по рангам или одно число
+	function M.byRank(value, rank)
+		if type(value) == "table" then
+			return value[math.clamp(rank, 1, #value)]
+		end
+		return value
+	end
+
+	return M
+end
+
+return HeroLevels

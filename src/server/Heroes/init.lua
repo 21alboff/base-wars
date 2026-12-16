@@ -1,5 +1,5 @@
 -- ModuleScript "Heroes" -> ServerScriptService.Server
--- Герой игрока: меч, здоровье, удары и тычки, кувырок и блок, смерть и возрождение у алтаря.
+-- Герой игрока: меч, здоровье, удары и тычки, спринт, смерть и возрождение у алтаря.
 -- Клиент (HeroCombat.client.lua) рисует взмах сразу и сам находит, по кому попал.
 -- Сервер проверяет темп ударов, дистанцию и направление, считает урон и решает, кого куда отбросить.
 -- Числа лежат в Config.Hero, правила — в Shared.HeroCombat.
@@ -11,9 +11,12 @@ local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Combat = require(Shared:WaitForChild("HeroCombat")).new(Config)
+local Levels = require(Shared:WaitForChild("HeroLevels")).new(Config)
+local Upgrades = require(Shared:WaitForChild("HeroUpgrades")).new(Config)
 local Geo = require(Shared:WaitForChild("MapGeo")).new(Config)
 local Rewards = require(Shared:WaitForChild("Rewards"))
 local Creeps = require(script.Creeps)
+local Skills = require(script.Skills)
 
 local H = Config.Hero
 local AC = Config.Army
@@ -43,6 +46,8 @@ local ActionEvent = makeRemote("Action") -- клиент -> сервер: "charg
 local HitEvent = makeRemote("Hit") -- сервер -> все: попадание для эффектов
 local KnockEvent = makeRemote("Knock") -- сервер -> жертва: { velocity, duration, stun }
 local ShopEvent = makeRemote("Shop") -- клиент -> сервер: id товара в лавке гоблина
+local SkillEvent = makeRemote("Skill") -- клиент -> сервер: ("use", слот, точка прицела) / ("pick", слот, "A"|"B")
+local ClassEvent = makeRemote("ChooseClass") -- клиент -> сервер: класс героя перед матчем
 
 ------------------------------------------------------------------
 -- Состояние героев
@@ -371,18 +376,59 @@ function Heroes.buildGoblin(side)
 	return model, head
 end
 
--- Снаряжение: что куплено, хранится атрибутами игрока Item_<id>; производные множители видит клиент
-local function applyItems(player)
-	local armor = 0
-	if player:GetAttribute("Item_runic") then
-		armor = GC.runic
-	elseif player:GetAttribute("Item_leather") then
-		armor = GC.leather
-	end
-	player:SetAttribute("Armor", armor > 0 and armor or nil)
-	player:SetAttribute("SwordMult", player:GetAttribute("Item_whetstone") and (1 + GC.whetstone) or nil)
-	player:SetAttribute("SpeedMult", player:GetAttribute("Item_boots") and (1 + GC.boots) or nil)
+-- Все прибавки героя вместе: класс, предметы из лавки гоблина (атрибуты Item_<id>), карточки усилений.
+-- Итог уходит атрибутами игрока, их читают клиент (скорость, спринт, серия) и сервер (урон, броня, здоровье).
+local function heroMaxHp(player)
+	return Levels.maxHp(player:GetAttribute("HeroLevel") or 1, player:GetAttribute("HeroClass")) + (player:GetAttribute("BonusHp") or 0)
 end
+
+-- Поднять максимум здоровья, сохранив, сколько не хватает до полного
+local function refreshMaxHp(player)
+	local hum = aliveHumanoid(player.Character)
+	if hum then
+		local maxHp = heroMaxHp(player)
+		hum.Health = math.clamp(hum.Health + (maxHp - hum.MaxHealth), 1, maxHp)
+		hum.MaxHealth = maxHp
+	end
+end
+
+local function applyItems(player)
+	local cls = Config.HeroClasses[player:GetAttribute("HeroClass") or ""]
+	local armor, sword, skill, speed, attack, cd, stamina, hp = 0, 0, 0, 0, 1, 0, 0, 0
+	for _, it in ipairs(GC.items) do
+		if not it.stack and player:GetAttribute("Item_" .. it.id) then
+			armor += it.armor or 0
+			sword += it.sword or 0
+			skill += it.skill or 0
+			speed += it.speed or 0
+			attack *= it.attackSpeed or 1
+			cd += it.cd or 0
+			stamina += it.stamina or 0
+			hp += it.hp or 0
+		end
+	end
+	local up = Upgrades.totals(Upgrades.split(player:GetAttribute("Upgrades")))
+	sword += up.sword
+	stamina += up.stamina
+	hp += up.hp
+	if cls and cls == Config.HeroClasses.rogue and player:GetAttribute("Skill_E") == "C" then
+		stamina += cls.E.C.stamina -- Лёгкие ноги
+	end
+	if cls and cls.attackSpeed then
+		attack *= cls.attackSpeed -- Ловкость: серия быстрее
+	end
+	local speedMult = (1 + speed) * (cls and cls.speedMult or 1)
+	player:SetAttribute("Armor", armor > 0 and math.min(armor, 0.6) or nil)
+	player:SetAttribute("SwordMult", sword > 0 and 1 + sword or nil)
+	player:SetAttribute("SkillPower", skill > 0 and 1 + skill or nil)
+	player:SetAttribute("SpeedMult", speedMult ~= 1 and speedMult or nil)
+	player:SetAttribute("AttackSpeed", attack ~= 1 and attack or nil)
+	player:SetAttribute("CdMult", cd > 0 and math.max(0.5, 1 - cd) or nil)
+	player:SetAttribute("StaminaMult", stamina > 0 and 1 + stamina or nil)
+	player:SetAttribute("BonusHp", hp > 0 and hp or nil)
+	refreshMaxHp(player)
+end
+Heroes.applyStats = applyItems
 
 local function shopItem(id)
 	for _, it in ipairs(GC.items) do
@@ -412,6 +458,18 @@ function Heroes.buy(player, id)
 	if shards < item.price then
 		return "не хватает кусков реликвии"
 	end
+	if item.class and item.class ~= (player:GetAttribute("HeroClass") or Config.HeroClasses.order[1]) then
+		return "это предмет другого класса"
+	end
+	local carried = 0
+	for _, it in ipairs(GC.items) do
+		if not it.stack and player:GetAttribute("Item_" .. it.id) then
+			carried += 1
+		end
+	end
+	if not item.stack and carried >= GC.maxItems and not player:GetAttribute("Item_" .. id) then
+		return "больше " .. GC.maxItems .. " предметов не унести"
+	end
 	if item.stack then
 		local n = player:GetAttribute("Potions") or 0
 		if n >= item.stack then
@@ -419,13 +477,10 @@ function Heroes.buy(player, id)
 		end
 		player:SetAttribute("Potions", n + 1)
 	else
-		if player:GetAttribute("Item_" .. id) or (id == "leather" and player:GetAttribute("Item_runic")) then
+		if player:GetAttribute("Item_" .. id) then
 			return "уже куплено"
 		end
 		player:SetAttribute("Item_" .. id, true)
-		if item.replaces then
-			player:SetAttribute("Item_" .. item.replaces, nil)
-		end
 		applyItems(player)
 	end
 	player:SetAttribute("Shards", shards - item.price)
@@ -460,6 +515,106 @@ function Heroes.drinkPotion(player)
 	hum.Health = math.min(hum.MaxHealth, hum.Health + hum.MaxHealth * GC.potionHeal)
 	HitEvent:FireClient(player, { position = root.Position + Vector3.new(0, 3, 0), note = "+" .. math.floor(GC.potionHeal * 100) .. "% здоровья" })
 end
+
+------------------------------------------------------------------
+-- Уровень героя, меч и класс
+------------------------------------------------------------------
+-- Удар меча героя сейчас: уровень, точильный камень
+function Heroes.swordHit(player)
+	return Levels.swordDamage(player:GetAttribute("HeroLevel") or 1) * (player:GetAttribute("SwordMult") or 1)
+end
+
+function Heroes.heal(player, amount)
+	local character = player.Character
+	local hum = aliveHumanoid(character)
+	if hum and amount > 0 then
+		hum.Health = math.min(hum.MaxHealth, hum.Health + amount)
+	end
+end
+
+-- Цвет клинка по мечу
+local function paintSword(player)
+	local character = player.Character
+	local sword = character and character:FindFirstChild("HeroSword")
+	local blade = sword and sword:FindFirstChild("Blade")
+	if blade then
+		local s = Levels.sword(player:GetAttribute("HeroLevel") or 1)
+		blade.Color = Color3.fromRGB(s.color[1], s.color[2], s.color[3])
+		blade.Material = s.level >= 7 and Enum.Material.Neon or Enum.Material.Metal
+	end
+end
+
+-- Опыт: при новом уровне растут здоровье и урон, на 4, 7 и 10 уровне новый меч
+function Heroes.addXp(player, amount)
+	local xp = (player:GetAttribute("XP") or 0) + amount
+	player:SetAttribute("XP", xp)
+	local old = player:GetAttribute("HeroLevel") or 1
+	local new = Levels.levelFor(xp)
+	if new <= old then
+		return
+	end
+	player:SetAttribute("HeroLevel", new)
+	local character = player.Character
+	local hum = aliveHumanoid(character)
+	local root = character and rootOf(character)
+	if hum then
+		refreshMaxHp(player)
+	end
+	paintSword(player)
+	Skills.offerCards(player) -- новый уровень: карточка усиления или новая способность
+	if root then
+		local text = "Уровень " .. new .. "!"
+		local oldSword, newSword = Levels.sword(old), Levels.sword(new)
+		if oldSword ~= newSword then
+			text ..= " " .. newSword.name
+		end
+		HitEvent:FireClient(player, { position = root.Position + Vector3.new(0, 5, 0), note = text })
+	end
+end
+
+-- Класс: бонусы Ловкости и Силы входят в общие прибавки героя
+local function applyClass(player)
+	applyItems(player)
+end
+
+ClassEvent.OnServerEvent:Connect(function(player, class)
+	if type(class) ~= "string" or not Config.HeroClasses[class] or class == "order" or class == "unlock"
+		or class == "ranks" or class == "keys" then
+		return
+	end
+	if player:GetAttribute("MatchSide") then
+		return -- класс меняется только между матчами
+	end
+	player:SetAttribute("HeroClass", class)
+	Skills.reset(player)
+	for _, it in ipairs(GC.items) do
+		player:SetAttribute("Item_" .. it.id, nil) -- предметы прошлого класса не подходят
+	end
+	applyItems(player)
+	local hum = aliveHumanoid(player.Character)
+	if hum then
+		hum.Health = hum.MaxHealth
+	end
+end)
+
+local lastSkillAt = {}
+SkillEvent.OnServerEvent:Connect(function(player, action, slot, arg)
+	local now = os.clock()
+	if now - (lastSkillAt[player] or 0) < 0.15 then
+		return
+	end
+	lastSkillAt[player] = now
+	if action == "use" then
+		Skills.use(player, slot, arg)
+	elseif action == "pick" then
+		Skills.pick(player, slot, arg)
+		applyItems(player) -- пассивка могла дать прибавку
+	elseif action == "card" then
+		if Skills.pickCard(player, slot) then
+			applyItems(player)
+		end
+	end
+end)
 
 -- Карман героя: золото с кэмпов, ещё не сданное в казну. Хранится атрибутом игрока, его видит интерфейс.
 function Heroes.pocket(player)
@@ -506,7 +661,7 @@ function Heroes.damageHero(victim, amount, source, fromPos, opts)
 	end
 	local st = stateOf(victim)
 	local now = os.clock()
-	if st.invulnUntil > now then
+	if st.invulnUntil > now or Skills.invulnerable(victim) then
 		broadcastHit(opts.attackerPlayer, character, root.Position, 0, "dodge")
 		return "dodged"
 	end
@@ -524,7 +679,11 @@ function Heroes.damageHero(victim, amount, source, fromPos, opts)
 		st.blocking = false
 		st.stunUntil = now + stun
 	end
+	damage = Skills.absorb(victim, damage) -- щит мага
 	if damage > 0 then
+		if damage >= hum.Health and Skills.preventDeath(victim) then
+			damage = math.max(0, hum.Health - 1) -- Неупокоенный: смертельный удар оставляет живым
+		end
 		hum:TakeDamage(damage)
 	end
 
@@ -533,6 +692,15 @@ function Heroes.damageHero(victim, amount, source, fromPos, opts)
 
 	if now >= st.knockImmuneUntil then
 		local side, up = Combat.knockSpeed(opts.knock or "weak", opts.sprint, 0, held)
+		local cls = Config.HeroClasses[victim:GetAttribute("HeroClass") or ""]
+		if cls and cls.knockMult then
+			side *= cls.knockMult -- Повелитель мёртвых тяжёлый
+			up *= cls.knockMult
+			if cls.E.C.knockMult and victim:GetAttribute("Skill_E") == "C" then
+				side *= cls.E.C.knockMult -- Тяжёлая поступь
+				up *= cls.E.C.knockMult
+			end
+		end
 		local dir = unitOr(flat(root.Position - fromPos), flat(-look).Magnitude > 0 and flat(-look).Unit or Vector3.xAxis)
 		KnockEvent:FireClient(victim, {
 			velocity = dir * side + Vector3.new(0, up, 0),
@@ -577,7 +745,7 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 	-- Темп: обычный удар не чаще длины взмаха, сильный только после зарядки
 	local combo
 	if kind == "light" then
-		if now - st.lastAttack < H.light.time * H.latencySlack then
+		if now - st.lastAttack < H.light.time * (player:GetAttribute("AttackSpeed") or 1) * H.latencySlack then
 			return
 		end
 		combo = Combat.nextCombo(st.combo, now - st.lastAttack)
@@ -597,7 +765,24 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 	local falling = flags.falling == true and hum.FloorMaterial == Enum.Material.Air
 	local horizontalSpeed = flat(root.AssemblyLinearVelocity).Magnitude
 	local sprint = flags.sprint == true and horizontalSpeed > hum.WalkSpeed * 0.6
-	local damage, crit = Combat.damage(H.swordDamage * (player:GetAttribute("SwordMult") or 1), kind, combo, falling)
+	local damage, crit = Combat.damage(Heroes.swordHit(player), kind, combo, falling)
+	local sword = Levels.sword(player:GetAttribute("HeroLevel") or 1)
+	-- Предметы: удар после спринта сильнее (Плащ ветра), сильный удар толкает дальше (Тяжёлый наруч)
+	local knockMult = 1
+	for _, it in ipairs(GC.items) do
+		if player:GetAttribute("Item_" .. it.id) then
+			if it.sprintHit and sprint and not st.sprintHitUsed then
+				damage *= it.sprintHit.mult
+				st.sprintHitUsed = true
+			end
+			if it.heavyKnock and kind == "heavy" then
+				knockMult *= it.heavyKnock
+			end
+		end
+	end
+	if not sprint then
+		st.sprintHitUsed = nil
+	end
 	local knock = Combat.knockKind(kind, combo)
 	local look = flat(root.CFrame.LookVector)
 	look = unitOr(look, Vector3.xAxis)
@@ -615,9 +800,14 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 				if inReach and ahead then
 					local dir = unitOr(offset, look)
 					if Creeps.isCreep(target) then
-						local dealt = Creeps.damage(target, damage, player, dir, knock, sprint)
-						if dealt then
-							broadcastHit(player, target, troot.Position, damage, crit and "crit" or kind)
+						local amount = Skills.modifyOutgoing(player, target, damage, root.Position)
+						local dealt = Creeps.damage(target, amount, player, dir, knock, sprint, { knockMult = knockMult })
+						if dealt > 0 then
+							broadcastHit(player, target, troot.Position, math.floor(amount + 0.5), crit and "crit" or kind)
+							Skills.afterSwordHit(player, target, dealt)
+							if sword.lifesteal then
+								Heroes.heal(player, dealt * sword.lifesteal) -- рунный меч
+							end
 						end
 					else
 						local victim = Players:GetPlayerFromCharacter(target)
@@ -635,6 +825,41 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 			end
 		end
 	end
+
+	-- Особые свойства мечей: стальной рубит всех рядом третьим ударом, легендарный пускает волну сильным
+	local extra = nil
+	if sword.cleave and kind == "light" and combo == 3 then
+		extra = {}
+		for _, m in ipairs(Creeps.inRadius(root.Position, sword.cleave.radius)) do
+			local c = Creeps.get(m)
+			local d = flat(c.root.Position - root.Position)
+			if not seen[m] and (d.Magnitude < 2 or look:Dot(d.Unit) > -0.2) then
+				table.insert(extra, { m, sword.cleave.mult })
+			end
+		end
+	elseif sword.wave and kind == "heavy" then
+		extra = {}
+		for _, m in ipairs(Creeps.inRadius(root.Position + look * (sword.wave.length / 2), sword.wave.length / 2 + sword.wave.width)) do
+			local c = Creeps.get(m)
+			local d = flat(c.root.Position - root.Position)
+			local along = d:Dot(look)
+			if not seen[m] and along > 0 and along <= sword.wave.length + 1 and (d - look * along).Magnitude <= sword.wave.width then
+				table.insert(extra, { m, sword.wave.mult })
+			end
+		end
+	end
+	for _, e in ipairs(extra or {}) do
+		local m, mult = e[1], e[2]
+		local c = Creeps.get(m)
+		if c then
+			local amount = Skills.modifyOutgoing(player, m, damage * mult, root.Position)
+			local d = flat(c.root.Position - root.Position)
+			local dealt = Creeps.damage(m, amount, player, unitOr(d, look), "weak", false, { skill = true })
+			if dealt > 0 then
+				broadcastHit(player, m, c.root.Position, math.floor(amount + 0.5), "skill")
+			end
+		end
+	end
 end)
 
 ActionEvent.OnServerEvent:Connect(function(player, action)
@@ -642,20 +867,6 @@ ActionEvent.OnServerEvent:Connect(function(player, action)
 	local now = os.clock()
 	if action == "charge" then
 		st.chargeStart = now
-		st.blocking = false
-	elseif action == "dodge" then
-		if now - st.lastDodge >= H.dodge.cooldown * H.latencySlack and st.stunUntil <= now then
-			st.lastDodge = now
-			st.invulnUntil = now + H.dodge.invuln
-			st.blocking = false
-			st.chargeStart = nil
-		end
-	elseif action == "blockOn" then
-		if st.stunUntil <= now then
-			st.blocking = true
-			st.chargeStart = nil
-		end
-	elseif action == "blockOff" then
 		st.blocking = false
 	elseif action == "potion" then
 		Heroes.drinkPotion(player)
@@ -667,7 +878,7 @@ ActionEvent.OnServerEvent:Connect(function(player, action)
 		st.depositing = false
 		player:SetAttribute("Depositing", nil)
 	end
-	if action == "dodge" or action == "charge" or action == "blockOn" then
+	if action == "charge" then
 		st.depositing = false
 		player:SetAttribute("Depositing", nil)
 	end
@@ -695,8 +906,9 @@ local function onCharacter(player, character)
 	if not hum then
 		return
 	end
-	hum.MaxHealth = H.hp
-	hum.Health = H.hp
+	local maxHp = heroMaxHp(player)
+	hum.MaxHealth = maxHp
+	hum.Health = maxHp
 	giveSword(character)
 	-- Рука сменилась (пересборка тела аватара): переварить меч к новой руке
 	character.ChildAdded:Connect(function(child)
@@ -732,6 +944,10 @@ local function onCharacter(player, character)
 end
 
 local function onPlayer(player)
+	if not player:GetAttribute("HeroClass") then
+		player:SetAttribute("HeroClass", Config.HeroClasses.order[1]) -- пока не выбрал — маг
+	end
+	applyClass(player)
 	player.CharacterAdded:Connect(function(character)
 		onCharacter(player, character)
 	end)
@@ -746,6 +962,7 @@ for _, p in ipairs(Players:GetPlayers()) do
 end
 Players.PlayerRemoving:Connect(function(player)
 	lastBuyAt[player] = nil
+	lastSkillAt[player] = nil
 	state[player] = nil
 	pendingRespawn[player] = nil
 end)
@@ -847,6 +1064,10 @@ function Heroes.resetGold()
 		p:SetAttribute("Depositing", nil)
 		p:SetAttribute("Shards", 0)
 		p:SetAttribute("XP", 0)
+		p:SetAttribute("HeroLevel", 1)
+		Skills.reset(p)
+		p:SetAttribute("Upgrades", nil)
+		p:SetAttribute("Cards", nil)
 		p:SetAttribute("Potions", 0)
 		for _, it in ipairs(GC.items) do
 			p:SetAttribute("Item_" .. it.id, nil)
@@ -897,8 +1118,9 @@ local function onCampCleared(camp)
 	end
 end
 
--- Моб убит: его опыт поровну между всеми, кто его бил. Опыт копится в атрибуте XP (уровни героя — следующий этап).
-local function onCreepKilled(hurtBy, xp, position)
+-- Моб убит: его опыт поровну между всеми, кто его бил. Опыт поднимает уровень героя.
+local function onCreepKilled(hurtBy, xp, position, killer, model)
+	Skills.onCreepKilled(killer, model, position)
 	local list = {}
 	for p in pairs(hurtBy) do
 		if typeof(p) == "Instance" and p.Parent then
@@ -910,7 +1132,7 @@ local function onCreepKilled(hurtBy, xp, position)
 	end
 	local each = math.floor(xp / #list + 0.5)
 	for _, p in ipairs(list) do
-		p:SetAttribute("XP", (p:GetAttribute("XP") or 0) + each)
+		Heroes.addXp(p, each)
 		HitEvent:FireClient(p, { position = position + Vector3.new(0, 3, 0), xp = each })
 	end
 end
@@ -992,7 +1214,17 @@ Creeps.init({
 	broadcastHit = broadcastHit,
 	onCampCleared = onCampCleared,
 	onCreepKilled = onCreepKilled,
+	missChance = Skills.missChance,
 })
 Creeps.spawnTrainingCamps() -- кэмпы стоят и вне матча, чтобы было на ком тренироваться
+Skills.init({
+	broadcastHit = broadcastHit,
+	notify = function(player, position, text)
+		HitEvent:FireClient(player, { position = position, note = text })
+	end,
+	swordHit = Heroes.swordHit,
+	groundY = groundY,
+	heal = Heroes.heal,
+})
 
 return Heroes
