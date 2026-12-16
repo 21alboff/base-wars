@@ -817,14 +817,20 @@ function HDModels.loadAssets()
 		folder.Name = "HDModels"
 		folder.Parent = ServerStorage
 	end
-	local loaded = 0
-	for name, entry in pairs(list) do
-		local id = type(entry) == "table" and tonumber(entry.id) or tonumber(entry)
-		if id and id > 0 and not folder:FindFirstChild(name) then
-			local ok, container = pcall(InsertService.LoadAsset, InsertService, id)
-			if ok and container then
-				local kids = container:GetChildren()
-				local m = #kids == 1 and kids[1] or container
+	-- Модели грузятся параллельно; мир ждёт их не дольше HDLoadTimeout секунд (по умолчанию 20).
+	-- Что не успело, строится старым способом из деталей, а подъехавшие позже шаблоны пригодятся
+	-- юнитам, которые появляются уже во время матча.
+	local loaded, pending = 0, 0
+	local function loadOne(name, entry, id)
+		local ok, container = pcall(InsertService.LoadAsset, InsertService, id)
+		if ok and container then
+			local kids = container:GetChildren()
+			local m = #kids == 1 and kids[1] or container
+			-- шаблон без единой детали (пустой или битый ассет) в папку не кладём
+			if not (m:IsA("BasePart") or m:FindFirstChildWhichIsA("BasePart", true)) then
+				warn("HDModels: в ассете " .. tostring(id) .. " для " .. name .. " нет деталей")
+				container:Destroy()
+			elseif not folder:FindFirstChild(name) then
 				m.Name = name
 				if type(entry) == "table" then
 					if entry.yaw then
@@ -840,9 +846,27 @@ function HDModels.loadAssets()
 				end
 				loaded += 1
 			else
-				warn("HDModels: не удалось загрузить ассет " .. tostring(id) .. " для " .. name .. ": " .. tostring(container))
+				container:Destroy()
 			end
+		else
+			warn("HDModels: не удалось загрузить ассет " .. tostring(id) .. " для " .. name .. ": " .. tostring(container))
 		end
+		pending -= 1
+	end
+	for name, entry in pairs(list) do
+		local id = type(entry) == "table" and tonumber(entry.id) or tonumber(entry)
+		if id and id > 0 and not folder:FindFirstChild(name) then
+			pending += 1
+			task.spawn(loadOne, name, entry, id)
+		end
+	end
+	local timeout = tonumber(Config and Config.Graphics and Config.Graphics.HDLoadTimeout) or 20
+	local deadline = os.clock() + timeout
+	while pending > 0 and os.clock() < deadline do
+		task.wait(0.1)
+	end
+	if pending > 0 then
+		warn("HDModels: не дождались " .. pending .. " моделей за " .. timeout .. " с, они встанут старыми")
 	end
 	return loaded
 end
