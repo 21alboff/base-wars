@@ -11,6 +11,7 @@ local ProximityPromptService = game:GetService("ProximityPromptService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 local Races = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Races"))
+local SoundBank = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("SoundBank")) -- звук покупки
 local remotes = ReplicatedStorage:WaitForChild("BattleRemotes")
 local StateEvent = remotes:WaitForChild("State")
 local DraftEvent = remotes:WaitForChild("Draft")
@@ -241,6 +242,7 @@ local function refreshShop()
 					function()
 						if canBuy(r) then
 							table.insert(draft, { class = class, rank = r, lane = selectedLane })
+							SoundBank.ui("Buy")
 							sendPending()
 							refreshAll()
 						end

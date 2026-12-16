@@ -29,6 +29,8 @@ src/server/Visuals/         — вся графика
 src/client/DraftUI.client.lua      — интерфейс драфта и барьер крыши (StarterPlayerScripts.Client)
 src/client/Interiors.client.lua    — вход в HD-постройки: внутри прячет внешнюю модель и потолок
 src/client/GateDoors.client.lua    — свои ворота поднимаются перед своим игроком, чтобы выйти из замка и вернуться
+src/client/Audio.client.lua        — музыка (темы рас, драфт, бой), шаги отрядов, башни, ворота, залп, звуки интерфейса
+src/shared/SoundBank.lua           — номера и громкость всех звуков и музыки, кроме ударов и выстрелов (те в Config.Sounds)
 tests/sim.luau              — прогон сотен матчей без Studio
 tests/preview/              — рендер карты в картинки без Studio
 ```

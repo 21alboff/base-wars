@@ -1,0 +1,485 @@
+-- LocalScript "Audio" -> StarterPlayerScripts
+-- Музыка и звуки вокруг боя, номера и громкость — в Shared.SoundBank.
+--   * музыка: тема выбранной расы в лобби и в первый ход, дорожка драфта, дорожка боя; плавные переходы,
+--     при залпе Цитадели музыка приглушается
+--   * шаги отрядов: один источник на линию, слышны две ближайшие линии
+--   * выстрел башни (не чаще раза в секунду на место), цепь ворот, залп Цитадели
+--   * интерфейс: покупка юнита, «армия готова» после ответа сервера, отсчёт 3-2-1, победа или поражение
+-- Удары, стрелы, обвалы и гибель играет BattleFX по списку Config.Sounds. На правила боя этот скрипт не влияет.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local SoundService = game:GetService("SoundService")
+local TweenService = game:GetService("TweenService")
+local Debris = game:GetService("Debris")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Bank = require(Shared:WaitForChild("SoundBank"))
+if not Bank.Enabled then
+	return
+end
+
+local player = Players.LocalPlayer
+local rng = Random.new()
+
+local folder = Instance.new("Folder")
+folder.Name = "GameAudio"
+folder.Parent = SoundService
+
+local musicGroup = Instance.new("SoundGroup")
+musicGroup.Name = "Music"
+musicGroup.Volume = 1
+musicGroup.Parent = SoundService
+local sfxGroup = Instance.new("SoundGroup")
+sfxGroup.Name = "Effects"
+sfxGroup.Parent = SoundService
+
+------------------------------------------------------------------
+-- Загрузка: какой вариант звука есть (ассет или встроенный файл)
+------------------------------------------------------------------
+local resolved = {} -- [имя] = SoundId, который загрузился
+for name, entry in pairs(Bank.Sfx) do
+	local list = {}
+	local id = Bank.assetId(entry)
+	if id then
+		table.insert(list, id)
+	end
+	if entry.fallback then
+		table.insert(list, entry.fallback)
+	end
+	if #list > 0 then
+		resolved[name] = list[1] -- пока проверка идёт, пробуем основной
+		task.spawn(function()
+			local probes = {}
+			for i, sid in ipairs(list) do
+				local s = Instance.new("Sound")
+				s.SoundId = sid
+				s.Volume = 0
+				s.Parent = folder
+				probes[i] = s
+			end
+			local deadline = os.clock() + 10
+			local found = nil
+			while not found and os.clock() < deadline do
+				for i, s in ipairs(probes) do
+					if s.IsLoaded and s.TimeLength > 0 then
+						found = list[i]
+						break
+					end
+				end
+				if not found then
+					task.wait(0.25)
+				end
+			end
+			resolved[name] = found
+			if not found then
+				warn("[Audio] звук не загрузился: " .. name .. " (" .. list[1] .. ")")
+			end
+			for _, s in ipairs(probes) do
+				s:Destroy()
+			end
+		end)
+	end
+end
+
+local lastPlayed = {}
+
+-- Звук в точке мира (pos) или «в ушах» (pos = nil)
+local function play(name, pos, opts)
+	opts = opts or {}
+	local entry = Bank.Sfx[name]
+	local id = resolved[name]
+	if not entry or not id then
+		return nil
+	end
+	local now = os.clock()
+	local key = opts.key or name
+	local gap = opts.gap or entry.gap or 0.05
+	if lastPlayed[key] and now - lastPlayed[key] < gap then
+		return nil
+	end
+	lastPlayed[key] = now
+	local s = Instance.new("Sound")
+	s.SoundId = id
+	s.Volume = entry.volume * (opts.volume or 1)
+	s.PlaybackSpeed = (opts.pitch or 1) * (opts.steady and 1 or rng:NextNumber(0.95, 1.05))
+	s.SoundGroup = sfxGroup
+	local life = opts.life or 8
+	if pos then
+		local holder = Instance.new("Attachment")
+		holder.WorldPosition = pos
+		holder.Parent = workspace.Terrain
+		s.RollOffMode = Enum.RollOffMode.InverseTapered
+		s.RollOffMinDistance = opts.near or 20
+		s.RollOffMaxDistance = opts.far or 300
+		s.Parent = holder
+		Debris:AddItem(holder, life)
+	else
+		s.Parent = folder
+		Debris:AddItem(s, life)
+	end
+	s:Play()
+	return s
+end
+
+Bank.ui = function(name)
+	play(name, nil, { steady = true })
+end
+
+------------------------------------------------------------------
+-- Музыка
+------------------------------------------------------------------
+local tracks = {} -- [имя] = Sound
+local currentTrack = nil
+local duckUntil = 0
+local duckTween = nil
+
+local function trackSound(name)
+	if tracks[name] then
+		return tracks[name]
+	end
+	local entry = Bank.Music[name]
+	local id = Bank.assetId(entry)
+	if not id then
+		return nil
+	end
+	local s = Instance.new("Sound")
+	s.Name = "Music_" .. name
+	s.SoundId = id
+	s.Looped = true
+	s.Volume = 0
+	s.SoundGroup = musicGroup
+	s.Parent = folder
+	tracks[name] = s
+	return s
+end
+
+local function fadeTo(s, volume, time)
+	TweenService:Create(s, TweenInfo.new(time, Enum.EasingStyle.Sine), { Volume = volume }):Play()
+end
+
+local function setMusic(name)
+	if not Bank.MusicEnabled then
+		name = nil
+	end
+	if name == currentTrack then
+		return
+	end
+	local fade = Bank.MusicFade or 1.5
+	local old = currentTrack and tracks[currentTrack]
+	if old then
+		fadeTo(old, 0, fade)
+		local token = old
+		task.delay(fade + 0.1, function()
+			if currentTrack == nil or tracks[currentTrack] ~= token then
+				token:Pause()
+			end
+		end)
+	end
+	currentTrack = name
+	local s = name and trackSound(name)
+	if s then
+		if not s.IsPlaying then
+			if s.IsPaused and s.TimePosition > 0 then
+				s:Resume()
+			else
+				s:Play()
+			end
+		end
+		fadeTo(s, Bank.Music[name].volume, fade)
+	end
+end
+
+-- Залп Цитадели важнее музыки: на несколько секунд музыка тише
+local function duck()
+	duckUntil = os.clock() + (Bank.DuckTime or 3)
+	if duckTween then
+		duckTween:Cancel()
+	end
+	duckTween = TweenService:Create(musicGroup, TweenInfo.new(0.25), { Volume = Bank.DuckVolley or 0.3 })
+	duckTween:Play()
+	task.delay(Bank.DuckTime or 3, function()
+		if os.clock() >= duckUntil - 0.05 then
+			duckTween = TweenService:Create(musicGroup, TweenInfo.new(1.2), { Volume = 1 })
+			duckTween:Play()
+		end
+	end)
+end
+
+------------------------------------------------------------------
+-- Состояние матча: какая музыка, отсчёт, «готов», итог
+------------------------------------------------------------------
+local state = nil
+local timeLeft = 0
+local lastTick = nil
+local readyTurn = nil -- ход, в котором уже прозвучало «готов»
+local resultMatch = nil -- матч, в котором уже прозвучал итог
+local endedAt = nil
+
+local function lobbyRace()
+	local race = player:GetAttribute("Race")
+	if race and Bank.Music[race] then
+		return race
+	end
+	return "Kingdom"
+end
+
+local function pickMusic()
+	if not state or state.phase == "ended" or not state.turn then
+		if endedAt and os.clock() - endedAt < 6 then
+			return nil -- после итога несколько секунд тишины, чтобы победа или поражение прозвучали чисто
+		end
+		return lobbyRace()
+	end
+	if state.phase == "battle" then
+		return "Battle"
+	end
+	if state.turn == 1 and state.myRace and Bank.Music[state.myRace] then
+		return state.myRace -- первый ход: вход в свой замок под тему расы
+	end
+	return "Draft"
+end
+
+local remotes = ReplicatedStorage:WaitForChild("BattleRemotes")
+local StateEvent = remotes:WaitForChild("State")
+local FxEvent = remotes:WaitForChild("Fx")
+
+StateEvent.OnClientEvent:Connect(function(s)
+	if type(s) ~= "table" then
+		return
+	end
+	local prev = state
+	state = s
+	timeLeft = tonumber(s.timeLeft) or 0
+	if s.phase ~= "prep" or (prev and prev.turn ~= s.turn) then
+		lastTick = nil
+	end
+	-- «готов»: только когда сервер принял армию, один раз за ход
+	if s.phase == "prep" and s.ready and s.turn then
+		local key = tostring(s.matchId) .. ":" .. tostring(s.turn)
+		if readyTurn ~= key then
+			readyTurn = key
+			if prev and prev.turn == s.turn and not prev.ready then
+				play("Ready", nil, { steady = true })
+			end
+		end
+	end
+	-- итог: один раз за матч
+	if s.result and s.matchId and resultMatch ~= s.matchId then
+		resultMatch = s.matchId
+		endedAt = os.clock()
+		if s.result == "win" then
+			play("Victory", nil, { steady = true, life = 12 })
+		elseif s.result == "lose" then
+			play("Defeat", nil, { steady = true, life = 8 })
+		end
+	end
+	setMusic(pickMusic())
+end)
+
+player:GetAttributeChangedSignal("Race"):Connect(function()
+	setMusic(pickMusic())
+end)
+
+------------------------------------------------------------------
+-- События боя: башни, ворота, залп
+------------------------------------------------------------------
+local function cellKey(pos)
+	return string.format("%d:%d", math.floor(pos.X / 60), math.floor(pos.Z / 60))
+end
+
+FxEvent.OnClientEvent:Connect(function(list)
+	if type(list) ~= "table" then
+		return
+	end
+	for _, e in ipairs(list) do
+		if type(e) == "table" then
+			if e.k == "shot" and e.unit == nil and typeof(e.from) == "Vector3" then
+				-- выстрел башни: не больше одного акцента в секунду на одном месте и трёх в секунду всего
+				local key = "Tower" .. cellKey(e.from)
+				local now = os.clock()
+				if not lastPlayed[key] or now - lastPlayed[key] >= 1 then
+					local s = play("TowerShot", e.from, { gap = 0.33, life = 5 })
+					if s then
+						lastPlayed[key] = now
+					end
+				end
+			elseif e.k == "gate" and typeof(e.pos) == "Vector3" then
+				play("GateChain", e.pos, { gap = 0.5, far = 400, life = 6 })
+			elseif e.k == "stand" and typeof(e.pos) == "Vector3" then
+				duck()
+				play("Volley", e.pos, { gap = 1, near = 60, far = 900, life = 7, steady = true })
+			end
+		end
+	end
+end)
+
+------------------------------------------------------------------
+-- Шаги: на каждой линии один источник у отряда, который движется; слышно две ближайшие линии
+------------------------------------------------------------------
+local STEP_OF = { Spear = "StepSpear", Cavalry = "StepCavalry", Archer = "StepArcher", Siege = "StepSiege" }
+local HEAR = 160 -- дальше этого шаги не слышны
+local lastPos = {} -- [модель] = позиция на прошлой проверке
+local emitters = {} -- [линия] = { holder, loop = Sound, loopName, nextStep }
+
+local function emitter(lane)
+	local em = emitters[lane]
+	if not em then
+		local holder = Instance.new("Attachment")
+		holder.Name = "Steps" .. tostring(lane)
+		holder.Parent = workspace.Terrain
+		em = { holder = holder }
+		emitters[lane] = em
+	end
+	return em
+end
+
+local function stopLoop(em)
+	if em.loop then
+		local s = em.loop
+		em.loop, em.loopName = nil, nil
+		fadeTo(s, 0, 0.4)
+		Debris:AddItem(s, 0.5)
+	end
+end
+
+local function silenceAll()
+	for _, em in pairs(emitters) do
+		stopLoop(em)
+	end
+end
+
+local CHECK = 0.25
+local acc = 0
+RunService.Heartbeat:Connect(function(dt)
+	-- отсчёт последних трёх секунд драфта, пока армия не подтверждена
+	if state and state.phase == "prep" then
+		timeLeft = math.max(0, timeLeft - dt)
+		local sec = math.ceil(timeLeft)
+		if not state.ready and sec >= 1 and sec <= 3 and timeLeft > 0 and lastTick ~= sec then
+			lastTick = sec
+			play("Tick", nil, { steady = true, pitch = sec == 1 and 1.25 or 1 })
+		end
+	end
+
+	acc += dt
+	if acc < CHECK then
+		return
+	end
+	local step = acc
+	acc = 0
+
+	local arena = workspace:FindFirstChild("Arena")
+	local cam = workspace.CurrentCamera
+	if not arena or not cam or not state or state.phase ~= "battle" then
+		table.clear(lastPos)
+		silenceAll()
+		return
+	end
+	local camPos = cam.CFrame.Position
+	-- по линиям: сколько движется бойцов каждого класса и где они
+	local lanes = {}
+	local seen = {}
+	for _, model in ipairs(arena:GetChildren()) do
+		local root = model:IsA("Model") and model.PrimaryPart
+		local cls = root and model:GetAttribute("Cls")
+		if root and cls and STEP_OF[cls] then
+			seen[model] = true
+			local p = root.Position
+			local before = lastPos[model]
+			lastPos[model] = p
+			if before and (p - before).Magnitude / step > 2 then
+				local lane = model:GetAttribute("Lane") or 0
+				local L = lanes[lane]
+				if not L then
+					L = { count = {}, sum = Vector3.zero, n = 0 }
+					lanes[lane] = L
+				end
+				L.count[cls] = (L.count[cls] or 0) + 1
+				L.sum += p
+				L.n += 1
+			end
+		end
+	end
+	for model in pairs(lastPos) do
+		if not seen[model] then
+			lastPos[model] = nil
+		end
+	end
+	-- две ближайшие к камере линии, где кто-то идёт
+	local order = {}
+	for lane, L in pairs(lanes) do
+		L.center = L.sum / L.n
+		L.dist = (L.center - camPos).Magnitude
+		if L.dist < HEAR then
+			table.insert(order, lane)
+		end
+	end
+	table.sort(order, function(a, b)
+		return lanes[a].dist < lanes[b].dist
+	end)
+	local active = {}
+	for i = 1, math.min(2, #order) do
+		active[order[i]] = true
+	end
+	local now = os.clock()
+	for lane, em in pairs(emitters) do
+		if not active[lane] then
+			stopLoop(em)
+		end
+	end
+	for lane in pairs(active) do
+		local L = lanes[lane]
+		-- звучит класс, которого больше всего (при равенстве — более тяжёлый)
+		local best, bestN = nil, 0
+		for _, cls in ipairs({ "Siege", "Cavalry", "Spear", "Archer" }) do
+			if (L.count[cls] or 0) > bestN then
+				best, bestN = cls, L.count[cls]
+			end
+		end
+		local name = STEP_OF[best]
+		local entry = Bank.Sfx[name]
+		local id = resolved[name]
+		local em = emitter(lane)
+		em.holder.WorldPosition = L.center
+		if em.loopName ~= name then
+			stopLoop(em)
+		end
+		if id and entry then
+			if entry.loop then
+				if not em.loop then
+					local s = Instance.new("Sound")
+					s.SoundId = id
+					s.Looped = true
+					s.Volume = 0
+					s.SoundGroup = sfxGroup
+					s.RollOffMode = Enum.RollOffMode.InverseTapered
+					s.RollOffMinDistance = 20
+					s.RollOffMaxDistance = HEAR
+					s.PlaybackSpeed = rng:NextNumber(0.95, 1.05)
+					s.Parent = em.holder
+					s:Play()
+					fadeTo(s, entry.volume, 0.4)
+					em.loop, em.loopName = s, name
+				end
+			elseif not em.nextStep or now >= em.nextStep then
+				em.nextStep = now + (entry.every or 0.5) * rng:NextNumber(0.9, 1.1)
+				local s = Instance.new("Sound")
+				s.SoundId = id
+				s.Volume = entry.volume * math.min(1.5, 0.8 + bestN * 0.1)
+				s.PlaybackSpeed = rng:NextNumber(0.9, 1.1)
+				s.SoundGroup = sfxGroup
+				s.RollOffMode = Enum.RollOffMode.InverseTapered
+				s.RollOffMinDistance = 20
+				s.RollOffMaxDistance = HEAR
+				s.Parent = em.holder
+				s:Play()
+				Debris:AddItem(s, 2)
+			end
+		end
+	end
+end)
+
+-- Музыка лобби с первого кадра
+setMusic(pickMusic())
