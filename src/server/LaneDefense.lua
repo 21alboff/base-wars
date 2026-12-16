@@ -256,6 +256,8 @@ function LaneDefense.tick(m)
 				local root = p.Character and p.Character:FindFirstChild("HumanoidRootPart")
 				local hum = p.Character and p.Character:FindFirstChildOfClass("Humanoid")
 				gone = not root or not hum or hum.Health <= 0 or not p.Parent or p:GetAttribute("MatchSide") ~= c.side
+					-- героя унесло от пушки (перенос к алтарю в начале хода): встаёт, иначе так и стоит на якоре
+					or (root.Position - c.seat.Position).Magnitude > 6
 			end
 			if gone or not outerAlive(c) or m.phase == "ended" then
 				release(c)
@@ -275,6 +277,22 @@ function LaneDefense.tick(m)
 					end
 				end
 			end
+		end
+	end
+end
+
+-- Игрок встаёт из-за пушки сам (кнопка «Встать», прыжок) или его переносят: якорь снимается всегда,
+-- даже если пушка уже убрана — так герой никогда не остаётся неподвижным.
+function LaneDefense.leave(player)
+	local c = cannonOf(player)
+	if c then
+		release(c)
+	end
+	if player:GetAttribute("Gunner") ~= nil then
+		player:SetAttribute("Gunner", nil)
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		if root then
+			root.Anchored = false
 		end
 	end
 end
@@ -364,6 +382,9 @@ end
 function LaneDefense.clear()
 	for _, c in ipairs(cannons) do
 		release(c)
+	end
+	for _, p in ipairs(Players:GetPlayers()) do
+		LaneDefense.leave(p)
 	end
 	cannons = {}
 	fortReady = {}

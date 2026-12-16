@@ -47,6 +47,7 @@ local ChooseRaceEvent = makeRemote("ChooseRace") -- клиент -> сервер
 local MoveEvent = Instance.new("UnreliableRemoteEvent")
 MoveEvent.Name = "Move"
 MoveEvent.Parent = remotes
+local LeaveCannonEvent = makeRemote("LeaveCannon") -- клиент -> сервер: встать из-за пушки (кнопка, прыжок)
 
 ------------------------------------------------------------------
 -- Мир и арена
@@ -1163,6 +1164,13 @@ Heroes.onHorn = function(player, lane)
 	end
 	return false
 end
+
+Heroes.onTeleport = function(player)
+	LaneDefense.leave(player)
+end
+LeaveCannonEvent.OnServerEvent:Connect(function(player)
+	LaneDefense.leave(player)
+end)
 
 Heroes.onDeposit = function(player, side, amount)
 	local m = currentMatch

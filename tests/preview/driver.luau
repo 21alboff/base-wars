@@ -1002,6 +1002,16 @@ if SCENARIO == "lobby" then
 		check("Аня села за пушку центральной линии", A:GetAttribute("Gunner") == 2)
 		PPS.PromptTriggered:__fire(myCannon, A)
 		check("и встала из-за пушки", A:GetAttribute("Gunner") == nil)
+		-- сидела за пушкой, а её перенесли к алтарю (начало хода): якорь снят, Аня может ходить
+		PPS.PromptTriggered:__fire(myCannon, A)
+		local rootA = A.Character:FindFirstChild("HumanoidRootPart")
+		check("за пушкой герой на якоре", A:GetAttribute("Gunner") == 2 and rootA.Anchored == true)
+		require("Heroes").teleport(A, CFrame.new(rootA.Position + Vector3.new(0, 0, 60)))
+		check("перенос поднимает героя из-за пушки и снимает якорь", A:GetAttribute("Gunner") == nil and rootA.Anchored == false)
+		-- кнопка «Встать» на экране
+		PPS.PromptTriggered:__fire(myCannon, A)
+		game:GetService("ReplicatedStorage"):FindFirstChild("BattleRemotes").LeaveCannon.OnServerEvent:__fire(A)
+		check("кнопка «Встать» поднимает из-за пушки", A:GetAttribute("Gunner") == nil and rootA.Anchored == false)
 		PPS.PromptTriggered:__fire(myFort, A)
 		check("башня укреплена, кнопка ждёт перезарядки", myFort.Enabled == false)
 		-- Солдаты: меч и способности бьют вражеских солдат вполсилы
