@@ -82,7 +82,8 @@ def generate(manifest, outdir, only):
         pending[name] = tid
         print("%-20s отправлено, задача %s" % (name, tid))
 
-    while pending:
+    deadline = time.time() + 45 * 60  # дольше 45 минут не ждём: начатые задачи подхватит следующий запуск
+    while pending and time.time() < deadline:
         time.sleep(15)
         for name, tid in list(pending.items()):
             code, raw, _ = http("GET", "%s/tasks/%s" % (MESHY, tid), auth)
@@ -110,6 +111,8 @@ def generate(manifest, outdir, only):
                 del pending[name]
             else:
                 print("%-20s %s %s%%" % (name, st, t.get("progress", "")))
+    for name in pending:
+        print("%-20s не дождались, запустите generate ещё раз — задача продолжится" % name)
 
 
 def download(url, path):
@@ -118,7 +121,12 @@ def download(url, path):
     code, raw, _ = http("GET", url, timeout=300)
     if code >= 300:
         return False
-    open(path, "wb").write(raw)
+    if path.endswith(".glb") and raw[:4] != b"glTF":
+        print("   скачано не .glb (%d байт), файл не сохранён" % len(raw))
+        return False
+    tmp = path + ".part"
+    open(tmp, "wb").write(raw)
+    os.replace(tmp, path)  # целиком или никак: оборванное скачивание не выглядит готовой моделью
     return True
 
 
@@ -196,22 +204,22 @@ def upload(manifest, outdir, only):
         glb, rec = os.path.join(d, "model.glb"), os.path.join(d, "asset.json")
         if not os.path.exists(glb) or os.path.exists(os.path.join(d, "skip")):
             continue
-        if os.path.exists(rec) and json.load(open(rec)).get("id"):
+        saved = json.load(open(rec)) if os.path.exists(rec) else {}
+        if saved.get("id"):
             print("%-20s уже загружено" % name)
             continue
-        req = {"assetType": "Model", "displayName": name, "description": "Base Wars HD: " + name,
-               "creationContext": {"creator": creator}}
-        b = "----hdcloud" + uuid.uuid4().hex
-        body = b"".join([
-            ("--%s\r\nContent-Disposition: form-data; name=\"request\"\r\n\r\n" % b).encode(), json.dumps(req).encode(), b"\r\n",
-            ("--%s\r\nContent-Disposition: form-data; name=\"fileContent\"; filename=\"%s.glb\"\r\nContent-Type: model/gltf-binary\r\n\r\n" % (b, name)).encode(),
-            open(glb, "rb").read(), ("\r\n--%s--\r\n" % b).encode()])
-        code, raw, _ = http("POST", ROBLOX + "/assets", {"x-api-key": key, "Content-Type": "multipart/form-data; boundary=" + b}, body, 300)
-        if code >= 300:
-            print("%-20s ОШИБКА загрузки %d: %s" % (name, code, raw[:300].decode("utf8", "replace")))
-            continue
-        op = json.loads(raw)
-        opid = (op.get("path") or "").split("/")[-1] or op.get("operationId")
+        if saved.get("operation"):
+            # прошлый запуск отправил файл, но не дождался ответа: продолжаем ждать ту же операцию,
+            # а не загружаем второй ассет
+            opid, op = saved["operation"], {}
+            print("%-20s жду начатую загрузку" % name)
+        else:
+            opid, op = None, None
+        if op is None:
+            opid, op = start_upload(key, creator, name, glb)
+            if not opid:
+                continue
+            json.dump({"operation": opid}, open(rec, "w"))
         asset = None
         for _ in range(60):
             if op.get("done"):
@@ -222,7 +230,7 @@ def upload(manifest, outdir, only):
             if code < 300:
                 op = json.loads(raw)
         if not asset:
-            print("%-20s загрузка не завершилась: %s" % (name, json.dumps(op)[:300]))
+            print("%-20s загрузка ещё идёт или не удалась (операция %s), запустите upload ещё раз" % (name, opid))
             continue
         entry = {"id": int(asset)}
         if it.get("yaw"):
@@ -230,6 +238,23 @@ def upload(manifest, outdir, only):
         json.dump(entry, open(rec, "w"))
         print("%-20s ассет %s" % (name, asset))
     write_assets(manifest, outdir)
+
+
+def start_upload(key, creator, name, glb):
+    """Отправляет .glb в Roblox. Возвращает (id операции, первый ответ) или (None, None)."""
+    req = {"assetType": "Model", "displayName": name, "description": "Base Wars HD: " + name,
+           "creationContext": {"creator": creator}}
+    b = "----hdcloud" + uuid.uuid4().hex
+    body = b"".join([
+        ("--%s\r\nContent-Disposition: form-data; name=\"request\"\r\n\r\n" % b).encode(), json.dumps(req).encode(), b"\r\n",
+        ("--%s\r\nContent-Disposition: form-data; name=\"fileContent\"; filename=\"%s.glb\"\r\nContent-Type: model/gltf-binary\r\n\r\n" % (b, name)).encode(),
+        open(glb, "rb").read(), ("\r\n--%s--\r\n" % b).encode()])
+    code, raw, _ = http("POST", ROBLOX + "/assets", {"x-api-key": key, "Content-Type": "multipart/form-data; boundary=" + b}, body, 300)
+    if code >= 300:
+        print("%-20s ОШИБКА загрузки %d: %s" % (name, code, raw[:300].decode("utf8", "replace")))
+        return None, None
+    op = json.loads(raw)
+    return (op.get("path") or "").split("/")[-1] or op.get("operationId"), op
 
 
 def write_assets(manifest, outdir):
