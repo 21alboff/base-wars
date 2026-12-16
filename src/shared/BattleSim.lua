@@ -730,10 +730,30 @@ function BattleSim.new(Config)
 		if (m.turn or 1) < H.fromTurn then
 			return "Рог появится с " .. H.fromTurn .. " хода"
 		end
-		if Sim.buildingHp(m, side) > Sim.buildingHp(m, 3 - side) * H.weaker then
+		if H.behindTurns and H.behindTurns > 0 then
+			local streak = m.behindStreak and m.behindStreak[side] or 0
+			if streak < H.behindTurns then
+				return string.format("Рог дают тому, кто отстаёт по прочности построек %d хода подряд", H.behindTurns)
+			end
+		elseif H.weaker and Sim.buildingHp(m, side) > Sim.buildingHp(m, 3 - side) * H.weaker then
 			return "Рог дают только тому, чья база слабее на четверть"
 		end
 		return nil
+	end
+
+	-- Конец хода: кто сколько ходов подряд отстаёт по прочности построек (для Рога)
+	function Sim.turnEnd(m)
+		local H = Config.LaneDefense.horn
+		m.behindStreak = m.behindStreak or { 0, 0 }
+		for side = 1, 2 do
+			local mine = Sim.buildingHp(m, side)
+			local theirs = Sim.buildingHp(m, 3 - side)
+			if mine < theirs * (1 - (H.behindBy or 0)) then
+				m.behindStreak[side] += 1
+			else
+				m.behindStreak[side] = 0
+			end
+		end
 	end
 
 	-- Новая волна: Рог действует ещё на одну волну меньше

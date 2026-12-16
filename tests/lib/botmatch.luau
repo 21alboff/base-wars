@@ -39,15 +39,19 @@ function BotMatch.play(opts)
 	Sim.startWar(m)
 	m.hornUsed = { false, false }
 	local armies = { Army.newState(), Army.newState() }
+	local bots = {}
 	local income = { { forest = 0, waves = 0, towers = 0 }, { forest = 0, waves = 0, towers = 0 } }
 	m.onKill = function(e)
 		if e.kind == "building" and (e.btype == "Tower" or e.btype == "GateTower") then
 			Army.deposit(armies[3 - e.side], A.towerIncome)
 			income[3 - e.side].towers += A.towerIncome
+			if bots[3 - e.side] and (A.towerXp or 0) > 0 then
+				Brain.addXp(bots[3 - e.side], A.towerXp)
+			end
 		end
 	end
 	local rng = BotMatch.seeded(opts.seed or 1)
-	local bots, gunner, fortReady, nextShot = {}, {}, {}, { 0, 0 }
+	local gunner, fortReady, nextShot = {}, {}, { 0, 0 }
 	local clock = 0
 	local diffs = opts.diffs or { "normal", "normal" }
 	local farmPerWave = opts.farmPerWave or {}
@@ -64,8 +68,7 @@ function BotMatch.play(opts)
 						if opts.forestUntil and opts.forestUntil[side] and (m.turn or 1) > opts.forestUntil[side] then
 							return
 						end
-						Army.deposit(armies[side], gold, "bot")
-						income[side].forest += gold
+						income[side].forest += Army.forestDeposit(armies[side], gold, m.turn or 1, "bot")
 					end,
 					sit = function(lane)
 						gunner[side] = lane
@@ -185,6 +188,12 @@ function BotMatch.play(opts)
 		m.turn = turn
 		m.campTurn = turn
 		m.phase = "battle"
+		-- switch = { side, turn, difficulty }: с этого хода бот стороны играет иначе (замер камбэка)
+		local sw = opts.switch
+		if sw and sw.turn == turn and bots[sw.side] then
+			bots[sw.side].difficulty = sw.difficulty
+			bots[sw.side].D = Config.Bot.levels[sw.difficulty]
+		end
 		for side = 1, 2 do
 			Sim.refillMilitia(m, side)
 		end
@@ -213,6 +222,7 @@ function BotMatch.play(opts)
 				break
 			end
 		end
+		Sim.turnEnd(m)
 		turns[turn] = snapshot()
 		if m.winner or turn == A.turns then
 			break
