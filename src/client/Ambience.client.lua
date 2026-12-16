@@ -14,6 +14,7 @@ if A.Enabled == false then
 end
 
 local rng = Random.new(31)
+local LiteMode = require(script.Parent:WaitForChild("LiteMode")) -- в лёгком режиме листья не падают
 
 ------------------------------------------------------------------
 -- Вращение мельниц: модели "Spinner" с осью Hub, сервер задаёт скорость атрибутом SpinSpeed
@@ -182,5 +183,7 @@ RunService.RenderStepped:Connect(function(dt)
 		end
 	end
 	updateBirds(dt, now)
-	updateLeaves(dt, now)
+	if LiteMode.get("Leaves", true) ~= false then
+		updateLeaves(dt, now)
+	end
 end)

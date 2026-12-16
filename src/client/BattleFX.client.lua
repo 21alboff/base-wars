@@ -18,10 +18,19 @@ local FxEvent = remotes:WaitForChild("Fx")
 local StateEvent = remotes:WaitForChild("State")
 
 local G = Config.Graphics or {}
-local ANIM_DISTANCE = G.AnimDistance or 240
-local BONE_DISTANCE = G.BoneDistance or 170 -- дальше руки и ноги со скелетом не двигаются, только тело целиком
-local BONE_HALF_RATE = G.BoneHalfRateDistance or 90 -- дальше этого кости обновляются через кадр
-local MAX_FX = G.MaxFxParts or 180
+local LiteMode = require(script.Parent:WaitForChild("LiteMode"))
+local MoveEvent = remotes:WaitForChild("Move", 10)
+-- Дальности и пределы зависят от режима «Лёгкая графика» и меняются, когда игрок его переключает
+local ANIM_DISTANCE, BONE_DISTANCE, BONE_HALF_RATE, MAX_FX, DETAIL_UNITS, DETAIL_DISTANCE
+local function readGraphics()
+	ANIM_DISTANCE = LiteMode.get("AnimDistance", 240)
+	BONE_DISTANCE = LiteMode.get("BoneDistance", 170) -- дальше руки и ноги со скелетом не двигаются, только тело целиком
+	BONE_HALF_RATE = LiteMode.get("BoneHalfRateDistance", 90) -- дальше этого кости обновляются через кадр
+	MAX_FX = LiteMode.get("MaxFxParts", 180)
+	DETAIL_UNITS = LiteMode.get("DetailUnits", 48) -- сколько ближайших бойцов рисуются полной моделью
+	DETAIL_DISTANCE = LiteMode.get("DetailDistance", 200)
+end
+readGraphics()
 local SHAKE = G.CameraShake or 1
 local SOUNDS = Config.Sounds or {}
 
@@ -307,6 +316,7 @@ local units = {} -- [model] = состояние
 local baseC0 = setmetatable({}, { __mode = "k" }) -- исходное положение каждого сустава
 
 local boneRest = setmetatable({}, { __mode = "k" }) -- поворот кости в покое в осях юнита и обратный к нему
+local hideDetail -- объявлена ниже, нужна collectJoints
 
 local function collectJoints(st)
 	st.joints = {}
@@ -344,6 +354,121 @@ local function collectJoints(st)
 	st.side = st.model:GetAttribute("Side")
 	st.lane = st.model:GetAttribute("Lane")
 	st.dirty = false
+	if st.far then
+		hideDetail(st, true) -- доехали новые детали, а боец сейчас дальний: прячем и их
+	end
+end
+
+------------------------------------------------------------------
+-- Дальние бойцы: простая фигурка вместо полной модели
+------------------------------------------------------------------
+-- Полную модель рисуют только DETAIL_UNITS ближайших бойцов в пределах DETAIL_DISTANCE. У остальных
+-- детали модели прячутся у этого игрока, эффекты на них гаснут, поза не считается, а на их месте стоит
+-- фигурка из двух деталей цвета команды. На сервере и у других игроков модель не меняется.
+local lodFolder = Instance.new("Folder")
+lodFolder.Name = "UnitLod"
+lodFolder.Parent = workspace
+
+local TEAM = {}
+for i, c in ipairs(G.TeamColors or { { 44, 86, 178 }, { 176, 44, 40 } }) do
+	TEAM[i] = Color3.fromRGB(c[1], c[2], c[3])
+end
+local SKIN = Color3.fromRGB(214, 176, 140)
+local HORSE = Color3.fromRGB(110, 78, 50)
+local WOOD = Color3.fromRGB(122, 90, 58)
+
+local function lodPart(shape, color, size, offset)
+	local p = Instance.new("Part")
+	p.Shape = shape
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.CastShadow = false
+	p.Material = Enum.Material.SmoothPlastic
+	p.Color = color
+	p.Size = size
+	return { part = p, offset = offset }
+end
+
+-- Фигурка по классу и размеру коробки бойца (root.Size)
+local function buildProxy(st, root)
+	local s = root.Size
+	local team = TEAM[st.side or 1] or TEAM[1]
+	local foot = -s.Y / 2
+	local list
+	if st.cls == "Cavalry" then
+		list = {
+			lodPart(Enum.PartType.Block, HORSE, Vector3.new(s.X * 0.45, s.Y * 0.4, s.Z * 0.85), CFrame.new(0, foot + s.Y * 0.35, 0)),
+			lodPart(Enum.PartType.Block, team, Vector3.new(s.X * 0.4, s.Y * 0.38, s.Z * 0.28), CFrame.new(0, foot + s.Y * 0.74, 0)),
+		}
+	elseif st.cls == "Siege" then
+		list = {
+			lodPart(Enum.PartType.Block, WOOD, Vector3.new(s.X * 0.85, s.Y * 0.4, s.Z * 0.85), CFrame.new(0, foot + s.Y * 0.25, 0)),
+			lodPart(Enum.PartType.Block, team, Vector3.new(s.X * 0.5, s.Y * 0.35, s.Z * 0.5), CFrame.new(0, foot + s.Y * 0.62, 0)),
+		}
+	else
+		local d = s.X * 0.4
+		list = {
+			lodPart(Enum.PartType.Block, team, Vector3.new(s.X * 0.55, s.Y * 0.62, s.Z * 0.42), CFrame.new(0, foot + s.Y * 0.31, 0)),
+			lodPart(Enum.PartType.Ball, SKIN, Vector3.new(d, d, d), CFrame.new(0, foot + s.Y * 0.62 + d * 0.45, 0)),
+		}
+	end
+	st.proxy = list
+end
+
+local EFFECT_CLASSES = { "ParticleEmitter", "Light", "Fire", "Smoke", "Sparkles", "Trail", "Beam" }
+local function isEffect(d)
+	for _, c in ipairs(EFFECT_CLASSES) do
+		if d:IsA(c) then
+			return true
+		end
+	end
+	return false
+end
+
+-- Прячет (hidden = true) или возвращает полную модель бойца у этого игрока
+hideDetail = function(st, hidden)
+	st.effects = st.effects or {}
+	for _, d in ipairs(st.model:GetDescendants()) do
+		if d:IsA("BasePart") then
+			d.LocalTransparencyModifier = hidden and 1 or 0
+		elseif isEffect(d) then
+			if hidden then
+				if st.effects[d] == nil then
+					st.effects[d] = d.Enabled
+				end
+				d.Enabled = false
+			elseif st.effects[d] ~= nil then
+				d.Enabled = st.effects[d]
+				st.effects[d] = nil
+			end
+		end
+	end
+	st.ammoHidden = nil -- стрела и ядро выставятся заново по ходу перезарядки
+end
+
+local function setFar(st, far)
+	if st.far == far then
+		return
+	end
+	st.far = far
+	local root = st.model.PrimaryPart
+	if far and root then
+		if not st.proxy then
+			buildProxy(st, root)
+		end
+		for _, e in ipairs(st.proxy) do
+			e.part.Transparency = 0
+			e.part.Parent = lodFolder
+		end
+		st.proxyPlaced = false
+	elseif st.proxy then
+		for _, e in ipairs(st.proxy) do
+			e.part.Parent = nil
+		end
+	end
+	hideDetail(st, far)
 end
 
 local function trackUnit(model)
@@ -373,6 +498,12 @@ local function untrackUnit(model)
 	if st then
 		st.conn:Disconnect()
 		units[model] = nil
+		if st.proxy then
+			for _, e in ipairs(st.proxy) do
+				e.part:Destroy()
+			end
+			st.proxy = nil
+		end
 	end
 end
 
@@ -451,27 +582,142 @@ local function woundOf(st)
 	return math.clamp((0.45 - fill.Size.X.Scale) / 0.35, 0, 1)
 end
 
+------------------------------------------------------------------
+-- Движение бойцов: сервер 10 раз в секунду шлёт, где стоит каждый, клиент плавно ведёт модель
+------------------------------------------------------------------
+local MOVE_RECORD = 10
+local MOVE_TIME = 0.1 * 1.15 -- шаг сервера и небольшой запас: пачки приходят неровно, модель не должна замирать
+local motion = {} -- [номер бойца] = { from, to, t0 }
+
+local function motionCF(m, now)
+	local a = math.clamp((now - m.t0) / MOVE_TIME, 0, 1)
+	if a >= 1 then
+		return m.to
+	end
+	return m.from:Lerp(m.to, a)
+end
+
+if MoveEvent then
+	MoveEvent.OnClientEvent:Connect(function(b)
+		if typeof(b) ~= "buffer" then
+			return
+		end
+		local now = os.clock()
+		local n = buffer.len(b) // MOVE_RECORD
+		for j = 0, n - 1 do
+			local o = j * MOVE_RECORD
+			local id = buffer.readu16(b, o)
+			local x = buffer.readi16(b, o + 2) / 16
+			local y = buffer.readi16(b, o + 4) / 16
+			local z = buffer.readi16(b, o + 6) / 16
+			local yaw = buffer.readi16(b, o + 8) / 32767 * math.pi
+			local to = CFrame.new(x, y, z) * CFrame.Angles(0, yaw, 0)
+			local m = motion[id]
+			if m then
+				m.from = motionCF(m, now)
+				m.to = to
+				m.t0 = now
+			else
+				motion[id] = { from = to, to = to, t0 = now, fresh = true }
+			end
+		end
+	end)
+end
+
 local RELOAD = { Archer = 0.45, Siege = 1.2 }
+
+-- Кто из бойцов рисуется полной моделью: пересчёт 4 раза в секунду, ближайшие DETAIL_UNITS в пределах DETAIL_DISTANCE.
+-- Уже показанным полной моделью даём запас 15%, чтобы боец на границе не мигал туда-сюда.
+local lodTimer = 0
+local lodList = {}
+local function updateLod(dt, camPos)
+	lodTimer -= dt
+	if lodTimer > 0 then
+		return
+	end
+	lodTimer = 0.25
+	table.clear(lodList)
+	for model, st in pairs(units) do
+		local root = model.PrimaryPart
+		if root and st.id and st.cls and not st.dieT then
+			local d = (root.Position - camPos).Magnitude
+			if not st.far then
+				d *= 0.85
+			end
+			st.lodDist = d
+			table.insert(lodList, st)
+		end
+	end
+	table.sort(lodList, function(a, b)
+		return a.lodDist < b.lodDist
+	end)
+	for i, st in ipairs(lodList) do
+		setFar(st, i > DETAIL_UNITS or st.lodDist > DETAIL_DISTANCE)
+	end
+end
+
+local moveParts, moveCFs = {}, {}
 
 local function updateUnits(dt, now)
 	local cam = workspace.CurrentCamera
 	local camPos = cam and cam.CFrame.Position or Vector3.zero
+	updateLod(dt, camPos)
+	table.clear(moveParts)
+	table.clear(moveCFs)
 	for model, st in pairs(units) do
 		local root = model.PrimaryPart
 		local cls = st.cls or model:GetAttribute("Cls")
 		st.cls = cls
+		if not st.id then
+			st.id = model:GetAttribute("UnitId")
+		end
 		if root and cls then
 			if st.dirty then
 				collectJoints(st)
 			end
-			local pos = root.Position
+			-- место бойца: из пачек сервера (если они есть), иначе там, где модель стоит
+			local cf = nil
+			local moved = false
+			local m = st.id and motion[st.id]
+			if m then
+				cf = motionCF(m, now)
+				-- стоящего бойца не двигаем каждый кадр: только пока он в пути и один раз, когда дошёл
+				if st.placedCF ~= cf then
+					moved = true
+					st.placedCF = (now - m.t0 >= MOVE_TIME) and cf or nil
+					table.insert(moveParts, root)
+					table.insert(moveCFs, cf)
+				end
+			else
+				cf = root.CFrame
+			end
+			-- дальний боец: фигурка идёт за ним, при гибели заваливается и тает
+			if st.far and st.proxy and (moved or st.dieT or not st.proxyPlaced) then
+				st.proxyPlaced = true
+				local base = cf
+				local fade = 0
+				if st.dieT then
+					local k = math.clamp((now - st.dieT) / Animator.DeathTime, 0, 1)
+					local h = root.Size.Y / 2
+					base = cf * CFrame.new(0, -h, 0) * CFrame.Angles(-k * math.pi / 2, 0, 0) * CFrame.new(0, h, 0)
+					fade = k * k
+				end
+				for _, e in ipairs(st.proxy) do
+					table.insert(moveParts, e.part)
+					table.insert(moveCFs, base * e.offset)
+					if fade > 0 then
+						e.part.Transparency = fade
+					end
+				end
+			end
+			local pos = cf.Position
 			local last = st.lastPos or pos
 			st.lastPos = pos
 			local v = Vector3.new(pos.X - last.X, 0, pos.Z - last.Z).Magnitude / math.max(dt, 1 / 240)
 			st.speed += (math.min(v, 40) - st.speed) * math.min(1, dt * 10)
 			local dying = st.dieT ~= nil
 			local dist = (pos - camPos).Magnitude
-			if dying or dist < ANIM_DISTANCE then
+			if not st.far and (dying or dist < ANIM_DISTANCE) then
 				local move = dying and 0 or math.clamp(st.speed / 2.5, 0, 1)
 				st.phase += st.speed * dt * (Animator.Stride[cls] or 1)
 				local a = st.args
@@ -546,6 +792,9 @@ local function updateUnits(dt, now)
 				end
 			end
 		end
+	end
+	if #moveParts > 0 then
+		workspace:BulkMoveTo(moveParts, moveCFs, Enum.BulkMoveMode.FireCFrameChanged)
 	end
 end
 
@@ -1041,6 +1290,11 @@ function handlers.cheer(e, now)
 	end
 end
 
+LiteMode.Changed:Connect(function()
+	readGraphics()
+	lodTimer = 0 -- сразу пересчитать, кто рисуется полной моделью
+end)
+
 FxEvent.OnClientEvent:Connect(function(list)
 	if type(list) ~= "table" then
 		return
@@ -1065,6 +1319,7 @@ StateEvent.OnClientEvent:Connect(function(s)
 		if lastPhase == "battle" then
 			fxEpoch += 1 -- бой кончился: отложенные эффекты прошлого боя отменяются
 			table.clear(incoming)
+			table.clear(motion)
 		end
 		lastPhase = s.phase
 	end

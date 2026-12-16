@@ -18,6 +18,8 @@ MODULES = {
     "Races": "src/shared/Races.lua",
     "HDAssets": "src/shared/HDAssets.lua",
     "UnitAnimator": "src/shared/UnitAnimator.lua",
+    "UnitSkeleton": "src/shared/UnitSkeleton.lua",
+    "LiteMode": "src/client/LiteMode.lua",
     "BattleFX": "src/client/BattleFX.client.lua",
     "Ambience": "src/client/Ambience.client.lua",
     "BattleServer": "src/server/BattleServer.server.lua",

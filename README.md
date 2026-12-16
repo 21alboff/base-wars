@@ -30,6 +30,7 @@ src/client/DraftUI.client.lua      — интерфейс драфта и бар
 src/client/Audio.client.lua        — музыка (темы рас, драфт, бой), шаги отрядов, башни, ворота, залп, звуки интерфейса
 src/shared/SoundBank.lua           — номера и громкость всех звуков и музыки, кроме ударов и выстрелов (те в Config.Sounds)
 src/client/Interiors.client.lua    — вход в HD-постройки: внутри прячет внешнюю модель и потолок
+src/client/LiteMode.lua            — режим «Лёгкая графика» для слабых телефонов: кнопка «Графика», сам включается на телефоне
 src/client/GateDoors.client.lua    — свои ворота поднимаются перед своим игроком, чтобы выйти из замка и вернуться
 src/client/HeroCombat.client.lua   — бой героя: управление, взмахи меча, тычки, эффекты попаданий
 src/shared/HeroCombat.lua          — правила боя героя: урон, серия, тычок, блок (их же проверяет tests/hero.luau)

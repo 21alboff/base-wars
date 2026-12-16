@@ -35,6 +35,12 @@ local NewMatchEvent = makeRemote("NewMatch") -- клиент -> сервер: н
 local FxEvent = makeRemote("Fx") -- сервер -> клиент: пачка эффектов боя за шаг симуляции
 local LobbyEvent = makeRemote("Lobby") -- клиент -> сервер: "bot" / "pvp" / "cancel" / "leave"; сервер -> клиент: состояние лобби
 local ChooseRaceEvent = makeRemote("ChooseRace") -- клиент -> сервер: выбранная раса (id из Shared.Races)
+-- сервер -> клиент: где стоят бойцы. Сервер больше не двигает модели сам (раньше это шло по сети 60 раз
+-- в секунду на каждого бойца), а шлёт 10 раз в секунду короткую пачку чисел; клиент плавно ведёт модели сам.
+-- Канал «ненадёжный»: потерянная пачка не догоняется, следующая всё равно придёт через 0,1 с.
+local MoveEvent = Instance.new("UnreliableRemoteEvent")
+MoveEvent.Name = "Move"
+MoveEvent.Parent = remotes
 
 ------------------------------------------------------------------
 -- Мир и арена
@@ -42,7 +48,14 @@ local ChooseRaceEvent = makeRemote("ChooseRace") -- клиент -> сервер
 local Geo = Visuals.Geo
 local SIDE_COLORS = Visuals.TeamColors
 local SIM_DT = 0.1
-local MOVE_TWEEN = TweenInfo.new(SIM_DT, Enum.EasingStyle.Linear)
+-- Пачка движения: на бойца 10 байт (номер, x, y, z с точностью 1/16 стада, поворот). Ненадёжное событие
+-- берёт не больше ~900 байт, поэтому бойцы режутся на пачки по MOVE_CHUNK. Стоящих бойцов шлём не каждый шаг,
+-- а раз в MOVE_KEYFRAME шагов: так клиент, потерявший пачку, всё равно поставит их на место.
+local MOVE_RECORD = 10
+local MOVE_CHUNK = 70
+local MOVE_KEYFRAME = 5
+local nextUnitId = 0
+local moveStep = 0
 -- Правила пускают в ворота сразу после падения башен, поэтому решётка уходит быстро: проём виден почти сразу
 local GATE_TWEEN = TweenInfo.new(1.0, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 
@@ -185,6 +198,15 @@ local function onSpawn(e)
 	else
 		e.lastX, e.lastZ = e.x, e.z
 		e.part, e.model = Visuals.buildUnit(e, partCFrame(e), arena)
+		nextUnitId = nextUnitId % 65000 + 1
+		e.unitId = nextUnitId
+		if e.model then
+			e.model:SetAttribute("UnitId", e.unitId)
+			-- модель двигает клиент: стриминг не должен выгружать её по месту, где она стоит на сервере
+			pcall(function()
+				e.model.ModelStreamingMode = Enum.ModelStreamingMode.Persistent
+			end)
+		end
 		labelText = Config.Classes[e.class].short .. " " .. Config.Ranks[e.rank].roman
 		if e.isMilitia then
 			labelText = "Ополч."
@@ -234,13 +256,22 @@ local function onGateOpen(side, lane)
 	end
 end
 
+-- Где сущность сейчас. Бойцов двигает клиент, их деталь на сервере стоит там, где боец появился,
+-- поэтому место бойца берётся из симуляции.
+local function posOf(e)
+	if e.kind == "building" then
+		return e.part.Position
+	end
+	return partCFrame(e).Position
+end
+
 -- Выстрел: клиент рисует полёт по дуге. Стрелки пускают стрелу, осадные машины и башни бросают ядро.
 local function onShot(a, b)
 	if not (a.part and b.part) then
 		return
 	end
-	local p1 = a.part.Position + Vector3.new(0, a.size[2] * 0.25, 0)
-	local p2 = b.part.Position
+	local p1 = posOf(a) + Vector3.new(0, a.size[2] * 0.25, 0)
+	local p2 = posOf(b)
 	if (p2 - p1).Magnitude < 0.5 then
 		return
 	end
@@ -252,7 +283,7 @@ end
 -- Любой удар. Ближний бой: атакующий делает выпад, цель отшатывается. Выстрелы приходят через onShot.
 local function onHit(a, b)
 	if a.kind ~= "building" and (a.range or 0) <= 6 and a.model and b.part then
-		fx({ k = "hit", unit = a.model, target = b.kind ~= "building" and b.model or nil, pos = b.part.Position, cls = a.class })
+		fx({ k = "hit", unit = a.model, target = b.kind ~= "building" and b.model or nil, pos = posOf(b), cls = a.class })
 	end
 end
 
@@ -312,17 +343,45 @@ local function updateDamage(e)
 	fx({ k = "crumble", pos = e.part.Position, size = Vector3.new(e.size[1], e.size[2], e.size[3]) })
 end
 
-local function syncVisuals(m)
+local function q16(v)
+	return math.clamp(math.floor(v * 16 + 0.5), -32768, 32767)
+end
+
+local function sendMoves(m)
+	moveStep += 1
+	local keyframe = moveStep % MOVE_KEYFRAME == 0
+	local list = {}
 	for _, u in ipairs(m.units) do
-		if u.hp > 0 and u.part then
-			-- Плавно доводим модель до новой точки за один шаг симуляции
-			local cf = partCFrame(u)
-			if cf ~= u.shownCF then -- стоящему юниту твин не нужен
-				u.shownCF = cf
-				TweenService:Create(u.part, MOVE_TWEEN, { CFrame = cf }):Play()
+		if u.hp > 0 and u.part and u.unitId then
+			local y = groundY(u.x, u.z) + u.size[2] / 2
+			local yaw = math.atan2(-u.fx, -u.fz) -- перед модели смотрит в -Z
+			local key = q16(u.x) .. ":" .. q16(y) .. ":" .. q16(u.z) .. ":" .. math.floor(yaw * 1000)
+			if keyframe or key ~= u.sentKey then
+				u.sentKey = key
+				table.insert(list, { u.unitId, u.x, y, u.z, yaw })
 			end
 		end
 	end
+	local i = 1
+	while i <= #list do
+		local n = math.min(MOVE_CHUNK, #list - i + 1)
+		local b = buffer.create(n * MOVE_RECORD)
+		for j = 0, n - 1 do
+			local r = list[i + j]
+			local o = j * MOVE_RECORD
+			buffer.writeu16(b, o, r[1])
+			buffer.writei16(b, o + 2, q16(r[2]))
+			buffer.writei16(b, o + 4, q16(r[3]))
+			buffer.writei16(b, o + 6, q16(r[4]))
+			buffer.writei16(b, o + 8, math.clamp(math.floor(r[5] / math.pi * 32767 + 0.5), -32767, 32767))
+		end
+		MoveEvent:FireAllClients(b)
+		i += n
+	end
+end
+
+local function syncVisuals(m)
+	sendMoves(m)
 	for _, list in ipairs({ m.units, m.buildings }) do
 		for _, e in ipairs(list) do
 			if e.hp > 0 and e.bar then
