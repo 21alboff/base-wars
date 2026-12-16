@@ -191,11 +191,12 @@ local function buildMarker(camp)
 	anchor.Size = Vector3.new(1, 1, 1)
 	anchor.CFrame = CFrame.new(camp.center + Vector3.new(0, 16, 0))
 	local gui = Instance.new("BillboardGui")
-	gui.Size = UDim2.fromOffset(60, 60)
+	gui.Size = UDim2.fromOffset(150, 74)
 	gui.AlwaysOnTop = true
 	gui.MaxDistance = 220
 	local text = Instance.new("TextLabel")
-	text.Size = UDim2.fromScale(1, 1)
+	text.Name = "Level"
+	text.Size = UDim2.new(1, 0, 0, 50)
 	text.BackgroundTransparency = 1
 	text.Text = tostring(camp.level)
 	text.TextColor3 = Color3.fromRGB(lv.color[1], lv.color[2], lv.color[3])
@@ -203,8 +204,21 @@ local function buildMarker(camp)
 	text.Font = Enum.Font.GothamBlack
 	text.TextScaled = true
 	text.Parent = gui
+	-- Подпись: название и с какого уровня героя идти. Клиент красит метку по своему уровню (SkillsUI).
+	local sub = Instance.new("TextLabel")
+	sub.Name = "Hint"
+	sub.Size = UDim2.new(1, 0, 0, 22)
+	sub.Position = UDim2.fromOffset(0, 50)
+	sub.BackgroundTransparency = 1
+	sub.Text = string.format("%s · герой %d+", lv.name, lv.rec)
+	sub.TextColor3 = Color3.new(1, 1, 1)
+	sub.TextStrokeTransparency = 0.3
+	sub.Font = Enum.Font.GothamBold
+	sub.TextScaled = true
+	sub.Parent = gui
 	gui.Parent = anchor
 	anchor:SetAttribute("CampLevel", camp.level)
+	anchor:SetAttribute("RecLevel", lv.rec)
 	anchor:SetAttribute("CampSide", camp.side)
 	anchor.Parent = folder
 	camp.marker = anchor
@@ -246,9 +260,14 @@ local function spawnCamp(camp)
 		else
 			model, root, hum, head = buildBeast(spec, pos)
 		end
+		-- Сила существ по уровню кэмпа
+		local lvDef = CC.levels[camp.level]
+		hum.MaxHealth = math.floor(spec.hp * (lvDef.hpMult or 1) + 0.5)
+		hum.Health = hum.MaxHealth
 		model.Parent = folder
 		root:SetNetworkOwner(nil)
 		local c = {
+			dmgMult = lvDef.dmgMult or 1,
 			model = model,
 			root = root,
 			hum = hum,
@@ -290,7 +309,7 @@ local function spawnCamp(camp)
 					campHp += CC[e[1]].hp
 				end
 				local xp = CC.levels[camp.level].xp * spec.hp / campHp
-				task.spawn(api.onCreepKilled, c.hurtBy, xp, root.Position)
+				task.spawn(api.onCreepKilled, c.hurtBy, xp, root.Position, c.lastHitBy, model)
 			end
 			if aliveCount(camp) == 0 then
 				camp.clearedAt = os.clock()
@@ -403,17 +422,22 @@ local function clearTelegraph(c)
 	c.head.Color = c.headColor
 end
 
--- Удар героя по существу. dir — направление удара по земле (единичный Vector3)
-function Creeps.damage(model, amount, attacker, dir, knockKind, sprint)
+-- Удар героя по существу. dir — направление удара по земле (единичный Vector3).
+-- opts: { skill = true — навык (без защиты от частых попаданий), taunt = Model — агрится на призванного,
+--         noKnock = true — без тычка }. Возвращает нанесённый урон (0 — не попал).
+function Creeps.damage(model, amount, attacker, dir, knockKind, sprint, opts)
+	opts = opts or {}
 	local c = creeps[model]
 	if not c or c.hum.Health <= 0 then
-		return false
+		return 0
 	end
 	local now = os.clock()
-	if not Combat.canHitAgain(c.hitBy[attacker], now) then
-		return false
+	if not opts.skill then
+		if not Combat.canHitAgain(c.hitBy[attacker], now) then
+			return 0
+		end
+		c.hitBy[attacker] = now
 	end
-	c.hitBy[attacker] = now
 	if now < c.exposedUntil then
 		amount *= c.spec.exposedMult or 1 -- голем открыт после удара о землю
 	end
@@ -422,26 +446,75 @@ function Creeps.damage(model, amount, attacker, dir, knockKind, sprint)
 	c.camp.damageBy[attacker] = (c.camp.damageBy[attacker] or 0) + dealt
 	c.hurtBy[attacker] = true
 	c.lastHurt = now
+	c.lastHitBy = attacker
 	c.hum:TakeDamage(amount)
-	-- Будит весь кэмп, цель — тот, кто ударил
+	-- Будит весь кэмп, цель — тот, кто ударил (или призванный скелет, который бьёт за героя)
+	local aggro = opts.taunt or attacker
 	for _, m in ipairs(c.camp.members) do
 		local other = creeps[m]
 		if other and not other.target then
-			other.target = attacker
+			other.target = aggro
 		end
 	end
-	c.target = attacker
+	c.target = aggro -- скелет Повелителя мёртвых перетягивает существо на себя
+
 	c.returning = false
+	if opts.noKnock then
+		return dealt
+	end
 
 	-- Тычок: на короткое время скорость задаёт сила удара, а не ноги существа. Разбег кабана не сбивается.
 	local side, up = Combat.knockSpeed(knockKind, sprint, c.spec.weight, false)
+	side *= opts.knockMult or 1
 	if (side > 0 or up > 0) and not c.dashUntil then
 		c.stunUntil = math.max(c.stunUntil, now + Config.Hero.knock.duration)
 		c.windupUntil = nil
 		clearTelegraph(c)
 		push(c, dir * side + Vector3.new(0, up, 0), Config.Hero.knock.duration)
 	end
-	return true
+	return dealt
+end
+
+-- Для навыков: живые существа в круге, данные существа, оглушение и замедление
+function Creeps.inRadius(position, radius)
+	local list = {}
+	for model, c in pairs(creeps) do
+		if c.hum.Health > 0 then
+			local d = c.root.Position - position
+			if Vector3.new(d.X, 0, d.Z).Magnitude <= radius + 1.5 then
+				table.insert(list, model)
+			end
+		end
+	end
+	return list
+end
+
+function Creeps.get(model)
+	return creeps[model]
+end
+
+function Creeps.stun(model, seconds)
+	local c = creeps[model]
+	if c then
+		c.stunUntil = math.max(c.stunUntil, os.clock() + seconds)
+		c.windupUntil = nil
+		clearTelegraph(c)
+		c.hum:MoveTo(c.root.Position)
+	end
+end
+
+function Creeps.slow(model, mult, seconds)
+	local c = creeps[model]
+	if c then
+		c.hum.WalkSpeed = c.spec.speed * mult
+		local token = {}
+		c.slowToken = token
+		task.delay(seconds, function()
+			if c.slowToken == token and c.hum.Parent then
+				c.hum.WalkSpeed = c.spec.speed
+			end
+		end)
+	end
 end
 
 ------------------------------------------------------------------
@@ -467,8 +540,36 @@ local function telegraphPart(size, cf, shape)
 	return p
 end
 
-local function hitHero(c, player, damage)
-	api.damageHero(player, damage, c.model, c.root.Position, {
+-- Цель существа: игрок (герой) или призванный скелет (Model с Humanoid)
+local function targetParts(target)
+	if typeof(target) ~= "Instance" then
+		return nil, nil
+	end
+	local model = target:IsA("Player") and target.Character or target
+	local hum = model and model:FindFirstChildOfClass("Humanoid")
+	local root = model and model:FindFirstChild("HumanoidRootPart")
+	if hum and root and hum.Health > 0 and model.Parent then
+		return root, hum
+	end
+	return nil, nil
+end
+
+local function hitHero(c, target, damage)
+	damage = math.max(1, math.floor(damage * (c.dmgMult or 1) + 0.5)) -- кэмпы высокого уровня бьют больнее
+	if typeof(target) == "Instance" and not target:IsA("Player") then
+		-- скелет героя: просто урон
+		local _, hum = targetParts(target)
+		if hum then
+			hum:TakeDamage(damage)
+		end
+		return
+	end
+	-- дымовая шашка Лиходея: в дыму существа промахиваются
+	if api.missChance and math.random() < api.missChance(target) then
+		api.broadcastHit(nil, target.Character, c.root.Position, 0, "dodge")
+		return
+	end
+	api.damageHero(target, damage, c.model, c.root.Position, {
 		kind = c.spec.knock == "strong" and "heavy" or "light",
 		knock = c.spec.knock,
 	})
@@ -518,10 +619,9 @@ local function finishAttack(c, now, list)
 		c.exposedUntil = now + spec.exposed -- после удара голем открыт
 		api.broadcastHit(nil, c.model, pos, 0, "slam")
 	else
-		local character = c.target and c.target.Character
-		local targetRoot = character and character:FindFirstChild("HumanoidRootPart")
+		local targetRoot = targetParts(c.target)
 		if targetRoot and (targetRoot.Position - pos).Magnitude <= spec.range + 1.5 then
-			local mult = (c.camp.kind == "wolves" and leaderAlive(c.camp)) and CC.howlMult or 1
+			local mult = (not spec.leader and leaderAlive(c.camp)) and CC.howlMult or 1 -- вой вожака
 			hitHero(c, c.target, math.max(1, math.floor(spec.damage * mult + 0.5)))
 		end
 	end
@@ -572,15 +672,16 @@ local function think(c, now, list)
 
 	local targetRoot = nil
 	if c.target then
-		local character = c.target.Character
-		local hum = character and character:FindFirstChildOfClass("Humanoid")
-		targetRoot = character and character:FindFirstChild("HumanoidRootPart")
-		if not hum or hum.Health <= 0 or not targetRoot
+		local hum
+		targetRoot, hum = targetParts(c.target)
+		if not hum or not targetRoot
 			or (targetRoot.Position - camp.center).Magnitude > CC.leash
 			or (pos - camp.center).Magnitude > CC.leash then
+			-- Призванный скелет пропал: существо не уходит домой, а ищет героя рядом с кэмпом
+			local wasSummon = typeof(c.target) == "Instance" and not c.target:IsA("Player")
 			c.target = nil
 			targetRoot = nil
-			c.returning = true
+			c.returning = not wasSummon or (pos - camp.center).Magnitude > CC.leash
 			c.windupUntil = nil
 			clearTelegraph(c)
 		end
@@ -613,6 +714,9 @@ local function think(c, now, list)
 	end
 
 	if not targetRoot then
+		if (pos - c.home).Magnitude > 6 then
+			c.returning = true -- цели нет, а существо далеко от дома
+		end
 		return
 	end
 

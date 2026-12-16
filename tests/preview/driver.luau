@@ -860,6 +860,118 @@ if SCENARIO == "lobby" then
 		local a = last("State", A).army
 		check("армия Ани на 1 уровне, волна идёт сама", a ~= nil and a.level == 1 and last("State", A).wave == 1)
 	end)
+	at(30, function()
+		-- Умения классов: герой Ани с телом стоит у кэмпа, все умения A и B каждого класса применяются по мобам
+		local Heroes, Creeps, Skills = require("Heroes"), require("Creeps"), require("Skills")
+		local SkillEvent = game:GetService("ReplicatedStorage"):FindFirstChild("HeroRemotes").Skill.OnServerEvent
+		local HC = require("Config").HeroClasses
+		local target
+		for _, ch in ipairs(workspace:FindFirstChild("Creeps"):GetChildren()) do
+			if ch:GetAttribute("Creep") and Creeps.get(ch) then
+				target = ch
+				break
+			end
+		end
+		local body = Instance.new("Model")
+		body.Name = A.Name
+		local hum = Instance.new("Humanoid")
+		hum.MaxHealth, hum.Health, hum.WalkSpeed = 100, 100, 16
+		hum.Parent = body
+		local root = Instance.new("Part")
+		root.Name = "HumanoidRootPart"
+		root.CFrame = CFrame.new(Creeps.get(target).root.Position + Vector3.new(5, 0, 0))
+		root.Parent = body
+		body.Parent = workspace
+		A.Character = body
+		local function campHp() -- здоровье всех живых мобов на карте
+			local sum = 0
+			for _, ch in ipairs(workspace:FindFirstChild("Creeps"):GetChildren()) do
+				local c = Creeps.get(ch)
+				sum += c and c.hum.Health or 0
+			end
+			return sum
+		end
+		Heroes.addXp(A, 5000)
+		check("опыт поднял героя до 10 уровня", A:GetAttribute("HeroLevel") == 10)
+		local hpBefore = campHp()
+		local cast, total = 0, 0
+		for _, id in ipairs(HC.order) do
+			for _, v in ipairs({ "A", "B", "C" }) do
+				A:SetAttribute("HeroClass", id)
+				Skills.reset(A)
+				-- встать у самого крепкого живого моба: прежние могли уже погибнуть
+				local bestHp = 0
+				for _, ch in ipairs(workspace:FindFirstChild("Creeps"):GetChildren()) do
+					local c = Creeps.get(ch)
+					if c and c.hum.Health > bestHp then
+						target, bestHp = ch, c.hum.Health
+					end
+				end
+				root.CFrame = CFrame.new(Creeps.get(target) and Creeps.get(target).root.Position + Vector3.new(5, 0, 0) or root.Position)
+				for _, slot in ipairs({ "Q", "W", "E" }) do
+					Skills.pick(A, slot, HC[id][slot][v] and v or "A")
+				end
+				for _, slot in ipairs({ "Q", "W" }) do
+					if HC[id][slot][v] then
+						total += 1
+						local aim = Creeps.get(target) and Creeps.get(target).root.Position or root.Position + Vector3.new(-10, 0, 0)
+						Skills.use(A, slot, aim)
+						if A:GetAttribute("CD_" .. slot) then
+							cast += 1
+						else
+							print("не сработала способность " .. id .. " " .. slot .. v)
+						end
+					end
+				end
+				hum.Health = hum.MaxHealth
+			end
+		end
+		check("сработали все способности трёх классов (" .. cast .. " из " .. total .. ")", cast == total)
+		check("способности ранили мобов (" .. math.floor(hpBefore) .. " -> " .. math.floor(campHp()) .. ")", campHp() < hpBefore)
+		do
+			-- одна астральная стрела по мобу 10 уровнем: урон 3,5 удара меча с бонусом мага
+			A:SetAttribute("HeroClass", "mage")
+			Skills.reset(A)
+			Skills.pick(A, "Q", "A")
+			Skills.pick(A, "W", "B")
+			local c = Creeps.get(target)
+			root.CFrame = CFrame.new(c.root.Position + Vector3.new(5, 0, 0))
+			local before = c.hum.Health
+			Skills.use(A, "W", c.root.Position)
+			local want = 3.5 * Heroes.swordHit(A) * 1.2
+			check(string.format("астральная стрела сняла %.0f из ожидаемых %.0f", before - c.hum.Health, math.min(want, before)),
+				math.abs((before - c.hum.Health) - math.min(want, before)) < 1)
+		end
+		check("выбранный вариант не меняется до конца матча", (function()
+			Skills.pick(A, "Q", "B")
+			return A:GetAttribute("Skill_Q") == "A"
+		end)())
+		-- карточки усилений: на 10 уровне положено 7, берём по одной из трёх
+		local got = 0
+		for _ = 1, 10 do
+			local cards = A:GetAttribute("Cards")
+			if not cards then
+				break
+			end
+			local first = string.match(cards, "[^,]+")
+			SkillEvent:__fire(A, "card", first)
+			clock += 0.2
+			got += 1
+		end
+		local taken = select(2, string.gsub(A:GetAttribute("Upgrades") or "", "[^,]+", ""))
+		check("на 10 уровне взято 7 карточек усилений (" .. taken .. ")", taken == 7 and A:GetAttribute("Cards") == nil)
+		-- предмет из лавки: прибавка к здоровью доходит до героя
+		local before = hum.MaxHealth
+		A:SetAttribute("Item_boneAmulet", true)
+		Heroes.applyStats(A)
+		check("Костяной амулет добавил здоровья (" .. before .. " -> " .. hum.MaxHealth .. ")", hum.MaxHealth == before + 60)
+		A:SetAttribute("Item_boneAmulet", nil)
+		Heroes.applyStats(A)
+		Skills.reset(A)
+		A:SetAttribute("HeroClass", "mage")
+		A.Character = nil
+		body:Destroy()
+	end)
 	at(66, function()
 		-- две волны по 15 золота: в казне 30, открылся выбор 2 уровня
 		local s = last("State", A, function(d) return d.army and d.army.choice ~= nil end)

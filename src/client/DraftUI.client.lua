@@ -225,8 +225,8 @@ local function refreshPocket()
 	local pocket = player:GetAttribute("Pocket") or 0
 	local where = player:GetAttribute("Depositing")
 	pocketText.Text = string.format("В кармане: %d золота", pocket)
-	heroText.Text = string.format("Опыт %d · реликвии %d · зелья %d (H)",
-		player:GetAttribute("XP") or 0, player:GetAttribute("Shards") or 0, player:GetAttribute("Potions") or 0)
+	heroText.Text = string.format("Герой %d ур. · реликвии %d · зелья %d (H)",
+		player:GetAttribute("HeroLevel") or 1, player:GetAttribute("Shards") or 0, player:GetAttribute("Potions") or 0)
 	if where == "near" then
 		hintText.Text = "Сдаёте в казну: 40 золота в секунду."
 	elseif where == "far" then
@@ -239,7 +239,7 @@ local function refreshPocket()
 end
 player:GetAttributeChangedSignal("Pocket"):Connect(refreshPocket)
 player:GetAttributeChangedSignal("Depositing"):Connect(refreshPocket)
-for _, attr in ipairs({ "XP", "Shards", "Potions" }) do
+for _, attr in ipairs({ "HeroLevel", "Shards", "Potions" }) do
 	player:GetAttributeChangedSignal(attr):Connect(refreshPocket)
 end
 refreshPocket()
