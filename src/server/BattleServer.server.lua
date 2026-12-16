@@ -128,6 +128,9 @@ local groundReady = false
 local function groundY(x, z)
 	local base = Geo.walkHeight(x, z)
 	if not groundReady then
+		if not worldReady then
+			return base -- мир ещё строится: рельеф и мосты не готовы, в кеш не пишем
+		end
 		local world = workspace:FindFirstChild("World")
 		local roads = world and world:FindFirstChild("Roads")
 		if not roads then
@@ -424,8 +427,9 @@ local function allReady(m)
 	return true
 end
 
-local function runBattle(m, armies)
+local function runBattle(m, armies, lastTurn)
 	fxQueue = {}
+	table.clear(groundCache) -- мир могли перестроить между боями: высоты земли меряются заново
 	Sim.startBattle(m, armies)
 	local elapsed = 0
 	local cheered = {}
@@ -446,6 +450,11 @@ local function runBattle(m, armies)
 		end
 		task.wait(SIM_DT)
 		elapsed += SIM_DT
+	end
+	-- последний ход без павшей Цитадели: победитель по прочности построек решается сейчас, пока бойцы на поле,
+	-- иначе праздновать было бы некому (прочность от Sim.endBattle не меняется)
+	if lastTurn and not m.winner and not m.aborted then
+		Sim.decideWinner(m)
 	end
 	-- матч решён: выжившие победители празднуют, проигравшие сникают, и только потом поле пустеет
 	if m.winner and m.winner ~= 0 and not m.aborted then
@@ -567,7 +576,7 @@ local function playMatch(m, first, second)
 		m.phase = "battle"
 		setMessage(m, "Ход " .. turn .. ": бой! Можно спрыгнуть с крыши и смотреть вблизи.")
 		sendState(m)
-		runBattle(m, armies)
+		runBattle(m, armies, turn == Config.MaxTurns)
 		if m.aborted or m.winner then
 			break
 		end

@@ -319,11 +319,28 @@ function BattleSim.new(Config)
 
 	-- Цель юнита: враги на своей линии или любые враги рядом; затем башни своей линии (внешняя, внутренняя);
 	-- затем казарма; затем Цитадель.
+	-- Списки на один шаг симуляции: бойцы ближнего боя каждой стороны и передний край своей пехоты на линии.
+	-- Строятся при первом обращении за шаг, порядок как в m.units, так что бой остаётся детерминированным.
+	-- Без них каждый стрелок и каждая осада обходили бы весь список юнитов.
+	local function tickCache(m)
+		local c = m.tacticsCache
+		if not c or c.tick ~= m.tick then
+			c = { tick = m.tick, melee = { {}, {} }, front = { {}, {} } }
+			for _, e in ipairs(m.units) do
+				if e.hp > 0 and e.range <= 6 then
+					table.insert(c.melee[e.side], e)
+				end
+			end
+			m.tacticsCache = c
+		end
+		return c
+	end
+
 	-- Ближайший враг ближнего боя (не дальше reach по зазору) или nil
 	local function nearestMelee(m, u, reach)
 		local best, bestG = nil, reach
-		for _, e in ipairs(m.units) do
-			if e.side ~= u.side and e.hp > 0 and e.range <= 6 then
+		for _, e in ipairs(tickCache(m).melee[3 - u.side]) do
+			if e.hp > 0 then
 				local g = gap(u, e)
 				if g < bestG then
 					best, bestG = e, g
@@ -333,19 +350,25 @@ function BattleSim.new(Config)
 		return best, bestG
 	end
 
-	-- Насколько далеко вперёд (по направлению атаки стороны) ушёл передний ряд своей пехоты на линии юнита
+	-- Насколько далеко вперёд (по направлению атаки стороны) ушёл передний ряд своей пехоты на линии юнита.
+	-- Считается раз за шаг на линию.
 	local function frontLine(m, u)
-		local f = fwd(u.side)
-		local best = nil
-		for _, e in ipairs(m.units) do
-			if e.side == u.side and e.hp > 0 and e.lane == u.lane and e.range <= 6 and not e.isMilitia then
-				local x = f * e.x
-				if not best or x > best then
-					best = x
+		local cache = tickCache(m).front[u.side]
+		local v = cache[u.lane]
+		if v == nil then
+			local f = fwd(u.side)
+			v = false
+			for _, e in ipairs(m.units) do
+				if e.side == u.side and e.hp > 0 and e.lane == u.lane and e.range <= 6 and not e.isMilitia then
+					local x = f * e.x
+					if v == false or x > v then
+						v = x
+					end
 				end
 			end
+			cache[u.lane] = v
 		end
-		return best
+		return v or nil
 	end
 
 	local function pickTarget(m, u)
