@@ -488,7 +488,7 @@ local function spawnWaves(m)
 			Army.deposit(st, Config.Army.botFarmPerWave) -- запасной доход, если герой бота не встал
 		end
 		processArmy(m)
-		Sim.spawnWave(m, side, Army.wave(st, m.waveIndex), Army.multiplier(st), Config.Army.maxAlivePerLane)
+		Sim.spawnWave(m, side, Army.wave(st, m.waveIndex), Army.multiplier(st), Config.Army.maxAlivePerLane, Army.siegeMult(st))
 		Sim.hornWave(m, side)
 	end
 end
@@ -618,7 +618,8 @@ local function playMatch(m, first, second)
 		end
 	end
 
-	for turn = 1, Config.Army.turns do
+	local lastTurn = Army.lastTurn()
+	for turn = 1, lastTurn do
 		if m.aborted or m.winner then
 			break
 		end
@@ -647,7 +648,7 @@ local function playMatch(m, first, second)
 			runFor(m, Config.Army.waveEvery)
 		end
 		Sim.turnEnd(m) -- кто сколько ходов подряд отстаёт (Рог)
-		if m.aborted or m.winner or turn == Config.Army.turns then
+		if m.aborted or m.winner or turn == lastTurn then
 			break
 		end
 		-- Передышка: новые волны не выходят, бой на линиях доигрывается
@@ -724,7 +725,7 @@ local function arenaLine()
 		local p = m.players[side]
 		names[side] = p and p.DisplayName or "бот"
 	end
-	return string.format("%s против %s, ход %d из %d", names[1], names[2], m.turn or 1, Config.Army.turns)
+	return string.format("%s против %s, ход %d", names[1], names[2], m.turn or 1)
 end
 
 -- Каждому игроку уходит его статус: в матче, в очереди или свободен

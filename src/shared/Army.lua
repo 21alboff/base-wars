@@ -155,6 +155,17 @@ function Army.new(Config)
 		return m
 	end
 
+	-- Во сколько раз армия этого уровня бьёт по постройкам сильнее (Config.Army.siegeByLevel)
+	function M.siegeMult(st)
+		local t = A.siegeByLevel
+		return t and (t[st.level] or t[#t]) or 1
+	end
+
+	-- Сколько ходов длится матч: предел или страховка
+	function M.lastTurn()
+		return A.turns or A.turnCap or 30
+	end
+
 	-- Выбранные варианты по порядку уровней
 	local function pickedOptions(st)
 		local list = {}

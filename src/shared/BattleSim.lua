@@ -152,7 +152,7 @@ function BattleSim.new(Config)
 		end
 	end
 
-	local function spawnUnit(m, side, class, rank, lane, x, z, isMilitia, mult)
+	local function spawnUnit(m, side, class, rank, lane, x, z, isMilitia, mult, siege)
 		local cls = Config.Classes[class]
 		local rk = Config.Ranks[rank]
 		local scale = 1 + Config.RankScale * (rank - 1)
@@ -173,7 +173,7 @@ function BattleSim.new(Config)
 			speed = cls.speed,
 			cooldown = cls.cooldown,
 			strongVs = cls.strongVs,
-			buildingMult = cls.buildingMult,
+			buildingMult = cls.buildingMult * (siege or 1),
 			isMilitia = isMilitia or false,
 		}, { cls.size[1] * scale, cls.size[2] * scale, cls.size[3] * scale }, true)
 		table.insert(m.units, u)
@@ -593,7 +593,7 @@ function BattleSim.new(Config)
 	-- Волна выходит из своих ворот: колонна по двое, стрелки и осадные у стены, ближний бой впереди.
 	-- wave — список { class, rank, lane, banner }; mult — сила армии; cap — предел живых на линию.
 	-- Возвращает, сколько бойцов вышло.
-	function Sim.spawnWave(m, side, wave, mult, cap)
+	function Sim.spawnWave(m, side, wave, mult, cap, siege)
 		local spawned = 0
 		m.banners = m.banners or {}
 		for lane = 1, 3 do
@@ -624,7 +624,7 @@ function BattleSim.new(Config)
 				local col = (i - 1) % 2
 				local x = baseX(side, gx - 10 - row * 4)
 				local z = Sim.laneZ(lane, x) + (col - 0.5) * 3.6
-				local u = spawnUnit(m, side, it.class, it.rank, lane, x, z, false, mult)
+				local u = spawnUnit(m, side, it.class, it.rank, lane, x, z, false, mult, siege)
 				if it.banner then
 					u.banner = true
 					table.insert(m.banners, u)
@@ -801,7 +801,7 @@ function BattleSim.new(Config)
 		return hp, maxHp
 	end
 
-	-- Если Цитадели устояли до конца, побеждает тот, у кого осталось больше прочности построек.
+	-- Если Цитадели устояли до последнего хода (предел или страховка), побеждает тот, у кого осталось больше прочности построек.
 	function Sim.decideWinner(m)
 		if not m.winner then
 			local a = Sim.buildingHp(m, 1)
