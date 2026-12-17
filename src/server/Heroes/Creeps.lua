@@ -11,6 +11,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local Debris = game:GetService("Debris")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
@@ -532,10 +533,13 @@ function Creeps.damage(model, amount, attacker, dir, knockKind, sprint, opts)
 		end
 		c.hitBy[attacker] = now
 	end
+	local note = nil -- как подписать цифру урона у героя
 	if now < c.exposedUntil then
 		amount *= c.spec.exposedMult or 1 -- голем открыт после удара о землю
+		note = c.spec.stoneSkin and "exposed" or nil
 	elseif c.spec.stoneSkin then
 		amount *= c.spec.stoneSkin -- каменная кожа: бейте, когда голем раскрылся после удара о землю
+		note = "stone"
 	end
 	-- Урон по кэмпу копится по игрокам: золото за зачистку делится по доле урона
 	local dealt = math.min(amount, c.hum.Health)
@@ -556,7 +560,7 @@ function Creeps.damage(model, amount, attacker, dir, knockKind, sprint, opts)
 
 	c.returning = false
 	if opts.noKnock then
-		return dealt
+		return dealt, note
 	end
 
 	-- Тычок: на короткое время скорость задаёт сила удара, а не ноги существа. Разбег кабана не сбивается.
@@ -569,7 +573,7 @@ function Creeps.damage(model, amount, attacker, dir, knockKind, sprint, opts)
 		clearTelegraph(c)
 		push(c, dir * side + Vector3.new(0, up, 0), Config.Hero.knock.duration)
 	end
-	return dealt
+	return dealt, note
 end
 
 -- Для навыков: живые существа в круге, данные существа, оглушение и замедление
@@ -772,6 +776,21 @@ local function finishAttack(c, now, list)
 		end
 		c.exposedUntil = now + spec.exposed -- после удара голем открыт
 		api.broadcastHit(nil, c.model, pos, 0, "slam")
+		if spec.stoneSkin then
+			-- раскрылся: светится золотым, пока по нему проходит двойной урон
+			local h = Instance.new("Highlight")
+			h.Name = "Exposed"
+			h.FillColor = Color3.fromRGB(255, 200, 60)
+			h.FillTransparency = 0.45
+			h.OutlineColor = Color3.fromRGB(255, 240, 150)
+			h.Parent = c.model
+			Debris:AddItem(h, spec.exposed)
+			task.delay(0.35, function()
+				if c.hum.Health > 0 then
+					api.broadcastHit(nil, c.model, c.root.Position + Vector3.new(0, 3, 0), 0, "opened")
+				end
+			end)
+		end
 	else
 		local targetRoot = targetParts(c.target)
 		if targetRoot and (targetRoot.Position - pos).Magnitude <= spec.range + 1.5 then

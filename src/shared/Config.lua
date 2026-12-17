@@ -302,7 +302,7 @@ Config.Creeps = {
 	-- Приёмы существ (решение ilias: бой с лагерем — тактика, а не только здоровье и урон).
 	-- Замахи не короче 0,9 с и с красной меткой на земле: читаются и при 6–9 кадрах в секунду.
 	-- avenge — кабан, у которого убили напарника, свирепеет: быстрее бегает, чаще и больнее бьёт. Бейте обоих ровно.
-	Boar = { name = "Кабан", hp = 175, damage = 6, cooldown = 3.5, windup = 1.0, range = 16, speed = 14, weight = 0.3, scale = 1,
+	Boar = { name = "Кабан", hp = 175, damage = 8, cooldown = 3.5, windup = 1.0, range = 16, speed = 14, weight = 0.3, scale = 1,
 		behavior = "charge", dashSpeed = 55, dashTime = 0.45, stun = 1.6, knock = "strong",
 		avenge = { speed = 1.35, damage = 1.4, cooldown = 0.7 } },
 	-- poise — замах не сбить ударом. stoneSkin — каменная кожа: урон ×0,5, пока голем не раскрылся после удара о землю.
@@ -333,7 +333,7 @@ Config.Creeps = {
 		[1] = { name = "Волчья стая", rec = 1, hpMult = 1, dmgMult = 1, xp = 50, gold = 12, shards = 1, respawnTurns = 1, color = { 110, 220, 110 } },
 		[2] = { name = "Кабаны", rec = 2, hpMult = 1.2, dmgMult = 1.1, xp = 70, gold = 16, shards = 1, respawnTurns = 1, color = { 170, 230, 90 } },
 		[3] = { name = "Каменный голем", rec = 3, hpMult = 1, dmgMult = 1, xp = 100, gold = 22, shards = 2, respawnTurns = 1, color = { 240, 210, 80 } },
-		[4] = { name = "Голем и кабаны", rec = 5, hpMult = 1.2, dmgMult = 1.2, xp = 140, gold = 30, shards = 2, respawnTurns = 1, color = { 245, 160, 70 } },
+		[4] = { name = "Голем и кабаны", rec = 5, hpMult = 1.2, dmgMult = 1.1, xp = 140, gold = 30, shards = 2, respawnTurns = 1, color = { 245, 160, 70 } },
 		[5] = { name = "Мостовой тролль", rec = 7, hpMult = 1.4, dmgMult = 1.3, xp = 190, gold = 40, shards = 3, respawnTurns = 2, color = { 240, 110, 80 } },
 		[6] = { name = "Логово тролля", rec = 8, hpMult = 1.7, dmgMult = 1.5, xp = 250, gold = 52, shards = 4, respawnTurns = 2, color = { 220, 70, 200 },
 			-- рёв тролля логова: большой круг, кто внутри — урон и оглушение, а стая подлечивается. Выбегите из круга

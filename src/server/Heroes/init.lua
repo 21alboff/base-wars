@@ -887,9 +887,10 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 					local dir = unitOr(offset, look)
 					if Creeps.isCreep(target) then
 						local amount = Skills.modifyOutgoing(player, target, damage, root.Position)
-						local dealt = Creeps.damage(target, amount, player, dir, knock, sprint, { knockMult = knockMult })
+						local dealt, note = Creeps.damage(target, amount, player, dir, knock, sprint, { knockMult = knockMult })
 						if dealt > 0 then
-							broadcastHit(player, target, troot.Position, math.floor(amount + 0.5), crit and "crit" or kind)
+							-- показываем, сколько прошло на самом деле: каменная кожа голема режет, раскрытый получает вдвое
+							broadcastHit(player, target, troot.Position, math.floor(dealt + 0.5), note or (crit and "crit" or kind))
 							Skills.afterSwordHit(player, target, dealt)
 							if sword.lifesteal then
 								Heroes.heal(player, dealt * sword.lifesteal) -- рунный меч
@@ -951,9 +952,9 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 		if c then
 			local amount = Skills.modifyOutgoing(player, m, damage * mult, root.Position)
 			local d = flat(c.root.Position - root.Position)
-			local dealt = Creeps.damage(m, amount, player, unitOr(d, look), "weak", false, { skill = true })
+			local dealt, note = Creeps.damage(m, amount, player, unitOr(d, look), "weak", false, { skill = true })
 			if dealt > 0 then
-				broadcastHit(player, m, c.root.Position, math.floor(amount + 0.5), "skill")
+				broadcastHit(player, m, c.root.Position, math.floor(dealt + 0.5), note or "skill")
 			end
 		end
 	end
