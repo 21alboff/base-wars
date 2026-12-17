@@ -245,7 +245,7 @@ function ModeSelect:refresh(lobby, info)
 			if card.mode.humans > 1 and waiting > 0 then
 				card.sub.Text = "ждут: " .. waiting
 			else
-				card.sub.Text = card.mode.vsBots and "против бота" or "против игрока"
+				card.sub.Text = card.mode.short or ""
 			end
 		end
 	end
