@@ -397,8 +397,10 @@ end)
 -- Прицел по тому, чем игрок нажал на самом деле: на гибридном планшете есть и мышь, и касание,
 -- а курсор мыши после касания стоит где попало
 local TOUCH_INPUT = { [Enum.UserInputType.Touch] = true, [Enum.UserInputType.Gamepad1] = true }
-local function aimPoint()
-	if TOUCH_INPUT[UserInputService:GetLastInputType()] then
+local function aimPoint(input)
+	-- ввод, который нажал умение (касание кнопки, клавиша); если его нет — последний ввод вообще
+	local kind = input and input.UserInputType or UserInputService:GetLastInputType()
+	if TOUCH_INPUT[kind] then
 		return nil
 	end
 	local pos = UserInputService:GetMouseLocation()
@@ -410,7 +412,7 @@ local function aimPoint()
 	return hit and hit.Position or nil
 end
 
-local function useSlot(slot)
+local function useSlot(slot, input)
 	if slot == "E" then
 		return -- пассивное, работает само
 	end
@@ -418,7 +420,7 @@ local function useSlot(slot)
 	if r <= 0 then
 		return
 	end
-	SkillEvent:FireServer("use", slot, aimPoint())
+	SkillEvent:FireServer("use", slot, aimPoint(input))
 end
 
 for _, slot in ipairs(SLOTS) do
@@ -427,7 +429,7 @@ for _, slot in ipairs(SLOTS) do
 		if UiFit.isGestureInput(input) then
 			return
 		end
-		useSlot(slot)
+		useSlot(slot, input)
 	end)
 end
 
@@ -437,7 +439,7 @@ UserInputService.InputBegan:Connect(function(input, processed)
 	end
 	local slot = KEYS[input.KeyCode]
 	if slot then
-		useSlot(slot)
+		useSlot(slot, input)
 	end
 end)
 

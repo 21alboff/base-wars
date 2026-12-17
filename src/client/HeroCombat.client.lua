@@ -675,7 +675,9 @@ end
 
 -- «Удар» нажат пальцем: сразу обычный удар; не отпустил за Rules.AttackHold — автоатака
 local function attackTouchBegan(input)
-	if autoTouch then
+	-- у «Удара» один владелец: второй палец, попавший на кнопку, пока первый держит её или ведёт серию,
+	-- ничего не перехватывает
+	if autoTouch or attackTouch then
 		return
 	end
 	local p = input.Position
@@ -804,15 +806,32 @@ local function setDeposit(on)
 	end
 	ActionEvent:FireServer(on and "depositOn" or "depositOff")
 end
-player.CharacterAdded:Connect(function()
-	depositing = false -- новая жизнь: кнопка «В казну» отпущена
-	stamina = maxStamina()
-	sprintLocked = false
-	-- и жесты прошлой жизни забыты: автоатака, нажатие «Удара», двойной тап, палец джойстика
+-- Полный сброс жестов: автоатака, нажатие «Удара», палец джойстика (бег), «В казну», бег с клавиатуры.
+-- Зовётся при смерти, новой жизни, потере фокуса, открытом меню Roblox и посадке за пушку.
+local function resetGestures()
 	stopAuto()
 	attackTouch = nil
 	stickTouch, stickStart, wantSprintTouch = nil, nil, false
+	wantSprintKey = false
 	attackCancelled()
+	setDeposit(false)
+end
+player.CharacterAdded:Connect(function(c)
+	depositing = false -- новая жизнь: кнопка «В казну» отпущена
+	stamina = maxStamina()
+	sprintLocked = false
+	resetGestures()
+	local hum = c:WaitForChild("Humanoid", 10)
+	if hum then
+		hum.Died:Connect(resetGestures)
+	end
+end)
+if player.Character and player.Character:FindFirstChildOfClass("Humanoid") then
+	player.Character:FindFirstChildOfClass("Humanoid").Died:Connect(resetGestures)
+end
+player:GetAttributeChangedSignal("Gunner"):Connect(resetGestures) -- сел за пушку или встал
+pcall(function()
+	game:GetService("GuiService").MenuOpened:Connect(resetGestures) -- открыл меню Roblox
 end)
 
 ------------------------------------------------------------------
@@ -938,13 +957,7 @@ end)
 
 -- Окно игры потеряло фокус (звонок, свернули, переключились): отпускание кнопок до нас не дойдёт,
 -- поэтому всё зажатое снимается здесь, а заряженный удар не срывается сам
-UserInputService.WindowFocusReleased:Connect(function()
-	attackCancelled()
-	stopAuto()
-	attackTouch = nil
-	wantSprintKey = false
-	setDeposit(false)
-end)
+UserInputService.WindowFocusReleased:Connect(resetGestures)
 
 
 ------------------------------------------------------------------
