@@ -537,7 +537,9 @@ local function refreshPick()
 			end
 		end
 	end
-	pickFrame.Visible = next(pickIds) ~= nil
+	-- в лобби окно выбора не всплывает само: оно закрывало выбор режима (замечание тестировщика);
+	-- выбор появится в начале матча
+	pickFrame.Visible = next(pickIds) ~= nil and player:GetAttribute("MatchSide") ~= nil
 end
 
 for i, ui in ipairs(pickButtons) do

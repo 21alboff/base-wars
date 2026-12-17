@@ -66,11 +66,41 @@ function Rooms.sendToMatch(players, config)
 	return teleport(players, options)
 end
 
--- Вернуть игроков в лобби (на любой публичный сервер игры)
-function Rooms.backToLobby(players)
+-- Вернуть игроков в лобби (на любой публичный сервер игры). parties — группы друзей (списки userId):
+-- в лобби их соберут заново. Все переданные игроки попадают на один сервер.
+function Rooms.backToLobby(players, parties)
 	local options = Instance.new("TeleportOptions")
-	options:SetTeleportData({ backFromMatch = true })
+	options:SetTeleportData({ backFromMatch = true, parties = parties })
 	return teleport(players, options)
+end
+
+-- Группы друзей, с которыми игрок вернулся из комнаты матча: список списков userId или nil
+function Rooms.readBackParties(player)
+	local ok, data = pcall(function()
+		return player:GetJoinData()
+	end)
+	if not ok or type(data) ~= "table" or data.SourcePlaceId ~= game.PlaceId then
+		return nil
+	end
+	local t = data.TeleportData
+	if type(t) ~= "table" or t.backFromMatch ~= true or type(t.parties) ~= "table" then
+		return nil
+	end
+	local out = {}
+	for _, ids in ipairs(t.parties) do
+		if type(ids) == "table" and #ids >= 2 and #ids <= 2 then
+			local clean = {}
+			for _, id in ipairs(ids) do
+				if type(id) == "number" then
+					table.insert(clean, id)
+				end
+			end
+			if #clean == #ids then
+				table.insert(out, clean)
+			end
+		end
+	end
+	return out
 end
 
 -- Описание матча, с которым игрок пришёл в комнату, или nil, причина
