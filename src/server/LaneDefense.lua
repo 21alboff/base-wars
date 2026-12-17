@@ -217,7 +217,7 @@ function LaneDefense.setup(m, parent, d)
 		for lane = 1, 3 do
 			local list = m.towers[side][lane]
 			local outer = { list[1], list[2] }
-			local x = -f * Map.OuterTowerX - f * 9
+			local x = -f * Map.OuterTowerX - f * 9 -- то же место считает стрелка обучения (Shared.Tutorial.place)
 			local z = deps.Sim.laneZ(lane, x)
 			local model, prompt, seat, barrel = buildCannon(side, lane, x, z, parent)
 			table.insert(cannons, { side = side, lane = lane, model = model, prompt = prompt, seat = seat, barrel = barrel,

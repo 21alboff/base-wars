@@ -20,6 +20,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local T = require(Shared:WaitForChild("Tutorial"))
 local Geo = require(Shared:WaitForChild("MapGeo")).new(Config)
+local Sim = require(Shared:WaitForChild("BattleSim")).new(Config) -- только laneZ: где на линии стоит пушка
 
 local battleRemotes = ReplicatedStorage:WaitForChild("BattleRemotes")
 local StateEvent = battleRemotes:WaitForChild("State")
@@ -273,7 +274,7 @@ local lobbyButton = make("TextButton", {
 	Font = Enum.Font.GothamBold,
 	TextSize = 18,
 	TextColor3 = Color3.new(1, 1, 1),
-	Text = "Обучение · 5 минут",
+	Text = "Учебный матч",
 	Visible = false,
 }, gui)
 corner(lobbyButton)
@@ -286,7 +287,7 @@ local lobbyNote = make("TextLabel", {
 	TextSize = 14,
 	TextColor3 = YELLOW,
 	TextStrokeTransparency = 0.3,
-	Text = "Впервые здесь? Начните отсюда",
+	Text = "Впервые здесь? Против лёгкого бота, с подсказками",
 }, lobbyButton)
 
 ------------------------------------------------------------------
@@ -302,7 +303,8 @@ local done, dropped = {}, {}
 local current = nil -- id шага на экране
 local shownAt = 0
 local finishUntil = 0
-local seenChoice = false -- выбор бойца был открыт
+local depositSeenAt = -math.huge -- когда карман опустел у сундука
+local lastTreasury, lastArmyLevel = nil, nil -- казна и уровень армии из прошлого состояния матча
 local campHintsShown = {} -- [вид лагеря] = true: подсказка уже была в этой сессии
 local campBubbles = {}
 
@@ -341,20 +343,9 @@ end
 ------------------------------------------------------------------
 -- Цели: что обвести на экране и куда указать в мире
 ------------------------------------------------------------------
-local function modelPart(model)
-	if not model then
-		return nil
-	end
-	if model:IsA("BasePart") then
-		return model
-	end
-	return model.PrimaryPart or model:FindFirstChildWhichIsA("BasePart", true)
-end
-
--- Пушка у той линии, где своя башня просела сильнее всего
-local function weakestCannon()
-	local arena = workspace:FindFirstChild("Arena")
-	if not arena or not state or not state.myTowers then
+-- Линия, где своя башня просела сильнее всего: туда ведёт стрелка к пушке
+local function weakestLane()
+	if not state or not state.myTowers then
 		return nil
 	end
 	local lane, worst = 2, 2
@@ -364,7 +355,7 @@ local function weakestCannon()
 			lane, worst = l, t
 		end
 	end
-	return arena:FindFirstChild("Cannon" .. tostring(mySide()) .. "_" .. lane, true)
+	return lane
 end
 
 -- Невидимая точка, к которой крепится стрелка «Сюда», когда цель посчитана по карте
@@ -376,10 +367,10 @@ anchor.CanQuery = false
 anchor.CanTouch = false
 anchor.Transparency = 1
 anchor.Size = Vector3.new(1, 1, 1)
-local ANCHOR_HEIGHT = { camp1 = 10, treasury = 3, goblin = 3 }
+local ANCHOR_HEIGHT = { camp1 = 10, treasury = 3, goblin = 3, cannon = 4 }
 
 local function placedAnchor(name)
-	local x, z = T.place(Config, mySide(), name)
+	local x, z = T.place(Config, mySide(), name, weakestLane(), Sim.laneZ)
 	if not x then
 		return nil
 	end
@@ -393,12 +384,8 @@ local function placedAnchor(name)
 	return anchor
 end
 
--- Лагерь, казна и гоблин считаются по карте: на телефоне дальняя часть мира может быть ещё не подгружена.
--- Пушка стоит на арене матча, её ищем среди подгруженного.
+-- Все цели считаются по карте: на телефоне дальняя часть мира может быть ещё не подгружена
 local function worldTarget(name)
-	if name == "cannon" then
-		return modelPart(weakestCannon())
-	end
 	return placedAnchor(name)
 end
 
@@ -532,7 +519,8 @@ end
 local function startCoach()
 	active = true
 	done, dropped = {}, {}
-	finishedShown, skipped, seenChoice = false, false, false
+	finishedShown, skipped = false, false
+	lastTreasury, lastArmyLevel = nil, nil
 	campHintsShown = {}
 	current = nil
 end
@@ -553,7 +541,7 @@ skipButton.MouseButton1Click:Connect(function()
 end)
 
 lobbyButton.MouseButton1Click:Connect(function()
-	requested = true
+	requested = true -- сбрасывается, если заявку отменили (см. LobbyEvent ниже)
 	LobbyEvent:FireServer("bot", "easy") -- обучение всегда против лёгкого бота
 end)
 
@@ -567,7 +555,7 @@ player:GetAttributeChangedSignal("Pocket"):Connect(function()
 		markDone("move")
 		markDone("fight") -- золото приходит за полную зачистку лагеря
 	elseif pocket < lastPocket and player:GetAttribute("Depositing") ~= nil then
-		markDone("deposit")
+		depositSeenAt = os.clock() -- подтвердит рост казны в состоянии матча
 	end
 	lastPocket = pocket
 end)
@@ -608,7 +596,7 @@ StateEvent.OnClientEvent:Connect(function(s)
 	local nowIn = s.phase ~= "ended"
 	if nowIn and not wasIn then
 		-- начался матч: обучение, если игрок просил или ещё не проходил
-		if requested or player:GetAttribute("TutorialDone") == false then
+		if (requested and s.vsBot) or player:GetAttribute("TutorialDone") == false then
 			startCoach()
 		end
 		requested = false
@@ -616,15 +604,19 @@ StateEvent.OnClientEvent:Connect(function(s)
 		stop()
 	end
 	if active then
-		local open = s.army ~= nil and s.army.choice ~= nil
-		if open then
-			seenChoice = true
-		elseif seenChoice then
-			markDone("choice")
-		end
+		-- Выбор засчитан, только если игрок сам нажал карточку: при автоназначении через 15 с
+		-- подсказка всплывёт на следующем уровне армии
 		if s.army and s.army.choice and s.army.choice.myVote then
 			markDone("choice")
 		end
+		-- Сдача золота засчитана, когда казна на сервере выросла сразу после того, как карман опустел у сундука
+		local treasury = s.army and s.army.treasury
+		local level = s.army and s.army.level
+		if treasury and lastTreasury and (treasury > lastTreasury or (level or 0) > (lastArmyLevel or 0))
+			and os.clock() - depositSeenAt < 5 then
+			markDone("deposit")
+		end
+		lastTreasury, lastArmyLevel = treasury, level
 		if s.phase ~= "pause" and current == "pause" then
 			markDone("pause")
 		end
@@ -632,8 +624,18 @@ StateEvent.OnClientEvent:Connect(function(s)
 end)
 
 LobbyEvent.OnClientEvent:Connect(function(info)
-	if type(info) == "table" then
-		lobby = info
+	if type(info) ~= "table" then
+		return
+	end
+	lobby = info
+	-- Заявку на учебный матч отменили: следующий матч обычный. Матч мог начаться в ту же секунду,
+	-- поэтому проверяем чуть позже.
+	if requested and info.status ~= "queued" then
+		task.delay(1, function()
+			if requested and not inMatch() and lobby.status ~= "queued" then
+				requested = false
+			end
+		end)
 	end
 end)
 
@@ -720,7 +722,7 @@ RunService.RenderStepped:Connect(function()
 	lobbyButton.Visible = free
 	if free then
 		local fresh = not tutorialDone()
-		lobbyButton.Text = fresh and "Обучение · 5 минут" or "Повторить обучение"
+		lobbyButton.Text = fresh and "Учебный матч" or "Повторить обучение"
 		lobbyButton.TextSize = fresh and 18 or 15
 		lobbyNote.Visible = fresh
 		lobbyStroke.Thickness = fresh and (2 + 2 * math.abs(math.sin(now * 3))) or 0
@@ -783,6 +785,13 @@ RunService.RenderStepped:Connect(function()
 		placeRing(screenTarget(screenName))
 	else
 		ring.Visible = false
+	end
+end)
+
+-- Профиль пришёл позже начала матча и говорит «не пройдено»: обучение начинается сейчас
+player:GetAttributeChangedSignal("TutorialDone"):Connect(function()
+	if player:GetAttribute("TutorialDone") == false and inMatch() and not active and not skipped then
+		startCoach()
 	end
 end)
 
