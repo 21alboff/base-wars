@@ -466,7 +466,8 @@ Cast.mage = {
 			if d.Magnitude > sk.range then
 				d = d.Unit * sk.range
 			end
-			local center = root.Position + d
+			-- взрыв не ставится за стену: центр не дальше первой преграды на пути от героя
+			local center = Sight.reach(root.Position, root.Position + d, { player.Character }, player:GetAttribute("MatchSide"), 1)
 			ringFx(center, sk.radius, Color3.fromRGB(150, 120, 255), 0.7)
 			for _, model in ipairs(near(player, center, sk.radius)) do
 				if hitCreep(player, model, hits, center, nil, mult) > 0 then
@@ -577,7 +578,11 @@ Cast.necro = {
 			-- Хватка мёртвых
 			ringFx(root.Position, sk.radius, Color3.fromRGB(120, 200, 120), 0.8)
 			for _, model in ipairs(near(player, root.Position, sk.radius)) do
-				Creeps.stun(model, Levels.byRank(sk.root, rank))
+				local c = getT(model)
+				-- хватка не тянется сквозь стену
+				if c and Sight.clear(root.Position, c.root.Position, { model, player.Character }, player:GetAttribute("MatchSide")) then
+					Creeps.stun(model, Levels.byRank(sk.root, rank))
+				end
 			end
 		end
 		return true
@@ -1014,7 +1019,7 @@ RunService.Heartbeat:Connect(function(dt)
 			end
 			if best then
 				local c = getT(best)
-				if bestD <= 4.5 then
+				if bestD <= 4.5 and Sight.clear(sm.root.Position, c.root.Position, { best, model }, sm.owner:GetAttribute("MatchSide")) then
 					sm.hum:MoveTo(sm.root.Position)
 					if t >= sm.nextHit then
 						sm.nextHit = t + 1

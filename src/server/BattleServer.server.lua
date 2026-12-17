@@ -1042,7 +1042,15 @@ Heroes.setSoldiers({
 	get = function(model)
 		local e = unitByModel[model]
 		if e and e.hp > 0 and e.part then
-			return { root = e.part, hum = { Health = e.hp, MaxHealth = e.maxHp }, soldier = e }
+			-- позиция бойца в бою, а не его серверной модели: модель двигает клиент, на сервере она стоит у ворот
+			-- (отчёт dot 26: меч и умения проверяли дальность и стену до места спавна)
+			local pos = Vector3.new(e.x, Geo.walkHeight(e.x, e.z) + 2, e.z)
+			local look = Vector3.new(e.fx or 1, 0, e.fz or 0)
+			if look.Magnitude < 0.01 then
+				look = Vector3.xAxis
+			end
+			return { root = { Position = pos, CFrame = CFrame.lookAt(pos, pos + look) },
+				hum = { Health = e.hp, MaxHealth = e.maxHp }, soldier = e }
 		end
 		return nil
 	end,

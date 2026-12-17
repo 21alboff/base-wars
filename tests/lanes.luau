@@ -197,6 +197,7 @@ do
 	check(not Sim.walled(m, 2, outside, 0, outside + 10, 0), "в поле стены нет")
 	m.gateOpen[1][2] = true
 	check(not Sim.walled(m, 2, inside, 0, outside, 0), "открытые ворота стену убирают")
+	check(Sim.walled(m, 2, inside, 20, outside, 20), "открытые ворота не убирают сплошную стену рядом с проёмом")
 
 	m = newMatch()
 	for _, b in ipairs(m.buildings) do
