@@ -17,7 +17,7 @@ local function apply(prompt)
 	if not prompt:IsA("ProximityPrompt") or not prompt:GetAttribute("Side") then
 		return
 	end
-	if prompt.Name ~= "Cannon" and prompt.Name ~= "Fortify" then
+	if prompt.Name ~= "Cannon" and prompt.Name ~= "Fortify" and prompt.Name ~= "GoblinShop" then
 		return
 	end
 	if not baseDistance[prompt] then
@@ -29,9 +29,9 @@ local function apply(prompt)
 end
 
 local function scan()
-	local arena = workspace:FindFirstChild("Arena")
-	if arena then
-		for _, d in ipairs(arena:GetDescendants()) do
+	-- пушки и башни на арене, гоблины-лавочники у алтарей: кнопка «Лавка» чужого гоблина тоже прячется
+	for _, d in ipairs(workspace:GetDescendants()) do
+		if d:IsA("ProximityPrompt") then
 			apply(d)
 		end
 	end
