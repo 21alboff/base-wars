@@ -556,7 +556,8 @@ end)
 ------------------------------------------------------------------
 -- Эффекты попаданий: вспышка цели, искры, цифра, звук; у бьющего — стоп-кадр и тряска
 ------------------------------------------------------------------
-local LABEL_TEXT = { push = "толчок", block = "блок", dodge = "уклон", slam = "БУМ!", stun = "оглушён", mark = "МЕТКА", poison = "яд" }
+local LABEL_TEXT = { push = "толчок", block = "блок", dodge = "уклон", slam = "БУМ!", stun = "оглушён", mark = "МЕТКА", poison = "яд",
+	rage = "ЯРОСТЬ!", roar = "РЁВ!" }
 local LABEL_COLOR = {
 	light = Color3.fromRGB(255, 255, 255),
 	heavy = Color3.fromRGB(255, 170, 60),
@@ -569,6 +570,8 @@ local LABEL_COLOR = {
 	skill = Color3.fromRGB(150, 190, 255),
 	mark = Color3.fromRGB(255, 80, 80),
 	poison = Color3.fromRGB(140, 230, 90),
+	rage = Color3.fromRGB(255, 70, 50),
+	roar = Color3.fromRGB(255, 150, 60),
 }
 
 local function playSound(position)

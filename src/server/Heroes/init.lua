@@ -750,6 +750,9 @@ function Heroes.damageHero(victim, amount, source, fromPos, opts)
 	local frontal = Combat.inFront(look.X, look.Z, toAttacker.X, toAttacker.Z)
 	amount *= 1 - (victim:GetAttribute("Armor") or 0) -- броня из лавки гоблина
 	local damage, held, stun = Combat.applyBlock(amount, opts.kind or "light", st.blocking, frontal)
+	if opts.stun and opts.stun > stun then
+		stun = opts.stun -- рёв тролля: оглушает и сквозь блок
+	end
 	if stun > 0 then
 		st.blocking = false
 		st.stunUntil = now + stun
