@@ -807,7 +807,7 @@ local function playMatch(m)
 		m.messages[side] = "Враг играет за расу «" .. Races.get(m.races[3 - side]).name .. "». Армия выходит волнами сама. "
 			.. "Зачищайте кэмпы, несите золото в казну у алтаря (зажмите G) и выбирайте новых бойцов."
 	end
-	m.armies = { Army.newState(), Army.newState() }
+	m.armies = { Army.newState(m.slots[1]), Army.newState(m.slots[2]) } -- цены уровней растут с числом героев стороны (Config.Army.teamPrice)
 	m.waveIndex = 0
 	m.onSpawn = onSpawn
 	m.onKill = function(e)
