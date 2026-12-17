@@ -87,6 +87,22 @@ function HeroCombat.new(Config)
 		return H.respawnBase + H.respawnPerTurn * math.max(0, turn - 1)
 	end
 
+	-- Спринт на телефоне: игрок зажал джойстик и увёл палец дальше от точки нажатия, чем радиус
+	-- джойстика × touchPull, в любую сторону. Назад на шаг — когда палец вернулся ближе (запас touchRelease),
+	-- чтобы бег не мигал на границе. offset — сдвиг пальца от точки нажатия (Vector2 или {X, Y}).
+	function C.touchSprint(offset, radius, wasSprinting)
+		local sp = H.sprint
+		local dist = math.sqrt(offset.X * offset.X + offset.Y * offset.Y)
+		local start = radius * sp.touchPull
+		local stop = radius * (sp.touchRelease or sp.touchPull)
+		return dist > (wasSprinting and stop or start)
+	end
+
+	-- Радиус джойстика Roblox на экране такого размера (примерно, в пикселях)
+	function C.stickRadius(viewX, viewY)
+		return math.clamp(math.min(viewX, viewY) * 0.12, 45, 90)
+	end
+
 	return C
 end
 

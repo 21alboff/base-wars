@@ -194,7 +194,9 @@ Config.Hero = {
 	fallBonus = 0.5, -- удар в падении после прыжка: +50% урона
 	sprintAfter = 1.0, -- столько секунд спринта, и удар считается ударом с разбега
 	-- Спринт: Shift на компьютере, на телефоне — дотянуть джойстик вверх за край. Запас кончается, потом копится.
-	sprint = { speed = 1.35, stamina = 6, regenDelay = 1, regenTime = 4, touchPull = 1.35 },
+	-- touchPull: на телефоне бег начинается, когда палец на джойстике ушёл от точки нажатия дальше радиуса
+	-- джойстика × touchPull (в любую сторону); touchRelease: ближе этого — снова шаг
+	sprint = { speed = 1.35, stamina = 6, regenDelay = 1, regenTime = 4, touchPull = 1.35, touchRelease = 1.15 },
 	sprintKnockBonus = 0.5, -- удар с разбега толкает на 50% сильнее
 	dodge = { time = 0.35, speed = 45, cooldown = 1.5, invuln = 0.25 },
 	block = { reduce = 0.6, knockReduce = 0.7, speedMult = 0.4, frontCos = 0.34, breakStun = 0.5 },

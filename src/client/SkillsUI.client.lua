@@ -153,7 +153,7 @@ for i, slot in ipairs(SLOTS) do
 		TextSize = 13,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextColor3 = Color3.fromRGB(255, 220, 120),
-		Text = HC.keys[slot] or "",
+		Text = isTouch() and "" or (HC.keys[slot] or ""), -- на телефоне клавиш нет, жмут саму кнопку
 	}, button)
 	local rank = make("TextLabel", {
 		BackgroundTransparency = 1,
@@ -377,7 +377,7 @@ local function refreshPick()
 	end
 	local cls = HC[className()]
 	if pickSlot then
-		local keyText = HC.keys[pickSlot] and (" (клавиша " .. HC.keys[pickSlot] .. ")") or ""
+		local keyText = (HC.keys[pickSlot] and not isTouch()) and (" (клавиша " .. HC.keys[pickSlot] .. ")") or ""
 		pickTitle.Text = PICK_TITLE[pickSlot] .. keyText .. ": выберите одну до конца матча"
 		for i, v in ipairs(VARIANTS) do
 			local sk = cls[pickSlot][v]
@@ -527,7 +527,8 @@ for i, id in ipairs(HC.order) do
 				table.insert(names, s[v].name)
 			end
 		end
-		table.insert(lines, (HC.keys[slot] and ("Клавиша " .. HC.keys[slot]) or "Пассивная") .. ": " .. table.concat(names, " / "))
+		local slotName = HC.keys[slot] and (isTouch() and SLOT_TITLE[slot] or ("Клавиша " .. HC.keys[slot])) or "Пассивная"
+		table.insert(lines, slotName .. ": " .. table.concat(names, " / "))
 	end
 	make("TextLabel", {
 		BackgroundTransparency = 1,

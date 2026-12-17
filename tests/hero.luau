@@ -60,6 +60,19 @@ check(H.light.time >= H.hitImmunity, "удар серии не короче не
 -- Возрождение: 8 с на 1 ходу, +6 за ход, вне матча 5 с
 check(C.respawnDelay(1) == 8 and C.respawnDelay(5) == 32 and C.respawnDelay(nil) == H.lobbyRespawn, "время возрождения")
 
+-- Спринт на телефоне: палец ушёл от точки нажатия дальше радиуса × touchPull в любую сторону
+local r = C.stickRadius(640, 360)
+local far = r * H.sprint.touchPull + 2
+check(r >= 45 and r <= 90, "радиус джойстика в разумных пределах")
+check(not C.touchSprint({ X = 0, Y = -r * 0.8 }, r, false), "палец внутри джойстика — шаг")
+check(C.touchSprint({ X = 0, Y = -far }, r, false), "вверх за край — бег")
+check(C.touchSprint({ X = far, Y = 0 }, r, false), "вправо за край — бег")
+check(C.touchSprint({ X = -far * 0.71, Y = far * 0.71 }, r, false), "влево-вниз за край — бег")
+local mid = r * (H.sprint.touchPull + H.sprint.touchRelease) / 2
+check(not C.touchSprint({ X = mid, Y = 0 }, r, false) and C.touchSprint({ X = mid, Y = 0 }, r, true),
+	"на границе бег не мигает: начинается дальше, а заканчивается ближе")
+check(not C.touchSprint({ X = r, Y = 0 }, r, true), "вернул палец к джойстику — снова шаг")
+
 if failed == 0 then
 	print("правила боя героя соблюдены")
 else

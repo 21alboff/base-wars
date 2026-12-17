@@ -4,7 +4,8 @@
 -- Взмах рисуется сразу у игрока, по кому попал, тоже находит клиент. Сервер (Server.Heroes) проверяет и считает урон.
 --
 -- Компьютер: ЛКМ удар, удерживать ЛКМ — сильный удар, Shift (удерживать) — спринт, Пробел — прыжок.
--- Телефон: кнопка «Удар» (удерживать — сильный). Спринт: дотянуть джойстик вверх за край.
+-- Телефон: кнопка «Удар» (удерживать — сильный). Спринт: зажать джойстик и увести палец дальше от точки
+-- нажатия, за край джойстика, в любую сторону; вернул палец ближе — снова шаг.
 -- Стик чуть сдвинут — герой идёт медленно, у края бежит (это делает сам Roblox).
 
 local Players = game:GetService("Players")
@@ -197,12 +198,29 @@ staminaFill.BackgroundColor3 = Color3.fromRGB(255, 210, 90)
 staminaFill.BorderSizePixel = 0
 staminaFill.Parent = staminaBack
 
--- Телефон: палец, который двигает джойстик (касание в левой нижней части экрана)
+-- Телефон: палец, который двигает джойстик (касание в левой нижней части экрана). Точка, где палец
+-- коснулся, — центр джойстика Roblox; увёл палец дальше края в любую сторону — бег (правило в Shared.HeroCombat).
+local Rules = require(Shared:WaitForChild("HeroCombat")).new(Config)
 local stickTouch, stickStart = nil, nil
+
+-- Касание кнопки интерфейса (умение, «Встать», окно) — не джойстик
+local function onButton(p)
+	local gui = player:FindFirstChildOfClass("PlayerGui")
+	if not gui then
+		return false
+	end
+	for _, o in ipairs(gui:GetGuiObjectsAtPosition(p.X, p.Y)) do
+		if o:IsA("GuiButton") and o.Visible then
+			return true
+		end
+	end
+	return false
+end
+
 UserInputService.TouchStarted:Connect(function(input)
 	local view = camera.ViewportSize
 	local p = input.Position
-	if not stickTouch and p.X < view.X * 0.45 and p.Y > view.Y * 0.35 then
+	if not stickTouch and p.X < view.X * 0.45 and p.Y > view.Y * 0.35 and not onButton(p) then
 		stickTouch, stickStart = input, Vector2.new(p.X, p.Y)
 	end
 end)
@@ -211,9 +229,8 @@ UserInputService.TouchMoved:Connect(function(input)
 		return
 	end
 	local view = camera.ViewportSize
-	local radius = math.clamp(math.min(view.X, view.Y) * 0.12, 45, 90) -- примерно радиус джойстика Roblox
 	local d = Vector2.new(input.Position.X, input.Position.Y) - stickStart
-	wantSprintTouch = -d.Y > radius * SP.touchPull and -d.Y > math.abs(d.X)
+	wantSprintTouch = Rules.touchSprint(d, Rules.stickRadius(view.X, view.Y), wantSprintTouch)
 end)
 UserInputService.TouchEnded:Connect(function(input)
 	if input == stickTouch then
@@ -234,7 +251,7 @@ RunService.RenderStepped:Connect(function(dt)
 	if now < stunUntil or now < hitStopUntil then
 		mult = 0
 	end
-	-- Спринт: пока зажат Shift (или джойстик дотянут вверх за край) и есть выносливость
+	-- Спринт: пока зажат Shift (или палец на джойстике уведён за его край) и есть выносливость
 	local moving = humanoid.MoveDirection.Magnitude > 0.1
 	local full = maxStamina()
 	if stamina <= 0 then
