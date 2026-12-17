@@ -118,11 +118,12 @@ do
 		Sim.step(m, 0.1)
 	end
 	check(math.abs(g.x - gx) < 1, "без врагов защитник стоит на месте")
-	check(m.horn[1].waves == LD.horn.waves, "Рог действует " .. LD.horn.waves .. " волны")
-	Sim.hornWave(m, 1)
-	Sim.hornWave(m, 1)
-	Sim.hornWave(m, 1)
-	check(m.horn[1].waves == 0, "после двух волн Рог отыграл")
+	-- Рог куплен посреди хода: текущая волна не в счёт, сила держится ещё две полные волны
+	Sim.hornWave(m, 1) -- выходит первая полная волна
+	Sim.hornWave(m, 1) -- выходит вторая
+	check(m.horn[1].waves > 0, "Рог действует всю вторую полную волну")
+	Sim.hornWave(m, 1) -- третья: Рог отыграл
+	check(m.horn[1].waves == 0, "после двух полных волн Рог отыграл")
 end
 
 -- Башня линии с Рогом бьёт сильнее

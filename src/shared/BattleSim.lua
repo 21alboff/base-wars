@@ -731,7 +731,9 @@ function BattleSim.new(Config)
 	function Sim.horn(m, side, lane)
 		local H = Config.LaneDefense.horn
 		m.horn = m.horn or {}
-		m.horn[side] = { lane = lane, waves = H.waves }
+		-- счётчик уменьшается на выходе каждой новой волны: +1, чтобы обещанные волны были полными,
+		-- а не «текущая недоигранная и ещё одна» (отчёт тестера 25)
+		m.horn[side] = { lane = lane, waves = H.waves + 1 }
 		local gx = Map.GateX[lane]
 		for i = 1, H.guards do
 			local x = baseX(side, gx - 6 - math.floor((i - 1) / 2) * 3)
@@ -770,9 +772,12 @@ function BattleSim.new(Config)
 		local H = Config.LaneDefense.horn
 		m.behindStreak = m.behindStreak or { 0, 0 }
 		for side = 1, 2 do
-			local mine = Sim.buildingHp(m, side)
-			local theirs = Sim.buildingHp(m, 3 - side)
-			if mine < theirs * (1 - (H.behindBy or 0)) then
+			-- отставание в долях полной прочности: 0.02 — на 2 п.п., а не на 2% от прочности соперника
+			local mine, mineMax = Sim.buildingHp(m, side)
+			local theirs, theirsMax = Sim.buildingHp(m, 3 - side)
+			local mineF = mineMax > 0 and mine / mineMax or 0
+			local theirsF = theirsMax > 0 and theirs / theirsMax or 0
+			if theirsF - mineF > (H.behindBy or 0) then
 				m.behindStreak[side] += 1
 			else
 				m.behindStreak[side] = 0
