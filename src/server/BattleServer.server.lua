@@ -81,6 +81,40 @@ local arena = nil -- всё, что живёт один матч: построй
 local gates = { {}, {} }
 local currentMatch = nil
 
+-- Команды матча: m.teams[side] — люди стороны (в «2 на 2» их двое), m.slots[side] — сколько героев
+-- на стороне (свободные места занимают боты). m.players[side] — первый человек стороны или nil:
+-- по нему код решает «на этой стороне люди или бот», выбирает расу замка и героя для мини-карты.
+local function teamOf(m, side)
+	return (m.teams and m.teams[side]) or {}
+end
+
+local function syncCaptains(m)
+	m.players = { teamOf(m, 1)[1], teamOf(m, 2)[1] }
+end
+
+-- На какой стороне игрок в матче m (nil — не в матче)
+local function teamSide(m, player)
+	for side = 1, 2 do
+		for _, p in ipairs(teamOf(m, side)) do
+			if p == player then
+				return side
+			end
+		end
+	end
+	return nil
+end
+
+-- Все люди матча
+local function everyone(m)
+	local list = {}
+	for side = 1, 2 do
+		for _, p in ipairs(teamOf(m, side)) do
+			table.insert(list, p)
+		end
+	end
+	return list
+end
+
 -- Мир (рельеф, природа, замки) строится один раз при запуске сервера
 local worldReady = false
 local worldError = nil
@@ -440,12 +474,7 @@ end
 -- Состояние уходит каждому игроку со своей точки зрения: «моё» и «вражеское».
 -- Можно ли этой стороне купить Рог последнего рубежа. Возвращает причину отказа или nil.
 local function hornCheck(m, player)
-	local side
-	for s = 1, 2 do
-		if m.players and m.players[s] == player then
-			side = s
-		end
-	end
+	local side = teamSide(m, player)
 	if not side then
 		return "только в матче"
 	end
@@ -458,9 +487,9 @@ local function sendState(m)
 	if m.deadline then
 		timeLeft = math.max(0, m.deadline - now)
 	end
-	for side = 1, 2 do
-		local player = m.players[side]
-		if player then
+	for _, player in ipairs(everyone(m)) do
+		local side = teamSide(m, player)
+		do
 			local enemy = 3 - side
 			local myHp, myMax = Sim.buildingHp(m, side)
 			local enHp, enMax = Sim.buildingHp(m, enemy)
@@ -482,6 +511,16 @@ local function sendState(m)
 				myRace = m.races[side],
 				enemyRace = m.races[enemy],
 				vsBot = m.players[enemy] == nil,
+				allies = (function()
+					-- напарники по стороне (в «2 на 2» и «2 против 2 ботов»)
+					local names = {}
+					for _, p in ipairs(teamOf(m, side)) do
+						if p ~= player then
+							table.insert(names, p.DisplayName)
+						end
+					end
+					return #names > 0 and names or nil
+				end)(),
 				botLevel = m.botSides and m.botSides[enemy] and Config.Bot.levels[m.botSides[enemy]].name or nil,
 				turn = m.turn,
 				maxTurns = Config.Army.turns,
@@ -546,10 +585,8 @@ local function sendIntel(m)
 		heroes = { heroSpot(m, 1), heroSpot(m, 2) },
 		units = m.units,
 	}, Config.Map.HalfX, Config.Map.HalfZ)
-	for side = 1, 2 do
-		if m.players[side] then
-			IntelEvent:FireClient(m.players[side], b)
-		end
+	for _, p in ipairs(everyone(m)) do
+		IntelEvent:FireClient(p, b)
 	end
 end
 
@@ -560,8 +597,8 @@ end
 -- Кто из живых игроков выбирает уровень армии этой стороны
 local function votersOf(m, side)
 	local list = {}
-	if m.players[side] then
-		table.insert(list, m.players[side])
+	for _, p in ipairs(teamOf(m, side)) do
+		table.insert(list, p)
 	end
 	return list
 end
@@ -709,7 +746,7 @@ local function blowHorn(m, side, lane)
 end
 
 -- Бот-соперник занимает сторону side: его герой бегает по лесу, сдаёт золото, сидит за пушкой
-local function startBot(m, side, difficulty)
+local function startBot(m, side, difficulty, slot)
 	BotHero.start(m, side, difficulty or m.botDifficulty or Config.Bot.default, {
 		Config = Config,
 		Sim = Sim,
@@ -725,24 +762,38 @@ local function startBot(m, side, difficulty)
 		changed = function()
 			m.dirty = true
 		end,
-	})
+	}, slot)
+end
+
+-- Свободные места стороны занимают боты: в «2 против 2 ботов» у врага два бота, а в «2 на 2»
+-- бот встаёт за того, кто не дошёл до комнаты или вышел из матча
+local function fillBots(m, side, difficulty)
+	local need = (m.slots and m.slots[side] or 1) - #teamOf(m, side)
+	for slot = 1, need do
+		if not BotHero.has(side, slot) then
+			local ok, err = pcall(startBot, m, side, difficulty, slot)
+			if not ok then
+				warn("Герой бота не встал, бот получает доход без него: " .. tostring(err))
+			end
+		end
+	end
 end
 
 -- Матч «Главнокомандующего» между first и second. Если second нет, за красную базу играет бот.
 -- Драфта нет: армия выходит волнами из своих ворот, её состав и силу задаёт уровень армии,
 -- а уровень растёт от золота, которое герой сдаёт в казну.
 -- Игроки матча, которые ещё на сервере: только их обнуляет Heroes.resetGold (лобби не трогаем)
-local function matchHeroes(first, second)
+local function matchHeroes(m)
 	local list = {}
-	for _, p in ipairs({ first, second or false }) do
-		if p and p.Parent == Players then
+	for _, p in ipairs(everyone(m)) do
+		if p.Parent == Players then
 			table.insert(list, p)
 		end
 	end
 	return list
 end
 
-local function playMatch(m, first, second)
+local function playMatch(m)
 	-- m.players уже задал runMatch: если кто-то успел выйти, его место занято ботом
 	m.phase = "battle"
 	m.races = {}
@@ -770,19 +821,20 @@ local function playMatch(m, first, second)
 			-- цель на линии: герой стороны получает опыт и золото в карман (в казну его надо донести)
 			local xp = Config.Army.towerXp or 0
 			local gold = Config.Army.towerPocket or 0
-			local p = m.players[taker]
-			if p and p.Parent then
-				if xp > 0 then
-					Heroes.addXp(p, xp)
+			-- награда каждому герою стороны: людям и ботам-напарникам
+			for _, p in ipairs(teamOf(m, taker)) do
+				if p.Parent then
+					if xp > 0 then
+						Heroes.addXp(p, xp)
+					end
+					if gold > 0 then
+						Heroes.addPocket(p, gold)
+					end
+					Heroes.notify(p, string.format("Армия снесла башню: +%d опыта, +%d золота в карман — несите в казну", xp, gold))
 				end
-				if gold > 0 then
-					Heroes.addPocket(p, gold)
-				end
-				Heroes.notify(p, string.format("Армия снесла башню: +%d опыта, +%d золота в карман — несите в казну", xp, gold))
-			else
-				BotHero.addXp(taker, xp)
-				BotHero.addPocket(taker, gold)
 			end
+			BotHero.addXp(taker, xp)
+			BotHero.addPocket(taker, gold)
 			m.dirty = true
 		end
 	end
@@ -802,7 +854,7 @@ local function playMatch(m, first, second)
 	for _, p in ipairs(Players:GetPlayers()) do
 		local character = p.Character
 		local rootPart = character and character.PrimaryPart
-		if lobbySpawn and rootPart and m.players[1] ~= p and m.players[2] ~= p
+		if lobbySpawn and rootPart and not teamSide(m, p)
 			and math.abs(math.abs(rootPart.Position.X) - Config.Map.CitadelX) < Config.Map.CastleRadius + 20 then
 			task.spawn(Heroes.teleport, p, lobbySpawn.CFrame + Vector3.new(0, 4, 0))
 		end
@@ -827,14 +879,9 @@ local function playMatch(m, first, second)
 			return currentMatch == m and m or nil
 		end,
 	})
-	Heroes.resetGold(matchHeroes(first, second))
+	Heroes.resetGold(matchHeroes(m))
 	for side = 1, 2 do
-		if not m.players[side] then
-			local ok, err = pcall(startBot, m, side)
-			if not ok then
-				warn("Герой бота не встал, бот получает доход без него: " .. tostring(err))
-			end
-		end
+		fillBots(m, side)
 	end
 
 	local lastTurn = Army.lastTurn()
@@ -845,10 +892,8 @@ local function playMatch(m, first, second)
 		m.turn = turn
 		workspace:SetAttribute("BattleTurn", turn) -- алтари, возрождение героев, кэмпы
 		if turn == 1 then
-			for side = 1, 2 do
-				if m.players[side] then
-					Heroes.sendToAltar(m.players[side])
-				end
+			for _, p in ipairs(everyone(m)) do
+				Heroes.sendToAltar(p)
 			end
 		end
 		for side = 1, 2 do
@@ -884,12 +929,10 @@ local function playMatch(m, first, second)
 		Sim.decideWinner(m)
 		-- Итог в профиль пишем сразу, как определён победитель, до празднования: кто выйдет в эти
 		-- секунды, получит свой итог, а не «вышел», и соперник не останется без записи
-		for side = 1, 2 do
-			local p = m.players[side]
-			if p then
-				local result = (m.winner == 0 and "draw") or (m.winner == side and "win") or "lose"
-				Profiles.recordMatch(p, result, m.profileMode)
-			end
+		for _, p in ipairs(everyone(m)) do
+			local side = teamSide(m, p)
+			local result = (m.winner == 0 and "draw") or (m.winner == side and "win") or "lose"
+			Profiles.recordMatch(p, result, m.profileMode)
 		end
 		m.resultRecorded = true
 		-- матч решён: выжившие победители празднуют, проигравшие сникают, и только потом поле пустеет
@@ -913,7 +956,7 @@ local function playMatch(m, first, second)
 		sendState(m)
 	end
 	LaneDefense.clear()
-	Heroes.resetGold(matchHeroes(first, second))
+	Heroes.resetGold(matchHeroes(m))
 end
 
 ------------------------------------------------------------------
@@ -930,12 +973,7 @@ local startNext -- объявлено ниже
 local room = { cfg = nil, started = false, firstAt = nil, backAt = nil }
 
 local function sideOf(m, player)
-	for side = 1, 2 do
-		if m.players and m.players[side] == player then
-			return side
-		end
-	end
-	return nil
+	return teamSide(m, player)
 end
 
 local function queueIndex(player)
@@ -962,8 +1000,14 @@ local function arenaLine()
 	end
 	local names = {}
 	for side = 1, 2 do
-		local p = m.players[side]
-		names[side] = p and p.DisplayName or "бот"
+		local list = {}
+		for _, p in ipairs(teamOf(m, side)) do
+			table.insert(list, p.DisplayName)
+		end
+		for _ = #list + 1, (m.slots and m.slots[side] or 1) do
+			table.insert(list, "бот")
+		end
+		names[side] = table.concat(list, " и ")
 	end
 	return string.format("%s против %s, ход %d", names[1], names[2], m.turn or 1)
 end
@@ -1027,37 +1071,41 @@ end
 
 -- Обёртка: что бы ни случилось внутри матча, арена освобождается, а игроки узнают об этом
 local matchCounter = 0
-local function runMatch(first, second, botDifficulty)
+-- teams = { {люди синей стороны}, {люди красной} }, slots = { героев на синей, на красной } (по умолчанию по 1)
+local function runMatch(teams, botDifficulty, slots)
 	local m = Sim.newMatch()
 	m.botDifficulty = botDifficulty or Config.Bot.default
 	matchCounter += 1
 	m.id = matchCounter -- клиент возвращает его с каждым действием: действие из прошлого матча не заденет новый
 	currentMatch = m
-	m.players = { first, second }
-	m.profileMode = second and "pvp" or "bot"
+	m.teams = { table.clone(teams[1] or {}), table.clone(teams[2] or {}) }
+	m.slots = { math.max(1, slots and slots[1] or 1), math.max(1, slots and slots[2] or 1) }
+	syncCaptains(m)
+	local all = everyone(m)
+	m.profileMode = (#teamOf(m, 1) > 0 and #teamOf(m, 2) > 0) and "pvp" or "bot"
 	-- Герои (Server.Heroes) по этим меткам знают, чей алтарь и сколько ждать возрождения
-	for side, p in ipairs({ first, second }) do
+	for _, p in ipairs(all) do
+		local side = teamSide(m, p)
 		p:SetAttribute("MatchSide", side)
+		p:SetAttribute("MatchSlot", table.find(m.teams[side], p)) -- место на стороне: напарник встаёт рядом, а не в том же месте
 	end
 	sendLobby()
-	local ok, err = xpcall(playMatch, debug.traceback, m, first, second)
+	local ok, err = xpcall(playMatch, debug.traceback, m)
 	-- пушки и якоря снимаем при любом конце матча, даже если playMatch упал (отчёт тестера 25)
 	pcall(LaneDefense.clear)
 	BotHero.stop(m)
 	workspace:SetAttribute("BattleTurn", nil)
-	for _, p in ipairs({ first, second }) do
+	for _, p in ipairs(all) do
 		if p.Parent then
 			p:SetAttribute("MatchSide", nil)
+			p:SetAttribute("MatchSlot", nil)
 		end
 	end
 	if not ok then
 		warn("Матч прерван из-за ошибки: " .. tostring(err))
 		m.aborted = true
-		for side = 1, 2 do
-			local player = m.players and m.players[side]
-			if player then
-				StateEvent:FireClient(player, { phase = "ended", message = "Матч прерван из-за ошибки на сервере. Начните новый." })
-			end
+		for _, player in ipairs(everyone(m)) do
+			StateEvent:FireClient(player, { phase = "ended", message = "Матч прерван из-за ошибки на сервере. Начните новый." })
 		end
 	end
 	if m.aborted then
@@ -1179,8 +1227,8 @@ function startNext()
 		end
 		local difficulty = queue[real[1]].difficulty
 		local group = takeFromQueue(real)
-		-- на арене лобби бой только один на один: 1 на 1 или 1 против бота
-		task.spawn(runMatch, group[1], group[2], difficulty)
+		local per = Modes.get(modeId).perSide
+		task.spawn(runMatch, Modes.split(modeId, group), difficulty, { per, per })
 		return
 	end
 	sendLobby()
@@ -1188,25 +1236,30 @@ end
 
 -- Игрок покидает матч (вышел из игры или нажал «Выйти из матча»): за его базу доигрывает бот.
 -- Если людей в матче не осталось, матч останавливается и арена освобождается.
-local function dropFromMatch(m, side, stillOnline)
-	local player = m.players[side]
-	m.players[side] = nil
-	if player and m.phase ~= "ended" and not m.resultRecorded then
+local function dropFromMatch(m, player, stillOnline)
+	local side = teamSide(m, player)
+	if not side then
+		return
+	end
+	table.remove(m.teams[side], table.find(m.teams[side], player))
+	syncCaptains(m)
+	if m.phase ~= "ended" and not m.resultRecorded then
 		Profiles.recordMatch(player, "left", m.profileMode) -- вышел до конца: матч в счётчики наград не идёт
 	end
-	if player and player.Parent then
+	if player.Parent then
 		player:SetAttribute("MatchSide", nil)
+		player:SetAttribute("MatchSlot", nil)
 	end
-	local other = m.players[3 - side]
-	if not other then
+	if #everyone(m) == 0 then
 		m.aborted = true
 	elseif m.messages then
-		m.messages[3 - side] = "Соперник вышел из матча. За его базу доигрывает бот."
-		if m.armies and m.phase ~= "ended" and not BotHero.has(side) then
-			local ok, err = pcall(startBot, m, side, Config.Bot.default)
-			if not ok then
-				warn("Герой бота не встал: " .. tostring(err))
-			end
+		if #teamOf(m, side) > 0 then
+			m.messages[side] = "Напарник вышел из матча. Его место занял бот."
+		else
+			m.messages[3 - side] = "Соперник вышел из матча. За его базу доигрывает бот."
+		end
+		if m.armies and m.phase ~= "ended" then
+			fillBots(m, side, Config.Bot.default)
 		end
 		sendState(m)
 	end
@@ -1314,7 +1367,7 @@ LobbyEvent.OnServerEvent:Connect(function(player, action, arg, extra)
 		local m = currentMatch
 		local side = m and sideOf(m, player)
 		if side and arg == m.id then -- выход из прошлого матча не должен задеть новый
-			dropFromMatch(m, side, true)
+			dropFromMatch(m, player, true)
 		end
 		if ROOM then
 			sendBack({ player })
@@ -1342,7 +1395,7 @@ ChooseRaceEvent.OnServerEvent:Connect(function(player, race)
 		return
 	end
 	lastRaceAt[player] = now
-	if currentMatch and (currentMatch.players[1] == player or currentMatch.players[2] == player) then
+	if currentMatch and teamSide(currentMatch, player) then
 		return
 	end
 	player:SetAttribute("Race", race)
@@ -1419,7 +1472,7 @@ Heroes.setSoldiers({
 		end
 		-- Бьёт только участник этого матча и только чужих солдат (зритель из лобби без стороны не в счёт)
 		local side = typeof(player) == "Instance" and player:GetAttribute("MatchSide")
-		if not side or not m.players or m.players[side] ~= player or e.side == side then
+		if not side or teamSide(m, player) ~= side or e.side == side then
 			return 0
 		end
 		local dealt = Sim.hurt(m, e, amount)
@@ -1439,8 +1492,9 @@ Heroes.onHeroDied = function(player)
 	if not m or not m.players or m.phase ~= "battle" or (m.turn or 1) < LDC.banner.fromTurn then
 		return
 	end
-	for side = 1, 2 do
-		if m.players[side] == player then
+	do
+		local side = teamSide(m, player)
+		if side then
 			Sim.weaken(m, side, LDC.banner.duration, LDC.banner.mult)
 			m.messages[side] = string.format("Герой пал, знамя упало: армия %d с бьёт на %d%% слабее.",
 				LDC.banner.duration, math.floor((1 - LDC.banner.mult) * 100 + 0.5))
@@ -1463,10 +1517,9 @@ Heroes.onHorn = function(player, lane)
 	if not m or hornCheck(m, player) then
 		return false
 	end
-	for side = 1, 2 do
-		if m.players[side] == player then
-			return blowHorn(m, side, lane)
-		end
+	local side = teamSide(m, player)
+	if side then
+		return blowHorn(m, side, lane)
 	end
 	return false
 end
@@ -1486,7 +1539,7 @@ end)
 
 Heroes.onDeposit = function(player, side, amount)
 	local m = currentMatch
-	if m and m.armies and m.players[side] == player and m.phase ~= "ended" then
+	if m and m.armies and teamSide(m, player) == side and m.phase ~= "ended" then
 		local st = m.armies[side]
 		local before = Army.forestLeft(st, m.turn or 1)
 		Army.forestDeposit(st, amount, m.turn or 1, player)
@@ -1510,7 +1563,7 @@ Players.PlayerRemoving:Connect(function(player)
 	local m = currentMatch
 	local side = m and sideOf(m, player)
 	if side then
-		dropFromMatch(m, side, false)
+		dropFromMatch(m, player, false)
 	else
 		sendLobby()
 	end
@@ -1545,17 +1598,17 @@ local function startRoom()
 			end
 		end
 	end
-	-- Пока бой ведёт одного героя на сторону: первый с каждой стороны (2 на 2 делается следом).
-	-- Если с синей стороны никто не дошёл, а с красной есть человек, он играет за синих.
-	local first, second = sides[1][1], sides[2][1]
-	if not first then
-		first, second = second, nil
+	-- Если с синей стороны никто не дошёл, а с красной есть люди, они играют за синих
+	if #sides[1] == 0 then
+		sides[1], sides[2] = sides[2], sides[1]
 	end
-	if not first then
+	if #sides[1] == 0 then
 		return false
 	end
+	local mode = Modes.get(cfg.mode)
+	local per = mode and mode.perSide or 1
 	room.started = true
-	runMatch(first, second, cfg.difficulty)
+	runMatch(sides, cfg.difficulty, { per, per })
 	room.backAt = os.clock() + Modes.BACK_TO_LOBBY_AFTER
 	sendLobby()
 	while os.clock() < room.backAt do

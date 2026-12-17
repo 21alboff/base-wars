@@ -1282,6 +1282,67 @@ if SCENARIO == "lobby" then
 		end
 	end
 	check("повреждённые постройки дымились (" .. crumbles .. ")", crumbles > 0)
+
+	-- Режимы с двумя героями на стороне. В превью переносов между серверами нет (как в Studio),
+	-- поэтому матч идёт на арене этого сервера.
+	local BotHeroM = require("BotHero")
+	local D, E = newPlayer("Даша"), newPlayer("Егор")
+	local function leave(p)
+		local st = last("State", p)
+		clock += 0.5
+		Lobby:__fire(p, "leave", st and st.matchId)
+	end
+	at(30, function()
+		check("2 против ботов: Даша и Егор в одном матче", last("Lobby", D).status == "playing" and last("Lobby", E).status == "playing")
+		check("2 против ботов: оба на синей стороне, на разных местах", D:GetAttribute("MatchSide") == 1 and E:GetAttribute("MatchSide") == 1
+			and D:GetAttribute("MatchSlot") == 1 and E:GetAttribute("MatchSlot") == 2)
+		local sd = last("State", D)
+		check("2 против ботов: Даша видит напарника", sd.allies ~= nil and sd.allies[1] == "Егор" and sd.vsBot == true)
+		check("2 против ботов: у врага два бота (" .. BotHeroM.count(2) .. ")", BotHeroM.count(2) == 2 and BotHeroM.count(1) == 0)
+		check("2 против ботов: сложность бота лёгкая", sd.botLevel == "Лёгкий")
+	end)
+	at(90, function()
+		local b1, b2 = BotHeroM.brain(2, 1), BotHeroM.brain(2, 2)
+		local t1, t2 = b1 and b1.task, b2 and b2.task
+		check("2 против ботов: боты не бьют один кэмп", not (t1 and t2 and t1.kind == "farm" and t2.kind == "farm" and t1.camp == t2.camp))
+		leave(D)
+	end)
+	at(92, function()
+		check("напарник вышел: Егор доигрывает, рядом бот", last("Lobby", E).status == "playing" and BotHeroM.count(1) == 1)
+		check("напарнику сказали про бота", string.find(last("State", E).message or "", "Напарник вышел") ~= nil)
+		leave(E)
+	end)
+	Lobby:__fire(D, "mode", "teambot", "easy")
+	clock += 0.5
+	Lobby:__fire(E, "mode", "teambot", "easy")
+	check("2 против ботов: все вышли, арена свободна", last("Lobby", D).status == "idle" and last("Lobby", E).status == "idle")
+	check("2 против ботов: героев бота не осталось", BotHeroM.count(1) == 0 and BotHeroM.count(2) == 0)
+
+	local G, H, I, J = newPlayer("Гоша"), newPlayer("Галя"), newPlayer("Игорь"), newPlayer("Ира")
+	at(30, function()
+		check("2 на 2: Гоша и Галя за синих, Игорь и Ира за красных",
+			G:GetAttribute("MatchSide") == 1 and H:GetAttribute("MatchSide") == 1 and I:GetAttribute("MatchSide") == 2 and J:GetAttribute("MatchSide") == 2)
+		check("2 на 2: ботов нет", BotHeroM.count(1) == 0 and BotHeroM.count(2) == 0)
+		check("2 на 2: против людей", last("State", G).vsBot == false and last("State", I).allies[1] == "Ира")
+		local st = last("State", G)
+		check("2 на 2: состояние у всех четверых", st and last("State", H) and last("State", I) and last("State", J) ~= nil)
+		leave(I)
+		leave(J)
+	end)
+	at(32, function()
+		check("2 на 2: красные вышли, за них два бота", BotHeroM.count(2) == 2)
+		leave(G)
+		leave(H)
+	end)
+	for _, p in ipairs({ G, H, I, J }) do
+		clock += 0.5
+		Lobby:__fire(p, "mode", "team")
+		if p ~= J then
+			check("2 на 2: " .. p.Name .. " ждёт четверых", last("Lobby", p).status == "queued")
+		end
+	end
+	check("2 на 2: после матча все свободны", last("Lobby", G).status == "idle" and last("Lobby", J).status == "idle")
+
 	for _, line in ipairs(checks) do
 		print("-- лобби: " .. line)
 	end

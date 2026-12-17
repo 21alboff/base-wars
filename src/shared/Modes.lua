@@ -7,7 +7,7 @@
 local Modes = {}
 
 -- humans — сколько людей нужно, чтобы начать; perSide — героев на стороне;
--- vsBots — вражеская сторона за ботами; ready — режим уже можно выбрать (2 на 2 делается следом)
+-- vsBots — вражеская сторона за ботами; ready — режим можно выбрать (false — карточка «скоро»)
 Modes.list = {
 	{
 		id = "bot",
@@ -34,7 +34,7 @@ Modes.list = {
 		humans = 4,
 		perSide = 2,
 		vsBots = false,
-		ready = false,
+		ready = true,
 	},
 	{
 		id = "teambot",
@@ -43,7 +43,7 @@ Modes.list = {
 		humans = 2,
 		perSide = 2,
 		vsBots = true,
-		ready = false,
+		ready = true,
 	},
 }
 

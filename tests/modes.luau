@@ -25,7 +25,7 @@ do
 		table.insert(ids, m.id)
 	end
 	check(table.concat(ids, ",") == "bot,duel,team,teambot", "порядок режимов: " .. table.concat(ids, ","))
-	check(Modes.isPlayable("bot") and Modes.isPlayable("duel"), "1 против бота и 1 на 1 доступны")
+	check(Modes.isPlayable("bot") and Modes.isPlayable("duel") and Modes.isPlayable("team") and Modes.isPlayable("teambot"), "все четыре режима доступны")
 	check(not Modes.isPlayable("nope") and not Modes.isPlayable(nil), "неизвестный режим недоступен")
 end
 
@@ -43,10 +43,18 @@ do
 	check(mode == nil, "чужие режимы не подбираются")
 end
 
--- 3. Режимы, которые ещё не готовы, не стартуют, даже если людей хватает
+-- 3. 2 на 2 ждёт четверых, 2 против ботов — двоих; неготовый режим не стартует
 do
-	local mode = Modes.pickGroup({ q("a", "team"), q("b", "team"), q("c", "team"), q("d", "team") })
-	check(mode == nil or Modes.isPlayable(mode), "неготовый режим не стартует")
+	check(Modes.pickGroup({ q("a", "team"), q("b", "team"), q("c", "team") }) == nil, "2 на 2 ждёт четвёртого")
+	local mode, idx = Modes.pickGroup({ q("a", "team"), q("x", "duel"), q("b", "team"), q("c", "team"), q("d", "team") })
+	check(mode == "team" and #idx == 4 and idx[2] == 3, "2 на 2 собирается из четверых")
+	mode, idx = Modes.pickGroup({ q("a", "teambot", "hard"), q("b", "teambot") })
+	check(mode == "teambot" and #idx == 2, "2 против ботов собирается из двоих")
+	check(Modes.pickGroup({ q("a", "teambot") }) == nil, "2 против ботов ждёт напарника")
+	Modes.byId.team.ready = false
+	mode = Modes.pickGroup({ q("a", "team"), q("b", "team"), q("c", "team"), q("d", "team") })
+	check(mode == nil, "неготовый режим не стартует")
+	Modes.byId.team.ready = true
 end
 
 -- 4. Стороны: 1 на 1 по разные стороны, против ботов все люди на синей

@@ -9,7 +9,8 @@
 -- bot = Brain.create({ side, difficulty, world, hooks, rng, class })
 --   world  — точки на карте { altar, treasury, goblin, camps = { {x,z,level,kind} }, cannons[lane], towers[lane],
 --            gates[lane] = { inside, outside }, inCastle(x,z) }. Точки — таблицы { x =, z = }.
---   hooks  — что сделать в мире: deposit(gold), campCleared(i), sit(lane), stand(), fortify(lane), horn(lane), buy(id)
+--   hooks  — что сделать в мире: deposit(gold), campCleared(i), sit(lane), stand(), fortify(lane), horn(lane), buy(id);
+--            taken(i) — кэмп i уже бьёт другой бот этой стороны (необязательно)
 -- Brain.update(bot, dt, view) — шаг. view = { turn, phase, treasury, nextPrice, hornAllowed,
 --   lanes[lane] = { pressure = врагов у пушки, towerHp = 0..1 пары внешних башен, fortifyReady, cannonOk } }
 -- Brain.pick(bot, options, myState, enemyWave, enemyTowers) — какой вариант уровня армии взять
@@ -107,6 +108,7 @@ function BotBrain.new(Config, HeroLevels)
 	function M.canTake(bot, i)
 		local c = bot.world.camps[i]
 		return bot.camps[i].alive and CC.levels[c.level].rec <= bot.level + bot.D.reach
+			and not (bot.hooks.taken and bot.hooks.taken(i)) -- кэмп уже бьёт напарник-бот
 	end
 
 	------------------------------------------------------------------
