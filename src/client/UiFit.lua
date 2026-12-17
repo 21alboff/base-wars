@@ -78,10 +78,17 @@ function UiFit.fit(frame, opts)
 	if not opts.when then
 		frame.Active = true
 	end
+	-- как окно стояло до подгонки: вернуть, когда условие when выключится (телефон повернули, окно растянули)
+	local before = nil
 	local function apply()
 		if opts.when and not opts.when() then
+			if before then
+				uiScale.Scale, frame.AnchorPoint, frame.Position = before.scale, before.anchor, before.position
+				before = nil
+			end
 			return
 		end
+		before = before or { scale = uiScale.Scale, anchor = frame.AnchorPoint, position = frame.Position }
 		local a = areaOf(gui)
 		local m = opts.margin or UiFit.MARGIN
 		local top, bottom = opts.top or 0, opts.bottom or 0

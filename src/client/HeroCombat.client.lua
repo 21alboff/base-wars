@@ -473,6 +473,15 @@ local function attackReleased()
 	releaseCharge()
 end
 
+-- Удержание прервано не пальцем (окно потеряло фокус, Roblox отменил касание): заряд гасится без удара
+local function attackCancelled()
+	pressId += 1
+	if charging then
+		charging = false
+		restPose(0.15)
+	end
+end
+
 ------------------------------------------------------------------
 -- Телефон: двойной тап по экрану и удержание второго касания — автоатака. Пока палец прижат, им же
 -- крутится камера (как обычно в Roblox), а герой сам бьёт серию обычных ударов. Отпустил — перестал.
@@ -606,16 +615,20 @@ local function touchAction(handler)
 	return function(_, inputState)
 		if inputState == Enum.UserInputState.Begin then
 			handler(true)
-		elseif inputState == Enum.UserInputState.End or inputState == Enum.UserInputState.Cancel then
+		elseif inputState == Enum.UserInputState.End then
 			handler(false)
+		elseif inputState == Enum.UserInputState.Cancel then
+			handler(false, true)
 		end
 		return Enum.ContextActionResult.Sink
 	end
 end
 
-ContextActionService:BindAction("HeroAttack", touchAction(function(down)
+ContextActionService:BindAction("HeroAttack", touchAction(function(down, cancelled)
 	if down then
 		attackPressed()
+	elseif cancelled then
+		attackCancelled()
 	else
 		attackReleased()
 	end
@@ -645,6 +658,16 @@ for name, b in pairs(UiFit.TOUCH_BUTTONS) do
 		button.Size = UDim2.fromOffset(b.size, b.size)
 	end
 end
+
+-- Окно игры потеряло фокус (звонок, свернули, переключились): отпускание кнопок до нас не дойдёт,
+-- поэтому всё зажатое снимается здесь, а заряженный удар не срывается сам
+UserInputService.WindowFocusReleased:Connect(function()
+	attackCancelled()
+	autoTouch = nil
+	touchInfo = {}
+	wantSprintKey = false
+	setDeposit(false)
+end)
 
 
 ------------------------------------------------------------------
