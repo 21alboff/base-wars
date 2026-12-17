@@ -579,6 +579,10 @@ local function layout()
 		strip.button.Size = UDim2.fromOffset(top.strip.w, top.strip.h)
 		-- на узкой полосе без слов посередине: кто сильнее, видно по цвету и риске
 		local narrow = top.strip.w < 300
+		-- тонкая полоса (одна строка сверху): мелкие числа
+		for _, t in ipairs({ strip.left, strip.right, strip.mid }) do
+			t.TextSize = top.strip.h < 20 and 10 or 13
+		end
 		strip.mid.Visible = not narrow
 		strip.left.Size = narrow and UDim2.new(0.5, -6, 1, 0) or UDim2.new(0.34, -6, 1, 0)
 		strip.right.Size = narrow and UDim2.new(0.5, -6, 1, 0) or UDim2.new(0.34, -6, 1, 0)

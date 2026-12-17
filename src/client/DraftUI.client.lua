@@ -220,9 +220,10 @@ local function towerLine(title, towers)
 	return title .. ": " .. table.concat(parts, " ")
 end
 
+local headerOpenNow = function() return true end -- на телефоне панель армии видна только в раскрытой плашке
 local function refreshArmy()
 	local a = state and state.army
-	armyPanel.Visible = a ~= nil and state.phase ~= "ended"
+	armyPanel.Visible = a ~= nil and state.phase ~= "ended" and headerOpenNow()
 	if not a then
 		return
 	end
@@ -459,7 +460,11 @@ local headerTap = make("TextButton", {
 headerTap.Activated:Connect(function()
 	headerOpen = not headerOpen
 	layoutHeader()
+	refreshArmy()
 end)
+headerOpenNow = function()
+	return not compact or headerOpen
+end
 
 -- «Выйти из матча»: на компьютере над мини-картой и графиком (правый нижний угол, BattleMap), на планшете
 -- справа сверху, на телефоне — внутри раскрытой плашки хода (касание по плашке), чтобы не задеть случайно:
@@ -505,6 +510,23 @@ local function placeLeave()
 	end
 end
 
+-- Телефон: свёрнутая строка — самое нужное в одну строку (выбор ilias «одна тонкая строка»)
+local function phoneLine()
+	if not state or not state.turn then
+		return ""
+	end
+	local parts = { string.format("Ход %d", state.turn) }
+	if timeLeft > 0 then
+		table.insert(parts, (state.phase == "pause" and "передышка " or "") .. math.ceil(timeLeft) .. " с")
+	end
+	local a = state.army
+	if a then
+		table.insert(parts, a.nextPrice and string.format("казна %d/%d", a.treasury, a.nextPrice) or ("казна " .. a.treasury))
+	end
+	table.insert(parts, "карман " .. (player:GetAttribute("Pocket") or 0))
+	return table.concat(parts, " · ") .. "  ▾"
+end
+
 layoutHeader = function()
 	placeLeave()
 	if not compact then
@@ -526,7 +548,7 @@ layoutHeader = function()
 	-- поверх панели армии: башни, сообщение и внизу «Графика» и «Выйти из матча»
 	local top = UiFit.phoneTop(gui)
 	local open = headerOpen
-	local left = open and top.army.x or top.header.x
+	local left = open and top.headerOpenX or top.header.x
 	header.AnchorPoint = Vector2.zero
 	header.Size = UDim2.fromOffset(math.min(620, a.X - left - 8), open and 144 or top.header.h)
 	header.Position = UDim2.fromOffset(left, top.header.y)
@@ -536,6 +558,7 @@ layoutHeader = function()
 	towersText.Visible = open
 	messageText.Visible = open
 	headerTap.Visible = true
+	refreshArmy() -- панель армии видна, пока плашка раскрыта
 end
 -- новое сообщение на телефоне показываем раскрытым 6 секунд (оно заходит на умения справа), потом плашка
 -- сворачивается сама; касание раскрывает и сворачивает её
@@ -603,6 +626,7 @@ local function layoutAll()
 	layoutLobby()
 	layoutHeader()
 	-- армия: на телефоне меньше и без длинной подсказки (подсказки ведёт обучение)
+	refreshArmy()
 	if compact then
 		local top = UiFit.phoneTop(gui)
 		UiFit.scaleTo(armyPanel, top.army.scale)
@@ -769,6 +793,9 @@ RunService.Heartbeat:Connect(function(dt)
 	end
 	if state.allies then
 		text ..= " · напарник: " .. table.concat(state.allies, ", ")
+	end
+	if compact and not headerOpen then
+		text = phoneLine()
 	end
 	headerText.Text = text
 end)

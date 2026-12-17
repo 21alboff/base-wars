@@ -101,16 +101,20 @@ function UiFit.phoneTop(gui)
 	local mapH = math.floor(mapW / 1.91 + 0.5) -- пропорции карты как в BattleMap (ASPECT)
 	local armyX, armyScale = 8 + mapW + 6, 0.7
 	local armyW, armyH = 300 * armyScale, 96 * armyScale
-	local headerX = armyX + armyW + 8
-	local row2 = 6 + armyH + 2 -- вторая строка: сразу под панелью армии
+	-- одна тонкая строка (выбор ilias): справа от карты строка хода с казной и карманом, под ней тонкая
+	-- полоса силы армий и значок пассивного; панель армии — только в раскрытой по касанию плашке
+	local headerX = armyX
+	local row2 = 4 + 26 + 4 -- вторая строка: под строкой хода
 	local skillLeft = a.X + UiFit.skillColumn(gui).right - UiFit.skillColumn(gui).side
 	local buffX = skillLeft - 8 - 26 -- значок пассивного правее, у столбика умений: левее начинается зона джойстика
 	return {
 		minimap = { x = 8, y = 6, w = mapW, h = mapH },
-		army = { x = armyX, y = 6, scale = armyScale, w = armyW, h = armyH },
-		buff = { x = buffX, y = row2, size = 26 },
-		strip = { x = armyX, y = row2, w = math.max(60, buffX - 6 - armyX), h = 22 },
-		header = { x = headerX, y = 4, w = math.max(120, a.X - headerX - 8), h = 28 },
+		-- панель армии — только пока плашка раскрыта: слева, рядом с картой; раскрытая плашка правее неё
+		army = { x = armyX, y = 4, scale = armyScale, w = armyW, h = armyH },
+		headerOpenX = armyX + armyW + 8,
+		buff = { x = buffX, y = row2, size = 22 },
+		strip = { x = armyX, y = row2, w = math.max(60, buffX - 6 - armyX), h = 16 },
+		header = { x = headerX, y = 4, w = math.max(120, a.X - headerX - 8), h = 26 },
 		-- окно обучения: левее столбика умений и плашки хода
 		card = { x = 8, y = 4, w = math.clamp(math.min(skillLeft, headerX) - 8 - 8, 180, 380) },
 	}
