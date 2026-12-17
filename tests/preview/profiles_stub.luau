@@ -4,4 +4,12 @@ local Profiles = { matches = {} }
 function Profiles.recordMatch(player, result, mode)
 	table.insert(Profiles.matches, { player, result, mode })
 end
+function Profiles.finishMatch(player, result, mode)
+	table.insert(Profiles.matches, { player, result, mode })
+	return { result = result, lines = {}, seals = 0, unlocked = {} }
+end
+Profiles.rewardsSent = {}
+function Profiles.sendReward(player, out)
+	table.insert(Profiles.rewardsSent, { player, out })
+end
 return setmetatable(Profiles, { __index = function() return function() end end })

@@ -1,0 +1,122 @@
+-- Награды между матчами без Studio: luau tests/rewards.luau
+local Schema = require("../src/shared/ProfileSchema")
+local MatchRewards = require("../src/shared/MatchRewards")
+
+local failed = 0
+local function check(ok, text)
+	if not ok then
+		failed += 1
+		print("ОШИБКА: " .. text)
+	end
+end
+
+local DAY = 86400
+local MONDAY = 4 * DAY -- 5 января 1970 — понедельник
+local function fresh()
+	return Schema.migrate(nil)
+end
+
+-- Печати за итог и бонус первого матча дня
+do
+	local d = fresh()
+	local r = MatchRewards.grantMatch(d, "win", "bot", MONDAY, "s:1", "Kingdom")
+	check(r and r.seals == 130 and d.currencies.seals == 130, "победа 100 + первый матч дня 30")
+	check(#r.lines == 2 and r.lines[1].text == "За победу", "строки итога")
+	check(#r.unlocked == 1 and d.unlocks.badges.rookie == true, "нашивка новичка за первый матч")
+	local again = MatchRewards.grantMatch(d, "win", "bot", MONDAY, "s:1", "Kingdom")
+	check(again == nil and d.currencies.seals == 130 and d.stats.matches == 1, "тот же матч второй раз ничего не даёт")
+	local lose = MatchRewards.grantMatch(d, "lose", "pvp", MONDAY + 60, "s:2", "Kingdom")
+	check(lose.seals == 80 and d.currencies.seals == 210, "поражение 80, бонус дня уже был")
+	local draw = MatchRewards.grantMatch(d, "draw", "pvp", MONDAY + 120, "s:3", "Kingdom")
+	check(draw.seals == 90 + 120, "ничья 90 + третий матч недели 120")
+	check(d.unlocks.emotes.wave == true, "жест «Приветствие» на третьем матче")
+	local left = MatchRewards.grantMatch(d, "left", "pvp", MONDAY + 180, "s:4", "Kingdom")
+	check(left.seals == 0 and d.stats.left == 1 and d.stats.matches == 3, "вышел до конца: без печатей и без матча в счётчике")
+	check(MatchRewards.grantMatch(d, "win", "pvp", MONDAY + DAY, "s:5", "Kingdom").seals == 130, "новый день: снова бонус")
+end
+
+-- Покупка следующей награды за печати
+do
+	local d = fresh()
+	check(MatchRewards.claim(d, "banner_1", "Kingdom") == false, "без печатей не берётся")
+	check(MatchRewards.claim(d, nil) == false and MatchRewards.claim(d, {}) == false, "мусор от клиента отклоняется")
+	Schema.addCurrency(d, "seals", 1000)
+	local ok, why = MatchRewards.claim(d, "sword_matte", "Kingdom")
+	check(not ok and type(why) == "string", "нельзя взять не по очереди")
+	local ok1, label = MatchRewards.claim(d, "banner_1", "Midnight")
+	check(ok1 and d.unlocks.banners.Midnight and d.currencies.seals == 860, "знамя своей расы за 140")
+	check(label:find("Дети Полуночи") ~= nil, "в надписи раса знамени: " .. tostring(label))
+	check(MatchRewards.claim(d, "banner_1", "Midnight") == false, "одну награду дважды не взять")
+	check(MatchRewards.nextPaid(d).id == "sword_matte", "следующая — меч")
+	MatchRewards.claim(d, "sword_matte", "Midnight")
+	MatchRewards.claim(d, "banner_2", "Midnight")
+	check(d.unlocks.banners.Kingdom == true, "второе знамя — первая раса без знамени")
+	MatchRewards.claim(d, "parade", "Pirates")
+	check(d.unlocks.unitSkins["Pirates.all.parade"] == true, "парадный облик своей расы")
+	check(MatchRewards.claim(d, "sword_engraved", "Fake") == false and d.currencies.seals == 860 - 180 - 220 - 240 - 260 + 260, "не хватает печатей — ничего не списано")
+end
+
+-- 20 матчей по таблице: через раз поражение и победа, раз в день, награду берём, как только хватает
+local function season(results)
+	local d = fresh()
+	for i = 1, 20 do
+		local t = MONDAY + (i - 1) * DAY
+		Schema.rollRewards(d, t)
+		MatchRewards.grantMatch(d, results(i), "bot", t, "m:" .. i, "Kingdom")
+		while true do
+			local n = MatchRewards.nextPaid(d)
+			if not n or not MatchRewards.claim(d, n.id, "Kingdom") then
+				break
+			end
+		end
+	end
+	return d
+end
+do
+	local d = season(function(i)
+		return i % 2 == 0 and "win" or "lose"
+	end)
+	local s = MatchRewards.summary(d)
+	check(s.owned == s.total, ("за 20 матчей собран весь путь: %d из %d"):format(s.owned, s.total))
+	for _, race in ipairs({ "Kingdom", "Midnight", "Temple", "Pirates" }) do
+		check(d.unlocks.banners[race] == true, "знамя " .. race)
+	end
+	print(("20 матчей через раз: собрано %d из %d, осталось печатей %d"):format(s.owned, s.total, s.balance))
+	local lazy = season(function()
+		return "lose"
+	end)
+	local ls = MatchRewards.summary(lazy)
+	check(lazy.unlocks.emotes.bow and lazy.unlocks.frames.guard, "без побед все бесплатные награды")
+	print(("20 поражений: собрано %d из %d"):format(ls.owned, ls.total))
+end
+
+-- Награды не дают силы: только облики и украшения
+for _, item in ipairs(MatchRewards.Track) do
+	check(Schema.UnlockKinds[item.kind] == true and item.kind ~= "bundles", "вид награды хранится в профиле: " .. item.id)
+	check((item.price ~= nil) ~= (item.atMatch ~= nil), "награда либо бесплатная, либо за печати: " .. item.id)
+end
+
+-- Обучение и старые профили
+do
+	local d = fresh()
+	local t1 = MatchRewards.grantMatch(d, "lose", "bot", MONDAY, "t1", "Kingdom", true)
+	local t2 = MatchRewards.grantMatch(d, "win", "bot", MONDAY, "t2", "Kingdom", true)
+	check(t1.seals == 80 + 120 + 30 and t2.seals == 100, "учебный матч: 120 печатей за обучение только в первый раз")
+	local t3 = fresh()
+	check(MatchRewards.grantMatch(t3, "left", "bot", MONDAY, "t", "Kingdom", true).seals == 0 and not t3.rewards.tutorialPaid, "ушёл из учебного матча — обучение не засчитано")
+	local old = Schema.migrate({ version = 1, currencies = { seals = 50 }, rewards = { day = 0, weekClaimed = {} } })
+	check(type(old.rewards.track) == "table" and type(old.rewards.seen) == "table", "старый профиль получает путь наград")
+	check(MatchRewards.grantMatch(old, "win", "bot", MONDAY, "x", nil).seals == 130, "старый профиль получает печати")
+	-- память о матчах ограничена
+	for i = 1, 50 do
+		MatchRewards.grantMatch(old, "lose", "bot", MONDAY, "k" .. i, nil)
+	end
+	check(#old.rewards.seen == MatchRewards.SEEN_MAX, "помним только последние матчи")
+	local s = MatchRewards.summary(old)
+	check(s.nextFree == nil and s.next ~= nil, "сводка: бесплатные собраны, следующая за печати")
+end
+
+if failed > 0 then
+	error(failed .. " проверок не прошли")
+end
+print("награды между матчами в порядке")

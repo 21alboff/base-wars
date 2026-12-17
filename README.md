@@ -55,6 +55,9 @@ src/server/Profiles/               — сохранение прогресса: 
 src/server/ProfileServer.server.lua — запускает сохранение и помнит последнюю расу
 src/client/ProfileClient.lua       — профиль на клиенте для экранов магазина, коллекции и настроек
 tests/profile.luau          — проверка сохранения: перевод профилей, валюты, замок сессии, сбои хранилища
+src/shared/MatchRewards.lua         — награды между матчами: печати за матч (80 / 90 / 100), бонусы дня и недели, 120 за первое обучение, путь из 12 украшений
+src/client/MatchRewardUI.client.lua — карточка после матча: за что печати, что открылось, следующая награда и «Взять за N»
+tests/rewards.luau          — награды между матчами: один раз на матч, по очереди, 20 матчей по таблице; превью карточки: python3 tests/preview/rewardcard.py phone out.png --case win
 src/shared/TrialRules.lua          — Коридор испытаний: сила палки, уровни, существа Коридора, награды (проверяет tests/trials.luau)
 src/server/Trials/                 — Коридор испытаний на сервере: вход и выход, палка, манекен, бой с таймером; Build.lua — постройка коридора, Monsters.lua — свои копии существ
 src/server/TrialServer.server.lua  — запускает Коридор и ставит арку входа в лобби

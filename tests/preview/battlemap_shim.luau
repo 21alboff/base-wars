@@ -217,6 +217,13 @@ function Inst:FindFirstChildOfClass(class)
 	end
 	return nil
 end
+function Inst:FindFirstAncestorOfClass(class)
+	local p = rawget(self, "_parent")
+	while p and p.ClassName ~= class do
+		p = rawget(p, "_parent")
+	end
+	return p
+end
 function Inst:WaitForChild(name)
 	local c = self:FindFirstChild(name)
 	assert(c, "нет " .. name)

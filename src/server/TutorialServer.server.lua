@@ -4,7 +4,8 @@
 -- (tutorial.done) и переживает перезаход. Без него флаг живёт до выхода с сервера.
 -- Клиент видит флаг в атрибуте игрока TutorialDone: nil — ещё не известно, true / false — известно.
 -- Флаг ставится по слову клиента, поэтому за него нельзя ничего давать (печати, предметы, достижения).
--- Награду за обучение засчитывать на сервере по концу учебного матча против бота (BattleServer).
+-- Награда за обучение (120 печатей) начисляется на сервере по концу учебного матча против бота
+-- (BattleServer -> Profiles.finishMatch -> Shared.MatchRewards), а не по этому флагу.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")

@@ -1,0 +1,214 @@
+-- ModuleScript "MatchRewards" -> ReplicatedStorage.Shared
+-- Награды между матчами (Ж1): печати за законченный матч, бонусы дня и недели, путь наград
+-- (только облики и украшения, сила в бою не продаётся и не выдаётся). Таблица — отчёт dots 43.
+-- Модуль без обращений к Roblox: его проверяет tests/rewards.luau.
+--
+--   MatchRewards.grantMatch(data, result, mode, now, matchKey, race, tutorial) -> итог для карточки или nil (уже выдано)
+--   MatchRewards.claim(data, itemId, race)                         -> true | false, причина
+--   MatchRewards.summary(data)                                     -> остаток, следующая награда, сколько собрано
+
+local function sibling(name)
+	if script then
+		return require(script.Parent:WaitForChild(name))
+	end
+	return require("./" .. name)
+end
+local Schema = sibling("ProfileSchema")
+local Races = sibling("Races")
+
+local MatchRewards = {}
+
+-- Печати за законченный матч: проигравший тоже получает почти столько же, чтобы не было обиды и давления
+MatchRewards.SEALS = { win = 100, lose = 80, draw = 90 }
+MatchRewards.FIRST_OF_DAY = 30 -- первый законченный матч дня
+MatchRewards.WEEK_BONUS = { ["3"] = 120, ["6"] = 120 } -- 3-й и 6-й законченный матч недели
+MatchRewards.TUTORIAL = 120 -- первое прохождение обучения
+MatchRewards.SEEN_MAX = 30 -- сколько последних матчей помнить, чтобы не выдать награду дважды
+
+-- Путь наград по порядку. Бесплатные (atMatch) открываются сами на N-м законченном матче.
+-- Платные (price) берутся за печати строго по очереди: следующая — первая не взятая.
+-- kind/id: куда в профиле пишется облик; id = "race" — знамя расы (своей, затем следующей без знамени).
+MatchRewards.Track = {
+	{ id = "badge_rookie", name = "Нашивка новичка", kind = "badges", unlock = "rookie", atMatch = 1 },
+	{ id = "banner_1", name = "Знамя своей расы", kind = "banners", unlock = "race", price = 140 },
+	{ id = "emote_wave", name = "Жест «Приветствие»", kind = "emotes", unlock = "wave", atMatch = 3 },
+	{ id = "sword_matte", name = "Меч «Матовая сталь»", kind = "swords", unlock = "matte", price = 180 },
+	{ id = "frame_guard", name = "Рамка караульного", kind = "frames", unlock = "guard", atMatch = 5 },
+	{ id = "banner_2", name = "Знамя второй расы", kind = "banners", unlock = "race", price = 220 },
+	{ id = "parade", name = "Парадный облик бойцов", kind = "unitSkins", unlock = "parade", price = 240 },
+	{ id = "emote_bow", name = "Жест «Поклон»", kind = "emotes", unlock = "bow", atMatch = 10 },
+	{ id = "sword_engraved", name = "Меч «Гравировка»", kind = "swords", unlock = "engraved", price = 260 },
+	{ id = "banner_3", name = "Знамя третьей расы", kind = "banners", unlock = "race", price = 220 },
+	{ id = "frame_veteran", name = "Рамка ветерана", kind = "frames", unlock = "veteran", price = 260 },
+	{ id = "banner_4", name = "Знамя четвёртой расы", kind = "banners", unlock = "race", price = 240 },
+}
+
+local byId = {}
+for i, item in ipairs(MatchRewards.Track) do
+	item.index = i
+	byId[item.id] = item
+end
+MatchRewards.byId = byId
+
+local function rewardsOf(data)
+	local r = data.rewards
+	if type(r.track) ~= "table" then
+		r.track = {}
+	end
+	if type(r.seen) ~= "table" then
+		r.seen = {}
+	end
+	return r
+end
+
+function MatchRewards.has(data, itemId)
+	return rewardsOf(data).track[itemId] == true
+end
+
+-- Какая раса получит знамя: своя, если у неё знамени ещё нет, иначе первая по порядку без знамени
+local function bannerRace(data, race)
+	local set = data.unlocks.banners
+	if Races.isValid(race) and not set[race] then
+		return race
+	end
+	for _, id in ipairs(Races.Order) do
+		if not set[id] then
+			return id
+		end
+	end
+	return nil
+end
+
+-- Открывает облик предмета пути. Возвращает, что именно открыто (для надписи), или nil.
+local function give(data, item, race)
+	local unlockId = item.unlock
+	local label = item.name
+	if unlockId == "race" then
+		unlockId = bannerRace(data, race)
+		if unlockId then
+			label = "Знамя: " .. Races.get(unlockId).name
+		end
+	elseif item.kind == "unitSkins" then
+		local r = Races.isValid(race) and race or Races.Default
+		unlockId = r .. ".all." .. unlockId
+		label = item.name .. ": " .. Races.get(r).name
+	end
+	if unlockId then
+		Schema.unlock(data, item.kind, unlockId)
+	end
+	rewardsOf(data).track[item.id] = true
+	return label
+end
+
+-- Следующая награда за печати (первая не взятая платная) или nil, если путь пройден
+function MatchRewards.nextPaid(data)
+	for _, item in ipairs(MatchRewards.Track) do
+		if item.price and not MatchRewards.has(data, item.id) then
+			return item
+		end
+	end
+	return nil
+end
+
+-- Ближайшая бесплатная награда, которая ещё впереди
+function MatchRewards.nextFree(data)
+	for _, item in ipairs(MatchRewards.Track) do
+		if item.atMatch and not MatchRewards.has(data, item.id) then
+			return item
+		end
+	end
+	return nil
+end
+
+-- Короткая сводка для карточки и коллекции
+function MatchRewards.summary(data)
+	local owned = 0
+	for _, item in ipairs(MatchRewards.Track) do
+		if MatchRewards.has(data, item.id) then
+			owned += 1
+		end
+	end
+	local paid = MatchRewards.nextPaid(data)
+	local free = MatchRewards.nextFree(data)
+	return {
+		balance = data.currencies.seals or 0,
+		matches = data.stats.matches,
+		owned = owned,
+		total = #MatchRewards.Track,
+		next = paid and { id = paid.id, name = paid.name, price = paid.price } or nil,
+		nextFree = free and { name = free.name, inMatches = math.max(0, free.atMatch - data.stats.matches) } or nil,
+	}
+end
+
+-- Итог законченного матча: записывает статистику, начисляет печати и бесплатные награды пути.
+-- matchKey — уникальный ключ матча (сервер и номер матча): одна и та же запись дважды ничего не даёт.
+-- result "left" (вышел до конца) идёт только в счётчик выходов и ничего не приносит.
+-- Возвращает итог для карточки или nil, если этот матч уже записан.
+-- tutorial = true: это учебный матч против бота; первое его завершение даёт ещё TUTORIAL печатей.
+function MatchRewards.grantMatch(data, result, mode, now, matchKey, race, tutorial)
+	local r = rewardsOf(data)
+	if type(matchKey) == "string" and matchKey ~= "" then
+		for _, k in ipairs(r.seen) do
+			if k == matchKey then
+				return nil
+			end
+		end
+		table.insert(r.seen, matchKey)
+		while #r.seen > MatchRewards.SEEN_MAX do
+			table.remove(r.seen, 1)
+		end
+	end
+	local counted = Schema.recordMatch(data, result, mode, now)
+	local out = { result = result, lines = {}, seals = 0, unlocked = {} }
+	if result == "left" then
+		out.summary = MatchRewards.summary(data)
+		return out
+	end
+	local function add(text, amount)
+		if amount and amount > 0 then
+			Schema.addCurrency(data, "seals", amount)
+			out.seals += amount
+			table.insert(out.lines, { text = text, amount = amount })
+		end
+	end
+	local words = { win = "За победу", lose = "За матч", draw = "За ничью" }
+	add(words[result] or "За матч", MatchRewards.SEALS[result] or MatchRewards.SEALS.lose)
+	if tutorial and not r.tutorialPaid then
+		r.tutorialPaid = true
+		add("Обучение пройдено", MatchRewards.TUTORIAL)
+	end
+	if counted.firstOfDay then
+		add("Первый матч дня", MatchRewards.FIRST_OF_DAY)
+	end
+	local key = tostring(counted.weekMatches)
+	local bonus = MatchRewards.WEEK_BONUS[key]
+	if bonus and not r.weekClaimed[key] then
+		r.weekClaimed[key] = true
+		add(key .. "-й матч недели", bonus)
+	end
+	for _, item in ipairs(MatchRewards.Track) do
+		if item.atMatch and data.stats.matches >= item.atMatch and not MatchRewards.has(data, item.id) then
+			table.insert(out.unlocked, give(data, item, race))
+		end
+	end
+	out.summary = MatchRewards.summary(data)
+	return out
+end
+
+-- Взять следующую награду за печати. Брать можно только следующую по очереди.
+-- Возвращает true, надпись открытого; или false, причина для игрока.
+function MatchRewards.claim(data, itemId, race)
+	local item = MatchRewards.nextPaid(data)
+	if not item then
+		return false, "Все награды пути уже собраны."
+	end
+	if item.id ~= itemId then
+		return false, "Эту награду пока взять нельзя."
+	end
+	if not Schema.spendCurrency(data, "seals", item.price) then
+		return false, "Не хватает печатей."
+	end
+	return true, give(data, item, race)
+end
+
+return MatchRewards

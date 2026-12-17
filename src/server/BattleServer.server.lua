@@ -884,11 +884,13 @@ local function playMatch(m, first, second)
 		Sim.decideWinner(m)
 		-- Итог в профиль пишем сразу, как определён победитель, до празднования: кто выйдет в эти
 		-- секунды, получит свой итог, а не «вышел», и соперник не останется без записи
+		-- (и печати: награда за матч начисляется ровно один раз по номеру матча, MatchRewards)
+		local rewards = {}
 		for side = 1, 2 do
 			local p = m.players[side]
 			if p then
 				local result = (m.winner == 0 and "draw") or (m.winner == side and "win") or "lose"
-				Profiles.recordMatch(p, result, m.profileMode)
+				rewards[side] = { player = p, out = Profiles.finishMatch(p, result, m.profileMode, m.id, m.botDifficulty == "tutorial" and m.profileMode == "bot") }
 			end
 		end
 		m.resultRecorded = true
@@ -911,6 +913,13 @@ local function playMatch(m, first, second)
 			end
 		end
 		sendState(m)
+		-- карточка наград: после празднования, когда поле опустело (вышедшим в эти секунды печати уже записаны)
+		for side = 1, 2 do
+			local r = rewards[side]
+			if r and r.out then
+				Profiles.sendReward(r.player, r.out)
+			end
+		end
 	end
 	LaneDefense.clear()
 	Heroes.resetGold(matchHeroes(first, second))

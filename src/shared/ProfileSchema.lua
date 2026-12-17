@@ -25,6 +25,11 @@ Schema.UnlockKinds = {
 	heroSkins = true, -- облики героя
 	buildingSkins = true, -- облики построек своей базы: "<раса>.<постройка>.<вариант>"
 	bundles = true, -- купленные за Robux наборы навсегда ("heraldry", "stoneyard")
+	-- путь наград между матчами (Shared.MatchRewards), только украшения:
+	badges = true, -- нашивки профиля
+	emotes = true, -- жесты героя
+	swords = true, -- облики меча героя
+	frames = true, -- рамки профиля
 }
 
 -- Настройки, которые игрок меняет сам. Клиент присылает только их, и каждое значение проверяется здесь.
@@ -91,6 +96,9 @@ function Schema.defaults()
 			week = 0, -- номер недели (UTC, с понедельника)
 			weekMatches = 0,
 			weekClaimed = {}, -- "3" / "6" -> true: награда за 3 и 6 матчей недели выдана
+			track = {}, -- id награды пути (MatchRewards.Track) -> true: уже получена
+			seen = {}, -- ключи последних записанных матчей: итог одного матча не начисляется дважды
+			tutorialPaid = false, -- печати за первое прохождение обучения выданы
 		},
 		stats = {
 			matches = 0,
