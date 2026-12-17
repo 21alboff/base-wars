@@ -45,6 +45,7 @@ gui.Name = "LaneDefenseUI"
 gui.ResetOnSpawn = false
 gui.Parent = player:WaitForChild("PlayerGui")
 local label = Instance.new("TextLabel")
+label.Name = "CannonLabel"
 label.Size = UDim2.fromOffset(360, 30)
 label.Position = UDim2.new(0.5, -180, 0, 128)
 label.BackgroundColor3 = Color3.fromRGB(30, 28, 36)
@@ -70,6 +71,7 @@ local function leave()
 	end
 end
 local standButton = Instance.new("TextButton")
+standButton.Name = "Stand"
 standButton.Size = UDim2.fromOffset(120, 34)
 standButton.Position = UDim2.new(0.5, -60, 0, 164)
 standButton.BackgroundColor3 = Color3.fromRGB(90, 60, 50)
@@ -85,13 +87,36 @@ standCorner.Parent = standButton
 standButton.MouseButton1Click:Connect(leave)
 UserInputService.JumpRequest:Connect(leave)
 
+-- Маленький экран телефона: надпись и «Встать» в отдельной панели слева, под армией и кнопкой графики.
+-- Там их не закрывают ни выбор бойца по центру, ни умения справа, а «Встать» — 140×48 под палец.
+local UiFit = require(script.Parent:WaitForChild("UiFit"))
+local TOUCH = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+UiFit.onResize(gui, function()
+	if UiFit.compact(gui) then
+		label.Size = UDim2.fromOffset(240, 44)
+		label.Position = UDim2.fromOffset(8, 128)
+		label.TextSize = 13
+		label.TextWrapped = true
+		standButton.Size = UDim2.fromOffset(140, 48)
+		standButton.Position = UDim2.fromOffset(8, 178)
+	else
+		label.Size = UDim2.fromOffset(360, 30)
+		label.Position = UDim2.new(0.5, -180, 0, 128)
+		label.TextSize = 15
+		label.TextWrapped = false
+		standButton.Size = UDim2.fromOffset(120, 34)
+		standButton.Position = UDim2.new(0.5, -60, 0, 164)
+	end
+end)
+
 local LANES = { "верхней", "центральной", "нижней" }
 local function refresh()
 	local lane = player:GetAttribute("Gunner")
 	label.Visible = lane ~= nil
 	standButton.Visible = lane ~= nil
 	if lane then
-		label.Text = string.format("За пушкой %s линии · попаданий %d · E или прыжок — встать", LANES[lane] or "", player:GetAttribute("CannonHits") or 0)
+		label.Text = string.format("За пушкой %s линии · попаданий %d · %s", LANES[lane] or "",
+			player:GetAttribute("CannonHits") or 0, TOUCH and "«Встать» или прыжок" or "E или прыжок — встать")
 	end
 end
 player:GetAttributeChangedSignal("Gunner"):Connect(refresh)

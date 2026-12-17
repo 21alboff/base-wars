@@ -280,11 +280,21 @@ local function makeButton()
 	gui.DisplayOrder = 5
 	local b = Instance.new("TextButton")
 	b.Name = "Toggle"
-	-- справа посередине высоты: верхний правый угол занят списком игроков Roblox, а он перехватывает нажатия
-	b.AnchorPoint = Vector2.new(1, 0.5)
-	b.Position = UDim2.new(1, -8, 0.4, 0)
-	b.Size = UDim2.fromOffset(170, 30)
+	-- справа посередине высоты: верхний правый угол занят списком игроков Roblox, а он перехватывает нажатия.
+	-- На маленьком экране телефона справа стоят умения, поэтому кнопка слева, под панелью армии.
 	b.ZIndex = 10
+	local UiFit = require(script.Parent:WaitForChild("UiFit"))
+	local function place()
+		if UiFit.compact(gui) then
+			b.AnchorPoint = Vector2.zero
+			b.Position = UDim2.fromOffset(8, 90)
+			b.Size = UDim2.fromOffset(150, 32)
+		else
+			b.AnchorPoint = Vector2.new(1, 0.5)
+			b.Position = UDim2.new(1, -8, 0.4, 0)
+			b.Size = UDim2.fromOffset(170, 30)
+		end
+	end
 	b.Font = Enum.Font.GothamBold
 	b.TextSize = 14
 	b.TextColor3 = Color3.new(1, 1, 1)
@@ -306,6 +316,7 @@ local function makeButton()
 	button = b
 	refreshButton()
 	gui.Parent = player:WaitForChild("PlayerGui")
+	UiFit.onResize(gui, place)
 end
 
 task.spawn(makeButton)

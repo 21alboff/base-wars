@@ -1377,3 +1377,245 @@ if SCENARIO == "props" then
 end
 
 __DUMP()
+if SCENARIO == "ui" then
+	-- Окна интерфейса на маленьком экране телефона и на компьютере: всё ли помещается на экран,
+	-- достаёт ли палец (кнопки от 44–48 пикселей) и не налезают ли друг на друга постоянные панели.
+	-- Раскладку считаем сами по Size, Position, AnchorPoint и UIScale, как это делает Roblox.
+	task.spawn = function(f, ...)
+		coroutine.resume(coroutine.create(f), ...) -- бесконечные циклы скриптов засыпают на первом task.wait
+	end
+	task.wait = function()
+		if coroutine.isyieldable() then
+			coroutine.yield()
+		end
+	end
+	task.delay = function() end
+
+	local RS = game:GetService("ReplicatedStorage")
+	local function folder(name, parent, kids)
+		local f = Instance.new("Folder")
+		f.Name = name
+		f.Parent = parent
+		for _, k in ipairs(kids or {}) do
+			local r = Instance.new("RemoteEvent")
+			r.Name = k
+			r.Parent = f
+		end
+		return f
+	end
+	folder("Shared", RS)
+	local battle = folder("BattleRemotes", RS, { "State", "ArmyChoice", "NewMatch", "ChooseRace", "Lobby", "LeaveCannon" })
+	folder("HeroRemotes", RS, { "Skill", "ChooseClass", "Shop" })
+
+	local UIS = game:GetService("UserInputService")
+	local localPlayer = Instance.new("Player")
+	local pg = Instance.new("PlayerGui")
+	pg.Name = "PlayerGui"
+	pg.Parent = localPlayer
+	game:GetService("Players").LocalPlayer = localPlayer
+
+	local W, H = 640, 300
+	local function setScreen(w, h, touch)
+		W, H = w, h
+		UIS.TouchEnabled = touch
+		UIS.KeyboardEnabled = not touch
+		UIS.MouseEnabled = not touch
+		workspace.CurrentCamera = { ViewportSize = Vector2.new(w, h), CFrame = CFrame.new() }
+		for _, g in ipairs(pg:GetChildren()) do
+			if g.ClassName == "ScreenGui" then
+				g.AbsoluteSize = Vector2.new(w, h)
+			end
+		end
+	end
+
+	local function rect(obj)
+		local parent = obj.Parent
+		local px, py, pw, ph, ps
+		if parent.ClassName == "ScreenGui" then
+			px, py, pw, ph, ps = 0, 0, W, H, 1
+		else
+			px, py, pw, ph, ps = rect(parent)
+		end
+		local own = obj:FindFirstChildOfClass("UIScale")
+		local s = own and own.Scale or 1
+		local S, P = obj.Size, obj.Position or UDim2.new()
+		local A = obj.AnchorPoint or Vector2.zero
+		local w = (S.X.Scale * pw + S.X.Offset * ps) * s
+		local h = (S.Y.Scale * ph + S.Y.Offset * ps) * s
+		local x = px + P.X.Scale * pw + P.X.Offset * ps - A.X * w
+		local y = py + P.Y.Scale * ph + P.Y.Offset * ps - A.Y * h
+		return x, y, w, h, ps * s
+	end
+	local function shown(obj)
+		local o = obj
+		while o and o.ClassName ~= "ScreenGui" do
+			if o.Visible == false then
+				return false
+			end
+			o = o.Parent
+		end
+		return true
+	end
+	local function find(guiName, name)
+		local g = pg:FindFirstChild(guiName)
+		assert(g, "нет интерфейса " .. guiName)
+		for _, d in ipairs(g:GetDescendants()) do
+			if d.Name == name then
+				return d
+			end
+		end
+		error("нет элемента " .. guiName .. "." .. name)
+	end
+
+	local problems = {}
+	local function bad(msg)
+		table.insert(problems, string.format("%d×%d: %s", W, H, msg))
+	end
+	local function inside(obj, label)
+		if not shown(obj) then
+			return
+		end
+		local x, y, w, h = rect(obj)
+		if x < -0.5 or y < -0.5 or x + w > W + 0.5 or y + h > H + 0.5 then
+			bad(string.format("%s выходит за экран (%d,%d %d×%d)", label, x, y, w, h))
+		end
+	end
+	local function finger(obj, label, minSide)
+		if not shown(obj) then
+			return
+		end
+		local _, _, w, h = rect(obj)
+		if math.min(w, h) < minSide - 0.5 then
+			bad(string.format("%s мала для пальца: %d×%d (нужно от %d)", label, w, h, minSide))
+		end
+	end
+	local function apart(list)
+		for i = 1, #list do
+			for j = i + 1, #list do
+				local a, b = list[i], list[j]
+				if shown(a[1]) and shown(b[1]) then
+					local ax, ay, aw, ah = rect(a[1])
+					local bx, by, bw, bh = rect(b[1])
+					if ax < bx + bw - 0.5 and bx < ax + aw - 0.5 and ay < by + bh - 0.5 and by < ay + ah - 0.5 then
+						bad(a[2] .. " налезает на " .. b[2])
+					end
+				end
+			end
+		end
+	end
+	-- кнопки боя Roblox и наши («Удар», «Зелье», «В казну», прыжок) — справа внизу
+	local casZone = Instance.new("Frame")
+	casZone.Size = UDim2.fromOffset(320, 170)
+	casZone.Position = UDim2.new(1, -320, 1, -170)
+	local zoneGui = Instance.new("ScreenGui")
+	zoneGui.Parent = Instance.new("Folder")
+	casZone.Parent = zoneGui
+
+	setScreen(640, 300, true)
+	localPlayer:SetAttribute("Shards", 99)
+	require("LiteMode")
+	require("DraftUI")
+	require("SkillsUI")
+	require("ShopUI")
+	require("LaneDefenseUI")
+
+	local State = battle.State.OnClientEvent
+	local function lobbyState()
+		localPlayer:SetAttribute("MatchSide", nil)
+		localPlayer:SetAttribute("Gunner", nil)
+		State:__fire({ phase = "ended" })
+		battle.Lobby.OnClientEvent:__fire({ status = "idle", online = 2, waitingPvp = 1, arena = "Аня против бота" })
+	end
+	local function matchState()
+		localPlayer:SetAttribute("MatchSide", 1)
+		localPlayer:SetAttribute("Gunner", 2)
+		State:__fire({ phase = "battle", turn = 2, maxTurns = 7, side = 1, timeLeft = 30, wave = 1, waves = 4,
+			myHp = 900, myMaxHp = 1000, enemyHp = 800, enemyMaxHp = 1000, message = "",
+			myTowers = { 1, 0.5, 0 }, enemyTowers = { 1, 1, 0.2 },
+			army = { level = 3, power = 1.1, treasury = 40, nextPrice = 120,
+				choice = { level = 3, timeLeft = 10, options = { { name = "Копейщик", note = "крепкий" }, { name = "Лучник" } } } } })
+	end
+
+	local sizes = { { 640, 300, true }, { 640, 264, true }, { 800, 300, true }, { 740, 330, true }, { 1024, 700, false }, { 1280, 660, false } }
+	for _, sz in ipairs(sizes) do
+		setScreen(sz[1], sz[2], sz[3])
+		local compact = sz[2] < 480 or sz[1] < 760
+
+		-- Лобби: выбор расы, кнопки боя, кнопка класса
+		lobbyState()
+		local lobbyParts = {
+			{ find("BattleUI", "RacePanel"), "выбор расы" }, { find("BattleUI", "BotButton"), "«Бой с ботом»" },
+			{ find("BattleUI", "PvpButton"), "«Бой с игроком»" }, { find("BattleUI", "Difficulty"), "сложность" },
+			{ find("SkillsUI", "ClassButton"), "кнопка класса" },
+		}
+		for _, p in ipairs(lobbyParts) do
+			inside(p[1], p[2])
+		end
+		apart({ lobbyParts[1], lobbyParts[2], lobbyParts[3], lobbyParts[5] })
+		apart({ lobbyParts[4], lobbyParts[5] })
+		-- окно класса
+		find("SkillsUI", "ClassButton").Activated:__fire()
+		inside(find("SkillsUI", "ClassWindow"), "окно класса")
+		inside(find("SkillsUI", "Close"), "закрытие окна класса")
+		if compact then
+			finger(find("SkillsUI", "Close"), "закрытие окна класса", 44)
+		end
+		find("SkillsUI", "Close").Activated:__fire()
+
+		-- Матч: плашка хода, армия, выбор бойца, умения, пушка, кнопка графики
+		matchState()
+		local choice = find("BattleUI", "ChoicePanel")
+		inside(choice, "выбор бойца")
+		local hud = {
+			{ find("BattleUI", "Header"), "плашка хода" }, { find("BattleUI", "ArmyPanel"), "панель армии" },
+			{ find("SkillsUI", "Skills"), "умения" }, { find("SkillsUI", "Level"), "полоска опыта" },
+			{ find("LiteModeGui", "Toggle"), "кнопка графики" }, { find("LaneDefenseUI", "Stand"), "«Встать»" },
+			{ find("LaneDefenseUI", "CannonLabel"), "надпись пушки" },
+		}
+		for _, p in ipairs(hud) do
+			inside(p[1], p[2])
+		end
+		if compact then
+			table.insert(hud, { casZone, "кнопки боя" })
+			apart(hud)
+			finger(find("LaneDefenseUI", "Stand"), "«Встать»", 48)
+			finger(find("SkillsUI", "Slot_Q"), "кнопка умения", 48)
+		end
+		-- выбор умения A/B
+		local pick = find("SkillsUI", "Pick")
+		pick.Visible = true
+		inside(pick, "выбор умения")
+		pick.Visible = false
+
+		-- Лавка гоблина со всеми товарами и Рогом
+		localPlayer:SetAttribute("HornReady", true)
+		local prompt = Instance.new("ProximityPrompt")
+		prompt.Name = "GoblinShop"
+		prompt:SetAttribute("Side", 1)
+		local shop = find("ShopUI", "Shop")
+		if not shop.Visible then
+			game:GetService("ProximityPromptService").PromptTriggered:__fire(prompt, localPlayer)
+		end
+		assert(shop.Visible, "лавка не открылась")
+		inside(shop, "лавка")
+		inside(find("ShopUI", "Close"), "закрытие лавки")
+		finger(find("ShopUI", "Close"), "закрытие лавки", 44)
+		for _, d in ipairs(shop:GetDescendants()) do
+			if d.ClassName == "TextButton" and (d.Text == "Верх" or d.Text == "Центр" or d.Text == "Низ") and shown(d) then
+				finger(d, "кнопка линии Рога", 48)
+			end
+		end
+		local list = find("ShopUI", "List")
+		local _, _, _, listH, listScale = rect(list)
+		local canvas = list.CanvasSize.Y.Offset * listScale
+		print(string.format("-- %d×%d%s: лавка %d×%d, видно списка %d из %d (остальное прокруткой)", W, H, compact and " телефон" or "",
+			select(3, rect(shop)), select(4, rect(shop)), listH, canvas))
+		find("ShopUI", "Close").MouseButton1Click:__fire()
+		localPlayer:SetAttribute("HornReady", nil)
+	end
+	for _, p in ipairs(problems) do
+		print("-- НЕ ТАК: " .. p)
+	end
+	print(string.format("-- окна на %d размерах экрана: замечаний %d", #sizes, #problems))
+	assert(#problems == 0, "окна не помещаются или налезают друг на друга")
+end

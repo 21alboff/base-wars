@@ -24,8 +24,19 @@ local function make(className, props, parent)
 	return inst
 end
 
+local UiFit = require(script.Parent:WaitForChild("UiFit"))
 local gui = make("ScreenGui", { Name = "ShopUI", ResetOnSpawn = false }, player:WaitForChild("PlayerGui"))
 local ROW = 46
+local HORN_ROW = 100 -- у Рога под названием ряд кнопок линий высотой 48, под палец
+local HEAD = 60 -- заголовок, валюта и закрытие стоят на месте, список под ними прокручивается
+-- Выше окно не растёт, дальше список прокручивается. На низком экране предел — сама высота экрана
+-- (с учётом уменьшения окна по ширине), чтобы закрытие и валюта всегда оставались видны.
+local function maxHeight()
+	local a = UiFit.area(gui)
+	local m = UiFit.MARGIN
+	local s = math.min(1, (a.X - 2 * m) / 440)
+	return math.max(HEAD + ROW + 16, math.min(440, (a.Y - 2 * m) / s))
+end
 local function classOf()
 	local c = player:GetAttribute("HeroClass")
 	return Config.HeroClasses[c] and c or Config.HeroClasses.order[1]
@@ -40,7 +51,8 @@ local function visibleItems()
 	return list
 end
 local panel = make("Frame", {
-	Size = UDim2.fromOffset(440, 70 + #visibleItems() * (ROW + 6)),
+	Name = "Shop",
+	Size = UDim2.fromOffset(440, HEAD + 10 + #visibleItems() * (ROW + 6)),
 	Position = UDim2.new(0.5, -220, 0.5, -230),
 	BackgroundColor3 = Color3.fromRGB(32, 26, 36),
 	BackgroundTransparency = 0.08,
@@ -69,8 +81,9 @@ local shardsText = make("TextLabel", {
 	Text = "",
 }, panel)
 local closeButton = make("TextButton", {
-	Size = UDim2.fromOffset(36, 28),
-	Position = UDim2.new(1, -46, 0, 8),
+	Name = "Close",
+	Size = UDim2.fromOffset(48, 44), -- под палец
+	Position = UDim2.new(1, -54, 0, 6),
 	BackgroundColor3 = Color3.fromRGB(80, 60, 70),
 	TextColor3 = Color3.new(1, 1, 1),
 	Font = Enum.Font.GothamBold,
@@ -78,16 +91,31 @@ local closeButton = make("TextButton", {
 	Text = "✕",
 }, panel)
 make("UICorner", { CornerRadius = UDim.new(0, 6) }, closeButton)
+closeButton.ZIndex = 3
+
+-- Список товаров прокручивается, если не влезает (на телефоне влезает 3–4 строки)
+local list = make("ScrollingFrame", {
+	Name = "List",
+	Size = UDim2.new(1, 0, 1, -HEAD),
+	Position = UDim2.fromOffset(0, HEAD),
+	BackgroundTransparency = 1,
+	BorderSizePixel = 0,
+	ScrollBarThickness = 6,
+	ScrollingDirection = Enum.ScrollingDirection.Y,
+	CanvasSize = UDim2.fromOffset(0, 0),
+}, panel)
+-- Окно целиком на экране: по центру и, если надо, уменьшено
+UiFit.fit(panel)
 
 local rows = {}
 for i, item in ipairs(GC.items) do
 	local b = make("TextButton", {
-		Size = UDim2.new(1, -24, 0, ROW),
-		Position = UDim2.fromOffset(12, 60 + (i - 1) * (ROW + 6)),
+		Size = UDim2.new(1, -24, 0, item.horn and HORN_ROW or ROW),
+		Position = UDim2.fromOffset(12, (i - 1) * (ROW + 6)),
 		BackgroundColor3 = Color3.fromRGB(60, 48, 70),
-		AutoButtonColor = true,
+		AutoButtonColor = not item.horn,
 		Text = "",
-	}, panel)
+	}, list)
 	make("UICorner", { CornerRadius = UDim.new(0, 6) }, b)
 	local name = make("TextLabel", {
 		BackgroundTransparency = 1,
@@ -101,7 +129,7 @@ for i, item in ipairs(GC.items) do
 	}, b)
 	make("TextLabel", {
 		BackgroundTransparency = 1,
-		Size = UDim2.new(1, item.horn and -260 or -90, 0, 18),
+		Size = UDim2.new(1, -90, 0, 18),
 		Position = UDim2.fromOffset(10, 24),
 		Font = Enum.Font.Gotham,
 		TextSize = 12,
@@ -121,14 +149,15 @@ for i, item in ipairs(GC.items) do
 		Text = item.price .. " реликв.",
 	}, b)
 	if item.horn then
-		-- Рог: сначала выбрать линию, кнопки прямо в строке
+		-- Рог: сначала выбрать линию. Кнопки линий отдельным рядом под описанием, высотой 48 и с зазором 8:
+		-- на телефоне в них попадает палец
 		for lane, text in ipairs({ "Верх", "Центр", "Низ" }) do
 			local lb = make("TextButton", {
-				Size = UDim2.fromOffset(52, 22),
-				Position = UDim2.new(1, -86 - (4 - lane) * 56, 0, 22),
+				Size = UDim2.new(1 / 3, -12, 0, 48),
+				Position = UDim2.new((lane - 1) / 3, lane == 1 and 8 or 4, 0, 46),
 				BackgroundColor3 = Color3.fromRGB(150, 70, 50),
 				Font = Enum.Font.GothamBold,
-				TextSize = 12,
+				TextSize = 15,
 				TextColor3 = Color3.new(1, 1, 1),
 				Text = text,
 			}, b)
@@ -170,11 +199,12 @@ local function refresh()
 		local show = (not r.item.class or r.item.class == classOf()) and (not r.item.horn or player:GetAttribute("HornReady") == true)
 		r.button.Visible = show
 		if show then
-			r.button.Position = UDim2.fromOffset(12, 60 + y * (ROW + 6))
-			y += 1
+			r.button.Position = UDim2.fromOffset(12, y)
+			y += (r.item.horn and HORN_ROW or ROW) + 6
 		end
 	end
-	panel.Size = UDim2.fromOffset(440, 70 + y * (ROW + 6))
+	list.CanvasSize = UDim2.fromOffset(0, y + 4)
+	panel.Size = UDim2.fromOffset(440, math.min(maxHeight(), HEAD + y + 10))
 	for _, r in ipairs(rows) do
 		local have = owned(r.item)
 		local afford = shards >= r.item.price
@@ -186,6 +216,7 @@ local function refresh()
 end
 
 player:GetAttributeChangedSignal("Shards"):Connect(refresh)
+gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(refresh) -- повернули телефон: окно заново по высоте экрана
 player:GetAttributeChangedSignal("Potions"):Connect(refresh)
 player:GetAttributeChangedSignal("HeroClass"):Connect(refresh)
 player:GetAttributeChangedSignal("HornReady"):Connect(refresh)
@@ -199,6 +230,21 @@ local function close()
 	openSide = nil
 end
 closeButton.MouseButton1Click:Connect(close)
+-- Затемнение под лавкой: касание мимо окна тоже закрывает её
+local shade = make("TextButton", {
+	Name = "Shade",
+	Size = UDim2.fromScale(1, 1),
+	BackgroundColor3 = Color3.new(0, 0, 0),
+	BackgroundTransparency = 0.5,
+	Text = "",
+	AutoButtonColor = false,
+	Visible = false,
+	ZIndex = 0,
+}, gui)
+shade.MouseButton1Click:Connect(close)
+panel:GetPropertyChangedSignal("Visible"):Connect(function()
+	shade.Visible = panel.Visible
+end)
 
 ProximityPromptService.PromptTriggered:Connect(function(prompt, who)
 	if who ~= player or prompt.Name ~= "GoblinShop" then
