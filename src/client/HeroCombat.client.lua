@@ -342,6 +342,9 @@ end
 -- а если там никого — к ближайшему врагу вплотную с любой стороны (волки обходят героя; на телефоне джойстиком
 -- целиться трудно, живой тест в Studio). Свои солдаты и свои герои не в счёт.
 local AIM_HALF = math.cos(math.rad(75))
+-- Телефон, зажат «Удар» (автоатака): герой смотрит туда же, куда камера, и бьёт туда (HeroAttackStick ниже).
+-- Тогда доворот к цели только впереди, без разворота к врагу за спиной.
+local facingCamera = false
 local function softAim()
 	local params = OverlapParams.new()
 	params.FilterDescendantsInstances = { character }
@@ -377,7 +380,9 @@ local function softAim()
 			end
 		end
 	end
-	best = best or near
+	if not facingCamera then
+		best = best or near
+	end
 	if best then
 		root.CFrame = CFrame.lookAt(root.Position, root.Position + best)
 	end
@@ -646,6 +651,12 @@ local function stopAuto()
 		UiFitGesture.endGesture(autoTouch)
 	end
 	autoTouch = nil
+	if facingCamera then
+		facingCamera = false
+		if humanoid then
+			humanoid.AutoRotate = true -- снова поворачивается по ходу, как обычно
+		end
+	end
 	local b = attackButton()
 	if b then
 		b.Visible = true
@@ -713,6 +724,11 @@ RunService:BindToRenderStep("HeroAttackStick", Enum.RenderPriority.Camera.Value 
 	if not autoTouch then
 		return
 	end
+	-- герой разворачивается туда, куда смотрит камера, и идёт боком, если джойстик ведёт в сторону
+	if alive() then
+		facingCamera = true
+		humanoid.AutoRotate = false
+	end
 	local p = autoTouch.Position
 	-- держишь палец в стороне — камера поворачивается сама (скорость), плюс сразу за движением пальца (свайп)
 	local yawRate, pitchRate = Rules.attackStick({ X = p.X - autoFrom.X, Y = p.Y - autoFrom.Y })
@@ -736,6 +752,18 @@ RunService:BindToRenderStep("HeroAttackStick", Enum.RenderPriority.Camera.Value 
 	local height = math.clamp(math.asin(math.clamp(offset.Y / dist, -1, 1)) - math.rad(pitch), math.rad(-60), math.rad(75))
 	local pos = focus + dist * Vector3.new(math.cos(height) * math.sin(azimuth), math.sin(height), math.cos(height) * math.cos(azimuth))
 	cam.CFrame = CFrame.lookAt(pos, focus)
+end)
+
+-- после поворота камеры: герой лицом по горизонтальному направлению камеры (туда идут удары)
+RunService:BindToRenderStep("HeroAttackFacing", Enum.RenderPriority.Camera.Value + 2, function()
+	if not autoTouch or not facingCamera or not alive() then
+		return
+	end
+	local look = workspace.CurrentCamera.CFrame.LookVector
+	local flat = Vector3.new(look.X, 0, look.Z)
+	if flat.Magnitude > 0.05 then
+		root.CFrame = CFrame.lookAt(root.Position, root.Position + flat.Unit)
+	end
 end)
 
 ------------------------------------------------------------------
