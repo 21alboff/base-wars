@@ -209,7 +209,7 @@ local function refreshArmy()
 	if not a then
 		return
 	end
-	armyTitle.Text = string.format("Армия: %d уровень · сила %d%%", a.level, math.floor(a.power * 100 + 0.5))
+	armyTitle.Text = string.format("Армия: %d уровень · усиление +%d%%", a.level, math.floor((a.power - 1) * 100 + 0.5))
 	if state.enemyArmyLevel then
 		armyTitle.Text ..= string.format(" · у врага %d", state.enemyArmyLevel)
 	end

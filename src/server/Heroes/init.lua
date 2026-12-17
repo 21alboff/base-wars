@@ -910,10 +910,14 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 	-- Оружие класса: у мага посох бьёт зарядом издалека, у остальных меч вплотную
 	local weapon = Heroes.weapon(player)
 	local reach = weapon and weapon.reach or H.reach
+	-- посох: цели по близости, а лимит считаем по тем, кого заряд реально задел (стена и высота проверяются ниже)
+	local hitLimit = math.huge
 	if weapon then
 		damage *= weapon.mult or 1
-		targets = Heroes.nearestFirst(root.Position, targets, kind == "heavy" and weapon.heavyTargets or weapon.targets)
+		targets = Heroes.nearestFirst(root.Position, targets, 8)
+		hitLimit = kind == "heavy" and weapon.heavyTargets or weapon.targets
 	end
+	local hitCount = 0
 
 	local seen = {}
 	for _, target in ipairs(targets) do
@@ -933,8 +937,9 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 				local ahead = offset.Magnitude < 2 or look:Dot(offset.Unit) > (weapon and 0.5 or -0.2)
 				-- не по тем, кто сильно выше или ниже (на стене, под мостом), и не сквозь стену или ворота
 				local level = math.abs(troot.Position.Y - root.Position.Y) <= (H.reachHeight or 8)
-				if inReach and ahead and level
+				if inReach and ahead and level and hitCount < hitLimit
 					and Sight.clear(root.Position, troot.Position, { character, target }, player:GetAttribute("MatchSide")) then
+					hitCount += 1
 					local dir = unitOr(offset, look)
 					if weapon then
 						Skills.staffBolt(player, root.Position, troot.Position)

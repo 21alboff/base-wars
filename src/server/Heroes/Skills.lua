@@ -1033,8 +1033,10 @@ RunService.Heartbeat:Connect(function(dt)
 						if t >= ready then
 							local best, bestD = nil, math.huge
 							for _, m in ipairs(near(player, root.Position, ec.radius)) do
-								local d = (getT(m).root.Position - root.Position).Magnitude
-								if d < bestD then
+								local pos = getT(m).root.Position
+								local d = (pos - root.Position).Magnitude
+								-- шар не тратится на цель за стеной: выбираем только видимых
+								if d < bestD and Sight.clear(root.Position, pos, { m, player.Character }, player:GetAttribute("MatchSide")) then
 									best, bestD = m, d
 								end
 							end
