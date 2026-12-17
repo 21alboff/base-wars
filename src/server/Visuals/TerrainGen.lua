@@ -78,14 +78,6 @@ function TerrainGen.build(Geo, Config)
 	local hx = Map.HalfX + Map.TerrainMargin
 	local hz = Map.HalfZ + Map.TerrainMargin
 
-	-- Вода: одна широкая полоса вдоль русла, землю льём поверх неё
-	local waterTop = Map.WaterLevel
-	terrain:FillBlock(
-		CFrame.new(0, (waterTop + BOTTOM) / 2, 0),
-		Vector3.new(2 * (Map.RiverHalf + 26), waterTop - BOTTOM, 2 * hz),
-		Enum.Material.Water
-	)
-
 	-- Высоты считаем один раз, крутизну берём по соседям
 	local nx = math.floor(2 * hx / STEP)
 	local nz = math.floor(2 * hz / STEP)
@@ -121,6 +113,14 @@ function TerrainGen.build(Geo, Config)
 			end
 			slope /= STEP
 			local material = pickMaterial(Geo, Map, x, z, h, slope)
+			if Geo.isWaterCell(x, z, h) then
+				-- вода только в клетках русла ниже её уровня: на плоский берег у мостов она не затекает
+				terrain:FillBlock(
+					CFrame.new(x, (Map.WaterLevel + BOTTOM) / 2, z),
+					Vector3.new(STEP, Map.WaterLevel - BOTTOM, STEP),
+					Enum.Material.Water
+				)
+			end
 			terrain:FillBlock(CFrame.new(x, (h + BOTTOM) / 2, z), Vector3.new(STEP, h - BOTTOM, STEP), material)
 			count += 1
 			if count % 1200 == 0 then
