@@ -12,6 +12,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
 local remotes = ReplicatedStorage:WaitForChild("BattleRemotes")
+local SoundBank = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("SoundBank"))
 local StateEvent = remotes:WaitForChild("State")
 
 local player = Players.LocalPlayer
@@ -39,6 +40,8 @@ local function moveGate(model, root, cf)
 	local t = TweenService:Create(root, TWEEN, { CFrame = cf })
 	tweens[model] = t
 	t:Play()
+	local open = model:GetAttribute("OpenCFrame")
+	SoundBank.at((open and cf == open) and "DoorOpen" or "GateClose", root.Position)
 end
 
 local function update()

@@ -773,6 +773,7 @@ local function blowHorn(m, side, lane)
 	end
 	m.hornUsed[side] = true
 	Sim.horn(m, side, lane)
+	fx({ k = "horn", side = side, lane = lane }) -- звук Рога у обоих игроков (клиент Audio)
 	local mine = "Рог протрубил: у ворот " .. LANE_NAMES[lane] .. " линии встали защитники, башни бьют сильнее две волны."
 	local theirs = "Враг протрубил в Рог последнего рубежа на " .. LANE_NAMES[lane] .. " линии."
 	m.messages[side] = mine

@@ -84,6 +84,7 @@ for name, entry in pairs(Bank.Sfx) do
 end
 
 local lastPlayed = {}
+local shortUntil = {} -- когда кончится каждый из звучащих коротких звуков
 
 -- Звук в точке мира (pos) или «в ушах» (pos = nil)
 local function play(name, pos, opts)
@@ -99,6 +100,19 @@ local function play(name, pos, opts)
 	if lastPlayed[key] and now - lastPlayed[key] < gap then
 		return nil
 	end
+	-- телефон: не больше Bank.MaxShort коротких звуков сразу, важные (opts.important) звучат всегда
+	local playing = 0
+	for i = #shortUntil, 1, -1 do
+		if shortUntil[i] <= now then
+			table.remove(shortUntil, i)
+		else
+			playing += 1
+		end
+	end
+	if playing >= (Bank.MaxShort or 8) and not opts.important then
+		return nil
+	end
+	table.insert(shortUntil, now + math.min(opts.life or 8, 2))
 	lastPlayed[key] = now
 	local s = Instance.new("Sound")
 	s.SoundId = id
@@ -125,6 +139,11 @@ end
 
 Bank.ui = function(name)
 	play(name, nil, { steady = true })
+end
+Bank.at = function(name, pos)
+	if typeof(pos) == "Vector3" then
+		play(name, pos, { near = 12, far = 160, life = 4 })
+	end
 end
 
 ------------------------------------------------------------------
@@ -270,9 +289,9 @@ StateEvent.OnClientEvent:Connect(function(s)
 		resultMatch = s.matchId
 		endedAt = os.clock()
 		if s.result == "win" then
-			play("Victory", nil, { steady = true, life = 12 })
+			play("Victory", nil, { steady = true, life = 12, important = true })
 		elseif s.result == "lose" then
-			play("Defeat", nil, { steady = true, life = 8 })
+			play("Defeat", nil, { steady = true, life = 8, important = true })
 		end
 	end
 	setMusic(pickMusic())
@@ -342,9 +361,17 @@ FxEvent.OnClientEvent:Connect(function(list)
 			elseif e.k == "gate" and typeof(e.pos) == "Vector3" then
 				-- единственный звук ворот: глухой удар в BattleFX выключен, чтобы ворота не звучали дважды
 				play("GateChain", e.pos, { gap = 0.5, far = 400, life = 6 })
+			elseif e.k == "horn" then
+				-- Рог: раз на сторону за матч, слышат обе стороны
+				local key = "Horn" .. tostring(state and state.matchId) .. ":" .. tostring(e.side)
+				if not lastPlayed[key] then
+					lastPlayed[key] = os.clock()
+					duck()
+					play("Horn", nil, { steady = true, life = 5, important = true })
+				end
 			elseif e.k == "stand" and typeof(e.pos) == "Vector3" and not e.cannon then
 				duck()
-				play("Volley", e.pos, { gap = 1, near = 60, far = 900, life = 7, steady = true })
+				play("Volley", e.pos, { gap = 1, near = 60, far = 900, life = 7, steady = true, important = true })
 			end
 		end
 	end
@@ -513,6 +540,179 @@ RunService.Heartbeat:Connect(function(dt)
 				Debris:AddItem(s, 2)
 			end
 		end
+	end
+end)
+
+------------------------------------------------------------------
+-- Герой, казна, награды и кнопки
+------------------------------------------------------------------
+
+-- Удар посоха мага звучит своим звуком вместо меча (HeroCombat спрашивает Bank.staffHit)
+local function rangedHero(p)
+	if typeof(p) ~= "Instance" or not p:IsA("Player") then
+		return false
+	end
+	local HC = Config.HeroClasses
+	local c = p:GetAttribute("HeroClass")
+	local cls = HC and c and c ~= "order" and HC[c]
+	return cls and cls.weapon and cls.weapon.ranged and true or false
+end
+Bank.staffHit = function(data)
+	if type(data) ~= "table" or not rangedHero(data.attacker) or typeof(data.position) ~= "Vector3" then
+		return false
+	end
+	play("StaffHit", data.position, { near = 14, far = 140, life = 3 })
+	return true
+end
+
+-- Сообщения героя: подобранное золото, «мало маны»
+task.spawn(function()
+	local heroRemotes = ReplicatedStorage:WaitForChild("HeroRemotes", 60)
+	local hit = heroRemotes and heroRemotes:WaitForChild("Hit", 30)
+	if not hit then
+		return
+	end
+	hit.OnClientEvent:Connect(function(data)
+		if type(data) ~= "table" then
+			return
+		end
+		if type(data.gold) == "number" and data.gold > 0 then
+			play("GoldPickup", nil, { steady = true, life = 3 })
+		elseif type(data.note) == "string" and string.find(data.note, "маны", 1, true) then
+			play("ManaEmpty", nil, { steady = true, life = 3 })
+		end
+	end)
+end)
+
+-- Сдача в казну: карман тает, пока зажата «В казну». Монеты звенят не чаще раза в 0,45 с
+local lastPocket = player:GetAttribute("Pocket") or 0
+player:GetAttributeChangedSignal("Pocket"):Connect(function()
+	local now = player:GetAttribute("Pocket") or 0
+	if now < lastPocket and player:GetAttribute("Depositing") then
+		play("Deposit", nil, { steady = true, life = 3 })
+	end
+	lastPocket = now
+end)
+
+-- Зелье: флаконов стало меньше
+local lastPotions = player:GetAttribute("Potions") or 0
+player:GetAttributeChangedSignal("Potions"):Connect(function()
+	local now = player:GetAttribute("Potions") or 0
+	if now < lastPotions then
+		play("Potion", nil, { steady = true, life = 3 })
+	end
+	lastPotions = now
+end)
+
+-- Армия выросла на уровень (праздник рисует GameFX, звук — здесь)
+local armyMatch, armyLevel = nil, nil
+StateEvent.OnClientEvent:Connect(function(s)
+	if type(s) ~= "table" then
+		return
+	end
+	local level = type(s.army) == "table" and s.army.level or nil
+	if s.matchId ~= armyMatch or s.phase == "ended" then
+		armyMatch, armyLevel = s.matchId, level
+		return
+	end
+	if type(level) == "number" then
+		if armyLevel and level > armyLevel then
+			play("ArmyUp", nil, { steady = true, life = 4, important = true })
+		end
+		armyLevel = level
+	end
+end)
+
+-- Смерть и возрождение своего героя, перенос на базу (герой сдвинулся сразу на много шагов)
+local diedAt = nil
+local function watchCharacter(character)
+	local hum = character:WaitForChild("Humanoid", 10)
+	local root = character:WaitForChild("HumanoidRootPart", 10)
+	if diedAt and player:GetAttribute("MatchSide") then
+		diedAt = nil
+		task.delay(0.3, play, "HeroRespawn", nil, { steady = true, life = 4 })
+	end
+	diedAt = nil
+	if hum then
+		hum.Died:Connect(function()
+			diedAt = os.clock()
+			play("HeroDeath", nil, { steady = true, life = 4, important = true })
+		end)
+	end
+	if root then
+		local last = root.Position
+		local conn
+		conn = RunService.Heartbeat:Connect(function()
+			if not root.Parent then
+				conn:Disconnect()
+				return
+			end
+			local p = root.Position
+			if (p - last).Magnitude > 60 and not diedAt then
+				play("Teleport", nil, { steady = true, life = 3 })
+			end
+			last = p
+		end)
+	end
+end
+player.CharacterAdded:Connect(watchCharacter)
+if player.Character then
+	task.spawn(watchCharacter, player.Character)
+end
+
+-- Карточка наград после матча и печати
+task.spawn(function()
+	local profileRemotes = ReplicatedStorage:WaitForChild("ProfileRemotes", 60)
+	local reward = profileRemotes and profileRemotes:WaitForChild("MatchReward", 30)
+	if not reward then
+		return
+	end
+	reward.OnClientEvent:Connect(function(out)
+		if type(out) ~= "table" then
+			return
+		end
+		if out.claim then
+			if out.ok then
+				play("Seal", nil, { steady = true, life = 3 })
+			end
+			return
+		end
+		if out.result == "left" then
+			return
+		end
+		-- после победы или поражения, чтобы не наложиться на них
+		task.delay(2.5, function()
+			play("RewardCard", nil, { steady = true, life = 3, important = true })
+			if type(out.seals) == "number" and out.seals > 0 then
+				task.delay(0.5, play, "Seal", nil, { steady = true, life = 3 })
+			end
+		end)
+	end)
+end)
+
+-- Кнопки интерфейса: тихий щелчок на любую. Джойстик и прыжок Roblox (TouchGui) и слой GameFX не трогаем
+local SKIP_GUI = { TouchGui = true, GameFX = true, BubbleChat = true, Chat = true, Freecam = true }
+local hooked = setmetatable({}, { __mode = "k" })
+local playerGui = player:WaitForChild("PlayerGui")
+local function hookButton(b)
+	if hooked[b] or not b:IsA("GuiButton") then
+		return
+	end
+	local screen = b:FindFirstAncestorWhichIsA("LayerCollector")
+	if screen and SKIP_GUI[screen.Name] then
+		return
+	end
+	hooked[b] = true
+	b.Activated:Connect(function()
+		play("Click", nil, { steady = true, life = 1 })
+	end)
+end
+for _, d in ipairs(playerGui:GetDescendants()) do
+	hookButton(d)
+end
+playerGui.DescendantAdded:Connect(function(d)
+	if d:IsA("GuiButton") then
+		task.defer(hookButton, d) -- имя окна и родитель доезжают на следующем шаге
 	end
 end)
 

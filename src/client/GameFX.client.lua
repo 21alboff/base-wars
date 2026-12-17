@@ -544,16 +544,7 @@ local function groundRing(ground, radius)
 end
 
 local function playPing()
-	if not (Config.Sounds and Config.Sounds.Enabled) then
-		return
-	end
-	local s = Instance.new("Sound")
-	s.SoundId = "rbxasset://sounds/electronicpingshort.wav"
-	s.Volume = (Config.Sounds.Volume or 0.5) * 1.2
-	s.PlaybackSpeed = 0.8
-	s.Parent = gui
-	s:Play()
-	Debris:AddItem(s, 3)
+	-- звук роста армии играет скрипт Audio (Shared.SoundBank.ArmyUp), чтобы не звучало два сигнала
 end
 
 local function optionName(level, pick)
