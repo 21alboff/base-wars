@@ -1051,7 +1051,9 @@ RunService.RenderStepped:Connect(function()
 	ringStroke.Transparency = 0.15 + 0.35 * math.abs(math.sin(now * 3))
 
 	-- Лобби: кнопка обучения видна, когда игрок свободен
-	local free = not inMatch() and lobby.status ~= "queued" and player:GetAttribute("TutorialDone") ~= nil
+	-- (в комнате матча, на отдельном сервере одного боя, учебного боя нет)
+	local free = not inMatch() and lobby.status ~= "queued" and lobby.status ~= "moving" and player:GetAttribute("TutorialDone") ~= nil
+		and workspace:GetAttribute("MatchRoom") ~= true
 	lobbyButton.Visible = free
 	if free then
 		local fresh = not tutorialDone()

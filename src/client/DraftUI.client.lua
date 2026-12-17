@@ -270,7 +270,8 @@ end)
 ------------------------------------------------------------------
 -- Выбор расы: карточки над кнопкой «Начать матч», видны только между матчами
 ------------------------------------------------------------------
-local CARD_W, CARD_H, CARD_GAP, CARD_COLS = 200, 118, 10, 3
+-- на компьютере все расы в один ряд: под ними помещается выбор режима до кнопки обучения
+local CARD_W, CARD_H, CARD_GAP, CARD_COLS = 200, 118, 10, 4
 local cardRows = math.ceil(#Races.Order / CARD_COLS)
 local racePanel = make("Frame", {
 	Name = "RacePanel",
@@ -341,56 +342,30 @@ ChooseRaceEvent:FireServer(selectedRace) -- сервер узнаёт выбор
 
 -- Лобби: бой с ботом или с другим игроком. Арена на сервере одна, поэтому есть очередь.
 local lobby = { status = "idle" }
-local cancelPosition, layoutHeader -- раскладка под маленький экран, объявлены ниже
+local layoutHeader -- раскладка под маленький экран, объявлена ниже
 local inMatch = false -- идёт ли у этого игрока матч (обновляется по состоянию с сервера)
 
--- Сложность бота: выбор под кнопкой «Бой с ботом», запоминается до конца сессии
-local botDifficulty = Config.Bot.default
-local startButton = button(gui, "Бой с ботом", UDim2.fromOffset(220, 50), UDim2.new(0.5, -230, 0.5, -25), Color3.fromRGB(60, 170, 80), function()
-	ChooseRaceEvent:FireServer(selectedRace)
-	LobbyEvent:FireServer("bot", botDifficulty)
-end)
-startButton.TextSize = 20
-startButton.Name = "BotButton"
-local difficultyRow = make("Frame", {
-	Name = "Difficulty",
-	Size = UDim2.fromOffset(220, 28),
-	Position = UDim2.new(0.5, -230, 0.5, 30),
-	BackgroundTransparency = 1,
-}, gui)
-local difficultyButtons = {}
-local function refreshDifficulty()
-	for id, b in pairs(difficultyButtons) do
-		local on = id == botDifficulty
-		b.BackgroundColor3 = on and Color3.fromRGB(60, 170, 80) or Color3.fromRGB(45, 50, 60)
-		b.TextColor3 = on and Color3.new(1, 1, 1) or Color3.fromRGB(190, 195, 205)
-	end
-end
-for i, id in ipairs(Config.Bot.order) do
-	local b = button(difficultyRow, Config.Bot.levels[id].name, UDim2.fromOffset(70, 28), UDim2.fromOffset((i - 1) * 75, 0),
-		Color3.fromRGB(45, 50, 60), function()
-			botDifficulty = id
-			refreshDifficulty()
-		end)
-	b.TextSize = 13
-	difficultyButtons[id] = b
-end
-refreshDifficulty()
-local pvpButton = button(gui, "Бой с игроком", UDim2.fromOffset(220, 50), UDim2.new(0.5, 10, 0.5, -25), Color3.fromRGB(70, 110, 200), function()
-	ChooseRaceEvent:FireServer(selectedRace)
-	LobbyEvent:FireServer("pvp")
-end)
-pvpButton.TextSize = 20
-pvpButton.Name = "PvpButton"
-local cancelButton = button(gui, "Отменить поиск", UDim2.fromOffset(220, 44), UDim2.new(0.5, -110, 0.5, -22), Color3.fromRGB(150, 70, 60), function()
-	LobbyEvent:FireServer("cancel")
-end)
-cancelButton.Visible = false
-local lobbyText = label(gui, "", UDim2.fromOffset(520, 44), UDim2.new(0.5, -260, 0.5, 64))
-lobbyText.TextXAlignment = Enum.TextXAlignment.Center
-lobbyText.Name = "LobbyText"
-lobbyText.TextSize = 15
-lobbyText.TextStrokeTransparency = 0.4
+-- Выбор режима: четыре карточки (1 против бота, 1 на 1, 2 на 2, 2 против 2 ботов), сложность бота,
+-- строка поиска и «Отмена». Сам экран собирает модуль ModeSelect, здесь только когда его показывать.
+-- Каждый матч идёт в своей комнате (отдельном сервере); в комнате вместо выбора — «ждём игроков» и «В лобби».
+local Modes = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Modes"))
+local ModeSelect = require(script.Parent:WaitForChild("ModeSelect"))
+local IN_ROOM = workspace:GetAttribute("MatchRoom") == true
+local modeSelect = ModeSelect.new(gui, {
+	Config = Config,
+	Modes = Modes,
+	onPick = function(modeId, difficulty)
+		ChooseRaceEvent:FireServer(selectedRace)
+		LobbyEvent:FireServer("mode", modeId, difficulty)
+	end,
+	onCancel = function()
+		LobbyEvent:FireServer("cancel")
+	end,
+	onLobby = function()
+		LobbyEvent:FireServer("toLobby")
+	end,
+})
+local modeFrame = modeSelect.frame
 
 -- Выход из матча: первое нажатие спрашивает, второе (в течение 6 с) подтверждает.
 -- Считаем нажатия, а не время процессора: на медленном компьютере os.clock шёл быстрее и подтверждение гасло за секунду.
@@ -431,13 +406,6 @@ local lobbyBox = make("Frame", { Name = "LobbyBox", BackgroundTransparency = 1, 
 local compact = false
 local headerOpen = false
 local COL_X = 2 * CARD_W + CARD_GAP + 20 + 12 -- правый столбик кнопок в рамке лобби
-
-cancelPosition = function(offerBot)
-	if compact then
-		return offerBot and UDim2.fromOffset(COL_X, 112) or UDim2.fromOffset(COL_X, 20)
-	end
-	return offerBot and UDim2.new(0.5, 10, 0.5, -22) or UDim2.new(0.5, -110, 0.5, -22)
-end
 
 local headerTap = make("TextButton", {
 	Size = UDim2.fromScale(1, 1),
@@ -542,7 +510,7 @@ messageText:GetPropertyChangedSignal("Text"):Connect(function()
 	end
 end)
 
-local LOBBY_PARTS = { racePanel, startButton, difficultyRow, pvpButton, cancelButton, lobbyText }
+local LOBBY_PARTS = { racePanel, modeFrame }
 local function layoutLobby()
 	local cols = compact and 2 or CARD_COLS
 	local rowsN = math.ceil(#cardList / cols)
@@ -556,13 +524,9 @@ local function layoutLobby()
 		end
 		racePanel.AnchorPoint = Vector2.zero
 		racePanel.Position = UDim2.fromOffset(0, 0)
-		startButton.Position = UDim2.fromOffset(COL_X, 20)
-		difficultyRow.Position = UDim2.fromOffset(COL_X, 76)
-		pvpButton.Position = UDim2.fromOffset(COL_X, 112)
-		lobbyText.Size = UDim2.fromOffset(220, 110)
-		lobbyText.Position = UDim2.fromOffset(COL_X, 170)
-		lobbyText.TextWrapped = true
-		lobbyBox.Size = UDim2.fromOffset(COL_X + 220, racePanel.Size.Y.Offset)
+		modeSelect:layout(true)
+		modeFrame.Position = UDim2.fromOffset(COL_X, 0)
+		lobbyBox.Size = UDim2.fromOffset(COL_X + 220, math.max(racePanel.Size.Y.Offset, modeFrame.Size.Y.Offset))
 		lobbyBox.Visible = not inMatch
 	else
 		for _, part in ipairs(LOBBY_PARTS) do
@@ -570,12 +534,9 @@ local function layoutLobby()
 		end
 		lobbyBox.Visible = false
 		racePanel.AnchorPoint = Vector2.new(0.5, 1)
-		racePanel.Position = UDim2.new(0.5, 0, 0.5, -36)
-		startButton.Position = UDim2.new(0.5, -230, 0.5, -25)
-		difficultyRow.Position = UDim2.new(0.5, -230, 0.5, 30)
-		pvpButton.Position = UDim2.new(0.5, 10, 0.5, -25)
-		lobbyText.Size = UDim2.fromOffset(520, 44)
-		lobbyText.Position = UDim2.new(0.5, -260, 0.5, 64)
+		racePanel.Position = UDim2.new(0.5, 0, 0.5, -124)
+		modeSelect:layout(false)
+		modeFrame.Position = UDim2.new(0.5, -modeFrame.Size.X.Offset / 2, 0.5, -114)
 	end
 end
 
@@ -620,50 +581,29 @@ local function placeChoice()
 end
 gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeChoice)
 
-local pvpSince = nil -- с какого момента ищем соперника
-local BOT_OFFER_AFTER = 30 -- через сколько секунд поиска предложить бой с ботом
+local searchSince = nil -- с какого момента ищем соперников
+local BOT_OFFER_AFTER = 30 -- через сколько секунд поиска снова показать режимы (можно выбрать бота)
 
 local function refreshLobby()
 	local queued = lobby.status == "queued"
 	-- на своей базе или в Коридоре испытаний меню лобби не мешает: туда вернутся кнопкой «В лобби»
 	local away = player:GetAttribute("InHomeBase") ~= nil or player:GetAttribute("InTrials") ~= nil
-	local free = not inMatch and not queued and not away
-	local searching = queued and not inMatch and lobby.mode == "pvp" and (lobby.waitingPvp or 0) < 2
+	local inRoom = IN_ROOM or lobby.room ~= nil
+	local free = not inMatch and not queued and not away and lobby.status ~= "moving" and not inRoom
+	local mode = Modes.get(lobby.mode)
+	local searching = queued and not inMatch and mode ~= nil and mode.humans > 1
 	if not searching then
-		pvpSince = nil
-	elseif not pvpSince then
-		pvpSince = os.clock()
+		searchSince = nil
+	elseif not searchSince then
+		searchSince = os.clock()
 	end
-	local offerBot = searching and os.clock() - pvpSince >= BOT_OFFER_AFTER
-	startButton.Visible = free or offerBot
-	difficultyRow.Visible = free or offerBot
-	cancelButton.Position = cancelPosition(offerBot)
-	pvpButton.Visible = free
-	racePanel.Visible = free
-	cancelButton.Visible = queued and not inMatch
+	local offerBot = searching and os.clock() - searchSince >= BOT_OFFER_AFTER
+	-- раса выбирается в лобби; в комнате матча она уже приехала с игроком
+	racePanel.Visible = free or (offerBot and not inRoom)
+	modeSelect:refresh(lobby, { free = free, inMatch = inMatch, away = away, offerAgain = offerBot })
 	-- рамка лобби ловит касания: на своей базе и в испытаниях её нет, иначе центр экрана не нажимается
 	lobbyBox.Visible = compact and not inMatch and not away
 	placeLeave()
-	local text = ""
-	if not inMatch then
-		if queued then
-			if lobby.mode == "pvp" and (lobby.waitingPvp or 0) < 2 then
-				text = "Ищем соперника на этом сервере. Как только второй игрок нажмёт «Бой с игроком», матч начнётся."
-				if offerBot then
-					text = "Соперник пока не найден. Можно сыграть с ботом или продолжить поиск."
-				end
-			else
-				text = string.format("Вы в очереди, место %d. Матч начнётся, когда арена освободится.", lobby.position or 1)
-			end
-		elseif (lobby.online or 1) > 1 then
-			text = string.format("Игроков на сервере: %d. Соперника ждут: %d.", lobby.online, lobby.waitingPvp or 0)
-		end
-		if lobby.arena then
-			text ..= (text ~= "" and "\n" or "") .. "Сейчас на арене: " .. lobby.arena .. "."
-		end
-	end
-	lobbyText.Text = text
-	lobbyText.Visible = text ~= ""
 end
 
 LobbyEvent.OnClientEvent:Connect(function(info)
@@ -723,14 +663,14 @@ end)
 local botOffered = false
 RunService.Heartbeat:Connect(function(dt)
 	-- предложение боя с ботом появляется само, когда поиск затянулся
-	local due = pvpSince ~= nil and os.clock() - pvpSince >= BOT_OFFER_AFTER
+	local due = searchSince ~= nil and os.clock() - searchSince >= BOT_OFFER_AFTER
 	if due ~= botOffered then
 		botOffered = due
 		refreshLobby()
 	end
 	if not state or not state.turn or state.phase == "ended" then
 		-- вне матча верхняя плашка снова про лобби: таймер и ход прошлого матча не висят
-		local title = "Выберите расу и вид боя"
+		local title = IN_ROOM and "Комната матча" or "Выберите расу и режим"
 		if state and state.result then
 			local words = { win = "Победа!", lose = "Поражение.", draw = "Ничья." }
 			title = "Матч окончен: " .. (words[state.result] or "") .. " " .. title
