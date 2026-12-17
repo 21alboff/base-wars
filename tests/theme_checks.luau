@@ -200,6 +200,18 @@ end
 skinTree(screen)
 check(strokes == 1, "одна рамка на панель, повторный проход не добавляет")
 
+-- Скрипт добавил свою рамку после темы (Chosen у карточки режима группы): рамка темы уходит, своя остаётся
+local mode = make("TextButton", { Size = UDim2.fromOffset(160, 90), BackgroundColor3 = Color3.fromRGB(45, 50, 60), Text = "" }, screen)
+Theme.skin(mode)
+local chosen = make("UIStroke", { Name = "Chosen", Color = Color3.fromRGB(255, 220, 110), Thickness = 3 }, mode)
+local strokesNow = 0
+for _, c in ipairs(mode:GetChildren()) do
+	if c.ClassName == "UIStroke" then
+		strokesNow += 1
+	end
+end
+check(strokesNow == 1 and mode:FindFirstChildOfClass("UIStroke") == chosen, "своя рамка Chosen, добавленная позже, не перекрыта рамкой темы")
+
 print(string.format("Тема интерфейса: %d проверок, ошибок %d", total, failed))
 if failed > 0 then
 	error("есть ошибки")

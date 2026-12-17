@@ -153,6 +153,10 @@ Obj.__newindex = function(self, k, v)
 		rawset(self, "_parent", v)
 		if v then
 			table.insert(rawget(v, "_children"), self)
+			local added = rawget(v, "ChildAdded")
+			if added then
+				added:Fire(self)
+			end
 		end
 		return
 	end
@@ -218,7 +222,7 @@ function Obj:resetWrites()
 end
 
 function Instance.new(class, parent)
-	local o = setmetatable({ _props = {}, _attrs = {}, _children = {}, _signals = {}, _writes = {} }, Obj)
+	local o = setmetatable({ _props = {}, _attrs = {}, _children = {}, _signals = {}, _writes = {}, ChildAdded = signal() }, Obj)
 	local p = rawget(o, "_props")
 	p.ClassName = class
 	p.Name = class
