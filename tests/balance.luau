@@ -145,8 +145,9 @@ check(pct(he.winA, N) >= 75, "Сложный выигрывает у Лёгко�
 
 -- 3. Фарм
 print("\n3. Фарм: хороший фармер против среднего и против пустого леса")
-local gapT3 = hn.gapN[3] > 0 and hn.gap[3] / hn.gapN[3] or 0
-check(gapT3 >= 0.5 and gapT3 <= 2.5, string.format("хороший фарм даёт около 1–2 уровней армии к 3 ходу (%.1f)", gapT3))
+-- Ход теперь короче (волна раз в 40 с, передышка 15 с), и разрыв в фарме виден к 5 ходу, а не к 3
+local gapT5 = hn.gapN[5] > 0 and hn.gap[5] / hn.gapN[5] or 0
+check(gapT5 >= 0.5 and gapT5 <= 2.5, string.format("хороший фарм даёт около 1–2 уровней армии к 5 ходу (%.1f)", gapT5))
 local noForest = batch(N, "normal", "normal", { off = { forest = true, who = "B" } }, true)
 line("  Средний против Среднего без леса", noForest)
 check(pct(noForest.byT3, N) <= 10, "даже без леса матч не кончается сносом Цитадели к 3 ходу")

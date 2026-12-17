@@ -33,7 +33,9 @@ local KEYS = {
 	[Enum.KeyCode.ButtonL1] = "Q",
 	[Enum.KeyCode.ButtonR1] = "W",
 }
-local SLOT_TITLE = { Q = "Первая", W = "Вторая", E = "Пассивная" }
+-- Подпись под кнопкой: какая это способность. Клавиша уже видна в углу кнопки.
+local SLOT_TITLE = { Q = "способность 1", W = "способность 2", E = "пассивная" }
+local PICK_TITLE = { Q = "Первая способность", W = "Вторая способность", E = "Пассивная способность" }
 
 local function make(className, props, parent)
 	local inst = Instance.new(className)
@@ -219,7 +221,7 @@ local function refreshSlots()
 		local ui = slotUi[slot]
 		local sk, r, v = slotInfo(slot)
 		if r <= 0 then
-			ui.name.Text = "откроется на " .. HC.unlock[slot] .. " ур."
+			ui.name.Text = "закрыта: откроется на " .. HC.unlock[slot] .. " уровне героя"
 			ui.name.TextColor3 = Color3.fromRGB(140, 140, 150)
 			ui.rank.Text = ""
 			ui.stroke.Color = Color3.fromRGB(70, 70, 85)
@@ -376,7 +378,7 @@ local function refreshPick()
 	local cls = HC[className()]
 	if pickSlot then
 		local keyText = HC.keys[pickSlot] and (" (клавиша " .. HC.keys[pickSlot] .. ")") or ""
-		pickTitle.Text = SLOT_TITLE[pickSlot] .. " способность" .. keyText .. ": выберите одну до конца матча"
+		pickTitle.Text = PICK_TITLE[pickSlot] .. keyText .. ": выберите одну до конца матча"
 		for i, v in ipairs(VARIANTS) do
 			local sk = cls[pickSlot][v]
 			pickIds[i] = sk and v or nil
@@ -435,6 +437,9 @@ local classButton = make("TextButton", {
 make("UICorner", { CornerRadius = UDim.new(0, 6) }, classButton)
 
 local CARD_W = 230
+-- Окно класса — в своём слое поверх окон лобби (выбор расы, кнопки боя): иначе карточки классов
+-- оказывались под ними и мышью было не выбрать.
+local classGui = make("ScreenGui", { Name = "ClassPicker", ResetOnSpawn = false, DisplayOrder = 20 }, player:WaitForChild("PlayerGui"))
 local classFrame = make("Frame", {
 	Name = "ClassWindow",
 	Size = UDim2.fromOffset(#HC.order * (CARD_W + 10) + 10, 354),
@@ -442,7 +447,7 @@ local classFrame = make("Frame", {
 	BackgroundColor3 = Color3.fromRGB(26, 24, 34),
 	BackgroundTransparency = 0.05,
 	Visible = false,
-}, modal)
+}, classGui)
 make("UICorner", { CornerRadius = UDim.new(0, 8) }, classFrame)
 make("UIStroke", { Thickness = 2, Color = Color3.fromRGB(190, 160, 255) }, classFrame)
 make("TextLabel", {
@@ -479,7 +484,7 @@ local classShade = make("TextButton", {
 	AutoButtonColor = false,
 	Visible = false,
 	ZIndex = 0,
-}, modal)
+}, classGui) -- в одном слое с окном класса: под окном, но поверх лобби
 classShade.Activated:Connect(function()
 	classFrame.Visible = false
 end)
@@ -508,7 +513,12 @@ for i, id in ipairs(HC.order) do
 		TextColor3 = rgb(c.color),
 		Text = c.name,
 	}, card)
-	local lines = { c.stat .. ": " .. c.bonus, "" }
+	local w = c.weapon
+	local lines = {
+		c.stat .. ": " .. c.bonus,
+		w and w.ranged and ("Оружие: " .. string.lower(w.name) .. ", бьёт издалека (до " .. w.reach .. " стадов)") or "Оружие: меч, бьёт вблизи",
+		"",
+	}
 	for _, slot in ipairs(SLOTS) do
 		local s = c[slot]
 		local names = {}
@@ -517,7 +527,7 @@ for i, id in ipairs(HC.order) do
 				table.insert(names, s[v].name)
 			end
 		end
-		table.insert(lines, SLOT_TITLE[slot] .. ": " .. table.concat(names, " / "))
+		table.insert(lines, (HC.keys[slot] and ("Клавиша " .. HC.keys[slot]) or "Пассивная") .. ": " .. table.concat(names, " / "))
 	end
 	make("TextLabel", {
 		BackgroundTransparency = 1,

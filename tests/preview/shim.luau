@@ -434,8 +434,9 @@ end
 function Inst:GetPivot()
 	local props = rawget(self, "__props")
 	if PART_CLASSES[rawget(self, "ClassName")] then return props.CFrame end
-	if props.WorldPivot then return props.WorldPivot end
+	-- как в Roblox: у модели с PrimaryPart опора — эта деталь (у героя — HumanoidRootPart)
 	if props.PrimaryPart then return props.PrimaryPart.CFrame end
+	if props.WorldPivot then return props.WorldPivot end
 	return CFrame.new()
 end
 function Inst:PivotTo(cf)

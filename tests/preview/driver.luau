@@ -901,6 +901,7 @@ if SCENARIO == "lobby" then
 		root.Name = "HumanoidRootPart"
 		root.CFrame = CFrame.new(Creeps.get(target).root.Position + Vector3.new(5, 0, 0))
 		root.Parent = body
+		body.PrimaryPart = root -- как у настоящего персонажа: PivotTo переносит по корню
 		body.Parent = workspace
 		A.Character = body
 		local function campHp() -- здоровье всех живых мобов на карте
@@ -961,6 +962,32 @@ if SCENARIO == "lobby" then
 			local want = 3.5 * Heroes.swordHit(A) * 1.2
 			check(string.format("астральная стрела сняла %.0f из ожидаемых %.0f", before - c.hum.Health, math.min(want, before)),
 				math.abs((before - c.hum.Health) - math.min(want, before)) < 1)
+		end
+		do
+			-- посох мага: обычный удар достаёт издалека; меч Лиходея с того же места — нет
+			local AttackEv = game:GetService("ReplicatedStorage"):FindFirstChild("HeroRemotes").Attack.OnServerEvent
+			local live, liveHp = nil, 0
+			for _, ch in ipairs(workspace:FindFirstChild("Creeps"):GetChildren()) do
+				local cc = Creeps.get(ch)
+				if cc and cc.hum.Health > liveHp then
+					live, liveHp = ch, cc.hum.Health
+				end
+			end
+			local c = live and Creeps.get(live)
+			if c then
+				local from = c.root.Position + Vector3.new(20, 0, 0)
+				root.CFrame = CFrame.lookAt(from, Vector3.new(c.root.Position.X, from.Y, c.root.Position.Z))
+				root.AssemblyLinearVelocity = Vector3.zero
+				A:SetAttribute("HeroClass", "rogue")
+				clock += 2
+				local before = c.hum.Health
+				AttackEv:__fire(A, "light", { live }, {})
+				check("меч Лиходея с 20 стадов не достаёт", c.hum.Health == before)
+				A:SetAttribute("HeroClass", "mage")
+				clock += 2
+				AttackEv:__fire(A, "light", { live }, {})
+				check(string.format("посох мага бьёт с 20 стадов (%.0f -> %.0f)", before, c.hum.Health), c.hum.Health < before)
+			end
 		end
 		check("выбранный вариант не меняется до конца матча", (function()
 			Skills.pick(A, "Q", "B")

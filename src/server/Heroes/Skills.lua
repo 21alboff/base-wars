@@ -183,6 +183,11 @@ local function classColor(player)
 	return Color3.fromRGB(c[1], c[2], c[3])
 end
 
+-- Заряд посоха мага: короткий луч цвета класса от героя к цели
+function Skills.staffBolt(player, from, to)
+	boltFx(from + Vector3.new(0, 1.5, 0), to, classColor(player), 0.18)
+end
+
 ------------------------------------------------------------------
 -- Урон навыками
 ------------------------------------------------------------------
@@ -424,14 +429,29 @@ local Cast = {}
 Cast.mage = {
 	Q = function(player, sk, rank, v, root, aim)
 		if v == "A" then
-			local look = flat(root.CFrame.LookVector).Unit
+			-- Скачок к точке прицела (мышь; на телефоне — вперёд), не дальше distance.
+			-- На месте приземления вспышка бьёт и отталкивает всех рядом: им можно ворваться в стаю
+			-- и сбить замахи, а можно уйти от удара голема или разбега кабана.
 			local from = root.Position
+			local look = flat(root.CFrame.LookVector).Unit
+			local len = sk.distance
+			if typeof(aim) == "Vector3" then
+				local d = flat(aim - from)
+				if d.Magnitude > 2 then
+					look = d.Unit
+					len = math.min(sk.distance, d.Magnitude)
+				end
+			end
 			-- скачок останавливается перед стеной, а не переносит сквозь неё
-			local to = Sight.reach(from, from + look * sk.distance, { player.Character }, player:GetAttribute("MatchSide"))
+			local to = Sight.reach(from, from + look * len, { player.Character }, player:GetAttribute("MatchSide"))
 			local y = deps.groundY(to.X, to.Z) + 3
 			ringFx(from, 3, classColor(player), 0.4)
 			player.Character:PivotTo(CFrame.lookAt(Vector3.new(to.X, y, to.Z), Vector3.new(to.X, y, to.Z) + look))
-			ringFx(to, 3, classColor(player), 0.4)
+			local landing = Vector3.new(to.X, y, to.Z)
+			ringFx(landing, sk.burstRadius, classColor(player), 0.45)
+			for _, model in ipairs(near(player, landing, sk.burstRadius)) do
+				hitCreep(player, model, Levels.byRank(sk.burst, rank), landing, "medium")
+			end
 		else
 			local s = stOf(player)
 			s.shield = Levels.byRank(sk.shieldHits, rank) * deps.swordHit(player) * (HC.mage.skillMult or 1)
@@ -851,11 +871,14 @@ function Skills.onCreepKilled(killer, model, position)
 	end
 end
 
--- Начало матча: всё с чистого листа
-function Skills.reset(player)
+-- Начало матча: всё с чистого листа. keepFirst — первая способность (Q), выбранная в лобби, остаётся:
+-- игрок уже выбрал её и потренировался, второй раз окно выбора в матче не всплывает.
+function Skills.reset(player, keepFirst)
 	state[player] = nil
 	for _, slot in ipairs({ "Q", "W", "E" }) do
-		player:SetAttribute("Skill_" .. slot, nil)
+		if not (keepFirst and slot == "Q") then
+			player:SetAttribute("Skill_" .. slot, nil)
+		end
 		player:SetAttribute("CD_" .. slot, nil)
 		player:SetAttribute("Stock_" .. slot, nil)
 	end

@@ -847,6 +847,39 @@ local function sameTeam(a, b)
 	return sa ~= nil and sa == sb
 end
 
+-- Дальнобойное оружие класса (посох мага) или nil — меч
+function Heroes.weapon(player)
+	local c = player:GetAttribute("HeroClass")
+	local cls = Config.HeroClasses[c] and c ~= "order" and Config.HeroClasses[c] or Config.HeroClasses[Config.HeroClasses.order[1]]
+	local w = cls and cls.weapon
+	return w and w.ranged and w or nil
+end
+
+-- Не больше n целей, ближние первыми (заряд посоха бьёт ближнюю, а не всех на пути)
+function Heroes.nearestFirst(from, targets, n)
+	local list = {}
+	for _, t in ipairs(targets) do
+		if typeof(t) == "Instance" and t:IsA("Model") then
+			local r = rootOf(t)
+			if t:GetAttribute("Soldier") and soldiers then
+				local info = soldiers.get(t)
+				r = info and info.root or nil
+			end
+			if r then
+				table.insert(list, { t, (r.Position - from).Magnitude })
+			end
+		end
+	end
+	table.sort(list, function(a, b)
+		return a[2] < b[2]
+	end)
+	local out = {}
+	for i = 1, math.min(n or 1, #list) do
+		out[i] = list[i][1]
+	end
+	return out
+end
+
 AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 	if kind ~= "light" and kind ~= "heavy" then
 		return
@@ -913,6 +946,14 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 	local look = flat(root.CFrame.LookVector)
 	look = unitOr(look, Vector3.xAxis)
 
+	-- Оружие класса: у мага посох бьёт зарядом издалека, у остальных меч вплотную
+	local weapon = Heroes.weapon(player)
+	local reach = weapon and weapon.reach or H.reach
+	if weapon then
+		damage *= weapon.mult or 1
+		targets = Heroes.nearestFirst(root.Position, targets, kind == "heavy" and weapon.heavyTargets or weapon.targets)
+	end
+
 	local seen = {}
 	for _, target in ipairs(targets) do
 		if typeof(target) == "Instance" and target:IsA("Model") and target ~= character
@@ -926,13 +967,17 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 			end
 			if troot then
 				local offset = flat(troot.Position - root.Position)
-				local inReach = offset.Magnitude <= H.reach + H.reachSlack
-				local ahead = offset.Magnitude < 2 or look:Dot(offset.Unit) > -0.2
+				local inReach = offset.Magnitude <= reach + H.reachSlack
+				-- заряд летит туда, куда смотрит маг (конус ±60°), меч задевает и вбок
+				local ahead = offset.Magnitude < 2 or look:Dot(offset.Unit) > (weapon and 0.5 or -0.2)
 				-- не по тем, кто сильно выше или ниже (на стене, под мостом), и не сквозь стену или ворота
 				local level = math.abs(troot.Position.Y - root.Position.Y) <= (H.reachHeight or 8)
 				if inReach and ahead and level
 					and Sight.clear(root.Position, troot.Position, { character, target }, player:GetAttribute("MatchSide")) then
 					local dir = unitOr(offset, look)
+					if weapon then
+						Skills.staffBolt(player, root.Position, troot.Position)
+					end
 					if Creeps.isCreep(target) then
 						local amount = Skills.modifyOutgoing(player, target, damage, root.Position)
 						local dealt, note = Creeps.damage(target, amount, player, dir, knock, sprint, { knockMult = knockMult })
@@ -1221,7 +1266,7 @@ local function resetHero(p)
 	p:SetAttribute("Shards", 0)
 	p:SetAttribute("XP", 0)
 	p:SetAttribute("HeroLevel", 1)
-	Skills.reset(p)
+	Skills.reset(p, true) -- выбор первой способности из лобби переносится в матч
 	p:SetAttribute("Upgrades", nil)
 	p:SetAttribute("Cards", nil)
 	p:SetAttribute("Potions", 0)

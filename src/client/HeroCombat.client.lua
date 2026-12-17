@@ -268,12 +268,28 @@ end)
 ------------------------------------------------------------------
 -- Кого задел удар
 ------------------------------------------------------------------
+-- Оружие класса: у мага посох бьёт зарядом издалека (reach больше, полоса уже), у остальных меч.
+-- Сервер сам оставит ближнюю цель и проверит дальность; здесь только кого видно впереди.
+local function weapon()
+	local HC = Config.HeroClasses
+	local c = player:GetAttribute("HeroClass")
+	local cls = HC[c] and c ~= "order" and HC[c] or HC[HC.order[1]]
+	local w = cls and cls.weapon
+	return w and w.ranged and w or nil
+end
+
+local function reachNow()
+	local w = weapon()
+	return w and w.reach or H.reach, w and w.width or H.width
+end
+
 local function findTargets()
 	local params = OverlapParams.new()
 	params.FilterDescendantsInstances = { character }
 	params.FilterType = Enum.RaycastFilterType.Exclude
-	local boxCf = root.CFrame * CFrame.new(0, 0, -H.reach / 2)
-	local parts = workspace:GetPartBoundsInBox(boxCf, Vector3.new(H.width, 7, H.reach + 1), params)
+	local reach, width = reachNow()
+	local boxCf = root.CFrame * CFrame.new(0, 0, -reach / 2)
+	local parts = workspace:GetPartBoundsInBox(boxCf, Vector3.new(width, 9, reach + 1), params)
 	local found, list = {}, {}
 	local mySide = player:GetAttribute("MatchSide")
 	for _, p in ipairs(parts) do
@@ -311,11 +327,12 @@ local function softAim()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	local look = root.CFrame.LookVector
 	local flatLook = Vector3.new(look.X, 0, look.Z).Unit
-	local best, bestDist = nil, H.reach + 4
-	local near, nearDist = nil, H.reach + 1
+	local reach = reachNow()
+	local best, bestDist = nil, reach + 4
+	local near, nearDist = nil, H.reach + 1 -- вплотную со спины доворачиваемся только на дистанцию меча
 	local seen = {}
 	local mySide = player:GetAttribute("MatchSide")
-	for _, p in ipairs(workspace:GetPartBoundsInRadius(root.Position, H.reach + 4, params)) do
+	for _, p in ipairs(workspace:GetPartBoundsInRadius(root.Position, reach + 4, params)) do
 		local model = p:FindFirstAncestorOfClass("Model")
 		local hum = model and model:FindFirstChildOfClass("Humanoid")
 		local friend = model and mySide ~= nil and model:GetAttribute("Side") == mySide
