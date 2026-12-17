@@ -1662,7 +1662,7 @@ if SCENARIO == "trials" or SCENARIO == "trialsview" then
 		table.insert(list, B)
 		local bb = Instance.new("Model")
 		local bh = Instance.new("Humanoid")
-		bh.Health, bh.MaxHealth = 100, 100
+		bh.Health, bh.MaxHealth, bh.WalkSpeed = 100, 100, 16
 		bh.Parent = bb
 		local br = Instance.new("Part")
 		br.Name = "HumanoidRootPart"
