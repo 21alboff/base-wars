@@ -223,7 +223,7 @@ function Roads.build(parent, Geo, Config)
 			params.FilterDescendantsInstances = { workspace.Terrain }
 			params.IgnoreWater = true
 		end)
-		local width = Map.RoadWidth + 3
+		local width = Geo.bridgeWidth()
 		local ramps = Geo.bridgeRamps(lane, width, function(x)
 			local ok, hit = pcall(function()
 				return workspace:Raycast(Vector3.new(x, Geo.heightAt(x, z0) + 10, z0), Vector3.new(0, -40, 0), params)

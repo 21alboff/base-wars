@@ -16,7 +16,7 @@ local function check(ok, text)
 	end
 end
 
-local width = Map.RoadWidth + 3
+local width = Geo.bridgeWidth()
 for lane = 1, 3 do
 	local r = Geo.bridgeRamps(lane, width)
 	for _, e in ipairs({ -1, 1 }) do
@@ -45,6 +45,24 @@ for lane = 1, 3 do
 		local tip = r.walkAt(e * (r.half + L)) - 1.5
 		check(tip < Geo.heightAt(xEnd, r.z0), string.format("%s: конец съезда висит над землёй", name))
 		print(string.format("%s: съезд %.1f стада до x=%.1f, берег через %d, низ верха %.2f", name, L, xEnd, r.bank[e], low))
+	end
+end
+
+-- 5. Высота ходьбы считает настилом только саму полосу моста: сбоку от неё — настоящая земля
+for lane = 1, 3 do
+	local r = Geo.bridgeRamps(lane, width)
+	for xl = -r.half, r.half, 1 do
+		for off = 0, 16, 0.5 do
+			for _, sd in ipairs({ -1, 1 }) do
+				local x, z = r.rx + xl, r.z0 + sd * off
+				local w, g = Geo.walkHeight(x, z), Geo.heightAt(x, z)
+				if off < width / 2 - 1 then
+					check(w >= r.deckY - 0.01, string.format("линия %d: на настиле x=%.0f сбоку %.1f высота %.2f", lane, x, off, w))
+				else
+					check(w <= g + 0.01, string.format("линия %d: сбоку от моста x=%.0f смещение %.1f высота настила %.2f над землёй %.2f", lane, x, off, w, g))
+				end
+			end
+		end
 	end
 end
 
