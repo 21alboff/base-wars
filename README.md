@@ -32,6 +32,7 @@ src/client/DraftUI.client.lua      — интерфейс матча: ход и 
 src/client/Interiors.client.lua    — вход в HD-постройки: внутри прячет внешнюю модель и потолок
 src/client/GateDoors.client.lua    — свои ворота поднимаются перед своим игроком, чтобы выйти из замка и вернуться
 src/client/HeroCombat.client.lua   — бой героя: управление, взмахи меча, тычки, эффекты попаданий
+src/client/GameFX.client.lua       — эффекты: монеты из рук героя в полосу казны, вспышка нового уровня армии, искры попаданий в бою армий (только картинка)
 src/shared/HeroCombat.lua          — правила боя героя: урон, серия, тычок, блок (их же проверяет tests/hero.luau)
 src/server/Heroes/                 — герой на сервере: меч, проверка ударов, алтарь, казна, лавка гоблина, награды; Creeps.lua — кэмпы и их существа
 src/client/ShopUI.client.lua       — окно лавки гоблина
