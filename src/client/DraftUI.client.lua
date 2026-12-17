@@ -81,6 +81,9 @@ local header = make("Frame", {
 }, gui)
 corner(header)
 local headerText = label(header, "Выберите расу и вид боя", UDim2.new(1, -16, 0, 26), UDim2.new(0, 8, 0, 4))
+-- длинная строка матча не обрезается, а мельчает (в живом тесте «бот:» оставался без имени — хвост срезало)
+headerText.TextScaled = true
+make("UITextSizeConstraint", { MaxTextSize = 18, MinTextSize = 10 }, headerText)
 local towersText = label(header, "", UDim2.new(1, -16, 0, 20), UDim2.new(0, 8, 0, 28))
 towersText.Font = Enum.Font.Gotham
 towersText.TextSize = 13
@@ -509,7 +512,7 @@ RunService.Heartbeat:Connect(function(dt)
 	local en = state.enemyMaxHp and state.enemyMaxHp > 0 and math.floor(state.enemyHp / state.enemyMaxHp * 100) or 0
 	local text = state.maxTurns and string.format("Ход %d/%d", state.turn, state.maxTurns) or string.format("Ход %d", state.turn)
 	if state.phase == "battle" and state.wave then
-		text ..= string.format(" · волна %d/%d, следующая через %d с", state.wave, state.waves or 4, math.ceil(timeLeft))
+		text ..= string.format(" · волна %d/%d, новая через %d с", state.wave, state.waves or 4, math.ceil(timeLeft))
 		if state.wave == state.waves then
 			text = (state.maxTurns and string.format("Ход %d/%d", state.turn, state.maxTurns) or string.format("Ход %d", state.turn))
 				.. string.format(" · последняя волна хода, %d с", math.ceil(timeLeft))
