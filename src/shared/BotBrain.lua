@@ -115,7 +115,8 @@ function BotBrain.new(Config, HeroLevels)
 		local c = bot.world.camps[i]
 		local rec = CC.levels[c.level].rec
 		local over = math.max(0, rec - bot.level)
-		local hpScale = M.campScale(bot.turn, bot.sideHeroes)
+		-- сила кэмпа — та, с которой он появился (как на сервере: Creeps.spawnCamp), а не по текущему ходу
+		local hpScale = M.campScale(bot.camps[i].spawnTurn or 1, bot.sideHeroes)
 		return campHp(c.kind, c.level) * hpScale / M.dps(bot) * (1 + B.risk * over)
 	end
 
@@ -395,9 +396,9 @@ function BotBrain.new(Config, HeroLevels)
 		for i, st in ipairs(bot.camps) do
 			local c = bot.world.camps[i]
 			if turn == 1 then
-				st.alive, st.clearedTurn = true, nil
+				st.alive, st.clearedTurn, st.spawnTurn = true, nil, 1
 			elseif not st.alive and (not st.clearedTurn or turn - st.clearedTurn >= CC.levels[c.level].respawnTurns) then
-				st.alive, st.clearedTurn = true, nil
+				st.alive, st.clearedTurn, st.spawnTurn = true, nil, turn
 			end
 		end
 	end
