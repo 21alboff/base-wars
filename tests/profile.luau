@@ -95,22 +95,35 @@ local prof = Schema.migrate(data)
 Schema.addCurrency(prof, "seals", 10)
 check(A:save("p_1", sa, prof, false) == "ok", "автосохранение")
 
--- Второй сервер ждёт, пока первый держит профиль, и через несколько попыток забирает его
+-- Второй сервер ждёт, пока первый держит профиль, а свежую метку не забирает никогда (отчёт dot 60):
+-- первый сервер в это время начислил награду и должен её записать
 local start = clock
-local st2, data2, sb = B:load("p_1")
-check(st2 == "ok" and data2.currencies.seals == 10, "второй сервер получил данные первого")
+local st2, why = B:load("p_1")
+check(st2 == "busy" and type(why) == "string", "второй сервер не забрал свежую метку: " .. tostring(st2))
 check(clock - start >= (B.loadAttempts - 1) * B.lockWait, "второй сервер сначала ждал")
-check(A:save("p_1", sa, prof, false) == "lost", "первый сервер после этого не пишет")
+Schema.addCurrency(prof, "seals", 130)
+check(A:save("p_1", sa, prof, false) == "ok", "первый сервер записал награду, пока второй ждал")
+check(A:save("p_1", sa, prof, true) == "ok", "первый отпустил профиль (игрок ушёл)")
+local st2b, data2, sb = B:load("p_1")
+check(st2b == "ok" and data2.currencies.seals == 140, "второй сервер получил награду первого")
 check(B:save("p_1", sb, data2, true) == "ok", "второй отпускает профиль")
+
+-- Первый упал, не отпустив профиль: второй дождётся, пока метка станет брошенной, и заберёт
+local _, _, sDead = A:load("p_9")
+clock += A.lockStale - 20 -- метке почти 3 минуты
+start = clock
+local st9 = B:load("p_9")
+check(st9 == "ok" and clock - start <= 30, "метка устарела во время ожидания: профиль забран")
+check(A:save("p_9", sDead, {}, false) == "lost", "упавший сервер не перезапишет")
 
 -- Обычный переход: первый отпустил, второй загрузил сразу
 local s3, d3, sc = A:load("p_1")
 start = clock
-check(s3 == "ok" and clock == start and d3.currencies.seals == 10, "свободный профиль грузится без ожидания")
+check(s3 == "ok" and clock == start and d3.currencies.seals == 140, "свободный профиль грузится без ожидания")
 Schema.addCurrency(d3, "seals", 5)
 check(A:save("p_1", sc, d3, true) == "ok", "выход игрока")
 local _, d4 = B:load("p_1")
-check(d4.currencies.seals == 15, "на другом сервере видны изменения")
+check(d4.currencies.seals == 145, "на другом сервере видны изменения")
 
 -- Брошенная метка (сервер упал) забирается сразу
 local C = server("C")

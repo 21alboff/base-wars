@@ -5,7 +5,8 @@
 -- профиль раньше, чем первый допишет последние изменения, покупка или награда пропадёт, а то и выдастся дважды.
 -- Поэтому сервер, который загрузил профиль, ставит в запись метку своей сессии и обновляет её при каждом
 -- автосохранении. Другой сервер ждёт, пока метку снимут, а если она давно не обновлялась (сервер упал),
--- забирает профиль себе. Сервер, у которого профиль забрали, больше его не пишет.
+-- забирает профиль себе. Свежую метку не забирает никогда: если она так и не освободилась за время ожидания,
+-- load отвечает "busy", и профиль открывается только для чтения (отчёт dot 60: так терялись награды).
 --
 -- Модуль не знает о Roblox: хранилище передаётся снаружи (DataStore или память), поэтому
 -- его же гоняет tests/profile.luau.
@@ -14,8 +15,8 @@ local SessionStore = {}
 SessionStore.__index = SessionStore
 
 local DEFAULTS = {
-	lockStale = 600, -- метка старше 10 минут считается брошенной (автосохранение обновляет её раз в минуту)
-	loadAttempts = 6, -- сколько раз ждать чужую метку перед тем, как забрать профиль
+	lockStale = 180, -- метка старше 3 минут считается брошенной (автосохранение обновляет её раз в минуту)
+	loadAttempts = 12, -- сколько раз ждать чужую свежую метку (12 × 5 с = минута), потом "busy"
 	lockWait = 5, -- сколько секунд ждать между попытками, если профиль занят другой сессией
 	errorAttempts = 4, -- сколько раз повторять запрос, если DataStore ответил ошибкой
 	errorWait = 2, -- первая пауза после ошибки, дальше удваивается
@@ -65,6 +66,7 @@ end
 -- Загружает профиль и ставит метку сессии.
 -- Возвращает: status, data, session
 --   status "ok"     — data содержит сохранённые данные (nil у нового игрока), session — метка этой сессии;
+--   status "busy"   — профиль держит другой живой сервер (свежая метка), трогать нельзя;
 --   status "error"  — хранилище не ответило, профиль трогать нельзя (иначе затрём настоящие данные).
 function SessionStore:load(key)
 	local session = self:newSession()
@@ -74,12 +76,9 @@ function SessionStore:load(key)
 			record = type(record) == "table" and record or {}
 			local lock = record.lock
 			local fresh = lock and lock.session ~= session and (self.now() - (tonumber(lock.t) or 0)) < self.lockStale
-			if fresh and attempt < self.loadAttempts then
-				result = "locked"
-				return nil -- ничего не пишем, ждём
-			end
 			if fresh then
-				self.warn(("Профиль %s: сессия %s не отпускает профиль, забираем"):format(key, tostring(lock.session)))
+				result = "locked"
+				return nil -- ничего не пишем, ждём; свежую метку не забираем
 			end
 			record.lock = { session = session, job = self.jobId, t = self.now() }
 			result = "ok"
@@ -92,9 +91,12 @@ function SessionStore:load(key)
 		if result == "ok" then
 			return "ok", loaded, session
 		end
-		self.wait(self.lockWait)
+		if attempt < self.loadAttempts then
+			self.wait(self.lockWait)
+		end
 	end
-	return "error", "профиль занят" -- сюда не дойдём: последняя попытка забирает профиль
+	self.warn(("Профиль %s занят другим сервером, открываем только для чтения"):format(key))
+	return "busy", "профиль занят другим сервером"
 end
 
 -- Записывает данные, если профиль всё ещё за этой сессией. release = true снимает метку (игрок вышел).

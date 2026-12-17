@@ -131,6 +131,8 @@ end
 local function statusNote(entry)
 	if entry.status == "offline" then
 		return "Сохранение выключено: " .. (offlineReason or "нет доступа к DataStore") .. ". Прогресс держится до конца запуска."
+	elseif entry.status == "readonly" and entry.busy then
+		return "Ваш прогресс ещё сохраняется на другом сервере. Играть можно, но награды этого захода не сохранятся. Перезайдите через пару минут."
 	elseif entry.status == "readonly" then
 		return "Не удалось загрузить прогресс. Играть можно, но изменения не сохранятся. Перезайдите позже."
 	end
@@ -247,6 +249,7 @@ local function loadPlayer(player)
 		warn(("Профиль %s не загружен: %s"):format(key, tostring(loaded)))
 		data = Schema.defaults()
 		entry.status = "readonly"
+		entry.busy = status == "busy"
 	end
 	local now = os.time()
 	if data.meta.created == 0 then
@@ -404,12 +407,42 @@ function Profiles.finishMatch(player, result, matchMode, matchId, tutorial, info
 	end)
 end
 
--- Показать игроку карточку наград матча
+-- Показать игроку карточку наград матча. Карточка сразу пишет «Сохраняем…», а итог записи приходит
+-- вторым сообщением { saveResult = true, saved = true | false }: «получено» значит «записано».
+-- Ждёт записи (несколько секунд), поэтому зовите из своего потока (task.spawn).
 function Profiles.sendReward(player, out)
-	if out and player.Parent == Players then
-		local entry = entries[player]
-		out.note = entry and statusNote(entry) or nil
-		RewardEvent:FireClient(player, out)
+	if not out or player.Parent ~= Players then
+		return
+	end
+	local entry = entries[player]
+	out.note = entry and statusNote(entry) or nil
+	out.saving = entry ~= nil and entry.status == "ok"
+	RewardEvent:FireClient(player, out)
+	if out.saving then
+		local saved = Profiles.saveNow(player)
+		if player.Parent == Players then
+			RewardEvent:FireClient(player, { saveResult = true, saved = saved })
+		end
+	end
+end
+
+-- Перед переносом на другой сервер (комната матча, возврат в лобби): записать всё, что есть.
+-- Метку сессии снимет выход игрока (PlayerRemoving), до тех пор новый сервер ждёт, а не забирает профиль.
+function Profiles.saveBeforeMove(players)
+	local pending = 0
+	for _, p in ipairs(players) do
+		local entry = entries[p]
+		if entry and entry.data and entry.status == "ok" and entry.dirty then
+			pending += 1
+			task.spawn(function()
+				saveEntry(p, entry, false)
+				pending -= 1
+			end)
+		end
+	end
+	local deadline = os.clock() + 8
+	while pending > 0 and os.clock() < deadline do
+		task.wait(0.1)
 	end
 end
 
@@ -517,12 +550,15 @@ ClaimEvent.OnServerEvent:Connect(function(player, itemId)
 	local ok, text = Profiles.update(player, function(data)
 		return MatchRewards.claim(data, itemId, race or data.lastRace)
 	end)
+	-- печати потрачены: записываем сразу и только потом говорим «открыто»
+	local saved = false
 	if ok then
-		task.spawn(Profiles.saveNow, player) -- печати потрачены: записываем сразу
+		saved = entry.status == "ok" and Profiles.saveNow(player)
 	end
 	RewardEvent:FireClient(player, {
 		claim = true,
 		ok = ok == true,
+		saved = saved,
 		text = text,
 		summary = MatchRewards.summary(entry.data),
 	})

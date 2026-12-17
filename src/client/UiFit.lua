@@ -68,7 +68,7 @@ function UiFit.skillColumn(gui)
 		height = 2 * side + gap,
 	}
 end
--- Нижний ряд лобби на телефоне (рамка лобби оставляет снизу 60 пикселей): «Моя база» слева,
+-- Нижний ряд лобби на телефоне (рамка лобби оставляет снизу 60 пикселей): «Моя база» и «Коллекция» слева,
 -- «Учебный матч» справа, «Класс» посередине между ними. Высота 44 под палец. Не телефон — nil.
 function UiFit.lobbyRow(gui)
 	if not UiFit.compact(gui) then
@@ -76,14 +76,15 @@ function UiFit.lobbyRow(gui)
 	end
 	local a = areaOf(gui)
 	local h, y, m, gap = 44, -52, 8, 8
-	local homeW, tutorialW = 150, 180
-	local left, right = m + homeW + gap, a.X - m - tutorialW - gap
+	local homeW, collectionW, tutorialW = 112, 112, 150
+	local left, right = m + homeW + gap + collectionW + gap, a.X - m - tutorialW - gap
 	local classW = math.min(260, right - left)
 	local function rect(x, w)
 		return { position = UDim2.new(0, x, 1, y), size = UDim2.fromOffset(w, h) }
 	end
 	return {
 		home = rect(m, homeW),
+		collection = rect(m + homeW + gap, collectionW),
 		class = rect(math.floor(left + (right - left - classW) / 2), classW),
 		tutorial = rect(a.X - m - tutorialW, tutorialW),
 	}
