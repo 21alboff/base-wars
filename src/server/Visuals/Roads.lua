@@ -10,40 +10,43 @@ local C, Mat = Kit.C, Kit.Mat
 local Roads = {}
 
 -- Каменный мост вдоль оси X. Рамка k стоит в середине моста на уровне воды, настил на высоте deckY.
--- bankAt(e) — где по дороге начинается сухой берег за краем настила с этой стороны (e = -1 или 1):
--- расстояние от края настила и высота земли там (рамка k без поворота, ось моста вдоль X)
-local function bridge(k, length, width, deckY, rng, bankAt)
+-- k — рамка для того, по чему ходят бойцы (настил и съезды, папка Roads: по ней сервер ищет высоту ног),
+-- kd — та же рамка для всего остального (перила, фонари, опоры: папка RoadsDecor, ноги на неё не встают).
+-- walkAt(xLocal) — высота поверхности съезда в точке xLocal вдоль моста; reach(e) — до какого
+-- расстояния от края настила тянуть съезд с этой стороны (ось моста вдоль X, рамка без поворота)
+local function bridge(k, kd, length, width, deckY, rng, walkAt, reach)
 	local half = length / 2
 	Kit.solid(k.box(length, 1.4, width, 0, deckY - 0.7, 0, C.stone, Mat.Stone))
 	Kit.noShadow(k.box(length, 0.12, width - 2.4, 0, deckY + 0.04, 0, C.stoneDark, Mat.Pavement))
-	-- съезды на берега: от края настила до настоящего сухого берега (река местами шире расчётной),
-	-- конец заходит на сушу и уходит в землю, а дальше дорога вымощена тем же камнем (TerrainGen)
+	-- съезды на берега: плита по тому же профилю высоты, по которому сервер ставит ноги бойцов
+	-- (Geo.walkHeight, а где река шире расчётной — прямая до настоящего сухого берега),
+	-- поэтому бойцы не висят над плитой и не тонут в ней; конец уходит в землю
+	local STEP = 1
 	for _, e in ipairs({ -1, 1 }) do
-		local d, bankY = bankAt(e)
-		local run = d + 1.5 -- на полтора стада дальше кромки берега
-		local x0 = e * half
-		local x1 = e * (half + run)
-		local y1 = bankY - 0.4
-		local dy = y1 - deckY
-		local hyp = math.sqrt(run * run + dy * dy)
-		local ux, uy = e * run / hyp, dy / hyp
-		-- плита длиннее съезда: начало заходит под настил, конец продолжает уклон ещё на 2 стада
-		local len = hyp + 2.5
-		local rz = e * math.deg(math.atan2(dy, run))
-		local mx, my = (x0 + x1) / 2 + ux, (deckY + y1) / 2 + uy
-		Kit.solid(k.box(len, 1.4, width, mx, my - 0.7, 0, C.stone, Mat.Stone, 0, 0, rz))
-		Kit.noShadow(k.box(len, 0.12, width - 2.4, mx, my + 0.04, 0, C.stoneDark, Mat.Pavement, 0, 0, rz))
-		-- бордюры съезда
-		for _, s in ipairs({ -1, 1 }) do
-			Kit.noShadow(k.box(len, 0.5, 0.9, mx, my + 0.2, s * (width / 2 - 0.5), C.stoneLight, Mat.Stone, 0, 0, rz))
+		local L = reach(e)
+		local n = math.ceil(L / STEP)
+		for i = 0, n do
+			local a, b = i * STEP, (i + 1) * STEP
+			local ya = walkAt(e * (half + a))
+			local yb = (i == n) and ya - 1.5 or walkAt(e * (half + b)) -- последний кусок ныряет в землю
+			local dy = yb - ya
+			local len = math.sqrt(STEP * STEP + dy * dy) + 0.3
+			local rz = e * math.deg(math.atan2(dy, STEP))
+			local mx, my = e * (half + (a + b) / 2), (ya + yb) / 2
+			Kit.solid(k.box(len, 1.4, width, mx, my - 0.7, 0, C.stone, Mat.Stone, 0, 0, rz))
+			Kit.noShadow(k.box(len, 0.12, width - 2.4, mx, my + 0.04, 0, C.stoneDark, Mat.Pavement, 0, 0, rz))
+			for _, sd in ipairs({ -1, 1 }) do
+				Kit.noShadow(kd.box(len, 0.5, 0.9, mx, my + 0.2, sd * (width / 2 - 0.5), C.stoneLight, Mat.Stone, 0, 0, rz))
+			end
 		end
 		-- длинный съезд над водой держит своя опора
-		if d > 4 then
-			local px = e * (half + d * 0.5)
-			local top = deckY + dy * (d * 0.5) / run - 1.2
-			Kit.solid(k.box(3, top + 8, width + 0.8, px, (top - 8) / 2, 0, C.stoneDark, Mat.Stone))
+		if L > 8 then
+			local px = e * (half + L * 0.45)
+			local top = walkAt(px) - 1.2
+			Kit.solid(kd.box(3, top + 8, width + 0.8, px, (top - 8) / 2, 0, C.stoneDark, Mat.Stone))
 		end
 	end
+	k = kd -- дальше только то, по чему не ходят
 	-- опоры и «арки» между ними
 	for _, x in ipairs({ -half * 0.45, half * 0.45 }) do
 		Kit.solid(k.box(4, 12, width + 1.6, x, deckY - 6.6, 0, C.stoneDark, Mat.Stone))
@@ -193,9 +196,14 @@ function Roads.build(parent, Geo, Config)
 	local folder = Instance.new("Folder")
 	folder.Name = "Roads"
 	folder.Parent = parent
+	-- всё у дорог, по чему не ходят (фонари, указатели, изгороди, перила): сервер ищет высоту ног
+	-- лучом только по папке Roads, и верх перил или столба не должен поднимать бойца
+	local decor = Instance.new("Folder")
+	decor.Name = "RoadsDecor"
+	decor.Parent = parent
 
 	local function frame(x, z, yaw)
-		return Kit.new(folder, CFrame.new(x, Geo.heightAt(x, z), z) * CFrame.Angles(0, math.rad(yaw), 0), 1, nil)
+		return Kit.new(decor, CFrame.new(x, Geo.heightAt(x, z), z) * CFrame.Angles(0, math.rad(yaw), 0), 1, nil)
 	end
 
 	local side = Map.RoadWidth / 2
@@ -205,18 +213,21 @@ function Roads.build(parent, Geo, Config)
 
 		-- Мост
 		local bk = Kit.new(folder, CFrame.new(rx, 0, z0), 1, nil)
+		local bkd = Kit.new(decor, CFrame.new(rx, 0, z0), 1, nil)
 		local bridgeHalf = Map.RiverHalf + 9
-		bridge(bk, 2 * bridgeHalf, Map.RoadWidth + 3, Geo.bridgeY(), rng, function(e)
-			-- идём от края настила наружу и ищем первую точку, где под дорогой сухая земля выше воды:
-			-- сначала по настоящему рельефу (луч сквозь воду), иначе по расчёту высоты
-			local dry = Map.WaterLevel + 0.3
-			local params
-			pcall(function()
-				params = RaycastParams.new()
-				params.FilterType = Enum.RaycastFilterType.Include
-				params.FilterDescendantsInstances = { workspace.Terrain }
-				params.IgnoreWater = true
-			end)
+		-- где начинается сухой берег: идём от края настила наружу, пока под дорогой не будет земли выше воды
+		-- (по настоящему рельефу, луч сквозь воду; без него по расчёту высоты)
+		local dry = Map.WaterLevel + 0.3
+		local params
+		pcall(function()
+			params = RaycastParams.new()
+			params.FilterType = Enum.RaycastFilterType.Include
+			params.FilterDescendantsInstances = { workspace.Terrain }
+			params.IgnoreWater = true
+		end)
+		local banks = {}
+		for _, e in ipairs({ -1, 1 }) do
+			banks[e] = { 7, Geo.heightAt(rx + e * (bridgeHalf + 7), z0) }
 			for d = 2, 24 do
 				local x = rx + e * (bridgeHalf + d)
 				local h = Geo.heightAt(x, z0)
@@ -228,10 +239,26 @@ function Roads.build(parent, Geo, Config)
 					y = hit.Position.Y
 				end
 				if y >= dry then
-					return d, math.min(y, h + 1)
+					banks[e] = { d, math.min(y, h + 1) }
+					break
 				end
 			end
-			return 7, Geo.heightAt(rx + e * (bridgeHalf + 7), z0)
+		end
+		local deckY = Geo.bridgeY()
+		local smoothEnd = Map.RiverHalf + 16 - bridgeHalf -- Geo.walkHeight сводит настил к земле за столько стадов
+		local function walkAt(xl)
+			local e = xl < 0 and -1 or 1
+			local h = Geo.walkHeight(rx + xl, z0)
+			local d, bankY = banks[e][1], banks[e][2]
+			local run = d + 1.5
+			local t = (math.abs(xl) - bridgeHalf) / run
+			if t <= 1 then
+				h = math.max(h, deckY + (bankY - 0.4 - deckY) * math.max(t, 0))
+			end
+			return h
+		end
+		bridge(bk, bkd, 2 * bridgeHalf, Map.RoadWidth + 3, deckY, rng, walkAt, function(e)
+			return math.max(smoothEnd, banks[e][1] + 1.5)
 		end)
 
 		-- Изгороди на прямых участках
