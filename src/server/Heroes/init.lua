@@ -545,7 +545,7 @@ function Heroes.buildGoblin(side)
 		end)
 		HDModels = ok and mod or false
 	end
-	local seller = HDModels and HDModels.fitNamed("Goblin_Merchant", cf * CFrame.new(0, 0, 0.6), { 2.6, 5.2, 1.2 }, model)
+	local seller = HDModels and HDModels.fitNamed("Goblin_Merchant", cf * CFrame.new(0, 0, 0.6), { 6, 5.2, 6 }, model) -- ростом 5.2: ширину задаёт рост (с разведёнными руками гоблин шире 2.6, и рост падал до 3.7, ниже прилавка)
 	if seller then
 		seller.Name = "Seller"
 		for _, n in ipairs({ "Body", "Head", "EarL", "EarR", "Nose", "ArmL", "ArmR" }) do
