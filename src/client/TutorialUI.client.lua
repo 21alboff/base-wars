@@ -38,26 +38,36 @@ local REACH_CAMP = 30 -- шаг «Бегите в лес» засчитан у �
 ------------------------------------------------------------------
 -- Телефон или компьютер
 ------------------------------------------------------------------
-local touch = UserInputService.TouchEnabled and not UserInputService.MouseEnabled
+-- Телефон: сенсорный экран без клавиатуры, или последнее касание было пальцем. Эмуляция телефона
+-- в Studio включается уже в игре, поэтому пересчитываем и при смене TouchEnabled / KeyboardEnabled.
+local function deviceIsTouch()
+	return UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+end
+local touch = deviceIsTouch() or (UserInputService.TouchEnabled and not UserInputService.MouseEnabled)
 local refreshCard -- объявлено ниже
 
-UserInputService.LastInputTypeChanged:Connect(function(kind)
-	local now
-	if kind == Enum.UserInputType.Touch then
-		now = true
-	elseif kind == Enum.UserInputType.Keyboard or kind == Enum.UserInputType.MouseButton1
-		or kind == Enum.UserInputType.MouseMovement then
-		now = false
-	else
-		return
-	end
+local function setTouch(now)
 	if now ~= touch then
 		touch = now
 		if refreshCard then
 			refreshCard()
 		end
 	end
+end
+
+UserInputService.LastInputTypeChanged:Connect(function(kind)
+	if kind == Enum.UserInputType.Touch then
+		setTouch(true)
+	elseif kind == Enum.UserInputType.Keyboard or kind == Enum.UserInputType.MouseButton1
+		or kind == Enum.UserInputType.MouseMovement then
+		setTouch(deviceIsTouch()) -- на телефоне без клавиатуры движение «мыши» бывает от эмулятора
+	end
 end)
+for _, prop in ipairs({ "TouchEnabled", "KeyboardEnabled" }) do
+	UserInputService:GetPropertyChangedSignal(prop):Connect(function()
+		setTouch(deviceIsTouch())
+	end)
+end
 
 ------------------------------------------------------------------
 -- Интерфейс
@@ -82,8 +92,10 @@ local gui = make("ScreenGui", {
 	DisplayOrder = 20, -- поверх остального интерфейса, чтобы обводка была видна
 }, playerGui)
 
--- Карточка шага: слева под верхней плашкой, чтобы не закрывать джойстик и кнопки боя
+-- Карточка шага. Компьютер: слева под верхней плашкой. Телефон: по центру над героем, узкая и низкая —
+-- слева панель армии и мини-карта, внизу джойстик, справа кнопки боя (раскладка ветки «телефон»).
 local card = make("Frame", {
+	Name = "TutorialCard",
 	Size = UDim2.fromOffset(300, 0),
 	AutomaticSize = Enum.AutomaticSize.Y,
 	Position = UDim2.new(0, 10, 0, 120),
@@ -117,6 +129,7 @@ local counterText = make("TextLabel", {
 	Text = "",
 }, topRow)
 local skipButton = make("TextButton", {
+	ZIndex = 3, -- поверх касания по карточке
 	Size = UDim2.fromOffset(110, 36), -- не меньше 36 пикселей: попасть пальцем
 	AnchorPoint = Vector2.new(1, 0),
 	Position = UDim2.fromScale(1, 0),
@@ -166,6 +179,57 @@ local okButton = make("TextButton", {
 	Text = "Понятно",
 }, buttonRow)
 corner(okButton)
+-- Телефон: у шагов без действия кнопки «Понятно» нет, вместо неё касание по карточке — так карточка ниже
+local tapArea = make("TextButton", {
+	Name = "Tap",
+	BackgroundTransparency = 1,
+	Size = UDim2.fromScale(1, 1),
+	Text = "",
+	ZIndex = 2,
+	Visible = false,
+}, card)
+
+local cardPadding = card:FindFirstChildOfClass("UIPadding")
+local function layoutCard(s)
+	local hasButton = s ~= nil and s.button ~= nil
+	if touch then
+		card.AnchorPoint = Vector2.new(0.5, 0)
+		card.Position = UDim2.new(0.5, -10, 0, 70)
+		card.Size = UDim2.fromOffset(260, 0)
+		cardPadding.PaddingTop = UDim.new(0, 5)
+		cardPadding.PaddingBottom = UDim.new(0, 7)
+		topRow.Size = UDim2.new(1, 0, 0, 30)
+		counterText.Size = UDim2.new(1, -40, 1, 0)
+		counterText.Font = Enum.Font.GothamBlack
+		counterText.TextSize = 16
+		counterText.TextColor3 = YELLOW
+		skipButton.Size = UDim2.fromOffset(32, 30)
+		skipButton.Text = "✕"
+		skipButton.TextSize = 18
+		titleText.Visible = false
+		bodyText.TextSize = 14
+		buttonRow.Visible = false
+		tapArea.Visible = hasButton
+	else
+		card.AnchorPoint = Vector2.new(0, 0)
+		card.Position = UDim2.new(0, 10, 0, 120)
+		card.Size = UDim2.fromOffset(300, 0)
+		cardPadding.PaddingTop = UDim.new(0, 8)
+		cardPadding.PaddingBottom = UDim.new(0, 10)
+		topRow.Size = UDim2.new(1, 0, 0, 36)
+		counterText.Size = UDim2.new(1, -116, 1, 0)
+		counterText.Font = Enum.Font.Gotham
+		counterText.TextSize = 12
+		counterText.TextColor3 = Color3.fromRGB(200, 195, 170)
+		skipButton.Size = UDim2.fromOffset(110, 36)
+		skipButton.Text = "Пропустить"
+		skipButton.TextSize = 14
+		titleText.Visible = true
+		bodyText.TextSize = 16
+		buttonRow.Visible = hasButton
+		tapArea.Visible = false
+	end
+end
 
 -- Обводка кнопки на экране и стрелка над ней
 local ring = make("Frame", {
@@ -266,6 +330,7 @@ make("TextLabel", {
 
 -- Напоминание про карман: жёлтая полоса под верхней плашкой, видна всем, не только в обучении
 local pocketBanner = make("TextLabel", {
+	Name = "TutorialPocketBanner",
 	Size = UDim2.fromOffset(440, 34),
 	AnchorPoint = Vector2.new(0.5, 0),
 	Position = UDim2.new(0.5, 0, 0, 120),
@@ -286,6 +351,7 @@ make("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10
 -- Кнопка «Обучение» в лобби
 ------------------------------------------------------------------
 local lobbyButton = make("TextButton", {
+	Name = "TutorialLobbyButton", -- на телефоне место ей задаёт раскладка лобби (UiFit), здесь не трогаем Position
 	Size = UDim2.fromOffset(220, 46),
 	Position = UDim2.new(0.5, -110, 0.5, 116),
 	BackgroundColor3 = Color3.fromRGB(200, 150, 40),
@@ -534,15 +600,15 @@ refreshCard = function()
 	if not s then
 		return
 	end
-	bodyText.TextSize = touch and 15 or 16
-	-- На телефоне карточка уже и ниже: экран узкий, слева внизу джойстик и панель армии
-	card.Size = UDim2.fromOffset(touch and 270 or 300, 0)
+	layoutCard(s)
 	titleText.Text = s.title
 	bodyText.Text = T.text(id, touch, stepVars(), skillPicked(id))
-	buttonRow.Visible = s.button ~= nil
 	okButton.Text = s.button or ""
 	skipButton.Visible = id ~= "finish"
-	if id == "finish" then
+	if touch then
+		-- на телефоне в верхней строке заголовок: номер шага не помещается
+		counterText.Text = s.button and (s.title .. " · нажмите") or s.title
+	elseif id == "finish" then
 		counterText.Text = "Обучение пройдено"
 	elseif T.isEvent(id) and id ~= "choice" then
 		counterText.Text = "Подсказка"
@@ -599,13 +665,15 @@ local function startCoach()
 	current = nil
 end
 
-okButton.MouseButton1Click:Connect(function()
+local function onOk()
 	if current == "finish" then
 		finishUntil = 0
 	elseif current then
 		markDone(current)
 	end
-end)
+end
+okButton.MouseButton1Click:Connect(onOk)
+tapArea.MouseButton1Click:Connect(onOk)
 
 skipButton.MouseButton1Click:Connect(function()
 	skipped = true
@@ -895,10 +963,17 @@ RunService.RenderStepped:Connect(function()
 		nudge = T.pocketNudge(player:GetAttribute("Pocket") or 0, a.treasury, a.nextPrice, now - pocketSince)
 	end
 	pocketBanner.Visible = nudge ~= nil
-	pocketBanner.Size = touch and UDim2.fromOffset(360, 44) or UDim2.fromOffset(460, 34)
-	pocketBanner.TextSize = touch and 14 or 15
-	-- карточка обучения слева уходит ниже полосы, чтобы они не наложились на узком экране
-	card.Position = UDim2.new(0, 10, 0, nudge and (touch and 172 or 162) or 120)
+	pocketBanner.Size = touch and UDim2.fromOffset(260, 40) or UDim2.fromOffset(460, 34)
+	pocketBanner.TextSize = touch and 13 or 15
+	if touch then
+		-- телефон: полоса в той же свободной середине, под карточкой обучения
+		local below = card.Visible and (70 + card.AbsoluteSize.Y + 6) or 70
+		pocketBanner.Position = UDim2.new(0.5, -10, 0, below)
+	else
+		pocketBanner.Position = UDim2.new(0.5, 0, 0, 120)
+		-- карточка обучения слева уходит ниже полосы, чтобы они не наложились
+		card.Position = UDim2.new(0, 10, 0, nudge and 162 or 120)
+	end
 	if nudge then
 		pocketBanner.Text = T.pocketText(nudge, touch, {
 			gold = player:GetAttribute("Pocket") or 0,
