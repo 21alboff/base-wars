@@ -84,6 +84,17 @@ function BattleSim.new(Config)
 		return gx + nx * 9, gz + nz * 9, gx - nx * 9, gz - nz * 9
 	end
 
+	-- Стоит ли между точками закрытая стена замка: одна точка во дворе, другая снаружи, ворота линии закрыты.
+	-- Так нельзя ни ударить, ни вытолкнуть сквозь стену (отчёт тестера 25: защитник Рога бил через стену).
+	function Sim.walled(m, lane, ax, az, bx, bz)
+		for s = 1, 2 do
+			if Sim.inCastle(s, ax, az) ~= Sim.inCastle(s, bx, bz) and not (lane and m.gateOpen[s][lane]) then
+				return true
+			end
+		end
+		return false
+	end
+
 	function Sim.newMatch()
 		return {
 			units = {},
@@ -332,6 +343,10 @@ function BattleSim.new(Config)
 					then
 						ok = false
 					end
+				end
+				-- и никого — сквозь закрытую стену (защитник Рога у ворот, лучник во дворе)
+				if ok and d < bestD and Sim.walled(m, u.lane, u.x, u.z, e.x, e.z) then
+					ok = false
 				end
 				if ok and d < bestD then
 					best, bestD = e, d
@@ -672,8 +687,11 @@ function BattleSim.new(Config)
 			return
 		end
 		for _, u in ipairs(Sim.unitsNear(m, side, x, z, radius)) do
-			u.x += dirX / len * dist
-			u.z += dirZ / len * dist
+			-- толчок упирается в стену: если по пути закрытая стена, боец остаётся на своей стороне
+			local nx, nz = u.x + dirX / len * dist, u.z + dirZ / len * dist
+			if not Sim.walled(m, u.lane, u.x, u.z, nx, nz) then
+				u.x, u.z = nx, nz
+			end
 		end
 	end
 

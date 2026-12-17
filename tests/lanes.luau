@@ -182,6 +182,53 @@ do
 	check(got == 10 and Army.forestLeft(st, 2) == F.cap - 10, "новый ход — новый потолок")
 end
 
+-- Стены (отчёт тестера 25): защитник Рога не бьёт сквозь закрытую стену, толчок не переносит бойца через неё
+do
+	local M = Config.Map
+	local inside, outside = -(M.GateX[2] + 6), -(M.GateX[2] - 8)
+	local m = newMatch()
+	check(Sim.walled(m, 2, inside, 0, outside, 0), "между двором и полем закрытая стена")
+	check(not Sim.walled(m, 2, outside, 0, outside + 10, 0), "в поле стены нет")
+	m.gateOpen[1][2] = true
+	check(not Sim.walled(m, 2, inside, 0, outside, 0), "открытые ворота стену убирают")
+
+	m = newMatch()
+	for _, b in ipairs(m.buildings) do
+		b.hp = 1e9
+		b.maxHp = 1e9
+		b.dmg = 0 -- башни и Цитадель в этой проверке не стреляют
+	end
+	m.units = {}
+	Sim.horn(m, 1, 2)
+	local g = liveUnits(m, 1, 2)[1]
+	-- враг во дворе прямо за стеной, а защитник стоит перед воротами снаружи
+	Sim.spawnWave(m, 2, { { class = "Spear", rank = 1, lane = 2 } }, 1, 16)
+	local e = liveUnits(m, 2, 2)[1]
+	e.x, e.z = -(M.GateX[2] + 4), Sim.laneZ(2, -(M.GateX[2] + 4)) + 6
+	e.speed = 0
+	-- в бою только защитники и этот враг (ополчение во дворе вправе его бить)
+	local keep = {}
+	for _, u in ipairs(m.units) do
+		if u.guard or u == e then
+			table.insert(keep, u)
+		end
+	end
+	m.units = keep
+	local hp = e.hp
+	for _ = 1, 30 do
+		Sim.step(m, 0.1)
+		e.x, e.z = -(M.GateX[2] + 4), Sim.laneZ(2, -(M.GateX[2] + 4)) + 6
+	end
+	check(g and not Sim.inCastle(1, g.x, g.z) and Sim.inCastle(1, e.x, e.z), "защитник Рога снаружи, враг во дворе")
+	check(e.hp >= hp - 1e-6, string.format("защитник Рога не бьёт сквозь стену (%.0f из %.0f)", e.hp, hp))
+
+	-- толчок у стены: боец во дворе не вылетает наружу сквозь стену
+	e.hp = hp
+	local before = e.x
+	Sim.pushUnits(m, 2, e.x, e.z, 3, 1, 0, 20)
+	check(e.x == before and Sim.inCastle(1, e.x, e.z), "толчок не переносит бойца через стену")
+end
+
 if failed == 0 then
 	print("защита линий и Рог в порядке")
 else
