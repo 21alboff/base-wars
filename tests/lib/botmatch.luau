@@ -35,10 +35,20 @@ function BotMatch.play(opts)
 	local off = opts.off or {}
 	local m = Sim.newMatch()
 	m.buildingHpMult = A.buildingHpMult
+	-- разброс урона: свой поток случайных чисел на матч (opts.noSpread — без разброса)
+	if not opts.noSpread then
+		m.rng = BotMatch.seeded((opts.seed or 1) * 31 + 7)
+	end
 	Sim.buildBases(m)
 	Sim.startWar(m)
 	m.hornUsed = { false, false }
 	local armies = { Army.newState(), Army.newState() }
+	-- startGold = { a, b }: фора на старте (замер снежного кома)
+	for side = 1, 2 do
+		if opts.startGold and opts.startGold[side] then
+			Army.deposit(armies[side], opts.startGold[side])
+		end
+	end
 	local bots = {}
 	local income = { { forest = 0, waves = 0, towers = 0 }, { forest = 0, waves = 0, towers = 0 } }
 	m.onKill = function(e)
