@@ -57,6 +57,7 @@ local KnockEvent = makeRemote("Knock") -- сервер -> жертва: { veloci
 local ShopEvent = makeRemote("Shop") -- клиент -> сервер: id товара в лавке гоблина
 local SkillEvent = makeRemote("Skill") -- клиент -> сервер: ("use", слот, точка прицела) / ("pick", слот, "A"|"B")
 local ClassEvent = makeRemote("ChooseClass") -- клиент -> сервер: класс героя перед матчем
+local StaffEvent = makeRemote("StaffBolt") -- сервер -> все: заряд посоха мага летит (attacker, from, to, heavy)
 
 ------------------------------------------------------------------
 -- Состояние героев
@@ -163,6 +164,57 @@ local function weldToHand(grip, hand)
 	weld.Parent = grip
 end
 
+-- Посох мага (решение ilias: у мага дальняя атака, и это должно быть видно). Держится стоймя, навершие —
+-- светящийся шар цвета класса: из него вылетает заряд. Модель зовётся так же, HeroSword, чтобы её
+-- находили перенос к алтарю, Испытания и лавка, но детали названы иначе: скины меча его не перекрашивают.
+local function buildStaff(hand)
+	local staff = Instance.new("Model")
+	staff.Name = "HeroSword"
+	staff:SetAttribute("Weapon", "staff")
+	local c = Config.HeroClasses.mage.color
+	local glow = Color3.fromRGB(c[1], c[2], c[3])
+	-- Ось посоха — +Y: кулак в нуле, древко ниже и выше
+	local shaft = part("Shaft", Vector3.new(0.28, 5.6, 0.28), Color3.fromRGB(84, 56, 38), Enum.Material.Wood)
+	shaft.CFrame = CFrame.new(0, 1.2, 0)
+	shaft.Parent = staff
+	local ring = part("Ring", Vector3.new(0.55, 0.25, 0.55), Color3.fromRGB(196, 160, 82))
+	ring.CFrame = CFrame.new(0, 3.85, 0)
+	ring.Parent = staff
+	local orb = part("Orb", Vector3.new(0.85, 0.85, 0.85), glow, Enum.Material.Neon)
+	orb.Shape = Enum.PartType.Ball
+	orb.CFrame = CFrame.new(0, 4.4, 0)
+	orb.Parent = staff
+	local light = Instance.new("PointLight")
+	light.Color = glow
+	light.Range = 8
+	light.Brightness = 1.5
+	light.Parent = orb
+	for _, p in ipairs({ ring, orb }) do
+		local w = Instance.new("WeldConstraint")
+		w.Part0 = shaft
+		w.Part1 = p
+		w.Parent = p
+	end
+	staff.PrimaryPart = shaft
+	local weld = Instance.new("Weld")
+	weld.Name = "HandWeld"
+	weld.Part0 = hand
+	weld.Part1 = shaft
+	-- стоймя, пока рука опущена; вперёд, когда маг колдует. Кулак ниже середины древка на 1,2
+	weld.C0 = CFrame.new(0, -hand.Size.Y / 2 + 0.1, 0)
+	weld.C1 = CFrame.new(0, -1.2, 0)
+	weld.Parent = shaft
+	return staff
+end
+
+local function wantsStaff(character)
+	local player = Players:GetPlayerFromCharacter(character)
+	local HC = Config.HeroClasses
+	local c = player and player:GetAttribute("HeroClass")
+	local cls = c and table.find(HC.order, c) and HC[c]
+	return cls and cls.weapon and cls.weapon.ranged == true or false
+end
+
 -- Меч в правой руке. Вызывается при появлении и всякий раз, когда рука сменилась:
 -- у новых аватаров Roblox примерно через полсекунды после появления пересобирает тело
 -- (новые суставы AnimationConstraint), старая рука удаляется, и меч надо приварить к новой.
@@ -172,6 +224,25 @@ local function giveSword(character)
 		return
 	end
 	local existing = character:FindFirstChild("HeroSword")
+	local staff = wantsStaff(character)
+	if existing and (existing:GetAttribute("Weapon") == "staff") ~= staff then
+		existing:Destroy() -- класс сменился: меч на посох или обратно
+		existing = nil
+	end
+	if staff then
+		if existing and existing.PrimaryPart then
+			local weld = existing.PrimaryPart:FindFirstChild("HandWeld")
+			if not weld or weld.Part0 ~= hand then
+				existing:Destroy()
+			else
+				return
+			end
+		elseif existing then
+			existing:Destroy()
+		end
+		buildStaff(hand).Parent = character
+		return
+	end
 	if existing and existing.PrimaryPart then
 		local weld = existing.PrimaryPart:FindFirstChild("HandWeld")
 		if not weld or weld.Part0 ~= hand then
@@ -694,6 +765,7 @@ ClassEvent.OnServerEvent:Connect(function(player, class)
 	local hum = aliveHumanoid(player.Character)
 	if hum then
 		hum.Health = hum.MaxHealth
+		giveSword(player.Character) -- маг с посохом, остальные с мечом
 	end
 end)
 
@@ -1005,7 +1077,12 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 					hitCount += 1
 					local dir = unitOr(offset, look)
 					if weapon then
-						Skills.staffBolt(player, root.Position, troot.Position)
+						-- летящий заряд рисуют клиенты; стрелок рисует свой выстрел сам, сразу при нажатии
+						for _, other in ipairs(Players:GetPlayers()) do
+							if other ~= player then
+								StaffEvent:FireClient(other, player, root.Position, troot.Position, kind == "heavy")
+							end
+						end
 					end
 					if Creeps.isCreep(target) then
 						local amount = Skills.modifyOutgoing(player, target, damage, root.Position)
