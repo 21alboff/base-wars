@@ -105,6 +105,11 @@ check(T.pick(snap, done) == "move", "после выбора снова осно
 -- Шаг засчитан в фоне: карточка переходит дальше
 done.move, done.fight = true, true
 check(T.pick(snap, done) == "deposit", "после первого лагеря сразу казна")
+snap.shards = 1
+check(T.pick(snap, done) == "deposit", "лавка не перебивает казну, пока золото не сдано")
+snap.choiceOpen = true
+check(T.pick(snap, { intro = true, move = true, fight = true }) == "choice", "выбор бойца перебивает и казну")
+snap.choiceOpen, snap.shards = false, 0
 done.deposit = true
 check(T.pick(snap, done) == "skill", "потом способность")
 -- Реликвии появились — лавка; подсказку убрали по времени — больше не всплывает
