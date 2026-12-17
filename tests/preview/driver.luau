@@ -2521,6 +2521,21 @@ if SCENARIO == "ui" then
 		end
 		-- мини-карта прячется, пока герой за пушкой: проверяем её отдельно, без пушки
 		local mapParts = { { find("BattleMap", "MiniMap"), "мини-карта" }, { find("BattleMap", "Graph"), "график силы" } }
+		-- телефон: сверху одна тонкая строка (выбор ilias), панель армии только в раскрытой плашке
+		if compact then
+			game:GetService("RunService").Heartbeat:__fire(1 / 30) -- строка хода обновляется каждый кадр
+			local _, hy, _, hh = rect(find("BattleUI", "Header"))
+			local _, sy, _, sh = rect(find("BattleMap", "PowerStrip"))
+			if shown(find("BattleUI", "ArmyPanel")) then
+				bad("телефон: панель армии видна без раскрытия плашки")
+			end
+			if hy + hh > 32 or sy + sh > 52 then
+				bad(string.format("телефон: верх экрана занят ниже 52 px (строка до %d, сила до %d)", hy + hh, sy + sh))
+			end
+			if not string.find(find("BattleUI", "Header"):FindFirstChildOfClass("TextLabel").Text, "казна") then
+				bad("телефон: в строке хода нет казны")
+			end
+		end
 		if compact and shown(leave) then
 			bad("«Выйти из матча» на телефоне видна без раскрытия плашки хода")
 		end
