@@ -820,6 +820,16 @@ local function playMatch(m, first, second)
 
 	if not m.aborted then
 		Sim.decideWinner(m)
+		-- Итог в профиль пишем сразу, как определён победитель, до празднования: кто выйдет в эти
+		-- секунды, получит свой итог, а не «вышел», и соперник не останется без записи
+		for side = 1, 2 do
+			local p = m.players[side]
+			if p then
+				local result = (m.winner == 0 and "draw") or (m.winner == side and "win") or "lose"
+				Profiles.recordMatch(p, result, m.profileMode)
+			end
+		end
+		m.resultRecorded = true
 		-- матч решён: выжившие победители празднуют, проигравшие сникают, и только потом поле пустеет
 		if m.winner and m.winner ~= 0 then
 			fx({ k = "cheer", side = m.winner })
@@ -839,14 +849,6 @@ local function playMatch(m, first, second)
 			end
 		end
 		sendState(m)
-		-- В профиль: итог матча для статистики и наград дня и недели
-		for side = 1, 2 do
-			local p = m.players[side]
-			if p then
-				local result = (m.winner == 0 and "draw") or (m.winner == side and "win") or "lose"
-				Profiles.recordMatch(p, result, m.profileMode)
-			end
-		end
 	end
 	LaneDefense.clear()
 	Heroes.resetGold(matchHeroes(first, second))
@@ -1021,7 +1023,7 @@ end
 local function dropFromMatch(m, side, stillOnline)
 	local player = m.players[side]
 	m.players[side] = nil
-	if player and m.phase ~= "ended" then
+	if player and m.phase ~= "ended" and not m.resultRecorded then
 		Profiles.recordMatch(player, "left", m.profileMode) -- вышел до конца: матч в счётчики наград не идёт
 	end
 	if player and player.Parent then
