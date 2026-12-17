@@ -92,7 +92,7 @@ check(track:GetAttribute("ThemeRole") == "track" and track.BackgroundColor3 == T
 check(fill:GetAttribute("ThemeRole") == "fill" and fill.BackgroundColor3 == Color3.fromRGB(240, 196, 70), "заполнение полосы сохраняет цвет")
 check(note.FontFace.Family == Font.fromEnum(Enum.Font.Gotham).Family, "обычный текст остаётся рубленым шрифтом")
 check(start.BackgroundColor3 == Theme.Colors.Primary, "зелёная кнопка в цвете темы")
-check(start.TextColor3 == Theme.Colors.Text, "белый текст кнопки — тёплый белый")
+check(Theme.contrast(start.TextColor3, start.BackgroundColor3) >= 4.5 or start.TextStrokeTransparency <= 0.35, "текст кнопки читается на её заливке")
 check(start:FindFirstChildOfClass("UIStroke") ~= nil, "у кнопки обводка")
 check(overlay:GetAttribute("ThemeRole") == "seen" and overlay:FindFirstChildOfClass("UIStroke") == nil, "чёрное затемнение не оформляется")
 
@@ -126,9 +126,26 @@ end
 start.BackgroundColor3 = Color3.fromRGB(60, 170, 80)
 check(start.BackgroundColor3 == Theme.Colors.Primary, "обратно зелёная — снова зелёный темы")
 
--- Скрипт поменял белый текст обратно на белый — снова тёплый
-start.TextColor3 = Color3.new(1, 1, 1)
-check(start.TextColor3 == Theme.Colors.Text, "белый текст после смены снова тёплый")
+-- Бледно-жёлтый текст на янтарной кнопке («Учебный матч» в Studio почти не читался) — тема делает его читаемым
+local tut = make("TextButton", { Name = "TutorialLobbyButton", Size = UDim2.fromOffset(220, 46), BackgroundColor3 = Color3.fromRGB(200, 150, 40),
+	Font = Enum.Font.GothamBold, TextSize = 18, TextColor3 = Color3.fromRGB(255, 240, 200), Text = "Учебный матч" }, screen)
+make("UIStroke", { Thickness = 0 }, tut)
+Theme.skin(tut)
+local mid = Color3.new(tut.BackgroundColor3.R * 0.87, tut.BackgroundColor3.G * 0.87, tut.BackgroundColor3.B * 0.87)
+check(Theme.contrast(tut.TextColor3, mid) >= 4.5 or (Theme.contrast(tut.TextColor3, mid) >= 3 and tut.TextStrokeTransparency <= 0.35),
+	"«Учебный матч»: текст читается (контраст " .. string.format("%.1f", Theme.contrast(tut.TextColor3, mid)) .. ")")
+tut.TextColor3 = Color3.fromRGB(255, 214, 80)
+check(Theme.contrast(tut.TextColor3, mid) >= 3, "жёлтый текст, поставленный скриптом позже, тоже исправлен")
+-- Метка внутри кнопки (карточки режимов) держит контраст с заливкой кнопки
+local modeCard = make("TextButton", { Size = UDim2.fromOffset(160, 90), BackgroundColor3 = Color3.fromRGB(60, 170, 80), Text = "" }, screen)
+local modeName = make("TextLabel", { Size = UDim2.new(1, 0, 0, 24), BackgroundTransparency = 1, Font = Enum.Font.GothamBold, TextSize = 14, TextColor3 = Color3.fromRGB(225, 230, 240) }, modeCard)
+skinTree(modeCard)
+check(Theme.contrast(modeName.TextColor3, modeCard.BackgroundColor3) >= 3, "надпись на зелёной карточке режима читается")
+-- Все кнопки темы: белый текст читается на любой из них
+for kind, c in pairs({ Primary = Theme.Colors.Primary, Blue = Theme.Colors.Blue, Danger = Theme.Colors.Danger, Gold = Theme.Colors.Gold, Neutral = Theme.Colors.Neutral }) do
+	local col = Theme.readable(Color3.new(1, 1, 1), c)
+	check(Theme.contrast(col, Color3.new(c.R * 0.87, c.G * 0.87, c.B * 0.87)) >= 4.5, "кнопка " .. kind .. ": контраст текста не меньше 4,5")
+end
 
 ------------------------------------------------------------------
 -- Чужие рамки, NoTheme, мелкие кнопки, карточки
@@ -151,7 +168,7 @@ check(ok, "тема не трогает раскладку (карточки, у
 check(card:FindFirstChildOfClass("UIStroke") == own and own.Color == Color3.fromRGB(255, 220, 110) and own.Thickness == 3,
 	"своя рамка карточки (выбранная раса) не перезаписана")
 check(card.BackgroundColor3 == Color3.fromRGB(120, 40, 40), "цвет расы на карточке остался")
-check(cardName.FontFace == Theme.Fonts.Title and cardName.TextColor3 == Theme.Colors.Text, "имя расы на карточке — шрифтом заголовков, светлым")
+check(cardName.FontFace == Theme.Fonts.Title and Theme.contrast(cardName.TextColor3, card.BackgroundColor3) >= 4.5, "имя расы на карточке — шрифтом заголовков и читается")
 check(cd.FontFace.Family == Font.fromEnum(Enum.Font.GothamBlack).Family, "цифры перезарядки на маленькой кнопке — прежним шрифтом")
 check(map:GetAttribute("ThemeRole") == nil and map.BackgroundColor3 == Color3.fromRGB(52, 78, 50), "NoTheme: поле карты не перекрашено")
 check(dot:GetAttribute("ThemeRole") == nil, "NoTheme действует и на всё внутри")
