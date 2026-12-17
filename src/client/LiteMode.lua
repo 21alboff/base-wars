@@ -24,7 +24,8 @@ LiteMode.Changed = changed.Event
 
 local on = false
 if L.AutoOnTouch ~= false then
-	on = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+	-- сенсорный экран — телефон или планшет, даже если к нему подключены мышь и клавиатура
+	on = UserInputService.TouchEnabled == true
 end
 
 function LiteMode.isOn()

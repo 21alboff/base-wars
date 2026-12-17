@@ -116,10 +116,48 @@ function UiFit.phoneTop(gui)
 	}
 end
 
--- Сенсорный экран без мыши (телефон, планшет, эмуляция телефона в Studio)
+-- Телефон или компьютер — одно решение на все окна. Сенсорный экран считается телефоном, даже если
+-- у устройства есть мышь и клавиатура (телефон в эмуляции Studio, планшет с клавиатурой). Дальше
+-- раскладка идёт за последним способом ввода: коснулись пальцем — телефонная, нажали кнопку мыши или
+-- клавишу — компьютерная. Простое движение мыши не в счёт: эмулятор шлёт его вместе с касаниями.
+-- UiFit.isTouch() — текущее решение, UiFit.InputModeChanged — событие при смене (onResize его слушает).
+local UserInputService = game:GetService("UserInputService")
+local touchMode = UserInputService.TouchEnabled == true
+local modeChanged = Instance.new("BindableEvent")
+UiFit.InputModeChanged = modeChanged.Event
+local function setTouchMode(value)
+	if value ~= touchMode then
+		touchMode = value
+		modeChanged:Fire(value)
+	end
+end
+-- что считается вводом с компьютера: кнопки мыши, колесо и клавиатура
+local DESKTOP_INPUT = {
+	[Enum.UserInputType.MouseButton1] = true,
+	[Enum.UserInputType.MouseButton2] = true,
+	[Enum.UserInputType.MouseButton3] = true,
+	[Enum.UserInputType.MouseWheel] = true,
+	[Enum.UserInputType.Keyboard] = true,
+}
+-- вызывается и из теста: какой ввод был последним
+function UiFit.noteInput(kind)
+	if kind == Enum.UserInputType.Touch then
+		setTouchMode(true)
+	elseif DESKTOP_INPUT[kind] then
+		setTouchMode(false)
+	end
+end
+pcall(function()
+	UserInputService.LastInputTypeChanged:Connect(UiFit.noteInput)
+end)
+pcall(function()
+	-- сенсорный экран появился или пропал (эмуляцию телефона включили или выключили посреди игры)
+	UserInputService:GetPropertyChangedSignal("TouchEnabled"):Connect(function()
+		setTouchMode(UserInputService.TouchEnabled == true)
+	end)
+end)
 function UiFit.isTouch()
-	local UserInputService = game:GetService("UserInputService")
-	return UserInputService.TouchEnabled and not UserInputService.MouseEnabled
+	return touchMode
 end
 
 
@@ -136,16 +174,9 @@ function UiFit.onResize(gui, fn)
 	if ok and sig then
 		sig:Connect(fn)
 	end
-	-- телефон и компьютер меняются местами и без смены размера (эмуляция телефона в Studio посреди игры)
-	local UserInputService = game:GetService("UserInputService")
-	for _, prop in ipairs({ "TouchEnabled", "MouseEnabled", "KeyboardEnabled" }) do
-		local okInput, inputSig = pcall(function()
-			return UserInputService:GetPropertyChangedSignal(prop)
-		end)
-		if okInput and inputSig then
-			inputSig:Connect(fn)
-		end
-	end
+	-- телефон и компьютер меняются местами и без смены размера: по последнему способу ввода
+	-- (эмуляция телефона в Studio посреди игры, планшет с клавиатурой)
+	UiFit.InputModeChanged:Connect(fn)
 end
 
 local function scaleOf(frame)

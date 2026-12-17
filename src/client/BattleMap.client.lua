@@ -538,7 +538,7 @@ end)
 local function layout()
 	local a = UiFit.area(gui)
 	local compact = UiFit.compact(gui)
-	local touch = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+	local touch = UiFit.isTouch()
 	layoutMode = compact and "phone" or (touch and "tablet" or "desktop")
 	miniClick.Visible = layoutMode == "desktop"
 	deskGraphFrame.Visible = layoutMode == "desktop"

@@ -214,8 +214,15 @@ end
 local function enumEq(a, b)
 	return rawget(a, "__path") == rawget(b, "__path")
 end
+-- одно и то же значение — одна таблица (как в Roblox): годится ключом таблицы
+local ENUM_CACHE = {}
 local function enumNode(path)
-	return setmetatable({ Name = path[#path], __path = table.concat(path, ".") }, {
+	local key = table.concat(path, ".")
+	if ENUM_CACHE[key] then
+		return ENUM_CACHE[key]
+	end
+	local node
+	node = setmetatable({ Name = path[#path], __path = key }, {
 		__eq = enumEq,
 		__index = function(_, k)
 			if path[1] == "Material" and #path == 1 and not MATERIALS[k] then
@@ -227,6 +234,8 @@ local function enumNode(path)
 		end,
 		__tostring = function() return "Enum." .. table.concat(path, ".") end,
 	})
+	ENUM_CACHE[key] = node
+	return node
 end
 Enum = setmetatable({}, { __index = function(_, k) return enumNode({ k }) end })
 

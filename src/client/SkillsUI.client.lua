@@ -73,7 +73,7 @@ local BAR_W = #SLOTS * SLOT_W + (#SLOTS - 1) * SLOT_GAP
 -- На телефоне низ экрана по центру и справа заняты кнопками боя, поэтому панель стоит справа над ними:
 -- до умений тянется тот же большой палец, что жмёт «Удар».
 local function isTouch()
-	return UserInputService.TouchEnabled and not UserInputService.MouseEnabled
+	return UiFit.isTouch() -- одно решение «телефон или компьютер» на все окна (UiFit)
 end
 local function at(y)
 	if isTouch() then
@@ -809,6 +809,7 @@ local function slotShape(icon)
 		ui.button.Position = icon and UDim2.fromOffset(0, (i - 1) * (side + gap)) or UDim2.fromOffset((i - 1) * (side + gap), 0)
 		ui.button.Visible = not (icon and slot == "E")
 		ui.sub.Visible = not icon
+		ui.key.Text = icon and "" or (HC.keys[slot] or "") -- на телефоне клавиш нет, жмут саму кнопку
 		ui.name.TextScaled = icon
 		ui.name.Size = icon and UDim2.new(1, -6, 1, -18) or UDim2.new(1, -8, 0, 54)
 		ui.name.Position = icon and UDim2.fromOffset(3, 15) or UDim2.fromOffset(4, 20)

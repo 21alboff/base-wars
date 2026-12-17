@@ -76,7 +76,10 @@ end
 local gui = make("ScreenGui", { Name = "BattleUI", ResetOnSpawn = false, DisplayOrder = 2 }, player:WaitForChild("PlayerGui"))
 local UiFit = require(script.Parent:WaitForChild("UiFit"))
 local UIS = game:GetService("UserInputService")
-local TOUCH = UIS.TouchEnabled and not UIS.KeyboardEnabled
+-- телефон или компьютер (подсказки клавиш): одно решение на все окна, меняется по последнему вводу
+local function isTouch()
+	return UiFit.isTouch()
+end
 
 local header = make("Frame", {
 	Name = "Header",
@@ -235,14 +238,14 @@ local function refreshPocket()
 	local pocket = player:GetAttribute("Pocket") or 0
 	local where = player:GetAttribute("Depositing")
 	pocketText.Text = string.format("В кармане: %d золота", pocket)
-	heroText.Text = string.format("Герой %d ур. · реликвии %d · зелья %d" .. (TOUCH and "" or " (H)"),
+	heroText.Text = string.format("Герой %d ур. · реликвии %d · зелья %d" .. (isTouch() and "" or " (H)"),
 		player:GetAttribute("HeroLevel") or 1, player:GetAttribute("Shards") or 0, player:GetAttribute("Potions") or 0)
 	if where == "near" then
 		hintText.Text = "Сдаёте в казну: 40 золота в секунду."
 	elseif where == "far" then
 		hintText.Text = "Сдаёте издалека: 10 в секунду. У сундука казны быстрее."
 	elseif pocket > 0 then
-		hintText.Text = (TOUCH and "Зажмите кнопку «В казну»" or "Зажмите G")
+		hintText.Text = (isTouch() and "Зажмите кнопку «В казну»" or "Зажмите G")
 			.. ", чтобы сдать золото. На чужой половине карты нельзя."
 	else
 		hintText.Text = "Золото, опыт и реликвии дают кэмпы (цифра над ними — уровень). Реликвии меняйте у гоблина возле алтаря."
@@ -688,7 +691,7 @@ RunService.Heartbeat:Connect(function(dt)
 	timeLeft = math.max(0, timeLeft - dt)
 	choiceLeft = math.max(0, choiceLeft - dt)
 	if choicePanel.Visible then
-		choiceTimer.Text = string.format("Осталось %d с. Не выберете — возьмём первый вариант." .. (TOUCH and "" or " Клавиши 1 и 2."),
+		choiceTimer.Text = string.format("Осталось %d с. Не выберете — возьмём первый вариант." .. (isTouch() and "" or " Клавиши 1 и 2."),
 			math.ceil(choiceLeft))
 	end
 	local my = state.myMaxHp and state.myMaxHp > 0 and math.floor(state.myHp / state.myMaxHp * 100) or 0

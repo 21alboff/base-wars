@@ -38,36 +38,19 @@ local REACH_CAMP = 30 -- шаг «Бегите в лес» засчитан у �
 ------------------------------------------------------------------
 -- Телефон или компьютер
 ------------------------------------------------------------------
--- Телефон: сенсорный экран без клавиатуры, или последнее касание было пальцем. Эмуляция телефона
--- в Studio включается уже в игре, поэтому пересчитываем и при смене TouchEnabled / KeyboardEnabled.
-local function deviceIsTouch()
-	return UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
-end
-local touch = deviceIsTouch() or (UserInputService.TouchEnabled and not UserInputService.MouseEnabled)
+-- Одно решение «телефон или компьютер» на все окна (UiFit.isTouch): сенсорный экран — телефон, даже
+-- с мышью и клавиатурой; дальше по последнему способу ввода (касание или кнопка мыши / клавиша).
+local UiFitInput = require(script.Parent:WaitForChild("UiFit"))
+local touch = UiFitInput.isTouch()
 local refreshCard -- объявлено ниже
-
-local function setTouch(now)
+UiFitInput.InputModeChanged:Connect(function(now)
 	if now ~= touch then
 		touch = now
 		if refreshCard then
 			refreshCard()
 		end
 	end
-end
-
-UserInputService.LastInputTypeChanged:Connect(function(kind)
-	if kind == Enum.UserInputType.Touch then
-		setTouch(true)
-	elseif kind == Enum.UserInputType.Keyboard or kind == Enum.UserInputType.MouseButton1
-		or kind == Enum.UserInputType.MouseMovement then
-		setTouch(deviceIsTouch()) -- на телефоне без клавиатуры движение «мыши» бывает от эмулятора
-	end
 end)
-for _, prop in ipairs({ "TouchEnabled", "KeyboardEnabled" }) do
-	UserInputService:GetPropertyChangedSignal(prop):Connect(function()
-		setTouch(deviceIsTouch())
-	end)
-end
 
 ------------------------------------------------------------------
 -- Интерфейс

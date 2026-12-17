@@ -96,7 +96,9 @@ UserInputService.JumpRequest:Connect(leave)
 -- Маленький экран телефона: надпись и «Встать» в отдельной панели слева, под армией и кнопкой графики.
 -- Там их не закрывают ни выбор бойца по центру, ни умения справа, а «Встать» — 140×48 под палец.
 local UiFit = require(script.Parent:WaitForChild("UiFit"))
-local TOUCH = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+local function isTouch()
+	return UiFit.isTouch() -- одно решение «телефон или компьютер» на все окна
+end
 UiFit.onResize(gui, function()
 	if UiFit.compact(gui) then
 		label.Size = UDim2.fromOffset(240, 44)
@@ -122,9 +124,10 @@ local function refresh()
 	standButton.Visible = lane ~= nil
 	if lane then
 		label.Text = string.format("За пушкой %s линии · попаданий %d · %s", LANES[lane] or "",
-			player:GetAttribute("CannonHits") or 0, TOUCH and "«Встать» или прыжок" or "E или прыжок — встать")
+			player:GetAttribute("CannonHits") or 0, isTouch() and "«Встать» или прыжок" or "E или прыжок — встать")
 	end
 end
 player:GetAttributeChangedSignal("Gunner"):Connect(refresh)
+UiFit.InputModeChanged:Connect(refresh) -- подсказка «Встать» / «E» за последним способом ввода
 player:GetAttributeChangedSignal("CannonHits"):Connect(refresh)
 refresh()

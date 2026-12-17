@@ -2372,6 +2372,42 @@ if SCENARIO == "ui" then
 		find("ShopUI", "Close").MouseButton1Click:__fire()
 		localPlayer:SetAttribute("HornReady", nil)
 	end
+
+	-- Телефон, у которого есть мышь и клавиатура (так его видит эмуляция в Studio, так бывает у планшета
+	-- с клавиатурой): раскладка всё равно телефонная, а дальше идёт за последним способом ввода
+	local function skillsLikePhone()
+		local qx, qy = rect(find("SkillsUI", "Slot_Q"))
+		local wx, wy = rect(find("SkillsUI", "Slot_W"))
+		return qx == wx and qy < wy -- столбик у «Удара», а не ряд по центру
+	end
+	setScreen(640, 300, true)
+	UIS.MouseEnabled, UIS.KeyboardEnabled = true, true
+	W, H = 640, 300
+	matchState()
+	local UiFitMode = require("UiFit")
+	if not UiFitMode.isTouch() or not skillsLikePhone() then
+		table.insert(problems, "телефон с мышью и клавиатурой: раскладка не телефонная")
+	end
+	UIS.LastInputTypeChanged:__fire(Enum.UserInputType.MouseMovement)
+	if not UiFitMode.isTouch() then
+		table.insert(problems, "телефон: движение «мыши» от эмулятора переключило на компьютер")
+	end
+	UIS.LastInputTypeChanged:__fire(Enum.UserInputType.Keyboard)
+	if UiFitMode.isTouch() or skillsLikePhone() then
+		table.insert(problems, "нажали клавишу: раскладка не переключилась на компьютерную")
+	end
+	if find("SkillsUI", "Slot_Q"):FindFirstChildOfClass("TextLabel").Text ~= "Q" then
+		table.insert(problems, "раскладка компьютера: на кнопке умения нет клавиши Q")
+	end
+	UIS.LastInputTypeChanged:__fire(Enum.UserInputType.Touch)
+	if not UiFitMode.isTouch() or not skillsLikePhone() then
+		table.insert(problems, "коснулись пальцем: раскладка не вернулась к телефонной")
+	end
+	if find("SkillsUI", "Slot_Q"):FindFirstChildOfClass("TextLabel").Text ~= "" then
+		table.insert(problems, "телефон: на кнопке умения осталась клавиша")
+	end
+	UIS.MouseEnabled, UIS.KeyboardEnabled = false, false
+
 	for _, p in ipairs(problems) do
 		print("-- НЕ ТАК: " .. p)
 	end
