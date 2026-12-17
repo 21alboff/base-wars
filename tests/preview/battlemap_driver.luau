@@ -48,17 +48,39 @@ do
 					towers[side][lane] = alive
 				end
 			end
-			local camps = {}
+			local camps, campSpots = {}, {}
 			for i = 1, 12 do
 				camps[i] = not (i == 1 or i == 2 or i == 8) -- пара своих лагерей и один вражеский зачищены
+				local def = Config.Creeps.camps[(i - 1) % 6 + 1]
+				local sgn = i <= 6 and -1 or 1
+				campSpots[i] = { i <= 6 and 1 or 2, sgn * def.x, def.z }
+			end
+			local towerSpots = { {}, {} }
+			for side = 1, 2 do
+				for lane = 1, 3 do
+					for _, tw in ipairs(m.towers[side][lane]) do
+						table.insert(towerSpots[side], { tw.x, tw.z, tw.hp > 0 })
+					end
+				end
+			end
+			-- свой герой у лагеря волков, вражеский — в своём лесу у нижней линии (скрыт туманом)
+			local heroes = {
+				{ SIDE, mySign * 150, -60, true },
+				{ 3 - SIDE, -mySign * 40, 100 },
+			}
+			local view = ArmyPowerReal.forSide(SIDE, { units = m.units, heroes = heroes, towers = towerSpots, camps = campSpots }, Config.Map)
+			local campState = {}
+			for i, known in ipairs(view.campsKnown) do
+				campState[i] = known and camps[i] or false
 			end
 			local b = ArmyPowerReal.pack({
 				total = power.total,
 				lanes = power.lanes,
 				towers = towers,
-				camps = camps,
-				heroes = { SIDE == 1 and { -150, -60 } or { 40, 100 }, SIDE == 1 and { 40, 100 } or { 150, -60 } },
-				units = m.units,
+				camps = campState,
+				campsKnown = view.campsKnown,
+				heroes = view.heroes,
+				units = view.units,
 			}, Config.Map.HalfX, Config.Map.HalfZ)
 			lastPack = b
 			IntelEvent.OnClientEvent:Fire(b)

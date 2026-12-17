@@ -245,12 +245,21 @@ local function drawStatic(view)
 		end
 		view.camps[i] = d
 	end
-	-- герои: свой — жёлтый с белой обводкой, вражеский — красный ромб
-	view.myHero = dot(p, 5 * s + 2, Color3.fromRGB(255, 225, 70), 7)
+	-- герои: вы — жёлтый с белой обводкой, напарник — синий с жёлтой, враг — красный ромб (только в обзоре)
+	view.myHero = dot(p, 5 * s + 2, Color3.fromRGB(255, 225, 70), 8)
 	make("UIStroke", { Color = Color3.new(1, 1, 1), Thickness = 1.5 }, view.myHero)
-	view.enemyHero = dot(p, 5 * s + 1, THEIRS, 7, false)
-	view.enemyHero.Rotation = 45
-	make("UIStroke", { Color = Color3.fromRGB(255, 225, 70), Thickness = 1.5 }, view.enemyHero)
+	view.heroDots = {}
+end
+
+local function heroDot(view, i)
+	local h = view.heroDots[i]
+	if not h then
+		h = dot(view.static, 5 * view.scale + 1, THEIRS, 7, false)
+		h.Rotation = 45
+		make("UIStroke", { Color = Color3.fromRGB(255, 225, 70), Thickness = 1.5 }, h)
+		view.heroDots[i] = h
+	end
+	return h
 end
 
 local function leaderColor(mine, theirs)
@@ -293,26 +302,45 @@ local function drawDynamic(view)
 	end
 	for i, d in ipairs(view.camps) do
 		local alive = intel.camps[i]
-		d.BackgroundColor3 = alive and Color3.fromRGB(255, 190, 60) or Color3.fromRGB(95, 95, 95)
-		d.BackgroundTransparency = alive and 0 or 0.35
+		if not intel.campsKnown[i] then
+			-- чужой лагерь вне обзора: зачищен ли он, неизвестно
+			d.BackgroundColor3 = Color3.fromRGB(150, 140, 120)
+			d.BackgroundTransparency = 0.75
+		else
+			d.BackgroundColor3 = alive and Color3.fromRGB(255, 190, 60) or Color3.fromRGB(95, 95, 95)
+			d.BackgroundTransparency = alive and 0 or 0.35
+		end
 	end
 	for lane = 1, 3 do
 		local l = intel.lanes[lane]
 		view.laneChips[lane].BackgroundColor3 = leaderColor(l[mySide], l[enemy])
 		view.laneChips[lane].Visible = true
 	end
-	-- свой герой — по своему персонажу (точнее и без задержки), вражеский — по сводке
+	-- свой герой — по своему персонажу (точнее и без задержки), остальные — по сводке:
+	-- напарники и боты своей стороны всегда, враги — только в обзоре (сервер шлёт лишь видимых)
 	local char = player.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
-	local mine = root and { root.Position.X, root.Position.Z } or intel.heroes[mySide]
+	local mine = root and { root.Position.X, root.Position.Z } or nil
+	local k = 0
+	for _, h in ipairs(intel.heroes) do
+		if h[4] then
+			mine = mine or { h[2], h[3] }
+		else
+			k += 1
+			local f = heroDot(view, k)
+			local ally = h[1] == mySide
+			f.BackgroundColor3 = ally and MINE or THEIRS
+			f.Rotation = ally and 0 or 45
+			f.Position = UDim2.fromScale(toMap(h[2], h[3]))
+			f.Visible = true
+		end
+	end
+	for i = k + 1, #view.heroDots do
+		view.heroDots[i].Visible = false
+	end
 	view.myHero.Visible = mine ~= nil
 	if mine then
 		view.myHero.Position = UDim2.fromScale(toMap(mine[1], mine[2]))
-	end
-	local their = intel.heroes[enemy]
-	view.enemyHero.Visible = their ~= nil
-	if their then
-		view.enemyHero.Position = UDim2.fromScale(toMap(their[1], their[2]))
 	end
 end
 
@@ -504,7 +532,7 @@ local legend = text(big, {
 	TextScaled = true,
 	TextStrokeTransparency = 1,
 	RichText = true,
-	Text = '<font color="#4696FF">●</font> наши  <font color="#EB463C">●</font> враги  <font color="#FFE146">●</font> вы  <font color="#FFBE3C">●</font> лагерь, серый — зачищен. '
+	Text = '<font color="#4696FF">●</font> наши  <font color="#EB463C">●</font> враги (видны рядом с вашими)  <font color="#FFE146">●</font> вы  <font color="#FFBE3C">●</font> лагерь, серый — зачищен. '
 		.. "Сила — здоровье бойцов на поле × их урон. Кружок на линии — кто там сильнее.",
 })
 make("UITextSizeConstraint", { MaxTextSize = 12, MinTextSize = 8 }, legend)

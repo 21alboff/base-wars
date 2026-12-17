@@ -82,8 +82,9 @@ for s = 1, 2 do
 	end
 end
 local camps = { true, false, true, false, false, true, true, true, false, false, false, true }
-local b = P.pack({ total = power.total, lanes = power.lanes, towers = towers, camps = camps,
-	heroes = { { -120.5, 33.25 }, nil }, units = units }, Config.Map.HalfX, Config.Map.HalfZ)
+local known = { true, true, true, true, true, true, false, false, true, true, true, true }
+local b = P.pack({ total = power.total, lanes = power.lanes, towers = towers, camps = camps, campsKnown = known,
+	heroes = { { 1, -120.5, 33.25, true }, { 2, 10, -20 } }, units = units }, Config.Map.HalfX, Config.Map.HalfZ)
 local u = P.unpack(b, Config.Map.HalfX, Config.Map.HalfZ)
 check(u ~= nil, "пачка читается")
 check(near(u.total[1], power.total[1], 0.01) and near(u.lanes[3][2], power.lanes[3][2], 0.01), "силы доходят")
@@ -92,11 +93,74 @@ check(u.dots[1][1] == 1 and near(u.dots[1][2], -300, 3) and near(u.dots[1][3], -
 check(u.dots[2][1] == 2 and near(u.dots[2][2], 200, 3) and near(u.dots[2][3], 100, 2), "точка врага на месте")
 check(u.towers[1][2][2] == true and u.towers[2][2][2] == false and u.towers[2][2][4] == true and u.towers[1][1][3] == false, "башни доходят")
 for i = 1, 12 do
-	check(u.camps[i] == camps[i], "кэмп " .. i)
+	check(u.camps[i] == camps[i] and u.campsKnown[i] == known[i], "кэмп " .. i)
 end
-check(u.heroes[1] and near(u.heroes[1][1], -120.5, 0.2) and near(u.heroes[1][2], 33.25, 0.2) and u.heroes[2] == nil, "герои доходят")
+check(#u.heroes == 2, "двое героев")
+check(u.heroes[1][1] == 1 and near(u.heroes[1][2], -120.5, 0.2) and near(u.heroes[1][3], 33.25, 0.2) and u.heroes[1][4] == true, "свой герой с меткой «вы»")
+check(u.heroes[2][1] == 2 and near(u.heroes[2][2], 10, 0.2) and u.heroes[2][4] == false, "вражеский герой")
+
+-- Туман войны: что видит сторона
+local function tower(x, z, alive)
+	return { x, z, alive }
+end
+local world = {
+	units = {
+		unit(1, 2, 100, 10, 1, { x = -60, z = 0 }), -- свой боец у центра
+		unit(2, 2, 100, 10, 1, { x = -20, z = 10 }), -- враг в 40 от него: виден
+		unit(2, 1, 100, 10, 1, { x = 120, z = -130 }), -- враг далеко на верхней линии: скрыт
+		unit(2, 3, 0, 10, 1, { x = -55, z = 0 }), -- мёртвый враг рядом: не шлём
+	},
+	heroes = {
+		{ 1, -150, -60 }, -- наш герой у волков
+		{ 1, 250, 120 }, -- напарник глубоко у врага: свой виден всегда
+		{ 2, -100, -70 }, -- вражеский герой в 51 от нашего: виден
+		{ 2, 60, 90 }, -- вражеский герой в своём лесу: скрыт
+	},
+	towers = { { tower(-86, 130, true), tower(-86, -130, false) }, { tower(86, -130, true) } },
+	camps = { { 1, -150, -65 }, { 2, 55, 65 }, { 2, -30, 5 } },
+}
+local v = P.forSide(1, world, Config.Map)
+local function hasUnitAt(list, x)
+	for _, it in ipairs(list) do
+		if it.x == x then
+			return true
+		end
+	end
+	return false
+end
+local function hasHeroAt(list, x)
+	for _, it in ipairs(list) do
+		if it[2] == x then
+			return true
+		end
+	end
+	return false
+end
+check(hasUnitAt(v.units, -60), "свой боец виден")
+check(hasUnitAt(v.units, -20), "враг рядом с нашим бойцом виден")
+check(not hasUnitAt(v.units, 120), "враг вдали скрыт")
+check(not hasUnitAt(v.units, -55), "мёртвый враг не попадает в пачку")
+check(hasHeroAt(v.heroes, -150) and hasHeroAt(v.heroes, 250), "свои герои и напарник видны всегда")
+check(hasHeroAt(v.heroes, -100), "вражеский герой рядом с нашим виден")
+check(not hasHeroAt(v.heroes, 60), "вражеский герой в своём лесу скрыт")
+check(v.campsKnown[1] and not v.campsKnown[2] and v.campsKnown[3], "свой лагерь известен, чужой — только в обзоре")
+-- живая башня даёт обзор, сломанная — нет
+local nearTower = { units = { unit(2, 1, 100, 10, 1, { x = -60, z = 125 }), unit(2, 1, 100, 10, 1, { x = -60, z = -125 }) }, heroes = {}, towers = world.towers, camps = {} }
+v = P.forSide(1, nearTower, Config.Map)
+check(hasUnitAt(v.units, -60) and #v.units == 1 and v.units[1].z == 125, "враг у живой башни виден, у сломанной — нет")
+-- свой замок видит подходы
+v = P.forSide(2, { units = { unit(1, 2, 100, 10, 1, { x = 160, z = 0 }), unit(1, 2, 100, 10, 1, { x = 60, z = 0 }) }, heroes = {}, towers = {}, camps = {} }, Config.Map)
+check(#v.units == 1 and v.units[1].x == 160, "враг у стен замка виден, в поле — нет")
+-- от сводки стороны 2 нельзя узнать, где скрытый герой стороны 1: его просто нет в пачке
+-- (обзор взаимный: вражеский герой в 51 от нашего видит и нас, поэтому здесь он в своём лесу)
+local hidden = P.forSide(2, { units = {}, heroes = { { 1, -150, -60 }, { 2, 60, 90 } }, towers = {}, camps = {} }, Config.Map)
+check(#hidden.heroes == 1 and hidden.heroes[1][1] == 2, "сторона 2 видит только своего героя")
+local packed = P.unpack(P.pack({ total = { 0, 0 }, lanes = { { 0, 0 }, { 0, 0 }, { 0, 0 } }, heroes = hidden.heroes, units = hidden.units }, Config.Map.HalfX, Config.Map.HalfZ), Config.Map.HalfX, Config.Map.HalfZ)
+for _, h in ipairs(packed.heroes) do
+	check(h[1] == 2 or math.abs(h[2] - -150) > 1, "скрытый герой стороны 1 не уходит стороне 2")
+end
 check(P.unpack(buffer.create(3), 1, 1) == nil, "битая пачка не роняет клиента")
-print(string.format("Размер пачки на 2 бойцов: %d байт, на 200: %d байт", buffer.len(b), buffer.len(b) + 198 * 3))
+print(string.format("Размер пачки на 2 бойцов и 2 героев: %d байт, на 200 бойцов: %d байт", buffer.len(b), buffer.len(b) + 198 * 3))
 
 if failed == 0 then
 	print("power: всё в порядке")

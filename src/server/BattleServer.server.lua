@@ -550,44 +550,75 @@ local function sendState(m)
 	end
 end
 
--- Сводка для мини-карты и полосы силы. Одна пачка на всех: сторону клиент знает из State.
-local function heroSpot(m, side)
-	local p = m.players[side]
-	local root = p and p.Character and p.Character:FindFirstChild("HumanoidRootPart")
-	if root then
-		return { root.Position.X, root.Position.Z }
-	end
-	local pos = not p and BotHero.position(side)
-	return pos and { pos.X, pos.Z } or nil
-end
-
+-- Сводка для мини-карты и полосы силы. Туман войны: каждая сторона получает свою пачку, в которой
+-- чужие бойцы, герои и состояние чужих лагерей есть, только если они в обзоре её бойцов, героев,
+-- живых башен или замка (Shared.ArmyPower.forSide). Скрытые позиции до клиента не доходят.
+local campSpots = nil -- { { сторона, x, z } } в порядке Creeps.campList
 local function sendIntel(m)
 	local power = ArmyPower.compute(m.units)
-	local towers = { {}, {} }
+	local towers, towerSpots = { {}, {} }, { {}, {} }
 	for side = 1, 2 do
 		for lane = 1, 3 do
 			local alive = {}
 			for i, t in ipairs(m.towers[side][lane] or {}) do
 				alive[i] = t.hp > 0
+				table.insert(towerSpots[side], { t.x, t.z, t.hp > 0 })
 			end
 			towers[side][lane] = alive
 		end
 	end
-	local camps = {}
 	local Creeps = Heroes.Creeps
-	for i, camp in ipairs(Creeps.campList()) do
+	local list = Creeps.campList()
+	if not campSpots or #campSpots ~= #list then
+		campSpots = {}
+		for i, camp in ipairs(list) do
+			campSpots[i] = { camp.side, camp.center.X, camp.center.Z }
+		end
+	end
+	local camps = {}
+	for i, camp in ipairs(list) do
 		camps[i] = #Creeps.aliveIn(camp) > 0
 	end
-	local b = ArmyPower.pack({
-		total = power.total,
-		lanes = power.lanes,
-		towers = towers,
-		camps = camps,
-		heroes = { heroSpot(m, 1), heroSpot(m, 2) },
-		units = m.units,
-	}, Config.Map.HalfX, Config.Map.HalfZ)
-	for _, p in ipairs(everyone(m)) do
-		IntelEvent:FireClient(p, b)
+	-- герои: люди обеих сторон (в «2 на 2» по двое) и боты
+	local heroes, owners = {}, {}
+	for side = 1, 2 do
+		for _, p in ipairs(teamOf(m, side)) do
+			local root = p.Character and p.Character:FindFirstChild("HumanoidRootPart")
+			if root then
+				table.insert(heroes, { side, root.Position.X, root.Position.Z })
+				owners[#heroes] = p
+			end
+		end
+		for _, pos in ipairs(BotHero.positions(side)) do
+			table.insert(heroes, { side, pos.X, pos.Z })
+		end
+	end
+	local world = { units = m.units, heroes = heroes, towers = towerSpots, camps = campSpots }
+	for side = 1, 2 do
+		local team = teamOf(m, side)
+		if #team > 0 then
+			local view = ArmyPower.forSide(side, world, Config.Map)
+			local campState = {}
+			for i, known in ipairs(view.campsKnown) do
+				campState[i] = known and camps[i] or false
+			end
+			for _, p in ipairs(team) do
+				local mine = {}
+				for _, h in ipairs(view.heroes) do
+					local idx = table.find(heroes, h)
+					table.insert(mine, { h[1], h[2], h[3], idx and owners[idx] == p })
+				end
+				IntelEvent:FireClient(p, ArmyPower.pack({
+					total = power.total,
+					lanes = power.lanes,
+					towers = towers,
+					camps = campState,
+					campsKnown = view.campsKnown,
+					heroes = mine,
+					units = view.units,
+				}, Config.Map.HalfX, Config.Map.HalfZ))
+			end
+		end
 	end
 end
 

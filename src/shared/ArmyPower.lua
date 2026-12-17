@@ -89,11 +89,87 @@ function ArmyPower.leader(mine, theirs, margin)
 end
 
 ------------------------------------------------------------------
+-- Обзор (туман войны мини-карты). Сторона видит точку, если рядом с ней что-то своё:
+-- боец, герой, живая башня или свой замок. Считает сервер для каждой стороны отдельно,
+-- поэтому позиции скрытых врагов до клиента вообще не доходят.
+------------------------------------------------------------------
+ArmyPower.VISION = {
+	unit = 50, -- как Map.Sight: на таком расстоянии боец сам замечает врага
+	hero = 70,
+	tower = 60,
+	castle = 50, -- сверх радиуса замка (CastleApothem)
+}
+
+-- Источники обзора стороны side: список { x, z, r² }
+-- data: { units, heroes = { { side, x, z } ... }, towers = { [side] = { { x, z, alive } ... } } }
+function ArmyPower.visionSources(side, data, map)
+	local V = ArmyPower.VISION
+	local list = {}
+	local function add(x, z, r)
+		table.insert(list, { x, z, r * r })
+	end
+	for _, u in ipairs(data.units or {}) do
+		if u.side == side and u.hp > 0 then
+			add(u.x, u.z, V.unit)
+		end
+	end
+	for _, h in ipairs(data.heroes or {}) do
+		if h[1] == side then
+			add(h[2], h[3], V.hero)
+		end
+	end
+	for _, t in ipairs(data.towers and data.towers[side] or {}) do
+		if t[3] then
+			add(t[1], t[2], V.tower)
+		end
+	end
+	if map then
+		add(side == 1 and -map.CastleX or map.CastleX, 0, map.CastleApothem + V.castle)
+	end
+	return list
+end
+
+function ArmyPower.sees(sources, x, z)
+	for _, s in ipairs(sources) do
+		local dx, dz = x - s[1], z - s[2]
+		if dx * dx + dz * dz <= s[3] then
+			return true
+		end
+	end
+	return false
+end
+
+-- Что видит сторона side. world: { units, heroes = { { side, x, z } ... },
+--   towers = { [side] = { { x, z, alive } ... } }, camps = { { side, x, z } ... } }
+-- Возвращает: units — свои все и видимые чужие; heroes — свои все (напарник виден всегда) и видимые
+-- чужие; campsKnown[i] — свой лагерь или чужой в зоне обзора (иначе клиент не знает, зачищен ли он).
+function ArmyPower.forSide(side, world, map)
+	local sources = ArmyPower.visionSources(side, world, map)
+	local units, heroes, known = {}, {}, {}
+	for _, u in ipairs(world.units or {}) do
+		if u.hp > 0 and (u.side == side or ArmyPower.sees(sources, u.x, u.z)) then
+			table.insert(units, u)
+		end
+	end
+	for _, h in ipairs(world.heroes or {}) do
+		if h[1] == side or ArmyPower.sees(sources, h[2], h[3]) then
+			table.insert(heroes, h)
+		end
+	end
+	for i, c in ipairs(world.camps or {}) do
+		known[i] = c[1] == side or ArmyPower.sees(sources, c[2], c[3])
+	end
+	return { units = units, heroes = heroes, campsKnown = known, sources = #sources }
+end
+
+------------------------------------------------------------------
 -- Пачка для клиента (buffer): сила, башни, кэмпы, герои и точки бойцов для мини-карты.
 -- Координаты поля сжаты в байт: X от -HalfX до HalfX, Z от -HalfZ до HalfZ, шаг ~2,5 стада.
 ------------------------------------------------------------------
-local HEADER = 4 * 2 + 4 * 6 + 2 * 2 + 2 + 5 * 2 + 2 -- силы, линии, башни, кэмпы, герои, число точек
+local HEADER = 4 * 2 + 4 * 6 + 2 * 2 + 2 + 2 + 1 + 2 -- силы, линии, башни, кэмпы, известные кэмпы, число героев, число точек
+local HERO = 5
 ArmyPower.MAX_DOTS = 400
+ArmyPower.MAX_HEROES = 8
 
 local function qx(v, half)
 	return math.clamp(math.floor((v / half + 1) * 127.5 + 0.5), 0, 255)
@@ -103,7 +179,8 @@ local function ux(b, half)
 end
 
 -- data: { total, lanes, towers = { [side] = { [lane] = { alive bool x4 } } },
---         camps = { bool ... до 16 }, heroes = { [side] = { x, z } или nil }, units = m.units }
+--         camps = { bool ... до 16 }, campsKnown = { bool ... } (nil — все известны),
+--         heroes = { { side, x, z, isYou } ... }, units = список бойцов (уже отобранных по обзору) }
 function ArmyPower.pack(data, halfX, halfZ)
 	local dots = {}
 	for _, u in ipairs(data.units or {}) do
@@ -111,7 +188,13 @@ function ArmyPower.pack(data, halfX, halfZ)
 			table.insert(dots, u)
 		end
 	end
-	local b = buffer.create(HEADER + #dots * 3)
+	local heroes = {}
+	for _, h in ipairs(data.heroes or {}) do
+		if #heroes < ArmyPower.MAX_HEROES then
+			table.insert(heroes, h)
+		end
+	end
+	local b = buffer.create(HEADER + #heroes * HERO + #dots * 3)
 	local o = 0
 	for s = 1, 2 do
 		buffer.writef32(b, o, data.total[s])
@@ -137,22 +220,27 @@ function ArmyPower.pack(data, halfX, halfZ)
 		buffer.writeu16(b, o, bits)
 		o += 2
 	end
-	-- кэмпы: бит стоит — в кэмпе есть живые существа
-	local cbits = 0
-	for i, alive in ipairs(data.camps or {}) do
-		if alive and i <= 16 then
+	-- кэмпы: бит стоит — в кэмпе есть живые существа; второе поле — про какие кэмпы сторона знает
+	local cbits, kbits = 0, 0
+	for i = 1, 16 do
+		if data.camps and data.camps[i] then
 			cbits = bit32.bor(cbits, bit32.lshift(1, i - 1))
+		end
+		if not data.campsKnown or data.campsKnown[i] then
+			kbits = bit32.bor(kbits, bit32.lshift(1, i - 1))
 		end
 	end
 	buffer.writeu16(b, o, cbits)
-	o += 2
-	-- герои: флаг и две координаты
-	for s = 1, 2 do
-		local h = data.heroes and data.heroes[s]
-		buffer.writeu8(b, o, h and 1 or 0)
-		buffer.writei16(b, o + 1, h and math.clamp(math.floor(h[1] * 8), -32768, 32767) or 0)
-		buffer.writei16(b, o + 3, h and math.clamp(math.floor(h[2] * 8), -32768, 32767) or 0)
-		o += 5
+	buffer.writeu16(b, o + 2, kbits)
+	o += 4
+	-- герои: флаги (1 — сторона 2, 2 — это вы), X и Z с точностью 1/8
+	buffer.writeu8(b, o, #heroes)
+	o += 1
+	for _, h in ipairs(heroes) do
+		buffer.writeu8(b, o, (h[1] == 2 and 1 or 0) + (h[4] and 2 or 0))
+		buffer.writei16(b, o + 1, math.clamp(math.floor(h[2] * 8), -32768, 32767))
+		buffer.writei16(b, o + 3, math.clamp(math.floor(h[3] * 8), -32768, 32767))
+		o += HERO
 	end
 	buffer.writeu16(b, o, #dots)
 	o += 2
@@ -165,8 +253,9 @@ function ArmyPower.pack(data, halfX, halfZ)
 	return b
 end
 
+-- Возвращает { total, lanes, towers, camps, campsKnown, heroes = { { side, x, z, isYou } }, dots = { { side, x, z } } }
 function ArmyPower.unpack(b, halfX, halfZ)
-	local r = { total = {}, lanes = {}, towers = { {}, {} }, camps = {}, heroes = {}, dots = {} }
+	local r = { total = {}, lanes = {}, towers = { {}, {} }, camps = {}, campsKnown = {}, heroes = {}, dots = {} }
 	if type(b) ~= "buffer" or buffer.len(b) < HEADER then
 		return nil
 	end
@@ -192,16 +281,21 @@ function ArmyPower.unpack(b, halfX, halfZ)
 			end
 		end
 	end
-	local cbits = buffer.readu16(b, o)
-	o += 2
+	local cbits, kbits = buffer.readu16(b, o), buffer.readu16(b, o + 2)
+	o += 4
 	for i = 1, 16 do
 		r.camps[i] = bit32.btest(cbits, bit32.lshift(1, i - 1))
+		r.campsKnown[i] = bit32.btest(kbits, bit32.lshift(1, i - 1))
 	end
-	for s = 1, 2 do
-		if buffer.readu8(b, o) == 1 then
-			r.heroes[s] = { buffer.readi16(b, o + 1) / 8, buffer.readi16(b, o + 3) / 8 }
-		end
-		o += 5
+	local nh = buffer.readu8(b, o)
+	o += 1
+	if buffer.len(b) < o + nh * HERO + 2 then
+		return nil
+	end
+	for i = 1, nh do
+		local f = buffer.readu8(b, o)
+		r.heroes[i] = { bit32.btest(f, 1) and 2 or 1, buffer.readi16(b, o + 1) / 8, buffer.readi16(b, o + 3) / 8, bit32.btest(f, 2) }
+		o += HERO
 	end
 	local n = buffer.readu16(b, o)
 	o += 2
