@@ -1255,6 +1255,7 @@ local function runMatch(teams, botDifficulty, slots)
 	Visuals.sideParade = { false, false }
 	BotHero.stop(m)
 	workspace:SetAttribute("BattleTurn", nil)
+	workspace:SetAttribute("GatesLocked", nil) -- и при аварийном конце матча ворота не остаются закрытыми (отчёт dot 64)
 	for _, p in ipairs(all) do
 		if p.Parent then
 			p:SetAttribute("MatchSide", nil)

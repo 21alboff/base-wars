@@ -950,7 +950,8 @@ end
 -- Применяется только последний, и только к тому же персонажу (отчёт тестера 25).
 local teleportSeq = setmetatable({}, { __mode = "k" })
 
-function Heroes.teleport(player, cf)
+-- stillValid (необязательно) — проверка перед самим переносом: за время подгрузки мира он мог устареть
+function Heroes.teleport(player, cf, stillValid)
 	local character = player.Character
 	if not character then
 		return
@@ -968,6 +969,9 @@ function Heroes.teleport(player, cf)
 		return -- пришёл перенос новее: он и отвечает за позицию
 	end
 	player:SetAttribute("Teleporting", nil)
+	if stillValid and not stillValid() then
+		return
+	end
 	if character.Parent and player.Character == character then
 		if Heroes.onTeleport then
 			Heroes.onTeleport(player) -- на случай, если якорь успели поставить за время ожидания
@@ -1708,7 +1712,13 @@ RunService.Heartbeat:Connect(function(dt)
 				if now - (st.lockedBackAt or 0) > 1 then
 					st.lockedBackAt = now
 					Heroes.notify(p, "Передышка: ворота закрыты до начала хода")
-					task.spawn(Heroes.teleport, p, altarSpawn(side))
+					-- место по слоту (напарник в 2 на 2 встаёт рядом); перенос отменяется, если пока
+					-- подгружался мир, передышка кончилась или матч сменился (отчёт dot 65)
+					local turn = workspace:GetAttribute("BattleTurn")
+					task.spawn(Heroes.teleport, p, altarSpawn(side, p:GetAttribute("MatchSlot")), function()
+						return workspace:GetAttribute("GatesLocked") == true and workspace:GetAttribute("BattleTurn") == turn
+							and p:GetAttribute("MatchSide") == side
+					end)
 				end
 			end
 		end
