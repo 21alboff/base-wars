@@ -289,25 +289,60 @@ local function cellKey(pos)
 	return string.format("%d:%d", math.floor(pos.X / 60), math.floor(pos.Z / 60))
 end
 
+-- Залп Цитадели отличаем от выстрела балконной пушки: пушка шлёт тяжёлый выстрел и «stand» в ту же точку
+-- одной пачкой, а у залпа радиус Config.LastStandRadius. Пушке — только выстрел и попадание (их играет BattleFX),
+-- без залпа и без приглушения музыки.
+local Config = require(Shared:WaitForChild("Config"))
+local function isCannon(e, list)
+	if Config.LastStandRadius and tonumber(e.radius) and math.abs(e.radius - Config.LastStandRadius) > 0.01 then
+		return true
+	end
+	for _, o in ipairs(list) do
+		if type(o) == "table" and o.k == "shot" and o.unit == nil and typeof(o.to) == "Vector3" and (o.to - e.pos).Magnitude < 1 then
+			return true
+		end
+	end
+	return false
+end
+
 FxEvent.OnClientEvent:Connect(function(list)
 	if type(list) ~= "table" then
 		return
 	end
+	-- точки, куда в этой пачке бьёт пушка: её выстрел не озвучиваем как башенный
+	local cannonTo = {}
+	for _, e in ipairs(list) do
+		if type(e) == "table" and e.k == "stand" and typeof(e.pos) == "Vector3" and isCannon(e, list) then
+			table.insert(cannonTo, e.pos)
+			e.cannon = true
+		end
+	end
+	local function toCannon(pos)
+		for _, p in ipairs(cannonTo) do
+			if (p - pos).Magnitude < 1 then
+				return true
+			end
+		end
+		return false
+	end
 	for _, e in ipairs(list) do
 		if type(e) == "table" then
 			if e.k == "shot" and e.unit == nil and typeof(e.from) == "Vector3" then
-				-- выстрел башни: не больше одного акцента в секунду на одном месте и трёх в секунду всего
-				local key = "Tower" .. cellKey(e.from)
-				local now = os.clock()
-				if not lastPlayed[key] or now - lastPlayed[key] >= 1 then
-					local s = play("TowerShot", e.from, { gap = 0.33, life = 5 })
-					if s then
-						lastPlayed[key] = now
+				if not (typeof(e.to) == "Vector3" and toCannon(e.to)) then
+					-- выстрел башни: не больше одного акцента в секунду на одном месте и трёх в секунду всего
+					local key = "Tower" .. cellKey(e.from)
+					local now = os.clock()
+					if not lastPlayed[key] or now - lastPlayed[key] >= 1 then
+						local s = play("TowerShot", e.from, { gap = 0.33, life = 5 })
+						if s then
+							lastPlayed[key] = now
+						end
 					end
 				end
 			elseif e.k == "gate" and typeof(e.pos) == "Vector3" then
+				-- единственный звук ворот: глухой удар в BattleFX выключен, чтобы ворота не звучали дважды
 				play("GateChain", e.pos, { gap = 0.5, far = 400, life = 6 })
-			elseif e.k == "stand" and typeof(e.pos) == "Vector3" then
+			elseif e.k == "stand" and typeof(e.pos) == "Vector3" and not e.cannon then
 				duck()
 				play("Volley", e.pos, { gap = 1, near = 60, far = 900, life = 7, steady = true })
 			end

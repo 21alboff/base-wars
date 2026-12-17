@@ -1305,7 +1305,7 @@ function handlers.gate(e)
 	end
 	local pos = e.pos
 	local duration = tonumber(e.time) or 3.5
-	playSound("Gate", pos, 0.9, 0.45, 0.3)
+	-- звук ворот (цепь) играет скрипт Audio, здесь только тряска и пыль
 	addShake(pos, 0.3, 110)
 	-- пока створка идёт вверх, из-под неё сыплется пыль и мелкий щебень
 	local steps = math.floor(duration / 0.35)
