@@ -58,11 +58,12 @@ end
 -- out — таблица «имя сустава = CFrame», её можно передавать одну и ту же, чтобы не мусорить.
 -- Работа ног в бою по классам (студы и радианы): side — размах кружения вбок, depth — вперёд-назад,
 -- turn — доворот корпуса, rate — скорость кружения, dodge — отскок вбок, dodgeEvery — как часто бывает
--- случай для отскока (сработает примерно каждый третий), recoil — шаг назад после удара, knock — отброс попаданием.
+-- случай для отскока (сработает примерно каждый второй), recoil — шаг назад после удара, knock — отброс попаданием.
 Animator.Footwork = {
-	Spear = { side = 1.1, depth = 0.55, turn = 0.3, rate = 1.1, dodge = 1.6, dodgeEvery = 2.4, recoil = 0.7, knock = 0.6 },
-	Cavalry = { side = 1.8, depth = 0.9, turn = 0.4, rate = 0.8, dodge = 0, dodgeEvery = 3, recoil = 1.4, knock = 0.8 },
-	Archer = { side = 0.7, depth = 0.3, turn = 0.15, rate = 0.6, dodge = 1.2, dodgeEvery = 3.2, recoil = 0.45, knock = 0.5 },
+	-- размах крупный и движения медленные: на слабом компьютере (6–9 кадров в секунду) мелкое покачивание не видно
+	Spear = { side = 3.0, depth = 1.6, turn = 0.6, rate = 0.7, dodge = 5, dodgeEvery = 3, recoil = 2.0, knock = 1.5 },
+	Cavalry = { side = 4.5, depth = 2.5, turn = 0.7, rate = 0.55, dodge = 0, dodgeEvery = 3, recoil = 3.5, knock = 2.0 },
+	Archer = { side = 1.8, depth = 0.8, turn = 0.3, rate = 0.45, dodge = 3.5, dodgeEvery = 3.5, recoil = 1.2, knock = 1.2 },
 }
 
 function Animator.pose(s, out)
@@ -303,7 +304,7 @@ function Animator.pose(s, out)
 		-- отскок вбок раз в несколько секунд (у каждого бойца в своё время)
 		local slot = math.floor(now / fw.dodgeEvery + seed)
 		local inSlot = (now / fw.dodgeEvery + seed) % 1
-		if fw.dodge > 0 and (slot * 7919) % 3 == 0 then
+		if fw.dodge > 0 and (slot * 7919) % 2 == 0 then
 			local dir = (slot % 2 == 0) and 1 or -1
 			local hop = bump(inSlot, 0, 0.18)
 			bodyX += dir * fw.dodge * smooth(inSlot / 0.12) * (1 - smooth((inSlot - 0.3) / 0.5)) * w
