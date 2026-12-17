@@ -11,6 +11,7 @@ local Debris = game:GetService("Debris")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
+local SoundBank = require(Shared:WaitForChild("SoundBank"))
 local Geo = require(Shared:WaitForChild("MapGeo")).new(Config)
 local Map = Config.Map
 local BRIDGE_SIDE = 7 -- настил моста держит до 8 стадов от оси линии, берём с запасом
@@ -92,6 +93,10 @@ local function playSound(name, pos, volume, pitch, gap)
 	end
 	local now = os.clock()
 	if lastPlayed[name] and now - lastPlayed[name] < (gap or 0.08) then
+		return
+	end
+	-- общий микшер с Audio и HeroCombat (Shared.SoundBank): на телефоне не больше 8 коротких звуков сразу
+	if not SoundBank.claim(1.2, name == "Collapse") then
 		return
 	end
 	lastPlayed[name] = now
@@ -1179,8 +1184,10 @@ function handlers.shot(e, now)
 		playSound("Impact", e.from, 0.5, 2.2, 0.06) -- хлопок выстрела
 	elseif kind == "Temple_Archer" or kind == "Midnight_Archer" then
 		playSound("Bow", e.from, 0.5, 0.6, 0.06)
+	elseif e.heavy and e.src == "tower" then
+		return -- выстрел башни озвучивает Audio (TowerShot): один звук на выстрел
 	elseif e.heavy then
-		playSound("Catapult", e.from, 0.7, 0.7, 0.12)
+		playSound("Catapult", e.from, 0.7, 0.7, 0.12) -- осадная машина или балконная пушка
 	else
 		playSound("Bow", e.from, 0.6, 1.1, 0.06)
 	end
@@ -1326,7 +1333,9 @@ function handlers.stand(e)
 	ring(e.pos, radius, Color3.fromRGB(255, 220, 90), 0.55)
 	ring(e.pos, radius * 0.6, Color3.fromRGB(255, 244, 190), 0.4)
 	sparks(e.pos + Vector3.new(0, 4, 0), 10, Color3.fromRGB(255, 220, 110))
-	playSound("Collapse", e.pos, 1, 1.4, 0.2)
+	if e.src ~= "cannon" then -- у пушки звучат только выстрел и попадание ядра, залп — только у Цитадели
+		playSound("Collapse", e.pos, 1, 1.4, 0.2)
+	end
 	addShake(e.pos, 0.5, 140)
 end
 
