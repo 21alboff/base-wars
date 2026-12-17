@@ -68,8 +68,8 @@ text(window, { Name = "Title", Text = "Коллекция", Size = UDim2.fromOff
 local subtitle = text(window, { Size = UDim2.fromOffset(W - 2 * PAD - 50, 18), Position = UDim2.fromOffset(PAD, 38), Font = Enum.Font.GothamMedium, TextSize = 13, TextColor3 = MUTED })
 local closeButton = make("TextButton", {
 	Name = "Close",
-	Size = UDim2.fromOffset(40, 32),
-	Position = UDim2.fromOffset(W - PAD - 40, 10),
+	Size = UDim2.fromOffset(48, 48), -- под палец и после уменьшения окна на телефоне (масштаб до 0.87)
+	Position = UDim2.fromOffset(W - PAD - 48, 6),
 	BackgroundColor3 = Color3.fromRGB(110, 60, 60),
 	TextColor3 = Color3.new(1, 1, 1),
 	Font = Enum.Font.GothamBold,
