@@ -438,8 +438,12 @@ local function processArmy(m)
 	for side = 1, 2 do
 		local st = m.armies[side]
 		local def = botDef(m, side)
-		-- учебный бот до armyFromTurn хода не берёт уровни армии
+		-- учебный бот до armyFromTurn хода не берёт уровни армии, а с afterEnemy ждёт ещё и первого бойца
+		-- игрока (армия соперника 2 уровня): новичок успевает понять казну, потом бот растёт и давит башню
 		local wait = def and def.armyFromTurn and (m.turn or 1) < def.armyFromTurn
+		if def and def.afterEnemy and m.armies[3 - side].level < 2 and (m.turn or 1) < def.afterEnemy then
+			wait = true
+		end
 		for _ = 1, 9 do -- запасы казны могут хватить на несколько уровней подряд
 			if not wait and Army.tryOpenChoice(st, now) then
 				changed = true
@@ -472,7 +476,9 @@ end
 -- Раньше каждый шаг ждал task.wait(SIM_DT) и ещё время на сам расчёт, и при нагрузке минута волны
 -- растягивалась до трёх: в живом тесте «последняя волна хода, 0 с» висела около двух минут.
 -- Теперь за кадр делаем столько шагов по SIM_DT, сколько прошло времени (не больше MAX_STEPS, чтобы не захлебнуться).
-local MAX_STEPS = 4
+-- Короткую просадку (до MAX_DEBT секунд) бой потом догоняет по MAX_STEPS шагов за кадр, а не теряет.
+local MAX_STEPS = 8
+local MAX_DEBT = 1.5
 local function runFor(m, seconds)
 	local start = os.clock()
 	local last = start
@@ -491,7 +497,7 @@ local function runFor(m, seconds)
 			steps += 1
 		end
 		if steps == MAX_STEPS then
-			acc = math.min(acc, SIM_DT) -- сервер не успевает: бой чуть замедляется, но не копит долг
+			acc = math.min(acc, MAX_DEBT) -- долгая просадка: дальше бой чуть замедляется, а не копит долг
 		end
 		if steps > 0 then
 			syncVisuals(m)
