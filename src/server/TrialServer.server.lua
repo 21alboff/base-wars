@@ -22,7 +22,7 @@ end
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Geo = require(Shared:WaitForChild("MapGeo")).new(require(Shared:WaitForChild("Config")))
 local p = spawn.Position + OFFSET
-local y = Geo.walkHeight(p.X, p.Z)
+local y = spawn:GetAttribute("FloorY") or Geo.walkHeight(p.X, p.Z) -- в замке-лобби пол ровный
 
 -- Арка поперёк дороги от точки появления: проход вдоль Z
 local cf = CFrame.lookAt(Vector3.new(p.X, y, p.Z), Vector3.new(spawn.Position.X, y, spawn.Position.Z))

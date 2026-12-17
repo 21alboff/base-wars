@@ -9,7 +9,8 @@ local Visuals = require(Server:WaitForChild("Visuals"))
 local function buildLobbyArch()
 	local spawn = workspace:WaitForChild("LobbySpawn")
 	local x, z = spawn.Position.X, spawn.Position.Z - 22
-	local y = Visuals.Geo.walkHeight(x, z)
+	-- в замке-лобби пол ровный (атрибут FloorY), на старом месте у дороги — по рельефу
+	local y = spawn:GetAttribute("FloorY") or Visuals.Geo.walkHeight(x, z)
 	-- лицом к точке появления
 	local cf = CFrame.lookAt(Vector3.new(x, y, z), Vector3.new(x, y, spawn.Position.Z))
 

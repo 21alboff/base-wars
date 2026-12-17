@@ -2042,6 +2042,20 @@ if SCENARIO == "homebase" then
 	print(string.format("-- деталей в базе: %d", #model:GetDescendants()))
 end
 
+if SCENARIO == "lobbycastle" then
+	-- лобби — закрытый замок за краем карты: стены, башни, закрытые ворота, фонтан, места арок
+	local LobbyCastle = require("LobbyCastle")
+	local model = LobbyCastle.build(workspace)
+	for _, which in ipairs({ "home", "trials" }) do
+		local p = Instance.new("Part")
+		p.Size = Vector3.new(10, 12, 2)
+		p.CFrame = LobbyCastle.archSpot(which) * CFrame.new(0, 6, 0)
+		p.Color = which == "home" and Color3.fromRGB(120, 180, 255) or Color3.fromRGB(255, 170, 60)
+		p.Parent = workspace
+	end
+	print(string.format("-- деталей в замке-лобби: %d", #model:GetDescendants()))
+end
+
 __DUMP()
 if SCENARIO == "ui" then
 	-- Окна интерфейса на маленьком экране телефона и на компьютере: всё ли помещается на экран,

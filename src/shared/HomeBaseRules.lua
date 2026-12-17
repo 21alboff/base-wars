@@ -259,7 +259,7 @@ end
 -- Интерфейс лобби вне лобби (AwayFromLobby.client.lua)
 ------------------------------------------------------------------
 -- Окна лобби и боя (имена ScreenGui), которые прячутся на своей базе и в Коридоре испытаний
-Rules.LobbyGuis = { "BattleUI", "SkillsUI", "SkillsModal", "ClassPicker", "TutorialUI", "ShopUI" }
+Rules.LobbyGuis = { "BattleUI", "SkillsUI", "SkillsModal", "ClassPicker", "TutorialUI", "ShopUI", "FriendsUI" }
 
 -- Прятать ли интерфейс лобби. Значения атрибутов игрока InHomeBase, InTrials и MatchSide.
 -- Если игрок в матче (MatchSide), интерфейс боя виден всегда, даже если метка базы или Коридора

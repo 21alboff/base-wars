@@ -168,8 +168,10 @@ function TerrainGen.build(Geo, Config)
 	wall(Vector3.new(2 * bx, 400, 2), Vector3.new(0, 100, -bz))
 	wall(Vector3.new(2 * bx, 400, 2), Vector3.new(0, 100, bz))
 
-	-- Точка появления до начала матча: поляна у центральной дороги на синей стороне
-	local sx, sz = -46, 0
+	-- Лобби — закрытый замок за краем карты (Visuals.LobbyCastle): точка появления в его дворе.
+	-- С поля боя туда не дойти, из двора на поле не выйти; в бой и обратно переносит сервер.
+	local LobbyCastle = require(script.Parent:WaitForChild("LobbyCastle"))
+	LobbyCastle.build(workspace)
 	local spawn = Instance.new("SpawnLocation")
 	spawn.Name = "LobbySpawn"
 	spawn.Anchored = true
@@ -178,7 +180,8 @@ function TerrainGen.build(Geo, Config)
 	spawn.CanQuery = false
 	spawn.Neutral = true
 	spawn.Size = Vector3.new(8, 1, 8)
-	spawn.CFrame = CFrame.new(sx, Geo.walkHeight(sx, sz) + 0.5, sz)
+	spawn.CFrame = CFrame.new(LobbyCastle.spawnPosition())
+	spawn:SetAttribute("FloorY", LobbyCastle.floorY()) -- арки лобби ставятся на пол двора, а не на рельеф
 	spawn.Parent = workspace
 end
 
