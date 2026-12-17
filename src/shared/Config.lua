@@ -560,10 +560,10 @@ Config.Bot = {
 	levels = {
 		easy = { name = "Лёгкий", skill = 0.6, think = 3, idle = 0.25, reach = 1, carry = 25,
 			cannonAt = nil, fortify = false, horn = false, picks = "random", items = false },
-		normal = { name = "Средний", skill = 0.85, think = 1.1, idle = 0.08, reach = 2, carry = 40,
+		-- incomeMult 0,8: средний должен быть проходим для игрока, который фармит и сдаёт каждый ход (живой тест)
+		normal = { name = "Средний", skill = 0.85, think = 1.5, idle = 0.08, reach = 1, carry = 40, incomeMult = 0.8,
 			cannonAt = 6, fortify = false, fortifyBelow = 0.5, horn = true, picks = "plan", items = true },
-		-- incomeMult 1.1: сильный бот сдаёт в казну на 10% больше — вызов для игрока, который фармит каждый ход
-		hard = { name = "Сложный", skill = 1.0, think = 0.4, idle = 0, reach = 2, carry = 60, carryLevel = true, incomeMult = 1.1,
+		hard = { name = "Сложный", skill = 1.0, think = 0.4, idle = 0, reach = 2, carry = 60, carryLevel = true,
 			cannonAt = 4, fortify = true, fortifyBelow = 0.7, horn = true, picks = "counter", items = true },
 		-- Учебный матч (кнопка «Учебный матч»): бот почти не мешает, пока новичок учится.
 		-- armyFromTurn — до этого хода бот не берёт уровни армии, казна просто копится;

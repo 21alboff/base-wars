@@ -373,11 +373,26 @@ local function isFalling()
 	return humanoid.FloorMaterial == Enum.Material.Air and root.AssemblyLinearVelocity.Y < -1
 end
 
+local attackQueued = false
 local function lightAttack()
 	local now = os.clock()
+	if alive() and now < busyUntil and now >= stunUntil and not depositing and not charging then
+		-- нажали во время взмаха: запоминаем один удар, он выйдет сразу после текущего (клики не пропадают)
+		if not attackQueued then
+			attackQueued = true
+			task.delay(busyUntil - now + 0.02, function()
+				if attackQueued then
+					attackQueued = false
+					lightAttack()
+				end
+			end)
+		end
+		return
+	end
 	if not alive() or now < busyUntil or now < stunUntil or depositing then
 		return
 	end
+	attackQueued = false
 	if now - lastAttack <= H.light.comboWindow then
 		combo = combo % #H.light.mults + 1
 	else
