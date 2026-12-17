@@ -89,6 +89,7 @@ function C:ToObjectSpace(o) return self:Inverse() * o end
 function C:PointToObjectSpace(v) return self:Inverse() * v end
 function C:PointToWorldSpace(v) return self * v end
 function C:VectorToWorldSpace(v) return mvec(self.r, v) end
+function C:VectorToObjectSpace(v) return mvec(self:Inverse().r, v) end
 function C:Lerp(o, t) return mk(self.p:Lerp(o.p, t), self.r) end
 -- typeof как в Roblox для своих векторов и CFrame, остальное как type
 do
