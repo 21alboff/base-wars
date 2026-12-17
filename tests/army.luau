@@ -43,6 +43,17 @@ check(Army.resolve(st, A.choiceTime - 0.1, { "p1" }) == nil, "таймер ещ�
 check(Army.resolve(st, A.choiceTime, { "p1" }) == 1, "по таймеру первый вариант")
 check(st.level == 3 and st.treasury == 0, "уровень 3")
 
+-- 2х2: голос вышедшего напарника не решает выбор (отчёт dot 63)
+do
+	local s2 = Army.newState()
+	Army.deposit(s2, P2, "left")
+	Army.deposit(s2, 10, "stay")
+	Army.tryOpenChoice(s2, 0)
+	Army.vote(s2, "left", 2)
+	Army.vote(s2, "stay", 1)
+	check(Army.winningOption(s2, { "stay" }) == 1, "голос вышедшего напарника не считается")
+end
+
 -- 2х2: разные голоса — решает тот, кто сдал больше за этот уровень
 Army.deposit(st, 30, "a")
 Army.deposit(st, 50, "b")
