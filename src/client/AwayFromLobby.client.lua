@@ -3,19 +3,22 @@
 -- ему не нужен и закрывает середину экрана: верхняя плашка «Выберите расу и вид боя», выбор умений,
 -- кнопка «Учебный матч», панель навыков. Этот скрипт выключает их окна целиком и включает обратно при выходе.
 -- Свои окна у базы (HomeBaseUI) и Коридора (TrialUI) остаются.
+-- В матче (атрибут MatchSide) ничего не прячется никогда: правило в Shared.HomeBaseRules.hideLobbyUi.
 
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Rules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("HomeBaseRules"))
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 
 -- Окна лобби и боя по именам ScreenGui
-local HIDE = { "BattleUI", "SkillsUI", "SkillsModal", "ClassPicker", "TutorialUI", "ShopUI" }
+local HIDE = Rules.LobbyGuis
 
 local hidden = {} -- окно -> было ли оно включено до того, как мы его спрятали
 
 local function away()
-	return player:GetAttribute("InHomeBase") ~= nil or player:GetAttribute("InTrials") ~= nil
+	return Rules.hideLobbyUi(player:GetAttribute("InHomeBase"), player:GetAttribute("InTrials"), player:GetAttribute("MatchSide"))
 end
 
 local function apply()
@@ -39,6 +42,7 @@ end
 
 player:GetAttributeChangedSignal("InHomeBase"):Connect(apply)
 player:GetAttributeChangedSignal("InTrials"):Connect(apply)
+player:GetAttributeChangedSignal("MatchSide"):Connect(apply) -- начался матч: интерфейс боя включается сразу
 -- окна создаются своими скриптами в любом порядке: появилось окно, пока игрок не в лобби, прячем и его
 playerGui.ChildAdded:Connect(function(g)
 	if table.find(HIDE, g.Name) then

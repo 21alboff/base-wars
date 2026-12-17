@@ -592,6 +592,25 @@ task.spawn(function()
 	end
 end)
 
+-- Начался матч с этим игроком (из очереди, с экрана режимов): метка базы снимается сразу, а не через секунду
+-- присмотра, чтобы интерфейс боя не остался спрятанным. Переносит игрока сервер боя.
+local function watchMatch(player)
+	player:GetAttributeChangedSignal("MatchSide"):Connect(function()
+		if player:GetAttribute("MatchSide") then
+			if where[player] then
+				markOut(player)
+				broadcast()
+			elseif player:GetAttribute("InHomeBase") then
+				player:SetAttribute("InHomeBase", nil) -- метка без базы: на всякий случай
+			end
+		end
+	end)
+end
+Players.PlayerAdded:Connect(watchMatch)
+for _, p in ipairs(Players:GetPlayers()) do
+	watchMatch(p)
+end
+
 Players.PlayerRemoving:Connect(function(player)
 	where[player] = nil
 	lastRequest[player] = nil

@@ -255,4 +255,20 @@ function Rules.route(x1, z1, x2, z2)
 	return out
 end
 
+------------------------------------------------------------------
+-- Интерфейс лобби вне лобби (AwayFromLobby.client.lua)
+------------------------------------------------------------------
+-- Окна лобби и боя (имена ScreenGui), которые прячутся на своей базе и в Коридоре испытаний
+Rules.LobbyGuis = { "BattleUI", "SkillsUI", "SkillsModal", "ClassPicker", "TutorialUI", "ShopUI" }
+
+-- Прятать ли интерфейс лобби. Значения атрибутов игрока InHomeBase, InTrials и MatchSide.
+-- Если игрок в матче (MatchSide), интерфейс боя виден всегда, даже если метка базы или Коридора
+-- почему-то осталась: без него не выбрать бойца.
+function Rules.hideLobbyUi(inHomeBase, inTrials, matchSide)
+	if matchSide ~= nil then
+		return false
+	end
+	return inHomeBase ~= nil or inTrials ~= nil
+end
+
 return Rules
