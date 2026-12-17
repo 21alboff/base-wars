@@ -60,6 +60,7 @@ MODULES = {
     "LaneDefense": "src/server/LaneDefense.lua",
     "BotHero": "src/server/BotHero.lua",
     "BotBrain": "src/shared/BotBrain.lua",
+    "BotSkills": "src/shared/BotSkills.lua",
     "HeroUpgrades": "src/shared/HeroUpgrades.lua",
     "ProfileSchema": "src/shared/ProfileSchema.lua",
     "MatchRewards": "src/shared/MatchRewards.lua",

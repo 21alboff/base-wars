@@ -1827,7 +1827,20 @@ if SCENARIO == "trials" or SCENARIO == "trialsview" then
 	end
 	check("в коридоре не больше 160 деталей (" .. nParts .. ")", nParts <= 160)
 	check("герой перенесён в зал силы, далеко за картой", root.Position.Z > 1000)
-	check("в руке палка, меч спрятан", body:FindFirstChild("TrialStick") ~= nil and body.HeroSword.Blade.Transparency == 1)
+	-- оружие героя (меч или посох мага): прозрачность всех его деталей, если она одна; иначе -1
+	local function weaponAlpha(b)
+		local w, a = b:FindFirstChild("HeroSword"), nil
+		for _, d in ipairs(w and w:GetDescendants() or {}) do
+			if d:IsA("BasePart") then
+				if a ~= nil and a ~= d.Transparency then
+					return -1
+				end
+				a = d.Transparency
+			end
+		end
+		return a
+	end
+	check("в руке палка, меч спрятан", body:FindFirstChild("TrialStick") ~= nil and weaponAlpha(body) == 1)
 	check("интерфейс получил состояние", last("State", function(d) return d.inside end) ~= nil)
 
 	if SCENARIO == "trialsview" then
@@ -1949,7 +1962,7 @@ if SCENARIO == "trials" or SCENARIO == "trialsview" then
 		-- Выход по кнопке: коридор убран, меч вернулся
 		Request:__fire(A, "leave")
 		check("выход: коридор убран", corridor() == nil and not Trials.isInside(A) and A:GetAttribute("InTrials") == nil)
-		check("выход: меч снова виден, палки нет", body:FindFirstChild("TrialStick") == nil and body.HeroSword.Blade.Transparency == 0)
+		check("выход: меч снова виден, палки нет", body:FindFirstChild("TrialStick") == nil and weaponAlpha(body) == 0)
 
 		-- Снова вход, и начался матч: Коридор закрывается сам, прогресс остался
 		body, hum, root = newBody()
