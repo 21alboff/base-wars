@@ -20,6 +20,7 @@ local Debris = game:GetService("Debris")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
+local SoundBank = require(Shared:WaitForChild("SoundBank"))
 local H = Config.Hero
 
 local remotes = ReplicatedStorage:WaitForChild("HeroRemotes")
@@ -944,7 +945,9 @@ HitEvent.OnClientEvent:Connect(function(data)
 	end
 	if label ~= "dodge" then
 		sparks(data.position, heavy)
-		playSound(data.position)
+		if not SoundBank.staffHit(data) then -- у посоха мага свой звук (скрипт Audio)
+			playSound(data.position)
+		end
 	end
 	local text = LABEL_TEXT[label] or tostring(data.amount or 0)
 	if label == "crit" then
