@@ -588,14 +588,49 @@ task.spawn(function()
 	end)
 end)
 
--- Сдача в казну: карман тает, пока зажата «В казну». Монеты звенят не чаще раза в 0,45 с
+-- Сдача в казну: карман тает, пока зажата «В казну» у своего сундука (атрибут Depositing = "near").
+-- Сданное копится и звенит пачкой раз в 0,45 с: мало — пара монет, много — горсть, громче с суммой
 local lastPocket = player:GetAttribute("Pocket") or 0
+local depositAcc = 0
+local depositFlush = false
 player:GetAttributeChangedSignal("Pocket"):Connect(function()
 	local now = player:GetAttribute("Pocket") or 0
-	if now < lastPocket and player:GetAttribute("Depositing") then
-		play("Deposit", nil, { steady = true, life = 3 })
+	if now < lastPocket and player:GetAttribute("Depositing") == "near" then
+		depositAcc += lastPocket - now
+		if not depositFlush then
+			depositFlush = true
+			task.delay(0.45, function()
+				depositFlush = false
+				local amount = depositAcc
+				depositAcc = 0
+				if amount > 0 then
+					local big = amount >= (Bank.DepositBigAt or 15)
+					play(big and "DepositBig" or "Deposit", nil, {
+						steady = true,
+						life = 3,
+						volume = math.clamp(0.8 + amount / 40, 0.8, 1.3),
+					})
+				end
+			end)
+		end
 	end
 	lastPocket = now
+end)
+
+-- Крышка сундука: открылась, когда начал сдавать у казны, закрылась, когда перестал.
+-- «В казну» не у своего сундука — короткий тихий отказ (подсказку пишет HeroCombat)
+local lastWhere = player:GetAttribute("Depositing")
+player:GetAttributeChangedSignal("Depositing"):Connect(function()
+	local where = player:GetAttribute("Depositing")
+	if where == "near" and lastWhere ~= "near" then
+		play("TreasuryOpen", nil, { steady = true, life = 3 })
+	elseif lastWhere == "near" and where ~= "near" then
+		play("TreasuryClose", nil, { steady = true, life = 3 })
+	end
+	if where == "away" and lastWhere ~= "away" then
+		play("DepositAway", nil, { steady = true, life = 2 })
+	end
+	lastWhere = where
 end)
 
 -- Зелье: флаконов стало меньше
@@ -610,15 +645,23 @@ end)
 
 -- Армия выросла на уровень (праздник рисует GameFX, звук — здесь)
 local armyMatch, armyLevel = nil, nil
+local treasuryReady = nil -- хватало ли в казне на следующий уровень в прошлом обновлении
 StateEvent.OnClientEvent:Connect(function(s)
 	if type(s) ~= "table" then
 		return
 	end
 	local level = type(s.army) == "table" and s.army.level or nil
+	local a = type(s.army) == "table" and s.army or nil
+	local ready = a and type(a.treasury) == "number" and type(a.nextPrice) == "number" and a.treasury >= a.nextPrice or false
 	if s.matchId ~= armyMatch or s.phase == "ended" then
-		armyMatch, armyLevel = s.matchId, level
+		armyMatch, armyLevel, treasuryReady = s.matchId, level, ready
 		return
 	end
+	-- казна набрала на новый уровень армии: звенит колокольчик, пока игрок ещё у сундука
+	if ready and treasuryReady == false then
+		play("TreasuryFull", nil, { steady = true, life = 3, important = true })
+	end
+	treasuryReady = ready
 	if type(level) == "number" then
 		if armyLevel and level > armyLevel then
 			play("ArmyUp", nil, { steady = true, life = 4, important = true })
