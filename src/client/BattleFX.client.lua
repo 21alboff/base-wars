@@ -11,6 +11,9 @@ local Debris = game:GetService("Debris")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
+local Geo = require(Shared:WaitForChild("MapGeo")).new(Config)
+local Map = Config.Map
+local BRIDGE_SIDE = 7 -- настил моста держит до 8 стадов от оси линии, берём с запасом
 local Animator = require(Shared:WaitForChild("UnitAnimator"))
 local Skeleton = require(Shared:WaitForChild("UnitSkeleton"))
 local remotes = ReplicatedStorage:WaitForChild("BattleRemotes")
@@ -749,6 +752,15 @@ local function updateUnits(dt, now)
 				-- бой рядом (свой удар или попадание за последние секунды): бойцы двигаются, а не стоят столбом
 				local fight = math.max(st.atkT or -99, st.hitT or -99)
 				a.combat = math.clamp(1 - (now - fight - 2) / 1.5, 0, 1)
+				-- на мосту настил только у оси линии: кружить и отскакивать вбок можно лишь до края настила,
+				-- иначе боец на экране повиснет над рекой (мосты линий идут вдоль X, вбок — это Z)
+				a.sideMax = nil
+				if a.combat > 0 then
+					local laneD, lane = Geo.laneDist(pos.X, pos.Z)
+					if laneD < Map.RoadWidth and math.abs(pos.X - Geo.riverX(Map.LaneOffset[lane])) < Map.RiverHalf + 16 then
+						a.sideMax = math.max(0, BRIDGE_SIDE - laneD)
+					end
+				end
 				a.drawHeld = st.drawHeld
 				applyPose(st, Animator.pose(a, st.pose))
 				st.posed = true
