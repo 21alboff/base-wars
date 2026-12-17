@@ -153,7 +153,7 @@ Config.Hero = {
 	hp = 120, -- здоровье на 1 уровне
 	swordDamage = 12, -- урон обычного удара на 1 уровне
 	reach = 7, -- насколько далеко достаёт меч
-	width = 6, -- ширина полосы удара
+	width = 7, -- ширина полосы удара (было 6: волки обходят героя)
 	light = {
 		time = 0.45, -- один удар серии
 		hitDelay = 0.12, -- от нажатия до попадания
@@ -296,8 +296,8 @@ Config.HeroUpgrades = {
 -- behavior: melee — укус или удар с замахом; charge — разбег по прямой (видна линия), после него оглушён;
 -- slam — удар о землю по кругу (виден красный круг), после него открыт и получает больше урона.
 Config.Creeps = {
-	Wolf = { name = "Волк", hp = 100, damage = 2, cooldown = 2.0, windup = 0.5, range = 5, speed = 18, weight = 0, scale = 1, behavior = "melee", knock = "weak" },
-	WolfLeader = { name = "Вожак", hp = 150, damage = 2, cooldown = 2.0, windup = 0.5, range = 5.5, speed = 18, weight = 0.2, scale = 1.3, behavior = "melee", knock = "weak", leader = true },
+	Wolf = { name = "Волк", hp = 80, damage = 2, cooldown = 2.0, windup = 0.5, range = 5, speed = 18, weight = 0, scale = 1, behavior = "melee", knock = "weak" },
+	WolfLeader = { name = "Вожак", hp = 130, damage = 2, cooldown = 2.0, windup = 0.5, range = 5.5, speed = 18, weight = 0.2, scale = 1.3, behavior = "melee", knock = "weak", leader = true },
 	-- Приёмы существ (решение ilias: бой с лагерем — тактика, а не только здоровье и урон).
 	-- Замахи не короче 0,9 с и с красной меткой на земле: читаются и при 6–9 кадрах в секунду.
 	-- avenge — кабан, у которого убили напарника, свирепеет: быстрее бегает, чаще и больнее бьёт. Бейте обоих ровно.
