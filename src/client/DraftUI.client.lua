@@ -403,7 +403,9 @@ local BOT_OFFER_AFTER = 30 -- через сколько секунд поиск�
 
 local function refreshLobby()
 	local queued = lobby.status == "queued"
-	local free = not inMatch and not queued
+	-- на своей базе или в Коридоре испытаний меню лобби не мешает: туда вернутся кнопкой «В лобби»
+	local away = player:GetAttribute("InHomeBase") ~= nil or player:GetAttribute("InTrials") ~= nil
+	local free = not inMatch and not queued and not away
 	local searching = queued and not inMatch and lobby.mode == "pvp" and (lobby.waitingPvp or 0) < 2
 	if not searching then
 		pvpSince = nil
@@ -447,6 +449,8 @@ LobbyEvent.OnClientEvent:Connect(function(info)
 	end
 end)
 refreshLobby()
+player:GetAttributeChangedSignal("InHomeBase"):Connect(refreshLobby)
+player:GetAttributeChangedSignal("InTrials"):Connect(refreshLobby)
 LobbyEvent:FireServer("hello") -- просим у сервера состояние лобби
 
 ------------------------------------------------------------------

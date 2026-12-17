@@ -1,0 +1,613 @@
+-- ModuleScript "HomeBase" -> ServerScriptService.Server
+-- Своя база игрока вне боя (этап В2). Тот же замок выбранной расы, что и в бою, только без врага:
+-- во дворе живут бойцы, которых игрок сам выбрал, тренируются у чучел и мишеней и уходят отдыхать в дома.
+--
+-- Где стоит: далеко к северу от карты (Shared.HomeBaseRules), у каждого игрока на сервере своё место.
+-- Замок строится, когда игрок входит, и убирается через минуту после того, как на базе никого не осталось.
+-- Что хранится: поле base профиля (ProfileSchema): race, residents, visitors. Сам замок не хранится.
+--
+-- Другие скрипты:
+--   HomeBase.enter(player)              — на свою базу (из лобби, из Коридора испытаний)
+--   HomeBase.leave(player)              — с базы на поляну лобби
+--   HomeBase.isInside(player)           — стоит ли игрок сейчас на какой-нибудь базе
+-- Игрок на базе помечен атрибутом InHomeBase = true (интерфейс лобби прячется, бой его не трогает).
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local Races = require(Shared:WaitForChild("Races"))
+local Rules = require(Shared:WaitForChild("HomeBaseRules"))
+local Server = script.Parent
+local Visuals = require(Server:WaitForChild("Visuals"))
+local Profiles = require(Server:WaitForChild("Profiles"))
+local Heroes = require(Server:WaitForChild("Heroes"))
+
+local HomeBase = {}
+
+local GROUND_Y = Config.Map.BaseHeight
+local EMPTY_KEEP = 60 -- сколько секунд пустая база ещё стоит: вернулся быстро — строить заново не нужно
+local REQUEST_GAP = 0.5 -- не чаще раза в полсекунды на игрока
+local REBUILD_GAP = 4 -- смена расы перестраивает замок: не чаще раза в 4 секунды
+
+------------------------------------------------------------------
+-- Связь с клиентом
+------------------------------------------------------------------
+local remotes = Instance.new("Folder")
+remotes.Name = "HomeBaseRemotes"
+-- клиент -> сервер: ("enter") | ("leave") | ("visit", userId) | ("setRace", race) | ("setResidents", { "Раса.Класс", ... })
+--                   | ("setVisitors", "friends" | "all" | "nobody") | ("hello")
+-- сервер -> клиент: состояние { inside, owner, ownerName, race, residents, visitors, open = { { userId, name } }, note }
+local RequestEvent = Instance.new("RemoteEvent")
+RequestEvent.Name = "Request"
+RequestEvent.Parent = remotes
+remotes.Parent = ReplicatedStorage
+
+local folder = Instance.new("Folder")
+folder.Name = "HomeBases"
+folder.Parent = workspace
+
+------------------------------------------------------------------
+-- Базы на этом сервере
+------------------------------------------------------------------
+-- bases[ownerUserId] = { slot, origin, model, residents (Folder), clearGround, race, emptySince, owner }
+local bases = {}
+local slotTaken = {} -- slot -> ownerUserId
+local where = {} -- player -> ownerUserId базы, на которой он стоит
+local lastRequest = {}
+local lastRebuild = {}
+local building = {} -- player -> true, пока строится его база (второй вход в это время не строит ещё одну)
+
+local function isRace(id)
+	return Races.isValid(id)
+end
+
+local function freeSlot()
+	local i = 1
+	while slotTaken[i] do
+		i += 1
+	end
+	return i
+end
+
+local function profileBase(player)
+	local data = Profiles.get(player)
+	return data and data.base, data
+end
+
+local function raceOf(player)
+	local base, data = profileBase(player)
+	return Rules.baseRace(base, (data and data.lastRace) or player:GetAttribute("Race"), isRace, Races.Default)
+end
+
+local function residentsOf(player, race)
+	local base = profileBase(player)
+	return Rules.residentsOf(base, race, isRace)
+end
+
+-- Жители: модели бойцов на их местах тренировки. Двигает их клиент (HomeResidents.client.lua).
+local function buildResidents(b, list)
+	if b.residents then
+		b.residents:Destroy()
+	end
+	local holder = Instance.new("Model")
+	holder.Name = "Residents"
+	local stations = Rules.stations(list)
+	for i, r in ipairs(list) do
+		local spot = stations[i]
+		local cf
+		if spot then
+			cf = CFrame.lookAt(Vector3.new(spot.x, 0, spot.z), Vector3.new(spot.tx, 0, spot.tz))
+		else
+			-- кому не хватило чучела, стоит у узла дорожек и сразу идёт гулять
+			local n = Rules.Nodes[(i % #Rules.Nodes) + 1]
+			cf = CFrame.new(n[1], 0, n[2])
+		end
+		local ok, root, model = pcall(Visuals.buildResident, r.race, r.class, 1, b.origin * cf, holder)
+		if ok and model then
+			model.Name = "Resident" .. i
+			model:SetAttribute("Resident", i)
+			model:SetAttribute("Cls", r.class)
+			if spot then
+				model:SetAttribute("Station", cf) -- в рамке замка
+				model:SetAttribute("Target", Vector3.new(spot.tx, 0, spot.tz))
+			end
+			pcall(function()
+				model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic -- приходит к игроку целиком
+			end)
+			-- бойцы стоят на якоре: двигает их только клиент, физика и сеть не нужны
+			for _, p in ipairs(model:GetDescendants()) do
+				if p:IsA("BasePart") then
+					p.CanCollide = false
+					p.CanTouch = false
+					p.CanQuery = false
+				end
+			end
+			if root then
+				root.Anchored = true
+			end
+		elseif not ok then
+			warn("Своя база: не удалось поставить жителя " .. r.race .. "." .. r.class .. ": " .. tostring(root))
+		end
+	end
+	holder.Parent = b.model
+	b.residents = holder
+end
+
+-- Арки базы: выход в лобби у главных ворот и вход в Коридор испытаний у левых ворот
+local function arch(parent, cf, title, color, promptText, attr)
+	local model = Instance.new("Model")
+	model.Name = attr
+	local function part(size, offset, col, material)
+		local p = Instance.new("Part")
+		p.Anchored = true
+		p.Size = size
+		p.CFrame = cf * offset
+		p.Color = col
+		p.Material = material
+		p.TopSurface = Enum.SurfaceType.Smooth
+		p.BottomSurface = Enum.SurfaceType.Smooth
+		p.Parent = model
+		return p
+	end
+	local stone = Color3.fromRGB(120, 116, 110)
+	part(Vector3.new(1.6, 10, 1.6), CFrame.new(-4.2, 5, 0), stone, Enum.Material.Cobblestone)
+	part(Vector3.new(1.6, 10, 1.6), CFrame.new(4.2, 5, 0), stone, Enum.Material.Cobblestone)
+	part(Vector3.new(10.4, 1.6, 2), CFrame.new(0, 10.6, 0), stone, Enum.Material.Cobblestone)
+	local veil = part(Vector3.new(6.8, 9.2, 0.3), CFrame.new(0, 4.8, 0), color, Enum.Material.Neon)
+	veil.Transparency = 0.55
+	veil.CanCollide = false
+	veil.CastShadow = false
+	local sign = Instance.new("BillboardGui")
+	sign.Size = UDim2.fromOffset(220, 34)
+	sign.StudsOffset = Vector3.new(0, 7.5, 0)
+	sign.MaxDistance = 90
+	sign.Parent = veil
+	local label = Instance.new("TextLabel")
+	label.BackgroundTransparency = 1
+	label.Size = UDim2.fromScale(1, 1)
+	label.Font = Enum.Font.GothamBold
+	label.TextScaled = true
+	label.TextColor3 = Color3.new(1, 1, 1)
+	label.TextStrokeTransparency = 0.3
+	label.Text = title
+	label.Parent = sign
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = "HomeBasePrompt"
+	prompt.ActionText = promptText
+	prompt.ObjectText = title
+	prompt.HoldDuration = 0
+	prompt.MaxActivationDistance = 10
+	prompt.RequiresLineOfSight = false
+	prompt:SetAttribute(attr, true)
+	prompt.Parent = veil
+	model.Parent = parent
+	return model, prompt, label
+end
+
+local function trialsModule()
+	local m = Server:FindFirstChild("Trials")
+	if not m then
+		return nil
+	end
+	local ok, t = pcall(require, m)
+	if ok and type(t) == "table" and type(t.enter) == "function" then
+		return t
+	end
+	return nil
+end
+
+local function destroyBase(ownerId)
+	local b = bases[ownerId]
+	if not b then
+		return
+	end
+	bases[ownerId] = nil
+	slotTaken[b.slot] = nil
+	if b.model then
+		b.model:Destroy()
+	end
+	if b.clearGround then
+		pcall(b.clearGround)
+	end
+end
+
+local function buildBase(owner)
+	local ownerId = owner.UserId
+	local slot = freeSlot()
+	slotTaken[slot] = ownerId
+	local race = raceOf(owner)
+	local cx, cz = Rules.slotCenter(slot)
+	local origin = CFrame.new(cx, GROUND_Y, cz)
+	local model = Instance.new("Model")
+	model.Name = "HomeBase_" .. ownerId
+	model:SetAttribute("Owner", ownerId)
+	model:SetAttribute("Origin", origin)
+	model:SetAttribute("Race", race)
+	-- emptySince: пока никто не вошёл, база считается пустой и уберётся сама, если вход не случился
+	local b = { slot = slot, origin = origin, model = model, race = race, owner = owner, emptySince = os.clock() }
+	bases[ownerId] = b
+	local ok, err = pcall(function()
+		b.clearGround = Visuals.buildHomeGround(origin, model)
+		Visuals.buildHomeCastle(race, origin, model)
+	end)
+	if not ok then
+		warn("Своя база: замок не построился: " .. tostring(err))
+	end
+	buildResidents(b, residentsOf(owner, race))
+	local _, exitPrompt = arch(model, origin * CFrame.new(0, 0, -58), "Выход в лобби", Color3.fromRGB(120, 180, 255),
+		"Вернуться в лобби", "HomeExit")
+	exitPrompt.Triggered:Connect(function(player)
+		HomeBase.leave(player)
+	end)
+	-- Коридор испытаний: у левых ворот, лицом во двор
+	local trialsCf = origin * CFrame.new(-50, 0, -29) * CFrame.Angles(0, math.rad(-120), 0)
+	local _, trialsPrompt, trialsLabel = arch(model, trialsCf, "Коридор испытаний", Color3.fromRGB(255, 190, 90),
+		"Войти", "HomeTrials")
+	trialsPrompt.Triggered:Connect(function(player)
+		local trials = trialsModule()
+		if not trials then
+			Heroes.notify(player, "Коридор испытаний ещё строится. Скоро здесь откроется вход.")
+			return
+		end
+		player:SetAttribute("HomeBaseReturn", true) -- Коридор может вернуть игрока сюда через HomeBase.enter
+		local okEnter, e = pcall(trials.enter, player)
+		if not okEnter then
+			warn("Своя база: вход в Коридор не удался: " .. tostring(e))
+		end
+	end)
+	if not trialsModule() then
+		trialsLabel.Text = "Коридор испытаний (скоро)"
+	end
+	model.Parent = folder
+	return b
+end
+
+------------------------------------------------------------------
+-- Состояние для клиента
+------------------------------------------------------------------
+local function openBases()
+	local out = {}
+	for ownerId, b in pairs(bases) do
+		if b.owner.Parent == Players then
+			table.insert(out, { userId = ownerId, name = b.owner.DisplayName })
+		end
+	end
+	return out
+end
+
+local function sendState(player, note)
+	local base = profileBase(player)
+	local ownerId = where[player]
+	local b = ownerId and bases[ownerId]
+	local race = (b and b.race) or raceOf(player)
+	local own = {}
+	for _, r in ipairs(residentsOf(player, raceOf(player))) do
+		table.insert(own, Rules.residentId(r.race, r.class))
+	end
+	RequestEvent:FireClient(player, {
+		inside = b ~= nil,
+		owner = ownerId,
+		ownerName = b and b.owner.DisplayName or nil,
+		race = race,
+		myRace = raceOf(player),
+		residents = own,
+		maxResidents = Rules.MAX_RESIDENTS,
+		visitors = base and base.visitors or "friends",
+		open = openBases(),
+		saving = Profiles.status(player),
+		note = note,
+	})
+end
+
+local function broadcast()
+	for _, p in ipairs(Players:GetPlayers()) do
+		sendState(p)
+	end
+end
+
+------------------------------------------------------------------
+-- Вход и выход
+------------------------------------------------------------------
+local function spawnFrame(b)
+	-- перед Цитаделью, лицом к ней: за спиной арка выхода в лобби
+	local p = b.origin * CFrame.new(0, 3.5, -44)
+	return CFrame.lookAt(p.Position, (b.origin * CFrame.new(0, 3.5, 0)).Position)
+end
+
+local function canLeaveLobby(player)
+	if player:GetAttribute("MatchSide") then
+		return false, "Во время матча на базу не попасть. Сначала доиграйте или выйдите из матча."
+	end
+	if not Visuals.worldBuilt then
+		return false, "Мир ещё строится, попробуйте через несколько секунд."
+	end
+	if not player.Character or not player.Character.PrimaryPart then
+		return false, nil
+	end
+	return true
+end
+
+local function putInside(player, b)
+	where[player] = b.owner.UserId
+	b.emptySince = nil
+	player:SetAttribute("InHomeBase", true)
+	player:SetAttribute("HomeBaseReturn", nil)
+	task.spawn(Heroes.teleport, player, spawnFrame(b))
+end
+
+function HomeBase.enter(player)
+	local ok, why = canLeaveLobby(player)
+	if not ok then
+		if why then
+			sendState(player, why)
+		end
+		return false
+	end
+	if building[player] then
+		return false
+	end
+	local b = bases[player.UserId]
+	if not b then
+		-- замок строится за один кадр и на слабом компьютере подвисает: сначала предупреждаем
+		building[player] = true
+		sendState(player, "Строим вашу базу...")
+		task.wait(0.1)
+		local okBuild, result = pcall(buildBase, player)
+		building[player] = nil
+		if not okBuild then
+			warn("Своя база: " .. tostring(result))
+			destroyBase(player.UserId)
+			sendState(player, "Базу построить не удалось, попробуйте ещё раз.")
+			return false
+		end
+		b = result
+		if player.Parent ~= Players or player:GetAttribute("MatchSide") then
+			return false -- пока строили, игрок ушёл или его забрал матч: база уберётся сама через минуту
+		end
+	end
+	putInside(player, b)
+	broadcast()
+	return true
+end
+
+local function visit(player, ownerId)
+	if type(ownerId) ~= "number" or ownerId == player.UserId then
+		return HomeBase.enter(player)
+	end
+	local b = bases[ownerId]
+	if not b or b.owner.Parent ~= Players then
+		sendState(player, "Этой базы уже нет: хозяин ушёл.")
+		return false
+	end
+	local ok, why = canLeaveLobby(player)
+	if not ok then
+		if why then
+			sendState(player, why)
+		end
+		return false
+	end
+	local data = Profiles.get(b.owner)
+	local rule = data and data.base and data.base.visitors or "friends"
+	local allowed = rule == "all"
+	if rule == "friends" then
+		local okF, friends = pcall(function()
+			return player:IsFriendsWith(ownerId)
+		end)
+		allowed = okF and friends == true
+	end
+	if not allowed then
+		sendState(player, rule == "nobody" and "Хозяин закрыл базу для гостей." or "В гости пускают только друзей хозяина.")
+		return false
+	end
+	putInside(player, b)
+	Heroes.notify(b.owner, player.DisplayName .. " зашёл к вам в гости")
+	broadcast()
+	return true
+end
+
+-- Ушёл с базы (сам, переродился, его забрал матч). teleport = false: никуда не переносим.
+local function markOut(player)
+	local ownerId = where[player]
+	where[player] = nil
+	player:SetAttribute("InHomeBase", nil)
+	local b = ownerId and bases[ownerId]
+	if b then
+		local anyone = false
+		for _, id in pairs(where) do
+			if id == ownerId then
+				anyone = true
+			end
+		end
+		if not anyone then
+			b.emptySince = os.clock()
+		end
+	end
+end
+
+function HomeBase.leave(player)
+	if not where[player] then
+		return
+	end
+	markOut(player)
+	local lobbySpawn = workspace:FindFirstChild("LobbySpawn")
+	if lobbySpawn then
+		task.spawn(Heroes.teleport, player, lobbySpawn.CFrame + Vector3.new(0, 4, 0))
+	end
+	broadcast()
+end
+
+function HomeBase.isInside(player)
+	return where[player] ~= nil
+end
+
+------------------------------------------------------------------
+-- Настройки базы
+------------------------------------------------------------------
+local function setRace(player, race)
+	if not isRace(race) then
+		return
+	end
+	local now = os.clock()
+	if now - (lastRebuild[player] or -99) < REBUILD_GAP then
+		sendState(player, "Замок ещё перестраивается, подождите пару секунд.")
+		return
+	end
+	lastRebuild[player] = now
+	local oldRace = raceOf(player)
+	Profiles.update(player, function(data)
+		data.base.race = race
+		-- жители прошлой расы переезжают вместе с замком: те же классы, новая раса
+		local moved = {}
+		for _, id in ipairs(Rules.cleanResidents(data.base.residents, isRace)) do
+			local r, c = Rules.parseResident(id)
+			table.insert(moved, Rules.residentId(r == oldRace and race or r, c))
+		end
+		data.base.residents = moved
+	end)
+	local b = bases[player.UserId]
+	if b and b.race ~= race then
+		-- перестраиваем замок на том же месте: гости и хозяин остаются на месте, пол под ними не пропадает
+		local visitors = {}
+		for p, id in pairs(where) do
+			if id == player.UserId then
+				table.insert(visitors, p)
+			end
+		end
+		destroyBase(player.UserId)
+		local nb = buildBase(player)
+		for _, p in ipairs(visitors) do
+			putInside(p, nb)
+		end
+	end
+	broadcast()
+end
+
+local function setResidents(player, list)
+	local clean = Rules.cleanResidents(list, isRace)
+	Profiles.update(player, function(data)
+		data.base.residents = clean
+	end)
+	local b = bases[player.UserId]
+	if b then
+		buildResidents(b, residentsOf(player, b.race))
+	end
+	sendState(player)
+end
+
+local VISITOR_RULES = { friends = true, all = true, nobody = true }
+
+local function setVisitors(player, rule)
+	if not VISITOR_RULES[rule] then
+		return
+	end
+	Profiles.update(player, function(data)
+		data.base.visitors = rule
+	end)
+	-- закрыл базу: чужие гости уходят в лобби
+	if rule ~= "all" then
+		for p, id in pairs(where) do
+			if id == player.UserId and p ~= player then
+				local stay = false
+				if rule == "friends" then
+					local ok, f = pcall(function()
+						return p:IsFriendsWith(player.UserId)
+					end)
+					stay = ok and f == true
+				end
+				if not stay then
+					HomeBase.leave(p)
+				end
+			end
+		end
+	end
+	sendState(player)
+end
+
+RequestEvent.OnServerEvent:Connect(function(player, action, arg)
+	if type(action) ~= "string" then
+		return
+	end
+	local now = os.clock()
+	if action ~= "hello" and now - (lastRequest[player] or -99) < REQUEST_GAP then
+		return
+	end
+	lastRequest[player] = now
+	if action == "hello" then
+		sendState(player)
+	elseif action == "enter" then
+		HomeBase.enter(player)
+	elseif action == "leave" then
+		HomeBase.leave(player)
+	elseif action == "visit" then
+		visit(player, arg)
+	elseif action == "setRace" then
+		setRace(player, arg)
+	elseif action == "setResidents" then
+		setResidents(player, arg)
+	elseif action == "setVisitors" then
+		setVisitors(player, arg)
+	end
+end)
+
+------------------------------------------------------------------
+-- Присмотр: кто ушёл с базы сам, какие базы пора убрать
+------------------------------------------------------------------
+task.spawn(function()
+	while true do
+		task.wait(1)
+		local changed = false
+		for player, ownerId in pairs(where) do
+			local b = bases[ownerId]
+			local root = player.Character and player.Character.PrimaryPart
+			local gone = player.Parent ~= Players or not b
+			if not gone and player:GetAttribute("MatchSide") then
+				gone = true -- игрока забрал матч из очереди: его уже перенесли на крышу
+			end
+			if not gone and root and not player:GetAttribute("Teleporting") then
+				local d = root.Position - b.origin.Position
+				gone = Vector3.new(d.X, 0, d.Z).Magnitude > Rules.LEAVE_DISTANCE or d.Y < -40
+			end
+			if gone then
+				markOut(player)
+				changed = true
+			end
+		end
+		local now = os.clock()
+		for ownerId, b in pairs(bases) do
+			if b.owner.Parent ~= Players or (b.emptySince and now - b.emptySince > EMPTY_KEEP) then
+				destroyBase(ownerId)
+				changed = true
+			end
+		end
+		if changed then
+			broadcast()
+		end
+	end
+end)
+
+Players.PlayerRemoving:Connect(function(player)
+	where[player] = nil
+	lastRequest[player] = nil
+	lastRebuild[player] = nil
+	building[player] = nil
+	local b = bases[player.UserId]
+	if b then
+		-- гости уходящего хозяина возвращаются в лобби до того, как замок исчезнет
+		for p, id in pairs(where) do
+			if id == player.UserId then
+				HomeBase.leave(p)
+			end
+		end
+		destroyBase(player.UserId)
+	end
+	broadcast()
+end)
+
+-- Профиль загрузился позже, чем клиент спросил состояние: шлём ещё раз
+Profiles.onLoaded(function(player)
+	sendState(player)
+end)
+
+return HomeBase

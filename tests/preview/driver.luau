@@ -1365,4 +1365,36 @@ if SCENARIO == "props" then
 	end
 end
 
+-- Своя база игрока (HomeBase): замок расы далеко за краем карты, жители на своих местах.
+-- render.py homebase@Temple — за расу; без расы — Королевство.
+if SCENARIO == "homebase" then
+	local Rules = require("HomeBaseRules")
+	local race = RACE1 or "Kingdom"
+	local cx, cz = Rules.slotCenter(1)
+	local origin = CFrame.new(cx, Config.Map.BaseHeight, cz)
+	local model = Instance.new("Model")
+	model.Name = "HomeBase"
+	Visuals.buildHomeCastle(race, origin, model)
+	Visuals.buildHomeGround(origin, model)
+	local residents = Rules.defaultResidents(race)
+	for _, extra in ipairs({ "Spear", "Cavalry", "Archer", "Archer", "Siege", "Siege" }) do
+		table.insert(residents, { race = race, class = extra }) -- все двенадцать мест
+	end
+	for i, spot in ipairs(Rules.stations(residents)) do
+		local r = residents[i]
+		local cf = CFrame.lookAt(Vector3.new(spot.x, 0, spot.z), Vector3.new(spot.tx, 0, spot.tz))
+		Visuals.buildResident(r.race, r.class, 1, origin * cf, model)
+	end
+	-- метки узлов дорожек: красные столбики
+	for _, n in ipairs(Rules.Nodes) do
+		local p = Instance.new("Part")
+		p.Size = Vector3.new(1.5, 14, 1.5)
+		p.CFrame = origin * CFrame.new(n[1], 7, n[2])
+		p.Color = Color3.fromRGB(255, 0, 0)
+		p.Parent = model
+	end
+	model.Parent = workspace
+	print(string.format("-- деталей в базе: %d", #model:GetDescendants()))
+end
+
 __DUMP()
