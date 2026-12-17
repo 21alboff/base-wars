@@ -1943,6 +1943,31 @@ if SCENARIO == "ui" then
 	local zoneGui = Instance.new("ScreenGui")
 	zoneGui.Parent = Instance.new("Folder")
 	local UiFitRules = require("UiFit")
+	-- Пустое тёмное окно: видимая плотная рамка от 80×30 без единой надписи внутри (мини-карта и график не в счёт)
+	local function emptyPanels(when)
+		for _, g in ipairs(pg:GetChildren()) do
+			if g.ClassName == "ScreenGui" and g.Enabled ~= false and g.Name ~= "BattleMap" and g.Name ~= "BattleMapBig" then
+				for _, d in ipairs(g:GetDescendants()) do
+					if (d.ClassName == "Frame" or d.ClassName == "TextLabel" or d.ClassName == "TextButton") and shown(d)
+						and (d.BackgroundTransparency or 0) < 0.5 then
+						local _, _, w, h = rect(d)
+						if w >= 80 and h >= 30 then
+							local text = (d.ClassName ~= "Frame" and d.Text ~= "") and d.Text or nil
+							for _, c in ipairs(d:GetDescendants()) do
+								if not text and (c.ClassName == "TextLabel" or c.ClassName == "TextButton") and shown(c) and c.Text ~= "" then
+									text = c.Text
+								end
+							end
+							if not text then
+								bad(string.format("%s: пустое тёмное окно %s.%s %d×%d", when, g.Name, d.Name, w, h))
+							end
+						end
+					end
+				end
+			end
+		end
+	end
+
 	-- кнопки боя на текущем размере экрана (UiFit.touchLayout: телефон или планшет)
 	local casButtons = {}
 	local function buildCas()
@@ -1991,7 +2016,8 @@ if SCENARIO == "ui" then
 
 	-- последний размер снова телефон: раскладка должна перестроиться, если телефон включили уже в игре
 	-- (эмуляция в Studio): после компьютера всё встаёт по-телефонному без перезапуска
-	local sizes = { { 640, 300, true }, { 640, 264, true }, { 800, 300, true }, { 740, 330, true }, { 640, 324, true },
+	-- 544×280 — телефон 640×360 в эмуляции Studio после полосы Roblox и вырезов экрана по бокам
+	local sizes = { { 640, 300, true }, { 640, 264, true }, { 544, 280, true }, { 800, 300, true }, { 740, 330, true }, { 640, 324, true },
 		{ 1180, 820, true }, { 1024, 700, false }, { 1280, 660, false }, { 640, 324, true } }
 	for _, sz in ipairs(sizes) do
 		setScreen(sz[1], sz[2], sz[3])
@@ -2100,17 +2126,7 @@ if SCENARIO == "ui" then
 			local buff = find("SkillsUI", "PassiveBuff")
 			buff.Visible = true -- умение E в тесте может быть ещё закрыто: проверяем место значка
 			local minimap = mapParts[1][1]
-			-- окно обучения на телефоне (TutorialUI layoutCard): по центру между мини-картой и умениями, с y 90 (под панелью армии),
-			-- ширина clamp(W−460, 180, 300); высота у него по тексту (до 75 знаков) — берём с запасом 100
-			local tutorialCard = Instance.new("Frame")
-			tutorialCard.AnchorPoint = Vector2.new(0.5, 0)
-			tutorialCard.Position = UDim2.new(0.5, -10, 0, 90)
-			tutorialCard.Size = UDim2.fromOffset(math.clamp(sz[1] - 460, 180, 300), 100)
-			tutorialCard.Parent = zoneGui
 			local hud2 = { { buff, "значок пассивного" }, mapParts[1] }
-			if compact then
-				table.insert(hud2, { tutorialCard, "окно обучения" })
-			end
 			for _, p in ipairs(hud) do
 				if p[2] ~= "«Встать»" and p[2] ~= "надпись пушки" then
 					table.insert(hud2, p)
@@ -2120,11 +2136,23 @@ if SCENARIO == "ui" then
 			inside(minimap, "мини-карта")
 			apart(hud2)
 			local bx, by = rect(buff)
-			local mx, my, mw = rect(minimap)
-			local _, _, _, bh = rect(buff)
-			local _, _, _, mh = rect(minimap)
-			if bx < mx + mw or bx - (mx + mw) > 8 or by < my or by + bh > my + mh then
+			local mx, my, mw, mh = rect(minimap)
+			if touch and not compact and (bx < mx + mw or bx - (mx + mw) > 8 or by > my + mh) then
 				bad("значок пассивного не у мини-карты")
+			end
+			-- телефон: всё, на что смотрят, выше зоны джойстика (левые 40% ширины ниже трети высоты);
+			-- значок пассивного на телефоне в верхней полосе у столбика умений, а не у мини-карты
+			if compact then
+				local zx, zy = sz[1] * 0.4, sz[2] / 3
+				for _, p in ipairs({ mapParts[1], { buff, "значок пассивного" }, { find("BattleMap", "PowerStrip"), "полоса силы армий" },
+					{ find("BattleUI", "ArmyPanel"), "панель армии" } }) do
+					local x, y, w, h = rect(p[1])
+					local ox = math.max(0, math.min(x + w, zx) - x)
+					local oy = math.max(0, y + h - math.max(y, zy))
+					if ox * oy > 0.25 * w * h then -- краешек у границы зоны не мешает
+						bad(p[2] .. " в зоне джойстика")
+					end
+				end
 			end
 			buff:FindFirstChild("PassiveTip").Visible = true
 			inside(buff:FindFirstChild("PassiveTip"), "подсказка пассивного")
@@ -2146,7 +2174,6 @@ if SCENARIO == "ui" then
 				finger(leave, "«Выйти из матча»", 34)
 				tap.Activated:__fire()
 			end
-			tutorialCard:Destroy()
 			localPlayer:SetAttribute("Gunner", 2)
 			buff.Visible = false
 		else
@@ -2161,6 +2188,58 @@ if SCENARIO == "ui" then
 			apart(hud)
 			localPlayer:SetAttribute("Gunner", 2)
 		end
+		-- Учебный матч на сенсорном экране: карточка обучения и пустые тёмные окна в первые кадры
+		if touch then
+			lobbyState()
+			localPlayer:SetAttribute("TutorialDone", false)
+			localPlayer:SetAttribute("MatchSide", 1)
+			State:__fire({ phase = "battle", vsBot = true, turn = 1, maxTurns = 7, side = 1, timeLeft = 30, wave = 1, waves = 4,
+				myHp = 1000, myMaxHp = 1000, enemyHp = 1000, enemyMaxHp = 1000, message = "",
+				myTowers = { 1, 1, 1 }, enemyTowers = { 1, 1, 1 }, army = { level = 1, power = 1, treasury = 0, nextPrice = 120 } })
+			local rs = game:GetService("RunService")
+			for frameN = 1, 6 do
+				emptyPanels("учебный матч, кадр " .. frameN)
+				rs.RenderStepped:__fire(1 / 30)
+				rs.Heartbeat:__fire(1 / 30)
+			end
+			local card = find("TutorialUI", "TutorialCard")
+			if not shown(card) then
+				bad("карточка обучения не появилась в учебном матче")
+			else
+				-- высота у карточки по тексту (AutomaticSize): считаем строки по ширине и размеру шрифта
+				local x, y, w = rect(card)
+				local h = 12
+				for _, d in ipairs(card:GetDescendants()) do
+					if d.ClassName == "TextLabel" and shown(d) and d.Text ~= "" and (d.Size.Y.Scale == 0 and d.Size.Y.Offset == 0) then
+						local perLine = math.max(1, math.floor((w - 20) / (d.TextSize * 0.55)))
+						h += math.ceil(utf8.len(d.Text) / perLine) * (d.TextSize + 3)
+					end
+				end
+				h += 36
+				local est = Instance.new("Frame")
+				est.Position, est.Size = UDim2.fromOffset(x, y), UDim2.fromOffset(w, h)
+				est.Parent = zoneGui
+				inside(est, "окно обучения")
+				if y + h > sz[2] / 2 then
+					bad(string.format("окно обучения спускается к середине экрана, где герой (низ %d)", y + h))
+				end
+				-- окно обучения может лечь на сведения (карта, армия, сила, плашка хода), но не на кнопки
+				local controls = { { est, "окно обучения" }, { find("SkillsUI", "Slot_Q"), "умение Q" }, { find("SkillsUI", "Slot_W"), "умение W" } }
+				for _, b in ipairs(casButtons) do
+					table.insert(controls, b)
+				end
+				apart(controls)
+				print(string.format("-- %d×%d: окно обучения %d,%d %d×%d", sz[1], sz[2], x, y, w, h))
+				est:Destroy()
+			end
+			localPlayer:SetAttribute("TutorialDone", true)
+			lobbyState()
+			for _ = 1, 2 do
+				rs.RenderStepped:__fire(1 / 30)
+			end
+			matchState()
+		end
+
 		-- выбор умения A/B
 		local pick = find("SkillsModal", "Pick")
 		pick.Visible = true

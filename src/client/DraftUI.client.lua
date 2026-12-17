@@ -454,12 +454,29 @@ end)
 -- «Выйти из матча»: на компьютере над мини-картой и графиком (правый нижний угол, BattleMap), на планшете
 -- справа сверху, на телефоне — внутри раскрытой плашки хода (касание по плашке), чтобы не задеть случайно:
 -- внизу справа на телефоне прыжок и кнопки боя
+-- «Графика» на телефоне тоже здесь (LiteMode прячет свою кнопку на маленьком экране)
+local LiteMode = require(script.Parent:WaitForChild("LiteMode"))
+local graphicsButton = button(header, "", UDim2.fromOffset(150, 34), UDim2.new(0, 8, 1, -6), Color3.fromRGB(60, 60, 75), function()
+	LiteMode.set(not LiteMode.isOn())
+end)
+graphicsButton.Name = "Graphics"
+graphicsButton.AnchorPoint = Vector2.new(0, 1)
+graphicsButton.TextSize = 13
+graphicsButton.ZIndex = 6
+graphicsButton.Visible = false
+local function refreshGraphics()
+	graphicsButton.Text = LiteMode.isOn() and "Графика: лёгкая" or "Графика: полная"
+end
+refreshGraphics()
+LiteMode.Changed:Connect(refreshGraphics)
+
 local function placeLeave()
+	graphicsButton.Visible = compact and inMatch and headerOpen
 	if compact then
 		leaveButton.Parent = header
 		leaveButton.AnchorPoint = Vector2.new(1, 1)
 		leaveButton.Position = UDim2.new(1, -8, 1, -6)
-		leaveButton.Size = UDim2.fromOffset(190, 34)
+		leaveButton.Size = UDim2.fromOffset(170, 34)
 		leaveButton.ZIndex = 6 -- над касанием плашки
 		leaveButton.Visible = inMatch and headerOpen
 		return
@@ -494,13 +511,15 @@ layoutHeader = function()
 	end
 	local a = UiFit.area(gui)
 	header.Visible = inMatch
-	local left = 8 + 300 * 0.8 + 8 -- справа от панели армии
-	-- свёрнутая плашка — одна строка хода (справа под ней умения), касание раскрывает башни и сообщение
+	-- свёрнутая плашка — одна строка хода справа вверху (UiFit.phoneTop), касание раскрывает её шире,
+	-- поверх панели армии: башни, сообщение и внизу «Графика» и «Выйти из матча»
+	local top = UiFit.phoneTop(gui)
 	local open = headerOpen
+	local left = open and top.army.x or top.header.x
 	header.AnchorPoint = Vector2.zero
-	-- раскрытая плашка: башни, сообщение и внизу «Выйти из матча»
-	header.Size = UDim2.fromOffset(math.min(620, a.X - left - 8), open and 144 or 28)
-	header.Position = UDim2.fromOffset(left, 4)
+	header.Size = UDim2.fromOffset(math.min(620, a.X - left - 8), open and 144 or top.header.h)
+	header.Position = UDim2.fromOffset(left, top.header.y)
+	headerText.TextScaled = not open -- узкая строка: текст ужимается, а не обрезается
 	headerText.Size, headerText.Position = UDim2.new(1, -16, 0, 22), UDim2.new(0, 8, 0, 3)
 	towersText.Size, towersText.Position = UDim2.new(1, -16, 0, 18), UDim2.new(0, 8, 0, 26)
 	towersText.Visible = open
@@ -569,8 +588,9 @@ local function layoutAll()
 	layoutHeader()
 	-- армия: на телефоне меньше и без длинной подсказки (подсказки ведёт обучение)
 	if compact then
-		UiFit.scaleTo(armyPanel, 0.8)
-		armyPanel.Position = UDim2.fromOffset(8, 8)
+		local top = UiFit.phoneTop(gui)
+		UiFit.scaleTo(armyPanel, top.army.scale)
+		armyPanel.Position = UDim2.fromOffset(top.army.x, top.army.y)
 		armyPanel.Size = UDim2.fromOffset(300, 96)
 		hintText.Visible = false
 	else

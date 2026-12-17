@@ -57,9 +57,9 @@ function UiFit.skillColumn(gui)
 	local t = UiFit.touchLayout(gui)
 	local attack = t.HeroAttack
 	local gap = UiFit.SKILL_GAP
-	-- на низком экране иконки мельче (не меньше 48), чтобы Q не заходила под полосу силы армий (до y 66)
+	-- на низком экране иконки мельче (не меньше 48), чтобы Q не заходила под плашку хода (до y 32)
 	local h = areaOf(gui).Y
-	local side = math.clamp(math.floor((h + attack.y + attack.size / 2 - gap - 72) / 1.5), 48, t.skill)
+	local side = math.clamp(math.floor((h + attack.y + attack.size / 2 - gap - 38) / 1.5), 48, t.skill)
 	-- низ W так, чтобы середина W была на середине «Удара»
 	return {
 		right = attack.x - gap,
@@ -86,6 +86,33 @@ function UiFit.lobbyRow(gui)
 		home = rect(m, homeW),
 		class = rect(math.floor(left + (right - left - classW) / 2), classW),
 		tutorial = rect(a.X - m - tutorialW, tutorialW),
+	}
+end
+
+-- Верхняя полоса телефона: всё, на что смотрят, — выше зоны джойстика (Roblox ловит палец джойстика
+-- в левых 40% ширины ниже трети высоты), справа внизу кнопки боя. Слева направо: мини-карта, панель армии,
+-- под ней полоса силы армий и значок пассивного у столбика умений, однострочная плашка хода справа.
+-- Окно обучения ложится поверх левой части полосы (мини-карта, армия, сила) — только сведения, не кнопки.
+-- Координаты в ScreenGui с отступом под полосу Roblox (IgnoreGuiInset = false).
+UiFit.PHONE_MAP_W = 150
+function UiFit.phoneTop(gui)
+	local a = areaOf(gui)
+	local mapW = UiFit.PHONE_MAP_W
+	local mapH = math.floor(mapW / 1.91 + 0.5) -- пропорции карты как в BattleMap (ASPECT)
+	local armyX, armyScale = 8 + mapW + 6, 0.7
+	local armyW, armyH = 300 * armyScale, 96 * armyScale
+	local headerX = armyX + armyW + 8
+	local row2 = 6 + armyH + 2 -- вторая строка: сразу под панелью армии
+	local skillLeft = a.X + UiFit.skillColumn(gui).right - UiFit.skillColumn(gui).side
+	local buffX = skillLeft - 8 - 24 -- значок пассивного правее, у столбика умений: левее начинается зона джойстика
+	return {
+		minimap = { x = 8, y = 6, w = mapW, h = mapH },
+		army = { x = armyX, y = 6, scale = armyScale, w = armyW, h = armyH },
+		buff = { x = buffX, y = row2, size = 24 },
+		strip = { x = armyX, y = row2, w = math.max(60, buffX - 6 - armyX), h = 22 },
+		header = { x = headerX, y = 4, w = math.max(120, a.X - headerX - 8), h = 28 },
+		-- окно обучения: левее столбика умений и плашки хода
+		card = { x = 8, y = 4, w = math.clamp(math.min(skillLeft, headerX) - 8 - 8, 180, 380) },
 	}
 end
 

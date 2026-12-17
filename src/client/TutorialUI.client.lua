@@ -193,18 +193,26 @@ local cardPadding = card:FindFirstChildOfClass("UIPadding")
 
 -- Телефон: свободная середина между значком пассивного (до x 220) и столбиком умений (от W−240):
 -- ширина min(300, W−460), но не уже 180, по центру промежутка (раскладка ветки «телефон», UiFit)
-local function touchWidth()
-	local w = gui.AbsoluteSize.X
-	return math.clamp(w - 460, 180, 300)
+-- Телефон: карточка ложится на левую часть верхней полосы (мини-карта, панель армии, сила армий —
+-- только сведения), левее столбика умений и выше зоны джойстика (UiFit.phoneTop). Этот экран без отступа
+-- под полосу Roblox (IgnoreGuiInset), поэтому к координатам раскладки прибавляем её высоту.
+local UiFitCard = require(script.Parent:WaitForChild("UiFit"))
+local function phoneCard()
+	local c = UiFitCard.phoneTop(gui).card
+	local inset = GuiService:GetGuiInset()
+	return c.x + inset.X, c.y + inset.Y, c.w
 end
--- верх карточки на телефоне: под панелью армии (до y 85) и полосой силы армий (до y 66)
-local PHONE_TOP = 90
+local function touchWidth()
+	local _, _, w = phoneCard()
+	return w
+end
 local function layoutCard(s)
 	local hasButton = s ~= nil and s.button ~= nil
 	if touch then
-		card.AnchorPoint = Vector2.new(0.5, 0)
-		card.Position = UDim2.new(0.5, -10, 0, PHONE_TOP)
-		card.Size = UDim2.fromOffset(touchWidth(), 0)
+		local x, y, w = phoneCard()
+		card.AnchorPoint = Vector2.new(0, 0)
+		card.Position = UDim2.fromOffset(x, y)
+		card.Size = UDim2.fromOffset(w, 0)
 		cardPadding.PaddingTop = UDim.new(0, 5)
 		cardPadding.PaddingBottom = UDim.new(0, 7)
 		topRow.Size = UDim2.new(1, 0, 0, 30)
@@ -995,9 +1003,12 @@ RunService.RenderStepped:Connect(function()
 	pocketBanner.TextSize = touch and 13 or 15
 	if touch then
 		-- телефон: полоса в той же свободной середине, под карточкой обучения
-		local below = card.Visible and (PHONE_TOP + card.AbsoluteSize.Y + 6) or PHONE_TOP
-		pocketBanner.Position = UDim2.new(0.5, -10, 0, below)
+		local x, y = phoneCard()
+		local below = card.Visible and (y + card.AbsoluteSize.Y + 6) or y
+		pocketBanner.AnchorPoint = Vector2.zero
+		pocketBanner.Position = UDim2.fromOffset(x, below)
 	else
+		pocketBanner.AnchorPoint = Vector2.new(0.5, 0)
 		pocketBanner.Position = UDim2.new(0.5, 0, 0, 120)
 		-- карточка обучения слева уходит ниже полосы, чтобы они не наложились
 		card.Position = UDim2.new(0, 10, 0, nudge and 162 or 120)

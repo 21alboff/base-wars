@@ -357,6 +357,7 @@ function Inst:FindFirstChild(n)
 end
 Inst.WaitForChild = Inst.FindFirstChild
 function Inst:GetChildren() return table.clone(rawget(self, "__children")) end
+function Inst:GetGuiInset() return Vector2.zero, Vector2.zero end -- GuiService: превью рисует без полосы Roblox
 function Inst:ClearAllChildren()
 	for _, c in ipairs(table.clone(rawget(self, "__children"))) do
 		c:Destroy()
@@ -508,6 +509,7 @@ function Instance.new(className, parent)
 		props.Position = UDim2.new()
 		props.AnchorPoint = Vector2.zero
 		props.Visible = true
+		props.AbsoluteSize = Vector2.zero -- превью не считает раскладку: размер на экране 0
 		if className == "ScrollingFrame" then
 			props.CanvasSize = UDim2.new()
 		end

@@ -542,21 +542,21 @@ local function layout()
 	miniClick.Visible = layoutMode == "desktop"
 	deskGraphFrame.Visible = layoutMode == "desktop"
 	if layoutMode == "phone" then
-		-- справа от панели армии, под однострочной плашкой хода (DraftUI: left = 8 + 300*0.8 + 8)
-		local left = 8 + 300 * 0.8 + 8
+		-- верхняя полоса телефона (UiFit.phoneTop): карта в левом верхнем углу, выше зоны джойстика;
+		-- полоса силы под панелью армии, правее значка пассивного, до столбика умений
+		local top = UiFit.phoneTop(gui)
 		strip.button.AnchorPoint = Vector2.zero
-		strip.button.Position = UDim2.fromOffset(left, 36)
-		-- правый край левее x = W-170: там на сенсорном экране кнопки «Зелье» и «В казну» над «Ударом»
-		strip.button.Size = UDim2.fromOffset(math.clamp(a.X - left - 170, 180, 620), 30)
+		strip.button.Position = UDim2.fromOffset(top.strip.x, top.strip.y)
+		strip.button.Size = UDim2.fromOffset(top.strip.w, top.strip.h)
 		-- на узкой полосе без слов посередине: кто сильнее, видно по цвету и риске
-		local narrow = strip.button.Size.X.Offset < 300
+		local narrow = top.strip.w < 300
 		strip.mid.Visible = not narrow
 		strip.left.Size = narrow and UDim2.new(0.5, -6, 1, 0) or UDim2.new(0.34, -6, 1, 0)
 		strip.right.Size = narrow and UDim2.new(0.5, -6, 1, 0) or UDim2.new(0.34, -6, 1, 0)
 		strip.right.Position = narrow and UDim2.fromScale(0.5, 0) or UDim2.fromScale(0.66, 0)
 		miniFrame.AnchorPoint = Vector2.zero
-		miniFrame.Position = UDim2.fromOffset(8, 128)
-		miniFrame.Size = UDim2.fromOffset(168, math.floor(168 / ASPECT + 0.5))
+		miniFrame.Position = UDim2.fromOffset(top.minimap.x, top.minimap.y)
+		miniFrame.Size = UDim2.fromOffset(top.minimap.w, math.floor(top.minimap.w / ASPECT + 0.5))
 	else
 		strip.mid.Visible = true
 		strip.left.Size, strip.right.Size = UDim2.new(0.34, -6, 1, 0), UDim2.new(0.34, -6, 1, 0)

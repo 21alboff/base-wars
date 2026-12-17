@@ -781,10 +781,17 @@ UiFit.onResize(gui, function()
 	local col = UiFit.skillColumn(gui)
 	bar.AnchorPoint = Vector2.new(1, 1)
 	bar.Position = UDim2.new(1, col.right, 1, col.bottom)
-	-- значок пассивного — справа от мини-карты (телефон: карта 168×88 в точке 8,128; планшет: 240×126 в 8,120)
+	-- значок пассивного: на телефоне в верхней полосе под панелью армии, рядом с мини-картой (UiFit.phoneTop);
+	-- на планшете справа от мини-карты (240×126 в точке 8,120) по её нижнему краю
 	local compact = UiFit.compact(gui)
-	-- (на планшете — по нижнему краю карты: сверху справа от неё полоса силы армий)
-	buff.Position = compact and UDim2.fromOffset(180, 128) or UDim2.fromOffset(252, 120 + 126 - BUFF)
+	if compact then
+		local top = UiFit.phoneTop(gui)
+		buff.Position = UDim2.fromOffset(top.buff.x, top.buff.y)
+		buff.Size = UDim2.fromOffset(top.buff.size, top.buff.size)
+	else
+		buff.Position = UDim2.fromOffset(252, 120 + 126 - BUFF)
+		buff.Size = UDim2.fromOffset(BUFF, BUFF)
+	end
 	-- полоска опыта: на телефоне места нет (уровень героя виден на панели армии), на планшете — над «Зельем»
 	levelFrame.Visible = not compact
 	levelFrame.AnchorPoint = Vector2.new(1, 1)
