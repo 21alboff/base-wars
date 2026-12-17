@@ -504,6 +504,10 @@ local function banner(title, sub, color, y, hold, big)
 end
 
 -- Столб света и кольцо: видно издалека и на 6 кадрах в секунду
+local partsFolder = Instance.new("Folder")
+partsFolder.Name = "GameFXParts"
+partsFolder.Parent = workspace
+
 local function fxPart(shape, size, cf, color)
 	local p = Instance.new("Part")
 	p.Anchored = true
@@ -516,7 +520,7 @@ local function fxPart(shape, size, cf, color)
 	p.Color = color
 	p.Size = size
 	p.CFrame = cf
-	p.Parent = workspace
+	p.Parent = partsFolder
 	return p
 end
 
@@ -670,6 +674,57 @@ local function shockRing(center, radius, color)
 	Debris:AddItem(p, 0.45)
 end
 
+-- Граница зоны по земле: кольцо из коротких светящихся отрезков, каждый лежит на рельефе (луч вниз),
+-- и полупрозрачная заливка. Держится ZONE_HOLD секунд и тает ZONE_FADE: на 6–9 кадрах в секунду это
+-- 10+ кадров, игрок успевает увидеть, куда попала способность.
+local ZONE_HOLD, ZONE_FADE = 1.1, 0.5
+local rayParams = RaycastParams.new()
+rayParams.FilterType = Enum.RaycastFilterType.Exclude
+rayParams.IgnoreWater = true
+
+local function groundAt(pos)
+	local skip = { partsFolder }
+	local skill = workspace:FindFirstChild("SkillFx")
+	if skill then
+		table.insert(skip, skill)
+	end
+	for _, pl in ipairs(Players:GetPlayers()) do
+		if pl.Character then
+			table.insert(skip, pl.Character)
+		end
+	end
+	rayParams.FilterDescendantsInstances = skip
+	local hit = workspace:Raycast(pos + Vector3.new(0, 12, 0), Vector3.new(0, -40, 0), rayParams)
+	return hit and hit.Position or pos
+end
+
+local function fadeOut(part, delay)
+	task.delay(delay, function()
+		if part.Parent then
+			TweenService:Create(part, TweenInfo.new(ZONE_FADE), { Transparency = 1 }):Play()
+		end
+	end)
+	Debris:AddItem(part, delay + ZONE_FADE + 0.05)
+end
+
+local function zoneOutline(center, radius, color, hold)
+	hold = hold or ZONE_HOLD
+	local count = math.clamp(math.floor(radius * 1.3), 16, 32)
+	local seg = 2 * math.pi * radius / count * 1.08
+	local edge = color:Lerp(Color3.new(1, 1, 1), 0.35)
+	for i = 1, count do
+		local a = (i - 0.5) / count * math.pi * 2
+		local at = groundAt(center + Vector3.new(math.cos(a) * radius, 0, math.sin(a) * radius)) + Vector3.new(0, 0.35, 0)
+		local p = fxPart(Enum.PartType.Block, Vector3.new(0.7, 0.5, seg), CFrame.new(at) * CFrame.Angles(0, -a, 0), edge)
+		p.Transparency = 0
+		fadeOut(p, hold)
+	end
+	local floor = groundAt(center)
+	local fill = fxPart(Enum.PartType.Cylinder, Vector3.new(0.2, radius * 2, radius * 2), CFrame.new(floor + Vector3.new(0, 0.25, 0)) * UPRIGHT, color)
+	fill.Transparency = 0.7
+	fadeOut(fill, hold)
+end
+
 local lastDash = nil -- { pos, t }: маленькое кольцо скачка; второе рядом по времени — конец скачка
 
 local function onRing(part)
@@ -700,7 +755,8 @@ local function onRing(part)
 		oneShot(center + Vector3.new(0, 1.5, 0), color, { EmissionDirection = Enum.NormalId.Top, SpreadAngle = Vector2.new(30, 30), Speed = NumberRange.new(8, 14), Acceleration = Vector3.new(0, -10, 0) }, 10)
 		return
 	end
-	-- большое кольцо (взрыв, затмение, хватка, армия павших): волна, вспышка и искры по краю
+	-- большое кольцо (взрыв, затмение, хватка, армия павших): чёткая граница зоны, волна, вспышка и искры по краю
+	zoneOutline(center, radius, color)
 	shockRing(center, radius, color)
 	oneShot(center + Vector3.new(0, 1.5, 0), color, { Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 4), NumberSequenceKeypoint.new(1, 0.5) }), Speed = NumberRange.new(0, 0), Lifetime = NumberRange.new(0.35, 0.4) }, 1)
 	local around = math.clamp(math.floor(radius / 2), 6, 12)
@@ -762,8 +818,9 @@ local function onSkillPart(obj)
 			-- щит мага: вспышка и искры по поверхности пузыря
 			oneShot(obj.Position, obj.Color, { Speed = NumberRange.new(size.X * 1.2, size.X * 1.6), Drag = 6 }, 16)
 		else
-			-- дымовая шашка: густые клубы
+			-- дымовая шашка: густые клубы и граница облака, в котором мобы промахиваются
 			burst(obj.Position, { dust = n(8) })
+			zoneOutline(obj.Position, size.X / 2, Color3.fromRGB(150, 150, 165), 1.6)
 		end
 	elseif obj.Shape == Enum.PartType.Block and size.Z > 2 and size.X < 1 then
 		onBolt(obj)
