@@ -15,6 +15,19 @@ UiFit.COMPACT_HEIGHT = 480
 UiFit.COMPACT_WIDTH = 760
 UiFit.MARGIN = 12
 
+-- Кнопки героя на сенсорном экране, справа внизу (отступы от правого нижнего угла, сторона квадрата).
+-- Их ставит HeroCombat, умения Q и W встают слева от «Удара» (SkillsUI), проверка раскладки — тест ui.
+UiFit.TOUCH_BUTTONS = {
+	HeroAttack = { x = -170, y = -150, size = 72 },
+	HeroPotion = { x = -160, y = -222, size = 56 }, -- над «Ударом»
+	HeroDeposit = { x = -96, y = -222, size = 56 }, -- над прыжком
+}
+-- Прыжок Roblox на маленьком экране (ставит сам Roblox)
+UiFit.TOUCH_JUMP = { x = -95, y = -90, size = 70 }
+-- Иконки умений Q и W слева от «Удара»
+UiFit.SKILL_ICON = 64
+UiFit.SKILL_GAP = 6
+
 local function areaOf(gui)
 	local size = gui and gui.AbsoluteSize
 	if typeof(size) ~= "Vector2" or size.X < 1 or size.Y < 1 then

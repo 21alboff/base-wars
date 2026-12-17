@@ -175,6 +175,7 @@ for i, slot in ipairs(SLOTS) do
 		TextColor3 = Color3.new(1, 1, 1),
 		Text = "",
 	}, button)
+	make("UITextSizeConstraint", { MaxTextSize = 13, MinTextSize = 7 }, name) -- для иконки на телефоне
 	local sub = make("TextLabel", {
 		BackgroundTransparency = 1,
 		Size = UDim2.new(1, -8, 0, 16),
@@ -215,18 +216,23 @@ local function slotInfo(slot)
 	return sk, r, v
 end
 
+-- Телефон и планшет: Q и W — квадратные иконки слева от «Удара», пассивное E — значок бафа у мини-карты
+local iconMode = false
+local refreshBuff -- задаётся ниже, у значка бафа
+
 local function refreshSlots()
 	local color = rgb(HC[className()].color)
 	for _, slot in ipairs(SLOTS) do
 		local ui = slotUi[slot]
 		local sk, r, v = slotInfo(slot)
 		if r <= 0 then
-			ui.name.Text = "закрыта: откроется на " .. HC.unlock[slot] .. " уровне героя"
+			ui.name.Text = iconMode and ("закрыта\nс " .. HC.unlock[slot] .. " ур.")
+				or ("закрыта: откроется на " .. HC.unlock[slot] .. " уровне героя")
 			ui.name.TextColor3 = Color3.fromRGB(140, 140, 150)
 			ui.rank.Text = ""
 			ui.stroke.Color = Color3.fromRGB(70, 70, 85)
 		elseif not sk then
-			ui.name.Text = "выберите вариант"
+			ui.name.Text = iconMode and "выбрать" or "выберите вариант"
 			ui.name.TextColor3 = Color3.fromRGB(255, 220, 120)
 			ui.rank.Text = ""
 			ui.stroke.Color = Color3.fromRGB(255, 220, 120)
@@ -238,6 +244,9 @@ local function refreshSlots()
 			ui.stroke.Color = color
 		end
 		ui.sub.Text = SLOT_TITLE[slot]
+	end
+	if refreshBuff then
+		refreshBuff()
 	end
 end
 
@@ -589,7 +598,103 @@ do
 	end
 end
 UiFit.fit(pickFrame, { y = 0.45 })
-local COMPACT_SLOT = 0.7 -- ячейка 96 → 67 пикселей, палец попадает уверенно
+-- Значок пассивного умения (E) на сенсорном экране: маленький квадрат справа от мини-карты.
+-- Тап — подсказка с названием на 3 секунды. Пока умение закрыто или герой за пушкой — значка нет.
+local BUFF = 32
+local buff = make("TextButton", {
+	Name = "PassiveBuff",
+	Size = UDim2.fromOffset(BUFF, BUFF),
+	BackgroundColor3 = Color3.fromRGB(30, 30, 38),
+	BackgroundTransparency = 0.15,
+	AutoButtonColor = false,
+	Font = Enum.Font.GothamBlack,
+	TextScaled = true,
+	TextColor3 = Color3.new(1, 1, 1),
+	TextStrokeTransparency = 0.5,
+	Text = "",
+	Visible = false,
+}, gui)
+make("UICorner", { CornerRadius = UDim.new(0, 6) }, buff)
+make("UIPadding", { PaddingTop = UDim.new(0, 5), PaddingBottom = UDim.new(0, 5), PaddingLeft = UDim.new(0, 3), PaddingRight = UDim.new(0, 3) }, buff)
+local buffStroke = make("UIStroke", { Thickness = 2, Color = Color3.fromRGB(90, 90, 110) }, buff)
+local buffTip = make("TextLabel", {
+	Name = "PassiveTip",
+	Size = UDim2.fromOffset(190, BUFF),
+	Position = UDim2.new(1, 6, 0, 0),
+	BackgroundColor3 = Color3.fromRGB(25, 25, 30),
+	BackgroundTransparency = 0.2,
+	Font = Enum.Font.GothamBold,
+	TextSize = 12,
+	TextWrapped = true,
+	TextColor3 = Color3.new(1, 1, 1),
+	Text = "",
+	Visible = false,
+}, buff)
+make("UICorner", { CornerRadius = UDim.new(0, 6) }, buffTip)
+
+-- «Кровавая жажда» → «КЖ», одно слово → две первые буквы
+local function initials(text)
+	local out = {}
+	for word in string.gmatch(text, "[^%s%-]+") do
+		local first = utf8.offset(word, 2)
+		table.insert(out, first and string.sub(word, 1, first - 1) or word)
+		if #out == 2 then
+			break
+		end
+	end
+	if #out == 1 then
+		local w = string.match(text, "[^%s%-]+") or ""
+		local third = utf8.offset(w, 3)
+		return third and string.sub(w, 1, third - 1) or w
+	end
+	return table.concat(out)
+end
+
+local tipToken = 0
+refreshBuff = function()
+	local sk, r = slotInfo("E")
+	buff.Visible = iconMode and r > 0 and player:GetAttribute("Gunner") == nil
+	if sk then
+		buff.Text = initials(sk.name)
+		buff.TextColor3 = Color3.new(1, 1, 1)
+		buffStroke.Color = rgb(HC[className()].color)
+		buffTip.Text = "Пассивное, ранг " .. r .. ": " .. sk.name
+	else
+		buff.Text = "?"
+		buff.TextColor3 = Color3.fromRGB(255, 220, 120)
+		buffStroke.Color = Color3.fromRGB(255, 220, 120)
+		buffTip.Text = "Пассивное умение: выберите вариант"
+	end
+end
+buff.Activated:Connect(function()
+	tipToken += 1
+	local token = tipToken
+	buffTip.Visible = not buffTip.Visible
+	task.delay(3, function()
+		if tipToken == token then
+			buffTip.Visible = false
+		end
+	end)
+end)
+player:GetAttributeChangedSignal("Gunner"):Connect(refreshBuff)
+
+-- Иконки Q и W (квадрат 64) или обычные ячейки 96 с подписью
+local function slotShape(icon)
+	local side = icon and UiFit.SKILL_ICON or SLOT_W
+	local gap = icon and UiFit.SKILL_GAP or SLOT_GAP
+	for i, slot in ipairs(SLOTS) do
+		local ui = slotUi[slot]
+		ui.button.Size = UDim2.fromOffset(side, side)
+		ui.button.Position = UDim2.fromOffset((i - 1) * (side + gap), 0)
+		ui.button.Visible = not (icon and slot == "E")
+		ui.sub.Visible = not icon
+		ui.name.TextScaled = icon
+		ui.name.Size = icon and UDim2.new(1, -6, 1, -18) or UDim2.new(1, -8, 0, 54)
+		ui.name.Position = icon and UDim2.fromOffset(3, 15) or UDim2.fromOffset(4, 20)
+	end
+	bar.Size = icon and UDim2.fromOffset(2 * side + gap, side) or UDim2.fromOffset(BAR_W, 96)
+end
+
 UiFit.onResize(gui, function()
 	local touch = isTouch()
 	-- кнопка класса (между матчами): на сенсорном экране внизу по центру, 260×44 под палец,
@@ -597,25 +702,29 @@ UiFit.onResize(gui, function()
 	classButton.AnchorPoint = touch and Vector2.new(0.5, 1) or Vector2.zero
 	classButton.Position = touch and UDim2.new(0.5, 0, 1, -8) or at(-160)
 	classButton.Size = touch and UDim2.fromOffset(260, 44) or UDim2.fromOffset(BAR_W, 26)
-	if not (touch and UiFit.compact(gui)) then
-		for _, f in ipairs({ levelFrame, bar }) do
-			UiFit.scaleTo(f, 1)
-			f.AnchorPoint = Vector2.zero
-		end
+	iconMode = touch
+	slotShape(touch)
+	UiFit.scaleTo(bar, 1)
+	UiFit.scaleTo(levelFrame, 1)
+	if not touch then
+		bar.AnchorPoint, levelFrame.AnchorPoint = Vector2.zero, Vector2.zero
 		levelFrame.Position, bar.Position = at(-128), at(-102)
 		levelFrame.Visible = true
+		refreshSlots()
 		return
 	end
-	-- телефон: умения справа, нижний край над кнопками «Удар», «Зелье» и «В казну», верхний — под
-	-- однострочной плашкой хода (до 36 пикселей сверху). На низком экране ячейки мельче, но не меньше 48.
-	local area = UiFit.area(gui)
-	local bottom = -176
-	local s = math.clamp((area.Y + bottom - 36) / 96, 0.5, COMPACT_SLOT)
-	UiFit.scaleTo(bar, s)
-	bar.AnchorPoint = Vector2.new(1, 1)
-	bar.Position = UDim2.new(1, -12, 1, bottom)
-	-- полоске опыта на телефоне места нет: уровень героя виден на панели армии
-	levelFrame.Visible = false
+	-- Сенсорный экран: Q и W в ряд слева от «Удара», по его середине по высоте — тот же большой палец
+	local attack = UiFit.TOUCH_BUTTONS.HeroAttack
+	bar.AnchorPoint = Vector2.new(1, 0.5)
+	bar.Position = UDim2.new(1, attack.x - UiFit.SKILL_GAP, 1, attack.y + attack.size / 2)
+	-- значок пассивного — справа от мини-карты (телефон: карта 168×88 в точке 8,128; планшет: 240×126 в 8,120)
+	local compact = UiFit.compact(gui)
+	buff.Position = compact and UDim2.fromOffset(180, 128) or UDim2.fromOffset(252, 120)
+	-- полоска опыта: на телефоне места нет (уровень героя виден на панели армии), на планшете — над «Зельем»
+	levelFrame.Visible = not compact
+	levelFrame.AnchorPoint = Vector2.new(1, 1)
+	levelFrame.Position = UDim2.new(1, -12, 1, UiFit.TOUCH_BUTTONS.HeroPotion.y - 10)
+	refreshSlots()
 end)
 
 ------------------------------------------------------------------
