@@ -248,11 +248,11 @@ function ModeSelect:layout(compact)
 		y += 28 + 6
 		self.status.Size = UDim2.fromOffset(W, 40)
 		self.status.TextSize = 14
-		self.cancel.Size = UDim2.fromOffset(220, 44)
-		self.lobbyButton.Size = UDim2.fromOffset(220, 44)
-		self.buttonH = 44
+		self.cancel.Size = UDim2.fromOffset(220, 48)
+		self.lobbyButton.Size = UDim2.fromOffset(220, 48)
+		self.buttonH = 48
 		self.slots = { low = { status = y, button = y + 42 }, high = { status = 0, button = 44 } }
-		self.frame.Size = UDim2.fromOffset(W, y + 42 + 44)
+		self.frame.Size = UDim2.fromOffset(W, y + 42 + 48)
 	end
 	self:place(self.cardsShown ~= false)
 end

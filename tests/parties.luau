@@ -27,6 +27,12 @@ do
 	check(Parties.invite(s, "b", "c", 6) == false, "звать может только лидер")
 	check(Parties.setMode(s, "a", "team") and party.mode == "team", "лидер выбрал режим")
 	check(not Parties.setMode(s, "b", "duel") and party.mode == "team", "не лидер режим не меняет")
+	Parties.setReady(s, "b", true)
+	Parties.setMode(s, "a", "team")
+	check(Parties.allReady(party), "тот же режим — «Готов» остаётся")
+	Parties.setMode(s, "a", "teambot", "hard")
+	check(not Parties.allReady(party), "сменили режим — «Готов» сброшен")
+	Parties.setReady(s, "b", true)
 	Parties.resetReady(party)
 	check(not Parties.allReady(party), "после матча «готов» сброшен")
 end
