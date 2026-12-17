@@ -101,6 +101,30 @@ end
 local classOf = Motion.classOf -- только «mage», «rogue», «necro», без служебных полей таблицы классов
 Heroes.classOf = classOf
 
+-- Лимит частых запросов: ведро на burst запросов, пополняется rate в секунду.
+-- Честный игрок до него не доходит, а поток поддельных событий срезается.
+local buckets = {} -- [имя] = { [Player] = { tokens, at } }
+local function allow(name, player, rate, burst)
+	local list = buckets[name]
+	if not list then
+		list = {}
+		buckets[name] = list
+	end
+	local now = os.clock()
+	local b = list[player]
+	if not b then
+		b = { tokens = burst, at = now }
+		list[player] = b
+	end
+	b.tokens = math.min(burst, b.tokens + (now - b.at) * rate)
+	b.at = now
+	if b.tokens < 1 then
+		return false
+	end
+	b.tokens -= 1
+	return true
+end
+
 local function unitOr(v, fallback)
 	if v.Magnitude < 1e-3 then
 		return fallback
@@ -463,8 +487,12 @@ function Heroes.buy(player, id, lane)
 	if not side or not root or not aliveHumanoid(character) then
 		return "покупать можно только в матче"
 	end
-	if (flat(root.Position - Heroes.goblinPosition(side))).Magnitude > GC.radius + 4 then
-		return "подойдите к гоблину"
+	local goblin = Heroes.goblinPosition(side)
+	if (flat(root.Position - goblin)).Magnitude > GC.radius + 4 or math.abs(root.Position.Y - goblin.Y) > 12 then
+		return "подойдите к гоблину" -- и по высоте: со стены или крыши над лавкой не купить
+	end
+	if player:GetAttribute("Teleporting") then
+		return "подождите, пока вас перенесут"
 	end
 	local shards = player:GetAttribute("Shards") or 0
 	if shards < item.price then
@@ -656,7 +684,15 @@ SkillEvent.OnServerEvent:Connect(function(player, action, slot, arg)
 		return
 	end
 	lastSkillAt[player] = now
+	if type(slot) ~= "string" then
+		return
+	end
 	if action == "use" then
+		-- Ни оглушённый, ни сидящий за пушкой, ни переносимый к алтарю герой умения не применяет
+		local st = stateOf(player)
+		if st.stunUntil > now or player:GetAttribute("Gunner") ~= nil or player:GetAttribute("Teleporting") then
+			return
+		end
 		Skills.use(player, slot, arg)
 	elseif action == "pick" then
 		Skills.pick(player, slot, arg)
@@ -972,9 +1008,16 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 	end
 end)
 
+local ACTIONS = { charge = true, potion = true, depositOn = true, depositOff = true }
 ActionEvent.OnServerEvent:Connect(function(player, action)
+	if not ACTIONS[action] or (action ~= "depositOff" and not allow("action", player, 10, 10)) then
+		return -- неизвестное действие или поток запросов
+	end
 	local st = stateOf(player)
 	local now = os.clock()
+	if action == "depositOn" and not (player:GetAttribute("MatchSide") and aliveHumanoid(player.Character)) then
+		return -- сдавать золото может только живой герой в матче
+	end
 	if action == "charge" then
 		st.chargeStart = now
 		st.blocking = false
@@ -1077,6 +1120,9 @@ Players.PlayerRemoving:Connect(function(player)
 	lastBuyAt[player] = nil
 	lastSkillAt[player] = nil
 	lastClassAt[player] = nil
+	for _, list in pairs(buckets) do
+		list[player] = nil
+	end
 	state[player] = nil
 	pendingRespawn[player] = nil
 end)
@@ -1108,7 +1154,7 @@ end
 -- Скорость сдачи в этой точке: у казны быстро, на своей половине медленно, на чужой нельзя
 function Heroes.depositRate(side, position)
 	local t = Heroes.treasuryPosition(side)
-	if (flat(position - t)).Magnitude <= AC.deposit.radius then
+	if (flat(position - t)).Magnitude <= AC.deposit.radius and math.abs(position.Y - t.Y) <= (AC.deposit.height or 14) then
 		return AC.deposit.near, "near"
 	elseif onOwnHalf(side, position) then
 		return AC.deposit.far, "far"
@@ -1357,6 +1403,7 @@ RunService.Heartbeat:Connect(function(dt)
 			if not side or not root or not aliveHumanoid(character) or pocket <= 0 or not Heroes.onDeposit then
 				player:SetAttribute("Depositing", nil)
 				st.depositAcc = 0
+				st.depositing = false -- сдача закончилась: золото кончилось, герой погиб или вышел из матча
 			else
 				local rate, where = Heroes.depositRate(side, root.Position)
 				player:SetAttribute("Depositing", where)

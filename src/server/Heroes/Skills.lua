@@ -56,7 +56,7 @@ end
 
 local function classOf(player)
 	local c = player:GetAttribute("HeroClass")
-	return HC[c] and c or "mage"
+	return table.find(HC.order, c) and c or "mage" -- только настоящие классы, не служебные поля таблицы
 end
 
 local function levelOf(player)
@@ -666,7 +666,7 @@ function Skills.pick(player, slot, variant)
 		return
 	end
 	local cls = HC[classOf(player)]
-	if type(variant) ~= "string" or not cls[slot][variant] then
+	if variant ~= "A" and variant ~= "B" and variant ~= "C" or not cls[slot][variant] then
 		return
 	end
 	if player:GetAttribute("Skill_" .. slot) then
@@ -727,7 +727,10 @@ function Skills.use(player, slot, aim)
 	if not sk or not Cast[cls][slot] then
 		return
 	end
-	if typeof(aim) ~= "Vector3" or (aim - root.Position).Magnitude > 200 then
+	-- прицел: точка рядом с героем и без NaN/бесконечности (NaN проходит любое сравнение «больше»)
+	local finite = typeof(aim) == "Vector3" and aim.X == aim.X and aim.Y == aim.Y and aim.Z == aim.Z
+		and math.abs(aim.X) < 1e5 and math.abs(aim.Y) < 1e5 and math.abs(aim.Z) < 1e5
+	if not finite or (aim - root.Position).Magnitude > 200 then
 		aim = root.Position + root.CFrame.LookVector * 20
 	end
 	s.casts += 1

@@ -160,7 +160,7 @@ local choiceLeft = 0
 local refreshChoice -- объявлено ниже
 local function sendChoice(index)
 	if state and state.army and state.army.choice then
-		ArmyChoiceEvent:FireServer(index, state.matchId)
+		ArmyChoiceEvent:FireServer(index, state.matchId, state.army.choice.level)
 		SoundBank.ui("Buy")
 		state.army.choice.myVote = index
 		refreshChoice()

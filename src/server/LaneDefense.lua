@@ -222,6 +222,20 @@ local function cannonOf(player)
 	return nil
 end
 
+-- Сервер сам проверяет, что живой герой стоит у кнопки: подделанный клиент может нажать
+-- ProximityPrompt издалека (отчёт тестера 28). Допуск +4 стада на задержку сети.
+local function nearPrompt(prompt, player)
+	local character = player.Character
+	local hum = character and character:FindFirstChildOfClass("Humanoid")
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not hum or not root or hum.Health <= 0 then
+		return false
+	end
+	local holder = prompt.Parent
+	local pos = holder and (holder:IsA("Attachment") and holder.WorldPosition or holder:IsA("BasePart") and holder.Position)
+	return pos ~= nil and (root.Position - pos).Magnitude <= prompt.MaxActivationDistance + 4
+end
+
 local function onPrompt(prompt, player)
 	local m = deps.match()
 	if not m or m.phase == "ended" or not prompt:GetAttribute("Side") then
@@ -238,7 +252,9 @@ local function onPrompt(prompt, player)
 		for _, c in ipairs(cannons) do
 			if c.prompt == prompt then
 				if c.gunner == player then
-					release(c)
+					release(c) -- встать можно всегда
+				elseif not nearPrompt(prompt, player) then
+					return
 				elseif c.gunner and isBot(c.gunner) then
 					deps.notify(player, "За пушкой уже сидит герой бота")
 				elseif c.gunner == nil then
@@ -267,6 +283,9 @@ local function onPrompt(prompt, player)
 			end
 		end
 	elseif prompt.Name == "Fortify" then
+		if not nearPrompt(prompt, player) then
+			return
+		end
 		local tower = prompt:GetAttribute("TowerId") and m.towerById and m.towerById[prompt:GetAttribute("TowerId")]
 		if not tower or tower.hp <= 0 then
 			return

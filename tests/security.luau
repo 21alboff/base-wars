@@ -148,6 +148,19 @@ do
 	check(M.falling(m, s.y, s.now), "долгое падение — падение")
 end
 
+-- Голос за уровень армии: только за открытый уровень и до конца срока
+do
+	local Army = require("../src/shared/Army").new(Config)
+	local st = Army.newState()
+	Army.deposit(st, 1000, "p")
+	check(Army.tryOpenChoice(st, 0), "выбор открыт")
+	local lv = st.choice.level
+	check(not Army.vote(st, "p", 1, lv + 1, 1), "голос за другой уровень отклонён")
+	check(not Army.vote(st, "p", 1, lv, st.choice.deadline + 0.1), "голос после срока отклонён")
+	check(not Army.vote(st, "p", 0 / 0, lv, 1), "NaN — не вариант")
+	check(Army.vote(st, "p", 2, lv, 1), "честный голос принят")
+end
+
 if failed == 0 then
 	print("security: всё в порядке")
 else
