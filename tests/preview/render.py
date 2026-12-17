@@ -33,6 +33,7 @@ MODULES = {
     "Visuals": "src/server/Visuals/init.lua",
     "HouseStandins": "tests/preview/houses_standins.luau",
     "Army": "src/shared/Army.lua",
+    "ArmyPower": "src/shared/ArmyPower.lua",
     "HomeBaseRules": "src/shared/HomeBaseRules.lua",
     "HeroCombat": "src/shared/HeroCombat.lua",
     "Heroes": "src/server/Heroes/init.lua",
