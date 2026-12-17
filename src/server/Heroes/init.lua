@@ -468,6 +468,9 @@ function Heroes.buildGoblin(side)
 	add("EarL", Vector3.new(1.2, 0.3, 0.3), CFrame.new(-1.1, 4.6, 0.6) * CFrame.Angles(0, 0, math.rad(20)), skin)
 	add("EarR", Vector3.new(1.2, 0.3, 0.3), CFrame.new(1.1, 4.6, 0.6) * CFrame.Angles(0, 0, math.rad(-20)), skin)
 	add("Nose", Vector3.new(0.4, 0.4, 0.7), CFrame.new(0, 4.3, -0.2), skin)
+	-- руки: ими гоблин машет, потирает ладони и подбрасывает монету (движения на клиенте, GoblinLife)
+	add("ArmL", Vector3.new(0.5, 1.6, 0.5), CFrame.new(-1.15, 2.8, 0.6), skin)
+	add("ArmR", Vector3.new(0.5, 1.6, 0.5), CFrame.new(1.15, 2.8, 0.6), skin)
 	add("Relic", Vector3.new(0.8, 0.8, 0.8), CFrame.new(-1.8, 3.2, -1.5) * CFrame.Angles(0.6, 0.6, 0), Color3.fromRGB(190, 140, 255), Enum.Material.Neon)
 	add("Potion", Vector3.new(0.6, 0.9, 0.6), CFrame.new(1.8, 3.2, -1.5), Color3.fromRGB(230, 60, 70), Enum.Material.Glass)
 	local prompt = Instance.new("ProximityPrompt")
@@ -627,6 +630,11 @@ ShopEvent.OnServerEvent:Connect(function(player, id, lane)
 	end
 	lastBuyAt[player] = now
 	local why = Heroes.buy(player, id, lane)
+	-- гоблин радуется покупке или качает головой на отказ: клиент (GoblinLife) видит отметку и играет движение
+	local shop = altarFolder:FindFirstChild("Goblin" .. tostring(player:GetAttribute("MatchSide")))
+	if shop then
+		shop:SetAttribute(why and "RefuseAt" or "SaleAt", workspace:GetServerTimeNow())
+	end
 	local character = player.Character
 	local root = character and rootOf(character)
 	if root then
