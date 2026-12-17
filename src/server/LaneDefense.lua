@@ -3,7 +3,7 @@
 -- Числа в Config.LaneDefense. Урон считает BattleSim (Sim.cannonShot, Sim.fortify), здесь модели,
 -- кнопки (ProximityPrompt) и кто сидит за пушкой.
 --
--- Пушка: часть башни — стоит на верхней площадке каждой из двух внешних башен линии (так попросил ilias).
+-- Пушка: часть башни — стоит на балконе со стороны врага у каждой из двух внешних башен линии (так попросил ilias).
 -- Герой подходит к двери башни и жмёт E — поднимается к пушке, она сама бьёт по самой плотной группе врагов
 -- раз в 2,5 с. Ещё раз E (или «Встать», прыжок) — спускается к двери. Пала башня — её пушка падает вместе с ней.
 -- Укрепить: удерживать E у своей башни 2 с — башня 12 с получает на 40% меньше урона, потом 45 с перезарядки.
@@ -46,40 +46,77 @@ local function part(parent, name, size, cf, color, material, shape)
 	return p
 end
 
--- Верх площадки башни: луч сверху вниз только по модели башни. Не нашли — высота из Castle.tower.
-local TOWER_TOP = 21.2
-local function towerTop(t, x, z, ground)
-	if t.model then
-		local params = RaycastParams.new()
-		params.FilterType = Enum.RaycastFilterType.Include
-		params.FilterDescendantsInstances = { t.model }
-		-- луч из-под шатра (его край на высоте 25,6), иначе попадём в крышу, а не в площадку
-		local hit = workspace:Raycast(Vector3.new(x, ground + TOWER_TOP + 1.5, z), Vector3.new(0, -16, 0), params)
-		if hit and hit.Position.Y > ground + 8 then
-			return hit.Position.Y
-		end
+-- Балкон со стороны врага ниже крыши: пушку и героя за ней видно со всех сторон.
+-- На арене башни — одна HD-сетка с конической крышей (живой тест в Studio: пушка на площадке оказывалась внутри шатра),
+-- поэтому меряем саму модель лучами: где стена на высоте балкона и не нависает ли крыша над ним.
+local function towerQuery(t, from, dir)
+	if not t.model then
+		return nil
 	end
-	return ground + TOWER_TOP - 0.6
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = { t.model }
+	return workspace:Raycast(from, dir, params)
 end
 
--- Пушка на башне t: лафет, два колеса, ствол смотрит к врагу. Кнопка — у двери башни (со стороны своей базы).
+local function balconyPlace(t, f, ground)
+	-- высота башни по её модели (нет модели — как у старой башни из деталей)
+	local height = 26
+	if t.model then
+		local ok, cf, size = pcall(function()
+			return t.model:GetBoundingBox()
+		end)
+		if ok and cf and size then
+			height = math.max(12, cf.Position.Y + size.Y / 2 - ground)
+		end
+	end
+	local y = ground + math.clamp(height * 0.42, 9, 15)
+	-- стена на этой высоте: луч снаружи со стороны врага к центру башни
+	local wall = 5
+	local hit = towerQuery(t, Vector3.new(t.x + f * 16, y + 1, t.z), Vector3.new(-f * 16, 0, 0))
+	if hit then
+		wall = math.clamp(math.abs(hit.Position.X - t.x), 2, 8)
+	end
+	local bx = t.x + f * (wall + 3) -- середина балкона: 3 шипа от стены
+	-- крыша или карниз над балконом: опускаем балкон, чтобы над головой стрелка было 7 шипов
+	local roof = towerQuery(t, Vector3.new(bx, ground + height + 5, t.z), Vector3.new(0, -(height + 5), 0))
+	if roof and roof.Position.Y > y + 0.5 and roof.Position.Y < y + 7 then
+		y = math.max(ground + 7, roof.Position.Y - 7)
+	end
+	return bx, y, wall
+end
+
+-- Пушка на балконе башни t: каменный балкон с перилами, лафет, два колеса, ствол к врагу.
+-- Кнопка — у двери башни (со стороны своей базы).
 local function buildCannon(t, side, lane, slot, parent)
 	local f = fwd(side)
 	local ground = deps.Geo.heightAt and deps.Geo.heightAt(t.x, t.z) or deps.Geo.walkHeight(t.x, t.z)
-	-- на площадке вперёд от центра, к врагу: в центре жаровня, ствол смотрит поверх зубцов
-	local px, pz = t.x + f * 3.2, t.z
-	local y = towerTop(t, px, pz, ground)
-	local base = CFrame.lookAt(Vector3.new(px, y, pz), Vector3.new(px + f, y, pz))
+	local bx, y, wall = balconyPlace(t, f, ground)
+	local pz = t.z
+	local base = CFrame.lookAt(Vector3.new(bx, y, pz), Vector3.new(bx + f, y, pz))
 	local model = Instance.new("Model")
 	model.Name = "Cannon" .. side .. "_" .. lane .. "_" .. slot
 	local wood = Color3.fromRGB(105, 72, 45)
 	local iron = Color3.fromRGB(55, 55, 60)
-	local carriage = part(model, "Carriage", Vector3.new(2.2, 1, 3.2), base * CFrame.new(0, 1.2, 0), wood, Enum.Material.Wood)
+	local stone = Color3.fromRGB(128, 124, 118)
+	-- балкон: плита от стены наружу, подкосы под ней и перила спереди и по бокам
+	-- в координатах base: стена на z = 3, передний край на z = -3.4
+	local depth = 6.4
+	local slab = part(model, "Balcony", Vector3.new(6, 0.8, depth), base * CFrame.new(0, -0.4, -0.2), stone, Enum.Material.Slate)
+	slab.CanCollide = true
+	for _, sx in ipairs({ -2.2, 2.2 }) do
+		part(model, "Brace", Vector3.new(0.6, 0.6, 4.2), base * CFrame.new(sx, -2.1, 1.4) * CFrame.Angles(math.rad(40), 0, 0),
+			stone, Enum.Material.Slate)
+		part(model, "Rail", Vector3.new(0.4, 1.1, depth), base * CFrame.new(sx * 1.3, 0.55, -0.2), wood, Enum.Material.Wood)
+	end
+	part(model, "RailFront", Vector3.new(6, 1.1, 0.4), base * CFrame.new(0, 0.55, -3.2), wood, Enum.Material.Wood)
+	local gun = base * CFrame.new(0, 0, -1) -- лафет ближе к перилам, стрелку остаётся место у стены
+	local carriage = part(model, "Carriage", Vector3.new(2.2, 1, 3.2), gun * CFrame.new(0, 1.2, 0), wood, Enum.Material.Wood)
 	for _, sx in ipairs({ -1.35, 1.35 }) do
-		part(model, "Wheel", Vector3.new(0.45, 2.2, 2.2), base * CFrame.new(sx, 1.1, 0.3), wood, Enum.Material.Wood, Enum.PartType.Cylinder)
+		part(model, "Wheel", Vector3.new(0.45, 2.2, 2.2), gun * CFrame.new(sx, 1.1, 0.3), wood, Enum.Material.Wood, Enum.PartType.Cylinder)
 	end
 	local barrel = part(model, "Barrel", Vector3.new(4, 1.1, 1.1),
-		base * CFrame.new(0, 2.1, -1.2) * CFrame.Angles(0, math.rad(90), 0) * CFrame.Angles(0, 0, math.rad(-8)),
+		gun * CFrame.new(0, 2.1, -1.2) * CFrame.Angles(0, math.rad(90), 0) * CFrame.Angles(0, 0, math.rad(-8)),
 		iron, Enum.Material.Metal, Enum.PartType.Cylinder)
 	model.PrimaryPart = carriage
 	model:SetAttribute("Side", side)
@@ -98,8 +135,8 @@ local function buildCannon(t, side, lane, slot, parent)
 	prompt:SetAttribute("Side", side)
 	prompt:SetAttribute("Lane", lane)
 	prompt.Parent = anchor
-	-- место стрелка: позади лафета на площадке; выход — у двери
-	local seat = base * CFrame.new(0, 3, 1.9)
+	-- место стрелка: позади лафета, спиной к стене башни; выход — у двери
+	local seat = base * CFrame.new(0, 3, 1.7)
 	return model, prompt, seat, barrel, door
 end
 
