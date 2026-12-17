@@ -532,7 +532,8 @@ Config.LaneDefense = {
 	-- открывался ни разу. Вернуть старое правило: behindTurns = 0, weaker = 0.75.
 	-- Один на матч. У ворот выбранной линии встают guards ополченцев ранга guardRank,
 	-- а башни этой линии следующие waves волн бьют на towerMult сильнее.
-	horn = { fromTurn = 3, behindTurns = 2, behindBy = 0.02, weaker = nil, guards = 4, guardRank = 2, guardRadius = 30, waves = 2, towerMult = 1.5 },
+	-- farBehind: база слабее вражеской на четверть — Рог доступен сразу, без серии отставаний (живой тест: Рог не успел к разгрому)
+	horn = { fromTurn = 2, farBehind = 0.75, behindTurns = 2, behindBy = 0.02, weaker = nil, guards = 4, guardRank = 2, guardRadius = 30, waves = 2, towerMult = 1.5 },
 }
 
 -- Бот-соперник «Главнокомандующего». Логика в Shared/BotBrain (её гоняет tests/bot.luau), в мире бота
@@ -558,10 +559,11 @@ Config.Bot = {
 	cannonStay = 30, -- дольше не сидит за пушкой, если лес ждёт
 	calmLeave = 4, -- столько секунд без врагов рядом, и бот встаёт из-за пушки
 	levels = {
-		easy = { name = "Лёгкий", skill = 0.6, think = 3, idle = 0.25, reach = 1, carry = 25,
+		easy = { name = "Лёгкий", skill = 0.6, think = 3, idle = 0.25, reach = 1, carry = 25, maxLead = 1,
 			cannonAt = nil, fortify = false, horn = false, picks = "random", items = false },
 		-- incomeMult 0,8: средний должен быть проходим для игрока, который фармит и сдаёт каждый ход (живой тест)
-		normal = { name = "Средний", skill = 0.85, think = 1.5, idle = 0.08, reach = 1, carry = 40, incomeMult = 0.8,
+		-- maxLead — не уходит вперёд по уровню армии больше чем на столько (казна копится): слабый игрок не проигрывает за 10 минут
+		normal = { name = "Средний", skill = 0.85, think = 1.5, idle = 0.08, reach = 1, carry = 40, incomeMult = 0.8, maxLead = 2,
 			cannonAt = 6, fortify = false, fortifyBelow = 0.5, horn = true, picks = "plan", items = true },
 		hard = { name = "Сложный", skill = 1.0, think = 0.4, idle = 0, reach = 2, carry = 60, carryLevel = true,
 			cannonAt = 4, fortify = true, fortifyBelow = 0.7, horn = true, picks = "counter", items = true },
