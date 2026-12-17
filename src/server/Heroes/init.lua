@@ -310,6 +310,42 @@ local function groundY(x, z)
 	return Geo.walkHeight(x, z)
 end
 
+-- HD-модель вместо старой из деталей (алтарь расы, казна с монетами): старые детали остаются невидимыми,
+-- на них держатся столкновения, PrimaryPart, подписи и места, к которым привязаны другие скрипты.
+-- Нет модели (не загрузилась, HD выключены, у расы своего алтаря нет) — остаётся старый вид.
+local HDModels, VisualsRef
+local function dressHD(model, name, origin, box)
+	if not HDModels then
+		local ok, mod = pcall(function()
+			return require(script.Parent:WaitForChild("Visuals"):WaitForChild("HDModels"))
+		end)
+		HDModels = ok and mod or false
+	end
+	local hd = HDModels and HDModels.fitNamed(name, origin, box, model)
+	if not hd then
+		return false
+	end
+	hd.Name = "HD"
+	for _, d in ipairs(model:GetChildren()) do
+		if d:IsA("BasePart") then
+			d.Transparency = 1
+			d.CastShadow = false
+		end
+	end
+	return true
+end
+
+-- Раса стороны в матче (замки строит Visuals): по ней выбирается алтарь
+local function sideRace(side)
+	if VisualsRef == nil then
+		local ok, mod = pcall(function()
+			return require(script.Parent:WaitForChild("Visuals"))
+		end)
+		VisualsRef = ok and mod or false
+	end
+	return VisualsRef and VisualsRef.sideRace and VisualsRef.sideRace[side]
+end
+
 local function altarPosition(side)
 	local f = facingOf(side)
 	local x = -f * (Config.Map.CitadelX - H.altarForward)
@@ -357,6 +393,17 @@ local function buildAltar(side)
 	light.Brightness = 1.5
 	light.Parent = crystal
 	model.PrimaryPart = base
+	local race = sideRace(side)
+	if race then
+		local f = facingOf(side)
+		local at = Vector3.new(x, y, z)
+		-- алтарь расы лицом к воротам, как сундук казны; кристалл стороны (цвет команды) светится над ним
+		if dressHD(model, "Altar_" .. race, CFrame.lookAt(at, at + Vector3.new(f, 0, 0)), { 7, 6, 7 }) then
+			crystal.Transparency = 0.15
+			crystal.CFrame = CFrame.new(x, y + 7.4, z) * CFrame.Angles(0, math.rad(45), 0)
+			crystal.Size = Vector3.new(0.8, 1.3, 0.8)
+		end
+	end
 	model.Parent = altarFolder
 	Heroes.buildTreasury(side)
 	Heroes.buildGoblin(side)
@@ -421,6 +468,8 @@ function Heroes.buildTreasury(side)
 	text.Parent = gui
 	gui.Parent = box
 	model.PrimaryPart = box
+	-- сундук с горой монет и мешками из облака (пошире старого сундука, подпись «Казна армии» остаётся)
+	dressHD(model, "Treasury_Coins", cf, { 6.5, 4.5, 6.5 })
 	model.Parent = altarFolder
 	return model
 end

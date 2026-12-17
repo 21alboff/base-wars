@@ -94,4 +94,9 @@ return {
 	["Prop_GuardianLion"] = { id = 114022350114964 },
 	["Prop_ShipWheel"] = { id = 98461000673956 },
 	["Prop_Vat"] = { id = 128993796983095 },
+	["Altar_Kingdom"] = { id = 105691331817524 },
+	["Altar_Midnight"] = { id = 83730729832125 },
+	["Altar_Pirates"] = { id = 91640850757972 },
+	["Altar_Temple"] = { id = 82084653398146 },
+	["Treasury_Coins"] = { id = 83658701198626 },
 }

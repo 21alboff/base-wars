@@ -974,6 +974,21 @@ function HDModels.prop(k, what, rng, boxOverride)
 	return placeFit(variants[pick], k, boxOverride or HDModels.PropBox[what] or { 4, 4, 4 }) ~= nil
 end
 
+-- Шаблон по полному имени (например, «Altar_Kingdom») вписывается в габарит box = { ширина, высота, длина }
+-- и ставится серединой подошвы в origin, лицом в -Z origin. Детали не сталкиваются и не ловят лучи:
+-- столкновения и места для игры остаются у старой модели. Возвращает модель или nil.
+function HDModels.fitNamed(name, origin, box, parent)
+	if not enabled() then
+		return nil
+	end
+	local folder = ServerStorage:FindFirstChild("HDModels")
+	local template = folder and folder:FindFirstChild(name)
+	if not template then
+		return nil
+	end
+	return placeFit(template, { origin = origin, parent = parent }, box)
+end
+
 -- То же, но в точке (x, y, z) рамки k с поворотом yaw и масштабом s; box — габарит старой мелочи при s = 1
 function HDModels.propAt(k, what, x, y, z, yaw, box, s, rng)
 	if k.root or not enabled() then
