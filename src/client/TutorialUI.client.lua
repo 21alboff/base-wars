@@ -190,12 +190,19 @@ local tapArea = make("TextButton", {
 }, card)
 
 local cardPadding = card:FindFirstChildOfClass("UIPadding")
+
+-- Телефон: свободная середина между значком пассивного (до x 220) и столбиком умений (от W−240):
+-- ширина min(300, W−460), но не уже 180, по центру промежутка (раскладка ветки «телефон», UiFit)
+local function touchWidth()
+	local w = gui.AbsoluteSize.X
+	return math.clamp(w - 460, 180, 300)
+end
 local function layoutCard(s)
 	local hasButton = s ~= nil and s.button ~= nil
 	if touch then
 		card.AnchorPoint = Vector2.new(0.5, 0)
 		card.Position = UDim2.new(0.5, -10, 0, 70)
-		card.Size = UDim2.fromOffset(260, 0)
+		card.Size = UDim2.fromOffset(touchWidth(), 0)
 		cardPadding.PaddingTop = UDim.new(0, 5)
 		cardPadding.PaddingBottom = UDim.new(0, 7)
 		topRow.Size = UDim2.new(1, 0, 0, 30)
@@ -207,7 +214,7 @@ local function layoutCard(s)
 		skipButton.Text = "✕"
 		skipButton.TextSize = 18
 		titleText.Visible = false
-		bodyText.TextSize = 14
+		bodyText.TextSize = touchWidth() < 240 and 13 or 14
 		buttonRow.Visible = false
 		tapArea.Visible = hasButton
 	else
@@ -617,6 +624,13 @@ refreshCard = function()
 	end
 end
 
+-- Экран повернули или поменяли размер: карточка пересчитывает ширину
+gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+	if refreshCard then
+		refreshCard()
+	end
+end)
+
 local function setCurrent(id)
 	if id == current then
 		return
@@ -963,7 +977,7 @@ RunService.RenderStepped:Connect(function()
 		nudge = T.pocketNudge(player:GetAttribute("Pocket") or 0, a.treasury, a.nextPrice, now - pocketSince)
 	end
 	pocketBanner.Visible = nudge ~= nil
-	pocketBanner.Size = touch and UDim2.fromOffset(260, 40) or UDim2.fromOffset(460, 34)
+	pocketBanner.Size = touch and UDim2.fromOffset(touchWidth(), touchWidth() < 240 and 54 or 44) or UDim2.fromOffset(460, 34)
 	pocketBanner.TextSize = touch and 13 or 15
 	if touch then
 		-- телефон: полоса в той же свободной середине, под карточкой обучения
