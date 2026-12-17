@@ -154,6 +154,10 @@ function Parties.setMode(s, p, mode, difficulty)
 	if not party or party.leader ~= p then
 		return false
 	end
+	if party.mode ~= mode or party.difficulty ~= difficulty then
+		-- напарник соглашался на другой режим или сложность: «Готов» нужно нажать заново
+		Parties.resetReady(party)
+	end
 	party.mode, party.difficulty = mode, difficulty
 	return true
 end

@@ -1272,6 +1272,20 @@ local function runMatch(teams, botDifficulty, slots)
 			StateEvent:FireClient(player, { phase = "ended", message = "Матч прерван из-за ошибки на сервере. Начните новый." })
 		end
 	end
+	-- после учебного или местного боя герои уходят с арены обратно во двор замка-лобби
+	-- (в комнате матча тоже: там их ждёт возврат в лобби). Через несколько секунд, чтобы увидеть итог.
+	local spawnAt = workspace:FindFirstChild("LobbySpawn")
+	if spawnAt then
+		local back = table.clone(all)
+		task.delay(m.aborted and 0 or 6, function()
+			for _, p in ipairs(back) do
+				if p.Parent == Players and not (currentMatch and sideOf(currentMatch, p)) and p:GetAttribute("InHomeBase") == nil
+					and p:GetAttribute("InTrials") == nil then
+					task.spawn(Heroes.teleport, p, spawnAt.CFrame + Vector3.new(0, 4, 0))
+				end
+			end
+		end)
+	end
 	if m.aborted then
 		clearArena() -- матч не доигран: убираем постройки и юнитов, чтобы не висели до следующего
 	end
@@ -1667,10 +1681,11 @@ LobbyEvent.OnServerEvent:Connect(function(player, action, arg, extra)
 			sendLobby(player)
 			return
 		end
-		removeFromQueue(player) -- в группу идут из лобби: прежний поиск снимается
-		removeFromQueue(arg)
 		local party, why = Parties.accept(parties, player, arg, os.clock())
-		if not party then
+		if party then
+			removeFromQueue(player) -- в группу идут из лобби: прежний поиск снимается
+			removeFromQueue(arg)
+		else
 			StateEvent:FireClient(player, { notice = why })
 		end
 		sendLobby()
@@ -1685,6 +1700,15 @@ LobbyEvent.OnServerEvent:Connect(function(player, action, arg, extra)
 		sendLobby()
 	elseif action == "ready" then
 		Parties.setReady(parties, player, arg == true)
+		if arg ~= true then
+			-- напарник передумал: поиск группы снимается, пока он снова не нажмёт «Готов»
+			local party = Parties.partyOf(parties, player)
+			local i = party and queueIndex(party.leader)
+			if i and queue[i].members then
+				table.remove(queue, i)
+				StateEvent:FireClient(party.leader, { notice = player.DisplayName .. " снял «Готов». Поиск остановлен." })
+			end
+		end
 		sendLobby()
 	elseif action == "partyMode" then
 		-- лидер выбирает режим группы; начинает кнопкой «Начать» (action "start")
@@ -1693,6 +1717,11 @@ LobbyEvent.OnServerEvent:Connect(function(player, action, arg, extra)
 			if Modes.get(arg).vsBots or arg == "bot" then
 				difficulty = (Config.Bot.levels[extra] and extra ~= "tutorial") and extra or Config.Bot.default
 			end
+			local party = Parties.partyOf(parties, player)
+			local i = party and party.leader == player and queueIndex(player)
+			if i and queue[i].members and (party.mode ~= arg or party.difficulty ~= difficulty) then
+				table.remove(queue, i) -- режим сменили во время поиска: старый поиск снимается
+			end
 			Parties.setMode(parties, player, arg, difficulty)
 		end
 		sendLobby()
@@ -1700,8 +1729,12 @@ LobbyEvent.OnServerEvent:Connect(function(player, action, arg, extra)
 		local party = Parties.partyOf(parties, player)
 		if party and party.leader == player and party.mode then
 			-- сложность бота лидер мог поменять после выбора режима: берём ту, что пришла с «Начать»
-			if party.difficulty and Config.Bot.levels[arg] and arg ~= "tutorial" then
-				party.difficulty = arg
+			if party.difficulty and Config.Bot.levels[arg] and arg ~= "tutorial" and arg ~= party.difficulty then
+				-- напарник соглашался на другую сложность: спрашиваем его снова
+				Parties.setMode(parties, player, party.mode, arg)
+				StateEvent:FireClient(player, { notice = "Сложность сменилась: ждём, пока напарник снова нажмёт «Готов»." })
+				sendLobby()
+				return
 			end
 			enqueue(player, party.mode, party.difficulty)
 		end

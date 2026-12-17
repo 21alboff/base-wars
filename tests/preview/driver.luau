@@ -1519,6 +1519,13 @@ if SCENARIO == "lobby" then
 		Lobby:__fire(L, "ready", true)
 		check("группа: Лёва готов", last("Lobby", K).party.allReady == true)
 		clock += 1
+		Lobby:__fire(K, "partyMode", "teambot", "easy")
+		check("группа: смена сложности сбрасывает «Готов»", last("Lobby", K).party.allReady == false)
+		clock += 1
+		Lobby:__fire(K, "partyMode", "teambot", "hard")
+		clock += 1
+		Lobby:__fire(L, "ready", true)
+		clock += 1
 		Lobby:__fire(K, "start", "hard")
 		check("группа: после матча группа цела, «Готов» сброшен", last("Lobby", K).party ~= nil and last("Lobby", K).party.allReady == false)
 
