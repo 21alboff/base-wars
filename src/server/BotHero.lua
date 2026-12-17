@@ -379,6 +379,18 @@ function BotHero.count(side)
 	return #botsOf(side)
 end
 
+-- Начало хода: герои всех ботов стороны на своей базе (как и герои игроков)
+function BotHero.sendHome(side)
+	for _, b in ipairs(botsOf(side)) do
+		Brain.sendHome(b.brain)
+		local p = v3(b.brain.pos)
+		b.from, b.to, b.alpha = p, p, 1
+		if b.model then
+			b.model:PivotTo(CFrame.new(p))
+		end
+	end
+end
+
 -- Опыт герою бота (армия снесла вражескую башню)
 -- Золото в карман героя бота (снесённая башня): донесёт до казны сам
 -- (каждому боту стороны, как и каждому игроку стороны)

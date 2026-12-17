@@ -240,8 +240,25 @@ function BotBrain.new(Config, HeroLevels)
 		return { kind = "cannon", lane = lane }, bot.world.cannons[lane]
 	end
 
+	-- Начало хода (передышка): героя переносит на базу, ворота закрыты до конца передышки (правило ilias)
+	function M.sendHome(bot)
+		if bot.task and bot.task.kind == "cannon" and bot.hooks.stand then
+			bot.hooks.stand()
+		end
+		bot.task = nil
+		bot.path = nil
+		bot.pos = { x = bot.world.altar.x, z = bot.world.altar.z }
+	end
+
 	function M.think(bot, view)
 		local D = bot.D
+		if view.phase == "pause" then
+			-- в передышку с базы не выйти: сдать золото и ждать у алтаря
+			if bot.pocket > 0 then
+				return setTask(bot, { kind = "deposit" }, bot.world.treasury)
+			end
+			return setTask(bot, { kind = "idle", left = 2 }, bot.world.altar)
+		end
 		local task, dest = defendTask(bot, view)
 		if task then
 			return setTask(bot, task, dest)

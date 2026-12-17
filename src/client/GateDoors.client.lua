@@ -6,12 +6,14 @@
 -- Бой это не меняет: юниты идут по правилам BattleSim, а не по физике, и сквозь
 -- открытую перед игроком створку враг не пройдёт. Чужие ворота перед игроком не открываются.
 -- Когда башни линии пали и сервер поднял ворота сам (атрибут Broken), клиент их больше не трогает.
+-- В передышку между ходами (атрибут workspace GatesLocked) ворота закрыты: с базы не выйти (правило ilias).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
 local remotes = ReplicatedStorage:WaitForChild("BattleRemotes")
+local SoundBank = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("SoundBank"))
 local StateEvent = remotes:WaitForChild("State")
 
 local player = Players.LocalPlayer
@@ -39,6 +41,8 @@ local function moveGate(model, root, cf)
 	local t = TweenService:Create(root, TWEEN, { CFrame = cf })
 	tweens[model] = t
 	t:Play()
+	local open = model:GetAttribute("OpenCFrame")
+	SoundBank.at((open and cf == open) and "DoorOpen" or "GateClose", root.Position)
 end
 
 local function update()
@@ -63,7 +67,9 @@ local function update()
 					opened[model] = nil
 				else
 					local want = opened[model] == true
-					if hrp and mySide ~= nil and model:GetAttribute("Side") == mySide then
+					if workspace:GetAttribute("GatesLocked") then
+						want = false -- передышка: ворота закрыты до начала хода
+					elseif hrp and mySide ~= nil and model:GetAttribute("Side") == mySide then
 						local d = hrp.Position - closed.Position
 						local flat = Vector2.new(d.X, d.Z).Magnitude
 						local near = math.abs(d.Y) < MAX_HEIGHT

@@ -73,30 +73,57 @@ function Modes.isPlayable(id)
 	return mode ~= nil and mode.ready == true
 end
 
--- Из очереди { {player, mode, difficulty}, ... } выбирает группу, готовую к бою.
--- Первой идёт та группа, чей первый участник встал в очередь раньше всех.
+-- Сколько людей в записи очереди: одиночка или группа друзей (members)
+function Modes.sizeOf(entry)
+	return entry.members and #entry.members or 1
+end
+
+-- Из очереди { {player, mode, difficulty, members?}, ... } выбирает записи, которых хватает на бой.
+-- Группа друзей идёт целиком: в 1 на 1 двое друзей играют друг против друга, в 2 на 2 — вместе.
+-- Первой идёт та сборка, чья первая запись встала в очередь раньше всех.
 -- Возвращает mode, список номеров записей в очереди (по порядку очереди) или nil.
 function Modes.pickGroup(queue)
-	local byMode = {}
-	for i, entry in ipairs(queue) do
-		if Modes.isPlayable(entry.mode) then
-			local list = byMode[entry.mode]
-			if not list then
-				list = {}
-				byMode[entry.mode] = list
+	local best, bestMode = nil, nil
+	for _, mode in ipairs(Modes.list) do
+		if mode.ready then
+			local mine = {}
+			for i, entry in ipairs(queue) do
+				if entry.mode == mode.id and Modes.sizeOf(entry) <= mode.humans then
+					table.insert(mine, i)
+				end
 			end
-			table.insert(list, i)
+			-- первая (по месту в очереди) сборка ровно на mode.humans человек: людей не больше 4,
+			-- поэтому перебор короткий
+			local function search(from, sum, picked)
+				if sum == mode.humans then
+					return table.clone(picked)
+				end
+				for k = from, #mine do
+					local size = Modes.sizeOf(queue[mine[k]])
+					if sum + size <= mode.humans then
+						table.insert(picked, mine[k])
+						local found = search(k + 1, sum + size, picked)
+						table.remove(picked)
+						if found then
+							return found
+						end
+					end
+				end
+				return nil
+			end
+			for start = 1, #mine do
+				if best and mine[start] >= best[1] then
+					break
+				end
+				local found = search(start + 1, Modes.sizeOf(queue[mine[start]]), { mine[start] })
+				if found then
+					best, bestMode = found, mode.id
+					break
+				end
+			end
 		end
 	end
-	local bestMode, bestList = nil, nil
-	for modeId, list in pairs(byMode) do
-		local need = Modes.byId[modeId].humans
-		if #list >= need and (not bestList or list[1] < bestList[1]) then
-			bestMode = modeId
-			bestList = table.move(list, 1, need, 1, {})
-		end
-	end
-	return bestMode, bestList
+	return bestMode, best
 end
 
 -- Стороны для группы людей: первая половина группы на синей стороне (1), вторая на красной (2).
@@ -121,11 +148,57 @@ function Modes.split(modeId, group)
 	return sides
 end
 
+-- Стороны для записей очереди: groups — списки людей (группа друзей или одиночка).
+-- Друзья держатся одной стороны, если на ней хватает места; в 1 на 1 двое друзей — по разные стороны.
+function Modes.splitGroups(modeId, groups)
+	local mode = Modes.byId[modeId]
+	local sides = { {}, {} }
+	if not mode then
+		return sides
+	end
+	local order = {}
+	for i, g in ipairs(groups) do
+		order[i] = { g = g, i = i }
+	end
+	table.sort(order, function(a, b)
+		if #a.g ~= #b.g then
+			return #a.g > #b.g
+		end
+		return a.i < b.i
+	end)
+	local maxSides = mode.vsBots and 1 or 2
+	for _, item in ipairs(order) do
+		local placed = false
+		for side = 1, maxSides do
+			if #sides[side] + #item.g <= mode.perSide then
+				for _, who in ipairs(item.g) do
+					table.insert(sides[side], who)
+				end
+				placed = true
+				break
+			end
+		end
+		if not placed then
+			-- группа не помещается на одну сторону (друзья в 1 на 1): по одному на свободные места
+			for _, who in ipairs(item.g) do
+				for side = 1, maxSides do
+					if #sides[side] < mode.perSide then
+						table.insert(sides[side], who)
+						break
+					end
+				end
+			end
+		end
+	end
+	return sides
+end
+
 -- Описание матча, которое лобби передаёт на сервер матча вместе с игроками.
 -- races — расы игроков { [userId] = раса }: профиль на новом сервере может загрузиться не сразу.
 -- В данных переноса ключи таблиц должны быть строками, поэтому userId в races записан строкой.
-function Modes.makeConfig(modeId, userIds, difficulty, races)
-	local sides = Modes.split(modeId, userIds)
+-- userIds — список номеров игроков или (groups = true) список групп, см. Modes.splitGroups
+function Modes.makeConfig(modeId, userIds, difficulty, races, groups)
+	local sides = groups and Modes.splitGroups(modeId, userIds) or Modes.split(modeId, userIds)
 	local raceList = {}
 	for userId, race in pairs(races or {}) do
 		raceList[tostring(userId)] = race
@@ -178,6 +251,15 @@ function Modes.checkConfig(cfg, levels, isRace)
 	end
 	if mode.vsBots and #clean.sides[2] > 0 then
 		return nil, "против ботов люди только на одной стороне"
+	end
+	-- группы друзей: только из людей этого матча, по двое
+	clean.parties = {}
+	if type(cfg.parties) == "table" then
+		for _, ids in ipairs(cfg.parties) do
+			if type(ids) == "table" and #ids == 2 and seen[ids[1]] and seen[ids[2]] and ids[1] ~= ids[2] then
+				table.insert(clean.parties, { ids[1], ids[2] })
+			end
+		end
 	end
 	if type(cfg.races) == "table" and isRace then
 		for userId in pairs(seen) do

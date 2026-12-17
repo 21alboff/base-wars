@@ -169,6 +169,14 @@ local function stroke(inst, color, thickness, transparency)
 		Thickness = thickness,
 		Transparency = transparency or 0,
 	})
+	if made then
+		-- скрипт добавил свою рамку позже (например, Chosen у карточки режима): своя важнее, нашу убираем
+		inst.ChildAdded:Connect(function(c)
+			if c:IsA("UIStroke") and not c:GetAttribute("Themed") and s.Parent then
+				s.Parent = nil
+			end
+		end)
+	end
 	return s, made
 end
 
