@@ -27,6 +27,7 @@ MODULES = {
     "Creeps": "src/server/Heroes/Creeps.lua",
     "Rewards": "src/shared/Rewards.lua",
     "HeroLevels": "src/shared/HeroLevels.lua",
+    "HeroMotion": "src/shared/HeroMotion.lua",
     "Skills": "src/server/Heroes/Skills.lua",
     "Sight": "src/server/Heroes/Sight.lua",
     "LaneDefense": "src/server/LaneDefense.lua",
