@@ -1005,10 +1005,11 @@ if SCENARIO == "lobby" then
 		PPS.PromptTriggered:__fire(myCannon, A)
 		local rA = A.Character:FindFirstChild("HumanoidRootPart")
 		check("Аня села за пушку центральной линии", A:GetAttribute("Gunner") == 2)
-		check("и поднялась на верх башни (" .. math.floor(rA.Position.Y - groundY) .. " над землёй)", rA.Position.Y - groundY > 15)
+		check("и поднялась на балкон башни (" .. math.floor(rA.Position.Y - groundY) .. " над землёй)", rA.Position.Y - groundY > 9)
+		check("балкон снаружи башни со стороны врага", cannonModel:FindFirstChild("Balcony") ~= nil)
 		PPS.PromptTriggered:__fire(myCannon, A)
 		check("и встала из-за пушки", A:GetAttribute("Gunner") == nil)
-		check("и спустилась к двери башни (" .. math.floor(rA.Position.Y - groundY) .. ")", rA.Position.Y - groundY < 8)
+		check("и спустилась к двери башни (" .. math.floor(rA.Position.Y - groundY) .. ")", rA.Position.Y - groundY < 6)
 		-- сидела за пушкой, а её перенесли к алтарю (начало хода): якорь снят, Аня может ходить
 		PPS.PromptTriggered:__fire(myCannon, A)
 		local rootA = A.Character:FindFirstChild("HumanoidRootPart")
