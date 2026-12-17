@@ -427,6 +427,14 @@ __FIRED = {} -- всё, что сервер отправил клиентам: {
 function Inst:FireClient(player, data) table.insert(__FIRED, { remote = self.Name, player = player, data = data }) end
 function Inst:FireAllClients(data) table.insert(__FIRED, { remote = self.Name, data = data }) end
 function Inst:GetPlayers() return table.clone(rawget(self, "__players") or {}) end
+function Inst:GetPlayerFromCharacter(ch)
+	for _, p in ipairs(rawget(self, "__players") or {}) do
+		if ch ~= nil and p.Character == ch then
+			return p
+		end
+	end
+	return nil
+end
 function Inst:GetServerTimeNow() return os.clock() end
 function Inst:MoveTo(p) rawset(self, "__moveTo", p) end
 function Inst:TakeDamage(n)
