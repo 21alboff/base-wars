@@ -14,6 +14,7 @@ MODULES = {
     "Profiles": "tests/preview/profiles_stub.luau",
     "Config": "src/shared/Config.lua",
     "BattleSim": "src/shared/BattleSim.lua",
+    "ArmyPower": "src/shared/ArmyPower.lua",
     "MapGeo": "src/shared/MapGeo.lua",
     "Races": "src/shared/Races.lua",
     "HDAssets": "src/shared/HDAssets.lua",
