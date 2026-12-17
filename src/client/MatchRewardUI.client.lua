@@ -201,6 +201,7 @@ local function matchesWord(n)
 	return "матчей"
 end
 
+local lastFingerH = 0
 local function render()
 	local out = current
 	if not out then
@@ -213,10 +214,16 @@ local function render()
 	local m = type(out.match) == "table" and out.match or nil
 	strip.Visible = m ~= nil
 	recordText.Visible = false
+	-- уменьшенная карточка: «Статистика» и кнопки внизу выше, чтобы на экране было не меньше 44
+	local fingerH = math.max(STRIP_H, UiFit.fingerSide(card, 44))
+	lastFingerH = fingerH
 	if m then
 		renderStrip(m)
 		strip.Position = UDim2.fromOffset(PAD, y)
-		y += STRIP_H + 5
+		strip.Size = UDim2.fromOffset(W - 2 * PAD, fingerH)
+		statsButton.Size = UDim2.fromOffset(math.max(STATS_W, fingerH), fingerH)
+		statsButton.Position = UDim2.fromOffset(W - 2 * PAD - math.max(STATS_W, fingerH), 0)
+		y += fingerH + 5
 	end
 	local lines = out.lines or {}
 	-- три-четыре строки печатей — в две колонки, чтобы карточка с цифрами матча влезла в телефон
@@ -313,12 +320,26 @@ local function render()
 		row = { collectionButton, closeButton }
 	end
 	local bw = (W - 2 * PAD - 10 * (#row - 1)) / #row
+	-- на уменьшенной карточке кнопки выше, чтобы на экране было не меньше 44 под палец
+	local btnH = math.max(BTN_H, fingerH)
 	for i, b in ipairs(row) do
-		b.Size = UDim2.fromOffset(bw, BTN_H)
+		b.Size = UDim2.fromOffset(bw, btnH)
 		b.Position = UDim2.fromOffset(PAD + (i - 1) * (bw + 10), y)
 	end
-	y += BTN_H + PAD
+	y += btnH + PAD
 	card.Size = UDim2.fromOffset(W, y)
+end
+
+-- масштаб карточки сменился (она выросла или экран другой): перерисовать, если кнопкам нужна другая высота
+do
+	local sc = card:FindFirstChildOfClass("UIScale")
+	if sc then
+		sc:GetPropertyChangedSignal("Scale"):Connect(function()
+			if math.max(STRIP_H, UiFit.fingerSide(card, 44)) ~= lastFingerH then
+				render()
+			end
+		end)
+	end
 end
 
 local function close()
