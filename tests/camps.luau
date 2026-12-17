@@ -139,7 +139,8 @@ for _, def in ipairs(CC.camps) do
 	xpPerTurn += lv.xp * k
 end
 print(string.format("Свои кэмпы за ход, если чистить все: золото %.0f, реликвии %.1f, опыт %.0f", goldPerTurn, shardsPerTurn, xpPerTurn))
-check(goldPerTurn * 5 >= 300 and goldPerTurn * 5 <= 450, "лес за матч даёт столько золота, сколько в дизайне у среднего игрока (~380)")
+-- лес — единственный доход казны (решение ilias): за 5 ходов полная зачистка даёт примерно цену 6-го уровня армии
+check(goldPerTurn * 5 >= 550 and goldPerTurn * 5 <= 800, string.format("лес за 5 ходов даёт %.0f золота: столько стоят уровни армии до 6-го (~520) с запасом", goldPerTurn * 5))
 
 if failed == 0 then
 	print("кэмпы и лавка в порядке")

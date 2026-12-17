@@ -247,6 +247,9 @@ function BotHero.start(m, side, difficulty, d)
 		hooks = {
 			deposit = function(gold)
 				if m.armies then
+					-- учебный бот получает в казну только долю сданного (Config.Bot.levels.tutorial.incomeMult)
+					local D = Config.Bot.levels[difficulty]
+					gold = math.floor(gold * (D and D.incomeMult or 1) + 0.5)
 					deps.Army.forestDeposit(m.armies[side], gold, m.turn or 1, "bot")
 					deps.changed()
 				end
@@ -329,6 +332,14 @@ function BotHero.has(side)
 end
 
 -- Опыт герою бота (армия снесла вражескую башню)
+-- Золото в карман героя бота (снесённая башня): донесёт до казны сам
+function BotHero.addPocket(side, amount)
+	local b = bots[side]
+	if b and amount and amount > 0 then
+		b.brain.pocket += amount
+	end
+end
+
 function BotHero.addXp(side, amount)
 	local b = bots[side]
 	if b and amount > 0 then

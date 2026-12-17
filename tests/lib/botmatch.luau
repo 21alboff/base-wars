@@ -58,11 +58,19 @@ function BotMatch.play(opts)
 	local income = { { forest = 0, waves = 0, towers = 0 }, { forest = 0, waves = 0, towers = 0 } }
 	m.onKill = function(e)
 		if e.kind == "building" and (e.btype == "Tower" or e.btype == "GateTower") then
-			local got = math.floor(A.towerIncome * incomeMult(3 - e.side) + 0.5)
-			Army.deposit(armies[3 - e.side], got)
-			income[3 - e.side].towers += got
-			if bots[3 - e.side] and (A.towerXp or 0) > 0 then
-				Brain.addXp(bots[3 - e.side], A.towerXp)
+			local got = math.floor((A.towerIncome or 0) * incomeMult(3 - e.side) + 0.5)
+			if got > 0 then
+				Army.deposit(armies[3 - e.side], got)
+				income[3 - e.side].towers += got
+			end
+			local b = bots[3 - e.side]
+			if b and (A.towerXp or 0) > 0 then
+				Brain.addXp(b, A.towerXp)
+			end
+			-- как на сервере: золото за башню падает герою в карман, в казну его ещё надо донести
+			if b and (A.towerPocket or 0) > 0 then
+				b.pocket += A.towerPocket
+				income[3 - e.side].towers += A.towerPocket
 			end
 		end
 	end
@@ -85,6 +93,7 @@ function BotMatch.play(opts)
 						if opts.forestUntil and opts.forestUntil[side] and (m.turn or 1) > opts.forestUntil[side] then
 							return
 						end
+						gold = math.floor(gold * incomeMult(side) + 0.5) -- учебный бот получает долю
 						income[side].forest += Army.forestDeposit(armies[side], gold, m.turn or 1, "bot")
 					end,
 					sit = function(lane)

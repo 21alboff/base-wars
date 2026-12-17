@@ -612,7 +612,9 @@ local function spawnWaves(m)
 	-- кто выходит первым, меняется каждую волну: в зеркальном матче ни одна сторона не получает перевеса
 	for _, side in ipairs(m.waveIndex % 2 == 1 and { 1, 2 } or { 2, 1 }) do
 		local st = m.armies[side]
-		Army.deposit(st, income(m, side, Config.Army.waveIncome))
+		if (Config.Army.waveIncome or 0) > 0 then
+			Army.deposit(st, income(m, side, Config.Army.waveIncome))
+		end
 		if not m.players[side] and not BotHero.has(side) then
 			Army.deposit(st, Config.Army.botFarmPerWave) -- запасной доход, если герой бота не встал
 		end
@@ -683,17 +685,24 @@ local function playMatch(m, first, second)
 		-- снесённая башня приносит золото в казну того, кто её снёс
 		if e.kind == "building" and (e.btype == "Tower" or e.btype == "GateTower") and m.armies then
 			local taker = 3 - e.side
-			Army.deposit(m.armies[taker], income(m, taker, Config.Army.towerIncome))
-			-- цель на линии: герой стороны получает опыт за снесённую башню
+			if (Config.Army.towerIncome or 0) > 0 then
+				Army.deposit(m.armies[taker], income(m, taker, Config.Army.towerIncome))
+			end
+			-- цель на линии: герой стороны получает опыт и золото в карман (в казну его надо донести)
 			local xp = Config.Army.towerXp or 0
-			if xp > 0 then
-				local p = m.players[taker]
-				if p and p.Parent then
+			local gold = Config.Army.towerPocket or 0
+			local p = m.players[taker]
+			if p and p.Parent then
+				if xp > 0 then
 					Heroes.addXp(p, xp)
-					Heroes.notify(p, string.format("Армия снесла башню: +%d опыта", xp))
-				else
-					BotHero.addXp(taker, xp)
 				end
+				if gold > 0 then
+					Heroes.addPocket(p, gold)
+				end
+				Heroes.notify(p, string.format("Армия снесла башню: +%d опыта, +%d золота в карман — несите в казну", xp, gold))
+			else
+				BotHero.addXp(taker, xp)
+				BotHero.addPocket(taker, gold)
 			end
 			m.dirty = true
 		end
