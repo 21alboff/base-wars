@@ -804,9 +804,13 @@ function BattleSim.new(Config)
 	-- Если Цитадели устояли до конца, побеждает тот, у кого осталось больше прочности построек.
 	function Sim.decideWinner(m)
 		if not m.winner then
-			local a = Sim.buildingHp(m, 1)
-			local b = Sim.buildingHp(m, 2)
-			if a > b then
+			local a, maxA = Sim.buildingHp(m, 1)
+			local b, maxB = Sim.buildingHp(m, 2)
+			-- перевес меньше Config.Army.drawMargin от полной прочности — ничья: победа только при заметном перевесе
+			local margin = (Config.Army and Config.Army.drawMargin or 0) * math.max(maxA, maxB)
+			if math.abs(a - b) < margin then
+				m.winner = 0
+			elseif a > b then
 				m.winner = 1
 			elseif b > a then
 				m.winner = 2
