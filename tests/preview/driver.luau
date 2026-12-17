@@ -2100,7 +2100,17 @@ if SCENARIO == "ui" then
 			local buff = find("SkillsUI", "PassiveBuff")
 			buff.Visible = true -- умение E в тесте может быть ещё закрыто: проверяем место значка
 			local minimap = mapParts[1][1]
+			-- окно обучения на телефоне (TutorialUI layoutCard): по центру между мини-картой и умениями, с y 90 (под панелью армии),
+			-- ширина clamp(W−460, 180, 300); высота у него по тексту (до 75 знаков) — берём с запасом 100
+			local tutorialCard = Instance.new("Frame")
+			tutorialCard.AnchorPoint = Vector2.new(0.5, 0)
+			tutorialCard.Position = UDim2.new(0.5, -10, 0, 90)
+			tutorialCard.Size = UDim2.fromOffset(math.clamp(sz[1] - 460, 180, 300), 100)
+			tutorialCard.Parent = zoneGui
 			local hud2 = { { buff, "значок пассивного" }, mapParts[1] }
+			if compact then
+				table.insert(hud2, { tutorialCard, "окно обучения" })
+			end
 			for _, p in ipairs(hud) do
 				if p[2] ~= "«Встать»" and p[2] ~= "надпись пушки" then
 					table.insert(hud2, p)
@@ -2136,6 +2146,7 @@ if SCENARIO == "ui" then
 				finger(leave, "«Выйти из матча»", 34)
 				tap.Activated:__fire()
 			end
+			tutorialCard:Destroy()
 			localPlayer:SetAttribute("Gunner", 2)
 			buff.Visible = false
 		else

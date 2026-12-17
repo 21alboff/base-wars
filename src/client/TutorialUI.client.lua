@@ -197,11 +197,13 @@ local function touchWidth()
 	local w = gui.AbsoluteSize.X
 	return math.clamp(w - 460, 180, 300)
 end
+-- верх карточки на телефоне: под панелью армии (до y 85) и полосой силы армий (до y 66)
+local PHONE_TOP = 90
 local function layoutCard(s)
 	local hasButton = s ~= nil and s.button ~= nil
 	if touch then
 		card.AnchorPoint = Vector2.new(0.5, 0)
-		card.Position = UDim2.new(0.5, -10, 0, 70)
+		card.Position = UDim2.new(0.5, -10, 0, PHONE_TOP)
 		card.Size = UDim2.fromOffset(touchWidth(), 0)
 		cardPadding.PaddingTop = UDim.new(0, 5)
 		cardPadding.PaddingBottom = UDim.new(0, 7)
@@ -993,7 +995,7 @@ RunService.RenderStepped:Connect(function()
 	pocketBanner.TextSize = touch and 13 or 15
 	if touch then
 		-- телефон: полоса в той же свободной середине, под карточкой обучения
-		local below = card.Visible and (70 + card.AbsoluteSize.Y + 6) or 70
+		local below = card.Visible and (PHONE_TOP + card.AbsoluteSize.Y + 6) or PHONE_TOP
 		pocketBanner.Position = UDim2.new(0.5, -10, 0, below)
 	else
 		pocketBanner.Position = UDim2.new(0.5, 0, 0, 120)
