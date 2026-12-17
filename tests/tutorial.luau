@@ -44,6 +44,13 @@ end
 check(string.find(T.text("skill", false), Config.HeroClasses.keys.Q, 1, true) ~= nil, "клавиша первой способности")
 check(string.find(T.text("skillF", false), Config.HeroClasses.keys.W, 1, true) ~= nil, "клавиша второй способности")
 
+-- Первый уровень армии не набрать одним лагерем: поэтому в уроке есть шаг «Ещё лагерь»,
+-- а двух ближних лагерей (1 и 2) вместе с ним должно быть близко к цене
+local price = Config.Army.levels[2].price
+check(Config.Creeps.levels[1].gold < price, "одного лагеря на уровень не хватает — нужен шаг «Ещё лагерь»")
+local growText = T.text("grow", true, { treasury = 12, price = price, camp = 2 })
+check(not string.find(growText, "{", 1, true), "в «Ещё лагерь» подставлены числа")
+
 -- Подстановки в передышке
 local pauseText = T.text("pause", false, { turn = 1, pause = Config.Army.pause })
 check(not string.find(pauseText, "{", 1, true), "в передышке подставлены все числа")
@@ -61,7 +68,7 @@ check(string.find(T.text("skillF", false), tostring(Config.HeroClasses.unlock.E)
 -- Цели стрелки: на своей половине карты, казна и гоблин по разные стороны от алтаря
 for side = 1, 2 do
 	local own = side == 1 and -1 or 1 -- синие слева (X < 0), красные справа
-	for _, name in ipairs({ "camp1", "treasury", "goblin" }) do
+	for _, name in ipairs({ "camp1", "camp2", "treasury", "goblin" }) do
 		local x, z = T.place(Config, side, name)
 		check(x ~= nil and z ~= nil, "есть место цели " .. name)
 		check(x ~= nil and x * own > 0, name .. " на своей половине, сторона " .. side)
@@ -112,12 +119,14 @@ check(T.pick(snap, { intro = true, move = true, fight = true }) == "choice", "в
 snap.choiceOpen, snap.shards = false, 0
 done.deposit = true
 check(T.pick(snap, done) == "skill", "потом способность")
+done.skill = true
+check(T.pick(snap, done) == "grow", "потом ещё лагерь, пока казна не наберёт на уровень")
+done.grow = true
 -- Реликвии появились — лавка; подсказку убрали по времени — больше не всплывает
 snap.shards = 2
 check(T.pick(snap, done) == "shop", "куски реликвии — лавка")
 dropped.shop = true
-check(T.pick(snap, done, dropped) == "skill", "убранная подсказка не возвращается")
-done.skill = true
+check(T.pick(snap, done, dropped) == nil, "убранная подсказка не возвращается")
 check(T.finished(done), "основное пройдено")
 check(T.pick(snap, done, dropped) == nil, "больше показывать нечего")
 -- Вторая способность и передышка приходят и после основного

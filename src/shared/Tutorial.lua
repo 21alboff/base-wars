@@ -13,12 +13,14 @@ local M = {}
 
 -- Казна сразу после первого лагеря: армия растёт только от сданного золота (живой тест: игрок бегал
 -- по лагерям, ни разу не сдал золото и к 4 ходу проиграл с армией 1 уровня)
-M.CORE = { "intro", "move", "fight", "deposit", "skill" }
+-- «Ещё лагерь»: волки дают 12, кабаны 16, а первый уровень армии стоит 30 — одного взноса не хватает,
+-- урок ведёт к следующему лагерю, пока казна не наберёт на выбор бойца (отчёт dot 35).
+M.CORE = { "intro", "move", "fight", "deposit", "skill", "grow" }
 -- Шаги-события по важности: выбор бойца ограничен 15 секундами, поэтому он первый
 M.EVENTS = { "choice", "defense", "pause", "skillF", "shop" }
 M.URGENT = { choice = true } -- эти события показываются, даже когда ждёт сдача золота
 -- Обучение пройдено, когда сделаны все основные шаги и хотя бы раз выбран боец
-M.REQUIRED = { "intro", "move", "fight", "deposit", "skill", "choice" }
+M.REQUIRED = { "intro", "move", "fight", "deposit", "skill", "grow", "choice" }
 
 M.FINISH_TIME = 9 -- столько секунд висит карточка «Готово»
 M.EVENT_TIMEOUT = 30 -- подсказка-событие (кроме выбора бойца) сама уходит, если игрок не сделал действие
@@ -59,6 +61,11 @@ M.STEPS = {
 		touch = "Армия растёт только от золота в казне, из кармана оно не работает. Бегите к сундуку у алтаря и зажмите «В казну».",
 		target = "treasury",
 		touchTarget = "deposit",
+	},
+	grow = {
+		title = "Ещё лагерь",
+		text = "В казне {treasury} из {price} до нового уровня армии. Бейте лагерь с цифрой {camp} и снова несите золото в казну.",
+		target = "campNext",
 	},
 	choice = {
 		title = "Новый боец",
@@ -225,9 +232,10 @@ end
 function M.place(config, side, name, lane, laneZ, slot)
 	local f = side == 1 and 1 or -1
 	local altarX = -f * (config.Map.CitadelX - config.Hero.altarForward)
-	if name == "camp1" then
+	local campLevel = name == "camp1" and 1 or (name == "camp2" and 2) or nil
+	if campLevel then
 		for _, def in ipairs(config.Creeps.camps) do
-			if def.level == 1 then
+			if def.level == campLevel then
 				return -f * def.x, def.z
 			end
 		end
