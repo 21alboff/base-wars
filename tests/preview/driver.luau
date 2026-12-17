@@ -967,8 +967,14 @@ if SCENARIO == "lobby" then
 		A.Character = nil
 		body:Destroy()
 	end)
+	at(62, function()
+		-- казна сама не пополняется: уровень армии только от сданного золота
+		local s = last("State", A)
+		check("без сдачи золота казна пуста (" .. tostring(s.army and s.army.treasury) .. ")", s.army ~= nil and (s.army.treasury or 0) == 0 and s.army.choice == nil)
+		require("Heroes").onDeposit(A, A:GetAttribute("MatchSide"), 30)
+	end)
 	at(66, function()
-		-- две волны по 15 золота: в казне 30, открылся выбор 2 уровня
+		-- Аня сдала 30 золота: открылся выбор 2 уровня
 		local s = last("State", A, function(d) return d.army and d.army.choice ~= nil end)
 		check("Ане открылся выбор нового бойца", s ~= nil and s.army.choice.level == 2 and #s.army.choice.options == 2)
 		local id = last("State", A).matchId

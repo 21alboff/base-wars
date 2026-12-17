@@ -170,9 +170,11 @@ do
 	check(Sim.hornBlock(m, 1) ~= nil, "Рог один на матч")
 end
 
--- Потолок дохода с леса за ход
+-- Потолок дохода с леса за ход (сейчас выключен: лес — весь доход казны; проверяем на включённом)
 do
-	local F = Config.Army.forest
+	local F = { cap = 45, over = 0.5 }
+	local saved = Config.Army.forest
+	Config.Army.forest = F
 	local st = Army.newState()
 	local got = Army.forestDeposit(st, F.cap - 5, 1)
 	check(got == F.cap - 5, "до потолка лес идёт полностью")
@@ -181,6 +183,9 @@ do
 	check(Army.forestLeft(st, 1) == 0, "потолок хода выбран")
 	got = Army.forestDeposit(st, 10, 2)
 	check(got == 10 and Army.forestLeft(st, 2) == F.cap - 10, "новый ход — новый потолок")
+	Config.Army.forest = saved
+	st = Army.newState()
+	check(Army.forestDeposit(st, 500, 1) == 500, "без потолка всё сданное идёт в казну")
 end
 
 -- Стены (отчёт тестера 25): защитник Рога не бьёт сквозь закрытую стену, толчок не переносит бойца через неё
