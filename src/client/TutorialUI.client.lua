@@ -675,6 +675,7 @@ local function skillPicked(id)
 end
 
 local wantCard, wantStrip = false, false
+local nextOfferUntil = 0 -- до какого времени лобби подсвечивает «выберите сложность» после учебного матча
 local nudgeSince = nil -- с какого кадра напоминание про карман хочет показаться
 
 -- Текст уже отрисован: шрифт загрузился и строки легли (TextBounds не ноль). Превью без Roblox его не знает.
@@ -881,6 +882,9 @@ StateEvent.OnClientEvent:Connect(function(s)
 		end
 		requested = false
 	elseif not nowIn and wasIn then
+		if active and finishedShown then
+			nextOfferUntil = os.clock() + T.NEXT_TIME -- урок пройден: в лобби подсветим бой посложнее
+		end
 		stop()
 	end
 	if active then
@@ -1139,7 +1143,30 @@ RunService.RenderStepped:Connect(function()
 		anchor.Parent = nil
 	end
 	stickGhost.Visible = screenName == "stick"
-	if screenName and screenName ~= "stick" then
+	-- После учебного матча: обводка выбора сложности в лобби и подпись под ней
+	local offerNext = not inMatch() and now < nextOfferUntil and lobby.status ~= "queued"
+	if offerNext then
+		local battle = playerGui:FindFirstChild("BattleUI")
+		local row = battle and battle:FindFirstChild("Difficulty")
+		placeRing(row)
+		ringCaption.Text = touch and T.NEXT.touch or T.NEXT.pc
+		ringCaption.Visible = ring.Visible
+		ringCaption.AnchorPoint = Vector2.new(0.5, 0)
+		ringCaption.Position = UDim2.new(0.5, 0, 1, 6)
+		ringCaption.Size = UDim2.fromOffset(touch and 240 or 340, 44)
+		ringCaption.TextWrapped = true
+		ringCaption.TextSize = touch and 13 or 15
+	elseif lobby.status == "queued" or inMatch() then
+		nextOfferUntil = 0
+	end
+	if offerNext then
+		-- кольцо уже стоит
+	elseif screenName and screenName ~= "stick" then
+		ringCaption.Visible = current ~= nil and T.caption(current, touch) ~= nil
+		ringCaption.AnchorPoint = Vector2.zero
+		ringCaption.Position = UDim2.new(0, 0, 1, 6)
+		ringCaption.Size = UDim2.new(1, 0, 0, 30)
+		ringCaption.TextSize = 16
 		placeRing(screenTarget(screenName))
 	else
 		ring.Visible = false
