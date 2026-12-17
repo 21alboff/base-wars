@@ -12,6 +12,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Debris = game:GetService("Debris")
+local TweenService = game:GetService("TweenService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
@@ -515,6 +516,10 @@ local function clearTelegraph(c)
 	end
 	c.special = nil
 	c.head.Color = c.headColor
+	if c.windupMark then
+		c.windupMark:Destroy()
+		c.windupMark = nil
+	end
 end
 
 -- Удар героя по существу. dir — направление удара по земле (единичный Vector3).
@@ -621,7 +626,7 @@ end
 ------------------------------------------------------------------
 -- Поведение
 ------------------------------------------------------------------
-local function telegraphPart(size, cf, shape)
+local function telegraphPart(size, cf, shape, windup)
 	local p = Instance.new("Part")
 	p.Name = "Telegraph"
 	p.Anchored = true
@@ -638,7 +643,43 @@ local function telegraphPart(size, cf, shape)
 	p.Size = size
 	p.CFrame = cf
 	p.Parent = folder
+	-- Внутри метки растёт яркая заливка: когда она заполнит метку целиком, придёт удар.
+	-- Так видно не только где, но и когда, даже если край метки прячется под крупным существом.
+	if windup and windup > 0 then
+		local fill = p:Clone()
+		fill.Name = "Fill"
+		fill.Transparency = 0.15
+		fill.Color = Color3.fromRGB(255, 90, 60)
+		local full = size + Vector3.new(0.02, 0, 0)
+		if shape == Enum.PartType.Cylinder then
+			fill.Size = Vector3.new(full.X, 0.4, 0.4)
+		else
+			fill.Size = Vector3.new(full.X, size.Y + 0.02, 0.4)
+		end
+		fill.CFrame = cf
+		fill.Parent = p
+		TweenService:Create(fill, TweenInfo.new(windup, Enum.EasingStyle.Linear), {
+			Size = shape == Enum.PartType.Cylinder and full or Vector3.new(full.X, size.Y + 0.02, size.Z),
+		}):Play()
+	end
 	return p
+end
+
+-- Замах: всё существо обводится красным контуром, видным сквозь стены и с любой камеры.
+-- Метка на земле у крупных существ прячется под их телом, контур — главный сигнал «уходи».
+local function markWindup(c)
+	c.head.Color = Color3.fromRGB(200, 60, 50)
+	if not c.windupMark then
+		local h = Instance.new("Highlight")
+		h.Name = "Windup"
+		h.FillColor = Color3.fromRGB(255, 40, 30)
+		h.FillTransparency = 0.55
+		h.OutlineColor = Color3.fromRGB(255, 60, 40)
+		h.OutlineTransparency = 0
+		h.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+		h.Parent = c.model
+		c.windupMark = h
+	end
 end
 
 -- Цель существа: игрок (герой) или призванный скелет (Model с Humanoid)
@@ -686,11 +727,11 @@ local function startAttack(c, now, targetRoot)
 	c.windupUntil = now + spec.windup
 	c.nextAttack = now + spec.cooldown * (c.cdMult or 1)
 	c.hum:MoveTo(pos)
-	c.head.Color = Color3.fromRGB(200, 60, 50)
+	markWindup(c)
 	local ground = Geo.walkHeight(pos.X, pos.Z) + 0.15
 	c.swings = (c.swings or 0) + 1
 	if spec.sweep and c.swings % spec.sweep.every == 0 then
-		-- размах дубиной: полукруг перед собой, долгий замах — уйти за спину или из круга
+		-- размах дубиной: широкая полоса перед собой (красный прямоугольник 2R×R), долгий замах — уйти за спину
 		local S = spec.sweep
 		local d = targetRoot.Position - pos
 		d = Vector3.new(d.X, 0, d.Z)
@@ -698,7 +739,7 @@ local function startAttack(c, now, targetRoot)
 		c.special = "sweep"
 		c.windupUntil = now + S.windup
 		local mid = Vector3.new(pos.X, ground, pos.Z) + c.sweepDir * (S.radius / 2)
-		c.telegraph = telegraphPart(Vector3.new(S.radius * 2, 0.2, S.radius), CFrame.lookAt(mid, mid + c.sweepDir))
+		c.telegraph = telegraphPart(Vector3.new(S.radius * 2, 0.2, S.radius), CFrame.lookAt(mid, mid + c.sweepDir), nil, S.windup)
 		c.root.CFrame = CFrame.lookAt(pos, pos + c.sweepDir)
 		return
 	end
@@ -709,12 +750,12 @@ local function startAttack(c, now, targetRoot)
 		c.dashDir = d.Magnitude > 0.1 and d.Unit or c.root.CFrame.LookVector
 		local len = spec.dashSpeed * spec.dashTime + 3
 		local mid = Vector3.new(pos.X, ground, pos.Z) + c.dashDir * (len / 2)
-		c.telegraph = telegraphPart(Vector3.new(2.4, 0.2, len), CFrame.lookAt(mid, mid + c.dashDir))
+		c.telegraph = telegraphPart(Vector3.new(2.4, 0.2, len), CFrame.lookAt(mid, mid + c.dashDir), nil, spec.windup)
 		c.root.CFrame = CFrame.lookAt(pos, pos + c.dashDir)
 	elseif spec.behavior == "slam" then
 		local r = spec.radius
 		c.telegraph = telegraphPart(Vector3.new(0.2, r * 2, r * 2),
-			CFrame.new(pos.X, ground, pos.Z) * CFrame.Angles(0, 0, math.rad(90)), Enum.PartType.Cylinder)
+			CFrame.new(pos.X, ground, pos.Z) * CFrame.Angles(0, 0, math.rad(90)), Enum.PartType.Cylinder, spec.windup)
 	end
 end
 
@@ -729,7 +770,10 @@ local function finishAttack(c, now, list)
 		for _, h in ipairs(list) do
 			local d = h.root.Position - pos
 			d = Vector3.new(d.X, 0, d.Z)
-			if d.Magnitude <= S.radius and (d.Magnitude < 1.5 or d.Unit:Dot(c.sweepDir) >= -0.1) then
+			-- попадание ровно по метке: прямоугольник перед троллем (и вплотную к нему)
+			local ahead = d:Dot(c.sweepDir)
+			local side = math.abs(d.X * c.sweepDir.Z - d.Z * c.sweepDir.X)
+			if ahead >= -1.5 and ahead <= S.radius and side <= S.radius then
 				hitHero(c, h.player, spec.damage * S.mult, { knock = "strong" })
 			end
 		end
@@ -934,9 +978,9 @@ local function think(c, now, list)
 			c.nextRoar = now + R.every
 			c.special = nil
 			c.hum:MoveTo(pos)
-			c.head.Color = Color3.fromRGB(200, 60, 50)
+			markWindup(c)
 			c.telegraph = telegraphPart(Vector3.new(0.2, R.radius * 2, R.radius * 2),
-				CFrame.new(pos.X, ground, pos.Z) * CFrame.Angles(0, 0, math.rad(90)), Enum.PartType.Cylinder)
+				CFrame.new(pos.X, ground, pos.Z) * CFrame.Angles(0, 0, math.rad(90)), Enum.PartType.Cylinder, R.windup)
 			c.telegraph.Transparency = 0.65
 			c.special = "roar"
 			c.windupUntil = now + R.windup
@@ -952,10 +996,10 @@ local function think(c, now, list)
 		local tp = targetRoot.Position
 		c.throwPos = Vector3.new(tp.X, 0, tp.Z)
 		c.hum:MoveTo(pos)
-		c.head.Color = Color3.fromRGB(200, 60, 50)
+		markWindup(c)
 		local gy = Geo.walkHeight(tp.X, tp.Z) + 0.15
 		c.telegraph = telegraphPart(Vector3.new(0.2, T.radius * 2, T.radius * 2),
-			CFrame.new(tp.X, gy, tp.Z) * CFrame.Angles(0, 0, math.rad(90)), Enum.PartType.Cylinder)
+			CFrame.new(tp.X, gy, tp.Z) * CFrame.Angles(0, 0, math.rad(90)), Enum.PartType.Cylinder, T.windup)
 		c.special = "throw"
 		c.windupUntil = now + T.windup
 		c.root.CFrame = CFrame.lookAt(pos, Vector3.new(tp.X, pos.Y, tp.Z))

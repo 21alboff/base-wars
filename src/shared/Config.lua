@@ -302,22 +302,22 @@ Config.Creeps = {
 	-- Приёмы существ (решение ilias: бой с лагерем — тактика, а не только здоровье и урон).
 	-- Замахи не короче 0,9 с и с красной меткой на земле: читаются и при 6–9 кадрах в секунду.
 	-- avenge — кабан, у которого убили напарника, свирепеет: быстрее бегает, чаще и больнее бьёт. Бейте обоих ровно.
-	Boar = { name = "Кабан", hp = 175, damage = 8, cooldown = 3.5, windup = 1.0, range = 16, speed = 14, weight = 0.3, scale = 1,
+	Boar = { name = "Кабан", hp = 175, damage = 10, cooldown = 3.5, windup = 1.0, range = 16, speed = 14, weight = 0.3, scale = 1,
 		behavior = "charge", dashSpeed = 55, dashTime = 0.45, stun = 1.6, knock = "strong",
 		avenge = { speed = 1.35, damage = 1.4, cooldown = 0.7 } },
 	-- poise — замах не сбить ударом. stoneSkin — каменная кожа: урон ×0,5, пока голем не раскрылся после удара о землю.
-	-- throw — кто отходит дальше range, в того летит валун: красный круг на земле, через windup удар по кругу.
-	Golem = { name = "Каменный голем", hp = 700, damage = 14, cooldown = 4.5, windup = 1.1, range = 7, speed = 9, weight = 0.9, scale = 1,
+	-- throw — кто отходит дальше range (например, увернувшись от удара о землю), в того летит валун: красный круг на земле, через windup удар по кругу.
+	Golem = { name = "Каменный голем", hp = 700, damage = 20, cooldown = 4.5, windup = 1.1, range = 7, speed = 9, weight = 0.9, scale = 1,
 		behavior = "slam", radius = 9, exposed = 2.5, exposedMult = 2, knock = "medium", poise = true, stoneSkin = 0.5,
-		throw = { range = 11, radius = 4.5, windup = 1.3, damage = 10, cooldown = 6 } },
-	-- sweep — каждый 3-й удар размах дубиной перед собой (полукруг): уйдите за спину. enrage — ниже 35% здоровья бьёт чаще.
-	-- regen — лечится, если 3 с не получал урона: бейте без перерыва.
-	Troll = { name = "Мостовой тролль", hp = 1200, damage = 12, cooldown = 2.4, windup = 0.9, range = 7, speed = 13, weight = 0.7, scale = 1,
-		behavior = "melee", knock = "medium", regen = 0.04, regenDelay = 3, poise = true,
+		throw = { range = 8, radius = 4.5, windup = 1.3, damage = 12, cooldown = 6 } },
+	-- sweep — каждый 3-й удар размах дубиной: широкая полоса перед собой (прямоугольник 2R×R): уйдите за спину. enrage — ниже 35% здоровья бьёт чаще.
+	-- regen — лечится на 2,5% в секунду, если 3 с не получал урона: бейте без перерыва.
+	Troll = { name = "Мостовой тролль", hp = 1200, damage = 16, cooldown = 2.4, windup = 0.9, range = 7, speed = 13, weight = 0.7, scale = 1,
+		behavior = "melee", knock = "medium", regen = 0.025, regenDelay = 3, poise = true,
 		sweep = { every = 3, radius = 10, windup = 1.2, mult = 1.6 },
 		enrage = { below = 0.35, cooldown = 0.65 },
-		-- кто убегает от тролля, чтобы он отрос (regen), в того летит бревно
-		throw = { range = 13, radius = 4, windup = 1.3, damage = 12, cooldown = 7 } },
+		-- кто отходит от тролля дальше 9 (увернулся от размаха или убегает, чтобы он отрос), в того летит бревно
+		throw = { range = 9, radius = 4, windup = 1.3, damage = 14, cooldown = 7 } },
 	howlMult = 1.3, -- пока вожак жив, стая бьёт сильнее
 	aggro = 22, -- герой ближе этого к центру кэмпа будит кэмп
 	leash = 45, -- дальше этого от центра кэмп бросает погоню, возвращается и лечится
@@ -331,7 +331,7 @@ Config.Creeps = {
 	-- respawnTurns: в матче зачищенный кэмп возвращается в начале хода через столько ходов.
 	levels = {
 		[1] = { name = "Волчья стая", rec = 1, hpMult = 1, dmgMult = 1, xp = 50, gold = 12, shards = 1, respawnTurns = 1, color = { 110, 220, 110 } },
-		[2] = { name = "Кабаны", rec = 2, hpMult = 1.2, dmgMult = 1.1, xp = 70, gold = 16, shards = 1, respawnTurns = 1, color = { 170, 230, 90 } },
+		[2] = { name = "Кабаны", rec = 2, hpMult = 1.2, dmgMult = 1, xp = 70, gold = 16, shards = 1, respawnTurns = 1, color = { 170, 230, 90 } },
 		[3] = { name = "Каменный голем", rec = 3, hpMult = 1, dmgMult = 1, xp = 100, gold = 22, shards = 2, respawnTurns = 1, color = { 240, 210, 80 } },
 		[4] = { name = "Голем и кабаны", rec = 5, hpMult = 1.2, dmgMult = 1.1, xp = 140, gold = 30, shards = 2, respawnTurns = 1, color = { 245, 160, 70 } },
 		[5] = { name = "Мостовой тролль", rec = 7, hpMult = 1.4, dmgMult = 1.3, xp = 190, gold = 40, shards = 3, respawnTurns = 2, color = { 240, 110, 80 } },
