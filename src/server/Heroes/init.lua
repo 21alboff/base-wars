@@ -1453,6 +1453,25 @@ RunService.Heartbeat:Connect(function(dt)
 			end
 		end
 	end
+	-- На своей базе (внутри стен своего замка) герой лечится: возврат домой — осмысленный отдых
+	for _, p in ipairs(Players:GetPlayers()) do
+		local side = p:GetAttribute("MatchSide")
+		local character = p.Character
+		local hum = aliveHumanoid(character)
+		local root = character and rootOf(character)
+		local home = false
+		if side and hum and root then
+			local ax = altarPosition(side)
+			local pos = root.Position
+			home = Geo.inCastle(pos.X, pos.Z) and (pos.X < 0) == (ax < 0)
+			if home and hum.Health < hum.MaxHealth then
+				hum.Health = math.min(hum.MaxHealth, hum.Health + hum.MaxHealth * H.baseRegen * step)
+			end
+		end
+		if (p:GetAttribute("AtBase") == true) ~= home then
+			p:SetAttribute("AtBase", home or nil)
+		end
+	end
 	-- Сдача в казну
 	for player, st in pairs(state) do
 		if st.depositing then
