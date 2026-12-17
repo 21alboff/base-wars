@@ -113,7 +113,8 @@ check(yFar == S.yaw and yR < yFar, "чем дальше палец, тем бы�
 local _, pUp = C.attackStick({ X = 0, Y = -60 })
 local _, pDown = C.attackStick({ X = 0, Y = 60 })
 check(pUp > 0 and pDown < 0, "палец вверх — взгляд вверх, вниз — вниз")
-check(C.isTap(0.12, 3) and not C.isTap(0.3, 3), "тап по «Удару» короче удержания (сильный удар заряжается с 0,25 с)")
+check(C.AttackHold >= 0.15 and C.AttackHold <= 0.35, "«Удар» зажат дольше 0,15–0,35 с — автоатака")
+check(C.isTap(0.12, 3) and 0.12 < C.AttackHold, "короткий тап по «Удару» не включает автоатаку — это обычный удар")
 
 if failed == 0 then
 	print("правила боя героя соблюдены")
