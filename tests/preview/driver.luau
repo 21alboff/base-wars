@@ -2079,6 +2079,7 @@ if SCENARIO == "ui" then
 			{ find("BattleUI", "Header"), "плашка хода" }, { find("BattleUI", "ArmyPanel"), "панель армии" },
 			{ find("SkillsUI", "Skills"), "умения" }, { find("SkillsUI", "Level"), "полоска опыта" },
 			{ find("SkillsUI", "Mana"), "полоса маны" },
+			{ find("SkillsUI", "Health"), "полоса здоровья" },
 			{ find("LiteModeGui", "Toggle"), "кнопка графики" }, { find("LaneDefenseUI", "Stand"), "«Встать»" },
 			{ find("LaneDefenseUI", "CannonLabel"), "надпись пушки" }, { leave, "«Выйти из матча»" },
 			{ find("BattleMap", "PowerStrip"), "полоса силы армий" },

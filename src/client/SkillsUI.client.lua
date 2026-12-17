@@ -833,6 +833,9 @@ UiFit.onResize(gui, function()
 		levelFrame.Visible = true
 		manaFrame.AnchorPoint, manaFrame.Position = Vector2.zero, at(-146)
 		manaFrame.Size = UDim2.fromOffset(BAR_W, 14)
+		healthFrame.AnchorPoint, healthFrame.Position = Vector2.zero, at(-170)
+		healthFrame.Size = UDim2.fromOffset(BAR_W, 20)
+		healthText.TextSize = 13
 		refreshSlots()
 		return
 	end
@@ -860,6 +863,11 @@ UiFit.onResize(gui, function()
 	manaFrame.AnchorPoint = Vector2.new(1, 0)
 	manaFrame.Size = UDim2.fromOffset(col.side, 10)
 	manaFrame.Position = UDim2.new(1, col.right, 1, col.bottom + 4)
+	-- здоровье на сенсорном экране — такая же тонкая полоса под маной (at(-170) увёл бы её за верх экрана)
+	healthFrame.AnchorPoint = Vector2.new(1, 0)
+	healthFrame.Size = UDim2.fromOffset(col.side, 12)
+	healthFrame.Position = UDim2.new(1, col.right, 1, col.bottom + 4 + 10 + 3)
+	healthText.TextSize = 10
 	refreshSlots()
 end)
 
