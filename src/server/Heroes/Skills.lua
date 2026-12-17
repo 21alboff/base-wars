@@ -784,10 +784,6 @@ function Skills.use(player, slot, aim)
 	if rank <= 0 then
 		return
 	end
-	if not player:GetAttribute("Skill_" .. slot) then
-		player:SetAttribute("Skill_" .. slot, "A") -- не выбрал — первый вариант
-		Skills.offerCards(player)
-	end
 	local character, _, root = charParts(player)
 	if not character then
 		return
@@ -797,7 +793,16 @@ function Skills.use(player, slot, aim)
 		return
 	end
 	local cls = classOf(player)
-	local sk, _, v = skillOf(player, slot)
+	local chosen = player:GetAttribute("Skill_" .. slot) ~= nil
+	local sk, v
+	if chosen then
+		sk, _, v = skillOf(player, slot)
+	else
+		-- не выбрал — первый вариант, но закрепляем его только при настоящем применении:
+		-- нажатие без маны не должно выбирать за игрока (отчёт dot 59)
+		v = "A"
+		sk = Levels.skill(cls, slot, v)
+	end
 	if not sk or not Cast[cls][slot] then
 		return
 	end
@@ -807,6 +812,10 @@ function Skills.use(player, slot, aim)
 			deps.notify(player, root.Position + Vector3.new(0, 3, 0), string.format("мало маны: нужно %d", cost))
 		end
 		return
+	end
+	if not chosen then
+		player:SetAttribute("Skill_" .. slot, "A")
+		Skills.offerCards(player)
 	end
 	-- прицел: точка рядом с героем и без NaN/бесконечности (NaN проходит любое сравнение «больше»)
 	local finite = typeof(aim) == "Vector3" and aim.X == aim.X and aim.Y == aim.Y and aim.Z == aim.Z

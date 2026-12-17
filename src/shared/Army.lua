@@ -115,11 +115,23 @@ function Army.new(Config)
 
 	-- Какой вариант побеждает: если все выбрали одно — оно; если разное — того, кто сдал больше
 	-- за этот уровень; если никто не выбрал — первый.
-	function M.winningOption(st)
+	-- voters (необязательно) — кто сейчас решает: голос вышедшего напарника не считается (отчёт dot 63).
+	-- Пустой список — выбор бота: считаются все голоса.
+	function M.winningOption(st, voters)
 		local c = st.choice
+		local allowed = nil
+		if voters and #voters > 0 then
+			allowed = {}
+			for _, v in ipairs(voters) do
+				allowed[v] = true
+			end
+		end
 		local best, bestGiven = nil, -1
 		for who, idx in pairs(c.votes) do
 			local g = st.given[who] or 0
+			if allowed and not allowed[who] then
+				continue
+			end
 			if g > bestGiven or (g == bestGiven and idx < best) then
 				best, bestGiven = idx, g
 			end
@@ -144,7 +156,7 @@ function Army.new(Config)
 		if not all and now < c.deadline then
 			return nil
 		end
-		local idx = M.winningOption(st)
+		local idx = M.winningOption(st, voters)
 		local price = priceOf(st, c.level)
 		st.treasury -= price
 		st.level = c.level

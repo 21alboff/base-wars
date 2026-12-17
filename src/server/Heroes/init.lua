@@ -844,6 +844,12 @@ function Heroes.teleport(player, cf)
 			Heroes.onTeleport(player) -- на случай, если якорь успели поставить за время ожидания
 		end
 		character:PivotTo(cf)
+		-- после переноса не долетает прежний прыжок, толчок или рывок (отчёт dot 57)
+		local root = rootOf(character)
+		if root then
+			root.AssemblyLinearVelocity = Vector3.zero
+			root.AssemblyAngularVelocity = Vector3.zero
+		end
 	end
 end
 

@@ -1074,6 +1074,12 @@ if SCENARIO == "lobby" then
 			clock += 30 -- перезарядка точно прошла
 			Skills.use(A, "Q", root.Position + Vector3.new(-10, 0, 0))
 			check("без маны способность не срабатывает", A:GetAttribute("CD_Q") == cdBefore)
+			-- нажатие без маны не выбирает вариант за игрока (отчёт dot 59)
+			local wasW = A:GetAttribute("Skill_W")
+			A:SetAttribute("Skill_W", nil)
+			Skills.use(A, "W", root.Position + Vector3.new(-10, 0, 0))
+			check("нажатие без маны не закрепляет вариант способности", A:GetAttribute("Skill_W") == nil)
+			A:SetAttribute("Skill_W", wasW)
 			A:SetAttribute("Mana", nil)
 		end
 		check("выбранный вариант не меняется до конца матча", (function()
