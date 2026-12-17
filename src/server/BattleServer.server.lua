@@ -40,6 +40,7 @@ local NewMatchEvent = makeRemote("NewMatch") -- клиент -> сервер: н
 local FxEvent = makeRemote("Fx") -- сервер -> клиент: пачка эффектов боя за шаг симуляции
 local LobbyEvent = makeRemote("Lobby") -- клиент -> сервер: "bot" / "pvp" / "cancel" / "leave"; сервер -> клиент: состояние лобби
 local ChooseRaceEvent = makeRemote("ChooseRace") -- клиент -> сервер: выбранная раса (id из Shared.Races)
+local LeaveCannonEvent = makeRemote("LeaveCannon") -- клиент -> сервер: встать из-за пушки (кнопка, прыжок)
 
 ------------------------------------------------------------------
 -- Мир и арена
@@ -419,13 +420,28 @@ end
 
 -- Выборы уровня армии: открываем, когда хватает золота; бот выбирает сразу, игрок — за отведённое время.
 -- Возвращает true, если что-то поменялось и клиентам нужно новое состояние.
+-- Уровень сложности бота на стороне side (nil — там игрок)
+local function botDef(m, side)
+	local d = not m.players[side] and m.botSides and m.botSides[side]
+	return d and Config.Bot.levels[d] or nil
+end
+
+-- Доход казны стороны: учебный бот получает меньше (Config.Bot.levels.tutorial.incomeMult)
+local function income(m, side, amount)
+	local def = botDef(m, side)
+	return math.floor(amount * (def and def.incomeMult or 1) + 0.5)
+end
+
 local function processArmy(m)
 	local changed = false
 	local now = os.clock()
 	for side = 1, 2 do
 		local st = m.armies[side]
+		local def = botDef(m, side)
+		-- учебный бот до armyFromTurn хода не берёт уровни армии
+		local wait = def and def.armyFromTurn and (m.turn or 1) < def.armyFromTurn
 		for _ = 1, 9 do -- запасы казны могут хватить на несколько уровней подряд
-			if Army.tryOpenChoice(st, now) then
+			if not wait and Army.tryOpenChoice(st, now) then
 				changed = true
 				if not m.players[side] then
 					Army.vote(st, "bot", BotHero.pick(m, side, st.choice.level) or Army.botPick(st))
@@ -452,18 +468,39 @@ local function processArmy(m)
 end
 
 -- Бой идёт seconds секунд: шаги симуляции, графика, выборы армии. Прерывается при победе или выходе.
+-- Бой идёт по настоящим часам: таймер на экране (m.deadline) и бой кончаются вместе.
+-- Раньше каждый шаг ждал task.wait(SIM_DT) и ещё время на сам расчёт, и при нагрузке минута волны
+-- растягивалась до трёх: в живом тесте «последняя волна хода, 0 с» висела около двух минут.
+-- Теперь за кадр делаем столько шагов по SIM_DT, сколько прошло времени (не больше MAX_STEPS, чтобы не захлебнуться).
+local MAX_STEPS = 4
 local function runFor(m, seconds)
-	local elapsed, sinceState, sincePrune = 0, 0, 0
-	while elapsed < seconds and not m.aborted and not m.winner do
-		Sim.step(m, SIM_DT)
-		LaneDefense.tick(m)
-		BotHero.tick(m, SIM_DT)
-		syncVisuals(m)
-		flushFx()
+	local start = os.clock()
+	local last = start
+	local acc, sinceState, sincePrune = 0, 0, 0
+	while os.clock() - start < seconds and not m.aborted and not m.winner do
+		local now = os.clock()
+		local dt = now - last
+		last = now
+		acc += dt
+		local steps = 0
+		while acc >= SIM_DT and steps < MAX_STEPS and not m.winner do
+			Sim.step(m, SIM_DT)
+			LaneDefense.tick(m)
+			BotHero.tick(m, SIM_DT)
+			acc -= SIM_DT
+			steps += 1
+		end
+		if steps == MAX_STEPS then
+			acc = math.min(acc, SIM_DT) -- сервер не успевает: бой чуть замедляется, но не копит долг
+		end
+		if steps > 0 then
+			syncVisuals(m)
+			flushFx()
+		end
 		local changed = processArmy(m) or m.dirty
 		m.dirty = false
-		sinceState += SIM_DT
-		sincePrune += SIM_DT
+		sinceState += dt
+		sincePrune += dt
 		if sincePrune >= 5 then
 			sincePrune = 0
 			Sim.prune(m)
@@ -472,21 +509,21 @@ local function runFor(m, seconds)
 			sinceState = 0
 			sendState(m)
 		end
-		task.wait(SIM_DT)
-		elapsed += SIM_DT
+		task.wait(SIM_DT / 2)
 	end
 end
 
 local function spawnWaves(m)
 	m.waveIndex += 1
-	for side = 1, 2 do
+	-- кто выходит первым, меняется каждую волну: в зеркальном матче ни одна сторона не получает перевеса
+	for _, side in ipairs(m.waveIndex % 2 == 1 and { 1, 2 } or { 2, 1 }) do
 		local st = m.armies[side]
-		Army.deposit(st, Config.Army.waveIncome)
+		Army.deposit(st, income(m, side, Config.Army.waveIncome))
 		if not m.players[side] and not BotHero.has(side) then
 			Army.deposit(st, Config.Army.botFarmPerWave) -- запасной доход, если герой бота не встал
 		end
 		processArmy(m)
-		Sim.spawnWave(m, side, Army.wave(st, m.waveIndex), Army.multiplier(st), Config.Army.maxAlivePerLane)
+		Sim.spawnWave(m, side, Army.wave(st, m.waveIndex), Army.multiplier(st), Config.Army.maxAlivePerLane, Army.siegeMult(st))
 		Sim.hornWave(m, side)
 	end
 end
@@ -551,7 +588,19 @@ local function playMatch(m, first, second)
 		onKill(e)
 		-- снесённая башня приносит золото в казну того, кто её снёс
 		if e.kind == "building" and (e.btype == "Tower" or e.btype == "GateTower") and m.armies then
-			Army.deposit(m.armies[3 - e.side], Config.Army.towerIncome)
+			local taker = 3 - e.side
+			Army.deposit(m.armies[taker], income(m, taker, Config.Army.towerIncome))
+			-- цель на линии: герой стороны получает опыт за снесённую башню
+			local xp = Config.Army.towerXp or 0
+			if xp > 0 then
+				local p = m.players[taker]
+				if p and p.Parent then
+					Heroes.addXp(p, xp)
+					Heroes.notify(p, string.format("Армия снесла башню: +%d опыта", xp))
+				else
+					BotHero.addXp(taker, xp)
+				end
+			end
 			m.dirty = true
 		end
 	end
@@ -573,7 +622,7 @@ local function playMatch(m, first, second)
 		local rootPart = character and character.PrimaryPart
 		if lobbySpawn and rootPart and m.players[1] ~= p and m.players[2] ~= p
 			and math.abs(math.abs(rootPart.Position.X) - Config.Map.CitadelX) < Config.Map.CastleRadius + 20 then
-			character:PivotTo(lobbySpawn.CFrame + Vector3.new(0, 4, 0))
+			task.spawn(Heroes.teleport, p, lobbySpawn.CFrame + Vector3.new(0, 4, 0))
 		end
 	end
 	Visuals.setRaces(m.races[1], m.races[2]) -- замки перестраиваются, только если раса сменилась
@@ -604,7 +653,8 @@ local function playMatch(m, first, second)
 		end
 	end
 
-	for turn = 1, Config.Army.turns do
+	local lastTurn = Army.lastTurn()
+	for turn = 1, lastTurn do
 		if m.aborted or m.winner then
 			break
 		end
@@ -632,7 +682,8 @@ local function playMatch(m, first, second)
 			sendState(m)
 			runFor(m, Config.Army.waveEvery)
 		end
-		if m.aborted or m.winner or turn == Config.Army.turns then
+		Sim.turnEnd(m) -- кто сколько ходов подряд отстаёт (Рог)
+		if m.aborted or m.winner or turn == lastTurn then
 			break
 		end
 		-- Передышка: новые волны не выходят, бой на линиях доигрывается
@@ -709,7 +760,7 @@ local function arenaLine()
 		local p = m.players[side]
 		names[side] = p and p.DisplayName or "бот"
 	end
-	return string.format("%s против %s, ход %d из %d", names[1], names[2], m.turn or 1, Config.Army.turns)
+	return string.format("%s против %s, ход %d", names[1], names[2], m.turn or 1)
 end
 
 -- Каждому игроку уходит его статус: в матче, в очереди или свободен
@@ -758,6 +809,8 @@ local function runMatch(first, second, botDifficulty)
 	end
 	sendLobby()
 	local ok, err = xpcall(playMatch, debug.traceback, m, first, second)
+	-- пушки и якоря снимаем при любом конце матча, даже если playMatch упал (отчёт тестера 25)
+	pcall(LaneDefense.clear)
 	BotHero.stop(m)
 	workspace:SetAttribute("BattleTurn", nil)
 	for _, p in ipairs({ first, second }) do
@@ -852,7 +905,7 @@ local function dropFromMatch(m, side, stillOnline)
 		local character = player.Character
 		local spawn = workspace:FindFirstChild("LobbySpawn")
 		if character and character.PrimaryPart and spawn then
-			character:PivotTo(spawn.CFrame + Vector3.new(0, 4, 0))
+			task.spawn(Heroes.teleport, player, spawn.CFrame + Vector3.new(0, 4, 0))
 		end
 	end
 	sendLobby()
@@ -1036,10 +1089,23 @@ Heroes.onHorn = function(player, lane)
 	return false
 end
 
+Heroes.onTeleport = function(player)
+	LaneDefense.leave(player)
+end
+LeaveCannonEvent.OnServerEvent:Connect(function(player)
+	LaneDefense.leave(player)
+end)
+
 Heroes.onDeposit = function(player, side, amount)
 	local m = currentMatch
 	if m and m.armies and m.players[side] == player and m.phase ~= "ended" then
-		Army.deposit(m.armies[side], amount, player)
+		local st = m.armies[side]
+		local before = Army.forestLeft(st, m.turn or 1)
+		Army.forestDeposit(st, amount, m.turn or 1, player)
+		if before > 0 and Army.forestLeft(st, m.turn or 1) <= 0 and Config.Army.forest then
+			Heroes.notify(player, string.format("Лес в этом ходу дал %d золота: дальше до конца хода в казну идёт %d%%",
+				Config.Army.forest.cap, math.floor((Config.Army.forest.over or 0) * 100 + 0.5)))
+		end
 		m.dirty = true
 	end
 end

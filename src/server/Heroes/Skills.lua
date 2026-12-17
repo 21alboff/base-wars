@@ -23,6 +23,7 @@ local Config = require(Shared:WaitForChild("Config"))
 local Levels = require(Shared:WaitForChild("HeroLevels")).new(Config)
 local Upgrades = require(Shared:WaitForChild("HeroUpgrades")).new(Config)
 local Creeps = require(script.Parent.Creeps)
+local Sight = require(script.Parent.Sight)
 
 local HC = Config.HeroClasses
 local Skills = {}
@@ -281,11 +282,15 @@ function hitCreep(player, model, hits, fromPos, knock, mult, slot)
 			amount *= s.resonance or 1
 		end
 	end
-	amount = Skills.modifyOutgoing(player, model, amount, fromPos)
 	local c = getT(model)
 	if not c then
 		return 0
 	end
+	-- способность не бьёт сквозь стены и закрытые ворота (взрыв, луч, рывок — от точки, откуда идёт удар)
+	if fromPos and not Sight.clear(fromPos, c.root.Position, { model, player.Character }, player:GetAttribute("MatchSide")) then
+		return 0
+	end
+	amount = Skills.modifyOutgoing(player, model, amount, fromPos)
 	local dir = flat(c.root.Position - fromPos)
 	dir = dir.Magnitude > 0.01 and dir.Unit or Vector3.xAxis
 	local dealt = dmgT(model, amount, player, dir, knock or "weak", false, { skill = true, noKnock = knock == nil })
@@ -421,7 +426,8 @@ Cast.mage = {
 		if v == "A" then
 			local look = flat(root.CFrame.LookVector).Unit
 			local from = root.Position
-			local to = from + look * sk.distance
+			-- скачок останавливается перед стеной, а не переносит сквозь неё
+			local to = Sight.reach(from, from + look * sk.distance, { player.Character }, player:GetAttribute("MatchSide"))
 			local y = deps.groundY(to.X, to.Z) + 3
 			ringFx(from, 3, classColor(player), 0.4)
 			player.Character:PivotTo(CFrame.lookAt(Vector3.new(to.X, y, to.Z), Vector3.new(to.X, y, to.Z) + look))
@@ -484,8 +490,9 @@ Cast.rogue = {
 		if v == "A" then
 			local look = flat(root.CFrame.LookVector).Unit
 			local from = root.Position
-			local victims = inLine(player, from, look, sk.distance, sk.width)
-			local to = from + look * sk.distance
+			-- рывок упирается в первую стену и бьёт только тех, кто до неё
+			local to = Sight.reach(from, from + look * sk.distance, { player.Character }, player:GetAttribute("MatchSide"))
+			local victims = inLine(player, from, look, math.max(1, flat(to - from).Magnitude), sk.width)
 			local y = deps.groundY(to.X, to.Z) + 3
 			boltFx(from, Vector3.new(to.X, y, to.Z), Color3.fromRGB(140, 240, 140), 0.25)
 			player.Character:PivotTo(CFrame.lookAt(Vector3.new(to.X, y, to.Z), Vector3.new(to.X, y, to.Z) + look))

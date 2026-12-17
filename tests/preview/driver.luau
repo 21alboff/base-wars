@@ -890,14 +890,46 @@ if SCENARIO == "lobby" then
 				end
 			end
 		end
-		check("на линиях 6 пушек и 24 кнопки «Укрепить» (" .. cannons .. ", " .. forts .. ")", cannons == 6 and forts == 24)
+		check("на каждой внешней башне своя пушка: 12 пушек и 24 кнопки «Укрепить» (" .. cannons .. ", " .. forts .. ")", cannons == 12 and forts == 24)
 		local PPS = game:GetService("ProximityPromptService")
+		local groundY = require("MapGeo").new(require("Config")).heightAt(myCannon.Parent.Position.X, myCannon.Parent.Position.Z)
+		local cannonModel = myCannon.Parent.Parent
+		check("пушка — часть башни (" .. tostring(cannonModel.Parent and cannonModel.Parent.Name) .. ")",
+			cannonModel.Parent ~= nil and (cannonModel.Parent.Name == "Tower" or cannonModel.Parent.Name == "GateTower"))
 		PPS.PromptTriggered:__fire(myCannon, A)
+		local rA = A.Character:FindFirstChild("HumanoidRootPart")
 		check("Аня села за пушку центральной линии", A:GetAttribute("Gunner") == 2)
+		check("и поднялась на балкон башни (" .. math.floor(rA.Position.Y - groundY) .. " над землёй)", rA.Position.Y - groundY > 9)
+		check("балкон снаружи башни со стороны врага", cannonModel:FindFirstChild("Balcony") ~= nil)
 		PPS.PromptTriggered:__fire(myCannon, A)
 		check("и встала из-за пушки", A:GetAttribute("Gunner") == nil)
+		check("и спустилась к двери башни (" .. math.floor(rA.Position.Y - groundY) .. ")", rA.Position.Y - groundY < 6)
+		-- сидела за пушкой, а её перенесли к алтарю (начало хода): якорь снят, Аня может ходить
+		PPS.PromptTriggered:__fire(myCannon, A)
+		local rootA = A.Character:FindFirstChild("HumanoidRootPart")
+		check("за пушкой герой на якоре", A:GetAttribute("Gunner") == 2 and rootA.Anchored == true)
+		require("Heroes").teleport(A, CFrame.new(rootA.Position + Vector3.new(0, 0, 60)))
+		check("перенос поднимает героя из-за пушки и снимает якорь", A:GetAttribute("Gunner") == nil and rootA.Anchored == false)
+		check("после переноса нет метки «переносится»", A:GetAttribute("Teleporting") == nil)
+		-- пока героя переносят (ждём подгрузку мира), сесть за пушку нельзя
+		A:SetAttribute("Teleporting", true)
+		PPS.PromptTriggered:__fire(myCannon, A)
+		check("во время переноса за пушку не сесть", A:GetAttribute("Gunner") == nil and rootA.Anchored == false)
+		A:SetAttribute("Teleporting", nil)
+		-- кнопка «Встать» на экране
+		PPS.PromptTriggered:__fire(myCannon, A)
+		game:GetService("ReplicatedStorage"):FindFirstChild("BattleRemotes").LeaveCannon.OnServerEvent:__fire(A)
+		check("кнопка «Встать» поднимает из-за пушки", A:GetAttribute("Gunner") == nil and rootA.Anchored == false)
 		PPS.PromptTriggered:__fire(myFort, A)
 		check("башня укреплена, кнопка ждёт перезарядки", myFort.Enabled == false)
+		-- живой тест в Studio: стоило игроку сесть за пушку, матч обрывался («bot is not a valid member of Player»)
+		PPS.PromptTriggered:__fire(myCannon, A)
+		local sat = A:GetAttribute("Gunner") == 2
+		at(3, function()
+			-- за эти секунды сервер не раз прогнал пушки: матч не оборвался
+			check("игрок сел за пушку, и матч не оборвался", sat and A:GetAttribute("MatchSide") ~= nil)
+			game:GetService("ReplicatedStorage"):FindFirstChild("BattleRemotes").LeaveCannon.OnServerEvent:__fire(A)
+		end)
 		-- Солдаты: меч и способности бьют вражеских солдат вполсилы
 		local prov = Heroes.soldierProvider()
 		local enemy

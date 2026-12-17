@@ -45,6 +45,37 @@ function Army.new(Config)
 		end
 	end
 
+	-- Золото с леса: до Config.Army.forest.cap за ход идёт полностью, сверх — с множителем over.
+	-- Возвращает, сколько зачислено.
+	function M.forestDeposit(st, amount, turn, who)
+		local F = A.forest
+		if amount <= 0 then
+			return 0
+		end
+		if not F or not F.cap then
+			M.deposit(st, amount, who)
+			return amount
+		end
+		if st.forestTurn ~= turn then
+			st.forestTurn = turn
+			st.forestThisTurn = 0
+		end
+		local full = math.max(0, math.min(amount, F.cap - st.forestThisTurn))
+		local credited = full + (amount - full) * (F.over or 0)
+		st.forestThisTurn += amount
+		M.deposit(st, credited, who)
+		return credited
+	end
+
+	-- Сколько ещё золота с леса в этом ходу пойдёт в казну полностью
+	function M.forestLeft(st, turn)
+		local F = A.forest
+		if not F or not F.cap then
+			return math.huge
+		end
+		return math.max(0, F.cap - ((st.forestTurn == turn and st.forestThisTurn) or 0))
+	end
+
 	-- Если хватает на следующий уровень, открывает выбор. Возвращает true, если выбор открыт сейчас.
 	function M.tryOpenChoice(st, now)
 		if st.choice then
@@ -122,6 +153,17 @@ function Army.new(Config)
 			end
 		end
 		return m
+	end
+
+	-- Во сколько раз армия этого уровня бьёт по постройкам сильнее (Config.Army.siegeByLevel)
+	function M.siegeMult(st)
+		local t = A.siegeByLevel
+		return t and (t[st.level] or t[#t]) or 1
+	end
+
+	-- Сколько ходов длится матч: предел или страховка
+	function M.lastTurn()
+		return A.turns or A.turnCap or 30
 	end
 
 	-- Выбранные варианты по порядку уровней
