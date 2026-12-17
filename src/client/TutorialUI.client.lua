@@ -370,7 +370,16 @@ anchor.Size = Vector3.new(1, 1, 1)
 local ANCHOR_HEIGHT = { camp1 = 10, treasury = 3, goblin = 3, cannon = 4 }
 
 local function placedAnchor(name)
-	local x, z = T.place(Config, mySide(), name, weakestLane(), Sim.laneZ)
+	-- у пушки — ближняя к герою из двух башен линии
+	local slot = nil
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	local lane = weakestLane()
+	if name == "cannon" and lane and root then
+		local _, z1 = T.place(Config, mySide(), name, lane, Sim.laneZ, 1)
+		local _, z2 = T.place(Config, mySide(), name, lane, Sim.laneZ, 2)
+		slot = math.abs(root.Position.Z - z2) < math.abs(root.Position.Z - z1) and 2 or 1
+	end
+	local x, z = T.place(Config, mySide(), name, lane, Sim.laneZ, slot)
 	if not x then
 		return nil
 	end
