@@ -507,8 +507,8 @@ local function refreshPick()
 	pickSlot, pickIds = nil, {}
 	-- В начале матча сначала класс: оставить свой или сменить (раньше класс менялся только маленькой
 	-- кнопкой в лобби, и все играли магом по умолчанию). На обучении класс не спрашиваем.
-	local classStep = player:GetAttribute("ClassOpen") == true and player:GetAttribute("MatchSide") ~= nil
-		and player:GetAttribute("TutorialDone") ~= false and level() == 1
+	-- открывает сервер (фаза выбора до первой волны; в учебном матче её нет)
+	local classStep = player:GetAttribute("ClassOpen") == true and player:GetAttribute("MatchSide") ~= nil and level() == 1
 	if classStep then
 		pickSlot = "class"
 	else
@@ -521,7 +521,7 @@ local function refreshPick()
 	end
 	local cls = HC[className()]
 	if pickSlot == "class" then
-		pickTitle.Text = "Класс героя на этот матч (сейчас: " .. cls.name .. ")"
+		pickTitle.Text = "Класс героя на этот матч (сейчас: " .. cls.name .. "), бой начнётся после выбора"
 		for i = 1, 3 do
 			local id = HC.order[i]
 			local c = id and HC[id]

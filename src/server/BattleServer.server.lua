@@ -946,6 +946,21 @@ local function playMatch(m)
 			end
 			-- знамёна игроков у алтарей: алтари ставятся на первом ходу (BattleTurn)
 			pcall(Cosmetics.matchBanners, m.players)
+			-- Выбор класса и первой способности до первой волны (отчёт dot 65): не дольше classPickTime,
+			-- раньше, если все выбрали. В учебном матче класс не спрашиваем.
+			local heroes = matchHeroes(m)
+			if m.botDifficulty ~= "tutorial" then
+				Heroes.openClassPick(heroes)
+				local until_ = workspace:GetServerTimeNow() + Config.HeroClasses.pickTime
+				workspace:SetAttribute("ClassPickUntil", until_)
+				local deadline = os.clock() + Config.HeroClasses.pickTime
+				while os.clock() < deadline and not m.aborted and Heroes.classPickPending(heroes) do
+					task.wait(0.25)
+				end
+				workspace:SetAttribute("ClassPickUntil", nil)
+			end
+			-- в учебном матче первую способность выбирают по подсказке урока, сами
+			Heroes.closeClassPick(heroes, m.botDifficulty ~= "tutorial")
 		end
 		for side = 1, 2 do
 			Sim.refillMilitia(m, side)
