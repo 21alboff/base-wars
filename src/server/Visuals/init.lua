@@ -24,6 +24,7 @@ local Units = require(script.Units)
 local HDModels = require(script.HDModels)
 local RaceStyles = require(script.RaceStyles)
 local Races = require(Shared:WaitForChild("Races"))
+local HomeRules = require(Shared:WaitForChild("HomeBaseRules"))
 
 local Map = Config.Map
 
@@ -71,6 +72,7 @@ function Visuals.buildWorld(options)
 		Castle.roofBarrier(world, c, side)
 	end
 	Kit.trimShadows(world, Config.Graphics and Config.Graphics.ShadowMinSize or 3)
+	Visuals.worldBuilt = true -- своя база игрока (HomeBase) ждёт этого: HD-модели уже загружены
 	return world
 end
 
@@ -165,10 +167,14 @@ function Visuals.buildBuilding(e, parent)
 	if e.isGateTower then
 		origin = CFrame.lookAt(ground, ground + Vector3.new(e.nx, 0, e.nz)) -- лицом наружу от своей грани стены
 	end
+	if e.facing then
+		origin = CFrame.lookAt(ground, ground + e.facing) -- своя база: замок стоит не вдоль карты
+	end
 	local rng = Random.new(math.floor(e.x * 13 + e.z * 7) + 500)
-	local hd = HDModels.find(Visuals.sideRace[e.side], e.btype)
-	local interior = hd and HDModels.find(Visuals.sideRace[e.side], e.btype .. "_Interior")
-	Kit.withStyle(styleOf(e.side), function()
+	local race = e.race or Visuals.sideRace[e.side] -- e.race: своя база игрока строит постройку своей расы
+	local hd = HDModels.find(race, e.btype)
+	local interior = hd and HDModels.find(race, e.btype .. "_Interior")
+	Kit.withStyle(e.race and RaceStyles.get(e.race) or styleOf(e.side), function()
 		if e.btype == "Citadel" then
 			-- у Цитадели HD-модель заменяет только корпус: крыша-штаб со столом, парапетом и лестницей остаётся общей
 			local body = hd and function()
@@ -202,8 +208,9 @@ end
 
 -- Собирает модель юнита. rootCFrame — центр «коробки» юнита, как её считает сервер.
 function Visuals.buildUnit(e, rootCFrame, parent)
-	local style = styleOf(e.side)
-	local hd = not e.isMilitia and HDModels.find(Visuals.sideRace[e.side], e.class)
+	local race = e.race or Visuals.sideRace[e.side] -- e.race: жители своей базы игрока
+	local style = e.race and RaceStyles.get(e.race) or styleOf(e.side)
+	local hd = not e.isMilitia and HDModels.find(race, e.class)
 	local root, model
 	if hd then
 		root, model = Kit.withStyle(style, HDModels.unit, e, rootCFrame, parent, Config, hd)
@@ -212,10 +219,123 @@ function Visuals.buildUnit(e, rootCFrame, parent)
 	end
 	-- клиенту (BattleFX): чей боец, на какой линии и какой он модели — от этого его движения и характер
 	if model then
-		model:SetAttribute("Kind", tostring(Visuals.sideRace[e.side]) .. "_" .. e.class)
+		model:SetAttribute("Kind", tostring(race) .. "_" .. e.class)
 		model:SetAttribute("Side", e.side)
 		model:SetAttribute("Lane", e.lane)
 	end
+	return root, model
+end
+
+------------------------------------------------------------------
+-- Своя база игрока (HomeBase): тот же замок расы, только далеко за краем карты и без врага
+------------------------------------------------------------------
+-- origin — рамка в центре двора на уровне земли, перед замка смотрит в -Z (как у замка на карте).
+-- Строит в parent (модель ещё не в workspace): стены, двор с домами расы, Цитадель и казарму.
+-- Возвращает рамки ворот, как Castle.buildStatic.
+function Visuals.buildHomeCastle(race, origin, parent)
+	local style = RaceStyles.get(race)
+	local gates = Kit.withStyle(style, Castle.buildStatic, parent, 1, Geo, Config, origin)
+	local castle = parent:FindFirstChild("Castle1")
+	if castle then
+		castle.Name = "Castle"
+	end
+	local front = origin.LookVector
+	local function place(btype, localZ)
+		local p = (origin * CFrame.new(0, 0, localZ)).Position
+		local size = Config.Buildings[btype].size
+		local e = { btype = btype, side = 1, race = race, x = p.X, z = p.Z, size = size, facing = front }
+		local ok, err = pcall(Visuals.buildBuilding, e, parent)
+		if not ok then
+			warn("Своя база: не удалось построить " .. btype .. ": " .. tostring(err))
+		end
+	end
+	place("Citadel", 0)
+	place("Barracks", Map.BarracksX - Map.CitadelX)
+	-- Ещё три чучела и две мишени: замок на карте рассчитан на три чучела, а жителей на базе до двенадцати
+	local extra = Instance.new("Model")
+	extra.Name = "Training"
+	local k = Kit.new(extra, origin, 1, nil)
+	Kit.withStyle(style, function()
+		for i = 4, #HomeRules.Dummies do
+			local d = HomeRules.Dummies[i]
+			Castle.trainingDummy(k.sub(d[1], 0, d[2], 0, 180, 0))
+		end
+		for i = 3, #HomeRules.Targets do
+			local t = HomeRules.Targets[i]
+			Castle.archeryTarget(k.sub(t[1], 0, t[2], 0, 180, 0))
+		end
+	end)
+	extra.Parent = parent
+	-- На базе нет боя: кнопки стола на крыше и прочие подсказки боя убираем, чтобы интерфейс боя их не нашёл
+	for _, d in ipairs(parent:GetDescendants()) do
+		if d:IsA("ProximityPrompt") then
+			d:Destroy()
+		end
+	end
+	Kit.trimShadows(parent, Config.Graphics and Config.Graphics.ShadowMinSize or 3)
+	return gates
+end
+
+-- Пол базы: травяное плато из рельефа вокруг замка, деревья по краю и невидимые стены, чтобы не упасть.
+-- Рельеф живёт отдельно от моделей, поэтому возвращаем функцию, которая его убирает.
+function Visuals.buildHomeGround(origin, parent)
+	local size = HomeRules.PLATE
+	local terrain = workspace.Terrain
+	terrain:FillBlock(CFrame.new(origin.Position + Vector3.new(0, -6, 0)), Vector3.new(size, 12, size), Enum.Material.Grass)
+	-- по краям плато деревья: из двора за стенами виден лес, а не пустота (по 7 на сторону)
+	local rng = Random.new(77)
+	local trees = Instance.new("Model")
+	trees.Name = "Trees"
+	local half = size / 2
+	for edge = 0, 3 do
+		for i = 0, 6 do
+			local along = (i - 3) * (size - 40) / 6 + rng:NextNumber(-6, 6)
+			local inward = half - rng:NextNumber(12, 30)
+			local x, z = along, inward
+			if edge == 1 then
+				x, z = along, -inward
+			elseif edge == 2 then
+				x, z = inward, along
+			elseif edge == 3 then
+				x, z = -inward, along
+			end
+			local k = Kit.new(trees, origin * CFrame.new(x, 0, z) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0),
+				rng:NextNumber(0.9, 1.3), nil)
+			if (i + edge) % 3 == 0 then
+				Nature.oak(k, rng)
+			else
+				Nature.pine(k, rng)
+			end
+		end
+	end
+	Kit.trimShadows(trees, Config.Graphics and Config.Graphics.ShadowMinSize or 3)
+	trees.Parent = parent
+	local walls = Instance.new("Folder")
+	walls.Name = "Edge"
+	for _, w in ipairs({ { 0, -half, size, 2 }, { 0, half, size, 2 }, { -half, 0, 2, size }, { half, 0, 2, size } }) do
+		local p = Instance.new("Part")
+		p.Anchored = true
+		p.Transparency = 1
+		p.CanQuery = false
+		p.CastShadow = false
+		p.Size = Vector3.new(w[3], 120, w[4])
+		p.CFrame = origin * CFrame.new(w[1], 50, w[2])
+		p.Parent = walls
+	end
+	walls.Parent = parent
+	return function()
+		terrain:FillBlock(CFrame.new(origin.Position + Vector3.new(0, -6, 0)), Vector3.new(size + 4, 14, size + 4), Enum.Material.Air)
+	end
+end
+
+-- Житель базы: модель бойца расы race класса class ранга rank. cf — рамка на земле, лицом куда смотрит.
+-- Модель стоит, как её поставили; ходит и бьёт чучело её клиент (HomeResidents.client.lua).
+function Visuals.buildResident(race, class, rank, cf, parent)
+	local cls = Config.Classes[class]
+	local scale = 1 + Config.RankScale * (rank - 1)
+	local size = { cls.size[1] * scale, cls.size[2] * scale, cls.size[3] * scale }
+	local e = { class = class, rank = rank, side = 1, race = race, size = size, lane = 0 }
+	local root, model = Visuals.buildUnit(e, cf * CFrame.new(0, size[2] / 2, 0), parent)
 	return root, model
 end
 

@@ -1,0 +1,258 @@
+-- ModuleScript "HomeBaseRules" -> ReplicatedStorage.Shared
+-- Своя база игрока (этап В2): где она стоит, кто на ней живёт и куда жители ходят.
+-- Модуль без обращений к Roblox (только числа и таблицы): его же проверяет tests/homebase.luau.
+--
+-- База это тот же замок расы, что и в бою, только далеко за краем карты и без врага. У каждого игрока
+-- на сервере своё место (слот). Замок строит сервер (Server.HomeBase), а жители ходят только на экране
+-- игрока (HomeResidents.client.lua): так база не нагружает сервер и сеть.
+--
+-- Все точки двора ниже даны в рамке замка: x вправо, -z вперёд (к воротам главной линии), центр в Цитадели.
+
+local Rules = {}
+
+-- Базы стоят к северу от карты (карта занимает z от -170 до 170). Коридор испытаний стоит к югу, z от +1400.
+Rules.ROW_Z = -1400
+-- Шаг между базами разных игроков: дальше радиуса подгрузки мира (512), чтобы чужая база не грузилась
+Rules.SLOT_STEP = 600
+-- Пол базы: квадрат со стороной PLATE стадов вокруг центра замка
+Rules.PLATE = 300
+-- Сколько жителей можно поселить (как в профиле, ProfileSchema.MAX_RESIDENTS)
+Rules.MAX_RESIDENTS = 12
+-- Игрок дальше этого от центра своей базы считается ушедшим (упал, переродился, его забрал матч)
+Rules.LEAVE_DISTANCE = 220
+
+Rules.Classes = { "Spear", "Archer", "Cavalry", "Siege" }
+local CLASS_OK = { Spear = true, Archer = true, Cavalry = true, Siege = true }
+
+-- Кто живёт на базе нового игрока: два пехотинца, два стрелка, всадник и осадная машина его расы
+Rules.DEFAULT_CLASSES = { "Spear", "Spear", "Archer", "Archer", "Cavalry", "Siege" }
+
+-- Слот i = 1, 2, 3, ... стоит по x: 0, +600, -600, +1200, -1200 ...
+function Rules.slotX(i)
+	local k = math.floor(i / 2)
+	if i % 2 == 0 then
+		return k * Rules.SLOT_STEP
+	end
+	return -k * Rules.SLOT_STEP
+end
+
+-- Центр двора (под Цитаделью) слота i: x, z мира. Перед замка смотрит в -z мира, прочь от карты,
+-- поэтому рамка замка — просто сдвиг без поворота: CFrame.new(x, высота земли, z).
+function Rules.slotCenter(i)
+	return Rules.slotX(i), Rules.ROW_Z
+end
+
+------------------------------------------------------------------
+-- Жители
+------------------------------------------------------------------
+-- Житель записан в профиле строкой "<раса>.<класс>"
+function Rules.parseResident(s)
+	if type(s) ~= "string" or #s > 40 then
+		return nil
+	end
+	local race, class = string.match(s, "^(%w+)%.(%w+)$")
+	if not race or not CLASS_OK[class] then
+		return nil
+	end
+	return race, class
+end
+
+function Rules.residentId(race, class)
+	return race .. "." .. class
+end
+
+-- Чистит список жителей из профиля или от клиента: только известные расы (isRace) и классы,
+-- не больше MAX_RESIDENTS. Повторы разрешены: можно поселить трёх пехотинцев.
+function Rules.cleanResidents(list, isRace)
+	local out = {}
+	if type(list) ~= "table" then
+		return out
+	end
+	for _, s in ipairs(list) do
+		local race, class = Rules.parseResident(s)
+		if race and isRace(race) then
+			table.insert(out, Rules.residentId(race, class))
+			if #out >= Rules.MAX_RESIDENTS then
+				break
+			end
+		end
+	end
+	return out
+end
+
+function Rules.defaultResidents(race)
+	local out = {}
+	for _, class in ipairs(Rules.DEFAULT_CLASSES) do
+		table.insert(out, { race = race, class = class })
+	end
+	return out
+end
+
+-- Кто живёт на базе: из профиля, а если там пусто, то жители по умолчанию расы замка.
+-- Возвращает список { race, class }.
+function Rules.residentsOf(base, race, isRace)
+	local ids = Rules.cleanResidents(base and base.residents, isRace)
+	if #ids == 0 then
+		return Rules.defaultResidents(race)
+	end
+	local out = {}
+	for _, id in ipairs(ids) do
+		local r, c = Rules.parseResident(id)
+		table.insert(out, { race = r, class = c })
+	end
+	return out
+end
+
+-- Раса замка на базе: выбранная для базы, иначе последняя выбранная в бою, иначе раса по умолчанию
+function Rules.baseRace(base, lastRace, isRace, default)
+	if base and isRace(base.race) then
+		return base.race
+	end
+	if isRace(lastRace) then
+		return lastRace
+	end
+	return default
+end
+
+------------------------------------------------------------------
+-- Двор: места тренировок, дорожки и двери домов (рамка замка, см. Castle.buildStatic)
+------------------------------------------------------------------
+-- Чучела для пехоты и всадников. Первые три стоят в замке и так (Castle.buildStatic), ещё три
+-- ставит база справа от главного прохода. Боец стоит в 6 стадах перед чучелом и бьёт его.
+Rules.Dummies = { { -24, -55 }, { -19, -55 }, { -14, -55 }, { 14, -55 }, { 20, -55 }, { 26, -55 } }
+-- Мишени для стрелков: две стоят в замке (Castle.buildStatic), ещё две ставит база
+Rules.Targets = { { -33, -44 }, { -27, -45 }, { 33, -44 }, { 39, -45 } }
+-- Где стоят осадные машины: у стен по бокам Цитадели, стреляют за стену
+Rules.SiegeSpots = { { -22, -18 }, { 22, -18 }, { -36, -30 }, { 36, -30 } }
+
+local function makeSpot(x, z, tx, tz)
+	return { x = x, z = z, tx = tx, tz = tz }
+end
+
+-- Место тренировки i-го жителя: { x, z — где стоит; tx, tz — куда бьёт или стреляет } в рамке замка.
+-- Каждому классу свой ряд мест; кому места не хватило, тот гуляет по двору и отдыхает.
+function Rules.stations(residents)
+	local used = { melee = 0, archer = 0, siege = 0 }
+	local out = {}
+	for i, r in ipairs(residents) do
+		local spot = nil
+		if r.class == "Spear" or r.class == "Cavalry" then
+			used.melee += 1
+			local d = Rules.Dummies[used.melee]
+			if d then
+				local back = r.class == "Cavalry" and 7.5 or 5.5
+				spot = makeSpot(d[1], d[2] + back, d[1], d[2])
+			end
+		elseif r.class == "Archer" then
+			used.archer += 1
+			local t = Rules.Targets[used.archer]
+			if t then
+				spot = makeSpot(t[1], t[2] + 20, t[1], t[2])
+			end
+		else
+			used.siege += 1
+			local s = Rules.SiegeSpots[used.siege]
+			if s then
+				spot = makeSpot(s[1], s[2], s[1], s[2] - 30)
+			end
+		end
+		out[i] = spot
+	end
+	return out
+end
+
+-- То же для одного жителя (для рендера и проверок)
+function Rules.station(i, class)
+	local list = {}
+	for j = 1, i do
+		list[j] = { class = (j == i) and class or "none" }
+	end
+	return Rules.stations(list)[i] or makeSpot(0, -40, 0, -50)
+end
+
+-- Узлы дорожек двора. Между узлами по рёбрам Edges путь свободен от построек, фонарей и бочек.
+Rules.Nodes = {
+	{ 0, -40 }, -- 1 плац перед Цитаделью
+	{ -20, -36 }, -- 2 левая часть плаца
+	{ 20, -36 }, -- 3 правая часть плаца
+	{ -30, -8 }, -- 4 слева от Цитадели
+	{ 30, -8 }, -- 5 справа от Цитадели
+	{ -24, 16 }, -- 6 за Цитаделью слева
+	{ 24, 16 }, -- 7 за Цитаделью справа
+	{ 0, 24 }, -- 8 перед дверью казармы
+	{ -18, 30 }, -- 9 у дома за казармой слева
+	{ 18, 30 }, -- 10 у дома за казармой справа
+}
+Rules.Edges = { { 1, 2 }, { 1, 3 }, { 2, 4 }, { 3, 5 }, { 4, 6 }, { 5, 7 }, { 6, 8 }, { 7, 8 }, { 6, 9 }, { 7, 10 } }
+
+-- Двери, за которыми жители отдыхают: точка у двери и ближайший узел дорожек
+Rules.Homes = {
+	{ door = { -38, 8 }, node = 4 }, -- дом слева
+	{ door = { 38, 8 }, node = 5 }, -- дом справа
+	{ door = { -17, 42 }, node = 9 }, -- дом за казармой слева
+	{ door = { 17, 42 }, node = 10 }, -- дом за казармой справа
+	{ door = { 0, 30 }, node = 8 }, -- казарма
+}
+
+-- Ближайший узел дорожек к точке (x, z)
+function Rules.nearestNode(x, z)
+	local best, bestD = 1, math.huge
+	for i, n in ipairs(Rules.Nodes) do
+		local d = (n[1] - x) ^ 2 + (n[2] - z) ^ 2
+		if d < bestD then
+			best, bestD = i, d
+		end
+	end
+	return best
+end
+
+-- Кратчайший по числу рёбер путь между узлами a и b: список номеров узлов от a до b
+function Rules.nodePath(a, b)
+	if a == b then
+		return { a }
+	end
+	local nb = {}
+	for _, e in ipairs(Rules.Edges) do
+		nb[e[1]] = nb[e[1]] or {}
+		nb[e[2]] = nb[e[2]] or {}
+		table.insert(nb[e[1]], e[2])
+		table.insert(nb[e[2]], e[1])
+	end
+	local prev = { [a] = a }
+	local queue = { a }
+	local head = 1
+	while queue[head] do
+		local cur = queue[head]
+		head += 1
+		for _, n in ipairs(nb[cur] or {}) do
+			if prev[n] == nil then
+				prev[n] = cur
+				if n == b then
+					local path = { b }
+					local x = b
+					while x ~= a do
+						x = prev[x]
+						table.insert(path, 1, x)
+					end
+					return path
+				end
+				table.insert(queue, n)
+			end
+		end
+	end
+	return { a, b }
+end
+
+-- Путь от точки (x1, z1) до точки (x2, z2) по дорожкам: список точек { x, z }, первая — сама начальная точка
+function Rules.route(x1, z1, x2, z2)
+	local path = Rules.nodePath(Rules.nearestNode(x1, z1), Rules.nearestNode(x2, z2))
+	local out = { { x1, z1 } }
+	for _, i in ipairs(path) do
+		local n = Rules.Nodes[i]
+		table.insert(out, { n[1], n[2] })
+	end
+	table.insert(out, { x2, z2 })
+	return out
+end
+
+return Rules

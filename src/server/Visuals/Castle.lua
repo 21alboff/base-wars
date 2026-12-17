@@ -457,6 +457,10 @@ local function archeryTarget(k)
 	Kit.noShadow(k.tube(0.08, 2.4, 0.3, 3.7, -1.5, C.woodLight, Mat.Wood, 80, 0, 0)) -- стрела в мишени
 end
 
+-- Чучело и мишень нужны и своей базе игрока (HomeBase ставит дополнительные)
+Castle.trainingDummy = trainingDummy
+Castle.archeryTarget = archeryTarget
+
 local function smithy(k)
 	for _, p in ipairs({ { -4, -3 }, { 4, -3 }, { -4, 3 }, { 4, 3 } }) do
 		k.box(0.6, 7, 0.6, p[1], 3.5, p[2], C.woodDark, Mat.Wood)
@@ -620,13 +624,15 @@ function Castle.buildPlot(k, w, d, side, index, rng)
 	Kit.noShadow(horse.box(0.16, 0.16, 1.3, -1.0, 2.26, 0, C.iron, Mat.Metal, 0, 35, 0))
 end
 
-function Castle.buildStatic(parent, side, Geo, Config)
+-- originOverride (необязательно) — где поставить замок вместо его места на карте боя: так своя база игрока
+-- (HomeBase) ставит тот же замок далеко за краем карты. Перед замка смотрит в -Z этой рамки.
+function Castle.buildStatic(parent, side, Geo, Config, originOverride)
 	local Map = Config.Map
 	local rng = Random.new(100 + side)
 	local facing = side == 1 and 1 or -1
 	local y0 = Map.BaseHeight
 	local center = Vector3.new(-facing * Map.CitadelX, y0, 0)
-	local origin = CFrame.lookAt(center, center + Vector3.new(facing, 0, 0))
+	local origin = originOverride or CFrame.lookAt(center, center + Vector3.new(facing, 0, 0))
 	local model = Instance.new("Model")
 	model.Name = "Castle" .. side
 	local k = Kit.new(model, origin, 1, nil)

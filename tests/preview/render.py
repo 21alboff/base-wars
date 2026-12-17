@@ -27,6 +27,7 @@ MODULES = {
     "Visuals": "src/server/Visuals/init.lua",
     "HouseStandins": "tests/preview/houses_standins.luau",
     "Army": "src/shared/Army.lua",
+    "HomeBaseRules": "src/shared/HomeBaseRules.lua",
     "HeroCombat": "src/shared/HeroCombat.lua",
     "Heroes": "src/server/Heroes/init.lua",
     "Creeps": "src/server/Heroes/Creeps.lua",
@@ -317,6 +318,8 @@ VIEWS = {
     "housesin": [("p1", (-260, 30, -40), (-260, 0, -52)), ("p2", (-260, 30, 40), (-260, 0, 52)), ("p3", (-296, 30, -19), (-296, 0, -31)),
                  ("p4", (-296, 30, 19), (-296, 0, 31))],
     "props": [("rows", (0, 34, 105), (0, 6, -6))],
+    "homebase": [("top", (0, 330, -1399), (0, 10, -1400)), ("yard", (-20, 60, -1310), (0, 10, -1400)), ("plaza", (-30, 18, -1430), (-18, 8, -1456)),
+                 ("gate", (0, 30, -1500), (0, 10, -1440))],
     "nature": [("forest", (0, 14, 40), (0, 6, 0)), ("props", (0, 10, 24), (0, 2, 0))],
 }
 
