@@ -509,8 +509,12 @@ Cast.mage = {
 Cast.rogue = {
 	Q = function(player, sk, rank, v, root, aim)
 		if v == "A" then
+			-- рывок по прицелу, как Скачок мага (на телефоне — вперёд); длина всегда полная: бьёт всех на линии
 			local look = flat(root.CFrame.LookVector).Unit
 			local from = root.Position
+			if typeof(aim) == "Vector3" and flat(aim - from).Magnitude > 2 then
+				look = flat(aim - from).Unit
+			end
 			-- рывок упирается в первую стену и бьёт только тех, кто до неё
 			local to = Sight.reach(from, from + look * sk.distance, { player.Character }, player:GetAttribute("MatchSide"))
 			local victims = inLine(player, from, look, math.max(1, flat(to - from).Magnitude), sk.width)
