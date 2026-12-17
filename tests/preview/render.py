@@ -38,6 +38,11 @@ MODULES = {
     "BotHero": "src/server/BotHero.lua",
     "BotBrain": "src/shared/BotBrain.lua",
     "HeroUpgrades": "src/shared/HeroUpgrades.lua",
+    "ProfileSchema": "src/shared/ProfileSchema.lua",
+    "TrialRules": "src/shared/TrialRules.lua",
+    "Trials": "src/server/Trials/init.lua",
+    "Build": "src/server/Trials/Build.lua",
+    "Monsters": "src/server/Trials/Monsters.lua",
 }
 if os.path.exists(os.path.join(ROOT, "tests/preview/hdreal.luau")):
     MODULES["HDReal"] = "tests/preview/hdreal.luau"
@@ -300,6 +305,10 @@ VIEWS = {
                   ("field", (80, 56, 104), (78, 14, 70))],
     "table": [("player", (-255.5, 53.6, 0), (-246.7, 48.6, 0)), ("close", (-250.5, 51.4, 2.6), (-246.2, 48.9, -0.6))],
     "lobby": [],
+    "trials": [],
+    # коридор первого игрока: origin (-110, 40, 1400), вдоль +Z
+    "trialsview": [("hall", (-98, 54, 1404), (-110, 44, 1426)), ("rooms", (-110, 95, 1420), (-110, 40, 1520)),
+                   ("boar", (-100, 50, 1564), (-110, 42, 1592)), ("far", (-110, 100, 1640), (-110, 40, 1735))],
     "houses": [("p1", (-260, 22, -18), (-260, 6, -52)), ("p2", (-260, 22, 18), (-260, 6, 52)), ("p3", (-274, 20, -6), (-296, 6, -31)),
                ("p4", (-274, 20, 6), (-296, 6, 31)), ("all", (-200, 80, 0), (-275, 4, 0)),
                ("d1", (-260, 17, -32), (-260, 14, -52)), ("d2", (-260, 17, 32), (-260, 14, 52)), ("d3", (-291, 16, -19.5), (-296, 14, -31)),
