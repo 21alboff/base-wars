@@ -121,7 +121,7 @@ function MapGeo.new(Config)
 	function Geo.walkHeight(x, z)
 		local h = Geo.heightAt(x, z)
 		local laneD, lane = Geo.laneDist(x, z)
-		if laneD < Geo.bridgeWidth() / 2 - 1 then -- 1 стад — бортик, по нему не ходят
+		if laneD < Geo.bridgeWidth() / 2 then -- вплоть до бортика: толчок к краю не роняет бойца в реку
 			local riverD = math.abs(x - Geo.riverX(Map.LaneOffset[lane]))
 			if riverD < Map.RiverHalf + 16 then
 				local deck = Geo.bridgeY()

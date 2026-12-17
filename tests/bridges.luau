@@ -56,7 +56,7 @@ for lane = 1, 3 do
 			for _, sd in ipairs({ -1, 1 }) do
 				local x, z = r.rx + xl, r.z0 + sd * off
 				local w, g = Geo.walkHeight(x, z), Geo.heightAt(x, z)
-				if off < width / 2 - 1 then
+				if off < width / 2 then
 					check(w >= r.deckY - 0.01, string.format("линия %d: на настиле x=%.0f сбоку %.1f высота %.2f", lane, x, off, w))
 				else
 					check(w <= g + 0.01, string.format("линия %d: сбоку от моста x=%.0f смещение %.1f высота настила %.2f над землёй %.2f", lane, x, off, w, g))
