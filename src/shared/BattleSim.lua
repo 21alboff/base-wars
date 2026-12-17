@@ -7,6 +7,7 @@ local BattleSim = {}
 
 function BattleSim.new(Config)
 	local Map = Config.Map
+	local keepOnBridges -- ниже, перед Sim.step
 	local Sim = {}
 
 	-- Сторона 1 стоит слева (X < 0) и идёт в сторону +X, сторона 2 наоборот.
@@ -418,6 +419,23 @@ function BattleSim.new(Config)
 	end
 
 	-- Один шаг боя. Возвращает true, когда бой закончен (кто-то победил или армий не осталось).
+	-- Мост шириной 18 (MapGeo.bridgeWidth): настил только при смещении от оси линии меньше 8.
+	-- Толчки и расталкивание не уводят бойца над рекой дальше BRIDGE_HALF, иначе в Roblox он падает в воду.
+	local BRIDGE_HALF = 7
+	local function riverX(z)
+		return 9 * math.sin(z / 34) + 4 * math.sin(z / 13 + 1.3) -- как MapGeo.riverX
+	end
+	function keepOnBridges(m)
+		for _, u in ipairs(m.units) do
+			if u.hp > 0 and u.lane and math.abs(u.x) <= Map.LaneTurnX then
+				local off = Map.LaneOffset[u.lane]
+				if math.abs(u.x - riverX(off)) < Map.RiverHalf + 16 then
+					u.z = math.clamp(u.z, off - BRIDGE_HALF, off + BRIDGE_HALF)
+				end
+			end
+		end
+	end
+
 	function Sim.step(m, dt)
 		-- Порядок обхода меняется каждый шаг, чтобы ни одна сторона не била первой всегда
 		m.tick = (m.tick or 0) + 1
@@ -567,6 +585,7 @@ function BattleSim.new(Config)
 		end
 
 		local c, total = laneCounts(m)
+		keepOnBridges(m)
 		for lane = 1, 3 do
 			if not m.laneWinner[lane] then
 				if c[1][lane] == 0 and c[2][lane] > 0 then
