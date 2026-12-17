@@ -264,6 +264,24 @@ make("TextLabel", {
 	Text = "▼",
 }, pointer)
 
+-- Напоминание про карман: жёлтая полоса под верхней плашкой, видна всем, не только в обучении
+local pocketBanner = make("TextLabel", {
+	Size = UDim2.fromOffset(440, 34),
+	AnchorPoint = Vector2.new(0.5, 0),
+	Position = UDim2.new(0.5, 0, 0, 120),
+	BackgroundColor3 = Color3.fromRGB(60, 45, 10),
+	BackgroundTransparency = 0.1,
+	Font = Enum.Font.GothamBold,
+	TextSize = 15,
+	TextWrapped = true,
+	TextColor3 = YELLOW,
+	Text = "",
+	Visible = false,
+}, gui)
+corner(pocketBanner)
+local pocketStroke = make("UIStroke", { Color = YELLOW, Thickness = 2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, pocketBanner)
+make("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10) }, pocketBanner)
+
 ------------------------------------------------------------------
 -- Кнопка «Обучение» в лобби
 ------------------------------------------------------------------
@@ -306,6 +324,7 @@ local finishUntil = 0
 local choiceDeadline = nil -- когда открытый выбор бойца закроется сам
 local choiceLevel = nil -- уровень армии в открытом выборе
 local depositSeenAt = -math.huge -- когда карман опустел у сундука
+local pocketSince = os.clock() -- с какого момента золото лежит в кармане несданным
 local lastTreasury, lastArmyLevel = nil, nil -- казна и уровень армии из прошлого состояния матча
 local campHintsShown = {} -- [вид лагеря] = true: подсказка уже была в этой сессии
 local campBubbles = {}
@@ -584,10 +603,24 @@ player:GetAttributeChangedSignal("Pocket"):Connect(function()
 	if pocket > lastPocket then
 		markDone("move")
 		markDone("fight") -- золото приходит за полную зачистку лагеря
+		if lastPocket <= 0 then
+			pocketSince = os.clock() -- карман начал наполняться: отсюда считаем, как давно не сдавали
+		end
 	elseif pocket < lastPocket and player:GetAttribute("Depositing") ~= nil then
 		depositSeenAt = os.clock() -- подтвердит рост казны в состоянии матча
+		pocketSince = os.clock()
 	end
 	lastPocket = pocket
+end)
+-- Опыт приходит за каждого убитого зверя: удар засчитан и без полной зачистки лагеря
+local lastXp = player:GetAttribute("XP") or 0
+player:GetAttributeChangedSignal("XP"):Connect(function()
+	local xp = player:GetAttribute("XP") or 0
+	if xp > lastXp then
+		markDone("move")
+		markDone("fight")
+	end
+	lastXp = xp
 end)
 
 player:GetAttributeChangedSignal("CD_Q"):Connect(function()
@@ -755,6 +788,37 @@ local function placeRing(target)
 	ring.Visible = true
 end
 
+-- Шаг обучения на этот кадр. Возвращает, на что указать: цель в мире и кнопку на экране.
+local function coachFrame(now, root)
+	-- Шаг «Бегите в лес» засчитан у лагеря 1 уровня
+	if root and not done.move then
+		local x, z = T.place(Config, mySide(), "camp1")
+		if x and Vector2.new(x - root.Position.X, z - root.Position.Z).Magnitude < REACH_CAMP then
+			markDone("move")
+		end
+	end
+	-- Подсказка-событие ушла по времени, если игрок её не выполнил (выбор бойца закрывается сам)
+	if current and T.isEvent(current) and current ~= "choice" and current ~= "pause"
+		and now - shownAt > T.EVENT_TIMEOUT then
+		dropped[current] = true
+	end
+	if current == "intro" and now - shownAt > 20 then
+		markDone("intro") -- вступление не держит игрока, если он не заметил кнопку
+	end
+
+	local id
+	if finishedShown and now < finishUntil then
+		id = "finish"
+	else
+		id = T.pick(snapshot(), done, dropped)
+	end
+	setCurrent(id)
+	if id then
+		return T.target(id, touch)
+	end
+	return nil, nil
+end
+
 local campCheckAt = 0
 RunService.RenderStepped:Connect(function()
 	local now = os.clock()
@@ -783,48 +847,49 @@ RunService.RenderStepped:Connect(function()
 		checkCamps(root)
 	end
 
-	if not active or not inMatch() then
-		if current then
-			stop()
-		end
-		return
+	local worldName, screenName = nil, nil
+	if active and inMatch() then
+		worldName, screenName = coachFrame(now, root)
+	elseif current then
+		stop()
 	end
 
-	-- Шаг «Бегите в лес» засчитан у лагеря 1 уровня
-	if root and not done.move then
-		local x, z = T.place(Config, mySide(), "camp1")
-		if x and Vector2.new(x - root.Position.X, z - root.Position.Z).Magnitude < REACH_CAMP then
-			markDone("move")
+	-- Напоминание про карман: в любом матче. Пока карточка обучения сама зовёт в казну, молчим.
+	local nudge = nil
+	-- Пока открыт выбор бойца, полоса не нужна: окно выбора стоит на том же месте.
+	if inMatch() and current ~= "deposit" and state and state.army and not state.army.choice
+		and player:GetAttribute("Depositing") == nil then
+		local a = state.army
+		nudge = T.pocketNudge(player:GetAttribute("Pocket") or 0, a.treasury, a.nextPrice, now - pocketSince)
+	end
+	pocketBanner.Visible = nudge ~= nil
+	pocketBanner.Size = touch and UDim2.fromOffset(360, 44) or UDim2.fromOffset(460, 34)
+	pocketBanner.TextSize = touch and 14 or 15
+	-- карточка обучения слева уходит ниже полосы, чтобы они не наложились на узком экране
+	card.Position = UDim2.new(0, 10, 0, nudge and (touch and 172 or 162) or 120)
+	if nudge then
+		pocketBanner.Text = T.pocketText(nudge, touch, {
+			gold = player:GetAttribute("Pocket") or 0,
+			level = (state.army.level or 1) + 1,
+		})
+		pocketStroke.Transparency = nudge == "ready" and (0.1 + 0.5 * math.abs(math.sin(now * 3))) or 0.4
+		-- хватает на уровень: стрелка к казне и обводка кнопки, если обучение сейчас ни на что не указывает
+		if nudge == "ready" and not worldName and not screenName then
+			worldName = "treasury"
+			screenName = touch and "deposit" or nil
 		end
 	end
-	-- Подсказка-событие ушла по времени, если игрок её не выполнил (выбор бойца закрывается сам)
-	if current and T.isEvent(current) and current ~= "choice" and current ~= "pause"
-		and now - shownAt > T.EVENT_TIMEOUT then
-		dropped[current] = true
-	end
-	if current == "intro" and now - shownAt > 20 then
-		markDone("intro") -- вступление не держит игрока, если он не заметил кнопку
-	end
-
-	local id
-	if finishedShown and now < finishUntil then
-		id = "finish"
-	else
-		id = T.pick(snapshot(), done, dropped)
-	end
-	setCurrent(id)
 
 	-- Стрелка в мире и обводка на экране
-	local worldName, screenName = nil, nil
-	if id then
-		worldName, screenName = T.target(id, touch)
-	end
-	local part = worldName and worldTarget(worldName)
+	local part = worldName and inMatch() and worldTarget(worldName)
 	pointer.Adornee = part
 	pointer.Enabled = part ~= nil
 	if part and root then
 		local dist = (part.Position - root.Position).Magnitude
 		pointerText.Text = dist > 25 and string.format("Сюда · %d", math.floor(dist)) or "Сюда"
+	end
+	if not part and anchor.Parent then
+		anchor.Parent = nil
 	end
 	stickGhost.Visible = screenName == "stick"
 	if screenName and screenName ~= "stick" then

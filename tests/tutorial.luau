@@ -104,13 +104,15 @@ snap.choiceOpen = false
 check(T.pick(snap, done) == "move", "после выбора снова основной шаг")
 -- Шаг засчитан в фоне: карточка переходит дальше
 done.move, done.fight = true, true
-check(T.pick(snap, done) == "skill", "удар засчитан, пока карточка висела — дальше способность")
+check(T.pick(snap, done) == "deposit", "после первого лагеря сразу казна")
+done.deposit = true
+check(T.pick(snap, done) == "skill", "потом способность")
 -- Реликвии появились — лавка; подсказку убрали по времени — больше не всплывает
 snap.shards = 2
 check(T.pick(snap, done) == "shop", "куски реликвии — лавка")
 dropped.shop = true
 check(T.pick(snap, done, dropped) == "skill", "убранная подсказка не возвращается")
-done.skill, done.deposit = true, true
+done.skill = true
 check(T.finished(done), "основное пройдено")
 check(T.pick(snap, done, dropped) == nil, "больше показывать нечего")
 -- Вторая способность и передышка приходят и после основного
@@ -119,6 +121,24 @@ check(T.pick(snap, done, dropped) == "skillF", "вторая способнос�
 done.skillF = true
 snap.phase = "pause"
 check(T.pick(snap, done, dropped) == "pause", "передышка")
+
+-- Напоминание про карман
+check(T.pocketNudge(0, 0, 30, 100) == nil, "пустой карман — молчим")
+check(T.pocketNudge(20, 12, 30, 0) == "ready", "карман с казной дают уровень — зовём в казну сразу")
+check(T.pocketNudge(20, 0, 30, 100) == nil, "мало золота и не хватает на уровень — молчим")
+check(T.pocketNudge(40, 0, 100, 10) == nil, "полный карман, но сдавали недавно — ждём")
+check(T.pocketNudge(40, 0, 100, 30) == "heavy", "полный карман давно не сдавали — напоминаем")
+check(T.pocketNudge(40, 50, nil, 30) == "heavy", "армия на потолке — только напоминание про карман")
+for _, kind in ipairs({ "ready", "heavy" }) do
+	for _, touchMode in ipairs({ false, true }) do
+		local t = T.pocketText(kind, touchMode, { gold = 45, level = 3 })
+		check(not string.find(t, "{", 1, true), "в напоминании подставлены числа")
+		check(utf8.len(t) <= 110, "напоминание короткое: " .. kind)
+		if touchMode then
+			check(not string.find(t, " G", 1, true), "в тексте для телефона нет клавиши G")
+		end
+	end
+end
 
 -- Без выбора бойца обучение не пройдено
 check(not T.finished({ intro = true, move = true, fight = true, skill = true, deposit = true }), "нужен выбор бойца")
