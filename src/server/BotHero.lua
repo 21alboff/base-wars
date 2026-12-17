@@ -5,7 +5,8 @@
 -- Существа бота не трогают: бой с кэмпом длится столько, сколько посчитал мозг по уровню героя
 -- и сложности, а здоровье существ тает в такт этому времени. Награду бот считает сам.
 --
--- BotHero.start(m, side, difficulty, deps) — бот занимает сторону side
+-- BotHero.start(m, side, difficulty, deps, slot) — бот занимает место slot (1 или 2) на стороне side
+--   (в режимах «2 на 2» и «2 против 2 ботов» на стороне два героя: два бота делят кэмпы, не бьют один и тот же)
 -- BotHero.tick(m, dt)                      — шаг из цикла матча
 -- BotHero.pick(m, side, level)             — какой вариант уровня армии берёт бот (nil, если на стороне нет бота)
 -- BotHero.stop(m)                          — конец матча
@@ -24,7 +25,25 @@ local Brain = require(Shared:WaitForChild("BotBrain")).new(Config, HeroLevels)
 local BotHero = {}
 
 local deps = nil
-local bots = {} -- [side] = { brain, model, root, ... }
+local bots = {} -- ["сторона:место"] = { side, slot, brain, model, root, ... }
+
+local function keyOf(side, slot)
+	return side .. ":" .. (slot or 1)
+end
+
+-- Боты стороны side по порядку мест
+local function botsOf(side)
+	local list = {}
+	for _, b in pairs(bots) do
+		if b.side == side then
+			table.insert(list, b)
+		end
+	end
+	table.sort(list, function(a, b)
+		return a.slot < b.slot
+	end)
+	return list
+end
 local heartbeat = nil
 
 local HIP = 3 -- от земли до середины HumanoidRootPart
@@ -226,15 +245,17 @@ local function lanesView(m, side, b)
 	return lanes
 end
 
-function BotHero.start(m, side, difficulty, d)
+function BotHero.start(m, side, difficulty, d, slot)
 	deps = d
-	BotHero.remove(side)
+	slot = slot or 1
+	local key = keyOf(side, slot)
+	BotHero.remove(side, slot)
 	local world = Brain.world(deps.Geo, side)
-	local b = { side = side }
+	local b = { side = side, slot = slot }
 	b.gunner = {
 		bot = true,
 		alive = function()
-			return bots[side] == b
+			return bots[key] == b
 		end,
 		onStand = function()
 			-- пушку отняли (пала башня): мозг сам встанет на следующем шаге
@@ -271,6 +292,16 @@ function BotHero.start(m, side, difficulty, d)
 			horn = function(lane)
 				deps.horn(side, lane)
 			end,
+			-- кэмп уже бьёт другой бот этой стороны: напарники расходятся по разным кэмпам
+			taken = function(i)
+				for _, other in pairs(bots) do
+					local t = other ~= b and other.side == side and other.brain and other.brain.task
+					if t and t.kind == "farm" and t.camp == i then
+						return true
+					end
+				end
+				return false
+			end,
 		},
 	})
 	b.model, b.root, b.title, b.doing, b.tracks = buildModel(side, b.brain)
@@ -278,7 +309,7 @@ function BotHero.start(m, side, difficulty, d)
 	b.to = b.from
 	b.alpha = 1
 	b.nextSwing = 0
-	bots[side] = b
+	bots[key] = b
 	setTag(b)
 	m.botSides = m.botSides or {}
 	m.botSides[side] = difficulty
@@ -300,12 +331,20 @@ function BotHero.start(m, side, difficulty, d)
 	return b
 end
 
-function BotHero.remove(side)
-	local b = bots[side]
+-- Убрать бота с места slot стороны side; без slot — всех ботов стороны
+function BotHero.remove(side, slot)
+	if not slot then
+		for _, b in ipairs(botsOf(side)) do
+			BotHero.remove(side, b.slot)
+		end
+		return
+	end
+	local key = keyOf(side, slot)
+	local b = bots[key]
 	if not b then
 		return
 	end
-	bots[side] = nil
+	bots[key] = nil
 	if deps and deps.LaneDefense then
 		deps.LaneDefense.botStand(side, b.gunner)
 	end
@@ -315,8 +354,8 @@ function BotHero.remove(side)
 end
 
 function BotHero.stop(m)
-	for side in pairs(bots) do
-		BotHero.remove(side)
+	for _, b in pairs(bots) do
+		BotHero.remove(b.side, b.slot)
 	end
 	if heartbeat then
 		heartbeat:Disconnect()
@@ -327,42 +366,58 @@ function BotHero.stop(m)
 	end
 end
 
-function BotHero.has(side)
-	return bots[side] ~= nil
+-- Есть ли бот на стороне side (с slot — на этом месте)
+function BotHero.has(side, slot)
+	if slot then
+		return bots[keyOf(side, slot)] ~= nil
+	end
+	return #botsOf(side) > 0
+end
+
+-- Сколько ботов на стороне side
+function BotHero.count(side)
+	return #botsOf(side)
 end
 
 -- Опыт герою бота (армия снесла вражескую башню)
 -- Золото в карман героя бота (снесённая башня): донесёт до казны сам
+-- (каждому боту стороны, как и каждому игроку стороны)
 function BotHero.addPocket(side, amount)
-	local b = bots[side]
-	if b and amount and amount > 0 then
+	if not amount or amount <= 0 then
+		return
+	end
+	for _, b in ipairs(botsOf(side)) do
 		b.brain.pocket += amount
 	end
 end
 
 function BotHero.addXp(side, amount)
-	local b = bots[side]
-	if b and amount > 0 then
+	if not amount or amount <= 0 then
+		return
+	end
+	for _, b in ipairs(botsOf(side)) do
 		Brain.addXp(b.brain, amount)
 	end
 end
 
 -- Где сейчас герой бота (для мини-карты), nil — героя нет
-function BotHero.position(side)
-	local b = bots[side]
+function BotHero.position(side, slot)
+	local b = slot and bots[keyOf(side, slot)] or botsOf(side)[1]
 	return b and b.root and b.root.Position or nil
 end
 
 -- Мозг бота стороны side (для проверок)
-function BotHero.brain(side)
-	return bots[side] and bots[side].brain
+function BotHero.brain(side, slot)
+	local b = slot and bots[keyOf(side, slot)] or botsOf(side)[1]
+	return b and b.brain
 end
 
 ------------------------------------------------------------------
 -- Шаг
 ------------------------------------------------------------------
 function BotHero.tick(m, dt)
-	for side, b in pairs(bots) do
+	for _, b in pairs(bots) do
+		local side = b.side
 		local brain = b.brain
 		local st = m.armies and m.armies[side]
 		-- кэмп бота зачистил игрок: мозг узнаёт и выбирает другой. И тот, который бот сейчас бьёт, тоже:
@@ -424,7 +479,7 @@ end
 
 -- Выбор уровня армии ботом стороны side
 function BotHero.pick(m, side, level)
-	local b = bots[side]
+	local b = botsOf(side)[1] -- выбирает бот первого места
 	if not b then
 		return nil
 	end

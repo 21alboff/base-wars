@@ -710,5 +710,8 @@ RunService.Heartbeat:Connect(function(dt)
 	if state.botLevel then
 		text ..= " · бот: " .. state.botLevel
 	end
+	if state.allies then
+		text ..= " · напарник: " .. table.concat(state.allies, ", ")
+	end
 	headerText.Text = text
 end)

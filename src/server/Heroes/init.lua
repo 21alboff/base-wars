@@ -758,10 +758,11 @@ function Heroes.teleport(player, cf)
 	end
 end
 
-local function altarSpawn(side)
+-- slot — место героя на стороне (атрибут MatchSlot): в «2 на 2» напарник встаёт на 6 стадов в стороне
+local function altarSpawn(side, slot)
 	local x, z = altarPosition(side)
 	local f = facingOf(side)
-	local px, pz = x + f * 5, z
+	local px, pz = x + f * 5, z + ((slot == 2) and 6 or 0)
 	local p = Vector3.new(px, groundY(px, pz) + 3.5, pz)
 	return CFrame.lookAt(p, p + Vector3.new(f, 0, 0))
 end
@@ -1137,7 +1138,7 @@ local function onCharacter(player, character)
 		if root then
 			task.defer(function()
 				if character.Parent then
-					Heroes.teleport(player, altarSpawn(side))
+					Heroes.teleport(player, altarSpawn(side, player:GetAttribute("MatchSlot")))
 				end
 			end)
 		end
@@ -1313,7 +1314,7 @@ function Heroes.sendToAltar(player)
 	local side = player:GetAttribute("MatchSide")
 	local character = player.Character
 	if side and character and aliveHumanoid(character) then
-		task.spawn(Heroes.teleport, player, altarSpawn(side)) -- без ожидания: двух игроков переносим сразу
+		task.spawn(Heroes.teleport, player, altarSpawn(side, player:GetAttribute("MatchSlot"))) -- без ожидания: двух игроков переносим сразу
 	end
 end
 
