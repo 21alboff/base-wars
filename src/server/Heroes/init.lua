@@ -871,6 +871,11 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 			and not seen[target] and target:IsDescendantOf(workspace) then
 			seen[target] = true
 			local troot = rootOf(target)
+			if target:GetAttribute("Soldier") and soldiers then
+				-- солдат: позиция в бою, а не серверной модели (её двигает клиент)
+				local info = soldiers.get(target)
+				troot = info and info.root or nil
+			end
 			if troot then
 				local offset = flat(troot.Position - root.Position)
 				local inReach = offset.Magnitude <= H.reach + H.reachSlack

@@ -86,9 +86,37 @@ function BattleSim.new(Config)
 
 	-- Стоит ли между точками закрытая стена замка: одна точка во дворе, другая снаружи, ворота линии закрыты.
 	-- Так нельзя ни ударить, ни вытолкнуть сквозь стену (отчёт тестера 25: защитник Рога бил через стену).
+	-- Открытые ворота пропускают только через сам проём (GateWidth), а не сквозь соседний сплошной участок
+	-- (отчёт dot 26: при открытых воротах удар и толчок проходили сквозь стену рядом).
+	local function throughOpenGate(m, s, ax, az, bx, bz)
+		-- точка, где отрезок пересекает стену: делим пополам, пока не найдём границу
+		local ia = Sim.inCastle(s, ax, az)
+		local lo, hi = 0, 1
+		for _ = 1, 12 do
+			local mid = (lo + hi) / 2
+			if Sim.inCastle(s, ax + (bx - ax) * mid, az + (bz - az) * mid) == ia then
+				lo = mid
+			else
+				hi = mid
+			end
+		end
+		local t = (lo + hi) / 2
+		local cx, cz = ax + (bx - ax) * t, az + (bz - az) * t
+		for l = 1, 3 do
+			if m.gateOpen[s][l] then
+				local gx, gz = -fwd(s) * Map.GateX[l], Map.GateZ[l]
+				local dx, dz = cx - gx, cz - gz
+				if dx * dx + dz * dz <= (Map.GateWidth / 2 + 1) ^ 2 then
+					return true
+				end
+			end
+		end
+		return false
+	end
+
 	function Sim.walled(m, lane, ax, az, bx, bz)
 		for s = 1, 2 do
-			if Sim.inCastle(s, ax, az) ~= Sim.inCastle(s, bx, bz) and not (lane and m.gateOpen[s][lane]) then
+			if Sim.inCastle(s, ax, az) ~= Sim.inCastle(s, bx, bz) and not throughOpenGate(m, s, ax, az, bx, bz) then
 				return true
 			end
 		end

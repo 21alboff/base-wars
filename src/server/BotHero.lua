@@ -359,10 +359,11 @@ function BotHero.tick(m, dt)
 	for side, b in pairs(bots) do
 		local brain = b.brain
 		local st = m.armies and m.armies[side]
-		-- кэмп бота зачистил игрок: мозг узнаёт и выбирает другой
-		local farming = brain.task and brain.task.kind == "farm" and brain.task.camp
+		-- кэмп бота зачистил игрок: мозг узнаёт и выбирает другой. И тот, который бот сейчас бьёт, тоже:
+		-- бот последнего зверя не добивает до конца таймера, так что пустой кэмп значит — добил игрок,
+		-- и награды бот не получает (отчёт dot 30)
 		for i, cs in ipairs(brain.camps) do
-			if cs.alive and i ~= farming then
+			if cs.alive then
 				local camp = realCamp(b, i)
 				if camp and camp.clearedAt then
 					Brain.campGone(brain, i)
