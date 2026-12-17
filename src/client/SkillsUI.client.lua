@@ -100,6 +100,66 @@ local levelText = make("TextLabel", {
 	Text = "",
 }, levelFrame)
 
+-- Здоровье героя: красная полоса с числами над маной (решение ilias). На своей базе — пометка «лечение».
+local healthFrame = make("Frame", {
+	Name = "Health",
+	Size = UDim2.fromOffset(BAR_W, 20),
+	Position = at(-170),
+	BackgroundColor3 = Color3.fromRGB(40, 18, 20),
+	BackgroundTransparency = 0.2,
+}, gui)
+make("UICorner", { CornerRadius = UDim.new(0, 6) }, healthFrame)
+local healthFill = make("Frame", {
+	Size = UDim2.fromScale(1, 1),
+	BackgroundColor3 = Color3.fromRGB(220, 60, 60),
+	BorderSizePixel = 0,
+}, healthFrame)
+make("UICorner", { CornerRadius = UDim.new(0, 6) }, healthFill)
+local healthText = make("TextLabel", {
+	BackgroundTransparency = 1,
+	Size = UDim2.fromScale(1, 1),
+	Font = Enum.Font.GothamBold,
+	TextSize = 13,
+	TextColor3 = Color3.new(1, 1, 1),
+	TextStrokeTransparency = 0.4,
+	Text = "",
+}, healthFrame)
+
+local healthConn = {}
+local function refreshHealth()
+	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if not hum then
+		healthFrame.Visible = false
+		return
+	end
+	healthFrame.Visible = true
+	local hp, max = math.max(0, hum.Health), math.max(1, hum.MaxHealth)
+	local k = math.clamp(hp / max, 0, 1)
+	healthFill.Size = UDim2.fromScale(k, 1)
+	healthFill.BackgroundColor3 = k > 0.5 and Color3.fromRGB(80, 200, 90) or k > 0.25 and Color3.fromRGB(230, 180, 60)
+		or Color3.fromRGB(220, 60, 60)
+	healthText.Text = string.format("Здоровье %d / %d%s", math.ceil(hp), math.floor(max),
+		player:GetAttribute("AtBase") and hp < max and " · лечение на базе" or "")
+end
+local function watchCharacter(character)
+	for _, c in ipairs(healthConn) do
+		c:Disconnect()
+	end
+	healthConn = {}
+	local hum = character:WaitForChild("Humanoid", 10)
+	if hum then
+		table.insert(healthConn, hum.HealthChanged:Connect(refreshHealth))
+		table.insert(healthConn, hum:GetPropertyChangedSignal("MaxHealth"):Connect(refreshHealth))
+	end
+	refreshHealth()
+end
+player.CharacterAdded:Connect(watchCharacter)
+if player.Character then
+	task.spawn(watchCharacter, player.Character)
+end
+player:GetAttributeChangedSignal("AtBase"):Connect(refreshHealth)
+refreshHealth()
+
 -- Мана: тонкая синяя полоса над полосой уровня. Способности тратят ману, она копится сама.
 local MANA = Config.Hero.mana
 local manaFrame = make("Frame", {

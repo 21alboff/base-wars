@@ -172,6 +172,7 @@ Config.Hero = {
 	-- драку с лагерем, дальше приходится выбирать, что кастовать. После 5 с без способностей мана копится
 	-- быстро (calmRegen), поэтому между лагерями ждать не нужно.
 	mana = { base = 100, perLevel = 10, regen = 2, calmRegen = 10, calmAfter = 5, cost = { Q = 30, W = 45 }, classMult = { mage = 1.3 } },
+	baseRegen = 0.07, -- на своей базе герой лечится на 7% здоровья в секунду: с нуля до полного примерно за 14 с
 	sprintKnockBonus = 0.5, -- удар с разбега толкает на 50% сильнее
 	dodge = { time = 0.35, speed = 45, cooldown = 1.5, invuln = 0.25 },
 	block = { reduce = 0.6, knockReduce = 0.7, speedMult = 0.4, frontCos = 0.34, breakStun = 0.5 },
