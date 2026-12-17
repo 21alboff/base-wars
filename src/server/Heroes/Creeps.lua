@@ -305,6 +305,16 @@ local function spawnCamp(camp)
 	camp.clearedTurn = nil
 	camp.damageBy = {}
 	setMarkerVisible(camp, true)
+	-- Кэмпы матереют с ходами матча и крепче, если на стороне двое героев (Config.Creeps.scale,
+	-- тот же расчёт в BotBrain.campScale). Вне матча — обычная сила.
+	local hpScale, dmgScale = 1, 1
+	local S, turn = CC.scale, workspace:GetAttribute("BattleTurn")
+	if S and turn then
+		local t = math.clamp(turn - S.fromTurn, 0, S.maxTurn - S.fromTurn)
+		local extra = math.max(0, (workspace:GetAttribute("SideHeroes" .. camp.side) or 1) - 1)
+		hpScale = (1 + S.hp * t) * (1 + S.teamHp * extra)
+		dmgScale = (1 + S.dmg * t) * (1 + S.teamDmg * extra)
+	end
 	for _, entry in ipairs(CC.packs[camp.kind]) do
 		local spec = CC[entry[1]]
 		local f = facingOf(camp.side)
@@ -318,12 +328,12 @@ local function spawnCamp(camp)
 		end
 		-- Сила существ по уровню кэмпа
 		local lvDef = CC.levels[camp.level]
-		hum.MaxHealth = math.floor(spec.hp * (lvDef.hpMult or 1) + 0.5)
+		hum.MaxHealth = math.floor(spec.hp * (lvDef.hpMult or 1) * hpScale + 0.5)
 		hum.Health = hum.MaxHealth
 		model.Parent = folder
 		root:SetNetworkOwner(nil)
 		local c = {
-			dmgMult = lvDef.dmgMult or 1,
+			dmgMult = (lvDef.dmgMult or 1) * dmgScale,
 			model = model,
 			root = root,
 			hum = hum,

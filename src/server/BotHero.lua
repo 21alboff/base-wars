@@ -264,6 +264,7 @@ function BotHero.start(m, side, difficulty, d, slot)
 	b.brain = Brain.create({
 		side = side,
 		difficulty = difficulty,
+		sideHeroes = m.slots and m.slots[side] or 1,
 		world = world,
 		hooks = {
 			deposit = function(gold)

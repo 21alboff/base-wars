@@ -185,6 +185,20 @@ print(string.format("Свои кэмпы за ход, если чистить в
 -- лес — единственный доход казны (решение ilias): за 5 ходов полная зачистка даёт примерно цену 6-го уровня армии
 check(goldPerTurn * 5 >= 550 and goldPerTurn * 5 <= 800, string.format("лес за 5 ходов даёт %.0f золота: столько стоят уровни армии до 6-го (~520) с запасом", goldPerTurn * 5))
 
+-- Кэмпы матереют с ходами и крепче в 2 на 2 (замечание ilias 17.12: поздние кэмпы зачищались слишком быстро)
+do
+	local Brain = require("../src/shared/BotBrain").new(Config, require("../src/shared/HeroLevels"))
+	local h1, d1 = Brain.campScale(1, 1)
+	local h10, d10 = Brain.campScale(10, 1)
+	local h20 = Brain.campScale(20, 1)
+	local t2h, t2d = Brain.campScale(1, 2)
+	print(string.format("Кэмпы: здоровье ×%.2f и урон ×%.2f на 10 ходу; в 2 на 2 здоровье ×%.2f, урон ×%.2f", h10, d10, t2h, t2d))
+	check(h1 == 1 and d1 == 1, "на 1 ходу кэмпы обычной силы")
+	check(h10 >= 1.8 and h10 <= 2.6 and d10 > 1.3 and d10 <= 1.8, "к 10 ходу кэмпы примерно вдвое крепче и бьют больнее")
+	check(h20 == Brain.campScale(Config.Creeps.scale.maxTurn, 1), "рост кэмпов останавливается на ходу maxTurn")
+	check(t2h >= 1.5 and t2d > 1, "в 2 на 2 кэмпы крепче: героев на стороне двое")
+end
+
 if failed == 0 then
 	print("кэмпы и лавка в порядке")
 else

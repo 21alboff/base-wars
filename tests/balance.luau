@@ -5,6 +5,7 @@
 --   2. сложности бота различаются: сильный выигрывает у слабого заметно чаще
 --   3. хороший фарм даёт 1–2 уровня армии преимущества, но исход не решён уже к 3 ходу
 --   4. пушка, укрепление и Рог весят не больше 10–15% исхода, остальное решает армия
+--   5. живой игрок против бота: Средний обыгрывает того, кто сдаёт мало, Сложный — и того, кто чистит весь лес
 local BotMatch = require("./lib/botmatch")
 local Config = BotMatch.Config
 
@@ -172,6 +173,31 @@ local noDef = batch(N, "hard", "hard", { off = { cannon = true, fortify = true, 
 line("  Сложный против Сложного без защиты линий", noDef)
 local shift = pct(noDef.winA, N) - pct(hh.winA, N)
 check(shift <= 25, string.format("защита линий сдвигает исход не больше чем на 25 пунктов (%+d)", shift))
+
+-- 5. Живой игрок против бота. Игрока изображает сторона без бота, которая сдаёт в казну ровно столько
+-- золота каждую волну (свой лес целиком даёт около 30 за волну). Замечание ilias 17.12: «боты очень слабые».
+print("\n5. Игрок против бота (игрок сдаёт N золота каждую волну)")
+local function vsPlayer(diff, perWave)
+	local wins, turns = 0, 0
+	local n = math.max(6, math.floor(N / 2))
+	for i = 1, n do
+		local r = BotMatch.play({ diffs = { "normal", diff }, farmPerWave = { perWave }, seed = 900 + i })
+		if r.winner == 1 then
+			wins += 1
+		end
+		turns += r.endTurn
+	end
+	local mins = (135 + (turns / n - 1) * 175) / 60
+	print(string.format("  %s, игрок сдаёт %d за волну: игрок выиграл %d%%, конец около %.1f хода (~%.0f мин)",
+		Config.Bot.levels[diff].name, perWave, pct(wins, n), turns / n, mins))
+	return pct(wins, n)
+end
+local n15, n30 = vsPlayer("normal", 15), vsPlayer("normal", 30)
+local h30, h45 = vsPlayer("hard", 30), vsPlayer("hard", 45)
+check(n15 <= 30, "Средний обыгрывает игрока, который сдаёт 15 за волну")
+check(n30 >= 70, "игрок, который чистит свой лес (30 за волну), обыгрывает Среднего")
+check(h30 <= 40, "Сложный обыгрывает и того, кто сдаёт 30 за волну")
+check(h45 >= 60, "Сложный проходим для сильного игрока (45 за волну)")
 
 print(string.format("\nвремя: %.0f с", os.clock() - t0))
 if failed == 0 then

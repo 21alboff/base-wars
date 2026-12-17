@@ -380,6 +380,12 @@ Config.Creeps = {
 	-- Награда: опыт делится поровну между теми, кто бил моба (за каждого моба своя доля),
 	-- золото — по доле урона за весь кэмп, куски реликвии — поровну между всеми, кто бил кэмп.
 	-- respawnTurns: в матче зачищенный кэмп возвращается в начале хода через столько ходов.
+	-- Кэмпы матереют с ходами (замечание ilias: на последних ходах кэмпы зачищались слишком быстро).
+	-- Множитель при появлении кэмпа: (1 + hp × t) по здоровью и (1 + dmg × t) по урону, где
+	-- t = ход − fromTurn (не меньше 0 и не больше maxTurn − fromTurn). Если на стороне больше одного
+	-- героя (2 на 2), кэмпы ещё крепче: + teamHp и + teamDmg за каждого героя сверх первого.
+	-- Тот же расчёт в BotBrain.campScale (время зачистки у ботов).
+	scale = { fromTurn = 2, hp = 0.15, dmg = 0.07, maxTurn = 12, teamHp = 0.7, teamDmg = 0.15 },
 	levels = {
 		[1] = { name = "Волчья стая", rec = 1, hpMult = 1, dmgMult = 1, xp = 50, gold = 14, shards = 1, respawnTurns = 1, color = { 110, 220, 110 } },
 		[2] = { name = "Кабаны", rec = 2, hpMult = 1.2, dmgMult = 1, xp = 70, gold = 16, shards = 1, respawnTurns = 1, color = { 170, 230, 90 } },
@@ -596,13 +602,15 @@ Config.Bot = {
 	cannonStay = 30, -- дольше не сидит за пушкой, если лес ждёт
 	calmLeave = 4, -- столько секунд без врагов рядом, и бот встаёт из-за пушки
 	levels = {
-		easy = { name = "Лёгкий", skill = 0.6, think = 3, idle = 0.25, reach = 1, carry = 25, maxLead = 1,
+		easy = { name = "Лёгкий", skill = 0.7, think = 2.5, idle = 0.2, reach = 1, carry = 25, incomeMult = 1.2, maxLead = 1,
 			cannonAt = nil, fortify = false, horn = false, picks = "random", items = false },
-		-- incomeMult 0,8: средний должен быть проходим для игрока, который фармит и сдаёт каждый ход (живой тест)
+		-- incomeMult — множитель сданного ботом золота. Бот фармит медленнее живого игрока (около 15 золота
+		-- за волну против 30 у игрока, который чистит свой лес), поэтому без надбавки он слишком лёгкий
+		-- (замечание ilias 17.12: «боты очень слабые»). Замер в tests/balance (раздел 5).
 		-- maxLead — не уходит вперёд по уровню армии больше чем на столько (казна копится): слабый игрок не проигрывает за 10 минут
-		normal = { name = "Средний", skill = 0.85, think = 1.5, idle = 0.08, reach = 1, carry = 40, incomeMult = 0.8, maxLead = 2,
+		normal = { name = "Средний", skill = 0.85, think = 1, idle = 0.08, reach = 1, carry = 40, incomeMult = 1.5, maxLead = 3,
 			cannonAt = 6, fortify = false, fortifyBelow = 0.5, horn = true, picks = "plan", items = true },
-		hard = { name = "Сложный", skill = 1.0, think = 0.4, idle = 0, reach = 2, carry = 60, carryLevel = true,
+		hard = { name = "Сложный", skill = 1.0, think = 0.4, idle = 0, reach = 2, carry = 60, carryLevel = true, incomeMult = 2,
 			cannonAt = 4, fortify = true, fortifyBelow = 0.7, horn = true, picks = "counter", items = true },
 		-- Учебный матч (кнопка «Учебный матч»): бот почти не мешает, пока новичок учится.
 		-- armyFromTurn — до этого хода бот не берёт уровни армии, казна просто копится;

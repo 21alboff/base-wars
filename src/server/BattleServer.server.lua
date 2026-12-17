@@ -1241,8 +1241,13 @@ local function runMatch(teams, botDifficulty, slots)
 		p:SetAttribute("MatchSide", side)
 		p:SetAttribute("MatchSlot", table.find(m.teams[side], p)) -- место на стороне: напарник встаёт рядом, а не в том же месте
 	end
+	-- сколько героев на стороне: в 2 на 2 кэмпы крепче (Server/Heroes/Creeps, Config.Creeps.scale)
+	workspace:SetAttribute("SideHeroes1", m.slots[1])
+	workspace:SetAttribute("SideHeroes2", m.slots[2])
 	sendLobby()
 	local ok, err = xpcall(playMatch, debug.traceback, m)
+	workspace:SetAttribute("SideHeroes1", nil)
+	workspace:SetAttribute("SideHeroes2", nil)
 	-- пушки и якоря снимаем при любом конце матча, даже если playMatch упал (отчёт тестера 25)
 	pcall(LaneDefense.clear)
 	pcall(Cosmetics.clearMatch)
