@@ -10,31 +10,38 @@ local C, Mat = Kit.C, Kit.Mat
 local Roads = {}
 
 -- Каменный мост вдоль оси X. Рамка k стоит в середине моста на уровне воды, настил на высоте deckY.
--- groundAt(xLocal) — высота земли на оси дороги в точке xLocal вдоль моста (рамка k без поворота)
-local function bridge(k, length, width, deckY, rng, groundAt)
+-- bankAt(e) — где по дороге начинается сухой берег за краем настила с этой стороны (e = -1 или 1):
+-- расстояние от края настила и высота земли там (рамка k без поворота, ось моста вдоль X)
+local function bridge(k, length, width, deckY, rng, bankAt)
 	local half = length / 2
 	Kit.solid(k.box(length, 1.4, width, 0, deckY - 0.7, 0, C.stone, Mat.Stone))
 	Kit.noShadow(k.box(length, 0.12, width - 2.4, 0, deckY + 0.04, 0, C.stoneDark, Mat.Pavement))
-	-- съезды на берега: ровно от края настила до земли, конец уходит в землю, а дальше дорога
-	-- вымощена тем же камнем (TerrainGen), поэтому шва «камень — грязь» у моста нет
-	local RAMP = 7 -- как у Geo.walkHeight: настил плавно сходит к земле за 7 стадов от края
+	-- съезды на берега: от края настила до настоящего сухого берега (река местами шире расчётной),
+	-- конец заходит на сушу и уходит в землю, а дальше дорога вымощена тем же камнем (TerrainGen)
 	for _, e in ipairs({ -1, 1 }) do
+		local d, bankY = bankAt(e)
+		local run = d + 1.5 -- на полтора стада дальше кромки берега
 		local x0 = e * half
-		local x1 = e * (half + RAMP)
-		local y1 = math.min(deckY, groundAt(x1) - 0.4)
+		local x1 = e * (half + run)
+		local y1 = bankY - 0.4
 		local dy = y1 - deckY
-		local hyp = math.sqrt(RAMP * RAMP + dy * dy)
-		local ux, uy = e * RAMP / hyp, dy / hyp
-		-- плита длиннее съезда: начало заходит под настил, а конец продолжает уклон и уходит в землю на 2 стада,
-		-- поэтому даже если воксели рельефа легли чуть ниже расчётной высоты, ступеньки не видно
+		local hyp = math.sqrt(run * run + dy * dy)
+		local ux, uy = e * run / hyp, dy / hyp
+		-- плита длиннее съезда: начало заходит под настил, конец продолжает уклон ещё на 2 стада
 		local len = hyp + 2.5
-		local rz = e * math.deg(math.atan2(dy, RAMP))
+		local rz = e * math.deg(math.atan2(dy, run))
 		local mx, my = (x0 + x1) / 2 + ux, (deckY + y1) / 2 + uy
 		Kit.solid(k.box(len, 1.4, width, mx, my - 0.7, 0, C.stone, Mat.Stone, 0, 0, rz))
 		Kit.noShadow(k.box(len, 0.12, width - 2.4, mx, my + 0.04, 0, C.stoneDark, Mat.Pavement, 0, 0, rz))
 		-- бордюры съезда
 		for _, s in ipairs({ -1, 1 }) do
 			Kit.noShadow(k.box(len, 0.5, 0.9, mx, my + 0.2, s * (width / 2 - 0.5), C.stoneLight, Mat.Stone, 0, 0, rz))
+		end
+		-- длинный съезд над водой держит своя опора
+		if d > 4 then
+			local px = e * (half + d * 0.5)
+			local top = deckY + dy * (d * 0.5) / run - 1.2
+			Kit.solid(k.box(3, top + 8, width + 0.8, px, (top - 8) / 2, 0, C.stoneDark, Mat.Stone))
 		end
 	end
 	-- опоры и «арки» между ними
@@ -198,19 +205,33 @@ function Roads.build(parent, Geo, Config)
 
 		-- Мост
 		local bk = Kit.new(folder, CFrame.new(rx, 0, z0), 1, nil)
-		bridge(bk, 2 * (Map.RiverHalf + 9), Map.RoadWidth + 3, Geo.bridgeY(), rng, function(xl)
-			-- настоящая поверхность рельефа (воксели по 4 стада ложатся не точно по расчёту), иначе расчётная
-			local x, h = rx + xl, Geo.heightAt(rx + xl, z0)
-			local ok, hit = pcall(function()
-				local params = RaycastParams.new()
+		local bridgeHalf = Map.RiverHalf + 9
+		bridge(bk, 2 * bridgeHalf, Map.RoadWidth + 3, Geo.bridgeY(), rng, function(e)
+			-- идём от края настила наружу и ищем первую точку, где под дорогой сухая земля выше воды:
+			-- сначала по настоящему рельефу (луч сквозь воду), иначе по расчёту высоты
+			local dry = Map.WaterLevel + 0.3
+			local params
+			pcall(function()
+				params = RaycastParams.new()
 				params.FilterType = Enum.RaycastFilterType.Include
 				params.FilterDescendantsInstances = { workspace.Terrain }
-				return workspace:Raycast(Vector3.new(x, h + 8, z0), Vector3.new(0, -16, 0), params)
+				params.IgnoreWater = true
 			end)
-			if ok and hit then
-				return math.min(h, hit.Position.Y)
+			for d = 2, 24 do
+				local x = rx + e * (bridgeHalf + d)
+				local h = Geo.heightAt(x, z0)
+				local y = h
+				local ok, hit = pcall(function()
+					return workspace:Raycast(Vector3.new(x, math.max(h, dry) + 10, z0), Vector3.new(0, -40, 0), params)
+				end)
+				if ok and hit then
+					y = hit.Position.Y
+				end
+				if y >= dry then
+					return d, math.min(y, h + 1)
+				end
 			end
-			return h
+			return 7, Geo.heightAt(rx + e * (bridgeHalf + 7), z0)
 		end)
 
 		-- Изгороди на прямых участках
