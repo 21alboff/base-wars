@@ -698,9 +698,38 @@ if SCENARIO == "fx" then
 	workspace.CurrentCamera = { CFrame = CFrame.new(0, 20, 1000) }
 	step(10)
 	local farProxies, farHidden = #lod:GetChildren(), hiddenCount()
+	-- полосы здоровья (как вешает сервер: BillboardGui → подложка → заливка): все раненые, кроме каждого третьего
+	local barOf = {}
+	for i, u in ipairs(models) do
+		if u.model.Parent then
+			local bb = Instance.new("BillboardGui")
+			bb.Enabled = true
+			local back = Instance.new("Frame")
+			back.Parent = bb
+			local fill = Instance.new("Frame")
+			fill.Size = UDim2.fromScale(i % 3 == 0 and 1 or 0.5, 1)
+			fill.Parent = back
+			bb.Parent = u.root
+			barOf[u] = { bb = bb, wounded = i % 3 ~= 0 }
+		end
+	end
 	workspace.CurrentCamera = { CFrame = CFrame.new(0, 20, 40) }
 	step(10)
 	local nearProxies, nearHidden = #lod:GetChildren(), hiddenCount()
+	local barsShown, woundedNear = 0, 0
+	for u, b in pairs(barOf) do
+		if b.bb.Enabled then
+			barsShown += 1
+			assert(b.wounded, "полоса здоровья видна у целого бойца")
+		end
+		if b.wounded and u ~= models[8] and (u.root.Position - Vector3.new(0, 20, 40)).Magnitude < Config.Graphics.HealthBarDistance * 0.85 then
+			woundedNear += 1
+		end
+	end
+	assert(not (barOf[models[8]] and barOf[models[8]].bb.Enabled), "полоса здоровья у падающего бойца")
+	assert(barsShown <= Config.Graphics.HealthBars, "полос здоровья больше лимита: " .. barsShown)
+	assert(barsShown == math.min(woundedNear, Config.Graphics.HealthBars), "полосы не у всех ближайших раненых: " .. barsShown .. " из " .. woundedNear)
+	print(string.format("-- полосы здоровья: видно %d (раненых рядом %d, лимит %d)", barsShown, woundedNear, Config.Graphics.HealthBars))
 	-- лёгкий режим: полной моделью только DetailUnits ближайших
 	local LiteMode = require("LiteMode")
 	local liteLimit = Config.Graphics.Lite.DetailUnits

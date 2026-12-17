@@ -21,13 +21,15 @@ local G = Config.Graphics or {}
 local LiteMode = require(script.Parent:WaitForChild("LiteMode"))
 local MoveEvent = remotes:WaitForChild("Move", 10)
 -- Дальности и пределы зависят от режима «Лёгкая графика» и меняются, когда игрок его переключает
-local BONE_DISTANCE, BONE_HALF_RATE, MAX_FX, DETAIL_UNITS, DETAIL_DISTANCE
+local BONE_DISTANCE, BONE_HALF_RATE, MAX_FX, DETAIL_UNITS, DETAIL_DISTANCE, HEALTH_BARS, HEALTH_BAR_DISTANCE
 local function readGraphics()
 	BONE_DISTANCE = LiteMode.get("BoneDistance", 170) -- дальше кости обновляются раз в 4 кадра
 	BONE_HALF_RATE = LiteMode.get("BoneHalfRateDistance", 90) -- дальше этого кости обновляются через кадр
 	MAX_FX = LiteMode.get("MaxFxParts", 180)
 	DETAIL_UNITS = LiteMode.get("DetailUnits", 48) -- сколько ближайших бойцов рисуются полной моделью
 	DETAIL_DISTANCE = LiteMode.get("DetailDistance", 200)
+	HEALTH_BARS = LiteMode.get("HealthBars", 6) -- полосы здоровья у стольких ближайших раненых бойцов
+	HEALTH_BAR_DISTANCE = LiteMode.get("HealthBarDistance", 140)
 end
 readGraphics()
 local SHAKE = G.CameraShake or 1
@@ -629,6 +631,18 @@ local RELOAD = { Archer = 0.45, Siege = 1.2 }
 -- Уже показанным полной моделью даём запас 15%, чтобы боец на границе не мигал туда-сюда.
 local lodTimer = 0
 local lodList = {}
+-- Полоса здоровья бойца (её вешает сервер на коробку бойца, BattleServer makeHealthBar)
+local function healthBarOf(st)
+	local bar = st.healthBar
+	if not (bar and bar.Parent) then
+		-- полоса может доехать с сервера позже модели: ищем, пока не найдём
+		local root = st.model.PrimaryPart
+		bar = root and root:FindFirstChildOfClass("BillboardGui")
+		st.healthBar = bar
+	end
+	return bar
+end
+
 local function updateLod(dt, camPos)
 	lodTimer -= dt
 	if lodTimer > 0 then
@@ -650,8 +664,32 @@ local function updateLod(dt, camPos)
 	table.sort(lodList, function(a, b)
 		return a.lodDist < b.lodDist
 	end)
+	local bars = 0
 	for i, st in ipairs(lodList) do
 		setFar(st, i > DETAIL_UNITS or st.lodDist > DETAIL_DISTANCE)
+		-- полоса здоровья: только у ближайших раненых
+		local bar = healthBarOf(st)
+		if bar then
+			local back = bar:FindFirstChildOfClass("Frame")
+			local fill = back and back:FindFirstChildOfClass("Frame")
+			local wounded = fill ~= nil and fill.Size.X.Scale < 0.999
+			st.barShown = wounded and bars < HEALTH_BARS and st.lodDist <= HEALTH_BAR_DISTANCE
+			if st.barShown then
+				bars += 1
+			end
+			if bar.Enabled ~= st.barShown then
+				bar.Enabled = st.barShown
+			end
+		end
+	end
+	-- падающим и ещё не опознанным бойцам полоса не нужна
+	for _, st in pairs(units) do
+		if st.lodDist == nil or st.dieT or not st.id then
+			local bar = healthBarOf(st)
+			if bar and bar.Enabled then
+				bar.Enabled = false
+			end
+		end
 	end
 end
 

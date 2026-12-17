@@ -276,8 +276,11 @@ end)
 ------------------------------------------------------------------
 -- Применение: прицел — точка под мышкой, на телефоне сервер бьёт вперёд
 ------------------------------------------------------------------
+-- Прицел по тому, чем игрок нажал на самом деле: на гибридном планшете есть и мышь, и касание,
+-- а курсор мыши после касания стоит где попало
+local TOUCH_INPUT = { [Enum.UserInputType.Touch] = true, [Enum.UserInputType.Gamepad1] = true }
 local function aimPoint()
-	if UserInputService.TouchEnabled and not UserInputService.MouseEnabled then
+	if TOUCH_INPUT[UserInputService:GetLastInputType()] then
 		return nil
 	end
 	local pos = UserInputService:GetMouseLocation()
