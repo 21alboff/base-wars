@@ -1,0 +1,276 @@
+-- LocalScript "MatchRewardUI" -> StarterPlayerScripts.Client
+-- Карточка после матча (Ж1): сколько печатей получено и за что, что открылось, следующая награда пути
+-- и кнопка «Взять» за печати. Награды — только украшения (Shared.MatchRewards), силы в бою они не дают.
+-- Сервер присылает итог через ProfileRemotes.MatchReward, берёт награду по ProfileRemotes.ClaimReward.
+-- Карточка целиком помещается на телефон 640×360 (UiFit.fit уменьшает её, если не влезает).
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local UiFit = require(script.Parent:WaitForChild("UiFit"))
+
+local remotes = ReplicatedStorage:WaitForChild("ProfileRemotes")
+local RewardEvent = remotes:WaitForChild("MatchReward")
+local ClaimEvent = remotes:WaitForChild("ClaimReward")
+
+local player = Players.LocalPlayer
+
+local function make(className, props, parent)
+	local inst = Instance.new(className)
+	for k, v in pairs(props) do
+		inst[k] = v
+	end
+	inst.Parent = parent
+	return inst
+end
+
+local W = 440 -- ширина карточки (телефон 640); высота считается по содержимому
+local PAD = 14
+local ROW = 20
+local GOLD = Color3.fromRGB(255, 214, 110)
+local MUTED = Color3.fromRGB(190, 196, 210)
+
+local gui = make("ScreenGui", { Name = "MatchReward", ResetOnSpawn = false, DisplayOrder = 6, Enabled = false }, player:WaitForChild("PlayerGui"))
+local card = make("Frame", {
+	Name = "Card",
+	Size = UDim2.fromOffset(W, 200),
+	BackgroundColor3 = Color3.fromRGB(22, 26, 36),
+	BackgroundTransparency = 0.05,
+	BorderSizePixel = 0,
+}, gui)
+make("UICorner", { CornerRadius = UDim.new(0, 10) }, card)
+make("UIStroke", { Color = GOLD, Thickness = 2, Transparency = 0.3 }, card)
+UiFit.fit(card, { margin = 8 })
+
+local function text(props)
+	local t = make("TextLabel", {
+		BackgroundTransparency = 1,
+		TextColor3 = Color3.new(1, 1, 1),
+		Font = Enum.Font.GothamBold,
+		TextSize = 15,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Center,
+		TextWrapped = true,
+		Text = "",
+	}, card)
+	for k, v in pairs(props) do
+		t[k] = v
+	end
+	return t
+end
+
+local title = text({ Size = UDim2.fromOffset(W - 2 * PAD, 28), Position = UDim2.fromOffset(PAD, 10), TextSize = 20, TextColor3 = GOLD })
+local MAX_LINES = 4
+local rows = {}
+for i = 1, MAX_LINES do
+	rows[i] = {
+		left = text({ Size = UDim2.fromOffset(W - 2 * PAD - 70, ROW), Font = Enum.Font.GothamMedium, TextColor3 = MUTED }),
+		right = text({ Size = UDim2.fromOffset(70, ROW), TextXAlignment = Enum.TextXAlignment.Right }),
+	}
+end
+local unlockedText = text({ Size = UDim2.fromOffset(W - 2 * PAD, ROW), TextColor3 = GOLD, TextSize = 14 })
+local divider = make("Frame", { Size = UDim2.fromOffset(W - 2 * PAD, 1), BackgroundColor3 = MUTED, BackgroundTransparency = 0.6, BorderSizePixel = 0 }, card)
+local nextText = text({ Size = UDim2.fromOffset(W - 2 * PAD, ROW), TextSize = 14 })
+local bar = make("Frame", { Size = UDim2.fromOffset(W - 2 * PAD, 18), BackgroundColor3 = Color3.fromRGB(45, 50, 64), BorderSizePixel = 0 }, card)
+make("UICorner", { CornerRadius = UDim.new(0, 6) }, bar)
+local barFill = make("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = Color3.fromRGB(214, 168, 60), BorderSizePixel = 0 }, bar)
+make("UICorner", { CornerRadius = UDim.new(0, 6) }, barFill)
+local barText = make("TextLabel", {
+	Size = UDim2.fromScale(1, 1),
+	BackgroundTransparency = 1,
+	Font = Enum.Font.GothamBold,
+	TextSize = 13,
+	TextColor3 = Color3.new(1, 1, 1),
+	Text = "",
+}, bar)
+local hintText = text({ Size = UDim2.fromOffset(W - 2 * PAD, 18), Font = Enum.Font.GothamMedium, TextSize = 13, TextColor3 = MUTED })
+
+local BTN_H = 38 -- под палец
+local function button(label, color)
+	local b = make("TextButton", {
+		Size = UDim2.fromOffset((W - 2 * PAD - 10) / 2, BTN_H),
+		BackgroundColor3 = color,
+		TextColor3 = Color3.new(1, 1, 1),
+		Font = Enum.Font.GothamBold,
+		TextSize = 15,
+		Text = label,
+		AutoButtonColor = true,
+	}, card)
+	make("UICorner", { CornerRadius = UDim.new(0, 8) }, b)
+	return b
+end
+local claimButton = button("Взять", Color3.fromRGB(46, 140, 80))
+local closeButton = button("Дальше", Color3.fromRGB(70, 76, 96))
+
+local current = nil -- последний итог: { result, lines, seals, unlocked, summary, note }
+local claimed = {} -- надписи наград, взятых с этой карточки
+
+local function plural(n)
+	local m10, m100 = n % 10, n % 100
+	if m10 == 1 and m100 ~= 11 then
+		return "печать"
+	elseif m10 >= 2 and m10 <= 4 and (m100 < 12 or m100 > 14) then
+		return "печати"
+	end
+	return "печатей"
+end
+
+local function matchesWord(n)
+	local m10, m100 = n % 10, n % 100
+	if m10 == 1 and m100 ~= 11 then
+		return "матч"
+	elseif m10 >= 2 and m10 <= 4 and (m100 < 12 or m100 > 14) then
+		return "матча"
+	end
+	return "матчей"
+end
+
+local function render()
+	local out = current
+	if not out then
+		return
+	end
+	local s = out.summary or {}
+	local words = { win = "Победа!", lose = "Поражение", draw = "Ничья" }
+	title.Text = string.format("%s  +%d %s", words[out.result] or "Матч окончен", out.seals or 0, plural(out.seals or 0))
+	local y = 42
+	local lines = out.lines or {}
+	for i = 1, MAX_LINES do
+		local line = lines[i]
+		local r = rows[i]
+		r.left.Visible = line ~= nil
+		r.right.Visible = line ~= nil
+		if line then
+			r.left.Text = tostring(line.text)
+			r.right.Text = "+" .. tostring(line.amount)
+			r.left.Position = UDim2.fromOffset(PAD, y)
+			r.right.Position = UDim2.fromOffset(W - PAD - 70, y)
+			y += ROW
+		end
+	end
+	local got = {}
+	for _, name in ipairs(out.unlocked or {}) do
+		table.insert(got, name)
+	end
+	for _, name in ipairs(claimed) do
+		table.insert(got, name)
+	end
+	unlockedText.Visible = #got > 0
+	if #got > 0 then
+		-- одна награда — одна строка, несколько — две (перенос по словам)
+		local h = #got > 1 and 2 * ROW or ROW
+		unlockedText.Text = "Открыто: " .. table.concat(got, ", ")
+		unlockedText.Size = UDim2.fromOffset(W - 2 * PAD, h)
+		unlockedText.Position = UDim2.fromOffset(PAD, y + 2)
+		y += h + 2
+	end
+	y += 6
+	divider.Position = UDim2.fromOffset(PAD, y)
+	y += 8
+	local balance = s.balance or 0
+	local nextItem = s.next
+	if nextItem then
+		nextText.Text = string.format("Следующая награда: %s", nextItem.name)
+		local have = math.min(balance, nextItem.price)
+		barFill.Size = UDim2.fromScale(math.clamp(have / nextItem.price, 0, 1), 1)
+		barText.Text = string.format("%d / %d %s", balance, nextItem.price, plural(nextItem.price))
+	else
+		nextText.Text = "Все награды пути собраны!"
+		barFill.Size = UDim2.fromScale(1, 1)
+		barText.Text = string.format("У вас %d %s", balance, plural(balance))
+	end
+	nextText.Position = UDim2.fromOffset(PAD, y)
+	y += ROW + 2
+	bar.Position = UDim2.fromOffset(PAD, y)
+	y += 18 + 4
+	local hint
+	if out.note then
+		-- полный текст причины игрок видел при входе (ProfileUI), здесь коротко
+		hint = "Сохранение не работает: награды не запишутся."
+		hintText.TextColor3 = GOLD
+	elseif out.claimText then
+		hint = out.claimText
+		hintText.TextColor3 = MUTED
+	elseif s.nextFree then
+		local n = s.nextFree.inMatches
+		hint = string.format("Бесплатно через %d %s: %s", n, matchesWord(n), s.nextFree.name)
+		hintText.TextColor3 = MUTED
+	else
+		hint = string.format("Собрано наград: %d из %d", s.owned or 0, s.total or 0)
+		hintText.TextColor3 = MUTED
+	end
+	hintText.Text = hint
+	local hintH = 18
+	hintText.Size = UDim2.fromOffset(W - 2 * PAD, hintH)
+	hintText.Position = UDim2.fromOffset(PAD, y)
+	y += hintH + 8
+	local canClaim = nextItem ~= nil and balance >= nextItem.price
+	claimButton.Visible = nextItem ~= nil
+	if nextItem then
+		claimButton.Text = canClaim and string.format("Взять за %d", nextItem.price) or "Копим печати"
+		claimButton.BackgroundColor3 = canClaim and Color3.fromRGB(46, 140, 80) or Color3.fromRGB(60, 64, 78)
+		claimButton.AutoButtonColor = canClaim
+	end
+	claimButton.Position = UDim2.fromOffset(PAD, y)
+	closeButton.Position = UDim2.fromOffset(nextItem and (W / 2 + 5) or PAD, y)
+	closeButton.Size = UDim2.fromOffset(nextItem and ((W - 2 * PAD - 10) / 2) or (W - 2 * PAD), BTN_H)
+	y += BTN_H + PAD
+	card.Size = UDim2.fromOffset(W, y)
+end
+
+local function close()
+	gui.Enabled = false
+	current = nil
+	claimed = {}
+end
+
+local waiting = false
+claimButton.Activated:Connect(function()
+	local s = current and current.summary
+	if waiting or not s or not s.next or (s.balance or 0) < s.next.price then
+		return
+	end
+	waiting = true
+	ClaimEvent:FireServer(s.next.id)
+	task.delay(2, function()
+		waiting = false
+	end)
+end)
+closeButton.Activated:Connect(close)
+
+RewardEvent.OnClientEvent:Connect(function(out)
+	if type(out) ~= "table" then
+		return
+	end
+	if out.claim then
+		waiting = false
+		if not current then
+			return
+		end
+		if type(out.summary) == "table" then
+			current.summary = out.summary
+		end
+		if out.ok and type(out.text) == "string" then
+			table.insert(claimed, out.text)
+			current.claimText = nil
+		else
+			current.claimText = type(out.text) == "string" and out.text or nil
+		end
+		render()
+		return
+	end
+	if out.result == "left" then
+		return -- вышел до конца: карточки нет
+	end
+	current = out
+	claimed = {}
+	render()
+	gui.Enabled = true
+end)
+
+-- начался новый матч: карточка прошлого больше не нужна
+player:GetAttributeChangedSignal("MatchSide"):Connect(function()
+	if player:GetAttribute("MatchSide") ~= nil then
+		close()
+	end
+end)

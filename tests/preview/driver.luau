@@ -1258,6 +1258,16 @@ if SCENARIO == "lobby" then
 		and last("State", C, function(d) return d.botLevel ~= nil end).botLevel == "Сложный")
 	check("после матча героя бота нет", workspace:FindFirstChild("BotHero2") == nil and workspace:FindFirstChild("BotHero1") == nil)
 	check("в конце арена свободна", last("Lobby", C).status == "idle" and last("Lobby", C).arena == nil)
+	do -- награды матча: записаны и отправлены Вике после итога, вышедшей Ане карточка не ушла
+		local P = __req("Profiles")
+		local gotC, gotA = false, false
+		for _, r in ipairs(P.rewardsSent or {}) do
+			gotC = gotC or r[1] == C
+			gotA = gotA or r[1] == A
+		end
+		check("Вика получила карточку наград матча", gotC)
+		check("Ане, вышедшей до конца, карточка наград не ушла", not gotA)
+	end
 	check("эффекты боя уходили клиентам", count("Fx", nil) > 0)
 	-- движение бойцов: пачки по 10 байт на бойца, каждая влезает в ненадёжное событие (до ~900 байт)
 	local moves, biggest, records = 0, 0, 0

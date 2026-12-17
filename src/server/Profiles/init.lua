@@ -19,6 +19,7 @@ local DataStoreService = game:GetService("DataStoreService")
 local HttpService = game:GetService("HttpService")
 
 local Schema = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("ProfileSchema"))
+local MatchRewards = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("MatchRewards"))
 local SessionStore = require(script:WaitForChild("SessionStore"))
 
 local Profiles = {}
@@ -64,6 +65,8 @@ else
 	end
 end
 
+local JOB_ID = game.JobId ~= "" and game.JobId or ("studio-" .. HttpService:GenerateGUID(false))
+
 local sessions = SessionStore.new({
 	store = {
 		-- Прослойка: если в Studio запрос отклонён из-за выключенного доступа к API, переходим на память
@@ -86,7 +89,7 @@ local sessions = SessionStore.new({
 			error(text, 0)
 		end,
 	},
-	jobId = game.JobId ~= "" and game.JobId or ("studio-" .. HttpService:GenerateGUID(false)),
+	jobId = JOB_ID,
 	now = os.time,
 	wait = task.wait,
 	warn = warn,
@@ -103,6 +106,12 @@ SnapshotEvent.Parent = remotes
 local SettingEvent = Instance.new("RemoteEvent")
 SettingEvent.Name = "SetSetting" -- клиент -> сервер: ключ настройки, значение
 SettingEvent.Parent = remotes
+local RewardEvent = Instance.new("RemoteEvent")
+RewardEvent.Name = "MatchReward" -- сервер -> клиент: итог наград матча или ответ на «взять награду»
+RewardEvent.Parent = remotes
+local ClaimEvent = Instance.new("RemoteEvent")
+ClaimEvent.Name = "ClaimReward" -- клиент -> сервер: id следующей награды пути, которую берём за печати
+ClaimEvent.Parent = remotes
 remotes.Parent = ReplicatedStorage
 
 ------------------------------------------------------------------
@@ -360,6 +369,26 @@ function Profiles.recordMatch(player, result, matchMode)
 	end)
 end
 
+-- Законченный матч с наградами (Ж1): статистика, печати, бесплатные награды пути — ровно один раз на матч.
+-- matchId — номер матча на этом сервере; tutorial = учебный матч против бота.
+-- Возвращает итог для карточки (его отдать игроку через Profiles.sendReward) или nil.
+function Profiles.finishMatch(player, result, matchMode, matchId, tutorial)
+	local race = player:GetAttribute("Race")
+	return Profiles.update(player, function(data)
+		local key = JOB_ID .. ":" .. tostring(matchId)
+		return MatchRewards.grantMatch(data, result, matchMode, os.time(), key, race or data.lastRace, tutorial)
+	end)
+end
+
+-- Показать игроку карточку наград матча
+function Profiles.sendReward(player, out)
+	if out and player.Parent == Players then
+		local entry = entries[player]
+		out.note = entry and statusNote(entry) or nil
+		RewardEvent:FireClient(player, out)
+	end
+end
+
 function Profiles.setLastRace(player, raceId)
 	if type(raceId) ~= "string" then
 		return
@@ -446,6 +475,36 @@ SettingEvent.OnServerEvent:Connect(function(player, key, value)
 end)
 Players.PlayerRemoving:Connect(function(player)
 	settingRate[player] = nil
+end)
+
+-- «Взять награду» с карточки итога: только следующая по очереди и только если хватает печатей
+local claimAt = {}
+ClaimEvent.OnServerEvent:Connect(function(player, itemId)
+	local now = os.clock()
+	if now - (claimAt[player] or 0) < 0.5 or type(itemId) ~= "string" or #itemId > 40 then
+		return
+	end
+	claimAt[player] = now
+	local entry = entries[player]
+	if not entry or not entry.data then
+		return
+	end
+	local race = player:GetAttribute("Race")
+	local ok, text = Profiles.update(player, function(data)
+		return MatchRewards.claim(data, itemId, race or data.lastRace)
+	end)
+	if ok then
+		task.spawn(Profiles.saveNow, player) -- печати потрачены: записываем сразу
+	end
+	RewardEvent:FireClient(player, {
+		claim = true,
+		ok = ok == true,
+		text = text,
+		summary = MatchRewards.summary(entry.data),
+	})
+end)
+Players.PlayerRemoving:Connect(function(player)
+	claimAt[player] = nil
 end)
 
 -- Автосохранение: раз в минуту каждый профиль, вразбивку, чтобы не упираться в лимит запросов
