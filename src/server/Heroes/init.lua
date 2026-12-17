@@ -586,6 +586,15 @@ function Heroes.drinkPotion(player)
 	if n <= 0 or not hum or not root or hum.Health >= hum.MaxHealth then
 		return
 	end
+	-- между зельями пауза: два флакона подряд почти полностью лечили
+	local st = stateOf(player)
+	local wait = (st.potionReadyAt or 0) - os.clock()
+	if wait > 0 then
+		HitEvent:FireClient(player, { position = root.Position + Vector3.new(0, 3, 0), note = string.format("зелье через %d с", math.ceil(wait)) })
+		return
+	end
+	st.potionReadyAt = os.clock() + (GC.potionCooldown or 12)
+	player:SetAttribute("PotionReadyAt", workspace:GetServerTimeNow() + (GC.potionCooldown or 12))
 	player:SetAttribute("Potions", n - 1)
 	hum.Health = math.min(hum.MaxHealth, hum.Health + hum.MaxHealth * GC.potionHeal)
 	HitEvent:FireClient(player, { position = root.Position + Vector3.new(0, 3, 0), note = "+" .. math.floor(GC.potionHeal * 100) .. "% здоровья" })

@@ -208,7 +208,8 @@ function Skills.modifyOutgoing(player, model, amount, fromPos)
 			if look.Magnitude > 0 and toHero.Magnitude > 0 and look.Unit:Dot(toHero.Unit) < -0.3 then
 				amount *= e.mult
 			end
-		elseif math.random() < e.chance then
+		elseif e.chance and math.random() < e.chance then
+			-- крит только у «Удачи»; у «Лёгких ног» шанса нет (раньше каждый удар падал с ошибкой)
 			amount *= e.mult
 		end
 	end
@@ -474,8 +475,10 @@ Cast.mage = {
 			local s = stOf(player)
 			local orbs = u.orbs or sk.orbs
 			s.eclipse = { untilT = now() + sk.duration, orbs = {}, hits = Levels.byRank(sk.hits, rank), radius = u.radius or sk.radius, sk = sk }
+			-- шары выходят равномерно по кругу перезарядки: 4 шара — на треть больше выстрелов, чем 3
+			local spacing = math.min(sk.every, sk.recharge / orbs)
 			for i = 1, orbs do
-				s.eclipse.orbs[i] = now() + (i - 1) * sk.every
+				s.eclipse.orbs[i] = now() + (i - 1) * spacing
 			end
 			ringFx(root.Position, s.eclipse.radius, Color3.fromRGB(120, 140, 255), 1)
 			return true
@@ -782,9 +785,18 @@ function Skills.use(player, slot, aim)
 			player:SetAttribute("Stock_" .. slot, s.stock[slot])
 		end
 		player:SetAttribute("CD_" .. slot, workspace:GetServerTimeNow() + math.max(0, s.cd[slot] - now()))
+		if s.resetQ and slot == "Q" then
+			s.cd.Q = 0
+			s.stock.Q = maxC
+			player:SetAttribute("CD_Q", 0)
+			if maxC > 1 then
+				player:SetAttribute("Stock_Q", s.stock.Q)
+			end
+		end
 	else
 		s.casts -= 1
 	end
+	s.resetQ = nil
 end
 
 -- Щит мага поглощает урон. Возвращает, сколько урона осталось.
@@ -843,7 +855,9 @@ function Skills.onCreepKilled(killer, model, position)
 		for _, it in ipairs(itemsOf(killer)) do
 			maskReset = maskReset or it.killResetQ == true -- Маска охотника
 		end
-		if maskReset or (now() < (s.dashKillWindow or 0) and classOf(killer) == "rogue") then
+		if (maskReset or (now() < (s.dashKillWindow or 0) and classOf(killer) == "rogue")) and s.slotNow == "Q" then
+			s.resetQ = true -- убил самим рывком: сброс после того, как рывок спишет свой заряд
+		elseif maskReset or (now() < (s.dashKillWindow or 0) and classOf(killer) == "rogue") then
 			s.cd.Q = 0
 			s.stock.Q = maxCharges(killer, "Q")
 			killer:SetAttribute("CD_Q", 0)

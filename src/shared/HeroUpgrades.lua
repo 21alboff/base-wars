@@ -50,6 +50,10 @@ function HeroUpgrades.new(Config)
 		if table.find(taken, card.id) then
 			return false
 		end
+		-- усиление способности, которой ещё нет (вторая открывается на 3 уровне), не предлагаем
+		if card.slot and skills[card.slot] == nil then
+			return false
+		end
 		local needs = card.needs
 		if needs then
 			if needs.skeletons then
