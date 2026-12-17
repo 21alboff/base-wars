@@ -6,6 +6,7 @@
 --      столб света над казной и кольцо вокруг героя. Рост армии врага — короткая красная плашка.
 --   3. Попадания в бою армий: искры и вспышка там, где удар или снаряд дошёл до цели,
 --      пыль и каменная крошка при ударе по постройке.
+--   4. Способности героя: волна от колец, искры вдоль лучей, след скачка и рывка, пыль костяной стены.
 -- Скрипт только слушает события матча и ничего не шлёт на сервер: если его выключить, игра пойдёт так же.
 -- Рассчитан на слабые телефоны и 6–9 кадров в секунду: частицы рождаются пачкой из нескольких
 -- переиспользуемых излучателей (новых деталей на каждый удар нет), а каждый эффект живёт не меньше
@@ -628,6 +629,160 @@ StateEvent.OnClientEvent:Connect(function(s)
 			task.delay(celebrated and 2.6 or 0, warnEnemyArmy, s.enemyArmyLevel)
 		end
 		enemyLevel = s.enemyArmyLevel
+	end
+end)
+
+------------------------------------------------------------------
+-- 4. Способности героя. Сервер рисует их простыми светящимися деталями в workspace.SkillFx
+-- (кольцо, луч, пузырь щита, облако дыма, костяная стена, скелеты). Мы дополняем каждую такую
+-- деталь частицами её же цвета: ударная волна бежит от центра кольца, вдоль луча сыплются искры,
+-- скачок и рывок оставляют след. Серверный код и правила не меняются.
+------------------------------------------------------------------
+local function oneShot(pos, color, props, count)
+	local a = Instance.new("Attachment")
+	a.WorldPosition = pos
+	a.Parent = workspace.Terrain
+	local base = {
+		Texture = SPARK_TEX,
+		Color = ColorSequence.new(color, color:Lerp(Color3.new(1, 1, 1), 0.6)),
+		LightEmission = 1,
+		Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.2), NumberSequenceKeypoint.new(1, 0) }),
+		Transparency = NumberSequence.new(0, 0.4),
+		Lifetime = NumberRange.new(0.45, 0.7),
+		Speed = NumberRange.new(4, 10),
+		SpreadAngle = Vector2.new(180, 180),
+		Drag = 2,
+		Rotation = NumberRange.new(0, 360),
+	}
+	for k, v in pairs(props or {}) do
+		base[k] = v
+	end
+	emitter(a, base):Emit(n(count))
+	Debris:AddItem(a, 1.5)
+end
+
+-- Кольцо, которое растёт от центра до радиуса способности: удар читается как волна, а не как пятно
+local function shockRing(center, radius, color)
+	local p = fxPart(Enum.PartType.Cylinder, Vector3.new(0.4, 2, 2), CFrame.new(center + Vector3.new(0, 0.5, 0)) * UPRIGHT, color)
+	p.Transparency = 0.1
+	local info = TweenInfo.new(0.4, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	TweenService:Create(p, info, { Size = Vector3.new(0.4, radius * 2, radius * 2), Transparency = 0.85 }):Play()
+	Debris:AddItem(p, 0.45)
+end
+
+local lastDash = nil -- { pos, t }: маленькое кольцо скачка; второе рядом по времени — конец скачка
+
+local function onRing(part)
+	local radius = part.Size.Y / 2
+	local center = part.Position
+	local color = part.Color
+	if not visible(center) then
+		return
+	end
+	if radius <= 3.5 then
+		-- скачок мага и появление скелета: маленькие кольца. Два подряд — начало и конец переноса.
+		local now = os.clock()
+		local dash = radius > 2.8 -- у скачка кольцо радиусом 3, у скелета 2,5
+		if not dash then
+			lastDash = nil
+		elseif lastDash and now - lastDash.t < 0.25 then
+			local d = center - lastDash.pos
+			if d.Magnitude > 4 and d.Magnitude < 60 then
+				local steps = math.min(8, math.floor(d.Magnitude / 3))
+				for i = 0, steps do
+					oneShot(lastDash.pos + d * (i / steps) + Vector3.new(0, 2, 0), color, { Speed = NumberRange.new(1, 3), Acceleration = Vector3.new(0, 4, 0) }, 3)
+				end
+			end
+			lastDash = nil
+		else
+			lastDash = { pos = center, t = now }
+		end
+		oneShot(center + Vector3.new(0, 1.5, 0), color, { EmissionDirection = Enum.NormalId.Top, SpreadAngle = Vector2.new(30, 30), Speed = NumberRange.new(8, 14), Acceleration = Vector3.new(0, -10, 0) }, 10)
+		return
+	end
+	-- большое кольцо (взрыв, затмение, хватка, армия павших): волна, вспышка и искры по краю
+	shockRing(center, radius, color)
+	oneShot(center + Vector3.new(0, 1.5, 0), color, { Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 4), NumberSequenceKeypoint.new(1, 0.5) }), Speed = NumberRange.new(0, 0), Lifetime = NumberRange.new(0.35, 0.4) }, 1)
+	local around = math.clamp(math.floor(radius / 2), 6, 12)
+	for i = 1, around do
+		local a = i / around * math.pi * 2
+		oneShot(center + Vector3.new(math.cos(a) * radius, 1, math.sin(a) * radius), color,
+			{ EmissionDirection = Enum.NormalId.Top, SpreadAngle = Vector2.new(25, 25), Speed = NumberRange.new(6, 12), Acceleration = Vector3.new(0, -14, 0) }, 2)
+	end
+end
+
+-- Луч: искры вдоль всей длины и вспышка на конце. Луч связи и шары затмения повторяются часто,
+-- поэтому у коротких лучей искр меньше.
+local function onBolt(part)
+	local len = part.Size.Z
+	local cf = part.CFrame
+	local from = (cf * CFrame.new(0, 0, len / 2)).Position
+	local to = (cf * CFrame.new(0, 0, -len / 2)).Position
+	if not visible(from) and not visible(to) then
+		return
+	end
+	local steps = math.clamp(math.floor(len / 4), 1, 8)
+	for i = 1, steps do
+		oneShot(from:Lerp(to, i / steps), part.Color, { Speed = NumberRange.new(2, 6) }, len > 12 and 3 or 2)
+	end
+	oneShot(to, part.Color, { Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 3), NumberSequenceKeypoint.new(1, 0.4) }), Speed = NumberRange.new(0, 0), Lifetime = NumberRange.new(0.35, 0.4) }, 1)
+end
+
+local function onSkillPart(obj)
+	if not obj.Parent then
+		return
+	end
+	if obj:IsA("Model") then
+		-- скелет встаёт из земли: пыль и фиолетовые искры
+		local root = obj.PrimaryPart or obj:FindFirstChild("HumanoidRootPart")
+		if root and visible(root.Position) then
+			burst(root.Position - Vector3.new(0, 2.5, 0), { dust = n(4) })
+			oneShot(root.Position, Color3.fromRGB(190, 110, 200), { EmissionDirection = Enum.NormalId.Top, SpreadAngle = Vector2.new(40, 40) }, 8)
+		end
+		return
+	end
+	if not obj:IsA("BasePart") then
+		return
+	end
+	local size = obj.Size
+	if obj.Name == "BoneWall" then
+		if visible(obj.Position) then
+			local right = obj.CFrame.RightVector
+			for i = -2, 2 do
+				burst(obj.Position + right * (size.X / 5 * i) - Vector3.new(0, size.Y / 2, 0), { dust = n(3) })
+			end
+		end
+	elseif obj.Shape == Enum.PartType.Cylinder and size.X < 1 then
+		onRing(obj)
+	elseif obj.Shape == Enum.PartType.Ball then
+		if not visible(obj.Position) then
+			return
+		end
+		if obj.Material == Enum.Material.Neon then
+			-- щит мага: вспышка и искры по поверхности пузыря
+			oneShot(obj.Position, obj.Color, { Speed = NumberRange.new(size.X * 1.2, size.X * 1.6), Drag = 6 }, 16)
+		else
+			-- дымовая шашка: густые клубы
+			burst(obj.Position, { dust = n(8) })
+		end
+	elseif obj.Shape == Enum.PartType.Block and size.Z > 2 and size.X < 1 then
+		onBolt(obj)
+	elseif obj.Shape == Enum.PartType.Block and size.Y < 1 then
+		-- удар веером перед героем
+		local look = obj.CFrame.LookVector
+		for i = 0, 3 do
+			oneShot(obj.Position + look * (size.Z / 2 - i * size.Z / 4) + Vector3.new(0, 2.5, 0), obj.Color, { Speed = NumberRange.new(4, 9) }, 4)
+		end
+	end
+end
+
+task.spawn(function()
+	local folder = workspace:WaitForChild("SkillFx", 60)
+	if folder then
+		-- свойства детали приходят вместе с ней, но на всякий случай смотрим на неё в конце кадра
+		folder.ChildAdded:Connect(function(obj)
+			task.defer(onSkillPart, obj)
+		end)
 	end
 end)
 
