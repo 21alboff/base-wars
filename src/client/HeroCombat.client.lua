@@ -634,16 +634,15 @@ ContextActionService:BindAction("HeroPotion", touchAction(function(down)
 	end
 end), true, Enum.KeyCode.ButtonX)
 ContextActionService:SetTitle("HeroPotion", "Зелье")
-ContextActionService:SetPosition("HeroPotion", UDim2.new(1, -320, 1, -170))
 ContextActionService:SetTitle("HeroDeposit", "В казну")
-ContextActionService:SetPosition("HeroDeposit", UDim2.new(1, -320, 1, -104))
-ContextActionService:SetPosition("HeroAttack", UDim2.new(1, -170, 1, -150))
--- Размер кнопок под палец: «Удар» 72, остальные 56 (по умолчанию Roblox делает их мельче на маленьком экране).
--- Кнопок нет на компьютере без сенсора: GetButton вернёт nil.
-for name, size in pairs({ HeroAttack = 72, HeroPotion = 56, HeroDeposit = 56 }) do
-	local ok, b = pcall(ContextActionService.GetButton, ContextActionService, name)
-	if ok and b then
-		b.Size = UDim2.fromOffset(size, size)
+-- Место и размер кнопок под палец (UiFit.TOUCH_BUTTONS): «Удар» 72, «Зелье» и «В казну» 56 над ним,
+-- слева от «Удара» — иконки умений Q и W. Кнопок нет на компьютере без сенсора: GetButton вернёт nil.
+local UiFit = require(script.Parent:WaitForChild("UiFit"))
+for name, b in pairs(UiFit.TOUCH_BUTTONS) do
+	ContextActionService:SetPosition(name, UDim2.new(1, b.x, 1, b.y))
+	local ok, button = pcall(ContextActionService.GetButton, ContextActionService, name)
+	if ok and button then
+		button.Size = UDim2.fromOffset(b.size, b.size)
 	end
 end
 

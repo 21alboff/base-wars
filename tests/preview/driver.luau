@@ -1899,13 +1899,25 @@ if SCENARIO == "ui" then
 			end
 		end
 	end
-	-- кнопки боя Roblox и наши («Удар», «Зелье», «В казну», прыжок) — справа внизу
-	local casZone = Instance.new("Frame")
-	casZone.Size = UDim2.fromOffset(320, 170)
-	casZone.Position = UDim2.new(1, -320, 1, -170)
+	-- кнопки боя Roblox и наши («Удар», «Зелье», «В казну», прыжок) — справа внизу, места из UiFit
 	local zoneGui = Instance.new("ScreenGui")
 	zoneGui.Parent = Instance.new("Folder")
-	casZone.Parent = zoneGui
+	local UiFitRules = require("UiFit")
+	local casButtons = {}
+	local function casButton(b, label)
+		local f = Instance.new("Frame")
+		f.Size = UDim2.fromOffset(b.size, b.size)
+		f.Position = UDim2.new(1, b.x, 1, b.y)
+		f.Parent = zoneGui
+		table.insert(casButtons, { f, label })
+	end
+	casButton(UiFitRules.TOUCH_BUTTONS.HeroAttack, "«Удар»")
+	casButton(UiFitRules.TOUCH_BUTTONS.HeroPotion, "«Зелье»")
+	casButton(UiFitRules.TOUCH_BUTTONS.HeroDeposit, "«В казну»")
+	casButton(UiFitRules.TOUCH_JUMP, "прыжок")
+	-- мини-карта на телефоне (её рисует BattleMap): 168×88 в точке 8,128, на планшете 240×126 в 8,120
+	local minimap = Instance.new("Frame")
+	minimap.Parent = zoneGui
 
 	setScreen(640, 300, true)
 	localPlayer:SetAttribute("Shards", 99)
@@ -1932,7 +1944,7 @@ if SCENARIO == "ui" then
 				choice = { level = 3, timeLeft = 10, options = { { name = "Копейщик", note = "крепкий" }, { name = "Лучник" } } } } })
 	end
 
-	local sizes = { { 640, 300, true }, { 640, 264, true }, { 800, 300, true }, { 740, 330, true }, { 1024, 700, false }, { 1280, 660, false } }
+	local sizes = { { 640, 300, true }, { 640, 264, true }, { 800, 300, true }, { 740, 330, true }, { 1180, 820, true }, { 1024, 700, false }, { 1280, 660, false } }
 	for _, sz in ipairs(sizes) do
 		setScreen(sz[1], sz[2], sz[3])
 		local compact = sz[2] < 480 or sz[1] < 760
@@ -1978,11 +1990,68 @@ if SCENARIO == "ui" then
 		for _, p in ipairs(hud) do
 			inside(p[1], p[2])
 		end
-		if compact then
-			table.insert(hud, { casZone, "кнопки боя" })
+		if sz[3] then
+			for _, b in ipairs(casButtons) do
+				inside(b[1], b[2])
+				table.insert(hud, b)
+			end
+			-- вместо всей панели умений — сами иконки Q и W
+			for i = #hud, 1, -1 do
+				if hud[i][2] == "умения" then
+					table.remove(hud, i)
+				end
+			end
+			table.insert(hud, { find("SkillsUI", "Slot_Q"), "умение Q" })
+			table.insert(hud, { find("SkillsUI", "Slot_W"), "умение W" })
 			apart(hud)
-			finger(find("LaneDefenseUI", "Stand"), "«Встать»", 48)
+			if compact then
+				finger(find("LaneDefenseUI", "Stand"), "«Встать»", 48)
+			end
 			finger(find("SkillsUI", "Slot_Q"), "кнопка умения", 48)
+			-- Q и W — слева от «Удара», на одной с ним высоте
+			local qx, qy, qw = rect(find("SkillsUI", "Slot_Q"))
+			local wx, wy, ww, wh = rect(find("SkillsUI", "Slot_W"))
+			local ax, ay, _, ah = rect(casButtons[1][1])
+			if not (qx + qw <= wx and wx + ww <= ax and ax - (wx + ww) <= 12) then
+				bad("умения Q и W не стоят слева от «Удара»")
+			end
+			if math.abs((wy + wh / 2) - (ay + ah / 2)) > 1 or qy ~= wy then
+				bad("умения не по середине «Удара»")
+			end
+			if shown(find("SkillsUI", "Slot_E")) then
+				bad("пассивное умение осталось в ряду с Q и W")
+			end
+			-- пассивное — значок бафа у мини-карты, когда герой не за пушкой
+			localPlayer:SetAttribute("Gunner", nil)
+			local buff = find("SkillsUI", "PassiveBuff")
+			buff.Visible = true -- умение E в тесте может быть ещё закрыто: проверяем место значка
+			if compact then
+				minimap.Size, minimap.Position = UDim2.fromOffset(168, 88), UDim2.fromOffset(8, 128)
+			else
+				minimap.Size, minimap.Position = UDim2.fromOffset(240, 126), UDim2.fromOffset(8, 120)
+			end
+			local hud2 = { { buff, "значок пассивного" }, { minimap, "мини-карта" } }
+			for _, p in ipairs(hud) do
+				if p[2] ~= "«Встать»" and p[2] ~= "надпись пушки" then
+					table.insert(hud2, p)
+				end
+			end
+			inside(buff, "значок пассивного")
+			apart(hud2)
+			local bx, by = rect(buff)
+			local mx, my, mw = rect(minimap)
+			if bx < mx + mw or bx - (mx + mw) > 8 or by ~= my then
+				bad("значок пассивного не у мини-карты")
+			end
+			buff:FindFirstChild("PassiveTip").Visible = true
+			inside(buff:FindFirstChild("PassiveTip"), "подсказка пассивного")
+			buff:FindFirstChild("PassiveTip").Visible = false
+			localPlayer:SetAttribute("Gunner", 2)
+			buff.Visible = false
+		else
+			if shown(find("SkillsUI", "PassiveBuff")) then
+				bad("значок пассивного на компьютере")
+			end
 		end
 		-- выбор умения A/B
 		local pick = find("SkillsModal", "Pick")
