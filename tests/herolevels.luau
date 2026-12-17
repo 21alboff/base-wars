@@ -118,9 +118,45 @@ end
 for _, cid in ipairs(Upgrades.offer("necro", {}, { Q = "B", W = "B" })) do
 	check(cid ~= "necroHorde" and cid ~= "necroWall", "без скелетов и стены их карточки не выпадают")
 end
-local t = Upgrades.totals({ "powerQ", "cdW", "chargeQ", "hp", "sharp" })
-check(t.power.Q == 0.25 and t.cd.W == 0.15 and t.charges.Q == 2 and t.hp == 40 and t.sword == 0.1, "карточки складываются")
-check(#Upgrades.split("powerQ,нет,hp") == 2, "неизвестные id отбрасываются")
+local t = Upgrades.totals({ "powerQ", "cdW", "chargeQ", "necroHide", "necroDark", "mageWell", "mageReach" })
+check(t.power.Q == 0.25 and t.cd.W == 0.15 and t.charges.Q == 2 and t.hp == 50 and t.sword == 0.1 and t.mana == 30 and t.reach == 6, "карточки складываются")
+check(#Upgrades.split("powerQ,нет,necroHide") == 2, "неизвестные id отбрасываются")
+
+-- У каждого класса свои карточки: общих карточек характеристик нет, а карточки способностей
+-- в окне называются по способности класса
+do
+	local pools = {}
+	for _, id in ipairs(HC.order) do
+		local names = {}
+		local skills = { Q = "A", W = "A", E = "A" }
+		for _, cid in ipairs(Config.HeroUpgrades.cards) do
+			local card = Upgrades.card(cid.id)
+			if Upgrades.allowed(card, id, {}, skills) then
+				names[Upgrades.title(card, HC[id], function(slot) return skills[slot] end)] = true
+			end
+		end
+		pools[id] = names
+	end
+	for i, a in ipairs(HC.order) do
+		for j, b in ipairs(HC.order) do
+			if i < j then
+				local same = nil
+				for name in pairs(pools[a]) do
+					if pools[b][name] then
+						same = name
+					end
+				end
+				check(same == nil, a .. " и " .. b .. ": одинаковая карточка «" .. tostring(same) .. "»")
+			end
+		end
+	end
+	for _, c in ipairs(Config.HeroUpgrades.cards) do
+		check(c.class ~= nil or c.slot ~= nil, "карточка " .. c.id .. ": либо своего класса, либо карточка способности")
+	end
+	local mage = HC.mage
+	check(Upgrades.title(Upgrades.card("powerQ"), mage, function() return "A" end) == "Мощь: " .. mage.Q.A.name, "карточка способности называется по ней")
+	check(Upgrades.title(Upgrades.card("powerQ"), mage, function() return nil end) == "Мощь (Q)", "без способности остаётся общее название")
+end
 
 if failed == 0 then
 	print("herolevels: всё в порядке")

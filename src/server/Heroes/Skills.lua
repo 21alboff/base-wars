@@ -750,7 +750,7 @@ local MANA = Config.Hero.mana
 
 function Skills.maxMana(player)
 	local mult = MANA.classMult[classOf(player)] or 1
-	return math.floor((MANA.base + MANA.perLevel * (levelOf(player) - 1)) * mult + 0.5)
+	return math.floor((MANA.base + MANA.perLevel * (levelOf(player) - 1)) * mult + 0.5) + ups(player).mana -- карточки «колодца»
 end
 
 function Skills.mana(player)

@@ -462,6 +462,7 @@ local function applyItems(player)
 	player:SetAttribute("CdMult", cd > 0 and math.max(0.5, 1 - cd) or nil)
 	player:SetAttribute("StaminaMult", stamina > 0 and 1 + stamina or nil)
 	player:SetAttribute("BonusHp", hp > 0 and hp or nil)
+	player:SetAttribute("ReachBonus", up.reach > 0 and up.reach or nil) -- «Дальний посох»: дальность посоха мага
 	refreshMaxHp(player)
 end
 Heroes.applyStats = applyItems
@@ -638,6 +639,7 @@ function Heroes.addXp(player, amount)
 		return
 	end
 	player:SetAttribute("HeroLevel", new)
+	player:SetAttribute("ClassOpen", nil) -- после первого уровня класс в матче уже не меняется
 	local character = player.Character
 	local hum = aliveHumanoid(character)
 	local root = character and rootOf(character)
@@ -667,7 +669,15 @@ ClassEvent.OnServerEvent:Connect(function(player, class)
 		return -- только «mage», «rogue» или «necro»
 	end
 	if player:GetAttribute("MatchSide") then
-		return -- класс меняется только между матчами
+		-- В матче класс можно выбрать только в начале, в окне выбора: пока открыт ClassOpen
+		-- (герой 1 уровня ещё не выбрал первую способность в матче). Иначе класс меняется только между матчами.
+		if not player:GetAttribute("ClassOpen") or (player:GetAttribute("HeroLevel") or 1) > 1 then
+			return
+		end
+		if class == player:GetAttribute("HeroClass") then
+			player:SetAttribute("ClassOpen", nil) -- оставил свой класс: способность из лобби сохраняется
+			return
+		end
 	end
 	local now = os.clock()
 	if now - (lastClassAt[player] or -math.huge) < 0.25 then
@@ -675,6 +685,7 @@ ClassEvent.OnServerEvent:Connect(function(player, class)
 	end
 	lastClassAt[player] = now
 	player:SetAttribute("HeroClass", class)
+	player:SetAttribute("ClassOpen", nil)
 	Skills.reset(player)
 	for _, it in ipairs(GC.items) do
 		player:SetAttribute("Item_" .. it.id, nil) -- предметы прошлого класса не подходят
@@ -705,6 +716,9 @@ SkillEvent.OnServerEvent:Connect(function(player, action, slot, arg)
 		Skills.use(player, slot, arg)
 	elseif action == "pick" then
 		Skills.pick(player, slot, arg)
+		if player:GetAttribute("Skill_Q") then
+			player:SetAttribute("ClassOpen", nil) -- первая способность выбрана: класс до конца матча
+		end
 		applyItems(player) -- пассивка могла дать прибавку
 	elseif action == "card" then
 		if Skills.pickCard(player, slot) then
@@ -958,7 +972,7 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 
 	-- Оружие класса: у мага посох бьёт зарядом издалека, у остальных меч вплотную
 	local weapon = Heroes.weapon(player)
-	local reach = weapon and weapon.reach or H.reach
+	local reach = weapon and (weapon.reach + (player:GetAttribute("ReachBonus") or 0)) or H.reach
 	-- посох: цели по близости, а лимит считаем по тем, кого заряд реально задел (стена и высота проверяются ниже)
 	local hitLimit = math.huge
 	if weapon then
@@ -1282,6 +1296,8 @@ local function resetHero(p)
 	p:SetAttribute("XP", 0)
 	p:SetAttribute("HeroLevel", 1)
 	Skills.reset(p, true) -- выбор первой способности из лобби переносится в матч
+	-- В начале матча окно выбора сначала спрашивает класс (оставить или сменить), потом первую способность
+	p:SetAttribute("ClassOpen", true)
 	p:SetAttribute("Upgrades", nil)
 	p:SetAttribute("Cards", nil)
 	p:SetAttribute("Potions", 0)

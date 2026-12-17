@@ -300,7 +300,7 @@ end
 
 local function reachNow()
 	local w = weapon()
-	return w and w.reach or H.reach, w and w.width or H.width
+	return w and (w.reach + (player:GetAttribute("ReachBonus") or 0)) or H.reach, w and w.width or H.width
 end
 
 local function findTargets()

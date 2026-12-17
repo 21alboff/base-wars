@@ -503,14 +503,38 @@ local pickSlot, pickIds = nil, {}
 local VARIANTS = { "A", "B", "C" }
 local function refreshPick()
 	pickSlot, pickIds = nil, {}
-	for _, slot in ipairs(SLOTS) do
-		if Levels.rank(slot, level()) > 0 and not player:GetAttribute("Skill_" .. slot) then
-			pickSlot = slot
-			break
+	-- В начале матча сначала класс: оставить свой или сменить (раньше класс менялся только маленькой
+	-- кнопкой в лобби, и все играли магом по умолчанию). На обучении класс не спрашиваем.
+	local classStep = player:GetAttribute("ClassOpen") == true and player:GetAttribute("MatchSide") ~= nil
+		and player:GetAttribute("TutorialDone") ~= false and level() == 1
+	if classStep then
+		pickSlot = "class"
+	else
+		for _, slot in ipairs(SLOTS) do
+			if Levels.rank(slot, level()) > 0 and not player:GetAttribute("Skill_" .. slot) then
+				pickSlot = slot
+				break
+			end
 		end
 	end
 	local cls = HC[className()]
-	if pickSlot then
+	if pickSlot == "class" then
+		pickTitle.Text = "Класс героя на этот матч (сейчас: " .. cls.name .. ")"
+		for i = 1, 3 do
+			local id = HC.order[i]
+			local c = id and HC[id]
+			pickIds[i] = id
+			pickButtons[i].button.Visible = c ~= nil
+			if c then
+				local w = c.weapon
+				local mine = id == className()
+				pickButtons[i].title.Text = c.name .. (mine and " ✓" or "")
+				pickButtons[i].title.TextColor3 = rgb(c.color)
+				pickButtons[i].note.Text = string.format("%s\n%s: %s / %s", c.role or c.bonus,
+					w and w.ranged and "посох, бьёт издалека" or "меч, бьёт вблизи", c.Q.A.name, c.Q.B.name)
+			end
+		end
+	elseif pickSlot then
 		local keyText = (HC.keys[pickSlot] and not isTouch()) and (" (клавиша " .. HC.keys[pickSlot] .. ")") or ""
 		pickTitle.Text = PICK_TITLE[pickSlot] .. keyText .. ": выберите одну до конца матча"
 		for i, v in ipairs(VARIANTS) do
@@ -519,6 +543,7 @@ local function refreshPick()
 			pickButtons[i].button.Visible = sk ~= nil
 			if sk then
 				pickButtons[i].title.Text = sk.name
+				pickButtons[i].title.TextColor3 = Color3.fromRGB(255, 220, 120)
 				pickButtons[i].note.Text = sk.note or ""
 			end
 		end
@@ -531,8 +556,13 @@ local function refreshPick()
 				pickIds[i] = cards[i]
 				pickButtons[i].button.Visible = card ~= nil
 				if card then
-					pickButtons[i].title.Text = card.name
-					pickButtons[i].note.Text = card.note
+					pickButtons[i].title.Text = Upgrades.title(card, cls, function(slot)
+						return player:GetAttribute("Skill_" .. slot)
+					end)
+					pickButtons[i].title.TextColor3 = Color3.fromRGB(255, 220, 120)
+					pickButtons[i].note.Text = Upgrades.note(card, cls, function(slot)
+						return player:GetAttribute("Skill_" .. slot)
+					end)
 				end
 			end
 		end
@@ -548,7 +578,9 @@ for i, ui in ipairs(pickButtons) do
 		if not id then
 			return
 		end
-		if pickSlot then
+		if pickSlot == "class" then
+			ClassEvent:FireServer(id)
+		elseif pickSlot then
 			SkillEvent:FireServer("pick", pickSlot, id)
 		else
 			SkillEvent:FireServer("card", id)
@@ -958,7 +990,7 @@ local function refreshAll()
 	refreshClass()
 end
 
-for _, attr in ipairs({ "XP", "HeroLevel", "HeroClass", "MatchSide", "Skill_Q", "Skill_W", "Skill_E", "Cards", "Stock_Q", "Stock_W" }) do
+for _, attr in ipairs({ "XP", "HeroLevel", "HeroClass", "MatchSide", "Skill_Q", "Skill_W", "Skill_E", "Cards", "Stock_Q", "Stock_W", "ClassOpen" }) do
 	player:GetAttributeChangedSignal(attr):Connect(refreshAll)
 end
 refreshAll()
