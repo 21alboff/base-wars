@@ -1018,6 +1018,15 @@ if SCENARIO == "lobby" then
 				check(string.format("посох мага бьёт с 20 стадов (%.0f -> %.0f)", before, c.hum.Health), c.hum.Health < before)
 			end
 		end
+		do
+			-- мана: без маны способность не срабатывает, перезарядка не начинается
+			A:SetAttribute("Mana", 5)
+			local cdBefore = A:GetAttribute("CD_Q")
+			clock += 30 -- перезарядка точно прошла
+			Skills.use(A, "Q", root.Position + Vector3.new(-10, 0, 0))
+			check("без маны способность не срабатывает", A:GetAttribute("CD_Q") == cdBefore)
+			A:SetAttribute("Mana", nil)
+		end
 		check("выбранный вариант не меняется до конца матча", (function()
 			Skills.pick(A, "Q", "B")
 			return A:GetAttribute("Skill_Q") == "A"
