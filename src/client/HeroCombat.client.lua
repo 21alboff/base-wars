@@ -579,7 +579,7 @@ end)
 -- Эффекты попаданий: вспышка цели, искры, цифра, звук; у бьющего — стоп-кадр и тряска
 ------------------------------------------------------------------
 local LABEL_TEXT = { push = "толчок", block = "блок", dodge = "уклон", slam = "БУМ!", stun = "оглушён", mark = "МЕТКА", poison = "яд",
-	rage = "ЯРОСТЬ!", roar = "РЁВ!" }
+	rage = "ЯРОСТЬ!", roar = "РЁВ!", opened = "РАСКРЫТ!" }
 local LABEL_COLOR = {
 	light = Color3.fromRGB(255, 255, 255),
 	heavy = Color3.fromRGB(255, 170, 60),
@@ -593,6 +593,9 @@ local LABEL_COLOR = {
 	mark = Color3.fromRGB(255, 80, 80),
 	poison = Color3.fromRGB(140, 230, 90),
 	rage = Color3.fromRGB(255, 70, 50),
+	stone = Color3.fromRGB(150, 150, 150),
+	exposed = Color3.fromRGB(255, 210, 60),
+	opened = Color3.fromRGB(255, 220, 90),
 	roar = Color3.fromRGB(255, 150, 60),
 }
 
@@ -717,6 +720,10 @@ HitEvent.OnClientEvent:Connect(function(data)
 	local text = LABEL_TEXT[label] or tostring(data.amount or 0)
 	if label == "crit" then
 		text ..= "!"
+	elseif label == "stone" then
+		text ..= " · камень" -- каменная кожа голема: урон вдвое меньше
+	elseif label == "exposed" then
+		text ..= "!!" -- раскрытый голем: урон вдвое больше
 	end
 	floatingText(data.position, text, LABEL_COLOR[label] or LABEL_COLOR.light, heavy)
 
