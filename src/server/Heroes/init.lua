@@ -673,18 +673,32 @@ end
 -- Перенос героя: сначала просим движок подгрузить мир вокруг новой точки. При подгрузке мира по частям
 -- (StreamingIntegrityMode = PauseOutsideLoadedArea) герой в незагруженном месте стоит замороженным,
 -- пока детали не придут, — так игрок и стоял на месте перед началом хода.
+-- Переносы приходят не по порядку: пока один ждёт подгрузки мира, может прийти новый.
+-- Применяется только последний, и только к тому же персонажу (отчёт тестера 25).
+local teleportSeq = setmetatable({}, { __mode = "k" })
+
 function Heroes.teleport(player, cf)
 	local character = player.Character
 	if not character then
 		return
 	end
+	local seq = (teleportSeq[player] or 0) + 1
+	teleportSeq[player] = seq
 	if Heroes.onTeleport then
 		Heroes.onTeleport(player) -- сидел за пушкой: сначала встаёт (снимается якорь)
 	end
+	player:SetAttribute("Teleporting", true) -- пока ждём мир, за пушку не сесть
 	pcall(function()
-		player:RequestStreamAroundAsync(cf.Position, 10)
+		player:RequestStreamAroundAsync(cf.Position, 5) -- не дольше 5 с, потом переносим всё равно
 	end)
-	if character.Parent then
+	if teleportSeq[player] ~= seq then
+		return -- пришёл перенос новее: он и отвечает за позицию
+	end
+	player:SetAttribute("Teleporting", nil)
+	if character.Parent and player.Character == character then
+		if Heroes.onTeleport then
+			Heroes.onTeleport(player) -- на случай, если якорь успели поставить за время ожидания
+		end
 		character:PivotTo(cf)
 	end
 end
