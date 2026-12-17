@@ -244,6 +244,26 @@ local function aliveCount(camp)
 	return alive
 end
 
+-- Настоящая земля под точкой: луч вниз по ландшафту и постройкам мимо зверей и героев.
+-- MapGeo.walkHeight бывает на 1–3 шипа ниже Terrain, и мелкие звери проваливались под землю (живой тест в Studio).
+local function groundAt(x, z)
+	local walk = Geo.walkHeight(x, z)
+	local skip = { folder }
+	for _, p in ipairs(Players:GetPlayers()) do
+		if p.Character then
+			table.insert(skip, p.Character)
+		end
+	end
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = skip
+	local hit = workspace:Raycast(Vector3.new(x, walk + 60, z), Vector3.new(0, -160, 0), params)
+	if hit and hit.Position.Y > walk - 4 then
+		return math.max(hit.Position.Y, walk)
+	end
+	return walk
+end
+
 local function spawnCamp(camp)
 	camp.members = {}
 	camp.clearedAt = nil
@@ -254,7 +274,7 @@ local function spawnCamp(camp)
 		local spec = CC[entry[1]]
 		local f = facingOf(camp.side)
 		local pos = camp.center + Vector3.new(entry[2] * f, 0, entry[3])
-		pos = Vector3.new(pos.X, Geo.walkHeight(pos.X, pos.Z), pos.Z)
+		pos = Vector3.new(pos.X, groundAt(pos.X, pos.Z) + 1, pos.Z) -- с запасом: зверь встаёт на землю, а не в неё
 		local model, root, hum, head
 		if spec.behavior == "slam" or entry[1] == "Troll" then
 			model, root, hum, head = buildGiant(spec, pos)
@@ -663,6 +683,22 @@ end
 
 local function think(c, now, list)
 	if c.hum.Health <= 0 then
+		return
+	end
+	-- Зверь провалился под землю: возвращаем домой, пока он не улетел за предел мира.
+	-- Если его детали уже уничтожены, считаем погибшим, иначе кэмп нельзя зачистить.
+	if not c.root.Parent then
+		c.hum.Health = 0
+		return
+	end
+	if c.root.Position.Y < c.home.Y - 25 then
+		c.target = nil
+		c.returning = false
+		c.windupUntil = nil
+		c.dashUntil = nil
+		clearTelegraph(c)
+		c.root.AssemblyLinearVelocity = Vector3.zero
+		c.model:PivotTo(CFrame.new(c.home + Vector3.new(0, 2, 0)) * c.root.CFrame.Rotation)
 		return
 	end
 	local spec = c.spec
