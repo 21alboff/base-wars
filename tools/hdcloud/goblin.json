@@ -1,0 +1,46 @@
+{
+ "comment": "Гоблинская лавка с гоблином и оружейной, алтари четырёх рас.",
+ "style": "Stylized hand-painted game asset for a premium medieval strategy game seen from above. Solid chunky proportions, slightly exaggerated but not cartoonish, thick sturdy shapes, large simple volumes, soft painted texture without fine noise, rich saturated natural colors. Single isolated object, centered, no ground plane, no base, no pedestal, no text.",
+ "meshy": {
+  "ai_model": "latest",
+  "should_texture": true,
+  "texture_model": "meshy-7",
+  "texture_resolution": "2k",
+  "should_remesh": true,
+  "target_formats": [
+   "glb"
+  ]
+ },
+ "items": [
+  {
+   "name": "Shop_Goblin",
+   "variants": 1,
+   "polys": 2500,
+   "prompt": "Goblin weapon shop market stall: small crooked wooden hut with a patched canvas awning and an open front counter, inside walls hung with swords, axes, spears and shields on racks, a barrel of spears by the counter. Behind the counter stands a small green goblin merchant in a brown hooded cloak with a very long pointy nose and big ears, grinning."
+  },
+  {
+   "name": "Altar_Kingdom",
+   "variants": 1,
+   "polys": 1200,
+   "prompt": "Holy kingdom altar: white stone altar block with gold trim, royal blue cloth draped over it with a golden lion crest, two tall golden candlesticks with flames, a golden chalice on top, carved stone steps in front."
+  },
+  {
+   "name": "Altar_Midnight",
+   "variants": 1,
+   "polys": 1200,
+   "prompt": "Dark witch altar: black stone altar slab with carved runes, purple cloth, a skull and melted purple candles, glowing mint-green crystal orb on a twisted iron stand, small bubbling potion flasks."
+  },
+  {
+   "name": "Altar_Pirates",
+   "variants": 1,
+   "polys": 1200,
+   "prompt": "Pirate shrine altar made from a big wooden sea chest and driftwood planks, red sail cloth, gold coins and jewels piled on top, a skull with a pirate tricorn hat, two lanterns, a rope and a small anchor leaning on it."
+  },
+  {
+   "name": "Altar_Temple",
+   "variants": 1,
+   "polys": 1200,
+   "prompt": "East Asian temple altar: red lacquered wooden altar table with curved golden roof canopy, bronze incense burner with smoke, small jade dragon statue, offerings of peaches, red paper lanterns on both sides."
+  }
+ ]
+}

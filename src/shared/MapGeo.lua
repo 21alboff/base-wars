@@ -126,6 +126,73 @@ function MapGeo.new(Config)
 		return h
 	end
 
+	-- Сетка рельефа: TerrainGen льёт землю столбиками TerrainStep×TerrainStep с высотой heightAt в центре
+	-- клетки. Вода стоит только в клетках русла ниже уровня воды, поэтому «мокро ли тут» — чистая математика.
+	Geo.TerrainStep = 4
+	local hx, hz = Map.HalfX + Map.TerrainMargin, Map.HalfZ + Map.TerrainMargin
+	function Geo.cellCenter(x, z)
+		local s = Geo.TerrainStep
+		return -hx + (math.floor((x + hx) / s) + 0.5) * s, -hz + (math.floor((z + hz) / s) + 0.5) * s
+	end
+	function Geo.isWaterCell(cx, cz, h)
+		return h < Map.WaterLevel and math.abs(cx - Geo.riverX(cz)) < Map.RiverHalf + 12
+	end
+	function Geo.isWet(x, z)
+		local cx, cz = Geo.cellCenter(x, z)
+		return Geo.isWaterCell(cx, cz, Geo.heightAt(cx, cz))
+	end
+
+	-- Съезды моста линии lane. Мост идёт вдоль X через riverX(z0), настил шириной 2*bridgeHalf.
+	-- Для каждого конца e (−1 запад, +1 восток): bank — через сколько стадов от края настила под всей
+	-- шириной съезда уже сухая земля; reach — длина съезда; walkAt(xl) — высота верха съезда
+	-- (xl от оси моста), по ней же сервер ставит ноги бойцов. groundY(x) — необязательная настоящая высота.
+	function Geo.bridgeRamps(lane, width, groundY)
+		local z0 = Map.LaneOffset[lane]
+		local rx = Geo.riverX(z0)
+		local bridgeHalf = Map.RiverHalf + 9
+		local deckY = Geo.bridgeY()
+		local smoothEnd = Map.RiverHalf + 16 - bridgeHalf
+		local dry = Map.WaterLevel + 1.2
+		local r = { rx = rx, z0 = z0, half = bridgeHalf, deckY = deckY, bank = {}, bankY = {}, reach = {} }
+		for _, e in ipairs({ -1, 1 }) do
+			local found = 40
+			for d = 0, 40 do
+				local ok = true
+				for _, dd in ipairs({ 0, 2, 4 }) do -- и пара шагов дальше тоже сухая
+					local x = rx + e * (bridgeHalf + d + dd)
+					for zz = -width / 2, width / 2, 2 do
+						if Geo.isWet(x, z0 + zz) or Geo.heightAt(x, z0 + zz) < dry then
+							ok = false
+						end
+					end
+				end
+				if ok then
+					found = d
+					break
+				end
+			end
+			local x = rx + e * (bridgeHalf + found)
+			local y = Geo.heightAt(x, z0)
+			if groundY then
+				y = math.max(y, groundY(x) or y)
+			end
+			r.bank[e] = found
+			r.bankY[e] = math.min(y, Geo.heightAt(x, z0) + 1)
+			r.reach[e] = math.max(smoothEnd, found + 1.5)
+		end
+		function r.walkAt(xl)
+			local e = xl < 0 and -1 or 1
+			local h = Geo.walkHeight(rx + xl, z0)
+			local run = r.bank[e] + 1.5
+			local t = (math.abs(xl) - bridgeHalf) / run
+			if t <= 1 then
+				h = math.max(h, deckY + (r.bankY[e] - 0.4 - deckY) * math.max(t, 0))
+			end
+			return h
+		end
+		return r
+	end
+
 	return Geo
 end
 

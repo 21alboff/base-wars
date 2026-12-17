@@ -214,10 +214,8 @@ function Roads.build(parent, Geo, Config)
 		-- Мост
 		local bk = Kit.new(folder, CFrame.new(rx, 0, z0), 1, nil)
 		local bkd = Kit.new(decor, CFrame.new(rx, 0, z0), 1, nil)
-		local bridgeHalf = Map.RiverHalf + 9
-		-- где начинается сухой берег: идём от края настила наружу, пока под дорогой не будет земли выше воды
-		-- (по настоящему рельефу, луч сквозь воду; без него по расчёту высоты)
-		local dry = Map.WaterLevel + 0.3
+		-- где начинается сухой берег — по той же сетке рельефа, по которой TerrainGen льёт воду
+		-- (Geo.bridgeRamps, это же проверяет tests/bridges.luau); настоящий рельеф только уточняет высоту
 		local params
 		pcall(function()
 			params = RaycastParams.new()
@@ -225,40 +223,15 @@ function Roads.build(parent, Geo, Config)
 			params.FilterDescendantsInstances = { workspace.Terrain }
 			params.IgnoreWater = true
 		end)
-		local banks = {}
-		for _, e in ipairs({ -1, 1 }) do
-			banks[e] = { 7, Geo.heightAt(rx + e * (bridgeHalf + 7), z0) }
-			for d = 2, 24 do
-				local x = rx + e * (bridgeHalf + d)
-				local h = Geo.heightAt(x, z0)
-				local y = h
-				local ok, hit = pcall(function()
-					return workspace:Raycast(Vector3.new(x, math.max(h, dry) + 10, z0), Vector3.new(0, -40, 0), params)
-				end)
-				if ok and hit then
-					y = hit.Position.Y
-				end
-				if y >= dry then
-					banks[e] = { d, math.min(y, h + 1) }
-					break
-				end
-			end
-		end
-		local deckY = Geo.bridgeY()
-		local smoothEnd = Map.RiverHalf + 16 - bridgeHalf -- Geo.walkHeight сводит настил к земле за столько стадов
-		local function walkAt(xl)
-			local e = xl < 0 and -1 or 1
-			local h = Geo.walkHeight(rx + xl, z0)
-			local d, bankY = banks[e][1], banks[e][2]
-			local run = d + 1.5
-			local t = (math.abs(xl) - bridgeHalf) / run
-			if t <= 1 then
-				h = math.max(h, deckY + (bankY - 0.4 - deckY) * math.max(t, 0))
-			end
-			return h
-		end
-		bridge(bk, bkd, 2 * bridgeHalf, Map.RoadWidth + 3, deckY, rng, walkAt, function(e)
-			return math.max(smoothEnd, banks[e][1] + 1.5)
+		local width = Map.RoadWidth + 3
+		local ramps = Geo.bridgeRamps(lane, width, function(x)
+			local ok, hit = pcall(function()
+				return workspace:Raycast(Vector3.new(x, Geo.heightAt(x, z0) + 10, z0), Vector3.new(0, -40, 0), params)
+			end)
+			return ok and hit and hit.Position.Y or nil
+		end)
+		bridge(bk, bkd, 2 * ramps.half, width, ramps.deckY, rng, ramps.walkAt, function(e)
+			return ramps.reach[e]
 		end)
 
 		-- Изгороди на прямых участках

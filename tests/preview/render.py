@@ -218,8 +218,9 @@ def build_mesh(parts, terrain):
         s, c = t["size"], t["pos"]
         y = c[1] + s[1] / 2
         # дробим воду на клетки, чтобы большие треугольники не отбрасывались целиком у камеры
-        xs = np.arange(c[0] - s[0] / 2, c[0] + s[0] / 2 + 0.01, 8.0)
-        zs = np.arange(c[2] - s[2] / 2, c[2] + s[2] / 2 + 0.01, 8.0)
+        # (вода клетками рельефа: у маленького блока просто четыре угла)
+        xs = np.linspace(c[0] - s[0] / 2, c[0] + s[0] / 2, max(2, int(np.ceil(s[0] / 8.0)) + 1))
+        zs = np.linspace(c[2] - s[2] / 2, c[2] + s[2] / 2, max(2, int(np.ceil(s[2] / 8.0)) + 1))
         verts = np.array([(x, y, z) for x in xs for z in zs])
         nzs = len(zs)
         tris = []
