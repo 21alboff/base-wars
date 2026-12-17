@@ -6,7 +6,8 @@
 -- Компьютер: ЛКМ удар, удерживать ЛКМ — сильный удар, Shift (удерживать) — спринт, Пробел — прыжок.
 -- Телефон: кнопка «Удар» (удерживать — сильный). Спринт: зажать джойстик и увести палец дальше от точки
 -- нажатия, за край джойстика, в любую сторону; вернул палец ближе — снова шаг.
--- Автоатака на телефоне: двойной тап по экрану и держать второе касание — герой сам бьёт, пальцем крутится камера.
+-- Автоатака на телефоне: двойной тап по «Удару» и держать второе касание — герой сам бьёт, отведённым пальцем
+-- крутится камера (кнопка «Удар» вместо правого джойстика).
 -- Стик чуть сдвинут — герой идёт медленно, у края бежит (это делает сам Roblox).
 
 local Players = game:GetService("Players")
@@ -498,60 +499,91 @@ local function attackCancelled()
 end
 
 ------------------------------------------------------------------
--- Телефон: двойной тап по экрану и удержание второго касания — автоатака. Пока палец прижат, им же
--- крутится камера (как обычно в Roblox), а герой сам бьёт серию обычных ударов. Отпустил — перестал.
--- Одиночный тап и быстрые тапы без удержания атакой не считаются. Джойстик (левый низ) и кнопки
--- интерфейса сюда не входят. Правило двойного тапа — в Shared.HeroCombat (startsAutoAttack).
+-- Телефон: кнопка «Удар» вместо правого джойстика (как задумал ilias). Двойной тап по «Удару» и второе
+-- касание зажато — автоатака: герой сам бьёт серию обычных ударов, а палец, отведённый от места нажатия,
+-- поворачивает камеру (чем дальше, тем быстрее). Отпустил — перестал. Одиночный тап — обычный удар,
+-- удержание без двойного тапа — сильный удар. Двойной тап по пустому экрану ничего не включает.
+-- Правила (двойной тап, скорость поворота) — в Shared.HeroCombat: startsAutoAttack, attackStick.
 ------------------------------------------------------------------
-local lastTap = nil -- прошлое короткое касание по экрану
-local touchInfo = {} -- [касание] = { t, x, y, moved }
-local autoTouch = nil -- касание, которое держит автоатаку
+local lastTap = nil -- прошлое короткое нажатие «Удара» пальцем
+local attackTouch = nil -- { input, t, x, y }: текущее нажатие «Удара» пальцем (не автоатака)
+local autoTouch = nil -- касание «Удара», которое держит автоатаку
 local autoSince = 0 -- когда оно началось: первый удар после Rules.DoubleTap.hold
+local autoFrom = Vector2.zero -- где палец нажал «Удар»: от этой точки считается отведение
 
-local function cameraArea(p)
-	local view = camera.ViewportSize
-	local inStick = p.X < view.X * 0.45 and p.Y > view.Y * 0.35
-	return not inStick and not onButton(p)
-end
-
-UserInputService.TouchStarted:Connect(function(input)
+-- «Удар» нажат пальцем: двойной тап включает автоатаку, иначе обычное нажатие
+local function attackTouchBegan(input)
 	local p = input.Position
-	if not cameraArea(p) then
+	local now = os.clock()
+	if not autoTouch and Rules.startsAutoAttack(lastTap, now, p.X, p.Y) then
+		autoTouch, autoSince, autoFrom = input, now, Vector2.new(p.X, p.Y)
+		lastTap = nil
+		pressId += 1 -- обычный удар первого тапа уже был; сильный удар не заряжаем
 		return
 	end
-	local now = os.clock()
-	touchInfo[input] = { t = now, x = p.X, y = p.Y, moved = 0 }
-	if not autoTouch and Rules.startsAutoAttack(lastTap, now, p.X, p.Y) then
-		autoTouch = input
-		autoSince = now
-		lastTap = nil
-	end
-end)
-UserInputService.TouchMoved:Connect(function(input)
-	local info = touchInfo[input]
-	if info then
-		local p = input.Position
-		info.moved = math.max(info.moved, math.sqrt((p.X - info.x) ^ 2 + (p.Y - info.y) ^ 2))
-	end
-end)
-UserInputService.TouchEnded:Connect(function(input)
-	local info = touchInfo[input]
-	touchInfo[input] = nil
+	attackTouch = { input = input, t = now, x = p.X, y = p.Y }
+	attackPressed()
+end
+
+local function attackTouchEnded(input, cancelled)
 	if input == autoTouch then
 		autoTouch = nil
 		return
 	end
-	-- отменённое касание (Roblox забрал палец, окно потеряло фокус) — не тап
-	if info and input.UserInputState ~= Enum.UserInputState.Cancel then
+	local info = attackTouch
+	attackTouch = nil
+	if cancelled then
+		attackCancelled()
+		lastTap = nil
+		return
+	end
+	attackReleased()
+	if info and info.input == input then
 		local now = os.clock()
-		lastTap = { endedAt = now, x = info.x, y = info.y, duration = now - info.t, moved = info.moved }
+		local p = input.Position
+		local moved = math.sqrt((p.X - info.x) ^ 2 + (p.Y - info.y) ^ 2)
+		lastTap = { endedAt = now, x = info.x, y = info.y, duration = now - info.t, moved = moved }
+	end
+end
+
+-- Палец мог уйти с кнопки: Roblox тогда не всегда сообщает кнопке об отпускании, ловим конец касания здесь
+UserInputService.TouchEnded:Connect(function(input)
+	if input == autoTouch then
+		autoTouch = nil
 	end
 end)
+
 RunService.Heartbeat:Connect(function()
 	-- удары сами ждут конца прошлого взмаха (lightAttack проверяет busyUntil)
 	if autoTouch and not charging and os.clock() - autoSince >= Rules.DoubleTap.hold then
 		lightAttack()
 	end
+end)
+
+-- Поворот камеры пальцем автоатаки: сразу после камеры Roblox, вокруг точки, на которую она смотрит.
+-- Камера Roblox считает следующий кадр от текущего направления, поэтому поворот накапливается.
+RunService:BindToRenderStep("HeroAttackStick", Enum.RenderPriority.Camera.Value + 1, function(dt)
+	if not autoTouch then
+		return
+	end
+	local p = autoTouch.Position
+	local yaw, pitch = Rules.attackStick({ X = p.X - autoFrom.X, Y = p.Y - autoFrom.Y })
+	if yaw == 0 and pitch == 0 then
+		return
+	end
+	local cam = workspace.CurrentCamera
+	local focus = cam.Focus.Position
+	local offset = cam.CFrame.Position - focus
+	local dist = offset.Magnitude
+	if dist < 0.1 then
+		return
+	end
+	-- камера на сфере вокруг точки взгляда: азимут (вправо — по часовой стрелке сверху) и высота над ней
+	-- (палец вверх — взгляд выше, камера ниже); высота от −60° до 75°, как у камеры Roblox
+	local azimuth = math.atan2(offset.X, offset.Z) - math.rad(yaw * dt)
+	local height = math.clamp(math.asin(math.clamp(offset.Y / dist, -1, 1)) - math.rad(pitch * dt), math.rad(-60), math.rad(75))
+	local pos = focus + dist * Vector3.new(math.cos(height) * math.sin(azimuth), math.sin(height), math.cos(height) * math.cos(azimuth))
+	cam.CFrame = CFrame.lookAt(pos, focus)
 end)
 
 ------------------------------------------------------------------
@@ -596,6 +628,10 @@ player.CharacterAdded:Connect(function()
 	depositing = false -- новая жизнь: кнопка «В казну» отпущена
 	stamina = maxStamina()
 	sprintLocked = false
+	-- и жесты прошлой жизни забыты: автоатака, нажатие «Удара», двойной тап, палец джойстика
+	autoTouch, attackTouch, lastTap = nil, nil, nil
+	stickTouch, stickStart, wantSprintTouch = nil, nil, false
+	attackCancelled()
 end)
 
 ------------------------------------------------------------------
@@ -642,15 +678,26 @@ local function touchAction(handler)
 	end
 end
 
-ContextActionService:BindAction("HeroAttack", touchAction(function(down, cancelled)
-	if down then
-		attackPressed()
-	elseif cancelled then
-		attackCancelled()
-	else
-		attackReleased()
+ContextActionService:BindAction("HeroAttack", function(_, inputState, input)
+	local finger = input and input.UserInputType == Enum.UserInputType.Touch
+	local cancelled = inputState == Enum.UserInputState.Cancel
+	if inputState == Enum.UserInputState.Begin then
+		if finger then
+			attackTouchBegan(input) -- пальцем по кнопке: тап, удержание или двойной тап (автоатака)
+		else
+			attackPressed()
+		end
+	elseif inputState == Enum.UserInputState.End or cancelled then
+		if finger then
+			attackTouchEnded(input, cancelled)
+		elseif cancelled then
+			attackCancelled()
+		else
+			attackReleased()
+		end
 	end
-end), true, Enum.KeyCode.ButtonR2)
+	return Enum.ContextActionResult.Sink
+end, true, Enum.KeyCode.ButtonR2)
 -- Геймпад: спринт на левом стике (нажатие)
 ContextActionService:BindAction("HeroSprint", touchAction(function(down)
 	wantSprintKey = down
@@ -709,7 +756,7 @@ end)
 UserInputService.WindowFocusReleased:Connect(function()
 	attackCancelled()
 	autoTouch = nil
-	touchInfo = {}
+	attackTouch = nil
 	lastTap = nil
 	wantSprintKey = false
 	setDeposit(false)

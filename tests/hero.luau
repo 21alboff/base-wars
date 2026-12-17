@@ -101,6 +101,20 @@ check(not C.startsAutoAttack({ endedAt = 10, x = 500, y = 150, duration = 0.25, 
 	"первое касание дольше 0,2 с — не тап")
 check(C.DoubleTap.hold > 0.1 and C.DoubleTap.hold < 0.2, "первый удар автоатаки — после короткого удержания")
 
+-- «Удар» вместо правого джойстика: палец, отведённый от места нажатия, поворачивает камеру
+local S = C.AttackStick
+local y0, p0 = C.attackStick({ X = S.dead - 2, Y = -(S.dead - 2) })
+check(y0 == 0 and p0 == 0, "палец у места нажатия — камера стоит (мёртвая зона)")
+local yR = C.attackStick({ X = 60, Y = 0 })
+local yL = C.attackStick({ X = -60, Y = 0 })
+check(yR > 0 and yL < 0 and math.abs(yR + yL) < 1e-6, "вправо — поворот вправо, влево — влево, одинаково")
+local yFar = C.attackStick({ X = 400, Y = 0 })
+check(yFar == S.yaw and yR < yFar, "чем дальше палец, тем быстрее, но не быстрее предела")
+local _, pUp = C.attackStick({ X = 0, Y = -60 })
+local _, pDown = C.attackStick({ X = 0, Y = 60 })
+check(pUp > 0 and pDown < 0, "палец вверх — взгляд вверх, вниз — вниз")
+check(C.isTap(0.12, 3) and not C.isTap(0.3, 3), "тап по «Удару» короче удержания (сильный удар заряжается с 0,25 с)")
+
 if failed == 0 then
 	print("правила боя героя соблюдены")
 else
