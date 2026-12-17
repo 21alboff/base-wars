@@ -1946,16 +1946,19 @@ if SCENARIO == "ui" then
 		apart({ lobbyParts[4], lobbyParts[5] })
 		-- выбор умения бывает и в лобби: окна выбора лежат слоем выше кнопок боя
 		if pg.SkillsModal.DisplayOrder <= pg.BattleUI.DisplayOrder then
-			bad("выбор умения и окно класса лежат под кнопками боя")
+			bad("выбор умения лежит под кнопками боя")
+		end
+		if pg.ClassPicker.DisplayOrder <= pg.BattleUI.DisplayOrder then
+			bad("окно класса лежит под кнопками боя")
 		end
 		-- окно класса
 		find("SkillsUI", "ClassButton").Activated:__fire()
-		inside(find("SkillsModal", "ClassWindow"), "окно класса")
-		inside(find("SkillsModal", "Close"), "закрытие окна класса")
+		inside(find("ClassPicker", "ClassWindow"), "окно класса")
+		inside(find("ClassPicker", "Close"), "закрытие окна класса")
 		if compact then
-			finger(find("SkillsModal", "Close"), "закрытие окна класса", 44)
+			finger(find("ClassPicker", "Close"), "закрытие окна класса", 44)
 		end
-		find("SkillsModal", "Close").Activated:__fire()
+		find("ClassPicker", "Close").Activated:__fire()
 
 		-- Матч: плашка хода, армия, выбор бойца, умения, пушка, кнопка графики
 		matchState()
