@@ -510,6 +510,7 @@ local UiFitGesture = require(script.Parent:WaitForChild("UiFit"))
 local attackTouch = nil -- { input, t, x, y }: текущее нажатие «Удара» пальцем, пока не стало автоатакой
 local autoTouch = nil -- касание «Удара», которое держит автоатаку
 local autoFrom = Vector2.zero -- где палец нажал «Удар»: от этой точки считается отведение
+local autoLast = nil -- где палец был в прошлом кадре: поворот прямо за движением пальца
 
 local function attackButton()
 	local ok, b = pcall(ContextActionService.GetButton, ContextActionService, "HeroAttack")
@@ -528,7 +529,7 @@ local function stopAuto()
 end
 
 local function startAuto(info)
-	autoTouch, autoFrom = info.input, Vector2.new(info.x, info.y)
+	autoTouch, autoFrom, autoLast = info.input, Vector2.new(info.x, info.y), nil
 	attackTouch = nil
 	UiFitGesture.startGesture(info.input)
 	local b = attackButton()
@@ -589,7 +590,12 @@ RunService:BindToRenderStep("HeroAttackStick", Enum.RenderPriority.Camera.Value 
 		return
 	end
 	local p = autoTouch.Position
-	local yaw, pitch = Rules.attackStick({ X = p.X - autoFrom.X, Y = p.Y - autoFrom.Y })
+	-- держишь палец в стороне — камера поворачивается сама (скорость), плюс сразу за движением пальца (свайп)
+	local yawRate, pitchRate = Rules.attackStick({ X = p.X - autoFrom.X, Y = p.Y - autoFrom.Y })
+	local last = autoLast or Vector2.new(p.X, p.Y)
+	autoLast = Vector2.new(p.X, p.Y)
+	local swipeYaw, swipePitch = Rules.attackSwipe({ X = p.X - last.X, Y = p.Y - last.Y })
+	local yaw, pitch = yawRate * dt + swipeYaw, pitchRate * dt + swipePitch -- градусы за этот кадр
 	if yaw == 0 and pitch == 0 then
 		return
 	end
@@ -602,8 +608,8 @@ RunService:BindToRenderStep("HeroAttackStick", Enum.RenderPriority.Camera.Value 
 	end
 	-- камера на сфере вокруг точки взгляда: азимут (вправо — по часовой стрелке сверху) и высота над ней
 	-- (палец вверх — взгляд выше, камера ниже); высота от −60° до 75°, как у камеры Roblox
-	local azimuth = math.atan2(offset.X, offset.Z) - math.rad(yaw * dt)
-	local height = math.clamp(math.asin(math.clamp(offset.Y / dist, -1, 1)) - math.rad(pitch * dt), math.rad(-60), math.rad(75))
+	local azimuth = math.atan2(offset.X, offset.Z) - math.rad(yaw)
+	local height = math.clamp(math.asin(math.clamp(offset.Y / dist, -1, 1)) - math.rad(pitch), math.rad(-60), math.rad(75))
 	local pos = focus + dist * Vector3.new(math.cos(height) * math.sin(azimuth), math.sin(height), math.cos(height) * math.cos(azimuth))
 	cam.CFrame = CFrame.lookAt(pos, focus)
 end)
