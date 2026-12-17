@@ -236,6 +236,18 @@ end
 
 local hitCreep -- ниже
 
+-- Сила способности растёт только с её рангом (решение ilias: уровень героя качает здоровье и
+-- обычную атаку, а способности — только их прокачка). База — удар меча на том уровне, где
+-- способность получила текущий ранг: между рангами урон способности не растёт.
+local function skillBase(player, slot)
+	local ranks = HC.ranks[slot]
+	if not ranks then
+		return deps.swordHit(player)
+	end
+	local rank = math.max(1, Levels.rank(slot, levelOf(player)))
+	return Levels.swordDamage(ranks[math.min(rank, #ranks)] or 1)
+end
+
 -- После удара мечом: яд, лечение от метки, Чародейский клинок
 function Skills.afterSwordHit(player, model, dealt)
 	local s = stOf(player)
@@ -256,7 +268,7 @@ function Skills.afterSwordHit(player, model, dealt)
 		if w and w.poisonHits then
 			table.insert(s.poisons, {
 				model = model,
-				dps = Levels.byRank(w.poisonHits, rank) * deps.swordHit(player) * (player:GetAttribute("SkillPower") or 1) * (1 + (ups(player).power.W or 0)),
+				dps = Levels.byRank(w.poisonHits, rank) * skillBase(player, "W") * (player:GetAttribute("SkillPower") or 1) * (1 + (ups(player).power.W or 0)),
 				untilT = now() + w.poisonTime,
 			})
 		end
@@ -272,7 +284,9 @@ function hitCreep(player, model, hits, fromPos, knock, mult, slot)
 	local cls = classOf(player)
 	local s = stOf(player)
 	slot = slot or s.slotNow
-	local amount = hits * deps.swordHit(player) * (mult or 1) * (player:GetAttribute("SkillPower") or 1)
+	-- предметы и пассивки (slot = nil) бьют от меча, способности — от своего ранга
+	local base = slot and skillBase(player, slot) or deps.swordHit(player)
+	local amount = hits * base * (mult or 1) * (player:GetAttribute("SkillPower") or 1)
 	if HC[cls].skillMult then
 		amount *= HC[cls].skillMult
 	end
@@ -455,7 +469,7 @@ Cast.mage = {
 			end
 		else
 			local s = stOf(player)
-			s.shield = Levels.byRank(sk.shieldHits, rank) * deps.swordHit(player) * (HC.mage.skillMult or 1)
+			s.shield = Levels.byRank(sk.shieldHits, rank) * skillBase(player, "Q") * (HC.mage.skillMult or 1)
 			s.shieldUntil = now() + sk.duration
 			local bubble = fxPart(Vector3.new(7, 7, 7), root.CFrame, Color3.fromRGB(140, 170, 255), sk.duration, Enum.PartType.Ball, 1)
 			local weld = Instance.new("WeldConstraint")
@@ -1066,7 +1080,7 @@ RunService.Heartbeat:Connect(function(dt)
 						sm.nextHit = t + 1
 						local dir = flat(c.root.Position - sm.root.Position)
 						dir = dir.Magnitude > 0.01 and dir.Unit or Vector3.xAxis
-						dmgT(best, sm.hits * deps.swordHit(sm.owner), sm.owner, dir, "weak", false,
+						dmgT(best, sm.hits * skillBase(sm.owner, "W"), sm.owner, dir, "weak", false,
 							{ skill = true, taunt = model, noKnock = true })
 					end
 				else
