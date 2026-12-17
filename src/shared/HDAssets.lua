@@ -99,5 +99,6 @@ return {
 	["Altar_Pirates"] = { id = 91640850757972 },
 	["Altar_Temple"] = { id = 82084653398146 },
 	["Treasury_Coins"] = { id = 83658701198626 },
+	["Shop_Goblin_Empty"] = { id = 78753523985137 },
 	["Goblin_Merchant"] = { id = 105589761120658 },
 }

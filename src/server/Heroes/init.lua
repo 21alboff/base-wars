@@ -314,7 +314,7 @@ end
 -- на них держатся столкновения, PrimaryPart, подписи и места, к которым привязаны другие скрипты.
 -- Нет модели (не загрузилась, HD выключены, у расы своего алтаря нет) — остаётся старый вид.
 local HDModels, VisualsRef
-local function dressHD(model, name, origin, box)
+local function dressHD(model, name, origin, box, hide)
 	if not HDModels then
 		local ok, mod = pcall(function()
 			return require(script.Parent:WaitForChild("Visuals"):WaitForChild("HDModels"))
@@ -327,7 +327,7 @@ local function dressHD(model, name, origin, box)
 	end
 	hd.Name = "HD"
 	for _, d in ipairs(model:GetChildren()) do
-		if d:IsA("BasePart") then
+		if d:IsA("BasePart") and (not hide or hide[d.Name]) then
 			d.Transparency = 1
 			d.CastShadow = false
 		end
@@ -533,6 +533,9 @@ function Heroes.buildGoblin(side)
 	prompt:SetAttribute("Side", side)
 	prompt.Parent = counter
 	model.PrimaryPart = counter
+	-- пустая лавка-навес из облака вместо прилавка из деталей; гоблин из деталей стоит внутри за её прилавком
+	-- (Counter остаётся невидимым: на нём кнопка «Лавка» и оси движений GoblinLife)
+	dressHD(model, "Shop_Goblin_Empty", cf, { 7.7, 7, 7.7 }, { Counter = true, Cloth = true })
 	-- HD-продавец со скелетом (Goblin_Merchant, tools/hdcloud/goblin-rig.json) вместо гоблина из деталей:
 	-- стоит за прилавком лицом к покупателю, руки, голову и уши двигает клиент (GoblinLife) через кости.
 	-- Не загрузился — остаётся гоблин из деталей.
