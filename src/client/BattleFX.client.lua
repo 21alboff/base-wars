@@ -499,6 +499,9 @@ local function updateUnits(dt, now)
 				end
 				a.draw = draw
 				st.draw = draw
+				-- бой рядом (свой удар или попадание за последние секунды): бойцы двигаются, а не стоят столбом
+				local fight = math.max(st.atkT or -99, st.hitT or -99)
+				a.combat = math.clamp(1 - (now - fight - 2) / 1.5, 0, 1)
 				a.drawHeld = st.drawHeld
 				applyPose(st, Animator.pose(a, st.pose))
 				st.posed = true
@@ -506,8 +509,6 @@ local function updateUnits(dt, now)
 				if st.bones and (dying or dist < BONE_DISTANCE) then
 					st.boneTick = (st.boneTick or 0) + 1
 					if dist < BONE_HALF_RATE or st.boneTick % 2 == 0 then
-						local fight = math.max(st.atkT or -99, st.hitT or -99)
-						a.combat = math.clamp(1 - (now - fight - 2) / 1.5, 0, 1)
 						a.atkN = st.atkN
 						a.atkTime = Animator.AttackTime[cls]
 						a.mourn = st.mournT and (now - st.mournT) or nil
