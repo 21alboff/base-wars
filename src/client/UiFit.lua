@@ -104,11 +104,11 @@ function UiFit.phoneTop(gui)
 	local headerX = armyX + armyW + 8
 	local row2 = 6 + armyH + 2 -- вторая строка: сразу под панелью армии
 	local skillLeft = a.X + UiFit.skillColumn(gui).right - UiFit.skillColumn(gui).side
-	local buffX = skillLeft - 8 - 24 -- значок пассивного правее, у столбика умений: левее начинается зона джойстика
+	local buffX = skillLeft - 8 - 26 -- значок пассивного правее, у столбика умений: левее начинается зона джойстика
 	return {
 		minimap = { x = 8, y = 6, w = mapW, h = mapH },
 		army = { x = armyX, y = 6, scale = armyScale, w = armyW, h = armyH },
-		buff = { x = buffX, y = row2, size = 24 },
+		buff = { x = buffX, y = row2, size = 26 },
 		strip = { x = armyX, y = row2, w = math.max(60, buffX - 6 - armyX), h = 22 },
 		header = { x = headerX, y = 4, w = math.max(120, a.X - headerX - 8), h = 28 },
 		-- окно обучения: левее столбика умений и плашки хода

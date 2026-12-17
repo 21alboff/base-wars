@@ -76,6 +76,7 @@ check(not C.touchSprint({ X = r, Y = 0 }, r, true), "вернул палец к 
 -- Автоатака на телефоне: двойной тап с удержанием второго касания
 local tap = { endedAt = 10, x = 500, y = 150, duration = 0.12, moved = 3 }
 check(C.startsAutoAttack(tap, 10.2, 510, 160), "двойной тап рядом и быстро — автоатака")
+check(C.startsAutoAttack(tap, 10.25, 540, 170), "второй тап в 45 px и через 0,25 с — ещё автоатака")
 check(not C.startsAutoAttack(nil, 10.2, 510, 160), "одиночное касание — не автоатака")
 check(not C.startsAutoAttack(tap, 10.8, 510, 160), "второй тап слишком поздно — не автоатака")
 check(not C.startsAutoAttack(tap, 10.2, 700, 160), "второй тап далеко от первого — не автоатака")
@@ -83,6 +84,11 @@ check(not C.startsAutoAttack({ endedAt = 10, x = 500, y = 150, duration = 0.8, m
 	"первое касание было удержанием, а не тапом — не автоатака")
 check(not C.startsAutoAttack({ endedAt = 10, x = 500, y = 150, duration = 0.1, moved = 90 }, 10.2, 500, 150),
 	"первое касание было поворотом камеры — не автоатака")
+check(not C.startsAutoAttack(tap, 10.35, 510, 160), "пауза между тапами больше 0,28 с — не автоатака")
+check(not C.startsAutoAttack(tap, 10.2, 560, 150), "второй тап в 60 px от первого — не автоатака")
+check(not C.startsAutoAttack({ endedAt = 10, x = 500, y = 150, duration = 0.25, moved = 3 }, 10.2, 500, 150),
+	"первое касание дольше 0,2 с — не тап")
+check(C.DoubleTap.hold > 0.1 and C.DoubleTap.hold < 0.2, "первый удар автоатаки — после короткого удержания")
 
 if failed == 0 then
 	print("правила боя героя соблюдены")

@@ -102,8 +102,10 @@ function HeroCombat.new(Config)
 	-- Пока палец держит экран и двигается, камера поворачивается (это делает Roblox), а герой сам бьёт.
 	-- tap — прошлое касание: { endedAt, x, y, duration, moved }; t, x, y — начало нового касания.
 	-- Одиночный тап и быстрые тапы без удержания ничего не включают: удар идёт, только пока палец прижат.
-	local TAP_TIME, TAP_MOVE, GAP, NEAR = 0.3, 24, 0.35, 80
-	C.DoubleTap = { tapTime = TAP_TIME, tapMove = TAP_MOVE, gap = GAP, near = NEAR }
+	-- Пороги по замерам dot (отчёт 45): тап до 0,2 с и до 16 px, второй тап через 0,28 с не дальше 50 px,
+	-- первый удар — после 0,12 с удержания (иначе быстрый двойной тап по камере успевал ударить).
+	local TAP_TIME, TAP_MOVE, GAP, NEAR = 0.2, 16, 0.28, 50
+	C.DoubleTap = { tapTime = TAP_TIME, tapMove = TAP_MOVE, gap = GAP, near = NEAR, hold = 0.12 }
 	function C.isTap(duration, moved)
 		return duration <= TAP_TIME and moved <= TAP_MOVE
 	end

@@ -491,6 +491,7 @@ end
 local lastTap = nil -- прошлое короткое касание по экрану
 local touchInfo = {} -- [касание] = { t, x, y, moved }
 local autoTouch = nil -- касание, которое держит автоатаку
+local autoSince = 0 -- когда оно началось: первый удар после Rules.DoubleTap.hold
 
 local function cameraArea(p)
 	local view = camera.ViewportSize
@@ -507,6 +508,7 @@ UserInputService.TouchStarted:Connect(function(input)
 	touchInfo[input] = { t = now, x = p.X, y = p.Y, moved = 0 }
 	if not autoTouch and Rules.startsAutoAttack(lastTap, now, p.X, p.Y) then
 		autoTouch = input
+		autoSince = now
 		lastTap = nil
 	end
 end)
@@ -524,14 +526,15 @@ UserInputService.TouchEnded:Connect(function(input)
 		autoTouch = nil
 		return
 	end
-	if info then
+	-- отменённое касание (Roblox забрал палец, окно потеряло фокус) — не тап
+	if info and input.UserInputState ~= Enum.UserInputState.Cancel then
 		local now = os.clock()
 		lastTap = { endedAt = now, x = info.x, y = info.y, duration = now - info.t, moved = info.moved }
 	end
 end)
 RunService.Heartbeat:Connect(function()
 	-- удары сами ждут конца прошлого взмаха (lightAttack проверяет busyUntil)
-	if autoTouch and not charging then
+	if autoTouch and not charging and os.clock() - autoSince >= Rules.DoubleTap.hold then
 		lightAttack()
 	end
 end)
@@ -670,6 +673,7 @@ UserInputService.WindowFocusReleased:Connect(function()
 	attackCancelled()
 	autoTouch = nil
 	touchInfo = {}
+	lastTap = nil
 	wantSprintKey = false
 	setDeposit(false)
 end)
