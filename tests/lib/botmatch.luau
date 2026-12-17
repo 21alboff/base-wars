@@ -50,11 +50,17 @@ function BotMatch.play(opts)
 		end
 	end
 	local bots = {}
+	-- доля дохода казны (учебный бот получает меньше)
+	local function incomeMult(side)
+		local D = bots[side] and bots[side].D
+		return D and D.incomeMult or 1
+	end
 	local income = { { forest = 0, waves = 0, towers = 0 }, { forest = 0, waves = 0, towers = 0 } }
 	m.onKill = function(e)
 		if e.kind == "building" and (e.btype == "Tower" or e.btype == "GateTower") then
-			Army.deposit(armies[3 - e.side], A.towerIncome)
-			income[3 - e.side].towers += A.towerIncome
+			local got = math.floor(A.towerIncome * incomeMult(3 - e.side) + 0.5)
+			Army.deposit(armies[3 - e.side], got)
+			income[3 - e.side].towers += got
 			if bots[3 - e.side] and (A.towerXp or 0) > 0 then
 				Brain.addXp(bots[3 - e.side], A.towerXp)
 			end
@@ -165,7 +171,9 @@ function BotMatch.play(opts)
 				end
 			end
 			local st = armies[side]
-			while Army.tryOpenChoice(st, 0) do
+			local D = bots[side] and bots[side].D
+			local wait = D and D.armyFromTurn and (m.turn or 1) < D.armyFromTurn -- учебный бот копит казну
+			while not wait and Army.tryOpenChoice(st, 0) do
 				local lv = st.choice.level
 				local pick = 1
 				if bots[side] then
@@ -217,8 +225,9 @@ function BotMatch.play(opts)
 			-- как на сервере: кто выходит первым, меняется каждую волну
 			local first = (waveIndex % 2 == 1) ~= (opts.redFirst == true)
 			for _, side in ipairs(first and { 1, 2 } or { 2, 1 }) do
-				Army.deposit(armies[side], A.waveIncome)
-				income[side].waves += A.waveIncome
+				local got = math.floor(A.waveIncome * incomeMult(side) + 0.5)
+				Army.deposit(armies[side], got)
+				income[side].waves += got
 				if farmPerWave[side] then
 					Army.deposit(armies[side], farmPerWave[side])
 					income[side].forest += farmPerWave[side]

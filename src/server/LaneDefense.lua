@@ -89,13 +89,19 @@ local function outerAlive(c)
 	return false
 end
 
+-- За пушкой бот (таблица с bot = true) или настоящий Player. У экземпляра Player нет поля bot:
+-- чтение p.bot бросает ошибку и обрывает матч (живой тест в Studio), поэтому только через эту проверку.
+local function isBot(p)
+	return typeof(p) == "table" and p.bot == true
+end
+
 local function release(c)
 	local p = c.gunner
 	c.gunner = nil
 	if c.prompt then
 		c.prompt.ActionText = "Сесть за пушку"
 	end
-	if p and p.bot then
+	if p and isBot(p) then
 		if p.onStand then
 			p.onStand()
 		end
@@ -134,7 +140,7 @@ local function onPrompt(prompt, player)
 			if c.prompt == prompt then
 				if c.gunner == player then
 					release(c)
-				elseif c.gunner and c.gunner.bot then
+				elseif c.gunner and isBot(c.gunner) then
 					deps.notify(player, "За пушкой уже сидит герой бота")
 				elseif c.gunner == nil then
 					if not outerAlive(c) then
@@ -253,7 +259,7 @@ function LaneDefense.tick(m)
 		local p = c.gunner
 		if p then
 			local gone
-			if p.bot then
+			if isBot(p) then
 				gone = not p.alive()
 			else
 				local root = p.Character and p.Character:FindFirstChild("HumanoidRootPart")
@@ -275,7 +281,7 @@ function LaneDefense.tick(m)
 						or Vector3.new(target.x, deps.Geo.walkHeight(target.x, target.z), target.z)
 					deps.fx({ k = "shot", from = c.barrel.Position, to = to, heavy = true })
 					deps.fx({ k = "stand", pos = to, radius = C.radius })
-					if hit > 0 and not p.bot then
+					if hit > 0 and not isBot(p) then
 						p:SetAttribute("CannonHits", (p:GetAttribute("CannonHits") or 0) + hit)
 					end
 				end

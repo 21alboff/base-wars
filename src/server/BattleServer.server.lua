@@ -514,13 +514,28 @@ end
 
 -- Выборы уровня армии: открываем, когда хватает золота; бот выбирает сразу, игрок — за отведённое время.
 -- Возвращает true, если что-то поменялось и клиентам нужно новое состояние.
+-- Уровень сложности бота на стороне side (nil — там игрок)
+local function botDef(m, side)
+	local d = not m.players[side] and m.botSides and m.botSides[side]
+	return d and Config.Bot.levels[d] or nil
+end
+
+-- Доход казны стороны: учебный бот получает меньше (Config.Bot.levels.tutorial.incomeMult)
+local function income(m, side, amount)
+	local def = botDef(m, side)
+	return math.floor(amount * (def and def.incomeMult or 1) + 0.5)
+end
+
 local function processArmy(m)
 	local changed = false
 	local now = os.clock()
 	for side = 1, 2 do
 		local st = m.armies[side]
+		local def = botDef(m, side)
+		-- учебный бот до armyFromTurn хода не берёт уровни армии
+		local wait = def and def.armyFromTurn and (m.turn or 1) < def.armyFromTurn
 		for _ = 1, 9 do -- запасы казны могут хватить на несколько уровней подряд
-			if Army.tryOpenChoice(st, now) then
+			if not wait and Army.tryOpenChoice(st, now) then
 				changed = true
 				if not m.players[side] then
 					Army.vote(st, "bot", BotHero.pick(m, side, st.choice.level) or Army.botPick(st))
@@ -577,7 +592,7 @@ local function spawnWaves(m)
 	-- кто выходит первым, меняется каждую волну: в зеркальном матче ни одна сторона не получает перевеса
 	for _, side in ipairs(m.waveIndex % 2 == 1 and { 1, 2 } or { 2, 1 }) do
 		local st = m.armies[side]
-		Army.deposit(st, Config.Army.waveIncome)
+		Army.deposit(st, income(m, side, Config.Army.waveIncome))
 		if not m.players[side] and not BotHero.has(side) then
 			Army.deposit(st, Config.Army.botFarmPerWave) -- запасной доход, если герой бота не встал
 		end
@@ -648,7 +663,7 @@ local function playMatch(m, first, second)
 		-- снесённая башня приносит золото в казну того, кто её снёс
 		if e.kind == "building" and (e.btype == "Tower" or e.btype == "GateTower") and m.armies then
 			local taker = 3 - e.side
-			Army.deposit(m.armies[taker], Config.Army.towerIncome)
+			Army.deposit(m.armies[taker], income(m, taker, Config.Army.towerIncome))
 			-- цель на линии: герой стороны получает опыт за снесённую башню
 			local xp = Config.Army.towerXp or 0
 			if xp > 0 then

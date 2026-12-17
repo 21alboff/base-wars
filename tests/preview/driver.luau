@@ -1020,6 +1020,14 @@ if SCENARIO == "lobby" then
 		check("кнопка «Встать» поднимает из-за пушки", A:GetAttribute("Gunner") == nil and rootA.Anchored == false)
 		PPS.PromptTriggered:__fire(myFort, A)
 		check("башня укреплена, кнопка ждёт перезарядки", myFort.Enabled == false)
+		-- живой тест в Studio: стоило игроку сесть за пушку, матч обрывался («bot is not a valid member of Player»)
+		PPS.PromptTriggered:__fire(myCannon, A)
+		local sat = A:GetAttribute("Gunner") == 2
+		at(3, function()
+			-- за эти секунды сервер не раз прогнал пушки: матч не оборвался
+			check("игрок сел за пушку, и матч не оборвался", sat and A:GetAttribute("MatchSide") ~= nil)
+			game:GetService("ReplicatedStorage"):FindFirstChild("BattleRemotes").LeaveCannon.OnServerEvent:__fire(A)
+		end)
 		-- Солдаты: меч и способности бьют вражеских солдат вполсилы
 		local prov = Heroes.soldierProvider()
 		local enemy
