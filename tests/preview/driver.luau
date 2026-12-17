@@ -2064,8 +2064,13 @@ if SCENARIO == "ui" then
 		end
 		find("ClassPicker", "Close").Activated:__fire()
 
+		-- Первое состояние матча бывает неполным (без армии и башен): пустых тёмных окон быть не должно
+		localPlayer:SetAttribute("MatchSide", 1)
+		State:__fire({ phase = "battle", turn = 1, maxTurns = 7, side = 1, timeLeft = 30 })
+		emptyPanels("начало матча")
 		-- Матч: плашка хода, армия, выбор бойца, умения, пушка, кнопка графики, выход, мини-карта и сила армий
 		matchState()
+		emptyPanels("матч")
 		tutorialButton.Visible = false
 		local choice = find("BattleUI", "ChoicePanel")
 		inside(choice, "выбор бойца")
