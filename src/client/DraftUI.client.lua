@@ -585,7 +585,8 @@ local function refreshLobby()
 	pvpButton.Visible = free
 	racePanel.Visible = free
 	cancelButton.Visible = queued and not inMatch
-	lobbyBox.Visible = compact and not inMatch
+	-- рамка лобби ловит касания: на своей базе и в испытаниях её нет, иначе центр экрана не нажимается
+	lobbyBox.Visible = compact and not inMatch and not away
 	leaveButton.Visible = inMatch
 	local text = ""
 	if not inMatch then
