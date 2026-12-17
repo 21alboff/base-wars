@@ -248,6 +248,61 @@ local function layoutCard(s)
 	end
 end
 
+-- Телефон: вместо карточки узкая полоса в одну-две строки под плашкой хода, сама уходит через STRIP_TIME.
+-- Касание по полосе убирает её (у шагов «Понятно» — засчитывает шаг), ✕ — пропустить обучение.
+local STRIP_TIME = 8
+local STRIP_H = 40
+local strip = make("Frame", {
+	Name = "TutorialStrip",
+	BackgroundColor3 = Color3.fromRGB(28, 26, 34),
+	BackgroundTransparency = 0.1,
+	Visible = false,
+}, gui)
+corner(strip, 6)
+make("UIStroke", { Color = YELLOW, Thickness = 2 }, strip)
+local stripText = make("TextLabel", {
+	BackgroundTransparency = 1,
+	Position = UDim2.fromOffset(8, 2),
+	Size = UDim2.new(1, -46, 1, -4),
+	Font = Enum.Font.GothamMedium,
+	RichText = true,
+	TextScaled = true,
+	TextWrapped = true,
+	TextColor3 = Color3.new(1, 1, 1),
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "",
+}, strip)
+make("UITextSizeConstraint", { MaxTextSize = 14, MinTextSize = 10 }, stripText)
+local stripTap = make("TextButton", {
+	BackgroundTransparency = 1,
+	Size = UDim2.fromScale(1, 1),
+	Text = "",
+	ZIndex = 2,
+}, strip)
+local stripClose = make("TextButton", {
+	AnchorPoint = Vector2.new(1, 0.5),
+	Position = UDim2.new(1, -4, 0.5, 0),
+	Size = UDim2.fromOffset(32, 32),
+	BackgroundColor3 = Color3.fromRGB(60, 58, 70),
+	Font = Enum.Font.GothamBold,
+	TextSize = 16,
+	TextColor3 = Color3.fromRGB(220, 220, 230),
+	Text = "✕",
+	ZIndex = 3,
+}, strip)
+corner(stripClose, 6)
+local stripStep, stripSince, stripDismissed = nil, 0, false
+
+-- Место полосы: левый верх, поверх мини-карты и панели армии (только сведения), левее столбика умений
+-- и плашки хода (UiFit.phoneTop().card). На низком телефоне свободного места нет нигде: справа под плашкой
+-- хода стоят «Зелье» и «В казну», снизу джойстик и «Удар». Поэтому полоса в 40 пикселей и уходит сама
+-- через STRIP_TIME, а не висит карточкой. Экран без отступа под полосу Roblox.
+local function phoneStrip()
+	local inset = GuiService:GetGuiInset()
+	local c = UiFitCard.phoneTop(gui).card
+	return c.x + inset.X, c.y + inset.Y, c.w
+end
+
 -- Обводка кнопки на экране и стрелка над ней
 local ring = make("Frame", {
 	BackgroundTransparency = 1,
@@ -619,10 +674,23 @@ local function skillPicked(id)
 	return nil
 end
 
+local wantCard, wantStrip = false, false
+
+-- Текст уже отрисован: шрифт загрузился и строки легли (TextBounds не ноль). Превью без Roblox его не знает.
+local function textDrawn(label)
+	local b = label.TextBounds
+	return b == nil or b.Y > 0
+end
 refreshCard = function()
 	local id = current
 	local s = id and T.STEPS[id]
-	card.Visible = s ~= nil and not s.compact
+	-- Видимость карточки и полосы решает кадр (RenderStepped): тёмную рамку без текста не показываем,
+	-- пока шрифт не загрузился и текст не лёг (на слабой машине это секунды)
+	wantCard = s ~= nil and not s.compact and not touch
+	wantStrip = s ~= nil and not s.compact and touch
+	if id ~= stripStep then
+		stripStep, stripSince, stripDismissed = id, os.clock(), false
+	end
 	local caption = id and T.caption(id, touch)
 	ringCaption.Text = caption or ""
 	ringCaption.Visible = caption ~= nil
@@ -632,6 +700,11 @@ refreshCard = function()
 	layoutCard(s)
 	titleText.Text = s.title
 	bodyText.Text = T.text(id, touch, stepVars(), skillPicked(id))
+	stripText.Text = "<b>" .. s.title .. ".</b> " .. T.text(id, true, stepVars(), skillPicked(id))
+		.. (s.button and " <i>(нажмите)</i>" or "")
+	local sx, sy, sw = phoneStrip()
+	strip.Position = UDim2.fromOffset(sx, sy)
+	strip.Size = UDim2.fromOffset(sw, STRIP_H)
 	okButton.Text = s.button or ""
 	skipButton.Visible = id ~= "finish"
 	if touch then
@@ -710,13 +783,23 @@ local function onOk()
 end
 okButton.MouseButton1Click:Connect(onOk)
 tapArea.MouseButton1Click:Connect(onOk)
+stripTap.MouseButton1Click:Connect(function()
+	local s = current and T.STEPS[current]
+	if s and s.button then
+		onOk()
+	else
+		stripDismissed = true -- шаг остаётся: стрелка и обводка кнопки ведут дальше
+	end
+end)
 
-skipButton.MouseButton1Click:Connect(function()
+local function skipTutorial()
 	skipped = true
 	requested = false
 	TutorialEvent:FireServer("done") -- пропустил — больше не навязываем; в лобби можно пройти заново
 	stop()
-end)
+end
+skipButton.MouseButton1Click:Connect(skipTutorial)
+stripClose.MouseButton1Click:Connect(skipTutorial)
 
 lobbyButton.MouseButton1Click:Connect(function()
 	requested = true -- сбрасывается, если заявку отменили (см. LobbyEvent ниже)
@@ -990,6 +1073,14 @@ RunService.RenderStepped:Connect(function()
 		stop()
 	end
 
+	-- Карточка (компьютер) и полоса (телефон): только когда текст уже отрисован — иначе на слабой машине
+	-- секунды висит пустая тёмная рамка, пока грузится шрифт (живой тест: 6–9 кадров в секунду)
+	card.Visible = wantCard and current ~= nil and textDrawn(bodyText)
+	local s = current and T.STEPS[current]
+	local stripLife = (s and s.button) and 20 or STRIP_TIME
+	strip.Visible = wantStrip and current ~= nil and not stripDismissed and now - stripSince < stripLife
+		and textDrawn(stripText)
+
 	-- Напоминание про карман: в любом матче. Пока карточка обучения сама зовёт в казну, молчим.
 	local nudge = nil
 	-- Пока открыт выбор бойца, полоса не нужна: окно выбора стоит на том же месте.
@@ -998,15 +1089,16 @@ RunService.RenderStepped:Connect(function()
 		local a = state.army
 		nudge = T.pocketNudge(player:GetAttribute("Pocket") or 0, a.treasury, a.nextPrice, now - pocketSince)
 	end
-	pocketBanner.Visible = nudge ~= nil
+	pocketBanner.Visible = nudge ~= nil and textDrawn(pocketBanner)
 	pocketBanner.Size = touch and UDim2.fromOffset(touchWidth(), touchWidth() < 240 and 54 or 44) or UDim2.fromOffset(460, 34)
 	pocketBanner.TextSize = touch and 13 or 15
 	if touch then
 		-- телефон: полоса в той же свободной середине, под карточкой обучения
-		local x, y = phoneCard()
-		local below = card.Visible and (y + card.AbsoluteSize.Y + 6) or y
+		local x, y, w = phoneStrip()
+		local below = strip.Visible and (y + STRIP_H + 4) or y
 		pocketBanner.AnchorPoint = Vector2.zero
 		pocketBanner.Position = UDim2.fromOffset(x, below)
+		pocketBanner.Size = UDim2.fromOffset(w, STRIP_H)
 	else
 		pocketBanner.AnchorPoint = Vector2.new(0.5, 0)
 		pocketBanner.Position = UDim2.new(0.5, 0, 0, 120)

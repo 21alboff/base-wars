@@ -2207,35 +2207,26 @@ if SCENARIO == "ui" then
 				rs.RenderStepped:__fire(1 / 30)
 				rs.Heartbeat:__fire(1 / 30)
 			end
-			local card = find("TutorialUI", "TutorialCard")
-			if not shown(card) then
-				bad("карточка обучения не появилась в учебном матче")
+			-- На телефоне вместо карточки обучения — узкая полоса под плашкой хода (TutorialStrip)
+			local stripFrame = find("TutorialUI", "TutorialStrip")
+			if not shown(stripFrame) then
+				bad("полоса обучения не появилась в учебном матче")
 			else
-				-- высота у карточки по тексту (AutomaticSize): считаем строки по ширине и размеру шрифта
-				local x, y, w = rect(card)
-				local h = 12
-				for _, d in ipairs(card:GetDescendants()) do
-					if d.ClassName == "TextLabel" and shown(d) and d.Text ~= "" and (d.Size.Y.Scale == 0 and d.Size.Y.Offset == 0) then
-						local perLine = math.max(1, math.floor((w - 20) / (d.TextSize * 0.55)))
-						h += math.ceil(utf8.len(d.Text) / perLine) * (d.TextSize + 3)
-					end
-				end
-				h += 36
-				local est = Instance.new("Frame")
-				est.Position, est.Size = UDim2.fromOffset(x, y), UDim2.fromOffset(w, h)
-				est.Parent = zoneGui
-				inside(est, "окно обучения")
+				local x, y, w, h = rect(stripFrame)
+				inside(stripFrame, "полоса обучения")
 				if y + h > sz[2] / 2 then
-					bad(string.format("окно обучения спускается к середине экрана, где герой (низ %d)", y + h))
+					bad(string.format("полоса обучения спускается к середине экрана, где герой (низ %d)", y + h))
 				end
-				-- окно обучения может лечь на сведения (карта, армия, сила, плашка хода), но не на кнопки
-				local controls = { { est, "окно обучения" }, { find("SkillsUI", "Slot_Q"), "умение Q" }, { find("SkillsUI", "Slot_W"), "умение W" } }
+				if shown(find("TutorialUI", "TutorialCard")) then
+					bad("на телефоне карточка обучения видна вместе с полосой")
+				end
+				-- полоса не ложится ни на кнопки, ни на сведения слева (мини-карта, армия)
+				local controls = { { stripFrame, "полоса обучения" }, { find("SkillsUI", "Slot_Q"), "умение Q" }, { find("SkillsUI", "Slot_W"), "умение W" } }
 				for _, b in ipairs(casButtons) do
 					table.insert(controls, b)
 				end
 				apart(controls)
-				print(string.format("-- %d×%d: окно обучения %d,%d %d×%d", sz[1], sz[2], x, y, w, h))
-				est:Destroy()
+				print(string.format("-- %d×%d: полоса обучения %d,%d %d×%d", sz[1], sz[2], x, y, w, h))
 			end
 			localPlayer:SetAttribute("TutorialDone", true)
 			lobbyState()
