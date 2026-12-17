@@ -50,10 +50,10 @@ Theme.Colors = {
 	Muted = Color3.fromRGB(179, 171, 150), -- второстепенный текст
 	Outline = Color3.fromRGB(11, 12, 18), -- обводка букв
 	-- кнопки
-	Primary = Color3.fromRGB(44, 128, 62), -- зелёная: начать, купить, выбрать (белый текст читается)
-	Blue = Color3.fromRGB(63, 111, 196), -- синяя: второй выбор, «Моя база»
+	Primary = Color3.fromRGB(38, 112, 54), -- зелёная: начать, купить, выбрать (белый текст читается)
+	Blue = Color3.fromRGB(52, 92, 170), -- синяя: второй выбор, «Моя база»
 	Danger = Color3.fromRGB(168, 71, 59), -- красная: выйти, отменить, закрыть
-	Gold = Color3.fromRGB(176, 108, 22), -- янтарная: обучение, казна (темнее, чтобы белый текст читался)
+	Gold = Color3.fromRGB(146, 84, 12), -- янтарная: обучение, казна (белый текст 6:1 даже у светлого верха кнопки)
 	Neutral = ink(0.34), -- обычная кнопка
 	-- полосы
 	Us = Color3.fromRGB(74, 144, 226),
@@ -393,8 +393,8 @@ end
 Theme.DARK_TEXT = Color3.fromRGB(28, 18, 6)
 -- Цвет текста для фона bg: прежний, если читается; иначе белый или тёмный, что контрастнее
 function Theme.readable(text, bg)
-	-- градиент кнопки темнит её книзу: в среднем фон темнее примерно на 13%
-	local mid = Color3.new(bg.R * 0.87, bg.G * 0.87, bg.B * 0.87)
+	-- меряем по самому светлому месту кнопки — верху градиента, где цвет заливки без затемнения
+	local mid = bg
 	if Theme.contrast(text, mid) >= 4.5 then
 		return text, false
 	end
@@ -443,6 +443,12 @@ local function buttonHost(label)
 end
 
 function Theme.text(label, onWorld)
+	-- число на полосе (казна, здоровье) лежит на яркой заливке: всегда плотная тёмная обводка
+	local parentRole = label.Parent and label.Parent:GetAttribute("ThemeRole")
+	if parentRole == "track" or parentRole == "fill" then
+		label.TextStrokeColor3 = C.Outline
+		label.TextStrokeTransparency = math.min(label.TextStrokeTransparency, 0.1)
+	end
 	if label.TextStrokeTransparency >= 1 then
 		label.TextStrokeColor3 = C.Outline
 		label.TextStrokeTransparency = onWorld and 0.45 or 0.75
