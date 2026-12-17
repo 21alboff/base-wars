@@ -18,14 +18,15 @@ local st = Army.newState()
 local w = Army.wave(st, 1)
 check(#w == 9, "стартовая волна 3 бойца на 3 линии")
 check(Army.multiplier(st) == 1, "сила на 1 уровне 100%")
-check(Army.nextPrice(st) == 30, "2 уровень стоит 30")
+local P2, P3 = A.levels[2].price, A.levels[3].price
+check(Army.nextPrice(st) == P2, "2 уровень стоит " .. P2)
 check(Army.maxLevel() == 9, "потолок 9 уровень")
 
 -- Пока не хватает, выбор не открывается
-Army.deposit(st, 29, "p1")
-check(not Army.tryOpenChoice(st, 0), "29 золота мало")
+Army.deposit(st, P2 - 1, "p1")
+check(not Army.tryOpenChoice(st, 0), (P2 - 1) .. " золота мало")
 Army.deposit(st, 11, "p1")
-check(Army.tryOpenChoice(st, 0), "40 золота: выбор открыт")
+check(Army.tryOpenChoice(st, 0), (P2 + 10) .. " золота: выбор открыт")
 check(not Army.tryOpenChoice(st, 0), "второй раз не открывается")
 check(Army.resolve(st, 1, { "p1" }) == nil, "без голоса и до конца таймера выбор открыт")
 check(Army.vote(st, "p1", 2), "голос принят")
@@ -36,7 +37,7 @@ check(#Army.wave(st, 2) == 12, "вторая лучница: 4 бойца на �
 check(math.abs(Army.multiplier(st) - 1.06) < 1e-9, "+6% за уровень")
 
 -- Время вышло, никто не выбрал: первый вариант
-Army.deposit(st, 40, "p1")
+Army.deposit(st, P3 - 10, "p1")
 Army.tryOpenChoice(st, 0)
 check(Army.resolve(st, A.choiceTime - 0.1, { "p1" }) == nil, "таймер ещё идёт")
 check(Army.resolve(st, A.choiceTime, { "p1" }) == 1, "по таймеру первый вариант")

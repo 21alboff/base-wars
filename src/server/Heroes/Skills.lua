@@ -743,6 +743,40 @@ local function refill(player, slot)
 	return stock
 end
 
+------------------------------------------------------------------
+-- Мана: запас растёт с уровнем героя, у мага больше; копится сама. Атрибуты Mana и MaxMana видит интерфейс.
+------------------------------------------------------------------
+local MANA = Config.Hero.mana
+
+function Skills.maxMana(player)
+	local mult = MANA.classMult[classOf(player)] or 1
+	return math.floor((MANA.base + MANA.perLevel * (levelOf(player) - 1)) * mult + 0.5)
+end
+
+function Skills.mana(player)
+	return player:GetAttribute("Mana") or Skills.maxMana(player)
+end
+
+local function manaCost(sk, slot)
+	return sk.mana or MANA.cost[slot] or 0
+end
+
+local function manaTick(step)
+	for _, player in ipairs(Players:GetPlayers()) do
+		local max = Skills.maxMana(player)
+		if player:GetAttribute("MaxMana") ~= max then
+			player:SetAttribute("MaxMana", max)
+		end
+		local mana = Skills.mana(player)
+		if mana < max then
+			local mult = MANA.classMult[classOf(player)] or 1
+			player:SetAttribute("Mana", math.min(max, mana + MANA.regen * mult * step))
+		elseif mana > max then
+			player:SetAttribute("Mana", max)
+		end
+	end
+end
+
 function Skills.use(player, slot, aim)
 	if slot ~= "Q" and slot ~= "W" then
 		return
@@ -768,6 +802,13 @@ function Skills.use(player, slot, aim)
 	if not sk or not Cast[cls][slot] then
 		return
 	end
+	local cost = manaCost(sk, slot)
+	if Skills.mana(player) < cost then
+		if deps.notify then
+			deps.notify(player, root.Position + Vector3.new(0, 3, 0), string.format("мало маны: нужно %d", cost))
+		end
+		return
+	end
 	-- прицел: точка рядом с героем и без NaN/бесконечности (NaN проходит любое сравнение «больше»)
 	local finite = typeof(aim) == "Vector3" and aim.X == aim.X and aim.Y == aim.Y and aim.Z == aim.Z
 		and math.abs(aim.X) < 1e5 and math.abs(aim.Y) < 1e5 and math.abs(aim.Z) < 1e5
@@ -781,6 +822,7 @@ function Skills.use(player, slot, aim)
 	s.slotNow = nil
 	s.resonance = nil
 	if ok then
+		player:SetAttribute("Mana", math.max(0, Skills.mana(player) - cost))
 		for _, it in ipairs(itemsOf(player)) do
 			if it.castHaste then
 				player:SetAttribute("HasteMult", 1 + it.castHaste.mult)
@@ -916,6 +958,7 @@ function Skills.reset(player, keepFirst)
 	end
 	player:SetAttribute("Upgrades", nil)
 	player:SetAttribute("Cards", nil)
+	player:SetAttribute("Mana", nil) -- полный запас
 	player:SetAttribute("HasteUntil", nil)
 	player:SetAttribute("HasteMult", nil)
 	for model, sm in pairs(summons) do
@@ -942,6 +985,7 @@ RunService.Heartbeat:Connect(function(dt)
 	local step = acc
 	acc = 0
 	local t = now()
+	manaTick(step)
 	for player, s in pairs(state) do
 		if player.Parent then
 			-- заряды «Второго заряда» копятся и без нажатий: интерфейс видит их сразу

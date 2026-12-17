@@ -75,6 +75,30 @@ check(HC.keys.Q and HC.keys.W and HC.keys.E == nil, "клавиши только
 local Upgrades = require("../src/shared/HeroUpgrades").new(Config)
 check(Upgrades.earned(1) == 0 and Upgrades.earned(2) == 1 and Upgrades.earned(3) == 1, "первая карточка на 2 уровне")
 check(Upgrades.earned(10) == 7, "за 10 уровней 7 карточек")
+-- на 2 уровне вторая способность ещё закрыта: карточек для неё нет ни у одного класса,
+-- и у карточек разных способностей разные названия
+do
+	local bad, names = nil, {}
+	for _, cls in ipairs(Config.HeroClasses.order) do
+		for _ = 1, 60 do
+			for _, id in ipairs(Upgrades.offer(cls, {}, { Q = "A" })) do
+				if Upgrades.card(id).slot == "W" then
+					bad = id
+				end
+			end
+		end
+	end
+	local dup = nil
+	for _, c in ipairs(Config.HeroUpgrades.cards) do
+		local key = (c.class or "") .. "|" .. c.name
+		if names[key] then
+			dup = c.name
+		end
+		names[key] = true
+	end
+	check(bad == nil, "на 2 уровне нет карточек для закрытой второй способности (" .. tostring(bad) .. ")")
+	check(dup == nil, "названия карточек не повторяются (" .. tostring(dup) .. ")")
+end
 for _, id in ipairs(HC.order) do
 	local taken = {}
 	local skills = { Q = "A", W = "C", E = "A" }
