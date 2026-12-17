@@ -72,9 +72,14 @@ end
 ------------------------------------------------------------------
 -- Каркас: сверху счёт матча, слева внизу армия и карман, по центру выбор нового бойца
 ------------------------------------------------------------------
-local gui = make("ScreenGui", { Name = "BattleUI", ResetOnSpawn = false }, player:WaitForChild("PlayerGui"))
+-- DisplayOrder 2: окна выбора этого интерфейса (боец на ход) лежат поверх панели умений и принимают тап первыми
+local gui = make("ScreenGui", { Name = "BattleUI", ResetOnSpawn = false, DisplayOrder = 2 }, player:WaitForChild("PlayerGui"))
+local UiFit = require(script.Parent:WaitForChild("UiFit"))
+local UIS = game:GetService("UserInputService")
+local TOUCH = UIS.TouchEnabled and not UIS.KeyboardEnabled
 
 local header = make("Frame", {
+	Name = "Header",
 	Size = UDim2.new(0, 620, 0, 104),
 	Position = UDim2.new(0.5, -310, 0, 8),
 	BackgroundColor3 = Color3.fromRGB(25, 25, 35),
@@ -95,6 +100,7 @@ messageText.TextYAlignment = Enum.TextYAlignment.Top
 
 -- Армия и казна
 local armyPanel = make("Frame", {
+	Name = "ArmyPanel",
 	Size = UDim2.fromOffset(300, 134),
 	Position = UDim2.new(0, 10, 1, -144),
 	BackgroundColor3 = Color3.fromRGB(25, 25, 35),
@@ -229,7 +235,7 @@ local function refreshPocket()
 	local pocket = player:GetAttribute("Pocket") or 0
 	local where = player:GetAttribute("Depositing")
 	pocketText.Text = string.format("В кармане: %d золота", pocket)
-	heroText.Text = string.format("Герой %d ур. · реликвии %d · зелья %d (H)",
+	heroText.Text = string.format("Герой %d ур. · реликвии %d · зелья %d" .. (TOUCH and "" or " (H)"),
 		player:GetAttribute("HeroLevel") or 1, player:GetAttribute("Shards") or 0, player:GetAttribute("Potions") or 0)
 	if where == "near" then
 		hintText.Text = "Сдаёте в казну: 40 золота в секунду."
@@ -266,6 +272,7 @@ end)
 local CARD_W, CARD_H, CARD_GAP, CARD_COLS = 200, 118, 10, 3
 local cardRows = math.ceil(#Races.Order / CARD_COLS)
 local racePanel = make("Frame", {
+	Name = "RacePanel",
 	Size = UDim2.fromOffset(CARD_COLS * CARD_W + (CARD_COLS - 1) * CARD_GAP + 20, cardRows * (CARD_H + CARD_GAP) + 38),
 	AnchorPoint = Vector2.new(0.5, 1),
 	Position = UDim2.new(0.5, 0, 0.5, -36),
@@ -282,6 +289,7 @@ if not Races.isValid(selectedRace) then
 	selectedRace = Races.Default
 end
 local raceCards = {}
+local cardList = {} -- карточки по порядку: на телефоне они перекладываются в 2 колонки
 
 local function refreshRaceCards()
 	for id, card in pairs(raceCards) do
@@ -325,12 +333,14 @@ for i, id in ipairs(Races.Order) do
 		chooseRace(id)
 	end)
 	raceCards[id] = { frame = frame, stroke = stroke }
+	table.insert(cardList, frame)
 end
 refreshRaceCards()
 ChooseRaceEvent:FireServer(selectedRace) -- сервер узнаёт выбор сразу, даже если игрок ничего не трогал
 
 -- Лобби: бой с ботом или с другим игроком. Арена на сервере одна, поэтому есть очередь.
 local lobby = { status = "idle" }
+local cancelPosition, layoutHeader -- раскладка под маленький экран, объявлены ниже
 local inMatch = false -- идёт ли у этого игрока матч (обновляется по состоянию с сервера)
 
 -- Сложность бота: выбор под кнопкой «Бой с ботом», запоминается до конца сессии
@@ -340,7 +350,9 @@ local startButton = button(gui, "Бой с ботом", UDim2.fromOffset(220, 50
 	LobbyEvent:FireServer("bot", botDifficulty)
 end)
 startButton.TextSize = 20
+startButton.Name = "BotButton"
 local difficultyRow = make("Frame", {
+	Name = "Difficulty",
 	Size = UDim2.fromOffset(220, 28),
 	Position = UDim2.new(0.5, -230, 0.5, 30),
 	BackgroundTransparency = 1,
@@ -368,12 +380,14 @@ local pvpButton = button(gui, "Бой с игроком", UDim2.fromOffset(220, 
 	LobbyEvent:FireServer("pvp")
 end)
 pvpButton.TextSize = 20
+pvpButton.Name = "PvpButton"
 local cancelButton = button(gui, "Отменить поиск", UDim2.fromOffset(220, 44), UDim2.new(0.5, -110, 0.5, -22), Color3.fromRGB(150, 70, 60), function()
 	LobbyEvent:FireServer("cancel")
 end)
 cancelButton.Visible = false
 local lobbyText = label(gui, "", UDim2.fromOffset(520, 44), UDim2.new(0.5, -260, 0.5, 64))
 lobbyText.TextXAlignment = Enum.TextXAlignment.Center
+lobbyText.Name = "LobbyText"
 lobbyText.TextSize = 15
 lobbyText.TextStrokeTransparency = 0.4
 
@@ -398,6 +412,158 @@ end)
 leaveButton.TextSize = 13
 leaveButton.Visible = false
 
+------------------------------------------------------------------
+-- Маленький экран телефона (около 640×300 без полосы Roblox). На компьютере всё стоит как раньше.
+--  * Лобби: карточки рас в 2 колонки слева, кнопки боя столбиком справа; всё в одной рамке,
+--    которая целиком помещается на экран (уменьшается, если надо). Верхняя плашка в лобби прячется,
+--    её заголовок (в том числе «Матч окончен: Победа!») переезжает в заголовок карточек.
+--  * В матче: армия слева сверху чуть меньше и без длинной подсказки, плашка хода справа от неё
+--    в две строки (касание разворачивает сообщение), выбор бойца по центру поверх всего.
+------------------------------------------------------------------
+local lobbyBox = make("Frame", { Name = "LobbyBox", BackgroundTransparency = 1, Visible = false }, gui)
+local compact = false
+local headerOpen = false
+local COL_X = 2 * CARD_W + CARD_GAP + 20 + 12 -- правый столбик кнопок в рамке лобби
+
+cancelPosition = function(offerBot)
+	if compact then
+		return offerBot and UDim2.fromOffset(COL_X, 112) or UDim2.fromOffset(COL_X, 20)
+	end
+	return offerBot and UDim2.new(0.5, 10, 0.5, -22) or UDim2.new(0.5, -110, 0.5, -22)
+end
+
+local headerTap = make("TextButton", {
+	Size = UDim2.fromScale(1, 1),
+	BackgroundTransparency = 1,
+	Text = "",
+	ZIndex = 5,
+	Visible = false,
+}, header)
+headerTap.Activated:Connect(function()
+	headerOpen = not headerOpen
+	layoutHeader()
+end)
+
+layoutHeader = function()
+	if not compact then
+		header.Visible = true
+		header.AnchorPoint = Vector2.zero
+		header.Size = UDim2.new(0, 620, 0, 104)
+		header.Position = UDim2.new(0.5, -310, 0, 8)
+		headerText.Size, headerText.Position = UDim2.new(1, -16, 0, 26), UDim2.new(0, 8, 0, 4)
+		towersText.Size, towersText.Position = UDim2.new(1, -16, 0, 20), UDim2.new(0, 8, 0, 28)
+		messageText.Visible = true
+		towersText.Visible = true
+		headerTap.Visible = false
+		return
+	end
+	local a = UiFit.area(gui)
+	header.Visible = inMatch
+	local left = 8 + 300 * 0.8 + 8 -- справа от панели армии
+	-- свёрнутая плашка — одна строка хода (справа под ней умения), касание раскрывает башни и сообщение
+	local open = headerOpen
+	header.AnchorPoint = Vector2.zero
+	header.Size = UDim2.fromOffset(math.min(620, a.X - left - 8), open and 104 or 28)
+	header.Position = UDim2.fromOffset(left, 4)
+	headerText.Size, headerText.Position = UDim2.new(1, -16, 0, 22), UDim2.new(0, 8, 0, 3)
+	towersText.Size, towersText.Position = UDim2.new(1, -16, 0, 18), UDim2.new(0, 8, 0, 26)
+	towersText.Visible = open
+	messageText.Visible = open
+	headerTap.Visible = true
+end
+-- новое сообщение на телефоне показываем раскрытым 6 секунд (оно заходит на умения справа), потом плашка
+-- сворачивается сама; касание раскрывает и сворачивает её
+messageText:GetPropertyChangedSignal("Text"):Connect(function()
+	local text = messageText.Text
+	headerOpen = text ~= ""
+	layoutHeader()
+	if headerOpen then
+		task.delay(6, function()
+			if messageText.Text == text and headerOpen then
+				headerOpen = false
+				layoutHeader()
+			end
+		end)
+	end
+end)
+
+local LOBBY_PARTS = { racePanel, startButton, difficultyRow, pvpButton, cancelButton, lobbyText }
+local function layoutLobby()
+	local cols = compact and 2 or CARD_COLS
+	local rowsN = math.ceil(#cardList / cols)
+	for i, frame in ipairs(cardList) do
+		frame.Position = UDim2.fromOffset(10 + ((i - 1) % cols) * (CARD_W + CARD_GAP), 38 + math.floor((i - 1) / cols) * (CARD_H + CARD_GAP))
+	end
+	racePanel.Size = UDim2.fromOffset(cols * CARD_W + (cols - 1) * CARD_GAP + 20, rowsN * (CARD_H + CARD_GAP) + 38)
+	if compact then
+		for _, part in ipairs(LOBBY_PARTS) do
+			part.Parent = lobbyBox
+		end
+		racePanel.AnchorPoint = Vector2.zero
+		racePanel.Position = UDim2.fromOffset(0, 0)
+		startButton.Position = UDim2.fromOffset(COL_X, 20)
+		difficultyRow.Position = UDim2.fromOffset(COL_X, 76)
+		pvpButton.Position = UDim2.fromOffset(COL_X, 112)
+		lobbyText.Size = UDim2.fromOffset(220, 110)
+		lobbyText.Position = UDim2.fromOffset(COL_X, 170)
+		lobbyText.TextWrapped = true
+		lobbyBox.Size = UDim2.fromOffset(COL_X + 220, racePanel.Size.Y.Offset)
+		lobbyBox.Visible = not inMatch
+	else
+		for _, part in ipairs(LOBBY_PARTS) do
+			part.Parent = gui
+		end
+		lobbyBox.Visible = false
+		racePanel.AnchorPoint = Vector2.new(0.5, 1)
+		racePanel.Position = UDim2.new(0.5, 0, 0.5, -36)
+		startButton.Position = UDim2.new(0.5, -230, 0.5, -25)
+		difficultyRow.Position = UDim2.new(0.5, -230, 0.5, 30)
+		pvpButton.Position = UDim2.new(0.5, 10, 0.5, -25)
+		lobbyText.Size = UDim2.fromOffset(520, 44)
+		lobbyText.Position = UDim2.new(0.5, -260, 0.5, 64)
+	end
+end
+
+-- рамка лобби: на экране целиком, внизу место под кнопку «Класс» (SkillsUI)
+UiFit.fit(lobbyBox, { bottom = 48 })
+
+local function layoutAll()
+	compact = UiFit.compact(gui)
+	layoutLobby()
+	layoutHeader()
+	-- армия: на телефоне меньше и без длинной подсказки (подсказки ведёт обучение)
+	if compact then
+		UiFit.scaleTo(armyPanel, 0.8)
+		armyPanel.Position = UDim2.fromOffset(8, 8)
+		armyPanel.Size = UDim2.fromOffset(300, 96)
+		hintText.Visible = false
+	else
+		UiFit.scaleTo(armyPanel, 1)
+		armyPanel.Position = UDim2.new(0, 10, 1, -144)
+		armyPanel.Size = UDim2.fromOffset(300, 134)
+		hintText.Visible = true
+	end
+end
+
+-- выбор бойца: на телефоне по центру экрана, целиком; под ним нажатия не проходят
+choicePanel.Active = true
+local fitChoice = nil
+local function placeChoice()
+	if UiFit.compact(gui) then
+		if not fitChoice then
+			fitChoice = UiFit.fit(choicePanel, { when = function()
+				return UiFit.compact(gui)
+			end })
+		end
+		fitChoice()
+	else
+		UiFit.scaleTo(choicePanel, 1)
+		choicePanel.AnchorPoint = Vector2.zero
+		choicePanel.Position = UDim2.new(0.5, -220, 0, 122)
+	end
+end
+gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeChoice)
+
 local pvpSince = nil -- с какого момента ищем соперника
 local BOT_OFFER_AFTER = 30 -- через сколько секунд поиска предложить бой с ботом
 
@@ -415,10 +581,11 @@ local function refreshLobby()
 	local offerBot = searching and os.clock() - pvpSince >= BOT_OFFER_AFTER
 	startButton.Visible = free or offerBot
 	difficultyRow.Visible = free or offerBot
-	cancelButton.Position = offerBot and UDim2.new(0.5, 10, 0.5, -22) or UDim2.new(0.5, -110, 0.5, -22)
+	cancelButton.Position = cancelPosition(offerBot)
 	pvpButton.Visible = free
 	racePanel.Visible = free
 	cancelButton.Visible = queued and not inMatch
+	lobbyBox.Visible = compact and not inMatch
 	leaveButton.Visible = inMatch
 	local text = ""
 	if not inMatch then
@@ -447,6 +614,11 @@ LobbyEvent.OnClientEvent:Connect(function(info)
 		lobby = info
 		refreshLobby()
 	end
+end)
+UiFit.onResize(gui, function()
+	layoutAll()
+	placeChoice()
+	refreshLobby()
 end)
 refreshLobby()
 player:GetAttributeChangedSignal("InHomeBase"):Connect(refreshLobby)
@@ -483,6 +655,7 @@ StateEvent.OnClientEvent:Connect(function(s)
 	forceCharacterCamera()
 	inMatch = s.phase ~= "ended"
 	refreshLobby()
+	layoutHeader()
 	messageText.Text = s.message or ""
 	towersText.Text = s.myTowers and (towerLine("Ваши башни", s.myTowers) .. "   ·   " .. towerLine("Башни врага", s.enemyTowers)) or ""
 	refreshArmy()
@@ -508,12 +681,18 @@ RunService.Heartbeat:Connect(function(dt)
 		if headerText.Text ~= title then
 			headerText.Text = title
 		end
+		-- на телефоне плашка в лобби спрятана: её заголовок показывает рамка карточек рас
+		local raceTitleText = compact and title or "Выберите расу"
+		if raceTitle.Text ~= raceTitleText then
+			raceTitle.Text = raceTitleText
+		end
 		return
 	end
 	timeLeft = math.max(0, timeLeft - dt)
 	choiceLeft = math.max(0, choiceLeft - dt)
 	if choicePanel.Visible then
-		choiceTimer.Text = string.format("Осталось %d с. Не выберете — возьмём первый вариант. Клавиши 1 и 2.", math.ceil(choiceLeft))
+		choiceTimer.Text = string.format("Осталось %d с. Не выберете — возьмём первый вариант." .. (TOUCH and "" or " Клавиши 1 и 2."),
+			math.ceil(choiceLeft))
 	end
 	local my = state.myMaxHp and state.myMaxHp > 0 and math.floor(state.myHp / state.myMaxHp * 100) or 0
 	local en = state.enemyMaxHp and state.enemyMaxHp > 0 and math.floor(state.enemyHp / state.enemyMaxHp * 100) or 0

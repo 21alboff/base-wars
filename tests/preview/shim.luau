@@ -166,14 +166,39 @@ Color3 = {
 local function stub()
 	return setmetatable({}, { __index = function() return function() return {} end end })
 end
-UDim2 = { new = function() return {} end, fromOffset = function() return {} end, fromScale = function() return {} end }
-UDim = { new = function() return {} end }
+-- UDim / UDim2 / Vector2 настоящие: тест раскладки интерфейса считает по ним, где окно на экране
+local UDimMT = { __typename = "UDim" }
+UDimMT.__index = UDimMT
+UDim = { new = function(s, o) return setmetatable({ Scale = s or 0, Offset = o or 0 }, UDimMT) end }
+local UDim2MT = { __typename = "UDim2" }
+UDim2MT.__index = UDim2MT
+UDim2MT.__eq = function(a, b)
+	return a.X.Scale == b.X.Scale and a.X.Offset == b.X.Offset and a.Y.Scale == b.Y.Scale and a.Y.Offset == b.Y.Offset
+end
+local function udim2(xs, xo, ys, yo)
+	return setmetatable({ X = UDim.new(xs, xo), Y = UDim.new(ys, yo) }, UDim2MT)
+end
+UDim2 = {
+	new = function(xs, xo, ys, yo) return udim2(xs or 0, xo or 0, ys or 0, yo or 0) end,
+	fromOffset = function(x, y) return udim2(0, x or 0, 0, y or 0) end,
+	fromScale = function(x, y) return udim2(x or 0, 0, y or 0, 0) end,
+}
 TweenInfo = { new = function() return {} end }
 NumberSequence = { new = function() return {} end }
 NumberSequenceKeypoint = { new = function() return {} end }
 ColorSequence = { new = function() return {} end }
 NumberRange = { new = function() return {} end }
-Vector2 = { new = function(x, y) return { X = x, Y = y } end }
+local V2MT = { __typename = "Vector2" }
+V2MT.__index = V2MT
+V2MT.__eq = function(a, b) return a.X == b.X and a.Y == b.Y end
+V2MT.__add = function(a, b) return Vector2.new(a.X + b.X, a.Y + b.Y) end
+V2MT.__sub = function(a, b) return Vector2.new(a.X - b.X, a.Y - b.Y) end
+V2MT.__index = function(t, k)
+	if k == "Magnitude" then return math.sqrt(t.X * t.X + t.Y * t.Y) end
+	return nil
+end
+Vector2 = { new = function(x, y) return setmetatable({ X = x or 0, Y = y or 0 }, V2MT) end }
+Vector2.zero = Vector2.new(0, 0)
 RaycastParams = { new = function() return {} end }
 OverlapParams = { new = function() return {} end }
 
@@ -208,7 +233,7 @@ Enum = setmetatable({}, { __index = function(_, k) return enumNode({ k }) end })
 -- Instance
 __ALL = {}
 __TERRAIN = {}
-__SIGNALS = { Died = true, MouseButton1Click = true, PlayerRemoving = true, DescendantRemoving = true, RenderStepped = true, Heartbeat = true, OnClientEvent = true, OnServerEvent = true, Triggered = true, Activated = true, Event = true, InputBegan = true, PromptTriggered = true }
+__SIGNALS = { Died = true, MouseButton1Click = true, PlayerRemoving = true, DescendantRemoving = true, RenderStepped = true, Heartbeat = true, OnClientEvent = true, OnServerEvent = true, Triggered = true, Activated = true, Event = true, InputBegan = true, PromptTriggered = true, JumpRequest = true }
 local PART_CLASSES = { Part = true, WedgePart = true, TrussPart = true, CornerWedgePart = true, SpawnLocation = true, Seat = true }
 local Inst = {}
 Inst.__index = function(t, k)
@@ -266,7 +291,13 @@ Inst.__newindex = function(t, k, v)
 		props.CFrame = mk(v, props.CFrame and props.CFrame.r or ID)
 		return
 	end
+	local old = props[k]
 	props[k] = v
+	-- GetPropertyChangedSignal: сообщаем подписчикам, если значение поменялось
+	local sigs = rawget(t, "__propSignals")
+	if sigs and sigs[k] and old ~= v then
+		sigs[k]:__fire()
+	end
 end
 function Inst:Destroy()
 	self.Parent = nil
@@ -297,8 +328,14 @@ function Inst:GetAttributeChangedSignal(k)
 	sigs[k] = sigs[k] or newSignal()
 	return sigs[k]
 end
-function Inst:GetPropertyChangedSignal(_)
-	return newSignal()
+function Inst:GetPropertyChangedSignal(k)
+	local sigs = rawget(self, "__propSignals")
+	if not sigs then
+		sigs = {}
+		rawset(self, "__propSignals", sigs)
+	end
+	sigs[k] = sigs[k] or newSignal()
+	return sigs[k]
 end
 function Inst:SetAttribute(k, v)
 	local attrs = rawget(self, "__attrs")
@@ -444,6 +481,7 @@ function Inst:Clone()
 	end
 	return root
 end
+GUI_CLASSES = { Frame = true, TextButton = true, TextLabel = true, TextBox = true, ScrollingFrame = true, ImageButton = true, ImageLabel = true }
 Instance = {}
 function Instance.new(className, parent)
 	local t = setmetatable({ ClassName = className, __props = { Name = className }, __children = {}, __attrs = {} }, Inst)
@@ -456,6 +494,17 @@ function Instance.new(className, parent)
 		t.CanCollide = true
 		t.Shape = Enum.PartType.Block
 		t.Material = Enum.Material.Plastic
+	end
+	if GUI_CLASSES[className] then
+		-- как в Roblox: у окон и кнопок есть размер, место и точка привязки по умолчанию
+		local props = rawget(t, "__props")
+		props.Size = UDim2.new(0, 100, 0, 100)
+		props.Position = UDim2.new()
+		props.AnchorPoint = Vector2.zero
+		props.Visible = true
+		if className == "ScrollingFrame" then
+			props.CanvasSize = UDim2.new()
+		end
 	end
 	table.insert(__ALL, t)
 	if parent then t.Parent = parent end
@@ -494,8 +543,20 @@ function workspace:BulkMoveTo(parts, cframes)
 		p.CFrame = cframes[i]
 	end
 end
-typeof = typeof or function(v)
-	return type(v)
+-- Vector2, UDim, UDim2 из этой заглушки тоже узнаются typeof (поверх общей обёртки выше)
+do
+	local baseTypeof = typeof
+	typeof = function(v)
+		local mt = type(v) == "table" and getmetatable(v)
+		if mt and type(mt) == "table" and rawget(mt, "__typename") then
+			return rawget(mt, "__typename")
+		end
+		return baseTypeof(v)
+	end
+end
+-- RemoteEvent:FireServer с клиента: в тестах интерфейса просто запоминаем
+function Inst:FireServer(...)
+	table.insert(__FIRED, { remote = self.Name, client = true, data = { ... } })
 end
 -- BindableEvent:Fire передаёт значения подписчикам .Event
 function Inst:Fire(...)

@@ -58,6 +58,7 @@ local function level()
 end
 
 local gui = make("ScreenGui", { Name = "SkillsUI", ResetOnSpawn = false }, player:WaitForChild("PlayerGui"))
+local UiFit = require(script.Parent:WaitForChild("UiFit"))
 
 ------------------------------------------------------------------
 -- Полоска уровня
@@ -66,15 +67,18 @@ local SLOT_W, SLOT_GAP = 96, 6
 local BAR_W = #SLOTS * SLOT_W + (#SLOTS - 1) * SLOT_GAP
 -- На телефоне низ экрана по центру и справа заняты кнопками боя, поэтому панель стоит справа над ними:
 -- до умений тянется тот же большой палец, что жмёт «Удар».
-local TOUCH = UserInputService.TouchEnabled and not UserInputService.MouseEnabled
+local function isTouch()
+	return UserInputService.TouchEnabled and not UserInputService.MouseEnabled
+end
 local function at(y)
-	if TOUCH then
+	if isTouch() then
 		return UDim2.new(1, -BAR_W - 12, 1, y - 180)
 	end
 	return UDim2.new(0.5, -BAR_W / 2, 1, y)
 end
 
 local levelFrame = make("Frame", {
+	Name = "Level",
 	Size = UDim2.fromOffset(BAR_W, 22),
 	Position = at(-128),
 	BackgroundColor3 = Color3.fromRGB(25, 25, 30),
@@ -117,6 +121,7 @@ end
 -- Панель умений
 ------------------------------------------------------------------
 local bar = make("Frame", {
+	Name = "Skills",
 	Size = UDim2.fromOffset(BAR_W, 96),
 	Position = at(-102),
 	BackgroundTransparency = 1,
@@ -302,6 +307,7 @@ end)
 ------------------------------------------------------------------
 local PICK_W = 3 * 200 + 4 * 8
 local pickFrame = make("Frame", {
+	Name = "Pick",
 	Size = UDim2.fromOffset(PICK_W, 150),
 	Position = UDim2.new(0.5, -PICK_W / 2, 0.5, -60),
 	BackgroundColor3 = Color3.fromRGB(28, 28, 36),
@@ -413,6 +419,7 @@ end
 -- Выбор класса (только между матчами)
 ------------------------------------------------------------------
 local classButton = make("TextButton", {
+	Name = "ClassButton",
 	Size = UDim2.fromOffset(BAR_W, 26),
 	Position = at(-160),
 	BackgroundColor3 = Color3.fromRGB(45, 40, 60),
@@ -426,7 +433,8 @@ make("UICorner", { CornerRadius = UDim.new(0, 6) }, classButton)
 
 local CARD_W = 230
 local classFrame = make("Frame", {
-	Size = UDim2.fromOffset(#HC.order * (CARD_W + 10) + 10, 330),
+	Name = "ClassWindow",
+	Size = UDim2.fromOffset(#HC.order * (CARD_W + 10) + 10, 354),
 	Position = UDim2.new(0.5, -(#HC.order * (CARD_W + 10) + 10) / 2, 0.5, -190),
 	BackgroundColor3 = Color3.fromRGB(26, 24, 34),
 	BackgroundTransparency = 0.05,
@@ -436,8 +444,8 @@ make("UICorner", { CornerRadius = UDim.new(0, 8) }, classFrame)
 make("UIStroke", { Thickness = 2, Color = Color3.fromRGB(190, 160, 255) }, classFrame)
 make("TextLabel", {
 	BackgroundTransparency = 1,
-	Size = UDim2.new(1, -60, 0, 28),
-	Position = UDim2.fromOffset(12, 6),
+	Size = UDim2.new(1, -80, 0, 28),
+	Position = UDim2.fromOffset(12, 16),
 	Font = Enum.Font.GothamBold,
 	TextSize = 17,
 	TextXAlignment = Enum.TextXAlignment.Left,
@@ -445,8 +453,9 @@ make("TextLabel", {
 	Text = "Класс героя: умения работают против мобов в лесу",
 }, classFrame)
 local closeButton = make("TextButton", {
-	Size = UDim2.fromOffset(32, 28),
-	Position = UDim2.new(1, -40, 0, 6),
+	Name = "Close",
+	Size = UDim2.fromOffset(60, 56), -- под палец, даже когда окно на телефоне уменьшено
+	Position = UDim2.new(1, -64, 0, 2),
 	BackgroundColor3 = Color3.fromRGB(70, 50, 60),
 	Font = Enum.Font.GothamBold,
 	TextSize = 16,
@@ -457,13 +466,30 @@ make("UICorner", { CornerRadius = UDim.new(0, 6) }, closeButton)
 closeButton.Activated:Connect(function()
 	classFrame.Visible = false
 end)
+-- Затемнение под окном: касание мимо окна тоже закрывает его (на телефоне так привычнее)
+local classShade = make("TextButton", {
+	Name = "ClassShade",
+	Size = UDim2.fromScale(1, 1),
+	BackgroundColor3 = Color3.new(0, 0, 0),
+	BackgroundTransparency = 0.5,
+	Text = "",
+	AutoButtonColor = false,
+	Visible = false,
+	ZIndex = 0,
+}, gui)
+classShade.Activated:Connect(function()
+	classFrame.Visible = false
+end)
+classFrame:GetPropertyChangedSignal("Visible"):Connect(function()
+	classShade.Visible = classFrame.Visible
+end)
 
 local classCards = {}
 for i, id in ipairs(HC.order) do
 	local c = HC[id]
 	local card = make("TextButton", {
 		Size = UDim2.fromOffset(CARD_W, 284),
-		Position = UDim2.fromOffset(10 + (i - 1) * (CARD_W + 10), 38),
+		Position = UDim2.fromOffset(10 + (i - 1) * (CARD_W + 10), 62), -- ниже кнопки закрытия
 		BackgroundColor3 = Color3.fromRGB(40, 38, 52),
 		Text = "",
 	}, classFrame)
@@ -525,6 +551,57 @@ end
 
 classButton.Activated:Connect(function()
 	classFrame.Visible = not classFrame.Visible
+end)
+
+------------------------------------------------------------------
+-- Маленький экран телефона: окна выбора целиком на экране, панель умений меньше и прижата
+-- к правому краю над кнопками боя (полоска опыта под ней), кнопка класса между матчами внизу по центру
+------------------------------------------------------------------
+UiFit.fit(classFrame)
+-- закрытие окна класса не мельче 46 пикселей на экране, как бы ни уменьшилось окно
+do
+	local scale = classFrame:FindFirstChildOfClass("UIScale")
+	local function keepFinger()
+		local k = scale and scale.Scale or 1
+		local side = math.max(56, 46 / math.max(k, 0.1))
+		closeButton.AnchorPoint = Vector2.new(1, 0)
+		closeButton.ZIndex = 3 -- поверх карточек, если заходит на их угол
+		closeButton.Position = UDim2.new(1, -4, 0, 2)
+		closeButton.Size = UDim2.fromOffset(math.max(60, side), side)
+	end
+	keepFinger()
+	if scale then
+		scale:GetPropertyChangedSignal("Scale"):Connect(keepFinger)
+	end
+end
+UiFit.fit(pickFrame, { y = 0.45 })
+local COMPACT_SLOT = 0.7 -- ячейка 96 → 67 пикселей, палец попадает уверенно
+UiFit.onResize(gui, function()
+	local touch = isTouch()
+	-- кнопка класса (между матчами): на сенсорном экране внизу по центру, 260×44 под палец,
+	-- чтобы не налезать на кнопки боя в лобби
+	classButton.AnchorPoint = touch and Vector2.new(0.5, 1) or Vector2.zero
+	classButton.Position = touch and UDim2.new(0.5, 0, 1, -8) or at(-160)
+	classButton.Size = touch and UDim2.fromOffset(260, 44) or UDim2.fromOffset(BAR_W, 26)
+	if not (touch and UiFit.compact(gui)) then
+		for _, f in ipairs({ levelFrame, bar }) do
+			UiFit.scaleTo(f, 1)
+			f.AnchorPoint = Vector2.zero
+		end
+		levelFrame.Position, bar.Position = at(-128), at(-102)
+		levelFrame.Visible = true
+		return
+	end
+	-- телефон: умения справа, нижний край над кнопками «Удар», «Зелье» и «В казну», верхний — под
+	-- однострочной плашкой хода (до 36 пикселей сверху). На низком экране ячейки мельче, но не меньше 48.
+	local area = UiFit.area(gui)
+	local bottom = -176
+	local s = math.clamp((area.Y + bottom - 36) / 96, 0.5, COMPACT_SLOT)
+	UiFit.scaleTo(bar, s)
+	bar.AnchorPoint = Vector2.new(1, 1)
+	bar.Position = UDim2.new(1, -12, 1, bottom)
+	-- полоске опыта на телефоне места нет: уровень героя виден на панели армии
+	levelFrame.Visible = false
 end)
 
 ------------------------------------------------------------------

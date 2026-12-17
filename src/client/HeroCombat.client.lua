@@ -547,8 +547,16 @@ end), true, Enum.KeyCode.ButtonX)
 ContextActionService:SetTitle("HeroPotion", "Зелье")
 ContextActionService:SetPosition("HeroPotion", UDim2.new(1, -320, 1, -170))
 ContextActionService:SetTitle("HeroDeposit", "В казну")
-ContextActionService:SetPosition("HeroDeposit", UDim2.new(1, -320, 1, -110))
+ContextActionService:SetPosition("HeroDeposit", UDim2.new(1, -320, 1, -104))
 ContextActionService:SetPosition("HeroAttack", UDim2.new(1, -170, 1, -150))
+-- Размер кнопок под палец: «Удар» 72, остальные 56 (по умолчанию Roblox делает их мельче на маленьком экране).
+-- Кнопок нет на компьютере без сенсора: GetButton вернёт nil.
+for name, size in pairs({ HeroAttack = 72, HeroPotion = 56, HeroDeposit = 56 }) do
+	local ok, b = pcall(ContextActionService.GetButton, ContextActionService, name)
+	if ok and b then
+		b.Size = UDim2.fromOffset(size, size)
+	end
+end
 
 
 ------------------------------------------------------------------
