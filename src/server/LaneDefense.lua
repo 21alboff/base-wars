@@ -168,6 +168,27 @@ local function isBot(p)
 	return typeof(p) == "table" and p.bot == true
 end
 
+-- Пока герой за пушкой, меч прячем: иначе клинок проходит сквозь ствол (живой тест в Studio)
+local function hideSword(player, hidden)
+	local sword = player.Character and player.Character:FindFirstChild("HeroSword")
+	if not sword then
+		return
+	end
+	for _, d in ipairs(sword:GetDescendants()) do
+		if d:IsA("BasePart") then
+			if hidden then
+				if d:GetAttribute("ShownTransparency") == nil then
+					d:SetAttribute("ShownTransparency", d.Transparency)
+				end
+				d.Transparency = 1
+			elseif d:GetAttribute("ShownTransparency") ~= nil then
+				d.Transparency = d:GetAttribute("ShownTransparency")
+				d:SetAttribute("ShownTransparency", nil)
+			end
+		end
+	end
+end
+
 local function release(c)
 	local p = c.gunner
 	c.gunner = nil
@@ -180,6 +201,7 @@ local function release(c)
 		end
 	elseif p then
 		p:SetAttribute("Gunner", nil)
+		hideSword(p, false)
 		local root = p.Character and p.Character:FindFirstChild("HumanoidRootPart")
 		if root then
 			root.Anchored = false
@@ -237,6 +259,7 @@ local function onPrompt(prompt, player)
 						player:SetAttribute("Gunner", c.lane)
 						player.Character:PivotTo(c.seat)
 						root.Anchored = true
+						hideSword(player, true)
 						c.sitPos = root.Position -- где герой сидит (для проверки «унесло от пушки» и спуска)
 					end
 				end
@@ -379,6 +402,7 @@ function LaneDefense.leave(player)
 	end
 	if player:GetAttribute("Gunner") ~= nil then
 		player:SetAttribute("Gunner", nil)
+		hideSword(player, false)
 		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 		if root then
 			root.Anchored = false
