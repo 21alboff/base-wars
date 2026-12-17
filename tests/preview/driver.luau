@@ -1317,6 +1317,18 @@ if SCENARIO == "lobby" then
 		end
 		check("Вика получила карточку наград матча", gotC)
 		check("Ане, вышедшей до конца, карточка наград не ушла", not gotA)
+		-- статистика игрока: сервер прислал цифры матча Вики (режим, сложность, время, уровень армии)
+		local info
+		for _, r in ipairs(P.matches or {}) do
+			if r[1] == C and r.info then
+				info = r.info
+			end
+		end
+		check("цифры матча для статистики Вики", info ~= nil and info.mode == "bot" and info.difficulty == "hard"
+			and (info.seconds or 0) > 0 and (info.armyLevel or 0) >= 1 and type(info.gold) == "number" and type(info.camps) == "number")
+		print(string.format("-- лобби: статистика Вики: режим %s, бот %s, %d с, армия ур. %d, золото %d, лагерей %d, башен %d",
+			tostring(info and info.mode), tostring(info and info.difficulty), info and info.seconds or 0, info and info.armyLevel or 0,
+			info and info.gold or 0, info and info.camps or 0, info and info.towers or 0))
 	end
 	check("эффекты боя уходили клиентам", count("Fx", nil) > 0)
 	-- движение бойцов: пачки по 10 байт на бойца, каждая влезает в ненадёжное событие (до ~900 байт)
@@ -2121,6 +2133,7 @@ if SCENARIO == "ui" then
 	require("TutorialUI")
 	require("MatchRewardUI")
 	require("CollectionUI")
+	require("StatsUI")
 	-- профиль игрока для коллекции: часть наград открыта, нашивка надета
 	local Schema = require("ProfileSchema")
 	local fakeProfile = Schema.defaults()
@@ -2129,6 +2142,18 @@ if SCENARIO == "ui" then
 	fakeProfile.unlocks.emotes.wave = true
 	fakeProfile.unlocks.banners.Midnight = true
 	fakeProfile.equipped.badge = "rookie"
+	-- статистика: несколько матчей разных режимов, самая длинная раса в любимых
+	do
+		local PlayerStats = require("PlayerStats")
+		for _, g in ipairs({
+			{ "win", { mode = "bot", difficulty = "hard", race = "Temple", class = "necro", gold = 12400, camps = 14, towers = 4, armyLevel = 12, seconds = 3725 } },
+			{ "lose", { mode = "team", race = "Temple", class = "necro", gold = 900, camps = 3, towers = 0, armyLevel = 4, seconds = 1500 } },
+			{ "draw", { mode = "tutorial", difficulty = "tutorial", race = "Kingdom", class = "mage", gold = 300, camps = 2, towers = 1, armyLevel = 3, seconds = 700 } },
+		}) do
+			fakeProfile.stats.matches += 1
+			PlayerStats.record(fakeProfile, g[1], g[2])
+		end
+	end
 	profileRemotes.Snapshot.OnClientEvent:__fire({ profile = fakeProfile, status = "ok" })
 
 	local State = battle.State.OnClientEvent
@@ -2224,19 +2249,50 @@ if SCENARIO == "ui" then
 			table.insert(withCollection, { lobbyCollection, "«Коллекция» в лобби" })
 			apart(withCollection)
 		end
+		-- «Статистика» в лобби: в углу выбора расы, на экране, не налезает на режимы, открывает окно
+		local statsButton = find("BattleUI", "StatsButton")
+		if not shown(statsButton) then
+			bad("«Статистика» не видна в лобби")
+		end
+		inside(statsButton, "«Статистика» в лобби")
+		finger(statsButton, "«Статистика» в лобби", compact and 26 or 30)
+		apart({ { statsButton, "«Статистика» в лобби" }, modeParts[1], modeParts[2], modeParts[3], modeParts[4], modeParts[5],
+			modeParts[7], modeParts[8], modeParts[9], modeParts[10] })
+		statsButton.Activated:__fire()
+		if not pg.Stats.Enabled then
+			bad("«Статистика» в лобби не открыла окно")
+		end
+		inside(find("Stats", "Window"), "окно статистики")
+		inside(find("Stats", "Close"), "закрытие статистики")
+		finger(find("Stats", "Close"), "закрытие статистики", compact and 26 or 30)
+		do
+			local _, _, sw, sh, ss = rect(find("Stats", "Window"))
+			print(string.format("-- %d×%d: окно статистики %d×%d (масштаб %.2f)", sz[1], sz[2], sw, sh, ss))
+		end
+		if pg.Stats.DisplayOrder <= pg.MatchReward.DisplayOrder or pg.Stats.DisplayOrder <= pg.BattleUI.DisplayOrder then
+			bad("окно статистики лежит под карточкой итога или под лобби")
+		end
+		find("Stats", "Close").Activated:__fire()
 		-- карточка наград после матча и окно коллекции: целиком на экране, кнопки под палец
 		profileRemotes.MatchReward.OnClientEvent:__fire({ result = "draw", seals = 330,
+			match = { result = "draw", gold = 12400, camps = 14, towers = 4, armyLevel = 12, seconds = 3725, records = { gold = true } },
 			lines = { { text = "За ничью", amount = 90 }, { text = "Обучение пройдено", amount = 120 },
 				{ text = "Первый матч дня", amount = 30 }, { text = "3-й матч недели", amount = 120 } },
 			unlocked = { "Нашивка новичка", "Жест «Приветствие»" },
 			summary = { balance = 250, matches = 3, owned = 2, total = 12, next = { id = "banner_1", name = "Знамя своей расы", price = 140 } } })
 		local card = find("MatchReward", "Card")
 		inside(card, "карточка наград матча")
-		for _, name in ipairs({ "Взять", "Коллекция", "Дальше" }) do
+		for _, name in ipairs({ "Взять", "Коллекция", "Дальше", "Статистика" }) do
 			inside(find("MatchReward", name), "кнопка карточки " .. name)
 			finger(find("MatchReward", name), "кнопка карточки " .. name, compact and 34 or 40)
 		end
 		apart({ { find("MatchReward", "Взять"), "«Взять»" }, { find("MatchReward", "Коллекция"), "«Коллекция»" }, { find("MatchReward", "Дальше"), "«Дальше»" } })
+		-- «Статистика» с карточки: окно поверх, карточка остаётся под ним
+		find("MatchReward", "Статистика").Activated:__fire()
+		if not pg.Stats.Enabled or not pg.MatchReward.Enabled then
+			bad("«Статистика» на карточке не открыла окно поверх карточки")
+		end
+		find("Stats", "Close").Activated:__fire()
 		find("MatchReward", "Коллекция").Activated:__fire()
 		if pg.MatchReward.Enabled or not pg.Collection.Enabled then
 			bad("«Коллекция» на карточке не открыла окно коллекции")

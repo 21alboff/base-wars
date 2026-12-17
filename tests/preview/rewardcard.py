@@ -1,10 +1,10 @@
-"""Превью карточки наград после матча (src/client/MatchRewardUI.client.lua) и окна коллекции
-(src/client/CollectionUI.client.lua) без Studio.
+"""Превью карточки наград после матча (src/client/MatchRewardUI.client.lua), окна коллекции
+(src/client/CollectionUI.client.lua) и окна статистики (src/client/StatsUI.client.lua) без Studio.
 
 Склеивает заглушку 2D-интерфейса из battlemap_shim.luau, сам скрипт карточки и итог матча, гоняет в luau,
 рисует PNG и проверяет, что карточка целиком на экране и ничего не вылезает за её края.
 
-Запуск:  python3 tests/preview/rewardcard.py <phone|tablet|desktop> <выход.png> [--case win|lose|note|done|claim|collection]
+Запуск:  python3 tests/preview/rewardcard.py <phone|tablet|desktop> <выход.png> [--case win|lose|note|done|claim|collection|stats|stats-empty]
 Нужны luau (в PATH или LUAU=...) и Pillow.
 """
 import os, subprocess, sys
@@ -19,15 +19,18 @@ CASES = {
     "win": """{ result = "win", seals = 250, lines = {
         { text = "За победу", amount = 100 }, { text = "Обучение пройдено", amount = 120 }, { text = "Первый матч дня", amount = 30 } },
         unlocked = { "Нашивка новичка" },
+        match = { result = "win", gold = 1240, camps = 6, towers = 3, armyLevel = 5, seconds = 872, records = { gold = true, fastestWin = true } },
         summary = { balance = 250, matches = 1, owned = 1, total = 12, next = { id = "banner_1", name = "Знамя своей расы", price = 140 },
             nextFree = { name = "Жест «Приветствие»", inMatches = 2 } } }""",
     "lose": """{ result = "lose", seals = 200, lines = {
         { text = "За матч", amount = 80 }, { text = "3-й матч недели", amount = 120 } }, unlocked = { "Жест «Приветствие»" },
+        match = { result = "lose", gold = 12400, camps = 14, towers = 0, armyLevel = 12, seconds = 3725, records = {} },
         summary = { balance = 240, matches = 3, owned = 3, total = 12, next = { id = "sword_matte", name = "Меч «Матовая сталь»", price = 180 },
             nextFree = { name = "Рамка караульного", inMatches = 2 } } }""",
     "note": """{ result = "draw", seals = 330, lines = {
         { text = "За ничью", amount = 90 }, { text = "Обучение пройдено", amount = 120 }, { text = "Первый матч дня", amount = 30 }, { text = "3-й матч недели", amount = 120 } },
         unlocked = { "Нашивка новичка", "Жест «Приветствие»" },
+        match = { result = "draw", gold = 860, camps = 4, towers = 2, armyLevel = 4, seconds = 1500, records = { armyLevel = true } },
         note = "Сохранение выключено: место не опубликовано. Прогресс держится до конца запуска.",
         summary = { balance = 90, matches = 3, owned = 2, total = 12, next = { id = "banner_1", name = "Знамя своей расы", price = 140 } } }""",
     "done": """{ result = "win", seals = 100, lines = { { text = "За победу", amount = 100 } }, unlocked = {},
@@ -37,9 +40,11 @@ CASES = {
 
 def bundle(mode, case):
     w, h, touch = bm.SCREENS[mode]
-    payload = CASES["win" if case in ("claim", "collection") else case]
+    payload = CASES["win" if case in ("claim", "collection", "stats", "stats-empty") else case]
     head = "local SCREEN_W, SCREEN_H, TOUCH, SIDE, BIG, TOTAL_SECONDS = %d, %d, %s, 1, false, 0\n" % (
         w, h, "true" if touch else "false")
+    head += "local STATS_EMPTY, STATS_CASE = %s, %s\n" % ("true" if case == "stats-empty" else "false",
+                                                    "true" if case.startswith("stats") else "false")
     setup = """
 local profileRemotes = new("Folder", "ProfileRemotes")
 profileRemotes.Parent = replicated
@@ -65,6 +70,38 @@ for kind, id in pairs({ badges = "rookie", emotes = "wave", frames = "guard", sw
 end
 fakeProfile.unlocks.banners.Midnight = true
 fakeProfile.equipped.badge, fakeProfile.equipped.frame, fakeProfile.equipped.banner = "rookie", "guard", "Midnight"
+-- статистика для окна «Статистика»: настоящая запись матчей через Shared.PlayerStats
+local PlayerStatsReal = realRequire("../../src/shared/PlayerStats")
+local RacesReal = realRequire("../../src/shared/Races")
+if STATS_CASE then
+	fakeProfile.stats.matches = 0
+end
+if STATS_CASE and not STATS_EMPTY then
+	local played = {
+		{ "win", { mode = "tutorial", difficulty = "tutorial", race = "Kingdom", class = "mage", gold = 300, camps = 3, towers = 1, armyLevel = 3, seconds = 600 } },
+		{ "win", { mode = "bot", difficulty = "easy", race = "Kingdom", class = "mage", gold = 900, camps = 5, towers = 2, armyLevel = 5, seconds = 1260 } },
+		{ "lose", { mode = "bot", difficulty = "hard", race = "Temple", class = "rogue", gold = 1400, camps = 8, towers = 1, armyLevel = 6, seconds = 1720 } },
+		{ "win", { mode = "duel", race = "Kingdom", class = "mage", gold = 2100, camps = 9, towers = 4, armyLevel = 7, seconds = 980 } },
+		{ "lose", { mode = "team", race = "Temple", class = "mage", gold = 650, camps = 3, towers = 0, armyLevel = 4, seconds = 1900 } },
+		{ "draw", { mode = "teambot", difficulty = "normal", race = "Kingdom", class = "necro", gold = 1200, camps = 6, towers = 3, armyLevel = 6, seconds = 2400 } },
+	}
+	for _, g in ipairs(played) do
+		fakeProfile.stats.matches += 1
+		if g[1] == "win" then
+			fakeProfile.stats.wins += 1
+		elseif g[1] == "lose" then
+			fakeProfile.stats.losses += 1
+		else
+			fakeProfile.stats.draws += 1
+		end
+		PlayerStatsReal.record(fakeProfile, g[1], g[2])
+	end
+end
+local psModule = new("ModuleScript", "PlayerStats")
+psModule.Parent = sharedFolder
+local racesModule = new("ModuleScript", "Races")
+racesModule.Parent = sharedFolder
+local configModule = sharedFolder:FindFirstChild("Config")
 local ProfileClientStub = { profile = fakeProfile, onChanged = function() end }
 local mrModule = new("ModuleScript", "MatchRewards")
 mrModule.Parent = sharedFolder
@@ -74,6 +111,12 @@ local shimRequire = require
 local function require(x)
 	if x == mrModule then
 		return MatchRewardsReal
+	elseif x == psModule then
+		return PlayerStatsReal
+	elseif x == racesModule then
+		return RacesReal
+	elseif x == configModule then
+		return Config
 	elseif x == pcModule then
 		return ProfileClientStub
 	end
@@ -83,6 +126,8 @@ end
     drive = "RewardEvent.OnClientEvent:Fire(%s)\n" % payload
     if case == "collection":
         drive = 'playerGui:FindFirstChild("Collection"):FindFirstChild("Open"):Fire()\n'
+    if case in ("stats", "stats-empty"):
+        drive = 'playerGui:FindFirstChild("Stats"):FindFirstChild("Open"):Fire()\n'
 
     if case == "claim":
         drive += """
@@ -109,6 +154,7 @@ end
         setup,
         "do\n" + bm.read("src/client/MatchRewardUI.client.lua") + "\nend",
         "do\n" + bm.read("src/client/CollectionUI.client.lua") + "\nend",
+        "do\n" + bm.read("src/client/StatsUI.client.lua") + "\nend",
         drive,
         dump,
     ])

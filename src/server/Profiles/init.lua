@@ -20,6 +20,7 @@ local HttpService = game:GetService("HttpService")
 
 local Schema = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("ProfileSchema"))
 local MatchRewards = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("MatchRewards"))
+local PlayerStats = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("PlayerStats"))
 local SessionStore = require(script:WaitForChild("SessionStore"))
 
 local Profiles = {}
@@ -383,12 +384,23 @@ end
 
 -- Законченный матч с наградами (Ж1): статистика, печати, бесплатные награды пути — ровно один раз на матч.
 -- matchId — номер матча на этом сервере; tutorial = учебный матч против бота.
--- Возвращает итог для карточки (его отдать игроку через Profiles.sendReward) или nil.
-function Profiles.finishMatch(player, result, matchMode, matchId, tutorial)
+-- info — цифры матча для статистики (З3, Shared.PlayerStats): режим, сложность бота, раса, класс, золото в казну,
+-- лагеря, башни, уровень армии, длина матча. Пишутся тем же разом, что и награды, и так же только один раз.
+-- Возвращает итог для карточки (его отдать игроку через Profiles.sendReward) или nil; в нём out.match — цифры матча.
+function Profiles.finishMatch(player, result, matchMode, matchId, tutorial, info)
 	local race = player:GetAttribute("Race")
 	return Profiles.update(player, function(data)
 		local key = JOB_ID .. ":" .. tostring(matchId)
-		return MatchRewards.grantMatch(data, result, matchMode, os.time(), key, race or data.lastRace, tutorial)
+		local out = MatchRewards.grantMatch(data, result, matchMode, os.time(), key, race or data.lastRace, tutorial)
+		if out and result ~= "left" then
+			local ok, matchView = pcall(PlayerStats.record, data, result, info)
+			if ok then
+				out.match = matchView
+			else
+				warn("Статистика матча не записана: " .. tostring(matchView))
+			end
+		end
+		return out
 	end)
 end
 

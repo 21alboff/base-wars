@@ -33,6 +33,8 @@ MODULES = {
     "ProfileClient": "src/client/ProfileClient.lua",
     "MatchRewardUI": "src/client/MatchRewardUI.client.lua",
     "CollectionUI": "src/client/CollectionUI.client.lua",
+    "StatsUI": "src/client/StatsUI.client.lua",
+    "PlayerStats": "src/shared/PlayerStats.lua",
     "TutorialUI": "src/client/TutorialUI.client.lua",
     "Tutorial": "src/shared/Tutorial.lua",
     "SoundBank": "src/shared/SoundBank.lua",

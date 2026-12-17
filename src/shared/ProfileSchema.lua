@@ -46,6 +46,19 @@ Schema.MAX_RECEIPTS = 100
 -- Сколько бойцов может жить на своей базе одновременно
 Schema.MAX_RESIDENTS = 12
 
+-- Режимы и сложности бота, по которым ведётся статистика (З3). Ключи — id из Shared.Modes и Config.Bot.order;
+-- "tutorial" — учебный матч против бота.
+Schema.STAT_MODES = { "bot", "duel", "team", "teambot", "tutorial" }
+Schema.STAT_BOTS = { "easy", "normal", "hard" }
+
+local function statLines(keys)
+	local t = {}
+	for _, key in ipairs(keys) do
+		t[key] = { matches = 0, wins = 0, losses = 0, draws = 0 }
+	end
+	return t
+end
+
 local function settingsDefaults()
 	local t = {}
 	for key, rule in pairs(Schema.Settings) do
@@ -109,6 +122,21 @@ function Schema.defaults()
 			pvpMatches = 0,
 			left = 0, -- вышел из матча до конца
 			playSeconds = 0,
+			-- Статистика игрока (З3, Shared.PlayerStats): по режимам, по сложности бота, расы и классы,
+			-- сколько всего сделано и лучшее за один матч. Всё считает сервер в конце матча.
+			byMode = statLines(Schema.STAT_MODES), -- режим -> { matches, wins, losses, draws }
+			byBot = statLines(Schema.STAT_BOTS), -- сложность бота -> { matches, wins, losses, draws }
+			races = {}, -- раса -> законченных матчей ею
+			classes = {}, -- класс героя -> законченных матчей им
+			gold = 0, -- золота сдано в казну за все матчи
+			camps = 0, -- лагерей зачищено (с долей в награде)
+			towers = 0, -- вражеских башен снесено стороной игрока
+			best = {
+				armyLevel = 0, -- лучший уровень армии к концу матча
+				fastestWin = 0, -- самая быстрая победа в секундах; 0 = побед ещё не было
+				gold = 0, -- больше всего золота в казну за один матч
+				camps = 0, -- больше всего лагерей за один матч
+			},
 		},
 		lastRace = nil,
 		tutorial = { done = false, step = 0 },

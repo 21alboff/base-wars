@@ -122,6 +122,15 @@ end
 bar.Size = UDim2.fromOffset(300, 132)
 local barCollection = button(bar, "Коллекция", UDim2.fromOffset(150, 34), UDim2.fromOffset(8, 90), Color3.fromRGB(63, 111, 196), openCollection)
 barCollection.Name = "CollectionButton"
+-- «Статистика» игрока (окно StatsUI) — рядом с «Коллекцией» на плашке своей базы
+local barStats = button(bar, "Статистика", UDim2.fromOffset(126, 34), UDim2.fromOffset(166, 90), Color3.fromRGB(92, 78, 140), function()
+	local stats = player.PlayerGui:FindFirstChild("Stats")
+	local openEvent = stats and stats:FindFirstChild("Open")
+	if openEvent then
+		openEvent:Fire()
+	end
+end)
+barStats.Name = "StatsButton"
 local lobbyCollection = button(gui, "Коллекция", UDim2.fromOffset(150, 44), UDim2.new(0, 190, 1, -60), Color3.fromRGB(63, 111, 196), openCollection)
 lobbyCollection.Name = "LobbyCollectionButton"
 local lobbyCompact = false

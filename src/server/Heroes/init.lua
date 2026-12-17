@@ -30,6 +30,8 @@ Heroes.Creeps = Creeps -- бот-соперник (Server/BotHero) рубит к
 -- Колбэки режима «Главнокомандующий», их задаёт BattleServer:
 -- onDeposit(player, side, amount) — золото из кармана ушло в казну стороны
 Heroes.onDeposit = nil
+-- onCampCleared(players) — лагерь зачищен, players — все игроки, кто бил его и получил долю (статистика)
+Heroes.onCampCleared = nil
 Heroes.onHeroDied = nil -- (player) герой погиб: BattleServer роняет знамя армии
 Heroes.hornCheck = nil -- (player) -> причина отказа или nil: можно ли купить Рог
 Heroes.onHorn = nil
@@ -1335,6 +1337,15 @@ local function onCampCleared(camp)
 	end)
 	local gold = Rewards.byDamage(camp.gold or 0, damage)
 	local shards = Rewards.even(camp.shards or 0, #damage)
+	if Heroes.onCampCleared then
+		local who = {}
+		for _, d in ipairs(damage) do
+			if d.who:IsA("Player") then
+				table.insert(who, d.who)
+			end
+		end
+		pcall(Heroes.onCampCleared, who)
+	end
 	for i, d in ipairs(damage) do
 		local p = d.who
 		local g, sh = gold[i].got, shards[i]

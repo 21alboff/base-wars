@@ -4,8 +4,8 @@ local Profiles = { matches = {} }
 function Profiles.recordMatch(player, result, mode)
 	table.insert(Profiles.matches, { player, result, mode })
 end
-function Profiles.finishMatch(player, result, mode)
-	table.insert(Profiles.matches, { player, result, mode })
+function Profiles.finishMatch(player, result, mode, matchId, tutorial, info)
+	table.insert(Profiles.matches, { player, result, mode, info = info })
 	return { result = result, lines = {}, seals = 0, unlocked = {} }
 end
 Profiles.rewardsSent = {}

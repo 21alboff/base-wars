@@ -62,6 +62,8 @@ src/server/Cosmetics.lua           — награды в мире: знамя р
 src/server/CosmeticsServer.server.lua — атрибуты надетого из профиля (CosBadge, CosFrame, CosSword, CosBanner, CosParade), «Надеть» и жесты от клиента с проверкой
 src/client/EmoteFX.client.lua      — жесты героя «Приветствие» и «Поклон» на всех клиентах; превью наград в мире: python3 tests/preview/render.py cosmetics
 tests/rewards.luau          — награды между матчами: один раз на матч, по очереди, 20 матчей по таблице; превью карточки: python3 tests/preview/rewardcard.py phone out.png --case win
+src/shared/PlayerStats.lua          — статистика игрока: матчи по режимам и сложности бота, любимые раса и класс, золото в казну, лагеря, башни, рекорды (проверяет tests/stats.luau)
+src/client/StatsUI.client.lua      — окно «Статистика» (кнопки в углу выбора расы в лобби, на своей базе и на карточке итога матча); превью: python3 tests/preview/rewardcard.py phone out.png --case stats
 src/shared/TrialRules.lua          — Коридор испытаний: сила палки, уровни, существа Коридора, награды (проверяет tests/trials.luau)
 src/server/Trials/                 — Коридор испытаний на сервере: вход и выход, палка, манекен, бой с таймером; Build.lua — постройка коридора, Monsters.lua — свои копии существ
 src/server/TrialServer.server.lua  — запускает Коридор и ставит арку входа в лобби

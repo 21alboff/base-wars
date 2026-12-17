@@ -3,11 +3,14 @@
 -- и кнопка «Взять» за печати. Награды — только украшения (Shared.MatchRewards), силы в бою они не дают.
 -- Сервер присылает итог через ProfileRemotes.MatchReward, берёт награду по ProfileRemotes.ClaimReward.
 -- Карточка целиком помещается на телефон 640×360 (UiFit.fit уменьшает её, если не влезает).
+-- Под заголовком — цифры этого матча (статистика игрока, Shared.PlayerStats): время, золото в казну, лагеря,
+-- башни, уровень армии, побитые рекорды; кнопка «Статистика» открывает окно StatsUI поверх карточки.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local UiFit = require(script.Parent:WaitForChild("UiFit"))
+local PlayerStats = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("PlayerStats"))
 
 local remotes = ReplicatedStorage:WaitForChild("ProfileRemotes")
 local RewardEvent = remotes:WaitForChild("MatchReward")
@@ -60,6 +63,77 @@ local function text(props)
 end
 
 local title = text({ Size = UDim2.fromOffset(W - 2 * PAD, 28), Position = UDim2.fromOffset(PAD, 10), TextSize = 20, TextColor3 = GOLD })
+
+-- Цифры матча: пять плиток и кнопка «Статистика» в один ряд
+local STRIP_H, TILE_GAP, STATS_W = 44, 6, 72 -- высота как у кнопок карточки: «Статистика» под палец
+local STAT_TILES = {
+	{ key = "seconds", caption = "Время", record = "fastestWin" },
+	{ key = "gold", caption = "В казну", record = "gold" },
+	{ key = "camps", caption = "Лагеря", record = "camps" },
+	{ key = "towers", caption = "Башни" },
+	{ key = "armyLevel", caption = "Армия", record = "armyLevel" },
+}
+local TILE_W = math.floor((W - 2 * PAD - STATS_W - #STAT_TILES * TILE_GAP) / #STAT_TILES)
+local strip = make("Frame", { Name = "MatchStats", BackgroundTransparency = 1, Size = UDim2.fromOffset(W - 2 * PAD, STRIP_H) }, card)
+local statTiles = {}
+for i, t in ipairs(STAT_TILES) do
+	local tile = make("Frame", {
+		Name = "Stat_" .. t.key,
+		Size = UDim2.fromOffset(TILE_W, STRIP_H),
+		Position = UDim2.fromOffset((i - 1) * (TILE_W + TILE_GAP), 0),
+		BackgroundColor3 = Color3.fromRGB(36, 42, 56),
+		BorderSizePixel = 0,
+	}, strip)
+	make("UICorner", { CornerRadius = UDim.new(0, 6) }, tile)
+	local stroke = make("UIStroke", { Color = GOLD, Thickness = 0, Transparency = 1 }, tile)
+	local value = make("TextLabel", {
+		Size = UDim2.new(1, -4, 0, 22), Position = UDim2.fromOffset(2, 4), BackgroundTransparency = 1,
+		Font = Enum.Font.GothamBold, TextSize = 15, TextColor3 = Color3.new(1, 1, 1), Text = "",
+	}, tile)
+	local caption = make("TextLabel", {
+		Size = UDim2.new(1, -4, 0, 14), Position = UDim2.fromOffset(2, 26), BackgroundTransparency = 1,
+		Font = Enum.Font.GothamMedium, TextSize = 11, TextColor3 = MUTED, Text = t.caption,
+	}, tile)
+	statTiles[i] = { def = t, value = value, caption = caption, stroke = stroke }
+end
+local statsButton = make("TextButton", {
+	Name = "Статистика",
+	Size = UDim2.fromOffset(STATS_W, STRIP_H),
+	Position = UDim2.fromOffset(W - 2 * PAD - STATS_W, 0),
+	BackgroundColor3 = Color3.fromRGB(92, 78, 140),
+	TextColor3 = Color3.new(1, 1, 1),
+	Font = Enum.Font.GothamBold,
+	TextSize = 11,
+	TextWrapped = true,
+	Text = "Статистика",
+	AutoButtonColor = true,
+}, strip)
+make("UICorner", { CornerRadius = UDim.new(0, 6) }, statsButton)
+
+local recordText = text({ Name = "Record", Size = UDim2.fromOffset(130, 28), Position = UDim2.fromOffset(W - PAD - 130, 10), TextSize = 14,
+	TextColor3 = GOLD, TextXAlignment = Enum.TextXAlignment.Right, Text = "Новый рекорд!", Visible = false })
+
+local function renderStrip(m)
+	local anyRecord = false
+	for _, t in ipairs(statTiles) do
+		local key = t.def.key
+		local v = m[key] or 0
+		if key == "seconds" then
+			t.value.Text = PlayerStats.clock(v)
+		elseif key == "armyLevel" then
+			t.value.Text = "ур. " .. tostring(v)
+		else
+			t.value.Text = PlayerStats.number(v)
+		end
+		-- побитый рекорд: золотая рамка и золотая подпись плитки, «Новый рекорд!» в строке заголовка
+		local record = t.def.record and m.records and m.records[t.def.record] == true
+		t.caption.TextColor3 = record and GOLD or MUTED
+		t.stroke.Transparency = record and 0.1 or 1
+		t.stroke.Thickness = record and 2 or 0
+		anyRecord = anyRecord or record
+	end
+	recordText.Visible = anyRecord
+end
 local MAX_LINES = 4
 local rows = {}
 for i = 1, MAX_LINES do
@@ -136,7 +210,20 @@ local function render()
 	local words = { win = "Победа!", lose = "Поражение", draw = "Ничья" }
 	title.Text = string.format("%s  +%d %s", words[out.result] or "Матч окончен", out.seals or 0, plural(out.seals or 0))
 	local y = 42
+	local m = type(out.match) == "table" and out.match or nil
+	strip.Visible = m ~= nil
+	recordText.Visible = false
+	if m then
+		renderStrip(m)
+		strip.Position = UDim2.fromOffset(PAD, y)
+		y += STRIP_H + 5
+	end
 	local lines = out.lines or {}
+	-- три-четыре строки печатей — в две колонки, чтобы карточка с цифрами матча влезла в телефон
+	local twoCols = #lines >= 3
+	local colW = twoCols and math.floor((W - 2 * PAD - 12) / 2) or (W - 2 * PAD)
+	local amountW = twoCols and 42 or 70
+	local y0 = y
 	for i = 1, MAX_LINES do
 		local line = lines[i]
 		local r = rows[i]
@@ -145,9 +232,16 @@ local function render()
 		if line then
 			r.left.Text = tostring(line.text)
 			r.right.Text = "+" .. tostring(line.amount)
-			r.left.Position = UDim2.fromOffset(PAD, y)
-			r.right.Position = UDim2.fromOffset(W - PAD - 70, y)
-			y += ROW
+			local col = twoCols and (i - 1) % 2 or 0
+			local rowY = twoCols and y0 + math.floor((i - 1) / 2) * ROW or y0 + (i - 1) * ROW
+			local x = PAD + col * (colW + 12)
+			r.left.TextSize = twoCols and 13 or 15
+			r.right.TextSize = twoCols and 14 or 15
+			r.left.Size = UDim2.fromOffset(colW - amountW, ROW)
+			r.right.Size = UDim2.fromOffset(amountW, ROW)
+			r.left.Position = UDim2.fromOffset(x, rowY)
+			r.right.Position = UDim2.fromOffset(x + colW - amountW, rowY)
+			y = rowY + ROW
 		end
 	end
 	local got = {}
@@ -246,6 +340,14 @@ claimButton.Activated:Connect(function()
 	end)
 end)
 closeButton.Activated:Connect(close)
+-- «Статистика»: окно поверх карточки, карточка остаётся под ним
+statsButton.Activated:Connect(function()
+	local stats = player.PlayerGui:FindFirstChild("Stats")
+	local openEvent = stats and stats:FindFirstChild("Open")
+	if openEvent then
+		openEvent:Fire()
+	end
+end)
 collectionButton.Activated:Connect(function()
 	local collection = player.PlayerGui:FindFirstChild("Collection")
 	local openEvent = collection and collection:FindFirstChild("Open")

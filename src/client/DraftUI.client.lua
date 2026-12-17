@@ -280,19 +280,31 @@ end)
 ------------------------------------------------------------------
 -- на компьютере все расы в один ряд: под ними помещается выбор режима до кнопки обучения
 local CARD_W, CARD_H, CARD_GAP, CARD_COLS = 200, 118, 10, 4
+local RACE_TOP = 44 -- строка заголовка панели рас: «Выберите расу» и кнопка «Статистика» под палец
 local cardRows = math.ceil(#Races.Order / CARD_COLS)
 local racePanel = make("Frame", {
 	Name = "RacePanel",
-	Size = UDim2.fromOffset(CARD_COLS * CARD_W + (CARD_COLS - 1) * CARD_GAP + 20, cardRows * (CARD_H + CARD_GAP) + 38),
+	Size = UDim2.fromOffset(CARD_COLS * CARD_W + (CARD_COLS - 1) * CARD_GAP + 20, cardRows * (CARD_H + CARD_GAP) + RACE_TOP),
 	AnchorPoint = Vector2.new(0.5, 1),
 	Position = UDim2.new(0.5, 0, 0.5, -36),
 	BackgroundColor3 = Color3.fromRGB(25, 25, 35),
 	BackgroundTransparency = 0.15,
 }, gui)
 corner(racePanel)
-local raceTitle = label(racePanel, "Выберите расу", UDim2.new(1, -20, 0, 26), UDim2.fromOffset(10, 6))
+local raceTitle = label(racePanel, "Выберите расу", UDim2.new(1, -20, 0, 26), UDim2.fromOffset(10, 9))
 raceTitle.TextSize = 18
 raceTitle.TextXAlignment = Enum.TextXAlignment.Center
+-- «Статистика» игрока (окно StatsUI) — в углу панели выбора расы: в лобби на телефоне и на компьютере
+local statsButton = button(racePanel, "Статистика", UDim2.fromOffset(116, 40), UDim2.new(1, -122, 0, 2), Color3.fromRGB(92, 78, 140), function() end)
+statsButton.Name = "StatsButton"
+statsButton.Activated:Connect(function()
+	local stats = player.PlayerGui:FindFirstChild("Stats")
+	local openEvent = stats and stats:FindFirstChild("Open")
+	if openEvent then
+		openEvent:Fire()
+	end
+end)
+statsButton.TextSize = 14
 
 local selectedRace = player:GetAttribute("Race")
 if not Races.isValid(selectedRace) then
@@ -320,7 +332,7 @@ for i, id in ipairs(Races.Order) do
 	local race = Races.List[id]
 	local frame = make("TextButton", {
 		Size = UDim2.fromOffset(CARD_W, CARD_H),
-		Position = UDim2.fromOffset(10 + ((i - 1) % CARD_COLS) * (CARD_W + CARD_GAP), 38 + math.floor((i - 1) / CARD_COLS) * (CARD_H + CARD_GAP)),
+		Position = UDim2.fromOffset(10 + ((i - 1) % CARD_COLS) * (CARD_W + CARD_GAP), RACE_TOP + math.floor((i - 1) / CARD_COLS) * (CARD_H + CARD_GAP)),
 		BackgroundColor3 = rgb(race.color):Lerp(Color3.fromRGB(20, 20, 28), 0.45),
 		Text = "",
 		AutoButtonColor = true,
@@ -523,9 +535,9 @@ local function layoutLobby()
 	local cols = compact and 2 or CARD_COLS
 	local rowsN = math.ceil(#cardList / cols)
 	for i, frame in ipairs(cardList) do
-		frame.Position = UDim2.fromOffset(10 + ((i - 1) % cols) * (CARD_W + CARD_GAP), 38 + math.floor((i - 1) / cols) * (CARD_H + CARD_GAP))
+		frame.Position = UDim2.fromOffset(10 + ((i - 1) % cols) * (CARD_W + CARD_GAP), RACE_TOP + math.floor((i - 1) / cols) * (CARD_H + CARD_GAP))
 	end
-	racePanel.Size = UDim2.fromOffset(cols * CARD_W + (cols - 1) * CARD_GAP + 20, rowsN * (CARD_H + CARD_GAP) + 38)
+	racePanel.Size = UDim2.fromOffset(cols * CARD_W + (cols - 1) * CARD_GAP + 20, rowsN * (CARD_H + CARD_GAP) + RACE_TOP)
 	if compact then
 		for _, part in ipairs(LOBBY_PARTS) do
 			part.Parent = lobbyBox

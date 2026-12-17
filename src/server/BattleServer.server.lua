@@ -22,6 +22,7 @@ local Heroes = require(script.Parent:WaitForChild("Heroes"))
 local LaneDefense = require(script.Parent:WaitForChild("LaneDefense"))
 local BotHero = require(script.Parent:WaitForChild("BotHero"))
 local Modes = require(Shared:WaitForChild("Modes"))
+local PlayerStats = require(Shared:WaitForChild("PlayerStats")) -- статистика игрока: цифры матча в профиль
 local Rooms = require(script.Parent:WaitForChild("Rooms")) -- каждый матч на своём сервере
 -- Этот сервер — комната одного матча (а не лобби): клиенты прячут выбор режима, лобби-арки не нужны
 local ROOM = Rooms.isMatchServer()
@@ -832,6 +833,9 @@ end
 local function playMatch(m)
 	-- m.players уже задал runMatch: если кто-то успел выйти, его место занято ботом
 	m.phase = "battle"
+	-- статистика матча (Shared.PlayerStats): золото в казну и лагеря по игрокам, башни по сторонам
+	m.statGold, m.statCamps, m.statTowers = {}, {}, { 0, 0 }
+	m.startedAt = os.clock()
 	m.races = {}
 	for side = 1, 2 do
 		local p = m.players[side]
@@ -853,6 +857,9 @@ local function playMatch(m)
 		-- снесённая башня приносит золото в казну того, кто её снёс
 		if e.kind == "building" and (e.btype == "Tower" or e.btype == "GateTower") and m.armies then
 			local taker = 3 - e.side
+			if m.statTowers then
+				m.statTowers[taker] += 1 -- статистика: башен снесено стороной
+			end
 			if (Config.Army.towerIncome or 0) > 0 then
 				Army.deposit(m.armies[taker], income(m, taker, Config.Army.towerIncome))
 			end
@@ -971,10 +978,24 @@ local function playMatch(m)
 		-- секунды, получит свой итог, а не «вышел», и соперник не останется без записи
 		-- (и печати: награда за матч начисляется ровно один раз по номеру матча, MatchRewards)
 		local rewards = {}
+		local seconds = os.clock() - (m.startedAt or os.clock())
+		local statMode = PlayerStats.modeOf(m.profileMode, m.slots and m.slots[1] or 1, m.botDifficulty)
 		for _, p in ipairs(everyone(m)) do
 			local side = teamSide(m, p)
 			local result = (m.winner == 0 and "draw") or (m.winner == side and "win") or "lose"
-			table.insert(rewards, { player = p, out = Profiles.finishMatch(p, result, m.profileMode, m.id, m.botDifficulty == "tutorial" and m.profileMode == "bot") })
+			-- цифры этого матча для статистики игрока; считает только сервер
+			local info = {
+				mode = statMode,
+				difficulty = m.botDifficulty,
+				race = p:GetAttribute("Race"),
+				class = p:GetAttribute("HeroClass"),
+				gold = m.statGold[p] or 0,
+				camps = m.statCamps[p] or 0,
+				towers = side and m.statTowers[side] or 0,
+				armyLevel = side and m.armies and m.armies[side] and m.armies[side].level or 0,
+				seconds = seconds,
+			}
+			table.insert(rewards, { player = p, out = Profiles.finishMatch(p, result, m.profileMode, m.id, m.botDifficulty == "tutorial" and m.profileMode == "bot", info) })
 		end
 		m.resultRecorded = true
 		-- матч решён: выжившие победители празднуют, проигравшие сникают, и только потом поле пустеет
@@ -1587,10 +1608,26 @@ LeaveCannonEvent.OnServerEvent:Connect(function(player)
 	LaneDefense.leave(player)
 end)
 
+-- Лагерь зачищен: каждому игроку матча, получившему долю награды, +1 в статистику
+Heroes.onCampCleared = function(players)
+	local m = currentMatch
+	if not (m and m.statCamps) or m.phase == "ended" then
+		return
+	end
+	for _, p in ipairs(players) do
+		if teamSide(m, p) then
+			m.statCamps[p] = (m.statCamps[p] or 0) + 1
+		end
+	end
+end
+
 Heroes.onDeposit = function(player, side, amount)
 	local m = currentMatch
 	if m and m.armies and teamSide(m, player) == side and m.phase ~= "ended" then
 		local st = m.armies[side]
+		if m.statGold then
+			m.statGold[player] = (m.statGold[player] or 0) + amount -- статистика: сдано в казну этим игроком
+		end
 		local before = Army.forestLeft(st, m.turn or 1)
 		Army.forestDeposit(st, amount, m.turn or 1, player)
 		if before > 0 and Army.forestLeft(st, m.turn or 1) <= 0 and Config.Army.forest then
