@@ -110,6 +110,7 @@ local levelText = make("TextLabel", {
 -- Мана: тонкая синяя полоса над полосой уровня. Способности тратят ману, она копится сама.
 local MANA = Config.Hero.mana
 local manaFrame = make("Frame", {
+	Name = "Mana",
 	Size = UDim2.fromOffset(BAR_W, 14),
 	Position = at(-146),
 	BackgroundColor3 = Color3.fromRGB(20, 22, 40),
@@ -762,6 +763,8 @@ UiFit.onResize(gui, function()
 		bar.AnchorPoint, levelFrame.AnchorPoint = Vector2.zero, Vector2.zero
 		levelFrame.Position, bar.Position = at(-128), at(-102)
 		levelFrame.Visible = true
+		manaFrame.AnchorPoint, manaFrame.Position = Vector2.zero, at(-146)
+		manaFrame.Size = UDim2.fromOffset(BAR_W, 14)
 		refreshSlots()
 		return
 	end
@@ -776,6 +779,12 @@ UiFit.onResize(gui, function()
 	levelFrame.Visible = not compact
 	levelFrame.AnchorPoint = Vector2.new(1, 1)
 	levelFrame.Position = UDim2.new(1, -12, 1, UiFit.TOUCH_BUTTONS.HeroPotion.y - 10)
+	-- мана на сенсорном экране: тонкая полоса прямо под иконками Q и W (at(-146) уводит её за верх экрана,
+	-- а над «Зельем» на низком телефоне её закрывает плашка хода)
+	local rowW = 2 * UiFit.SKILL_ICON + UiFit.SKILL_GAP
+	manaFrame.AnchorPoint = Vector2.new(1, 0)
+	manaFrame.Size = UDim2.fromOffset(rowW, 12)
+	manaFrame.Position = UDim2.new(1, attack.x - UiFit.SKILL_GAP, 1, attack.y + attack.size / 2 + UiFit.SKILL_ICON / 2 + 4)
 	refreshSlots()
 end)
 

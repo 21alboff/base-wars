@@ -2013,6 +2013,7 @@ if SCENARIO == "ui" then
 		local hud = {
 			{ find("BattleUI", "Header"), "плашка хода" }, { find("BattleUI", "ArmyPanel"), "панель армии" },
 			{ find("SkillsUI", "Skills"), "умения" }, { find("SkillsUI", "Level"), "полоска опыта" },
+			{ find("SkillsUI", "Mana"), "полоса маны" },
 			{ find("LiteModeGui", "Toggle"), "кнопка графики" }, { find("LaneDefenseUI", "Stand"), "«Встать»" },
 			{ find("LaneDefenseUI", "CannonLabel"), "надпись пушки" },
 		}
