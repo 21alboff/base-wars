@@ -69,7 +69,7 @@ return {
 	["Temple_RobotWorkshop"] = { id = 137820552786989 },
 	["Temple_StupaBell"] = { id = 134441699541699 },
 	["Temple_Tower"] = { id = 98369763264585 },
-	["Kingdom_Siege"] = { id = 132485338449680 },
+	["Kingdom_Siege"] = { id = 132485338449680, yaw = -90 },
 	["Midnight_Archer"] = { id = 135356211087897 },
 	["Midnight_Siege"] = { id = 101287059191767 },
 	["Pirates_Siege"] = { id = 73558054415113 },
