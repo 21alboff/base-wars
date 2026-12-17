@@ -6,6 +6,7 @@
 -- Компьютер: ЛКМ удар, удерживать ЛКМ — сильный удар, Shift (удерживать) — спринт, Пробел — прыжок.
 -- Телефон: кнопка «Удар» (удерживать — сильный). Спринт: зажать джойстик и увести палец дальше от точки
 -- нажатия, за край джойстика, в любую сторону; вернул палец ближе — снова шаг.
+-- Автоатака на телефоне: двойной тап по экрану и держать второе касание — герой сам бьёт, пальцем крутится камера.
 -- Стик чуть сдвинут — герой идёт медленно, у края бежит (это делает сам Roblox).
 
 local Players = game:GetService("Players")
@@ -471,6 +472,60 @@ local function attackReleased()
 	pressId += 1
 	releaseCharge()
 end
+
+------------------------------------------------------------------
+-- Телефон: двойной тап по экрану и удержание второго касания — автоатака. Пока палец прижат, им же
+-- крутится камера (как обычно в Roblox), а герой сам бьёт серию обычных ударов. Отпустил — перестал.
+-- Одиночный тап и быстрые тапы без удержания атакой не считаются. Джойстик (левый низ) и кнопки
+-- интерфейса сюда не входят. Правило двойного тапа — в Shared.HeroCombat (startsAutoAttack).
+------------------------------------------------------------------
+local lastTap = nil -- прошлое короткое касание по экрану
+local touchInfo = {} -- [касание] = { t, x, y, moved }
+local autoTouch = nil -- касание, которое держит автоатаку
+
+local function cameraArea(p)
+	local view = camera.ViewportSize
+	local inStick = p.X < view.X * 0.45 and p.Y > view.Y * 0.35
+	return not inStick and not onButton(p)
+end
+
+UserInputService.TouchStarted:Connect(function(input)
+	local p = input.Position
+	if not cameraArea(p) then
+		return
+	end
+	local now = os.clock()
+	touchInfo[input] = { t = now, x = p.X, y = p.Y, moved = 0 }
+	if not autoTouch and Rules.startsAutoAttack(lastTap, now, p.X, p.Y) then
+		autoTouch = input
+		lastTap = nil
+	end
+end)
+UserInputService.TouchMoved:Connect(function(input)
+	local info = touchInfo[input]
+	if info then
+		local p = input.Position
+		info.moved = math.max(info.moved, math.sqrt((p.X - info.x) ^ 2 + (p.Y - info.y) ^ 2))
+	end
+end)
+UserInputService.TouchEnded:Connect(function(input)
+	local info = touchInfo[input]
+	touchInfo[input] = nil
+	if input == autoTouch then
+		autoTouch = nil
+		return
+	end
+	if info then
+		local now = os.clock()
+		lastTap = { endedAt = now, x = info.x, y = info.y, duration = now - info.t, moved = info.moved }
+	end
+end)
+RunService.Heartbeat:Connect(function()
+	-- удары сами ждут конца прошлого взмаха (lightAttack проверяет busyUntil)
+	if autoTouch and not charging then
+		lightAttack()
+	end
+end)
 
 ------------------------------------------------------------------
 -- Толчок своего героя (тычок врага)

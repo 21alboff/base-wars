@@ -98,6 +98,23 @@ function HeroCombat.new(Config)
 		return dist > (wasSprinting and stop or start)
 	end
 
+	-- Автоатака на телефоне: двойной тап по экрану (не по джойстику и не по кнопке), второе касание зажато.
+	-- Пока палец держит экран и двигается, камера поворачивается (это делает Roblox), а герой сам бьёт.
+	-- tap — прошлое касание: { endedAt, x, y, duration, moved }; t, x, y — начало нового касания.
+	-- Одиночный тап и быстрые тапы без удержания ничего не включают: удар идёт, только пока палец прижат.
+	local TAP_TIME, TAP_MOVE, GAP, NEAR = 0.3, 24, 0.35, 80
+	C.DoubleTap = { tapTime = TAP_TIME, tapMove = TAP_MOVE, gap = GAP, near = NEAR }
+	function C.isTap(duration, moved)
+		return duration <= TAP_TIME and moved <= TAP_MOVE
+	end
+	function C.startsAutoAttack(tap, t, x, y)
+		if not tap or not C.isTap(tap.duration, tap.moved) then
+			return false
+		end
+		local dx, dy = x - tap.x, y - tap.y
+		return t - tap.endedAt <= GAP and dx * dx + dy * dy <= NEAR * NEAR
+	end
+
 	-- Радиус джойстика Roblox на экране такого размера (примерно, в пикселях)
 	function C.stickRadius(viewX, viewY)
 		return math.clamp(math.min(viewX, viewY) * 0.12, 45, 90)

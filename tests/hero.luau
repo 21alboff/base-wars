@@ -73,6 +73,17 @@ check(not C.touchSprint({ X = mid, Y = 0 }, r, false) and C.touchSprint({ X = mi
 	"на границе бег не мигает: начинается дальше, а заканчивается ближе")
 check(not C.touchSprint({ X = r, Y = 0 }, r, true), "вернул палец к джойстику — снова шаг")
 
+-- Автоатака на телефоне: двойной тап с удержанием второго касания
+local tap = { endedAt = 10, x = 500, y = 150, duration = 0.12, moved = 3 }
+check(C.startsAutoAttack(tap, 10.2, 510, 160), "двойной тап рядом и быстро — автоатака")
+check(not C.startsAutoAttack(nil, 10.2, 510, 160), "одиночное касание — не автоатака")
+check(not C.startsAutoAttack(tap, 10.8, 510, 160), "второй тап слишком поздно — не автоатака")
+check(not C.startsAutoAttack(tap, 10.2, 700, 160), "второй тап далеко от первого — не автоатака")
+check(not C.startsAutoAttack({ endedAt = 10, x = 500, y = 150, duration = 0.8, moved = 3 }, 10.2, 500, 150),
+	"первое касание было удержанием, а не тапом — не автоатака")
+check(not C.startsAutoAttack({ endedAt = 10, x = 500, y = 150, duration = 0.1, moved = 90 }, 10.2, 500, 150),
+	"первое касание было поворотом камеры — не автоатака")
+
 if failed == 0 then
 	print("правила боя героя соблюдены")
 else
