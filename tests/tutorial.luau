@@ -71,14 +71,17 @@ for side = 1, 2 do
 	check(tz * gz < 0, "казна и гоблин по разные стороны алтаря")
 end
 
--- Пушка: там же, где её ставит Server.LaneDefense (у внешней башни, на 9 стадов ближе к своему замку)
+-- Пушка: дверь внешней башни, как в Server.LaneDefense (башня в BattleSim.buildBases, дверь на 7 стадов ближе к своему замку)
 local Sim = require("../src/shared/BattleSim").new(Config)
 for side = 1, 2 do
 	local f = side == 1 and 1 or -1
 	for lane = 1, 3 do
-		local x, z = T.place(Config, side, "cannon", lane, Sim.laneZ)
-		local ex = -f * Config.Map.OuterTowerX - f * 9
-		check(x == ex and z == Sim.laneZ(lane, ex), string.format("пушка стороны %d линии %d", side, lane))
+		for slot = 1, 2 do
+			local x, z = T.place(Config, side, "cannon", lane, Sim.laneZ, slot)
+			local tx = -f * Config.Map.OuterTowerX
+			local tz = Sim.laneZ(lane, tx) + (slot == 2 and 1 or -1) * Config.Map.TowerSide
+			check(x == tx - f * 7 and z == tz, string.format("дверь пушки стороны %d линии %d башни %d", side, lane, slot))
+		end
 	end
 end
 

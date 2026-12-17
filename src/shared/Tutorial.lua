@@ -166,8 +166,8 @@ end
 -- дальний лагерь или казна могут ещё не прийти на телефон, а стрелка нужна сразу.
 -- Те же формулы, что у сервера: Server.Heroes (алтарь, казна, гоблин), Server.Heroes.Creeps (лагеря),
 -- Server.LaneDefense (пушки).
--- Пушка: у внешней башни линии lane, как в Server.LaneDefense; laneZ — BattleSim.laneZ.
-function M.place(config, side, name, lane, laneZ)
+-- Пушка: дверь внешней башни линии lane (slot — какая из двух башен), laneZ — BattleSim.laneZ.
+function M.place(config, side, name, lane, laneZ, slot)
 	local f = side == 1 and 1 or -1
 	local altarX = -f * (config.Map.CitadelX - config.Hero.altarForward)
 	if name == "camp1" then
@@ -181,8 +181,11 @@ function M.place(config, side, name, lane, laneZ)
 	elseif name == "goblin" then
 		return altarX, config.Goblin.offset
 	elseif name == "cannon" and lane and laneZ then
-		local x = -f * (config.Map.OuterTowerX + 9)
-		return x, laneZ(lane, x)
+		-- Пушка стоит на внешней башне, кнопка «Сесть за пушку» — у двери позади башни (Server.LaneDefense).
+		-- Башен на линии две, по обе стороны дороги: slot 1 — со стороны меньшего Z, 2 — большего.
+		local towerX = -f * config.Map.OuterTowerX
+		local e = slot == 2 and 1 or -1
+		return towerX - f * 7, laneZ(lane, towerX) + e * config.Map.TowerSide
 	end
 	return nil
 end
