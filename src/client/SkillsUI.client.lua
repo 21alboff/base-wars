@@ -100,6 +100,45 @@ local levelText = make("TextLabel", {
 	Text = "",
 }, levelFrame)
 
+-- Мана: тонкая синяя полоса над полосой уровня. Способности тратят ману, она копится сама.
+local MANA = Config.Hero.mana
+local manaFrame = make("Frame", {
+	Size = UDim2.fromOffset(BAR_W, 14),
+	Position = at(-146),
+	BackgroundColor3 = Color3.fromRGB(20, 22, 40),
+	BackgroundTransparency = 0.25,
+}, gui)
+make("UICorner", { CornerRadius = UDim.new(0, 5) }, manaFrame)
+local manaFill = make("Frame", {
+	Size = UDim2.fromScale(1, 1),
+	BackgroundColor3 = Color3.fromRGB(70, 130, 255),
+	BorderSizePixel = 0,
+}, manaFrame)
+make("UICorner", { CornerRadius = UDim.new(0, 5) }, manaFill)
+local manaText = make("TextLabel", {
+	BackgroundTransparency = 1,
+	Size = UDim2.fromScale(1, 1),
+	Font = Enum.Font.GothamBold,
+	TextSize = 11,
+	TextColor3 = Color3.new(1, 1, 1),
+	TextStrokeTransparency = 0.5,
+	Text = "",
+}, manaFrame)
+
+local function manaNow()
+	local max = player:GetAttribute("MaxMana") or MANA.base
+	return player:GetAttribute("Mana") or max, max
+end
+
+local function refreshMana()
+	local mana, max = manaNow()
+	manaFill.Size = UDim2.fromScale(math.clamp(mana / math.max(max, 1), 0, 1), 1)
+	manaText.Text = string.format("Мана %d / %d", math.floor(mana), max)
+end
+player:GetAttributeChangedSignal("Mana"):Connect(refreshMana)
+player:GetAttributeChangedSignal("MaxMana"):Connect(refreshMana)
+refreshMana()
+
 local function refreshLevel()
 	local xp = player:GetAttribute("XP") or 0
 	local lv = level()
@@ -228,7 +267,8 @@ local function refreshSlots()
 			ui.rank.Text = stock and ("×" .. stock) or ""
 			ui.stroke.Color = color
 		end
-		ui.sub.Text = SLOT_TITLE[slot]
+		local cost = sk and slot ~= "E" and (sk.mana or MANA.cost[slot]) or nil
+		ui.sub.Text = cost and string.format("%s · %d маны", SLOT_TITLE[slot], cost) or SLOT_TITLE[slot]
 	end
 end
 
@@ -243,7 +283,16 @@ RunService.RenderStepped:Connect(function()
 		if stock and stock > 0 then
 			left = 0 -- заряд есть: способность готова, следующий копится
 		end
-		if left > 0 then
+		local skNow = slot ~= "E" and slotInfo(slot)
+		local cost = skNow and (skNow.mana or MANA.cost[slot]) or 0
+		local short = cost > 0 and manaNow() < cost
+		if left <= 0 and short then
+			-- перезарядка прошла, но маны не хватает: синяя тень и надпись
+			ui.shade.Size = UDim2.fromScale(1, 1)
+			ui.shade.BackgroundColor3 = Color3.fromRGB(20, 40, 120)
+			ui.cd.Text = "мана"
+		elseif left > 0 then
+			ui.shade.BackgroundColor3 = Color3.new(0, 0, 0)
 			local sk, r = slotInfo(slot)
 			local total = sk and sk.cooldown and Levels.byRank(sk.cooldown, r) or left
 			ui.shade.Size = UDim2.fromScale(1, math.clamp(left / math.max(total, 0.01), 0, 1))

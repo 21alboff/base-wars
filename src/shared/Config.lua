@@ -166,6 +166,9 @@ Config.Hero = {
 	sprintAfter = 1.0, -- столько секунд спринта, и удар считается ударом с разбега
 	-- Спринт: Shift на компьютере, на телефоне — дотянуть джойстик вверх за край. Запас кончается, потом копится.
 	sprint = { speed = 1.35, stamina = 6, regenDelay = 1, regenTime = 4, touchPull = 1.35 },
+	-- Мана (решение ilias): способности тратят ману, она понемногу копится, запас растёт с уровнем героя.
+	-- Бой становится расчётом: какую способность и когда тратить. У мага (Интеллект) маны больше.
+	mana = { base = 100, perLevel = 10, regen = 5, cost = { Q = 25, W = 40 }, classMult = { mage = 1.3 } },
 	sprintKnockBonus = 0.5, -- удар с разбега толкает на 50% сильнее
 	dodge = { time = 0.35, speed = 45, cooldown = 1.5, invuln = 0.25 },
 	block = { reduce = 0.6, knockReduce = 0.7, speedMult = 0.4, frontCos = 0.34, breakStun = 0.5 },
@@ -438,7 +441,7 @@ Config.Army = {
 	siegeByLevel = { 1, 1, 1.2, 1.5, 2, 2.8, 4, 7, 12 },
 	wavesFirst = 3, -- волн в первом ходу
 	wavesPerTurn = 4, -- волн в остальных ходах
-	waveEvery = 40, -- секунд между волнами (было 60: бой динамичнее, равный матч около 24 минут вместо 37)
+	waveEvery = 40, -- секунд между волнами (было 60). С прочностью ×1,5 и ценами ×0,7 равный матч около 20 минут
 	pause = 15, -- передышка между ходами: волн нет, герои возрождаются (было 20)
 	choiceTime = 15, -- секунд на выбор нового бойца; не выбрал — берётся первый вариант
 	start = { { class = "Spear", rank = 1 }, { class = "Spear", rank = 1 }, { class = "Archer", rank = 1 } }, -- волна 1 уровня на каждую линию
@@ -448,35 +451,35 @@ Config.Army = {
 	-- banner — знаменосец: свои рядом бьют сильнее. rotate — один такой боец на волну, линии по очереди.
 	-- veterans — все рекруты в волне становятся рангом II. bonus — добавка к силе всей армии.
 	levels = {
-		[2] = { price = 30, options = {
+		[2] = { price = 21, options = {
 			{ name = "Осадное орудие", add = { class = "Siege", rank = 1 } },
 			{ name = "Ещё одна лучница", add = { class = "Archer", rank = 1 } },
 		} },
-		[3] = { price = 50, options = {
+		[3] = { price = 35, options = {
 			{ name = "Копейщик", add = { class = "Spear", rank = 1 } },
 			{ name = "Всадник", add = { class = "Cavalry", rank = 1 } },
 		} },
-		[4] = { price = 80, options = {
+		[4] = { price = 56, options = {
 			{ name = "Лучница", add = { class = "Archer", rank = 1 } },
 			{ name = "Знаменосец", note = "+10% урона своим рядом", add = { class = "Spear", rank = 1, banner = true } },
 		} },
-		[5] = { price = 110, options = {
+		[5] = { price = 77, options = {
 			{ name = "Всадник", add = { class = "Cavalry", rank = 1 } },
 			{ name = "Осадное орудие", add = { class = "Siege", rank = 1 } },
 		} },
-		[6] = { price = 150, options = {
+		[6] = { price = 105, options = {
 			{ name = "Всадник ранга II", add = { class = "Cavalry", rank = 2 } },
 			{ name = "Лучница ранга II", add = { class = "Archer", rank = 2 } },
 		} },
-		[7] = { price = 190, options = {
+		[7] = { price = 133, options = {
 			{ name = "Копейщик ранга II", add = { class = "Spear", rank = 2 } },
 			{ name = "Осадное ранга II", add = { class = "Siege", rank = 2 } },
 		} },
-		[8] = { price = 240, options = {
+		[8] = { price = 168, options = {
 			{ name = "Легенда расы", note = "ранг IV, одна на волну, линии по очереди", add = { class = "Cavalry", rank = 4, rotate = true } },
 			{ name = "Ветераны", note = "все рекруты в волне становятся рангом II", veterans = true },
 		} },
-		[9] = { price = 300, options = {
+		[9] = { price = 210, options = {
 			{ name = "Копейщик ранга II и +10% армии", add = { class = "Spear", rank = 2 }, bonus = 0.10 },
 			{ name = "Лучница ранга II и +10% армии", add = { class = "Archer", rank = 2 }, bonus = 0.10 },
 		} },
@@ -502,7 +505,7 @@ Config.Army = {
 	maxAlivePerLane = 16, -- больше стольких своих бойцов на линии не держим: новые не выходят, пока старые живы
 	banner = { radius = 16, mult = 1.1 },
 	treasuryOffset = 14, -- казна стоит сбоку от алтаря
-	buildingHpMult = 2, -- постройки в этом режиме вдвое прочнее: волны идут непрерывно, и без этого Цитадель падала к 3–4 ходу
+	buildingHpMult = 1.5, -- постройки прочнее в 1,5 раза (было 2; решение ilias: матч около 20 минут, цены уровней армии ×0,7)
 }
 
 -- Защита линий и камбэк в «Главнокомандующем». У героя три способа помочь проседающей линии,
