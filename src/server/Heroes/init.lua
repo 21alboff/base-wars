@@ -15,6 +15,8 @@ local Levels = require(Shared:WaitForChild("HeroLevels")).new(Config)
 local Upgrades = require(Shared:WaitForChild("HeroUpgrades")).new(Config)
 local Geo = require(Shared:WaitForChild("MapGeo")).new(Config)
 local Rewards = require(Shared:WaitForChild("Rewards"))
+local HeroMotion = require(Shared:WaitForChild("HeroMotion"))
+local Motion = HeroMotion.new(Config)
 local Creeps = require(script.Creeps)
 local Skills = require(script.Skills)
 local Sight = require(script.Sight)
@@ -94,6 +96,33 @@ end
 
 local function flat(v)
 	return Vector3.new(v.X, 0, v.Z)
+end
+
+local classOf = Motion.classOf -- только «mage», «rogue», «necro», без служебных полей таблицы классов
+Heroes.classOf = classOf
+
+-- Лимит частых запросов: ведро на burst запросов, пополняется rate в секунду.
+-- Честный игрок до него не доходит, а поток поддельных событий срезается.
+local buckets = {} -- [имя] = { [Player] = { tokens, at } }
+local function allow(name, player, rate, burst)
+	local list = buckets[name]
+	if not list then
+		list = {}
+		buckets[name] = list
+	end
+	local now = os.clock()
+	local b = list[player]
+	if not b then
+		b = { tokens = burst, at = now }
+		list[player] = b
+	end
+	b.tokens = math.min(burst, b.tokens + (now - b.at) * rate)
+	b.at = now
+	if b.tokens < 1 then
+		return false
+	end
+	b.tokens -= 1
+	return true
 end
 
 local function unitOr(v, fallback)
@@ -400,7 +429,7 @@ local function refreshMaxHp(player)
 end
 
 local function applyItems(player)
-	local cls = Config.HeroClasses[player:GetAttribute("HeroClass") or ""]
+	local cls = classOf(player:GetAttribute("HeroClass"))
 	local armor, sword, skill, speed, attack, cd, stamina, hp = 0, 0, 0, 0, 1, 0, 0, 0
 	for _, it in ipairs(GC.items) do
 		if not it.stack and player:GetAttribute("Item_" .. it.id) then
@@ -458,8 +487,12 @@ function Heroes.buy(player, id, lane)
 	if not side or not root or not aliveHumanoid(character) then
 		return "покупать можно только в матче"
 	end
-	if (flat(root.Position - Heroes.goblinPosition(side))).Magnitude > GC.radius + 4 then
-		return "подойдите к гоблину"
+	local goblin = Heroes.goblinPosition(side)
+	if (flat(root.Position - goblin)).Magnitude > GC.radius + 4 or math.abs(root.Position.Y - goblin.Y) > 12 then
+		return "подойдите к гоблину" -- и по высоте: со стены или крыши над лавкой не купить
+	end
+	if player:GetAttribute("Teleporting") then
+		return "подождите, пока вас перенесут"
 	end
 	local shards = player:GetAttribute("Shards") or 0
 	if shards < item.price then
@@ -619,14 +652,19 @@ local function applyClass(player)
 	applyItems(player)
 end
 
+local lastClassAt = {}
 ClassEvent.OnServerEvent:Connect(function(player, class)
-	if type(class) ~= "string" or not Config.HeroClasses[class] or class == "order" or class == "unlock"
-		or class == "ranks" or class == "keys" then
-		return
+	if not classOf(class) then
+		return -- только «mage», «rogue» или «necro»
 	end
 	if player:GetAttribute("MatchSide") then
 		return -- класс меняется только между матчами
 	end
+	local now = os.clock()
+	if now - (lastClassAt[player] or -math.huge) < 0.25 then
+		return -- не чаще четырёх раз в секунду: смена класса пересчитывает героя целиком
+	end
+	lastClassAt[player] = now
 	player:SetAttribute("HeroClass", class)
 	Skills.reset(player)
 	for _, it in ipairs(GC.items) do
@@ -646,7 +684,15 @@ SkillEvent.OnServerEvent:Connect(function(player, action, slot, arg)
 		return
 	end
 	lastSkillAt[player] = now
+	if type(slot) ~= "string" then
+		return
+	end
 	if action == "use" then
+		-- Ни оглушённый, ни сидящий за пушкой, ни переносимый к алтарю герой умения не применяет
+		local st = stateOf(player)
+		if st.stunUntil > now or player:GetAttribute("Gunner") ~= nil or player:GetAttribute("Teleporting") then
+			return
+		end
 		Skills.use(player, slot, arg)
 	elseif action == "pick" then
 		Skills.pick(player, slot, arg)
@@ -770,7 +816,7 @@ function Heroes.damageHero(victim, amount, source, fromPos, opts)
 
 	if now >= st.knockImmuneUntil then
 		local side, up = Combat.knockSpeed(opts.knock or "weak", opts.sprint, 0, held)
-		local cls = Config.HeroClasses[victim:GetAttribute("HeroClass") or ""]
+		local cls = classOf(victim:GetAttribute("HeroClass"))
 		if cls and cls.knockMult then
 			side *= cls.knockMult -- Повелитель мёртвых тяжёлый
 			up *= cls.knockMult
@@ -780,6 +826,7 @@ function Heroes.damageHero(victim, amount, source, fromPos, opts)
 			end
 		end
 		local dir = unitOr(flat(root.Position - fromPos), flat(-look).Magnitude > 0 and flat(-look).Unit or Vector3.xAxis)
+		st.knockUntil = now + H.knock.duration + 0.2 -- отброс не считается ни спринтом, ни падением
 		KnockEvent:FireClient(victim, {
 			velocity = dir * side + Vector3.new(0, up, 0),
 			duration = H.knock.duration,
@@ -840,9 +887,10 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 	st.lastAttack = now
 	st.blocking = false
 
-	local falling = flags.falling == true and hum.FloorMaterial == Enum.Material.Air
-	local horizontalSpeed = flat(root.AssemblyLinearVelocity).Magnitude
-	local sprint = flags.sprint == true and horizontalSpeed > hum.WalkSpeed * 0.6
+	-- «Падающий удар» и «удар с разбега» клиент только заявляет, а сервер сверяет со своим
+	-- наблюдением за движением героя (Shared.HeroMotion): снижение в воздухе и бег быстрее шага.
+	local falling = flags.falling == true and hum.FloorMaterial == Enum.Material.Air and Heroes.fallingNow(player)
+	local sprint = flags.sprint == true and Heroes.sprintConfirmed(player)
 	local damage, crit = Combat.damage(Heroes.swordHit(player), kind, combo, falling)
 	local sword = Levels.sword(player:GetAttribute("HeroLevel") or 1)
 	-- Предметы: удар после спринта сильнее (Плащ ветра), сильный удар толкает дальше (Тяжёлый наруч)
@@ -897,7 +945,8 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 						end
 					elseif target:GetAttribute("Soldier") and soldiers then
 						-- вражеский солдат на линии: меч бьёт вполсилы, сильный удар отталкивает группу
-						if target:GetAttribute("Side") ~= player:GetAttribute("MatchSide") then
+						local mySide = player:GetAttribute("MatchSide")
+						if mySide and target:GetAttribute("Side") ~= mySide then
 							local amount = damage * Config.HeroLevels.soldierMult
 							local dealt = soldiers.damage(target, amount, player, dir, kind == "heavy")
 							if dealt > 0 then
@@ -959,9 +1008,16 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 	end
 end)
 
+local ACTIONS = { charge = true, potion = true, depositOn = true, depositOff = true }
 ActionEvent.OnServerEvent:Connect(function(player, action)
+	if not ACTIONS[action] or (action ~= "depositOff" and not allow("action", player, 10, 10)) then
+		return -- неизвестное действие или поток запросов
+	end
 	local st = stateOf(player)
 	local now = os.clock()
+	if action == "depositOn" and not (player:GetAttribute("MatchSide") and aliveHumanoid(player.Character)) then
+		return -- сдавать золото может только живой герой в матче
+	end
 	if action == "charge" then
 		st.chargeStart = now
 		st.blocking = false
@@ -1063,6 +1119,10 @@ end
 Players.PlayerRemoving:Connect(function(player)
 	lastBuyAt[player] = nil
 	lastSkillAt[player] = nil
+	lastClassAt[player] = nil
+	for _, list in pairs(buckets) do
+		list[player] = nil
+	end
 	state[player] = nil
 	pendingRespawn[player] = nil
 end)
@@ -1094,7 +1154,7 @@ end
 -- Скорость сдачи в этой точке: у казны быстро, на своей половине медленно, на чужой нельзя
 function Heroes.depositRate(side, position)
 	local t = Heroes.treasuryPosition(side)
-	if (flat(position - t)).Magnitude <= AC.deposit.radius then
+	if (flat(position - t)).Magnitude <= AC.deposit.radius and math.abs(position.Y - t.Y) <= (AC.deposit.height or 14) then
 		return AC.deposit.near, "near"
 	elseif onOwnHalf(side, position) then
 		return AC.deposit.far, "far"
@@ -1153,26 +1213,38 @@ function Heroes.dropPocket(player, position)
 	table.insert(drops, { part = pile, amount = gold, shards = shards, expires = os.clock() + AC.dropLifetime })
 end
 
--- Убрать всё выпавшее золото и обнулить карманы (начало и конец матча)
-function Heroes.resetGold()
+-- Обнулить карман, опыт, умения и предметы одного героя
+local function resetHero(p)
+	p:SetAttribute("Pocket", 0)
+	p:SetAttribute("Depositing", nil)
+	p:SetAttribute("Shards", 0)
+	p:SetAttribute("XP", 0)
+	p:SetAttribute("HeroLevel", 1)
+	Skills.reset(p)
+	p:SetAttribute("Upgrades", nil)
+	p:SetAttribute("Cards", nil)
+	p:SetAttribute("Potions", 0)
+	for _, it in ipairs(GC.items) do
+		p:SetAttribute("Item_" .. it.id, nil)
+	end
+	applyItems(p)
+end
+
+-- Убрать всё выпавшее золото и обнулить карманы (начало и конец матча).
+-- players — участники матча: героев в лобби это не касается, и ошибка у одного игрока
+-- не срывает старт матча (отчёт тестера 28). Без списка — все игроки на сервере.
+function Heroes.resetGold(players)
 	for _, d in ipairs(drops) do
 		d.part:Destroy()
 	end
 	drops = {}
-	for _, p in ipairs(Players:GetPlayers()) do
-		p:SetAttribute("Pocket", 0)
-		p:SetAttribute("Depositing", nil)
-		p:SetAttribute("Shards", 0)
-		p:SetAttribute("XP", 0)
-		p:SetAttribute("HeroLevel", 1)
-		Skills.reset(p)
-		p:SetAttribute("Upgrades", nil)
-		p:SetAttribute("Cards", nil)
-		p:SetAttribute("Potions", 0)
-		for _, it in ipairs(GC.items) do
-			p:SetAttribute("Item_" .. it.id, nil)
+	for _, p in ipairs(players or Players:GetPlayers()) do
+		if p.Parent == Players then
+			local ok, err = pcall(resetHero, p)
+			if not ok then
+				warn("Сброс героя " .. p.Name .. " не удался: " .. tostring(err))
+			end
 		end
-		applyItems(p)
 	end
 end
 
@@ -1237,6 +1309,70 @@ local function onCreepKilled(hurtBy, xp, position, killer, model)
 	end
 end
 
+------------------------------------------------------------------
+-- Движение героя глазами сервера: спринт и падение (правила в Shared.HeroMotion)
+------------------------------------------------------------------
+local function walkSpeedOf(player, hum)
+	local haste = 1
+	if workspace:GetServerTimeNow() < (player:GetAttribute("HasteUntil") or 0) then
+		haste = player:GetAttribute("HasteMult") or 1
+	end
+	return hum.WalkSpeed * (player:GetAttribute("SpeedMult") or 1) * haste
+end
+
+local function trackMotion(player, st, step, now)
+	local character = player.Character
+	local hum = aliveHumanoid(character)
+	local root = character and rootOf(character)
+	if not st.motion or st.motionOf ~= character then
+		st.motion = Motion.newTrack(player:GetAttribute("StaminaMult"))
+		st.motionOf = character
+	end
+	if not hum or not root then
+		st.motion.x = nil
+		return
+	end
+	local pos = root.Position
+	Motion.track(st.motion, {
+		now = now,
+		dt = step,
+		x = pos.X,
+		y = pos.Y,
+		z = pos.Z,
+		walk = walkSpeedOf(player, hum),
+		staminaMult = player:GetAttribute("StaminaMult"),
+		knocked = now < (st.knockUntil or 0),
+		inAir = hum.FloorMaterial == Enum.Material.Air,
+	})
+end
+
+function Heroes.sprintConfirmed(player)
+	return Motion.sprintConfirmed(stateOf(player).motion)
+end
+
+function Heroes.fallingNow(player)
+	local st = stateOf(player)
+	local root = player.Character and rootOf(player.Character)
+	local now = os.clock()
+	return root ~= nil and now >= (st.knockUntil or 0) and Motion.falling(st.motion, root.Position.Y, now)
+end
+
+local motionAcc = 0
+RunService.Heartbeat:Connect(function(dt)
+	motionAcc += dt
+	if motionAcc < HeroMotion.Tuning.step then
+		return
+	end
+	local step = motionAcc
+	motionAcc = 0
+	local now = os.clock()
+	for _, player in ipairs(Players:GetPlayers()) do
+		if player.Character then
+			trackMotion(player, stateOf(player), step, now)
+		end
+	end
+end)
+
 local acc = 0
 RunService.Heartbeat:Connect(function(dt)
 	acc += dt
@@ -1267,6 +1403,7 @@ RunService.Heartbeat:Connect(function(dt)
 			if not side or not root or not aliveHumanoid(character) or pocket <= 0 or not Heroes.onDeposit then
 				player:SetAttribute("Depositing", nil)
 				st.depositAcc = 0
+				st.depositing = false -- сдача закончилась: золото кончилось, герой погиб или вышел из матча
 			else
 				local rate, where = Heroes.depositRate(side, root.Position)
 				player:SetAttribute("Depositing", where)

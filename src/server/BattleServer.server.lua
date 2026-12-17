@@ -569,6 +569,17 @@ end
 -- Матч «Главнокомандующего» между first и second. Если second нет, за красную базу играет бот.
 -- Драфта нет: армия выходит волнами из своих ворот, её состав и силу задаёт уровень армии,
 -- а уровень растёт от золота, которое герой сдаёт в казну.
+-- Игроки матча, которые ещё на сервере: только их обнуляет Heroes.resetGold (лобби не трогаем)
+local function matchHeroes(first, second)
+	local list = {}
+	for _, p in ipairs({ first, second or false }) do
+		if p and p.Parent == Players then
+			table.insert(list, p)
+		end
+	end
+	return list
+end
+
 local function playMatch(m, first, second)
 	-- m.players уже задал runMatch: если кто-то успел выйти, его место занято ботом
 	m.phase = "battle"
@@ -652,7 +663,7 @@ local function playMatch(m, first, second)
 			return currentMatch == m and m or nil
 		end,
 	})
-	Heroes.resetGold()
+	Heroes.resetGold(matchHeroes(first, second))
 	for side = 1, 2 do
 		if not m.players[side] then
 			local ok, err = pcall(startBot, m, side)
@@ -722,7 +733,7 @@ local function playMatch(m, first, second)
 		sendState(m)
 	end
 	LaneDefense.clear()
-	Heroes.resetGold()
+	Heroes.resetGold(matchHeroes(first, second))
 end
 
 ------------------------------------------------------------------
@@ -984,8 +995,11 @@ ChooseRaceEvent.OnServerEvent:Connect(function(player, race)
 	if not Races.isValid(race) then
 		return
 	end
+	if player:GetAttribute("Race") == race then
+		return -- та же раса: ничего не меняется
+	end
 	local now = os.clock()
-	if player:GetAttribute("Race") ~= race and now - (lastRaceAt[player] or 0) < 0.1 then
+	if now - (lastRaceAt[player] or 0) < 0.1 then
 		return
 	end
 	lastRaceAt[player] = now
@@ -1005,7 +1019,7 @@ end)
 
 -- Выбор варианта нового уровня армии. В 1х1 выбирает сам игрок, в 2х2 оба голосуют.
 local lastChoiceAt = {}
-ArmyChoiceEvent.OnServerEvent:Connect(function(player, index, matchId)
+ArmyChoiceEvent.OnServerEvent:Connect(function(player, index, matchId, level)
 	local m = currentMatch
 	if not m or not m.armies or matchId ~= m.id then
 		return
@@ -1019,7 +1033,11 @@ ArmyChoiceEvent.OnServerEvent:Connect(function(player, index, matchId)
 		return
 	end
 	lastChoiceAt[player] = now
-	if Army.vote(m.armies[side], player, index) then
+	-- голос привязан к уровню, за который голосовали: запоздалый клик не уйдёт в следующий выбор
+	if type(level) ~= "number" then
+		return
+	end
+	if Army.vote(m.armies[side], player, index, level, os.clock()) then
 		m.dirty = true
 	end
 end)
@@ -1057,7 +1075,12 @@ Heroes.setSoldiers({
 	damage = function(model, amount, player, dir, push)
 		local m = currentMatch
 		local e = unitByModel[model]
-		if not m or not e or e.hp <= 0 or m.phase == "ended" or player:GetAttribute("MatchSide") == e.side then
+		if not m or not e or e.hp <= 0 or m.phase == "ended" then
+			return 0
+		end
+		-- Бьёт только участник этого матча и только чужих солдат (зритель из лобби без стороны не в счёт)
+		local side = typeof(player) == "Instance" and player:GetAttribute("MatchSide")
+		if not side or not m.players or m.players[side] ~= player or e.side == side then
 			return 0
 		end
 		local dealt = Sim.hurt(m, e, amount)
@@ -1109,7 +1132,13 @@ end
 Heroes.onTeleport = function(player)
 	LaneDefense.leave(player)
 end
+local lastLeaveAt = {}
 LeaveCannonEvent.OnServerEvent:Connect(function(player)
+	local now = os.clock()
+	if now - (lastLeaveAt[player] or 0) < 0.2 then
+		return -- выход идемпотентный, но поток запросов не нужен
+	end
+	lastLeaveAt[player] = now
 	LaneDefense.leave(player)
 end)
 
@@ -1132,6 +1161,7 @@ Players.PlayerRemoving:Connect(function(player)
 	lastChoiceAt[player] = nil
 	lastLobbyAt[player] = nil
 	lastRaceAt[player] = nil
+	lastLeaveAt[player] = nil
 	removeFromQueue(player)
 	local m = currentMatch
 	local side = m and sideOf(m, player)

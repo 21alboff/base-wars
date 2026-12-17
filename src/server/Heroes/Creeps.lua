@@ -525,6 +525,11 @@ function Creeps.damage(model, amount, attacker, dir, knockKind, sprint, opts)
 	if not c or c.hum.Health <= 0 then
 		return 0
 	end
+	-- Пока идёт матч, кэмпы принадлежат матчу: бьют только его участники. Вне матча это тренировочные
+	-- цели для всех. Иначе игрок из лобби мог бы забрать чужое золото и опыт (отчёт тестера 28).
+	if workspace:GetAttribute("BattleTurn") and not (typeof(attacker) == "Instance" and attacker:GetAttribute("MatchSide")) then
+		return 0
+	end
 	local now = os.clock()
 	if not opts.skill then
 		if not Combat.canHitAgain(c.hitBy[attacker], now) then

@@ -89,9 +89,13 @@ function Army.new(Config)
 		return false
 	end
 
-	function M.vote(st, who, index)
+	-- level и now необязательны: голос за другой уровень или после срока не принимается
+	function M.vote(st, who, index, level, now)
 		local c = st.choice
 		if not c then
+			return false
+		end
+		if (level ~= nil and level ~= c.level) or (now ~= nil and now > c.deadline) then
 			return false
 		end
 		local opts = A.levels[c.level].options

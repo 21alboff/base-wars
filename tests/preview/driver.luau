@@ -906,19 +906,33 @@ if SCENARIO == "lobby" then
 		local cannonModel = myCannon.Parent.Parent
 		check("пушка — часть башни (" .. tostring(cannonModel.Parent and cannonModel.Parent.Name) .. ")",
 			cannonModel.Parent ~= nil and (cannonModel.Parent.Name == "Tower" or cannonModel.Parent.Name == "GateTower"))
-		PPS.PromptTriggered:__fire(myCannon, A)
+		-- кнопку сервер принимает только у живого героя рядом с ней (отчёт тестера 28)
+		local function press(prompt)
+			local r = A.Character:FindFirstChild("HumanoidRootPart")
+			if A:GetAttribute("Gunner") == nil then
+				r.CFrame = CFrame.new(prompt.Parent.Position + Vector3.new(0, 1, 0))
+			end
+			PPS.PromptTriggered:__fire(prompt, A)
+		end
+		do
+			local r = A.Character:FindFirstChild("HumanoidRootPart")
+			r.CFrame = CFrame.new(myCannon.Parent.Position + Vector3.new(0, 0, 40))
+			PPS.PromptTriggered:__fire(myCannon, A)
+			check("издалека за пушку не сесть", A:GetAttribute("Gunner") == nil)
+		end
+		press(myCannon)
 		local rA = A.Character:FindFirstChild("HumanoidRootPart")
 		check("Аня села за пушку центральной линии", A:GetAttribute("Gunner") == 2)
 		local blade = A.Character:FindFirstChild("HeroSword") and A.Character.HeroSword:FindFirstChild("Blade")
 		check("за пушкой меч спрятан", blade == nil or blade.Transparency == 1)
 		check("и поднялась на балкон башни (" .. math.floor(rA.Position.Y - groundY) .. " над землёй)", rA.Position.Y - groundY > 9)
 		check("балкон снаружи башни со стороны врага", cannonModel:FindFirstChild("Balcony") ~= nil)
-		PPS.PromptTriggered:__fire(myCannon, A)
+		press(myCannon)
 		check("и встала из-за пушки", A:GetAttribute("Gunner") == nil)
 		check("встала — меч снова виден", blade == nil or blade.Transparency == 0)
 		check("и спустилась к двери башни (" .. math.floor(rA.Position.Y - groundY) .. ")", rA.Position.Y - groundY < 6)
 		-- сидела за пушкой, а её перенесли к алтарю (начало хода): якорь снят, Аня может ходить
-		PPS.PromptTriggered:__fire(myCannon, A)
+		press(myCannon)
 		local rootA = A.Character:FindFirstChild("HumanoidRootPart")
 		check("за пушкой герой на якоре", A:GetAttribute("Gunner") == 2 and rootA.Anchored == true)
 		require("Heroes").teleport(A, CFrame.new(rootA.Position + Vector3.new(0, 0, 60)))
@@ -926,17 +940,17 @@ if SCENARIO == "lobby" then
 		check("после переноса нет метки «переносится»", A:GetAttribute("Teleporting") == nil)
 		-- пока героя переносят (ждём подгрузку мира), сесть за пушку нельзя
 		A:SetAttribute("Teleporting", true)
-		PPS.PromptTriggered:__fire(myCannon, A)
+		press(myCannon)
 		check("во время переноса за пушку не сесть", A:GetAttribute("Gunner") == nil and rootA.Anchored == false)
 		A:SetAttribute("Teleporting", nil)
 		-- кнопка «Встать» на экране
-		PPS.PromptTriggered:__fire(myCannon, A)
+		press(myCannon)
 		game:GetService("ReplicatedStorage"):FindFirstChild("BattleRemotes").LeaveCannon.OnServerEvent:__fire(A)
 		check("кнопка «Встать» поднимает из-за пушки", A:GetAttribute("Gunner") == nil and rootA.Anchored == false)
-		PPS.PromptTriggered:__fire(myFort, A)
+		press(myFort)
 		check("башня укреплена, кнопка ждёт перезарядки", myFort.Enabled == false)
 		-- живой тест в Studio: стоило игроку сесть за пушку, матч обрывался («bot is not a valid member of Player»)
-		PPS.PromptTriggered:__fire(myCannon, A)
+		press(myCannon)
 		local sat = A:GetAttribute("Gunner") == 2
 		at(3, function()
 			-- за эти секунды сервер не раз прогнал пушки: матч не оборвался
@@ -993,7 +1007,10 @@ if SCENARIO == "lobby" then
 		local id = last("State", A).matchId
 		ArmyChoice:__fire(A, 2, id + 1)
 		check("выбор с чужим номером матча не принят", (last("State", A).army.choice or {}).myVote == nil)
-		ArmyChoice:__fire(A, 2, id)
+		ArmyChoice:__fire(A, 2, id, 3)
+		check("голос за другой уровень армии не принят", (last("State", A).army.choice or {}).myVote == nil)
+		clock += 1
+		ArmyChoice:__fire(A, 2, id, 2)
 	end)
 	at(70, function()
 		local a = last("State", A).army
