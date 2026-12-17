@@ -321,6 +321,11 @@ function Animator.pose(s, out)
 		end
 	end
 
+	-- на мосту вбок не дальше края настила (s.sideMax считает BattleFX)
+	if s.sideMax then
+		bodyX = math.clamp(bodyX, -s.sideMax, s.sideMax)
+	end
+
 	local body = CFrame.new(bodyX, bodyY, bodyZ) * CFrame.Angles(bodyPitch, bodyYaw, bodyRoll)
 	-- гибель: как падает, зависит от того, чем убили. Стрела или ядро издали — назад, удар в ближнем бою — вперёд,
 	-- ядро вблизи или натиск всадника — отбрасывает назад с разворотом.
