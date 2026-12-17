@@ -644,26 +644,48 @@ end), false, Enum.KeyCode.ButtonL3)
 ContextActionService:BindAction("HeroDeposit", touchAction(setDeposit), true, Enum.KeyCode.ButtonY)
 
 ContextActionService:SetTitle("HeroAttack", "Удар")
-ContextActionService:BindAction("HeroPotion", touchAction(function(down)
-	if down then
-		ActionEvent:FireServer("potion")
-	end
-end), true, Enum.KeyCode.ButtonX)
-ContextActionService:SetTitle("HeroPotion", "Зелье")
-ContextActionService:SetTitle("HeroDeposit", "В казну")
 -- Место и размер кнопок под палец (UiFit.touchLayout): «Удар» слева от прыжка Roblox, «Зелье» и «В казну» над
 -- ними, слева от «Удара» — столбик умений Q и W. На планшете прыжок крупнее, и всё сдвигается.
--- Кнопок нет на компьютере без сенсора: GetButton вернёт nil.
+-- Кнопок нет на компьютере без сенсора: GetButton вернёт nil. «Зелье» привязано не всегда — тогда пропускаем.
 local UiFit = require(script.Parent:WaitForChild("UiFit"))
+local function placeTouchButton(name)
+	local b = UiFit.touchLayout(staminaGui)[name]
+	if not b then
+		return
+	end
+	pcall(ContextActionService.SetPosition, ContextActionService, name, UDim2.new(1, b.x, 1, b.y))
+	local ok, button = pcall(ContextActionService.GetButton, ContextActionService, name)
+	if ok and button then
+		button.Size = UDim2.fromOffset(b.size, b.size)
+	end
+end
+
+-- Зелье — товар лавки гоблина: кнопка на экране появляется, только когда зелья куплены, и показывает запас
+local potionBound = false
+local function refreshPotionButton()
+	local n = player:GetAttribute("Potions") or 0
+	if n > 0 and not potionBound then
+		potionBound = true
+		ContextActionService:BindAction("HeroPotion", touchAction(function(down)
+			if down then
+				ActionEvent:FireServer("potion")
+			end
+		end), true, Enum.KeyCode.ButtonX)
+		placeTouchButton("HeroPotion")
+	elseif n <= 0 and potionBound then
+		potionBound = false
+		ContextActionService:UnbindAction("HeroPotion")
+	end
+	if potionBound then
+		ContextActionService:SetTitle("HeroPotion", "Зелье ×" .. n)
+	end
+end
+player:GetAttributeChangedSignal("Potions"):Connect(refreshPotionButton)
+refreshPotionButton()
+ContextActionService:SetTitle("HeroDeposit", "В казну")
 UiFit.onResize(staminaGui, function()
-	local layout = UiFit.touchLayout(staminaGui)
 	for _, name in ipairs({ "HeroAttack", "HeroPotion", "HeroDeposit" }) do
-		local b = layout[name]
-		ContextActionService:SetPosition(name, UDim2.new(1, b.x, 1, b.y))
-		local ok, button = pcall(ContextActionService.GetButton, ContextActionService, name)
-		if ok and button then
-			button.Size = UDim2.fromOffset(b.size, b.size)
-		end
+		placeTouchButton(name)
 	end
 end)
 
