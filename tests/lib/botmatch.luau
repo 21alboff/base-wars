@@ -182,6 +182,9 @@ function BotMatch.play(opts)
 			local st = armies[side]
 			local D = bots[side] and bots[side].D
 			local wait = D and D.armyFromTurn and (m.turn or 1) < D.armyFromTurn -- учебный бот копит казну
+			if D and D.afterEnemy and armies[3 - side].level < 2 and (m.turn or 1) < D.afterEnemy then
+				wait = true -- и ждёт первого бойца соперника (как на сервере)
+			end
 			while not wait and Army.tryOpenChoice(st, 0) do
 				local lv = st.choice.level
 				local pick = 1

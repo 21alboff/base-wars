@@ -8,7 +8,11 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local player = Players.LocalPlayer
 
--- Кнопки чужой стороны не видны: у каждой кнопки атрибут Side
+-- Кнопки чужой стороны не видны: у каждой кнопки атрибут Side.
+-- Прячем дальностью срабатывания, а не Enabled: Enabled ведёт сервер (перезарядка укрепления),
+-- и прятать нужно в обе стороны — башня могла подгрузиться раньше, чем стала известна сторона
+-- игрока, или игрок сыграл прошлый матч за другую сторону.
+local baseDistance = setmetatable({}, { __mode = "k" })
 local function apply(prompt)
 	if not prompt:IsA("ProximityPrompt") or not prompt:GetAttribute("Side") then
 		return
@@ -16,10 +20,12 @@ local function apply(prompt)
 	if prompt.Name ~= "Cannon" and prompt.Name ~= "Fortify" then
 		return
 	end
-	local mine = prompt:GetAttribute("Side") == player:GetAttribute("MatchSide")
-	if not mine then
-		prompt.Enabled = false
+	if not baseDistance[prompt] then
+		baseDistance[prompt] = prompt.MaxActivationDistance
 	end
+	local side = player:GetAttribute("MatchSide")
+	local mine = side ~= nil and prompt:GetAttribute("Side") == side
+	prompt.MaxActivationDistance = mine and baseDistance[prompt] or 0
 end
 
 local function scan()

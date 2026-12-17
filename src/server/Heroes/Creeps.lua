@@ -260,7 +260,8 @@ local function groundAt(x, z)
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances = skip
 	local hit = workspace:Raycast(Vector3.new(x, walk + 60, z), Vector3.new(0, -160, 0), params)
-	if hit and hit.Position.Y > walk - 4 then
+	-- только сама земля под ногами: не вода и не верх камня или дерева (гиганты вставали на 5 стадов выше дома)
+	if hit and hit.Material ~= Enum.Material.Water and hit.Position.Y > walk - 4 and hit.Position.Y <= walk + 2 then
 		return math.max(hit.Position.Y, walk)
 	end
 	return walk
@@ -928,7 +929,8 @@ local function think(c, now, list)
 
 	if c.returning then
 		c.hum:MoveTo(c.home)
-		if (pos - c.home).Magnitude < 3 then
+		local back = pos - c.home
+		if Vector3.new(back.X, 0, back.Z).Magnitude < 3 then -- по земле: гигант выше точки дома тоже дома
 			c.returning = false
 			c.hum.Health = c.hum.MaxHealth -- бросили погоню — вылечились
 			calmDown(c)
@@ -954,7 +956,8 @@ local function think(c, now, list)
 	end
 
 	if not targetRoot then
-		if (pos - c.home).Magnitude > 6 then
+		local away = pos - c.home
+		if Vector3.new(away.X, 0, away.Z).Magnitude > 6 then
 			c.returning = true -- цели нет, а существо далеко от дома
 		end
 		return

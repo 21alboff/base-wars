@@ -364,7 +364,7 @@ Config.Creeps = {
 	-- золото — по доле урона за весь кэмп, куски реликвии — поровну между всеми, кто бил кэмп.
 	-- respawnTurns: в матче зачищенный кэмп возвращается в начале хода через столько ходов.
 	levels = {
-		[1] = { name = "Волчья стая", rec = 1, hpMult = 1, dmgMult = 1, xp = 50, gold = 12, shards = 1, respawnTurns = 1, color = { 110, 220, 110 } },
+		[1] = { name = "Волчья стая", rec = 1, hpMult = 1, dmgMult = 1, xp = 50, gold = 14, shards = 1, respawnTurns = 1, color = { 110, 220, 110 } },
 		[2] = { name = "Кабаны", rec = 2, hpMult = 1.2, dmgMult = 1, xp = 70, gold = 16, shards = 1, respawnTurns = 1, color = { 170, 230, 90 } },
 		[3] = { name = "Каменный голем", rec = 3, hpMult = 1, dmgMult = 1, xp = 100, gold = 22, shards = 2, respawnTurns = 1, color = { 240, 210, 80 } },
 		[4] = { name = "Голем и кабаны", rec = 5, hpMult = 1.2, dmgMult = 1.1, xp = 140, gold = 30, shards = 2, respawnTurns = 1, color = { 245, 160, 70 } },
@@ -584,10 +584,11 @@ Config.Bot = {
 			cannonAt = 4, fortify = true, fortifyBelow = 0.7, horn = true, picks = "counter", items = true },
 		-- Учебный матч (кнопка «Учебный матч»): бот почти не мешает, пока новичок учится.
 		-- armyFromTurn — до этого хода бот не берёт уровни армии, казна просто копится;
+		-- afterEnemy — и не берёт, пока игрок не выбрал первого бойца (но не дольше этого хода);
 		-- incomeMult — доля дохода казны бота за волну и за снесённую башню. В Config.Bot.order его нет: в лобби кнопки нет.
 		tutorial = { name = "Учебный", skill = 0.4, think = 4, idle = 0.4, reach = 0, carry = 40,
 			cannonAt = nil, fortify = false, horn = false, picks = "random", items = false,
-			armyFromTurn = 3, incomeMult = 0.6 },
+			armyFromTurn = 3, afterEnemy = 8, incomeMult = 0.6 },
 	},
 	-- План уровней армии для «Среднего»: номер варианта на каждом уровне
 	plan = { [2] = 2, [3] = 1, [4] = 2, [5] = 1, [6] = 1, [7] = 1, [8] = 1, [9] = 1 },
