@@ -797,6 +797,9 @@ local function updateUnits(dt, now)
 					local laneD, lane = Geo.laneDist(pos.X, pos.Z)
 					if laneD < Map.RoadWidth and math.abs(pos.X - Geo.riverX(Map.LaneOffset[lane])) < Map.RiverHalf + 16 then
 						a.sideMax = math.max(0, BRIDGE_SIDE - laneD)
+						-- поперечная ось моста (мировой Z) в осях юнита: зажим идёт по ней, как бы боец ни был повёрнут
+						local rp = st.model.PrimaryPart
+						a.sideAxis = rp and rp.CFrame:VectorToObjectSpace(Vector3.zAxis) or nil
 					end
 				end
 				a.drawHeld = st.drawHeld
