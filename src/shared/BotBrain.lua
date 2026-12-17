@@ -39,6 +39,18 @@ function BotBrain.new(Config, HeroLevels)
 	end
 	M.campHp = campHp
 
+	-- Насколько кэмп крепче на этом ходу и при стольких героях на стороне (Config.Creeps.scale).
+	-- Тот же расчёт в Server/Heroes/Creeps (spawnCamp).
+	function M.campScale(turn, heroes)
+		local S = CC.scale
+		if not S then
+			return 1, 1
+		end
+		local t = math.clamp((turn or 1) - S.fromTurn, 0, S.maxTurn - S.fromTurn)
+		local extra = math.max(0, (heroes or 1) - 1)
+		return (1 + S.hp * t) * (1 + S.teamHp * extra), (1 + S.dmg * t) * (1 + S.teamDmg * extra)
+	end
+
 	local function dist(a, b)
 		local dx, dz = a.x - b.x, a.z - b.z
 		return math.sqrt(dx * dx + dz * dz)
@@ -68,6 +80,7 @@ function BotBrain.new(Config, HeroLevels)
 			path = nil,
 			turn = 0,
 			time = 0,
+			sideHeroes = opts.sideHeroes or 1, -- героев на стороне бота (в 2 на 2 кэмпы крепче)
 			stats = { camps = 0, gold = 0, deposited = 0, cannonTime = 0, fortified = 0, horns = 0, idle = 0 },
 		}
 		for i = 1, #world.camps do
@@ -102,7 +115,8 @@ function BotBrain.new(Config, HeroLevels)
 		local c = bot.world.camps[i]
 		local rec = CC.levels[c.level].rec
 		local over = math.max(0, rec - bot.level)
-		return campHp(c.kind, c.level) / M.dps(bot) * (1 + B.risk * over)
+		local hpScale = M.campScale(bot.turn, bot.sideHeroes)
+		return campHp(c.kind, c.level) * hpScale / M.dps(bot) * (1 + B.risk * over)
 	end
 
 	function M.canTake(bot, i)

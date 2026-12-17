@@ -218,7 +218,7 @@ for _, mt in ipairs(matches) do
 		check(b.stats.camps >= 5, b.D.name .. ": за матч бот зачистил хотя бы 5 кэмпов")
 		check(b.stats.deposited > 0, b.D.name .. ": бот сдаёт золото в казну")
 		check(st.level >= 3, b.D.name .. ": армия бота растёт")
-		check(b.level >= 3, b.D.name .. ": герой бота качается")
+		check(b.level >= (lastTurn >= 5 and 3 or 2), b.D.name .. ": герой бота качается") -- в коротком матче (сложный сносит лёгкого к 4 ходу) лёгкий успевает до 2
 		if not b.D.cannonAt then
 			check(b.stats.cannonTime == 0, b.D.name .. ": лёгкий бот за пушку не садится")
 		end
