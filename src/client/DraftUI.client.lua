@@ -374,19 +374,24 @@ lobbyText.TextXAlignment = Enum.TextXAlignment.Center
 lobbyText.TextSize = 15
 lobbyText.TextStrokeTransparency = 0.4
 
--- Выход из матча: первое нажатие спрашивает, второе подтверждает
-local leaveArmed = 0
+-- Выход из матча: первое нажатие спрашивает, второе (в течение 6 с) подтверждает.
+-- Считаем нажатия, а не время процессора: на медленном компьютере os.clock шёл быстрее и подтверждение гасло за секунду.
+local leaveArmed = false
+local leaveSeq = 0
 local leaveButton
-leaveButton = button(gui, "Выйти из матча", UDim2.fromOffset(150, 30), UDim2.new(1, -160, 1, -40), Color3.fromRGB(90, 60, 60), function()
-	if os.clock() - leaveArmed < 4 then
-		leaveArmed = 0
+leaveButton = button(gui, "Выйти из матча", UDim2.fromOffset(190, 30), UDim2.new(1, -200, 1, -40), Color3.fromRGB(90, 60, 60), function()
+	leaveSeq += 1
+	if leaveArmed then
+		leaveArmed = false
 		leaveButton.Text = "Выйти из матча"
 		LobbyEvent:FireServer("leave", state and state.matchId)
 	else
-		leaveArmed = os.clock()
-		leaveButton.Text = "Точно выйти?"
-		task.delay(4, function()
-			if os.clock() - leaveArmed >= 4 then
+		leaveArmed = true
+		leaveButton.Text = "Точно выйти? Нажмите ещё раз"
+		local my = leaveSeq
+		task.delay(6, function()
+			if leaveSeq == my then
+				leaveArmed = false
 				leaveButton.Text = "Выйти из матча"
 			end
 		end)
