@@ -23,8 +23,8 @@ Theme.PALETTE = "ink"
 -- Стиль рамок: "heraldic" — «Гербы рас» (выбор ilias): острые углы, золотые рамки у кнопок, лента окна
 -- в цвет расы игрока и золотые ромбы по углам; "soft" — прежний мягкий вид со скруглениями.
 Theme.STYLE = "heraldic"
--- Заголовки окон книжной антиквой (Merriweather). false — заголовки тем же рубленым шрифтом, что и текст.
-Theme.TITLE_SERIF = true
+-- Заголовки окон книжной антиквой (Merriweather). false — заголовки той же гарнитурой, что и текст, только жирнее.
+Theme.TITLE_SERIF = false -- проверка в Studio: антиква рядом с рубленым текстом смотрелась как два разных стиля
 
 local PALETTES = {
 	ink = { hue = 0.64, sat = 0.38, trim = Color3.fromRGB(212, 168, 75), title = Color3.fromRGB(246, 217, 140) },
@@ -50,10 +50,10 @@ Theme.Colors = {
 	Muted = Color3.fromRGB(179, 171, 150), -- второстепенный текст
 	Outline = Color3.fromRGB(11, 12, 18), -- обводка букв
 	-- кнопки
-	Primary = Color3.fromRGB(63, 158, 82), -- зелёная: начать, купить, выбрать
+	Primary = Color3.fromRGB(44, 128, 62), -- зелёная: начать, купить, выбрать (белый текст читается)
 	Blue = Color3.fromRGB(63, 111, 196), -- синяя: второй выбор, «Моя база»
 	Danger = Color3.fromRGB(168, 71, 59), -- красная: выйти, отменить, закрыть
-	Gold = Color3.fromRGB(201, 138, 43), -- янтарная: обучение, казна
+	Gold = Color3.fromRGB(176, 108, 22), -- янтарная: обучение, казна (темнее, чтобы белый текст читался)
 	Neutral = ink(0.34), -- обычная кнопка
 	-- полосы
 	Us = Color3.fromRGB(74, 144, 226),
@@ -365,8 +365,85 @@ function Theme.title(label, color)
 	end
 end
 
--- Текст: тёплый белый вместо чисто белого и лёгкая обводка, чтобы читался поверх карты
+------------------------------------------------------------------
+-- Контраст текста на кнопках: не меньше 4,5 к 1 (как в правилах доступности WCAG), иначе текст
+-- становится белым с тёмной обводкой, а на светлой кнопке — тёмным
+------------------------------------------------------------------
+local function lum(c)
+	local function ch(x)
+		return x <= 0.03928 and x / 12.92 or ((x + 0.055) / 1.055) ^ 2.4
+	end
+	return 0.2126 * ch(c.R) + 0.7152 * ch(c.G) + 0.0722 * ch(c.B)
+end
+function Theme.contrast(a, b)
+	local la, lb = lum(a), lum(b)
+	if la < lb then
+		la, lb = lb, la
+	end
+	return (la + 0.05) / (lb + 0.05)
+end
+Theme.DARK_TEXT = Color3.fromRGB(28, 18, 6)
+-- Цвет текста для фона bg: прежний, если читается; иначе белый или тёмный, что контрастнее
+function Theme.readable(text, bg)
+	-- градиент кнопки темнит её книзу: в среднем фон темнее примерно на 13%
+	local mid = Color3.new(bg.R * 0.87, bg.G * 0.87, bg.B * 0.87)
+	if Theme.contrast(text, mid) >= 4.5 then
+		return text, false
+	end
+	local white = Color3.new(1, 1, 1)
+	if Theme.contrast(white, mid) >= Theme.contrast(Theme.DARK_TEXT, mid) then
+		return white, true
+	end
+	return Theme.DARK_TEXT, false
+end
+
+-- Следит, чтобы текст читался на заливке host (сама кнопка или кнопка-родитель надписи)
+local function keepReadable(label, host)
+	local busy = false
+	local function apply()
+		if busy or host.BackgroundTransparency > 0.6 then
+			return
+		end
+		busy = true
+		local c, outline = Theme.readable(label.TextColor3, host.BackgroundColor3)
+		if c ~= label.TextColor3 then
+			label.TextColor3 = c
+		end
+		if outline then
+			label.TextStrokeColor3 = C.Outline
+			label.TextStrokeTransparency = math.min(label.TextStrokeTransparency, 0.35)
+		end
+		busy = false
+	end
+	apply()
+	label:GetPropertyChangedSignal("TextColor3"):Connect(apply)
+	host:GetPropertyChangedSignal("BackgroundColor3"):Connect(apply)
+	host:GetPropertyChangedSignal("BackgroundTransparency"):Connect(apply)
+end
+
+-- Текст: тёплый белый вместо чисто белого и лёгкая обводка, чтобы читался поверх карты.
+-- Надпись на кнопке (сама кнопка или метка внутри неё) вместо этого держит контраст с заливкой кнопки.
+local function buttonHost(label)
+	if label:IsA("TextButton") and label.BackgroundTransparency < 0.9 then
+		return label
+	end
+	local p = label.Parent
+	if p and (p:IsA("TextButton") or p:IsA("ImageButton")) and p.BackgroundTransparency < 0.9 then
+		return p
+	end
+	return nil
+end
+
 function Theme.text(label, onWorld)
+	if label.TextStrokeTransparency >= 1 then
+		label.TextStrokeColor3 = C.Outline
+		label.TextStrokeTransparency = onWorld and 0.45 or 0.75
+	end
+	local host = buttonHost(label)
+	if host then
+		keepReadable(label, host)
+		return
+	end
 	local function warm()
 		local c = label.TextColor3
 		if c.R > 0.97 and c.G > 0.97 and c.B > 0.97 then
@@ -375,10 +452,6 @@ function Theme.text(label, onWorld)
 	end
 	warm()
 	label:GetPropertyChangedSignal("TextColor3"):Connect(warm)
-	if label.TextStrokeTransparency >= 1 then
-		label.TextStrokeColor3 = C.Outline
-		label.TextStrokeTransparency = onWorld and 0.45 or 0.75
-	end
 end
 
 -- Плавное появление окна: рамка и фон проявляются за 0,15 с (дёшево, без размытия и без смены размеров)
