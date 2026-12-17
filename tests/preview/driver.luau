@@ -1118,7 +1118,12 @@ if SCENARIO == "lobby" then
 			root.CFrame = CFrame.new(info.root.Position + Vector3.new(4, 0, 0))
 			Skills.use(A, "W", info.root.Position)
 			local after = prov.get(enemy) and prov.get(enemy).hum.Health or 0
-			local want = math.min(before, 3.5 * Heroes.swordHit(A) * 1.2 * require("Config").HeroLevels.soldierMult)
+			-- сила способности — от её ранга: удар меча того уровня, где получен ранг (не от уровня героя)
+			local Cfg = require("Config")
+			local Lv = require("HeroLevels").new(Cfg)
+			local r = Lv.rank("W", A:GetAttribute("HeroLevel") or 1)
+			local base = Lv.swordDamage(Cfg.HeroClasses.ranks.W[r])
+			local want = math.min(before, Lv.byRank(Cfg.HeroClasses.mage.W.B.hits, r) * base * 1.2 * Cfg.HeroLevels.soldierMult)
 			check(string.format("стрела по солдату сняла %.0f из ожидаемых %.0f (вполсилы)", before - after, want), math.abs((before - after) - want) < 1)
 		end
 		check("Рог на 1 ходу не дают", Heroes.hornCheck(A) ~= nil)
