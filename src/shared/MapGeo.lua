@@ -111,11 +111,17 @@ function MapGeo.new(Config)
 		return 1.2
 	end
 
+	-- Полная ширина моста и его съездов (с бортиками). Высота ходьбы считает настилом ровно эту полосу,
+	-- чтобы боец сбоку от моста не «висел» над водой на высоте настила.
+	function Geo.bridgeWidth()
+		return Map.RoadWidth + 7
+	end
+
 	-- Высота, по которой идут юниты: земля, а над рекой — настил моста
 	function Geo.walkHeight(x, z)
 		local h = Geo.heightAt(x, z)
 		local laneD, lane = Geo.laneDist(x, z)
-		if laneD < Map.RoadWidth then
+		if laneD < Geo.bridgeWidth() / 2 - 1 then -- 1 стад — бортик, по нему не ходят
 			local riverD = math.abs(x - Geo.riverX(Map.LaneOffset[lane]))
 			if riverD < Map.RiverHalf + 16 then
 				local deck = Geo.bridgeY()
