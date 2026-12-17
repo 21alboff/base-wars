@@ -14,6 +14,7 @@ local Config = require(Shared:WaitForChild("Config"))
 local Sim = require(Shared:WaitForChild("BattleSim")).new(Config)
 local Races = require(Shared:WaitForChild("Races"))
 local Army = require(Shared:WaitForChild("Army")).new(Config)
+local ArmyPower = require(Shared:WaitForChild("ArmyPower"))
 local Visuals = require(script.Parent:WaitForChild("Visuals"))
 local Profiles = require(script.Parent:WaitForChild("Profiles")) -- сохранение прогресса: итоги матчей в статистику
 local Heroes = require(script.Parent:WaitForChild("Heroes"))
@@ -48,6 +49,10 @@ local MoveEvent = Instance.new("UnreliableRemoteEvent")
 MoveEvent.Name = "Move"
 MoveEvent.Parent = remotes
 local LeaveCannonEvent = makeRemote("LeaveCannon") -- клиент -> сервер: встать из-за пушки (кнопка, прыжок)
+-- сервер -> клиент: раз в секунду сила обеих армий, башни, кэмпы, герои и точки бойцов для мини-карты
+-- (пачка Shared.ArmyPower.pack, ~0,6 КБ на 200 бойцов). Обычное событие: пачка бывает больше 900 байт.
+local IntelEvent = makeRemote("Intel")
+local INTEL_EVERY = 1
 
 ------------------------------------------------------------------
 -- Мир и арена
@@ -499,6 +504,49 @@ local function sendState(m)
 	end
 end
 
+-- Сводка для мини-карты и полосы силы. Одна пачка на всех: сторону клиент знает из State.
+local function heroSpot(m, side)
+	local p = m.players[side]
+	local root = p and p.Character and p.Character:FindFirstChild("HumanoidRootPart")
+	if root then
+		return { root.Position.X, root.Position.Z }
+	end
+	local pos = not p and BotHero.position(side)
+	return pos and { pos.X, pos.Z } or nil
+end
+
+local function sendIntel(m)
+	local power = ArmyPower.compute(m.units)
+	local towers = { {}, {} }
+	for side = 1, 2 do
+		for lane = 1, 3 do
+			local alive = {}
+			for i, t in ipairs(m.towers[side][lane] or {}) do
+				alive[i] = t.hp > 0
+			end
+			towers[side][lane] = alive
+		end
+	end
+	local camps = {}
+	local Creeps = Heroes.Creeps
+	for i, camp in ipairs(Creeps.campList()) do
+		camps[i] = #Creeps.aliveIn(camp) > 0
+	end
+	local b = ArmyPower.pack({
+		total = power.total,
+		lanes = power.lanes,
+		towers = towers,
+		camps = camps,
+		heroes = { heroSpot(m, 1), heroSpot(m, 2) },
+		units = m.units,
+	}, Config.Map.HalfX, Config.Map.HalfZ)
+	for side = 1, 2 do
+		if m.players[side] then
+			IntelEvent:FireClient(m.players[side], b)
+		end
+	end
+end
+
 local function setMessage(m, text)
 	m.messages = { text, text }
 end
@@ -576,7 +624,7 @@ local MAX_DEBT = 1.5
 local function runFor(m, seconds)
 	local start = os.clock()
 	local last = start
-	local acc, sinceState, sincePrune = 0, 0, 0
+	local acc, sinceState, sincePrune, sinceIntel = 0, 0, 0, INTEL_EVERY
 	while os.clock() - start < seconds and not m.aborted and not m.winner do
 		local now = os.clock()
 		local dt = now - last
@@ -604,6 +652,14 @@ local function runFor(m, seconds)
 		if sincePrune >= 5 then
 			sincePrune = 0
 			Sim.prune(m)
+		end
+		sinceIntel += dt
+		if sinceIntel >= INTEL_EVERY then
+			sinceIntel = 0
+			local ok, err = pcall(sendIntel, m)
+			if not ok then
+				warn("Сводка для мини-карты: " .. tostring(err))
+			end
 		end
 		if changed or sinceState >= 2 then
 			sinceState = 0
