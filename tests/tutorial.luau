@@ -45,7 +45,7 @@ check(string.find(T.text("skill", false), Config.HeroClasses.keys.Q, 1, true) ~=
 check(string.find(T.text("skillF", false), Config.HeroClasses.keys.W, 1, true) ~= nil, "клавиша второй способности")
 
 -- Подстановки в передышке
-local pauseText = T.text("pause", false, { turn = 1, turns = Config.Army.turns, pause = Config.Army.pause })
+local pauseText = T.text("pause", false, { turn = 1, pause = Config.Army.pause })
 check(not string.find(pauseText, "{", 1, true), "в передышке подставлены все числа")
 check(string.find(pauseText, tostring(Config.Army.pause), 1, true) ~= nil, "передышка называет свои секунды")
 

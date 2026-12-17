@@ -439,7 +439,6 @@ end
 local function stepVars()
 	return {
 		turn = state and state.turn or 1,
-		turns = Config.Army.turns,
 		pause = Config.Army.pause,
 	}
 end
