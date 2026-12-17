@@ -257,7 +257,9 @@ end
 local function refresh()
 	local inMatch = player:GetAttribute("MatchSide") ~= nil
 	local inside = state and state.inside
+	-- в комнате матча (отдельный сервер одного боя) своей базы нет: на базу ходят из лобби
 	enterButton.Visible = not inside and not inMatch and player:GetAttribute("InTrials") == nil
+		and workspace:GetAttribute("MatchRoom") ~= true
 	bar.Visible = inside == true
 	if not inside then
 		editor.Visible = false

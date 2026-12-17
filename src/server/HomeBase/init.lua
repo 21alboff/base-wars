@@ -320,6 +320,9 @@ local function canLeaveLobby(player)
 	if player:GetAttribute("MatchSide") then
 		return false, "Во время матча на базу не попасть. Сначала доиграйте или выйдите из матча."
 	end
+	if workspace:GetAttribute("MatchRoom") then
+		return false, "Своя база открывается из лобби, а это комната матча."
+	end
 	if not Visuals.worldBuilt then
 		return false, "Мир ещё строится, попробуйте через несколько секунд."
 	end

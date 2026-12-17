@@ -461,7 +461,7 @@ local function onDummyHit(player, s, kind, combo, damage)
 end
 
 function Trials.enter(player)
-	if sessions[player] or player:GetAttribute("MatchSide") then
+	if sessions[player] or player:GetAttribute("MatchSide") or workspace:GetAttribute("MatchRoom") then
 		return false
 	end
 	local root = aliveRoot(player)

@@ -7,6 +7,11 @@ local Build = require(script.Parent.Trials:WaitForChild("Build"))
 
 local OFFSET = Vector3.new(0, 0, 22)
 
+-- В комнате матча (отдельный сервер одного боя) Коридора нет: туда ходят из лобби
+if require(script.Parent:WaitForChild("Rooms")).isMatchServer() then
+	return
+end
+
 local spawn = workspace:WaitForChild("LobbySpawn", 300)
 if not spawn then
 	warn("Коридор: нет точки появления лобби, арка входа не поставлена")

@@ -875,7 +875,7 @@ if SCENARIO == "lobby" then
 
 	clock += 1
 	Lobby:__fire(A, "pvp")
-	check("Аня одна в очереди на бой с игроком", last("Lobby", A).status == "queued" and last("Lobby", A).mode == "pvp")
+	check("Аня одна в очереди на бой с игроком", last("Lobby", A).status == "queued" and last("Lobby", A).mode == "duel")
 	check("матч без второго игрока не начался", last("State", A) == nil)
 	clock += 1
 	Lobby:__fire(A, "cancel")
@@ -2030,8 +2030,8 @@ if SCENARIO == "ui" then
 		local tutorialButton = find("TutorialUI", "TutorialLobbyButton")
 		tutorialButton.Visible = true -- обучение показывает её по своему циклу; проверяем место
 		local lobbyParts = {
-			{ find("BattleUI", "RacePanel"), "выбор расы" }, { find("BattleUI", "BotButton"), "«Бой с ботом»" },
-			{ find("BattleUI", "PvpButton"), "«Бой с игроком»" }, { find("BattleUI", "Difficulty"), "сложность" },
+			{ find("BattleUI", "RacePanel"), "выбор расы" }, { find("BattleUI", "ModeCard_bot"), "«1 против бота»" },
+			{ find("BattleUI", "ModeCard_duel"), "«1 на 1»" }, { find("BattleUI", "Difficulty"), "сложность" },
 			{ find("SkillsUI", "ClassButton"), "кнопка класса" }, { find("HomeBaseUI", "HomeButton"), "«Моя база»" },
 			{ tutorialButton, "«Учебный матч»" }, { find("LiteModeGui", "Toggle"), "кнопка графики" },
 		}
@@ -2048,6 +2048,35 @@ if SCENARIO == "ui" then
 			apart({ lobbyParts[1], lobbyParts[2], lobbyParts[3], lobbyParts[5] })
 			apart({ lobbyParts[4], lobbyParts[5] })
 		end
+		-- выбор режима: четыре карточки, сложность и строка поиска; на телефоне карточки под палец
+		local modeParts = {
+			{ find("BattleUI", "ModeCard_bot"), "«1 против бота»" }, { find("BattleUI", "ModeCard_duel"), "«1 на 1»" },
+			{ find("BattleUI", "ModeCard_team"), "«2 на 2»" }, { find("BattleUI", "ModeCard_teambot"), "«2 против 2 ботов»" },
+			{ find("BattleUI", "Difficulty"), "сложность" }, { find("BattleUI", "RacePanel"), "выбор расы" },
+			{ find("SkillsUI", "ClassButton"), "кнопка класса" }, { find("HomeBaseUI", "HomeButton"), "«Моя база»" },
+			{ tutorialButton, "«Учебный матч»" }, { find("LiteModeGui", "Toggle"), "кнопка графики" },
+		}
+		for i, p in ipairs(modeParts) do
+			inside(p[1], p[2])
+			if i <= 4 and not shown(p[1]) then
+				bad(p[2] .. " не видна в лобби")
+			end
+			if compact and i <= 4 then
+				finger(p[1], p[2], 44)
+			end
+		end
+		apart(modeParts)
+		-- поиск игрока: видна «Отмена» и строка поиска, карточки спрятаны
+		battle.Lobby.OnClientEvent:__fire({ status = "queued", mode = "duel", waiting = { duel = 1 }, online = 2 })
+		local cancel, status = find("BattleUI", "Cancel"), find("BattleUI", "Status")
+		if not shown(cancel) or not shown(status) or shown(find("BattleUI", "ModeCard_duel")) then
+			bad("в поиске нет «Отмены» или строки поиска, или карточки не спрятаны")
+		end
+		inside(cancel, "«Отменить поиск»")
+		inside(status, "строка поиска")
+		apart({ { cancel, "«Отменить поиск»" }, { status, "строка поиска" }, modeParts[7], modeParts[8], modeParts[9], modeParts[10] })
+		lobbyState()
+
 		-- выбор умения бывает и в лобби: окна выбора лежат слоем выше кнопок боя
 		if pg.SkillsModal.DisplayOrder <= pg.BattleUI.DisplayOrder then
 			bad("выбор умения лежит под кнопками боя")
