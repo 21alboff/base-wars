@@ -675,11 +675,15 @@ local function skillPicked(id)
 end
 
 local wantCard, wantStrip = false, false
+local nudgeSince = nil -- с какого кадра напоминание про карман хочет показаться
 
 -- Текст уже отрисован: шрифт загрузился и строки легли (TextBounds не ноль). Превью без Roblox его не знает.
-local function textDrawn(label)
+-- Запасной срок: если движок не считает TextBounds у скрытой подписи, через TEXT_WAIT с после того, как
+-- окно захотело показаться, показываем всё равно — худший случай пустая рамка на миг, а не пропавшая подсказка.
+local TEXT_WAIT = 1
+local function textDrawn(label, since)
 	local b = label.TextBounds
-	return b == nil or b.Y > 0
+	return b == nil or b.Y > 0 or os.clock() - since > TEXT_WAIT
 end
 refreshCard = function()
 	local id = current
@@ -1075,11 +1079,11 @@ RunService.RenderStepped:Connect(function()
 
 	-- Карточка (компьютер) и полоса (телефон): только когда текст уже отрисован — иначе на слабой машине
 	-- секунды висит пустая тёмная рамка, пока грузится шрифт (живой тест: 6–9 кадров в секунду)
-	card.Visible = wantCard and current ~= nil and textDrawn(bodyText)
+	card.Visible = wantCard and current ~= nil and textDrawn(bodyText, shownAt)
 	local s = current and T.STEPS[current]
 	local stripLife = (s and s.button) and 20 or STRIP_TIME
 	strip.Visible = wantStrip and current ~= nil and not stripDismissed and now - stripSince < stripLife
-		and textDrawn(stripText)
+		and textDrawn(stripText, stripSince)
 
 	-- Напоминание про карман: в любом матче. Пока карточка обучения сама зовёт в казну, молчим.
 	local nudge = nil
@@ -1089,7 +1093,12 @@ RunService.RenderStepped:Connect(function()
 		local a = state.army
 		nudge = T.pocketNudge(player:GetAttribute("Pocket") or 0, a.treasury, a.nextPrice, now - pocketSince)
 	end
-	pocketBanner.Visible = nudge ~= nil and textDrawn(pocketBanner)
+	if nudge and not nudgeSince then
+		nudgeSince = now
+	elseif not nudge then
+		nudgeSince = nil
+	end
+	pocketBanner.Visible = nudge ~= nil and textDrawn(pocketBanner, nudgeSince or now)
 	pocketBanner.Size = touch and UDim2.fromOffset(touchWidth(), touchWidth() < 240 and 54 or 44) or UDim2.fromOffset(460, 34)
 	pocketBanner.TextSize = touch and 13 or 15
 	if touch then
