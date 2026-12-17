@@ -996,12 +996,19 @@ if SCENARIO == "lobby" then
 				end
 			end
 		end
-		check("на линиях 6 пушек и 24 кнопки «Укрепить» (" .. cannons .. ", " .. forts .. ")", cannons == 6 and forts == 24)
+		check("на каждой внешней башне своя пушка: 12 пушек и 24 кнопки «Укрепить» (" .. cannons .. ", " .. forts .. ")", cannons == 12 and forts == 24)
 		local PPS = game:GetService("ProximityPromptService")
+		local groundY = require("MapGeo").new(require("Config")).heightAt(myCannon.Parent.Position.X, myCannon.Parent.Position.Z)
+		local cannonModel = myCannon.Parent.Parent
+		check("пушка — часть башни (" .. tostring(cannonModel.Parent and cannonModel.Parent.Name) .. ")",
+			cannonModel.Parent ~= nil and (cannonModel.Parent.Name == "Tower" or cannonModel.Parent.Name == "GateTower"))
 		PPS.PromptTriggered:__fire(myCannon, A)
+		local rA = A.Character:FindFirstChild("HumanoidRootPart")
 		check("Аня села за пушку центральной линии", A:GetAttribute("Gunner") == 2)
+		check("и поднялась на верх башни (" .. math.floor(rA.Position.Y - groundY) .. " над землёй)", rA.Position.Y - groundY > 15)
 		PPS.PromptTriggered:__fire(myCannon, A)
 		check("и встала из-за пушки", A:GetAttribute("Gunner") == nil)
+		check("и спустилась к двери башни (" .. math.floor(rA.Position.Y - groundY) .. ")", rA.Position.Y - groundY < 8)
 		-- сидела за пушкой, а её перенесли к алтарю (начало хода): якорь снят, Аня может ходить
 		PPS.PromptTriggered:__fire(myCannon, A)
 		local rootA = A.Character:FindFirstChild("HumanoidRootPart")

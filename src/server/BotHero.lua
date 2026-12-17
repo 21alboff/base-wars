@@ -385,7 +385,7 @@ function BotHero.tick(m, dt)
 					swinging = true
 				end
 			elseif task.kind == "cannon" and b.lane then
-				local seat = deps.LaneDefense.seat(side, b.lane)
+				local seat = deps.LaneDefense.seat(side, b.lane, b.gunner)
 				if seat then
 					target = seat.Position
 					b.face = seat.LookVector

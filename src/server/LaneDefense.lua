@@ -3,8 +3,9 @@
 -- Числа в Config.LaneDefense. Урон считает BattleSim (Sim.cannonShot, Sim.fortify), здесь модели,
 -- кнопки (ProximityPrompt) и кто сидит за пушкой.
 --
--- Пушка: стоит за внешней парой башен каждой линии. Герой подходит и жмёт E — садится за пушку,
--- она сама бьёт по самой плотной группе врагов раз в 2,5 с. Ещё раз E — встать. Пала внешняя пара — пушка молчит.
+-- Пушка: часть башни — стоит на верхней площадке каждой из двух внешних башен линии (так попросил ilias).
+-- Герой подходит к двери башни и жмёт E — поднимается к пушке, она сама бьёт по самой плотной группе врагов
+-- раз в 2,5 с. Ещё раз E (или «Встать», прыжок) — спускается к двери. Пала башня — её пушка падает вместе с ней.
 -- Укрепить: удерживать E у своей башни 2 с — башня 12 с получает на 40% меньше урона, потом 45 с перезарядки.
 -- Кнопки чужой стороны клиент прячет сам (LaneDefenseUI), сервер всё равно проверяет сторону.
 
@@ -45,41 +46,64 @@ local function part(parent, name, size, cf, color, material, shape)
 	return p
 end
 
--- Пушка: лафет, два колеса, ствол смотрит к врагу
-local function buildCannon(side, lane, x, z, parent)
-	local y = deps.Geo.walkHeight(x, z)
+-- Верх площадки башни: луч сверху вниз только по модели башни. Не нашли — высота из Castle.tower.
+local TOWER_TOP = 21.2
+local function towerTop(t, x, z, ground)
+	if t.model then
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Include
+		params.FilterDescendantsInstances = { t.model }
+		-- луч из-под шатра (его край на высоте 25,6), иначе попадём в крышу, а не в площадку
+		local hit = workspace:Raycast(Vector3.new(x, ground + TOWER_TOP + 1.5, z), Vector3.new(0, -16, 0), params)
+		if hit and hit.Position.Y > ground + 8 then
+			return hit.Position.Y
+		end
+	end
+	return ground + TOWER_TOP - 0.6
+end
+
+-- Пушка на башне t: лафет, два колеса, ствол смотрит к врагу. Кнопка — у двери башни (со стороны своей базы).
+local function buildCannon(t, side, lane, slot, parent)
 	local f = fwd(side)
-	local base = CFrame.lookAt(Vector3.new(x, y, z), Vector3.new(x + f, y, z))
+	local ground = deps.Geo.heightAt and deps.Geo.heightAt(t.x, t.z) or deps.Geo.walkHeight(t.x, t.z)
+	-- на площадке вперёд от центра, к врагу: в центре жаровня, ствол смотрит поверх зубцов
+	local px, pz = t.x + f * 3.2, t.z
+	local y = towerTop(t, px, pz, ground)
+	local base = CFrame.lookAt(Vector3.new(px, y, pz), Vector3.new(px + f, y, pz))
 	local model = Instance.new("Model")
-	model.Name = "Cannon" .. side .. "_" .. lane
+	model.Name = "Cannon" .. side .. "_" .. lane .. "_" .. slot
 	local wood = Color3.fromRGB(105, 72, 45)
 	local iron = Color3.fromRGB(55, 55, 60)
-	local carriage = part(model, "Carriage", Vector3.new(2.6, 1.2, 4), base * CFrame.new(0, 1.4, 0), wood, Enum.Material.Wood)
-	carriage.CanCollide = true
-	for _, sx in ipairs({ -1.6, 1.6 }) do
-		part(model, "Wheel", Vector3.new(0.5, 2.6, 2.6), base * CFrame.new(sx, 1.3, 0.4), wood, Enum.Material.Wood, Enum.PartType.Cylinder)
+	local carriage = part(model, "Carriage", Vector3.new(2.2, 1, 3.2), base * CFrame.new(0, 1.2, 0), wood, Enum.Material.Wood)
+	for _, sx in ipairs({ -1.35, 1.35 }) do
+		part(model, "Wheel", Vector3.new(0.45, 2.2, 2.2), base * CFrame.new(sx, 1.1, 0.3), wood, Enum.Material.Wood, Enum.PartType.Cylinder)
 	end
-	local barrel = part(model, "Barrel", Vector3.new(4.4, 1.2, 1.2),
-		base * CFrame.new(0, 2.4, -1) * CFrame.Angles(0, math.rad(90), 0) * CFrame.Angles(0, 0, math.rad(12)),
+	local barrel = part(model, "Barrel", Vector3.new(4, 1.1, 1.1),
+		base * CFrame.new(0, 2.1, -1.2) * CFrame.Angles(0, math.rad(90), 0) * CFrame.Angles(0, 0, math.rad(-8)),
 		iron, Enum.Material.Metal, Enum.PartType.Cylinder)
 	model.PrimaryPart = carriage
 	model:SetAttribute("Side", side)
-	model.Parent = parent
+	model.Parent = t.model or parent -- часть башни: пала башня — пушка падает с ней
+	-- кнопка у двери: невидимая метка на земле за башней
+	local door = CFrame.lookAt(Vector3.new(t.x - f * 7, ground + 3, t.z), Vector3.new(t.x, ground + 3, t.z))
+	local anchor = part(model, "Door", Vector3.new(1, 1, 1), door, wood)
+	anchor.Transparency = 1
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = "Cannon"
-	prompt.ActionText = "Сесть за пушку"
-	prompt.ObjectText = "Пушка"
+	prompt.ActionText = "Подняться к пушке"
+	prompt.ObjectText = "Пушка башни"
 	prompt.HoldDuration = 0
-	prompt.MaxActivationDistance = 10
+	prompt.MaxActivationDistance = 9
 	prompt.RequiresLineOfSight = false
 	prompt:SetAttribute("Side", side)
 	prompt:SetAttribute("Lane", lane)
-	prompt.Parent = carriage
-	-- место стрелка: позади лафета
-	local seat = base * CFrame.new(0, 3, 3.2)
-	return model, prompt, seat, barrel
+	prompt.Parent = anchor
+	-- место стрелка: позади лафета на площадке; выход — у двери
+	local seat = base * CFrame.new(0, 3, 1.9)
+	return model, prompt, seat, barrel, door
 end
 
+-- Жива ли башня, на которой стоит пушка
 local function outerAlive(c)
 	for _, t in ipairs(c.towers) do
 		if t.hp > 0 then
@@ -110,6 +134,10 @@ local function release(c)
 		local root = p.Character and p.Character:FindFirstChild("HumanoidRootPart")
 		if root then
 			root.Anchored = false
+			-- спускаем с башни к двери (если героя переносят к алтарю, перенос сразу поставит его туда)
+			if c.door and (root.Position - (c.sitPos or c.seat.Position)).Magnitude <= 8 then
+				p.Character:PivotTo(c.door)
+			end
 		end
 	end
 end
@@ -156,10 +184,11 @@ local function onPrompt(prompt, player)
 					if root and hum and hum.Health > 0 then
 						c.gunner = player
 						c.nextShot = os.clock() + 0.5
-						c.prompt.ActionText = "Встать"
+						c.prompt.ActionText = "Спуститься"
 						player:SetAttribute("Gunner", c.lane)
 						player.Character:PivotTo(c.seat)
 						root.Anchored = true
+						c.sitPos = root.Position -- где герой сидит (для проверки «унесло от пушки» и спуска)
 					end
 				end
 				return
@@ -222,15 +251,17 @@ function LaneDefense.setup(m, parent, d)
 	end
 	local Map = deps.Config.Map
 	for side = 1, 2 do
-		local f = fwd(side)
 		for lane = 1, 3 do
 			local list = m.towers[side][lane]
-			local outer = { list[1], list[2] }
-			local x = -f * Map.OuterTowerX - f * 9 -- то же место считает стрелка обучения (Shared.Tutorial.place)
-			local z = deps.Sim.laneZ(lane, x)
-			local model, prompt, seat, barrel = buildCannon(side, lane, x, z, parent)
-			table.insert(cannons, { side = side, lane = lane, model = model, prompt = prompt, seat = seat, barrel = barrel,
-				towers = outer, nextShot = 0 })
+			-- по пушке на каждой башне внешней пары
+			for slot = 1, 2 do
+				local t = list[slot]
+				if t then
+					local model, prompt, seat, barrel, door = buildCannon(t, side, lane, slot, parent)
+					table.insert(cannons, { side = side, lane = lane, slot = slot, model = model, prompt = prompt, seat = seat,
+						barrel = barrel, door = door, towers = { t }, nextShot = 0 })
+				end
+			end
 			for i, t in ipairs(list) do
 				local id = side * 100 + lane * 10 + i
 				m.towerById[id] = t
@@ -266,7 +297,7 @@ function LaneDefense.tick(m)
 				local hum = p.Character and p.Character:FindFirstChildOfClass("Humanoid")
 				gone = not root or not hum or hum.Health <= 0 or not p.Parent or p:GetAttribute("MatchSide") ~= c.side
 					-- героя унесло от пушки (перенос к алтарю в начале хода): встаёт, иначе так и стоит на якоре
-					or (root.Position - c.seat.Position).Magnitude > 6
+					or (root.Position - (c.sitPos or c.seat.Position)).Magnitude > 6
 			end
 			if gone or not outerAlive(c) or m.phase == "ended" then
 				release(c)
@@ -309,25 +340,35 @@ end
 ------------------------------------------------------------------
 -- Бот-соперник (Server/BotHero): садится за пушку и укрепляет башни без кнопок
 ------------------------------------------------------------------
-local function cannonAt(side, lane)
+-- Пушка линии для бота: та, где он уже сидит, иначе свободная на живой башне, иначе любая на живой башне
+local function cannonAt(side, lane, gunner)
+	local free, any = nil, nil
 	for _, c in ipairs(cannons) do
 		if c.side == side and c.lane == lane then
-			return c
+			if gunner and c.gunner == gunner then
+				return c
+			end
+			if outerAlive(c) then
+				any = any or c
+				if not c.gunner then
+					free = free or c
+				end
+			end
 		end
 	end
-	return nil
+	return free or any
 end
 
 -- Место стрелка у пушки линии (CFrame) или nil
-function LaneDefense.seat(side, lane)
-	local c = cannonAt(side, lane)
+function LaneDefense.seat(side, lane, gunner)
+	local c = cannonAt(side, lane, gunner)
 	return c and c.seat or nil
 end
 
 -- gunner = { bot = true, alive = function() -> bool, onStand = function() }
 function LaneDefense.botSit(side, lane, gunner)
 	LaneDefense.botStand(side, gunner)
-	local c = cannonAt(side, lane)
+	local c = cannonAt(side, lane, gunner)
 	if not c or c.gunner or not outerAlive(c) then
 		return false
 	end
