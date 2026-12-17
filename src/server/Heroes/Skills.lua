@@ -183,10 +183,6 @@ local function classColor(player)
 	return Color3.fromRGB(c[1], c[2], c[3])
 end
 
--- Заряд посоха мага: короткий луч цвета класса от героя к цели
-function Skills.staffBolt(player, from, to)
-	boltFx(from + Vector3.new(0, 1.5, 0), to, classColor(player), 0.18)
-end
 
 ------------------------------------------------------------------
 -- Урон навыками
@@ -750,7 +746,7 @@ local MANA = Config.Hero.mana
 
 function Skills.maxMana(player)
 	local mult = MANA.classMult[classOf(player)] or 1
-	return math.floor((MANA.base + MANA.perLevel * (levelOf(player) - 1)) * mult + 0.5)
+	return math.floor((MANA.base + MANA.perLevel * (levelOf(player) - 1)) * mult + 0.5) + ups(player).mana -- карточки «колодца»
 end
 
 function Skills.mana(player)

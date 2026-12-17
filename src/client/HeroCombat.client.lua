@@ -28,6 +28,7 @@ local AttackEvent = remotes:WaitForChild("Attack")
 local ActionEvent = remotes:WaitForChild("Action")
 local HitEvent = remotes:WaitForChild("Hit")
 local KnockEvent = remotes:WaitForChild("Knock")
+local StaffEvent = remotes:WaitForChild("StaffBolt")
 
 local player = Players.LocalPlayer
 local camera = workspace.CurrentCamera
@@ -300,7 +301,7 @@ end
 
 local function reachNow()
 	local w = weapon()
-	return w and w.reach or H.reach, w and w.width or H.width
+	return w and (w.reach + (player:GetAttribute("ReachBonus") or 0)) or H.reach, w and w.width or H.width
 end
 
 local function findTargets()
@@ -383,6 +384,112 @@ local function softAim()
 end
 
 ------------------------------------------------------------------
+-- Посох мага: светящийся заряд летит от навершия к цели (или на всю дальность, если промах),
+-- чтобы дальний бой было видно (замечание ilias: «у мага должна быть дальняя атака»).
+-- Свой выстрел рисуем сразу при нажатии, чужие приходят с сервера (StaffBolt).
+------------------------------------------------------------------
+local STAFF_SPEED = 120 -- стадов в секунду: 26 стадов за ~0,2 с, полёт видно, но урон не «опаздывает»
+local staffFolder = Instance.new("Folder")
+staffFolder.Name = "StaffShots"
+staffFolder.Parent = workspace
+
+local function staffColor()
+	local c = Config.HeroClasses.mage.color
+	return Color3.fromRGB(c[1], c[2], c[3])
+end
+
+local function staffShot(from, to, heavy)
+	local d = to - from
+	if d.Magnitude < 0.5 then
+		return
+	end
+	local color = staffColor()
+	local size = heavy and 1.5 or 0.9
+	local bolt = Instance.new("Part")
+	bolt.Name = "StaffBolt"
+	bolt.Shape = Enum.PartType.Ball
+	bolt.Size = Vector3.new(size, size, size)
+	bolt.Material = Enum.Material.Neon
+	bolt.Color = color
+	bolt.Anchored = true
+	bolt.CanCollide = false
+	bolt.CanQuery = false
+	bolt.CanTouch = false
+	bolt.CastShadow = false
+	bolt.CFrame = CFrame.lookAt(from, to)
+	local a0 = Instance.new("Attachment")
+	a0.Position = Vector3.new(0, size * 0.35, 0)
+	a0.Parent = bolt
+	local a1 = Instance.new("Attachment")
+	a1.Position = Vector3.new(0, -size * 0.35, 0)
+	a1.Parent = bolt
+	local trail = Instance.new("Trail")
+	trail.Attachment0, trail.Attachment1 = a0, a1
+	trail.Color = ColorSequence.new(color, Color3.new(1, 1, 1))
+	trail.Transparency = NumberSequence.new(0.1, 1)
+	trail.Lifetime = 0.18
+	trail.LightEmission = 1
+	trail.FaceCamera = true
+	trail.Parent = bolt
+	local light = Instance.new("PointLight")
+	light.Color = color
+	light.Range = heavy and 12 or 8
+	light.Brightness = 2
+	light.Parent = bolt
+	bolt.Parent = staffFolder
+	local flight = d.Magnitude / STAFF_SPEED
+	local tw = TweenService:Create(bolt, TweenInfo.new(flight, Enum.EasingStyle.Linear), { CFrame = CFrame.lookAt(to, to + d) })
+	tw:Play()
+	tw.Completed:Connect(function()
+		-- вспышка на месте попадания
+		trail.Enabled = false
+		TweenService:Create(bolt, TweenInfo.new(0.15), { Size = Vector3.new(size * 2.6, size * 2.6, size * 2.6), Transparency = 1 }):Play()
+		Debris:AddItem(bolt, 0.3)
+	end)
+	Debris:AddItem(bolt, flight + 1)
+end
+
+-- Откуда вылетает заряд: из навершия посоха, если он в руке
+local function staffTip()
+	local staff = character and character:FindFirstChild("HeroSword")
+	local orb = staff and staff:FindFirstChild("Orb")
+	if orb then
+		return orb.Position
+	end
+	return root.Position + Vector3.new(0, 1.5, 0) + root.CFrame.LookVector * 2
+end
+
+-- Свой выстрел: в ближнюю цель впереди, а без цели — по прямой на всю дальность посоха
+local function shootStaff(targets, heavy)
+	local reach = reachNow()
+	local from = staffTip()
+	local look = root.CFrame.LookVector
+	local best, bestD = nil, math.huge
+	for _, t in ipairs(targets) do
+		local troot = t:FindFirstChild("HumanoidRootPart") or t.PrimaryPart
+		if troot then
+			local d = (troot.Position - root.Position).Magnitude
+			if d < bestD and d <= reach + 2 then
+				best, bestD = troot.Position, d
+			end
+		end
+	end
+	local to = best or (root.Position + Vector3.new(look.X, 0, look.Z).Unit * reach + Vector3.new(0, 1, 0))
+	staffShot(from, to, heavy)
+end
+
+StaffEvent.OnClientEvent:Connect(function(attacker, from, to, heavy)
+	if attacker == player or typeof(from) ~= "Vector3" or typeof(to) ~= "Vector3" then
+		return
+	end
+	local c = attacker and attacker.Character
+	local staff = c and c:FindFirstChild("HeroSword")
+	local orb = staff and staff:FindFirstChild("Orb")
+	-- от героя игрока — из навершия его посоха; от бота (attacker = nil) сервер уже прислал точку навершия
+	staffShot(orb and orb.Position or (attacker and from + Vector3.new(0, 1.5, 0) or from), to, heavy == true)
+end)
+
+------------------------------------------------------------------
 -- Удары
 ------------------------------------------------------------------
 local combo = 0
@@ -422,16 +529,27 @@ local function lightAttack()
 	local lightTime = H.light.time * (player:GetAttribute("AttackSpeed") or 1) -- Ловкость бьёт серию быстрее
 	busyUntil = now + lightTime
 	local swing = SWINGS[combo]
+	local staff = weapon() ~= nil
 	softAim()
-	pose(swing[1][1], swing[1][2], H.light.hitDelay * 0.8)
+	if staff then
+		pose(70, 0, H.light.hitDelay * 0.8) -- маг не машет, а наводит посох вперёд
+	else
+		pose(swing[1][1], swing[1][2], H.light.hitDelay * 0.8)
+	end
 	local falling = isFalling()
 	local sprint = runTime >= H.sprintAfter
 	task.delay(H.light.hitDelay, function()
 		if not alive() then
 			return
 		end
-		pose(swing[2][1], swing[2][2], 0.1, Enum.EasingStyle.Quart)
-		AttackEvent:FireServer("light", findTargets(), { falling = falling or isFalling(), sprint = sprint })
+		local targets = findTargets()
+		if staff then
+			pose(95, 0, 0.08, Enum.EasingStyle.Quart) -- толчок посохом: заряд вылетает
+			shootStaff(targets, false)
+		else
+			pose(swing[2][1], swing[2][2], 0.1, Enum.EasingStyle.Quart)
+		end
+		AttackEvent:FireServer("light", targets, { falling = falling or isFalling(), sprint = sprint })
 		task.delay(math.max(0.05, lightTime - H.light.hitDelay), function()
 			if os.clock() >= busyUntil and not charging then
 				restPose(0.15)
@@ -463,8 +581,14 @@ local function releaseCharge()
 	busyUntil = now + H.heavy.time
 	combo = 0
 	softAim()
-	pose(10, 0, 0.12, Enum.EasingStyle.Quart)
-	AttackEvent:FireServer("heavy", findTargets(), { falling = isFalling(), sprint = runTime >= H.sprintAfter })
+	local targets = findTargets()
+	if weapon() then
+		pose(95, 0, 0.12, Enum.EasingStyle.Quart) -- сильный заряд: посох вперёд, большой шар
+		shootStaff(targets, true)
+	else
+		pose(10, 0, 0.12, Enum.EasingStyle.Quart)
+	end
+	AttackEvent:FireServer("heavy", targets, { falling = isFalling(), sprint = runTime >= H.sprintAfter })
 	task.delay(H.heavy.time, function()
 		if not charging then
 			restPose(0.2)

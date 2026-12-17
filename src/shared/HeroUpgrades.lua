@@ -88,7 +88,7 @@ function HeroUpgrades.new(Config)
 
 	-- Что дают взятые карточки вместе
 	function M.totals(taken)
-		local t = { power = { Q = 0, W = 0 }, cd = { Q = 0, W = 0 }, charges = { Q = 1, W = 1 }, hp = 0, sword = 0, stamina = 0 }
+		local t = { power = { Q = 0, W = 0 }, cd = { Q = 0, W = 0 }, charges = { Q = 1, W = 1 }, hp = 0, sword = 0, stamina = 0, mana = 0, reach = 0 }
 		for _, id in ipairs(taken) do
 			local c = byId[id]
 			if c then
@@ -104,6 +104,8 @@ function HeroUpgrades.new(Config)
 				t.hp += c.hp or 0
 				t.sword += c.sword or 0
 				t.stamina += c.stamina or 0
+				t.mana += c.mana or 0
+				t.reach += c.reach or 0
 				for _, k in ipairs({ "orbs", "radius", "slowTime", "markTime", "markSpeed", "poisonCharges", "maxSkeletons", "boom", "wallMult" }) do
 					if c[k] then
 						t[k] = c[k]
@@ -112,6 +114,45 @@ function HeroUpgrades.new(Config)
 			end
 		end
 		return t
+	end
+
+	-- Название и описание карточки в окне выбора. Карточки способности (slot) называем по выбранной
+	-- способности класса: «Мощь: Скачок» у мага, «Мощь: Рывок клинка» у Лиходея.
+	-- cls — таблица класса из Config.HeroClasses, variantOf(slot) -> "A" | "B" | "C" | nil
+	local SLOT_WORD = { Q = "первая способность", W = "вторая способность" }
+	local KIND = {
+		{ key = "power", title = "Мощь", note = "сильнее на 25%" },
+		{ key = "cd", title = "Быстрая перезарядка", note = "готова на 15% быстрее" },
+		{ key = "charges", title = "Второй заряд", note = "можно применить дважды подряд" },
+	}
+	local function skillName(card, cls, variantOf)
+		local v = card.slot and variantOf and variantOf(card.slot)
+		local sk = v and cls and cls[card.slot] and cls[card.slot][v]
+		return sk and sk.name or nil
+	end
+
+	function M.title(card, cls, variantOf)
+		local name = skillName(card, cls, variantOf)
+		if name then
+			for _, k in ipairs(KIND) do
+				if card[k.key] then
+					return k.title .. ": " .. name
+				end
+			end
+		end
+		return card.name
+	end
+
+	function M.note(card, cls, variantOf)
+		local name = skillName(card, cls, variantOf)
+		if name then
+			for _, k in ipairs(KIND) do
+				if card[k.key] then
+					return "«" .. name .. "» " .. k.note
+				end
+			end
+		end
+		return card.note or (card.slot and SLOT_WORD[card.slot]) or ""
 	end
 
 	return M
