@@ -940,6 +940,7 @@ local function playMatch(m)
 			Sim.refillMilitia(m, side)
 		end
 		m.phase = "battle"
+		workspace:SetAttribute("GatesLocked", nil) -- ход начался: ворота снова открываются перед своими
 		m.wavesInTurn = Army.wavesIn(turn)
 		for w = 1, m.wavesInTurn do
 			if m.aborted or m.winner then
@@ -960,11 +961,22 @@ local function playMatch(m)
 		m.waveInTurn = nil
 		m.deadline = os.clock() + Config.Army.pause
 		workspace:SetAttribute("BattleTurn", turn + 1) -- в передышку мёртвые герои возрождаются сразу
+		-- Правило ilias: в начале каждого хода все герои переносятся на свою базу, а в передышку ворота
+		-- закрыты и с базы не выйти. Золото в кармане сохраняется, из-за пушки герой встаёт сам.
+		workspace:SetAttribute("GatesLocked", true)
+		-- все люди команды (в «2 на 2» их двое) и все боты стороны
+		for side = 1, 2 do
+			for _, p in ipairs(teamOf(m, side)) do
+				Heroes.sendToAltar(p)
+			end
+			BotHero.sendHome(side)
+		end
 		setMessage(m, "Передышка перед ходом " .. (turn + 1) .. ". Сдайте золото в казну и выберите новых бойцов.")
 		sendState(m)
 		runFor(m, Config.Army.pause)
 	end
 
+	workspace:SetAttribute("GatesLocked", nil)
 	if not m.aborted then
 		Sim.decideWinner(m)
 		-- Итог в профиль пишем сразу, как определён победитель, до празднования: кто выйдет в эти

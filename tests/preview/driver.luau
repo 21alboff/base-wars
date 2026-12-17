@@ -1214,6 +1214,27 @@ if SCENARIO == "lobby" then
 			check(string.format("стрела по солдату сняла %.0f из ожидаемых %.0f (вполсилы)", before - after, want), math.abs((before - after) - want) < 1)
 		end
 		check("Рог на 1 ходу не дают", Heroes.hornCheck(A) ~= nil)
+		do
+			-- передышка: ворота закрыты, герой вне базы возвращается к своему алтарю
+			local hb = game:GetService("RunService").Heartbeat
+			local side = A:GetAttribute("MatchSide")
+			root.CFrame = CFrame.new(0, root.Position.Y, 0) -- середина карты, далеко от обеих баз
+			hb:__fire(0.2)
+			check("без закрытых ворот героя с поля не уносит", math.abs(root.Position.X) < 1)
+			workspace:SetAttribute("GatesLocked", true)
+			hb:__fire(0.2)
+			local x = root.Position.X
+			check(string.format("в передышку герой вне базы возвращён к своему алтарю (x=%.0f)", x),
+				side ~= nil and math.abs(x) > 100 and (x < 0) == (side == 1))
+			local told = false
+			for _, f in ipairs(__FIRED) do
+				if f.player == A and type(f.data) == "table" and string.find(f.data.note or "", "ворота закрыты") then
+					told = true
+				end
+			end
+			check("герою сказали, что ворота закрыты", told)
+			workspace:SetAttribute("GatesLocked", nil)
+		end
 		Skills.reset(A)
 		A:SetAttribute("HeroClass", "mage")
 		A.Character = nil
@@ -1262,6 +1283,12 @@ if SCENARIO == "lobby" then
 		botArmyAt70 = last("State", A).enemyArmyLevel or 1
 	end)
 	at(160, function()
+		-- передышка перед 2 ходом: ворота закрыты, герой бота стоит на своей базе
+		local brain = require("BotHero").brain(2)
+		check("в передышку ворота закрыты", workspace:GetAttribute("BattleTurn") == 2 and workspace:GetAttribute("GatesLocked") == true)
+		check(string.format("в передышку герой бота у своего алтаря (x=%.0f)", brain and brain.pos.x or 0), brain ~= nil and brain.pos.x > 200)
+	end)
+	at(140, function()
 		-- третья волна первого хода: кэмпы, которые бот зачистил, и в мире пусты (вернутся со следующим ходом)
 		local brain = require("BotHero").brain(2)
 		local cleared, match = 0, true

@@ -191,6 +191,12 @@ end
 local BotMatch = require("./lib/botmatch")
 local function playMatch(diffA, diffB, seed)
 	local r = BotMatch.play({ diffs = { diffA, diffB }, seed = seed })
+	for side = 1, 2 do
+		local b = r.bots[side]
+		local tx = math.max(math.abs(b.world.treasury.x - b.world.altar.x), math.abs(b.world.treasury.z - b.world.altar.z))
+		check(r.pauses == 0 or r.pauseAway[side] <= tx + 4,
+			string.format("%s: в передышку герой на своей базе (отошёл от алтаря на %.0f, казна в %.0f)", b.D.name, r.pauseAway[side], tx))
+	end
 	return r.winner, r.bots, r.armies, r.cannonHits, r.endTurn
 end
 
