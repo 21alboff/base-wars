@@ -160,6 +160,26 @@ function UiFit.isTouch()
 	return touchMode
 end
 
+-- Жест «Удара» на телефоне (зажатый палец автоатаки водит камеру): этот палец не должен нажимать другие
+-- кнопки, когда проезжает по ним. HeroCombat отмечает начало и конец жеста, кнопки (умения) спрашивают.
+-- После отпускания палец ещё полсекунды считается жестом: кнопка под ним срабатывает именно при отпускании.
+local gestureInput, lastGestureInput, gestureEndedAt = nil, nil, -math.huge
+function UiFit.startGesture(input)
+	gestureInput = input
+end
+function UiFit.endGesture(input)
+	if gestureInput == input then
+		gestureInput = nil
+	end
+	lastGestureInput, gestureEndedAt = input, os.clock()
+end
+function UiFit.isGestureInput(input)
+	if input == nil then
+		return gestureInput ~= nil
+	end
+	return input == gestureInput or (input == lastGestureInput and os.clock() - gestureEndedAt < 0.5)
+end
+
 
 function UiFit.compact(gui)
 	local a = areaOf(gui)

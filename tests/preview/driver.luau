@@ -2516,6 +2516,18 @@ if SCENARIO == "ui" then
 	end
 	UIS.MouseEnabled, UIS.KeyboardEnabled = false, false
 
+	-- Палец автоатаки («Удар» зажат и водит камеру) не нажимает другие кнопки, по которым проезжает,
+	-- и ещё полсекунды после отпускания (кнопка срабатывает при отпускании); другие пальцы — нажимают
+	local finger, other = { Name = "палец «Удара»" }, { Name = "другой палец" }
+	UiFitMode.startGesture(finger)
+	if not UiFitMode.isGestureInput(finger) or UiFitMode.isGestureInput(other) or not UiFitMode.isGestureInput(nil) then
+		table.insert(problems, "жест «Удара»: не отличается палец автоатаки от других")
+	end
+	UiFitMode.endGesture(finger)
+	if not UiFitMode.isGestureInput(finger) or UiFitMode.isGestureInput(nil) then
+		table.insert(problems, "жест «Удара»: отпущенный палец сразу нажимает кнопку под собой")
+	end
+
 	for _, p in ipairs(problems) do
 		print("-- НЕ ТАК: " .. p)
 	end

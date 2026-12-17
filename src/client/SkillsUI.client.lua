@@ -422,7 +422,11 @@ local function useSlot(slot)
 end
 
 for _, slot in ipairs(SLOTS) do
-	slotUi[slot].button.Activated:Connect(function()
+	slotUi[slot].button.Activated:Connect(function(input)
+		-- палец автоатаки («Удар» зажат и водит камеру) проезжает по умениям — они не срабатывают
+		if UiFit.isGestureInput(input) then
+			return
+		end
 		useSlot(slot)
 	end)
 end
