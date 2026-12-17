@@ -556,13 +556,28 @@ end), false, Enum.KeyCode.ButtonL3)
 ContextActionService:BindAction("HeroDeposit", touchAction(setDeposit), true, Enum.KeyCode.ButtonY)
 
 ContextActionService:SetTitle("HeroAttack", "Удар")
-ContextActionService:BindAction("HeroPotion", touchAction(function(down)
-	if down then
-		ActionEvent:FireServer("potion")
+-- Зелье — товар лавки гоблина: кнопка на экране появляется, только когда зелья куплены, и показывает запас
+local potionBound = false
+local function refreshPotionButton()
+	local n = player:GetAttribute("Potions") or 0
+	if n > 0 and not potionBound then
+		potionBound = true
+		ContextActionService:BindAction("HeroPotion", touchAction(function(down)
+			if down then
+				ActionEvent:FireServer("potion")
+			end
+		end), true, Enum.KeyCode.ButtonX)
+		ContextActionService:SetPosition("HeroPotion", UDim2.new(1, -320, 1, -170))
+	elseif n <= 0 and potionBound then
+		potionBound = false
+		ContextActionService:UnbindAction("HeroPotion")
 	end
-end), true, Enum.KeyCode.ButtonX)
-ContextActionService:SetTitle("HeroPotion", "Зелье")
-ContextActionService:SetPosition("HeroPotion", UDim2.new(1, -320, 1, -170))
+	if potionBound then
+		ContextActionService:SetTitle("HeroPotion", "Зелье ×" .. n)
+	end
+end
+player:GetAttributeChangedSignal("Potions"):Connect(refreshPotionButton)
+refreshPotionButton()
 ContextActionService:SetTitle("HeroDeposit", "В казну")
 ContextActionService:SetPosition("HeroDeposit", UDim2.new(1, -320, 1, -110))
 ContextActionService:SetPosition("HeroAttack", UDim2.new(1, -170, 1, -150))
