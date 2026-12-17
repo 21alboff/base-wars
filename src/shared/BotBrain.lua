@@ -352,12 +352,31 @@ function BotBrain.new(Config, HeroLevels)
 			return
 		end
 		local build = B.builds[bot.class] or {}
-		local nextId = build[#bot.items + 1]
+		bot.bought = bot.bought or #bot.items
+		local nextId = build[bot.bought + 1]
 		local it = nextId and itemById[nextId]
 		-- пока Рог можно купить, копим на него, а не на предмет
-		if it and #bot.items < (Config.Goblin.maxItems or 4) and bot.shards >= it.price
-			and not (D.horn and view.hornAllowed) then
+		if not it or (D.horn and view.hornAllowed) then
+			return
+		end
+		local maxItems = Config.Goblin.maxItems or 4
+		if #bot.items >= maxItems then
+			-- руки заняты: самый ранний предмет продаётся за полцены, если с выручкой хватает на новый
+			local old = itemById[bot.items[1]]
+			local refund = old and math.floor(old.price * (Config.Goblin.sellShare or 0.5)) or 0
+			if not old or old.price >= it.price or bot.shards + refund < it.price then
+				return
+			end
+			table.remove(bot.items, 1)
+			bot.shards += refund
+			bot.stats.sold = (bot.stats.sold or 0) + 1
+			if bot.hooks.sell then
+				bot.hooks.sell(old.id)
+			end
+		end
+		if bot.shards >= it.price then
 			bot.shards -= it.price
+			bot.bought += 1
 			table.insert(bot.items, nextId)
 			if bot.hooks.buy then
 				bot.hooks.buy(nextId)

@@ -2,6 +2,7 @@
 -- Лавка гоблина у алтаря: E у прилавка открывает список товаров. Платят кусками реликвии с кэмпов.
 -- Гоблин показывает зелья и линейку предметов своего класса героя: от ранних к поздним.
 -- Что можно купить и почём, лежит в Config.Goblin; проверяет и списывает сервер (Server.Heroes).
+-- Купленный предмет можно продать обратно за полцены (Config.Goblin.sellShare): кнопка «Продать» в его строке.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -179,7 +180,32 @@ for i, item in ipairs(GC.items) do
 			SoundBank.ui("Buy")
 		end)
 	end
-	rows[i] = { button = b, name = name, price = price, item = item }
+	-- Продажа за полцены: кнопка справа в строке купленного предмета, 84×44 — под палец
+	local refund = math.floor(item.price * (GC.sellShare or 0.5))
+	local sell = nil
+	if not item.horn and refund > 0 then
+		sell = make("TextButton", {
+			Name = "Sell",
+			Size = UDim2.fromOffset(84, 44),
+			Position = UDim2.new(1, -88, 0, 1),
+			BackgroundColor3 = Color3.fromRGB(120, 80, 40),
+			Font = Enum.Font.GothamBold,
+			TextSize = 13,
+			TextColor3 = Color3.new(1, 1, 1),
+			Text = "Продать +" .. refund,
+			Visible = false,
+			ZIndex = 3,
+		}, b)
+		make("UICorner", { CornerRadius = UDim.new(0, 4) }, sell)
+		sell.MouseButton1Click:Connect(function()
+			if UiFit.isGestureInput() then
+				return
+			end
+			ShopEvent:FireServer("sell:" .. item.id)
+			SoundBank.ui("Buy")
+		end)
+	end
+	rows[i] = { button = b, name = name, price = price, item = item, sell = sell }
 end
 
 local function owned(item)
@@ -217,6 +243,12 @@ local function refresh()
 		r.button.BackgroundColor3 = have and Color3.fromRGB(45, 70, 50)
 			or (afford and Color3.fromRGB(70, 52, 84) or Color3.fromRGB(48, 42, 52))
 		r.price.Text = have and (r.item.stack and "полно" or "есть") or (r.item.price .. " реликв.")
+		if r.sell then
+			-- продать можно то, что есть: предмет или хотя бы одно зелье
+			local canSell = r.item.stack and (player:GetAttribute("Potions") or 0) > 0 or (not r.item.stack and have)
+			r.sell.Visible = canSell
+			r.price.Visible = not canSell
+		end
 		r.name.TextColor3 = (afford or have) and Color3.new(1, 1, 1) or Color3.fromRGB(150, 150, 160)
 	end
 end
