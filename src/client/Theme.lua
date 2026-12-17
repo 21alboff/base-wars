@@ -20,6 +20,9 @@ local TweenService = game:GetService("TweenService")
 local Theme = {}
 
 Theme.PALETTE = "ink"
+-- Стиль рамок: "heraldic" — «Гербы рас» (выбор ilias): острые углы, золотые рамки у кнопок, лента окна
+-- в цвет расы игрока и золотые ромбы по углам; "soft" — прежний мягкий вид со скруглениями.
+Theme.STYLE = "heraldic"
 -- Заголовки окон книжной антиквой (Merriweather). false — заголовки тем же рубленым шрифтом, что и текст.
 Theme.TITLE_SERIF = true
 
@@ -60,6 +63,10 @@ Theme.Colors = {
 	Xp = Color3.fromRGB(233, 185, 73),
 }
 local C = Theme.Colors
+
+local HERALDIC = Theme.STYLE == "heraldic"
+local R = HERALDIC and { panel = 3, chip = 3, track = 2, button = 3 } or { panel = 8, chip = 6, track = 6, button = 8 }
+C.Gilt = Color3.fromRGB(240, 200, 103) -- светлое золото рамок кнопок и ромбов
 
 local KIND = { primary = C.Primary, blue = C.Blue, danger = C.Danger, gold = C.Gold, neutral = C.Neutral }
 
@@ -195,21 +202,128 @@ local function darker(c, k)
 end
 
 ------------------------------------------------------------------
+-- Цвет расы игрока: лента окон в стиле «Гербы рас». Берётся из Races (цвет карточки расы).
+------------------------------------------------------------------
+local DEFAULT_RACE_COLOR = Color3.fromRGB(70, 110, 200)
+local raceListeners = {}
+function Theme.raceColor()
+	local ok, color = pcall(function()
+		local Players = game:GetService("Players")
+		local ReplicatedStorage = game:GetService("ReplicatedStorage")
+		local Races = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Races"))
+		local id = Players.LocalPlayer:GetAttribute("Race")
+		local race = Races.List[id] or Races.List[Races.Default]
+		return Color3.fromRGB(race.color[1], race.color[2], race.color[3])
+	end)
+	return ok and color or DEFAULT_RACE_COLOR
+end
+-- fn(color) сейчас и при каждой смене расы
+function Theme.onRace(fn)
+	fn(Theme.raceColor())
+	table.insert(raceListeners, fn)
+	if #raceListeners == 1 then
+		pcall(function()
+			game:GetService("Players").LocalPlayer:GetAttributeChangedSignal("Race"):Connect(function()
+				local c = Theme.raceColor()
+				for _, f in ipairs(raceListeners) do
+					f(c)
+				end
+			end)
+		end)
+	end
+end
+
+-- Украшение окна: лента сверху в цвет расы и два золотых ромба по верхним углам.
+-- Ставим только окнам без автораскладки (UIListLayout двигал бы ленту) и не на мелкие плашки.
+local function hasLayout(frame)
+	for _, c in ipairs(frame:GetChildren()) do
+		if c:IsA("UIGridStyleLayout") or c.ClassName == "UIListLayout" or c.ClassName == "UIGridLayout" then
+			return true
+		end
+	end
+	return false
+end
+local function deco(class, props, parent)
+	local d = Instance.new(class)
+	d:SetAttribute("ThemeRole", "deco") -- сама тема его не оформляет
+	for k, v in pairs(props) do
+		d[k] = v
+	end
+	d.Parent = parent
+	return d
+end
+local ribbons = setmetatable({}, { __mode = "k" })
+function Theme.crest(frame)
+	if frame:FindFirstChild("ThemeRibbon") or hasLayout(frame) then
+		return
+	end
+	local ribbon = deco("Frame", {
+		Name = "ThemeRibbon",
+		BorderSizePixel = 0,
+		Size = UDim2.new(1, 0, 0, 5),
+		BackgroundColor3 = Theme.raceColor(),
+		BackgroundTransparency = 0,
+		ZIndex = frame.ZIndex,
+	}, frame)
+	deco("UICorner", { CornerRadius = UDim.new(0, R.panel) }, ribbon)
+	deco("UIGradient", { Rotation = 90, Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.new(0.62, 0.62, 0.62)) }, ribbon)
+	ribbons[ribbon] = true
+	if not frame.ClipsDescendants then
+		for _, x in ipairs({ 0, 1 }) do
+			local d = deco("Frame", {
+				Name = "ThemeGem",
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.new(x, 0, 0, 0),
+				Size = UDim2.fromOffset(8, 8),
+				Rotation = 45,
+				BorderSizePixel = 0,
+				BackgroundColor3 = C.Gilt,
+				ZIndex = frame.ZIndex + 1,
+			}, frame)
+			deco("UIStroke", { Color = Color3.fromRGB(107, 74, 16), Thickness = 1 }, d)
+		end
+	end
+end
+local raceHooked = false
+local function hookRace()
+	if raceHooked then
+		return
+	end
+	raceHooked = true
+	Theme.onRace(function(c)
+		for r in pairs(ribbons) do
+			if r.Parent then
+				r.BackgroundColor3 = c
+			end
+		end
+	end)
+end
+
+------------------------------------------------------------------
 -- Роли
 ------------------------------------------------------------------
 function Theme.panel(frame, nested)
 	frame:SetAttribute("ThemeRole", nested and "chip" or "panel")
 	keepColor(frame, nested and "chip" or "panel")
 	shade(frame, 1, 0.68)
-	corner(frame, nested and 6 or 8)
-	stroke(frame, C.Trim, nested and 1 or 1.5, nested and 0.5 or 0.15)
+	corner(frame, nested and R.chip or R.panel)
+	if HERALDIC then
+		stroke(frame, C.Trim, nested and 1 or 2, nested and 0.45 or 0.05)
+		local size = frame.AbsoluteSize
+		if not nested and (size.Y >= 24 or frame.Size.Y.Offset >= 24 or frame.Size.Y.Scale > 0) then
+			hookRace()
+			Theme.crest(frame)
+		end
+	else
+		stroke(frame, C.Trim, nested and 1 or 1.5, nested and 0.5 or 0.15)
+	end
 end
 
 function Theme.track(frame)
 	frame:SetAttribute("ThemeRole", "track")
 	keepColor(frame, "track")
-	corner(frame, 6)
-	stroke(frame, C.Trim, 1, 0.35)
+	corner(frame, R.track)
+	stroke(frame, C.Trim, HERALDIC and 1.5 or 1, HERALDIC and 0.15 or 0.35)
 end
 
 function Theme.fill(frame)
@@ -222,12 +336,18 @@ function Theme.button(btn, kind)
 	if kind and KIND[kind] then
 		btn.BackgroundColor3 = KIND[kind]
 	end
-	corner(btn, 8)
+	corner(btn, R.button)
 	shade(btn, 1, 0.74)
-	local s, made = stroke(btn, C.Outline, 1.5, 0.1)
-	keepColor(btn, "button", made and function(c)
-		s.Color = darker(c, 0.45)
-	end or nil)
+	if HERALDIC then
+		-- кнопка в золотой оправе, как печать на грамоте
+		stroke(btn, C.Gilt, 1.5, 0.15)
+		keepColor(btn, "button")
+	else
+		local s, made = stroke(btn, C.Outline, 1.5, 0.1)
+		keepColor(btn, "button", made and function(c)
+			s.Color = darker(c, 0.45)
+		end or nil)
+	end
 	if btn:IsA("TextButton") then
 		Theme.text(btn, false)
 	end

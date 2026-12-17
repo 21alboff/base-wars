@@ -96,12 +96,33 @@ check(start.TextColor3 == Theme.Colors.Text, "белый текст кнопки
 check(start:FindFirstChildOfClass("UIStroke") ~= nil, "у кнопки обводка")
 check(overlay:GetAttribute("ThemeRole") == "seen" and overlay:FindFirstChildOfClass("UIStroke") == nil, "чёрное затемнение не оформляется")
 
+-- «Гербы рас»: у окна лента цвета расы сверху и два золотых ромба; раскладка окна от этого не меняется
+if Theme.STYLE == "heraldic" then
+	local ribbon = panel:FindFirstChild("ThemeRibbon")
+	check(ribbon ~= nil and ribbon:GetAttribute("ThemeRole") == "deco", "у окна есть лента расы")
+	check(ribbon and ribbon.BackgroundColor3 == Theme.raceColor(), "лента окна — цвета расы игрока")
+	local gems = 0
+	for _, c in ipairs(panel:GetChildren()) do
+		if c.Name == "ThemeGem" then
+			gems += 1
+		end
+	end
+	check(gems == 2, "два золотых ромба по верхним углам окна")
+	check(track:FindFirstChild("ThemeRibbon") == nil, "у полос ленты нет")
+	Theme.skin(ribbon)
+	check(ribbon:FindFirstChildOfClass("UIStroke") == nil, "тема не оформляет собственные украшения")
+end
+
 -- Скрипт сменил цвет кнопки (выбор сложности) — тема переводит и его, обводка темнее заливки
 start.BackgroundColor3 = Color3.fromRGB(45, 50, 60)
 local h, s = start.BackgroundColor3:ToHSV()
 check(math.abs(h - 0.64) < 0.02 and s > 0.3, "новый тёмный цвет кнопки переведён в палитру")
 local st = start:FindFirstChildOfClass("UIStroke")
-check(st.Color.R < start.BackgroundColor3.R, "обводка кнопки следует за цветом и темнее его")
+if Theme.STYLE == "heraldic" then
+	check(st.Color == Theme.Colors.Gilt, "«Гербы рас»: кнопка в золотой оправе при любом цвете")
+else
+	check(st.Color.R < start.BackgroundColor3.R, "обводка кнопки следует за цветом и темнее его")
+end
 start.BackgroundColor3 = Color3.fromRGB(60, 170, 80)
 check(start.BackgroundColor3 == Theme.Colors.Primary, "обратно зелёная — снова зелёный темы")
 
@@ -143,6 +164,7 @@ local rowName = make("TextLabel", { Size = UDim2.new(1, -120, 0, 22), Background
 skinTree(screen)
 check(shop:GetAttribute("ThemeRole") == "panel" and row:GetAttribute("ThemeRole") == "chip", "строка лавки внутри окна — карточка-строка")
 check(row:FindFirstChildOfClass("UIStroke").Thickness < shop:FindFirstChildOfClass("UIStroke").Thickness, "у строки рамка тоньше, чем у окна")
+check(row:FindFirstChild("ThemeRibbon") == nil, "у строки внутри окна ленты нет, она только у самого окна")
 check(rowName.TextColor3 == Theme.Colors.Text and rowName.FontFace == Theme.Fonts.Title, "название товара — светлым шрифтом заголовков")
 
 -- Появление окна: прозрачность возвращается к своей

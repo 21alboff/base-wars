@@ -74,19 +74,19 @@ local function styleActionButtons()
 			g.Parent = button
 			local s = Instance.new("UIStroke")
 			s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-			s.Color = Theme.Colors.Title
-			s.Thickness = 2
-			s.Transparency = 0.35
+			s.Color = Theme.Colors.Gilt -- печать в золотом ободке (стиль «Гербы рас»)
+			s.Thickness = 3
+			s.Transparency = 0.1
 			s.Parent = button
 			-- нажатие: ободок ярче, пока палец на кнопке
 			button.InputBegan:Connect(function(input)
 				if input.UserInputType == Enum.UserInputType.Touch then
-					s.Transparency = 0
+					s.Color = Color3.new(1, 1, 1)
 				end
 			end)
 			button.InputEnded:Connect(function(input)
 				if input.UserInputType == Enum.UserInputType.Touch then
-					s.Transparency = 0.35
+					s.Color = Theme.Colors.Gilt
 				end
 			end)
 			local title = button:FindFirstChild("ActionTitle")
