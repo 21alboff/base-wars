@@ -701,6 +701,16 @@ if SCENARIO == "lobby" then
 	require("BattleServer")
 	local remotes = game:GetService("ReplicatedStorage"):FindFirstChild("BattleRemotes")
 	local botStart, botArmyAt70 = nil, nil -- герой бота, вставший за Борю
+	local botFar = 0 -- дальше всего от места, где встал: бот бегает в лес и обратно к казне, смотрим по нескольким моментам
+	local function sampleBot()
+		local brain = require("BotHero").brain(2)
+		if brain and botStart then
+			botFar = math.max(botFar, (Vector3.new(brain.pos.x, 0, brain.pos.z) - botStart).Magnitude)
+		end
+	end
+	for _, t in ipairs({ 120, 140, 180, 200, 220, 240 }) do
+		at(t, sampleBot)
+	end
 	local Lobby, ArmyChoice = remotes.Lobby.OnServerEvent, remotes.ArmyChoice.OnServerEvent
 
 	-- последнее сообщение игроку по событию remote, подходящее под условие
@@ -1027,7 +1037,8 @@ if SCENARIO == "lobby" then
 	at(250, function()
 		local bot = workspace:FindFirstChild("BotHero2")
 		local brain = require("BotHero").brain(2)
-		local moved = brain and botStart and (Vector3.new(brain.pos.x, 0, brain.pos.z) - botStart).Magnitude or 0
+		sampleBot()
+		local moved = botFar
 		print(string.format("-- лобби: бот за Борю: уровень героя %d, кэмпов %d, сдал в казну %d", brain.level, brain.stats.camps, brain.stats.deposited))
 		check(string.format("герой бота ушёл от алтаря (%d стадов)", math.floor(moved)), moved > 20)
 		local title = nil
