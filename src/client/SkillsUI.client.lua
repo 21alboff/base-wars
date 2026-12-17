@@ -59,6 +59,9 @@ end
 
 local gui = make("ScreenGui", { Name = "SkillsUI", ResetOnSpawn = false }, player:WaitForChild("PlayerGui"))
 local UiFit = require(script.Parent:WaitForChild("UiFit"))
+-- Окна выбора (умение A/B, класс героя) — в отдельном слое поверх всего интерфейса, в том числе
+-- кнопок боя в лобби (BattleUI с DisplayOrder 2): иначе кнопки ложились поверх карточек
+local modal = make("ScreenGui", { Name = "SkillsModal", ResetOnSpawn = false, DisplayOrder = 3 }, player:WaitForChild("PlayerGui"))
 
 ------------------------------------------------------------------
 -- Полоска уровня
@@ -313,7 +316,7 @@ local pickFrame = make("Frame", {
 	BackgroundColor3 = Color3.fromRGB(28, 28, 36),
 	BackgroundTransparency = 0.08,
 	Visible = false,
-}, gui)
+}, modal)
 make("UICorner", { CornerRadius = UDim.new(0, 8) }, pickFrame)
 make("UIStroke", { Thickness = 2, Color = Color3.fromRGB(255, 220, 120) }, pickFrame)
 local pickTitle = make("TextLabel", {
@@ -439,7 +442,7 @@ local classFrame = make("Frame", {
 	BackgroundColor3 = Color3.fromRGB(26, 24, 34),
 	BackgroundTransparency = 0.05,
 	Visible = false,
-}, gui)
+}, modal)
 make("UICorner", { CornerRadius = UDim.new(0, 8) }, classFrame)
 make("UIStroke", { Thickness = 2, Color = Color3.fromRGB(190, 160, 255) }, classFrame)
 make("TextLabel", {
@@ -476,7 +479,7 @@ local classShade = make("TextButton", {
 	AutoButtonColor = false,
 	Visible = false,
 	ZIndex = 0,
-}, gui)
+}, modal)
 classShade.Activated:Connect(function()
 	classFrame.Visible = false
 end)
