@@ -8,9 +8,8 @@
 -- Движения крупные и не быстрые: на слабом компьютере (6–9 кадров в секунду) мелкое не видно.
 --
 -- Какие детали двигаются (имена как у модели из деталей): Body, Head, EarL, EarR, Nose, ArmL, ArmR, Relic.
--- HD-модель лавки: продавца положить внутрь модели лавки отдельной моделью «Seller» (его детали с теми же
--- именами двигаются по отдельности, остальные детали продавца — вместе с телом). Без имён продавец
--- целиком покачивается, подпрыгивает и поворачивается к герою.
+-- HD-продавец (Goblin_Merchant со своим скелетом) лежит в модели лавки как «Seller», его ставит сервер:
+-- тело целиком покачивается и подпрыгивает, голова, уши и руки двигаются костями (poseBones).
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -58,6 +57,15 @@ local function track(model)
 				st.parts[d.Name] = entry
 			elseif seller then
 				table.insert(st.others, entry) -- прочие детали HD-продавца двигаются вместе с телом
+			end
+		end
+	end
+	-- кости HD-продавца (скелет из tools/hdcloud/goblin-rig.json): поворот покоя в осях лавки
+	if seller then
+		for _, d in ipairs(seller:GetDescendants()) do
+			if d:IsA("Bone") then
+				st.bones = st.bones or {}
+				st.bones[d.Name] = { bone = d, rest = (frame:Inverse() * d.WorldCFrame).Rotation }
 			end
 		end
 	end
@@ -138,6 +146,45 @@ local function updateCoins(dt)
 			c.part.CFrame = CFrame.new(c.from + Vector3.new(0, h, 0)) * CFrame.Angles(c.t * 14, 0, math.rad(90))
 		end
 	end
+end
+
+-- HD-продавец: те же движения через кости. Повороты в осях лавки (перед -Z, правая рука +X); кость
+-- поворачивается вокруг своего начала: Transform = R⁻¹ · Q · R (R — поворот кости в покое в осях лавки).
+-- Руки не поднимаются выше плеча: рукав и плащ у модели слиты с рукой и при сильном взмахе тянутся.
+local function setBone(st, name, q)
+	local b = st.bones[name]
+	if b then
+		b.bone.Transform = b.rest:Inverse() * q * b.rest
+	end
+end
+
+local function poseBones(st, now, t, joy, sinceSale, wave, hero, headRot, perk, twitch)
+	local A = CFrame.Angles
+	setBone(st, "Head", headRot)
+	setBone(st, "RightEar", A(0, 0, perk + bump((t + 1.3) % 4.1, 0, 0.25) * 0.5))
+	setBone(st, "LeftEar", A(0, 0, -(perk + twitch)))
+	local rArm, lArm, rFore, lFore
+	if joy > 0 then
+		local f = 1.4 + math.sin(sinceSale * 12) * 0.3
+		rArm, lArm = A(0.6 * joy, 0, 0.25 * joy), A(0.6 * joy, 0, -0.25 * joy)
+		rFore, lFore = A(f * joy, 0, 0), A(f * joy, 0, 0)
+	elseif wave > 0 then
+		local w = smooth(wave * 2)
+		rArm, lArm = A(0.5 * w, 0, 0.4 * w), A(0.3 * wave, 0, 0)
+		rFore, lFore = A(1.5 * w, 0, (0.3 + math.sin(now * 9) * 0.45) * w), CFrame.identity
+	elseif hero then
+		local rub = math.sin(now * 7) * 0.2
+		rArm, lArm = A(0.9, 0, -0.45 + rub), A(0.9, 0, 0.45 + rub)
+		rFore, lFore = A(0.5, 0, 0), A(0.5, 0, 0)
+	else
+		local count = bump(t % 9, 6, 8.5)
+		rArm, lArm = A(math.sin(t * 1.1 + 1) * 0.1 + 0.5 * count, 0, -0.2 * count), A(math.sin(t * 1.1) * 0.1, 0, 0)
+		rFore, lFore = A(1.3 * count, 0, 0), CFrame.identity
+	end
+	setBone(st, "RightArm", rArm)
+	setBone(st, "LeftArm", lArm)
+	setBone(st, "RightForeArm", rFore)
+	setBone(st, "LeftForeArm", lFore)
 end
 
 local function animate(st, now)
@@ -232,7 +279,7 @@ local function animate(st, now)
 	end
 	put("Body", body)
 	for _, e in ipairs(st.others) do
-		e.part.CFrame = frame * (st.parts.Body and body or head) * e.base
+		e.part.CFrame = frame * ((st.parts.Body or st.bones) and body or head) * e.base
 	end
 	put("Head", head)
 	put("Nose", head)
@@ -249,6 +296,9 @@ local function animate(st, now)
 	end
 	if st.ArmRPivot then
 		put("ArmR", body * around(st.ArmRPivot, armR))
+	end
+	if st.bones then
+		poseBones(st, now, t, joy, sinceSale, wave, hero, headRot, perk, twitch)
 	end
 	-- товар на прилавке: реликвия медленно вращается и парит, при покупке — быстрее
 	local relic = st.parts.Relic

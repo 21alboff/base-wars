@@ -533,6 +533,25 @@ function Heroes.buildGoblin(side)
 	prompt:SetAttribute("Side", side)
 	prompt.Parent = counter
 	model.PrimaryPart = counter
+	-- HD-продавец со скелетом (Goblin_Merchant, tools/hdcloud/goblin-rig.json) вместо гоблина из деталей:
+	-- стоит за прилавком лицом к покупателю, руки, голову и уши двигает клиент (GoblinLife) через кости.
+	-- Не загрузился — остаётся гоблин из деталей.
+	if not HDModels then
+		local ok, mod = pcall(function()
+			return require(script.Parent:WaitForChild("Visuals"):WaitForChild("HDModels"))
+		end)
+		HDModels = ok and mod or false
+	end
+	local seller = HDModels and HDModels.fitNamed("Goblin_Merchant", cf * CFrame.new(0, 0, 0.6), { 2.6, 5.2, 1.2 }, model)
+	if seller then
+		seller.Name = "Seller"
+		for _, n in ipairs({ "Body", "Head", "EarL", "EarR", "Nose", "ArmL", "ArmR" }) do
+			local p = model:FindFirstChild(n)
+			if p then
+				p:Destroy()
+			end
+		end
+	end
 	model.Parent = altarFolder
 	return model, head
 end

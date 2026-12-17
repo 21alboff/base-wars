@@ -56,7 +56,12 @@ def relabel(V, T, near, rounds=4):
 def weights(V, T, bones, items, blend=0.08):
     names = list(bones)
     D = np.stack([seg_dist(V, np.array(b["head"]), np.array(b["tail"])) for b in bones.values()], 1)
-    near = relabel(V, T, D.argmin(1))
+    # radius у кости: дальше неё вершина эту кость не берёт (плащ, висящий рядом с рукой, остаётся телу)
+    Dn = D.copy()
+    for i, b in enumerate(bones.values()):
+        if b.get("radius"):
+            Dn[D[:, i] > b["radius"], i] = np.inf
+    near = relabel(V, T, Dn.argmin(1))
     # делится с родителем, детьми и «дедом»: плечо мягко переходит и в грудь, и в поясницу
     adj = np.eye(len(names), dtype=bool)
     for i, n in enumerate(names):
