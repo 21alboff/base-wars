@@ -7,14 +7,15 @@
 --   MatchRewards.claim(data, itemId, race)                         -> true | false, причина
 --   MatchRewards.summary(data)                                     -> остаток, следующая награда, сколько собрано
 
-local function sibling(name)
-	if script then
-		return require(script.Parent:WaitForChild(name))
-	end
-	return require("./" .. name)
+-- В Roblox соседи по ReplicatedStorage.Shared; в тестах без Studio (luau tests/...) — файлы рядом
+local Schema, Races
+if script then
+	Schema = require(script.Parent:WaitForChild("ProfileSchema"))
+	Races = require(script.Parent:WaitForChild("Races"))
+else
+	Schema = require("./" .. "ProfileSchema")
+	Races = require("./" .. "Races")
 end
-local Schema = sibling("ProfileSchema")
-local Races = sibling("Races")
 
 local MatchRewards = {}
 
@@ -89,15 +90,155 @@ local function give(data, item, race)
 			label = "Знамя: " .. Races.get(unlockId).name
 		end
 	elseif item.kind == "unitSkins" then
-		local r = Races.isValid(race) and race or Races.Default
-		unlockId = r .. ".all." .. unlockId
-		label = item.name .. ": " .. Races.get(r).name
+		unlockId = "all." .. unlockId -- парадный облик для бойцов всех рас
 	end
 	if unlockId then
 		Schema.unlock(data, item.kind, unlockId)
+		MatchRewards.autoEquip(data, item.kind, unlockId)
 	end
 	rewardsOf(data).track[item.id] = true
 	return label
+end
+
+------------------------------------------------------------------
+-- Коллекция: что открыто и что надето
+------------------------------------------------------------------
+-- Ячейки «надетого» и какой вид обликов в них идёт. parade — включён ли парадный облик бойцов.
+MatchRewards.Slots = {
+	badge = "badges", -- нашивка над героем
+	frame = "frames", -- рамка нашивки над героем
+	sword = "swords", -- облик рукояти меча (клинок по-прежнему показывает силу меча)
+	banner = "banners", -- знамя у алтаря в бою и у входа на свою базу
+	parade = "unitSkins", -- флажки на спинах бойцов армии
+}
+local SLOT_OF_KIND = {}
+for slot, kind in pairs(MatchRewards.Slots) do
+	SLOT_OF_KIND[kind] = slot
+end
+MatchRewards.PARADE_ID = "all.parade"
+
+MatchRewards.BadgeTitles = { rookie = "Новичок" }
+MatchRewards.FrameTitles = { guard = "Караульный", veteran = "Ветеран" }
+
+-- Все предметы коллекции по порядку показа. track — какая награда пути их даёт (для подсказки, как получить).
+MatchRewards.Collection = {
+	{ slot = "badge", id = "rookie", name = "Нашивка новичка", track = "badge_rookie" },
+	{ slot = "frame", id = "guard", name = "Рамка караульного", track = "frame_guard" },
+	{ slot = "frame", id = "veteran", name = "Рамка ветерана", track = "frame_veteran" },
+	{ slot = "sword", id = "matte", name = "Меч «Матовая сталь»", track = "sword_matte" },
+	{ slot = "sword", id = "engraved", name = "Меч «Гравировка»", track = "sword_engraved" },
+	{ slot = "parade", id = "all.parade", name = "Парадный облик бойцов", track = "parade" },
+	{ slot = "emote", id = "wave", name = "Жест «Приветствие»", track = "emote_wave", kind = "emotes" },
+	{ slot = "emote", id = "bow", name = "Жест «Поклон»", track = "emote_bow", kind = "emotes" },
+}
+-- короткие имена знамён для плиток коллекции (полное «Орден Нефритового Лотоса» на плитку не влезает)
+local BANNER_NAMES = { Kingdom = "Знамя Королевства", Midnight = "Знамя Полуночи", Temple = "Знамя Лотоса", Pirates = "Знамя Братства" }
+for _, race in ipairs(Races.Order) do
+	table.insert(MatchRewards.Collection, { slot = "banner", id = race, name = BANNER_NAMES[race] or ("Знамя: " .. Races.get(race).name), track = "banner" })
+end
+for _, c in ipairs(MatchRewards.Collection) do
+	c.kind = c.kind or MatchRewards.Slots[c.slot]
+end
+
+local function equippedOf(data)
+	if type(data.equipped) ~= "table" then
+		data.equipped = {}
+	end
+	return data.equipped
+end
+
+-- Что надето в ячейке: id облика, true для парада, или nil
+function MatchRewards.equipped(data, slot)
+	local e = equippedOf(data)
+	if slot == "parade" then
+		return e.parade == true
+	end
+	local v = e[slot]
+	return type(v) == "string" and v or nil
+end
+
+-- Надеть облик (id) или снять (id = ""). Только открытое и только в свою ячейку. Возвращает true, если принято.
+function MatchRewards.equip(data, slot, id)
+	local kind = type(slot) == "string" and MatchRewards.Slots[slot]
+	if not kind or type(id) ~= "string" or #id > 64 then
+		return false
+	end
+	local e = equippedOf(data)
+	if id == "" then
+		if slot == "parade" then
+			e.parade = false
+		else
+			e[slot] = nil
+		end
+		return true
+	end
+	if slot == "parade" then
+		if id ~= MatchRewards.PARADE_ID or not Schema.isUnlocked(data, kind, id) then
+			return false
+		end
+		e.parade = true
+		return true
+	end
+	if slot == "banner" and not Races.isValid(id) then
+		return false
+	end
+	if not Schema.isUnlocked(data, kind, id) then
+		return false
+	end
+	e[slot] = id
+	return true
+end
+
+-- Только что открытое надевается само, если ячейка пуста (знамя — только первое)
+function MatchRewards.autoEquip(data, kind, id)
+	local slot = SLOT_OF_KIND[kind]
+	if not slot then
+		return
+	end
+	local e = equippedOf(data)
+	if slot == "parade" then
+		if id == MatchRewards.PARADE_ID and e.parade == nil then
+			e.parade = true
+		end
+	elseif e[slot] == nil then
+		e[slot] = id
+	end
+end
+
+-- Что показывать в мире: атрибуты игрока для серверных и клиентских скриптов (nil — ничего)
+function MatchRewards.worldLook(data)
+	local function owned(slot)
+		local id = MatchRewards.equipped(data, slot)
+		if id == true then
+			return Schema.isUnlocked(data, "unitSkins", MatchRewards.PARADE_ID) or nil
+		end
+		if id and Schema.isUnlocked(data, MatchRewards.Slots[slot], id) then
+			return id
+		end
+		return nil
+	end
+	return {
+		CosBadge = owned("badge"),
+		CosFrame = owned("frame"),
+		CosSword = owned("sword"),
+		CosBanner = owned("banner"),
+		CosParade = owned("parade"),
+	}
+end
+
+-- Как получить предмет коллекции, который ещё закрыт: короткая подсказка
+function MatchRewards.howToGet(data, c)
+	if c.track == "banner" then
+		return "За печати"
+	end
+	local item = byId[c.track]
+	if not item then
+		return ""
+	end
+	if item.atMatch then
+		return ("На %d-м матче"):format(item.atMatch)
+	end
+	return ("%d печатей"):format(item.price)
 end
 
 -- Следующая награда за печати (первая не взятая платная) или nil, если путь пройден

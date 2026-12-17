@@ -85,9 +85,10 @@ local barText = make("TextLabel", {
 }, bar)
 local hintText = text({ Size = UDim2.fromOffset(W - 2 * PAD, 18), Font = Enum.Font.GothamMedium, TextSize = 13, TextColor3 = MUTED })
 
-local BTN_H = 38 -- под палец
+local BTN_H = 44 -- под палец
 local function button(label, color)
 	local b = make("TextButton", {
+		Name = label,
 		Size = UDim2.fromOffset((W - 2 * PAD - 10) / 2, BTN_H),
 		BackgroundColor3 = color,
 		TextColor3 = Color3.new(1, 1, 1),
@@ -100,6 +101,7 @@ local function button(label, color)
 	return b
 end
 local claimButton = button("Взять", Color3.fromRGB(46, 140, 80))
+local collectionButton = button("Коллекция", Color3.fromRGB(63, 111, 196))
 local closeButton = button("Дальше", Color3.fromRGB(70, 76, 96))
 
 local current = nil -- последний итог: { result, lines, seals, unlocked, summary, note }
@@ -207,13 +209,20 @@ local function render()
 	local canClaim = nextItem ~= nil and balance >= nextItem.price
 	claimButton.Visible = nextItem ~= nil
 	if nextItem then
-		claimButton.Text = canClaim and string.format("Взять за %d", nextItem.price) or "Копим печати"
+		claimButton.Text = canClaim and string.format("Взять за %d", nextItem.price) or "Копим"
 		claimButton.BackgroundColor3 = canClaim and Color3.fromRGB(46, 140, 80) or Color3.fromRGB(60, 64, 78)
 		claimButton.AutoButtonColor = canClaim
 	end
-	claimButton.Position = UDim2.fromOffset(PAD, y)
-	closeButton.Position = UDim2.fromOffset(nextItem and (W / 2 + 5) or PAD, y)
-	closeButton.Size = UDim2.fromOffset(nextItem and ((W - 2 * PAD - 10) / 2) or (W - 2 * PAD), BTN_H)
+	-- кнопки в ряд: [Взять] [Коллекция] [Дальше]; когда брать нечего — две
+	local row = { claimButton, collectionButton, closeButton }
+	if not nextItem then
+		row = { collectionButton, closeButton }
+	end
+	local bw = (W - 2 * PAD - 10 * (#row - 1)) / #row
+	for i, b in ipairs(row) do
+		b.Size = UDim2.fromOffset(bw, BTN_H)
+		b.Position = UDim2.fromOffset(PAD + (i - 1) * (bw + 10), y)
+	end
 	y += BTN_H + PAD
 	card.Size = UDim2.fromOffset(W, y)
 end
@@ -237,6 +246,14 @@ claimButton.Activated:Connect(function()
 	end)
 end)
 closeButton.Activated:Connect(close)
+collectionButton.Activated:Connect(function()
+	local collection = player.PlayerGui:FindFirstChild("Collection")
+	local openEvent = collection and collection:FindFirstChild("Open")
+	if openEvent then
+		close()
+		openEvent:Fire()
+	end
+end)
 
 RewardEvent.OnClientEvent:Connect(function(out)
 	if type(out) ~= "table" then

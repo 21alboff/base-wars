@@ -23,6 +23,7 @@ local Server = script.Parent
 local Visuals = require(Server:WaitForChild("Visuals"))
 local Profiles = require(Server:WaitForChild("Profiles"))
 local Heroes = require(Server:WaitForChild("Heroes"))
+local Cosmetics = require(Server:WaitForChild("Cosmetics")) -- знамя хозяина у входа (награды между матчами)
 
 local HomeBase = {}
 
@@ -236,6 +237,7 @@ local function buildBase(owner)
 		warn("Своя база: замок не построился: " .. tostring(err))
 	end
 	buildResidents(b, residentsOf(owner, race))
+	pcall(Cosmetics.homeBanner, model, origin, owner)
 	local _, exitPrompt = arch(model, origin * CFrame.new(0, 0, -58), "Выход в лобби", Color3.fromRGB(120, 180, 255),
 		"Вернуться в лобби", "HomeExit")
 	exitPrompt.Triggered:Connect(function(player)

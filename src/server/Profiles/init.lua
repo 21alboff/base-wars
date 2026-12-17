@@ -121,6 +121,7 @@ remotes.Parent = ReplicatedStorage
 -- status: "loading" | "ok" | "offline" | "readonly"
 local entries = {}
 local loadedEvent = Instance.new("BindableEvent")
+local changedEvent = Instance.new("BindableEvent") -- профиль игрока изменился (передаётся игрок)
 
 local function keyFor(player)
 	return "p_" .. player.UserId
@@ -168,6 +169,7 @@ end
 local function touched(player, entry)
 	entry.dirty = true
 	updateLeaderstats(player, entry.data)
+	changedEvent:Fire(player)
 	if entry.sendQueued then
 		return
 	end
@@ -311,6 +313,16 @@ function Profiles.onLoaded(fn)
 	end
 	-- BindableEvent копирует таблицы, поэтому передаём игрока, а профиль берём здесь
 	return loadedEvent.Event:Connect(function(player)
+		local data = Profiles.get(player)
+		if data then
+			fn(player, data)
+		end
+	end)
+end
+
+-- Вызывает fn(player, data) после каждого изменения профиля (например, чтобы показать надетые облики)
+function Profiles.onChanged(fn)
+	return changedEvent.Event:Connect(function(player)
 		local data = Profiles.get(player)
 		if data then
 			fn(player, data)

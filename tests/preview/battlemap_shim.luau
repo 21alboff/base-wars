@@ -173,7 +173,7 @@ Inst.__index = function(o, k)
 	if v ~= nil then
 		return v
 	end
-	if k == "MouseButton1Click" or k == "Activated" or k == "OnClientEvent" or k == "Changed" then
+	if k == "MouseButton1Click" or k == "Activated" or k == "OnClientEvent" or k == "Changed" or k == "Event" then
 		o._signals[k] = o._signals[k] or Signal()
 		return o._signals[k]
 	end
@@ -217,6 +217,13 @@ function Inst:FindFirstChildOfClass(class)
 	end
 	return nil
 end
+function Inst:Fire(...) -- BindableEvent
+	local sig = rawget(self, "_signals").Event
+	if sig then
+		sig:Fire(...)
+	end
+end
+function Inst:FireServer() end
 function Inst:FindFirstAncestorOfClass(class)
 	local p = rawget(self, "_parent")
 	while p and p.ClassName ~= class do
