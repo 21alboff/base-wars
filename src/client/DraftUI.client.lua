@@ -248,11 +248,11 @@ local function refreshPocket()
 		player:GetAttribute("HeroLevel") or 1, player:GetAttribute("Shards") or 0, player:GetAttribute("Potions") or 0)
 	if where == "near" then
 		hintText.Text = "Сдаёте в казну: 40 золота в секунду."
-	elseif where == "far" then
-		hintText.Text = "Сдаёте издалека: 10 в секунду. У сундука казны быстрее."
+	elseif where == "away" then
+		hintText.Text = "Отсюда не сдать: золото принимает только сундук казны у алтаря на вашей базе."
 	elseif pocket > 0 then
-		hintText.Text = (isTouch() and "Зажмите кнопку «В казну»" or "Зажмите G")
-			.. ", чтобы сдать золото. На чужой половине карты нельзя."
+		hintText.Text = (isTouch() and "У сундука казны на базе зажмите «В казну»" or "У сундука казны на базе зажмите G")
+			.. ", чтобы сдать золото. В другом месте сдать нельзя."
 	else
 		hintText.Text = "Золото, опыт и реликвии дают кэмпы (цифра над ними — уровень). Реликвии меняйте у гоблина возле алтаря."
 	end

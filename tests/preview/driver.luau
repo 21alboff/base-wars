@@ -1235,6 +1235,15 @@ if SCENARIO == "lobby" then
 			check("герою сказали, что ворота закрыты", told)
 			workspace:SetAttribute("GatesLocked", nil)
 		end
+		do
+			-- правило ilias: золото принимает только сундук казны на своей базе
+			local side = A:GetAttribute("MatchSide")
+			local t = Heroes.treasuryPosition(side)
+			local near = Heroes.depositRate(side, t + Vector3.new(3, 0, 0))
+			local ownHalf, where = Heroes.depositRate(side, Vector3.new(side == 1 and -60 or 60, t.Y, 0))
+			check("у сундука казны золото сдаётся", near > 0)
+			check("на своей половине карты вдали от казны сдать нельзя", ownHalf == 0 and where == "away")
+		end
 		Skills.reset(A)
 		A:SetAttribute("HeroClass", "mage")
 		A.Character = nil

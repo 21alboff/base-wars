@@ -1301,20 +1301,14 @@ end)
 ------------------------------------------------------------------
 -- Сдача золота в казну и выпавшее золото
 ------------------------------------------------------------------
--- Своя половина карты: синие слева (X < 0), красные справа
-local function onOwnHalf(side, position)
-	return (side == 1 and position.X < 0) or (side == 2 and position.X > 0)
-end
-
--- Скорость сдачи в этой точке: у казны быстро, на своей половине медленно, на чужой нельзя
+-- Скорость сдачи в этой точке. Правило ilias: сдавать можно только у сундука казны на своей базе,
+-- в любом другом месте — никак ("away": клиент подсказывает бежать к казне).
 function Heroes.depositRate(side, position)
 	local t = Heroes.treasuryPosition(side)
 	if (flat(position - t)).Magnitude <= AC.deposit.radius and math.abs(position.Y - t.Y) <= (AC.deposit.height or 14) then
 		return AC.deposit.near, "near"
-	elseif onOwnHalf(side, position) then
-		return AC.deposit.far, "far"
 	end
-	return 0, nil
+	return 0, "away"
 end
 
 local swordCheck = 0

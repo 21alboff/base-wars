@@ -417,7 +417,7 @@ local function updateDeposit(dt)
 	local where = player:GetAttribute("Depositing")
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
-	if not where or not root then
+	if where ~= "near" or not root then -- сдать можно только у сундука казны: в другом месте монеты не летят
 		coinAcc = 0
 		return
 	end
