@@ -39,6 +39,10 @@ local function batch(n, diffA, diffB, opts, flip)
 			o.off.side = (o.off.who == "A") == not swap and 1 or 2
 		end
 		o.diffs = swap and { diffB, diffA } or { diffA, diffB }
+		if opts.startGoldA then
+			o.startGold = {}
+			o.startGold[swap and 2 or 1] = opts.startGoldA
+		end
 		o.seed = 1000 + i * 7919
 		o.redFirst = opts.mirror and i % 2 == 0 or nil -- кто выходит первым в нечётные волны, тоже чередуем
 		local r = BotMatch.play(o)
@@ -151,6 +155,12 @@ check(pct(hn.byT3, N) <= 10, "Сложный не сносит Среднего 
 -- в матчах ботов выигрывает почти всегда.
 print(string.format("  ЗАМЕР лидер по постройкам после 3 хода выигрывает в %d%% матчей (цель плана — меньше 90%%, ждёт решения, как помогать отстающему)",
 	pct(hn.leaderT3, hn.leaderT3n)))
+
+-- 3б. Снежный ком: два равных Средних, у одного маленькая фора на старте (половина цены 2 уровня армии).
+-- Замер, не проверка: сколько матчей решает такая мелочь. Цель плана — меньше 90%.
+local fora = batch(N, "normal", "normal", { startGoldA = 15 }, true)
+line("  Средний с форой 15 золота против Среднего", fora)
+print(string.format("  ЗАМЕР фора в 15 золота выигрывает %d%% матчей (цель плана — меньше 90%%)", pct(fora.winA, N)))
 
 -- 4. Защита линий
 print("\n4. Вес пушки, укрепления и Рога (Сложный против Сложного, у одного защита выключена)")

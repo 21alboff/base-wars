@@ -286,6 +286,12 @@ function BattleSim.new(Config)
 			end
 		end
 
+		-- Разброс урона: одинаковые армии не всегда кончают бой одинаково (m.rng задаёт симуляция баланса; на сервере разброса нет)
+		local spread = Config.DamageSpread
+		if spread and spread > 0 and m.rng then
+			d *= 1 + (m.rng() * 2 - 1) * spread
+		end
+
 		target.hp -= d
 		if target.hp <= 0 then
 			kill(m, target)
