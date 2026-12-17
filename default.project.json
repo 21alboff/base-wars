@@ -42,6 +42,12 @@
       "HDModels": {
         "$path": "assets/HDModels.rbxmx"
       }
+    },
+    "StarterGui": {
+      "$className": "StarterGui",
+      "$properties": {
+        "ScreenOrientation": "LandscapeSensor"
+      }
     }
   }
 }

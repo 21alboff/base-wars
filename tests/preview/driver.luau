@@ -2458,7 +2458,7 @@ if SCENARIO == "ui" then
 		inside(card, "карточка наград матча")
 		for _, name in ipairs({ "Взять", "Коллекция", "Дальше", "Статистика" }) do
 			inside(find("MatchReward", name), "кнопка карточки " .. name)
-			finger(find("MatchReward", name), "кнопка карточки " .. name, compact and 34 or 40)
+			finger(find("MatchReward", name), "кнопка карточки " .. name, 44)
 		end
 		apart({ { find("MatchReward", "Взять"), "«Взять»" }, { find("MatchReward", "Коллекция"), "«Коллекция»" }, { find("MatchReward", "Дальше"), "«Дальше»" } })
 		-- «Статистика» с карточки: окно поверх, карточка остаётся под ним
@@ -2478,7 +2478,7 @@ if SCENARIO == "ui" then
 			print(string.format("-- %d×%d: карточка наград %d×%d (масштаб %.2f), коллекция %d×%d (масштаб %.2f)", sz[1], sz[2], kw, kh, ks, cw, ch, cs))
 		end
 		inside(find("Collection", "Close"), "закрытие коллекции")
-		finger(find("Collection", "Close"), "закрытие коллекции", compact and 26 or 30)
+		finger(find("Collection", "Close"), "закрытие коллекции", 44)
 		for _, d in ipairs(pg.Collection:GetDescendants()) do
 			if string.sub(d.Name, 1, 5) == "Tile_" then
 				inside(d, "плитка " .. d.Name)

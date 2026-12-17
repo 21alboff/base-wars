@@ -77,6 +77,7 @@ local closeButton = make("TextButton", {
 	Text = "X",
 }, window)
 make("UICorner", { CornerRadius = UDim.new(0, 8) }, closeButton)
+UiFit.keepCorner(closeButton, window, 44) -- закрытие под палец, как бы ни уменьшилось окно
 
 local tiles = {}
 for i, c in ipairs(MatchRewards.Collection) do

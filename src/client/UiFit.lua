@@ -212,6 +212,31 @@ local function scaleOf(frame)
 	return s
 end
 
+-- Сторона кнопки внутри окна, уменьшенного UiFit.fit, чтобы на экране было не меньше minSide пикселей
+-- (под палец): 44 при масштабе 0,6 → 74 внутри окна
+function UiFit.fingerSide(frame, minSide)
+	local s = frame:FindFirstChildOfClass("UIScale")
+	local k = s and s.Scale or 1
+	return math.ceil(minSide / math.max(k, 0.1))
+end
+
+-- Квадратная кнопка в правом верхнем углу окна (закрытие): на экране не меньше minSide при любом масштабе
+function UiFit.keepCorner(button, frame, minSide, inset)
+	inset = inset or 6
+	local function apply()
+		local side = math.max(minSide, UiFit.fingerSide(frame, minSide))
+		button.AnchorPoint = Vector2.new(1, 0)
+		button.Position = UDim2.new(1, -inset, 0, inset)
+		button.Size = UDim2.fromOffset(side, side)
+		button.ZIndex = math.max(button.ZIndex or 1, 3)
+	end
+	apply()
+	local s = frame:FindFirstChildOfClass("UIScale")
+	if s then
+		s:GetPropertyChangedSignal("Scale"):Connect(apply)
+	end
+end
+
 function UiFit.scaleTo(frame, value)
 	scaleOf(frame).Scale = value
 end
