@@ -56,6 +56,15 @@ end
 -- kind (имя модели «Раса_Класс»: у зверей, призрака и машин свои движения), dieKind ("shot" | "melee" | "heavy"),
 -- cheer / defeat (секунды с конца боя: победители радуются, проигравшие сникают).
 -- out — таблица «имя сустава = CFrame», её можно передавать одну и ту же, чтобы не мусорить.
+-- Работа ног в бою по классам (студы и радианы): side — размах кружения вбок, depth — вперёд-назад,
+-- turn — доворот корпуса, rate — скорость кружения, dodge — отскок вбок, dodgeEvery — как часто бывает
+-- случай для отскока (сработает примерно каждый третий), recoil — шаг назад после удара, knock — отброс попаданием.
+Animator.Footwork = {
+	Spear = { side = 1.1, depth = 0.55, turn = 0.3, rate = 1.1, dodge = 1.6, dodgeEvery = 2.4, recoil = 0.7, knock = 0.6 },
+	Cavalry = { side = 1.8, depth = 0.9, turn = 0.4, rate = 0.8, dodge = 0, dodgeEvery = 3, recoil = 1.4, knock = 0.8 },
+	Archer = { side = 0.7, depth = 0.3, turn = 0.15, rate = 0.6, dodge = 1.2, dodgeEvery = 3.2, recoil = 0.45, knock = 0.5 },
+}
+
 function Animator.pose(s, out)
 	out = out or {}
 	for key in pairs(out) do
@@ -278,7 +287,40 @@ function Animator.pose(s, out)
 		bodyY -= (cls == "Siege" and 0.3 or 0.25) * k
 	end
 
-	local body = CFrame.new(0, bodyY, bodyZ) * CFrame.Angles(bodyPitch, bodyYaw, bodyRoll)
+	-- Работа ног в бою: только картинка, сервер про неё не знает и исход боя не меняется.
+	-- Пехота кружит вокруг противника, подшагивает и отходит после удара, изредка отскакивает вбок;
+	-- всадник гарцует и разворачивается; стрелок переступает и после выстрела отступает на полшага.
+	local bodyX = 0
+	local combat = s.combat or 0
+	local fw = Animator.Footwork[cls]
+	if fw and combat > 0 and not (s.die and s.die >= 0) and not s.cheer and not s.defeat then
+		local w = smooth(combat) * (1 - move)
+		local t = now * fw.rate + seed * 1.7
+		-- кружение: вбок и вперёд-назад по эллипсу, корпус доворачивается к противнику
+		bodyX += sin(t) * fw.side * w
+		bodyZ += sin(t * 1.6 + seed) * fw.depth * w
+		bodyYaw -= sin(t) * fw.turn * w
+		-- отскок вбок раз в несколько секунд (у каждого бойца в своё время)
+		local slot = math.floor(now / fw.dodgeEvery + seed)
+		local inSlot = (now / fw.dodgeEvery + seed) % 1
+		if fw.dodge > 0 and (slot * 7919) % 3 == 0 then
+			local dir = (slot % 2 == 0) and 1 or -1
+			local hop = bump(inSlot, 0, 0.18)
+			bodyX += dir * fw.dodge * smooth(inSlot / 0.12) * (1 - smooth((inSlot - 0.3) / 0.5)) * w
+			bodyY += 0.35 * hop * w
+			bodyRoll -= dir * 0.12 * hop * w
+		end
+		-- после удара или выстрела — шаг назад, к следующему удару снова подходит
+		if atk then
+			bodyZ += fw.recoil * bump(atk, 0.45, 1) * w
+		end
+		-- попадание отбрасывает заметнее
+		if s.hit and s.hit >= 0 and s.hit < Animator.HitTime then
+			bodyZ += fw.knock * bump(s.hit, 0, Animator.HitTime) * w
+		end
+	end
+
+	local body = CFrame.new(bodyX, bodyY, bodyZ) * CFrame.Angles(bodyPitch, bodyYaw, bodyRoll)
 	-- гибель: как падает, зависит от того, чем убили. Стрела или ядро издали — назад, удар в ближнем бою — вперёд,
 	-- ядро вблизи или натиск всадника — отбрасывает назад с разворотом.
 	if s.die and s.die >= 0 then
