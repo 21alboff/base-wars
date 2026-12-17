@@ -16,6 +16,7 @@ local M = {}
 M.CORE = { "intro", "move", "fight", "deposit", "skill" }
 -- Шаги-события по важности: выбор бойца ограничен 15 секундами, поэтому он первый
 M.EVENTS = { "choice", "defense", "pause", "skillF", "shop" }
+M.URGENT = { choice = true } -- эти события показываются, даже когда ждёт сдача золота
 -- Обучение пройдено, когда сделаны все основные шаги и хотя бы раз выбран боец
 M.REQUIRED = { "intro", "move", "fight", "deposit", "skill", "choice" }
 
@@ -186,8 +187,12 @@ function M.pick(snap, done, dropped)
 	if not done.intro then
 		return "intro"
 	end
+	-- Пока золото не сдано, подсказку про казну перебивает только выбор бойца: иначе лавка или вторая
+	-- способность уводят новичка, и сдача теряется (живой тест)
+	local holdDeposit = done.fight and not done.deposit
 	for _, id in ipairs(M.EVENTS) do
-		if not done[id] and not dropped[id] and M.triggered(id, snap) then
+		if not done[id] and not dropped[id] and M.triggered(id, snap)
+			and (not holdDeposit or M.URGENT[id]) then
 			return id
 		end
 	end
