@@ -70,7 +70,8 @@ function BotMatch.play(opts)
 		if not farmPerWave[side] then
 			local w = Brain.world(Geo, side)
 			bots[side] = Brain.create({
-				side = side, difficulty = diffs[side], world = w, rng = rng,
+				-- у каждого бота свой поток случайностей: общий поток давал синим ходить первыми в каждом шаге
+				side = side, difficulty = diffs[side], world = w, rng = BotMatch.seeded((opts.seed or 1) * 17 + side * 7919),
 				class = opts.classes and opts.classes[side] or nil,
 				hooks = {
 					deposit = function(gold)
@@ -142,10 +143,13 @@ function BotMatch.play(opts)
 		}
 	end
 	local dt = 0.1
+	local tickN = 0
 	local function tick()
 		Sim.step(m, dt)
 		clock += dt
-		for side = 1, 2 do
+		tickN += 1
+		-- кто из ботов думает первым, меняется каждый шаг (как и порядок волн)
+		for _, side in ipairs(tickN % 2 == 1 and { 1, 2 } or { 2, 1 }) do
 			if bots[side] then
 				Brain.update(bots[side], dt, view(side))
 			end
@@ -194,7 +198,8 @@ function BotMatch.play(opts)
 	end
 	local turns = {}
 	local waveIndex = 0
-	for turn = 1, A.turns do
+	local lastTurn = opts.lastTurn or Army.lastTurn()
+	for turn = 1, lastTurn do
 		m.turn = turn
 		m.campTurn = turn
 		m.phase = "battle"
@@ -218,7 +223,7 @@ function BotMatch.play(opts)
 					Army.deposit(armies[side], farmPerWave[side])
 					income[side].forest += farmPerWave[side]
 				end
-				Sim.spawnWave(m, side, Army.wave(armies[side], waveIndex), Army.multiplier(armies[side]), A.maxAlivePerLane)
+				Sim.spawnWave(m, side, Army.wave(armies[side], waveIndex), Army.multiplier(armies[side]), A.maxAlivePerLane, Army.siegeMult(armies[side]))
 				Sim.hornWave(m, side)
 			end
 			for _ = 1, A.waveEvery / dt do
@@ -234,7 +239,7 @@ function BotMatch.play(opts)
 		end
 		Sim.turnEnd(m)
 		turns[turn] = snapshot()
-		if m.winner or turn == A.turns then
+		if m.winner or turn == lastTurn then
 			break
 		end
 		-- передышка: волн нет, кэмпы уже вернулись (на сервере BattleTurn = следующий ход)

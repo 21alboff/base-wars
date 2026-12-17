@@ -121,7 +121,7 @@ local function playMatch(farmA, farmB)
 	end
 	local waveIndex, peak = 0, 0
 	local dt = 0.1
-	for turn = 1, A.turns do
+	for turn = 1, A.turns or 5 do
 		m.turn = turn
 		for side = 1, 2 do
 			Sim.refillMilitia(m, side)
