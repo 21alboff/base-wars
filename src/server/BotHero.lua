@@ -406,6 +406,17 @@ function BotHero.position(side, slot)
 	return b and b.root and b.root.Position or nil
 end
 
+-- Где все герои-боты стороны (для мини-карты): список Vector3
+function BotHero.positions(side)
+	local list = {}
+	for _, b in ipairs(botsOf(side)) do
+		if b.root then
+			table.insert(list, b.root.Position)
+		end
+	end
+	return list
+end
+
 -- Мозг бота стороны side (для проверок)
 function BotHero.brain(side, slot)
 	local b = slot and bots[keyOf(side, slot)] or botsOf(side)[1]
