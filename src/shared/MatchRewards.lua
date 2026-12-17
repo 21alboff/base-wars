@@ -281,6 +281,15 @@ function MatchRewards.summary(data)
 	}
 end
 
+-- Этот матч уже записан (награда выдана)?
+function MatchRewards.isSeen(data, matchKey)
+	local seen = data.rewards and data.rewards.seen
+	if type(seen) ~= "table" or type(matchKey) ~= "string" or matchKey == "" then
+		return false
+	end
+	return table.find(seen, matchKey) ~= nil
+end
+
 -- Итог законченного матча: записывает статистику, начисляет печати и бесплатные награды пути.
 -- matchKey — уникальный ключ матча (сервер и номер матча): одна и та же запись дважды ничего не даёт.
 -- result "left" (вышел до конца) идёт только в счётчик выходов и ничего не приносит.

@@ -394,14 +394,20 @@ function Profiles.finishMatch(player, result, matchMode, matchId, tutorial, info
 	local race = player:GetAttribute("Race")
 	return Profiles.update(player, function(data)
 		local key = JOB_ID .. ":" .. tostring(matchId)
-		local out = MatchRewards.grantMatch(data, result, matchMode, os.time(), key, race or data.lastRace, tutorial)
-		if out and result ~= "left" then
-			local ok, matchView = pcall(PlayerStats.record, data, result, info)
+		-- статистику пишем до наград и только для нового матча: если запись статистики упадёт,
+		-- ключ матча ещё не отмечен, и награды всё равно выдадутся (а повтор матча не задвоит цифры)
+		local matchView
+		if result ~= "left" and not MatchRewards.isSeen(data, key) then
+			local ok, view = pcall(PlayerStats.record, data, result, info)
 			if ok then
-				out.match = matchView
+				matchView = view
 			else
-				warn("Статистика матча не записана: " .. tostring(matchView))
+				warn("Статистика матча не записана: " .. tostring(view))
 			end
+		end
+		local out = MatchRewards.grantMatch(data, result, matchMode, os.time(), key, race or data.lastRace, tutorial)
+		if out then
+			out.match = matchView
 		end
 		return out
 	end)

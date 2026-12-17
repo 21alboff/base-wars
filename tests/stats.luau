@@ -18,9 +18,13 @@ end
 
 -- Как сервер: награды и статистика одним разом, статистика только если матч ещё не записан
 local function finish(d, result, key, info)
+	local view
+	if result ~= "left" and not MatchRewards.isSeen(d, key) then
+		view = PlayerStats.record(d, result, info)
+	end
 	local out = MatchRewards.grantMatch(d, result, (info.mode == "duel" or info.mode == "team") and "pvp" or "bot", 4 * DAY, key, info.race)
-	if out and result ~= "left" then
-		out.match = PlayerStats.record(d, result, info)
+	if out then
+		out.match = view
 	end
 	return out
 end
@@ -117,6 +121,14 @@ do
 		n += 1
 	end
 	check(n == PlayerStats.MAX_KEYS, "рас в профиле не больше предела")
+end
+
+-- Ключ матча: до наград не отмечен, после — отмечен
+do
+	local d = fresh()
+	check(not MatchRewards.isSeen(d, "s:9"), "новый матч не отмечен")
+	finish(d, "win", "s:9", { mode = "bot", difficulty = "easy" })
+	check(MatchRewards.isSeen(d, "s:9") and not MatchRewards.isSeen(d, ""), "записанный матч отмечен")
 end
 
 -- Подписи
