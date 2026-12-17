@@ -26,6 +26,7 @@ local Rooms = require(script.Parent:WaitForChild("Rooms")) -- каждый ма�
 -- Этот сервер — комната одного матча (а не лобби): клиенты прячут выбор режима, лобби-арки не нужны
 local ROOM = Rooms.isMatchServer()
 workspace:SetAttribute("MatchRoom", ROOM or nil)
+local Cosmetics = require(script.Parent:WaitForChild("Cosmetics")) -- знамёна игроков у алтарей (награды между матчами)
 local LDC = Config.LaneDefense
 
 ------------------------------------------------------------------
@@ -801,6 +802,8 @@ local function playMatch(m)
 		local p = m.players[side]
 		local race = p and p:GetAttribute("Race")
 		m.races[side] = Races.isValid(race) and race or (p and Races.Default or Races.random())
+		-- парадный облик бойцов игрока (только вид: флажок цвета стороны на спине)
+		Visuals.sideParade[side] = p ~= nil and p:GetAttribute("CosParade") == true
 	end
 	m.messages = {}
 	for side = 1, 2 do
@@ -895,6 +898,8 @@ local function playMatch(m)
 			for _, p in ipairs(everyone(m)) do
 				Heroes.sendToAltar(p)
 			end
+			-- знамёна игроков у алтарей: алтари ставятся на первом ходу (BattleTurn)
+			pcall(Cosmetics.matchBanners, m.players)
 		end
 		for side = 1, 2 do
 			Sim.refillMilitia(m, side)
@@ -1101,6 +1106,8 @@ local function runMatch(teams, botDifficulty, slots)
 	local ok, err = xpcall(playMatch, debug.traceback, m)
 	-- пушки и якоря снимаем при любом конце матча, даже если playMatch упал (отчёт тестера 25)
 	pcall(LaneDefense.clear)
+	pcall(Cosmetics.clearMatch)
+	Visuals.sideParade = { false, false }
 	BotHero.stop(m)
 	workspace:SetAttribute("BattleTurn", nil)
 	for _, p in ipairs(all) do

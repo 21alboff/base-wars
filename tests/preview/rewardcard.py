@@ -1,9 +1,10 @@
-"""Превью карточки наград после матча (src/client/MatchRewardUI.client.lua) без Studio.
+"""Превью карточки наград после матча (src/client/MatchRewardUI.client.lua) и окна коллекции
+(src/client/CollectionUI.client.lua) без Studio.
 
 Склеивает заглушку 2D-интерфейса из battlemap_shim.luau, сам скрипт карточки и итог матча, гоняет в luau,
 рисует PNG и проверяет, что карточка целиком на экране и ничего не вылезает за её края.
 
-Запуск:  python3 tests/preview/rewardcard.py <phone|tablet|desktop> <выход.png> [--case win|lose|note|done|claim]
+Запуск:  python3 tests/preview/rewardcard.py <phone|tablet|desktop> <выход.png> [--case win|lose|note|done|claim|collection]
 Нужны luau (в PATH или LUAU=...) и Pillow.
 """
 import os, subprocess, sys
@@ -36,7 +37,7 @@ CASES = {
 
 def bundle(mode, case):
     w, h, touch = bm.SCREENS[mode]
-    payload = CASES["win" if case == "claim" else case]
+    payload = CASES["win" if case in ("claim", "collection") else case]
     head = "local SCREEN_W, SCREEN_H, TOUCH, SIDE, BIG, TOTAL_SECONDS = %d, %d, %s, 1, false, 0\n" % (
         w, h, "true" if touch else "false")
     setup = """
@@ -49,8 +50,40 @@ ClaimEvent.Parent = profileRemotes
 local claimsSent = {}
 ClaimEvent.FireServer = function(_, id) table.insert(claimsSent, id) end
 script.Name = "MatchRewardUI"
+local cosRemotes = new("Folder", "CosmeticsRemotes")
+cosRemotes.Parent = replicated
+new("RemoteEvent", "Equip").Parent = cosRemotes
+new("RemoteEvent", "Emote").Parent = cosRemotes
+-- профиль для коллекции: часть наград открыта, нашивка, рамка и знамя надеты
+local MatchRewardsReal = realRequire("../../src/shared/MatchRewards")
+local SchemaReal = realRequire("../../src/shared/ProfileSchema")
+local fakeProfile = SchemaReal.defaults()
+fakeProfile.currencies.seals = 250
+fakeProfile.stats.matches = 6
+for kind, id in pairs({ badges = "rookie", emotes = "wave", frames = "guard", swords = "matte" }) do
+	fakeProfile.unlocks[kind][id] = true
+end
+fakeProfile.unlocks.banners.Midnight = true
+fakeProfile.equipped.badge, fakeProfile.equipped.frame, fakeProfile.equipped.banner = "rookie", "guard", "Midnight"
+local ProfileClientStub = { profile = fakeProfile, onChanged = function() end }
+local mrModule = new("ModuleScript", "MatchRewards")
+mrModule.Parent = sharedFolder
+local pcModule = new("ModuleScript", "ProfileClient")
+pcModule.Parent = clientFolder
+local shimRequire = require
+local function require(x)
+	if x == mrModule then
+		return MatchRewardsReal
+	elseif x == pcModule then
+		return ProfileClientStub
+	end
+	return shimRequire(x)
+end
 """
     drive = "RewardEvent.OnClientEvent:Fire(%s)\n" % payload
+    if case == "collection":
+        drive = 'playerGui:FindFirstChild("Collection"):FindFirstChild("Open"):Fire()\n'
+
     if case == "claim":
         drive += """
 do -- нажали «Взять»: сервер ответил, карточка показывает открытое и новую цель
@@ -75,6 +108,7 @@ end
         "UiFitReal = (function()\n" + bm.read("src/client/UiFit.lua") + "\nend)()",
         setup,
         "do\n" + bm.read("src/client/MatchRewardUI.client.lua") + "\nend",
+        "do\n" + bm.read("src/client/CollectionUI.client.lua") + "\nend",
         drive,
         dump,
     ])

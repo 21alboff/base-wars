@@ -52,7 +52,7 @@ do
 	MatchRewards.claim(d, "banner_2", "Midnight")
 	check(d.unlocks.banners.Kingdom == true, "второе знамя — первая раса без знамени")
 	MatchRewards.claim(d, "parade", "Pirates")
-	check(d.unlocks.unitSkins["Pirates.all.parade"] == true, "парадный облик своей расы")
+	check(d.unlocks.unitSkins["all.parade"] == true, "парадный облик бойцов всех рас")
 	check(MatchRewards.claim(d, "sword_engraved", "Fake") == false and d.currencies.seals == 860 - 180 - 220 - 240 - 260 + 260, "не хватает печатей — ничего не списано")
 end
 
@@ -114,6 +114,41 @@ do
 	check(#old.rewards.seen == MatchRewards.SEEN_MAX, "помним только последние матчи")
 	local s = MatchRewards.summary(old)
 	check(s.nextFree == nil and s.next ~= nil, "сводка: бесплатные собраны, следующая за печати")
+end
+
+-- Коллекция: что надето
+do
+	local d = fresh()
+	check(MatchRewards.equip(d, "badge", "rookie") == false, "закрытое не надеть")
+	MatchRewards.grantMatch(d, "win", "bot", MONDAY, "e1", "Temple")
+	check(MatchRewards.equipped(d, "badge") == "rookie", "первая нашивка надевается сама")
+	Schema.addCurrency(d, "seals", 5000)
+	MatchRewards.claim(d, "banner_1", "Temple")
+	check(MatchRewards.equipped(d, "banner") == "Temple", "первое знамя надевается само")
+	MatchRewards.claim(d, "sword_matte", "Temple")
+	MatchRewards.claim(d, "banner_2", "Temple")
+	check(MatchRewards.equipped(d, "banner") == "Temple", "второе знамя не снимает надетое")
+	check(MatchRewards.equip(d, "banner", "Kingdom") and MatchRewards.equipped(d, "banner") == "Kingdom", "сменить знамя")
+	check(MatchRewards.equip(d, "banner", "Pirates") == false, "чужое знамя не надеть")
+	check(MatchRewards.equip(d, "banner", "Deepforge") == false, "знамя расы вне выбора не надеть")
+	check(MatchRewards.equip(d, "sword", "") and MatchRewards.equipped(d, "sword") == nil, "снять меч")
+	check(MatchRewards.equip(d, "sword", "engraved") == false, "не открытый меч не надеть")
+	check(MatchRewards.equip(d, "heroSkin", "x") == false and MatchRewards.equip(d, nil, "x") == false
+		and MatchRewards.equip(d, "badge", 5) == false, "мусор от клиента отклоняется")
+	MatchRewards.claim(d, "parade", "Temple")
+	check(MatchRewards.equipped(d, "parade") == true, "парадный облик включается сам")
+	check(MatchRewards.equip(d, "parade", "") and MatchRewards.equipped(d, "parade") == false, "парадный облик выключить")
+	MatchRewards.grantMatch(d, "win", "bot", MONDAY, "e2", "Temple")
+	check(MatchRewards.equipped(d, "parade") == false, "выключенный парад не включается снова сам")
+	local look = MatchRewards.worldLook(d)
+	check(look.CosBadge == "rookie" and look.CosBanner == "Kingdom" and look.CosSword == nil and look.CosParade == nil, "что видно в мире")
+	check(#MatchRewards.Collection == #MatchRewards.Track, "в коллекции столько же предметов, сколько наград пути")
+	for _, c in ipairs(MatchRewards.Collection) do
+		check(MatchRewards.howToGet(d, c) ~= "", "подсказка, как получить: " .. c.name)
+	end
+	-- испорченное «надетое» (облик пропал из открытых) в мир не попадает
+	d.equipped.frame = "golden"
+	check(MatchRewards.worldLook(d).CosFrame == nil, "неоткрытая рамка не показывается")
 end
 
 if failed > 0 then

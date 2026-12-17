@@ -179,6 +179,35 @@ if SCENARIO == "units" then
 		end
 	end
 end
+if SCENARIO == "cosmetics" then
+	-- Награды между матчами в мире: знамёна четырёх рас и бойцы с парадным флажком (синие) и без (красные)
+	local Cosmetics = require("Cosmetics")
+	local folder = Instance.new("Folder")
+	folder.Parent = workspace
+	local ground = Instance.new("Part")
+	ground.Size = Vector3.new(110, 1, 50)
+	ground.CFrame = CFrame.new(0, -0.5, 0)
+	ground.Color = Color3.fromRGB(96, 124, 62)
+	ground.Parent = folder
+	for i, race in ipairs({ "Kingdom", "Midnight", "Temple", "Pirates" }) do
+		local at = Vector3.new(-30 + (i - 1) * 8, 0, -12)
+		Cosmetics.buildBanner(folder, CFrame.lookAt(at, at + Vector3.new(0, 0, 1)), race, "Игрок")
+	end
+	local x = -40
+	for _, side in ipairs({ 1, 2 }) do
+		Visuals.sideParade = { true, false }
+		for _, class in ipairs(Config.ClassOrder) do
+			local cls = Config.Classes[class]
+			local s = 1 + Config.RankScale
+			local e = { class = class, rank = 2, side = side, size = { cls.size[1] * s, cls.size[2] * s, cls.size[3] * s } }
+			local cf = CFrame.lookAt(Vector3.new(x, e.size[2] / 2, 6), Vector3.new(x + 1, e.size[2] / 2, 6))
+			Visuals.buildUnit(e, cf, folder)
+			x += cls.size[3] + 4
+		end
+		x += 6
+	end
+	Visuals.sideParade = { false, false }
+end
 if SCENARIO == "battle" then
 	-- Настоящий бой: сим играет 13 волн за обе стороны, на карте стоят юниты, руины и открытые ворота.
 	-- Заодно это проверка всех вызовов, которыми сервер строит и убирает графику.
@@ -832,6 +861,9 @@ if SCENARIO == "lobby" then
 		return p
 	end
 	local A, B, C = newPlayer("Аня"), newPlayer("Боря"), newPlayer("Вика")
+	-- облики из коллекции (их ставит CosmeticsServer по профилю): знамя и парадный облик у Ани
+	A:SetAttribute("CosBanner", "Midnight")
+	A:SetAttribute("CosParade", true)
 
 	require("BattleServer")
 	local remotes = game:GetService("ReplicatedStorage"):FindFirstChild("BattleRemotes")
@@ -893,6 +925,23 @@ if SCENARIO == "lobby" then
 		check("Вике матч не начали", last("State", C) == nil)
 		local id = last("State", A).matchId
 		check("в состоянии есть номер матча", type(id) == "number")
+		do -- награды в мире: знамя Ани у её алтаря, флажки на спинах её бойцов, у Бори их нет
+			local banners = workspace:FindFirstChild("MatchBanners")
+			local banner = banners and banners:FindFirstChild("PersonalBanner")
+			check("знамя Ани стоит у алтаря", banner ~= nil and banner:GetAttribute("Race") == "Midnight"
+				and #banners:GetChildren() == 1)
+			local flags = { 0, 0 }
+			for _, d in ipairs(workspace:GetDescendants()) do
+				if d.Name == "ParadeFlag" then
+					local model = d.Parent
+					local side = model and model:GetAttribute("Side")
+					if side then
+						flags[side] += 1
+					end
+				end
+			end
+			check(("флажки парада только у бойцов Ани (%d у Ани, %d у Бори)"):format(flags[1], flags[2]), flags[1] > 0 and flags[2] == 0)
+		end
 		local creepFolder = workspace:FindFirstChild("Creeps")
 		local markers, mobs = 0, 0
 		for _, ch in ipairs(creepFolder and creepFolder:GetChildren() or {}) do
@@ -1258,6 +1307,7 @@ if SCENARIO == "lobby" then
 		and last("State", C, function(d) return d.botLevel ~= nil end).botLevel == "Сложный")
 	check("после матча героя бота нет", workspace:FindFirstChild("BotHero2") == nil and workspace:FindFirstChild("BotHero1") == nil)
 	check("в конце арена свободна", last("Lobby", C).status == "idle" and last("Lobby", C).arena == nil)
+	check("после матча знамён у алтарей нет", workspace:FindFirstChild("MatchBanners") == nil)
 	do -- награды матча: записаны и отправлены Вике после итога, вышедшей Ане карточка не ушла
 		local P = __req("Profiles")
 		local gotC, gotA = false, false
@@ -1913,6 +1963,8 @@ if SCENARIO == "ui" then
 	folder("HeroRemotes", RS, { "Skill", "ChooseClass", "Shop" })
 	folder("HomeBaseRemotes", RS, { "Request" })
 	folder("TutorialRemotes", RS, { "Tutorial" })
+	local profileRemotes = folder("ProfileRemotes", RS, { "Snapshot", "SetSetting", "MatchReward", "ClaimReward" })
+	folder("CosmeticsRemotes", RS, { "Equip", "Emote" })
 
 	local UIS = game:GetService("UserInputService")
 	local localPlayer = Instance.new("Player")
@@ -2067,6 +2119,17 @@ if SCENARIO == "ui" then
 	require("BattleMap")
 	require("HomeBaseUI")
 	require("TutorialUI")
+	require("MatchRewardUI")
+	require("CollectionUI")
+	-- профиль игрока для коллекции: часть наград открыта, нашивка надета
+	local Schema = require("ProfileSchema")
+	local fakeProfile = Schema.defaults()
+	fakeProfile.currencies.seals = 250
+	fakeProfile.unlocks.badges.rookie = true
+	fakeProfile.unlocks.emotes.wave = true
+	fakeProfile.unlocks.banners.Midnight = true
+	fakeProfile.equipped.badge = "rookie"
+	profileRemotes.Snapshot.OnClientEvent:__fire({ profile = fakeProfile, status = "ok" })
 
 	local State = battle.State.OnClientEvent
 	local function lobbyState()
@@ -2151,6 +2214,51 @@ if SCENARIO == "ui" then
 		apart({ { cancel, "«Отменить поиск»" }, { status, "строка поиска" }, modeParts[7], modeParts[8], modeParts[9], modeParts[10] })
 		lobbyState()
 
+		-- «Коллекция» в лобби: на компьютере рядом с «Моя база», на телефоне её нет (нижний ряд занят)
+		local lobbyCollection = find("HomeBaseUI", "LobbyCollectionButton")
+		if compact and shown(lobbyCollection) then
+			bad("«Коллекция» в лобби телефона")
+		elseif not compact then
+			inside(lobbyCollection, "«Коллекция» в лобби")
+			local withCollection = table.clone(modeParts)
+			table.insert(withCollection, { lobbyCollection, "«Коллекция» в лобби" })
+			apart(withCollection)
+		end
+		-- карточка наград после матча и окно коллекции: целиком на экране, кнопки под палец
+		profileRemotes.MatchReward.OnClientEvent:__fire({ result = "draw", seals = 330,
+			lines = { { text = "За ничью", amount = 90 }, { text = "Обучение пройдено", amount = 120 },
+				{ text = "Первый матч дня", amount = 30 }, { text = "3-й матч недели", amount = 120 } },
+			unlocked = { "Нашивка новичка", "Жест «Приветствие»" },
+			summary = { balance = 250, matches = 3, owned = 2, total = 12, next = { id = "banner_1", name = "Знамя своей расы", price = 140 } } })
+		local card = find("MatchReward", "Card")
+		inside(card, "карточка наград матча")
+		for _, name in ipairs({ "Взять", "Коллекция", "Дальше" }) do
+			inside(find("MatchReward", name), "кнопка карточки " .. name)
+			finger(find("MatchReward", name), "кнопка карточки " .. name, compact and 34 or 40)
+		end
+		apart({ { find("MatchReward", "Взять"), "«Взять»" }, { find("MatchReward", "Коллекция"), "«Коллекция»" }, { find("MatchReward", "Дальше"), "«Дальше»" } })
+		find("MatchReward", "Коллекция").Activated:__fire()
+		if pg.MatchReward.Enabled or not pg.Collection.Enabled then
+			bad("«Коллекция» на карточке не открыла окно коллекции")
+		end
+		inside(find("Collection", "Window"), "окно коллекции")
+		do
+			local _, _, cw, ch, cs = rect(find("Collection", "Window"))
+			local _, _, kw, kh, ks = rect(card)
+			print(string.format("-- %d×%d: карточка наград %d×%d (масштаб %.2f), коллекция %d×%d (масштаб %.2f)", sz[1], sz[2], kw, kh, ks, cw, ch, cs))
+		end
+		inside(find("Collection", "Close"), "закрытие коллекции")
+		finger(find("Collection", "Close"), "закрытие коллекции", compact and 26 or 30)
+		for _, d in ipairs(pg.Collection:GetDescendants()) do
+			if string.sub(d.Name, 1, 5) == "Tile_" then
+				inside(d, "плитка " .. d.Name)
+				finger(d, "плитка " .. d.Name, 44)
+			end
+		end
+		if pg.Collection.DisplayOrder <= pg.BattleUI.DisplayOrder or pg.MatchReward.DisplayOrder <= pg.BattleUI.DisplayOrder then
+			bad("карточка наград или коллекция лежат под лобби")
+		end
+		find("Collection", "Close").Activated:__fire()
 		-- выбор умения бывает и в лобби: окна выбора лежат слоем выше кнопок боя
 		if pg.SkillsModal.DisplayOrder <= pg.BattleUI.DisplayOrder then
 			bad("выбор умения лежит под кнопками боя")

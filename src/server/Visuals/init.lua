@@ -15,6 +15,7 @@ local Config = require(Shared:WaitForChild("Config"))
 local Geo = require(Shared:WaitForChild("MapGeo")).new(Config)
 
 local Kit = require(script.Kit)
+local Cosmetics = require(script.Parent:WaitForChild("Cosmetics")) -- парадный облик бойцов (награды между матчами)
 local TerrainGen = require(script.TerrainGen)
 local Nature = require(script.Nature)
 local Roads = require(script.Roads)
@@ -40,6 +41,8 @@ local castleRace = { nil, nil } -- раса, под которую он сейч
 
 -- Раса каждой стороны в текущем матче
 Visuals.sideRace = { Races.Default, Races.Default }
+-- Парадный облик бойцов стороны (награда между матчами): флажок на спине. Ставит BattleServer на матч.
+Visuals.sideParade = { false, false }
 
 local function styleOf(side)
 	return RaceStyles.get(Visuals.sideRace[side])
@@ -216,6 +219,9 @@ function Visuals.buildUnit(e, rootCFrame, parent)
 		root, model = Kit.withStyle(style, HDModels.unit, e, rootCFrame, parent, Config, hd)
 	else
 		root, model = Kit.withStyle(style, Units.build, e, rootCFrame, parent, Config, style.units)
+	end
+	if model and root and not e.race and not e.isMilitia and Visuals.sideParade[e.side] then
+		pcall(Cosmetics.paradePennant, model, root, e.size[2], e.size[3], Kit.Team[e.side])
 	end
 	-- клиенту (BattleFX): чей боец, на какой линии и какой он модели — от этого его движения и характер
 	if model then

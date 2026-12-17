@@ -110,6 +110,28 @@ end)
 local lobbyButton = button(bar, "В лобби", UDim2.fromOffset(126, 34), UDim2.fromOffset(166, 50), Color3.fromRGB(110, 80, 70), function()
 	send("leave")
 end)
+-- «Коллекция» (награды между матчами, окно CollectionUI): на базе — третьей кнопкой плашки,
+-- в лобби на компьютере — рядом с «Моя база» (на телефоне нижний ряд лобби занят, там окно открывает карточка итога матча)
+local function openCollection()
+	local collection = player.PlayerGui:FindFirstChild("Collection")
+	local openEvent = collection and collection:FindFirstChild("Open")
+	if openEvent then
+		openEvent:Fire()
+	end
+end
+bar.Size = UDim2.fromOffset(300, 132)
+local barCollection = button(bar, "Коллекция", UDim2.fromOffset(150, 34), UDim2.fromOffset(8, 90), Color3.fromRGB(63, 111, 196), openCollection)
+barCollection.Name = "CollectionButton"
+local lobbyCollection = button(gui, "Коллекция", UDim2.fromOffset(150, 44), UDim2.new(0, 190, 1, -60), Color3.fromRGB(63, 111, 196), openCollection)
+lobbyCollection.Name = "LobbyCollectionButton"
+local lobbyCompact = false
+do
+	local UiFit = require(script.Parent:WaitForChild("UiFit"))
+	UiFit.onResize(gui, function()
+		lobbyCompact = UiFit.lobbyRow(gui) ~= nil
+		lobbyCollection.Visible = enterButton.Visible and not lobbyCompact
+	end)
+end
 
 -- Короткие сообщения сервера («во время матча на базу не попасть»)
 local noteText = label(gui, "", UDim2.fromOffset(520, 40), UDim2.new(0.5, -260, 0, 110), 16)
@@ -260,6 +282,7 @@ local function refresh()
 	-- в комнате матча (отдельный сервер одного боя) своей базы нет: на базу ходят из лобби
 	enterButton.Visible = not inside and not inMatch and player:GetAttribute("InTrials") == nil
 		and workspace:GetAttribute("MatchRoom") ~= true
+	lobbyCollection.Visible = enterButton.Visible and not lobbyCompact
 	bar.Visible = inside == true
 	if not inside then
 		editor.Visible = false
