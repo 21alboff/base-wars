@@ -15,14 +15,21 @@ function Army.new(Config)
 	local A = Config.Army
 	local M = {}
 
-	function M.newState()
-		return { level = 1, treasury = 0, picks = {}, given = {}, choice = nil, totalIncome = 0 }
+	-- heroes — сколько героев у стороны (1 или 2): в «2 на 2» казна наполняется двумя карманами,
+	-- поэтому уровни армии дороже (A.teamPrice), иначе матч кончался бы вдвое быстрее
+	function M.newState(heroes)
+		local mult = (A.teamPrice and A.teamPrice[heroes or 1]) or 1
+		return { level = 1, treasury = 0, picks = {}, given = {}, choice = nil, totalIncome = 0, priceMult = mult }
+	end
+
+	local function priceOf(st, level)
+		local lv = A.levels[level]
+		return lv and math.floor(lv.price * (st.priceMult or 1) + 0.5) or nil
 	end
 
 	-- Цена следующего уровня или nil, если армия на потолке
 	function M.nextPrice(st)
-		local lv = A.levels[st.level + 1]
-		return lv and lv.price or nil
+		return priceOf(st, st.level + 1)
 	end
 
 	function M.maxLevel()
@@ -138,7 +145,7 @@ function Army.new(Config)
 			return nil
 		end
 		local idx = M.winningOption(st)
-		local price = A.levels[c.level].price
+		local price = priceOf(st, c.level)
 		st.treasury -= price
 		st.level = c.level
 		st.picks[c.level] = idx

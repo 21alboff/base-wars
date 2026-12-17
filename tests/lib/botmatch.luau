@@ -42,7 +42,7 @@ function BotMatch.play(opts)
 	Sim.buildBases(m)
 	Sim.startWar(m)
 	m.hornUsed = { false, false }
-	local armies = { Army.newState(), Army.newState() }
+	local armies = { Army.newState(opts.heroes), Army.newState(opts.heroes) }
 	-- startGold = { a, b }: фора на старте (замер снежного кома)
 	for side = 1, 2 do
 		if opts.startGold and opts.startGold[side] then
