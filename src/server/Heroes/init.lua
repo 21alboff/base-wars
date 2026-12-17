@@ -622,15 +622,65 @@ function Heroes.buy(player, id, lane)
 	return nil
 end
 
+-- Продажа гоблину за полцены (Config.Goblin.sellShare). Возвращает причину отказа или nil и выручку.
+function Heroes.sell(player, id)
+	local item = shopItem(id)
+	if not item or item.horn then
+		return "это не продать"
+	end
+	local side = player:GetAttribute("MatchSide")
+	local character = player.Character
+	local root = character and rootOf(character)
+	if not side or not root or not aliveHumanoid(character) then
+		return "продавать можно только в матче"
+	end
+	local goblin = Heroes.goblinPosition(side)
+	if (flat(root.Position - goblin)).Magnitude > GC.radius + 4 or math.abs(root.Position.Y - goblin.Y) > 12 then
+		return "подойдите к гоблину"
+	end
+	if player:GetAttribute("Teleporting") then
+		return "подождите, пока вас перенесут"
+	end
+	local refund = math.floor(item.price * (GC.sellShare or 0.5))
+	if refund <= 0 then
+		return "это гоблин не скупает" -- половина цены зелья меньше куска
+	end
+	if item.stack then
+		local n = player:GetAttribute("Potions") or 0
+		if n <= 0 then
+			return "нечего продать"
+		end
+		player:SetAttribute("Potions", n - 1)
+	else
+		if not player:GetAttribute("Item_" .. id) then
+			return "нечего продать"
+		end
+		player:SetAttribute("Item_" .. id, nil)
+		applyItems(player)
+	end
+	player:SetAttribute("Shards", (player:GetAttribute("Shards") or 0) + refund)
+	return nil, refund
+end
+
 local lastBuyAt = {}
+-- id — товар для покупки; "sell:<id>" — продать его гоблину за полцены
 ShopEvent.OnServerEvent:Connect(function(player, id, lane)
 	local now = os.clock()
-	if now - (lastBuyAt[player] or 0) < 0.25 or type(id) ~= "string" then
+	if now - (lastBuyAt[player] or 0) < 0.25 or type(id) ~= "string" or #id > 64 then
 		return
 	end
 	lastBuyAt[player] = now
-	local why = Heroes.buy(player, id, lane)
-	-- гоблин радуется покупке или качает головой на отказ: клиент (GoblinLife) видит отметку и играет движение
+	local why, note
+	local sellId = string.match(id, "^sell:(.+)$")
+	if sellId then
+		local refund
+		why, refund = Heroes.sell(player, sellId)
+		note = why or string.format("продано: +%d реликв.", refund)
+	else
+		why = Heroes.buy(player, id, lane)
+		note = why or "куплено"
+	end
+	-- гоблин радуется покупке или продаже, качает головой на отказ: клиент (GoblinLife) видит отметку и играет движение
 	local shop = altarFolder:FindFirstChild("Goblin" .. tostring(player:GetAttribute("MatchSide")))
 	if shop then
 		shop:SetAttribute(why and "RefuseAt" or "SaleAt", workspace:GetServerTimeNow())
@@ -638,7 +688,7 @@ ShopEvent.OnServerEvent:Connect(function(player, id, lane)
 	local character = player.Character
 	local root = character and rootOf(character)
 	if root then
-		HitEvent:FireClient(player, { position = root.Position + Vector3.new(0, 3, 0), note = why or "куплено", shop = why and "no" or "ok" }) -- shop: звук кассы или отказа (клиент Audio)
+		HitEvent:FireClient(player, { position = root.Position + Vector3.new(0, 3, 0), note = note, shop = why and "no" or "ok" }) -- shop: звук кассы или отказа (клиент Audio)
 	end
 end)
 

@@ -1107,6 +1107,30 @@ if SCENARIO == "lobby" then
 		check("Костяной амулет добавил здоровья (" .. before .. " -> " .. hum.MaxHealth .. ")", hum.MaxHealth == before + 60)
 		A:SetAttribute("Item_boneAmulet", nil)
 		Heroes.applyStats(A)
+		do
+			-- продажа гоблину за полцены (просьба ilias)
+			local side = A:GetAttribute("MatchSide")
+			local g = Heroes.goblinPosition(side)
+			local was = root.CFrame
+			root.CFrame = CFrame.new(g + Vector3.new(3, 2, 0))
+			local cls = A:GetAttribute("HeroClass")
+			local item
+			for _, it in ipairs(require("Config").Goblin.items) do
+				if it.class == cls and not item then
+					item = it
+				end
+			end
+			A:SetAttribute("Shards", item.price)
+			check("покупка у гоблина прошла", Heroes.buy(A, item.id) == nil and A:GetAttribute("Item_" .. item.id) == true and A:GetAttribute("Shards") == 0)
+			local why, refund = Heroes.sell(A, item.id)
+			check(string.format("продажа вернула половину цены (%s, +%s из %d)", tostring(why), tostring(refund), item.price),
+				why == nil and refund == math.floor(item.price / 2) and A:GetAttribute("Shards") == refund and A:GetAttribute("Item_" .. item.id) == nil)
+			check("второй раз то же не продать", Heroes.sell(A, item.id) ~= nil and A:GetAttribute("Shards") == refund)
+			check("Рог не продаётся", Heroes.sell(A, "horn") ~= nil)
+			A:SetAttribute("Shards", 0)
+			Heroes.applyStats(A)
+			root.CFrame = was
+		end
 		-- Защита линий: пушки за внешними башнями, «Укрепить» на каждой башне
 		local arenaF = workspace:FindFirstChild("Arena")
 		local cannons, forts, myCannon, myFort = 0, 0, nil, nil
@@ -2722,6 +2746,28 @@ if SCENARIO == "ui" then
 			if d.ClassName == "TextButton" and (d.Text == "Верх" or d.Text == "Центр" or d.Text == "Низ") and shown(d) then
 				finger(d, "кнопка линии Рога", 48)
 			end
+		end
+		-- купленный предмет: в его строке кнопка «Продать» под палец
+		do
+			local Cfg = require("Config")
+			local cls = localPlayer:GetAttribute("HeroClass") or Cfg.HeroClasses.order[1]
+			local first
+			for _, it in ipairs(Cfg.Goblin.items) do
+				if it.class == cls and not first then
+					first = it
+				end
+			end
+			localPlayer:SetAttribute("Item_" .. first.id, true)
+			local sellShown = nil
+			for _, d in ipairs(shop:GetDescendants()) do
+				if d.Name == "Sell" and shown(d) then
+					sellShown = d
+				end
+			end
+			assert(sellShown ~= nil, "у купленного предмета нет кнопки «Продать»")
+			-- на экране кнопка может быть ниже края списка: до неё доходят прокруткой, поэтому проверяем только размер
+			finger(sellShown, "кнопка «Продать»", 44)
+			localPlayer:SetAttribute("Item_" .. first.id, nil)
 		end
 		local list = find("ShopUI", "List")
 		local _, _, _, listH, listScale = rect(list)
