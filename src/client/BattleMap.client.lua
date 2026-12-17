@@ -702,6 +702,9 @@ StateEvent.OnClientEvent:Connect(function(s)
 	end
 	if nowIn ~= inMatch then
 		inMatch = nowIn
+		if not nowIn then
+			intel = nil -- после матча старые точки не показываем
+		end
 		refreshVisible()
 	end
 end)

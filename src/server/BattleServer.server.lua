@@ -586,7 +586,8 @@ local function sendIntel(m)
 	for side = 1, 2 do
 		for _, p in ipairs(teamOf(m, side)) do
 			local root = p.Character and p.Character:FindFirstChild("HumanoidRootPart")
-			if root then
+			local hum = p.Character and p.Character:FindFirstChildOfClass("Humanoid")
+			if root and hum and hum.Health > 0 then -- мёртвый герой не даёт обзора и не виден на карте
 				table.insert(heroes, { side, root.Position.X, root.Position.Z })
 				owners[#heroes] = p
 			end
