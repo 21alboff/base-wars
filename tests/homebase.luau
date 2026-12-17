@@ -118,6 +118,14 @@ for _, h in ipairs(Rules.Homes) do
 	check(Rules.Nodes[h.node] ~= nil, "у двери есть узел")
 end
 
+-- Интерфейс лобби на базе и в Коридоре прячется, а в матче не прячется никогда
+check(Rules.hideLobbyUi(true, nil, nil) == true, "на базе интерфейс лобби спрятан")
+check(Rules.hideLobbyUi(nil, true, nil) == true, "в Коридоре интерфейс лобби спрятан")
+check(Rules.hideLobbyUi(nil, nil, nil) == false, "в лобби интерфейс виден")
+check(Rules.hideLobbyUi(true, nil, 1) == false and Rules.hideLobbyUi(nil, true, 2) == false and Rules.hideLobbyUi(true, true, 1) == false,
+	"в матче интерфейс боя виден, даже если метка базы или Коридора осталась")
+check(table.find(Rules.LobbyGuis, "BattleUI") ~= nil, "окно боя в списке: без правила матча оно бы пряталось")
+
 if failed == 0 then
 	print("homebase: все проверки прошли")
 else
