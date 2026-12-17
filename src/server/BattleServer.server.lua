@@ -1052,6 +1052,7 @@ end
 local queue = {} -- { player = Player, mode = id из Shared.Modes или "tutorial", difficulty = сложность бота, here = играть тут }
 local moving = {} -- [player] = режим: игрок уже переносится в комнату матча
 local startNext -- объявлено ниже
+local joinLate -- опоздавший в комнате матча встаёт на место бота (объявлено ниже)
 -- Комната матча (ROOM): кого ждём и когда всех вернут в лобби
 local room = { cfg = nil, started = false, firstAt = nil, backAt = nil }
 
@@ -1309,10 +1310,16 @@ local function idsOf(groups)
 end
 
 -- Перенос группы в отдельную комнату матча. Если Roblox откажет, группа играет здесь, на арене лобби.
-local function sendGroup(modeId, group, difficulty, groups)
+-- attempts — сколько раз эта сборка уже не смогла открыть комнату (после двух отказов играем на арене лобби)
+local movingAttempt = {} -- [player] = номер попытки переноса: старый таймер не снимет новую попытку
+local attemptCounter = 0
+local function sendGroup(modeId, group, difficulty, groups, fails)
 	groups = groups or { group }
+	attemptCounter += 1
+	local attempt = attemptCounter
 	for _, p in ipairs(group) do
 		moving[p] = modeId
+		movingAttempt[p] = attempt
 	end
 	sendLobby()
 	local races = {}
@@ -1333,8 +1340,9 @@ local function sendGroup(modeId, group, difficulty, groups)
 		-- вернётся в лобби; а если игрок просто завис, через 30 с снимаем отметку сами.
 		task.delay(30, function()
 			for _, p in ipairs(group) do
-				if moving[p] and p.Parent == Players then
+				if moving[p] and movingAttempt[p] == attempt and p.Parent == Players then
 					moving[p] = nil
+					movingAttempt[p] = nil
 					StateEvent:FireClient(p, { notice = "Перенос в комнату матча не удался. Выберите режим ещё раз." })
 				end
 			end
@@ -1342,19 +1350,28 @@ local function sendGroup(modeId, group, difficulty, groups)
 		end)
 		return
 	end
-	warn("Комната матча не открылась, играем на арене лобби: " .. tostring(err))
+	-- Комната не открылась. Записи возвращаются в начало общей очереди (их место раньше всех новых),
+	-- а если кто-то за это время вышел, оставшиеся просто ждут замену в той же очереди.
+	-- После второго отказа подряд сборка играет на арене этого сервера.
+	fails = (fails or 0) + 1
+	local here = fails >= 2
+	warn(string.format("Комната матча не открылась (попытка %d): %s", fails, tostring(err)))
 	for k = #groups, 1, -1 do
 		local members = {}
 		for _, p in ipairs(groups[k]) do
-			moving[p] = nil
+			if movingAttempt[p] == attempt then
+				moving[p] = nil
+				movingAttempt[p] = nil
+			end
 			if p.Parent == Players then
 				table.insert(members, p)
-				StateEvent:FireClient(p, { notice = "Отдельная комната не открылась. Матч пройдёт на арене этого сервера." })
+				StateEvent:FireClient(p, { notice = here and "Отдельная комната не открылась. Матч пройдёт на арене этого сервера."
+					or "Комната не открылась, пробуем ещё раз…" })
 			end
 		end
 		if #members > 0 then
 			table.insert(queue, 1, { player = members[1], members = #members > 1 and members or nil,
-				mode = modeId, difficulty = difficulty, here = true })
+				mode = modeId, difficulty = difficulty, here = here or nil, fails = fails })
 		end
 	end
 	startNext()
@@ -1398,8 +1415,12 @@ function startNext()
 				real[k] = map[v]
 			end
 			local difficulty = queue[real[1]].difficulty
+			local fails = 0
+			for _, i in ipairs(real) do
+				fails = math.max(fails, queue[i].fails or 0)
+			end
 			local group, groups = takeFromQueue(real)
-			task.spawn(sendGroup, modeId, group, difficulty, groups)
+			task.spawn(sendGroup, modeId, group, difficulty, groups, fails)
 		end
 	end
 	-- 2. Арена этого сервера: один матч за раз, первым идёт тот, кто раньше встал в очередь
@@ -1609,9 +1630,11 @@ LobbyEvent.OnServerEvent:Connect(function(player, action, arg, extra)
 		local side = m and sideOf(m, player)
 		if side and arg == m.id then -- выход из прошлого матча не должен задеть новый
 			dropFromMatch(m, player, true)
-		end
-		if ROOM then
-			sendBack({ player })
+			if ROOM then
+				sendBack({ player })
+			end
+		elseif ROOM and not side then
+			sendBack({ player }) -- в комнате, но не в матче (опоздал или матч кончился): в лобби
 		end
 	elseif action == "toLobby" then
 		if ROOM and not (currentMatch and sideOf(currentMatch, player)) then
@@ -1876,6 +1899,7 @@ Players.PlayerRemoving:Connect(function(player)
 	lastRaceAt[player] = nil
 	lastLeaveAt[player] = nil
 	moving[player] = nil
+	movingAttempt[player] = nil
 	backing[player] = nil
 	local party = Parties.partyOf(parties, player)
 	if party then
@@ -1936,6 +1960,7 @@ end
 Rooms.onTeleportFailed(function(player, result, message)
 	if moving[player] then
 		moving[player] = nil
+		movingAttempt[player] = nil
 		StateEvent:FireClient(player, { notice = "Перенос в комнату матча не удался. Выберите режим ещё раз." })
 	end
 	backing[player] = nil
@@ -1946,6 +1971,34 @@ end)
 ------------------------------------------------------------------
 -- Комната матча: ждём всех из описания, играем один матч, возвращаем всех в лобби
 ------------------------------------------------------------------
+-- Опоздавший из описания матча занимает место бота-заместителя своей стороны
+joinLate = function(m, player, side)
+	local per = m.slots and m.slots[side] or 1
+	if #teamOf(m, side) >= per then
+		return false
+	end
+	local slot = per -- бот на последнем занятом месте уходит, игрок встаёт на его место
+	for s = per, 1, -1 do
+		if BotHero.has(side, s) then
+			slot = s
+			break
+		end
+	end
+	BotHero.remove(side, slot)
+	table.insert(m.teams[side], player)
+	syncCaptains(m)
+	player:SetAttribute("MatchSide", side)
+	player:SetAttribute("MatchSlot", #m.teams[side])
+	Heroes.resetGold({ player })
+	Heroes.sendToAltar(player)
+	if m.messages then
+		m.messages[side] = player.DisplayName .. " дошёл до матча и сменил бота."
+	end
+	sendState(m)
+	sendLobby()
+	return true
+end
+
 local function startRoom()
 	local cfg = room.cfg
 	local sides = { {}, {} }
@@ -1957,14 +2010,23 @@ local function startRoom()
 			end
 		end
 	end
-	-- Если с синей стороны никто не дошёл, а с красной есть люди, они играют за синих
-	if #sides[1] == 0 then
-		sides[1], sides[2] = sides[2], sides[1]
+	local mode = Modes.get(cfg.mode)
+	-- Бой против людей, а вся сторона соперника не дошла: не подменяем людей ботами молча,
+	-- а возвращаем дошедших в лобби с объяснением (они снова встанут в поиск)
+	if mode and not mode.vsBots and (#sides[1] == 0 or #sides[2] == 0) then
+		room.started = true
+		room.backAt = os.clock() + 4
+		for _, p in ipairs(Players:GetPlayers()) do
+			StateEvent:FireClient(p, { phase = "ended", message = "Соперник не дошёл до комнаты матча. Возвращаем в лобби, матч не засчитан." })
+		end
+		sendLobby()
+		task.wait(4)
+		sendBack(Players:GetPlayers())
+		return true
 	end
 	if #sides[1] == 0 then
 		return false
 	end
-	local mode = Modes.get(cfg.mode)
 	local per = mode and mode.perSide or 1
 	room.started = true
 	runMatch(sides, cfg.difficulty, { per, per })
@@ -1990,7 +2052,20 @@ if ROOM then
 			player:SetAttribute("Race", race)
 		end
 		room.firstAt = room.firstAt or os.clock()
-		if not room.cfg or not Modes.sideOf(room.cfg, player.UserId) or room.backAt then
+		local side = room.cfg and Modes.sideOf(room.cfg, player.UserId)
+		local m = currentMatch
+		if side and room.started and not room.backAt and m and m.phase ~= "ended" and not teamSide(m, player) then
+			-- опоздал к началу: встаёт на своё место вместо бота-заместителя
+			task.spawn(function()
+				local character = player.Character or player.CharacterAdded:Wait()
+				if character and currentMatch == m and m.phase ~= "ended" and not teamSide(m, player) then
+					if not joinLate(m, player, side) then
+						StateEvent:FireClient(player, { notice = "Свободного места в матче нет. Возвращаем в лобби." })
+						task.delay(3, sendBack, { player })
+					end
+				end
+			end)
+		elseif not side or room.backAt then
 			-- чужой или опоздавший после конца матча: в лобби
 			task.delay(3, sendBack, { player })
 		end
