@@ -17,6 +17,7 @@ local Geo = require(Shared:WaitForChild("MapGeo")).new(Config)
 local Rewards = require(Shared:WaitForChild("Rewards"))
 local Creeps = require(script.Creeps)
 local Skills = require(script.Skills)
+local Sight = require(script.Sight)
 
 local H = Config.Hero
 local AC = Config.Army
@@ -672,18 +673,32 @@ end
 -- Перенос героя: сначала просим движок подгрузить мир вокруг новой точки. При подгрузке мира по частям
 -- (StreamingIntegrityMode в default.project.json) герой в незагруженном месте стоит замороженным,
 -- пока детали не придут, — так игрок и стоял на месте перед началом хода.
+-- Переносы приходят не по порядку: пока один ждёт подгрузки мира, может прийти новый.
+-- Применяется только последний, и только к тому же персонажу (отчёт тестера 25).
+local teleportSeq = setmetatable({}, { __mode = "k" })
+
 function Heroes.teleport(player, cf)
 	local character = player.Character
 	if not character then
 		return
 	end
+	local seq = (teleportSeq[player] or 0) + 1
+	teleportSeq[player] = seq
 	if Heroes.onTeleport then
 		Heroes.onTeleport(player) -- сидел за пушкой: сначала встаёт (снимается якорь)
 	end
+	player:SetAttribute("Teleporting", true) -- пока ждём мир, за пушку не сесть
 	pcall(function()
-		player:RequestStreamAroundAsync(cf.Position, 10)
+		player:RequestStreamAroundAsync(cf.Position, 5) -- не дольше 5 с, потом переносим всё равно
 	end)
-	if character.Parent then
+	if teleportSeq[player] ~= seq then
+		return -- пришёл перенос новее: он и отвечает за позицию
+	end
+	player:SetAttribute("Teleporting", nil)
+	if character.Parent and player.Character == character then
+		if Heroes.onTeleport then
+			Heroes.onTeleport(player) -- на случай, если якорь успели поставить за время ожидания
+		end
 		character:PivotTo(cf)
 	end
 end
@@ -857,7 +872,10 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 				local offset = flat(troot.Position - root.Position)
 				local inReach = offset.Magnitude <= H.reach + H.reachSlack
 				local ahead = offset.Magnitude < 2 or look:Dot(offset.Unit) > -0.2
-				if inReach and ahead then
+				-- не по тем, кто сильно выше или ниже (на стене, под мостом), и не сквозь стену или ворота
+				local level = math.abs(troot.Position.Y - root.Position.Y) <= (H.reachHeight or 8)
+				if inReach and ahead and level
+					and Sight.clear(root.Position, troot.Position, { character, target }, player:GetAttribute("MatchSide")) then
 					local dir = unitOr(offset, look)
 					if Creeps.isCreep(target) then
 						local amount = Skills.modifyOutgoing(player, target, damage, root.Position)
@@ -902,7 +920,8 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 		for _, m in ipairs(Creeps.inRadius(root.Position, sword.cleave.radius)) do
 			local c = Creeps.get(m)
 			local d = flat(c.root.Position - root.Position)
-			if not seen[m] and (d.Magnitude < 2 or look:Dot(d.Unit) > -0.2) then
+			if not seen[m] and (d.Magnitude < 2 or look:Dot(d.Unit) > -0.2)
+				and Sight.clear(root.Position, c.root.Position, { character, m }, player:GetAttribute("MatchSide")) then
 				table.insert(extra, { m, sword.cleave.mult })
 			end
 		end
@@ -912,7 +931,8 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 			local c = Creeps.get(m)
 			local d = flat(c.root.Position - root.Position)
 			local along = d:Dot(look)
-			if not seen[m] and along > 0 and along <= sword.wave.length + 1 and (d - look * along).Magnitude <= sword.wave.width then
+			if not seen[m] and along > 0 and along <= sword.wave.length + 1 and (d - look * along).Magnitude <= sword.wave.width
+				and Sight.clear(root.Position, c.root.Position, { character, m }, player:GetAttribute("MatchSide")) then
 				table.insert(extra, { m, sword.wave.mult })
 			end
 		end

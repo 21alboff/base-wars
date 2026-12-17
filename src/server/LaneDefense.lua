@@ -126,6 +126,9 @@ local function onPrompt(prompt, player)
 	if side ~= prompt:GetAttribute("Side") then
 		return
 	end
+	if player:GetAttribute("Teleporting") then
+		return -- героя как раз переносят (к алтарю в начале хода): садиться нельзя
+	end
 	if prompt.Name == "Cannon" then
 		for _, c in ipairs(cannons) do
 			if c.prompt == prompt then

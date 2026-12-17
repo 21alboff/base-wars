@@ -1008,6 +1008,12 @@ if SCENARIO == "lobby" then
 		check("за пушкой герой на якоре", A:GetAttribute("Gunner") == 2 and rootA.Anchored == true)
 		require("Heroes").teleport(A, CFrame.new(rootA.Position + Vector3.new(0, 0, 60)))
 		check("перенос поднимает героя из-за пушки и снимает якорь", A:GetAttribute("Gunner") == nil and rootA.Anchored == false)
+		check("после переноса нет метки «переносится»", A:GetAttribute("Teleporting") == nil)
+		-- пока героя переносят (ждём подгрузку мира), сесть за пушку нельзя
+		A:SetAttribute("Teleporting", true)
+		PPS.PromptTriggered:__fire(myCannon, A)
+		check("во время переноса за пушку не сесть", A:GetAttribute("Gunner") == nil and rootA.Anchored == false)
+		A:SetAttribute("Teleporting", nil)
 		-- кнопка «Встать» на экране
 		PPS.PromptTriggered:__fire(myCannon, A)
 		game:GetService("ReplicatedStorage"):FindFirstChild("BattleRemotes").LeaveCannon.OnServerEvent:__fire(A)

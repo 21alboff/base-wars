@@ -885,6 +885,8 @@ local function runMatch(first, second, botDifficulty)
 	end
 	sendLobby()
 	local ok, err = xpcall(playMatch, debug.traceback, m, first, second)
+	-- пушки и якоря снимаем при любом конце матча, даже если playMatch упал (отчёт тестера 25)
+	pcall(LaneDefense.clear)
 	BotHero.stop(m)
 	workspace:SetAttribute("BattleTurn", nil)
 	for _, p in ipairs({ first, second }) do
