@@ -485,7 +485,8 @@ StaffEvent.OnClientEvent:Connect(function(attacker, from, to, heavy)
 	local c = attacker and attacker.Character
 	local staff = c and c:FindFirstChild("HeroSword")
 	local orb = staff and staff:FindFirstChild("Orb")
-	staffShot(orb and orb.Position or (from + Vector3.new(0, 1.5, 0)), to, heavy == true)
+	-- от героя игрока — из навершия его посоха; от бота (attacker = nil) сервер уже прислал точку навершия
+	staffShot(orb and orb.Position or (attacker and from + Vector3.new(0, 1.5, 0) or from), to, heavy == true)
 end)
 
 ------------------------------------------------------------------

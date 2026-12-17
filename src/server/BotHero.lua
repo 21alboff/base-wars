@@ -21,6 +21,9 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local HeroLevels = require(Shared:WaitForChild("HeroLevels"))
 local Brain = require(Shared:WaitForChild("BotBrain")).new(Config, HeroLevels)
+local BotSkills = require(Shared:WaitForChild("BotSkills")).new(Config, HeroLevels)
+local Debris = game:GetService("Debris")
+local TweenService = game:GetService("TweenService")
 
 local BotHero = {}
 
@@ -102,9 +105,36 @@ local function buildModel(side, brain)
 		hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
 		hum.BreakJointsOnDeath = false
 	end
-	-- меч в правой руке
+	-- в правой руке меч, у мага посох со светящимся навершием (как у героя игрока)
 	local hand = model:FindFirstChild("RightHand") or model:FindFirstChild("Torso")
-	if hand then
+	local cls = Config.HeroClasses[brain.class]
+	if hand and cls and cls.weapon and cls.weapon.ranged then
+		local c = cls.color
+		local shaft = Instance.new("Part")
+		shaft.Name = "Staff"
+		shaft.Size = Vector3.new(0.28, 5.6, 0.28)
+		shaft.Color = Color3.fromRGB(84, 56, 38)
+		shaft.Material = Enum.Material.Wood
+		local orb = Instance.new("Part")
+		orb.Name = "Orb"
+		orb.Shape = Enum.PartType.Ball
+		orb.Size = Vector3.new(0.85, 0.85, 0.85)
+		orb.Color = Color3.fromRGB(c[1], c[2], c[3])
+		orb.Material = Enum.Material.Neon
+		shaft.CFrame = hand.CFrame * CFrame.new(0, 1.2, 0)
+		orb.CFrame = hand.CFrame * CFrame.new(0, 4.4, 0)
+		for _, p in ipairs({ shaft, orb }) do
+			p.CanCollide = false
+			p.CanQuery = false
+			p.CanTouch = false
+			p.Massless = true
+			p.CastShadow = false
+			local weld = Instance.new("WeldConstraint")
+			weld.Part0, weld.Part1 = hand, p
+			weld.Parent = p
+			p.Parent = model
+		end
+	elseif hand then
 		local blade = Instance.new("Part")
 		blade.Name = "Sword"
 		blade.Size = Vector3.new(0.3, 0.3, 4)
@@ -172,6 +202,9 @@ local function setTag(b)
 		b.title.Text = text
 	end
 	local doing = Brain.doing(brain)
+	if b.castText and os.clock() < (b.castUntil or 0) then
+		doing = b.castText -- только что применил способность
+	end
 	if brain.pocket > 0 and not (brain.task and brain.task.kind == "deposit") then
 		doing ..= string.format(" · %d зол.", brain.pocket)
 	end
@@ -190,6 +223,81 @@ local function play(b, name, on)
 	elseif not on and t.IsPlaying then
 		t:Stop(0.2)
 	end
+end
+
+------------------------------------------------------------------
+-- Способности бота: выбор по классу (BotSkills) и видимые применения у кэмпа.
+-- Урон по кэмпу не меняют: скорость зачистки считает мозг (BotBrain), здесь — чтобы игрок видел,
+-- что Лиходей бота делает рывок, а Повелитель мёртвых держит зверей и зовёт скелетов.
+------------------------------------------------------------------
+local function classColor(b)
+	local c = Config.HeroClasses[b.brain.class]
+	c = c and c.color or { 255, 255, 255 }
+	return Color3.fromRGB(c[1], c[2], c[3])
+end
+
+local function fxPart(size, cf, color, life, shape)
+	local p = Instance.new("Part")
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.CastShadow = false
+	p.Material = Enum.Material.Neon
+	p.Color = color
+	p.Size = size
+	p.CFrame = cf
+	p.Transparency = 0.35
+	if shape then
+		p.Shape = shape
+	end
+	p.Parent = workspace
+	TweenService:Create(p, TweenInfo.new(life), { Transparency = 1 }):Play()
+	Debris:AddItem(p, life + 0.1)
+	return p
+end
+
+-- Круг на земле радиуса r
+local function ringFx(pos, r, color, life)
+	return fxPart(Vector3.new(0.3, r * 2, r * 2), CFrame.new(pos) * CFrame.Angles(0, 0, math.rad(90)), color, life, Enum.PartType.Cylinder)
+end
+
+local function staffRemote()
+	local folder = ReplicatedStorage:FindFirstChild("HeroRemotes")
+	return folder and folder:FindFirstChild("StaffBolt")
+end
+
+-- Заряд посоха мага-бота: тот же летящий шар, что у игрока (рисуют клиенты)
+local function staffBolt(b, to)
+	local remote = staffRemote()
+	local orb = b.model:FindFirstChild("Orb")
+	if remote and orb then
+		remote:FireAllClients(nil, orb.Position, to, false)
+	end
+end
+
+-- Бот применяет способность у кэмпа: вид по слоту и варианту, подпись над головой на 1,5 с
+local function castFx(b, slot, sk, at)
+	local color = classColor(b)
+	local me = b.root.Position
+	local ground = Vector3.new(at.X, deps.Geo.walkHeight(at.X, at.Z) + 0.2, at.Z)
+	local r = sk.radius or sk.burstRadius or (sk.range and math.min(sk.range, 10)) or 6
+	if sk.distance or sk.length then
+		-- рывок, скачок, стрела, стена: полоса от героя к кэмпу
+		local d = at - me
+		local len = math.max(2, math.min(d.Magnitude, sk.distance or sk.length))
+		fxPart(Vector3.new(sk.width or 2, 0.6, len), CFrame.lookAt(me + d.Unit * len / 2, at), color, 0.5)
+	end
+	if sk.count or sk.window then
+		-- скелеты: кости встают вокруг кэмпа
+		for i = 1, (type(sk.count) == "table" and sk.count[1] or 3) do
+			local a = i * 2.1
+			fxPart(Vector3.new(1.4, 3, 1.4), CFrame.new(ground + Vector3.new(math.cos(a) * 4, 1.5, math.sin(a) * 4)), Color3.fromRGB(225, 220, 200), 1.6)
+		end
+	end
+	ringFx(ground, r, color, 0.6)
+	b.castText = sk.name .. "!"
+	b.castUntil = os.clock() + 1.5
 end
 
 ------------------------------------------------------------------
@@ -309,6 +417,11 @@ function BotHero.start(m, side, difficulty, d, slot)
 	b.to = b.from
 	b.alpha = 1
 	b.nextSwing = 0
+	b.skills = BotSkills.pick(b.brain.class, b.brain.level or 1, {}) -- варианты способностей класса
+	b.skillReady = {}
+	for slot, v in pairs(b.skills) do
+		b.model:SetAttribute("Skill_" .. slot, v)
+	end
 	bots[key] = b
 	setTag(b)
 	m.botSides = m.botSides or {}
@@ -473,8 +586,9 @@ function BotHero.tick(m, dt)
 				local at = hitCamp(b, task.camp, dt)
 				if at then
 					local dir = Vector3.new(at.X - target.X, 0, at.Z - target.Z)
-					if dir.Magnitude > 6 then
-						target += dir.Unit * (dir.Magnitude - 5)
+					local keep = b.model:FindFirstChild("Orb") and 16 or 5 -- маг с посохом бьёт издалека
+					if dir.Magnitude > keep + 1 then
+						target += dir.Unit * (dir.Magnitude - keep)
 						target = Vector3.new(target.X, deps.Geo.walkHeight(target.X, target.Z) + HIP, target.Z)
 					end
 					b.face = dir
@@ -492,9 +606,30 @@ function BotHero.tick(m, dt)
 		b.to = target
 		b.alpha = 0
 		play(b, "walk", brain.path ~= nil)
-		if swinging and os.clock() >= b.nextSwing and b.tracks.slash then
+		-- новые способности открываются с уровнем, как у игрока
+		BotSkills.pick(brain.class, brain.level or 1, b.skills)
+		for slot, v in pairs(b.skills) do
+			if b.model:GetAttribute("Skill_" .. slot) ~= v then
+				b.model:SetAttribute("Skill_" .. slot, v)
+			end
+		end
+		if swinging and os.clock() >= b.nextSwing then
 			b.nextSwing = os.clock() + 0.7
-			b.tracks.slash:Play(0.05)
+			if b.tracks.slash then
+				b.tracks.slash:Play(0.05)
+			end
+			local at = b.face and (b.root.Position + b.face) or nil
+			if at then
+				if b.model:FindFirstChild("Orb") then
+					staffBolt(b, at) -- маг бьёт издалека
+				end
+				local slot, sk, cd = BotSkills.next(brain.class, brain.level or 1, b.skills, b.skillReady, os.clock())
+				if slot then
+					-- не чаще перезарядки, и не каждую: бот «думает» между способностями
+					b.skillReady[slot] = os.clock() + cd * 1.25
+					pcall(castFx, b, slot, sk, at)
+				end
+			end
 		end
 		setTag(b)
 	end

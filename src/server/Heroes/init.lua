@@ -788,14 +788,15 @@ SkillEvent.OnServerEvent:Connect(function(player, action, slot, arg)
 		Skills.use(player, slot, arg)
 	elseif action == "pick" then
 		Skills.pick(player, slot, arg)
-		if player:GetAttribute("Skill_Q") then
-			player:SetAttribute("ClassOpen", nil) -- первая способность выбрана: класс до конца матча
-		end
 		applyItems(player) -- пассивка могла дать прибавку
 	elseif action == "card" then
 		if Skills.pickCard(player, slot) then
 			applyItems(player)
 		end
+	end
+	if player:GetAttribute("ClassOpen") and player:GetAttribute("MatchSide") and player:GetAttribute("Skill_Q") then
+		-- первая способность выбрана (или применена без выбора): класс до конца матча
+		player:SetAttribute("ClassOpen", nil)
 	end
 end)
 
