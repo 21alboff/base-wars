@@ -53,6 +53,49 @@ for _, def in ipairs(CC.camps) do
 end
 check(#CC.camps == 6, "шесть кэмпов на сторону")
 
+-- Тактика: у каждого уровня свои приёмы, и чем выше уровень, тем их больше (решение ilias).
+-- Все замахи с меткой на земле не короче 0,9 с: читаются и при 6–9 кадрах в секунду.
+local function tricks(kind, level)
+	local set = {}
+	for _, e in ipairs(CC.packs[kind]) do
+		local sp = CC[e[1]]
+		if sp.leader then set.howl = true end
+		if sp.behavior == "charge" then set.charge = true end
+		if sp.avenge then set.avenge = true end
+		if sp.behavior == "slam" then set.slam = true end
+		if sp.stoneSkin then set.stoneSkin = true end
+		if sp.throw then set.throw = true end
+		if sp.regen then set.regen = true end
+		if sp.sweep then set.sweep = true end
+		if sp.enrage then set.enrage = true end
+		for _, w in ipairs({ sp.windup, sp.throw and sp.throw.windup, sp.sweep and sp.sweep.windup }) do
+			if sp.behavior ~= "melee" or sp.sweep then
+				check(w == nil or w >= 0.9, e[1] .. ": замах " .. tostring(w) .. " с читается и при низкой частоте кадров")
+			end
+		end
+	end
+	local roar = CC.levels[level].roar
+	if roar then
+		set.roar = true
+		check(roar.windup >= 0.9, "рёв: замах читается")
+	end
+	local n, names = 0, {}
+	for k in pairs(set) do
+		n += 1
+		table.insert(names, k)
+	end
+	table.sort(names)
+	return n, table.concat(names, ", ")
+end
+local prevTricks = 0
+for _, def in ipairs(CC.camps) do
+	local n, names = tricks(def.kind, def.level)
+	print(string.format("кэмп %d: приёмов %d (%s)", def.level, n, names))
+	check(n >= def.level - 1 and n >= 1, "у кэмпа " .. def.level .. " не меньше " .. math.max(1, def.level - 1) .. " приёмов")
+	prevTricks = n
+end
+check(prevTricks >= 6, "у логова тролля не меньше 6 приёмов")
+
 -- Места: не на дороге, не в реке, не в замке, не на крутом склоне, далеко друг от друга, на своей половине
 for side = 1, 2 do
 	local f = side == 1 and 1 or -1

@@ -327,12 +327,25 @@ Config.HeroUpgrades = {
 Config.Creeps = {
 	Wolf = { name = "Волк", hp = 100, damage = 2, cooldown = 2.0, windup = 0.5, range = 5, speed = 18, weight = 0, scale = 1, behavior = "melee", knock = "weak" },
 	WolfLeader = { name = "Вожак", hp = 150, damage = 2, cooldown = 2.0, windup = 0.5, range = 5.5, speed = 18, weight = 0.2, scale = 1.3, behavior = "melee", knock = "weak", leader = true },
+	-- Приёмы существ (решение ilias: бой с лагерем — тактика, а не только здоровье и урон).
+	-- Замахи не короче 0,9 с и с красной меткой на земле: читаются и при 6–9 кадрах в секунду.
+	-- avenge — кабан, у которого убили напарника, свирепеет: быстрее бегает, чаще и больнее бьёт. Бейте обоих ровно.
 	Boar = { name = "Кабан", hp = 175, damage = 6, cooldown = 3.5, windup = 1.0, range = 16, speed = 14, weight = 0.3, scale = 1,
-		behavior = "charge", dashSpeed = 55, dashTime = 0.45, stun = 1.6, knock = "strong" },
-	Golem = { name = "Каменный голем", hp = 700, damage = 14, cooldown = 4.5, windup = 1.0, range = 7, speed = 9, weight = 0.9, scale = 1,
-		behavior = "slam", radius = 9, exposed = 2.0, exposedMult = 2, knock = "medium" },
-	Troll = { name = "Мостовой тролль", hp = 1200, damage = 12, cooldown = 2.4, windup = 0.7, range = 7, speed = 13, weight = 0.7, scale = 1,
-		behavior = "melee", knock = "medium", regen = 0.04, regenDelay = 3 },
+		behavior = "charge", dashSpeed = 55, dashTime = 0.45, stun = 1.6, knock = "strong",
+		avenge = { speed = 1.35, damage = 1.4, cooldown = 0.7 } },
+	-- poise — замах не сбить ударом. stoneSkin — каменная кожа: урон ×0,5, пока голем не раскрылся после удара о землю.
+	-- throw — кто отходит дальше range, в того летит валун: красный круг на земле, через windup удар по кругу.
+	Golem = { name = "Каменный голем", hp = 700, damage = 14, cooldown = 4.5, windup = 1.1, range = 7, speed = 9, weight = 0.9, scale = 1,
+		behavior = "slam", radius = 9, exposed = 2.5, exposedMult = 2, knock = "medium", poise = true, stoneSkin = 0.5,
+		throw = { range = 11, radius = 4.5, windup = 1.3, damage = 10, cooldown = 6 } },
+	-- sweep — каждый 3-й удар размах дубиной перед собой (полукруг): уйдите за спину. enrage — ниже 35% здоровья бьёт чаще.
+	-- regen — лечится, если 3 с не получал урона: бейте без перерыва.
+	Troll = { name = "Мостовой тролль", hp = 1200, damage = 12, cooldown = 2.4, windup = 0.9, range = 7, speed = 13, weight = 0.7, scale = 1,
+		behavior = "melee", knock = "medium", regen = 0.04, regenDelay = 3, poise = true,
+		sweep = { every = 3, radius = 10, windup = 1.2, mult = 1.6 },
+		enrage = { below = 0.35, cooldown = 0.65 },
+		-- кто убегает от тролля, чтобы он отрос (regen), в того летит бревно
+		throw = { range = 13, radius = 4, windup = 1.3, damage = 12, cooldown = 7 } },
 	howlMult = 1.3, -- пока вожак жив, стая бьёт сильнее
 	aggro = 22, -- герой ближе этого к центру кэмпа будит кэмп
 	leash = 45, -- дальше этого от центра кэмп бросает погоню, возвращается и лечится
@@ -350,7 +363,10 @@ Config.Creeps = {
 		[3] = { name = "Каменный голем", rec = 3, hpMult = 1, dmgMult = 1, xp = 100, gold = 22, shards = 2, respawnTurns = 1, color = { 240, 210, 80 } },
 		[4] = { name = "Голем и кабаны", rec = 5, hpMult = 1.2, dmgMult = 1.2, xp = 140, gold = 30, shards = 2, respawnTurns = 1, color = { 245, 160, 70 } },
 		[5] = { name = "Мостовой тролль", rec = 7, hpMult = 1.4, dmgMult = 1.3, xp = 190, gold = 40, shards = 3, respawnTurns = 2, color = { 240, 110, 80 } },
-		[6] = { name = "Логово тролля", rec = 8, hpMult = 1.7, dmgMult = 1.5, xp = 250, gold = 52, shards = 4, respawnTurns = 2, color = { 220, 70, 200 } },
+		[6] = { name = "Логово тролля", rec = 8, hpMult = 1.7, dmgMult = 1.5, xp = 250, gold = 52, shards = 4, respawnTurns = 2, color = { 220, 70, 200 },
+			-- рёв тролля логова: большой круг, кто внутри — урон и оглушение, а стая подлечивается. Выбегите из круга
+			-- или сначала убейте волков.
+			roar = { every = 14, first = 6, windup = 1.6, radius = 14, damage = 6, stun = 1.5, healPack = 0.25 } },
 	},
 	-- Кэмпы одной стороны: { вид, уровень, |X| от центра карты, Z }. У другой стороны зеркально.
 	-- Лёгкие у своей стены, трудные ближе к середине карты.

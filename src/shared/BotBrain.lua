@@ -30,7 +30,9 @@ function BotBrain.new(Config, HeroLevels)
 	local function campHp(kind, level)
 		local hp = 0
 		for _, e in ipairs(CC.packs[kind]) do
-			hp += CC[e[1]].hp
+			local sp = CC[e[1]]
+			-- каменная кожа: бить в полную силу можно только в окно после удара о землю, бой выходит дольше
+			hp += sp.hp * (sp.stoneSkin and 1.35 or 1)
 		end
 		return hp * (CC.levels[level].hpMult or 1)
 	end
