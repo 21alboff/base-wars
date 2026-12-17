@@ -347,6 +347,12 @@ function BotHero.addXp(side, amount)
 	end
 end
 
+-- Где сейчас герой бота (для мини-карты), nil — героя нет
+function BotHero.position(side)
+	local b = bots[side]
+	return b and b.root and b.root.Position or nil
+end
+
 -- Мозг бота стороны side (для проверок)
 function BotHero.brain(side)
 	return bots[side] and bots[side].brain
