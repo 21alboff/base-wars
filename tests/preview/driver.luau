@@ -2039,7 +2039,10 @@ if SCENARIO == "ui" then
 			inside(p[1], p[2])
 		end
 		if compact then
-			-- телефон: всё лобби — одна раскладка, ничего не налезает
+			-- телефон: всё лобби — одна раскладка, ничего не налезает (умения, мана и здоровье в лобби спрятаны)
+			for _, extra in ipairs({ { "Skills", "умения" }, { "Mana", "полоса маны" }, { "Health", "полоса здоровья" } }) do
+				table.insert(lobbyParts, { find("SkillsUI", extra[1]), extra[2] .. " в лобби" })
+			end
 			apart(lobbyParts)
 			for i = 5, 7 do
 				finger(lobbyParts[i][1], lobbyParts[i][2], 44)

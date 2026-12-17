@@ -135,13 +135,14 @@ local healthText = make("TextLabel", {
 make("UITextSizeConstraint", { MaxTextSize = 15, MinTextSize = 9 }, healthText)
 
 local healthConn = {}
+local lobbyHides = false -- телефон: рамка лобби на экране, полосы героя спрятаны (ниже, у раскладки)
 local function refreshHealth()
 	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 	if not hum then
 		healthFrame.Visible = false
 		return
 	end
-	healthFrame.Visible = true
+	healthFrame.Visible = not lobbyHides
 	local hp, max = math.max(0, hum.Health), math.max(1, hum.MaxHealth)
 	local k = math.clamp(hp / max, 0, 1)
 	healthFill.Size = UDim2.fromScale(k, 1)
@@ -881,6 +882,30 @@ UiFit.onResize(gui, function()
 	refreshSlots()
 	refreshHealth()
 end)
+
+-- Телефон в лобби: правый столбик рамки лобби (выбор режима и кнопки боя) лежит там же, где умения,
+-- мана и здоровье. Пока рамка лобби на экране (DraftUI LobbyBox), они спрятаны; на своей базе,
+-- в испытаниях и в матче рамки нет, и они видны.
+do
+	local function watchLobby(lobbyBox)
+		local function apply()
+			local hide = lobbyBox.Visible
+			lobbyHides = hide
+			bar.Visible = not hide
+			manaFrame.Visible = not hide
+			refreshHealth()
+		end
+		lobbyBox:GetPropertyChangedSignal("Visible"):Connect(apply)
+		apply()
+	end
+	task.spawn(function()
+		local battleUi = player:WaitForChild("PlayerGui"):WaitForChild("BattleUI", 30)
+		local lobbyBox = battleUi and battleUi:WaitForChild("LobbyBox", 30)
+		if lobbyBox then
+			watchLobby(lobbyBox)
+		end
+	end)
+end
 
 ------------------------------------------------------------------
 -- Метки кэмпов: жёлтые, если герой на 1 уровень ниже рекомендуемого, красные — если на 2 и больше
