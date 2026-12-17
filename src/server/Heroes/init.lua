@@ -1331,6 +1331,15 @@ RunService.Heartbeat:Connect(function(dt)
 			if home and hum.Health < hum.MaxHealth then
 				hum.Health = math.min(hum.MaxHealth, hum.Health + hum.MaxHealth * H.baseRegen * step)
 			end
+			-- передышка: ворота закрыты, с базы не выйти (и через пролом павших ворот тоже) — возвращаем к алтарю
+			if not home and workspace:GetAttribute("GatesLocked") and not p:GetAttribute("Teleporting") then
+				local st = stateOf(p)
+				if now - (st.lockedBackAt or 0) > 1 then
+					st.lockedBackAt = now
+					Heroes.notify(p, "Передышка: ворота закрыты до начала хода")
+					task.spawn(Heroes.teleport, p, altarSpawn(side))
+				end
+			end
 		end
 		if (p:GetAttribute("AtBase") == true) ~= home then
 			p:SetAttribute("AtBase", home or nil)

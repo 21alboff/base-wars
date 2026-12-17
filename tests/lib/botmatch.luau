@@ -220,6 +220,7 @@ function BotMatch.play(opts)
 		return s
 	end
 	local turns = {}
+	local pauseAway, pauses = { 0, 0 }, 0
 	local waveIndex = 0
 	local lastTurn = opts.lastTurn or Army.lastTurn()
 	for turn = 1, lastTurn do
@@ -269,8 +270,23 @@ function BotMatch.play(opts)
 		-- передышка: волн нет, кэмпы уже вернулись (на сервере BattleTurn = следующий ход)
 		m.phase = "pause"
 		m.campTurn = turn + 1
+		pauses += 1
+		-- как на сервере: в начале хода герои ботов на своей базе, ворота закрыты до конца передышки
+		for side = 1, 2 do
+			if bots[side] then
+				Brain.sendHome(bots[side])
+			end
+		end
 		for _ = 1, A.pause / dt do
 			tick()
+			-- проверка правила: в передышку бот не уходит от своей базы дальше, чем до казны
+			for side = 1, 2 do
+				local b = bots[side]
+				if b then
+					local d = math.max(math.abs(b.pos.x - b.world.altar.x), math.abs(b.pos.z - b.world.altar.z))
+					pauseAway[side] = math.max(pauseAway[side], d)
+				end
+			end
 			if m.winner then
 				break
 			end
@@ -283,6 +299,8 @@ function BotMatch.play(opts)
 	Sim.decideWinner(m)
 	m.phase = "ended"
 	return {
+		pauseAway = pauseAway, -- насколько далеко от алтаря бот отходил в передышки
+		pauses = pauses,
 		winner = m.winner,
 		endTurn = m.turn,
 		destroyed = m.citadel[1].hp <= 0 or m.citadel[2].hp <= 0, -- кончился сносом Цитадели, а не по прочности после 5 хода

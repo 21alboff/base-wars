@@ -327,6 +327,20 @@ function BotHero.stop(m)
 	end
 end
 
+-- Начало хода: герой бота на своей базе (как и герои игроков)
+function BotHero.sendHome(side)
+	local b = bots[side]
+	if not b then
+		return
+	end
+	Brain.sendHome(b.brain)
+	local p = v3(b.brain.pos)
+	b.from, b.to, b.alpha = p, p, 1
+	if b.model then
+		b.model:PivotTo(CFrame.new(p))
+	end
+end
+
 function BotHero.has(side)
 	return bots[side] ~= nil
 end
