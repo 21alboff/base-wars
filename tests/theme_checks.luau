@@ -144,7 +144,7 @@ check(Theme.contrast(modeName.TextColor3, modeCard.BackgroundColor3) >= 3, "на
 -- Все кнопки темы: белый текст читается на любой из них
 for kind, c in pairs({ Primary = Theme.Colors.Primary, Blue = Theme.Colors.Blue, Danger = Theme.Colors.Danger, Gold = Theme.Colors.Gold, Neutral = Theme.Colors.Neutral }) do
 	local col = Theme.readable(Color3.new(1, 1, 1), c)
-	check(Theme.contrast(col, Color3.new(c.R * 0.87, c.G * 0.87, c.B * 0.87)) >= 4.5, "кнопка " .. kind .. ": контраст текста не меньше 4,5")
+	check(Theme.contrast(col, c) >= 4.5, "кнопка " .. kind .. ": контраст текста не меньше 4,5 даже у светлого верха")
 end
 
 ------------------------------------------------------------------
@@ -211,6 +211,13 @@ for _, c in ipairs(mode:GetChildren()) do
 	end
 end
 check(strokesNow == 1 and mode:FindFirstChildOfClass("UIStroke") == chosen, "своя рамка Chosen, добавленная позже, не перекрыта рамкой темы")
+
+-- Число на золотой полосе (коллекция, казна): плотная тёмная обводка
+local bar2 = make("Frame", { Size = UDim2.fromOffset(200, 16), BackgroundColor3 = Color3.fromRGB(30, 30, 38) }, panel)
+make("Frame", { Size = UDim2.fromScale(0.5, 1), BackgroundColor3 = Color3.fromRGB(240, 196, 70) }, bar2)
+local num = make("TextLabel", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamBold, TextSize = 12 }, bar2)
+skinTree(bar2)
+check(num.TextStrokeTransparency <= 0.1, "число на яркой полосе — с плотной тёмной обводкой")
 
 print(string.format("Тема интерфейса: %d проверок, ошибок %d", total, failed))
 if failed > 0 then
