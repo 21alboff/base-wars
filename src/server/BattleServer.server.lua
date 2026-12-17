@@ -562,18 +562,39 @@ local function processArmy(m)
 end
 
 -- Бой идёт seconds секунд: шаги симуляции, графика, выборы армии. Прерывается при победе или выходе.
+-- Бой идёт по настоящим часам: таймер на экране (m.deadline) и бой кончаются вместе.
+-- Раньше каждый шаг ждал task.wait(SIM_DT) и ещё время на сам расчёт, и при нагрузке минута волны
+-- растягивалась до трёх: в живом тесте «последняя волна хода, 0 с» висела около двух минут.
+-- Теперь за кадр делаем столько шагов по SIM_DT, сколько прошло времени (не больше MAX_STEPS, чтобы не захлебнуться).
+local MAX_STEPS = 4
 local function runFor(m, seconds)
-	local elapsed, sinceState, sincePrune = 0, 0, 0
-	while elapsed < seconds and not m.aborted and not m.winner do
-		Sim.step(m, SIM_DT)
-		LaneDefense.tick(m)
-		BotHero.tick(m, SIM_DT)
-		syncVisuals(m)
-		flushFx()
+	local start = os.clock()
+	local last = start
+	local acc, sinceState, sincePrune = 0, 0, 0
+	while os.clock() - start < seconds and not m.aborted and not m.winner do
+		local now = os.clock()
+		local dt = now - last
+		last = now
+		acc += dt
+		local steps = 0
+		while acc >= SIM_DT and steps < MAX_STEPS and not m.winner do
+			Sim.step(m, SIM_DT)
+			LaneDefense.tick(m)
+			BotHero.tick(m, SIM_DT)
+			acc -= SIM_DT
+			steps += 1
+		end
+		if steps == MAX_STEPS then
+			acc = math.min(acc, SIM_DT) -- сервер не успевает: бой чуть замедляется, но не копит долг
+		end
+		if steps > 0 then
+			syncVisuals(m)
+			flushFx()
+		end
 		local changed = processArmy(m) or m.dirty
 		m.dirty = false
-		sinceState += SIM_DT
-		sincePrune += SIM_DT
+		sinceState += dt
+		sincePrune += dt
 		if sincePrune >= 5 then
 			sincePrune = 0
 			Sim.prune(m)
@@ -582,8 +603,7 @@ local function runFor(m, seconds)
 			sinceState = 0
 			sendState(m)
 		end
-		task.wait(SIM_DT)
-		elapsed += SIM_DT
+		task.wait(SIM_DT / 2)
 	end
 end
 
