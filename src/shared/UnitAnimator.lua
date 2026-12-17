@@ -322,8 +322,23 @@ function Animator.pose(s, out)
 	end
 
 	-- на мосту вбок не дальше края настила (s.sideMax считает BattleFX)
+	-- Сдвиг тела проецируется на поперечную ось моста (s.sideAxis — мировой Z в осях юнита), и зажимается только
+	-- эта составляющая: при развороте отдача и отскок тоже не выносят силуэт за край настила.
 	if s.sideMax then
-		bodyX = math.clamp(bodyX, -s.sideMax, s.sideMax)
+		local ax = s.sideAxis
+		if ax then
+			local lateral = bodyX * ax.X + bodyZ * ax.Z
+			local over = lateral - math.clamp(lateral, -s.sideMax, s.sideMax)
+			if over ~= 0 then
+				local len2 = ax.X * ax.X + ax.Z * ax.Z
+				if len2 > 1e-4 then
+					bodyX -= over * ax.X / len2
+					bodyZ -= over * ax.Z / len2
+				end
+			end
+		else
+			bodyX = math.clamp(bodyX, -s.sideMax, s.sideMax)
+		end
 	end
 
 	local body = CFrame.new(bodyX, bodyY, bodyZ) * CFrame.Angles(bodyPitch, bodyYaw, bodyRoll)
