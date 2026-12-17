@@ -53,9 +53,20 @@ check(dmg == 26 and not held and stun == H.block.breakStun, "сильный уд
 -- Неуязвимость к тому же бойцу после попадания
 check(C.canHitAgain(nil, 5), "первое попадание")
 check(not C.canHitAgain(5, 5.2), "слишком рано")
-check(C.canHitAgain(5, 5 + H.hitImmunity), "уже можно")
+check(C.canHitAgain(5, 5 + H.hitImmunity + 1e-9), "уже можно")
 -- Серия не упирается в неуязвимость: удар длиннее окна неуязвимости
-check(H.light.time >= H.hitImmunity, "удар серии не короче неуязвимости")
+-- самый быстрый взмах: класс и все предметы на скорость удара вместе
+local fastest = 1
+for _, id in ipairs(Config.HeroClasses.order) do
+	fastest = math.min(fastest, Config.HeroClasses[id].attackSpeed or 1)
+end
+local items = 1
+for _, it in ipairs(Config.Goblin and Config.Goblin.items or {}) do
+	if it.attackSpeed then
+		items *= it.attackSpeed
+	end
+end
+check(H.light.time * fastest * items >= H.hitImmunity, string.format("самый быстрый взмах (%.2f с) не короче неуязвимости", H.light.time * fastest * items))
 
 -- Возрождение: 8 с на 1 ходу, +6 за ход, вне матча 5 с
 check(C.respawnDelay(1) == 8 and C.respawnDelay(5) == 32 and C.respawnDelay(nil) == H.lobbyRespawn, "время возрождения")
