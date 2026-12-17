@@ -325,8 +325,9 @@ Config.HeroUpgrades = {
 -- behavior: melee — укус или удар с замахом; charge — разбег по прямой (видна линия), после него оглушён;
 -- slam — удар о землю по кругу (виден красный круг), после него открыт и получает больше урона.
 Config.Creeps = {
-	Wolf = { name = "Волк", hp = 80, damage = 2, cooldown = 2.0, windup = 0.5, range = 5, speed = 18, weight = 0, scale = 1, behavior = "melee", knock = "weak" },
-	WolfLeader = { name = "Вожак", hp = 130, damage = 2, cooldown = 2.0, windup = 0.5, range = 5.5, speed = 18, weight = 0.2, scale = 1.3, behavior = "melee", knock = "weak", leader = true },
+	-- Волки — первый лагерь и обучение: замах 0,9 с (увернуться можно и при 6–9 кадрах), укус раз в 2,6 с.
+	Wolf = { name = "Волк", hp = 80, damage = 2, cooldown = 2.6, windup = 0.9, range = 5, speed = 18, weight = 0, scale = 1, behavior = "melee", knock = "weak" },
+	WolfLeader = { name = "Вожак", hp = 130, damage = 2, cooldown = 2.6, windup = 0.9, range = 5.5, speed = 18, weight = 0.2, scale = 1.3, behavior = "melee", knock = "weak", leader = true },
 	-- Приёмы существ (решение ilias: бой с лагерем — тактика, а не только здоровье и урон).
 	-- Замахи не короче 0,9 с и с красной меткой на земле: читаются и при 6–9 кадрах в секунду.
 	-- avenge — кабан, у которого убили напарника, свирепеет: быстрее бегает, чаще и больнее бьёт. Бейте обоих ровно.
