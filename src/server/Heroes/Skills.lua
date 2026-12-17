@@ -770,7 +770,10 @@ local function manaTick(step)
 		local mana = Skills.mana(player)
 		if mana < max then
 			local mult = MANA.classMult[classOf(player)] or 1
-			player:SetAttribute("Mana", math.min(max, mana + MANA.regen * mult * step))
+			local s = state[player]
+			local calm = not s or now() - (s.lastCast or -math.huge) >= MANA.calmAfter
+			local rate = calm and MANA.calmRegen or MANA.regen
+			player:SetAttribute("Mana", math.min(max, mana + rate * mult * step))
 		elseif mana > max then
 			player:SetAttribute("Mana", max)
 		end
@@ -820,6 +823,7 @@ function Skills.use(player, slot, aim)
 	s.resonance = nil
 	if ok then
 		player:SetAttribute("Mana", math.max(0, Skills.mana(player) - cost))
+		s.lastCast = now()
 		for _, it in ipairs(itemsOf(player)) do
 			if it.castHaste then
 				player:SetAttribute("HasteMult", 1 + it.castHaste.mult)
