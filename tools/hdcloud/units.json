@@ -34,7 +34,8 @@
    "name": "Kingdom_Siege",
    "variants": 1,
    "polys": 3000,
-   "prompt": "Medieval wooden catapult siege engine on four wooden wheels, throwing arm with a stone in the bucket, iron fittings and rope, no crew. Neutral colors of the faction, no team colors."
+   "prompt": "Medieval wooden catapult siege engine on four wooden wheels, throwing arm with a stone in the bucket, iron fittings and rope, no crew. Neutral colors of the faction, no team colors.",
+   "yaw": -90
   },
   {
    "name": "Midnight_Spear",
