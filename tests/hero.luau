@@ -113,6 +113,10 @@ check(yFar == S.yaw and yR < yFar, "чем дальше палец, тем бы�
 local _, pUp = C.attackStick({ X = 0, Y = -60 })
 local _, pDown = C.attackStick({ X = 0, Y = 60 })
 check(pUp > 0 and pDown < 0, "палец вверх — взгляд вверх, вниз — вниз")
+local sy, sp = C.attackSwipe({ X = 20, Y = -10 })
+check(sy > 0 and sp > 0, "свайп вправо-вверх — камера сразу вправо и вверх")
+check(C.attackSwipe({ X = 100, Y = 0 }) >= 40, "свайп на 100 пикселей — поворот не меньше 40°: резко")
+check(C.AttackStick.yaw >= 300, "держишь палец в стороне — поворот не медленнее 300°/с")
 check(C.AttackHold >= 0.15 and C.AttackHold <= 0.35, "«Удар» зажат дольше 0,15–0,35 с — автоатака")
 check(C.isTap(0.12, 3) and 0.12 < C.AttackHold, "короткий тап по «Удару» не включает автоатаку — это обычный удар")
 

@@ -123,7 +123,8 @@ function HeroCombat.new(Config)
 	-- Поворот камеры пальцем, отведённым от места нажатия на «Удар»: как джойстик — чем дальше, тем быстрее.
 	-- offset — смещение пальца в пикселях (X вправо, Y вниз). Возвращает скорость поворота вправо и вверх
 	-- в градусах в секунду. Рядом с местом нажатия (мёртвая зона) камера стоит.
-	local STICK_DEAD, STICK_FULL, YAW_SPEED, PITCH_SPEED = 14, 90, 200, 80
+	-- (было 14 / 90 / 200 / 80 — ilias: «медленно и неповоротливо»; теперь резче и плюс поворот прямо за пальцем)
+	local STICK_DEAD, STICK_FULL, YAW_SPEED, PITCH_SPEED = 24, 110, 300, 110
 	C.AttackStick = { dead = STICK_DEAD, full = STICK_FULL, yaw = YAW_SPEED, pitch = PITCH_SPEED }
 	function C.attackStick(offset)
 		local function axis(v)
@@ -134,6 +135,15 @@ function HeroCombat.new(Config)
 			return math.sign(v) * math.min(1, (a - STICK_DEAD) / (STICK_FULL - STICK_DEAD))
 		end
 		return axis(offset.X) * YAW_SPEED, -axis(offset.Y) * PITCH_SPEED
+	end
+
+	-- Поворот прямо за пальцем, как обычный свайп камеры: сдвинул палец на delta пикселей за кадр —
+	-- камера сразу повернулась на столько градусов (вправо, вверх). Вместе с attackStick: резкий поворот
+	-- свайпом, а держишь палец в стороне — камера продолжает поворачиваться.
+	local SWIPE_YAW, SWIPE_PITCH = 0.5, 0.35
+	C.AttackSwipe = { yaw = SWIPE_YAW, pitch = SWIPE_PITCH }
+	function C.attackSwipe(delta)
+		return delta.X * SWIPE_YAW, -delta.Y * SWIPE_PITCH
 	end
 
 	-- Радиус джойстика Roblox на экране такого размера (примерно, в пикселях)
