@@ -1376,4 +1376,319 @@ if SCENARIO == "props" then
 	end
 end
 
+if SCENARIO == "trials" or SCENARIO == "trialsview" then
+	-- Коридор испытаний без Studio. trials — прогон логики: вход, палка, манекен, бой на время, победа, проигрыш,
+	-- гибель, выход и начало матча. trialsview — коридор с существами для картинок.
+	local clock = 1000
+	os = setmetatable({ clock = function() return clock end }, { __index = os })
+	local actions = {}
+	local function at(delay, f)
+		table.insert(actions, { t = clock + delay, f = f })
+	end
+	local function runDue()
+		local again = true
+		while again do
+			again = false
+			for i, a in ipairs(actions) do
+				if a.t <= clock then
+					table.remove(actions, i)
+					a.f()
+					again = true
+					break
+				end
+			end
+		end
+	end
+	task.wait = function(t)
+		clock += (t or 0.03)
+		runDue()
+	end
+	task.spawn = function(f, ...)
+		return f(...)
+	end
+	task.delay = function(d, f, ...)
+		local args = table.pack(...)
+		at(d or 0, function()
+			f(table.unpack(args, 1, args.n))
+		end)
+	end
+	local RunService = game:GetService("RunService")
+	-- шаг мира: часы вперёд, отложенные дела, Heartbeat
+	local function step(seconds)
+		local n = math.max(1, math.floor(seconds / 0.1 + 0.5))
+		for _ = 1, n do
+			clock += 0.1
+			runDue()
+			RunService.Heartbeat:__fire(0.1)
+		end
+	end
+
+	local PlayersService = game:GetService("Players")
+	local list = {}
+	rawset(PlayersService, "__players", list)
+	rawset(PlayersService, "GetPlayerFromCharacter", function(_, m)
+		for _, p in ipairs(list) do
+			if p.Character == m then
+				return p
+			end
+		end
+		return nil
+	end)
+	local A = Instance.new("Player")
+	A.Name = "Аня"
+	A.UserId = 101
+	A.Parent = PlayersService
+	table.insert(list, A)
+
+	local function newBody()
+		local body = Instance.new("Model")
+		body.Name = A.Name
+		local hum = Instance.new("Humanoid")
+		hum.MaxHealth, hum.Health, hum.WalkSpeed = 120, 120, 16
+		hum.FloorMaterial = Enum.Material.Slate
+		hum.Parent = body
+		local root = Instance.new("Part")
+		root.Name = "HumanoidRootPart"
+		root.CFrame = CFrame.new(-46, 14, 0)
+		root.AssemblyLinearVelocity = Vector3.zero
+		root.Parent = body
+		local hand = Instance.new("Part")
+		hand.Name = "RightHand"
+		hand.Size = Vector3.new(1, 1, 1)
+		hand.CFrame = root.CFrame
+		hand.Parent = body
+		local sword = Instance.new("Model")
+		sword.Name = "HeroSword"
+		local blade = Instance.new("Part")
+		blade.Name = "Blade"
+		blade.Parent = sword
+		sword.PrimaryPart = blade
+		sword.Parent = body
+		body.PrimaryPart = root
+		body.Parent = workspace
+		return body, hum, root
+	end
+
+	local Heroes = require("Heroes")
+	local Trials = require("Trials")
+	local Rules = require("TrialRules")
+	local RS = game:GetService("ReplicatedStorage")
+	local Attack = RS:FindFirstChild("HeroRemotes").Attack.OnServerEvent
+	local Action = RS:FindFirstChild("HeroRemotes").Action.OnServerEvent
+	local Request = RS:FindFirstChild("TrialRemotes").Request.OnServerEvent
+
+	local body, hum, root = newBody()
+	A.Character = body
+
+	local function last(remote, pred)
+		for i = #__FIRED, 1, -1 do
+			local f = __FIRED[i]
+			if f.remote == remote and f.player == A and (not pred or pred(f.data)) then
+				return f.data
+			end
+		end
+		return nil
+	end
+	local checks = {}
+	local function check(name, ok)
+		table.insert(checks, (ok and "да " or "НЕТ ") .. name)
+		assert(ok, "коридор: " .. name)
+	end
+	-- встать перед целью на расстоянии d и смотреть на неё
+	local function faceTo(model, d)
+		local p = model.PrimaryPart.Position
+		local from = Vector3.new(p.X, root.Position.Y, p.Z - d)
+		root.CFrame = CFrame.lookAt(from, Vector3.new(p.X, from.Y, p.Z))
+	end
+	local function corridor()
+		return workspace:FindFirstChild("TrialCorridors"):FindFirstChild("TrialCorridor_101")
+	end
+
+	check("вход закрыт, пока игрок в матче", (function()
+		A:SetAttribute("MatchSide", 1)
+		local ok = Trials.enter(A) == false
+		A:SetAttribute("MatchSide", nil)
+		return ok
+	end)())
+	check("вход открыт из лобби", Trials.enter(A) == true and Trials.isInside(A) and A:GetAttribute("InTrials") == true)
+	local c = corridor()
+	check("коридор построен", c ~= nil)
+	local nParts = 0
+	for _, d in ipairs(c:GetDescendants()) do
+		if d:IsA("BasePart") then
+			nParts += 1
+		end
+	end
+	check("в коридоре не больше 160 деталей (" .. nParts .. ")", nParts <= 160)
+	check("герой перенесён в зал силы, далеко за картой", root.Position.Z > 1000)
+	check("в руке палка, меч спрятан", body:FindFirstChild("TrialStick") ~= nil and body.HeroSword.Blade.Transparency == 1)
+	check("интерфейс получил состояние", last("State", function(d) return d.inside end) ~= nil)
+
+	if SCENARIO == "trialsview" then
+		-- Для картинки: волк в 1 зале, кабан в 3-м — в виде готовых существ, без боя
+		local Monsters = require("Monsters")
+		local B = require("Build")
+		local origin = c.Floor.Position + Vector3.new(0, 1, -c.Floor.Size.Z / 2 + 2)
+		print(string.format("-- origin %.0f %.0f %.0f", origin.X, origin.Y, origin.Z))
+		Monsters.spawn("Wolf", origin + Vector3.new(-4, 0, B.HALL + 30), origin.Y, c, {}, 0)
+		Monsters.spawn("Wolf", origin + Vector3.new(5, 0, B.HALL + 34), origin.Y, c, {}, 0)
+		Monsters.spawn("Boar", origin + Vector3.new(0, 0, B.HALL + 2 * B.ROOM + 30), origin.Y, c, {}, 0)
+		Monsters.spawn("Golem", origin + Vector3.new(0, 0, B.HALL + 4 * B.ROOM + 30), origin.Y, c, {}, 0)
+		Monsters.spawn("Troll", origin + Vector3.new(0, 0, B.HALL + 5 * B.ROOM + 30), origin.Y, c, {}, 0)
+		body.Parent = nil
+	else
+		-- Манекен: удары растят силу палки, слишком частые не засчитываются
+		local dummy = c:FindFirstChild("Манекен силы")
+		check("манекен на месте", dummy ~= nil)
+		faceTo(dummy, 4)
+		clock += 1
+		Attack:__fire(A, "light", { dummy }, {})
+		local xp1 = last("State") and 0
+		step(0.6)
+		local st = last("State")
+		check("удар по манекену дал опыт палки (" .. tostring(st.stickXp) .. ")", st.stickXp == 1)
+		Attack:__fire(A, "light", { dummy }, {})
+		Attack:__fire(A, "light", { dummy }, {})
+		step(0.6)
+		check("два удара подряд без паузы засчитаны как один", last("State").stickXp == 2)
+		Action:__fire(A, "charge")
+		clock += 0.7
+		Attack:__fire(A, "heavy", { dummy }, {})
+		step(0.6)
+		check("сильный удар даёт 3 опыта", last("State").stickXp == 5)
+		for _ = 1, 20 do
+			clock += 0.5
+			Attack:__fire(A, "light", { dummy }, {})
+		end
+		step(0.6)
+		check("палка выросла до 2 силы", last("State").stickLevel == 2 and last("State").stickDamage == Rules.stickDamage(2))
+		check("при росте силы надпись над манекеном", last("Hit", function(d) return d.note and string.find(d.note, "Сила палки") ~= nil end) ~= nil)
+		_ = xp1
+
+		-- Закрытый уровень не начать
+		local plates = {}
+		for _, d in ipairs(c:GetDescendants()) do
+			if d.ClassName == "ProximityPrompt" and d.ObjectText and string.match(d.ObjectText, "^Уровень") then
+				plates[tonumber(string.match(d.ObjectText, "%d+"))] = d
+			end
+		end
+		check("у каждого уровня кнопка «Начать бой» (" .. #plates .. ")", #plates == #Rules.Levels)
+		plates[2].Triggered:__fire(A)
+		check("2 уровень закрыт, пока не пройден 1", last("State").run == nil)
+
+		-- Уровень 1: волк, победа
+		plates[1].Triggered:__fire(A)
+		local run = last("State").run
+		check("бой начат: уровень 1, таймер " .. Rules.Levels[1].time .. " с", run ~= nil and run.level == 1 and run.endsAt > 0)
+		local gate1 = nil
+		for _, d in ipairs(c:GetChildren()) do
+			if d.Name == "Gate" and (not gate1 or d.Position.Z < gate1.Position.Z) then
+				gate1 = d
+			end
+		end
+		check("ворота закрыты во время боя", gate1.CanCollide == true)
+		local wolf = nil
+		for _, d in ipairs(c:GetChildren()) do
+			if d:GetAttribute("TrialMonster") then
+				wolf = d
+			end
+		end
+		check("в зале волк", wolf ~= nil and wolf:FindFirstChildOfClass("Humanoid").MaxHealth == Rules.Monsters.Wolf.hp)
+		local hpBefore = hum.Health
+		faceTo(wolf, 3)
+		step(3) -- волк кусает героя
+		check("волк кусает героя (" .. hpBefore .. " -> " .. hum.Health .. ")", hum.Health < hpBefore)
+		local swings = 0
+		while wolf:FindFirstChildOfClass("Humanoid").Health > 0 and swings < 200 do
+			clock += 0.5
+			faceTo(wolf, 3)
+			Attack:__fire(A, "light", { wolf }, {})
+			swings += 1
+		end
+		check("волк убит палкой за " .. swings .. " ударов", wolf:FindFirstChildOfClass("Humanoid").Health <= 0)
+		step(0.3)
+		local res = last("State", function(d) return d.result end)
+		check("победа: " .. string.gsub(res and res.result.text or "", "\n", " / "), res and res.result.win)
+		check("за победу открыт облик", res and string.find(res.result.text, "Открыт облик") ~= nil)
+		check("открыт 2 уровень", last("State").reached == 2 and last("State").marks == Rules.Levels[1].marks)
+		check("ворота снова открыты", gate1.CanCollide == false)
+		check("таймер убран", last("State").run == nil)
+
+		-- Уровень 2: время вышло
+		plates[2].Triggered:__fire(A)
+		check("бой на 2 уровне начат", last("State").run ~= nil and last("State").run.level == 2)
+		hum.Health = hum.MaxHealth
+		root.CFrame = CFrame.new(root.Position.X, root.Position.Y, root.Position.Z - 200) -- убежал от волков
+		step(Rules.Levels[2].time + 0.5)
+		res = last("State", function(d) return d.result end)
+		check("время вышло: проигрыш", res and res.result.win == false and string.find(res.result.text, "Время") ~= nil)
+		local left = 0
+		for _, d in ipairs(c:GetChildren()) do
+			if d:GetAttribute("TrialMonster") then
+				left += 1
+			end
+		end
+		check("существа убраны после проигрыша (" .. left .. ")", left == 0)
+		check("уровень 3 по-прежнему закрыт", last("State").reached == 2)
+		step(2)
+
+		-- Уровень 2: гибель героя
+		plates[2].Triggered:__fire(A)
+		hum.Health = 0
+		hum.Died:__fire()
+		res = last("State", function(d) return d.result end)
+		check("гибель героя заканчивает бой", res and res.result.win == false and string.find(res.result.text, "пал") ~= nil)
+		check("после гибели игрок всё ещё в Коридоре", Trials.isInside(A))
+
+		-- Выход по кнопке: коридор убран, меч вернулся
+		Request:__fire(A, "leave")
+		check("выход: коридор убран", corridor() == nil and not Trials.isInside(A) and A:GetAttribute("InTrials") == nil)
+		check("выход: меч снова виден, палки нет", body:FindFirstChild("TrialStick") == nil and body.HeroSword.Blade.Transparency == 0)
+
+		-- Снова вход, и начался матч: Коридор закрывается сам, прогресс остался
+		body, hum, root = newBody()
+		A.Character = body
+		check("повторный вход", Trials.enter(A) == true)
+		check("прогресс сохранился между входами", last("State").reached == 2 and last("State").stickLevel == 2)
+		A:SetAttribute("MatchSide", 2)
+		check("начало матча закрывает Коридор", not Trials.isInside(A) and corridor() == nil)
+		A:SetAttribute("MatchSide", nil)
+
+		-- Двое в Коридоре одновременно: у каждого свой
+		local B = Instance.new("Player")
+		B.Name = "Боря"
+		B.UserId = 202
+		B.Parent = PlayersService
+		table.insert(list, B)
+		local bb = Instance.new("Model")
+		local bh = Instance.new("Humanoid")
+		bh.Health, bh.MaxHealth = 100, 100
+		bh.Parent = bb
+		local br = Instance.new("Part")
+		br.Name = "HumanoidRootPart"
+		br.Parent = bb
+		bb.PrimaryPart = br
+		bb.Parent = workspace
+		B.Character = bb
+		Trials.enter(A)
+		Trials.enter(B)
+		local ca = corridor()
+		local cb = workspace:FindFirstChild("TrialCorridors"):FindFirstChild("TrialCorridor_202")
+		check("у двух игроков два коридора в разных местах", ca and cb and (ca.Floor.Position - cb.Floor.Position).Magnitude > 60)
+		local dB = cb:FindFirstChild("Манекен силы")
+		local xpA = last("State").stickXp
+		root.CFrame = CFrame.lookAt(dB.PrimaryPart.Position - Vector3.new(0, 0, 3), dB.PrimaryPart.Position)
+		clock += 1
+		Attack:__fire(A, "light", { dB }, {})
+		step(0.6)
+		check("по чужому манекену удар не засчитан", last("State").stickXp == xpA)
+		PlayersService.PlayerRemoving:__fire(B)
+		check("ушедший игрок освобождает место", workspace:FindFirstChild("TrialCorridors"):FindFirstChild("TrialCorridor_202") == nil)
+
+		for _, line in ipairs(checks) do
+			print("-- " .. line)
+		end
+	end
+end
+
 __DUMP()

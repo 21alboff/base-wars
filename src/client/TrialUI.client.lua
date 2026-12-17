@@ -1,0 +1,261 @@
+-- LocalScript "TrialUI" -> StarterPlayerScripts.Client
+-- Интерфейс Коридора испытаний: сила палки и полоска опыта, Знаки, таймер боя с подсказкой, итог боя, кнопка выхода.
+-- Всё считает сервер (Server.Trials), сюда приходит только состояние (TrialRemotes.State).
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+
+local remotes = ReplicatedStorage:WaitForChild("TrialRemotes")
+local StateEvent = remotes:WaitForChild("State")
+local RequestEvent = remotes:WaitForChild("Request")
+
+local player = Players.LocalPlayer
+
+local function make(className, props, parent)
+	local o = Instance.new(className)
+	for k, v in pairs(props) do
+		o[k] = v
+	end
+	o.Parent = parent
+	return o
+end
+
+local function corner(o, r)
+	make("UICorner", { CornerRadius = UDim.new(0, r or 10) }, o)
+end
+
+local gui = make("ScreenGui", {
+	Name = "TrialUI",
+	ResetOnSpawn = false,
+	IgnoreGuiInset = false,
+	ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+	Enabled = false,
+}, player:WaitForChild("PlayerGui"))
+
+------------------------------------------------------------------
+-- Панель палки (слева сверху)
+------------------------------------------------------------------
+local panel = make("Frame", {
+	Name = "Stick",
+	AnchorPoint = Vector2.new(0, 0),
+	Position = UDim2.new(0, 12, 0, 12),
+	Size = UDim2.new(0, 230, 0, 96),
+	BackgroundColor3 = Color3.fromRGB(30, 24, 20),
+	BackgroundTransparency = 0.25,
+}, gui)
+corner(panel)
+make("UIStroke", { Color = Color3.fromRGB(235, 190, 90), Thickness = 2, Transparency = 0.3 }, panel)
+
+local title = make("TextLabel", {
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 10, 0, 6),
+	Size = UDim2.new(1, -20, 0, 24),
+	Font = Enum.Font.GothamBold,
+	TextSize = 18,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextColor3 = Color3.fromRGB(255, 225, 150),
+	Text = "Сила палки 1",
+}, panel)
+
+local sub = make("TextLabel", {
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 10, 0, 30),
+	Size = UDim2.new(1, -20, 0, 18),
+	Font = Enum.Font.Gotham,
+	TextSize = 14,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextColor3 = Color3.fromRGB(230, 220, 200),
+	Text = "Урон удара 6 · Знаков 0",
+}, panel)
+
+local barBack = make("Frame", {
+	Position = UDim2.new(0, 10, 0, 52),
+	Size = UDim2.new(1, -20, 0, 10),
+	BackgroundColor3 = Color3.fromRGB(70, 60, 50),
+}, panel)
+corner(barBack, 5)
+local barFill = make("Frame", {
+	Size = UDim2.fromScale(0, 1),
+	BackgroundColor3 = Color3.fromRGB(255, 200, 90),
+}, barBack)
+corner(barFill, 5)
+
+local exitButton = make("TextButton", {
+	Position = UDim2.new(0, 10, 0, 68),
+	Size = UDim2.new(1, -20, 0, 22),
+	BackgroundColor3 = Color3.fromRGB(90, 60, 50),
+	Font = Enum.Font.GothamBold,
+	TextSize = 14,
+	TextColor3 = Color3.fromRGB(255, 240, 220),
+	Text = "Выйти из Коридора",
+	AutoButtonColor = true,
+}, panel)
+corner(exitButton, 6)
+exitButton.Activated:Connect(function()
+	RequestEvent:FireServer("leave")
+end)
+
+------------------------------------------------------------------
+-- Таймер боя (сверху по центру) и подсказка
+------------------------------------------------------------------
+local timerFrame = make("Frame", {
+	AnchorPoint = Vector2.new(0.5, 0),
+	Position = UDim2.new(0.5, 0, 0, 10),
+	Size = UDim2.new(0, 260, 0, 70),
+	BackgroundColor3 = Color3.fromRGB(30, 24, 20),
+	BackgroundTransparency = 0.25,
+	Visible = false,
+}, gui)
+corner(timerFrame)
+local timerText = make("TextLabel", {
+	BackgroundTransparency = 1,
+	Size = UDim2.new(1, 0, 0, 44),
+	Font = Enum.Font.GothamBlack,
+	TextSize = 40,
+	TextColor3 = Color3.fromRGB(255, 255, 255),
+	Text = "0:45",
+}, timerFrame)
+local levelText = make("TextLabel", {
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 0, 0, 44),
+	Size = UDim2.new(1, 0, 0, 22),
+	Font = Enum.Font.GothamBold,
+	TextSize = 16,
+	TextColor3 = Color3.fromRGB(255, 225, 150),
+	Text = "",
+}, timerFrame)
+
+local tipText = make("TextLabel", {
+	AnchorPoint = Vector2.new(0.5, 0),
+	Position = UDim2.new(0.5, 0, 0, 88),
+	Size = UDim2.new(0.6, 0, 0, 50),
+	BackgroundTransparency = 1,
+	Font = Enum.Font.GothamBold,
+	TextSize = 18,
+	TextWrapped = true,
+	TextColor3 = Color3.fromRGB(255, 255, 255),
+	TextStrokeTransparency = 0.3,
+	Text = "",
+	Visible = false,
+}, gui)
+
+------------------------------------------------------------------
+-- Итог боя (по центру экрана)
+------------------------------------------------------------------
+local resultFrame = make("Frame", {
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0.5, 0.38),
+	Size = UDim2.new(0, 420, 0, 150),
+	BackgroundColor3 = Color3.fromRGB(30, 24, 20),
+	BackgroundTransparency = 0.15,
+	Visible = false,
+}, gui)
+corner(resultFrame, 14)
+local resultStroke = make("UIStroke", { Thickness = 3 }, resultFrame)
+make("UISizeConstraint", { MaxSize = Vector2.new(420, 220) }, resultFrame)
+local resultText = make("TextLabel", {
+	BackgroundTransparency = 1,
+	Position = UDim2.new(0, 12, 0, 8),
+	Size = UDim2.new(1, -24, 1, -16),
+	Font = Enum.Font.GothamBold,
+	TextSize = 20,
+	TextWrapped = true,
+	TextColor3 = Color3.fromRGB(255, 245, 225),
+	Text = "",
+}, resultFrame)
+
+-- На узком экране телефона окна поуже
+local function fitToScreen()
+	local camera = workspace.CurrentCamera
+	local w = camera and camera.ViewportSize.X or 1000
+	resultFrame.Size = UDim2.new(0, math.min(420, w - 40), 0, 150)
+	tipText.Size = UDim2.new(0, math.min(600, w - 40), 0, 50)
+end
+fitToScreen()
+if workspace.CurrentCamera then
+	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fitToScreen)
+end
+
+------------------------------------------------------------------
+-- Состояние
+------------------------------------------------------------------
+local run = nil -- { level, name, endsAt, tip }
+local resultToken = nil
+local tipToken = nil
+
+local function showResult(res)
+	resultText.Text = res.text or ""
+	resultStroke.Color = res.win and Color3.fromRGB(120, 220, 120) or Color3.fromRGB(230, 110, 90)
+	resultFrame.Visible = true
+	local token = {}
+	resultToken = token
+	task.delay(res.win and 6 or 4, function()
+		if resultToken == token then
+			resultFrame.Visible = false
+		end
+	end)
+end
+
+local function showTip(text)
+	tipText.Text = text or ""
+	tipText.Visible = text ~= nil
+	tipText.TextTransparency = 0
+	local token = {}
+	tipToken = token
+	task.delay(7, function()
+		if tipToken == token then
+			TweenService:Create(tipText, TweenInfo.new(0.6), { TextTransparency = 1 }):Play()
+		end
+	end)
+end
+
+StateEvent.OnClientEvent:Connect(function(state)
+	if typeof(state) ~= "table" then
+		return
+	end
+	gui.Enabled = state.inside == true
+	title.Text = "Сила палки " .. tostring(state.stickLevel or 1)
+	sub.Text = string.format("Урон удара %d · Знаков %d", state.stickDamage or 0, state.marks or 0)
+	if state.stickNeed then
+		barFill.Size = UDim2.fromScale(math.clamp((state.stickXp or 0) / state.stickNeed, 0, 1), 1)
+	else
+		barFill.Size = UDim2.fromScale(1, 1)
+	end
+	local wasRun = run
+	run = state.run
+	timerFrame.Visible = run ~= nil
+	if run then
+		levelText.Text = string.format("Уровень %d · %s", run.level, run.name)
+		if not wasRun or wasRun.level ~= run.level then
+			showTip(run.tip)
+		end
+	end
+	if state.result then
+		tipText.Visible = false
+		showResult(state.result)
+	end
+	if state.left then
+		resultFrame.Visible = false
+		tipText.Visible = false
+	end
+end)
+
+-- Таймер тикает сам по серверному времени
+local acc = 0
+RunService.Heartbeat:Connect(function(dt)
+	if not run then
+		return
+	end
+	acc += dt
+	if acc < 0.1 then
+		return
+	end
+	acc = 0
+	local left = math.max(0, run.endsAt - workspace:GetServerTimeNow())
+	timerText.Text = string.format("%d:%02d", math.floor(left / 60), math.floor(left % 60))
+	timerText.TextColor3 = left <= 10 and Color3.fromRGB(255, 110, 90) or Color3.fromRGB(255, 255, 255)
+end)
+
+RequestEvent:FireServer("state")
