@@ -329,10 +329,29 @@ local function findTargets()
 		end
 		if model and model ~= character and not found[model] then
 			local hum = model:FindFirstChildOfClass("Humanoid")
-			if hum and hum.Health > 0 then
+			-- свои не в счёт: иначе союзник рядом «съедал» единственный заряд посоха (отчёт dot 65)
+			local other = Players:GetPlayerFromCharacter(model)
+			local friend = mySide ~= nil and (model:GetAttribute("Side") == mySide
+				or (other ~= nil and other:GetAttribute("MatchSide") == mySide)
+				or model:GetAttribute("Summon") == true) -- скелеты Повелителя бьют только зверей, мишенью не бывают
+			if hum and hum.Health > 0 and not friend then
 				found[model] = true
 				table.insert(list, model)
 			end
+		end
+	end
+	-- сервер принимает не больше 8 целей: оставляем ближайших, а не отбрасываем весь удар
+	if #list > 8 then
+		local dist = {}
+		for _, m in ipairs(list) do
+			local r = m:FindFirstChild("HumanoidRootPart") or m.PrimaryPart
+			dist[m] = r and (r.Position - root.Position).Magnitude or math.huge
+		end
+		table.sort(list, function(a, b)
+			return dist[a] < dist[b]
+		end)
+		for i = #list, 9, -1 do
+			list[i] = nil
 		end
 	end
 	return list

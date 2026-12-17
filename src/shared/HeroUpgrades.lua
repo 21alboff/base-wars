@@ -54,6 +54,12 @@ function HeroUpgrades.new(Config)
 		if card.slot and skills[card.slot] == nil then
 			return false
 		end
+		-- «Мощь» не предлагаем для способностей без урона и силы (дымовая шашка, костяная стена)
+		local sk = card.power and card.slot and Config.HeroClasses[class] and Config.HeroClasses[class][card.slot]
+			and Config.HeroClasses[class][card.slot][skills[card.slot]]
+		if sk and sk.noPower then
+			return false
+		end
 		local needs = card.needs
 		if needs then
 			if needs.skeletons then

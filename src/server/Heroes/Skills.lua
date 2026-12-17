@@ -364,6 +364,11 @@ local function countSummons(owner)
 	return n
 end
 
+-- Удар скелета из способности: «Мощь» второй способности делает скелетов сильнее
+local function skeletonHits(player)
+	return HC.necro.W.A.hits * (1 + (ups(player).power.W or 0))
+end
+
 local function spawnSkeleton(owner, position, duration, hits)
 	local u = ups(owner)
 	if countSummons(owner) >= (u.maxSkeletons or HC.maxSkeletons) then
@@ -414,6 +419,7 @@ local function spawnSkeleton(owner, position, duration, hits)
 	hum.Parent = model
 	model.PrimaryPart = root
 	model:SetAttribute("Summon", true)
+	model:SetAttribute("Owner", owner.UserId) -- свой скелет: удар и посох хозяина его не выбирают
 	model.Parent = fxFolder
 	root:SetNetworkOwner(nil)
 	summons[model] = { owner = owner, hum = hum, root = root, untilT = now() + duration, nextHit = 0, hits = hits }
@@ -465,7 +471,7 @@ Cast.mage = {
 			end
 		else
 			local s = stOf(player)
-			s.shield = Levels.byRank(sk.shieldHits, rank) * skillBase(player, "Q") * (HC.mage.skillMult or 1)
+			s.shield = Levels.byRank(sk.shieldHits, rank) * skillBase(player, "Q") * (HC.mage.skillMult or 1) * (1 + (ups(player).power.Q or 0)) -- «Мощь» крепче щит
 			s.shieldUntil = now() + sk.duration
 			local bubble = fxPart(Vector3.new(7, 7, 7), root.CFrame, Color3.fromRGB(140, 170, 255), sk.duration, Enum.PartType.Ball, 1)
 			local weld = Instance.new("WeldConstraint")
@@ -629,7 +635,7 @@ Cast.necro = {
 			local n = Levels.byRank(sk.count, rank)
 			for i = 1, n do
 				local a = (i / n) * math.pi * 2
-				spawnSkeleton(player, root.Position + Vector3.new(math.cos(a) * 3, 0, math.sin(a) * 3), sk.duration, sk.hits)
+				spawnSkeleton(player, root.Position + Vector3.new(math.cos(a) * 3, 0, math.sin(a) * 3), sk.duration, skeletonHits(player))
 			end
 		elseif v == "B" then
 			local best, bestD = nil, math.huge
@@ -651,7 +657,7 @@ Cast.necro = {
 			for _, d in ipairs(recentDeaths) do
 				if now() - d.time <= sk.window and flat(d.pos - root.Position).Magnitude <= sk.radius and s.army.raised < sk.max then
 					s.army.raised += 1
-					spawnSkeleton(player, d.pos, sk.duration, HC.necro.W.A.hits)
+					spawnSkeleton(player, d.pos, sk.duration, skeletonHits(player))
 				end
 			end
 		end
@@ -949,7 +955,7 @@ function Skills.onCreepKilled(killer, model, position)
 		local army = s.army
 		if army and now() < army.untilT and army.raised < army.sk.max and flat(position - army.center).Magnitude <= army.sk.radius then
 			army.raised += 1
-			spawnSkeleton(player, position, army.sk.duration, HC.necro.W.A.hits)
+			spawnSkeleton(player, position, army.sk.duration, skeletonHits(player))
 		end
 	end
 end

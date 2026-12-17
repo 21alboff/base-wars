@@ -158,6 +158,15 @@ do
 	check(Upgrades.title(Upgrades.card("powerQ"), mage, function() return nil end) == "Мощь (Q)", "без способности остаётся общее название")
 end
 
+-- «Мощь» не предлагается для способностей без урона и силы (отчёт dot 65)
+do
+	local power = Upgrades.card("powerQ")
+	check(not Upgrades.allowed(power, "rogue", {}, { Q = "B" }), "«Мощь» не для дымовой шашки")
+	check(not Upgrades.allowed(power, "necro", {}, { Q = "A" }), "«Мощь» не для костяной стены")
+	check(Upgrades.allowed(power, "mage", {}, { Q = "B" }), "«Мощь» для магического щита есть")
+	check(Upgrades.allowed(Upgrades.card("cdQ"), "rogue", {}, { Q = "B" }), "перезарядка для шашки есть")
+end
+
 if failed == 0 then
 	print("herolevels: всё в порядке")
 else

@@ -886,6 +886,10 @@ ClassEvent.OnServerEvent:Connect(function(player, class)
 		return -- не чаще четырёх раз в секунду: смена класса пересчитывает героя целиком
 	end
 	lastClassAt[player] = now
+	local hum = aliveHumanoid(player.Character)
+	-- в матче смена класса не лечит: доля здоровья остаётся прежней (отчёт dot 65)
+	local share = hum and hum.MaxHealth > 0 and hum.Health / hum.MaxHealth or 1
+	local inMatch = player:GetAttribute("MatchSide") ~= nil
 	player:SetAttribute("HeroClass", class)
 	player:SetAttribute("ClassOpen", nil)
 	Skills.reset(player)
@@ -893,9 +897,9 @@ ClassEvent.OnServerEvent:Connect(function(player, class)
 		player:SetAttribute("Item_" .. it.id, nil) -- предметы прошлого класса не подходят
 	end
 	applyItems(player)
-	local hum = aliveHumanoid(player.Character)
+	hum = aliveHumanoid(player.Character)
 	if hum then
-		hum.Health = hum.MaxHealth
+		hum.Health = inMatch and math.max(1, hum.MaxHealth * share) or hum.MaxHealth
 		giveSword(player.Character) -- маг с посохом, остальные с мечом
 	end
 end)
@@ -1191,6 +1195,7 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 		hitLimit = kind == "heavy" and weapon.heavyTargets or weapon.targets
 	end
 	local hitCount = 0
+	local boltTo = nil
 
 	local seen = {}
 	for _, target in ipairs(targets) do
@@ -1205,23 +1210,23 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 			end
 			if troot then
 				local offset = flat(troot.Position - root.Position)
-				local inReach = offset.Magnitude <= reach + H.reachSlack
+				-- запас на пинг: мечу 5 стадов, посоху 2 (иначе посох бил на 31 вместо 26, отчёт dot 65)
+				local inReach = offset.Magnitude <= reach + (weapon and 2 or H.reachSlack)
+				-- в счёт попаданий идут только враги: свой солдат, союзник или скелет не «съедает» заряд
+				local mySide = player:GetAttribute("MatchSide")
+				local victimPlayer = Players:GetPlayerFromCharacter(target)
+				local enemy = Creeps.isCreep(target)
+					or (target:GetAttribute("Soldier") and soldiers ~= nil and mySide ~= nil and target:GetAttribute("Side") ~= mySide)
+					or (victimPlayer ~= nil and not sameTeam(player, victimPlayer))
 				-- заряд летит туда, куда смотрит маг (конус ±60°), меч задевает и вбок
 				local ahead = offset.Magnitude < 2 or look:Dot(offset.Unit) > (weapon and 0.5 or -0.2)
 				-- не по тем, кто сильно выше или ниже (на стене, под мостом), и не сквозь стену или ворота
 				local level = math.abs(troot.Position.Y - root.Position.Y) <= (H.reachHeight or 8)
-				if inReach and ahead and level and hitCount < hitLimit
+				if enemy and inReach and ahead and level and hitCount < hitLimit
 					and Sight.clear(root.Position, troot.Position, { character, target }, player:GetAttribute("MatchSide")) then
 					hitCount += 1
 					local dir = unitOr(offset, look)
-					if weapon then
-						-- летящий заряд рисуют клиенты; стрелок рисует свой выстрел сам, сразу при нажатии
-						for _, other in ipairs(Players:GetPlayers()) do
-							if other ~= player then
-								StaffEvent:FireClient(other, player, root.Position, troot.Position, kind == "heavy")
-							end
-						end
-					end
+					boltTo = boltTo or troot.Position -- заряд у наблюдателей летит в первую цель
 					if Creeps.isCreep(target) then
 						local amount = Skills.modifyOutgoing(player, target, damage, root.Position)
 						local dealt, note = Creeps.damage(target, amount, player, dir, knock, sprint, { knockMult = knockMult })
@@ -1256,6 +1261,17 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 						end
 					end
 				end
+			end
+		end
+	end
+
+	if weapon then
+		-- Один летящий заряд на выстрел, как у самого стрелка (он рисует свой сразу при нажатии):
+		-- в первую цель, а при промахе — на всю дальность посоха
+		local to = boltTo or (root.Position + look * reach)
+		for _, other in ipairs(Players:GetPlayers()) do
+			if other ~= player then
+				StaffEvent:FireClient(other, player, root.Position, to, kind == "heavy")
 			end
 		end
 	end
@@ -1505,8 +1521,7 @@ local function resetHero(p)
 	p:SetAttribute("XP", 0)
 	p:SetAttribute("HeroLevel", 1)
 	Skills.reset(p, true) -- выбор первой способности из лобби переносится в матч
-	-- В начале матча окно выбора сначала спрашивает класс (оставить или сменить), потом первую способность
-	p:SetAttribute("ClassOpen", true)
+	p:SetAttribute("ClassOpen", nil) -- окно класса открывает только фаза выбора (Heroes.openClassPick)
 	p:SetAttribute("Upgrades", nil)
 	p:SetAttribute("Cards", nil)
 	p:SetAttribute("Potions", 0)
@@ -1514,6 +1529,38 @@ local function resetHero(p)
 		p:SetAttribute("Item_" .. it.id, nil)
 	end
 	applyItems(p)
+end
+
+-- Фаза выбора класса в начале матча (BattleServer, до первой волны). Окно выбора сначала спрашивает
+-- класс (оставить или сменить), потом первую способность. Фаза кончается, когда все выбрали или вышло время:
+-- тогда класс закрывается, а кто не выбрал способность, получает первый вариант.
+function Heroes.openClassPick(players)
+	for _, p in ipairs(players) do
+		if p.Parent == Players then
+			p:SetAttribute("ClassOpen", true)
+		end
+	end
+end
+
+-- Кто ещё выбирает: класс открыт или первая способность не выбрана
+function Heroes.classPickPending(players)
+	for _, p in ipairs(players) do
+		if p.Parent == Players and (p:GetAttribute("ClassOpen") or not p:GetAttribute("Skill_Q")) then
+			return true
+		end
+	end
+	return false
+end
+
+function Heroes.closeClassPick(players, autoPick)
+	for _, p in ipairs(players) do
+		if p.Parent == Players then
+			p:SetAttribute("ClassOpen", nil)
+			if autoPick and not p:GetAttribute("Skill_Q") then
+				Skills.pick(p, "Q", "A") -- не успел — первый вариант своего класса
+			end
+		end
+	end
 end
 
 -- Убрать всё выпавшее золото и обнулить карманы (начало и конец матча).
