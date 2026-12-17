@@ -166,6 +166,13 @@ end
 -- дальний лагерь или казна могут ещё не прийти на телефон, а стрелка нужна сразу.
 -- Те же формулы, что у сервера: Server.Heroes (алтарь, казна, гоблин), Server.Heroes.Creeps (лагеря),
 -- Server.LaneDefense (пушки).
+-- Работает ли пушка линии: lane — доля прочности четырёх башен линии (state.myTowers).
+-- Башни равной силы, внешняя пара — половина линии: больше половины значит, что хотя бы одна внешняя
+-- башня, а с ней и её пушка, цела. Ровно половина и меньше — пушки, скорее всего, уже нет.
+function M.cannonLaneAlive(fraction)
+	return fraction ~= nil and fraction > 0.5 and fraction <= 1
+end
+
 -- Пушка: дверь внешней башни линии lane (slot — какая из двух башен), laneZ — BattleSim.laneZ.
 function M.place(config, side, name, lane, laneZ, slot)
 	local f = side == 1 and 1 or -1

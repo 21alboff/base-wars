@@ -85,6 +85,11 @@ for side = 1, 2 do
 	end
 end
 
+-- Пушка работает, пока стоит внешняя башня: правило «больше половины линии» верно, только если башни равны
+check(Config.Buildings.Tower.hp == Config.Buildings.GateTower.hp, "внешние и привратные башни одной прочности")
+check(T.cannonLaneAlive(1) and T.cannonLaneAlive(0.6), "линия цела — пушка работает")
+check(not T.cannonLaneAlive(0.5) and not T.cannonLaneAlive(0.2) and not T.cannonLaneAlive(nil), "внешняя пара пала — пушки нет")
+
 -- Порядок шагов
 local done, dropped = {}, {}
 local snap = { phase = "battle", level = 1, shards = 0, skillWLevel = Config.HeroClasses.unlock.W }
