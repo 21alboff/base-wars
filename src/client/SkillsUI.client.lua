@@ -124,13 +124,15 @@ local healthFill = make("Frame", {
 make("UICorner", { CornerRadius = UDim.new(0, 6) }, healthFill)
 local healthText = make("TextLabel", {
 	BackgroundTransparency = 1,
-	Size = UDim2.fromScale(1, 1),
+	Size = UDim2.new(1, -8, 1, -2),
+	Position = UDim2.fromOffset(4, 1),
 	Font = Enum.Font.GothamBold,
 	TextSize = 13,
 	TextColor3 = Color3.new(1, 1, 1),
 	TextStrokeTransparency = 0.4,
 	Text = "",
 }, healthFrame)
+make("UITextSizeConstraint", { MaxTextSize = 15, MinTextSize = 9 }, healthText)
 
 local healthConn = {}
 local function refreshHealth()
@@ -145,8 +147,13 @@ local function refreshHealth()
 	healthFill.Size = UDim2.fromScale(k, 1)
 	healthFill.BackgroundColor3 = k > 0.5 and Color3.fromRGB(80, 200, 90) or k > 0.25 and Color3.fromRGB(230, 180, 60)
 		or Color3.fromRGB(220, 60, 60)
-	healthText.Text = string.format("Здоровье %d / %d%s", math.ceil(hp), math.floor(max),
-		player:GetAttribute("AtBase") and hp < max and " · лечение на базе" or "")
+	local healing = player:GetAttribute("AtBase") and hp < max
+	if isTouch() then
+		-- узкая полоса телефона: только числа, крупно
+		healthText.Text = string.format("%d / %d%s", math.ceil(hp), math.floor(max), healing and " · лечение" or "")
+	else
+		healthText.Text = string.format("Здоровье %d / %d%s", math.ceil(hp), math.floor(max), healing and " · лечение на базе" or "")
+	end
 end
 local function watchCharacter(character)
 	for _, c in ipairs(healthConn) do
@@ -810,6 +817,7 @@ end
 
 UiFit.onResize(gui, function()
 	local touch = isTouch()
+	healthText.TextScaled = touch -- на телефоне числа во всю высоту полосы
 	-- кнопка класса (между матчами): на телефоне в нижнем ряду лобби (UiFit.lobbyRow), на планшете внизу
 	-- по центру 260×44 под палец, на компьютере над панелью умений
 	local row = touch and UiFit.lobbyRow(gui)
@@ -863,12 +871,15 @@ UiFit.onResize(gui, function()
 	manaFrame.AnchorPoint = Vector2.new(1, 0)
 	manaFrame.Size = UDim2.fromOffset(col.side, 10)
 	manaFrame.Position = UDim2.new(1, col.right, 1, col.bottom + 4)
-	-- здоровье на сенсорном экране — такая же тонкая полоса под маной (at(-170) увёл бы её за верх экрана)
-	healthFrame.AnchorPoint = Vector2.new(1, 0)
-	healthFrame.Size = UDim2.fromOffset(col.side, 12)
-	healthFrame.Position = UDim2.new(1, col.right, 1, col.bottom + 4 + 10 + 3)
-	healthText.TextSize = 10
+	-- здоровье на сенсорном экране: широкая полоса внизу справа, под маной и «Ударом», от левого края
+	-- столбика умений до правого края «Удара» (правее — прыжок); на неё смотрят в бою, поэтому крупнее маны
+	local attack = UiFit.touchLayout(gui).HeroAttack
+	local left = col.right - col.side - 8
+	healthFrame.AnchorPoint = Vector2.new(0, 1)
+	healthFrame.Size = UDim2.fromOffset(attack.x + attack.size - left, 22)
+	healthFrame.Position = UDim2.new(1, left, 1, -10)
 	refreshSlots()
+	refreshHealth()
 end)
 
 ------------------------------------------------------------------
