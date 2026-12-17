@@ -233,7 +233,7 @@ Enum = setmetatable({}, { __index = function(_, k) return enumNode({ k }) end })
 -- Instance
 __ALL = {}
 __TERRAIN = {}
-__SIGNALS = { Died = true, MouseButton1Click = true, PlayerRemoving = true, DescendantRemoving = true, RenderStepped = true, Heartbeat = true, OnClientEvent = true, OnServerEvent = true, Triggered = true, Activated = true, Event = true, InputBegan = true, PromptTriggered = true, JumpRequest = true }
+__SIGNALS = { Died = true, MouseButton1Click = true, PlayerRemoving = true, DescendantRemoving = true, RenderStepped = true, Heartbeat = true, OnClientEvent = true, OnServerEvent = true, Triggered = true, Activated = true, Event = true, InputBegan = true, PromptTriggered = true, JumpRequest = true, LastInputTypeChanged = true, InputEnded = true, InputChanged = true, TouchStarted = true, TouchEnded = true, TouchMoved = true }
 local PART_CLASSES = { Part = true, WedgePart = true, TrussPart = true, CornerWedgePart = true, SpawnLocation = true, Seat = true }
 local Inst = {}
 Inst.__index = function(t, k)
@@ -357,6 +357,11 @@ function Inst:FindFirstChild(n)
 end
 Inst.WaitForChild = Inst.FindFirstChild
 function Inst:GetChildren() return table.clone(rawget(self, "__children")) end
+function Inst:ClearAllChildren()
+	for _, c in ipairs(table.clone(rawget(self, "__children"))) do
+		c:Destroy()
+	end
+end
 function Inst:GetDescendants()
 	local out = {}
 	local function walk(n)

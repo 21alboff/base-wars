@@ -76,6 +76,16 @@ local enterButton = button(gui, "Моя база", UDim2.fromOffset(170, 44), UD
 	Color3.fromRGB(60, 100, 190), function()
 		send("enter")
 	end)
+enterButton.Name = "HomeButton"
+-- телефон: в нижнем ряду лобби слева (рядом «Класс» и «Учебный матч», UiFit.lobbyRow)
+do
+	local UiFit = require(script.Parent:WaitForChild("UiFit"))
+	UiFit.onResize(gui, function()
+		local row = UiFit.lobbyRow(gui)
+		enterButton.Position = row and row.home.position or UDim2.new(0, 12, 1, -60)
+		enterButton.Size = row and row.home.size or UDim2.fromOffset(170, 44)
+	end)
+end
 local visitList = make("Frame", {
 	Size = UDim2.fromOffset(220, 0),
 	Position = UDim2.new(0, 12, 1, -70),

@@ -15,19 +15,6 @@ UiFit.COMPACT_HEIGHT = 480
 UiFit.COMPACT_WIDTH = 760
 UiFit.MARGIN = 12
 
--- Кнопки героя на сенсорном экране, справа внизу (отступы от правого нижнего угла, сторона квадрата).
--- Их ставит HeroCombat, умения Q и W встают слева от «Удара» (SkillsUI), проверка раскладки — тест ui.
-UiFit.TOUCH_BUTTONS = {
-	HeroAttack = { x = -170, y = -150, size = 72 },
-	HeroPotion = { x = -160, y = -222, size = 56 }, -- над «Ударом»
-	HeroDeposit = { x = -96, y = -222, size = 56 }, -- над прыжком
-}
--- Прыжок Roblox на маленьком экране (ставит сам Roblox)
-UiFit.TOUCH_JUMP = { x = -95, y = -90, size = 70 }
--- Иконки умений Q и W слева от «Удара»
-UiFit.SKILL_ICON = 64
-UiFit.SKILL_GAP = 6
-
 local function areaOf(gui)
 	local size = gui and gui.AbsoluteSize
 	if typeof(size) ~= "Vector2" or size.X < 1 or size.Y < 1 then
@@ -41,6 +28,74 @@ local function areaOf(gui)
 end
 UiFit.area = areaOf
 
+-- Кнопки героя на сенсорном экране, справа внизу: отступы x, y от правого нижнего угла и сторона квадрата.
+-- Прыжок ставит сам Roblox: на экране, у которого меньшая сторона до 500 пикселей, 70 в точке (-95, -90),
+-- на большом (планшет) 120 в точке (-170, -140). «Удар» — слева от прыжка, «Зелье» и «В казну» — над ними,
+-- умения Q и W — столбиком слева от «Удара» (W напротив «Удара», Q над W). Ставят их HeroCombat и SkillsUI,
+-- проверяет раскладку тест ui.
+UiFit.SKILL_GAP = 6
+local SMALL = {
+	HeroAttack = { x = -170, y = -150, size = 72 },
+	HeroPotion = { x = -160, y = -222, size = 56 },
+	HeroDeposit = { x = -96, y = -222, size = 56 },
+	jump = { x = -95, y = -90, size = 70 },
+	skill = 56,
+}
+local LARGE = {
+	HeroAttack = { x = -262, y = -124, size = 84 },
+	HeroPotion = { x = -168, y = -206, size = 60 },
+	HeroDeposit = { x = -104, y = -206, size = 60 },
+	jump = { x = -170, y = -140, size = 120 },
+	skill = 64,
+}
+function UiFit.touchLayout(gui)
+	local a = areaOf(gui)
+	return math.min(a.X, a.Y) <= 500 and SMALL or LARGE
+end
+-- Место столбика умений (Q над W) слева от «Удара»: правый нижний угол столбика от правого нижнего угла экрана
+function UiFit.skillColumn(gui)
+	local t = UiFit.touchLayout(gui)
+	local attack = t.HeroAttack
+	local gap = UiFit.SKILL_GAP
+	-- на низком экране иконки мельче (не меньше 48), чтобы Q не заходила под полосу силы армий (до y 66)
+	local h = areaOf(gui).Y
+	local side = math.clamp(math.floor((h + attack.y + attack.size / 2 - gap - 72) / 1.5), 48, t.skill)
+	-- низ W так, чтобы середина W была на середине «Удара»
+	return {
+		right = attack.x - gap,
+		bottom = attack.y + attack.size / 2 + side / 2,
+		side = side,
+		height = 2 * side + gap,
+	}
+end
+-- Нижний ряд лобби на телефоне (рамка лобби оставляет снизу 60 пикселей): «Моя база» слева,
+-- «Учебный матч» справа, «Класс» посередине между ними. Высота 44 под палец. Не телефон — nil.
+function UiFit.lobbyRow(gui)
+	if not UiFit.compact(gui) then
+		return nil
+	end
+	local a = areaOf(gui)
+	local h, y, m, gap = 44, -52, 8, 8
+	local homeW, tutorialW = 150, 180
+	local left, right = m + homeW + gap, a.X - m - tutorialW - gap
+	local classW = math.min(260, right - left)
+	local function rect(x, w)
+		return { position = UDim2.new(0, x, 1, y), size = UDim2.fromOffset(w, h) }
+	end
+	return {
+		home = rect(m, homeW),
+		class = rect(math.floor(left + (right - left - classW) / 2), classW),
+		tutorial = rect(a.X - m - tutorialW, tutorialW),
+	}
+end
+
+-- Сенсорный экран без мыши (телефон, планшет, эмуляция телефона в Studio)
+function UiFit.isTouch()
+	local UserInputService = game:GetService("UserInputService")
+	return UserInputService.TouchEnabled and not UserInputService.MouseEnabled
+end
+
+
 function UiFit.compact(gui)
 	local a = areaOf(gui)
 	return a.Y < UiFit.COMPACT_HEIGHT or a.X < UiFit.COMPACT_WIDTH
@@ -53,6 +108,16 @@ function UiFit.onResize(gui, fn)
 	end)
 	if ok and sig then
 		sig:Connect(fn)
+	end
+	-- телефон и компьютер меняются местами и без смены размера (эмуляция телефона в Studio посреди игры)
+	local UserInputService = game:GetService("UserInputService")
+	for _, prop in ipairs({ "TouchEnabled", "MouseEnabled", "KeyboardEnabled" }) do
+		local okInput, inputSig = pcall(function()
+			return UserInputService:GetPropertyChangedSignal(prop)
+		end)
+		if okInput and inputSig then
+			inputSig:Connect(fn)
+		end
 	end
 end
 

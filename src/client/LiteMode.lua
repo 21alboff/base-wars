@@ -285,6 +285,9 @@ local function makeButton()
 	b.ZIndex = 10
 	local UiFit = require(script.Parent:WaitForChild("UiFit"))
 	local function place()
+		-- в лобби телефона место занято карточками рас: кнопка только в матче (лёгкий режим на телефоне
+		-- и так включается сам)
+		b.Visible = not UiFit.compact(gui) or player:GetAttribute("MatchSide") ~= nil
 		if UiFit.compact(gui) then
 			b.AnchorPoint = Vector2.zero
 			b.Position = UDim2.fromOffset(8, 90)
@@ -317,6 +320,7 @@ local function makeButton()
 	refreshButton()
 	gui.Parent = player:WaitForChild("PlayerGui")
 	UiFit.onResize(gui, place)
+	player:GetAttributeChangedSignal("MatchSide"):Connect(place)
 end
 
 task.spawn(makeButton)

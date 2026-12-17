@@ -1829,8 +1829,10 @@ if SCENARIO == "ui" then
 		return f
 	end
 	folder("Shared", RS)
-	local battle = folder("BattleRemotes", RS, { "State", "ArmyChoice", "NewMatch", "ChooseRace", "Lobby", "LeaveCannon" })
+	local battle = folder("BattleRemotes", RS, { "State", "ArmyChoice", "NewMatch", "ChooseRace", "Lobby", "LeaveCannon", "Intel" })
 	folder("HeroRemotes", RS, { "Skill", "ChooseClass", "Shop" })
+	folder("HomeBaseRemotes", RS, { "Request" })
+	folder("TutorialRemotes", RS, { "Tutorial" })
 
 	local UIS = game:GetService("UserInputService")
 	local localPlayer = Instance.new("Player")
@@ -1932,21 +1934,23 @@ if SCENARIO == "ui" then
 	local zoneGui = Instance.new("ScreenGui")
 	zoneGui.Parent = Instance.new("Folder")
 	local UiFitRules = require("UiFit")
+	-- кнопки боя на текущем размере экрана (UiFit.touchLayout: телефон или планшет)
 	local casButtons = {}
-	local function casButton(b, label)
-		local f = Instance.new("Frame")
-		f.Size = UDim2.fromOffset(b.size, b.size)
-		f.Position = UDim2.new(1, b.x, 1, b.y)
-		f.Parent = zoneGui
-		table.insert(casButtons, { f, label })
+	local function buildCas()
+		for _, b in ipairs(casButtons) do
+			b[1]:Destroy()
+		end
+		table.clear(casButtons)
+		local layout = UiFitRules.touchLayout(zoneGui)
+		for _, item in ipairs({ { "HeroAttack", "«Удар»" }, { "HeroPotion", "«Зелье»" }, { "HeroDeposit", "«В казну»" }, { "jump", "прыжок Roblox" } }) do
+			local b = layout[item[1]]
+			local f = Instance.new("Frame")
+			f.Size = UDim2.fromOffset(b.size, b.size)
+			f.Position = UDim2.new(1, b.x, 1, b.y)
+			f.Parent = zoneGui
+			table.insert(casButtons, { f, item[2] })
+		end
 	end
-	casButton(UiFitRules.TOUCH_BUTTONS.HeroAttack, "«Удар»")
-	casButton(UiFitRules.TOUCH_BUTTONS.HeroPotion, "«Зелье»")
-	casButton(UiFitRules.TOUCH_BUTTONS.HeroDeposit, "«В казну»")
-	casButton(UiFitRules.TOUCH_JUMP, "прыжок")
-	-- мини-карта на телефоне (её рисует BattleMap): 168×88 в точке 8,128, на планшете 240×126 в 8,120
-	local minimap = Instance.new("Frame")
-	minimap.Parent = zoneGui
 
 	setScreen(640, 300, true)
 	localPlayer:SetAttribute("Shards", 99)
@@ -1955,6 +1959,9 @@ if SCENARIO == "ui" then
 	require("SkillsUI")
 	require("ShopUI")
 	require("LaneDefenseUI")
+	require("BattleMap")
+	require("HomeBaseUI")
+	require("TutorialUI")
 
 	local State = battle.State.OnClientEvent
 	local function lobbyState()
@@ -1973,23 +1980,39 @@ if SCENARIO == "ui" then
 				choice = { level = 3, timeLeft = 10, options = { { name = "Копейщик", note = "крепкий" }, { name = "Лучник" } } } } })
 	end
 
-	local sizes = { { 640, 300, true }, { 640, 264, true }, { 800, 300, true }, { 740, 330, true }, { 1180, 820, true }, { 1024, 700, false }, { 1280, 660, false } }
+	-- последний размер снова телефон: раскладка должна перестроиться, если телефон включили уже в игре
+	-- (эмуляция в Studio): после компьютера всё встаёт по-телефонному без перезапуска
+	local sizes = { { 640, 300, true }, { 640, 264, true }, { 800, 300, true }, { 740, 330, true }, { 640, 324, true },
+		{ 1180, 820, true }, { 1024, 700, false }, { 1280, 660, false }, { 640, 324, true } }
 	for _, sz in ipairs(sizes) do
 		setScreen(sz[1], sz[2], sz[3])
+		buildCas()
 		local compact = sz[2] < 480 or sz[1] < 760
+		local touch = sz[3]
 
-		-- Лобби: выбор расы, кнопки боя, кнопка класса
+		-- Лобби: выбор расы, кнопки боя, кнопка класса, «Моя база», «Учебный матч», кнопка графики
 		lobbyState()
+		local tutorialButton = find("TutorialUI", "TutorialLobbyButton")
+		tutorialButton.Visible = true -- обучение показывает её по своему циклу; проверяем место
 		local lobbyParts = {
 			{ find("BattleUI", "RacePanel"), "выбор расы" }, { find("BattleUI", "BotButton"), "«Бой с ботом»" },
 			{ find("BattleUI", "PvpButton"), "«Бой с игроком»" }, { find("BattleUI", "Difficulty"), "сложность" },
-			{ find("SkillsUI", "ClassButton"), "кнопка класса" },
+			{ find("SkillsUI", "ClassButton"), "кнопка класса" }, { find("HomeBaseUI", "HomeButton"), "«Моя база»" },
+			{ tutorialButton, "«Учебный матч»" }, { find("LiteModeGui", "Toggle"), "кнопка графики" },
 		}
 		for _, p in ipairs(lobbyParts) do
 			inside(p[1], p[2])
 		end
-		apart({ lobbyParts[1], lobbyParts[2], lobbyParts[3], lobbyParts[5] })
-		apart({ lobbyParts[4], lobbyParts[5] })
+		if compact then
+			-- телефон: всё лобби — одна раскладка, ничего не налезает
+			apart(lobbyParts)
+			for i = 5, 7 do
+				finger(lobbyParts[i][1], lobbyParts[i][2], 44)
+			end
+		else
+			apart({ lobbyParts[1], lobbyParts[2], lobbyParts[3], lobbyParts[5] })
+			apart({ lobbyParts[4], lobbyParts[5] })
+		end
 		-- выбор умения бывает и в лобби: окна выбора лежат слоем выше кнопок боя
 		if pg.SkillsModal.DisplayOrder <= pg.BattleUI.DisplayOrder then
 			bad("выбор умения лежит под кнопками боя")
@@ -2006,21 +2029,29 @@ if SCENARIO == "ui" then
 		end
 		find("ClassPicker", "Close").Activated:__fire()
 
-		-- Матч: плашка хода, армия, выбор бойца, умения, пушка, кнопка графики
+		-- Матч: плашка хода, армия, выбор бойца, умения, пушка, кнопка графики, выход, мини-карта и сила армий
 		matchState()
+		tutorialButton.Visible = false
 		local choice = find("BattleUI", "ChoicePanel")
 		inside(choice, "выбор бойца")
+		local leave = find("BattleUI", "Leave")
 		local hud = {
 			{ find("BattleUI", "Header"), "плашка хода" }, { find("BattleUI", "ArmyPanel"), "панель армии" },
 			{ find("SkillsUI", "Skills"), "умения" }, { find("SkillsUI", "Level"), "полоска опыта" },
 			{ find("SkillsUI", "Mana"), "полоса маны" },
 			{ find("LiteModeGui", "Toggle"), "кнопка графики" }, { find("LaneDefenseUI", "Stand"), "«Встать»" },
-			{ find("LaneDefenseUI", "CannonLabel"), "надпись пушки" },
+			{ find("LaneDefenseUI", "CannonLabel"), "надпись пушки" }, { leave, "«Выйти из матча»" },
+			{ find("BattleMap", "PowerStrip"), "полоса силы армий" },
 		}
 		for _, p in ipairs(hud) do
 			inside(p[1], p[2])
 		end
-		if sz[3] then
+		-- мини-карта прячется, пока герой за пушкой: проверяем её отдельно, без пушки
+		local mapParts = { { find("BattleMap", "MiniMap"), "мини-карта" }, { find("BattleMap", "Graph"), "график силы" } }
+		if compact and shown(leave) then
+			bad("«Выйти из матча» на телефоне видна без раскрытия плашки хода")
+		end
+		if touch then
 			for _, b in ipairs(casButtons) do
 				inside(b[1], b[2])
 				table.insert(hud, b)
@@ -2038,15 +2069,19 @@ if SCENARIO == "ui" then
 				finger(find("LaneDefenseUI", "Stand"), "«Встать»", 48)
 			end
 			finger(find("SkillsUI", "Slot_Q"), "кнопка умения", 48)
-			-- Q и W — слева от «Удара», на одной с ним высоте
-			local qx, qy, qw = rect(find("SkillsUI", "Slot_Q"))
+			-- Q над W столбиком слева от «Удара», W напротив него
+			local qx, qy, qw, qh = rect(find("SkillsUI", "Slot_Q"))
 			local wx, wy, ww, wh = rect(find("SkillsUI", "Slot_W"))
 			local ax, ay, _, ah = rect(casButtons[1][1])
-			if not (qx + qw <= wx and wx + ww <= ax and ax - (wx + ww) <= 12) then
-				bad("умения Q и W не стоят слева от «Удара»")
+			if not (qx == wx and qy + qh <= wy and wx + ww <= ax and ax - (wx + ww) <= 12) then
+				bad("умения Q и W не стоят столбиком слева от «Удара»")
 			end
-			if math.abs((wy + wh / 2) - (ay + ah / 2)) > 1 or qy ~= wy then
-				bad("умения не по середине «Удара»")
+			if math.abs((wy + wh / 2) - (ay + ah / 2)) > 1 then
+				bad("умение W не напротив «Удара»")
+			end
+			-- герой посередине экрана открыт: умения правее середины
+			if qx < sz[1] / 2 + 40 then
+				bad(string.format("умения близко к середине экрана, где герой (x %d)", qx))
 			end
 			if shown(find("SkillsUI", "Slot_E")) then
 				bad("пассивное умение осталось в ряду с Q и W")
@@ -2055,33 +2090,56 @@ if SCENARIO == "ui" then
 			localPlayer:SetAttribute("Gunner", nil)
 			local buff = find("SkillsUI", "PassiveBuff")
 			buff.Visible = true -- умение E в тесте может быть ещё закрыто: проверяем место значка
-			if compact then
-				minimap.Size, minimap.Position = UDim2.fromOffset(168, 88), UDim2.fromOffset(8, 128)
-			else
-				minimap.Size, minimap.Position = UDim2.fromOffset(240, 126), UDim2.fromOffset(8, 120)
-			end
-			local hud2 = { { buff, "значок пассивного" }, { minimap, "мини-карта" } }
+			local minimap = mapParts[1][1]
+			local hud2 = { { buff, "значок пассивного" }, mapParts[1] }
 			for _, p in ipairs(hud) do
 				if p[2] ~= "«Встать»" and p[2] ~= "надпись пушки" then
 					table.insert(hud2, p)
 				end
 			end
 			inside(buff, "значок пассивного")
+			inside(minimap, "мини-карта")
 			apart(hud2)
 			local bx, by = rect(buff)
 			local mx, my, mw = rect(minimap)
-			if bx < mx + mw or bx - (mx + mw) > 8 or by ~= my then
+			local _, _, _, bh = rect(buff)
+			local _, _, _, mh = rect(minimap)
+			if bx < mx + mw or bx - (mx + mw) > 8 or by < my or by + bh > my + mh then
 				bad("значок пассивного не у мини-карты")
 			end
 			buff:FindFirstChild("PassiveTip").Visible = true
 			inside(buff:FindFirstChild("PassiveTip"), "подсказка пассивного")
 			buff:FindFirstChild("PassiveTip").Visible = false
+			-- телефон: касание по плашке хода раскрывает её вместе с «Выйти из матча»
+			if compact then
+				local header = find("BattleUI", "Header")
+				local tap = nil
+				for _, d in ipairs(header:GetChildren()) do
+					if d.ClassName == "TextButton" and d ~= leave and d.Text == "" then
+						tap = d
+					end
+				end
+				tap.Activated:__fire()
+				if not shown(leave) then
+					bad("«Выйти из матча» не видна в раскрытой плашке хода")
+				end
+				inside(leave, "«Выйти из матча»")
+				finger(leave, "«Выйти из матча»", 34)
+				tap.Activated:__fire()
+			end
 			localPlayer:SetAttribute("Gunner", 2)
 			buff.Visible = false
 		else
 			if shown(find("SkillsUI", "PassiveBuff")) then
 				bad("значок пассивного на компьютере")
 			end
+			localPlayer:SetAttribute("Gunner", nil)
+			for _, p in ipairs(mapParts) do
+				inside(p[1], p[2])
+				table.insert(hud, p)
+			end
+			apart(hud)
+			localPlayer:SetAttribute("Gunner", 2)
 		end
 		-- выбор умения A/B
 		local pick = find("SkillsModal", "Pick")

@@ -648,16 +648,21 @@ ContextActionService:BindAction("HeroPotion", touchAction(function(down)
 end), true, Enum.KeyCode.ButtonX)
 ContextActionService:SetTitle("HeroPotion", "Зелье")
 ContextActionService:SetTitle("HeroDeposit", "В казну")
--- Место и размер кнопок под палец (UiFit.TOUCH_BUTTONS): «Удар» 72, «Зелье» и «В казну» 56 над ним,
--- слева от «Удара» — иконки умений Q и W. Кнопок нет на компьютере без сенсора: GetButton вернёт nil.
+-- Место и размер кнопок под палец (UiFit.touchLayout): «Удар» слева от прыжка Roblox, «Зелье» и «В казну» над
+-- ними, слева от «Удара» — столбик умений Q и W. На планшете прыжок крупнее, и всё сдвигается.
+-- Кнопок нет на компьютере без сенсора: GetButton вернёт nil.
 local UiFit = require(script.Parent:WaitForChild("UiFit"))
-for name, b in pairs(UiFit.TOUCH_BUTTONS) do
-	ContextActionService:SetPosition(name, UDim2.new(1, b.x, 1, b.y))
-	local ok, button = pcall(ContextActionService.GetButton, ContextActionService, name)
-	if ok and button then
-		button.Size = UDim2.fromOffset(b.size, b.size)
+UiFit.onResize(staminaGui, function()
+	local layout = UiFit.touchLayout(staminaGui)
+	for _, name in ipairs({ "HeroAttack", "HeroPotion", "HeroDeposit" }) do
+		local b = layout[name]
+		ContextActionService:SetPosition(name, UDim2.new(1, b.x, 1, b.y))
+		local ok, button = pcall(ContextActionService.GetButton, ContextActionService, name)
+		if ok and button then
+			button.Size = UDim2.fromOffset(b.size, b.size)
+		end
 	end
-end
+end)
 
 -- Окно игры потеряло фокус (звонок, свернули, переключились): отпускание кнопок до нас не дойдёт,
 -- поэтому всё зажатое снимается здесь, а заряженный удар не срывается сам

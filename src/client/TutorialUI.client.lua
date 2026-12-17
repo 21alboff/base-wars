@@ -307,6 +307,18 @@ local lobbyNote = make("TextLabel", {
 	TextStrokeTransparency = 0.3,
 	Text = "Впервые здесь? Против лёгкого бота, с подсказками",
 }, lobbyButton)
+lobbyButton.Name = "TutorialLobbyButton"
+local lobbyInRow = false -- кнопка стоит в нижнем ряду лобби телефона: текст мельче, без подписи под ней
+-- телефон: в нижнем ряду лобби справа (рядом «Класс» и «Моя база», UiFit.lobbyRow), без длинной подписи
+do
+	local UiFit = require(script.Parent:WaitForChild("UiFit"))
+	UiFit.onResize(gui, function()
+		local row = UiFit.lobbyRow(gui)
+		lobbyInRow = row ~= nil
+		lobbyButton.Position = row and row.tutorial.position or UDim2.new(0.5, -110, 0.5, 116)
+		lobbyButton.Size = row and row.tutorial.size or UDim2.fromOffset(220, 46)
+	end)
+end
 
 ------------------------------------------------------------------
 -- Состояние
@@ -865,8 +877,8 @@ RunService.RenderStepped:Connect(function()
 	if free then
 		local fresh = not tutorialDone()
 		lobbyButton.Text = fresh and "Учебный матч" or "Повторить обучение"
-		lobbyButton.TextSize = fresh and 18 or 15
-		lobbyNote.Visible = fresh
+		lobbyButton.TextSize = (fresh and 18 or 15) - (lobbyInRow and 2 or 0)
+		lobbyNote.Visible = fresh and not lobbyInRow
 		lobbyStroke.Thickness = fresh and (2 + 2 * math.abs(math.sin(now * 3))) or 0
 	end
 

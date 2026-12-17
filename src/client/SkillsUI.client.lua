@@ -731,31 +731,39 @@ buff.Activated:Connect(function()
 end)
 player:GetAttributeChangedSignal("Gunner"):Connect(refreshBuff)
 
--- Иконки Q и W (квадрат 64) или обычные ячейки 96 с подписью
+-- Иконки Q и W столбиком (Q над W) или обычные ячейки 96 с подписью в ряд
 local function slotShape(icon)
-	local side = icon and UiFit.SKILL_ICON or SLOT_W
+	local side = icon and UiFit.skillColumn(gui).side or SLOT_W
 	local gap = icon and UiFit.SKILL_GAP or SLOT_GAP
 	for i, slot in ipairs(SLOTS) do
 		local ui = slotUi[slot]
 		ui.button.Size = UDim2.fromOffset(side, side)
-		ui.button.Position = UDim2.fromOffset((i - 1) * (side + gap), 0)
+		ui.button.Position = icon and UDim2.fromOffset(0, (i - 1) * (side + gap)) or UDim2.fromOffset((i - 1) * (side + gap), 0)
 		ui.button.Visible = not (icon and slot == "E")
 		ui.sub.Visible = not icon
 		ui.name.TextScaled = icon
 		ui.name.Size = icon and UDim2.new(1, -6, 1, -18) or UDim2.new(1, -8, 0, 54)
 		ui.name.Position = icon and UDim2.fromOffset(3, 15) or UDim2.fromOffset(4, 20)
 	end
-	bar.Size = icon and UDim2.fromOffset(2 * side + gap, side) or UDim2.fromOffset(BAR_W, 96)
+	bar.Size = icon and UDim2.fromOffset(side, 2 * side + gap) or UDim2.fromOffset(BAR_W, 96)
 end
 
 UiFit.onResize(gui, function()
 	local touch = isTouch()
-	-- кнопка класса (между матчами): на сенсорном экране внизу по центру, 260×44 под палец,
-	-- чтобы не налезать на кнопки боя в лобби
-	classButton.AnchorPoint = touch and Vector2.new(0.5, 1) or Vector2.zero
-	classButton.Position = touch and UDim2.new(0.5, 0, 1, -8) or at(-160)
-	classButton.Size = touch and UDim2.fromOffset(260, 44) or UDim2.fromOffset(BAR_W, 26)
+	-- кнопка класса (между матчами): на телефоне в нижнем ряду лобби (UiFit.lobbyRow), на планшете внизу
+	-- по центру 260×44 под палец, на компьютере над панелью умений
+	local row = touch and UiFit.lobbyRow(gui)
+	classButton.AnchorPoint = Vector2.zero
+	if row then
+		classButton.Position, classButton.Size = row.class.position, row.class.size
+	elseif touch then
+		classButton.AnchorPoint = Vector2.new(0.5, 1)
+		classButton.Position, classButton.Size = UDim2.new(0.5, 0, 1, -8), UDim2.fromOffset(260, 44)
+	else
+		classButton.Position, classButton.Size = at(-160), UDim2.fromOffset(BAR_W, 26)
+	end
 	iconMode = touch
+	manaText.Visible = not touch -- на телефоне полоса узкая, без надписи
 	slotShape(touch)
 	UiFit.scaleTo(bar, 1)
 	UiFit.scaleTo(levelFrame, 1)
@@ -768,23 +776,23 @@ UiFit.onResize(gui, function()
 		refreshSlots()
 		return
 	end
-	-- Сенсорный экран: Q и W в ряд слева от «Удара», по его середине по высоте — тот же большой палец
-	local attack = UiFit.TOUCH_BUTTONS.HeroAttack
-	bar.AnchorPoint = Vector2.new(1, 0.5)
-	bar.Position = UDim2.new(1, attack.x - UiFit.SKILL_GAP, 1, attack.y + attack.size / 2)
+	-- Сенсорный экран: Q над W столбиком слева от «Удара», W напротив него — тот же большой палец,
+	-- а герой посередине экрана остаётся открытым
+	local col = UiFit.skillColumn(gui)
+	bar.AnchorPoint = Vector2.new(1, 1)
+	bar.Position = UDim2.new(1, col.right, 1, col.bottom)
 	-- значок пассивного — справа от мини-карты (телефон: карта 168×88 в точке 8,128; планшет: 240×126 в 8,120)
 	local compact = UiFit.compact(gui)
-	buff.Position = compact and UDim2.fromOffset(180, 128) or UDim2.fromOffset(252, 120)
+	-- (на планшете — по нижнему краю карты: сверху справа от неё полоса силы армий)
+	buff.Position = compact and UDim2.fromOffset(180, 128) or UDim2.fromOffset(252, 120 + 126 - BUFF)
 	-- полоска опыта: на телефоне места нет (уровень героя виден на панели армии), на планшете — над «Зельем»
 	levelFrame.Visible = not compact
 	levelFrame.AnchorPoint = Vector2.new(1, 1)
-	levelFrame.Position = UDim2.new(1, -12, 1, UiFit.TOUCH_BUTTONS.HeroPotion.y - 10)
-	-- мана на сенсорном экране: тонкая полоса прямо под иконками Q и W (at(-146) уводит её за верх экрана,
-	-- а над «Зельем» на низком телефоне её закрывает плашка хода)
-	local rowW = 2 * UiFit.SKILL_ICON + UiFit.SKILL_GAP
+	levelFrame.Position = UDim2.new(1, -12, 1, UiFit.touchLayout(gui).HeroPotion.y - 10)
+	-- мана на сенсорном экране: тонкая полоса прямо под столбиком умений
 	manaFrame.AnchorPoint = Vector2.new(1, 0)
-	manaFrame.Size = UDim2.fromOffset(rowW, 12)
-	manaFrame.Position = UDim2.new(1, attack.x - UiFit.SKILL_GAP, 1, attack.y + attack.size / 2 + UiFit.SKILL_ICON / 2 + 4)
+	manaFrame.Size = UDim2.fromOffset(col.side, 10)
+	manaFrame.Position = UDim2.new(1, col.right, 1, col.bottom + 4)
 	refreshSlots()
 end)
 

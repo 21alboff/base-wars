@@ -416,6 +416,7 @@ leaveButton = button(gui, "Выйти из матча", UDim2.fromOffset(190, 30
 	end
 end)
 leaveButton.TextSize = 13
+leaveButton.Name = "Leave"
 leaveButton.Visible = false
 
 ------------------------------------------------------------------
@@ -450,7 +451,35 @@ headerTap.Activated:Connect(function()
 	layoutHeader()
 end)
 
+-- «Выйти из матча»: на компьютере над мини-картой и графиком (правый нижний угол, BattleMap), на планшете
+-- справа сверху, на телефоне — внутри раскрытой плашки хода (касание по плашке), чтобы не задеть случайно:
+-- внизу справа на телефоне прыжок и кнопки боя
+local function placeLeave()
+	if compact then
+		leaveButton.Parent = header
+		leaveButton.AnchorPoint = Vector2.new(1, 1)
+		leaveButton.Position = UDim2.new(1, -8, 1, -6)
+		leaveButton.Size = UDim2.fromOffset(190, 34)
+		leaveButton.ZIndex = 6 -- над касанием плашки
+		leaveButton.Visible = inMatch and headerOpen
+		return
+	end
+	leaveButton.Parent = gui
+	leaveButton.ZIndex = 1
+	leaveButton.Size = UDim2.fromOffset(190, 30)
+	leaveButton.Visible = inMatch
+	if UiFit.isTouch() then
+		leaveButton.AnchorPoint = Vector2.new(1, 0)
+		leaveButton.Position = UDim2.new(1, -10, 0, 116)
+	else
+		-- BattleMap на компьютере: снизу вверх отступ 10, график 80, карта 300 / ASPECT ≈ 157, полоса 28, зазоры по 6
+		leaveButton.AnchorPoint = Vector2.new(1, 1)
+		leaveButton.Position = UDim2.new(1, -10, 1, -293)
+	end
+end
+
 layoutHeader = function()
+	placeLeave()
 	if not compact then
 		header.Visible = true
 		header.AnchorPoint = Vector2.zero
@@ -469,7 +498,8 @@ layoutHeader = function()
 	-- свёрнутая плашка — одна строка хода (справа под ней умения), касание раскрывает башни и сообщение
 	local open = headerOpen
 	header.AnchorPoint = Vector2.zero
-	header.Size = UDim2.fromOffset(math.min(620, a.X - left - 8), open and 104 or 28)
+	-- раскрытая плашка: башни, сообщение и внизу «Выйти из матча»
+	header.Size = UDim2.fromOffset(math.min(620, a.X - left - 8), open and 144 or 28)
 	header.Position = UDim2.fromOffset(left, 4)
 	headerText.Size, headerText.Position = UDim2.new(1, -16, 0, 22), UDim2.new(0, 8, 0, 3)
 	towersText.Size, towersText.Position = UDim2.new(1, -16, 0, 18), UDim2.new(0, 8, 0, 26)
@@ -593,7 +623,7 @@ local function refreshLobby()
 	cancelButton.Visible = queued and not inMatch
 	-- рамка лобби ловит касания: на своей базе и в испытаниях её нет, иначе центр экрана не нажимается
 	lobbyBox.Visible = compact and not inMatch and not away
-	leaveButton.Visible = inMatch
+	placeLeave()
 	local text = ""
 	if not inMatch then
 		if queued then
