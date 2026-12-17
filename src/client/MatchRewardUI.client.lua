@@ -287,7 +287,14 @@ local function render()
 	bar.Position = UDim2.fromOffset(PAD, y)
 	y += 18 + 4
 	local hint
-	if out.note then
+	if out.saving then
+		-- «получено» значит «записано»: пока сервер не подтвердил запись, честно пишем, что сохраняем
+		hint = "Сохраняем награду…"
+		hintText.TextColor3 = MUTED
+	elseif out.saveFailed then
+		hint = "Запись задерживается: повторим сами."
+		hintText.TextColor3 = GOLD
+	elseif out.note then
 		-- полный текст причины игрок видел при входе (ProfileUI), здесь коротко
 		hint = "Сохранение не работает: награды не запишутся."
 		hintText.TextColor3 = GOLD
@@ -382,6 +389,14 @@ RewardEvent.OnClientEvent:Connect(function(out)
 	if type(out) ~= "table" then
 		return
 	end
+	if out.saveResult then
+		if current then
+			current.saving = false
+			current.saveFailed = out.saved ~= true
+			render()
+		end
+		return
+	end
 	if out.claim then
 		waiting = false
 		if not current then
@@ -392,7 +407,7 @@ RewardEvent.OnClientEvent:Connect(function(out)
 		end
 		if out.ok and type(out.text) == "string" then
 			table.insert(claimed, out.text)
-			current.claimText = nil
+			current.claimText = out.saved and nil or "Открыто, но ещё не записано: повторим сами."
 		else
 			current.claimText = type(out.text) == "string" and out.text or nil
 		end

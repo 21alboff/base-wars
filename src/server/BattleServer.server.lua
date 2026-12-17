@@ -1034,7 +1034,7 @@ local function playMatch(m)
 		-- карточка наград: после празднования, когда поле опустело (вышедшим в эти секунды печати уже записаны)
 		for _, r in ipairs(rewards) do
 			if r.out then
-				Profiles.sendReward(r.player, r.out)
+				task.spawn(Profiles.sendReward, r.player, r.out) -- ждёт записи профиля
 			end
 		end
 	end
@@ -1334,6 +1334,7 @@ local function sendGroup(modeId, group, difficulty, groups, fails)
 			table.insert(cfg.parties, ids)
 		end
 	end
+	Profiles.saveBeforeMove(group) -- новый сервер прочитает уже записанный профиль
 	local ok, err = Rooms.sendToMatch(group, cfg)
 	if ok then
 		-- Roblox принял перенос. Если у кого-то он всё же сорвётся (Rooms.onTeleportFailed), игрок
@@ -1584,6 +1585,7 @@ local function sendBack(players)
 		return
 	end
 	task.spawn(function()
+		Profiles.saveBeforeMove(list) -- печати и покупки этого матча записаны до переноса
 		local ok, err = Rooms.backToLobby(list, groups)
 		if not ok then
 			warn("Не удалось вернуть в лобби: " .. tostring(err))

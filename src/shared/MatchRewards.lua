@@ -24,7 +24,7 @@ MatchRewards.SEALS = { win = 100, lose = 80, draw = 90 }
 MatchRewards.FIRST_OF_DAY = 30 -- первый законченный матч дня
 MatchRewards.WEEK_BONUS = { ["3"] = 120, ["6"] = 120 } -- 3-й и 6-й законченный матч недели
 MatchRewards.TUTORIAL = 120 -- первое прохождение обучения
-MatchRewards.SEEN_MAX = 30 -- сколько последних матчей помнить, чтобы не выдать награду дважды
+MatchRewards.SEEN_MAX = 200 -- сколько последних матчей помнить, чтобы не выдать награду дважды (~8 КБ в профиле)
 
 -- Путь наград по порядку. Бесплатные (atMatch) открываются сами на N-м законченном матче.
 -- Платные (price) берутся за печати строго по очереди: следующая — первая не взятая.
@@ -305,11 +305,16 @@ function MatchRewards.grantMatch(data, result, mode, now, matchKey, race, tutori
 		out.summary = MatchRewards.summary(data)
 		return out
 	end
+	-- в строку итога идёт то, что реально прибавилось (у потолка печатей это меньше начисленного)
 	local function add(text, amount)
 		if amount and amount > 0 then
-			Schema.addCurrency(data, "seals", amount)
-			out.seals += amount
-			table.insert(out.lines, { text = text, amount = amount })
+			local before = data.currencies.seals or 0
+			local after = Schema.addCurrency(data, "seals", amount) or before
+			local got = after - before
+			if got > 0 then
+				out.seals += got
+				table.insert(out.lines, { text = text, amount = got })
+			end
 		end
 	end
 	local words = { win = "За победу", lose = "За матч", draw = "За ничью" }

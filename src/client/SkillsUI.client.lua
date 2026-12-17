@@ -864,6 +864,7 @@ UiFit.onResize(gui, function()
 	-- по центру 260×44 под палец, на компьютере над панелью умений
 	local row = touch and UiFit.lobbyRow(gui)
 	classButton.AnchorPoint = Vector2.zero
+	classButton.TextWrapped = row ~= nil -- в ряду телефона место уже: «Класс: …» в две строки
 	if row then
 		classButton.Position, classButton.Size = row.class.position, row.class.size
 	elseif touch then

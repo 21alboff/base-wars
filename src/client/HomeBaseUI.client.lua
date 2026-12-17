@@ -111,7 +111,7 @@ local lobbyButton = button(bar, "В лобби", UDim2.fromOffset(126, 34), UDim
 	send("leave")
 end)
 -- «Коллекция» (награды между матчами, окно CollectionUI): на базе — третьей кнопкой плашки,
--- в лобби на компьютере — рядом с «Моя база» (на телефоне нижний ряд лобби занят, там окно открывает карточка итога матча)
+-- в лобби — всегда рядом с «Моя база» (на телефоне в нижнем ряду, UiFit.lobbyRow)
 local function openCollection()
 	local collection = player.PlayerGui:FindFirstChild("Collection")
 	local openEvent = collection and collection:FindFirstChild("Open")
@@ -133,12 +133,14 @@ end)
 barStats.Name = "StatsButton"
 local lobbyCollection = button(gui, "Коллекция", UDim2.fromOffset(150, 44), UDim2.new(0, 190, 1, -60), Color3.fromRGB(63, 111, 196), openCollection)
 lobbyCollection.Name = "LobbyCollectionButton"
-local lobbyCompact = false
 do
 	local UiFit = require(script.Parent:WaitForChild("UiFit"))
 	UiFit.onResize(gui, function()
-		lobbyCompact = UiFit.lobbyRow(gui) ~= nil
-		lobbyCollection.Visible = enterButton.Visible and not lobbyCompact
+		-- телефон: в нижнем ряду лобби рядом с «Моя база»; компьютер: справа от неё
+		local row = UiFit.lobbyRow(gui)
+		lobbyCollection.Position = row and row.collection.position or UDim2.new(0, 190, 1, -60)
+		lobbyCollection.Size = row and row.collection.size or UDim2.fromOffset(150, 44)
+		lobbyCollection.Visible = enterButton.Visible
 	end)
 end
 
@@ -291,7 +293,7 @@ local function refresh()
 	-- в комнате матча (отдельный сервер одного боя) своей базы нет: на базу ходят из лобби
 	enterButton.Visible = not inside and not inMatch and player:GetAttribute("InTrials") == nil
 		and workspace:GetAttribute("MatchRoom") ~= true
-	lobbyCollection.Visible = enterButton.Visible and not lobbyCompact
+	lobbyCollection.Visible = enterButton.Visible
 	bar.Visible = inside == true
 	if not inside then
 		editor.Visible = false

@@ -2419,16 +2419,16 @@ if SCENARIO == "ui" then
 			lobbyState()
 		end
 
-		-- «Коллекция» в лобби: на компьютере рядом с «Моя база», на телефоне её нет (нижний ряд занят)
+		-- «Коллекция» в лобби видна всегда (отчёт dot 60): на телефоне в нижнем ряду, под палец, ни на что не налезает
 		local lobbyCollection = find("HomeBaseUI", "LobbyCollectionButton")
-		if compact and shown(lobbyCollection) then
-			bad("«Коллекция» в лобби телефона")
-		elseif not compact then
-			inside(lobbyCollection, "«Коллекция» в лобби")
-			local withCollection = table.clone(modeParts)
-			table.insert(withCollection, { lobbyCollection, "«Коллекция» в лобби" })
-			apart(withCollection)
+		if not shown(lobbyCollection) then
+			bad("нет кнопки «Коллекция» в лобби")
 		end
+		inside(lobbyCollection, "«Коллекция» в лобби")
+		finger(lobbyCollection, "«Коллекция» в лобби", 44)
+		local withCollection = table.clone(modeParts)
+		table.insert(withCollection, { lobbyCollection, "«Коллекция» в лобби" })
+		apart(withCollection)
 		-- «Статистика» в лобби: в углу выбора расы, на экране, не налезает на режимы, открывает окно
 		local statsButton = find("BattleUI", "StatsButton")
 		if not shown(statsButton) then

@@ -108,12 +108,21 @@ do
 	check(type(old.rewards.track) == "table" and type(old.rewards.seen) == "table", "старый профиль получает путь наград")
 	check(MatchRewards.grantMatch(old, "win", "bot", MONDAY, "x", nil).seals == 130, "старый профиль получает печати")
 	-- память о матчах ограничена
-	for i = 1, 50 do
+	for i = 1, MatchRewards.SEEN_MAX + 20 do
 		MatchRewards.grantMatch(old, "lose", "bot", MONDAY, "k" .. i, nil)
 	end
 	check(#old.rewards.seen == MatchRewards.SEEN_MAX, "помним только последние матчи")
 	local s = MatchRewards.summary(old)
 	check(s.nextFree == nil and s.next ~= nil, "сводка: бесплатные собраны, следующая за печати")
+end
+
+-- У потолка печатей в итоге то, что реально прибавилось (отчёт dot 60)
+do
+	local d = fresh()
+	d.currencies.seals = Schema.Currencies.seals.max - 1
+	local r = MatchRewards.grantMatch(d, "win", "bot", MONDAY, "cap", "Kingdom")
+	check(r.seals == 1 and #r.lines == 1 and r.lines[1].amount == 1, "у потолка показано +1, а не +130")
+	check(d.currencies.seals == Schema.Currencies.seals.max, "баланс на потолке")
 end
 
 -- Коллекция: что надето
