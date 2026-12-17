@@ -301,31 +301,45 @@ local function findTargets()
 	return list
 end
 
--- Мягкое наведение: удар доворачивает героя к ближайшей цели в конусе 60°
+-- Мягкое наведение: удар доворачивает героя к ближайшей цели в конусе 150° (по 75° в стороны),
+-- а если там никого — к ближайшему врагу вплотную с любой стороны (волки обходят героя; на телефоне джойстиком
+-- целиться трудно, живой тест в Studio). Свои солдаты и свои герои не в счёт.
+local AIM_HALF = math.cos(math.rad(75))
 local function softAim()
 	local params = OverlapParams.new()
 	params.FilterDescendantsInstances = { character }
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	local look = root.CFrame.LookVector
 	local flatLook = Vector3.new(look.X, 0, look.Z).Unit
-	local best, bestDist = nil, H.reach + 3
+	local best, bestDist = nil, H.reach + 4
+	local near, nearDist = nil, H.reach + 1
 	local seen = {}
-	for _, p in ipairs(workspace:GetPartBoundsInRadius(root.Position, H.reach + 3, params)) do
+	local mySide = player:GetAttribute("MatchSide")
+	for _, p in ipairs(workspace:GetPartBoundsInRadius(root.Position, H.reach + 4, params)) do
 		local model = p:FindFirstAncestorOfClass("Model")
 		local hum = model and model:FindFirstChildOfClass("Humanoid")
-		if hum and hum.Health > 0 and not seen[model] then
+		local friend = model and mySide ~= nil and model:GetAttribute("Side") == mySide
+		local other = model and Players:GetPlayerFromCharacter(model)
+		if other and mySide ~= nil and other:GetAttribute("MatchSide") == mySide then
+			friend = true
+		end
+		if hum and hum.Health > 0 and not seen[model] and not friend then
 			seen[model] = true
 			local troot = model:FindFirstChild("HumanoidRootPart") or model.PrimaryPart
 			if troot then
 				local offset = troot.Position - root.Position
 				offset = Vector3.new(offset.X, 0, offset.Z)
 				local d = offset.Magnitude
-				if d > 0.5 and d < bestDist and flatLook:Dot(offset.Unit) > math.cos(math.rad(30)) then
+				if d > 0.5 and d < bestDist and flatLook:Dot(offset.Unit) > AIM_HALF then
 					best, bestDist = offset, d
+				end
+				if d > 0.5 and d < nearDist then
+					near, nearDist = offset, d
 				end
 			end
 		end
 	end
+	best = best or near
 	if best then
 		root.CFrame = CFrame.lookAt(root.Position, root.Position + best)
 	end
