@@ -31,9 +31,30 @@ local function fromProfile(data)
 	return type(data) == "table" and type(data.tutorial) == "table" and data.tutorial.done == true
 end
 
+-- Отметка, которую игрок прислал до загрузки профиля: [Player] = true / false.
+-- Профиль, пришедший позже, её не затирает, а получает.
+local pending = {}
+
+local function writeProfile(player, done)
+	return Profiles.update(player, function(data)
+		if type(data.tutorial) ~= "table" then
+			data.tutorial = { done = false, step = 0 }
+		end
+		data.tutorial.done = done
+		return true
+	end) == true
+end
+
 if Profiles then
 	Profiles.onLoaded(function(player, data)
-		player:SetAttribute("TutorialDone", fromProfile(data))
+		local wanted = pending[player]
+		if wanted ~= nil then
+			pending[player] = nil
+			writeProfile(player, wanted)
+			player:SetAttribute("TutorialDone", wanted)
+		else
+			player:SetAttribute("TutorialDone", fromProfile(data))
+		end
 	end)
 end
 
@@ -65,16 +86,12 @@ TutorialEvent.OnServerEvent:Connect(function(player, action)
 	end
 	local done = action == "done"
 	player:SetAttribute("TutorialDone", done)
-	if Profiles then
-		Profiles.update(player, function(data)
-			if type(data.tutorial) ~= "table" then
-				data.tutorial = { done = false, step = 0 }
-			end
-			data.tutorial.done = done
-		end)
+	if Profiles and not writeProfile(player, done) then
+		pending[player] = done -- профиль ещё грузится: запишем, когда придёт
 	end
 end)
 
 Players.PlayerRemoving:Connect(function(player)
 	lastAt[player] = nil
+	pending[player] = nil
 end)
