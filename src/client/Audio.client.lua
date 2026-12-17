@@ -576,7 +576,11 @@ task.spawn(function()
 		if type(data) ~= "table" then
 			return
 		end
-		if type(data.gold) == "number" and data.gold > 0 then
+		if data.shop == "ok" then
+			play("ShopBuy", nil, { steady = true, life = 3 }) -- сервер принял покупку в лавке гоблина
+		elseif data.shop == "no" then
+			play("ShopDenied", nil, { steady = true, life = 3 })
+		elseif type(data.gold) == "number" and data.gold > 0 then
 			play("GoldPickup", nil, { steady = true, life = 3 })
 		elseif type(data.note) == "string" and string.find(data.note, "маны", 1, true) then
 			play("ManaEmpty", nil, { steady = true, life = 3 })

@@ -9,7 +9,7 @@ local ProximityPromptService = game:GetService("ProximityPromptService")
 local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
-local SoundBank = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("SoundBank")) -- звук покупки
+local SoundBank = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("SoundBank")) -- звуки лавки: открытие, закрытие (покупку озвучивает Audio по ответу сервера)
 local ShopEvent = ReplicatedStorage:WaitForChild("HeroRemotes"):WaitForChild("Shop")
 local GC = Config.Goblin
 
@@ -167,7 +167,6 @@ for i, item in ipairs(GC.items) do
 					return -- палец серии «Удара» проехал по лавке — не покупка
 				end
 				ShopEvent:FireServer(item.id, lane)
-				SoundBank.ui("Buy")
 			end)
 		end
 	else
@@ -176,7 +175,6 @@ for i, item in ipairs(GC.items) do
 				return -- палец серии «Удара» проехал по лавке — не покупка
 			end
 			ShopEvent:FireServer(item.id)
-			SoundBank.ui("Buy")
 		end)
 	end
 	rows[i] = { button = b, name = name, price = price, item = item }
@@ -232,6 +230,9 @@ end
 
 local openSide = nil
 local function close()
+	if panel.Visible then
+		SoundBank.ui("ShopClose")
+	end
 	panel.Visible = false
 	openSide = nil
 end
@@ -267,6 +268,7 @@ ProximityPromptService.PromptTriggered:Connect(function(prompt, who)
 	title.Text = "Лавка гоблина"
 	refresh()
 	panel.Visible = true
+	SoundBank.ui("ShopOpen")
 end)
 
 -- Отошёл от прилавка или матч кончился: лавка закрывается сама

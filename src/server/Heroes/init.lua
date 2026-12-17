@@ -630,7 +630,7 @@ ShopEvent.OnServerEvent:Connect(function(player, id, lane)
 	local character = player.Character
 	local root = character and rootOf(character)
 	if root then
-		HitEvent:FireClient(player, { position = root.Position + Vector3.new(0, 3, 0), note = why or "куплено" })
+		HitEvent:FireClient(player, { position = root.Position + Vector3.new(0, 3, 0), note = why or "куплено", shop = why and "no" or "ok" }) -- shop: звук кассы или отказа (клиент Audio)
 	end
 end)
 
