@@ -98,10 +98,11 @@ function HeroCombat.new(Config)
 		return dist > (wasSprinting and stop or start)
 	end
 
-	-- Автоатака на телефоне: двойной тап по экрану (не по джойстику и не по кнопке), второе касание зажато.
-	-- Пока палец держит экран и двигается, камера поворачивается (это делает Roblox), а герой сам бьёт.
-	-- tap — прошлое касание: { endedAt, x, y, duration, moved }; t, x, y — начало нового касания.
-	-- Одиночный тап и быстрые тапы без удержания ничего не включают: удар идёт, только пока палец прижат.
+	-- Автоатака на телефоне (так придумал ilias): кнопка «Удар» справа работает вместо правого джойстика.
+	-- Двойной тап по «Удару», второе касание зажато — герой сам бьёт серию обычных ударов, а палец,
+	-- отведённый от места нажатия, поворачивает камеру, как джойстик. Отпустил — перестал.
+	-- Одиночный тап по «Удару» — обычный удар, удержание без двойного тапа — сильный удар.
+	-- tap — прошлое касание «Удара»: { endedAt, x, y, duration, moved }; t, x, y — начало нового касания.
 	-- Пороги по замерам dot (отчёт 45): тап до 0,2 с и до 16 px, второй тап через 0,28 с не дальше 50 px,
 	-- первый удар — после 0,12 с удержания (иначе быстрый двойной тап по камере успевал ударить).
 	local TAP_TIME, TAP_MOVE, GAP, NEAR = 0.2, 16, 0.28, 50
@@ -115,6 +116,22 @@ function HeroCombat.new(Config)
 		end
 		local dx, dy = x - tap.x, y - tap.y
 		return t - tap.endedAt <= GAP and dx * dx + dy * dy <= NEAR * NEAR
+	end
+
+	-- Поворот камеры пальцем, отведённым от места нажатия на «Удар»: как джойстик — чем дальше, тем быстрее.
+	-- offset — смещение пальца в пикселях (X вправо, Y вниз). Возвращает скорость поворота вправо и вверх
+	-- в градусах в секунду. Рядом с местом нажатия (мёртвая зона) камера стоит.
+	local STICK_DEAD, STICK_FULL, YAW_SPEED, PITCH_SPEED = 14, 90, 200, 80
+	C.AttackStick = { dead = STICK_DEAD, full = STICK_FULL, yaw = YAW_SPEED, pitch = PITCH_SPEED }
+	function C.attackStick(offset)
+		local function axis(v)
+			local a = math.abs(v)
+			if a <= STICK_DEAD then
+				return 0
+			end
+			return math.sign(v) * math.min(1, (a - STICK_DEAD) / (STICK_FULL - STICK_DEAD))
+		end
+		return axis(offset.X) * YAW_SPEED, -axis(offset.Y) * PITCH_SPEED
 	end
 
 	-- Радиус джойстика Roblox на экране такого размера (примерно, в пикселях)
