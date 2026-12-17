@@ -105,11 +105,11 @@ make("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.Layo
 local topRow = make("Frame", {
 	LayoutOrder = 1,
 	BackgroundTransparency = 1,
-	Size = UDim2.new(1, 0, 0, 26),
+	Size = UDim2.new(1, 0, 0, 36),
 }, card)
 local counterText = make("TextLabel", {
 	BackgroundTransparency = 1,
-	Size = UDim2.new(1, -100, 1, 0),
+	Size = UDim2.new(1, -116, 1, 0),
 	Font = Enum.Font.Gotham,
 	TextSize = 12,
 	TextColor3 = Color3.fromRGB(200, 195, 170),
@@ -117,12 +117,12 @@ local counterText = make("TextLabel", {
 	Text = "",
 }, topRow)
 local skipButton = make("TextButton", {
-	Size = UDim2.fromOffset(96, 26),
+	Size = UDim2.fromOffset(110, 36), -- не меньше 36 пикселей: попасть пальцем
 	AnchorPoint = Vector2.new(1, 0),
 	Position = UDim2.fromScale(1, 0),
 	BackgroundColor3 = Color3.fromRGB(60, 58, 70),
 	Font = Enum.Font.Gotham,
-	TextSize = 13,
+	TextSize = 14,
 	TextColor3 = Color3.fromRGB(220, 220, 230),
 	Text = "Пропустить",
 }, topRow)
@@ -303,6 +303,8 @@ local done, dropped = {}, {}
 local current = nil -- id шага на экране
 local shownAt = 0
 local finishUntil = 0
+local choiceDeadline = nil -- когда открытый выбор бойца закроется сам
+local choiceLevel = nil -- уровень армии в открытом выборе
 local depositSeenAt = -math.huge -- когда карман опустел у сундука
 local lastTreasury, lastArmyLevel = nil, nil -- казна и уровень армии из прошлого состояния матча
 local campHintsShown = {} -- [вид лагеря] = true: подсказка уже была в этой сессии
@@ -344,18 +346,26 @@ end
 -- Цели: что обвести на экране и куда указать в мире
 ------------------------------------------------------------------
 -- Линия, где своя башня просела сильнее всего: туда ведёт стрелка к пушке
+-- Пушка работает, пока цела её внешняя башня. Прочность линии — сумма четырёх башен равной силы,
+-- поэтому больше половины значит, что хотя бы одна внешняя башня стоит (T.cannonLaneAlive).
 local function weakestLane()
 	if not state or not state.myTowers then
 		return nil
 	end
-	local lane, worst = 2, 2
+	local lane, worst = nil, 2
 	for l = 1, 3 do
 		local t = state.myTowers[l]
-		if t and t > 0 and t < worst then
+		if T.cannonLaneAlive(t) and t < worst then
 			lane, worst = l, t
 		end
 	end
 	return lane
+end
+
+-- Пушка этой башни, если её модель уже подгружена: пала башня — пушки нет
+local function cannonModel(lane, slot)
+	local arena = workspace:FindFirstChild("Arena")
+	return arena and arena:FindFirstChild(string.format("Cannon%d_%d_%d", mySide(), lane, slot), true)
 end
 
 -- Невидимая точка, к которой крепится стрелка «Сюда», когда цель посчитана по карте
@@ -374,10 +384,18 @@ local function placedAnchor(name)
 	local slot = nil
 	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 	local lane = weakestLane()
-	if name == "cannon" and lane and root then
-		local _, z1 = T.place(Config, mySide(), name, lane, Sim.laneZ, 1)
-		local _, z2 = T.place(Config, mySide(), name, lane, Sim.laneZ, 2)
-		slot = math.abs(root.Position.Z - z2) < math.abs(root.Position.Z - z1) and 2 or 1
+	if name == "cannon" then
+		if not lane then
+			return nil -- рабочих пушек на просевших линиях нет: стрелку не показываем, текст говорит и про укрепление
+		end
+		local has1, has2 = cannonModel(lane, 1) ~= nil, cannonModel(lane, 2) ~= nil
+		if has1 ~= has2 then
+			slot = has1 and 1 or 2 -- одна из башен уже пала: ведём к живой
+		elseif root then
+			local _, z1 = T.place(Config, mySide(), name, lane, Sim.laneZ, 1)
+			local _, z2 = T.place(Config, mySide(), name, lane, Sim.laneZ, 2)
+			slot = math.abs(root.Position.Z - z2) < math.abs(root.Position.Z - z1) and 2 or 1
+		end
 	end
 	local x, z = T.place(Config, mySide(), name, lane, Sim.laneZ, slot)
 	if not x then
@@ -472,6 +490,8 @@ refreshCard = function()
 		return
 	end
 	bodyText.TextSize = touch and 15 or 16
+	-- На телефоне карточка уже и ниже: экран узкий, слева внизу джойстик и панель армии
+	card.Size = UDim2.fromOffset(touch and 270 or 300, 0)
 	titleText.Text = s.title
 	bodyText.Text = T.text(id, touch, stepVars(), skillPicked(id))
 	buttonRow.Visible = s.button ~= nil
@@ -529,6 +549,7 @@ local function startCoach()
 	done, dropped = {}, {}
 	finishedShown, skipped = false, false
 	lastTreasury, lastArmyLevel = nil, nil
+	choiceDeadline, choiceLevel = nil, nil
 	campHintsShown = {}
 	current = nil
 end
@@ -605,7 +626,8 @@ StateEvent.OnClientEvent:Connect(function(s)
 	local nowIn = s.phase ~= "ended"
 	if nowIn and not wasIn then
 		-- начался матч: обучение, если игрок просил или ещё не проходил
-		if (requested and s.vsBot) or player:GetAttribute("TutorialDone") == false then
+		-- Урок только против бота: в первом бою с живым игроком новичку остаются подсказки над лагерями
+		if s.vsBot and (requested or player:GetAttribute("TutorialDone") == false) then
 			startCoach()
 		end
 		requested = false
@@ -613,10 +635,25 @@ StateEvent.OnClientEvent:Connect(function(s)
 		stop()
 	end
 	if active then
-		-- Выбор засчитан, только если игрок сам нажал карточку: при автоназначении через 15 с
-		-- подсказка всплывёт на следующем уровне армии
-		if s.army and s.army.choice and s.army.choice.myVote then
-			markDone("choice")
+		-- Выбор засчитан, только если игрок сам нажал карточку. В 1×1 сервер закрывает окно сразу после
+		-- нажатия и шлёт состояние уже без голоса, поэтому смотрим, когда окно закрылось: раньше срока —
+		-- выбрал игрок, в срок — бойца назначили сами, и подсказка всплывёт на следующем уровне армии.
+		-- Казны может хватить на два уровня подряд: тогда вместо закрытия сразу приходит выбор следующего уровня.
+		local choice = s.army and s.army.choice
+		local closedEarly = choiceDeadline ~= nil and os.clock() < choiceDeadline - 1
+		if choice then
+			if choice.myVote or (closedEarly and choice.level ~= choiceLevel) then
+				markDone("choice")
+			end
+			if choice.level ~= choiceLevel or not choiceDeadline then
+				choiceLevel = choice.level
+				choiceDeadline = os.clock() + (choice.timeLeft or Config.Army.choiceTime)
+			end
+		elseif choiceDeadline then
+			if closedEarly then
+				markDone("choice")
+			end
+			choiceDeadline, choiceLevel = nil, nil
 		end
 		-- Сдача золота засчитана, когда казна на сервере выросла сразу после того, как карман опустел у сундука
 		local treasury = s.army and s.army.treasury
