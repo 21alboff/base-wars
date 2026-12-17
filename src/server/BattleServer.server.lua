@@ -346,6 +346,7 @@ local function onShot(a, b)
 	end
 	local heavy = a.kind == "building" or a.class == "Siege"
 	fx({ k = "shot", from = p1, to = p2, heavy = heavy, unit = a.kind ~= "building" and a.model or nil,
+		src = a.kind == "building" and "tower" or nil, -- src: башенный выстрел озвучивает Audio (TowerShot)
 		target = b.kind ~= "building" and b.model or nil })
 end
 
@@ -358,7 +359,7 @@ end
 
 local function onLastStand(citadel)
 	if citadel.part then
-		fx({ k = "stand", pos = citadel.part.Position - Vector3.new(0, citadel.size[2] / 2, 0), radius = Config.LastStandRadius })
+		fx({ k = "stand", pos = citadel.part.Position - Vector3.new(0, citadel.size[2] / 2, 0), radius = Config.LastStandRadius, src = "citadel" })
 	end
 end
 

@@ -1756,7 +1756,7 @@ RunService.Heartbeat:Connect(function(dt)
 					if d.shards > 0 then
 						p:SetAttribute("Shards", (p:GetAttribute("Shards") or 0) + d.shards)
 					end
-					HitEvent:FireClient(p, { position = d.part.Position + Vector3.new(0, 2, 0), gold = d.amount, shards = d.shards })
+					HitEvent:FireClient(p, { position = d.part.Position + Vector3.new(0, 2, 0), gold = d.amount, shards = d.shards, pickup = true }) -- pickup: звук подбора (клиент Audio)
 					taken = true
 					break
 				end

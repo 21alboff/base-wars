@@ -84,7 +84,6 @@ for name, entry in pairs(Bank.Sfx) do
 end
 
 local lastPlayed = {}
-local shortUntil = {} -- когда кончится каждый из звучащих коротких звуков
 
 -- Звук в точке мира (pos) или «в ушах» (pos = nil)
 local function play(name, pos, opts)
@@ -100,19 +99,10 @@ local function play(name, pos, opts)
 	if lastPlayed[key] and now - lastPlayed[key] < gap then
 		return nil
 	end
-	-- телефон: не больше Bank.MaxShort коротких звуков сразу, важные (opts.important) звучат всегда
-	local playing = 0
-	for i = #shortUntil, 1, -1 do
-		if shortUntil[i] <= now then
-			table.remove(shortUntil, i)
-		else
-			playing += 1
-		end
-	end
-	if playing >= (Bank.MaxShort or 8) and not opts.important then
+	-- телефон: общий микшер (Shared.SoundBank.claim), важным сигналам оставлен резерв
+	if not Bank.claim(math.min(opts.life or 8, 2), opts.important) then
 		return nil
 	end
-	table.insert(shortUntil, now + math.min(opts.life or 8, 2))
 	lastPlayed[key] = now
 	local s = Instance.new("Sound")
 	s.SoundId = id
@@ -211,14 +201,21 @@ local function setMusic(name)
 end
 
 -- Залп Цитадели важнее музыки: на несколько секунд музыка тише
-local function duck()
-	duckUntil = os.clock() + (Bank.DuckTime or 3)
+-- level и time: насколько и как долго (по умолчанию как для залпа Цитадели)
+local function duck(level, time)
+	time = time or Bank.DuckTime or 3
+	level = level or Bank.DuckVolley or 0.3
+	local untilT = os.clock() + time
+	if untilT <= duckUntil and level >= musicGroup.Volume then
+		return -- уже приглушено сильнее и дольше
+	end
+	duckUntil = math.max(duckUntil, untilT)
 	if duckTween then
 		duckTween:Cancel()
 	end
-	duckTween = TweenService:Create(musicGroup, TweenInfo.new(0.25), { Volume = Bank.DuckVolley or 0.3 })
+	duckTween = TweenService:Create(musicGroup, TweenInfo.new(0.25), { Volume = math.min(level, musicGroup.Volume) })
 	duckTween:Play()
-	task.delay(Bank.DuckTime or 3, function()
+	task.delay(time, function()
 		if os.clock() >= duckUntil - 0.05 then
 			duckTween = TweenService:Create(musicGroup, TweenInfo.new(1.2), { Volume = 1 })
 			duckTween:Play()
@@ -288,6 +285,9 @@ StateEvent.OnClientEvent:Connect(function(s)
 	if s.result and s.matchId and resultMatch ~= s.matchId then
 		resultMatch = s.matchId
 		endedAt = os.clock()
+		task.delay(6.2, function() -- после паузы на итог музыка возвращается, даже если сервер больше ничего не шлёт
+			setMusic(pickMusic())
+		end)
 		if s.result == "win" then
 			play("Victory", nil, { steady = true, life = 12, important = true })
 		elseif s.result == "lose" then
@@ -331,7 +331,8 @@ FxEvent.OnClientEvent:Connect(function(list)
 	-- точки, куда в этой пачке бьёт пушка: её выстрел не озвучиваем как башенный
 	local cannonTo = {}
 	for _, e in ipairs(list) do
-		if type(e) == "table" and e.k == "stand" and typeof(e.pos) == "Vector3" and isCannon(e, list) then
+		if type(e) == "table" and e.k == "stand" and typeof(e.pos) == "Vector3"
+			and (e.src == "cannon" or (e.src == nil and isCannon(e, list))) then
 			table.insert(cannonTo, e.pos)
 			e.cannon = true
 		end
@@ -347,7 +348,7 @@ FxEvent.OnClientEvent:Connect(function(list)
 	for _, e in ipairs(list) do
 		if type(e) == "table" then
 			if e.k == "shot" and e.unit == nil and typeof(e.from) == "Vector3" then
-				if not (typeof(e.to) == "Vector3" and toCannon(e.to)) then
+				if e.src == "tower" or (e.src == nil and not (typeof(e.to) == "Vector3" and toCannon(e.to))) then
 					-- выстрел башни: не больше одного акцента в секунду на одном месте и трёх в секунду всего
 					local key = "Tower" .. cellKey(e.from)
 					local now = os.clock()
@@ -366,8 +367,9 @@ FxEvent.OnClientEvent:Connect(function(list)
 				local key = "Horn" .. tostring(state and state.matchId) .. ":" .. tostring(e.side)
 				if not lastPlayed[key] then
 					lastPlayed[key] = os.clock()
-					duck()
-					play("Horn", nil, { steady = true, life = 5, important = true })
+					duck(Bank.HornDuck, Bank.HornDuckTime)
+					-- у каждой стороны свой ключ: два Рога подряд звучат оба
+					play("Horn", nil, { steady = true, life = 5, important = true, key = "HornSide" .. tostring(e.side) })
 				end
 			elseif e.k == "stand" and typeof(e.pos) == "Vector3" and not e.cannon then
 				duck()
@@ -401,6 +403,7 @@ local function stopLoop(em)
 	if em.loop then
 		local s = em.loop
 		em.loop, em.loopName = nil, nil
+		Bank.loops = math.max(0, Bank.loops - 1)
 		fadeTo(s, 0, 0.4)
 		Debris:AddItem(s, 0.5)
 	end
@@ -524,8 +527,9 @@ RunService.Heartbeat:Connect(function(dt)
 					s:Play()
 					fadeTo(s, entry.volume, 0.4)
 					em.loop, em.loopName = s, name
+					Bank.loops += 1
 				end
-			elseif not em.nextStep or now >= em.nextStep then
+			elseif (not em.nextStep or now >= em.nextStep) and Bank.claim(0.4) then
 				em.nextStep = now + (entry.every or 0.5) * rng:NextNumber(0.9, 1.1)
 				local s = Instance.new("Sound")
 				s.SoundId = id
@@ -581,7 +585,8 @@ task.spawn(function()
 		elseif data.shop == "no" then
 			play("ShopDenied", nil, { steady = true, life = 3 })
 		elseif type(data.gold) == "number" and data.gold > 0 then
-			play("GoldPickup", nil, { steady = true, life = 3 })
+			-- pickup: подобрал с земли; иначе это награда за кэмп — свой звон
+			play(data.pickup and "GoldPickup" or "CampReward", nil, { steady = true, life = 3 })
 		elseif type(data.note) == "string" and string.find(data.note, "маны", 1, true) then
 			play("ManaEmpty", nil, { steady = true, life = 3 })
 		end
@@ -761,6 +766,42 @@ playerGui.DescendantAdded:Connect(function(d)
 	if d:IsA("GuiButton") then
 		task.defer(hookButton, d) -- имя окна и родитель доезжают на следующем шаге
 	end
+end)
+
+-- Замах зверя: сервер обводит существо красным контуром (Highlight «Windup»). Рык слышно до 55 стадов,
+-- не чаще двух в секунду; волки тише
+task.spawn(function()
+	local creeps = workspace:WaitForChild("Creeps", 60)
+	if not creeps then
+		return
+	end
+	local windups = {}
+	creeps.DescendantAdded:Connect(function(d)
+		if d.Name ~= "Windup" or not d:IsA("Highlight") then
+			return
+		end
+		local model = d.Parent
+		local pivot = model and model:IsA("Model") and model:GetPivot().Position
+		local cam = workspace.CurrentCamera
+		if not pivot or not cam or (cam.CFrame.Position - pivot).Magnitude > 70 then
+			return
+		end
+		local now = os.clock()
+		for i = #windups, 1, -1 do
+			if now - windups[i] > 1 then
+				table.remove(windups, i)
+			end
+		end
+		if #windups >= 2 then
+			return
+		end
+		table.insert(windups, now)
+		local wolf = string.find(string.lower(model.Name), "wolf", 1, true) ~= nil
+		play("BeastWindup", pivot, {
+			key = model, near = 10, far = 55, life = 3, important = true,
+			volume = wolf and 0.7 or 1, pitch = wolf and 1.25 or 0.9,
+		})
+	end)
 end)
 
 -- Музыка лобби с первого кадра

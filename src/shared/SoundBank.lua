@@ -37,6 +37,8 @@ SoundBank.Sfx = {
 	TreasuryFull = { id = 9126073318, volume = 0.26, gap = 1.5 }, -- в казне хватает на следующий уровень армии
 	DepositAway = { id = 9125933631, volume = 0.14, gap = 1.5 }, -- нажал «В казну» не у своего сундука
 	GoldPickup = { id = 9119834424, volume = 0.22, gap = 0.15 }, -- подобрал золото или получил его за кэмп
+	CampReward = { id = 9113849492, volume = 0.24, gap = 0.5 }, -- кэмп зачищен: доля золота в карман
+	BeastWindup = { id = 9120788137, volume = 0.3, gap = 0.5 }, -- зверь замахнулся (красный контур): уходи
 	ArmyUp = { id = 9119816710, volume = 0.25, gap = 1 }, -- армия выросла на уровень
 	Horn = { id = 9113889788, volume = 0.35, gap = 2 }, -- Рог последнего рубежа, слышат обе стороны
 	HeroDeath = { id = 9119903025, volume = 0.22, gap = 1 }, -- свой герой погиб
@@ -57,7 +59,10 @@ SoundBank.Sfx = {
 }
 
 SoundBank.DepositBigAt = 15 -- с такой суммы за 0,45 с сдача звенит горстью монет
-SoundBank.MaxShort = 8 -- сколько коротких звуков может звучать сразу (телефон); лишние пропускаются
+SoundBank.MaxShort = 8 -- сколько коротких звуков может звучать сразу (телефон): общий счёт для Audio, BattleFX и HeroCombat
+SoundBank.Reserve = 2 -- из них столько мест держится только для важных сигналов (Рог, залп, смерть героя, итог)
+SoundBank.HornDuck = 0.75 -- Рог приглушает музыку слегка (около −2,5 дБ) и ненадолго
+SoundBank.HornDuckTime = 0.8
 
 -- Музыка: APM (лицензия только внутри Roblox). Темы рас звучат в лобби у выбранной расы
 -- и в первый ход матча, когда игрок входит в свой замок.
@@ -88,6 +93,30 @@ end
 -- SoundBank.ui("Buy") — звук интерфейса; SoundBank.at("GateClose", позиция) — звук в точке мира;
 -- SoundBank.staffHit(data) — если удар нанёс посох мага, играет его звук и возвращает true.
 function SoundBank.ui(_name) end
+
+-- Общий микшер коротких звуков. Любой скрипт перед звуком зовёт SoundBank.claim(длина, важный?):
+-- true — можно играть (место занято на длину звука, не больше 2 с), false — пропустить.
+-- Обычные звуки занимают до MaxShort − Reserve мест, важные — до MaxShort. Петли шагов держат место,
+-- пока звучат (SoundBank.loops).
+local busy = {}
+SoundBank.loops = 0
+function SoundBank.claim(length, important)
+	local now = os.clock()
+	local n = SoundBank.loops
+	for i = #busy, 1, -1 do
+		if busy[i] <= now then
+			table.remove(busy, i)
+		else
+			n += 1
+		end
+	end
+	local limit = SoundBank.MaxShort - (important and 0 or SoundBank.Reserve)
+	if n >= limit then
+		return false
+	end
+	table.insert(busy, now + math.clamp(length or 1, 0.2, 2))
+	return true
+end
 function SoundBank.at(_name, _pos) end
 function SoundBank.staffHit(_data)
 	return false

@@ -1002,7 +1002,7 @@ local LABEL_COLOR = {
 
 local function playSound(position)
 	local ids = Config.Sounds and Config.Sounds.Enabled and Config.Sounds.Melee
-	if not ids or not ids[1] then
+	if not ids or not ids[1] or not SoundBank.claim(0.8) then -- общий микшер (Shared.SoundBank)
 		return
 	end
 	local holder = Instance.new("Attachment")
