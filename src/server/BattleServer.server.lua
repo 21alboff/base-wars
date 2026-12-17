@@ -630,8 +630,12 @@ local function processArmy(m)
 		if def and def.afterEnemy and m.armies[3 - side].level < 2 and (m.turn or 1) < def.afterEnemy then
 			wait = true
 		end
+		-- maxLead — бот не уходит вперёд больше чем на столько уровней армии: слабо фармящий игрок не проигрывает за 10 минут
+		local function ahead()
+			return def and def.maxLead and st.level >= m.armies[3 - side].level + def.maxLead
+		end
 		for _ = 1, 9 do -- запасы казны могут хватить на несколько уровней подряд
-			if not wait and Army.tryOpenChoice(st, now) then
+			if not wait and not ahead() and Army.tryOpenChoice(st, now) then
 				changed = true
 				if not m.players[side] then
 					Army.vote(st, "bot", BotHero.pick(m, side, st.choice.level) or Army.botPick(st))

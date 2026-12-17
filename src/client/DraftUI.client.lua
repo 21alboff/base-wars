@@ -189,6 +189,11 @@ end
 refreshChoice = function()
 	local c = state and state.army and state.army.choice
 	choicePanel.Visible = c ~= nil and state.phase ~= "ended"
+	if choicePanel.Visible and not gui.Enabled then
+		-- выбор бойца важнее всего: если окно боя выключил другой скрипт (например, остался признак
+		-- «на своей базе» после переноса в матч), включаем его обратно — иначе армия выбирает сама
+		gui.Enabled = true
+	end
 	if not c then
 		return
 	end

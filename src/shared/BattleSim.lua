@@ -477,14 +477,18 @@ function BattleSim.new(Config)
 	local function riverX(z)
 		return 9 * math.sin(z / 34) + 4 * math.sin(z / 13 + 1.3) -- как MapGeo.riverX
 	end
+	local function clampToBridge(u)
+		if u.hp > 0 and u.lane and math.abs(u.x) <= Map.LaneTurnX then
+			local off = Map.LaneOffset[u.lane]
+			if math.abs(u.x - riverX(off)) < Map.RiverHalf + 16 then
+				u.z = math.clamp(u.z, off - BRIDGE_HALF, off + BRIDGE_HALF)
+			end
+		end
+	end
+	Sim.clampToBridge = clampToBridge
 	function keepOnBridges(m)
 		for _, u in ipairs(m.units) do
-			if u.hp > 0 and u.lane and math.abs(u.x) <= Map.LaneTurnX then
-				local off = Map.LaneOffset[u.lane]
-				if math.abs(u.x - riverX(off)) < Map.RiverHalf + 16 then
-					u.z = math.clamp(u.z, off - BRIDGE_HALF, off + BRIDGE_HALF)
-				end
-			end
+			clampToBridge(u)
 		end
 	end
 
@@ -825,6 +829,7 @@ function BattleSim.new(Config)
 			local nx, nz = u.x + dirX / len * dist, u.z + dirZ / len * dist
 			if not Sim.walled(m, u.lane, u.x, u.z, nx, nz) then
 				u.x, u.z = nx, nz
+				Sim.clampToBridge(u) -- толчок не выносит за край моста даже на один шаг
 			end
 		end
 	end
@@ -890,7 +895,8 @@ function BattleSim.new(Config)
 		if (m.turn or 1) < H.fromTurn then
 			return "Рог появится с " .. H.fromTurn .. " хода"
 		end
-		if H.behindTurns and H.behindTurns > 0 then
+		local far = H.farBehind and Sim.buildingHp(m, side) < Sim.buildingHp(m, 3 - side) * H.farBehind
+		if H.behindTurns and H.behindTurns > 0 and not far then
 			local streak = m.behindStreak and m.behindStreak[side] or 0
 			if streak < H.behindTurns then
 				return string.format("Рог дают тому, кто отстаёт по прочности построек %d хода подряд", H.behindTurns)
