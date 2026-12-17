@@ -541,7 +541,8 @@ end)
 
 lobbyButton.MouseButton1Click:Connect(function()
 	requested = true -- сбрасывается, если заявку отменили (см. LobbyEvent ниже)
-	LobbyEvent:FireServer("bot", "easy") -- обучение всегда против лёгкого бота
+	-- Учебный бот медленнее лёгкого (Config.Bot.levels.tutorial); пока его нет в сборке — лёгкий
+	LobbyEvent:FireServer("bot", Config.Bot.levels.tutorial and "tutorial" or "easy")
 end)
 
 ------------------------------------------------------------------
