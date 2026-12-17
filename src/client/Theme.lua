@@ -1,0 +1,415 @@
+-- ModuleScript "Theme" -> StarterPlayerScripts.Client
+-- Общий вид интерфейса: палитра, шрифты, рамки панелей, объём кнопок, полосы и плавное появление окон.
+-- Скрипт UiSkin сам применяет тему ко всем окнам игры в PlayerGui, поэтому остальные скрипты интерфейса
+-- рисуют как раньше. Тема меняет только вид (цвета, шрифт заголовков, рамки, градиенты, скругления),
+-- но никогда не трогает Position, Size, AnchorPoint, Visible, ZIndex и UIScale: раскладку на телефоне
+-- (UiFit) она не ломает.
+--
+-- Для своих окон можно и явно:
+--   Theme.panel(frame)               — окно: тёмная панель с золотой рамкой
+--   Theme.button(btn, kind)          — кнопка: "primary" | "blue" | "danger" | "gold" | "neutral"
+--   Theme.title(label)               — заголовок окна
+--   Theme.Colors.*, Theme.Fonts.Title / Body / Bold
+-- Атрибут NoTheme = true на элементе — тема не трогает его и всё, что внутри.
+--
+-- Палитру меняет одно слово ниже (PALETTE): "ink" — чернила и золото, "wood" — дерево и пергамент,
+-- "stone" — камень и серебро. Превью всех трёх: картинки 6-palettes и 1…5 в папке ui-theme проекта.
+
+local TweenService = game:GetService("TweenService")
+
+local Theme = {}
+
+Theme.PALETTE = "ink"
+-- Заголовки окон книжной антиквой (Merriweather). false — заголовки тем же рубленым шрифтом, что и текст.
+Theme.TITLE_SERIF = true
+
+local PALETTES = {
+	ink = { hue = 0.64, sat = 0.38, trim = Color3.fromRGB(212, 168, 75), title = Color3.fromRGB(246, 217, 140) },
+	wood = { hue = 0.075, sat = 0.52, trim = Color3.fromRGB(222, 190, 120), title = Color3.fromRGB(255, 227, 163) },
+	stone = { hue = 0.6, sat = 0.12, trim = Color3.fromRGB(200, 208, 220), title = Color3.fromRGB(232, 238, 247) },
+}
+local P = PALETTES[Theme.PALETTE] or PALETTES.ink
+
+------------------------------------------------------------------
+-- Цвета
+------------------------------------------------------------------
+local function ink(v)
+	return Color3.fromHSV(P.hue, P.sat, v)
+end
+
+Theme.Colors = {
+	Panel = ink(0.25), -- окно (сверху светлее за счёт градиента)
+	Chip = ink(0.2), -- строка или карточка внутри окна
+	Track = ink(0.09), -- пустая часть полос здоровья, маны, казны
+	Trim = P.trim, -- золотая рамка
+	Title = P.title, -- заголовки окон
+	Text = Color3.fromRGB(239, 232, 214), -- основной текст, тёплый белый
+	Muted = Color3.fromRGB(179, 171, 150), -- второстепенный текст
+	Outline = Color3.fromRGB(11, 12, 18), -- обводка букв
+	-- кнопки
+	Primary = Color3.fromRGB(63, 158, 82), -- зелёная: начать, купить, выбрать
+	Blue = Color3.fromRGB(63, 111, 196), -- синяя: второй выбор, «Моя база»
+	Danger = Color3.fromRGB(168, 71, 59), -- красная: выйти, отменить, закрыть
+	Gold = Color3.fromRGB(201, 138, 43), -- янтарная: обучение, казна
+	Neutral = ink(0.34), -- обычная кнопка
+	-- полосы
+	Us = Color3.fromRGB(74, 144, 226),
+	Them = Color3.fromRGB(224, 80, 60),
+	Health = Color3.fromRGB(76, 195, 90),
+	Mana = Color3.fromRGB(91, 124, 255),
+	Xp = Color3.fromRGB(233, 185, 73),
+}
+local C = Theme.Colors
+
+local KIND = { primary = C.Primary, blue = C.Blue, danger = C.Danger, gold = C.Gold, neutral = C.Neutral }
+
+-- Старые цвета кнопок из скриптов -> цвета темы. Сравнение по 0..255 с допуском, ключ — "r,g,b".
+local REMAP = {
+	["60,170,80"] = C.Primary,
+	["70,160,80"] = C.Primary,
+	["46,110,64"] = C.Primary,
+	["70,110,200"] = C.Blue,
+	["150,70,60"] = C.Danger,
+	["150,70,50"] = C.Danger,
+	["90,60,60"] = C.Danger,
+	["80,60,70"] = C.Danger,
+	["70,50,60"] = C.Danger,
+	["90,60,50"] = Color3.fromRGB(150, 82, 52),
+	["200,150,40"] = C.Gold,
+	["150,120,40"] = C.Gold,
+}
+
+local function key(c)
+	return string.format("%d,%d,%d", math.floor(c.R * 255 + 0.5), math.floor(c.G * 255 + 0.5), math.floor(c.B * 255 + 0.5))
+end
+
+-- Тёмный «серый» фон старого интерфейса: почти без цвета или очень тёмный
+function Theme.isDark(c)
+	local _, s, v = c:ToHSV()
+	return v < 0.2 or (v < 0.36 and s < 0.36)
+end
+
+-- Перевод цвета фона в палитру темы. Светлота сохраняется: «выбрано / не выбрано» остаются различимы.
+function Theme.remap(c, role)
+	local mapped = REMAP[key(c)]
+	if mapped then
+		return mapped
+	end
+	if Theme.isDark(c) then
+		local _, _, v = c:ToHSV()
+		if role == "track" then
+			return C.Track
+		elseif role == "button" then
+			return ink(math.clamp(v * 1.1 + 0.08, 0.24, 0.45))
+		end
+		return ink(math.clamp(v * 1.05 + 0.1, 0.16, 0.34))
+	end
+	return c
+end
+
+------------------------------------------------------------------
+-- Шрифты: тело — тот же Gotham (Montserrat, есть кириллица), заголовки — книжная антиква Merriweather
+------------------------------------------------------------------
+local function font(enum, weight)
+	local ok, f = pcall(function()
+		return Font.new(Font.fromEnum(enum).Family, weight)
+	end)
+	return ok and f or nil
+end
+Theme.Fonts = {
+	Title = (Theme.TITLE_SERIF and font(Enum.Font.Merriweather, Enum.FontWeight.Bold)) or font(Enum.Font.GothamBlack, Enum.FontWeight.Heavy),
+	Body = font(Enum.Font.Gotham, Enum.FontWeight.Medium),
+	Bold = font(Enum.Font.Gotham, Enum.FontWeight.Bold),
+}
+
+------------------------------------------------------------------
+-- Детали оформления
+------------------------------------------------------------------
+local function child(inst, class)
+	return inst:FindFirstChildOfClass(class)
+end
+
+local function ensure(inst, class, props)
+	local c = child(inst, class)
+	if c then
+		return c, false
+	end
+	c = Instance.new(class)
+	for k, v in pairs(props) do
+		c[k] = v
+	end
+	c:SetAttribute("Themed", true)
+	c.Parent = inst
+	return c, true
+end
+
+-- Вертикальный градиент: сверху светлее. Умножает цвет фона, поэтому смена цвета скриптом его не ломает.
+local function shade(inst, top, bottom)
+	ensure(inst, "UIGradient", {
+		Rotation = 90,
+		Color = ColorSequence.new(Color3.new(top, top, top), Color3.new(bottom, bottom, bottom)),
+	})
+end
+
+local function corner(inst, px)
+	ensure(inst, "UICorner", { CornerRadius = UDim.new(0, px) })
+end
+
+local function stroke(inst, color, thickness, transparency)
+	local s, made = ensure(inst, "UIStroke", {
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+		Color = color,
+		Thickness = thickness,
+		Transparency = transparency or 0,
+	})
+	return s, made
+end
+
+-- Свой цвет фона ставим так, чтобы следить и за сменами цвета из других скриптов
+-- Сигналы смены свойств в Roblox приходят с задержкой (Deferred), поэтому помним, какой цвет поставили сами,
+-- и не переводим его второй раз (иначе тёмная панель светлела бы с каждым кругом).
+local applying = setmetatable({}, { __mode = "k" })
+local ourColor = setmetatable({}, { __mode = "k" })
+local function keepColor(inst, role, after)
+	local function apply()
+		if applying[inst] or (ourColor[inst] and inst.BackgroundColor3 == ourColor[inst]) then
+			return
+		end
+		applying[inst] = true
+		local c = Theme.remap(inst.BackgroundColor3, role)
+		if c ~= inst.BackgroundColor3 then
+			inst.BackgroundColor3 = c
+		end
+		ourColor[inst] = c
+		if after then
+			after(inst.BackgroundColor3)
+		end
+		applying[inst] = nil
+	end
+	apply()
+	inst:GetPropertyChangedSignal("BackgroundColor3"):Connect(apply)
+end
+
+local function darker(c, k)
+	return Color3.new(c.R * k, c.G * k, c.B * k)
+end
+
+------------------------------------------------------------------
+-- Роли
+------------------------------------------------------------------
+function Theme.panel(frame, nested)
+	frame:SetAttribute("ThemeRole", nested and "chip" or "panel")
+	keepColor(frame, nested and "chip" or "panel")
+	shade(frame, 1, 0.68)
+	corner(frame, nested and 6 or 8)
+	stroke(frame, C.Trim, nested and 1 or 1.5, nested and 0.5 or 0.15)
+end
+
+function Theme.track(frame)
+	frame:SetAttribute("ThemeRole", "track")
+	keepColor(frame, "track")
+	corner(frame, 6)
+	stroke(frame, C.Trim, 1, 0.35)
+end
+
+function Theme.fill(frame)
+	frame:SetAttribute("ThemeRole", "fill")
+	shade(frame, 1, 0.72)
+end
+
+function Theme.button(btn, kind)
+	btn:SetAttribute("ThemeRole", "button")
+	if kind and KIND[kind] then
+		btn.BackgroundColor3 = KIND[kind]
+	end
+	corner(btn, 8)
+	shade(btn, 1, 0.74)
+	local s, made = stroke(btn, C.Outline, 1.5, 0.1)
+	keepColor(btn, "button", made and function(c)
+		s.Color = darker(c, 0.45)
+	end or nil)
+	if btn:IsA("TextButton") then
+		Theme.text(btn, false)
+	end
+end
+
+function Theme.title(label, color)
+	label:SetAttribute("ThemeRole", "title")
+	if Theme.Fonts.Title then
+		label.FontFace = Theme.Fonts.Title
+	end
+	label.TextColor3 = color or C.Title
+	if label.TextStrokeTransparency > 0.6 then
+		label.TextStrokeColor3 = C.Outline
+		label.TextStrokeTransparency = 0.6
+	end
+end
+
+-- Текст: тёплый белый вместо чисто белого и лёгкая обводка, чтобы читался поверх карты
+function Theme.text(label, onWorld)
+	local function warm()
+		local c = label.TextColor3
+		if c.R > 0.97 and c.G > 0.97 and c.B > 0.97 then
+			label.TextColor3 = C.Text
+		end
+	end
+	warm()
+	label:GetPropertyChangedSignal("TextColor3"):Connect(warm)
+	if label.TextStrokeTransparency >= 1 then
+		label.TextStrokeColor3 = C.Outline
+		label.TextStrokeTransparency = onWorld and 0.45 or 0.75
+	end
+end
+
+-- Плавное появление окна: рамка и фон проявляются за 0,15 с (дёшево, без размытия и без смены размеров)
+local FADE = TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+function Theme.fadeIn(frame)
+	local s = child(frame, "UIStroke")
+	local bg = frame.BackgroundTransparency
+	frame.BackgroundTransparency = math.min(1, bg + 0.6)
+	TweenService:Create(frame, FADE, { BackgroundTransparency = bg }):Play()
+	if s then
+		local st = s.Transparency
+		s.Transparency = 1
+		TweenService:Create(s, FADE, { Transparency = st }):Play()
+	end
+end
+
+------------------------------------------------------------------
+-- Автоматическое оформление: что это за элемент
+------------------------------------------------------------------
+local function isButton(g)
+	return g:IsA("TextButton") or g:IsA("ImageButton")
+end
+
+local function blocked(g)
+	local p = g
+	while p and not p:IsA("ScreenGui") do
+		if p:GetAttribute("NoTheme") then
+			return true
+		end
+		p = p.Parent
+	end
+	return p and p:GetAttribute("NoTheme") == true
+end
+
+local function insidePanel(g)
+	local p = g.Parent
+	while p and p:IsA("GuiObject") do
+		local r = p:GetAttribute("ThemeRole")
+		if r == "panel" or r == "chip" or r == "button" then
+			return true
+		end
+		p = p.Parent
+	end
+	return false
+end
+
+local function hasChildFrame(g)
+	for _, c in ipairs(g:GetChildren()) do
+		if c:IsA("Frame") then
+			return true
+		end
+	end
+	return false
+end
+
+-- Размер в пикселях. Если Roblox ещё не разложил элемент (AbsoluteSize = 0), считаем по Size и родителю.
+local function sizeOf(g)
+	local a = g.AbsoluteSize
+	if a.X >= 1 or a.Y >= 1 then
+		return a
+	end
+	local parent = g.Parent
+	local pw, ph = 1280, 720
+	if parent and parent:IsA("GuiObject") then
+		local ps = sizeOf(parent)
+		pw, ph = ps.X, ps.Y
+	end
+	return Vector2.new(g.Size.X.Offset + g.Size.X.Scale * pw, g.Size.Y.Offset + g.Size.Y.Scale * ph)
+end
+
+local function isTitle(label)
+	local f = label.Font
+	local bold = f == Enum.Font.GothamBold or f == Enum.Font.GothamBlack or f == Enum.Font.SourceSansBold
+	if not bold then
+		return false
+	end
+	local big = label.TextSize >= 16 or (label.TextScaled and sizeOf(label).Y >= 20)
+	if not big then
+		return false
+	end
+	-- надписи на маленьких кнопках (умения, таймеры) остаются рублеными: цифры так читаются лучше
+	local p = label.Parent
+	if p and isButton(p) and sizeOf(p).X < 150 then
+		return false
+	end
+	return true
+end
+
+function Theme.skin(g)
+	if not g:IsA("GuiObject") or g:GetAttribute("ThemeRole") or blocked(g) then
+		return
+	end
+	g:SetAttribute("ThemeRole", "seen")
+	local size = sizeOf(g)
+	local filled = g.BackgroundTransparency < 0.9
+	if isButton(g) then
+		if filled and size.X >= 16 and size.Y >= 16 then
+			Theme.button(g)
+		elseif g:IsA("TextButton") then
+			Theme.text(g, true)
+		end
+		return
+	end
+	if g:IsA("TextLabel") or g:IsA("TextBox") then
+		if isTitle(g) and not (g.Parent and g.Parent:GetAttribute("ThemeRole") == "track") then
+			local parentRole = g.Parent and g.Parent:GetAttribute("ThemeRole")
+			if parentRole == "panel" then
+				Theme.title(g) -- заголовок окна — золотом
+			elseif parentRole == "chip" then
+				Theme.title(g, C.Text)
+			else
+				g:SetAttribute("ThemeRole", "title")
+				if Theme.Fonts.Title then
+					g.FontFace = Theme.Fonts.Title
+				end
+				Theme.text(g, not insidePanel(g))
+			end
+		else
+			Theme.text(g, not insidePanel(g))
+		end
+		return
+	end
+	if not (g:IsA("Frame") or g:IsA("ScrollingFrame")) or not filled then
+		return
+	end
+	local c = g.BackgroundColor3
+	if c.R + c.G + c.B < 0.05 then
+		return -- чёрные затемнения и шторки перезарядки
+	end
+	local parentRole = g.Parent and g.Parent:GetAttribute("ThemeRole")
+	if parentRole == "track" and not Theme.isDark(c) then
+		Theme.fill(g) -- заполнение полосы: объём градиентом
+		return
+	end
+	if size.X < 10 or size.Y < 6 then
+		return -- точки, риски, маркеры
+	end
+	if Theme.isDark(c) then
+		if size.Y <= 26 and hasChildFrame(g) then
+			Theme.track(g)
+		else
+			Theme.panel(g, insidePanel(g))
+			if not insidePanel(g) then
+				g:GetPropertyChangedSignal("Visible"):Connect(function()
+					if g.Visible then
+						Theme.fadeIn(g)
+					end
+				end)
+			end
+		end
+	end
+end
+
+return Theme

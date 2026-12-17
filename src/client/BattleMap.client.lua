@@ -139,8 +139,9 @@ local function newMapView(frame, opts)
 	frame.BackgroundColor3 = Color3.fromRGB(52, 78, 50)
 	frame.BackgroundTransparency = opts.big and 0 or 0.15
 	frame.ClipsDescendants = true
+	frame:SetAttribute("NoTheme", true) -- поле карты зелёное: общая тема (Theme) его не перекрашивает
 	corner(frame, 6)
-	make("UIStroke", { Color = Color3.fromRGB(20, 20, 25), Thickness = 2, Transparency = 0.3 }, frame)
+	make("UIStroke", { Color = Color3.fromRGB(212, 168, 75), Thickness = 1.5, Transparency = 0.15 }, frame) -- золотая рамка темы
 	view.static = make("Folder", { Name = "Static" }, frame)
 	view.dyn = make("Folder", { Name = "Dynamic" }, frame)
 	view.dotSize = opts.dotSize or (opts.big and 6 or 3)
@@ -479,7 +480,7 @@ local big = make("Frame", { Name = "Big", BackgroundColor3 = PANEL, BackgroundTr
 corner(big, 10)
 local bigTitle = text(big, { Text = "Карта боя и сила армий", Position = UDim2.fromOffset(12, 0), Size = UDim2.new(1, -64, 0, 36), TextSize = 15, TextXAlignment = Enum.TextXAlignment.Left })
 local closeButton = make("TextButton", {
-	Text = "✕",
+	Text = "X", -- «✕» в шрифте Roblox нет: на экране был пустой квадрат
 	AnchorPoint = Vector2.new(1, 0),
 	Position = UDim2.new(1, -4, 0, 2),
 	Size = UDim2.fromOffset(44, 34), -- под палец

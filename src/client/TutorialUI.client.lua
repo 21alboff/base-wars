@@ -221,7 +221,7 @@ local function layoutCard(s)
 		counterText.TextSize = 16
 		counterText.TextColor3 = YELLOW
 		skipButton.Size = UDim2.fromOffset(32, 30)
-		skipButton.Text = "✕"
+		skipButton.Text = "X"
 		skipButton.TextSize = 18
 		titleText.Visible = false
 		bodyText.TextSize = touchWidth() < 240 and 13 or 14
@@ -287,7 +287,7 @@ local stripClose = make("TextButton", {
 	Font = Enum.Font.GothamBold,
 	TextSize = 16,
 	TextColor3 = Color3.fromRGB(220, 220, 230),
-	Text = "✕",
+	Text = "X", -- «✕» в шрифте Roblox нет: на экране был пустой квадрат
 	ZIndex = 3,
 }, strip)
 corner(stripClose, 6)

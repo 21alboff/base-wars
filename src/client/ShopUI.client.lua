@@ -59,7 +59,7 @@ local panel = make("Frame", {
 	Visible = false,
 }, gui)
 make("UICorner", { CornerRadius = UDim.new(0, 8) }, panel)
-make("UIStroke", { Color = Color3.fromRGB(190, 140, 255), Thickness = 2 }, panel)
+make("UIStroke", { Color = Color3.fromRGB(212, 168, 75), Thickness = 2 }, panel) -- золотая рамка общей темы (Theme)
 local title = make("TextLabel", {
 	BackgroundTransparency = 1,
 	Size = UDim2.new(1, -60, 0, 26),
@@ -88,7 +88,7 @@ local closeButton = make("TextButton", {
 	TextColor3 = Color3.new(1, 1, 1),
 	Font = Enum.Font.GothamBold,
 	TextSize = 16,
-	Text = "✕",
+	Text = "X", -- «✕» в шрифте Roblox нет: на экране был пустой квадрат
 }, panel)
 make("UICorner", { CornerRadius = UDim.new(0, 6) }, closeButton)
 closeButton.ZIndex = 3

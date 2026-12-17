@@ -1,0 +1,167 @@
+-- Проверки общей темы интерфейса (запуск: python3 tests/theme.py). Склеивается после заглушки Roblox
+-- и модуля Theme: здесь доступны Theme, Instance, Color3, UDim2, Vector2, Enum.
+
+local failed, total = 0, 0
+local function check(ok, text)
+	total += 1
+	if not ok then
+		failed += 1
+		print("ОШИБКА: " .. text)
+	end
+end
+
+local function make(class, props, parent)
+	local o = Instance.new(class)
+	for k, v in pairs(props) do
+		o[k] = v
+	end
+	o.Parent = parent
+	return o
+end
+
+local LAYOUT = { "Position", "Size", "AnchorPoint", "Visible", "ZIndex" }
+local function untouched(list)
+	for _, o in ipairs(list) do
+		for _, k in ipairs(LAYOUT) do
+			if o:writes(k) > 0 then
+				return false, o.Name .. "." .. k
+			end
+		end
+		if o:FindFirstChildOfClass("UIScale") then
+			return false, o.Name .. ": UIScale"
+		end
+	end
+	return true
+end
+
+-- Обходит дерево как UiSkin: родитель раньше детей
+local function skinTree(root)
+	Theme.skin(root)
+	for _, c in ipairs(root:GetChildren()) do
+		skinTree(c)
+	end
+end
+
+local screen = Instance.new("ScreenGui")
+
+------------------------------------------------------------------
+-- Цвета
+------------------------------------------------------------------
+check(Theme.isDark(Color3.fromRGB(25, 25, 35)), "фон старых панелей считается тёмным")
+check(Theme.isDark(Color3.fromRGB(40, 18, 20)), "тёмно-красная подложка здоровья считается тёмной")
+check(not Theme.isDark(Color3.fromRGB(60, 170, 80)), "зелёная кнопка не тёмная")
+check(not Theme.isDark(Color3.fromRGB(220, 60, 60)), "красное заполнение здоровья не тёмное")
+check(Theme.remap(Color3.fromRGB(60, 170, 80)) == Theme.Colors.Primary, "зелёная кнопка -> зелёный темы")
+check(Theme.remap(Color3.fromRGB(70, 110, 200)) == Theme.Colors.Blue, "синяя кнопка -> синий темы")
+check(Theme.remap(Color3.fromRGB(240, 196, 70)) == Color3.fromRGB(240, 196, 70), "яркие цвета (золото казны) не трогаются")
+do
+	local _, _, v1 = Theme.remap(Color3.fromRGB(45, 50, 60), "button"):ToHSV()
+	local _, _, v2 = Theme.remap(Color3.fromRGB(60, 64, 80), "button"):ToHSV()
+	check(v2 > v1, "светлее было — светлее и осталось (различие «выбрано / не выбрано»)")
+end
+
+------------------------------------------------------------------
+-- Окно с заголовком, полосой казны и кнопкой: оформление есть, раскладка та же
+------------------------------------------------------------------
+local panel = make("Frame", { Name = "ArmyPanel", Size = UDim2.fromOffset(300, 134), Position = UDim2.new(0, 10, 1, -144),
+	BackgroundColor3 = Color3.fromRGB(25, 25, 35), BackgroundTransparency = 0.2 }, screen)
+local title = make("TextLabel", { Name = "Title", Size = UDim2.new(1, -16, 0, 22), BackgroundTransparency = 1,
+	Font = Enum.Font.GothamBold, TextSize = 16, TextColor3 = Color3.new(1, 1, 1) }, panel)
+local track = make("Frame", { Name = "Track", Size = UDim2.new(1, -16, 0, 16), BackgroundColor3 = Color3.fromRGB(55, 50, 40) }, panel)
+local fill = make("Frame", { Name = "Fill", Size = UDim2.fromScale(0.4, 1), BackgroundColor3 = Color3.fromRGB(240, 196, 70) }, track)
+local note = make("TextLabel", { Name = "Note", Size = UDim2.new(1, -16, 0, 40), BackgroundTransparency = 1,
+	Font = Enum.Font.Gotham, TextSize = 12, TextColor3 = Color3.fromRGB(200, 200, 210) }, panel)
+local start = make("TextButton", { Name = "Start", Size = UDim2.fromOffset(220, 50), Position = UDim2.new(0.5, -230, 0.5, -25),
+	BackgroundColor3 = Color3.fromRGB(60, 170, 80), Font = Enum.Font.GothamBold, TextSize = 20, TextColor3 = Color3.new(1, 1, 1), Text = "Бой с ботом" }, screen)
+local overlay = make("Frame", { Name = "Dim", Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0.5 }, screen)
+local all = { panel, title, track, fill, note, start, overlay }
+for _, o in ipairs(all) do
+	o:resetWrites()
+end
+skinTree(screen)
+
+local ok, what = untouched(all)
+check(ok, "тема не трогает раскладку: " .. tostring(what))
+check(panel:GetAttribute("ThemeRole") == "panel", "тёмное окно — панель")
+check(panel:FindFirstChildOfClass("UIStroke") and panel:FindFirstChildOfClass("UIStroke").Color == Theme.Colors.Trim, "у панели золотая рамка")
+check(panel:FindFirstChildOfClass("UIGradient") ~= nil and panel:FindFirstChildOfClass("UICorner") ~= nil, "у панели градиент и скругление")
+check(panel.BackgroundTransparency == 0.2, "прозрачность панели после появления та же")
+check(title:GetAttribute("ThemeRole") == "title" and title.TextColor3 == Theme.Colors.Title, "заголовок окна — золотом")
+check(title.FontFace == Theme.Fonts.Title, "заголовок окна — шрифтом заголовков")
+check(track:GetAttribute("ThemeRole") == "track" and track.BackgroundColor3 == Theme.Colors.Track, "низкая тёмная рамка с заполнением — полоса")
+check(fill:GetAttribute("ThemeRole") == "fill" and fill.BackgroundColor3 == Color3.fromRGB(240, 196, 70), "заполнение полосы сохраняет цвет")
+check(note.FontFace.Family == Font.fromEnum(Enum.Font.Gotham).Family, "обычный текст остаётся рубленым шрифтом")
+check(start.BackgroundColor3 == Theme.Colors.Primary, "зелёная кнопка в цвете темы")
+check(start.TextColor3 == Theme.Colors.Text, "белый текст кнопки — тёплый белый")
+check(start:FindFirstChildOfClass("UIStroke") ~= nil, "у кнопки обводка")
+check(overlay:GetAttribute("ThemeRole") == "seen" and overlay:FindFirstChildOfClass("UIStroke") == nil, "чёрное затемнение не оформляется")
+
+-- Скрипт сменил цвет кнопки (выбор сложности) — тема переводит и его, обводка темнее заливки
+start.BackgroundColor3 = Color3.fromRGB(45, 50, 60)
+local h, s = start.BackgroundColor3:ToHSV()
+check(math.abs(h - 0.64) < 0.02 and s > 0.3, "новый тёмный цвет кнопки переведён в палитру")
+local st = start:FindFirstChildOfClass("UIStroke")
+check(st.Color.R < start.BackgroundColor3.R, "обводка кнопки следует за цветом и темнее его")
+start.BackgroundColor3 = Color3.fromRGB(60, 170, 80)
+check(start.BackgroundColor3 == Theme.Colors.Primary, "обратно зелёная — снова зелёный темы")
+
+-- Скрипт поменял белый текст обратно на белый — снова тёплый
+start.TextColor3 = Color3.new(1, 1, 1)
+check(start.TextColor3 == Theme.Colors.Text, "белый текст после смены снова тёплый")
+
+------------------------------------------------------------------
+-- Чужие рамки, NoTheme, мелкие кнопки, карточки
+------------------------------------------------------------------
+local card = make("TextButton", { Name = "RaceCard", Size = UDim2.fromOffset(200, 118), BackgroundColor3 = Color3.fromRGB(120, 40, 40), Text = "" }, screen)
+local own = make("UIStroke", { Color = Color3.fromRGB(255, 220, 110), Thickness = 3 }, card)
+local cardName = make("TextLabel", { Size = UDim2.new(1, -16, 0, 22), BackgroundTransparency = 1, Font = Enum.Font.GothamBold, TextSize = 16, TextColor3 = Color3.new(1, 1, 1) }, card)
+local slot = make("TextButton", { Name = "Slot_Q", Size = UDim2.fromOffset(96, 96), BackgroundColor3 = Color3.fromRGB(30, 30, 38) }, screen)
+local cd = make("TextLabel", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Font = Enum.Font.GothamBlack, TextSize = 26 }, slot)
+local map = make("Frame", { Name = "Map", Size = UDim2.fromOffset(150, 79), BackgroundColor3 = Color3.fromRGB(52, 78, 50) }, screen)
+map:SetAttribute("NoTheme", true)
+local dot = make("Frame", { Name = "Dot", Size = UDim2.fromOffset(6, 6), BackgroundColor3 = Color3.fromRGB(30, 30, 30) }, map)
+local tiny = make("Frame", { Name = "Tick", Size = UDim2.fromOffset(2, 40), BackgroundColor3 = Color3.fromRGB(30, 30, 30) }, screen)
+for _, o in ipairs({ card, cardName, slot, cd, map, dot, tiny }) do
+	o:resetWrites()
+end
+skinTree(screen)
+ok, what = untouched({ card, cardName, slot, cd, map, dot, tiny })
+check(ok, "тема не трогает раскладку (карточки, умения, карта): " .. tostring(what))
+check(card:FindFirstChildOfClass("UIStroke") == own and own.Color == Color3.fromRGB(255, 220, 110) and own.Thickness == 3,
+	"своя рамка карточки (выбранная раса) не перезаписана")
+check(card.BackgroundColor3 == Color3.fromRGB(120, 40, 40), "цвет расы на карточке остался")
+check(cardName.FontFace == Theme.Fonts.Title and cardName.TextColor3 == Theme.Colors.Text, "имя расы на карточке — шрифтом заголовков, светлым")
+check(cd.FontFace.Family == Font.fromEnum(Enum.Font.GothamBlack).Family, "цифры перезарядки на маленькой кнопке — прежним шрифтом")
+check(map:GetAttribute("ThemeRole") == nil and map.BackgroundColor3 == Color3.fromRGB(52, 78, 50), "NoTheme: поле карты не перекрашено")
+check(dot:GetAttribute("ThemeRole") == nil, "NoTheme действует и на всё внутри")
+check(tiny:FindFirstChildOfClass("UIStroke") == nil, "тонкие риски не оформляются")
+
+-- Окно вложено в окно: внутреннее — «строка», с тонкой рамкой, без появления
+local shop = make("Frame", { Name = "Shop", Size = UDim2.fromOffset(520, 400), BackgroundColor3 = Color3.fromRGB(32, 26, 36) }, screen)
+local row = make("Frame", { Name = "Row", Size = UDim2.new(1, -24, 0, 52), BackgroundColor3 = Color3.fromRGB(60, 48, 70) }, shop)
+local rowName = make("TextLabel", { Size = UDim2.new(1, -120, 0, 22), BackgroundTransparency = 1, Font = Enum.Font.GothamBold, TextSize = 16, TextColor3 = Color3.new(1, 1, 1) }, row)
+skinTree(screen)
+check(shop:GetAttribute("ThemeRole") == "panel" and row:GetAttribute("ThemeRole") == "chip", "строка лавки внутри окна — карточка-строка")
+check(row:FindFirstChildOfClass("UIStroke").Thickness < shop:FindFirstChildOfClass("UIStroke").Thickness, "у строки рамка тоньше, чем у окна")
+check(rowName.TextColor3 == Theme.Colors.Text and rowName.FontFace == Theme.Fonts.Title, "название товара — светлым шрифтом заголовков")
+
+-- Появление окна: прозрачность возвращается к своей
+shop.BackgroundTransparency = 0.1
+shop.Visible = false
+shop.Visible = true
+check(math.abs(shop.BackgroundTransparency - 0.1) < 1e-6, "после появления окна прозрачность та же, что задал скрипт")
+
+-- Повторный проход ничего не дублирует
+local strokes = 0
+for _, c in ipairs(panel:GetChildren()) do
+	if c.ClassName == "UIStroke" then
+		strokes += 1
+	end
+end
+skinTree(screen)
+check(strokes == 1, "одна рамка на панель, повторный проход не добавляет")
+
+print(string.format("Тема интерфейса: %d проверок, ошибок %d", total, failed))
+if failed > 0 then
+	error("есть ошибки")
+end
