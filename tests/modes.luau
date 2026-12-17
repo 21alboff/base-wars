@@ -101,6 +101,7 @@ do
 	check(Modes.checkConfig({ v = 1, mode = "bot", sides = { { 1 }, { 2 } } }, levels) == nil, "человек за ботов")
 	check(Modes.checkConfig({ v = 1, mode = "duel", sides = { { "1" }, {} } }, levels) == nil, "номер игрока строкой")
 	check(Modes.checkConfig({ v = 1, mode = "duel", sides = { {}, {} } }, levels) == nil, "никого нет")
+	check(Modes.checkConfig({ v = 1, mode = "team", sides = { { 1, 2 }, { 3 } } }, levels) == nil, "неполная сборка 2 на 2 не принимается")
 	local clean = Modes.checkConfig({ v = 1, mode = "duel", sides = { { 1 }, { 2 } }, races = { ["1"] = "dragons" } }, levels, isRace)
 	check(clean and clean.races[1] == nil, "неизвестная раса отбрасывается")
 end

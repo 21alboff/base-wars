@@ -246,7 +246,8 @@ function Modes.checkConfig(cfg, levels, isRace)
 			table.insert(clean.sides[side], userId)
 		end
 	end
-	if count == 0 or count > mode.humans then
+	-- комната открывается только под полную сборку режима: неполное описание — подделка или ошибка
+	if count ~= mode.humans then
 		return nil, "неверное число игроков"
 	end
 	if mode.vsBots and #clean.sides[2] > 0 then
