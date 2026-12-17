@@ -163,12 +163,18 @@ for i, item in ipairs(GC.items) do
 			}, b)
 			make("UICorner", { CornerRadius = UDim.new(0, 4) }, lb)
 			lb.MouseButton1Click:Connect(function()
+				if UiFit.isGestureInput() then
+					return -- палец серии «Удара» проехал по лавке — не покупка
+				end
 				ShopEvent:FireServer(item.id, lane)
 				SoundBank.ui("Buy")
 			end)
 		end
 	else
 		b.MouseButton1Click:Connect(function()
+			if UiFit.isGestureInput() then
+				return -- палец серии «Удара» проехал по лавке — не покупка
+			end
 			ShopEvent:FireServer(item.id)
 			SoundBank.ui("Buy")
 		end)
