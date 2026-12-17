@@ -56,7 +56,19 @@ local function towerQuery(t, from, dir)
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Include
 	params.FilterDescendantsInstances = { t.model }
-	return workspace:Raycast(from, dir, params)
+	-- HD-оболочка башни делается с CanQuery = false (HDModels.cloneClean): на время луча включаем и сразу возвращаем
+	local off = {}
+	for _, d in ipairs(t.model:GetDescendants()) do
+		if d:IsA("BasePart") and not d.CanQuery then
+			d.CanQuery = true
+			table.insert(off, d)
+		end
+	end
+	local hit = workspace:Raycast(from, dir, params)
+	for _, d in ipairs(off) do
+		d.CanQuery = false
+	end
+	return hit
 end
 
 local function balconyPlace(t, f, ground)
