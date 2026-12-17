@@ -396,7 +396,7 @@ anchor.CanQuery = false
 anchor.CanTouch = false
 anchor.Transparency = 1
 anchor.Size = Vector3.new(1, 1, 1)
-local ANCHOR_HEIGHT = { camp1 = 10, treasury = 3, goblin = 3, cannon = 4 }
+local ANCHOR_HEIGHT = { camp1 = 10, camp2 = 10, treasury = 3, goblin = 3, cannon = 4 }
 
 local function placedAnchor(name)
 	-- у пушки — ближняя к герою из двух башен линии
@@ -432,6 +432,9 @@ end
 
 -- Все цели считаются по карте: на телефоне дальняя часть мира может быть ещё не подгружена
 local function worldTarget(name)
+	if name == "campNext" then
+		name = "camp" .. nextCamp()
+	end
 	return placedAnchor(name)
 end
 
@@ -482,8 +485,31 @@ local function requiredDone()
 	return n
 end
 
+-- Следующий лагерь для шага «Ещё лагерь»: кабаны (2), а если они уже зачищены — снова волки (1)
+local function campCleared(level)
+	local folder = workspace:FindFirstChild("Creeps")
+	if not folder then
+		return false
+	end
+	for _, m in ipairs(folder:GetChildren()) do
+		if m.Name == "CampMarker" and m:GetAttribute("CampSide") == mySide() and m:GetAttribute("CampLevel") == level then
+			local bill = m:FindFirstChildOfClass("BillboardGui")
+			return bill ~= nil and not bill.Enabled -- метка лагеря гаснет, пока он зачищен
+		end
+	end
+	return false -- метка не подгружена: считаем, что лагерь на месте
+end
+
+local function nextCamp()
+	return campCleared(2) and 1 or 2
+end
+
 local function stepVars()
+	local a = state and state.army
 	return {
+		treasury = a and a.treasury or 0,
+		price = a and a.nextPrice or "?",
+		camp = nextCamp(),
 		turn = state and state.turn or 1,
 		pause = Config.Army.pause,
 	}
@@ -601,8 +627,7 @@ local lastPocket = player:GetAttribute("Pocket") or 0
 player:GetAttributeChangedSignal("Pocket"):Connect(function()
 	local pocket = player:GetAttribute("Pocket") or 0
 	if pocket > lastPocket then
-		markDone("move")
-		markDone("fight") -- золото приходит за полную зачистку лагеря
+		-- удар засчитывает опыт за зверя (ниже): золото в карман дают и башни, это не зачистка лагеря
 		if lastPocket <= 0 then
 			pocketSince = os.clock() -- карман начал наполняться: отсюда считаем, как давно не сдавали
 		end
@@ -672,6 +697,13 @@ StateEvent.OnClientEvent:Connect(function(s)
 		-- нажатия и шлёт состояние уже без голоса, поэтому смотрим, когда окно закрылось: раньше срока —
 		-- выбрал игрок, в срок — бойца назначили сами, и подсказка всплывёт на следующем уровне армии.
 		-- Казны может хватить на два уровня подряд: тогда вместо закрытия сразу приходит выбор следующего уровня.
+		if current == "grow" then
+			refreshCard() -- в тексте живые числа казны
+		end
+		-- «Ещё лагерь» сделан, когда казна набрала на уровень: открылся выбор или уровень уже вырос
+		if s.army and (s.army.choice or (s.army.level or 1) >= 2) then
+			markDone("grow")
+		end
 		local choice = s.army and s.army.choice
 		local closedEarly = choiceDeadline ~= nil and os.clock() < choiceDeadline - 1
 		if choice then
