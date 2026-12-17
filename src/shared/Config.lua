@@ -205,7 +205,10 @@ Config.Hero = {
 	sprint = { speed = 1.35, stamina = 6, regenDelay = 1, regenTime = 4, touchPull = 1.35, touchRelease = 1.15 },
 	-- Мана (решение ilias): способности тратят ману, она понемногу копится, запас растёт с уровнем героя.
 	-- Бой становится расчётом: какую способность и когда тратить. У мага (Интеллект) маны больше.
-	mana = { base = 100, perLevel = 10, regen = 5, cost = { Q = 25, W = 40 }, classMult = { mage = 1.3 } },
+	-- Все способности по перезарядке тратят ~6 маны/с, в бою копится 2/с: полного запаса хватает на одну
+	-- драку с лагерем, дальше приходится выбирать, что кастовать. После 5 с без способностей мана копится
+	-- быстро (calmRegen), поэтому между лагерями ждать не нужно.
+	mana = { base = 100, perLevel = 10, regen = 2, calmRegen = 10, calmAfter = 5, cost = { Q = 30, W = 45 }, classMult = { mage = 1.3 } },
 	sprintKnockBonus = 0.5, -- удар с разбега толкает на 50% сильнее
 	dodge = { time = 0.35, speed = 45, cooldown = 1.5, invuln = 0.25 },
 	block = { reduce = 0.6, knockReduce = 0.7, speedMult = 0.4, frontCos = 0.34, breakStun = 0.5 },

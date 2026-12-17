@@ -31,8 +31,13 @@ for _, id in ipairs(allSteps()) do
 		check(#pc > 0 and #touch > 0, id .. ": текст для обоих устройств")
 		-- Короткие шаги: на телефоне текст должен влезть в карточку в три-четыре строки
 		check(utf8.len(pc) <= 190 and utf8.len(touch) <= 190, id .. ": текст не длиннее 190 знаков")
+		-- Телефон: карточка узкая и низкая, текст короткий
+		check(utf8.len(touch) <= 75, id .. ": текст для телефона не длиннее 75 знаков")
+		if s.pick then
+			check(utf8.len(T.text(id, true, nil, false)) <= 75, id .. ": выбор способности на телефоне коротко")
+		end
 		-- Телефонный текст не говорит про клавиатуру и мышь
-		if not s.text then
+		do
 			for _, word in ipairs({ "Shift", "мыш", "клавиш", " G", " E", " Q", " F" }) do
 				check(not string.find(touch, word, 1, true), id .. ": в тексте для телефона нет «" .. word .. "»")
 			end
@@ -150,6 +155,7 @@ for _, kind in ipairs({ "ready", "heavy" }) do
 		check(utf8.len(t) <= 110, "напоминание короткое: " .. kind)
 		if touchMode then
 			check(not string.find(t, " G", 1, true), "в тексте для телефона нет клавиши G")
+			check(utf8.len(t) <= 64, "напоминание на телефоне в две строки: " .. kind)
 		end
 	end
 end
