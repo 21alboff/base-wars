@@ -1403,6 +1403,65 @@ if SCENARIO == "lobby" then
 	end
 	check("2 на 2: после матча все свободны", last("Lobby", G).status == "idle" and last("Lobby", J).status == "idle")
 
+	-- Группа друзей: позвать, принять, «Готов», лидер начинает «2 против ботов»; друзья в 1 на 1 — друг против друга
+	do
+		local K, L = newPlayer("Катя"), newPlayer("Лёва")
+		clock += 1
+		Lobby:__fire(K, "invite", L)
+		local inv = last("Lobby", L).invites
+		check("группа: Лёве пришло приглашение от Кати", inv and inv[1] and inv[1].name == "Катя")
+		clock += 1
+		Lobby:__fire(L, "accept", K)
+		local pk, pl = last("Lobby", K).party, last("Lobby", L).party
+		check("группа: Катя лидер, Лёва в группе", pk and pk.isLeader and pl and not pl.isLeader and #pk.members == 2)
+		local people = last("Lobby", K).people or {}
+		local together = false
+		for _, d in ipairs(people) do
+			if d.player == L then
+				together = d.together
+			end
+		end
+		check("группа: в списке игроков Лёва отмечен как в группе", together)
+		clock += 1
+		Lobby:__fire(L, "mode", "duel")
+		check("группа: напарник сам режим не начинает", last("Lobby", L).status == "idle")
+		clock += 1
+		Lobby:__fire(K, "partyMode", "teambot", "hard")
+		clock += 1
+		Lobby:__fire(K, "start", "hard")
+		check("группа: без «Готов» напарника матч не начался", last("Lobby", K).status == "idle")
+		at(30, function()
+			check("группа: Катя и Лёва вместе против ботов", K:GetAttribute("MatchSide") == 1 and L:GetAttribute("MatchSide") == 1
+				and BotHeroM.count(2) == 2)
+			check("группа: сложность из выбора лидера", last("State", K).botLevel == "Сложный")
+			leave(K)
+			leave(L)
+		end)
+		clock += 1
+		Lobby:__fire(L, "ready", true)
+		check("группа: Лёва готов", last("Lobby", K).party.allReady == true)
+		clock += 1
+		Lobby:__fire(K, "start", "hard")
+		check("группа: после матча группа цела, «Готов» сброшен", last("Lobby", K).party ~= nil and last("Lobby", K).party.allReady == false)
+
+		-- друзья в 1 на 1 играют друг против друга, не дожидаясь чужих
+		at(30, function()
+			check("группа: друзья в 1 на 1 по разные стороны", K:GetAttribute("MatchSide") ~= L:GetAttribute("MatchSide")
+				and K:GetAttribute("MatchSide") ~= nil and L:GetAttribute("MatchSide") ~= nil)
+			leave(K)
+			leave(L)
+		end)
+		clock += 1
+		Lobby:__fire(K, "partyMode", "duel")
+		clock += 1
+		Lobby:__fire(L, "ready", true)
+		clock += 1
+		Lobby:__fire(K, "start")
+		clock += 1
+		Lobby:__fire(L, "leaveParty")
+		check("группа: Лёва вышел — группы нет", last("Lobby", K).party == nil and last("Lobby", L).party == nil)
+	end
+
 	for _, line in ipairs(checks) do
 		print("-- лобби: " .. line)
 	end
@@ -2213,6 +2272,58 @@ if SCENARIO == "ui" then
 		inside(status, "строка поиска")
 		apart({ { cancel, "«Отменить поиск»" }, { status, "строка поиска" }, modeParts[7], modeParts[8], modeParts[9], modeParts[10] })
 		lobbyState()
+
+		-- друзья и группа: кнопка «Друзья и группа», у лидера «Начать», окно со списком, приглашение
+		do
+			local other = Instance.new("Player")
+			other.Name, other.DisplayName = "Боря", "Боря"
+			local friendsBtn = find("BattleUI", "FriendsButton")
+			if not shown(friendsBtn) then
+				bad("в лобби нет кнопки «Друзья и группа»")
+			end
+			inside(friendsBtn, "«Друзья и группа»")
+			finger(friendsBtn, "«Друзья и группа»", 44)
+			local withFriends = table.clone(modeParts)
+			table.insert(withFriends, { friendsBtn, "«Друзья и группа»" })
+			apart(withFriends)
+			battle.Lobby.OnClientEvent:__fire({ status = "idle", online = 2, waiting = {},
+				party = { isLeader = true, mode = "team", allReady = false, members = {
+					{ name = "Аня", leader = true, ready = true, me = true }, { name = "Боря", ready = false } } },
+				people = { { player = other, name = "Боря", userId = 2, together = true }, { player = other, name = "Вика", userId = 3 } },
+				invites = { { player = other, name = "Вика", userId = 3 } } })
+			local startBtn = find("BattleUI", "PartyStart")
+			if not shown(startBtn) then
+				bad("у лидера группы нет «Начать»")
+			end
+			local row = { { friendsBtn, "«Друзья»" }, { startBtn, "«Начать»" }, { find("BattleUI", "Status"), "строка группы" } }
+			for _, p in ipairs(row) do
+				inside(p[1], p[2])
+			end
+			finger(startBtn, "«Начать»", 44)
+			local withParty = table.clone(modeParts)
+			for _, p in ipairs(row) do
+				table.insert(withParty, p)
+			end
+			apart(withParty)
+			local popup = find("FriendsUI", "InvitePopup")
+			if not shown(popup) then
+				bad("приглашение в группу не всплыло")
+			end
+			inside(popup, "приглашение в группу")
+			finger(find("FriendsUI", "Accept"), "«Принять»", 44)
+			friendsBtn.Activated:__fire()
+			local panel = find("FriendsUI", "FriendsPanel")
+			if not shown(panel) then
+				bad("окно «Друзья и группа» не открылось")
+			end
+			inside(panel, "окно «Друзья и группа»")
+			for _, n in ipairs({ "Close", "LeaveParty", "InviteGame", "Invite", "Friend" }) do
+				inside(find("FriendsUI", n), n)
+				finger(find("FriendsUI", n), n, 40)
+			end
+			find("FriendsUI", "Close").Activated:__fire()
+			lobbyState()
+		end
 
 		-- «Коллекция» в лобби: на компьютере рядом с «Моя база», на телефоне её нет (нижний ряд занят)
 		local lobbyCollection = find("HomeBaseUI", "LobbyCollectionButton")

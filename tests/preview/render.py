@@ -22,6 +22,8 @@ MODULES = {
     "LiteMode": "src/client/LiteMode.lua",
     "UiFit": "src/client/UiFit.lua",
     "Modes": "src/shared/Modes.lua",
+    "Parties": "src/shared/Parties.lua",
+    "Friends": "src/client/Friends.lua",
     "ModeSelect": "src/client/ModeSelect.lua",
     "Rooms": "src/server/Rooms.lua",
     "DraftUI": "src/client/DraftUI.client.lua",

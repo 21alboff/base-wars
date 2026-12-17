@@ -328,7 +328,8 @@ for i, id in ipairs(Races.Order) do
 		BackgroundColor3 = rgb(race.color),
 		BorderSizePixel = 0,
 	}, frame)
-	label(frame, race.name, UDim2.new(1, -16, 0, 22), UDim2.fromOffset(8, 18)).TextSize = 16
+	local nameLabel = label(frame, race.name, UDim2.new(1, -16, 0, 22), UDim2.fromOffset(8, 18))
+	nameLabel.TextSize = 16
 	local tagline = label(frame, race.tagline, UDim2.new(1, -16, 0, 72), UDim2.fromOffset(8, 42))
 	tagline.Font = Enum.Font.Gotham
 	tagline.TextSize = 13
@@ -337,7 +338,7 @@ for i, id in ipairs(Races.Order) do
 	frame.MouseButton1Click:Connect(function()
 		chooseRace(id)
 	end)
-	raceCards[id] = { frame = frame, stroke = stroke }
+	raceCards[id] = { frame = frame, stroke = stroke, tagline = tagline, name = nameLabel }
 	table.insert(cardList, frame)
 end
 refreshRaceCards()
@@ -354,6 +355,13 @@ local inMatch = false -- идёт ли у этого игрока матч (об
 local Modes = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Modes"))
 local ModeSelect = require(script.Parent:WaitForChild("ModeSelect"))
 local IN_ROOM = workspace:GetAttribute("MatchRoom") == true
+-- Друзья и группа: окно со списком игроков сервера и всплывающие приглашения (модуль Friends)
+local Friends = require(script.Parent:WaitForChild("Friends"))
+local friends = Friends.new({
+	fire = function(...)
+		LobbyEvent:FireServer(...)
+	end,
+})
 local modeSelect = ModeSelect.new(gui, {
 	Config = Config,
 	Modes = Modes,
@@ -366,6 +374,20 @@ local modeSelect = ModeSelect.new(gui, {
 	end,
 	onLobby = function()
 		LobbyEvent:FireServer("toLobby")
+	end,
+	onFriends = function()
+		friends:open()
+	end,
+	onPartyMode = function(modeId, difficulty)
+		LobbyEvent:FireServer("partyMode", modeId, difficulty)
+	end,
+	onStart = function(difficulty)
+		ChooseRaceEvent:FireServer(selectedRace)
+		LobbyEvent:FireServer("start", difficulty)
+	end,
+	onReady = function(ready)
+		ChooseRaceEvent:FireServer(selectedRace) -- раса напарника тоже должна быть на сервере до старта
+		LobbyEvent:FireServer("ready", ready)
 	end,
 })
 local modeFrame = modeSelect.frame
@@ -469,7 +491,8 @@ end
 layoutHeader = function()
 	placeLeave()
 	if not compact then
-		header.Visible = true
+		-- в лобби верхней плашки нет: её заголовок показывает рамка рас (раньше рамка наезжала на плашку)
+		header.Visible = inMatch
 		header.AnchorPoint = Vector2.zero
 		header.Size = UDim2.new(0, 620, 0, 104)
 		header.Position = UDim2.new(0.5, -310, 0, 8)
@@ -514,13 +537,25 @@ messageText:GetPropertyChangedSignal("Text"):Connect(function()
 end)
 
 local LOBBY_PARTS = { racePanel, modeFrame }
+-- на телефоне карточки рас ниже (84): рамка лобби меньше уменьшается, и кнопки режимов и группы
+-- остаются под палец даже на самом низком экране
+local CARD_H_PHONE = 84
 local function layoutLobby()
 	local cols = compact and 2 or CARD_COLS
+	local ch = compact and CARD_H_PHONE or CARD_H
 	local rowsN = math.ceil(#cardList / cols)
 	for i, frame in ipairs(cardList) do
-		frame.Position = UDim2.fromOffset(10 + ((i - 1) % cols) * (CARD_W + CARD_GAP), 38 + math.floor((i - 1) / cols) * (CARD_H + CARD_GAP))
+		frame.Size = UDim2.fromOffset(CARD_W, ch)
+		frame.Position = UDim2.fromOffset(10 + ((i - 1) % cols) * (CARD_W + CARD_GAP), 38 + math.floor((i - 1) / cols) * (ch + CARD_GAP))
 	end
-	racePanel.Size = UDim2.fromOffset(cols * CARD_W + (cols - 1) * CARD_GAP + 20, rowsN * (CARD_H + CARD_GAP) + 38)
+	for _, card in pairs(raceCards) do
+		card.tagline.Size = UDim2.new(1, -16, 0, ch - 46)
+		card.tagline.TextSize = compact and 11 or 13
+		-- длинное имя расы на телефоне ужимается в одну строку, а не налезает на описание
+		card.name.TextScaled = compact
+		card.name.TextWrapped = not compact
+	end
+	racePanel.Size = UDim2.fromOffset(cols * CARD_W + (cols - 1) * CARD_GAP + 20, rowsN * (ch + CARD_GAP) + 38)
 	if compact then
 		for _, part in ipairs(LOBBY_PARTS) do
 			part.Parent = lobbyBox
@@ -612,6 +647,7 @@ end
 LobbyEvent.OnClientEvent:Connect(function(info)
 	if type(info) == "table" then
 		lobby = info
+		friends:refresh(info)
 		refreshLobby()
 	end
 end)
@@ -682,7 +718,8 @@ RunService.Heartbeat:Connect(function(dt)
 			headerText.Text = title
 		end
 		-- на телефоне плашка в лобби спрятана: её заголовок показывает рамка карточек рас
-		local raceTitleText = compact and title or "Выберите расу"
+		-- (на компьютере тоже: плашка в лобби спрятана, рамка рас стоит выше неё)
+		local raceTitleText = title
 		if raceTitle.Text ~= raceTitleText then
 			raceTitle.Text = raceTitleText
 		end

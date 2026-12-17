@@ -22,6 +22,7 @@ local Heroes = require(script.Parent:WaitForChild("Heroes"))
 local LaneDefense = require(script.Parent:WaitForChild("LaneDefense"))
 local BotHero = require(script.Parent:WaitForChild("BotHero"))
 local Modes = require(Shared:WaitForChild("Modes"))
+local Parties = require(Shared:WaitForChild("Parties")) -- группы друзей в лобби
 local Rooms = require(script.Parent:WaitForChild("Rooms")) -- каждый матч на своём сервере
 -- Этот сервер — комната одного матча (а не лобби): клиенты прячут выбор режима, лобби-арки не нужны
 local ROOM = Rooms.isMatchServer()
@@ -989,9 +990,17 @@ local function sideOf(m, player)
 	return teamSide(m, player)
 end
 
+-- Группы друзей лобби (Shared.Parties). Запись очереди группы: q.player — лидер, q.members — все.
+local parties = Parties.new()
+
+-- Люди записи очереди
+local function membersOf(q)
+	return q.members or { q.player }
+end
+
 local function queueIndex(player)
 	for i, q in ipairs(queue) do
-		if q.player == player then
+		if q.player == player or (q.members and table.find(q.members, player)) then
 			return i
 		end
 	end
@@ -1025,6 +1034,64 @@ local function arenaLine()
 	return string.format("%s против %s, ход %d", names[1], names[2], m.turn or 1)
 end
 
+------------------------------------------------------------------
+-- Группы друзей: что видит каждый игрок в лобби
+------------------------------------------------------------------
+local function partyInfo(p)
+	local party = Parties.partyOf(parties, p)
+	if not party then
+		return nil
+	end
+	local list = {}
+	for _, member in ipairs(party.members) do
+		table.insert(list, {
+			name = member.DisplayName,
+			userId = member.UserId,
+			leader = member == party.leader,
+			ready = member == party.leader or party.ready[member] == true,
+			me = member == p,
+		})
+	end
+	return {
+		members = list,
+		isLeader = party.leader == p,
+		mode = party.mode,
+		difficulty = party.difficulty,
+		allReady = Parties.allReady(party),
+	}
+end
+
+local function invitesInfo(p)
+	local list = {}
+	for _, from in ipairs(Parties.invitesFor(parties, p, os.clock())) do
+		if from.Parent == Players then
+			table.insert(list, { player = from, name = from.DisplayName, userId = from.UserId })
+		end
+	end
+	return list
+end
+
+-- Другие игроки сервера для списка «Игроки» (не больше 30)
+local function peopleInfo(p)
+	local list = {}
+	local mine = Parties.partyOf(parties, p)
+	for _, other in ipairs(Players:GetPlayers()) do
+		if other ~= p and #list < 30 then
+			local theirs = Parties.partyOf(parties, other)
+			local busy = moving[other] ~= nil or (currentMatch ~= nil and sideOf(currentMatch, other) ~= nil)
+			table.insert(list, {
+				player = other,
+				name = other.DisplayName,
+				userId = other.UserId,
+				together = mine ~= nil and theirs == mine,
+				inParty = theirs ~= nil and theirs ~= mine,
+				busy = busy,
+			})
+		end
+	end
+	return list
+end
+
 -- Сколько людей в комнате из тех, кого ждём
 local function roomInfo()
 	local cfg = room.cfg
@@ -1052,7 +1119,7 @@ end
 local function sendLobby(only)
 	local waiting = {}
 	for _, q in ipairs(queue) do
-		waiting[q.mode] = (waiting[q.mode] or 0) + 1
+		waiting[q.mode] = (waiting[q.mode] or 0) + #membersOf(q) -- людей, а не заявок: группа друзей — двое
 	end
 	local arena = arenaLine()
 	local roomState = ROOM and roomInfo() or nil
@@ -1078,6 +1145,9 @@ local function sendLobby(only)
 			arena = not Rooms.canTeleport() and arena or nil, -- с комнатами арена лобби занята только учебным боем
 			online = #Players:GetPlayers(),
 			room = roomState,
+			party = not ROOM and partyInfo(p) or nil,
+			invites = not ROOM and invitesInfo(p) or nil,
+			people = not ROOM and peopleInfo(p) or nil,
 		})
 	end
 end
@@ -1115,6 +1185,10 @@ local function runMatch(teams, botDifficulty, slots)
 			p:SetAttribute("MatchSide", nil)
 			p:SetAttribute("MatchSlot", nil)
 		end
+		local party = Parties.partyOf(parties, p)
+		if party then
+			Parties.resetReady(party) -- следующий бой группы снова по «Готов»
+		end
 	end
 	if not ok then
 		warn("Матч прерван из-за ошибки: " .. tostring(err))
@@ -1134,28 +1208,51 @@ local function runMatch(teams, botDifficulty, slots)
 end
 
 -- Забрать из очереди записи с номерами idx (по возрастанию): игроки по порядку очереди
+-- Возвращает всех людей по порядку очереди и их записи списками (группы друзей держатся вместе)
 local function takeFromQueue(idx)
-	local group = {}
+	local group, groups = {}, {}
 	for k = #idx, 1, -1 do
-		table.insert(group, 1, queue[idx[k]].player)
+		local members = membersOf(queue[idx[k]])
+		table.insert(groups, 1, members)
+		for j = #members, 1, -1 do
+			table.insert(group, 1, members[j])
+		end
 		table.remove(queue, idx[k])
 	end
-	return group
+	return group, groups
+end
+
+-- Номера игроков по записям: для описания матча (друзья — на одной стороне)
+local function idsOf(groups)
+	local out = {}
+	for i, members in ipairs(groups) do
+		out[i] = {}
+		for _, p in ipairs(members) do
+			table.insert(out[i], p.UserId)
+		end
+	end
+	return out
 end
 
 -- Перенос группы в отдельную комнату матча. Если Roblox откажет, группа играет здесь, на арене лобби.
-local function sendGroup(modeId, group, difficulty)
-	local ids = {}
+local function sendGroup(modeId, group, difficulty, groups)
+	groups = groups or { group }
 	for _, p in ipairs(group) do
 		moving[p] = modeId
-		table.insert(ids, p.UserId)
 	end
 	sendLobby()
 	local races = {}
 	for _, p in ipairs(group) do
 		races[p.UserId] = p:GetAttribute("Race")
 	end
-	local cfg = Modes.makeConfig(modeId, ids, difficulty, races)
+	local cfg = Modes.makeConfig(modeId, idsOf(groups), difficulty, races, true)
+	-- группы друзей: после матча их вернут в лобби вместе и соберут снова
+	cfg.parties = {}
+	for _, ids in ipairs(idsOf(groups)) do
+		if #ids >= 2 then
+			table.insert(cfg.parties, ids)
+		end
+	end
 	local ok, err = Rooms.sendToMatch(group, cfg)
 	if ok then
 		-- Roblox принял перенос. Если у кого-то он всё же сорвётся (Rooms.onTeleportFailed), игрок
@@ -1172,12 +1269,18 @@ local function sendGroup(modeId, group, difficulty)
 		return
 	end
 	warn("Комната матча не открылась, играем на арене лобби: " .. tostring(err))
-	for k = #group, 1, -1 do
-		local p = group[k]
-		moving[p] = nil
-		if p.Parent == Players then
-			table.insert(queue, 1, { player = p, mode = modeId, difficulty = difficulty, here = true })
-			StateEvent:FireClient(p, { notice = "Отдельная комната не открылась. Матч пройдёт на арене этого сервера." })
+	for k = #groups, 1, -1 do
+		local members = {}
+		for _, p in ipairs(groups[k]) do
+			moving[p] = nil
+			if p.Parent == Players then
+				table.insert(members, p)
+				StateEvent:FireClient(p, { notice = "Отдельная комната не открылась. Матч пройдёт на арене этого сервера." })
+			end
+		end
+		if #members > 0 then
+			table.insert(queue, 1, { player = members[1], members = #members > 1 and members or nil,
+				mode = modeId, difficulty = difficulty, here = true })
 		end
 	end
 	startNext()
@@ -1191,8 +1294,11 @@ end
 function startNext()
 	-- вышедших из игры в очереди быть не должно, но проверяем
 	for i = #queue, 1, -1 do
-		if queue[i].player.Parent ~= Players then
-			table.remove(queue, i)
+		for _, p in ipairs(membersOf(queue[i])) do
+			if p.Parent ~= Players then
+				table.remove(queue, i)
+				break
+			end
 		end
 	end
 	if ROOM then
@@ -1218,8 +1324,8 @@ function startNext()
 				real[k] = map[v]
 			end
 			local difficulty = queue[real[1]].difficulty
-			local group = takeFromQueue(real)
-			task.spawn(sendGroup, modeId, group, difficulty)
+			local group, groups = takeFromQueue(real)
+			task.spawn(sendGroup, modeId, group, difficulty, groups)
 		end
 	end
 	-- 2. Арена этого сервера: один матч за раз, первым идёт тот, кто раньше встал в очередь
@@ -1241,9 +1347,9 @@ function startNext()
 			real[k] = map[v]
 		end
 		local difficulty = queue[real[1]].difficulty
-		local group = takeFromQueue(real)
+		local _, groups = takeFromQueue(real)
 		local per = Modes.get(modeId).perSide
-		task.spawn(runMatch, Modes.split(modeId, group), difficulty, { per, per })
+		task.spawn(runMatch, Modes.splitGroups(modeId, groups), difficulty, { per, per })
 		return
 	end
 	sendLobby()
@@ -1301,16 +1407,46 @@ local function enqueue(player, mode, difficulty)
 		sendLobby(player) -- в комнате матча и во время переноса новых заявок нет
 		return
 	end
+	-- Группа друзей встаёт в очередь целиком, по кнопке лидера и когда напарник нажал «Готов».
+	-- Учебный бой — всегда одиночный.
+	local party = mode ~= "tutorial" and Parties.partyOf(parties, player) or nil
+	local members = nil
+	if party then
+		if party.leader ~= player then
+			StateEvent:FireClient(player, { notice = "Режим выбирает и начинает лидер группы." })
+			sendLobby(player)
+			return
+		end
+		if not Parties.allReady(party) then
+			StateEvent:FireClient(player, { notice = "Ждём, пока напарник нажмёт «Готов»." })
+			sendLobby(player)
+			return
+		end
+		members = Parties.members(party)
+		for _, p in ipairs(members) do
+			if moving[p] or (currentMatch and sideOf(currentMatch, p)) or p:GetAttribute("InHomeBase") ~= nil or p:GetAttribute("InTrials") ~= nil then
+				StateEvent:FireClient(player, { notice = p.DisplayName .. " сейчас занят: в матче, на своей базе или в Коридоре." })
+				sendLobby(player)
+				return
+			end
+		end
+		if mode == "bot" then
+			mode = "teambot" -- вдвоём против бота — это «2 против 2 ботов»
+		end
+	end
 	local at = queueIndex(player)
-	if at and queue[at].mode == mode then
+	if at and queue[at].mode == mode and queue[at].player == player then
 		queue[at].difficulty = difficulty or queue[at].difficulty -- сложность бота можно сменить, стоя в очереди
 		sendLobby(player) -- повтор той же заявки место в очереди не меняет
 		return
 	end
-	removeFromQueue(player)
-	table.insert(queue, { player = player, mode = mode, difficulty = difficulty })
+	for _, p in ipairs(members or { player }) do
+		removeFromQueue(p)
+	end
+	table.insert(queue, { player = player, members = members, mode = mode, difficulty = difficulty })
 	startNext()
 end
+
 
 local lastLobbyAt = {}
 
@@ -1326,8 +1462,24 @@ end
 -- Вернуть игрока из комнаты матча в лобби
 local backing = {}
 local function sendBack(players)
-	local list = {}
+	-- друзья из одной группы возвращаются вместе: только так они попадут на один сервер лобби
+	local groups = room.cfg and room.cfg.parties or {}
+	local wanted = {}
 	for _, p in ipairs(players) do
+		wanted[p] = true
+		for _, ids in ipairs(groups) do
+			if table.find(ids, p.UserId) then
+				for _, id in ipairs(ids) do
+					local friend = Players:GetPlayerByUserId(id)
+					if friend and not (currentMatch and sideOf(currentMatch, friend)) then
+						wanted[friend] = true
+					end
+				end
+			end
+		end
+	end
+	local list = {}
+	for p in pairs(wanted) do
 		if p.Parent == Players and not backing[p] then
 			backing[p] = true
 			table.insert(list, p)
@@ -1337,7 +1489,7 @@ local function sendBack(players)
 		return
 	end
 	task.spawn(function()
-		local ok, err = Rooms.backToLobby(list)
+		local ok, err = Rooms.backToLobby(list, groups)
 		if not ok then
 			warn("Не удалось вернуть в лобби: " .. tostring(err))
 			for _, p in ipairs(list) do
@@ -1393,6 +1545,67 @@ LobbyEvent.OnServerEvent:Connect(function(player, action, arg, extra)
 		end
 	elseif action == "hello" then
 		sendLobby(player)
+	elseif ROOM then
+		return -- в комнате матча групп нет: их собирают в лобби
+	elseif action == "invite" then
+		-- позвать игрока этого сервера в свою группу
+		if typeof(arg) ~= "Instance" or not arg:IsA("Player") or arg.Parent ~= Players then
+			return
+		end
+		local ok, why = Parties.invite(parties, player, arg, os.clock())
+		StateEvent:FireClient(player, { notice = ok and ("Приглашение отправлено: " .. arg.DisplayName .. ".") or why })
+		sendLobby(arg)
+		sendLobby(player)
+	elseif action == "accept" or action == "decline" then
+		if typeof(arg) ~= "Instance" or not arg:IsA("Player") then
+			return
+		end
+		if action == "decline" then
+			Parties.decline(parties, player, arg)
+			if arg.Parent == Players then
+				StateEvent:FireClient(arg, { notice = player.DisplayName .. " отказался от приглашения." })
+			end
+			sendLobby(player)
+			return
+		end
+		removeFromQueue(player) -- в группу идут из лобби: прежний поиск снимается
+		removeFromQueue(arg)
+		local party, why = Parties.accept(parties, player, arg, os.clock())
+		if not party then
+			StateEvent:FireClient(player, { notice = why })
+		end
+		sendLobby()
+	elseif action == "leaveParty" then
+		local party = Parties.partyOf(parties, player)
+		if party then
+			for _, p in ipairs(party.members) do
+				removeFromQueue(p) -- группа распалась: её поиск снимается
+			end
+			Parties.leave(parties, player)
+		end
+		sendLobby()
+	elseif action == "ready" then
+		Parties.setReady(parties, player, arg == true)
+		sendLobby()
+	elseif action == "partyMode" then
+		-- лидер выбирает режим группы; начинает кнопкой «Начать» (action "start")
+		if Modes.isPlayable(arg) then
+			local difficulty = nil
+			if Modes.get(arg).vsBots or arg == "bot" then
+				difficulty = (Config.Bot.levels[extra] and extra ~= "tutorial") and extra or Config.Bot.default
+			end
+			Parties.setMode(parties, player, arg, difficulty)
+		end
+		sendLobby()
+	elseif action == "start" then
+		local party = Parties.partyOf(parties, player)
+		if party and party.leader == player and party.mode then
+			-- сложность бота лидер мог поменять после выбора режима: берём ту, что пришла с «Начать»
+			if party.difficulty and Config.Bot.levels[arg] and arg ~= "tutorial" then
+				party.difficulty = arg
+			end
+			enqueue(player, party.mode, party.difficulty)
+		end
 	end
 end)
 
@@ -1574,6 +1787,13 @@ Players.PlayerRemoving:Connect(function(player)
 	lastLeaveAt[player] = nil
 	moving[player] = nil
 	backing[player] = nil
+	local party = Parties.partyOf(parties, player)
+	if party then
+		for _, p in ipairs(party.members) do
+			removeFromQueue(p) -- напарник ушёл из игры: поиск группы снимается
+		end
+	end
+	Parties.remove(parties, player)
 	removeFromQueue(player)
 	local m = currentMatch
 	local side = m and sideOf(m, player)
@@ -1587,6 +1807,40 @@ end)
 Players.PlayerAdded:Connect(function()
 	task.delay(2, sendLobby)
 end)
+
+-- Друзья вернулись из комнаты матча: собираем их группу заново, когда оба на сервере.
+-- Группа собирается, только если каждый из её людей пришёл с одним и тем же составом.
+local pendingParty = {} -- [userId] = { ids = {...}, at = os.clock() }
+local function tryReform(player)
+	local groups = Rooms.readBackParties(player)
+	if not groups then
+		return
+	end
+	for _, ids in ipairs(groups) do
+		if table.find(ids, player.UserId) then
+			pendingParty[player.UserId] = { ids = ids, at = os.clock(), key = table.concat(ids, ",") }
+			local list = {}
+			for _, id in ipairs(ids) do
+				local p = Players:GetPlayerByUserId(id)
+				local mine = pendingParty[id]
+				if not p or not mine or mine.key ~= pendingParty[player.UserId].key or os.clock() - mine.at > 120 then
+					return -- ждём остальных
+				end
+				table.insert(list, p)
+			end
+			if Parties.form(parties, list) then
+				for _, id in ipairs(ids) do
+					pendingParty[id] = nil
+				end
+				sendLobby()
+			end
+			return
+		end
+	end
+end
+if not ROOM then
+	Players.PlayerAdded:Connect(tryReform)
+end
 
 -- Перенос сорвался у игрока: он остался в лобби и снова может выбрать режим
 Rooms.onTeleportFailed(function(player, result, message)

@@ -1,0 +1,115 @@
+-- Группы друзей в лобби и подбор матчей с группами без Studio: luau tests/parties.luau
+local Parties = require("../src/shared/Parties")
+local Modes = require("../src/shared/Modes")
+
+local failed = 0
+local function check(ok, text)
+	if not ok then
+		failed += 1
+		print("ОШИБКА: " .. text)
+	end
+end
+
+-- 1. Приглашение, принять, состав, лидер
+do
+	local s = Parties.new()
+	check(Parties.invite(s, "a", "a", 0) == false, "себя не позвать")
+	check(Parties.invite(s, "a", "b", 0) == true, "Аня зовёт Борю")
+	check(#Parties.invitesFor(s, "b", 1) == 1, "у Бори одно приглашение")
+	local party = Parties.accept(s, "b", "a", 5)
+	check(party ~= nil and party.leader == "a" and #party.members == 2, "Боря принял, лидер Аня")
+	check(Parties.partyOf(s, "a") == Parties.partyOf(s, "b"), "одна группа на двоих")
+	check(Parties.isLeader(s, "a") and not Parties.isLeader(s, "b"), "лидер Аня")
+	check(not Parties.allReady(party), "Боря ещё не готов")
+	check(Parties.setReady(s, "b", true) and Parties.allReady(party), "Боря готов — можно начинать")
+	check(not Parties.setReady(s, "a", false), "лидеру «готов» не нужен")
+	check(Parties.invite(s, "a", "c", 6) == false, "третьего в группу не позвать")
+	check(Parties.invite(s, "b", "c", 6) == false, "звать может только лидер")
+	check(Parties.setMode(s, "a", "team") and party.mode == "team", "лидер выбрал режим")
+	check(not Parties.setMode(s, "b", "duel") and party.mode == "team", "не лидер режим не меняет")
+	Parties.resetReady(party)
+	check(not Parties.allReady(party), "после матча «готов» сброшен")
+end
+
+-- 2. Просроченное и отклонённое приглашение
+do
+	local s = Parties.new()
+	Parties.invite(s, "a", "b", 0)
+	check(Parties.accept(s, "b", "a", Parties.INVITE_TTL + 1) == nil, "просроченное приглашение не действует")
+	check(Parties.partyOf(s, "a") == nil, "группа не возникла")
+	Parties.invite(s, "a", "b", 100)
+	Parties.decline(s, "b", "a")
+	check(Parties.accept(s, "b", "a", 101) == nil, "отклонённое не принять")
+	check(#Parties.invitesFor(s, "b", 101) == 0, "приглашений не осталось")
+end
+
+-- 3. Выход: группа из одного распадается; принять другое приглашение — уйти из прежней группы
+do
+	local s = Parties.new()
+	Parties.invite(s, "a", "b", 0)
+	Parties.accept(s, "b", "a", 0)
+	Parties.leave(s, "a")
+	check(Parties.partyOf(s, "a") == nil and Parties.partyOf(s, "b") == nil, "лидер ушёл — группы нет")
+
+	Parties.invite(s, "a", "b", 0)
+	Parties.accept(s, "b", "a", 0)
+	Parties.invite(s, "c", "b", 0)
+	local p2 = Parties.accept(s, "b", "c", 0)
+	check(p2 and p2.leader == "c" and Parties.partyOf(s, "a") == nil, "Боря ушёл к Вике, группа Ани распалась")
+	Parties.remove(s, "c")
+	check(Parties.partyOf(s, "b") == nil, "Вика вышла из игры — Боря без группы")
+	Parties.invite(s, "d", "e", 0)
+	Parties.remove(s, "d")
+	check(#Parties.invitesFor(s, "e", 1) == 0, "приглашение вышедшего пропало")
+end
+
+-- 4. Собрать группу заново после комнаты матча
+do
+	local s = Parties.new()
+	local party = Parties.form(s, { "a", "b" })
+	check(party and party.leader == "a" and Parties.partyOf(s, "b") == party, "группа собрана заново")
+	check(Parties.form(s, { "a", "c" }) == nil, "занятого в другую группу не собрать")
+	check(Parties.form(s, { "z" }) == nil, "группа из одного не собирается")
+end
+
+-- 5. Подбор матча с группами
+do
+	local function e(mode, members)
+		return { player = members[1], mode = mode, members = members }
+	end
+	local mode, idx = Modes.pickGroup({ e("duel", { "a", "b" }) })
+	check(mode == "duel" and #idx == 1, "друзья в 1 на 1 играют друг против друга сразу")
+	local sides = Modes.splitGroups("duel", { { 1, 2 } })
+	check(#sides[1] == 1 and #sides[2] == 1, "друзья в 1 на 1 по разные стороны")
+
+	mode, idx = Modes.pickGroup({ e("teambot", { "a", "b" }) })
+	check(mode == "teambot" and #idx == 1, "друзья против ботов начинают сразу")
+	sides = Modes.splitGroups("teambot", { { 1, 2 } })
+	check(#sides[1] == 2 and #sides[2] == 0, "друзья против ботов на одной стороне")
+
+	check(Modes.pickGroup({ e("team", { "a", "b" }), { player = "c", mode = "team" } }) == nil, "2 на 2: трое — ждём четвёртого")
+	mode, idx = Modes.pickGroup({ e("team", { "a", "b" }), { player = "c", mode = "team" }, { player = "d", mode = "team" } })
+	check(mode == "team" and #idx == 3, "2 на 2: друзья и двое одиночек")
+	sides = Modes.splitGroups("team", { { 1, 2 }, { 3 }, { 4 } })
+	check(#sides[1] == 2 and sides[1][1] == 1 and sides[1][2] == 2 and #sides[2] == 2, "друзья в 2 на 2 в одной команде")
+	sides = Modes.splitGroups("team", { { 3 }, { 1, 2 }, { 4 } })
+	check(table.find(sides[1], 1) and table.find(sides[1], 2), "друзья вместе, даже если одиночка встал раньше")
+	mode, idx = Modes.pickGroup({ e("team", { "a", "b" }), e("team", { "c", "d" }) })
+	check(mode == "team" and #idx == 2, "2 на 2: группа против группы")
+	sides = Modes.splitGroups("team", { { 1, 2 }, { 3, 4 } })
+	check(sides[1][1] == 1 and sides[2][1] == 3, "группа против группы по сторонам")
+
+	-- одиночка в 1 на 1 с группой не сводится (троих не бывает), ждёт другого одиночку
+	mode = Modes.pickGroup({ { player = "x", mode = "duel" }, e("duel", { "a", "b" }) })
+	check(mode == "duel", "группа 1 на 1 не ждёт одиночку")
+	local cfg = Modes.makeConfig("team", { { 11, 22 }, { 33 }, { 44 } }, nil, nil, true)
+	local clean = Modes.checkConfig(cfg, {})
+	check(clean and Modes.sideOf(clean, 11) == Modes.sideOf(clean, 22), "в описании матча друзья на одной стороне")
+end
+
+if failed == 0 then
+	print("parties: все проверки прошли")
+else
+	print("parties: ошибок " .. failed)
+	error("проверки не прошли")
+end
