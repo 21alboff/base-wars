@@ -1023,7 +1023,8 @@ local LABEL_COLOR = {
 
 local function playSound(position)
 	local ids = Config.Sounds and Config.Sounds.Enabled and Config.Sounds.Melee
-	if not ids or not ids[1] or not SoundBank.claim(0.8) then -- общий микшер (Shared.SoundBank)
+	local slot = ids and ids[1] and SoundBank.claim(0.8) -- общий микшер (Shared.SoundBank)
+	if not slot then
 		return
 	end
 	local holder = Instance.new("Attachment")
@@ -1034,6 +1035,7 @@ local function playSound(position)
 	sound.Volume = Config.Sounds.Volume or 0.5
 	sound.PlaybackSpeed = 0.9 + math.random() * 0.2
 	sound.Parent = holder
+	SoundBank.bind(slot, sound)
 	sound:Play()
 	Debris:AddItem(holder, 2)
 end

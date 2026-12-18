@@ -100,11 +100,12 @@ local function play(name, pos, opts)
 		return nil
 	end
 	-- телефон: общий микшер (Shared.SoundBank.claim), важным сигналам оставлен резерв
-	if not Bank.claim(math.min(opts.life or 8, 2), opts.important) then
+	local slot = Bank.claim(math.min(opts.life or 8, 2), opts.important)
+	if not slot then
 		return nil
 	end
 	lastPlayed[key] = now
-	local s = Instance.new("Sound")
+	local s = Bank.bind(slot, Instance.new("Sound"))
 	s.SoundId = id
 	s.Volume = entry.volume * (opts.volume or 1)
 	s.PlaybackSpeed = (opts.pitch or 1) * (opts.steady and 1 or rng:NextNumber(0.95, 1.05))
@@ -366,10 +367,12 @@ FxEvent.OnClientEvent:Connect(function(list)
 				-- Рог: раз на сторону за матч, слышат обе стороны
 				local key = "Horn" .. tostring(state and state.matchId) .. ":" .. tostring(e.side)
 				if not lastPlayed[key] then
-					lastPlayed[key] = os.clock()
-					duck(Bank.HornDuck, Bank.HornDuckTime)
-					-- у каждой стороны свой ключ: два Рога подряд звучат оба
-					play("Horn", nil, { steady = true, life = 5, important = true, key = "HornSide" .. tostring(e.side) })
+					-- у каждой стороны свой ключ: два Рога подряд звучат оба. Музыка тише и Рог считается
+					-- сыгранным, только если звук правда пошёл
+					if play("Horn", nil, { steady = true, life = 5, important = true, key = "HornSide" .. tostring(e.side) }) then
+						lastPlayed[key] = os.clock()
+						duck(Bank.HornDuck, Bank.HornDuckTime)
+					end
 				end
 			elseif e.k == "stand" and typeof(e.pos) == "Vector3" and not e.cannon then
 				duck()
@@ -403,7 +406,6 @@ local function stopLoop(em)
 	if em.loop then
 		local s = em.loop
 		em.loop, em.loopName = nil, nil
-		Bank.loops = math.max(0, Bank.loops - 1)
 		fadeTo(s, 0, 0.4)
 		Debris:AddItem(s, 0.5)
 	end
@@ -513,8 +515,9 @@ RunService.Heartbeat:Connect(function(dt)
 		end
 		if id and entry then
 			if entry.loop then
-				if not em.loop then
-					local s = Instance.new("Sound")
+				local slot = not em.loop and Bank.claim(1) -- петля держит место, пока звучит
+				if slot then
+					local s = Bank.bind(slot, Instance.new("Sound"))
 					s.SoundId = id
 					s.Looped = true
 					s.Volume = 0
@@ -527,11 +530,14 @@ RunService.Heartbeat:Connect(function(dt)
 					s:Play()
 					fadeTo(s, entry.volume, 0.4)
 					em.loop, em.loopName = s, name
-					Bank.loops += 1
 				end
-			elseif (not em.nextStep or now >= em.nextStep) and Bank.claim(0.4) then
+			elseif not entry.loop and (not em.nextStep or now >= em.nextStep) then
 				em.nextStep = now + (entry.every or 0.5) * rng:NextNumber(0.9, 1.1)
-				local s = Instance.new("Sound")
+				local slot = Bank.claim(0.4)
+				local s = slot and Bank.bind(slot, Instance.new("Sound"))
+				if not s then
+					continue
+				end
 				s.SoundId = id
 				s.Volume = entry.volume * math.min(1.5, 0.8 + bestN * 0.1)
 				s.PlaybackSpeed = rng:NextNumber(0.9, 1.1)
@@ -584,9 +590,10 @@ task.spawn(function()
 			play("ShopBuy", nil, { steady = true, life = 3 }) -- сервер принял покупку в лавке гоблина
 		elseif data.shop == "no" then
 			play("ShopDenied", nil, { steady = true, life = 3 })
-		elseif type(data.gold) == "number" and data.gold > 0 then
-			-- pickup: подобрал с земли; иначе это награда за кэмп — свой звон
-			play(data.pickup and "GoldPickup" or "CampReward", nil, { steady = true, life = 3 })
+		elseif (type(data.gold) == "number" and data.gold > 0) or (type(data.shards) == "number" and data.shards > 0) then
+			-- pickup: подобрал с земли (золото или одни куски реликвии); иначе награда за кэмп — свой звон
+			local onlyShards = not (type(data.gold) == "number" and data.gold > 0)
+			play(data.pickup and "GoldPickup" or "CampReward", nil, { steady = true, life = 3, pitch = onlyShards and 1.3 or 1 })
 		elseif type(data.note) == "string" and string.find(data.note, "маны", 1, true) then
 			play("ManaEmpty", nil, { steady = true, life = 3 })
 		end
@@ -775,7 +782,7 @@ task.spawn(function()
 	if not creeps then
 		return
 	end
-	local windups = {}
+	local windups = { beast = {}, wolf = {} } -- рыки за последнюю секунду: у волков свой лимит, крупным зверям не мешают
 	creeps.DescendantAdded:Connect(function(d)
 		if d.Name ~= "Windup" or not d:IsA("Highlight") then
 			return
@@ -786,19 +793,22 @@ task.spawn(function()
 		if not pivot or not cam or (cam.CFrame.Position - pivot).Magnitude > 70 then
 			return
 		end
+		local name = string.lower(model.Name)
+		local wolf = string.find(name, "wolf", 1, true) ~= nil or string.find(model.Name, "Волк", 1, true) ~= nil
+			or string.find(model.Name, "волк", 1, true) ~= nil
+		local list = wolf and windups.wolf or windups.beast
 		local now = os.clock()
-		for i = #windups, 1, -1 do
-			if now - windups[i] > 1 then
-				table.remove(windups, i)
+		for i = #list, 1, -1 do
+			if now - list[i] > 1 then
+				table.remove(list, i)
 			end
 		end
-		if #windups >= 2 then
+		if #list >= (wolf and 1 or 2) then
 			return
 		end
-		table.insert(windups, now)
-		local wolf = string.find(string.lower(model.Name), "wolf", 1, true) ~= nil
+		table.insert(list, now)
 		play("BeastWindup", pivot, {
-			key = model, near = 10, far = 55, life = 3, important = true,
+			key = model, near = 10, far = 55, life = 3, important = not wolf, -- опасный удар голема или тролля — важный
 			volume = wolf and 0.7 or 1, pitch = wolf and 1.25 or 0.9,
 		})
 	end)
