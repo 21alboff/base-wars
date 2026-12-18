@@ -530,8 +530,11 @@ local function sendState(m)
 					return #names > 0 and names or nil
 				end)(),
 				-- у соперников-людей кого-то заменяет бот
-				enemyStandIn = #teamOf(m, enemy) > 0 and #teamOf(m, enemy) < (m.slots and m.slots[enemy] or 1) or nil,
-				botLevel = m.botSides and m.botSides[enemy] and Config.Bot.levels[m.botSides[enemy]].name or nil,
+				-- (и когда ушли все соперники: сторона начинала с людьми — отчёт dot 91)
+				enemyStandIn = m.humanSides and m.humanSides[enemy] and #teamOf(m, enemy) < (m.slots and m.slots[enemy] or 1) or nil,
+				-- сложность бота — только у стороны, где людей нет и не было; после замены подпись не остаётся
+				botLevel = not (m.humanSides and m.humanSides[enemy]) and not m.players[enemy] and m.botSides and m.botSides[enemy]
+					and Config.Bot.levels[m.botSides[enemy]].name or nil,
 				turn = m.turn,
 				maxTurns = Config.Army.turns,
 				wave = m.waveInTurn,
@@ -817,9 +820,25 @@ end
 -- Свободные места стороны занимают боты: в «2 против 2 ботов» у врага два бота, а в «2 на 2»
 -- бот встаёт за того, кто не дошёл до комнаты или вышел из матча
 local function fillBots(m, side, difficulty)
-	local need = (m.slots and m.slots[side] or 1) - #teamOf(m, side)
-	for slot = 1, need do
-		if not BotHero.has(side, slot) then
+	-- боты встают на свободные места, не занятые людьми (MatchSlot), а не на 1..сколько не хватает:
+	-- иначе человек и бот делили бы первое место (отчёт dot 91)
+	local per = m.slots and m.slots[side] or 1
+	local taken = {}
+	for _, p in ipairs(teamOf(m, side)) do
+		local s = p:GetAttribute("MatchSlot")
+		if s then
+			taken[s] = true
+		end
+	end
+	local need = per - #teamOf(m, side)
+	for slot = 1, per do
+		if need <= 0 then
+			break
+		end
+		if not taken[slot] then
+			need -= 1
+		end
+		if not taken[slot] and not BotHero.has(side, slot) then
 			local ok, err = pcall(startBot, m, side, difficulty, slot)
 			if not ok then
 				warn("Герой бота не встал, бот получает доход без него: " .. tostring(err))
@@ -1260,6 +1279,8 @@ local function runMatch(teams, botDifficulty, slots)
 	m.teams = { table.clone(teams[1] or {}), table.clone(teams[2] or {}) }
 	m.slots = { math.max(1, slots and slots[1] or 1), math.max(1, slots and slots[2] or 1) }
 	syncCaptains(m)
+	-- на каких сторонах начинали люди: там бот — только заместитель (метки в шапке)
+	m.humanSides = { #m.teams[1] > 0, #m.teams[2] > 0 }
 	local all = everyone(m)
 	m.profileMode = (#teamOf(m, 1) > 0 and #teamOf(m, 2) > 0) and "pvp" or "bot"
 	-- Герои (Server.Heroes) по этим меткам знают, чей алтарь и сколько ждать возрождения
@@ -1758,6 +1779,14 @@ LobbyEvent.OnServerEvent:Connect(function(player, action, arg, extra)
 	elseif action == "leaveParty" then
 		local party = Parties.partyOf(parties, player)
 		if party then
+			for _, member in ipairs(party.members) do
+				if moving[member] then
+					-- состав группы уже ушёл в комнату матча вместе с переносом: выйти можно после боя (отчёт dot 91)
+					StateEvent:FireClient(player, { notice = "Бой уже найден, группа переносится. Выйти из группы можно после боя." })
+					sendLobby()
+					return
+				end
+			end
 			for _, p in ipairs(party.members) do
 				removeFromQueue(p) -- группа распалась: её поиск снимается
 			end
@@ -2092,10 +2121,30 @@ Rooms.onTeleportFailed(function(player, result, message, attempt, kind)
 	local info = roomOfAttempt[attempt]
 	if info and not info.retried[player] and player.Parent == Players then
 		info.retried[player] = true
+		-- у повтора свой номер: отказ исходного переноса и отказ повтора не путаются, а если
+		-- отметку сняли (новый выбор режима, выход), уже запланированный повтор не уходит (отчёт dot 91)
+		attemptCounter += 1
+		local retry = attemptCounter
+		movingAttempt[player] = retry
+		roomOfAttempt[retry] = info -- тот же retried: второго повтора не будет
+		task.delay(30, function()
+			roomOfAttempt[retry] = nil
+			if movingAttempt[player] == retry and player.Parent == Players then
+				-- повтор так и не довёз: игрок снова свободен в лобби
+				moving[player] = nil
+				movingAttempt[player] = nil
+				StateEvent:FireClient(player, { notice = "Перенос в комнату матча не удался. Выберите режим ещё раз." })
+				sendLobby()
+			end
+		end)
+		local cfg = table.clone(info.cfg)
+		cfg.attempt = retry
 		StateEvent:FireClient(player, { notice = "Перенос сорвался, пробуем ещё раз…" })
 		task.spawn(function()
-			local ok = Rooms.joinRoom(player, info.code, info.cfg)
-			if not ok and movingAttempt[player] == attempt then
+			local ok = Rooms.joinRoom(player, info.code, cfg, function()
+				return player.Parent == Players and movingAttempt[player] == retry
+			end)
+			if not ok and movingAttempt[player] == retry then
 				moving[player] = nil
 				movingAttempt[player] = nil
 				StateEvent:FireClient(player, { notice = "Перенос в комнату матча не удался. Выберите режим ещё раз." })

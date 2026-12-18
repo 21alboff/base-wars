@@ -34,9 +34,13 @@ end
 
 -- wholeGroup: переносить только всех сразу. Если кто-то вышел, пока ждали, повтора не будет:
 -- билет комнаты рассчитан на всю группу (отчёт dot 83), лобби само вернёт остаток в очередь.
-local function teleport(players, options, wholeGroup)
+-- stillValid(): спрашивается перед каждой попыткой; false — перенос больше не нужен (его отменили)
+local function teleport(players, options, wholeGroup, stillValid)
 	local lastErr = nil
 	for attempt = 1, 3 do
+		if stillValid and not stillValid() then
+			return false, "перенос отменён"
+		end
 		local ok, err = pcall(function()
 			return TeleportService:TeleportAsync(game.PlaceId, players, options)
 		end)
@@ -80,11 +84,11 @@ function Rooms.sendToMatch(players, config)
 end
 
 -- Догнать свою группу: перенести игрока в уже открытую комнату матча по её коду
-function Rooms.joinRoom(player, code, config)
+function Rooms.joinRoom(player, code, config, stillValid)
 	local options = Instance.new("TeleportOptions")
 	options.ReservedServerAccessCode = code
 	options:SetTeleportData(config)
-	return teleport({ player }, options)
+	return teleport({ player }, options, false, stillValid)
 end
 
 -- Вернуть игроков в лобби (на любой публичный сервер игры). parties — группы друзей (списки userId):
