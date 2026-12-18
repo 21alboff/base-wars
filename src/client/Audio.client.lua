@@ -407,9 +407,9 @@ local function stopLoop(em)
 	if em.loop then
 		local s = em.loop
 		em.loop, em.loopName = nil, nil
-		Bank.release(s)
-		fadeTo(s, 0, 0.4)
-		Debris:AddItem(s, 0.5)
+		-- место в микшере держится до конца короткого затухания: звук ещё слышен
+		fadeTo(s, 0, 0.2)
+		Debris:AddItem(s, 0.22)
 	end
 end
 
@@ -792,7 +792,7 @@ task.spawn(function()
 		local model = d.Parent
 		local pivot = model and model:IsA("Model") and model:GetPivot().Position
 		local cam = workspace.CurrentCamera
-		if not pivot or not cam or (cam.CFrame.Position - pivot).Magnitude > 70 then
+		if not pivot or not cam or (cam.CFrame.Position - pivot).Magnitude > 55 then -- дальше рык не слышен: квоту не тратим
 			return
 		end
 		local name = string.lower(model.Name)
