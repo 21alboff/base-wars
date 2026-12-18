@@ -321,11 +321,14 @@ local function drawDynamic(view)
 	local char = player.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
-	local mine = root and hum and hum.Health > 0 and { root.Position.X, root.Position.Z } or nil
+	local dead = hum ~= nil and hum.Health <= 0
+	local mine = root and hum and not dead and { root.Position.X, root.Position.Z } or nil
 	local k = 0
 	for _, h in ipairs(intel.heroes) do
 		if h[4] then
-			mine = mine or { h[2], h[3] }
+			if not dead then -- мёртвый герой не получает запасную метку из сводки
+				mine = mine or { h[2], h[3] }
+			end
 		else
 			k += 1
 			local f = heroDot(view, k)
@@ -729,8 +732,8 @@ StateEvent.OnClientEvent:Connect(function(s)
 	end
 end)
 
-IntelEvent.OnClientEvent:Connect(function(b)
-	if not inMatch or intelFor ~= matchId then
+IntelEvent.OnClientEvent:Connect(function(b, forMatch)
+	if not inMatch or intelFor ~= matchId or forMatch ~= matchId then
 		return
 	end
 	local data = ArmyPower.unpack(b, HX, HZ)

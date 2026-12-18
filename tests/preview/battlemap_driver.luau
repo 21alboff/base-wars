@@ -83,7 +83,7 @@ do
 				units = view.units,
 			}, Config.Map.HalfX, Config.Map.HalfZ)
 			lastPack = b
-			IntelEvent.OnClientEvent:Fire(b)
+			IntelEvent.OnClientEvent:Fire(b, 7)
 			if DEBUG and t % 20 == 0 then
 				print(string.format("t=%d units=%d power %.0f / %.0f", t, #m.units, power.total[1], power.total[2]))
 			end
@@ -95,7 +95,7 @@ do
 				o.Activated:Fire()
 			end
 		end
-		IntelEvent.OnClientEvent:Fire(lastPack)
+		IntelEvent.OnClientEvent:Fire(lastPack, 7)
 	end
 end
 
