@@ -820,8 +820,7 @@ function Skills.use(player, slot, aim)
 		return
 	end
 	if not chosen then
-		player:SetAttribute("Skill_" .. slot, "A")
-		Skills.offerCards(player)
+		player:SetAttribute("Skill_" .. slot, "A") -- на время применения; закрепится, только если оно удалось
 	end
 	-- прицел: точка рядом с героем и без NaN/бесконечности (NaN проходит любое сравнение «больше»)
 	local finite = typeof(aim) == "Vector3" and aim.X == aim.X and aim.Y == aim.Y and aim.Z == aim.Z
@@ -835,6 +834,13 @@ function Skills.use(player, slot, aim)
 	local ok = Cast[cls][slot](player, sk, rank, v, root, aim)
 	s.slotNow = nil
 	s.resonance = nil
+	if not chosen then
+		if ok then
+			Skills.offerCards(player)
+		else
+			player:SetAttribute("Skill_" .. slot, nil) -- умение отказало: выбор остаётся за игроком (отчёт dot 72)
+		end
+	end
 	if ok then
 		player:SetAttribute("Mana", math.max(0, Skills.mana(player) - cost))
 		s.lastCast = now()

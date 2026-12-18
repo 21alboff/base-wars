@@ -632,6 +632,9 @@ function Heroes.buy(player, id, lane)
 	local side = player:GetAttribute("MatchSide")
 	local character = player.Character
 	local root = character and rootOf(character)
+	if not workspace:GetAttribute("BattleTurn") then
+		return "лавка открыта только во время матча" -- после итога не торгуют (отчёт dot 74)
+	end
 	if not side or not root or not aliveHumanoid(character) then
 		return "покупать можно только в матче"
 	end
@@ -702,6 +705,9 @@ function Heroes.sell(player, id)
 	local side = player:GetAttribute("MatchSide")
 	local character = player.Character
 	local root = character and rootOf(character)
+	if not workspace:GetAttribute("BattleTurn") then
+		return "лавка открыта только во время матча" -- после итога не торгуют (отчёт dot 74)
+	end
 	if not side or not root or not aliveHumanoid(character) then
 		return "продавать можно только в матче"
 	end
