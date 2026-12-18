@@ -32,14 +32,16 @@ function Rooms.canTeleport()
 	return ok and not studio and type(game.PlaceId) == "number" and game.PlaceId ~= 0
 end
 
-local function teleport(players, options)
+-- wholeGroup: переносить только всех сразу. Если кто-то вышел, пока ждали, повтора не будет:
+-- билет комнаты рассчитан на всю группу (отчёт dot 83), лобби само вернёт остаток в очередь.
+local function teleport(players, options, wholeGroup)
 	local lastErr = nil
 	for attempt = 1, 3 do
 		local ok, err = pcall(function()
 			return TeleportService:TeleportAsync(game.PlaceId, players, options)
 		end)
 		if ok then
-			return true
+			return true, nil, err -- err здесь — ответ Roblox (TeleportAsyncResult)
 		end
 		lastErr = err
 		task.wait(attempt * 2)
@@ -50,27 +52,46 @@ local function teleport(players, options)
 				table.insert(still, p)
 			end
 		end
-		players = still
-		if #players == 0 then
+		if #still == 0 then
 			return false, "все вышли"
 		end
+		if wholeGroup and #still < #players then
+			return false, "кто-то вышел из игры"
+		end
+		players = still
 	end
 	return false, tostring(lastErr)
 end
 
 -- Перенести группу в новую комнату матча. Ждёт ответа Roblox (несколько секунд).
+-- Возвращает ok, ошибка, код комнаты (по нему можно догнать группу, если у кого-то перенос сорвался).
 function Rooms.sendToMatch(players, config)
 	local options = Instance.new("TeleportOptions")
 	options.ShouldReserveServer = true
 	options:SetTeleportData(config)
-	return teleport(players, options)
+	local ok, err, result = teleport(players, options, true)
+	local code = nil
+	if ok and result then
+		pcall(function()
+			code = result.ReservedServerAccessCode
+		end)
+	end
+	return ok, err, code
+end
+
+-- Догнать свою группу: перенести игрока в уже открытую комнату матча по её коду
+function Rooms.joinRoom(player, code, config)
+	local options = Instance.new("TeleportOptions")
+	options.ReservedServerAccessCode = code
+	options:SetTeleportData(config)
+	return teleport({ player }, options)
 end
 
 -- Вернуть игроков в лобби (на любой публичный сервер игры). parties — группы друзей (списки userId):
 -- в лобби их соберут заново. Все переданные игроки попадают на один сервер.
-function Rooms.backToLobby(players, parties)
+function Rooms.backToLobby(players, parties, attempt)
 	local options = Instance.new("TeleportOptions")
-	options:SetTeleportData({ backFromMatch = true, parties = parties })
+	options:SetTeleportData({ backFromMatch = true, parties = parties, attempt = attempt })
 	return teleport(players, options)
 end
 
@@ -125,16 +146,20 @@ function Rooms.onTeleportFailed(callback)
 	end
 	signal:Connect(function(player, result, message, _placeId, options)
 		-- номер попытки переноса из её данных (Rooms.sendToMatch): по нему отличаем старый отказ от нового
-		local attempt = nil
+		-- kind: "back" — возврат в лобби, "match" — перенос в комнату, nil — не наш перенос
+		local attempt, kind = nil, nil
 		if options then
 			local ok, data = pcall(function()
 				return options:GetTeleportData()
 			end)
-			if ok and type(data) == "table" and type(data.attempt) == "number" then
-				attempt = data.attempt
+			if ok and type(data) == "table" then
+				kind = data.backFromMatch == true and "back" or (data.mode ~= nil and "match" or nil)
+				if type(data.attempt) == "number" then
+					attempt = data.attempt
+				end
 			end
 		end
-		callback(player, tostring(result), tostring(message), attempt)
+		callback(player, tostring(result), tostring(message), attempt, kind)
 	end)
 end
 

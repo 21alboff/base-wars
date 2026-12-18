@@ -524,6 +524,10 @@ local function phoneLine()
 		table.insert(parts, a.nextPrice and string.format("казна %d/%d", a.treasury, a.nextPrice) or ("казна " .. a.treasury))
 	end
 	table.insert(parts, "карман " .. (player:GetAttribute("Pocket") or 0))
+	-- кто-то из людей не дошёл или вышел: на телефоне тоже видно постоянно
+	if (state.allies and table.find(state.allies, "бот вместо игрока")) or state.enemyStandIn then
+		table.insert(parts, "бот вместо игрока")
+	end
 	return table.concat(parts, " · ") .. "  ▾"
 end
 
@@ -793,6 +797,9 @@ RunService.Heartbeat:Connect(function(dt)
 	end
 	if state.allies then
 		text ..= " · напарник: " .. table.concat(state.allies, ", ")
+	end
+	if state.enemyStandIn then
+		text ..= " · у соперников бот вместо игрока"
 	end
 	if compact and not headerOpen then
 		text = os.clock() < noticeUntil and ("❗ " .. noticeText) or phoneLine()
