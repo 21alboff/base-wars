@@ -276,6 +276,28 @@ local function barVisible(b)
 	return true
 end
 
+-- Куда летят монеты: полоса казны в панели армии, а на телефоне, где панели нет, — тонкая строка хода
+-- (в ней «казна N/M»). Возвращает рамку, долю заливки и признак «это строка».
+local function coinTarget()
+	local b = findBar()
+	if b and barVisible(b) then
+		local fill = 0
+		for _, f in ipairs(b:GetChildren()) do
+			if f:IsA("Frame") then
+				fill = f.Size.X.Scale
+				break
+			end
+		end
+		return b, fill, false
+	end
+	local ui = playerGui:FindFirstChild("BattleUI")
+	local header = ui and ui:FindFirstChild("Header")
+	if header and header:IsA("GuiObject") and barVisible(header) then
+		return header, 0.5, true
+	end
+	return nil
+end
+
 -- Экранные координаты полосы в слое GameFX (BattleUI учитывает верхнюю полосу Roblox, наш слой — нет)
 local function barRect(b)
 	local inset = GuiService:GetGuiInset()
@@ -296,7 +318,7 @@ local glowStroke = stroke(barGlow, GOLD, 3)
 glowStroke.Transparency = 1
 
 local function pulseBar()
-	local b = findBar()
+	local b = coinTarget()
 	if not b then
 		return
 	end
@@ -322,14 +344,19 @@ counterScale.Parent = counter
 local counterSum, counterUntil = 0, 0
 
 local function bumpCounter(amount)
-	local b = findBar()
+	local b, _, isLine = coinTarget()
 	if not b then
 		return
 	end
 	counterSum += amount
 	counterUntil = os.clock() + 1.5
 	local pos, size = barRect(b)
-	counter.Position = UDim2.fromOffset(pos.X + size.X + 14, pos.Y + size.Y / 2)
+	if isLine then
+		-- на телефоне справа от строки кнопки боя: счётчик под строкой, у её левого края
+		counter.Position = UDim2.fromOffset(pos.X + 6, pos.Y + size.Y + 30)
+	else
+		counter.Position = UDim2.fromOffset(pos.X + size.X + 14, pos.Y + size.Y / 2)
+	end
 	counter.Text = "+" .. counterSum .. " в казну"
 	counter.TextTransparency = 0
 	counter.TextStrokeTransparency = 0.15
@@ -425,19 +452,12 @@ local function updateDeposit(dt)
 	coinAcc += dt
 	local every = where == "near" and 0.12 or 0.3
 	local cam = workspace.CurrentCamera
-	local b = findBar()
-	if coinAcc >= every and cam and b and barVisible(b) then
+	local b, fill = coinTarget()
+	if coinAcc >= every and cam and b then
 		coinAcc = 0
 		local sp, onScreen = cam:WorldToViewportPoint(root.Position + Vector3.new(0, 2.5, 0))
 		local from = onScreen and Vector2.new(sp.X, sp.Y) or (cam.ViewportSize / 2)
 		local pos, size = barRect(b)
-		local fill = 0
-		for _, f in ipairs(b:GetChildren()) do
-			if f:IsA("Frame") then
-				fill = f.Size.X.Scale
-				break
-			end
-		end
 		local to = pos + Vector2.new(math.clamp(size.X * fill, 10, size.X - 6), size.Y / 2)
 		spawnCoin(from + Vector2.new(rng:NextNumber(-12, 12), rng:NextNumber(-8, 8)), to)
 	end
