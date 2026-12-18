@@ -80,6 +80,7 @@ local closeButton = make("TextButton", {
 	Text = "X",
 }, window)
 make("UICorner", { CornerRadius = UDim.new(0, 8) }, closeButton)
+UiFit.keepCorner(closeButton, window, 44) -- закрытие под палец при любом масштабе окна
 
 local function panel(name, x, w)
 	local p = make("Frame", { Name = name, Position = UDim2.fromOffset(x, TOP), Size = UDim2.fromOffset(w, 100),
