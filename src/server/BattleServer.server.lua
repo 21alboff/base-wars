@@ -2107,6 +2107,17 @@ local function startRoom()
 	end
 	local per = mode and mode.perSide or 1
 	room.started = true
+	-- не все люди дошли: честно предупреждаем, что пока за них играет бот (опоздавший его сменит)
+	if mode and not mode.vsBots then
+		for side = 1, 2 do
+			if #sides[side] < per then
+				for _, p in ipairs(Players:GetPlayers()) do
+					StateEvent:FireClient(p, { notice = "Не все игроки дошли до боя. Пока вместо них играет бот: когда игрок придёт, он займёт своё место." })
+				end
+				break
+			end
+		end
+	end
 	runMatch(sides, cfg.difficulty, { per, per })
 	room.backAt = os.clock() + Modes.BACK_TO_LOBBY_AFTER
 	sendLobby()
