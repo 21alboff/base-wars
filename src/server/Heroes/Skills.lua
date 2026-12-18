@@ -364,17 +364,12 @@ local function countSummons(owner)
 	return n
 end
 
--- Удар скелета из способности: «Мощь» второй способности делает скелетов сильнее
-local function skeletonHits(player)
-	return HC.necro.W.A.hits * (1 + (ups(player).power.W or 0))
-end
-
 local function spawnSkeleton(owner, position, duration, hits)
 	local u = ups(owner)
 	if countSummons(owner) >= (u.maxSkeletons or HC.maxSkeletons) then
 		return -- у одного героя не больше 6 призванных (с «Ордой» 9)
 	end
-	hits *= 1 + (u.power.W or 0)
+	hits *= 1 + (u.power.W or 0) -- «Мощь» второй способности: скелеты сильнее (только здесь, один раз)
 	for _, it in ipairs(itemsOf(owner)) do
 		if it.skeletonTime then
 			duration *= it.skeletonTime -- Корона костяного короля
@@ -635,7 +630,7 @@ Cast.necro = {
 			local n = Levels.byRank(sk.count, rank)
 			for i = 1, n do
 				local a = (i / n) * math.pi * 2
-				spawnSkeleton(player, root.Position + Vector3.new(math.cos(a) * 3, 0, math.sin(a) * 3), sk.duration, skeletonHits(player))
+				spawnSkeleton(player, root.Position + Vector3.new(math.cos(a) * 3, 0, math.sin(a) * 3), sk.duration, HC.necro.W.A.hits)
 			end
 		elseif v == "B" then
 			local best, bestD = nil, math.huge
@@ -657,7 +652,7 @@ Cast.necro = {
 			for _, d in ipairs(recentDeaths) do
 				if now() - d.time <= sk.window and flat(d.pos - root.Position).Magnitude <= sk.radius and s.army.raised < sk.max then
 					s.army.raised += 1
-					spawnSkeleton(player, d.pos, sk.duration, skeletonHits(player))
+					spawnSkeleton(player, d.pos, sk.duration, HC.necro.W.A.hits)
 				end
 			end
 		end
@@ -961,7 +956,7 @@ function Skills.onCreepKilled(killer, model, position)
 		local army = s.army
 		if army and now() < army.untilT and army.raised < army.sk.max and flat(position - army.center).Magnitude <= army.sk.radius then
 			army.raised += 1
-			spawnSkeleton(player, position, army.sk.duration, skeletonHits(player))
+			spawnSkeleton(player, position, army.sk.duration, HC.necro.W.A.hits)
 		end
 	end
 end

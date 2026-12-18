@@ -417,8 +417,8 @@ local function useSlot(slot, input)
 		return -- пассивное, работает само
 	end
 	local _, r = slotInfo(slot)
-	if r <= 0 then
-		return
+	if r <= 0 or (workspace:GetAttribute("ClassPickUntil") ~= nil and player:GetAttribute("MatchSide") ~= nil) then
+		return -- фаза выбора класса: способности ждут начала боя
 	end
 	SkillEvent:FireServer("use", slot, aimPoint(input))
 end
@@ -502,6 +502,14 @@ end
 
 -- Окно выбора показывает либо варианты способности, либо карточки усилений
 local pickSlot, pickIds = nil, {}
+-- Сколько осталось до начала боя в фазе выбора (атрибут ClassPickUntil — время сервера)
+local function pickTimer()
+	local untilT = workspace:GetAttribute("ClassPickUntil")
+	if not untilT or player:GetAttribute("MatchSide") == nil then
+		return ""
+	end
+	return string.format(" · бой через %d с", math.max(0, math.ceil(untilT - workspace:GetServerTimeNow())))
+end
 local VARIANTS = { "A", "B", "C" }
 local function refreshPick()
 	pickSlot, pickIds = nil, {}
@@ -521,7 +529,7 @@ local function refreshPick()
 	end
 	local cls = HC[className()]
 	if pickSlot == "class" then
-		pickTitle.Text = "Класс героя на этот матч (сейчас: " .. cls.name .. "), бой начнётся после выбора"
+		pickTitle.Text = "Класс героя на этот матч (сейчас: " .. cls.name .. ")" .. pickTimer()
 		for i = 1, 3 do
 			local id = HC.order[i]
 			local c = id and HC[id]
@@ -538,7 +546,7 @@ local function refreshPick()
 		end
 	elseif pickSlot then
 		local keyText = (HC.keys[pickSlot] and not isTouch()) and (" (клавиша " .. HC.keys[pickSlot] .. ")") or ""
-		pickTitle.Text = PICK_TITLE[pickSlot] .. keyText .. ": выберите одну до конца матча"
+		pickTitle.Text = PICK_TITLE[pickSlot] .. keyText .. ": выберите одну до конца матча" .. pickTimer()
 		for i, v in ipairs(VARIANTS) do
 			local sk = cls[pickSlot][v]
 			pickIds[i] = sk and v or nil
@@ -997,3 +1005,13 @@ for _, attr in ipairs({ "XP", "HeroLevel", "HeroClass", "MatchSide", "Skill_Q", 
 	player:GetAttributeChangedSignal(attr):Connect(refreshAll)
 end
 refreshAll()
+-- таймер фазы выбора: заголовок окна обновляется раз в полсекунды, пока фаза идёт
+workspace:GetAttributeChangedSignal("ClassPickUntil"):Connect(refreshPick)
+task.spawn(function()
+	while true do
+		task.wait(0.5)
+		if workspace:GetAttribute("ClassPickUntil") ~= nil and pickFrame.Visible then
+			refreshPick()
+		end
+	end
+end)

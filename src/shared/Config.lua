@@ -303,7 +303,7 @@ Config.HeroClasses = {
 		bonus = "+20% здоровья, тычки по нему слабее на 30%", hpMult = 1.2, knockMult = 0.7,
 		Q = {
 			A = { name = "Костяная стена", noPower = true, note = "стена на 4 с: держит разбег и погоню", cooldown = { 12, 11, 10, 9 }, length = 12, duration = 4 },
-			B = { name = "Хватка мёртвых", note = "мобы рядом стоят на месте", cooldown = { 12, 12, 11, 10 }, radius = 8, root = { 1.2, 1.4, 1.6, 1.8 } },
+			B = { name = "Хватка мёртвых", noPower = true, note = "мобы рядом стоят на месте", cooldown = { 12, 12, 11, 10 }, radius = 8, root = { 1.2, 1.4, 1.6, 1.8 } },
 		},
 		W = {
 			A = { name = "Поднять скелетов", note = "скелеты отвлекают и бьют мобов 15 с", cooldown = { 16, 15, 14, 13 }, count = { 2, 2, 3, 3 }, duration = 15, hp = 60, hits = 0.5 },
