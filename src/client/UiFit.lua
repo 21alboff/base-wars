@@ -117,7 +117,8 @@ function UiFit.phoneTop(gui)
 		strip = { x = armyX, y = row2, w = math.max(60, buffX - 6 - armyX), h = 16 },
 		header = { x = headerX, y = 4, w = math.max(120, a.X - headerX - 8), h = 26 },
 		-- окно обучения: левее столбика умений и плашки хода
-		card = { x = 8, y = 4, w = math.clamp(math.min(skillLeft, headerX) - 8 - 8, 180, 380) },
+		-- (строка хода тоже только сведения: окно может лечь и на неё; ширина до 300, чтобы текст был крупным)
+		card = { x = 8, y = 4, w = math.clamp(skillLeft - 8 - 8, 180, 300) },
 	}
 end
 
