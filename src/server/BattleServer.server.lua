@@ -1303,9 +1303,15 @@ local function runMatch(teams, botDifficulty, slots)
 		local back = table.clone(all)
 		task.delay(m.aborted and 0 or 6, function()
 			for _, p in ipairs(back) do
-				if p.Parent == Players and not (currentMatch and sideOf(currentMatch, p)) and p:GetAttribute("InHomeBase") == nil
-					and p:GetAttribute("InTrials") == nil then
-					task.spawn(Heroes.teleport, p, spawnAt.CFrame + Vector3.new(0, 4, 0))
+				-- тот же вопрос задаём и после подгрузки мира у героя (отчёт dot 80): пока грузилось,
+				-- игрок мог уйти в новый матч, на свою базу или в Коридор
+				local function stillInLobby()
+					return p.Parent == Players and not (currentMatch and sideOf(currentMatch, p))
+						and p:GetAttribute("MatchSide") == nil and p:GetAttribute("InHomeBase") == nil
+						and p:GetAttribute("InTrials") == nil
+				end
+				if stillInLobby() then
+					task.spawn(Heroes.teleport, p, spawnAt.CFrame + Vector3.new(0, 4, 0), stillInLobby)
 				end
 			end
 		end)
@@ -1737,6 +1743,17 @@ LobbyEvent.OnServerEvent:Connect(function(player, action, arg, extra)
 		end
 		sendLobby()
 	elseif action == "ready" then
+		local party = Parties.partyOf(parties, player)
+		if arg ~= true and party then
+			for _, member in ipairs(party.members) do
+				if moving[member] then
+					-- бой уже найден, группа переносится: отменить нельзя, говорим об этом (отчёт dot 80)
+					StateEvent:FireClient(player, { notice = "Бой уже найден, группа переносится. Отменить сейчас нельзя." })
+					sendLobby()
+					return
+				end
+			end
+		end
 		Parties.setReady(parties, player, arg == true)
 		if arg ~= true then
 			-- напарник передумал: поиск группы снимается, пока он снова не нажмёт «Готов»
@@ -1768,7 +1785,11 @@ LobbyEvent.OnServerEvent:Connect(function(player, action, arg, extra)
 		if party and party.leader == player and party.mode then
 			-- сложность бота лидер мог поменять после выбора режима: берём ту, что пришла с «Начать»
 			if party.difficulty and Config.Bot.levels[arg] and arg ~= "tutorial" and arg ~= party.difficulty then
-				-- напарник соглашался на другую сложность: спрашиваем его снова
+				-- напарник соглашался на другую сложность: спрашиваем его снова, а старый поиск снимаем (отчёт dot 80)
+				local i = queueIndex(player)
+				if i and queue[i].members then
+					table.remove(queue, i)
+				end
 				Parties.setMode(parties, player, party.mode, arg)
 				StateEvent:FireClient(player, { notice = "Сложность сменилась: ждём, пока напарник снова нажмёт «Готов»." })
 				sendLobby()

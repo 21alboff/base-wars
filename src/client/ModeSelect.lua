@@ -342,7 +342,7 @@ function ModeSelect:refresh(lobby, info)
 			line = string.format("Комната матча «%s». Ждём игроков: %d из %d.", modeName(Modes, room.mode), room.here or 0, room.need or 0)
 		end
 	elseif movingNow then
-		line = "Открываем комнату матча «" .. modeName(Modes, lobby.mode) .. "»…"
+		line = "Бой найден! Открываем комнату матча «" .. modeName(Modes, lobby.mode) .. "», отменить уже нельзя…"
 	elseif queued then
 		local mode = Modes.get(lobby.mode)
 		if lobby.mode == "tutorial" then
