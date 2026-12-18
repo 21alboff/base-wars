@@ -1608,7 +1608,14 @@ function Heroes.sendToAltar(player)
 	local side = player:GetAttribute("MatchSide")
 	local character = player.Character
 	if side and character and aliveHumanoid(character) then
-		task.spawn(Heroes.teleport, player, altarSpawn(side, player:GetAttribute("MatchSlot"))) -- без ожидания: двух игроков переносим сразу
+		-- без ожидания: двух игроков переносим сразу. Перенос отменяется, если пока грузился мир
+		-- передышка кончилась (началась волна) или игрок вышел из матча (отчёт dot 80)
+		local turn = workspace:GetAttribute("BattleTurn")
+		local locked = workspace:GetAttribute("GatesLocked")
+		task.spawn(Heroes.teleport, player, altarSpawn(side, player:GetAttribute("MatchSlot")), function()
+			return workspace:GetAttribute("BattleTurn") == turn and workspace:GetAttribute("GatesLocked") == locked
+				and player:GetAttribute("MatchSide") == side
+		end)
 	end
 end
 

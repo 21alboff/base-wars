@@ -565,6 +565,8 @@ function BotHero.tick(m, dt)
 				local camp = realCamp(b, i)
 				if camp and camp.clearedAt then
 					Brain.campGone(brain, i)
+				elseif camp and camp.spawnTurn then
+					cs.spawnTurn = camp.spawnTurn -- сила кэмпа — та, с которой он появился в мире (бот-заместитель тоже знает)
 				end
 			end
 		end

@@ -500,9 +500,14 @@ function BattleSim.new(Config)
 		-- Удары юнитов за шаг копятся и применяются после хода всех: бой одновременный,
 		-- и тот, кто стоит раньше в списке, не успевает убить врага до его удара (иначе синие выигрывали зеркальные матчи)
 		local hits = {}
+		-- Движения тоже одновременные: каждый выбирает цель и шаг по полю на начало шага, а новые
+		-- позиции применяются после хода всех. Иначе следующий в списке видел уже сдвинутых бойцов,
+		-- и зеркальные армии расходились (отчёт dot 55: синие выигрывали тест армии 15:5)
+		local moves = {}
 		for k = 1, n do
 			local u = m.units[(m.tick % 2 == 0) and k or (n + 1 - k)]
 			if u.hp > 0 then
+				local ox, oz = u.x, u.z
 				u.cd -= dt
 				local t = pickTarget(m, u)
 				local enemySide = 3 - u.side
@@ -615,7 +620,14 @@ function BattleSim.new(Config)
 						u.z += u.fz * stepLen
 					end
 				end
+				if u.x ~= ox or u.z ~= oz then
+					table.insert(moves, { u, u.x, u.z })
+					u.x, u.z = ox, oz
+				end
 			end
+		end
+		for _, mv in ipairs(moves) do
+			mv[1].x, mv[1].z = mv[2], mv[3]
 		end
 
 		for i = 1, #hits, 2 do

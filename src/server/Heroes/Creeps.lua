@@ -303,6 +303,7 @@ local function spawnCamp(camp)
 	camp.members = {}
 	camp.clearedAt = nil
 	camp.clearedTurn = nil
+	camp.spawnTurn = workspace:GetAttribute("BattleTurn") or 1 -- с какой силой кэмп появился (BotHero передаёт мозгу бота)
 	camp.damageBy = {}
 	setMarkerVisible(camp, true)
 	-- Кэмпы матереют с ходами матча и крепче, если на стороне двое героев (Config.Creeps.scale,
