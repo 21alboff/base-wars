@@ -165,7 +165,15 @@ local SWINGS = {
 ------------------------------------------------------------------
 -- Скорость: спринт, зарядка, оглушение и стоп-кадр замедляют героя
 ------------------------------------------------------------------
-local depositing = false -- держит кнопку «В казну»: меч опущен
+local depositing = false -- держит кнопку «В казну»
+-- меч опущен, только пока сервер правда принимает золото (атрибут Depositing): вдали от своей казны
+-- «В казну» ничего не делает и атаку не сбивает
+local function depositingNow()
+	return depositing and player:GetAttribute("Depositing") ~= nil
+end
+-- Поколение ввода: растёт при каждом сбросе жестов (смерть, меню, фокус, пушка). Удар, начатый до
+-- сброса, свою половину (попадание) после него не посылает.
+local inputGen = 0
 local charging = false
 local chargeStart = 0
 local stunUntil = 0
@@ -549,7 +557,7 @@ end
 local attackQueued = false
 local function lightAttack()
 	local now = os.clock()
-	if alive() and now < busyUntil and now >= stunUntil and not depositing and not charging then
+	if alive() and now < busyUntil and now >= stunUntil and not depositingNow() and not charging then
 		-- нажали во время взмаха: запоминаем один удар, он выйдет сразу после текущего (клики не пропадают)
 		if not attackQueued then
 			attackQueued = true
@@ -562,7 +570,7 @@ local function lightAttack()
 		end
 		return
 	end
-	if not alive() or now < busyUntil or now < stunUntil or depositing or choosing() then
+	if not alive() or now < busyUntil or now < stunUntil or depositingNow() or choosing() then
 		return
 	end
 	attackQueued = false
@@ -584,9 +592,10 @@ local function lightAttack()
 	end
 	local falling = isFalling()
 	local sprint = runTime >= H.sprintAfter
+	local gen = inputGen
 	task.delay(H.light.hitDelay, function()
-		if not alive() then
-			return
+		if not alive() or gen ~= inputGen then
+			return -- после сброса жестов (меню, фокус, смерть) замах не бьёт
 		end
 		local targets = findTargets()
 		if staff then
@@ -605,7 +614,7 @@ local function lightAttack()
 end
 
 local function startCharge()
-	if not alive() or depositing or os.clock() < stunUntil or choosing() then
+	if not alive() or depositingNow() or os.clock() < stunUntil or choosing() then
 		return
 	end
 	charging = true
@@ -841,15 +850,19 @@ local function setDeposit(on)
 		return
 	end
 	depositing = on
-	if on then
+	ActionEvent:FireServer(on and "depositOn" or "depositOff")
+end
+-- сервер начал принимать золото: зарядка сильного удара гаснет (меч опущен)
+player:GetAttributeChangedSignal("Depositing"):Connect(function()
+	if player:GetAttribute("Depositing") ~= nil then
 		charging = false
 		pressId += 1
 	end
-	ActionEvent:FireServer(on and "depositOn" or "depositOff")
-end
+end)
 -- Полный сброс жестов: автоатака, нажатие «Удара», палец джойстика (бег), «В казну», бег с клавиатуры.
 -- Зовётся при смерти, новой жизни, потере фокуса, открытом меню Roblox и посадке за пушку.
 local function resetGestures()
+	inputGen += 1
 	attackQueued = false -- удар, запомненный на конец взмаха, после сброса не уходит
 	pressId += 1 -- и сильный удар, ждущий зарядки, не начнётся
 	stopAuto()

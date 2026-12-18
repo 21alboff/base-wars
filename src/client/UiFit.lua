@@ -113,6 +113,9 @@ function UiFit.phoneTop(gui)
 		-- панель армии — только пока плашка раскрыта: слева, рядом с картой; раскрытая плашка правее неё
 		army = { x = armyX, y = 4, scale = armyScale, w = armyW, h = armyH },
 		headerOpenX = armyX + armyW + 8,
+		-- раскрытая по касанию плашка хода: от левого края до столбика умений, чтобы не лечь на
+		-- «Удар», «В казну», «Зелье» и Q/W справа (карта и полоса под ней на это время закрыты)
+		headerOpen = { x = 8, y = 4, w = math.max(200, skillLeft - 8 - 8) },
 		buff = { x = buffX, y = row2, size = 22 },
 		strip = { x = armyX, y = row2, w = math.max(60, buffX - 6 - armyX), h = 16 },
 		header = { x = headerX, y = 4, w = math.max(120, a.X - headerX - 8), h = 26 },

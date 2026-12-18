@@ -220,7 +220,32 @@ local function towerLine(title, towers)
 	return title .. ": " .. table.concat(parts, " ")
 end
 
-local headerOpenNow = function() return true end -- на телефоне панель армии видна только в раскрытой плашке
+local headerOpenNow = function() return true end -- на телефоне панели армии нет (армия строкой в плашке)
+local compactNow = function() return false end
+-- строки башен; на телефоне ещё и армия строкой (панели армии там нет: она ложилась на кнопки боя)
+local function refreshTowers()
+	local s = state
+	if not s or not s.myTowers then
+		towersText.Text = ""
+		return
+	end
+	local mine, enemy = towerLine("Ваши башни", s.myTowers), towerLine("Башни врага", s.enemyTowers)
+	if not compactNow() then
+		towersText.Text = mine .. "   ·   " .. enemy
+		return
+	end
+	local a = s.army
+	local armyLine = ""
+	if a then
+		armyLine = string.format("Армия %d ур. · +%d%%", a.level, math.floor((a.power - 1) * 100 + 0.5))
+		if s.enemyArmyLevel then
+			armyLine ..= string.format(" · у врага %d", s.enemyArmyLevel)
+		end
+		armyLine ..= a.nextPrice and string.format(" · казна %d/%d", a.treasury, a.nextPrice) or (" · казна " .. a.treasury)
+		armyLine ..= "\n"
+	end
+	towersText.Text = armyLine .. mine .. "\n" .. enemy
+end
 local function refreshArmy()
 	local a = state and state.army
 	armyPanel.Visible = a ~= nil and state.phase ~= "ended" and headerOpenNow()
@@ -463,7 +488,10 @@ headerTap.Activated:Connect(function()
 	refreshArmy()
 end)
 headerOpenNow = function()
-	return not compact or headerOpen
+	return not compact
+end
+compactNow = function()
+	return compact
 end
 
 -- «Выйти из матча»: на компьютере над мини-картой и графиком (правый нижний угол, BattleMap), на планшете
@@ -491,7 +519,6 @@ local function placeLeave()
 		leaveButton.Parent = header
 		leaveButton.AnchorPoint = Vector2.new(1, 1)
 		leaveButton.Position = UDim2.new(1, -8, 1, -6)
-		leaveButton.Size = UDim2.fromOffset(170, 44) -- под палец
 		leaveButton.ZIndex = 6 -- над касанием плашки
 		leaveButton.Visible = inMatch and headerOpen
 		return
@@ -541,6 +568,10 @@ layoutHeader = function()
 		header.Position = UDim2.new(0.5, -310, 0, 8)
 		headerText.Size, headerText.Position = UDim2.new(1, -16, 0, 26), UDim2.new(0, 8, 0, 4)
 		towersText.Size, towersText.Position = UDim2.new(1, -16, 0, 20), UDim2.new(0, 8, 0, 28)
+		towersText.TextWrapped = false
+		towersText.TextYAlignment = Enum.TextYAlignment.Center
+		towersText.TextSize = 13
+		messageText.Size, messageText.Position = UDim2.new(1, -16, 0, 50), UDim2.new(0, 8, 0, 50)
 		messageText.Visible = true
 		towersText.Visible = true
 		headerTap.Visible = false
@@ -552,17 +583,32 @@ layoutHeader = function()
 	-- поверх панели армии: башни, сообщение и внизу «Графика» и «Выйти из матча»
 	local top = UiFit.phoneTop(gui)
 	local open = headerOpen
-	local left = open and top.headerOpenX or top.header.x
 	header.AnchorPoint = Vector2.zero
-	header.Size = UDim2.fromOffset(math.min(620, a.X - left - 8), open and 154 or top.header.h)
-	header.Position = UDim2.fromOffset(left, top.header.y)
+	if open then
+		-- раскрытая плашка левее столбика умений: кнопки боя справа остаются свободны
+		header.Size = UDim2.fromOffset(top.headerOpen.w, 154)
+		header.Position = UDim2.fromOffset(top.headerOpen.x, top.headerOpen.y)
+	else
+		header.Size = UDim2.fromOffset(math.min(620, a.X - top.header.x - 8), top.header.h)
+		header.Position = UDim2.fromOffset(top.header.x, top.header.y)
+	end
 	headerText.TextScaled = not open -- узкая строка: текст ужимается, а не обрезается
 	headerText.Size, headerText.Position = UDim2.new(1, -16, 0, 22), UDim2.new(0, 8, 0, 3)
-	towersText.Size, towersText.Position = UDim2.new(1, -16, 0, 18), UDim2.new(0, 8, 0, 26)
+	-- панели армии на телефоне нет: армия и башни — строками в раскрытой плашке
+	towersText.Size, towersText.Position = UDim2.new(1, -16, 0, 48), UDim2.new(0, 8, 0, 26)
+	towersText.TextWrapped = true
+	towersText.TextYAlignment = Enum.TextYAlignment.Top
+	towersText.TextSize = 12
+	messageText.Size, messageText.Position = UDim2.new(1, -16, 0, 26), UDim2.new(0, 8, 0, 74)
 	towersText.Visible = open
 	messageText.Visible = open
 	headerTap.Visible = true
-	refreshArmy() -- панель армии видна, пока плашка раскрыта
+	-- «Графика» и «Выйти» поровну на ширину плашки
+	local bw = math.min(170, math.floor((header.Size.X.Offset - 24) / 2))
+	graphicsButton.Size = UDim2.fromOffset(bw, 44)
+	leaveButton.Size = UDim2.fromOffset(bw, 44)
+	refreshTowers()
+	refreshArmy()
 end
 -- новое сообщение на телефоне показываем раскрытым 6 секунд (оно заходит на умения справа), потом плашка
 -- сворачивается сама; касание раскрывает и сворачивает её
@@ -738,7 +784,7 @@ StateEvent.OnClientEvent:Connect(function(s)
 	refreshLobby()
 	layoutHeader()
 	messageText.Text = s.message or ""
-	towersText.Text = s.myTowers and (towerLine("Ваши башни", s.myTowers) .. "   ·   " .. towerLine("Башни врага", s.enemyTowers)) or ""
+	refreshTowers()
 	refreshArmy()
 	refreshChoice()
 	refreshPocket()

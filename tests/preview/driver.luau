@@ -2687,6 +2687,19 @@ if SCENARIO == "ui" then
 				end
 				inside(leave, "«Выйти из матча»")
 				finger(leave, "«Выйти из матча»", 34)
+				finger(find("BattleUI", "Graphics"), "«Графика»", 44)
+				-- раскрытая плашка не ложится на кнопки боя и Q/W справа, а панели армии на телефоне нет
+				local opened = { { header, "раскрытая плашка хода" } }
+				for _, b in ipairs(casButtons) do
+					table.insert(opened, b)
+				end
+				table.insert(opened, { find("SkillsUI", "Slot_Q"), "умение Q" })
+				table.insert(opened, { find("SkillsUI", "Slot_W"), "умение W" })
+				apart(opened)
+				inside(header, "раскрытая плашка хода")
+				if shown(find("BattleUI", "ArmyPanel")) then
+					bad("телефон: панель армии поверх раскрытой плашки")
+				end
 				tap.Activated:__fire()
 			end
 			localPlayer:SetAttribute("Gunner", 2)
