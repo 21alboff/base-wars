@@ -320,7 +320,8 @@ local function drawDynamic(view)
 	-- напарники и боты своей стороны всегда, враги — только в обзоре (сервер шлёт лишь видимых)
 	local char = player.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
-	local mine = root and { root.Position.X, root.Position.Z } or nil
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local mine = root and hum and hum.Health > 0 and { root.Position.X, root.Position.Z } or nil
 	local k = 0
 	for _, h in ipairs(intel.heroes) do
 		if h[4] then
@@ -687,6 +688,19 @@ UiFit.onResize(gui, function()
 	end
 end)
 
+-- Стереть всё подвижное с обеих карт (новый матч или конец матча)
+local function clearDynamic()
+	for _, view in ipairs({ mini, bigMap }) do
+		for _, list in ipairs({ view.dots, view.heroDots or {} }) do
+			for _, f in ipairs(list) do
+				f.Visible = false
+			end
+		end
+		view.myHero.Visible = false
+	end
+end
+
+local intelFor = nil -- номер матча, для которого принимаем сводки
 StateEvent.OnClientEvent:Connect(function(s)
 	local nowIn = s.phase ~= nil and s.phase ~= "ended"
 	if s.matchId and s.matchId ~= matchId then
@@ -694,22 +708,31 @@ StateEvent.OnClientEvent:Connect(function(s)
 		history = {}
 		intel = nil
 		lastSample = 0
+		intelFor = nil -- сводки прошлого матча, пришедшие с опозданием, отбрасываем до первой State нового
+		clearDynamic()
 	end
 	if s.side and s.side ~= mySide then
 		mySide = s.side
 		drawStatic(mini)
 		drawStatic(bigMap)
 	end
+	if nowIn and s.matchId then
+		intelFor = s.matchId
+	end
 	if nowIn ~= inMatch then
 		inMatch = nowIn
 		if not nowIn then
 			intel = nil -- после матча старые точки не показываем
+			clearDynamic()
 		end
 		refreshVisible()
 	end
 end)
 
 IntelEvent.OnClientEvent:Connect(function(b)
+	if not inMatch or intelFor ~= matchId then
+		return
+	end
 	local data = ArmyPower.unpack(b, HX, HZ)
 	if not data then
 		return
