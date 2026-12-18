@@ -626,7 +626,7 @@ local function sendIntel(m)
 					campsKnown = view.campsKnown,
 					heroes = mine,
 					units = view.units,
-				}, Config.Map.HalfX, Config.Map.HalfZ))
+				}, Config.Map.HalfX, Config.Map.HalfZ), m.id) -- номер матча: клиент отбросит сводку чужого матча
 			end
 		end
 	end
