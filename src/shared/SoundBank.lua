@@ -108,11 +108,11 @@ local function active(rec, now)
 	if not s.Parent then
 		return false
 	end
-	if s.Looped then
-		return true
+	if s:GetAttribute("Released") then
+		return false -- петлю остановили: место свободно сразу, хоть она ещё и затухает
 	end
-	if s.IsPlaying then
-		return now - rec.t0 < 12
+	if s.IsPlaying or s.Looped then
+		return true
 	end
 	return not s.IsLoaded and now - rec.t0 < 3 -- ещё грузится
 end
@@ -137,6 +137,12 @@ function SoundBank.claim(length, important)
 	local rec = { t = now + math.clamp(length or 1, 0.2, 2), t0 = now }
 	table.insert(busy, rec)
 	return rec
+end
+-- Отпустить место раньше, чем звук исчезнет (петля начала затухать)
+function SoundBank.release(sound)
+	if sound then
+		sound:SetAttribute("Released", true)
+	end
 end
 function SoundBank.bind(rec, sound)
 	if rec and sound then

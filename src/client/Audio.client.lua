@@ -375,8 +375,9 @@ FxEvent.OnClientEvent:Connect(function(list)
 					end
 				end
 			elseif e.k == "stand" and typeof(e.pos) == "Vector3" and not e.cannon then
-				duck()
-				play("Volley", e.pos, { gap = 1, near = 60, far = 900, life = 7, steady = true, important = true })
+				if play("Volley", e.pos, { gap = 1, near = 60, far = 900, life = 7, steady = true, important = true }) then
+					duck() -- музыка тише, только если залп правда зазвучал
+				end
 			end
 		end
 	end
@@ -406,6 +407,7 @@ local function stopLoop(em)
 	if em.loop then
 		local s = em.loop
 		em.loop, em.loopName = nil, nil
+		Bank.release(s)
 		fadeTo(s, 0, 0.4)
 		Debris:AddItem(s, 0.5)
 	end
@@ -795,7 +797,7 @@ task.spawn(function()
 		end
 		local name = string.lower(model.Name)
 		local wolf = string.find(name, "wolf", 1, true) ~= nil or string.find(model.Name, "Волк", 1, true) ~= nil
-			or string.find(model.Name, "волк", 1, true) ~= nil
+			or string.find(model.Name, "волк", 1, true) ~= nil or string.find(model.Name, "Вожак", 1, true) ~= nil
 		local list = wolf and windups.wolf or windups.beast
 		local now = os.clock()
 		for i = #list, 1, -1 do
@@ -806,11 +808,13 @@ task.spawn(function()
 		if #list >= (wolf and 1 or 2) then
 			return
 		end
-		table.insert(list, now)
-		play("BeastWindup", pivot, {
+		local s = play("BeastWindup", pivot, {
 			key = model, near = 10, far = 55, life = 3, important = not wolf, -- опасный удар голема или тролля — важный
 			volume = wolf and 0.7 or 1, pitch = wolf and 1.25 or 0.9,
 		})
+		if s then
+			table.insert(list, now) -- квота рыка списывается, только если звук пошёл
+		end
 	end)
 end)
 
