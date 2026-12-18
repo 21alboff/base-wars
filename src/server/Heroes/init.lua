@@ -1570,11 +1570,14 @@ end
 -- Убрать всё выпавшее золото и обнулить карманы (начало и конец матча).
 -- players — участники матча: героев в лобби это не касается, и ошибка у одного игрока
 -- не срывает старт матча (отчёт тестера 28). Без списка — все игроки на сервере.
-function Heroes.resetGold(players)
-	for _, d in ipairs(drops) do
-		d.part:Destroy()
+-- keepDrops: сбросить только этих героев (опоздавший в идущий бой), лут на карте не трогать
+function Heroes.resetGold(players, keepDrops)
+	if not keepDrops then
+		for _, d in ipairs(drops) do
+			d.part:Destroy()
+		end
+		drops = {}
 	end
-	drops = {}
 	for _, p in ipairs(players or Players:GetPlayers()) do
 		if p.Parent == Players then
 			local ok, err = pcall(resetHero, p)

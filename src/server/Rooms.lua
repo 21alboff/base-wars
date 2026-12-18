@@ -123,8 +123,18 @@ function Rooms.onTeleportFailed(callback)
 	if not signal then
 		return -- превью без Roblox (tests/preview): переносов там нет
 	end
-	signal:Connect(function(player, result, message)
-		callback(player, tostring(result), tostring(message))
+	signal:Connect(function(player, result, message, _placeId, options)
+		-- номер попытки переноса из её данных (Rooms.sendToMatch): по нему отличаем старый отказ от нового
+		local attempt = nil
+		if options then
+			local ok, data = pcall(function()
+				return options:GetTeleportData()
+			end)
+			if ok and type(data) == "table" and type(data.attempt) == "number" then
+				attempt = data.attempt
+			end
+		end
+		callback(player, tostring(result), tostring(message), attempt)
 	end)
 end
 
