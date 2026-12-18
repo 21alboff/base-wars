@@ -1283,6 +1283,7 @@ local function runMatch(teams, botDifficulty, slots)
 	workspace:SetAttribute("BattleTurn", nil)
 	workspace:SetAttribute("GatesLocked", nil)
 	workspace:SetAttribute("MatchOver", nil) -- и при аварийном конце матча ворота не остаются закрытыми (отчёт dot 64)
+	workspace:SetAttribute("ClassPickUntil", nil) -- матч упал в фазе выбора: следующий бой не заблокирован (отчёт dot 88)
 	-- опоздавшие, вставшие вместо бота (joinLate), тоже снимаются с матча (отчёт dot 71)
 	for _, p in ipairs(everyone(m)) do
 		if not table.find(all, p) then

@@ -1279,7 +1279,17 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 	if weapon then
 		-- Один летящий заряд на выстрел, как у самого стрелка (он рисует свой сразу при нажатии):
 		-- в первую цель, а при промахе — на всю дальность посоха
-		local to = boltTo or (root.Position + look * reach)
+		local to = boltTo
+		if not to then
+			-- промах: у наблюдателей заряд гаснет о стену так же, как у стрелка (отчёт dot 88)
+			local params = RaycastParams.new()
+			params.FilterDescendantsInstances = { character }
+			params.FilterType = Enum.RaycastFilterType.Exclude
+			params.RespectCanCollide = true
+			local from = root.Position + Vector3.new(0, 1, 0)
+			local hit = workspace:Raycast(from, look * reach, params)
+			to = hit and hit.Position or (from + look * reach)
+		end
 		for _, other in ipairs(Players:GetPlayers()) do
 			if other ~= player then
 				StaffEvent:FireClient(other, player, root.Position, to, kind == "heavy")
@@ -1575,7 +1585,8 @@ function Heroes.closeClassPick(players, autoPick)
 	for _, p in ipairs(players) do
 		if p.Parent == Players then
 			p:SetAttribute("ClassOpen", nil)
-			if autoPick and not p:GetAttribute("Skill_Q") then
+			-- вышедшему в лобби способность не назначаем: выберет сам в следующем матче (отчёт dot 88)
+			if autoPick and p:GetAttribute("MatchSide") ~= nil and not p:GetAttribute("Skill_Q") then
 				Skills.pick(p, "Q", "A") -- не успел — первый вариант своего класса
 			end
 		end

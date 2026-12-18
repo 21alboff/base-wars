@@ -504,11 +504,12 @@ local function shootStaff(targets, heavy)
 			-- как на сервере: не по тем, кто сильно выше или ниже, и не сквозь стену (отчёт dot 78)
 			local level = math.abs(troot.Position.Y - root.Position.Y) <= (H.reachHeight or 8)
 			if d < bestD and d <= reach + 2 and level then
+				-- луч только по твёрдым деталям: трава и эффекты без коллизий не закрывают стену за ними (отчёт dot 88)
 				local params = RaycastParams.new()
 				params.FilterDescendantsInstances = { character, t, staffFolder }
 				params.FilterType = Enum.RaycastFilterType.Exclude
-				local hit = workspace:Raycast(root.Position, troot.Position - root.Position, params)
-				if not hit or not hit.Instance.CanCollide then -- задели только то, сквозь что видно (трава, эффекты)
+				params.RespectCanCollide = true
+				if not workspace:Raycast(root.Position, troot.Position - root.Position, params) then
 					best, bestD = troot.Position, d
 				end
 			end
@@ -521,6 +522,7 @@ local function shootStaff(targets, heavy)
 		local params = RaycastParams.new()
 		params.FilterDescendantsInstances = { character, staffFolder }
 		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.RespectCanCollide = true
 		local hit = workspace:Raycast(root.Position + Vector3.new(0, 1, 0), flatLook * reach, params)
 		to = hit and hit.Position or (root.Position + flatLook * reach + Vector3.new(0, 1, 0))
 	end
