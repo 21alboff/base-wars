@@ -1273,6 +1273,12 @@ local function runMatch(teams, botDifficulty, slots)
 	BotHero.stop(m)
 	workspace:SetAttribute("BattleTurn", nil)
 	workspace:SetAttribute("GatesLocked", nil) -- и при аварийном конце матча ворота не остаются закрытыми (отчёт dot 64)
+	-- опоздавшие, вставшие вместо бота (joinLate), тоже снимаются с матча (отчёт dot 71)
+	for _, p in ipairs(everyone(m)) do
+		if not table.find(all, p) then
+			table.insert(all, p)
+		end
+	end
 	for _, p in ipairs(all) do
 		if p.Parent then
 			p:SetAttribute("MatchSide", nil)
@@ -1359,6 +1365,7 @@ local function sendGroup(modeId, group, difficulty, groups, fails)
 		races[p.UserId] = p:GetAttribute("Race")
 	end
 	local cfg = Modes.makeConfig(modeId, idsOf(groups), difficulty, races, true)
+	cfg.attempt = attempt -- по нему поздний отказ переноса узнаёт свою попытку (Rooms.onTeleportFailed)
 	-- группы друзей: после матча их вернут в лобби вместе и соберут снова
 	cfg.parties = {}
 	for _, ids in ipairs(idsOf(groups)) do
@@ -1387,6 +1394,19 @@ local function sendGroup(modeId, group, difficulty, groups, fails)
 	-- а если кто-то за это время вышел, оставшиеся просто ждут замену в той же очереди.
 	-- После второго отказа подряд сборка играет на арене этого сервера.
 	fails = (fails or 0) + 1
+	-- на арену этого сервера идёт только сборка целиком: если кто-то вышел, остаток ждёт
+	-- замену в общей очереди (иначе он подбирал бы себе пару только среди «играющих тут»)
+	local whole = true
+	for _, g in ipairs(groups) do
+		for _, p in ipairs(g) do
+			if p.Parent ~= Players then
+				whole = false
+			end
+		end
+	end
+	if not whole then
+		fails = 0
+	end
 	local here = fails >= 2
 	warn(string.format("Комната матча не открылась (попытка %d): %s", fails, tostring(err)))
 	for k = #groups, 1, -1 do
@@ -2010,7 +2030,12 @@ if not ROOM then
 end
 
 -- Перенос сорвался у игрока: он остался в лобби и снова может выбрать режим
-Rooms.onTeleportFailed(function(player, result, message)
+Rooms.onTeleportFailed(function(player, result, message, attempt)
+	-- поздний отказ старой попытки не снимает новую (отчёт dot 72)
+	if attempt and movingAttempt[player] and attempt ~= movingAttempt[player] then
+		warn(string.format("Поздний отказ старой попытки переноса у %s: %s", player.Name, result))
+		return
+	end
 	if moving[player] then
 		moving[player] = nil
 		movingAttempt[player] = nil
@@ -2042,7 +2067,7 @@ joinLate = function(m, player, side)
 	syncCaptains(m)
 	player:SetAttribute("MatchSide", side)
 	player:SetAttribute("MatchSlot", #m.teams[side])
-	Heroes.resetGold({ player })
+	Heroes.resetGold({ player }, true)
 	Heroes.sendToAltar(player)
 	if m.messages then
 		m.messages[side] = player.DisplayName .. " дошёл до матча и сменил бота."
