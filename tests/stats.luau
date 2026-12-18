@@ -18,15 +18,7 @@ end
 
 -- Как сервер: награды и статистика одним разом, статистика только если матч ещё не записан
 local function finish(d, result, key, info)
-	local view
-	if result ~= "left" and not MatchRewards.isSeen(d, key) then
-		view = PlayerStats.record(d, result, info)
-	end
-	local out = MatchRewards.grantMatch(d, result, (info.mode == "duel" or info.mode == "team") and "pvp" or "bot", 4 * DAY, key, info.race)
-	if out then
-		out.match = view
-	end
-	return out
+	return PlayerStats.finishMatch(d, result, (info.mode == "duel" or info.mode == "team") and "pvp" or "bot", 4 * DAY, key, info.race, false, info, MatchRewards)
 end
 
 -- Режим по тому, как прошёл матч
@@ -129,6 +121,25 @@ do
 	check(not MatchRewards.isSeen(d, "s:9"), "новый матч не отмечен")
 	finish(d, "win", "s:9", { mode = "bot", difficulty = "easy" })
 	check(MatchRewards.isSeen(d, "s:9") and not MatchRewards.isSeen(d, ""), "записанный матч отмечен")
+end
+
+-- Сбой статистики (отчёт dot 81): печати выданы, цифры не испорчены наполовину и дописываются при следующем итоге
+do
+	local d = Schema.migrate(nil)
+	local real = PlayerStats.record
+	PlayerStats.record = function(data, result, info)
+		data.stats.gold += 999 -- успело испортить часть цифр
+		error("сбой")
+	end
+	local out = finish(d, "win", "f:1", { mode = "bot", difficulty = "easy", gold = 50 })
+	check(out ~= nil and out.seals > 0 and out.match == nil, "при сбое статистики награды выданы")
+	check(d.stats.gold == 0, "наполовину записанная статистика не попала в профиль")
+	check(#d.rewards.statsRetry == 1, "матч в очереди повтора статистики")
+	check(finish(d, "win", "f:1", { mode = "bot" }) == nil, "повтор того же матча не даёт наград второй раз")
+	PlayerStats.record = real
+	finish(d, "lose", "f:2", { mode = "bot", difficulty = "easy", gold = 20 })
+	check(d.stats.gold == 70 and #d.rewards.statsRetry == 0, "после починки статистика первого матча дописана: " .. tostring(d.stats.gold))
+	check(d.stats.matches == 2, "матчи в счётчике не задвоены")
 end
 
 -- Подписи
