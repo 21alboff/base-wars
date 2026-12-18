@@ -828,6 +828,8 @@ end
 -- Полный сброс жестов: автоатака, нажатие «Удара», палец джойстика (бег), «В казну», бег с клавиатуры.
 -- Зовётся при смерти, новой жизни, потере фокуса, открытом меню Roblox и посадке за пушку.
 local function resetGestures()
+	attackQueued = false -- удар, запомненный на конец взмаха, после сброса не уходит
+	pressId += 1 -- и сильный удар, ждущий зарядки, не начнётся
 	stopAuto()
 	attackTouch = nil
 	stickTouch, stickStart, wantSprintTouch = nil, nil, false

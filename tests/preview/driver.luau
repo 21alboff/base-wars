@@ -2581,6 +2581,19 @@ if SCENARIO == "ui" then
 			if not string.find(find("BattleUI", "Header"):FindFirstChildOfClass("TextLabel").Text, "казна") then
 				bad("телефон: в строке хода нет казны")
 			end
+			-- сообщение боя на телефоне не раскрывает плашку поверх кнопок боя, а идёт в тонкой строке
+			State:__fire({ phase = "battle", turn = 2, maxTurns = 7, side = 1, timeLeft = 30, wave = 1, waves = 4,
+				myHp = 900, myMaxHp = 1000, enemyHp = 800, enemyMaxHp = 1000, message = "Башню бьют на верхней линии!",
+				myTowers = { 1, 0.5, 0 }, enemyTowers = { 1, 1, 0.2 }, army = { level = 3, power = 1.1, treasury = 40, nextPrice = 120 } })
+			game:GetService("RunService").Heartbeat:__fire(1 / 30)
+			local _, hy2, _, hh2 = rect(find("BattleUI", "Header"))
+			if hy2 + hh2 > 32 then
+				bad("телефон: сообщение боя раскрыло плашку на " .. (hy2 + hh2) .. " px вниз")
+			end
+			if not string.find(find("BattleUI", "Header"):FindFirstChildOfClass("TextLabel").Text, "Башню бьют") then
+				bad("телефон: сообщение боя не видно в строке хода")
+			end
+			matchState()
 		end
 		if compact and shown(leave) then
 			bad("«Выйти из матча» на телефоне видна без раскрытия плашки хода")

@@ -471,7 +471,7 @@ end
 -- внизу справа на телефоне прыжок и кнопки боя
 -- «Графика» на телефоне тоже здесь (LiteMode прячет свою кнопку на маленьком экране)
 local LiteMode = require(script.Parent:WaitForChild("LiteMode"))
-local graphicsButton = button(header, "", UDim2.fromOffset(150, 34), UDim2.new(0, 8, 1, -6), Color3.fromRGB(60, 60, 75), function()
+local graphicsButton = button(header, "", UDim2.fromOffset(150, 44), UDim2.new(0, 8, 1, -6), Color3.fromRGB(60, 60, 75), function()
 	LiteMode.set(not LiteMode.isOn())
 end)
 graphicsButton.Name = "Graphics"
@@ -491,7 +491,7 @@ local function placeLeave()
 		leaveButton.Parent = header
 		leaveButton.AnchorPoint = Vector2.new(1, 1)
 		leaveButton.Position = UDim2.new(1, -8, 1, -6)
-		leaveButton.Size = UDim2.fromOffset(170, 34)
+		leaveButton.Size = UDim2.fromOffset(170, 44) -- под палец
 		leaveButton.ZIndex = 6 -- над касанием плашки
 		leaveButton.Visible = inMatch and headerOpen
 		return
@@ -550,7 +550,7 @@ layoutHeader = function()
 	local open = headerOpen
 	local left = open and top.headerOpenX or top.header.x
 	header.AnchorPoint = Vector2.zero
-	header.Size = UDim2.fromOffset(math.min(620, a.X - left - 8), open and 144 or top.header.h)
+	header.Size = UDim2.fromOffset(math.min(620, a.X - left - 8), open and 154 or top.header.h)
 	header.Position = UDim2.fromOffset(left, top.header.y)
 	headerText.TextScaled = not open -- узкая строка: текст ужимается, а не обрезается
 	headerText.Size, headerText.Position = UDim2.new(1, -16, 0, 22), UDim2.new(0, 8, 0, 3)
@@ -562,18 +562,18 @@ layoutHeader = function()
 end
 -- новое сообщение на телефоне показываем раскрытым 6 секунд (оно заходит на умения справа), потом плашка
 -- сворачивается сама; касание раскрывает и сворачивает её
+-- Новое сообщение боя: на компьютере плашка его показывает как обычно. На телефоне плашка сама не
+-- раскрывается (раскрытая ложится на кнопки боя справа): 5 с сообщение идёт вместо тонкой строки хода,
+-- касание по строке открывает подробности.
+local noticeText, noticeUntil = "", 0
 messageText:GetPropertyChangedSignal("Text"):Connect(function()
 	local text = messageText.Text
-	headerOpen = text ~= ""
-	layoutHeader()
-	if headerOpen then
-		task.delay(6, function()
-			if messageText.Text == text and headerOpen then
-				headerOpen = false
-				layoutHeader()
-			end
-		end)
+	if text ~= "" then
+		noticeText, noticeUntil = text, os.clock() + 5
+	else
+		noticeUntil = 0 -- сообщение снято — в строке снова ход
 	end
+	layoutHeader()
 end)
 
 local LOBBY_PARTS = { racePanel, modeFrame }
@@ -795,7 +795,7 @@ RunService.Heartbeat:Connect(function(dt)
 		text ..= " · напарник: " .. table.concat(state.allies, ", ")
 	end
 	if compact and not headerOpen then
-		text = phoneLine()
+		text = os.clock() < noticeUntil and ("❗ " .. noticeText) or phoneLine()
 	end
 	headerText.Text = text
 end)
