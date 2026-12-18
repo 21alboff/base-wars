@@ -203,6 +203,10 @@ for _, t in ipairs(tiles) do
 end
 
 local buying = false -- id награды, за которую ждём ответа (false — не ждём)
+-- номер запроса: ответ и таймер узнают «свой» запрос даже при повторе того же предмета (отчёт dot 91).
+-- Окно коллекции считает с 500000, карточка итога — с 1: номера не пересекаются.
+local requestSeq = 500000
+local pending = nil
 buyButton.Activated:Connect(function()
 	local profile = ProfileClient.profile
 	local nextItem = profile and MatchRewards.nextPaid(profile)
@@ -210,13 +214,19 @@ buyButton.Activated:Connect(function()
 		return
 	end
 	buying = nextItem.id
+	requestSeq += 1
+	if requestSeq >= 1000000 then
+		requestSeq = 500001
+	end
+	pending = requestSeq
+	local asked = pending
 	claimNote = "Покупаем и сохраняем…"
 	refresh()
-	ClaimEvent:FireServer(nextItem.id)
-	local asked = nextItem.id
+	ClaimEvent:FireServer(nextItem.id, asked)
 	task.delay(5, function()
-		if buying == asked then
+		if pending == asked then
 			buying = false
+			pending = nil
 			claimNote = nil
 			refresh()
 		end
@@ -225,13 +235,14 @@ end)
 -- ответ сервера на «Взять» (тот же, что получает карточка итога)
 RewardEvent.OnClientEvent:Connect(function(out)
 	-- ответ на чужой или прошлый запрос (например, с карточки итога) не считаем ответом на этот (отчёт dot 84)
-	if type(out) ~= "table" or not out.claim or not buying or out.item ~= buying then
+	if type(out) ~= "table" or not out.claim or not pending or out.request ~= pending or out.item ~= buying then
 		if type(out) == "table" and out.claim and gui.Enabled then
 			refresh() -- баланс и следующая награда могли измениться
 		end
 		return
 	end
 	buying = false
+	pending = nil
 	if out.ok then
 		claimNote = "Открыто: " .. tostring(out.text) .. (out.unsaved and " · ещё не записано, повторим сами" or "")
 	else
