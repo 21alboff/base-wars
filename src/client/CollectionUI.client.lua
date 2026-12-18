@@ -202,19 +202,20 @@ for _, t in ipairs(tiles) do
 	end)
 end
 
-local buying = false
+local buying = false -- id награды, за которую ждём ответа (false — не ждём)
 buyButton.Activated:Connect(function()
 	local profile = ProfileClient.profile
 	local nextItem = profile and MatchRewards.nextPaid(profile)
 	if buying or not nextItem or (profile.currencies.seals or 0) < nextItem.price then
 		return
 	end
-	buying = true
+	buying = nextItem.id
 	claimNote = "Покупаем и сохраняем…"
 	refresh()
 	ClaimEvent:FireServer(nextItem.id)
+	local asked = nextItem.id
 	task.delay(5, function()
-		if buying then
+		if buying == asked then
 			buying = false
 			claimNote = nil
 			refresh()
@@ -223,7 +224,11 @@ buyButton.Activated:Connect(function()
 end)
 -- ответ сервера на «Взять» (тот же, что получает карточка итога)
 RewardEvent.OnClientEvent:Connect(function(out)
-	if type(out) ~= "table" or not out.claim or not buying then
+	-- ответ на чужой или прошлый запрос (например, с карточки итога) не считаем ответом на этот (отчёт dot 84)
+	if type(out) ~= "table" or not out.claim or not buying or out.item ~= buying then
+		if type(out) == "table" and out.claim and gui.Enabled then
+			refresh() -- баланс и следующая награда могли измениться
+		end
 		return
 	end
 	buying = false
