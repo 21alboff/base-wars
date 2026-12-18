@@ -305,27 +305,49 @@ function PlayerStats.flushRetry(data)
 end
 
 -- Возвращает итог для карточки (out.match — цифры матча) или nil, если матч уже записан.
+-- Весь итог считается на копии профиля и переносится в профиль одним разом (отчёт dot 87): если упадёт
+-- расчёт наград, профиль не меняется вовсе — ни статистика, ни ключ матча, и повтор того же итога
+-- посчитает всё один раз. Если упадёт только статистика, награды выдаются, а матч ждёт в очереди повтора.
 function PlayerStats.finishMatch(data, result, matchMode, now, key, race, tutorial, info, MatchRewards, warnFn)
-	PlayerStats.flushRetry(data)
+	local work = Schema.deepCopy(data)
+	PlayerStats.flushRetry(work)
 	local matchView, failed = nil, nil
-	if result ~= "left" and not MatchRewards.isSeen(data, key) then
-		local ok, view = recordWhole(data, result, info)
+	if result ~= "left" and not MatchRewards.isSeen(work, key) then
+		local ok, view = recordWhole(work, result, info)
 		if ok then
 			matchView = view
 		else
 			failed = view
 		end
 	end
-	local out = MatchRewards.grantMatch(data, result, matchMode, now, key, race, tutorial)
+	local okGrant, out = pcall(MatchRewards.grantMatch, work, result, matchMode, now, key, race, tutorial)
+	if not okGrant then
+		if warnFn then
+			warnFn("Итог матча не записан, профиль не изменён: " .. tostring(out))
+		end
+		return nil
+	end
 	if failed ~= nil and out then
-		local queue = retryQueue(data)
+		local queue = retryQueue(work)
 		table.insert(queue, { key = key, result = result, info = Schema.deepCopy(type(info) == "table" and info or {}) })
 		while #queue > PlayerStats.RETRY_MAX do
-			table.remove(queue, 1)
+			local dropped = table.remove(queue, 1)
+			if warnFn then
+				warnFn("Очередь статистики переполнена, итог матча " .. tostring(dropped and dropped.key) .. " не будет дописан")
+			end
 		end
 		if warnFn then
 			warnFn("Статистика матча не записана, повторим со следующим итогом: " .. tostring(failed))
 		end
+	end
+	-- перенос одним разом: та же таблица профиля (на неё ссылается сервер), новое содержимое
+	for k in pairs(data) do
+		if work[k] == nil then
+			data[k] = nil
+		end
+	end
+	for k, v in pairs(work) do
+		data[k] = v
 	end
 	if out then
 		out.match = matchView
