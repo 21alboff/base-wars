@@ -52,6 +52,8 @@ do
 	Army.vote(s2, "left", 2)
 	Army.vote(s2, "stay", 1)
 	check(Army.winningOption(s2, { "stay" }) == 1, "голос вышедшего напарника не считается")
+	Army.vote(s2, "stay", 2)
+	check(Army.winningOption(s2, {}) == 1, "ушли оба: старые голоса не в счёт, первый вариант")
 end
 
 -- 2х2: разные голоса — решает тот, кто сдал больше за этот уровень

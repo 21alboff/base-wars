@@ -116,12 +116,13 @@ function Army.new(Config)
 	-- Какой вариант побеждает: если все выбрали одно — оно; если разное — того, кто сдал больше
 	-- за этот уровень; если никто не выбрал — первый.
 	-- voters (необязательно) — кто сейчас решает: голос вышедшего напарника не считается (отчёт dot 63).
-	-- Пустой список — выбор бота: считаются все голоса.
+	-- Голос бота ("bot") считается всегда. Пустой список — решает бот, а если его голоса нет, первый вариант
+	-- (оба человека ушли: их старые голоса не в счёт, отчёт dot 72).
 	function M.winningOption(st, voters)
 		local c = st.choice
 		local allowed = nil
-		if voters and #voters > 0 then
-			allowed = {}
+		if voters then
+			allowed = { bot = true }
 			for _, v in ipairs(voters) do
 				allowed[v] = true
 			end
