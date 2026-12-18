@@ -142,6 +142,22 @@ do
 	check(d.stats.matches == 2, "матчи в счётчике не задвоены")
 end
 
+-- Сбой в расчёте наград после успешной статистики (отчёт dot 87): профиль не меняется, повтор считает один раз
+do
+	local d = Schema.migrate(nil)
+	local realGrant = MatchRewards.grantMatch
+	MatchRewards.grantMatch = function()
+		error("сбой наград")
+	end
+	check(finish(d, "win", "g:1", { mode = "bot", difficulty = "easy", gold = 40 }) == nil, "при сбое наград итога нет")
+	check(d.stats.gold == 0 and d.stats.matches == 0 and d.currencies.seals == 0 and not MatchRewards.isSeen(d, "g:1"),
+		"профиль не изменён вовсе")
+	MatchRewards.grantMatch = realGrant
+	local out = finish(d, "win", "g:1", { mode = "bot", difficulty = "easy", gold = 40 })
+	check(out ~= nil and d.stats.gold == 40 and d.stats.matches == 1, "повтор того же итога посчитан один раз")
+	check(finish(d, "win", "g:1", { mode = "bot", gold = 40 }) == nil and d.stats.gold == 40, "третий раз — ничего")
+end
+
 -- Подписи
 do
 	check(PlayerStats.clock(905) == "15:05" and PlayerStats.clock(3725) == "1:02:05", "время матча")
