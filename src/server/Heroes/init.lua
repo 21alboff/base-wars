@@ -1145,7 +1145,8 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 	end
 	local st = stateOf(player)
 	local now = os.clock()
-	if st.stunUntil > now or st.depositing or Heroes.choosing(player) then
+	-- меч опущен, только пока золото правда уходит в казну: вдали от сундука ("away") удар не блокируется
+	if st.stunUntil > now or (st.depositing and player:GetAttribute("Depositing") == "near") or Heroes.choosing(player) then
 		return
 	end
 

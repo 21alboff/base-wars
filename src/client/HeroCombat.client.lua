@@ -169,7 +169,7 @@ local depositing = false -- держит кнопку «В казну»
 -- меч опущен, только пока сервер правда принимает золото (атрибут Depositing): вдали от своей казны
 -- «В казну» ничего не делает и атаку не сбивает
 local function depositingNow()
-	return depositing and player:GetAttribute("Depositing") ~= nil
+	return depositing and player:GetAttribute("Depositing") == "near" -- "away": вдали от сундука удар не сбивается
 end
 -- Поколение ввода: растёт при каждом сбросе жестов (смерть, меню, фокус, пушка). Удар, начатый до
 -- сброса, свою половину (попадание) после него не посылает.
@@ -856,7 +856,7 @@ local function setDeposit(on)
 end
 -- сервер начал принимать золото: зарядка сильного удара гаснет (меч опущен)
 player:GetAttributeChangedSignal("Depositing"):Connect(function()
-	if player:GetAttribute("Depositing") ~= nil then
+	if player:GetAttribute("Depositing") == "near" then
 		charging = false
 		pressId += 1
 	end
