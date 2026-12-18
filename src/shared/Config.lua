@@ -625,7 +625,7 @@ Config.Bot = {
 		-- maxLead — не уходит вперёд по уровню армии больше чем на столько (казна копится): слабый игрок не проигрывает за 10 минут
 		normal = { name = "Средний", skill = 0.85, think = 1, idle = 0.08, reach = 1, carry = 40, incomeMult = 1.5, maxLead = 3,
 			cannonAt = 6, fortify = false, fortifyBelow = 0.5, horn = true, picks = "plan", items = true },
-		hard = { name = "Сложный", skill = 1.0, think = 0.4, idle = 0, reach = 2, carry = 60, carryLevel = true, incomeMult = 2,
+		hard = { name = "Сложный", skill = 1.0, think = 0.4, idle = 0, reach = 2, carry = 60, carryLevel = true, incomeMult = 1.9,
 			cannonAt = 4, fortify = true, fortifyBelow = 0.7, horn = true, picks = "counter", items = true },
 		-- Учебный матч (кнопка «Учебный матч»): бот почти не мешает, пока новичок учится.
 		-- armyFromTurn — до этого хода бот не берёт уровни армии, казна просто копится;
