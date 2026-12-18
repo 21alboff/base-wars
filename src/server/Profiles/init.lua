@@ -309,26 +309,37 @@ local function loadPlayer(player)
 	end
 end
 
--- Профили ушедших игроков, чья последняя запись не удалась: повторяем, пока не запишется
--- (или пока не закроется сервер — тогда BindToClose пробует ещё раз). Копию не выбрасываем, пока она не записана.
+-- Профили ушедших игроков, ещё не записанные окончательно. Регистрируются сразу при выходе, до первой
+-- попытки записи, и снимаются только после неё: закрытие сервера (BindToClose) видит их в любой момент.
+-- Пока игрок здесь, его профиль по-прежнему доступен Profiles.get / update: другие обработчики выхода
+-- (BattleServer пишет «вышел из матча») успевают внести своё до записи (отчёт dot 83).
 local releasing = {} -- entry -> player
-local RELEASE_RETRY = { 5, 10, 20, 30, 30, 60, 60, 60, 120, 120 } -- паузы, секунд (всего около 9 минут)
+local leaving = {} -- player -> entry
+-- Паузы между повторами (с). Всего ~2,5 минуты: дольше нельзя, через 3 минуты (lockStale) метку
+-- без обновлений забирает другой сервер, и писать эту копию уже поздно.
+local RELEASE_RETRY = { 5, 10, 20, 30, 30, 40 }
 
-local function retryRelease(player, entry)
-	releasing[entry] = player
-	for _, pause in ipairs(RELEASE_RETRY) do
-		task.wait(pause)
-		if entry.released or entry.status ~= "ok" and entry.status ~= "offline" then
-			break -- записано, или профиль забрал другой сервер (тогда писать нельзя)
+local function finishRelease(player, entry)
+	-- сначала дадим доработать остальным обработчикам PlayerRemoving этого же кадра
+	task.wait()
+	if entry.data and not saveEntry(player, entry, true) then
+		for _, pause in ipairs(RELEASE_RETRY) do
+			if entry.released or entry.status ~= "ok" then
+				break -- записано, или профиль забрал другой сервер (тогда писать нельзя)
+			end
+			task.wait(pause)
+			if saveEntry(player, entry, true) then
+				break
+			end
 		end
-		if saveEntry(player, entry, true) then
-			break
+		if not entry.released and entry.status == "ok" then
+			warn(("Профиль %s так и не записан после выхода игрока"):format(entry.key))
 		end
-	end
-	if not entry.released and entry.status == "ok" then
-		warn(("Профиль %s так и не записан после выхода игрока"):format(entry.key))
 	end
 	releasing[entry] = nil
+	if leaving[player] == entry then
+		leaving[player] = nil
+	end
 end
 
 local function releasePlayer(player)
@@ -336,13 +347,27 @@ local function releasePlayer(player)
 	if not entry then
 		return
 	end
-	if entries[player] == entry then
-		entries[player] = nil
-	end
+	entries[player] = nil
 	-- Профиль ещё грузится: loadPlayer сам отпустит его, увидев, что игрок ушёл
-	if entry.data and not saveEntry(player, entry, true) and entry.status == "ok" and not entry.released then
-		task.spawn(retryRelease, player, entry)
+	if not entry.data then
+		return
 	end
+	releasing[entry] = player
+	leaving[player] = entry
+	task.spawn(finishRelease, player, entry)
+end
+
+-- Профиль игрока здесь или уходящего (ещё не записан окончательно)
+local function entryOf(player)
+	local entry = entries[player]
+	if entry then
+		return entry
+	end
+	entry = leaving[player]
+	if entry and not entry.released then
+		return entry
+	end
+	return nil
 end
 
 ------------------------------------------------------------------
@@ -350,7 +375,7 @@ end
 ------------------------------------------------------------------
 -- Профиль, если уже загружен. Только для чтения.
 function Profiles.get(player)
-	local entry = entries[player]
+	local entry = entryOf(player)
 	return entry and entry.data
 end
 
@@ -395,14 +420,14 @@ end
 
 -- "ok" | "offline" | "readonly" | "loading" | nil
 function Profiles.status(player)
-	local entry = entries[player]
+	local entry = entryOf(player)
 	return entry and entry.status
 end
 
 -- Любое изменение профиля: fn(data) меняет данные и может вернуть результат.
 -- Внутри fn нельзя ждать (task.wait, запросы): изменение должно быть мгновенным.
 function Profiles.update(player, fn)
-	local entry = entries[player]
+	local entry = entryOf(player)
 	if not entry or not entry.data then
 		return nil
 	end

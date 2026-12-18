@@ -139,7 +139,7 @@ do -- нажали «Взять»: сервер ответил, карточка
 		end
 	end
 	assert(claimsSent[1] == "banner_1", "клиент попросил следующую награду")
-	RewardEvent.OnClientEvent:Fire({ claim = true, ok = true, text = "Знамя: Королевство",
+	RewardEvent.OnClientEvent:Fire({ claim = true, item = "banner_1", ok = true, text = "Знамя: Королевство",
 		summary = { balance = 110, matches = 1, owned = 2, total = 12, next = { id = "sword_matte", name = "Меч «Матовая сталь»", price = 180 },
 			nextFree = { name = "Жест «Приветствие»", inMatches = 2 } } })
 end

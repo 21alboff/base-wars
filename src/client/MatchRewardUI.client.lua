@@ -356,12 +356,14 @@ local function close()
 end
 
 local waiting = false
+local waitingFor = nil -- id награды, за которую ждём ответа
 claimButton.Activated:Connect(function()
 	local s = current and current.summary
 	if waiting or not s or not s.next or (s.balance or 0) < s.next.price then
 		return
 	end
 	waiting = true
+	waitingFor = s.next.id
 	ClaimEvent:FireServer(s.next.id)
 	task.delay(2, function()
 		waiting = false
@@ -398,10 +400,18 @@ RewardEvent.OnClientEvent:Connect(function(out)
 		return
 	end
 	if out.claim then
-		waiting = false
 		if not current then
 			return
 		end
+		if type(out.summary) == "table" then
+			current.summary = out.summary
+		end
+		if out.item ~= waitingFor then
+			render() -- ответ на покупку из окна коллекции: только свежий баланс
+			return
+		end
+		waiting = false
+		waitingFor = nil
 		if type(out.summary) == "table" then
 			current.summary = out.summary
 		end
