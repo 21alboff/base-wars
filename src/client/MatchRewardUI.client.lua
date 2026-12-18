@@ -407,7 +407,7 @@ RewardEvent.OnClientEvent:Connect(function(out)
 		end
 		if out.ok and type(out.text) == "string" then
 			table.insert(claimed, out.text)
-			current.claimText = out.saved and nil or "Открыто, но ещё не записано: повторим сами."
+			current.claimText = out.unsaved and "Открыто, но ещё не записано: повторим сами." or nil
 		else
 			current.claimText = type(out.text) == "string" and out.text or nil
 		end

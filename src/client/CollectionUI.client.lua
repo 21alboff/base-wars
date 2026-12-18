@@ -14,6 +14,9 @@ local ProfileClient = require(script.Parent:WaitForChild("ProfileClient"))
 local remotes = ReplicatedStorage:WaitForChild("CosmeticsRemotes")
 local EquipEvent = remotes:WaitForChild("Equip")
 local EmoteEvent = remotes:WaitForChild("Emote")
+local profileRemotes = ReplicatedStorage:WaitForChild("ProfileRemotes")
+local ClaimEvent = profileRemotes:WaitForChild("ClaimReward")
+local RewardEvent = profileRemotes:WaitForChild("MatchReward")
 
 local player = Players.LocalPlayer
 
@@ -31,7 +34,7 @@ local MUTED = Color3.fromRGB(176, 182, 198)
 local COLS, TILE_W, TILE_H, GAP, PAD = 4, 138, 66, 6, 15
 local W = PAD * 2 + COLS * TILE_W + (COLS - 1) * GAP -- 600
 local ROWS = math.ceil(#MatchRewards.Collection / COLS)
-local GRID_Y = 62
+local GRID_Y = 78
 local H = GRID_Y + ROWS * TILE_H + (ROWS - 1) * GAP + 12
 
 local gui = make("ScreenGui", { Name = "Collection", ResetOnSpawn = false, DisplayOrder = 7, Enabled = false }, player:WaitForChild("PlayerGui"))
@@ -64,8 +67,24 @@ local function text(parent, props)
 	return t
 end
 
-text(window, { Name = "Title", Text = "Коллекция", Size = UDim2.fromOffset(300, 28), Position = UDim2.fromOffset(PAD, 8), TextSize = 20, TextColor3 = GOLD })
-local subtitle = text(window, { Size = UDim2.fromOffset(W - 2 * PAD - 50, 18), Position = UDim2.fromOffset(PAD, 38), Font = Enum.Font.GothamMedium, TextSize = 13, TextColor3 = MUTED })
+text(window, { Name = "Title", Text = "Коллекция", Size = UDim2.fromOffset(150, 28), Position = UDim2.fromOffset(PAD, 14), TextSize = 20, TextColor3 = GOLD })
+local subtitle = text(window, { Size = UDim2.fromOffset(W - 2 * PAD, 18), Position = UDim2.fromOffset(PAD, 57), Font = Enum.Font.GothamMedium, TextSize = 13, TextColor3 = MUTED })
+-- Следующая награда пути за печати (берутся строго по очереди): та же покупка, что на карточке итога,
+-- но всегда под рукой в лобби и на базе (отчёт dot 72)
+local BUY_X = PAD + 150 + 8
+local buyButton = make("TextButton", {
+	Name = "BuyNext",
+	Size = UDim2.fromOffset(W - PAD - 48 - 8 - BUY_X, 48),
+	Position = UDim2.fromOffset(BUY_X, 6),
+	BackgroundColor3 = Color3.fromRGB(46, 140, 80),
+	TextColor3 = Color3.new(1, 1, 1),
+	Font = Enum.Font.GothamBold,
+	TextSize = 14,
+	TextWrapped = true,
+	Text = "",
+}, window)
+make("UICorner", { CornerRadius = UDim.new(0, 8) }, buyButton)
+local claimNote = nil -- ответ сервера на последнюю покупку: показывается вместо подзаголовка
 local closeButton = make("TextButton", {
 	Name = "Close",
 	Size = UDim2.fromOffset(48, 48), -- под палец и после уменьшения окна на телефоне (масштаб до 0.87)
@@ -155,8 +174,17 @@ local function refresh()
 			t.action.BackgroundColor3 = Color3.fromRGB(46, 140, 80)
 		end
 	end
-	subtitle.Text = string.format("Печати: %d · Собрано %d из %d · только внешний вид",
-		profile.currencies and profile.currencies.seals or 0, have, #tiles)
+	local balance = profile.currencies and profile.currencies.seals or 0
+	subtitle.Text = claimNote or string.format("Печати: %d · Собрано %d из %d · только внешний вид", balance, have, #tiles)
+	local nextItem = MatchRewards.nextPaid(profile)
+	buyButton.Visible = nextItem ~= nil
+	if nextItem then
+		local can = balance >= nextItem.price
+		buyButton.Text = can and string.format("Взять «%s» за %d", nextItem.name, nextItem.price)
+			or string.format("Следующая: %s · %d из %d", nextItem.name, balance, nextItem.price)
+		buyButton.BackgroundColor3 = can and Color3.fromRGB(46, 140, 80) or Color3.fromRGB(52, 56, 70)
+		buyButton.AutoButtonColor = can
+	end
 end
 
 for _, t in ipairs(tiles) do
@@ -174,7 +202,41 @@ for _, t in ipairs(tiles) do
 	end)
 end
 
+local buying = false
+buyButton.Activated:Connect(function()
+	local profile = ProfileClient.profile
+	local nextItem = profile and MatchRewards.nextPaid(profile)
+	if buying or not nextItem or (profile.currencies.seals or 0) < nextItem.price then
+		return
+	end
+	buying = true
+	claimNote = "Покупаем и сохраняем…"
+	refresh()
+	ClaimEvent:FireServer(nextItem.id)
+	task.delay(5, function()
+		if buying then
+			buying = false
+			claimNote = nil
+			refresh()
+		end
+	end)
+end)
+-- ответ сервера на «Взять» (тот же, что получает карточка итога)
+RewardEvent.OnClientEvent:Connect(function(out)
+	if type(out) ~= "table" or not out.claim or not buying then
+		return
+	end
+	buying = false
+	if out.ok then
+		claimNote = "Открыто: " .. tostring(out.text) .. (out.unsaved and " · ещё не записано, повторим сами" or "")
+	else
+		claimNote = type(out.text) == "string" and out.text or nil
+	end
+	refresh()
+end)
+
 local function open()
+	claimNote = nil
 	refresh()
 	gui.Enabled = true
 end

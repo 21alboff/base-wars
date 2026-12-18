@@ -2516,6 +2516,9 @@ if SCENARIO == "ui" then
 		end
 		inside(find("Collection", "Close"), "закрытие коллекции")
 		finger(find("Collection", "Close"), "закрытие коллекции", 44)
+		inside(find("Collection", "BuyNext"), "«Взять» следующую награду в коллекции")
+		finger(find("Collection", "BuyNext"), "«Взять» следующую награду в коллекции", 38)
+		apart({ { find("Collection", "BuyNext"), "«Взять» в коллекции" }, { find("Collection", "Close"), "закрытие коллекции" } })
 		for _, d in ipairs(pg.Collection:GetDescendants()) do
 			if string.sub(d.Name, 1, 5) == "Tile_" then
 				inside(d, "плитка " .. d.Name)
