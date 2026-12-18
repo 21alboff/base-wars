@@ -168,10 +168,10 @@ local SWINGS = {
 local depositing = false -- держит кнопку «В казну»
 -- меч опущен, только пока сервер правда принимает золото (атрибут Depositing): вдали от своей казны
 -- «В казну» ничего не делает и атаку не сбивает
--- «Казна принимает здесь»: сервер ставит Depositing = "near" у сундука; "away" — только подсказка
+-- «Казна принимает здесь»: сервер ставит Depositing = "near" у сундука; "away" — только подсказка,
+-- вдали от сундука удар не сбивается
 local function acceptingHere()
-	local where = player:GetAttribute("Depositing")
-	return where ~= nil and where ~= "away"
+	return player:GetAttribute("Depositing") == "near"
 end
 local function depositingNow()
 	return depositing and acceptingHere()
