@@ -96,7 +96,8 @@ local function playSound(name, pos, volume, pitch, gap)
 		return
 	end
 	-- общий микшер с Audio и HeroCombat (Shared.SoundBank): на телефоне не больше 8 коротких звуков сразу
-	if not SoundBank.claim(1.2, name == "Collapse") then
+	local slot = SoundBank.claim(1.2, name == "Collapse")
+	if not slot then
 		return
 	end
 	lastPlayed[name] = now
@@ -111,6 +112,7 @@ local function playSound(name, pos, volume, pitch, gap)
 	s.RollOffMinDistance = 18
 	s.RollOffMaxDistance = 260
 	s.Parent = holder
+	SoundBank.bind(slot, s)
 	s:Play()
 	Debris:AddItem(holder, 4)
 end
@@ -1333,9 +1335,7 @@ function handlers.stand(e)
 	ring(e.pos, radius, Color3.fromRGB(255, 220, 90), 0.55)
 	ring(e.pos, radius * 0.6, Color3.fromRGB(255, 244, 190), 0.4)
 	sparks(e.pos + Vector3.new(0, 4, 0), 10, Color3.fromRGB(255, 220, 110))
-	if e.src ~= "cannon" then -- у пушки звучат только выстрел и попадание ядра, залп — только у Цитадели
-		playSound("Collapse", e.pos, 1, 1.4, 0.2)
-	end
+	-- звук: залп Цитадели играет Audio (Volley), у пушки — только выстрел и попадание ядра; обвала здесь нет
 	addShake(e.pos, 0.5, 140)
 end
 

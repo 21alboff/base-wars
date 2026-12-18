@@ -94,28 +94,55 @@ end
 -- SoundBank.staffHit(data) — если удар нанёс посох мага, играет его звук и возвращает true.
 function SoundBank.ui(_name) end
 
--- Общий микшер коротких звуков. Любой скрипт перед звуком зовёт SoundBank.claim(длина, важный?):
--- true — можно играть (место занято на длину звука, не больше 2 с), false — пропустить.
--- Обычные звуки занимают до MaxShort − Reserve мест, важные — до MaxShort. Петли шагов держат место,
--- пока звучат (SoundBank.loops).
-local busy = {}
-SoundBank.loops = 0
-function SoundBank.claim(length, important)
-	local now = os.clock()
-	local n = SoundBank.loops
-	for i = #busy, 1, -1 do
-		if busy[i] <= now then
-			table.remove(busy, i)
-		else
-			n += 1
-		end
+-- Общий микшер звуков (телефон). Любой скрипт перед звуком зовёт SoundBank.claim(длина, важный?):
+-- nil — пропустить; иначе место занято, и сразу после создания звука его надо отдать SoundBank.bind(место, звук).
+-- Пока звук привязан, место держится до его настоящей остановки (кончился, уничтожен), петли шагов — пока
+-- петля жива. Непривязанное место освобождается через длину. Обычные звуки берут до MaxShort − Reserve мест,
+-- важные — до MaxShort.
+local busy = {} -- { t = до какого времени (без звука), t0 = когда занято, sound = Sound? }
+local function active(rec, now)
+	local s = rec.sound
+	if not s then
+		return rec.t > now
 	end
-	local limit = SoundBank.MaxShort - (important and 0 or SoundBank.Reserve)
-	if n >= limit then
+	if not s.Parent then
 		return false
 	end
-	table.insert(busy, now + math.clamp(length or 1, 0.2, 2))
-	return true
+	if s.Looped then
+		return true
+	end
+	if s.IsPlaying then
+		return now - rec.t0 < 12
+	end
+	return not s.IsLoaded and now - rec.t0 < 3 -- ещё грузится
+end
+function SoundBank.busy()
+	local now = os.clock()
+	local n = 0
+	for i = #busy, 1, -1 do
+		if active(busy[i], now) then
+			n += 1
+		else
+			table.remove(busy, i)
+		end
+	end
+	return n
+end
+function SoundBank.claim(length, important)
+	local limit = SoundBank.MaxShort - (important and 0 or SoundBank.Reserve)
+	if SoundBank.busy() >= limit then
+		return nil
+	end
+	local now = os.clock()
+	local rec = { t = now + math.clamp(length or 1, 0.2, 2), t0 = now }
+	table.insert(busy, rec)
+	return rec
+end
+function SoundBank.bind(rec, sound)
+	if rec and sound then
+		rec.sound = sound
+	end
+	return sound
 end
 function SoundBank.at(_name, _pos) end
 function SoundBank.staffHit(_data)
