@@ -121,6 +121,7 @@ remotes.Parent = ReplicatedStorage
 -- entry = { data, session, status, key, dirty, sendQueued, joinedAt, saving, released }
 -- status: "loading" | "ok" | "offline" | "readonly"
 local entries = {}
+local reloadWhenFree -- описано ниже, рядом с loadPlayer
 local loadedEvent = Instance.new("BindableEvent")
 local changedEvent = Instance.new("BindableEvent") -- профиль игрока изменился (передаётся игрок)
 
@@ -234,6 +235,39 @@ local function saveEntry(player, entry, release)
 	return false
 end
 
+-- Профиль был занят другим сервером (тот ещё дописывает): пробуем загрузить снова, пока игрок здесь.
+-- Получилось — настоящий профиль заменяет пустую копию «только для чтения» (её награды и так не сохранялись).
+local RELOAD_EVERY = 20
+local RELOAD_FOR = 600
+reloadWhenFree = function(player, entry)
+	local deadline = os.clock() + RELOAD_FOR
+	while os.clock() < deadline do
+		task.wait(RELOAD_EVERY)
+		if entries[player] ~= entry or player.Parent ~= Players then
+			return
+		end
+		local status, loaded, session = sessions:load(entry.key)
+		if entries[player] ~= entry or player.Parent ~= Players then
+			if status == "ok" then
+				sessions:save(entry.key, session, loaded, true) -- ушёл, пока грузили: сразу отпускаем
+			end
+			return
+		end
+		if status == "ok" then
+			local data = Schema.migrate(loaded)
+			data.meta.lastJoin = os.time()
+			Schema.rollRewards(data, os.time())
+			entry.data = data
+			entry.session = session
+			entry.status = mode == "offline" and "offline" or "ok"
+			entry.busy = false
+			entry.playClock = os.clock()
+			touched(player, entry) -- новый снимок клиенту, надетые облики, таблица игроков
+			return
+		end
+	end
+end
+
 local function loadPlayer(player)
 	local key = keyFor(player)
 	local entry = { key = key, status = "loading" }
@@ -270,6 +304,31 @@ local function loadPlayer(player)
 	entry.dirty = true
 	sendSnapshot(player, entry)
 	loadedEvent:Fire(player)
+	if entry.busy then
+		task.spawn(reloadWhenFree, player, entry)
+	end
+end
+
+-- Профили ушедших игроков, чья последняя запись не удалась: повторяем, пока не запишется
+-- (или пока не закроется сервер — тогда BindToClose пробует ещё раз). Копию не выбрасываем, пока она не записана.
+local releasing = {} -- entry -> player
+local RELEASE_RETRY = { 5, 10, 20, 30, 30, 60, 60, 60, 120, 120 } -- паузы, секунд (всего около 9 минут)
+
+local function retryRelease(player, entry)
+	releasing[entry] = player
+	for _, pause in ipairs(RELEASE_RETRY) do
+		task.wait(pause)
+		if entry.released or entry.status ~= "ok" and entry.status ~= "offline" then
+			break -- записано, или профиль забрал другой сервер (тогда писать нельзя)
+		end
+		if saveEntry(player, entry, true) then
+			break
+		end
+	end
+	if not entry.released and entry.status == "ok" then
+		warn(("Профиль %s так и не записан после выхода игрока"):format(entry.key))
+	end
+	releasing[entry] = nil
 end
 
 local function releasePlayer(player)
@@ -277,12 +336,12 @@ local function releasePlayer(player)
 	if not entry then
 		return
 	end
-	-- Профиль ещё грузится: loadPlayer сам отпустит его, увидев, что игрок ушёл
-	if entry.data then
-		saveEntry(player, entry, true)
-	end
 	if entries[player] == entry then
 		entries[player] = nil
+	end
+	-- Профиль ещё грузится: loadPlayer сам отпустит его, увидев, что игрок ушёл
+	if entry.data and not saveEntry(player, entry, true) and entry.status == "ok" and not entry.released then
+		task.spawn(retryRelease, player, entry)
 	end
 end
 
@@ -434,22 +493,28 @@ end
 
 -- Перед переносом на другой сервер (комната матча, возврат в лобби): записать всё, что есть.
 -- Метку сессии снимет выход игрока (PlayerRemoving), до тех пор новый сервер ждёт, а не забирает профиль.
+-- Возвращает true, если у всех всё записано. false — у кого-то запись не прошла за 15 секунд: переносить всё
+-- равно можно, его копия не пропадёт (выход игрока повторяет запись в фоне, retryRelease), а новый сервер
+-- подождёт метку или, если не дождётся, догрузит профиль позже (reloadWhenFree).
 function Profiles.saveBeforeMove(players)
-	local pending = 0
+	local pending, allOk = 0, true
 	for _, p in ipairs(players) do
 		local entry = entries[p]
 		if entry and entry.data and entry.status == "ok" and entry.dirty then
 			pending += 1
 			task.spawn(function()
-				saveEntry(p, entry, false)
+				if not saveEntry(p, entry, false) then
+					allOk = false
+				end
 				pending -= 1
 			end)
 		end
 	end
-	local deadline = os.clock() + 8
+	local deadline = os.clock() + 15
 	while pending > 0 and os.clock() < deadline do
 		task.wait(0.1)
 	end
+	return allOk and pending == 0
 end
 
 function Profiles.setLastRace(player, raceId)
@@ -542,6 +607,7 @@ end)
 
 -- «Взять награду» с карточки итога: только следующая по очереди и только если хватает печатей
 local claimAt = {}
+local claimSeq = 0 -- номер ответа на «Взять»: клиент сверяет его со своим запросом
 ClaimEvent.OnServerEvent:Connect(function(player, itemId)
 	local now = os.clock()
 	if now - (claimAt[player] or 0) < 0.5 or type(itemId) ~= "string" or #itemId > 40 then
@@ -556,15 +622,20 @@ ClaimEvent.OnServerEvent:Connect(function(player, itemId)
 	local ok, text = Profiles.update(player, function(data)
 		return MatchRewards.claim(data, itemId, race or data.lastRace)
 	end)
-	-- печати потрачены: записываем сразу и только потом говорим «открыто»
-	local saved = false
-	if ok then
-		saved = entry.status == "ok" and Profiles.saveNow(player)
+	-- печати потрачены: записываем сразу и только потом говорим «открыто».
+	-- unsaved = true только когда запись в хранилище должна была пройти, но не прошла (в Studio без сохранения
+	-- и «только для чтения» об этом уже говорит надпись note, это не «не записано»).
+	local unsaved = false
+	if ok and entry.status == "ok" then
+		unsaved = not Profiles.saveNow(player)
 	end
+	claimSeq += 1
 	RewardEvent:FireClient(player, {
 		claim = true,
+		claimId = claimSeq,
+		item = itemId,
 		ok = ok == true,
-		saved = saved,
+		unsaved = unsaved,
 		text = text,
 		summary = MatchRewards.summary(entry.data),
 	})
@@ -598,7 +669,14 @@ game:BindToClose(function()
 		return
 	end
 	local pending = 0
+	local all = {}
 	for player, entry in pairs(entries) do
+		all[entry] = player
+	end
+	for entry, player in pairs(releasing) do
+		all[entry] = player -- ушедшие, чья запись ещё не прошла
+	end
+	for entry, player in pairs(all) do
 		if entry.data and not entry.released then
 			pending += 1
 			task.spawn(function()
