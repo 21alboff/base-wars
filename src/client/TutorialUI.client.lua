@@ -234,7 +234,7 @@ end
 -- Телефон: вместо карточки узкая полоса в одну-две строки под плашкой хода, сама уходит через STRIP_TIME.
 -- Касание по полосе убирает её (у шагов «Понятно» — засчитывает шаг), ✕ — пропустить обучение.
 local STRIP_TIME = 8
-local STRIP_H = 40
+local STRIP_H = 48 -- под кнопку ✕ 44 px: меньше пальцем не попасть (отчёт dot 75)
 local strip = make("Frame", {
 	Name = "TutorialStrip",
 	BackgroundColor3 = Color3.fromRGB(28, 26, 34),
@@ -246,7 +246,7 @@ make("UIStroke", { Color = YELLOW, Thickness = 2 }, strip)
 local stripText = make("TextLabel", {
 	BackgroundTransparency = 1,
 	Position = UDim2.fromOffset(8, 2),
-	Size = UDim2.new(1, -46, 1, -4),
+	Size = UDim2.new(1, -56, 1, -4),
 	Font = Enum.Font.GothamMedium,
 	RichText = true,
 	TextScaled = true,
@@ -264,8 +264,8 @@ local stripTap = make("TextButton", {
 }, strip)
 local stripClose = make("TextButton", {
 	AnchorPoint = Vector2.new(1, 0.5),
-	Position = UDim2.new(1, -4, 0.5, 0),
-	Size = UDim2.fromOffset(32, 32),
+	Position = UDim2.new(1, -2, 0.5, 0),
+	Size = UDim2.fromOffset(44, 44),
 	BackgroundColor3 = Color3.fromRGB(60, 58, 70),
 	Font = Enum.Font.GothamBold,
 	TextSize = 16,
