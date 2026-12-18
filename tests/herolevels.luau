@@ -163,6 +163,7 @@ do
 	local power = Upgrades.card("powerQ")
 	check(not Upgrades.allowed(power, "rogue", {}, { Q = "B" }), "«Мощь» не для дымовой шашки")
 	check(not Upgrades.allowed(power, "necro", {}, { Q = "A" }), "«Мощь» не для костяной стены")
+	check(not Upgrades.allowed(power, "necro", {}, { Q = "B" }), "«Мощь» не для хватки мёртвых")
 	check(Upgrades.allowed(power, "mage", {}, { Q = "B" }), "«Мощь» для магического щита есть")
 	check(Upgrades.allowed(Upgrades.card("cdQ"), "rogue", {}, { Q = "B" }), "перезарядка для шашки есть")
 end

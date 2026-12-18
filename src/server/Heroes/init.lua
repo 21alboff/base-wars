@@ -923,7 +923,8 @@ SkillEvent.OnServerEvent:Connect(function(player, action, slot, arg)
 	if action == "use" then
 		-- Ни оглушённый, ни сидящий за пушкой, ни переносимый к алтарю герой умения не применяет
 		local st = stateOf(player)
-		if st.stunUntil > now or player:GetAttribute("Gunner") ~= nil or player:GetAttribute("Teleporting") then
+		if st.stunUntil > now or player:GetAttribute("Gunner") ~= nil or player:GetAttribute("Teleporting")
+			or Heroes.choosing(player) then
 			return
 		end
 		Skills.use(player, slot, arg)
@@ -1144,7 +1145,7 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 	end
 	local st = stateOf(player)
 	local now = os.clock()
-	if st.stunUntil > now or st.depositing then
+	if st.stunUntil > now or st.depositing or Heroes.choosing(player) then
 		return
 	end
 
@@ -1552,10 +1553,18 @@ function Heroes.openClassPick(players)
 	end
 end
 
--- Кто ещё выбирает: класс открыт или первая способность не выбрана
+-- Идёт фаза выбора, и игрок в матче: пока все выбирают, никто не бьёт и не колдует (отчёт dot 78),
+-- иначе один выбирает, а другой уже фармит
+function Heroes.choosing(player)
+	return workspace:GetAttribute("ClassPickUntil") ~= nil and player:GetAttribute("MatchSide") ~= nil
+end
+
+-- Кто ещё выбирает: класс открыт или первая способность не выбрана. Вышедший из матча
+-- (остался на сервере, но без MatchSide) остальных не задерживает.
 function Heroes.classPickPending(players)
 	for _, p in ipairs(players) do
-		if p.Parent == Players and (p:GetAttribute("ClassOpen") or not p:GetAttribute("Skill_Q")) then
+		if p.Parent == Players and p:GetAttribute("MatchSide") ~= nil
+			and (p:GetAttribute("ClassOpen") or not p:GetAttribute("Skill_Q")) then
 			return true
 		end
 	end

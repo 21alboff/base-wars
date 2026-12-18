@@ -493,12 +493,29 @@ local function shootStaff(targets, heavy)
 		local troot = t:FindFirstChild("HumanoidRootPart") or t.PrimaryPart
 		if troot then
 			local d = (troot.Position - root.Position).Magnitude
-			if d < bestD and d <= reach + 2 then
-				best, bestD = troot.Position, d
+			-- как на сервере: не по тем, кто сильно выше или ниже, и не сквозь стену (отчёт dot 78)
+			local level = math.abs(troot.Position.Y - root.Position.Y) <= (H.reachHeight or 8)
+			if d < bestD and d <= reach + 2 and level then
+				local params = RaycastParams.new()
+				params.FilterDescendantsInstances = { character, t, staffFolder }
+				params.FilterType = Enum.RaycastFilterType.Exclude
+				local hit = workspace:Raycast(root.Position, troot.Position - root.Position, params)
+				if not hit or not hit.Instance.CanCollide then -- задели только то, сквозь что видно (трава, эффекты)
+					best, bestD = troot.Position, d
+				end
 			end
 		end
 	end
-	local to = best or (root.Position + Vector3.new(look.X, 0, look.Z).Unit * reach + Vector3.new(0, 1, 0))
+	local flatLook = Vector3.new(look.X, 0, look.Z).Unit
+	local to = best
+	if not to then
+		-- промах: заряд летит на всю дальность, но гаснет о стену, если она ближе
+		local params = RaycastParams.new()
+		params.FilterDescendantsInstances = { character, staffFolder }
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		local hit = workspace:Raycast(root.Position + Vector3.new(0, 1, 0), flatLook * reach, params)
+		to = hit and hit.Position or (root.Position + flatLook * reach + Vector3.new(0, 1, 0))
+	end
 	staffShot(from, to, heavy)
 end
 
@@ -524,6 +541,11 @@ local function isFalling()
 	return humanoid.FloorMaterial == Enum.Material.Air and root.AssemblyLinearVelocity.Y < -1
 end
 
+-- Фаза выбора класса в начале матча: бить нельзя, пока все выбирают (сервер тоже не примет)
+local function choosing()
+	return workspace:GetAttribute("ClassPickUntil") ~= nil and player:GetAttribute("MatchSide") ~= nil
+end
+
 local attackQueued = false
 local function lightAttack()
 	local now = os.clock()
@@ -540,7 +562,7 @@ local function lightAttack()
 		end
 		return
 	end
-	if not alive() or now < busyUntil or now < stunUntil or depositing then
+	if not alive() or now < busyUntil or now < stunUntil or depositing or choosing() then
 		return
 	end
 	attackQueued = false
@@ -583,7 +605,7 @@ local function lightAttack()
 end
 
 local function startCharge()
-	if not alive() or depositing or os.clock() < stunUntil then
+	if not alive() or depositing or os.clock() < stunUntil or choosing() then
 		return
 	end
 	charging = true
