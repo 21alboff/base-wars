@@ -163,6 +163,13 @@ local function weldToHand(grip, hand)
 	weld.Part0 = hand
 	weld.Part1 = grip
 	weld.C0 = CFrame.new(0, -hand.Size.Y / 2 + 0.1, 0) * CFrame.Angles(math.rad(-90), 0, 0)
+	-- меч сначала в кулак, потом сварка: иначе он собирался у начала координат и сварка тянула руку туда
+	local model = grip.Parent
+	if model and model:IsA("Model") and model.PrimaryPart == grip then
+		model:PivotTo(hand.CFrame * weld.C0)
+	else
+		grip.CFrame = hand.CFrame * weld.C0
+	end
 	weld.Parent = grip
 end
 
@@ -205,6 +212,7 @@ local function buildStaff(hand)
 	-- стоймя, пока рука опущена; вперёд, когда маг колдует. Кулак ниже середины древка на 1,2
 	weld.C0 = CFrame.new(0, -hand.Size.Y / 2 + 0.1, 0)
 	weld.C1 = CFrame.new(0, -1.2, 0)
+	staff:PivotTo(hand.CFrame * weld.C0 * weld.C1:Inverse()) -- посох сразу в кулак, как и меч
 	weld.Parent = shaft
 	return staff
 end
