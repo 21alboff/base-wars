@@ -218,6 +218,7 @@ local function saveEntry(player, entry, release)
 	local status = sessions:save(entry.key, entry.session, entry.data, release)
 	entry.saving = false
 	if status == "ok" then
+		entry.lockAt = os.time() -- метка сессии обновлена этой записью
 		if release then
 			entry.released = true
 		end
@@ -259,6 +260,7 @@ reloadWhenFree = function(player, entry)
 			Schema.rollRewards(data, os.time())
 			entry.data = data
 			entry.session = session
+		entry.lockAt = os.time()
 			entry.status = mode == "offline" and "offline" or "ok"
 			entry.busy = false
 			entry.playClock = os.clock()
@@ -278,6 +280,7 @@ local function loadPlayer(player)
 	if status == "ok" then
 		data = Schema.migrate(loaded)
 		entry.session = session
+		entry.lockAt = os.time()
 		entry.status = mode == "offline" and "offline" or "ok"
 	else
 		warn(("Профиль %s не загружен: %s"):format(key, tostring(loaded)))
@@ -315,9 +318,15 @@ end
 -- (BattleServer пишет «вышел из матча») успевают внести своё до записи (отчёт dot 83).
 local releasing = {} -- entry -> player
 local leaving = {} -- player -> entry
--- Паузы между повторами (с). Всего ~2,5 минуты: дольше нельзя, через 3 минуты (lockStale) метку
--- без обновлений забирает другой сервер, и писать эту копию уже поздно.
-local RELEASE_RETRY = { 5, 10, 20, 30, 30, 40 }
+-- Паузы между повторами (с). Повторяем, только пока метка сессии заведомо наша: с последней удачной записи
+-- прошло меньше lockStale минус запас на сам запрос (до ~15 с повторов внутри SessionStore) — дальше
+-- метку может забрать другой сервер, и писать эту копию поздно (отчёт dot 91).
+local RELEASE_RETRY = { 5, 10, 20, 30, 30, 40, 60 }
+local LOCK_MARGIN = 30
+
+local function lockStillOurs(entry)
+	return os.time() - (entry.lockAt or 0) < sessions.lockStale - LOCK_MARGIN
+end
 
 local function finishRelease(player, entry)
 	-- сначала дадим доработать остальным обработчикам PlayerRemoving этого же кадра
@@ -328,6 +337,9 @@ local function finishRelease(player, entry)
 				break -- записано, или профиль забрал другой сервер (тогда писать нельзя)
 			end
 			task.wait(pause)
+			if not lockStillOurs(entry) then
+				break -- метку уже могут забрать: запись могла бы затереть данные нового сервера
+			end
 			if saveEntry(player, entry, true) then
 				break
 			end
@@ -619,7 +631,9 @@ end)
 -- «Взять награду» с карточки итога: только следующая по очереди и только если хватает печатей
 local claimAt = {}
 local claimSeq = 0 -- номер ответа на «Взять»: клиент сверяет его со своим запросом
-ClaimEvent.OnServerEvent:Connect(function(player, itemId)
+ClaimEvent.OnServerEvent:Connect(function(player, itemId, requestId)
+	-- номер запроса клиента: возвращается в ответе, по нему клиент узнаёт ответ на свой запрос
+	requestId = type(requestId) == "number" and requestId == requestId and math.floor(requestId) % 1000000 or nil
 	local now = os.clock()
 	if now - (claimAt[player] or 0) < 0.5 or type(itemId) ~= "string" or #itemId > 40 then
 		return
@@ -644,6 +658,7 @@ ClaimEvent.OnServerEvent:Connect(function(player, itemId)
 	RewardEvent:FireClient(player, {
 		claim = true,
 		claimId = claimSeq,
+		request = requestId,
 		item = itemId,
 		ok = ok == true,
 		unsaved = unsaved,
@@ -675,10 +690,13 @@ task.spawn(function()
 end)
 
 -- Сервер закрывается: дописываем все профили. Roblox даёт на это до 30 секунд.
+-- Закрытие сервера само по себе не считается выходом из матча (технический обрыв, отчёт dot 43).
+-- Секунду ждём, чтобы обработчики выхода игроков, отключённых закрытием, успели внести своё до записи.
 game:BindToClose(function()
 	if mode == "offline" then
 		return
 	end
+	task.wait(1)
 	local pending = 0
 	local all = {}
 	for player, entry in pairs(entries) do

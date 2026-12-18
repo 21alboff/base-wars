@@ -357,6 +357,10 @@ end
 
 local waiting = false
 local waitingFor = nil -- id награды, за которую ждём ответа
+-- номер запроса: старый таймер и старая квитанция не путаются с новым запросом (отчёт dot 91).
+-- Карточка считает с 1, окно коллекции — с 500000.
+local requestSeq = 0
+local pendingRequest = nil
 claimButton.Activated:Connect(function()
 	local s = current and current.summary
 	if waiting or not s or not s.next or (s.balance or 0) < s.next.price then
@@ -364,9 +368,14 @@ claimButton.Activated:Connect(function()
 	end
 	waiting = true
 	waitingFor = s.next.id
-	ClaimEvent:FireServer(s.next.id)
+	requestSeq = requestSeq % 499999 + 1
+	pendingRequest = requestSeq
+	local asked = pendingRequest
+	ClaimEvent:FireServer(s.next.id, asked)
 	task.delay(2, function()
-		waiting = false
+		if pendingRequest == asked then
+			waiting = false
+		end
 	end)
 end)
 closeButton.Activated:Connect(close)
@@ -406,12 +415,13 @@ RewardEvent.OnClientEvent:Connect(function(out)
 		if type(out.summary) == "table" then
 			current.summary = out.summary
 		end
-		if out.item ~= waitingFor then
+		if pendingRequest == nil or out.request ~= pendingRequest or out.item ~= waitingFor then
 			render() -- ответ на покупку из окна коллекции: только свежий баланс
 			return
 		end
 		waiting = false
 		waitingFor = nil
+		pendingRequest = nil
 		if type(out.summary) == "table" then
 			current.summary = out.summary
 		end

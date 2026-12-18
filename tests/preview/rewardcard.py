@@ -53,7 +53,8 @@ RewardEvent.Parent = profileRemotes
 local ClaimEvent = new("RemoteEvent", "ClaimReward")
 ClaimEvent.Parent = profileRemotes
 local claimsSent = {}
-ClaimEvent.FireServer = function(_, id) table.insert(claimsSent, id) end
+local requestsSent = {}
+ClaimEvent.FireServer = function(_, id, request) table.insert(claimsSent, id); table.insert(requestsSent, request) end
 script.Name = "MatchRewardUI"
 local cosRemotes = new("Folder", "CosmeticsRemotes")
 cosRemotes.Parent = replicated
@@ -139,7 +140,10 @@ do -- нажали «Взять»: сервер ответил, карточка
 		end
 	end
 	assert(claimsSent[1] == "banner_1", "клиент попросил следующую награду")
-	RewardEvent.OnClientEvent:Fire({ claim = true, item = "banner_1", ok = true, text = "Знамя: Королевство",
+	assert(type(requestsSent[1]) == "number", "клиент прислал номер запроса")
+	-- старая квитанция (чужой номер) не считается ответом
+	RewardEvent.OnClientEvent:Fire({ claim = true, item = "banner_1", request = requestsSent[1] + 7, ok = true, text = "чужая" })
+	RewardEvent.OnClientEvent:Fire({ claim = true, item = "banner_1", request = requestsSent[1], ok = true, text = "Знамя: Королевство",
 		summary = { balance = 110, matches = 1, owned = 2, total = 12, next = { id = "sword_matte", name = "Меч «Матовая сталь»", price = 180 },
 			nextFree = { name = "Жест «Приветствие»", inMatches = 2 } } })
 end
