@@ -264,4 +264,73 @@ function PlayerStats.number(n)
 	return (out:gsub("^ ", ""))
 end
 
+------------------------------------------------------------------
+-- Итог матча целиком: статистика и награды (зовёт Profiles.finishMatch, проверяет tests/stats.luau)
+------------------------------------------------------------------
+PlayerStats.RETRY_MAX = 10 -- сколько матчей с несписанной статистикой ждать повтора
+
+-- Статистика считается на копии и попадает в профиль только целиком. Если запись упала (ошибка в коде),
+-- матч ставится в очередь rewards.statsRetry со своим ключом и дописывается при следующем итоге —
+-- награды при этом выдаются как обычно, а повтор самих наград по ключу матча не нужен (отчёт dot 81).
+local function recordWhole(data, result, info)
+	local copy = { stats = Schema.deepCopy(data.stats) }
+	local ok, view = pcall(PlayerStats.record, copy, result, info)
+	if ok then
+		data.stats = copy.stats
+	end
+	return ok, view
+end
+
+local function retryQueue(data)
+	local r = data.rewards
+	if type(r.statsRetry) ~= "table" then
+		r.statsRetry = {}
+	end
+	return r.statsRetry
+end
+
+-- Дописать статистику матчей, которые раньше не записались. Возвращает, сколько дописано.
+function PlayerStats.flushRetry(data)
+	local queue = retryQueue(data)
+	local done, keep = 0, {}
+	for _, item in ipairs(queue) do
+		if type(item) == "table" and recordWhole(data, item.result, item.info) then
+			done += 1
+		elseif type(item) == "table" then
+			table.insert(keep, item)
+		end
+	end
+	data.rewards.statsRetry = keep
+	return done
+end
+
+-- Возвращает итог для карточки (out.match — цифры матча) или nil, если матч уже записан.
+function PlayerStats.finishMatch(data, result, matchMode, now, key, race, tutorial, info, MatchRewards, warnFn)
+	PlayerStats.flushRetry(data)
+	local matchView, failed = nil, nil
+	if result ~= "left" and not MatchRewards.isSeen(data, key) then
+		local ok, view = recordWhole(data, result, info)
+		if ok then
+			matchView = view
+		else
+			failed = view
+		end
+	end
+	local out = MatchRewards.grantMatch(data, result, matchMode, now, key, race, tutorial)
+	if failed ~= nil and out then
+		local queue = retryQueue(data)
+		table.insert(queue, { key = key, result = result, info = Schema.deepCopy(type(info) == "table" and info or {}) })
+		while #queue > PlayerStats.RETRY_MAX do
+			table.remove(queue, 1)
+		end
+		if warnFn then
+			warnFn("Статистика матча не записана, повторим со следующим итогом: " .. tostring(failed))
+		end
+	end
+	if out then
+		out.match = matchView
+	end
+	return out
+end
+
 return PlayerStats

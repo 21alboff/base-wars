@@ -112,6 +112,7 @@ function Schema.defaults()
 			track = {}, -- id награды пути (MatchRewards.Track) -> true: уже получена
 			seen = {}, -- ключи последних записанных матчей: итог одного матча не начисляется дважды
 			tutorialPaid = false, -- печати за первое прохождение обучения выданы
+			statsRetry = {}, -- матчи, чья статистика не записалась: { key, result, info }, дописываются позже
 		},
 		stats = {
 			matches = 0,
