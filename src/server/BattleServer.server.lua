@@ -707,7 +707,8 @@ local MAX_DEBT = 1.5
 local function runFor(m, seconds)
 	local start = os.clock()
 	local last = start
-	local acc, sinceState, sincePrune, sinceIntel = 0, 0, 0, INTEL_EVERY
+	-- остаток времени меньше шага переносится в следующий вызов: на границе волн бой не теряет хвост (отчёт dot 85)
+	local acc, sinceState, sincePrune, sinceIntel = m.simAcc or 0, 0, 0, INTEL_EVERY
 	while os.clock() - start < seconds and not m.aborted and not m.winner do
 		local now = os.clock()
 		local dt = now - last
@@ -750,6 +751,7 @@ local function runFor(m, seconds)
 		end
 		task.wait(SIM_DT / 2)
 	end
+	m.simAcc = math.min(acc, SIM_DT)
 end
 
 local function spawnWaves(m)
@@ -1003,6 +1005,7 @@ local function playMatch(m)
 	end
 
 	workspace:SetAttribute("GatesLocked", nil)
+	workspace:SetAttribute("MatchOver", true) -- итог решён: лавка закрыта и в окне празднования (отчёт dot 85)
 	if not m.aborted then
 		Sim.decideWinner(m)
 		-- Итог в профиль пишем сразу, как определён победитель, до празднования: кто выйдет в эти
@@ -1272,7 +1275,8 @@ local function runMatch(teams, botDifficulty, slots)
 	Visuals.sideParade = { false, false }
 	BotHero.stop(m)
 	workspace:SetAttribute("BattleTurn", nil)
-	workspace:SetAttribute("GatesLocked", nil) -- и при аварийном конце матча ворота не остаются закрытыми (отчёт dot 64)
+	workspace:SetAttribute("GatesLocked", nil)
+	workspace:SetAttribute("MatchOver", nil) -- и при аварийном конце матча ворота не остаются закрытыми (отчёт dot 64)
 	-- опоздавшие, вставшие вместо бота (joinLate), тоже снимаются с матча (отчёт dot 71)
 	for _, p in ipairs(everyone(m)) do
 		if not table.find(all, p) then
