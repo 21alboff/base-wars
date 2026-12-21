@@ -101,22 +101,18 @@ check(not C.startsAutoAttack({ endedAt = 10, x = 500, y = 150, duration = 0.25, 
 	"первое касание дольше 0,2 с — не тап")
 check(C.DoubleTap.hold > 0.1 and C.DoubleTap.hold < 0.2, "первый удар автоатаки — после короткого удержания")
 
--- «Удар» вместо правого джойстика: палец, отведённый от места нажатия, поворачивает камеру
-local S = C.AttackStick
-local y0, p0 = C.attackStick({ X = S.dead - 2, Y = -(S.dead - 2) })
-check(y0 == 0 and p0 == 0, "палец у места нажатия — камера стоит (мёртвая зона)")
-local yR = C.attackStick({ X = 60, Y = 0 })
-local yL = C.attackStick({ X = -60, Y = 0 })
-check(yR > 0 and yL < 0 and math.abs(yR + yL) < 1e-6, "вправо — поворот вправо, влево — влево, одинаково")
-local yFar = C.attackStick({ X = 400, Y = 0 })
-check(yFar == S.yaw and yR < yFar, "чем дальше палец, тем быстрее, но не быстрее предела")
-local _, pUp = C.attackStick({ X = 0, Y = -60 })
-local _, pDown = C.attackStick({ X = 0, Y = 60 })
-check(pUp > 0 and pDown < 0, "палец вверх — взгляд вверх, вниз — вниз")
+-- Палец, зажавший «Удар», ведёт камеру, как обычный свайп
 local sy, sp = C.attackSwipe({ X = 20, Y = -10 })
 check(sy > 0 and sp > 0, "свайп вправо-вверх — камера сразу вправо и вверх")
-check(C.attackSwipe({ X = 100, Y = 0 }) >= 40, "свайп на 100 пикселей — поворот не меньше 40°: резко")
-check(C.AttackStick.yaw >= 300, "держишь палец в стороне — поворот не медленнее 300°/с")
+local s0, p0 = C.attackSwipe({ X = 0, Y = 0 })
+check(s0 == 0 and p0 == 0, "палец стоит — камера стоит, где бы он ни был")
+local there, back = C.attackSwipe({ X = 80, Y = 0 }), C.attackSwipe({ X = -80, Y = 0 })
+check(there + back == 0, "провёл и вернул палец — камера смотрит туда же, откуда начала")
+check(C.attackSwipe({ X = 180, Y = 0 }) >= 180, "свайп на 180 пикселей разворачивает камеру назад: резко")
+local E = C.AttackEdge
+check(C.attackEdge(E.zone) == 0 and C.attackEdge(300) == 0, "вдали от края экрана камера сама не крутится")
+check(C.attackEdge(E.zone * 0.75) > 0 and C.attackEdge(E.zone * 0.75) < E.speed, "у края поворот начинается плавно")
+check(C.attackEdge(0) == E.speed and C.attackEdge(-20) == E.speed, "у самого края — полная скорость, не больше")
 check(C.AttackHold >= 0.15 and C.AttackHold <= 0.35, "«Удар» зажат дольше 0,15–0,35 с — автоатака")
 check(C.isTap(0.12, 3) and 0.12 < C.AttackHold, "короткий тап по «Удару» не включает автоатаку — это обычный удар")
 

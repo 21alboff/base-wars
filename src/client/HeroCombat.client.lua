@@ -6,8 +6,7 @@
 -- Компьютер: ЛКМ удар, удерживать ЛКМ — сильный удар, Shift (удерживать) — спринт, Пробел — прыжок.
 -- Телефон: кнопка «Удар» (удерживать — сильный). Спринт: зажать джойстик и увести палец дальше от точки
 -- нажатия, за край джойстика, в любую сторону; вернул палец ближе — снова шаг.
--- Автоатака на телефоне: зажать «Удар» — герой сам бьёт, отведённым пальцем крутится камера
--- (кнопка «Удар» вместо правого джойстика).
+-- Автоатака на телефоне: зажать «Удар» — герой сам бьёт, тот же палец ведёт камеру, как обычный свайп.
 -- Стик чуть сдвинут — герой идёт медленно, у края бежит (это делает сам Roblox).
 
 local Players = game:GetService("Players")
@@ -375,7 +374,7 @@ end
 -- а если там никого — к ближайшему врагу вплотную с любой стороны (волки обходят героя; на телефоне джойстиком
 -- целиться трудно, живой тест в Studio). Свои солдаты и свои герои не в счёт.
 local AIM_HALF = math.cos(math.rad(75))
--- Телефон, зажат «Удар» (автоатака): герой смотрит туда же, куда камера, и бьёт туда (HeroAttackStick ниже).
+-- Телефон, зажат «Удар» (автоатака): герой смотрит туда же, куда камера, и бьёт туда (HeroAttackCamera ниже).
 -- Тогда доворот к цели только впереди, без разворота к врагу за спиной.
 local facingCamera = false
 local function softAim()
@@ -680,22 +679,53 @@ end
 ------------------------------------------------------------------
 -- Телефон: кнопка «Удар» вместо правого джойстика (как задумал ilias). Короткий тап — обычный удар.
 -- Зажал «Удар» — автоатака: кнопка на это время прячется, герой сам бьёт серию (третий удар серии сильнее),
--- а тот же палец, отведённый от места нажатия, поворачивает камеру (чем дальше, тем быстрее). Отпустил —
+-- а тот же палец ведёт камеру, как обычный свайп (у правого края экрана она доворачивается сама). Отпустил —
 -- серия остановилась. Пока палец жеста прижат, он больше ничего не нажимает (умения, «Зелье»).
--- Правила (когда удержание, скорость поворота) — в Shared.HeroCombat: AttackHold, attackStick.
+-- Правила (когда удержание, скорость поворота) — в Shared.HeroCombat: AttackHold, attackSwipe, attackEdge.
 ------------------------------------------------------------------
 local UiFitGesture = require(script.Parent:WaitForChild("UiFit"))
 local attackTouch = nil -- { input, t, x, y }: текущее нажатие «Удара» пальцем, пока не стало автоатакой
 local autoTouch = nil -- касание «Удара», которое держит автоатаку
-local autoFrom = Vector2.zero -- где палец нажал «Удар»: от этой точки считается отведение
-local autoLast = nil -- где палец был в прошлом кадре: поворот прямо за движением пальца
+local camTouch = nil -- { input, last, moving }: палец на «Ударе», который ведёт камеру; last — где он был в прошлом кадре
 
 local function attackButton()
 	local ok, b = pcall(ContextActionService.GetButton, ContextActionService, "HeroAttack")
 	return ok and b or nil
 end
 
+-- На телефоне камера Roblox по умолчанию «следящая» (Follow): если 2 с не было обычного свайпа, она каждый кадр
+-- возвращает взгляд за спину герою. Свайпа с «Удара» она не видит и отменяла наш поворот. Поэтому, пока палец
+-- на «Ударе», камера обычная (Classic). Прежний режим возвращается через 2 с после отпускания, как после
+-- обычного свайпа: между двумя зажатиями камера не уезжает за спину.
+local savedCameraMode = nil
+local cameraHold = 0 -- номер последнего нажатия или отпускания: старый отложенный возврат не срабатывает
+local function holdCamera(on)
+	cameraHold += 1
+	if on then
+		if savedCameraMode == nil then
+			savedCameraMode = player.DevTouchCameraMode
+			player.DevTouchCameraMode = Enum.DevTouchCameraMovementMode.Classic
+		end
+	elseif savedCameraMode ~= nil then
+		local id = cameraHold
+		task.delay(2, function()
+			if id == cameraHold then
+				player.DevTouchCameraMode = savedCameraMode
+				savedCameraMode = nil
+			end
+		end)
+	end
+end
+
+local function stopCamera()
+	if camTouch then
+		camTouch = nil
+		holdCamera(false)
+	end
+end
+
 local function stopAuto()
+	stopCamera()
 	if autoTouch then
 		UiFitGesture.endGesture(autoTouch)
 	end
@@ -713,8 +743,11 @@ local function stopAuto()
 end
 
 local function startAuto(info)
-	autoTouch, autoFrom, autoLast = info.input, Vector2.new(info.x, info.y), nil
+	autoTouch = info.input
 	attackTouch = nil
+	if camTouch then
+		camTouch.moving = true -- это уже не тап: камера идёт за пальцем с первого пикселя
+	end
 	UiFitGesture.startGesture(info.input)
 	local b = attackButton()
 	if b then
@@ -732,6 +765,8 @@ local function attackTouchBegan(input)
 	local p = input.Position
 	local info = { input = input, t = os.clock(), x = p.X, y = p.Y }
 	attackTouch = info
+	camTouch = { input = input, last = Vector2.new(p.X, p.Y), moving = false }
+	holdCamera(true)
 	lightAttack()
 	task.delay(Rules.AttackHold, function()
 		if attackTouch == info then
@@ -747,6 +782,7 @@ local function attackTouchEnded(input, cancelled)
 	end
 	if attackTouch and attackTouch.input == input then
 		attackTouch = nil
+		stopCamera()
 	end
 	if cancelled then
 		attackCancelled()
@@ -759,6 +795,7 @@ UserInputService.TouchEnded:Connect(function(input)
 		stopAuto()
 	elseif attackTouch and attackTouch.input == input then
 		attackTouch = nil
+		stopCamera()
 	end
 end)
 
@@ -769,40 +806,48 @@ RunService.Heartbeat:Connect(function()
 	end
 end)
 
--- Поворот камеры пальцем автоатаки: сразу после камеры Roblox, вокруг точки, на которую она смотрит.
--- Камера Roblox считает следующий кадр от текущего направления, поэтому поворот накапливается.
-RunService:BindToRenderStep("HeroAttackStick", Enum.RenderPriority.Camera.Value + 1, function(dt)
-	if not autoTouch then
+-- Поворот камеры пальцем с «Удара»: прямо перед камерой Roblox. Она берёт направление взгляда из текущего
+-- кадра, поэтому поворот накапливается, а место камеры и стены на пути она в этом же кадре считает сама.
+RunService:BindToRenderStep("HeroAttackCamera", Enum.RenderPriority.Camera.Value - 1, function(dt)
+	if not camTouch then
 		return
 	end
-	-- герой разворачивается туда, куда смотрит камера, и идёт боком, если джойстик ведёт в сторону
-	if alive() then
+	local p = Vector2.new(camTouch.input.Position.X, camTouch.input.Position.Y)
+	local delta = p - camTouch.last
+	if not camTouch.moving then
+		-- палец чуть дрогнул на коротком тапе — камера стоит
+		if delta.Magnitude < Rules.AttackSwipe.start then
+			return
+		end
+		camTouch.moving = true
+		delta = Vector2.zero -- без рывка: поворот начинается с этой точки
+	end
+	camTouch.last = p
+	local yaw, pitch = Rules.attackSwipe(delta) -- градусы за этот кадр
+	-- край берём у ScreenGui: он, как и касания, без выреза экрана
+	yaw += Rules.attackEdge(staminaGui.AbsolutePosition.X + staminaGui.AbsoluteSize.X - p.X) * dt
+	local cam = workspace.CurrentCamera
+	if (yaw == 0 and pitch == 0) or cam.CameraType ~= Enum.CameraType.Custom then
+		return
+	end
+	local focus = cam.Focus.Position
+	local dist = (cam.CFrame.Position - focus).Magnitude
+	local look = cam.CFrame.LookVector
+	-- высота взгляда до ±80°, как у камеры Roblox
+	local azimuth = math.atan2(look.X, look.Z) - math.rad(yaw)
+	local height = math.clamp(math.asin(math.clamp(look.Y, -1, 1)) + math.rad(pitch), math.rad(-80), math.rad(80))
+	local newLook = Vector3.new(math.cos(height) * math.sin(azimuth), math.sin(height), math.cos(height) * math.cos(azimuth))
+	local pos = focus - newLook * dist
+	cam.CFrame = CFrame.lookAt(pos, pos + newLook)
+end)
+
+-- пока идёт автоатака, герой не поворачивается по ходу, а смотрит туда же, куда камера, и идёт боком,
+-- если джойстик ведёт в сторону
+RunService:BindToRenderStep("HeroAttackAim", Enum.RenderPriority.Camera.Value + 1, function()
+	if autoTouch and alive() then
 		facingCamera = true
 		humanoid.AutoRotate = false
 	end
-	local p = autoTouch.Position
-	-- держишь палец в стороне — камера поворачивается сама (скорость), плюс сразу за движением пальца (свайп)
-	local yawRate, pitchRate = Rules.attackStick({ X = p.X - autoFrom.X, Y = p.Y - autoFrom.Y })
-	local last = autoLast or Vector2.new(p.X, p.Y)
-	autoLast = Vector2.new(p.X, p.Y)
-	local swipeYaw, swipePitch = Rules.attackSwipe({ X = p.X - last.X, Y = p.Y - last.Y })
-	local yaw, pitch = yawRate * dt + swipeYaw, pitchRate * dt + swipePitch -- градусы за этот кадр
-	if yaw == 0 and pitch == 0 then
-		return
-	end
-	local cam = workspace.CurrentCamera
-	local focus = cam.Focus.Position
-	local offset = cam.CFrame.Position - focus
-	local dist = offset.Magnitude
-	if dist < 0.1 then
-		return
-	end
-	-- камера на сфере вокруг точки взгляда: азимут (вправо — по часовой стрелке сверху) и высота над ней
-	-- (палец вверх — взгляд выше, камера ниже); высота от −60° до 75°, как у камеры Roblox
-	local azimuth = math.atan2(offset.X, offset.Z) - math.rad(yaw)
-	local height = math.clamp(math.asin(math.clamp(offset.Y / dist, -1, 1)) - math.rad(pitch), math.rad(-60), math.rad(75))
-	local pos = focus + dist * Vector3.new(math.cos(height) * math.sin(azimuth), math.sin(height), math.cos(height) * math.cos(azimuth))
-	cam.CFrame = CFrame.lookAt(pos, focus)
 end)
 
 -- после поворота камеры: герой лицом по горизонтальному направлению камеры (туда идут удары)
