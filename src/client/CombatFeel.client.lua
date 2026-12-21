@@ -6,7 +6,8 @@
 --      размах тролля) роняет героя плашмя, камера кружится, над головой звёздочки, пока он оглушён.
 --   3. Удары существ: край опасной зоны чётко обведён и над ней поднимаются красные искры, пока существо
 --      замахивается; сам удар голема и тролля — ударная волна, пыль и дрожь земли, рёв — красные волны,
---      за разбегом кабана тянется пыль.
+--      за разбегом кабана тянется пыль. Лужи тьмы и безопасные круги обвала обведены и дымят или искрятся,
+--      летающие сферы оставляют огненный след.
 --   4. Посох: вспышка у навершия при выстреле и всплеск искр там, где заряд погас.
 -- Только картинка у этого игрока: ничего не шлёт на сервер и правила боя не меняет.
 -- Камера двигается поверх камеры Roblox и в начале следующего кадра возвращается назад, поэтому
@@ -474,18 +475,18 @@ end)
 -- 3. Удары существ
 ------------------------------------------------------------------
 -- Граница опасной зоны из отрезков по земле: видна и на 6 кадрах в секунду, пока существо замахивается
-local function outlineCircle(center, radius, holder)
+local function outlineCircle(center, radius, holder, color)
 	local count = math.clamp(math.floor(radius * 1.4), 14, 30)
 	local seg = 2 * math.pi * radius / count * 1.08
 	for i = 1, count do
 		local a = (i - 0.5) / count * math.pi * 2
 		local at = center + Vector3.new(math.cos(a) * radius, 0.35, math.sin(a) * radius)
-		local p = fxPart(Enum.PartType.Block, Vector3.new(0.6, 0.45, seg), CFrame.new(at) * CFrame.Angles(0, -a, 0), DANGER)
+		local p = fxPart(Enum.PartType.Block, Vector3.new(0.6, 0.45, seg), CFrame.new(at) * CFrame.Angles(0, -a, 0), color or DANGER)
 		p.Parent = holder
 	end
 end
 
-local function outlineRect(cf, size, holder)
+local function outlineRect(cf, size, holder, color)
 	local w, l = size.X, size.Z
 	for _, e in ipairs({
 		{ CFrame.new(0, 0.35, -l / 2), Vector3.new(w, 0.45, 0.6) },
@@ -493,7 +494,7 @@ local function outlineRect(cf, size, holder)
 		{ CFrame.new(-w / 2, 0.35, 0), Vector3.new(0.6, 0.45, l) },
 		{ CFrame.new(w / 2, 0.35, 0), Vector3.new(0.6, 0.45, l) },
 	}) do
-		local p = fxPart(Enum.PartType.Block, e[2], cf * e[1], DANGER)
+		local p = fxPart(Enum.PartType.Block, e[2], cf * e[1], color or DANGER)
 		p.Parent = holder
 	end
 end
@@ -521,11 +522,13 @@ local function onTelegraph(t)
 		local holder = Instance.new("Folder")
 		holder.Name = "Danger"
 		holder.Parent = fxFolder
+		-- цвет метки задаёт сервер: красный удар, фиолетовая лужа тьмы
+		local color = t.Color:Lerp(Color3.new(1, 1, 1), 0.15)
 		if nearCamera(center) then
 			if isCircle then
-				outlineCircle(center, info.radius, holder)
+				outlineCircle(center, info.radius, holder, color)
 			else
-				outlineRect(cf, size, holder)
+				outlineRect(cf, size, holder, color)
 			end
 			-- красные искры поднимаются над зоной, пока идёт замах
 			local p = fxPart(Enum.PartType.Block, Vector3.new(isCircle and size.Y or size.X, 0.2, isCircle and size.Z or size.Z), cf, DANGER)
@@ -537,7 +540,7 @@ local function onTelegraph(t)
 			p.Parent = holder
 			local pe = Instance.new("ParticleEmitter")
 			pe.Texture = SPARK_TEX
-			pe.Color = ColorSequence.new(Color3.fromRGB(255, 120, 80), DANGER)
+			pe.Color = ColorSequence.new(color:Lerp(Color3.new(1, 1, 1), 0.35), color)
 			pe.LightEmission = 1
 			pe.LightInfluence = 0
 			pe.Size = NumberSequence.new(0.5, 0)
@@ -603,6 +606,118 @@ task.spawn(function()
 		return
 	end
 	creeps.ChildAdded:Connect(onTelegraph)
+end)
+
+-- Опасности кэмпа (ветка режимов, workspace.CampHazards): лужи тьмы и безопасные круги обвала
+-- получают чёткий край и частицы, пока лежат; летающие сферы — огненный след и искры
+local function hazardCircle(part)
+	local radius = part.Size.Y / 2
+	local center = part.Position
+	local color = part.Color
+	local safe = color.G > color.R and color.G > color.B
+	local holder = Instance.new("Folder")
+	holder.Name = "Hazard"
+	holder.Parent = fxFolder
+	outlineCircle(center, radius, holder, color:Lerp(Color3.new(1, 1, 1), safe and 0.35 or 0.1))
+	local base = fxPart(Enum.PartType.Block, Vector3.new(radius * 1.6, 0.2, radius * 1.6), CFrame.new(center), color)
+	base.Transparency = 1
+	base.Parent = holder
+	local pe = Instance.new("ParticleEmitter")
+	pe.LightInfluence = 0
+	pe.EmissionDirection = Enum.NormalId.Top
+	pe.SpreadAngle = Vector2.new(8, 8)
+	if safe then
+		-- безопасный круг: светлые искры поднимаются столбом, его видно издалека
+		pe.Texture = SPARK_TEX
+		pe.LightEmission = 1
+		pe.Color = ColorSequence.new(Color3.fromRGB(200, 255, 210), color)
+		pe.Size = NumberSequence.new(0.6, 0)
+		pe.Lifetime = NumberRange.new(0.8, 1.2)
+		pe.Speed = NumberRange.new(5, 9)
+		pe.Rate = math.floor(20 * DENSITY)
+	else
+		-- лужа тьмы: тёмный дым клубится над ней
+		pe.Texture = SMOKE_TEX
+		pe.LightEmission = 0.3
+		pe.Color = ColorSequence.new(color, Color3.fromRGB(30, 10, 50))
+		pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.2), NumberSequenceKeypoint.new(1, 2.6) })
+		pe.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(1, 1) })
+		pe.Lifetime = NumberRange.new(0.8, 1.3)
+		pe.Speed = NumberRange.new(1.5, 3)
+		pe.RotSpeed = NumberRange.new(-30, 30)
+		pe.Rate = math.floor(12 * DENSITY)
+	end
+	pe.Parent = base
+	part.AncestryChanged:Connect(function()
+		if not part.Parent then
+			holder:Destroy()
+		end
+	end)
+end
+
+local function hazardOrb(part)
+	local color = part.Color
+	local s = part.Size.X
+	local a0 = Instance.new("Attachment")
+	a0.Position = Vector3.new(0, s * 0.35, 0)
+	a0.Parent = part
+	local a1 = Instance.new("Attachment")
+	a1.Position = Vector3.new(0, -s * 0.35, 0)
+	a1.Parent = part
+	local trail = Instance.new("Trail")
+	trail.Attachment0, trail.Attachment1 = a0, a1
+	trail.Color = ColorSequence.new(Color3.fromRGB(255, 230, 150), color)
+	trail.Transparency = NumberSequence.new(0.2, 1)
+	trail.Lifetime = 0.45
+	trail.LightEmission = 1
+	trail.FaceCamera = true
+	trail.Parent = part
+	local pe = Instance.new("ParticleEmitter")
+	pe.Texture = SPARK_TEX
+	pe.LightEmission = 1
+	pe.LightInfluence = 0
+	pe.Color = ColorSequence.new(Color3.fromRGB(255, 220, 120), color)
+	pe.Size = NumberSequence.new(s * 0.45, 0)
+	pe.Lifetime = NumberRange.new(0.3, 0.5)
+	pe.Speed = NumberRange.new(1, 3)
+	pe.SpreadAngle = Vector2.new(180, 180)
+	pe.Rate = math.floor(16 * DENSITY)
+	pe.Parent = a0
+end
+
+local function onHazard(part)
+	if not part:IsA("BasePart") then
+		return
+	end
+	task.defer(function()
+		if not part.Parent or not nearCamera(part.Position) then
+			return
+		end
+		if part.Name == "Hazard" and part.Shape == Enum.PartType.Cylinder then
+			hazardCircle(part)
+		elseif part.Name == "Orb" then
+			hazardOrb(part)
+		end
+	end)
+end
+
+task.spawn(function()
+	-- папку сервер создаёт с первой опасностью, поэтому ждём её появления в мире
+	local function bind(folder)
+		for _, c in ipairs(folder:GetChildren()) do
+			onHazard(c)
+		end
+		folder.ChildAdded:Connect(onHazard)
+	end
+	local existing = workspace:FindFirstChild("CampHazards")
+	if existing then
+		bind(existing)
+	end
+	workspace.ChildAdded:Connect(function(c)
+		if c.Name == "CampHazards" and c:IsA("Folder") then
+			bind(c)
+		end
+	end)
 end)
 
 -- Удар по земле или рёв: берём только что исчезнувшую метку рядом, чтобы знать размер зоны
