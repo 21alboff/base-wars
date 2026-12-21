@@ -8,6 +8,12 @@
 --      центр: точка появления, фонтан
 --      юг:    арка Коридора (z + 26)
 --      восток: закрытые ворота с решёткой, за ними ничего нет
+--      запад:  зоны «2 на 2» и «2 против 2 ботов» (большие круги)
+--      восток, перед воротами: зоны «1 на 1» и «1 против бота» в ряд
+--
+-- Зона старта матча — светящийся круг на полу со щитом-вывеской. Встал в круг — на экране открывается
+-- выбор замка, класса и кнопка «Найти бой» (клиент DraftUI сам видит, в какой зоне герой).
+-- Каждая зона — деталь "LobbyZone" в папке Zones: атрибуты Mode (режим Shared.Modes) и Radius.
 
 local LobbyCastle = {}
 
@@ -55,6 +61,14 @@ local function barrier(parent, size, pos)
 		CastShadow = false,
 	})
 end
+
+-- Зоны старта: режим, центр (смещение от центра двора), радиус круга, цвет
+LobbyCastle.ZONES = {
+	{ mode = "team", offset = Vector3.new(-36, 0, -14), radius = 8, color = Color3.fromRGB(70, 120, 230) },
+	{ mode = "teambot", offset = Vector3.new(-36, 0, 14), radius = 8, color = Color3.fromRGB(70, 190, 100) },
+	{ mode = "duel", offset = Vector3.new(38, 0, -16), radius = 6, color = Color3.fromRGB(220, 90, 70) },
+	{ mode = "bot", offset = Vector3.new(38, 0, 16), radius = 6, color = Color3.fromRGB(230, 180, 60) },
+}
 
 -- Пол двора, высота пола
 function LobbyCastle.floorY()
@@ -172,6 +186,63 @@ function LobbyCastle.build(parent)
 		for _, dx in ipairs({ -3, 3 }) do
 			part(model, "BenchLeg", Vector3.new(0.8, 1.2, 2), CFrame.new(fc + Vector3.new(dx, 0.6, dz)), WOOD, Enum.Material.Wood)
 		end
+	end
+
+	-- зоны старта матча: круг на полу, светящийся обод, щит с названием и счётчиком ждущих
+	local zones = Instance.new("Folder")
+	zones.Name = "Zones"
+	zones.Parent = model
+	for _, z in ipairs(LobbyCastle.ZONES) do
+		local at = c + z.offset
+		local r = z.radius
+		local disc = deco(part(zones, "LobbyZone", Vector3.new(0.3, 2 * r, 2 * r),
+			CFrame.new(at + Vector3.new(0, 0.12, 0)) * CFrame.Angles(0, 0, math.rad(90)), z.color:Lerp(FLOOR, 0.55),
+			Enum.Material.SmoothPlastic, { Shape = Enum.PartType.Cylinder, Transparency = 0.15 }))
+		disc:SetAttribute("Mode", z.mode)
+		disc:SetAttribute("Radius", r)
+		-- обод из светящихся камней по кругу
+		local n = math.floor(r * 2.2)
+		for i = 0, n - 1 do
+			local a = i / n * 2 * math.pi
+			local p = at + Vector3.new(math.cos(a) * r, 0.25, math.sin(a) * r)
+			deco(part(zones, "ZoneRim", Vector3.new(1.4, 0.5, 1.4), CFrame.new(p) * CFrame.Angles(0, -a, 0), z.color, Enum.Material.Neon))
+		end
+		-- щит-вывеска на столбе за кругом (со стороны стены), лицом к центру двора
+		local back = Vector3.new(z.offset.X > 0 and 1 or -1, 0, 0)
+		local postAt = at + back * (r + 2)
+		part(zones, "ZoneSignPost", Vector3.new(0.8, 9, 0.8), CFrame.new(postAt + Vector3.new(0, 4.5, 0)), WOOD, Enum.Material.Wood)
+		local board = part(zones, "ZoneSign", Vector3.new(0.6, 4, 9), CFrame.new(postAt + Vector3.new(-back.X * 0.5, 8, 0)),
+			z.color:Lerp(Color3.new(0, 0, 0), 0.25), Enum.Material.WoodPlanks)
+		board.CanCollide = false
+		local gui = Instance.new("SurfaceGui")
+		gui.Name = "ZoneLabel"
+		gui.Face = back.X > 0 and Enum.NormalId.Left or Enum.NormalId.Right
+		gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+		gui.PixelsPerStud = 40
+		gui.LightInfluence = 0
+		gui.Parent = board
+		local title = Instance.new("TextLabel")
+		title.Name = "Title"
+		title.BackgroundTransparency = 1
+		title.Size = UDim2.fromScale(1, 0.6)
+		title.Font = Enum.Font.GothamBlack
+		title.TextScaled = true
+		title.TextColor3 = Color3.fromRGB(255, 244, 214)
+		title.TextStrokeTransparency = 0.3
+		title.Text = z.mode
+		title.Parent = gui
+		local sub = Instance.new("TextLabel")
+		sub.Name = "Waiting"
+		sub.BackgroundTransparency = 1
+		sub.Position = UDim2.fromScale(0, 0.6)
+		sub.Size = UDim2.fromScale(1, 0.38)
+		sub.Font = Enum.Font.GothamBold
+		sub.TextScaled = true
+		sub.TextColor3 = Color3.fromRGB(235, 235, 235)
+		sub.TextStrokeTransparency = 0.4
+		sub.Text = "встаньте в круг"
+		sub.Parent = gui
+		board:SetAttribute("Mode", z.mode)
 	end
 
 	-- преграда по краю скалы на всякий случай и «потолок» на высоте стен не нужен: преграды над стенами до неба

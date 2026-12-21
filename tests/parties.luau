@@ -10,6 +10,37 @@ local function check(ok, text)
 	end
 end
 
+-- 0. Группа до четырёх: вчетвером «2 на 2» между собой, стороны меняет лидер
+do
+	local s = Parties.new()
+	for _, who in ipairs({ "b", "c", "d" }) do
+		check(Parties.invite(s, "a", who, 0) == true, "Аня зовёт " .. who)
+		check(Parties.accept(s, who, "a", 1) ~= nil, who .. " принял")
+	end
+	local party = Parties.partyOf(s, "a")
+	check(#party.members == 4, "в группе четверо")
+	check(Parties.invite(s, "a", "e", 2) == false, "пятого не позвать")
+	local sides = Parties.sides(party, 2)
+	check(sides[1][1] == "a" and sides[1][2] == "b" and sides[2][1] == "c" and sides[2][2] == "d", "стороны по порядку: Аня с Борей")
+	Parties.setReady(s, "b", true)
+	check(Parties.rotate(s, "a"), "лидер меняет стороны")
+	sides = Parties.sides(party, 2)
+	check(sides[1][1] == "a" and sides[1][2] == "c", "теперь Аня с Вовой")
+	check(not Parties.allReady(party), "после смены сторон снова «Готов»")
+	check(not Parties.rotate(s, "b"), "не лидер стороны не меняет")
+	local split = Modes.splitGroups("team", { party.members })
+	check(#split[1] == 2 and #split[2] == 2 and split[1][1] == "a" and split[1][2] == "c", "вчетвером: 2 на 2 по сторонам группы")
+	local three = Modes.splitGroups("team", { { "x" }, { "a", "b", "c" } })
+	check(three[1][1] == "a" and three[1][2] == "b" and three[2][1] == "c" and three[2][2] == "x", "втроём: двое синих, третий с новичком")
+	local mode, idx = Modes.pickGroup({ { player = "a", members = party.members, mode = "team" } })
+	check(mode == "team" and #idx == 1, "группа из четырёх сразу собирает «2 на 2»")
+	check(Modes.pickGroup({ { player = "a", members = party.members, mode = "duel" } }) == nil, "четверо в «1 на 1» не помещаются")
+	local cfg = Modes.makeConfig("team", { { 1, 2, 3, 4 } }, nil, {}, true)
+	cfg.parties = { { 1, 2, 3, 4 } }
+	local clean = Modes.checkConfig(cfg, {}, nil)
+	check(clean ~= nil and #clean.parties == 1 and #clean.parties[1] == 4, "группа из четырёх проходит в комнату матча")
+end
+
 -- 1. Приглашение, принять, состав, лидер
 do
 	local s = Parties.new()
@@ -23,7 +54,6 @@ do
 	check(not Parties.allReady(party), "Боря ещё не готов")
 	check(Parties.setReady(s, "b", true) and Parties.allReady(party), "Боря готов — можно начинать")
 	check(not Parties.setReady(s, "a", false), "лидеру «готов» не нужен")
-	check(Parties.invite(s, "a", "c", 6) == false, "третьего в группу не позвать")
 	check(Parties.invite(s, "b", "c", 6) == false, "звать может только лидер")
 	check(Parties.setMode(s, "a", "team") and party.mode == "team", "лидер выбрал режим")
 	check(not Parties.setMode(s, "b", "duel") and party.mode == "team", "не лидер режим не меняет")

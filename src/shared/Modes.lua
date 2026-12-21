@@ -253,12 +253,23 @@ function Modes.checkConfig(cfg, levels, isRace)
 	if mode.vsBots and #clean.sides[2] > 0 then
 		return nil, "против ботов люди только на одной стороне"
 	end
-	-- группы друзей: только из людей этого матча, по двое
+	-- группы друзей: только из людей этого матча, от двух до четырёх, без повторов
 	clean.parties = {}
 	if type(cfg.parties) == "table" then
 		for _, ids in ipairs(cfg.parties) do
-			if type(ids) == "table" and #ids == 2 and seen[ids[1]] and seen[ids[2]] and ids[1] ~= ids[2] then
-				table.insert(clean.parties, { ids[1], ids[2] })
+			if type(ids) == "table" and #ids >= 2 and #ids <= 4 then
+				local ok, once, list = true, {}, {}
+				for _, id in ipairs(ids) do
+					if not seen[id] or once[id] then
+						ok = false
+						break
+					end
+					once[id] = true
+					table.insert(list, id)
+				end
+				if ok and #list == #ids then
+					table.insert(clean.parties, list)
+				end
 			end
 		end
 	end

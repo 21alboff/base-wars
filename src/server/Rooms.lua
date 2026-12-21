@@ -113,7 +113,7 @@ function Rooms.readBackParties(player)
 	end
 	local out = {}
 	for _, ids in ipairs(t.parties) do
-		if type(ids) == "table" and #ids >= 2 and #ids <= 2 then
+		if type(ids) == "table" and #ids >= 2 and #ids <= 4 then
 			local clean = {}
 			for _, id in ipairs(ids) do
 				if type(id) == "number" then

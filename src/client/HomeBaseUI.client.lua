@@ -72,11 +72,23 @@ local function send(action, arg)
 end
 
 -- Лобби: «Моя база» внизу слева, над ней список баз, куда можно зайти в гости
-local enterButton = button(gui, "Моя база", UDim2.fromOffset(170, 44), UDim2.new(0, 12, 1, -60),
+-- «Мой замок»: первое нажатие открывает выбор замка (карточки рас в DraftUI, своя метка LobbyPanel = "home"),
+-- второе — «Войти в замок» — переносит в свой замок выбранной расы
+local enterButton = button(gui, "Мой замок", UDim2.fromOffset(170, 44), UDim2.new(0, 12, 1, -60),
 	Color3.fromRGB(60, 100, 190), function()
-		send("enter")
+		if player:GetAttribute("LobbyPanel") == "home" then
+			player:SetAttribute("LobbyPanel", nil)
+			send("enter")
+		else
+			player:SetAttribute("LobbyPanel", "home")
+		end
 	end)
 enterButton.Name = "HomeButton"
+local function refreshEnterText()
+	enterButton.Text = player:GetAttribute("LobbyPanel") == "home" and "Войти в замок ▶" or "Мой замок"
+end
+player:GetAttributeChangedSignal("LobbyPanel"):Connect(refreshEnterText)
+refreshEnterText()
 -- телефон: в нижнем ряду лобби слева (рядом «Класс» и «Учебный матч», UiFit.lobbyRow)
 do
 	local UiFit = require(script.Parent:WaitForChild("UiFit"))

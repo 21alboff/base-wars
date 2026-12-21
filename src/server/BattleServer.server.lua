@@ -1169,12 +1169,25 @@ local function partyInfo(p)
 			me = member == p,
 		})
 	end
+	-- стороны группы: в «1 на 1» двое друзей — соперники, в «2 на 2» первые двое синие (Modes.splitGroups)
+	local def = party.mode and Modes.get(party.mode)
+	local sides = nil
+	if def and not def.vsBots and #party.members > def.perSide then
+		sides = { {}, {} }
+		for side, list in ipairs(Parties.sides(party, def.perSide)) do
+			for _, member in ipairs(list) do
+				table.insert(sides[side], member.DisplayName)
+			end
+		end
+	end
 	return {
 		members = list,
 		isLeader = party.leader == p,
 		mode = party.mode,
 		difficulty = party.difficulty,
 		allReady = Parties.allReady(party),
+		sides = sides,
+		max = Parties.MAX,
 	}
 end
 
@@ -1232,12 +1245,48 @@ local function roomInfo()
 	}
 end
 
+-- Вывески зон старта в замке-лобби (Visuals/LobbyCastle): название режима и сколько людей ждут
+local zoneSigns = nil
+local lastZoneText = {}
+local function updateZoneSigns(waiting)
+	if ROOM then
+		return
+	end
+	if not zoneSigns then
+		local castle = workspace:FindFirstChild("LobbyCastle")
+		local folder = castle and castle:FindFirstChild("Zones")
+		if not folder then
+			return
+		end
+		zoneSigns = {}
+		for _, d in ipairs(folder:GetChildren()) do
+			local label = d.Name == "ZoneSign" and d:FindFirstChild("ZoneLabel")
+			if label then
+				table.insert(zoneSigns, { mode = d:GetAttribute("Mode"), title = label:FindFirstChild("Title"), sub = label:FindFirstChild("Waiting") })
+			end
+		end
+	end
+	for _, sign in ipairs(zoneSigns) do
+		local mode = Modes.get(sign.mode)
+		if mode and sign.title and sign.sub then
+			local n = waiting[sign.mode] or 0
+			local line = (mode.humans > 1 and n > 0) and string.format("ждут: %d из %d", n, mode.humans) or "встаньте в круг"
+			if lastZoneText[sign] ~= line then
+				lastZoneText[sign] = line
+				sign.title.Text = mode.name
+				sign.sub.Text = line
+			end
+		end
+	end
+end
+
 -- Каждому игроку уходит его статус: в матче, в очереди, переносится в комнату или свободен
 local function sendLobby(only)
 	local waiting = {}
 	for _, q in ipairs(queue) do
 		waiting[q.mode] = (waiting[q.mode] or 0) + #membersOf(q) -- людей, а не заявок: группа друзей — двое
 	end
+	updateZoneSigns(waiting)
 	local arena = arenaLine()
 	local roomState = ROOM and roomInfo() or nil
 	for _, p in ipairs(only and { only } or Players:GetPlayers()) do
@@ -1621,7 +1670,7 @@ local function enqueue(player, mode, difficulty)
 			return
 		end
 		if not Parties.allReady(party) then
-			StateEvent:FireClient(player, { notice = "Ждём, пока напарник нажмёт «Готов»." })
+			StateEvent:FireClient(player, { notice = "Ждём, пока все в группе нажмут «Готов»." })
 			sendLobby(player)
 			return
 		end
@@ -1635,6 +1684,13 @@ local function enqueue(player, mode, difficulty)
 		end
 		if mode == "bot" then
 			mode = "teambot" -- вдвоём против бота — это «2 против 2 ботов»
+		end
+		-- в режим помещается не больше mode.humans людей: вчетвером — только «2 на 2» между собой
+		local def = Modes.get(mode)
+		if def and #members > def.humans then
+			StateEvent:FireClient(player, { notice = string.format("В «%s» группа до %d человек. Вчетвером — зона «2 на 2».", def.name, def.humans) })
+			sendLobby(player)
+			return
 		end
 	end
 	local at = queueIndex(player)
@@ -1857,6 +1913,15 @@ LobbyEvent.OnServerEvent:Connect(function(player, action, arg, extra)
 			Parties.setMode(parties, player, arg, difficulty)
 		end
 		sendLobby()
+	elseif action == "partyRotate" then
+		-- лидер меняет расстановку сторон группы (вчетвером или втроём в «2 на 2»)
+		local party = Parties.partyOf(parties, player)
+		local i = party and party.leader == player and queueIndex(player)
+		if i and queue[i].members then
+			table.remove(queue, i) -- стороны поменялись: прежний поиск снимается
+		end
+		Parties.rotate(parties, player)
+		sendLobby()
 	elseif action == "start" then
 		local party = Parties.partyOf(parties, player)
 		if party and party.leader == player and party.mode then
@@ -1868,7 +1933,7 @@ LobbyEvent.OnServerEvent:Connect(function(player, action, arg, extra)
 					table.remove(queue, i)
 				end
 				Parties.setMode(parties, player, party.mode, arg)
-				StateEvent:FireClient(player, { notice = "Сложность сменилась: ждём, пока напарник снова нажмёт «Готов»." })
+				StateEvent:FireClient(player, { notice = "Сложность сменилась: ждём, пока все в группе снова нажмут «Готов»." })
 				sendLobby()
 				return
 			end
