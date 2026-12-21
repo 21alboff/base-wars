@@ -143,19 +143,35 @@ do
 end
 
 -- Сбой в расчёте наград после успешной статистики (отчёт dot 87): профиль не меняется, повтор считает один раз
+-- Временный сбой не выдаётся за «уже записано» (отчёт dot 94): итог ждёт в очереди и считается со следующим матчем
 do
 	local d = Schema.migrate(nil)
 	local realGrant = MatchRewards.grantMatch
 	MatchRewards.grantMatch = function()
 		error("сбой наград")
 	end
-	check(finish(d, "win", "g:1", { mode = "bot", difficulty = "easy", gold = 40 }) == nil, "при сбое наград итога нет")
+	local failed = finish(d, "win", "g:1", { mode = "bot", difficulty = "easy", gold = 40 })
+	check(failed ~= nil and failed.deferred == true, "при сбое наград итог отложен, а не «уже записан»")
 	check(d.stats.gold == 0 and d.stats.matches == 0 and d.currencies.seals == 0 and not MatchRewards.isSeen(d, "g:1"),
-		"профиль не изменён вовсе")
+		"профиль не изменён, кроме очереди")
+	check(#d.rewards.deferred == 1, "итог в очереди отложенных")
+	finish(d, "win", "g:1", { mode = "bot", gold = 40 })
+	check(#d.rewards.deferred == 1, "повтор того же итога при сбое не задваивает очередь")
 	MatchRewards.grantMatch = realGrant
-	local out = finish(d, "win", "g:1", { mode = "bot", difficulty = "easy", gold = 40 })
-	check(out ~= nil and d.stats.gold == 40 and d.stats.matches == 1, "повтор того же итога посчитан один раз")
-	check(finish(d, "win", "g:1", { mode = "bot", gold = 40 }) == nil and d.stats.gold == 40, "третий раз — ничего")
+	local out = finish(d, "lose", "g:2", { mode = "bot", difficulty = "easy", gold = 10 })
+	check(out ~= nil and not out.deferred and out.seals > 0, "следующий матч посчитан")
+	check(d.stats.gold == 50 and d.stats.matches == 2 and #d.rewards.deferred == 0 and MatchRewards.isSeen(d, "g:1"),
+		"пропущенный матч восстановлен: " .. tostring(d.stats.gold) .. "/" .. tostring(d.stats.matches))
+	check(finish(d, "win", "g:1", { mode = "bot", gold = 40 }) == nil and d.stats.gold == 50, "третий раз — ничего")
+	-- переполнение очереди: старые выпадают, профиль цел
+	MatchRewards.grantMatch = function()
+		error("сбой наград")
+	end
+	for i = 1, 12 do
+		finish(d, "win", "o:" .. i, { mode = "bot" })
+	end
+	check(#d.rewards.deferred == PlayerStats.DEFER_MAX, "очередь отложенных ограничена")
+	MatchRewards.grantMatch = realGrant
 end
 
 -- Подписи

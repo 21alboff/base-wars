@@ -304,32 +304,32 @@ function PlayerStats.flushRetry(data)
 	return done
 end
 
--- Возвращает итог для карточки (out.match — цифры матча) или nil, если матч уже записан.
--- Весь итог считается на копии профиля и переносится в профиль одним разом (отчёт dot 87): если упадёт
--- расчёт наград, профиль не меняется вовсе — ни статистика, ни ключ матча, и повтор того же итога
--- посчитает всё один раз. Если упадёт только статистика, награды выдаются, а матч ждёт в очереди повтора.
-function PlayerStats.finishMatch(data, result, matchMode, now, key, race, tutorial, info, MatchRewards, warnFn)
-	local work = Schema.deepCopy(data)
-	PlayerStats.flushRetry(work)
+PlayerStats.DEFER_MAX = 10 -- сколько целых итогов, не посчитанных из-за сбоя, ждать повтора
+
+local function deferQueue(data)
+	local r = data.rewards
+	if type(r.deferred) ~= "table" then
+		r.deferred = {}
+	end
+	return r.deferred
+end
+
+-- Один итог матча на профиле work: статистика (или в очередь статистики) и награды по ключу матча.
+-- Ошибка в расчёте наград поднимается наружу: вызывающий считает на копии и выбрасывает её.
+local function applyResult(work, item, MatchRewards, warnFn)
 	local matchView, failed = nil, nil
-	if result ~= "left" and not MatchRewards.isSeen(work, key) then
-		local ok, view = recordWhole(work, result, info)
+	if item.result ~= "left" and not MatchRewards.isSeen(work, item.key) then
+		local ok, view = recordWhole(work, item.result, item.info)
 		if ok then
 			matchView = view
 		else
 			failed = view
 		end
 	end
-	local okGrant, out = pcall(MatchRewards.grantMatch, work, result, matchMode, now, key, race, tutorial)
-	if not okGrant then
-		if warnFn then
-			warnFn("Итог матча не записан, профиль не изменён: " .. tostring(out))
-		end
-		return nil
-	end
+	local out = MatchRewards.grantMatch(work, item.result, item.mode, item.now, item.key, item.race, item.tutorial)
 	if failed ~= nil and out then
 		local queue = retryQueue(work)
-		table.insert(queue, { key = key, result = result, info = Schema.deepCopy(type(info) == "table" and info or {}) })
+		table.insert(queue, { key = item.key, result = item.result, info = Schema.deepCopy(type(item.info) == "table" and item.info or {}) })
 		while #queue > PlayerStats.RETRY_MAX do
 			local dropped = table.remove(queue, 1)
 			if warnFn then
@@ -340,6 +340,89 @@ function PlayerStats.finishMatch(data, result, matchMode, now, key, race, tutori
 			warnFn("Статистика матча не записана, повторим со следующим итогом: " .. tostring(failed))
 		end
 	end
+	if out then
+		out.match = matchView
+	end
+	return out
+end
+
+-- Итог на отдельной копии: удался — копия становится профилем, нет — профиль прежний.
+local function tryApply(work, item, MatchRewards, warnFn)
+	local try = Schema.deepCopy(work)
+	local ok, out = pcall(applyResult, try, item, MatchRewards, warnFn)
+	if ok then
+		return true, try, out
+	end
+	return false, work, out
+end
+
+-- Дописать итоги, которые раньше не посчитались из-за сбоя (каждый целиком или снова в очередь).
+local function flushDeferred(work, MatchRewards, warnFn)
+	local queue = deferQueue(work)
+	if #queue == 0 then
+		return work
+	end
+	work.rewards.deferred = {}
+	local keep = {}
+	for _, item in ipairs(queue) do
+		if type(item) == "table" and item.key ~= nil then
+			local ok, nextWork = tryApply(work, item, MatchRewards, warnFn)
+			if ok then
+				work = nextWork
+			else
+				table.insert(keep, item)
+			end
+		end
+	end
+	for _, item in ipairs(keep) do
+		table.insert(deferQueue(work), item)
+	end
+	return work
+end
+
+-- Возвращает итог для карточки (out.match — цифры матча); nil, если матч уже записан; { deferred = true },
+-- если расчёт упал (отчёт dot 94): тогда итог целиком ложится в очередь rewards.deferred и считается
+-- при следующем итоге этого игрока, а профиль в остальном не меняется.
+-- Весь итог считается на копии профиля и переносится в профиль одним разом (отчёт dot 87).
+-- Если упадёт только статистика, награды выдаются, а матч ждёт в очереди повтора статистики.
+function PlayerStats.finishMatch(data, result, matchMode, now, key, race, tutorial, info, MatchRewards, warnFn)
+	local work = Schema.deepCopy(data)
+	PlayerStats.flushRetry(work)
+	work = flushDeferred(work, MatchRewards, warnFn)
+	local item = {
+		key = key,
+		result = result,
+		mode = matchMode,
+		now = now,
+		race = race,
+		tutorial = tutorial,
+		info = Schema.deepCopy(type(info) == "table" and info or {}),
+	}
+	local ok, nextWork, out = tryApply(work, item, MatchRewards, warnFn)
+	if ok then
+		work = nextWork
+	else
+		local queue = deferQueue(work)
+		local already = false
+		for _, q in ipairs(queue) do
+			if q.key == key then
+				already = true
+			end
+		end
+		if not already then
+			table.insert(queue, item)
+		end
+		while #queue > PlayerStats.DEFER_MAX do
+			local dropped = table.remove(queue, 1)
+			if warnFn then
+				warnFn("Очередь итогов переполнена, итог матча " .. tostring(dropped and dropped.key) .. " не будет посчитан")
+			end
+		end
+		if warnFn then
+			warnFn("Итог матча не посчитан, повторим со следующим итогом: " .. tostring(out))
+		end
+		out = { deferred = true }
+	end
 	-- перенос одним разом: та же таблица профиля (на неё ссылается сервер), новое содержимое
 	for k in pairs(data) do
 		if work[k] == nil then
@@ -348,9 +431,6 @@ function PlayerStats.finishMatch(data, result, matchMode, now, key, race, tutori
 	end
 	for k, v in pairs(work) do
 		data[k] = v
-	end
-	if out then
-		out.match = matchView
 	end
 	return out
 end

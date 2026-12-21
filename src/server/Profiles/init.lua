@@ -475,7 +475,19 @@ end
 
 -- Итог матча: result "win" | "lose" | "draw" | "left", mode "bot" | "pvp".
 -- Возвращает { firstOfDay, weekMatches } для наград дня и недели.
+local closing = false -- сервер закрывается (BindToClose): уходы с этого момента — не выход из матча
+
+-- Сервер закрывается: другие скрипты не считают отключение игроков выходом из матча.
+function Profiles.isClosing()
+	return closing
+end
+
 function Profiles.recordMatch(player, result, matchMode)
+	-- Закрытие сервера — технический обрыв, не выход (отчёт dot 43). Отметка не зависит от того, успела ли
+	-- финальная запись раньше обработчика ухода: при закрытии «вышел» не пишется никогда (отчёт dot 94).
+	if result == "left" and closing then
+		return nil
+	end
 	return Profiles.update(player, function(data)
 		return Schema.recordMatch(data, result, matchMode, os.time())
 	end)
@@ -499,7 +511,8 @@ end
 -- вторым сообщением { saveResult = true, saved = true | false }: «получено» значит «записано».
 -- Ждёт записи (несколько секунд), поэтому зовите из своего потока (task.spawn).
 function Profiles.sendReward(player, out)
-	if not out or player.Parent ~= Players then
+	-- out.deferred: итог не посчитан из-за сбоя и ждёт следующего матча — показывать нечего
+	if not out or out.deferred or player.Parent ~= Players then
 		return
 	end
 	local entry = entries[player]
@@ -693,6 +706,7 @@ end)
 -- Закрытие сервера само по себе не считается выходом из матча (технический обрыв, отчёт dot 43).
 -- Секунду ждём, чтобы обработчики выхода игроков, отключённых закрытием, успели внести своё до записи.
 game:BindToClose(function()
+	closing = true
 	if mode == "offline" then
 		return
 	end

@@ -1078,7 +1078,7 @@ local function playMatch(m)
 		sendState(m)
 		-- карточка наград: после празднования, когда поле опустело (вышедшим в эти секунды печати уже записаны)
 		for _, r in ipairs(rewards) do
-			if r.out then
+			if r.out and not r.out.deferred then
 				task.spawn(Profiles.sendReward, r.player, r.out) -- ждёт записи профиля
 			end
 		end
