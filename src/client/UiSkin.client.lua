@@ -78,15 +78,37 @@ local function styleActionButtons()
 			s.Thickness = 3
 			s.Transparency = 0.1
 			s.Parent = button
+			-- нарисованное золотое кольцо печати (если картинка загружена), иначе ободок кодом
+			local ring
+			local sealImage = Theme.asset("seal")
+			if sealImage then
+				ring = Instance.new("ImageLabel")
+				ring.Name = "ThemeSeal"
+				ring:SetAttribute("ThemeRole", "deco")
+				ring.BackgroundTransparency = 1
+				ring.Image = sealImage
+				ring.AnchorPoint = Vector2.new(0.5, 0.5)
+				ring.Position = UDim2.fromScale(0.5, 0.5)
+				ring.Size = UDim2.fromScale(1.22, 1.22)
+				ring.ZIndex = button.ZIndex
+				ring.Parent = button
+				s.Enabled = false
+			end
 			-- нажатие: ободок ярче, пока палец на кнопке
 			button.InputBegan:Connect(function(input)
 				if input.UserInputType == Enum.UserInputType.Touch then
 					s.Color = Color3.new(1, 1, 1)
+					if ring then
+						ring.ImageColor3 = Color3.fromRGB(255, 240, 200)
+					end
 				end
 			end)
 			button.InputEnded:Connect(function(input)
 				if input.UserInputType == Enum.UserInputType.Touch then
 					s.Color = Theme.Colors.Gilt
+					if ring then
+						ring.ImageColor3 = Color3.new(1, 1, 1)
+					end
 				end
 			end)
 			local title = button:FindFirstChild("ActionTitle")

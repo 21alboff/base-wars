@@ -467,6 +467,300 @@ function Theme.gloss(btn)
 	}, btn)
 end
 
+-- Размер в пикселях. Если Roblox ещё не разложил элемент (AbsoluteSize = 0), считаем по Size и родителю.
+local function sizeOf(g)
+	local a = g.AbsoluteSize
+	if a.X >= 1 or a.Y >= 1 then
+		return a
+	end
+	local parent = g.Parent
+	local pw, ph = 1280, 720
+	if parent and parent:IsA("GuiObject") then
+		local ps = sizeOf(parent)
+		pw, ph = ps.X, ps.Y
+	end
+	return Vector2.new(g.Size.X.Offset + g.Size.X.Scale * pw, g.Size.Y.Offset + g.Size.Y.Scale * ph)
+end
+
+------------------------------------------------------------------
+-- Нарисованные плашки (просьба ilias: «прям задизайненные плашки»). Картинки нарисованы в ChatGPT и
+-- разрезаны на «девять частей» (9-slice): углы не тянутся, тянется только середина, поэтому одна картинка
+-- подходит окну любого размера. Пока номер картинки пустой, тема рисует плашку кодом, как раньше.
+-- Номера (rbxassetid://…) появляются после загрузки картинок в Roblox (Studio → Asset Manager).
+------------------------------------------------------------------
+Theme.Assets = {
+	window = "", -- окно: резная золотая рамка (ui_window.png)
+	card = "", -- строка или карточка внутри окна (ui_card.png)
+	bar = "", -- оправа полос здоровья, маны, казны; середина прозрачная (ui_bar.png)
+	ribbon = "", -- красная лента под заголовком окна (ui_ribbon.png)
+	seal = "", -- золотое кольцо кнопок действий героя; середина прозрачная (ui_seal.png)
+	button_green = "", -- кнопки (ui_button_*.png)
+	button_blue = "",
+	button_red = "",
+	button_gold = "",
+	button_neutral = "",
+}
+-- Размер картинки, внутренний прямоугольник разреза и прозрачные поля по краям (в пикселях картинки)
+local TEX = {
+	window = { w = 194, h = 194, slice = { 85, 85, 109, 109 }, pad = 7 },
+	card = { w = 96, h = 96, slice = { 36, 36, 60, 60 }, pad = 0 },
+	bar = { w = 82, h = 68, slice = { 35, 32, 47, 36 }, open = { 35, 23, 35, 19 } },
+	ribbon = { w = 320, h = 145, slice = { 150, 70, 170, 75 }, pad = 22 },
+	button_green = { w = 122, h = 127, slice = { 54, 61, 68, 66 }, pad = 1 },
+	button_blue = { w = 122, h = 127, slice = { 54, 61, 68, 66 }, pad = 1 },
+	button_red = { w = 122, h = 126, slice = { 54, 61, 68, 65 }, pad = 1 },
+	button_gold = { w = 122, h = 120, slice = { 54, 58, 68, 62 }, pad = 1 },
+	button_neutral = { w = 122, h = 118, slice = { 54, 56, 68, 62 }, pad = 1 },
+}
+local BUTTON_TEX = { primary = "button_green", blue = "button_blue", danger = "button_red", gold = "button_gold", neutral = "button_neutral" }
+
+function Theme.asset(key)
+	local id = Theme.Assets[key]
+	if type(id) == "number" then
+		return "rbxassetid://" .. id
+	end
+	if type(id) == "string" and id ~= "" then
+		return id:match("^%d+$") and ("rbxassetid://" .. id) or id
+	end
+	return nil
+end
+
+local function sliced(key, parent, z)
+	local t = TEX[key]
+	local s = t.slice
+	return deco("ImageLabel", {
+		Name = "ThemePlaque",
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Image = Theme.asset(key),
+		ScaleType = Enum.ScaleType.Slice,
+		SliceCenter = Rect.new(s[1], s[2], s[3], s[4]),
+		Size = UDim2.fromScale(1, 1),
+		ZIndex = z,
+	}, parent)
+end
+
+-- Толщина рамки картинки по высоте элемента: на телефоне рамка тоньше, на большом окне толще
+local function fitSlice(img, host, key, k, lo, hi)
+	local t = TEX[key]
+	local function fit()
+		local h = sizeOf(host).Y
+		local w = sizeOf(host).X
+		local ss = math.clamp(math.min(h, w) * k / t.h, lo, hi)
+		img.SliceScale = ss
+		local pad = (t.pad or 0) * ss
+		img.Position = UDim2.fromOffset(-pad, -pad)
+		img.Size = UDim2.new(1, pad * 2, 1, pad * 2)
+	end
+	fit()
+	host:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
+	return fit
+end
+
+-- Фон элемента прячем под картинку: прозрачность, которую ставит скрипт (например, «кнопка недоступна»),
+-- переносим на картинку, а сам фон остаётся прозрачным. Цвет фона не трогаем — по нему мерится контраст.
+local faces = setmetatable({}, { __mode = "k" })
+local function hideFace(host, img)
+	faces[host] = img
+	local function sync()
+		if faces[host] ~= img then
+			return
+		end
+		local t = host.BackgroundTransparency
+		if t < 1 then
+			img.ImageTransparency = t
+			host.BackgroundTransparency = 1
+		end
+	end
+	sync()
+	host:GetPropertyChangedSignal("BackgroundTransparency"):Connect(sync)
+	local s = child(host, "UIStroke")
+	if s and s:GetAttribute("Themed") then
+		s.Enabled = false -- у картинки своя золотая рамка
+	end
+end
+local function showFace(host)
+	local img = faces[host]
+	if not img then
+		return
+	end
+	faces[host] = nil
+	host.BackgroundTransparency = img.ImageTransparency
+	img.Parent = nil
+	local s = child(host, "UIStroke")
+	if s and s:GetAttribute("Themed") then
+		s.Enabled = true
+	end
+end
+function Theme.face(host)
+	return faces[host]
+end
+-- Видимая прозрачность фона: у элемента с картинкой это прозрачность картинки
+local function faceTransparency(host)
+	local img = faces[host]
+	return img and img.ImageTransparency or host.BackgroundTransparency
+end
+
+-- Окно или карточка из картинки. Окну с автораскладкой картинка не нужна в списке: тогда её нет.
+local function painted(frame, nested)
+	local key = nested and "card" or "window"
+	if faces[frame] or not Theme.asset(key) or not siblingLayers(frame) or hasLayout(frame) or frame:IsA("ScrollingFrame") then
+		return faces[frame] ~= nil
+	end
+	local img = sliced(key, frame, under(frame) - 1)
+	if nested then
+		fitSlice(img, frame, key, 0.9, 0.12, 0.35)
+	else
+		fitSlice(img, frame, key, 0.55, 0.18, 0.5)
+	end
+	hideFace(frame, img)
+	return true
+end
+
+-- Ближайший цвет кнопок темы. Своих цветов (карточки рас, клетки карты) картинка не заменяет.
+local function buttonKind(c)
+	local best, bestD = nil, 0.02
+	for kind, k in pairs(KIND) do
+		local d = (c.R - k.R) ^ 2 + (c.G - k.G) ^ 2 + (c.B - k.B) ^ 2
+		if d < bestD then
+			best, bestD = kind, d
+		end
+	end
+	return best
+end
+-- у нарисованной кнопки свой блик на картинке: кодовый глянец прячем
+local function glossVisible(btn, on)
+	for _, n in ipairs({ "ThemeGloss", "ThemeLip" }) do
+		local d = btn:FindFirstChild(n)
+		if d then
+			d.Visible = on
+		end
+	end
+end
+local function paintButton(btn)
+	if not siblingLayers(btn) or hasLayout(btn) then
+		return false
+	end
+	local kind = buttonKind(btn.BackgroundColor3)
+	local key = kind and BUTTON_TEX[kind]
+	if not (key and Theme.asset(key)) then
+		if faces[btn] then
+			showFace(btn) -- цвет сменился на свой: обычная кнопка
+			glossVisible(btn, true)
+		end
+		return false
+	end
+	local img = faces[btn]
+	if img then
+		local s = TEX[key].slice
+		img.Image = Theme.asset(key)
+		img.SliceCenter = Rect.new(s[1], s[2], s[3], s[4])
+		return true
+	end
+	img = sliced(key, btn, under(btn))
+	fitSlice(img, btn, key, 1, 0.12, 0.6)
+	hideFace(btn, img)
+	glossVisible(btn, false)
+	return true
+end
+
+-- Оправа полосы поверх заливки: середина картинки прозрачная, сквозь неё видно заполнение
+local function paintBar(track)
+	if track:FindFirstChild("ThemeBarRim") or not Theme.asset("bar") or hasLayout(track) then
+		return false
+	end
+	local t = TEX.bar
+	local s = t.slice
+	local top = track.ZIndex
+	for _, c in ipairs(track:GetChildren()) do
+		if c:IsA("GuiObject") and c.ZIndex > top then
+			top = c.ZIndex
+		end
+	end
+	local rim = deco("ImageLabel", {
+		Name = "ThemeBarRim",
+		BackgroundTransparency = 1,
+		Image = Theme.asset("bar"),
+		ScaleType = Enum.ScaleType.Slice,
+		SliceCenter = Rect.new(s[1], s[2], s[3], s[4]),
+		ZIndex = top, -- над заливкой, но наравне с числом на полосе (число добавляют позже — оно сверху)
+	}, track)
+	local function fit()
+		local h = sizeOf(track).Y
+		local ss = math.clamp(h * 0.9 / (t.h - t.open[2] - t.open[4]), 0.12, 0.45)
+		rim.SliceScale = ss
+		local o = t.open
+		rim.Position = UDim2.fromOffset(-o[1] * ss, -o[2] * ss)
+		rim.Size = UDim2.new(1, (o[1] + o[3]) * ss, 1, (o[2] + o[4]) * ss)
+	end
+	fit()
+	track:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
+	local st = child(track, "UIStroke")
+	if st and st:GetAttribute("Themed") then
+		st.Enabled = false
+	end
+	return true
+end
+
+-- Лента под заголовком окна: лежит рядом с заголовком (а не внутри, иначе закрыла бы буквы) и ходит за ним
+local function paintRibbon(label)
+	local panel = label.Parent
+	if not (Theme.asset("ribbon") and panel and panel:IsA("GuiObject")) or hasLayout(panel) or not siblingLayers(label) then
+		return false
+	end
+	local t = TEX.ribbon
+	local s = t.slice
+	local ribbon = deco("ImageLabel", {
+		Name = "ThemeRibbonImage",
+		BackgroundTransparency = 1,
+		Image = Theme.asset("ribbon"),
+		ScaleType = Enum.ScaleType.Slice,
+		SliceCenter = Rect.new(s[1], s[2], s[3], s[4]),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		ZIndex = label.ZIndex - 1,
+	}, panel)
+	local function place()
+		if not ribbon.Parent then
+			return
+		end
+		local ok, b = pcall(function()
+			return label.TextBounds
+		end)
+		local tw = (ok and b and b.X > 0) and b.X or 80
+		local box = sizeOf(label)
+		local h = math.max(box.Y, label.TextSize) * 1.9
+		local ss = math.clamp(h / t.h, 0.1, 0.6)
+		ribbon.SliceScale = ss
+		local cx = box.X / 2
+		if label.TextXAlignment == Enum.TextXAlignment.Left then
+			cx = tw / 2
+		elseif label.TextXAlignment == Enum.TextXAlignment.Right then
+			cx = box.X - tw / 2
+		end
+		local lp, pp = label.AbsolutePosition, panel.AbsolutePosition
+		local ox = (lp and pp) and (lp.X - pp.X) or 0
+		local oy = (lp and pp) and (lp.Y - pp.Y) or 0
+		ribbon.Position = UDim2.fromOffset(ox + cx, oy + box.Y / 2)
+		-- концы ленты (ласточкин хвост) по бокам текста, сам текст на средней части
+		ribbon.Size = UDim2.fromOffset(math.max(tw + 2 * 95 * ss, 2 * 150 * ss), h)
+		ribbon.Visible = label.Visible and label.Text ~= ""
+	end
+	place()
+	for _, prop in ipairs({ "TextBounds", "AbsoluteSize", "AbsolutePosition", "Text", "TextXAlignment", "Visible" }) do
+		pcall(function()
+			label:GetPropertyChangedSignal(prop):Connect(place)
+		end)
+	end
+	pcall(function()
+		label.AncestryChanged:Connect(function()
+			if label.Parent ~= panel then
+				ribbon.Parent = nil
+			end
+		end)
+	end)
+	return true
+end
+
 ------------------------------------------------------------------
 -- Роли
 ------------------------------------------------------------------
@@ -479,6 +773,9 @@ function Theme.panel(frame, nested)
 		shade(frame, 1, 0.68)
 	end
 	corner(frame, nested and R.chip or R.panel)
+	if painted(frame, nested) then
+		return -- окно из нарисованной картинки: рамка, скобы и лента уже на ней
+	end
 	if HERALDIC then
 		stroke(frame, C.Trim, nested and 1 or 2, nested and 0.45 or 0.05)
 		local size = frame.AbsoluteSize
@@ -501,6 +798,7 @@ function Theme.track(frame)
 	keepColor(frame, "track")
 	corner(frame, R.track)
 	stroke(frame, C.Trim, HERALDIC and 1.5 or 1, HERALDIC and 0.15 or 0.35)
+	paintBar(frame)
 end
 
 function Theme.fill(frame)
@@ -521,7 +819,10 @@ function Theme.button(btn, kind)
 	if HERALDIC then
 		-- кнопка в золотой оправе, как печать на грамоте
 		stroke(btn, C.Gilt, 1.5, 0.15)
-		keepColor(btn, "button")
+		-- нарисованная кнопка по цвету; скрипт перекрасил кнопку (выбрано, недоступно) — картинка следом
+		keepColor(btn, "button", function()
+			paintButton(btn)
+		end)
 	else
 		local s, made = stroke(btn, C.Outline, 1.5, 0.1)
 		keepColor(btn, "button", made and function(c)
@@ -543,8 +844,11 @@ function Theme.title(label, color)
 		label.TextStrokeColor3 = C.Outline
 		label.TextStrokeTransparency = 0.6
 	end
-	if Theme.ORNATE and not color then
-		Theme.underline(label) -- орнамент только у заголовков окон
+	if Theme.ORNATE and not color and not label:GetAttribute("NoRibbon") then
+		-- орнамент только у заголовков окон: нарисованная лента, а без картинки — золотая черта
+		if not paintRibbon(label) then
+			Theme.underline(label)
+		end
 	end
 end
 
@@ -584,7 +888,7 @@ end
 local function keepReadable(label, host)
 	local busy = false
 	local function apply()
-		if busy or host.BackgroundTransparency > 0.6 then
+		if busy or faceTransparency(host) > 0.6 then
 			return
 		end
 		busy = true
@@ -607,11 +911,11 @@ end
 -- Текст: тёплый белый вместо чисто белого и лёгкая обводка, чтобы читался поверх карты.
 -- Надпись на кнопке (сама кнопка или метка внутри неё) вместо этого держит контраст с заливкой кнопки.
 local function buttonHost(label)
-	if label:IsA("TextButton") and label.BackgroundTransparency < 0.9 then
+	if label:IsA("TextButton") and faceTransparency(label) < 0.9 then
 		return label
 	end
 	local p = label.Parent
-	if p and (p:IsA("TextButton") or p:IsA("ImageButton")) and p.BackgroundTransparency < 0.9 then
+	if p and (p:IsA("TextButton") or p:IsA("ImageButton")) and faceTransparency(p) < 0.9 then
 		return p
 	end
 	return nil
@@ -646,6 +950,13 @@ end
 -- Плавное появление окна: рамка и фон проявляются за 0,15 с (дёшево, без размытия и без смены размеров)
 local FADE = TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 function Theme.fadeIn(frame)
+	local img = faces[frame]
+	if img then
+		local it = img.ImageTransparency
+		img.ImageTransparency = math.min(1, it + 0.6)
+		TweenService:Create(img, FADE, { ImageTransparency = it }):Play()
+		return
+	end
 	local s = child(frame, "UIStroke")
 	local bg = frame.BackgroundTransparency
 	frame.BackgroundTransparency = math.min(1, bg + 0.6)
@@ -694,21 +1005,6 @@ local function hasChildFrame(g)
 		end
 	end
 	return false
-end
-
--- Размер в пикселях. Если Roblox ещё не разложил элемент (AbsoluteSize = 0), считаем по Size и родителю.
-local function sizeOf(g)
-	local a = g.AbsoluteSize
-	if a.X >= 1 or a.Y >= 1 then
-		return a
-	end
-	local parent = g.Parent
-	local pw, ph = 1280, 720
-	if parent and parent:IsA("GuiObject") then
-		local ps = sizeOf(parent)
-		pw, ph = ps.X, ps.Y
-	end
-	return Vector2.new(g.Size.X.Offset + g.Size.X.Scale * pw, g.Size.Y.Offset + g.Size.Y.Scale * ph)
 end
 
 local function isTitle(label)
