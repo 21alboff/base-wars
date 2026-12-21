@@ -762,7 +762,22 @@ local function runFor(m, seconds)
 	end
 	-- последний отрезок до дедлайна (проснулись позже него) тоже идёт в остаток, а не теряется (отчёт dot 97)
 	acc += math.max(0, math.min(os.clock(), start + seconds) - last)
-	m.simAcc = math.min(acc, MAX_DEBT) -- и короткий вызов без шагов, и долг после задержки доживают до следующего (отчёт dot 91)
+	-- граница волн: долг этого отрезка доигрываем здесь, до выхода новой волны, а дальше переносим
+	-- только дробную часть шага (отчёт dot 105)
+	local tail = 0
+	acc = math.min(acc, MAX_DEBT)
+	while acc >= SIM_DT and tail < 2 * MAX_STEPS and not m.winner and not m.aborted do
+		Sim.step(m, SIM_DT)
+		LaneDefense.tick(m)
+		BotHero.tick(m, SIM_DT)
+		acc -= SIM_DT
+		tail += 1
+	end
+	if tail > 0 then
+		syncVisuals(m)
+		flushFx()
+	end
+	m.simAcc = math.min(acc, SIM_DT) -- и короткий вызов без шагов, и долг после задержки доживают до следующего (отчёт dot 91)
 end
 
 local function spawnWaves(m)
@@ -1353,7 +1368,10 @@ local function runMatch(teams, botDifficulty, slots)
 	pcall(LaneDefense.clear)
 	pcall(Cosmetics.clearMatch)
 	Visuals.sideParade = { false, false }
-	pcall(BotHero.stop, m) -- упавший стоп ботов не оставляет ход и ворота висеть (отчёт dot 98)
+	local botOk, botErr = pcall(BotHero.stop, m) -- упавший стоп ботов не оставляет ход и ворота висеть (отчёт dot 98)
+	if not botOk then
+		warn("Уборка ботов после матча: " .. tostring(botErr))
+	end
 	workspace:SetAttribute("BattleTurn", nil)
 	workspace:SetAttribute("GatesLocked", nil)
 	workspace:SetAttribute("MatchOver", nil) -- и при аварийном конце матча ворота не остаются закрытыми (отчёт dot 64)
