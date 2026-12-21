@@ -1141,10 +1141,25 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 	if kind ~= "light" and kind ~= "heavy" then
 		return
 	end
-	if typeof(targets) ~= "table" or #targets > 8 then
+	if typeof(targets) ~= "table" or #targets > 8 or not allow("attack", player, 12, 12) then
+		return -- поток запросов или слишком много целей (отчёт dot 106)
+	end
+	-- строгая схема: только массив моделей/частей, без лишних ключей
+	local n = 0
+	for k, v in pairs(targets) do
+		n += 1
+		if type(k) ~= "number" or typeof(v) ~= "Instance" then
+			return
+		end
+	end
+	if n ~= #targets then
 		return
 	end
 	flags = typeof(flags) == "table" and flags or {}
+	-- за пушкой и во время переноса к алтарю не бьют
+	if player:GetAttribute("Gunner") ~= nil or player:GetAttribute("Teleporting") then
+		return
+	end
 	local character = player.Character
 	local hum = aliveHumanoid(character)
 	local root = character and rootOf(character)
