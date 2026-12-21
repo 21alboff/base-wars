@@ -510,6 +510,9 @@ end
 -- Показать игроку карточку наград матча. Карточка сразу пишет «Сохраняем…», а итог записи приходит
 -- вторым сообщением { saveResult = true, saved = true | false }: «получено» значит «записано».
 -- Ждёт записи (несколько секунд), поэтому зовите из своего потока (task.spawn).
+-- У каждой карточки свой номер (out.card), и отметка записи несёт его же: поздняя отметка прошлой карточки
+-- не меняет новую (отчёт dot 98).
+local cardSeq = 0
 function Profiles.sendReward(player, out)
 	-- out.deferred: итог не посчитан из-за сбоя и ждёт следующего матча — показывать нечего
 	if not out or out.deferred or player.Parent ~= Players then
@@ -518,11 +521,13 @@ function Profiles.sendReward(player, out)
 	local entry = entries[player]
 	out.note = entry and statusNote(entry) or nil
 	out.saving = entry ~= nil and entry.status == "ok"
+	cardSeq += 1
+	out.card = cardSeq
 	RewardEvent:FireClient(player, out)
 	if out.saving then
 		local saved = Profiles.saveNow(player)
 		if player.Parent == Players then
-			RewardEvent:FireClient(player, { saveResult = true, saved = saved })
+			RewardEvent:FireClient(player, { saveResult = true, saved = saved, card = out.card })
 		end
 	end
 end
