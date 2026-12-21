@@ -37,9 +37,11 @@ local REBUILD_GAP = 4 -- смена расы перестраивает замо
 ------------------------------------------------------------------
 local remotes = Instance.new("Folder")
 remotes.Name = "HomeBaseRemotes"
--- клиент -> сервер: ("enter") | ("leave") | ("visit", userId) | ("setRace", race) | ("setResidents", { "Раса.Класс", ... })
---                   | ("setVisitors", "friends" | "all" | "nobody") | ("hello")
--- сервер -> клиент: состояние { inside, owner, ownerName, race, residents, visitors, open = { { userId, name } }, note }
+-- клиент -> сервер: ("enter", race?) | ("leave") | ("visit", userId) | ("setRace", race) | ("setResidents", { "Раса.Класс", ... })
+--                   | ("setVisitors", "friends" | "all" | "nobody") | ("invite", userId) | ("letIn", userId)
+--                   | ("decline", userId) | ("hello")
+-- сервер -> клиент: состояние { inside, owner, ownerName, race, residents, visitors, players = { ... }, note }
+--                   или всплывающее окно { popup = { kind = "invite" | "knock" | "picker", from, name } }
 local RequestEvent = Instance.new("RemoteEvent")
 RequestEvent.Name = "Request"
 RequestEvent.Parent = remotes
@@ -59,6 +61,10 @@ local where = {} -- player -> ownerUserId базы, на которой он с�
 local lastRequest = {}
 local lastRebuild = {}
 local building = {} -- player -> true, пока строится его база (второй вход в это время не строит ещё одну)
+-- Приглашения в замок: invites[гость][хозяин] = до какого времени (os.clock). Хозяин позвал гостя
+-- кнопкой «Позвать» или пустил постучавшего кнопкой «Пустить»: такой гость заходит при любой настройке.
+local invites = {}
+local knocks = {} -- knocks[хозяин][гость] = до какого времени: гость просил пустить
 
 local function isRace(id)
 	return Races.isValid(id)
@@ -229,6 +235,9 @@ local function buildBase(owner)
 	-- emptySince: пока никто не вошёл, база считается пустой и уберётся сама, если вход не случился
 	local b = { slot = slot, origin = origin, model = model, race = race, owner = owner, emptySince = os.clock() }
 	bases[ownerId] = b
+	-- Модель сразу в мире: HD-дома, казарма и Цитадель ищут пол лучом, и пол базы (каменный двор) должен
+	-- уже быть в workspace, иначе луч проходит до рельефа под ним. Всё строится в одном кадре, без пауз.
+	model.Parent = folder
 	local ok, err = pcall(function()
 		b.clearGround = Visuals.buildHomeGround(origin, model)
 		Visuals.buildHomeCastle(race, origin, model)
@@ -262,6 +271,30 @@ local function buildBase(owner)
 	if not trialsModule() then
 		trialsLabel.Text = "Коридор испытаний (скоро)"
 	end
+	-- Чей это замок: надпись над Цитаделью видна со всего двора и от ворот
+	local signPart = Instance.new("Part")
+	signPart.Name = "OwnerSign"
+	signPart.Anchored = true
+	signPart.CanCollide = false
+	signPart.CanQuery = false
+	signPart.CanTouch = false
+	signPart.Transparency = 1
+	signPart.Size = Vector3.new(1, 1, 1)
+	signPart.CFrame = origin * CFrame.new(0, 62, 0)
+	signPart.Parent = model
+	local ownerSign = Instance.new("BillboardGui")
+	ownerSign.Size = UDim2.fromOffset(320, 44)
+	ownerSign.MaxDistance = 400
+	ownerSign.Parent = signPart
+	local ownerLabel = Instance.new("TextLabel")
+	ownerLabel.BackgroundTransparency = 1
+	ownerLabel.Size = UDim2.fromScale(1, 1)
+	ownerLabel.Font = Enum.Font.GothamBlack
+	ownerLabel.TextScaled = true
+	ownerLabel.TextColor3 = Color3.fromRGB(246, 217, 140)
+	ownerLabel.TextStrokeTransparency = 0.2
+	ownerLabel.Text = "Замок игрока " .. owner.DisplayName
+	ownerLabel.Parent = ownerSign
 	model.Parent = folder
 	return b
 end
@@ -269,11 +302,29 @@ end
 ------------------------------------------------------------------
 -- Состояние для клиента
 ------------------------------------------------------------------
-local function openBases()
+-- Все игроки сервера, кроме самого игрока: чей замок можно открыть и как туда попасть
+local function playerList(viewer)
 	local out = {}
-	for ownerId, b in pairs(bases) do
-		if b.owner.Parent == Players then
-			table.insert(out, { userId = ownerId, name = b.owner.DisplayName })
+	for _, p in ipairs(Players:GetPlayers()) do
+		if p ~= viewer then
+			local data = Profiles.get(p)
+			local b = bases[p.UserId]
+			local guests = 0
+			for _, id in pairs(where) do
+				if id == p.UserId then
+					guests += 1
+				end
+			end
+			table.insert(out, {
+				userId = p.UserId,
+				name = p.DisplayName,
+				race = (b and b.race) or raceOf(p),
+				open = b ~= nil, -- замок уже стоит
+				people = guests, -- сколько сейчас в нём
+				rule = data and data.base and data.base.visitors or "friends",
+				invited = Rules.hasInvite(invites, viewer, p.UserId, os.clock()), -- этот хозяин позвал меня
+				inMatch = p:GetAttribute("MatchSide") ~= nil,
+			})
 		end
 	end
 	return out
@@ -297,7 +348,7 @@ local function sendState(player, note)
 		residents = own,
 		maxResidents = Rules.MAX_RESIDENTS,
 		visitors = base and base.visitors or "friends",
-		open = openBases(),
+		players = playerList(player),
 		saving = Profiles.status(player),
 		note = note,
 	})
@@ -342,7 +393,13 @@ local function putInside(player, b)
 	task.spawn(Heroes.teleport, player, spawnFrame(b))
 end
 
-function HomeBase.enter(player)
+local applyRace -- описана ниже: меняет расу замка в профиле и перестраивает стоящий замок
+
+-- race (необязательно): какой замок поставить — игрок выбирает расу, когда идёт в свой замок
+function HomeBase.enter(player, race)
+	if isRace(race) and race ~= raceOf(player) then
+		applyRace(player, race)
+	end
 	local ok, why = canLeaveLobby(player)
 	if not ok then
 		if why then
@@ -377,13 +434,44 @@ function HomeBase.enter(player)
 	return true
 end
 
+-- Замок хозяина: стоящий или построенный сейчас (хозяин может быть в лобби — гость всё равно зайдёт)
+local function ensureBase(owner)
+	local b = bases[owner.UserId]
+	if b then
+		return b
+	end
+	if building[owner] then
+		return nil
+	end
+	building[owner] = true
+	local ok, result = pcall(buildBase, owner)
+	building[owner] = nil
+	if not ok then
+		warn("Своя база: " .. tostring(result))
+		destroyBase(owner.UserId)
+		return nil
+	end
+	return result
+end
+
+local function isFriend(a, bId)
+	local ok, f = pcall(function()
+		return a:IsFriendsWith(bId)
+	end)
+	return ok and f == true
+end
+
+local function popup(player, kind, from)
+	RequestEvent:FireClient(player, { popup = { kind = kind, from = from and from.UserId, name = from and from.DisplayName } })
+end
+
 local function visit(player, ownerId)
 	if type(ownerId) ~= "number" or ownerId == player.UserId then
 		return HomeBase.enter(player)
 	end
-	local b = bases[ownerId]
-	if not b or b.owner.Parent ~= Players then
-		sendState(player, "Этой базы уже нет: хозяин ушёл.")
+	local owner = Players:GetPlayerByUserId(ownerId)
+	if not owner then
+		sendState(player, "Этого игрока уже нет на сервере.")
 		return false
 	end
 	local ok, why = canLeaveLobby(player)
@@ -393,23 +481,88 @@ local function visit(player, ownerId)
 		end
 		return false
 	end
-	local data = Profiles.get(b.owner)
+	local data = Profiles.get(owner)
 	local rule = data and data.base and data.base.visitors or "friends"
-	local allowed = rule == "all"
-	if rule == "friends" then
-		local okF, friends = pcall(function()
-			return player:IsFriendsWith(ownerId)
-		end)
-		allowed = okF and friends == true
+	local now = os.clock()
+	local decision = Rules.visitDecision(rule, isFriend(player, ownerId), Rules.hasInvite(invites, player, ownerId, now))
+	if decision ~= "go" then
+		-- стучим: хозяин решает сам, кнопками «Пустить» или «Нет»
+		if owner:GetAttribute("MatchSide") then
+			sendState(player, owner.DisplayName .. " сейчас в матче. Попросите пустить позже.")
+			return false
+		end
+		knocks[owner] = knocks[owner] or {}
+		knocks[owner][player] = now + Rules.INVITE_TTL
+		popup(owner, "knock", player)
+		sendState(player, "Попросили " .. owner.DisplayName .. " пустить вас в замок. Ждём ответа.")
+		return false
 	end
-	if not allowed then
-		sendState(player, rule == "nobody" and "Хозяин закрыл базу для гостей." or "В гости пускают только друзей хозяина.")
+	if invites[player] then
+		invites[player][ownerId] = nil -- приглашение одноразовое
+	end
+	sendState(player, "Идём в замок игрока " .. owner.DisplayName .. "...")
+	task.wait(0.1)
+	local b = ensureBase(owner)
+	if not b then
+		sendState(player, "Замок не построился, попробуйте ещё раз.")
+		return false
+	end
+	if player.Parent ~= Players or player:GetAttribute("MatchSide") then
 		return false
 	end
 	putInside(player, b)
-	Heroes.notify(b.owner, player.DisplayName .. " зашёл к вам в гости")
+	Heroes.notify(owner, player.DisplayName .. " зашёл к вам в замок")
 	broadcast()
 	return true
+end
+
+-- Хозяин зовёт игрока в свой замок: у гостя всплывает «X зовёт вас в свой замок» с «Пойти» и «Нет»
+local function invite(owner, guestId)
+	local guest = type(guestId) == "number" and Players:GetPlayerByUserId(guestId)
+	if not guest or guest == owner then
+		return
+	end
+	if guest:GetAttribute("MatchSide") then
+		sendState(owner, guest.DisplayName .. " сейчас в матче, позовите позже.")
+		return
+	end
+	if where[guest] == owner.UserId then
+		sendState(owner, guest.DisplayName .. " уже у вас в замке.")
+		return
+	end
+	Rules.addInvite(invites, guest, owner.UserId, os.clock())
+	popup(guest, "invite", owner)
+	sendState(owner, "Позвали " .. guest.DisplayName .. ". Как только он согласится, окажется у вас в замке.")
+	sendState(guest)
+end
+
+-- Хозяин пускает постучавшего: тот сразу переносится в замок
+local function letIn(owner, guestId)
+	local guest = type(guestId) == "number" and Players:GetPlayerByUserId(guestId)
+	local list = knocks[owner]
+	if not guest or not list or not list[guest] or list[guest] < os.clock() then
+		sendState(owner, "Этот игрок уже не ждёт.")
+		return
+	end
+	list[guest] = nil
+	Rules.addInvite(invites, guest, owner.UserId, os.clock())
+	visit(guest, owner.UserId)
+end
+
+-- Отказ: гость не пошёл по приглашению или хозяин не пустил постучавшего
+local function decline(player, otherId)
+	local other = type(otherId) == "number" and Players:GetPlayerByUserId(otherId)
+	if not other then
+		return
+	end
+	if invites[player] and invites[player][otherId] then
+		invites[player][otherId] = nil
+		sendState(other, player.DisplayName .. " не пойдёт в замок сейчас.")
+	end
+	if knocks[player] and knocks[player][other] then
+		knocks[player][other] = nil
+		sendState(other, player.DisplayName .. " сейчас не пускает гостей.")
+	end
 end
 
 -- Ушёл с базы (сам, переродился, его забрал матч). teleport = false: никуда не переносим.
@@ -443,6 +596,14 @@ function HomeBase.leave(player)
 	broadcast()
 end
 
+-- Арка «Моя база» в лобби: открыть игроку окно выбора замка (раса, «Войти», замки других игроков)
+function HomeBase.openPicker(player)
+	if where[player] then
+		return
+	end
+	RequestEvent:FireClient(player, { popup = { kind = "picker" } })
+end
+
 function HomeBase.isInside(player)
 	return where[player] ~= nil
 end
@@ -450,16 +611,7 @@ end
 ------------------------------------------------------------------
 -- Настройки базы
 ------------------------------------------------------------------
-local function setRace(player, race)
-	if not isRace(race) then
-		return
-	end
-	local now = os.clock()
-	if now - (lastRebuild[player] or -99) < REBUILD_GAP then
-		sendState(player, "Замок ещё перестраивается, подождите пару секунд.")
-		return
-	end
-	lastRebuild[player] = now
+function applyRace(player, race)
 	local oldRace = raceOf(player)
 	Profiles.update(player, function(data)
 		data.base.race = race
@@ -487,6 +639,19 @@ local function setRace(player, race)
 		end
 	end
 	broadcast()
+end
+
+local function setRace(player, race)
+	if not isRace(race) then
+		return
+	end
+	local now = os.clock()
+	if now - (lastRebuild[player] or -99) < REBUILD_GAP then
+		sendState(player, "Замок ещё перестраивается, подождите пару секунд.")
+		return
+	end
+	lastRebuild[player] = now
+	applyRace(player, race)
 end
 
 local function setResidents(player, list)
@@ -542,7 +707,13 @@ RequestEvent.OnServerEvent:Connect(function(player, action, arg)
 	if action == "hello" then
 		sendState(player)
 	elseif action == "enter" then
-		HomeBase.enter(player)
+		HomeBase.enter(player, arg)
+	elseif action == "invite" then
+		invite(player, arg)
+	elseif action == "letIn" then
+		letIn(player, arg)
+	elseif action == "decline" then
+		decline(player, arg)
 	elseif action == "leave" then
 		HomeBase.leave(player)
 	elseif action == "visit" then
@@ -580,6 +751,17 @@ task.spawn(function()
 			end
 		end
 		local now = os.clock()
+		Rules.pruneInvites(invites, now)
+		for owner, list in pairs(knocks) do
+			for guest, untilT in pairs(list) do
+				if untilT <= now then
+					list[guest] = nil
+				end
+			end
+			if next(list) == nil then
+				knocks[owner] = nil
+			end
+		end
 		for ownerId, b in pairs(bases) do
 			if b.owner.Parent ~= Players or (b.emptySince and now - b.emptySince > EMPTY_KEEP) then
 				destroyBase(ownerId)
@@ -616,6 +798,14 @@ Players.PlayerRemoving:Connect(function(player)
 	lastRequest[player] = nil
 	lastRebuild[player] = nil
 	building[player] = nil
+	invites[player] = nil
+	knocks[player] = nil
+	for _, list in pairs(invites) do
+		list[player.UserId] = nil
+	end
+	for _, list in pairs(knocks) do
+		list[player] = nil
+	end
 	local b = bases[player.UserId]
 	if b then
 		-- гости уходящего хозяина возвращаются в лобби до того, как замок исчезнет

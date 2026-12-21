@@ -256,6 +256,51 @@ function Rules.route(x1, z1, x2, z2)
 end
 
 ------------------------------------------------------------------
+-- Гости: кто заходит сразу, кто просит хозяина
+------------------------------------------------------------------
+-- Приглашение хозяина (или его «Пустить» на стук гостя) живёт столько секунд
+Rules.INVITE_TTL = 60
+
+-- Можно ли зайти в чужой замок сразу. rule — настройка хозяина ("friends" | "all" | "nobody"),
+-- isFriend — гость в друзьях хозяина в Roblox, invited — хозяин позвал этого гостя и приглашение не истекло.
+-- "go" — сразу в замок; "ask" — постучать: хозяину придёт «X хочет зайти» с кнопками «Пустить» и «Нет».
+function Rules.visitDecision(rule, isFriend, invited)
+	if invited then
+		return "go"
+	end
+	if rule == "all" or (rule == "friends" and isFriend) then
+		return "go"
+	end
+	return "ask"
+end
+
+-- Приглашения: invites[гость][хозяин] = до какого времени. Возвращает true, если есть живое приглашение.
+function Rules.hasInvite(invites, guest, owner, now)
+	local list = invites[guest]
+	local untilT = list and list[owner]
+	return untilT ~= nil and untilT > now
+end
+
+function Rules.addInvite(invites, guest, owner, now)
+	invites[guest] = invites[guest] or {}
+	invites[guest][owner] = now + Rules.INVITE_TTL
+end
+
+-- Убирает истёкшие приглашения (и пустые списки)
+function Rules.pruneInvites(invites, now)
+	for guest, list in pairs(invites) do
+		for owner, untilT in pairs(list) do
+			if untilT <= now then
+				list[owner] = nil
+			end
+		end
+		if next(list) == nil then
+			invites[guest] = nil
+		end
+	end
+end
+
+------------------------------------------------------------------
 -- Интерфейс лобби вне лобби (AwayFromLobby.client.lua)
 ------------------------------------------------------------------
 -- Окна лобби и боя (имена ScreenGui), которые прячутся на своей базе и в Коридоре испытаний
