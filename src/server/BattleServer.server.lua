@@ -1697,7 +1697,18 @@ local function sendBack(players)
 					StateEvent:FireClient(p, { notice = "Не получилось вернуться в лобби. Нажмите «В лобби» ещё раз." })
 				end
 			end
+			return
 		end
+		-- Roblox принял возврат, но игрок так и не ушёл и отказа не пришло: через 30 с снимаем
+		-- отметку этой операции (по её номеру), чтобы «В лобби» снова работало (отчёт dot 97)
+		task.delay(30, function()
+			for _, p in ipairs(list) do
+				if backing[p] == op and p.Parent == Players then
+					backing[p] = nil
+					StateEvent:FireClient(p, { notice = "Возврат в лобби завис. Нажмите «В лобби» ещё раз." })
+				end
+			end
+		end)
 	end)
 end
 
