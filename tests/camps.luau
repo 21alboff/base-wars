@@ -36,6 +36,20 @@ for _, def in ipairs(CC.camps) do
 	if leader then
 		dps *= CC.howlMult
 	end
+	-- опасности кэмпа (лужи, сферы, обвал), если стоять и не уходить: оценка урона в секунду
+	local hz = lv.hazards or {}
+	local hzDps = 0
+	if hz.void then
+		hzDps += hz.void.damage / hz.void.tick * math.min(1, hz.void.life / hz.void.every)
+	end
+	if hz.orbs then
+		hzDps += hz.orbs.count * hz.orbs.damage / hz.orbs.hitCooldown * 0.25 -- сфера рядом примерно четверть времени
+	end
+	if hz.safe then
+		hzDps += hz.safe.damage / hz.safe.every
+	end
+	local base = hp / heroDps * dps
+	dps += hzDps * lv.dmgMult
 	local killTime = hp / heroDps
 	local taken = killTime * dps -- сколько урона герой 1 уровня получит, если не уворачиваться
 	print(string.format("кэмп %d «%s»: здоровье %.0f, урон %.1f/с, герой 1 ур. бьёт %.0f с и получает %.0f", def.level, lv.name, hp, dps, killTime, taken))
@@ -45,13 +59,14 @@ for _, def in ipairs(CC.camps) do
 		check(lv.rec >= prev.lv.rec, "рекомендуемый уровень растёт")
 	end
 	if def.level <= 2 then
-		check(taken < H.hp * 0.7, "кэмп " .. def.level .. " по силам герою 1 уровня")
+		-- без ошибок в механиках (опасности обходит): по силам; стоять в лужах — уже смертельно
+		check(base < H.hp * 0.7, "кэмп " .. def.level .. " по силам герою 1 уровня, если обходить опасности")
 	elseif def.level >= 5 then
 		check(taken > H.hp * 2, "кэмп " .. def.level .. " не по силам герою 1 уровня")
 	end
 	prev = { taken = taken, lv = lv }
 end
-check(#CC.camps == 6, "шесть кэмпов на сторону")
+check(#CC.camps == 7, "семь кэмпов на сторону: шесть лесенкой и горное святилище")
 
 -- Тактика: у каждого уровня свои приёмы, и чем выше уровень, тем их больше (решение ilias).
 -- Все замахи с меткой на земле не короче 0,9 с: читаются и при 6–9 кадрах в секунду.
@@ -78,6 +93,10 @@ local function tricks(kind, level)
 	if roar then
 		set.roar = true
 		check(roar.windup >= 0.9, "рёв: замах читается")
+	end
+	for k, h in pairs(CC.levels[level].hazards or {}) do
+		set[k] = true
+		check(k == "orbs" or h.windup >= 1.2, k .. ": метка до удара не короче 1,2 с")
 	end
 	local n, names = 0, {}
 	for k in pairs(set) do

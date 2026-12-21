@@ -451,7 +451,11 @@ local function spawnCamp(camp)
 	end
 end
 
+local clearHazards -- объявлена ниже, у опасностей кэмпа
 local function clearCamp(camp)
+	if clearHazards then
+		clearHazards(camp)
+	end
 	for _, m in ipairs(camp.members) do
 		local c = creeps[m]
 		if c and c.telegraph then
@@ -1116,17 +1120,271 @@ local function think(c, now, list)
 	end
 end
 
+
+------------------------------------------------------------------
+-- Опасности кэмпа (просьба ilias 21.12: механики креативнее, ошибка может убить и на своём уровне).
+-- Не привязаны к удару одного существа, работают, пока кэмп в бою (кто-то из стаи гонится за героем).
+-- Config.Creeps.levels[n].hazards:
+--   void — под героями проступает метка, потом лужа тьмы: стоять в ней больно, пока не рассосётся;
+--   orbs — сферы кружат вокруг центра кэмпа и ходят от края к центру: задели — урон и отброс;
+--   safe — по всему кэмпу метка обвала, безопасны только несколько зелёных кругов: найдите их.
+------------------------------------------------------------------
+local hazardFolder = nil
+local function hazardPart(name, size, cf, color, transparency, shape)
+	if not hazardFolder or not hazardFolder.Parent then
+		hazardFolder = Instance.new("Folder")
+		hazardFolder.Name = "CampHazards"
+		hazardFolder.Parent = workspace
+	end
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.CastShadow = false
+	p.Material = Enum.Material.Neon
+	p.Color = color
+	p.Transparency = transparency or 0.4
+	if shape then
+		p.Shape = shape
+	end
+	p.Size = size
+	p.CFrame = cf
+	p.Parent = hazardFolder
+	return p
+end
+
+local function disc(x, z, r, color, transparency, windup)
+	local y = Geo.walkHeight(x, z) + 0.2
+	local cf = CFrame.new(x, y, z) * CFrame.Angles(0, 0, math.rad(90))
+	if windup then
+		local p = telegraphPart(Vector3.new(0.2, r * 2, r * 2), cf, Enum.PartType.Cylinder, windup)
+		p.Color = color
+		return p
+	end
+	return hazardPart("Hazard", Vector3.new(0.25, r * 2, r * 2), cf, color, transparency, Enum.PartType.Cylinder)
+end
+
+local VOID = Color3.fromRGB(120, 40, 200)
+local ORB = Color3.fromRGB(255, 120, 40)
+local SAFE = Color3.fromRGB(80, 230, 110)
+
+local function flatDist(a, b)
+	local d = a - b
+	return Vector3.new(d.X, 0, d.Z).Magnitude
+end
+
+-- герои в бою с этим кэмпом: ближе leash к центру
+local function campHeroes(camp, list)
+	local out = {}
+	for _, h in ipairs(list) do
+		if flatDist(h.root.Position, camp.center) <= CC.leash then
+			table.insert(out, h)
+		end
+	end
+	return out
+end
+
+local function sourceOf(camp)
+	for _, m in ipairs(camp.members) do
+		local c = creeps[m]
+		if c and c.hum.Health > 0 then
+			return c
+		end
+	end
+	return nil
+end
+
+local function engaged(camp)
+	for _, m in ipairs(camp.members) do
+		local c = creeps[m]
+		if c and c.hum.Health > 0 and c.target then
+			return true
+		end
+	end
+	return false
+end
+
+function clearHazards(camp)
+	local hz = camp.hazard
+	if not hz then
+		return
+	end
+	for _, z in ipairs(hz.voids or {}) do
+		if z.part then
+			z.part:Destroy()
+		end
+	end
+	for _, o in ipairs(hz.orbs or {}) do
+		o.part:Destroy()
+	end
+	for _, p in ipairs(hz.safeParts or {}) do
+		p:Destroy()
+	end
+	camp.hazard = nil
+end
+Creeps.clearHazards = clearHazards
+
+local function hazardTick(camp, now, dt, list)
+	local def = CC.levels[camp.level]
+	local H = def and def.hazards
+	if not H then
+		return
+	end
+	local src = sourceOf(camp)
+	if not src or not engaged(camp) then
+		clearHazards(camp)
+		return
+	end
+	local hz = camp.hazard
+	if not hz then
+		hz = { voids = {}, orbs = {}, nextVoid = now + (H.void and H.void.first or 0), nextSafe = now + (H.safe and H.safe.first or 0), t = 0 }
+		camp.hazard = hz
+	end
+	local near = campHeroes(camp, list)
+
+	-- Лужи тьмы
+	local V = H.void
+	if V then
+		if now >= hz.nextVoid and #near > 0 then
+			hz.nextVoid = now + V.every
+			for i = 1, V.count do
+				local h = near[((i - 1) % #near) + 1]
+				local p = h.root.Position
+				-- вторая и дальше — рядом с героем, чтобы не встать под одну и ту же
+				local a = (i - 1) * 2.4
+				local off = i == 1 and Vector3.zero or Vector3.new(math.cos(a), 0, math.sin(a)) * (V.radius * 1.6)
+				local x, z = p.X + off.X, p.Z + off.Z
+				table.insert(hz.voids, { x = x, z = z, armAt = now + V.windup, endAt = now + V.windup + V.life,
+					part = disc(x, z, V.radius, VOID, nil, V.windup), nextHit = {} })
+			end
+		end
+		for i = #hz.voids, 1, -1 do
+			local zn = hz.voids[i]
+			if now >= zn.endAt then
+				zn.part:Destroy()
+				table.remove(hz.voids, i)
+			else
+				if now >= zn.armAt and not zn.armed then
+					zn.armed = true
+					zn.part:Destroy()
+					zn.part = disc(zn.x, zn.z, V.radius, VOID, 0.25)
+				end
+				if zn.armed then
+					for _, h in ipairs(near) do
+						local p = h.root.Position
+						if Vector3.new(p.X - zn.x, 0, p.Z - zn.z).Magnitude <= V.radius
+							and now >= (zn.nextHit[h.player] or 0) then
+							zn.nextHit[h.player] = now + V.tick
+							hitHero(src, h.player, V.damage, { knock = "weak" })
+						end
+					end
+				end
+			end
+		end
+	end
+
+	-- Кружащие сферы: ходят по кругу и «дышат» от края к центру — место у центра не спасает
+	local O = H.orbs
+	if O then
+		hz.t += dt
+		if #hz.orbs == 0 then
+			for i = 1, O.count do
+				local part = hazardPart("Orb", Vector3.new(O.size, O.size, O.size), CFrame.new(camp.center), ORB, 0.1, Enum.PartType.Ball)
+				local light = Instance.new("PointLight")
+				light.Color = ORB
+				light.Range = 10
+				light.Parent = part
+				table.insert(hz.orbs, { part = part, phase = (i - 1) / O.count * math.pi * 2, nextHit = {} })
+			end
+		end
+		for _, o in ipairs(hz.orbs) do
+			local a = o.phase + hz.t * O.speed
+			local r = O.inner + (O.orbit - O.inner) * (0.5 + 0.5 * math.sin(hz.t * O.breathe + o.phase))
+			local x, z = camp.center.X + math.cos(a) * r, camp.center.Z + math.sin(a) * r
+			local pos = Vector3.new(x, Geo.walkHeight(x, z) + 2.2, z)
+			o.part.CFrame = CFrame.new(pos)
+			for _, h in ipairs(near) do
+				if (h.root.Position - pos).Magnitude <= O.size / 2 + 1.6 and now >= (o.nextHit[h.player] or 0) then
+					o.nextHit[h.player] = now + O.hitCooldown
+					hitHero(src, h.player, O.damage, { knock = "medium" })
+				end
+			end
+		end
+	end
+
+	-- Обвал: безопасны только зелёные круги
+	local S = H.safe
+	if S then
+		if not hz.safeAt and now >= hz.nextSafe and #near > 0 then
+			hz.safeAt = now + S.windup
+			hz.safeSpots = {}
+			hz.safeParts = {}
+			local c = camp.center
+			local danger = disc(c.X, c.Z, S.area, Color3.fromRGB(230, 50, 40), nil, S.windup)
+			danger.Transparency = 0.7
+			table.insert(hz.safeParts, danger)
+			local base = math.random() * math.pi * 2
+			for i = 1, S.count do
+				local a = base + (i - 1) / S.count * math.pi * 2
+				local r = S.area * 0.65
+				local x, z = c.X + math.cos(a) * r, c.Z + math.sin(a) * r
+				table.insert(hz.safeSpots, { x = x, z = z })
+				local p = disc(x, z, S.safeRadius, SAFE, 0.2)
+				p.Size += Vector3.new(0.1, 0, 0)
+				table.insert(hz.safeParts, p)
+			end
+		elseif hz.safeAt and now >= hz.safeAt then
+			for _, h in ipairs(near) do
+				local p = h.root.Position
+				if flatDist(p, camp.center) <= S.area then
+					local safe = false
+					for _, s in ipairs(hz.safeSpots) do
+						if Vector3.new(p.X - s.x, 0, p.Z - s.z).Magnitude <= S.safeRadius then
+							safe = true
+						end
+					end
+					if not safe then
+						hitHero(src, h.player, S.damage, { knock = "strong", stun = S.stun })
+					end
+				end
+			end
+			api.broadcastHit(nil, src.model, camp.center, 0, "slam")
+			for _, p in ipairs(hz.safeParts) do
+				p:Destroy()
+			end
+			hz.safeParts = {}
+			hz.safeAt = nil
+			hz.nextSafe = now + S.every
+		end
+	end
+end
+-- для проверок без Studio
+Creeps.hazardTick = hazardTick
+Creeps.campHazard = function(camp)
+	return camp.hazard
+end
+
 local acc = 0
 RunService.Heartbeat:Connect(function(dt)
 	acc += dt
 	if acc < 0.1 then
 		return
 	end
+	local step = acc
 	acc = 0
 	local now = os.clock()
 	local list = heroes()
 	for _, c in pairs(creeps) do
 		think(c, now, list)
+	end
+	for _, camp in ipairs(camps) do
+		local ok, err = pcall(hazardTick, camp, now, step, list)
+		if not ok then
+			warn("Опасности кэмпа: " .. tostring(err))
+			clearHazards(camp)
+		end
 	end
 	-- Вне матча зачищенный кэмп возвращается сам через полминуты, чтобы было на ком тренироваться
 	if not workspace:GetAttribute("BattleTurn") then

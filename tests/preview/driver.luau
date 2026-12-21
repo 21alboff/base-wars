@@ -951,7 +951,8 @@ if SCENARIO == "lobby" then
 				mobs += 1
 			end
 		end
-		check("на карте 12 кэмпов с метками (" .. markers .. ") и существа в них (" .. mobs .. ")", markers == 12 and mobs >= 12)
+		local nCamps = 2 * #require("Config").Creeps.camps
+		check("на карте " .. nCamps .. " кэмпов с метками (" .. markers .. ") и существа в них (" .. mobs .. ")", markers == nCamps and mobs >= nCamps)
 		local altars = workspace:FindFirstChild("HeroAltars")
 		check("у алтарей стоят казна и гоблин", altars ~= nil and altars:FindFirstChild("Treasury1") ~= nil and altars:FindFirstChild("Goblin2") ~= nil)
 		check("у гоблина есть лавка", game:GetService("ReplicatedStorage"):FindFirstChild("HeroRemotes"):FindFirstChild("Shop") ~= nil)
@@ -1107,6 +1108,73 @@ if SCENARIO == "lobby" then
 		check("Костяной амулет добавил здоровья (" .. before .. " -> " .. hum.MaxHealth .. ")", hum.MaxHealth == before + 60)
 		A:SetAttribute("Item_boneAmulet", nil)
 		Heroes.applyStats(A)
+		do
+			-- опасности кэмпов (просьба ilias 21.12): лужа тьмы, сферы и обвал бьют героя, который в них стоит
+			local CreepsM = require("Creeps")
+			local CC = require("Config").Creeps
+			local was = root.CFrame
+			local seen = {}
+			for _, camp in ipairs(CreepsM.campList()) do
+				local H = CC.levels[camp.level].hazards
+				if H and camp.side == A:GetAttribute("MatchSide") and #CreepsM.aliveIn(camp) > 0 then
+					for _, m in ipairs(camp.members) do
+						local c = CreepsM.get(m)
+						if c then
+							c.target = A
+						end
+					end
+					hum.Health = hum.MaxHealth
+					local list = { { player = A, root = root, character = body } }
+					-- своё время боя: часы сценария не трогаем, иначе сдвинется весь матч
+					local t = clock
+					local hpBefore = hum.Health
+					local marks = false
+					for k in pairs(H) do
+						seen[k] = seen[k] or { hits = 0 }
+					end
+					for _ = 1, 200 do -- 20 секунд боя: герой стоит в центре кэмпа и не уходит
+						t += 0.1
+						local folder = workspace:FindFirstChild("CampHazards")
+						marks = marks or (folder ~= nil and #folder:GetChildren() > 0)
+						local hz = CreepsM.campHazard(camp)
+						-- стоим там, где опаснее: на луже, если она есть, иначе в центре (там проходят сферы)
+						local spot = camp.center
+						if hz and hz.voids and hz.voids[1] then
+							spot = Vector3.new(hz.voids[1].x, camp.center.Y, hz.voids[1].z)
+						end
+						if hz and hz.orbs and hz.orbs[1] then
+							spot = hz.orbs[1].part.Position
+						end
+						root.CFrame = CFrame.new(spot.X, spot.Y + 1, spot.Z)
+						CreepsM.hazardTick(camp, t, 0.1, list)
+					end
+					local lost = hpBefore - hum.Health
+					for k in pairs(H) do
+						seen[k].hits += lost
+					end
+					check(string.format("опасности кэмпа %d (%s) ранили героя, который в них стоял: -%.0f", camp.level, camp.kind, lost), lost > 0)
+					check("метки опасностей лежат в CampHazards", marks)
+					for _, m in ipairs(camp.members) do
+						local c = CreepsM.get(m)
+						if c then
+							c.target = nil
+						end
+					end
+					CreepsM.hazardTick(camp, t, 0.1, list)
+					check("кэмп вышел из боя: опасности убраны", CreepsM.campHazard(camp) == nil)
+					hum.Health = hum.MaxHealth
+				end
+			end
+			check("проверены все три вида опасностей", seen.void ~= nil and seen.orbs ~= nil and seen.safe ~= nil)
+			root.CFrame = was
+		end
+		do
+			-- куски реликвии при смерти остаются у героя (решение ilias 21.12)
+			A:SetAttribute("Shards", 5)
+			Heroes.dropPocket(A, root.Position)
+			check("после смерти куски реликвии у героя", A:GetAttribute("Shards") == 5)
+			A:SetAttribute("Shards", 0)
+		end
 		do
 			-- продажа гоблину за полцены (просьба ilias)
 			local side = A:GetAttribute("MatchSide")
