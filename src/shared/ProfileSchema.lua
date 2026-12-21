@@ -226,16 +226,18 @@ function Schema.weekNumber(unixTime)
 	return math.floor((Schema.dayNumber(unixTime) + 3) / 7)
 end
 
--- Сбрасывает счётчики дня и недели, если наступил новый день или неделя
+-- Сбрасывает счётчики дня и недели, если наступил новый день или неделя.
+-- Только вперёд: итог с прошлым временем (отложенный матч, часы другого сервера) не откатывает текущие
+-- счётчики и засчитывается в текущий день и неделю (отчёт dot 105).
 function Schema.rollRewards(data, unixTime)
 	local r = data.rewards
 	local day = Schema.dayNumber(unixTime)
-	if r.day ~= day then
+	if type(r.day) ~= "number" or day > r.day then
 		r.day = day
 		r.firstMatchToday = false
 	end
 	local week = Schema.weekNumber(unixTime)
-	if r.week ~= week then
+	if type(r.week) ~= "number" or week > r.week then
 		r.week = week
 		r.weekMatches = 0
 		r.weekClaimed = {}

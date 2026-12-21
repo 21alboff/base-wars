@@ -142,6 +142,33 @@ do
 	check(d.stats.matches == 2, "матчи в счётчике не задвоены")
 end
 
+-- Отложенный итог прошлого дня не откатывает счётчики текущего (отчёт dot 105)
+do
+	local d = Schema.migrate(nil)
+	local realGrant = MatchRewards.grantMatch
+	local breakA = true
+	MatchRewards.grantMatch = function(data, result, mode, now, key, ...)
+		if key == "A" and breakA then
+			error("сбой наград")
+		end
+		return realGrant(data, result, mode, now, key, ...)
+	end
+	local function at(day, key)
+		return PlayerStats.finishMatch(d, "win", "bot", day * DAY + 3600, key, nil, false, { mode = "bot" }, MatchRewards)
+	end
+	check(at(4, "A").deferred == true, "матч A прошлого дня отложен")
+	local x = at(5, "X")
+	check(x ~= nil and not x.deferred, "матч X посчитан")
+	local week0 = d.rewards.weekMatches
+	breakA = false
+	local y = at(5, "Y")
+	MatchRewards.grantMatch = realGrant
+	check(#d.rewards.deferred == 0 and MatchRewards.isSeen(d, "A"), "A восстановлен")
+	check(d.rewards.day == 5 and d.rewards.firstMatchToday == true, "день не откатился назад")
+	check(d.rewards.weekMatches == week0 + 2, "неделя считает и A, и Y: " .. tostring(d.rewards.weekMatches))
+	check(y ~= nil and y.seals == MatchRewards.SEALS.win + MatchRewards.WEEK_BONUS["3"], "второй матч дня без бонуса «первый за день»: " .. tostring(y and y.seals))
+end
+
 -- Сбой в расчёте наград после успешной статистики (отчёт dot 87): профиль не меняется, повтор считает один раз
 -- Временный сбой не выдаётся за «уже записано» (отчёт dot 94): итог ждёт в очереди и считается со следующим матчем
 do
