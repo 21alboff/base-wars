@@ -1,3 +1,4 @@
+-- ModuleScript "Sight" -> ReplicatedStorage.Shared (общая для сервера и клиента: посох мага у стрелка и на сервере видит укрытие одинаково)
 -- Прямая видимость для ударов героя (отчёт тестера 25): меч, способности и рывок не проходят сквозь стены,
 -- закрытые ворота и холмы. Сквозь людей, крипов, солдат и прозрачные для столкновений детали луч проходит.
 -- Створки ворот своей стороны пропускаем: их открывает клиент, когда герой рядом (GateDoors.client.lua),
@@ -95,6 +96,16 @@ function Sight.reach(from, to, ignore, side, margin)
 	local hitFlat = Vector3.new(wall.X - from.X, 0, wall.Z - from.Z).Magnitude
 	local d = math.max(0, hitFlat - (margin or 2.5))
 	return from + flat.Unit * d
+end
+
+-- Докуда долетает заряд посоха от from к to (центры): до первой преграды тем же лучом, что Sight.clear
+-- (на высоте груди, кочка не стена). Возвращает точку на высоте груди. Один расчёт у клиента и сервера.
+function Sight.shotEnd(from, to, ignore, side)
+	local wall = firstWall(from + LIFT, to + LIFT, ignore, side)
+	if wall and firstWall(from + RELIFT, to + RELIFT, ignore, side) == nil then
+		wall = nil -- склон, а не стена
+	end
+	return wall or (to + LIFT)
 end
 
 return Sight

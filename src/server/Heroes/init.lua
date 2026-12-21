@@ -19,7 +19,7 @@ local HeroMotion = require(Shared:WaitForChild("HeroMotion"))
 local Motion = HeroMotion.new(Config)
 local Creeps = require(script.Creeps)
 local Skills = require(script.Skills)
-local Sight = require(script.Sight)
+local Sight = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Sight")) -- общая с клиентом: посох видит укрытие одинаково
 
 local H = Config.Hero
 local AC = Config.Army
@@ -1290,14 +1290,8 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 		-- в первую цель, а при промахе — на всю дальность посоха
 		local to = boltTo
 		if not to then
-			-- промах: у наблюдателей заряд гаснет о стену так же, как у стрелка (отчёт dot 88)
-			local params = RaycastParams.new()
-			params.FilterDescendantsInstances = { character }
-			params.FilterType = Enum.RaycastFilterType.Exclude
-			params.RespectCanCollide = true
-			local from = root.Position + Vector3.new(0, 1, 0)
-			local hit = workspace:Raycast(from, look * reach, params)
-			to = hit and hit.Position or (from + look * reach)
+			-- промах: заряд гаснет о стену тем же лучом, что у стрелка (Shared.Sight, отчёт dot 95)
+			to = Sight.shotEnd(root.Position, root.Position + look * reach, { character }, player:GetAttribute("MatchSide"))
 		end
 		for _, other in ipairs(Players:GetPlayers()) do
 			if other ~= player then

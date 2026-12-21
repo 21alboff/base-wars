@@ -23,7 +23,7 @@ local Config = require(Shared:WaitForChild("Config"))
 local Levels = require(Shared:WaitForChild("HeroLevels")).new(Config)
 local Upgrades = require(Shared:WaitForChild("HeroUpgrades")).new(Config)
 local Creeps = require(script.Parent.Creeps)
-local Sight = require(script.Parent.Sight)
+local Sight = require(Shared:WaitForChild("Sight"))
 
 local HC = Config.HeroClasses
 local Skills = {}
