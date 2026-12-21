@@ -116,9 +116,24 @@ function BattleSim.new(Config)
 	end
 
 	function Sim.walled(m, lane, ax, az, bx, bz)
+		local dx, dz = bx - ax, bz - az
+		local samples = math.min(24, math.floor(math.sqrt(dx * dx + dz * dz) / 2))
 		for s = 1, 2 do
-			if Sim.inCastle(s, ax, az) ~= Sim.inCastle(s, bx, bz) and not throughOpenGate(m, s, ax, az, bx, bz) then
-				return true
+			local ia = Sim.inCastle(s, ax, az)
+			if ia ~= Sim.inCastle(s, bx, bz) then
+				if not throughOpenGate(m, s, ax, az, bx, bz) then
+					return true
+				end
+			elseif samples > 0 then
+				-- концы по одну сторону стены, но отрезок может срезать угол замка (отчёт dot 103):
+				-- точки через каждые ~2 стада. Вход и выход сквозь стену — только если она снаружи и внутри
+				-- одна и та же (стена между ними), такой срез не пускаем
+				for k = 1, samples do
+					local t = k / (samples + 1)
+					if Sim.inCastle(s, ax + dx * t, az + dz * t) ~= ia then
+						return true
+					end
+				end
 			end
 		end
 		return false

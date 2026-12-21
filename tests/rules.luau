@@ -118,6 +118,29 @@ do
 	print(string.format("ударов проверено: %d", hits))
 end
 
+-- Стены: отрезок, срезающий угол замка, блокируется, хотя оба конца снаружи (отчёт dot 103)
+do
+	local m = Sim.newMatch()
+	Sim.buildBases(m)
+	local found, blocked = 0, 0
+	for x = -260, 260, 1.5 do
+		for z = -200, 200, 1.5 do
+			for _, d in ipairs({ { 3.5, 3.5 }, { 3.5, -3.5 } }) do
+				local ax, az, bx, bz = x - d[1] / 2, z - d[2] / 2, x + d[1] / 2, z + d[2] / 2
+				for side = 1, 2 do
+					if not Sim.inCastle(side, ax, az) and not Sim.inCastle(side, bx, bz) and Sim.inCastle(side, x, z) then
+						found += 1
+						if Sim.walled(m, 1, ax, az, bx, bz) then
+							blocked += 1
+						end
+					end
+				end
+			end
+		end
+	end
+	check(found > 0 and blocked == found, string.format("срез угла замка блокируется (%d из %d)", blocked, found))
+end
+
 if failed > 0 then
 	error(failed .. " проверок не прошло")
 end

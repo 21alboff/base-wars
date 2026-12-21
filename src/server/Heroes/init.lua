@@ -1370,14 +1370,19 @@ end)
 -- Появление, смерть и возрождение
 ------------------------------------------------------------------
 Players.RespawnTime = 60 -- запасной вариант; обычно возрождает этот модуль сам, раньше
-local pendingRespawn = {} -- [Player] = true, пока герой мёртв и ждёт возрождения
+-- [Player] = номер смерти, пока герой мёртв и ждёт возрождения. Номер нужен, чтобы таймер прошлой смерти
+-- не возродил героя раньше срока после досрочного возрождения и новой гибели (отчёт dot 103)
+local pendingRespawn = {}
+local deathCount = {}
 
 local function currentTurn()
 	return workspace:GetAttribute("BattleTurn")
 end
 
-local function respawn(player)
-	if pendingRespawn[player] and player.Parent then
+-- death — номер смерти, к которой относится таймер; без него (новый ход) возрождает любую ожидающую
+local function respawn(player, death)
+	local pending = pendingRespawn[player]
+	if pending and player.Parent and (death == nil or death == pending) then
 		pendingRespawn[player] = nil
 		player:LoadCharacter()
 	end
@@ -1422,9 +1427,11 @@ local function onCharacter(player, character)
 		if root then
 			Heroes.dropPocket(player, root.Position)
 		end
-		pendingRespawn[player] = true
+		local death = (deathCount[player] or 0) + 1
+		deathCount[player] = death
+		pendingRespawn[player] = death
 		local delay = Combat.respawnDelay(player:GetAttribute("MatchSide") and currentTurn() or nil)
-		task.delay(delay, respawn, player)
+		task.delay(delay, respawn, player, death)
 	end)
 end
 
@@ -1454,6 +1461,7 @@ Players.PlayerRemoving:Connect(function(player)
 	end
 	state[player] = nil
 	pendingRespawn[player] = nil
+	deathCount[player] = nil
 end)
 
 -- Новый ход: алтари на месте (замки могли перестроиться), а кто мёртв, возрождается сразу,
