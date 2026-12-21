@@ -1,0 +1,10 @@
+{
+ "comment": "Существа лесных лагерей. Их лепит creep_sculpt.py (без Meshy и кредитов), поэтому здесь только имена для загрузки: hdcloud.py upload tools/hdcloud/creeps.json --out ПАПКА",
+ "items": [
+  {"name": "Creep_Wolf"},
+  {"name": "Creep_WolfLeader"},
+  {"name": "Creep_Boar"},
+  {"name": "Creep_Golem"},
+  {"name": "Creep_Troll"}
+ ]
+}

@@ -989,6 +989,29 @@ function HDModels.fitNamed(name, origin, box, parent)
 	return placeFit(template, { origin = origin, parent = parent }, box)
 end
 
+-- Модель, у которой известны точные размеры (существа лагерей, Shared/CreepShapes): копия шаблона получает высоту
+-- shape.size[2] × scale, а центр её габарита встаёт в точку shape.center × scale рамки frame, лицом в -Z frame.
+-- Возвращает модель без родителя и список её деталей или nil. Детали закреплены: приваривает их тот, кто зовёт.
+function HDModels.fitExact(name, frame, shape, scale)
+	if not enabled() then
+		return nil
+	end
+	local folder = ServerStorage:FindFirstChild("HDModels")
+	local template = folder and folder:FindFirstChild(name)
+	if not template then
+		return nil
+	end
+	local m, parts = cloneClean(template)
+	if #parts == 0 then
+		m:Destroy()
+		return nil
+	end
+	local size, c = shape.size, shape.center
+	local s = size[2] * scale / math.max(extents(parts, m).Y, 0.05)
+	scaleAndPlace(m, parts, s, frame * CFrame.new(c[1] * scale, (c[2] - size[2] / 2) * scale, c[3] * scale))
+	return m, parts
+end
+
 -- То же, но в точке (x, y, z) рамки k с поворотом yaw и масштабом s; box — габарит старой мелочи при s = 1
 function HDModels.propAt(k, what, x, y, z, yaw, box, s, rng)
 	if k.root or not enabled() then
