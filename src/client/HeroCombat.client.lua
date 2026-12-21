@@ -21,6 +21,7 @@ local Debris = game:GetService("Debris")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local SoundBank = require(Shared:WaitForChild("SoundBank"))
+local Sight = require(Shared:WaitForChild("Sight"))
 local H = Config.Hero
 
 local remotes = ReplicatedStorage:WaitForChild("HeroRemotes")
@@ -508,29 +509,16 @@ local function shootStaff(targets, heavy)
 			local d = (troot.Position - root.Position).Magnitude
 			-- как на сервере: не по тем, кто сильно выше или ниже, и не сквозь стену (отчёт dot 78)
 			local level = math.abs(troot.Position.Y - root.Position.Y) <= (H.reachHeight or 8)
-			if d < bestD and d <= reach + 2 and level then
-				-- луч только по твёрдым деталям: трава и эффекты без коллизий не закрывают стену за ними (отчёт dot 88)
-				local params = RaycastParams.new()
-				params.FilterDescendantsInstances = { character, t, staffFolder }
-				params.FilterType = Enum.RaycastFilterType.Exclude
-				params.RespectCanCollide = true
-				if not workspace:Raycast(root.Position, troot.Position - root.Position, params) then
-					best, bestD = troot.Position, d
-				end
+			-- стена — тем же лучом, что на сервере (Shared.Sight: от центра на высоте груди, кочка не стена)
+			if d < bestD and d <= reach + 2 and level
+				and Sight.clear(root.Position, troot.Position, { character, t }, player:GetAttribute("MatchSide")) then
+				best, bestD = troot.Position, d
 			end
 		end
 	end
 	local flatLook = Vector3.new(look.X, 0, look.Z).Unit
-	local to = best
-	if not to then
-		-- промах: заряд летит на всю дальность, но гаснет о стену, если она ближе
-		local params = RaycastParams.new()
-		params.FilterDescendantsInstances = { character, staffFolder }
-		params.FilterType = Enum.RaycastFilterType.Exclude
-		params.RespectCanCollide = true
-		local hit = workspace:Raycast(root.Position + Vector3.new(0, 1, 0), flatLook * reach, params)
-		to = hit and hit.Position or (root.Position + flatLook * reach + Vector3.new(0, 1, 0))
-	end
+	-- промах: заряд гаснет о стену там же, где его остановит сервер (отчёт dot 95)
+	local to = best or Sight.shotEnd(root.Position, root.Position + flatLook * reach, { character }, player:GetAttribute("MatchSide"))
 	staffShot(from, to, heavy)
 end
 
