@@ -103,7 +103,7 @@ end
 function Sight.shotEnd(from, to, ignore, side)
 	local wall = firstWall(from + LIFT, to + LIFT, ignore, side)
 	if wall and firstWall(from + RELIFT, to + RELIFT, ignore, side) == nil then
-		wall = nil -- склон, а не стена
+		return to + RELIFT -- низкая преграда или склон: заряд идёт поверху, там и рисуем (отчёт dot 99)
 	end
 	return wall or (to + LIFT)
 end
