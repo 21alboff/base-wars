@@ -53,12 +53,42 @@ local function piece(parent, name, size, cf, color, material)
 	return p
 end
 
-local function finishModel(model, root, spec, hipHeight)
+-- Суставы для оживления на клиенте (CreepLife.client.lua). Видимое тело — отдельная деталь Body на суставе
+-- от невидимого корня: клиент наклоняет, приседает и роняет её, не трогая физику корня. Подвижные детали
+-- (голова, лапы, руки, хвост, уши) сидят на Motor6D с осью в плече, бедре, шее; клиент задаёт им Transform.
+-- Сервер суставы не крутит: для боя существо неподвижно, как раньше со сварками.
+-- rig: { {деталь, родитель, ось (CFrame в мире)} }; attach: { [деталь] = к какой детали приварить }, остальное — к Body.
+local function finishModel(model, root, spec, hipHeight, rig, attach)
+	local body = root:Clone()
+	body.Name = "Body"
+	body.Massless = true
+	body.Parent = model
+	root.Transparency = 1
+	local function motor(p0, p1, pivot)
+		local m = Instance.new("Motor6D")
+		m.Name = p1.Name
+		m.Part0 = p0
+		m.Part1 = p1
+		m.C0 = p0.CFrame:Inverse() * pivot
+		m.C1 = p1.CFrame:Inverse() * pivot
+		m.Parent = p1
+	end
+	motor(root, body, root.CFrame)
+	local jointed = { [root] = true, [body] = true }
+	for _, j in ipairs(rig or {}) do
+		local p1, p0 = model:FindFirstChild(j[1]), model:FindFirstChild(j[2])
+		if p1 and p0 then
+			motor(p0, p1, j[3])
+			jointed[p1] = true
+		end
+	end
 	for _, p in ipairs(model:GetChildren()) do
-		if p ~= root and p:IsA("BasePart") then
-			local w = Instance.new("WeldConstraint")
-			w.Part0 = root
+		if p:IsA("BasePart") and not jointed[p] then
+			local to = attach and attach[p.Name] and model:FindFirstChild(attach[p.Name]) or body
+			local w = Instance.new("Weld")
+			w.Part0 = to
 			w.Part1 = p
+			w.C0 = to.CFrame:Inverse() * p.CFrame
 			w.Parent = p
 		end
 	end
@@ -113,11 +143,19 @@ local function buildBeast(spec, position)
 		piece(model, "Tail", Vector3.new(0.4, 0.4, 1.6) * s, bodyCf * CFrame.new(0, 0.4 * s, 2.2 * s) * CFrame.Angles(math.rad(25), 0, 0), fur)
 	end
 	local lx = boar and 0.7 or 0.55
-	for _, xz in ipairs({ { -lx, -1.2 }, { lx, -1.2 }, { -lx, 1.2 }, { lx, 1.2 } }) do
-		piece(model, "Leg", Vector3.new(0.45 * s, legLen + 0.4 * s, 0.45 * s),
-			bodyCf * CFrame.new(xz[1] * s, -(legLen + 0.4 * s) / 2 - 0.4 * s, xz[2] * s), fur)
+	-- перед зверя -Z, правый бок +X
+	local rig = {
+		{ "Head", "Body", bodyCf * CFrame.new(0, 0.3 * s, -1.5 * s) },
+		{ "Tail", "Body", bodyCf * CFrame.new(0, 0.5 * s, 1.6 * s) },
+		{ "EarL", "Head", head.CFrame * CFrame.new(-0.35 * s, 0.55 * s, 0.2 * s) },
+		{ "EarR", "Head", head.CFrame * CFrame.new(0.35 * s, 0.55 * s, 0.2 * s) },
+	}
+	for _, xz in ipairs({ { "LegFL", -lx, -1.2 }, { "LegFR", lx, -1.2 }, { "LegBL", -lx, 1.2 }, { "LegBR", lx, 1.2 } }) do
+		piece(model, xz[1], Vector3.new(0.45 * s, legLen + 0.4 * s, 0.45 * s),
+			bodyCf * CFrame.new(xz[2] * s, -(legLen + 0.4 * s) / 2 - 0.4 * s, xz[3] * s), fur)
+		table.insert(rig, { xz[1], "Body", bodyCf * CFrame.new(xz[2] * s, -0.45 * s, xz[3] * s) })
 	end
-	local hum = finishModel(model, root, spec, legLen)
+	local hum = finishModel(model, root, spec, legLen, rig, { Snout = "Head", TuskL = "Head", TuskR = "Head" })
 	return model, root, hum, head
 end
 
@@ -147,12 +185,21 @@ local function buildGiant(spec, position)
 		piece(model, "Club", Vector3.new(1.1, 5, 1.1), bodyCf * CFrame.new(3.0, -0.6, -1.2) * CFrame.Angles(math.rad(-60), 0, 0), Color3.fromRGB(100, 70, 45), Enum.Material.Wood)
 	end
 	local armW = golem and 1.6 or 1.2
+	local rig = {
+		{ "Head", "Body", bodyCf * CFrame.new(0, torso.Y / 2, golem and -0.3 or -0.5) },
+	}
 	for _, sx in ipairs({ -1, 1 }) do
-		piece(model, "Arm", Vector3.new(armW, torso.Y + 0.8, armW), bodyCf * CFrame.new(sx * (torso.X / 2 + armW / 2), -0.6, 0), skin, mat)
-		piece(model, "Leg", Vector3.new(armW + 0.2, legLen + 0.4, armW + 0.2),
+		local lr = sx < 0 and "L" or "R"
+		local ax = sx * (torso.X / 2 + armW / 2)
+		piece(model, "Arm" .. lr, Vector3.new(armW, torso.Y + 0.8, armW), bodyCf * CFrame.new(ax, -0.6, 0), skin, mat)
+		piece(model, "Leg" .. lr, Vector3.new(armW + 0.2, legLen + 0.4, armW + 0.2),
 			bodyCf * CFrame.new(sx * torso.X / 4, -torso.Y / 2 - legLen / 2 + 0.2, 0), skin, mat)
+		table.insert(rig, { "Arm" .. lr, "Body", bodyCf * CFrame.new(ax, torso.Y / 2 - 0.5, 0) })
+		table.insert(rig, { "Leg" .. lr, "Body", bodyCf * CFrame.new(sx * torso.X / 4, -torso.Y / 2 + 0.2, 0) })
 	end
-	local hum = finishModel(model, root, spec, legLen)
+	local hum = finishModel(model, root, spec, legLen, rig, {
+		EyeL = "Head", EyeR = "Head", Nose = "Head", TuskL = "Head", TuskR = "Head", Club = "ArmR",
+	})
 	return model, root, hum, head
 end
 
@@ -273,6 +320,7 @@ local function enrage(c, cfg)
 		return
 	end
 	c.enraged = true
+	c.model:SetAttribute("Rage", true) -- для CreepLife: ярость видна по движениям
 	c.cdMult = cfg.cooldown or 1
 	c.dmgRage = cfg.damage or 1
 	if cfg.speed then
@@ -289,6 +337,7 @@ end
 local function calmDown(c)
 	if c.enraged then
 		c.enraged = false
+		c.model:SetAttribute("Rage", nil)
 		c.cdMult = nil
 		c.dmgRage = nil
 		c.hum.WalkSpeed = c.spec.speed
@@ -369,6 +418,10 @@ local function spawnCamp(camp)
 				c.telegraph:Destroy()
 				c.telegraph = nil
 			end
+			-- Корень замирает на месте, а клиент роняет тело набок и опускает его в землю (CreepLife)
+			root.Anchored = true
+			model:SetAttribute("WindupAt", nil)
+			model:SetAttribute("DieAt", workspace:GetServerTimeNow())
 			for _, p in ipairs(model:GetDescendants()) do
 				if p:IsA("BasePart") then
 					p.Color = Color3.fromRGB(60, 50, 50)
@@ -522,7 +575,23 @@ local function push(c, velocity, duration)
 	end)
 end
 
+-- Метки для анимаций на клиенте (CreepLife.client.lua). Время — серверное (workspace:GetServerTimeNow()),
+-- оно одинаково на клиенте. На бой метки не влияют.
+--   Move + WindupAt + WindupLen — начался замах (melee, charge, slam, sweep, throw, roar);
+--   StrikeAt — удар; HurtAt — существо ранили; StunUntil — оглушено; DashUntil — разбег кабана;
+--   ExposedUntil — голем раскрылся после удара о землю; Rage — ярость; DieAt — погибло.
+local function signal(c, name, value)
+	c.model:SetAttribute(name, value)
+end
+
+local function windupSignal(c, move, len)
+	signal(c, "Move", move)
+	signal(c, "WindupLen", len)
+	signal(c, "WindupAt", workspace:GetServerTimeNow())
+end
+
 local function clearTelegraph(c)
+	signal(c, "WindupAt", nil)
 	if c.telegraph then
 		c.telegraph:Destroy()
 		c.telegraph = nil
@@ -571,6 +640,7 @@ function Creeps.damage(model, amount, attacker, dir, knockKind, sprint, opts)
 	c.lastHurt = now
 	c.lastHitBy = attacker
 	c.hum:TakeDamage(amount)
+	signal(c, "HurtAt", workspace:GetServerTimeNow())
 	-- Будит весь кэмп, цель — тот, кто ударил (или призванный скелет, который бьёт за героя)
 	local aggro = opts.taunt or attacker
 	for _, m in ipairs(c.camp.members) do
@@ -592,6 +662,7 @@ function Creeps.damage(model, amount, attacker, dir, knockKind, sprint, opts)
 	-- Голема и тролля в замахе не сбить: от их удара надо уходить, а не перебивать его
 	if (side > 0 or up > 0) and not c.dashUntil and not (c.spec.poise and c.windupUntil) then
 		c.stunUntil = math.max(c.stunUntil, now + Config.Hero.knock.duration)
+		signal(c, "StunUntil", workspace:GetServerTimeNow() + Config.Hero.knock.duration)
 		c.windupUntil = nil
 		clearTelegraph(c)
 		push(c, dir * side + Vector3.new(0, up, 0), Config.Hero.knock.duration)
@@ -621,6 +692,7 @@ function Creeps.stun(model, seconds)
 	local c = creeps[model]
 	if c then
 		c.stunUntil = math.max(c.stunUntil, os.clock() + seconds)
+		signal(c, "StunUntil", workspace:GetServerTimeNow() + seconds)
 		c.windupUntil = nil
 		clearTelegraph(c)
 		c.hum:MoveTo(c.root.Position)
@@ -759,8 +831,10 @@ local function startAttack(c, now, targetRoot)
 		local mid = Vector3.new(pos.X, ground, pos.Z) + c.sweepDir * (S.radius / 2)
 		c.telegraph = telegraphPart(Vector3.new(S.radius * 2, 0.2, S.radius), CFrame.lookAt(mid, mid + c.sweepDir), nil, S.windup)
 		c.root.CFrame = CFrame.lookAt(pos, pos + c.sweepDir)
+		windupSignal(c, "sweep", S.windup)
 		return
 	end
+	windupSignal(c, spec.behavior or "melee", spec.windup)
 	if spec.behavior == "charge" then
 		-- Направление разбега выбрано сейчас и больше не меняется: от него можно уйти шагом в сторону
 		local d = targetRoot.Position - pos
@@ -783,6 +857,7 @@ local function finishAttack(c, now, list)
 	local pos = c.root.Position
 	local special = c.special
 	clearTelegraph(c)
+	signal(c, "StrikeAt", workspace:GetServerTimeNow())
 	if special == "sweep" then
 		local S = spec.sweep
 		for _, h in ipairs(list) do
@@ -829,6 +904,7 @@ local function finishAttack(c, now, list)
 		c.dashUntil = now + spec.dashTime
 		c.dashHit = {}
 		push(c, c.dashDir * spec.dashSpeed, spec.dashTime)
+		signal(c, "DashUntil", workspace:GetServerTimeNow() + spec.dashTime)
 	elseif spec.behavior == "slam" then
 		for _, h in ipairs(list) do
 			local d = h.root.Position - pos
@@ -837,6 +913,7 @@ local function finishAttack(c, now, list)
 			end
 		end
 		c.exposedUntil = now + spec.exposed -- после удара голем открыт
+		signal(c, "ExposedUntil", workspace:GetServerTimeNow() + spec.exposed)
 		api.broadcastHit(nil, c.model, pos, 0, "slam")
 		if spec.stoneSkin then
 			-- раскрылся: светится золотым, пока по нему проходит двойной урон
@@ -897,6 +974,7 @@ local function think(c, now, list)
 		if now >= c.dashUntil then
 			c.dashUntil = nil
 			c.stunUntil = now + spec.stun
+			signal(c, "StunUntil", workspace:GetServerTimeNow() + spec.stun)
 			api.broadcastHit(nil, c.model, pos, 0, "stun")
 		end
 		return
@@ -1004,6 +1082,7 @@ local function think(c, now, list)
 			c.telegraph.Transparency = 0.65
 			c.special = "roar"
 			c.windupUntil = now + R.windup
+			windupSignal(c, "roar", R.windup)
 			c.nextAttack = math.max(c.nextAttack, c.windupUntil + 0.6)
 			return
 		end
@@ -1022,6 +1101,7 @@ local function think(c, now, list)
 			CFrame.new(tp.X, gy, tp.Z) * CFrame.Angles(0, 0, math.rad(90)), Enum.PartType.Cylinder, T.windup)
 		c.special = "throw"
 		c.windupUntil = now + T.windup
+		windupSignal(c, "throw", T.windup)
 		c.root.CFrame = CFrame.lookAt(pos, Vector3.new(tp.X, pos.Y, tp.Z))
 		return
 	end
