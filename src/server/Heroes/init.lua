@@ -1355,8 +1355,7 @@ ActionEvent.OnServerEvent:Connect(function(player, action)
 		Heroes.drinkPotion(player)
 	elseif action == "depositOn" then
 		st.depositing = true
-		st.blocking = false
-		st.chargeStart = nil
+		st.blocking = false -- заряд сильного удара гаснет, только когда сундук правда принимает золото (ниже, в шаге сдачи)
 	elseif action == "depositOff" then
 		st.depositing = false
 		player:SetAttribute("Depositing", nil)
@@ -1826,6 +1825,9 @@ RunService.Heartbeat:Connect(function(dt)
 			else
 				local rate, where = Heroes.depositRate(side, root.Position)
 				player:SetAttribute("Depositing", where)
+				if where == "near" then
+					st.chargeStart = nil -- меч опущен: зарядка сильного удара сбрасывается (вдали от сундука — нет, отчёт dot 97)
+				end
 				st.depositAcc = (st.depositAcc or 0) + rate * step
 				local amount = math.min(pocket, math.floor(st.depositAcc))
 				if amount > 0 then

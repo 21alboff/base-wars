@@ -760,6 +760,8 @@ local function runFor(m, seconds)
 		end
 		task.wait(SIM_DT / 2)
 	end
+	-- последний отрезок до дедлайна (проснулись позже него) тоже идёт в остаток, а не теряется (отчёт dot 97)
+	acc += math.max(0, math.min(os.clock(), start + seconds) - last)
 	m.simAcc = math.min(acc, MAX_DEBT) -- и короткий вызов без шагов, и долг после задержки доживают до следующего (отчёт dot 91)
 end
 
@@ -1302,7 +1304,7 @@ local function runMatch(teams, botDifficulty, slots)
 	pcall(LaneDefense.clear)
 	pcall(Cosmetics.clearMatch)
 	Visuals.sideParade = { false, false }
-	BotHero.stop(m)
+	pcall(BotHero.stop, m) -- упавший стоп ботов не оставляет ход и ворота висеть (отчёт dot 98)
 	workspace:SetAttribute("BattleTurn", nil)
 	workspace:SetAttribute("GatesLocked", nil)
 	workspace:SetAttribute("MatchOver", nil) -- и при аварийном конце матча ворота не остаются закрытыми (отчёт dot 64)
