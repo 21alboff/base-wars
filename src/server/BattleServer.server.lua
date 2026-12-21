@@ -1721,7 +1721,8 @@ end
 -- Вернуть игрока из комнаты матча в лобби
 local backing = {} -- [player] = номер операции возврата
 local backCounter = 0
-local function sendBack(players)
+local sendBack
+function sendBack(players, retried)
 	-- друзья из одной группы возвращаются вместе: только так они попадут на один сервер лобби
 	local groups = room.cfg and room.cfg.parties or {}
 	local wanted = {}
@@ -1751,9 +1752,25 @@ local function sendBack(players)
 		return
 	end
 	task.spawn(function()
-		-- печати и покупки этого матча записываются до переноса. Комнату всё равно надо освободить, поэтому
-		-- при неудаче ещё одна попытка, а дальше копию допишет выход игрока (повторы до истечения метки)
-		if not (Profiles.saveBeforeMove(list) or Profiles.saveBeforeMove(list)) then
+		-- печати и покупки этого матча записываются до переноса (отчёт dot 105): без подтверждённой записи
+		-- не переносим — лобби иначе прочитало бы старый профиль. Повторяем до минуты с паузами;
+		-- только если хранилище так и не ответило, переносим, а копию допишет выход игрока.
+		local saved = false
+		for attempt = 1, 6 do
+			if Profiles.saveBeforeMove(list) then
+				saved = true
+				break
+			end
+			if attempt == 2 then
+				for _, p in ipairs(list) do
+					if p.Parent == Players then
+						StateEvent:FireClient(p, { notice = "Сохраняем награды матча, чуть подождите…" })
+					end
+				end
+			end
+			task.wait(5)
+		end
+		if not saved then
 			warn("Перенос в лобби до подтверждённой записи профиля: допишем после выхода")
 		end
 		local ok, err = Rooms.backToLobby(list, groups, op)
@@ -1770,11 +1787,27 @@ local function sendBack(players)
 			return
 		end
 		-- Roblox принял возврат, но игрок так и не ушёл и отказа не пришло: через 30 с снимаем
-		-- отметку этой операции (по её номеру), чтобы «В лобби» снова работало (отчёт dot 97)
+		-- отметку этой операции (по её номеру, отчёт dot 97). Если друзья из его группы уже ушли,
+		-- сразу отправляем его следом с тем же составом группы: лобби соберёт её, пока ждёт
+		-- остальных (до двух минут, tryReform), — группа не распадается (отчёт dot 105)
 		task.delay(30, function()
+			local stuck = {}
 			for _, p in ipairs(list) do
 				if backing[p] == op and p.Parent == Players then
 					backing[p] = nil
+					table.insert(stuck, p)
+				end
+			end
+			if #stuck == 0 then
+				return
+			end
+			if #stuck < #list and not retried then
+				for _, p in ipairs(stuck) do
+					StateEvent:FireClient(p, { notice = "Возврат в лобби задержался, догоняем свою группу…" })
+				end
+				sendBack(stuck, true)
+			else
+				for _, p in ipairs(stuck) do
 					StateEvent:FireClient(p, { notice = "Возврат в лобби завис. Нажмите «В лобби» ещё раз." })
 				end
 			end
@@ -1782,9 +1815,42 @@ local function sendBack(players)
 	end)
 end
 
+-- Действия группы, которые меняют её состав, режим или готовность (отчёт dot 106: раньше ветки
+-- проверяли перенос по-разному)
+local PARTY_ACTIONS = { invite = true, accept = true, leaveParty = true, ready = true, partyMode = true, partyRotate = true, start = true }
+
+-- Кто-то из группы игрока (или сам игрок) уже переносится в комнату матча: состав зафиксирован билетом
+local function partyMoving(player)
+	if moving[player] then
+		return true
+	end
+	local party = Parties.partyOf(parties, player)
+	for _, member in ipairs(party and party.members or {}) do
+		if moving[member] then
+			return true
+		end
+	end
+	return false
+end
+
 LobbyEvent.OnServerEvent:Connect(function(player, action, arg, extra)
 	if lobbyTooOften(player) then
 		return
+	end
+	if PARTY_ACTIONS[action] then
+		-- «Готов» — только true или false: другое значение не считаем снятием готовности
+		if action == "ready" and type(arg) ~= "boolean" then
+			return
+		end
+		local busy = partyMoving(player)
+		if action == "accept" and typeof(arg) == "Instance" and arg:IsA("Player") then
+			busy = busy or partyMoving(arg)
+		end
+		if busy then
+			StateEvent:FireClient(player, { notice = "Бой уже найден, группа переносится. Изменить группу можно после боя." })
+			sendLobby(player)
+			return
+		end
 	end
 	if action == "mode" then
 		-- выбор режима на экране лобби: arg — режим из Shared.Modes, extra — сложность бота
@@ -1843,8 +1909,10 @@ LobbyEvent.OnServerEvent:Connect(function(player, action, arg, extra)
 			return
 		end
 		if action == "decline" then
+			-- сообщаем позвавшему, только если его приглашение ещё живо (отчёт dot 106)
+			local live = table.find(Parties.invitesFor(parties, player, os.clock()), arg) ~= nil
 			Parties.decline(parties, player, arg)
-			if arg.Parent == Players then
+			if live and arg.Parent == Players then
 				StateEvent:FireClient(arg, { notice = player.DisplayName .. " отказался от приглашения." })
 			end
 			sendLobby(player)
@@ -1852,8 +1920,17 @@ LobbyEvent.OnServerEvent:Connect(function(player, action, arg, extra)
 		end
 		local party, why = Parties.accept(parties, player, arg, os.clock())
 		if party then
-			removeFromQueue(player) -- в группу идут из лобби: прежний поиск снимается
-			removeFromQueue(arg)
+			-- состав группы поменялся: прежний поиск (билет на старый состав) снимается у всех
+			local hadTicket = false
+			for _, member in ipairs(party.members) do
+				if queueIndex(member) then
+					hadTicket = true
+				end
+				removeFromQueue(member)
+			end
+			if hadTicket and party.leader.Parent == Players then
+				StateEvent:FireClient(party.leader, { notice = player.DisplayName .. " вошёл в группу. Поиск остановлен: начните заново." })
+			end
 		else
 			StateEvent:FireClient(player, { notice = why })
 		end
@@ -1958,6 +2035,9 @@ ChooseRaceEvent.OnServerEvent:Connect(function(player, race)
 	lastRaceAt[player] = now
 	if currentMatch and teamSide(currentMatch, player) then
 		return
+	end
+	if moving[player] or ROOM then
+		return -- раса уже уехала с описанием матча (Modes.makeConfig): во время переноса не меняется
 	end
 	player:SetAttribute("Race", race)
 end)
