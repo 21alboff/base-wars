@@ -100,7 +100,12 @@ local Enum = {
 	UserInputType = enumGroup({ "Touch" }),
 	ZIndexBehavior = enumGroup({ "Sibling", "Global" }),
 	TextXAlignment = enumGroup({ "Left", "Center", "Right" }),
+	ScaleType = enumGroup({ "Stretch", "Slice", "Fit" }),
 }
+local Rect = {}
+function Rect.new(a, b, c, d)
+	return { Min = Vector2.new(a, b), Max = Vector2.new(c, d) }
+end
 local Font = {}
 function Font.new(family, weight)
 	return { Family = family, Weight = weight }
@@ -119,6 +124,7 @@ local GUI_CLASSES = {
 	TextLabel = { "GuiObject" },
 	TextButton = { "GuiObject", "GuiButton" },
 	ImageButton = { "GuiObject", "GuiButton" },
+	ImageLabel = { "GuiObject" },
 	TextBox = { "GuiObject" },
 	ScreenGui = {},
 	UICorner = {},
@@ -254,7 +260,11 @@ function Instance.new(class, parent)
 		p.Visible = true
 		p.ZIndex = 1
 		p.AbsoluteSize = Vector2.new(0, 0)
-		if class ~= "Frame" and class ~= "ScrollingFrame" and class ~= "ImageButton" then
+		if class == "ImageLabel" or class == "ImageButton" then
+			p.Image = ""
+			p.ImageTransparency = 0
+		end
+		if class ~= "Frame" and class ~= "ScrollingFrame" and class ~= "ImageButton" and class ~= "ImageLabel" then
 			p.Text = ""
 			p.TextColor3 = Color3.new(0, 0, 0)
 			p.TextSize = 14

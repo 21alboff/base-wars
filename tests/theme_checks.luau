@@ -251,6 +251,60 @@ if Theme.ORNATE then
 	end
 end
 
+
+-- Нарисованные плашки: когда в Theme.Assets есть номера картинок, окна, кнопки, полосы и заголовки
+-- получают картинку (9-slice), а раскладка по-прежнему не меняется
+do
+	for k in pairs(Theme.Assets) do
+		Theme.Assets[k] = "rbxassetid://1"
+	end
+	local scr = Instance.new("ScreenGui")
+	local win = make("Frame", { Name = "Win", Size = UDim2.fromOffset(320, 200), BackgroundColor3 = Color3.fromRGB(25, 25, 35), BackgroundTransparency = 0.1 }, scr)
+	local head = make("TextLabel", { Name = "Head", Size = UDim2.new(1, 0, 0, 24), BackgroundTransparency = 1,
+		Font = Enum.Font.GothamBold, TextSize = 18, TextColor3 = Color3.new(1, 1, 1), Text = "Магазин" }, win)
+	local bar = make("Frame", { Name = "Bar", Size = UDim2.new(1, -20, 0, 16), BackgroundColor3 = Color3.fromRGB(30, 30, 38) }, win)
+	local barFill = make("Frame", { Name = "BarFill", Size = UDim2.fromScale(0.5, 1), BackgroundColor3 = Color3.fromRGB(240, 196, 70) }, bar)
+	local buy = make("TextButton", { Name = "Buy", Size = UDim2.fromOffset(140, 40), BackgroundColor3 = Color3.fromRGB(60, 170, 80),
+		Font = Enum.Font.GothamBold, TextSize = 16, TextColor3 = Color3.new(1, 1, 1), Text = "Купить" }, win)
+	local race = make("TextButton", { Name = "Race", Size = UDim2.fromOffset(140, 40), BackgroundColor3 = Color3.fromRGB(200, 40, 200), Text = "Эльфы" }, win)
+	local items = { win, head, bar, barFill, buy, race }
+	for _, o in ipairs(items) do
+		o:resetWrites()
+	end
+	skinTree(scr)
+	local plaque = win:FindFirstChild("ThemePlaque")
+	check(plaque ~= nil and plaque.ClassName == "ImageLabel" and plaque.ScaleType == Enum.ScaleType.Slice, "окно получает нарисованную рамку (9-slice)")
+	check(plaque and plaque.ImageTransparency == 0.1 and win.BackgroundTransparency == 1, "фон окна под картинкой, прозрачность окна перешла на картинку")
+	check(plaque and plaque.ZIndex < head.ZIndex, "картинка окна под заголовком и кнопками")
+	check(win:FindFirstChild("ThemeRibbon") == nil and win:FindFirstChild("ThemeInset") == nil, "у нарисованного окна нет кодовых ленты и скоб")
+	local rib = win:FindFirstChild("ThemeRibbonImage")
+	check(rib ~= nil and rib.ZIndex < head.ZIndex, "под заголовком окна нарисованная лента, ниже букв")
+	check(head:FindFirstChild("ThemeUnderline") == nil, "с лентой золотая черта не нужна")
+	check(bar:FindFirstChild("ThemeBarRim") ~= nil and bar:FindFirstChild("ThemeBarRim").ZIndex >= barFill.ZIndex, "у полосы нарисованная оправа поверх заливки")
+	local face = buy:FindFirstChild("ThemePlaque")
+	check(face ~= nil and buy.BackgroundTransparency == 1, "зелёная кнопка из картинки")
+	check(buy:FindFirstChild("ThemeGloss") == nil or buy:FindFirstChild("ThemeGloss").Visible == false, "у нарисованной кнопки нет кодового глянца")
+	check(race:FindFirstChild("ThemePlaque") == nil and race.BackgroundTransparency == 0, "кнопка своего цвета (раса) остаётся кодовой")
+	-- скрипт делает кнопку недоступной: прозрачность уходит на картинку
+	buy.BackgroundTransparency = 0.5
+	check(face and face.ImageTransparency == 0.5 and buy.BackgroundTransparency == 1, "прозрачность кнопки от скрипта переходит на картинку")
+	-- скрипт перекрашивает кнопку в красный: картинка тоже красная
+	buy.BackgroundColor3 = Color3.fromRGB(150, 70, 60)
+	check(face and face.Image == Theme.asset("button_red"), "перекрашенная кнопка меняет картинку")
+	buy.BackgroundColor3 = Color3.fromRGB(200, 40, 200)
+	check(buy:FindFirstChild("ThemePlaque") == nil and buy.BackgroundTransparency < 1, "кнопка своего цвета снова кодовая, фон вернулся")
+	local okp, whatp = untouched(items)
+	check(okp, "нарисованные плашки не меняют раскладку: " .. tostring(whatp))
+	-- окно со списком (UIListLayout): картинка встала бы в список, поэтому окно остаётся кодовым
+	local listWin = make("Frame", { Size = UDim2.fromOffset(300, 200), BackgroundColor3 = Color3.fromRGB(25, 25, 35) }, scr)
+	make("UIListLayout", {}, listWin)
+	Theme.skin(listWin)
+	check(listWin:FindFirstChild("ThemePlaque") == nil and listWin.BackgroundTransparency == 0, "окно со списком без картинки")
+	for k in pairs(Theme.Assets) do
+		Theme.Assets[k] = ""
+	end
+end
+
 print(string.format("Тема интерфейса: %d проверок, ошибок %d", total, failed))
 if failed > 0 then
 	error("есть ошибки")
