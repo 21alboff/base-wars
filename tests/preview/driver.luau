@@ -2504,18 +2504,16 @@ if SCENARIO == "ui" then
 			lobbyState()
 		end
 
-		-- «Мой замок»: сначала выбор замка, кнопка становится «Войти в замок»
+		-- «Мой замок»: открывает окно выбора замка (HomeBaseUI, CastlePicker), а не панель зоны
 		do
 			local home = find("HomeBaseUI", "HomeButton")
 			home.MouseButton1Click:__fire()
-			if not shown(find("BattleUI", "RacePanel")) or shown(find("BattleUI", "SearchButton")) or home.Text ~= "Войти в замок ▶" then
+			local picker = find("HomeBaseUI", "CastlePicker")
+			if not shown(picker) or shown(find("BattleUI", "SearchButton")) then
 				bad("«Мой замок» не открыл выбор замка")
 			end
-			apart({ { find("BattleUI", "RacePanel"), "выбор замка" }, bottom[1], bottom[2], bottom[4] })
-			find("BattleUI", "ClosePanel").MouseButton1Click:__fire()
-			if home.Text ~= "Мой замок" then
-				bad("после крестика кнопка не вернулась к «Мой замок»")
-			end
+			inside(picker, "выбор замка")
+			picker.Visible = false
 		end
 		standIn("duel") -- дальше проверки окон поверх открытой панели
 

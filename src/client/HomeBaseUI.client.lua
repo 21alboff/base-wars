@@ -367,6 +367,7 @@ end
 
 -- «Мой замок»: выбрать расу замка и войти, или зайти в замок другого игрока
 local picker = window("Мой замок", 470)
+picker.Name = "CastlePicker"
 label(picker, "Какой замок поставить:", UDim2.new(1, -28, 0, 20), UDim2.fromOffset(14, 42), 14)
 local pickRace = nil
 local pickButtons = {}
