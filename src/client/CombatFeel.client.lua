@@ -1,0 +1,669 @@
+-- LocalScript "CombatFeel" -> StarterPlayerScripts
+-- Ощущение удара (замечания ilias после живого теста): бой должен чувствоваться телом, а не только цифрами.
+--   1. Камера: при своём попадании мечом экран коротко поворачивается в сторону удара, при выстреле
+--      посоха даёт отдачу, при применении способности — толчок с расширением обзора.
+--   2. Удар по своему герою: красная рамка по краям экрана и рывок камеры; сильный удар (рывок кабана,
+--      размах тролля) роняет героя плашмя, камера кружится, над головой звёздочки, пока он оглушён.
+--   3. Удары существ: край опасной зоны чётко обведён и над ней поднимаются красные искры, пока существо
+--      замахивается; сам удар голема и тролля — ударная волна, пыль и дрожь земли, рёв — красные волны,
+--      за разбегом кабана тянется пыль.
+--   4. Посох: вспышка у навершия при выстреле и всплеск искр там, где заряд погас.
+-- Только картинка у этого игрока: ничего не шлёт на сервер и правила боя не меняет.
+-- Камера двигается поверх камеры Roblox и в начале следующего кадра возвращается назад, поэтому
+-- повороты не копятся и не сбивают управление. Config.Graphics.CameraShake = 0 выключает движения камеры.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local Debris = game:GetService("Debris")
+
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local heroRemotes = ReplicatedStorage:WaitForChild("HeroRemotes")
+local HitEvent = heroRemotes:WaitForChild("Hit")
+local KnockEvent = heroRemotes:WaitForChild("Knock")
+
+local player = Players.LocalPlayer
+local rng = Random.new()
+local G = Config.Graphics or {}
+local SHAKE = G.CameraShake or 1
+local DENSITY = math.clamp((G.MaxFxParts or 180) / 180, 0.35, 1)
+local FX_DISTANCE = 260
+
+local SPARK_TEX = "rbxasset://textures/particles/sparkles_main.dds"
+local SMOKE_TEX = "rbxasset://textures/particles/smoke_main.dds"
+local DANGER = Color3.fromRGB(255, 60, 40)
+local UPRIGHT = CFrame.Angles(0, 0, math.rad(90))
+
+local function n(count)
+	return math.max(1, math.floor(count * DENSITY + 0.5))
+end
+
+local function myCharacter()
+	return player.Character
+end
+
+local function myRoot()
+	local c = player.Character
+	return c and c:FindFirstChild("HumanoidRootPart")
+end
+
+local function nearCamera(pos, reach)
+	local cam = workspace.CurrentCamera
+	return cam and (cam.CFrame.Position - pos).Magnitude <= (reach or FX_DISTANCE)
+end
+
+------------------------------------------------------------------
+-- Мелкие детали и частицы
+------------------------------------------------------------------
+local fxFolder = Instance.new("Folder")
+fxFolder.Name = "CombatFeel"
+fxFolder.Parent = workspace
+
+local function fxPart(shape, size, cf, color, material)
+	local p = Instance.new("Part")
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.CastShadow = false
+	p.Shape = shape
+	p.Material = material or Enum.Material.Neon
+	p.Color = color
+	p.Size = size
+	p.CFrame = cf
+	p.Parent = fxFolder
+	return p
+end
+
+local function emitAt(pos, props, count)
+	local a = Instance.new("Attachment")
+	a.WorldPosition = pos
+	a.Parent = workspace.Terrain
+	local pe = Instance.new("ParticleEmitter")
+	pe.Rate = 0
+	pe.LightInfluence = 0
+	pe.Texture = SPARK_TEX
+	pe.LightEmission = 1
+	pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(1, 0) })
+	pe.Lifetime = NumberRange.new(0.4, 0.65)
+	pe.Speed = NumberRange.new(6, 12)
+	pe.SpreadAngle = Vector2.new(180, 180)
+	pe.Drag = 2
+	pe.Rotation = NumberRange.new(0, 360)
+	for k, v in pairs(props) do
+		pe[k] = v
+	end
+	pe.Parent = a
+	pe:Emit(n(count))
+	Debris:AddItem(a, 2)
+end
+
+local function dustAt(pos, count, color)
+	emitAt(pos, {
+		Texture = SMOKE_TEX,
+		LightEmission = 0,
+		Color = ColorSequence.new(color or Color3.fromRGB(176, 160, 132)),
+		Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.6), NumberSequenceKeypoint.new(1, 4) }),
+		Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.4), NumberSequenceKeypoint.new(1, 1) }),
+		Lifetime = NumberRange.new(0.7, 1.1),
+		Speed = NumberRange.new(2, 6),
+		SpreadAngle = Vector2.new(60, 60),
+		EmissionDirection = Enum.NormalId.Top,
+		RotSpeed = NumberRange.new(-40, 40),
+	}, count)
+end
+
+local function sparksAt(pos, color, count, speed)
+	emitAt(pos, {
+		Color = ColorSequence.new(color:Lerp(Color3.new(1, 1, 1), 0.5), color),
+		Speed = NumberRange.new(speed or 8, (speed or 8) * 1.8),
+		Acceleration = Vector3.new(0, -30, 0),
+	}, count)
+end
+
+local function flashAt(pos, color, size)
+	emitAt(pos, {
+		Color = ColorSequence.new(color:Lerp(Color3.new(1, 1, 1), 0.6)),
+		Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, size or 3), NumberSequenceKeypoint.new(1, 0.4) }),
+		Transparency = NumberSequence.new(0, 1),
+		Lifetime = NumberRange.new(0.35, 0.4),
+		Speed = NumberRange.new(0, 0),
+	}, 1)
+end
+
+-- Кольцо по земле, бегущее от центра до радиуса
+local function wave(center, radius, color, life, thickness)
+	local p = fxPart(Enum.PartType.Cylinder, Vector3.new(thickness or 0.5, 2, 2), CFrame.new(center + Vector3.new(0, 0.4, 0)) * UPRIGHT, color)
+	p.Transparency = 0.05
+	TweenService:Create(p, TweenInfo.new(life or 0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Size = Vector3.new(thickness or 0.5, radius * 2, radius * 2),
+		Transparency = 1,
+	}):Play()
+	Debris:AddItem(p, (life or 0.45) + 0.05)
+end
+
+------------------------------------------------------------------
+-- 1. Камера: поворот, наклон, обзор. Пружина затухает сама.
+------------------------------------------------------------------
+local roll, rollVel = 0, 0 -- градусы наклона горизонта
+local pitch, pitchVel = 0, 0 -- градусы кивка
+local fov, fovVel = 0, 0 -- прибавка к углу обзора
+local spin = nil -- { untilT, power } — головокружение после падения
+local rumble = { untilT = 0, power = 0 }
+local applied = nil -- что добавили к камере в этом кадре, чтобы вычесть в следующем
+local appliedFov = 0
+
+local function kick(r, p, f)
+	if SHAKE <= 0 then
+		return
+	end
+	rollVel += (r or 0) * 22 * SHAKE
+	pitchVel += (p or 0) * 22 * SHAKE
+	fovVel += (f or 0) * 22 * SHAKE
+end
+
+local function addRumble(power, time)
+	if SHAKE <= 0 then
+		return
+	end
+	rumble.power = math.max(rumble.untilT > os.clock() and rumble.power or 0, power * SHAKE)
+	rumble.untilT = math.max(rumble.untilT, os.clock() + time)
+end
+
+local function spring(x, v, dt)
+	-- жёсткость 140, затухание 16: удар возвращается примерно за 0,3 с, без долгой качки
+	local a = -140 * x - 16 * v
+	v += a * dt
+	x += v * dt
+	return x, v
+end
+
+-- до камеры Roblox: убираем прошлое добавление
+RunService:BindToRenderStep("CombatFeelUndo", Enum.RenderPriority.First.Value, function()
+	local cam = workspace.CurrentCamera
+	if cam and applied then
+		cam.CFrame = cam.CFrame * applied:Inverse()
+		cam.FieldOfView -= appliedFov
+	end
+	applied = nil
+	appliedFov = 0
+end)
+
+-- после всех скриптов камеры: добавляем текущий наклон
+RunService:BindToRenderStep("CombatFeelApply", Enum.RenderPriority.Last.Value, function(dt)
+	-- на 6–9 кадрах в секунду пружину считаем мелкими шагами: так она затухает за то же время, что и на 60
+	dt = math.min(dt, 0.25)
+	local steps = math.max(1, math.ceil(dt / 0.02))
+	local frame = dt / steps
+	for _ = 1, steps do
+		roll, rollVel = spring(roll, rollVel, frame)
+		pitch, pitchVel = spring(pitch, pitchVel, frame)
+		fov, fovVel = spring(fov, fovVel, frame)
+	end
+	local now = os.clock()
+	local r, p = roll, pitch
+	if spin and now < spin.untilT then
+		local left = (spin.untilT - now) / spin.length
+		r += math.sin(now * 7) * spin.power * left
+		p += math.cos(now * 5) * spin.power * 0.35 * left
+	end
+	local offset = CFrame.new()
+	if now < rumble.untilT then
+		local k = rumble.power * math.min(1, (rumble.untilT - now) * 3)
+		offset = CFrame.new(rng:NextNumber(-1, 1) * k, rng:NextNumber(-1, 1) * k, 0)
+	end
+	if math.abs(r) < 0.01 and math.abs(p) < 0.01 and math.abs(fov) < 0.01 and now >= rumble.untilT then
+		return
+	end
+	local cam = workspace.CurrentCamera
+	if not cam then
+		return
+	end
+	applied = offset * CFrame.Angles(math.rad(p), 0, math.rad(r))
+	cam.CFrame = cam.CFrame * applied
+	appliedFov = math.clamp(fov, -12, 12)
+	cam.FieldOfView += appliedFov
+end)
+
+------------------------------------------------------------------
+-- 2. Удар по своему герою: красная рамка, рывок камеры, падение
+------------------------------------------------------------------
+local gui = Instance.new("ScreenGui")
+gui.Name = "CombatFeel"
+gui.ResetOnSpawn = false
+gui.IgnoreGuiInset = true
+gui.DisplayOrder = 4
+gui.Parent = player:WaitForChild("PlayerGui")
+
+-- рамка из четырёх полос с градиентом от края к центру
+local edges = {}
+for _, e in ipairs({
+	{ UDim2.new(1, 0, 0.22, 0), UDim2.fromScale(0, 0), 90 },
+	{ UDim2.new(1, 0, 0.22, 0), UDim2.fromScale(0, 0.78), -90 },
+	{ UDim2.new(0.16, 0, 1, 0), UDim2.fromScale(0, 0), 0 },
+	{ UDim2.new(0.16, 0, 1, 0), UDim2.fromScale(0.84, 0), 180 },
+}) do
+	local f = Instance.new("Frame")
+	f.Size = e[1]
+	f.Position = e[2]
+	f.BorderSizePixel = 0
+	f.BackgroundColor3 = Color3.fromRGB(200, 20, 20)
+	f.BackgroundTransparency = 1
+	f.Parent = gui
+	local g = Instance.new("UIGradient")
+	g.Rotation = e[3]
+	g.Transparency = NumberSequence.new(0, 1)
+	g.Parent = f
+	table.insert(edges, f)
+end
+
+local function hurtFlash(strength, color)
+	for _, f in ipairs(edges) do
+		f.BackgroundColor3 = color or Color3.fromRGB(200, 20, 20)
+		f.BackgroundTransparency = 1 - math.clamp(strength, 0.15, 0.85)
+		TweenService:Create(f, TweenInfo.new(0.6, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 1 }):Play()
+	end
+end
+
+-- Падение плашмя: наклоняем корневой сустав своего героя (видно только у себя), потом поднимаем
+local downUntil = 0
+local function rootJoint(character)
+	local lower = character:FindFirstChild("LowerTorso")
+	local j = lower and lower:FindFirstChild("Root")
+	if j and j:IsA("Motor6D") then
+		return j
+	end
+	local hrp = character:FindFirstChild("HumanoidRootPart")
+	j = hrp and hrp:FindFirstChild("RootJoint")
+	if j and j:IsA("Motor6D") then
+		return j
+	end
+	return nil
+end
+
+local function stars(character, seconds)
+	local head = character:FindFirstChild("Head")
+	if not head then
+		return
+	end
+	local a = Instance.new("Attachment")
+	a.Position = Vector3.new(0, 1.1, 0)
+	a.Parent = head
+	local pe = Instance.new("ParticleEmitter")
+	pe.Texture = SPARK_TEX
+	pe.Color = ColorSequence.new(Color3.fromRGB(255, 236, 120))
+	pe.LightEmission = 1
+	pe.LightInfluence = 0
+	pe.Size = NumberSequence.new(0.6, 0.2)
+	pe.Lifetime = NumberRange.new(0.5, 0.7)
+	pe.Speed = NumberRange.new(1, 2)
+	pe.SpreadAngle = Vector2.new(180, 20)
+	pe.Rate = 14
+	pe.Parent = a
+	Debris:AddItem(a, seconds)
+end
+
+local function knockDown(seconds, fromDir)
+	local character = myCharacter()
+	local hum = character and character:FindFirstChildOfClass("Humanoid")
+	local joint = character and rootJoint(character)
+	if not joint or not hum or hum.Health <= 0 then
+		return
+	end
+	local now = os.clock()
+	local first = now >= downUntil
+	downUntil = math.max(downUntil, now + seconds)
+	stars(character, seconds)
+	spin = { untilT = now + seconds + 0.3, length = seconds + 0.3, power = 9 * SHAKE }
+	kick(rng:NextNumber() < 0.5 and -6 or 6, 3, 8)
+	if not first then
+		return
+	end
+	local base = joint.C0
+	local drop = (hum.HipHeight > 0 and hum.HipHeight or 2) + 0.6
+	-- на спину, если удар спереди, иначе ничком
+	local root = character:FindFirstChild("HumanoidRootPart")
+	local back = true
+	if root and fromDir then
+		back = root.CFrame.LookVector:Dot(fromDir) < 0
+	end
+	local tilt = CFrame.new(0, -drop, 0) * CFrame.Angles(math.rad(back and 80 or -80), 0, 0)
+	local value = Instance.new("NumberValue")
+	value.Value = 0
+	local conn = value.Changed:Connect(function(v)
+		if joint.Parent then
+			joint.C0 = base:Lerp(base * tilt, v)
+		end
+	end)
+	TweenService:Create(value, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Value = 1 }):Play()
+	task.spawn(function()
+		while os.clock() < downUntil and hum.Health > 0 and joint.Parent do
+			task.wait(0.05)
+		end
+		local up = TweenService:Create(value, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Value = 0 })
+		up:Play()
+		up.Completed:Wait()
+		conn:Disconnect()
+		if joint.Parent then
+			joint.C0 = base
+		end
+		value:Destroy()
+	end)
+	-- пыль от падения
+	if root then
+		dustAt(root.Position - Vector3.new(0, 2.5, 0), 5)
+	end
+end
+
+KnockEvent.OnClientEvent:Connect(function(data)
+	if typeof(data) ~= "table" or typeof(data.velocity) ~= "Vector3" then
+		return
+	end
+	local v = data.velocity
+	local horizontal = Vector3.new(v.X, 0, v.Z)
+	local stun = tonumber(data.stun) or 0
+	-- сильный удар (рывок кабана, размах тролля, тяжёлый удар): падение плашмя
+	if horizontal.Magnitude >= 26 or stun >= 0.9 then
+		local dir = horizontal.Magnitude > 0.1 and -horizontal.Unit or nil -- откуда пришёл удар
+		knockDown(math.max(stun, 0.7), dir)
+	else
+		-- толчок: камеру дёргает по направлению удара
+		local cam = workspace.CurrentCamera
+		local side = cam and cam.CFrame.RightVector:Dot(horizontal) or 0
+		kick(side > 0 and -2.5 or 2.5, 1.2, 2)
+	end
+end)
+
+------------------------------------------------------------------
+-- Попадания: свои удары и удары по себе
+------------------------------------------------------------------
+local swingSign = 1
+local creepStrike -- раздел 3, ниже
+HitEvent.OnClientEvent:Connect(function(data)
+	if typeof(data) ~= "table" or typeof(data.position) ~= "Vector3" then
+		return
+	end
+	if data.gold or data.xp or data.shards or data.note then
+		return
+	end
+	local label = data.label or "light"
+	local heavy = label == "heavy" or label == "crit" or label == "exposed"
+	local character = myCharacter()
+	if data.attacker == player then
+		-- свой удар попал: экран чуть поворачивается за клинком, тяжёлый — сильнее и с кивком
+		swingSign = -swingSign
+		if heavy then
+			kick(3.5 * swingSign, -1.4, -4)
+		else
+			kick(1.6 * swingSign, -0.5, -1.5)
+		end
+	elseif character and data.target == character and label ~= "dodge" then
+		local hum = character:FindFirstChildOfClass("Humanoid")
+		local part = hum and hum.MaxHealth > 0 and (tonumber(data.amount) or 0) / hum.MaxHealth or 0.1
+		if label == "block" then
+			hurtFlash(0.2, Color3.fromRGB(120, 170, 255))
+			kick(1.2 * swingSign, 0.6, 0)
+		else
+			hurtFlash(0.25 + part * 3 + (heavy and 0.2 or 0))
+			kick(rng:NextNumber() < 0.5 and -2.2 or 2.2, 1, heavy and 3 or 1)
+		end
+	end
+	-- удары существ по земле (slam — голем, тролль, бросок; roar — рёв): см. раздел 3
+	if data.attacker == nil and (label == "slam" or label == "roar") then
+		task.defer(creepStrike, label, data.position)
+	end
+end)
+
+-- Свои способности: сервер ставит перезарядку CD_<слот>, когда способность сработала
+local lastCd = {}
+player.AttributeChanged:Connect(function(name)
+	if string.sub(name, 1, 3) ~= "CD_" then
+		return
+	end
+	local v = player:GetAttribute(name)
+	local prev = lastCd[name]
+	lastCd[name] = v
+	if type(v) == "number" and v > workspace:GetServerTimeNow() + 0.3 and (type(prev) ~= "number" or v > prev + 0.3) then
+		kick(rng:NextNumber() < 0.5 and -1.6 or 1.6, -0.8, 6)
+	end
+end)
+
+------------------------------------------------------------------
+-- 4. Посох: вспышка у навершия и всплеск на месте попадания
+------------------------------------------------------------------
+task.spawn(function()
+	local shots = workspace:WaitForChild("StaffShots", 60)
+	if not shots then
+		return
+	end
+	shots.ChildAdded:Connect(function(bolt)
+		if not bolt:IsA("BasePart") then
+			return
+		end
+		local start = bolt.Position
+		local color = bolt.Color
+		local heavy = bolt.Size.X > 1.2
+		if nearCamera(start) then
+			flashAt(start, color, heavy and 3.5 or 2.4)
+			sparksAt(start, color, heavy and 8 or 4, 6)
+		end
+		local root = myRoot()
+		if root and (root.Position - start).Magnitude < 7 then
+			kick(0, heavy and 2.2 or 1.2, heavy and -3 or -1.5) -- отдача: взгляд чуть вверх
+		end
+		local last = start
+		local conn
+		conn = bolt:GetPropertyChangedSignal("CFrame"):Connect(function()
+			last = bolt.Position
+		end)
+		bolt.AncestryChanged:Connect(function()
+			if bolt.Parent then
+				return
+			end
+			conn:Disconnect()
+			if nearCamera(last) then
+				sparksAt(last, color, heavy and 14 or 7, 10)
+				flashAt(last, color, heavy and 4.5 or 3)
+			end
+		end)
+	end)
+end)
+
+------------------------------------------------------------------
+-- 3. Удары существ
+------------------------------------------------------------------
+-- Граница опасной зоны из отрезков по земле: видна и на 6 кадрах в секунду, пока существо замахивается
+local function outlineCircle(center, radius, holder)
+	local count = math.clamp(math.floor(radius * 1.4), 14, 30)
+	local seg = 2 * math.pi * radius / count * 1.08
+	for i = 1, count do
+		local a = (i - 0.5) / count * math.pi * 2
+		local at = center + Vector3.new(math.cos(a) * radius, 0.35, math.sin(a) * radius)
+		local p = fxPart(Enum.PartType.Block, Vector3.new(0.6, 0.45, seg), CFrame.new(at) * CFrame.Angles(0, -a, 0), DANGER)
+		p.Parent = holder
+	end
+end
+
+local function outlineRect(cf, size, holder)
+	local w, l = size.X, size.Z
+	for _, e in ipairs({
+		{ CFrame.new(0, 0.35, -l / 2), Vector3.new(w, 0.45, 0.6) },
+		{ CFrame.new(0, 0.35, l / 2), Vector3.new(w, 0.45, 0.6) },
+		{ CFrame.new(-w / 2, 0.35, 0), Vector3.new(0.6, 0.45, l) },
+		{ CFrame.new(w / 2, 0.35, 0), Vector3.new(0.6, 0.45, l) },
+	}) do
+		local p = fxPart(Enum.PartType.Block, e[2], cf * e[1], DANGER)
+		p.Parent = holder
+	end
+end
+
+local recent = {} -- недавно исчезнувшие метки: { kind, center, radius, cf, size, t }
+
+local function onTelegraph(t)
+	if t.Name ~= "Telegraph" or not t:IsA("BasePart") then
+		return
+	end
+	task.defer(function()
+		if not t.Parent then
+			return
+		end
+		local isCircle = t.Shape == Enum.PartType.Cylinder
+		local size, cf = t.Size, t.CFrame
+		local center = t.Position
+		local info
+		if isCircle then
+			info = { kind = "circle", center = center, radius = size.Y / 2 }
+		else
+			-- узкая длинная полоса — разбег кабана, широкая — размах тролля
+			info = { kind = size.X < 4 and "charge" or "sweep", center = center, cf = cf, size = size }
+		end
+		local holder = Instance.new("Folder")
+		holder.Name = "Danger"
+		holder.Parent = fxFolder
+		if nearCamera(center) then
+			if isCircle then
+				outlineCircle(center, info.radius, holder)
+			else
+				outlineRect(cf, size, holder)
+			end
+			-- красные искры поднимаются над зоной, пока идёт замах
+			local p = fxPart(Enum.PartType.Block, Vector3.new(isCircle and size.Y or size.X, 0.2, isCircle and size.Z or size.Z), cf, DANGER)
+			if isCircle then
+				p.CFrame = CFrame.new(center)
+				p.Size = Vector3.new(size.Y * 0.9, 0.2, size.Z * 0.9)
+			end
+			p.Transparency = 1
+			p.Parent = holder
+			local pe = Instance.new("ParticleEmitter")
+			pe.Texture = SPARK_TEX
+			pe.Color = ColorSequence.new(Color3.fromRGB(255, 120, 80), DANGER)
+			pe.LightEmission = 1
+			pe.LightInfluence = 0
+			pe.Size = NumberSequence.new(0.5, 0)
+			pe.Lifetime = NumberRange.new(0.5, 0.8)
+			pe.Speed = NumberRange.new(3, 6)
+			pe.EmissionDirection = Enum.NormalId.Top
+			pe.SpreadAngle = Vector2.new(10, 10)
+			pe.Rate = math.floor(18 * DENSITY)
+			pe.Parent = p
+		end
+		t.AncestryChanged:Connect(function()
+			if t.Parent then
+				return
+			end
+			holder:Destroy()
+			info.t = os.clock()
+			table.insert(recent, info)
+			if #recent > 12 then
+				table.remove(recent, 1)
+			end
+			if info.kind == "charge" then
+				-- разбег: ищем кабана у начала полосы и ведём пыль за ним
+				local look = cf.LookVector
+				local start = center - look * (size.Z / 2)
+				local creeps = workspace:FindFirstChild("Creeps")
+				local best, bestD = nil, 6
+				if creeps then
+					for _, m in ipairs(creeps:GetDescendants()) do
+						if m:IsA("Model") and m:GetAttribute("Creep") then
+							local r = m:FindFirstChild("HumanoidRootPart") or m.PrimaryPart
+							if r then
+								local d = (Vector3.new(r.Position.X, start.Y, r.Position.Z) - start).Magnitude
+								if d < bestD then
+									best, bestD = r, d
+								end
+							end
+						end
+					end
+				end
+				if best and nearCamera(best.Position) then
+					task.spawn(function()
+						local untilT = os.clock() + 0.6
+						while os.clock() < untilT and best.Parent do
+							if best.AssemblyLinearVelocity.Magnitude > 15 then
+								dustAt(best.Position - Vector3.new(0, 1.5, 0), 2)
+							end
+							task.wait(0.1)
+						end
+					end)
+					local root = myRoot()
+					if root and (root.Position - start).Magnitude < 30 then
+						addRumble(0.25, 0.5)
+					end
+				end
+			end
+		end)
+	end)
+end
+
+task.spawn(function()
+	local creeps = workspace:WaitForChild("Creeps", 120)
+	if not creeps then
+		return
+	end
+	creeps.ChildAdded:Connect(onTelegraph)
+end)
+
+-- Удар по земле или рёв: берём только что исчезнувшую метку рядом, чтобы знать размер зоны
+creepStrike = function(label, pos)
+	if not nearCamera(pos) then
+		return
+	end
+	local now = os.clock()
+	local info = nil
+	for i = #recent, 1, -1 do
+		local r = recent[i]
+		local reach = r.radius or math.max(r.size.X, r.size.Z)
+		if now - r.t < 0.5 and (Vector3.new(r.center.X, pos.Y, r.center.Z) - pos).Magnitude <= reach + 2 then
+			info = r
+			break
+		end
+	end
+	local root = myRoot()
+	local dist = root and (root.Position - pos).Magnitude or math.huge
+	if label == "roar" then
+		local radius = info and info.radius or 14
+		local ground = info and info.center or pos
+		wave(ground, radius, DANGER, 0.5, 0.6)
+		task.delay(0.15, wave, ground, radius * 0.7, Color3.fromRGB(255, 150, 90), 0.45, 0.4)
+		sparksAt(pos + Vector3.new(0, 2, 0), DANGER, 14, 12)
+		if dist < radius * 2 then
+			addRumble(0.35, 0.6)
+			kick(rng:NextNumber() < 0.5 and -2 or 2, 0, 4)
+		end
+		return
+	end
+	-- удар о землю: волна до края зоны, пыль кольцом, каменная крошка
+	local radius = info and (info.radius or math.max(info.size.X, info.size.Z) / 2) or 8
+	local ground = info and info.center or pos
+	if info and info.kind == "sweep" then
+		-- размах дубиной: пыль и искры вдоль полосы перед троллем
+		local look = info.cf.LookVector
+		local right = info.cf.RightVector
+		for i = -2, 2 do
+			dustAt(info.center + right * (info.size.X / 5 * i) + look * rng:NextNumber(-1, 1), 2)
+		end
+		sparksAt(info.center + Vector3.new(0, 1.5, 0), Color3.fromRGB(255, 220, 170), 10, 12)
+	else
+		wave(ground, radius, Color3.fromRGB(235, 220, 190), 0.4, 0.6)
+		for i = 1, 8 do
+			local a = i / 8 * math.pi * 2
+			dustAt(ground + Vector3.new(math.cos(a) * radius * 0.7, 0.3, math.sin(a) * radius * 0.7), 1)
+		end
+		emitAt(ground + Vector3.new(0, 0.5, 0), {
+			Texture = SMOKE_TEX,
+			LightEmission = 0,
+			Color = ColorSequence.new(Color3.fromRGB(110, 100, 90)),
+			Size = NumberSequence.new(0.5, 0.3),
+			Lifetime = NumberRange.new(0.6, 0.9),
+			Speed = NumberRange.new(14, 22),
+			SpreadAngle = Vector2.new(50, 50),
+			EmissionDirection = Enum.NormalId.Top,
+			Acceleration = Vector3.new(0, -60, 0),
+		}, 14)
+	end
+	if dist < radius * 2.5 then
+		addRumble(dist < radius and 0.6 or 0.3, 0.5)
+	end
+end
