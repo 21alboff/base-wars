@@ -287,7 +287,35 @@ end
 function Visuals.buildHomeGround(origin, parent)
 	local size = HomeRules.PLATE
 	local terrain = workspace.Terrain
-	terrain:FillBlock(CFrame.new(origin.Position + Vector3.new(0, -6, 0)), Vector3.new(size, 12, size), Enum.Material.Grass)
+	local y = origin.Position.Y
+	-- Рельеф Roblox лежит вокселями по 4 стада: верх на 10 — это половина вокселя 8..12, и его сглаженная
+	-- поверхность внутри замка местами выходила выше пола домов и комнат (дома «проваливались»).
+	-- Поэтому внутри стен земли из рельефа нет: рельеф там кончается ровно на границе вокселя (y − 2 = 8),
+	-- а сверху лежит каменный пол из деталей с верхом точно на y. Снаружи стен трава поднимается до y.
+	terrain:FillBlock(CFrame.new(origin.Position.X, y - 8, origin.Position.Z), Vector3.new(size, 12, size), Enum.Material.Grass)
+	terrain:FillBlock(CFrame.new(origin.Position.X, y - 1, origin.Position.Z), Vector3.new(size, 2, size), Enum.Material.Grass)
+	pcall(function()
+		terrain:FillCylinder(CFrame.new(origin.Position.X, y + 2, origin.Position.Z), 8, Map.CastleRadius + 6, Enum.Material.Air)
+	end)
+	-- Каменный пол двора: шестиугольник как стены замка (три прямоугольника под углом 60°), чуть шире стен
+	local floor = Instance.new("Model")
+	floor.Name = "YardFloor"
+	local apothem = Map.CastleApothem + 4
+	local radius = apothem * 2 / math.sqrt(3)
+	for i = 0, 2 do
+		local p = Instance.new("Part")
+		p.Name = "Floor"
+		p.Anchored = true
+		p.Material = Enum.Material.Cobblestone
+		p.Color = Color3.fromRGB(126, 120, 110)
+		p.TopSurface = Enum.SurfaceType.Smooth
+		p.BottomSurface = Enum.SurfaceType.Smooth
+		p.CastShadow = false
+		p.Size = Vector3.new(radius, 2, apothem * 2)
+		p.CFrame = origin * CFrame.Angles(0, math.rad(i * 60), 0) * CFrame.new(0, -1, 0)
+		p.Parent = floor
+	end
+	floor.Parent = parent
 	-- по краям плато деревья: из двора за стенами виден лес, а не пустота (по 7 на сторону)
 	local rng = Random.new(77)
 	local trees = Instance.new("Model")
@@ -330,7 +358,7 @@ function Visuals.buildHomeGround(origin, parent)
 	end
 	walls.Parent = parent
 	return function()
-		terrain:FillBlock(CFrame.new(origin.Position + Vector3.new(0, -6, 0)), Vector3.new(size + 4, 14, size + 4), Enum.Material.Air)
+		terrain:FillBlock(CFrame.new(origin.Position.X, y - 4, origin.Position.Z), Vector3.new(size + 4, 20, size + 4), Enum.Material.Air)
 	end
 end
 

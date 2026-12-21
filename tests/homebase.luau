@@ -126,6 +126,20 @@ check(Rules.hideLobbyUi(true, nil, 1) == false and Rules.hideLobbyUi(nil, true, 
 	"в матче интерфейс боя виден, даже если метка базы или Коридора осталась")
 check(table.find(Rules.LobbyGuis, "BattleUI") ~= nil, "окно боя в списке: без правила матча оно бы пряталось")
 
+-- Гости: настройка хозяина, дружба и приглашение
+check(Rules.visitDecision("all", false, false) == "go", "все: заходит любой")
+check(Rules.visitDecision("friends", true, false) == "go", "друзья: друг заходит сразу")
+check(Rules.visitDecision("friends", false, false) == "ask", "друзья: чужой стучит")
+check(Rules.visitDecision("nobody", true, false) == "ask", "никто: даже друг стучит")
+check(Rules.visitDecision("nobody", false, true) == "go", "приглашённый заходит при любой настройке")
+local inv = {}
+Rules.addInvite(inv, "guest", "owner", 100)
+check(Rules.hasInvite(inv, "guest", "owner", 120), "приглашение живо")
+check(not Rules.hasInvite(inv, "guest", "other", 120), "приглашение только от этого хозяина")
+check(not Rules.hasInvite(inv, "guest", "owner", 100 + Rules.INVITE_TTL + 1), "приглашение истекает")
+Rules.pruneInvites(inv, 100 + Rules.INVITE_TTL + 1)
+check(next(inv) == nil, "истёкшие приглашения убираются")
+
 if failed == 0 then
 	print("homebase: все проверки прошли")
 else

@@ -1,6 +1,8 @@
 -- LocalScript "HomeBaseUI" -> StarterPlayerScripts.Client
--- Кнопки своей базы (этап В2). В лобби: «Моя база» и «В гости» к тем, чья база сейчас открыта.
--- На базе: «Жители и замок» (кто живёт во дворе, какой расы замок, кого пускать в гости) и «В лобби».
+-- Кнопки своей базы (этап В2). В лобби одна кнопка «Мой замок»: окно выбора расы замка, «Войти в свой замок»
+-- и список замков других игроков сервера («Зайти» или «Попросить пустить»).
+-- В замке: «Жители и замок» (кто живёт во дворе, раса, кого пускать), «Позвать в замок» и «В лобби».
+-- Всплывающие окна: «X зовёт вас в свой замок» (Пойти / Нет) и «X хочет зайти в ваш замок» (Пустить / Нет).
 -- Всё решает сервер (Server.HomeBase), этот скрипт только показывает и просит.
 
 local Players = game:GetService("Players")
@@ -14,6 +16,7 @@ local RequestEvent = ReplicatedStorage:WaitForChild("HomeBaseRemotes"):WaitForCh
 local player = Players.LocalPlayer
 local state = nil
 local openEditor, refreshEditor -- окно «Жители и замок», описано ниже
+local openPicker, openInvite -- окна «Мой замок» и «Позвать в замок», описаны ниже
 
 ------------------------------------------------------------------
 -- Элементы
@@ -71,10 +74,10 @@ local function send(action, arg)
 	RequestEvent:FireServer(action, arg)
 end
 
--- Лобби: «Моя база» внизу слева, над ней список баз, куда можно зайти в гости
-local enterButton = button(gui, "Моя база", UDim2.fromOffset(170, 44), UDim2.new(0, 12, 1, -60),
+-- Лобби: «Мой замок» внизу слева — открывает окно выбора (сразу в замок не переносит)
+local enterButton = button(gui, "Мой замок", UDim2.fromOffset(170, 44), UDim2.new(0, 12, 1, -60),
 	Color3.fromRGB(60, 100, 190), function()
-		send("enter")
+		openPicker()
 	end)
 enterButton.Name = "HomeButton"
 -- телефон: в нижнем ряду лобби слева (рядом «Класс» и «Учебный матч», UiFit.lobbyRow)
@@ -86,15 +89,6 @@ do
 		enterButton.Size = row and row.home.size or UDim2.fromOffset(170, 44)
 	end)
 end
-local visitList = make("Frame", {
-	Size = UDim2.fromOffset(220, 0),
-	Position = UDim2.new(0, 12, 1, -70),
-	AnchorPoint = Vector2.new(0, 1),
-	BackgroundTransparency = 1,
-	AutomaticSize = Enum.AutomaticSize.Y,
-}, gui)
-make("UIListLayout", { Padding = UDim.new(0, 4), VerticalAlignment = Enum.VerticalAlignment.Bottom }, visitList)
-
 -- На базе: плашка вверху слева
 local bar = corner(make("Frame", {
 	Size = UDim2.fromOffset(300, 92),
@@ -131,6 +125,12 @@ local barStats = button(bar, "Статистика", UDim2.fromOffset(126, 34), 
 	end
 end)
 barStats.Name = "StatsButton"
+-- «Позвать в замок»: список игроков сервера, у каждого «Позвать» (только у хозяина)
+bar.Size = UDim2.fromOffset(300, 172)
+local inviteButton = button(bar, "Позвать в замок", UDim2.fromOffset(284, 34), UDim2.fromOffset(8, 130), Color3.fromRGB(150, 110, 40), function()
+	openInvite()
+end)
+inviteButton.Name = "InviteButton"
 local lobbyCollection = button(gui, "Коллекция", UDim2.fromOffset(150, 44), UDim2.new(0, 190, 1, -60), Color3.fromRGB(63, 111, 196), openCollection)
 lobbyCollection.Name = "LobbyCollectionButton"
 do
@@ -285,6 +285,237 @@ openEditor = function()
 end
 
 ------------------------------------------------------------------
+-- Списки игроков: «Мой замок» (зайти к другим) и «Позвать в замок»
+------------------------------------------------------------------
+local friendCache = {} -- userId -> true / false (друзья в Roblox), спрашиваем один раз
+local onFriendKnown = nil -- перерисовать открытый список, когда ответ пришёл
+local function friendOf(userId)
+	if friendCache[userId] == nil then
+		friendCache[userId] = false
+		task.spawn(function()
+			local ok, f = pcall(function()
+				return player:IsFriendsWith(userId)
+			end)
+			friendCache[userId] = ok and f == true
+			if friendCache[userId] and onFriendKnown then
+				onFriendKnown()
+			end
+		end)
+	end
+	return friendCache[userId]
+end
+
+local function window(title, height)
+	local w = corner(make("Frame", {
+		Size = UDim2.fromOffset(470, height),
+		Position = UDim2.new(0.5, -235, 0.5, -height / 2),
+		BackgroundColor3 = Color3.fromRGB(24, 28, 40),
+		BackgroundTransparency = 0.05,
+		Visible = false,
+	}, gui))
+	label(w, title, UDim2.new(1, -60, 0, 28), UDim2.fromOffset(14, 8), 20)
+	button(w, "X", UDim2.fromOffset(34, 28), UDim2.new(1, -44, 0, 8), Color3.fromRGB(110, 60, 60), function()
+		w.Visible = false
+	end)
+	require(script.Parent:WaitForChild("UiFit")).fit(w, { margin = 8 }) -- на телефоне окно ужимается под экран
+	return w
+end
+
+-- Прокручиваемый список строк «Имя · раса» с кнопкой справа
+local function listBox(parent, y, height)
+	local box = make("ScrollingFrame", {
+		Size = UDim2.new(1, -28, 0, height),
+		Position = UDim2.fromOffset(14, y),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		ScrollBarThickness = 6,
+		CanvasSize = UDim2.new(),
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+	}, parent)
+	make("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, box)
+	return box
+end
+
+local function fillList(box, rows, empty)
+	for _, c in ipairs(box:GetChildren()) do
+		if c:IsA("Frame") or c:IsA("TextLabel") then
+			c:Destroy()
+		end
+	end
+	if #rows == 0 then
+		local l = label(box, empty, UDim2.new(1, -8, 0, 40), UDim2.new(), 14)
+		l.TextColor3 = Color3.fromRGB(190, 184, 170)
+		return
+	end
+	for i, r in ipairs(rows) do
+		local row = corner(make("Frame", {
+			Size = UDim2.new(1, -10, 0, 46),
+			BackgroundColor3 = Color3.fromRGB(36, 42, 58),
+			LayoutOrder = i,
+		}, box))
+		label(row, r.text, UDim2.new(1, -150, 1, -6), UDim2.fromOffset(10, 3), 14)
+		if r.action then
+			local b = button(row, r.action, UDim2.fromOffset(126, 34), UDim2.new(1, -134, 0, 6), r.color, r.onClick)
+			b.TextSize = 14
+		end
+	end
+end
+
+local function raceName(id)
+	return Races.List[id] and Races.List[id].name or ""
+end
+
+-- «Мой замок»: выбрать расу замка и войти, или зайти в замок другого игрока
+local picker = window("Мой замок", 470)
+label(picker, "Какой замок поставить:", UDim2.new(1, -28, 0, 20), UDim2.fromOffset(14, 42), 14)
+local pickRace = nil
+local pickButtons = {}
+for i, id in ipairs(Races.Order) do
+	local b = button(picker, raceName(id), UDim2.fromOffset(104, 44), UDim2.fromOffset(14 + (i - 1) * 110, 64),
+		Color3.fromRGB(60, 64, 80), function()
+			pickRace = id
+			for rid, pb in pairs(pickButtons) do
+				pb.BackgroundColor3 = (rid == pickRace) and Color3.fromRGB(70, 110, 200) or Color3.fromRGB(60, 64, 80)
+			end
+		end)
+	b.TextSize = 12
+	b.TextWrapped = true
+	pickButtons[id] = b
+end
+button(picker, "Войти в свой замок", UDim2.new(1, -28, 0, 44), UDim2.fromOffset(14, 116), Color3.fromRGB(60, 150, 80), function()
+	picker.Visible = false
+	send("enter", pickRace)
+end)
+label(picker, "Замки других игроков на сервере:", UDim2.new(1, -28, 0, 20), UDim2.fromOffset(14, 172), 14)
+local pickList = listBox(picker, 196, 260)
+
+local function refreshPicker()
+	if not state then
+		return
+	end
+	pickRace = pickRace or state.myRace
+	for rid, pb in pairs(pickButtons) do
+		pb.BackgroundColor3 = (rid == pickRace) and Color3.fromRGB(70, 110, 200) or Color3.fromRGB(60, 64, 80)
+	end
+	local rows = {}
+	for _, p in ipairs(state.players or {}) do
+		local where = p.open and (p.people > 0 and string.format("в замке %d", p.people) or "замок открыт") or "в лобби"
+		local text = p.name .. "\n" .. raceName(p.race) .. " · " .. where
+		if p.inMatch then
+			table.insert(rows, { text = p.name .. "\nсейчас в матче" })
+		else
+			local go = p.invited or p.rule == "all" or (p.rule == "friends" and friendOf(p.userId))
+			table.insert(rows, {
+				text = text,
+				action = go and "Зайти" or "Попросить",
+				color = go and Color3.fromRGB(70, 110, 200) or Color3.fromRGB(110, 90, 140),
+				onClick = function()
+					picker.Visible = false
+					send("visit", p.userId)
+				end,
+			})
+		end
+	end
+	fillList(pickList, rows, "Кроме вас на сервере никого нет. Позовите друга в игру через окно «Друзья».")
+end
+
+openPicker = function()
+	pickRace = nil
+	picker.Visible = true
+	refreshPicker()
+end
+
+-- «Позвать в замок»: хозяин зовёт любого игрока сервера
+local inviter = window("Позвать в замок", 400)
+label(inviter, "Позванному придёт окно «Пойти» или «Нет». Друзья и те, кого вы позвали, заходят сами.",
+	UDim2.new(1, -28, 0, 40), UDim2.fromOffset(14, 40), 13)
+local inviteList = listBox(inviter, 86, 300)
+local invitedAt = {} -- userId -> когда позвали (кнопка на время становится «Позвали»)
+
+local function refreshInvite()
+	if not state then
+		return
+	end
+	local rows = {}
+	for _, p in ipairs(state.players or {}) do
+		if p.inMatch then
+			table.insert(rows, { text = p.name .. "\nсейчас в матче" })
+		else
+			local recently = invitedAt[p.userId] and os.clock() - invitedAt[p.userId] < Rules.INVITE_TTL
+			table.insert(rows, {
+				text = p.name .. (friendOf(p.userId) and "\nваш друг" or ""),
+				action = recently and "Позвали" or "Позвать",
+				color = recently and Color3.fromRGB(70, 74, 90) or Color3.fromRGB(150, 110, 40),
+				onClick = function()
+					invitedAt[p.userId] = os.clock()
+					send("invite", p.userId)
+					refreshInvite()
+				end,
+			})
+		end
+	end
+	fillList(inviteList, rows, "Кроме вас на сервере никого нет. Позовите друга в игру через окно «Друзья».")
+end
+
+openInvite = function()
+	inviter.Visible = true
+	refreshInvite()
+end
+
+onFriendKnown = function()
+	if picker.Visible then
+		refreshPicker()
+	end
+	if inviter.Visible then
+		refreshInvite()
+	end
+end
+
+-- Всплывающее окно: приглашение в чужой замок или просьба пустить в свой
+local ask = corner(make("Frame", {
+	Size = UDim2.fromOffset(360, 120),
+	Position = UDim2.new(0.5, -180, 0, 150),
+	BackgroundColor3 = Color3.fromRGB(30, 34, 50),
+	BackgroundTransparency = 0.02,
+	Visible = false,
+}, gui))
+local askText = label(ask, "", UDim2.new(1, -24, 0, 54), UDim2.fromOffset(12, 8), 16)
+askText.TextXAlignment = Enum.TextXAlignment.Center
+local askFrom, askKind = nil, nil
+local askSeq = 0
+local askYes = button(ask, "Пойти", UDim2.fromOffset(150, 38), UDim2.fromOffset(20, 70), Color3.fromRGB(60, 150, 80), function()
+	ask.Visible = false
+	if askKind == "invite" then
+		send("visit", askFrom)
+	else
+		send("letIn", askFrom)
+	end
+end)
+button(ask, "Нет", UDim2.fromOffset(150, 38), UDim2.fromOffset(190, 70), Color3.fromRGB(150, 70, 60), function()
+	ask.Visible = false
+	send("decline", askFrom)
+end)
+
+local function showAsk(p)
+	askFrom, askKind = p.from, p.kind
+	if p.kind == "invite" then
+		askText.Text = tostring(p.name) .. " зовёт вас в свой замок"
+		askYes.Text = "Пойти"
+	else
+		askText.Text = tostring(p.name) .. " хочет зайти в ваш замок"
+		askYes.Text = "Пустить"
+	end
+	ask.Visible = true
+	askSeq += 1
+	local seq = askSeq
+	task.delay(Rules.INVITE_TTL, function()
+		if askSeq == seq then
+			ask.Visible = false
+		end
+	end)
+end
+
+------------------------------------------------------------------
 -- Обновление
 ------------------------------------------------------------------
 local function refresh()
@@ -302,38 +533,43 @@ local function refresh()
 		local mine = state.owner == player.UserId
 		local raceName = Races.List[state.race] and Races.List[state.race].name or ""
 		if mine then
-			barTitle.Text = "Ваша база · " .. raceName
+			barTitle.Text = "Ваш замок · " .. raceName
 		else
-			barTitle.Text = "В гостях у " .. tostring(state.ownerName) .. " · " .. raceName
+			barTitle.Text = "В замке игрока " .. tostring(state.ownerName) .. " · " .. raceName
 		end
 		editButton.Visible = mine -- «Жители и замок» только у хозяина
+		inviteButton.Visible = mine
+		bar.Size = UDim2.fromOffset(300, mine and 172 or 132)
 		lobbyButton.Position = mine and UDim2.fromOffset(166, 50) or UDim2.fromOffset(8, 50)
 	end
-	-- в гости: только базы других игроков
-	for _, c in ipairs(visitList:GetChildren()) do
-		if c:IsA("TextButton") then
-			c:Destroy()
-		end
-	end
-	if state and not inMatch then
-		for _, b in ipairs(state.open or {}) do
-			if b.userId ~= player.UserId and b.userId ~= state.owner then
-				local btn = button(visitList, "В гости: " .. b.name, UDim2.fromOffset(220, 32), UDim2.new(), Color3.fromRGB(80, 80, 120),
-					function()
-						send("visit", b.userId)
-					end)
-				btn.TextSize = 13
-			end
-		end
-	end
-	visitList.Position = enterButton.Visible and UDim2.new(0, 12, 1, -70) or UDim2.new(0, 12, 1, -12)
 	if editor.Visible then
 		refreshEditor()
+	end
+	if not enterButton.Visible then
+		picker.Visible = false
+	elseif picker.Visible then
+		refreshPicker()
+	end
+	if not inside then
+		inviter.Visible = false
+	elseif inviter.Visible then
+		refreshInvite()
 	end
 end
 
 RequestEvent.OnClientEvent:Connect(function(s)
 	if type(s) ~= "table" then
+		return
+	end
+	if s.popup then
+		local p = s.popup
+		if p.kind == "picker" then
+			if enterButton.Visible then
+				openPicker()
+			end
+		elseif p.kind == "invite" or p.kind == "knock" then
+			showAsk(p)
+		end
 		return
 	end
 	state = s

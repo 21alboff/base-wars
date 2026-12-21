@@ -67,7 +67,7 @@ local function buildLobbyArch()
 	prompt.RequiresLineOfSight = false
 	prompt.Parent = veil
 	prompt.Triggered:Connect(function(player)
-		HomeBase.enter(player)
+		HomeBase.openPicker(player) -- сначала выбор: какой замок поставить, или зайти к другому игроку
 	end)
 	model.Parent = workspace
 end
