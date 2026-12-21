@@ -118,12 +118,9 @@ function MapGeo.new(Config)
 		if laneD < Map.RoadWidth then
 			local riverD = math.abs(x - Geo.riverX(Map.LaneOffset[lane]))
 			if riverD < Map.RiverHalf + 16 then
-				local deck = Geo.bridgeY()
-				local t = smooth(Map.RiverHalf + 16, Map.RiverHalf + 9, riverD)
-				h = h + (math.max(h, deck) - h) * t
-				if riverD < Map.RiverHalf + 9 then
-					h = math.max(h, deck)
-				end
+				-- на всём съезде не ниже настила: местами река шире расчёта, и бойцы на стыке моста проседали в воду
+				-- (съезд моста тянется до сухого берега, облачная ветка 5d74ca5)
+				h = math.max(h, Geo.bridgeY())
 			end
 		end
 		return h

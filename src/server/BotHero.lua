@@ -247,7 +247,10 @@ function BotHero.start(m, side, difficulty, d)
 		hooks = {
 			deposit = function(gold)
 				if m.armies then
-					deps.Army.deposit(m.armies[side], gold, "bot")
+					-- учебный бот получает в казну только долю сданного (Config.Bot.levels.tutorial.incomeMult)
+					local D = Config.Bot.levels[difficulty]
+					gold = math.floor(gold * (D and D.incomeMult or 1) + 0.5)
+					deps.Army.forestDeposit(m.armies[side], gold, m.turn or 1, "bot")
 					deps.changed()
 				end
 			end,
@@ -324,8 +327,38 @@ function BotHero.stop(m)
 	end
 end
 
+-- Начало хода: герой бота на своей базе (как и герои игроков)
+function BotHero.sendHome(side)
+	local b = bots[side]
+	if not b then
+		return
+	end
+	Brain.sendHome(b.brain)
+	local p = v3(b.brain.pos)
+	b.from, b.to, b.alpha = p, p, 1
+	if b.model then
+		b.model:PivotTo(CFrame.new(p))
+	end
+end
+
 function BotHero.has(side)
 	return bots[side] ~= nil
+end
+
+-- Опыт герою бота (армия снесла вражескую башню)
+-- Золото в карман героя бота (снесённая башня): донесёт до казны сам
+function BotHero.addPocket(side, amount)
+	local b = bots[side]
+	if b and amount and amount > 0 then
+		b.brain.pocket += amount
+	end
+end
+
+function BotHero.addXp(side, amount)
+	local b = bots[side]
+	if b and amount > 0 then
+		Brain.addXp(b.brain, amount)
+	end
 end
 
 -- Мозг бота стороны side (для проверок)
@@ -340,10 +373,11 @@ function BotHero.tick(m, dt)
 	for side, b in pairs(bots) do
 		local brain = b.brain
 		local st = m.armies and m.armies[side]
-		-- кэмп бота зачистил игрок: мозг узнаёт и выбирает другой
-		local farming = brain.task and brain.task.kind == "farm" and brain.task.camp
+		-- кэмп бота зачистил игрок: мозг узнаёт и выбирает другой. И тот, который бот сейчас бьёт, тоже:
+		-- бот последнего зверя не добивает до конца таймера, так что пустой кэмп значит — добил игрок,
+		-- и награды бот не получает (отчёт dot 30)
 		for i, cs in ipairs(brain.camps) do
-			if cs.alive and i ~= farming then
+			if cs.alive then
 				local camp = realCamp(b, i)
 				if camp and camp.clearedAt then
 					Brain.campGone(brain, i)
@@ -377,7 +411,7 @@ function BotHero.tick(m, dt)
 					swinging = true
 				end
 			elseif task.kind == "cannon" and b.lane then
-				local seat = deps.LaneDefense.seat(side, b.lane)
+				local seat = deps.LaneDefense.seat(side, b.lane, b.gunner)
 				if seat then
 					target = seat.Position
 					b.face = seat.LookVector

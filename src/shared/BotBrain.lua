@@ -30,7 +30,9 @@ function BotBrain.new(Config, HeroLevels)
 	local function campHp(kind, level)
 		local hp = 0
 		for _, e in ipairs(CC.packs[kind]) do
-			hp += CC[e[1]].hp
+			local sp = CC[e[1]]
+			-- каменная кожа: бить в полную силу можно только в окно после удара о землю, бой выходит дольше
+			hp += sp.hp * (sp.stoneSkin and 1.35 or 1)
 		end
 		return hp * (CC.levels[level].hpMult or 1)
 	end
@@ -236,8 +238,25 @@ function BotBrain.new(Config, HeroLevels)
 		return { kind = "cannon", lane = lane }, bot.world.cannons[lane]
 	end
 
+	-- Начало хода (передышка): героя переносит на базу, ворота закрыты до конца передышки (правило ilias)
+	function M.sendHome(bot)
+		if bot.task and bot.task.kind == "cannon" and bot.hooks.stand then
+			bot.hooks.stand()
+		end
+		bot.task = nil
+		bot.path = nil
+		bot.pos = { x = bot.world.altar.x, z = bot.world.altar.z }
+	end
+
 	function M.think(bot, view)
 		local D = bot.D
+		if view.phase == "pause" then
+			-- в передышку с базы не выйти: сдать золото и ждать у алтаря
+			if bot.pocket > 0 then
+				return setTask(bot, { kind = "deposit" }, bot.world.treasury)
+			end
+			return setTask(bot, { kind = "idle", left = 2 }, bot.world.altar)
+		end
 		local task, dest = defendTask(bot, view)
 		if task then
 			return setTask(bot, task, dest)
@@ -298,6 +317,8 @@ function BotBrain.new(Config, HeroLevels)
 			end
 		end
 	end
+
+	M.addXp = addXp
 
 	-- У гоблина: Рог, если можно и он нужен, потом следующий предмет из плана
 	local function shop(bot, view)

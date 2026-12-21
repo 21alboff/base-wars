@@ -33,7 +33,9 @@ local KEYS = {
 	[Enum.KeyCode.ButtonL1] = "Q",
 	[Enum.KeyCode.ButtonR1] = "W",
 }
-local SLOT_TITLE = { Q = "Первая", W = "Вторая", E = "Пассивная" }
+-- Подпись под кнопкой: какая это способность. Клавиша уже видна в углу кнопки.
+local SLOT_TITLE = { Q = "способность 1", W = "способность 2", E = "пассивная" }
+local PICK_TITLE = { Q = "Первая способность", W = "Вторая способность", E = "Пассивная способность" }
 
 local function make(className, props, parent)
 	local inst = Instance.new(className)
@@ -97,6 +99,105 @@ local levelText = make("TextLabel", {
 	TextStrokeTransparency = 0.5,
 	Text = "",
 }, levelFrame)
+
+-- Здоровье героя: красная полоса с числами над маной (решение ilias). На своей базе — пометка «лечение».
+local healthFrame = make("Frame", {
+	Name = "Health",
+	Size = UDim2.fromOffset(BAR_W, 20),
+	Position = at(-170),
+	BackgroundColor3 = Color3.fromRGB(40, 18, 20),
+	BackgroundTransparency = 0.2,
+}, gui)
+make("UICorner", { CornerRadius = UDim.new(0, 6) }, healthFrame)
+local healthFill = make("Frame", {
+	Size = UDim2.fromScale(1, 1),
+	BackgroundColor3 = Color3.fromRGB(220, 60, 60),
+	BorderSizePixel = 0,
+}, healthFrame)
+make("UICorner", { CornerRadius = UDim.new(0, 6) }, healthFill)
+local healthText = make("TextLabel", {
+	BackgroundTransparency = 1,
+	Size = UDim2.fromScale(1, 1),
+	Font = Enum.Font.GothamBold,
+	TextSize = 13,
+	TextColor3 = Color3.new(1, 1, 1),
+	TextStrokeTransparency = 0.4,
+	Text = "",
+}, healthFrame)
+
+local healthConn = {}
+local function refreshHealth()
+	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if not hum then
+		healthFrame.Visible = false
+		return
+	end
+	healthFrame.Visible = true
+	local hp, max = math.max(0, hum.Health), math.max(1, hum.MaxHealth)
+	local k = math.clamp(hp / max, 0, 1)
+	healthFill.Size = UDim2.fromScale(k, 1)
+	healthFill.BackgroundColor3 = k > 0.5 and Color3.fromRGB(80, 200, 90) or k > 0.25 and Color3.fromRGB(230, 180, 60)
+		or Color3.fromRGB(220, 60, 60)
+	healthText.Text = string.format("Здоровье %d / %d%s", math.ceil(hp), math.floor(max),
+		player:GetAttribute("AtBase") and hp < max and " · лечение на базе" or "")
+end
+local function watchCharacter(character)
+	for _, c in ipairs(healthConn) do
+		c:Disconnect()
+	end
+	healthConn = {}
+	local hum = character:WaitForChild("Humanoid", 10)
+	if hum then
+		table.insert(healthConn, hum.HealthChanged:Connect(refreshHealth))
+		table.insert(healthConn, hum:GetPropertyChangedSignal("MaxHealth"):Connect(refreshHealth))
+	end
+	refreshHealth()
+end
+player.CharacterAdded:Connect(watchCharacter)
+if player.Character then
+	task.spawn(watchCharacter, player.Character)
+end
+player:GetAttributeChangedSignal("AtBase"):Connect(refreshHealth)
+refreshHealth()
+
+-- Мана: тонкая синяя полоса над полосой уровня. Способности тратят ману, она копится сама.
+local MANA = Config.Hero.mana
+local manaFrame = make("Frame", {
+	Size = UDim2.fromOffset(BAR_W, 14),
+	Position = at(-146),
+	BackgroundColor3 = Color3.fromRGB(20, 22, 40),
+	BackgroundTransparency = 0.25,
+}, gui)
+make("UICorner", { CornerRadius = UDim.new(0, 5) }, manaFrame)
+local manaFill = make("Frame", {
+	Size = UDim2.fromScale(1, 1),
+	BackgroundColor3 = Color3.fromRGB(70, 130, 255),
+	BorderSizePixel = 0,
+}, manaFrame)
+make("UICorner", { CornerRadius = UDim.new(0, 5) }, manaFill)
+local manaText = make("TextLabel", {
+	BackgroundTransparency = 1,
+	Size = UDim2.fromScale(1, 1),
+	Font = Enum.Font.GothamBold,
+	TextSize = 11,
+	TextColor3 = Color3.new(1, 1, 1),
+	TextStrokeTransparency = 0.5,
+	Text = "",
+}, manaFrame)
+
+local function manaNow()
+	local max = player:GetAttribute("MaxMana") or MANA.base
+	return player:GetAttribute("Mana") or max, max
+end
+
+local function refreshMana()
+	local mana, max = manaNow()
+	manaFill.Size = UDim2.fromScale(math.clamp(mana / math.max(max, 1), 0, 1), 1)
+	manaText.Text = string.format("Мана %d / %d", math.floor(mana), max)
+end
+player:GetAttributeChangedSignal("Mana"):Connect(refreshMana)
+player:GetAttributeChangedSignal("MaxMana"):Connect(refreshMana)
+refreshMana()
 
 local function refreshLevel()
 	local xp = player:GetAttribute("XP") or 0
@@ -210,7 +311,7 @@ local function refreshSlots()
 		local ui = slotUi[slot]
 		local sk, r, v = slotInfo(slot)
 		if r <= 0 then
-			ui.name.Text = "откроется на " .. HC.unlock[slot] .. " ур."
+			ui.name.Text = "закрыта: откроется на " .. HC.unlock[slot] .. " уровне героя"
 			ui.name.TextColor3 = Color3.fromRGB(140, 140, 150)
 			ui.rank.Text = ""
 			ui.stroke.Color = Color3.fromRGB(70, 70, 85)
@@ -226,7 +327,8 @@ local function refreshSlots()
 			ui.rank.Text = stock and ("×" .. stock) or ""
 			ui.stroke.Color = color
 		end
-		ui.sub.Text = SLOT_TITLE[slot]
+		local cost = sk and slot ~= "E" and (sk.mana or MANA.cost[slot]) or nil
+		ui.sub.Text = cost and string.format("%s · %d маны", SLOT_TITLE[slot], cost) or SLOT_TITLE[slot]
 	end
 end
 
@@ -241,7 +343,16 @@ RunService.RenderStepped:Connect(function()
 		if stock and stock > 0 then
 			left = 0 -- заряд есть: способность готова, следующий копится
 		end
-		if left > 0 then
+		local skNow = slot ~= "E" and slotInfo(slot)
+		local cost = skNow and (skNow.mana or MANA.cost[slot]) or 0
+		local short = cost > 0 and manaNow() < cost
+		if left <= 0 and short then
+			-- перезарядка прошла, но маны не хватает: синяя тень и надпись
+			ui.shade.Size = UDim2.fromScale(1, 1)
+			ui.shade.BackgroundColor3 = Color3.fromRGB(20, 40, 120)
+			ui.cd.Text = "мана"
+		elseif left > 0 then
+			ui.shade.BackgroundColor3 = Color3.new(0, 0, 0)
 			local sk, r = slotInfo(slot)
 			local total = sk and sk.cooldown and Levels.byRank(sk.cooldown, r) or left
 			ui.shade.Size = UDim2.fromScale(1, math.clamp(left / math.max(total, 0.01), 0, 1))
@@ -366,7 +477,7 @@ local function refreshPick()
 	local cls = HC[className()]
 	if pickSlot then
 		local keyText = HC.keys[pickSlot] and (" (клавиша " .. HC.keys[pickSlot] .. ")") or ""
-		pickTitle.Text = SLOT_TITLE[pickSlot] .. " способность" .. keyText .. ": выберите одну до конца матча"
+		pickTitle.Text = PICK_TITLE[pickSlot] .. keyText .. ": выберите одну до конца матча"
 		for i, v in ipairs(VARIANTS) do
 			local sk = cls[pickSlot][v]
 			pickIds[i] = sk and v or nil
@@ -424,13 +535,16 @@ local classButton = make("TextButton", {
 make("UICorner", { CornerRadius = UDim.new(0, 6) }, classButton)
 
 local CARD_W = 230
+-- Окно класса — в своём слое поверх окон лобби (выбор расы, кнопки боя): иначе карточки классов
+-- оказывались под ними и мышью было не выбрать.
+local classGui = make("ScreenGui", { Name = "ClassPicker", ResetOnSpawn = false, DisplayOrder = 20 }, player:WaitForChild("PlayerGui"))
 local classFrame = make("Frame", {
 	Size = UDim2.fromOffset(#HC.order * (CARD_W + 10) + 10, 330),
 	Position = UDim2.new(0.5, -(#HC.order * (CARD_W + 10) + 10) / 2, 0.5, -190),
 	BackgroundColor3 = Color3.fromRGB(26, 24, 34),
 	BackgroundTransparency = 0.05,
 	Visible = false,
-}, gui)
+}, classGui)
 make("UICorner", { CornerRadius = UDim.new(0, 8) }, classFrame)
 make("UIStroke", { Thickness = 2, Color = Color3.fromRGB(190, 160, 255) }, classFrame)
 make("TextLabel", {
@@ -478,7 +592,12 @@ for i, id in ipairs(HC.order) do
 		TextColor3 = rgb(c.color),
 		Text = c.name,
 	}, card)
-	local lines = { c.stat .. ": " .. c.bonus, "" }
+	local w = c.weapon
+	local lines = {
+		c.stat .. ": " .. c.bonus,
+		w and w.ranged and ("Оружие: " .. string.lower(w.name) .. ", бьёт издалека (до " .. w.reach .. " стадов)") or "Оружие: меч, бьёт вблизи",
+		"",
+	}
 	for _, slot in ipairs(SLOTS) do
 		local s = c[slot]
 		local names = {}
@@ -487,7 +606,7 @@ for i, id in ipairs(HC.order) do
 				table.insert(names, s[v].name)
 			end
 		end
-		table.insert(lines, SLOT_TITLE[slot] .. ": " .. table.concat(names, " / "))
+		table.insert(lines, (HC.keys[slot] and ("Клавиша " .. HC.keys[slot]) or "Пассивная") .. ": " .. table.concat(names, " / "))
 	end
 	make("TextLabel", {
 		BackgroundTransparency = 1,

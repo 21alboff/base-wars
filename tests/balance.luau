@@ -1,0 +1,181 @@
+-- Баланс «Главнокомандующего»: сотни матчей бот против бота и отчёт по цифрам.
+-- luau --codegen -O2 tests/balance.luau -a 60   (60 — матчей на каждый замер, по умолчанию 40)
+-- Что смотрим (цели из плана, этап A8):
+--   1. стороны равны: синие и красные выигрывают поровну
+--   2. сложности бота различаются: сильный выигрывает у слабого заметно чаще
+--   3. хороший фарм даёт 1–2 уровня армии преимущества, но исход не решён уже к 3 ходу
+--   4. пушка, укрепление и Рог весят не больше 10–15% исхода, остальное решает армия
+local BotMatch = require("./lib/botmatch")
+local Config = BotMatch.Config
+
+local args = { ... }
+local N = tonumber(args[1]) or 40
+local t0 = os.clock()
+
+local failed = 0
+local function check(ok, text)
+	print((ok and "  да  " or "  НЕТ ") .. text)
+	if not ok then
+		failed += 1
+	end
+end
+
+local function pct(a, b)
+	return b > 0 and math.floor(a / b * 100 + 0.5) or 0
+end
+
+-- n матчей; flip — половину играть с переменой сторон, чтобы сторона карты не влияла на счёт
+-- Возвращает сводку с точки зрения «первого» (A) участника
+local function batch(n, diffA, diffB, opts, flip)
+	opts = opts or {}
+	local s = { n = n, winA = 0, winB = 0, draw = 0, destroyed = 0, endTurn = 0, byT3 = 0, leaderT3 = 0, leaderT3n = 0,
+		gap = { 0, 0, 0, 0, 0 }, gapN = { 0, 0, 0, 0, 0 }, forestA = 0, forestB = 0, armyA = 0, armyB = 0,
+		blue = 0, red = 0, shots = 0, fort = 0, horns = 0, heroA = 0, heroB = 0, lostLoser = 0, lostWinner = 0, hornWindow = 0 }
+	for i = 1, n do
+		local swap = flip and i % 2 == 0
+		local o = table.clone(opts)
+		if o.off and o.off.who then
+			o.off = table.clone(o.off)
+			o.off.side = (o.off.who == "A") == not swap and 1 or 2
+		end
+		o.diffs = swap and { diffB, diffA } or { diffA, diffB }
+		if opts.startGoldA then
+			o.startGold = {}
+			o.startGold[swap and 2 or 1] = opts.startGoldA
+		end
+		o.seed = 1000 + i * 7919
+		o.redFirst = opts.mirror and i % 2 == 0 or nil -- кто выходит первым в нечётные волны, тоже чередуем
+		local r = BotMatch.play(o)
+		local a = swap and 2 or 1
+		local b = 3 - a
+		if r.winner == a then
+			s.winA += 1
+		elseif r.winner == b then
+			s.winB += 1
+		else
+			s.draw += 1
+		end
+		if r.winner == 1 then
+			s.blue += 1
+		elseif r.winner == 2 then
+			s.red += 1
+		end
+		if r.destroyed then
+			s.destroyed += 1
+		end
+		s.endTurn += r.endTurn
+		-- сколько прочности построек потеряли проигравший и победитель (доля от полной)
+		local w = r.winner ~= 0 and r.winner or 1
+		s.lostLoser += 1 - r.final.hp[3 - w] / r.final.maxHp[3 - w]
+		s.lostWinner += 1 - r.final.hp[w] / r.final.maxHp[w]
+		-- было ли окно для Рога: кто-то трубил или мог трубить
+		if r.horns[1] + r.horns[2] > 0 or (r.m.behindStreak and math.max(r.m.behindStreak[1], r.m.behindStreak[2]) >= (Config.LaneDefense.horn.behindTurns or 99)) then
+			s.hornWindow += 1
+		end
+		if r.endTurn <= 3 and r.destroyed then
+			s.byT3 += 1
+		end
+		-- кто впереди по прочности построек после 3 хода — и выиграл ли он в итоге
+		local t3 = r.turns[3]
+		if t3 and r.winner ~= 0 and not (r.endTurn <= 3) then
+			local leader = t3.hp[1] > t3.hp[2] and 1 or (t3.hp[2] > t3.hp[1] and 2 or nil)
+			if leader then
+				s.leaderT3n += 1
+				if leader == r.winner then
+					s.leaderT3 += 1
+				end
+			end
+		end
+		for t = 1, 5 do
+			local tt = r.turns[t]
+			if tt then
+				s.gap[t] += tt.army[a] - tt.army[b]
+				s.gapN[t] += 1
+			end
+		end
+		s.forestA += r.income[a].forest
+		s.forestB += r.income[b].forest
+		s.armyA += r.final.army[a]
+		s.armyB += r.final.army[b]
+		s.heroA += r.final.heroLevel[a]
+		s.heroB += r.final.heroLevel[b]
+		s.shots += r.cannonShots[1] + r.cannonShots[2]
+		s.fort += r.fortified[1] + r.fortified[2]
+		s.horns += r.horns[1] + r.horns[2]
+	end
+	return s
+end
+
+local function line(title, s)
+	local gaps = {}
+	for t = 1, 5 do
+		if s.gapN[t] > 0 then
+			table.insert(gaps, string.format("%+.1f", s.gap[t] / s.gapN[t]))
+		end
+	end
+	print(string.format("%s: побед %d%% / %d%%, ничьих %d%%; синие %d, красные %d; конец в среднем на %.1f ходу, снос Цитадели %d%%",
+		title, pct(s.winA, s.n), pct(s.winB, s.n), pct(s.draw, s.n), s.blue, s.red, s.endTurn / s.n, pct(s.destroyed, s.n)))
+	print(string.format("    разница уровней армии по ходам (A−B): %s; армия в конце %.1f / %.1f; герой %.1f / %.1f; золото с леса %d / %d",
+		table.concat(gaps, " "), s.armyA / s.n, s.armyB / s.n, s.heroA / s.n, s.heroB / s.n, s.forestA // s.n, s.forestB // s.n))
+	print(string.format("    потеря прочности построек: проигравший %d%%, победитель %d%%; окно для Рога было в %d%% матчей",
+		pct(s.lostLoser, s.n), pct(s.lostWinner, s.n), pct(s.hornWindow, s.n)))
+	print(string.format("    после 3 хода лидер по постройкам выиграл в %d%% (%d матчей), решено сносом до 4 хода: %d%%; выстрелов пушки %d, укреплений %d, Рогов %d за матч",
+		pct(s.leaderT3, s.leaderT3n), s.leaderT3n, pct(s.byT3, s.n), s.shots // s.n, s.fort // s.n, s.horns // s.n))
+end
+
+print(string.format("Баланс: по %d матчей на замер", N))
+
+-- 1. Стороны
+print("\n1. Честность сторон (Средний против Среднего, без перемены сторон; кто выходит первым, чередуется)")
+local fair = batch(N, "normal", "normal", { mirror = true }, false)
+line("  синие против красных", fair)
+check(math.abs(fair.blue - fair.red) <= math.max(2, N * 0.2), string.format("стороны равны: синие %d, красные %d", fair.blue, fair.red))
+
+-- 2. Сложности
+print("\n2. Сложности бота (стороны меняются каждый матч)")
+local hn = batch(N, "hard", "normal", nil, true)
+line("  Сложный против Среднего", hn)
+local ne = batch(N, "normal", "easy", nil, true)
+line("  Средний против Лёгкого", ne)
+local he = batch(N, "hard", "easy", nil, true)
+line("  Сложный против Лёгкого", he)
+check(pct(hn.winA, N) >= 60, "Сложный выигрывает у Среднего чаще 60%")
+check(pct(ne.winA, N) >= 60, "Средний выигрывает у Лёгкого чаще 60%")
+check(pct(he.winA, N) >= 75, "Сложный выигрывает у Лёгкого чаще 75%")
+
+-- 3. Фарм
+print("\n3. Фарм: хороший фармер против среднего и против пустого леса")
+-- Ход теперь короче (волна раз в 40 с, передышка 15 с), и разрыв в фарме виден к 5 ходу, а не к 3
+local gapT5 = hn.gapN[5] > 0 and hn.gap[5] / hn.gapN[5] or 0
+-- Средний ослаблен (incomeMult 0,8), чтобы его проходил игрок, который фармит каждый ход: разрыв со Сложным до 3 уровней
+check(gapT5 >= 0.5 and gapT5 <= 3, string.format("хороший фарм даёт 1–3 уровня армии к 5 ходу (%.1f)", gapT5))
+local noForest = batch(N, "normal", "normal", { off = { forest = true, who = "B" } }, true)
+line("  Средний против Среднего без леса", noForest)
+check(pct(noForest.byT3, N) <= 10, "даже без леса матч не кончается сносом Цитадели к 3 ходу")
+check(pct(hn.byT3, N) <= 10, "Сложный не сносит Среднего к 3 ходу")
+-- Это не проверка, а замер: как помогать отстающему, решает автор игры (см. PR 52). Сейчас лидер после 3 хода
+-- в матчах ботов выигрывает почти всегда.
+print(string.format("  ЗАМЕР лидер по постройкам после 3 хода выигрывает в %d%% матчей (цель плана — меньше 90%%, ждёт решения, как помогать отстающему)",
+	pct(hn.leaderT3, hn.leaderT3n)))
+
+-- 3б. Снежный ком: два равных Средних, у одного маленькая фора на старте (половина цены 2 уровня армии).
+-- Замер, не проверка: сколько матчей решает такая мелочь. Цель плана — меньше 90%.
+local fora = batch(N, "normal", "normal", { startGoldA = 15 }, true)
+line("  Средний с форой 15 золота против Среднего", fora)
+print(string.format("  ЗАМЕР фора в 15 золота выигрывает %d%% матчей (цель плана — меньше 90%%)", pct(fora.winA, N)))
+
+-- 4. Защита линий
+print("\n4. Вес пушки, укрепления и Рога (Сложный против Сложного, у одного защита выключена)")
+local hh = batch(N, "hard", "hard", nil, true)
+line("  Сложный против Сложного", hh)
+local noDef = batch(N, "hard", "hard", { off = { cannon = true, fortify = true, horn = true, who = "B" } }, true)
+line("  Сложный против Сложного без защиты линий", noDef)
+local shift = pct(noDef.winA, N) - pct(hh.winA, N)
+check(shift <= 25, string.format("защита линий сдвигает исход не больше чем на 25 пунктов (%+d)", shift))
+
+print(string.format("\nвремя: %.0f с", os.clock() - t0))
+if failed == 0 then
+	print("balance: все цели выполнены")
+else
+	print("balance: не выполнено целей: " .. failed)
+end

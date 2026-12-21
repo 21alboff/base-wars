@@ -23,6 +23,7 @@ local Config = require(Shared:WaitForChild("Config"))
 local Levels = require(Shared:WaitForChild("HeroLevels")).new(Config)
 local Upgrades = require(Shared:WaitForChild("HeroUpgrades")).new(Config)
 local Creeps = require(script.Parent.Creeps)
+local Sight = require(script.Parent.Sight)
 
 local HC = Config.HeroClasses
 local Skills = {}
@@ -182,6 +183,11 @@ local function classColor(player)
 	return Color3.fromRGB(c[1], c[2], c[3])
 end
 
+-- Заряд посоха мага: короткий луч цвета класса от героя к цели
+function Skills.staffBolt(player, from, to)
+	boltFx(from + Vector3.new(0, 1.5, 0), to, classColor(player), 0.18)
+end
+
 ------------------------------------------------------------------
 -- Урон навыками
 ------------------------------------------------------------------
@@ -202,7 +208,8 @@ function Skills.modifyOutgoing(player, model, amount, fromPos)
 			if look.Magnitude > 0 and toHero.Magnitude > 0 and look.Unit:Dot(toHero.Unit) < -0.3 then
 				amount *= e.mult
 			end
-		elseif math.random() < e.chance then
+		elseif e.chance and math.random() < e.chance then
+			-- крит только у «Удачи»; у «Лёгких ног» шанса нет (раньше каждый удар падал с ошибкой)
 			amount *= e.mult
 		end
 	end
@@ -229,6 +236,18 @@ end
 
 local hitCreep -- ниже
 
+-- Сила способности растёт только с её рангом (решение ilias: уровень героя качает здоровье и
+-- обычную атаку, а способности — только их прокачка). База — удар меча на том уровне, где
+-- способность получила текущий ранг: между рангами урон способности не растёт.
+local function skillBase(player, slot)
+	local ranks = HC.ranks[slot]
+	if not ranks then
+		return deps.swordHit(player)
+	end
+	local rank = math.max(1, Levels.rank(slot, levelOf(player)))
+	return Levels.swordDamage(ranks[math.min(rank, #ranks)] or 1)
+end
+
 -- После удара мечом: яд, лечение от метки, Чародейский клинок
 function Skills.afterSwordHit(player, model, dealt)
 	local s = stOf(player)
@@ -249,7 +268,7 @@ function Skills.afterSwordHit(player, model, dealt)
 		if w and w.poisonHits then
 			table.insert(s.poisons, {
 				model = model,
-				dps = Levels.byRank(w.poisonHits, rank) * deps.swordHit(player) * (player:GetAttribute("SkillPower") or 1) * (1 + (ups(player).power.W or 0)),
+				dps = Levels.byRank(w.poisonHits, rank) * skillBase(player, "W") * (player:GetAttribute("SkillPower") or 1) * (1 + (ups(player).power.W or 0)),
 				untilT = now() + w.poisonTime,
 			})
 		end
@@ -265,7 +284,9 @@ function hitCreep(player, model, hits, fromPos, knock, mult, slot)
 	local cls = classOf(player)
 	local s = stOf(player)
 	slot = slot or s.slotNow
-	local amount = hits * deps.swordHit(player) * (mult or 1) * (player:GetAttribute("SkillPower") or 1)
+	-- предметы и пассивки (slot = nil) бьют от меча, способности — от своего ранга
+	local base = slot and skillBase(player, slot) or deps.swordHit(player)
+	local amount = hits * base * (mult or 1) * (player:GetAttribute("SkillPower") or 1)
 	if HC[cls].skillMult then
 		amount *= HC[cls].skillMult
 	end
@@ -281,11 +302,15 @@ function hitCreep(player, model, hits, fromPos, knock, mult, slot)
 			amount *= s.resonance or 1
 		end
 	end
-	amount = Skills.modifyOutgoing(player, model, amount, fromPos)
 	local c = getT(model)
 	if not c then
 		return 0
 	end
+	-- способность не бьёт сквозь стены и закрытые ворота (взрыв, луч, рывок — от точки, откуда идёт удар)
+	if fromPos and not Sight.clear(fromPos, c.root.Position, { model, player.Character }, player:GetAttribute("MatchSide")) then
+		return 0
+	end
+	amount = Skills.modifyOutgoing(player, model, amount, fromPos)
 	local dir = flat(c.root.Position - fromPos)
 	dir = dir.Magnitude > 0.01 and dir.Unit or Vector3.xAxis
 	local dealt = dmgT(model, amount, player, dir, knock or "weak", false, { skill = true, noKnock = knock == nil })
@@ -419,16 +444,32 @@ local Cast = {}
 Cast.mage = {
 	Q = function(player, sk, rank, v, root, aim)
 		if v == "A" then
-			local look = flat(root.CFrame.LookVector).Unit
+			-- Скачок к точке прицела (мышь; на телефоне — вперёд), не дальше distance.
+			-- На месте приземления вспышка бьёт и отталкивает всех рядом: им можно ворваться в стаю
+			-- и сбить замахи, а можно уйти от удара голема или разбега кабана.
 			local from = root.Position
-			local to = from + look * sk.distance
+			local look = flat(root.CFrame.LookVector).Unit
+			local len = sk.distance
+			if typeof(aim) == "Vector3" then
+				local d = flat(aim - from)
+				if d.Magnitude > 2 then
+					look = d.Unit
+					len = math.min(sk.distance, d.Magnitude)
+				end
+			end
+			-- скачок останавливается перед стеной, а не переносит сквозь неё
+			local to = Sight.reach(from, from + look * len, { player.Character }, player:GetAttribute("MatchSide"))
 			local y = deps.groundY(to.X, to.Z) + 3
 			ringFx(from, 3, classColor(player), 0.4)
 			player.Character:PivotTo(CFrame.lookAt(Vector3.new(to.X, y, to.Z), Vector3.new(to.X, y, to.Z) + look))
-			ringFx(to, 3, classColor(player), 0.4)
+			local landing = Vector3.new(to.X, y, to.Z)
+			ringFx(landing, sk.burstRadius, classColor(player), 0.45)
+			for _, model in ipairs(near(player, landing, sk.burstRadius)) do
+				hitCreep(player, model, Levels.byRank(sk.burst, rank), landing, "medium")
+			end
 		else
 			local s = stOf(player)
-			s.shield = Levels.byRank(sk.shieldHits, rank) * deps.swordHit(player) * (HC.mage.skillMult or 1)
+			s.shield = Levels.byRank(sk.shieldHits, rank) * skillBase(player, "Q") * (HC.mage.skillMult or 1)
 			s.shieldUntil = now() + sk.duration
 			local bubble = fxPart(Vector3.new(7, 7, 7), root.CFrame, Color3.fromRGB(140, 170, 255), sk.duration, Enum.PartType.Ball, 1)
 			local weld = Instance.new("WeldConstraint")
@@ -448,8 +489,10 @@ Cast.mage = {
 			local s = stOf(player)
 			local orbs = u.orbs or sk.orbs
 			s.eclipse = { untilT = now() + sk.duration, orbs = {}, hits = Levels.byRank(sk.hits, rank), radius = u.radius or sk.radius, sk = sk }
+			-- шары выходят равномерно по кругу перезарядки: 4 шара — на треть больше выстрелов, чем 3
+			local spacing = math.min(sk.every, sk.recharge / orbs)
 			for i = 1, orbs do
-				s.eclipse.orbs[i] = now() + (i - 1) * sk.every
+				s.eclipse.orbs[i] = now() + (i - 1) * spacing
 			end
 			ringFx(root.Position, s.eclipse.radius, Color3.fromRGB(120, 140, 255), 1)
 			return true
@@ -460,7 +503,8 @@ Cast.mage = {
 			if d.Magnitude > sk.range then
 				d = d.Unit * sk.range
 			end
-			local center = root.Position + d
+			-- взрыв не ставится за стену: центр не дальше первой преграды на пути от героя
+			local center = Sight.reach(root.Position, root.Position + d, { player.Character }, player:GetAttribute("MatchSide"), 1)
 			ringFx(center, sk.radius, Color3.fromRGB(150, 120, 255), 0.7)
 			for _, model in ipairs(near(player, center, sk.radius)) do
 				if hitCreep(player, model, hits, center, nil, mult) > 0 then
@@ -482,10 +526,15 @@ Cast.mage = {
 Cast.rogue = {
 	Q = function(player, sk, rank, v, root, aim)
 		if v == "A" then
+			-- рывок по прицелу, как Скачок мага (на телефоне — вперёд); длина всегда полная: бьёт всех на линии
 			local look = flat(root.CFrame.LookVector).Unit
 			local from = root.Position
-			local victims = inLine(player, from, look, sk.distance, sk.width)
-			local to = from + look * sk.distance
+			if typeof(aim) == "Vector3" and flat(aim - from).Magnitude > 2 then
+				look = flat(aim - from).Unit
+			end
+			-- рывок упирается в первую стену и бьёт только тех, кто до неё
+			local to = Sight.reach(from, from + look * sk.distance, { player.Character }, player:GetAttribute("MatchSide"))
+			local victims = inLine(player, from, look, math.max(1, flat(to - from).Magnitude), sk.width)
 			local y = deps.groundY(to.X, to.Z) + 3
 			boltFx(from, Vector3.new(to.X, y, to.Z), Color3.fromRGB(140, 240, 140), 0.25)
 			player.Character:PivotTo(CFrame.lookAt(Vector3.new(to.X, y, to.Z), Vector3.new(to.X, y, to.Z) + look))
@@ -570,7 +619,11 @@ Cast.necro = {
 			-- Хватка мёртвых
 			ringFx(root.Position, sk.radius, Color3.fromRGB(120, 200, 120), 0.8)
 			for _, model in ipairs(near(player, root.Position, sk.radius)) do
-				Creeps.stun(model, Levels.byRank(sk.root, rank))
+				local c = getT(model)
+				-- хватка не тянется сквозь стену
+				if c and Sight.clear(root.Position, c.root.Position, { model, player.Character }, player:GetAttribute("MatchSide")) then
+					Creeps.stun(model, Levels.byRank(sk.root, rank))
+				end
 			end
 		end
 		return true
@@ -690,6 +743,43 @@ local function refill(player, slot)
 	return stock
 end
 
+------------------------------------------------------------------
+-- Мана: запас растёт с уровнем героя, у мага больше; копится сама. Атрибуты Mana и MaxMana видит интерфейс.
+------------------------------------------------------------------
+local MANA = Config.Hero.mana
+
+function Skills.maxMana(player)
+	local mult = MANA.classMult[classOf(player)] or 1
+	return math.floor((MANA.base + MANA.perLevel * (levelOf(player) - 1)) * mult + 0.5)
+end
+
+function Skills.mana(player)
+	return player:GetAttribute("Mana") or Skills.maxMana(player)
+end
+
+local function manaCost(sk, slot)
+	return sk.mana or MANA.cost[slot] or 0
+end
+
+local function manaTick(step)
+	for _, player in ipairs(Players:GetPlayers()) do
+		local max = Skills.maxMana(player)
+		if player:GetAttribute("MaxMana") ~= max then
+			player:SetAttribute("MaxMana", max)
+		end
+		local mana = Skills.mana(player)
+		if mana < max then
+			local mult = MANA.classMult[classOf(player)] or 1
+			local s = state[player]
+			local calm = not s or now() - (s.lastCast or -math.huge) >= MANA.calmAfter
+			local rate = calm and MANA.calmRegen or MANA.regen
+			player:SetAttribute("Mana", math.min(max, mana + rate * mult * step))
+		elseif mana > max then
+			player:SetAttribute("Mana", max)
+		end
+	end
+end
+
 function Skills.use(player, slot, aim)
 	if slot ~= "Q" and slot ~= "W" then
 		return
@@ -715,6 +805,13 @@ function Skills.use(player, slot, aim)
 	if not sk or not Cast[cls][slot] then
 		return
 	end
+	local cost = manaCost(sk, slot)
+	if Skills.mana(player) < cost then
+		if deps.notify then
+			deps.notify(player, root.Position + Vector3.new(0, 3, 0), string.format("мало маны: нужно %d", cost))
+		end
+		return
+	end
 	if typeof(aim) ~= "Vector3" or (aim - root.Position).Magnitude > 200 then
 		aim = root.Position + root.CFrame.LookVector * 20
 	end
@@ -725,6 +822,8 @@ function Skills.use(player, slot, aim)
 	s.slotNow = nil
 	s.resonance = nil
 	if ok then
+		player:SetAttribute("Mana", math.max(0, Skills.mana(player) - cost))
+		s.lastCast = now()
 		for _, it in ipairs(itemsOf(player)) do
 			if it.castHaste then
 				player:SetAttribute("HasteMult", 1 + it.castHaste.mult)
@@ -743,9 +842,18 @@ function Skills.use(player, slot, aim)
 			player:SetAttribute("Stock_" .. slot, s.stock[slot])
 		end
 		player:SetAttribute("CD_" .. slot, workspace:GetServerTimeNow() + math.max(0, s.cd[slot] - now()))
+		if s.resetQ and slot == "Q" then
+			s.cd.Q = 0
+			s.stock.Q = maxC
+			player:SetAttribute("CD_Q", 0)
+			if maxC > 1 then
+				player:SetAttribute("Stock_Q", s.stock.Q)
+			end
+		end
 	else
 		s.casts -= 1
 	end
+	s.resetQ = nil
 end
 
 -- Щит мага поглощает урон. Возвращает, сколько урона осталось.
@@ -804,7 +912,9 @@ function Skills.onCreepKilled(killer, model, position)
 		for _, it in ipairs(itemsOf(killer)) do
 			maskReset = maskReset or it.killResetQ == true -- Маска охотника
 		end
-		if maskReset or (now() < (s.dashKillWindow or 0) and classOf(killer) == "rogue") then
+		if (maskReset or (now() < (s.dashKillWindow or 0) and classOf(killer) == "rogue")) and s.slotNow == "Q" then
+			s.resetQ = true -- убил самим рывком: сброс после того, как рывок спишет свой заряд
+		elseif maskReset or (now() < (s.dashKillWindow or 0) and classOf(killer) == "rogue") then
 			s.cd.Q = 0
 			s.stock.Q = maxCharges(killer, "Q")
 			killer:SetAttribute("CD_Q", 0)
@@ -836,16 +946,20 @@ function Skills.onCreepKilled(killer, model, position)
 	end
 end
 
--- Начало матча: всё с чистого листа
-function Skills.reset(player)
+-- Начало матча: всё с чистого листа. keepFirst — первая способность (Q), выбранная в лобби, остаётся:
+-- игрок уже выбрал её и потренировался, второй раз окно выбора в матче не всплывает.
+function Skills.reset(player, keepFirst)
 	state[player] = nil
 	for _, slot in ipairs({ "Q", "W", "E" }) do
-		player:SetAttribute("Skill_" .. slot, nil)
+		if not (keepFirst and slot == "Q") then
+			player:SetAttribute("Skill_" .. slot, nil)
+		end
 		player:SetAttribute("CD_" .. slot, nil)
 		player:SetAttribute("Stock_" .. slot, nil)
 	end
 	player:SetAttribute("Upgrades", nil)
 	player:SetAttribute("Cards", nil)
+	player:SetAttribute("Mana", nil) -- полный запас
 	player:SetAttribute("HasteUntil", nil)
 	player:SetAttribute("HasteMult", nil)
 	for model, sm in pairs(summons) do
@@ -872,6 +986,7 @@ RunService.Heartbeat:Connect(function(dt)
 	local step = acc
 	acc = 0
 	local t = now()
+	manaTick(step)
 	for player, s in pairs(state) do
 		if player.Parent then
 			-- заряды «Второго заряда» копятся и без нажатий: интерфейс видит их сразу
@@ -918,8 +1033,10 @@ RunService.Heartbeat:Connect(function(dt)
 						if t >= ready then
 							local best, bestD = nil, math.huge
 							for _, m in ipairs(near(player, root.Position, ec.radius)) do
-								local d = (getT(m).root.Position - root.Position).Magnitude
-								if d < bestD then
+								local pos = getT(m).root.Position
+								local d = (pos - root.Position).Magnitude
+								-- шар не тратится на цель за стеной: выбираем только видимых
+								if d < bestD and Sight.clear(root.Position, pos, { m, player.Character }, player:GetAttribute("MatchSide")) then
 									best, bestD = m, d
 								end
 							end
@@ -1007,13 +1124,13 @@ RunService.Heartbeat:Connect(function(dt)
 			end
 			if best then
 				local c = getT(best)
-				if bestD <= 4.5 then
+				if bestD <= 4.5 and Sight.clear(sm.root.Position, c.root.Position, { best, model }, sm.owner:GetAttribute("MatchSide")) then
 					sm.hum:MoveTo(sm.root.Position)
 					if t >= sm.nextHit then
 						sm.nextHit = t + 1
 						local dir = flat(c.root.Position - sm.root.Position)
 						dir = dir.Magnitude > 0.01 and dir.Unit or Vector3.xAxis
-						dmgT(best, sm.hits * deps.swordHit(sm.owner), sm.owner, dir, "weak", false,
+						dmgT(best, sm.hits * skillBase(sm.owner, "W"), sm.owner, dir, "weak", false,
 							{ skill = true, taunt = model, noKnock = true })
 					end
 				else

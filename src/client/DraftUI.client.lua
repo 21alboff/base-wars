@@ -81,6 +81,9 @@ local header = make("Frame", {
 }, gui)
 corner(header)
 local headerText = label(header, "Выберите расу и вид боя", UDim2.new(1, -16, 0, 26), UDim2.new(0, 8, 0, 4))
+-- длинная строка матча не обрезается, а мельчает (в живом тесте «бот:» оставался без имени — хвост срезало)
+headerText.TextScaled = true
+make("UITextSizeConstraint", { MaxTextSize = 18, MinTextSize = 10 }, headerText)
 local towersText = label(header, "", UDim2.new(1, -16, 0, 20), UDim2.new(0, 8, 0, 28))
 towersText.Font = Enum.Font.Gotham
 towersText.TextSize = 13
@@ -174,6 +177,11 @@ end
 refreshChoice = function()
 	local c = state and state.army and state.army.choice
 	choicePanel.Visible = c ~= nil and state.phase ~= "ended"
+	if choicePanel.Visible and not gui.Enabled then
+		-- выбор бойца важнее всего: если окно боя выключил другой скрипт (например, остался признак
+		-- «на своей базе» после переноса в матч), включаем его обратно — иначе армия выбирает сама
+		gui.Enabled = true
+	end
 	if not c then
 		return
 	end
@@ -206,7 +214,7 @@ local function refreshArmy()
 	if not a then
 		return
 	end
-	armyTitle.Text = string.format("Армия: %d уровень · сила %d%%", a.level, math.floor(a.power * 100 + 0.5))
+	armyTitle.Text = string.format("Армия: %d уровень · усиление +%d%%", a.level, math.floor((a.power - 1) * 100 + 0.5))
 	if state.enemyArmyLevel then
 		armyTitle.Text ..= string.format(" · у врага %d", state.enemyArmyLevel)
 	end
@@ -371,19 +379,24 @@ lobbyText.TextXAlignment = Enum.TextXAlignment.Center
 lobbyText.TextSize = 15
 lobbyText.TextStrokeTransparency = 0.4
 
--- Выход из матча: первое нажатие спрашивает, второе подтверждает
-local leaveArmed = 0
+-- Выход из матча: первое нажатие спрашивает, второе (в течение 6 с) подтверждает.
+-- Считаем нажатия, а не время процессора: на медленном компьютере os.clock шёл быстрее и подтверждение гасло за секунду.
+local leaveArmed = false
+local leaveSeq = 0
 local leaveButton
-leaveButton = button(gui, "Выйти из матча", UDim2.fromOffset(150, 30), UDim2.new(1, -160, 1, -40), Color3.fromRGB(90, 60, 60), function()
-	if os.clock() - leaveArmed < 4 then
-		leaveArmed = 0
+leaveButton = button(gui, "Выйти из матча", UDim2.fromOffset(190, 30), UDim2.new(1, -200, 1, -40), Color3.fromRGB(90, 60, 60), function()
+	leaveSeq += 1
+	if leaveArmed then
+		leaveArmed = false
 		leaveButton.Text = "Выйти из матча"
 		LobbyEvent:FireServer("leave", state and state.matchId)
 	else
-		leaveArmed = os.clock()
-		leaveButton.Text = "Точно выйти?"
-		task.delay(4, function()
-			if os.clock() - leaveArmed >= 4 then
+		leaveArmed = true
+		leaveButton.Text = "Точно выйти? Нажмите ещё раз"
+		local my = leaveSeq
+		task.delay(6, function()
+			if leaveSeq == my then
+				leaveArmed = false
 				leaveButton.Text = "Выйти из матча"
 			end
 		end)
@@ -507,11 +520,12 @@ RunService.Heartbeat:Connect(function(dt)
 	end
 	local my = state.myMaxHp and state.myMaxHp > 0 and math.floor(state.myHp / state.myMaxHp * 100) or 0
 	local en = state.enemyMaxHp and state.enemyMaxHp > 0 and math.floor(state.enemyHp / state.enemyMaxHp * 100) or 0
-	local text = string.format("Ход %d/%d", state.turn, state.maxTurns or 5)
+	local text = state.maxTurns and string.format("Ход %d/%d", state.turn, state.maxTurns) or string.format("Ход %d", state.turn)
 	if state.phase == "battle" and state.wave then
-		text ..= string.format(" · волна %d/%d, следующая через %d с", state.wave, state.waves or 4, math.ceil(timeLeft))
+		text ..= string.format(" · волна %d/%d, новая через %d с", state.wave, state.waves or 4, math.ceil(timeLeft))
 		if state.wave == state.waves then
-			text = string.format("Ход %d/%d · последняя волна хода, %d с", state.turn, state.maxTurns or 5, math.ceil(timeLeft))
+			text = (state.maxTurns and string.format("Ход %d/%d", state.turn, state.maxTurns) or string.format("Ход %d", state.turn))
+				.. string.format(" · последняя волна хода, %d с", math.ceil(timeLeft))
 		end
 	elseif state.phase == "pause" then
 		text ..= string.format(" · передышка %d с", math.ceil(timeLeft))

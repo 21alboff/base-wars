@@ -17,6 +17,7 @@ local Geo = require(Shared:WaitForChild("MapGeo")).new(Config)
 local Rewards = require(Shared:WaitForChild("Rewards"))
 local Creeps = require(script.Creeps)
 local Skills = require(script.Skills)
+local Sight = require(script.Sight)
 
 local H = Config.Hero
 local AC = Config.Army
@@ -29,7 +30,8 @@ Heroes.Creeps = Creeps -- бот-соперник (Server/BotHero) рубит к
 Heroes.onDeposit = nil
 Heroes.onHeroDied = nil -- (player) герой погиб: BattleServer роняет знамя армии
 Heroes.hornCheck = nil -- (player) -> причина отказа или nil: можно ли купить Рог
-Heroes.onHorn = nil -- (player, lane) -> true, если Рог протрубил
+Heroes.onHorn = nil
+Heroes.onTeleport = nil -- (player) героя переносят: BattleServer поднимает его из-за пушки -- (player, lane) -> true, если Рог протрубил
 local soldiers = nil -- солдаты на линиях: { near, get, damage }, их даёт BattleServer
 
 ------------------------------------------------------------------
@@ -551,6 +553,15 @@ function Heroes.drinkPotion(player)
 	if n <= 0 or not hum or not root or hum.Health >= hum.MaxHealth then
 		return
 	end
+	-- между зельями пауза: два флакона подряд почти полностью лечили
+	local st = stateOf(player)
+	local wait = (st.potionReadyAt or 0) - os.clock()
+	if wait > 0 then
+		HitEvent:FireClient(player, { position = root.Position + Vector3.new(0, 3, 0), note = string.format("зелье через %d с", math.ceil(wait)) })
+		return
+	end
+	st.potionReadyAt = os.clock() + (GC.potionCooldown or 12)
+	player:SetAttribute("PotionReadyAt", workspace:GetServerTimeNow() + (GC.potionCooldown or 12))
 	player:SetAttribute("Potions", n - 1)
 	hum.Health = math.min(hum.MaxHealth, hum.Health + hum.MaxHealth * GC.potionHeal)
 	HitEvent:FireClient(player, { position = root.Position + Vector3.new(0, 3, 0), note = "+" .. math.floor(GC.potionHeal * 100) .. "% здоровья" })
@@ -668,6 +679,39 @@ function Heroes.addPocket(player, amount)
 end
 
 -- Где появляется герой этой стороны: рядом с алтарём, лицом к воротам
+-- Перенос героя: сначала просим движок подгрузить мир вокруг новой точки. При подгрузке мира по частям
+-- (StreamingIntegrityMode = PauseOutsideLoadedArea) герой в незагруженном месте стоит замороженным,
+-- пока детали не придут, — так игрок и стоял на месте перед началом хода.
+-- Переносы приходят не по порядку: пока один ждёт подгрузки мира, может прийти новый.
+-- Применяется только последний, и только к тому же персонажу (отчёт тестера 25).
+local teleportSeq = setmetatable({}, { __mode = "k" })
+
+function Heroes.teleport(player, cf)
+	local character = player.Character
+	if not character then
+		return
+	end
+	local seq = (teleportSeq[player] or 0) + 1
+	teleportSeq[player] = seq
+	if Heroes.onTeleport then
+		Heroes.onTeleport(player) -- сидел за пушкой: сначала встаёт (снимается якорь)
+	end
+	player:SetAttribute("Teleporting", true) -- пока ждём мир, за пушку не сесть
+	pcall(function()
+		player:RequestStreamAroundAsync(cf.Position, 5) -- не дольше 5 с, потом переносим всё равно
+	end)
+	if teleportSeq[player] ~= seq then
+		return -- пришёл перенос новее: он и отвечает за позицию
+	end
+	player:SetAttribute("Teleporting", nil)
+	if character.Parent and player.Character == character then
+		if Heroes.onTeleport then
+			Heroes.onTeleport(player) -- на случай, если якорь успели поставить за время ожидания
+		end
+		character:PivotTo(cf)
+	end
+end
+
 local function altarSpawn(side)
 	local x, z = altarPosition(side)
 	local f = facingOf(side)
@@ -715,6 +759,9 @@ function Heroes.damageHero(victim, amount, source, fromPos, opts)
 	local frontal = Combat.inFront(look.X, look.Z, toAttacker.X, toAttacker.Z)
 	amount *= 1 - (victim:GetAttribute("Armor") or 0) -- броня из лавки гоблина
 	local damage, held, stun = Combat.applyBlock(amount, opts.kind or "light", st.blocking, frontal)
+	if opts.stun and opts.stun > stun then
+		stun = opts.stun -- рёв тролля: оглушает и сквозь блок
+	end
 	if stun > 0 then
 		st.blocking = false
 		st.stunUntil = now + stun
@@ -760,6 +807,39 @@ end
 local function sameTeam(a, b)
 	local sa, sb = a:GetAttribute("MatchSide"), b:GetAttribute("MatchSide")
 	return sa ~= nil and sa == sb
+end
+
+-- Дальнобойное оружие класса (посох мага) или nil — меч
+function Heroes.weapon(player)
+	local c = player:GetAttribute("HeroClass")
+	local cls = Config.HeroClasses[c] and c ~= "order" and Config.HeroClasses[c] or Config.HeroClasses[Config.HeroClasses.order[1]]
+	local w = cls and cls.weapon
+	return w and w.ranged and w or nil
+end
+
+-- Не больше n целей, ближние первыми (заряд посоха бьёт ближнюю, а не всех на пути)
+function Heroes.nearestFirst(from, targets, n)
+	local list = {}
+	for _, t in ipairs(targets) do
+		if typeof(t) == "Instance" and t:IsA("Model") then
+			local r = rootOf(t)
+			if t:GetAttribute("Soldier") and soldiers then
+				local info = soldiers.get(t)
+				r = info and info.root or nil
+			end
+			if r then
+				table.insert(list, { t, (r.Position - from).Magnitude })
+			end
+		end
+	end
+	table.sort(list, function(a, b)
+		return a[2] < b[2]
+	end)
+	local out = {}
+	for i = 1, math.min(n or 1, #list) do
+		out[i] = list[i][1]
+	end
+	return out
 end
 
 AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
@@ -827,23 +907,49 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 	local look = flat(root.CFrame.LookVector)
 	look = unitOr(look, Vector3.xAxis)
 
+	-- Оружие класса: у мага посох бьёт зарядом издалека, у остальных меч вплотную
+	local weapon = Heroes.weapon(player)
+	local reach = weapon and weapon.reach or H.reach
+	-- посох: цели по близости, а лимит считаем по тем, кого заряд реально задел (стена и высота проверяются ниже)
+	local hitLimit = math.huge
+	if weapon then
+		damage *= weapon.mult or 1
+		targets = Heroes.nearestFirst(root.Position, targets, 8)
+		hitLimit = kind == "heavy" and weapon.heavyTargets or weapon.targets
+	end
+	local hitCount = 0
+
 	local seen = {}
 	for _, target in ipairs(targets) do
 		if typeof(target) == "Instance" and target:IsA("Model") and target ~= character
 			and not seen[target] and target:IsDescendantOf(workspace) then
 			seen[target] = true
 			local troot = rootOf(target)
+			if target:GetAttribute("Soldier") and soldiers then
+				-- солдат: позиция в бою, а не серверной модели (её двигает клиент)
+				local info = soldiers.get(target)
+				troot = info and info.root or nil
+			end
 			if troot then
 				local offset = flat(troot.Position - root.Position)
-				local inReach = offset.Magnitude <= H.reach + H.reachSlack
-				local ahead = offset.Magnitude < 2 or look:Dot(offset.Unit) > -0.2
-				if inReach and ahead then
+				local inReach = offset.Magnitude <= reach + H.reachSlack
+				-- заряд летит туда, куда смотрит маг (конус ±60°), меч задевает и вбок
+				local ahead = offset.Magnitude < 2 or look:Dot(offset.Unit) > (weapon and 0.5 or -0.2)
+				-- не по тем, кто сильно выше или ниже (на стене, под мостом), и не сквозь стену или ворота
+				local level = math.abs(troot.Position.Y - root.Position.Y) <= (H.reachHeight or 8)
+				if inReach and ahead and level and hitCount < hitLimit
+					and Sight.clear(root.Position, troot.Position, { character, target }, player:GetAttribute("MatchSide")) then
+					hitCount += 1
 					local dir = unitOr(offset, look)
+					if weapon then
+						Skills.staffBolt(player, root.Position, troot.Position)
+					end
 					if Creeps.isCreep(target) then
 						local amount = Skills.modifyOutgoing(player, target, damage, root.Position)
-						local dealt = Creeps.damage(target, amount, player, dir, knock, sprint, { knockMult = knockMult })
+						local dealt, note = Creeps.damage(target, amount, player, dir, knock, sprint, { knockMult = knockMult })
 						if dealt > 0 then
-							broadcastHit(player, target, troot.Position, math.floor(amount + 0.5), crit and "crit" or kind)
+							-- показываем, сколько прошло на самом деле: каменная кожа голема режет, раскрытый получает вдвое
+							broadcastHit(player, target, troot.Position, math.floor(dealt + 0.5), note or (crit and "crit" or kind))
 							Skills.afterSwordHit(player, target, dealt)
 							if sword.lifesteal then
 								Heroes.heal(player, dealt * sword.lifesteal) -- рунный меч
@@ -882,7 +988,8 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 		for _, m in ipairs(Creeps.inRadius(root.Position, sword.cleave.radius)) do
 			local c = Creeps.get(m)
 			local d = flat(c.root.Position - root.Position)
-			if not seen[m] and (d.Magnitude < 2 or look:Dot(d.Unit) > -0.2) then
+			if not seen[m] and (d.Magnitude < 2 or look:Dot(d.Unit) > -0.2)
+				and Sight.clear(root.Position, c.root.Position, { character, m }, player:GetAttribute("MatchSide")) then
 				table.insert(extra, { m, sword.cleave.mult })
 			end
 		end
@@ -892,7 +999,8 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 			local c = Creeps.get(m)
 			local d = flat(c.root.Position - root.Position)
 			local along = d:Dot(look)
-			if not seen[m] and along > 0 and along <= sword.wave.length + 1 and (d - look * along).Magnitude <= sword.wave.width then
+			if not seen[m] and along > 0 and along <= sword.wave.length + 1 and (d - look * along).Magnitude <= sword.wave.width
+				and Sight.clear(root.Position, c.root.Position, { character, m }, player:GetAttribute("MatchSide")) then
 				table.insert(extra, { m, sword.wave.mult })
 			end
 		end
@@ -903,9 +1011,9 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 		if c then
 			local amount = Skills.modifyOutgoing(player, m, damage * mult, root.Position)
 			local d = flat(c.root.Position - root.Position)
-			local dealt = Creeps.damage(m, amount, player, unitOr(d, look), "weak", false, { skill = true })
+			local dealt, note = Creeps.damage(m, amount, player, unitOr(d, look), "weak", false, { skill = true })
 			if dealt > 0 then
-				broadcastHit(player, m, c.root.Position, math.floor(amount + 0.5), "skill")
+				broadcastHit(player, m, c.root.Position, math.floor(dealt + 0.5), note or "skill")
 			end
 		end
 	end
@@ -973,7 +1081,7 @@ local function onCharacter(player, character)
 		if root then
 			task.defer(function()
 				if character.Parent then
-					character:PivotTo(altarSpawn(side))
+					Heroes.teleport(player, altarSpawn(side))
 				end
 			end)
 		end
@@ -1117,7 +1225,7 @@ function Heroes.resetGold()
 		p:SetAttribute("Shards", 0)
 		p:SetAttribute("XP", 0)
 		p:SetAttribute("HeroLevel", 1)
-		Skills.reset(p)
+		Skills.reset(p, true) -- выбор первой способности из лобби переносится в матч
 		p:SetAttribute("Upgrades", nil)
 		p:SetAttribute("Cards", nil)
 		p:SetAttribute("Potions", 0)
@@ -1133,7 +1241,7 @@ function Heroes.sendToAltar(player)
 	local side = player:GetAttribute("MatchSide")
 	local character = player.Character
 	if side and character and aliveHumanoid(character) then
-		character:PivotTo(altarSpawn(side))
+		task.spawn(Heroes.teleport, player, altarSpawn(side)) -- без ожидания: двух игроков переносим сразу
 	end
 end
 
@@ -1207,6 +1315,34 @@ RunService.Heartbeat:Connect(function(dt)
 			if character and aliveHumanoid(character) then
 				giveSword(character)
 			end
+		end
+	end
+	-- На своей базе (внутри стен своего замка) герой лечится: возврат домой — осмысленный отдых
+	for _, p in ipairs(Players:GetPlayers()) do
+		local side = p:GetAttribute("MatchSide")
+		local character = p.Character
+		local hum = aliveHumanoid(character)
+		local root = character and rootOf(character)
+		local home = false
+		if side and hum and root then
+			local ax = altarPosition(side)
+			local pos = root.Position
+			home = Geo.inCastle(pos.X, pos.Z) and (pos.X < 0) == (ax < 0)
+			if home and hum.Health < hum.MaxHealth then
+				hum.Health = math.min(hum.MaxHealth, hum.Health + hum.MaxHealth * H.baseRegen * step)
+			end
+			-- передышка: ворота закрыты, с базы не выйти (и через пролом павших ворот тоже) — возвращаем к алтарю
+			if not home and workspace:GetAttribute("GatesLocked") and not p:GetAttribute("Teleporting") then
+				local st = stateOf(p)
+				if now - (st.lockedBackAt or 0) > 1 then
+					st.lockedBackAt = now
+					Heroes.notify(p, "Передышка: ворота закрыты до начала хода")
+					task.spawn(Heroes.teleport, p, altarSpawn(side))
+				end
+			end
+		end
+		if (p:GetAttribute("AtBase") == true) ~= home then
+			p:SetAttribute("AtBase", home or nil)
 		end
 	end
 	-- Сдача в казну

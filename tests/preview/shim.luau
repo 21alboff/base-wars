@@ -99,6 +99,8 @@ do
 			return "Vector3"
 		elseif mt == C then
 			return "CFrame"
+		elseif mt and rawget(v, "__props") ~= nil then
+			return "Instance" -- экземпляры shim, как в Roblox
 		end
 		return rawTypeof(v)
 	end
@@ -231,6 +233,10 @@ Inst.__index = function(t, k)
 		end
 		props[k] = sig
 		return sig
+	end
+	-- как в Roblox: у игрока нет своих полей, чтение p.bot бросает ошибку (так в живом тесте оборвался матч)
+	if rawget(t, "ClassName") == "Player" and type(k) == "string" and string.match(k, "^%l") then
+		error(tostring(k) .. " is not a valid member of Player", 2)
 	end
 	return nil
 end
@@ -377,8 +383,9 @@ end
 function Inst:GetPivot()
 	local props = rawget(self, "__props")
 	if PART_CLASSES[rawget(self, "ClassName")] then return props.CFrame end
-	if props.WorldPivot then return props.WorldPivot end
+	-- как в Roblox: у модели с PrimaryPart опора — эта деталь (у героя — HumanoidRootPart)
 	if props.PrimaryPart then return props.PrimaryPart.CFrame end
+	if props.WorldPivot then return props.WorldPivot end
 	return CFrame.new()
 end
 function Inst:PivotTo(cf)

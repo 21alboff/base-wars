@@ -118,11 +118,12 @@ do
 		Sim.step(m, 0.1)
 	end
 	check(math.abs(g.x - gx) < 1, "без врагов защитник стоит на месте")
-	check(m.horn[1].waves == LD.horn.waves, "Рог действует " .. LD.horn.waves .. " волны")
-	Sim.hornWave(m, 1)
-	Sim.hornWave(m, 1)
-	Sim.hornWave(m, 1)
-	check(m.horn[1].waves == 0, "после двух волн Рог отыграл")
+	-- Рог куплен посреди хода: текущая волна не в счёт, сила держится ещё две полные волны
+	Sim.hornWave(m, 1) -- выходит первая полная волна
+	Sim.hornWave(m, 1) -- выходит вторая
+	check(m.horn[1].waves > 0, "Рог действует всю вторую полную волну")
+	Sim.hornWave(m, 1) -- третья: Рог отыграл
+	check(m.horn[1].waves == 0, "после двух полных волн Рог отыграл")
 end
 
 -- Башня линии с Рогом бьёт сильнее
@@ -145,6 +146,95 @@ local function towerShot(withHorn)
 end
 local normal, horned = towerShot(false), towerShot(true)
 check(normal > 0 and math.abs(horned - normal * LD.horn.towerMult) < 1e-6, string.format("башня с Рогом бьёт сильнее: %.1f против %.1f", horned, normal))
+
+-- Рог: только тому, кто отстаёт behindTurns ходов подряд, и не раньше fromTurn
+do
+	local m = Sim.newMatch()
+	m.buildingHpMult = Config.Army.buildingHpMult
+	Sim.buildBases(m)
+	Sim.startWar(m)
+	m.hornUsed = { false, false }
+	m.turn = 1
+	m.towers[1][1][1].hp *= 0.5 -- синие чуть слабее
+	Sim.turnEnd(m)
+	check(Sim.hornBlock(m, 1) ~= nil, "на 1 ходу Рога нет")
+	m.turn = 3
+	check(Sim.hornBlock(m, 1) ~= nil, "одного хода отставания мало")
+	Sim.turnEnd(m)
+	check(Sim.hornBlock(m, 1) == nil, "два хода отставания подряд — Рог можно купить")
+	check(Sim.hornBlock(m, 2) ~= nil, "впереди идущему Рог не дают")
+	m.towers[2][1][1].hp *= 0.2 -- красные просели сильнее: синие больше не отстают
+	Sim.turnEnd(m)
+	check(Sim.hornBlock(m, 1) ~= nil, "перестал отставать — счёт ходов сброшен")
+	m.hornUsed[1] = true
+	check(Sim.hornBlock(m, 1) ~= nil, "Рог один на матч")
+end
+
+-- Потолок дохода с леса за ход (сейчас выключен: лес — весь доход казны; проверяем на включённом)
+do
+	local F = { cap = 45, over = 0.5 }
+	local saved = Config.Army.forest
+	Config.Army.forest = F
+	local st = Army.newState()
+	local got = Army.forestDeposit(st, F.cap - 5, 1)
+	check(got == F.cap - 5, "до потолка лес идёт полностью")
+	got = Army.forestDeposit(st, 15, 1)
+	check(math.abs(got - (5 + 10 * F.over)) < 1e-9, string.format("сверх потолка с множителем: %.1f", got))
+	check(Army.forestLeft(st, 1) == 0, "потолок хода выбран")
+	got = Army.forestDeposit(st, 10, 2)
+	check(got == 10 and Army.forestLeft(st, 2) == F.cap - 10, "новый ход — новый потолок")
+	Config.Army.forest = saved
+	st = Army.newState()
+	check(Army.forestDeposit(st, 500, 1) == 500, "без потолка всё сданное идёт в казну")
+end
+
+-- Стены (отчёт тестера 25): защитник Рога не бьёт сквозь закрытую стену, толчок не переносит бойца через неё
+do
+	local M = Config.Map
+	local inside, outside = -(M.GateX[2] + 6), -(M.GateX[2] - 8)
+	local m = newMatch()
+	check(Sim.walled(m, 2, inside, 0, outside, 0), "между двором и полем закрытая стена")
+	check(not Sim.walled(m, 2, outside, 0, outside + 10, 0), "в поле стены нет")
+	m.gateOpen[1][2] = true
+	check(not Sim.walled(m, 2, inside, 0, outside, 0), "открытые ворота стену убирают")
+	check(Sim.walled(m, 2, inside, 20, outside, 20), "открытые ворота не убирают сплошную стену рядом с проёмом")
+
+	m = newMatch()
+	for _, b in ipairs(m.buildings) do
+		b.hp = 1e9
+		b.maxHp = 1e9
+		b.dmg = 0 -- башни и Цитадель в этой проверке не стреляют
+	end
+	m.units = {}
+	Sim.horn(m, 1, 2)
+	local g = liveUnits(m, 1, 2)[1]
+	-- враг во дворе прямо за стеной, а защитник стоит перед воротами снаружи
+	Sim.spawnWave(m, 2, { { class = "Spear", rank = 1, lane = 2 } }, 1, 16)
+	local e = liveUnits(m, 2, 2)[1]
+	e.x, e.z = -(M.GateX[2] + 4), Sim.laneZ(2, -(M.GateX[2] + 4)) + 6
+	e.speed = 0
+	-- в бою только защитники и этот враг (ополчение во дворе вправе его бить)
+	local keep = {}
+	for _, u in ipairs(m.units) do
+		if u.guard or u == e then
+			table.insert(keep, u)
+		end
+	end
+	m.units = keep
+	local hp = e.hp
+	for _ = 1, 30 do
+		Sim.step(m, 0.1)
+		e.x, e.z = -(M.GateX[2] + 4), Sim.laneZ(2, -(M.GateX[2] + 4)) + 6
+	end
+	check(g and not Sim.inCastle(1, g.x, g.z) and Sim.inCastle(1, e.x, e.z), "защитник Рога снаружи, враг во дворе")
+	check(e.hp >= hp - 1e-6, string.format("защитник Рога не бьёт сквозь стену (%.0f из %.0f)", e.hp, hp))
+
+	-- толчок у стены: боец во дворе не вылетает наружу сквозь стену
+	e.hp = hp
+	local before = e.x
+	Sim.pushUnits(m, 2, e.x, e.z, 3, 1, 0, 20)
+	check(e.x == before and Sim.inCastle(1, e.x, e.z), "толчок не переносит бойца через стену")
+end
 
 if failed == 0 then
 	print("защита линий и Рог в порядке")

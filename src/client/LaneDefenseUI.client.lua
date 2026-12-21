@@ -3,27 +3,35 @@
 -- Сами пушка и укрепление работают на сервере (Server.LaneDefense).
 
 local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local player = Players.LocalPlayer
 
--- Кнопки чужой стороны не видны: у каждой кнопки атрибут Side
+-- Кнопки чужой стороны не видны: у каждой кнопки атрибут Side.
+-- Прячем дальностью срабатывания, а не Enabled: Enabled ведёт сервер (перезарядка укрепления),
+-- и прятать нужно в обе стороны — башня могла подгрузиться раньше, чем стала известна сторона
+-- игрока, или игрок сыграл прошлый матч за другую сторону.
+local baseDistance = setmetatable({}, { __mode = "k" })
 local function apply(prompt)
 	if not prompt:IsA("ProximityPrompt") or not prompt:GetAttribute("Side") then
 		return
 	end
-	if prompt.Name ~= "Cannon" and prompt.Name ~= "Fortify" then
+	if prompt.Name ~= "Cannon" and prompt.Name ~= "Fortify" and prompt.Name ~= "GoblinShop" then
 		return
 	end
-	local mine = prompt:GetAttribute("Side") == player:GetAttribute("MatchSide")
-	if not mine then
-		prompt.Enabled = false
+	if not baseDistance[prompt] then
+		baseDistance[prompt] = prompt.MaxActivationDistance
 	end
+	local side = player:GetAttribute("MatchSide")
+	local mine = side ~= nil and prompt:GetAttribute("Side") == side
+	prompt.MaxActivationDistance = mine and baseDistance[prompt] or 0
 end
 
 local function scan()
-	local arena = workspace:FindFirstChild("Arena")
-	if arena then
-		for _, d in ipairs(arena:GetDescendants()) do
+	-- пушки и башни на арене, гоблины-лавочники у алтарей: кнопка «Лавка» чужого гоблина тоже прячется
+	for _, d in ipairs(workspace:GetDescendants()) do
+		if d:IsA("ProximityPrompt") then
 			apply(d)
 		end
 	end
@@ -56,12 +64,40 @@ local corner = Instance.new("UICorner")
 corner.CornerRadius = UDim.new(0, 6)
 corner.Parent = label
 
+-- Встать из-за пушки: кнопка на экране (для телефона), E у пушки или прыжок
+local leaveRemote = nil
+task.spawn(function()
+	local remotes = ReplicatedStorage:WaitForChild("BattleRemotes", 30)
+	leaveRemote = remotes and remotes:WaitForChild("LeaveCannon", 30)
+end)
+local function leave()
+	if player:GetAttribute("Gunner") ~= nil and leaveRemote then
+		leaveRemote:FireServer()
+	end
+end
+local standButton = Instance.new("TextButton")
+standButton.Size = UDim2.fromOffset(120, 34)
+standButton.Position = UDim2.new(0.5, -60, 0, 164)
+standButton.BackgroundColor3 = Color3.fromRGB(90, 60, 50)
+standButton.TextColor3 = Color3.new(1, 1, 1)
+standButton.Font = Enum.Font.GothamBold
+standButton.TextSize = 15
+standButton.Text = "Встать"
+standButton.Visible = false
+standButton.Parent = gui
+local standCorner = Instance.new("UICorner")
+standCorner.CornerRadius = UDim.new(0, 6)
+standCorner.Parent = standButton
+standButton.MouseButton1Click:Connect(leave)
+UserInputService.JumpRequest:Connect(leave)
+
 local LANES = { "верхней", "центральной", "нижней" }
 local function refresh()
 	local lane = player:GetAttribute("Gunner")
 	label.Visible = lane ~= nil
+	standButton.Visible = lane ~= nil
 	if lane then
-		label.Text = string.format("За пушкой %s линии · попаданий %d · E — встать", LANES[lane] or "", player:GetAttribute("CannonHits") or 0)
+		label.Text = string.format("За пушкой %s линии · попаданий %d · прыжок или «Встать» — спуститься", LANES[lane] or "", player:GetAttribute("CannonHits") or 0)
 	end
 end
 player:GetAttributeChangedSignal("Gunner"):Connect(refresh)

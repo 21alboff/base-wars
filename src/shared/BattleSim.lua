@@ -7,6 +7,7 @@ local BattleSim = {}
 
 function BattleSim.new(Config)
 	local Map = Config.Map
+	local keepOnBridges -- ниже, перед Sim.step
 	local Sim = {}
 
 	-- Сторона 1 стоит слева (X < 0) и идёт в сторону +X, сторона 2 наоборот.
@@ -84,6 +85,45 @@ function BattleSim.new(Config)
 		return gx + nx * 9, gz + nz * 9, gx - nx * 9, gz - nz * 9
 	end
 
+	-- Стоит ли между точками закрытая стена замка: одна точка во дворе, другая снаружи, ворота линии закрыты.
+	-- Так нельзя ни ударить, ни вытолкнуть сквозь стену (отчёт тестера 25: защитник Рога бил через стену).
+	-- Открытые ворота пропускают только через сам проём (GateWidth), а не сквозь соседний сплошной участок
+	-- (отчёт dot 26: при открытых воротах удар и толчок проходили сквозь стену рядом).
+	local function throughOpenGate(m, s, ax, az, bx, bz)
+		-- точка, где отрезок пересекает стену: делим пополам, пока не найдём границу
+		local ia = Sim.inCastle(s, ax, az)
+		local lo, hi = 0, 1
+		for _ = 1, 12 do
+			local mid = (lo + hi) / 2
+			if Sim.inCastle(s, ax + (bx - ax) * mid, az + (bz - az) * mid) == ia then
+				lo = mid
+			else
+				hi = mid
+			end
+		end
+		local t = (lo + hi) / 2
+		local cx, cz = ax + (bx - ax) * t, az + (bz - az) * t
+		for l = 1, 3 do
+			if m.gateOpen[s][l] then
+				local gx, gz = -fwd(s) * Map.GateX[l], Map.GateZ[l]
+				local dx, dz = cx - gx, cz - gz
+				if dx * dx + dz * dz <= (Map.GateWidth / 2 + 1) ^ 2 then
+					return true
+				end
+			end
+		end
+		return false
+	end
+
+	function Sim.walled(m, lane, ax, az, bx, bz)
+		for s = 1, 2 do
+			if Sim.inCastle(s, ax, az) ~= Sim.inCastle(s, bx, bz) and not throughOpenGate(m, s, ax, az, bx, bz) then
+				return true
+			end
+		end
+		return false
+	end
+
 	function Sim.newMatch()
 		return {
 			units = {},
@@ -152,7 +192,7 @@ function BattleSim.new(Config)
 		end
 	end
 
-	local function spawnUnit(m, side, class, rank, lane, x, z, isMilitia, mult)
+	local function spawnUnit(m, side, class, rank, lane, x, z, isMilitia, mult, siege)
 		local cls = Config.Classes[class]
 		local rk = Config.Ranks[rank]
 		local scale = 1 + Config.RankScale * (rank - 1)
@@ -173,7 +213,7 @@ function BattleSim.new(Config)
 			speed = cls.speed,
 			cooldown = cls.cooldown,
 			strongVs = cls.strongVs,
-			buildingMult = cls.buildingMult,
+			buildingMult = cls.buildingMult * (siege or 1),
 			isMilitia = isMilitia or false,
 		}, { cls.size[1] * scale, cls.size[2] * scale, cls.size[3] * scale }, true)
 		table.insert(m.units, u)
@@ -241,11 +281,11 @@ function BattleSim.new(Config)
 		end
 	end
 
-	local function applyDamage(m, attacker, target)
+	local function applyDamage(m, attacker, target, hooked)
 		if target.hp <= 0 then
 			return
 		end
-		if m.onHit then
+		if m.onHit and not hooked then
 			m.onHit(attacker, target) -- для тестов правил
 		end
 		local d = attacker.dmg
@@ -284,6 +324,12 @@ function BattleSim.new(Config)
 			if target.class == "Siege" and attacker.kind == "unit" then
 				d *= Config.SiegeVulnerability
 			end
+		end
+
+		-- Разброс урона: одинаковые армии не всегда кончают бой одинаково (m.rng задаёт симуляция баланса; на сервере разброса нет)
+		local spread = Config.DamageSpread
+		if spread and spread > 0 and m.rng then
+			d *= 1 + (m.rng() * 2 - 1) * spread
 		end
 
 		target.hp -= d
@@ -327,6 +373,10 @@ function BattleSim.new(Config)
 						ok = false
 					end
 				end
+				-- и никого — сквозь закрытую стену (защитник Рога у ворот, лучник во дворе)
+				if ok and d < bestD and Sim.walled(m, u.lane, u.x, u.z, e.x, e.z) then
+					ok = false
+				end
 				if ok and d < bestD then
 					best, bestD = e, d
 				end
@@ -369,11 +419,35 @@ function BattleSim.new(Config)
 	end
 
 	-- Один шаг боя. Возвращает true, когда бой закончен (кто-то победил или армий не осталось).
+	-- Мост шириной 18 (MapGeo.bridgeWidth): настил только при смещении от оси линии меньше 8.
+	-- Толчки и расталкивание не уводят бойца над рекой дальше BRIDGE_HALF, иначе в Roblox он падает в воду.
+	local BRIDGE_HALF = 7
+	local function riverX(z)
+		return 9 * math.sin(z / 34) + 4 * math.sin(z / 13 + 1.3) -- как MapGeo.riverX
+	end
+	local function clampToBridge(u)
+		if u.hp > 0 and u.lane and math.abs(u.x) <= Map.LaneTurnX then
+			local off = Map.LaneOffset[u.lane]
+			if math.abs(u.x - riverX(off)) < Map.RiverHalf + 16 then
+				u.z = math.clamp(u.z, off - BRIDGE_HALF, off + BRIDGE_HALF)
+			end
+		end
+	end
+	Sim.clampToBridge = clampToBridge
+	function keepOnBridges(m)
+		for _, u in ipairs(m.units) do
+			clampToBridge(u)
+		end
+	end
+
 	function Sim.step(m, dt)
 		-- Порядок обхода меняется каждый шаг, чтобы ни одна сторона не била первой всегда
 		m.tick = (m.tick or 0) + 1
 		m.now = (m.now or 0) + dt
 		local n = #m.units
+		-- Удары юнитов за шаг копятся и применяются после хода всех: бой одновременный,
+		-- и тот, кто стоит раньше в списке, не успевает убить врага до его удара (иначе синие выигрывали зеркальные матчи)
+		local hits = {}
 		for k = 1, n do
 			local u = m.units[(m.tick % 2 == 0) and k or (n + 1 - k)]
 			if u.hp > 0 then
@@ -436,7 +510,12 @@ function BattleSim.new(Config)
 						if u.range > 6 and m.onShot then
 							m.onShot(u, t)
 						end
-						applyDamage(m, u, t)
+						-- удар засчитан там, где стояли бойцы в момент замаха; урон придёт в конце шага
+						if m.onHit and t.hp > 0 then
+							m.onHit(u, t)
+						end
+						table.insert(hits, u)
+						table.insert(hits, t)
 					end
 				elseif u.guard then
 					-- врагов рядом нет: защитник возвращается на своё место у ворот
@@ -450,6 +529,10 @@ function BattleSim.new(Config)
 					end
 				end
 			end
+		end
+
+		for i = 1, #hits, 2 do
+			applyDamage(m, hits[i], hits[i + 1], true)
 		end
 
 		-- Свои юниты не стоят друг в друге: мягко расталкиваем тех, кто сошёлся в одну точку
@@ -466,7 +549,9 @@ function BattleSim.new(Config)
 						if d < need then
 							if d < 0.01 then
 								-- точно в одной точке: разводим поперёк направления взгляда
-								dx, dz, d = -a.fz, a.fx, 1
+								-- (зеркально для красных, чтобы стороны были равны)
+								local f = fwd(a.side)
+								dx, dz, d = -a.fz * f, a.fx * f, 1
 							end
 							local s = math.min(push, (need - d) * 0.5) / d
 							a.x -= dx * s
@@ -504,6 +589,7 @@ function BattleSim.new(Config)
 		end
 
 		local c, total = laneCounts(m)
+		keepOnBridges(m)
 		for lane = 1, 3 do
 			if not m.laneWinner[lane] then
 				if c[1][lane] == 0 and c[2][lane] > 0 then
@@ -573,7 +659,7 @@ function BattleSim.new(Config)
 	-- Волна выходит из своих ворот: колонна по двое, стрелки и осадные у стены, ближний бой впереди.
 	-- wave — список { class, rank, lane, banner }; mult — сила армии; cap — предел живых на линию.
 	-- Возвращает, сколько бойцов вышло.
-	function Sim.spawnWave(m, side, wave, mult, cap)
+	function Sim.spawnWave(m, side, wave, mult, cap, siege)
 		local spawned = 0
 		m.banners = m.banners or {}
 		for lane = 1, 3 do
@@ -604,7 +690,7 @@ function BattleSim.new(Config)
 				local col = (i - 1) % 2
 				local x = baseX(side, gx - 10 - row * 4)
 				local z = Sim.laneZ(lane, x) + (col - 0.5) * 3.6
-				local u = spawnUnit(m, side, it.class, it.rank, lane, x, z, false, mult)
+				local u = spawnUnit(m, side, it.class, it.rank, lane, x, z, false, mult, siege)
 				if it.banner then
 					u.banner = true
 					table.insert(m.banners, u)
@@ -652,8 +738,12 @@ function BattleSim.new(Config)
 			return
 		end
 		for _, u in ipairs(Sim.unitsNear(m, side, x, z, radius)) do
-			u.x += dirX / len * dist
-			u.z += dirZ / len * dist
+			-- толчок упирается в стену: если по пути закрытая стена, боец остаётся на своей стороне
+			local nx, nz = u.x + dirX / len * dist, u.z + dirZ / len * dist
+			if not Sim.walled(m, u.lane, u.x, u.z, nx, nz) then
+				u.x, u.z = nx, nz
+				Sim.clampToBridge(u) -- толчок не выносит за край моста даже на один шаг
+			end
 		end
 	end
 
@@ -693,7 +783,9 @@ function BattleSim.new(Config)
 	function Sim.horn(m, side, lane)
 		local H = Config.LaneDefense.horn
 		m.horn = m.horn or {}
-		m.horn[side] = { lane = lane, waves = H.waves }
+		-- счётчик уменьшается на выходе каждой новой волны: +1, чтобы обещанные волны были полными,
+		-- а не «текущая недоигранная и ещё одна» (отчёт тестера 25)
+		m.horn[side] = { lane = lane, waves = H.waves + 1 }
 		local gx = Map.GateX[lane]
 		for i = 1, H.guards do
 			local x = baseX(side, gx - 6 - math.floor((i - 1) / 2) * 3)
@@ -716,10 +808,34 @@ function BattleSim.new(Config)
 		if (m.turn or 1) < H.fromTurn then
 			return "Рог появится с " .. H.fromTurn .. " хода"
 		end
-		if Sim.buildingHp(m, side) > Sim.buildingHp(m, 3 - side) * H.weaker then
+		local far = H.farBehind and Sim.buildingHp(m, side) < Sim.buildingHp(m, 3 - side) * H.farBehind
+		if H.behindTurns and H.behindTurns > 0 and not far then
+			local streak = m.behindStreak and m.behindStreak[side] or 0
+			if streak < H.behindTurns then
+				return string.format("Рог дают тому, кто отстаёт по прочности построек %d хода подряд", H.behindTurns)
+			end
+		elseif H.weaker and Sim.buildingHp(m, side) > Sim.buildingHp(m, 3 - side) * H.weaker then
 			return "Рог дают только тому, чья база слабее на четверть"
 		end
 		return nil
+	end
+
+	-- Конец хода: кто сколько ходов подряд отстаёт по прочности построек (для Рога)
+	function Sim.turnEnd(m)
+		local H = Config.LaneDefense.horn
+		m.behindStreak = m.behindStreak or { 0, 0 }
+		for side = 1, 2 do
+			-- отставание в долях полной прочности: 0.02 — на 2 п.п., а не на 2% от прочности соперника
+			local mine, mineMax = Sim.buildingHp(m, side)
+			local theirs, theirsMax = Sim.buildingHp(m, 3 - side)
+			local mineF = mineMax > 0 and mine / mineMax or 0
+			local theirsF = theirsMax > 0 and theirs / theirsMax or 0
+			if theirsF - mineF > (H.behindBy or 0) then
+				m.behindStreak[side] += 1
+			else
+				m.behindStreak[side] = 0
+			end
+		end
 	end
 
 	-- Новая волна: Рог действует ещё на одну волну меньше
@@ -761,7 +877,7 @@ function BattleSim.new(Config)
 		return hp, maxHp
 	end
 
-	-- Если Цитадели устояли до конца, побеждает тот, у кого осталось больше прочности построек.
+	-- Если Цитадели устояли до последнего хода (предел или страховка), побеждает тот, у кого осталось больше прочности построек.
 	function Sim.decideWinner(m)
 		if not m.winner then
 			local a = Sim.buildingHp(m, 1)

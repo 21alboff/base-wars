@@ -701,6 +701,16 @@ if SCENARIO == "lobby" then
 	require("BattleServer")
 	local remotes = game:GetService("ReplicatedStorage"):FindFirstChild("BattleRemotes")
 	local botStart, botArmyAt70 = nil, nil -- герой бота, вставший за Борю
+	local botFar = 0 -- дальше всего от места, где встал: бот бегает в лес и обратно к казне, смотрим по нескольким моментам
+	local function sampleBot()
+		local brain = require("BotHero").brain(2)
+		if brain and botStart then
+			botFar = math.max(botFar, (Vector3.new(brain.pos.x, 0, brain.pos.z) - botStart).Magnitude)
+		end
+	end
+	for _, t in ipairs({ 120, 140, 180, 200, 220, 240 }) do
+		at(t, sampleBot)
+	end
 	local Lobby, ArmyChoice = remotes.Lobby.OnServerEvent, remotes.ArmyChoice.OnServerEvent
 
 	-- последнее сообщение игроку по событию remote, подходящее под условие
@@ -785,6 +795,7 @@ if SCENARIO == "lobby" then
 		root.Name = "HumanoidRootPart"
 		root.CFrame = CFrame.new(Creeps.get(target).root.Position + Vector3.new(5, 0, 0))
 		root.Parent = body
+		body.PrimaryPart = root -- как у настоящего персонажа: PivotTo переносит по корню
 		body.Parent = workspace
 		A.Character = body
 		local function campHp() -- здоровье всех живых мобов на карте
@@ -846,6 +857,41 @@ if SCENARIO == "lobby" then
 			check(string.format("астральная стрела сняла %.0f из ожидаемых %.0f", before - c.hum.Health, math.min(want, before)),
 				math.abs((before - c.hum.Health) - math.min(want, before)) < 1)
 		end
+		do
+			-- посох мага: обычный удар достаёт издалека; меч Лиходея с того же места — нет
+			local AttackEv = game:GetService("ReplicatedStorage"):FindFirstChild("HeroRemotes").Attack.OnServerEvent
+			local live, liveHp = nil, 0
+			for _, ch in ipairs(workspace:FindFirstChild("Creeps"):GetChildren()) do
+				local cc = Creeps.get(ch)
+				if cc and cc.hum.Health > liveHp then
+					live, liveHp = ch, cc.hum.Health
+				end
+			end
+			local c = live and Creeps.get(live)
+			if c then
+				local from = c.root.Position + Vector3.new(20, 0, 0)
+				root.CFrame = CFrame.lookAt(from, Vector3.new(c.root.Position.X, from.Y, c.root.Position.Z))
+				root.AssemblyLinearVelocity = Vector3.zero
+				A:SetAttribute("HeroClass", "rogue")
+				clock += 2
+				local before = c.hum.Health
+				AttackEv:__fire(A, "light", { live }, {})
+				check("меч Лиходея с 20 стадов не достаёт", c.hum.Health == before)
+				A:SetAttribute("HeroClass", "mage")
+				clock += 2
+				AttackEv:__fire(A, "light", { live }, {})
+				check(string.format("посох мага бьёт с 20 стадов (%.0f -> %.0f)", before, c.hum.Health), c.hum.Health < before)
+			end
+		end
+		do
+			-- мана: без маны способность не срабатывает, перезарядка не начинается
+			A:SetAttribute("Mana", 5)
+			local cdBefore = A:GetAttribute("CD_Q")
+			clock += 30 -- перезарядка точно прошла
+			Skills.use(A, "Q", root.Position + Vector3.new(-10, 0, 0))
+			check("без маны способность не срабатывает", A:GetAttribute("CD_Q") == cdBefore)
+			A:SetAttribute("Mana", nil)
+		end
 		check("выбранный вариант не меняется до конца матча", (function()
 			Skills.pick(A, "Q", "B")
 			return A:GetAttribute("Skill_Q") == "A"
@@ -890,14 +936,49 @@ if SCENARIO == "lobby" then
 				end
 			end
 		end
-		check("на линиях 6 пушек и 24 кнопки «Укрепить» (" .. cannons .. ", " .. forts .. ")", cannons == 6 and forts == 24)
+		check("на каждой внешней башне своя пушка: 12 пушек и 24 кнопки «Укрепить» (" .. cannons .. ", " .. forts .. ")", cannons == 12 and forts == 24)
 		local PPS = game:GetService("ProximityPromptService")
+		local groundY = require("MapGeo").new(require("Config")).heightAt(myCannon.Parent.Position.X, myCannon.Parent.Position.Z)
+		local cannonModel = myCannon.Parent.Parent
+		check("пушка — часть башни (" .. tostring(cannonModel.Parent and cannonModel.Parent.Name) .. ")",
+			cannonModel.Parent ~= nil and (cannonModel.Parent.Name == "Tower" or cannonModel.Parent.Name == "GateTower"))
 		PPS.PromptTriggered:__fire(myCannon, A)
+		local rA = A.Character:FindFirstChild("HumanoidRootPart")
 		check("Аня села за пушку центральной линии", A:GetAttribute("Gunner") == 2)
+		local blade = A.Character:FindFirstChild("HeroSword") and A.Character.HeroSword:FindFirstChild("Blade")
+		check("за пушкой меч спрятан", blade == nil or blade.Transparency == 1)
+		check("и поднялась на балкон башни (" .. math.floor(rA.Position.Y - groundY) .. " над землёй)", rA.Position.Y - groundY > 9)
+		check("балкон снаружи башни со стороны врага", cannonModel:FindFirstChild("Balcony") ~= nil)
 		PPS.PromptTriggered:__fire(myCannon, A)
 		check("и встала из-за пушки", A:GetAttribute("Gunner") == nil)
+		check("встала — меч снова виден", blade == nil or blade.Transparency == 0)
+		check("и спустилась к двери башни (" .. math.floor(rA.Position.Y - groundY) .. ")", rA.Position.Y - groundY < 6)
+		-- сидела за пушкой, а её перенесли к алтарю (начало хода): якорь снят, Аня может ходить
+		PPS.PromptTriggered:__fire(myCannon, A)
+		local rootA = A.Character:FindFirstChild("HumanoidRootPart")
+		check("за пушкой герой на якоре", A:GetAttribute("Gunner") == 2 and rootA.Anchored == true)
+		require("Heroes").teleport(A, CFrame.new(rootA.Position + Vector3.new(0, 0, 60)))
+		check("перенос поднимает героя из-за пушки и снимает якорь", A:GetAttribute("Gunner") == nil and rootA.Anchored == false)
+		check("после переноса нет метки «переносится»", A:GetAttribute("Teleporting") == nil)
+		-- пока героя переносят (ждём подгрузку мира), сесть за пушку нельзя
+		A:SetAttribute("Teleporting", true)
+		PPS.PromptTriggered:__fire(myCannon, A)
+		check("во время переноса за пушку не сесть", A:GetAttribute("Gunner") == nil and rootA.Anchored == false)
+		A:SetAttribute("Teleporting", nil)
+		-- кнопка «Встать» на экране
+		PPS.PromptTriggered:__fire(myCannon, A)
+		game:GetService("ReplicatedStorage"):FindFirstChild("BattleRemotes").LeaveCannon.OnServerEvent:__fire(A)
+		check("кнопка «Встать» поднимает из-за пушки", A:GetAttribute("Gunner") == nil and rootA.Anchored == false)
 		PPS.PromptTriggered:__fire(myFort, A)
 		check("башня укреплена, кнопка ждёт перезарядки", myFort.Enabled == false)
+		-- живой тест в Studio: стоило игроку сесть за пушку, матч обрывался («bot is not a valid member of Player»)
+		PPS.PromptTriggered:__fire(myCannon, A)
+		local sat = A:GetAttribute("Gunner") == 2
+		at(3, function()
+			-- за эти секунды сервер не раз прогнал пушки: матч не оборвался
+			check("игрок сел за пушку, и матч не оборвался", sat and A:GetAttribute("MatchSide") ~= nil)
+			game:GetService("ReplicatedStorage"):FindFirstChild("BattleRemotes").LeaveCannon.OnServerEvent:__fire(A)
+		end)
 		-- Солдаты: меч и способности бьют вражеских солдат вполсилы
 		local prov = Heroes.soldierProvider()
 		local enemy
@@ -926,17 +1007,49 @@ if SCENARIO == "lobby" then
 			root.CFrame = CFrame.new(info.root.Position + Vector3.new(4, 0, 0))
 			Skills.use(A, "W", info.root.Position)
 			local after = prov.get(enemy) and prov.get(enemy).hum.Health or 0
-			local want = math.min(before, 3.5 * Heroes.swordHit(A) * 1.2 * require("Config").HeroLevels.soldierMult)
+			-- сила способности — от её ранга: удар меча того уровня, где получен ранг (не от уровня героя)
+			local Cfg = require("Config")
+			local Lv = require("HeroLevels").new(Cfg)
+			local r = Lv.rank("W", A:GetAttribute("HeroLevel") or 1)
+			local base = Lv.swordDamage(Cfg.HeroClasses.ranks.W[r])
+			local want = math.min(before, Lv.byRank(Cfg.HeroClasses.mage.W.B.hits, r) * base * 1.2 * Cfg.HeroLevels.soldierMult)
 			check(string.format("стрела по солдату сняла %.0f из ожидаемых %.0f (вполсилы)", before - after, want), math.abs((before - after) - want) < 1)
 		end
 		check("Рог на 1 ходу не дают", Heroes.hornCheck(A) ~= nil)
+		do
+			-- передышка: ворота закрыты, герой вне базы возвращается к своему алтарю
+			local hb = game:GetService("RunService").Heartbeat
+			local side = A:GetAttribute("MatchSide")
+			root.CFrame = CFrame.new(0, root.Position.Y, 0) -- середина карты, далеко от обеих баз
+			hb:__fire(0.2)
+			check("без закрытых ворот героя с поля не уносит", math.abs(root.Position.X) < 1)
+			workspace:SetAttribute("GatesLocked", true)
+			hb:__fire(0.2)
+			local x = root.Position.X
+			check(string.format("в передышку герой вне базы возвращён к своему алтарю (x=%.0f)", x),
+				side ~= nil and math.abs(x) > 100 and (x < 0) == (side == 1))
+			local told = false
+			for _, f in ipairs(__FIRED) do
+				if f.player == A and type(f.data) == "table" and string.find(f.data.note or "", "ворота закрыты") then
+					told = true
+				end
+			end
+			check("герою сказали, что ворота закрыты", told)
+			workspace:SetAttribute("GatesLocked", nil)
+		end
 		Skills.reset(A)
 		A:SetAttribute("HeroClass", "mage")
 		A.Character = nil
 		body:Destroy()
 	end)
+	at(62, function()
+		-- казна сама не пополняется: уровень армии только от сданного золота
+		local s = last("State", A)
+		check("без сдачи золота казна пуста (" .. tostring(s.army and s.army.treasury) .. ")", s.army ~= nil and (s.army.treasury or 0) == 0 and s.army.choice == nil)
+		require("Heroes").onDeposit(A, A:GetAttribute("MatchSide"), 30)
+	end)
 	at(66, function()
-		-- две волны по 15 золота: в казне 30, открылся выбор 2 уровня
+		-- Аня сдала 30 золота: открылся выбор 2 уровня
 		local s = last("State", A, function(d) return d.army and d.army.choice ~= nil end)
 		check("Ане открылся выбор нового бойца", s ~= nil and s.army.choice.level == 2 and #s.army.choice.options == 2)
 		local id = last("State", A).matchId
@@ -969,6 +1082,12 @@ if SCENARIO == "lobby" then
 		botArmyAt70 = last("State", A).enemyArmyLevel or 1
 	end)
 	at(160, function()
+		-- передышка перед 2 ходом: ворота закрыты, герой бота стоит на своей базе
+		local brain = require("BotHero").brain(2)
+		check("в передышку ворота закрыты", workspace:GetAttribute("BattleTurn") == 2 and workspace:GetAttribute("GatesLocked") == true)
+		check(string.format("в передышку герой бота у своего алтаря (x=%.0f)", brain and brain.pos.x or 0), brain ~= nil and brain.pos.x > 200)
+	end)
+	at(140, function()
 		-- третья волна первого хода: кэмпы, которые бот зачистил, и в мире пусты (вернутся со следующим ходом)
 		local brain = require("BotHero").brain(2)
 		local cleared, match = 0, true
@@ -986,7 +1105,8 @@ if SCENARIO == "lobby" then
 	at(250, function()
 		local bot = workspace:FindFirstChild("BotHero2")
 		local brain = require("BotHero").brain(2)
-		local moved = brain and botStart and (Vector3.new(brain.pos.x, 0, brain.pos.z) - botStart).Magnitude or 0
+		sampleBot()
+		local moved = botFar
 		print(string.format("-- лобби: бот за Борю: уровень героя %d, кэмпов %d, сдал в казну %d", brain.level, brain.stats.camps, brain.stats.deposited))
 		check(string.format("герой бота ушёл от алтаря (%d стадов)", math.floor(moved)), moved > 20)
 		local title = nil

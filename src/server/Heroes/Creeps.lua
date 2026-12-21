@@ -11,6 +11,8 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local Debris = game:GetService("Debris")
+local TweenService = game:GetService("TweenService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
@@ -243,6 +245,59 @@ local function aliveCount(camp)
 	return alive
 end
 
+-- Настоящая земля под точкой: луч вниз по ландшафту и постройкам мимо зверей и героев.
+-- MapGeo.walkHeight бывает на 1–3 шипа ниже Terrain, и мелкие звери проваливались под землю (живой тест в Studio).
+local function groundAt(x, z)
+	local walk = Geo.walkHeight(x, z)
+	local skip = { folder }
+	for _, p in ipairs(Players:GetPlayers()) do
+		if p.Character then
+			table.insert(skip, p.Character)
+		end
+	end
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = skip
+	local hit = workspace:Raycast(Vector3.new(x, walk + 60, z), Vector3.new(0, -160, 0), params)
+	-- только сама земля под ногами: не вода и не верх камня или дерева (гиганты вставали на 5 стадов выше дома)
+	if hit and hit.Material ~= Enum.Material.Water and hit.Position.Y > walk - 4 and hit.Position.Y <= walk + 2 then
+		return math.max(hit.Position.Y, walk)
+	end
+	return walk
+end
+
+-- Ярость: кабан без напарника, тролль при малом здоровье. Быстрее, чаще, больнее; голова наливается красным.
+local function enrage(c, cfg)
+	if c.enraged then
+		return
+	end
+	c.enraged = true
+	c.cdMult = cfg.cooldown or 1
+	c.dmgRage = cfg.damage or 1
+	if cfg.speed then
+		c.hum.WalkSpeed = c.spec.speed * cfg.speed
+	end
+	c.headColor = Color3.fromRGB(150, 25, 20)
+	c.head.Color = c.headColor
+	if api and api.broadcastHit then
+		api.broadcastHit(nil, c.model, c.root.Position, 0, "rage")
+	end
+end
+
+-- Кэмп успокоился и вылечился: ярость проходит
+local function calmDown(c)
+	if c.enraged then
+		c.enraged = false
+		c.cdMult = nil
+		c.dmgRage = nil
+		c.hum.WalkSpeed = c.spec.speed
+		c.headColor = c.baseHeadColor
+		c.head.Color = c.headColor
+	end
+	c.nextRoar = nil
+	c.swings = 0
+end
+
 local function spawnCamp(camp)
 	camp.members = {}
 	camp.clearedAt = nil
@@ -253,7 +308,7 @@ local function spawnCamp(camp)
 		local spec = CC[entry[1]]
 		local f = facingOf(camp.side)
 		local pos = camp.center + Vector3.new(entry[2] * f, 0, entry[3])
-		pos = Vector3.new(pos.X, Geo.walkHeight(pos.X, pos.Z), pos.Z)
+		pos = Vector3.new(pos.X, groundAt(pos.X, pos.Z) + 1, pos.Z) -- с запасом: зверь встаёт на землю, а не в неё
 		local model, root, hum, head
 		if spec.behavior == "slam" or entry[1] == "Troll" then
 			model, root, hum, head = buildGiant(spec, pos)
@@ -273,6 +328,7 @@ local function spawnCamp(camp)
 			hum = hum,
 			head = head,
 			headColor = head.Color,
+			baseHeadColor = head.Color,
 			spec = spec,
 			camp = camp,
 			home = pos,
@@ -290,6 +346,13 @@ local function spawnCamp(camp)
 		table.insert(camp.members, model)
 		hum.Died:Connect(function()
 			creeps[model] = nil
+			-- кабан, у которого убили напарника, свирепеет
+			for _, m in ipairs(camp.members) do
+				local o = creeps[m]
+				if o and o.spec.avenge and o.hum.Health > 0 then
+					enrage(o, o.spec.avenge)
+				end
+			end
 			if c.telegraph then
 				c.telegraph:Destroy()
 				c.telegraph = nil
@@ -452,7 +515,12 @@ local function clearTelegraph(c)
 		c.telegraph:Destroy()
 		c.telegraph = nil
 	end
+	c.special = nil
 	c.head.Color = c.headColor
+	if c.windupMark then
+		c.windupMark:Destroy()
+		c.windupMark = nil
+	end
 end
 
 -- Удар героя по существу. dir — направление удара по земле (единичный Vector3).
@@ -471,8 +539,13 @@ function Creeps.damage(model, amount, attacker, dir, knockKind, sprint, opts)
 		end
 		c.hitBy[attacker] = now
 	end
+	local note = nil -- как подписать цифру урона у героя
 	if now < c.exposedUntil then
 		amount *= c.spec.exposedMult or 1 -- голем открыт после удара о землю
+		note = c.spec.stoneSkin and "exposed" or nil
+	elseif c.spec.stoneSkin then
+		amount *= c.spec.stoneSkin -- каменная кожа: бейте, когда голем раскрылся после удара о землю
+		note = "stone"
 	end
 	-- Урон по кэмпу копится по игрокам: золото за зачистку делится по доле урона
 	local dealt = math.min(amount, c.hum.Health)
@@ -493,19 +566,20 @@ function Creeps.damage(model, amount, attacker, dir, knockKind, sprint, opts)
 
 	c.returning = false
 	if opts.noKnock then
-		return dealt
+		return dealt, note
 	end
 
 	-- Тычок: на короткое время скорость задаёт сила удара, а не ноги существа. Разбег кабана не сбивается.
 	local side, up = Combat.knockSpeed(knockKind, sprint, c.spec.weight, false)
 	side *= opts.knockMult or 1
-	if (side > 0 or up > 0) and not c.dashUntil then
+	-- Голема и тролля в замахе не сбить: от их удара надо уходить, а не перебивать его
+	if (side > 0 or up > 0) and not c.dashUntil and not (c.spec.poise and c.windupUntil) then
 		c.stunUntil = math.max(c.stunUntil, now + Config.Hero.knock.duration)
 		c.windupUntil = nil
 		clearTelegraph(c)
 		push(c, dir * side + Vector3.new(0, up, 0), Config.Hero.knock.duration)
 	end
-	return dealt
+	return dealt, note
 end
 
 -- Для навыков: живые существа в круге, данные существа, оглушение и замедление
@@ -553,7 +627,7 @@ end
 ------------------------------------------------------------------
 -- Поведение
 ------------------------------------------------------------------
-local function telegraphPart(size, cf, shape)
+local function telegraphPart(size, cf, shape, windup)
 	local p = Instance.new("Part")
 	p.Name = "Telegraph"
 	p.Anchored = true
@@ -570,7 +644,43 @@ local function telegraphPart(size, cf, shape)
 	p.Size = size
 	p.CFrame = cf
 	p.Parent = folder
+	-- Внутри метки растёт яркая заливка: когда она заполнит метку целиком, придёт удар.
+	-- Так видно не только где, но и когда, даже если край метки прячется под крупным существом.
+	if windup and windup > 0 then
+		local fill = p:Clone()
+		fill.Name = "Fill"
+		fill.Transparency = 0.15
+		fill.Color = Color3.fromRGB(255, 90, 60)
+		local full = size + Vector3.new(0.02, 0, 0)
+		if shape == Enum.PartType.Cylinder then
+			fill.Size = Vector3.new(full.X, 0.4, 0.4)
+		else
+			fill.Size = Vector3.new(full.X, size.Y + 0.02, 0.4)
+		end
+		fill.CFrame = cf
+		fill.Parent = p
+		TweenService:Create(fill, TweenInfo.new(windup, Enum.EasingStyle.Linear), {
+			Size = shape == Enum.PartType.Cylinder and full or Vector3.new(full.X, size.Y + 0.02, size.Z),
+		}):Play()
+	end
 	return p
+end
+
+-- Замах: всё существо обводится красным контуром, видным сквозь стены и с любой камеры.
+-- Метка на земле у крупных существ прячется под их телом, контур — главный сигнал «уходи».
+local function markWindup(c)
+	c.head.Color = Color3.fromRGB(200, 60, 50)
+	if not c.windupMark then
+		local h = Instance.new("Highlight")
+		h.Name = "Windup"
+		h.FillColor = Color3.fromRGB(255, 40, 30)
+		h.FillTransparency = 0.55
+		h.OutlineColor = Color3.fromRGB(255, 60, 40)
+		h.OutlineTransparency = 0
+		h.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+		h.Parent = c.model
+		c.windupMark = h
+	end
 end
 
 -- Цель существа: игрок (герой) или призванный скелет (Model с Humanoid)
@@ -587,8 +697,9 @@ local function targetParts(target)
 	return nil, nil
 end
 
-local function hitHero(c, target, damage)
-	damage = math.max(1, math.floor(damage * (c.dmgMult or 1) + 0.5)) -- кэмпы высокого уровня бьют больнее
+local function hitHero(c, target, damage, extra)
+	extra = extra or {}
+	damage = math.max(1, math.floor(damage * (c.dmgMult or 1) * (c.dmgRage or 1) + 0.5)) -- кэмпы высокого уровня бьют больнее
 	if typeof(target) == "Instance" and not target:IsA("Player") then
 		-- скелет героя: просто урон
 		local _, hum = targetParts(target)
@@ -602,9 +713,11 @@ local function hitHero(c, target, damage)
 		api.broadcastHit(nil, target.Character, c.root.Position, 0, "dodge")
 		return
 	end
+	local knock = extra.knock or c.spec.knock
 	api.damageHero(target, damage, c.model, c.root.Position, {
-		kind = c.spec.knock == "strong" and "heavy" or "light",
-		knock = c.spec.knock,
+		kind = knock == "strong" and "heavy" or "light",
+		knock = knock,
+		stun = extra.stun,
 	})
 end
 
@@ -613,10 +726,24 @@ local function startAttack(c, now, targetRoot)
 	local spec = c.spec
 	local pos = c.root.Position
 	c.windupUntil = now + spec.windup
-	c.nextAttack = now + spec.cooldown
+	c.nextAttack = now + spec.cooldown * (c.cdMult or 1)
 	c.hum:MoveTo(pos)
-	c.head.Color = Color3.fromRGB(200, 60, 50)
+	markWindup(c)
 	local ground = Geo.walkHeight(pos.X, pos.Z) + 0.15
+	c.swings = (c.swings or 0) + 1
+	if spec.sweep and c.swings % spec.sweep.every == 0 then
+		-- размах дубиной: широкая полоса перед собой (красный прямоугольник 2R×R), долгий замах — уйти за спину
+		local S = spec.sweep
+		local d = targetRoot.Position - pos
+		d = Vector3.new(d.X, 0, d.Z)
+		c.sweepDir = d.Magnitude > 0.1 and d.Unit or c.root.CFrame.LookVector
+		c.special = "sweep"
+		c.windupUntil = now + S.windup
+		local mid = Vector3.new(pos.X, ground, pos.Z) + c.sweepDir * (S.radius / 2)
+		c.telegraph = telegraphPart(Vector3.new(S.radius * 2, 0.2, S.radius), CFrame.lookAt(mid, mid + c.sweepDir), nil, S.windup)
+		c.root.CFrame = CFrame.lookAt(pos, pos + c.sweepDir)
+		return
+	end
 	if spec.behavior == "charge" then
 		-- Направление разбега выбрано сейчас и больше не меняется: от него можно уйти шагом в сторону
 		local d = targetRoot.Position - pos
@@ -624,12 +751,12 @@ local function startAttack(c, now, targetRoot)
 		c.dashDir = d.Magnitude > 0.1 and d.Unit or c.root.CFrame.LookVector
 		local len = spec.dashSpeed * spec.dashTime + 3
 		local mid = Vector3.new(pos.X, ground, pos.Z) + c.dashDir * (len / 2)
-		c.telegraph = telegraphPart(Vector3.new(2.4, 0.2, len), CFrame.lookAt(mid, mid + c.dashDir))
+		c.telegraph = telegraphPart(Vector3.new(2.4, 0.2, len), CFrame.lookAt(mid, mid + c.dashDir), nil, spec.windup)
 		c.root.CFrame = CFrame.lookAt(pos, pos + c.dashDir)
 	elseif spec.behavior == "slam" then
 		local r = spec.radius
 		c.telegraph = telegraphPart(Vector3.new(0.2, r * 2, r * 2),
-			CFrame.new(pos.X, ground, pos.Z) * CFrame.Angles(0, 0, math.rad(90)), Enum.PartType.Cylinder)
+			CFrame.new(pos.X, ground, pos.Z) * CFrame.Angles(0, 0, math.rad(90)), Enum.PartType.Cylinder, spec.windup)
 	end
 end
 
@@ -637,7 +764,50 @@ end
 local function finishAttack(c, now, list)
 	local spec = c.spec
 	local pos = c.root.Position
+	local special = c.special
 	clearTelegraph(c)
+	if special == "sweep" then
+		local S = spec.sweep
+		for _, h in ipairs(list) do
+			local d = h.root.Position - pos
+			d = Vector3.new(d.X, 0, d.Z)
+			-- попадание ровно по метке: прямоугольник перед троллем (и вплотную к нему)
+			local ahead = d:Dot(c.sweepDir)
+			local side = math.abs(d.X * c.sweepDir.Z - d.Z * c.sweepDir.X)
+			if ahead >= -1.5 and ahead <= S.radius and side <= S.radius then
+				hitHero(c, h.player, spec.damage * S.mult, { knock = "strong" })
+			end
+		end
+		api.broadcastHit(nil, c.model, pos, 0, "slam")
+		return
+	elseif special == "throw" then
+		local T = spec.throw
+		for _, h in ipairs(list) do
+			local d = h.root.Position - c.throwPos
+			if Vector3.new(d.X, 0, d.Z).Magnitude <= T.radius then
+				hitHero(c, h.player, T.damage, { knock = "medium" })
+			end
+		end
+		api.broadcastHit(nil, c.model, c.throwPos, 0, "slam")
+		return
+	elseif special == "roar" then
+		local R = CC.levels[c.camp.level].roar
+		for _, h in ipairs(list) do
+			local d = h.root.Position - pos
+			if Vector3.new(d.X, 0, d.Z).Magnitude <= R.radius then
+				hitHero(c, h.player, R.damage, { knock = "weak", stun = R.stun })
+			end
+		end
+		-- стая подлечивается от рёва
+		for _, m in ipairs(c.camp.members) do
+			local o = creeps[m]
+			if o and o ~= c and o.hum.Health > 0 then
+				o.hum.Health = math.min(o.hum.MaxHealth, o.hum.Health + o.hum.MaxHealth * R.healPack)
+			end
+		end
+		api.broadcastHit(nil, c.model, pos, 0, "roar")
+		return
+	end
 	if spec.behavior == "charge" then
 		c.dashUntil = now + spec.dashTime
 		c.dashHit = {}
@@ -651,6 +821,21 @@ local function finishAttack(c, now, list)
 		end
 		c.exposedUntil = now + spec.exposed -- после удара голем открыт
 		api.broadcastHit(nil, c.model, pos, 0, "slam")
+		if spec.stoneSkin then
+			-- раскрылся: светится золотым, пока по нему проходит двойной урон
+			local h = Instance.new("Highlight")
+			h.Name = "Exposed"
+			h.FillColor = Color3.fromRGB(255, 200, 60)
+			h.FillTransparency = 0.45
+			h.OutlineColor = Color3.fromRGB(255, 240, 150)
+			h.Parent = c.model
+			Debris:AddItem(h, spec.exposed)
+			task.delay(0.35, function()
+				if c.hum.Health > 0 then
+					api.broadcastHit(nil, c.model, c.root.Position + Vector3.new(0, 3, 0), 0, "opened")
+				end
+			end)
+		end
 	else
 		local targetRoot = targetParts(c.target)
 		if targetRoot and (targetRoot.Position - pos).Magnitude <= spec.range + 1.5 then
@@ -662,6 +847,22 @@ end
 
 local function think(c, now, list)
 	if c.hum.Health <= 0 then
+		return
+	end
+	-- Зверь провалился под землю: возвращаем домой, пока он не улетел за предел мира.
+	-- Если его детали уже уничтожены, считаем погибшим, иначе кэмп нельзя зачистить.
+	if not c.root.Parent then
+		c.hum.Health = 0
+		return
+	end
+	if c.root.Position.Y < c.home.Y - 25 then
+		c.target = nil
+		c.returning = false
+		c.windupUntil = nil
+		c.dashUntil = nil
+		clearTelegraph(c)
+		c.root.AssemblyLinearVelocity = Vector3.zero
+		c.model:PivotTo(CFrame.new(c.home + Vector3.new(0, 2, 0)) * c.root.CFrame.Rotation)
 		return
 	end
 	local spec = c.spec
@@ -722,9 +923,11 @@ local function think(c, now, list)
 
 	if c.returning then
 		c.hum:MoveTo(c.home)
-		if (pos - c.home).Magnitude < 3 then
+		local back = pos - c.home
+		if Vector3.new(back.X, 0, back.Z).Magnitude < 3 then -- по земле: гигант выше точки дома тоже дома
 			c.returning = false
 			c.hum.Health = c.hum.MaxHealth -- бросили погоню — вылечились
+			calmDown(c)
 			-- Весь кэмп успокоился: старый урон не считается, делёж наград начинается заново
 			local calm = true
 			for _, m in ipairs(camp.members) do
@@ -747,7 +950,8 @@ local function think(c, now, list)
 	end
 
 	if not targetRoot then
-		if (pos - c.home).Magnitude > 6 then
+		local away = pos - c.home
+		if Vector3.new(away.X, 0, away.Z).Magnitude > 6 then
 			c.returning = true -- цели нет, а существо далеко от дома
 		end
 		return
@@ -762,6 +966,49 @@ local function think(c, now, list)
 	end
 
 	local dist = (targetRoot.Position - pos).Magnitude
+	local ground = Geo.walkHeight(pos.X, pos.Z) + 0.15
+
+	-- Тролль при малом здоровье свирепеет
+	if spec.enrage and not c.enraged and c.hum.Health < c.hum.MaxHealth * spec.enrage.below then
+		enrage(c, spec.enrage)
+	end
+
+	-- Рёв тролля логова: большой круг, оглушает и лечит стаю
+	local R = CC.levels[camp.level] and CC.levels[camp.level].roar
+	if R and spec.regen then
+		c.nextRoar = c.nextRoar or (now + R.first)
+		if now >= c.nextRoar then
+			c.nextRoar = now + R.every
+			c.special = nil
+			c.hum:MoveTo(pos)
+			markWindup(c)
+			c.telegraph = telegraphPart(Vector3.new(0.2, R.radius * 2, R.radius * 2),
+				CFrame.new(pos.X, ground, pos.Z) * CFrame.Angles(0, 0, math.rad(90)), Enum.PartType.Cylinder, R.windup)
+			c.telegraph.Transparency = 0.65
+			c.special = "roar"
+			c.windupUntil = now + R.windup
+			c.nextAttack = math.max(c.nextAttack, c.windupUntil + 0.6)
+			return
+		end
+	end
+
+	-- Голем: кто держится на расстоянии, в того летит валун
+	local T = spec.throw
+	if T and dist > T.range and now >= (c.nextThrow or 0) then
+		c.nextThrow = now + T.cooldown
+		local tp = targetRoot.Position
+		c.throwPos = Vector3.new(tp.X, 0, tp.Z)
+		c.hum:MoveTo(pos)
+		markWindup(c)
+		local gy = Geo.walkHeight(tp.X, tp.Z) + 0.15
+		c.telegraph = telegraphPart(Vector3.new(0.2, T.radius * 2, T.radius * 2),
+			CFrame.new(tp.X, gy, tp.Z) * CFrame.Angles(0, 0, math.rad(90)), Enum.PartType.Cylinder, T.windup)
+		c.special = "throw"
+		c.windupUntil = now + T.windup
+		c.root.CFrame = CFrame.lookAt(pos, Vector3.new(tp.X, pos.Y, tp.Z))
+		return
+	end
+
 	local reach = spec.range
 	if dist <= reach and now >= c.nextAttack then
 		startAttack(c, now, targetRoot)

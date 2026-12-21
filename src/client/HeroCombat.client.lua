@@ -268,12 +268,28 @@ end)
 ------------------------------------------------------------------
 -- Кого задел удар
 ------------------------------------------------------------------
+-- Оружие класса: у мага посох бьёт зарядом издалека (reach больше, полоса уже), у остальных меч.
+-- Сервер сам оставит ближнюю цель и проверит дальность; здесь только кого видно впереди.
+local function weapon()
+	local HC = Config.HeroClasses
+	local c = player:GetAttribute("HeroClass")
+	local cls = HC[c] and c ~= "order" and HC[c] or HC[HC.order[1]]
+	local w = cls and cls.weapon
+	return w and w.ranged and w or nil
+end
+
+local function reachNow()
+	local w = weapon()
+	return w and w.reach or H.reach, w and w.width or H.width
+end
+
 local function findTargets()
 	local params = OverlapParams.new()
 	params.FilterDescendantsInstances = { character }
 	params.FilterType = Enum.RaycastFilterType.Exclude
-	local boxCf = root.CFrame * CFrame.new(0, 0, -H.reach / 2)
-	local parts = workspace:GetPartBoundsInBox(boxCf, Vector3.new(H.width, 7, H.reach + 1), params)
+	local reach, width = reachNow()
+	local boxCf = root.CFrame * CFrame.new(0, 0, -reach / 2)
+	local parts = workspace:GetPartBoundsInBox(boxCf, Vector3.new(width, 9, reach + 1), params)
 	local found, list = {}, {}
 	local mySide = player:GetAttribute("MatchSide")
 	for _, p in ipairs(parts) do
@@ -301,31 +317,46 @@ local function findTargets()
 	return list
 end
 
--- Мягкое наведение: удар доворачивает героя к ближайшей цели в конусе 60°
+-- Мягкое наведение: удар доворачивает героя к ближайшей цели в конусе 150° (по 75° в стороны),
+-- а если там никого — к ближайшему врагу вплотную с любой стороны (волки обходят героя; на телефоне джойстиком
+-- целиться трудно, живой тест в Studio). Свои солдаты и свои герои не в счёт.
+local AIM_HALF = math.cos(math.rad(75))
 local function softAim()
 	local params = OverlapParams.new()
 	params.FilterDescendantsInstances = { character }
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	local look = root.CFrame.LookVector
 	local flatLook = Vector3.new(look.X, 0, look.Z).Unit
-	local best, bestDist = nil, H.reach + 3
+	local reach = reachNow()
+	local best, bestDist = nil, reach + 4
+	local near, nearDist = nil, H.reach + 1 -- вплотную со спины доворачиваемся только на дистанцию меча
 	local seen = {}
-	for _, p in ipairs(workspace:GetPartBoundsInRadius(root.Position, H.reach + 3, params)) do
+	local mySide = player:GetAttribute("MatchSide")
+	for _, p in ipairs(workspace:GetPartBoundsInRadius(root.Position, reach + 4, params)) do
 		local model = p:FindFirstAncestorOfClass("Model")
 		local hum = model and model:FindFirstChildOfClass("Humanoid")
-		if hum and hum.Health > 0 and not seen[model] then
+		local friend = model and mySide ~= nil and model:GetAttribute("Side") == mySide
+		local other = model and Players:GetPlayerFromCharacter(model)
+		if other and mySide ~= nil and other:GetAttribute("MatchSide") == mySide then
+			friend = true
+		end
+		if hum and hum.Health > 0 and not seen[model] and not friend then
 			seen[model] = true
 			local troot = model:FindFirstChild("HumanoidRootPart") or model.PrimaryPart
 			if troot then
 				local offset = troot.Position - root.Position
 				offset = Vector3.new(offset.X, 0, offset.Z)
 				local d = offset.Magnitude
-				if d > 0.5 and d < bestDist and flatLook:Dot(offset.Unit) > math.cos(math.rad(30)) then
+				if d > 0.5 and d < bestDist and flatLook:Dot(offset.Unit) > AIM_HALF then
 					best, bestDist = offset, d
+				end
+				if d > 0.5 and d < nearDist then
+					near, nearDist = offset, d
 				end
 			end
 		end
 	end
+	best = best or near
 	if best then
 		root.CFrame = CFrame.lookAt(root.Position, root.Position + best)
 	end
@@ -342,11 +373,26 @@ local function isFalling()
 	return humanoid.FloorMaterial == Enum.Material.Air and root.AssemblyLinearVelocity.Y < -1
 end
 
+local attackQueued = false
 local function lightAttack()
 	local now = os.clock()
+	if alive() and now < busyUntil and now >= stunUntil and not depositing and not charging then
+		-- нажали во время взмаха: запоминаем один удар, он выйдет сразу после текущего (клики не пропадают)
+		if not attackQueued then
+			attackQueued = true
+			task.delay(busyUntil - now + 0.02, function()
+				if attackQueued then
+					attackQueued = false
+					lightAttack()
+				end
+			end)
+		end
+		return
+	end
 	if not alive() or now < busyUntil or now < stunUntil or depositing then
 		return
 	end
+	attackQueued = false
 	if now - lastAttack <= H.light.comboWindow then
 		combo = combo % #H.light.mults + 1
 	else
@@ -525,13 +571,28 @@ end), false, Enum.KeyCode.ButtonL3)
 ContextActionService:BindAction("HeroDeposit", touchAction(setDeposit), true, Enum.KeyCode.ButtonY)
 
 ContextActionService:SetTitle("HeroAttack", "Удар")
-ContextActionService:BindAction("HeroPotion", touchAction(function(down)
-	if down then
-		ActionEvent:FireServer("potion")
+-- Зелье — товар лавки гоблина: кнопка на экране появляется, только когда зелья куплены, и показывает запас
+local potionBound = false
+local function refreshPotionButton()
+	local n = player:GetAttribute("Potions") or 0
+	if n > 0 and not potionBound then
+		potionBound = true
+		ContextActionService:BindAction("HeroPotion", touchAction(function(down)
+			if down then
+				ActionEvent:FireServer("potion")
+			end
+		end), true, Enum.KeyCode.ButtonX)
+		ContextActionService:SetPosition("HeroPotion", UDim2.new(1, -320, 1, -170))
+	elseif n <= 0 and potionBound then
+		potionBound = false
+		ContextActionService:UnbindAction("HeroPotion")
 	end
-end), true, Enum.KeyCode.ButtonX)
-ContextActionService:SetTitle("HeroPotion", "Зелье")
-ContextActionService:SetPosition("HeroPotion", UDim2.new(1, -320, 1, -170))
+	if potionBound then
+		ContextActionService:SetTitle("HeroPotion", "Зелье ×" .. n)
+	end
+end
+player:GetAttributeChangedSignal("Potions"):Connect(refreshPotionButton)
+refreshPotionButton()
 ContextActionService:SetTitle("HeroDeposit", "В казну")
 ContextActionService:SetPosition("HeroDeposit", UDim2.new(1, -320, 1, -110))
 ContextActionService:SetPosition("HeroAttack", UDim2.new(1, -170, 1, -150))
@@ -556,7 +617,8 @@ end)
 ------------------------------------------------------------------
 -- Эффекты попаданий: вспышка цели, искры, цифра, звук; у бьющего — стоп-кадр и тряска
 ------------------------------------------------------------------
-local LABEL_TEXT = { push = "толчок", block = "блок", dodge = "уклон", slam = "БУМ!", stun = "оглушён", mark = "МЕТКА", poison = "яд" }
+local LABEL_TEXT = { push = "толчок", block = "блок", dodge = "уклон", slam = "БУМ!", stun = "оглушён", mark = "МЕТКА", poison = "яд",
+	rage = "ЯРОСТЬ!", roar = "РЁВ!", opened = "РАСКРЫТ!" }
 local LABEL_COLOR = {
 	light = Color3.fromRGB(255, 255, 255),
 	heavy = Color3.fromRGB(255, 170, 60),
@@ -569,6 +631,11 @@ local LABEL_COLOR = {
 	skill = Color3.fromRGB(150, 190, 255),
 	mark = Color3.fromRGB(255, 80, 80),
 	poison = Color3.fromRGB(140, 230, 90),
+	rage = Color3.fromRGB(255, 70, 50),
+	stone = Color3.fromRGB(150, 150, 150),
+	exposed = Color3.fromRGB(255, 210, 60),
+	opened = Color3.fromRGB(255, 220, 90),
+	roar = Color3.fromRGB(255, 150, 60),
 }
 
 local function playSound(position)
@@ -692,6 +759,10 @@ HitEvent.OnClientEvent:Connect(function(data)
 	local text = LABEL_TEXT[label] or tostring(data.amount or 0)
 	if label == "crit" then
 		text ..= "!"
+	elseif label == "stone" then
+		text ..= " · камень" -- каменная кожа голема: урон вдвое меньше
+	elseif label == "exposed" then
+		text ..= "!!" -- раскрытый голем: урон вдвое больше
 	end
 	floatingText(data.position, text, LABEL_COLOR[label] or LABEL_COLOR.light, heavy)
 
