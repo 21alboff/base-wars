@@ -317,7 +317,7 @@ local racePanel = make("Frame", {
 	BackgroundTransparency = 0.15,
 }, gui)
 corner(racePanel)
-local raceTitle = label(racePanel, "Выберите расу", UDim2.new(1, -20, 0, 26), UDim2.fromOffset(10, 9))
+local raceTitle = label(racePanel, "Выберите замок", UDim2.new(1, -20, 0, 26), UDim2.fromOffset(10, 9))
 raceTitle.TextSize = 18
 raceTitle.TextXAlignment = Enum.TextXAlignment.Center
 -- «Статистика» игрока (окно StatsUI) — в углу панели выбора расы: в лобби на телефоне и на компьютере
@@ -331,6 +331,15 @@ statsButton.Activated:Connect(function()
 	end
 end)
 statsButton.TextSize = 14
+-- закрыть панель «Перед боем» (выбор замка, класса и режима): лобби снова чистое
+local closePanel -- объявлено ниже
+local closeButton = button(racePanel, "✕", UDim2.fromOffset(44, 40), UDim2.fromOffset(4, 2), Color3.fromRGB(110, 70, 64), function()
+	if closePanel then
+		closePanel()
+	end
+end)
+closeButton.Name = "ClosePanel"
+closeButton.TextSize = 18
 
 local selectedRace = player:GetAttribute("Race")
 if not Races.isValid(selectedRace) then
@@ -432,7 +441,56 @@ local modeSelect = ModeSelect.new(gui, {
 		ChooseRaceEvent:FireServer(selectedRace) -- раса напарника тоже должна быть на сервере до старта
 		LobbyEvent:FireServer("ready", ready)
 	end,
+	onRotate = function()
+		LobbyEvent:FireServer("partyRotate")
+	end,
 })
+
+-- «Друзья» в лобби: всегда под рукой (на телефоне в нижнем ряду на месте «Класса», пока панель закрыта)
+local friendsLobbyButton = button(gui, "Друзья", UDim2.fromOffset(200, 44), UDim2.new(0.5, -100, 1, -60), Color3.fromRGB(92, 78, 140), function()
+	friends:open()
+end)
+friendsLobbyButton.Name = "LobbyFriendsButton"
+friendsLobbyButton.TextSize = 16
+
+------------------------------------------------------------------
+-- Зоны старта в замке-лобби и панель «Перед боем»
+------------------------------------------------------------------
+-- Встал в круг режима (Visuals/LobbyCastle, детали LobbyZone) — открывается панель: выбор замка
+-- (карточки рас), класса (SkillsUI) и «Найти бой». Вышел из круга — панель закрывается, а начатый
+-- там одиночный поиск отменяется. Своя метка у игрока (не уходит на сервер) LobbyPanel:
+--   "zone"  — стоит в круге, "party" — лидер группы выбрал режим, нужно нажать «Готов»,
+--   "home"  — нажал «Мой замок»: перед входом выбирает, какой замок строить (HomeBaseUI)
+-- По ней SkillsUI показывает «Класс», а HomeBaseUI — «Войти в замок».
+local zoneParts = {}
+local zoneMode = nil -- режим круга, в котором стоит герой
+local closedFor = nil -- панель закрыта крестиком: не открываем снова, пока не выйдет из этого круга (или режима группы)
+local function findZones()
+	local castle = workspace:FindFirstChild("LobbyCastle")
+	local folder = castle and castle:FindFirstChild("Zones")
+	if not folder then
+		return false
+	end
+	table.clear(zoneParts)
+	for _, d in ipairs(folder:GetChildren()) do
+		if d.Name == "LobbyZone" and d:GetAttribute("Mode") then
+			table.insert(zoneParts, d)
+		end
+	end
+	return #zoneParts > 0
+end
+local function zoneAt(pos)
+	for _, z in ipairs(zoneParts) do
+		if z.Parent then
+			local d = pos - z.Position
+			local r = (z:GetAttribute("Radius") or 6) + 0.5
+			if d.X * d.X + d.Z * d.Z <= r * r and d.Y > -2 and d.Y < 8 then
+				return z:GetAttribute("Mode")
+			end
+		end
+	end
+	return nil
+end
 local modeFrame = modeSelect.frame
 
 -- Выход из матча: первое нажатие спрашивает, второе (в течение 6 с) подтверждает.
@@ -630,6 +688,7 @@ local LOBBY_PARTS = { racePanel, modeFrame }
 -- на телефоне карточки рас ниже (84): рамка лобби меньше уменьшается, и кнопки режимов и группы
 -- остаются под палец даже на самом низком экране
 local CARD_H_PHONE = 84
+local panelKind = nil -- что открыто: "zone", "party", "home" или nil (лобби чистое)
 local function layoutLobby()
 	local cols = compact and 2 or CARD_COLS
 	local ch = compact and CARD_H_PHONE or CARD_H
@@ -646,26 +705,48 @@ local function layoutLobby()
 		card.name.TextWrapped = not compact
 	end
 	racePanel.Size = UDim2.fromOffset(cols * CARD_W + (cols - 1) * CARD_GAP + 20, rowsN * (ch + CARD_GAP) + RACE_TOP)
+	modeSelect:layout(compact)
+end
+
+-- Где стоят панели. Панель «Перед боем» (зона или «Готов» в группе): замки слева, режим справа (телефон)
+-- или замки по центру и режим под ними (компьютер). «Мой замок»: только замки. Панель закрыта: от
+-- выбора режима остаётся одна строка состояния (поиск, группа) вверху по центру.
+local function placeLobby()
+	local withMode = panelKind == "zone" or panelKind == "party"
+	local hasStatus = modeFrame.Size.Y.Offset > 0
 	if compact then
-		for _, part in ipairs(LOBBY_PARTS) do
-			part.Parent = lobbyBox
+		if panelKind then
+			racePanel.Parent = lobbyBox
+			racePanel.AnchorPoint = Vector2.zero
+			racePanel.Position = UDim2.fromOffset(0, 0)
+			if withMode then
+				modeFrame.Parent = lobbyBox
+				modeFrame.AnchorPoint = Vector2.zero
+				modeFrame.Position = UDim2.fromOffset(COL_X, 0)
+				lobbyBox.Size = UDim2.fromOffset(COL_X + 220, math.max(racePanel.Size.Y.Offset, modeFrame.Size.Y.Offset))
+			else
+				lobbyBox.Size = UDim2.fromOffset(racePanel.Size.X.Offset, racePanel.Size.Y.Offset)
+			end
 		end
-		racePanel.AnchorPoint = Vector2.zero
-		racePanel.Position = UDim2.fromOffset(0, 0)
-		modeSelect:layout(true)
-		modeFrame.Position = UDim2.fromOffset(COL_X, 0)
-		lobbyBox.Size = UDim2.fromOffset(COL_X + 220, math.max(racePanel.Size.Y.Offset, modeFrame.Size.Y.Offset))
-		lobbyBox.Visible = not inMatch
+		if not withMode then
+			modeFrame.Parent = gui
+			modeFrame.AnchorPoint = Vector2.new(0.5, 0)
+			modeFrame.Position = UDim2.new(0.5, 0, 0, 6)
+		end
 	else
-		for _, part in ipairs(LOBBY_PARTS) do
-			part.Parent = gui
-		end
-		lobbyBox.Visible = false
+		racePanel.Parent = gui
+		modeFrame.Parent = gui
 		racePanel.AnchorPoint = Vector2.new(0.5, 1)
-		racePanel.Position = UDim2.new(0.5, 0, 0.5, -124)
-		modeSelect:layout(false)
-		modeFrame.Position = UDim2.new(0.5, -modeFrame.Size.X.Offset / 2, 0.5, -114)
+		racePanel.Position = UDim2.new(0.5, 0, 0.5, withMode and -60 or 60)
+		if withMode then
+			modeFrame.AnchorPoint = Vector2.new(0.5, 0)
+			modeFrame.Position = UDim2.new(0.5, 0, 0.5, -50)
+		else
+			modeFrame.AnchorPoint = Vector2.new(0.5, 0)
+			modeFrame.Position = UDim2.new(0.5, 0, 0, 12)
+		end
 	end
+	modeFrame.Visible = modeFrame.Visible and (withMode or hasStatus)
 end
 
 -- рамка лобби: на экране целиком, внизу место под кнопку «Класс» (SkillsUI)
@@ -713,6 +794,11 @@ gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeChoice)
 local searchSince = nil -- с какого момента ищем соперников
 local BOT_OFFER_AFTER = 30 -- через сколько секунд поиска снова показать режимы (можно выбрать бота)
 
+local lastPanelZone = nil
+local function myParty()
+	return lobby.party
+end
+
 local function refreshLobby()
 	local queued = lobby.status == "queued"
 	-- на своей базе или в Коридоре испытаний меню лобби не мешает: туда вернутся кнопкой «В лобби»
@@ -727,13 +813,108 @@ local function refreshLobby()
 		searchSince = os.clock()
 	end
 	local offerBot = searching and os.clock() - searchSince >= BOT_OFFER_AFTER
-	-- раса выбирается в лобби; в комнате матча она уже приехала с игроком
-	racePanel.Visible = free or (offerBot and not inRoom)
-	modeSelect:refresh(lobby, { free = free, inMatch = inMatch, away = away, offerAgain = offerBot })
-	-- рамка лобби ловит касания: на своей базе и в испытаниях её нет, иначе центр экрана не нажимается
-	lobbyBox.Visible = compact and not inMatch and not away
+	-- что открыто: круг режима, «Готов» в группе или выбор замка перед входом в свой замок
+	local party = myParty()
+	-- закрытая крестиком панель «Готов» снова откроется, когда лидер выберет другой режим
+	if closedFor and string.sub(closedFor, 1, 6) == "party:" and not (party and closedFor == "party:" .. tostring(party.mode)) then
+		closedFor = nil
+	end
+	local kind = nil
+	if not inMatch and not away and not inRoom then
+		if free and zoneMode and closedFor ~= "zone:" .. zoneMode then
+			kind = "zone"
+		elseif free and party and not party.isLeader and party.mode and closedFor ~= "party:" .. party.mode then
+			kind = "party"
+		elseif player:GetAttribute("LobbyPanel") == "home" then
+			kind = "home"
+		end
+	end
+	panelKind = kind
+	if player:GetAttribute("LobbyPanel") ~= kind then
+		player:SetAttribute("LobbyPanel", kind) -- своя метка: SkillsUI показывает «Класс», HomeBaseUI — «Войти в замок»
+	end
+	racePanel.Visible = kind ~= nil
+	modeSelect:refresh(lobby, { zone = zoneMode, panel = kind == "zone" or kind == "party", free = free, inMatch = inMatch, away = away, offerAgain = offerBot })
+	placeLobby()
+	-- рамка лобби ловит касания: она есть, только пока панель открыта
+	lobbyBox.Visible = compact and kind ~= nil
+	-- «Друзья» в лобби: на телефоне на месте «Класса», пока панель закрыта
+	local row = UiFit.lobbyRow(gui)
+	friendsLobbyButton.Visible = not inMatch and not away and not inRoom and not (row and kind ~= nil)
+	if row then
+		friendsLobbyButton.Position, friendsLobbyButton.Size = row.class.position, row.class.size
+	else
+		friendsLobbyButton.Position, friendsLobbyButton.Size = UDim2.new(0.5, -100, 1, -60), UDim2.fromOffset(200, 44)
+	end
 	placeLeave()
 end
+
+closePanel = function()
+	if panelKind == "zone" and zoneMode then
+		closedFor = "zone:" .. zoneMode
+	elseif panelKind == "party" and lobby.party and lobby.party.mode then
+		closedFor = "party:" .. lobby.party.mode
+	end
+	if player:GetAttribute("LobbyPanel") == "home" then
+		player:SetAttribute("LobbyPanel", nil)
+	end
+	refreshLobby()
+end
+
+-- Круг, в котором стоит герой: проверяем несколько раз в секунду
+local function onZoneChanged(old, new)
+	local party = lobby.party
+	local lead = party == nil or party.isLeader
+	if old then
+		if closedFor == "zone:" .. old then
+			closedFor = nil
+		end
+		-- вышел из круга: начатый там поиск отменяется (группу снимает только лидер)
+		local q = lobby.status == "queued" and lobby.mode
+		if lead and q and (q == old or (old == "bot" and q == "teambot")) then
+			LobbyEvent:FireServer("cancel")
+		end
+	end
+	if new and party and party.isLeader and party.mode ~= new then
+		-- лидер группы встал в круг: режим группы — этот (остальные снова жмут «Готов»)
+		LobbyEvent:FireServer("partyMode", new, modeSelect.difficulty)
+	end
+	if new then
+		SoundBank.ui("ShopOpen")
+	end
+	refreshLobby()
+end
+local zoneWait = 0
+local function checkZone()
+	if #zoneParts == 0 or not zoneParts[1].Parent then
+		if not findZones() then
+			return
+		end
+	end
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	local now = nil
+	if root and not inMatch then
+		now = zoneAt(root.Position)
+	end
+	if now ~= zoneMode then
+		local old = zoneMode
+		zoneMode = now
+		onZoneChanged(old, now)
+	end
+end
+RunService.Heartbeat:Connect(function(dt)
+	zoneWait -= dt or 0
+	if zoneWait <= 0 then
+		zoneWait = 0.2
+		checkZone()
+	end
+end)
+player:GetAttributeChangedSignal("LobbyPanel"):Connect(function()
+	if player:GetAttribute("LobbyPanel") ~= panelKind then
+		refreshLobby()
+	end
+end)
 
 LobbyEvent.OnClientEvent:Connect(function(info)
 	if type(info) == "table" then
@@ -772,8 +953,13 @@ end)
 ------------------------------------------------------------------
 StateEvent.OnClientEvent:Connect(function(s)
 	if s.notice then
-		-- короткая заметка от сервера (например, «арена занята»): состояние матча не трогаем
+		-- короткая заметка от сервера (например, «арена занята»): состояние матча не трогаем.
+		-- В лобби плашки хода нет: заметка встаёт в строку панели режима
 		messageText.Text = s.notice
+		if not inMatch then
+			modeSelect:flash(s.notice)
+			placeLobby()
+		end
 		return
 	end
 	state = s
@@ -800,7 +986,7 @@ RunService.Heartbeat:Connect(function(dt)
 	end
 	if not state or not state.turn or state.phase == "ended" then
 		-- вне матча верхняя плашка снова про лобби: таймер и ход прошлого матча не висят
-		local title = IN_ROOM and "Комната матча" or "Выберите расу и режим"
+		local title = IN_ROOM and "Комната матча" or "Выберите замок"
 		if state and state.result then
 			local words = { win = "Победа!", lose = "Поражение.", draw = "Ничья." }
 			title = "Матч окончен: " .. (words[state.result] or "") .. " " .. title

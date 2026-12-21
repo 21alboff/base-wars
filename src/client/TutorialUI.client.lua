@@ -408,12 +408,12 @@ make("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10
 local lobbyButton = make("TextButton", {
 	Name = "TutorialLobbyButton", -- на телефоне место ей задаёт раскладка лобби (UiFit), здесь не трогаем Position
 	Size = UDim2.fromOffset(220, 46),
-	Position = UDim2.new(0.5, -110, 0.5, 116),
+	Position = UDim2.new(1, -232, 1, -60),
 	BackgroundColor3 = Color3.fromRGB(200, 150, 40),
 	Font = Enum.Font.GothamBold,
 	TextSize = 18,
 	TextColor3 = Color3.new(1, 1, 1),
-	Text = "Учебный матч",
+	Text = "Обучение",
 	Visible = false,
 }, gui)
 corner(lobbyButton)
@@ -421,7 +421,7 @@ local lobbyStroke = make("UIStroke", { Color = YELLOW, Thickness = 0 }, lobbyBut
 local lobbyNote = make("TextLabel", {
 	BackgroundTransparency = 1,
 	Size = UDim2.new(1, 0, 0, 18),
-	Position = UDim2.new(0, 0, 1, 4),
+	Position = UDim2.new(0, 0, 0, -22), -- над кнопкой: кнопка стоит внизу справа
 	Font = Enum.Font.GothamBold,
 	TextSize = 14,
 	TextColor3 = YELLOW,
@@ -436,7 +436,8 @@ do
 	UiFit.onResize(gui, function()
 		local row = UiFit.lobbyRow(gui)
 		lobbyInRow = row ~= nil
-		lobbyButton.Position = row and row.tutorial.position or UDim2.new(0.5, -110, 0.5, 116)
+		-- обучение — отдельная кнопка: на компьютере внизу справа, не посреди лобби
+		lobbyButton.Position = row and row.tutorial.position or UDim2.new(1, -232, 1, -60)
 		lobbyButton.Size = row and row.tutorial.size or UDim2.fromOffset(220, 46)
 	end)
 end
@@ -1044,7 +1045,7 @@ RunService.RenderStepped:Connect(function()
 	lobbyButton.Visible = free
 	if free then
 		local fresh = not tutorialDone()
-		lobbyButton.Text = fresh and "Учебный матч" or "Повторить обучение"
+		lobbyButton.Text = fresh and "Обучение" or "Повторить обучение"
 		lobbyButton.TextSize = (fresh and 18 or 15) - (lobbyInRow and 2 or 0)
 		lobbyNote.Visible = fresh and not lobbyInRow
 		lobbyStroke.Thickness = fresh and (2 + 2 * math.abs(math.sin(now * 3))) or 0

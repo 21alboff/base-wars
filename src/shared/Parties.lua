@@ -1,13 +1,17 @@
 -- Группы друзей в лобби: приглашение, принять или отказаться, «готов», выход, лидер.
 -- Игроки здесь — любые ключи (на сервере это Player), сервисов Roblox нет: правила проверяет tests/parties.luau.
 --
--- В группе до Parties.MAX человек (во всех режимах на стороне не больше двух героев). Группа из одного
--- человека не держится: когда второй выходит, группа распадается. Режим выбирает лидер, начать матч
+-- В группе до Parties.MAX человек: вчетвером можно сыграть «2 на 2» между собой, вдвоём — «1 на 1»
+-- друг против друга или «2 на 2» вместе против случайных соперников. Группа из одного человека
+-- не держится: когда последний друг выходит, группа распадается. Режим выбирает лидер, начать матч
 -- он может, когда все остальные нажали «Готов».
+--
+-- Стороны в «2 на 2»: первые двое по порядку состава — синие, остальные — красные
+-- (Shared.Modes.splitGroups). Лидер меняет расстановку кнопкой «Стороны» (Parties.rotate).
 
 local Parties = {}
 
-Parties.MAX = 2
+Parties.MAX = 4
 Parties.INVITE_TTL = 30 -- секунд живёт приглашение
 
 function Parties.new()
@@ -67,7 +71,7 @@ function Parties.invite(s, from, to, now)
 		return false, "Звать в группу может только её лидер."
 	end
 	if mine and #mine.members >= Parties.MAX then
-		return false, "В группе уже двое."
+		return false, "В группе уже " .. Parties.MAX .. " человека."
 	end
 	s.invites[to] = s.invites[to] or {}
 	s.invites[to][from] = now + Parties.INVITE_TTL
@@ -178,6 +182,31 @@ end
 
 -- Собрать группу заново (после возвращения из комнаты матча). list — игроки, лидер первым;
 -- все должны быть без группы. Возвращает группу или nil.
+-- Лидер меняет расстановку сторон: все, кроме лидера, сдвигаются по кругу (лидер со вторым — синие).
+-- Состав прежний, поэтому «Готов» сбрасывается: стороны — часть того, на что соглашались.
+function Parties.rotate(s, p)
+	local party = s.of[p]
+	if not party or party.leader ~= p or #party.members < 3 then
+		return false
+	end
+	local list = party.members
+	local li = table.find(list, party.leader)
+	table.remove(list, li)
+	table.insert(list, 1, party.leader)
+	table.insert(list, table.remove(list, 2))
+	Parties.resetReady(party)
+	return true
+end
+
+-- Стороны группы в «2 на 2» по порядку состава: { {синие}, {красные} }
+function Parties.sides(party, perSide)
+	local sides = { {}, {} }
+	for i, p in ipairs(party.members) do
+		table.insert(sides[i <= perSide and 1 or 2], p)
+	end
+	return sides
+end
+
 function Parties.form(s, list)
 	if #list < 2 or #list > Parties.MAX then
 		return nil

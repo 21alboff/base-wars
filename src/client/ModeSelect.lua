@@ -1,17 +1,20 @@
 -- ModuleScript "ModeSelect" -> StarterPlayerScripts.Client
--- Выбор режима в лобби: четыре карточки (1 против бота, 1 на 1, 2 на 2, 2 против 2 ботов),
--- под ними сложность бота, строка поиска и «Отмена». В комнате матча (свой сервер) вместо карточек —
--- «ждём игроков» и после матча «В лобби» с обратным отсчётом.
--- Собирает и раскладывает экран сам, а когда что показывать, решает DraftUI (он же шлёт заявки серверу).
--- Оформление (цвета, шрифт, рамки) потом накладывает общая тема интерфейса, позиции она не трогает.
+-- Панель «Перед боем». Режим выбирают не кнопками, а местом: в замке-лобби стоят зоны старта
+-- (светящиеся круги, Visuals/LobbyCastle): «2 на 2» и «2 против 2 ботов» с одной стороны двора,
+-- «1 на 1» и «1 против бота» в ряд с другой. Встал в круг — открывается эта панель (рядом с выбором
+-- замка, DraftUI) с названием режима, сложностью бота и кнопкой «Найти бой». В группе друзей лидер
+-- начинает кнопкой «Начать», остальные жмут «Готов»; вчетвером в «2 на 2» лидер меняет «Стороны».
+-- В комнате матча (свой сервер) вместо этого — «ждём игроков» и после матча «В лобби».
+-- Собирает и раскладывает панель сам, а когда её показывать, решает DraftUI (он же шлёт заявки серверу).
 --
 -- ModeSelect.new(parent, opts) -> объект:
---   opts.onPick(modeId, difficulty), opts.onCancel(), opts.onLobby(), opts.Config, opts.Modes,
---   opts.onFriends() — открыть «Друзья и группа»; в группе: opts.onPartyMode(modeId, difficulty) — лидер выбрал режим,
---   opts.onStart(difficulty) — лидер начинает, opts.onReady(bool) — напарник «Готов»
+--   opts.onPick(modeId, difficulty) — «Найти бой», opts.onCancel(), opts.onLobby(), opts.Config, opts.Modes,
+--   opts.onFriends() — открыть «Друзья и группа»; в группе: opts.onPartyMode(modeId, difficulty) — лидер в зоне,
+--   opts.onStart(difficulty) — лидер начинает, opts.onReady(bool) — «Готов», opts.onRotate() — «Стороны»
 --   obj.frame                  — корневой Frame "ModeSelect"
---   obj:layout(compact)        — телефон: столбик 220 в ширину; компьютер: карточки в ряд по центру
---   obj:refresh(lobby, info)   — info.free (можно выбирать), info.inMatch, info.away (своя база, Коридор)
+--   obj:layout(compact)        — телефон: столбик 220 в ширину; компьютер: 420 по центру
+--   obj:refresh(lobby, info)   — info.zone (режим зоны, где стоит герой), info.panel (панель открыта),
+--                                info.free, info.inMatch, info.away (своя база, Коридор), info.offerAgain
 
 local ModeSelect = {}
 ModeSelect.__index = ModeSelect
@@ -77,91 +80,56 @@ function ModeSelect.new(parent, opts)
 	self.compact = false
 	self.note = nil
 	self.noteUntil = 0
+	self.zone = nil
 
-	self.frame = make("Frame", { Name = "ModeSelect", BackgroundTransparency = 1, Size = UDim2.fromOffset(220, 290) }, parent)
-	self.title = text(self.frame, "Title", 18)
-	self.title.Text = "Выберите режим"
+	self.frame = make("Frame", { Name = "ModeSelect", BackgroundTransparency = 1, Size = UDim2.fromOffset(220, 200) }, parent)
+	-- заголовок: режим зоны крупно, под ним одна строка о режиме
+	self.title = text(self.frame, "Title", 20)
+	self.title.TextColor3 = COLORS.gold
+	self.hint = text(self.frame, "Hint", 12)
+	self.hint.TextColor3 = Color3.fromRGB(215, 220, 230)
 
-	self.cards = {}
-	for _, mode in ipairs(Modes.list) do
-		local card = button(self.frame, "ModeCard_" .. mode.id, "", mode.ready and COLORS[mode.id] or COLORS.soon, function()
-			if not mode.ready then
-				self:flash("Режим «" .. mode.name .. "» скоро появится.")
-				return
-			end
-			local party = self.lastLobby and self.lastLobby.party
-			if party then
-				-- в группе режим выбирает лидер, а начинает кнопкой «Начать», когда напарник готов
-				if party.isLeader then
-					opts.onPartyMode(mode.id, self.difficulty)
-				else
-					self:flash("Режим выбирает лидер группы.")
-				end
-				return
-			end
-			opts.onPick(mode.id, mode.vsBots and self.difficulty or nil)
-		end)
-		local stroke = make("UIStroke", { Name = "Chosen", Thickness = 3, Color = COLORS.gold, Enabled = false,
-			ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, card)
-		card.TextTransparency = 1 -- надписи — отдельные метки, чтобы имя и подпись были разного размера
-		local name = text(card, "Name", 17)
-		name.Text = mode.name
-		name.Size = UDim2.new(1, -8, 0.6, 0)
-		name.Position = UDim2.fromOffset(4, 2)
-		local sub = text(card, "Sub", 11)
-		sub.Size = UDim2.new(1, -8, 0.4, -4)
-		sub.Position = UDim2.new(0, 4, 0.6, 0)
-		sub.TextColor3 = Color3.fromRGB(225, 230, 240)
-		if not mode.ready then
-			name.TextColor3 = Color3.fromRGB(170, 175, 185)
-			sub.Text = "скоро"
-		end
-		self.cards[mode.id] = { button = card, sub = sub, mode = mode, stroke = stroke }
-	end
-
-	-- сложность бота: относится к режимам против ботов
-	self.difficultyRow = make("Frame", { Name = "Difficulty", BackgroundTransparency = 1, Size = UDim2.fromOffset(220, 28) }, self.frame)
+	-- сложность бота: только в зонах против ботов
+	self.difficultyRow = make("Frame", { Name = "Difficulty", BackgroundTransparency = 1, Size = UDim2.fromOffset(220, 32) }, self.frame)
 	self.difficultyButtons = {}
 	for i, id in ipairs(Config.Bot.order) do
 		local b = button(self.difficultyRow, "Difficulty_" .. id, Config.Bot.levels[id].name, COLORS.neutral, function()
 			self.difficulty = id
 			self:refreshDifficulty()
+			local party = self.lastLobby and self.lastLobby.party
+			if party and party.isLeader and self.zone then
+				opts.onPartyMode(self.zone, self.difficulty) -- группа соглашается и на сложность
+			end
 		end)
 		b.TextSize = 13
-		b.Size = UDim2.fromOffset(70, 28)
+		b.Size = UDim2.fromOffset(70, 32)
 		b.Position = UDim2.fromOffset((i - 1) * 75, 0)
 		self.difficultyButtons[id] = b
 	end
-	self.difficultyLabel = text(self.frame, "DifficultyLabel", 12)
-	self.difficultyLabel.Text = "Сложность бота"
-	self.difficultyLabel.TextXAlignment = Enum.TextXAlignment.Left
 
 	self.status = text(self.frame, "Status", 14)
 	self.status.TextStrokeTransparency = 0.4
-	self.status.TextScaled = false
 
-	self.cancel = button(self.frame, "Cancel", "Отменить поиск", COLORS.danger, function()
-		opts.onCancel()
+	-- главная кнопка: «Найти бой» в одиночку, «Начать» у лидера группы, «Готов» у остальных
+	self.searchButton = button(self.frame, "SearchButton", "Найти бой", COLORS.bot, function()
+		if self.zone then
+			opts.onPick(self.zone, self.difficulty)
+		end
 	end)
-	self.lobbyButton = button(self.frame, "ToLobby", "В лобби", COLORS.duel, function()
-		opts.onLobby()
-	end)
-	-- друзья и группа: «Друзья» открывает окно, «Начать» у лидера, «Готов» у напарника
-	self.friendsButton = button(self.frame, "FriendsButton", "Друзья и группа", COLORS.neutral, function()
-		opts.onFriends()
-	end)
+	self.searchButton.TextSize = 18
 	self.startButton = button(self.frame, "PartyStart", "Начать", COLORS.bot, function()
 		local party = self.lastLobby and self.lastLobby.party
 		if party and party.isLeader then
 			if not party.mode then
-				self:flash("Сначала выберите режим для группы.")
+				self:flash("Встаньте в круг режима, чтобы выбрать его для группы.")
 			elseif not party.allReady then
-				self:flash("Ждём, пока напарник нажмёт «Готов».")
+				self:flash("Ждём, пока все в группе нажмут «Готов».")
 			else
 				opts.onStart(self.difficulty)
 			end
 		end
 	end)
+	self.startButton.TextSize = 18
 	self.readyButton = button(self.frame, "PartyReady", "Готов", COLORS.bot, function()
 		local party = self.lastLobby and self.lastLobby.party
 		if party then
@@ -173,6 +141,22 @@ function ModeSelect.new(parent, opts)
 			end
 			opts.onReady(not (me and me.ready))
 		end
+	end)
+	self.readyButton.TextSize = 16
+	-- позвать друзей: против друга в «1 на 1», вчетвером или вдвоём вместе в «2 на 2»
+	self.friendsButton = button(self.frame, "FriendsButton", "С друзьями", COLORS.neutral, function()
+		opts.onFriends()
+	end)
+	self.sidesButton = button(self.frame, "SidesButton", "Стороны", COLORS.neutral, function()
+		if opts.onRotate then
+			opts.onRotate()
+		end
+	end)
+	self.cancel = button(self.frame, "Cancel", "Отменить поиск", COLORS.danger, function()
+		opts.onCancel()
+	end)
+	self.lobbyButton = button(self.frame, "ToLobby", "В лобби", COLORS.duel, function()
+		opts.onLobby()
 	end)
 	self:refreshDifficulty()
 	self:layout(false)
@@ -187,7 +171,7 @@ function ModeSelect:refreshDifficulty()
 	end
 end
 
--- Короткая подсказка в строке статуса (например, «скоро появится»)
+-- Короткая подсказка в строке статуса
 function ModeSelect:flash(message)
 	self.note = message
 	self.noteUntil = os.clock() + 4
@@ -202,83 +186,45 @@ function ModeSelect:flash(message)
 	end)
 end
 
--- Телефон: столбик 220 в ширину справа от рас (карточки 2×2), высотой не больше рамки рас (294),
--- чтобы рамку лобби не пришлось уменьшать сильнее; карточки 68 в высоту — после уменьшения на самом
--- низком телефоне (264) всё ещё от 44 под палец. Компьютер: ряд из четырёх карточек.
--- Когда карточки спрятаны (поиск, комната матча), строка статуса и кнопка поднимаются наверх.
+-- Ширина и высота кнопок: телефон — столбик 220, кнопки 56 под палец; компьютер — 420, кнопки 48
 function ModeSelect:layout(compact)
 	self.compact = compact
-	local list = self.Modes.list
-	if compact then
-		-- телефон: строка заголовка (в ней же статус), карточки 2×2 по 60, сложность, ряд кнопок 60;
-		-- столбик 254 в высоту: после уменьшения рамки лобби на самом низком экране кнопки от 44
-		local W, CW, CH, GAP = 220, 107, 60, 6
-		self.title.Size = UDim2.fromOffset(W, 30)
-		self.title.Position = UDim2.fromOffset(0, 0)
-		for i, mode in ipairs(list) do
-			local b = self.cards[mode.id].button
-			b.Size = UDim2.fromOffset(CW, CH)
-			b.Position = UDim2.fromOffset(((i - 1) % 2) * (CW + GAP), 32 + math.floor((i - 1) / 2) * (CH + GAP))
-		end
-		local y = 32 + 2 * CH + GAP + 4
-		self.difficultyLabel.Size = UDim2.fromOffset(0, 0)
-		self.difficultyRow.Position = UDim2.fromOffset(0, y)
-		y += 28 + 4
-		self.status.Size = UDim2.fromOffset(W, 30)
-		self.status.TextSize = 12
-		self.cancel.Size = UDim2.fromOffset(W, 60)
-		self.lobbyButton.Size = UDim2.fromOffset(W, 60)
-		self.buttonH = 60
-		self.slots = { low = { status = 0, button = y }, high = { status = 0, button = 46 } }
-		self.frame.Size = UDim2.fromOffset(W, y + 60)
-	else
-		local CW, CH, GAP = 150, 72, 10
-		local W = 4 * CW + 3 * GAP
-		self.title.Size = UDim2.fromOffset(W, 24)
-		self.title.Position = UDim2.fromOffset(0, 0)
-		for i, mode in ipairs(list) do
-			local b = self.cards[mode.id].button
-			b.Size = UDim2.fromOffset(CW, CH)
-			b.Position = UDim2.fromOffset((i - 1) * (CW + GAP), 26)
-		end
-		local y = 26 + CH + 6
-		self.difficultyLabel.Size = UDim2.fromOffset(120, 28)
-		self.difficultyLabel.Position = UDim2.fromOffset(0, y)
-		self.difficultyRow.Position = UDim2.fromOffset(120, y)
-		y += 28 + 6
-		self.status.Size = UDim2.fromOffset(W, 40)
-		self.status.TextSize = 14
-		self.cancel.Size = UDim2.fromOffset(220, 48)
-		self.lobbyButton.Size = UDim2.fromOffset(220, 48)
-		self.buttonH = 48
-		self.slots = { low = { status = y, button = y + 42 }, high = { status = 0, button = 44 } }
-		self.frame.Size = UDim2.fromOffset(W, y + 42 + 48)
+	self.W = compact and 220 or 420
+	self.buttonH = compact and 56 or 48
+	local W = self.W
+	self.difficultyRow.Size = UDim2.fromOffset(W, 32)
+	local bw = math.floor((W - 2 * 5) / 3)
+	for i, id in ipairs(self.Config.Bot.order) do
+		local b = self.difficultyButtons[id]
+		b.Size = UDim2.fromOffset(bw, 32)
+		b.Position = UDim2.fromOffset((i - 1) * (bw + 5), 0)
 	end
-	self:place(self.cardsShown ~= false)
+	self.status.TextSize = compact and 12 or 14
+	if self.lastLobby then
+		self:refresh(self.lastLobby, self.lastInfo)
+	else
+		self:stack({})
+	end
 end
 
--- Строка статуса и кнопка: под карточками или, когда карточек нет, наверху
-function ModeSelect:place(cardsShown)
-	self.cardsShown = cardsShown
-	local slot = cardsShown and self.slots.low or self.slots.high
-	local W = self.frame.Size.X.Offset
-	self.status.Position = UDim2.fromOffset(0, slot.status)
-	local bx = (W - self.cancel.Size.X.Offset) / 2
-	self.cancel.Position = UDim2.fromOffset(bx, slot.button)
-	self.lobbyButton.Position = UDim2.fromOffset(bx, slot.button)
-	-- ряд «Друзья» + «Начать»/«Готов»: на телефоне во всю ширину столбика, на компьютере 300 по центру
-	local rowW = self.compact and W or 300
-	local rx = (W - rowW) / 2
-	local paired = self.startButton.Visible or self.readyButton.Visible
-	local fw = paired and 96 or rowW
-	local bh = self.buttonH or 44
-	self.friendsButton.Size = UDim2.fromOffset(fw, bh)
-	self.friendsButton.Position = UDim2.fromOffset(rx, slot.button)
-	self.friendsButton.Text = paired and "Друзья" or "Друзья и группа"
-	for _, b in ipairs({ self.startButton, self.readyButton }) do
-		b.Size = UDim2.fromOffset(rowW - fw - 6, bh)
-		b.Position = UDim2.fromOffset(rx + fw + 6, slot.button)
+-- Кладёт видимое столбиком сверху вниз; rows — список { элемент, высота } или { pair = {левый, правый}, высота, доля левого }
+function ModeSelect:stack(rows)
+	local W, y, gap = self.W or 220, 0, 6
+	for _, row in ipairs(rows) do
+		local item, h, share = row.pair or row[1], row[2], row[3]
+		if row.pair then
+			local lw = math.floor((W - gap) * (share or 0.5))
+			item[1].Size = UDim2.fromOffset(lw, h)
+			item[1].Position = UDim2.fromOffset(0, y)
+			item[2].Size = UDim2.fromOffset(W - gap - lw, h)
+			item[2].Position = UDim2.fromOffset(lw + gap, y)
+		else
+			item.Size = UDim2.fromOffset(W, h)
+			item.Position = UDim2.fromOffset(0, y)
+		end
+		y += h + gap
 	end
+	self.frame.Size = UDim2.fromOffset(W, math.max(0, y - gap))
 end
 
 local function modeName(Modes, id)
@@ -287,54 +233,49 @@ local function modeName(Modes, id)
 end
 
 -- Что видно и что написано. lobby — последнее состояние лобби с сервера.
--- info.free — игрок в лобби и свободен; info.inMatch — идёт матч; info.away — на своей базе или в Коридоре;
--- info.offerAgain — поиск затянулся, карточки снова видны, чтобы можно было выбрать бота
 function ModeSelect:refresh(lobby, info)
 	self.lastLobby, self.lastInfo = lobby, info
+	info = info or {}
 	local Modes = self.Modes
 	local room = lobby.room
 	local queued = lobby.status == "queued"
 	local movingNow = lobby.status == "moving"
-	local showCards = not room and not info.inMatch and not info.away and not movingNow
-		and (info.free or info.offerAgain)
-	self.frame.Visible = not info.inMatch and not info.away
-	self.title.Visible = showCards
-	for id, card in pairs(self.cards) do
-		card.button.Visible = showCards
-		if card.mode.ready then
-			local waiting = lobby.waiting and lobby.waiting[id] or 0
-			if card.mode.humans > 1 and waiting > 0 then
-				card.sub.Text = "ждут: " .. waiting
-			else
-				card.sub.Text = card.mode.short or ""
-			end
-		end
-	end
 	local party = (not room) and lobby.party or nil
-	local idle = showCards and not queued
 	local me = nil
 	for _, m in ipairs(party and party.members or {}) do
 		if m.me then
 			me = m
 		end
 	end
-	for id, card in pairs(self.cards) do
-		card.stroke.Enabled = party ~= nil and party.mode == id
+	-- режим панели: зона, где стоит герой; у не-лидера группы — режим, выбранный лидером
+	local zone = info.zone
+	if party and not party.isLeader then
+		zone = party.mode
 	end
-	self.friendsButton.Visible = idle
-	self.startButton.Visible = idle and party ~= nil and party.isLeader
-	self.readyButton.Visible = idle and party ~= nil and not party.isLeader
-	local canStart = party ~= nil and party.mode ~= nil and party.allReady
-	self.startButton.BackgroundColor3 = canStart and COLORS.bot or COLORS.neutral
-	self.readyButton.Text = (me and me.ready) and "Готов ✓ (отменить)" or "Готов"
-	self.readyButton.BackgroundColor3 = (me and me.ready) and COLORS.neutral or COLORS.bot
-	self:place(showCards)
-	self.difficultyRow.Visible = showCards
-	self.difficultyLabel.Visible = showCards
-	self.cancel.Visible = queued and not info.inMatch and not room
-	self.lobbyButton.Visible = room ~= nil and room.backIn ~= nil
+	self.zone = zone
+	local mode = zone and Modes.get(zone)
+	local open = info.panel and info.free and not room and not movingNow and not queued and mode ~= nil
+	self.frame.Visible = not info.inMatch and not info.away
 
+	for _, el in ipairs({ self.title, self.hint, self.difficultyRow, self.searchButton, self.startButton, self.readyButton,
+		self.friendsButton, self.sidesButton, self.cancel, self.lobbyButton }) do
+		el.Visible = false
+	end
+	local rows = {}
+	local bh = self.buttonH or 56
 	local line = ""
+	if open then
+		self.title.Text = mode.name
+		self.hint.Text = mode.hint or ""
+		self.title.Visible, self.hint.Visible = true, true
+		table.insert(rows, { self.title, 26 })
+		table.insert(rows, { self.hint, self.compact and 28 or 20 })
+		if mode.vsBots then
+			self.difficultyRow.Visible = true
+			table.insert(rows, { self.difficultyRow, 32 })
+		end
+	end
+
 	if room then
 		if room.backIn then
 			line = string.format("Матч окончен. Возврат в лобби через %d с.", room.backIn)
@@ -344,14 +285,14 @@ function ModeSelect:refresh(lobby, info)
 	elseif movingNow then
 		line = "Бой найден! Открываем комнату матча «" .. modeName(Modes, lobby.mode) .. "», отменить уже нельзя…"
 	elseif queued then
-		local mode = Modes.get(lobby.mode)
+		local qmode = Modes.get(lobby.mode)
 		if lobby.mode == "tutorial" then
 			line = "Готовим учебный бой…"
-		elseif mode and mode.humans > 1 then
+		elseif qmode and qmode.humans > 1 then
 			local waiting = lobby.waiting and lobby.waiting[lobby.mode] or 1
-			line = string.format("Ищем игроков для «%s»: %d из %d.", mode.name, waiting, mode.humans)
+			line = string.format("Ищем игроков для «%s»: %d из %d.", qmode.name, waiting, qmode.humans)
 			if info.offerAgain then
-				line = "Соперник пока не найден. Можно сыграть с ботом или продолжить поиск."
+				line = "Соперник пока не найден. Можно ждать дальше или встать в круг «1 против бота»."
 			end
 		elseif lobby.arena then
 			line = string.format("Вы в очереди, место %d. Матч начнётся, когда арена освободится.", lobby.position or 1)
@@ -359,44 +300,89 @@ function ModeSelect:refresh(lobby, info)
 			line = "Готовим матч…"
 		end
 	elseif party then
-		-- группа в лобби: кто выбирает, кого ждём
-		local leader, mate = nil, nil
+		-- группа: кто выбирает, кого ждём, кто с кем на одной стороне
+		local leader, waitingFor = nil, {}
 		for _, m in ipairs(party.members) do
 			if m.leader then
 				leader = m
-			elseif not m.me then
-				mate = m
+			elseif not m.ready then
+				table.insert(waitingFor, m.name)
 			end
 		end
+		local sidesLine = ""
+		if party.sides then
+			sidesLine = string.format(" Синие: %s. Красные: %s.", table.concat(party.sides[1], ", "), table.concat(party.sides[2], ", "))
+		elseif party.mode == "duel" and #party.members == 2 then
+			sidesLine = " Вы играете друг против друга."
+		end
 		if party.isLeader then
-			if not party.mode then
-				line = "Вы лидер группы: выберите режим."
-			elseif not party.allReady then
-				line = string.format("«%s»: ждём, пока %s нажмёт «Готов».", modeName(Modes, party.mode), mate and mate.name or "напарник")
+			if not party.mode or (zone and party.mode ~= zone) then
+				line = "Вы лидер группы: встаньте в круг режима."
+			elseif #waitingFor > 0 then
+				line = string.format("Ждём «Готов»: %s.%s", table.concat(waitingFor, ", "), sidesLine)
 			else
-				line = string.format("«%s»: все готовы, жмите «Начать».", modeName(Modes, party.mode))
+				line = "Все готовы, жмите «Начать»." .. sidesLine
 			end
 		else
 			local who = leader and leader.name or "лидер"
 			if party.mode then
-				line = string.format("%s выбрал «%s». %s", who, modeName(Modes, party.mode),
-					(me and me.ready) and "Вы готовы, ждём старта." or "Нажмите «Готов».")
+				line = string.format("%s выбрал «%s». %s%s", who, modeName(Modes, party.mode),
+					(me and me.ready) and "Вы готовы, ждём старта." or "Выберите замок и класс и нажмите «Готов».", sidesLine)
 			else
-				line = "Режим выбирает " .. who .. "."
+				line = who .. " выбирает режим: ждите в лобби."
 			end
 		end
-	elseif lobby.arena then
-		line = "Сейчас на арене: " .. lobby.arena .. "."
+	elseif open then
+		line = mode.humans > 1 and "Против случайных игроков или позовите друзей." or ""
+		local waiting = lobby.waiting and lobby.waiting[zone] or 0
+		if mode.humans > 1 and waiting > 0 then
+			line = string.format("Уже ждут: %d из %d.", waiting, mode.humans)
+		end
 	end
 	if self.note and os.clock() < self.noteUntil then
 		line = self.note
 	end
 	self.status.Text = line
 	self.status.Visible = line ~= ""
-	if self.compact and line ~= "" then
-		self.title.Visible = false -- на телефоне статус стоит в строке заголовка
+	if line ~= "" then
+		table.insert(rows, { self.status, self.compact and 44 or 40 })
 	end
-	self.difficultyLabel.Visible = self.difficultyLabel.Visible and not self.compact
+
+	if open then
+		if party and party.isLeader then
+			self.startButton.Visible = true
+			local canStart = party.mode == zone and party.allReady
+			self.startButton.BackgroundColor3 = canStart and COLORS.bot or COLORS.neutral
+			self.friendsButton.Visible = true
+			self.friendsButton.Text = "Друзья"
+			table.insert(rows, { pair = { self.friendsButton, self.startButton }, nil, bh, 0.4 })
+			if party.sides then
+				self.sidesButton.Visible = true
+				table.insert(rows, { self.sidesButton, self.compact and 48 or 40 })
+			end
+		elseif party then
+			self.readyButton.Visible = true
+			self.readyButton.Text = (me and me.ready) and "Готов ✓ (отменить)" or "Готов"
+			self.readyButton.BackgroundColor3 = (me and me.ready) and COLORS.neutral or COLORS.bot
+			table.insert(rows, { self.readyButton, bh })
+		else
+			self.searchButton.Visible = true
+			self.searchButton.Text = mode.humans > 1 and "Найти бой" or "В бой"
+			table.insert(rows, { self.searchButton, bh })
+			if mode.humans > 1 then
+				self.friendsButton.Visible = true
+				self.friendsButton.Text = mode.id == "duel" and "Позвать друга" or "Позвать друзей"
+				table.insert(rows, { self.friendsButton, self.compact and 48 or 40 })
+			end
+		end
+	elseif queued and not info.inMatch and not room then
+		self.cancel.Visible = true
+		table.insert(rows, { self.cancel, bh })
+	elseif room and room.backIn then
+		self.lobbyButton.Visible = true
+		table.insert(rows, { self.lobbyButton, bh })
+	end
+	self:stack(rows)
 end
 
 return ModeSelect

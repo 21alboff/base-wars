@@ -55,13 +55,13 @@ local function buildLobbyArch()
 	label.TextScaled = true
 	label.TextColor3 = Color3.new(1, 1, 1)
 	label.TextStrokeTransparency = 0.3
-	label.Text = "Моя база"
+	label.Text = "Мой замок"
 	label.Parent = sign
 
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = "HomeBasePrompt"
 	prompt.ActionText = "Войти"
-	prompt.ObjectText = "Моя база"
+	prompt.ObjectText = "Мой замок"
 	prompt.HoldDuration = 0
 	prompt.MaxActivationDistance = 10
 	prompt.RequiresLineOfSight = false

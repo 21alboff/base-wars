@@ -730,7 +730,13 @@ end
 local function refreshClass()
 	local inMatch = player:GetAttribute("MatchSide") ~= nil
 	local c = HC[className()]
-	classButton.Visible = not inMatch
+	-- класс выбирают перед боем: кнопка видна, только пока открыта панель «Перед боем» (DraftUI,
+	-- своя метка LobbyPanel: герой в круге режима или группа ждёт «Готов»)
+	local panel = player:GetAttribute("LobbyPanel")
+	classButton.Visible = not inMatch and (panel == "zone" or panel == "party")
+	if not classButton.Visible then
+		classFrame.Visible = false
+	end
 	classButton.Text = "Класс: " .. c.name .. " (сменить)"
 	classButton.TextColor3 = rgb(c.color)
 	if inMatch then
@@ -939,13 +945,19 @@ end)
 do
 	local function watchLobby(lobbyBox)
 		local function apply()
-			local hide = lobbyBox.Visible
+			-- в самом лобби (не в матче, не на своей базе и не в Коридоре) умения не нужны: экран чистый
+			local inLobby = player:GetAttribute("MatchSide") == nil and player:GetAttribute("InHomeBase") == nil
+				and player:GetAttribute("InTrials") == nil
+			local hide = lobbyBox.Visible or inLobby
 			lobbyHides = hide
 			bar.Visible = not hide
 			manaFrame.Visible = not hide
 			refreshHealth()
 		end
 		lobbyBox:GetPropertyChangedSignal("Visible"):Connect(apply)
+		for _, attr in ipairs({ "MatchSide", "InHomeBase", "InTrials" }) do
+			player:GetAttributeChangedSignal(attr):Connect(apply)
+		end
 		apply()
 	end
 	task.spawn(function()
@@ -1001,7 +1013,7 @@ local function refreshAll()
 	refreshClass()
 end
 
-for _, attr in ipairs({ "XP", "HeroLevel", "HeroClass", "MatchSide", "Skill_Q", "Skill_W", "Skill_E", "Cards", "Stock_Q", "Stock_W", "ClassOpen" }) do
+for _, attr in ipairs({ "LobbyPanel", "XP", "HeroLevel", "HeroClass", "MatchSide", "Skill_Q", "Skill_W", "Skill_E", "Cards", "Stock_Q", "Stock_W", "ClassOpen" }) do
 	player:GetAttributeChangedSignal(attr):Connect(refreshAll)
 end
 refreshAll()

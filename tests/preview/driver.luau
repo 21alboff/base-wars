@@ -2282,6 +2282,39 @@ if SCENARIO == "ui" then
 
 	setScreen(640, 300, true)
 	localPlayer:SetAttribute("Shards", 99)
+	-- зоны старта в замке-лобби (Visuals/LobbyCastle) и герой, которого ставим в круг
+	local zoneAt = {}
+	do
+		local castle = Instance.new("Model")
+		castle.Name = "LobbyCastle"
+		local zones = Instance.new("Folder")
+		zones.Name = "Zones"
+		zones.Parent = castle
+		for i, id in ipairs({ "team", "teambot", "duel", "bot" }) do
+			local z = Instance.new("Part")
+			z.Name = "LobbyZone"
+			z.CFrame = CFrame.new(1500 + i * 30, 60, 0)
+			z:SetAttribute("Mode", id)
+			z:SetAttribute("Radius", 6)
+			z.Parent = zones
+			zoneAt[id] = Vector3.new(1500 + i * 30, 61, 0)
+		end
+		castle.Parent = workspace
+		local character = Instance.new("Model")
+		character.Name = "Hero"
+		local root = Instance.new("Part")
+		root.Name = "HumanoidRootPart"
+		root.CFrame = CFrame.new(1400, 61, 0)
+		root.Parent = character
+		character.Parent = workspace
+		localPlayer.Character = character
+	end
+	local heartbeat = game:GetService("RunService").Heartbeat
+	local function standIn(mode)
+		local root = localPlayer.Character:FindFirstChild("HumanoidRootPart")
+		root.CFrame = CFrame.new(mode and zoneAt[mode] or Vector3.new(1400, 61, 0))
+		heartbeat:__fire(1)
+	end
 	require("LiteMode")
 	require("DraftUI")
 	require("SkillsUI")
@@ -2343,100 +2376,107 @@ if SCENARIO == "ui" then
 		local compact = sz[2] < 480 or sz[1] < 760
 		local touch = sz[3]
 
-		-- Лобби: выбор расы, кнопки боя, кнопка класса, «Моя база», «Учебный матч», кнопка графики
+		-- Лобби чистое: ни выбора замка, ни режимов, ни класса. Внизу «Мой замок», «Коллекция», «Друзья»,
+		-- «Обучение» (и «Графика»): на экране, под палец, не налезают друг на друга
+		standIn(nil)
 		lobbyState()
 		local tutorialButton = find("TutorialUI", "TutorialLobbyButton")
 		tutorialButton.Visible = true -- обучение показывает её по своему циклу; проверяем место
-		local lobbyParts = {
-			{ find("BattleUI", "RacePanel"), "выбор расы" }, { find("BattleUI", "ModeCard_bot"), "«1 против бота»" },
-			{ find("BattleUI", "ModeCard_duel"), "«1 на 1»" }, { find("BattleUI", "Difficulty"), "сложность" },
-			{ find("SkillsUI", "ClassButton"), "кнопка класса" }, { find("HomeBaseUI", "HomeButton"), "«Моя база»" },
-			{ tutorialButton, "«Учебный матч»" }, { find("LiteModeGui", "Toggle"), "кнопка графики" },
-		}
-		for _, p in ipairs(lobbyParts) do
-			inside(p[1], p[2])
-		end
-		if compact then
-			-- телефон: всё лобби — одна раскладка, ничего не налезает (умения, мана и здоровье в лобби спрятаны)
-			for _, extra in ipairs({ { "Skills", "умения" }, { "Mana", "полоса маны" }, { "Health", "полоса здоровья" } }) do
-				table.insert(lobbyParts, { find("SkillsUI", extra[1]), extra[2] .. " в лобби" })
+		for _, hidden in ipairs({ { "BattleUI", "RacePanel", "выбор замка" }, { "BattleUI", "SearchButton", "«Найти бой»" },
+			{ "SkillsUI", "ClassButton", "кнопка класса" } }) do
+			if shown(find(hidden[1], hidden[2])) then
+				bad(hidden[3] .. " виден в чистом лобби")
 			end
-			apart(lobbyParts)
-			for i = 5, 7 do
-				finger(lobbyParts[i][1], lobbyParts[i][2], 44)
-			end
-		else
-			apart({ lobbyParts[1], lobbyParts[2], lobbyParts[3], lobbyParts[5] })
-			apart({ lobbyParts[4], lobbyParts[5] })
 		end
-		-- выбор режима: четыре карточки, сложность и строка поиска; на телефоне карточки под палец
-		local modeParts = {
-			{ find("BattleUI", "ModeCard_bot"), "«1 против бота»" }, { find("BattleUI", "ModeCard_duel"), "«1 на 1»" },
-			{ find("BattleUI", "ModeCard_team"), "«2 на 2»" }, { find("BattleUI", "ModeCard_teambot"), "«2 против 2 ботов»" },
-			{ find("BattleUI", "Difficulty"), "сложность" }, { find("BattleUI", "RacePanel"), "выбор расы" },
-			{ find("SkillsUI", "ClassButton"), "кнопка класса" }, { find("HomeBaseUI", "HomeButton"), "«Моя база»" },
-			{ tutorialButton, "«Учебный матч»" }, { find("LiteModeGui", "Toggle"), "кнопка графики" },
+		local bottom = {
+			{ find("HomeBaseUI", "HomeButton"), "«Мой замок»" }, { find("HomeBaseUI", "LobbyCollectionButton"), "«Коллекция» в лобби" },
+			{ find("BattleUI", "LobbyFriendsButton"), "«Друзья» в лобби" }, { tutorialButton, "«Обучение»" },
+			{ find("LiteModeGui", "Toggle"), "кнопка графики" },
 		}
-		for i, p in ipairs(modeParts) do
-			inside(p[1], p[2])
-			if i <= 4 and not shown(p[1]) then
+		for k, p in ipairs(bottom) do
+			if k <= 4 and not shown(p[1]) then
 				bad(p[2] .. " не видна в лобби")
 			end
-			if compact and i <= 4 then
+			inside(p[1], p[2])
+			if compact and k <= 4 then
 				finger(p[1], p[2], 44)
 			end
 		end
+		apart(bottom)
+
+		-- Встал в круг «1 на 1»: выбор замка, класс, «Найти бой», «Позвать друга», закрыть
+		standIn("duel")
+		local modeParts = {
+			{ find("BattleUI", "RacePanel"), "выбор замка" }, { find("BattleUI", "SearchButton"), "«Найти бой»" },
+			{ find("BattleUI", "FriendsButton"), "«Позвать друга»" }, { find("SkillsUI", "ClassButton"), "кнопка класса" },
+			{ find("HomeBaseUI", "HomeButton"), "«Мой замок»" }, { tutorialButton, "«Обучение»" },
+		}
+		for k, p in ipairs(modeParts) do
+			if not shown(p[1]) then
+				bad(p[2] .. " не видна в круге «1 на 1»")
+			end
+			inside(p[1], p[2])
+			if compact and k >= 2 then
+				finger(p[1], p[2], k == 3 and 36 or 44)
+			end
+		end
 		apart(modeParts)
-		-- поиск игрока: видна «Отмена» и строка поиска, карточки спрятаны
+		inside(find("BattleUI", "ClosePanel"), "закрыть панель")
+		finger(find("BattleUI", "ClosePanel"), "закрыть панель", compact and 30 or 36)
+		-- круг против бота: появляется сложность
+		standIn("bot")
+		local diff = find("BattleUI", "Difficulty")
+		if not shown(diff) then
+			bad("в круге «1 против бота» нет сложности")
+		end
+		inside(diff, "сложность")
+		local botParts = { { diff, "сложность" }, { find("BattleUI", "SearchButton"), "«В бой»" }, modeParts[1], modeParts[4], modeParts[5], modeParts[6] }
+		apart(botParts)
+		-- поиск: панель закрыта, сверху строка поиска и «Отмена»
+		standIn("duel")
 		battle.Lobby.OnClientEvent:__fire({ status = "queued", mode = "duel", waiting = { duel = 1 }, online = 2 })
 		local cancel, status = find("BattleUI", "Cancel"), find("BattleUI", "Status")
-		if not shown(cancel) or not shown(status) or shown(find("BattleUI", "ModeCard_duel")) then
-			bad("в поиске нет «Отмены» или строки поиска, или карточки не спрятаны")
+		if not shown(cancel) or not shown(status) or shown(find("BattleUI", "RacePanel")) then
+			bad("в поиске нет «Отмены» или строки поиска, или выбор замка не спрятан")
 		end
 		inside(cancel, "«Отменить поиск»")
 		inside(status, "строка поиска")
-		apart({ { cancel, "«Отменить поиск»" }, { status, "строка поиска" }, modeParts[7], modeParts[8], modeParts[9], modeParts[10] })
+		apart({ { cancel, "«Отменить поиск»" }, { status, "строка поиска" }, bottom[1], bottom[2], bottom[3], bottom[4] })
 		lobbyState()
 
-		-- друзья и группа: кнопка «Друзья и группа», у лидера «Начать», окно со списком, приглашение
+		-- друзья: «Друзья» в лобби открывает окно; лидер группы из четырёх в круге «2 на 2» — «Начать» и «Стороны»
 		do
 			local other = Instance.new("Player")
 			other.Name, other.DisplayName = "Боря", "Боря"
-			local friendsBtn = find("BattleUI", "FriendsButton")
-			if not shown(friendsBtn) then
-				bad("в лобби нет кнопки «Друзья и группа»")
-			end
-			inside(friendsBtn, "«Друзья и группа»")
-			finger(friendsBtn, "«Друзья и группа»", 44)
-			local withFriends = table.clone(modeParts)
-			table.insert(withFriends, { friendsBtn, "«Друзья и группа»" })
-			apart(withFriends)
-			battle.Lobby.OnClientEvent:__fire({ status = "idle", online = 2, waiting = {},
-				party = { isLeader = true, mode = "team", allReady = false, members = {
-					{ name = "Аня", leader = true, ready = true, me = true }, { name = "Боря", ready = false } } },
+			standIn("team")
+			battle.Lobby.OnClientEvent:__fire({ status = "idle", online = 4, waiting = {},
+				party = { isLeader = true, mode = "team", allReady = false, max = 4,
+					sides = { { "Аня", "Боря" }, { "Вика", "Гоша" } }, members = {
+					{ name = "Аня", leader = true, ready = true, me = true }, { name = "Боря", ready = false },
+					{ name = "Вика", ready = true }, { name = "Гоша", ready = false } } },
 				people = { { player = other, name = "Боря", userId = 2, together = true }, { player = other, name = "Вика", userId = 3 } },
 				invites = { { player = other, name = "Вика", userId = 3 } } })
-			local startBtn = find("BattleUI", "PartyStart")
-			if not shown(startBtn) then
-				bad("у лидера группы нет «Начать»")
+			local startBtn, sidesBtn = find("BattleUI", "PartyStart"), find("BattleUI", "SidesButton")
+			if not shown(startBtn) or not shown(sidesBtn) then
+				bad("у лидера группы в круге нет «Начать» или «Стороны»")
 			end
-			local row = { { friendsBtn, "«Друзья»" }, { startBtn, "«Начать»" }, { find("BattleUI", "Status"), "строка группы" } }
-			for _, p in ipairs(row) do
+			local row = { { find("BattleUI", "FriendsButton"), "«Друзья»" }, { startBtn, "«Начать»" }, { sidesBtn, "«Стороны»" },
+				{ find("BattleUI", "Status"), "строка группы" }, modeParts[1], modeParts[4], modeParts[5], modeParts[6] }
+			for k, p in ipairs(row) do
 				inside(p[1], p[2])
+				if compact and k <= 2 then
+					finger(p[1], p[2], 44)
+				end
 			end
-			finger(startBtn, "«Начать»", 44)
-			local withParty = table.clone(modeParts)
-			for _, p in ipairs(row) do
-				table.insert(withParty, p)
-			end
-			apart(withParty)
+			apart(row)
 			local popup = find("FriendsUI", "InvitePopup")
 			if not shown(popup) then
 				bad("приглашение в группу не всплыло")
 			end
 			inside(popup, "приглашение в группу")
 			finger(find("FriendsUI", "Accept"), "«Принять»", 44)
-			friendsBtn.Activated:__fire()
+			standIn(nil)
+			find("BattleUI", "LobbyFriendsButton").MouseButton1Click:__fire()
 			local panel = find("FriendsUI", "FriendsPanel")
 			if not shown(panel) then
 				bad("окно «Друзья и группа» не открылось")
@@ -2447,8 +2487,37 @@ if SCENARIO == "ui" then
 				finger(find("FriendsUI", n), n, 40)
 			end
 			find("FriendsUI", "Close").Activated:__fire()
+			-- не лидер: лидер выбрал режим — панель «Готов» открывается сама
+			battle.Lobby.OnClientEvent:__fire({ status = "idle", online = 2, waiting = {},
+				party = { isLeader = false, mode = "duel", allReady = false, members = {
+					{ name = "Боря", leader = true, ready = true }, { name = "Аня", ready = false, me = true } } } })
+			local ready = find("BattleUI", "PartyReady")
+			if not shown(ready) or not shown(find("BattleUI", "RacePanel")) then
+				bad("напарнику не открылась панель «Готов» с выбором замка")
+			end
+			inside(ready, "«Готов»")
+			finger(ready, "«Готов»", 44)
+			find("BattleUI", "ClosePanel").MouseButton1Click:__fire()
+			if shown(find("BattleUI", "RacePanel")) then
+				bad("крестик не закрыл панель")
+			end
 			lobbyState()
 		end
+
+		-- «Мой замок»: сначала выбор замка, кнопка становится «Войти в замок»
+		do
+			local home = find("HomeBaseUI", "HomeButton")
+			home.MouseButton1Click:__fire()
+			if not shown(find("BattleUI", "RacePanel")) or shown(find("BattleUI", "SearchButton")) or home.Text ~= "Войти в замок ▶" then
+				bad("«Мой замок» не открыл выбор замка")
+			end
+			apart({ { find("BattleUI", "RacePanel"), "выбор замка" }, bottom[1], bottom[2], bottom[4] })
+			find("BattleUI", "ClosePanel").MouseButton1Click:__fire()
+			if home.Text ~= "Мой замок" then
+				bad("после крестика кнопка не вернулась к «Мой замок»")
+			end
+		end
+		standIn("duel") -- дальше проверки окон поверх открытой панели
 
 		-- «Коллекция» в лобби видна всегда (отчёт dot 60): на телефоне в нижнем ряду, под палец, ни на что не налезает
 		local lobbyCollection = find("HomeBaseUI", "LobbyCollectionButton")
@@ -2458,7 +2527,7 @@ if SCENARIO == "ui" then
 		inside(lobbyCollection, "«Коллекция» в лобби")
 		finger(lobbyCollection, "«Коллекция» в лобби", 44)
 		local withCollection = table.clone(modeParts)
-		table.insert(withCollection, { lobbyCollection, "«Коллекция» в лобби" })
+		withCollection[5] = { lobbyCollection, "«Коллекция» в лобби" }
 		apart(withCollection)
 		-- «Статистика» в лобби: в углу выбора расы, на экране, не налезает на режимы, открывает окно
 		local statsButton = find("BattleUI", "StatsButton")
@@ -2467,8 +2536,7 @@ if SCENARIO == "ui" then
 		end
 		inside(statsButton, "«Статистика» в лобби")
 		finger(statsButton, "«Статистика» в лобби", compact and 26 or 30)
-		apart({ { statsButton, "«Статистика» в лобби" }, modeParts[1], modeParts[2], modeParts[3], modeParts[4], modeParts[5],
-			modeParts[7], modeParts[8], modeParts[9], modeParts[10] })
+		apart({ { statsButton, "«Статистика» в лобби" }, modeParts[2], modeParts[3], modeParts[4], modeParts[5], modeParts[6] })
 		statsButton.Activated:__fire()
 		if not pg.Stats.Enabled then
 			bad("«Статистика» в лобби не открыла окно")
