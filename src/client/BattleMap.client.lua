@@ -321,7 +321,8 @@ local function drawDynamic(view)
 	local char = player.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
-	local dead = hum ~= nil and hum.Health <= 0
+	-- своя метка только у живого героя; нет модели или Humanoid — метки нет (без запасной из сводки)
+	local dead = not (hum and hum.Health > 0)
 	local mine = root and hum and not dead and { root.Position.X, root.Position.Z } or nil
 	local k = 0
 	for _, h in ipairs(intel.heroes) do
@@ -705,7 +706,11 @@ end
 
 local intelFor = nil -- номер матча, для которого принимаем сводки
 StateEvent.OnClientEvent:Connect(function(s)
-	local nowIn = s.phase ~= nil and s.phase ~= "ended"
+	-- уведомление без фазы (только сообщение) не меняет, идёт ли матч
+	local nowIn = inMatch
+	if s.phase ~= nil then
+		nowIn = s.phase ~= "ended"
+	end
 	if s.matchId and s.matchId ~= matchId then
 		matchId = s.matchId
 		history = {}

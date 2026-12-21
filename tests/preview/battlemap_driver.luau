@@ -14,6 +14,9 @@ do
 	local char = new("Model", "Character")
 	local root = new("Part", "HumanoidRootPart")
 	root.Parent = char
+	local hum = new("Humanoid", "Humanoid")
+	hum.Health = 100
+	hum.Parent = char
 	local mySign = SIDE == 1 and -1 or 1
 	root.Position = Vector3.new(mySign * 150, 0, -60)
 	player.Character = char
