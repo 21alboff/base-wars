@@ -390,7 +390,7 @@ for i, id in ipairs(Races.Order) do
 	frame.MouseButton1Click:Connect(function()
 		chooseRace(id)
 	end)
-	raceCards[id] = { frame = frame, stroke = stroke, tagline = tagline, name = nameLabel }
+	raceCards[id] = { frame = frame, stroke = stroke, tagline = tagline, name = nameLabel, race = race }
 	table.insert(cardList, frame)
 end
 refreshRaceCards()
@@ -688,6 +688,32 @@ local LOBBY_PARTS = { racePanel, modeFrame }
 -- на телефоне карточки рас ниже (84): рамка лобби меньше уменьшается, и кнопки режимов и группы
 -- остаются под палец даже на самом низком экране
 local CARD_H_PHONE = 84
+-- Надписи карточки расы. Если тема поставила справа герб (атрибут EmblemWidth), надписи уже на его ширину,
+-- а вместо длинного описания короткое: длинное рядом с гербом не помещается.
+local function layoutRaceCard(card)
+	local ch = compact and CARD_H_PHONE or CARD_H
+	local emblem = card.frame:GetAttribute("EmblemWidth") or 0
+	local withEmblem = emblem > 0 and card.race.short ~= nil
+	local right = withEmblem and emblem + 12 or 16
+	local nameH = not withEmblem and 22 or compact and 28 or 52 -- рядом с гербом имя в две-три строки
+	card.name.Size = UDim2.new(1, -right, 0, nameH)
+	card.name.TextSize = withEmblem and 14 or 16
+	card.name.TextYAlignment = withEmblem and Enum.TextYAlignment.Top or Enum.TextYAlignment.Center
+	card.tagline.Text = withEmblem and card.race.short or card.race.tagline
+	-- рядом с гербом описание прижато к низу карточки: имя сверху, описание снизу
+	card.tagline.Position = UDim2.fromOffset(8, withEmblem and 46 or 42)
+	card.tagline.Size = UDim2.new(1, -right, 0, ch - (withEmblem and 53 or 46))
+	card.tagline.TextYAlignment = withEmblem and Enum.TextYAlignment.Bottom or Enum.TextYAlignment.Top
+	card.tagline.TextSize = compact and 11 or withEmblem and 12 or 13
+	-- длинное имя расы на телефоне ужимается (без герба — в одну строку), а не налезает на описание
+	card.name.TextScaled = compact
+	card.name.TextWrapped = not compact or withEmblem
+end
+for _, card in pairs(raceCards) do
+	card.frame:GetAttributeChangedSignal("EmblemWidth"):Connect(function()
+		layoutRaceCard(card)
+	end)
+end
 local panelKind = nil -- что открыто: "zone", "party", "home" или nil (лобби чистое)
 local function layoutLobby()
 	local cols = compact and 2 or CARD_COLS
@@ -698,11 +724,7 @@ local function layoutLobby()
 		frame.Position = UDim2.fromOffset(10 + ((i - 1) % cols) * (CARD_W + CARD_GAP), RACE_TOP + math.floor((i - 1) / cols) * (ch + CARD_GAP))
 	end
 	for _, card in pairs(raceCards) do
-		card.tagline.Size = UDim2.new(1, -16, 0, ch - 46)
-		card.tagline.TextSize = compact and 11 or 13
-		-- длинное имя расы на телефоне ужимается в одну строку, а не налезает на описание
-		card.name.TextScaled = compact
-		card.name.TextWrapped = not compact
+		layoutRaceCard(card)
 	end
 	racePanel.Size = UDim2.fromOffset(cols * CARD_W + (cols - 1) * CARD_GAP + 20, rowsN * (ch + CARD_GAP) + RACE_TOP)
 	modeSelect:layout(compact)

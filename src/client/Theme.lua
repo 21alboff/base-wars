@@ -481,6 +481,10 @@ function Theme.gloss(btn)
 	}, btn)
 end
 
+local function isButton(g)
+	return g:IsA("TextButton") or g:IsA("ImageButton")
+end
+
 -- Размер в пикселях. Если Roblox ещё не разложил элемент (AbsoluteSize = 0), считаем по Size и родителю.
 local function sizeOf(g)
 	local a = g.AbsoluteSize
@@ -959,11 +963,13 @@ local function signRecolor(btn, c)
 	btn.BackgroundColor3 = C.Plate
 end
 
--- Герб расы на карточке выбора: надпись с именем расы, а её родитель — карточка
+-- Герб расы на карточке выбора: надпись с именем расы, а её родитель — карточка. Герб стоит у правого края
+-- и занимает почти всю высоту. Сколько места он взял, карточка узнаёт из атрибута EmblemWidth:
+-- по нему DraftUI сам сужает свои надписи и ставит короткое описание, тема их не трогает.
 function Theme.emblem(label)
 	local key = Theme.RaceEmblems[label.Text]
 	local card = label.Parent
-	if not (SIGIL and key and Theme.icon(key) and card and card:IsA("GuiObject")) or hasLayout(card) then
+	if not (SIGIL and key and Theme.icon(key) and card and isButton(card)) or hasLayout(card) then
 		return
 	end
 	if card:FindFirstChild("ThemeEmblem") or sizeOf(card).Y < 80 then
@@ -971,12 +977,17 @@ function Theme.emblem(label)
 	end
 	local img = iconImage(key, card, {
 		Name = "ThemeEmblem",
-		AnchorPoint = Vector2.new(1, 1),
-		Position = UDim2.new(1, -6, 1, -6),
-		Size = UDim2.fromOffset(46, 46),
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -2, 0.5, 0),
 		ZIndex = label.ZIndex,
 	})
-	img:SetAttribute("ThemeRole", "deco")
+	local function fit()
+		local side = math.floor(math.min(sizeOf(card).Y - 6, 88))
+		img.Size = UDim2.fromOffset(side, side)
+		card:SetAttribute("EmblemWidth", math.floor(side * 0.8)) -- по бокам у картинки пустые поля
+	end
+	fit()
+	card:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
 end
 
 -- Отсвет цвета расы слева на окне (стиль «Знаки»): полупрозрачная заливка, к правому краю тает
@@ -1233,10 +1244,6 @@ end
 ------------------------------------------------------------------
 -- Автоматическое оформление: что это за элемент
 ------------------------------------------------------------------
-local function isButton(g)
-	return g:IsA("TextButton") or g:IsA("ImageButton")
-end
-
 local function blocked(g)
 	local p = g
 	while p and not p:IsA("ScreenGui") do
