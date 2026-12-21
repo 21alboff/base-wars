@@ -401,7 +401,8 @@ RewardEvent.OnClientEvent:Connect(function(out)
 		return
 	end
 	if out.saveResult then
-		if current then
+		-- отметка относится только к своей карточке (номер карточки от сервера)
+		if current and out.card == current.card then
 			current.saving = false
 			current.saveFailed = out.saved ~= true
 			render()

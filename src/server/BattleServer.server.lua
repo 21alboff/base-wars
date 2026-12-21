@@ -1413,8 +1413,16 @@ local function sendGroup(modeId, group, difficulty, groups, fails)
 			table.insert(cfg.parties, ids)
 		end
 	end
-	Profiles.saveBeforeMove(group) -- новый сервер прочитает уже записанный профиль
-	local ok, err, code = Rooms.sendToMatch(group, cfg)
+	-- Новый сервер должен прочитать уже записанный профиль. Запись не прошла и со второй попытки — не
+	-- переносим (отчёт dot 98): матч идёт на арене этого сервера, профиль остаётся здесь, ничего не теряется.
+	local saved = Profiles.saveBeforeMove(group) or Profiles.saveBeforeMove(group)
+	local ok, err, code
+	if saved then
+		ok, err, code = Rooms.sendToMatch(group, cfg)
+	else
+		ok, err = false, "профиль не записан перед переносом"
+		fails = math.max(fails or 0, 1) -- ниже станет 2: играем здесь
+	end
 	if ok then
 		-- код комнаты: если у кого-то перенос сорвётся уже после ответа Roblox, он догонит группу
 		roomOfAttempt[attempt] = code and { code = code, cfg = cfg, retried = {} } or nil
@@ -1685,7 +1693,11 @@ local function sendBack(players)
 		return
 	end
 	task.spawn(function()
-		Profiles.saveBeforeMove(list) -- печати и покупки этого матча записаны до переноса
+		-- печати и покупки этого матча записываются до переноса. Комнату всё равно надо освободить, поэтому
+		-- при неудаче ещё одна попытка, а дальше копию допишет выход игрока (повторы до истечения метки)
+		if not (Profiles.saveBeforeMove(list) or Profiles.saveBeforeMove(list)) then
+			warn("Перенос в лобби до подтверждённой записи профиля: допишем после выхода")
+		end
 		local ok, err = Rooms.backToLobby(list, groups, op)
 		if not ok then
 			warn("Не удалось вернуть в лобби: " .. tostring(err))

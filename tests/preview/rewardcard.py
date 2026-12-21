@@ -141,6 +141,8 @@ do -- нажали «Взять»: сервер ответил, карточка
 	end
 	assert(claimsSent[1] == "banner_1", "клиент попросил следующую награду")
 	assert(type(requestsSent[1]) == "number", "клиент прислал номер запроса")
+	-- поздняя отметка записи прошлой карточки не меняет эту
+	RewardEvent.OnClientEvent:Fire({ saveResult = true, saved = false, card = 99 })
 	-- старая квитанция (чужой номер) не считается ответом
 	RewardEvent.OnClientEvent:Fire({ claim = true, item = "banner_1", request = requestsSent[1] + 7, ok = true, text = "чужая" })
 	RewardEvent.OnClientEvent:Fire({ claim = true, item = "banner_1", request = requestsSent[1], ok = true, text = "Знамя: Королевство",
