@@ -694,7 +694,7 @@ local function layoutRaceCard(card)
 	local ch = compact and CARD_H_PHONE or CARD_H
 	local emblem = card.frame:GetAttribute("EmblemWidth") or 0
 	local withEmblem = emblem > 0 and card.race.short ~= nil
-	local right = withEmblem and emblem + 12 or 16
+	local right = withEmblem and emblem + 18 or 16
 	local nameH = not withEmblem and 22 or compact and 28 or 52 -- рядом с гербом имя в две-три строки
 	card.name.Size = UDim2.new(1, -right, 0, nameH)
 	card.name.TextSize = withEmblem and 14 or 16
