@@ -101,4 +101,9 @@ return {
 	["Treasury_Coins"] = { id = 83658701198626 },
 	["Shop_Goblin_Empty"] = { id = 78753523985137 },
 	["Goblin_Merchant"] = { id = 105589761120658 },
+	["Creep_Boar"] = { id = 112703087259507 },
+	["Creep_Golem"] = { id = 73981939662568 },
+	["Creep_Troll"] = { id = 85011258449760 },
+	["Creep_Wolf"] = { id = 88929902408267 },
+	["Creep_WolfLeader"] = { id = 109294244692978 },
 }

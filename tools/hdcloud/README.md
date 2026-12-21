@@ -51,3 +51,15 @@ python3 tools/hdcloud/hdcloud.py upload tools/hdcloud/units-rig.json --out out-r
     python3 tools/hdcloud/hdcloud.py upload tools/hdcloud/beasts-rig.json --out ПАПКА
 
 Позы считает `src/shared/UnitSkeleton.lua` (стили с `mount`), проверка без Studio: `tests/preview/skeleton.luau -a <модель> strike`.
+
+## Существа лагерей: лепка кодом (creep_sculpt.py)
+
+Волк, вожак, кабан, голем и тролль собраны из гладко слитых объёмов прямо в скрипте, без Meshy и кредитов. Кости стоят
+в точках суставов из `Heroes/Creeps.lua`, поэтому их двигает `CreepLife.client.lua`. Форма, цвета и рисунок правятся в скрипте.
+
+    python3 tools/hdcloud/creep_sculpt.py --out ПАПКА                                  # модели и src/shared/CreepShapes.lua
+    python3 tests/preview/creeps.py ПАПКА out.png                                      # все существа с трёх сторон
+    python3 tests/preview/creeps.py ПАПКА out.png --poses Creep_Troll                  # позы из настоящего CreepLife и проверка костей
+    python3 tools/hdcloud/hdcloud.py upload tools/hdcloud/creeps.json --out ПАПКА      # старый asset.json сначала удалить
+
+Модели лежат в `/mnt/project-files/hdcloud/creeps`. После правки формы загружайте модель заново вместе с `CreepShapes.lua`.

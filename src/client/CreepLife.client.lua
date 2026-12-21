@@ -10,6 +10,8 @@
 --   ранен (HurtAt): вздрагивает; оглушён (StunUntil): шатается, голова болтается; голем раскрылся (ExposedUntil):
 --     стоит согнувшись и тяжело дышит; ярость (Rage): движения быстрее и резче;
 --   гибель (DieAt): зверь валится набок, великан падает ничком, потом тело уходит в землю.
+-- Если на существе надета модель со скелетом (дочерняя модель «HD»), её кости называются как суставы и стоят в тех же
+-- точках: они повторяют движение суставов, а тело целиком модель повторяет сама, потому что приварена к Body.
 -- Движения крупные и не быстрые: на слабом компьютере (6–9 кадров в секунду) мелкое не видно.
 --
 -- Оси суставов — оси существа: перед -Z, правый бок +X, верх +Y. Поворот вокруг X положительный — вперёд-вверх
@@ -87,6 +89,40 @@ local function track(model)
 		return -- старая модель на сварках: оживлять нечего
 	end
 	creeps[model] = st
+end
+
+-- Кости надетой модели. Она может доехать до клиента позже существа, поэтому ищем её, пока не найдём.
+-- Поворот сустава (в осях существа) переводится в оси кости: Transform = R⁻¹ · T · R, R — поворот кости в покое.
+local function findBones(st, now)
+	if st.bones or now < (st.nextLook or 0) then
+		return
+	end
+	st.nextLook = now + 0.5
+	local hd = st.model:FindFirstChild("HD")
+	if not hd then
+		return
+	end
+	local bones, n = {}, 0
+	for _, d in ipairs(hd:GetDescendants()) do
+		if d:IsA("Bone") and d.Name ~= "Body" and st.joints[d.Name] then
+			d.Transform = CFrame.identity
+			bones[d.Name] = d
+			n += 1
+		end
+	end
+	local need = 0
+	for name in pairs(st.joints) do
+		need += name ~= "Body" and 1 or 0
+	end
+	if n < need and now < (st.bonesBy or math.huge) then
+		st.bonesBy = st.bonesBy or now + 5 -- доехали не все кости: ждём ещё, но не дольше 5 с
+		return
+	end
+	st.bones = {}
+	for name, d in pairs(bones) do
+		local r = st.body.CFrame:ToObjectSpace(d.WorldCFrame).Rotation
+		st.bones[name] = { d, r, r:Inverse() }
+	end
 end
 
 local function untrack(model)
@@ -473,7 +509,12 @@ local function apply(st, dt, dead)
 				p[i] += (t[i] - p[i]) * a
 			end
 		end
-		m.Transform = CFrame.new(p[1], p[2], p[3]) * CFrame.Angles(p[4], p[5], p[6])
+		local move = CFrame.new(p[1], p[2], p[3]) * CFrame.Angles(p[4], p[5], p[6])
+		m.Transform = move
+		local b = st.bones and st.bones[name]
+		if b then
+			b[1].Transform = b[3] * move * b[2]
+		end
 	end
 end
 
@@ -506,6 +547,7 @@ local function step(dt)
 			end
 			st.phase = (st.phase + dt * rate) % 2
 
+			findBones(st, now)
 			resetTargets()
 			local dead = poseDeath(st, srv)
 			if not dead then

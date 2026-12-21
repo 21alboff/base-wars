@@ -18,6 +18,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Combat = require(Shared:WaitForChild("HeroCombat")).new(Config)
 local Geo = require(Shared:WaitForChild("MapGeo")).new(Config)
+local Shapes = require(Shared:WaitForChild("CreepShapes"))
 
 local CC = Config.Creeps
 local Creeps = {}
@@ -111,6 +112,55 @@ local function finishModel(model, root, spec, hipHeight, rig, attach)
 	return hum
 end
 
+-- Модель со скелетом поверх существа из деталей (tools/hdcloud/creep_sculpt.py). Детали остаются невидимым
+-- каркасом: по ним считаются столкновения, попадания и суставы, а клиент (CreepLife) повторяет суставы костями модели.
+-- Нет модели (не загрузилась, HD выключены) — существо остаётся из деталей.
+local HDModels = nil
+-- Модели скачиваются на старте сервера, а первые существа появляются раньше: им модель надевается, как только доедет.
+local DRESS_RETRY, DRESS_TRIES = 2, 30
+local dress
+function dress(model, look, scale, try)
+	if HDModels == nil then
+		local ok, mod = pcall(function()
+			return require(script.Parent.Parent:WaitForChild("Visuals"):WaitForChild("HDModels"))
+		end)
+		HDModels = ok and mod or false
+	end
+	local shape, body = Shapes[look], model:FindFirstChild("Body")
+	local hd, parts
+	if HDModels and shape and body then
+		hd, parts = HDModels.fitExact(look, body.CFrame, shape, scale)
+	end
+	if not hd then
+		try = (try or 0) + 1
+		if HDModels and shape and body and try <= DRESS_TRIES then
+			task.delay(DRESS_RETRY, function()
+				if model.Parent and model:GetAttribute("DieAt") == nil then
+					dress(model, look, scale, try)
+				end
+			end)
+		end
+		return
+	end
+	for _, p in ipairs(model:GetChildren()) do
+		if p:IsA("BasePart") then
+			p.Transparency = 1
+			p.CastShadow = false
+		end
+	end
+	for _, p in ipairs(parts) do
+		local w = Instance.new("Weld")
+		w.Part0 = body
+		w.Part1 = p
+		w.C0 = body.CFrame:Inverse() * p.CFrame
+		w.Parent = p
+		p.Massless = true
+		p.Anchored = false
+	end
+	hd.Name = "HD"
+	hd.Parent = model
+end
+
 -- Четвероногий зверь: волк или кабан
 local function buildBeast(spec, position)
 	local s = spec.scale
@@ -156,6 +206,7 @@ local function buildBeast(spec, position)
 		table.insert(rig, { xz[1], "Body", bodyCf * CFrame.new(xz[2] * s, -0.45 * s, xz[3] * s) })
 	end
 	local hum = finishModel(model, root, spec, legLen, rig, { Snout = "Head", TuskL = "Head", TuskR = "Head" })
+	dress(model, boar and "Creep_Boar" or spec.leader and "Creep_WolfLeader" or "Creep_Wolf", s)
 	return model, root, hum, head
 end
 
@@ -200,6 +251,7 @@ local function buildGiant(spec, position)
 	local hum = finishModel(model, root, spec, legLen, rig, {
 		EyeL = "Head", EyeR = "Head", Nose = "Head", TuskL = "Head", TuskR = "Head", Club = "ArmR",
 	})
+	dress(model, golem and "Creep_Golem" or "Creep_Troll", 1)
 	return model, root, hum, head
 end
 
@@ -328,6 +380,16 @@ local function enrage(c, cfg)
 	end
 	c.headColor = Color3.fromRGB(150, 25, 20)
 	c.head.Color = c.headColor
+	if c.model:FindFirstChild("HD") and not c.head:FindFirstChild("RageLight") then
+		-- у модели со скелетом голова из деталей невидима: ярость показывает красный свет на морде
+		local l = Instance.new("PointLight")
+		l.Name = "RageLight"
+		l.Color = Color3.fromRGB(255, 50, 30)
+		l.Range = 9
+		l.Brightness = 4
+		l.Shadows = false
+		l.Parent = c.head
+	end
 	if api and api.broadcastHit then
 		api.broadcastHit(nil, c.model, c.root.Position, 0, "rage")
 	end
@@ -342,6 +404,10 @@ local function calmDown(c)
 		c.dmgRage = nil
 		c.hum.WalkSpeed = c.spec.speed
 		c.headColor = c.baseHeadColor
+		local light = c.head:FindFirstChild("RageLight")
+		if light then
+			light:Destroy()
+		end
 		c.head.Color = c.headColor
 	end
 	c.nextRoar = nil
