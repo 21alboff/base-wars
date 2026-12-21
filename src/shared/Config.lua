@@ -398,14 +398,40 @@ Config.Creeps = {
 	scale = { fromTurn = 2, hp = 0.15, dmg = 0.07, maxTurn = 12, teamHp = 0.7, teamDmg = 0.15 },
 	levels = {
 		[1] = { name = "Волчья стая", rec = 1, hpMult = 1, dmgMult = 1, xp = 50, gold = 14, shards = 1, respawnTurns = 1, color = { 110, 220, 110 } },
-		[2] = { name = "Кабаны", rec = 2, hpMult = 1.2, dmgMult = 1, xp = 70, gold = 16, shards = 1, respawnTurns = 1, color = { 170, 230, 90 } },
-		[3] = { name = "Каменный голем", rec = 3, hpMult = 1, dmgMult = 1, xp = 100, gold = 22, shards = 2, respawnTurns = 1, color = { 240, 210, 80 } },
-		[4] = { name = "Голем и кабаны", rec = 5, hpMult = 1.2, dmgMult = 1.1, xp = 140, gold = 30, shards = 2, respawnTurns = 1, color = { 245, 160, 70 } },
-		[5] = { name = "Мостовой тролль", rec = 7, hpMult = 1.4, dmgMult = 1.3, xp = 190, gold = 40, shards = 3, respawnTurns = 2, color = { 240, 110, 80 } },
+		-- hazards — опасности кэмпа (Server/Heroes/Creeps, hazardTick), работают, пока кэмп в бою:
+		--   void  — под героями лужи тьмы: метка windup с, потом life с бьёт damage раз в tick с, кто стоит внутри
+		--   orbs  — count огненных сфер кружат вокруг центра (speed рад/с) и ходят между inner и orbit
+		--           (breathe — как часто): задели — damage и отброс, не чаще hitCooldown
+		--   safe  — обвал по кругу area: через windup с бьёт damage всех, кто не в одном из count зелёных
+		--           кругов safeRadius; первый через first с, потом раз в every с
+		-- Урон опасностей тоже растёт с dmgMult кэмпа. Числа такие, что пара ошибок убивает и на своём уровне.
+		[2] = { name = "Кабаны", rec = 2, hpMult = 1.2, dmgMult = 1, xp = 70, gold = 16, shards = 1, respawnTurns = 1, color = { 170, 230, 90 },
+			hazards = { void = { every = 9, first = 4, count = 1, radius = 4, windup = 1.4, life = 5, damage = 9, tick = 0.6 } } },
+		[3] = { name = "Каменный голем", rec = 3, hpMult = 1, dmgMult = 1.1, xp = 100, gold = 22, shards = 2, respawnTurns = 1, color = { 240, 210, 80 },
+			hazards = { orbs = { count = 2, size = 3, inner = 5, orbit = 13, speed = 0.9, breathe = 0.5, damage = 16, hitCooldown = 1.2 } } },
+		[4] = { name = "Голем и кабаны", rec = 5, hpMult = 1.2, dmgMult = 1.2, xp = 140, gold = 30, shards = 2, respawnTurns = 1, color = { 245, 160, 70 },
+			hazards = { void = { every = 7, first = 3, count = 2, radius = 4.5, windup = 1.3, life = 6, damage = 11, tick = 0.6 } } },
+		[5] = { name = "Мостовой тролль", rec = 7, hpMult = 1.4, dmgMult = 1.35, xp = 190, gold = 40, shards = 3, respawnTurns = 2, color = { 240, 110, 80 },
+			hazards = {
+				orbs = { count = 2, size = 3, inner = 4, orbit = 14, speed = 1.0, breathe = 0.6, damage = 16, hitCooldown = 1.2 },
+				void = { every = 9, first = 5, count = 1, radius = 4.5, windup = 1.3, life = 6, damage = 12, tick = 0.6 },
+			} },
 		[6] = { name = "Логово тролля", rec = 8, hpMult = 1.7, dmgMult = 1.5, xp = 250, gold = 52, shards = 4, respawnTurns = 2, color = { 220, 70, 200 },
 			-- рёв тролля логова: большой круг, кто внутри — урон и оглушение, а стая подлечивается. Выбегите из круга
 			-- или сначала убейте волков.
-			roar = { every = 14, first = 6, windup = 1.6, radius = 14, damage = 6, stun = 1.5, healPack = 0.25 } },
+			roar = { every = 14, first = 6, windup = 1.6, radius = 14, damage = 6, stun = 1.5, healPack = 0.25 },
+			hazards = {
+				safe = { every = 15, first = 9, windup = 2.6, area = 20, count = 2, safeRadius = 3.5, damage = 45, stun = 1 },
+				void = { every = 9, first = 4, count = 1, radius = 4.5, windup = 1.3, life = 6, damage = 12, tick = 0.6 },
+			} },
+		-- Горное святилище (просьба ilias: ещё по кэмпу в горах на каждой стороне): высоко у края карты,
+		-- долгий подъём. Каменный страж со стаей, сферы и обвал с безопасными кругами вместе.
+		[7] = { name = "Горное святилище", rec = 9, hpMult = 2.2, dmgMult = 1.5, xp = 280, gold = 60, shards = 5, respawnTurns = 2, color = { 120, 200, 255 },
+			hazards = {
+				orbs = { count = 2, size = 3, inner = 6, orbit = 15, speed = 1.1, breathe = 0.7, damage = 18, hitCooldown = 1.2 },
+				safe = { every = 16, first = 8, windup = 2.8, area = 22, count = 3, safeRadius = 3.2, damage = 50, stun = 1 },
+				void = { every = 10, first = 5, count = 1, radius = 4.5, windup = 1.3, life = 6, damage = 12, tick = 0.6 },
+			} },
 	},
 	-- Кэмпы одной стороны: { вид, уровень, |X| от центра карты, Z }. У другой стороны зеркально.
 	-- Лёгкие у своей стены, трудные ближе к середине карты.
@@ -416,6 +442,7 @@ Config.Creeps = {
 		{ kind = "golemBoars", level = 4, x = 55, z = 65 }, -- лес между линиями ближе к середине
 		{ kind = "troll", level = 5, x = 55, z = -65 },
 		{ kind = "trollDen", level = 6, x = 28, z = 95 }, -- у моста нижней линии: сюда приходит бой
+		{ kind = "shrine", level = 7, x = 176, z = -147 }, -- в горах у края карты, над своим замком: подъём ~22 стада
 	},
 	-- Кто живёт в кэмпе каждого вида: { вид существа, сдвиг X, сдвиг Z }
 	packs = {
@@ -425,11 +452,12 @@ Config.Creeps = {
 		golemBoars = { { "Golem", 0, 0 }, { "Boar", -6, 4 }, { "Boar", 6, 4 } }, -- удар о землю и разбеги вместе
 		troll = { { "Troll", 0, 0 } },
 		trollDen = { { "Troll", 0, 0 }, { "WolfLeader", -6, 4 }, { "Wolf", 6, 4 } }, -- лечение тролля, вой вожака, стая
+		shrine = { { "Golem", 0, 0 }, { "WolfLeader", -6, 4 }, { "Wolf", 6, 4 }, { "Wolf", 0, 7 } }, -- страж святилища и стая
 	},
 }
 
 -- Лавка гоблина у алтаря: куски реликвии с кэмпов меняются на зелья и предметы своего класса. Золото здесь не тратится.
--- Куски реликвии герой носит в сумке; если погиб, сумка падает на месте смерти и лежит dropLifetime секунд.
+-- Куски реликвии герой носит в сумке; при смерти они остаются у него (решение ilias 21.12), падает только половина золота.
 -- Три линейки предметов: магические (Тайная магия), на ловкость (Лиходей), на силу (Повелитель мёртвых).
 -- В каждой по два предмета на раннюю (3–4 куска), среднюю (7–8) и позднюю (13–14) игру: ранние дают в основном
 -- прибавку к характеристикам, поздние сильный пассивный эффект. Герой носит до maxItems предметов, зелья не считаются.
@@ -616,6 +644,7 @@ Config.Bot = {
 	walkSpeed = 16,
 	dps = { base = 18, perLevel = 5 },
 	risk = 0.5, -- кэмп выше уровня героя на 1 бот бьёт на 50% дольше: уворачивается и лечится
+	hazardSlow = 0.05, -- каждая опасность кэмпа (Config.Creeps.levels[].hazards) удлиняет бой бота на 5%
 	depositRate = 40, -- золота в секунду у казны (как Config.Army.deposit.near)
 	cannonRadius = 45, -- враги в стольких стадах от пушки считаются давлением на линию
 	cannonStay = 30, -- дольше не сидит за пушкой, если лес ждёт
@@ -627,7 +656,7 @@ Config.Bot = {
 		-- за волну против 30 у игрока, который чистит свой лес), поэтому без надбавки он слишком лёгкий
 		-- (замечание ilias 17.12: «боты очень слабые»). Замер в tests/balance (раздел 5).
 		-- maxLead — не уходит вперёд по уровню армии больше чем на столько (казна копится): слабый игрок не проигрывает за 10 минут
-		normal = { name = "Средний", skill = 0.85, think = 1, idle = 0.08, reach = 1, carry = 40, incomeMult = 1.5, maxLead = 3,
+		normal = { name = "Средний", skill = 0.85, think = 1, idle = 0.08, reach = 1, carry = 40, incomeMult = 1.7, maxLead = 3,
 			cannonAt = 6, fortify = false, fortifyBelow = 0.5, horn = true, picks = "plan", items = true },
 		hard = { name = "Сложный", skill = 1.0, think = 0.4, idle = 0, reach = 2, carry = 60, carryLevel = true, incomeMult = 1.9,
 			cannonAt = 4, fortify = true, fortifyBelow = 0.7, horn = true, picks = "counter", items = true },

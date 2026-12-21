@@ -117,7 +117,12 @@ function BotBrain.new(Config, HeroLevels)
 		local over = math.max(0, rec - bot.level)
 		-- сила кэмпа — та, с которой он появился (как на сервере: Creeps.spawnCamp), а не по текущему ходу
 		local hpScale = M.campScale(bot.camps[i].spawnTurn or 1, bot.sideHeroes)
-		return campHp(c.kind, c.level) * hpScale / M.dps(bot) * (1 + B.risk * over)
+		-- опасности кэмпа (лужи, сферы, обвал) бот обходит, и бой выходит дольше: +hazardSlow за каждую
+		local nh = 0
+		for _ in pairs(CC.levels[c.level].hazards or {}) do
+			nh += 1
+		end
+		return campHp(c.kind, c.level) * hpScale / M.dps(bot) * (1 + B.risk * over) * (1 + (B.hazardSlow or 0) * nh)
 	end
 
 	function M.canTake(bot, i)

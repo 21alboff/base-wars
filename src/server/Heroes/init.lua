@@ -1499,16 +1499,16 @@ local dropFolder = Instance.new("Folder")
 dropFolder.Name = "GoldDrops"
 dropFolder.Parent = workspace
 
--- Смерть: доля золота из кармана и все несданные куски реликвии падают на землю.
+-- Смерть: доля золота из кармана падает на землю (куски реликвии остаются у героя).
 -- Лежат минуту, подобрать может любой герой.
 function Heroes.dropPocket(player, position)
 	local gold = math.floor(Heroes.pocket(player) * AC.deathDrop)
-	local shards = player:GetAttribute("Shards") or 0
-	if gold <= 0 and shards <= 0 then
+	-- куски реликвии при смерти остаются у героя (решение ilias 21.12: «исправить потерю реликвий после смерти»)
+	local shards = 0
+	if gold <= 0 then
 		return
 	end
 	Heroes.addPocket(player, -gold)
-	player:SetAttribute("Shards", 0)
 	local y = groundY(position.X, position.Z)
 	local pile = Instance.new("Part")
 	pile.Name = "Loot"
