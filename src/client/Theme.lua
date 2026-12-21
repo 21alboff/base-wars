@@ -23,6 +23,10 @@ Theme.PALETTE = "ink"
 -- Стиль рамок: "heraldic" — «Гербы рас» (выбор ilias): острые углы, золотые рамки у кнопок, лента окна
 -- в цвет расы игрока и золотые ромбы по углам; "soft" — прежний мягкий вид со скруглениями.
 Theme.STYLE = "heraldic"
+-- Оформленные плашки (просьба ilias: «задизайненные плашки, а не блоки разных цветов»): у окон двойная
+-- золотая рамка, уголки-скобы, блик сверху и орнамент под заголовком; у кнопок глянцевая шапка.
+-- Всё из простых рамок и градиентов, без картинок. false — плоские окна, как раньше.
+Theme.ORNATE = true
 -- Заголовки окон книжной антиквой (Merriweather). false — заголовки той же гарнитурой, что и текст, только жирнее.
 Theme.TITLE_SERIF = false -- проверка в Studio: антиква рядом с рубленым текстом смотрелась как два разных стиля
 
@@ -155,6 +159,18 @@ local function shade(inst, top, bottom)
 	ensure(inst, "UIGradient", {
 		Rotation = 90,
 		Color = ColorSequence.new(Color3.new(top, top, top), Color3.new(bottom, bottom, bottom)),
+	})
+end
+
+-- Градиент с бликом: светлая полоса сверху, дальше плавно темнее (окна и строки)
+local function sheen(inst, top, mid, bottom)
+	ensure(inst, "UIGradient", {
+		Rotation = 90,
+		Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.new(top, top, top)),
+			ColorSequenceKeypoint.new(0.12, Color3.new(mid, mid, mid)),
+			ColorSequenceKeypoint.new(1, Color3.new(bottom, bottom, bottom)),
+		}),
 	})
 end
 
@@ -308,12 +324,160 @@ local function hookRace()
 end
 
 ------------------------------------------------------------------
+-- Плашки: декор под содержимым окна. Украшения кладём на слой ниже детей окна (ZIndex на 1 меньше):
+-- при раскладке слоёв «Sibling» (по умолчанию у новых окон) они рисуются поверх фона окна, но под текстом.
+------------------------------------------------------------------
+local function siblingLayers(g)
+	local p = g
+	while p and not p:IsA("ScreenGui") do
+		p = p.Parent
+	end
+	return not p or p.ZIndexBehavior == nil or p.ZIndexBehavior == Enum.ZIndexBehavior.Sibling
+end
+local function under(g)
+	return siblingLayers(g) and g.ZIndex - 1 or g.ZIndex
+end
+
+-- Окно: вторая тонкая рамка внутри, золотые скобы по четырём углам, тонкая золотая линия под лентой
+function Theme.ornament(frame)
+	if frame:FindFirstChild("ThemeInset") then
+		return
+	end
+	local z = under(frame)
+	local inset = deco("Frame", {
+		Name = "ThemeInset",
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(4, 4),
+		Size = UDim2.new(1, -8, 1, -8),
+		ZIndex = z,
+	}, frame)
+	deco("UICorner", { CornerRadius = UDim.new(0, math.max(R.panel - 2, 0)) }, inset)
+	deco("UIStroke", { Color = C.Trim, Thickness = 1, Transparency = 0.6 }, inset)
+	-- скобы: по две золотые планки 12×2 в каждом углу, прямо по рамке
+	local L, T = 12, 2
+	for _, ax in ipairs({ 0, 1 }) do
+		for _, ay in ipairs({ 0, 1 }) do
+			for _, horizontal in ipairs({ true, false }) do
+				deco("Frame", {
+					Name = "ThemeBracket",
+					BorderSizePixel = 0,
+					AnchorPoint = Vector2.new(ax, ay),
+					Position = UDim2.new(ax, ax == 0 and 2 or -2, ay, ay == 0 and 2 or -2),
+					Size = horizontal and UDim2.fromOffset(L, T) or UDim2.fromOffset(T, L),
+					BackgroundColor3 = C.Gilt,
+					ZIndex = frame.ZIndex,
+				}, frame)
+			end
+		end
+	end
+end
+
+-- Заголовок окна: золотая черта под текстом, к краям тает, посередине ромбик
+function Theme.underline(label)
+	if label:FindFirstChild("ThemeUnderline") then
+		return
+	end
+	local line = deco("Frame", {
+		Name = "ThemeUnderline",
+		BorderSizePixel = 0,
+		AnchorPoint = Vector2.new(0, 0),
+		Size = UDim2.fromOffset(60, 1),
+		BackgroundColor3 = C.Trim,
+		ZIndex = label.ZIndex,
+	}, label)
+	deco("UIGradient", {
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1),
+			NumberSequenceKeypoint.new(0.2, 0.1),
+			NumberSequenceKeypoint.new(0.8, 0.1),
+			NumberSequenceKeypoint.new(1, 1),
+		}),
+	}, line)
+	local gem = deco("Frame", {
+		Name = "ThemeUnderlineGem",
+		BorderSizePixel = 0,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(0.5, 0, 0.5, 0),
+		Size = UDim2.fromOffset(5, 5),
+		Rotation = 45,
+		BackgroundColor3 = C.Gilt,
+		ZIndex = label.ZIndex,
+	}, line)
+	-- черта по ширине текста и под ним; текст меняется — черта следом
+	local function place()
+		local ok, b = pcall(function()
+			return label.TextBounds
+		end)
+		local w = (ok and b and b.X > 0) and b.X or 80
+		local h = (ok and b and b.Y > 0) and b.Y or label.TextSize
+		local xa = label.TextXAlignment
+		local x = 0
+		local box = label.AbsoluteSize.X > 0 and label.AbsoluteSize.X or w
+		if xa == Enum.TextXAlignment.Center then
+			x = (box - w) / 2
+		elseif xa == Enum.TextXAlignment.Right then
+			x = box - w
+		end
+		local top = label.AbsoluteSize.Y > 0 and (label.AbsoluteSize.Y + h) / 2 or h
+		line.Position = UDim2.fromOffset(math.floor(x - 6), math.floor(top + 2))
+		line.Size = UDim2.fromOffset(math.floor(w + 12), 1)
+		line.Visible = label.Text ~= ""
+		gem.Visible = w >= 40
+	end
+	place()
+	for _, prop in ipairs({ "TextBounds", "AbsoluteSize", "Text", "TextXAlignment" }) do
+		pcall(function()
+			label:GetPropertyChangedSignal(prop):Connect(place)
+		end)
+	end
+end
+
+-- Кнопка: глянцевая шапка (верхняя половина чуть светлее) и тёмная кромка снизу — кнопка «выпуклая»
+function Theme.gloss(btn)
+	if btn:FindFirstChild("ThemeGloss") or not siblingLayers(btn) then
+		return
+	end
+	local h = btn.AbsoluteSize.Y > 0 and btn.AbsoluteSize.Y or btn.Size.Y.Offset
+	if h < 22 then
+		return
+	end
+	local cap = deco("Frame", {
+		Name = "ThemeGloss",
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(3, 2),
+		Size = UDim2.new(1, -6, 0.42, 0),
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		BackgroundTransparency = 0.88,
+		ZIndex = btn.ZIndex,
+	}, btn)
+	deco("UICorner", { CornerRadius = UDim.new(0, math.max(R.button - 1, 0)) }, cap)
+	deco("UIGradient", {
+		Rotation = 90,
+		Transparency = NumberSequence.new(0, 1),
+	}, cap)
+	deco("Frame", {
+		Name = "ThemeLip",
+		BorderSizePixel = 0,
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0, 3, 1, -1),
+		Size = UDim2.new(1, -6, 0, 2),
+		BackgroundColor3 = Color3.new(0, 0, 0),
+		BackgroundTransparency = 0.6,
+		ZIndex = btn.ZIndex,
+	}, btn)
+end
+
+------------------------------------------------------------------
 -- Роли
 ------------------------------------------------------------------
 function Theme.panel(frame, nested)
 	frame:SetAttribute("ThemeRole", nested and "chip" or "panel")
 	keepColor(frame, nested and "chip" or "panel")
-	shade(frame, 1, 0.68)
+	if Theme.ORNATE then
+		sheen(frame, nested and 1.25 or 1.35, 1, 0.66)
+	else
+		shade(frame, 1, 0.68)
+	end
 	corner(frame, nested and R.chip or R.panel)
 	if HERALDIC then
 		stroke(frame, C.Trim, nested and 1 or 2, nested and 0.45 or 0.05)
@@ -321,6 +485,11 @@ function Theme.panel(frame, nested)
 		if not nested and (size.Y >= 24 or frame.Size.Y.Offset >= 24 or frame.Size.Y.Scale > 0) then
 			hookRace()
 			Theme.crest(frame)
+			local big = (size.Y >= 60 or frame.Size.Y.Offset >= 60 or frame.Size.Y.Scale > 0)
+				and (size.X >= 120 or frame.Size.X.Offset >= 120 or frame.Size.X.Scale > 0)
+			if Theme.ORNATE and big and not hasLayout(frame) then
+				Theme.ornament(frame)
+			end
 		end
 	else
 		stroke(frame, C.Trim, nested and 1 or 1.5, nested and 0.5 or 0.15)
@@ -346,6 +515,9 @@ function Theme.button(btn, kind)
 	end
 	corner(btn, R.button)
 	shade(btn, 1, 0.74)
+	if Theme.ORNATE then
+		Theme.gloss(btn)
+	end
 	if HERALDIC then
 		-- кнопка в золотой оправе, как печать на грамоте
 		stroke(btn, C.Gilt, 1.5, 0.15)
@@ -370,6 +542,9 @@ function Theme.title(label, color)
 	if label.TextStrokeTransparency > 0.6 then
 		label.TextStrokeColor3 = C.Outline
 		label.TextStrokeTransparency = 0.6
+	end
+	if Theme.ORNATE and not color then
+		Theme.underline(label) -- орнамент только у заголовков окон
 	end
 end
 

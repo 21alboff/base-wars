@@ -219,6 +219,38 @@ local num = make("TextLabel", { Size = UDim2.fromScale(1, 1), BackgroundTranspar
 skinTree(bar2)
 check(num.TextStrokeTransparency <= 0.1, "число на яркой полосе — с плотной тёмной обводкой")
 
+-- Оформленные плашки: двойная рамка, скобы по углам, орнамент под заголовком, глянец кнопок.
+-- Всё это украшения поверх окна: раскладка окна и детей не меняется, украшения тема сама не оформляет.
+if Theme.ORNATE then
+	local inset = panel:FindFirstChild("ThemeInset")
+	check(inset ~= nil and inset:FindFirstChildOfClass("UIStroke") ~= nil, "у окна вторая тонкая рамка внутри")
+	check(inset and inset.ZIndex < panel.ZIndex, "внутренняя рамка под содержимым окна")
+	local brackets = 0
+	for _, c in ipairs(panel:GetChildren()) do
+		if c.Name == "ThemeBracket" then
+			brackets += 1
+		end
+	end
+	check(brackets == 8, "золотые скобы во всех четырёх углах окна")
+	check(title:FindFirstChild("ThemeUnderline") ~= nil, "под заголовком окна золотая черта")
+	check(note:FindFirstChild("ThemeUnderline") == nil, "под обычным текстом черты нет")
+	check(start:FindFirstChild("ThemeGloss") ~= nil and start:FindFirstChild("ThemeLip") ~= nil, "у кнопки глянцевая шапка и тёмная кромка")
+	check(row:FindFirstChild("ThemeInset") == nil, "у строк внутри окна двойной рамки нет")
+	local smallBtn = make("TextButton", { Size = UDim2.fromOffset(70, 18), BackgroundColor3 = Color3.fromRGB(45, 50, 60) }, screen)
+	Theme.skin(smallBtn)
+	check(smallBtn:FindFirstChild("ThemeGloss") == nil, "у совсем низких кнопок глянца нет")
+	local listPanel = make("Frame", { Size = UDim2.fromOffset(300, 200), BackgroundColor3 = Color3.fromRGB(25, 25, 35) }, screen)
+	make("UIListLayout", {}, listPanel)
+	Theme.skin(listPanel)
+	check(listPanel:FindFirstChild("ThemeInset") == nil and listPanel:FindFirstChild("ThemeBracket") == nil, "окно с автораскладкой не получает украшений (они встали бы в список)")
+	local ok2, what2 = untouched({ panel, title, track, fill, note, start })
+	check(ok2, "после украшений раскладка та же: " .. tostring(what2))
+	for _, d in ipairs({ inset, title:FindFirstChild("ThemeUnderline"), start:FindFirstChild("ThemeGloss") }) do
+		Theme.skin(d)
+		check(d:FindFirstChildOfClass("UIStroke") == nil or d == inset, "украшение " .. d.Name .. " тема не оформляет")
+	end
+end
+
 print(string.format("Тема интерфейса: %d проверок, ошибок %d", total, failed))
 if failed > 0 then
 	error("есть ошибки")

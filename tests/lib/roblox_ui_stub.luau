@@ -53,6 +53,18 @@ local ColorSequence = {}
 function ColorSequence.new(a, b)
 	return { a = a, b = b or a }
 end
+local ColorSequenceKeypoint = {}
+function ColorSequenceKeypoint.new(t, c)
+	return { Time = t, Value = c }
+end
+local NumberSequence = {}
+function NumberSequence.new(a, b)
+	return { a = a, b = b or a }
+end
+local NumberSequenceKeypoint = {}
+function NumberSequenceKeypoint.new(t, v)
+	return { Time = t, Value = v }
+end
 local UDim = {}
 function UDim.new(s, o)
 	return { Scale = s or 0, Offset = o or 0 }
@@ -86,6 +98,8 @@ local Enum = {
 	EasingStyle = enumGroup({ "Quad" }),
 	EasingDirection = enumGroup({ "Out" }),
 	UserInputType = enumGroup({ "Touch" }),
+	ZIndexBehavior = enumGroup({ "Sibling", "Global" }),
+	TextXAlignment = enumGroup({ "Left", "Center", "Right" }),
 }
 local Font = {}
 function Font.new(family, weight)
@@ -110,6 +124,8 @@ local GUI_CLASSES = {
 	UICorner = {},
 	UIStroke = {},
 	UIGradient = {},
+	UIListLayout = {},
+	UIScale = {},
 }
 
 local Instance = {}
@@ -226,6 +242,9 @@ function Instance.new(class, parent)
 	local p = rawget(o, "_props")
 	p.ClassName = class
 	p.Name = class
+	if class == "ScreenGui" then
+		p.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	end
 	if GUI_CLASSES[class] and GUI_CLASSES[class][1] == "GuiObject" then
 		p.BackgroundColor3 = Color3.fromRGB(163, 162, 165)
 		p.BackgroundTransparency = 0
@@ -243,6 +262,8 @@ function Instance.new(class, parent)
 			p.TextStrokeTransparency = 1
 			p.TextStrokeColor3 = Color3.new(0, 0, 0)
 			p.Font = Enum.Font.Gotham
+			p.TextXAlignment = Enum.TextXAlignment.Center
+			p.TextBounds = Vector2.new(0, 0)
 			p.FontFace = Font.fromEnum(Enum.Font.Gotham)
 		end
 	end
