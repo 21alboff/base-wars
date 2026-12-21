@@ -541,7 +541,8 @@ function Profiles.saveBeforeMove(players)
 	local pending, allOk = 0, true
 	for _, p in ipairs(players) do
 		local entry = entries[p]
-		if entry and entry.data and entry.status == "ok" and entry.dirty then
+		-- и запись, что уже идёт (dirty сброшен в её начале): её итог неизвестен, ждём и пишем ещё раз (отчёт dot 105)
+		if entry and entry.data and entry.status == "ok" and (entry.dirty or entry.saving) then
 			pending += 1
 			task.spawn(function()
 				if not saveEntry(p, entry, false) then
@@ -614,7 +615,14 @@ for _, player in ipairs(Players:GetPlayers()) do
 end
 Players.PlayerRemoving:Connect(releasePlayer)
 
+-- Снимок по просьбе клиента: не чаще раза в 2 секунды (каждый собирает копию профиля, отчёт dot 106)
+local snapshotAt = {}
 SnapshotEvent.OnServerEvent:Connect(function(player)
+	local now = os.clock()
+	if now - (snapshotAt[player] or -10) < 2 then
+		return
+	end
+	snapshotAt[player] = now
 	local entry = entries[player]
 	if entry then
 		sendSnapshot(player, entry)
@@ -644,6 +652,7 @@ SettingEvent.OnServerEvent:Connect(function(player, key, value)
 end)
 Players.PlayerRemoving:Connect(function(player)
 	settingRate[player] = nil
+	snapshotAt[player] = nil
 end)
 
 -- «Взять награду» с карточки итога: только следующая по очереди и только если хватает печатей
@@ -651,7 +660,10 @@ local claimAt = {}
 local claimSeq = 0 -- номер ответа на «Взять»: клиент сверяет его со своим запросом
 ClaimEvent.OnServerEvent:Connect(function(player, itemId, requestId)
 	-- номер запроса клиента: возвращается в ответе, по нему клиент узнаёт ответ на свой запрос
-	requestId = type(requestId) == "number" and requestId == requestId and math.floor(requestId) % 1000000 or nil
+	-- только целое 1…999999, иначе ответ без номера (отчёт dot 106)
+	if type(requestId) ~= "number" or requestId % 1 ~= 0 or requestId < 1 or requestId > 999999 then
+		requestId = nil
+	end
 	local now = os.clock()
 	if now - (claimAt[player] or 0) < 0.5 or type(itemId) ~= "string" or #itemId > 40 then
 		return
