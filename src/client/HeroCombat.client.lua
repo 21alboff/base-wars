@@ -506,11 +506,15 @@ local function shootStaff(targets, heavy)
 	for _, t in ipairs(targets) do
 		local troot = t:FindFirstChild("HumanoidRootPart") or t.PrimaryPart
 		if troot then
-			local d = (troot.Position - root.Position).Magnitude
+			-- как на сервере: дальность по горизонтали, сектор ±60° перед магом (отчёт dot 99)
+			local offset = Vector3.new(troot.Position.X - root.Position.X, 0, troot.Position.Z - root.Position.Z)
+			local d = offset.Magnitude
+			local flatAhead = Vector3.new(look.X, 0, look.Z).Unit
+			local ahead = d < 2 or flatAhead:Dot(offset.Unit) > 0.5
 			-- как на сервере: не по тем, кто сильно выше или ниже, и не сквозь стену (отчёт dot 78)
 			local level = math.abs(troot.Position.Y - root.Position.Y) <= (H.reachHeight or 8)
 			-- стена — тем же лучом, что на сервере (Shared.Sight: от центра на высоте груди, кочка не стена)
-			if d < bestD and d <= reach + 2 and level
+			if d < bestD and d <= reach + 2 and level and ahead
 				and Sight.clear(root.Position, troot.Position, { character, t }, player:GetAttribute("MatchSide")) then
 				best, bestD = troot.Position, d
 			end
