@@ -141,7 +141,7 @@ local function newMapView(frame, opts)
 	frame.ClipsDescendants = true
 	frame:SetAttribute("NoTheme", true) -- поле карты зелёное: общая тема (Theme) его не перекрашивает
 	corner(frame, 6)
-	make("UIStroke", { Color = Color3.fromRGB(212, 168, 75), Thickness = 1.5, Transparency = 0.15 }, frame) -- золотая рамка темы
+	make("UIStroke", { Color = Color3.new(1, 1, 1), Thickness = 1, Transparency = 0.85 }, frame) -- тонкая светлая рамка темы
 	view.static = make("Folder", { Name = "Static" }, frame)
 	view.dyn = make("Folder", { Name = "Dynamic" }, frame)
 	view.dotSize = opts.dotSize or (opts.big and 6 or 3)

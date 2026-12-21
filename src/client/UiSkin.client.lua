@@ -54,6 +54,10 @@ local ACTIONS = {
 	HeroPotion = Theme.Colors.Danger,
 	HeroDeposit = Theme.Colors.Gold,
 }
+local SIGIL = Theme.STYLE == "sigil"
+-- стиль «Знаки»: тёмная печать с ободком цвета действия и рисованной иконкой (если картинка загружена)
+local ACTION_ICONS = { HeroAttack = "sword", HeroPotion = "potion", HeroDeposit = "coins" }
+local RING = { HeroAttack = Color3.fromRGB(120, 140, 200) } -- у удара нейтральный цвет тёмный: ободок светлее
 local styled = setmetatable({}, { __mode = "k" })
 local function styleActionButtons()
 	for name, color in pairs(ACTIONS) do
@@ -64,7 +68,8 @@ local function styleActionButtons()
 			-- серый кружок Roblox прячем (при нажатии Roblox меняет картинку, но не её прозрачность)
 			button.ImageTransparency = 1
 			button.BackgroundTransparency = 0.12
-			button.BackgroundColor3 = color
+			button.BackgroundColor3 = SIGIL and Theme.Colors.Plate or color
+			local ringColor = SIGIL and (RING[name] or color) or Theme.Colors.Gilt
 			local c = Instance.new("UICorner")
 			c.CornerRadius = UDim.new(1, 0)
 			c.Parent = button
@@ -74,13 +79,32 @@ local function styleActionButtons()
 			g.Parent = button
 			local s = Instance.new("UIStroke")
 			s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-			s.Color = Theme.Colors.Gilt -- печать в золотом ободке (стиль «Гербы рас»)
+			s.Color = ringColor -- печать в ободке: золотом у «Гербов рас», цвета действия у «Знаков»
 			s.Thickness = 3
 			s.Transparency = 0.1
 			s.Parent = button
+			-- рисованная иконка действия (стиль «Знаки»): над надписью, надпись остаётся снизу
+			local iconImage = SIGIL and Theme.icon(ACTION_ICONS[name])
+			if iconImage then
+				local ic = Instance.new("ImageLabel")
+				ic.Name = "ThemeActionIcon"
+				ic:SetAttribute("ThemeRole", "deco")
+				ic.BackgroundTransparency = 1
+				ic.Image = iconImage
+				ic.ScaleType = Enum.ScaleType.Fit
+				ic.AnchorPoint = Vector2.new(0.5, 0.5)
+				ic.Position = UDim2.fromScale(0.5, 0.4)
+				ic.Size = UDim2.fromScale(0.62, 0.62)
+				ic.ZIndex = button.ZIndex
+				local caption = button:FindFirstChild("ActionTitle")
+				if caption and caption:IsA("GuiObject") then
+					ic.ZIndex = caption.ZIndex - 1 -- надпись поверх иконки
+				end
+				ic.Parent = button
+			end
 			-- нарисованное золотое кольцо печати (если картинка загружена), иначе ободок кодом
 			local ring
-			local sealImage = Theme.asset("seal")
+			local sealImage = not SIGIL and Theme.asset("seal")
 			if sealImage then
 				ring = Instance.new("ImageLabel")
 				ring.Name = "ThemeSeal"
@@ -105,7 +129,7 @@ local function styleActionButtons()
 			end)
 			button.InputEnded:Connect(function(input)
 				if input.UserInputType == Enum.UserInputType.Touch then
-					s.Color = Theme.Colors.Gilt
+					s.Color = ringColor
 					if ring then
 						ring.ImageColor3 = Color3.new(1, 1, 1)
 					end

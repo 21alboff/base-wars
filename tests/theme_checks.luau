@@ -83,7 +83,11 @@ skinTree(screen)
 local ok, what = untouched(all)
 check(ok, "тема не трогает раскладку: " .. tostring(what))
 check(panel:GetAttribute("ThemeRole") == "panel", "тёмное окно — панель")
-check(panel:FindFirstChildOfClass("UIStroke") and panel:FindFirstChildOfClass("UIStroke").Color == Theme.Colors.Trim, "у панели золотая рамка")
+if Theme.STYLE == "sigil" then
+	check(panel:FindFirstChildOfClass("UIStroke") and panel:FindFirstChildOfClass("UIStroke").Color == Theme.Colors.Edge, "«Знаки»: у панели тонкая светлая кромка, без золота")
+else
+	check(panel:FindFirstChildOfClass("UIStroke") and panel:FindFirstChildOfClass("UIStroke").Color == Theme.Colors.Trim, "у панели золотая рамка")
+end
 check(panel:FindFirstChildOfClass("UIGradient") ~= nil and panel:FindFirstChildOfClass("UICorner") ~= nil, "у панели градиент и скругление")
 check(panel.BackgroundTransparency == 0.2, "прозрачность панели после появления та же")
 check(title:GetAttribute("ThemeRole") == "title" and title.TextColor3 == Theme.Colors.Title, "заголовок окна — золотом")
@@ -120,6 +124,8 @@ check(math.abs(h - 0.64) < 0.02 and s > 0.3, "новый тёмный цвет �
 local st = start:FindFirstChildOfClass("UIStroke")
 if Theme.STYLE == "heraldic" then
 	check(st.Color == Theme.Colors.Gilt, "«Гербы рас»: кнопка в золотой оправе при любом цвете")
+elseif Theme.STYLE == "sigil" then
+	check(st.Color == Theme.Colors.Edge, "«Знаки»: у кнопки тонкая светлая кромка при любом цвете")
 else
 	check(st.Color.R < start.BackgroundColor3.R, "обводка кнопки следует за цветом и темнее его")
 end
@@ -180,7 +186,8 @@ local row = make("Frame", { Name = "Row", Size = UDim2.new(1, -24, 0, 52), Backg
 local rowName = make("TextLabel", { Size = UDim2.new(1, -120, 0, 22), BackgroundTransparency = 1, Font = Enum.Font.GothamBold, TextSize = 16, TextColor3 = Color3.new(1, 1, 1) }, row)
 skinTree(screen)
 check(shop:GetAttribute("ThemeRole") == "panel" and row:GetAttribute("ThemeRole") == "chip", "строка лавки внутри окна — карточка-строка")
-check(row:FindFirstChildOfClass("UIStroke").Thickness < shop:FindFirstChildOfClass("UIStroke").Thickness, "у строки рамка тоньше, чем у окна")
+check(row:FindFirstChildOfClass("UIStroke").Thickness < shop:FindFirstChildOfClass("UIStroke").Thickness
+	or row:FindFirstChildOfClass("UIStroke").Transparency > shop:FindFirstChildOfClass("UIStroke").Transparency, "у строки рамка тоньше или бледнее, чем у окна")
 check(row:FindFirstChild("ThemeRibbon") == nil, "у строки внутри окна ленты нет, она только у самого окна")
 check(rowName.TextColor3 == Theme.Colors.Text and rowName.FontFace == Theme.Fonts.Title, "название товара — светлым шрифтом заголовков")
 
@@ -254,7 +261,7 @@ end
 
 -- Нарисованные плашки: когда в Theme.Assets есть номера картинок, окна, кнопки, полосы и заголовки
 -- получают картинку (9-slice), а раскладка по-прежнему не меняется
-do
+if Theme.STYLE == "heraldic" then
 	for k in pairs(Theme.Assets) do
 		Theme.Assets[k] = "rbxassetid://1"
 	end
@@ -302,6 +309,56 @@ do
 	check(listWin:FindFirstChild("ThemePlaque") == nil and listWin.BackgroundTransparency == 0, "окно со списком без картинки")
 	for k in pairs(Theme.Assets) do
 		Theme.Assets[k] = ""
+	end
+end
+
+
+-- «Знаки и цвет расы»: рисованные иконки на плитках у широких кнопок, гербы рас на карточках,
+-- отсвет цвета расы у окон. Раскладка кнопок и карточек не меняется, текст сдвигается только отступом внутри.
+if Theme.STYLE == "sigil" then
+	local scr = Instance.new("ScreenGui")
+	local plain = make("TextButton", { Name = "Plain", Size = UDim2.fromOffset(220, 50), BackgroundColor3 = Color3.fromRGB(60, 170, 80), Text = "Бой с ботом" }, scr)
+	Theme.skin(plain)
+	check(plain:FindFirstChild("ThemeSign") == nil and plain.BackgroundColor3 == Theme.Colors.Primary, "без загруженной иконки кнопка обычная, своего цвета")
+	for k in pairs(Theme.Icons) do
+		Theme.Icons[k] = "rbxassetid://2"
+	end
+	check(Theme.iconFor("БОЙ С БОТОМ") == "battle" and Theme.iconFor("Класс: Тайная магия") == "hat" and Theme.iconFor("Моя база") == "castle", "иконка по тексту кнопки, большие буквы не мешают")
+	check(Theme.iconFor("Сложный") == nil, "у кнопок без подходящего слова иконки нет")
+	local bot = make("TextButton", { Name = "Bot", Size = UDim2.fromOffset(220, 50), BackgroundColor3 = Color3.fromRGB(60, 170, 80), Text = "Бой с ботом",
+		Font = Enum.Font.GothamBold, TextSize = 18, TextColor3 = Color3.new(1, 1, 1) }, scr)
+	local small = make("TextButton", { Name = "Small", Size = UDim2.fromOffset(70, 28), BackgroundColor3 = Color3.fromRGB(60, 170, 80), Text = "Бой" }, scr)
+	local win = make("Frame", { Name = "Win", Size = UDim2.fromOffset(320, 200), BackgroundColor3 = Color3.fromRGB(25, 25, 35) }, scr)
+	local card = make("TextButton", { Name = "Card", Size = UDim2.fromOffset(200, 120), BackgroundColor3 = Color3.fromRGB(110, 30, 30), Text = "" }, win)
+	local cardName = make("TextLabel", { Name = "CardName", Size = UDim2.new(1, -16, 0, 22), BackgroundTransparency = 1, Text = "Королевство",
+		Font = Enum.Font.GothamBold, TextSize = 16, TextColor3 = Color3.new(1, 1, 1) }, card)
+	local items = { bot, small, win, card, cardName }
+	for _, o in ipairs(items) do
+		o:resetWrites()
+	end
+	skinTree(scr)
+	local tile = bot:FindFirstChild("ThemeSign")
+	check(tile ~= nil and tile:FindFirstChild("ThemeSignIcon") ~= nil, "широкая кнопка «Бой с ботом» получает плитку с иконкой")
+	check(bot.BackgroundColor3 == Theme.Colors.Plate and tile and tile.BackgroundColor3 == Theme.Colors.Primary, "кнопка — тёмная плашка, плитка — цвета кнопки")
+	local pad = bot:FindFirstChild("ThemeSignPad")
+	check(pad ~= nil and pad.PaddingLeft.Offset >= 40, "текст сдвинут вправо отступом, чтобы не лёг на иконку")
+	check(Theme.contrast(bot.TextColor3, bot.BackgroundColor3) >= 4.5, "текст на тёмной плашке читается")
+	check(small:FindFirstChild("ThemeSign") == nil, "у маленькой кнопки знака нет, ей тесно")
+	-- скрипт отмечает выбор: красит кнопку — цвет уходит на плитку, плашка остаётся тёмной
+	bot.BackgroundColor3 = Color3.fromRGB(70, 110, 200)
+	check(bot.BackgroundColor3 == Theme.Colors.Plate and tile.BackgroundColor3 == Theme.Colors.Blue, "перекрашенная кнопка: плитка синяя, плашка тёмная")
+	-- текст сменился на тот, у которого нет иконки: знак уходит, кнопке возвращается её цвет
+	bot.Text = "Отмена"
+	check(not tile.Visible and bot.BackgroundColor3 == Theme.Colors.Blue and pad.PaddingLeft.Offset == 0, "без знака кнопка снова своего цвета и без отступа")
+	bot.Text = "Бой с игроком"
+	check(tile.Visible and tile:FindFirstChild("ThemeSignIcon").Image == Theme.icon("sword"), "новый текст — новая иконка")
+	check(win:FindFirstChild("ThemeGlow") ~= nil and win:FindFirstChild("ThemeGlow").ZIndex < card.ZIndex, "у окна отсвет цвета расы под содержимым")
+	check(card:FindFirstChild("ThemeEmblem") ~= nil, "на карточке расы её герб")
+	check(win:FindFirstChildOfClass("UIStroke").Color == Theme.Colors.Edge, "у окна нет золота")
+	local okS, whatS = untouched(items)
+	check(okS, "знаки не меняют раскладку: " .. tostring(whatS))
+	for k in pairs(Theme.Icons) do
+		Theme.Icons[k] = ""
 	end
 end
 

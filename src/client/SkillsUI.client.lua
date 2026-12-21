@@ -627,7 +627,7 @@ local classFrame = make("Frame", {
 	Visible = false,
 }, classGui)
 make("UICorner", { CornerRadius = UDim.new(0, 8) }, classFrame)
-make("UIStroke", { Thickness = 2, Color = Color3.fromRGB(212, 168, 75) }, classFrame) -- золотая рамка общей темы (Theme)
+make("UIStroke", { Thickness = 1, Color = Color3.new(1, 1, 1), Transparency = 0.85 }, classFrame) -- тонкая светлая рамка общей темы (Theme)
 make("TextLabel", {
 	BackgroundTransparency = 1,
 	Size = UDim2.new(1, -80, 0, 28),

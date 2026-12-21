@@ -22,11 +22,13 @@ local Theme = {}
 Theme.PALETTE = "ink"
 -- Стиль рамок: "heraldic" — «Гербы рас» (выбор ilias): острые углы, золотые рамки у кнопок, лента окна
 -- в цвет расы игрока и золотые ромбы по углам; "soft" — прежний мягкий вид со скруглениями.
-Theme.STYLE = "heraldic"
+Theme.STYLE = "sigil"
+-- "sigil" — «Знаки и цвет расы» (выбор ilias, 21.12): тёмные чистые плашки со скруглением, без золота,
+-- лёгкий отсвет цвета расы на окнах и рисованные иконки на цветных плитках у кнопок (картинки в Theme.Icons).
 -- Оформленные плашки (просьба ilias: «задизайненные плашки, а не блоки разных цветов»): у окон двойная
 -- золотая рамка, уголки-скобы, блик сверху и орнамент под заголовком; у кнопок глянцевая шапка.
 -- Всё из простых рамок и градиентов, без картинок. false — плоские окна, как раньше.
-Theme.ORNATE = true
+Theme.ORNATE = Theme.STYLE == "heraldic" -- украшения только у «Гербов рас»
 -- Заголовки окон книжной антиквой (Merriweather). false — заголовки той же гарнитурой, что и текст, только жирнее.
 Theme.TITLE_SERIF = false -- проверка в Studio: антиква рядом с рубленым текстом смотрелась как два разных стиля
 
@@ -69,7 +71,15 @@ Theme.Colors = {
 local C = Theme.Colors
 
 local HERALDIC = Theme.STYLE == "heraldic"
-local R = HERALDIC and { panel = 3, chip = 3, track = 2, button = 3 } or { panel = 8, chip = 6, track = 6, button = 8 }
+local SIGIL = Theme.STYLE == "sigil"
+local R = HERALDIC and { panel = 3, chip = 3, track = 2, button = 3 }
+	or SIGIL and { panel = 12, chip = 10, track = 3, button = 12 }
+	or { panel = 8, chip = 6, track = 6, button = 8 }
+C.Plate = Color3.fromRGB(16, 18, 30) -- тёмная плашка кнопки с иконкой (стиль «Знаки»)
+C.Edge = Color3.new(1, 1, 1) -- тонкая светлая кромка окон и кнопок (стиль «Знаки»)
+if SIGIL then
+	C.Title = Color3.new(1, 1, 1) -- заголовки белые: золота в этом стиле нет
+end
 C.Gilt = Color3.fromRGB(240, 200, 103) -- светлое золото рамок кнопок и ромбов
 
 local KIND = { primary = C.Primary, blue = C.Blue, danger = C.Danger, gold = C.Gold, neutral = C.Neutral }
@@ -201,9 +211,13 @@ end
 -- и не переводим его второй раз (иначе тёмная панель светлела бы с каждым кругом).
 local applying = setmetatable({}, { __mode = "k" })
 local ourColor = setmetatable({}, { __mode = "k" })
+local plated = setmetatable({}, { __mode = "k" }) -- кнопка со знаком: тёмная плашка — это наш цвет, его не переводим
 local function keepColor(inst, role, after)
 	local function apply()
 		if applying[inst] or (ourColor[inst] and inst.BackgroundColor3 == ourColor[inst]) then
+			return
+		end
+		if plated[inst] and inst.BackgroundColor3 == C.Plate then
 			return
 		end
 		applying[inst] = true
@@ -638,7 +652,8 @@ local function glossVisible(btn, on)
 	end
 end
 local function paintButton(btn)
-	if not siblingLayers(btn) or hasLayout(btn) then
+	-- картинка — дочерний элемент и рисуется поверх собственного текста кнопки, поэтому только кнопкам без текста
+	if not siblingLayers(btn) or hasLayout(btn) or (btn:IsA("TextButton") and btn.Text ~= "") then
 		return false
 	end
 	local kind = buttonKind(btn.BackgroundColor3)
@@ -762,6 +777,234 @@ local function paintRibbon(label)
 end
 
 ------------------------------------------------------------------
+-- Знаки (стиль «Знаки и цвет расы»): рисованные иконки на цветной плитке слева у широких кнопок,
+-- гербы рас на карточках выбора расы и иконки на кнопках действий героя.
+-- Иконки нарисованы в ChatGPT (папка assets/icons). Номер картинки пустой — знака нет, кнопка обычная.
+------------------------------------------------------------------
+Theme.Icons = {
+	battle = "", -- скрещённые мечи: бой с ботом, бой
+	sword = "", -- меч: бой с игроком, удар
+	potion = "", -- зелье
+	coins = "", -- монеты: магазин, покупка, «в казну»
+	castle = "", -- замок: моя база
+	book = "", -- книга: обучение
+	hat = "", -- шляпа мага: класс
+	boot = "", -- крылатый сапог: скачок
+	heart = "", -- сердце: здоровье
+	mana = "", -- кристалл маны
+	hourglass = "", -- песочные часы: таймер
+	chest = "", -- сундук: казна
+	race_kingdom = "", -- гербы рас
+	race_midnight = "",
+	race_lotus = "",
+	race_brotherhood = "",
+}
+-- Какая иконка у кнопки: ищем кусок слова в тексте кнопки (без учёта больших букв), первое совпадение
+Theme.IconRules = {
+	{ "с бот", "battle" },
+	{ "с игрок", "sword" },
+	{ "обучен", "book" },
+	{ "учебн", "book" },
+	{ "баз", "castle" },
+	{ "замок", "castle" },
+	{ "класс", "hat" },
+	{ "магазин", "coins" },
+	{ "лавк", "coins" },
+	{ "купить", "coins" },
+	{ "казн", "chest" },
+	{ "бой", "battle" },
+	{ "в бой", "battle" },
+}
+Theme.RaceEmblems = {
+	["Королевство"] = "race_kingdom",
+	["Дети Полуночи"] = "race_midnight",
+	["Орден Нефритового Лотоса"] = "race_lotus",
+	["Вольное Братство"] = "race_brotherhood",
+}
+
+function Theme.icon(key)
+	local id = key and Theme.Icons[key]
+	if type(id) == "number" then
+		return "rbxassetid://" .. id
+	end
+	if type(id) == "string" and id ~= "" then
+		return id:match("^%d+$") and ("rbxassetid://" .. id) or id
+	end
+	return nil
+end
+
+-- Маленькие буквы и для кириллицы (string.lower меняет только латиницу)
+local function lowerRu(text)
+	local out = {}
+	for _, cp in utf8.codes(text) do
+		if cp >= 0x410 and cp <= 0x42F then
+			cp += 0x20
+		elseif cp == 0x401 then
+			cp = 0x451
+		elseif cp >= 65 and cp <= 90 then
+			cp += 32
+		end
+		table.insert(out, utf8.char(cp))
+	end
+	return table.concat(out)
+end
+function Theme.iconFor(text)
+	if type(text) ~= "string" or text == "" then
+		return nil
+	end
+	local t = lowerRu(text:gsub("<[^>]*>", ""))
+	for _, rule in ipairs(Theme.IconRules) do
+		if t:find(rule[1], 1, true) and Theme.icon(rule[2]) then
+			return rule[2]
+		end
+	end
+	return nil
+end
+
+local accent = setmetatable({}, { __mode = "k" }) -- цвет плитки знака = цвет кнопки, который ставит скрипт
+local function iconImage(key, parent, props)
+	local img = deco("ImageLabel", {
+		Name = "ThemeSignIcon",
+		BackgroundTransparency = 1,
+		Image = Theme.icon(key),
+		ScaleType = Enum.ScaleType.Fit,
+	}, parent)
+	for k, v in pairs(props) do
+		img[k] = v
+	end
+	return img
+end
+
+-- Знак на широкой кнопке: плитка цвета кнопки слева, иконка чуть выступает над плиткой,
+-- сама кнопка — тёмная плашка, текст сдвинут вправо отступом (UIPadding внутри кнопки, кнопка не двигается)
+function Theme.sign(btn)
+	if not (SIGIL and btn:IsA("TextButton")) or not siblingLayers(btn) or hasLayout(btn) then
+		return
+	end
+	local ownPad = btn:FindFirstChildOfClass("UIPadding")
+	if ownPad and not ownPad:GetAttribute("Themed") then
+		return -- у кнопки свои отступы: не трогаем
+	end
+	local function apply()
+		local key = Theme.iconFor(btn.Text)
+		local size = sizeOf(btn)
+		local h, w = size.Y, size.X
+		local tile = btn:FindFirstChild("ThemeSign")
+		local pad = btn:FindFirstChild("ThemeSignPad")
+		if not key or h < 34 or w < h * 2.4 then
+			if tile then
+				tile.Visible = false
+			end
+			if pad then
+				pad.PaddingLeft = UDim.new(0, 0)
+			end
+			if plated[btn] then
+				plated[btn] = nil
+				btn.BackgroundColor3 = accent[btn] or btn.BackgroundColor3 -- знака нет: кнопке её цвет
+			end
+			return
+		end
+		local t = math.floor(h - 10)
+		if not tile then
+			tile = deco("Frame", {
+				Name = "ThemeSign",
+				BorderSizePixel = 0,
+				AnchorPoint = Vector2.new(0, 0.5),
+				Position = UDim2.new(0, 5, 0.5, 0),
+				ZIndex = btn.ZIndex,
+			}, btn)
+			deco("UICorner", { CornerRadius = UDim.new(0, 9) }, tile)
+			deco("UIGradient", { Rotation = 90, Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.new(0.72, 0.72, 0.72)) }, tile)
+			iconImage(key, tile, {
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(0.5, 0.4),
+				Size = UDim2.fromScale(1.2, 1.2),
+				ZIndex = btn.ZIndex,
+			})
+		end
+		if not pad then
+			pad = Instance.new("UIPadding")
+			pad.Name = "ThemeSignPad"
+			pad:SetAttribute("Themed", true)
+			pad.Parent = btn
+		end
+		tile.Visible = true
+		tile.Size = UDim2.fromOffset(t, t)
+		tile:FindFirstChild("ThemeSignIcon").Image = Theme.icon(key)
+		pad.PaddingLeft = UDim.new(0, t + 8)
+		if not plated[btn] then
+			accent[btn] = btn.BackgroundColor3
+			plated[btn] = true
+		end
+		tile.BackgroundColor3 = accent[btn]
+		if btn.BackgroundColor3 ~= C.Plate then
+			btn.BackgroundColor3 = C.Plate
+		end
+	end
+	apply()
+	btn:GetPropertyChangedSignal("Text"):Connect(apply)
+	btn:GetPropertyChangedSignal("AbsoluteSize"):Connect(apply)
+	return apply
+end
+-- Скрипт перекрасил кнопку со знаком (выбрано, недоступно): цвет уходит на плитку, плашка остаётся тёмной
+local function signRecolor(btn, c)
+	if not plated[btn] or c == C.Plate then
+		return
+	end
+	accent[btn] = c
+	local tile = btn:FindFirstChild("ThemeSign")
+	if tile then
+		tile.BackgroundColor3 = c
+	end
+	btn.BackgroundColor3 = C.Plate
+end
+
+-- Герб расы на карточке выбора: надпись с именем расы, а её родитель — карточка
+function Theme.emblem(label)
+	local key = Theme.RaceEmblems[label.Text]
+	local card = label.Parent
+	if not (SIGIL and key and Theme.icon(key) and card and card:IsA("GuiObject")) or hasLayout(card) then
+		return
+	end
+	if card:FindFirstChild("ThemeEmblem") or sizeOf(card).Y < 80 then
+		return
+	end
+	local img = iconImage(key, card, {
+		Name = "ThemeEmblem",
+		AnchorPoint = Vector2.new(1, 1),
+		Position = UDim2.new(1, -6, 1, -6),
+		Size = UDim2.fromOffset(46, 46),
+		ZIndex = label.ZIndex,
+	})
+	img:SetAttribute("ThemeRole", "deco")
+end
+
+-- Отсвет цвета расы слева на окне (стиль «Знаки»): полупрозрачная заливка, к правому краю тает
+local function raceGlow(frame)
+	if frame:FindFirstChild("ThemeGlow") or hasLayout(frame) or frame:IsA("ScrollingFrame") then
+		return
+	end
+	local g = deco("Frame", {
+		Name = "ThemeGlow",
+		BorderSizePixel = 0,
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = Theme.raceColor(),
+		BackgroundTransparency = 0.72,
+		ZIndex = under(frame),
+	}, frame)
+	deco("UICorner", { CornerRadius = UDim.new(0, R.panel) }, g)
+	deco("UIGradient", {
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0),
+			NumberSequenceKeypoint.new(0.4, 0.85),
+			NumberSequenceKeypoint.new(1, 1),
+		}),
+	}, g)
+	ribbons[g] = true -- цвет следом за расой, как у ленты «Гербов»
+	hookRace()
+end
+
+------------------------------------------------------------------
 -- Роли
 ------------------------------------------------------------------
 function Theme.panel(frame, nested)
@@ -773,6 +1016,15 @@ function Theme.panel(frame, nested)
 		shade(frame, 1, 0.68)
 	end
 	corner(frame, nested and R.chip or R.panel)
+	if SIGIL then
+		-- чистая тёмная плашка: тонкая светлая кромка и отсвет цвета расы у окон
+		stroke(frame, C.Edge, 1, nested and 0.92 or 0.86)
+		local size = sizeOf(frame)
+		if not nested and size.Y >= 60 and size.X >= 120 then
+			raceGlow(frame)
+		end
+		return
+	end
 	if painted(frame, nested) then
 		return -- окно из нарисованной картинки: рамка, скобы и лента уже на ней
 	end
@@ -797,6 +1049,10 @@ function Theme.track(frame)
 	frame:SetAttribute("ThemeRole", "track")
 	keepColor(frame, "track")
 	corner(frame, R.track)
+	if SIGIL then
+		stroke(frame, C.Outline, 1, 0.5)
+		return
+	end
 	stroke(frame, C.Trim, HERALDIC and 1.5 or 1, HERALDIC and 0.15 or 0.35)
 	paintBar(frame)
 end
@@ -816,7 +1072,13 @@ function Theme.button(btn, kind)
 	if Theme.ORNATE then
 		Theme.gloss(btn)
 	end
-	if HERALDIC then
+	if SIGIL then
+		stroke(btn, C.Edge, 1, 0.82)
+		keepColor(btn, "button", function(c)
+			signRecolor(btn, c)
+		end)
+		Theme.sign(btn)
+	elseif HERALDIC then
 		-- кнопка в золотой оправе, как печать на грамоте
 		stroke(btn, C.Gilt, 1.5, 0.15)
 		-- нарисованная кнопка по цвету; скрипт перекрасил кнопку (выбрано, недоступно) — картинка следом
@@ -1039,6 +1301,9 @@ function Theme.skin(g)
 			Theme.text(g, true)
 		end
 		return
+	end
+	if g:IsA("TextLabel") and Theme.RaceEmblems[g.Text] then
+		Theme.emblem(g) -- имя расы на карточке выбора: рядом её герб
 	end
 	if g:IsA("TextLabel") or g:IsA("TextBox") then
 		if isTitle(g) and not (g.Parent and g.Parent:GetAttribute("ThemeRole") == "track") then

@@ -60,7 +60,7 @@ local panel = make("Frame", {
 	Visible = false,
 }, gui)
 make("UICorner", { CornerRadius = UDim.new(0, 8) }, panel)
-make("UIStroke", { Color = Color3.fromRGB(212, 168, 75), Thickness = 2 }, panel) -- золотая рамка общей темы (Theme)
+make("UIStroke", { Color = Color3.new(1, 1, 1), Thickness = 1, Transparency = 0.85 }, panel) -- тонкая светлая рамка общей темы (Theme)
 local title = make("TextLabel", {
 	BackgroundTransparency = 1,
 	Size = UDim2.new(1, -60, 0, 26),
