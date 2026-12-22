@@ -112,6 +112,13 @@ for race, land in pairs(LANDS) do
 			for _, p in ipairs(land.plots) do
 				clear(p, math.min(p.w, p.d) / 2, "место " .. p.id)
 			end
+			if race == "Temple" then
+				-- рельеф Roblox на склоне выпирает до двух стадов: под ступенями нужен запас
+				for _, p in ipairs({ { 0, 114 }, { 17, 130 }, { -17, 146 }, { 104, 34 }, { -104, 34 } }) do
+					say(land.height(p[1], p[2]) - land.ground(p[1], p[2]) >= 3, "под лестницей рельеф опущен " .. p[1] .. " " .. p[2])
+				end
+				say(land.ground(0, 150) == land.height(0, 150), "у верха лестницы нет щели")
+			end
 			if land.sawmill and land.quarry and land.arrive then
 				spot(land.arrive.x, land.arrive.z, "arrive")
 				local s, a = require("../src/shared/HomeQuest").steward(land), land.arrive

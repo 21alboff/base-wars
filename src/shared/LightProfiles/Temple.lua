@@ -19,8 +19,8 @@ return {
 	Contrast = 0.16,
 	Saturation = 0.14,
 	Tint = { 232, 236, 255 },
-	Bloom = 0.95,
-	BloomThreshold = 1.5, -- ниже нельзя: засветится снег
+	Bloom = 0.65,
+	BloomThreshold = 2, -- ниже нельзя: у чаш с огнём засветится снег
 	BloomSize = 28, -- широкий ореол огня в метели
 	SunRays = 0,
 	SunSize = 0,

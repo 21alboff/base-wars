@@ -141,7 +141,7 @@ local function torch(ctx, parent, t)
 		core.Name = "Flame" .. i
 		core.Transparency = 0.15
 	end
-	local l = glow(f, 0, y + 1.6, 0, 26, 2.4, FIRE, t.key)
+	local l = glow(f, 0, y + 1.6, 0, t.low and 20 or 26, t.low and 1.1 or 1.7, FIRE, t.key)
 	local fire = Instance.new("ParticleEmitter")
 	fire.Name = "Fire"
 	fire.Texture = "rbxasset://textures/particles/fire_main.dds"
@@ -216,7 +216,7 @@ local function gate(ctx, parent)
 	for _, s in ipairs({ -1, 1 }) do
 		roof(k.sub(s * 12.4, 0, 0), 12, 7.5, 15.5, 4)
 	end
-	glow(Kit.new(parent, frame), 0, 12, 0, 24, 1.4, PAPER)
+	glow(Kit.new(parent, frame), 0, 12, 0, 24, 0.8, PAPER)
 end
 
 local function stairs(ctx, parent, x, z, yaw, y, flights)
@@ -273,7 +273,7 @@ local function lanterns(ctx, parent)
 		k.tube(4.4, 1.4, 0, 6.8, 0, STONE, Mat.Slate)
 		Kit.noShadow(k.tube(1.8, 1.4, 0, 5.4, 0, PAPER, Mat.Neon))
 		if t.light then
-			glow(Kit.new(parent, frame), 0, 5.4, 0, 22, 2, PAPER)
+			glow(Kit.new(parent, frame), 0, 5.4, 0, 22, 1.3, PAPER)
 		end
 	end
 end

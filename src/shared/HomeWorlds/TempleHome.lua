@@ -121,7 +121,7 @@ local function wild(x, z)
 	return h + (ABYSS + 22 * r * r - h) * deep
 end
 
-function Home.ground(x, z)
+local function surface(x, z)
 	local d, y = nearest(x, z)
 	if d == 0 then
 		return y
@@ -129,6 +129,26 @@ function Home.ground(x, z)
 	-- стена обрыва неровная: где выступ, где почти отвесно
 	local run = z < -40 and 7 + 13 * ridge(x * 1.6, z * 0.5) or 13
 	return math.min(y + (wild(x, z) - y) * smooth(d / run), Home.top - 6)
+end
+
+-- Рельеф Roblox на склоне выпирает над расчётной высотой до двух стадов, поэтому под лестницами он опущен:
+-- ступени и плита под ними остаются над снегом. Последняя клетка перед верхней площадкой не опускается, иначе будет щель.
+local SINK = 4
+function Home.ground(x, z)
+	local h = surface(x, z)
+	for _, r in ipairs(RAMPS) do
+		if x >= r[1] and x <= r[2] and z >= r[3] and z <= r[4] then
+			local along, a, b = x, r[1], r[2]
+			if r[5] == "z" then
+				along, a, b = z, r[3], r[4]
+			end
+			local left = r[7] > r[6] and b - along or along - a -- сколько осталось до верха
+			if left > 1 then
+				return math.max(math.min(r[6], r[7]), h - SINK)
+			end
+		end
+	end
+	return h
 end
 
 -- Высота, по которой ходят: земля, мост и цоколь храма со ступенями
@@ -142,7 +162,7 @@ function Home.height(x, z)
 	elseif tx <= 10 and tz < -26 and tz >= -39.2 then
 		return TEMPLE.y + TEMPLE.floor * (tz + 39.2) / 13.2
 	end
-	return Home.ground(x, z)
+	return surface(x, z)
 end
 
 function Home.material(x, z, h)
@@ -150,8 +170,8 @@ function Home.material(x, z, h)
 	if d == 0 then
 		return "Snow"
 	end
-	local gx = Home.ground(x + 2, z) - Home.ground(x - 2, z)
-	local gz = Home.ground(x, z + 2) - Home.ground(x, z - 2)
+	local gx = surface(x + 2, z) - surface(x - 2, z)
+	local gz = surface(x, z + 2) - surface(x, z - 2)
 	if gx * gx + gz * gz > 22 then -- круче 50 градусов снег не держится
 		return "Rock"
 	end
@@ -249,10 +269,11 @@ Home.plots = {
 -- Тигриный круг: ворота вокруг замка по дорожкам жителей
 Home.track = { { 20, -100 }, { 76, -84 }, { 94, -20 }, { 93, 34 }, { 66, 74 }, { 0, 96 }, { -66, 74 }, { -93, 34 }, { -94, -20 }, { -76, -84 }, { -20, -100 } }
 
--- Чаши с огнём: { x, z, y (если не на земле), key = светит и в лёгкой графике }.
+-- Чаши с огнём: { x, z, y (если не на земле), key = светит и в лёгкой графике,
+-- low = светит слабее: на мосту чаши стоят тесно, и полный свет выбеливает камень и снег }.
 -- Сервер ставит чашу, свет и пламя, клиент (TempleLife) — ореол, который пробивается сквозь метель.
 Home.torches = {
-	{ -11, -202, key = true }, { 11, -202, key = true }, { -5.2, -186 }, { 5.2, -186 }, { -5.2, -170 }, { 5.2, -170 }, { -5.2, -154 }, { 5.2, -154 },
+	{ -11, -202, key = true }, { 11, -202, key = true }, { -5.2, -186, low = true }, { 5.2, -186, low = true }, { -5.2, -170, low = true }, { 5.2, -170, low = true }, { -5.2, -154, low = true }, { 5.2, -154, low = true },
 	{ -22, -138 }, { 22, -138 }, { -33, -107, key = true }, { 33, -107, key = true }, { -84, -90 }, { 84, -90 },
 	{ -96, 17 }, { 96, 17 }, { -96, 51 }, { 96, 51 }, { -26, 98, key = true }, { 26, 98, key = true },
 	{ -24, 152.8 }, { 24, 152.8 }, { -14, 172, y = 30, key = true }, { 14, 172, y = 30, key = true },
