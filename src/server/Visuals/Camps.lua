@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shapes = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("CampShapes"))
 local Kit = require(script.Parent.Kit)
 local HDModels = require(script.Parent.HDModels)
+local ViewBlock = require(script.Parent.ViewBlock)
 local C, Mat = Kit.C, Kit.Mat
 
 local Camps = {}
@@ -149,6 +150,7 @@ local function put(folder, name, what, frame, scale)
 	if m then
 		m.Name = "Camp_" .. name
 		m.Parent = folder
+		ViewBlock.mark(m, frame)
 	elseif item.old then
 		local o = item.old
 		k.box(o[1], o[2], o[3], 0, o[2] / 2 - 0.2, 0, o[4], o[5])
@@ -185,6 +187,7 @@ local function trilith(folder, Geo, s)
 	if m then
 		m.Name = "Camp_Lintel"
 		m.Parent = folder
+		ViewBlock.box(m, base * CFrame.new(0, (LINTEL_Y + 0.8) * s.scale, 0), Vector3.new(7.6, 1.7, 2.2) * s.scale)
 	else
 		Kit.new(folder, base, s.scale, nil).box(7.6, 1.5, 2, 0, LINTEL_Y + 0.8, 0, C.stone, Mat.Rock)
 	end

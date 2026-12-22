@@ -5,6 +5,7 @@
 -- Колесо мельницы и крылья ветряков собраны как отдельные модели "Spinner": их крутит клиент (Ambience).
 
 local Kit = require(script.Parent.Kit)
+local ViewBlock = require(script.Parent.ViewBlock)
 local HDModels = require(script.Parent.HDModels)
 local Castle = require(script.Parent.Castle)
 local GrassRules = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("GrassRules")) -- центры кэмпов
@@ -93,13 +94,15 @@ local function spinner(parent, axisCF, speed, name)
 	model:SetAttribute("SpinSpeed", speed)
 	model:SetAttribute("Kind", name)
 	model.Parent = parent
-	return Kit.new(model, axisCF, 1, nil)
+	return Kit.new(model, axisCF, 1, nil), model
 end
 
 ------------------------------------------------------------------
 -- Водяная мельница: дом на берегу, колесо в воде
 ------------------------------------------------------------------
 local function watermill(parent, Geo, Config, site, rng)
+	local world = parent
+	parent = ViewBlock.group(world, "Watermill")
 	local Map = Config.Map
 	-- дом смотрит дверью от реки, колесо со стороны воды
 	local base = CFrame.new(site.x, site.h, site.z) * CFrame.Angles(0, math.rad(site.yaw), 0)
@@ -131,7 +134,9 @@ local function watermill(parent, Geo, Config, site, rng)
 
 	-- колесо: вращается вокруг оси, направленной вдоль стены дома
 	local axis = base * CFrame.new(-8.2, axisY, 0) * CFrame.Angles(0, math.rad(90), 0)
-	local w = spinner(parent, axis, 0.7, "Watermill")
+	local w, wheel = spinner(world, axis, 0.7, "Watermill")
+	ViewBlock.box(wheel, axis, Vector3.new(2 * wheelR + 1, 2 * wheelR + 1, 3))
+	ViewBlock.mark(parent, base)
 	for _, e in ipairs({ -1, 1 }) do
 		for i = 0, 11 do
 			local a = i * 30
@@ -158,6 +163,8 @@ end
 -- Ветряная мельница
 ------------------------------------------------------------------
 local function windmill(parent, site, rng, speed)
+	local world = parent
+	parent = ViewBlock.group(world, "Windmill")
 	local base = CFrame.new(site.x, site.h, site.z) * CFrame.Angles(0, math.rad(site.yaw), 0)
 	local k = Kit.new(parent, base, 1, nil)
 	Kit.solid(k.tube(13, 9, 0, -2.5, 0, C.stoneDark, Mat.Stone)) -- цоколь уходит в склон
@@ -200,7 +207,9 @@ local function windmill(parent, site, rng, speed)
 	k.box(3, 3, 2.4, 0, 21, -3.6, C.wood, Mat.Planks)
 
 	local axis = base * CFrame.new(0, 21, -8.3)
-	local w = spinner(parent, axis, speed, "Windmill")
+	ViewBlock.mark(parent, base)
+	local w, wings = spinner(world, axis, speed, "Windmill")
+	ViewBlock.box(wings, axis, Vector3.new(31, 31, 2)) -- круг, который заметают крылья
 	w.tube(1.5, 1.0, 0, 0, 0, C.iron, Mat.Metal, 90, 0, 0)
 	for i = 0, 3 do
 		local s = w.sub(0, 0, 0, 0, 0, i * 90 + 20)
@@ -287,10 +296,15 @@ local function camp(parent, Geo, site, side, rng)
 		local x, z = site.x + dx, site.z + dz
 		return Kit.new(parent, CFrame.new(x, Geo.heightAt(x, z), z) * CFrame.Angles(0, math.rad(yaw), 0), 1, nil)
 	end
+	local world = parent
 	Castle.campfire(at(0, 0, 20))
 	for i, a in ipairs({ 20, 140, 255 }) do
 		local r = math.rad(a)
-		P.tent(at(math.cos(r) * 11, math.sin(r) * 11, 90 - a + 180), side, rng)
+		parent = ViewBlock.group(world, "Tent")
+		local k = at(math.cos(r) * 11, math.sin(r) * 11, 90 - a + 180)
+		P.tent(k, side, rng)
+		ViewBlock.mark(parent, k.origin)
+		parent = world
 	end
 	P.weaponRack(at(-9, 9, 40), side)
 	P.haystack(at(13, -11, 0), rng)
@@ -326,6 +340,7 @@ end
 -- Руины дозорной башни
 ------------------------------------------------------------------
 local function ruin(parent, Geo, site, rng)
+	parent = ViewBlock.group(parent, "Ruin")
 	local k = Kit.new(parent, CFrame.new(site.x, site.h - 0.8, site.z) * CFrame.Angles(0, math.rad(site.yaw), 0), 1, nil)
 	-- кольцо стены из сегментов разной высоты: одна сторона обрушена
 	local n = 14
@@ -359,6 +374,7 @@ local function ruin(parent, Geo, site, rng)
 	end
 	k.tube(0.8, 9, 2, 3, 1, C.woodDark, Mat.Wood, 62, 30, 0)
 	k.tube(0.8, 7, -2, 1.2, 3, C.woodDark, Mat.Wood, 84, -50, 0)
+	ViewBlock.box(parent, k.origin * CFrame.new(0, 8.5, 0), Vector3.new(16, 18, 16)) -- кольцо стен без упавших блоков
 	-- гнездо на вершине
 	Kit.noShadow(k.tube(2.6, 0.7, 0, 17.4, -6.2, C.bark, Mat.Wood))
 end
