@@ -1456,7 +1456,7 @@ if SCENARIO == "lobby" then
 	-- герой числится в матче, а перенос к алтарю сорвался (сменился ход): сервер забирает его из лобби сам
 	do
 		local body
-		at(44, function()
+		at(76, function()
 			body = Instance.new("Model")
 			local hum = Instance.new("Humanoid")
 			hum.MaxHealth, hum.Health = 100, 100
@@ -1469,7 +1469,7 @@ if SCENARIO == "lobby" then
 			body.Parent = workspace
 			A.Character = body
 		end)
-		at(47, function()
+		at(79, function()
 			check("герой из матча не остаётся в лобби", A:GetAttribute("MatchSide") ~= nil and not Visuals.inLobby(body.PrimaryPart.Position))
 			A.Character = nil
 			body:Destroy()
