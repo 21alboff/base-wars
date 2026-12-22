@@ -85,7 +85,7 @@ local function start(world)
 		SpreadAngle = Vector2.new(9, 9),
 		Rate = lite and 80 or 380,
 	})
-	local clouds = emitter(box, {
+	emitter(box, {
 		Name = "Clouds",
 		Texture = IMAGE.wisp,
 		Color = ColorSequence.new(rgb(206, 217, 236)),
@@ -237,9 +237,6 @@ local function start(world)
 			find()
 		end
 	end))
-	-- первый снег сразу, а не через секунду
-	drops:Emit(lite and 60 or 260)
-	clouds:Emit(lite and 3 or 10)
 
 	return function()
 		for _, c in ipairs(connections) do

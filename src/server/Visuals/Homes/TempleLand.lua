@@ -247,7 +247,9 @@ local function temple(ctx, parent)
 	k.box(30, 8, 14, 0, 46, 0, LACQUER, Mat.Wood)
 	for _, z in ipairs({ -22, 22 }) do -- колонны галереи: через них не пройти, между ними можно
 		for i = 0, 8 do
-			Kit.solid(k.tube(1.6, 14, -30 + i * 7.5, 13, z, LACQUER, Mat.Wood))
+			if i ~= 4 or z > 0 then -- перед дверью колонны нет
+				Kit.solid(k.tube(1.6, 14, -30 + i * 7.5, 13, z, LACQUER, Mat.Wood))
+			end
 		end
 	end
 	local g = Kit.new(parent, frame)
