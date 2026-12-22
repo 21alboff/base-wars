@@ -1079,22 +1079,25 @@ end)
 ------------------------------------------------------------------
 -- Толчок своего героя (тычок врага)
 ------------------------------------------------------------------
-local pushing = nil -- действующий толчок: { lv, until_ }
+local pushing = nil -- последний толчок: { lv }
 -- Героя перенесли (Скачок, рывок, алтарь): прежний толчок на новом месте не продолжается (отчёт dot 130)
 local function stopPush()
 	local p = pushing
 	pushing = nil
-	if p and p.lv.Parent and os.clock() < p.until_ then
+	-- привод на теле прошлой жизни новому герою скорость не сбивает
+	if p and root and p.lv.Parent == root then
 		p.lv:Destroy()
-		if root then
-			root.AssemblyLinearVelocity = Vector3.zero
-		end
+		root.AssemblyLinearVelocity = Vector3.zero
 	end
 end
 
 local function pushSelf(velocity, duration)
 	if not alive() then
 		return
+	end
+	-- новый толчок заменяет прежний: иначе отмена снимала бы только последний (отчёт dot 142)
+	if pushing then
+		pushing.lv:Destroy()
 	end
 	local att = Instance.new("Attachment")
 	att.Parent = root
@@ -1107,7 +1110,7 @@ local function pushSelf(velocity, duration)
 	if velocity.Y > 0 then
 		humanoid:ChangeState(Enum.HumanoidStateType.Freefall)
 	end
-	pushing = { lv = lv, until_ = os.clock() + duration }
+	pushing = { lv = lv }
 	Debris:AddItem(lv, duration)
 	Debris:AddItem(att, duration)
 end

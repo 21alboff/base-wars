@@ -381,6 +381,7 @@ function Inst:GetAttribute(k) return rawget(self, "__attrs")[k] end
 function Inst:IsClient() return false end -- RunService: превью играет за сервер
 function Inst:Raycast() return nil end
 function Inst:SetNetworkOwner() end
+function Inst:SetTextureOffset() end
 function Inst:SetStateEnabled() end
 function Inst:FindFirstChild(n, recursive)
 	for _, c in ipairs(rawget(self, "__children")) do
