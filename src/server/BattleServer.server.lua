@@ -748,13 +748,16 @@ end
 -- Короткую просадку (до MAX_DEBT секунд) бой потом догоняет по MAX_STEPS шагов за кадр, а не теряет.
 local MAX_STEPS = 8
 local MAX_DEBT = 1.5
--- Герой в матче, но стоит в замке-лобби: перенос к алтарю отменился, потому что за время подгрузки мира
+-- Герой в матче, но не на поле боя (в лобби или где-то рядом с ним): перенос к алтарю отменился, потому что за время подгрузки мира
 -- сменился ход или открылись ворота (отчёт dot 125). Переносим снова, пока не встанет у алтаря.
-local function fetchFromLobby(m)
+local function onField(p)
+	return math.abs(p.X) <= Config.Map.HalfX + 40 and math.abs(p.Z) <= Config.Map.HalfZ + 40 -- невидимые стены стоят на +26
+end
+local function fetchToField(m)
 	for side = 1, 2 do
 		for _, p in ipairs(teamOf(m, side)) do
 			local root = p.Character and p.Character:FindFirstChild("HumanoidRootPart")
-			if root and not p:GetAttribute("Teleporting") and Visuals.inLobby(root.Position) then
+			if root and not p:GetAttribute("Teleporting") and not onField(root.Position) then
 				Heroes.sendToAltar(p) -- мёртвых и вышедших из матча он пропускает сам
 			end
 		end
@@ -797,7 +800,7 @@ local function runFor(m, seconds)
 		sinceIntel += dt
 		if sinceIntel >= INTEL_EVERY then
 			sinceIntel = 0
-			fetchFromLobby(m)
+			fetchToField(m)
 			local ok, err = pcall(sendIntel, m)
 			if not ok then
 				warn("Сводка для мини-карты: " .. tostring(err))

@@ -1474,14 +1474,14 @@ if SCENARIO == "lobby" then
 			hum.Parent = body
 			local root = Instance.new("Part")
 			root.Name = "HumanoidRootPart"
-			root.CFrame = CFrame.new(workspace:FindFirstChild("LobbySpawn").Position + Vector3.new(0, 4, 0))
+			root.CFrame = CFrame.new(workspace:FindFirstChild("LobbySpawn").Position + Vector3.new(0, 4, 300)) -- далеко за стеной лобби
 			root.Parent = body
 			body.PrimaryPart = root
 			body.Parent = workspace
 			A.Character = body
 		end)
 		at(79, function()
-			check("герой из матча не остаётся в лобби", A:GetAttribute("MatchSide") ~= nil and not Visuals.inLobby(body.PrimaryPart.Position))
+			check("герой из матча не остаётся вне поля боя", A:GetAttribute("MatchSide") ~= nil and math.abs(body.PrimaryPart.Position.X) < 400)
 			A.Character = nil
 			body:Destroy()
 		end)

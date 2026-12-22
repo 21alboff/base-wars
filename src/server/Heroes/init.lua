@@ -1451,7 +1451,15 @@ local function respawn(player, death)
 end
 
 local function onCharacter(player, character)
-	local hum = character:WaitForChild("Humanoid", 10)
+	-- аватар может грузиться дольше 10 с: ждём ещё, пока персонаж тот же, иначе он остался бы без меча,
+	-- здоровья и возрождения (отчёт dot 138)
+	local hum = nil
+	for _ = 1, 12 do
+		hum = character:WaitForChild("Humanoid", 10)
+		if hum or player.Character ~= character then
+			break
+		end
+	end
 	if not hum then
 		return
 	end

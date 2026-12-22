@@ -281,6 +281,36 @@ do
 	end
 end
 
+-- Урок пройден, пока профиль занят другим сервером: отметка попадает в настоящий профиль. А кто прошёл его
+-- раньше, тому после догрузки урок снова не предлагают
+for id, before in pairs({ [31] = false, [32] = true }) do
+	local old = Schema.migrate(nil)
+	old.tutorial.done = before
+	lockBy(id, old)
+	local b = join(id)
+	local stop = false
+	task.spawn(function()
+		while not stop do
+			task.wait(30)
+			if not stop then
+				memory.data["p_" .. id].lock.t = os.time()
+			end
+		end
+	end)
+	advance(70)
+	check(Profiles.isBusy(b), "профиль занят")
+	if not before then
+		tutorialEvent.OnServerEvent:Fire(b, "done")
+	end
+	stop = true
+	memory.data["p_" .. id].lock = nil
+	advance(90)
+	check(b:GetAttribute("TutorialDone") == true, "после догрузки урок пройден")
+	leave(b)
+	advance(1)
+	check(stored(id).tutorial.done == true, "и это записано")
+end
+
 if failed > 0 then
 	error("профили на сервере: ошибок " .. failed)
 end
