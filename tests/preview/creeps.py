@@ -122,6 +122,7 @@ local function __req(n)
 end"""]
     for k, path in mods.items():
         out.append('__MODULES["%s"] = function()\nlocal script = { Parent = { Parent = {} } }\n%s\nend' % (k, fix(path)))
+    out.append('__MODULES["LiteMode"] = function() return { get = function(_, default) return default end } end')
     out.append('local LOOK = "%s"\n%s' % (name, fix("tests/preview/creeps.luau")))
     f = tempfile.NamedTemporaryFile("w", suffix=".luau", delete=False, encoding="utf8")
     f.write("\n".join(out))

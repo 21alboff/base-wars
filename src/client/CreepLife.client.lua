@@ -23,7 +23,12 @@ local RunService = game:GetService("RunService")
 
 local sin, abs, max, min, clamp, pi = math.sin, math.abs, math.max, math.min, math.clamp, math.pi
 
-local VIEW = 160 -- дальше от камеры не анимируем
+-- Нагрузка: кого камера не видит, того не считаем; ближние двигаются каждый кадр, дальние реже.
+-- Расстояния берутся из Config.Graphics (CreepView, CreepFull), в «Лёгкой графике» они короче.
+local LiteMode = require(script.Parent:WaitForChild("LiteMode"))
+local MID_STEP = 1 / 15 -- дальше CreepFull
+local FAR_STEP = 1 / 8 -- последняя треть до CreepView
+local MARGIN = 12 -- запас по краям экрана: великан и его дубина крупнее точки корня
 local STRIKE = 0.55 -- сколько длится удар после StrikeAt
 local DEATH_FALL = 0.5
 local DEATH_SINK_AT = 0.75 -- после падения тело уходит в землю (сервер убирает модель через 1.5 с)
@@ -518,21 +523,50 @@ local function apply(st, dt, dead)
 	end
 end
 
-local function step(dt)
+-- Сколько секунд ждать между обновлениями существа; nil — сейчас его не видно
+local function interval(pos, camCf, tanX, tanY, view, full)
+	local p = camCf:PointToObjectSpace(pos)
+	local dist = p.Magnitude
+	if dist > view then
+		return nil
+	end
+	local depth = max(0, -p.Z)
+	if p.Z > MARGIN or abs(p.X) > depth * tanX + MARGIN * 1.5 or abs(p.Y) > depth * tanY + MARGIN * 1.5 then
+		return nil
+	end
+	if dist <= full then
+		return 0
+	end
+	return dist > full + (view - full) * 0.67 and FAR_STEP or MID_STEP
+end
+
+local function step()
 	local cam = workspace.CurrentCamera
-	local camPos = cam and cam.CFrame.Position or Vector3.zero
+	if not cam then
+		return
+	end
+	local camCf = cam.CFrame
+	local screen = cam.ViewportSize
+	local tanY = math.tan(math.rad(cam.FieldOfView) / 2)
+	local tanX = tanY * screen.X / max(1, screen.Y)
+	local view, full = LiteMode.get("CreepView", 160), LiteMode.get("CreepFull", 60)
 	local now = os.clock()
 	local srv = workspace:GetServerTimeNow()
-	dt = min(dt, 0.25)
 	for model, st in pairs(creeps) do
 		if not model.Parent or not st.root.Parent then
 			creeps[model] = nil
-		elseif (st.root.Position - camPos).Magnitude <= VIEW then
+			continue
+		end
+		local wait = interval(st.root.Position, camCf, tanX, tanY, view, full)
+		local real = now - (st.lastAt or now - 1 / 60) -- сколько прошло с прошлого обновления этого существа
+		if wait and real >= wait then
+			st.lastAt = now
+			local dt = min(real, 0.25)
 			-- скорость по сдвигу корня (у чужой физики так надёжнее, чем по Velocity)
 			local pos = st.root.Position
 			local d = pos - st.lastPos
 			st.lastPos = pos
-			local v = Vector3.new(d.X, 0, d.Z).Magnitude / max(dt, 1 / 120)
+			local v = Vector3.new(d.X, 0, d.Z).Magnitude / max(real, 1 / 120)
 			if v > 60 then
 				v = 0 -- телепорт домой
 			end
