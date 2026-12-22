@@ -1175,6 +1175,84 @@ if SCENARIO == "lobby" then
 			root.CFrame = was
 		end
 		do
+			-- рывок кабана у горы (замечание ilias 22.12: пролетал сквозь гору к герою на ней)
+			local CreepsM = require("Creeps")
+			local Geo = require("MapGeo").new(require("Config"))
+			local boar = nil
+			for _, camp in ipairs(CreepsM.campList()) do
+				for _, m in ipairs(camp.members) do
+					local c = CreepsM.get(m)
+					if c and c.spec.behavior == "charge" and not boar then
+						boar = c
+					end
+				end
+			end
+			check("кабан для проверки рывка найден", boar ~= nil)
+			local wasHero, wasBoar, wasHome, wasCenter = root.CFrame, boar.root.CFrame, boar.home, boar.camp.center
+			-- (dx, dz) рывок из точки (x, z) к герою в 11 стадах; возвращает: был ли рывок, путь, насколько ушёл под землю, задел ли героя
+			local function dash(x, z, dx, dz)
+				local t = clock
+				local lift = 3
+				local at = Vector3.new(x, Geo.walkHeight(x, z) + lift, z)
+				boar.root.CFrame = CFrame.new(at)
+				boar.home, boar.camp.center = at, at
+				boar.target, boar.returning, boar.stunUntil, boar.nextAttack = A, false, 0, 0
+				boar.windupUntil, boar.dashUntil, boar.blockedAt = nil, nil, nil
+				local hx, hz = x + dx * 11, z + dz * 11
+				root.CFrame = CFrame.new(hx, Geo.walkHeight(hx, hz) + 3, hz)
+				hum.Health = hum.MaxHealth
+				local list = { { player = A, root = root, character = body } }
+				local under, dashed = 0, false
+				for _ = 1, 60 do
+					t += 0.1
+					CreepsM.think(boar, t, list)
+					if boar.dashUntil then
+						dashed = true
+						local lv = boar.dashPush
+						if lv then
+							boar.root.CFrame = boar.root.CFrame + lv.VectorVelocity * math.min(0.1, math.max(0, boar.dashUntil - t))
+						end
+						local p = boar.root.Position
+						under = math.max(under, Geo.walkHeight(p.X, p.Z) + lift - p.Y)
+					elseif dashed then
+						break
+					end
+				end
+				local p = boar.root.Position
+				return dashed, math.sqrt((p.X - x) ^ 2 + (p.Z - z) ^ 2), under, boar.dashHit ~= nil and boar.dashHit[A] == true
+			end
+			-- ищем место у крутого склона и место на ровной земле
+			local steep, flat = nil, nil
+			for x = 60, 260, 5 do
+				for z = -150, 150, 5 do
+					local run = Geo.dashRun(x, z, 0, 1, 24)
+					local rise = Geo.walkHeight(x, z + 11) - Geo.walkHeight(x, z)
+					if not steep and run >= 3 and run < 7 and rise > 5 and rise < 10 then
+						steep = { x, z, run }
+					elseif not flat and run >= 24 and math.abs(rise) < 1 then
+						flat = { x, z }
+					end
+				end
+			end
+			check("на карте есть крутой склон и ровное место для рывка", steep ~= nil and flat ~= nil)
+			if steep and flat then
+				local ok, len, under = dash(steep[1], steep[2], 0, 1)
+				check(string.format("у горы кабан упёрся в склон: пробежал %.1f из 24, под землю ушёл на %.1f", len, under),
+					ok and len <= steep[3] + 0.5 and under < 1.5)
+				local ok2, len2, under2, touched = dash(flat[1], flat[2], 0, 1)
+				check(string.format("на ровном месте рывок полный (%.1f) и задел героя на пути", len2),
+					ok2 and len2 > 20 and under2 < 1.5 and touched)
+			end
+			root.CFrame, boar.root.CFrame, boar.home, boar.camp.center = wasHero, wasBoar, wasHome, wasCenter
+			boar.target, boar.windupUntil, boar.dashUntil, boar.dashPush, boar.blockedAt = nil, nil, nil, nil, nil
+			boar.stunUntil, boar.nextAttack = 0, 0
+			if boar.telegraph then
+				boar.telegraph:Destroy()
+				boar.telegraph = nil
+			end
+			hum.Health = hum.MaxHealth
+		end
+		do
 			-- куски реликвии при смерти остаются у героя (решение ilias 21.12)
 			A:SetAttribute("Shards", 5)
 			Heroes.dropPocket(A, root.Position)

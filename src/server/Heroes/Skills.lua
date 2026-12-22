@@ -511,7 +511,8 @@ Cast.mage = {
 		else
 			local dir = flat(aim - root.Position)
 			dir = dir.Magnitude > 0.1 and dir.Unit or flat(root.CFrame.LookVector).Unit
-			boltFx(root.Position, root.Position + dir * sk.length, Color3.fromRGB(170, 200, 255), 0.4)
+			-- луч на вид кончается у стены, как и его урон
+			boltFx(root.Position, Sight.shotEnd(root.Position, root.Position + dir * sk.length, { player.Character }, player:GetAttribute("MatchSide")), Color3.fromRGB(170, 200, 255), 0.4)
 			for _, model in ipairs(inLine(player, root.Position, dir, sk.length, sk.width)) do
 				hitCreep(player, model, hits, root.Position, "weak", mult)
 			end
@@ -1032,8 +1033,10 @@ RunService.Heartbeat:Connect(function(dt)
 					s.tether = nil
 				elseif t >= tether.next then
 					tether.next = t + 0.5
-					boltFx(root.Position, c.root.Position, Color3.fromRGB(200, 60, 90), 0.45)
 					local dealt = hitCreep(player, tether.model, tether.perTick, root.Position, nil, 1, "W")
+					if dealt > 0 then -- за стеной нить не тянется и не лечит
+						boltFx(root.Position, c.root.Position, Color3.fromRGB(200, 60, 90), 0.45)
+					end
 					deps.heal(player, dealt)
 				end
 			end
@@ -1091,8 +1094,9 @@ RunService.Heartbeat:Connect(function(dt)
 					if e.kind == "bolt" then
 						local target, bestD = nil, math.huge
 						for _, m in ipairs(near(player, root.Position, fx.radius)) do
-							local d = (getT(m).root.Position - root.Position).Magnitude
-							if d < bestD then
+							local pos = getT(m).root.Position
+							local d = (pos - root.Position).Magnitude
+							if d < bestD and Sight.clear(root.Position, pos, { m, player.Character }, player:GetAttribute("MatchSide")) then
 								target, bestD = m, d
 							end
 						end

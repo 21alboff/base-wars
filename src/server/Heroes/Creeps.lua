@@ -17,6 +17,7 @@ local TweenService = game:GetService("TweenService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Combat = require(Shared:WaitForChild("HeroCombat")).new(Config)
+local Sight = require(Shared:WaitForChild("Sight"))
 local Geo = require(Shared:WaitForChild("MapGeo")).new(Config)
 local Shapes = require(Shared:WaitForChild("CreepShapes"))
 
@@ -645,6 +646,7 @@ local function push(c, velocity, duration)
 		lv:Destroy()
 		att:Destroy()
 	end)
+	return lv
 end
 
 -- Метки для анимаций на клиенте (CreepLife.client.lua). Время — серверное (workspace:GetServerTimeNow()),
@@ -888,6 +890,38 @@ local function hitHero(c, target, damage, extra)
 	})
 end
 
+-- Сколько кабан пробежит рывком в сторону dir: до склона горы, обрыва, воды, стены или дерева. Раньше он летел
+-- по прямой сквозь гору, если герой стоял на ней (замечание ilias 22.12).
+local function dashRun(c, dir)
+	local pos = c.root.Position
+	local run = Geo.dashRun(pos.X, pos.Z, dir.X, dir.Z, c.spec.dashSpeed * c.spec.dashTime)
+	-- стены и деревья: короткими отрезками вдоль земли, чтобы луч не упирался в сам склон
+	local lift = math.clamp(pos.Y - Geo.walkHeight(pos.X, pos.Z), 1, 5)
+	local from, done = pos, 0
+	while done < run do
+		local step = math.min(6, run - done)
+		local x, z = from.X + dir.X * step, from.Z + dir.Z * step
+		local to = Vector3.new(x, Geo.walkHeight(x, z) + lift, z)
+		if not Sight.clear(from, to, { c.model }, nil) then
+			local stop = Sight.reach(from, to, { c.model }, nil, 2)
+			return done + Vector3.new(stop.X - from.X, 0, stop.Z - from.Z).Magnitude
+		end
+		from, done = to, done + step
+	end
+	return run
+end
+
+-- Скорость рывка: вперёд и вдоль земли, чтобы кабан бежал по склону, а не сквозь него
+local function dashVelocity(c)
+	local pos, dir, speed = c.root.Position, c.dashDir, c.dashPace
+	local up = -math.huge
+	for _, t in ipairs({ 0.05, 0.1 }) do
+		local y = Geo.walkHeight(pos.X + dir.X * speed * t, pos.Z + dir.Z * speed * t) + c.dashLift
+		up = math.max(up, (y - pos.Y) / t)
+	end
+	return dir * speed + Vector3.new(0, math.clamp(up, -40, 60), 0)
+end
+
 local SWEEP_BACK = 1.5 -- размах тролля достаёт и чуть позади его корня
 
 -- Начало атаки: замах и подсказка, куда придёт удар
@@ -923,12 +957,22 @@ local function startAttack(c, now, targetRoot)
 		local d = targetRoot.Position - pos
 		d = Vector3.new(d.X, 0, d.Z)
 		c.dashDir = d.Magnitude > 0.1 and d.Unit or c.root.CFrame.LookVector
-		local len = Combat.dashLength(spec.dashSpeed, spec.dashTime)
+		c.dashRun = dashRun(c, c.dashDir)
+		c.dashLift = math.clamp(pos.Y - Geo.walkHeight(pos.X, pos.Z), 1, 5) -- корень над землёй
+		local len = c.dashRun + Combat.DASH_NOSE
 		c.dashFrom, c.dashLen, c.dashDone = pos, len, 0
 		-- полоса наклонена по склону: от начала до конца разбега
 		local a = Vector3.new(pos.X, ground, pos.Z)
 		local b = a + c.dashDir * len
 		b = Vector3.new(b.X, Geo.walkHeight(b.X, b.Z) + 0.15, b.Z)
+		-- бугор посреди пути не прячет полосу
+		local bump = 0
+		for k = 1, 7 do
+			local p = a:Lerp(b, k / 8)
+			bump = math.max(bump, Geo.walkHeight(p.X, p.Z) + 0.15 - p.Y)
+		end
+		bump = Vector3.new(0, math.min(bump, 2), 0)
+		a, b = a + bump, b + bump
 		c.telegraph = telegraphPart(Vector3.new(Combat.DASH_WIDTH, 0.2, (b - a).Magnitude),
 			CFrame.lookAt((a + b) / 2, b), nil, spec.windup)
 		c.root.CFrame = CFrame.lookAt(pos, pos + c.dashDir)
@@ -990,10 +1034,15 @@ local function finishAttack(c, now, list)
 		return
 	end
 	if spec.behavior == "charge" then
-		c.dashUntil = now + spec.dashTime
+		-- упёрся в склон раньше — рывок короче: кабан врезается и сразу оглушён
+		local time = math.max(0.1, c.dashRun / spec.dashSpeed)
+		c.dashPace = c.dashRun / time -- совсем короткий рывок медленнее, но не дальше склона
+		c.dashUntil = now + time
 		c.dashHit = {}
-		push(c, c.dashDir * spec.dashSpeed, spec.dashTime)
-		signal(c, "DashUntil", workspace:GetServerTimeNow() + spec.dashTime)
+		if c.dashRun >= 1 then
+			c.dashPush = push(c, dashVelocity(c), time)
+		end
+		signal(c, "DashUntil", workspace:GetServerTimeNow() + time)
 	elseif spec.behavior == "slam" then
 		for _, h in ipairs(list) do
 			local d = h.root.Position - strikePos
@@ -1071,8 +1120,13 @@ local function think(c, now, list)
 			end
 		end
 		c.dashDone = done
+		if c.dashPush and c.dashPush.Parent then
+			c.dashPush.VectorVelocity = dashVelocity(c)
+		end
 		if now >= c.dashUntil then
 			c.dashUntil = nil
+			c.dashPush = nil
+			c.root.AssemblyLinearVelocity = Vector3.zero -- встал: разгон не подбрасывает его на склоне
 			c.stunUntil = now + spec.stun
 			signal(c, "StunUntil", workspace:GetServerTimeNow() + spec.stun)
 			api.broadcastHit(nil, c.model, pos, 0, "stun")
@@ -1208,7 +1262,20 @@ local function think(c, now, list)
 	end
 
 	local reach = spec.range
+	-- Между кабаном и героем склон или стена: рывок не достанет. Сначала обходит шагом, а если за 3 с не вышло —
+	-- бросается как есть, врезается и оглушён.
+	if spec.behavior == "charge" and dist <= reach and dist > 8 and now >= c.nextAttack then
+		local d = Vector3.new(targetRoot.Position.X - pos.X, 0, targetRoot.Position.Z - pos.Z)
+		if d.Magnitude > 1 and dashRun(c, d.Unit) + Combat.DASH_NOSE < d.Magnitude then
+			c.blockedAt = c.blockedAt or now
+			if now - c.blockedAt < 3 then
+				c.hum:MoveTo(targetRoot.Position)
+				return
+			end
+		end
+	end
 	if dist <= reach and now >= c.nextAttack then
+		c.blockedAt = nil
 		startAttack(c, now, targetRoot)
 	elseif spec.behavior == "charge" and dist <= reach then
 		c.hum:MoveTo(pos) -- кабан ждёт разбега, а не бодается вплотную
@@ -1500,6 +1567,7 @@ local function hazardTick(camp, now, dt, list)
 end
 -- для проверок без Studio
 Creeps.hazardTick = hazardTick
+Creeps.think = think
 Creeps.campHazard = function(camp)
 	return camp.hazard
 end

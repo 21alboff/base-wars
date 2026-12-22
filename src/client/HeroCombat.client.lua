@@ -499,7 +499,7 @@ end
 -- Свой выстрел: в ближнюю цель впереди, а без цели — по прямой на всю дальность посоха
 local function shootStaff(targets, heavy)
 	local reach = reachNow()
-	local from = staffTip()
+	local from = Sight.muzzle(root.Position, staffTip(), { character }, player:GetAttribute("MatchSide"))
 	local look = root.CFrame.LookVector
 	local best, bestD = nil, math.huge
 	for _, t in ipairs(targets) do
@@ -512,12 +512,14 @@ local function shootStaff(targets, heavy)
 			local ahead = d < 2 or flatAhead:Dot(offset.Unit) > 0.5
 			-- как на сервере: не по тем, кто сильно выше или ниже, и не сквозь стену (отчёт dot 78)
 			local level = math.abs(troot.Position.Y - root.Position.Y) <= (H.reachHeight or 8)
-			-- стена — тем же лучом, что на сервере (Shared.Sight: от центра на высоте груди, кочка не стена)
+			-- стена — тем же лучом, что на сервере (Shared.Sight.shotAt: по прямой от навершия к цели)
 			-- порядок целей как у сервера (Heroes.nearestFirst): ближайшая по прямой в 3D (отчёт dot 105)
 			local d3 = (troot.Position - root.Position).Magnitude
-			if d3 < bestD and d <= reach + 2 and level and ahead
-				and Sight.clear(root.Position, troot.Position, { character, t }, player:GetAttribute("MatchSide")) then
-				best, bestD = troot.Position, d3
+			if d3 < bestD and d <= reach + 2 and level and ahead then
+				local hitAt = Sight.shotAt(root.Position, troot.Position, { character, t }, player:GetAttribute("MatchSide"))
+				if hitAt then
+					best, bestD = hitAt, d3
+				end
 			end
 		end
 	end
