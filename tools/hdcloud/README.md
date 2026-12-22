@@ -71,3 +71,8 @@ python3 tools/hdcloud/hdcloud.py upload tools/hdcloud/units-rig.json --out out-r
 
     python3 tools/hdcloud/weapon_sculpt.py --out ПАПКА --sheet лист.png            # модели и src/shared/WeaponShapes.lua
     python3 tools/hdcloud/hdcloud.py upload tools/hdcloud/weapons.json --out ПАПКА  # в Roblox и HDAssets.lua
+
+## Скелет и костяная стена: лепка кодом (bones_sculpt.py)
+
+    python3 tools/hdcloud/bones_sculpt.py --out ПАПКА --sheet лист.png             # около двух минут; пишет src/shared/NecroShapes.lua
+    python3 tools/hdcloud/hdcloud.py upload tools/hdcloud/bones.json --out ПАПКА    # в Roblox и HDAssets.lua

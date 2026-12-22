@@ -1,0 +1,11 @@
+{
+ "comment": "Скелет и костяная стена Повелителя мёртвых. Лепит bones_sculpt.py, здесь только имена для загрузки",
+ "items": [
+  {"name": "Necro_Skull"},
+  {"name": "Necro_Torso"},
+  {"name": "Necro_Arm"},
+  {"name": "Necro_ArmSword"},
+  {"name": "Necro_Leg"},
+  {"name": "Necro_Wall"}
+ ]
+}

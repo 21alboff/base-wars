@@ -23,6 +23,7 @@ local Combat = require(Shared:WaitForChild("HeroCombat")).new(Config)
 local Rules = require(Shared:WaitForChild("TrialRules"))
 local Schema = require(Shared:WaitForChild("ProfileSchema"))
 local Races = require(Shared:WaitForChild("Races"))
+local HandGrip = require(Shared:WaitForChild("HandGrip"))
 local Build = require(script.Build)
 local Monsters = require(script.Monsters)
 
@@ -272,7 +273,7 @@ local function applyStick(character)
 		weld.Name = "HandWeld"
 		weld.Part0 = hand
 		weld.Part1 = grip
-		weld.C0 = CFrame.new(0, -hand.Size.Y / 2 + 0.1, 0) * CFrame.Angles(math.rad(-90), 0, 0)
+		weld.C0 = CFrame.new(HandGrip.point(hand)) * CFrame.Angles(math.rad(-90), 0, 0)
 		weld.Parent = grip
 	end
 end

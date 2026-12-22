@@ -16,6 +16,7 @@ local Upgrades = require(Shared:WaitForChild("HeroUpgrades")).new(Config)
 local Geo = require(Shared:WaitForChild("MapGeo")).new(Config)
 local Rewards = require(Shared:WaitForChild("Rewards"))
 local HeroMotion = require(Shared:WaitForChild("HeroMotion"))
+local HandGrip = require(Shared:WaitForChild("HandGrip"))
 local Motion = HeroMotion.new(Config)
 local Creeps = require(script.Creeps)
 local Skills = require(script.Skills)
@@ -152,7 +153,11 @@ local function part(name, size, color, material)
 	return p
 end
 
--- Рукоять в кулаке, клинок смотрит вперёд, пока рука опущена
+-- Место меча в кисти: рукоять в ладони, клинок смотрит вперёд, пока рука опущена
+local function swordC0(hand)
+	return CFrame.new(HandGrip.point(hand)) * CFrame.Angles(math.rad(-90), 0, 0)
+end
+
 local function weldToHand(grip, hand)
 	local old = grip:FindFirstChild("HandWeld")
 	if old then
@@ -162,7 +167,7 @@ local function weldToHand(grip, hand)
 	weld.Name = "HandWeld"
 	weld.Part0 = hand
 	weld.Part1 = grip
-	weld.C0 = CFrame.new(0, -hand.Size.Y / 2 + 0.1, 0) * CFrame.Angles(math.rad(-90), 0, 0)
+	weld.C0 = swordC0(hand)
 	-- меч сначала в кулак, потом сварка: иначе он собирался у начала координат и сварка тянула руку туда
 	local model = grip.Parent
 	if model and model:IsA("Model") and model.PrimaryPart == grip then
@@ -176,7 +181,11 @@ end
 -- Посох мага (решение ilias: у мага дальняя атака, и это должно быть видно). Держится стоймя, навершие —
 -- светящийся шар цвета класса: из него вылетает заряд. Модель зовётся так же, HeroSword, чтобы её
 -- находили перенос к алтарю, Испытания и лавка, но детали названы иначе: скины меча его не перекрашивают.
-local function buildStaff(hand)
+local function staffC0(character, hand)
+	return CFrame.new(HandGrip.point(hand) + Vector3.new(0, HandGrip.staffLift(character, hand), 0))
+end
+
+local function buildStaff(character, hand)
 	local staff = Instance.new("Model")
 	staff.Name = "HeroSword"
 	staff:SetAttribute("Weapon", "staff")
@@ -210,7 +219,7 @@ local function buildStaff(hand)
 	weld.Part0 = hand
 	weld.Part1 = shaft
 	-- стоймя, пока рука опущена; вперёд, когда маг колдует. Кулак ниже середины древка на 1,2
-	weld.C0 = CFrame.new(0, -hand.Size.Y / 2 + 0.1, 0)
+	weld.C0 = staffC0(character, hand)
 	weld.C1 = CFrame.new(0, -1.2, 0)
 	staff:PivotTo(hand.CFrame * weld.C0 * weld.C1:Inverse()) -- посох сразу в кулак, как и меч
 	weld.Parent = shaft
@@ -245,18 +254,21 @@ local function giveSword(character)
 			if not weld or weld.Part0 ~= hand then
 				existing:Destroy()
 			else
+				weld.C0 = staffC0(character, hand) -- тело могло сменить размер: ладонь теперь в другом месте
 				return
 			end
 		elseif existing then
 			existing:Destroy()
 		end
-		buildStaff(hand).Parent = character
+		buildStaff(character, hand).Parent = character
 		return
 	end
 	if existing and existing.PrimaryPart then
 		local weld = existing.PrimaryPart:FindFirstChild("HandWeld")
 		if not weld or weld.Part0 ~= hand then
 			weldToHand(existing.PrimaryPart, hand)
+		else
+			weld.C0 = swordC0(hand)
 		end
 		return
 	elseif existing then
