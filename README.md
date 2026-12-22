@@ -57,6 +57,7 @@ src/client/WeaponLook.client.lua   — модели оружия поверх с
 src/client/SkillAction.client.lua  — движения героя в способностях: сальто скачка, рывок, выпады, силуэты, удары о землю, камера; падение героя (только картинка)
 src/shared/SkillPoses.lua          — позы этих движений по кадрам; посмотреть без Studio: tests/preview/skillposes.py
 src/shared/WeaponShapes.lua        — размеры частей оружия (пишет tools/hdcloud/weapon_sculpt.py)
+src/shared/HandGrip.lua             — где у аватара ладонь: по точке хвата кисти, а не по её размеру
 src/server/WeaponModels.server.lua — раздаёт игрокам загруженные модели оружия
 src/shared/HeroCombat.lua          — правила боя героя: урон, серия, тычок, блок (их же проверяет tests/hero.luau)
 src/server/Heroes/                 — герой на сервере: меч, проверка ударов, алтарь, казна, лавка гоблина, награды; Creeps.lua — кэмпы и их существа
