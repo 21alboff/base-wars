@@ -170,6 +170,7 @@ task.spawn(function()
 		task.wait(0.5)
 	end
 	require(Server.Visuals:WaitForChild("LobbyHD")).apply(castle)
+	pcall(require(Server.Visuals:WaitForChild("LobbyFolk")).share) -- модели жителей площади для клиентов
 	local shop = castle:FindFirstChild("GoblinBank")
 	if not shop then
 		return

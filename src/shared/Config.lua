@@ -13,7 +13,7 @@ Config.Graphics = {
 	CameraShake = 1.0, -- сила тряски камеры при обвале башни; 0 выключает
 	HDModels = true, -- false: всегда старые модели из деталей, даже если в ServerStorage.HDModels есть HD-модели
 	Ambience = { Enabled = true, Flocks = 3, BirdsPerFlock = 5, Leaves = 14 }, -- птицы, листья и вращение мельниц (рисует клиент)
-	LobbyLife = { Enabled = true, Pigeons = 12, Gulls = 5, FlyBy = 7 }, -- голуби площади, чайки над ущельем, пролётная стая
+	LobbyLife = { Enabled = true, Pigeons = 12, Gulls = 5, FlyBy = 7, Folk = 9 }, -- голуби площади, чайки над ущельем, пролётная стая; Folk — сколько жителей и животных (порядок в Shared.LobbyFolkRules)
 	-- Луговая трава поля боя, приминается под ногами (рисует клиент, Grass.client.lua; где растёт — Shared.GrassRules).
 	-- Radius — на сколько стадов вокруг героя, Step — шаг между пучками, Wind — в этом радиусе качается от ветра,
 	-- Walkers — от скольких ближайших бойцов и существ трава ложится. Если кадров мало, радиус сам уменьшается.
@@ -55,7 +55,7 @@ Config.Graphics = {
 		Portals = { Enabled = true, View = 120, Motes = 5, Near = 0.033, Far = 0.1, Atlas = true }, -- порталы живые и на телефоне
 		HideSmallNature = 1.6, -- травинки, цветы и камыш мельче этого (стады) не рисуются
 		Leaves = false, -- падающие листья
-		LobbyLife = { Enabled = true, Pigeons = 6, Gulls = 3, FlyBy = 0 }, -- птиц в лобби меньше
+		LobbyLife = { Enabled = true, Pigeons = 6, Gulls = 3, FlyBy = 0, Folk = 5 }, -- птиц и жителей в лобби меньше
 		LobbyMaterials = true, -- false: камень, черепица и доски площади лобби гладкие, без картинок (дешевле, но бедно)
 		Lights = false, -- свет, огонь, дым и частицы построек и природы (у этого игрока)
 		PostEffects = { BloomEffect = true, SunRaysEffect = true }, -- что из эффектов кадра остаётся; облака, размытие и глубина резкости гаснут

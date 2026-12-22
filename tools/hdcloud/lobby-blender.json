@@ -37,6 +37,14 @@
   {"name": "Lobby_Path", "yaw": 180},
   {"name": "Lobby_Forecourt", "yaw": 180},
   {"name": "Lobby_Banner", "yaw": 180},
-  {"name": "Lobby_Crest", "yaw": 180}
+  {"name": "Lobby_Crest", "yaw": 180},
+  {"name": "Lobby_Balcony", "yaw": 180},
+  {"name": "Prop_BarrelTable", "yaw": 180},
+  {"name": "Prop_LaundryDress", "yaw": 180},
+  {"name": "Prop_LaundrySheet", "yaw": 180},
+  {"name": "Prop_LaundryShirt", "yaw": 180},
+  {"name": "Prop_LaundryTrousers", "yaw": 180},
+  {"name": "Pet_Cat", "yaw": 180},
+  {"name": "Pet_Dog", "yaw": 180}
  ]
 }

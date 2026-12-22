@@ -35,6 +35,7 @@ src/server/Visuals/         — вся графика
 src/server/LobbyServer.server.lua  — площадь лобби: таблица побед, статуя лучшего игрока, гоблин в кассе, возврат упавших с площади
 src/shared/TopRules.lua            — кто лучший игрок: победы в 1 на 1 и 2 на 2 (проверяет tests/top.luau)
 src/client/LobbyLife.client.lua    — живность площади: голуби, чайки, смена караула, ворота замка, флаги (правила — src/shared/LobbyLifeRules.lua, проверяет tests/lobbylife.luau)
+src/client/LobbyFolk.client.lua    — жители площади, бельё на балконе, кошка и собака (кто где и как заменить модель — src/shared/LobbyFolkRules.lua, проверяет tests/lobbyfolk.luau)
 src/server/Visuals/LobbySurface.lua — рисованные материалы площади: какой детали какой MaterialVariant; сами материалы в assets/materials, рисует tools/textures/make_textures.py, загружает tools/textures/upload_textures.py
 src/server/Visuals/LobbyGreen.lua   — природа лобби (Греция): оливы, кипарисы, сосны, маквис, лаванда, плющ; меши Green_* и их атлас делает tools/textures/make_foliage.py, карточки-замены make_leaves.py
 src/client/Grass.client.lua         — луговая трава поля боя: растёт вокруг героя, приминается под ногами (только картинка; числа — Config.Graphics.Grass). Правила — src/shared/GrassRules.lua (tests/grass.luau, на рельефе — render.py grass, картинка — tests/preview/grass.mjs), кочки и картинку делает tools/textures/make_meadow.py
