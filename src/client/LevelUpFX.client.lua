@@ -167,9 +167,15 @@ local function stepOrbs(dt)
 	end
 end
 
+local matchId = 0 -- растёт при каждом сбросе опыта
 XpShow.on("gain", function(xp)
 	-- атрибут опыта и место, где его дали, приходят порознь: ждём место мгновение
-	task.delay(0.08, throwOrbs, xp)
+	local match = matchId
+	task.delay(0.08, function()
+		if match == matchId then -- за это мгновение матч мог кончиться
+			throwOrbs(xp)
+		end
+	end)
 end)
 
 ------------------------------------------------------------------
@@ -281,7 +287,8 @@ local function showCard(old, new)
 		Position = UDim2.new(0.5, 0, 0, titleH / 2), Size = UDim2.fromOffset(w, titleH), Rotation = -7,
 	})
 	table.insert(parts, { title, titleEdge })
-	local scale = make("UIScale", { Scale = 2.4 }, title)
+	-- вылетает крупной, но не шире экрана
+	local scale = make("UIScale", { Scale = math.min(2.4, UiFit.area(gui).X * 0.95 / w) }, title)
 	TweenService:Create(scale, TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
 	TweenService:Create(title, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Rotation = 0, TextColor3 = GOLD }):Play()
 
@@ -361,6 +368,8 @@ XpShow.on("free", function()
 end)
 
 XpShow.on("reset", function()
+	matchId += 1
+	origin = nil
 	for _, list in ipairs({ orbs, confetti }) do
 		for _, o in ipairs(list) do
 			o.gui:Destroy()

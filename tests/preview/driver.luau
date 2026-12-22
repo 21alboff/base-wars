@@ -6065,6 +6065,13 @@ if SCENARIO == "levelup" then
 	me:SetAttribute("MatchSide", nil)
 	check(#fx:GetChildren() == 1, "конец матча убирает шарики и надпись")
 	pass(2, 0.05)
+	-- опыт дали, и матч тут же кончился: шарики старого боя не вылетают
+	me:SetAttribute("MatchSide", 1)
+	camp(20)
+	me:SetAttribute("MatchSide", nil)
+	pass(0.3, 0.05, function()
+		check(#fx:GetChildren() == 1, "шарики старого боя после сброса")
+	end)
 	check(failed == 0 and fx:FindFirstChild("LevelUp") == nil, "после матча праздника нет")
 	print("-- прокачка в бою: ошибок " .. failed)
 	assert(failed == 0, "прокачка в бою")
