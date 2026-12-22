@@ -2636,6 +2636,16 @@ if SCENARIO == "trials" or SCENARIO == "trialsview" or SCENARIO == "trialintro" 
 	end
 
 	local Heroes = require("Heroes")
+	local mine -- данные игрока A: сервер без Profiles берёт их из ProfileSchema.defaults
+	do
+		local S = require("ProfileSchema")
+		local make = S.defaults
+		S.defaults = function()
+			local d = make()
+			mine = mine or d
+			return d
+		end
+	end
 	local Trials = require("Trials")
 	local Rules = require("TrialRules")
 	local RS = game:GetService("ReplicatedStorage")
@@ -2768,7 +2778,7 @@ if SCENARIO == "trials" or SCENARIO == "trialsview" or SCENARIO == "trialintro" 
 	local Bosses = require("TrialBosses")
 	if SCENARIO == "trialintro" then
 		-- Выход босса целиком: сервер и настоящий клиентский скрипт вместе, кадр в заданную секунду
-		local hall, second, short = string.match(RACE or "5:4.2", "(%d+):([%d%.]+)(s?)h?")
+		local hall, second, short = string.match(RACE or "5:4.2", "(%d+):([%d%.]+)([sdm]?)h?") -- d и m: через секунду гибель или матч
 		hall, second = tonumber(hall), tonumber(second)
 		PlayersService.LocalPlayer = A
 		workspace.CurrentCamera = Instance.new("Camera")
@@ -2786,6 +2796,12 @@ if SCENARIO == "trials" or SCENARIO == "trialsview" or SCENARIO == "trialintro" 
 		pg.Name = "PlayerGui"
 		pg.Parent = A
 		RS:FindFirstChild("TrialRemotes").Request.FireServer = nil
+		for _, name in ipairs({ "HeroCombat", "Stats" }) do -- окно героя и окно, которое игрок открыл сам
+			local g = Instance.new("ScreenGui")
+			g.Name, g.Enabled = name, true
+			g.Parent = pg
+		end
+		A.CharacterAdded:__fire(body) -- сервер следит за гибелью героя
 		require("TrialUI")
 		require("TrialBoss")
 		local State = RS:FindFirstChild("TrialRemotes").State
@@ -2933,6 +2949,35 @@ if SCENARIO == "trials" or SCENARIO == "trialsview" or SCENARIO == "trialintro" 
 			check("Коридор: «Выйти» под палец и внутри панели", box.Exit.Size.Y.Offset >= 44
 				and box.Exit.Position.Y.Offset + box.Exit.Size.Y.Offset <= box.Size.Y.Offset)
 			check("компьютер: раскладка обычная", Bosses.phoneTop(Vector2.new(1280, 720), 58) == nil)
+		end
+		if short == "s" then
+			check("короткий выход: камера смотрит в зал, а не на решётку", workspace.CurrentCamera.CFrame.LookVector.Z > 0.7)
+		elseif short == "d" or short == "m" then
+			local gate
+			for _, p in ipairs(c:GetChildren()) do
+				if p.Name == "Gate" and p:GetAttribute("Hall") == hall then
+					gate = p
+				end
+			end
+			check("показ прячет окна", pg.HeroCombat.Enabled == false and pg.Stats.Enabled == false)
+			if short == "d" then
+				local down = gate.CFrame.Y
+				hum.Health = 0
+				hum.Died:__fire()
+				deliver()
+				check("погиб во время показа: решётка открыта и на вид", gate.CanCollide == false and gate.CFrame.Y > down + 10)
+				check("после показа окна вернулись", pg.HeroCombat.Enabled and pg.Stats.Enabled)
+			else
+				A:SetAttribute("MatchSide", 1)
+				deliver()
+				check("матч во время показа: окно героя вернулось, открытое игроком закрыто", pg.HeroCombat.Enabled and not pg.Stats.Enabled)
+				check("матч во время показа: камера свободна", workspace.CurrentCamera.CameraType == Enum.CameraType.Custom and A:GetAttribute("BossIntro") == nil)
+			end
+		end
+		do -- экран повернули: полоса встаёт заново, без нового показа
+			workspace.CurrentCamera.ViewportSize = Vector2.new(1280, 720)
+			pg.TrialBoss.AbsoluteSize = Vector2.new(1280, 720)
+			check("поворот экрана: полоса пересчитана", bar.Size.Y.Offset == 24 and bar.Position.Y.Offset == 114)
 		end
 		print("-- fov|" .. workspace.CurrentCamera.FieldOfView)
 		print(string.format("-- ui|%s|%s|%s|%s|%.2f", tostring(card.Visible), card.BossName.Text, card.BossTitle.Text, tostring(bar.Visible), bar.Fill.Size.X.Scale))
@@ -3086,15 +3131,20 @@ if SCENARIO == "trials" or SCENARIO == "trialsview" or SCENARIO == "trialintro" 
 		check("уровень 3 по-прежнему закрыт", last("State").reached == 2)
 		step(2)
 
-		-- Уровень 2: гибель героя
+		-- Уровень 2: гибель героя (персонаж создан после игрока: о нём Коридор узнаёт по CharacterAdded)
+		A.CharacterAdded:__fire(body)
+		step(0.5)
 		hum.Health = hum.MaxHealth
 		check("после боя спящие снова в залах (" .. #beds:GetChildren() .. ")", #beds:GetChildren() == 20)
+		mine.trials.elixirs = 1
 		plates[2].Triggered:__fire(A)
+		check("эликсир во время показа обещан, но не потрачен", last("State").run.limit == Rules.Levels[2].time + Rules.ELIXIR_SECONDS and mine.trials.elixirs == 1)
 		check("повторная попытка: выход короткий", last("State").run.intro and last("State").run.intro.full == false)
 		hum.Health = 0
 		hum.Died:__fire()
 		res = last("State", function(d) return d.result end)
-		check("гибель героя заканчивает бой", res and res.result.win == false and string.find(res.result.text, "пал") ~= nil)
+		check("погиб во время показа: эликсир остался", mine.trials.elixirs == 1)
+		check("гибель героя заканчивает бой", res and res.result.win == false and string.find(res.result.text, "Герой пал") ~= nil and last("State").run == nil)
 		check("после гибели игрок всё ещё в Коридоре", Trials.isInside(A))
 
 		-- Выход по кнопке: коридор убран, меч вернулся
@@ -3107,6 +3157,14 @@ if SCENARIO == "trials" or SCENARIO == "trialsview" or SCENARIO == "trialintro" 
 		A.Character = body
 		check("повторный вход", Trials.enter(A) == true)
 		check("прогресс сохранился между входами", last("State").reached == 2 and last("State").weapon == 2)
+		for _, d in ipairs(corridor():GetDescendants()) do
+			if d.ClassName == "ProximityPrompt" and d.ObjectText == "Уровень 2" then
+				d.Triggered:__fire(A)
+			end
+		end
+		Request:__fire(A, "skip")
+		check("бой начался: эликсир потрачен, время длиннее", mine.trials.elixirs == 0 and last("State").run.elixir == Rules.ELIXIR_SECONDS
+			and math.abs(last("State").run.endsAt - clock - Rules.Levels[2].time - Rules.ELIXIR_SECONDS) < 0.01)
 		A:SetAttribute("MatchSide", 2)
 		check("начало матча закрывает Коридор", not Trials.isInside(A) and corridor() == nil)
 		A:SetAttribute("MatchSide", nil)
@@ -6065,6 +6123,13 @@ if SCENARIO == "levelup" then
 	me:SetAttribute("MatchSide", nil)
 	check(#fx:GetChildren() == 1, "конец матча убирает шарики и надпись")
 	pass(2, 0.05)
+	-- опыт дали, и матч тут же кончился: шарики старого боя не вылетают
+	me:SetAttribute("MatchSide", 1)
+	camp(20)
+	me:SetAttribute("MatchSide", nil)
+	pass(0.3, 0.05, function()
+		check(#fx:GetChildren() == 1, "шарики старого боя после сброса")
+	end)
 	check(failed == 0 and fx:FindFirstChild("LevelUp") == nil, "после матча праздника нет")
 	print("-- прокачка в бою: ошибок " .. failed)
 	assert(failed == 0, "прокачка в бою")

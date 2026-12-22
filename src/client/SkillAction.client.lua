@@ -23,6 +23,7 @@ local Debris = game:GetService("Debris")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Poses = require(Shared:WaitForChild("SkillPoses"))
+local Upgrades = require(Shared:WaitForChild("HeroUpgrades")).new(Config)
 local Geo = require(Shared:WaitForChild("MapGeo")).new(Config)
 
 local LiteMode = require(script.Parent:WaitForChild("LiteMode"))
@@ -343,8 +344,13 @@ local function castFx(a)
 	local cfg = Config.HeroClasses[class][a.slot][variant]
 	local serial = a.serial
 	a.casts[tag] = serial
+	local owner = Players:GetPlayerFromCharacter(a.character)
+	-- карточки усилений меняют затмение: рисуем столько шаров и такой круг, какие на деле
+	local up = tag == "mage.W.C" and owner and Upgrades.totals(Upgrades.split(owner:GetAttribute("Upgrades"))) or {}
+	local shield = tag == "mage.Q.B" and owner or nil
+	local broken = shield and shield:GetAttribute("ShieldBroken") -- сервер прибавляет единицу, когда щит пробит
 	Show.play(tag, {
-		cf = flatFrame(a.root), r = cfg.radius or cfg.range or 6, dur = cfg.duration or 1, orbs = cfg.orbs,
+		cf = flatFrame(a.root), r = up.radius or cfg.radius or cfg.range or 6, dur = cfg.duration or 1, orbs = up.orbs or cfg.orbs,
 		frame = function()
 			return flatFrame(a.root)
 		end,
@@ -353,6 +359,7 @@ local function castFx(a)
 		end,
 		alive = function() -- герой погиб, ушёл или применил то же ещё раз: старый эффект гаснет
 			return a.root.Parent ~= nil and a.hum.Health > 0 and a.casts[tag] == serial
+				and (not shield or shield:GetAttribute("ShieldBroken") == broken)
 		end,
 	})
 end
@@ -818,11 +825,12 @@ local function onSkillPart(obj)
 	if not tag or not obj.Parent or not obj:IsA("BasePart") then
 		return
 	end
+	-- издалека постановку не рисуем, и простая деталь сервера остаётся видна тем, кто подойдёт позже
+	if tag ~= "hidden" and not near(obj.Position) then
+		return
+	end
 	if obj.Name ~= "BoneWall" then
 		obj.LocalTransparencyModifier = 1
-	end
-	if not near(obj.Position) then
-		return
 	end
 	local a = heroAt(obj:GetAttribute("FxOwner"))
 	local size, cf, pos = obj.Size, obj.CFrame, obj.Position

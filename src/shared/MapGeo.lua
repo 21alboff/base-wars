@@ -70,6 +70,8 @@ function MapGeo.new(Config)
 	-- между линиями холмы, по краям поля горы. Дороги и замки ровные.
 	local function rawHeight(x, z)
 		local ax, az = math.abs(x), math.abs(z)
+		-- холмы обеих сторон одинаковы: арены на той же высоте, подходы и укрытия те же (красная половина — отражение синей)
+		local nx = Map.EvenHills and -ax or x
 
 		-- Общий подъём от реки к плато замков
 		local h = Map.BaseHeight * smooth(24, Map.PlateauX, ax)
@@ -81,13 +83,13 @@ function MapGeo.new(Config)
 		local castleMask = smooth(0, 26, castleD) -- 0 внутри и рядом с замком
 		local riverD = math.abs(x - Geo.riverX(z))
 		local riverMask = smooth(Map.RiverHalf + 2, Map.RiverHalf + 30, riverD)
-		local n1 = math.noise(x / 61 + 11.3, z / 61 - 4.7) * 0.5 + 0.5
-		local n2 = math.noise(x / 23 - 7.1, z / 23 + 19.9)
+		local n1 = math.noise(nx / 61 + 11.3, z / 61 - 4.7) * 0.5 + 0.5
+		local n2 = math.noise(nx / 23 - 7.1, z / 23 + 19.9)
 		local hills = ((n1 ^ 1.4) * Map.HillHeight * 1.25 + n2 * 5) * roadMask * castleMask * (0.3 + 0.7 * riverMask)
 		h += math.max(hills, 0)
 
 		-- Мелкие неровности везде, кроме дорог и замка
-		local rough = math.noise(x / 9 + 3.3, z / 9 + 8.8) * 0.9
+		local rough = math.noise(nx / 9 + 3.3, z / 9 + 8.8) * 0.9
 		h += rough * smooth(Map.RoadWidth * 0.5, Map.RoadWidth * 0.5 + 6, laneD) * castleMask
 
 		-- Русло реки
@@ -100,7 +102,7 @@ function MapGeo.new(Config)
 		local out = math.max(ax - Map.HalfX, az - Map.HalfZ)
 		if out > -18 then
 			local rise = smooth(-14, Map.TerrainMargin - 6, out)
-			local ridge = math.noise(x / 37 + 40.1, z / 37 + 2.2) * 0.35 + 0.8
+			local ridge = math.noise(nx / 37 + 40.1, z / 37 + 2.2) * 0.35 + 0.8
 			h += rise * rise * Map.BorderHeight * ridge * castleMask
 		end
 		return h

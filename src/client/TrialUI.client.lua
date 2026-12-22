@@ -9,6 +9,7 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
 local TrialBosses = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("TrialBosses"))
+local UiFit = require(script.Parent:WaitForChild("UiFit"))
 
 local remotes = ReplicatedStorage:WaitForChild("TrialRemotes")
 local StateEvent = remotes:WaitForChild("State")
@@ -195,12 +196,13 @@ local function fitToScreen()
 	tipText.TextSize = low and 15 or 18
 	resultFrame.Size = UDim2.new(0, math.min(420, w - 40), 0, 150)
 	tipText.Size = UDim2.new(0, low and math.min(600, w * 0.5) or math.min(600, w - 40), 0, 60) -- по бокам джойстик и прыжок
-	panel.Size = UDim2.new(0, fighting and math.clamp(w / 2 - (low and low.width / 2 or 130) - 24, 150, 290) or 290, 0, PANEL_H)
+	-- по ширине окна, а не экрана: на телефоне с вырезом окно уже, и панель заходила бы под полосу босса
+	panel.Size = UDim2.new(0, fighting and math.clamp(UiFit.area(gui).X / 2 - (low and low.width / 2 or 130) - 24, 150, 290) or 290, 0, PANEL_H)
 end
-fitToScreen()
 if workspace.CurrentCamera then
 	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fitToScreen)
 end
+UiFit.onResize(gui, fitToScreen)
 
 ------------------------------------------------------------------
 -- Состояние

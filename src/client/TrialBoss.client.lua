@@ -19,6 +19,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Bank = require(Shared:WaitForChild("SoundBank"))
 local Bosses = require(Shared:WaitForChild("TrialBosses"))
 local LiteMode = require(script.Parent:WaitForChild("LiteMode"))
+local UiFit = require(script.Parent:WaitForChild("UiFit"))
 
 local remotes = ReplicatedStorage:WaitForChild("TrialRemotes")
 local StateEvent = remotes:WaitForChild("State")
@@ -368,6 +369,7 @@ local function fitBar()
 	bar.Size = UDim2.new(0, low and low.width or math.min(460, w - 48), 0, low and 18 or 24)
 	barText.TextSize = low and 12 or 14
 end
+UiFit.onResize(gui, fitBar) -- телефон повернули посреди боя
 
 local barLagShown = 0
 local function setBar(share, now, max, dt)
@@ -449,6 +451,7 @@ end
 -- у верхнего края экрана, под таймером и полосой. aside — отвернуть камеру вбок на столько градусов, чтобы герой
 -- не заслонял того, на кого смотрит. Расстояние до героя камера Roblox держит своё.
 local LOOK_DOWN = math.tan(math.rad(12))
+local INTO_HALL = Vector3.new(0, 0, 1) -- от решётки к боссу: коридор тянется по +Z
 local function faceCamera(root, dir, aside)
 	local camera = workspace.CurrentCamera
 	local flat = Vector3.new(dir.X, 0, dir.Z)
@@ -461,6 +464,10 @@ local function faceCamera(root, dir, aside)
 	camera.CFrame = CFrame.lookAt(head - look * 12, head)
 end
 
+-- Окна, которые игрок открывает сам. Если за время показа начался матч или игрок вышел из Коридора, обратно их
+-- не открываем: они остались бы поверх боя
+local OPENED_BY_PLAYER = { Collection = true, LobbyShop = true, Stats = true, MatchReward = true, BattleMapBig = true }
+
 local function stopFilm(s)
 	if not s.film then
 		return
@@ -469,8 +476,9 @@ local function stopFilm(s)
 		c:Disconnect()
 	end
 	player:SetAttribute("BossIntro", nil)
+	local here = player:GetAttribute("InTrials") and not player:GetAttribute("MatchSide")
 	for _, g in ipairs(s.hidden) do
-		if g.Parent then
+		if g.Parent and (here or not OPENED_BY_PLAYER[g.Name]) then
 			g.Enabled = true
 		end
 	end
@@ -482,11 +490,16 @@ local function stopFilm(s)
 	skip.Visible = false
 	local camera = workspace.CurrentCamera
 	if camera then
-		if s.root and s.root.Parent and s.boss then -- камера возвращается за спину героя, лицом к боссу
-			faceCamera(s.root, s.boss - s.root.Position, 16)
+		if here and s.root and s.root.Parent then -- камера возвращается за спину героя, лицом к боссу
+			faceCamera(s.root, s.boss and s.boss - s.root.Position or INTO_HALL, 16)
 		end
 		camera.CameraType = Enum.CameraType.Custom
 	end
+end
+
+-- насколько решётка поднята, когда открыта (как в Build.lua)
+local function gateLift(gate)
+	return Vector3.new(0, gate.Size.Y - 0.5, 0)
 end
 
 local function finishShow()
@@ -502,7 +515,8 @@ local function finishShow()
 		lightTorches(s.torches, 1)
 	end
 	if s.gate and s.gate.Parent then
-		s.gate.CFrame = s.gateClosed
+		-- бой уже кончился (герой погиб во время показа), и сервер открыл решётку: оставляем её поднятой
+		s.gate.CFrame = s.gate.CanCollide and s.gateClosed or s.gateClosed + gateLift(s.gate)
 	end
 	for model in pairs(table.clone(puppets)) do
 		dropPuppet(model)
@@ -579,6 +593,12 @@ local function startShow(state)
 	bar.Visible = false
 	if state.intro.full and s.floor then
 		startFilm(s)
+	end
+	local camera = workspace.CurrentCamera
+	if not s.film and camera and camera.CameraType == Enum.CameraType.Custom then
+		-- короткий выход идёт без показа камерой: герой уже в зале, поворачиваем взгляд от решётки к боссу
+		local character = player.Character
+		faceCamera(character and character:FindFirstChild("HumanoidRootPart"), INTO_HALL, 16)
 	end
 end
 
@@ -664,7 +684,7 @@ local function stepShow(s, dt)
 	-- решётка: падает, ударяется о пол
 	if s.gate and s.gate.Parent then
 		local a = part(t, T.gate)
-		s.gate.CFrame = s.gateClosed + Vector3.new(0, (s.gate.Size.Y - 0.5) * (1 - a * a), 0)
+		s.gate.CFrame = s.gateClosed + gateLift(s.gate) * (1 - a * a)
 		once(s, "gate", t, T.gate[2], function()
 			dust(s.floor, 16, 14)
 			feel("Rumble", 0.5, 0.35)

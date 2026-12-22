@@ -1307,7 +1307,7 @@ local function placeTouchButtons()
 	end
 end
 UiFit.onResize(staminaGui, placeTouchButtons)
-for _, attr in ipairs({ "MatchSide", "InTrials" }) do
+for _, attr in ipairs({ "MatchSide", "InTrials", "BossIntro" }) do -- BossIntro: показ босса прячет кнопки
 	player:GetAttributeChangedSignal(attr):Connect(function()
 		resetGestures() -- кнопка пропадает из-под пальца: отпускание может не дойти
 		placeTouchButtons()

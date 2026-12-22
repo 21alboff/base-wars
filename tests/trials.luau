@@ -53,6 +53,7 @@ check(t.stones == 2, "на последнем уровне камень не т�
 -- Эликсир только в новом зале
 t = Schema.defaults().trials
 t.elixirs = 2
+check(Rules.elixirBonus(t, 1) == Rules.ELIXIR_SECONDS and t.elixirs == 2, "до начала боя эликсир не тратится")
 check(Rules.useElixir(t, 1) == Rules.ELIXIR_SECONDS and t.elixirs == 1, "эликсир выпит в новом зале")
 t.best["1"] = 20
 check(Rules.useElixir(t, 1) == 0 and t.elixirs == 1, "в пройденном зале эликсир не тратится")

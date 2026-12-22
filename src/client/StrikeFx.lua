@@ -15,7 +15,6 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local Debris = game:GetService("Debris")
 
 local LiteMode = require(script.Parent:WaitForChild("LiteMode"))
 
@@ -49,11 +48,12 @@ folder.Name = "StrikeFx"
 folder.Parent = workspace
 
 local rng = Random.new()
-local lite, limitBeams, limitParts
+local lite, limitBeams, limitParts, limitPuffs
 local function readGraphics()
 	lite = LiteMode.isOn()
 	limitBeams = lite and 90 or 280
 	limitParts = lite and 40 or 170
+	limitPuffs = lite and 60 or 160 -- вспышки искр, дыма и листьев
 end
 readGraphics()
 LiteMode.Changed:Connect(readGraphics)
@@ -611,7 +611,13 @@ function Fx.light(pos, color, range, life)
 	end }, 0, life or 0.5)
 end
 
+local puffsOut = 0
+local function nothing() end
 local function emit(pos, props, count)
+	if puffsOut >= limitPuffs then
+		return
+	end
+	puffsOut += 1
 	local a = Instance.new("Attachment")
 	a.WorldPosition = pos
 	a.Parent = workspace.Terrain
@@ -624,7 +630,10 @@ local function emit(pos, props, count)
 	end
 	pe.Parent = a
 	pe:Emit(count)
-	Debris:AddItem(a, 2.5)
+	add({ step = nothing, stop = function()
+		puffsOut -= 1
+		a:Destroy()
+	end }, 0, 1.8) -- дольше 1,6 с не живёт ни одна искра
 end
 
 -- Искры, которые разлетаются и падают
