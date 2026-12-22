@@ -56,7 +56,7 @@ end
 local AttackEvent = makeRemote("Attack") -- клиент -> сервер: kind, цели, { falling, sprint }
 local ActionEvent = makeRemote("Action") -- клиент -> сервер: "charge" / "dodge" / "blockOn" / "blockOff" / "depositOn" / "depositOff"
 local HitEvent = makeRemote("Hit") -- сервер -> все: попадание для эффектов
-local KnockEvent = makeRemote("Knock") -- сервер -> жертва: { velocity, duration, stun }
+local KnockEvent = makeRemote("Knock") -- сервер -> жертва: { velocity, duration, stun } или { cancel = true }: снять толчок после переноса
 local ShopEvent = makeRemote("Shop") -- клиент -> сервер: id товара в лавке гоблина
 local SkillEvent = makeRemote("Skill") -- клиент -> сервер: ("use", слот, точка прицела) / ("pick", слот, "A"|"B")
 local ClassEvent = makeRemote("ChooseClass") -- клиент -> сервер: класс героя перед матчем
@@ -1038,6 +1038,7 @@ function Heroes.teleport(player, cf, stillValid)
 			root.AssemblyLinearVelocity = Vector3.zero
 			root.AssemblyAngularVelocity = Vector3.zero
 		end
+		KnockEvent:FireClient(player, { cancel = true }) -- толчок живёт на клиенте: там его и снимаем
 	end
 end
 
@@ -1950,6 +1951,9 @@ Skills.init({
 	broadcastHit = broadcastHit,
 	notify = function(player, position, text)
 		HitEvent:FireClient(player, { position = position, note = text })
+	end,
+	stopPush = function(player)
+		KnockEvent:FireClient(player, { cancel = true })
 	end,
 	swordHit = Heroes.swordHit,
 	heal = Heroes.heal,
