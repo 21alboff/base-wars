@@ -464,7 +464,7 @@ function Inst:IsDescendantOf(a)
 	return false
 end
 function Inst:Create(target, _, goals) -- TweenService: в рендере твин сразу приходит в конец
-	return { Play = function()
+	return { Cancel = function() end, Play = function()
 		for key, value in pairs(goals or {}) do target[key] = value end
 	end }
 end

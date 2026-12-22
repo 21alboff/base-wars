@@ -1104,6 +1104,82 @@ if SCENARIO == "fx" then
 	world:Destroy()
 	ambience:Destroy()
 end
+-- Свет: сервер ставит закат, базы рас и лёгкая графика меняют его у игрока, без картинок неба работает замена
+if SCENARIO == "light" then
+	local hero, gui = Instance.new("Player"), Instance.new("Folder")
+	gui.Name, gui.Parent = "PlayerGui", hero
+	rawset(game:GetService("Players"), "LocalPlayer", hero)
+	__CACHE.UiFit = { compact = function() return false end, onResize = function(_, f) f() end }
+	local Lighting = game:GetService("Lighting")
+	local Profiles = require("LightProfiles")
+	local Lite = require("LiteMode")
+	Lite.set(false)
+	require("TerrainGen").applyLighting()
+	local lobby = Profiles.get("Lobby")
+	assert(Lighting.ClockTime == 16.8, "время суток")
+	for name, class in pairs(Profiles.CLASSES) do
+		local o = Profiles.object(name)
+		assert(o and o.ClassName == class, "нет " .. name)
+	end
+	local LIMIT = { AtmosphereDensity = 1, AtmosphereOffset = 1, AtmosphereHaze = 10, AtmosphereGlare = 10, SkyLight = 1,
+		SkyReflect = 1, ShadowSoftness = 1, Contrast = 1, Saturation = 1, Bloom = 1, BloomSize = 56, SunRays = 1, SunSize = 60,
+		Clouds = 1, CloudsDensity = 1, ClockTime = 24, BloomThreshold = 4, Brightness = 10, Stars = 5000, Exposure = 3 }
+	for _, name in ipairs({ "Lobby", "Kingdom", "Midnight", "Temple", "Pirates" }) do
+		for _, opts in ipairs({ {}, { lite = true }, { noSky = true }, { lite = true, noSky = true } }) do
+			local p = Profiles.get(name, opts)
+			assert(Profiles.SKIES[p.Sky], name .. ": нет такого неба")
+			for field, where in pairs(Profiles.FIELDS) do
+				assert(p[field] ~= nil, name .. ": нет поля " .. field)
+				if where[3] then
+					assert(#p[field] == 3, name .. ": " .. field .. " не цвет")
+				else
+					assert(p[field] >= 0 and p[field] <= LIMIT[field], name .. ": " .. field .. " за границами Roblox")
+				end
+			end
+			for field in pairs(p) do
+				assert(field == "Sky" or Profiles.FIELDS[field], name .. ": лишнее поле " .. field)
+			end
+		end
+	end
+	for _, name in ipairs({ "Midnight", "Temple" }) do
+		assert(Profiles.get(name, { lite = true }).OutdoorAmbient[1] > Profiles.get(name).OutdoorAmbient[1], name .. ": на телефоне темно")
+	end
+
+	-- картинки неба не загружаются, потом загрузились
+	local CP, loads = game:GetService("ContentProvider"), false
+	CP.PreloadAsync = function(_, list, cb)
+		for _, id in ipairs(list) do
+			cb(id, loads and Enum.AssetFetchStatus.Success or Enum.AssetFetchStatus.Failure)
+		end
+	end
+	local air = Profiles.object("BaseWarsAtmosphere")
+	local Director = require("LightDirector")
+	local wait, seen = task.wait, false
+	task.wait = function() -- пауза перед новой попыткой: к этому моменту замена уже стоит
+		seen = Lighting.EnvironmentDiffuseScale == 0 and air.Haze > 3
+		loads = true
+	end
+	Director.start()
+	task.wait = wait
+	assert(seen, "без картинок неба нет замены")
+	assert(Lighting.EnvironmentDiffuseScale == 1 and air.Haze == lobby.AtmosphereHaze, "закат не вернулся, когда небо загрузилось")
+
+	Director.use("Temple")
+	assert(air.Haze == Profiles.get("Temple").AtmosphereHaze, "свет базы не включился")
+	assert(Profiles.object("BaseWarsSky").SkyboxUp == "rbxassetid://" .. Profiles.SKIES.Storm.up, "небо базы не включилось")
+	local clouds, bloom = Profiles.object("BaseWarsClouds"), Profiles.object("BaseWarsBloom")
+	clouds.Enabled, bloom.Enabled = true, true
+	Lite.set(true)
+	assert(Lighting.Brightness == Profiles.get("Temple", { lite = true }).Brightness, "нет версии для телефона")
+	assert(clouds.Enabled == false and bloom.Enabled == true, "в лёгкой графике гаснут облака, свечение остаётся")
+	Lite.set(false)
+	assert(clouds.Enabled == true, "облака не вернулись")
+	Director.use(nil)
+	assert(air.Haze == lobby.AtmosphereHaze and Lighting.ClockTime == 16.8, "свет лобби не вернулся")
+	print("-- свет: 5 профилей, лёгкая графика, замена неба и возврат в порядке")
+	return
+end
+
 if SCENARIO == "lobby" then
 	-- Прогон серверного скрипта без Studio: очередь, бой двух игроков, выход из матча, выход из игры, следующий матч.
 	-- Время поддельное: task.wait двигает часы и выполняет действия «игроков», назначенные на этот момент.
