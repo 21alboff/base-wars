@@ -1240,17 +1240,31 @@ if SCENARIO == "light" then
 	end
 
 	-- картинки неба не загружаются, потом загрузились
+	local RS = game:GetService("RunService")
+	RS.Heartbeat = { Wait = function() end }
 	local CP, loads = game:GetService("ContentProvider"), false
 	CP.PreloadAsync = function(_, list, cb)
-		for _, id in ipairs(list) do
-			cb(id, loads and Enum.AssetFetchStatus.Success or Enum.AssetFetchStatus.Failure)
+		for _, image in ipairs(list) do
+			-- движок может вернуть адрес в другом виде: сверка идёт по номеру
+			cb("https://assetdelivery.roblox.com/v1/asset?id=" .. string.match(image.Image, "%d+"), loads and Enum.AssetFetchStatus.Success or Enum.AssetFetchStatus.Failure)
 		end
 	end
 	local air = Profiles.object("BaseWarsAtmosphere")
 	local Director = require("LightDirector")
-	local wait, seen = task.wait, false
-	task.wait = function() -- пауза перед новой попыткой: к этому моменту замена уже стоит
-		seen = Lighting.EnvironmentDiffuseScale == 0 and air.Haze > 3
+	CP.GetAssetFetchStatus = function()
+		return loads and Enum.AssetFetchStatus.Success or Enum.AssetFetchStatus.Failure
+	end
+	local wait, seen, tries = task.wait, false, 0
+	task.wait = function(t) -- пауза перед новой попыткой: после второй неудачи замена уже стоит
+		if (t or 0) < 1 then
+			return
+		end
+		tries += 1
+		if tries == 1 then
+			assert(Lighting.EnvironmentDiffuseScale == 1, "замена неба после первой же неудачи")
+			return
+		end
+		seen = seen or Lighting.EnvironmentDiffuseScale == 0 and air.Haze > 3
 		loads = true
 	end
 	Director.start()
@@ -1258,7 +1272,12 @@ if SCENARIO == "light" then
 	assert(seen, "без картинок неба нет замены")
 	assert(Lighting.EnvironmentDiffuseScale == 1 and air.Haze == lobby.AtmosphereHaze, "закат не вернулся, когда небо загрузилось")
 
+	-- свет встаёт сразу, без плавного перехода: на слабом устройстве он тянулся бы секундами
+	game:GetService("TweenService").Create = function()
+		error("свет базы не должен меняться плавно")
+	end
 	Director.use("Temple")
+	assert(Profiles.object("BaseWarsSky").CelestialBodiesShown == true, "солнце и луна остались выключены")
 	assert(air.Haze == Profiles.get("Temple").AtmosphereHaze, "свет базы не включился")
 	assert(Profiles.object("BaseWarsSky").SkyboxUp == "rbxassetid://" .. Profiles.SKIES[Profiles.get("Temple").Sky].up, "небо базы не включилось")
 	local clouds, bloom = Profiles.object("BaseWarsClouds"), Profiles.object("BaseWarsBloom")
@@ -1272,6 +1291,62 @@ if SCENARIO == "light" then
 	assert(Lighting.GeographicLatitude == Profiles.get("Pirates").Latitude, "солнце базы не на своём месте")
 	Director.use(nil)
 	assert(air.Haze == lobby.AtmosphereHaze and Lighting.ClockTime == 16.8 and Lighting.GeographicLatitude == lobby.Latitude, "свет лобби не вернулся")
+
+	-- вход на базу и возвращение по кадрам: свет меняется в том же кадре, что и место героя, и раньше живности
+	local life = {}
+	local function living(race)
+		return function()
+			assert(Director.current() == race, "живность базы раньше света")
+			life[race] = true
+			return function()
+				life[race] = nil
+			end
+		end
+	end
+	__CACHE.HomeLife = { Temple = living("Temple"), Pirates = living("Pirates") }
+	local folder, char, root = Instance.new("Folder"), Instance.new("Model"), Instance.new("Part")
+	folder.Name, folder.Parent = "HomeBases", workspace
+	root.Parent, char.PrimaryPart, hero.Character = char, root, char
+	local plaza, a, b = CFrame.new(1500, 60, 0), CFrame.new(0, 0, 9000), CFrame.new(5000, 0, 9000)
+	local function goto(cf)
+		root.CFrame = cf
+	end
+	local function mark(race, origin)
+		hero:SetAttribute("HomeRace", race)
+		hero:SetAttribute("HomeOrigin", origin)
+	end
+	local frames = {
+		{ "до переноса на базу", function() mark("Temple", a) end, "Lobby" },
+		{ "прибытие", function() goto(a) end, "Temple" },
+		{ "выход: герой ещё на базе", function() mark(nil, nil) end, "Temple" },
+		{ "герой в лобби", function() goto(plaza) end, "Lobby" },
+		{ "снова на базе", function() mark("Temple", a) goto(a) end, "Temple" },
+		{ "перенос на другую базу", function() mark("Pirates", b) end, "Temple" },
+		{ "прибытие на другую базу", function() goto(b) end, "Pirates" },
+		{ "без тела", function() mark(nil, nil) hero.Character = nil end, "Pirates" },
+		{ "возродился в лобби", function() goto(plaza) hero.Character = char end, "Lobby" },
+	}
+	goto(plaza)
+	local n = 0
+	RS.PreRender = { Wait = function()
+		local was = frames[n]
+		if was then
+			assert(Director.current() == was[3], was[1] .. ": свет " .. Director.current())
+			local want = Profiles.get(was[3])
+			assert(air.Haze == want.AtmosphereHaze and Lighting.ClockTime == want.ClockTime, was[1] .. ": профиль встал не целиком")
+		end
+		n += 1
+		if not frames[n] then
+			error("кадры кончились", 0)
+		end
+		frames[n][2]()
+	end }
+	local _, stopped = pcall(function()
+		require("HomeWorld")
+	end)
+	assert(stopped == "кадры кончились", tostring(stopped))
+	assert(next(life) == nil, "живность базы осталась в лобби")
+	print("-- свет баз: 9 кадров входа, выхода и перехода в порядке")
 	print("-- свет: 5 профилей, лёгкая графика, замена неба и возврат в порядке")
 	return
 end
