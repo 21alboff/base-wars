@@ -76,33 +76,44 @@ function UiFit.tutorialTop(gui, h)
 	local jump = UiFit.touchLayout(gui).jump
 	return UiFit.isTouch() and jump.y - 24 - h or -h - 8
 end
--- Нижний ряд лобби на телефоне (рамка лобби оставляет снизу 60 пикселей): «Моя база» и «Коллекция» слева,
--- «Учебный матч» справа, «Класс» посередине между ними. Высота 44 под палец. Широкий экран — nil.
--- На сенсорном экране ряд кончается у кнопки прыжка, а «Учебный матч» стоит над ней.
+-- Нижний ряд лобби на телефоне (рамка лобби оставляет снизу 60 пикселей): кнопки-иконки «Замок», «Коллекция»
+-- и «Друзья» слева (просьба ilias: иконки, а не полосы с надписями), «Класс» на месте «Друзей», пока открыта
+-- панель «Перед боем». Широкий экран — nil.
+-- На сенсорном экране ряд кончается у кнопки прыжка, а обучение стоит над ней.
 function UiFit.lobbyRow(gui)
 	if not UiFit.compact(gui) then
 		return nil
 	end
 	local a = areaOf(gui)
-	local h, y, m, gap = 44, -52, 8, 8
-	local homeW, collectionW, tutorialW = 112, 112, 150
-	local left, right = m + homeW + gap + collectionW + gap, a.X - m - tutorialW - gap
+	local w, h, y, m, gap = 68, 52, -60, 8, 8
+	local left, right = m + 2 * (w + gap), a.X - m - w - gap
+	local tutorialX = -m - w
 	if UiFit.isTouch() then
-		right = a.X + UiFit.touchLayout(gui).jump.x - gap
+		local jump = UiFit.touchLayout(gui).jump
+		right = a.X + jump.x - gap
+		tutorialX = jump.x + (jump.size - w) / 2 -- посередине над прыжком
 	end
 	local classW = math.min(260, right - left)
-	local function rect(x, w)
-		return { position = UDim2.new(0, x, 1, y), size = UDim2.fromOffset(w, h) }
+	local function rect(x, width)
+		return { position = UDim2.new(0, x, 1, y), size = UDim2.fromOffset(width, h) }
 	end
 	return {
-		home = rect(m, homeW),
-		collection = rect(m + homeW + gap, collectionW),
+		home = rect(m, w),
+		collection = rect(m + w + gap, w),
+		friends = rect(left, w),
 		class = rect(math.floor(left + (right - left - classW) / 2), classW),
 		tutorial = {
-			position = UDim2.new(1, -m - tutorialW, 1, UiFit.tutorialTop(gui, h)),
-			size = UDim2.fromOffset(tutorialW, h),
+			position = UDim2.new(1, tutorialX, 1, UiFit.tutorialTop(gui, h)),
+			size = UDim2.fromOffset(w, h),
 		},
 	}
+end
+-- Кнопка-иконка телефона: key — картинка из Theme.Icons, под ней мелкая надпись. Картинку ставит тема
+-- (атрибут StackIcon). key = nil — обычная кнопка с надписью размера textSize.
+function UiFit.iconButton(btn, key, textSize)
+	btn.TextSize = key and 11 or textSize
+	btn.TextYAlignment = key and Enum.TextYAlignment.Bottom or Enum.TextYAlignment.Center
+	btn:SetAttribute("StackIcon", key)
 end
 
 -- Верхняя полоса телефона: всё, на что смотрят, — выше зоны джойстика (Roblox ловит палец джойстика
@@ -110,19 +121,17 @@ end
 -- под ней полоса силы армий и значок пассивного у столбика умений, однострочная плашка хода справа.
 -- Окно обучения ложится поверх левой части полосы (мини-карта, армия, сила) — только сведения, не кнопки.
 -- Координаты в ScreenGui с отступом под полосу Roblox (IgnoreGuiInset = false).
-UiFit.PHONE_MAP_W = 150
+UiFit.PHONE_MAP_W = 138
 function UiFit.phoneTop(gui)
 	local a = areaOf(gui)
 	local mapW = UiFit.PHONE_MAP_W
 	local mapH = math.floor(mapW / 1.91 + 0.5) -- пропорции карты как в BattleMap (ASPECT)
 	local armyX, armyScale = 8 + mapW + 6, 0.7
 	local armyW, armyH = 300 * armyScale, 96 * armyScale
-	-- одна тонкая строка (выбор ilias): справа от карты строка хода с казной и карманом, под ней тонкая
-	-- полоса силы армий и значок пассивного; панель армии — только в раскрытой по касанию плашке
+	-- поле боя открыто (просьба ilias: строка во весь экран мешала): у карты маленькая плашка с иконками —
+	-- время, золото в кармане, казна; сила армий — тонкая черта под картой; всё остальное по касанию
 	local headerX = armyX
-	local row2 = 4 + 26 + 4 -- вторая строка: под строкой хода
 	local skillLeft = a.X + UiFit.skillColumn(gui).right - UiFit.skillColumn(gui).side
-	local buffX = skillLeft - 8 - 26 -- значок пассивного правее, у столбика умений: левее начинается зона джойстика
 	return {
 		minimap = { x = 8, y = 6, w = mapW, h = mapH },
 		-- панель армии — только пока плашка раскрыта: слева, рядом с картой; раскрытая плашка правее неё
@@ -131,9 +140,10 @@ function UiFit.phoneTop(gui)
 		-- раскрытая по касанию плашка хода: от левого края до столбика умений, чтобы не лечь на
 		-- «Удар», «В казну», «Зелье» и Q/W справа (карта и полоса под ней на это время закрыты)
 		headerOpen = { x = 8, y = 4, w = math.max(200, skillLeft - 8 - 8) },
-		buff = { x = buffX, y = row2, size = 22 },
-		strip = { x = armyX, y = row2, w = math.max(60, buffX - 6 - armyX), h = 16 },
-		header = { x = headerX, y = 4, w = math.max(120, a.X - headerX - 8), h = 26 },
+		buff = { x = headerX, y = 6 + 30 + 4, size = 22 },
+		strip = { x = 8, y = 6 + mapH + 2, w = mapW, h = 8 },
+		header = { x = headerX, y = 6, h = 30 }, -- ширину даёт содержимое (DraftUI)
+		notice = { w = math.min(360, a.X - headerX - 8) }, -- сообщение боя: пять секунд на месте плашки
 		-- окно обучения: левее столбика умений и плашки хода
 		-- (строка хода тоже только сведения: окно может лечь и на неё; ширина до 300, чтобы текст был крупным)
 		card = { x = 8, y = 4, w = math.clamp(skillLeft - 8 - 8, 180, 300) },

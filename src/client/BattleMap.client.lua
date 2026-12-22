@@ -370,6 +370,7 @@ local function newStrip(parent)
 		BorderSizePixel = 0,
 	}, st.button)
 	corner(bar, 4)
+	st.bar = bar
 	st.fill = make("Frame", { Size = UDim2.fromScale(0.5, 1), BackgroundColor3 = MINE, BorderSizePixel = 0 }, bar)
 	corner(st.fill, 4)
 	-- риска посередине: видно, на сколько полоса ушла от равенства
@@ -573,7 +574,8 @@ local function layout()
 	local compact = UiFit.compact(gui)
 	local touch = UiFit.isTouch()
 	layoutMode = compact and "phone" or (touch and "tablet" or "desktop")
-	miniClick.Visible = layoutMode == "desktop"
+	-- на телефоне карта выше зоны джойстика: касание открывает большую карту (полоса силы под ней тоньше пальца)
+	miniClick.Visible = layoutMode ~= "tablet"
 	deskGraphFrame.Visible = layoutMode == "desktop"
 	if layoutMode == "phone" then
 		-- верхняя полоса телефона (UiFit.phoneTop): карта в левом верхнем углу, выше зоны джойстика;
@@ -589,6 +591,9 @@ local function layout()
 			t.TextSize = top.strip.h < 20 and 10 or 13
 		end
 		strip.mid.Visible = not narrow
+		strip.bar.Position, strip.bar.Size = UDim2.fromOffset(1, 1), UDim2.new(1, -2, 1, -2)
+		local words = top.strip.h >= 14 -- тонкая черта: только цвет, числа — на большой карте
+		strip.left.Visible, strip.right.Visible = words, words
 		strip.left.Size = narrow and UDim2.new(0.5, -6, 1, 0) or UDim2.new(0.34, -6, 1, 0)
 		strip.right.Size = narrow and UDim2.new(0.5, -6, 1, 0) or UDim2.new(0.34, -6, 1, 0)
 		strip.right.Position = narrow and UDim2.fromScale(0.5, 0) or UDim2.fromScale(0.66, 0)
@@ -596,7 +601,8 @@ local function layout()
 		miniFrame.Position = UDim2.fromOffset(top.minimap.x, top.minimap.y)
 		miniFrame.Size = UDim2.fromOffset(top.minimap.w, math.floor(top.minimap.w / ASPECT + 0.5))
 	else
-		strip.mid.Visible = true
+		strip.bar.Position, strip.bar.Size = UDim2.fromOffset(4, 4), UDim2.new(1, -8, 1, -8)
+		strip.mid.Visible, strip.left.Visible, strip.right.Visible = true, true, true
 		strip.left.Size, strip.right.Size = UDim2.new(0.34, -6, 1, 0), UDim2.new(0.34, -6, 1, 0)
 		strip.right.Position = UDim2.fromScale(0.66, 0)
 	end

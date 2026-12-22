@@ -14,6 +14,7 @@
 | hat.png | «Класс: …» |
 | boot.png | скачок (пока не подключена) |
 | heart.png, mana.png, hourglass.png, chest.png | здоровье, мана, таймер, казна (запас, пока не подключены) |
+| friends, trophy, stats, pouch, army, exit, gear, bell | друзья, коллекция, статистика, карман, армия, выйти, графика, сообщение боя |
 | race_kingdom/midnight/lotus/brotherhood.png | гербы рас на карточках выбора (512×512) |
 
 Какая иконка у какой кнопки, решают правила `Theme.IconRules` (кусок слова в тексте кнопки).

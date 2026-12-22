@@ -813,6 +813,14 @@ Theme.Icons = {
 	heart = "rbxassetid://137439854001165", -- сердце: здоровье
 	mana = "rbxassetid://93809152457847", -- кристалл маны
 	hourglass = "rbxassetid://104544199969940", -- песочные часы: таймер
+	friends = "rbxassetid://102745110412587", -- два рыцаря: друзья
+	trophy = "rbxassetid://105162235686456", -- кубок: коллекция
+	stats = "rbxassetid://98215170347261", -- свиток с графиком: статистика
+	pouch = "rbxassetid://112185767599628", -- кошель: золото в кармане
+	army = "rbxassetid://112760455659430", -- шлем: армия
+	exit = "rbxassetid://133281728394850", -- дверь: выйти
+	gear = "rbxassetid://109296640415671", -- шестерня: графика
+	bell = "rbxassetid://115065359643515", -- колокол: сообщение боя
 	chest = "rbxassetid://125164212426871", -- сундук: казна
 	race_kingdom = "rbxassetid://94868663395866", -- гербы рас
 	race_midnight = "rbxassetid://127605442367238",
@@ -833,6 +841,13 @@ Theme.IconRules = {
 	{ "лавк", "coins" },
 	{ "купить", "coins" },
 	{ "казн", "chest" },
+	{ "друз", "friends" },
+	{ "друг", "friends" },
+	{ "коллекц", "trophy" },
+	{ "статистик", "stats" },
+	{ "графика", "gear" },
+	{ "выйти", "exit" },
+	{ "в лобби", "exit" },
 	{ "бой", "battle" },
 	{ "в бой", "battle" },
 }
@@ -905,21 +920,67 @@ local function signFits(btn, w, t)
 		longest = math.max(longest, utf8.len(line) or #line)
 	end
 	local letters = btn.TextScaled and 12 or btn.TextSize -- сжимаемой надписи оставляем хотя бы 12
-	return longest * letters * LETTER <= w - t - 12
+	local room = w - t - 12
+	if btn.TextWrapped and btn.AbsoluteSize.Y >= letters * 2.6 then -- две строки, самое длинное слово в одну
+		for word in string.gmatch(btn.Text, "%S+") do
+			if (utf8.len(word) or #word) * letters * LETTER > room then
+				return false
+			end
+		end
+		return longest * letters * LETTER <= room * 1.8
+	end
+	return longest * letters * LETTER <= room
 end
 
 -- Знак на широкой кнопке: плитка цвета кнопки слева, иконка чуть выступает над плиткой,
 -- сама кнопка — тёмная плашка, текст сдвинут вправо отступом (UIPadding внутри кнопки, кнопка не двигается)
 function Theme.sign(btn)
-	if not (SIGIL and btn:IsA("TextButton")) or not siblingLayers(btn) or hasLayout(btn) then
+	-- порядок слоёв окна (ZIndexBehavior) не важен: плитка стоит сбоку от надписи и не закрывает её
+	if not (SIGIL and btn:IsA("TextButton")) or hasLayout(btn) then
 		return
 	end
 	local ownPad = btn:FindFirstChildOfClass("UIPadding")
 	if ownPad and not ownPad:GetAttribute("Themed") then
 		return -- у кнопки свои отступы: не трогаем
 	end
+	local function stack(key, size)
+		-- телефон: главная иконка, короткая надпись мелко под ней (её вид и место ставит скрипт кнопки)
+		local img = btn:FindFirstChild("ThemeStackIcon")
+		if not img then
+			img = iconImage(key, btn, { Name = "ThemeStackIcon", AnchorPoint = Vector2.new(0.5, 0), ZIndex = btn.ZIndex })
+		end
+		local side = math.floor(size.Y - 14)
+		img.Image = Theme.icon(key)
+		img.Position = UDim2.new(0.5, 0, 0, -3) -- чуть выступает над плашкой
+		img.Size = UDim2.fromOffset(side, side)
+		img.Visible = true
+		local pad = btn:FindFirstChild("ThemeSignPad")
+		if not pad then
+			pad = Instance.new("UIPadding")
+			pad.Name = "ThemeSignPad"
+			pad:SetAttribute("Themed", true)
+			pad.Parent = btn
+		end
+		pad.PaddingBottom = UDim.new(0, 3) -- надпись не прилипает к нижнему краю
+		if not plated[btn] then
+			accent[btn] = btn.BackgroundColor3
+			plated[btn] = true
+		end
+		if btn.BackgroundColor3 ~= C.Plate then
+			btn.BackgroundColor3 = C.Plate
+		end
+	end
 	local function apply()
-		local key = Theme.iconFor(btn.Text)
+		local wanted = btn:GetAttribute("StackIcon") -- скрипт просит «иконка сверху»: имя картинки из Theme.Icons
+		local stackKey = wanted and Theme.icon(wanted) and wanted or nil
+		local stacked = btn:FindFirstChild("ThemeStackIcon")
+		if stackKey then
+			stack(stackKey, innerSize(btn))
+		elseif stacked then
+			stacked.Visible = false
+			btn:FindFirstChild("ThemeSignPad").PaddingBottom = UDim.new(0, 0)
+		end
+		local key = not stackKey and Theme.iconFor(btn.Text) or nil
 		local size = innerSize(btn)
 		local h, w = size.Y, size.X
 		local tile = btn:FindFirstChild("ThemeSign")
@@ -931,7 +992,7 @@ function Theme.sign(btn)
 			if pad then
 				pad.PaddingLeft = UDim.new(0, 0)
 			end
-			if plated[btn] then
+			if plated[btn] and not stackKey then
 				plated[btn] = nil
 				btn.BackgroundColor3 = accent[btn] or btn.BackgroundColor3 -- знака нет: кнопке её цвет
 			end
@@ -979,6 +1040,7 @@ function Theme.sign(btn)
 	apply()
 	btn:GetPropertyChangedSignal("Text"):Connect(apply)
 	btn:GetPropertyChangedSignal("TextSize"):Connect(apply)
+	btn:GetAttributeChangedSignal("StackIcon"):Connect(apply)
 	btn:GetPropertyChangedSignal("AbsoluteSize"):Connect(apply)
 	return apply
 end

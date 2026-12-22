@@ -95,10 +95,18 @@ local function styleActionButtons()
 				ic.AnchorPoint = Vector2.new(0.5, 0.5)
 				ic.Position = UDim2.fromScale(0.5, 0.4)
 				ic.Size = UDim2.fromScale(0.62, 0.62)
-				ic.ZIndex = button.ZIndex
+				-- кнопки боя Roblox рисует в общем порядке слоёв (ZIndexBehavior.Global): иконка с номером ниже кнопки
+				-- пряталась под её плашкой (снимок ilias: «Удар» без меча). Кнопка, выше иконка, ещё выше надпись.
+				ic.ZIndex = button.ZIndex + 1
 				local caption = button:FindFirstChild("ActionTitle")
 				if caption and caption:IsA("GuiObject") then
-					ic.ZIndex = caption.ZIndex - 1 -- надпись поверх иконки
+					caption.ZIndex = button.ZIndex + 2
+					if caption:IsA("TextLabel") then -- мелко внизу под иконкой, а не посередине поверх неё
+						caption.AnchorPoint = Vector2.zero
+						caption.Position, caption.Size = UDim2.fromScale(-0.1, 0.64), UDim2.fromScale(1.2, 0.3)
+						caption.TextWrapped, caption.TextScaled, caption.TextSize = false, false, 12
+						caption.TextXAlignment, caption.TextYAlignment = Enum.TextXAlignment.Center, Enum.TextYAlignment.Center
+					end
 				end
 				ic.Parent = button
 			end

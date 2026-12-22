@@ -87,6 +87,8 @@ do
 		local row = UiFit.lobbyRow(gui)
 		enterButton.Position = row and row.home.position or UDim2.new(0, 12, 1, -60)
 		enterButton.Size = row and row.home.size or UDim2.fromOffset(170, 44)
+		enterButton.Text = row and "Замок" or "Мой замок"
+		UiFit.iconButton(enterButton, row and "castle" or nil, 16)
 	end)
 end
 -- На базе: плашка вверху слева
@@ -140,6 +142,7 @@ do
 		local row = UiFit.lobbyRow(gui)
 		lobbyCollection.Position = row and row.collection.position or UDim2.new(0, 190, 1, -60)
 		lobbyCollection.Size = row and row.collection.size or UDim2.fromOffset(150, 44)
+		UiFit.iconButton(lobbyCollection, row and "trophy" or nil, 16)
 		lobbyCollection.Visible = enterButton.Visible
 	end)
 end
