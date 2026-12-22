@@ -62,6 +62,7 @@ end
 local gui = make("ScreenGui", { Name = "SkillsUI", ResetOnSpawn = false }, player:WaitForChild("PlayerGui"))
 local UiFit = require(script.Parent:WaitForChild("UiFit"))
 local Theme = require(script.Parent:WaitForChild("Theme")) -- рисованные иконки (Theme.Icons)
+local XpShow = require(script.Parent:WaitForChild("XpShow")) -- опыт с задержкой: ждёт шарики и праздник уровня
 -- Окна выбора (умение A/B, класс героя) — в отдельном слое поверх всего интерфейса, в том числе
 -- кнопок боя в лобби (BattleUI с DisplayOrder 2): иначе кнопки ложились поверх карточек
 local modal = make("ScreenGui", { Name = "SkillsModal", ResetOnSpawn = false, DisplayOrder = 3 }, player:WaitForChild("PlayerGui"))
@@ -91,6 +92,16 @@ local levelFrame = make("Frame", {
 	BackgroundTransparency = 0.25,
 }, gui)
 make("UICorner", { CornerRadius = UDim.new(0, 6) }, levelFrame)
+XpShow.frame = levelFrame
+-- белый край: опыт уже долетел, цвет его догоняет
+local levelLead = make("Frame", {
+	Name = "Lead",
+	Size = UDim2.fromScale(0, 1),
+	BackgroundColor3 = Color3.new(1, 1, 1),
+	BackgroundTransparency = 0.1,
+	BorderSizePixel = 0,
+}, levelFrame)
+make("UICorner", { CornerRadius = UDim.new(0, 6) }, levelLead)
 local levelFill = make("Frame", {
 	Size = UDim2.fromScale(0, 1),
 	BackgroundColor3 = Color3.fromRGB(120, 200, 255),
@@ -140,7 +151,11 @@ local function barIcon(frame, key, size)
 	return Theme.picture(frame, "BarIcon", key, size, UDim2.new(0, 0, 0.5, 0), { AnchorPoint = Vector2.new(0.5, 0.5), ZIndex = 4 })
 end
 barIcon(healthFrame, "heart", 28)
-barIcon(levelFrame, "star", 26)
+local levelIcon = barIcon(levelFrame, "star", 26)
+-- свечение полной полоски перед новым уровнем
+local levelGlow = make("Frame", { Name = "Glow", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 }, levelFrame)
+make("UICorner", { CornerRadius = UDim.new(0, 6) }, levelGlow)
+local levelGlowStroke = make("UIStroke", { Color = Color3.fromRGB(255, 205, 90), Thickness = 2, Transparency = 1 }, levelGlow)
 
 local healthConn = {}
 local lobbyHides = false -- телефон: рамка лобби на экране, полосы героя спрятаны (ниже, у раскладки)
@@ -225,19 +240,30 @@ player:GetAttributeChangedSignal("Mana"):Connect(refreshMana)
 player:GetAttributeChangedSignal("MaxMana"):Connect(refreshMana)
 refreshMana()
 
+-- Тонкая полоска опыта над здоровьем: телефон
+local function thinLevel()
+	return isTouch() and UiFit.smallJump(gui)
+end
+
 local function refreshLevel()
-	local xp = player:GetAttribute("XP") or 0
-	local lv = level()
+	local lv = XpShow.level()
 	local sword = Levels.sword(lv)
-	local cur, need = Levels.progress(xp)
-	if cur then
-		levelFill.Size = UDim2.fromScale(math.clamp(cur / need, 0, 1), 1)
+	local fill, lead, glow, cur, need = XpShow.bar()
+	levelFill.Size = UDim2.fromScale(math.clamp(fill, 0, 1), 1)
+	levelLead.Size = UDim2.fromScale(math.max(lead, fill), 1)
+	levelLead.Visible = lead > fill
+	if thinLevel() then
+		levelText.Text = cur and string.format("Ур. %d · %d/%d", lv, cur, need) or string.format("Ур. %d · наивысший", lv)
+	elseif cur then
 		levelText.Text = string.format("Уровень %d · опыт %d / %d · %s", lv, cur, need, sword.name)
 	else
-		levelFill.Size = UDim2.fromScale(1, 1)
 		levelText.Text = string.format("Уровень %d (наивысший) · %s", lv, sword.name)
 	end
-	levelFill.BackgroundColor3 = rgb(HC[className()].color)
+	-- светится толчками: чем ближе взрыв, тем ярче
+	local beat = glow > 0 and glow * (0.75 + 0.25 * math.sin(os.clock() * 22)) or 0
+	levelGlowStroke.Transparency = 1 - 0.9 * beat
+	levelGlowStroke.Thickness = 2 + 4 * beat
+	levelFill.BackgroundColor3 = rgb(HC[className()].color):Lerp(Color3.fromRGB(255, 225, 140), beat)
 end
 
 ------------------------------------------------------------------
@@ -642,7 +668,8 @@ local function refreshPick()
 	end
 	-- в лобби окно выбора не всплывает само: оно закрывало выбор режима (замечание тестировщика);
 	-- выбор появится в начале матча
-	pickFrame.Visible = next(pickIds) ~= nil and player:GetAttribute("MatchSide") ~= nil
+	-- и ждёт, пока покажут новый уровень: иначе окно закрывало бы весь праздник
+	pickFrame.Visible = next(pickIds) ~= nil and player:GetAttribute("MatchSide") ~= nil and (pickSlot == "class" or not XpShow.busy())
 end
 
 for i, ui in ipairs(pickButtons) do
@@ -997,7 +1024,10 @@ UiFit.onResize(gui, function()
 	if not touch then
 		bar.AnchorPoint, levelFrame.AnchorPoint = Vector2.zero, Vector2.zero
 		levelFrame.Position, bar.Position = at(-128), at(-102)
+		levelFrame.Size, levelText.TextSize = UDim2.fromOffset(BAR_W, 22), 13
+		levelIcon.Size = UDim2.fromOffset(26, 26)
 		levelFrame.Visible = true
+		refreshLevel()
 		manaFrame.AnchorPoint, manaFrame.Position = Vector2.zero, at(-146)
 		manaFrame.Size = UDim2.fromOffset(BAR_W, 14)
 		healthFrame.AnchorPoint, healthFrame.Position = Vector2.zero, at(-170)
@@ -1022,10 +1052,6 @@ UiFit.onResize(gui, function()
 		buff.Position = UDim2.fromOffset(252, 120 + 126 - BUFF)
 		buff.Size = UDim2.fromOffset(BUFF, BUFF)
 	end
-	-- полоска опыта: на телефоне места нет (уровень героя виден на панели армии), на планшете — над «Зельем»
-	levelFrame.Visible = not compact
-	levelFrame.AnchorPoint = Vector2.new(1, 1)
-	levelFrame.Position = UDim2.new(1, -12, 1, UiFit.touchLayout(gui).HeroPotion.y - 10)
 	-- мана на сенсорном экране: тонкая полоса прямо под столбиком умений
 	manaFrame.AnchorPoint = Vector2.new(1, 0)
 	manaFrame.Size = UDim2.fromOffset(col.side, 10)
@@ -1037,6 +1063,23 @@ UiFit.onResize(gui, function()
 	healthFrame.AnchorPoint = Vector2.new(0, 1)
 	healthFrame.Size = UDim2.fromOffset(attack.x + attack.size - left, 22)
 	healthFrame.Position = UDim2.new(1, left, 1, -10)
+	-- полоска опыта: на телефоне тонкая, сразу над здоровьем и той же ширины (только в матче);
+	-- на планшете — над «Зельем»
+	local thin = thinLevel()
+	levelIcon.Size = thin and UDim2.fromOffset(20, 20) or UDim2.fromOffset(26, 26)
+	levelText.TextSize = thin and 11 or 13
+	if thin then
+		levelFrame.AnchorPoint = Vector2.new(0, 1)
+		levelFrame.Size = UDim2.fromOffset(healthFrame.Size.X.Offset, 14)
+		levelFrame.Position = UDim2.new(1, left, 1, -36)
+		levelFrame.Visible = not lobbyHides and player:GetAttribute("MatchSide") ~= nil
+	else
+		levelFrame.AnchorPoint = Vector2.new(1, 1)
+		levelFrame.Size = UDim2.fromOffset(BAR_W, 22)
+		levelFrame.Position = UDim2.new(1, -12, 1, UiFit.touchLayout(gui).HeroPotion.y - 10)
+		levelFrame.Visible = true
+	end
+	refreshLevel()
 	refreshSlots()
 	refreshHealth()
 end)
@@ -1054,6 +1097,9 @@ do
 			lobbyHides = hide
 			bar.Visible = not hide
 			manaFrame.Visible = not hide
+			if thinLevel() then
+				levelFrame.Visible = not hide and player:GetAttribute("MatchSide") ~= nil
+			end
 			refreshHealth()
 		end
 		lobbyBox:GetPropertyChangedSignal("Visible"):Connect(apply)
@@ -1119,6 +1165,9 @@ for _, attr in ipairs({ "LobbyPanel", "XP", "HeroLevel", "HeroClass", "MatchSide
 	player:GetAttributeChangedSignal(attr):Connect(refreshAll)
 end
 refreshAll()
+XpShow.on("bar", refreshLevel)
+XpShow.on("free", refreshPick)
+XpShow.on("reset", refreshPick)
 -- таймер фазы выбора: заголовок окна обновляется раз в полсекунды, пока фаза идёт
 workspace:GetAttributeChangedSignal("ClassPickUntil"):Connect(refreshPick)
 task.spawn(function()
