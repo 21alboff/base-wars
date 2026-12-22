@@ -7,7 +7,7 @@ local Config = require("../../src/shared/Config")
 local ArmyPowerReal = require("../../src/shared/ArmyPower")
 local BattleSimReal = require("../../src/shared/BattleSim")
 local ArmyReal = require("../../src/shared/Army")
-local UiFitReal = nil -- грузится после того, как готов Instance
+local UiFitReal, ThemeReal = nil, nil -- грузятся после того, как готов Instance
 
 ------------------------------------------------------------------
 -- Типы данных
@@ -63,6 +63,20 @@ end
 function Color3.fromRGB(r, g, b)
 	return Color3.new(r / 255, g / 255, b / 255)
 end
+function Color3.fromHSV(h, s, v)
+	local function ch(n)
+		local k = (n + h * 6) % 6
+		return v - v * s * math.max(0, math.min(k, 4 - k, 1))
+	end
+	return Color3.new(ch(5), ch(3), ch(1))
+end
+local function fontOf(family, weight)
+	return { Family = family, Weight = weight }
+end
+local Font = { new = fontOf, from = fontOf, fromEnum = fontOf }
+local TweenInfo = { new = function(...)
+	return { ... }
+end }
 
 local Enum = setmetatable({}, {
 	__index = function(_, cat)
@@ -309,6 +323,9 @@ local clientFolder = new("Folder", "Client")
 local uiFitModule = new("ModuleScript", "UiFit")
 uiFitModule.Parent = clientFolder
 MODULES[uiFitModule] = "UiFit"
+local themeModule = new("ModuleScript", "Theme")
+themeModule.Parent = clientFolder
+MODULES[themeModule] = "Theme"
 local script = new("LocalScript", "BattleMap")
 script.Parent = clientFolder
 
@@ -354,6 +371,8 @@ local function require(x)
 		return BattleSimReal
 	elseif name == "UiFit" then
 		return UiFitReal
+	elseif name == "Theme" then
+		return ThemeReal
 	end
 	error("неизвестный модуль")
 end

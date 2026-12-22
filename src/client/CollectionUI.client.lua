@@ -118,9 +118,9 @@ for i, c in ipairs(MatchRewards.Collection) do
 	}, window)
 	make("UICorner", { CornerRadius = UDim.new(0, 8) }, tile)
 	local stroke = make("UIStroke", { Color = GOLD, Thickness = 2, Transparency = 1 }, tile)
-	local name = text(tile, { Text = c.name, Size = UDim2.fromOffset(TILE_W - 40, 32), Position = UDim2.fromOffset(34, 3), TextSize = 12,
+	local name = text(tile, { Text = c.name, Size = UDim2.fromOffset(TILE_W - 30, 32), Position = UDim2.fromOffset(28, 3), TextSize = 11,
 		TextYAlignment = Enum.TextYAlignment.Center })
-	Theme.picture(tile, "TileIcon", c.slot == "banner" and RACE_ICON[c.id] or SLOT_ICON[c.slot], 28, UDim2.fromOffset(4, 5))
+	Theme.picture(tile, "TileIcon", c.slot == "banner" and RACE_ICON[c.id] or SLOT_ICON[c.slot], 24, UDim2.fromOffset(2, 7))
 	local hint = text(tile, { Size = UDim2.fromOffset(TILE_W - 12, 26), Position = UDim2.fromOffset(6, 36), Font = Enum.Font.GothamMedium,
 		TextSize = 13, TextColor3 = MUTED })
 	local action = make("TextLabel", {

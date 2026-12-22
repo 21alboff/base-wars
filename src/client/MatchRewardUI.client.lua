@@ -63,7 +63,7 @@ local function text(props)
 	return t
 end
 
-local title = text({ Size = UDim2.fromOffset(W - 2 * PAD - 36, 28), Position = UDim2.fromOffset(PAD + 36, 10), TextSize = 20, TextColor3 = GOLD })
+local title = text({ Size = UDim2.fromOffset(W - 2 * PAD - 36, 28), Position = UDim2.fromOffset(PAD + 32, 10), TextSize = 17, TextColor3 = GOLD })
 Theme.picture(card, "TitleIcon", "seal", 34, UDim2.fromOffset(PAD - 4, 7))
 
 -- Цифры матча: пять плиток и кнопка «Статистика» в один ряд
