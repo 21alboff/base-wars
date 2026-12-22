@@ -108,6 +108,56 @@ do
 	check(stored(5).currencies.seals == 500 + WIN, "и записан")
 end
 
+-- Выбранный замок (раса): сохранённый ставится при входе, выбор игрока важнее, занятый профиль не путает
+do
+	local other = Races.Order[2] == Races.Default and Races.Order[1] or Races.Order[2]
+	local third
+	for _, id in ipairs(Races.Order) do
+		if id ~= Races.Default and id ~= other then
+			third = id
+		end
+	end
+	local new = join(21)
+	advance(1)
+	check(new:GetAttribute("Race") == Races.Default, "новичок получает расу по умолчанию")
+
+	local saved = Schema.migrate(nil)
+	saved.lastRace = other
+	memory.data["p_22"] = { data = saved }
+	local p = join(22)
+	advance(1)
+	check(p:GetAttribute("Race") == other, "сохранённая раса при входе: " .. tostring(p:GetAttribute("Race")))
+
+	-- занят другим сервером: временно расы нет, после догрузки — сохранённая или выбранная за это время
+	for id, chosen in pairs({ [23] = false, [24] = third }) do
+		local old = Schema.migrate(nil)
+		old.lastRace = other
+		lockBy(id, old)
+		local b = join(id)
+		local stop = false
+		task.spawn(function()
+			while not stop do
+				task.wait(30)
+				if not stop then
+					memory.data["p_" .. id].lock.t = os.time()
+				end
+			end
+		end)
+		advance(70)
+		check(Profiles.isBusy(b) and b:GetAttribute("Race") == nil, "профиль занят: раса не подменяется")
+		if chosen then
+			b:SetAttribute("Race", chosen)
+		end
+		stop = true
+		memory.data["p_" .. id].lock = nil
+		advance(90)
+		local want = chosen or other
+		check(b:GetAttribute("Race") == want and Profiles.get(b).lastRace == want, "после догрузки раса " .. want .. ": " .. tostring(b:GetAttribute("Race")))
+		leave(b)
+		advance(1)
+	end
+end
+
 if failed > 0 then
 	error("профили на сервере: ошибок " .. failed)
 end

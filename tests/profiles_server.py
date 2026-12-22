@@ -27,6 +27,13 @@ def main():
         "local function require(m) return modules[m.__module] end",
         read("src/server/Profiles/init.lua"),
         "end)()",
+        'local Races = require("../src/shared/Races")',
+        "do",
+        "local modules = { Races = Races, Profiles = Profiles }",
+        "local function require(m) return modules[m.__module] end",
+        'local script = { Parent = named("Server") }',
+        read("src/server/ProfileServer.server.lua"),
+        "end",
         read("tests/lib/profiles_server_checks.luau"),
     ])
     path = os.path.join(ROOT, "tests", "_profiles_server_bundle.luau")

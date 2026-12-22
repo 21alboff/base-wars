@@ -1469,7 +1469,9 @@ local function onCharacter(player, character)
 		if root then
 			task.defer(function()
 				if character.Parent then
-					Heroes.teleport(player, altarSpawn(side, player:GetAttribute("MatchSlot")))
+					Heroes.teleport(player, altarSpawn(side, player:GetAttribute("MatchSlot")), function()
+						return player:GetAttribute("MatchSide") == side -- матч мог кончиться, пока грузился мир
+					end)
 				end
 			end)
 		end
