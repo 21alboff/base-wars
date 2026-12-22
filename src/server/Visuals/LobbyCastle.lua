@@ -161,7 +161,7 @@ local function wall(model)
 		k.tube(21.5, 3, 0, 38, 0, SAND_DARK, M.Limestone)
 		LobbyCity.cone(k, 21, 18, 0, 46, 0, rgb(176, 92, 58), 5)
 		Kit.noShadow(k.tube(0.6, 9, 0, 67, 0, WOOD, M.Wood))
-		Kit.noShadow(k.box(6, 3.6, 0.3, 3, 69, 0, RED, M.Fabric))
+		Kit.noShadow(k.box(6, 3.6, 0.3, 3, 69, 0, RED, M.Fabric)).Name = "SwayFlag"
 		Kit.noShadow(k.box(2.2, 7, 1, 0, 28, -9.2, rgb(255, 190, 104), M.Neon))
 	end
 	-- между порталами: кипарис в кадке и знамя на стене
@@ -344,6 +344,33 @@ local function monument(model, c)
 	local k = Kit.new(model, CFrame.new(c))
 	-- чаша с водой вокруг постамента
 	Kit.noShadow(k.tube(38, 0.6, 0, 0.6, 0, rgb(70, 150, 178), M.Smooth)).Name = "FountainWater"
+	-- струи по кругу чаши и плеск (струи в лёгкой графике гаснут сами)
+	for i = 0, 5 do
+		local a = math.rad(i * 60 + 30)
+		local nozzle = Kit.noShadow(k.tube(0.8, 1.2, math.cos(a) * 16.2, 1.1, math.sin(a) * 16.2, GOLD, M.Metal))
+		local jet = Instance.new("ParticleEmitter")
+		jet.Rate = 16
+		jet.Lifetime = NumberRange.new(1, 1.15)
+		jet.Speed = NumberRange.new(13, 14)
+		jet.Acceleration = Vector3.new(-math.cos(a) * 3, -26, -math.sin(a) * 3)
+		jet.SpreadAngle = Vector2.new(3, 3)
+		jet.Size = NumberSequence.new(0.35, 0.7)
+		jet.Transparency = NumberSequence.new(0.25, 0.75)
+		jet.Color = ColorSequence.new(rgb(214, 238, 248))
+		jet.Parent = nozzle
+		if i == 0 then
+			local splash = Instance.new("Sound")
+			splash.Name = "FountainSplash"
+			splash.SoundId = "rbxassetid://9120557693"
+			splash.Looped = true
+			splash.Volume = 0.12
+			splash.RollOffMode = Enum.RollOffMode.InverseTapered
+			splash.RollOffMinDistance = 14
+			splash.RollOffMaxDistance = 60
+			splash.Playing = true
+			splash.Parent = nozzle
+		end
+	end
 	for i = 0, 11 do
 		local s = k.sub(0, 0, 0, 0, i * 30, 0)
 		Kit.solid(s.box(11, 2, 1.8, 0, 1, 19.6, SAND, M.Limestone))

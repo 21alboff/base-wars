@@ -2320,6 +2320,100 @@ if SCENARIO == "lobbycastle" then
 	print(string.format("-- деталей в лобби: %d", #model:GetDescendants()))
 end
 
+if SCENARIO == "lobbylife" then
+	-- живность площади: настоящий клиентский скрипт LobbyLife на настоящей площади, часы идут вручную
+	local clock = 1000
+	os = setmetatable({ clock = function()
+		return clock
+	end }, { __index = os })
+	local LobbyCastle = require("LobbyCastle")
+	local castle = LobbyCastle.build(workspace)
+	local C = LobbyCastle.CENTER
+	local Life = require("LobbyLifeRules")
+	local gate = castle:FindFirstChild("FarCastle"):GetAttribute("GateFrame")
+	local holder = Instance.new("Model")
+	holder.Name = "GateGuards"
+	for slot = 1, 4 do
+		local x, z = Life.guard(slot, Life.CYCLE - 1)
+		local _, model = require("Visuals").buildResident("Kingdom", "Spear", 1, gate * CFrame.new(x, 0, z), holder)
+		model:ScaleTo(Life.SCALE)
+		model:SetAttribute("Slot", slot)
+	end
+	holder.Parent = castle
+	local cam = Instance.new("Camera")
+	cam.CFrame = CFrame.new(C + Vector3.new(-42, 8, 26))
+	workspace.CurrentCamera = cam
+	task.spawn = function(f, ...)
+		coroutine.resume(coroutine.create(f), ...)
+	end
+	task.defer = function(f, ...)
+		f(...)
+	end
+	local character = Instance.new("Model")
+	local root = Instance.new("Part")
+	root.Name = "HumanoidRootPart"
+	root.CFrame = CFrame.new(C + Vector3.new(60, 3, 60))
+	root.Parent = character
+	local hero = Instance.new("Player")
+	hero.Character = character
+	rawset(game:GetService("Players"), "__players", { hero })
+	require("LobbyLife")
+	local beat = game:GetService("RunService").Heartbeat
+	local folder = workspace:FindFirstChild("LobbyLife")
+	local function step(seconds)
+		for _ = 1, math.floor(seconds * 30 + 0.5) do
+			clock += 1 / 30
+			beat:__fire(1 / 30)
+		end
+	end
+	local function pigeons(minY, maxY) -- тела голубей по высоте от пола
+		local list = {}
+		for _, p in ipairs(folder:GetChildren()) do
+			local at = p.CFrame.Position - C
+			if p.Size.Z > 1.4 and p.Size.Z < 1.9 and p.Size.X < 1 and at.Y >= minY and at.Y <= maxY then
+				table.insert(list, at)
+			end
+		end
+		return list
+	end
+	local flying = RACE == "fly"
+	step(3)
+	assert(#pigeons(0, 3) == 12, "голуби не на площади: " .. #pigeons(0, 3))
+	step(20) -- никого рядом: клюют и ходят, но никуда не улетают
+	local calm = pigeons(0, 3)
+	assert(#calm == 12, "голуби улетели без причины")
+	for _, at in ipairs(calm) do
+		assert(math.sqrt(at.X ^ 2 + at.Z ^ 2) < 68, "голубь ушёл с площади")
+	end
+	root.CFrame = CFrame.new(C + Vector3.new(calm[1].X, 3, calm[1].Z))
+	step(flying and 0.75 or 2)
+	assert(#pigeons(0, 3) < 12, "стая не испугалась игрока")
+	if not flying then
+		step(4)
+		assert(#pigeons(20, 45) >= 5, "стая не села на стену")
+		root.CFrame = CFrame.new(C + Vector3.new(60, 3, 60))
+		step(26)
+		assert(#pigeons(0, 3) == 12, "стая не вернулась: " .. #pigeons(0, 3))
+		-- караул: в разгар смены створки открыты, приветствие на террасе
+		step((Life.CYCLE - clock % Life.CYCLE) + 9.8)
+		local opened = 0
+		for _, d in ipairs(castle:FindFirstChild("FarCastle"):GetDescendants()) do
+			if d:IsA("BasePart") and d:GetAttribute("Leaf") and gate:PointToObjectSpace(d.CFrame.Position).Z > 1.5 then
+				opened += 1
+			end
+		end
+		assert(opened >= 10, "ворота не открылись внутрь: " .. opened)
+		for _, m in ipairs(holder:GetChildren()) do
+			local at = gate:PointToObjectSpace(m.PrimaryPart.CFrame.Position)
+			assert(at.Z < 0 and at.Z > -24 and math.abs(at.X) < 31, "страж не на террасе")
+		end
+		-- камера покажет ближайшую стаю
+		local near = pigeons(0, 3)[1]
+		print(string.format("-- стая у %.0f, %.0f", near.X, near.Z))
+	end
+	print("-- живность: голуби, караул и ворота в порядке")
+end
+
 __DUMP()
 if SCENARIO == "ui" then
 	-- Окна интерфейса на маленьком экране телефона и на компьютере: всё ли помещается на экран,

@@ -121,4 +121,10 @@ return {
 	["Necro_Skull"] = { id = 102562804974368 },
 	["Necro_Torso"] = { id = 140109036908437 },
 	["Necro_Wall"] = { id = 93932809339304 },
+	["Bird_Gull_Body"] = { id = 106713763184380 },
+	["Bird_Gull_WingL"] = { id = 131172997065612 },
+	["Bird_Gull_WingR"] = { id = 76912877481370 },
+	["Bird_Pigeon_Body"] = { id = 99069861903442 },
+	["Bird_Pigeon_WingL"] = { id = 90687163622179 },
+	["Bird_Pigeon_WingR"] = { id = 117727358259091 },
 }

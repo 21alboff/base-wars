@@ -43,6 +43,10 @@ MODULES = {
     "SoundBank": "src/shared/SoundBank.lua",
     "BattleFX": "src/client/BattleFX.client.lua",
     "Ambience": "src/client/Ambience.client.lua",
+    "Puppet": "src/client/Puppet.lua",
+    "LobbyLife": "src/client/LobbyLife.client.lua",
+    "LobbyLifeRules": "src/shared/LobbyLifeRules.lua",
+    "BirdShapes": "src/shared/BirdShapes.lua",
     "BattleServer": "src/server/BattleServer.server.lua",
     "TableFigures": "src/client/TableFigures.lua",
     "Visuals": "src/server/Visuals/init.lua",
@@ -385,6 +389,8 @@ VIEWS = {
     "lobbycastle": [("spawn", (1446, 68, 30), (1560, 68, 0)), ("cliff", (1530, 72, 24), (1400, 72, -4)), ("shop", (1524, 68, 9), (1564, 66, 0)),
                     ("portals", (1512, 70, 22), (1545, 68, -50)), ("edge", (1440, 66, 14), (1330, 74, -10)),
                     ("over", (1330, 230, 190), (1520, 62, 0)), ("top", (1500, 330, 1), (1500, 50, 0))],
+    # голуби клюют, смена караула; lobbylife@fly — стая вспорхнула от игрока
+    "lobbylife": [("pigeons", (1452, 65, -12), (1462, 60, -26)), ("guard", (1390, 88, 26), (1320, 86, 0)), ("sky", (1446, 68, 30), (1420, 92, -30))],
     "nature": [("forest", (0, 14, 40), (0, 6, 0)), ("props", (0, 10, 24), (0, 2, 0))],
 }
 
@@ -403,7 +409,7 @@ if __name__ == "__main__":
         if only and name != only:
             continue
         p = os.path.join(outdir, "%s_%s%s.png" % (base, name, ("_" + race) if race else ""))
-        if base == "lobbycastle":  # солнце игры (15:18) светит с запада; угол обзора камеры Roblox 70
+        if base in ("lobbycastle", "lobbylife"):  # солнце игры (15:18) светит с запада; угол обзора камеры Roblox 70
             render(mesh, eye, target, p, fov=70, W=1400, H=788, sun=(-0.65, 0.65, 0.3))
         else:
             render(mesh, eye, target, p)

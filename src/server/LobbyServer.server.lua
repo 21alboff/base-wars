@@ -3,7 +3,8 @@
 --   1) победы над игроками уходят в общую таблицу (Shared.TopRules), и с сервера лобби, и из комнаты матча;
 --   2) статуя в центре: лучший игрок по этой таблице, его облик в золоте, имя и счёт на табличках;
 --   3) HD-гоблин вместо гоблина из деталей в палатке, когда модели загрузились;
---   4) кто как-то выпал с площади в ущелье или за стену, возвращается на точку появления.
+--   4) караул у ворот замка за рекой: модели ставит сервер, сменяет клиент (LobbyLife);
+--   5) кто как-то выпал с площади в ущелье или за стену, возвращается на точку появления.
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -182,6 +183,43 @@ task.spawn(function()
 			end
 		end
 	end
+end)
+
+------------------------------------------------------------------
+-- Караул у ворот замка: две пары копейщиков Королевства. Ставим их по местам, а сменяет клиент (LobbyLife)
+------------------------------------------------------------------
+task.spawn(function()
+	while not Visuals.worldBuilt do
+		task.wait(0.5)
+	end
+	local far = castle:FindFirstChild("FarCastle")
+	local frame = far and far:GetAttribute("GateFrame")
+	if not frame then
+		return
+	end
+	local Life = require(Shared:WaitForChild("LobbyLifeRules"))
+	local holder = Instance.new("Model")
+	holder.Name = "GateGuards"
+	for slot = 1, 4 do
+		local x, z = Life.guard(slot, Life.CYCLE - 1)
+		local ok, root, model = pcall(Visuals.buildResident, "Kingdom", "Spear", 1, frame * CFrame.new(x, 0, z), holder)
+		if ok and model then
+			model:ScaleTo(model:GetScale() * Life.SCALE)
+			model.Name = "Guard" .. slot
+			model:SetAttribute("Slot", slot)
+			for _, p in ipairs(model:GetDescendants()) do
+				if p:IsA("BasePart") then
+					p.CanCollide, p.CanTouch, p.CanQuery, p.CastShadow = false, false, false, false
+				end
+			end
+			if root then
+				root.Anchored = true
+			end
+		elseif not ok then
+			warn("Караул лобби: " .. tostring(root))
+		end
+	end
+	holder.Parent = castle
 end)
 
 ------------------------------------------------------------------

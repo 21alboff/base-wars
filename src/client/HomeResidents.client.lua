@@ -2,7 +2,7 @@
 -- Жители своей базы (этап В2): тренируются у чучел и мишеней, гуляют по двору и уходят отдыхать в дома.
 -- Модели ставит сервер (Server.HomeBase) на их места тренировки, а ходят и машут оружием они только здесь,
 -- на экране игрока: сервер и сеть не нагружаются. Позы считают те же модули, что и в бою
--- (UnitAnimator для суставов, UnitSkeleton для костей HD-бойцов), поэтому движения такие же, как в матче.
+-- (Puppet: UnitAnimator для суставов, UnitSkeleton для костей HD-бойцов), поэтому движения такие же, как в матче.
 -- Дальше FAR от базы ничего не считается.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -10,7 +10,7 @@ local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Animator = require(Shared:WaitForChild("UnitAnimator"))
-local Skeleton = require(Shared:WaitForChild("UnitSkeleton"))
+local Puppet = require(script.Parent:WaitForChild("Puppet"))
 local Rules = require(Shared:WaitForChild("HomeBaseRules"))
 
 local FAR = 320 -- камера дальше этого от центра базы: жители этой базы не двигаются
@@ -20,61 +20,6 @@ local HIT_EVERY = { Spear = 1.4, Cavalry = 1.8, Archer = 2.4, Siege = 4.0 }
 
 local rng = Random.new()
 local bases = {} -- модель базы -> { origin, residents = { st } }
-local baseC0 = setmetatable({}, { __mode = "k" })
-local boneRest = setmetatable({}, { __mode = "k" })
-
-------------------------------------------------------------------
--- Суставы и кости модели (как в BattleFX)
-------------------------------------------------------------------
-local function collect(st)
-	st.joints, st.bones, st.parts = {}, nil, {}
-	local root = st.root
-	for _, d in ipairs(st.model:GetDescendants()) do
-		if d:IsA("Weld") and string.sub(d.Name, 1, 2) == "J_" then
-			if not baseC0[d] then
-				baseC0[d] = d.C0
-			end
-			local name = string.sub(d.Name, 3)
-			st.joints[name] = st.joints[name] or {}
-			table.insert(st.joints[name], d)
-		elseif d:IsA("Bone") then
-			if not boneRest[d] then
-				d.Transform = CFrame.identity
-				local r = root.CFrame:ToObjectSpace(d.WorldCFrame).Rotation
-				boneRest[d] = { r, r:Inverse() }
-			end
-			st.bones = st.bones or {}
-			st.bones[d.Name] = d
-		elseif d:IsA("BasePart") and d ~= root then
-			table.insert(st.parts, d)
-		end
-	end
-	st.dirty = false
-end
-
-local function applyPose(st, pose)
-	for name, list in pairs(st.joints) do
-		local offset = pose[name]
-		for _, weld in ipairs(list) do
-			local base = baseC0[weld]
-			if base then
-				weld.C0 = offset and (base * offset) or base
-			end
-		end
-	end
-end
-
-local function applyBones(st, pose)
-	for name, bone in pairs(st.bones) do
-		local r = pose[name]
-		local rest = boneRest[bone]
-		if r and rest then
-			bone.Transform = rest[2] * CFrame.Angles(r[1], r[2], r[3]) * rest[1]
-		elseif bone.Transform ~= CFrame.identity then
-			bone.Transform = CFrame.identity
-		end
-	end
-end
 
 local function setHidden(st, hidden)
 	if st.hidden == hidden then
@@ -220,8 +165,6 @@ local function trackResident(b, model)
 		seed = rng:NextNumber(0, 100),
 		speed = 0,
 		atkN = 0,
-		pose = {},
-		skel = {},
 		args = {},
 		dirty = true,
 	}
@@ -289,7 +232,7 @@ end)
 ------------------------------------------------------------------
 local function step(b, st, dt, now)
 	if st.dirty then
-		collect(st)
+		Puppet.collect(st)
 	end
 	-- распорядок
 	if st.mode == "train" then
@@ -368,13 +311,8 @@ local function step(b, st, dt, now)
 	a.atk = st.atkT and (now - st.atkT) or nil
 	a.combat = st.mode == "train" and 0.5 or 0
 	a.draw = 0
-	applyPose(st, Animator.pose(a, st.pose))
-	if st.bones then
-		a.atkN = st.atkN
-		a.atkTime = Animator.AttackTime[cls]
-		a.wounded = 0
-		applyBones(st, Skeleton.pose(a, st.skel))
-	end
+	a.atkN = st.atkN
+	Puppet.pose(st, a)
 end
 
 RunService.Heartbeat:Connect(function(dt)
