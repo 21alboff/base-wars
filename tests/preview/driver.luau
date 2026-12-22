@@ -1260,7 +1260,7 @@ if SCENARIO == "light" then
 
 	Director.use("Temple")
 	assert(air.Haze == Profiles.get("Temple").AtmosphereHaze, "свет базы не включился")
-	assert(Profiles.object("BaseWarsSky").SkyboxUp == "rbxassetid://" .. Profiles.SKIES.Storm.up, "небо базы не включилось")
+	assert(Profiles.object("BaseWarsSky").SkyboxUp == "rbxassetid://" .. Profiles.SKIES[Profiles.get("Temple").Sky].up, "небо базы не включилось")
 	local clouds, bloom = Profiles.object("BaseWarsClouds"), Profiles.object("BaseWarsBloom")
 	clouds.Enabled, bloom.Enabled = true, true
 	Lite.set(true)
