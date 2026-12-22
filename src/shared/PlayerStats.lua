@@ -392,6 +392,18 @@ local function moveInto(data, work)
 	end
 end
 
+-- Положить готовый итог { key, result, mode, now, race, tutorial, info } в очередь: посчитает flushPending.
+-- Тот же ключ второй раз не кладём.
+function PlayerStats.queueResult(data, item)
+	local queue = deferQueue(data)
+	for _, q in ipairs(queue) do
+		if type(q) == "table" and q.key == item.key then
+			return
+		end
+	end
+	table.insert(queue, Schema.deepCopy(item))
+end
+
 -- Досчитать всё отложенное без нового матча: зовётся при загрузке профиля, чтобы игрок увидел печати,
 -- даже если больше не сыграет (отчёт dot 112). Возвращает, сколько целых итогов досчитано.
 function PlayerStats.flushPending(data, MatchRewards, warnFn)

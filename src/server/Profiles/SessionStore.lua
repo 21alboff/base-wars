@@ -8,6 +8,11 @@
 -- забирает профиль себе. Свежую метку не забирает никогда: если она так и не освободилась за время ожидания,
 -- load отвечает "busy", и профиль открывается только для чтения (отчёт dot 60: так терялись награды).
 --
+-- Почтовый ящик (record.inbox): итоги матчей, законченных на сервере, который так и не получил этот профиль.
+-- Их дописывает кто угодно, не трогая ни данные, ни метку (post). Хозяин метки видит ящик при загрузке и при каждой
+-- записи, вносит итоги в данные и называет их ключи в следующей записи (taken): данные и ящик меняются разом,
+-- поэтому итог не теряется и не начисляется дважды (отчёт dot 131).
+--
 -- Модуль не знает о Roblox: хранилище передаётся снаружи (DataStore или память), поэтому
 -- его же гоняет tests/profile.luau.
 
@@ -20,6 +25,7 @@ local DEFAULTS = {
 	lockWait = 5, -- сколько секунд ждать между попытками, если профиль занят другой сессией
 	errorAttempts = 4, -- сколько раз повторять запрос, если DataStore ответил ошибкой
 	errorWait = 2, -- первая пауза после ошибки, дальше удваивается
+	inboxMax = 20, -- сколько итогов держать в почтовом ящике
 }
 
 -- opts: store (объект с UpdateAsync), jobId, now() -> секунды, wait(сек), warn(текст), остальное из DEFAULTS
@@ -64,14 +70,14 @@ function SessionStore:call(key, transform)
 end
 
 -- Загружает профиль и ставит метку сессии.
--- Возвращает: status, data, session
+-- Возвращает: status, data, session, inbox (список итогов из ящика, может быть пустым)
 --   status "ok"     — data содержит сохранённые данные (nil у нового игрока), session — метка этой сессии;
 --   status "busy"   — профиль держит другой живой сервер (свежая метка), трогать нельзя;
 --   status "error"  — хранилище не ответило, профиль трогать нельзя (иначе затрём настоящие данные).
 function SessionStore:load(key)
 	local session = self:newSession()
 	for attempt = 1, self.loadAttempts do
-		local result, loaded
+		local result, loaded, inbox
 		local ok, err = self:call(key, function(record)
 			record = type(record) == "table" and record or {}
 			local lock = record.lock
@@ -83,13 +89,14 @@ function SessionStore:load(key)
 			record.lock = { session = session, job = self.jobId, t = self.now() }
 			result = "ok"
 			loaded = record.data
+			inbox = type(record.inbox) == "table" and record.inbox or {}
 			return record
 		end)
 		if not ok then
 			return "error", err
 		end
 		if result == "ok" then
-			return "ok", loaded, session
+			return "ok", loaded, session, inbox
 		end
 		if attempt < self.loadAttempts then
 			self.wait(self.lockWait)
@@ -100,9 +107,11 @@ function SessionStore:load(key)
 end
 
 -- Записывает данные, если профиль всё ещё за этой сессией. release = true снимает метку (игрок вышел).
--- Возвращает status: "ok" | "lost" (профиль забрала другая сессия, писать больше нельзя) | "error"
-function SessionStore:save(key, session, data, release)
-	local result
+-- taken — ключи итогов из ящика, уже внесённых в data: они убираются из ящика этой же записью.
+-- Возвращает status: "ok" | "lost" (профиль забрала другая сессия, писать больше нельзя) | "error";
+-- при "ok" вторым — итоги, которые ещё лежат в ящике.
+function SessionStore:save(key, session, data, release, taken)
+	local result, inbox
 	local ok, err = self:call(key, function(record)
 		record = type(record) == "table" and record or {}
 		local lock = record.lock
@@ -111,6 +120,13 @@ function SessionStore:save(key, session, data, release)
 			return nil
 		end
 		record.data = data
+		inbox = {}
+		for _, item in ipairs(type(record.inbox) == "table" and record.inbox or {}) do
+			if type(item) == "table" and not (taken and taken[item.key]) then
+				table.insert(inbox, item)
+			end
+		end
+		record.inbox = #inbox > 0 and inbox or nil
 		record.savedAt = self.now()
 		if release then
 			record.lock = nil
@@ -123,7 +139,32 @@ function SessionStore:save(key, session, data, release)
 	if not ok then
 		return "error", err
 	end
-	return result
+	return result, inbox
+end
+
+-- Кладёт итоги матчей ({ key = ключ матча, ... }) в почтовый ящик профиля, метка для этого не нужна.
+-- Повтор того же ключа ничего не добавляет. Возвращает true, если записано.
+function SessionStore:post(key, items)
+	return (self:call(key, function(record)
+		record = type(record) == "table" and record or {}
+		local inbox = type(record.inbox) == "table" and record.inbox or {}
+		local known = {}
+		for _, item in ipairs(inbox) do
+			known[item.key] = true
+		end
+		for _, item in ipairs(items) do
+			if not known[item.key] then
+				if #inbox >= self.inboxMax then
+					self.warn(("Профиль %s: ящик итогов полон, матч %s не сохранён"):format(key, tostring(item.key)))
+				else
+					known[item.key] = true
+					table.insert(inbox, item)
+				end
+			end
+		end
+		record.inbox = inbox
+		return record
+	end))
 end
 
 -- Хранилище в памяти: для Studio без публикации и для тестов. Ведёт себя как DataStore:
