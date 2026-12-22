@@ -291,14 +291,13 @@ local function yard(ctx, parent)
 	end
 	-- подпорные стенки: край двора, террас и верхней террасы. yaw — куда смотрит кладка
 	local walls = {}
-	for _, x in ipairs({ -64, -48, -32, -20, 20, 32, 48, 64 }) do
-		table.insert(walls, { x, 67.6, 0, 0, 24 })
+	-- кладка стоит на полпути между площадками: ближе к верхней её закрыл бы склон
+	for _, x in ipairs({ -68, -52, -36, -20, 20, 36, 52, 68 }) do
+		table.insert(walls, { x, 63.2, 0, 0, 24 })
 	end
 	for _, s in ipairs({ -1, 1 }) do
-		for _, z in ipairs({ -40, -24, -20, 20, 24, 40 }) do
-			if math.abs(z) ~= 24 then
-				table.insert(walls, { s * 79.4, z, s * 90, 0, 6 })
-			end
+		for _, z in ipairs({ -36, -20, 20, 36 }) do
+			table.insert(walls, { s * 74.4, z, s * 90, 0, 6 })
 		end
 		for x = 16, 64, 16 do
 			table.insert(walls, { s * x, -62.4, 0, -6, 6 })
@@ -308,7 +307,7 @@ local function yard(ctx, parent)
 		local frame = ctx.at(w[1], w[2], w[3], w[4])
 		for i = 0, w[5] / 6 - 1 do
 			local f = frame * CFrame.new(0, i * 6, 0)
-			kit(put(ctx, parent, "Wall", f), f).box(16, 6, 1.6, 0, 3, 0.8, STONE, Mat.Slate)
+			Kit.solid(kit(put(ctx, parent, "Wall", f), f).box(16, 6, 1.6, 0, 3, 0.8, STONE, Mat.Slate))
 		end
 	end
 	-- перила над обрывом: по краю двора и верхней террасы у лестницы
