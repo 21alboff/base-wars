@@ -2761,6 +2761,10 @@ if SCENARIO == "home" then
 	for _, p in ipairs(land.plots) do
 		built[p.id] = empty == ""
 	end
+	for _, p in ipairs(land.plots) do
+		local m = land.material and land.material(p.x, p.z, land.height(p.x, p.z))
+		assert(m ~= "Grass" and m ~= "LeafyGrass", "трава под зданием " .. p.id)
+	end
 	local home = Homes.build(race, origin, model, built)
 	assert((model:GetAttribute("Houses") or 0) == (empty == "" and land.village or 0), "домов на острове не столько, сколько положено")
 	assert(HomeWorlds.houses(land, 1) <= math.max(1, land.village or 0) and (not land.village or HomeWorlds.houses(land, 1) >= 1), "первое здание приводит первый дом")
@@ -3898,6 +3902,20 @@ if SCENARIO == "ui" then
 				game:GetService("ProximityPromptService").PromptTriggered:__fire({ Name = "QuestTalk" }, localPlayer)
 				page("разговор с управляющим, шаг «" .. c[1] .. "»")
 			end
+			-- окно гоблина и «Мой замок» не лежат друг на друге, лавка тоже закрывается
+			do
+				local castle = find("HomeBaseUI", "CastlePicker")
+				castle.Visible, pg.LobbyShop.Enabled = true, true
+				game:GetService("ProximityPromptService").PromptTriggered:__fire({ Name = "QuestTalk" }, localPlayer)
+				if castle.Visible or pg.LobbyShop.Enabled or not shown(find("HomeQuest", "Window")) then
+					bad("окно гоблина открылось поверх другого окна")
+				end
+				castle.Visible = true
+				if find("HomeQuest", "Window").Visible then
+					bad("«Мой замок» открылся под окном гоблина")
+				end
+				castle.Visible = false
+			end
 			-- купили в лавке новую базу: у гоблина её квест
 			quest("done", 2)
 			for _, race in ipairs({ "Midnight", "Temple", "Pirates" }) do
@@ -4040,6 +4058,9 @@ if SCENARIO == "ui" then
 				end
 				inside(panel, "занятие " .. p.id)
 				finger(find("HomePlay", "Leave"), "занятие " .. p.id .. ", выход", 44)
+				if find("HomePlay", "Bar").Visible then
+					apart({ { line, "строка занятия " .. p.id }, { find("HomePlay", "Bar"), "шкала" }, { find("HomePlay", "Act"), "кнопка" } })
+				end
 				for turn = 1, 60 do
 					render:__fire(0.3)
 					if turn % 5 == 0 and find("HomePlay", "Pad1").Visible then
@@ -4624,13 +4645,14 @@ if SCENARIO == "homeguard" then
 		end,
 		buildResident = function() return nil, nil end,
 	}
-	local profiles = {}
+	local profiles, profileChanged = {}, nil
 	__CACHE.Profiles = {
 		get = function(p) return profiles[p] end,
 		update = function(p, f) return f(profiles[p]) end,
 		status = function() return "ok" end,
 		onLoaded = function() end,
 		onReloaded = function() end,
+		onChanged = function(f) profileChanged = f end,
 	}
 	local streaming = 0 -- сколько секунд «подгружается мир» перед переносом
 	__CACHE.Heroes = {
@@ -4917,14 +4939,14 @@ if SCENARIO == "homeguard" then
 	buy(B)
 	local holder, sign = plot()
 	check(baseOf(B):GetAttribute("Houses") == 2 and baseOf(B):FindFirstChild("House_2") ~= nil, "вместе со зданием выросла деревня")
-	check(wallet.coins == 280 and profiles[B].base.built["Kingdom.mill"] == true and holder:FindFirstChild("Mill") ~= nil and sign == nil, "здание куплено и стоит")
+	check(wallet.coins == 280 + require("Economy").FIRST_BUILD_COINS and profiles[B].base.built["Kingdom.mill"] == true and holder:FindFirstChild("Mill") ~= nil and sign == nil, "здание куплено и стоит")
 	send(B, "leave")
 	send(A, "leave")
 	check(B:GetAttribute("HomeRace") == nil, "после выхода свет базы не нужен")
 	pass(62)
 	send(B, "enter")
 	holder = plot()
-	check(wallet.coins == 280 and holder:GetAttribute("Built") == true, "после перестройки базы здание на месте")
+	check(wallet.coins == 280 + require("Economy").FIRST_BUILD_COINS and holder:GetAttribute("Built") == true, "после перестройки базы здание на месте")
 
 	-- начальный квест: закрытый замок, гоблин, пристань, договор, лесопилка и рудник
 	local N = newPlayer("Новичок", 20)
@@ -4951,6 +4973,7 @@ if SCENARIO == "homeguard" then
 	check(origin and (origin:PointToObjectSpace(N.Character.PrimaryPart.Position) - Vector3.new(60, 3.5, -60)).Magnitude < 1, "первый приход на пристань")
 	local function use(holder, handleName, promptName, p)
 		local h = baseOf(N):FindFirstChild(holder):FindFirstChild(handleName)
+		check(h:FindFirstChild(promptName).HoldDuration == 0, "кнопка срабатывает без удержания: " .. holder)
 		p.Character.PrimaryPart.CFrame = h.CFrame
 		h:FindFirstChild(promptName).Triggered:__fire(p)
 	end
@@ -4997,6 +5020,14 @@ if SCENARIO == "homeguard" then
 	check(base.castles.Kingdom.coins == 2, "после первого здания обмен работает")
 	base.built["Kingdom.mill"] = nil
 	pass(5)
+	-- покупка базы в лавке: клиент сразу получает новое состояние
+	local states = #__FIRED
+	profileChanged(N, { base = { owned = {} } })
+	states = #__FIRED
+	profileChanged(N, { base = { owned = {} } })
+	check(#__FIRED == states, "лишних состояний клиенту не шлём")
+	profileChanged(N, { base = { owned = { Midnight = true } } })
+	check(#__FIRED == states + 1, "после покупки базы окно «Мой замок» обновляется")
 	-- вторая база: куплена, но закрыта, пока её квест не взят у гоблина на площади
 	send(N, "leave")
 	base.owned.Midnight = true

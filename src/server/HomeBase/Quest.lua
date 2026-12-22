@@ -64,11 +64,11 @@ local function sign(part, text, up)
 end
 
 -- Кнопка только для хозяина, который стоит рядом
-local function prompt(b, api, part, action, object, hold, fn)
+local function prompt(b, api, part, action, object, fn)
 	local p = Instance.new("ProximityPrompt")
 	p.Name = "WorkPrompt"
 	p.ActionText, p.ObjectText = action, object
-	p.HoldDuration = hold
+	p.HoldDuration = 0 -- удержание при низкой частоте кадров растягивается на секунды: все кнопки квеста срабатывают сразу
 	p.MaxActivationDistance = 12
 	p.RequiresLineOfSight = false
 	p.Parent = part
@@ -153,12 +153,12 @@ function setWork(b, api, id, built)
 		local part = handle(holder, frame * CFrame.new(0, 3.5, -15), "WorkHandle")
 		if built then
 			label = sign(part, workText(b, id))
-			prompt(b, api, part, "Собрать монеты", NAMES[id], 0, function(player)
+			prompt(b, api, part, "Собрать монеты", NAMES[id], function(player)
 				collect(b, player, id)
 			end)
 		else
 			sign(part, "Место под " .. WHOM[id])
-			prompt(b, api, part, "Поставить " .. WHOM[id], "Бесплатно", 0.6, function(player)
+			prompt(b, api, part, "Поставить " .. WHOM[id], "Бесплатно", function(player)
 				placeWork(b, api, id, player)
 			end)
 		end
@@ -195,7 +195,7 @@ local function desk(b, api)
 	holder.Name = "QuestDesk"
 	Visuals.Homes.desk(frame, holder)
 	local part = handle(holder, frame * CFrame.new(0, 3.4, -1), "DeskHandle")
-	prompt(b, api, part, "Подойти к столу", "Стол управляющего", 0, function(player)
+	prompt(b, api, part, "Подойти к столу", "Стол управляющего", function(player)
 		local data = Profiles.get(player)
 		if data then
 			api.popup(player, HomeQuest.unsigned(data, b.race) and "contract" or "desk")

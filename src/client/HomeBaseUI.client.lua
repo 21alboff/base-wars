@@ -330,6 +330,7 @@ local function window(title, height)
 		BackgroundTransparency = 0.05,
 		Visible = false,
 	}, gui))
+	w:SetAttribute("Window", true) -- окно управляющего (HomeQuestUI) и эти окна закрывают друг друга
 	label(w, title, UDim2.new(1, -60, 0, 28), UDim2.fromOffset(14, 8), 20)
 	button(w, "X", UDim2.fromOffset(34, 28), UDim2.new(1, -44, 0, 8), Color3.fromRGB(110, 60, 60), function()
 		w.Visible = false

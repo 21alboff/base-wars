@@ -103,7 +103,41 @@ local function fill(page)
 	second.Size, second.Position = UDim2.fromOffset(220, 48), UDim2.fromOffset(W - PAD - 220, y)
 end
 
+-- Окна замка (HomeBaseUI), лавка, коллекция и статистика не лежат под этим окном и не ложатся на него
+local others = {} -- окно -> true: за ним уже следим
+local function closeOthers()
+	local castle = player.PlayerGui:FindFirstChild("HomeBaseUI")
+	for _, w in ipairs(castle and castle:GetChildren() or {}) do
+		if w:GetAttribute("Window") then
+			w.Visible = false
+			if not others[w] then
+				others[w] = true
+				w:GetPropertyChangedSignal("Visible"):Connect(function()
+					if w.Visible and window.Visible then
+						close()
+					end
+				end)
+			end
+		end
+	end
+	for _, name in ipairs({ "LobbyShop", "Collection", "Stats" }) do
+		local g = player.PlayerGui:FindFirstChild(name)
+		if g then
+			g.Enabled = false
+			if not others[g] then
+				others[g] = true
+				g:GetPropertyChangedSignal("Enabled"):Connect(function()
+					if g.Enabled and window.Visible then
+						close()
+					end
+				end)
+			end
+		end
+	end
+end
+
 local function open(f)
+	closeOthers()
 	shown = f
 	fill(f())
 	window.Visible = true

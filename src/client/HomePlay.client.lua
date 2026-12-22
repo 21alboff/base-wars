@@ -28,7 +28,7 @@ end
 ------------------------------------------------------------------
 -- Панель внизу по центру: название, строка, две кнопки, для craft ещё шкала
 ------------------------------------------------------------------
-local W, H, PAD_H = 300, 122, 52 -- с рядом из четырёх кнопок (repeat, mix) панель выше на PAD_H
+local W, H, BAR_H, PAD_H = 300, 122, 18, 52 -- со шкалой панель выше на BAR_H, с рядом из четырёх кнопок (repeat, mix) панель выше на PAD_H
 local gui = make("ScreenGui", { Name = "HomePlay", ResetOnSpawn = false, DisplayOrder = 6 }, player:WaitForChild("PlayerGui"))
 local panel = make("Frame", {
 	Name = "Panel", Size = UDim2.fromOffset(W, H), AnchorPoint = Vector2.new(0.5, 1), BackgroundColor3 = Color3.fromRGB(22, 26, 36),
@@ -68,7 +68,7 @@ for i = 1, 4 do
 	pads[i].Position = UDim2.fromOffset(10 + (i - 1) * 71, 66)
 	pads[i].TextSize = 13
 end
-local bar = make("Frame", { Name = "Bar", Size = UDim2.new(1, -20, 0, 12), Position = UDim2.fromOffset(10, 52), BackgroundColor3 = Color3.fromRGB(60, 66, 84), BorderSizePixel = 0 }, panel)
+local bar = make("Frame", { Name = "Bar", Size = UDim2.new(1, -20, 0, 12), Position = UDim2.fromOffset(10, 66), BackgroundColor3 = Color3.fromRGB(60, 66, 84), BorderSizePixel = 0 }, panel)
 local zone = make("Frame", { Name = "Zone", BackgroundColor3 = Color3.fromRGB(80, 200, 110), BorderSizePixel = 0 }, bar)
 local needle = make("Frame", { Name = "Needle", Size = UDim2.new(0, 4, 1, 6), BackgroundColor3 = GOLD, BorderSizePixel = 0 }, bar)
 
@@ -123,7 +123,7 @@ local function begin(c, caption, first, actText)
 	leave.Size = UDim2.fromOffset(actText and 112 or W - 20, 46)
 	bar.Visible = c.bar == true
 	leave.Text = c.leave or "Выйти"
-	panel.Size = UDim2.fromOffset(W, c.pads and H + PAD_H or H)
+	panel.Size = UDim2.fromOffset(W, c.pads and H + PAD_H or c.bar and H + BAR_H or H)
 	for i, pad in ipairs(pads) do
 		pad.Visible = c.pads ~= nil
 		pad.Text = c.pads and c.pads[i] or ""

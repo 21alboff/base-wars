@@ -43,6 +43,31 @@ HomeWorlds.Classic = {
 	plots = {},
 }
 
+-- На местах под здания, лесопилку и каменоломню голая земля: живая трава Roblox растёт сквозь прилавки и полы
+local BARE = 4 -- на столько стадов шире самого места: край рельефа размыт на одну клетку
+local function bareGround(land)
+	local material, spots = land.material, table.clone(land.plots)
+	land.bareReady = true
+	if not material then
+		return
+	end
+	for _, p in pairs({ land.sawmill, land.quarry }) do
+		table.insert(spots, { x = p.x, z = p.z, yaw = p.yaw, w = 28, d = 24 })
+	end
+	function land.material(x, z, h)
+		local m = material(x, z, h)
+		if m == "Grass" or m == "LeafyGrass" then
+			for _, p in ipairs(spots) do
+				local dx, dz, a = x - p.x, z - p.z, math.rad(p.yaw or 0)
+				if math.abs(dx * math.cos(a) - dz * math.sin(a)) <= p.w / 2 + BARE and math.abs(dx * math.sin(a) + dz * math.cos(a)) <= p.d / 2 + BARE then
+					return "Ground"
+				end
+			end
+		end
+		return m
+	end
+end
+
 -- Описание локации расы. Всегда что-то возвращает.
 function HomeWorlds.get(race)
 	local land = LANDS[race]
@@ -50,6 +75,9 @@ function HomeWorlds.get(race)
 		land.level = land.level or HomeWorlds.LEVEL
 		land.height = land.height or flat
 		Rules.withCastle(land)
+		if not land.bareReady then
+			bareGround(land)
+		end
 		return land
 	end
 	return HomeWorlds.Classic

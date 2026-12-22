@@ -317,8 +317,9 @@ local function build(player, b, plot)
 		Heroes.notify(player, "Построить не получилось, монеты не потрачены.")
 		return
 	end
-	local paid = Profiles.update(player, function(d)
-		return (Economy.buildPlot(d, b.race, b.land.plots, plot.id, os.time()))
+	local paid, bonus = Profiles.update(player, function(d)
+		local done, _, gift = Economy.buildPlot(d, b.race, b.land.plots, plot.id, os.time())
+		return done, gift
 	end)
 	if not paid then
 		Visuals.Homes.setPlot(b.home, plot, false)
@@ -329,7 +330,8 @@ local function build(player, b, plot)
 	if not grown then
 		warn("Своя база: " .. tostring(why))
 	end
-	Heroes.notify(player, "Построено: " .. plot.name .. ". Доход +" .. offer.rate .. " в час")
+	Heroes.notify(player, "Построено: " .. plot.name .. ". Доход +" .. offer.rate .. " в час"
+		.. (bonus and ". Премия управляющего за первое здание: +" .. bonus .. " монет" or ""))
 	broadcast()
 end
 
@@ -1262,6 +1264,19 @@ end)
 -- Профиль загрузился позже, чем клиент спросил состояние: шлём ещё раз
 Profiles.onLoaded(function(player)
 	sendState(player)
+end)
+
+-- Базу купили в лавке: окно «Мой замок» узнаёт об этом сразу, а не после захода в замок
+local ownedSeen = setmetatable({}, { __mode = "k" }) -- игрок -> сколько баз было открыто
+Profiles.onChanged(function(player, data)
+	local n = 0
+	for _ in pairs(data.base.owned) do
+		n += 1
+	end
+	if ownedSeen[player] ~= n then
+		ownedSeen[player] = n
+		sendState(player)
+	end
 end)
 
 return HomeBase

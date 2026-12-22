@@ -65,6 +65,22 @@ old.base.built["Kingdom.p2"] = true
 Economy.syncCastle(old, "Kingdom", PLOTS, NOW)
 check(Economy.castle(old, "Kingdom", NOW + H).stored == 4, "здание, купленное раньше, тоже приносит доход")
 
+-- Первый день новичка: квест, первое здание, премия, второе через час-два, но не сразу и не наращивая доход
+for _, race in ipairs({ "Kingdom", "Pirates" }) do
+	local n = player()
+	Economy.startProducer(n, race, "sawmill", NOW)
+	Economy.startProducer(n, race, "quarry", NOW)
+	Economy.questReward(n, race, NOW)
+	local ok, _, bonus = Economy.buildPlot(n, race, PLOTS, "p1", NOW)
+	check(ok and bonus == Economy.FIRST_BUILD_COINS and Economy.castle(n, race, NOW).coins == bonus, "премия за первое здание")
+	check(not Economy.buildPlot(n, race, PLOTS, "p2", NOW), "второе здание не даром")
+	local wait = (Economy.PlotCost[2] - bonus) / Economy.castle(n, race, NOW).rate
+	check(wait >= 1 and wait <= 2, "второе здание через час-два: " .. wait)
+	Economy.collect(n, race, NOW + 2 * H)
+	local ok2, _, again = Economy.buildPlot(n, race, PLOTS, "p2", NOW + 2 * H)
+	check(ok2 and again == nil, "за второе здание премии нет")
+end
+
 -- Обмен: 10 к 1, общий предел в день
 d = player()
 for _, race in ipairs({ "Kingdom", "Pirates" }) do

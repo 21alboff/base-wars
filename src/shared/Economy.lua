@@ -55,6 +55,10 @@ function Economy.questReward(data, race, now)
 	c.coins = math.min(COINS_MAX, c.coins + Economy.QUEST_COINS)
 end
 
+-- Премия управляющего за первое здание базы, один раз на базу: второе здание (130) доступно через час-два, а не
+-- через 15 часов. Постоянный доход не растёт. Сумму можно менять, выдаёт её Economy.buildPlot.
+Economy.FIRST_BUILD_COINS = 115
+
 -- Казна замка: { coins, bank, since, extra, sawmill = true, quarry = true }.
 -- bank — накоплено в зданиях и ещё не собрано, extra — доход купленных зданий в час.
 local function castleOf(data, race)
@@ -202,7 +206,7 @@ function Economy.syncCastle(data, race, plots, now)
 	end
 end
 
--- Построить здание за монеты замка. Возвращает true или false, причина.
+-- Построить здание за монеты замка. Возвращает true, nil, премия (если это первое здание базы) или false, причина.
 function Economy.buildPlot(data, race, plots, id, now)
 	local offer = Economy.plotOffer(data, race, plots, id)
 	if not offer then
@@ -215,10 +219,17 @@ function Economy.buildPlot(data, race, plots, id, now)
 	if have < offer.price then
 		return false, string.format("Не хватает монет замка: нужно %d, в казне %d.", offer.price, have)
 	end
+	local first = true
+	for _, p in ipairs(plots) do
+		first = first and not data.base.built[builtKey(race, p.id)]
+	end
 	c.coins -= offer.price
+	if first then
+		c.coins = math.min(COINS_MAX, c.coins + Economy.FIRST_BUILD_COINS)
+	end
 	data.base.built[builtKey(race, id)] = true
 	Economy.syncCastle(data, race, plots, now)
-	return true
+	return true, nil, first and Economy.FIRST_BUILD_COINS or nil
 end
 
 -- Обмен монет на печати: { seals = сколько печатей выйдет сейчас, left = сколько ещё можно сегодня }.
