@@ -1131,7 +1131,8 @@ if SCENARIO == "fx" then
 	local torch = Instance.new("PointLight")
 	torch.Enabled = true
 	torch.Parent = torchPart
-	-- камень площади становится гладким, неон остаётся
+	-- камень площади в лёгком режиме остаётся с картинкой (просьба ilias); при LobbyMaterials = false становится гладким, неон остаётся
+	assert(Config.Graphics.Lite.LobbyMaterials ~= false, "в лёгкой графике площадь снова гладкая")
 	local plaza = Instance.new("Folder")
 	plaza.Name = "LobbyCastle"
 	local stone, lamp = Instance.new("Part"), Instance.new("Part")
@@ -1141,6 +1142,10 @@ if SCENARIO == "fx" then
 	local Lighting = game:GetService("Lighting")
 	Lighting.GlobalShadows = true -- сервер включил тени уже после входа игрока
 	LiteMode.set(true)
+	assert(stone.Material == Enum.Material.Limestone and stone.MaterialVariant == "LobbyAshlar", "лёгкая графика сняла картинку с камня площади")
+	LiteMode.set(false)
+	Config.Graphics.Lite.LobbyMaterials = false
+	LiteMode.set(true)
 	step(10)
 	assert(Lighting.GlobalShadows == false, "тени не погасли в лёгком режиме")
 	assert(torch.Enabled == false, "свет в мире не погас в лёгком режиме")
@@ -1149,6 +1154,7 @@ if SCENARIO == "fx" then
 	assert(lamp.Material == Enum.Material.Neon, "неон площади погас в лёгком режиме")
 	LiteMode.set(false)
 	assert(stone.Material == Enum.Material.Limestone and stone.MaterialVariant == "LobbyAshlar", "камень площади не вернулся")
+	Config.Graphics.Lite.LobbyMaterials = true
 	plaza:Destroy()
 	assert(torch.Enabled == true, "свет в мире не вернулся после лёгкого режима")
 	assert(Lighting.GlobalShadows == true, "тени не вернулись после лёгкого режима")
@@ -1191,6 +1197,82 @@ if SCENARIO == "fx" then
 	world:Destroy()
 	ambience:Destroy()
 end
+-- Свет: сервер ставит закат, базы рас и лёгкая графика меняют его у игрока, без картинок неба работает замена
+if SCENARIO == "light" then
+	local hero, gui = Instance.new("Player"), Instance.new("Folder")
+	gui.Name, gui.Parent = "PlayerGui", hero
+	rawset(game:GetService("Players"), "LocalPlayer", hero)
+	__CACHE.UiFit = { compact = function() return false end, onResize = function(_, f) f() end }
+	local Lighting = game:GetService("Lighting")
+	local Profiles = require("LightProfiles")
+	local Lite = require("LiteMode")
+	Lite.set(false)
+	require("TerrainGen").applyLighting()
+	local lobby = Profiles.get("Lobby")
+	assert(Lighting.ClockTime == 16.8, "время суток")
+	for name, class in pairs(Profiles.CLASSES) do
+		local o = Profiles.object(name)
+		assert(o and o.ClassName == class, "нет " .. name)
+	end
+	local LIMIT = { AtmosphereDensity = 1, AtmosphereOffset = 1, AtmosphereHaze = 10, AtmosphereGlare = 10, SkyLight = 1,
+		SkyReflect = 1, ShadowSoftness = 1, Contrast = 1, Saturation = 1, Bloom = 1, BloomSize = 56, SunRays = 1, SunSize = 60,
+		Clouds = 1, CloudsDensity = 1, ClockTime = 24, BloomThreshold = 4, Brightness = 10, Stars = 5000, Exposure = 3 }
+	for _, name in ipairs({ "Lobby", "Kingdom", "Midnight", "Temple", "Pirates" }) do
+		for _, opts in ipairs({ {}, { lite = true }, { noSky = true }, { lite = true, noSky = true } }) do
+			local p = Profiles.get(name, opts)
+			assert(Profiles.SKIES[p.Sky], name .. ": нет такого неба")
+			for field, where in pairs(Profiles.FIELDS) do
+				assert(p[field] ~= nil, name .. ": нет поля " .. field)
+				if where[3] then
+					assert(#p[field] == 3, name .. ": " .. field .. " не цвет")
+				else
+					assert(p[field] >= 0 and p[field] <= LIMIT[field], name .. ": " .. field .. " за границами Roblox")
+				end
+			end
+			for field in pairs(p) do
+				assert(field == "Sky" or Profiles.FIELDS[field], name .. ": лишнее поле " .. field)
+			end
+		end
+	end
+	for _, name in ipairs({ "Midnight", "Temple" }) do
+		assert(Profiles.get(name, { lite = true }).OutdoorAmbient[1] > Profiles.get(name).OutdoorAmbient[1], name .. ": на телефоне темно")
+	end
+
+	-- картинки неба не загружаются, потом загрузились
+	local CP, loads = game:GetService("ContentProvider"), false
+	CP.PreloadAsync = function(_, list, cb)
+		for _, id in ipairs(list) do
+			cb(id, loads and Enum.AssetFetchStatus.Success or Enum.AssetFetchStatus.Failure)
+		end
+	end
+	local air = Profiles.object("BaseWarsAtmosphere")
+	local Director = require("LightDirector")
+	local wait, seen = task.wait, false
+	task.wait = function() -- пауза перед новой попыткой: к этому моменту замена уже стоит
+		seen = Lighting.EnvironmentDiffuseScale == 0 and air.Haze > 3
+		loads = true
+	end
+	Director.start()
+	task.wait = wait
+	assert(seen, "без картинок неба нет замены")
+	assert(Lighting.EnvironmentDiffuseScale == 1 and air.Haze == lobby.AtmosphereHaze, "закат не вернулся, когда небо загрузилось")
+
+	Director.use("Temple")
+	assert(air.Haze == Profiles.get("Temple").AtmosphereHaze, "свет базы не включился")
+	assert(Profiles.object("BaseWarsSky").SkyboxUp == "rbxassetid://" .. Profiles.SKIES.Storm.up, "небо базы не включилось")
+	local clouds, bloom = Profiles.object("BaseWarsClouds"), Profiles.object("BaseWarsBloom")
+	clouds.Enabled, bloom.Enabled = true, true
+	Lite.set(true)
+	assert(Lighting.Brightness == Profiles.get("Temple", { lite = true }).Brightness, "нет версии для телефона")
+	assert(clouds.Enabled == false and bloom.Enabled == true, "в лёгкой графике гаснут облака, свечение остаётся")
+	Lite.set(false)
+	assert(clouds.Enabled == true, "облака не вернулись")
+	Director.use(nil)
+	assert(air.Haze == lobby.AtmosphereHaze and Lighting.ClockTime == 16.8, "свет лобби не вернулся")
+	print("-- свет: 5 профилей, лёгкая графика, замена неба и возврат в порядке")
+	return
+end
+
 if SCENARIO == "lobby" then
 	-- Прогон серверного скрипта без Studio: очередь, бой двух игроков, выход из матча, выход из игры, следующий матч.
 	-- Время поддельное: task.wait двигает часы и выполняет действия «игроков», назначенные на этот момент.
@@ -2657,6 +2739,47 @@ if SCENARIO == "homebase" then
 	print(string.format("-- деталей в базе: %d", #model:GetDescendants()))
 end
 
+if SCENARIO == "home" then
+	-- локация базы расы целиком, все здания построены: home@Kingdom; пустые места: home@Kingdom-empty
+	local race, empty = string.match(RACE or "Kingdom", "^(%w+)(.*)$")
+	local Homes, HomeWorlds, Rules = require("Homes"), require("HomeWorlds"), require("HomeBaseRules")
+	assert(Homes.has(race), "у расы " .. race .. " своей локации пока нет")
+	local land = HomeWorlds.get(race)
+	local cx, cz = Rules.slotCenter(1)
+	local origin = CFrame.new(cx, land.level, cz)
+	local model = Instance.new("Model")
+	model.Parent = workspace
+	local built = {}
+	for _, p in ipairs(land.plots) do
+		built[p.id] = empty == ""
+	end
+	Homes.build(race, origin, model, built)
+	local list = {}
+	for i = 1, 12 do
+		list[i] = { race = race, class = Rules.Classes[(i - 1) % 4 + 1] }
+	end
+	for i, s in pairs(Rules.stations(list, land)) do
+		local y = land.height(s.x, s.z)
+		Visuals.buildResident(race, list[i].class, 1, origin * CFrame.lookAt(Vector3.new(s.x, y, s.z), Vector3.new(s.tx, y, s.tz)), model)
+	end
+	local parts, solid, sites = 0, 0, 0
+	for _, d in ipairs(model:GetDescendants()) do
+		if d:IsA("BasePart") then
+			parts += 1
+			solid += d.CanCollide and 1 or 0
+		elseif d:IsA("Model") and d:GetAttribute("HD") then
+			sites += 1
+			local f, b = d:GetAttribute("Frame"), d:GetAttribute("Box")
+			local p = f.Position
+			print(string.format("-- site|%s|%.2f,%.2f,%.2f|%s|%.2f,%.2f,%.2f|%s", d:GetAttribute("HD"), p.X, p.Y, p.Z, table.concat(f.r, ","), b.X, b.Y, b.Z, tostring(d:GetAttribute("exact") == true)))
+		end
+	end
+	print(string.format("-- локация %s: деталей %d, твёрдых %d, заготовок HD %d", race, parts, solid, sites))
+	local at = origin * CFrame.new(land.spawn.x, land.height(land.spawn.x, land.spawn.z), land.spawn.z) * CFrame.Angles(0, math.rad(land.spawn.yaw), 0)
+	local eye, look = (at * CFrame.new(0, 9, 16)).Position, (at * CFrame.new(0, 8, -40)).Position
+	print(string.format("-- spawn|%.1f,%.1f,%.1f|%.1f,%.1f,%.1f", eye.X, eye.Y, eye.Z, look.X, look.Y, look.Z))
+end
+
 if SCENARIO == "lobbycastle" then
 	-- лобби — круглая площадь над обрывом: стена города, порталы, палатка, статуя, ущелье, замок за рекой
 	local LobbyCastle = require("LobbyCastle")
@@ -3865,8 +3988,35 @@ if SCENARIO == "homeguard" then
 
 	-- подставные соседи модуля
 	local built, buildFails = 0, false
+	-- у Королевства проверочная локация (настоящий Homes), у остальных база по-старому
+	for _, race in ipairs({ "Midnight", "Temple", "Pirates" }) do
+		__CACHE[race .. "Home"], __CACHE[race .. "Land"] = false, false
+	end
+	__CACHE.KingdomHome = {
+		radius = 120, reach = 128, bottom = -8, top = 24,
+		spawn = { x = 0, z = -20, yaw = 180 }, exit = { x = 0, z = -40, yaw = 0 }, trials = { x = 40, z = 0, yaw = 90 },
+		sign = { x = 0, y = 30, z = 0 }, border = { { -100, -100 }, { 100, -100 }, { 100, 100 }, { -100, 100 } },
+		dummies = { { 10, 10 } }, targets = {}, siege = {}, nodes = { { 0, 0 }, { 5, 5 } }, edges = { { 1, 2 } }, homes = {},
+		guards = { { x = 3, z = 3, yaw = 0 } },
+		plots = { { id = "mill", name = "Мельница", price = 150, x = 50, z = 50, yaw = 0, w = 20, d = 20 } },
+	}
+	local plotFails = false
+	__CACHE.KingdomLand = {
+		build = function() end,
+		building = function(_, _, frame, parent)
+			if plotFails then
+				error("проверка сбоя здания")
+			end
+			local p = Instance.new("Part")
+			p.Name = "Mill"
+			p.CFrame = frame
+			p.Parent = parent
+		end,
+	}
+	__CACHE.Homes, __CACHE.HomeWorlds = nil, nil -- загружены раньше, с настоящими описаниями рас
 	__CACHE.Visuals = {
 		worldBuilt = true,
+		Homes = require("Homes"),
 		buildHomeGround = function() return function() end end,
 		buildHomeCastle = function()
 			if buildFails then
@@ -3879,7 +4029,7 @@ if SCENARIO == "homeguard" then
 	local profiles = {}
 	__CACHE.Profiles = {
 		get = function(p) return profiles[p] end,
-		update = function(p, f) f(profiles[p]) end,
+		update = function(p, f) return f(profiles[p]) end,
 		status = function() return "ok" end,
 		onLoaded = function() end,
 	}
@@ -3920,7 +4070,7 @@ if SCENARIO == "homeguard" then
 		ch.Parent = workspace
 		p.Character = ch
 		p.Parent = PlayersService
-		profiles[p] = { base = { race = "Kingdom", residents = {}, visitors = "friends" } }
+		profiles[p] = { base = { race = "Kingdom", residents = {}, built = {}, visitors = "friends" }, currencies = { seals = 0 } }
 		table.insert(list, p)
 		return p
 	end
@@ -4105,6 +4255,50 @@ if SCENARIO == "homeguard" then
 	B:SetAttribute("MatchSide", 2)
 	pass(0.3)
 	check(not Home.isInside(B) and B:GetAttribute("InHomeBase") == nil, "матч важнее входа в замок")
+
+	-- покупка здания: только хозяин, рядом, за печати, один раз; сбой постройки печатей не стоит
+	B:SetAttribute("MatchSide", nil)
+	pass(1)
+	send(B, "enter")
+	check(B:GetAttribute("HomeRace") == "Kingdom" and B:GetAttribute("HomeOrigin") ~= nil, "клиент знает локацию базы")
+	local function plot()
+		local holder = baseOf(B):FindFirstChild("Plot_mill")
+		return holder, holder:FindFirstChild("PlotSign")
+	end
+	local function buy(p)
+		local _, sign = plot()
+		if sign then
+			p.Character.PrimaryPart.CFrame = sign.CFrame
+			sign:FindFirstChild("PlotPrompt").Triggered:__fire(p)
+		end
+	end
+	local wallet = profiles[B].currencies
+	buy(B)
+	check(profiles[B].base.built["Kingdom.mill"] == nil, "без печатей не построить")
+	wallet.seals = 400
+	B.Character.PrimaryPart.CFrame = CFrame.new(0, 0, 0)
+	local _, far = plot()
+	far:FindFirstChild("PlotPrompt").Triggered:__fire(B)
+	check(wallet.seals == 400, "издалека не построить")
+	B.Character.PrimaryPart.CFrame = far.CFrame
+	send(B, "setVisitors", "all")
+	send(A, "visit", 2)
+	buy(A)
+	check(wallet.seals == 400 and Home.isInside(A), "гость не строит за хозяина")
+	plotFails = true
+	buy(B)
+	check(wallet.seals == 400 and profiles[B].base.built["Kingdom.mill"] == nil and select(2, plot()) ~= nil, "сбой постройки не тратит печати")
+	plotFails = false
+	buy(B)
+	local holder, sign = plot()
+	check(wallet.seals == 250 and profiles[B].base.built["Kingdom.mill"] == true and holder:FindFirstChild("Mill") ~= nil and sign == nil, "здание куплено и стоит")
+	send(B, "leave")
+	send(A, "leave")
+	check(B:GetAttribute("HomeRace") == nil, "после выхода свет базы не нужен")
+	pass(62)
+	send(B, "enter")
+	holder = plot()
+	check(wallet.seals == 250 and holder:GetAttribute("Built") == true, "после перестройки базы здание на месте")
 
 	print(string.format("-- свой замок, вход и приглашения: проверок %d, ошибок %d", total, failed))
 	assert(failed == 0, "вход и приглашения в замке")

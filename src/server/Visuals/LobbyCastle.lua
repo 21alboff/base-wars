@@ -137,9 +137,10 @@ local function floor(model, c)
 	local base = Kit.solid(k.tube(2 * R + 4, 1, 0, -0.5, 0, FLOOR, M.Stone))
 	base.Name = "Floor"
 	base.CanTouch = true
-	-- узор: кольца мозаики, каждое чуть выше прежнего
+	-- узор: кольца мозаики, каждое чуть выше прежнего. HD-модель — брусчатка со своей картинкой, она видна и в лёгкой графике
+	local paving = Kit.new(site(model, "Lobby_Floor", k.origin * CFrame.new(0, 0.05, 0), { 128, 0.2, 128 }, { exact = true }), k.origin)
 	for i, d in ipairs({ { 132, FLOOR_DARK }, { 128, FLOOR }, { 82, FLOOR_LIGHT }, { 62, FLOOR } }) do
-		Kit.noShadow(k.tube(d[1], 0.05 + i * 0.04, 0, 0, 0, d[2], M.Pavement))
+		Kit.noShadow(paving.tube(d[1], 0.05 + i * 0.04, 0, 0, 0, d[2], M.Pavement))
 	end
 	-- плиты по краю площади и бордюры поверх стыков колец: у каждого кольца свой рисунок брусчатки, без бордюра виден шов
 	site(model, "Lobby_Kerb", k.origin, { 146, 0.3, 146 }, { exact = true })

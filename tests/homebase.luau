@@ -28,7 +28,7 @@ for i = 1, 12 do
 	end
 	check(math.abs(x) - 252 > 100 or math.abs(x) < 100, "x базы не совпадает с x замков карты (бой не переносит игроков с базы)")
 end
-check(Rules.slotX(1) == 0 and Rules.slotX(2) == 600 and Rules.slotX(3) == -600, "первые места: 0, +600, -600")
+check(Rules.slotX(1) == 0 and Rules.slotX(2) == 1200 and Rules.slotX(3) == -1200, "первые места: 0, +1200, -1200")
 check(Rules.MAX_RESIDENTS == Schema.MAX_RESIDENTS, "предел жителей как в профиле")
 
 -- Жители: разбор, чистка, значения по умолчанию

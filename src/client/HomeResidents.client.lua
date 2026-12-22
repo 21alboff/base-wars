@@ -12,6 +12,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Animator = require(Shared:WaitForChild("UnitAnimator"))
 local Puppet = require(script.Parent:WaitForChild("Puppet"))
 local Rules = require(Shared:WaitForChild("HomeBaseRules"))
+local HomeWorlds = require(Shared:WaitForChild("HomeWorlds"))
 
 local FAR = 320 -- камера дальше этого от центра базы: жители этой базы не двигаются
 local WALK = { Spear = 7, Archer = 7, Cavalry = 10, Siege = 5 } -- стадов в секунду, прогулочным шагом
@@ -58,11 +59,11 @@ local function startTraining(st)
 	end
 end
 
-local function backToStation(st)
+local function backToStation(b, st)
 	local x, z = st.x, st.z
 	if st.station then
 		local p = st.station.Position
-		walkTo(st, Rules.route(x, z, p.X, p.Z), function()
+		walkTo(st, Rules.route(x, z, p.X, p.Z, b.land), function()
 			startTraining(st)
 		end)
 	else
@@ -70,20 +71,20 @@ local function backToStation(st)
 	end
 end
 
-local function goSomewhere(st)
+local function goSomewhere(b, st)
 	local x, z = st.x, st.z
-	if rng:NextNumber() < 0.5 then
+	if #b.land.homes > 0 and rng:NextNumber() < 0.5 then
 		-- отдохнуть в доме: дошёл до двери, скрылся внутри, через время вышел
-		local home = Rules.Homes[rng:NextInteger(1, #Rules.Homes)]
-		walkTo(st, Rules.route(x, z, home.door[1], home.door[2]), function()
+		local home = b.land.homes[rng:NextInteger(1, #b.land.homes)]
+		walkTo(st, Rules.route(x, z, home.door[1], home.door[2], b.land), function()
 			st.mode = "rest"
 			st.untilT = os.clock() + rng:NextNumber(12, 25)
 			setHidden(st, true)
 		end)
 	else
 		-- прогулка до случайного места двора и обратно
-		local n = Rules.Nodes[rng:NextInteger(1, #Rules.Nodes)]
-		walkTo(st, Rules.route(x, z, n[1] + rng:NextNumber(-3, 3), n[2] + rng:NextNumber(-3, 3)), function()
+		local n = b.land.nodes[rng:NextInteger(1, #b.land.nodes)]
+		walkTo(st, Rules.route(x, z, n[1] + rng:NextNumber(-3, 3), n[2] + rng:NextNumber(-3, 3), b.land), function()
 			st.mode = "pause"
 			st.untilT = os.clock() + rng:NextNumber(3, 7)
 		end)
@@ -97,7 +98,7 @@ local shots = {}
 
 local function shoot(b, st)
 	local from = st.root.Position + Vector3.new(0, 1, 0)
-	local to = b.origin * Vector3.new(st.target.X, 3.4, st.target.Z)
+	local to = b.origin * Vector3.new(st.target.X, st.target.Y + 3.4, st.target.Z)
 	local p = Instance.new("Part")
 	p.Anchored = true
 	p.CanCollide = false
@@ -113,7 +114,7 @@ local function shoot(b, st)
 		p.Size = Vector3.new(1.4, 1.4, 1.4)
 		p.Color = Color3.fromRGB(60, 60, 64)
 		p.Material = Enum.Material.Metal
-		to = b.origin * Vector3.new(st.target.X, 0, st.target.Z - 60) -- за стену
+		to = b.origin * (st.target + (st.target - st.station.Position).Unit * 60) -- за стену или в море
 	end
 	p.Parent = workspace
 	local time = st.cls == "Archer" and 0.45 or 1.6
@@ -174,7 +175,11 @@ local function trackResident(b, model)
 		st.dirty = true
 	end)
 	b.residents[model] = st
-	startTraining(st)
+	if model:GetAttribute("Guard") then
+		st.mode = "guard" -- часовой: стоит на посту
+	else
+		startTraining(st)
+	end
 end
 
 local function trackBase(model)
@@ -185,7 +190,7 @@ local function trackBase(model)
 	if typeof(origin) ~= "CFrame" then
 		return
 	end
-	local b = { origin = origin, residents = {} }
+	local b = { origin = origin, residents = {}, land = HomeWorlds.get(model:GetAttribute("Race")) }
 	bases[model] = b
 	local function watchHolder(holder)
 		if holder.Name ~= "Residents" then
@@ -237,7 +242,7 @@ local function step(b, st, dt, now)
 	-- распорядок
 	if st.mode == "train" then
 		if now >= st.untilT then
-			goSomewhere(st)
+			goSomewhere(b, st)
 		elseif st.target and now >= st.nextHit then
 			st.atkT = now
 			st.atkN += 1
@@ -249,14 +254,14 @@ local function step(b, st, dt, now)
 	elseif st.mode == "rest" then
 		if now >= st.untilT then
 			setHidden(st, false)
-			backToStation(st)
+			backToStation(b, st)
 		end
 	elseif st.mode == "pause" or st.mode == "idle" then
 		if now >= st.untilT then
 			if st.mode == "idle" then
-				goSomewhere(st)
+				goSomewhere(b, st)
 			else
-				backToStation(st)
+				backToStation(b, st)
 			end
 		end
 	end
@@ -301,7 +306,7 @@ local function step(b, st, dt, now)
 	if st.hidden then
 		return
 	end
-	st.root.CFrame = b.origin * CFrame.new(st.x, st.half, st.z) * CFrame.Angles(0, st.yaw, 0)
+	st.root.CFrame = b.origin * CFrame.new(st.x, b.land.height(st.x, st.z) + st.half, st.z) * CFrame.Angles(0, st.yaw, 0)
 	-- поза
 	local cls = st.cls
 	st.phase += st.speed * dt * (Animator.Stride[cls] or 1)

@@ -1,6 +1,6 @@
 -- ModuleScript "HDAssets" -> ReplicatedStorage.Shared
 -- HD-модели, загруженные в Roblox из облачного генератора (tools/hdcloud). Файл пишет hdcloud.py, руками его
--- менять не обязательно. Имя → { id = номер ассета, yaw = поворот в градусах, height = рост (необязательно) }.
+-- менять не обязательно. Имя → { id = номер ассета, yaw = поворот в градусах, height = рост, attrs = атрибуты оболочки дома (необязательно) }.
 -- Имена как у моделей в ServerStorage.HDModels: «Раса_Что» для построек и юнитов, «Prop_Что» для мелочей мира
 -- (Prop_Oak, Prop_Fence, Prop_Rowboat...; варианты: Prop_Oak_2, Prop_Oak_3). Пустой список: всё как раньше.
 return {
@@ -53,6 +53,7 @@ return {
 	["Prop_Pumpkin"] = { id = 130569629511820 },
 	["Prop_Pumpkin_2"] = { id = 104821581931723 },
 	["Prop_WeaponRack"] = { id = 93684412228835 },
+	["Kingdom_Citadel"] = { id = 86546200173267, yaw = 180, attrs = { DoorArch = "-5,5,10,1.5", RoofAt = 1, RoomRect = "0.14,0.86,0.14,0.86" } },
 	["Kingdom_Chapel"] = { id = 126709366833799 },
 	["Kingdom_SiegeWorkshop"] = { id = 128047696716673 },
 	["Kingdom_Stable"] = { id = 80137950086779 },
@@ -167,6 +168,7 @@ return {
 	["Lobby_Cathedral"] = { id = 121077924498604, yaw = 180 },
 	["Lobby_Counter"] = { id = 86987032555718, yaw = 180 },
 	["Lobby_Crest"] = { id = 120064168743758, yaw = 180 },
+	["Lobby_Floor"] = { id = 129449734528217 },
 	["Lobby_Forecourt"] = { id = 140083982779998, yaw = 180 },
 	["Lobby_Fountain"] = { id = 102854049017392, yaw = 180 },
 	["Lobby_Gatehouse"] = { id = 96829810744355, yaw = 180 },
@@ -181,7 +183,6 @@ return {
 	["Lobby_Kerb"] = { id = 101010051442121, yaw = 180 },
 	["Lobby_Knight"] = { id = 73312300672805, yaw = 180 },
 	["Lobby_Lamp"] = { id = 119731112163996, yaw = 180 },
-	["Lobby_Palace"] = { id = 113959275697464, yaw = 180 },
 	["Lobby_Path"] = { id = 125069407469708, yaw = 180 },
 	["Lobby_PlateFrame"] = { id = 127582840779463, yaw = 180 },
 	["Lobby_Portal"] = { id = 112267639539155, yaw = 180 },

@@ -47,14 +47,6 @@
   "id": 92651644799884,
   "sha": "a2dc1814ad716c1c"
  },
- "City_color": {
-  "id": 124439697717387,
-  "sha": "5d9e8666af6f46e7"
- },
- "City_normal": {
-  "id": 95389232648528,
-  "sha": "652755e96fa0e18c"
- },
  "Crown_color": {
   "id": 126990614385880,
   "sha": "4d3bfa1a60e2db25"
@@ -78,6 +70,14 @@
  "Meadow_color": {
   "id": 129905582288566,
   "sha": "4100cce638cd4f1d"
+ },
+ "PavingWarm_color": {
+  "id": 82987791612433,
+  "sha": "8718cb7bd1e67921"
+ },
+ "PavingWarm_normal": {
+  "id": 121421768185020,
+  "sha": "1bc186d510f06071"
  },
  "Paving_color": {
   "id": 134434078407116,

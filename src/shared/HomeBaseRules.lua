@@ -11,9 +11,10 @@
 local Rules = {}
 
 -- Базы стоят к северу от карты (карта занимает z от -170 до 170). Коридор испытаний стоит к югу, z от +1400.
-Rules.ROW_Z = -1400
--- Шаг между базами разных игроков: дальше радиуса подгрузки мира (512), чтобы чужая база не грузилась
-Rules.SLOT_STEP = 600
+Rules.ROW_Z = -1800
+-- Шаг между базами разных игроков: локация расы радиусом до 340, и ещё дальше радиуса подгрузки мира (512),
+-- чтобы чужая база не грузилась
+Rules.SLOT_STEP = 1200
 -- Пол базы: квадрат со стороной PLATE стадов вокруг центра замка
 Rules.PLATE = 300
 -- Сколько жителей можно поселить (как в профиле, ProfileSchema.MAX_RESIDENTS)
@@ -28,7 +29,7 @@ local CLASS_OK = { Spear = true, Archer = true, Cavalry = true, Siege = true }
 -- Кто живёт на базе нового игрока: два пехотинца, два стрелка, всадник и осадная машина его расы
 Rules.DEFAULT_CLASSES = { "Spear", "Spear", "Archer", "Archer", "Cavalry", "Siege" }
 
--- Слот i = 1, 2, 3, ... стоит по x: 0, +600, -600, +1200, -1200 ...
+-- Слот i = 1, 2, 3, ... стоит по x: 0, +1200, -1200, +2400, -2400 ...
 function Rules.slotX(i)
 	local k = math.floor(i / 2)
 	if i % 2 == 0 then
@@ -135,27 +136,31 @@ end
 
 -- Место тренировки i-го жителя: { x, z — где стоит; tx, tz — куда бьёт или стреляет } в рамке замка.
 -- Каждому классу свой ряд мест; кому места не хватило, тот гуляет по двору и отдыхает.
-function Rules.stations(residents)
+-- land — описание локации расы (Shared.HomeWorlds): её чучела, мишени и дорожки; без него — двор замка из боя.
+function Rules.stations(residents, land)
+	local dummies = land and land.dummies or Rules.Dummies
+	local targets = land and land.targets or Rules.Targets
+	local siege = land and land.siege or Rules.SiegeSpots
 	local used = { melee = 0, archer = 0, siege = 0 }
 	local out = {}
 	for i, r in ipairs(residents) do
 		local spot = nil
 		if r.class == "Spear" or r.class == "Cavalry" then
 			used.melee += 1
-			local d = Rules.Dummies[used.melee]
+			local d = dummies[used.melee]
 			if d then
 				local back = r.class == "Cavalry" and 7.5 or 5.5
 				spot = makeSpot(d[1], d[2] + back, d[1], d[2])
 			end
 		elseif r.class == "Archer" then
 			used.archer += 1
-			local t = Rules.Targets[used.archer]
+			local t = targets[used.archer]
 			if t then
 				spot = makeSpot(t[1], t[2] + 20, t[1], t[2])
 			end
 		else
 			used.siege += 1
-			local s = Rules.SiegeSpots[used.siege]
+			local s = siege[used.siege]
 			if s then
 				spot = makeSpot(s[1], s[2], s[1], s[2] - 30)
 			end
@@ -199,9 +204,9 @@ Rules.Homes = {
 }
 
 -- Ближайший узел дорожек к точке (x, z)
-function Rules.nearestNode(x, z)
+function Rules.nearestNode(x, z, land)
 	local best, bestD = 1, math.huge
-	for i, n in ipairs(Rules.Nodes) do
+	for i, n in ipairs(land and land.nodes or Rules.Nodes) do
 		local d = (n[1] - x) ^ 2 + (n[2] - z) ^ 2
 		if d < bestD then
 			best, bestD = i, d
@@ -211,12 +216,12 @@ function Rules.nearestNode(x, z)
 end
 
 -- Кратчайший по числу рёбер путь между узлами a и b: список номеров узлов от a до b
-function Rules.nodePath(a, b)
+function Rules.nodePath(a, b, land)
 	if a == b then
 		return { a }
 	end
 	local nb = {}
-	for _, e in ipairs(Rules.Edges) do
+	for _, e in ipairs(land and land.edges or Rules.Edges) do
 		nb[e[1]] = nb[e[1]] or {}
 		nb[e[2]] = nb[e[2]] or {}
 		table.insert(nb[e[1]], e[2])
@@ -248,11 +253,11 @@ function Rules.nodePath(a, b)
 end
 
 -- Путь от точки (x1, z1) до точки (x2, z2) по дорожкам: список точек { x, z }, первая — сама начальная точка
-function Rules.route(x1, z1, x2, z2)
-	local path = Rules.nodePath(Rules.nearestNode(x1, z1), Rules.nearestNode(x2, z2))
+function Rules.route(x1, z1, x2, z2, land)
+	local path = Rules.nodePath(Rules.nearestNode(x1, z1, land), Rules.nearestNode(x2, z2, land), land)
 	local out = { { x1, z1 } }
 	for _, i in ipairs(path) do
-		local n = Rules.Nodes[i]
+		local n = (land and land.nodes or Rules.Nodes)[i]
 		table.insert(out, { n[1], n[2] })
 	end
 	table.insert(out, { x2, z2 })
@@ -343,6 +348,22 @@ function Rules.entryBlock(s)
 		return "body"
 	end
 	return nil
+end
+
+------------------------------------------------------------------
+-- Здания, которые хозяин покупает за печати: профиль, base.built["<раса>.<id>"] = true
+------------------------------------------------------------------
+function Rules.builtKey(race, id)
+	return race .. "." .. id
+end
+
+-- Набор id построенных зданий расы: { id = true }
+function Rules.builtOf(base, race, land)
+	local out = {}
+	for _, p in ipairs(land.plots) do
+		out[p.id] = base ~= nil and type(base.built) == "table" and base.built[Rules.builtKey(race, p.id)] == true
+	end
+	return out
 end
 
 ------------------------------------------------------------------
