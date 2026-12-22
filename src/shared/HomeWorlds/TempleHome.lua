@@ -131,8 +131,7 @@ local function surface(x, z)
 	return math.min(y + (wild(x, z) - y) * smooth(d / run), Home.top - 6)
 end
 
--- Рельеф Roblox на склоне выпирает над расчётной высотой до двух стадов, поэтому под лестницами он опущен:
--- ступени и плита под ними остаются над снегом. Последняя клетка перед верхней площадкой не опускается, иначе будет щель.
+-- Под лестницами рельеф опущен: ступени и плита под ними остаются над снегом. Последняя клетка перед верхней площадкой не опускается, иначе будет щель.
 local SINK = 4
 function Home.ground(x, z)
 	local h = surface(x, z)
@@ -176,6 +175,19 @@ function Home.material(x, z, h)
 		return "Rock"
 	end
 	return h < -90 and "Glacier" or "Snow"
+end
+
+-- Roblox рисует поверхность рельефа на полклетки выше записанной: ровный снег на высоте 0 лежал на 2,0 (замер лучом
+-- в Studio) и закрывал плиты, ступени и цоколи. Поэтому клетки пишутся ниже, и видимый снег ложится на высоту ground.
+local LIFT = 2.1
+function Home.cell(x, y, z, h)
+	local low = y - 2 -- низ клетки
+	-- −4 — земля под каменным полом замка (HomeBaseRules): её не трогаем, иначе у края пола видна щель
+	local deep = h - (h == -4 and 0 or LIFT) - low
+	if deep <= 0 then
+		return "Air", 0
+	end
+	return deep > 8 and Home.rock or Home.material(x, z, h), math.min(deep / 4, 1)
 end
 
 ------------------------------------------------------------------
