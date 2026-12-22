@@ -205,7 +205,7 @@ end
 -- Бойцов не трогаем: их эффекты гасит BattleFX вместе с моделью, когда боец далеко.
 ------------------------------------------------------------------
 local EFFECTS = { "Light", "Fire", "Smoke", "Sparkles", "ParticleEmitter", "Beam", "Trail" }
-local POST = { "BloomEffect", "SunRaysEffect", "DepthOfFieldEffect", "BlurEffect" }
+local POST = { "BloomEffect", "SunRaysEffect", "DepthOfFieldEffect", "BlurEffect", "Clouds" }
 local saved = {} -- [эффект] = как было до лёгкого режима
 local effectConn = nil
 
@@ -241,6 +241,29 @@ local function quiet(d)
 	d.Enabled = false
 end
 
+-- Эффект кадра или облака: гаснет в лёгком режиме, если его класса нет в списке L.PostEffects
+local function applyPost(d)
+	if not isA(d, POST) then
+		return
+	end
+	local keep = L.PostEffects
+	local off = on and (keep == false or type(keep) == "table" and not keep[d.ClassName])
+	if off then
+		if saved[d] == nil then
+			saved[d] = d.Enabled
+		end
+		d.Enabled = false
+	elseif saved[d] ~= nil then
+		d.Enabled = saved[d]
+		saved[d] = nil
+	end
+end
+-- эффекты и облака могут прийти с сервера позже, чем запустился этот скрипт
+Lighting.ChildAdded:Connect(applyPost)
+task.spawn(function()
+	(workspace:FindFirstChildOfClass("Terrain") or workspace:WaitForChild("Terrain")).ChildAdded:Connect(applyPost)
+end)
+
 local function applyEffects()
 	local wantOff = on and L.Lights == false
 	if effectConn then
@@ -275,32 +298,13 @@ local function applyEffects()
 		table.clear(saved)
 	end
 	-- послесвечение, лучи, облака
-	local postOff = on and L.PostEffects == false
 	for _, d in ipairs(Lighting:GetChildren()) do
-		if isA(d, POST) then
-			if postOff then
-				if saved[d] == nil then
-					saved[d] = d.Enabled
-				end
-				d.Enabled = false
-			elseif saved[d] ~= nil then
-				d.Enabled = saved[d]
-				saved[d] = nil
-			end
-		end
+		applyPost(d)
 	end
 	local terrain = workspace:FindFirstChildOfClass("Terrain")
 	local clouds = terrain and terrain:FindFirstChildOfClass("Clouds")
 	if clouds then
-		if postOff then
-			if saved[clouds] == nil then
-				saved[clouds] = clouds.Enabled
-			end
-			clouds.Enabled = false
-		elseif saved[clouds] ~= nil then
-			clouds.Enabled = saved[clouds]
-			saved[clouds] = nil
-		end
+		applyPost(clouds)
 	end
 end
 

@@ -46,7 +46,21 @@
     },
     "Lighting": {
       "$properties": {
-        "Technology": "Future"
+        "Technology": "Future",
+        "ClockTime": 16.8
+      },
+      "BaseWarsSky": {
+        "$className": "Sky",
+        "$properties": {
+          "SkyboxFt": "rbxassetid://97587786334418",
+          "SkyboxBk": "rbxassetid://97587786334418",
+          "SkyboxLf": "rbxassetid://97587786334418",
+          "SkyboxRt": "rbxassetid://97587786334418",
+          "SkyboxUp": "rbxassetid://82986685108174",
+          "SkyboxDn": "rbxassetid://83461833870539",
+          "SunAngularSize": 16,
+          "StarCount": 0
+        }
       }
     },
     "MaterialService": {
