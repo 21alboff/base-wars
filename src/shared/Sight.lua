@@ -93,21 +93,37 @@ end
 
 -- Докуда можно рывком пройти от from к to: до первой преграды минус запас. Возвращает точку на линии from→to.
 function Sight.reach(from, to, ignore, side, margin)
-	local wall = firstWall(from + LIFT, to + LIFT, ignore, side)
-	if wall then
-		wall = firstWall(from + RELIFT, to + RELIFT, ignore, side) -- склон не останавливает рывок, стена — да
-	end
-	if not wall then
-		return to
-	end
 	local flat = Vector3.new(to.X - from.X, 0, to.Z - from.Z)
 	local len = flat.Magnitude
 	if len < 0.01 then
 		return from
 	end
+	margin = margin or 2.5
+	-- смотрим дальше точки прибытия на запас: firstWall не замечает стену в последних 1,5 стада луча,
+	-- и рывок, кончавшийся у самой стены, ставил героя в неё или за неё
+	local past = to + flat.Unit * (margin + 1.5)
+	local wall = firstWall(from + LIFT, past + LIFT, ignore, side)
+	if wall then
+		wall = firstWall(from + RELIFT, past + RELIFT, ignore, side) -- склон не останавливает рывок, стена — да
+	end
+	if not wall then
+		return to
+	end
 	local hitFlat = Vector3.new(wall.X - from.X, 0, wall.Z - from.Z).Magnitude
-	local d = math.max(0, hitFlat - (margin or 2.5))
-	return from + flat.Unit * d
+	return from + flat.Unit * math.clamp(hitFlat - margin, 0, len)
+end
+
+-- Высота пола под точкой pos (центр героя или существа) на его же этаже. Луч идёт не с неба, а чуть выше
+-- самой точки: иначе первой находилась крыша Цитадели, и Скачок забрасывал героя на неё (проверка в Studio 22.12).
+-- Запас вверх нужен на склон (Sight.reach пускает на подъём до 3 стадов); потолок ниже запаса его урезает.
+-- Деревья без столкновений, люди и существа полом не считаются. Пола нет — nil.
+local HEAD = 4.5
+function Sight.floorY(pos, ignore)
+	local ceiling = firstWall(pos, pos + Vector3.new(0, HEAD + 1.5, 0), ignore, nil)
+	local up = ceiling and math.max(0, ceiling.Y - pos.Y - 0.1) or HEAD
+	local top = pos + Vector3.new(0, up, 0)
+	local floor = firstWall(top, top - Vector3.new(0, 400, 0), ignore, nil)
+	return floor and floor.Y or nil
 end
 
 -- Посох бьёт строго по прямой: где заряд пролетает на экране, там и проверяем. Навершие выше груди,

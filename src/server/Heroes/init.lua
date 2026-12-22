@@ -1567,7 +1567,7 @@ function Heroes.dropPocket(player, position)
 		return
 	end
 	Heroes.addPocket(player, -gold)
-	local y = groundY(position.X, position.Z)
+	local y = Sight.floorY(position) or groundY(position.X, position.Z) -- погиб под крышей или мостом: золото лежит там же, а не наверху
 	local pile = Instance.new("Part")
 	pile.Name = "Loot"
 	pile.Anchored = true
@@ -1947,7 +1947,6 @@ Skills.init({
 		HitEvent:FireClient(player, { position = position, note = text })
 	end,
 	swordHit = Heroes.swordHit,
-	groundY = groundY,
 	heal = Heroes.heal,
 })
 

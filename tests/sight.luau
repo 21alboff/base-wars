@@ -119,6 +119,39 @@ check(Sight.shotAt(vec(-20, 3, 0), foe, {}, 1) == nil, "издалека сво�
 gate.a.Broken = true
 check(Sight.shotAt(vec(-20, 3, 0), foe, {}, 2) ~= nil, "поднятые боем ворота открыты всем")
 
+-- Рывок и пол: Скачок у Цитадели забрасывал героя на крышу (проверка в Studio 22.12)
+local function land(from, to)
+	local at = Sight.reach(from, to, {}, 1)
+	return at, Sight.floorY(at)
+end
+local function near(a, b) return a ~= nil and math.abs(a - b) < 0.01 end
+world() box(vec(8, 44, -15), vec(40, 46, 15))
+local at, y = land(me, vec(18, 3, 0))
+check(near(at.X, 18) and near(y, 0), "под крышей Цитадели рывок остаётся на полу")
+at, y = land(vec(10, 49, 0), vec(28, 49, 0))
+check(near(y, 46), "на самой крыше рывок остаётся на крыше")
+world() box(vec(8, 7, -15), vec(40, 8, 15))
+at, y = land(me, vec(18, 3, 0))
+check(near(y, 0), "под низким мостом рывок остаётся под ним")
+at, y = land(vec(12, 11, 0), vec(30, 11, 0))
+check(near(y, 8), "по мосту рывок идёт по мосту")
+world() box(vec(8, 5.5, -15), vec(40, 6, 15))
+at, y = land(me, vec(18, 3, 0))
+check(near(y, 0), "под потолком сразу над головой рывок остаётся на полу")
+world() box(vec(8, 0, -15), vec(40, 5, 15), { terrain = true })
+at, y = land(me, vec(18, 3, 0))
+check(near(at.X, 18) and near(y, 5), "на пригорок рывок поднимается, а не проваливается в него")
+world() box(vec(16, 3, -5), vec(20, 5, 5), { collide = false })
+at, y = land(me, vec(18, 3, 0))
+check(near(y, 0), "куст не пол")
+for _, x in ipairs({ 17, 18.5, 20 }) do
+	world() box(vec(x, 0, -9), vec(x + 1, 12, 9))
+	at = land(me, vec(18, 3, 0))
+	check(near(at.X, x - 2.5), "рывок к самой стене не ставит героя в стену (" .. x .. ")")
+end
+table.clear(boxes)
+check(Sight.floorY(me) == nil, "пола нет")
+
 if failed > 0 then
 	error(failed .. " ошибок")
 end

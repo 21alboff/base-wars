@@ -28,7 +28,7 @@ local Sight = require(Shared:WaitForChild("Sight"))
 local HC = Config.HeroClasses
 local Skills = {}
 
-local deps = nil -- { broadcastHit, notify, swordHit, groundY, heal }
+local deps = nil -- { broadcastHit, notify, swordHit, heal }
 local state = {} -- [Player] = { ... }
 local summons = {} -- [Model] = { owner, hum, root, untilT, nextHit, hits }
 local GC = Config.Goblin
@@ -164,8 +164,13 @@ local function fxPart(size, cf, color, life, shape, fadeTo)
 	return p
 end
 
+-- Пол под точкой на том же этаже (под крышей и мостом — внутри, а не на них)
+local function floorY(pos)
+	return Sight.floorY(pos) or pos.Y - 3
+end
+
 local function ringFx(center, radius, color, life)
-	local y = deps.groundY(center.X, center.Z) + 0.2
+	local y = floorY(center) + 0.2
 	return fxPart(Vector3.new(0.3, radius * 2, radius * 2), CFrame.new(center.X, y, center.Z) * CFrame.Angles(0, 0, math.rad(90)),
 		color, life or 0.6, Enum.PartType.Cylinder)
 end
@@ -378,7 +383,7 @@ local function spawnSkeleton(owner, position, duration, hits)
 	local model = Instance.new("Model")
 	model.Name = "Skeleton"
 	local bone = Color3.fromRGB(225, 220, 200)
-	local y = deps.groundY(position.X, position.Z)
+	local y = floorY(position)
 	local root = Instance.new("Part")
 	root.Name = "HumanoidRootPart"
 	root.Size = Vector3.new(1.4, 2, 1)
@@ -438,6 +443,11 @@ end
 ------------------------------------------------------------------
 local Cast = {}
 
+-- Место для скелета в 3 стадах от героя, но не за стеной и не в ней
+local function besideHero(player, root, dir)
+	return Sight.reach(root.Position, root.Position + dir * 3, { player.Character }, player:GetAttribute("MatchSide"), 1)
+end
+
 Cast.mage = {
 	Q = function(player, sk, rank, v, root, aim)
 		if v == "A" then
@@ -456,7 +466,7 @@ Cast.mage = {
 			end
 			-- скачок останавливается перед стеной, а не переносит сквозь неё
 			local to = Sight.reach(from, from + look * len, { player.Character }, player:GetAttribute("MatchSide"))
-			local y = deps.groundY(to.X, to.Z) + 3
+			local y = floorY(to) + 3
 			ringFx(from, 3, classColor(player), 0.4)
 			player.Character:PivotTo(CFrame.lookAt(Vector3.new(to.X, y, to.Z), Vector3.new(to.X, y, to.Z) + look))
 			local landing = Vector3.new(to.X, y, to.Z)
@@ -533,7 +543,7 @@ Cast.rogue = {
 			-- рывок упирается в первую стену и бьёт только тех, кто до неё
 			local to = Sight.reach(from, from + look * sk.distance, { player.Character }, player:GetAttribute("MatchSide"))
 			local victims = inLine(player, from, look, math.max(1, flat(to - from).Magnitude), sk.width)
-			local y = deps.groundY(to.X, to.Z) + 3
+			local y = floorY(to) + 3
 			boltFx(from, Vector3.new(to.X, y, to.Z), Color3.fromRGB(140, 240, 140), 0.25)
 			player.Character:PivotTo(CFrame.lookAt(Vector3.new(to.X, y, to.Z), Vector3.new(to.X, y, to.Z) + look))
 			stOf(player).dashKillWindow = now() + 1
@@ -602,8 +612,9 @@ Cast.necro = {
 		if v == "A" then
 			-- Костяная стена
 			local look = flat(root.CFrame.LookVector).Unit
-			local center = root.Position + look * 6
-			local y = deps.groundY(center.X, center.Z)
+			-- у самой стены или закрытых ворот стена костей встаёт перед преградой, а не внутри неё
+			local center = Sight.reach(root.Position, root.Position + look * 6, { player.Character }, player:GetAttribute("MatchSide"), 1)
+			local y = floorY(center)
 			local wall = Instance.new("Part")
 			wall.Name = "BoneWall"
 			wall.Anchored = true
@@ -631,7 +642,8 @@ Cast.necro = {
 			local n = Levels.byRank(sk.count, rank)
 			for i = 1, n do
 				local a = (i / n) * math.pi * 2
-				spawnSkeleton(player, root.Position + Vector3.new(math.cos(a) * 3, 0, math.sin(a) * 3), sk.duration, HC.necro.W.A.hits)
+				local at = besideHero(player, root, Vector3.new(math.cos(a), 0, math.sin(a)))
+				spawnSkeleton(player, at, sk.duration, HC.necro.W.A.hits)
 			end
 		elseif v == "B" then
 			local best, bestD = nil, math.huge
@@ -1121,7 +1133,7 @@ RunService.Heartbeat:Connect(function(dt)
 					elseif e.kind == "skeleton" then
 						if #near(player, root.Position, 20) > 0 then
 							s.itemNext[key] = t + fx.every
-							spawnSkeleton(player, root.Position + flat(root.CFrame.RightVector) * 3, fx.duration, HC.necro.W.A.hits)
+							spawnSkeleton(player, besideHero(player, root, flat(root.CFrame.RightVector)), fx.duration, HC.necro.W.A.hits)
 						end
 					end
 				end
