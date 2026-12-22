@@ -1,0 +1,125 @@
+-- Прямая видимость (src/shared/Sight.lua) без Studio. Запуск: LUAU=путь/к/luau python3 tests/sight.py
+-- Маленький мир из коробок по осям с настоящим пересечением луча. Проверяет замечание ilias 22.12:
+-- «выстрелы посохом пролетают сквозь стены».
+local V = {}
+V.__index = function(v, k)
+	if k == "Magnitude" then
+		return math.sqrt(v.X * v.X + v.Y * v.Y + v.Z * v.Z)
+	elseif k == "Unit" then
+		return v * (1 / v.Magnitude)
+	end
+	return nil
+end
+local function vec(x, y, z)
+	return setmetatable({ X = x, Y = y, Z = z }, V)
+end
+V.__add = function(a, b) return vec(a.X + b.X, a.Y + b.Y, a.Z + b.Z) end
+V.__sub = function(a, b) return vec(a.X - b.X, a.Y - b.Y, a.Z - b.Z) end
+V.__mul = function(a, n) return vec(a.X * n, a.Y * n, a.Z * n) end
+
+local boxes, attrs = {}, {}
+local function has(list, x)
+	return table.find(list, x) ~= nil
+end
+local workspaceStub = {}
+function workspaceStub:GetAttribute(k) return attrs[k] end
+function workspaceStub:Raycast(a, dir, params)
+	local best, bestT = nil, math.huge
+	for _, b in ipairs(boxes) do
+		if not has(params.FilterDescendantsInstances, b) then
+			local t0, t1 = 0, 1
+			for _, k in ipairs({ "X", "Y", "Z" }) do
+				local lo, hi = b.lo[k], b.hi[k]
+				if dir[k] == 0 then
+					if a[k] < lo or a[k] > hi then t0, t1 = 1, 0 end
+				else
+					local n, f = (lo - a[k]) / dir[k], (hi - a[k]) / dir[k]
+					if n > f then n, f = f, n end
+					t0, t1 = math.max(t0, n), math.min(t1, f)
+				end
+			end
+			if t0 < t1 and t0 > 0 and t0 < bestT then
+				best, bestT = b, t0
+			end
+		end
+	end
+	return best and { Instance = best, Position = a + dir * bestT } or nil
+end
+
+local function box(lo, hi, opts)
+	opts = opts or {}
+	local b = { lo = lo, hi = hi, CanCollide = opts.collide ~= false, model = opts.model }
+	function b:IsA(c) return c == "Terrain" and opts.terrain == true end
+	function b:FindFirstAncestorOfClass() return b.model end
+	table.insert(boxes, b)
+	return b
+end
+
+-- движок для модуля
+local Vector3 = { new = vec }
+local RaycastParams = { new = function() return {} end }
+local Enum = { RaycastFilterType = { Exclude = 1 } }
+local workspace = workspaceStub
+local game = { GetService = function() return { GetPlayers = function() return {} end } end }
+local Sight = (function()
+	--@@SIGHT@@ сюда tests/sight.py вставляет src/shared/Sight.lua
+end)()
+
+local failed = 0
+local function check(ok, text)
+	if not ok then
+		failed += 1
+		print("ОШИБКА: " .. text)
+	end
+end
+local me, foe = vec(0, 3, 0), vec(20, 3, 0)
+local function world(...)
+	table.clear(boxes)
+	table.clear(attrs)
+	box(vec(-100, -10, -100), vec(100, 0, 100), { terrain = true })
+end
+
+world()
+check(Sight.shotAt(me, foe, {}, 1) ~= nil, "в чистом поле заряд долетает")
+check(Sight.shotEnd(me, foe, {}, 1).X == 20, "промах летит на всю дальность")
+world() box(vec(9, 0, -5), vec(11, 12, 5))
+check(Sight.shotAt(me, foe, {}, 1) == nil, "высокая стена закрывает цель")
+check(math.abs(Sight.shotEnd(me, foe, {}, 1).X - 9) < 0.01, "промах гаснет у стены")
+world() box(vec(9, 0, -5), vec(11, 5.2, 5))
+check(Sight.shotAt(me, foe, {}, 1) == nil, "стена выше головы цели закрывает, хотя навершие видит поверх неё")
+world() box(vec(9, 0, -5), vec(11, 1, 5), { terrain = true })
+check(Sight.shotAt(me, foe, {}, 1) ~= nil, "кочка не мешает")
+world() box(vec(6, 0, -9), vec(14, 7, 9), { terrain = true })
+check(Sight.shotAt(me, foe, {}, 1) == nil, "сквозь холм не стреляет")
+check(math.abs(Sight.shotEnd(me, foe, {}, 1).X - 6) < 0.01, "и гаснет о склон")
+world()
+for i = 1, 30 do box(vec(2 + i * 0.2, 0, -1), vec(2.1 + i * 0.2, 9, 1), { collide = false }) end
+box(vec(12, 0, -5), vec(13, 12, 5))
+check(Sight.shotAt(me, foe, {}, 1) == nil, "трава и флаги перед стеной не открывают путь")
+check(Sight.muzzle(me, vec(3, 6, 0), {}, 1).X == 3, "навершие на своём месте")
+world() box(vec(1, 0, -5), vec(2, 12, 5))
+check(Sight.muzzle(me, vec(3, 6, 0), {}, 1).X == 0, "навершие за стеной: заряд вылетает от героя")
+
+-- Свои ворота
+local gate = { Name = "Gate", a = { Side = 1, ClosedCFrame = { Position = vec(10, 5, 0) } } }
+function gate:GetAttribute(k) return self.a[k] end
+function gate:FindFirstChildOfClass() return nil end
+function gate:FindFirstAncestorOfClass() return nil end
+local function gateWorld()
+	world()
+	box(vec(9.5, 0, -8), vec(10.5, 11, 8), { model = gate })
+end
+gateWorld()
+check(Sight.shotAt(me, foe, {}, 1) ~= nil, "свои ворота рядом подняты")
+check(Sight.shotAt(me, foe, {}, 2) == nil, "чужие ворота закрыты")
+attrs.GatesLocked = true
+check(Sight.shotAt(me, foe, {}, 1) == nil, "в передышку и свои ворота закрыты")
+gateWorld()
+check(Sight.shotAt(vec(-20, 3, 0), foe, {}, 1) == nil, "издалека свои ворота опущены")
+gate.a.Broken = true
+check(Sight.shotAt(vec(-20, 3, 0), foe, {}, 2) ~= nil, "поднятые боем ворота открыты всем")
+
+if failed > 0 then
+	error(failed .. " ошибок")
+end
+print("видимость: всё в порядке")

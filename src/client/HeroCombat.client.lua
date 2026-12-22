@@ -508,7 +508,7 @@ end
 -- Свой выстрел: в ближнюю цель впереди, а без цели — по прямой на всю дальность посоха
 local function shootStaff(targets, heavy)
 	local reach = reachNow()
-	local from = staffTip()
+	local from = Sight.muzzle(root.Position, staffTip(), { character }, player:GetAttribute("MatchSide"))
 	local look = root.CFrame.LookVector
 	local best, bestD = nil, math.huge
 	for _, t in ipairs(targets) do
@@ -521,12 +521,14 @@ local function shootStaff(targets, heavy)
 			local ahead = d < 2 or flatAhead:Dot(offset.Unit) > 0.5
 			-- как на сервере: не по тем, кто сильно выше или ниже, и не сквозь стену (отчёт dot 78)
 			local level = math.abs(troot.Position.Y - root.Position.Y) <= (H.reachHeight or 8)
-			-- стена — тем же лучом, что на сервере (Shared.Sight: от центра на высоте груди, кочка не стена)
+			-- стена — тем же лучом, что на сервере (Shared.Sight.shotAt: по прямой от навершия к цели)
 			-- порядок целей как у сервера (Heroes.nearestFirst): ближайшая по прямой в 3D (отчёт dot 105)
 			local d3 = (troot.Position - root.Position).Magnitude
-			if d3 < bestD and d <= reach + 2 and level and ahead
-				and Sight.clear(root.Position, troot.Position, { character, t }, player:GetAttribute("MatchSide")) then
-				best, bestD = troot.Position, d3
+			if d3 < bestD and d <= reach + 2 and level and ahead then
+				local hitAt = Sight.shotAt(root.Position, troot.Position, { character, t }, player:GetAttribute("MatchSide"))
+				if hitAt then
+					best, bestD = hitAt, d3
+				end
 			end
 		end
 	end
@@ -697,46 +699,47 @@ end
 local UiFitGesture = require(script.Parent:WaitForChild("UiFit"))
 local attackTouch = nil -- { input, t, x, y }: текущее нажатие «Удара» пальцем, пока не стало автоатакой
 local autoTouch = nil -- касание «Удара», которое держит автоатаку
-local camTouch = nil -- { input, last, moving }: палец на «Ударе», который ведёт камеру; last — где он был в прошлом кадре
+local camTouch = nil
+-- Палец на «Ударе», который ведёт камеру: { input, pos, last, moving, azimuth, height }.
+-- pos — где палец сейчас, last — где был в прошлом кадре, azimuth и height — куда должна смотреть камера
 
 local function attackButton()
 	local ok, b = pcall(ContextActionService.GetButton, ContextActionService, "HeroAttack")
 	return ok and b or nil
 end
 
--- На телефоне камера Roblox по умолчанию «следящая» (Follow): если 2 с не было обычного свайпа, она каждый кадр
--- возвращает взгляд за спину герою. Свайпа с «Удара» она не видит и отменяла наш поворот. Поэтому, пока палец
--- на «Ударе», камера обычная (Classic). Прежний режим возвращается через 2 с после отпускания, как после
--- обычного свайпа: между двумя зажатиями камера не уезжает за спину.
-local savedCameraMode = nil
-local cameraHold = 0 -- номер последнего нажатия или отпускания: старый отложенный возврат не срабатывает
-local function holdCamera(on)
-	cameraHold += 1
-	if on then
-		if savedCameraMode == nil then
-			savedCameraMode = player.DevTouchCameraMode
-			player.DevTouchCameraMode = Enum.DevTouchCameraMovementMode.Classic
-		end
-	elseif savedCameraMode ~= nil then
-		local id = cameraHold
-		task.delay(2, function()
-			if id == cameraHold then
-				player.DevTouchCameraMode = savedCameraMode
-				savedCameraMode = nil
-			end
-		end)
-	end
-end
+-- На телефоне камера Roblox по умолчанию «следящая» (Follow): без обычных свайпов она сама возвращает взгляд
+-- за спину герою и отменяет поворот пальцем с «Удара». В игре она обычная (Classic): так задано в настройках
+-- места (default.project.json), здесь — на случай, если место собрали без них.
+pcall(function()
+	player.DevTouchCameraMode = Enum.DevTouchCameraMovementMode.Classic
+end)
 
-local function stopCamera()
-	if camTouch then
-		camTouch = nil
-		holdCamera(false)
+-- Кнопка «Удар» на время серии пропадает с экрана, но остаётся на месте: палец начал касание на ней, и если
+-- спрятать её целиком (Visible = false), Roblox может перестать сообщать, куда он движется.
+local hiddenParts = nil
+local function showAttackButton(show)
+	local b = attackButton()
+	if not show and b and not hiddenParts then
+		hiddenParts = { { b, "BackgroundTransparency", b.BackgroundTransparency }, { b, "ImageTransparency", b.ImageTransparency } }
+		b.BackgroundTransparency, b.ImageTransparency = 1, 1
+		for _, d in ipairs(b:GetDescendants()) do
+			local prop = d:IsA("GuiObject") and "Visible" or d:IsA("UIStroke") and "Enabled" or nil
+			if prop then
+				table.insert(hiddenParts, { d, prop, d[prop] })
+				d[prop] = false
+			end
+		end
+	elseif show and hiddenParts then
+		for _, h in ipairs(hiddenParts) do
+			h[1][h[2]] = h[3]
+		end
+		hiddenParts = nil
 	end
 end
 
 local function stopAuto()
-	stopCamera()
+	camTouch = nil
 	if autoTouch then
 		UiFitGesture.endGesture(autoTouch)
 	end
@@ -747,10 +750,7 @@ local function stopAuto()
 			humanoid.AutoRotate = true -- снова поворачивается по ходу, как обычно
 		end
 	end
-	local b = attackButton()
-	if b then
-		b.Visible = true
-	end
+	showAttackButton(true)
 end
 
 local function startAuto(info)
@@ -760,10 +760,7 @@ local function startAuto(info)
 		camTouch.moving = true -- это уже не тап: камера идёт за пальцем с первого пикселя
 	end
 	UiFitGesture.startGesture(info.input)
-	local b = attackButton()
-	if b then
-		b.Visible = false -- кнопка не мешает смотреть, куда ведёшь палец
-	end
+	showAttackButton(false) -- кнопка не мешает смотреть, куда ведёшь палец
 end
 
 -- «Удар» нажат пальцем: сразу обычный удар; не отпустил за Rules.AttackHold — автоатака
@@ -776,8 +773,8 @@ local function attackTouchBegan(input)
 	local p = input.Position
 	local info = { input = input, t = os.clock(), x = p.X, y = p.Y }
 	attackTouch = info
-	camTouch = { input = input, last = Vector2.new(p.X, p.Y), moving = false }
-	holdCamera(true)
+	local at = Vector2.new(p.X, p.Y)
+	camTouch = { input = input, pos = at, last = at, moving = false }
 	lightAttack()
 	task.delay(Rules.AttackHold, function()
 		if attackTouch == info then
@@ -793,12 +790,25 @@ local function attackTouchEnded(input, cancelled)
 	end
 	if attackTouch and attackTouch.input == input then
 		attackTouch = nil
-		stopCamera()
+		camTouch = nil
 	end
 	if cancelled then
 		attackCancelled()
 	end
 end
+
+-- Где палец сейчас, узнаём из событий движения, как и сама камера Roblox: они приходят и когда палец
+-- давно ушёл с кнопки
+UserInputService.TouchMoved:Connect(function(input)
+	if not camTouch or input == stickTouch then
+		return
+	end
+	local p = Vector2.new(input.Position.X, input.Position.Y)
+	-- кнопку «Удар» ведёт скрипт Roblox: если он передал касание другим объектом, узнаём палец по месту
+	if input == camTouch.input or (p - camTouch.pos).Magnitude < 60 then
+		camTouch.pos = p
+	end
+end)
 
 -- Палец мог уйти с кнопки (а кнопка на время серии спрятана): конец касания ловим и здесь
 UserInputService.TouchEnded:Connect(function(input)
@@ -806,7 +816,7 @@ UserInputService.TouchEnded:Connect(function(input)
 		stopAuto()
 	elseif attackTouch and attackTouch.input == input then
 		attackTouch = nil
-		stopCamera()
+		camTouch = nil
 	end
 end)
 
@@ -817,13 +827,33 @@ RunService.Heartbeat:Connect(function()
 	end
 end)
 
--- Поворот камеры пальцем с «Удара»: прямо перед камерой Roblox. Она берёт направление взгляда из текущего
--- кадра, поэтому поворот накапливается, а место камеры и стены на пути она в этом же кадре считает сама.
+-- Поворот камеры пальцем с «Удара». Куда смотреть, помним сами (azimuth, height) и ставим дважды: перед камерой
+-- Roblox, чтобы место камеры и стены на пути она посчитала уже для нового взгляда, и после неё, чтобы ничто
+-- (следящая камера, другой скрипт) не вернуло взгляд назад.
+local function lookAngles(look)
+	return math.atan2(look.X, look.Z), math.asin(math.clamp(look.Y, -1, 1))
+end
+
+local function applyLook()
+	local cam = workspace.CurrentCamera
+	if cam.CameraType ~= Enum.CameraType.Custom then
+		return
+	end
+	local a, h = camTouch.azimuth, camTouch.height
+	local look = Vector3.new(math.cos(h) * math.sin(a), math.sin(h), math.cos(h) * math.cos(a))
+	if look:Dot(cam.CFrame.LookVector) > 0.9999999 then
+		return -- уже смотрит туда
+	end
+	local focus = cam.Focus.Position
+	local pos = focus - look * (cam.CFrame.Position - focus).Magnitude
+	cam.CFrame = CFrame.lookAt(pos, pos + look)
+end
+
 RunService:BindToRenderStep("HeroAttackCamera", Enum.RenderPriority.Camera.Value - 1, function(dt)
 	if not camTouch then
 		return
 	end
-	local p = Vector2.new(camTouch.input.Position.X, camTouch.input.Position.Y)
+	local p = camTouch.pos
 	local delta = p - camTouch.last
 	if not camTouch.moving then
 		-- палец чуть дрогнул на коротком тапе — камера стоит
@@ -834,22 +864,21 @@ RunService:BindToRenderStep("HeroAttackCamera", Enum.RenderPriority.Camera.Value
 		delta = Vector2.zero -- без рывка: поворот начинается с этой точки
 	end
 	camTouch.last = p
+	if not camTouch.azimuth then
+		camTouch.azimuth, camTouch.height = lookAngles(workspace.CurrentCamera.CFrame.LookVector)
+	end
 	local yaw, pitch = Rules.attackSwipe(delta) -- градусы за этот кадр
 	-- край берём у ScreenGui: он, как и касания, без выреза экрана
 	yaw += Rules.attackEdge(staminaGui.AbsolutePosition.X + staminaGui.AbsoluteSize.X - p.X) * dt
-	local cam = workspace.CurrentCamera
-	if (yaw == 0 and pitch == 0) or cam.CameraType ~= Enum.CameraType.Custom then
-		return
-	end
-	local focus = cam.Focus.Position
-	local dist = (cam.CFrame.Position - focus).Magnitude
-	local look = cam.CFrame.LookVector
+	camTouch.azimuth -= math.rad(yaw)
 	-- высота взгляда до ±80°, как у камеры Roblox
-	local azimuth = math.atan2(look.X, look.Z) - math.rad(yaw)
-	local height = math.clamp(math.asin(math.clamp(look.Y, -1, 1)) + math.rad(pitch), math.rad(-80), math.rad(80))
-	local newLook = Vector3.new(math.cos(height) * math.sin(azimuth), math.sin(height), math.cos(height) * math.cos(azimuth))
-	local pos = focus - newLook * dist
-	cam.CFrame = CFrame.lookAt(pos, pos + newLook)
+	camTouch.height = math.clamp(camTouch.height + math.rad(pitch), math.rad(-80), math.rad(80))
+	applyLook()
+end)
+RunService:BindToRenderStep("HeroAttackCameraKeep", Enum.RenderPriority.Camera.Value + 1, function()
+	if camTouch and camTouch.azimuth then
+		applyLook()
+	end
 end)
 
 -- пока идёт автоатака, герой не поворачивается по ходу, а смотрит туда же, куда камера, и идёт боком,

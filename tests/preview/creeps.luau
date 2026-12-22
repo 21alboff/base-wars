@@ -99,7 +99,11 @@ local function moved(name) -- движение кости в мире относ
 		upJoint * pivot[name] * joints[name].Transform * pivot[name]:Inverse()
 end
 
+local ground -- земля в осях корня: высота в центре, подъём по x и по z
 local function frame(label)
+	if ground then
+		label ..= string.format("@%.4f %.4f %.4f", ground[1] / s, ground[2], ground[3])
+	end
 	local out = {}
 	for name in pairs(joints) do
 		local byBone, byJoint = moved(name)
@@ -182,6 +186,65 @@ run(0.3)
 frame("death 1")
 run(0.4)
 frame("death 2")
+
+-- посадка: склон вперёд, назад и вбок, поза стоя и самые низкие позы. Насколько ступни модели ушли в землю, считает creeps.py
+model:SetAttribute("DieAt", nil)
+local root = model.HumanoidRootPart
+local stand = model:FindFirstChildOfClass("Humanoid").HipHeight + root.Size.Y / 2
+local base = root.CFrame
+rawset(workspace, "Raycast", function(_, from, dir)
+	if not ground then
+		return nil
+	end
+	local p = base:PointToObjectSpace(from)
+	local y = base.Position.Y + ground[1] + ground[2] * p.X + ground[3] * p.Z
+	if from.Y >= y and from.Y + dir.Y <= y then
+		return { Position = Vector3.new(from.X, y, from.Z) }
+	end
+	return nil
+end)
+camera(CFrame.new(root.Position + Vector3.new(0, 0, 20)))
+for _, g in ipairs({ { "flat", 0, 0, 0 }, { "uphill", 0, 0, -0.35 }, { "downhill", 0, 0, 0.35 }, { "side", 0, 0.35, 0 }, { "sunk", 3, 0, 0 } }) do
+	ground = { g[2] - stand, g[3], g[4] }
+	clear()
+	root.CFrame += Vector3.new(0, 0, -0.1) -- лучи пускаются, когда существо сдвинулось
+	run(0.6)
+	root.CFrame = base
+	run(0.6)
+	frame("ground " .. g[1])
+	if KIND == "Golem" then
+		attack("slam", "ground slam " .. g[1])
+		model:SetAttribute("ExposedUntil", __NOW + 1)
+		run(0.8)
+		frame("ground exposed " .. g[1])
+	elseif KIND == "Troll" then
+		attack("melee", "ground club " .. g[1])
+	else
+		attack(KIND == "Boar" and "charge" or "melee", "ground attack " .. g[1])
+	end
+	clear()
+end
+ground = nil
+
+-- сервер: корень под землёй поднимается, стоящий на земле и подброшенный не трогаются
+do
+	ground = { -stand + 3, 0, 0 }
+	root.AssemblyLinearVelocity = Vector3.new(0, -5, 0)
+	for _ = 1, 40 do
+		__NOW += 1 / 10
+		RunService.Heartbeat:__fire(1 / 10)
+	end
+	local y = root.Position.Y - base.Position.Y
+	assert(y > 2.9 and y < 3.3, "сервер не поднял существо из земли: " .. y)
+	root.CFrame = base
+	ground = { -stand - 4, 0, 0 }
+	for _ = 1, 20 do
+		__NOW += 1 / 10
+		RunService.Heartbeat:__fire(1 / 10)
+	end
+	assert(math.abs(root.Position.Y - base.Position.Y) < 0.01, "сервер сдвинул существо в воздухе")
+	ground = nil
+end
 
 -- нагрузка: за спиной камеры и дальше CreepView суставы стоят, вдали обновляются реже
 local function updates(cf) -- сколько раз за секунду (60 кадров) изменилась поза

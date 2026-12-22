@@ -1,7 +1,8 @@
 -- ModuleScript "Sight" -> ReplicatedStorage.Shared (общая для сервера и клиента: посох мага у стрелка и на сервере видит укрытие одинаково)
 -- Прямая видимость для ударов героя (отчёт тестера 25): меч, способности и рывок не проходят сквозь стены,
 -- закрытые ворота и холмы. Сквозь людей, крипов, солдат и прозрачные для столкновений детали луч проходит.
--- Створки ворот своей стороны пропускаем: их открывает клиент, когда герой рядом (GateDoors.client.lua),
+-- Створки ворот своей стороны пропускаем, только если они и правда открыты: их поднимает клиент, когда герой
+-- рядом (GateDoors.client.lua), а в передышку (GatesLocked) они закрыты для всех;
 -- поднятые по правилам боя ворота (атрибут Broken) тоже не преграда.
 local Players = game:GetService("Players")
 
@@ -9,10 +10,21 @@ local Sight = {}
 
 local LIFT = Vector3.new(0, 1.5, 0) -- луч идёт на высоте груди, а не по земле
 local RELIFT = Vector3.new(0, 3, 0) -- если упёрлись в землю, пробуем повыше: кочка не стена
-local TRIES = 10
+local TRIES = 40 -- сколько деталей без столкновений можно миновать на пути
+local GATE_NEAR = 22 -- как CLOSE_DISTANCE в GateDoors.client.lua: дальше этого свои ворота опущены
+
+-- Свои ворота подняты перед героем в точке from
+local function gateOpenFor(gate, from, side)
+	if side == nil or gate:GetAttribute("Side") ~= side or workspace:GetAttribute("GatesLocked") then
+		return false
+	end
+	local closed = gate:GetAttribute("ClosedCFrame")
+	local at = closed and closed.Position or gate:GetPivot().Position
+	return Vector3.new(from.X - at.X, 0, from.Z - at.Z).Magnitude <= GATE_NEAR
+end
 
 -- Деталь, которая не мешает удару
-local function passable(part, side)
+local function passable(part, side, from)
 	if not part.CanCollide then
 		return true
 	end
@@ -21,7 +33,7 @@ local function passable(part, side)
 		if model:FindFirstChildOfClass("Humanoid") or model:GetAttribute("Creep") or model:GetAttribute("Soldier") then
 			return true
 		end
-		if model.Name == "Gate" and (model:GetAttribute("Broken") or (side ~= nil and model:GetAttribute("Side") == side)) then
+		if model.Name == "Gate" and (model:GetAttribute("Broken") or gateOpenFor(model, from, side)) then
 			return true
 		end
 		model = model:FindFirstAncestorOfClass("Model")
@@ -57,7 +69,7 @@ local function firstWall(a, b, ignore, side)
 		if (hit.Position - b).Magnitude <= 1.5 then
 			return nil -- упёрлись в саму цель или в землю под ней
 		end
-		if hit.Instance:IsA("Terrain") or not passable(hit.Instance, side) then
+		if hit.Instance:IsA("Terrain") or not passable(hit.Instance, side, a) then
 			return hit.Position
 		end
 		table.insert(skip, hit.Instance)
@@ -98,14 +110,30 @@ function Sight.reach(from, to, ignore, side, margin)
 	return from + flat.Unit * d
 end
 
--- Докуда долетает заряд посоха от from к to (центры): до первой преграды тем же лучом, что Sight.clear
--- (на высоте груди, кочка не стена). Возвращает точку на высоте груди. Один расчёт у клиента и сервера.
-function Sight.shotEnd(from, to, ignore, side)
-	local wall = firstWall(from + LIFT, to + LIFT, ignore, side)
-	if wall and firstWall(from + RELIFT, to + RELIFT, ignore, side) == nil then
-		return to + RELIFT -- низкая преграда или склон: заряд идёт поверху, там и рисуем (отчёт dot 99)
+-- Посох бьёт строго по прямой: где заряд пролетает на экране, там и проверяем. Навершие выше груди,
+-- поэтому мелкая кочка не мешает, но стена, склон горы и дом останавливают заряд (замечание ilias 22.12:
+-- «выстрелы посохом пролетают сквозь стены» — раньше хватало просвета над преградой).
+local TIP = Vector3.new(0, 2.5, 0)
+local AIMS = { Vector3.new(0, 1, 0), Vector3.new(0, 1.8, 0) } -- грудь цели, потом голова
+
+-- Куда попадёт заряд, пущенный от from в цель to (центры): точка на цели или nil, если путь закрыт
+function Sight.shotAt(from, to, ignore, side)
+	for _, aim in ipairs(AIMS) do
+		if not firstWall(from + TIP, to + aim, ignore, side) then
+			return to + aim
+		end
 	end
-	return wall or (to + LIFT)
+	return nil
+end
+
+-- Докуда долетает заряд без цели: до первой преграды. Один расчёт у клиента и сервера.
+function Sight.shotEnd(from, to, ignore, side)
+	return firstWall(from + TIP, to + TIP, ignore, side) or (to + TIP)
+end
+
+-- Откуда заряд вылетает на экране: из навершия, а если оно просунулось сквозь стену — от самого героя
+function Sight.muzzle(from, tip, ignore, side)
+	return firstWall(from + TIP, tip, ignore, side) and from + TIP or tip
 end
 
 return Sight

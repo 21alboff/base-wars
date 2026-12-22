@@ -1281,11 +1281,18 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 				local ahead = offset.Magnitude < 2 or look:Dot(offset.Unit) > (weapon and 0.5 or -0.2)
 				-- не по тем, кто сильно выше или ниже (на стене, под мостом), и не сквозь стену или ворота
 				local level = math.abs(troot.Position.Y - root.Position.Y) <= (H.reachHeight or 8)
-				if enemy and inReach and ahead and level and hitCount < hitLimit
-					and Sight.clear(root.Position, troot.Position, { character, target }, player:GetAttribute("MatchSide")) then
+				local hitAt = nil
+				if enemy and inReach and ahead and level and hitCount < hitLimit then
+					if weapon then
+						hitAt = Sight.shotAt(root.Position, troot.Position, { character, target }, mySide)
+					elseif Sight.clear(root.Position, troot.Position, { character, target }, mySide) then
+						hitAt = troot.Position
+					end
+				end
+				if hitAt then
 					hitCount += 1
 					local dir = unitOr(offset, look)
-					boltTo = boltTo or troot.Position -- заряд у наблюдателей летит в первую цель
+					boltTo = boltTo or hitAt -- заряд у наблюдателей летит в первую цель
 					if Creeps.isCreep(target) then
 						local amount = Skills.modifyOutgoing(player, target, damage, root.Position)
 						local dealt, note = Creeps.damage(target, amount, player, dir, knock, sprint, { knockMult = knockMult })

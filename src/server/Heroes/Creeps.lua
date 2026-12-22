@@ -17,6 +17,7 @@ local TweenService = game:GetService("TweenService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Combat = require(Shared:WaitForChild("HeroCombat")).new(Config)
+local Sight = require(Shared:WaitForChild("Sight"))
 local Geo = require(Shared:WaitForChild("MapGeo")).new(Config)
 local Shapes = require(Shared:WaitForChild("CreepShapes"))
 
@@ -105,6 +106,11 @@ local function finishModel(model, root, spec, hipHeight, rig, attach)
 	hum.HealthDisplayDistance = 60
 	hum.RequiresNeck = false
 	hum.BreakJointsOnDeath = false
+	-- Детали существа не сталкиваются с землёй, держит его только Humanoid. В этих состояниях он не держит,
+	-- и существо после сильного толчка или в воде уходило под землю.
+	for _, state in ipairs({ "FallingDown", "Ragdoll", "Physics", "Seated", "Climbing", "Swimming" }) do
+		hum:SetStateEnabled((Enum.HumanoidStateType :: any)[state], false)
+	end
 	hum.Parent = model
 	model.PrimaryPart = root
 	model:SetAttribute("Creep", true)
@@ -632,6 +638,37 @@ local function leaderAlive(camp)
 	return false
 end
 
+-- Корень заметно ниже, чем должен стоять над землёй: поднимаем. Во время толчка и разбега не вмешиваемся.
+local SUNK = 1.2
+local footParams = RaycastParams.new()
+footParams.FilterType = Enum.RaycastFilterType.Include
+footParams.IgnoreWater = true
+local footAt = -math.huge
+local function liftSunk(c, now)
+	if c.dashUntil or now < (c.liftAt or 0) then
+		return
+	end
+	c.liftAt = now + (c.target and 0.2 or 1)
+	if now - footAt > 5 then
+		footAt = now
+		local world = workspace:FindFirstChild("World")
+		footParams.FilterDescendantsInstances = { workspace.Terrain, world and world:FindFirstChild("Roads") }
+	end
+	local pos = c.root.Position
+	-- сначала от самого корня (под мостом настил над головой — не земля), и только если земли ниже нет — сверху
+	local hit = workspace:Raycast(pos + Vector3.new(0, 1, 0), Vector3.new(0, -13, 0), footParams)
+		or workspace:Raycast(pos + Vector3.new(0, 14, 0), Vector3.new(0, -14, 0), footParams)
+	if not hit then
+		return
+	end
+	local stand = hit.Position.Y + c.hum.HipHeight + c.root.Size.Y / 2
+	if pos.Y < stand - SUNK then
+		local v = c.root.AssemblyLinearVelocity
+		c.root.AssemblyLinearVelocity = Vector3.new(v.X, 0, v.Z)
+		c.root.CFrame += Vector3.new(0, stand + 0.1 - pos.Y, 0)
+	end
+end
+
 local function push(c, velocity, duration)
 	local att = Instance.new("Attachment")
 	att.Parent = c.root
@@ -645,6 +682,7 @@ local function push(c, velocity, duration)
 		lv:Destroy()
 		att:Destroy()
 	end)
+	return lv
 end
 
 -- Метки для анимаций на клиенте (CreepLife.client.lua). Время — серверное (workspace:GetServerTimeNow()),
@@ -888,6 +926,38 @@ local function hitHero(c, target, damage, extra)
 	})
 end
 
+-- Сколько кабан пробежит рывком в сторону dir: до склона горы, обрыва, воды, стены или дерева. Раньше он летел
+-- по прямой сквозь гору, если герой стоял на ней (замечание ilias 22.12).
+local function dashRun(c, dir)
+	local pos = c.root.Position
+	local run = Geo.dashRun(pos.X, pos.Z, dir.X, dir.Z, c.spec.dashSpeed * c.spec.dashTime)
+	-- стены и деревья: короткими отрезками вдоль земли, чтобы луч не упирался в сам склон
+	local lift = math.clamp(pos.Y - Geo.walkHeight(pos.X, pos.Z), 1, 5)
+	local from, done = pos, 0
+	while done < run do
+		local step = math.min(6, run - done)
+		local x, z = from.X + dir.X * step, from.Z + dir.Z * step
+		local to = Vector3.new(x, Geo.walkHeight(x, z) + lift, z)
+		if not Sight.clear(from, to, { c.model }, nil) then
+			local stop = Sight.reach(from, to, { c.model }, nil, 2)
+			return done + Vector3.new(stop.X - from.X, 0, stop.Z - from.Z).Magnitude
+		end
+		from, done = to, done + step
+	end
+	return run
+end
+
+-- Скорость рывка: вперёд и вдоль земли, чтобы кабан бежал по склону, а не сквозь него
+local function dashVelocity(c)
+	local pos, dir, speed = c.root.Position, c.dashDir, c.dashPace
+	local up = -math.huge
+	for _, t in ipairs({ 0.05, 0.1 }) do
+		local y = Geo.walkHeight(pos.X + dir.X * speed * t, pos.Z + dir.Z * speed * t) + c.dashLift
+		up = math.max(up, (y - pos.Y) / t)
+	end
+	return dir * speed + Vector3.new(0, math.clamp(up, -40, 60), 0)
+end
+
 local SWEEP_BACK = 1.5 -- размах тролля достаёт и чуть позади его корня
 
 -- Начало атаки: замах и подсказка, куда придёт удар
@@ -923,12 +993,22 @@ local function startAttack(c, now, targetRoot)
 		local d = targetRoot.Position - pos
 		d = Vector3.new(d.X, 0, d.Z)
 		c.dashDir = d.Magnitude > 0.1 and d.Unit or c.root.CFrame.LookVector
-		local len = Combat.dashLength(spec.dashSpeed, spec.dashTime)
+		c.dashRun = dashRun(c, c.dashDir)
+		c.dashLift = math.clamp(pos.Y - Geo.walkHeight(pos.X, pos.Z), 1, 5) -- корень над землёй
+		local len = c.dashRun + Combat.DASH_NOSE
 		c.dashFrom, c.dashLen, c.dashDone = pos, len, 0
 		-- полоса наклонена по склону: от начала до конца разбега
 		local a = Vector3.new(pos.X, ground, pos.Z)
 		local b = a + c.dashDir * len
 		b = Vector3.new(b.X, Geo.walkHeight(b.X, b.Z) + 0.15, b.Z)
+		-- бугор посреди пути не прячет полосу
+		local bump = 0
+		for k = 1, 7 do
+			local p = a:Lerp(b, k / 8)
+			bump = math.max(bump, Geo.walkHeight(p.X, p.Z) + 0.15 - p.Y)
+		end
+		bump = Vector3.new(0, math.min(bump, 2), 0)
+		a, b = a + bump, b + bump
 		c.telegraph = telegraphPart(Vector3.new(Combat.DASH_WIDTH, 0.2, (b - a).Magnitude),
 			CFrame.lookAt((a + b) / 2, b), nil, spec.windup)
 		c.root.CFrame = CFrame.lookAt(pos, pos + c.dashDir)
@@ -990,10 +1070,15 @@ local function finishAttack(c, now, list)
 		return
 	end
 	if spec.behavior == "charge" then
-		c.dashUntil = now + spec.dashTime
+		-- упёрся в склон раньше — рывок короче: кабан врезается и сразу оглушён
+		local time = math.max(0.1, c.dashRun / spec.dashSpeed)
+		c.dashPace = c.dashRun / time -- совсем короткий рывок медленнее, но не дальше склона
+		c.dashUntil = now + time
 		c.dashHit = {}
-		push(c, c.dashDir * spec.dashSpeed, spec.dashTime)
-		signal(c, "DashUntil", workspace:GetServerTimeNow() + spec.dashTime)
+		if c.dashRun >= 1 then
+			c.dashPush = push(c, dashVelocity(c), time)
+		end
+		signal(c, "DashUntil", workspace:GetServerTimeNow() + time)
 	elseif spec.behavior == "slam" then
 		for _, h in ipairs(list) do
 			local d = h.root.Position - strikePos
@@ -1054,6 +1139,7 @@ local function think(c, now, list)
 		c.model:PivotTo(CFrame.new(c.home + Vector3.new(0, 2, 0)) * c.root.CFrame.Rotation)
 		return
 	end
+	liftSunk(c, now)
 	local spec = c.spec
 	local camp = c.camp
 	local pos = c.root.Position
@@ -1071,8 +1157,13 @@ local function think(c, now, list)
 			end
 		end
 		c.dashDone = done
+		if c.dashPush and c.dashPush.Parent then
+			c.dashPush.VectorVelocity = dashVelocity(c)
+		end
 		if now >= c.dashUntil then
 			c.dashUntil = nil
+			c.dashPush = nil
+			c.root.AssemblyLinearVelocity = Vector3.zero -- встал: разгон не подбрасывает его на склоне
 			c.stunUntil = now + spec.stun
 			signal(c, "StunUntil", workspace:GetServerTimeNow() + spec.stun)
 			api.broadcastHit(nil, c.model, pos, 0, "stun")
@@ -1208,7 +1299,20 @@ local function think(c, now, list)
 	end
 
 	local reach = spec.range
+	-- Между кабаном и героем склон или стена: рывок не достанет. Сначала обходит шагом, а если за 3 с не вышло —
+	-- бросается как есть, врезается и оглушён.
+	if spec.behavior == "charge" and dist <= reach and dist > 8 and now >= c.nextAttack then
+		local d = Vector3.new(targetRoot.Position.X - pos.X, 0, targetRoot.Position.Z - pos.Z)
+		if d.Magnitude > 1 and dashRun(c, d.Unit) + Combat.DASH_NOSE < d.Magnitude then
+			c.blockedAt = c.blockedAt or now
+			if now - c.blockedAt < 3 then
+				c.hum:MoveTo(targetRoot.Position)
+				return
+			end
+		end
+	end
 	if dist <= reach and now >= c.nextAttack then
+		c.blockedAt = nil
 		startAttack(c, now, targetRoot)
 	elseif spec.behavior == "charge" and dist <= reach then
 		c.hum:MoveTo(pos) -- кабан ждёт разбега, а не бодается вплотную
@@ -1500,6 +1604,7 @@ local function hazardTick(camp, now, dt, list)
 end
 -- для проверок без Studio
 Creeps.hazardTick = hazardTick
+Creeps.think = think
 Creeps.campHazard = function(camp)
 	return camp.hazard
 end

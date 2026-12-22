@@ -219,6 +219,32 @@ do
 	check(not hit(10, 0, 5), "кабана можно перепрыгнуть")
 end
 
+-- Рывок кабана не проходит сквозь гору: на всём пути земля поднимается полого, а в крутой склон он упирается
+do
+	local Geo = require("../src/shared/MapGeo").new(Config)
+	local stopped, full, steep = 0, 0, 0
+	for x = -270, 270, 15 do
+		for z = -140, 140, 20 do
+			for k = 0, 7 do
+				local a = k / 8 * math.pi * 2
+				local dx, dz = math.cos(a), math.sin(a)
+				local run = Geo.dashRun(x, z, dx, dz, 24)
+				local prev = Geo.walkHeight(x, z)
+				for d = 1, run do
+					local h = Geo.walkHeight(x + dx * d, z + dz * d)
+					if h - prev > 1.4 + 1e-6 then
+						steep += 1
+					end
+					prev = h
+				end
+				if run >= 24 then full += 1 else stopped += 1 end
+			end
+		end
+	end
+	check(steep == 0, "рывок прошёл сквозь крутой склон: " .. steep)
+	check(stopped > 0 and full > 0, "у гор рывок короче, на ровном месте полный")
+end
+
 if failed > 0 then
 	error(failed .. " проверок не прошло")
 end

@@ -4,6 +4,8 @@
 
 local Lighting = game:GetService("Lighting")
 
+local LobbyCastle = require(script.Parent:WaitForChild("LobbyCastle"))
+
 local TerrainGen = {}
 
 local STEP = 4 -- размер ячейки рельефа, совпадает с сеткой вокселей Roblox
@@ -62,18 +64,39 @@ local function pickMaterial(Geo, Map, x, z, h, slope)
 	return M.Grass
 end
 
-function TerrainGen.build(Geo, Config)
-	local Map = Config.Map
-	local terrain = workspace.Terrain
-	terrain:Clear()
-
-	-- Стандартная плита и точка появления из шаблона Baseplate мешают рельефу
+-- Лобби — закрытый замок за краем карты (Visuals.LobbyCastle): точка появления в его дворе.
+-- С поля боя туда не дойти, из двора на поле не выйти; в бой и обратно переносит сервер.
+-- Строится первым, сразу при запуске сервера и без пауз: рельеф и модели готовятся долго, а игрок,
+-- который зашёл раньше точки появления, вставал бы в центре карты, на поле боя.
+function TerrainGen.buildLobby()
+	if workspace:FindFirstChild("LobbySpawn") then
+		return
+	end
+	-- Стандартные плита и точка появления из шаблона Baseplate: на них игрок тоже встал бы на поле боя
 	for _, name in ipairs({ "Baseplate", "SpawnLocation" }) do
 		local old = workspace:FindFirstChild(name)
 		if old then
 			old:Destroy()
 		end
 	end
+	LobbyCastle.build(workspace)
+	local spawn = Instance.new("SpawnLocation")
+	spawn.Name = "LobbySpawn"
+	spawn.Anchored = true
+	spawn.Transparency = 1
+	spawn.CanCollide = false
+	spawn.CanQuery = false
+	spawn.Neutral = true
+	spawn.Size = Vector3.new(8, 1, 8)
+	spawn.CFrame = CFrame.new(LobbyCastle.spawnPosition())
+	spawn:SetAttribute("FloorY", LobbyCastle.floorY()) -- арки лобби ставятся на пол двора, а не на рельеф
+	spawn.Parent = workspace
+end
+
+function TerrainGen.build(Geo, Config)
+	local Map = Config.Map
+	local terrain = workspace.Terrain
+	terrain:Clear()
 
 	local hx = Map.HalfX + Map.TerrainMargin
 	local hz = Map.HalfZ + Map.TerrainMargin
@@ -167,22 +190,6 @@ function TerrainGen.build(Geo, Config)
 	wall(Vector3.new(2, 400, 2 * bz), Vector3.new(bx, 100, 0))
 	wall(Vector3.new(2 * bx, 400, 2), Vector3.new(0, 100, -bz))
 	wall(Vector3.new(2 * bx, 400, 2), Vector3.new(0, 100, bz))
-
-	-- Лобби — закрытый замок за краем карты (Visuals.LobbyCastle): точка появления в его дворе.
-	-- С поля боя туда не дойти, из двора на поле не выйти; в бой и обратно переносит сервер.
-	local LobbyCastle = require(script.Parent:WaitForChild("LobbyCastle"))
-	LobbyCastle.build(workspace)
-	local spawn = Instance.new("SpawnLocation")
-	spawn.Name = "LobbySpawn"
-	spawn.Anchored = true
-	spawn.Transparency = 1
-	spawn.CanCollide = false
-	spawn.CanQuery = false
-	spawn.Neutral = true
-	spawn.Size = Vector3.new(8, 1, 8)
-	spawn.CFrame = CFrame.new(LobbyCastle.spawnPosition())
-	spawn:SetAttribute("FloorY", LobbyCastle.floorY()) -- арки лобби ставятся на пол двора, а не на рельеф
-	spawn.Parent = workspace
 end
 
 -- Естественный дневной свет: мягкие тени, лёгкая дымка вдали, тёплое солнце.
