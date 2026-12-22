@@ -750,7 +750,7 @@ local function refreshClass()
 	if not classButton.Visible then
 		classFrame.Visible = false
 	end
-	classButton.Text = "Класс: " .. c.name .. " (сменить)"
+	classButton.Text = "Класс: " .. c.name -- коротко, чтобы рядом поместилась иконка класса
 	classButton.TextColor3 = rgb(c.color)
 	if inMatch then
 		classFrame.Visible = false
