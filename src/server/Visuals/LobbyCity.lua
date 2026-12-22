@@ -1,6 +1,6 @@
 -- ModuleScript "LobbyCity" -> Visuals
 -- Всё, что видно вокруг площади лобби, но куда нельзя дойти: город террасами с собором и колокольней,
--- ущелье с рекой, замок с поднятым мостом на том берегу, море и дальний город в дымке.
+-- ущелье с рекой, замок с закрытыми воротами на том берегу, море и дальний город в дымке.
 -- Координаты — от центра площади (LobbyCastle.CENTER): +X в сторону города, -X к ущелью и замку.
 -- Детали не сталкиваются и не ловят лучи. Дальнее нарочно простое: телефон рисует его большими кусками.
 
@@ -352,7 +352,7 @@ local function castle(parent, c)
 		Kit.noShadow(k.box(8, 32, 0.4, s * 24, 50 - 32, -9.9, rgb(54, 92, 190), M.Fabric))
 		Kit.noShadow(k.box(4, 4, 0.5, s * 24, 22, -10.1, GOLD, M.Metal, 0, 0, 45))
 	end
-	-- воротная башня и поднятый мост: тяжёлые доски стоят стеной, цепи уходят в кладку
+	-- воротная башня: тяжёлые закрытые ворота прямо над обрывом, моста к ним нет (решение ilias)
 	k.box(26, 68, 12, 0, 34, 6, CASTLE, L)
 	k.box(28, 3, 14, 0, 58, 5.5, CASTLE_DARK, L)
 	crenels(k, -11, 11, 68, 1.5, 5.5, 3.4, CASTLE)
@@ -360,9 +360,6 @@ local function castle(parent, c)
 	k.box(20, 36, 1.6, 0, 18, -1.6, WOOD, M.Planks)
 	for _, y in ipairs({ 4, 14, 24, 33 }) do
 		k.box(20.6, 1.4, 2, 0, y, -1.7, rgb(58, 58, 62), M.Metal)
-	end
-	for _, s in ipairs({ -1, 1 }) do
-		k.tube(1.1, 13, s * 8.6, 39, -4, rgb(70, 70, 74), M.Metal, 40)
 	end
 	k.tube(12, 1, 0, 50, -0.3, GOLD, M.Metal, 90) -- герб над воротами
 	k.tube(9, 1.4, 0, 50, -0.3, rgb(54, 92, 190), M.Smooth, 90)
@@ -401,24 +398,6 @@ local function castle(parent, c)
 		mist.Transparency = NumberSequence.new(0.75, 1)
 		mist.Color = ColorSequence.new(rgb(235, 245, 250))
 		mist.Parent = foam
-	end
-	-- каменный мост от площади: не доходит до ворот на длину поднятого пролёта
-	local b = Kit.new(parent, CFrame.new(c))
-	local x0, x1, y1 = -73, -141, City.CASTLE_Y - 1
-	local len = math.sqrt((x0 - x1) ^ 2 + y1 ^ 2)
-	local tilt = -math.deg(math.atan2(y1, x0 - x1)) -- вверх в сторону замка (-X)
-	b.box(len, 3, 16, (x0 + x1) / 2, y1 / 2 - 1.6, 0, SAND_DARK, M.Stone, 0, 0, tilt)
-	for _, s in ipairs({ -1, 1 }) do
-		b.box(len, 3, 1.6, (x0 + x1) / 2, y1 / 2 + 1.2, s * 7.6, SAND, L, 0, 0, tilt)
-	end
-	for _, x in ipairs({ -104, -137 }) do
-		local top = y1 * (x0 - x) / (x0 - x1) - 2
-		b.box(12, top + 86, 17, x, (top - 86) / 2, 0, SAND_DARK, L)
-		b.box(16, 24, 21, x, -74, 0, CASTLE_DARK, M.Rock)
-	end
-	for _, s in ipairs({ -1, 1 }) do -- столбы с огнём на конце моста
-		b.box(4, 12, 4, x1 + 2, y1 + 5, s * 7.6, SAND, L)
-		Kit.noShadow(b.ball(3, x1 + 2, y1 + 12.4, s * 7.6, rgb(255, 176, 80), M.Neon))
 	end
 end
 

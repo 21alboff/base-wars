@@ -9,7 +9,7 @@
 --          к северу (-Z): «1 на 1», «1 против бота», Коридор испытаний
 --          к югу (+Z):    «2 на 2», «2 против 2 ботов», «Мой замок»
 --      центр: статуя лучшего игрока (Visuals/LobbyStatue, выбирает TopPlayer.server.lua)
---      запад (-X): балюстрада над обрывом, внизу река, за ней замок с поднятым мостом
+--      запад (-X): балюстрада над обрывом, внизу река, за ней замок
 --      точка появления — у обрыва, лицом к палатке: видно статую, порталы и город
 --
 -- Зона старта матча — светящийся круг перед порталом. Встал в круг — на экране открывается
@@ -173,28 +173,13 @@ local function wall(model)
 	end
 	-- балюстрада над обрывом: низкая, чтобы реку и замок было видно
 	for deg = D + 15, 360 - D - 15, 10 do
-		if math.abs(deg - 180) > 6 then
-			local k = Kit.new(model, ring(deg, R + 0.6))
-			Kit.solid(k.box(12.9, 0.9, 2.2, 0, 3.6, 0, SAND, M.Limestone))
-			Kit.solid(k.box(12.9, 0.8, 2.2, 0, 0.4, 0, SAND, M.Limestone))
-			for _, x in ipairs({ -4, 0, 4 }) do
-				Kit.noShadow(k.tube(1.1, 2.6, x, 2, 0, SAND, M.Limestone))
-			end
-			k.box(2.2, 5, 2.8, 6.4, 2.5, 0, SAND_DARK, M.Limestone)
+		local k = Kit.new(model, ring(deg, R + 0.6))
+		Kit.solid(k.box(12.9, 0.9, 2.2, 0, 3.6, 0, SAND, M.Limestone))
+		Kit.solid(k.box(12.9, 0.8, 2.2, 0, 0.4, 0, SAND, M.Limestone))
+		for _, x in ipairs({ -4, 0, 4 }) do
+			Kit.noShadow(k.tube(1.1, 2.6, x, 2, 0, SAND, M.Limestone))
 		end
-	end
-	-- выход на мост закрыт кованой решёткой
-	local g = Kit.new(model, ring(180, R + 0.6))
-	for _, s in ipairs({ -1, 1 }) do
-		Kit.solid(g.box(4, 11, 4, s * 9, 5.5, 0, SAND, M.Limestone))
-		g.box(5, 1, 5, s * 9, 11, 0, SAND_DARK, M.Limestone)
-		Kit.noShadow(g.ball(2.6, s * 9, 12.8, 0, rgb(255, 176, 80), M.Neon))
-	end
-	for i = -5, 5 do
-		Kit.noShadow(g.box(0.4, 7, 0.4, i * 1.3, 3.5, 0, IRON, M.Metal))
-	end
-	for _, y in ipairs({ 1, 6 }) do
-		Kit.noShadow(g.box(14, 0.5, 0.6, 0, y, 0, IRON, M.Metal))
+		k.box(2.2, 5, 2.8, 6.4, 2.5, 0, SAND_DARK, M.Limestone)
 	end
 end
 
