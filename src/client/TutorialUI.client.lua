@@ -1040,16 +1040,18 @@ RunService.RenderStepped:Connect(function()
 
 	-- Лобби: кнопка обучения видна, когда игрок свободен
 	-- (в комнате матча, на отдельном сервере одного боя, учебного боя нет)
-	local free = not inMatch() and lobby.status ~= "queued" and lobby.status ~= "moving" and player:GetAttribute("TutorialDone") ~= nil
+	local free = not inMatch() and lobby.status ~= "queued" and lobby.status ~= "moving"
 		and workspace:GetAttribute("MatchRoom") ~= true
 		and player:GetAttribute("LobbyPanel") == nil -- открыта панель «Перед боем»: обучение лежало бы поверх окна класса
 	lobbyButton.Visible = free
 	if free then
+		-- профиль ещё грузится (nil): кнопка уже есть и работает, но без «Впервые здесь?» и мигания (отчёт dot 115)
 		local fresh = not tutorialDone()
+		local known = player:GetAttribute("TutorialDone") ~= nil
 		lobbyButton.Text = fresh and "Обучение" or "Повторить урок"
 		lobbyButton.TextSize = (fresh and 18 or 15) - (lobbyInRow and 2 or 0)
-		lobbyNote.Visible = fresh and not lobbyInRow
-		lobbyStroke.Thickness = fresh and (2 + 2 * math.abs(math.sin(now * 3))) or 0
+		lobbyNote.Visible = fresh and known and not lobbyInRow
+		lobbyStroke.Thickness = fresh and known and (2 + 2 * math.abs(math.sin(now * 3))) or 0
 	end
 
 	local character = player.Character

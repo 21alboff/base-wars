@@ -333,6 +333,7 @@ end)
 statsButton.TextSize = 14
 -- закрыть панель «Перед боем» (выбор замка, класса и режима): лобби снова чистое
 local closePanel -- объявлено ниже
+local reopenPanel
 local closeButton = button(racePanel, "✕", UDim2.fromOffset(44, 40), UDim2.fromOffset(4, 2), Color3.fromRGB(110, 70, 64), function()
 	if closePanel then
 		closePanel()
@@ -452,6 +453,15 @@ local friendsLobbyButton = button(gui, "Друзья", UDim2.fromOffset(200, 44)
 end)
 friendsLobbyButton.Name = "LobbyFriendsButton"
 friendsLobbyButton.TextSize = 16
+
+-- Панель «Перед боем» закрыли крестиком, а круг или режим группы ещё в силе: кнопка возвращает её (отчёт dot 115)
+local prepareButton = button(gui, "Подготовка", UDim2.fromOffset(240, 48), UDim2.new(0.5, -120, 1, -112), Color3.fromRGB(46, 125, 70), function()
+	reopenPanel()
+end)
+prepareButton.Name = "PrepareButton"
+prepareButton.TextSize = 16
+prepareButton.Visible = false
+prepareButton.ZIndex = 0 -- под окном «Друзья и группа»
 
 ------------------------------------------------------------------
 -- Зоны старта в замке-лобби и панель «Перед боем»
@@ -873,7 +883,25 @@ local function refreshLobby()
 	else
 		friendsLobbyButton.Position, friendsLobbyButton.Size = UDim2.new(0.5, -100, 1, -60), UDim2.fromOffset(200, 44)
 	end
+	-- «Подготовка»: панель закрыта крестиком, но бой ещё готовится
+	local canReopen = kind == nil and free and closedFor ~= nil
+		and (closedFor == "zone:" .. tostring(zoneMode) or (party ~= nil and not party.isLeader and closedFor == "party:" .. tostring(party.mode)))
+	prepareButton.Visible = canReopen
+	if canReopen then
+		local ready = 0
+		for _, m in ipairs(party and party.members or {}) do
+			if m.leader or m.ready then
+				ready += 1
+			end
+		end
+		prepareButton.Text = party and string.format("Подготовка · готовы %d из %d", ready, #party.members) or "Подготовка"
+	end
 	placeLeave()
+end
+
+reopenPanel = function()
+	closedFor = nil
+	refreshLobby()
 end
 
 closePanel = function()
@@ -900,6 +928,7 @@ local function onZoneChanged(old, new)
 		local q = lobby.status == "queued" and lobby.mode
 		if lead and q and (q == old or (old == "bot" and q == "teambot")) then
 			LobbyEvent:FireServer("cancel")
+			modeSelect:flash("Вы вышли из круга, поиск остановлен. Вернитесь в круг, чтобы искать снова.")
 		end
 	end
 	if new then
