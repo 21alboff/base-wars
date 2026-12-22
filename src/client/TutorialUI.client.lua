@@ -1042,10 +1042,11 @@ RunService.RenderStepped:Connect(function()
 	-- (в комнате матча, на отдельном сервере одного боя, учебного боя нет)
 	local free = not inMatch() and lobby.status ~= "queued" and lobby.status ~= "moving" and player:GetAttribute("TutorialDone") ~= nil
 		and workspace:GetAttribute("MatchRoom") ~= true
+		and player:GetAttribute("LobbyPanel") == nil -- открыта панель «Перед боем»: обучение лежало бы поверх окна класса
 	lobbyButton.Visible = free
 	if free then
 		local fresh = not tutorialDone()
-		lobbyButton.Text = fresh and "Обучение" or "Повторить обучение"
+		lobbyButton.Text = fresh and "Обучение" or "Повторить урок"
 		lobbyButton.TextSize = (fresh and 18 or 15) - (lobbyInRow and 2 or 0)
 		lobbyNote.Visible = fresh and not lobbyInRow
 		lobbyStroke.Thickness = fresh and (2 + 2 * math.abs(math.sin(now * 3))) or 0

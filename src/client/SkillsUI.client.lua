@@ -670,15 +670,27 @@ classFrame:GetPropertyChangedSignal("Visible"):Connect(function()
 	classShade.Visible = classFrame.Visible
 end)
 
+-- карточки классов: на компьютере три в ряд, на маленьком экране — лента, которую листают вбок
+local classList = make("ScrollingFrame", {
+	Name = "ClassCards",
+	Position = UDim2.fromOffset(0, 60),
+	Size = UDim2.new(1, 0, 1, -62),
+	BackgroundTransparency = 1,
+	BorderSizePixel = 0,
+	ScrollBarThickness = 6,
+	ScrollingDirection = Enum.ScrollingDirection.X,
+	CanvasSize = UDim2.new(),
+}, classFrame)
 local classCards = {}
+local classCardFrames, classCardTexts, classBodies = {}, {}, {}
 for i, id in ipairs(HC.order) do
 	local c = HC[id]
 	local card = make("TextButton", {
 		Size = UDim2.fromOffset(CARD_W, 284),
-		Position = UDim2.fromOffset(10 + (i - 1) * (CARD_W + 10), 62), -- ниже кнопки закрытия
+		Position = UDim2.fromOffset(10 + (i - 1) * (CARD_W + 10), 2), -- лента ниже кнопки закрытия
 		BackgroundColor3 = Color3.fromRGB(40, 38, 52),
 		Text = "",
-	}, classFrame)
+	}, classList)
 	make("UICorner", { CornerRadius = UDim.new(0, 6) }, card)
 	local stroke = make("UIStroke", { Thickness = 2, Color = rgb(c.color) }, card)
 	make("TextLabel", {
@@ -708,7 +720,8 @@ for i, id in ipairs(HC.order) do
 		local slotName = HC.keys[slot] and (isTouch() and SLOT_TITLE[slot] or ("Клавиша " .. HC.keys[slot])) or "Пассивная"
 		table.insert(lines, slotName .. ": " .. table.concat(names, " / "))
 	end
-	make("TextLabel", {
+	classCardFrames[i] = card
+	classCardTexts[i] = make("TextLabel", {
 		BackgroundTransparency = 1,
 		Size = UDim2.new(1, -12, 1, -32),
 		Position = UDim2.fromOffset(6, 28),
@@ -755,6 +768,26 @@ end)
 -- Маленький экран телефона: окна выбора целиком на экране, панель умений меньше и прижата
 -- к правому краю над кнопками боя (полоска опыта под ней), кнопка класса между матчами внизу по центру
 ------------------------------------------------------------------
+-- маленький экран: окно во весь экран без уменьшения, карточки шире и буквы 14, соседняя карточка
+-- выглядывает справа — видно, что ленту можно листать (раньше буквы были около 9, отчёт dot 110)
+UiFit.onResize(classGui, function()
+	local small = UiFit.compact(classGui)
+	local a = UiFit.area(classGui)
+	local full = #HC.order * (CARD_W + 10) + 10
+	local w = small and math.min(full, a.X - 2 * UiFit.MARGIN) or full
+	local h = small and math.min(354, a.Y - 2 * UiFit.MARGIN) or 354
+	local cw = small and w < full and math.min(380, w - 60) or CARD_W
+	classFrame.Size = UDim2.fromOffset(w, h)
+	classList.CanvasSize = UDim2.fromOffset(#HC.order * (cw + 10) + 10, 0)
+	for i, card in ipairs(classCardFrames) do
+		card.Size = UDim2.fromOffset(cw, h - 70)
+		card.Position = UDim2.fromOffset(10 + (i - 1) * (cw + 10), 2)
+		local body = classCardTexts[i]
+		body.TextSize = small and 14 or 13
+		classBodies[i] = classBodies[i] or body.Text
+		body.Text = small and (string.gsub(classBodies[i], "\n\n", "\n")) or classBodies[i] -- на низком экране без пустой строки
+	end
+end)
 UiFit.fit(classFrame)
 -- закрытие окна класса не мельче 46 пикселей на экране, как бы ни уменьшилось окно
 do
@@ -876,7 +909,7 @@ UiFit.onResize(gui, function()
 	healthText.TextScaled = touch -- на телефоне числа во всю высоту полосы
 	-- кнопка класса (между матчами): на телефоне в нижнем ряду лобби (UiFit.lobbyRow), на планшете внизу
 	-- по центру 260×44 под палец, на компьютере над панелью умений
-	local row = touch and UiFit.lobbyRow(gui)
+	local row = UiFit.lobbyRow(gui)
 	classButton.AnchorPoint = Vector2.zero
 	classButton.TextWrapped = row ~= nil -- в ряду телефона место уже: «Класс: …» в две строки
 	if row then

@@ -704,10 +704,15 @@ local function layoutRaceCard(card)
 	card.tagline.Position = UDim2.fromOffset(8, withEmblem and 46 or 42)
 	card.tagline.Size = UDim2.new(1, -right, 0, ch - (withEmblem and 53 or 46))
 	card.tagline.TextYAlignment = withEmblem and Enum.TextYAlignment.Bottom or Enum.TextYAlignment.Top
-	card.tagline.TextSize = compact and 11 or withEmblem and 12 or 13
-	-- длинное имя расы на телефоне ужимается (без герба — в одну строку), а не налезает на описание
-	card.name.TextScaled = compact
-	card.name.TextWrapped = not compact or withEmblem
+	card.tagline.TextSize = withEmblem and 12 or 13
+	-- на телефоне описание было бы меньше 10 пикселей: там только герб и крупное имя (отчёт dot 110)
+	card.tagline.Visible = not compact
+	card.name.TextWrapped = true
+	if compact then
+		card.name.Size = UDim2.new(1, -right, 0, ch - 26)
+		card.name.TextSize = 17
+		card.name.TextYAlignment = Enum.TextYAlignment.Center
+	end
 end
 for _, card in pairs(raceCards) do
 	card.frame:GetAttributeChangedSignal("EmblemWidth"):Connect(function()
@@ -897,14 +902,21 @@ local function onZoneChanged(old, new)
 			LobbyEvent:FireServer("cancel")
 		end
 	end
-	if new and party and party.isLeader and party.mode ~= new then
-		-- лидер группы встал в круг: режим группы — этот (остальные снова жмут «Готов»)
-		LobbyEvent:FireServer("partyMode", new, modeSelect.difficulty)
-	end
 	if new then
 		SoundBank.ui("ShopOpen")
 	end
 	refreshLobby()
+end
+-- Лидер группы стоит в круге: режим группы — этот (остальные снова жмут «Готов»). Сверяем постоянно, а не
+-- только при входе: группа могла собраться, когда лидер уже в круге, или заявка потерялась (отчёт dot 108)
+local partyModeWait = 0
+local function syncPartyMode(dt)
+	partyModeWait -= dt
+	local party = lobby.party
+	if partyModeWait <= 0 and zoneMode and party and party.isLeader and party.mode ~= zoneMode and lobby.status == "idle" then
+		partyModeWait = 1
+		LobbyEvent:FireServer("partyMode", zoneMode, modeSelect.difficulty)
+	end
 end
 local zoneWait = 0
 local function checkZone()
@@ -930,6 +942,7 @@ RunService.Heartbeat:Connect(function(dt)
 	if zoneWait <= 0 then
 		zoneWait = 0.2
 		checkZone()
+		syncPartyMode(0.2)
 	end
 end)
 player:GetAttributeChangedSignal("LobbyPanel"):Connect(function()
