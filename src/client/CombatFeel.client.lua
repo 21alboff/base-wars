@@ -517,8 +517,8 @@ local function onTelegraph(t)
 		if isCircle then
 			info = { kind = "circle", center = center, radius = size.Y / 2 }
 		else
-			-- узкая длинная полоса — разбег кабана, широкая — размах тролля
-			info = { kind = size.X < 4 and "charge" or "sweep", center = center, cf = cf, size = size }
+			-- полоса длиннее своей ширины — разбег кабана, шире длины — размах тролля
+			info = { kind = size.X < size.Z and "charge" or "sweep", center = center, cf = cf, size = size }
 		end
 		local holder = Instance.new("Folder")
 		holder.Name = "Danger"

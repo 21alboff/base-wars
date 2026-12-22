@@ -321,9 +321,10 @@ local function startAttack(m, now, hero)
 		-- Направление разбега выбрано сейчас и больше не меняется: от него уходят шагом в сторону
 		local d = flat(hero.root.Position - pos)
 		m.dashDir = d.Magnitude > 0.1 and d.Unit or flat(m.root.CFrame.LookVector).Unit
-		local len = spec.dashSpeed * spec.dashTime + 3
+		local len = Combat.dashLength(spec.dashSpeed, spec.dashTime)
+		m.dashFrom, m.dashLen, m.dashDone = pos, len, 0
 		local mid = Vector3.new(pos.X, ground, pos.Z) + m.dashDir * (len / 2)
-		telegraphPart(m, Vector3.new(2.6, 0.2, len), CFrame.lookAt(mid, mid + m.dashDir))
+		telegraphPart(m, Vector3.new(Combat.DASH_WIDTH, 0.2, len), CFrame.lookAt(mid, mid + m.dashDir))
 		m.root.CFrame = CFrame.lookAt(pos, pos + m.dashDir)
 		m.windupUntil = now + spec.windup
 		m.nextAttack = now + spec.cooldown
@@ -409,10 +410,16 @@ function Monsters.think(m, now, hero, api)
 
 	-- Разбег кабана
 	if m.dashUntil then
-		if hero and not m.dashHit and (hero.root.Position - pos).Magnitude <= 4.5 then
-			m.dashHit = true
-			hitHero(m, hero, spec.damage, api)
+		local dir = m.dashDir
+		local done = math.max(m.dashDone, (pos - m.dashFrom):Dot(dir))
+		if hero and not m.dashHit then
+			local d = hero.root.Position - m.dashFrom
+			if Combat.inDash(d.X, d.Z, hero.root.Position.Y - pos.Y, dir.X, dir.Z, m.dashDone, done, m.dashLen) then
+				m.dashHit = true
+				hitHero(m, hero, spec.damage, api)
+			end
 		end
+		m.dashDone = done
 		if now >= m.dashUntil then
 			m.dashUntil = nil
 			-- Промахнулся — оглушён надолго; попал — встаёт быстро

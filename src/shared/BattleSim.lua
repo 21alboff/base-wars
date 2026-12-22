@@ -158,6 +158,12 @@ function BattleSim.new(Config)
 		return false
 	end
 
+	-- Накопилось ли время на шаг боя. Допуск нужен из-за дробей: 1,5 с по 0,1 без него давали 14 шагов, а не 15,
+	-- и последний уходил в новую волну (отчёт dot 112).
+	function Sim.stepDue(acc, dt)
+		return acc >= dt - 1e-6
+	end
+
 	function Sim.newMatch()
 		return {
 			units = {},
