@@ -1276,8 +1276,34 @@ if SCENARIO == "light" then
 	game:GetService("TweenService").Create = function()
 		error("свет базы не должен меняться плавно")
 	end
+	-- первые кадры дымку заменяет туман: настоящая ещё окрашена прежним небом
+	local veil = 0
+	RS.Heartbeat = { Wait = function()
+		veil += 1
+		if veil == 2 then
+			assert(air.Parent == nil and Lighting.FogEnd < 2000 and Lighting.EnvironmentDiffuseScale == 0, "дымка прежнего неба не закрыта")
+			Lite.set(true)
+			assert(air.Parent == nil and Lighting.FogEnd < 2000, "туман сбился при смене графики")
+			Lite.set(false)
+		end
+	end }
 	Director.use("Temple")
-	assert(Profiles.object("BaseWarsSky").CelestialBodiesShown == true, "солнце и луна остались выключены")
+	assert(veil > 60 and veil < 300, "туман стоит кадров: " .. veil)
+	assert(air.Parent == Lighting and Lighting.FogEnd == 100000, "дымка базы не вернулась")
+	assert(Lighting.EnvironmentDiffuseScale == Profiles.get("Temple").SkyLight, "свет от неба не вернулся")
+	-- ушли раньше, чем туман снялся
+	local quick = false
+	RS.Heartbeat = { Wait = function()
+		if not quick then
+			quick = true
+			Director.use(nil)
+			assert(air.Parent == Lighting and Lighting.FogEnd == 100000 and air.Haze == lobby.AtmosphereHaze, "туман остался в лобби")
+		end
+	end }
+	Director.use("Midnight")
+	assert(quick and Director.current() == "Lobby" and air.Parent == Lighting, "туман базы вернулся после выхода")
+	RS.Heartbeat = { Wait = function() end }
+	Director.use("Temple")
 	assert(air.Haze == Profiles.get("Temple").AtmosphereHaze, "свет базы не включился")
 	assert(Profiles.object("BaseWarsSky").SkyboxUp == "rbxassetid://" .. Profiles.SKIES[Profiles.get("Temple").Sky].up, "небо базы не включилось")
 	local clouds, bloom = Profiles.object("BaseWarsClouds"), Profiles.object("BaseWarsBloom")
@@ -2836,6 +2862,12 @@ if SCENARIO == "trials" or SCENARIO == "trialsview" or SCENARIO == "trialintro" 
 			end
 		end
 		local card, bar = pg.TrialBoss.Card, pg.TrialBoss.BossBar
+		do -- телефон 844×390: таймер и полоса целиком в верхней полоске Roblox и не ложатся друг на друга
+			local low = Bosses.phoneTop(Vector2.new(844, 390), 58)
+			check("телефон: таймер и полоса над боссом", low.timer >= -58 and low.timer + 28 <= low.bar and low.bar + 18 <= 0)
+			check("телефон: полоса поставлена по-телефонному", bar.Size.Y.Offset == 18 and bar.Position.Y.Offset == Bosses.phoneTop(Vector2.new(844, 390), 0).bar)
+			check("компьютер: раскладка обычная", Bosses.phoneTop(Vector2.new(1280, 720), 58) == nil)
+		end
 		print("-- fov|" .. workspace.CurrentCamera.FieldOfView)
 		print(string.format("-- ui|%s|%s|%s|%s|%.2f", tostring(card.Visible), card.BossName.Text, card.BossTitle.Text, tostring(bar.Visible), bar.Fill.Size.X.Scale))
 	elseif SCENARIO == "trialsview" then

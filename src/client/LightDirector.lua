@@ -7,6 +7,7 @@
 -- берёт NoSky, чтобы свет и дымка не зависели от неба прежнего места.
 
 local ContentProvider = game:GetService("ContentProvider")
+local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
@@ -19,28 +20,36 @@ local RETRIES = { 2, 5, 15, 40 } -- через сколько секунд сн�
 
 local current = "Lobby"
 local skyState = {} -- [имя неба] = "loading" | "ok" | "failed"
-local skyShown = nil -- какое небо и в каком состоянии сейчас стоит
-local pulse = 0
+local skyShown = "Sunsetfalse" -- какое небо стоит и загружены ли его картинки
+local veiled = false -- вместо дымки стоит туман
+local veil = 0 -- номер последней подмены дымки
+local air = nil -- наша Atmosphere, пока она снята
 
--- Дымка берёт цвет у неба и после смены картинок может держать цвет прежнего. Переключение CelestialBodiesShown
--- заставляет движок пересчитать её (на один кадр пропадает солнце). Второй раз — если картинки пришли чуть позже.
-local function refreshSky()
-	pulse += 1
-	local mine = pulse
-	task.spawn(function()
-		for try = 1, 2 do
-			if try > 1 then
-				task.wait(0.3)
-			end
-			local sky = LightProfiles.object("BaseWarsSky")
-			if mine ~= pulse or not sky then
-				return
-			end
-			sky.CelestialBodiesShown = false
-			RunService.Heartbeat:Wait()
-			sky.CelestialBodiesShown = true
-		end
-	end)
+-- Roblox пересчитывает цвет дымки и свет от нового неба не сразу, а по частям, около сотни кадров: всё это время
+-- даль окрашена прежним небом (замер на базе Лотоса: 17 секунд при 6 кадрах в секунду). Поэтому на это время
+-- вместо Atmosphere стоит простой туман Lighting.Fog: он цвета неба не берёт. Свет от неба тоже выключен.
+local VEIL_FRAMES = 130
+local VEIL_SECONDS = 30 -- дольше не держим ни при какой частоте кадров
+
+local function restoreAir()
+	if air then
+		air.Parent = Lighting
+		air = nil
+	end
+	Lighting.FogEnd = 100000
+end
+
+local function hideAir(profile)
+	air = LightProfiles.object("BaseWarsAtmosphere")
+	if air then
+		air.Parent = nil
+	end
+	local color = LightProfiles.value("AtmosphereColor", profile.AtmosphereColor)
+	Lighting.FogColor = color:Lerp(LightProfiles.value("AtmosphereDecay", profile.AtmosphereDecay), 0.5)
+	Lighting.FogStart = 60
+	Lighting.FogEnd = 420 / math.max(profile.AtmosphereDensity, 0.1)
+	Lighting.EnvironmentDiffuseScale = 0
+	Lighting.EnvironmentSpecularScale = 0
 end
 
 local function show()
@@ -48,11 +57,33 @@ local function show()
 	local state = skyState[sky]
 	-- в лобби небо лежит в самом файле игры: замену ставим, только если оно точно не загрузилось
 	local noSky = state == "failed" or (state ~= "ok" and current ~= "Lobby")
-	LightProfiles.apply(LightProfiles.get(current, { lite = LiteMode.isOn(), noSky = noSky }))
-	local now = sky .. tostring(state)
-	if skyShown ~= now then
+	local profile = LightProfiles.get(current, { lite = LiteMode.isOn(), noSky = noSky })
+	restoreAir()
+	LightProfiles.apply(profile)
+	-- новое небо или его картинки только что пришли: пересчёт начинается заново
+	local now = sky .. tostring(state == "ok")
+	local fresh = skyShown ~= now
+	if fresh then
 		skyShown = now
-		refreshSky()
+		veil += 1
+		veiled = current ~= "Lobby" -- закат в лобби встаёт сразу, его не подменяем
+	end
+	if veiled then
+		hideAir(profile)
+	end
+	if fresh and veiled then
+		local mine, started = veil, os.clock()
+		task.spawn(function()
+			local frames = 0
+			while mine == veil and frames < VEIL_FRAMES and os.clock() - started < VEIL_SECONDS do
+				RunService.Heartbeat:Wait()
+				frames += 1
+			end
+			if mine == veil then
+				veiled = false
+				show()
+			end
+		end)
 	end
 end
 

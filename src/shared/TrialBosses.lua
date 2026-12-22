@@ -57,6 +57,17 @@ TrialBosses.Voice = {
 	troll = { "BossRoar", 0.9 },
 }
 
+-- Телефон боком: таймер и полоса босса поднимаются в верхнюю полоску экрана, где стоят кнопки Roblox. Середина
+-- её свободна, а под ней босс виден целиком, и окно оружия слева ни с чем не пересекается.
+-- Возвращает { timer, bar, width } — отступы от верха ScreenGui (отрицательные) и ширину полосы; nil — обычный экран.
+function TrialBosses.phoneTop(viewport, inset)
+	if not viewport or viewport.Y >= 500 then
+		return nil
+	end
+	local top = 2 - inset
+	return { timer = top, bar = top + 31, width = math.clamp(viewport.X - 490, 220, 420) }
+end
+
 function TrialBosses.isGiant(look)
 	return look == "golem" or look == "troll"
 end
