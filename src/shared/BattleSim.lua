@@ -103,7 +103,9 @@ function BattleSim.new(Config)
 	end
 
 	-- Точное пересечение отрезка с замком: сота — это три полосы |ось| < R, отрезок обрезается каждой.
-	-- Возвращает доли отрезка, на которых он входит в замок и выходит из него, или nil, если не задевает.
+	-- Возвращает доли отрезка, на которых он входит в замок и выходит из него, или nil, если не задевает,
+	-- и пересекает ли он при этом стену на входе и на выходе. Начало или конец ровно на грани — тоже
+	-- пересечение (отчёт dot 117), иначе стену можно пройти в два шага: до грани и от неё.
 	-- Ловит и короткий срез угла (отчёты dot 103 и 109), и любую длину без проб по точкам.
 	local WALL_R = Map.CastleApothem - 1
 	local function clipCastle(s, ax, az, bx, bz)
@@ -114,6 +116,7 @@ function BattleSim.new(Config)
 			return nil -- весь отрезок по одну сторону замка: так отсекается почти всё поле
 		end
 		local t0, t1 = 0, 1
+		local enters, leaves = false, false
 		for axis = 1, 3 do
 			local pa, pb
 			if axis == 1 then
@@ -133,24 +136,26 @@ function BattleSim.new(Config)
 				if near > far then
 					near, far = far, near
 				end
+				enters = enters or near >= 0
+				leaves = leaves or far <= 1
 				t0, t1 = math.max(t0, near), math.min(t1, far)
 				if t0 >= t1 then
 					return nil
 				end
 			end
 		end
-		return t0, t1
+		return t0, t1, enters, leaves
 	end
 
 	-- Каждый проход сквозь стену (вход и выход) должен попадать в проём открытых ворот
 	function Sim.walled(m, lane, ax, az, bx, bz)
 		for s = 1, 2 do
-			local t0, t1 = clipCastle(s, ax, az, bx, bz)
+			local t0, t1, enters, leaves = clipCastle(s, ax, az, bx, bz)
 			if t0 then
-				if t0 > 0 and not atOpenGate(m, s, ax + (bx - ax) * t0, az + (bz - az) * t0) then
+				if enters and not atOpenGate(m, s, ax + (bx - ax) * t0, az + (bz - az) * t0) then
 					return true
 				end
-				if t1 < 1 and not atOpenGate(m, s, ax + (bx - ax) * t1, az + (bz - az) * t1) then
+				if leaves and not atOpenGate(m, s, ax + (bx - ax) * t1, az + (bz - az) * t1) then
 					return true
 				end
 			end
