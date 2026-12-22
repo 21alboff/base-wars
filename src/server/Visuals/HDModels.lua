@@ -1059,6 +1059,7 @@ HDModels.CloudYaw = 0
 --   shift   — { x, z }: сдвиг габарита модели, чтобы середина стен (а не крыши с навесами) пришлась на центр плиты;
 --   room    — если есть, внутри делается комната с настоящей дверью (HDModels.room). Поля: rect (RoomRect),
 --             roomHeight (RoomHeight), door (DoorArch), furnish (функция мебели из Visuals/Furnish), walls ({ цвет, материал });
+--   windows — светящиеся пластинки поверх нарисованных окон (WINDOWS в RaceBuildings);
 --   body    — { ширина, высота, глубина } невидимой коробки, сквозь которую нельзя пройти (у зданий без комнаты).
 -- Возвращает true, если поставила; иначе площадка строит старое здание из деталей.
 function HDModels.house(k, race, what, spec, w, d, side, rng)
@@ -1120,6 +1121,28 @@ function HDModels.house(k, race, what, spec, w, d, side, rng)
 		body.Transparency = 1
 		body.CastShadow = false
 		body.Name = "Body"
+	end
+	-- свет в окнах; лежит внутри HD, чтобы прятаться вместе с оболочкой, когда игрок в доме (Interiors)
+	if spec.windows then
+		local wk = Kit.new(m, origin, 1, nil)
+		local cx, cz = (lo.X + hi.X) / 2, (lo.Z + hi.Z) / 2
+		for _, q in ipairs(spec.windows) do
+			local x, y, z, ww, wh = cx + q[1], lo.Y + q[2], cz + q[3], q[4], q[5]
+			local pane
+			if q[7] then
+				pane = wk.tube(ww, 0.06, x, y, z, spec.windows.color, Kit.Mat.Neon, q[6] == "z" and 90 or 0, 0, q[6] == "x" and 90 or 0)
+			elseif q[6] == "z" then
+				pane = wk.box(ww, wh, 0.06, x, y, z, spec.windows.color, Kit.Mat.Neon)
+			else
+				pane = wk.box(0.06, wh, ww, x, y, z, spec.windows.color, Kit.Mat.Neon)
+			end
+			Kit.noShadow(pane)
+			pane.Name = "WindowGlow"
+			pane.Transparency = spec.windows.clear
+			pane.CanCollide = false
+			pane.CanQuery = false
+			pane.CanTouch = false
+		end
 	end
 	-- флаг команды на углу плиты, слева от входа
 	teamFlag(Kit.new(house, k.origin * CFrame.new(0, 0.5, 0), 1, nil), side, -w / 2 + 1, -d / 2 + 1, 0,

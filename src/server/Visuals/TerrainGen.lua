@@ -222,6 +222,20 @@ function TerrainGen.applyLighting()
 		return e
 	end
 
+	-- небо одинаковое со всех сторон, поэтому швов и «неправильной» стороны нет; солнце рисует сам движок
+	try(function()
+		if light.Sky then
+			local sky = effect("Sky", "BaseWarsSky")
+			local side = "rbxassetid://" .. light.Sky.side
+			for _, face in ipairs({ "SkyboxFt", "SkyboxBk", "SkyboxLf", "SkyboxRt" }) do
+				sky[face] = side
+			end
+			sky.SkyboxUp = "rbxassetid://" .. light.Sky.up
+			sky.SkyboxDn = "rbxassetid://" .. light.Sky.down
+			sky.SunAngularSize = 16
+			sky.StarCount = 0
+		end
+	end)
 	try(function()
 		local atmosphere = effect("Atmosphere", "BaseWarsAtmosphere")
 		atmosphere.Density = light.AtmosphereDensity
@@ -235,7 +249,7 @@ function TerrainGen.applyLighting()
 		local cc = effect("ColorCorrectionEffect", "BaseWarsColor")
 		cc.Saturation = light.Saturation
 		cc.Contrast = light.Contrast
-		cc.TintColor = Color3.fromRGB(255, 247, 236)
+		cc.TintColor = Color3.fromRGB(table.unpack(light.Tint))
 	end)
 	try(function()
 		local bloom = effect("BloomEffect", "BaseWarsBloom")
