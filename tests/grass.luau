@@ -5,6 +5,12 @@ local Config = require("../src/shared/Config")
 
 local camps = R.camps(Config)
 assert(#camps == 2 * #Config.Creeps.camps, "кэмпы обеих сторон")
+for _, c in ipairs(Config.Creeps.camps) do
+	local safe = (Config.Creeps.levels[c.level].hazards or {}).safe
+	for _, a in ipairs(camps) do
+		assert(not safe or math.abs(a.x) ~= c.x or a.z ~= c.z or a.clear > safe.area, "трава на краю обвала: " .. c.kind)
+	end
+end
 local n, empty, kinds, seen = 0, 0, { 0, 0, 0 }, {}
 for i = -100, 100 do
 	for j = -55, 55 do
@@ -15,7 +21,7 @@ for i = -100, 100 do
 			assert(x >= i * 3 and x < (i + 1) * 3 and z >= j * 3 and z < (j + 1) * 3, "пучок вышел из клетки")
 			assert(tall > 0.25 and tall < 1.6 and yaw >= 0 and yaw <= 2 * math.pi, "высота " .. tall)
 			for _, c in ipairs(camps) do
-				assert((x - c.x) ^ 2 + (z - c.z) ^ 2 >= R.CampClear ^ 2, "трава на арене кэмпа")
+				assert((x - c.x) ^ 2 + (z - c.z) ^ 2 >= c.clear ^ 2, "трава на арене кэмпа")
 			end
 			local x2, z2, _, kind2 = R.tuft(i, j, 3, camps)
 			assert(x2 == x and z2 == z and kind2 == kind, "у разных игроков разная трава")
