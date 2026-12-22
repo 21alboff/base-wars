@@ -201,9 +201,9 @@ local function house(parent, cf, w, h, d, rng, detail)
 		smoke.Speed = NumberRange.new(2, 3)
 		smoke.SpreadAngle = Vector2.new(8, 8)
 		smoke.Acceleration = Vector3.new(0.3, 0.1, 0.5)
-		smoke.Size = NumberSequence.new(2, 7)
-		smoke.Transparency = NumberSequence.new(0.72, 1)
-		smoke.Color = ColorSequence.new(rgb(226, 214, 204))
+		smoke.Size = NumberSequence.new(3, 11)
+		smoke.Transparency = NumberSequence.new(0.45, 1)
+		smoke.Color = ColorSequence.new(rgb(150, 138, 132)) -- темнее неба, иначе дым на нём не виден
 		smoke.Parent = top
 	end
 	local cols = detail and 2 or 3

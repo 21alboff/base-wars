@@ -363,13 +363,14 @@ local function monument(model, c)
 		local a = math.rad(i * 60 + 30)
 		local nozzle = Kit.noShadow(k.tube(0.8, 1.2, math.cos(a) * 16.2, 1.1, math.sin(a) * 16.2, GOLD, M.Metal))
 		local jet = Instance.new("ParticleEmitter")
+		jet.EmissionDirection = Enum.NormalId.Right -- труба лежит на боку (Kit.tube): вверх у неё смотрит ось X
 		jet.Rate = 16
 		jet.Lifetime = NumberRange.new(1, 1.15)
 		jet.Speed = NumberRange.new(13, 14)
 		jet.Acceleration = Vector3.new(-math.cos(a) * 3, -26, -math.sin(a) * 3)
 		jet.SpreadAngle = Vector2.new(3, 3)
-		jet.Size = NumberSequence.new(0.35, 0.7)
-		jet.Transparency = NumberSequence.new(0.25, 0.75)
+		jet.Size = NumberSequence.new(0.7, 1.3)
+		jet.Transparency = NumberSequence.new(0.1, 0.7)
 		jet.Color = ColorSequence.new(rgb(214, 238, 248))
 		jet.Parent = nozzle
 		if i == 0 then
