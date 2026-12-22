@@ -66,7 +66,7 @@ ProfileClient.onChanged(function(profile, status, note)
 	local s = profile.stats
 	local text
 	if s.matches == 0 and s.left == 0 then
-		text = "Добро пожаловать! Ваш прогресс будет сохраняться."
+		text = "Добро пожаловать!"
 	else
 		text = ("Прогресс загружен: матчей %d, побед %d, печатей %d."):format(s.matches, s.wins, profile.currencies.seals or 0)
 	end

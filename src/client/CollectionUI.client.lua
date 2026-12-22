@@ -227,7 +227,7 @@ buyButton.Activated:Connect(function()
 		if pending == asked then
 			buying = false
 			pending = nil
-			claimNote = nil
+			claimNote = "Ответ задерживается."
 			refresh()
 		end
 	end)
@@ -237,6 +237,9 @@ RewardEvent.OnClientEvent:Connect(function(out)
 	-- ответ на чужой или прошлый запрос (например, с карточки итога) не считаем ответом на этот (отчёт dot 84)
 	if type(out) ~= "table" or not out.claim or not pending or out.request ~= pending or out.item ~= buying then
 		if type(out) == "table" and out.claim and gui.Enabled then
+			if not pending then
+				claimNote = nil -- поздний ответ дошёл: «задерживается» уже неправда
+			end
 			refresh() -- баланс и следующая награда могли измениться
 		end
 		return
@@ -244,7 +247,7 @@ RewardEvent.OnClientEvent:Connect(function(out)
 	buying = false
 	pending = nil
 	if out.ok then
-		claimNote = "Открыто: " .. tostring(out.text) .. (out.unsaved and " · ещё не записано, повторим сами" or "")
+		claimNote = "Открыто: " .. tostring(out.text) .. (out.unsaved and " · ещё не записано" or "")
 	else
 		claimNote = type(out.text) == "string" and out.text or nil
 	end
