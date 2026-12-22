@@ -1,0 +1,8 @@
+{
+ "comment": "Кочки луговой травы боевой карты. Лепит tools/textures/make_meadow.py (без Meshy и кредитов), здесь только имена для загрузки: hdcloud.py upload tools/hdcloud/meadow.json --out ПАПКА",
+ "items": [
+  {"name": "Meadow_Grass"},
+  {"name": "Meadow_Flowers"},
+  {"name": "Meadow_Tall"}
+ ]
+}

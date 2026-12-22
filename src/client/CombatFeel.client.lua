@@ -359,7 +359,6 @@ end)
 ------------------------------------------------------------------
 -- Попадания: свои удары и удары по себе
 ------------------------------------------------------------------
-local swingSign = 1
 local creepStrike -- раздел 3, ниже
 HitEvent.OnClientEvent:Connect(function(data)
 	if typeof(data) ~= "table" or typeof(data.position) ~= "Vector3" then
@@ -371,20 +370,13 @@ HitEvent.OnClientEvent:Connect(function(data)
 	local label = data.label or "light"
 	local heavy = label == "heavy" or label == "crit" or label == "exposed"
 	local character = myCharacter()
-	if data.attacker == player then
-		-- свой удар попал: экран чуть поворачивается за клинком, тяжёлый — сильнее и с кивком
-		swingSign = -swingSign
-		if heavy then
-			kick(3.5 * swingSign, -1.4, -4)
-		else
-			kick(1.6 * swingSign, -0.5, -1.5)
-		end
-	elseif character and data.target == character and label ~= "dodge" then
+	-- свой попавший удар качает камеру сразу, не дожидаясь сервера: HeroCombat зовёт Kick и Rumble
+	if character and data.attacker ~= player and data.target == character and label ~= "dodge" then
 		local hum = character:FindFirstChildOfClass("Humanoid")
 		local part = hum and hum.MaxHealth > 0 and (tonumber(data.amount) or 0) / hum.MaxHealth or 0.1
 		if label == "block" then
 			hurtFlash(0.2, Color3.fromRGB(120, 170, 255))
-			kick(1.2 * swingSign, 0.6, 0)
+			kick(1.2, 0.6, 0)
 		else
 			hurtFlash(0.25 + part * 3 + (heavy and 0.2 or 0))
 			kick(rng:NextNumber() < 0.5 and -2.2 or 2.2, 1, heavy and 3 or 1)

@@ -51,6 +51,10 @@ downEvent.Parent = folder
 local strikeEvent = Instance.new("BindableEvent")
 strikeEvent.Name = "Strike"
 strikeEvent.Parent = folder
+-- Свой удар попал: Freeze(секунды, отдача) — тело замирает в ударе, а потом чуть отскакивает назад (ролик ilias)
+local freezeEvent = Instance.new("BindableEvent")
+freezeEvent.Name = "Freeze"
+freezeEvent.Parent = folder
 folder.Parent = workspace
 
 local actors = {} -- [character] = { holder, root, hum, skill, start, travel, down, last, lastT, castAt }
@@ -377,6 +381,7 @@ local function begin(a, skill)
 	a.prev = a.skill and a.pose or nil
 	a.skill, a.start = skill, os.clock()
 	a.exitAt, a.struck, a.slashed = nil, false, false
+	a.frozen, a.recoil = nil, nil
 	a.staff = isStaff(a.character)
 end
 
@@ -569,6 +574,9 @@ local function stepActor(a, now)
 		return
 	end
 	local t = now - a.start
+	if a.frozen and now < a.frozen.untilT then
+		t = a.frozen.t
+	end
 	local length = Poses.length(skill)
 	local carry
 	local tr = a.travel
@@ -580,6 +588,11 @@ local function stepActor(a, now)
 			local world = tr.offset * (1 - k) + Vector3.new(0, tr.arc * 4 * k * (1 - k), 0)
 			carry = a.root.CFrame:VectorToObjectSpace(world)
 		end
+	end
+	local back = a.recoil
+	if back and now >= back.start and not carry then
+		local k = (now - back.start) / 0.26
+		carry = k < 1 and Vector3.new(0, 0, back.power * math.sin(math.sqrt(k) * math.pi)) or nil
 	end
 	if not a.struck and not skill.hold and t >= skill.keys[2][1] * 0.7 then
 		a.struck = true
@@ -655,6 +668,18 @@ strikeEvent.Event:Connect(function(index)
 	elseif a.skill and a.skill.strike then
 		stopSkill(a)
 	end
+end)
+
+freezeEvent.Event:Connect(function(seconds, back)
+	local a = player.Character and actors[player.Character]
+	if not a or not a.skill or not a.skill.strike or a.frozen then
+		return
+	end
+	local now = os.clock()
+	a.frozen = { t = now - a.start, untilT = now + seconds }
+	a.start += seconds
+	a.recoil = { start = now + seconds, power = back }
+	Fx.freeze(seconds)
 end)
 
 -- Способность сработала: сервер ставит перезарядку CD_<слот>. С карточкой «Второй заряд» перезарядка

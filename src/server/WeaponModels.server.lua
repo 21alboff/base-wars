@@ -4,6 +4,7 @@
 -- в нуле, ось оружия +Y (размеры — Shared.WeaponShapes). Надевает их на оружие WeaponLook.client.lua.
 -- Так же раздаются модели скелета и костяной стены Necro_* (Shared.NecroShapes, надевает NecroLook.client.lua)
 -- и птиц лобби Bird_* (Shared.BirdShapes, двигает LobbyLife.client.lua).
+-- Кочки луговой травы Meadow_* попадают в ReplicatedStorage.GrassModels вместо запасных шаблонов (ставит Grass.client.lua).
 -- Часть не загрузилась — папка останется без неё, и клиент покажет оружие, собранное из простых деталей.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -39,13 +40,40 @@ local function share(name)
 	m.Parent = out
 end
 
+-- Кочка травы: сетка из облака, а картинка с шаблона в файле места: скриптом картинку SurfaceAppearance не задать
+local grass = ReplicatedStorage:FindFirstChild("GrassModels")
+local function shareGrass(name)
+	local spare = grass and grass:FindFirstChild(name)
+	local cloud = ServerStorage.HDModels:FindFirstChild(name)
+	local mesh = cloud and (cloud:IsA("MeshPart") and cloud or cloud:FindFirstChildWhichIsA("MeshPart", true))
+	local skin = spare and spare:FindFirstChild("Skin")
+	if not mesh or not skin or spare:GetAttribute("Cloud") then
+		return
+	end
+	local p = mesh:Clone()
+	p:ClearAllChildren()
+	p.Name = name
+	p.Anchored = true
+	p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = false, false, false, false
+	p.Material = spare.Material
+	p.Color = spare.Color
+	skin:Clone().Parent = p
+	p:SetAttribute("Cloud", true)
+	spare:Destroy()
+	p.Parent = grass
+end
+
 -- модели из облака подъезжают по одной уже после старта
 local folder = ServerStorage:WaitForChild("HDModels", 60)
 if folder then
 	folder.ChildAdded:Connect(function(child)
 		share(child.Name)
+		shareGrass(child.Name)
 	end)
 	for name in pairs(Shapes) do
 		share(name)
+	end
+	for _, spare in ipairs(grass and grass:GetChildren() or {}) do
+		shareGrass(spare.Name)
 	end
 end

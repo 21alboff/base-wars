@@ -442,11 +442,125 @@ local function softAim()
 	end
 end
 
+local Show = require(script.Parent:WaitForChild("SkillShow"))
+
+------------------------------------------------------------------
+-- Попадание (приёмы из ролика ilias): белая вспышка, искры по ходу удара, отлёт цели — HitPunch; у своего удара ещё
+-- звук, короткое замирание, отдача назад и дрожь камеры. Свой удар рисуем сразу, в момент касания: ответ сервера
+-- приходит на пинг позже, и удар казался ватным. Сервер потом присылает цифру урона.
+------------------------------------------------------------------
+local Punch = require(script.Parent:WaitForChild("HitPunch"))
+local drawn = setmetatable({}, { __mode = "k" }) -- [цель] = до какого времени ждём ответа сервера на уже нарисованный удар
+local swingSign = 1
+local lastFeel = -math.huge
+
+local function playSound(position, power)
+	power = power or 1
+	local ids = Config.Sounds and Config.Sounds.Enabled and Config.Sounds.Melee
+	local slot = ids and ids[1] and SoundBank.claim(0.8) -- общий микшер (Shared.SoundBank)
+	if not slot then
+		return
+	end
+	local holder = Instance.new("Attachment")
+	holder.WorldPosition = position
+	holder.Parent = workspace.Terrain
+	local sound = Instance.new("Sound")
+	sound.SoundId = ids[1]
+	sound.Volume = (Config.Sounds.Volume or 0.5) * (0.85 + 0.15 * power)
+	sound.PlaybackSpeed = 1.08 - 0.12 * power + math.random() * 0.16 -- сильный удар звучит ниже и громче
+	sound.Parent = holder
+	SoundBank.bind(slot, sound)
+	sound:Play()
+	Debris:AddItem(holder, 2)
+end
+
+local function feel(folderName, name, ...)
+	local f = workspace:FindFirstChild(folderName)
+	local e = f and f:FindFirstChild(name)
+	if e then
+		e:Fire(...)
+	end
+end
+
+-- Что чувствует бьющий: один раз за удар, даже если задело нескольких
+local function ownImpact(power, ranged)
+	local now = os.clock()
+	if now - lastFeel < 0.15 then
+		return
+	end
+	lastFeel = now
+	swingSign = -swingSign
+	local strong = power >= 2
+	hitStopUntil = now + (strong and H.hitStop.heavy or H.hitStop.light)
+	feel("CombatFeel", "Rumble", 0.1 + 0.15 * power, 0.12 + 0.05 * power)
+	if ranged then
+		return -- отдача посоха уже была при выстреле
+	end
+	feel("CombatFeel", "Kick", (strong and 3.5 or 1.6 * power) * swingSign, strong and -1.4 or -0.5, strong and -4 or -1.5)
+	task.delay(0.05, feel, "SkillAction", "Freeze", 0.05 + 0.05 * power, 0.2 + 0.35 * power) -- серп успевает раскрыться
+end
+
+-- from — откуда бьют (nil — неизвестно), attacker — игрок, чей это удар
+local function impact(target, position, from, power, attacker, ranged)
+	if not SoundBank.staffHit({ attacker = ranged and attacker or nil, position = position }) then -- у посоха свой звук (Audio)
+		playSound(position, power)
+	end
+	if target and target.Parent then
+		local mage = ranged and Show.PAL.mage
+		Punch.hit(target, position, {
+			dir = from and position - from,
+			power = power,
+			colors = mage and { mage.core, mage.accent } or nil,
+			stiff = target:GetAttribute("Soldier") and 1 or target:FindFirstChild("ArmR") and 0.3 or 0.7, -- зверя ещё толкает сервер
+		})
+	end
+	if attacker == player then
+		ownImpact(power, ranged)
+	end
+end
+
+-- Существа Коридора испытаний: их не ведёт CreepLife, поэтому погибшего лопаем здесь
+local function popTrialMonster(target)
+	local hum = target and target:GetAttribute("TrialMonster") and target:FindFirstChildOfClass("Humanoid")
+	local troot = hum and (target:FindFirstChild("HumanoidRootPart") or target.PrimaryPart)
+	if not troot then
+		return
+	end
+	local body = target:FindFirstChild("Body") or target:FindFirstChild("Torso") or troot
+	local head = target:FindFirstChild("Head") or body
+	local colors = { body.Color, head.Color, body.Color:Lerp(Color3.new(1, 1, 1), 0.25) } -- погибшего сервер красит в серый
+	task.delay(0.12, function()
+		if target.Parent and hum.Health <= 0 then
+			Punch.pop(target, troot.Position, body.Size.Magnitude / 2, colors)
+		end
+	end)
+end
+
+-- Свой удар мечом: по кому он точно пройдёт на сервере (те же дальность, сектор, высота и стены)
+local function drawOwnHits(targets, power)
+	local look = Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z).Unit
+	local reach = reachNow()
+	for _, t in ipairs(targets) do
+		local troot = t:FindFirstChild("HumanoidRootPart") or t.PrimaryPart
+		if troot and not Players:GetPlayerFromCharacter(t) then
+			local offset = Vector3.new(troot.Position.X - root.Position.X, 0, troot.Position.Z - root.Position.Z)
+			if offset.Magnitude <= reach + 2 and (offset.Magnitude < 2 or look:Dot(offset.Unit) > -0.2)
+				and math.abs(troot.Position.Y - root.Position.Y) <= (H.reachHeight or 8)
+				and Sight.clear(root.Position, troot.Position, { character, t }, player:GetAttribute("MatchSide")) then
+				drawn[t] = os.clock() + 0.6
+				Punch.markHero(t)
+				impact(t, troot.Position, root.Position, power, player, false)
+			end
+		end
+	end
+end
+
 ------------------------------------------------------------------
 -- Посох мага: светящийся заряд летит от навершия к цели (или на всю дальность, если промах),
 -- чтобы дальний бой было видно (замечание ilias: «у мага должна быть дальняя атака»).
 -- Свой выстрел рисуем сразу при нажатии, чужие приходят с сервера (StaffBolt).
 ------------------------------------------------------------------
+local staffLandsAt = 0 -- когда свой последний заряд долетит
 local STAFF_SPEED = 120 -- стадов в секунду: 26 стадов за ~0,2 с, полёт видно, но урон не «опаздывает»
 local staffFolder = Instance.new("Folder")
 staffFolder.Name = "StaffShots"
@@ -456,8 +570,6 @@ local function staffColor()
 	local c = Config.HeroClasses.mage.color
 	return Color3.fromRGB(c[1], c[2], c[3])
 end
-
-local Show = require(script.Parent:WaitForChild("SkillShow"))
 
 -- power — номер удара серии (третий ярче) или "heavy": только для вида
 local function staffShot(from, to, heavy, power)
@@ -527,7 +639,7 @@ local function shootStaff(targets, heavy, power)
 	local reach = reachNow()
 	local from = Sight.muzzle(root.Position, staffTip(), { character }, player:GetAttribute("MatchSide"))
 	local look = root.CFrame.LookVector
-	local best, bestD = nil, math.huge
+	local best, bestD, victim = nil, math.huge, nil
 	for _, t in ipairs(targets) do
 		local troot = t:FindFirstChild("HumanoidRootPart") or t.PrimaryPart
 		if troot then
@@ -544,7 +656,7 @@ local function shootStaff(targets, heavy, power)
 			if d3 < bestD and d <= reach + 2 and level and ahead then
 				local hitAt = Sight.shotAt(root.Position, troot.Position, { character, t }, player:GetAttribute("MatchSide"))
 				if hitAt then
-					best, bestD = hitAt, d3
+					best, bestD, victim = hitAt, d3, t
 				end
 			end
 		end
@@ -553,6 +665,16 @@ local function shootStaff(targets, heavy, power)
 	-- промах: заряд гаснет о стену там же, где его остановит сервер (отчёт dot 95)
 	local to = best or Sight.shotEnd(root.Position, root.Position + flatLook * reach, { character }, player:GetAttribute("MatchSide"))
 	staffShot(from, to, heavy, power)
+	local flight = (to - from).Magnitude / STAFF_SPEED
+	staffLandsAt = os.clock() + flight
+	if victim and not Players:GetPlayerFromCharacter(victim) then
+		-- вспышка, искры и отлёт — когда заряд долетел
+		drawn[victim] = staffLandsAt + 0.6
+		Punch.expect(victim, staffLandsAt)
+		Punch.markHero(victim)
+		local origin = root.Position
+		task.delay(flight, impact, victim, to, origin, heavy and 2 or power == 3 and 1.5 or 1, player, true)
+	end
 end
 
 StaffEvent.OnClientEvent:Connect(function(attacker, from, to, heavy)
@@ -635,8 +757,11 @@ local function lightAttack()
 				pose(95, 0, 0.08, Enum.EasingStyle.Quart) -- толчок посохом: заряд вылетает
 			end
 			shootStaff(targets, false, index)
-		elseif not body then
-			pose(swing[2][1], swing[2][2], 0.1, Enum.EasingStyle.Quart)
+		else
+			if not body then
+				pose(swing[2][1], swing[2][2], 0.1, Enum.EasingStyle.Quart)
+			end
+			drawOwnHits(targets, index == 3 and 1.5 or 1)
 		end
 		AttackEvent:FireServer("light", targets, { falling = falling or isFalling(), sprint = sprint })
 		task.delay(math.max(0.05, lightTime - H.light.hitDelay), function()
@@ -681,8 +806,11 @@ local function releaseCharge()
 			pose(95, 0, 0.12, Enum.EasingStyle.Quart) -- сильный заряд: посох вперёд, большой шар
 		end
 		shootStaff(targets, true, "heavy")
-	elseif not body then
-		pose(10, 0, 0.12, Enum.EasingStyle.Quart)
+	else
+		if not body then
+			pose(10, 0, 0.12, Enum.EasingStyle.Quart)
+		end
+		drawOwnHits(targets, 2)
 	end
 	AttackEvent:FireServer("heavy", targets, { falling = isFalling(), sprint = runTime >= H.sprintAfter })
 	task.delay(H.heavy.time, function()
@@ -1126,13 +1254,19 @@ end), false, Enum.KeyCode.ButtonL3)
 
 ContextActionService:BindAction("HeroDeposit", touchAction(setDeposit), true, Enum.KeyCode.ButtonY)
 
-ContextActionService:SetTitle("HeroAttack", "Удар")
+-- Без сенсора кнопок нет, и Roblox на каждую подпись и место пишет в Output «could not find the function»
+local function setTouchTitle(name, title)
+	if UserInputService.TouchEnabled then
+		ContextActionService:SetTitle(name, title)
+	end
+end
+setTouchTitle("HeroAttack", "Удар")
 -- Место и размер кнопок под палец (UiFit.touchLayout): «Удар» слева от прыжка Roblox, «Зелье» и «В казну» над
 -- ними, слева от «Удара» — столбик умений Q и W. На планшете прыжок крупнее, и всё сдвигается.
--- Кнопок нет на компьютере без сенсора: GetButton вернёт nil. «Зелье» привязано не всегда — тогда пропускаем.
+-- «Зелье» привязано не всегда — тогда пропускаем.
 local UiFit = require(script.Parent:WaitForChild("UiFit"))
 local function placeTouchButton(name)
-	local b = UiFit.touchLayout(staminaGui)[name]
+	local b = UserInputService.TouchEnabled and UiFit.touchLayout(staminaGui)[name]
 	if not b then
 		return
 	end
@@ -1160,15 +1294,17 @@ local function refreshPotionButton()
 		ContextActionService:UnbindAction("HeroPotion")
 	end
 	if potionBound then
-		ContextActionService:SetTitle("HeroPotion", "Зелье ×" .. n)
+		setTouchTitle("HeroPotion", "Зелье ×" .. n)
 	end
 end
 player:GetAttributeChangedSignal("Potions"):Connect(refreshPotionButton)
 refreshPotionButton()
-ContextActionService:SetTitle("HeroDeposit", "В казну")
+setTouchTitle("HeroDeposit", "В казну")
 UiFit.onResize(staminaGui, function()
 	for _, name in ipairs({ "HeroAttack", "HeroPotion", "HeroDeposit" }) do
-		placeTouchButton(name)
+		if name ~= "HeroPotion" or potionBound then
+			placeTouchButton(name)
+		end
 	end
 end)
 
@@ -1201,8 +1337,9 @@ KnockEvent.OnClientEvent:Connect(function(data)
 end)
 
 ------------------------------------------------------------------
--- Эффекты попаданий: вспышка цели, искры, цифра, звук; у бьющего — стоп-кадр и тряска
+-- Ответ сервера: цифра урона и чужие попадания (свои уже нарисованы, см. drawOwnHits)
 ------------------------------------------------------------------
+local NOT_A_HIT = { dodge = true, block = true, slam = true, stun = true, mark = true, poison = true, rage = true, roar = true, opened = true }
 local LABEL_TEXT = { push = "толчок", block = "блок", dodge = "уклон", slam = "БУМ!", stun = "оглушён", mark = "МЕТКА", poison = "яд",
 	rage = "ЯРОСТЬ!", roar = "РЁВ!", opened = "РАСКРЫТ!" }
 local LABEL_COLOR = {
@@ -1223,38 +1360,6 @@ local LABEL_COLOR = {
 	opened = Color3.fromRGB(255, 220, 90),
 	roar = Color3.fromRGB(255, 150, 60),
 }
-
-local function playSound(position)
-	local ids = Config.Sounds and Config.Sounds.Enabled and Config.Sounds.Melee
-	local slot = ids and ids[1] and SoundBank.claim(0.8) -- общий микшер (Shared.SoundBank)
-	if not slot then
-		return
-	end
-	local holder = Instance.new("Attachment")
-	holder.WorldPosition = position
-	holder.Parent = workspace.Terrain
-	local sound = Instance.new("Sound")
-	sound.SoundId = ids[1]
-	sound.Volume = Config.Sounds.Volume or 0.5
-	sound.PlaybackSpeed = 0.9 + math.random() * 0.2
-	sound.Parent = holder
-	SoundBank.bind(slot, sound)
-	sound:Play()
-	Debris:AddItem(holder, 2)
-end
-
-local function flash(model)
-	if not model or not model.Parent then
-		return
-	end
-	local hl = Instance.new("Highlight")
-	hl.FillColor = Color3.fromRGB(255, 40, 40)
-	hl.FillTransparency = 0.35
-	hl.OutlineTransparency = 1
-	hl.DepthMode = Enum.HighlightDepthMode.Occluded
-	hl.Parent = model
-	Debris:AddItem(hl, 0.15)
-end
 
 local function sparks(position, heavy)
 	local holder = Instance.new("Attachment")
@@ -1302,15 +1407,6 @@ local function floatingText(position, text, color, big)
 	Debris:AddItem(holder, 0.8)
 end
 
-local shakeUntil, shakePower = 0, 0
-RunService:BindToRenderStep("HeroShake", Enum.RenderPriority.Camera.Value + 1, function()
-	local now = os.clock()
-	if now < shakeUntil and (Config.Graphics.CameraShake or 1) > 0 then
-		local p = shakePower * (Config.Graphics.CameraShake or 1)
-		camera.CFrame = camera.CFrame * CFrame.new((math.random() - 0.5) * p, (math.random() - 0.5) * p, 0)
-	end
-end)
-
 HitEvent.OnClientEvent:Connect(function(data)
 	if typeof(data) ~= "table" or typeof(data.position) ~= "Vector3" then
 		return
@@ -1337,15 +1433,6 @@ HitEvent.OnClientEvent:Connect(function(data)
 	end
 	local label = data.label or "light"
 	local heavy = label == "heavy" or label == "crit"
-	if label ~= "dodge" and label ~= "block" then
-		flash(data.target)
-	end
-	if label ~= "dodge" then
-		sparks(data.position, heavy)
-		if not SoundBank.staffHit(data) then -- у посоха мага свой звук (скрипт Audio)
-			playSound(data.position)
-		end
-	end
 	local text = LABEL_TEXT[label] or tostring(data.amount or 0)
 	if label == "crit" then
 		text ..= "!"
@@ -1354,16 +1441,52 @@ HitEvent.OnClientEvent:Connect(function(data)
 	elseif label == "exposed" then
 		text ..= "!!" -- раскрытый голем: урон вдвое больше
 	end
-	floatingText(data.position, text, LABEL_COLOR[label] or LABEL_COLOR.light, heavy)
-
-	-- Свой удар попал: короткий стоп-кадр, у сильного ещё и тряска камеры
-	if data.attacker == player then
-		local now = os.clock()
-		hitStopUntil = now + (heavy and H.hitStop.heavy or H.hitStop.light)
-		if heavy then
-			shakeUntil = now + 0.12
-			shakePower = 0.35
+	local color = LABEL_COLOR[label] or LABEL_COLOR.light
+	local attacker = data.attacker
+	if NOT_A_HIT[label] or (attacker == nil and data.target ~= character) then
+		-- рёв, ярость, удар по земле, яд, блок: не попадание оружием
+		if label ~= "dodge" then
+			sparks(data.position, false)
+			playSound(data.position)
 		end
+		if label == "rage" then
+			Punch.white(data.target, false, Color3.fromRGB(255, 40, 40))
+		end
+		floatingText(data.position, text, color, false)
+		return
+	end
+
+	local now = os.clock()
+	local own = attacker == player
+	local cls = attacker and Config.HeroClasses[attacker:GetAttribute("HeroClass")]
+	local ranged = label ~= "skill" and cls ~= nil and cls.weapon ~= nil and cls.weapon.ranged == true
+	local aroot = attacker and attacker.Character and attacker.Character:FindFirstChild("HumanoidRootPart")
+	local wait = 0
+	if ranged then
+		-- заряд посоха ещё летит: цифра и вспышка ждут его
+		wait = own and staffLandsAt - now or aroot and (data.position - aroot.Position).Magnitude / STAFF_SPEED or 0
+		wait = math.clamp(wait, 0, 0.4)
+		Punch.expect(data.target, now + wait)
+	end
+	if attacker then
+		Punch.markHero(data.target)
+	end
+	local already = own and label ~= "skill" and data.target and (drawn[data.target] or 0) > now
+	if already then
+		drawn[data.target] = nil
+	end
+	local from = aroot and aroot.Position
+	local function show()
+		if not already then
+			impact(data.target, data.position, from, heavy and 2 or 1, attacker, ranged)
+		end
+		floatingText(data.position, text, color, heavy)
+		popTrialMonster(data.target)
+	end
+	if wait > 0.02 then
+		task.delay(wait, show)
+	else
+		show()
 	end
 end)
 

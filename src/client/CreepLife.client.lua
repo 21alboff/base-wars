@@ -9,7 +9,8 @@
 --     размах дубиной по кругу, рёв с раскинутыми руками;
 --   ранен (HurtAt): вздрагивает; оглушён (StunUntil): шатается, голова болтается; голем раскрылся (ExposedUntil):
 --     стоит согнувшись и тяжело дышит; ярость (Rage): движения быстрее и резче;
---   гибель (DieAt): зверь валится набок, великан падает ничком, потом тело уходит в землю.
+--   гибель (DieAt): зверь лопается на кубики своего цвета (HitPunch.pop), великан падает ничком и лопается на земле;
+--   удар героя наклоняет и отбрасывает тело (HitPunch.bend).
 -- Если на существе надета модель со скелетом (дочерняя модель «HD»), её кости называются как суставы и стоят в тех же
 -- точках: они повторяют движение суставов, а тело целиком модель повторяет сама, потому что приварена к Body.
 -- Движения крупные и не быстрые: на слабом компьютере (6–9 кадров в секунду) мелкое не видно.
@@ -26,12 +27,13 @@ local sin, abs, max, min, clamp, pi = math.sin, math.abs, math.max, math.min, ma
 -- Нагрузка: кого камера не видит, того не считаем; ближние двигаются каждый кадр, дальние реже.
 -- Расстояния берутся из Config.Graphics (CreepView, CreepFull), в «Лёгкой графике» они короче.
 local LiteMode = require(script.Parent:WaitForChild("LiteMode"))
+local Punch = require(script.Parent:WaitForChild("HitPunch"))
 local MID_STEP = 1 / 15 -- дальше CreepFull
 local FAR_STEP = 1 / 8 -- последняя треть до CreepView
 local MARGIN = 12 -- запас по краям экрана: великан и его дубина крупнее точки корня
 local STRIKE = 0.55 -- сколько длится удар после StrikeAt
 local DEATH_FALL = 0.5
-local DEATH_SINK_AT = 0.75 -- после падения тело уходит в землю (сервер убирает модель через 1.5 с)
+local POP_AT = 0.1 -- зверь лопается сразу после белой вспышки, великан — когда упал
 
 local JOINTS = { "Body", "Head", "Tail", "EarL", "EarR", "LegFL", "LegFR", "LegBL", "LegBR", "ArmL", "ArmR", "LegL", "LegR" }
 
@@ -93,6 +95,9 @@ local function track(model)
 	if not st.joints.Body then
 		return -- старая модель на сварках: оживлять нечего
 	end
+	-- цвета для хлопка: у погибшего сервер красит детали в серый
+	local head = model:FindFirstChild("Head")
+	st.colors = { body.Color, head and head.Color or body.Color, body.Color:Lerp(Color3.new(1, 1, 1), 0.25) }
 	creeps[model] = st
 end
 
@@ -457,46 +462,36 @@ local function poseHurt(st, srv)
 	H[4] += 0.25 * k
 end
 
--- true — существо мёртво, позы целиком заданы здесь
+-- Пора ли лопнуть: после белой вспышки и не раньше, чем долетит заряд посоха
+local function popNow(st, srv, now)
+	local dAt = attr(st.model, "DieAt")
+	if not dAt or not Punch.arrived(st.model, now) then
+		return false
+	end
+	return srv - dAt >= (st.giant and DEATH_FALL or POP_AT)
+end
+
+-- true — великан мёртв, поза целиком задана здесь. Зверь до хлопка остаётся в прежней позе.
 local function poseDeath(st, srv)
 	local dAt = attr(st.model, "DieAt")
-	if not dAt then
+	if not dAt or not st.giant then
 		return false
 	end
 	local age = srv - dAt
 	local k = smooth(age / DEATH_FALL)
-	local bounce = age > DEATH_FALL and age < DEATH_FALL + 0.25 and sin((age - DEATH_FALL) / 0.25 * pi) * 0.12 or 0
-	local sink = max(0, age - DEATH_SINK_AT) * 2.2
 	local B, H = want("Body"), want("Head")
 	local size = st.size
 	local center = st.hip + size.Y / 2 -- высота центра тела над землёй
-	if st.giant then
-		-- падает ничком вперёд
-		local drop = center - size.Z / 2
-		B[4] -= 1.5 * k
-		B[2] -= drop * k + sink - bounce
-		B[3] -= size.Y * 0.35 * k
-		H[4] += 0.3 * k
-		want("ArmL")[4] += 2.6 * k
-		want("ArmR")[4] += 2.4 * k
-		want("ArmL")[6] -= 0.3 * k
-		want("ArmR")[6] += 0.4 * k
-	else
-		-- заваливается набок, лапы вытянуты
-		local side = st.seed % 2 < 1 and 1 or -1
-		local drop = center - size.X / 2
-		B[6] += side * 1.5 * k
-		B[2] -= drop * k + sink - bounce
-		H[4] -= 0.25 * k
-		H[6] += side * 0.2 * k
-		want("Tail")[4] -= 0.3 * k
-		for _, n in ipairs({ "LegFL", "LegFR" }) do
-			want(n)[4] += 0.45 * k
-		end
-		for _, n in ipairs({ "LegBL", "LegBR" }) do
-			want(n)[4] -= 0.4 * k
-		end
-	end
+	-- падает ничком вперёд
+	local drop = center - size.Z / 2
+	B[4] -= 1.5 * k
+	B[2] -= drop * k
+	B[3] -= size.Y * 0.35 * k
+	H[4] += 0.3 * k
+	want("ArmL")[4] += 2.6 * k
+	want("ArmR")[4] += 2.4 * k
+	want("ArmL")[6] -= 0.3 * k
+	want("ArmR")[6] += 0.4 * k
 	return true
 end
 
@@ -653,6 +648,10 @@ local function apply(st, now, dt, dead, far)
 		body *= CFrame.Angles(st.pitch, 0, st.roll)
 	end
 	body *= CFrame.Angles(b[4], b[5], b[6])
+	local bend = Punch.bend(st.model, st.root.CFrame, st.hip + st.size.Y / 2, now)
+	if bend then
+		body = bend * body
+	end
 	for name in pairs(st.joints) do
 		if name ~= "Body" and string.sub(name, 1, 3) ~= "Leg" then
 			local p = st.pose[name]
@@ -716,6 +715,20 @@ local function step()
 	for model, st in pairs(creeps) do
 		if not model.Parent or not st.root.Parent then
 			creeps[model] = nil
+			continue
+		end
+		if st.popped then
+			continue -- лопнул: модель спрятана, сервер скоро её уберёт
+		end
+		if popNow(st, srv, now) then
+			st.popped = true
+			if (camCf.Position - st.root.Position).Magnitude <= view then
+				local size = st.size
+				local at = st.giant and st.body.Position or st.root.Position
+				Punch.pop(model, at, max(size.X, size.Y, size.Z) / 2, st.colors)
+			else
+				Punch.hide(model)
+			end
 			continue
 		end
 		local wait = interval(st.root.Position, camCf, tanX, tanY, view, full)

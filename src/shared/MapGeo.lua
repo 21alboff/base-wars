@@ -68,7 +68,7 @@ function MapGeo.new(Config)
 
 	-- Высота земли. Середина карты низкая (долина реки), замки стоят на плато,
 	-- между линиями холмы, по краям поля горы. Дороги и замки ровные.
-	function Geo.heightAt(x, z)
+	local function rawHeight(x, z)
 		local ax, az = math.abs(x), math.abs(z)
 
 		-- Общий подъём от реки к плато замков
@@ -102,6 +102,40 @@ function MapGeo.new(Config)
 			local rise = smooth(-14, Map.TerrainMargin - 6, out)
 			local ridge = math.noise(x / 37 + 40.1, z / 37 + 2.2) * 0.35 + 0.8
 			h += rise * rise * Map.BorderHeight * ridge * castleMask
+		end
+		return h
+	end
+
+	-- Арены кэмпов: в круге ArenaFlat от центра склоны холмов сглажены до ArenaRelief, к ArenaBlend земля плавно
+	-- возвращается к своей форме. У обеих сторон одинаково: раньше у красных арены 3 и 6 лежали на обрыве.
+	-- Дорогу и русло реки площадка не трогает.
+	local arenas = {}
+	for _, c in ipairs(Config.Creeps and Config.Creeps.camps or {}) do
+		for _, s in ipairs({ -1, 1 }) do
+			local sum, n = 0, 0
+			for dx = -12, 12, 4 do
+				for dz = -12, 12, 4 do
+					if dx * dx + dz * dz <= 150 and math.abs(s * c.x + dx - Geo.riverX(c.z + dz)) > Map.RiverHalf + 9 then
+						sum += rawHeight(s * c.x + dx, c.z + dz)
+						n += 1
+					end
+				end
+			end
+			table.insert(arenas, { x = s * c.x, z = c.z, h = sum / math.max(n, 1) })
+		end
+	end
+
+	function Geo.heightAt(x, z)
+		local h = rawHeight(x, z)
+		for _, a in ipairs(arenas) do
+			local dx, dz = x - a.x, z - a.z
+			local d2 = dx * dx + dz * dz
+			if d2 < Map.ArenaBlend * Map.ArenaBlend then
+				local k = 1 - smooth(Map.ArenaFlat, Map.ArenaBlend, math.sqrt(d2))
+				k *= smooth(Map.RiverHalf + 4, Map.RiverHalf + 12, math.abs(x - Geo.riverX(z)))
+				k *= smooth(Map.RoadWidth * 0.5, Map.RoadWidth * 0.5 + 10, (Geo.laneDist(x, z)))
+				h += (a.h + (h - a.h) * Map.ArenaRelief - h) * k
+			end
 		end
 		return h
 	end

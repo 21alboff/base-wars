@@ -14,6 +14,10 @@ Config.Graphics = {
 	HDModels = true, -- false: всегда старые модели из деталей, даже если в ServerStorage.HDModels есть HD-модели
 	Ambience = { Enabled = true, Flocks = 3, BirdsPerFlock = 5, Leaves = 14 }, -- птицы, листья и вращение мельниц (рисует клиент)
 	LobbyLife = { Enabled = true, Pigeons = 12, Gulls = 5, FlyBy = 7 }, -- голуби площади, чайки над ущельем, пролётная стая
+	-- Луговая трава поля боя, приминается под ногами (рисует клиент, Grass.client.lua; где растёт — Shared.GrassRules).
+	-- Radius — на сколько стадов вокруг героя, Step — шаг между пучками, Wind — в этом радиусе качается от ветра,
+	-- Walkers — от скольких ближайших бойцов и существ трава ложится. Если кадров мало, радиус сам уменьшается.
+	Grass = { Enabled = true, Radius = 46, Step = 3, Wind = 28, Walkers = 14 },
 	-- Закатный свет всей игры (ставит TerrainGen.applyLighting). День обратно: ClockTime 15.3, Exposure 0.1.
 	-- Солнце садится за синим замком (−X), поэтому рассеянный свет поднят: в тени холмов и стен бой должен читаться.
 	Light = {
@@ -59,6 +63,7 @@ Config.Graphics = {
 		SkeletonDistance = 70,
 		MaxFxParts = 60,
 		Shadows = false, -- тени выключаются только у этого игрока
+		Grass = { Enabled = true, Radius = 24, Step = 3.3, Wind = 0, Walkers = 5 }, -- на телефоне только вокруг героя, без ветра
 		HideSmallNature = 1.6, -- травинки, цветы и камыш мельче этого (стады) не рисуются
 		Leaves = false, -- падающие листья
 		LobbyLife = { Enabled = true, Pigeons = 6, Gulls = 3, FlyBy = 0 }, -- птиц в лобби меньше
@@ -77,7 +82,7 @@ Config.Sounds = {
 	Volume = 0.5,
 	Melee = { "rbxassetid://9119072660", "rbxasset://sounds/swordslash.wav", "rbxasset://sounds/swordslash.mp3" },
 	Charge = { "rbxassetid://9120918694", "rbxasset://sounds/swordlunge.wav", "rbxasset://sounds/swordlunge.mp3" },
-	Bow = { "rbxassetid://9113166206", "rbxasset://sounds/Rubber band sling shot.wav", "rbxasset://sounds/Rubber band sling shot.mp3", "rbxasset://sounds/snap.mp3" },
+	Bow = { "rbxassetid://9113166206", "rbxasset://sounds/Rubber band sling shot.mp3", "rbxasset://sounds/snap.mp3" },
 	Catapult = { "rbxassetid://9126229280", "rbxasset://sounds/Rocket shot.wav", "rbxasset://sounds/swoosh.wav", "rbxasset://sounds/swoosh.mp3" },
 	Impact = { "rbxasset://sounds/collide.wav", "rbxasset://sounds/collide.mp3" },
 	Collapse = { "rbxassetid://9125869108", "rbxasset://sounds/impact_explosion_03.mp3", "rbxasset://sounds/collide.wav", "rbxasset://sounds/collide.mp3" },
@@ -206,6 +211,9 @@ Config.Map = {
 	WaterLevel = -1.6,
 	RiverHalf = 11, -- половина ширины русла
 	RiverDepth = 7,
+	ArenaFlat = 15, -- вокруг центра кэмпа земля почти ровная
+	ArenaBlend = 34, -- отсюда у холма снова своя форма
+	ArenaRelief = 0.2, -- сколько от неровностей склона остаётся на арене
 	TerrainMargin = 56, -- насколько рельеф выходит за игровое поле
 }
 
@@ -472,7 +480,7 @@ Config.Creeps = {
 		{ kind = "golem", level = 3, x = 120, z = -35 }, -- перед стеной у центральной линии
 		{ kind = "golemBoars", level = 4, x = 55, z = 65 }, -- лес между линиями ближе к середине
 		{ kind = "troll", level = 5, x = 55, z = -65 },
-		{ kind = "trollDen", level = 6, x = 28, z = 95 }, -- у моста нижней линии: сюда приходит бой
+		{ kind = "trollDen", level = 6, x = 38, z = 95 }, -- у моста нижней линии: сюда приходит бой (ближе к реке арена красных съезжала в воду)
 		{ kind = "shrine", level = 7, x = 176, z = -147 }, -- в горах у края карты, над своим замком: подъём ~22 стада
 	},
 	-- Кто живёт в кэмпе каждого вида: { вид существа, сдвиг X, сдвиг Z }
