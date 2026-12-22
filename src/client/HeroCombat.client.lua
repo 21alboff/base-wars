@@ -3,8 +3,9 @@
 -- отбрасывание от тычка, стоп-кадр, вспышки и цифры урона. Две способности класса — в SkillsUI.
 -- Взмах рисуется сразу у игрока, по кому попал, тоже находит клиент. Сервер (Server.Heroes) проверяет и считает урон.
 --
--- Компьютер: ЛКМ удар, удерживать ЛКМ — сильный удар, Shift (удерживать) — спринт, Пробел — прыжок.
--- Телефон: кнопка «Удар» (удерживать — сильный). Спринт: зажать джойстик и увести палец дальше от точки
+-- Компьютер: ЛКМ удар, удерживать ЛКМ — серия ударов, удерживать R — сильный удар, Shift (удерживать) — спринт, Пробел — прыжок.
+-- Геймпад: R2 удар, удерживать R2 — сильный удар.
+-- Телефон: кнопка «Удар». Спринт: зажать джойстик и увести палец дальше от точки
 -- нажатия, за край джойстика, в любую сторону; вернул палец ближе — снова шаг.
 -- Автоатака на телефоне: зажать «Удар» — герой сам бьёт, тот же палец ведёт камеру, как обычный свайп.
 -- Стик чуть сдвинут — герой идёт медленно, у края бежит (это делает сам Roblox).
@@ -163,6 +164,18 @@ player.CharacterAdded:Connect(function()
 	posing = false
 	shoulder, shoulderC0 = nil, nil
 end)
+
+-- Удар всем телом рисует SkillAction: серия из трёх разных ударов, зарядка и сильный удар (Shared.SkillPoses).
+-- Вернёт false у старого тела R6: там остаётся прежний взмах одной рукой.
+local function bodyStrike(what)
+	local f = workspace:FindFirstChild("SkillAction")
+	local e = f and f:FindFirstChild("Strike")
+	if not e or not character or not character:FindFirstChild("UpperTorso") then
+		return false
+	end
+	e:Fire(what)
+	return true
+end
 
 -- Замах и удар для каждого удара серии: { замах forward, yaw }, { конец удара forward, yaw }
 local SWINGS = {
@@ -444,7 +457,11 @@ local function staffColor()
 	return Color3.fromRGB(c[1], c[2], c[3])
 end
 
-local function staffShot(from, to, heavy)
+local Show = require(script.Parent:WaitForChild("SkillShow"))
+
+-- power — номер удара серии (третий ярче) или "heavy": только для вида
+local function staffShot(from, to, heavy, power)
+	Show.staffShot(from, to, power or (heavy and "heavy" or 1))
 	local d = to - from
 	if d.Magnitude < 0.5 then
 		return
@@ -506,7 +523,7 @@ local function staffTip()
 end
 
 -- Свой выстрел: в ближнюю цель впереди, а без цели — по прямой на всю дальность посоха
-local function shootStaff(targets, heavy)
+local function shootStaff(targets, heavy, power)
 	local reach = reachNow()
 	local from = Sight.muzzle(root.Position, staffTip(), { character }, player:GetAttribute("MatchSide"))
 	local look = root.CFrame.LookVector
@@ -535,7 +552,7 @@ local function shootStaff(targets, heavy)
 	local flatLook = Vector3.new(look.X, 0, look.Z).Unit
 	-- промах: заряд гаснет о стену там же, где его остановит сервер (отчёт dot 95)
 	local to = best or Sight.shotEnd(root.Position, root.Position + flatLook * reach, { character }, player:GetAttribute("MatchSide"))
-	staffShot(from, to, heavy)
+	staffShot(from, to, heavy, power)
 end
 
 StaffEvent.OnClientEvent:Connect(function(attacker, from, to, heavy)
@@ -581,8 +598,8 @@ local function lightAttack()
 		end
 		return
 	end
-	if not alive() or now < busyUntil or now < stunUntil or depositingNow() or choosing() then
-		return
+	if charging or not alive() or now < busyUntil or now < stunUntil or depositingNow() or choosing() then
+		return -- charging: на компьютере сильный удар на другой клавише, щелчок не сбивает его зарядку
 	end
 	attackQueued = false
 	if now - lastAttack <= H.light.comboWindow then
@@ -596,7 +613,11 @@ local function lightAttack()
 	local swing = SWINGS[combo]
 	local staff = weapon() ~= nil
 	softAim()
-	if staff then
+	local index = combo
+	local body = bodyStrike(index)
+	if body then
+		-- тело ведёт SkillAction
+	elseif staff then
 		pose(70, 0, H.light.hitDelay * 0.8) -- маг не машет, а наводит посох вперёд
 	else
 		pose(swing[1][1], swing[1][2], H.light.hitDelay * 0.8)
@@ -610,14 +631,16 @@ local function lightAttack()
 		end
 		local targets = findTargets()
 		if staff then
-			pose(95, 0, 0.08, Enum.EasingStyle.Quart) -- толчок посохом: заряд вылетает
-			shootStaff(targets, false)
-		else
+			if not body then
+				pose(95, 0, 0.08, Enum.EasingStyle.Quart) -- толчок посохом: заряд вылетает
+			end
+			shootStaff(targets, false, index)
+		elseif not body then
 			pose(swing[2][1], swing[2][2], 0.1, Enum.EasingStyle.Quart)
 		end
 		AttackEvent:FireServer("light", targets, { falling = falling or isFalling(), sprint = sprint })
 		task.delay(math.max(0.05, lightTime - H.light.hitDelay), function()
-			if os.clock() >= busyUntil and not charging then
+			if not body and os.clock() >= busyUntil and not charging then
 				restPose(0.15)
 			end
 		end)
@@ -631,7 +654,9 @@ local function startCharge()
 	charging = true
 	chargeStart = os.clock()
 	ActionEvent:FireServer("charge")
-	pose(175, 0, H.heavy.charge, Enum.EasingStyle.Sine)
+	if not bodyStrike("charge") then
+		pose(175, 0, H.heavy.charge, Enum.EasingStyle.Sine)
+	end
 end
 
 local function releaseCharge()
@@ -641,6 +666,7 @@ local function releaseCharge()
 	charging = false
 	local now = os.clock()
 	if not alive() or now - chargeStart < H.heavy.charge then
+		bodyStrike("stop")
 		restPose(0.15)
 		return
 	end
@@ -648,21 +674,24 @@ local function releaseCharge()
 	combo = 0
 	softAim()
 	local targets = findTargets()
+	local body = bodyStrike("heavy")
 	if weapon() then
-		pose(95, 0, 0.12, Enum.EasingStyle.Quart) -- сильный заряд: посох вперёд, большой шар
-		shootStaff(targets, true)
-	else
+		if not body then
+			pose(95, 0, 0.12, Enum.EasingStyle.Quart) -- сильный заряд: посох вперёд, большой шар
+		end
+		shootStaff(targets, true, "heavy")
+	elseif not body then
 		pose(10, 0, 0.12, Enum.EasingStyle.Quart)
 	end
 	AttackEvent:FireServer("heavy", targets, { falling = isFalling(), sprint = runTime >= H.sprintAfter })
 	task.delay(H.heavy.time, function()
-		if not charging then
+		if not body and not charging then
 			restPose(0.2)
 		end
 	end)
 end
 
--- Нажатие: сразу обычный удар; если держать дальше, начинается зарядка сильного
+-- Геймпад: сразу обычный удар; если держать дальше, начинается зарядка сильного
 local pressId = 0
 local function attackPressed()
 	pressId += 1
@@ -685,9 +714,14 @@ local function attackCancelled()
 	pressId += 1
 	if charging then
 		charging = false
+		bodyStrike("stop")
 		restPose(0.15)
 	end
 end
+
+-- Мышь: щелчок — один удар, зажал дольше Rules.AttackHold — герой сам бьёт серию, пока не отпустят (просьба ilias).
+-- Сильный удар на компьютере — удерживать R.
+local mouseHeldAt = nil
 
 ------------------------------------------------------------------
 -- Телефон: кнопка «Удар» вместо правого джойстика (как задумал ilias). Короткий тап — обычный удар.
@@ -825,8 +859,10 @@ UserInputService.TouchEnded:Connect(function(input)
 end)
 
 RunService.Heartbeat:Connect(function()
-	-- удары сами ждут конца прошлого взмаха (lightAttack проверяет busyUntil)
-	if autoTouch and not charging then
+	-- следующий удар только после конца взмаха: иначе он встал бы в очередь и вышел уже после того, как отпустили
+	local now = os.clock()
+	local mouse = mouseHeldAt and now - mouseHeldAt >= Rules.AttackHold
+	if (autoTouch or mouse) and not charging and now >= busyUntil then
 		lightAttack()
 	end
 end)
@@ -943,6 +979,9 @@ end
 -- сервер начал принимать золото: зарядка сильного удара гаснет (меч опущен)
 player:GetAttributeChangedSignal("Depositing"):Connect(function()
 	if acceptingHere() then
+		if charging then
+			bodyStrike("stop")
+		end
 		charging = false
 		pressId += 1
 	end
@@ -954,6 +993,7 @@ local function resetGestures()
 	attackQueued = false -- удар, запомненный на конец взмаха, после сброса не уходит
 	pressId += 1 -- и сильный удар, ждущий зарядки, не начнётся
 	stopAuto()
+	mouseHeldAt = nil
 	attackTouch = nil
 	stickTouch, stickStart, wantSprintTouch = nil, nil, false
 	wantSprintKey = false
@@ -986,7 +1026,12 @@ UserInputService.InputBegan:Connect(function(input, processed)
 		return
 	end
 	if input.UserInputType == Enum.UserInputType.MouseButton1 then
-		attackPressed()
+		mouseHeldAt = os.clock()
+		lightAttack()
+	elseif input.KeyCode == Enum.KeyCode.R then
+		if not charging then
+			startCharge()
+		end
 	elseif input.KeyCode == Enum.KeyCode.LeftShift or input.KeyCode == Enum.KeyCode.RightShift then
 		wantSprintKey = true
 	elseif input.KeyCode == Enum.KeyCode.G then
@@ -998,7 +1043,9 @@ end)
 
 UserInputService.InputEnded:Connect(function(input)
 	if input.UserInputType == Enum.UserInputType.MouseButton1 then
-		attackReleased()
+		mouseHeldAt = nil
+	elseif input.KeyCode == Enum.KeyCode.R then
+		releaseCharge()
 	elseif input.KeyCode == Enum.KeyCode.LeftShift or input.KeyCode == Enum.KeyCode.RightShift then
 		wantSprintKey = false
 	elseif input.KeyCode == Enum.KeyCode.G then
@@ -1114,6 +1161,9 @@ KnockEvent.OnClientEvent:Connect(function(data)
 	local now = os.clock()
 	if data.stun and data.stun > 0 then
 		stunUntil = now + data.stun
+		if charging then
+			bodyStrike("stop")
+		end
 		charging = false
 		restPose(0.1)
 	end
