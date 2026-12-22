@@ -381,6 +381,21 @@ if Theme.STYLE == "sigil" then
 	local base, jade, a = Theme.Colors.Panel, Color3.fromRGB(60, 160, 120), 1 - glow.BackgroundTransparency
 	local lit = Color3.new(base.R + (jade.R - base.R) * a, base.G + (jade.G - base.G) * a, base.B + (jade.B - base.B) * a)
 	check(Theme.contrast(Theme.Colors.Muted, lit) >= 4.5, "приглушённый текст читается на самом светлом отсвете расы")
+	-- окна, созданные скриптом, рисуются в общем порядке слоёв (Global): знак обязан появиться и там,
+	-- а его номер слоя быть не ниже кнопки, иначе его закроет плашка (в игре иконок не было видно)
+	local scrG = Instance.new("ScreenGui")
+	scrG.ZIndexBehavior = Enum.ZIndexBehavior.Global
+	local gBot = make("TextButton", { Size = UDim2.fromOffset(220, 50), BackgroundColor3 = Color3.fromRGB(60, 170, 80), Text = "Бой с ботом", ZIndex = 3 }, scrG)
+	local gHome = make("TextButton", { Size = UDim2.fromOffset(68, 52), BackgroundColor3 = Color3.fromRGB(60, 100, 190), Text = "Замок", TextSize = 11, ZIndex = 2 }, scrG)
+	gHome:SetAttribute("StackIcon", "castle")
+	skinTree(scrG)
+	local gTile = gBot:FindFirstChild("ThemeSign")
+	check(gTile and gTile.ZIndex >= 3 and gTile:FindFirstChild("ThemeSignIcon").ZIndex >= 3, "знак виден и в окне с общим порядком слоёв")
+	local gStack = gHome:FindFirstChild("ThemeStackIcon")
+	check(gStack and gStack.Visible and gStack.ZIndex >= 2 and gStack.Size.Y.Offset >= 36, "кнопка-иконка телефона: крупная картинка сверху")
+	check(gHome:FindFirstChild("ThemeSign") == nil and gHome.BackgroundColor3 == Theme.Colors.Plate, "у кнопки-иконки одна картинка и тёмная плашка")
+	gHome:SetAttribute("StackIcon", nil)
+	check(not gStack.Visible and gHome.BackgroundColor3 ~= Theme.Colors.Plate, "без просьбы скрипта кнопка снова обычная")
 	local note2 = make("Frame", { Name = "Note", Size = UDim2.fromOffset(200, 120), BackgroundColor3 = Color3.fromRGB(25, 25, 35) }, scr)
 	make("TextLabel", { Size = UDim2.fromOffset(180, 22), BackgroundTransparency = 1, Text = "Королевство" }, note2)
 	skinTree(note2)

@@ -416,6 +416,7 @@ end)
 -- Лобби: бой с ботом или с другим игроком. Арена на сервере одна, поэтому есть очередь.
 local lobby = { status = "idle" }
 local layoutHeader -- раскладка под маленький экран, объявлена ниже
+local headerOpenedAt = 0 -- когда на телефоне раскрыли плашку хода
 local inMatch = false -- идёт ли у этого игрока матч (обновляется по состоянию с сервера)
 
 -- Выбор режима: четыре карточки (1 против бота, 1 на 1, 2 на 2, 2 против 2 ботов), сложность бота,
@@ -532,6 +533,7 @@ leaveButton = button(gui, "Выйти из матча", UDim2.fromOffset(190, 30
 		LobbyEvent:FireServer("leave", state and state.matchId)
 	else
 		leaveArmed = true
+		headerOpenedAt = os.clock() -- плашка телефона не свернётся, пока игрок решает
 		leaveButton.Text = "Точно выйти? Нажмите ещё раз"
 		local my = leaveSeq
 		task.delay(6, function()
@@ -557,6 +559,7 @@ leaveButton.Visible = false
 local lobbyBox = make("Frame", { Name = "LobbyBox", BackgroundTransparency = 1, Visible = false }, gui)
 local compact = false
 local headerOpen = false
+local HEADER_OPEN_TIME = 8 -- раскрытая плашка телефона сворачивается сама
 local COL_X = 2 * CARD_W + CARD_GAP + 20 + 12 -- правый столбик кнопок в рамке лобби
 
 local headerTap = make("TextButton", {
@@ -568,6 +571,7 @@ local headerTap = make("TextButton", {
 }, header)
 headerTap.Activated:Connect(function()
 	headerOpen = not headerOpen
+	headerOpenedAt = os.clock()
 	layoutHeader()
 	refreshArmy()
 end)
@@ -621,30 +625,70 @@ local function placeLeave()
 	end
 end
 
--- Телефон: свёрнутая строка — самое нужное в одну строку (выбор ilias «одна тонкая строка»)
-local function phoneLine()
-	if not state or not state.turn then
-		return ""
+-- Телефон: свёрнутая плашка — иконки с числами: время, золото в кармане, казна. Остальное (ход, башни, армия,
+-- «бот вместо игрока», «Графика», «Выйти») — по касанию.
+local Theme = require(script.Parent:WaitForChild("Theme"))
+local chips = {}
+for i, c in ipairs({ { "Time", "hourglass", "Время" }, { "Pocket", "pouch", "Карман" }, { "Treasury", "chest", "Казна" } }) do
+	local icon = make("ImageLabel", { Name = "ChipIcon", BackgroundTransparency = 1, Size = UDim2.fromOffset(24, 24), ZIndex = 2,
+		Image = Theme.icon(c[2]) or "", ScaleType = Enum.ScaleType.Fit, Visible = false }, header)
+	icon:SetAttribute("ThemeRole", "deco")
+	local value = label(header, "", UDim2.fromOffset(40, 30), UDim2.fromOffset(0, 0))
+	value.Name = "Chip" .. c[1]
+	value.TextSize = 14
+	value.ZIndex = 2
+	value.TextXAlignment = Enum.TextXAlignment.Left
+	value.Visible = false
+	chips[i] = { icon = icon, value = value, word = Theme.icon(c[2]) == nil and c[3] .. " " or "" } -- без картинки — словом
+end
+local function chipTexts()
+	local a = state and state.army
+	local pause = state and state.phase == "pause"
+	return {
+		timeLeft > 0 and (pause and "пауза " or "") .. math.ceil(timeLeft) or "",
+		tostring(player:GetAttribute("Pocket") or 0),
+		a and (a.nextPrice and string.format("%d/%d", a.treasury, a.nextPrice) or tostring(a.treasury)) or "",
+	}
+end
+-- Показать или спрятать числа с иконками; возвращает ширину плашки
+local function layoutChips(show)
+	local texts = chipTexts()
+	local x = 6
+	for i, c in ipairs(chips) do
+		local on = show and texts[i] ~= ""
+		c.icon.Visible = on and c.word == ""
+		c.value.Visible = on
+		if on then
+			if c.word == "" then
+				c.icon.Position = UDim2.fromOffset(x, 3)
+				x += 26
+			end
+			c.value.Text = c.word .. texts[i]
+			local w = math.ceil(utf8.len(c.value.Text) * 9) + 2
+			c.value.Position, c.value.Size = UDim2.fromOffset(x, 0), UDim2.fromOffset(w, 30)
+			x += w + 6
+		end
 	end
-	local parts = { string.format("Ход %d", state.turn) }
-	if timeLeft > 0 then
-		table.insert(parts, (state.phase == "pause" and "передышка " or "") .. math.ceil(timeLeft) .. " с")
+	return x
+end
+
+-- новое сообщение боя на телефоне пять секунд идёт на месте чисел
+local noticeText, noticeUntil = "", 0
+local function layoutPhoneLine()
+	local notice = os.clock() < noticeUntil
+	local w = layoutChips(not headerOpen and not notice)
+	headerText.Visible = headerOpen or notice
+	if not headerOpen then
+		local top = UiFit.phoneTop(gui)
+		header.Size = UDim2.fromOffset(notice and top.notice.w or w, top.header.h)
 	end
-	local a = state.army
-	if a then
-		table.insert(parts, a.nextPrice and string.format("казна %d/%d", a.treasury, a.nextPrice) or ("казна " .. a.treasury))
-	end
-	table.insert(parts, "карман " .. (player:GetAttribute("Pocket") or 0))
-	-- кто-то из людей не дошёл или вышел: на телефоне тоже видно постоянно
-	if (state.allies and table.find(state.allies, "бот вместо игрока")) or state.enemyStandIn then
-		table.insert(parts, "бот вместо игрока")
-	end
-	return table.concat(parts, " · ") .. "  ▾"
 end
 
 layoutHeader = function()
 	placeLeave()
 	if not compact then
+		layoutChips(false)
+		headerText.Visible = true
 		-- в лобби верхней плашки нет: её заголовок показывает рамка рас (раньше рамка наезжала на плашку)
 		header.Visible = inMatch
 		header.AnchorPoint = Vector2.zero
@@ -661,10 +705,9 @@ layoutHeader = function()
 		headerTap.Visible = false
 		return
 	end
-	local a = UiFit.area(gui)
 	header.Visible = inMatch
-	-- свёрнутая плашка — одна строка хода справа вверху (UiFit.phoneTop), касание раскрывает её шире,
-	-- поверх панели армии: башни, сообщение и внизу «Графика» и «Выйти из матча»
+	-- свёрнутая плашка — маленькая, с иконками, у мини-карты (UiFit.phoneTop); касание раскрывает её:
+	-- ход, армия, башни, сообщение и внизу «Графика» и «Выйти из матча»
 	local top = UiFit.phoneTop(gui)
 	local open = headerOpen
 	header.AnchorPoint = Vector2.zero
@@ -673,9 +716,9 @@ layoutHeader = function()
 		header.Size = UDim2.fromOffset(top.headerOpen.w, 154)
 		header.Position = UDim2.fromOffset(top.headerOpen.x, top.headerOpen.y)
 	else
-		header.Size = UDim2.fromOffset(math.min(620, a.X - top.header.x - 8), top.header.h)
 		header.Position = UDim2.fromOffset(top.header.x, top.header.y)
 	end
+	layoutPhoneLine()
 	headerText.TextScaled = not open -- узкая строка: текст ужимается, а не обрезается
 	headerText.Size, headerText.Position = UDim2.new(1, -16, 0, 22), UDim2.new(0, 8, 0, 3)
 	-- панели армии на телефоне нет: армия и башни — строками в раскрытой плашке
@@ -697,9 +740,7 @@ end
 -- новое сообщение на телефоне показываем раскрытым 6 секунд (оно заходит на умения справа), потом плашка
 -- сворачивается сама; касание раскрывает и сворачивает её
 -- Новое сообщение боя: на компьютере плашка его показывает как обычно. На телефоне плашка сама не
--- раскрывается (раскрытая ложится на кнопки боя справа): 5 с сообщение идёт вместо тонкой строки хода,
--- касание по строке открывает подробности.
-local noticeText, noticeUntil = "", 0
+-- раскрывается: 5 с сообщение идёт на месте чисел, касание открывает подробности.
 messageText:GetPropertyChangedSignal("Text"):Connect(function()
 	local text = messageText.Text
 	if text ~= "" then
@@ -894,8 +935,9 @@ local function refreshLobby()
 	-- «Друзья» в лобби: на телефоне на месте «Класса», пока панель закрыта
 	local row = UiFit.lobbyRow(gui)
 	friendsLobbyButton.Visible = not inMatch and not away and not inRoom and not (row and kind ~= nil)
+	UiFit.iconButton(friendsLobbyButton, row and "friends" or nil, 16)
 	if row then
-		friendsLobbyButton.Position, friendsLobbyButton.Size = row.class.position, row.class.size
+		friendsLobbyButton.Position, friendsLobbyButton.Size = row.friends.position, row.friends.size
 	else
 		friendsLobbyButton.Position, friendsLobbyButton.Size = UDim2.new(0.5, -100, 1, -60), UDim2.fromOffset(200, 44)
 	end
@@ -1124,8 +1166,16 @@ RunService.Heartbeat:Connect(function(dt)
 	if state.enemyStandIn then
 		text ..= " · у соперников бот вместо игрока"
 	end
-	if compact and not headerOpen then
-		text = os.clock() < noticeUntil and ("❗ " .. noticeText) or phoneLine()
+	if compact then
+		if headerOpen and os.clock() - headerOpenedAt > HEADER_OPEN_TIME then
+			headerOpen = false
+			layoutHeader()
+			refreshArmy()
+		end
+		if not headerOpen then
+			text = noticeText
+			layoutPhoneLine()
+		end
 	end
 	headerText.Text = text
 end)

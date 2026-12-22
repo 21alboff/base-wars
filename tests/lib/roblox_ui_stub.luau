@@ -210,6 +210,20 @@ function Obj:GetAttribute(k)
 end
 function Obj:SetAttribute(k, v)
 	rawget(self, "_attrs")[k] = v
+	for _, fn in ipairs(rawget(self, "_attrSignals") and rawget(self, "_attrSignals")[k] or {}) do
+		fn()
+	end
+end
+function Obj:GetAttributeChangedSignal(k)
+	local all = rawget(self, "_attrSignals")
+	if not all then
+		all = {}
+		rawset(self, "_attrSignals", all)
+	end
+	all[k] = all[k] or {}
+	return { Connect = function(_, fn)
+		table.insert(all[k], fn)
+	end }
 end
 function Obj:GetChildren()
 	return table.clone(rawget(self, "_children"))

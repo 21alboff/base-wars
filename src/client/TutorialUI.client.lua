@@ -448,6 +448,7 @@ do
 		lobbyButton.Position = row and row.tutorial.position or UDim2.new(1, -232, 1, top)
 		lobbyNote.Position = UDim2.new(1, -232, 1, top - 40)
 		lobbyButton.Size = row and row.tutorial.size or UDim2.fromOffset(220, 46)
+		UiFit.iconButton(lobbyButton, row and "book" or nil, 18)
 	end)
 end
 
@@ -1092,8 +1093,8 @@ RunService.RenderStepped:Connect(function()
 		-- профиль ещё грузится (nil): кнопка уже есть и работает, но без «Впервые здесь?» и мигания (отчёт dot 115)
 		local fresh = not tutorialDone()
 		local known = player:GetAttribute("TutorialDone") ~= nil
-		lobbyButton.Text = fresh and "Обучение" or "Повторить урок"
-		lobbyButton.TextSize = (fresh and 18 or 15) - (lobbyInRow and 2 or 0)
+		lobbyButton.Text = fresh and "Обучение" or lobbyInRow and "Урок" or "Повторить урок"
+		lobbyButton.TextSize = lobbyInRow and 11 or fresh and 18 or 15
 		lobbyStroke.Thickness = fresh and known and (2 + 2 * math.abs(math.sin(now * 3))) or 0
 	end
 

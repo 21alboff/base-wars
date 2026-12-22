@@ -4139,19 +4139,27 @@ if SCENARIO == "ui" then
 		end
 		-- мини-карта прячется, пока герой за пушкой: проверяем её отдельно, без пушки
 		local mapParts = { { find("BattleMap", "MiniMap"), "мини-карта" }, { find("BattleMap", "Graph"), "график силы" } }
-		-- телефон: сверху одна тонкая строка (выбор ilias), панель армии только в раскрытой плашке
+		-- телефон: у карты маленькая плашка с иконками (просьба ilias: строка во весь экран закрывала бой),
+		-- панель армии только в раскрытой плашке
 		if compact then
 			game:GetService("RunService").Heartbeat:__fire(1 / 30) -- строка хода обновляется каждый кадр
-			local _, hy, _, hh = rect(find("BattleUI", "Header"))
-			local _, sy, _, sh = rect(find("BattleMap", "PowerStrip"))
+			local hx, hy, hw, hh = rect(find("BattleUI", "Header"))
+			local sx, sy, sw, sh = rect(find("BattleMap", "PowerStrip"))
 			if shown(find("BattleUI", "ArmyPanel")) then
 				bad("телефон: панель армии видна без раскрытия плашки")
 			end
-			if hy + hh > 32 or sy + sh > 52 then
-				bad(string.format("телефон: верх экрана занят ниже 52 px (строка до %d, сила до %d)", hy + hh, sy + sh))
+			if hy + hh > 36 or hw > 250 or sw > 140 or sy + sh > 90 then
+				bad(string.format("телефон: плашка боя велика (%d×%d до %d, сила %d до %d)", hw, hh, hy + hh, sw, sy + sh))
 			end
-			if not string.find(find("BattleUI", "Header"):FindFirstChildOfClass("TextLabel").Text, "казна") then
-				bad("телефон: в строке хода нет казны")
+			local gold = find("BattleUI", "ChipTreasury")
+			if not shown(gold) or gold.Text == "" then
+				bad("телефон: в плашке боя нет казны")
+			end
+			for _, name in ipairs({ "ChipTime", "ChipPocket", "ChipTreasury" }) do
+				local cx, _, cw = rect(find("BattleUI", name))
+				if cx < hx or cx + cw > hx + hw + 0.5 then
+					bad("телефон: число " .. name .. " вышло за плашку")
+				end
 			end
 			-- сообщение боя на телефоне не раскрывает плашку поверх кнопок боя, а идёт в тонкой строке
 			State:__fire({ phase = "battle", turn = 2, maxTurns = 7, side = 1, timeLeft = 30, wave = 1, waves = 4,
@@ -4159,7 +4167,7 @@ if SCENARIO == "ui" then
 				myTowers = { 1, 0.5, 0 }, enemyTowers = { 1, 1, 0.2 }, army = { level = 3, power = 1.1, treasury = 40, nextPrice = 120 } })
 			game:GetService("RunService").Heartbeat:__fire(1 / 30)
 			local _, hy2, _, hh2 = rect(find("BattleUI", "Header"))
-			if hy2 + hh2 > 32 then
+			if hy2 + hh2 > 36 then
 				bad("телефон: сообщение боя раскрыло плашку на " .. (hy2 + hh2) .. " px вниз")
 			end
 			if not string.find(find("BattleUI", "Header"):FindFirstChildOfClass("TextLabel").Text, "Башню бьют") then
