@@ -3037,6 +3037,11 @@ if SCENARIO == "home" then
 		end
 	end
 	check("вход", land.spawn.x, land.spawn.z)
+	if land.arrive then
+		for _, d in ipairs({ { 0, 0 }, { 2, 0 }, { -2, 0 } }) do
+			check("первый приход", land.arrive.x + d[1], land.arrive.z + d[2])
+		end
+	end
 	check("арка в лобби", land.exit.x, land.exit.z)
 	check("арка испытаний", land.trials.x, land.trials.z)
 	-- живность базы: старт, несколько кадров, остановка без следов

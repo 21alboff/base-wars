@@ -167,13 +167,12 @@ end
 
 -- Где стоит управляющий у себя на острове: { x, z, yaw, y? }
 function HomeQuest.steward(land)
-	if land.steward then
-		return land.steward
-	end
-	-- в девяти стадах правее точки прихода, лицом к ней
+	-- Впереди и сбоку от точки прихода, лицом к ней. Не рядом и не позади: гоблин ростом 9,5 стада, а камера стоит
+	-- в 12 стадах за спиной игрока, и он закрывал бы полэкрана (tests/homeworlds.luau проверяет место)
 	local a = land.arrive or land.spawn
 	local t = math.rad(a.yaw or 0)
-	return { x = a.x + 9 * math.cos(t), z = a.z - 9 * math.sin(t), yaw = (a.yaw or 0) + 90, y = a.y }
+	local s = land.steward or { x = a.x + 10 * math.cos(t) - 8 * math.sin(t), z = a.z - 10 * math.sin(t) - 8 * math.cos(t), y = a.y }
+	return { x = s.x, z = s.z, y = s.y, yaw = s.yaw or math.deg(math.atan2(s.x - a.x, s.z - a.z)) }
 end
 
 -- Облёт острова после квеста: радиус, высота и секунды. Раса может задать своё полем tour = { r, h }

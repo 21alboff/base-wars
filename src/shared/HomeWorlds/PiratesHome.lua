@@ -358,8 +358,8 @@ return {
 	ground = ground,
 	height = height,
 	cell = cell,
-	arrive = { x = 0, z = -285, yaw = 180, y = 0 },
-	steward = { x = -9, z = -283, yaw = -90, y = 0 },
+	arrive = { x = 0, z = -291, yaw = 180, y = 0 },
+	steward = { x = -11, z = -283, y = 0 },
 	route = { { 0, -270 }, { 0, -130 }, { 0, -76 } },
 	tour = { r = 104, h = 66 }, -- внутри пещеры: между замком и постройками, под сталактитами
 	spawn = { x = 0, z = -134, yaw = 180 },
