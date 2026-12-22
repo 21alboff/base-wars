@@ -5,7 +5,7 @@
 --
 -- Компьютер: ЛКМ удар, удерживать ЛКМ — серия ударов, удерживать R — сильный удар, Shift (удерживать) — спринт, Пробел — прыжок.
 -- Геймпад: R2 удар, удерживать R2 — серия, удерживать L2 — сильный удар.
--- Телефон: кнопка «Удар». Спринт: зажать джойстик и увести палец дальше от точки
+-- Телефон: кнопка «Удар», подержать «Сильный» — сильный удар. Спринт: зажать джойстик и увести палец дальше от точки
 -- нажатия, за край джойстика, в любую сторону; вернул палец ближе — снова шаг.
 -- Автоатака на телефоне: зажать «Удар» — герой сам бьёт, тот же палец ведёт камеру, как обычный свайп.
 -- Стик чуть сдвинут — герой идёт медленно, у края бежит (это делает сам Roblox).
@@ -1242,8 +1242,11 @@ ContextActionService:BindAction("HeroAttack", function(_, inputState, input)
 	end
 	return Enum.ContextActionResult.Sink
 end, true, Enum.KeyCode.ButtonR2)
--- Геймпад: сильный удар на левом курке, удерживать
-ContextActionService:BindAction("HeroHeavy", function(_, inputState)
+-- Сильный удар: кнопка «Сильный» на телефоне и левый курок геймпада, удерживать
+ContextActionService:BindAction("HeroHeavy", function(_, inputState, input)
+	if input and UiFitGesture.isGestureInput(input) then
+		return Enum.ContextActionResult.Sink -- палец автоатаки заехал на кнопку
+	end
 	if inputState == Enum.UserInputState.Begin then
 		heavyPressed()
 	elseif inputState == Enum.UserInputState.End then
@@ -1253,7 +1256,7 @@ ContextActionService:BindAction("HeroHeavy", function(_, inputState)
 		attackCancelled()
 	end
 	return Enum.ContextActionResult.Sink
-end, false, Enum.KeyCode.ButtonL2)
+end, H.heavy.touchButton, Enum.KeyCode.ButtonL2)
 -- Геймпад: спринт на левом стике (нажатие)
 ContextActionService:BindAction("HeroSprint", touchAction(function(down)
 	wantSprintKey = down
@@ -1268,6 +1271,9 @@ local function setTouchTitle(name, title)
 	end
 end
 setTouchTitle("HeroAttack", "Удар")
+if H.heavy.touchButton then
+	setTouchTitle("HeroHeavy", "Сильный")
+end
 -- Место и размер кнопок под палец (UiFit.touchLayout): «Удар» слева от прыжка Roblox, «Зелье» и «В казну» над
 -- ними, слева от «Удара» — столбик умений Q и W. На планшете прыжок крупнее, и всё сдвигается.
 -- «Зелье» привязано не всегда — тогда пропускаем.
@@ -1311,8 +1317,8 @@ player:GetAttributeChangedSignal("Potions"):Connect(refreshPotionButton)
 refreshPotionButton()
 setTouchTitle("HeroDeposit", "В казну")
 local function placeTouchButtons()
-	for _, name in ipairs({ "HeroAttack", "HeroPotion", "HeroDeposit" }) do
-		if name ~= "HeroPotion" or potionBound then
+	for _, name in ipairs({ "HeroAttack", "HeroHeavy", "HeroPotion", "HeroDeposit" }) do
+		if (name ~= "HeroPotion" or potionBound) and (name ~= "HeroHeavy" or H.heavy.touchButton) then
 			placeTouchButton(name)
 		end
 	end
@@ -1322,6 +1328,41 @@ for _, attr in ipairs({ "MatchSide", "InTrials" }) do
 	player:GetAttributeChangedSignal(attr):Connect(function()
 		resetGestures() -- кнопка пропадает из-под пальца: отпускание может не дойти
 		placeTouchButtons()
+	end)
+end
+
+-- Круг зарядки на кнопке «Сильный»: растёт от середины к краю, полный и золотой — можно отпускать
+local chargeDisc = nil
+if H.heavy.touchButton and UserInputService.TouchEnabled then
+	RunService.Heartbeat:Connect(function()
+		if not charging then
+			if chargeDisc then
+				chargeDisc.Visible = false
+			end
+			return
+		end
+		if not chargeDisc or not chargeDisc.Parent then
+			local ok, button = pcall(ContextActionService.GetButton, ContextActionService, "HeroHeavy")
+			if not ok or not button then
+				return
+			end
+			chargeDisc = Instance.new("Frame")
+			chargeDisc.Name = "Charge"
+			chargeDisc:SetAttribute("ThemeRole", "deco")
+			chargeDisc.AnchorPoint = Vector2.new(0.5, 0.5)
+			chargeDisc.Position = UDim2.fromScale(0.5, 0.5)
+			chargeDisc.BorderSizePixel = 0
+			chargeDisc.ZIndex = button.ZIndex
+			local round = Instance.new("UICorner")
+			round.CornerRadius = UDim.new(1, 0)
+			round.Parent = chargeDisc
+			chargeDisc.Parent = button
+		end
+		local k = math.clamp((os.clock() - chargeStart) / H.heavy.charge, 0, 1)
+		chargeDisc.Visible = true
+		chargeDisc.Size = UDim2.fromScale(k, k)
+		chargeDisc.BackgroundColor3 = k >= 1 and Color3.fromRGB(255, 205, 80) or Color3.fromRGB(255, 130, 50)
+		chargeDisc.BackgroundTransparency = k >= 1 and 0.15 or 0.4
 	end)
 end
 

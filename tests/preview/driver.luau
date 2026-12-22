@@ -3423,7 +3423,7 @@ if SCENARIO == "ui" then
 		end
 		table.clear(casButtons)
 		local layout = UiFitRules.touchLayout(zoneGui)
-		for _, item in ipairs({ { "HeroAttack", "«Удар»" }, { "HeroPotion", "«Зелье»" }, { "HeroDeposit", "«В казну»" }, { "jump", "прыжок Roblox" } }) do
+		for _, item in ipairs({ { "HeroAttack", "«Удар»" }, { "HeroPotion", "«Зелье»" }, { "HeroDeposit", "«В казну»" }, { "jump", "прыжок Roblox" }, { "HeroHeavy", "«Сильный»" } }) do
 			local b = layout[item[1]]
 			local f = Instance.new("Frame")
 			f.Size = UDim2.fromOffset(b.size, b.size)
