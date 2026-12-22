@@ -1,0 +1,6 @@
+{
+ "comment": "Каменные формы площади и замка, слепленные скриптом Blender (без Meshy и кредитов); габариты и описания — в lobby.json. Загрузка: hdcloud.py upload tools/hdcloud/lobby-blender.json --out ПАПКА",
+ "items": [
+  {"name": "Lobby_WallTower"}
+ ]
+}

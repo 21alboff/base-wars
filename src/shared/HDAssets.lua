@@ -127,4 +127,5 @@ return {
 	["Bird_Pigeon_Body"] = { id = 99069861903442 },
 	["Bird_Pigeon_WingL"] = { id = 90687163622179 },
 	["Bird_Pigeon_WingR"] = { id = 117727358259091 },
+	["Lobby_WallTower"] = { id = 137734779616310 },
 }
