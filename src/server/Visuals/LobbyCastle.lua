@@ -20,6 +20,7 @@
 local Kit = require(script.Parent:WaitForChild("Kit"))
 local LobbyCity = require(script.Parent:WaitForChild("LobbyCity"))
 local site = require(script.Parent:WaitForChild("LobbyHD")).site -- постройку из деталей потом сменит HD-модель
+local LobbyGreen = require(script.Parent:WaitForChild("LobbyGreen"))
 local LobbyStatue = require(script.Parent:WaitForChild("LobbyStatue"))
 local LobbySurface = require(script.Parent:WaitForChild("LobbySurface"))
 local M = Kit.Mat
@@ -442,6 +443,7 @@ function LobbyCastle.build(parent)
 		Kit.noShadow(model:FindFirstChild(name))
 	end
 	LobbyCity.build(model, c)
+	LobbyGreen.build(model, c, LobbyCastle.R) -- плющ, цветы, деревья
 	LobbySurface.apply(model) -- свои рисованные материалы вместо встроенных
 
 	model.Parent = parent
