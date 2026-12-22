@@ -1,6 +1,7 @@
 -- ModuleScript "PiratesLife" -> StarterPlayerScripts.Client.HomeLife
--- Гавань Пиратов на экране игрока (docs/home-worlds.md): море до горизонта с дорожкой заката, пена у берегов,
--- туман над водой, искры костров, чайки, качка галеона и лодок, мерцание глазниц скалы-черепа и луч маяка.
+-- Пещерный город Пиратов на экране игрока (docs/home-worlds.md): море до горизонта с дорожкой заката в самый вход,
+-- пена у берегов, водопад у дальней стены, столб света из пролома, туман, искры жаровен, чайки, качка галеона и лодок,
+-- мерцание глазниц скалы-черепа и луч маяка.
 -- Лодки помечает атрибутом Bob, глазницы именем Eye, фонарь маяка именем Beacon сервер (Visuals/Homes/PiratesLand).
 -- Всё созданное и изменённое убирает остановка.
 
@@ -17,12 +18,12 @@ local SHOULDER = Vector3.new(0.3, 1.32, -0.35) -- правое плечо пти
 local SCALE = 1.3
 -- круги чаек в рамке базы: центр x, z, высота, полуоси, скорость (рад/с), сдвиг
 local CIRCLES = {
-	{ 10, -230, 58, 56, 34, 0.17, 0 },
-	{ -212, -232, 74, 40, 30, -0.2, 2 },
-	{ -70, -190, 30, 46, 36, 0.21, 4 },
-	{ 20, -130, 48, 70, 30, -0.13, 1 },
-	{ -176, -80, 66, 36, 40, 0.18, 3 },
-	{ 110, -210, 52, 34, 30, 0.24, 5 },
+	{ 10, -290, 62, 56, 34, 0.17, 0 },
+	{ -20, -232, 96, 60, 26, -0.2, 2 },
+	{ -120, -280, 44, 46, 36, 0.21, 4 },
+	{ 0, -20, 74, 62, 60, -0.12, 1 }, -- залетела в пещеру
+	{ -100, -268, 72, 36, 40, 0.18, 3 },
+	{ 130, -270, 52, 34, 30, 0.24, 5 },
 }
 -- вода гавани у этого игрока: темнее и зеркальнее, чем реки лобби, чтобы в ней стоял закат
 local WATER = { WaterColor = Color3.fromRGB(26, 86, 98), WaterTransparency = 0.55, WaterReflectance = 0.6, WaterWaveSize = 0.12, WaterWaveSpeed = 7 }
@@ -121,41 +122,83 @@ return function(world)
 		table.insert(ribbons, { beam = beam, speed = opt.speed, sway = opt.sway })
 	end
 
-	-- дорожка заката: от солнца над морем к причалу, два слоя рыбьей чешуи бликов навстречу друг другу
+	-- дорожка заката: от солнца над морем через вход к замку, два слоя рыбьей чешуи бликов навстречу друг другу
 	local gold = Color3.fromRGB(255, 176, 96)
 	for layer = 1, world.lite and 1 or 2 do
 		local y = land.water + 0.3 + layer * 0.12
-		local soft = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.3, 0.55), NumberSequenceKeypoint.new(1, 0.25) })
-		ribbon(Vector3.new(-66, y, -186), Vector3.new(-330, y, -118), { tex = NET, w0 = 16, w1 = 60, tiles = 4, speed = layer == 1 and 0.05 or -0.035, alpha = soft, glow = 1, influence = 0, color = gold })
-		ribbon(Vector3.new(-330, y, -118), Vector3.new(-1100, y, 88), { tex = NET, w0 = 60, w1 = 190, tiles = 7, speed = layer == 1 and 0.05 or -0.035,
-			alpha = NumberSequence.new(0.25, 0.1), glow = 1, influence = 0, color = gold })
+		local speed = layer == 1 and 0.05 or -0.035
+		local soft = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.3, 0.6), NumberSequenceKeypoint.new(1, 0.3) })
+		ribbon(Vector3.new(-10, y, -152), Vector3.new(-28, y, -330), { tex = NET, w0 = 22, w1 = 56, tiles = 4, speed = speed, alpha = soft, glow = 1, influence = 0, color = gold })
+		ribbon(Vector3.new(-28, y, -330), Vector3.new(-108, y, -1100), { tex = NET, w0 = 56, w1 = 190, tiles = 7, speed = speed, alpha = NumberSequence.new(0.3, 0.1), glow = 1, influence = 0, color = gold })
 	end
 
-	-- пена вдоль берегов бухты: идём от середины воды к берегу и запоминаем кромку
-	local step = world.lite and 14 or 9
-	for _, side in ipairs({ -1, 1 }) do
+	-- пена вокруг берегов: от середины каждого берега к морю, запоминаем кромку
+	local step = world.lite and 15 or 9
+	for _, c in ipairs(land.capes) do
 		local last
-		for x = -190, 94, step do
+		for a = 95, 265 + (world.lite and 5 or 10), step do -- скала стоит с другой стороны (+z)
+			local dx, dz = math.sin(math.rad(a)), math.cos(math.rad(a))
 			local edge
-			for i = 0, 70 do
-				local z = land.bay + side * i * 1.5
-				if (land.ground(x, z) or -99) > land.water - 0.7 then
-					edge = i > 2 and Vector3.new(x, land.water + 0.32, z) or nil
+			for r = c[3] + 14, c[3] - 20, -1 do
+				local x, z = c[1] + dx * r, c[2] + dz * r
+				if land.ground(x, z) > land.water - 0.7 then
+					edge = Vector3.new(x, land.water + 0.32, z)
 					break
 				end
 			end
-			if edge and last and math.abs(edge.Z - last.Z) < step * 1.6 then
-				ribbon(last, edge, { tex = SHORE, w0 = 5, speed = 0.05, alpha = NumberSequence.new(0.25), glow = 0.15, sway = x * 0.05 })
+			if edge and last then
+				ribbon(last, edge, { tex = SHORE, w0 = 5, speed = 0.05, alpha = NumberSequence.new(0.25), glow = 0.15, sway = a * 0.05 })
 			end
 			last = edge
 		end
+	end
+
+	-- водопад у дальней стены: три полосы разной скорости, за ними скала
+	local fall = land.waterfall
+	local function drape(x0, x1, z, y0, y1, w, speed, alpha)
+		local ends = {}
+		for i, pos in ipairs({ Vector3.new(x0, y1, z + 3), Vector3.new(x1, y0, z - 2) }) do
+			ends[i] = Instance.new("Attachment")
+			ends[i].CFrame = CFrame.fromMatrix(pos, -Vector3.yAxis, Vector3.xAxis)
+			ends[i].Parent = rig
+		end
+		local beam = Instance.new("Beam")
+		beam:SetAttribute("KeepInLite", true)
+		beam.Attachment0, beam.Attachment1 = ends[1], ends[2]
+		beam.Width0, beam.Width1, beam.FaceCamera, beam.Segments = w, w * 1.25, true, 1
+		beam.Texture, beam.TextureMode, beam.TextureLength, beam.TextureSpeed = NET, Enum.TextureMode.Stretch, 2, 0
+		beam.Color = ColorSequence.new(Color3.fromRGB(206, 232, 236))
+		beam.Transparency = NumberSequence.new(alpha)
+		beam.LightEmission, beam.LightInfluence = 0.25, 0.6
+		beam.Parent = rig
+		table.insert(ribbons, { beam = beam, speed = speed })
+	end
+	for i = 1, world.lite and 2 or 4 do
+		local off = (i - 2.5) * 3
+		drape(fall.x + off, fall.x + off * 1.3, fall.z, land.water, fall.top, 9, 0.5 + i * 0.13, 0.35)
+	end
+
+	-- столб света из пролома в своде
+	for i = 1, world.lite and 1 or 3 do
+		local a, b = Instance.new("Attachment"), Instance.new("Attachment")
+		local off = (i - 2) * 11
+		a.Position, b.Position = Vector3.new(land.hole.x + off, 118, land.hole.z - off * 0.5), Vector3.new(land.hole.x + off * 1.5 - 8, land.water, land.hole.z + 26 - off * 0.7)
+		a.Parent, b.Parent = rig, rig
+		local beam = Instance.new("Beam")
+		beam:SetAttribute("KeepInLite", true)
+		beam.Attachment0, beam.Attachment1 = a, b
+		beam.Width0, beam.Width1, beam.FaceCamera, beam.Segments = 16, 26, true, 1
+		beam.Color = ColorSequence.new(Color3.fromRGB(255, 214, 178))
+		beam.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.86), NumberSequenceKeypoint.new(0.6, 0.93), NumberSequenceKeypoint.new(1, 1) })
+		beam.LightEmission, beam.LightInfluence = 1, 0
+		beam.Parent = rig
 	end
 
 	------------------------------------------------------------------
 	-- Воздух: туман над водой, искры, пылинки в закатном свете
 	------------------------------------------------------------------
 	if not world.lite then
-		for _, m in ipairs({ { -90, -196, 70, 60 }, { -190, -170, 80, 90 }, { 20, -176, 90, 24 } }) do
+		for _, m in ipairs({ { 0, -190, 90, 60 }, { 0, 120, 200, 60 }, { -130, 0, 60, 160 }, { 130, 0, 60, 160 }, { fall.x, fall.z - 6, 24, 10 } }) do
 			particles(anchor(Vector3.new(m[3], 2, m[4]), m[1], land.water + 3, m[2]), {
 				Texture = SMOKE, Rate = 1.6, Lifetime = NumberRange.new(12, 16), Speed = NumberRange.new(0.3, 0.8), SpreadAngle = Vector2.new(80, 80),
 				Size = NumberSequence.new(22, 38), Rotation = NumberRange.new(0, 360), RotSpeed = NumberRange.new(-3, 3), LightInfluence = 0.6, LightEmission = 0.2,
@@ -170,7 +213,7 @@ return function(world)
 				LightEmission = 1, LightInfluence = 0, Acceleration = Vector3.new(-1.2, 0.6, 0), Drag = 0.6,
 			})
 		end
-		particles(anchor(Vector3.new(100, 14, 60), 0, 9, -118), {
+		particles(anchor(Vector3.new(110, 24, 70), 0, 12, -130), {
 			Texture = SPARK, Rate = 9, Lifetime = NumberRange.new(6, 10), Speed = NumberRange.new(0.3, 1), SpreadAngle = Vector2.new(180, 180),
 			Size = NumberSequence.new(0.16), Color = ColorSequence.new(Color3.fromRGB(255, 214, 150)), LightEmission = 0.8, LightInfluence = 0.3,
 			Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0.35), NumberSequenceKeypoint.new(1, 1) }),

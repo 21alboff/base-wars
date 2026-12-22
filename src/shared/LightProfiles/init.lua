@@ -25,6 +25,7 @@ LightProfiles.SKIES = {
 -- облака — в Terrain. Чего здесь нет, того профиль не меняет: тени и включение эффектов ведёт LiteMode.
 LightProfiles.FIELDS = {
 	ClockTime = { "Lighting", "ClockTime" },
+	Latitude = { "Lighting", "GeographicLatitude" }, -- с какой стороны солнце: 38 — сбоку (-x), -53 — прямо спереди (-z)
 	Brightness = { "Lighting", "Brightness" },
 	Exposure = { "Lighting", "ExposureCompensation" },
 	Ambient = { "Lighting", "Ambient", true },
