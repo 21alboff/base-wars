@@ -419,13 +419,15 @@ local function fillList(box, rows, empty)
 		end
 	end
 	if #rows == 0 then
-		local l = label(box, empty, UDim2.new(1, -8, 0, 40), UDim2.new(), 14)
+		-- с запасом на 4 строки: в узкой колонке телефона подсказка в 40 точек не помещалась, терялся её конец
+		local l = label(box, empty, UDim2.new(1, -8, 0, 80), UDim2.new(), 14)
+		l.TextYAlignment = Enum.TextYAlignment.Top
 		l.TextColor3 = Color3.fromRGB(190, 184, 170)
 		return
 	end
 	for i, r in ipairs(rows) do
 		local row = corner(make("Frame", {
-			Size = UDim2.new(1, -10, 0, UiFitWin.compact(gui) and 56 or 46),
+			Size = UDim2.new(1, -10, 0, UiFitWin.compact(gui) and 72 or 46),
 			BackgroundColor3 = Color3.fromRGB(36, 42, 58),
 			LayoutOrder = i,
 		}, box))
@@ -433,7 +435,7 @@ local function fillList(box, rows, empty)
 		label(row, r.text, UDim2.new(1, r.action and (phone and -124 or -150) or -20, 1, -6), UDim2.fromOffset(10, 3), 14)
 		if r.action then
 			local b = button(row, r.action, phone and UDim2.fromOffset(108, 46) or UDim2.fromOffset(126, 34),
-				UDim2.new(1, phone and -113 or -134, 0, phone and 5 or 6), r.color, r.onClick)
+				UDim2.new(1, phone and -113 or -134, 0, phone and 13 or 6), r.color, r.onClick)
 			b.TextSize = 14
 		end
 	end
