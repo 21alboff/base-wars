@@ -788,7 +788,9 @@ end
 ------------------------------------------------------------------
 -- Поведение
 ------------------------------------------------------------------
-local function telegraphPart(size, cf, shape, windup)
+-- radius — настоящий радиус удара у круглой метки (атрибут Radius для клиентских эффектов): на склоне сама
+-- деталь шире него. Ставится до появления детали в мире, иначе клиент успеет прочесть пустой.
+local function telegraphPart(size, cf, shape, windup, radius)
 	local p = Instance.new("Part")
 	p.Name = "Telegraph"
 	p.Anchored = true
@@ -804,6 +806,9 @@ local function telegraphPart(size, cf, shape, windup)
 	end
 	p.Size = size
 	p.CFrame = cf
+	if shape == Enum.PartType.Cylinder then
+		p:SetAttribute("Radius", radius or size.Y / 2)
+	end
 	p.Parent = folder
 	-- Внутри метки растёт яркая заливка: когда она заполнит метку целиком, придёт удар.
 	-- Так видно не только где, но и когда, даже если край метки прячется под крупным существом.
@@ -1222,7 +1227,7 @@ end
 --   safe — по всему кэмпу метка обвала, безопасны только несколько зелёных кругов: найдите их.
 ------------------------------------------------------------------
 local hazardFolder = nil
-local function hazardPart(name, size, cf, color, transparency, shape)
+local function hazardPart(name, size, cf, color, transparency, shape, radius)
 	if not hazardFolder or not hazardFolder.Parent then
 		hazardFolder = Instance.new("Folder")
 		hazardFolder.Name = "CampHazards"
@@ -1243,6 +1248,9 @@ local function hazardPart(name, size, cf, color, transparency, shape)
 	end
 	p.Size = size
 	p.CFrame = cf
+	if radius then
+		p:SetAttribute("Radius", radius)
+	end
 	p.Parent = hazardFolder
 	return p
 end
@@ -1261,11 +1269,11 @@ local function disc(x, z, r, color, transparency, windup)
 	-- а зелёный оставляем — он не должен обещать лишнего
 	local seen = color == SAFE and r or r * math.sqrt(1 + sx * sx + sz * sz)
 	if windup then
-		local p = telegraphPart(Vector3.new(0.2, seen * 2, seen * 2), cf, Enum.PartType.Cylinder, windup)
+		local p = telegraphPart(Vector3.new(0.2, seen * 2, seen * 2), cf, Enum.PartType.Cylinder, windup, r)
 		p.Color = color
 		return p
 	end
-	return hazardPart("Hazard", Vector3.new(0.25, seen * 2, seen * 2), cf, color, transparency, Enum.PartType.Cylinder)
+	return hazardPart("Hazard", Vector3.new(0.25, seen * 2, seen * 2), cf, color, transparency, Enum.PartType.Cylinder, r)
 end
 
 -- Большая метка обвала из плиток по рельефу: плоский круг в 20 стадов на холме почти весь под землёй
