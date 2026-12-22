@@ -4,6 +4,13 @@
   {"name": "Lobby_WallTower"},
   {"name": "Lobby_Wall"},
   {"name": "Lobby_Portal"},
-  {"name": "Lobby_Balustrade"}
+  {"name": "Lobby_Balustrade"},
+  {"name": "Lobby_House"},
+  {"name": "Lobby_House_2"},
+  {"name": "Lobby_House_3"},
+  {"name": "Lobby_House_4"},
+  {"name": "Lobby_HouseBig"},
+  {"name": "Lobby_HouseBig_2"},
+  {"name": "Lobby_HouseBig_3"}
  ]
 }

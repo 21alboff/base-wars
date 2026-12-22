@@ -127,7 +127,11 @@ local function skin(folder)
 				local parts = m:GetDescendants()
 				table.insert(parts, m) -- шаблон может быть одной деталью
 				for _, p in ipairs(parts) do
-					if p:IsA("MeshPart") and p.TextureID == "" and not p:FindFirstChildOfClass("SurfaceAppearance") then
+					if p:IsA("MeshPart") and p.TextureID == "" then
+						local old = p:FindFirstChildOfClass("SurfaceAppearance")
+						if old then
+							old:Destroy()
+						end
 						p.Material = Kit.Mat.Smooth
 						look:Clone().Parent = p
 					end
