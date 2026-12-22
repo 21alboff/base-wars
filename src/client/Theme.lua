@@ -1513,8 +1513,23 @@ function Theme.skin(g)
 	if isButton(g) then
 		if filled and size.X >= 16 and size.Y >= 16 then
 			Theme.button(g)
-		elseif g:IsA("TextButton") then
+			return
+		end
+		if g:IsA("TextButton") then
 			Theme.text(g, true)
+		end
+		if filled then
+			-- скрытая кнопка («Выйти из матча», «В бой») размер получает позже: оформляем, когда он появился,
+			-- иначе она навсегда оставалась без иконки и цветов темы
+			local waiting
+			waiting = g:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+				local now = sizeOf(g)
+				if waiting and now.X >= 16 and now.Y >= 16 then
+					waiting:Disconnect()
+					waiting = nil
+					Theme.button(g)
+				end
+			end)
 		end
 		return
 	end

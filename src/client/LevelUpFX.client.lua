@@ -267,8 +267,11 @@ local function showCard(old, new)
 	local reward = Rules.reward(old, new, player:GetAttribute("HeroClass") or Config.HeroClasses.order[1], player:GetAttribute("SwordMult"))
 	local w, titleH, rowH = small and 300 or 560, small and 42 or 78, small and 20 or 34
 	-- надпись над головой героя: сам герой и кнопки боя остаются открыты
+	-- и под верхней плашкой боя с полосой подсказки: их строки надпись не закрывает
+	local under = UiFit.underHeader(gui)
+	local top = small and math.max(math.floor(UiFit.area(gui).Y * 0.17), under + 4) or under + 46
 	local holder = make("Frame", {
-		Name = "LevelUp", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, small and 0.17 or 0.14),
+		Name = "LevelUp", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, top),
 		Size = UDim2.fromOffset(w, titleH + rowH * 2 + 6),
 	}, gui)
 	local parts = {}

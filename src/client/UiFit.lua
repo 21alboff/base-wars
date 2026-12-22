@@ -278,6 +278,13 @@ function UiFit.keepCorner(button, frame, minSide, inset)
 	end
 end
 
+-- Нижний край верхней плашки боя (DraftUI, без полосы Roblox). Надпись нового уровня и подсказки встают под ней.
+UiFit.headerBottom = 62
+function UiFit.underHeader(gui)
+	local inset = gui.IgnoreGuiInset and game:GetService("GuiService"):GetGuiInset().Y or 0
+	return UiFit.headerBottom + inset
+end
+
 function UiFit.scaleTo(frame, value)
 	scaleOf(frame).Scale = value
 end
