@@ -7,6 +7,7 @@
 local Kit = require(script.Parent.Kit)
 local HDModels = require(script.Parent.HDModels)
 local Castle = require(script.Parent.Castle)
+local GrassRules = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("GrassRules")) -- центры кэмпов
 local C, Mat = Kit.C, Kit.Mat
 
 local Landmarks = {}
@@ -524,8 +525,18 @@ end
 -- Места и сборка
 ------------------------------------------------------------------
 
--- Ищет рядом с точкой (x0, z0) самое ровное место под площадку радиуса r, в стороне от дорог, реки и замков
-local function findFlat(Geo, Config, x0, z0, r, search)
+-- Свободно ли место радиуса r: не на арене кэмпа и не на другом приметном месте. busy — список { x, z, r }
+local function apart(busy, x, z, r)
+	for _, b in ipairs(busy) do
+		if (x - b.x) ^ 2 + (z - b.z) ^ 2 < (r + b.r) ^ 2 then
+			return false
+		end
+	end
+	return true
+end
+
+-- Ищет рядом с точкой (x0, z0) самое ровное место под площадку радиуса r, в стороне от дорог, реки, замков и busy
+local function findFlat(Geo, Config, x0, z0, r, search, busy)
 	local Map = Config.Map
 	local best, bestScore = nil, math.huge
 	for dx = -search, search, 4 do
@@ -534,7 +545,7 @@ local function findFlat(Geo, Config, x0, z0, r, search)
 			local laneD = Geo.laneDist(x, z)
 			local riverD = math.abs(x - Geo.riverX(z))
 			if laneD > r + 12 and riverD > Map.RiverHalf + r + 8 and not Geo.inCastle(x, z, r + 16)
-				and math.abs(x) < Map.HalfX - 12 and math.abs(z) < Map.HalfZ - 6 then
+				and apart(busy, x, z, r) and math.abs(x) < Map.HalfX - 12 and math.abs(z) < Map.HalfZ - 6 then
 				local h = Geo.heightAt(x, z)
 				local rough = 0
 				for i = 0, 5 do
@@ -555,6 +566,10 @@ end
 function Landmarks.sites(Geo, Config)
 	local Map = Config.Map
 	local list = {}
+	local busy = {}
+	for _, c in ipairs(GrassRules.camps(Config)) do
+		table.insert(busy, { x = c.x, z = c.z, r = 14 }) -- арена кэмпа остаётся пустой
+	end
 	local function add(kind, site, extra)
 		if site then
 			site.kind = kind
@@ -562,14 +577,16 @@ function Landmarks.sites(Geo, Config)
 				site[key] = value
 			end
 			table.insert(list, site)
+			table.insert(busy, site)
 		end
 	end
 	-- Самый низкий берег реки между дорогами: e = 1 восточный, -1 западный
 	local function lowBank(zFrom, zTo, e)
 		local bestZ, bestH = zFrom, math.huge
 		for z = zFrom, zTo, 2 do
-			local h = Geo.heightAt(Geo.riverX(z) + e * (Map.RiverHalf + 15), z)
-			if h < bestH then
+			local x = Geo.riverX(z) + e * (Map.RiverHalf + 15)
+			local h = Geo.heightAt(x, z)
+			if h < bestH and apart(busy, x, z, 16) then
 				bestZ, bestH = z, h
 			end
 		end
@@ -582,13 +599,13 @@ function Landmarks.sites(Geo, Config)
 	local zp = lowBank(-96, -34, -1)
 	local xp = Geo.riverX(zp) - Map.RiverHalf - 3
 	add("pier", { x = xp, z = zp, h = 0, r = 13 }, { yaw = -90 })
-	add("windmill", findFlat(Geo, Config, -128, -68, 9, 24), { yaw = 100, speed = 0.5 })
-	add("windmill", findFlat(Geo, Config, 128, 68, 9, 24), { yaw = -80, speed = -0.45 })
-	add("camp", findFlat(Geo, Config, -112, 52, 17, 20), { side = 1 })
-	add("camp", findFlat(Geo, Config, 112, -52, 17, 20), { side = 2 })
-	add("circle", findFlat(Geo, Config, -58, -66, 14, 20))
-	add("ruin", findFlat(Geo, Config, 62, -66, 11, 22), { yaw = 40 })
-	add("field", findFlat(Geo, Config, 62, 70, 18, 16), { yaw = 0 })
+	add("windmill", findFlat(Geo, Config, -128, -68, 9, 44, busy), { yaw = 100, speed = 0.5 })
+	add("windmill", findFlat(Geo, Config, 128, 68, 9, 44, busy), { yaw = -80, speed = -0.45 })
+	add("camp", findFlat(Geo, Config, -112, 52, 17, 44, busy), { side = 1 })
+	add("camp", findFlat(Geo, Config, 112, -52, 17, 44, busy), { side = 2 })
+	add("circle", findFlat(Geo, Config, -58, -66, 14, 44, busy))
+	add("ruin", findFlat(Geo, Config, 62, -66, 11, 44, busy), { yaw = 40 })
+	add("field", findFlat(Geo, Config, 62, 70, 18, 44, busy), { yaw = 0 })
 	return list
 end
 

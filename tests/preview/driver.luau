@@ -3893,3 +3893,8 @@ if SCENARIO == "homeguard" then
 	print(string.format("-- свой замок, вход и приглашения: проверок %d, ошибок %d", total, failed))
 	assert(failed == 0, "вход и приглашения в замке")
 end
+if SCENARIO == "sites" then
+	for _, s in ipairs(Visuals.Landmarks.sites(Visuals.Geo, Config)) do
+		print("-- site", s.kind, s.x, s.z, s.r, s.h)
+	end
+end
