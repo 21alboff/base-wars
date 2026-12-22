@@ -1,5 +1,6 @@
 -- Проверка описаний локаций своей базы без Studio: luau tests/homeworlds.luau (что должно быть — docs/home-worlds.md)
 local Rules = require("../src/shared/HomeBaseRules")
+local Economy = require("../src/shared/Economy")
 local LANDS = {
 	Kingdom = require("../src/shared/HomeWorlds/KingdomHome"),
 	Midnight = require("../src/shared/HomeWorlds/MidnightHome"),
@@ -129,6 +130,7 @@ for race, land in pairs(LANDS) do
 		end
 		-- места под здания: от 5 до 8, свои id, цена, не налезают друг на друга и на важные точки
 		say(#land.plots >= 5 and #land.plots <= 8, "мест под здания от 5 до 8, сейчас " .. #land.plots)
+		say(#land.plots <= #Economy.PlotCost and #land.plots <= #Economy.PlotRate, "у каждого места есть цена и доход в Economy")
 		local ids = {}
 		for i, p in ipairs(land.plots) do
 			local what = "место " .. tostring(p.id)

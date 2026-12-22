@@ -27,12 +27,12 @@ src/server/Visuals/         — вся графика
     RaceMidnight.lua        — раса «Дети Полуночи»: замок-лаборатория, сшитые, оборотни, банши
     RaceTemple.lua          — раса «Орден Нефритового Лотоса»: храм с пагодами, роботы-монахи
     RacePirates.lua         — раса «Вольное Братство»: пиратская крепость, абордажники, крабы, пушка
-    LobbyCastle.lua         — лобби: круглая площадь над обрывом за краем карты (x 1500): точка появления, порталы, палатка торговца, преграды
+    LobbyCastle.lua         — лобби: круглая площадь над обрывом за краем карты (x 1500): точка появления, порталы, касса гоблина, преграды
     LobbyHD.lua             — HD-модели площади: заготовки построек и их замена, когда шаблоны Lobby_* загрузились (список и описания — tools/hdcloud/lobby.json; проверка: render.py lobbyhd)
     LobbyCity.lua           — вид вокруг площади: город террасами, ущелье с рекой, замок на том берегу, дальний город
     LobbyStatue.lua         — статуя в центре площади: безымянный страж или лучший игрок в золоте
     HDModels.lua            — готовые HD-модели из ServerStorage.HDModels вместо моделей из деталей
-src/server/LobbyServer.server.lua  — площадь лобби: таблица побед, статуя лучшего игрока, HD-торговец, возврат упавших с площади
+src/server/LobbyServer.server.lua  — площадь лобби: таблица побед, статуя лучшего игрока, гоблин в кассе, возврат упавших с площади
 src/shared/TopRules.lua            — кто лучший игрок: победы в 1 на 1 и 2 на 2 (проверяет tests/top.luau)
 src/client/LobbyLife.client.lua    — живность площади: голуби, чайки, смена караула, ворота замка, флаги (правила — src/shared/LobbyLifeRules.lua, проверяет tests/lobbylife.luau)
 src/server/Visuals/LobbySurface.lua — рисованные материалы площади: какой детали какой MaterialVariant; сами материалы в assets/materials, рисует tools/textures/make_textures.py, загружает tools/textures/upload_textures.py

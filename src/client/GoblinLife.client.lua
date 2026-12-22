@@ -5,6 +5,9 @@
 --   герой подошёл: машет ему и следит за ним головой; ушёл — машет вслед;
 --   покупка (атрибут SaleAt у модели, ставит сервер): подпрыгивает, вскидывает руки, подбрасывает монету;
 --   отказ (атрибут RefuseAt): качает головой.
+-- Так же живёт ростовщик в кассе на площади лобби (workspace.LobbyCastle.GoblinBank, ставит LobbyServer). Пока рядом
+-- никого, он при деле: перебирает монеты на прилавке, подбрасывает одну и следит за ней. Моргает и шевелит челюстью,
+-- если у модели есть кости RightLid, LeftLid и Jaw. SaleAt и RefuseAt ему ставит окно лавки (LobbyShopUI) у себя.
 -- Движения крупные и не быстрые: на слабом компьютере (6–9 кадров в секунду) мелкое не видно.
 --
 -- Какие детали двигаются (имена как у модели из деталей): Body, Head, EarL, EarR, Nose, ArmL, ArmR, Relic.
@@ -33,6 +36,13 @@ local function bump(t, a, b)
 	return sin((t - a) / (b - a) * math.pi)
 end
 
+-- 0 → 1 → 0 с ровной серединой: плавно вошёл в занятие к a + e, вышел к b
+local function hold(t, a, b, e)
+	return smooth((t - a) / e) * smooth((b - t) / e)
+end
+
+local PALM = Vector3.new(-0.2, -2.05, -0.75) -- от локтя до пальцев левой руки ростовщика, руки опущены
+
 local shops = {} -- [модель] = состояние
 
 local function frameOf(model)
@@ -48,7 +58,8 @@ local function track(model)
 	local seller = model:FindFirstChild("Seller")
 	local root = seller or model
 	local frame = frameOf(model)
-	local st = { model = model, frame = frame, parts = {}, others = {}, seed = (#model.Name * 7.3) % 10 }
+	local st = { model = model, frame = frame, parts = {}, others = {}, seed = (#model.Name * 7.3) % 10,
+		banker = model.Name == "GoblinBank" }
 	for _, d in ipairs(root:GetDescendants()) do
 		if d:IsA("BasePart") and d.Name ~= "Counter" and d.Name ~= "Cloth" then
 			local entry = { part = d, base = frame:ToObjectSpace(d.CFrame) }
@@ -65,7 +76,8 @@ local function track(model)
 		for _, d in ipairs(seller:GetDescendants()) do
 			if d:IsA("Bone") then
 				st.bones = st.bones or {}
-				st.bones[d.Name] = { bone = d, rest = (frame:Inverse() * d.WorldCFrame).Rotation }
+				local cf = frame:ToObjectSpace(d.WorldCFrame)
+				st.bones[d.Name] = { bone = d, rest = cf.Rotation, at = cf }
 			end
 		end
 	end
@@ -91,6 +103,13 @@ local function track(model)
 		end
 	end
 	st.side = model:GetAttribute("Side")
+	-- монета в руке ростовщика: точка у пальцев в осях кости предплечья
+	local fore = st.banker and st.bones and st.bones.LeftForeArm
+	local coin = model:FindFirstChild("Prop_BankCoin")
+	if fore and coin then
+		st.palm = fore.at:PointToObjectSpace(fore.at.Position + PALM)
+		st.coin = coin
+	end
 	return st
 end
 
@@ -117,7 +136,8 @@ end
 
 -- монета: взлетает из руки, крутится и падает обратно (только у себя на экране)
 local coins = {}
-local function tossCoin(st, from)
+local function tossCoin(st, from, scale)
+	scale = scale or 1
 	local p = Instance.new("Part")
 	p.Name = "GoblinCoin"
 	p.Anchored = true
@@ -126,7 +146,7 @@ local function tossCoin(st, from)
 	p.CanTouch = false
 	p.CastShadow = false
 	p.Shape = Enum.PartType.Cylinder
-	p.Size = Vector3.new(0.15, 0.6, 0.6)
+	p.Size = Vector3.new(0.15, 0.6, 0.6) * scale
 	p.Color = Color3.fromRGB(255, 205, 60)
 	p.Material = Enum.Material.Neon
 	p.Parent = st.model
@@ -151,11 +171,104 @@ end
 -- HD-продавец: те же движения через кости. Повороты в осях лавки (перед -Z, правая рука +X); кость
 -- поворачивается вокруг своего начала: Transform = R⁻¹ · Q · R (R — поворот кости в покое в осях лавки).
 -- Руки не поднимаются выше плеча: рукав и плащ у модели слиты с рукой и при сильном взмахе тянутся.
+-- Поза меняется не рывком, а догоняет нужную (st.follow — доля пути за кадр)
 local function setBone(st, name, q)
 	local b = st.bones[name]
 	if b then
-		b.bone.Transform = b.rest:Inverse() * q * b.rest
+		b.q = b.q and b.q:Lerp(q, st.follow) or q
+		b.bone.Transform = b.rest:Inverse() * b.q * b.rest
 	end
+end
+
+-- Занятие ростовщика, пока он один: CYCLE секунд по кругу. Возвращает силу «считает монеты» и «подбрасывает монету»
+local CYCLE, TOSS = 11, 7.4
+local function chores(t)
+	local at = t % CYCLE
+	return hold(at, 0, 6.2, 0.6), hold(at, 6.6, 9, 0.5)
+end
+
+-- Позы рук ростовщика, градусы: плечо вперёд, плечо вбок, предплечье вперёд, предплечье вбок
+local LEFT = { rest = { 40, 17, 35, 15 }, take = { 66, 16, 11, 1 }, lift = { 73, 8, 29, 3 }, place = { 73, -1, 14, -3 } }
+local RIGHT = { rest = { 40, -17, 35, -15 }, wave = { 70, 28, 110, 8 }, toss = { 48, 4, 52, 0 } }
+local function mix(a, b, k)
+	return { a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k, a[3] + (b[3] - a[3]) * k, a[4] + (b[4] - a[4]) * k }
+end
+local function setArm(st, side, pose)
+	setBone(st, side .. "Arm", CFrame.Angles(math.rad(pose[1]), 0, math.rad(pose[2])))
+	setBone(st, side .. "ForeArm", CFrame.Angles(math.rad(pose[3]), 0, math.rad(pose[4])))
+end
+
+-- Точка над правой ладонью: отсюда взлетает монета
+local function handOf(st)
+	local fore = st.bones and st.bones.RightForeArm
+	if fore then
+		local rest = fore.at:PointToObjectSpace(fore.at.Position + Vector3.new(-PALM.X, PALM.Y, PALM.Z))
+		return fore.bone.TransformedWorldCFrame * rest + Vector3.new(0, 0.4, 0)
+	end
+	return st.frame * Vector3.new(1.2, 5, -1)
+end
+
+local COIN = 2.2 -- секунд на одну монету: взял из кучки, поднял, положил на столбик, вернулся
+local function poseBanker(st, now, t, joy, sinceSale, wave, hero)
+	local left, right = LEFT.rest, RIGHT.rest
+	local carry = false
+	if joy > 0 then
+		local shake = sin(sinceSale * 12) * 14
+		right = mix(right, { 70, 28, 110 + shake, 8 }, joy)
+		left = mix(left, { 70, -28, 110 - shake, -8 }, joy)
+	elseif wave > 0 then
+		right = mix(right, { 70, 28, 110, 8 + sin(now * 9) * 20 }, smooth(wave * 2))
+	elseif hero then
+		-- покупатель у окна: обе руки на прилавке, пальцы нетерпеливо постукивают, левая иногда приглашает
+		local tap = max(0, sin(now * 8)) * 5
+		right = { 40, -17, 35 + tap, -15 }
+		left = mix(left, LEFT.lift, bump(t % 6, 1, 3.4))
+	else
+		local count, toss = chores(t)
+		local c = (t % CYCLE) % COIN / COIN
+		local pose
+		if c < 0.2 then
+			pose = LEFT.take
+		elseif c < 0.45 then
+			pose = mix(LEFT.take, LEFT.lift, smooth((c - 0.2) / 0.2))
+		elseif c < 0.7 then
+			pose = mix(LEFT.lift, LEFT.place, smooth((c - 0.45) / 0.2))
+		else
+			pose = mix(LEFT.place, LEFT.take, smooth((c - 0.7) / 0.25))
+		end
+		carry = count > 0.9 and c > 0.18 and c < 0.72
+		left = mix(left, pose, count)
+		right = mix(right, RIGHT.toss, toss)
+		right[3] += bump(t % CYCLE, TOSS - 0.25, TOSS + 0.2) * 22
+	end
+	setArm(st, "Left", left)
+	setArm(st, "Right", right)
+	-- монета видна, только пока он её несёт
+	local fore = st.coin and st.bones.LeftForeArm
+	if fore then
+		local at = fore.bone.TransformedWorldCFrame * st.palm
+		for _, d in ipairs(st.coin:GetDescendants()) do
+			if d:IsA("BasePart") then
+				d.Transparency = carry and 0 or 1
+				d.CastShadow = false
+				d.CFrame = CFrame.new(at) * st.frame.Rotation * CFrame.Angles(0, math.rad(50), 0)
+			end
+		end
+	end
+end
+
+local LID, JAW = math.rad(-88), math.rad(-15) -- веко закрыто, рот открыт
+local function poseFace(st, t, joy, sinceSale, wave)
+	local shut = max(bump(t % 3.7, 0, 0.26), bump((t + 1) % 8.3, 0, 0.24), joy * 0.3, 0.08) -- от радости щурится
+	for _, name in ipairs({ "RightLid", "LeftLid" }) do
+		local b = st.bones[name]
+		if b then
+			b.q = nil -- моргание быстрое, без сглаживания
+			setBone(st, name, CFrame.Angles(LID * shut, 0, 0))
+		end
+	end
+	local talk = max(wave * abs(sin(t * 8)), joy * (0.6 + 0.4 * abs(sin(sinceSale * 9))))
+	setBone(st, "Jaw", CFrame.Angles(JAW * talk, 0, 0))
 end
 
 local function poseBones(st, now, t, joy, sinceSale, wave, hero, headRot, perk, twitch)
@@ -163,6 +276,11 @@ local function poseBones(st, now, t, joy, sinceSale, wave, hero, headRot, perk, 
 	setBone(st, "Head", headRot)
 	setBone(st, "RightEar", A(0, 0, perk + bump((t + 1.3) % 4.1, 0, 0.25) * 0.5))
 	setBone(st, "LeftEar", A(0, 0, -(perk + twitch)))
+	poseFace(st, t, joy, sinceSale, wave)
+	if st.banker and st.bones.Jaw then
+		poseBanker(st, now, t, joy, sinceSale, wave, hero)
+		return
+	end
 	local rArm, lArm, rFore, lFore
 	if joy > 0 then
 		local f = 1.4 + math.sin(sinceSale * 12) * 0.3
@@ -187,10 +305,11 @@ local function poseBones(st, now, t, joy, sinceSale, wave, hero, headRot, perk, 
 	setBone(st, "LeftForeArm", lFore)
 end
 
-local function animate(st, now)
+local function animate(st, now, dt)
 	local frame = st.frame
 	local seed = st.seed
 	local t = now + seed
+	st.follow = 1 - math.exp(-14 * dt)
 
 	-- кто рядом: здороваемся с подошедшим, машем вслед ушедшему
 	local hero = nearestHero(st)
@@ -205,8 +324,10 @@ local function animate(st, now)
 	local sinceSale = sale and (workspace:GetServerTimeNow() - sale) or 99
 	if sale and sale ~= st.lastSale then
 		st.lastSale = sale
-		if sinceSale < 1 and st.parts.ArmR then
-			local a = st.parts.ArmR
+		local a = st.parts.ArmR
+		if sinceSale < 1 and st.banker then
+			tossCoin(st, handOf(st), 1.4)
+		elseif sinceSale < 1 and a then
 			tossCoin(st, (frame * a.base * CFrame.new(0, -a.part.Size.Y / 2, -0.3)).Position)
 		end
 	end
@@ -214,8 +335,9 @@ local function animate(st, now)
 	-- тело: дыхание и покачивание с ноги на ногу; при покупке — прыжок
 	local joy = sinceSale < 1.6 and bump(sinceSale, 0, 1.6) or 0
 	local hop = sinceSale < 1.6 and abs(sin(sinceSale * 7)) * (1 - sinceSale / 1.6) or 0
-	local bodyRot = CFrame.Angles(sin(t * 1.3) * 0.04, 0, sin(t * 0.9) * 0.12)
-	local bodyMove = CFrame.new(sin(t * 0.9) * 0.15, abs(sin(t * 1.8)) * 0.08 + hop * 1.4, 0)
+	local calm = st.banker and 0.35 or 1 -- у ростовщика руки на прилавке: качается слабее
+	local bodyRot = CFrame.Angles(sin(t * 1.3) * 0.04 * calm, 0, sin(t * 0.9) * 0.12 * calm)
+	local bodyMove = CFrame.new(sin(t * 0.9) * 0.15 * calm, abs(sin(t * 1.8)) * 0.08 + hop * (st.banker and 0.8 or 1.4), 0)
 
 	-- голова: оглядывается сама или следит за героем
 	local yaw, pitch = 0, 0
@@ -229,14 +351,28 @@ local function animate(st, now)
 		local target = (((slot * 7919) % 5) - 2) * 0.35
 		local prevT = ((((slot - 1) * 7919) % 5) - 2) * 0.35
 		yaw = prevT + (target - prevT) * smooth((t % 2.6) / 0.35)
-		pitch = 0.15 * bump(t % 7, 4.5, 6.5) -- иногда опускает глаза на товар
+		pitch = -0.15 * bump(t % 7, 4.5, 6.5) -- иногда опускает глаза на товар
+		if st.banker then
+			-- считает — смотрит на монеты, подбросил — следит за полётом
+			local count, toss = chores(t)
+			local flight = bump(t % CYCLE, TOSS, TOSS + 0.9)
+			yaw = yaw * (1 - max(count, toss)) + (0.35 + sin(t * 2.8) * 0.08) * count - 0.25 * toss
+			pitch = -0.23 * count + (-0.1 + 0.45 * flight) * toss
+			local turn = math.floor(t / CYCLE)
+			if t % CYCLE > TOSS and st.tossed ~= turn then
+				st.tossed = turn
+				if t % CYCLE < TOSS + 0.3 then
+					tossCoin(st, handOf(st), 1.4)
+				end
+			end
+		end
 	end
 	st.yaw = st.yaw and (st.yaw + (yaw - st.yaw) * 0.25) or yaw
 	-- отказ (не хватает кусков, уже куплено): качает головой
 	local refuse = st.model:GetAttribute("RefuseAt")
 	local sinceRefuse = refuse and (workspace:GetServerTimeNow() - refuse) or 99
 	local shake = sinceRefuse < 1 and sin(sinceRefuse * 16) * 0.45 * (1 - sinceRefuse) or 0
-	local headRot = CFrame.Angles(pitch - joy * 0.35, st.yaw + shake, sin(t * 0.7) * 0.06)
+	local headRot = CFrame.Angles(pitch + joy * 0.35, st.yaw + shake, sin(t * 0.7) * 0.06)
 
 	-- руки
 	local armL, armR = CFrame.identity, CFrame.identity
@@ -308,31 +444,37 @@ local function animate(st, now)
 	end
 end
 
-local function folder()
-	return workspace:FindFirstChild("HeroAltars")
+-- кто на виду: лавки героев на карте и касса на площади лобби (когда её модель со скелетом уже пришла)
+local function each(visit)
+	local altars = workspace:FindFirstChild("HeroAltars")
+	for _, m in ipairs(altars and altars:GetChildren() or {}) do
+		if m:IsA("Model") and string.sub(m.Name, 1, 6) == "Goblin" then
+			visit(m)
+		end
+	end
+	local castle = workspace:FindFirstChild("LobbyCastle")
+	local shop = castle and castle:FindFirstChild("GoblinBank")
+	local seller = shop and shop:FindFirstChild("Seller")
+	if seller and (shops[shop] or seller:FindFirstChildWhichIsA("Bone", true)) then
+		visit(shop)
+	end
 end
 
 RunService.RenderStepped:Connect(function(dt)
 	updateCoins(dt)
-	local f = folder()
-	if not f then
-		return
-	end
 	local cam = workspace.CurrentCamera
 	local camPos = cam and cam.CFrame.Position
 	local now = os.clock()
-	for _, m in ipairs(f:GetChildren()) do
-		if m:IsA("Model") and string.sub(m.Name, 1, 6) == "Goblin" then
-			local st = shops[m]
-			if st == nil then
-				st = track(m) or false
-				shops[m] = st
-			end
-			if st and camPos and (st.frame.Position - camPos).Magnitude < VIEW then
-				animate(st, now)
-			end
+	each(function(m)
+		local st = shops[m]
+		if st == nil then
+			st = track(m) or false
+			shops[m] = st
 		end
-	end
+		if st and camPos and (st.frame.Position - camPos).Magnitude < VIEW then
+			animate(st, now, dt)
+		end
+	end)
 	for m in pairs(shops) do
 		if not m.Parent then
 			shops[m] = nil

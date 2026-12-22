@@ -2,7 +2,7 @@
 -- Живая часть площади лобби (саму площадь строит Visuals/LobbyCastle):
 --   1) победы над игроками уходят в общую таблицу (Shared.TopRules), и с сервера лобби, и из комнаты матча;
 --   2) статуя в центре: лучший игрок по этой таблице, его облик в золоте, имя и счёт на табличках;
---   3) HD-модели построек (Visuals/LobbyHD) и гоблин вместо гоблина из деталей в палатке, когда модели загрузились;
+--   3) HD-модели построек (Visuals/LobbyHD) и гоблин вместо гоблина из деталей в кассе, когда модели загрузились;
 --   4) караул у ворот замка за рекой: модели ставит сервер, сменяет клиент (LobbyLife);
 --   5) кто как-то выпал с площади в ущелье или за стену, возвращается на точку появления.
 
@@ -74,12 +74,13 @@ Profiles.onReloaded(push)
 Profiles.onChanged(push)
 
 if require(Server:WaitForChild("Rooms")).isMatchServer() then
-	return -- в комнате матча площадь только на пару секунд до боя: статуя и торговец остаются простыми
+	return -- в комнате матча площадь только на пару секунд до боя: статуя и гоблин остаются простыми
 end
 
 ------------------------------------------------------------------
 -- Статуя
 ------------------------------------------------------------------
+local LobbyCastle = require(Server.Visuals:WaitForChild("LobbyCastle"))
 local LobbyStatue = require(Server.Visuals:WaitForChild("LobbyStatue"))
 local castle = workspace:WaitForChild("LobbyCastle", 300)
 if not castle then
@@ -162,27 +163,35 @@ task.spawn(function()
 end)
 
 ------------------------------------------------------------------
--- HD-модели города, замка и площади, торговец
+-- HD-модели города, замка и площади, гоблин в кассе
 ------------------------------------------------------------------
 task.spawn(function()
 	while not Visuals.worldBuilt do -- HD-модели загружаются вместе с миром
 		task.wait(0.5)
 	end
 	require(Server.Visuals:WaitForChild("LobbyHD")).apply(castle)
-	local tent = castle:FindFirstChild("MerchantTent")
-	local counter = tent and tent:FindFirstChild("Counter", true)
-	if not counter then
+	local shop = castle:FindFirstChild("GoblinBank")
+	if not shop then
 		return
 	end
 	local HDModels = require(Server.Visuals:WaitForChild("HDModels"))
-	local at = counter.CFrame * CFrame.new(0, -counter.Size.Y / 2, 4)
-	local ok, seller = pcall(HDModels.fitNamed, "Goblin_Merchant", at, { 9, 7.4, 9 }, tent)
-	if ok and seller then
-		for _, d in ipairs(tent:GetChildren()) do
-			if d.Name == "SellerPart" then
-				d:Destroy()
+	local at, tall = shop:GetAttribute("SellerFrame"), LobbyCastle.BANK.sellerH
+	for _, name in ipairs({ "Goblin_Banker", "Goblin_Merchant" }) do -- нет ростовщика — стоит продавец из лавки героев
+		local ok, seller = pcall(HDModels.fitNamed, name, at, { tall, tall, tall }, shop)
+		if ok and seller then
+			for _, d in ipairs(shop:GetChildren()) do
+				if d.Name == "SellerPart" then
+					d:Destroy()
+				end
 			end
+			pcall(HDModels.fitNamed, "Prop_BankCoin", at, { 0.8, 0.8, 0.8 }, shop) -- монета в руке, её носит клиент
+			seller.Name = "Seller" -- по этому имени его находит и оживляет клиент (GoblinLife)
+			break
 		end
+	end
+	local board = shop:FindFirstChild("Board")
+	if board and game:GetService("ServerStorage").HDModels:FindFirstChild("Lobby_Bank") then
+		board.Transparency = 1 -- у HD-кассы доска своя, остаётся надпись
 	end
 end)
 

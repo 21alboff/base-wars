@@ -31,7 +31,8 @@ MATERIALS = {
 SKINS = {"HousesSkin": "Houses", "CastleSkin": "Castle", "TempleSkin": "Temple", "PlazaSkin": "Plaza", "PavingSkin": "PavingWarm", "IslandSkin": "Island", "VillageSkin": "Village",
          "LotusSkin": "Lotus", "LotusRockSkin": "LotusRock",
          # база Детей Полуночи, надевает Homes/MidnightLand.lua
-         "NightGateSkin": "NightGate", "NightTownSkin": "NightTown", "NightGhostSkin": "NightGhost"}
+         "NightGateSkin": "NightGate", "NightTownSkin": "NightTown", "NightGhostSkin": "NightGhost",
+         "BankSkin": "Bank", "BankerSkin": "Banker"}
 SEE_THROUGH = {"NightGhostSkin"}  # прозрачность берётся из картинки
 # у этих картинок есть третья, маска свечения (окна, фонари, нефрит): в темноте и в бурю они светятся сами
 GLOW = {"LotusSkin": 2.0}
