@@ -418,7 +418,7 @@ local lobbyButton = make("TextButton", {
 	Visible = false,
 }, gui)
 corner(lobbyButton)
-local lobbyStroke = make("UIStroke", { Color = YELLOW, Thickness = 0 }, lobbyButton)
+local lobbyStroke = make("UIStroke", { Color = YELLOW, Thickness = 0, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, lobbyButton)
 local lobbyNote = make("TextLabel", {
 	BackgroundTransparency = 1,
 	-- над кнопкой, ровно по её ширине: в одну строку подпись уходила за правый край экрана
