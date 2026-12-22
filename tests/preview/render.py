@@ -71,6 +71,8 @@ MODULES = {
     "HitPunch": "src/client/HitPunch.lua",
     "Ambience": "src/client/Ambience.client.lua",
     "GrassRules": "src/shared/GrassRules.lua",
+    "CanopyRules": "src/shared/CanopyRules.lua",
+    "Canopy": "src/client/Canopy.client.lua",
     "Grass": "src/client/Grass.client.lua",
     "WaterRules": "src/shared/WaterRules.lua",
     "Water": "src/client/Water.client.lua",
@@ -434,6 +436,7 @@ VIEWS = {
     "water": [],
     "portals": [],
     "sites": [],
+    "canopy": [],
     "homeguard": [],
     # локация базы расы: home@Kingdom. Центр в (0, 12, -1800)
     "home": [("top", (0, 520, -1799), (0, 10, -1800)), ("spawn", None, None), ("high", (-190, 150, -1990), (0, 10, -1800)), ("back", (190, 150, -1610), (0, 10, -1800))],

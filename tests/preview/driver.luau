@@ -5347,6 +5347,40 @@ if SCENARIO == "homeguard" then
 	print(string.format("-- свой замок, вход и приглашения: проверок %d, ошибок %d", total, failed))
 	assert(failed == 0, "вход и приглашения в замке")
 end
+-- Кроны между камерой и героем: настоящий Canopy.client.lua
+if SCENARIO == "canopy" then
+	local Rules = require("CanopyRules")
+	local tree = Instance.new("Part")
+	tree.Name, tree.Size, tree.CFrame, tree.Parent = "Green_Olive", Vector3.new(25, 17, 25), CFrame.new(0, 8.5, 0) * CFrame.Angles(0, 1, 0), workspace
+	tree:AddTag(Rules.TAG)
+	local me, character, root = Instance.new("Player"), Instance.new("Model"), Instance.new("Part")
+	game:GetService("Players").LocalPlayer = me
+	root.Name, root.Parent = "HumanoidRootPart", character
+	me.Character = character
+	local camera = Instance.new("Camera")
+	camera.CameraType = Enum.CameraType.Custom
+	workspace.CurrentCamera = camera
+	require("Canopy")
+	local function look(eye, hero, seconds)
+		camera.CFrame, root.CFrame = CFrame.new(eye), CFrame.new(hero)
+		for _ = 1, seconds * 60 do
+			game:GetService("RunService").RenderStepped:__fire(1 / 60)
+		end
+		return tree.LocalTransparencyModifier or 0
+	end
+	local far, near = Vector3.new(60, 9, 20), Vector3.new(60, 3, 8)
+	assert(look(far, near, 1) == 0, "дерево в стороне целое")
+	assert(look(Vector3.new(0, 9, 24), Vector3.new(0, 3, 14), 1) == Rules.Between, "дерево за героем не прозрачное")
+	assert(look(Vector3.new(0, 9, 2), Vector3.new(0, 3, -12), 1) == Rules.Inside, "камера в кроне, а листья видны")
+	assert(look(far, near, 1) == 0, "крона не вернулась")
+	look(Vector3.new(0, 9, 2), Vector3.new(0, 3, -12), 1)
+	assert(look(Vector3.new(400, 9, 2), Vector3.new(400, 3, -12), 1.5) == 0, "уехали далеко, а крона прозрачная")
+	look(Vector3.new(0, 9, 2), Vector3.new(0, 3, -12), 1)
+	camera.CameraType = Enum.CameraType.Scriptable
+	assert(look(Vector3.new(0, 9, 2), Vector3.new(0, 3, -12), 1) == 0, "в заставке деревья должны быть целыми")
+	print("-- кроны: прозрачность включается и возвращается")
+end
+
 if SCENARIO == "sites" then
 	local sites = Visuals.Landmarks.sites(Visuals.Geo, Config)
 	for _, s in ipairs(sites) do
