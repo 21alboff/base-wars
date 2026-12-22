@@ -3136,13 +3136,16 @@ if SCENARIO == "ui" then
 				finger(p[1], p[2], 44)
 			end
 		end
+		if touch then
+			table.insert(bottom, 5, casButtons[4]) -- прыжок Roblox: на него ничего не ложится
+		end
 		apart(bottom)
 		-- подпись «Впервые здесь?» над «Обучением»: целиком на экране и по ширине букв (в ряду телефона её нет)
 		local note = find("TutorialUI", "TutorialLobbyNote")
 		if not compact then
 			note.Visible = true
 			inside(note, "подпись «Впервые здесь?»")
-			apart({ { note, "подпись «Впервые здесь?»" }, bottom[1], bottom[2], bottom[3], bottom[4], { find("BattleUI", "PrepareButton"), "«Подготовка»" } })
+			apart({ { note, "подпись «Впервые здесь?»" }, bottom[1], bottom[2], bottom[3], bottom[4], bottom[5], { find("BattleUI", "PrepareButton"), "«Подготовка»" } })
 			for line in string.gmatch(note.Text, "[^\n]+") do
 				if utf8.len(line) * note.TextSize * 0.62 > note.Size.X.Offset then
 					bad("подпись «Впервые здесь?»: строка шире места")
@@ -3158,13 +3161,14 @@ if SCENARIO == "ui" then
 			g.Enabled = true
 		end
 		standIn("duel")
+		tutorialButton.Visible = false -- при открытой панели «Перед боем» обучение её прячет
 		for _, name in ipairs({ "Collection", "Stats" }) do
 			assert(not localPlayer.PlayerGui:FindFirstChild(name).Enabled, "ui: окно " .. name .. " осталось поверх выбора замка в круге")
 		end
 		local modeParts = {
 			{ find("BattleUI", "RacePanel"), "выбор замка" }, { find("BattleUI", "SearchButton"), "«Найти бой»" },
 			{ find("BattleUI", "FriendsButton"), "«Позвать друга»" }, { find("SkillsUI", "ClassButton"), "кнопка класса" },
-			{ find("HomeBaseUI", "HomeButton"), "«Мой замок»" }, { tutorialButton, "«Обучение»" },
+			{ find("HomeBaseUI", "HomeButton"), "«Мой замок»" },
 		}
 		for k, p in ipairs(modeParts) do
 			if not shown(p[1]) then

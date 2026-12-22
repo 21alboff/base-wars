@@ -149,8 +149,10 @@ local noteText = label(gui, "", UDim2.fromOffset(520, 40), UDim2.new(0.5, -260, 
 noteText.TextXAlignment = Enum.TextXAlignment.Center
 noteText.Visible = false
 local noteSeq = 0
+local noteOutside = false -- сообщение пришло до входа на базу («Строим вашу базу...»): внутри оно уже неправда
 local function showNote(text)
 	noteSeq += 1
+	noteOutside = not (state and state.inside)
 	local seq = noteSeq
 	noteText.Text = text
 	noteText.Visible = true
@@ -519,6 +521,19 @@ end
 ------------------------------------------------------------------
 -- Обновление
 ------------------------------------------------------------------
+-- Сообщение: на телефоне у верхнего края, правее плашки базы, чтобы не лечь на героя и его табличку
+local UiFitNote = require(script.Parent:WaitForChild("UiFit"))
+local function placeNote()
+	local w = UiFitNote.area(gui).X
+	if UiFitNote.compact(gui) then
+		local x = bar.Visible and 320 or 12
+		noteText.Position, noteText.Size = UDim2.fromOffset(x, 8), UDim2.fromOffset(w - x - 12, 40)
+	else
+		noteText.Position, noteText.Size = UDim2.new(0.5, -260, 0, 110), UDim2.fromOffset(520, 40)
+	end
+end
+UiFitNote.onResize(gui, placeNote)
+
 local function refresh()
 	local inMatch = player:GetAttribute("MatchSide") ~= nil
 	local inside = state and state.inside
@@ -527,6 +542,7 @@ local function refresh()
 		and workspace:GetAttribute("MatchRoom") ~= true
 	lobbyCollection.Visible = enterButton.Visible
 	bar.Visible = inside == true
+	placeNote()
 	if not inside then
 		editor.Visible = false
 	end
@@ -574,6 +590,9 @@ RequestEvent.OnClientEvent:Connect(function(s)
 		return
 	end
 	state = s
+	if s.inside and not s.note and noteOutside then
+		noteText.Visible = false
+	end
 	if s.note then
 		showNote(s.note)
 	end
