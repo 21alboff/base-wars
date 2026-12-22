@@ -17,12 +17,12 @@ local SHOULDER = Vector3.new(0.3, 1.32, -0.35) -- правое плечо пти
 local SCALE = 1.3
 -- круги чаек в рамке базы: центр x, z, высота, полуоси, скорость (рад/с), сдвиг
 local CIRCLES = {
-	{ -60, -10, 62, 52, 38, 0.17, 0 },
-	{ -186, -8, 78, 40, 30, -0.2, 2 },
-	{ -120, 40, 34, 46, 36, 0.21, 4 },
-	{ 20, 10, 52, 70, 44, -0.13, 1 },
-	{ -230, 90, 58, 36, 50, 0.18, 3 },
-	{ -150, -70, 72, 30, 30, 0.24, 5 },
+	{ 10, -230, 58, 56, 34, 0.17, 0 },
+	{ -212, -232, 74, 40, 30, -0.2, 2 },
+	{ -70, -190, 30, 46, 36, 0.21, 4 },
+	{ 20, -130, 48, 70, 30, -0.13, 1 },
+	{ -176, -80, 66, 36, 40, 0.18, 3 },
+	{ 110, -210, 52, 34, 30, 0.24, 5 },
 }
 -- вода гавани у этого игрока: темнее и зеркальнее, чем реки лобби, чтобы в ней стоял закат
 local WATER = { WaterColor = Color3.fromRGB(26, 86, 98), WaterTransparency = 0.55, WaterReflectance = 0.6, WaterWaveSize = 0.12, WaterWaveSpeed = 7 }
@@ -92,7 +92,7 @@ return function(world)
 		local p = ghost(Instance.new("Part"))
 		p.Name = "Sea"
 		p.Size = Vector3.new(s[2] - s[1], 1, s[4] - s[3])
-		p.CFrame = origin * CFrame.new((s[1] + s[2]) / 2, -1, (s[3] + s[4]) / 2)
+		p.CFrame = origin * CFrame.new((s[1] + s[2]) / 2, land.water - 1, (s[3] + s[4]) / 2)
 		p.Color, p.Material, p.Reflectance = SEA_COLOR, Enum.Material.SmoothPlastic, 0.3
 		p.Parent = folder
 	end
@@ -124,10 +124,10 @@ return function(world)
 	-- дорожка заката: от солнца над морем к причалу, два слоя рыбьей чешуи бликов навстречу друг другу
 	local gold = Color3.fromRGB(255, 176, 96)
 	for layer = 1, world.lite and 1 or 2 do
-		local y = 0.3 + layer * 0.12
+		local y = land.water + 0.3 + layer * 0.12
 		local soft = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.3, 0.55), NumberSequenceKeypoint.new(1, 0.25) })
-		ribbon(Vector3.new(-104, y, 26), Vector3.new(-330, y, 76), { tex = NET, w0 = 16, w1 = 60, tiles = 4, speed = layer == 1 and 0.05 or -0.035, alpha = soft, glow = 1, influence = 0, color = gold })
-		ribbon(Vector3.new(-330, y, 76), Vector3.new(-1100, y, 246), { tex = NET, w0 = 60, w1 = 190, tiles = 7, speed = layer == 1 and 0.05 or -0.035,
+		ribbon(Vector3.new(-66, y, -186), Vector3.new(-330, y, -118), { tex = NET, w0 = 16, w1 = 60, tiles = 4, speed = layer == 1 and 0.05 or -0.035, alpha = soft, glow = 1, influence = 0, color = gold })
+		ribbon(Vector3.new(-330, y, -118), Vector3.new(-1100, y, 88), { tex = NET, w0 = 60, w1 = 190, tiles = 7, speed = layer == 1 and 0.05 or -0.035,
 			alpha = NumberSequence.new(0.25, 0.1), glow = 1, influence = 0, color = gold })
 	end
 
@@ -135,12 +135,12 @@ return function(world)
 	local step = world.lite and 14 or 9
 	for _, side in ipairs({ -1, 1 }) do
 		local last
-		for x = -146, 16, step do
+		for x = -190, 94, step do
 			local edge
-			for i = 0, 60 do
-				local z = 14 + side * i * 1.5
-				if (land.ground(x, z) or -16) > -0.7 then
-					edge = i > 2 and Vector3.new(x, 0.32, z) or nil
+			for i = 0, 70 do
+				local z = land.bay + side * i * 1.5
+				if (land.ground(x, z) or -99) > land.water - 0.7 then
+					edge = i > 2 and Vector3.new(x, land.water + 0.32, z) or nil
 					break
 				end
 			end
@@ -155,8 +155,8 @@ return function(world)
 	-- Воздух: туман над водой, искры, пылинки в закатном свете
 	------------------------------------------------------------------
 	if not world.lite then
-		for _, m in ipairs({ { -120, 20, 60, 50 }, { -190, 40, 70, 90 }, { -30, 24, 60, 24 } }) do
-			particles(anchor(Vector3.new(m[3], 2, m[4]), m[1], 3, m[2]), {
+		for _, m in ipairs({ { -90, -196, 70, 60 }, { -190, -170, 80, 90 }, { 20, -176, 90, 24 } }) do
+			particles(anchor(Vector3.new(m[3], 2, m[4]), m[1], land.water + 3, m[2]), {
 				Texture = SMOKE, Rate = 1.6, Lifetime = NumberRange.new(12, 16), Speed = NumberRange.new(0.3, 0.8), SpreadAngle = Vector2.new(80, 80),
 				Size = NumberSequence.new(22, 38), Rotation = NumberRange.new(0, 360), RotSpeed = NumberRange.new(-3, 3), LightInfluence = 0.6, LightEmission = 0.2,
 				Color = ColorSequence.new(Color3.fromRGB(255, 208, 170)),
@@ -170,7 +170,7 @@ return function(world)
 				LightEmission = 1, LightInfluence = 0, Acceleration = Vector3.new(-1.2, 0.6, 0), Drag = 0.6,
 			})
 		end
-		particles(anchor(Vector3.new(80, 14, 80), 62, 16, 0), {
+		particles(anchor(Vector3.new(100, 14, 60), 0, 9, -118), {
 			Texture = SPARK, Rate = 9, Lifetime = NumberRange.new(6, 10), Speed = NumberRange.new(0.3, 1), SpreadAngle = Vector2.new(180, 180),
 			Size = NumberSequence.new(0.16), Color = ColorSequence.new(Color3.fromRGB(255, 214, 150)), LightEmission = 0.8, LightInfluence = 0.3,
 			Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0.35), NumberSequenceKeypoint.new(1, 1) }),

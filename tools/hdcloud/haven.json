@@ -10,7 +10,6 @@
   {"name": "Haven_Market", "yaw": 180},
   {"name": "Haven_Battery", "yaw": 180},
   {"name": "Haven_Lookout", "yaw": 180},
-  {"name": "Haven_Hall", "yaw": 180},
   {"name": "Haven_Skull", "yaw": 180},
   {"name": "Haven_Arch", "yaw": 180},
   {"name": "Haven_Stack", "yaw": 180},
@@ -27,6 +26,11 @@
   {"name": "Haven_Cargo", "yaw": 180},
   {"name": "Haven_Boat", "yaw": 180},
   {"name": "Haven_Net", "yaw": 180},
-  {"name": "Haven_Plot", "yaw": 180}
+  {"name": "Haven_Plot", "yaw": 180},
+  {"name": "Haven_Stilt", "yaw": 180},
+  {"name": "Haven_Wreck", "yaw": 180},
+  {"name": "Haven_Round", "yaw": 180},
+  {"name": "Haven_Forge", "yaw": 180},
+  {"name": "Haven_Store", "yaw": 180}
  ]
 }
