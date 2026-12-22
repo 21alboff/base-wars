@@ -61,3 +61,6 @@
 ## Проверка без Studio
 `luau tests/homeworlds.luau` проверяет описания всех рас. `python3 tests/preview/render.py homeguard out` — вход, приглашения и покупку.
 `python3 tests/preview/render.py home@Kingdom out` строит локацию и рисует её.
+Она же печатает строки `УПОР`, если дорожка жителей, дверь или вход упираются в твёрдую деталь, и проверяет живность: старт, кадры, остановку.
+Картинка с настоящими моделями и рельефом: `node tests/preview/homehd.mjs Kingdom out` (переменные и виды — в начале файла).
+Траву-луг вокруг героя на материалах Grass и LeafyGrass рисует `Grass.client.lua`, рельеф своей базы он знает сам.

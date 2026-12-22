@@ -90,12 +90,12 @@ return {
 	},
 
 	plots = {
-		{ id = "patch", name = "Тыквенный огород", price = 100, x = -95, z = -60, yaw = -90, w = 30, d = 30 },
+		{ id = "patch", name = "Тыквенный огород", price = 120, x = -95, z = -60, yaw = -90, w = 30, d = 30 },
 		{ id = "crypt", name = "Склеп", price = 150, x = -97, z = 34, yaw = -90, w = 30, d = 30 },
 		{ id = "hut", name = "Зельеварня", price = 200, x = -104, z = -13, yaw = -90, w = 30, d = 30 },
-		{ id = "bats", name = "Башня летучих мышей", price = 300, x = 97, z = 34, yaw = 90, w = 30, d = 30 },
-		{ id = "lab", name = "Лаборатория", price = 350, x = 95, z = -60, yaw = 90, w = 30, d = 30 },
-		{ id = "observatory", name = "Лунная обсерватория", price = 450, x = 104, z = -13, yaw = 90, w = 30, d = 30 },
-		{ id = "thunder", name = "Громовая катушка", price = 600, x = -66, z = 80, yaw = -25, w = 30, d = 30 },
+		{ id = "bats", name = "Башня летучих мышей", price = 280, x = 97, z = 34, yaw = 90, w = 30, d = 30 },
+		{ id = "lab", name = "Лаборатория", price = 320, x = 95, z = -60, yaw = 90, w = 30, d = 30 },
+		{ id = "observatory", name = "Лунная обсерватория", price = 380, x = 104, z = -13, yaw = 90, w = 30, d = 30 },
+		{ id = "thunder", name = "Громовая катушка", price = 450, x = -66, z = 80, yaw = -25, w = 30, d = 30 },
 	},
 }
