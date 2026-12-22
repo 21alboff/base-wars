@@ -1,6 +1,9 @@
 {
  "comment": "Каменные формы площади и замка, слепленные скриптом Blender (без Meshy и кредитов); габариты и описания — в lobby.json. Загрузка: hdcloud.py upload tools/hdcloud/lobby-blender.json --out ПАПКА. yaw 180: скрипты кладут перед в -Z glTF, а импорт Roblox считает передом +Z",
  "items": [
+  {"name": "Lobby_Bank", "yaw": 180},
+  {"name": "Goblin_Banker", "yaw": 180},
+  {"name": "Prop_BankCoin"},
   {"name": "Lobby_WallTower", "yaw": 180},
   {"name": "Lobby_Wall", "yaw": 180},
   {"name": "Lobby_Portal", "yaw": 180},

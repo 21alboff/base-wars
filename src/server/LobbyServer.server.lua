@@ -171,20 +171,20 @@ task.spawn(function()
 	end
 	require(Server.Visuals:WaitForChild("LobbyHD")).apply(castle)
 	local shop = castle:FindFirstChild("GoblinBank")
-	local counter = shop and shop:FindFirstChild("Counter", true)
-	if not counter then
+	if not shop then
 		return
 	end
 	local HDModels = require(Server.Visuals:WaitForChild("HDModels"))
-	local at = counter.CFrame * CFrame.new(0, -counter.Size.Y / 2, LobbyCastle.BANK.seller)
+	local at, tall = shop:GetAttribute("SellerFrame"), LobbyCastle.BANK.sellerH
 	for _, name in ipairs({ "Goblin_Banker", "Goblin_Merchant" }) do -- нет ростовщика — стоит продавец из лавки героев
-		local ok, seller = pcall(HDModels.fitNamed, name, at, { 9, 7.4, 9 }, shop)
+		local ok, seller = pcall(HDModels.fitNamed, name, at, { tall, tall, tall }, shop)
 		if ok and seller then
 			for _, d in ipairs(shop:GetChildren()) do
 				if d.Name == "SellerPart" then
 					d:Destroy()
 				end
 			end
+			pcall(HDModels.fitNamed, "Prop_BankCoin", at, { 0.8, 0.8, 0.8 }, shop) -- монета в руке, её носит клиент
 			seller.Name = "Seller" -- по этому имени его находит и оживляет клиент (GoblinLife)
 			break
 		end

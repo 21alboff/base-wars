@@ -27,7 +27,8 @@ MATERIALS = {
     "RiverPebbles": ("Pebbles", "Salt", 15),  # дно рек: рельеф Salt, замену включает Visuals/TerrainGen.lua
 }
 
-SKINS = {"HousesSkin": "Houses", "CastleSkin": "Castle", "TempleSkin": "Temple", "PlazaSkin": "Plaza", "PavingSkin": "PavingWarm"}
+SKINS = {"HousesSkin": "Houses", "CastleSkin": "Castle", "TempleSkin": "Temple", "PlazaSkin": "Plaza", "PavingSkin": "PavingWarm",
+         "BankSkin": "Bank", "BankerSkin": "Banker"}
 
 
 def upload(path, name):

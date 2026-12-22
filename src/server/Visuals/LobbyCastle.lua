@@ -286,42 +286,43 @@ end
 -- Касса гоблина-ростовщика посередине стены: каменный дом с окном на площадь, прилавок с решёткой, сейф и мешки.
 -- Размеры в осях кассы (перед -Z, y от мостовой). Игрок внутрь не заходит, торгует через окно.
 local BANK = {
-	r = 62.5, -- середина дома от центра площади: сзади вплотную стена
-	size = { 32, 27, 16 }, -- габарит HD-модели Lobby_Bank
-	wall = 15, -- высота стен
-	window = { w = 14, y0 = 3.6, y1 = 11.6 }, -- окно: ширина, верх прилавка, верх проёма
-	front = -6.5, -- плоскость передней стены
-	sign = { w = 15, h = 3, y = 13.8, z = -8 }, -- доска с названием
-	seller = 4, -- гоблин стоит настолько позади прилавка
+	r = 63, -- начало осей от центра площади: задняя стена дома почти вплотную к стене города, крыша уходит в неё
+	size = { 32.4, 28.45, 18.4 }, back = 0.15, -- габарит HD-модели Lobby_Bank и сдвиг его середины назад
+	wall = 17, -- высота стен
+	window = { w = 14, y0 = 3.6, y1 = 11.8 }, -- окно: ширина, верх прилавка, верх проёма
+	front = -5.5, -- решётка окна
+	counter = { -7.75, -3.7 }, -- прилавок от и до по глубине
+	sign = { w = 14, h = 2.3, y = 15.3, z = -7.9 }, -- поле под название
+	seller = CFrame.new(0, 0.6, -1.6), sellerH = 9.5, -- где стоит гоблин и его рост вместе с цилиндром
 }
 LobbyCastle.BANK = BANK
 local function bank(model)
 	local shop = Instance.new("Model")
 	shop.Name = "GoblinBank"
 	local all = Kit.new(shop, ring(0, BANK.r))
-	local W, D = BANK.size[1] - 2, BANK.size[3] - 2
+	local W, D = 31, 15
 	local win, front, top = BANK.window, BANK.front, BANK.wall
-	local k = Kit.new(site(shop, "Lobby_Bank", all.origin, BANK.size, { exact = true, shadow = true }), all.origin)
+	local k = Kit.new(site(shop, "Lobby_Bank", all.origin * CFrame.new(0, 0, BANK.back), BANK.size, { exact = true, shadow = true }), all.origin)
 	-- стены: по бокам от окна, под окном и над ним
 	local side = (W - win.w) / 2
 	for _, s in ipairs({ -1, 1 }) do
-		Kit.solid(k.box(side, top, 1.4, s * (win.w + side) / 2, top / 2, front, SAND, M.Limestone))
-		Kit.solid(k.box(1.4, top, D, s * (W / 2 - 0.7), top / 2, 0.5, SAND, M.Limestone))
-		k.box(1.8, top + 0.4, 1.8, s * (W / 2 - 0.6), top / 2, front, SAND_DARK, M.Stone)
-		k.tube(1.3, win.y1, s * (win.w / 2 + 0.6), win.y1 / 2, front - 0.9, CREAM, M.Marble) -- колонны у окна
+		Kit.solid(k.box(side, top, 3.2, s * (win.w + side) / 2, top / 2, front - 1.4, SAND, M.Limestone))
+		Kit.solid(k.box(1.4, top, D - 3, s * (W / 2 - 0.7), top / 2, 1.4, SAND, M.Limestone))
+		k.box(1.8, top + 0.4, 1.8, s * (W / 2 - 0.6), top / 2, front - 2.8, SAND_DARK, M.Stone)
+		k.tube(1.3, win.y1, s * (win.w / 2 + 0.6), win.y1 / 2, front - 2.6, CREAM, M.Marble) -- колонны у окна
 		-- фонари у окна
-		local lamp = Kit.noShadow(k.ball(1.2, s * (win.w / 2 + 3.6), 9.6, front - 1.6, rgb(255, 196, 110), M.Neon))
+		local lamp = Kit.noShadow(k.ball(1.2, s * 10.6, 9.8, -8.4, rgb(255, 196, 110), M.Neon))
 		local light = Instance.new("PointLight")
 		light.Color = rgb(255, 196, 120)
 		light.Range = 16
 		light.Shadows = false
 		light.Parent = lamp
 	end
-	k.box(win.w + 3, 1.2, 2.4, 0, win.y1 + 0.6, front - 0.4, CREAM, M.Marble)
-	Kit.solid(k.box(win.w, top - win.y1, 1.4, 0, (top + win.y1) / 2, front, SAND, M.Limestone))
-	Kit.solid(k.box(W, top, 1, 0, top / 2, D / 2, SAND_DARK, M.Stone))
+	k.box(win.w + 3, 1.2, 2.4, 0, win.y1 + 0.6, front - 2, CREAM, M.Marble)
+	Kit.solid(k.box(win.w, top - win.y1, 2.2, 0, (top + win.y1) / 2, front - 1, SAND, M.Limestone))
+	Kit.solid(k.box(W, top, 1, 0, top / 2, 7.1, SAND_DARK, M.Stone))
 	Kit.solid(k.box(W, 0.8, D, 0, top + 0.4, 0.5, SAND_DARK, M.Limestone))
-	k.box(W - 2, 0.3, D - 2, 0, 0.3, 0.5, RED, M.Fabric)
+	k.box(W - 2, 0.3, D - 2, 0, 0.45, 0.5, RED, M.Fabric)
 	LobbyCity.gable(k, W + 1.6, BANK.size[2] - top - 0.8, D + 1.6, 0, top + 0.8, 0, rgb(120, 62, 44))
 	-- решётка поднята под верх окна: гоблина видно целиком
 	for i = -3, 3 do
@@ -335,7 +336,7 @@ local function bank(model)
 		Kit.noShadow(k.ball(3 - i * 0.4, -9 + i * 2.2, 1.4, 4.2 - i % 2, rgb(176, 142, 92), M.Fabric))
 	end
 	-- свет внутри, чтобы гоблин не стоял в тени крыши
-	local glow = Kit.noShadow(k.ball(0.9, 0, win.y1 + 1, -2, rgb(255, 206, 130), M.Neon))
+	local glow = Kit.noShadow(k.ball(0.9, 0, win.y1 - 1, -3.4, rgb(255, 206, 130), M.Neon))
 	local light = Instance.new("PointLight")
 	light.Color = rgb(255, 206, 140)
 	light.Range = 18
@@ -343,11 +344,12 @@ local function bank(model)
 	light.Shadows = false
 	light.Parent = glow
 	-- прилавок: на нём кнопка лавки и оси движений гоблина (GoblinLife)
-	local counter = Kit.solid(k.box(win.w, win.y0, 3, 0, win.y0 / 2, front, WOOD, M.Planks))
+	local z0, z1 = BANK.counter[1], BANK.counter[2]
+	local counter = Kit.solid(k.box(win.w, win.y0, z1 - z0, 0, win.y0 / 2, (z0 + z1) / 2, WOOD, M.Planks))
 	counter.Name = "Counter"
-	k.box(win.w + 0.6, 0.35, 3.8, 0, win.y0, front, rgb(150, 108, 66), M.Wood)
+	k.box(win.w + 0.6, 0.35, z1 - z0 + 0.6, 0, win.y0, (z0 + z1) / 2, rgb(150, 108, 66), M.Wood)
 	for i, n in ipairs({ 5, 3, 7 }) do -- столбики монет
-		Kit.noShadow(k.tube(0.8, n * 0.16, -6.4 + i, win.y0 + 0.2 + n * 0.08, front - 0.4, GOLD, M.Metal))
+		Kit.noShadow(k.tube(0.8, n * 0.16, -6.4 + i, win.y0 + 0.2 + n * 0.08, front - 1.2, GOLD, M.Metal))
 	end
 	-- в окно не пролезть
 	local pane = Kit.solid(k.box(win.w, win.y1 - win.y0, 0.6, 0, (win.y1 + win.y0) / 2, front, CREAM, M.Smooth))
@@ -362,7 +364,7 @@ local function bank(model)
 	end
 	-- гоблин из деталей, пока не загрузилась модель
 	local skin, robe = rgb(110, 160, 70), rgb(60, 48, 78)
-	local g = all.sub(0, 0, front + BANK.seller, 0, 0, 0, 1.45)
+	local g = all.sub(0, 0.6, BANK.seller.Z, 0, 0, 0, 1.45)
 	local seller = {
 		g.box(1.9, 3, 1.3, 0, 1.9, 0, robe, M.Fabric),
 		g.box(1.7, 1.5, 1.5, 0, 4.2, 0, skin),
@@ -378,6 +380,7 @@ local function bank(model)
 	for _, p in ipairs(seller) do
 		p.Name = "SellerPart"
 	end
+	shop:SetAttribute("SellerFrame", all.origin * BANK.seller)
 	-- вывеска: доска у HD-модели своя, поэтому эту прячет LobbyServer, а надпись остаётся
 	local sign = BANK.sign
 	local board = Kit.noShadow(all.box(sign.w, sign.h, 0.3, 0, sign.y, sign.z, WOOD, M.Planks))

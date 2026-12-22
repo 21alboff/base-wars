@@ -160,7 +160,9 @@ return {
 	["Meadow_Flowers"] = { id = 129306545827416 },
 	["Meadow_Grass"] = { id = 94825132878955 },
 	["Meadow_Tall"] = { id = 115787898470915 },
+	["Goblin_Banker"] = { id = 83511983773545, yaw = 180 },
 	["Lobby_Balustrade"] = { id = 102523622927104, yaw = 180 },
+	["Lobby_Bank"] = { id = 87073608610811, yaw = 180 },
 	["Lobby_Banner"] = { id = 133942397067644, yaw = 180 },
 	["Lobby_BellTower"] = { id = 94418336196244, yaw = 180 },
 	["Lobby_CastleTower"] = { id = 98012933088463, yaw = 180 },
@@ -190,4 +192,5 @@ return {
 	["Lobby_Terrace"] = { id = 93426356369923, yaw = 180 },
 	["Lobby_Wall"] = { id = 76705842039171, yaw = 180 },
 	["Lobby_WallTower"] = { id = 137734779616310, yaw = 180 },
+	["Prop_BankCoin"] = { id = 109395344704617 },
 }

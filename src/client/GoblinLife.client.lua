@@ -41,6 +41,8 @@ local function hold(t, a, b, e)
 	return smooth((t - a) / e) * smooth((b - t) / e)
 end
 
+local PALM = Vector3.new(-0.2, -2.05, -0.75) -- от локтя до пальцев левой руки ростовщика, руки опущены
+
 local shops = {} -- [модель] = состояние
 
 local function frameOf(model)
@@ -74,7 +76,8 @@ local function track(model)
 		for _, d in ipairs(seller:GetDescendants()) do
 			if d:IsA("Bone") then
 				st.bones = st.bones or {}
-				st.bones[d.Name] = { bone = d, rest = (frame:Inverse() * d.WorldCFrame).Rotation }
+				local cf = frame:ToObjectSpace(d.WorldCFrame)
+				st.bones[d.Name] = { bone = d, rest = cf.Rotation, at = cf }
 			end
 		end
 	end
@@ -100,6 +103,13 @@ local function track(model)
 		end
 	end
 	st.side = model:GetAttribute("Side")
+	-- монета в руке ростовщика: точка у пальцев в осях кости предплечья
+	local fore = st.banker and st.bones and st.bones.LeftForeArm
+	local coin = model:FindFirstChild("Prop_BankCoin")
+	if fore and coin then
+		st.palm = fore.at:PointToObjectSpace(fore.at.Position + PALM)
+		st.coin = coin
+	end
 	return st
 end
 
@@ -177,13 +187,88 @@ local function chores(t)
 	return hold(at, 0, 6.2, 0.6), hold(at, 6.6, 9, 0.5)
 end
 
-local LID = math.rad(-70) -- веко опускается поворотом вперёд и вниз
+-- Позы рук ростовщика, градусы: плечо вперёд, плечо вбок, предплечье вперёд, предплечье вбок
+local LEFT = { rest = { 40, 17, 35, 15 }, take = { 66, 16, 11, 1 }, lift = { 73, 8, 29, 3 }, place = { 73, -1, 14, -3 } }
+local RIGHT = { rest = { 40, -17, 35, -15 }, wave = { 70, 28, 110, 8 }, toss = { 48, 4, 52, 0 } }
+local function mix(a, b, k)
+	return { a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k, a[3] + (b[3] - a[3]) * k, a[4] + (b[4] - a[4]) * k }
+end
+local function setArm(st, side, pose)
+	setBone(st, side .. "Arm", CFrame.Angles(math.rad(pose[1]), 0, math.rad(pose[2])))
+	setBone(st, side .. "ForeArm", CFrame.Angles(math.rad(pose[3]), 0, math.rad(pose[4])))
+end
+
+-- Точка над правой ладонью: отсюда взлетает монета
+local function handOf(st)
+	local fore = st.bones and st.bones.RightForeArm
+	if fore then
+		local rest = fore.at:PointToObjectSpace(fore.at.Position + Vector3.new(-PALM.X, PALM.Y, PALM.Z))
+		return fore.bone.TransformedWorldCFrame * rest + Vector3.new(0, 0.4, 0)
+	end
+	return st.frame * Vector3.new(1.2, 5, -1)
+end
+
+local COIN = 2.2 -- секунд на одну монету: взял из кучки, поднял, положил на столбик, вернулся
+local function poseBanker(st, now, t, joy, sinceSale, wave, hero)
+	local left, right = LEFT.rest, RIGHT.rest
+	local carry = false
+	if joy > 0 then
+		local shake = sin(sinceSale * 12) * 14
+		right = mix(right, { 70, 28, 110 + shake, 8 }, joy)
+		left = mix(left, { 70, -28, 110 - shake, -8 }, joy)
+	elseif wave > 0 then
+		right = mix(right, { 70, 28, 110, 8 + sin(now * 9) * 20 }, smooth(wave * 2))
+	elseif hero then
+		-- покупатель у окна: обе руки на прилавке, пальцы нетерпеливо постукивают, левая иногда приглашает
+		local tap = max(0, sin(now * 8)) * 5
+		right = { 40, -17, 35 + tap, -15 }
+		left = mix(left, LEFT.lift, bump(t % 6, 1, 3.4))
+	else
+		local count, toss = chores(t)
+		local c = (t % CYCLE) % COIN / COIN
+		local pose
+		if c < 0.2 then
+			pose = LEFT.take
+		elseif c < 0.45 then
+			pose = mix(LEFT.take, LEFT.lift, smooth((c - 0.2) / 0.2))
+		elseif c < 0.7 then
+			pose = mix(LEFT.lift, LEFT.place, smooth((c - 0.45) / 0.2))
+		else
+			pose = mix(LEFT.place, LEFT.take, smooth((c - 0.7) / 0.25))
+		end
+		carry = count > 0.9 and c > 0.18 and c < 0.72
+		left = mix(left, pose, count)
+		right = mix(right, RIGHT.toss, toss)
+		right[3] += bump(t % CYCLE, TOSS - 0.25, TOSS + 0.2) * 22
+	end
+	setArm(st, "Left", left)
+	setArm(st, "Right", right)
+	-- монета видна, только пока он её несёт
+	local fore = st.coin and st.bones.LeftForeArm
+	if fore then
+		local at = fore.bone.TransformedWorldCFrame * st.palm
+		for _, d in ipairs(st.coin:GetDescendants()) do
+			if d:IsA("BasePart") then
+				d.Transparency = carry and 0 or 1
+				d.CastShadow = false
+				d.CFrame = CFrame.new(at) * st.frame.Rotation * CFrame.Angles(0, math.rad(50), 0)
+			end
+		end
+	end
+end
+
+local LID, JAW = math.rad(-88), math.rad(-15) -- веко закрыто, рот открыт
 local function poseFace(st, t, joy, sinceSale, wave)
-	local shut = max(bump(t % 3.7, 0, 0.22), bump((t + 1) % 8.3, 0, 0.2), joy * 0.5) -- от радости щурится
-	setBone(st, "RightLid", CFrame.Angles(LID * shut, 0, 0))
-	setBone(st, "LeftLid", CFrame.Angles(LID * shut, 0, 0))
+	local shut = max(bump(t % 3.7, 0, 0.26), bump((t + 1) % 8.3, 0, 0.24), joy * 0.3, 0.08) -- от радости щурится
+	for _, name in ipairs({ "RightLid", "LeftLid" }) do
+		local b = st.bones[name]
+		if b then
+			b.q = nil -- моргание быстрое, без сглаживания
+			setBone(st, name, CFrame.Angles(LID * shut, 0, 0))
+		end
+	end
 	local talk = max(wave * abs(sin(t * 8)), joy * (0.6 + 0.4 * abs(sin(sinceSale * 9))))
-	setBone(st, "Jaw", CFrame.Angles(-0.35 * talk, 0, 0))
+	setBone(st, "Jaw", CFrame.Angles(JAW * talk, 0, 0))
 end
 
 local function poseBones(st, now, t, joy, sinceSale, wave, hero, headRot, perk, twitch)
@@ -191,6 +276,11 @@ local function poseBones(st, now, t, joy, sinceSale, wave, hero, headRot, perk, 
 	setBone(st, "Head", headRot)
 	setBone(st, "RightEar", A(0, 0, perk + bump((t + 1.3) % 4.1, 0, 0.25) * 0.5))
 	setBone(st, "LeftEar", A(0, 0, -(perk + twitch)))
+	poseFace(st, t, joy, sinceSale, wave)
+	if st.banker and st.bones.Jaw then
+		poseBanker(st, now, t, joy, sinceSale, wave, hero)
+		return
+	end
 	local rArm, lArm, rFore, lFore
 	if joy > 0 then
 		local f = 1.4 + math.sin(sinceSale * 12) * 0.3
@@ -204,14 +294,6 @@ local function poseBones(st, now, t, joy, sinceSale, wave, hero, headRot, perk, 
 		local rub = math.sin(now * 7) * 0.2
 		rArm, lArm = A(0.9, 0, -0.45 + rub), A(0.9, 0, 0.45 + rub)
 		rFore, lFore = A(0.5, 0, 0), A(0.5, 0, 0)
-	elseif st.banker then
-		-- перекладывает монеты из стопки в стопку: руки по очереди тянутся к прилавку; потом подбрасывает одну
-		local count, toss = chores(t)
-		local r, l = max(0, sin(t * 4)), max(0, -sin(t * 4))
-		rArm = A((0.5 + 0.35 * r) * count + 0.35 * toss, 0, (-0.3 + 0.3 * r) * count)
-		lArm = A((0.5 + 0.35 * l) * count, 0, (0.3 - 0.3 * l) * count)
-		local flick = bump(t % CYCLE, TOSS - 0.3, TOSS + 0.2) * 0.5
-		rFore, lFore = A((0.75 - 0.3 * r) * count + (1 + flick) * toss, 0, 0), A((0.75 - 0.3 * l) * count, 0, 0)
 	else
 		local count = bump(t % 9, 6, 8.5)
 		rArm, lArm = A(math.sin(t * 1.1 + 1) * 0.1 + 0.5 * count, 0, -0.2 * count), A(math.sin(t * 1.1) * 0.1, 0, 0)
@@ -221,7 +303,6 @@ local function poseBones(st, now, t, joy, sinceSale, wave, hero, headRot, perk, 
 	setBone(st, "LeftArm", lArm)
 	setBone(st, "RightForeArm", rFore)
 	setBone(st, "LeftForeArm", lFore)
-	poseFace(st, t, joy, sinceSale, wave)
 end
 
 local function animate(st, now, dt)
@@ -245,7 +326,7 @@ local function animate(st, now, dt)
 		st.lastSale = sale
 		local a = st.parts.ArmR
 		if sinceSale < 1 and st.banker then
-			tossCoin(st, frame * Vector3.new(1.2, 5, -1), 1.4)
+			tossCoin(st, handOf(st), 1.4)
 		elseif sinceSale < 1 and a then
 			tossCoin(st, (frame * a.base * CFrame.new(0, -a.part.Size.Y / 2, -0.3)).Position)
 		end
@@ -254,8 +335,9 @@ local function animate(st, now, dt)
 	-- тело: дыхание и покачивание с ноги на ногу; при покупке — прыжок
 	local joy = sinceSale < 1.6 and bump(sinceSale, 0, 1.6) or 0
 	local hop = sinceSale < 1.6 and abs(sin(sinceSale * 7)) * (1 - sinceSale / 1.6) or 0
-	local bodyRot = CFrame.Angles(sin(t * 1.3) * 0.04, 0, sin(t * 0.9) * 0.12)
-	local bodyMove = CFrame.new(sin(t * 0.9) * 0.15, abs(sin(t * 1.8)) * 0.08 + hop * 1.4, 0)
+	local calm = st.banker and 0.35 or 1 -- у ростовщика руки на прилавке: качается слабее
+	local bodyRot = CFrame.Angles(sin(t * 1.3) * 0.04 * calm, 0, sin(t * 0.9) * 0.12 * calm)
+	local bodyMove = CFrame.new(sin(t * 0.9) * 0.15 * calm, abs(sin(t * 1.8)) * 0.08 + hop * (st.banker and 0.8 or 1.4), 0)
 
 	-- голова: оглядывается сама или следит за героем
 	local yaw, pitch = 0, 0
@@ -274,13 +356,13 @@ local function animate(st, now, dt)
 			-- считает — смотрит на монеты, подбросил — следит за полётом
 			local count, toss = chores(t)
 			local flight = bump(t % CYCLE, TOSS, TOSS + 0.9)
-			yaw = yaw * (1 - max(count, toss)) + sin(t * 2) * 0.12 * count - 0.25 * toss
-			pitch = -0.32 * count + (-0.1 + 0.45 * flight) * toss
+			yaw = yaw * (1 - max(count, toss)) + (0.35 + sin(t * 2.8) * 0.08) * count - 0.25 * toss
+			pitch = -0.23 * count + (-0.1 + 0.45 * flight) * toss
 			local turn = math.floor(t / CYCLE)
 			if t % CYCLE > TOSS and st.tossed ~= turn then
 				st.tossed = turn
 				if t % CYCLE < TOSS + 0.3 then
-					tossCoin(st, frame * Vector3.new(1.2, 5, -1), 1.4)
+					tossCoin(st, handOf(st), 1.4)
 				end
 			end
 		end
