@@ -1,11 +1,10 @@
 -- ModuleScript "MidnightLand" -> Visuals.Homes
--- Локация расы Midnight: пещера (стены и свод — меши с породой NightRock), крепость, пропасть с призраком-стражем,
--- гигантские врата, семь зданий за печати. Модели лепят скрипты Blender (Night_*), картинки у них общие по группам.
+-- Локация расы Midnight: посреди пещеры (стены и свод — меши с породой NightRock) замок расы ровно из боя, за ним
+-- пропасть с призраком-стражем и гигантские врата, вокруг замка кольцом семь зданий за печати. Модели лепят скрипты Blender (Night_*), картинки у них общие по группам.
 -- Твёрдые детали лежат внутри заготовок: пока HD-модели нет, видны они, потом остаются невидимыми стенками.
 -- Числа и места: Shared.HomeWorlds.MidnightHome, как всё устроено: docs/home-worlds.md.
 
 local ServerStorage = game:GetService("ServerStorage")
-local Castle = require(script.Parent.Parent:WaitForChild("Castle"))
 
 local MidnightLand = {}
 
@@ -60,22 +59,22 @@ local SHAPES = {
 	HutGlow = { 5.4, 0.05, 5.265, 8.8, 6.2, -9.6 },
 	PumpkinEmber = { 6.8, 4.7, 0.65, 0, 3.95, -4.275 },
 	PatchEmber = { 22.677, 10.196, 16.91, 0.013, 5.97, -1.877 },
-	CaveWall_A = { 71.274, 266.577, 193.647, 146.732, 69.872, 131.823 },
-	CaveWall_B = { 116.446, 266.881, 71.353, 58.223, 69.935, 241.928 },
-	CaveWall_C = { 119.496, 265.617, 67.722, -59.748, 70.035, 243.914 },
-	CaveWall_D = { 73.299, 264.781, 194.542, -145.561, 69.469, 129.763 },
-	CaveWall_E = { 58.732, 264.684, 192.136, -152.209, 69.517, -61.068 },
-	CaveWall_F = { 144.812, 263.89, 77.174, -72.406, 68.218, -168.445 },
-	CaveWall_G = { 143.26, 264.069, 68.644, 71.63, 69.053, -172.061 },
-	CaveWall_H = { 52.194, 263.218, 190.354, 154.603, 70.316, -60.177 },
-	CaveDome_A = { 177.796, 216.865, 171.966, 88.898, 200.205, 120.983 },
-	CaveDome_B = { 125.236, 131.262, 221.795, 62.618, 220.61, 145.898 },
-	CaveDome_C = { 125.523, 179.979, 222.849, -62.761, 197.309, 146.425 },
-	CaveDome_D = { 181.952, 270.708, 180.185, -90.976, 171.282, 119.982 },
-	CaveDome_E = { 181.809, 301.262, 170.512, -90.905, 155.63, -46.945 },
-	CaveDome_F = { 137.278, 255.25, 222.534, -68.639, 220.167, -76.267 },
-	CaveDome_G = { 178.607, 279.06, 228.786, 42.893, 221.935, -79.393 },
-	CaveDome_H = { 178.426, 297.342, 188.516, 87.065, 154.703, -54.306 },
+	CaveWall_A = { 115.248, 279.961, 228.648, 174.32, 73.462, 159.324 },
+	CaveWall_B = { 125.065, 280.431, 85.945, 62.533, 73.354, 289.25 },
+	CaveWall_C = { 125.39, 279.24, 82.979, -62.695, 73.4, 291.181 },
+	CaveWall_D = { 116.343, 277.675, 229.711, -173.012, 73.137, 157.051 },
+	CaveWall_E = { 74.982, 277.833, 227.25, -193.407, 73.057, -68.625 },
+	CaveWall_F = { 183.689, 277.264, 91.481, -91.844, 71.661, -195.831 },
+	CaveWall_G = { 182.281, 277.005, 81.164, 91.14, 72.488, -199.987 },
+	CaveWall_H = { 66.215, 276.378, 225.743, 196.199, 73.789, -67.872 },
+	CaveDome_A = { 225.801, 227.48, 201.277, 112.901, 210.18, 145.638 },
+	CaveDome_B = { 157.291, 148.113, 262.65, 78.645, 226.369, 176.325 },
+	CaveDome_C = { 155.074, 242.796, 263.789, -77.537, 180.315, 176.894 },
+	CaveDome_D = { 212.096, 208.726, 205.45, -106.048, 217.763, 146.966 },
+	CaveDome_E = { 230.898, 316.181, 213.337, -115.449, 163.347, -46.419 },
+	CaveDome_F = { 191.29, 267.964, 263.481, -78.698, 231.199, -86.74 },
+	CaveDome_G = { 226.831, 293.133, 270.883, 54.474, 233.103, -90.442 },
+	CaveDome_H = { 226.6, 311.875, 225.016, 110.573, 162.304, -61.645 },
 }
 
 ------------------------------------------------------------------
@@ -244,8 +243,8 @@ end
 ------------------------------------------------------------------
 -- Локация
 ------------------------------------------------------------------
-local KEEP = 0.85 -- крепость чуть меньше слепленной: с уступа над ней должны быть видны призрак и врата
-local GHOST = 1.15
+local GHOST, GHOST_Z = 1.2, 192
+local GATE, GATE_Z = 1.05, 264
 
 local function cave(ctx, parent)
 	local folder = Instance.new("Model")
@@ -257,45 +256,33 @@ local function cave(ctx, parent)
 		end
 	end
 	-- луна над проломом свода
-	local moon = ctx.Kit.newPart(folder, Vector3.new(96, 96, 96), ctx.origin * CFrame.new(17, 480, -155), rgb(214, 228, 255), Enum.Material.Neon, Enum.PartType.Ball)
+	local moon = ctx.Kit.newPart(folder, Vector3.new(112, 112, 112), ctx.origin * CFrame.new(20, 505, -178), rgb(214, 228, 255), Enum.Material.Neon, Enum.PartType.Ball)
 	moon.Name, moon.CastShadow = "Moon", false
 	-- холодный свет у пролома и слабые отсветы под сводом: по ним видно сталактиты
-	for _, l in ipairs({ { 10, 250, -64, COLD, 4 }, { -70, 205, 10, VIOLET, 3 }, { 80, 205, 20, COLD, 3 }, { -60, 215, 100, COLD, 3 }, { 62, 215, 110, VIOLET, 3 }, { -85, 170, -100, COLD, 3 }, { 95, 170, -105, VIOLET, 3 },
-		{ -105, 120, 60, VIOLET, 3 }, { 105, 120, 60, TEAL, 3 }, { -120, 110, -30, COLD, 3 }, { 120, 110, -30, VIOLET, 3 }, { -112, 95, 150, TEAL, 3 }, { 112, 95, 150, COLD, 3 }, { 0, 150, -150, COLD, 2.5 } }) do
+	for _, l in ipairs({ { 13, 262, -72, COLD, 4 }, { -89, 215, 15, VIOLET, 3 }, { 102, 215, 27, COLD, 3 }, { -76, 226, 122, COLD, 3 }, { 79, 226, 134, VIOLET, 3 }, { -108, 178, -115, COLD, 3 }, { 121, 178, -121, VIOLET, 3 },
+		{ -133, 126, 75, VIOLET, 3 }, { 133, 126, 75, TEAL, 3 }, { -152, 116, -32, COLD, 3 }, { 152, 116, -32, VIOLET, 3 }, { -142, 100, 181, TEAL, 3 }, { 142, 100, 181, COLD, 3 }, { 0, 158, -174, COLD, 2.5 } }) do
 		light(ctx, folder, ctx.origin * CFrame.new(l[1], l[2], l[3]), l[4], 60, l[5])
 	end
 end
 
-local function keep(ctx, parent)
-	local f = ctx.at(0, 0, 0)
-	local list = { { 40, 46, 44, 0, 0, 0 }, { 24, 18, 40, 0, 46, 0, ROOF } }
-	for _, sx in ipairs({ -20, 20 }) do
-		for _, sz in ipairs({ -20, 20 }) do
-			table.insert(list, { 15, 62, 15, sx, 0, sz, round = true })
-		end
-	end
-	walls(ctx, put(ctx, parent, "Keep", f, KEEP, true), f, KEEP, list)
-	for _, name in ipairs({ "KeepGlow", "KeepEmber", "KeepViolet" }) do
-		put(ctx, parent, name, f, KEEP)
-	end
-	light(ctx, parent, f * CFrame.new(0, 12, -34), TEAL, 36, 2.2, true)
-	light(ctx, parent, f * CFrame.new(0, 46, -34), COLD, 44, 1.6)
-	light(ctx, parent, f * CFrame.new(17, 82, 17), VIOLET, 50, 2.4)
-	for _, s in ipairs({ -1, 1 }) do
-		light(ctx, parent, f * CFrame.new(s * 34, 24, -16), EMBER, 26, 1.4)
+-- Замок расы из боя в центр ставит общая основа (land.castle). Здесь только холодный свет на его стенах: в пещере нет неба
+local function castleLight(ctx, parent)
+	for _, l in ipairs({ { 0, 24, -48, TEAL, 50, 2, true }, { -44, 24, 20, VIOLET, 50, 2 }, { 44, 24, 20, COLD, 50, 2 }, { 0, 22, -92, COLD, 48, 2 }, { -78, 22, -54, VIOLET, 46, 1.8 },
+		{ 78, 22, -54, TEAL, 46, 1.8 }, { -78, 22, 48, COLD, 46, 1.8 }, { 78, 22, 48, VIOLET, 46, 1.8 }, { 0, 22, 92, TEAL, 46, 1.8 }, { 0, 64, 0, COLD, 56, 2 } }) do
+		light(ctx, parent, ctx.origin * CFrame.new(l[1], l[2], l[3]), l[4], l[5], l[6], l[7])
 	end
 end
 
 local function gate(ctx, parent)
-	local f = ctx.at(0, 218, 0)
-	local s = put(ctx, parent, "Gate", f, 1, true)
+	local f = ctx.origin * CFrame.new(0, 0, GATE_Z)
+	local s = put(ctx, parent, "Gate", f, GATE, true)
 	local k = ctx.Kit.new(s, f)
 	k.box(120, 170, 14, 0, 85, 4, STONE, ctx.Kit.Mat.Slate)
 	for _, sx in ipairs({ -1, 1 }) do
 		k.tube(38, 190, sx * 78, 95, -4, STONE, ctx.Kit.Mat.Slate)
 	end
-	put(ctx, parent, "GateGlow", f)
-	put(ctx, parent, "GateEyes", f)
+	put(ctx, parent, "GateGlow", f, GATE)
+	put(ctx, parent, "GateEyes", f, GATE)
 	-- свет скользит по фасаду снизу и держит врата видимыми с уступа
 	for _, l in ipairs({
 		{ 0, 26, -38, TEAL, 60, 4, true }, { -50, 30, -36, TEAL, 60, 3 }, { 50, 30, -36, TEAL, 60, 3 }, { -78, 92, -40, VIOLET, 60, 3 }, { 78, 92, -40, VIOLET, 60, 3 },
@@ -310,25 +297,25 @@ local function ghost(ctx, parent)
 	local m = Instance.new("Model")
 	m.Name = "Guardian"
 	m.Parent = parent
-	local f = ctx.origin * CFrame.new(0, 4, 149)
+	local f = ctx.origin * CFrame.new(0, 4, GHOST_Z)
 	for _, name in ipairs({ "GhostBody", "GhostHead", "GhostSword", "GhostEyes", "GhostRunes" }) do
 		put(ctx, m, name, f, GHOST)
 	end
 	light(ctx, parent, f * CFrame.new(0, 70, -44), TEAL, 60, 3.4, true)
 	light(ctx, parent, f * CFrame.new(0, 150, -34), TEAL, 60, 3)
-	for _, x in ipairs({ -96, -52, 0, 52, 96 }) do
-		light(ctx, parent, ctx.origin * CFrame.new(x, -26, 142), TEAL, 60, 3)
+	for _, x in ipairs({ -130, -66, 0, 66, 130 }) do
+		light(ctx, parent, ctx.origin * CFrame.new(x, -26, 186), TEAL, 60, 3)
 	end
 	-- светящийся туман на дне пропасти: слои тем плотнее, чем глубже
 	for i, y in ipairs({ -50, -42, -34 }) do
-		local p = ctx.Kit.newPart(parent, Vector3.new(270, 0.4, 76), ctx.origin * CFrame.new(0, y, 142), rgb(30, 128 - i * 12, 126), Enum.Material.Neon)
+		local p = ctx.Kit.newPart(parent, Vector3.new(400, 0.4, 84), ctx.origin * CFrame.new(0, y, 186), rgb(30, 128 - i * 12, 126), Enum.Material.Neon)
 		p.Name, p.Transparency, p.CastShadow = "Mist", 0.3 + i * 0.17, false
 	end
 end
 
 -- Обломок моста у обрыва: дальше пролёт рухнул, там стоит призрак
 local function bridge(ctx, parent)
-	local f = ctx.origin * CFrame.new(0, 0.1, 98) * CFrame.Angles(0, -math.pi / 2, 0)
+	local f = ctx.origin * CFrame.new(0, 0.1, 140) * CFrame.Angles(0, -math.pi / 2, 0)
 	walls(ctx, put(ctx, parent, "Bridge", f, 1, true), f, 1, { { 24, 6, 14, 0, -6, 0 }, { 24, 4, 1.6, 0, 0, 7.6 }, { 24, 4, 1.6, 0, 0, -7.6 } })
 end
 
@@ -349,38 +336,39 @@ function MidnightLand.build(ctx, parent)
 	lookAll()
 	local land, Kit = ctx.land, ctx.Kit
 	cave(ctx, parent)
-	keep(ctx, parent)
+	castleLight(ctx, parent)
 	gate(ctx, parent)
 	ghost(ctx, parent)
 	bridge(ctx, parent)
 
 	for i, e in ipairs(land.edges) do
-		road(ctx, parent, land.nodes[e[1]], land.nodes[e[2]], (i % 2) * 0.06)
+		-- кольцо вокруг замка: узлы номер 12 и дальше. Основа может дать список целиком или только наружный
+		if e[1] >= 12 and e[2] >= 12 then
+			local shift = #land.nodes >= 23 and 0 or 10
+			road(ctx, parent, land.nodes[e[1] - shift], land.nodes[e[2] - shift], (i % 2) * 0.06)
+		end
 	end
-	road(ctx, parent, { -5, -176 }, { -5, -76 }, 0.03)
-	road(ctx, parent, { 5, -176 }, { 5, -76 }, 0.1)
-	road(ctx, parent, { 0, 74 }, { 0, 86 }, 0.12)
-
-	for _, d in ipairs(land.dummies) do
-		Castle.trainingDummy(Kit.new(parent, ctx.at(d[1], d[2], 180)))
-	end
-	for _, t in ipairs(land.targets) do
-		Castle.archeryTarget(Kit.new(parent, ctx.at(t[1], t[2], 180)))
+	road(ctx, parent, { -5, -210 }, { -5, -76 }, 0.03)
+	road(ctx, parent, { 5, -210 }, { 5, -76 }, 0.1)
+	road(ctx, parent, { 0, 118 }, { 0, 128 }, 0.12)
+	for _, s in ipairs({ -1, 1 }) do -- от боковых ворот замка к кольцу
+		road(ctx, parent, { s * 66, -38 }, { s * 100, -57 }, 0.12)
 	end
 
 	-- фонари: { x, z, yaw }, плечо смотрит вправо от yaw
 	for _, l in ipairs({
-		{ -14, -146, 0 }, { 14, -146, 180 }, { -17, -98, 0 }, { 17, -98, 180 }, { -22, -62, 0 }, { 22, -62, 180 }, { -52, -32, 60 }, { 52, -32, 120 },
-		{ -66, 14, -90 }, { 66, 14, -90 }, { -30, 62, -30 }, { 30, 62, 210 }, { -14, 95, 0 }, { 14, 95, 180 }, { -78, -88, 90 }, { 78, -88, 90 },
+		{ -15, -182, 0 }, { 15, -182, 180 }, { -18, -132, 0 }, { 18, -132, 180 }, { -15, -103, 0 }, { 15, -103, 180 }, { -44, -112, -40 }, { 44, -112, 220 },
+		{ -88, -78, 60 }, { 88, -78, 120 }, { -121, -34, 0 }, { 121, -34, 180 }, { -121, 20, 0 }, { 121, 20, 180 }, { -86, 72, 0 }, { 86, 72, 180 },
+		{ -36, 116, -30 }, { 36, 116, 210 }, { -14, 134, 0 }, { 14, 134, 180 },
 	}) do
 		lamp(ctx, parent, l[1], l[2], l[3])
 	end
 
 	-- кристаллы: у стен огромные, на площади поменьше. { x, z, yaw, во сколько раз, свет }
 	for i, c in ipairs({
-		{ -150, -70, 20, 3.6, VIOLET }, { 152, -72, 200, 3.8, COLD }, { -158, 14, 80, 3, COLD }, { 158, 10, 300, 3.2, VIOLET }, { -146, 78, 140, 3.8, VIOLET }, { 146, 80, 10, 3.6, TEAL },
-		{ -92, -146, 60, 2.8, COLD }, { 92, -146, 240, 2.8, VIOLET }, { -112, 188, 30, 3.4, COLD }, { 112, 188, 210, 3.4, COLD },
-		{ -122, 8, 0, 1, VIOLET }, { 122, 12, 90, 1.1, COLD }, { -30, -158, 45, 1, VIOLET }, { 31, -160, 160, 1.1, COLD }, { -98, 88, 200, 1.4, VIOLET }, { 104, 80, 70, 1.4, VIOLET },
+		{ -192, -80, 20, 4, VIOLET }, { 194, -84, 200, 4.2, COLD }, { -202, 18, 80, 3.4, COLD }, { 202, 12, 300, 3.6, VIOLET }, { -188, 98, 140, 4.2, VIOLET }, { 188, 100, 10, 4, TEAL },
+		{ -116, -172, 60, 3.2, COLD }, { 116, -172, 240, 3.2, VIOLET }, { -142, 226, 30, 4, COLD }, { 142, 226, 210, 4, COLD },
+		{ -166, -36, 0, 1.4, VIOLET }, { 168, -38, 90, 1.5, COLD }, { -32, -192, 45, 1, VIOLET }, { 33, -195, 160, 1.1, COLD }, { -124, 118, 200, 1.5, VIOLET }, { 124, 122, 70, 1.6, VIOLET },
 	}) do
 		local f = ctx.at(c[1], c[2], c[3]) * CFrame.new(0, c[4] > 2 and -2.2 * c[4] or 0, 0) -- большие стоят на склоне: глубже в землю
 		put(ctx, parent, "Crystal", f, c[4])
@@ -388,21 +376,21 @@ function MidnightLand.build(ctx, parent)
 		light(ctx, parent, f * CFrame.new(0, 7 * c[4], 0), c[5], c[4] > 2 and 58 or 28, c[4] > 2 and 3 or 1.6, i == 1 or i == 2)
 	end
 
-	-- кладбище справа у обрыва
-	for i, g in ipairs({ { 52, 74 }, { 60, 72 }, { 68, 73 }, { 76, 71 }, { 54, 85 }, { 62, 87 }, { 71, 85 }, { 80, 84 }, { -112, 66 }, { -118, 74 }, { -106, 72 } }) do
+	-- кладбище справа у обрыва, десятое место кольца
+	for i, g in ipairs({ { 80, 94 }, { 88, 92 }, { 96, 93 }, { 104, 91 }, { 82, 105 }, { 90, 107 }, { 99, 105 }, { 108, 104 }, { -126, 84 }, { -132, 92 }, { -120, 90 } }) do
 		local f = ctx.at(g[1], g[2], (i * 37) % 24 - 12) * CFrame.Angles(math.rad((i * 13) % 9 - 4), 0, math.rad((i * 29) % 11 - 5))
 		walls(ctx, put(ctx, parent, i % 3 == 0 and "GraveB" or "Grave", f, 1.1, true), f, 1.1, { { 3.4, 5.6, 1, 0, 0, 0 } })
 	end
 	for i = 0, 3 do
-		put(ctx, parent, "Fence", ctx.at(50 + i * 9, 66, 0))
+		put(ctx, parent, "Fence", ctx.at(78 + i * 9, 84, 0))
 	end
-	for _, t in ipairs({ { 86, 78, 30, 1.3 }, { 46, 92, 200, 1 }, { -116, -84, 70, 1.4 }, { 118, -90, 250, 1.3 }, { -84, -110, 10, 1.1 }, { 84, -112, 130, 1.2 }, { -88, 70, 300, 1.2 }, { 124, 60, 170, 1.3 }, { -126, 50, 20, 1.2 }, { -34, -132, 90, 1.1 }, { 36, -128, 0, 1.2 } }) do
+	for _, t in ipairs({ { 116, 98, 30, 1.4 }, { 74, 114, 200, 1 }, { -140, -94, 70, 1.5 }, { 146, -96, 250, 1.4 }, { -64, -150, 10, 1.2 }, { 62, -152, 130, 1.3 }, { -112, 74, 300, 1.2 }, { 160, 24, 170, 1.4 }, { -160, 22, 20, 1.4 }, { -40, -168, 90, 1.2 }, { 42, -166, 0, 1.3 }, { -56, 122, 40, 1.2 } }) do
 		local f = ctx.at(t[1], t[2], t[3]) * CFrame.new(0, -0.4, 0)
 		walls(ctx, put(ctx, parent, t[4] > 1.15 and "Tree" or "TreeB", f, t[4], true), f, t[4], { { 2.6, 8, 2.6, 0, 0, 0, rgb(80, 62, 88), round = true } })
 	end
 
-	-- тёплые пятна: тыквы у крепости и у спуска
-	for i, p in ipairs({ { -14, -34, 10, 0.42 }, { -18, -32, 340, 0.3 }, { 14, -34, 350, 0.42 }, { 22, -36, 20, 0.28 }, { -21, -104, 330, 0.5 }, { 22, -103, 30, 0.45 }, { 57, 80, 15, 0.4 }, { -16, 92, 180, 0.4 }, { 40, -70, 340, 0.5 } }) do
+	-- тёплые пятна: тыквы у ворот замка, у спуска и вдоль кольца
+	for i, p in ipairs({ { -20, -106, 10, 0.5 }, { -25, -104, 340, 0.34 }, { 23, -104, 350, 0.45 }, { 28, -106, 20, 0.32 }, { -22, -138, 330, 0.55 }, { 23, -137, 30, 0.5 }, { 85, 100, 15, 0.45 }, { -17, 132, 180, 0.45 }, { 66, -104, 340, 0.5 }, { -112, -30, 240, 0.4 }, { 112, 24, 120, 0.4 } }) do
 		local f = ctx.at(p[1], p[2], p[3])
 		put(ctx, parent, "Pumpkin", f, p[4])
 		put(ctx, parent, "PumpkinEmber", f, p[4])
@@ -415,10 +403,10 @@ function MidnightLand.build(ctx, parent)
 	local far = Instance.new("Folder")
 	far.Name = "FarDetail"
 	far.Parent = parent
-	for i, m in ipairs({ { -128, -40, 1.4 }, { -124, -30, 0.8 }, { 128, -42, 1.5 }, { 125, -34, 0.9 }, { -78, 58, 0.9 }, { 82, 56, 1 }, { 122, 40, 1.6 }, { -36, -110, 0.8 }, { 58, -116, 1 }, { -100, -100, 1.5 }, { 102, -104, 1.3 }, { -24, -170, 0.9 }, { 24, -178, 0.8 }, { -74, 98, 1 }, { 90, 96, 1.2 } }) do
+	for i, m in ipairs({ { -164, -72, 1.6 }, { -160, -60, 0.9 }, { 162, -74, 1.7 }, { 160, -64, 1 }, { -112, 22, 0.9 }, { 116, 74, 1 }, { 164, 60, 1.8 }, { -42, -140, 0.9 }, { 66, -132, 1.1 }, { -124, -128, 1.7 }, { 126, -130, 1.5 }, { -24, -206, 0.9 }, { 24, -214, 0.8 }, { -112, 134, 1.2 }, { 118, 136, 1.4 }, { -164, 72, 1.6 } }) do
 		put(ctx, far, "Mushrooms", ctx.at(m[1], m[2], i * 67), m[3])
 	end
-	for i, r in ipairs({ { -112, -118, 1.8 }, { 110, -120, 1.6 }, { -40, 97, 1.2 }, { 34, 98, 1.3 }, { 100, 92, 1.5 }, { -130, 24, 1.7 }, { 131, -4, 1.6 }, { -22, -120, 1.1 }, { 21, -128, 1.2 }, { -60, -138, 1.7 }, { 64, -138, 1.6 }, { -40, 186, 2 }, { 44, 187, 2.2 } }) do
+	for i, r in ipairs({ { -138, -140, 2 }, { 138, -142, 1.8 }, { -50, 140, 1.3 }, { 46, 140, 1.4 }, { 128, 136, 1.6 }, { -166, 30, 1.9 }, { 168, 0, 1.8 }, { -24, -152, 1.1 }, { 23, -160, 1.2 }, { -76, -170, 1.8 }, { 80, -170, 1.7 }, { -48, 232, 2.2 }, { 52, 233, 2.4 } }) do
 		put(ctx, far, "Rubble", ctx.at(r[1], r[2], i * 53), r[3])
 	end
 end
