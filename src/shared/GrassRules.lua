@@ -29,12 +29,15 @@ local function hash(i, j, n)
 end
 GrassRules.hash = hash
 
--- Центры кэмпов обеих сторон { x, z }
+-- Центры кэмпов обеих сторон { x, z, clear }. clear — где травы нет: вся поляна вместе с кругом обвала, если он шире
 function GrassRules.camps(Config)
 	local list = {}
 	for _, c in ipairs(Config.Creeps and Config.Creeps.camps or {}) do
-		table.insert(list, { x = c.x, z = c.z })
-		table.insert(list, { x = -c.x, z = c.z })
+		local level = Config.Creeps.levels and Config.Creeps.levels[c.level]
+		local safe = level and level.hazards and level.hazards.safe
+		local clear = math.max(GrassRules.CampClear, safe and safe.area + 1 or 0)
+		table.insert(list, { x = c.x, z = c.z, clear = clear })
+		table.insert(list, { x = -c.x, z = c.z, clear = clear })
 	end
 	return list
 end
@@ -51,7 +54,7 @@ function GrassRules.tuft(i, j, step, camps, pad)
 	end
 	local tall = 1
 	for _, c in ipairs(camps) do
-		local d = math.sqrt((x - c.x) ^ 2 + (z - c.z) ^ 2) - GrassRules.CampClear - (pad or 0)
+		local d = math.sqrt((x - c.x) ^ 2 + (z - c.z) ^ 2) - (c.clear or GrassRules.CampClear) - (pad or 0)
 		if d < 0 then
 			return nil
 		end
