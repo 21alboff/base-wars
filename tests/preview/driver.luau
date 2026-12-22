@@ -31,6 +31,111 @@ local function buildMatch()
 	return m, gates, folder
 end
 
+-- вода: настоящий клиентский скрипт Water на реке боя и на лобби. water@dump печатает ленты («-- beam») и рельеф
+-- («-- land») для tests/preview/water.mjs
+if SCENARIO == "water" then
+	local hero = Instance.new("Player")
+	local gui = Instance.new("Folder")
+	gui.Name, gui.Parent = "PlayerGui", hero
+	rawset(game:GetService("Players"), "LocalPlayer", hero)
+	__CACHE.UiFit = { compact = function() return false end, onResize = function(_, f) f() end }
+	NumberSequence = { new = function(a, b) return setmetatable({ a = a, b = b or a }, { __typename = "NumberSequence" }) end }
+	local plainTypeof = typeof
+	typeof = function(v)
+		return type(v) == "table" and rawget(v, "a") and rawget(v, "b") and "NumberSequence" or plainTypeof(v)
+	end
+	local LiteMode = require("LiteMode")
+	LiteMode.set(false)
+	local Geo, City = Visuals.Geo, require("LobbyCity")
+	local line = City.riverLine()
+	local banks = 0
+	for _, p in ipairs(line) do
+		assert(p.right - p.left > 55 and p.right - p.left < 105, "ширина реки лобби " .. p.right - p.left)
+		assert(p.rightBank, "у города берег есть везде")
+		banks += p.leftBank and 1 or 0
+	end
+	assert(#line % 2 == 1 and banks >= 3, "берегов у замка: " .. banks)
+	require("TerrainGen").buildLobby(false)
+	local cam = Instance.new("Camera")
+	cam.CFrame = CFrame.new(0, 20, 0)
+	workspace.CurrentCamera = cam
+	-- вода рельефа на треть стада ниже расчётной: ленты должны встать по ней
+	rawset(workspace, "Raycast", function(_, from)
+		return { Material = Enum.Material.Water, Position = Vector3.new(from.X, from.Y - 6.3, from.Z) }
+	end)
+	-- река лобби далеко от камеры, её замер ждёт: пусть ожидание останавливает только свой поток
+	task.spawn = function(f, ...) coroutine.resume(coroutine.create(f), ...) end
+	task.wait = coroutine.yield
+	require("Water")
+	assert(math.abs(workspace.RiverWater.Position.Y - (Config.Map.WaterLevel - 0.3)) < 1e-6, "ленты не встали по воде")
+	local beat = game:GetService("RunService").Heartbeat
+	local function beams(on)
+		local n, names = 0, {}
+		for _, d in ipairs(workspace:GetDescendants()) do
+			if d.ClassName == "Beam" then
+				assert(d.Attachment0 and d.Attachment1 and string.match(d.Texture, "^rbxassetid://%d+$"), d.Name)
+				if not on or d.Enabled then
+					n += 1
+					names[d.Name] = (names[d.Name] or 0) + 1
+				end
+			end
+		end
+		return n, names
+	end
+	for _, d in ipairs(workspace:GetDescendants()) do
+		if d.ClassName == "Beam" then
+			rawset(d, "SetTextureOffset", function(_, o) assert(o >= 0 and o < 1, "сдвиг картинки") end)
+		end
+	end
+	beat:__fire(1 / 60)
+	local all, kinds = beams(false)
+	for _, name in ipairs({ "Depth", "Net", "Streaks", "Shore", "Cascade", "Foam", "Rim", "Fall" }) do
+		assert(kinds[name], "нет слоя " .. name)
+	end
+	local full = beams(true)
+	LiteMode.set(true)
+	beat:__fire(1 / 60)
+	local lite, liteKinds = beams(true)
+	assert(lite > 10 and lite < full and not liteKinds.Net, "лёгкая графика: " .. lite)
+	LiteMode.set(false)
+	beat:__fire(1 / 60)
+	assert(beams(true) == full, "полная графика вернулась не вся")
+	cam.CFrame = CFrame.new(0, 5000, 0)
+	beat:__fire(1)
+	assert(beams(true) == 0, "вода рисуется издалека")
+	if RACE == "dump" then
+		for _, d in ipairs(workspace:GetDescendants()) do
+			if d.ClassName == "Beam" then
+				local function world(a)
+					local cf = a.Parent.CFrame * a.CFrame
+					local p, x, y = cf.Position, cf.RightVector, cf.UpVector
+					return string.format("%.3f,%.3f,%.3f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f", p.X, p.Y, p.Z, x.X, x.Y, x.Z, y.X, y.Y, y.Z)
+				end
+				print("-- beam|" .. table.concat({ d.Name, string.match(d.Texture, "%d+"), world(d.Attachment0), world(d.Attachment1), d.Width0, d.Width1,
+					d.CurveSize0, d.CurveSize1, d.Segments, d.TextureLength, d.Transparency.a, d.Transparency.b }, "|"))
+			end
+		end
+		for _, d in ipairs(workspace.RiverCascade:GetChildren()) do
+			if string.match(d.Name, "^Rock") then
+				print("-- rock|" .. table.concat({ d.Size.X, d.Size.Y, d.Size.Z, d.CFrame:GetComponents() }, ","))
+			end
+		end
+		local pick = require("TerrainGen").pickMaterial
+		for x = -70, 78, 2 do
+			local row = {}
+			for z = -216, 0, 2 do
+				local cx, cz = Geo.cellCenter(x, z)
+				local h = Geo.heightAt(cx, cz)
+				local slope = math.max(math.abs(Geo.heightAt(cx + 4, cz) - h), math.abs(Geo.heightAt(cx, cz + 4) - h)) / 4
+				table.insert(row, string.format("%.2f:%s", Geo.heightAt(x, z), pick(Geo, Config.Map, cx, cz, h, slope).Name))
+			end
+			print("-- land|" .. x .. "|" .. table.concat(row, ","))
+		end
+	end
+	print(string.format("-- вода: лент %d, у реки в полной графике %d, в лёгкой %d", all, full, lite))
+	return
+end
+
 -- трава поля боя: настоящий клиентский скрипт Grass на настоящем рельефе, герой идёт по лугу.
 -- grass@dump печатает пучки вокруг героя (строки «-- tuft»), по ним tests/preview/grass.mjs рисует картинку
 if SCENARIO == "grass" then

@@ -47,6 +47,8 @@ MODULES = {
     "Ambience": "src/client/Ambience.client.lua",
     "GrassRules": "src/shared/GrassRules.lua",
     "Grass": "src/client/Grass.client.lua",
+    "WaterRules": "src/shared/WaterRules.lua",
+    "Water": "src/client/Water.client.lua",
     "Puppet": "src/client/Puppet.lua",
     "LobbyLife": "src/client/LobbyLife.client.lua",
     "LobbyLifeRules": "src/shared/LobbyLifeRules.lua",
@@ -119,7 +121,7 @@ TERRAIN_COLORS = {
     "Grass": (0.36, 0.52, 0.22), "LeafyGrass": (0.30, 0.46, 0.20), "Ground": (0.45, 0.36, 0.25), "Mud": (0.33, 0.26, 0.19),
     "Sand": (0.76, 0.70, 0.52), "Rock": (0.45, 0.45, 0.44), "Slate": (0.36, 0.37, 0.39), "Snow": (0.93, 0.94, 0.96),
     "Cobblestone": (0.52, 0.50, 0.46), "Pavement": (0.58, 0.57, 0.54), "Water": (0.20, 0.42, 0.55), "Limestone": (0.72, 0.69, 0.60),
-    "Basalt": (0.25, 0.25, 0.27), "Sandstone": (0.70, 0.60, 0.42),
+    "Salt": (0.60, 0.57, 0.45), "Basalt": (0.25, 0.25, 0.27), "Sandstone": (0.70, 0.60, 0.42),
 }
 
 
@@ -381,6 +383,7 @@ VIEWS = {
     "table": [("player", (-255.5, 53.6, 0), (-246.7, 48.6, 0)), ("close", (-250.5, 51.4, 2.6), (-246.2, 48.9, -0.6))],
     "lobby": [],
     "grass": [],
+    "water": [],
     "sites": [],
     "homeguard": [],
     "cosmetics": [("banners", (-19, 9, 10), (-19, 7, -12)), ("parade", (0, 14, 36), (0, 4, 6)), ("close", (-34, 6, 18), (-34, 3.5, 6))],

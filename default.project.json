@@ -81,6 +81,9 @@
       },
       "LobbySlateRoofTurn": {
         "$path": "assets/materials/LobbySlateRoofTurn.model.json"
+      },
+      "RiverPebbles": {
+        "$path": "assets/materials/RiverPebbles.model.json"
       }
     },
     "ServerStorage": {

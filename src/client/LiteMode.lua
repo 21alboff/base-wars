@@ -219,8 +219,8 @@ local function isA(d, list)
 end
 
 local function quiet(d)
-	if saved[d] ~= nil then
-		return
+	if saved[d] ~= nil or d:GetAttribute("KeepInLite") then
+		return -- KeepInLite: ленты воды, их число в лёгком режиме уменьшает сам Water
 	end
 	-- эффекты бойцов и вспышки боя живут своей жизнью
 	local arena = workspace:FindFirstChild("Arena")

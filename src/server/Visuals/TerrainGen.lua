@@ -27,11 +27,14 @@ local function pickMaterial(Geo, Map, x, z, h, slope)
 	if Geo.inCastle(x, z, 1) then
 		return (patch > 0.28) and M.Pavement or M.Cobblestone
 	end
+	if riverD < Map.RiverHalf + 8 and h < Map.WaterLevel + 0.5 then
+		return M.Salt -- дно и кромка: речная галька (замена материала RiverPebbles)
+	end
 	if riverD < Map.RiverHalf + 4 and h < 0.4 then
-		if h < Map.WaterLevel - 2 then
-			return (patch > 0.1) and M.Mud or M.Sand
-		end
 		return M.Sand
+	end
+	if riverD < Map.RiverHalf and math.abs(z) > Map.HalfZ then
+		return M.Rock -- под каскадом у истока
 	end
 	if laneD < Map.RoadWidth / 2 and ax < Geo.laneEndX(lane) + 2 then
 		-- у моста дорога вымощена тем же камнем, что и съезд, и постепенно переходит в грунт
@@ -161,13 +164,24 @@ function TerrainGen.build(Geo, Config)
 		end
 	end
 
-	-- Вид воды и травы
+	-- Вода прозрачная и гладкая: видно гальку, а цвет глубины, блики, струи и пену кладёт сверху клиент (Water).
+	-- Волны рельефа выключены: они протыкали бы эти картинки. На слабой графике движок рисует воду непрозрачной,
+	-- тогда виден WaterColor.
 	try(function()
-		terrain.WaterColor = Color3.fromRGB(58, 104, 112)
-		terrain.WaterTransparency = 0.45
-		terrain.WaterReflectance = 0.35
-		terrain.WaterWaveSize = 0.12
-		terrain.WaterWaveSpeed = 7
+		terrain.WaterColor = Color3.fromRGB(44, 140, 150)
+		terrain.WaterTransparency = 0.85
+		terrain.WaterReflectance = 0.12
+		terrain.WaterWaveSize = 0
+		terrain.WaterWaveSpeed = 0
+	end)
+	try(function()
+		local MaterialService = game:GetService("MaterialService")
+		if MaterialService:FindFirstChild("RiverPebbles") then
+			MaterialService:SetBaseMaterialOverride(Enum.Material.Salt, "RiverPebbles")
+			terrain:SetMaterialColor(Enum.Material.Salt, Color3.fromRGB(240, 236, 226)) -- галька уже цветная
+		else
+			terrain:SetMaterialColor(Enum.Material.Salt, Color3.fromRGB(150, 138, 108))
+		end
 	end)
 	try(function()
 		terrain:SetMaterialColor(Enum.Material.Grass, Color3.fromRGB(86, 118, 54))

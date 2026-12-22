@@ -87,6 +87,29 @@ function City.height(x, z)
 	return h, d < half and h < City.WATER_Y and math.abs(z) < 260
 end
 
+-- Кромки реки каждые 40 стадов вдоль ущелья: по ним клиент кладёт на воду ленты и пену (Shared.WaterRules).
+-- leftBank/rightBank = false — берега нет, дальше открытое море
+function City.riverLine()
+	local line = {}
+	for z = -240, 240, 40 do
+		local gx = -116 - 10 * math.sin(z / 55)
+		local function edge(e)
+			for d = 20, 60, 0.5 do
+				local h, river = City.height(gx + e * d, z)
+				if not river then
+					return gx + e * d, h >= City.WATER_Y
+				end
+			end
+			return gx + e * 60, false
+		end
+		local p = { z = z }
+		p.left, p.leftBank = edge(-1)
+		p.right, p.rightBank = edge(1)
+		table.insert(line, p)
+	end
+	return line
+end
+
 -- Рельеф и вода. Идёт отдельным потоком с паузами: пол площади — деталь, игроку рельеф не нужен, чтобы стоять.
 -- Вблизи клетка 4 стада, дальше FAR от площади — 8: заливок вчетверо меньше, а разницы оттуда не видно.
 local FAR = 236
@@ -102,7 +125,7 @@ function City.terrain(c)
 		local patch = math.noise(x / 19 - 4.4, z / 19 + 1.7)
 		local material = Enum.Material.Grass
 		if h < City.WATER_Y + 2 then
-			material = Enum.Material.Slate
+			material = Enum.Material.Salt -- галька, как в реке поля боя
 		elseif slope > 0.9 then
 			material = patch > 0.05 and Enum.Material.Limestone or Enum.Material.Rock
 		elseif patch > 0.2 then
@@ -511,12 +534,11 @@ local function castle(parent, c)
 		Kit.noShadow(k.box(9, 0.6, 13 - z, s * 66, -0.4, z / 2 + 5.5, rgb(150, 200, 220), M.Smooth))
 		local lean, mid = math.deg(math.atan2(z - foot, 88)), (z + foot) / 2 - 1
 		local len = math.sqrt(88 ^ 2 + (z - foot) ^ 2)
-		local fall = Kit.noShadow(k.box(9, len, 1.6, s * 66, -44, mid, rgb(190, 224, 236), M.Smooth, lean))
-		fall.Transparency = 0.3
-		local core = Kit.noShadow(k.box(4, len, 1.8, s * 66 + 1, -44, mid - 0.2, rgb(240, 250, 255), M.Smooth, lean))
-		core.Transparency = 0.4
+		-- струи и пену на полотно кладёт клиент (Water); без него это бирюзовая вода
+		Kit.noShadow(k.box(9, len, 1.6, s * 66, -44, mid, rgb(96, 190, 194), M.Smooth, lean)).Name = "WaterfallSheet"
 		local foam = Kit.noShadow(k.box(16, 1, 10, s * 66, -87.8, foot - 4, rgb(240, 250, 255), M.Smooth))
 		foam.Transparency = 1
+		foam.Name = "WaterfallFoot" -- клиент кладёт сюда бурную пену
 		local mist = Instance.new("ParticleEmitter") -- водяная пыль; в лёгкой графике гаснет сама
 		mist.Rate = 7
 		mist.Lifetime = NumberRange.new(3, 4)
@@ -534,7 +556,7 @@ end
 ------------------------------------------------------------------
 local function far(parent, c, detail)
 	local k, roofs = Kit.new(parent, CFrame.new(c)), Kit.new(detail, CFrame.new(c))
-	Kit.noShadow(k.box(1800, 1, 1800, 0, City.WATER_Y - 1.4, 0, rgb(72, 128, 150), M.Smooth))
+	Kit.noShadow(k.box(1800, 1, 1800, 0, City.WATER_Y - 1.4, 0, rgb(48, 128, 144), M.Smooth))
 	local rng = Random.new(5)
 	for _, s in ipairs({ -1, 1 }) do
 		Kit.noShadow(k.box(560, 26, 90, s * -60, City.WATER_Y + 8, s * 500, rgb(150, 160, 130), M.Smooth))

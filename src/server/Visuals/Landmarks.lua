@@ -68,6 +68,18 @@ local function cottage(k, w, len, wallH, rng, roofColor)
 	smoke.Parent = chimney
 end
 
+-- Кружево пены на воде вокруг камня или опоры: картинка на невидимой пластине (tools/textures/make_water.py)
+local function foamRing(k, w, d, x, y, z)
+	local plate = Kit.noShadow(k.box(w, 0.05, d, x, y, z, C.white, Mat.Smooth))
+	plate.Transparency = 1
+	local ring = Instance.new("Decal")
+	ring.Name = "FoamRing"
+	ring.Face = Enum.NormalId.Top
+	ring.Texture = "rbxassetid://135297499201979"
+	ring.Parent = plate
+	return plate
+end
+
 -- Модель, которую крутит клиент: невидимая ось Hub и детали вокруг неё. Все детали закреплены,
 -- клиент каждый кадр сам ставит каждую на место (так вращение не зависит от поведения сварки на клиенте).
 -- axisCF — положение оси: вращение идёт вокруг её оси Z. speed — радианы в секунду.
@@ -137,9 +149,8 @@ local function watermill(parent, Geo, Config, site, rng)
 	w.tube(1.6, 2.8, 0, 0, 0, C.iron, Mat.Metal, 90, 0, 0)
 	-- пена там, где колесо бьёт по воде
 	for i = 1, 4 do
-		local foam = Kit.noShadow(k.tube(rng:NextNumber(2.5, 4.5), 0.12, -8.2 + rng:NextNumber(-1, 1), (Map.WaterLevel + 0.05) - site.h,
-			rng:NextNumber(-4, 0) - i, C.white, Mat.Smooth))
-		foam.Transparency = 0.45
+		local size = rng:NextNumber(3.5, 6)
+		foamRing(k, size, size, -8.2 + rng:NextNumber(-1, 1), (Map.WaterLevel + 0.2) - site.h, rng:NextNumber(-4, 0) - i)
 	end
 end
 
@@ -455,8 +466,7 @@ local function roadside(parent, Geo, Config, rng)
 			local k = Kit.new(parent, CFrame.new(x, Map.WaterLevel, z) * CFrame.Angles(0, rng:NextNumber(0, 6), 0), 1, nil)
 			Kit.solid(k.box(s, s * 0.8, s * 0.9, 0, -s * 0.12, 0, rgb(104, 106, 104), Mat.Rock, rng:NextNumber(-12, 12), 0, rng:NextNumber(-12, 12)))
 			k.ball(s * 0.6, s * 0.5, -s * 0.1, s * 0.3, rgb(92, 94, 94), Mat.Rock)
-			local foam = Kit.noShadow(k.tube(s * 1.7, 0.1, 0, 0.06, 0, C.white, Mat.Smooth))
-			foam.Transparency = 0.55
+			foamRing(k, s * 2.1, s * 2.1, 0, 0.22, 0)
 			Kit.noShadow(k.box(s * 0.6, 0.2, s * 0.5, 0, s * 0.3, 0, C.moss, Mat.Grass, 0, rng:NextNumber(0, 180), 0))
 		end
 	end
@@ -465,9 +475,7 @@ local function roadside(parent, Geo, Config, rng)
 		local z0 = Map.LaneOffset[lane]
 		local rx = Geo.riverX(z0)
 		for _, dx in ipairs({ -1, 1 }) do
-			local k = Kit.new(parent, CFrame.new(rx + dx * (Map.RiverHalf + 9) * 0.45, Map.WaterLevel + 0.06, z0), 1, nil)
-			local foam = Kit.noShadow(k.box(6.5, 0.1, Map.RoadWidth + 9, 0, 0, 0, C.white, Mat.Smooth))
-			foam.Transparency = 0.6
+			foamRing(Kit.new(parent, CFrame.new(rx + dx * (Map.RiverHalf + 9) * 0.45, Map.WaterLevel + 0.22, z0), 1, nil), 9, Map.RoadWidth + 12, 0, 0, 0)
 		end
 	end
 end

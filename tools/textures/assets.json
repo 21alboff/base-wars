@@ -91,6 +91,18 @@
   "id": 81599029848889,
   "sha": "c1437a91a0723ef9"
  },
+ "Pebbles_color": {
+  "id": 110159661261932,
+  "sha": "d56bf5b9198298d8"
+ },
+ "Pebbles_normal": {
+  "id": 132117111312584,
+  "sha": "8daf8e0edac376a4"
+ },
+ "Pebbles_rough": {
+  "id": 81654359294504,
+  "sha": "452430bdb25128a7"
+ },
  "Planks_color": {
   "id": 82312881672649,
   "sha": "bd70870667c3a713"
@@ -170,5 +182,33 @@
  "Vines_color": {
   "id": 85361674202579,
   "sha": "667cb15c396b266a"
+ },
+ "WaterDepth_color": {
+  "id": 132590653150300,
+  "sha": "f73b1ff759b7bb8c"
+ },
+ "WaterFall_color": {
+  "id": 113514143788555,
+  "sha": "521f7fc02607687d"
+ },
+ "WaterFoam_color": {
+  "id": 81503290300798,
+  "sha": "b0f01a6b0a126ed2"
+ },
+ "WaterNet_color": {
+  "id": 82320247550437,
+  "sha": "230999c10a13aaf0"
+ },
+ "WaterRing_color": {
+  "id": 135297499201979,
+  "sha": "fbe6de5e83b5c23a"
+ },
+ "WaterShore_color": {
+  "id": 137118915299915,
+  "sha": "77b981423f527c62"
+ },
+ "WaterStreaks_color": {
+  "id": 125096438025137,
+  "sha": "7e6c32696298a075"
  }
 }
