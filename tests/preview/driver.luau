@@ -3035,6 +3035,81 @@ if SCENARIO == "ui" then
 			matchState()
 		end
 
+		-- Урок пройден: в лобби полоса зовёт в круг «1 против бота», в круге обведена сложность бота
+		do
+			local rs = game:GetService("RunService")
+			local function frames()
+				rs.RenderStepped:__fire(1 / 30)
+				rs.RenderStepped:__fire(1 / 30)
+			end
+			local function lesson(army)
+				State:__fire({ phase = "battle", vsBot = true, turn = 1, maxTurns = 7, side = 1, timeLeft = 30, wave = 1, waves = 4,
+					myHp = 1000, myMaxHp = 1000, enemyHp = 1000, enemyMaxHp = 1000, message = "",
+					myTowers = { 1, 1, 1 }, enemyTowers = { 1, 1, 1 }, army = army })
+			end
+			standIn(nil)
+			lobbyState()
+			localPlayer:SetAttribute("TutorialDone", false)
+			localPlayer:SetAttribute("MatchSide", 1)
+			localPlayer:SetAttribute("Pocket", 0)
+			localPlayer:SetAttribute("CD_Q", nil)
+			lesson({ level = 1, power = 1, treasury = 0, nextPrice = 30 })
+			frames()
+			for _, d in ipairs(find("TutorialUI", touch and "TutorialStrip" or "TutorialCard"):GetDescendants()) do
+				if d.ClassName == "TextButton" and d.Text == (touch and "" or "Понятно") then
+					d.MouseButton1Click:__fire()
+				end
+			end
+			localPlayer:SetAttribute("XP", (localPlayer:GetAttribute("XP") or 0) + 5)
+			localPlayer:SetAttribute("CD_Q", 1)
+			localPlayer:SetAttribute("Pocket", 14)
+			localPlayer:SetAttribute("Depositing", 1)
+			localPlayer:SetAttribute("Pocket", 0)
+			localPlayer:SetAttribute("Depositing", nil)
+			lesson({ level = 1, power = 1, treasury = 14, nextPrice = 30 })
+			lesson({ level = 2, power = 1, treasury = 0, nextPrice = 60,
+				choice = { level = 2, timeLeft = 10, myVote = 1, options = { { name = "Копейщик" }, { name = "Лучник" } } } })
+			frames()
+			lobbyState()
+			frames()
+			local banner, pointer = find("TutorialUI", "TutorialPocketBanner"), localPlayer.PlayerGui:FindFirstChild("TutorialPointer")
+			local ring = find("TutorialUI", "TutorialRing")
+			if not shown(banner) or not string.find(banner.Text, "1 против бота", 1, true) then
+				bad("после урока лобби не зовёт в круг «1 против бота»")
+			end
+			if not pointer.Enabled or (pointer.Adornee.Position - zoneAt.bot).Magnitude > 6 then
+				bad("после урока стрелка не стоит над кругом «1 против бота»")
+			end
+			inside(banner, "приглашение в круг")
+			local around = { { banner, "приглашение в круг" } }
+			for _, b in ipairs(bottom) do
+				table.insert(around, b)
+			end
+			apart(around)
+			standIn("bot")
+			local row = find("BattleUI", "Difficulty")
+			local dx, dy, dw, dh = rect(row)
+			row.AbsolutePosition, row.AbsoluteSize = Vector2.new(dx, dy), Vector2.new(dw, dh) -- заглушка их не считает
+			frames()
+			if shown(banner) or pointer.Enabled then
+				bad("в круге «1 против бота» приглашение не погасло")
+			end
+			local rx, ry = rect(ring)
+			if not shown(ring) or math.abs(rx + 6 - dx) > 1 or math.abs(ry + 6 - dy) > 1 then
+				bad("в круге «1 против бота» сложность не обведена")
+			end
+			battle.Lobby.OnClientEvent:__fire({ status = "queued", mode = "bot", waiting = {}, online = 1 })
+			frames()
+			standIn(nil)
+			lobbyState()
+			frames()
+			if shown(banner) or shown(ring) or pointer.Enabled then
+				bad("игрок уже начал бой, а приглашение вернулось")
+			end
+			localPlayer:SetAttribute("TutorialDone", true)
+			matchState()
+		end
+
 		-- выбор умения A/B
 		local pick = find("SkillsModal", "Pick")
 		pick.Visible = true

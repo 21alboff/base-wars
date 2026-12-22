@@ -365,13 +365,18 @@ function Inst:GetAttribute(k) return rawget(self, "__attrs")[k] end
 function Inst:Raycast() return nil end
 function Inst:SetNetworkOwner() end
 function Inst:SetStateEnabled() end
-function Inst:FindFirstChild(n)
+function Inst:FindFirstChild(n, recursive)
 	for _, c in ipairs(rawget(self, "__children")) do
 		if c.Name == n then return c end
 	end
+	if recursive then
+		for _, d in ipairs(self:GetDescendants()) do
+			if d.Name == n then return d end
+		end
+	end
 	return nil
 end
-Inst.WaitForChild = Inst.FindFirstChild
+function Inst:WaitForChild(n) return self:FindFirstChild(n) end -- второй аргумент — срок, не поиск вглубь
 function Inst:GetChildren() return table.clone(rawget(self, "__children")) end
 function Inst:GetGuiInset() return Vector2.zero, Vector2.zero end -- GuiService: превью рисует без полосы Roblox
 function Inst:ClearAllChildren()
@@ -394,6 +399,16 @@ function Inst:IsA(c)
 	local cn = rawget(self, "ClassName")
 	return cn == c or (c == "BasePart" and PART_CLASSES[cn] == true)
 		or (c == "Light" and (cn == "PointLight" or cn == "SpotLight" or cn == "SurfaceLight"))
+		or (c == "GuiObject" and rawget(self, "__guiObject") == true)
+		or (c == "LayerCollector" and (cn == "ScreenGui" or cn == "BillboardGui" or cn == "SurfaceGui"))
+end
+function Inst:FindFirstAncestorWhichIsA(c)
+	local p = self.Parent
+	while p do
+		if p:IsA(c) then return p end
+		p = p.Parent
+	end
+	return nil
 end
 function Inst:FindFirstAncestorOfClass(c)
 	local p = self.Parent
@@ -529,8 +544,12 @@ function Instance.new(className, parent)
 	if className == "Humanoid" then
 		t.HipHeight = 0 -- как в Roblox: всегда число
 	end
+	if className == "ScreenGui" then
+		t.Enabled = true -- как в Roblox: экран по умолчанию включён
+	end
 	if GUI_CLASSES[className] then
 		-- как в Roblox: у окон и кнопок есть размер, место и точка привязки по умолчанию
+		rawset(t, "__guiObject", true)
 		local props = rawget(t, "__props")
 		props.Size = UDim2.new(0, 100, 0, 100)
 		props.Position = UDim2.new()

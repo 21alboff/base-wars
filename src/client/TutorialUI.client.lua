@@ -288,6 +288,7 @@ end
 
 -- Обводка кнопки на экране и стрелка над ней
 local ring = make("Frame", {
+	Name = "TutorialRing",
 	BackgroundTransparency = 1,
 	Visible = false,
 	ZIndex = 5,
@@ -572,6 +573,36 @@ local function worldTarget(name)
 	return placedAnchor(name)
 end
 
+-- Круг режима в замке-лобби (Visuals/LobbyCastle). Не подгружен — стрелки нет, остаётся полоса с текстом
+local function lobbyZoneAnchor(mode)
+	local castle = workspace:FindFirstChild("LobbyCastle")
+	local zones = castle and castle:FindFirstChild("Zones")
+	for _, z in ipairs(zones and zones:GetChildren() or {}) do
+		if z.Name == "LobbyZone" and z:GetAttribute("Mode") == mode then
+			local pos = z.Position + Vector3.new(0, 3, 0)
+			if anchor.Position ~= pos then
+				anchor.Position = pos
+			end
+			if anchor.Parent ~= workspace then
+				anchor.Parent = workspace
+			end
+			return anchor
+		end
+	end
+	return nil
+end
+
+local function rewardOpen()
+	local reward = playerGui:FindFirstChild("MatchReward")
+	return reward ~= nil and reward.Enabled
+end
+
+-- Выбор сложности на панели «Перед боем» (ModeSelect внутри BattleUI)
+local function difficultyRow()
+	local battle = playerGui:FindFirstChild("BattleUI")
+	return battle and battle:FindFirstChild("Difficulty", true)
+end
+
 local function screenTarget(name)
 	if name == "attack" then
 		return ContextActionService:GetButton("HeroAttack")
@@ -659,7 +690,9 @@ local function skillPicked(id)
 end
 
 local wantCard, wantStrip = false, false
-local nextOfferUntil = 0 -- до какого времени лобби подсвечивает «выберите сложность» после учебного матча
+local lessonPassed = false -- урок пройден в этом матче
+local nextOffer = false -- урок пройден: в лобби позовём в круг «1 против бота»
+local nextOfferUntil = nil -- до какого времени звать; считаем с возвращения в лобби
 local nudgeSince = nil -- с какого кадра напоминание про карман хочет показаться
 
 -- Текст уже отрисован: шрифт загрузился и строки легли (TextBounds не ноль). Превью без Roblox его не знает.
@@ -729,6 +762,7 @@ local function finishTutorial()
 		return
 	end
 	finishedShown = true
+	lessonPassed = true
 	finishUntil = os.clock() + T.FINISH_TIME
 	TutorialEvent:FireServer("done")
 end
@@ -866,8 +900,9 @@ StateEvent.OnClientEvent:Connect(function(s)
 		end
 		requested = false
 	elseif not nowIn and wasIn then
-		if active and finishedShown then
-			nextOfferUntil = os.clock() + T.NEXT_TIME -- урок пройден: в лобби подсветим бой посложнее
+		if lessonPassed then -- не active: при выходе из матча сторона снимается раньше, чем приходит «матч окончен»
+			lessonPassed = false
+			nextOffer, nextOfferUntil = true, nil -- урок пройден: в лобби позовём в бой посложнее
 		end
 		stop()
 	end
@@ -1088,10 +1123,37 @@ RunService.RenderStepped:Connect(function()
 	end
 	if nudge and not nudgeSince then
 		nudgeSince = now
-	elseif not nudge then
+	elseif not nudge and not nextOffer then
 		nudgeSince = nil
 	end
-	pocketBanner.Visible = nudge ~= nil and textDrawn(pocketBanner, nudgeSince or now)
+	-- После учебного матча, уже в лобби: зовём в круг «1 против бота», а в круге обводим выбор сложности
+	local nextHint = nil
+	if nextOffer then
+		if inMatch() or lobby.status == "queued" or lobby.status == "moving" then
+			nextOffer = false
+		elseif mySide() == nil and not rewardOpen() then -- сначала игрок закрывает окно награды
+			nextOfferUntil = nextOfferUntil or (now + T.NEXT_TIME)
+			if now >= nextOfferUntil then
+				nextOffer = false
+			else
+				local panel = player:GetAttribute("LobbyPanel")
+				nextHint = T.nextHint({
+					zone = panel == "zone",
+					panel = panel ~= nil,
+					difficulty = shownOnScreen(difficultyRow()),
+					guest = lobby.party ~= nil and not lobby.party.isLeader,
+					away = player:GetAttribute("InHomeBase") ~= nil or player:GetAttribute("InTrials") ~= nil,
+				})
+			end
+		end
+	end
+	local goNext = nextHint == "go"
+	-- в чужом круге открыта панель: полоса легла бы на неё, остаётся только стрелка
+	local nextBanner = goNext and player:GetAttribute("LobbyPanel") == nil
+	if nextBanner and not nudgeSince then
+		nudgeSince = now
+	end
+	pocketBanner.Visible = (nudge ~= nil or nextBanner) and textDrawn(pocketBanner, nudgeSince or now)
 	pocketBanner.Size = touch and UDim2.fromOffset(touchWidth(), touchWidth() < 240 and 54 or 44) or UDim2.fromOffset(460, 34)
 	pocketBanner.TextSize = touch and 13 or 15
 	if touch then
@@ -1107,6 +1169,10 @@ RunService.RenderStepped:Connect(function()
 		-- карточка обучения слева уходит ниже полосы, чтобы они не наложились
 		card.Position = UDim2.new(0, 10, 0, nudge and 162 or 120)
 	end
+	if nextBanner then
+		pocketBanner.Text = touch and T.NEXT.touch or T.NEXT.pc
+		pocketStroke.Transparency = 0.4
+	end
 	if nudge then
 		pocketBanner.Text = T.pocketText(nudge, touch, {
 			gold = player:GetAttribute("Pocket") or 0,
@@ -1121,7 +1187,12 @@ RunService.RenderStepped:Connect(function()
 	end
 
 	-- Стрелка в мире и обводка на экране
-	local part = worldName and inMatch() and worldTarget(worldName)
+	local part = nil
+	if goNext then
+		part = lobbyZoneAnchor(T.NEXT_MODE)
+	elseif worldName and inMatch() then
+		part = worldTarget(worldName)
+	end
 	pointer.Adornee = part
 	pointer.Enabled = part ~= nil
 	if part and root then
@@ -1132,24 +1203,9 @@ RunService.RenderStepped:Connect(function()
 		anchor.Parent = nil
 	end
 	stickGhost.Visible = screenName == "stick"
-	-- После учебного матча: обводка выбора сложности в лобби и подпись под ней
-	local offerNext = not inMatch() and now < nextOfferUntil and lobby.status ~= "queued"
-	if offerNext then
-		local battle = playerGui:FindFirstChild("BattleUI")
-		local row = battle and battle:FindFirstChild("Difficulty")
-		placeRing(row)
-		ringCaption.Text = touch and T.NEXT.touch or T.NEXT.pc
-		ringCaption.Visible = ring.Visible
-		ringCaption.AnchorPoint = Vector2.new(0.5, 0)
-		ringCaption.Position = UDim2.new(0.5, 0, 1, 6)
-		ringCaption.Size = UDim2.fromOffset(touch and 240 or 340, 44)
-		ringCaption.TextWrapped = true
-		ringCaption.TextSize = touch and 13 or 15
-	elseif lobby.status == "queued" or inMatch() then
-		nextOfferUntil = 0
-	end
-	if offerNext then
-		-- кольцо уже стоит
+	if nextHint == "pick" then
+		ringCaption.Visible = false -- под рядом сложности сразу кнопка «В бой»: подпись закрыла бы её
+		placeRing(difficultyRow())
 	elseif screenName and screenName ~= "stick" then
 		ringCaption.Visible = current ~= nil and T.caption(current, touch) ~= nil
 		ringCaption.AnchorPoint = Vector2.zero

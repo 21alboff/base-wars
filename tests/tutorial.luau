@@ -160,6 +160,24 @@ for _, kind in ipairs({ "ready", "heavy" }) do
 	end
 end
 
+-- После урока лобби зовёт в круг режима: название в тексте то же, что на щите круга
+do
+	local Modes = require("../src/shared/Modes")
+	local mode = Modes.get(T.NEXT_MODE)
+	check(mode ~= nil and mode.vsBots, "после урока зовём в режим против бота")
+	local quoted = "«" .. (mode and mode.name or "?") .. "»"
+	for _, t in ipairs({ T.NEXT.pc, T.NEXT.touch, T.text("finish", false), T.text("finish", true) }) do
+		check(string.find(t, quoted, 1, true) ~= nil, "текст зовёт в круг " .. quoted .. ": " .. t)
+	end
+	check(utf8.len(T.NEXT.touch) <= 64, "приглашение на телефоне в две строки")
+	check(T.nextHint({}) == "go", "в лобби зовём в круг")
+	check(T.nextHint({ zone = true, panel = true, difficulty = true }) == "pick", "в круге обводим сложность")
+	check(T.nextHint({ zone = true, panel = true }) == "go", "в чужом круге показываем нужный")
+	check(T.nextHint({ panel = true }) == nil, "открыта другая панель — молчим")
+	check(T.nextHint({ guest = true }) == nil, "режим выбирает лидер группы — молчим")
+	check(T.nextHint({ away = true }) == nil, "в своём замке и Коридоре молчим")
+end
+
 -- Без выбора бойца обучение не пройдено
 check(not T.finished({ intro = true, move = true, fight = true, skill = true, deposit = true }), "нужен выбор бойца")
 
