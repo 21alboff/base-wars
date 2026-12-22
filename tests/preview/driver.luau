@@ -2497,6 +2497,24 @@ if SCENARIO == "ui" then
 		apart(modeParts)
 		inside(find("BattleUI", "ClosePanel"), "закрыть панель")
 		finger(find("BattleUI", "ClosePanel"), "закрыть панель", compact and 30 or 36)
+		-- закрыли крестиком, стоя в круге: «Подготовка» возвращает панель
+		do
+			local prepare = find("BattleUI", "PrepareButton")
+			if shown(prepare) then
+				bad("«Подготовка» видна при открытой панели")
+			end
+			find("BattleUI", "ClosePanel").MouseButton1Click:__fire()
+			if not shown(prepare) or shown(find("BattleUI", "RacePanel")) then
+				bad("после закрытия панели нет «Подготовки»")
+			end
+			inside(prepare, "«Подготовка»")
+			finger(prepare, "«Подготовка»", 44)
+			apart({ { prepare, "«Подготовка»" }, { find("BattleUI", "Status"), "строка состояния" }, bottom[1], bottom[2], bottom[3], bottom[4], bottom[5] })
+			prepare.MouseButton1Click:__fire()
+			if shown(prepare) or not shown(find("BattleUI", "RacePanel")) then
+				bad("«Подготовка» не вернула панель")
+			end
+		end
 		-- круг против бота: появляется сложность
 		standIn("bot")
 		local diff = find("BattleUI", "Difficulty")
