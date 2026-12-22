@@ -39,6 +39,27 @@
     "MaterialService": {
       "$properties": {
         "Use2022Materials": true
+      },
+      "LobbyAshlar": {
+        "$path": "assets/materials/LobbyAshlar.model.json"
+      },
+      "LobbyPaving": {
+        "$path": "assets/materials/LobbyPaving.model.json"
+      },
+      "LobbyPlanks": {
+        "$path": "assets/materials/LobbyPlanks.model.json"
+      },
+      "LobbyPlaster": {
+        "$path": "assets/materials/LobbyPlaster.model.json"
+      },
+      "LobbyRoof": {
+        "$path": "assets/materials/LobbyRoof.model.json"
+      },
+      "LobbyRubble": {
+        "$path": "assets/materials/LobbyRubble.model.json"
+      },
+      "LobbySlateRoof": {
+        "$path": "assets/materials/LobbySlateRoof.model.json"
       }
     },
     "ServerStorage": {

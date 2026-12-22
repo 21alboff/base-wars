@@ -21,6 +21,7 @@ local Kit = require(script.Parent:WaitForChild("Kit"))
 local LobbyCity = require(script.Parent:WaitForChild("LobbyCity"))
 local site = require(script.Parent:WaitForChild("LobbyHD")).site -- постройку из деталей потом сменит HD-модель
 local LobbyStatue = require(script.Parent:WaitForChild("LobbyStatue"))
+local LobbySurface = require(script.Parent:WaitForChild("LobbySurface"))
 local M = Kit.Mat
 
 local LobbyCastle = {}
@@ -441,6 +442,7 @@ function LobbyCastle.build(parent)
 		Kit.noShadow(model:FindFirstChild(name))
 	end
 	LobbyCity.build(model, c)
+	LobbySurface.apply(model) -- свои рисованные материалы вместо встроенных
 
 	model.Parent = parent
 	for _, d in ipairs(model:GetDescendants()) do
