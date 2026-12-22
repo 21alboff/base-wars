@@ -136,7 +136,23 @@ end
 
 local function city(near, detail, c, model)
 	local rng = Random.new(41)
-	for _, m in ipairs(model:GetDescendants()) do
+	local all, landmarks = model:GetDescendants(), {}
+	for _, m in ipairs(all) do
+		local hd = m:IsA("Model") and m:GetAttribute("HD")
+		if hd == "Lobby_Cathedral" or hd == "Lobby_BellTower" or hd == "Lobby_Palace" then
+			table.insert(landmarks, m)
+		end
+	end
+	local function blocked(p) -- дерево внутри собора, колокольни или дворца либо на их ступенях
+		for _, m in ipairs(landmarks) do
+			local d, box = m:GetAttribute("Frame"):PointToObjectSpace(p), m:GetAttribute("Box")
+			if math.abs(d.X) < box.X / 2 + 3 and math.abs(d.Z) < box.Z / 2 + 3 then
+				return true
+			end
+		end
+		return false
+	end
+	for _, m in ipairs(all) do
 		local hd = m:IsA("Model") and m:GetAttribute("HD")
 		if hd == "Lobby_House" then -- плети на фасадах двух ближних рядов
 			local cf, box = m:GetAttribute("Frame"), m:GetAttribute("Box")
@@ -145,12 +161,16 @@ local function city(near, detail, c, model)
 				local w = box.X * rng:NextNumber(0.28, 0.4)
 				local h = w * rng:NextNumber(0.9, 1.2)
 				climb(r < 112 and near or detail, rng:NextNumber() < 0.65 and "Bougain" or "Ivy",
-					cf * CFrame.new((box.X * 0.9 - w) / 2 * (rng:NextNumber() < 0.5 and -1 or 1), box.Y / 1.3 * 0.97 - h, -box.Z / 2 + 0.6), w, h)
+					cf * CFrame.new((box.X * 0.9 - w) / 2 * (rng:NextNumber() < 0.5 and -1 or 1), box.Y / 1.3 * 0.85 - h, -box.Z / 2 + 0.6), w, h)
 			end
 		elseif hd == "Prop_Oak" or hd == "Lobby_Cypress" and m:FindFirstAncestor("City") then -- деревья города
-			local box = m:GetAttribute("Box")
-			m:SetAttribute("HD", hd == "Lobby_Cypress" and "Green_CypressFar" or rng:NextNumber() < 0.6 and "Green_OliveFar" or "Green_PineFar")
-			m:SetAttribute("Box", Vector3.new(box.Y * 3, box.Y * 1.15, box.Y * 3))
+			if blocked(m:GetAttribute("Frame").Position) then
+				m:Destroy()
+			else
+				local box = m:GetAttribute("Box")
+				m:SetAttribute("HD", hd == "Lobby_Cypress" and "Green_CypressFar" or rng:NextNumber() < 0.6 and "Green_OliveFar" or "Green_PineFar")
+				m:SetAttribute("Box", Vector3.new(box.Y * 3, box.Y * 1.15, box.Y * 3))
+			end
 		end
 	end
 	-- деревья в просветах между домами, выше крыш. Ряд: радиус, шаг, крайний угол, высота дерева
