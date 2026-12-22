@@ -233,6 +233,18 @@ for _, def in ipairs(CC.camps) do
 	end
 end
 
+-- Этажи: лужа на мосту не жжёт того, кто под мостом, и наоборот прыжок от неё не спасает
+do
+	local z = Config.Map.LaneOffset[3]
+	local x = Geo.riverX(z)
+	local deck, bed = Geo.walkHeight(x, z), Geo.heightAt(x, z)
+	check(deck - bed > 5, "под нижним мостом есть этаж")
+	local function at(y) return { X = x, Y = y, Z = z } end
+	check(Geo.onFloor(at(deck + 3)) and Geo.onFloor(at(deck + 10)), "на мосту и в прыжке над ним опасно")
+	check(not Geo.onFloor(at(bed + 3)), "под мостом лужа с моста не достаёт")
+	check(not Geo.onFloor(at(deck + 20)), "высоко над землёй безопасно")
+end
+
 -- Кэмпы матереют с ходами и крепче в 2 на 2 (замечание ilias 17.12: поздние кэмпы зачищались слишком быстро)
 do
 	local Brain = require("../src/shared/BotBrain").new(Config, require("../src/shared/HeroLevels"))

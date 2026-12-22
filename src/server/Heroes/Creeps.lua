@@ -1047,7 +1047,7 @@ local function finishAttack(c, now, list)
 			-- попадание ровно по метке: прямоугольник перед троллем (и вплотную к нему)
 			local ahead = d:Dot(c.sweepDir)
 			local side = math.abs(d.X * c.sweepDir.Z - d.Z * c.sweepDir.X)
-			if ahead >= -SWEEP_BACK and ahead <= S.radius and side <= S.radius then
+			if ahead >= -SWEEP_BACK and ahead <= S.radius and side <= S.radius and Geo.onFloor(h.root.Position) then
 				hitHero(c, h.player, spec.damage * S.mult, { knock = "strong" })
 			end
 		end
@@ -1057,7 +1057,7 @@ local function finishAttack(c, now, list)
 		local T = spec.throw
 		for _, h in ipairs(list) do
 			local d = h.root.Position - c.throwPos
-			if Vector3.new(d.X, 0, d.Z).Magnitude <= T.radius then
+			if Vector3.new(d.X, 0, d.Z).Magnitude <= T.radius and Geo.onFloor(h.root.Position) then
 				hitHero(c, h.player, T.damage, { knock = "medium" })
 			end
 		end
@@ -1067,7 +1067,7 @@ local function finishAttack(c, now, list)
 		local R = CC.levels[c.camp.level].roar
 		for _, h in ipairs(list) do
 			local d = h.root.Position - strikePos
-			if Vector3.new(d.X, 0, d.Z).Magnitude <= R.radius then
+			if Vector3.new(d.X, 0, d.Z).Magnitude <= R.radius and Geo.onFloor(h.root.Position) then
 				hitHero(c, h.player, R.damage, { knock = "weak", stun = R.stun })
 			end
 		end
@@ -1094,7 +1094,7 @@ local function finishAttack(c, now, list)
 	elseif spec.behavior == "slam" then
 		for _, h in ipairs(list) do
 			local d = h.root.Position - strikePos
-			if Vector3.new(d.X, 0, d.Z).Magnitude <= spec.radius then
+			if Vector3.new(d.X, 0, d.Z).Magnitude <= spec.radius and Geo.onFloor(h.root.Position) then
 				hitHero(c, h.player, spec.damage)
 			end
 		end
@@ -1520,7 +1520,7 @@ local function hazardTick(camp, now, dt, list)
 				if now >= zn.armAt + V.grace then -- разлилась, но первые мгновения ещё не жжёт: есть время выйти
 					for _, h in ipairs(near) do
 						local p = h.root.Position
-						if Vector3.new(p.X - zn.x, 0, p.Z - zn.z).Magnitude <= V.radius
+						if Vector3.new(p.X - zn.x, 0, p.Z - zn.z).Magnitude <= V.radius and Geo.onFloor(p)
 							and now >= (hz.voidHit[h.player] or 0) then
 							-- тик один на кэмп: две лужи внахлёст не жгут вдвое; без отброса, чтобы не мешать выйти
 							hz.voidHit[h.player] = now + V.tick
@@ -1593,7 +1593,7 @@ local function hazardTick(camp, now, dt, list)
 		elseif hz.safeAt and now >= hz.safeAt then
 			for _, h in ipairs(near) do
 				local p = h.root.Position
-				if flatDist(p, camp.center) <= S.area then
+				if flatDist(p, camp.center) <= S.area and Geo.onFloor(p) then
 					local safe = false
 					for _, s in ipairs(hz.safeSpots) do
 						if Vector3.new(p.X - s.x, 0, p.Z - s.z).Magnitude <= S.safeRadius then
