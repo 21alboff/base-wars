@@ -134,6 +134,7 @@ local SKINS = {
 	{ "Lobby_Forecourt", "PlazaSkin" },
 	{ "Lobby_Banner", "PlazaSkin" },
 	{ "Lobby_Crest", "PlazaSkin" },
+	{ "Home_", "IslandSkin" }, -- здания острова Королевства, своя база
 }
 local function skin(folder)
 	for _, m in ipairs(folder:GetChildren()) do

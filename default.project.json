@@ -148,6 +148,9 @@
       "CastleSkin": {
         "$path": "assets/materials/CastleSkin.model.json"
       },
+      "IslandSkin": {
+        "$path": "assets/materials/IslandSkin.model.json"
+      },
       "PavingSkin": {
         "$path": "assets/materials/PavingSkin.model.json"
       },

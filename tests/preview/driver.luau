@@ -2605,6 +2605,55 @@ if SCENARIO == "home" then
 			print(string.format("-- site|%s|%.2f,%.2f,%.2f|%s|%.2f,%.2f,%.2f|%s", d:GetAttribute("HD"), p.X, p.Y, p.Z, table.concat(f.r, ","), b.X, b.Y, b.Z, tostring(d:GetAttribute("exact") == true)))
 		end
 	end
+	-- дорожки жителей, места тренировок и точка входа не должны упираться в твёрдое
+	local solidParts = {}
+	for _, d in ipairs(model:GetDescendants()) do
+		if d:IsA("BasePart") and d.CanCollide and not d:FindFirstAncestor("Edge") then
+			table.insert(solidParts, d)
+		end
+	end
+	local function blocked(x, z)
+		local p = origin * Vector3.new(x, land.height(x, z) + 3, z)
+		for _, d in ipairs(solidParts) do
+			local q, s = d.CFrame:PointToObjectSpace(p), d.Size
+			if math.abs(q.X) < s.X / 2 + 0.8 and math.abs(q.Y) < s.Y / 2 + 0.8 and math.abs(q.Z) < s.Z / 2 + 0.8 then
+				return d
+			end
+		end
+		return nil
+	end
+	local function check(what, x, z)
+		local d = blocked(x, z)
+		if d then
+			print(string.format("-- УПОР: %s (%.0f, %.0f) в деталь %s %.0f x %.0f x %.0f", what, x, z, d.Name, d.Size.X, d.Size.Y, d.Size.Z))
+		end
+	end
+	for i, e in ipairs(land.edges) do
+		local a, c = land.nodes[e[1]], land.nodes[e[2]]
+		for t = 0, 1, 0.05 do
+			check("ребро " .. i, a[1] + (c[1] - a[1]) * t, a[2] + (c[2] - a[2]) * t)
+		end
+	end
+	for _, h in ipairs(land.homes) do
+		local n = land.nodes[h.node]
+		for t = 0, 0.9, 0.1 do
+			check("путь к двери", n[1] + (h.door[1] - n[1]) * t, n[2] + (h.door[2] - n[2]) * t)
+		end
+	end
+	check("вход", land.spawn.x, land.spawn.z)
+	check("арка в лобби", land.exit.x, land.exit.z)
+	check("арка испытаний", land.trials.x, land.trials.z)
+	-- сетка рельефа для картинки с настоящими моделями (homehd.mjs)
+	local reach, step = land.reach or land.radius, 4
+	print(string.format("-- land|%.1f,%.1f,%.1f|%d|%d|%s", cx, land.level, cz, reach, step, tostring(land.water)))
+	for z = -reach, reach, step do
+		local row = {}
+		for x = -reach, reach, step do
+			local h = land.ground and land.ground(x, z) or land.height(x, z)
+			table.insert(row, string.format("%.2f:%s", h, land.material and land.material(x, z, h) or "Grass"))
+		end
+		print("-- landrow|" .. table.concat(row, ","))
+	end
 	print(string.format("-- локация %s: деталей %d, твёрдых %d, заготовок HD %d", race, parts, solid, sites))
 	local at = origin * CFrame.new(land.spawn.x, land.height(land.spawn.x, land.spawn.z), land.spawn.z) * CFrame.Angles(0, math.rad(land.spawn.yaw), 0)
 	local eye, look = (at * CFrame.new(0, 9, 16)).Position, (at * CFrame.new(0, 8, -40)).Position
