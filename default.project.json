@@ -65,6 +65,9 @@
     "ServerStorage": {
       "HDModels": {
         "$path": "assets/HDModels.rbxmx"
+      },
+      "GreenSkin": {
+        "$path": "assets/materials/GreenSkin.model.json"
       }
     },
     "StarterGui": {

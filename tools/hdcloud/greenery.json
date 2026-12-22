@@ -1,0 +1,18 @@
+{
+ "comment": "Природа Греции для лобби. Лепит tools/textures/make_foliage.py (без Meshy и кредитов), здесь только имена для загрузки: hdcloud.py upload tools/hdcloud/greenery.json --out ПАПКА",
+ "items": [
+  {"name": "Green_Olive"},
+  {"name": "Green_Olive_2"},
+  {"name": "Green_Pine"},
+  {"name": "Green_Pine_2"},
+  {"name": "Green_Cypress"},
+  {"name": "Green_Maquis"},
+  {"name": "Green_Maquis_2"},
+  {"name": "Green_Oleander"},
+  {"name": "Green_Lavender"},
+  {"name": "Green_Grass"},
+  {"name": "Green_Flowers"},
+  {"name": "Green_Ivy"},
+  {"name": "Green_Bougain"}
+ ]
+}

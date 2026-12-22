@@ -127,4 +127,7 @@ return {
 	["Bird_Pigeon_Body"] = { id = 99069861903442 },
 	["Bird_Pigeon_WingL"] = { id = 90687163622179 },
 	["Bird_Pigeon_WingR"] = { id = 117727358259091 },
+	["Green_Olive"] = { id = 112143619443788 },
+	["Green_Olive_2"] = { id = 111005758586331 },
+	["Green_Pine"] = { id = 127978499057886 },
 }
