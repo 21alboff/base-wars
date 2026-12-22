@@ -25,7 +25,7 @@ local DEFAULTS = {
 	lockWait = 5, -- сколько секунд ждать между попытками, если профиль занят другой сессией
 	errorAttempts = 4, -- сколько раз повторять запрос, если DataStore ответил ошибкой
 	errorWait = 2, -- первая пауза после ошибки, дальше удваивается
-	inboxMax = 20, -- сколько итогов держать в почтовом ящике
+	inboxMax = 100, -- сколько итогов держать в почтовом ящике
 }
 
 -- Годные итоги из ящика: всё, что не таблица или без ключа матча, отбрасываем, чтобы не мешало остальным
@@ -154,9 +154,12 @@ function SessionStore:save(key, session, data, release, taken)
 end
 
 -- Кладёт итоги матчей ({ key = ключ матча, ... }) в почтовый ящик профиля, метка для этого не нужна.
--- Повтор того же ключа ничего не добавляет. Возвращает true, если записано.
+-- Повтор того же ключа ничего не добавляет. Возвращает true, если в ящике лежат все итоги; false — запись не
+-- прошла или ящик полон, и что-то не поместилось (отчёт dot 141): такие итоги нельзя считать сохранёнными.
 function SessionStore:post(key, items)
-	return (self:call(key, function(record)
+	local dropped = 0
+	local ok = self:call(key, function(record)
+		dropped = 0 -- хранилище может вызвать функцию ещё раз
 		record = type(record) == "table" and record or {}
 		local inbox = readInbox(record)
 		local known = {}
@@ -166,7 +169,7 @@ function SessionStore:post(key, items)
 		for _, item in ipairs(items) do
 			if not known[item.key] then
 				if #inbox >= self.inboxMax then
-					self.warn(("Профиль %s: ящик итогов полон, матч %s не сохранён"):format(key, tostring(item.key)))
+					dropped += 1
 				else
 					known[item.key] = true
 					table.insert(inbox, item)
@@ -175,7 +178,11 @@ function SessionStore:post(key, items)
 		end
 		record.inbox = inbox
 		return record
-	end))
+	end)
+	if ok and dropped > 0 then
+		self.warn(("Профиль %s: ящик итогов полон, не поместилось матчей: %d"):format(key, dropped))
+	end
+	return ok and dropped == 0
 end
 
 -- Хранилище в памяти: для Studio без публикации и для тестов. Ведёт себя как DataStore:

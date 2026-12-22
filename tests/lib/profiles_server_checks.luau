@@ -192,6 +192,17 @@ do
 	check(stored(35).currencies.seals == WIN and memory.data["p_35"].inbox == nil, "ящик очищен")
 end
 
+-- Ящик полон: непоместившийся итог не выдаётся за сохранённый, повтор уже лежащего — успех (отчёт dot 141)
+do
+	local store = SessionStore.new({ store = memory, now = os.time, inboxMax = 2 })
+	local function item(key)
+		return { key = key, result = "win", mode = "bot", now = os.time(), info = { mode = "bot" } }
+	end
+	check(store:post("p_36", { item("a"), item("b") }) == true, "два итога поместились")
+	check(store:post("p_36", { item("b"), item("c") }) == false and #memory.data["p_36"].inbox == 2, "третий не принят")
+	check(store:post("p_36", { item("a") }) == true, "повтор лежащего — успех")
+end
+
 -- Хранилище не отвечало при входе и ожило: профиль догружается, матч не потерян
 do
 	local old = Schema.migrate(nil)
