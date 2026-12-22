@@ -59,6 +59,7 @@ MODULES = {
     "HeroMotion": "src/shared/HeroMotion.lua",
     "Skills": "src/server/Heroes/Skills.lua",
     "Sight": "src/shared/Sight.lua",
+    "HandGrip": "src/shared/HandGrip.lua",
     "LaneDefense": "src/server/LaneDefense.lua",
     "BotHero": "src/server/BotHero.lua",
     "BotBrain": "src/shared/BotBrain.lua",
