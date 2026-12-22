@@ -16,7 +16,7 @@ Config.Graphics = {
 	-- Закатный свет всей игры (ставит TerrainGen.applyLighting). День обратно: ClockTime 15.3, Exposure 0.1.
 	-- Солнце садится за синим замком (−X), поэтому рассеянный свет поднят: в тени холмов и стен бой должен читаться.
 	Light = {
-		ClockTime = 17.3,
+		ClockTime = 16.8,
 		Brightness = 3,
 		Exposure = 0.2,
 		Ambient = { 88, 82, 88 }, -- в помещениях
