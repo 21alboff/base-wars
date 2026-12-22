@@ -202,6 +202,15 @@ for _, t in ipairs(tiles) do
 	end)
 end
 
+-- гоблин в кассе лобби радуется покупке и качает головой на отказ (только на своём экране, движения в GoblinLife)
+local function goblin(what)
+	local castle = workspace:FindFirstChild("LobbyCastle")
+	local shop = castle and castle:FindFirstChild("GoblinBank")
+	if shop then
+		shop:SetAttribute(what, workspace:GetServerTimeNow())
+	end
+end
+
 local buying = false -- id награды, за которую ждём ответа (false — не ждём)
 -- номер запроса: ответ и таймер узнают «свой» запрос даже при повторе того же предмета (отчёт dot 91).
 -- Окно коллекции считает с 500000, карточка итога — с 1: номера не пересекаются.
@@ -246,6 +255,7 @@ RewardEvent.OnClientEvent:Connect(function(out)
 	end
 	buying = false
 	pending = nil
+	goblin(out.ok and "SaleAt" or "RefuseAt")
 	if out.ok then
 		claimNote = "Открыто: " .. tostring(out.text) .. (out.unsaved and " · ещё не записано" or "")
 	else
@@ -269,7 +279,7 @@ player:GetAttributeChangedSignal("LobbyPanel"):Connect(function()
 		close()
 	end
 end)
--- лавка торговца на площади лобби (кнопку ставит Visuals/LobbyCastle): то же окно, украшения за печати
+-- касса гоблина на площади лобби (кнопку ставит Visuals/LobbyCastle): то же окно, украшения за печати
 game:GetService("ProximityPromptService").PromptTriggered:Connect(function(prompt, who)
 	if prompt.Name == "MerchantShop" and (who == nil or who == player) then
 		open()

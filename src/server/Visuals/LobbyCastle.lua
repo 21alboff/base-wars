@@ -4,13 +4,13 @@
 -- В бой героев переносит сервер (к алтарю), после матча — обратно сюда.
 --
 -- Схема (вид сверху, CENTER — центр площади, радиус LobbyCastle.R):
---      восток (+X): стена города, посередине палатка торговца; за стеной город террасами (Visuals/LobbyCity)
---      вдоль стены от палатки к обрыву, по портальной арке на каждом месте:
+--      восток (+X): стена города, посередине касса гоблина; за стеной город террасами (Visuals/LobbyCity)
+--      вдоль стены от кассы к обрыву, по портальной арке на каждом месте:
 --          к северу (-Z): «1 на 1», «1 против бота», Коридор испытаний
 --          к югу (+Z):    «2 на 2», «2 против 2 ботов», «Мой замок»
 --      центр: статуя лучшего игрока (Visuals/LobbyStatue, выбирает TopPlayer.server.lua)
 --      запад (-X): балюстрада над обрывом, внизу река, за ней замок
---      точка появления — у обрыва, лицом к палатке: видно статую, порталы и город
+--      точка появления — у обрыва, лицом к кассе: видно статую, порталы и город
 --
 -- Зона старта матча — светящийся круг перед порталом. Встал в круг — на экране открывается
 -- выбор замка, класса и кнопка «Найти бой» (клиент DraftUI сам видит, в какой зоне герой).
@@ -49,7 +49,7 @@ local RED = rgb(186, 52, 44)
 local CREAM = rgb(240, 226, 196)
 local LEAF = rgb(62, 94, 48)
 
--- Порталы вдоль стены: угол от палатки, цвет. mode — круг старта матча, which — вход в свой замок или Коридор
+-- Порталы вдоль стены: угол от кассы, цвет. mode — круг старта матча, which — вход в свой замок или Коридор
 LobbyCastle.PORTALS = {
 	{ mode = "duel", deg = -30, color = rgb(226, 84, 64) },
 	{ mode = "bot", deg = -54, color = rgb(236, 180, 60) },
@@ -71,7 +71,7 @@ function LobbyCastle.floorY()
 	return LobbyCastle.CENTER.Y
 end
 
--- Точка появления: у обрыва, чуть в стороне от статуи, лицом к палатке торговца
+-- Точка появления: у обрыва, чуть в стороне от статуи, лицом к кассе гоблина
 function LobbyCastle.spawnFrame()
 	local c = LobbyCastle.CENTER
 	return CFrame.lookAt(c + Vector3.new(-42, 0.5, 26), c + Vector3.new(60, 0.5, 0))
@@ -143,7 +143,7 @@ local function floor(model, c)
 	end
 	-- плиты по краю площади и бордюры поверх стыков колец: у каждого кольца свой рисунок брусчатки, без бордюра виден шов
 	site(model, "Lobby_Kerb", k.origin, { 146, 0.3, 146 }, { exact = true })
-	-- дорожки от центра к порталам и палатке
+	-- дорожки от центра к порталам и кассе
 	for _, deg in ipairs({ -78, -54, -30, 0, 30, 54, 78 }) do
 		local at = ring(deg, 41)
 		local p = Kit.new(site(model, "Lobby_Path", at, { 6, 0.34, 22 }, { exact = true }), at)
@@ -283,59 +283,86 @@ local function portals(model)
 	zones.Parent = model
 end
 
--- Палатка торговца посередине стены: полосатый навес, прилавок с товаром, гоблин за прилавком
-local function merchant(model)
-	local tent = Instance.new("Model")
-	tent.Name = "MerchantTent"
-	local k = Kit.new(tent, ring(0, LobbyCastle.R - 9))
-	Kit.noShadow(k.box(24, 0.2, 17, 0, 0.35, -1, rgb(140, 44, 52), M.Fabric)) -- ковёр
-	Kit.noShadow(k.box(22.4, 0.24, 15.4, 0, 0.36, -1, rgb(196, 150, 84), M.Fabric))
-	local all = k
-	k = Kit.new(site(tent, "Lobby_Tent", k.origin, { 26, 18, 15.6 }, { exact = true, shadow = true }), k.origin)
-	for _, sx in ipairs({ -1, 1 }) do
-		for _, sz in ipairs({ -1, 1 }) do
-			Kit.solid(k.tube(0.9, 11, sx * 10.6, 5.5, sz * 6, WOOD, M.Wood))
-		end
-		-- боковые полотнища
-		k.box(0.3, 9.6, 7, sx * 10.8, 6, 3, RED, M.Fabric)
-	end
-	Kit.solid(k.box(21, 10, 0.4, 0, 5.6, 6.2, CREAM, M.Fabric))
-	for i = -3, 3 do -- полосы крыши и фестоны
-		local color = i % 2 == 0 and RED or CREAM
-		LobbyCity.gable(k.sub(i * 3.5, 0, 0), 3.5, 5.4, 16, 0, 11, 0, color, M.Fabric)
-		Kit.noShadow(k.box(3.5, 1.8, 0.3, i * 3.5, 10.3, -8, color, M.Fabric))
-		Kit.noShadow(k.tube(3.4, 0.3, i * 3.5, 9.5, -8, color, M.Fabric, 90))
-	end
-	Kit.noShadow(k.ball(1.6, 0, 17, 0, GOLD, M.Metal))
-	k = all
-	-- прилавок и товар
-	k = Kit.new(site(tent, "Lobby_Counter", k.origin * CFrame.new(0, 0, -3.4), { 16, 6.67, 3.8 }, { exact = true, shadow = true }), k.origin)
-	local counter = Kit.solid(k.box(15, 3.4, 3, 0, 1.7, -3.4, WOOD, M.Planks))
-	counter.Name = "Counter"
-	k.box(15.8, 0.4, 3.8, 0, 3.6, -3.4, rgb(150, 108, 66), M.Wood)
-	for i, col in ipairs({ rgb(230, 60, 70), rgb(80, 150, 240), rgb(90, 210, 110) }) do
-		Kit.noShadow(k.ball(1.2, -6.8 + i * 1.5, 4.4, -3.6, col, M.Glass))
-		Kit.noShadow(k.tube(0.4, 0.8, -6.8 + i * 1.5, 5.2, -3.6, CREAM, M.Smooth))
-	end
-	k.box(2.8, 1.5, 1.8, 5, 4.5, -3.4, rgb(120, 74, 40), M.Planks) -- ларец с печатями
-	Kit.noShadow(k.box(3, 0.4, 2, 5, 4.7, -3.4, GOLD, M.Metal))
-	k = all
-	Kit.noShadow(k.box(0.5, 5.4, 0.2, -9.6, 6, 5.8, Kit.C.steel, M.Metal, 0, 0, 20))
+-- Касса гоблина-ростовщика посередине стены: каменный дом с окном на площадь, прилавок с решёткой, сейф и мешки.
+-- Размеры в осях кассы (перед -Z, y от мостовой). Игрок внутрь не заходит, торгует через окно.
+local BANK = {
+	r = 62.5, -- середина дома от центра площади: сзади вплотную стена
+	size = { 32, 27, 16 }, -- габарит HD-модели Lobby_Bank
+	wall = 15, -- высота стен
+	window = { w = 14, y0 = 3.6, y1 = 11.6 }, -- окно: ширина, верх прилавка, верх проёма
+	front = -6.5, -- плоскость передней стены
+	sign = { w = 15, h = 3, y = 13.8, z = -8 }, -- доска с названием
+	seller = 4, -- гоблин стоит настолько позади прилавка
+}
+LobbyCastle.BANK = BANK
+local function bank(model)
+	local shop = Instance.new("Model")
+	shop.Name = "GoblinBank"
+	local all = Kit.new(shop, ring(0, BANK.r))
+	local W, D = BANK.size[1] - 2, BANK.size[3] - 2
+	local win, front, top = BANK.window, BANK.front, BANK.wall
+	local k = Kit.new(site(shop, "Lobby_Bank", all.origin, BANK.size, { exact = true, shadow = true }), all.origin)
+	-- стены: по бокам от окна, под окном и над ним
+	local side = (W - win.w) / 2
 	for _, s in ipairs({ -1, 1 }) do
-		local barrel, crate = k.sub(s * 14.6, 0, 1), k.sub(s * 14.8, 0, -3.4, 0, s * 14, 0)
-		Kit.solid(Kit.new(site(tent, "Prop_Barrel", barrel.origin, { 3, 3.8, 3 }, { shadow = true }), barrel.origin).tube(3, 3.6, 0, 1.8, 0, WOOD, M.Planks))
-		Kit.solid(Kit.new(site(tent, "Prop_Crate", crate.origin, { 3.4, 3.4, 3.4 }, { shadow = true }), crate.origin).box(3.4, 3.4, 3.4, 0, 1.7, 0, rgb(140, 100, 60), M.Planks))
-		-- фонари под навесом
-		local lamp = Kit.noShadow(k.ball(1.3, s * 7.4, 8.8, -6.6, rgb(255, 196, 110), M.Neon))
+		Kit.solid(k.box(side, top, 1.4, s * (win.w + side) / 2, top / 2, front, SAND, M.Limestone))
+		Kit.solid(k.box(1.4, top, D, s * (W / 2 - 0.7), top / 2, 0.5, SAND, M.Limestone))
+		k.box(1.8, top + 0.4, 1.8, s * (W / 2 - 0.6), top / 2, front, SAND_DARK, M.Stone)
+		k.tube(1.3, win.y1, s * (win.w / 2 + 0.6), win.y1 / 2, front - 0.9, CREAM, M.Marble) -- колонны у окна
+		-- фонари у окна
+		local lamp = Kit.noShadow(k.ball(1.2, s * (win.w / 2 + 3.6), 9.6, front - 1.6, rgb(255, 196, 110), M.Neon))
 		local light = Instance.new("PointLight")
 		light.Color = rgb(255, 196, 120)
 		light.Range = 16
 		light.Shadows = false
 		light.Parent = lamp
 	end
-	-- гоблин-торговец
-	local skin, robe = rgb(110, 160, 70), rgb(120, 70, 120)
-	local g = k.sub(0, 0, 0.6, 0, 0, 0, 1.45)
+	k.box(win.w + 3, 1.2, 2.4, 0, win.y1 + 0.6, front - 0.4, CREAM, M.Marble)
+	Kit.solid(k.box(win.w, top - win.y1, 1.4, 0, (top + win.y1) / 2, front, SAND, M.Limestone))
+	Kit.solid(k.box(W, top, 1, 0, top / 2, D / 2, SAND_DARK, M.Stone))
+	Kit.solid(k.box(W, 0.8, D, 0, top + 0.4, 0.5, SAND_DARK, M.Limestone))
+	k.box(W - 2, 0.3, D - 2, 0, 0.3, 0.5, RED, M.Fabric)
+	LobbyCity.gable(k, W + 1.6, BANK.size[2] - top - 0.8, D + 1.6, 0, top + 0.8, 0, rgb(120, 62, 44))
+	-- решётка поднята под верх окна: гоблина видно целиком
+	for i = -3, 3 do
+		Kit.noShadow(k.tube(0.22, 2.4, i * 2, win.y1 - 1.2, front, IRON, M.Metal))
+	end
+	Kit.noShadow(k.box(win.w, 0.25, 0.25, 0, win.y1 - 2.3, front, GOLD, M.Metal))
+	-- за спиной гоблина сейф, мешки и сундук с монетами
+	k.box(6, 7, 3, 7.4, 3.5, 4.6, IRON, M.Metal)
+	Kit.noShadow(k.tube(2.4, 0.5, 7.4, 4.2, 3, GOLD, M.Metal, 90))
+	for i = 0, 2 do
+		Kit.noShadow(k.ball(3 - i * 0.4, -9 + i * 2.2, 1.4, 4.2 - i % 2, rgb(176, 142, 92), M.Fabric))
+	end
+	-- свет внутри, чтобы гоблин не стоял в тени крыши
+	local glow = Kit.noShadow(k.ball(0.9, 0, win.y1 + 1, -2, rgb(255, 206, 130), M.Neon))
+	local light = Instance.new("PointLight")
+	light.Color = rgb(255, 206, 140)
+	light.Range = 18
+	light.Brightness = 1.4
+	light.Shadows = false
+	light.Parent = glow
+	-- прилавок: на нём кнопка лавки и оси движений гоблина (GoblinLife)
+	local counter = Kit.solid(k.box(win.w, win.y0, 3, 0, win.y0 / 2, front, WOOD, M.Planks))
+	counter.Name = "Counter"
+	k.box(win.w + 0.6, 0.35, 3.8, 0, win.y0, front, rgb(150, 108, 66), M.Wood)
+	for i, n in ipairs({ 5, 3, 7 }) do -- столбики монет
+		Kit.noShadow(k.tube(0.8, n * 0.16, -6.4 + i, win.y0 + 0.2 + n * 0.08, front - 0.4, GOLD, M.Metal))
+	end
+	-- в окно не пролезть
+	local pane = Kit.solid(k.box(win.w, win.y1 - win.y0, 0.6, 0, (win.y1 + win.y0) / 2, front, CREAM, M.Smooth))
+	pane.Name = "Pane"
+	pane.Transparency = 1
+	pane.CastShadow = false
+
+	for _, s in ipairs({ -1, 1 }) do
+		local barrel, crate = all.sub(s * 18.2, 0, 1), all.sub(s * 18.4, 0, -3.2, 0, s * 14, 0)
+		Kit.solid(Kit.new(site(shop, "Prop_Barrel", barrel.origin, { 3, 3.8, 3 }, { shadow = true }), barrel.origin).tube(3, 3.6, 0, 1.8, 0, WOOD, M.Planks))
+		Kit.solid(Kit.new(site(shop, "Prop_Crate", crate.origin, { 3.4, 3.4, 3.4 }, { shadow = true }), crate.origin).box(3.4, 3.4, 3.4, 0, 1.7, 0, rgb(140, 100, 60), M.Planks))
+	end
+	-- гоблин из деталей, пока не загрузилась модель
+	local skin, robe = rgb(110, 160, 70), rgb(60, 48, 78)
+	local g = all.sub(0, 0, front + BANK.seller, 0, 0, 0, 1.45)
 	local seller = {
 		g.box(1.9, 3, 1.3, 0, 1.9, 0, robe, M.Fabric),
 		g.box(1.7, 1.5, 1.5, 0, 4.2, 0, skin),
@@ -344,28 +371,30 @@ local function merchant(model)
 		g.box(0.4, 0.4, 0.8, 0, 4.1, -1, skin),
 		g.ball(0.35, -0.4, 4.5, -0.75, rgb(255, 230, 90), M.Neon),
 		g.ball(0.35, 0.4, 4.5, -0.75, rgb(255, 230, 90), M.Neon),
-		g.box(2, 0.5, 1.9, 0, 5.1, 0, RED, M.Fabric),
+		g.box(1.9, 0.3, 1.8, 0, 5, 0, GOLD, M.Metal),
 		g.box(0.5, 1.8, 0.5, -1.2, 2.6, -0.6, robe, M.Fabric, 50),
 		g.box(0.5, 1.8, 0.5, 1.2, 2.6, -0.6, robe, M.Fabric, 50),
 	}
 	for _, p in ipairs(seller) do
 		p.Name = "SellerPart"
 	end
-	-- вывеска
-	local board = k.box(15, 3.2, 0.5, 0, 12.6, -8.3, WOOD, M.Planks)
-	Kit.noShadow(k.box(15.8, 4, 0.3, 0, 12.6, -8, FRAME, M.Wood))
-	site(tent, "Lobby_ShopFrame", k.origin * CFrame.new(0, 10.15, -8.4), { 16.7, 6.65, 0.9 }, { exact = true })
-	label(face(board, "ShopLabel", rgb(52, 32, 22)), "Title", 0.12, 0.76, "Лавка торговца", Enum.Font.GothamBlack, rgb(255, 244, 214))
+	-- вывеска: доска у HD-модели своя, поэтому эту прячет LobbyServer, а надпись остаётся
+	local sign = BANK.sign
+	local board = Kit.noShadow(all.box(sign.w, sign.h, 0.3, 0, sign.y, sign.z, WOOD, M.Planks))
+	board.Name = "Board"
+	Kit.noShadow(k.box(sign.w + 0.8, sign.h + 0.8, 0.3, 0, sign.y, sign.z + 0.2, FRAME, M.Wood))
+	label(face(board, "ShopLabel", rgb(52, 32, 22)), "Title", 0.12, 0.76, "Касса гоблина", Enum.Font.GothamBlack, rgb(255, 244, 214))
 	-- кнопку слушает клиент (CollectionUI): открывается окно украшений за печати
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = "MerchantShop"
 	prompt.ActionText = "Открыть лавку"
-	prompt.ObjectText = "Торговец: украшения за печати"
+	prompt.ObjectText = "Гоблин-ростовщик: украшения за печати"
 	prompt.HoldDuration = 0
 	prompt.MaxActivationDistance = 14
 	prompt.RequiresLineOfSight = false
 	prompt.Parent = counter
-	tent.Parent = model
+	shop.ModelStreamingMode = Enum.ModelStreamingMode.Atomic -- клиент берёт кассу целиком вместе с гоблином (GoblinLife)
+	shop.Parent = model
 end
 
 local function monument(model, c)
@@ -425,7 +454,7 @@ local function monument(model, c)
 			light.Parent = lamp
 		end
 	end
-	-- таблички с именем: к точке появления (запад) и к палатке (восток)
+	-- таблички с именем: к точке появления (запад) и к кассе (восток)
 	for _, s in ipairs({ -1, 1 }) do
 		local p = Kit.new(model, CFrame.lookAt(c + Vector3.new(s * 8.3, 8, 0), c + Vector3.new(s * 40, 8, 0)))
 		p.box(13.6, 6.8, 0.4, 0, 0, 0.1, GOLD, M.Metal)
@@ -454,7 +483,7 @@ function LobbyCastle.build(parent, room)
 	wall(model)
 	barriers(model)
 	portals(model)
-	merchant(model)
+	bank(model)
 	monument(model, c)
 	Kit.trimShadows(model, 7) -- тень дают только крупные детали площади: статуя, стена, арки, навес
 	for _, name in ipairs({ "Floor", "Rock" }) do
