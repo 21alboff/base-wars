@@ -1038,7 +1038,8 @@ if SCENARIO == "fx" then
 	local torch = Instance.new("PointLight")
 	torch.Enabled = true
 	torch.Parent = torchPart
-	-- камень площади становится гладким, неон остаётся
+	-- камень площади в лёгком режиме остаётся с картинкой (просьба ilias); при LobbyMaterials = false становится гладким, неон остаётся
+	assert(Config.Graphics.Lite.LobbyMaterials ~= false, "в лёгкой графике площадь снова гладкая")
 	local plaza = Instance.new("Folder")
 	plaza.Name = "LobbyCastle"
 	local stone, lamp = Instance.new("Part"), Instance.new("Part")
@@ -1048,6 +1049,10 @@ if SCENARIO == "fx" then
 	local Lighting = game:GetService("Lighting")
 	Lighting.GlobalShadows = true -- сервер включил тени уже после входа игрока
 	LiteMode.set(true)
+	assert(stone.Material == Enum.Material.Limestone and stone.MaterialVariant == "LobbyAshlar", "лёгкая графика сняла картинку с камня площади")
+	LiteMode.set(false)
+	Config.Graphics.Lite.LobbyMaterials = false
+	LiteMode.set(true)
 	step(10)
 	assert(Lighting.GlobalShadows == false, "тени не погасли в лёгком режиме")
 	assert(torch.Enabled == false, "свет в мире не погас в лёгком режиме")
@@ -1056,6 +1061,7 @@ if SCENARIO == "fx" then
 	assert(lamp.Material == Enum.Material.Neon, "неон площади погас в лёгком режиме")
 	LiteMode.set(false)
 	assert(stone.Material == Enum.Material.Limestone and stone.MaterialVariant == "LobbyAshlar", "камень площади не вернулся")
+	Config.Graphics.Lite.LobbyMaterials = true
 	plaza:Destroy()
 	assert(torch.Enabled == true, "свет в мире не вернулся после лёгкого режима")
 	assert(Lighting.GlobalShadows == true, "тени не вернулись после лёгкого режима")
