@@ -4,10 +4,12 @@
 return {
 	Sky = "Storm",
 	ClockTime = 3, -- луна сбоку: видны грани породы, тени ложатся по площади
-	Brightness = 1.2,
-	Exposure = 0.15,
-	Ambient = { 76, 86, 126 }, -- темнее нельзя: у входа не видно героя и дорожки
-	OutdoorAmbient = { 80, 92, 134 },
+	Brightness = 2,
+	Exposure = 0.55,
+	-- Фон один держит картинку, пока движок не зажёг фонари: темнее нельзя, у входа не видно героя, гоблина и дорожки.
+	-- Под сводом работает Ambient, у пролома OutdoorAmbient, поэтому они почти равны
+	Ambient = { 162, 178, 228 },
+	OutdoorAmbient = { 165, 182, 232 },
 	SunColor = { 150, 176, 255 },
 	SkyLight = 0.15,
 	SkyReflect = 0.3,
@@ -18,7 +20,7 @@ return {
 	AtmosphereGlare = 0,
 	AtmosphereColor = { 72, 92, 142 },
 	AtmosphereDecay = { 34, 40, 74 },
-	Contrast = 0.2,
+	Contrast = 0.05, -- больше нельзя: контраст срезает тёмное в чёрное (при 0,2 земля у входа пропадала)
 	Saturation = 0.08,
 	Tint = { 222, 232, 255 },
 	Bloom = 0.75,
@@ -27,13 +29,10 @@ return {
 	SunRays = 0,
 	SunSize = 0,
 	Clouds = 0,
-	-- на телефоне горят только фонари на пути от входа, остальное держит фон: он заметно светлее
+	-- на телефоне горят только фонари на пути от входа, остальное держит фон: он ещё светлее
 	Lite = {
-		Brightness = 2,
-		Exposure = 0.45,
-		Ambient = { 150, 162, 206 },
-		OutdoorAmbient = { 156, 168, 212 },
-		Contrast = 0.14,
+		Brightness = 2.4,
+		Exposure = 0.7,
 	},
 	NoSky = { SkyLight = 0, SkyReflect = 0 },
 }

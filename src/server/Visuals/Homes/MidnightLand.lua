@@ -11,6 +11,7 @@ local MidnightLand = {}
 local rgb = Color3.fromRGB
 local STONE, ROOF = rgb(92, 92, 128), rgb(74, 54, 132)
 local TEAL, VIOLET, EMBER, COLD = rgb(70, 230, 210), rgb(160, 96, 255), rgb(255, 156, 72), rgb(120, 200, 255)
+local MILD = rgb(176, 208, 255) -- фонари у входа: почти белые, чтобы не красить гоблина и героя
 
 -- Габарит и середина каждой модели от её начала координат: ширина, высота, глубина, x, y, z (файлы *_shapes.json из Blender)
 local SHAPES = {
@@ -184,13 +185,14 @@ local function walls(ctx, site, frame, scale, list)
 	end
 end
 
--- way — фонарь на пути от входа к замку: ярче остальных и горит на телефоне
+-- way — фонарь на пути от входа к замку: горит и на телефоне. Их там восемь подряд, вместе они выжигали землю добела,
+-- поэтому каждый слабый. Дорогу видно и без них (фон в LightProfiles.Midnight): движок зажигает огни не сразу после входа
 local function lamp(ctx, parent, x, z, yaw, way)
 	local f = ctx.at(x, z, yaw)
 	local s = put(ctx, parent, "Lamp", f)
 	walls(ctx, s, f, 1, { { 1.4, 12, 1.4, 0, 0, 0, round = true } })
 	put(ctx, parent, "LampGlow", f)
-	light(ctx, parent, f * CFrame.new(4.1, 9.6, 0), COLD, way and 38 or 30, way and 2.6 or 1.7, way)
+	light(ctx, parent, f * CFrame.new(4.1, 9.6, 0), way and MILD or COLD, 30, way and 0.4 or 1, way)
 end
 
 ------------------------------------------------------------------
@@ -268,8 +270,8 @@ end
 
 -- Замок расы из боя в центр ставит общая основа (land.castle). Здесь только холодный свет на его стенах: в пещере нет неба
 local function castleLight(ctx, parent)
-	for _, l in ipairs({ { 0, 24, -48, TEAL, 50, 2, true }, { -44, 24, 20, VIOLET, 50, 2 }, { 44, 24, 20, COLD, 50, 2 }, { 0, 22, -92, COLD, 48, 2 }, { -78, 22, -54, VIOLET, 46, 1.8 },
-		{ 78, 22, -54, TEAL, 46, 1.8 }, { -78, 22, 48, COLD, 46, 1.8 }, { 78, 22, 48, VIOLET, 46, 1.8 }, { 0, 22, 92, TEAL, 46, 1.8 }, { 0, 64, 0, COLD, 56, 2 } }) do
+	for _, l in ipairs({ { 0, 24, -48, TEAL, 50, 1.5, true }, { -44, 24, 20, VIOLET, 50, 1.5 }, { 44, 24, 20, COLD, 50, 1.5 }, { 0, 22, -92, COLD, 48, 1.5 }, { -78, 22, -54, VIOLET, 46, 1.3 },
+		{ 78, 22, -54, TEAL, 46, 1.3 }, { -78, 22, 48, COLD, 46, 1.3 }, { 78, 22, 48, VIOLET, 46, 1.3 }, { 0, 22, 92, TEAL, 46, 1.3 }, { 0, 64, 0, COLD, 56, 1.5 } }) do
 		light(ctx, parent, ctx.origin * CFrame.new(l[1], l[2], l[3]), l[4], l[5], l[6], l[7])
 	end
 end
@@ -365,8 +367,8 @@ function MidnightLand.build(ctx, parent)
 	}) do
 		lamp(ctx, parent, l[1], l[2], l[3], l[4])
 	end
-	-- тёплый свет над местом прихода: лицо гоблина (он впереди сбоку) и спина героя видны и без фонарей
-	light(ctx, parent, ctx.at(land.arrive.x, land.arrive.z - 5) * CFrame.new(0, 13, 0), rgb(255, 206, 158), 36, 2.2, true)
+	-- тёплый свет над местом прихода: лицо гоблина (он впереди сбоку) и спина героя теплее дорожки
+	light(ctx, parent, ctx.at(land.arrive.x, land.arrive.z - 5) * CFrame.new(0, 13, 0), rgb(255, 206, 158), 32, 0.3, true)
 
 	-- кристаллы: у стен огромные, на площади поменьше. { x, z, yaw, во сколько раз, свет }
 	for i, c in ipairs({
@@ -399,7 +401,7 @@ function MidnightLand.build(ctx, parent)
 		put(ctx, parent, "Pumpkin", f, p[4])
 		put(ctx, parent, "PumpkinEmber", f, p[4])
 		if i % 2 == 1 then
-			light(ctx, parent, f * CFrame.new(0, 3, -4), EMBER, 16, 1.3)
+			light(ctx, parent, f * CFrame.new(0, 3, -4), EMBER, 16, 0.7)
 		end
 	end
 
