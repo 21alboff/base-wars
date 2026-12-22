@@ -3,8 +3,9 @@
 -- отбрасывание от тычка, стоп-кадр, вспышки и цифры урона. Две способности класса — в SkillsUI.
 -- Взмах рисуется сразу у игрока, по кому попал, тоже находит клиент. Сервер (Server.Heroes) проверяет и считает урон.
 --
--- Компьютер: ЛКМ удар, удерживать ЛКМ — сильный удар, Shift (удерживать) — спринт, Пробел — прыжок.
--- Телефон: кнопка «Удар» (удерживать — сильный). Спринт: зажать джойстик и увести палец дальше от точки
+-- Компьютер: ЛКМ удар, удерживать ЛКМ — серия ударов, удерживать R — сильный удар, Shift (удерживать) — спринт, Пробел — прыжок.
+-- Геймпад: R2 удар, удерживать R2 — сильный удар.
+-- Телефон: кнопка «Удар». Спринт: зажать джойстик и увести палец дальше от точки
 -- нажатия, за край джойстика, в любую сторону; вернул палец ближе — снова шаг.
 -- Автоатака на телефоне: зажать «Удар» — герой сам бьёт, тот же палец ведёт камеру, как обычный свайп.
 -- Стик чуть сдвинут — герой идёт медленно, у края бежит (это делает сам Roblox).
@@ -597,8 +598,8 @@ local function lightAttack()
 		end
 		return
 	end
-	if not alive() or now < busyUntil or now < stunUntil or depositingNow() or choosing() then
-		return
+	if charging or not alive() or now < busyUntil or now < stunUntil or depositingNow() or choosing() then
+		return -- charging: на компьютере сильный удар на другой клавише, щелчок не сбивает его зарядку
 	end
 	attackQueued = false
 	if now - lastAttack <= H.light.comboWindow then
@@ -690,7 +691,7 @@ local function releaseCharge()
 	end)
 end
 
--- Нажатие: сразу обычный удар; если держать дальше, начинается зарядка сильного
+-- Геймпад: сразу обычный удар; если держать дальше, начинается зарядка сильного
 local pressId = 0
 local function attackPressed()
 	pressId += 1
@@ -717,6 +718,10 @@ local function attackCancelled()
 		restPose(0.15)
 	end
 end
+
+-- Мышь: щелчок — один удар, зажал дольше Rules.AttackHold — герой сам бьёт серию, пока не отпустят (просьба ilias).
+-- Сильный удар на компьютере — удерживать R.
+local mouseHeldAt = nil
 
 ------------------------------------------------------------------
 -- Телефон: кнопка «Удар» вместо правого джойстика (как задумал ilias). Короткий тап — обычный удар.
@@ -854,8 +859,10 @@ UserInputService.TouchEnded:Connect(function(input)
 end)
 
 RunService.Heartbeat:Connect(function()
-	-- удары сами ждут конца прошлого взмаха (lightAttack проверяет busyUntil)
-	if autoTouch and not charging then
+	-- следующий удар только после конца взмаха: иначе он встал бы в очередь и вышел уже после того, как отпустили
+	local now = os.clock()
+	local mouse = mouseHeldAt and now - mouseHeldAt >= Rules.AttackHold
+	if (autoTouch or mouse) and not charging and now >= busyUntil then
 		lightAttack()
 	end
 end)
@@ -986,6 +993,7 @@ local function resetGestures()
 	attackQueued = false -- удар, запомненный на конец взмаха, после сброса не уходит
 	pressId += 1 -- и сильный удар, ждущий зарядки, не начнётся
 	stopAuto()
+	mouseHeldAt = nil
 	attackTouch = nil
 	stickTouch, stickStart, wantSprintTouch = nil, nil, false
 	wantSprintKey = false
@@ -1018,7 +1026,12 @@ UserInputService.InputBegan:Connect(function(input, processed)
 		return
 	end
 	if input.UserInputType == Enum.UserInputType.MouseButton1 then
-		attackPressed()
+		mouseHeldAt = os.clock()
+		lightAttack()
+	elseif input.KeyCode == Enum.KeyCode.R then
+		if not charging then
+			startCharge()
+		end
 	elseif input.KeyCode == Enum.KeyCode.LeftShift or input.KeyCode == Enum.KeyCode.RightShift then
 		wantSprintKey = true
 	elseif input.KeyCode == Enum.KeyCode.G then
@@ -1030,7 +1043,9 @@ end)
 
 UserInputService.InputEnded:Connect(function(input)
 	if input.UserInputType == Enum.UserInputType.MouseButton1 then
-		attackReleased()
+		mouseHeldAt = nil
+	elseif input.KeyCode == Enum.KeyCode.R then
+		releaseCharge()
 	elseif input.KeyCode == Enum.KeyCode.LeftShift or input.KeyCode == Enum.KeyCode.RightShift then
 		wantSprintKey = false
 	elseif input.KeyCode == Enum.KeyCode.G then
