@@ -450,6 +450,8 @@ local function spawnCamp(camp)
 		root:SetNetworkOwner(nil)
 		local c = {
 			dmgMult = (lvDef.dmgMult or 1) * dmgScale,
+			-- у опасностей кэмпа рост с ходами ограничен: один обвал не убивает с полного здоровья (отчёт dot 109)
+			hazardMult = (lvDef.dmgMult or 1) * math.min(dmgScale, CC.hazardGrowthMax),
 			model = model,
 			root = root,
 			hum = hum,
@@ -858,7 +860,8 @@ end
 
 local function hitHero(c, target, damage, extra)
 	extra = extra or {}
-	damage = math.max(1, math.floor(damage * (c.dmgMult or 1) * (c.dmgRage or 1) + 0.5)) -- кэмпы высокого уровня бьют больнее
+	-- кэмпы высокого уровня бьют больнее; у луж, сфер и обвала свой множитель (extra.mult)
+	damage = math.max(1, math.floor(damage * (extra.mult or (c.dmgMult or 1) * (c.dmgRage or 1)) + 0.5))
 	if typeof(target) == "Instance" and not target:IsA("Player") then
 		-- скелет героя: просто урон
 		local _, hum = targetParts(target)
@@ -1222,8 +1225,11 @@ local function hazardPart(name, size, cf, color, transparency, shape)
 end
 
 local function disc(x, z, r, color, transparency, windup)
-	local y = Geo.walkHeight(x, z) + 0.2
-	local cf = CFrame.new(x, y, z) * CFrame.Angles(0, 0, math.rad(90))
+	-- круг лежит по склону: на ровном месте он плоский, на холме край не уходит под землю
+	local h, sx, sz, bump = Geo.groundTilt(x, z, r)
+	local up = Vector3.new(-sx, 1, -sz).Unit
+	local right = up:Cross(Vector3.zAxis).Unit
+	local cf = CFrame.fromMatrix(Vector3.new(x, h + 0.2 + math.min(bump, 1.5), z), up, -right)
 	if windup then
 		local p = telegraphPart(Vector3.new(0.2, r * 2, r * 2), cf, Enum.PartType.Cylinder, windup)
 		p.Color = color
@@ -1235,6 +1241,25 @@ end
 local VOID = Color3.fromRGB(120, 40, 200)
 local ORB = Color3.fromRGB(255, 120, 40)
 local SAFE = Color3.fromRGB(80, 230, 110)
+
+-- Большая метка обвала из плиток по рельефу: плоский круг в 20 стадов на холме почти весь под землёй
+local TILE = 5
+local function dangerTiles(cx, cz, area, parts)
+	local n = math.ceil(area / TILE)
+	for i = -n, n do
+		for j = -n, n do
+			local x, z = cx + i * TILE, cz + j * TILE
+			if math.sqrt((x - cx) ^ 2 + (z - cz) ^ 2) <= area - TILE * 0.3 and not Geo.isWet(x, z) then
+				local h, sx, sz, bump = Geo.groundTilt(x, z, TILE / 2)
+				local up = Vector3.new(-sx, 1, -sz).Unit
+				local right = up:Cross(Vector3.zAxis).Unit
+				local cf = CFrame.fromMatrix(Vector3.new(x, h + 0.12 + math.min(bump, 1), z), -right, up)
+				table.insert(parts, hazardPart("HazardTile", Vector3.new(TILE * 0.86, 0.15, TILE * 0.86), cf,
+					Color3.fromRGB(230, 50, 40), 0.55))
+			end
+		end
+	end
+end
 
 local function flatDist(a, b)
 	local d = a - b
@@ -1305,10 +1330,11 @@ local function hazardTick(camp, now, dt, list)
 	end
 	local hz = camp.hazard
 	if not hz then
-		hz = { voids = {}, orbs = {}, nextVoid = now + (H.void and H.void.first or 0), nextSafe = now + (H.safe and H.safe.first or 0), t = 0 }
+		hz = { voids = {}, orbs = {}, voidHit = {}, nextVoid = now + (H.void and H.void.first or 0), nextSafe = now + (H.safe and H.safe.first or 0), t = 0 }
 		camp.hazard = hz
 	end
 	local near = campHeroes(camp, list)
+	local mult = src.hazardMult
 
 	-- Лужи тьмы
 	local V = H.void
@@ -1323,7 +1349,7 @@ local function hazardTick(camp, now, dt, list)
 				local off = i == 1 and Vector3.zero or Vector3.new(math.cos(a), 0, math.sin(a)) * (V.radius * 1.6)
 				local x, z = p.X + off.X, p.Z + off.Z
 				table.insert(hz.voids, { x = x, z = z, armAt = now + V.windup, endAt = now + V.windup + V.life,
-					part = disc(x, z, V.radius, VOID, nil, V.windup), nextHit = {} })
+					part = disc(x, z, V.radius, VOID, nil, V.windup) })
 			end
 		end
 		for i = #hz.voids, 1, -1 do
@@ -1337,13 +1363,14 @@ local function hazardTick(camp, now, dt, list)
 					zn.part:Destroy()
 					zn.part = disc(zn.x, zn.z, V.radius, VOID, 0.25)
 				end
-				if zn.armed then
+				if now >= zn.armAt + V.grace then -- разлилась, но первые мгновения ещё не жжёт: есть время выйти
 					for _, h in ipairs(near) do
 						local p = h.root.Position
 						if Vector3.new(p.X - zn.x, 0, p.Z - zn.z).Magnitude <= V.radius
-							and now >= (zn.nextHit[h.player] or 0) then
-							zn.nextHit[h.player] = now + V.tick
-							hitHero(src, h.player, V.damage, { knock = "weak" })
+							and now >= (hz.voidHit[h.player] or 0) then
+							-- тик один на кэмп: две лужи внахлёст не жгут вдвое; без отброса, чтобы не мешать выйти
+							hz.voidHit[h.player] = now + V.tick
+							hitHero(src, h.player, V.damage, { knock = "none", mult = mult })
 						end
 					end
 				end
@@ -1356,8 +1383,9 @@ local function hazardTick(camp, now, dt, list)
 	if O then
 		hz.t += dt
 		if #hz.orbs == 0 then
+			hz.orbsLive = now + O.warn -- сначала бледные и безвредные: видно, где они ходят
 			for i = 1, O.count do
-				local part = hazardPart("Orb", Vector3.new(O.size, O.size, O.size), CFrame.new(camp.center), ORB, 0.1, Enum.PartType.Ball)
+				local part = hazardPart("Orb", Vector3.new(O.size, O.size, O.size), CFrame.new(camp.center), ORB, 0.75, Enum.PartType.Ball)
 				local light = Instance.new("PointLight")
 				light.Color = ORB
 				light.Range = 10
@@ -1365,16 +1393,21 @@ local function hazardTick(camp, now, dt, list)
 				table.insert(hz.orbs, { part = part, phase = (i - 1) / O.count * math.pi * 2, nextHit = {} })
 			end
 		end
+		local live = now >= hz.orbsLive
 		for _, o in ipairs(hz.orbs) do
+			if live and not o.live then
+				o.live = true
+				o.part.Transparency = 0.1
+			end
 			local a = o.phase + hz.t * O.speed
 			local r = O.inner + (O.orbit - O.inner) * (0.5 + 0.5 * math.sin(hz.t * O.breathe + o.phase))
 			local x, z = camp.center.X + math.cos(a) * r, camp.center.Z + math.sin(a) * r
 			local pos = Vector3.new(x, Geo.walkHeight(x, z) + 2.2, z)
 			o.part.CFrame = CFrame.new(pos)
 			for _, h in ipairs(near) do
-				if (h.root.Position - pos).Magnitude <= O.size / 2 + 1.6 and now >= (o.nextHit[h.player] or 0) then
+				if live and (h.root.Position - pos).Magnitude <= O.size / 2 + 1.6 and now >= (o.nextHit[h.player] or 0) then
 					o.nextHit[h.player] = now + O.hitCooldown
-					hitHero(src, h.player, O.damage, { knock = "medium" })
+					hitHero(src, h.player, O.damage, { knock = "medium", mult = mult })
 				end
 			end
 		end
@@ -1384,22 +1417,24 @@ local function hazardTick(camp, now, dt, list)
 	local S = H.safe
 	if S then
 		if not hz.safeAt and now >= hz.nextSafe and #near > 0 then
-			hz.safeAt = now + S.windup
-			hz.safeSpots = {}
-			hz.safeParts = {}
 			local c = camp.center
-			local danger = disc(c.X, c.Z, S.area, Color3.fromRGB(230, 50, 40), nil, S.windup)
-			danger.Transparency = 0.7
-			table.insert(hz.safeParts, danger)
-			local base = math.random() * math.pi * 2
-			for i = 1, S.count do
-				local a = base + (i - 1) / S.count * math.pi * 2
-				local r = S.area * 0.65
-				local x, z = c.X + math.cos(a) * r, c.Z + math.sin(a) * r
-				table.insert(hz.safeSpots, { x = x, z = z })
-				local p = disc(x, z, S.safeRadius, SAFE, 0.2)
-				p.Size += Vector3.new(0.1, 0, 0)
-				table.insert(hz.safeParts, p)
+			-- круги только там, где можно стоять: не в воде, не на обрыве, и дойти можно (отчёт dot 109)
+			local spots = Geo.safeSpots(c.X, c.Z, S.area, S.safeRadius, S.count, math.random() * math.pi * 2)
+			if #spots == 0 then
+				hz.nextSafe = now + S.every -- спастись негде: без обвала
+			else
+				hz.safeAt = now + S.windup
+				hz.safeSpots = spots
+				hz.safeParts = {}
+				local danger = disc(c.X, c.Z, S.area, Color3.fromRGB(230, 50, 40), nil, S.windup)
+				danger.Transparency = 0.7
+				table.insert(hz.safeParts, danger)
+				dangerTiles(c.X, c.Z, S.area, hz.safeParts)
+				for _, sp in ipairs(spots) do
+					local p = disc(sp.x, sp.z, S.safeRadius, SAFE, 0.2)
+					p.Size += Vector3.new(0.3, 0, 0)
+					table.insert(hz.safeParts, p)
+				end
 			end
 		elseif hz.safeAt and now >= hz.safeAt then
 			for _, h in ipairs(near) do
@@ -1412,7 +1447,7 @@ local function hazardTick(camp, now, dt, list)
 						end
 					end
 					if not safe then
-						hitHero(src, h.player, S.damage, { knock = "strong", stun = S.stun })
+						hitHero(src, h.player, S.damage, { knock = "strong", stun = S.stun, mult = mult })
 					end
 				end
 			end

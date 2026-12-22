@@ -148,6 +148,87 @@ function MapGeo.new(Config)
 		return Geo.isWaterCell(cx, cz, Geo.heightAt(cx, cz))
 	end
 
+	-- Наклон земли под кругом радиуса r: высота в центре, подъём по X и по Z на стад и насколько
+	-- земля у края круга выступает над наклонной плоскостью
+	function Geo.groundTilt(x, z, r)
+		local h = Geo.walkHeight(x, z)
+		local sx = (Geo.walkHeight(x + r, z) - Geo.walkHeight(x - r, z)) / (2 * r)
+		local sz = (Geo.walkHeight(x, z + r) - Geo.walkHeight(x, z - r)) / (2 * r)
+		local bump = 0
+		for i = 0, 7 do
+			local a = i / 8 * math.pi * 2
+			local dx, dz = math.cos(a) * r, math.sin(a) * r
+			bump = math.max(bump, Geo.walkHeight(x + dx, z + dz) - (h + sx * dx + sz * dz))
+		end
+		return h, sx, sz, bump
+	end
+
+	-- Годится ли место под безопасный круг обвала: сухо, полого и до него можно дойти от центра кэмпа
+	-- (без воды и обрывов по пути)
+	function Geo.standable(cx, cz, x, z, r)
+		if Geo.isWet(x, z) then
+			return false
+		end
+		for i = 0, 7 do
+			local a = i / 8 * math.pi * 2
+			if Geo.isWet(x + math.cos(a) * r, z + math.sin(a) * r) then
+				return false
+			end
+		end
+		local _, sx, sz, bump = Geo.groundTilt(x, z, r)
+		if sx * sx + sz * sz > 0.7 ^ 2 or bump > 1.5 then
+			return false
+		end
+		local len = math.sqrt((x - cx) ^ 2 + (z - cz) ^ 2)
+		local n = math.max(1, math.ceil(len / 2))
+		local prev = Geo.walkHeight(cx, cz)
+		for i = 1, n do
+			local px, pz = cx + (x - cx) * i / n, cz + (z - cz) * i / n
+			local h = Geo.walkHeight(px, pz)
+			if Geo.isWet(px, pz) or math.abs(h - prev) > 2.4 then
+				return false
+			end
+			prev = h
+		end
+		return true
+	end
+
+	-- count безопасных кругов радиуса r внутри круга area вокруг (cx, cz), подальше друг от друга.
+	-- base — случайный поворот. Если годных мест меньше, возвращает сколько нашлось.
+	function Geo.safeSpots(cx, cz, area, r, count, base)
+		local all = {}
+		for _, k in ipairs({ 0.65, 0.5, 0.35, 0.78 }) do
+			for i = 0, 23 do
+				local a = base + i / 24 * math.pi * 2
+				local x, z = cx + math.cos(a) * area * k, cz + math.sin(a) * area * k
+				if area * k + r <= area and Geo.standable(cx, cz, x, z, r) then
+					table.insert(all, { x = x, z = z })
+				end
+			end
+		end
+		local spots = {}
+		while #spots < count and #all > 0 do
+			-- первое годное место, дальше каждый раз самое далёкое от уже выбранных
+			local best, bestD = 1, -1
+			if #spots > 0 then
+				for i, p in ipairs(all) do
+					local d = math.huge
+					for _, q in ipairs(spots) do
+						d = math.min(d, math.sqrt((p.x - q.x) ^ 2 + (p.z - q.z) ^ 2))
+					end
+					if d > bestD then
+						best, bestD = i, d
+					end
+				end
+				if bestD < 2 * r then
+					break -- остались только места внахлёст
+				end
+			end
+			table.insert(spots, table.remove(all, best))
+		end
+		return spots
+	end
+
 	-- Съезды моста линии lane. Мост идёт вдоль X через riverX(z0), настил шириной 2*bridgeHalf.
 	-- Для каждого конца e (−1 запад, +1 восток): bank — через сколько стадов от края настила под всей
 	-- шириной съезда уже сухая земля; reach — длина съезда; walkAt(xl) — высота верха съезда

@@ -89,20 +89,7 @@ function BattleSim.new(Config)
 	-- Так нельзя ни ударить, ни вытолкнуть сквозь стену (отчёт тестера 25: защитник Рога бил через стену).
 	-- Открытые ворота пропускают только через сам проём (GateWidth), а не сквозь соседний сплошной участок
 	-- (отчёт dot 26: при открытых воротах удар и толчок проходили сквозь стену рядом).
-	local function throughOpenGate(m, s, ax, az, bx, bz)
-		-- точка, где отрезок пересекает стену: делим пополам, пока не найдём границу
-		local ia = Sim.inCastle(s, ax, az)
-		local lo, hi = 0, 1
-		for _ = 1, 12 do
-			local mid = (lo + hi) / 2
-			if Sim.inCastle(s, ax + (bx - ax) * mid, az + (bz - az) * mid) == ia then
-				lo = mid
-			else
-				hi = mid
-			end
-		end
-		local t = (lo + hi) / 2
-		local cx, cz = ax + (bx - ax) * t, az + (bz - az) * t
+	local function atOpenGate(m, s, cx, cz)
 		for l = 1, 3 do
 			if m.gateOpen[s][l] then
 				local gx, gz = -fwd(s) * Map.GateX[l], Map.GateZ[l]
@@ -115,24 +102,56 @@ function BattleSim.new(Config)
 		return false
 	end
 
+	-- Точное пересечение отрезка с замком: сота — это три полосы |ось| < R, отрезок обрезается каждой.
+	-- Возвращает доли отрезка, на которых он входит в замок и выходит из него, или nil, если не задевает.
+	-- Ловит и короткий срез угла (отчёты dot 103 и 109), и любую длину без проб по точкам.
+	local WALL_R = Map.CastleApothem - 1
+	local function clipCastle(s, ax, az, bx, bz)
+		local f = fwd(s)
+		-- u — от центра замка вперёд, к врагу; у обеих сторон замок зеркален по X
+		local ua, ub = Map.CastleX + f * ax, Map.CastleX + f * bx
+		if (ua >= WALL_R and ub >= WALL_R) or (ua <= -WALL_R and ub <= -WALL_R) then
+			return nil -- весь отрезок по одну сторону замка: так отсекается почти всё поле
+		end
+		local t0, t1 = 0, 1
+		for axis = 1, 3 do
+			local pa, pb
+			if axis == 1 then
+				pa, pb = ua, ub
+			elseif axis == 2 then
+				pa, pb = ua * 0.5 + az * SIN60, ub * 0.5 + bz * SIN60
+			else
+				pa, pb = ua * 0.5 - az * SIN60, ub * 0.5 - bz * SIN60
+			end
+			local d = pb - pa
+			if d == 0 then
+				if pa >= WALL_R or pa <= -WALL_R then
+					return nil
+				end
+			else
+				local near, far = (-WALL_R - pa) / d, (WALL_R - pa) / d
+				if near > far then
+					near, far = far, near
+				end
+				t0, t1 = math.max(t0, near), math.min(t1, far)
+				if t0 >= t1 then
+					return nil
+				end
+			end
+		end
+		return t0, t1
+	end
+
+	-- Каждый проход сквозь стену (вход и выход) должен попадать в проём открытых ворот
 	function Sim.walled(m, lane, ax, az, bx, bz)
-		local dx, dz = bx - ax, bz - az
-		local samples = math.min(24, math.floor(math.sqrt(dx * dx + dz * dz) / 2))
 		for s = 1, 2 do
-			local ia = Sim.inCastle(s, ax, az)
-			if ia ~= Sim.inCastle(s, bx, bz) then
-				if not throughOpenGate(m, s, ax, az, bx, bz) then
+			local t0, t1 = clipCastle(s, ax, az, bx, bz)
+			if t0 then
+				if t0 > 0 and not atOpenGate(m, s, ax + (bx - ax) * t0, az + (bz - az) * t0) then
 					return true
 				end
-			elseif samples > 0 then
-				-- концы по одну сторону стены, но отрезок может срезать угол замка (отчёт dot 103):
-				-- точки через каждые ~2 стада. Вход и выход сквозь стену — только если она снаружи и внутри
-				-- одна и та же (стена между ними), такой срез не пускаем
-				for k = 1, samples do
-					local t = k / (samples + 1)
-					if Sim.inCastle(s, ax + dx * t, az + dz * t) ~= ia then
-						return true
-					end
+				if t1 < 1 and not atOpenGate(m, s, ax + (bx - ax) * t1, az + (bz - az) * t1) then
+					return true
 				end
 			end
 		end
