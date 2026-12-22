@@ -574,13 +574,14 @@ Cast.rogue = {
 			if typeof(aim) == "Vector3" and flat(aim - from).Magnitude > 2 then
 				look = flat(aim - from).Unit
 			end
-			-- рывок упирается в первую стену и бьёт только тех, кто до неё
+			-- рывок упирается в первую стену
 			local to = Sight.reach(from, from + look * sk.distance, { player.Character }, player:GetAttribute("MatchSide"))
-			local victims = inLine(player, from, look, math.max(1, flat(to - from).Magnitude), sk.width)
 			local landing = Sight.landing(from, to, { player.Character })
 			if not landing then
 				return noRoom(player, root, "нет места для рывка")
 			end
+			-- бьёт по тому пути, который и правда пролетел: рывок могли укоротить (отчёт dot 136)
+			local victims = inLine(player, from, look, math.max(1, flat(landing - from).Magnitude), sk.width)
 			tagFx(boltFx(from, landing, Color3.fromRGB(140, 240, 140), 0.25), "rogue.Q.A", player)
 			player.Character:PivotTo(CFrame.lookAt(landing, landing + look))
 			deps.stopPush(player)

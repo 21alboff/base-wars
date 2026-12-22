@@ -280,7 +280,7 @@ local function merchant(model)
 	Kit.noShadow(k.box(24, 0.2, 17, 0, 0.35, -1, rgb(140, 44, 52), M.Fabric)) -- ковёр
 	Kit.noShadow(k.box(22.4, 0.24, 15.4, 0, 0.36, -1, rgb(196, 150, 84), M.Fabric))
 	local all = k
-	k = Kit.new(site(tent, "Lobby_Tent", k.origin, { 26, 18, 18 }, { exact = true, shadow = true }), k.origin)
+	k = Kit.new(site(tent, "Lobby_Tent", k.origin, { 26, 18, 15.6 }, { exact = true, shadow = true }), k.origin)
 	for _, sx in ipairs({ -1, 1 }) do
 		for _, sz in ipairs({ -1, 1 }) do
 			Kit.solid(k.tube(0.9, 11, sx * 10.6, 5.5, sz * 6, WOOD, M.Wood))
@@ -429,7 +429,7 @@ function LobbyCastle.statueFrame()
 	return CFrame.lookAt(top, top + Vector3.new(-42, 0, 26))
 end
 
-function LobbyCastle.build(parent)
+function LobbyCastle.build(parent, room)
 	local c = LobbyCastle.CENTER
 	local model = Instance.new("Model")
 	model.Name = "LobbyCastle"
@@ -443,8 +443,10 @@ function LobbyCastle.build(parent)
 	for _, name in ipairs({ "Floor", "Rock" }) do
 		Kit.noShadow(model:FindFirstChild(name))
 	end
-	LobbyCity.build(model, c)
-	LobbyGreen.build(model, c, LobbyCastle.R) -- плющ, цветы, деревья
+	LobbyCity.build(model, c, room)
+	if not room then
+		LobbyGreen.build(model, c, LobbyCastle.R) -- плющ, цветы, деревья
+	end
 	LobbySurface.apply(model) -- свои рисованные материалы вместо встроенных
 
 	model.Parent = parent
@@ -453,9 +455,8 @@ function LobbyCastle.build(parent)
 			d:SetAttribute("LobbyCastle", true)
 		end
 	end
-	pcall(function()
-		model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic -- площадь приходит целиком, без дыр
-	end)
+	-- Модель приходит игроку по частям, ближнее первым: город и замок не задерживают площадь. Дыр под ногами нет:
+	-- вся площадь ближе StreamingMinRadius, а пока это не загружено, движок держит игрока на паузе (MinimumRadiusPause).
 	return model
 end
 

@@ -451,15 +451,32 @@ local function onMap(x, z)
 	return math.abs(x) <= Config.Map.HalfX and math.abs(z) <= Config.Map.HalfZ
 end
 
+-- Рельеф не меняется, а углы соседних плиток и край зоны спрашивают одни и те же точки: высоту помним
+local heights, known = {}, 0
 local function surface(x, z)
+	local key = math.round(x * 20) * 100000 + math.round(z * 20)
+	if heights[key] then
+		return heights[key]
+	end
 	local walk = Geo.walkHeight(x, z)
 	local hit = workspace:Raycast(Vector3.new(x, walk + 12, z), Vector3.new(0, -30, 0), terrainOnly)
 	local y = walk
 	if hit and hit.Position.Y > walk - 1.5 then
 		y = hit.Position.Y
 	end
+	if walk > Geo.heightAt(x, z) + 0.05 then
+		y = math.max(y, walk) -- настил моста: рельеф под ним ниже
+	end
 	if Geo.isWet(x, z) then
 		y = math.max(y, Config.Map.WaterLevel)
+	end
+	if hit then -- земля ещё не догрузилась: спросим в другой раз
+		if known >= 3000 then
+			table.clear(heights)
+			known = 0
+		end
+		heights[key] = y
+		known += 1
 	end
 	return y
 end
@@ -535,7 +552,7 @@ end
 local function groundRect(cf, width, length, holder, color, transparency)
 	local forward = Vector3.new(cf.LookVector.X, 0, cf.LookVector.Z).Unit
 	local right = Vector3.new(-forward.Z, 0, forward.X)
-	local cell = LiteMode.isOn() and 4 or 3
+	local cell = LiteMode.isOn() and 6 or 3 -- в лёгкой графике заливка крупнее, граница зоны та же
 	local nx, nz = math.max(1, math.ceil(width / cell - 0.01)), math.max(1, math.ceil(length / cell - 0.01))
 	local w, l = width / nx, length / nz
 	local from = cf.Position - right * (width / 2) - forward * (length / 2)
@@ -550,17 +567,25 @@ local function groundRect(cf, width, length, holder, color, transparency)
 end
 
 local function groundDisc(center, radius, holder, color, transparency)
-	local rows = math.clamp(math.ceil(radius * 2 / (LiteMode.isOn() and 4 or 3)), 3, LiteMode.isOn() and 7 or 9)
+	local lite = LiteMode.isOn()
+	local rows = math.clamp(math.ceil(radius * 2 / (lite and 5 or 3)), 3, lite and 5 or 9)
 	local l = radius * 2 / rows
 	local right, forward = Vector3.new(1, 0, 0), Vector3.new(0, 0, 1)
 	local out = {}
 	for j = 0, rows - 1 do
 		local z = -radius + l * (j + 0.5)
 		local half = math.sqrt(radius * radius - z * z)
-		local n = math.max(1, math.floor(half * 2 / l + 0.5))
-		local w = half * 2 / n
-		for i = 0, n - 1 do
-			local x = -half + i * w
+		-- режем ряд по общей сетке: у соседних рядов углы совпадают, и высоту на них узнаём один раз
+		local cuts = { -half }
+		for k = -rows, rows do
+			local x = (k + 0.5) * l
+			if math.abs(x) < half - l * 0.35 then
+				table.insert(cuts, x)
+			end
+		end
+		table.insert(cuts, half)
+		for i = 1, #cuts - 1 do
+			local x, w = cuts[i], cuts[i + 1] - cuts[i]
 			local p = tile(center + Vector3.new(x, 0, z - l / 2), right, forward, w, l, holder, color, transparency)
 			table.insert(out, { part = p, at = math.min(1, math.sqrt((x + w / 2) ^ 2 + z * z) / radius) })
 		end

@@ -148,6 +148,13 @@ function MapGeo.new(Config)
 		return Geo.isWaterCell(cx, cz, Geo.heightAt(cx, cz))
 	end
 
+	-- Герой (p — его центр, около 3 стадов над ногами) на том же этаже, где лежат метки ударов и опасностей:
+	-- на земле или настиле моста, в прыжке тоже. Под мостом и на крыше или стене — нет (отчёт dot 140).
+	function Geo.onFloor(p)
+		local up = p.Y - Geo.walkHeight(p.X, p.Z)
+		return up > -1.5 and up < 12
+	end
+
 	-- Наклон земли под кругом радиуса r: высота в центре, подъём по X и по Z на стад и насколько
 	-- земля у края круга выступает над наклонной плоскостью
 	function Geo.groundTilt(x, z, r)

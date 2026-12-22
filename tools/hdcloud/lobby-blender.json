@@ -16,6 +16,9 @@
   {"name": "Lobby_CastleTower"},
   {"name": "Lobby_CastleWall"},
   {"name": "Lobby_Gatehouse"},
-  {"name": "Lobby_BellTower"}
+  {"name": "Lobby_BellTower"},
+  {"name": "Lobby_Cathedral"},
+  {"name": "Lobby_Palace"},
+  {"name": "Lobby_Tent"}
  ]
 }

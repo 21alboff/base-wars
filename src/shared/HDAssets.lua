@@ -151,6 +151,7 @@ return {
 	["Lobby_BellTower"] = { id = 74516799852272 },
 	["Lobby_CastleTower"] = { id = 121501602716845 },
 	["Lobby_CastleWall"] = { id = 115917485795985 },
+	["Lobby_Cathedral"] = { id = 95662746021707 },
 	["Lobby_Gatehouse"] = { id = 109481494817031 },
 	["Lobby_House"] = { id = 91893984301520 },
 	["Lobby_HouseBig"] = { id = 123778660042379 },
@@ -160,4 +161,6 @@ return {
 	["Lobby_House_3"] = { id = 86925348926873 },
 	["Lobby_House_4"] = { id = 98951589680371 },
 	["Lobby_Keep"] = { id = 119928016024049 },
+	["Lobby_Palace"] = { id = 112452078996170 },
+	["Lobby_Tent"] = { id = 94857156569738 },
 }

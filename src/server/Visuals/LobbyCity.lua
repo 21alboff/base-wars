@@ -254,13 +254,9 @@ local function cathedral(parent, cf)
 		local a = math.rad(i * 30)
 		Kit.noShadow(k.box(3.4, 8, 0.8, math.sin(a) * 23.4, 42, math.cos(a) * 23.4, WINDOW, M.Neon, 0, i * 30, 0))
 	end
-	k.ball(46, 0, 49, 0, rgb(46, 138, 140), M.Smooth)
+	k.ball(46, 0, 49, 0, rgb(98, 70, 54), M.Smooth) -- бурая черепица, как у HD-модели
 	for i = 0, 3 do -- золотые рёбра: тонкие диски сквозь купол
 		k.tube(46.8, 0.9, 0, 49, 0, GOLD, M.Metal, 90, i * 45 + 22.5, 0)
-	end
-	for i = 0, 7 do -- красные цветы на долях купола
-		local a, e = math.rad(i * 45), math.rad(38)
-		Kit.noShadow(k.ball(7, math.sin(a) * math.cos(e) * 20.4, 49 + math.sin(e) * 20.4, math.cos(a) * math.cos(e) * 20.4, rgb(206, 60, 48), M.Smooth))
 	end
 	k.tube(6, 7, 0, 74, 0, SAND, M.Limestone)
 	k.ball(6.5, 0, 78, 0, GOLD, M.Metal)
@@ -300,7 +296,7 @@ end
 
 -- Дворец на верхней террасе: силуэт над крышами
 local function palace(parent, cf)
-	parent = site(parent, "Lobby_Palace", cf, { 166, 189, 83 }, { exact = true, base = 40 })
+	parent = site(parent, "Lobby_Palace", cf, { 166, 191, 69.5 }, { exact = true, base = 40 })
 	local k = Kit.new(parent, cf, 1.6)
 	k.box(86, 60, 34, 0, 4, 0, SAND, M.Limestone)
 	crenels(k, -42, 42, 34, -16, 10.5, 4.6, SAND)
@@ -535,7 +531,8 @@ end
 
 -- Теней здесь нет ни у чего: город далеко, а закатное солнце стоит низко за замком, и его тень накрыла бы площадь.
 -- Мелочь (дальние окна, деревья, крыши на горизонте) лежит в папках FarDetail: в лёгкой графике клиент её не рисует.
-function City.build(parent, c)
+-- room — комната матча: площадь видна пару секунд до боя, хватит моря вокруг неё.
+function City.build(parent, c, room)
 	local function group(name, fn)
 		local folder = Instance.new("Folder")
 		folder.Name = name
@@ -550,8 +547,10 @@ function City.build(parent, c)
 		end
 		folder.Parent = parent
 	end
-	group("City", city)
-	group("FarCastle", castle)
+	if not room then
+		group("City", city)
+		group("FarCastle", castle)
+	end
 	group("Horizon", far)
 end
 

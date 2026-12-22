@@ -34,6 +34,13 @@ def main():
         'local script = { Parent = named("Server") }',
         read("src/server/ProfileServer.server.lua"),
         "end",
+        "local tutorialEvent",
+        "do",
+        "local function require() return Profiles end",
+        "local script = { Parent = { FindFirstChild = function() return true end } }",
+        read("src/server/TutorialServer.server.lua"),
+        "tutorialEvent = TutorialEvent",
+        "end",
         read("tests/lib/profiles_server_checks.luau"),
     ])
     path = os.path.join(ROOT, "tests", "_profiles_server_bundle.luau")

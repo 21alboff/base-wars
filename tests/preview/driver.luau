@@ -1474,14 +1474,14 @@ if SCENARIO == "lobby" then
 			hum.Parent = body
 			local root = Instance.new("Part")
 			root.Name = "HumanoidRootPart"
-			root.CFrame = CFrame.new(workspace:FindFirstChild("LobbySpawn").Position + Vector3.new(0, 4, 0))
+			root.CFrame = CFrame.new(workspace:FindFirstChild("LobbySpawn").Position + Vector3.new(0, 4, 300)) -- далеко за стеной лобби
 			root.Parent = body
 			body.PrimaryPart = root
 			body.Parent = workspace
 			A.Character = body
 		end)
 		at(79, function()
-			check("герой из матча не остаётся в лобби", A:GetAttribute("MatchSide") ~= nil and not Visuals.inLobby(body.PrimaryPart.Position))
+			check("герой из матча не остаётся вне поля боя", A:GetAttribute("MatchSide") ~= nil and math.abs(body.PrimaryPart.Position.X) < 400)
 			A.Character = nil
 			body:Destroy()
 		end)
@@ -2467,7 +2467,7 @@ if SCENARIO == "lobbylife" then
 	assert(#pigeons(0, 3) < 12, "стая не испугалась игрока")
 	if not flying then
 		step(4)
-		assert(#pigeons(20, 45) >= 5, "стая не села на стену")
+		assert(#pigeons(20, 50) >= 5, "стая не села на стену")
 		root.CFrame = CFrame.new(C + Vector3.new(60, 3, 60))
 		step(26)
 		assert(#pigeons(0, 3) == 12, "стая не вернулась: " .. #pigeons(0, 3))

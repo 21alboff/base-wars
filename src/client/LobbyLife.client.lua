@@ -25,6 +25,9 @@ local NEAR = 420 -- камера дальше этого от центра пл�
 local HIDDEN = CFrame.new(0, -5000, 0)
 local SHOULDER = Vector3.new(0.3, 1.32, -0.35) -- правое плечо птицы при масштабе 1 (tools/hdcloud/bird_sculpt.py)
 
+if workspace:GetAttribute("MatchRoom") then
+	return -- в комнате матча площадь пустая, на ней стоят пару секунд до боя
+end
 local rng = Random.new()
 local castle = workspace:WaitForChild("LobbyCastle", 300)
 local floor = castle and castle:WaitForChild("Floor", 60)
@@ -174,11 +177,9 @@ local function scare(f, now)
 	local roost = Rules.Roosts[Rules.roost(f.center.X, f.center.Z)]
 	f.state, f.spot = "away", nil
 	f.untilT = now + rng:NextNumber(11, 20)
-	local a = math.rad(roost.deg)
-	local out = Vector3.new(math.cos(a), 0, math.sin(a))
 	for i, b in ipairs(f.birds) do
 		-- насест: в ряд вдоль стены
-		local seat = out * roost.r + Vector3.new(-out.Z, 0, out.X) * ((i - (#f.birds + 1) / 2) * 1.5) + Vector3.new(0, roost.y, 0)
+		local seat = Vector3.new(Rules.seat(roost, (i - (#f.birds + 1) / 2) * 1.5))
 		fly(b, seat, now, rng:NextNumber(0, 0.35), "perch")
 	end
 	SoundBank.at("PigeonFlap", CENTER + f.center)
@@ -386,8 +387,6 @@ local function populate()
 		else
 			f.untilT = now + 4
 		end
-		local roost = Rules.Roosts[1]
-		local a = math.rad(roost.deg)
 		for i = 1, n do
 			local b = newBird("Pigeon", PIGEON * rng:NextNumber(0.92, 1.08))
 			b.seed = rng:NextNumber(0, 6)
@@ -397,7 +396,7 @@ local function populate()
 				b.pos = around(Rules.Feeding[spot])
 				land(b, now)
 			else
-				b.pos = Vector3.new(math.cos(a) * roost.r, roost.y, math.sin(a) * roost.r + i * 1.5)
+				b.pos = Vector3.new(Rules.seat(Rules.Roosts[1], (i - (n + 1) / 2) * 1.5))
 				b.state = "perch"
 			end
 			table.insert(f.birds, b)

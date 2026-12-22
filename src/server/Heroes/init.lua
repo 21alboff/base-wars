@@ -72,6 +72,7 @@ local function stateOf(player)
 	if not st then
 		st = {
 			lastAttack = -math.huge,
+			lastHeavy = -math.huge,
 			combo = 0,
 			chargeStart = nil,
 			blocking = false,
@@ -1224,6 +1225,7 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 			return
 		end
 		st.chargeStart = nil
+		st.lastHeavy = now
 		combo = 0
 		st.combo = 0
 	end
@@ -1411,7 +1413,8 @@ ActionEvent.OnServerEvent:Connect(function(player, action)
 		return -- сдавать золото может только живой герой в матче
 	end
 	if action == "charge" then
-		st.chargeStart = now
+		-- начать зарядку раньше H.heavy.gap после прошлого сильного нельзя: отсчёт пойдёт с разрешённого момента
+		st.chargeStart = math.max(now, st.lastHeavy + H.heavy.gap * H.latencySlack)
 		st.blocking = false
 	elseif action == "potion" then
 		Heroes.drinkPotion(player)
@@ -1451,7 +1454,15 @@ local function respawn(player, death)
 end
 
 local function onCharacter(player, character)
-	local hum = character:WaitForChild("Humanoid", 10)
+	-- аватар может грузиться дольше 10 с: ждём ещё, пока персонаж тот же, иначе он остался бы без меча,
+	-- здоровья и возрождения (отчёт dot 138)
+	local hum = nil
+	for _ = 1, 12 do
+		hum = character:WaitForChild("Humanoid", 10)
+		if hum or player.Character ~= character then
+			break
+		end
+	end
 	if not hum then
 		return
 	end
