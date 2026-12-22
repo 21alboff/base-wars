@@ -145,6 +145,7 @@ function BotMatch.play(opts)
 			end
 		end
 	end
+	local turnEnds = nil -- когда кончится ход
 	local function view(side)
 		local st = armies[side]
 		local lanes = Brain.lanes(m, side, Sim, bots[side].world)
@@ -153,6 +154,7 @@ function BotMatch.play(opts)
 		end
 		return {
 			turn = m.campTurn or m.turn, phase = m.phase, lanes = lanes,
+			left = m.phase == "battle" and turnEnds and math.max(0, turnEnds - clock) or nil, -- как на сервере
 			treasury = st.treasury, nextPrice = Army.nextPrice(st),
 			hornAllowed = Sim.hornBlock(m, side) == nil,
 		}
@@ -236,6 +238,7 @@ function BotMatch.play(opts)
 		for side = 1, 2 do
 			Sim.refillMilitia(m, side)
 		end
+		turnEnds = clock + Army.wavesIn(turn) * A.waveEvery
 		for _ = 1, Army.wavesIn(turn) do
 			waveIndex += 1
 			-- как на сервере: кто выходит первым, меняется каждую волну

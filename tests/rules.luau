@@ -215,7 +215,7 @@ do
 		check(hit(along, half - 0.1) and hit(along, 0.1 - half), "в полосе разбега на " .. along .. " кабан задевает")
 		check(not hit(along, half + 0.1) and not hit(along, -half - 0.1), "шаг из полосы на " .. along .. " спасает")
 	end
-	check(not hit(len + 0.1, 0) and not hit(-2, 0), "за концами полосы безопасно")
+	check(not hit(len + 0.1, 0) and not hit(-0.1, 0), "за концами полосы безопасно")
 	check(not hit(10, 0, 5), "кабана можно перепрыгнуть")
 end
 

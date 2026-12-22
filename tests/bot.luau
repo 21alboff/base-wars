@@ -185,6 +185,55 @@ do
 	end
 end
 
+-- Крепкий кэмп не ловушка (отчёт dot 122): доступно только Святилище, которое за один ход не зачистить.
+-- Урон по нему копится от хода к ходу, и бот его всё-таки берёт.
+do
+	local w = Brain.world(Geo, 1)
+	local bot = Brain.create({ side = 1, difficulty = "normal", class = "mage", world = w, rng = seeded(3), sideHeroes = 2 })
+	Brain.addXp(bot, 100000)
+	bot.level = 8
+	local hp = nil
+	local function lanes()
+		local l = {}
+		for lane = 1, 3 do
+			l[lane] = { pressure = 0, towerHp = 1, cannonOk = true, fortifyReady = true }
+		end
+		return l
+	end
+	local shrine
+	for i, c in ipairs(w.camps) do
+		if c.kind == "shrine" then
+			shrine = i
+		end
+	end
+	bot.turn = 12
+	for i, st in ipairs(bot.camps) do
+		st.alive, st.clearedTurn, st.spawnTurn = i == shrine, 99, 12
+	end
+	local need = Brain.fullTime(bot, shrine)
+	check(need > 160, string.format("Святилище не зачистить за один ход (%.0f с)", need))
+	local turnsUsed = nil
+	for t = 12, 15 do
+		for k = 1, 1600 do
+			Brain.update(bot, 0.1, { turn = t, phase = "battle", lanes = lanes(), treasury = 0, nextPrice = 9999, left = 160 - k * 0.1 })
+			if not bot.camps[shrine].alive then
+				turnsUsed = turnsUsed or t - 11
+			end
+		end
+		Brain.sendHome(bot)
+		if not turnsUsed then
+			check((bot.camps[shrine].hp or 1) < (hp or 1), "урон по кэмпу сохранился после хода " .. t)
+			hp = bot.camps[shrine].hp
+		end
+	end
+	check(turnsUsed ~= nil and turnsUsed <= 4, "бот зачистил Святилище за несколько ходов (" .. tostring(turnsUsed) .. ")")
+	-- мало времени до конца хода: новый кэмп, который успеть нельзя, вместо сдачи золота не берёт
+	local late = Brain.create({ side = 1, difficulty = "normal", class = "mage", world = w, rng = function() return 0.99 end })
+	late.pocket = 5
+	Brain.update(late, 0.1, { turn = 1, phase = "battle", lanes = lanes(), treasury = 0, nextPrice = 9999, left = 12 })
+	check(late.task and late.task.kind == "deposit", "под конец хода бот несёт золото, а не начинает кэмп")
+end
+
 ------------------------------------------------------------------
 -- Полный матч: два бота, всё как на сервере
 ------------------------------------------------------------------

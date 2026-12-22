@@ -1024,6 +1024,16 @@ local function finishAttack(c, now, list)
 	local spec = c.spec
 	local pos = c.root.Position
 	local special = c.special
+	-- Полоса разбега видна, пока кабан бежит: удар идёт по ней до самого конца (отчёт dot 121). Имя другое,
+	-- чтобы клиентские эффекты не приняли её за новую метку замаха.
+	if spec.behavior == "charge" and not special and c.telegraph then
+		local lane = c.telegraph:Clone()
+		lane:ClearAllChildren()
+		lane.Name = "DashLane"
+		lane.Transparency = 0.7
+		lane.Parent = folder
+		Debris:AddItem(lane, math.max(0.1, c.dashRun / spec.dashSpeed))
+	end
 	local strikePos = c.strikePos or pos -- центр метки размаха, удара о землю и рёва
 	clearTelegraph(c)
 	signal(c, "StrikeAt", workspace:GetServerTimeNow())

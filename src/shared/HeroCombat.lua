@@ -149,7 +149,6 @@ function HeroCombat.new(Config)
 	-- а удар — шаром 4 стада вокруг кабана, и он доставал вышедшего из полосы).
 	C.DASH_WIDTH = 6
 	C.DASH_NOSE = 3 -- насколько морда впереди корня; на столько же полоса длиннее пути
-	local DASH_BACK = 1.5 -- вплотную за кабаном
 
 	function C.dashLength(speed, time)
 		return speed * time + C.DASH_NOSE
@@ -162,7 +161,7 @@ function HeroCombat.new(Config)
 		local along = dx * lx + dz * lz
 		local side = math.abs(dx * lz - dz * lx)
 		return side <= C.DASH_WIDTH / 2 and math.abs(dy) <= 4
-			and along >= from - DASH_BACK and along <= math.min(to + C.DASH_NOSE, len)
+			and along >= math.max(from - 1.5, 0) and along <= math.min(to + C.DASH_NOSE, len)
 	end
 
 	return C
