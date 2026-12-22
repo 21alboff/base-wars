@@ -351,6 +351,12 @@ end
 -- Окна лобби и боя (имена ScreenGui), которые прячутся на своей базе и в Коридоре испытаний
 Rules.LobbyGuis = { "BattleUI", "SkillsUI", "SkillsModal", "ClassPicker", "TutorialUI", "ShopUI", "FriendsUI" }
 
+-- Какие кнопки боя нужны на сенсорном экране. В лобби и на своей базе бить некого, а казны и зелий там нет;
+-- в Коридоре испытаний нужен только «Удар». name: HeroAttack, HeroPotion или HeroDeposit.
+function Rules.showCombatButton(name, inTrials, matchSide)
+	return matchSide ~= nil or (inTrials ~= nil and name == "HeroAttack")
+end
+
 -- Прятать ли интерфейс лобби. Значения атрибутов игрока InHomeBase, InTrials и MatchSide.
 -- Если игрок в матче (MatchSide), интерфейс боя виден всегда, даже если метка базы или Коридора
 -- почему-то осталась: без него не выбрать бойца.

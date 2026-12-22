@@ -443,7 +443,10 @@ do
 		local row = UiFit.lobbyRow(gui)
 		lobbyInRow = row ~= nil
 		-- обучение — отдельная кнопка: на компьютере внизу справа, не посреди лобби
-		lobbyButton.Position = row and row.tutorial.position or UDim2.new(1, -232, 1, -60)
+		-- (на планшете выше: там внизу справа прыжок Roblox)
+		local top = UiFit.isTouch() and UiFit.tutorialTop(gui, 46) or -60
+		lobbyButton.Position = row and row.tutorial.position or UDim2.new(1, -232, 1, top)
+		lobbyNote.Position = UDim2.new(1, -232, 1, top - 40)
 		lobbyButton.Size = row and row.tutorial.size or UDim2.fromOffset(220, 46)
 	end)
 end

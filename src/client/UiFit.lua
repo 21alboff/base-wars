@@ -69,8 +69,16 @@ function UiFit.skillColumn(gui)
 		height = 2 * side + gap,
 	}
 end
+-- «Обучение» на сенсорном экране стоит над кнопкой прыжка Roblox, а не на ней (снимок ilias с телефона):
+-- кнопок боя в лобби нет, место над прыжком свободно. На компьютере прыжка нет: кнопка в самом углу.
+-- Возвращает верхний край кнопки от низа экрана.
+function UiFit.tutorialTop(gui, h)
+	local jump = UiFit.touchLayout(gui).jump
+	return UiFit.isTouch() and jump.y - 24 - h or -h - 8
+end
 -- Нижний ряд лобби на телефоне (рамка лобби оставляет снизу 60 пикселей): «Моя база» и «Коллекция» слева,
 -- «Учебный матч» справа, «Класс» посередине между ними. Высота 44 под палец. Широкий экран — nil.
+-- На сенсорном экране ряд кончается у кнопки прыжка, а «Учебный матч» стоит над ней.
 function UiFit.lobbyRow(gui)
 	if not UiFit.compact(gui) then
 		return nil
@@ -79,6 +87,9 @@ function UiFit.lobbyRow(gui)
 	local h, y, m, gap = 44, -52, 8, 8
 	local homeW, collectionW, tutorialW = 112, 112, 150
 	local left, right = m + homeW + gap + collectionW + gap, a.X - m - tutorialW - gap
+	if UiFit.isTouch() then
+		right = a.X + UiFit.touchLayout(gui).jump.x - gap
+	end
 	local classW = math.min(260, right - left)
 	local function rect(x, w)
 		return { position = UDim2.new(0, x, 1, y), size = UDim2.fromOffset(w, h) }
@@ -87,7 +98,10 @@ function UiFit.lobbyRow(gui)
 		home = rect(m, homeW),
 		collection = rect(m + homeW + gap, collectionW),
 		class = rect(math.floor(left + (right - left - classW) / 2), classW),
-		tutorial = rect(a.X - m - tutorialW, tutorialW),
+		tutorial = {
+			position = UDim2.new(1, -m - tutorialW, 1, UiFit.tutorialTop(gui, h)),
+			size = UDim2.fromOffset(tutorialW, h),
+		},
 	}
 end
 
