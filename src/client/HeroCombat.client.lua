@@ -326,7 +326,11 @@ end)
 ------------------------------------------------------------------
 -- Оружие класса: у мага посох бьёт зарядом издалека (reach больше, полоса уже), у остальных меч.
 -- Сервер сам оставит ближнюю цель и проверит дальность; здесь только кого видно впереди.
+-- В Коридоре испытаний в руке оружие Коридора, а не посох: бьёт вблизи и без заряда.
 local function weapon()
+	if player:GetAttribute("InTrials") then
+		return nil
+	end
 	local HC = Config.HeroClasses
 	local c = player:GetAttribute("HeroClass")
 	local cls = HC[c] and c ~= "order" and HC[c] or HC[HC.order[1]]
@@ -1472,7 +1476,7 @@ HitEvent.OnClientEvent:Connect(function(data)
 	local now = os.clock()
 	local own = attacker == player
 	local cls = attacker and Config.HeroClasses[attacker:GetAttribute("HeroClass")]
-	local ranged = label ~= "skill" and cls ~= nil and cls.weapon ~= nil and cls.weapon.ranged == true
+	local ranged = label ~= "skill" and cls ~= nil and cls.weapon ~= nil and cls.weapon.ranged == true and not attacker:GetAttribute("InTrials")
 	local aroot = attacker and attacker.Character and attacker.Character:FindFirstChild("HumanoidRootPart")
 	local wait = 0
 	if ranged then

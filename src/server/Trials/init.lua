@@ -522,7 +522,7 @@ function Trials.enter(player)
 		player = player,
 		slot = slot,
 		build = Build.corridor(origin, folder),
-		attack = { lastAttack = -math.huge, combo = 0, chargeStart = nil },
+		attack = { lastAttack = -math.huge, lastHeavy = -math.huge, combo = 0, chargeStart = nil },
 	}
 	s.build.model.Name = "TrialCorridor_" .. player.UserId
 	sessions[player] = s
@@ -624,12 +624,13 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 			return
 		end
 		st.chargeStart = nil
+		st.lastHeavy = now
 		combo = 0
 		st.combo = 0
 	end
 	st.lastAttack = now
 
-	local falling = flags.falling == true and hum.FloorMaterial == Enum.Material.Air
+	local falling = flags.falling == true and hum.FloorMaterial == Enum.Material.Air and Heroes.fallingNow(player)
 	local horizontal = Vector3.new(root.AssemblyLinearVelocity.X, 0, root.AssemblyLinearVelocity.Z).Magnitude
 	local sprint = flags.sprint == true and horizontal > hum.WalkSpeed * 0.6
 	local trials = trialsOf(player)
@@ -679,7 +680,8 @@ end)
 ActionEvent.OnServerEvent:Connect(function(player, action)
 	local s = sessions[player]
 	if s and action == "charge" then
-		s.attack.chargeStart = os.clock()
+		-- пауза между сильными ударами та же, что в матче (Server.Heroes): отсчёт пойдёт с разрешённого момента
+		s.attack.chargeStart = math.max(os.clock(), s.attack.lastHeavy + H.heavy.gap * H.latencySlack)
 	end
 end)
 

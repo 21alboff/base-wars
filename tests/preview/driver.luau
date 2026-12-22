@@ -2565,6 +2565,10 @@ if SCENARIO == "trials" or SCENARIO == "trialsview" then
 		local function xp()
 			return math.floor(last("State").progress * Rules.weaponNeed(last("State").weapon) + 0.5)
 		end
+		local function trialXp()
+			step(0.6)
+			return xp()
+		end
 		step(0.6)
 		check("удар по манекену качает оружие", xp() == 1)
 		Attack:__fire(A, "light", { dummy }, {})
@@ -2576,6 +2580,24 @@ if SCENARIO == "trials" or SCENARIO == "trialsview" then
 		Attack:__fire(A, "heavy", { dummy }, {})
 		step(0.6)
 		check("сильный удар даёт 3 опыта", xp() == 5)
+		do -- сильные удары подряд: вторая зарядка считается только после паузы
+			local before = trialXp()
+			-- первый мимо: попадание по манекену само двигает часы проверки на 0,2 с
+			for i, wait in ipairs({ 0.7, 0.55 }) do
+				Action:__fire(A, "charge")
+				clock += wait
+				Attack:__fire(A, "heavy", i == 2 and { dummy } or {}, {})
+			end
+			local after = trialXp()
+			check("сильный удар без паузы не засчитан (" .. before .. " -> " .. after .. ")", after == before)
+			hum.MaxHealth, hum.Health = 100, 40
+			local share = hum.Health / hum.MaxHealth
+			RS:FindFirstChild("HeroRemotes").ChooseClass.OnServerEvent:__fire(A, "rogue")
+			check("смена класса в Коридоре не лечит", A:GetAttribute("HeroClass") == "rogue" and math.abs(hum.Health / hum.MaxHealth - share) < 0.02)
+			RS:FindFirstChild("HeroRemotes").ChooseClass.OnServerEvent:__fire(A, "mage")
+			check("посоха в Коридоре нет", Heroes.weapon(A) == nil)
+			hum.Health = hum.MaxHealth
+		end
 		for _ = 1, Rules.weaponNeed(1) do
 			clock += 0.5
 			Attack:__fire(A, "light", { dummy }, {})

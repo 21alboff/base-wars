@@ -69,7 +69,7 @@ TrialRules.Levels = {
 		tip = "Голова волка краснеет перед укусом. Отойди и бей, пока он промахнулся.",
 	},
 	{
-		name = "Пара волков", time = 50, work = 1.2, seals = 15, repeatSeals = 3,
+		name = "Пара волков", time = 50, work = 1.15, seals = 15, repeatSeals = 3,
 		pack = { { "Wolf", -6, 6 }, { "Wolf", 6, 6 } },
 		skin = { class = "Archer", variant = "wolfhide", name = "Волчья шкура" },
 		tip = "Не стой между волками. Держи обоих с одной стороны.",
@@ -81,7 +81,7 @@ TrialRules.Levels = {
 		tip = "Красная полоса на полу: кабан побежит по ней. Шаг в сторону, и он оглушён. Бей тогда.",
 	},
 	{
-		name = "Вожак и стая", time = 60, work = 1.3, seals = 25, repeatSeals = 5,
+		name = "Вожак и стая", time = 60, work = 1.25, seals = 25, repeatSeals = 5,
 		pack = { { "WolfLeader", 0, 8 }, { "Wolf", -7, 4 }, { "Wolf", 7, 4 } },
 		skin = { class = "Spear", variant = "packleader", name = "Вожак стаи" },
 		tip = "Пока вожак жив, стая кусает больнее. Пробейся к вожаку первым.",
@@ -105,7 +105,7 @@ TrialRules.Levels = {
 		tip = "Два разбега подряд. Уйди с обеих красных полос и бей того, кто оглушён.",
 	},
 	{
-		name = "Совет вожаков", time = 90, work = 1.4, seals = 65, repeatSeals = 9,
+		name = "Совет вожаков", time = 90, work = 1.32, seals = 65, repeatSeals = 9,
 		pack = { { "WolfLeader", -5, 8 }, { "WolfLeader", 5, 8 }, { "Wolf", -9, 4 }, { "Wolf", 9, 4 } },
 		skin = { class = "Cavalry", variant = "packleader", name = "Вожак стаи" },
 		tip = "Держи всю стаю с одной стороны и сначала убери вожаков.",
@@ -117,7 +117,7 @@ TrialRules.Levels = {
 		tip = "Сначала волки, потом голем. После удара о землю он открыт.",
 	},
 	{
-		name = "Король троллей", time = 100, work = 1.2, seals = 100, repeatSeals = 12, boss = true,
+		name = "Король троллей", time = 100, work = 1.08, seals = 100, repeatSeals = 12, boss = true,
 		pack = { { "TrollKing", 0, 8 }, { "Boar", 0, 14 } },
 		skin = { class = "Siege", variant = "troll", name = "Гроза мостов" },
 		tip = "Не давай королю лечиться. Уводи кабана в сторону и заходи королю за спину.",
@@ -143,7 +143,7 @@ TrialRules.Monsters = {
 		speed = 13, weight = 0.7, scale = 1, behavior = "melee", knock = "medium", regen = 0.03, regenDelay = 3,
 		sweepEvery = 3, sweepDamage = 30, sweepRadius = 13, sweepWindup = 1.1, sweepArc = 150 },
 	TrollKing = { name = "Король троллей", look = "troll", hp = 2000, damage = 20, cooldown = 2.1, windup = 0.7, range = 7,
-		speed = 14, weight = 0.8, scale = 1, behavior = "melee", knock = "medium", regen = 0.03, regenDelay = 3,
+		speed = 14, weight = 0.8, scale = 1, behavior = "melee", knock = "medium", regen = 0.015, regenDelay = 3,
 		sweepEvery = 3, sweepDamage = 36, sweepRadius = 13, sweepWindup = 1.1, sweepArc = 150 },
 }
 
