@@ -45,8 +45,9 @@ local function passable(part, side, from)
 	return false
 end
 
--- Первая преграда на отрезке a→b: точка попадания или nil, если путь свободен
-local function firstWall(a, b, ignore, side)
+-- Первая преграда на отрезке a→b: точка попадания или nil, если путь свободен.
+-- slack — земля и пол ближе этого к b не в счёт (по умолчанию 1,5: на них стоит сама цель); dry — вода не преграда
+local function firstWall(a, b, ignore, side, slack, dry)
 	local dir = b - a
 	if dir.Magnitude < 0.5 then
 		return nil
@@ -64,6 +65,7 @@ local function firstWall(a, b, ignore, side)
 	end
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.IgnoreWater = dry == true
 	local last = nil
 	for _ = 1, TRIES do
 		params.FilterDescendantsInstances = skip
@@ -72,7 +74,7 @@ local function firstWall(a, b, ignore, side)
 			return nil
 		end
 		-- земля или пол под самой целью — не преграда. Стена вплотную к цели — преграда (отчёт dot 126).
-		if (hit.Position - b).Magnitude <= 1.5 and (hit.Instance:IsA("Terrain") or hit.Normal.Y > 0.7) then
+		if (hit.Position - b).Magnitude <= (slack or 1.5) and (hit.Instance:IsA("Terrain") or hit.Normal.Y > 0.7) then
 			return nil
 		end
 		last = hit.Position
@@ -131,6 +133,43 @@ function Sight.floorY(pos, ignore)
 	local top = pos + Vector3.new(0, up, 0)
 	local floor = firstWall(top, top - Vector3.new(0, 400, 0), ignore, nil)
 	return floor and floor.Y or nil
+end
+
+-- Помещается ли герой стоя на полу высотой floor под точкой pos: над полом 5 стадов до потолка
+-- и по 1,2 стада в стороны на высоте пояса и головы
+local SIDES = { Vector3.new(1.2, 0, 0), Vector3.new(-1.2, 0, 0), Vector3.new(0, 0, 1.2), Vector3.new(0, 0, -1.2) }
+function Sight.fits(pos, floor, ignore, side)
+	local feet = Vector3.new(pos.X, floor + 0.3, pos.Z)
+	if firstWall(feet, feet + Vector3.new(0, 4.7, 0), ignore, side, 0, true) then
+		return false
+	end
+	for _, h in ipairs({ 2.5, 4.3 }) do
+		local at = Vector3.new(pos.X, floor + h, pos.Z)
+		for _, off in ipairs(SIDES) do
+			if firstWall(at, at + off, ignore, side, 0, true) then
+				return false
+			end
+		end
+	end
+	return true
+end
+
+-- Куда рывок ставит центр героя: самая дальняя точка пути from→to, где он помещается. Под низким мостом
+-- места нет, и герой, поставленный внутрь настила, улетал в небо или под карту (проверка в Studio 22.12).
+-- Места нет нигде на пути — герой остаётся ровно там, где был.
+function Sight.landing(from, to, ignore, side)
+	local flat = Vector3.new(to.X - from.X, 0, to.Z - from.Z)
+	local len = flat.Magnitude
+	local d = len
+	while d >= 1 do
+		local p = from + flat.Unit * d
+		local floor = Sight.floorY(p, ignore) or p.Y - 3
+		if Sight.fits(p, floor, ignore, side) then
+			return Vector3.new(p.X, floor + 3, p.Z)
+		end
+		d -= 1
+	end
+	return from
 end
 
 -- Посох бьёт строго по прямой: где заряд пролетает на экране, там и проверяем. Навершие выше груди,

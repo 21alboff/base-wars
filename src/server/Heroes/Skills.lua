@@ -443,9 +443,23 @@ end
 ------------------------------------------------------------------
 local Cast = {}
 
--- Место для скелета в 3 стадах от героя, но не за стеной и не в ней
+local WALL_ROOM = 2.8 -- от центра героя до центра костяной стены: полстены 0,8 и полгероя с запасом
+
+-- Место для скелета в 3 стадах от героя, но не за стеной и не в ней. В нужной стороне тесно — ищем рядом
+-- по кругу, иначе скелет вставал герою на голову; тесно везде — берём самое просторное место.
 local function besideHero(player, root, dir)
-	return Sight.reach(root.Position, root.Position + dir * 3, { player.Character }, player:GetAttribute("MatchSide"), 1)
+	local best, bestD = root.Position, -1
+	for _, turn in ipairs({ 0, 45, -45, 90, -90, 135, -135, 180 }) do
+		local at = Sight.reach(root.Position, root.Position + CFrame.Angles(0, math.rad(turn), 0) * dir * 3,
+			{ player.Character }, player:GetAttribute("MatchSide"), 1)
+		local d = flat(at - root.Position).Magnitude
+		if d >= 2.2 then
+			return at
+		elseif d > bestD then
+			best, bestD = at, d
+		end
+	end
+	return best
 end
 
 Cast.mage = {
@@ -466,10 +480,9 @@ Cast.mage = {
 			end
 			-- скачок останавливается перед стеной, а не переносит сквозь неё
 			local to = Sight.reach(from, from + look * len, { player.Character }, player:GetAttribute("MatchSide"))
-			local y = floorY(to) + 3
+			local landing = Sight.landing(from, to, { player.Character }, player:GetAttribute("MatchSide"))
 			ringFx(from, 3, classColor(player), 0.4)
-			player.Character:PivotTo(CFrame.lookAt(Vector3.new(to.X, y, to.Z), Vector3.new(to.X, y, to.Z) + look))
-			local landing = Vector3.new(to.X, y, to.Z)
+			player.Character:PivotTo(CFrame.lookAt(landing, landing + look))
 			ringFx(landing, sk.burstRadius, classColor(player), 0.45)
 			for _, model in ipairs(near(player, landing, sk.burstRadius)) do
 				hitCreep(player, model, Levels.byRank(sk.burst, rank), landing, "medium")
@@ -543,9 +556,9 @@ Cast.rogue = {
 			-- рывок упирается в первую стену и бьёт только тех, кто до неё
 			local to = Sight.reach(from, from + look * sk.distance, { player.Character }, player:GetAttribute("MatchSide"))
 			local victims = inLine(player, from, look, math.max(1, flat(to - from).Magnitude), sk.width)
-			local y = floorY(to) + 3
-			boltFx(from, Vector3.new(to.X, y, to.Z), Color3.fromRGB(140, 240, 140), 0.25)
-			player.Character:PivotTo(CFrame.lookAt(Vector3.new(to.X, y, to.Z), Vector3.new(to.X, y, to.Z) + look))
+			local landing = Sight.landing(from, to, { player.Character }, player:GetAttribute("MatchSide"))
+			boltFx(from, landing, Color3.fromRGB(140, 240, 140), 0.25)
+			player.Character:PivotTo(CFrame.lookAt(landing, landing + look))
 			stOf(player).dashKillWindow = now() + 1
 			for _, model in ipairs(victims) do
 				hitCreep(player, model, Levels.byRank(sk.hits, rank), from, "medium")
@@ -614,6 +627,11 @@ Cast.necro = {
 			local look = flat(root.CFrame.LookVector).Unit
 			-- у самой стены или закрытых ворот стена костей встаёт перед преградой, а не внутри неё
 			local center = Sight.reach(root.Position, root.Position + look * 6, { player.Character }, player:GetAttribute("MatchSide"), 1)
+			-- вплотную к колонне стене встать негде: на самом герое она зажимала и выбрасывала его (Studio 22.12)
+			if flat(center - root.Position).Magnitude < WALL_ROOM then
+				deps.notify(player, root.Position + Vector3.new(0, 3, 0), "слишком тесно для стены")
+				return false -- мана и перезарядка не тратятся
+			end
 			local y = floorY(center)
 			local wall = Instance.new("Part")
 			wall.Name = "BoneWall"

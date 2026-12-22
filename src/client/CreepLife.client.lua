@@ -507,6 +507,8 @@ end
 -- приседает: ноги уходили под землю, сильнее всего у голема. Поэтому лучами узнаём высоту земли под каждой ногой,
 -- ставим тело на неё, зверя наклоняем по склону, а ногу, которая всё равно ниже земли, поднимаем (верх уходит в тело).
 local RAY_EVERY = 0.1
+local RAY_FAR = 0.25 -- дальше CreepFull лучей меньше: один на ногу и реже
+local RAY_RETRY = 0.5 -- землю не нашли: ищем снова, даже если существо стоит
 local MAX_BURIED = 14 -- корень глубже этого не вытаскиваем: сервер сам вернёт существо домой
 local AIRBORNE = 2.5 -- корень выше этого над землёй — существо подбросило, к земле не тянем
 local rayParams = RaycastParams.new()
@@ -544,32 +546,45 @@ local function buildSoles(st)
 	end
 end
 
-local function readGround(st, now)
+local function groundUnder(rootY, w)
+	-- сначала с высоты корня (под мостом настил над головой — не земля), и только если земли ниже нет — сверху
+	local from = Vector3.new(w.X, rootY + 1, w.Z)
+	local hit = workspace:Raycast(from, Vector3.new(0, -MAX_BURIED, 0), rayParams)
+		or workspace:Raycast(from + Vector3.new(0, MAX_BURIED, 0), Vector3.new(0, -MAX_BURIED, 0), rayParams)
+	return hit and hit.Position.Y - w.Y
+end
+
+local function readGround(st, now, far)
 	local cf = st.root.CFrame
-	if now < (st.rayAt or 0) or (st.rayCf and (cf.Position - st.rayCf.Position).Magnitude < 0.05
+	if now < (st.rayAt or 0) or (st.rayCf and (far or not st.rayFar) and (cf.Position - st.rayCf.Position).Magnitude < 0.05
 		and cf.LookVector:Dot(st.rayCf.LookVector) > 0.999) then
 		return
 	end
-	st.rayAt = now + RAY_EVERY
-	st.rayCf = cf
+	st.rayAt = now + (far and RAY_FAR or RAY_EVERY)
+	st.rayCf, st.rayFar = cf, far
 	if now - paramsAt > 5 then
 		paramsAt = now
 		rayParams.FilterDescendantsInstances = groundParts()
 	end
 	st.grounded = true
 	for _, sole in ipairs(st.soles) do
+		local one = far and groundUnder(cf.Position.Y, cf * Vector3.new(sole.pivot.X, sole.points[1].at.Y, sole.pivot.Z))
 		for _, point in ipairs(sole.points) do
-			local w = cf * point.at
-			-- сначала с высоты корня (под мостом настил над головой — не земля), и только если земли ниже нет — сверху
-			local from = Vector3.new(w.X, cf.Position.Y + 1, w.Z)
-			local hit = workspace:Raycast(from, Vector3.new(0, -MAX_BURIED, 0), rayParams)
-				or workspace:Raycast(from + Vector3.new(0, MAX_BURIED, 0), Vector3.new(0, -MAX_BURIED, 0), rayParams)
-			if hit then
-				point.g = hit.Position.Y - w.Y
+			local g
+			if far then
+				g = one
+			else
+				g = groundUnder(cf.Position.Y, cf * point.at)
+			end
+			if g then
+				point.g = g
 			else
 				st.grounded = false -- земли не нашли (обрыв, рельеф ещё не подъехал): стоим как поставил сервер
 			end
 		end
+	end
+	if not st.grounded then
+		st.rayAt, st.rayCf = now + RAY_RETRY, nil
 	end
 end
 
@@ -614,7 +629,7 @@ local function setJoint(st, name, move)
 	end
 end
 
-local function apply(st, now, dt, dead)
+local function apply(st, now, dt, dead, far)
 	-- Сглаживание: резкие смены (отмена замаха тычком) не дёргают, удары всё равно видны
 	local a = dead and 1 or min(1, dt * 16)
 	for name in pairs(st.joints) do
@@ -629,7 +644,7 @@ local function apply(st, now, dt, dead)
 	if not st.soles then
 		buildSoles(st)
 	end
-	readGround(st, now)
+	readGround(st, now, far)
 	groundBase(st, dt)
 
 	local b = st.pose.Body
@@ -738,7 +753,7 @@ local function step()
 				end
 				poseHurt(st, srv)
 			end
-			apply(st, now, dt, dead)
+			apply(st, now, dt, dead, wait > 0)
 		end
 	end
 end

@@ -177,8 +177,12 @@ def sphere(seg, rings):
     return np.array(v), tris
 
 
-PRISM = {n: prism(n) for n in (6, 12)}
-SPHERE = {k: sphere(*k) for k in ((6, 4), (10, 6))}
+# клин Roblox: высокая сторона сзади (+Z), скат спускается вперёд (-Z)
+WEDGE = np.array([(-.5, -.5, -.5), (.5, -.5, -.5), (-.5, -.5, .5), (.5, -.5, .5), (-.5, .5, .5), (.5, .5, .5)])
+WEDGE_TRIS = [(0, 1, 3), (0, 3, 2), (2, 3, 5), (2, 5, 4), (0, 4, 5), (0, 5, 1), (0, 2, 4), (1, 5, 3)]
+
+PRISM = {n: prism(n) for n in (6, 12, 40)}
+SPHERE = {k: sphere(*k) for k in ((6, 4), (10, 6), (32, 18))}
 
 
 def build_mesh(parts, terrain):
@@ -194,11 +198,13 @@ def build_mesh(parts, terrain):
         if p["transp"] >= 0.85:
             continue
         s = p["size"]
-        if p["shape"] == "Ball":
-            lv, tris = SPHERE[(10, 6) if s[0] > 2.5 else (6, 4)]
+        if p["cls"] == "WedgePart":
+            lv, tris = WEDGE * s, WEDGE_TRIS
+        elif p["shape"] == "Ball":
+            lv, tris = SPHERE[(32, 18) if s[0] > 20 else (10, 6) if s[0] > 2.5 else (6, 4)]
             lv = lv * min(s)
         elif p["shape"] == "Cylinder":
-            lv, tris = PRISM[12 if max(s[1], s[2]) > 1.2 else 6]
+            lv, tris = PRISM[40 if max(s[1], s[2]) > 15 else 12 if max(s[1], s[2]) > 1.2 else 6]
             lv = lv * np.array([s[0], min(s[1], s[2]), min(s[1], s[2])])
         else:
             lv = UNIT_BOX * s
@@ -254,10 +260,35 @@ def build_mesh(parts, terrain):
     return np.vstack(V), np.vstack(T), np.vstack(Cc)
 
 
-def render(mesh, eye, target, path, fov=55, W=1500, H=950):
+def clip_near(mesh, eye, f, near=1.1):
+    """Режет треугольники, которые пересекают плоскость камеры: иначе большой пол под ногами пропадает целиком."""
     V, T, Cc = mesh
+    dist = (V - eye) @ f - near
+    front = dist[T] > 0
+    cut = front.any(axis=1) & ~front.all(axis=1)
+    verts, tris, cols = [], [], []
+    for i in np.nonzero(cut)[0]:
+        poly = []
+        for a, b in ((0, 1), (1, 2), (2, 0)):
+            pa, pb, da, db = V[T[i, a]], V[T[i, b]], dist[T[i, a]], dist[T[i, b]]
+            if da > 0:
+                poly.append(pa)
+            if (da > 0) != (db > 0):
+                poly.append(pa + (pb - pa) * da / (da - db))
+        base = len(V) + len(verts)
+        verts += poly
+        for j in range(1, len(poly) - 1):
+            tris.append((base, base + j, base + j + 1))
+            cols.append(Cc[i])
+    if not tris:
+        return mesh
+    return np.vstack([V, verts]), np.vstack([T[~cut], tris]), np.vstack([Cc[~cut], cols])
+
+
+def render(mesh, eye, target, path, fov=55, W=1500, H=950, sun=(0.45, 0.8, 0.35)):
     eye, target = np.array(eye, float), np.array(target, float)
     f = target - eye; f /= np.linalg.norm(f)
+    V, T, Cc = clip_near(mesh, eye, f)
     r = np.cross(f, [0, 1, 0]); r /= np.linalg.norm(r)
     u = np.cross(r, f)
     rel = V - eye
@@ -275,7 +306,7 @@ def render(mesh, eye, target, path, fov=55, W=1500, H=950):
     # нормаль к камере (двусторонняя закраска)
     facing = np.einsum("ij,ij->i", n, a - eye)
     n[facing > 0] *= -1
-    sun = np.array([0.45, 0.8, 0.35]); sun /= np.linalg.norm(sun)
+    sun = np.array(sun, float); sun /= np.linalg.norm(sun)
     light = 0.45 + 0.6 * np.clip(n @ sun, 0, 1)
     col = np.clip(Cc * light[:, None], 0, 1)
 
@@ -351,8 +382,9 @@ VIEWS = {
     "props": [("rows", (0, 34, 105), (0, 6, -6))],
     "homebase": [("top", (0, 330, -1399), (0, 10, -1400)), ("yard", (-20, 60, -1310), (0, 10, -1400)), ("plaza", (-30, 18, -1430), (-18, 8, -1456)),
                  ("gate", (0, 30, -1500), (0, 10, -1440))],
-    "lobbycastle": [("top", (1500, 260, 60), (1500, 50, 0)), ("yard", (1455, 82, -42), (1512, 62, 8)), ("gate", (1500, 70, 0), (1560, 68, 0)),
-                    ("outside", (1680, 70, 120), (1500, 40, 0)), ("zones", (1500, 95, 62), (1500, 60, 0))],
+    "lobbycastle": [("spawn", (1446, 68, 30), (1560, 68, 0)), ("cliff", (1530, 72, 24), (1400, 72, -4)), ("shop", (1524, 68, 9), (1564, 66, 0)),
+                    ("portals", (1512, 70, 22), (1545, 68, -50)), ("edge", (1440, 66, 14), (1330, 74, -10)),
+                    ("over", (1330, 230, 190), (1520, 62, 0)), ("top", (1500, 330, 1), (1500, 50, 0))],
     "nature": [("forest", (0, 14, 40), (0, 6, 0)), ("props", (0, 10, 24), (0, 2, 0))],
 }
 
@@ -371,5 +403,8 @@ if __name__ == "__main__":
         if only and name != only:
             continue
         p = os.path.join(outdir, "%s_%s%s.png" % (base, name, ("_" + race) if race else ""))
-        render(mesh, eye, target, p)
+        if base == "lobbycastle":  # солнце игры (15:18) светит с запада; угол обзора камеры Roblox 70
+            render(mesh, eye, target, p, fov=70, W=1400, H=788, sun=(-0.65, 0.65, 0.3))
+        else:
+            render(mesh, eye, target, p)
         print("нарисовано", p)

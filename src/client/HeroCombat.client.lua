@@ -700,7 +700,7 @@ local UiFitGesture = require(script.Parent:WaitForChild("UiFit"))
 local attackTouch = nil -- { input, t, x, y }: текущее нажатие «Удара» пальцем, пока не стало автоатакой
 local autoTouch = nil -- касание «Удара», которое держит автоатаку
 local camTouch = nil
--- Палец на «Ударе», который ведёт камеру: { input, pos, last, moving, azimuth, height }.
+-- Палец на «Ударе», который ведёт камеру: { input, mover, pos, last, moving, azimuth, height }.
 -- pos — где палец сейчас, last — где был в прошлом кадре, azimuth и height — куда должна смотреть камера
 
 local function attackButton()
@@ -804,8 +804,12 @@ UserInputService.TouchMoved:Connect(function(input)
 		return
 	end
 	local p = Vector2.new(input.Position.X, input.Position.Y)
-	-- кнопку «Удар» ведёт скрипт Roblox: если он передал касание другим объектом, узнаём палец по месту
-	if input == camTouch.input or (p - camTouch.pos).Magnitude < 60 then
+	-- кнопку «Удар» ведёт скрипт Roblox: если он передал касание другим объектом, узнаём палец по месту.
+	-- Узнаём один раз: дальше камеру ведёт только он, другой палец рядом с кнопкой её не перехватит.
+	if input == camTouch.input or (not camTouch.mover and (p - camTouch.pos).Magnitude < 60) then
+		camTouch.mover = input
+	end
+	if input == camTouch.mover then
 		camTouch.pos = p
 	end
 end)

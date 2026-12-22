@@ -263,6 +263,12 @@ local function close()
 	gui.Enabled = false
 end
 openEvent.Event:Connect(open)
+-- лавка торговца на площади лобби (кнопку ставит Visuals/LobbyCastle): то же окно, украшения за печати
+game:GetService("ProximityPromptService").PromptTriggered:Connect(function(prompt, who)
+	if prompt.Name == "MerchantShop" and (who == nil or who == player) then
+		open()
+	end
+end)
 closeButton.Activated:Connect(close)
 ProfileClient.onChanged(function()
 	if gui.Enabled then

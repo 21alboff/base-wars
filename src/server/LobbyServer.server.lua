@@ -1,0 +1,203 @@
+-- Script "LobbyServer" -> ServerScriptService.Server
+-- Живая часть площади лобби (саму площадь строит Visuals/LobbyCastle):
+--   1) победы над игроками уходят в общую таблицу (Shared.TopRules), и с сервера лобби, и из комнаты матча;
+--   2) статуя в центре: лучший игрок по этой таблице, его облик в золоте, имя и счёт на табличках;
+--   3) HD-гоблин вместо гоблина из деталей в палатке, когда модели загрузились;
+--   4) кто как-то выпал с площади в ущелье или за стену, возвращается на точку появления.
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local DataStoreService = game:GetService("DataStoreService")
+local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local TopRules = require(Shared:WaitForChild("TopRules"))
+local Server = script.Parent
+local Profiles = require(Server:WaitForChild("Profiles"))
+local Visuals = require(Server:WaitForChild("Visuals"))
+local Heroes = require(Server:WaitForChild("Heroes"))
+
+------------------------------------------------------------------
+-- Таблица побед
+------------------------------------------------------------------
+local store = nil
+if not (RunService:IsStudio() and game.PlaceId == 0) then
+	pcall(function()
+		store = DataStoreService:GetOrderedDataStore(TopRules.STORE)
+	end)
+end
+
+local written = {} -- [userId] = последнее записанное число
+local wanted = {} -- [userId] = число, которое ждёт записи
+local busy = {} -- [userId] = запись идёт
+
+local function flush(userId)
+	if busy[userId] then
+		return
+	end
+	busy[userId] = true
+	task.spawn(function()
+		local fails = 0
+		while wanted[userId] and wanted[userId] > (written[userId] or 0) and fails < 4 do
+			local score = wanted[userId]
+			local ok = pcall(function()
+				store:UpdateAsync(tostring(userId), function(old)
+					return math.max(tonumber(old) or 0, score) -- старый сервер не уменьшит число
+				end)
+			end)
+			if ok then
+				written[userId] = score
+			else
+				fails += 1
+			end
+			task.wait(TopRules.WRITE_GAP)
+		end
+		busy[userId] = nil
+		if not Players:GetPlayerByUserId(userId) then
+			written[userId], wanted[userId] = nil, nil
+		end
+	end)
+end
+
+local function push(player, data)
+	-- временная копия профиля (занят другим сервером или нет связи) в таблицу не идёт
+	if not store or player.UserId <= 0 or Profiles.status(player) ~= "ok" then
+		return
+	end
+	local score = TopRules.score(data)
+	if score > (written[player.UserId] or 0) and score > (wanted[player.UserId] or 0) then
+		wanted[player.UserId] = score
+		flush(player.UserId)
+	end
+end
+Profiles.onLoaded(push)
+Profiles.onReloaded(push)
+Profiles.onChanged(push)
+
+if require(Server:WaitForChild("Rooms")).isMatchServer() then
+	return -- в комнате матча площадь только на пару секунд до боя: статуя и торговец остаются простыми
+end
+
+------------------------------------------------------------------
+-- Статуя
+------------------------------------------------------------------
+local LobbyStatue = require(Server.Visuals:WaitForChild("LobbyStatue"))
+local castle = workspace:WaitForChild("LobbyCastle", 300)
+if not castle then
+	return
+end
+
+local function readTop()
+	if store then
+		local list = {}
+		local ok = pcall(function()
+			for _, e in ipairs(store:GetSortedAsync(false, 10):GetCurrentPage()) do
+				table.insert(list, { userId = tonumber(e.key), score = e.value })
+			end
+		end)
+		if ok then
+			return list
+		end
+		if not RunService:IsStudio() then
+			return nil -- таблица не ответила: статую не трогаем до следующего раза
+		end
+	end
+	-- Studio без доступа к сохранениям: лучший из тех, кто сейчас на сервере
+	local list = {}
+	for _, p in ipairs(Players:GetPlayers()) do
+		table.insert(list, { userId = p.UserId, score = TopRules.score(Profiles.get(p)) })
+	end
+	return list
+end
+
+local function setPlates(name, score)
+	for _, d in ipairs(castle:GetChildren()) do
+		local gui = d.Name == "TopPlate" and d:FindFirstChild("TopLabel")
+		if gui then
+			gui.PlayerName.Text = name
+			gui.Score.Text = score
+		end
+	end
+end
+
+local shown = { userId = nil, score = nil, name = nil }
+local function refresh()
+	local list = readTop()
+	local best = list and TopRules.pick(list, shown.userId)
+	if not best or (best.userId == shown.userId and best.score == shown.score) then
+		return
+	end
+	if best.userId ~= shown.userId then
+		local okName, name = pcall(Players.GetNameFromUserIdAsync, Players, best.userId)
+		if not okName then
+			return -- нет связи: попробуем в следующий раз, прежняя статуя стоит
+		end
+		local fresh = Instance.new("Folder")
+		fresh.Name = "TopPlayer"
+		fresh.Parent = workspace
+		local ok, err = pcall(LobbyStatue.ofPlayer, fresh, Visuals.lobbyStatueFrame(), best.userId)
+		if not ok then
+			fresh:Destroy()
+			warn("Статуя лучшего игрока: " .. tostring(err))
+			return
+		end
+		local old = shown.folder or castle:FindFirstChild("TopStatue") -- прежний лидер или безымянный страж
+		if old then
+			old:Destroy()
+		end
+		shown.folder, shown.name, shown.userId = fresh, name, best.userId
+	end
+	shown.score = best.score
+	setPlates(shown.name, TopRules.winsText(best.score))
+end
+
+task.spawn(function()
+	task.wait(5) -- первый игрок успевает загрузить профиль
+	while true do
+		local ok, err = pcall(refresh)
+		if not ok then
+			warn("Лучший игрок: " .. tostring(err))
+		end
+		task.wait(TopRules.REFRESH)
+	end
+end)
+
+------------------------------------------------------------------
+-- Торговец
+------------------------------------------------------------------
+task.spawn(function()
+	while not Visuals.worldBuilt do -- HD-модели загружаются вместе с миром
+		task.wait(0.5)
+	end
+	local tent = castle:FindFirstChild("MerchantTent")
+	local counter = tent and tent:FindFirstChild("Counter")
+	if not counter then
+		return
+	end
+	local HDModels = require(Server.Visuals:WaitForChild("HDModels"))
+	local at = counter.CFrame * CFrame.new(0, -counter.Size.Y / 2, 4)
+	local ok, seller = pcall(HDModels.fitNamed, "Goblin_Merchant", at, { 9, 7.4, 9 }, tent)
+	if ok and seller then
+		for _, d in ipairs(tent:GetChildren()) do
+			if d.Name == "SellerPart" then
+				d:Destroy()
+			end
+		end
+	end
+end)
+
+------------------------------------------------------------------
+-- Выпавшие с площади
+------------------------------------------------------------------
+while true do
+	task.wait(1)
+	for _, player in ipairs(Players:GetPlayers()) do
+		local function fell()
+			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+			return root ~= nil and player:GetAttribute("MatchSide") == nil and player:GetAttribute("InHomeBase") == nil
+				and player:GetAttribute("InTrials") == nil and Visuals.fellFromLobby(root.Position)
+		end
+		local spawn = workspace:FindFirstChild("LobbySpawn")
+		if spawn and not player:GetAttribute("Teleporting") and fell() then
+			task.spawn(Heroes.teleport, player, spawn.CFrame + Vector3.new(0, 4, 0), fell)
+		end
+	end
+end

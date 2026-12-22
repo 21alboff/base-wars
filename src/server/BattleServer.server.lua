@@ -141,6 +141,9 @@ local function bringToLobby(player, character)
 			and player:GetAttribute("InHomeBase") == nil and player:GetAttribute("InTrials") == nil
 			and not Visuals.inLobby(root.Position)
 	end
+	if not character:WaitForChild("HumanoidRootPart", 60) then -- аватар может грузиться долго (отчёт dot 125)
+		return
+	end
 	-- Roblox ставит героя на точку появления не сразу, поэтому смотрим несколько раз
 	for _, pause in ipairs({ 0.1, 0.9, 2 }) do
 		task.wait(pause)
@@ -745,6 +748,19 @@ end
 -- Короткую просадку (до MAX_DEBT секунд) бой потом догоняет по MAX_STEPS шагов за кадр, а не теряет.
 local MAX_STEPS = 8
 local MAX_DEBT = 1.5
+-- Герой в матче, но стоит в замке-лобби: перенос к алтарю отменился, потому что за время подгрузки мира
+-- сменился ход или открылись ворота (отчёт dot 125). Переносим снова, пока не встанет у алтаря.
+local function fetchFromLobby(m)
+	for side = 1, 2 do
+		for _, p in ipairs(teamOf(m, side)) do
+			local root = p.Character and p.Character:FindFirstChild("HumanoidRootPart")
+			if root and not p:GetAttribute("Teleporting") and Visuals.inLobby(root.Position) then
+				Heroes.sendToAltar(p) -- мёртвых и вышедших из матча он пропускает сам
+			end
+		end
+	end
+end
+
 local function runFor(m, seconds)
 	local start = os.clock()
 	local last = start
@@ -781,6 +797,7 @@ local function runFor(m, seconds)
 		sinceIntel += dt
 		if sinceIntel >= INTEL_EVERY then
 			sinceIntel = 0
+			fetchFromLobby(m)
 			local ok, err = pcall(sendIntel, m)
 			if not ok then
 				warn("Сводка для мини-карты: " .. tostring(err))

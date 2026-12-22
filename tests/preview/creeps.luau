@@ -192,7 +192,9 @@ model:SetAttribute("DieAt", nil)
 local root = model.HumanoidRootPart
 local stand = model:FindFirstChildOfClass("Humanoid").HipHeight + root.Size.Y / 2
 local base = root.CFrame
+local rays = 0
 rawset(workspace, "Raycast", function(_, from, dir)
+	rays += 1
 	if not ground then
 		return nil
 	end
@@ -225,6 +227,37 @@ for _, g in ipairs({ { "flat", 0, 0, 0 }, { "uphill", 0, 0, -0.35 }, { "downhill
 	clear()
 end
 ground = nil
+
+-- земля подъехала позже существа, а оно стоит: замер повторяется сам
+do
+	local function bodyY()
+		return joints.Body.Transform.Position.Y
+	end
+	model:SetAttribute("ExposedUntil", nil)
+	root.CFrame += Vector3.new(0, 0, -0.1)
+	run(1)
+	local before = bodyY()
+	ground = { -stand + 1, 0, 0 }
+	run(1.5)
+	assert(bodyY() - before > 0.6, "стоящее существо не нашло подъехавшую землю: " .. bodyY() - before)
+	-- вдали лучей меньше, чем вблизи
+	local function moving(dist)
+		camera(CFrame.new(root.Position + Vector3.new(0, 0, dist)))
+		run(0.5)
+		rays = 0
+		for i = 1, 30 do
+			root.CFrame += Vector3.new(0, 0, i % 2 == 0 and 0.2 or -0.2)
+			run(1 / 30)
+		end
+		return rays
+	end
+	local near, far = moving(20), moving(90)
+	assert(far > 0 and far * 3 < near, "лучей вблизи " .. near .. ", вдали " .. far)
+	print("лучей в секунду на существо: вблизи " .. near .. ", вдали " .. far)
+	camera(CFrame.new(root.Position + Vector3.new(0, 0, 20)))
+	root.CFrame = base
+	ground = nil
+end
 
 -- сервер: корень под землёй поднимается, стоящий на земле и подброшенный не трогаются
 do
