@@ -52,9 +52,12 @@ local LARGE = {
 	jump = { x = -170, y = -140, size = 120 },
 	skill = 64,
 }
-function UiFit.touchLayout(gui)
+function UiFit.smallJump(gui) -- маленькая кнопка прыжка Roblox: телефон, а не планшет
 	local a = areaOf(gui)
-	return math.min(a.X, a.Y) <= 500 and SMALL or LARGE
+	return math.min(a.X, a.Y) <= 500
+end
+function UiFit.touchLayout(gui)
+	return UiFit.smallJump(gui) and SMALL or LARGE
 end
 -- Место столбика умений (Q над W) слева от «Удара»: правый нижний угол столбика от правого нижнего угла экрана
 function UiFit.skillColumn(gui)

@@ -124,6 +124,15 @@ ability("necro", "W", "B", 1.4, { from = HERO.Position, to = FOE, more = { { 0.5
 end } } }, true)
 ability("necro", "W", "C", 1.8, { center = G(0, 0), r = 30 })
 
+-- Новый уровень героя (LevelShow): нарастание и взрыв
+clip("mage.levelup", "mage", 2, { { 0.3, function()
+	LevelShow.charge(G(0, 0), 0.45)
+end }, { 0.75, function()
+	LevelShow.burst(G(0, 0))
+end } }, function()
+	return {}, 0
+end)
+
 -- Серия: одиночный удар, пауза, затем три подряд и сильный. Позы сливаются так же, как в SkillAction.
 for _, class in ipairs({ "mage", "rogue", "necro" }) do
 	local beats = { { 0, 1 }, { 1.0, 1 }, { 1.45, 2 }, { 1.9, 3 }, { 3.0, "charge" }, { 3.65, "heavy" } }

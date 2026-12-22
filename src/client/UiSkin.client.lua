@@ -15,6 +15,7 @@ local playerGui = player:WaitForChild("PlayerGui")
 -- Слои, которые тема не трогает: летящие монеты и вспышки (GameFX) и стандартные окна Roblox
 local SKIP = {
 	GameFX = true,
+	LevelUpFX = true,
 	BubbleChat = true,
 	Chat = true,
 	Freecam = true,

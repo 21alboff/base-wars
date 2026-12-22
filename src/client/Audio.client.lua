@@ -128,8 +128,8 @@ local function play(name, pos, opts)
 	return s
 end
 
-Bank.ui = function(name)
-	play(name, nil, { steady = true })
+Bank.ui = function(name, pitch)
+	play(name, nil, { steady = true, pitch = pitch })
 end
 Bank.at = function(name, pos)
 	if typeof(pos) == "Vector3" then
