@@ -146,7 +146,8 @@ end
 -- Лобби: мелочь далёкого города (папки FarDetail в Visuals/LobbyCity) в лёгком режиме не рисуется
 ------------------------------------------------------------------
 local function isFarDetail(d)
-	return d:IsA("BasePart") and d:FindFirstAncestor("FarDetail") ~= nil
+	-- картинка листвы (Decal) прячется отдельно: сама её деталь и так невидима
+	return (d:IsA("BasePart") or d:IsA("Decal")) and d:FindFirstAncestor("FarDetail") ~= nil
 end
 local function applyLobby()
 	local lobby = workspace:FindFirstChild("LobbyCastle")
