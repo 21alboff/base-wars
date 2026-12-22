@@ -127,8 +127,8 @@ for race, land in pairs(LANDS) do
 				print("ЗАМЕЧАНИЕ: " .. race .. ": нет arrive, sawmill или quarry, квест базы пойдёт у точки появления")
 			end
 		end
-		-- места под здания: от 5 до 8, свои id, цена, не налезают друг на друга и на важные точки
-		say(#land.plots >= 5 and #land.plots <= 8, "мест под здания от 5 до 8, сейчас " .. #land.plots)
+		-- места под здания: от 5 до 7, свои id, цена, не налезают друг на друга и на важные точки
+		say(#land.plots >= 5 and #land.plots <= 7, "мест под здания от 5 до 7, сейчас " .. #land.plots)
 		local ids = {}
 		for i, p in ipairs(land.plots) do
 			local what = "место " .. tostring(p.id)

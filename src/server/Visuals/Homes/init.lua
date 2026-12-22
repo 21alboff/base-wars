@@ -9,6 +9,8 @@ local Visuals = script.Parent
 local Kit = require(Visuals:WaitForChild("Kit"))
 local LobbyHD = require(Visuals:WaitForChild("LobbyHD"))
 
+local Works = require(script:WaitForChild("Works"))
+
 local Homes = {}
 
 local LANDS = {
@@ -196,6 +198,24 @@ function Homes.setPlot(home, plot, built)
 	holder.Parent = home.model
 	Homes.dress(holder)
 	return holder
+end
+
+-- Лесопилка или рудник (id) в holder: здание (built) или пустая площадка. home — своя локация расы или nil.
+function Homes.work(home, race, id, frame, holder, built)
+	local land = LANDS[race]
+	if not built then
+		Works.empty(frame, holder)
+	elseif home and land and land.work then
+		land.work(home.ctx, id, frame, holder)
+	else
+		Works[id](frame, holder)
+	end
+	Kit.trimShadows(holder, Config.Graphics and Config.Graphics.ShadowMinSize or 3)
+end
+
+-- Стол управляющего с договором
+function Homes.desk(frame, holder)
+	Works.desk(frame, holder)
 end
 
 ------------------------------------------------------------------

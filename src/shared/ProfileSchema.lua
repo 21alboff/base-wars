@@ -98,6 +98,8 @@ function Schema.defaults()
 			castles = {}, -- раса -> казна её замка: монеты и доход зданий, считает Shared.Economy
 			finished = {}, -- раса -> true: в замке построено всё, это даёт скидку в других
 			exchange = { day = 0, seals = 0 }, -- сколько печатей сегодня получено обменом монет
+			quest = "", -- начальный квест: "" | "sail" | "signed" | "done" (Shared.HomeQuest)
+			open = false, -- замок открыт без квеста: игроки, которые были до его появления
 			visitors = "friends", -- кто может зайти в гости: "friends" | "all" | "nobody"
 		},
 		-- Коридор испытаний (В3)
@@ -260,6 +262,13 @@ function Schema.migrate(data)
 	-- Профиль от более новой версии игры не понижаем: только дописываем недостающее
 	if (tonumber(data.version) or 0) < Schema.VERSION then
 		data.version = Schema.VERSION
+	end
+	-- Кто играл до начального квеста, входит в свой замок как раньше
+	if type(data.base) ~= "table" then
+		data.base = {}
+	end
+	if data.base.quest == nil then
+		data.base.open = true
 	end
 	reconcile(data, Schema.defaults())
 	return data

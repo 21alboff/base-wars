@@ -23,6 +23,7 @@ local Schema = require(Shared:WaitForChild("ProfileSchema"))
 local Rules = require(Shared:WaitForChild("HomeBaseRules"))
 local HomeWorlds = require(Shared:WaitForChild("HomeWorlds")) -- описание локации каждой расы
 local Server = script.Parent
+local Quest = require(script:WaitForChild("Quest")) -- начальный квест, лесопилка, рудник, стол управляющего
 local Visuals = require(Server:WaitForChild("Visuals"))
 local Profiles = require(Server:WaitForChild("Profiles"))
 local Heroes = require(Server:WaitForChild("Heroes"))
@@ -44,8 +45,10 @@ remotes.Name = "HomeBaseRemotes"
 -- клиент -> сервер: ("enter", race?) | ("leave") | ("visit", userId) | ("setRace", race) | ("setResidents", { "Раса.Класс", ... })
 --                   | ("setVisitors", "friends" | "all" | "nobody") | ("invite", userId) | ("letIn", userId)
 --                   | ("decline", userId) | ("hello")
+--                   | ("questStart") | ("sign") | ("collect") | ("exchange") — квест и стол управляющего (HomeBase.Quest)
 -- сервер -> клиент: состояние { inside, owner, ownerName, race, residents, visitors, players = { ... }, note }
---                   или всплывающее окно { popup = { kind = "invite" | "knock" | "picker", from, name } }
+--                   или всплывающее окно { popup = { kind = "invite" | "knock" | "picker" | "needQuest" | "contract" |
+--                   "keys" | "desk" | "questDone", from, name } }
 local RequestEvent = Instance.new("RemoteEvent")
 RequestEvent.Name = "Request"
 RequestEvent.Parent = remotes
@@ -254,6 +257,7 @@ local function arch(parent, cf, title, color, promptText, attr)
 	return model, prompt, label, veil
 end
 
+local questApi = {} -- чем квест пользуется здесь: заполняется ниже
 local markOut, broadcast, plotPrompt -- описаны ниже: снять метку базы; разослать всем состояние; кнопка «Построить»
 
 local function trialsModule()
@@ -294,6 +298,10 @@ local function build(player, b, plot)
 		return
 	end
 	if Rules.builtOf(base, b.race, b.land)[plot.id] then
+		return
+	end
+	if not Quest.mayBuild(player) then
+		Heroes.notify(player, "Сначала подпишите договор в главной башне замка.")
 		return
 	end
 	local offer = Economy.plotOffer(data, b.race, b.land.plots, plot.id)
@@ -394,12 +402,9 @@ local function buildBase(owner, sameSlot)
 	-- Модель сразу в мире: HD-дома, казарма и Цитадель ищут пол лучом, и пол базы (каменный двор) должен
 	-- уже быть в workspace, иначе луч проходит до рельефа под ним. Всё строится в одном кадре, без пауз.
 	model.Parent = folder
+	Quest.prepare(owner, race)
 	if own then
 		Profiles.update(owner, function(data)
-			-- Пока нет квеста гоблина с постановкой зданий, лесопилка и рудник работают с первого входа в замок.
-			-- Квест ставит их сам, тогда эти две строки убрать.
-			Economy.startProducer(data, race, "sawmill", os.time())
-			Economy.startProducer(data, race, "quarry", os.time())
 			Economy.syncCastle(data, race, land.plots, os.time())
 		end)
 	end
@@ -415,6 +420,7 @@ local function buildBase(owner, sameSlot)
 	if not ok then
 		error("замок не построился: " .. tostring(err)) -- недостроенное уберёт safeBuild
 	end
+	Quest.build(b, questApi)
 	buildResidents(b, residentsOf(owner, race))
 	-- знамя хозяина стоит в (8, -40) от переданной рамки: у своей локации сдвигаем рамку так, чтобы оно встало в land.banner
 	pcall(Cosmetics.homeBanner, model, land.banner and placeFrame(b, land.banner) * CFrame.new(-8, 0, 40) or origin, owner)
@@ -599,8 +605,8 @@ end
 ------------------------------------------------------------------
 -- Вход и выход
 ------------------------------------------------------------------
-local function spawnFrame(b)
-	return placeFrame(b, b.land.spawn) * CFrame.new(0, 3.5, 0)
+local function spawnFrame(b, player)
+	return placeFrame(b, Quest.arrival(player, b) or b.land.spawn) * CFrame.new(0, 3.5, 0)
 end
 
 local BASE_CLOSED = "Эта база ещё закрыта. Её продаёт гоблин в лавке на площади."
@@ -661,7 +667,7 @@ local function putInside(player, b, onArrived)
 	task.spawn(function()
 		local character = player.Character
 		local valid = false
-		Heroes.teleport(player, spawnFrame(b), function()
+		Heroes.teleport(player, spawnFrame(b, player), function()
 			valid = where[player] == ownerId and not player:GetAttribute("MatchSide") and not player:GetAttribute("InTrials")
 			return valid
 		end)
@@ -706,6 +712,12 @@ local function enterOwn(player, race)
 	if not canEnter(player) then
 		return false
 	end
+	local open, why = Quest.mayEnter(player)
+	if not open then
+		sendState(player, why)
+		RequestEvent:FireClient(player, { popup = { kind = "needQuest" } })
+		return false
+	end
 	if building[player] then
 		sendState(player, "Замок ещё строится, подождите пару секунд.")
 		return false
@@ -736,13 +748,6 @@ local function enterOwn(player, race)
 		end
 	end
 	putInside(player, b)
-	-- доход замка собирается при входе хозяина, пока у зданий нет своей кнопки сбора
-	local got = Profiles.update(player, function(data)
-		return Economy.collect(data, b.race, os.time())
-	end) or 0
-	if got > 0 then
-		Heroes.notify(player, "В казну замка: +" .. got .. " монет")
-	end
 	broadcast()
 	return true
 end
@@ -1091,8 +1096,26 @@ RequestEvent.OnServerEvent:Connect(function(player, action, arg)
 		setResidents(player, arg)
 	elseif action == "setVisitors" then
 		setVisitors(player, arg)
+	else
+		Quest.request(player, action, bases[where[player]], questApi)
 	end
 end)
+
+questApi.near = function(player, part, reach)
+	local root = player.Character and player.Character.PrimaryPart
+	return root ~= nil and (root.Position - part.Position).Magnitude <= reach
+end
+questApi.stands = function(player, b, part) -- на этой базе и у этой кнопки
+	return where[player] == b.owner.UserId and HomeBase.isNear(player, part)
+end
+questApi.popup = popup
+questApi.enter = HomeBase.enter
+questApi.goblin = function() -- деталь у ног гоблина-управляющего (ставит HomeBaseServer)
+	local castle = workspace:FindFirstChild("LobbyCastle")
+	local shop = castle and castle:FindFirstChild("QuestGoblin")
+	return shop and shop:FindFirstChild("Counter")
+end
+Quest.watch(bases)
 
 ------------------------------------------------------------------
 -- Присмотр: кто ушёл с базы сам, какие базы пора убрать

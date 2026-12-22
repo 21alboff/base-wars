@@ -2757,7 +2757,18 @@ if SCENARIO == "home" then
 	for _, p in ipairs(land.plots) do
 		built[p.id] = empty == ""
 	end
-	Homes.build(race, origin, model, built)
+	local home = Homes.build(race, origin, model, built)
+	for _, id in ipairs({ "sawmill", "quarry" }) do -- ставит их HomeBase.Quest
+		if land[id] then
+			Homes.work(home, race, id, Homes.frame(land, origin, land[id]), model, empty == "")
+		end
+	end
+	Homes.desk(origin * CFrame.new(9, 0, -20), model)
+	for _, m in ipairs(model:GetDescendants()) do -- в игре детали под готовой моделью убирает LobbyHD
+		if string.match(tostring(m:GetAttribute("HD")), "^Work_") then
+			m:ClearAllChildren()
+		end
+	end
 	local list = {}
 	for i = 1, 12 do
 		list[i] = { race = race, class = Rules.Classes[(i - 1) % 4 + 1] }
@@ -2910,6 +2921,7 @@ end
 if SCENARIO == "lobbyhd" then
 	-- HD-модели площади на заготовках-коробках: каждая встаёт в свой габарит, детали уходят, столкновения и свет остаются
 	local castle = require("LobbyCastle").build(workspace)
+	require("QuestGoblin").build(castle)
 	local before, solid, lights = 0, 0, 0
 	local function count()
 		local n, s, l = 0, 0, 0
@@ -3292,6 +3304,7 @@ if SCENARIO == "ui" then
 	require("MatchRewardUI")
 	require("CollectionUI")
 	require("LobbyShopUI")
+	require("HomeQuestUI")
 	require("StatsUI")
 	-- профиль игрока для коллекции: часть наград открыта, нашивка надета
 	local Schema = require("ProfileSchema")
@@ -3652,6 +3665,99 @@ if SCENARIO == "ui" then
 		end
 		find("LobbyShop", "Tab_weapon").Activated:__fire()
 		find("LobbyShop", "Close").Activated:__fire()
+		-- начальный квест замка: разговор, договор, ключи, стол управляющего и карточка задания
+		do
+			local Request = RS.HomeBaseRemotes.Request
+			localPlayer.UserId, localPlayer.DisplayName = 77, "Очень Длинное Имя 20"
+			local function page(when)
+				local w, body = find("HomeQuest", "Window"), find("HomeQuest", "Body")
+				if not shown(w) then
+					bad(when .. ": окно не открылось")
+					return
+				end
+				inside(w, when)
+				finger(find("HomeQuest", "Close"), when .. ", закрытие", 44)
+				finger(find("HomeQuest", "Main"), when .. ", главная кнопка", 36)
+				local lines = 0
+				for line in string.gmatch(body.Text .. "\n", "(.-)\n") do
+					lines += math.max(1, math.ceil(utf8.len(line) * body.TextSize * 0.56 / body.Size.X.Offset))
+				end
+				if lines * body.TextSize * 1.2 > body.Size.Y.Offset then
+					bad(string.format("%s: текст не влезает, строк %d", when, lines))
+				end
+				for _, name in ipairs({ "Main", "Second" }) do
+					local b = find("HomeQuest", name)
+					if shown(b) and utf8.len(b.Text) * b.TextSize * 0.6 > 2 * b.Size.X.Offset then
+						bad(when .. ": не влезает «" .. b.Text .. "»")
+					end
+				end
+				find("HomeQuest", "Close").Activated:__fire()
+			end
+			local keep = fakeProfile.base
+			local function quest(q, works, open)
+				fakeProfile.base = table.clone(keep)
+				fakeProfile.base.quest, fakeProfile.base.open = q, open == true
+				fakeProfile.base.castles = works and { Kingdom = { coins = 1240, bank = 40, since = 0, extra = 30, sawmill = true, quarry = works > 1 or nil } } or {}
+				RS.ProfileRemotes.Snapshot.OnClientEvent:__fire({ profile = fakeProfile, status = "ok" })
+			end
+			for _, c in ipairs({ { "", nil, false }, { "", nil, true }, { "sail" }, { "signed", 1 }, { "done", 2 } }) do
+				quest(c[1], c[2], c[3])
+				game:GetService("ProximityPromptService").PromptTriggered:__fire({ Name = "QuestTalk" }, localPlayer)
+				page("разговор с управляющим, шаг «" .. c[1] .. "»")
+			end
+			for _, kind in ipairs({ "contract", "keys", "desk", "questDone" }) do
+				Request.OnClientEvent:__fire({ popup = { kind = kind } })
+				page("окно " .. kind)
+			end
+			-- карточка задания в своём замке рядом с плашкой замка
+			local origin = CFrame.new(0, 12, -1800)
+			local bases = Instance.new("Folder")
+			bases.Name = "HomeBases"
+			local base = Instance.new("Model")
+			base.Name = "HomeBase_" .. tostring(localPlayer.UserId)
+			base:SetAttribute("Origin", origin)
+			base:SetAttribute("DeskAt", Vector3.new(0, 3, 0))
+			base:SetAttribute("SawmillAt", Vector3.new(122, 3, -66))
+			base.Parent = bases
+			bases.Parent = workspace
+			localPlayer:SetAttribute("InHomeBase", true)
+			localPlayer:SetAttribute("HomeRace", "Kingdom")
+			localPlayer:SetAttribute("HomeOrigin", origin)
+			local root = localPlayer.Character:FindFirstChild("HumanoidRootPart")
+			localPlayer.Character.PrimaryPart = root
+			root.CFrame = origin * CFrame.new(-84, -2, -172)
+			Request.OnClientEvent:__fire({ inside = true, owner = localPlayer.UserId, ownerName = "Игрок", race = "Kingdom", myRace = "Kingdom", residents = {}, players = {} })
+			for _, c in ipairs({ { "sail" }, { "signed" } }) do
+				quest(c[1], c[2])
+				heartbeat:__fire(1)
+				local card = find("HomeQuest", "Step")
+				if not shown(card) then
+					bad("нет карточки задания на шаге " .. c[1])
+				end
+				inside(card, "карточка задания")
+				apart({ { card, "карточка задания" }, { find("HomeBaseUI", "CollectionButton").Parent, "плашка замка" } })
+				local t = find("HomeQuest", "StepText")
+				local _, _, w = rect(t)
+				if utf8.len(t.Text) * t.TextSize * 0.56 > 2 * w then
+					bad("карточка задания: не влезает «" .. t.Text .. "»")
+				end
+				local marks = workspace:FindFirstChild("HomeQuestMarks")
+				if not marks or #marks:GetChildren() < 10 then
+					bad("нет стрелок на земле на шаге " .. c[1])
+				end
+			end
+			for _, name in ipairs({ "InHomeBase", "HomeRace", "HomeOrigin" }) do
+				localPlayer:SetAttribute(name, nil)
+			end
+			bases:Destroy()
+			Request.OnClientEvent:__fire({ inside = false, race = "Kingdom", myRace = "Kingdom", residents = {}, players = {} })
+			fakeProfile.base = keep
+			RS.ProfileRemotes.Snapshot.OnClientEvent:__fire({ profile = fakeProfile, status = "ok" })
+			heartbeat:__fire(1)
+			if shown(find("HomeQuest", "Step")) then
+				bad("карточка задания осталась в лобби")
+			end
+		end
 		if pg.Collection.DisplayOrder <= pg.BattleUI.DisplayOrder or pg.MatchReward.DisplayOrder <= pg.BattleUI.DisplayOrder then
 			bad("карточка наград или коллекция лежат под лобби")
 		end
@@ -4124,6 +4230,7 @@ if SCENARIO == "homeguard" then
 		sign = { x = 0, y = 30, z = 0 }, border = { { -100, -100 }, { 100, -100 }, { 100, 100 }, { -100, 100 } },
 		dummies = { { 10, 10 } }, targets = {}, siege = {}, nodes = { { 0, 0 }, { 5, 5 } }, edges = { { 1, 2 } }, homes = {},
 		guards = { { x = 3, z = 3, yaw = 0 } },
+		arrive = { x = 60, z = -60, yaw = 180 }, sawmill = { x = 70, z = 0, yaw = 90 }, quarry = { x = -70, z = 0, yaw = -90 },
 		plots = { { id = "mill", name = "Мельница", price = 150, x = 50, z = 50, yaw = 0, w = 20, d = 20 } },
 	}
 	local plotFails = false
@@ -4197,7 +4304,7 @@ if SCENARIO == "homeguard" then
 		p.Character = ch
 		p.Parent = PlayersService
 		profiles[p] = { base = { race = "Kingdom", residents = {}, built = {}, visitors = "friends",
-			owned = { Midnight = true, Temple = true, Pirates = true }, castles = {}, finished = {}, exchange = { day = 0, seals = 0 } },
+			quest = "", open = true, owned = { Midnight = true, Temple = true, Pirates = true }, castles = {}, finished = {}, exchange = { day = 0, seals = 0 } },
 			currencies = { seals = 0 }, shop = { owned = {}, storage = 1 } }
 		table.insert(list, p)
 		return p
@@ -4414,7 +4521,14 @@ if SCENARIO == "homeguard" then
 	wallet.since -= 3 * 3600
 	pass(5)
 	send(B, "enter")
-	check(wallet.coins == 18, "доход за три часа собран при входе: " .. wallet.coins)
+	check(wallet.coins == 0, "вход сам не собирает доход")
+	local function work(id, p)
+		local h = baseOf(B):FindFirstChild("Work_" .. id):FindFirstChild("WorkHandle")
+		p.Character.PrimaryPart.CFrame = h.CFrame
+		h:FindFirstChild("WorkPrompt").Triggered:__fire(p)
+	end
+	work("sawmill", B)
+	check(wallet.coins == 18, "доход за три часа собран у лесопилки: " .. wallet.coins)
 	wallet.coins = 0
 	buy(B)
 	check(profiles[B].base.built["Kingdom.mill"] == nil, "без монет не построить")
@@ -4442,6 +4556,59 @@ if SCENARIO == "homeguard" then
 	send(B, "enter")
 	holder = plot()
 	check(wallet.coins == 280 and holder:GetAttribute("Built") == true, "после перестройки базы здание на месте")
+
+	-- начальный квест: закрытый замок, гоблин, пристань, договор, лесопилка и рудник
+	local N = newPlayer("Новичок", 20)
+	profiles[N].base.open = false
+	local base = profiles[N].base
+	send(N, "enter")
+	check(not Home.isInside(N) and count(N, "needQuest") == 1, "без ключей замок закрыт, игрока ведут к гоблину")
+	send(N, "questStart")
+	check(base.quest == "" and not Home.isInside(N), "издалека квест не взять")
+	local lobbyCastle = Instance.new("Model")
+	lobbyCastle.Name = "LobbyCastle"
+	lobbyCastle.Parent = workspace
+	local goblinModel = Instance.new("Model")
+	goblinModel.Name = "QuestGoblin"
+	goblinModel.Parent = lobbyCastle
+	local counter = Instance.new("Part")
+	counter.Name, counter.CFrame, counter.Parent = "Counter", CFrame.new(1500, 60, 0), goblinModel
+	N.Character.PrimaryPart.CFrame = CFrame.new(1505, 61, 0)
+	send(N, "sign")
+	check(base.quest == "", "договор из лобби не подписать")
+	send(N, "questStart")
+	check(base.quest == "sail" and Home.isInside(N), "гоблин отвёз в замок")
+	local origin = N:GetAttribute("HomeOrigin")
+	check(origin and (origin:PointToObjectSpace(N.Character.PrimaryPart.Position) - Vector3.new(60, 3.5, -60)).Magnitude < 1, "первый приход на пристань")
+	local function use(holder, handleName, promptName, p)
+		local h = baseOf(N):FindFirstChild(holder):FindFirstChild(handleName)
+		p.Character.PrimaryPart.CFrame = h.CFrame
+		h:FindFirstChild(promptName).Triggered:__fire(p)
+	end
+	use("Work_sawmill", "WorkHandle", "WorkPrompt", N)
+	check(next(base.castles) == nil, "до договора лесопилку не поставить")
+	send(N, "sign")
+	check(base.quest == "sail", "вдали от стола договор не подписать")
+	use("QuestDesk", "DeskHandle", "WorkPrompt", N)
+	check(count(N, "contract") == 1, "у стола открывается договор")
+	send(N, "sign")
+	check(base.quest == "signed" and count(N, "keys") == 1, "договор подписан, ключи выданы")
+	use("Work_sawmill", "WorkHandle", "WorkPrompt", N)
+	check(base.castles.Kingdom.sawmill and not base.castles.Kingdom.quarry and base.quest == "signed", "лесопилка стоит")
+	use("Work_quarry", "WorkHandle", "WorkPrompt", N)
+	check(base.castles.Kingdom.quarry and base.quest == "done" and count(N, "questDone") == 1, "рудник стоит, квест пройден")
+	base.castles.Kingdom.since -= 2 * 3600
+	send(N, "setVisitors", "all")
+	send(A, "visit", 20)
+	use("Work_quarry", "WorkHandle", "WorkPrompt", A)
+	check(Home.isInside(A) and base.castles.Kingdom.coins == 0, "гость чужой доход не собирает")
+	use("QuestDesk", "DeskHandle", "WorkPrompt", N)
+	check(count(N, "desk") == 1, "после договора стол показывает казну")
+	send(N, "collect")
+	check(base.castles.Kingdom.coins == 12, "сбор у стола: " .. base.castles.Kingdom.coins)
+	pass(5)
+	send(N, "enter", "Midnight")
+	check(base.castles.Midnight and base.castles.Midnight.sawmill and base.castles.Midnight.quarry, "во второй базе здания работают сразу")
 
 	print(string.format("-- свой замок, вход и приглашения: проверок %d, ошибок %d", total, failed))
 	assert(failed == 0, "вход и приглашения в замке")

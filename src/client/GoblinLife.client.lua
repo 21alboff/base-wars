@@ -453,10 +453,12 @@ local function each(visit)
 		end
 	end
 	local castle = workspace:FindFirstChild("LobbyCastle")
-	local shop = castle and castle:FindFirstChild("GoblinBank")
-	local seller = shop and shop:FindFirstChild("Seller")
-	if seller and (shops[shop] or seller:FindFirstChildWhichIsA("Bone", true)) then
-		visit(shop)
+	for _, name in ipairs({ "GoblinBank", "QuestGoblin" }) do -- ростовщик и управляющий замками
+		local shop = castle and castle:FindFirstChild(name)
+		local seller = shop and shop:FindFirstChild("Seller")
+		if seller and (shops[shop] or seller:FindFirstChildWhichIsA("Bone", true)) then
+			visit(shop)
+		end
 	end
 end
 

@@ -46,10 +46,12 @@ Home.plots = {
 	{ id = "tavern", name = "Таверна", price = 200, x = 50, z = 122, yaw = 22, w = 26, d = 24 },
 	{ id = "stable", name = "Конюшня", price = 220, x = 90, z = -122, yaw = 143, w = 36, d = 26 },
 	{ id = "winery", name = "Винодельня", price = 260, x = 104, z = 104, yaw = 45, w = 30, d = 26 },
-	{ id = "chapel", name = "Часовня", price = 300, x = -138, z = 74, yaw = -62, w = 26, d = 34 },
 	{ id = "mill", name = "Ветряная мельница", price = 340, x = 172, z = -14, yaw = 95, w = 26, d = 26 },
 	{ id = "lighthouse", name = "Маяк", price = 400, x = -172, z = -98, yaw = -120, w = 24, d = 24 },
 }
+
+-- Часовня стоит сразу, она не продаётся
+Home.chapel = { x = -138, z = 74, yaw = -62 }
 
 -- Дома деревни, все разные: x, z, поворот, вид (модель Isle_House<вид>)
 Home.houses = {
@@ -132,7 +134,7 @@ flat(-84, -122, 12, 8, -3) -- у причала
 for _, p in ipairs(Home.plots) do
 	flat(p.x, p.z, math.sqrt(p.w ^ 2 + p.d ^ 2) / 2 + 1)
 end
-for _, p in ipairs({ Home.sawmill, Home.quarry }) do
+for _, p in ipairs({ Home.sawmill, Home.quarry, Home.chapel }) do
 	flat(p.x, p.z, 20)
 end
 for _, h in ipairs(Home.houses) do

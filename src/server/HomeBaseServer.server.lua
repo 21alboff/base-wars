@@ -1,6 +1,6 @@
 -- Script "HomeBaseServer" -> ServerScriptService.Server
 -- Запускает свою базу игрока (вся логика в модуле Server.HomeBase) и вешает кнопку «Войти»
--- на портал «Мой замок» площади лобби (сам портал строит Visuals/LobbyCastle).
+-- на портал «Мой замок» площади лобби (сам портал строит Visuals/LobbyCastle). Там же ставит гоблина-управляющего.
 
 local Server = script.Parent
 local HomeBase = require(Server:WaitForChild("HomeBase"))
@@ -35,5 +35,13 @@ task.spawn(function()
 	-- в комнате матча (отдельный сервер одного боя) портал «Мой замок» не работает: на базу ходят из лобби
 	if not require(script.Parent:WaitForChild("Rooms")).isMatchServer() then
 		wirePortal()
+		local castle = workspace:FindFirstChild("LobbyCastle")
+		if castle then
+			local QuestGoblin = require(Server:WaitForChild("Visuals"):WaitForChild("QuestGoblin"))
+			local ok, err = pcall(QuestGoblin.build, castle)
+			if not ok then
+				warn("Гоблин-управляющий: " .. tostring(err))
+			end
+		end
 	end
 end)
