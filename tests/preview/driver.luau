@@ -2285,17 +2285,39 @@ if SCENARIO == "homebase" then
 end
 
 if SCENARIO == "lobbycastle" then
-	-- лобби — закрытый замок за краем карты: стены, башни, закрытые ворота, фонтан, места арок
+	-- лобби — круглая площадь над обрывом: стена города, порталы, палатка, статуя, ущелье, замок за рекой
 	local LobbyCastle = require("LobbyCastle")
 	local model = LobbyCastle.build(workspace)
-	for _, which in ipairs({ "home", "trials" }) do
-		local p = Instance.new("Part")
-		p.Size = Vector3.new(10, 12, 2)
-		p.CFrame = LobbyCastle.archSpot(which) * CFrame.new(0, 6, 0)
-		p.Color = which == "home" and Color3.fromRGB(120, 180, 255) or Color3.fromRGB(255, 170, 60)
-		p.Parent = workspace
+	require("LobbyCity").terrain(LobbyCastle.CENTER)
+	-- площадь рабочая: точка появления и круги внутри преград, круги не налезают друг на друга и на твёрдые детали
+	assert(LobbyCastle.contains(LobbyCastle.spawnPosition()), "лобби: точка появления вне площади")
+	assert(LobbyCastle.fellFrom(LobbyCastle.CENTER + Vector3.new(-110, -60, 0)), "лобби: упавший в ущелье не замечен")
+	assert(not LobbyCastle.fellFrom(Vector3.new(0, 40, 0)), "лобби: поле боя принято за ущелье")
+	local spots, modes = { { p = LobbyCastle.spawnPosition(), r = 4 } }, {}
+	for _, z in ipairs(model:FindFirstChild("Zones"):GetChildren()) do
+		if z.Name == "LobbyZone" then
+			modes[z:GetAttribute("Mode")] = true
+			table.insert(spots, { p = z.Position, r = z:GetAttribute("Radius") })
+		end
 	end
-	print(string.format("-- деталей в замке-лобби: %d", #model:GetDescendants()))
+	for _, id in ipairs({ "duel", "bot", "team", "teambot" }) do
+		assert(modes[id], "лобби: нет круга " .. id)
+	end
+	assert(LobbyCastle.portal("home") and LobbyCastle.portal("trials"), "лобби: нет портала замка или Коридора")
+	for i, a in ipairs(spots) do
+		for j = i + 1, #spots do
+			assert((a.p - spots[j].p).Magnitude > a.r + spots[j].r, "лобби: круги пересекаются")
+		end
+		for _, d in ipairs(model:GetDescendants()) do
+			if d:IsA("BasePart") and d.CanCollide and d.Name ~= "Floor" then
+				local q = d.CFrame:PointToObjectSpace(a.p + Vector3.new(0, 3, 0))
+				local dx, dy, dz = math.max(math.abs(q.X) - d.Size.X / 2, 0), math.max(math.abs(q.Y) - d.Size.Y / 2, 0), math.max(math.abs(q.Z) - d.Size.Z / 2, 0)
+				assert(dx * dx + dy * dy + dz * dz > (a.r * 0.8) ^ 2, "лобби: в круге стоит " .. d.Name)
+			end
+		end
+	end
+	print("-- площадь: точка появления, 4 круга и 2 портала свободны")
+	print(string.format("-- деталей в лобби: %d", #model:GetDescendants()))
 end
 
 __DUMP()

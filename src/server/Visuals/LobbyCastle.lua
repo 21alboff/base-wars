@@ -1,275 +1,433 @@
--- Лобби — закрытый замок далеко за краем боевой карты (x = 1500). Здесь игроки появляются, выбирают
--- расу и режим, собирают группу; отсюда арки ведут на свою базу и в Коридор испытаний.
--- На поле боя из замка не выйти: стены высокие, ворота закрыты, поверх стен стоят невидимые преграды.
+-- Лобби — закрытая круглая площадь над обрывом, далеко за краем боевой карты (x = 1500). Здесь игроки появляются,
+-- выбирают расу и режим, собирают группу; отсюда порталы ведут в бой, в свой замок и в Коридор испытаний.
+-- С площади не выйти: с одной стороны стена города, с другой обрыв, по кругу невидимые преграды.
 -- В бой героев переносит сервер (к алтарю), после матча — обратно сюда.
 --
--- Схема (вид сверху, двор 112 × 112 стадов, центр в LobbyCastle.CENTER):
---      север: арка «Моя база» (z − 26)
---      центр: точка появления, фонтан
---      юг:    арка Коридора (z + 26)
---      восток: закрытые ворота с решёткой, за ними ничего нет
---      запад:  зоны «2 на 2» и «2 против 2 ботов» (большие круги)
---      восток, перед воротами: зоны «1 на 1» и «1 против бота» в ряд
+-- Схема (вид сверху, CENTER — центр площади, радиус LobbyCastle.R):
+--      восток (+X): стена города, посередине палатка торговца; за стеной город террасами (Visuals/LobbyCity)
+--      вдоль стены от палатки к обрыву, по портальной арке на каждом месте:
+--          к северу (-Z): «1 на 1», «1 против бота», Коридор испытаний
+--          к югу (+Z):    «2 на 2», «2 против 2 ботов», «Мой замок»
+--      центр: статуя лучшего игрока (Visuals/LobbyStatue, выбирает TopPlayer.server.lua)
+--      запад (-X): балюстрада над обрывом, внизу река, за ней замок с поднятым мостом
+--      точка появления — у обрыва, лицом к палатке: видно статую, порталы и город
 --
--- Зона старта матча — светящийся круг на полу со щитом-вывеской. Встал в круг — на экране открывается
+-- Зона старта матча — светящийся круг перед порталом. Встал в круг — на экране открывается
 -- выбор замка, класса и кнопка «Найти бой» (клиент DraftUI сам видит, в какой зоне герой).
 -- Каждая зона — деталь "LobbyZone" в папке Zones: атрибуты Mode (режим Shared.Modes) и Radius.
+-- build() выполняется первым при запуске сервера, поэтому в нём нельзя ждать и загружать модели.
+
+local Kit = require(script.Parent:WaitForChild("Kit"))
+local LobbyCity = require(script.Parent:WaitForChild("LobbyCity"))
+local LobbyStatue = require(script.Parent:WaitForChild("LobbyStatue"))
+local M = Kit.Mat
 
 local LobbyCastle = {}
 
-LobbyCastle.CENTER = Vector3.new(1500, 60, 0) -- пол двора на высоте 60
-LobbyCastle.HALF = 56 -- половина стороны двора
-LobbyCastle.WALL_H = 26
+LobbyCastle.CENTER = Vector3.new(1500, 60, 0) -- пол площади на высоте 60
+LobbyCastle.R = 72 -- радиус площади
+LobbyCastle.WALL_H = 22
+LobbyCastle.WALL_DEG = 100 -- стена города занимает от -100 до +100 градусов, дальше обрыв
 
-local STONE = Color3.fromRGB(150, 142, 128)
-local STONE_DARK = Color3.fromRGB(112, 106, 96)
-local FLOOR = Color3.fromRGB(128, 122, 110)
-local GRASS = Color3.fromRGB(86, 128, 62)
-local WOOD = Color3.fromRGB(96, 66, 40)
-local IRON = Color3.fromRGB(58, 58, 62)
-local BANNER = { Color3.fromRGB(60, 100, 210), Color3.fromRGB(196, 58, 50), Color3.fromRGB(214, 170, 60) }
-
-local function part(parent, name, size, cf, color, material, props)
-	local p = Instance.new("Part")
-	p.Name = name
-	p.Anchored = true
-	p.Size = size
-	p.CFrame = cf
-	p.Color = color
-	p.Material = material or Enum.Material.SmoothPlastic
-	p.TopSurface = Enum.SurfaceType.Smooth
-	p.BottomSurface = Enum.SurfaceType.Smooth
-	for k, v in pairs(props or {}) do
-		p[k] = v
-	end
-	p.Parent = parent
-	return p
+local function rgb(r, g, b)
+	return Color3.fromRGB(r, g, b)
 end
+local SAND = rgb(206, 184, 144)
+local SAND_DARK = rgb(164, 142, 106)
+local FLOOR = rgb(186, 172, 146)
+local FLOOR_DARK = rgb(140, 126, 106)
+local FLOOR_LIGHT = rgb(214, 202, 176)
+local WOOD = rgb(98, 66, 42)
+local IRON = rgb(58, 58, 62)
+local GOLD = rgb(222, 178, 70)
+local RED = rgb(186, 52, 44)
+local CREAM = rgb(240, 226, 196)
+local LEAF = rgb(62, 94, 48)
 
-local function deco(p)
-	p.CanCollide = false
-	p.CanQuery = false
-	p.CastShadow = false
-	return p
-end
-
--- Невидимая преграда до неба
-local function barrier(parent, size, pos)
-	return part(parent, "LobbyBarrier", size, CFrame.new(pos), STONE, nil, {
-		Transparency = 1,
-		CanQuery = false,
-		CastShadow = false,
-	})
-end
-
--- Зоны старта: режим, центр (смещение от центра двора), радиус круга, цвет
-LobbyCastle.ZONES = {
-	{ mode = "team", offset = Vector3.new(-36, 0, -14), radius = 8, color = Color3.fromRGB(70, 120, 230) },
-	{ mode = "teambot", offset = Vector3.new(-36, 0, 14), radius = 8, color = Color3.fromRGB(70, 190, 100) },
-	{ mode = "duel", offset = Vector3.new(38, 0, -16), radius = 6, color = Color3.fromRGB(220, 90, 70) },
-	{ mode = "bot", offset = Vector3.new(38, 0, 16), radius = 6, color = Color3.fromRGB(230, 180, 60) },
+-- Порталы вдоль стены: угол от палатки, цвет. mode — круг старта матча, which — вход в свой замок или Коридор
+LobbyCastle.PORTALS = {
+	{ mode = "duel", deg = -30, color = rgb(226, 84, 64) },
+	{ mode = "bot", deg = -54, color = rgb(236, 180, 60) },
+	{ which = "trials", deg = -78, color = rgb(255, 140, 60), title = "Коридор испытаний" },
+	{ mode = "team", deg = 30, color = rgb(74, 130, 240) },
+	{ mode = "teambot", deg = 54, color = rgb(74, 200, 110) },
+	{ which = "home", deg = 78, color = rgb(150, 110, 240), title = "Мой замок" },
 }
+local ZONE_R, ZONE_AT = 7, 58 -- радиус круга и расстояние от центра площади
 
--- Пол двора, высота пола
+-- Рамка на полу по углу и расстоянию от центра, лицом (-Z) к центру площади
+local function ring(deg, r)
+	local c = LobbyCastle.CENTER
+	local x, z = LobbyCity.polar(deg, r)
+	return CFrame.lookAt(c + Vector3.new(x, 0, z), c)
+end
+
 function LobbyCastle.floorY()
 	return LobbyCastle.CENTER.Y
 end
 
--- Где стоят арки: «Моя база» на севере, Коридор на юге (оба лицом к центру)
-function LobbyCastle.archSpot(which)
+-- Точка появления: у обрыва, чуть в стороне от статуи, лицом к палатке торговца
+function LobbyCastle.spawnFrame()
 	local c = LobbyCastle.CENTER
-	local dz = which == "trials" and 26 or -26
-	local p = Vector3.new(c.X, c.Y, c.Z + dz)
-	return CFrame.lookAt(p, Vector3.new(c.X, c.Y, c.Z))
+	return CFrame.lookAt(c + Vector3.new(-42, 0.5, 26), c + Vector3.new(60, 0.5, 0))
+end
+function LobbyCastle.spawnPosition()
+	return LobbyCastle.spawnFrame().Position
+end
+
+-- Точка на площади (с запасом на стены и прыжок)
+function LobbyCastle.contains(p)
+	local c, r = LobbyCastle.CENTER, LobbyCastle.R + 8
+	local dx, dz = p.X - c.X, p.Z - c.Z
+	return dx * dx + dz * dz <= r * r and p.Y >= c.Y - 10 and p.Y <= c.Y + 80
+end
+
+-- Герой рядом с площадью, но не на ней: как-то перебрался через преграду и упал в ущелье или в город
+function LobbyCastle.fellFrom(p)
+	local c = LobbyCastle.CENTER
+	return math.abs(p.X - c.X) < 700 and math.abs(p.Z - c.Z) < 700 and not LobbyCastle.contains(p)
+end
+
+-- Подпись на лицевой стороне детали
+local function label(gui, name, y, h, text, font, color)
+	local t = Instance.new("TextLabel")
+	t.Name = name
+	t.BackgroundTransparency = 1
+	t.Position = UDim2.fromScale(0.04, y)
+	t.Size = UDim2.fromScale(0.92, h)
+	t.Font = font
+	t.TextScaled = true
+	t.TextColor3 = color
+	t.TextStrokeTransparency = 0.3
+	t.Text = text
+	t.Parent = gui
+	return t
+end
+local function face(part, name, pixels)
+	local gui = Instance.new("SurfaceGui")
+	gui.Name = name
+	gui.Face = Enum.NormalId.Front
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.PixelsPerStud = pixels or 40
+	gui.LightInfluence = 0
+	gui.Parent = part
+	return gui
+end
+
+local function floor(model, c)
+	local R = LobbyCastle.R
+	local k = Kit.new(model, CFrame.new(c))
+	-- бастион, на котором стоит площадь: каменный барабан до самого дна ущелья
+	k.tube(2 * R + 8, 84, 0, -43, 0, SAND_DARK, M.Stone).Name = "Rock"
+	k.tube(2 * R + 12, 4, 0, -4, 0, SAND, M.Limestone)
+	local base = Kit.solid(k.tube(2 * R + 4, 1, 0, -0.5, 0, FLOOR, M.Stone))
+	base.Name = "Floor"
+	base.CanTouch = true
+	-- узор: кольца мозаики, каждое чуть выше прежнего
+	for i, d in ipairs({ { 132, FLOOR_DARK }, { 128, FLOOR }, { 84, FLOOR_DARK }, { 80, FLOOR_LIGHT }, { 64, GOLD:Lerp(FLOOR, 0.5) }, { 62, FLOOR } }) do
+		Kit.noShadow(k.tube(d[1], 0.05 + i * 0.04, 0, 0, 0, d[2], M.Pavement))
+	end
+	-- дорожки от центра к порталам и палатке
+	for _, deg in ipairs({ -78, -54, -30, 0, 30, 54, 78 }) do
+		local p = Kit.new(model, ring(deg, 41))
+		Kit.noShadow(p.box(6, 0.1, 22, 0, 0.27, 0, FLOOR_LIGHT, M.Pavement))
+	end
+end
+
+local function wall(model)
+	local R, WH, D = LobbyCastle.R, LobbyCastle.WALL_H, LobbyCastle.WALL_DEG
+	for deg = -D + 5, D - 5, 10 do
+		local k = Kit.new(model, ring(deg, R + 3))
+		Kit.solid(k.box(13.6, WH, 6, 0, WH / 2, 0, SAND, M.Limestone)).Name = "Wall"
+		k.box(13.8, 3, 7, 0, 1.5, 0, SAND_DARK, M.Stone)
+		k.box(13.8, 1.4, 7.4, 0, WH - 1.5, 0, SAND_DARK, M.Limestone)
+		for _, x in ipairs({ -3.4, 3.4 }) do
+			Kit.noShadow(k.box(3.6, 3, 2.4, x, WH + 1.5, -1.6, SAND, M.Limestone))
+		end
+	end
+	-- башни, которыми стена упирается в обрыв
+	for _, s in ipairs({ -1, 1 }) do
+		local k = Kit.new(model, ring(s * (D + 4), R + 4))
+		Kit.solid(k.tube(19, 46, 0, 23, 0, SAND, M.Limestone))
+		k.tube(22, 50, 0, -26, 0, SAND_DARK, M.Stone)
+		k.tube(21.5, 3, 0, 38, 0, SAND_DARK, M.Limestone)
+		LobbyCity.cone(k, 21, 18, 0, 46, 0, rgb(176, 92, 58), 6)
+		Kit.noShadow(k.tube(0.6, 9, 0, 67, 0, WOOD, M.Wood))
+		Kit.noShadow(k.box(6, 3.6, 0.3, 3, 69, 0, RED, M.Fabric))
+		Kit.noShadow(k.box(2.2, 7, 1, 0, 28, -9.2, rgb(255, 190, 104), M.Neon))
+	end
+	-- между порталами: кипарис в кадке и знамя на стене
+	for _, deg in ipairs({ -66, -42, -17, 17, 42, 66 }) do
+		local k = Kit.new(model, ring(deg, R - 3.4))
+		Kit.solid(k.tube(5, 2.4, 0, 1.2, 0, SAND_DARK, M.Limestone))
+		k.tube(3.8, 7, 0, 5.6, 0, LEAF, M.Leaf)
+		k.tube(2.4, 5, 0, 11, 0, LEAF, M.Leaf)
+	end
+	-- балюстрада над обрывом: низкая, чтобы реку и замок было видно
+	for deg = D + 15, 360 - D - 15, 10 do
+		if math.abs(deg - 180) > 6 then
+			local k = Kit.new(model, ring(deg, R + 0.6))
+			Kit.solid(k.box(12.9, 0.9, 2.2, 0, 3.6, 0, SAND, M.Limestone))
+			Kit.solid(k.box(12.9, 0.8, 2.2, 0, 0.4, 0, SAND, M.Limestone))
+			for _, x in ipairs({ -4, 0, 4 }) do
+				Kit.noShadow(k.tube(1.1, 2.6, x, 2, 0, SAND, M.Limestone))
+			end
+			k.box(2.2, 5, 2.8, 6.4, 2.5, 0, SAND_DARK, M.Limestone)
+		end
+	end
+	-- выход на мост закрыт кованой решёткой
+	local g = Kit.new(model, ring(180, R + 0.6))
+	for _, s in ipairs({ -1, 1 }) do
+		Kit.solid(g.box(4, 11, 4, s * 9, 5.5, 0, SAND, M.Limestone))
+		g.box(5, 1, 5, s * 9, 11, 0, SAND_DARK, M.Limestone)
+		Kit.noShadow(g.ball(2.6, s * 9, 12.8, 0, rgb(255, 176, 80), M.Neon))
+	end
+	for i = -5, 5 do
+		Kit.noShadow(g.box(0.4, 7, 0.4, i * 1.3, 3.5, 0, IRON, M.Metal))
+	end
+	for _, y in ipairs({ 1, 6 }) do
+		Kit.noShadow(g.box(14, 0.5, 0.6, 0, y, 0, IRON, M.Metal))
+	end
+end
+
+-- Невидимые преграды по всему кругу до неба: ни через стену, ни в обрыв
+local function barriers(model)
+	for deg = 0, 350, 10 do
+		local b = Kit.new(model, ring(deg, LobbyCastle.R)).box(13, 400, 2, 0, 200, 0, SAND, M.Smooth)
+		b.Name = "LobbyBarrier"
+		b.Transparency = 1
+		b.CanCollide = true
+		b.CastShadow = false
+	end
+end
+
+local function portals(model)
+	local zones = Instance.new("Folder")
+	zones.Name = "Zones"
+	for _, p in ipairs(LobbyCastle.PORTALS) do
+		local k = Kit.new(model, ring(p.deg, LobbyCastle.R - 1.6))
+		-- арка: ступень, столбы, полукруглый верх из клиновых камней
+		k.box(17, 0.5, 5, 0, 0.25, -0.5, SAND_DARK, M.Limestone)
+		for _, s in ipairs({ -1, 1 }) do
+			Kit.solid(k.box(3, 12, 3.6, s * 6.6, 6, 0, SAND_DARK, M.Limestone))
+			k.box(3.8, 1.2, 4.4, s * 6.6, 12, 0, SAND, M.Limestone)
+			Kit.noShadow(k.box(0.5, 9, 0.3, s * 6.6, 6, -1.9, p.color, M.Neon))
+		end
+		for i = 0, 6 do
+			local a = math.rad(i * 30)
+			k.box(3.7, 2.8, 3.4, math.cos(a) * 6.6, 12 + math.sin(a) * 6.6, 0, i == 3 and GOLD or SAND_DARK, M.Limestone, 0, 0, i * 30 - 90)
+		end
+		-- завеса портала
+		local veil = Kit.noShadow(k.box(10.2, 12, 0.5, 0, 6, 0, p.color, M.Neon))
+		veil.Name = "PortalVeil"
+		veil.Transparency = 0.45
+		local top = Kit.noShadow(k.tube(10.4, 0.4, 0, 12, 0, p.color, M.Neon, 90))
+		top.Transparency = 0.45
+		local light = Instance.new("PointLight")
+		light.Color = p.color
+		light.Range = 20
+		light.Brightness = 1.4
+		light.Shadows = false
+		light.Parent = veil
+		local sparks = Instance.new("ParticleEmitter")
+		sparks.Rate = 6
+		sparks.Lifetime = NumberRange.new(1.5, 2.5)
+		sparks.Speed = NumberRange.new(1.5, 3)
+		sparks.Size = NumberSequence.new(0.5, 0)
+		sparks.Color = ColorSequence.new(p.color)
+		sparks.LightEmission = 1
+		sparks.EmissionDirection = Enum.NormalId.Front
+		sparks.Parent = veil
+		if p.which then
+			veil:SetAttribute("Portal", p.which) -- по нему HomeBaseServer и TrialServer вешают кнопку «Войти»
+		end
+
+		-- вывеска над аркой: название и сколько людей ждут
+		local board = k.box(17, 5.4, 0.6, 0, 22.4, -2, p.color:Lerp(Color3.new(0, 0, 0), 0.5), M.Planks)
+		k.box(18, 6.4, 0.4, 0, 22.4, -1.7, GOLD, M.Metal)
+		board.Name = p.mode and "ZoneSign" or "PortalSign"
+		local gui = face(board, "ZoneLabel")
+		label(gui, "Title", p.mode and 0.04 or 0.16, p.mode and 0.58 or 0.68, p.title or p.mode, Enum.Font.GothamBlack, rgb(255, 244, 214))
+
+		if p.mode then
+			label(gui, "Waiting", 0.62, 0.34, "встаньте в круг", Enum.Font.GothamBold, rgb(235, 235, 235))
+			board:SetAttribute("Mode", p.mode)
+			board.Parent = zones
+			local z = Kit.new(zones, ring(p.deg, ZONE_AT))
+			local disc = Kit.noShadow(z.tube(2 * ZONE_R, 0.3, 0, 0.3, 0, p.color:Lerp(FLOOR, 0.5), M.Smooth))
+			disc.Name = "LobbyZone"
+			disc.Transparency = 0.15
+			disc:SetAttribute("Mode", p.mode)
+			disc:SetAttribute("Radius", ZONE_R)
+			for i = 0, 15 do
+				local a = i * 22.5
+				local rim = Kit.noShadow(z.box(1.4, 0.5, 0.8, math.sin(math.rad(a)) * ZONE_R, 0.45, math.cos(math.rad(a)) * ZONE_R, p.color, M.Neon, 0, a, 0))
+				rim.Name = "ZoneRim"
+			end
+		end
+	end
+	zones.Parent = model
+end
+
+-- Палатка торговца посередине стены: полосатый навес, прилавок с товаром, гоблин за прилавком
+local function merchant(model)
+	local tent = Instance.new("Model")
+	tent.Name = "MerchantTent"
+	local k = Kit.new(tent, ring(0, LobbyCastle.R - 9))
+	Kit.noShadow(k.box(24, 0.2, 17, 0, 0.35, -1, rgb(140, 44, 52), M.Fabric)) -- ковёр
+	Kit.noShadow(k.box(22.4, 0.24, 15.4, 0, 0.36, -1, rgb(196, 150, 84), M.Fabric))
+	for _, sx in ipairs({ -1, 1 }) do
+		for _, sz in ipairs({ -1, 1 }) do
+			Kit.solid(k.tube(0.9, 11, sx * 10.6, 5.5, sz * 6, WOOD, M.Wood))
+		end
+		-- боковые полотнища
+		k.box(0.3, 9.6, 7, sx * 10.8, 6, 3, RED, M.Fabric)
+	end
+	Kit.solid(k.box(21, 10, 0.4, 0, 5.6, 6.2, CREAM, M.Fabric))
+	for i = -3, 3 do -- полосы крыши и фестоны
+		local color = i % 2 == 0 and RED or CREAM
+		LobbyCity.gable(k.sub(i * 3.5, 0, 0), 3.5, 5.4, 16, 0, 11, 0, color, M.Fabric)
+		Kit.noShadow(k.box(3.5, 1.8, 0.3, i * 3.5, 10.3, -8, color, M.Fabric))
+		Kit.noShadow(k.tube(3.4, 0.3, i * 3.5, 9.5, -8, color, M.Fabric, 90))
+	end
+	Kit.noShadow(k.ball(1.6, 0, 17, 0, GOLD, M.Metal))
+	-- прилавок и товар
+	local counter = Kit.solid(k.box(15, 3.4, 3, 0, 1.7, -3.4, WOOD, M.Planks))
+	counter.Name = "Counter"
+	k.box(15.8, 0.4, 3.8, 0, 3.6, -3.4, rgb(150, 108, 66), M.Wood)
+	for i, col in ipairs({ rgb(230, 60, 70), rgb(80, 150, 240), rgb(90, 210, 110) }) do
+		Kit.noShadow(k.ball(1.2, -6.8 + i * 1.5, 4.4, -3.6, col, M.Glass))
+		Kit.noShadow(k.tube(0.4, 0.8, -6.8 + i * 1.5, 5.2, -3.6, CREAM, M.Smooth))
+	end
+	k.box(2.8, 1.5, 1.8, 5, 4.5, -3.4, rgb(120, 74, 40), M.Planks) -- ларец с печатями
+	Kit.noShadow(k.box(3, 0.4, 2, 5, 4.7, -3.4, GOLD, M.Metal))
+	Kit.noShadow(k.box(0.5, 5.4, 0.2, -9.6, 6, 5.8, Kit.C.steel, M.Metal, 0, 0, 20))
+	for _, s in ipairs({ -1, 1 }) do
+		Kit.solid(k.tube(3, 3.6, s * 13.4, 1.8, 1, WOOD, M.Planks))
+		Kit.solid(k.box(3.4, 3.4, 3.4, s * 13.8, 1.7, -3.4, rgb(140, 100, 60), M.Planks, 0, s * 14, 0))
+		-- фонари под навесом
+		local lamp = Kit.noShadow(k.ball(1.3, s * 7.4, 8.8, -6.6, rgb(255, 196, 110), M.Neon))
+		local light = Instance.new("PointLight")
+		light.Color = rgb(255, 196, 120)
+		light.Range = 16
+		light.Shadows = false
+		light.Parent = lamp
+	end
+	-- гоблин-торговец
+	local skin, robe = rgb(110, 160, 70), rgb(120, 70, 120)
+	local g = k.sub(0, 0, 0.6, 0, 0, 0, 1.45)
+	local seller = {
+		g.box(1.9, 3, 1.3, 0, 1.9, 0, robe, M.Fabric),
+		g.box(1.7, 1.5, 1.5, 0, 4.2, 0, skin),
+		g.box(1.3, 0.3, 0.4, -1.3, 4.5, 0, skin, nil, 0, 0, 20),
+		g.box(1.3, 0.3, 0.4, 1.3, 4.5, 0, skin, nil, 0, 0, -20),
+		g.box(0.4, 0.4, 0.8, 0, 4.1, -1, skin),
+		g.ball(0.35, -0.4, 4.5, -0.75, rgb(255, 230, 90), M.Neon),
+		g.ball(0.35, 0.4, 4.5, -0.75, rgb(255, 230, 90), M.Neon),
+		g.box(2, 0.5, 1.9, 0, 5.1, 0, RED, M.Fabric),
+		g.box(0.5, 1.8, 0.5, -1.2, 2.6, -0.6, robe, M.Fabric, 50),
+		g.box(0.5, 1.8, 0.5, 1.2, 2.6, -0.6, robe, M.Fabric, 50),
+	}
+	for _, p in ipairs(seller) do
+		p.Name = "SellerPart"
+	end
+	-- вывеска
+	local board = k.box(15, 3.2, 0.5, 0, 12.6, -8.3, WOOD, M.Planks)
+	Kit.noShadow(k.box(15.8, 4, 0.3, 0, 12.6, -8, GOLD, M.Metal))
+	label(face(board, "ShopLabel"), "Title", 0.12, 0.76, "Лавка торговца", Enum.Font.GothamBlack, rgb(255, 244, 214))
+	-- кнопку слушает клиент (CollectionUI): открывается окно украшений за печати
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = "MerchantShop"
+	prompt.ActionText = "Открыть лавку"
+	prompt.ObjectText = "Торговец: украшения за печати"
+	prompt.HoldDuration = 0
+	prompt.MaxActivationDistance = 14
+	prompt.RequiresLineOfSight = false
+	prompt.Parent = counter
+	tent.Parent = model
+end
+
+local function monument(model, c)
+	local k = Kit.new(model, CFrame.new(c))
+	-- чаша с водой вокруг постамента
+	Kit.noShadow(k.tube(38, 0.6, 0, 0.6, 0, rgb(70, 150, 178), M.Glass)).Name = "FountainWater"
+	for i = 0, 15 do
+		local s = k.sub(0, 0, 0, 0, i * 22.5, 0)
+		Kit.solid(s.box(8.1, 2, 1.8, 0, 1, 19.6, SAND, M.Limestone))
+	end
+	-- постамент ступенями; верх на высоте 13
+	Kit.solid(k.box(24, 2.4, 24, 0, 1.2, 0, SAND_DARK, M.Limestone))
+	Kit.solid(k.box(20, 1.6, 20, 0, 3.2, 0, SAND, M.Limestone))
+	Kit.solid(k.box(16, 8, 16, 0, 8, 0, SAND, M.Limestone))
+	k.box(18, 1.2, 18, 0, 12.4, 0, SAND_DARK, M.Limestone)
+	for _, sx in ipairs({ -1, 1 }) do
+		for _, sz in ipairs({ -1, 1 }) do
+			k.tube(1.8, 8, sx * 8, 8, sz * 8, GOLD, M.Metal)
+			-- фонари по углам площади вокруг статуи
+			local l = k.sub(sx * 10, 0, sz * 30)
+			Kit.solid(l.tube(1, 9, 0, 4.5, 0, IRON, M.Metal))
+			local lamp = Kit.noShadow(l.ball(2.2, 0, 10, 0, rgb(255, 206, 130), M.Neon))
+			local light = Instance.new("PointLight")
+			light.Color = rgb(255, 200, 130)
+			light.Range = 18
+			light.Shadows = false
+			light.Parent = lamp
+		end
+	end
+	-- таблички с именем: к точке появления (запад) и к палатке (восток)
+	for _, s in ipairs({ -1, 1 }) do
+		local p = Kit.new(model, CFrame.lookAt(c + Vector3.new(s * 8.3, 8, 0), c + Vector3.new(s * 40, 8, 0)))
+		p.box(13.6, 6.8, 0.4, 0, 0, 0.1, GOLD, M.Metal)
+		local plate = p.box(12.8, 6, 0.6, 0, 0, 0, rgb(52, 40, 34), M.Smooth)
+		plate.Name = "TopPlate"
+		local gui = face(plate, "TopLabel")
+		label(gui, "Rank", 0.05, 0.25, "ЛУЧШИЙ ИГРОК", Enum.Font.GothamBlack, rgb(255, 214, 110))
+		label(gui, "PlayerName", 0.31, 0.36, "Место свободно", Enum.Font.GothamBlack, rgb(255, 255, 255))
+		label(gui, "Score", 0.7, 0.23, "побеждайте в 1 на 1 и 2 на 2", Enum.Font.GothamBold, rgb(225, 215, 195))
+	end
+	LobbyStatue.knight(model, LobbyCastle.statueFrame())
+end
+
+-- Верх постамента, лицом к точке появления
+function LobbyCastle.statueFrame()
+	local top = LobbyCastle.CENTER + Vector3.new(0, 13, 0)
+	return CFrame.lookAt(top, top + Vector3.new(-42, 0, 26))
 end
 
 function LobbyCastle.build(parent)
 	local c = LobbyCastle.CENTER
-	local H, WH = LobbyCastle.HALF, LobbyCastle.WALL_H
 	local model = Instance.new("Model")
 	model.Name = "LobbyCastle"
+	floor(model, c)
+	wall(model)
+	barriers(model)
+	portals(model)
+	merchant(model)
+	monument(model, c)
+	LobbyCity.build(model, c)
+	Kit.trimShadows(model, 5)
 
-	-- основание под замком: скала, чтобы двор не висел в пустоте
-	part(model, "Rock", Vector3.new(2 * H + 40, 30, 2 * H + 40), CFrame.new(c + Vector3.new(0, -15.5, 0)), STONE_DARK, Enum.Material.Rock)
-	-- двор: мощёный, по углам газоны
-	part(model, "Floor", Vector3.new(2 * H, 1, 2 * H), CFrame.new(c + Vector3.new(0, -0.5, 0)), FLOOR, Enum.Material.Cobblestone)
-	for sx = -1, 1, 2 do
-		for sz = -1, 1, 2 do
-			deco(part(model, "Lawn", Vector3.new(30, 0.2, 30), CFrame.new(c + Vector3.new(sx * (H - 22), 0.1, sz * (H - 22))), GRASS, Enum.Material.Grass))
-		end
-	end
-
-	-- стены с зубцами и дорожкой поверху
-	local T = 6 -- толщина стены
-	local function wallAlong(axis, sign)
-		local len = 2 * H + 2 * T
-		local size = axis == "x" and Vector3.new(len, WH, T) or Vector3.new(T, WH, len)
-		local off = axis == "x" and Vector3.new(0, WH / 2, sign * (H + T / 2)) or Vector3.new(sign * (H + T / 2), WH / 2, 0)
-		part(model, "Wall", size, CFrame.new(c + off), STONE, Enum.Material.Cobblestone)
-		-- зубцы
-		local n = 15
-		for i = 0, n - 1 do
-			local t = -len / 2 + (i + 0.5) * len / n
-			local merlon = axis == "x" and Vector3.new(t, WH + 1.5, sign * (H + T - 1)) or Vector3.new(sign * (H + T - 1), WH + 1.5, t)
-			part(model, "Merlon", Vector3.new(axis == "x" and 3.5 or 2, 3, axis == "x" and 2 or 3.5), CFrame.new(c + merlon), STONE, Enum.Material.Cobblestone)
-		end
-		-- невидимая преграда над стеной: перепрыгнуть нельзя
-		local bsize = axis == "x" and Vector3.new(len, 400, 2) or Vector3.new(2, 400, len)
-		local boff = axis == "x" and Vector3.new(0, WH + 200, sign * (H + T / 2)) or Vector3.new(sign * (H + T / 2), WH + 200, 0)
-		barrier(model, bsize, c + boff)
-	end
-	wallAlong("x", -1)
-	wallAlong("x", 1)
-	wallAlong("z", -1)
-	wallAlong("z", 1)
-
-	-- угловые башни с конусными крышами
-	for sx = -1, 1, 2 do
-		for sz = -1, 1, 2 do
-			local p = c + Vector3.new(sx * (H + T / 2), 0, sz * (H + T / 2))
-			part(model, "Tower", Vector3.new(14, WH + 10, 14), CFrame.new(p + Vector3.new(0, (WH + 10) / 2, 0)), STONE_DARK, Enum.Material.Cobblestone)
-			-- крыша ступенями из деталей: внешних мешей не нужно
-			part(model, "TowerRoof", Vector3.new(16, 3, 16), CFrame.new(p + Vector3.new(0, WH + 11.5, 0)), Color3.fromRGB(150, 54, 44), Enum.Material.Slate)
-			part(model, "TowerRoof", Vector3.new(11, 3, 11), CFrame.new(p + Vector3.new(0, WH + 14.5, 0)), Color3.fromRGB(150, 54, 44), Enum.Material.Slate)
-			part(model, "TowerRoof", Vector3.new(6, 3, 6), CFrame.new(p + Vector3.new(0, WH + 17.5, 0)), Color3.fromRGB(150, 54, 44), Enum.Material.Slate)
-			deco(part(model, "FlagPole", Vector3.new(0.4, 8, 0.4), CFrame.new(p + Vector3.new(0, WH + 23, 0)), WOOD, Enum.Material.Wood))
-			deco(part(model, "Flag", Vector3.new(4, 2.4, 0.15), CFrame.new(p + Vector3.new(2, WH + 26.5, 0)),
-				BANNER[(sx + sz + 4) % 3 + 1], Enum.Material.Fabric))
-		end
-	end
-
-	-- закрытые ворота на востоке: арка, тяжёлые створки и решётка
-	local gx = c.X + H + T / 2
-	part(model, "GateArch", Vector3.new(T + 4, 6, 26), CFrame.new(gx, c.Y + 20, c.Z), STONE_DARK, Enum.Material.Cobblestone)
-	for sz = -1, 1, 2 do
-		part(model, "GatePillar", Vector3.new(T + 4, WH + 4, 5), CFrame.new(gx, c.Y + (WH + 4) / 2, c.Z + sz * 12), STONE_DARK, Enum.Material.Cobblestone)
-		part(model, "GateDoor", Vector3.new(1.2, 17, 9.4), CFrame.new(gx - T / 2 - 0.8, c.Y + 8.5, c.Z + sz * 4.7), WOOD, Enum.Material.WoodPlanks)
-	end
-	for i = -4, 4 do
-		deco(part(model, "Portcullis", Vector3.new(0.5, 17, 0.5), CFrame.new(gx - T / 2 - 1.8, c.Y + 8.5, c.Z + i * 2), IRON, Enum.Material.Metal))
-	end
-	for j = 1, 5 do
-		deco(part(model, "Portcullis", Vector3.new(0.5, 0.5, 18), CFrame.new(gx - T / 2 - 1.8, c.Y + j * 3.2, c.Z), IRON, Enum.Material.Metal))
-	end
-
-	-- знамёна на внутренней стороне стен
-	for i, z in ipairs({ -30, 30 }) do
-		for _, sx in ipairs({ -1, 1 }) do
-			deco(part(model, "Banner", Vector3.new(0.2, 12, 6), CFrame.new(c.X + sx * (H - 0.2), c.Y + 14, c.Z + z), BANNER[i], Enum.Material.Fabric))
-		end
-	end
-
-	-- факелы по периметру
-	for _, p in ipairs({ Vector3.new(-H + 1, 8, -20), Vector3.new(-H + 1, 8, 20), Vector3.new(H - 1, 8, -20), Vector3.new(H - 1, 8, 20),
-		Vector3.new(-20, 8, -H + 1), Vector3.new(20, 8, -H + 1), Vector3.new(-20, 8, H - 1), Vector3.new(20, 8, H - 1) }) do
-		deco(part(model, "TorchPost", Vector3.new(0.6, 2.4, 0.6), CFrame.new(c + p), WOOD, Enum.Material.Wood))
-		local flame = deco(part(model, "TorchFlame", Vector3.new(0.9, 1, 0.9), CFrame.new(c + p + Vector3.new(0, 1.7, 0)),
-			Color3.fromRGB(255, 170, 60), Enum.Material.Neon))
-		local light = Instance.new("PointLight")
-		light.Color = Color3.fromRGB(255, 180, 100)
-		light.Range = 14
-		light.Brightness = 1.2
-		light.Shadows = false
-		light.Parent = flame
-	end
-
-	-- фонтан в центре двора (точка появления рядом, к западу)
-	local fc = c + Vector3.new(12, 0, 0)
-	part(model, "FountainRim", Vector3.new(14, 2, 14), CFrame.new(fc + Vector3.new(0, 1, 0)), STONE, Enum.Material.Cobblestone)
-	deco(part(model, "FountainWater", Vector3.new(12, 0.4, 12), CFrame.new(fc + Vector3.new(0, 2, 0)),
-		Color3.fromRGB(70, 140, 190), Enum.Material.Glass, { Transparency = 0.25 }))
-	part(model, "FountainPillar", Vector3.new(2, 6, 2), CFrame.new(fc + Vector3.new(0, 4, 0)), STONE, Enum.Material.Marble)
-
-	-- скамейки у фонтана
-	for _, dz in ipairs({ -14, 14 }) do
-		part(model, "Bench", Vector3.new(8, 1, 2.4), CFrame.new(fc + Vector3.new(0, 1.6, dz)), WOOD, Enum.Material.WoodPlanks)
-		for _, dx in ipairs({ -3, 3 }) do
-			part(model, "BenchLeg", Vector3.new(0.8, 1.2, 2), CFrame.new(fc + Vector3.new(dx, 0.6, dz)), WOOD, Enum.Material.Wood)
-		end
-	end
-
-	-- зоны старта матча: круг на полу, светящийся обод, щит с названием и счётчиком ждущих
-	local zones = Instance.new("Folder")
-	zones.Name = "Zones"
-	zones.Parent = model
-	for _, z in ipairs(LobbyCastle.ZONES) do
-		local at = c + z.offset
-		local r = z.radius
-		local disc = deco(part(zones, "LobbyZone", Vector3.new(0.3, 2 * r, 2 * r),
-			CFrame.new(at + Vector3.new(0, 0.12, 0)) * CFrame.Angles(0, 0, math.rad(90)), z.color:Lerp(FLOOR, 0.55),
-			Enum.Material.SmoothPlastic, { Shape = Enum.PartType.Cylinder, Transparency = 0.15 }))
-		disc:SetAttribute("Mode", z.mode)
-		disc:SetAttribute("Radius", r)
-		-- обод из светящихся камней по кругу
-		local n = math.floor(r * 2.2)
-		for i = 0, n - 1 do
-			local a = i / n * 2 * math.pi
-			local p = at + Vector3.new(math.cos(a) * r, 0.25, math.sin(a) * r)
-			deco(part(zones, "ZoneRim", Vector3.new(1.4, 0.5, 1.4), CFrame.new(p) * CFrame.Angles(0, -a, 0), z.color, Enum.Material.Neon))
-		end
-		-- щит-вывеска на столбе за кругом (со стороны стены), лицом к центру двора
-		local back = Vector3.new(z.offset.X > 0 and 1 or -1, 0, 0)
-		local postAt = at + back * (r + 2)
-		part(zones, "ZoneSignPost", Vector3.new(0.8, 9, 0.8), CFrame.new(postAt + Vector3.new(0, 4.5, 0)), WOOD, Enum.Material.Wood)
-		local board = part(zones, "ZoneSign", Vector3.new(0.6, 4, 9), CFrame.new(postAt + Vector3.new(-back.X * 0.5, 8, 0)),
-			z.color:Lerp(Color3.new(0, 0, 0), 0.25), Enum.Material.WoodPlanks)
-		board.CanCollide = false
-		local gui = Instance.new("SurfaceGui")
-		gui.Name = "ZoneLabel"
-		gui.Face = back.X > 0 and Enum.NormalId.Left or Enum.NormalId.Right
-		gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-		gui.PixelsPerStud = 40
-		gui.LightInfluence = 0
-		gui.Parent = board
-		local title = Instance.new("TextLabel")
-		title.Name = "Title"
-		title.BackgroundTransparency = 1
-		title.Size = UDim2.fromScale(1, 0.6)
-		title.Font = Enum.Font.GothamBlack
-		title.TextScaled = true
-		title.TextColor3 = Color3.fromRGB(255, 244, 214)
-		title.TextStrokeTransparency = 0.3
-		title.Text = z.mode
-		title.Parent = gui
-		local sub = Instance.new("TextLabel")
-		sub.Name = "Waiting"
-		sub.BackgroundTransparency = 1
-		sub.Position = UDim2.fromScale(0, 0.6)
-		sub.Size = UDim2.fromScale(1, 0.38)
-		sub.Font = Enum.Font.GothamBold
-		sub.TextScaled = true
-		sub.TextColor3 = Color3.fromRGB(235, 235, 235)
-		sub.TextStrokeTransparency = 0.4
-		sub.Text = "встаньте в круг"
-		sub.Parent = gui
-		board:SetAttribute("Mode", z.mode)
-	end
-
-	-- преграда по краю скалы на всякий случай и «потолок» на высоте стен не нужен: преграды над стенами до неба
 	model.Parent = parent
 	for _, d in ipairs(model:GetDescendants()) do
 		if d:IsA("BasePart") then
 			d:SetAttribute("LobbyCastle", true)
 		end
 	end
-	if model:IsA("Model") then
-		pcall(function()
-			model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic -- двор приходит целиком, без дыр в стенах
-		end)
-	end
+	pcall(function()
+		model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic -- площадь приходит целиком, без дыр
+	end)
 	return model
 end
 
--- Точка появления лобби: в центре двора, к западу от фонтана
-function LobbyCastle.spawnPosition()
-	local c = LobbyCastle.CENTER
-	return Vector3.new(c.X - 8, c.Y + 0.5, c.Z)
-end
-
--- Точка внутри замка-лобби (с запасом на стены и прыжок)
-function LobbyCastle.contains(p)
-	local c, r = LobbyCastle.CENTER, LobbyCastle.HALF + 10
-	return math.abs(p.X - c.X) <= r and math.abs(p.Z - c.Z) <= r and p.Y >= c.Y - 10 and p.Y <= c.Y + 80
+-- Портал «Мой замок» (home) или Коридора (trials): завеса, к которой крепится кнопка «Войти»
+function LobbyCastle.portal(which)
+	local model = workspace:FindFirstChild("LobbyCastle")
+	for _, d in ipairs(model and model:GetChildren() or {}) do
+		if d.Name == "PortalVeil" and d:GetAttribute("Portal") == which then
+			return d
+		end
+	end
+	return nil
 end
 
 return LobbyCastle

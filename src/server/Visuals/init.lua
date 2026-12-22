@@ -53,11 +53,14 @@ local function facingOf(side)
 	return side == 1 and 1 or -1
 end
 
--- Замок-лобби с точкой появления: зовётся самым первым, до мира и до входа игроков
+-- Площадь лобби с точкой появления: зовётся самым первым, до мира и до входа игроков
 function Visuals.buildLobby()
 	TerrainGen.buildLobby()
 end
 Visuals.inLobby = LobbyCastle.contains
+Visuals.fellFromLobby = LobbyCastle.fellFrom
+Visuals.lobbyPortal = LobbyCastle.portal -- завеса портала "home" / "trials": к ней крепится кнопка «Войти»
+Visuals.lobbyStatueFrame = LobbyCastle.statueFrame
 
 -- Строит мир один раз на запуск сервера: рельеф, вода, свет, природа, дороги и стены замков.
 -- options.nature = false пропускает растительность (для быстрых проверок).
