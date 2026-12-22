@@ -577,6 +577,9 @@ function BotHero.tick(m, dt)
 			-- кэмпы возвращаются уже в передышку (BattleTurn = следующий ход), как у Creeps.onTurn
 			turn = workspace:GetAttribute("BattleTurn") or m.turn,
 			phase = m.phase,
+			-- секунд до конца хода: остаток волны и волны, которые ещё выйдут
+			left = m.phase == "battle" and m.deadline and m.waveInTurn
+				and math.max(0, m.deadline - os.clock()) + ((m.wavesInTurn or m.waveInTurn) - m.waveInTurn) * Config.Army.waveEvery or nil,
 			lanes = lanesView(m, side, b),
 			treasury = st and st.treasury or 0,
 			nextPrice = st and deps.Army.nextPrice(st) or nil,

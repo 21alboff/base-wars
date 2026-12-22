@@ -110,8 +110,8 @@ function BotBrain.new(Config, HeroLevels)
 		return (B.dps.base + B.dps.perLevel * (bot.level - 1)) * M.power(bot) * bot.D.skill
 	end
 
-	-- Сколько секунд бот возится с кэмпом i
-	function M.clearTime(bot, i)
+	-- Сколько секунд бот возится с нетронутым кэмпом i
+	function M.fullTime(bot, i)
 		local c = bot.world.camps[i]
 		local rec = CC.levels[c.level].rec
 		local over = math.max(0, rec - bot.level)
@@ -123,6 +123,11 @@ function BotBrain.new(Config, HeroLevels)
 			nh += 1
 		end
 		return campHp(c.kind, c.level) * hpScale / M.dps(bot) * (1 + B.risk * over) * (1 + (B.hazardSlow or 0) * nh)
+	end
+
+	-- То же с учётом уже нанесённого урона: недобитый в прошлый раз кэмп добивает быстрее
+	function M.clearTime(bot, i)
+		return M.fullTime(bot, i) * (bot.camps[i].hp or 1)
 	end
 
 	function M.canTake(bot, i)
@@ -208,21 +213,33 @@ function BotBrain.new(Config, HeroLevels)
 		return best
 	end
 
-	local function bestCamp(bot)
-		local best, bestScore = nil, -1
+	-- left — секунд до конца хода: в передышку героя переносит на базу, поэтому кэмп, на который времени уже
+	-- не хватает, бот не начинает (отчёт dot 122). partial — успевающих нет: взять самый близкий к зачистке,
+	-- урон по нему сохранится до следующего хода.
+	local SPARE = 10
+	local function bestCamp(bot, left, partial)
+		local best, bestScore = nil, -math.huge
 		local options = {}
+		left = left or math.huge
 		for i, c in ipairs(bot.world.camps) do
 			if M.canTake(bot, i) then
 				local lv = CC.levels[c.level]
-				local t = M.travelTime(bot, c) + M.clearTime(bot, i)
-				local score = (lv.gold + lv.xp * 0.1 + lv.shards * 2) / t
-				table.insert(options, i)
-				if score > bestScore then
-					best, bestScore = i, score
+				local way, fight = M.travelTime(bot, c), M.clearTime(bot, i)
+				local score = (lv.gold + lv.xp * 0.1 + lv.shards * 2) / (way + fight)
+				local fits = way + fight + SPARE <= left
+				if partial then
+					score = -fight
+					fits = way + SPARE <= left
+				end
+				if fits then
+					table.insert(options, i)
+					if score > bestScore then
+						best, bestScore = i, score
+					end
 				end
 			end
 		end
-		if bot.difficulty == "easy" and #options > 0 then
+		if bot.difficulty == "easy" and not partial and #options > 0 then
 			return options[math.floor(bot.rng() * #options) + 1] -- лёгкий бот берёт что попало
 		end
 		return best
@@ -290,12 +307,16 @@ function BotBrain.new(Config, HeroLevels)
 			bot.stats.idle += 1
 			return setTask(bot, { kind = "idle", left = 3 + bot.rng() * 3 })
 		end
-		local i = bestCamp(bot)
+		local i = bestCamp(bot, view.left)
 		if i then
 			return setTask(bot, { kind = "farm", camp = i }, bot.world.camps[i])
 		end
 		if bot.pocket > 0 then
 			return setTask(bot, { kind = "deposit" }, bot.world.treasury)
+		end
+		i = bestCamp(bot, view.left, true)
+		if i then
+			return setTask(bot, { kind = "farm", camp = i }, bot.world.camps[i])
 		end
 		-- лес пуст: ждём у самой трудной линии или у алтаря
 		local lane = hotLane(bot, view)
@@ -401,9 +422,9 @@ function BotBrain.new(Config, HeroLevels)
 		for i, st in ipairs(bot.camps) do
 			local c = bot.world.camps[i]
 			if turn == 1 then
-				st.alive, st.clearedTurn, st.spawnTurn = true, nil, 1
+				st.alive, st.clearedTurn, st.spawnTurn, st.hp = true, nil, 1, nil
 			elseif not st.alive and (not st.clearedTurn or turn - st.clearedTurn >= CC.levels[c.level].respawnTurns) then
-				st.alive, st.clearedTurn, st.spawnTurn = true, nil, turn
+				st.alive, st.clearedTurn, st.spawnTurn, st.hp = true, nil, turn, nil
 			end
 		end
 	end
@@ -471,6 +492,7 @@ function BotBrain.new(Config, HeroLevels)
 			task.left = task.left or M.clearTime(bot, i)
 			task.total = task.total or task.left
 			task.left -= dt
+			bot.camps[i].hp = math.max(0, task.left) / M.fullTime(bot, i) -- отозвали на базу — урон не пропадает
 			if task.left <= 0 then
 				local c = bot.world.camps[i]
 				local lv = CC.levels[c.level]
