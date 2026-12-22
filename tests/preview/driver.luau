@@ -5638,6 +5638,19 @@ if SCENARIO == "levelup" then
 		end
 	end
 
+	-- лобби, своя база и Коридор: полоски опыта нет, и смена размера окна её не возвращает
+	for _, where in ipairs({ "Lobby", "InHomeBase", "InTrials" }) do
+		me:SetAttribute(where, "x")
+		local touch = game:GetService("UserInputService").TouchEnabled
+		for _, size in ipairs({ { 640, 340, true }, { 1024, 768, true }, { 1280, 720, false } }) do
+			screen(size[1], size[2], size[3])
+			require("UiFit").noteInput(size[3] and Enum.UserInputType.Touch or Enum.UserInputType.Keyboard)
+			check(not bar.Visible, where .. ": видна полоска опыта, экран " .. size[1])
+		end
+		me:SetAttribute(where, nil)
+		screen(tonumber(pw) or 640, tonumber(ph) or 340, touch)
+		require("UiFit").noteInput(touch and Enum.UserInputType.Touch or Enum.UserInputType.Keyboard)
+	end
 	-- начало матча
 	me:SetAttribute("MatchSide", 1)
 	me:SetAttribute("Skill_Q", "A")
@@ -5700,8 +5713,20 @@ if SCENARIO == "levelup" then
 		check(#fx:GetChildren() == 1, "после праздника на экране ничего не осталось")
 		print(string.format("-- кадр %.3f с: надпись через %.2f с, окно выбора через %.2f с, рамок в слое до %d", dt, cardAt or -1, pickAt or -1, most))
 	end
+	-- 3 уровень: названа новая способность
+	camp(200, 3)
+	local news, newsFor = nil, 0
+	pass(5, 0.05, function()
+		local c = fx:FindFirstChild("LevelUp")
+		local l = c and c:FindFirstChild("News")
+		if l and l.Text ~= "" and (l.TextTransparency or 0) == 0 then
+			news, newsFor = l.Text, newsFor + 0.05
+		end
+	end)
+	check(news == "Новое: вторая способность" and newsFor >= 1.2, string.format("новинка 3 уровня: %s, %.2f с", tostring(news), newsFor))
+	print(string.format("-- 3 уровень: «%s» видно %.2f с", tostring(news), newsFor))
 	-- матч кончился посреди праздника: всё убирается
-	camp(150, 3)
+	camp(300, 4)
 	pass(0.4, 0.05)
 	me:SetAttribute("MatchSide", nil)
 	check(#fx:GetChildren() == 1, "конец матча убирает шарики и надпись")

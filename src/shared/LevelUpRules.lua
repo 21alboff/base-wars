@@ -8,6 +8,7 @@ local LevelUpRules = {}
 LevelUpRules.CHARGE = 0.45 -- сколько секунд полная полоска светится до взрыва
 LevelUpRules.DRAIN = 0.35 -- за сколько полоска после взрыва стекает к опыту нового уровня
 LevelUpRules.SHOW = 1.35 -- сколько после взрыва надпись с прибавкой держит окно выбора усиления закрытым
+LevelUpRules.NEWS = 0.75 -- и на сколько дольше, если открылась способность или новый меч
 LevelUpRules.LATE = 1.6 -- шарики не долетели за это время: опыт в полоске появляется без них
 LevelUpRules.FILL = 1.8 -- полосок в секунду: скорость, с которой цвет догоняет белый край
 
@@ -88,28 +89,35 @@ function LevelUpRules.new(Config, HeroLevels)
 		return lite and math.ceil(count / 2) or count
 	end
 
+	-- Что открылось за эти уровни: способность, новый меч (или nil)
+	function M.news(old, new)
+		local list = {}
+		for _, o in ipairs({ { "W", "вторая способность" }, { "E", "пассивная способность" } }) do
+			local at = HC.ranks[o[1]][1]
+			if old < at and new >= at then
+				table.insert(list, o[2])
+			end
+		end
+		local before, after = Levels.sword(old), Levels.sword(new)
+		if before ~= after then
+			table.insert(list, after.name)
+		end
+		return #list > 0 and table.concat(list, ", ") or nil
+	end
+
+	-- Сколько надпись на экране: с новинкой дольше, её надо успеть прочесть
+	function M.hold(old, new)
+		return LevelUpRules.SHOW + (M.news(old, new) and LevelUpRules.NEWS or 0)
+	end
+
 	-- Награда за уровень: прибавка удара и здоровья (те же числа, что считает сервер) и что открылось
 	function M.reward(old, new, class, swordMult)
 		local c = HC[class]
 		local mult = (swordMult or 1) * (c and c.weapon and c.weapon.mult or 1)
-		local news = nil
-		local before, after = Levels.sword(old), Levels.sword(new)
-		if before ~= after then
-			news = after.name
-		end
-		local function opened(slot)
-			local at = HC.ranks[slot][1]
-			return old < at and new >= at
-		end
-		if opened("W") then
-			news = "Вторая способность"
-		elseif opened("E") then
-			news = "Пассивная способность"
-		end
 		return {
 			damage = math.floor((Levels.swordDamage(new) - Levels.swordDamage(old)) * mult + 0.5),
 			hp = Levels.maxHp(new, class) - Levels.maxHp(old, class),
-			news = news,
+			news = M.news(old, new),
 		}
 	end
 
