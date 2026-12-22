@@ -839,6 +839,9 @@ function HDModels.loadAssets()
 					if entry.height then
 						m:SetAttribute("Height", entry.height)
 					end
+					for key, value in pairs(entry.attrs or {}) do -- RoomRect, DoorArch и другие атрибуты оболочки
+						m:SetAttribute(key, value)
+					end
 				end
 				m.Parent = folder
 				if m ~= container then
