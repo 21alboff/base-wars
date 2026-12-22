@@ -2636,6 +2636,16 @@ if SCENARIO == "trials" or SCENARIO == "trialsview" or SCENARIO == "trialintro" 
 	end
 
 	local Heroes = require("Heroes")
+	local mine -- данные игрока A: сервер без Profiles берёт их из ProfileSchema.defaults
+	do
+		local S = require("ProfileSchema")
+		local make = S.defaults
+		S.defaults = function()
+			local d = make()
+			mine = mine or d
+			return d
+		end
+	end
 	local Trials = require("Trials")
 	local Rules = require("TrialRules")
 	local RS = game:GetService("ReplicatedStorage")
@@ -2705,16 +2715,6 @@ if SCENARIO == "trials" or SCENARIO == "trialsview" or SCENARIO == "trialintro" 
 		A:SetAttribute("MatchSide", nil)
 		return ok
 	end)())
-	local mine -- данные игрока A: сервер без Profiles берёт их из ProfileSchema.defaults
-	do
-		local S = require("ProfileSchema")
-		local make = S.defaults
-		S.defaults = function()
-			local d = make()
-			mine = mine or d
-			return d
-		end
-	end
 	check("вход открыт из лобби", Trials.enter(A) == true and Trials.isInside(A) and A:GetAttribute("InTrials") == true)
 	local c = corridor()
 	check("коридор построен", c ~= nil)
@@ -2801,6 +2801,7 @@ if SCENARIO == "trials" or SCENARIO == "trialsview" or SCENARIO == "trialintro" 
 			g.Name, g.Enabled = name, true
 			g.Parent = pg
 		end
+		A.CharacterAdded:__fire(body) -- сервер следит за гибелью героя
 		require("TrialUI")
 		require("TrialBoss")
 		local State = RS:FindFirstChild("TrialRemotes").State
