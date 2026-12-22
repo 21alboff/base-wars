@@ -380,9 +380,35 @@ local function flushDeferred(work, MatchRewards, warnFn)
 	return work
 end
 
+-- Перенос одним разом: та же таблица профиля (на неё ссылается сервер), новое содержимое
+local function moveInto(data, work)
+	for k in pairs(data) do
+		if work[k] == nil then
+			data[k] = nil
+		end
+	end
+	for k, v in pairs(work) do
+		data[k] = v
+	end
+end
+
+-- Досчитать всё отложенное без нового матча: зовётся при загрузке профиля, чтобы игрок увидел печати,
+-- даже если больше не сыграет (отчёт dot 112). Возвращает, сколько целых итогов досчитано.
+function PlayerStats.flushPending(data, MatchRewards, warnFn)
+	local before = #deferQueue(data)
+	if before == 0 and #retryQueue(data) == 0 then
+		return 0
+	end
+	local work = Schema.deepCopy(data)
+	PlayerStats.flushRetry(work)
+	work = flushDeferred(work, MatchRewards, warnFn)
+	moveInto(data, work)
+	return before - #deferQueue(data)
+end
+
 -- Возвращает итог для карточки (out.match — цифры матча); nil, если матч уже записан; { deferred = true },
 -- если расчёт упал (отчёт dot 94): тогда итог целиком ложится в очередь rewards.deferred и считается
--- при следующем итоге этого игрока, а профиль в остальном не меняется.
+-- при следующем итоге или входе игрока (flushPending), а профиль в остальном не меняется.
 -- Весь итог считается на копии профиля и переносится в профиль одним разом (отчёт dot 87).
 -- Если упадёт только статистика, награды выдаются, а матч ждёт в очереди повтора статистики.
 function PlayerStats.finishMatch(data, result, matchMode, now, key, race, tutorial, info, MatchRewards, warnFn)
@@ -423,15 +449,7 @@ function PlayerStats.finishMatch(data, result, matchMode, now, key, race, tutori
 		end
 		out = { deferred = true }
 	end
-	-- перенос одним разом: та же таблица профиля (на неё ссылается сервер), новое содержимое
-	for k in pairs(data) do
-		if work[k] == nil then
-			data[k] = nil
-		end
-	end
-	for k, v in pairs(work) do
-		data[k] = v
-	end
+	moveInto(data, work)
 	return out
 end
 

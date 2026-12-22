@@ -142,6 +142,24 @@ do
 	check(d.stats.matches == 2, "матчи в счётчике не задвоены")
 end
 
+-- Отложенный итог досчитывается при входе, без нового матча (отчёт dot 112)
+do
+	local d = fresh()
+	local realGrant = MatchRewards.grantMatch
+	MatchRewards.grantMatch = function()
+		error("сбой наград")
+	end
+	finish(d, "win", "L", { mode = "bot", gold = 30 })
+	check(PlayerStats.flushPending(d, MatchRewards) == 0 and #d.rewards.deferred == 1 and d.currencies.seals == 0,
+		"сбой не прошёл: итог остаётся в очереди")
+	MatchRewards.grantMatch = realGrant
+	check(PlayerStats.flushPending(d, MatchRewards) == 1, "при входе итог досчитан")
+	check(d.currencies.seals == MatchRewards.SEALS.win + MatchRewards.FIRST_OF_DAY and d.stats.gold == 30 and d.stats.matches == 1,
+		"печати и статистика на месте: " .. tostring(d.currencies.seals))
+	check(PlayerStats.flushPending(d, MatchRewards) == 0 and d.stats.matches == 1, "второй вход ничего не добавляет")
+	check(finish(d, "win", "L", { mode = "bot", gold = 30 }) == nil, "тот же матч второй раз не засчитан")
+end
+
 -- Отложенный итог прошлого дня не откатывает счётчики текущего (отчёт dot 105)
 do
 	local d = Schema.migrate(nil)

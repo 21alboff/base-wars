@@ -236,6 +236,14 @@ local function saveEntry(player, entry, release)
 	return false
 end
 
+-- Итоги матчей, не посчитанные из-за сбоя, досчитываем при входе. Новая ошибка входу не мешает.
+local function flushPending(data)
+	local ok, err = pcall(PlayerStats.flushPending, data, MatchRewards, warn)
+	if not ok then
+		warn("Отложенные итоги не досчитаны: " .. tostring(err))
+	end
+end
+
 -- Профиль был занят другим сервером (тот ещё дописывает): пробуем загрузить снова, пока игрок здесь.
 -- Получилось — настоящий профиль заменяет пустую копию «только для чтения» (её награды и так не сохранялись).
 local RELOAD_EVERY = 20
@@ -257,10 +265,11 @@ reloadWhenFree = function(player, entry)
 		if status == "ok" then
 			local data = Schema.migrate(loaded)
 			data.meta.lastJoin = os.time()
+			flushPending(data)
 			Schema.rollRewards(data, os.time())
 			entry.data = data
 			entry.session = session
-		entry.lockAt = os.time()
+			entry.lockAt = os.time()
 			entry.status = mode == "offline" and "offline" or "ok"
 			entry.busy = false
 			entry.playClock = os.clock()
@@ -294,6 +303,9 @@ local function loadPlayer(player)
 	end
 	data.meta.lastJoin = now
 	data.meta.joins += 1
+	if status == "ok" then
+		flushPending(data) -- до rollRewards: бонус дня достаётся дню самого матча
+	end
 	Schema.rollRewards(data, now)
 	entry.data = data
 	entry.playClock = os.clock()
