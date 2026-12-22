@@ -59,7 +59,7 @@ local function track(model)
 	local root = seller or model
 	local frame = frameOf(model)
 	local st = { model = model, frame = frame, parts = {}, others = {}, seed = (#model.Name * 7.3) % 10,
-		banker = model.Name == "GoblinBank" }
+		banker = model.Name == "GoblinBank", steward = model.Name == "QuestGoblin" }
 	for _, d in ipairs(root:GetDescendants()) do
 		if d:IsA("BasePart") and d.Name ~= "Counter" and d.Name ~= "Cloth" then
 			local entry = { part = d, base = frame:ToObjectSpace(d.CFrame) }
@@ -257,6 +257,28 @@ local function poseBanker(st, now, t, joy, sinceSale, wave, hero)
 	end
 end
 
+-- Управляющий с заданием (QuestGoblin): в левой руке свиток, правой зовёт и машет. Пока один — сверяется со свитком
+local SCROLL, HANG = { 25, 4, 62, 18 }, { 12, 12, 18, 0 }
+local function reading(t)
+	return hold(t % 10, 5, 8.5, 0.5)
+end
+local function poseSteward(st, now, t, joy, sinceSale, wave, hero)
+	local left, right = SCROLL, HANG
+	if joy > 0 then
+		right = mix(HANG, { 70, 28, 110 + sin(sinceSale * 12) * 14, 10 }, joy)
+		left = mix(SCROLL, { 55, 4, 75, 10 }, joy)
+	elseif wave > 0 then
+		right = mix(HANG, { 70, 28, 100, 10 + sin(now * 9) * 20 }, smooth(wave * 2))
+	elseif hero then
+		-- рассказывает: ладонь то открывается к игроку, то опускается
+		right = mix(HANG, { 38, 16, 52, 6 }, 0.5 + 0.5 * sin(t * 1.6))
+	else
+		left = mix(SCROLL, { 42, 10, 66, 24 }, reading(t))
+	end
+	setArm(st, "Left", left)
+	setArm(st, "Right", right)
+end
+
 local LID, JAW = math.rad(-88), math.rad(-15) -- веко закрыто, рот открыт
 local function poseFace(st, t, joy, sinceSale, wave)
 	local shut = max(bump(t % 3.7, 0, 0.26), bump((t + 1) % 8.3, 0, 0.24), joy * 0.3, 0.08) -- от радости щурится
@@ -279,6 +301,10 @@ local function poseBones(st, now, t, joy, sinceSale, wave, hero, headRot, perk, 
 	poseFace(st, t, joy, sinceSale, wave)
 	if st.banker and st.bones.Jaw then
 		poseBanker(st, now, t, joy, sinceSale, wave, hero)
+		return
+	end
+	if st.steward and st.bones.Jaw then
+		poseSteward(st, now, t, joy, sinceSale, wave, hero)
 		return
 	end
 	local rArm, lArm, rFore, lFore
@@ -352,7 +378,10 @@ local function animate(st, now, dt)
 		local prevT = ((((slot - 1) * 7919) % 5) - 2) * 0.35
 		yaw = prevT + (target - prevT) * smooth((t % 2.6) / 0.35)
 		pitch = -0.15 * bump(t % 7, 4.5, 6.5) -- иногда опускает глаза на товар
-		if st.banker then
+		if st.steward then
+			local read = reading(t) -- смотрит в свиток
+			yaw, pitch = yaw * (1 - read) + 0.4 * read, pitch * (1 - read) - 0.3 * read
+		elseif st.banker then
 			-- считает — смотрит на монеты, подбросил — следит за полётом
 			local count, toss = chores(t)
 			local flight = bump(t % CYCLE, TOSS, TOSS + 0.9)
