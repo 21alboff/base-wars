@@ -134,6 +134,22 @@ local SKINS = {
 	{ "Lobby_Forecourt", "PlazaSkin" },
 	{ "Lobby_Banner", "CastleSkin" },
 	{ "Lobby_Crest", "CastleSkin" },
+	{ "Haven_Boat", "HarborSkin" },
+	{ "Haven_Cargo", "HarborSkin" },
+	{ "Haven_Crane", "HarborSkin" },
+	{ "Haven_Lamp", "HarborSkin" },
+	{ "Haven_Net", "HarborSkin" },
+	{ "Haven_Pier", "HarborSkin" },
+	{ "Haven_Plot", "HarborSkin" },
+	{ "Haven_Shipyard", "HavenSkin" }, -- раньше Haven_Ship: берётся первое совпавшее начало имени
+	{ "Haven_Ship", "HarborSkin" },
+	{ "Haven_Arch", "HavenRockSkin" },
+	{ "Haven_Boulder", "HavenRockSkin" },
+	{ "Haven_Cliff", "HavenRockSkin" },
+	{ "Haven_Skull", "HavenRockSkin" },
+	{ "Haven_Stack", "HavenRockSkin" },
+	{ "Haven_Palm", "HavenPalmSkin" },
+	{ "Haven_", "HavenSkin" }, -- остальные постройки гавани
 }
 local function skin(folder)
 	for _, m in ipairs(folder:GetChildren()) do

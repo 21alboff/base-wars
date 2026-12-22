@@ -1,0 +1,32 @@
+{
+ "comment": "Пиратская гавань (база расы Pirates), слеплена скриптами Blender: /mnt/project-files/blender-proba/gavan. Загрузка: hdcloud.py upload tools/hdcloud/haven.json --out ПАПКА. Картинки общие, их надевает Visuals/Homes/PiratesLand",
+ "items": [
+  {"name": "Haven_Tavern", "yaw": 180},
+  {"name": "Haven_ShackA", "yaw": 180},
+  {"name": "Haven_ShackB", "yaw": 180},
+  {"name": "Haven_Shipyard", "yaw": 180},
+  {"name": "Haven_Lighthouse", "yaw": 180},
+  {"name": "Haven_Treasury", "yaw": 180},
+  {"name": "Haven_Market", "yaw": 180},
+  {"name": "Haven_Battery", "yaw": 180},
+  {"name": "Haven_Lookout", "yaw": 180},
+  {"name": "Haven_Hall", "yaw": 180},
+  {"name": "Haven_Skull", "yaw": 180},
+  {"name": "Haven_Arch", "yaw": 180},
+  {"name": "Haven_Stack", "yaw": 180},
+  {"name": "Haven_Cliff", "yaw": 180},
+  {"name": "Haven_Boulder", "yaw": 180},
+  {"name": "Haven_PalmA", "yaw": 180},
+  {"name": "Haven_PalmB", "yaw": 180},
+  {"name": "Haven_PalmC", "yaw": 180},
+  {"name": "Haven_Ship", "yaw": 180},
+  {"name": "Haven_Pier", "yaw": 180},
+  {"name": "Haven_PierHead", "yaw": 180},
+  {"name": "Haven_Lamp", "yaw": 180},
+  {"name": "Haven_Crane", "yaw": 180},
+  {"name": "Haven_Cargo", "yaw": 180},
+  {"name": "Haven_Boat", "yaw": 180},
+  {"name": "Haven_Net", "yaw": 180},
+  {"name": "Haven_Plot", "yaw": 180}
+ ]
+}
