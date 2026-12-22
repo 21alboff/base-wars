@@ -1,12 +1,12 @@
 -- ModuleScript "KingdomLand" -> Visuals.Homes
 -- База Королевства: модели острова. Что где стоит, описывает Shared.HomeWorlds.KingdomHome.
--- Замок, дома и фонтан — модели лобби (Lobby_*), здания острова — Home_* (tools/hdcloud/island.json, одна картинка IslandSkin),
+-- Замок посередине — из матча, его ставит общая основа. Фонтан и фонари — модели лобби (Lobby_*), здания острова — Home_*
+-- (tools/hdcloud/island.json, картинка IslandSkin), дома деревни — Isle_* (tools/hdcloud/village.json, VillageSkin),
 -- растения — Green_*, как в LobbyGreen. Каждая модель — заготовка LobbyHD.site, столкновения держат невидимые коробки.
 -- Телефон: дальние растения и мелочь лежат в папке FarDetail, лёгкая графика их не рисует.
 
 local Visuals = script.Parent and script.Parent.Parent
 local Kit = require(Visuals:WaitForChild("Kit"))
-local Castle = require(Visuals:WaitForChild("Castle"))
 local LobbySurface = require(Visuals:WaitForChild("LobbySurface"))
 local M, C = Kit.Mat, Kit.C
 
@@ -67,152 +67,85 @@ local function brush(ctx, parent)
 end
 
 ------------------------------------------------------------------
--- Замок: задняя сторона с калиткой, за стенами главная башня
+-- Деревня: дома разного вида и площадь с фонтаном за замком
 ------------------------------------------------------------------
-local WALL = { { 31, 0 }, { 84, 2 }, { 128, 34 }, { 138, 92 } } -- вершины кольца от ворот вправо: x, глубина за воротами
-
-local function castle(ctx, b)
-	local gate = ctx.land.gate
-	local y = ctx.land.height(gate.x, gate.z)
-	local frame = ctx.origin * CFrame.new(gate.x, y, gate.z + 8)
-	local dark = rgb(146, 140, 130)
-	local function tower(x, z, d, h)
-		b.model("Lobby_CastleTower", frame * CFrame.new(x, 0, z), { d * 1.15, h + d * 1.25, d * 1.15 }, { base = 24, baseColor = dark })
-	end
-	for _, s in ipairs({ -1, 1 }) do
-		tower(s * WALL[1][1], WALL[1][2], 30, 104)
-		for i = 1, #WALL - 1 do
-			local p, q = Vector3.new(s * WALL[i][1], 0, WALL[i][2]), Vector3.new(s * WALL[i + 1][1], 0, WALL[i + 1][2])
-			local mid, along = (p + q) / 2, q - p
-			local out = Vector3.new(along.Z, 0, -along.X) * s -- наружу, от главной башни
-			b.model("Lobby_CastleWall", frame * CFrame.lookAt(mid, mid + out), { along.Magnitude, 58, 12 }, { base = 24, baseColor = dark })
-			tower(q.X, q.Z, i == 2 and 30 or 26, i == 2 and 112 or 88)
-		end
-		b.model("Lobby_Banner", frame * CFrame.new(s * 31, 12, -17.9), { 11, 35, 1.2 })
-	end
-	tower(-62, 84, 24, 140)
-	tower(66, 108, 26, 150)
-	b.model("Lobby_Gatehouse", frame, { 32, 88, 14 }, {})
-	b.model("Lobby_Crest", frame * CFrame.new(0, 46, -7.6), { 13, 13, 1.2 })
-	-- закрытые створки в проёме
-	local k = Kit.new(b.near, frame)
-	for _, s in ipairs({ -1, 1 }) do
-		k.box(9.6, 33, 1.2, s * 4.8, 16.5, -2, rgb(98, 66, 42), M.Planks)
-		for _, h in ipairs({ 4, 14, 24 }) do
-			Kit.noShadow(k.box(9.2, 1.3, 1.6, s * 4.8, h, -2, rgb(58, 58, 62), M.Metal))
-		end
-		Kit.noShadow(k.tube(2, 1.8, s * 1.4, 11, -2, C.gold, M.Metal, 90))
-	end
-	-- главная башня на холме, к острову она стоит задней стороной
-	b.model("Lobby_Keep", frame * CFrame.new(0, 14, 88) * CFrame.Angles(0, math.pi, 0), { 114, 226, 65 }, { base = 24, baseColor = dark })
-	-- жаровни у ворот
-	for _, s in ipairs({ -1, 1 }) do
-		b.prop("Brazier", s * 20, 144, 0, 4.4, 6.6, 4.4)
-		local coal = Kit.noShadow(Kit.new(b.near, ctx.at(s * 20, 144)).ball(1.4, 0, 5.2, 0, C.fire, M.Neon))
-		local fire = Instance.new("Fire")
-		fire.Size, fire.Heat = 6, 8
-		fire.Parent = coal
-		lamp(coal, WARM, 1.6, 26)
-	end
-	-- зелень под стенами и плющ на них
-	for _, s in ipairs({ -1, 1 }) do
-		b.climb("Ivy", frame * CFrame.new(s * 58, 0, -5.4), 30, 27)
-		b.climb("Bougain", frame * CFrame.new(s * 72, 14, -5), 16, 14)
-		for i, x in ipairs({ 46, 56, 68, 80, 92 }) do
-			b.plant(i % 2 == 0 and "Oleander" or "Maquis", s * x, 146 + (i > 3 and (i - 3) * 5 or 0), 6 + i % 3, i * 70)
-		end
-	end
-end
-
-------------------------------------------------------------------
--- Площадь деревни
-------------------------------------------------------------------
-local HOUSE = { 21.5, 38, 19 }
+-- Вид дома: { ширина, высота, глубина, x, z середины габарита }, дальше твёрдые коробки { w, h, d, x, z, низ }
+local HOUSES = {
+	Dome = { { 25.29, 22.90, 14.80, 3.41, -0.65 }, { 16, 9, 12, 0, 0 }, { 8.4, 20, 8.4, -3.4, 1.4 }, { 8, 5, 2.6, 12, 4.7 } },
+	Balcony = { { 17.80, 22.14, 18.02, 0.00, -1.09 }, { 15, 20, 12, 0, 0 }, { 1, 8, 1, -6, -9.6 }, { 1, 8, 1, 6, -9.6 }, { 13, 0.6, 4, 0, -8, 7.8 } },
+	Corner = { { 20.51, 16.09, 19.97, 0.06, -3.21 }, { 18, 13, 10, 0, 0 }, { 9, 11, 9, 4.4, -7.4 }, { 8, 3, 3, -5.4, -6.4 } },
+	Round = { { 21.50, 26.68, 16.40, -2.55, -0.00 }, { 11.4, 22, 11.4, 0, 0 }, { 9, 7, 8, -8.4, 0.6 } },
+	Thatch = { { 23.20, 14.32, 14.57, 0.00, -0.40 }, { 20, 11, 10, 0, 0 } },
+	Tall = { { 13.56, 26.25, 14.35, 0.00, -0.98 }, { 10, 24, 10, 0, 0 }, { 5, 2.4, 2.6, 3, -6.6 } },
+	Potter = { { 23.75, 14.98, 14.14, 3.12, -0.82 }, { 16, 9, 11, 0, 0 }, { 6.4, 6, 6.4, 11.6, -1.6 } },
+}
 
 local function village(ctx, b)
-	local land, P = ctx.land, ctx.land.plaza
-	local mid = ctx.at(P.x, P.z)
+	local land, S = ctx.land, ctx.land.square
+	local mid = ctx.at(S.x, S.z)
 	local k = Kit.new(b.near, mid)
-	Kit.noShadow(Kit.solid(k.tube(92, 1.2, 0, -0.42, 0, PAVING, M.Pavement)))
-	Kit.noShadow(Kit.solid(k.tube(95, 1, 0, -0.45, 0, CURB, M.Limestone)))
-	b.model("Lobby_Floor", mid * CFrame.new(0, 0.19, 0), { 91, 0.2, 91 }) -- та же брусчатка, что на площади лобби
-	b.model("Lobby_Fountain", mid * CFrame.new(0, 0.15, 0), { 33, 10.4, 33 }, { shadow = true })
-	-- вода в чаше, струи и рыцарь на постаменте
-	local pool = Kit.noShadow(k.tube(30, 0.3, 0, 1.75, 0, rgb(72, 160, 170), M.Glass))
+	Kit.noShadow(Kit.solid(k.tube(40, 1.2, 0, -0.42, 0, PAVING, M.Pavement)))
+	Kit.noShadow(Kit.solid(k.tube(43, 1, 0, -0.45, 0, CURB, M.Limestone)))
+	b.model("Lobby_Fountain", mid * CFrame.new(0, 0.15, 0), { 21, 7.4, 21 }, { shadow = true })
+	local pool = Kit.noShadow(k.tube(19, 0.3, 0, 1.2, 0, rgb(72, 160, 170), M.Glass))
 	pool.Transparency = 0.25
-	for i = 0, 5 do
-		local a = math.rad(i * 60 + 30)
+	for i = 0, 3 do
+		local a = math.rad(i * 90 + 45)
 		local jet = Instance.new("ParticleEmitter")
-		jet.Rate, jet.Lifetime, jet.Speed = 9, NumberRange.new(0.9, 1.1), NumberRange.new(9, 10)
-		jet.Acceleration, jet.SpreadAngle = Vector3.new(0, -20, 0), Vector2.new(3, 3)
-		jet.Size, jet.Transparency = NumberSequence.new(0.5, 1), NumberSequence.new(0.35, 1)
+		jet.Rate, jet.Lifetime, jet.Speed = 8, NumberRange.new(0.8, 1), NumberRange.new(7, 8)
+		jet.Acceleration, jet.SpreadAngle = Vector3.new(0, -18, 0), Vector2.new(3, 3)
+		jet.Size, jet.Transparency = NumberSequence.new(0.4, 0.9), NumberSequence.new(0.35, 1)
 		jet.Color = ColorSequence.new(rgb(225, 244, 250))
-		jet.Parent = Kit.noShadow(k.box(0.4, 0.2, 0.4, math.sin(a) * 12.8, 1.9, math.cos(a) * 12.8, STONE, M.Limestone))
+		jet.Parent = Kit.noShadow(k.box(0.4, 0.2, 0.4, math.sin(a) * 8, 1.3, math.cos(a) * 8, STONE, M.Limestone))
 	end
-	local K = 0.44 -- статуя лобби в уменьшенном виде, лицом ко входу
-	b.model("Lobby_Knight", mid * CFrame.new(0.33 * K, 10.4 - 0.08 * K, -1.67 * K), { 22.57 * K, 46.1 * K, 13.77 * K }, { shadow = true })
-	for _, t in ipairs({ { 33, 2 }, { 14, 10 } }) do
-		local p = Kit.noShadow(Kit.solid(k.tube(t[1], t[2], 0, t[2] / 2, 0, CURB, M.Limestone)))
-		p.Transparency = 1
+	local rim = Kit.noShadow(Kit.solid(k.tube(21, 2, 0, 1, 0, CURB, M.Limestone)))
+	rim.Transparency = 1
+	-- фонари: на площади и вдоль кольцевой дороги
+	local lamps = { { 14, -14, 45 }, { -14, -14, -45 }, { 14, 14, 135 }, { -14, 14, -135 } }
+	for i, p in ipairs(lamps) do
+		lamps[i] = { S.x + p[1], S.z + p[2], p[3] }
 	end
-	for i = 0, 7 do
-		local a = math.rad(i * 45 + 22.5)
-		local x, z = P.x + math.sin(a) * 43.5, P.z + math.cos(a) * 43.5
-		local cf = ctx.at(x, z, i * 45 + 22.5)
+	for i = 0, 11 do
+		local deg, r = i * 30 + 15, land.ring + 5
+		if land.pathDistance(math.sin(math.rad(deg)) * r, math.cos(math.rad(deg)) * r) < 1.2 then
+			deg += 6 -- не посреди тропы
+		end
+		table.insert(lamps, { math.sin(math.rad(deg)) * r, math.cos(math.rad(deg)) * r, deg })
+	end
+	for i, p in ipairs(lamps) do
+		local cf = ctx.at(p[1], p[2], p[3])
 		b.model("Lobby_Lamp", cf, { 3.2, 12.8, 2.8 }, { shadow = true })
 		local post = Kit.solid(Kit.new(b.near, cf).tube(1, 9, 0, 4.5, 0, C.iron, M.Metal))
 		if i % 2 == 0 then
 			lamp(post, WARM, 0.9, 24)
 		end
 	end
-	for _, h in ipairs(land.houses) do
+	for i, h in ipairs(land.houses) do
+		local e = HOUSES[h.kind]
 		local cf = ctx.at(h.x, h.z, h.yaw)
-		b.model(h.n == 1 and "Lobby_House" or "Lobby_House_" .. h.n, cf, HOUSE, { shadow = true, base = 5 })
-		block(b.near, cf, 18, 30, 15.5)
-		b.climb("Bougain", cf * CFrame.new(-7.4, 0, -7.6), 6.5, 11)
+		b.model("Isle_House" .. h.kind, cf * CFrame.new(e[1][4], 0, e[1][5]), { e[1][1], e[1][2], e[1][3] }, { shadow = true, base = 3 })
+		for j = 2, #e do
+			local q = e[j]
+			block(b.near, cf, q[1], q[2], q[3], q[4], q[6] or 0, q[5])
+		end
 		for _, s in ipairs({ -1, 1 }) do
-			local p = cf * CFrame.new(s * 6.5, 0, -10.4)
-			local l = ctx.origin:PointToObjectSpace(p.Position)
-			b.plant(s > 0 and "Lavender" or "Flowers", l.X, l.Z, s > 0 and 2.8 or 2.2, h.x)
+			local p = ctx.origin:PointToObjectSpace((cf * CFrame.new(s * (e[1][1] / 2 + 1.5), 0, -e[1][3] / 2 + 1)).Position)
+			b.plant((i + s) % 3 == 0 and "Lavender" or i % 2 == 0 and "Oleander" or "Flowers", p.X, p.Z, 2.6 + (i % 2) * 1.6, h.x)
 		end
 	end
-	-- беседка под бугенвиллеей и колодец
-	b.model("Home_Pergola", ctx.at(-34, -76, 40), { 15.2, 11.2, 10.4 }, { shadow = true })
-	local roof = ctx.at(-34, -76, 40) * CFrame.new(0, 11.2, -5.4) * CFrame.Angles(math.rad(90), 0, 0)
-	b.climb("Bougain", roof, 15, 10.6)
+	-- беседка под бугенвиллеей у площади, колодец, телега, указатель у ворот
+	local pergola = ctx.at(-24, 140, -120)
+	b.model("Home_Pergola", pergola, { 15.2, 11.2, 10.4 }, { shadow = true })
+	b.climb("Bougain", pergola * CFrame.new(0, 11.2, -5.4) * CFrame.Angles(math.rad(90), 0, 0), 15, 10.6)
 	for _, x in ipairs({ -6, 0, 6 }) do
 		for _, z in ipairs({ -3.5, 3.5 }) do
-			block(b.near, ctx.at(-34, -76, 40), 1.6, 9, 1.6, x, 0, z)
+			block(b.near, pergola, 1.6, 9, 1.6, x, 0, z)
 		end
 	end
-	b.prop("Well", 24, -54, 30, 7, 8, 7)
-	block(b.near, ctx.at(24, -54), 5, 3, 5)
-	b.prop("Signpost", 9, -58, 200, 3.4, 8, 3.4)
-	b.prop("Cart", 66, -14, 60, 8, 5.5, 10)
-end
-
-------------------------------------------------------------------
--- Тренировочный двор по сторонам аллеи
-------------------------------------------------------------------
-local function yard(ctx, b)
-	local land = ctx.land
-	for _, d in ipairs(land.dummies) do
-		Castle.trainingDummy(Kit.new(b.near, ctx.at(d[1], d[2], 180)))
-	end
-	for _, t in ipairs(land.targets) do
-		Castle.archeryTarget(Kit.new(b.near, ctx.at(t[1], t[2], 180)))
-	end
-	for _, r in ipairs({ { 52, 58, 90 }, { 52, 74, 90 }, { -18, 78, 90 } }) do
-		b.prop("WeaponRack", r[1], r[2], r[3], 7, 5.5, 3)
-	end
-	for i, x in ipairs({ -56, -48, -40, -32, -24 }) do
-		b.prop(i % 2 == 0 and "HayBale_2" or "HayBale", x, 52 - i % 2, i * 13, 5.4, 3.6, 4)
-	end
-	-- низкие каменные стенки двора: проход остаётся со стороны аллеи
-	for _, w in ipairs({ { 60, 56, 90 }, { 60, 68, 90 }, { 60, 80, 90 }, { 60, 92, 90 }, { 53, 98, 0 }, { 41, 98, 0 }, { 29, 98, 0 },
-		{ -62, 62, 90 }, { -62, 74, 90 }, { -62, 86, 90 }, { -55, 92, 0 }, { -43, 92, 0 } }) do
-		b.wall(w[1], w[2], w[3])
-	end
+	b.prop("Well", 24, 140, 30, 7, 8, 7)
+	block(b.near, ctx.at(24, 140), 5, 3, 5)
+	b.prop("Signpost", 9, -100, 200, 3.4, 8, 3.4)
+	b.prop("Cart", 104, 26, 60, 8, 5.5, 10)
 end
 
 ------------------------------------------------------------------
@@ -222,8 +155,8 @@ local function gardens(ctx, b)
 	-- грядки на западе: ряды между тропинками
 	for i = 0, 3 do
 		for j = 0, 2 do
-			local x, z = -116 + j * 13.4 + (i % 2) * 1.2, -38 + i * 9
-			if not (x > -100 and z < -30) then
+			local x, z = -139 + j * 13.4 + (i % 2) * 1.2, -31 + i * 9
+			if not (i == 3 and j == 2) then
 				b.model((i + j) % 2 == 0 and "Home_Bed" or "Home_Bed_2", ctx.at(x, z, 0), { 10.3, (i + j) % 2 == 0 and 1.95 or 4, 4.6 }, { base = 1.5 })
 				block(b.near, ctx.at(x, z), 10.3, 1.4, 4.6, 0, -0.6)
 			end
@@ -232,27 +165,24 @@ local function gardens(ctx, b)
 	-- второй огород за тропинкой, ближе к морю
 	for i = 0, 3 do
 		for j = 0, 1 do
-			local x, z = -166 + j * 14, -18 + i * 10
+			local x, z = -178 + j * 14, -10 + i * 10
 			b.model((i + j) % 2 == 0 and "Home_Bed_2" or "Home_Bed", ctx.at(x, z, 0), { 10.3, (i + j) % 2 == 0 and 4 or 1.95, 4.6 }, { base = 1.5 })
 			block(b.near, ctx.at(x, z), 10.3, 1.4, 4.6, 0, -0.6)
 		end
 	end
-	for _, w in ipairs({ { -175, -14, 90 }, { -175, -2, 90 }, { -175, 10, 90 }, { -166, 21, 0 }, { -154, 21, 0 } }) do
+	for _, w in ipairs({ { -187, -6, 90 }, { -187, 6, 90 }, { -187, 18, 90 }, { -178, 29, 0 }, { -166, 29, 0 }, { -138, -39, 0 }, { -126, -39, 0 }, { -114, -39, 0 } }) do
 		b.wall(w[1], w[2], w[3])
 	end
-	b.prop("Scarecrow", -159, -26, 200, 5, 8, 3)
-	b.prop("Scarecrow", -121, -8, 60, 5, 8, 3)
-	b.prop("Pumpkin", -112, 4, 20, 3, 2.4, 3)
-	b.prop("Pumpkin_2", -108, 6, 120, 2.4, 2, 2.4)
-	b.prop("Haystack", -146, -50, 0, 9, 8, 9)
-	b.prop("Cart", -140, -14, 200, 8, 5.5, 10)
-	for _, w in ipairs({ { -123, -44, 90 }, { -118, -52, 0 }, { -106, -52, 0 }, { -84, -20, 90 }, { -86, 16, 40 } }) do
-		b.wall(w[1], w[2], w[3])
-	end
+	b.prop("Scarecrow", -171, -18, 200, 5, 8, 3)
+	b.prop("Scarecrow", -112, -2, 60, 5, 8, 3)
+	b.prop("Pumpkin", -128, 6, 20, 3, 2.4, 3)
+	b.prop("Pumpkin_2", -124, 7, 120, 2.4, 2, 2.4)
+	b.prop("Haystack", -160, -50, 0, 9, 8, 9)
+	b.prop("Cart", -160, 40, 200, 8, 5.5, 10)
 	-- виноградник на склоне за винодельней: ряды поперёк склона
 	for i = 0, 4 do
 		for j = 0, 3 do
-			local x, z = 138 + j * 13, 46 + i * 8
+			local x, z = 140 + j * 13, 48 + i * 8
 			if ctx.land.inland(x, z) > 24 then
 				local a, c = ctx.land.height(x - 5, z), ctx.land.height(x + 5, z)
 				local cf = ctx.at(x, z) * CFrame.Angles(0, 0, math.atan2(c - a, 10))
@@ -346,20 +276,18 @@ local function nature(ctx, b)
 	local function take(x, z, r)
 		table.insert(taken, { x, z, r })
 	end
-	take(land.plaza.x, land.plaza.z, 50)
-	take(0, -92, 20)
-	take(0, 76, 14)
-	take(42, 76, 26)
-	take(-44, 70, 26)
+	take(0, 0, 90) -- замок
+	take(0, -124, 20)
+	take(land.square.x, land.square.z, 24)
+	take(-24, 140, 11)
+	take(24, 140, 6)
 	take(-122, -114, 15) -- дом рыбака
-	take(-34, -76, 11)
-	take(-106, -24, 28) -- огороды
-	take(-160, -2, 24)
-	take(158, 62, 32) -- виноградник
+	take(-124, -16, 26) -- огороды
+	take(-171, 6, 24)
+	take(160, 64, 30) -- виноградник
 	take(land.trials.x, land.trials.z, 13)
-	for _, s in ipairs(land.siege) do
-		take(s[1], s[2], 11)
-	end
+	take(land.sawmill.x, land.sawmill.z, 21)
+	take(land.quarry.x, land.quarry.z, 21)
 	for _, h in ipairs(land.houses) do
 		take(h.x, h.z, 14)
 	end
@@ -386,33 +314,39 @@ local function nature(ctx, b)
 			trunk.CastShadow = false
 		end
 	end
-	-- аллея кипарисов к воротам замка, лаванда между ними
-	for z = 20, 132, 14 do
-		for _, s in ipairs({ -1, 1 }) do
-			if z < 54 or z > 98 then
-				tree("Cypress", s * 10.5, z, 25 * rng:NextNumber(0.92, 1.08))
+	-- кипарисы у дороги к передним воротам, лаванда между ними
+	for z = -140, -106, 17 do
+		for _, sx in ipairs({ -1, 1 }) do
+			if free(sx * 13, z, 0) or z < -130 then
+				tree("Cypress", sx * 13, z, 25 * rng:NextNumber(0.92, 1.08))
 			end
-			b.plant("Lavender", s * 7.2, z + 7, 2.7, z * 9)
+			b.plant("Lavender", sx * 7.2, z + 8, 2.7, z * 9)
 		end
 	end
-	-- оливы у площади
-	for _, p in ipairs({ { -24, -64 }, { 34, -66 }, { 44, 22 }, { -30, 30 }, { 30, 32 }, { -76, -28 }, { 74, -30 } }) do
-		if free(p[1], p[2], 1) then
-			tree("Olive", p[1], p[2], 15 * rng:NextNumber(0.95, 1.2))
+	-- оливы и олеандры у стен замка и вдоль кольцевой дороги
+	for i = 0, 35 do
+		local a = math.rad(i * 10 + 5)
+		local r = i % 3 == 0 and 87 or 106
+		local x, z = math.sin(a) * r, math.cos(a) * r
+		if land.pathDistance(x, z) > 2.5 and (r < 90 or free(x, z, 4)) then
+			if r < 90 then
+				b.plant(i % 2 == 0 and "Oleander" or "Maquis", x, z, 5 + i % 3, i * 70)
+			else
+				tree(i % 4 == 0 and "Cypress" or "Olive", x, z, (i % 4 == 0 and 24 or 14) * rng:NextNumber(0.95, 1.2))
+			end
 		end
 	end
-	-- рощи: по сетке со сдвигом, у обрывов сосны, в глубине оливы и кипарисы, под стенами замка гуще
+	-- рощи: по сетке со сдвигом, у обрывов сосны, в глубине оливы и кипарисы
 	local n = 0
-	for gx = -252, 252, 14.5 do
-		for gz = -190, 290, 14.5 do
+	for gx = -230, 230, 14.5 do
+		for gz = -200, 220, 14.5 do
 			local x, z = gx + rng:NextNumber(-6, 6), gz + rng:NextNumber(-6, 6)
 			local d = land.inland(x, z)
 			local q = rng:NextNumber()
 			local grove = math.noise(x / 60 + 3.7, z / 60 - 8.1)
 			local beach = land.height(x, z) < -3
-			local out = z > 138 or math.abs(x) > 226 -- за краем, туда не дойти
-			local inCastle = z > 146 and math.abs(x) < 134
-			if d > 10 and not beach and not inCastle and q < 0.62 + grove and free(x, z, 6) then
+			local out = x * x + z * z > 205 ^ 2 -- за краем, туда не дойти
+			if d > 10 and not beach and q < 0.62 + grove and free(x, z, 6) then
 				n += 1
 				local kind = d < 34 and (q < 0.3 and "Pine" or "Maquis") or q < 0.3 and "Olive" or q < 0.48 and "Cypress" or q < 0.66 and "Pine" or "Maquis"
 				if out then
@@ -441,7 +375,7 @@ local function nature(ctx, b)
 	end
 	-- полянки цветов и лаванды на лугах
 	for _ = 1, 26 do
-		local cx, cz = rng:NextNumber(-190, 190), rng:NextNumber(-150, 130)
+		local cx, cz = rng:NextNumber(-190, 190), rng:NextNumber(-160, 180)
 		local name = rng:NextNumber() < 0.5 and "Flowers" or "Lavender"
 		if land.inland(cx, cz) > 30 then
 			for i = 1, 6 do
@@ -454,7 +388,7 @@ local function nature(ctx, b)
 	end
 	-- валуны на склонах
 	for i = 1, 22 do
-		local x, z = rng:NextNumber(-220, 220), rng:NextNumber(-170, 140)
+		local x, z = rng:NextNumber(-210, 210), rng:NextNumber(-190, 190)
 		if land.inland(x, z) > 8 and free(x, z, 4) then
 			local s = rng:NextNumber(3, 7)
 			b.prop(i % 3 == 0 and "Rocks" or "Rocks_" .. (i % 3 + 1), x, z, i * 49, s, s * 0.7, s)
@@ -477,9 +411,7 @@ function Land.build(ctx, parent)
 		block(b.near, cf, 12, 2.8, 1.8)
 	end
 	horizon(ctx, b)
-	castle(ctx, b)
 	village(ctx, b)
-	yard(ctx, b)
 	gardens(ctx, b)
 	harbor(ctx, b)
 	nature(ctx, b)
@@ -488,6 +420,7 @@ end
 
 -- Здания на продажу: модель, габарит, твёрдые коробки { w, h, d, x, y, z } и своё дополнение
 local BUILDINGS = {
+	tavern = { "Isle_HouseTavern", { 22, 15.5, 22.3 }, { { 20, 14, 11, 0, 0, 4 }, { 2, 6, 2, -10, 0, -6.4 }, { 2, 6, 2, -3.3, 0, -6.4 }, { 2, 6, 2, 3.3, 0, -6.4 }, { 2, 6, 2, 10, 0, -6.4 } } },
 	market = { "Home_Market", { 27.2, 9.3, 8.5 }, { { 26.6, 3.4, 4, 0, 0, -1.6 }, { 26.6, 0.4, 6, 0, 8, -1 } } },
 	forge = { "Home_Forge", { 24.8, 20.2, 18.9 }, { { 21, 9, 1.4, 0, 0, 7 }, { 1.4, 9, 14, -10.6, 0, 0 }, { 1.4, 9, 14, 10.6, 0, 0 }, { 6.4, 9, 5.2, -5.6, 0, 4 } }, function(k)
 		-- изнанку крыши движок не рисует: изнутри видно дощатый потолок

@@ -1,0 +1,17 @@
+{
+ "comment": "Деревня и работы своей базы, слеплены скриптом Blender: /mnt/project-files/blender-proba/ostrov/village.py. Картинка одна на все, VillageSkin. Загрузка: hdcloud.py upload tools/hdcloud/village.json --out ПАПКА",
+ "items": [
+  {"name": "Isle_HouseDome", "yaw": 180},
+  {"name": "Isle_HouseBalcony", "yaw": 180},
+  {"name": "Isle_HouseCorner", "yaw": 180},
+  {"name": "Isle_HouseRound", "yaw": 180},
+  {"name": "Isle_HouseTavern", "yaw": 180},
+  {"name": "Isle_HouseThatch", "yaw": 180},
+  {"name": "Isle_HouseTall", "yaw": 180},
+  {"name": "Isle_HousePotter", "yaw": 180},
+  {"name": "Work_Sawmill", "yaw": 180},
+  {"name": "Work_Blade", "yaw": 180},
+  {"name": "Work_Quarry", "yaw": 180},
+  {"name": "Work_Desk", "yaw": 180}
+ ]
+}
