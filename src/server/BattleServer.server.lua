@@ -930,6 +930,25 @@ local function matchHeroes(m)
 	return list
 end
 
+-- Итог решённого матча (m.winner) — в профиль игрока: статистика и награды. Возвращает итог для карточки.
+local function recordResult(m, p)
+	local side = teamSide(m, p)
+	local result = (m.winner == 0 and "draw") or (m.winner == side and "win") or "lose"
+	-- цифры этого матча для статистики игрока; считает только сервер
+	local info = {
+		mode = PlayerStats.modeOf(m.profileMode, m.slots and m.slots[1] or 1, m.botDifficulty),
+		difficulty = m.botDifficulty,
+		race = p:GetAttribute("Race"),
+		class = p:GetAttribute("HeroClass"),
+		gold = m.statGold[p] or 0,
+		camps = m.statCamps[p] or 0,
+		towers = side and m.statTowers[side] or 0,
+		armyLevel = side and m.armies and m.armies[side] and m.armies[side].level or 0,
+		seconds = os.clock() - (m.startedAt or os.clock()),
+	}
+	return Profiles.finishMatch(p, result, m.profileMode, m.id, m.botDifficulty == "tutorial" and m.profileMode == "bot", info)
+end
+
 local function playMatch(m)
 	-- m.players уже задал runMatch: если кто-то успел выйти, его место занято ботом
 	m.phase = "battle"
@@ -1106,24 +1125,8 @@ local function playMatch(m)
 		-- секунды, получит свой итог, а не «вышел», и соперник не останется без записи
 		-- (и печати: награда за матч начисляется ровно один раз по номеру матча, MatchRewards)
 		local rewards = {}
-		local seconds = os.clock() - (m.startedAt or os.clock())
-		local statMode = PlayerStats.modeOf(m.profileMode, m.slots and m.slots[1] or 1, m.botDifficulty)
 		for _, p in ipairs(everyone(m)) do
-			local side = teamSide(m, p)
-			local result = (m.winner == 0 and "draw") or (m.winner == side and "win") or "lose"
-			-- цифры этого матча для статистики игрока; считает только сервер
-			local info = {
-				mode = statMode,
-				difficulty = m.botDifficulty,
-				race = p:GetAttribute("Race"),
-				class = p:GetAttribute("HeroClass"),
-				gold = m.statGold[p] or 0,
-				camps = m.statCamps[p] or 0,
-				towers = side and m.statTowers[side] or 0,
-				armyLevel = side and m.armies and m.armies[side] and m.armies[side].level or 0,
-				seconds = seconds,
-			}
-			table.insert(rewards, { player = p, out = Profiles.finishMatch(p, result, m.profileMode, m.id, m.botDifficulty == "tutorial" and m.profileMode == "bot", info) })
+			table.insert(rewards, { player = p, out = recordResult(m, p) })
 		end
 		m.resultRecorded = true
 		-- матч решён: выжившие победители празднуют, проигравшие сникают, и только потом поле пустеет
@@ -1690,9 +1693,15 @@ local function dropFromMatch(m, player, stillOnline)
 	if not side then
 		return
 	end
+	local undecided = m.phase ~= "ended" and not m.resultRecorded
+	if undecided and m.winner then
+		-- Цитадель уже пала, а общая запись итогов ещё не дошла (доли секунды): это итог, а не «вышел» (отчёт dot 158)
+		undecided = false
+		recordResult(m, player)
+	end
 	table.remove(m.teams[side], table.find(m.teams[side], player))
 	syncCaptains(m)
-	if m.phase ~= "ended" and not m.resultRecorded then
+	if undecided then
 		Profiles.recordMatch(player, "left", m.profileMode) -- вышел до конца: матч в счётчики наград не идёт
 	end
 	if player.Parent then

@@ -446,6 +446,86 @@ SCENARIOS["первый ушёл, напарник доехал позже ср�
 	check("он в матче", b:GetAttribute("MatchSide") == 1)
 end
 
+SCENARIOS["вышел сразу после падения Цитадели"] = function()
+	startServer("room")
+	local data = ticket("duel", { { 1 }, { 2 } })
+	local a, b = enter(1, { data = data }), enter(2, { data = data })
+	local LaneDefense = require("LaneDefense")
+	local tick, fall, match = LaneDefense.tick, false, nil
+	LaneDefense.tick = function(m, ...)
+		match = m
+		if fall and not m.winner then
+			m.winner = 1
+		end
+		return tick(m, ...)
+	end
+	check("бой идёт", until_(function() return match ~= nil end, 60))
+	fall = true
+	while not match.winner do
+		advance(0.03)
+	end
+	check("общий итог ещё не записан", not match.resultRecorded)
+	leave(a)
+	advance(30)
+	local results = {}
+	for _, r in ipairs(Profiles.matches) do
+		check("итог один на игрока", results[r[1]] == nil)
+		results[r[1]] = r[2]
+	end
+	check("вышедший победитель получил победу: " .. tostring(results[a]), results[a] == "win")
+	check("соперник получил поражение: " .. tostring(results[b]), results[b] == "lose")
+end
+
+-- Мир вокруг алтаря грузится 5 с: за это время началась волна или герой погиб
+local function slowWorld(p)
+	rawset(p, "RequestStreamAroundAsync", function()
+		task.wait(5)
+	end)
+end
+
+SCENARIOS["мир грузился через начало волны"] = function()
+	startServer("room")
+	local data = ticket("team", { { 1, 2 }, { 3, 4 } })
+	for _, id in ipairs({ 1, 2, 3 }) do
+		enter(id, { data = data })
+	end
+	check("начали без четвёртого", until_(playing, 60))
+	check("дошли до передышки", until_(function() return workspace:GetAttribute("GatesLocked") end, 900))
+	advance(Config.Army.pause - 3) -- до волны 3 с, а мир грузится 5
+	local d = enter(4, { data = data, body = false })
+	slowWorld(d)
+	giveBody(d)
+	check("встал в матч", d:GetAttribute("MatchSide") == 2)
+	check("началась волна", until_(function() return not workspace:GetAttribute("GatesLocked") end, 10))
+	advance(15)
+	check("не остался в лобби", math.abs(d.Character.PrimaryPart.Position.X) < 400)
+end
+
+SCENARIOS["погиб, пока грузился мир"] = function()
+	startServer("room")
+	local data = ticket("team", { { 1, 2 }, { 3, 4 } })
+	for _, id in ipairs({ 1, 2, 3 }) do
+		enter(id, { data = data })
+	end
+	check("начали без четвёртого", until_(playing, 60))
+	advance(30)
+	local d = enter(4, { data = data, body = false })
+	slowWorld(d)
+	rawset(d, "LoadCharacter", function()
+		giveBody(d)
+	end)
+	giveBody(d)
+	advance(1)
+	local old = d.Character
+	local hum = old:FindFirstChildOfClass("Humanoid")
+	hum.Health = 0
+	fire(hum.Died)
+	check("возродился", until_(function() return d.Character ~= old end, 90))
+	advance(15)
+	check("новый герой на поле", math.abs(d.Character.PrimaryPart.Position.X) < 400)
+	check("прежний перенос его не тронул", math.abs(old.PrimaryPart.Position.X) > 400)
+end
+
 SCENARIOS["чужой билет"] = function()
 	startServer("room")
 	local a = enter(1, { data = { v = 999, mode = "duel", sides = { { 1 }, { 2 } } } })

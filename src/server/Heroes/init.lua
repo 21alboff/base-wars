@@ -1018,6 +1018,10 @@ function Heroes.teleport(player, cf, stillValid)
 	if stillValid and not stillValid() then
 		return
 	end
+	local hum = character:FindFirstChildOfClass("Humanoid")
+	if hum and hum.Health <= 0 then
+		return -- погиб, пока грузился мир: тело остаётся на месте, новый герой появится сам (отчёт dot 158)
+	end
 	if character.Parent and player.Character == character then
 		if Heroes.onTeleport then
 			Heroes.onTeleport(player) -- на случай, если якорь успели поставить за время ожидания
