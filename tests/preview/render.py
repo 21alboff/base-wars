@@ -49,6 +49,7 @@ MODULES = {
     "Army": "src/shared/Army.lua",
     "ArmyPower": "src/shared/ArmyPower.lua",
     "HomeBaseRules": "src/shared/HomeBaseRules.lua",
+    "HomeBase": "src/server/HomeBase/init.lua",
     "HeroCombat": "src/shared/HeroCombat.lua",
     "Heroes": "src/server/Heroes/init.lua",
     "CreepShapes": "src/shared/CreepShapes.lua",
@@ -333,6 +334,7 @@ VIEWS = {
                   ("field", (80, 56, 104), (78, 14, 70))],
     "table": [("player", (-255.5, 53.6, 0), (-246.7, 48.6, 0)), ("close", (-250.5, 51.4, 2.6), (-246.2, 48.9, -0.6))],
     "lobby": [],
+    "homeguard": [],
     "cosmetics": [("banners", (-19, 9, 10), (-19, 7, -12)), ("parade", (0, 14, 36), (0, 4, 6)), ("close", (-34, 6, 18), (-34, 3.5, 6))],
     "trials": [],
     # коридор первого игрока: origin (-110, 40, 1400), вдоль +Z

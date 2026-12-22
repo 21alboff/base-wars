@@ -140,6 +140,40 @@ check(not Rules.hasInvite(inv, "guest", "owner", 100 + Rules.INVITE_TTL + 1), "�
 Rules.pruneInvites(inv, 100 + Rules.INVITE_TTL + 1)
 check(next(inv) == nil, "истёкшие приглашения убираются")
 
+-- Окна «зовёт» и «хочет зайти»: не чаще раза в POPUP_GAP от одного и не больше POPUP_MAX одному игроку
+local log = {}
+check(Rules.takePopup(log, "guest", "a", 100), "первое окно показываем")
+check(not Rules.takePopup(log, "guest", "a", 100 + Rules.POPUP_GAP - 1), "повтор от того же игрока рано")
+for i = 2, Rules.POPUP_MAX do
+	check(Rules.takePopup(log, "guest", "sender" .. i, 101), "окно от другого игрока " .. i)
+end
+check(not Rules.takePopup(log, "guest", "extra", 102), "больше POPUP_MAX окон сразу не бывает")
+check(Rules.takePopup(log, "other", "a", 102), "предел у каждого получателя свой")
+check(Rules.takePopup(log, "guest", "a", 100 + Rules.POPUP_GAP), "после паузы снова можно")
+
+-- Вход в замок: кого и почему не пускаем
+local function entry(over)
+	local s = { world = true, body = true }
+	for k, v in pairs(over) do
+		s[k] = v
+	end
+	return Rules.entryBlock(s)
+end
+check(entry({}) == nil, "из лобби пускаем")
+check(entry({ match = true }) == "match", "из матча не пускаем")
+check(entry({ trials = true }) == "trials", "из Коридора не пускаем")
+check(entry({ room = true }) == "room", "в комнате матча базы нет")
+check(entry({ world = false }) == "world", "пока мир строится, ждём")
+check(entry({ body = false }) == "body", "без персонажа не переносим")
+
+-- Присланный список жителей читаем не дальше MAX_RESIDENT_ROWS строк
+local junk = {}
+for i = 1, Rules.MAX_RESIDENT_ROWS do
+	junk[i] = "мусор"
+end
+table.insert(junk, Rules.residentId("Kingdom", "Spear"))
+check(#Rules.cleanResidents(junk, isRace) == 0, "хвост длинного списка не читается")
+
 if failed == 0 then
 	print("homebase: все проверки прошли")
 else

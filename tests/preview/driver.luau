@@ -3001,3 +3001,237 @@ if SCENARIO == "ui" then
 	print(string.format("-- окна на %d размерах экрана: замечаний %d", #sizes, #problems))
 	assert(#problems == 0, "окна не помещаются или налезают друг на друга")
 end
+
+-- Вход, приглашения и частота запросов в своём замке: настоящий серверный модуль HomeBase, замок и профили подставные
+if SCENARIO == "homeguard" then
+	local clock = 1000
+	os = setmetatable({ clock = function() return clock end }, { __index = os })
+	local sleeping = {}
+	local function resume(co, ...)
+		local ok, wait = coroutine.resume(co, ...)
+		assert(ok, wait)
+		if coroutine.status(co) ~= "dead" then
+			table.insert(sleeping, { co = co, t = clock + (wait or 0.03) })
+		end
+	end
+	task.wait = function(t) return coroutine.yield(t) end
+	task.spawn = function(f, ...) resume(coroutine.create(f), ...) end
+	local function pass(seconds)
+		local stop = clock + seconds
+		while true do
+			local best
+			for i, s in ipairs(sleeping) do
+				if s.t <= stop and (not best or s.t < sleeping[best].t) then
+					best = i
+				end
+			end
+			if not best then
+				break
+			end
+			local s = table.remove(sleeping, best)
+			clock = math.max(clock, s.t)
+			resume(s.co)
+		end
+		clock = stop
+	end
+
+	local failed, total = 0, 0
+	local function check(ok, text)
+		total += 1
+		if not ok then
+			failed += 1
+			print("-- НЕ ТАК: " .. text)
+		end
+	end
+
+	-- подставные соседи модуля
+	local built, buildFails = 0, false
+	__CACHE.Visuals = {
+		worldBuilt = true,
+		buildHomeGround = function() return function() end end,
+		buildHomeCastle = function()
+			if buildFails then
+				error("проверка сбоя")
+			end
+			built += 1
+		end,
+		buildResident = function() return nil, nil end,
+	}
+	local profiles = {}
+	__CACHE.Profiles = {
+		get = function(p) return profiles[p] end,
+		update = function(p, f) f(profiles[p]) end,
+		status = function() return "ok" end,
+		onLoaded = function() end,
+	}
+	__CACHE.Heroes = {
+		teleport = function(p, cf, stillValid)
+			if not stillValid or stillValid() then
+				p.Character.PrimaryPart.CFrame = cf
+			end
+		end,
+		notify = function() end,
+	}
+	__CACHE.Cosmetics = { homeBanner = function() end }
+
+	local PlayersService = game:GetService("Players")
+	local list = {}
+	rawset(PlayersService, "__players", list)
+	rawset(PlayersService, "GetPlayerByUserId", function(_, id)
+		for _, p in ipairs(list) do
+			if p.UserId == id then
+				return p
+			end
+		end
+		return nil
+	end)
+	local function newPlayer(name, id)
+		local p = Instance.new("Player")
+		p.Name, p.DisplayName, p.UserId = name, name, id
+		rawset(p, "IsFriendsWith", function() return false end)
+		local ch = Instance.new("Model")
+		local root = Instance.new("Part")
+		root.CFrame = CFrame.new(0, 0, 0)
+		root.Parent = ch
+		ch.PrimaryPart = root
+		p.Character = ch
+		p.Parent = PlayersService
+		profiles[p] = { base = { race = "Kingdom", residents = {}, visitors = "friends" } }
+		table.insert(list, p)
+		return p
+	end
+	local A, B = newPlayer("Аня", 1), newPlayer("Боря", 2)
+	local crowd = {}
+	for i = 3, 7 do
+		table.insert(crowd, newPlayer("Гость" .. i, i))
+	end
+	local lobby = Instance.new("SpawnLocation")
+	lobby.Name = "LobbySpawn"
+	lobby.CFrame = CFrame.new(0, 0, 0)
+	lobby.Parent = workspace
+
+	local Home = require("HomeBase")
+	local Rules = require("HomeBaseRules")
+	local Request = game:GetService("ReplicatedStorage"):FindFirstChild("HomeBaseRemotes").Request
+	-- запрос клиента в отдельном потоке, как в Roblox
+	local function ask(p, action, arg)
+		task.spawn(function()
+			Request.OnServerEvent:__fire(p, action, arg)
+		end)
+	end
+	local function send(p, action, arg)
+		pass(0.6)
+		ask(p, action, arg)
+		pass(0.3)
+	end
+	local function count(p, kind)
+		local n = 0
+		for _, f in ipairs(__FIRED) do
+			if f.remote == "Request" and f.player == p and (kind == nil or (f.data.popup and f.data.popup.kind == kind)) then
+				n += 1
+			end
+		end
+		return n
+	end
+	local function raceIn(p) return profiles[p].base.race end
+	local function baseOf(p) return workspace:FindFirstChild("HomeBases"):FindFirstChild("HomeBase_" .. p.UserId) end
+
+	-- hello: первый ответ есть, поток не проходит, кнопка сразу после него работает
+	ask(A, "hello")
+	check(count(A) == 1, "первый hello получает ответ")
+	for _ = 1, 50 do
+		ask(A, "hello")
+	end
+	check(count(A) == 1, "повторы hello остаются без ответа")
+
+	-- отказ во входе не меняет расу и ничего не строит
+	A:SetAttribute("MatchSide", 1)
+	send(A, "enter", "Pirates")
+	check(raceIn(A) == "Kingdom" and built == 0, "вход из матча не меняет расу")
+	A:SetAttribute("MatchSide", nil)
+	A:SetAttribute("InTrials", true)
+	send(A, "enter", "Pirates")
+	check(raceIn(A) == "Kingdom" and not Home.isInside(A), "вход из Коридора закрыт")
+	A:SetAttribute("InTrials", nil)
+
+	-- обычный вход с выбором расы; перестройка не чаще раза в 4 секунды и через enter, и через setRace
+	send(A, "enter", "Pirates")
+	check(Home.isInside(A) and raceIn(A) == "Pirates" and built == 1, "вход с выбором расы")
+	send(A, "enter", "Temple")
+	send(A, "setRace", "Midnight")
+	check(raceIn(A) == "Pirates" and built == 1, "частая смена расы не перестраивает замок")
+	pass(4)
+	send(A, "enter", "Temple")
+	check(raceIn(A) == "Temple" and built == 2 and Home.isInside(A), "после паузы раса меняется")
+
+	-- мусор вместо номера игрока
+	for _, junk in ipairs({ "1", {}, true, 0 / 0, 999 }) do
+		send(B, "visit", junk)
+	end
+	send(B, "visit", nil)
+	check(not Home.isInside(B) and baseOf(B) == nil, "мусорная цель никуда не переносит")
+
+	-- приглашение: не тратится при отказе и при сбое постройки, тратится при входе
+	send(A, "leave")
+	pass(62)
+	check(baseOf(A) == nil, "пустой замок убирается через минуту")
+	send(A, "invite", 2)
+	check(count(B, "invite") == 1, "приглашение пришло")
+	send(A, "invite", 2)
+	check(count(B, "invite") == 1, "повтор приглашения рано")
+	B:SetAttribute("InTrials", true)
+	send(B, "visit", 1)
+	B:SetAttribute("InTrials", nil)
+	buildFails = true
+	send(B, "visit", 1)
+	check(not Home.isInside(B) and baseOf(A) == nil, "сбой постройки: гость не перенесён, обломков нет")
+	buildFails = false
+	send(B, "visit", 1)
+	check(Home.isInside(B) and baseOf(A) ~= nil, "после сбоя приглашение ещё действует")
+	send(B, "leave")
+	send(B, "visit", 1)
+	check(not Home.isInside(B) and count(A, "knock") == 1, "второй раз по тому же приглашению не войти")
+	send(A, "letIn", 2)
+	check(Home.isInside(B), "хозяин впустил постучавшего")
+
+	-- гость перешёл к себе: опустевший чужой замок убирается
+	send(B, "enter")
+	pass(62)
+	check(baseOf(A) == nil and baseOf(B) ~= nil, "замок, из которого ушли в другой замок, убирается")
+
+	-- поток стуков от разных игроков
+	pass(11)
+	local before = count(A, "knock")
+	for _, p in ipairs(crowd) do
+		ask(p, "visit", 1)
+	end
+	check(count(A, "knock") - before == Rules.POPUP_MAX, "хозяину не больше трёх окон сразу")
+
+	-- арка выхода: издалека и чужим не срабатывает
+	local exit = baseOf(B):FindFirstChild("HomeExit")
+	local veil, prompt
+	for _, d in ipairs(exit:GetDescendants()) do
+		if d.ClassName == "ProximityPrompt" then
+			prompt, veil = d, d.Parent
+		end
+	end
+	local root = B.Character.PrimaryPart
+	root.CFrame = veil.CFrame * CFrame.new(0, 0, 60)
+	prompt.Triggered:__fire(B)
+	check(Home.isInside(B), "арка издалека не срабатывает")
+	root.CFrame = veil.CFrame * CFrame.new(0, 0, 5)
+	prompt.Triggered:__fire(A)
+	prompt.Triggered:__fire(B)
+	check(not Home.isInside(B), "арка вблизи выводит в лобби")
+
+	-- матч забрал игрока, пока замок строился
+	pass(62)
+	pass(0.6)
+	ask(B, "enter")
+	B:SetAttribute("MatchSide", 2)
+	pass(0.3)
+	check(not Home.isInside(B) and B:GetAttribute("InHomeBase") == nil, "матч важнее входа в замок")
+
+	print(string.format("-- свой замок, вход и приглашения: проверок %d, ошибок %d", total, failed))
+	assert(failed == 0, "вход и приглашения в замке")
+end

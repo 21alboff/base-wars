@@ -18,6 +18,7 @@ Rules.SLOT_STEP = 600
 Rules.PLATE = 300
 -- Сколько жителей можно поселить (как в профиле, ProfileSchema.MAX_RESIDENTS)
 Rules.MAX_RESIDENTS = 12
+Rules.MAX_RESIDENT_ROWS = 48 -- сколько строк присланного клиентом списка вообще смотрим
 -- Игрок дальше этого от центра своей базы считается ушедшим (упал, переродился, его забрал матч)
 Rules.LEAVE_DISTANCE = 220
 
@@ -68,7 +69,10 @@ function Rules.cleanResidents(list, isRace)
 	if type(list) ~= "table" then
 		return out
 	end
-	for _, s in ipairs(list) do
+	for i, s in ipairs(list) do
+		if i > Rules.MAX_RESIDENT_ROWS then
+			break -- список прислал клиент: дальше не читаем, даже если всё до этого было мусором
+		end
 		local race, class = Rules.parseResident(s)
 		if race and isRace(race) then
 			table.insert(out, Rules.residentId(race, class))
@@ -298,6 +302,47 @@ function Rules.pruneInvites(invites, now)
 			invites[guest] = nil
 		end
 	end
+end
+
+-- Всплывающие окна «зовёт в замок» и «хочет зайти» не должны закрывать экран одно за другим.
+-- log[кому][от кого] = когда показали. Одному игроку: от одного и того же не чаще раза в POPUP_GAP секунд
+-- и не больше POPUP_MAX окон от разных за то же время. true — показывать можно, показ записан.
+Rules.POPUP_GAP = 10
+Rules.POPUP_MAX = 3
+function Rules.takePopup(log, to, from, now)
+	local list = log[to] or {}
+	local recent = 0
+	for sender, shownAt in pairs(list) do
+		if now - shownAt >= Rules.POPUP_GAP then
+			list[sender] = nil
+		else
+			recent += 1
+		end
+	end
+	if list[from] or recent >= Rules.POPUP_MAX then
+		return false
+	end
+	list[from] = now
+	log[to] = list
+	return true
+end
+
+-- Можно ли сейчас перейти в замок. s = { match, trials, room, world, body }:
+-- игрок в матче, в Коридоре испытаний, это комната матча, мир построен, персонаж есть.
+-- Возвращает nil, если можно, иначе причину: "match" | "trials" | "room" | "world" | "body"
+function Rules.entryBlock(s)
+	if s.match then
+		return "match"
+	elseif s.trials then
+		return "trials"
+	elseif s.room then
+		return "room"
+	elseif not s.world then
+		return "world"
+	elseif not s.body then
+		return "body"
+	end
+	return nil
 end
 
 ------------------------------------------------------------------
