@@ -226,6 +226,7 @@ end
 -- Детали, по которым можно ходить и сквозь которые нельзя пройти
 function Kit.solid(part)
 	part.CanCollide = true
+	part.CanQuery = true -- иначе лучи (выстрел посоха, рывок, способности) проходят сквозь стену, хотя пройти нельзя
 	return part
 end
 

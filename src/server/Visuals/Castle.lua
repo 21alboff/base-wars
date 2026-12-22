@@ -350,7 +350,7 @@ function Castle.buildGate(parent, cf, gateW, side)
 	local root = Kit.newPart(model, Vector3.new(gateW, gh, 1.2), cf * CFrame.new(0, gh / 2, 0), C.white)
 	root.Name = "Root"
 	root.Transparency = 1
-	root.CanCollide = true
+	Kit.solid(root)
 	model.PrimaryPart = root
 	local k = Kit.new(model, cf, 1, root)
 	local planks = 8

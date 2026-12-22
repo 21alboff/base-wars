@@ -229,6 +229,25 @@ function MapGeo.new(Config)
 		return spots
 	end
 
+	-- Сколько стадов из len можно пробежать рывком по земле от (x, z) в сторону (dx, dz): до крутого подъёма
+	-- (склон горы — стена, сквозь неё не бегают), обрыва или воды. dx, dz — единичное направление.
+	function Geo.dashRun(x, z, dx, dz, len)
+		local prev = Geo.walkHeight(x - dx, z - dz)
+		local cur = Geo.walkHeight(x, z)
+		local d = 0
+		while d < len do
+			local nx, nz = x + dx * (d + 1), z + dz * (d + 1)
+			local h = Geo.walkHeight(nx, nz)
+			local climb = h - prev -- на двух стадах, чтобы одна кочка не считалась стеной
+			if h - cur > 1.4 or climb > 1.8 or climb < -3 or Geo.isWet(nx, nz) and h < Geo.bridgeY() then
+				return d
+			end
+			prev, cur = cur, h
+			d += 1
+		end
+		return len
+	end
+
 	-- Съезды моста линии lane. Мост идёт вдоль X через riverX(z0), настил шириной 2*bridgeHalf.
 	-- Для каждого конца e (−1 запад, +1 восток): bank — через сколько стадов от края настила под всей
 	-- шириной съезда уже сухая земля; reach — длина съезда; walkAt(xl) — высота верха съезда
