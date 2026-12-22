@@ -2522,7 +2522,7 @@ if SCENARIO == "trials" or SCENARIO == "trialsview" then
 			nParts += 1
 		end
 	end
-	check("в коридоре не больше 160 деталей (" .. nParts .. ")", nParts <= 160)
+	check("в коридоре не больше 230 деталей (" .. nParts .. ")", nParts <= 230)
 	check("герой перенесён в зал силы, далеко за картой", root.Position.Z > 1000)
 	-- оружие героя (меч или посох мага): прозрачность всех его деталей, если она одна; иначе -1
 	local function weaponAlpha(b)
@@ -2537,7 +2537,7 @@ if SCENARIO == "trials" or SCENARIO == "trialsview" then
 		end
 		return a
 	end
-	check("в руке палка, меч спрятан", body:FindFirstChild("TrialStick") ~= nil and weaponAlpha(body) == 1)
+	check("в руке оружие Коридора, меч спрятан", body:FindFirstChild("TrialStick") ~= nil and weaponAlpha(body) == 1)
 	check("интерфейс получил состояние", last("State", function(d) return d.inside end) ~= nil)
 
 	if SCENARIO == "trialsview" then
@@ -2559,27 +2559,28 @@ if SCENARIO == "trials" or SCENARIO == "trialsview" then
 		faceTo(dummy, 4)
 		clock += 1
 		Attack:__fire(A, "light", { dummy }, {})
-		local xp1 = last("State") and 0
+		local function xp()
+			return math.floor(last("State").progress * Rules.weaponNeed(last("State").weapon) + 0.5)
+		end
 		step(0.6)
-		local st = last("State")
-		check("удар по манекену дал опыт палки (" .. tostring(st.stickXp) .. ")", st.stickXp == 1)
+		check("удар по манекену качает оружие", xp() == 1)
 		Attack:__fire(A, "light", { dummy }, {})
 		Attack:__fire(A, "light", { dummy }, {})
 		step(0.6)
-		check("два удара подряд без паузы засчитаны как один", last("State").stickXp == 2)
+		check("два удара подряд без паузы засчитаны как один", xp() == 2)
 		Action:__fire(A, "charge")
 		clock += 0.7
 		Attack:__fire(A, "heavy", { dummy }, {})
 		step(0.6)
-		check("сильный удар даёт 3 опыта", last("State").stickXp == 5)
-		for _ = 1, 20 do
+		check("сильный удар даёт 3 опыта", xp() == 5)
+		for _ = 1, Rules.weaponNeed(1) do
 			clock += 0.5
 			Attack:__fire(A, "light", { dummy }, {})
 		end
 		step(0.6)
-		check("палка выросла до 2 силы", last("State").stickLevel == 2 and last("State").stickDamage == Rules.stickDamage(2))
-		check("при росте силы надпись над манекеном", last("Hit", function(d) return d.note and string.find(d.note, "Сила палки") ~= nil end) ~= nil)
-		_ = xp1
+		check("оружие выросло до 2 уровня", last("State").weapon == 2 and last("State").damage == Rules.weaponDamage(2))
+		check("новое оружие в руке", body:FindFirstChild("TrialStick"):GetAttribute("Level") == 2)
+		check("при росте надпись над манекеном", last("Hit", function(d) return d.note and string.find(d.note, "Новое оружие") ~= nil end) ~= nil)
 
 		-- Закрытый уровень не начать
 		local plates = {}
@@ -2609,7 +2610,7 @@ if SCENARIO == "trials" or SCENARIO == "trialsview" then
 				wolf = d
 			end
 		end
-		check("в зале волк", wolf ~= nil and wolf:FindFirstChildOfClass("Humanoid").MaxHealth == Rules.Monsters.Wolf.hp)
+		check("в зале волк", wolf ~= nil and wolf:FindFirstChildOfClass("Humanoid").MaxHealth == Rules.packHp(1)[1])
 		local hpBefore = hum.Health
 		faceTo(wolf, 3)
 		step(3) -- волк кусает героя
@@ -2621,12 +2622,12 @@ if SCENARIO == "trials" or SCENARIO == "trialsview" then
 			Attack:__fire(A, "light", { wolf }, {})
 			swings += 1
 		end
-		check("волк убит палкой за " .. swings .. " ударов", wolf:FindFirstChildOfClass("Humanoid").Health <= 0)
+		check("волк убит за " .. swings .. " ударов", wolf:FindFirstChildOfClass("Humanoid").Health <= 0)
 		step(0.3)
 		local res = last("State", function(d) return d.result end)
 		check("победа: " .. string.gsub(res and res.result.text or "", "\n", " / "), res and res.result.win)
 		check("за победу открыт облик", res and string.find(res.result.text, "Открыт облик") ~= nil)
-		check("открыт 2 уровень", last("State").reached == 2 and last("State").marks == Rules.Levels[1].marks)
+		check("открыт 2 уровень", last("State").reached == 2 and last("State").seals == Rules.Levels[1].seals)
 		check("ворота снова открыты", gate1.CanCollide == false)
 		check("таймер убран", last("State").run == nil)
 
@@ -2635,9 +2636,11 @@ if SCENARIO == "trials" or SCENARIO == "trialsview" then
 		check("бой на 2 уровне начат", last("State").run ~= nil and last("State").run.level == 2)
 		hum.Health = hum.MaxHealth
 		root.CFrame = CFrame.new(root.Position.X, root.Position.Y, root.Position.Z - 200) -- убежал от волков
-		step(Rules.Levels[2].time + 0.5)
+		step(Rules.Levels[2].time + 0.3)
+		check("время вышло: ярость, герой ещё жив", last("State").run ~= nil and last("State").run.enraged and hum.Health > 0)
+		step(Rules.ENRAGE_DELAY + 0.3)
 		res = last("State", function(d) return d.result end)
-		check("время вышло: проигрыш", res and res.result.win == false and string.find(res.result.text, "Время") ~= nil)
+		check("ярость убивает одним ударом даже издалека", hum.Health == 0 and res and res.result.win == false and string.find(res.result.text, "ярость") ~= nil)
 		local left = 0
 		for _, d in ipairs(c:GetChildren()) do
 			if d:GetAttribute("TrialMonster") then
@@ -2649,6 +2652,7 @@ if SCENARIO == "trials" or SCENARIO == "trialsview" then
 		step(2)
 
 		-- Уровень 2: гибель героя
+		hum.Health = hum.MaxHealth
 		plates[2].Triggered:__fire(A)
 		hum.Health = 0
 		hum.Died:__fire()
@@ -2659,13 +2663,13 @@ if SCENARIO == "trials" or SCENARIO == "trialsview" then
 		-- Выход по кнопке: коридор убран, меч вернулся
 		Request:__fire(A, "leave")
 		check("выход: коридор убран", corridor() == nil and not Trials.isInside(A) and A:GetAttribute("InTrials") == nil)
-		check("выход: меч снова виден, палки нет", body:FindFirstChild("TrialStick") == nil and weaponAlpha(body) == 0)
+		check("выход: меч снова виден, оружия Коридора нет", body:FindFirstChild("TrialStick") == nil and weaponAlpha(body) == 0)
 
 		-- Снова вход, и начался матч: Коридор закрывается сам, прогресс остался
 		body, hum, root = newBody()
 		A.Character = body
 		check("повторный вход", Trials.enter(A) == true)
-		check("прогресс сохранился между входами", last("State").reached == 2 and last("State").stickLevel == 2)
+		check("прогресс сохранился между входами", last("State").reached == 2 and last("State").weapon == 2)
 		A:SetAttribute("MatchSide", 2)
 		check("начало матча закрывает Коридор", not Trials.isInside(A) and corridor() == nil)
 		A:SetAttribute("MatchSide", nil)
@@ -2692,12 +2696,12 @@ if SCENARIO == "trials" or SCENARIO == "trialsview" then
 		local cb = workspace:FindFirstChild("TrialCorridors"):FindFirstChild("TrialCorridor_202")
 		check("у двух игроков два коридора в разных местах", ca and cb and (ca.Floor.Position - cb.Floor.Position).Magnitude > 60)
 		local dB = cb:FindFirstChild("Манекен силы")
-		local xpA = last("State").stickXp
+		local xpA = last("State").progress
 		root.CFrame = CFrame.lookAt(dB.PrimaryPart.Position - Vector3.new(0, 0, 3), dB.PrimaryPart.Position)
 		clock += 1
 		Attack:__fire(A, "light", { dB }, {})
 		step(0.6)
-		check("по чужому манекену удар не засчитан", last("State").stickXp == xpA)
+		check("по чужому манекену удар не засчитан", last("State").progress == xpA)
 		PlayersService.PlayerRemoving:__fire(B)
 		check("ушедший игрок освобождает место", workspace:FindFirstChild("TrialCorridors"):FindFirstChild("TrialCorridor_202") == nil)
 
@@ -3097,6 +3101,7 @@ if SCENARIO == "ui" then
 	folder("TutorialRemotes", RS, { "Tutorial" })
 	local profileRemotes = folder("ProfileRemotes", RS, { "Snapshot", "SetSetting", "MatchReward", "ClaimReward" })
 	folder("CosmeticsRemotes", RS, { "Equip", "Emote" })
+	folder("LobbyShopRemotes", RS, { "Request" })
 
 	local UIS = game:GetService("UserInputService")
 	local localPlayer = Instance.new("Player")
@@ -3286,6 +3291,7 @@ if SCENARIO == "ui" then
 	require("TutorialUI")
 	require("MatchRewardUI")
 	require("CollectionUI")
+	require("LobbyShopUI")
 	require("StatsUI")
 	-- профиль игрока для коллекции: часть наград открыта, нашивка надета
 	local Schema = require("ProfileSchema")
@@ -3383,13 +3389,13 @@ if SCENARIO == "ui" then
 
 		-- Встал в круг «1 на 1»: выбор замка, класс, «Найти бой», «Позвать друга», закрыть
 		-- лавка торговца открыта, игрок дошёл до круга: окна закрываются и не лежат поверх выбора замка
-		for _, name in ipairs({ "Collection", "Stats" }) do
+		for _, name in ipairs({ "Collection", "Stats", "LobbyShop" }) do
 			local g = localPlayer.PlayerGui:FindFirstChild(name)
 			g.Enabled = true
 		end
 		standIn("duel")
 		tutorialButton.Visible = false -- при открытой панели «Перед боем» обучение её прячет
-		for _, name in ipairs({ "Collection", "Stats" }) do
+		for _, name in ipairs({ "Collection", "Stats", "LobbyShop" }) do
 			assert(not localPlayer.PlayerGui:FindFirstChild(name).Enabled, "ui: окно " .. name .. " осталось поверх выбора замка в круге")
 		end
 		local modeParts = {
@@ -3613,6 +3619,39 @@ if SCENARIO == "ui" then
 				finger(d, "плитка " .. d.Name, 44)
 			end
 		end
+		-- лавка гоблина в лобби: все разделы помещаются, кнопки под палец, тексты влезают в строку
+		find("Collection", "Close").Activated:__fire()
+		game:GetService("ProximityPromptService").PromptTriggered:__fire({ Name = "MerchantShop" }, localPlayer)
+		if not pg.LobbyShop.Enabled then
+			bad("кнопка у прилавка не открыла лавку")
+		end
+		inside(find("LobbyShop", "Window"), "окно лавки гоблина")
+		inside(find("LobbyShop", "Close"), "закрытие лавки гоблина")
+		finger(find("LobbyShop", "Close"), "закрытие лавки гоблина", 44)
+		for _, s in ipairs(require("Economy").Sections) do
+			local tab = find("LobbyShop", "Tab_" .. s.id)
+			tab.Activated:__fire()
+			inside(tab, "раздел «" .. s.name .. "»")
+			finger(tab, "раздел «" .. s.name .. "»", 36)
+			local rows = 0
+			for _, row in ipairs(find("LobbyShop", "List"):GetChildren()) do
+				if string.sub(row.Name, 1, 5) == "Item_" and row.Visible then
+					rows += 1
+					finger(row.Buy, "купить " .. row.Name, 36)
+					for name, lines in pairs({ ItemName = 1, ItemNote = 2 }) do
+						local t = row[name]
+						if utf8.len(t.Text) * t.TextSize * 0.56 > t.Size.X.Offset * lines then
+							bad("лавка, " .. row.Name .. ": не влезает «" .. t.Text .. "»")
+						end
+					end
+				end
+			end
+			if rows == 0 then
+				bad("в разделе «" .. s.name .. "» пусто")
+			end
+		end
+		find("LobbyShop", "Tab_weapon").Activated:__fire()
+		find("LobbyShop", "Close").Activated:__fire()
 		if pg.Collection.DisplayOrder <= pg.BattleUI.DisplayOrder or pg.MatchReward.DisplayOrder <= pg.BattleUI.DisplayOrder then
 			bad("карточка наград или коллекция лежат под лобби")
 		end
@@ -4157,7 +4196,9 @@ if SCENARIO == "homeguard" then
 		ch.Parent = workspace
 		p.Character = ch
 		p.Parent = PlayersService
-		profiles[p] = { base = { race = "Kingdom", residents = {}, built = {}, visitors = "friends" }, currencies = { seals = 0 } }
+		profiles[p] = { base = { race = "Kingdom", residents = {}, built = {}, visitors = "friends",
+			owned = { Midnight = true, Temple = true, Pirates = true }, castles = {}, finished = {}, exchange = { day = 0, seals = 0 } },
+			currencies = { seals = 0 }, shop = { owned = {}, storage = 1 } }
 		table.insert(list, p)
 		return p
 	end
@@ -4224,6 +4265,14 @@ if SCENARIO == "homeguard" then
 	pass(4)
 	send(A, "enter", "Temple")
 	check(raceIn(A) == "Temple" and built == 2 and Home.isInside(A), "после паузы раса меняется")
+
+	-- закрытую базу не поставить ни входом, ни кнопкой; стоявшая остаётся
+	profiles[A].base.owned.Midnight = nil
+	pass(5)
+	send(A, "enter", "Midnight")
+	send(A, "setRace", "Midnight")
+	check(raceIn(A) == "Temple" and built == 2, "закрытая база не ставится")
+	profiles[A].base.owned.Midnight = true
 
 	-- мусор вместо номера игрока
 	for _, junk in ipairs({ "1", {}, true, 0 / 0, 999 }) do
@@ -4359,33 +4408,40 @@ if SCENARIO == "homeguard" then
 			sign:FindFirstChild("PlotPrompt").Triggered:__fire(p)
 		end
 	end
-	local wallet = profiles[B].currencies
+	local wallet = profiles[B].base.castles.Kingdom -- казна замка: лесопилка и рудник заведены при первом входе
+	check(wallet ~= nil and wallet.sawmill and wallet.quarry, "у замка есть казна")
+	send(B, "leave")
+	wallet.since -= 3 * 3600
+	pass(5)
+	send(B, "enter")
+	check(wallet.coins == 18, "доход за три часа собран при входе: " .. wallet.coins)
+	wallet.coins = 0
 	buy(B)
-	check(profiles[B].base.built["Kingdom.mill"] == nil, "без печатей не построить")
-	wallet.seals = 400
+	check(profiles[B].base.built["Kingdom.mill"] == nil, "без монет не построить")
+	wallet.coins = 400
 	B.Character.PrimaryPart.CFrame = CFrame.new(0, 0, 0)
 	local _, far = plot()
 	far:FindFirstChild("PlotPrompt").Triggered:__fire(B)
-	check(wallet.seals == 400, "издалека не построить")
+	check(wallet.coins == 400, "издалека не построить")
 	B.Character.PrimaryPart.CFrame = far.CFrame
 	send(B, "setVisitors", "all")
 	send(A, "visit", 2)
 	buy(A)
-	check(wallet.seals == 400 and Home.isInside(A), "гость не строит за хозяина")
+	check(wallet.coins == 400 and Home.isInside(A), "гость не строит за хозяина")
 	plotFails = true
 	buy(B)
-	check(wallet.seals == 400 and profiles[B].base.built["Kingdom.mill"] == nil and select(2, plot()) ~= nil, "сбой постройки не тратит печати")
+	check(wallet.coins == 400 and profiles[B].base.built["Kingdom.mill"] == nil and select(2, plot()) ~= nil, "сбой постройки не тратит монеты")
 	plotFails = false
 	buy(B)
 	local holder, sign = plot()
-	check(wallet.seals == 250 and profiles[B].base.built["Kingdom.mill"] == true and holder:FindFirstChild("Mill") ~= nil and sign == nil, "здание куплено и стоит")
+	check(wallet.coins == 280 and profiles[B].base.built["Kingdom.mill"] == true and holder:FindFirstChild("Mill") ~= nil and sign == nil, "здание куплено и стоит")
 	send(B, "leave")
 	send(A, "leave")
 	check(B:GetAttribute("HomeRace") == nil, "после выхода свет базы не нужен")
 	pass(62)
 	send(B, "enter")
 	holder = plot()
-	check(wallet.seals == 250 and holder:GetAttribute("Built") == true, "после перестройки базы здание на месте")
+	check(wallet.coins == 280 and holder:GetAttribute("Built") == true, "после перестройки базы здание на месте")
 
 	print(string.format("-- свой замок, вход и приглашения: проверок %d, ошибок %d", total, failed))
 	assert(failed == 0, "вход и приглашения в замке")

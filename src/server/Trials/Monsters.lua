@@ -196,7 +196,8 @@ end
 -- kind: ключ TrialRules.Monsters, position: точка на полу, floorY: высота пола зала,
 -- folder: куда положить модель, pack: список всех существ этого боя (для воя вожака),
 -- flank: сдвиг по кругу вокруг героя в радианах — стая заходит с разных сторон.
-function Monsters.spawn(kind, position, floorY, folder, pack, flank)
+-- hp: здоровье по расчёту зала (TrialRules.packHp); без него — число из TrialRules.Monsters.
+function Monsters.spawn(kind, position, floorY, folder, pack, flank, hp)
 	local spec = Rules.Monsters[kind]
 	assert(spec, "нет существа " .. tostring(kind))
 	local model, root, hum, head
@@ -204,6 +205,9 @@ function Monsters.spawn(kind, position, floorY, folder, pack, flank)
 		model, root, hum, head = buildGiant(spec, position + Vector3.new(0, 1, 0))
 	else
 		model, root, hum, head = buildBeast(spec, position + Vector3.new(0, 1, 0))
+	end
+	if hp then
+		hum.MaxHealth, hum.Health = hp, hp
 	end
 	model.Parent = folder
 	pcall(function()
@@ -250,7 +254,7 @@ function Monsters.alive(m)
 	return not m.dead and m.hum.Health > 0 and m.model.Parent ~= nil
 end
 
--- Удар палкой. dir — направление удара по земле. Возвращает нанесённый урон и подпись ("light"/"crit"/…) не меняет.
+-- Удар оружием Коридора. dir — направление удара по земле. Возвращает нанесённый урон и подпись ("light"/"crit"/…) не меняет.
 function Monsters.damage(m, amount, dir, knockKind, sprint)
 	if not Monsters.alive(m) then
 		return 0
@@ -280,6 +284,21 @@ function Monsters.damage(m, amount, dir, knockKind, sprint)
 		push(m, dir * side + Vector3.new(0, up, 0), Config.Hero.knock.duration)
 	end
 	return dealt, amount
+end
+
+-- Ярость: время зала вышло. Существо краснеет и несётся на героя, гибель героя считает Trials.
+function Monsters.enrage(m)
+	if not Monsters.alive(m) then
+		return
+	end
+	for _, p in ipairs(m.model:GetDescendants()) do
+		if p:IsA("BasePart") then
+			p.Color = Color3.fromRGB(220, 40, 30)
+		end
+	end
+	m.headColor = m.head.Color
+	m.stunUntil = 0
+	m.hum.WalkSpeed = m.spec.speed * 2
 end
 
 function Monsters.destroy(m)

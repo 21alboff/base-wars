@@ -18,6 +18,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Races = require(Shared:WaitForChild("Races"))
+local Economy = require(Shared:WaitForChild("Economy"))
 local Schema = require(Shared:WaitForChild("ProfileSchema"))
 local Rules = require(Shared:WaitForChild("HomeBaseRules"))
 local HomeWorlds = require(Shared:WaitForChild("HomeWorlds")) -- описание локации каждой расы
@@ -89,9 +90,24 @@ local function profileBase(player)
 	return data and data.base, data
 end
 
+-- Базы рас, кроме Королевства, покупаются в лавке гоблина (Shared.Economy). Закрытую не ставим,
+-- даже если в матче игрок выбрал эту расу. Пока профиль не загружен, известно только Королевство.
+local function ownsBase(player, race)
+	if not isRace(race) then
+		return false
+	end
+	local data = Profiles.get(player)
+	if not data then
+		return race == Races.Default
+	end
+	return Economy.ownsBase(data, race)
+end
+
 local function raceOf(player)
 	local base, data = profileBase(player)
-	return Rules.baseRace(base, (data and data.lastRace) or player:GetAttribute("Race"), isRace, Races.Default)
+	return Rules.baseRace(base, (data and data.lastRace) or player:GetAttribute("Race"), function(race)
+		return ownsBase(player, race)
+	end, Races.Default)
 end
 
 local function residentsOf(player, race)
@@ -268,9 +284,9 @@ local function destroyBase(ownerId)
 end
 
 ------------------------------------------------------------------
--- Здания за печати
+-- Здания за монеты замка
 ------------------------------------------------------------------
--- Хозяин строит здание на месте plot. Сначала ставим модель, потом списываем печати: сбой постройки ничего не стоит.
+-- Хозяин строит здание на месте plot. Сначала ставим модель, потом списываем монеты: сбой постройки ничего не стоит.
 local function build(player, b, plot)
 	local base, data = profileBase(player)
 	if not data then
@@ -280,35 +296,35 @@ local function build(player, b, plot)
 	if Rules.builtOf(base, b.race, b.land)[plot.id] then
 		return
 	end
-	if (data.currencies.seals or 0) < plot.price then
-		Heroes.notify(player, "Не хватает печатей: нужно " .. plot.price .. ", у вас " .. (data.currencies.seals or 0) .. ". Печати дают за матчи.")
+	local offer = Economy.plotOffer(data, b.race, b.land.plots, plot.id)
+	local coins = Economy.castle(data, b.race, os.time()).coins
+	if coins < offer.price then
+		Heroes.notify(player, "Не хватает монет замка: нужно " .. offer.price .. ", в казне " .. coins .. ". Соберите доход зданий.")
 		return
 	end
 	local ok, err = pcall(Visuals.Homes.setPlot, b.home, plot, true)
 	if not ok then
 		warn("Своя база: " .. tostring(err))
-		Heroes.notify(player, "Построить не получилось, печати не потрачены.")
+		Heroes.notify(player, "Построить не получилось, монеты не потрачены.")
 		return
 	end
 	local paid = Profiles.update(player, function(d)
-		if not Schema.spendCurrency(d, "seals", plot.price) then
-			return false
-		end
-		d.base.built[Rules.builtKey(b.race, plot.id)] = true
-		return true
+		return (Economy.buildPlot(d, b.race, b.land.plots, plot.id, os.time()))
 	end)
 	if not paid then
 		Visuals.Homes.setPlot(b.home, plot, false)
 		plotPrompt(b, plot)
 		return
 	end
-	Heroes.notify(player, "Построено: " .. plot.name)
+	Heroes.notify(player, "Построено: " .. plot.name .. ". Доход +" .. offer.rate .. " в час")
 	broadcast()
 end
 
 -- Табличка и кнопка «Построить» на пустом месте. На построенном здании их нет.
 function plotPrompt(b, plot)
 	local ownerId = b.owner.UserId
+	local _, data = profileBase(b.owner)
+	local offer = Economy.plotOffer(data or Schema.defaults(), b.race, b.land.plots, plot.id)
 	if Rules.builtOf(profileBase(b.owner), b.race, b.land)[plot.id] then
 		return
 	end
@@ -333,12 +349,12 @@ function plotPrompt(b, plot)
 	label.TextScaled = true
 	label.TextColor3 = Color3.fromRGB(246, 217, 140)
 	label.TextStrokeTransparency = 0.2
-	label.Text = plot.name .. "\n" .. plot.price .. " печатей"
+	label.Text = plot.name .. "\n" .. offer.price .. " монет · +" .. offer.rate .. " в час"
 	label.Parent = sign
 	sign.Parent = p
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = "PlotPrompt"
-	prompt.ActionText = "Построить за " .. plot.price
+	prompt.ActionText = "Построить за " .. offer.price
 	prompt.ObjectText = plot.name
 	prompt.HoldDuration = 0.8 -- удержание вместо вопроса «точно?»
 	prompt.MaxActivationDistance = 12
@@ -378,6 +394,15 @@ local function buildBase(owner, sameSlot)
 	-- Модель сразу в мире: HD-дома, казарма и Цитадель ищут пол лучом, и пол базы (каменный двор) должен
 	-- уже быть в workspace, иначе луч проходит до рельефа под ним. Всё строится в одном кадре, без пауз.
 	model.Parent = folder
+	if own then
+		Profiles.update(owner, function(data)
+			-- Пока нет квеста гоблина с постановкой зданий, лесопилка и рудник работают с первого входа в замок.
+			-- Квест ставит их сам, тогда эти две строки убрать.
+			Economy.startProducer(data, race, "sawmill", os.time())
+			Economy.startProducer(data, race, "quarry", os.time())
+			Economy.syncCastle(data, race, land.plots, os.time())
+		end)
+	end
 	local ok, err = pcall(function()
 		if own then
 			b.home = Visuals.Homes.build(race, origin, model, Rules.builtOf(profileBase(owner), race, land))
@@ -545,12 +570,17 @@ local function sendState(player, note)
 	for _, r in ipairs(residentsOf(player, raceOf(player))) do
 		table.insert(own, Rules.residentId(r.race, r.class))
 	end
+	local owned = {} -- какие базы открыты: { раса = true }
+	for _, id in ipairs(Races.Order) do
+		owned[id] = ownsBase(player, id) or nil
+	end
 	RequestEvent:FireClient(player, {
 		inside = b ~= nil,
 		owner = ownerId,
 		ownerName = b and b.owner.DisplayName or nil,
 		race = race,
 		myRace = raceOf(player),
+		ownedRaces = owned,
 		residents = own,
 		maxResidents = Rules.MAX_RESIDENTS,
 		visitors = base and base.visitors or "friends",
@@ -573,6 +603,7 @@ local function spawnFrame(b)
 	return placeFrame(b, b.land.spawn) * CFrame.new(0, 3.5, 0)
 end
 
+local BASE_CLOSED = "Эта база ещё закрыта. Её продаёт гоблин в лавке на площади."
 local BLOCK_TEXT = {
 	match = "Во время матча на базу не попасть. Сначала доиграйте или выйдите из матча.",
 	trials = "Сначала выйдите из Коридора испытаний.",
@@ -679,6 +710,10 @@ local function enterOwn(player, race)
 		sendState(player, "Замок ещё строится, подождите пару секунд.")
 		return false
 	end
+	if isRace(race) and not ownsBase(player, race) then
+		sendState(player, BASE_CLOSED)
+		return false
+	end
 	if isRace(race) and race ~= raceOf(player) then
 		if not takeRebuild(player) then
 			return false
@@ -701,6 +736,13 @@ local function enterOwn(player, race)
 		end
 	end
 	putInside(player, b)
+	-- доход замка собирается при входе хозяина, пока у зданий нет своей кнопки сбора
+	local got = Profiles.update(player, function(data)
+		return Economy.collect(data, b.race, os.time())
+	end) or 0
+	if got > 0 then
+		Heroes.notify(player, "В казну замка: +" .. got .. " монет")
+	end
 	broadcast()
 	return true
 end
@@ -963,6 +1005,10 @@ end
 
 local function setRace(player, race)
 	if not isRace(race) then
+		return
+	end
+	if not ownsBase(player, race) then
+		sendState(player, BASE_CLOSED)
 		return
 	end
 	if takeRebuild(player) then

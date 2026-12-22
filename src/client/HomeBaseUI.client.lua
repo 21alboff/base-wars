@@ -184,7 +184,9 @@ for i, id in ipairs(Races.Order) do
 	local info = Races.List[id]
 	local b = button(editor, info.name, UDim2.fromOffset(104, 40), UDim2.fromOffset(14 + (i - 1) * 109, 64),
 		Color3.fromRGB(60, 64, 80), function()
-			if state and state.race ~= id then
+			if state and state.ownedRaces and not state.ownedRaces[id] then
+				showNote("Эту базу продаёт гоблин в лавке на площади")
+			elseif state and state.race ~= id then
 				send("setRace", id)
 				showNote("Замок перестраивается...")
 			end
@@ -192,6 +194,15 @@ for i, id in ipairs(Races.Order) do
 	b.TextSize = 12
 	b.TextWrapped = true
 	raceButtons[id] = b
+end
+
+-- Купленная база пишется названием, закрытая — с пометкой «в лавке»
+local function showOwned(buttons)
+	for id, b in pairs(buttons) do
+		local closed = state and state.ownedRaces and not state.ownedRaces[id]
+		b.Text = Races.List[id].name .. (closed and "\nв лавке" or "")
+		b.TextTransparency = closed and 0.35 or 0
+	end
 end
 
 local countLabel = label(editor, "", UDim2.new(1, -28, 0, 36), UDim2.fromOffset(14, 112), 14)
@@ -263,6 +274,7 @@ refreshEditor = function()
 	end
 	countLabel.Text = string.format("Жителей во дворе: %d из %d. На слабом компьютере лучше не больше 6.",
 		total, Rules.MAX_RESIDENTS)
+	showOwned(raceButtons)
 	for id, b in pairs(raceButtons) do
 		b.BackgroundColor3 = (id == race) and Color3.fromRGB(70, 110, 200) or Color3.fromRGB(60, 64, 80)
 	end
@@ -376,6 +388,10 @@ local pickButtons = {}
 for i, id in ipairs(Races.Order) do
 	local b = button(picker, raceName(id), UDim2.fromOffset(104, 44), UDim2.fromOffset(14 + (i - 1) * 110, 64),
 		Color3.fromRGB(60, 64, 80), function()
+			if state and state.ownedRaces and not state.ownedRaces[id] then
+				showNote("Эту базу продаёт гоблин в лавке на площади")
+				return
+			end
 			pickRace = id
 			for rid, pb in pairs(pickButtons) do
 				pb.BackgroundColor3 = (rid == pickRace) and Color3.fromRGB(70, 110, 200) or Color3.fromRGB(60, 64, 80)
@@ -397,6 +413,7 @@ local function refreshPicker()
 		return
 	end
 	pickRace = pickRace or state.myRace
+	showOwned(pickButtons)
 	for rid, pb in pairs(pickButtons) do
 		pb.BackgroundColor3 = (rid == pickRace) and Color3.fromRGB(70, 110, 200) or Color3.fromRGB(60, 64, 80)
 	end

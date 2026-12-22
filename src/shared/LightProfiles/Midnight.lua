@@ -1,25 +1,26 @@
--- База Детей Полуночи: пещера. Холодный полумрак, небо почти не светит, картинку держат свечи, кристаллы и призрак.
--- Свет в пещере дают свои PointLight; здесь только фон, чтобы тёмные углы читались.
+-- База Детей Полуночи: пещера. Холодный полумрак, небо почти не светит, картинку держат фонари, кристаллы и призрак.
+-- Свет в пещере дают свои PointLight; здесь фон и косой лунный свет: свод тени не бросает, поэтому луна лепит рельеф
+-- стен, врат и крепости.
 return {
 	Sky = "Storm",
-	ClockTime = 0,
-	Brightness = 0.6,
-	Ambient = { 58, 68, 104 },
+	ClockTime = 3, -- луна сбоку: видны грани породы, тени ложатся по площади
+	Brightness = 1.2,
+	Ambient = { 60, 70, 108 },
 	OutdoorAmbient = { 62, 74, 112 },
 	SunColor = { 150, 176, 255 },
 	SkyLight = 0.15,
 	SkyReflect = 0.3,
 	ShadowSoftness = 0.5,
-	AtmosphereDensity = 0.42,
+	AtmosphereDensity = 0.36, -- врата видны с уступа за 380 стадов, гуще они тонут в дымке
 	AtmosphereOffset = 0,
-	AtmosphereHaze = 2.4,
+	AtmosphereHaze = 1.8,
 	AtmosphereGlare = 0,
 	AtmosphereColor = { 72, 92, 142 },
 	AtmosphereDecay = { 34, 40, 74 },
 	Contrast = 0.2,
 	Saturation = 0.08,
 	Tint = { 222, 232, 255 },
-	Bloom = 0.9,
+	Bloom = 0.75,
 	BloomThreshold = 1.4, -- в темноте ничего не выгорает, поэтому светиться может больше
 	BloomSize = 24,
 	SunRays = 0,
@@ -27,9 +28,9 @@ return {
 	Clouds = 0,
 	-- на телефоне факелы и кристаллы не освещают стены: фон заметно светлее
 	Lite = {
-		Brightness = 1,
-		Ambient = { 104, 116, 156 },
-		OutdoorAmbient = { 112, 126, 168 },
+		Brightness = 2,
+		Ambient = { 132, 144, 186 },
+		OutdoorAmbient = { 138, 150, 192 },
 		Contrast = 0.14,
 	},
 	NoSky = { SkyLight = 0, SkyReflect = 0 },
