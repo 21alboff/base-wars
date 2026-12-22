@@ -5,8 +5,9 @@ return {
 	Sky = "Storm",
 	ClockTime = 3, -- луна сбоку: видны грани породы, тени ложатся по площади
 	Brightness = 1.2,
-	Ambient = { 60, 70, 108 },
-	OutdoorAmbient = { 62, 74, 112 },
+	Exposure = 0.15,
+	Ambient = { 76, 86, 126 }, -- темнее нельзя: у входа не видно героя и дорожки
+	OutdoorAmbient = { 80, 92, 134 },
 	SunColor = { 150, 176, 255 },
 	SkyLight = 0.15,
 	SkyReflect = 0.3,
@@ -26,11 +27,12 @@ return {
 	SunRays = 0,
 	SunSize = 0,
 	Clouds = 0,
-	-- на телефоне факелы и кристаллы не освещают стены: фон заметно светлее
+	-- на телефоне горят только фонари на пути от входа, остальное держит фон: он заметно светлее
 	Lite = {
 		Brightness = 2,
-		Ambient = { 132, 144, 186 },
-		OutdoorAmbient = { 138, 150, 192 },
+		Exposure = 0.45,
+		Ambient = { 150, 162, 206 },
+		OutdoorAmbient = { 156, 168, 212 },
 		Contrast = 0.14,
 	},
 	NoSky = { SkyLight = 0, SkyReflect = 0 },

@@ -48,6 +48,9 @@ local function material(x, z, h)
 	if h < -4 then
 		return "Basalt"
 	end
+	if z < -125 and math.abs(x) < 40 then
+		return "Slate" -- уступ и спуск: на чёрном базальте не видно дороги
+	end
 	local wall = toWall(x, z)
 	local spot = math.sin(x * 0.083 + 2) * math.sin(z * 0.071) + 0.5 * math.sin(x * 0.21 - z * 0.17)
 	if wall > 0.8 or (z > 139 and z < 230) then
