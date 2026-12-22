@@ -273,19 +273,46 @@ local function trialsModule()
 	return nil
 end
 
-local function destroyBase(ownerId)
+-- leaving — гости, которых сейчас переносят в лобби: перенос ждёт подгрузки мира до 5 секунд, и всё это время пол
+-- под ними должен стоять. Сама база для игры пропадает сразу, модель, рельеф и место в ряду освобождаются потом.
+local DEMOLISH_WAIT = 6
+local function destroyBase(ownerId, leaving)
 	local b = bases[ownerId]
 	if not b then
 		return
 	end
 	bases[ownerId] = nil
-	slotTaken[b.slot] = nil
+	local function demolish()
+		slotTaken[b.slot] = nil
+		if b.model then
+			b.model:Destroy()
+		end
+		if b.clearGround then
+			pcall(b.clearGround)
+		end
+	end
+	local function waiting()
+		for _, p in ipairs(leaving or {}) do
+			if p.Parent == Players and p:GetAttribute("Teleporting") then
+				return true
+			end
+		end
+		return false
+	end
+	if not waiting() then
+		demolish()
+		return
+	end
 	if b.model then
-		b.model:Destroy()
+		b.model.Name = "HomeBaseOld" -- хозяин может тут же построить новую: по имени её ищут клиент и облики
 	end
-	if b.clearGround then
-		pcall(b.clearGround)
-	end
+	task.spawn(function()
+		local deadline = os.clock() + DEMOLISH_WAIT
+		repeat
+			task.wait(0.25)
+		until os.clock() >= deadline or not waiting()
+		demolish()
+	end)
 end
 
 ------------------------------------------------------------------
@@ -966,12 +993,14 @@ function HomeBase.reset(player)
 	if building[player] or entering[player] then
 		return false
 	end
+	local leaving = {}
 	for p, id in pairs(table.clone(where)) do
 		if id == player.UserId then
 			HomeBase.leave(p)
+			table.insert(leaving, p)
 		end
 	end
-	destroyBase(player.UserId)
+	destroyBase(player.UserId, leaving)
 	broadcast()
 	return true
 end
@@ -1176,7 +1205,10 @@ task.spawn(function()
 			end
 			if not gone and root and not player:GetAttribute("Teleporting") then
 				local d = root.Position - b.origin.Position
-				gone = Vector3.new(d.X, 0, d.Z).Magnitude > b.land.radius or d.Y < (b.land.fall or -40)
+				gone = Vector3.new(d.X, 0, d.Z).Magnitude > b.land.radius
+				if not gone and d.Y < (b.land.fall or -40) then
+					putInside(player, b) -- упал в ущелье или в воду под городом: обратно ко входу на базу
+				end
 			end
 			if gone then
 				markOut(player)
@@ -1251,12 +1283,14 @@ Players.PlayerRemoving:Connect(function(player)
 	local b = bases[player.UserId]
 	if b then
 		-- гости уходящего хозяина возвращаются в лобби до того, как замок исчезнет
-		for p, id in pairs(where) do
+		local leaving = {}
+		for p, id in pairs(table.clone(where)) do
 			if id == player.UserId then
 				HomeBase.leave(p)
+				table.insert(leaving, p)
 			end
 		end
-		destroyBase(player.UserId)
+		destroyBase(player.UserId, leaving)
 	end
 	broadcast()
 end)

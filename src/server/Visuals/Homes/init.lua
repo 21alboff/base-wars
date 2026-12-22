@@ -346,20 +346,26 @@ function Homes.build(race, origin, model, built)
 	}
 	home.ctx = ctx
 	home.ground.paint()
-	if land.castle then
-		Homes.castle(race, origin, model) -- замок из матча, задаёт Visuals (он знает Homes, а не наоборот)
+	local ok, err = pcall(function()
+		if land.castle then
+			Homes.castle(race, origin, model) -- замок из матча, задаёт Visuals (он знает Homes, а не наоборот)
+		end
+		local scene = Instance.new("Model")
+		scene.Name = "Land"
+		scene.Parent = model
+		LANDS[race].build(ctx, scene)
+		border(land, origin, model)
+		Kit.trimShadows(scene, Config.Graphics and Config.Graphics.ShadowMinSize or 3)
+		Homes.dress(scene)
+		for _, plot in ipairs(land.plots) do
+			Homes.setPlot(home, plot, built[plot.id] == true)
+		end
+		Homes.village(home, HomeWorlds.count(land, built))
+	end)
+	if not ok then
+		home.ground.clear() -- модель уберёт HomeBase, а рельеф знает только эта функция
+		error(err, 0)
 	end
-	local scene = Instance.new("Model")
-	scene.Name = "Land"
-	scene.Parent = model
-	LANDS[race].build(ctx, scene)
-	border(land, origin, model)
-	Kit.trimShadows(scene, Config.Graphics and Config.Graphics.ShadowMinSize or 3)
-	Homes.dress(scene)
-	for _, plot in ipairs(land.plots) do
-		Homes.setPlot(home, plot, built[plot.id] == true)
-	end
-	Homes.village(home, HomeWorlds.count(land, built))
 	return home
 end
 

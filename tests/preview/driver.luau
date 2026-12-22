@@ -4615,8 +4615,13 @@ if SCENARIO == "homeguard" then
 		plots = { { id = "mill", name = "Мельница", price = 150, x = 50, z = 50, yaw = 0, w = 20, d = 20 } },
 	}
 	local plotFails = false
+	local landFails = false
 	__CACHE.KingdomLand = {
-		build = function() end,
+		build = function()
+			if landFails then
+				error("проверка сбоя локации")
+			end
+		end,
 		building = function(_, _, frame, parent)
 			if plotFails then
 				error("проверка сбоя здания")
@@ -4657,9 +4662,11 @@ if SCENARIO == "homeguard" then
 	local streaming = 0 -- сколько секунд «подгружается мир» перед переносом
 	__CACHE.Heroes = {
 		teleport = function(p, cf, stillValid)
+			p:SetAttribute("Teleporting", true)
 			if streaming > 0 then
 				task.wait(streaming)
 			end
+			p:SetAttribute("Teleporting", nil)
 			if not stillValid or stillValid() then
 				p.Character.PrimaryPart.CFrame = cf
 			end
@@ -5084,6 +5091,39 @@ if SCENARIO == "homeguard" then
 	pass(5)
 	send(N, "enter")
 	check(Home.isInside(N) and baseOf(N):FindFirstChild("Plot_mill"):GetAttribute("Built") == true, "новый замок построен по новому прогрессу")
+
+	-- упал в ущелье: обратно ко входу, а не в никуда
+	N.Character.PrimaryPart.CFrame = N:GetAttribute("HomeOrigin") * CFrame.new(20, -90, 20)
+	pass(2)
+	check(Home.isInside(N) and N.Character.PrimaryPart.Position.Y > 0, "упавший возвращается на базу")
+
+	-- хозяин вышел из игры, у гостя мир лобби грузится долго: пол под ним стоит, пока его не перенесли
+	send(N, "setVisitors", "all")
+	send(A, "visit", 20)
+	check(Home.isInside(A), "гость в замке")
+	local cleared = 0
+	local fill = workspace.Terrain.FillBlock
+	rawset(workspace.Terrain, "FillBlock", function(...)
+		cleared += 1
+		return fill(...)
+	end)
+	local model, count0 = baseOf(N), #workspace:FindFirstChild("HomeBases"):GetChildren()
+	streaming = 3
+	PlayersService.PlayerRemoving:__fire(N)
+	N.Parent = nil
+	check(not Home.isInside(A) and baseOf(N) == nil and model.Parent ~= nil and cleared == 0, "пока гостя переносят, пол стоит")
+	pass(2)
+	check(model.Parent ~= nil and cleared == 0, "и через две секунды стоит")
+	pass(2)
+	check(model.Parent == nil and cleared == 1 and #workspace:FindFirstChild("HomeBases"):GetChildren() == count0 - 1, "гостя перенесли, база убрана")
+	streaming = 0
+
+	-- локация не построилась: её рельеф тоже убран
+	local F = newPlayer("Сбой", 22)
+	cleared, landFails = 0, true
+	send(F, "enter")
+	landFails = false
+	check(not Home.isInside(F) and baseOf(F) == nil and cleared == 1, "после сбоя постройки рельефа нет")
 
 	print(string.format("-- свой замок, вход и приглашения: проверок %d, ошибок %d", total, failed))
 	assert(failed == 0, "вход и приглашения в замке")

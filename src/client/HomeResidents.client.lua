@@ -15,6 +15,7 @@ local Rules = require(Shared:WaitForChild("HomeBaseRules"))
 local HomeWorlds = require(Shared:WaitForChild("HomeWorlds"))
 
 local FAR = 320 -- камера дальше этого от центра базы: жители этой базы не двигаются
+local CLOSE = 110 -- ближе жители двигаются каждый кадр
 local WALK = { Spear = 7, Archer = 7, Cavalry = 10, Siege = 5 } -- стадов в секунду, прогулочным шагом
 -- как часто бьют на тренировке (секунды между ударами)
 local HIT_EVERY = { Spear = 1.4, Cavalry = 1.8, Archer = 2.4, Siege = 4.0 }
@@ -339,7 +340,12 @@ RunService.Heartbeat:Connect(function(dt)
 		if model.Parent and (camPos - b.origin.Position).Magnitude < FAR then
 			for m, st in pairs(b.residents) do
 				if m.Parent and st.root.Parent then
-					step(b, st, dt, now)
+					st.wait = (st.wait or 0) + dt
+					-- дальних жителей двигаем десять раз в секунду: разницы не видно, а кадр легче
+					if st.wait >= 0.1 or (camPos - st.root.Position).Magnitude < CLOSE then
+						step(b, st, math.min(st.wait, 0.25), now)
+						st.wait = 0
+					end
 				end
 			end
 		end
