@@ -252,7 +252,7 @@ local spotText = make("TextLabel", {
 }, spotGui)
 
 -- «!» над гоблином
-local bang = make("BillboardGui", { Name = "Bang", Size = UDim2.fromScale(3.4, 4.6), StudsOffset = Vector3.new(0, 11.6, 0), MaxDistance = 260 }, nil)
+local bang = make("BillboardGui", { Name = "Bang", Size = UDim2.fromScale(3.4, 4.6), StudsOffset = Vector3.new(0, 12.4, 0), MaxDistance = 260 }, nil)
 make("TextLabel", {
 	Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Font = Enum.Font.GothamBlack, TextScaled = true,
 	TextColor3 = Color3.fromRGB(255, 208, 60), TextStrokeColor3 = Color3.fromRGB(70, 36, 0), TextStrokeTransparency = 0, Text = "!",

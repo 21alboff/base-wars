@@ -2886,6 +2886,7 @@ if SCENARIO == "lobbycastle" then
 	-- лобби — круглая площадь над обрывом: стена города, порталы, палатка, статуя, ущелье, замок за рекой
 	local LobbyCastle = require("LobbyCastle")
 	local model = LobbyCastle.build(workspace)
+	require("QuestGoblin").build(model)
 	require("LobbyCity").terrain(LobbyCastle.CENTER)
 	-- площадь рабочая: точка появления и круги внутри преград, круги не налезают друг на друга и на твёрдые детали
 	assert(LobbyCastle.contains(LobbyCastle.spawnPosition()), "лобби: точка появления вне площади")
