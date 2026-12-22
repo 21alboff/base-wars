@@ -155,6 +155,8 @@ def paving(n=1024):
     col = mix(col, (0.58, 0.53, 0.46), joint * 0.85)
     col = mix(col, (0.42, 0.52, 0.24), moss * 0.8)
     save("Paving", n, col * 0.88, h, 0.86 - 0.38 * dome + 0.05 * grain + 0.1 * moss, 0.75, 10)
+    # тот же рисунок для модели пола (LobbyHD, PavingSkin): модель не красится цветом детали, поэтому песочный тон в картинке
+    save("PavingWarm", n, col * 0.88 * np.array([0.92, 0.82, 0.66]), h, 0.86 - 0.38 * dome + 0.05 * grain + 0.1 * moss, 0.75, 10)
 
 
 def ashlar(n=1024):

@@ -1,6 +1,6 @@
 -- ModuleScript "HDAssets" -> ReplicatedStorage.Shared
 -- HD-модели, загруженные в Roblox из облачного генератора (tools/hdcloud). Файл пишет hdcloud.py, руками его
--- менять не обязательно. Имя → { id = номер ассета, yaw = поворот в градусах, height = рост (необязательно) }.
+-- менять не обязательно. Имя → { id = номер ассета, yaw = поворот в градусах, height = рост, attrs = атрибуты оболочки дома (необязательно) }.
 -- Имена как у моделей в ServerStorage.HDModels: «Раса_Что» для построек и юнитов, «Prop_Что» для мелочей мира
 -- (Prop_Oak, Prop_Fence, Prop_Rowboat...; варианты: Prop_Oak_2, Prop_Oak_3). Пустой список: всё как раньше.
 return {
@@ -53,6 +53,7 @@ return {
 	["Prop_Pumpkin"] = { id = 130569629511820 },
 	["Prop_Pumpkin_2"] = { id = 104821581931723 },
 	["Prop_WeaponRack"] = { id = 93684412228835 },
+	["Kingdom_Citadel"] = { id = 86546200173267, yaw = 180, attrs = { DoorArch = "-5,5,10,1.5", RoofAt = 1, RoomRect = "0.14,0.86,0.14,0.86" } },
 	["Kingdom_Chapel"] = { id = 126709366833799 },
 	["Kingdom_SiegeWorkshop"] = { id = 128047696716673 },
 	["Kingdom_Stable"] = { id = 80137950086779 },
@@ -160,16 +161,17 @@ return {
 	["Meadow_Grass"] = { id = 94825132878955 },
 	["Meadow_Tall"] = { id = 115787898470915 },
 	["Lobby_Balustrade"] = { id = 102523622927104, yaw = 180 },
-	["Lobby_Banner"] = { id = 93547925227178, yaw = 180 },
+	["Lobby_Banner"] = { id = 133942397067644, yaw = 180 },
 	["Lobby_BellTower"] = { id = 94418336196244, yaw = 180 },
-	["Lobby_CastleTower"] = { id = 112557337856132, yaw = 180 },
-	["Lobby_CastleWall"] = { id = 124977650078293, yaw = 180 },
+	["Lobby_CastleTower"] = { id = 98012933088463, yaw = 180 },
+	["Lobby_CastleWall"] = { id = 100822893049363, yaw = 180 },
 	["Lobby_Cathedral"] = { id = 121077924498604, yaw = 180 },
 	["Lobby_Counter"] = { id = 86987032555718, yaw = 180 },
-	["Lobby_Crest"] = { id = 120064168743758, yaw = 180 },
+	["Lobby_Crest"] = { id = 117915358873824, yaw = 180 },
+	["Lobby_Floor"] = { id = 129449734528217 },
 	["Lobby_Forecourt"] = { id = 140083982779998, yaw = 180 },
 	["Lobby_Fountain"] = { id = 102854049017392, yaw = 180 },
-	["Lobby_Gatehouse"] = { id = 96829810744355, yaw = 180 },
+	["Lobby_Gatehouse"] = { id = 73437819761016, yaw = 180 },
 	["Lobby_House"] = { id = 82932868009292, yaw = 180 },
 	["Lobby_HouseBig"] = { id = 135057260004541, yaw = 180 },
 	["Lobby_HouseBig_2"] = { id = 139986781908538, yaw = 180 },
@@ -177,11 +179,10 @@ return {
 	["Lobby_House_2"] = { id = 131988370136520, yaw = 180 },
 	["Lobby_House_3"] = { id = 101285420519357, yaw = 180 },
 	["Lobby_House_4"] = { id = 130139450039628, yaw = 180 },
-	["Lobby_Keep"] = { id = 79573228918022, yaw = 180 },
+	["Lobby_Keep"] = { id = 140034346797698, yaw = 180 },
 	["Lobby_Kerb"] = { id = 101010051442121, yaw = 180 },
 	["Lobby_Knight"] = { id = 73312300672805, yaw = 180 },
 	["Lobby_Lamp"] = { id = 119731112163996, yaw = 180 },
-	["Lobby_Palace"] = { id = 113959275697464, yaw = 180 },
 	["Lobby_Path"] = { id = 125069407469708, yaw = 180 },
 	["Lobby_PlateFrame"] = { id = 127582840779463, yaw = 180 },
 	["Lobby_Portal"] = { id = 112267639539155, yaw = 180 },

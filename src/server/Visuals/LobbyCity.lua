@@ -256,7 +256,7 @@ end
 ------------------------------------------------------------------
 -- Город
 ------------------------------------------------------------------
--- Каменная стена с опорами вокруг цоколя собора и дворца, спереди и по бокам; w и d — подошва здания, n — секций спереди.
+-- Каменная стена с опорами вокруг цоколя собора, спереди и по бокам; w и d — подошва здания, n — секций спереди.
 -- Только HD-модель: у построек из деталей свой цоколь.
 local function terrace(parent, cf, w, d, n)
 	local function section(x, z, yaw, len)
@@ -336,25 +336,6 @@ local function bellTower(parent, cf)
 	gable(k.sub(0, 0, 0, 0, 90, 0), 21, 12, 21, 0, 99, 0, ROOF[2])
 end
 
--- Дворец на верхней террасе: силуэт над крышами
-local function palace(parent, cf)
-	terrace(parent, cf, 168, 69.5, 4)
-	parent = site(parent, "Lobby_Palace", cf, { 166, 191, 69.5 }, { exact = true, base = 40 })
-	local k = Kit.new(parent, cf, 1.6)
-	k.box(86, 60, 34, 0, 4, 0, SAND, M.Limestone)
-	crenels(k, -42, 42, 34, -16, 10.5, 4.6, SAND)
-	k.box(44, 34, 26, 8, 50, 4, SAND, M.Limestone)
-	gable(k, 46, 14, 28, 8, 67, 4, SLATE, M.Slate)
-	for _, t in ipairs({ { -42, 60, 18 }, { 42, 54, 18 }, { -14, 92, 16 }, { 30, 78, 13 } }) do
-		k.tube(t[3], t[2] + 24, t[1], t[2] / 2 - 8, -8, SAND, M.Limestone)
-		k.tube(t[3] + 2, 2.4, t[1], t[2] + 4, -8, SAND_DARK, M.Limestone)
-		cone(k, t[3] + 2, t[3] * 1.5, t[1], t[2] + 5, -8, SLATE, 4, M.Slate)
-	end
-	for i = -4, 4 do
-		Kit.noShadow(k.box(3, 8, 0.6, i * 8.6, 20, -17.1, WINDOW, M.Neon))
-	end
-end
-
 local function city(parent, c, detail)
 	local rng = Random.new(77)
 	local function at(deg, r, dy)
@@ -364,7 +345,6 @@ local function city(parent, c, detail)
 	end
 	cathedral(parent, at(-8, 170, 9))
 	bellTower(parent, at(-36, 138))
-	palace(parent, at(33, 342))
 	-- ряды домов: { радиус, шаг в градусах, крайний угол, ширина, высота }. Чем дальше ряд, тем крупнее и реже дома
 	for i, row in ipairs({ { 95, 12, 90, 17, 29 }, { 140, 11, 88, 23, 29 }, { 186, 10, 82, 28, 32 }, { 236, 9.5, 76, 34, 35 },
 		{ 290, 9, 63, 40, 40 }, { 346, 8.5, 47, 46, 46 } }) do
@@ -372,8 +352,7 @@ local function city(parent, c, detail)
 			local r = row[1] + rng:NextNumber(-3, 3)
 			local nearDome = math.abs(deg + 8) < (i == 2 and 23 or i == 3 and 19 or i == 4 and 7 or 0)
 			local nearBell = i == 2 and math.abs(deg + 36) < 10
-			local nearPalace = i >= 5 and math.abs(deg - 33) < (i == 5 and 12 or 19)
-			if not (nearDome or nearBell or nearPalace) then
+			if not (nearDome or nearBell) then
 				house(parent, i > 2 and "Lobby_HouseBig" or "Lobby_House", at(deg, r) * CFrame.Angles(0, math.rad(rng:NextNumber(-7, 7)), 0), row[4] * rng:NextNumber(0.86, 1.08),
 					row[5] * rng:NextNumber(0.9, 1.25) * ((i == 1 and math.abs(deg + 8) < 16) and 0.72 or 1), row[4] * 0.8, rng, i > 1 and detail or nil)
 			end
@@ -448,9 +427,9 @@ local function castle(parent, c)
 		tower(s * 70, 0, 66, 25, 132, true)
 		tower(s * 92, 0, 132, 28, 164, true)
 		-- длинные знамёна по сторонам ворот
-		local flag = Kit.new(site(parent, "Lobby_Banner", frame * CFrame.new(s * 31, 5, -15.6), { 13.1, 42, 1.3 }, { exact = true }), frame)
-		Kit.noShadow(flag.box(10, 42, 0.4, s * 31, 26, -15.6, rgb(54, 92, 190), M.Fabric))
-		Kit.noShadow(flag.box(5, 5, 0.5, s * 31, 31, -15.8, GOLD, M.Metal, 0, 0, 45))
+		local flag = Kit.new(site(parent, "Lobby_Banner", frame * CFrame.new(s * 31, 5, -14.2), { 13.1, 41.1, 0.85 }, { exact = true }), frame)
+		Kit.noShadow(flag.box(10, 42, 0.4, s * 31, 26, -14.2, rgb(54, 92, 190), M.Fabric))
+		Kit.noShadow(flag.box(5, 5, 0.5, s * 31, 31, -14.4, GOLD, M.Metal, 0, 0, 45))
 	end
 	do -- задняя стена замыкает кольцо
 		local last = RIM[#RIM]
@@ -505,7 +484,7 @@ local function castle(parent, c)
 		fire.Size, fire.Heat = 7, 9
 		fire.Parent = coals
 	end
-	local crest = Kit.new(site(parent, "Lobby_Crest", frame * CFrame.new(0, 48.5, -0.6), { 15, 15, 1.3 }, { exact = true }), frame)
+	local crest = Kit.new(site(parent, "Lobby_Crest", frame * CFrame.new(0, 48.5, -0.6), { 15, 15, 0.95 }, { exact = true }), frame)
 	crest.tube(15, 1, 0, 56, -0.6, GOLD, M.Metal, 90) -- герб над воротами
 	crest.tube(11.5, 1.4, 0, 56, -0.6, rgb(54, 92, 190), M.Smooth, 90)
 	-- двор и главная башня за стеной

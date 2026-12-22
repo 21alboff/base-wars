@@ -56,6 +56,9 @@ MODULES = {
     "Grass": "src/client/Grass.client.lua",
     "WaterRules": "src/shared/WaterRules.lua",
     "Water": "src/client/Water.client.lua",
+    "PortalRules": "src/shared/PortalRules.lua",
+    "PortalArt": "src/shared/PortalArt.lua",
+    "LobbyPortals": "src/client/LobbyPortals.client.lua",
     "Puppet": "src/client/Puppet.lua",
     "LobbyLife": "src/client/LobbyLife.client.lua",
     "LobbyLifeRules": "src/shared/LobbyLifeRules.lua",
@@ -401,6 +404,7 @@ VIEWS = {
     "lobby": [],
     "grass": [],
     "water": [],
+    "portals": [],
     "sites": [],
     "homeguard": [],
     # локация базы расы: home@Kingdom. Центр в (0, 12, -1800)

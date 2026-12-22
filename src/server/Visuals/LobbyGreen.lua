@@ -139,11 +139,11 @@ local function city(near, detail, c, model)
 	local all, landmarks = model:GetDescendants(), {}
 	for _, m in ipairs(all) do
 		local hd = m:IsA("Model") and m:GetAttribute("HD")
-		if hd == "Lobby_Cathedral" or hd == "Lobby_BellTower" or hd == "Lobby_Palace" then
+		if hd == "Lobby_Cathedral" or hd == "Lobby_BellTower" then
 			table.insert(landmarks, m)
 		end
 	end
-	local function blocked(p) -- дерево внутри собора, колокольни или дворца либо на их ступенях
+	local function blocked(p) -- дерево внутри собора или колокольни либо на их ступенях
 		for _, m in ipairs(landmarks) do
 			local d, box = m:GetAttribute("Frame"):PointToObjectSpace(p), m:GetAttribute("Box")
 			if math.abs(d.X) < box.X / 2 + 3 and math.abs(d.Z) < box.Z / 2 + 3 then
@@ -178,8 +178,8 @@ local function city(near, detail, c, model)
 	for i, row in ipairs({ { 99, 24, 84, 47 }, { 146, 22, 82.5, 56 }, { 193, 20, 77, 64 }, { 244, 19, 71.25, 72 }, { 299, 18, 58.5, 80 } }) do
 		for deg = -row[3], row[3], row[2] do
 			local a, r = deg + rng:NextNumber(-1, 1), row[1] + rng:NextNumber(-3, 3)
-			-- перед собором, колокольней и дворцом чисто
-			if not (i >= 2 and i <= 4 and math.abs(a + 8) < 17) and not (i == 2 and math.abs(a + 36) < 9) and not (i >= 5 and math.abs(a - 33) < 15) then
+			-- перед собором и колокольней чисто
+			if not (i >= 2 and i <= 4 and math.abs(a + 8) < 17) and not (i == 2 and math.abs(a + 36) < 9) then
 				local x, z = City.polar(a, r)
 				local p = c + Vector3.new(x, City.height(x, z) - 1, z)
 				n += 1

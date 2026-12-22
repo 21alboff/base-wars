@@ -36,24 +36,16 @@
   "sha": "a8d73fa9d4152878"
  },
  "Castle_color": {
-  "id": 82854059161163,
-  "sha": "02e8d4a1702cc92a"
+  "id": 120946896041186,
+  "sha": "20aaf5219e029c6e"
  },
  "Castle_normal": {
-  "id": 71675810020340,
-  "sha": "3d1653a739d8c32e"
+  "id": 77275234569191,
+  "sha": "5662221aaaf7559b"
  },
  "Caustics_color": {
   "id": 92651644799884,
   "sha": "a2dc1814ad716c1c"
- },
- "City_color": {
-  "id": 124439697717387,
-  "sha": "5d9e8666af6f46e7"
- },
- "City_normal": {
-  "id": 95389232648528,
-  "sha": "652755e96fa0e18c"
  },
  "Crown_color": {
   "id": 126990614385880,
@@ -98,6 +90,14 @@
  "Meadow_color": {
   "id": 129905582288566,
   "sha": "4100cce638cd4f1d"
+ },
+ "PavingWarm_color": {
+  "id": 82987791612433,
+  "sha": "8718cb7bd1e67921"
+ },
+ "PavingWarm_normal": {
+  "id": 121421768185020,
+  "sha": "1bc186d510f06071"
  },
  "Paving_color": {
   "id": 134434078407116,
@@ -154,6 +154,118 @@
  "Plaza_normal": {
   "id": 119858726153312,
   "sha": "43771d1127ac500f"
+ },
+ "PortalMote_color": {
+  "id": 122712662577889,
+  "sha": "219bb0c0b1e81b00"
+ },
+ "PortalRim_color": {
+  "id": 78732267078861,
+  "sha": "660f2bab61279d37"
+ },
+ "PortalRing_color": {
+  "id": 92698936722775,
+  "sha": "0343590ca222a644"
+ },
+ "PortalShade_color": {
+  "id": 135887318106809,
+  "sha": "4c91b107ce93744f"
+ },
+ "Portal_bot_far": {
+  "id": 117911537996602,
+  "sha": "292b1964e0dadc23"
+ },
+ "Portal_bot_lite": {
+  "id": 104171534848448,
+  "sha": "66f142f2842cf8dc"
+ },
+ "Portal_bot_mid": {
+  "id": 132945501039355,
+  "sha": "5a54141bd325dea9"
+ },
+ "Portal_bot_near": {
+  "id": 132595074999653,
+  "sha": "44053da754b99de0"
+ },
+ "Portal_duel_far": {
+  "id": 120606823049796,
+  "sha": "422e8e2f75fc3a21"
+ },
+ "Portal_duel_lite": {
+  "id": 131669684712179,
+  "sha": "47201005466cbc49"
+ },
+ "Portal_duel_mid": {
+  "id": 134917080601336,
+  "sha": "fae5dd0c0b8b0a58"
+ },
+ "Portal_duel_near": {
+  "id": 96184718611707,
+  "sha": "b0b245ba1b399637"
+ },
+ "Portal_home_far": {
+  "id": 83007537355788,
+  "sha": "299e1473b14c3e09"
+ },
+ "Portal_home_lite": {
+  "id": 76583883517640,
+  "sha": "e5ce40903b2244d8"
+ },
+ "Portal_home_mid": {
+  "id": 140271845128709,
+  "sha": "db4bf60a11c68e1e"
+ },
+ "Portal_home_near": {
+  "id": 131733433935245,
+  "sha": "3310577ce75a5adf"
+ },
+ "Portal_team_far": {
+  "id": 82771302873154,
+  "sha": "38d4156e0a48b330"
+ },
+ "Portal_team_lite": {
+  "id": 112206296864542,
+  "sha": "b8c69c75b294af9e"
+ },
+ "Portal_team_mid": {
+  "id": 74725992264534,
+  "sha": "608e44d10ab11fc5"
+ },
+ "Portal_team_near": {
+  "id": 114400314856643,
+  "sha": "ab9399890a9462e6"
+ },
+ "Portal_teambot_far": {
+  "id": 125240764449760,
+  "sha": "550e226c7b1e00a6"
+ },
+ "Portal_teambot_lite": {
+  "id": 117901418824679,
+  "sha": "b43906b263487d2d"
+ },
+ "Portal_teambot_mid": {
+  "id": 105112869753040,
+  "sha": "da887478f4ab1793"
+ },
+ "Portal_teambot_near": {
+  "id": 137492640256736,
+  "sha": "3607fc51777c4c61"
+ },
+ "Portal_trials_far": {
+  "id": 79062398086914,
+  "sha": "2c914567654fdbe9"
+ },
+ "Portal_trials_lite": {
+  "id": 77727397002741,
+  "sha": "4d7b840363b5df10"
+ },
+ "Portal_trials_mid": {
+  "id": 108076467101758,
+  "sha": "cd83bcb5f4c06bb3"
+ },
+ "Portal_trials_near": {
+  "id": 130570678189441,
+  "sha": "5738d66237ff615d"
  },
  "Rubble_color": {
   "id": 94040078489430,
