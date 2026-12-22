@@ -60,6 +60,7 @@ Config.Graphics = {
 		HideSmallNature = 1.6, -- травинки, цветы и камыш мельче этого (стады) не рисуются
 		Leaves = false, -- падающие листья
 		LobbyLife = { Enabled = true, Pigeons = 6, Gulls = 3, FlyBy = 0 }, -- птиц в лобби меньше
+		LobbyMaterials = false, -- камень, черепица и доски площади лобби гладкие, без картинок
 		Lights = false, -- свет, огонь, дым и частицы построек и природы (у этого игрока)
 		PostEffects = false, -- послесвечение, лучи солнца, облака
 	},
