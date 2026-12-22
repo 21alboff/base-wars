@@ -124,7 +124,7 @@ end"""]
     for k, path in mods.items():
         out.append('__MODULES["%s"] = function()\nlocal script = { Parent = { Parent = {} } }\n%s\nend' % (k, fix(path)))
     out.append('__MODULES["LiteMode"] = function() return { get = function(_, default) return default end, isOn = function() return false end, Changed = { Connect = function() end } } end')
-    out.append('__MODULES["UiFit"] = function() return { compact = function() return __COMPACT == true end } end')
+    out.append('__MODULES["UiFit"] = function() return { compact = function() return __COMPACT == true end, setSlot = function(_, h) __SLOT = h end, slotPlace = function(_, name) local c = __COMPACT == true return 68 + (not name and __SLOT and __SLOT + 5 or 0), c and 152 or nil, c and 260 or nil end } end')
     out.append('local LOOK = "%s"\n%s' % (name, fix("tests/preview/creeps.luau")))
     f = tempfile.NamedTemporaryFile("w", suffix=".luau", delete=False, encoding="utf8")
     f.write("\n".join(out))

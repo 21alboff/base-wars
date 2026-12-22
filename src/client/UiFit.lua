@@ -285,6 +285,32 @@ function UiFit.underHeader(gui)
 	return UiFit.headerBottom + inset
 end
 
+-- Строки под верхней плашкой боя, сверху вниз: полоса урока, подсказка про казну, вожак рядом, подсказка лагеря.
+-- Каждый скрипт говорит высоту своей строки (nil — спрятана) и спрашивает её место: строки не ложатся друг на друга.
+local SLOTS = { "strip", "pocket", "boss", "hint" }
+local SLOT_GAP = 5
+local slotHeight = {}
+function UiFit.setSlot(name, height)
+	slotHeight[name] = height or nil
+end
+function UiFit.slotShown(name)
+	return slotHeight[name] ~= nil
+end
+-- Место строки: верх, левый край и ширина (на компьютере x = nil — по центру экрана).
+-- Без имени — низ всех строк.
+function UiFit.slotPlace(gui, name)
+	local inset = gui.IgnoreGuiInset and game:GetService("GuiService"):GetGuiInset() or Vector2.new(0, 0)
+	local card = UiFit.compact(gui) and UiFit.phoneTop(gui).card or nil
+	local y = (card and card.y or UiFit.headerBottom + 6) + inset.Y
+	for _, s in ipairs(SLOTS) do
+		if s == name then
+			break
+		end
+		y += slotHeight[s] and slotHeight[s] + SLOT_GAP or 0
+	end
+	return y, card and card.x + inset.X or nil, card and card.w or nil
+end
+
 function UiFit.scaleTo(frame, value)
 	scaleOf(frame).Scale = value
 end

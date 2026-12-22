@@ -4784,6 +4784,68 @@ if SCENARIO == "ui" then
 			matchState()
 		end
 
+		-- Лагерь рядом: подсказка лагеря и строка вожака стоят под верхней плашкой, друг на друга и на кнопки не ложатся
+		do
+			local Fit, rs = require("UiFit"), game:GetService("RunService")
+			lobbyState()
+			localPlayer:SetAttribute("TutorialDone", false)
+			localPlayer:SetAttribute("MatchSide", 1)
+			State:__fire({ phase = "battle", vsBot = true, turn = 1, maxTurns = 7, side = 1, timeLeft = 30, wave = 1, waves = 4,
+				myHp = 1000, myMaxHp = 1000, enemyHp = 1000, enemyMaxHp = 1000, message = "Передышка. Сдайте золото в казну",
+				myTowers = { 1, 1, 1 }, enemyTowers = { 1, 1, 1 }, army = { level = 1, power = 1, treasury = 0, nextPrice = 120 } })
+			local was = localPlayer.Character
+			local hero, hrp = Instance.new("Model"), Instance.new("Part")
+			hrp.Name, hrp.Position, hrp.Parent = "HumanoidRootPart", Vector3.new(0, 3, 0), hero
+			localPlayer.Character = hero
+			local old = workspace:FindFirstChild("Creeps")
+			if old then
+				old.Name = "CreepsOld"
+			end
+			local folder, marker = Instance.new("Folder"), Instance.new("Part")
+			folder.Name, folder.Parent = "Creeps", workspace
+			marker.Name, marker.Position = "CampMarker", Vector3.new(5, 19, 5)
+			marker:SetAttribute("CampKind", "golemBoars")
+			marker.Parent = folder
+			local boss = Instance.new("Frame") -- место строки вожака (CreepBars): рисует её creeps.luau
+			boss.Name, boss.Parent = "BossPlace", pg.BattleMap
+			Fit.setSlot("boss", 41)
+			local from = os.clock()
+			while os.clock() - from < 0.5 do -- лагеря подсказка проверяет раз в полсекунды
+			end
+			for _ = 1, 3 do
+				rs.RenderStepped:__fire(1 / 30)
+			end
+			local hint = find("TutorialUI", "CampHint")
+			if not shown(hint) then
+				bad("подсказка лагеря не появилась")
+			else
+				local y, x, w = Fit.slotPlace(pg.BattleMap, "boss")
+				boss.AnchorPoint = Vector2.new(x and 0 or 0.5, 0)
+				boss.Position = x and UDim2.fromOffset(x, y) or UDim2.new(0.5, 0, 0, y)
+				boss.Size = UDim2.fromOffset(w or 360, 41)
+				local rows = { { hint, "подсказка лагеря" }, { boss, "строка вожака" }, { find("BattleUI", "Header"), "верхняя плашка" },
+					{ find("SkillsUI", "Slot_Q"), "умение Q" }, { find("SkillsUI", "Slot_W"), "умение W" } }
+				if shown(find("TutorialUI", "TutorialStrip")) then
+					table.insert(rows, { find("TutorialUI", "TutorialStrip"), "полоса обучения" })
+				end
+				inside(hint, "подсказка лагеря")
+				apart(rows)
+				local _, hy, _, hh = rect(hint)
+				print(string.format("-- %d×%d: строка вожака y %d, подсказка лагеря до y %d", sz[1], sz[2], y, hy + hh))
+			end
+			boss:Destroy()
+			Fit.setSlot("boss", nil)
+			folder:Destroy()
+			if old then
+				old.Name = "Creeps"
+			end
+			localPlayer.Character = was
+			localPlayer:SetAttribute("TutorialDone", true)
+			lobbyState()
+			rs.RenderStepped:__fire(1 / 30)
+			matchState()
+		end
+
 		-- Урок пройден: в лобби полоса зовёт в круг «1 против бота», в круге обведена сложность бота
 		do
 			local rs = game:GetService("RunService")

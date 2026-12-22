@@ -356,8 +356,27 @@ do
 			assert(math.abs(fill().Size.X.Scale - 0.4) < 1e-3, "полоска не показывает урон")
 		end },
 		{ function() __COMPACT = true end, function() assert(bar().Size.X.Offset >= 60 and bar().Size.X.Offset <= 110, "размер на телефоне") end },
+		-- вблизи макушка под верхней плашкой: имя и здоровье вожака строкой под ней, полоска над головой спрятана
+		{ function() stand(8) __HEAD = Vector3.new(640, 90, 10) end, function()
+			if not big then return end
+			local row = gui:FindFirstChild("BossRow").Row
+			assert(row.Visible and not bar().Enabled, "вожак под плашкой без строки")
+			assert(row.BossName.Text == hum.DisplayName and string.find(row.BossHealth.Text, tostring(math.ceil(hum.MaxHealth))), "в строке нет имени или здоровья")
+			assert(__SLOT ~= nil, "строка не заняла место")
+		end },
+		{ function() __HEAD = Vector3.new(640, 400, 10) end, function()
+			if not big then return end
+			assert(not gui:FindFirstChild("BossRow").Row.Visible and bar().Enabled and __SLOT == nil, "вожак виден, а строка осталась")
+		end },
+		{ function() __HEAD = Vector3.new(640, 400, -3) end, function()
+			if not big then return end
+			assert(gui:FindFirstChild("BossRow").Row.Visible, "вожак за спиной без строки")
+		end },
 		{ function() hum.Health = 0 end, function() assert(not bar().Enabled, "полоска у погибшего") end },
 	}
+	local big = model:GetAttribute("BigBar") == true
+	__HEAD = Vector3.new(640, 400, 10)
+	workspace.CurrentCamera = { ViewportSize = Vector2.new(1280, 720), WorldToViewportPoint = function() return __HEAD end }
 	local i = 0
 	local STOP = "стоп"
 	task.wait = function()

@@ -193,6 +193,7 @@ local state = nil
 local timeLeft = 0
 local choiceLeft = 0
 
+local placeChoice -- место окна выбора бойца, описано ниже
 local refreshChoice -- объявлено ниже
 local function sendChoice(index)
 	if state and state.army and state.army.choice then
@@ -220,7 +221,11 @@ end
 
 refreshChoice = function()
 	local c = state and state.army and state.army.choice
+	local wasOpen = choicePanel.Visible
 	choicePanel.Visible = c ~= nil and state.phase ~= "ended"
+	if choicePanel.Visible and not wasOpen then
+		placeChoice()
+	end
 	if choicePanel.Visible and not gui.Enabled then
 		-- выбор бойца важнее всего: если окно боя выключил другой скрипт (например, остался признак
 		-- «на своей базе» после переноса в матч), включаем его обратно — иначе армия выбирает сама
@@ -932,7 +937,7 @@ end
 -- выбор бойца: на телефоне по центру экрана, целиком; под ним нажатия не проходят
 choicePanel.Active = true
 local fitChoice = nil
-local function placeChoice()
+placeChoice = function()
 	if UiFit.compact(gui) then
 		if not fitChoice then
 			fitChoice = UiFit.fit(choicePanel, { when = function()
@@ -1245,6 +1250,13 @@ RunService.Heartbeat:Connect(function(dt)
 		end
 	end
 	headerText.Text = text
+	-- окно выбора бойца не ложится на строки под плашкой (вожак рядом, подсказки); вверх под рукой не прыгает
+	if not compact and choicePanel.Visible then
+		local y = math.max(122, (UiFit.slotPlace(gui)) + 3)
+		if y > choicePanel.Position.Y.Offset then
+			choicePanel.Position = UDim2.new(0.5, -220, 0, y)
+		end
+	end
 	if not compact and messageShown ~= messageOpen() then
 		layoutHeader() -- время сообщения вышло
 	end
