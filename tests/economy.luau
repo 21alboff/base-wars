@@ -89,6 +89,12 @@ for _, race in ipairs({ "Kingdom", "Pirates" }) do
 end
 check(Economy.exchange(d, NOW, "Pirates") == 0 and Economy.exchangeOffer(d, NOW).locked and d.base.castles.Pirates.coins == 405, "до первого здания обмен закрыт")
 d.base.built["Kingdom.p1"] = true
+check(Economy.exchangeOffer(d, NOW, "Pirates").locked and Economy.exchange(d, NOW, "Pirates") == 0 and Economy.exchangeOffer(d, NOW).seals == 40, "в замке без зданий обмен закрыт, даже если в другом они есть")
+do
+	local e = Schema.deepCopy(d)
+	check(Economy.exchange(e, NOW) == 40 and e.base.castles.Pirates.coins == 405 and e.base.castles.Kingdom.coins == 5, "общий обмен не трогает казну замка без зданий")
+end
+d.base.built["Pirates.p1"] = true
 check(not Economy.exchangeOffer(d, NOW).locked and Economy.exchange(d, NOW, "Pirates") == 40 and d.base.castles.Pirates.coins == 5 and d.base.castles.Kingdom.coins == 405, "обмен одной казны")
 check(Economy.exchange(d, NOW) == 20 and d.base.castles.Kingdom.coins == 205 and d.currencies.seals == 60, "на все замки вместе не больше 60")
 check(Economy.exchange(d, NOW) == 0 and Economy.exchangeOffer(d, NOW).left == 0, "предел на сегодня")
