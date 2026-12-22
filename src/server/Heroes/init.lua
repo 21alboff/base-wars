@@ -1228,6 +1228,9 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 	end
 	st.lastAttack = now
 	st.blocking = false
+	-- другие игроки видят взмах: удар серии и номер, чтобы одинаковые подряд тоже сработали (рисует SkillAction)
+	st.swings = (st.swings or 0) + 1
+	player:SetAttribute("Swing", (kind == "heavy" and "heavy" or tostring(combo)) .. ":" .. st.swings)
 
 	-- «Падающий удар» и «удар с разбега» клиент только заявляет, а сервер сверяет со своим
 	-- наблюдением за движением героя (Shared.HeroMotion): снижение в воздухе и бег быстрее шага.

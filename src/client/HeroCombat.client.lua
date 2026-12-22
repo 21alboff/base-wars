@@ -164,6 +164,18 @@ player.CharacterAdded:Connect(function()
 	shoulder, shoulderC0 = nil, nil
 end)
 
+-- Удар всем телом рисует SkillAction: серия из трёх разных ударов, зарядка и сильный удар (Shared.SkillPoses).
+-- Вернёт false у старого тела R6: там остаётся прежний взмах одной рукой.
+local function bodyStrike(what)
+	local f = workspace:FindFirstChild("SkillAction")
+	local e = f and f:FindFirstChild("Strike")
+	if not e or not character or not character:FindFirstChild("UpperTorso") then
+		return false
+	end
+	e:Fire(what)
+	return true
+end
+
 -- Замах и удар для каждого удара серии: { замах forward, yaw }, { конец удара forward, yaw }
 local SWINGS = {
 	{ { 130, -45 }, { 45, 45 } }, -- справа налево
@@ -444,7 +456,11 @@ local function staffColor()
 	return Color3.fromRGB(c[1], c[2], c[3])
 end
 
-local function staffShot(from, to, heavy)
+local Show = require(script.Parent:WaitForChild("SkillShow"))
+
+-- power — номер удара серии (третий ярче) или "heavy": только для вида
+local function staffShot(from, to, heavy, power)
+	Show.staffShot(from, to, power or (heavy and "heavy" or 1))
 	local d = to - from
 	if d.Magnitude < 0.5 then
 		return
@@ -506,7 +522,7 @@ local function staffTip()
 end
 
 -- Свой выстрел: в ближнюю цель впереди, а без цели — по прямой на всю дальность посоха
-local function shootStaff(targets, heavy)
+local function shootStaff(targets, heavy, power)
 	local reach = reachNow()
 	local from = Sight.muzzle(root.Position, staffTip(), { character }, player:GetAttribute("MatchSide"))
 	local look = root.CFrame.LookVector
@@ -535,7 +551,7 @@ local function shootStaff(targets, heavy)
 	local flatLook = Vector3.new(look.X, 0, look.Z).Unit
 	-- промах: заряд гаснет о стену там же, где его остановит сервер (отчёт dot 95)
 	local to = best or Sight.shotEnd(root.Position, root.Position + flatLook * reach, { character }, player:GetAttribute("MatchSide"))
-	staffShot(from, to, heavy)
+	staffShot(from, to, heavy, power)
 end
 
 StaffEvent.OnClientEvent:Connect(function(attacker, from, to, heavy)
@@ -596,7 +612,11 @@ local function lightAttack()
 	local swing = SWINGS[combo]
 	local staff = weapon() ~= nil
 	softAim()
-	if staff then
+	local index = combo
+	local body = bodyStrike(index)
+	if body then
+		-- тело ведёт SkillAction
+	elseif staff then
 		pose(70, 0, H.light.hitDelay * 0.8) -- маг не машет, а наводит посох вперёд
 	else
 		pose(swing[1][1], swing[1][2], H.light.hitDelay * 0.8)
@@ -610,14 +630,16 @@ local function lightAttack()
 		end
 		local targets = findTargets()
 		if staff then
-			pose(95, 0, 0.08, Enum.EasingStyle.Quart) -- толчок посохом: заряд вылетает
-			shootStaff(targets, false)
-		else
+			if not body then
+				pose(95, 0, 0.08, Enum.EasingStyle.Quart) -- толчок посохом: заряд вылетает
+			end
+			shootStaff(targets, false, index)
+		elseif not body then
 			pose(swing[2][1], swing[2][2], 0.1, Enum.EasingStyle.Quart)
 		end
 		AttackEvent:FireServer("light", targets, { falling = falling or isFalling(), sprint = sprint })
 		task.delay(math.max(0.05, lightTime - H.light.hitDelay), function()
-			if os.clock() >= busyUntil and not charging then
+			if not body and os.clock() >= busyUntil and not charging then
 				restPose(0.15)
 			end
 		end)
@@ -631,7 +653,9 @@ local function startCharge()
 	charging = true
 	chargeStart = os.clock()
 	ActionEvent:FireServer("charge")
-	pose(175, 0, H.heavy.charge, Enum.EasingStyle.Sine)
+	if not bodyStrike("charge") then
+		pose(175, 0, H.heavy.charge, Enum.EasingStyle.Sine)
+	end
 end
 
 local function releaseCharge()
@@ -641,6 +665,7 @@ local function releaseCharge()
 	charging = false
 	local now = os.clock()
 	if not alive() or now - chargeStart < H.heavy.charge then
+		bodyStrike("stop")
 		restPose(0.15)
 		return
 	end
@@ -648,15 +673,18 @@ local function releaseCharge()
 	combo = 0
 	softAim()
 	local targets = findTargets()
+	local body = bodyStrike("heavy")
 	if weapon() then
-		pose(95, 0, 0.12, Enum.EasingStyle.Quart) -- сильный заряд: посох вперёд, большой шар
-		shootStaff(targets, true)
-	else
+		if not body then
+			pose(95, 0, 0.12, Enum.EasingStyle.Quart) -- сильный заряд: посох вперёд, большой шар
+		end
+		shootStaff(targets, true, "heavy")
+	elseif not body then
 		pose(10, 0, 0.12, Enum.EasingStyle.Quart)
 	end
 	AttackEvent:FireServer("heavy", targets, { falling = isFalling(), sprint = runTime >= H.sprintAfter })
 	task.delay(H.heavy.time, function()
-		if not charging then
+		if not body and not charging then
 			restPose(0.2)
 		end
 	end)
@@ -685,6 +713,7 @@ local function attackCancelled()
 	pressId += 1
 	if charging then
 		charging = false
+		bodyStrike("stop")
 		restPose(0.15)
 	end
 end
@@ -943,6 +972,9 @@ end
 -- сервер начал принимать золото: зарядка сильного удара гаснет (меч опущен)
 player:GetAttributeChangedSignal("Depositing"):Connect(function()
 	if acceptingHere() then
+		if charging then
+			bodyStrike("stop")
+		end
 		charging = false
 		pressId += 1
 	end
@@ -1114,6 +1146,9 @@ KnockEvent.OnClientEvent:Connect(function(data)
 	local now = os.clock()
 	if data.stun and data.stun > 0 then
 		stunUntil = now + data.stun
+		if charging then
+			bodyStrike("stop")
+		end
 		charging = false
 		restPose(0.1)
 	end

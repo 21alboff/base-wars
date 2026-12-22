@@ -51,7 +51,7 @@ local heartbeat = nil
 
 local HIP = 3 -- от земли до середины HumanoidRootPart
 local CLASS_NAMES = { mage = "Маг", rogue = "Лиходей", necro = "Повелитель мёртвых" }
-local ANIMS = { walk = "rbxassetid://507777826", slash = "rbxassetid://522635514" }
+local ANIMS = { walk = "rbxassetid://507777826" }
 
 local function v3(p, y)
 	return Vector3.new(p.x, y or deps.Geo.walkHeight(p.x, p.z) + HIP, p.z)
@@ -231,12 +231,6 @@ end
 -- Урон по кэмпу не меняют: скорость зачистки считает мозг (BotBrain), здесь — чтобы игрок видел,
 -- что Лиходей бота делает рывок, а Повелитель мёртвых держит зверей и зовёт скелетов.
 ------------------------------------------------------------------
-local function classColor(b)
-	local c = Config.HeroClasses[b.brain.class]
-	c = c and c.color or { 255, 255, 255 }
-	return Color3.fromRGB(c[1], c[2], c[3])
-end
-
 local function fxPart(size, cf, color, life, shape)
 	local p = Instance.new("Part")
 	p.Anchored = true
@@ -258,11 +252,6 @@ local function fxPart(size, cf, color, life, shape)
 	return p
 end
 
--- Круг на земле радиуса r
-local function ringFx(pos, r, color, life)
-	return fxPart(Vector3.new(0.3, r * 2, r * 2), CFrame.new(pos) * CFrame.Angles(0, 0, math.rad(90)), color, life, Enum.PartType.Cylinder)
-end
-
 local function staffRemote()
 	local folder = ReplicatedStorage:FindFirstChild("HeroRemotes")
 	return folder and folder:FindFirstChild("StaffBolt")
@@ -279,16 +268,7 @@ end
 
 -- Бот применяет способность у кэмпа: вид по слоту и варианту, подпись над головой на 1,5 с
 local function castFx(b, slot, sk, at)
-	local color = classColor(b)
-	local me = b.root.Position
 	local ground = Vector3.new(at.X, deps.Geo.walkHeight(at.X, at.Z) + 0.2, at.Z)
-	local r = sk.radius or sk.burstRadius or (sk.range and math.min(sk.range, 10)) or 6
-	if sk.distance or sk.length then
-		-- рывок, скачок, стрела, стена: полоса от героя к кэмпу
-		local d = at - me
-		local len = math.max(2, math.min(d.Magnitude, sk.distance or sk.length))
-		fxPart(Vector3.new(sk.width or 2, 0.6, len), CFrame.lookAt(me + d.Unit * len / 2, at), color, 0.5)
-	end
 	if sk.count or sk.window then
 		-- скелеты: кости встают вокруг кэмпа
 		for i = 1, (type(sk.count) == "table" and sk.count[1] or 3) do
@@ -296,9 +276,9 @@ local function castFx(b, slot, sk, at)
 			fxPart(Vector3.new(1.4, 3, 1.4), CFrame.new(ground + Vector3.new(math.cos(a) * 4, 1.5, math.sin(a) * 4)), Color3.fromRGB(225, 220, 200), 1.6)
 		end
 	end
-	ringFx(ground, r, color, 0.6)
 	b.castText = sk.name .. "!"
 	b.casts = (b.casts or 0) + 1
+	b.model:SetAttribute("CastAt", ground) -- куда: зоны и лучи рисует SkillAction, поэтому раньше Cast
 	b.model:SetAttribute("Cast", slot .. tostring(b.skills[slot]) .. b.casts) -- движение тела рисует SkillAction
 	b.castUntil = os.clock() + 1.5
 end
@@ -624,9 +604,8 @@ function BotHero.tick(m, dt)
 		end
 		if swinging and os.clock() >= b.nextSwing then
 			b.nextSwing = os.clock() + 0.7
-			if b.tracks.slash then
-				b.tracks.slash:Play(0.05)
-			end
+			b.swings = (b.swings or 0) + 1
+			b.model:SetAttribute("Swing", ((b.swings - 1) % 3 + 1) .. ":" .. b.swings) -- серия из трёх, как у игрока
 			local at = b.face and (b.root.Position + b.face) or nil
 			if at then
 				if b.model:FindFirstChild("Orb") then

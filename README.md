@@ -64,6 +64,8 @@ src/client/CombatFeel.client.lua   — ощущение удара: поворо
 src/client/WeaponLook.client.lua   — модели оружия поверх серверного HeroSword: посох мага, кинжал Лиходея, длинный меч Повелителя мёртвых, след взмаха (только картинка)
 src/client/SkillAction.client.lua  — движения героя в способностях: сальто скачка, рывок, выпады, силуэты, удары о землю, камера; падение героя (только картинка)
 src/shared/SkillPoses.lua          — позы этих движений по кадрам; посмотреть без Studio: tests/preview/skillposes.py
+src/client/StrikeFx.lua            — движок света для боя: серпы, ленты, купола, молнии, осколки из лучей (Beam) без картинок; в лёгкой графике предел 90 лучей вместо 280
+src/client/SkillShow.lua           — постановка каждой способности трёх классов и ударов серии; ролики без Studio: node tests/preview/skillshow.mjs папка
 src/shared/WeaponShapes.lua        — размеры частей оружия (пишет tools/hdcloud/weapon_sculpt.py)
 src/shared/HandGrip.lua             — где у аватара ладонь: по точке хвата кисти, а не по её размеру
 src/client/NecroLook.client.lua    — вид скелетов и костяной стены Повелителя мёртвых поверх серверных деталей (только картинка)
