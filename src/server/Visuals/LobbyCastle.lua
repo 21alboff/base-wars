@@ -138,9 +138,12 @@ local function floor(model, c)
 	for i, d in ipairs({ { 132, FLOOR_DARK }, { 128, FLOOR }, { 82, FLOOR_LIGHT }, { 62, FLOOR } }) do
 		Kit.noShadow(k.tube(d[1], 0.05 + i * 0.04, 0, 0, 0, d[2], M.Pavement))
 	end
+	-- плиты по краю площади и бордюры поверх стыков колец: у каждого кольца свой рисунок брусчатки, без бордюра виден шов
+	site(model, "Lobby_Kerb", k.origin, { 146, 0.3, 146 }, { exact = true })
 	-- дорожки от центра к порталам и палатке
 	for _, deg in ipairs({ -78, -54, -30, 0, 30, 54, 78 }) do
-		local p = Kit.new(model, ring(deg, 41))
+		local at = ring(deg, 41)
+		local p = Kit.new(site(model, "Lobby_Path", at, { 6, 0.34, 22 }, { exact = true }), at)
 		Kit.noShadow(p.box(6, 0.1, 22, 0, 0.27, 0, FLOOR_LIGHT, M.Pavement))
 	end
 end
@@ -207,13 +210,13 @@ local function portals(model)
 	for _, p in ipairs(LobbyCastle.PORTALS) do
 		local k = Kit.new(model, ring(p.deg, LobbyCastle.R - 1.6))
 		local all = k
-		k = Kit.new(site(model, "Lobby_Portal", k.origin, { 18, 21, 5 }, { exact = true, shadow = true }), k.origin)
+		k = Kit.new(site(model, "Lobby_Portal", k.origin * CFrame.new(0, 0, -0.1), { 17.8, 21, 4.8 }, { exact = true, shadow = true }), k.origin)
 		-- арка: ступень, столбы, полукруглый верх из клиновых камней
 		k.box(17, 0.5, 5, 0, 0.25, -0.5, SAND_DARK, M.Limestone)
 		for _, s in ipairs({ -1, 1 }) do
 			Kit.solid(k.box(3, 12, 3.6, s * 6.6, 6, 0, SAND_DARK, M.Limestone))
 			k.box(3.8, 1.2, 4.4, s * 6.6, 12, 0, SAND, M.Limestone)
-			Kit.noShadow(k.box(0.5, 9, 0.3, s * 6.6, 6, -1.9, p.color, M.Neon))
+			Kit.noShadow(all.box(0.7, 8.4, 0.4, s * 6.85, 6.3, -1.75, p.color, M.Neon)) -- полоса в нише столба, остаётся и с HD-моделью
 		end
 		for i = 0, 4 do
 			local a = math.rad(i * 45)
@@ -248,6 +251,7 @@ local function portals(model)
 		-- вывеска над аркой: название и сколько людей ждут
 		local board = k.box(17, 5.4, 0.6, 0, 22.4, -2, p.color:Lerp(Color3.new(0, 0, 0), 0.5), M.Planks)
 		k.box(18, 6.4, 0.4, 0, 22.4, -1.7, GOLD, M.Metal)
+		site(model, "Lobby_SignFrame", k.origin * CFrame.new(0, 18.85, -2.1), { 18.7, 8.85, 0.9 }, { exact = true })
 		board.Name = p.mode and "ZoneSign" or "PortalSign"
 		local gui = face(board, "ZoneLabel", p.color:Lerp(rgb(14, 12, 16), 0.82))
 		label(gui, "Title", p.mode and 0.04 or 0.16, p.mode and 0.58 or 0.68, p.title or p.mode, Enum.Font.GothamBlack, rgb(255, 244, 214))
@@ -298,6 +302,7 @@ local function merchant(model)
 	Kit.noShadow(k.ball(1.6, 0, 17, 0, GOLD, M.Metal))
 	k = all
 	-- прилавок и товар
+	k = Kit.new(site(tent, "Lobby_Counter", k.origin * CFrame.new(0, 0, -3.4), { 16, 6.67, 3.8 }, { exact = true, shadow = true }), k.origin)
 	local counter = Kit.solid(k.box(15, 3.4, 3, 0, 1.7, -3.4, WOOD, M.Planks))
 	counter.Name = "Counter"
 	k.box(15.8, 0.4, 3.8, 0, 3.6, -3.4, rgb(150, 108, 66), M.Wood)
@@ -307,6 +312,7 @@ local function merchant(model)
 	end
 	k.box(2.8, 1.5, 1.8, 5, 4.5, -3.4, rgb(120, 74, 40), M.Planks) -- ларец с печатями
 	Kit.noShadow(k.box(3, 0.4, 2, 5, 4.7, -3.4, GOLD, M.Metal))
+	k = all
 	Kit.noShadow(k.box(0.5, 5.4, 0.2, -9.6, 6, 5.8, Kit.C.steel, M.Metal, 0, 0, 20))
 	for _, s in ipairs({ -1, 1 }) do
 		local barrel, crate = k.sub(s * 14.6, 0, 1), k.sub(s * 14.8, 0, -3.4, 0, s * 14, 0)
@@ -341,6 +347,7 @@ local function merchant(model)
 	-- вывеска
 	local board = k.box(15, 3.2, 0.5, 0, 12.6, -8.3, WOOD, M.Planks)
 	Kit.noShadow(k.box(15.8, 4, 0.3, 0, 12.6, -8, GOLD, M.Metal))
+	site(tent, "Lobby_ShopFrame", k.origin * CFrame.new(0, 10.15, -8.4), { 16.7, 6.65, 0.9 }, { exact = true })
 	label(face(board, "ShopLabel", rgb(52, 32, 22)), "Title", 0.12, 0.76, "Лавка торговца", Enum.Font.GothamBlack, rgb(255, 244, 214))
 	-- кнопку слушает клиент (CollectionUI): открывается окно украшений за печати
 	local prompt = Instance.new("ProximityPrompt")
@@ -358,6 +365,7 @@ local function monument(model, c)
 	local k = Kit.new(model, CFrame.new(c))
 	-- чаша с водой вокруг постамента
 	Kit.noShadow(k.tube(38, 0.6, 0, 0.6, 0, rgb(70, 150, 178), M.Smooth)).Name = "FountainWater"
+	k = Kit.new(site(model, "Lobby_Fountain", k.origin, { 41.9, 13, 41.9 }, { exact = true, shadow = true }), k.origin)
 	-- струи по кругу чаши и плеск (струи в лёгкой графике гаснут сами)
 	for i = 0, 5 do
 		local a = math.rad(i * 60 + 30)
@@ -388,7 +396,7 @@ local function monument(model, c)
 	end
 	for i = 0, 11 do
 		local s = k.sub(0, 0, 0, 0, i * 30, 0)
-		Kit.solid(s.box(11, 2, 1.8, 0, 1, 19.6, SAND, M.Limestone))
+		Kit.solid(s.box(11, 2.6, 1.8, 0, 1.3, 19.9, SAND, M.Limestone))
 	end
 	-- постамент ступенями; верх на высоте 13
 	Kit.solid(k.box(24, 2.4, 24, 0, 1.2, 0, SAND_DARK, M.Limestone))
@@ -399,8 +407,9 @@ local function monument(model, c)
 		for _, sz in ipairs({ -1, 1 }) do
 			k.tube(1.8, 8, sx * 8, 8, sz * 8, GOLD, M.Metal)
 			-- фонари по углам площади вокруг статуи
-			local l = k.sub(sx * 10, 0, sz * 30)
-			Kit.solid(l.tube(1, 9, 0, 4.5, 0, IRON, M.Metal))
+			local l = Kit.new(model, CFrame.new(c) * CFrame.new(sx * 10, 0, sz * 30))
+			local post = Kit.new(site(model, "Lobby_Lamp", l.origin, { 3.5, 14.2, 3.04 }, { exact = true, shadow = true }), l.origin)
+			Kit.solid(post.tube(1, 9, 0, 4.5, 0, IRON, M.Metal))
 			local lamp = Kit.noShadow(l.ball(2.2, 0, 10, 0, rgb(255, 206, 130), M.Neon))
 			local light = Instance.new("PointLight")
 			light.Color = rgb(255, 200, 130)
@@ -413,6 +422,7 @@ local function monument(model, c)
 	for _, s in ipairs({ -1, 1 }) do
 		local p = Kit.new(model, CFrame.lookAt(c + Vector3.new(s * 8.3, 8, 0), c + Vector3.new(s * 40, 8, 0)))
 		p.box(13.6, 6.8, 0.4, 0, 0, 0.1, GOLD, M.Metal)
+		site(model, "Lobby_PlateFrame", p.origin * CFrame.new(0, -3.9, -0.1), { 13.7, 7.2, 0.9 }, { exact = true })
 		local plate = p.box(12.8, 6, 0.6, 0, 0, 0, rgb(52, 40, 34), M.Smooth)
 		plate.Name = "TopPlate"
 		local gui = face(plate, "TopLabel", rgb(36, 28, 26))

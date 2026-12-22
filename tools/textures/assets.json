@@ -36,12 +36,12 @@
   "sha": "a8d73fa9d4152878"
  },
  "Castle_color": {
-  "id": 82166828871615,
-  "sha": "3a4d1a058b213062"
+  "id": 82854059161163,
+  "sha": "02e8d4a1702cc92a"
  },
  "Castle_normal": {
-  "id": 89768161685775,
-  "sha": "c832fe5825fe5497"
+  "id": 71675810020340,
+  "sha": "3d1653a739d8c32e"
  },
  "Caustics_color": {
   "id": 92651644799884,
@@ -64,12 +64,12 @@
   "sha": "39b6d389811418a9"
  },
  "Houses_color": {
-  "id": 87992857901446,
-  "sha": "3d45d100ad89ac6a"
+  "id": 80557289398570,
+  "sha": "9acaba9f2722bca4"
  },
  "Houses_normal": {
-  "id": 75032711907874,
-  "sha": "7a9c68e53d2f38ec"
+  "id": 114400014418381,
+  "sha": "8afc8c8b7cc3fb88"
  },
  "Ivy_color": {
   "id": 133076376895890,
@@ -114,6 +114,14 @@
  "Plaster_rough": {
   "id": 139966688818809,
   "sha": "e8a636531711dbca"
+ },
+ "Plaza_color": {
+  "id": 92279679679448,
+  "sha": "be22be3c896054b1"
+ },
+ "Plaza_normal": {
+  "id": 121847859394279,
+  "sha": "0d09bb7c27affa71"
  },
  "Rubble_color": {
   "id": 94040078489430,

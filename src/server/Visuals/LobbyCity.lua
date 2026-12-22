@@ -233,8 +233,27 @@ end
 ------------------------------------------------------------------
 -- Город
 ------------------------------------------------------------------
+-- Каменная стена с опорами вокруг цоколя собора и дворца, спереди и по бокам; w и d — подошва здания, n — секций спереди.
+-- Только HD-модель: у построек из деталей свой цоколь.
+local function terrace(parent, cf, w, d, n)
+	local function section(x, z, yaw, len)
+		local at = cf * CFrame.new(x, -39.5, z) * CFrame.Angles(0, math.rad(yaw), 0)
+		-- опора стоит на левом крае секции и выступает за него, отсюда сдвиг середины
+		site(parent, "Lobby_Terrace", at * CFrame.new(-0.026 * len, 0, -1.8), { len * 1.052, 40, 7.6 }, { exact = true })
+	end
+	for i = 1, n do
+		section((i - (n + 1) / 2) * w / n, -d / 2 - 0.25, 0, w / n)
+	end
+	for _, s in ipairs({ -1, 1 }) do
+		for i = -1, 1, 2 do
+			section(s * (w / 2 + 1), i * d / 4, -s * 90, d / 2)
+		end
+	end
+end
+
 -- Собор с расписным куполом: главная примета города
 local function cathedral(parent, cf)
+	terrace(parent, cf, 96, 88, 2)
 	parent = site(parent, "Lobby_Cathedral", cf, { 96, 135, 88 }, { exact = true, base = 40 })
 	local k = Kit.new(parent, cf, 1.53)
 	k.box(60, 30, 54, 0, -13, 0, SAND_DARK, M.Limestone)
@@ -296,6 +315,7 @@ end
 
 -- Дворец на верхней террасе: силуэт над крышами
 local function palace(parent, cf)
+	terrace(parent, cf, 168, 69.5, 4)
 	parent = site(parent, "Lobby_Palace", cf, { 166, 191, 69.5 }, { exact = true, base = 40 })
 	local k = Kit.new(parent, cf, 1.6)
 	k.box(86, 60, 34, 0, 4, 0, SAND, M.Limestone)
@@ -404,8 +424,6 @@ local function castle(parent, c)
 		tower(s * 31, -20, 5, 35, 136, true)
 		tower(s * 70, 0, 66, 25, 132, true)
 		tower(s * 92, 0, 132, 28, 164, true)
-		k.tube(0.8, 16, s * 31, 166, 5, WOOD, M.Wood)
-		Kit.noShadow(k.box(14, 8, 0.4, s * 31 + 7.2, 169, 5, rgb(54, 92, 190), M.Fabric)).Name = "SwayFlag"
 		-- длинные знамёна по сторонам ворот
 		Kit.noShadow(k.box(10, 42, 0.4, s * 31, 26, -15.6, rgb(54, 92, 190), M.Fabric))
 		Kit.noShadow(k.box(5, 5, 0.5, s * 31, 31, -15.8, GOLD, M.Metal, 0, 0, 45))
@@ -442,8 +460,9 @@ local function castle(parent, c)
 	end
 	gates.Parent = parent
 	-- терраса: плита на трёх контрфорсах, низкие столбики с цепью, жаровни у постов
-	k.box(62, 4, 24, 0, -2, -13, CASTLE_DARK, L)
-	k.box(64, 1.4, 25, 0, -0.7, -13, CASTLE, L)
+	local deck = Kit.new(site(parent, "Lobby_Forecourt", frame * CFrame.new(0, -4.02, -13.1), { 64.6, 4.02, 25.3 }, { exact = true }), frame)
+	deck.box(62, 4, 24, 0, -2, -13, CASTLE_DARK, L)
+	deck.box(64, 1.4, 25, 0, -0.7, -13, CASTLE, L)
 	for _, x in ipairs({ -22, 0, 22 }) do
 		k.box(9, 34, 9, x, -17, -9, CASTLE_DARK, L, 24)
 	end
@@ -455,9 +474,9 @@ local function castle(parent, c)
 	end
 	for _, s in ipairs({ -1, 1 }) do
 		local b = Kit.new(site(parent, "Prop_Brazier", frame * CFrame.new(s * 21, 0, -17), { 4.4, 6.6, 4.4 }), frame)
-		b.tube(0.8, 5, s * 21, 2.5, -17, rgb(58, 58, 62), M.Metal)
-		b.tube(3.4, 1.4, s * 21, 5.4, -17, rgb(58, 58, 62), M.Metal)
-		local coals = b.ball(2.6, s * 21, 6.2, -17, rgb(255, 150, 60), M.Neon)
+		b.tube(0.8, 2.4, s * 21, 1.2, -17, rgb(58, 58, 62), M.Metal)
+		b.tube(3.4, 1.4, s * 21, 2.7, -17, rgb(58, 58, 62), M.Metal)
+		local coals = b.ball(1.8, s * 21, 3.3, -17, rgb(255, 150, 60), M.Neon)
 		local fire = Instance.new("Fire") -- в лёгкой графике гаснет сама
 		fire.Size, fire.Heat = 7, 9
 		fire.Parent = coals

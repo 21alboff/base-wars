@@ -26,7 +26,7 @@ MATERIALS = {
     "LobbyPlanks": ("Planks", "WoodPlanks", 7),
 }
 
-SKINS = {"HousesSkin": "Houses", "CastleSkin": "Castle", "CitySkin": "City", "TempleSkin": "Temple"}
+SKINS = {"HousesSkin": "Houses", "CastleSkin": "Castle", "CitySkin": "City", "TempleSkin": "Temple", "PlazaSkin": "Plaza"}
 
 
 def upload(path, name):

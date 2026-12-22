@@ -170,7 +170,7 @@ task.spawn(function()
 	end
 	require(Server.Visuals:WaitForChild("LobbyHD")).apply(castle)
 	local tent = castle:FindFirstChild("MerchantTent")
-	local counter = tent and tent:FindFirstChild("Counter")
+	local counter = tent and tent:FindFirstChild("Counter", true)
 	if not counter then
 		return
 	end
