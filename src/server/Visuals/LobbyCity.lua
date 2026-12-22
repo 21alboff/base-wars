@@ -425,8 +425,9 @@ local function castle(parent, c)
 		tower(s * 70, 0, 66, 25, 132, true)
 		tower(s * 92, 0, 132, 28, 164, true)
 		-- длинные знамёна по сторонам ворот
-		Kit.noShadow(k.box(10, 42, 0.4, s * 31, 26, -15.6, rgb(54, 92, 190), M.Fabric))
-		Kit.noShadow(k.box(5, 5, 0.5, s * 31, 31, -15.8, GOLD, M.Metal, 0, 0, 45))
+		local flag = Kit.new(site(parent, "Lobby_Banner", frame * CFrame.new(s * 31, 5, -15.6), { 13.1, 42, 1.3 }, { exact = true }), frame)
+		Kit.noShadow(flag.box(10, 42, 0.4, s * 31, 26, -15.6, rgb(54, 92, 190), M.Fabric))
+		Kit.noShadow(flag.box(5, 5, 0.5, s * 31, 31, -15.8, GOLD, M.Metal, 0, 0, 45))
 	end
 	do -- задняя стена замыкает кольцо
 		local last = RIM[#RIM]
@@ -481,8 +482,9 @@ local function castle(parent, c)
 		fire.Size, fire.Heat = 7, 9
 		fire.Parent = coals
 	end
-	k.tube(15, 1, 0, 56, -0.6, GOLD, M.Metal, 90) -- герб над воротами
-	k.tube(11.5, 1.4, 0, 56, -0.6, rgb(54, 92, 190), M.Smooth, 90)
+	local crest = Kit.new(site(parent, "Lobby_Crest", frame * CFrame.new(0, 48.5, -0.6), { 15, 15, 1.3 }, { exact = true }), frame)
+	crest.tube(15, 1, 0, 56, -0.6, GOLD, M.Metal, 90) -- герб над воротами
+	crest.tube(11.5, 1.4, 0, 56, -0.6, rgb(54, 92, 190), M.Smooth, 90)
 	-- двор и главная башня за стеной
 	-- на холме посреди острова, в полтора раза крупнее своих размеров ниже
 	local KEEP = frame * CFrame.new(0, 19, 124)

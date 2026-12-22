@@ -31,6 +31,8 @@
   {"name": "Lobby_Terrace", "yaw": 180},
   {"name": "Lobby_Kerb", "yaw": 180},
   {"name": "Lobby_Path", "yaw": 180},
-  {"name": "Lobby_Forecourt", "yaw": 180}
+  {"name": "Lobby_Forecourt", "yaw": 180},
+  {"name": "Lobby_Banner", "yaw": 180},
+  {"name": "Lobby_Crest", "yaw": 180}
  ]
 }
