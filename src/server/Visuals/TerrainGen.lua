@@ -257,8 +257,8 @@ function TerrainGen.applyLighting()
 	try(function()
 		local bloom = effect("BloomEffect", "BaseWarsBloom")
 		bloom.Intensity = light.Bloom
-		bloom.Size = 24
-		bloom.Threshold = 1.25
+		bloom.Size = light.BloomSize
+		bloom.Threshold = light.BloomThreshold
 	end)
 	try(function()
 		local rays = effect("SunRaysEffect", "BaseWarsSunRays")
