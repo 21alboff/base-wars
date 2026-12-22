@@ -301,9 +301,9 @@ local function showCard(old, new)
 			Position = UDim2.new(0.5, 0, 0, titleH + rowH + 6), Size = UDim2.fromOffset(w, rowH * 0.9),
 		})
 		table.insert(parts, { l, edge })
-		table.insert(counts, { label = l, text = "Новое: " .. reward.news, at = 0.7 })
+		table.insert(counts, { label = l, text = "Новое: " .. reward.news, at = 0.45 })
 	end
-	card = { holder = holder, t = 0, counts = counts, parts = parts }
+	card = { holder = holder, t = 0, counts = counts, parts = parts, hold = Rules.hold(old, new) }
 end
 
 local COUNT = 0.4 -- за сколько прибавка досчитывается
@@ -321,7 +321,7 @@ local function stepCard(dt)
 		end
 	end
 	-- гаснет к моменту, когда откроется окно выбора усиления
-	local fade = math.clamp((card.t - LevelUpRules.SHOW + FADE) / FADE, 0, 1)
+	local fade = math.clamp((card.t - card.hold + FADE) / FADE, 0, 1)
 	if fade > 0 then
 		for _, p in ipairs(card.parts) do
 			p[1].TextTransparency, p[2].Transparency = fade, fade

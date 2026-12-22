@@ -1026,7 +1026,6 @@ UiFit.onResize(gui, function()
 		levelFrame.Position, bar.Position = at(-128), at(-102)
 		levelFrame.Size, levelText.TextSize = UDim2.fromOffset(BAR_W, 22), 13
 		levelIcon.Size = UDim2.fromOffset(26, 26)
-		levelFrame.Visible = true
 		refreshLevel()
 		manaFrame.AnchorPoint, manaFrame.Position = Vector2.zero, at(-146)
 		manaFrame.Size = UDim2.fromOffset(BAR_W, 14)
@@ -1072,12 +1071,10 @@ UiFit.onResize(gui, function()
 		levelFrame.AnchorPoint = Vector2.new(0, 1)
 		levelFrame.Size = UDim2.fromOffset(healthFrame.Size.X.Offset, 14)
 		levelFrame.Position = UDim2.new(1, left, 1, -36)
-		levelFrame.Visible = not lobbyHides and player:GetAttribute("MatchSide") ~= nil
 	else
 		levelFrame.AnchorPoint = Vector2.new(1, 1)
 		levelFrame.Size = UDim2.fromOffset(BAR_W, 22)
 		levelFrame.Position = UDim2.new(1, -12, 1, UiFit.touchLayout(gui).HeroPotion.y - 10)
-		levelFrame.Visible = true
 	end
 	refreshLevel()
 	refreshSlots()
@@ -1097,9 +1094,6 @@ do
 			lobbyHides = hide
 			bar.Visible = not hide
 			manaFrame.Visible = not hide
-			if thinLevel() then
-				levelFrame.Visible = not hide and player:GetAttribute("MatchSide") ~= nil
-			end
 			refreshHealth()
 		end
 		lobbyBox:GetPropertyChangedSignal("Visible"):Connect(apply)
@@ -1165,6 +1159,12 @@ for _, attr in ipairs({ "LobbyPanel", "XP", "HeroLevel", "HeroClass", "MatchSide
 	player:GetAttributeChangedSignal(attr):Connect(refreshAll)
 end
 refreshAll()
+-- опыт есть только в матче: в лобби, на своей базе и в Коридоре полоски нет
+local function showLevel()
+	levelFrame.Visible = player:GetAttribute("MatchSide") ~= nil
+end
+player:GetAttributeChangedSignal("MatchSide"):Connect(showLevel)
+showLevel()
 XpShow.on("bar", refreshLevel)
 XpShow.on("free", refreshPick)
 XpShow.on("reset", refreshPick)

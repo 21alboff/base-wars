@@ -86,7 +86,7 @@ RunService.Heartbeat:Connect(function(dt)
 	if not Rules.idle(state) then
 		local what, old, new = Rules.step(state, math.min(dt, 0.2))
 		if what == "burst" then
-			holdUntil = os.clock() + LevelUpRules.SHOW
+			holdUntil = os.clock() + Rules.hold(old, new)
 		end
 		if what then
 			fire(what, old, new)
