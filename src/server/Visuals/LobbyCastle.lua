@@ -363,6 +363,9 @@ local function bank(model)
 		Kit.solid(Kit.new(site(shop, "Prop_Barrel", barrel.origin, { 3, 3.8, 3 }, { shadow = true }), barrel.origin).tube(3, 3.6, 0, 1.8, 0, WOOD, M.Planks))
 		Kit.solid(Kit.new(site(shop, "Prop_Crate", crate.origin, { 3.4, 3.4, 3.4 }, { shadow = true }), crate.origin).box(3.4, 3.4, 3.4, 0, 1.7, 0, rgb(140, 100, 60), M.Planks))
 	end
+	-- ковровая дорожка от мощёной дорожки к окну
+	Kit.noShadow(all.box(11, 0.2, 6.4, 0, 0.35, -11.2, rgb(196, 150, 84), M.Fabric))
+	Kit.noShadow(all.box(10, 0.24, 6.4, 0, 0.36, -11.2, rgb(24, 92, 74), M.Fabric))
 	-- гоблин из деталей, пока не загрузилась модель
 	local skin, robe = rgb(110, 160, 70), rgb(60, 48, 78)
 	local g = all.sub(0, 0.6, BANK.seller.Z, 0, 0, 0, 1.45)
@@ -388,11 +391,11 @@ local function bank(model)
 	board.Name = "Board"
 	Kit.noShadow(k.box(sign.w + 0.8, sign.h + 0.8, 0.3, 0, sign.y, sign.z + 0.2, FRAME, M.Wood))
 	label(face(board, "ShopLabel", rgb(52, 32, 22)), "Title", 0.12, 0.76, "Касса гоблина", Enum.Font.GothamBlack, rgb(255, 244, 214))
-	-- кнопку слушает клиент (CollectionUI): открывается окно украшений за печати
+	-- кнопку слушает клиент (LobbyShopUI): открывается лавка
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = "MerchantShop"
 	prompt.ActionText = "Открыть лавку"
-	prompt.ObjectText = "Гоблин-ростовщик: украшения за печати"
+	prompt.ObjectText = "Гоблин-ростовщик: оружие, база, облики"
 	prompt.HoldDuration = 0
 	prompt.MaxActivationDistance = 14
 	prompt.RequiresLineOfSight = false
