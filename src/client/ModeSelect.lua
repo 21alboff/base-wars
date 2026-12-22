@@ -120,8 +120,8 @@ function ModeSelect.new(parent, opts)
 	self.startButton = button(self.frame, "PartyStart", "Начать", COLORS.bot, function()
 		local party = self.lastLobby and self.lastLobby.party
 		if party and party.isLeader then
-			if not party.mode then
-				self:flash("Встаньте в круг режима, чтобы выбрать его для группы.")
+			if not party.mode or party.mode ~= self.zone then
+				self:flash(party.mode and "Меняем режим группы, секунду…" or "Встаньте в круг режима, чтобы выбрать его для группы.")
 			elseif not party.allReady then
 				self:flash("Ждём, пока все в группе нажмут «Готов».")
 			else

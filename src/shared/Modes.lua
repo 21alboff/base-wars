@@ -195,13 +195,18 @@ end
 
 -- Описание матча, которое лобби передаёт на сервер матча вместе с игроками.
 -- races — расы игроков { [userId] = раса }: профиль на новом сервере может загрузиться не сразу.
--- В данных переноса ключи таблиц должны быть строками, поэтому userId в races записан строкой.
+-- classes — классы героев { [userId] = класс }: в профиле класса нет, без этого в комнате все были бы магами.
+-- В данных переноса ключи таблиц должны быть строками, поэтому userId в races и classes записан строкой.
 -- userIds — список номеров игроков или (groups = true) список групп, см. Modes.splitGroups
-function Modes.makeConfig(modeId, userIds, difficulty, races, groups)
+function Modes.makeConfig(modeId, userIds, difficulty, races, groups, classes)
 	local sides = groups and Modes.splitGroups(modeId, userIds) or Modes.split(modeId, userIds)
 	local raceList = {}
 	for userId, race in pairs(races or {}) do
 		raceList[tostring(userId)] = race
+	end
+	local classList = {}
+	for userId, class in pairs(classes or {}) do
+		classList[tostring(userId)] = class
 	end
 	return {
 		v = Modes.CONFIG_VERSION,
@@ -209,13 +214,14 @@ function Modes.makeConfig(modeId, userIds, difficulty, races, groups)
 		sides = sides,
 		difficulty = difficulty,
 		races = raceList,
+		classes = classList,
 	}
 end
 
 -- Проверка описания матча на сервере матча. Возвращает чистую копию или nil, причина.
 -- levels — допустимые сложности бота (Config.Bot.levels).
--- isRace — проверка расы (Races.isValid); без неё расы из описания отбрасываются.
-function Modes.checkConfig(cfg, levels, isRace)
+-- isRace — проверка расы (Races.isValid), isClass — проверка класса; без них расы и классы отбрасываются.
+function Modes.checkConfig(cfg, levels, isRace, isClass)
 	if type(cfg) ~= "table" or cfg.v ~= Modes.CONFIG_VERSION then
 		return nil, "нет описания матча"
 	end
@@ -226,7 +232,7 @@ function Modes.checkConfig(cfg, levels, isRace)
 	if type(cfg.sides) ~= "table" then
 		return nil, "нет сторон"
 	end
-	local clean = { mode = mode.id, sides = { {}, {} }, difficulty = nil, races = {} }
+	local clean = { mode = mode.id, sides = { {}, {} }, difficulty = nil, races = {}, classes = {} }
 	local seen = {}
 	local count = 0
 	for side = 1, 2 do
@@ -281,6 +287,14 @@ function Modes.checkConfig(cfg, levels, isRace)
 			end
 		end
 	end
+	if type(cfg.classes) == "table" and isClass then
+		for userId in pairs(seen) do
+			local class = cfg.classes[tostring(userId)]
+			if type(class) == "string" and isClass(class) then
+				clean.classes[userId] = class
+			end
+		end
+	end
 	if mode.vsBots then
 		local d = cfg.difficulty
 		clean.difficulty = (type(d) == "string" and levels and levels[d] and d ~= "tutorial") and d or nil
@@ -295,6 +309,17 @@ function Modes.sideOf(cfg, userId)
 			if id == userId then
 				return side
 			end
+		end
+	end
+	return nil
+end
+
+-- Место игрока на своей стороне по описанию матча (или nil)
+function Modes.slotOf(cfg, userId)
+	for side = 1, 2 do
+		local i = table.find(cfg.sides[side], userId)
+		if i then
+			return i
 		end
 	end
 	return nil

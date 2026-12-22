@@ -93,10 +93,23 @@ end
 
 -- Вернуть игроков в лобби (на любой публичный сервер игры). parties — группы друзей (списки userId):
 -- в лобби их соберут заново. Все переданные игроки попадают на один сервер.
-function Rooms.backToLobby(players, parties, attempt)
+-- classes — классы героев { [строка userId] = класс }: в профиле их нет, в лобби класс остаётся прежним.
+function Rooms.backToLobby(players, parties, attempt, classes)
 	local options = Instance.new("TeleportOptions")
-	options:SetTeleportData({ backFromMatch = true, parties = parties, attempt = attempt })
+	options:SetTeleportData({ backFromMatch = true, parties = parties, attempt = attempt, classes = classes })
 	return teleport(players, options)
+end
+
+-- Класс героя, с которым игрок вернулся из комнаты матча (или nil; проверяет его Heroes.setClass)
+function Rooms.readBackClass(player)
+	local ok, data = pcall(function()
+		return player:GetJoinData()
+	end)
+	local t = ok and type(data) == "table" and data.SourcePlaceId == game.PlaceId and data.TeleportData
+	if type(t) ~= "table" or t.backFromMatch ~= true or type(t.classes) ~= "table" then
+		return nil
+	end
+	return t.classes[tostring(player.UserId)]
 end
 
 -- Группы друзей, с которыми игрок вернулся из комнаты матча: список списков userId или nil
@@ -129,7 +142,7 @@ function Rooms.readBackParties(player)
 end
 
 -- Описание матча, с которым игрок пришёл в комнату, или nil, причина
-function Rooms.readConfig(player, levels, isRace)
+function Rooms.readConfig(player, levels, isRace, isClass)
 	local ok, data = pcall(function()
 		return player:GetJoinData()
 	end)
@@ -139,7 +152,7 @@ function Rooms.readConfig(player, levels, isRace)
 	if data.SourcePlaceId ~= game.PlaceId then
 		return nil, "пришёл не из этой игры"
 	end
-	return Modes.checkConfig(data.TeleportData, levels, isRace)
+	return Modes.checkConfig(data.TeleportData, levels, isRace, isClass)
 end
 
 -- Перенос не удался уже после того, как Roblox его принял (у игрока не загрузилось и т. п.)

@@ -879,10 +879,49 @@ local function applyClass(player)
 	applyItems(player)
 end
 
+-- Поставить класс и пересчитать героя: способности и предметы прошлого класса сбрасываются
+local function changeClass(player, class)
+	local hum = aliveHumanoid(player.Character)
+	-- в матче смена класса не лечит: доля здоровья остаётся прежней (отчёт dot 65)
+	local share = hum and hum.MaxHealth > 0 and hum.Health / hum.MaxHealth or 1
+	local inMatch = player:GetAttribute("MatchSide") ~= nil
+	player:SetAttribute("HeroClass", class)
+	player:SetAttribute("ClassOpen", nil)
+	Skills.reset(player)
+	for _, it in ipairs(GC.items) do
+		player:SetAttribute("Item_" .. it.id, nil) -- предметы прошлого класса не подходят
+	end
+	applyItems(player)
+	hum = aliveHumanoid(player.Character)
+	if hum then
+		hum.Health = inMatch and math.max(1, hum.MaxHealth * share) or hum.MaxHealth
+		giveSword(player.Character) -- маг с посохом, остальные с мечом
+	end
+end
+
+-- Есть ли такой класс ("mage", "rogue", "necro")
+function Heroes.isClass(class)
+	return type(class) == "string" and table.find(Config.HeroClasses.order, class) ~= nil
+end
+
+-- Класс, приехавший с другого сервера (лобби — комната матча): только вне матча и только настоящий
+function Heroes.setClass(player, class)
+	if not Heroes.isClass(class) or player:GetAttribute("MatchSide") or player:GetAttribute("HeroClass") == class then
+		return
+	end
+	changeClass(player, class)
+end
+
+-- BattleServer: пока игрок переносится в комнату, класс уже записан в описании матча и не меняется
+Heroes.classLocked = nil
+
 local lastClassAt = {}
 ClassEvent.OnServerEvent:Connect(function(player, class)
 	if not classOf(class) then
 		return -- только «mage», «rogue» или «necro»
+	end
+	if Heroes.classLocked and Heroes.classLocked(player) then
+		return
 	end
 	if player:GetAttribute("MatchSide") then
 		-- В матче класс можно выбрать только в начале, в окне выбора: пока открыт ClassOpen
@@ -900,22 +939,7 @@ ClassEvent.OnServerEvent:Connect(function(player, class)
 		return -- не чаще четырёх раз в секунду: смена класса пересчитывает героя целиком
 	end
 	lastClassAt[player] = now
-	local hum = aliveHumanoid(player.Character)
-	-- в матче смена класса не лечит: доля здоровья остаётся прежней (отчёт dot 65)
-	local share = hum and hum.MaxHealth > 0 and hum.Health / hum.MaxHealth or 1
-	local inMatch = player:GetAttribute("MatchSide") ~= nil
-	player:SetAttribute("HeroClass", class)
-	player:SetAttribute("ClassOpen", nil)
-	Skills.reset(player)
-	for _, it in ipairs(GC.items) do
-		player:SetAttribute("Item_" .. it.id, nil) -- предметы прошлого класса не подходят
-	end
-	applyItems(player)
-	hum = aliveHumanoid(player.Character)
-	if hum then
-		hum.Health = inMatch and math.max(1, hum.MaxHealth * share) or hum.MaxHealth
-		giveSword(player.Character) -- маг с посохом, остальные с мечом
-	end
+	changeClass(player, class)
 end)
 
 local lastSkillAt = {}

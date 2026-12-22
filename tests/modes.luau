@@ -80,6 +80,19 @@ do
 	check(clean and Modes.allArrived(clean, { [11] = true, [22] = true }), "все на месте")
 	check(clean and not Modes.allArrived(clean, { [11] = true }), "ждём второго")
 
+	-- классы героев едут вместе с расами; чужие и неизвестные отбрасываются
+	local function isClass(c)
+		return c == "mage" or c == "rogue" or c == "necro"
+	end
+	cfg = Modes.makeConfig("duel", { 11, 22 }, nil, {}, false, { [11] = "rogue", [22] = "order", [33] = "necro" })
+	clean = Modes.checkConfig(cfg, levels, isRace, isClass)
+	check(clean and clean.classes[11] == "rogue", "класс приезжает с игроком")
+	check(clean and clean.classes[22] == nil and clean.classes[33] == nil, "неизвестный класс и чужой игрок отбрасываются")
+	clean = Modes.checkConfig({ v = 1, mode = "duel", sides = { { 11 }, { 22 } }, races = {} }, levels, isRace, isClass)
+	check(clean and next(clean.classes) == nil, "описание без классов принимается")
+	local four = Modes.makeConfig("team", { { 1, 2, 3, 4 } }, nil, {}, true)
+	check(Modes.slotOf(four, 1) == 1 and Modes.slotOf(four, 2) == 2 and Modes.slotOf(four, 3) == 1 and Modes.slotOf(four, 9) == nil, "места на стороне из описания")
+
 	cfg = Modes.makeConfig("bot", { 5 }, "hard")
 	clean = Modes.checkConfig(cfg, levels, isRace)
 	check(clean and clean.difficulty == "hard", "сложность бота доезжает")

@@ -1353,7 +1353,9 @@ local function runMatch(teams, botDifficulty, slots)
 	for _, p in ipairs(all) do
 		local side = teamSide(m, p)
 		p:SetAttribute("MatchSide", side)
-		p:SetAttribute("MatchSlot", table.find(m.teams[side], p)) -- место на стороне: напарник встаёт рядом, а не в том же месте
+		-- место на стороне: напарник встаёт рядом, а не в том же месте. В комнате матча место каждого — из
+		-- описания: место недошедшего остаётся за ним (там пока бот), отчёт dot 108
+		p:SetAttribute("MatchSlot", room.cfg and Modes.slotOf(room.cfg, p.UserId) or table.find(m.teams[side], p))
 	end
 	-- сколько героев на стороне: в 2 на 2 кэмпы крепче (Server/Heroes/Creeps, Config.Creeps.scale)
 	workspace:SetAttribute("SideHeroes1", m.slots[1])
@@ -1460,6 +1462,9 @@ end
 local movingAttempt = {} -- [player] = номер попытки переноса: старый таймер не снимет новую попытку
 local roomOfAttempt = {} -- [номер попытки] = { code = код комнаты, cfg = описание, retried = {[player]=true} }
 local attemptCounter = 0
+Heroes.classLocked = function(player)
+	return moving[player] ~= nil -- раса и класс уже записаны в описание матча
+end
 local function sendGroup(modeId, group, difficulty, groups, fails)
 	groups = groups or { group }
 	attemptCounter += 1
@@ -1469,11 +1474,12 @@ local function sendGroup(modeId, group, difficulty, groups, fails)
 		movingAttempt[p] = attempt
 	end
 	sendLobby()
-	local races = {}
+	local races, classes = {}, {}
 	for _, p in ipairs(group) do
 		races[p.UserId] = p:GetAttribute("Race")
+		classes[p.UserId] = p:GetAttribute("HeroClass")
 	end
-	local cfg = Modes.makeConfig(modeId, idsOf(groups), difficulty, races, true)
+	local cfg = Modes.makeConfig(modeId, idsOf(groups), difficulty, races, true, classes)
 	cfg.attempt = attempt -- по нему поздний отказ переноса узнаёт свою попытку (Rooms.onTeleportFailed)
 	-- группы друзей: после матча их вернут в лобби вместе и соберут снова
 	cfg.parties = {}
@@ -1727,8 +1733,18 @@ end
 
 local lastLobbyAt = {}
 
-local function lobbyTooOften(player)
+-- «Отмена» (в том числе выход из круга) считается отдельно: сразу за ней приходит выбор нового круга,
+-- и общий лимит глотал бы одно из двух (отчёт dot 108)
+local lastCancelAt = {}
+local function lobbyTooOften(player, action)
 	local now = os.clock()
+	if action == "cancel" then
+		if now - (lastCancelAt[player] or 0) < 0.3 then
+			return true
+		end
+		lastCancelAt[player] = now
+		return false
+	end
 	if now - (lastLobbyAt[player] or 0) < 0.3 then
 		return true
 	end
@@ -1791,7 +1807,11 @@ function sendBack(players, retried)
 		if not saved then
 			warn("Перенос в лобби до подтверждённой записи профиля: допишем после выхода")
 		end
-		local ok, err = Rooms.backToLobby(list, groups, op)
+		local classes = {}
+		for _, p in ipairs(list) do
+			classes[tostring(p.UserId)] = p:GetAttribute("HeroClass")
+		end
+		local ok, err = Rooms.backToLobby(list, groups, op, classes)
 		if not ok then
 			warn("Не удалось вернуть в лобби: " .. tostring(err))
 			for _, p in ipairs(list) do
@@ -1852,7 +1872,7 @@ local function partyMoving(player)
 end
 
 LobbyEvent.OnServerEvent:Connect(function(player, action, arg, extra)
-	if lobbyTooOften(player) then
+	if lobbyTooOften(player, action) then
 		return
 	end
 	if PARTY_ACTIONS[action] then
@@ -2230,6 +2250,7 @@ end
 Players.PlayerRemoving:Connect(function(player)
 	lastChoiceAt[player] = nil
 	lastLobbyAt[player] = nil
+	lastCancelAt[player] = nil
 	lastRaceAt[player] = nil
 	lastLeaveAt[player] = nil
 	moving[player] = nil
@@ -2259,6 +2280,27 @@ end)
 -- Друзья вернулись из комнаты матча: собираем их группу заново, когда оба на сервере.
 -- Группа собирается, только если каждый из её людей пришёл с одним и тем же составом.
 local pendingParty = {} -- [userId] = { ids = {...}, at = os.clock() }
+local REFORM_WAIT = 45 -- столько ждём остальных: застрявшего комната отправляет следом через 30 с
+-- Собрать группу из тех, кто вернулся с составом key. partial — не все дошли: хватит и двоих
+local function reform(ids, key, partial)
+	local list = {}
+	for _, id in ipairs(ids) do
+		local p = Players:GetPlayerByUserId(id)
+		local mine = pendingParty[id]
+		if p and mine and mine.key == key and os.clock() - mine.at <= 120 and not Parties.partyOf(parties, p) and not moving[p] then
+			table.insert(list, p)
+		elseif not partial then
+			return -- ждём остальных
+		end
+	end
+	if Parties.form(parties, list) then
+		for _, p in ipairs(list) do
+			pendingParty[p.UserId] = nil
+			removeFromQueue(p) -- состав поменялся: одиночный поиск снимается
+		end
+		sendLobby()
+	end
+end
 local function tryReform(player)
 	local groups = Rooms.readBackParties(player)
 	if not groups then
@@ -2267,20 +2309,11 @@ local function tryReform(player)
 	for _, ids in ipairs(groups) do
 		if table.find(ids, player.UserId) then
 			pendingParty[player.UserId] = { ids = ids, at = os.clock(), key = table.concat(ids, ",") }
-			local list = {}
-			for _, id in ipairs(ids) do
-				local p = Players:GetPlayerByUserId(id)
-				local mine = pendingParty[id]
-				if not p or not mine or mine.key ~= pendingParty[player.UserId].key or os.clock() - mine.at > 120 then
-					return -- ждём остальных
-				end
-				table.insert(list, p)
-			end
-			if Parties.form(parties, list) then
-				for _, id in ipairs(ids) do
-					pendingParty[id] = nil
-				end
-				sendLobby()
+			local key = pendingParty[player.UserId].key
+			reform(ids, key)
+			-- кто-то так и не доехал до матча или вышел: через REFORM_WAIT собираем вернувшихся (отчёт dot 108)
+			if pendingParty[player.UserId] and #ids > 2 then
+				task.delay(REFORM_WAIT, reform, ids, key, true)
 			end
 			return
 		end
@@ -2288,6 +2321,9 @@ local function tryReform(player)
 end
 if not ROOM then
 	Players.PlayerAdded:Connect(tryReform)
+	Players.PlayerAdded:Connect(function(player)
+		Heroes.setClass(player, Rooms.readBackClass(player)) -- класс из матча остаётся и в лобби
+	end)
 end
 
 -- Перенос сорвался у игрока: он остался в лобби и снова может выбрать режим
@@ -2367,8 +2403,10 @@ joinLate = function(m, player, side)
 			taken[s] = true
 		end
 	end
-	local slot = nil
-	for s = 1, per do
+	-- сначала своё место из описания матча
+	local own = room.cfg and Modes.slotOf(room.cfg, player.UserId)
+	local slot = own and own <= per and not taken[own] and own or nil
+	for s = 1, slot and 0 or per do
 		if BotHero.has(side, s) and not taken[s] then
 			slot = s
 			break
@@ -2454,7 +2492,7 @@ end
 
 if ROOM then
 	local function arrived(player)
-		local cfg = Rooms.readConfig(player, Config.Bot.levels, Races.isValid)
+		local cfg = Rooms.readConfig(player, Config.Bot.levels, Races.isValid, Heroes.isClass)
 		if cfg and not room.cfg then
 			room.cfg = cfg
 		end
@@ -2463,6 +2501,8 @@ if ROOM then
 		if race then
 			player:SetAttribute("Race", race)
 		end
+		-- и класс героя: ставим до боя, пока герой не у алтаря (отчёт dot 108)
+		Heroes.setClass(player, room.cfg and room.cfg.classes[player.UserId])
 		room.firstAt = room.firstAt or os.clock()
 		local side = room.cfg and Modes.sideOf(room.cfg, player.UserId)
 		local m = currentMatch

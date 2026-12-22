@@ -897,14 +897,21 @@ local function onZoneChanged(old, new)
 			LobbyEvent:FireServer("cancel")
 		end
 	end
-	if new and party and party.isLeader and party.mode ~= new then
-		-- лидер группы встал в круг: режим группы — этот (остальные снова жмут «Готов»)
-		LobbyEvent:FireServer("partyMode", new, modeSelect.difficulty)
-	end
 	if new then
 		SoundBank.ui("ShopOpen")
 	end
 	refreshLobby()
+end
+-- Лидер группы стоит в круге: режим группы — этот (остальные снова жмут «Готов»). Сверяем постоянно, а не
+-- только при входе: группа могла собраться, когда лидер уже в круге, или заявка потерялась (отчёт dot 108)
+local partyModeWait = 0
+local function syncPartyMode(dt)
+	partyModeWait -= dt
+	local party = lobby.party
+	if partyModeWait <= 0 and zoneMode and party and party.isLeader and party.mode ~= zoneMode and lobby.status == "idle" then
+		partyModeWait = 1
+		LobbyEvent:FireServer("partyMode", zoneMode, modeSelect.difficulty)
+	end
 end
 local zoneWait = 0
 local function checkZone()
@@ -930,6 +937,7 @@ RunService.Heartbeat:Connect(function(dt)
 	if zoneWait <= 0 then
 		zoneWait = 0.2
 		checkZone()
+		syncPartyMode(0.2)
 	end
 end)
 player:GetAttributeChangedSignal("LobbyPanel"):Connect(function()
