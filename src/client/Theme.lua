@@ -1305,6 +1305,12 @@ function Theme.button(btn, kind)
 		end or nil)
 	end
 	if btn:IsA("TextButton") then
+		-- рамка, которую скрипт дал кнопке, обводит кнопку: без этого режима Roblox обводит ею буквы
+		for _, s in ipairs(btn:GetChildren()) do
+			if s:IsA("UIStroke") then
+				s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+			end
+		end
 		Theme.text(btn, false)
 	end
 end
@@ -1328,8 +1334,8 @@ function Theme.title(label, color)
 end
 
 ------------------------------------------------------------------
--- Контраст текста на кнопках: не меньше 4,5 к 1 (как в правилах доступности WCAG), иначе текст
--- становится белым с тёмной обводкой, а на светлой кнопке — тёмным
+-- Контраст текста на кнопках: 4,5 к 1 (как в правилах доступности WCAG), иначе текст становится белым
+-- с тёмной обводкой (белому с обводкой хватает 3 к 1), а на светлой кнопке — тёмным
 ------------------------------------------------------------------
 local function lum(c)
 	local function ch(x)
@@ -1345,18 +1351,19 @@ function Theme.contrast(a, b)
 	return (la + 0.05) / (lb + 0.05)
 end
 Theme.DARK_TEXT = Color3.fromRGB(28, 18, 6)
--- Цвет текста для фона bg: прежний, если читается; иначе белый или тёмный, что контрастнее
+-- Цвет текста для фона bg: прежний, если читается; иначе белый, а на светлой заливке тёмный.
+-- Меряем по верху градиента, где заливка светлее всего. Книзу она темнеет, поэтому тёмный текст
+-- там читается хуже, чем по расчёту: на средних цветах (зелёная «Взять квест») всегда берём белый.
 function Theme.readable(text, bg)
-	-- меряем по самому светлому месту кнопки — верху градиента, где цвет заливки без затемнения
-	local mid = bg
-	if Theme.contrast(text, mid) >= 4.5 then
+	local white = Color3.new(1, 1, 1)
+	local enough = Theme.contrast(text, bg) >= 4.5
+	if enough and lum(text) > lum(bg) then
 		return text, false
 	end
-	local white = Color3.new(1, 1, 1)
-	if Theme.contrast(white, mid) >= Theme.contrast(Theme.DARK_TEXT, mid) then
+	if Theme.contrast(white, bg) >= 3 then
 		return white, true
 	end
-	return Theme.DARK_TEXT, false
+	return enough and text or Theme.DARK_TEXT, false
 end
 
 -- Следит, чтобы текст читался на заливке host (сама кнопка или кнопка-родитель надписи)

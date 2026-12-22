@@ -153,9 +153,31 @@ local modeCard = make("TextButton", { Size = UDim2.fromOffset(160, 90), Backgrou
 local modeName = make("TextLabel", { Size = UDim2.new(1, 0, 0, 24), BackgroundTransparency = 1, Font = Enum.Font.GothamBold, TextSize = 14, TextColor3 = Color3.fromRGB(225, 230, 240) }, modeCard)
 skinTree(modeCard)
 check(Theme.contrast(modeName.TextColor3, modeCard.BackgroundColor3) >= 3, "надпись на зелёной карточке режима читается")
+-- Цвета кнопок, которые скрипты ставят сами: на средних белый с обводкой, на светлых тёмный.
+-- «Взять квест» в Studio была чёрным по зелёному.
+for _, v in ipairs({ { 46, 140, 80, true }, { 63, 111, 196, true }, { 70, 160, 80, true }, { 150, 120, 40, true }, { 150, 112, 40, true },
+	{ 200, 90, 70, true }, { 220, 60, 60, true }, { 110, 60, 60, true }, { 70, 74, 90, true }, { 200, 150, 40, false }, { 240, 196, 70, false }, { 255, 214, 110, false } }) do
+	local fill = Color3.fromRGB(v[1], v[2], v[3])
+	for _, before in ipairs({ Color3.new(1, 1, 1), Theme.DARK_TEXT }) do
+		local col, outline = Theme.readable(before, fill)
+		local name = string.format("заливка %d,%d,%d", v[1], v[2], v[3])
+		if v[4] then
+			check(col == Color3.new(1, 1, 1) and (outline or Theme.contrast(col, fill) >= 4.5) and Theme.contrast(col, fill) >= 3, name .. ": текст белый и читается")
+		else
+			local low = Color3.new(fill.R * 0.74, fill.G * 0.74, fill.B * 0.74)
+			check(col == Theme.DARK_TEXT and Theme.contrast(col, low) >= 3, name .. ": текст тёмный и читается даже внизу кнопки")
+		end
+	end
+end
+local ringed = make("TextButton", { Size = UDim2.fromOffset(220, 46), BackgroundColor3 = Color3.fromRGB(46, 140, 80), TextColor3 = Color3.new(1, 1, 1), Text = "Взять квест" }, screen)
+local ringStroke = make("UIStroke", { Thickness = 3 }, ringed)
+Theme.skin(ringed)
+check(ringed.TextColor3 == Color3.new(1, 1, 1) and ringed.TextStrokeTransparency <= 0.35, "«Взять квест»: белый текст с обводкой")
+check(ringStroke.ApplyStrokeMode == Enum.ApplyStrokeMode.Border, "рамка кнопки обводит кнопку, а не буквы («Обучение» расплывалось)")
 -- Все кнопки темы: белый текст читается на любой из них
 for kind, c in pairs({ Primary = Theme.Colors.Primary, Blue = Theme.Colors.Blue, Danger = Theme.Colors.Danger, Gold = Theme.Colors.Gold, Neutral = Theme.Colors.Neutral }) do
 	local col = Theme.readable(Color3.new(1, 1, 1), c)
+	check(col == Color3.new(1, 1, 1), "кнопка " .. kind .. ": текст белый")
 	check(Theme.contrast(col, c) >= 4.5, "кнопка " .. kind .. ": контраст текста не меньше 4,5 даже у светлого верха")
 end
 
