@@ -26,6 +26,7 @@ local function make(className, props, parent)
 end
 
 local UiFit = require(script.Parent:WaitForChild("UiFit"))
+local Theme = require(script.Parent:WaitForChild("Theme")) -- рисованные иконки (Theme.Icons)
 local gui = make("ScreenGui", { Name = "ShopUI", ResetOnSpawn = false }, player:WaitForChild("PlayerGui"))
 local ROW = 46
 local HORN_ROW = 100 -- у Рога под названием ряд кнопок линий высотой 48, под палец
@@ -63,8 +64,8 @@ make("UICorner", { CornerRadius = UDim.new(0, 8) }, panel)
 make("UIStroke", { Color = Color3.new(1, 1, 1), Thickness = 1, Transparency = 0.85 }, panel) -- тонкая светлая рамка общей темы (Theme)
 local title = make("TextLabel", {
 	BackgroundTransparency = 1,
-	Size = UDim2.new(1, -60, 0, 26),
-	Position = UDim2.fromOffset(12, 8),
+	Size = UDim2.new(1, -120, 0, 26),
+	Position = UDim2.fromOffset(60, 8),
 	Font = Enum.Font.GothamBold,
 	TextSize = 17,
 	TextColor3 = Color3.new(1, 1, 1),
@@ -73,14 +74,15 @@ local title = make("TextLabel", {
 }, panel)
 local shardsText = make("TextLabel", {
 	BackgroundTransparency = 1,
-	Size = UDim2.new(1, -24, 0, 20),
-	Position = UDim2.fromOffset(12, 34),
+	Size = UDim2.new(1, -120, 0, 20),
+	Position = UDim2.fromOffset(60, 34),
 	Font = Enum.Font.Gotham,
 	TextSize = 14,
 	TextColor3 = Color3.fromRGB(200, 160, 255),
 	TextXAlignment = Enum.TextXAlignment.Left,
 	Text = "",
 }, panel)
+Theme.picture(panel, "ShopIcon", "relic", 46, UDim2.fromOffset(9, 8))
 local closeButton = make("TextButton", {
 	Name = "Close",
 	Size = UDim2.fromOffset(48, 44), -- под палец
@@ -118,10 +120,13 @@ for i, item in ipairs(GC.items) do
 		Text = "",
 	}, list)
 	make("UICorner", { CornerRadius = UDim.new(0, 6) }, b)
+	-- картинка товара слева; нет картинки — надписи от края, как раньше
+	local pic = Theme.picture(b, "ItemIcon", item.id == "potion" and "potion" or item.horn and "horn" or "item_" .. item.id, 42, UDim2.fromOffset(4, 2))
+	local tx = pic.Visible and 50 or 10
 	local name = make("TextLabel", {
 		BackgroundTransparency = 1,
-		Size = UDim2.new(1, -90, 0, 22),
-		Position = UDim2.fromOffset(10, 3),
+		Size = UDim2.new(1, -80 - tx, 0, 22),
+		Position = UDim2.fromOffset(tx, 3),
 		Font = Enum.Font.GothamBold,
 		TextSize = 15,
 		TextColor3 = Color3.new(1, 1, 1),
@@ -130,8 +135,8 @@ for i, item in ipairs(GC.items) do
 	}, b)
 	make("TextLabel", {
 		BackgroundTransparency = 1,
-		Size = UDim2.new(1, -90, 0, 18),
-		Position = UDim2.fromOffset(10, 24),
+		Size = UDim2.new(1, -80 - tx, 0, 18),
+		Position = UDim2.fromOffset(tx, 24),
 		Font = Enum.Font.Gotham,
 		TextSize = 12,
 		TextColor3 = Color3.fromRGB(210, 210, 220),

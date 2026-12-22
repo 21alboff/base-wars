@@ -333,7 +333,7 @@ if Theme.STYLE == "sigil" then
 	check(Theme.iconFor("Сложный") == nil, "у кнопок без подходящего слова иконки нет")
 	local bot = make("TextButton", { Name = "Bot", Size = UDim2.fromOffset(220, 50), BackgroundColor3 = Color3.fromRGB(60, 170, 80), Text = "Бой с ботом",
 		Font = Enum.Font.GothamBold, TextSize = 18, TextColor3 = Color3.new(1, 1, 1) }, scr)
-	local small = make("TextButton", { Name = "Small", Size = UDim2.fromOffset(70, 28), BackgroundColor3 = Color3.fromRGB(60, 170, 80), Text = "Бой" }, scr)
+	local small = make("TextButton", { Name = "Small", Size = UDim2.fromOffset(60, 26), BackgroundColor3 = Color3.fromRGB(60, 170, 80), Text = "Бой" }, scr)
 	local win = make("Frame", { Name = "Win", Size = UDim2.fromOffset(320, 200), BackgroundColor3 = Color3.fromRGB(25, 25, 35) }, scr)
 	local card = make("TextButton", { Name = "Card", Size = UDim2.fromOffset(200, 120), BackgroundColor3 = Color3.fromRGB(110, 30, 30), Text = "" }, win)
 	local cardName = make("TextLabel", { Name = "CardName", Size = UDim2.new(1, -16, 0, 22), BackgroundTransparency = 1, Text = "Королевство",

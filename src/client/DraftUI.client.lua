@@ -76,6 +76,7 @@ end
 local gui = make("ScreenGui", { Name = "BattleUI", ResetOnSpawn = false, DisplayOrder = 2 }, player:WaitForChild("PlayerGui"))
 local UiFit = require(script.Parent:WaitForChild("UiFit"))
 local UIS = game:GetService("UserInputService")
+local Theme = require(script.Parent:WaitForChild("Theme")) -- рисованные иконки (Theme.Icons)
 -- телефон или компьютер (подсказки клавиш): одно решение на все окна, меняется по последнему вводу
 local function isTouch()
 	return UiFit.isTouch()
@@ -101,6 +102,14 @@ messageText.Font = Enum.Font.Gotham
 messageText.TextSize = 14
 messageText.TextYAlignment = Enum.TextYAlignment.Top
 
+-- Иконки у строк плашки (компьютер и планшет): время, башни, сообщение боя
+local HEAD_ICON = 26 -- на столько строки сдвинуты вправо
+local headerIcons = {
+	Theme.picture(header, "HeadIcon", "hourglass", 24, UDim2.fromOffset(6, 4)),
+	Theme.picture(header, "HeadIcon", "tower", 22, UDim2.fromOffset(7, 28)),
+	Theme.picture(header, "HeadIcon", "bell", 22, UDim2.fromOffset(7, 52)),
+}
+
 -- Армия и казна
 local armyPanel = make("Frame", {
 	Name = "ArmyPanel",
@@ -111,10 +120,11 @@ local armyPanel = make("Frame", {
 	Visible = false,
 }, gui)
 corner(armyPanel)
-local armyTitle = label(armyPanel, "", UDim2.new(1, -16, 0, 22), UDim2.fromOffset(8, 4))
+local armyTitle = label(armyPanel, "", UDim2.new(1, -42, 0, 22), UDim2.fromOffset(36, 4))
+Theme.picture(armyPanel, "ArmyIcon", "army", 28, UDim2.fromOffset(5, 1))
 local treasuryBack = make("Frame", {
-	Size = UDim2.new(1, -16, 0, 16),
-	Position = UDim2.fromOffset(8, 30),
+	Size = UDim2.new(1, -46, 0, 16),
+	Position = UDim2.fromOffset(38, 32),
 	BackgroundColor3 = Color3.fromRGB(55, 50, 40),
 	BorderSizePixel = 0,
 }, armyPanel)
@@ -129,11 +139,28 @@ local treasuryText = label(treasuryBack, "", UDim2.fromScale(1, 1), UDim2.new())
 treasuryText.TextSize = 12
 treasuryText.TextXAlignment = Enum.TextXAlignment.Center
 treasuryText.TextStrokeTransparency = 0.4
+Theme.picture(armyPanel, "ChestIcon", "chest", 30, UDim2.fromOffset(4, 25))
+-- Карман, уровень героя, реликвии и зелья: картинка и число (просьба ilias: иконки, а не строки текста)
+local PURSE = { { "Pocket", "pouch", 8, 60 }, { "Hero", "star", 84, 42 }, { "Relics", "relic", 144, 42 }, { "Potions", "potion", 204, 66 } }
+local purse = {}
+for _, c in ipairs(PURSE) do
+	Theme.picture(armyPanel, c[1] .. "Icon", c[2], 28, UDim2.fromOffset(c[3] - 2, 57))
+	local value = label(armyPanel, "", UDim2.fromOffset(c[4], 28), UDim2.fromOffset(c[3] + 28, 57))
+	value.Name = c[1] .. "Value"
+	value.TextSize = 16
+	purse[c[1]] = value
+end
+local pictured = Theme.icon("pouch") ~= nil and Theme.icon("relic") ~= nil
 local pocketText = label(armyPanel, "", UDim2.new(1, -16, 0, 22), UDim2.fromOffset(8, 52))
+pocketText.Visible = not pictured -- без картинок остаются прежние строки
 pocketText.TextColor3 = Color3.fromRGB(255, 220, 110)
 local heroText = label(armyPanel, "", UDim2.new(1, -16, 0, 20), UDim2.fromOffset(8, 74))
 heroText.TextSize = 13
 heroText.TextColor3 = Color3.fromRGB(200, 180, 255)
+heroText.Visible = not pictured
+for _, value in pairs(purse) do
+	value.Visible = pictured
+end
 local hintText = label(armyPanel, "", UDim2.new(1, -16, 0, 34), UDim2.fromOffset(8, 96))
 hintText.Font = Enum.Font.Gotham
 hintText.TextSize = 12
@@ -176,6 +203,7 @@ local function sendChoice(index)
 	end
 end
 
+local unitIcons = {}
 for i = 1, 2 do
 	local b = button(choicePanel, "", UDim2.fromOffset(204, 84), UDim2.fromOffset(12 + (i - 1) * 212, 54),
 		Color3.fromRGB(70, 60, 40), function()
@@ -183,7 +211,11 @@ for i = 1, 2 do
 		end)
 	b.TextWrapped = true
 	b.TextSize = 15
+	b.TextXAlignment = Enum.TextXAlignment.Left
+	-- картинка бойца слева, надпись правее неё
+	make("UIPadding", { PaddingLeft = UDim.new(0, 74), PaddingRight = UDim.new(0, 6) }, b)
 	choiceButtons[i] = b
+	unitIcons[i] = Theme.picture(b, "UnitIcon", nil, 64, UDim2.new(0, -69, 0.5, 0), { AnchorPoint = Vector2.new(0, 0.5) })
 end
 
 refreshChoice = function()
@@ -202,6 +234,11 @@ refreshChoice = function()
 		local o = c.options[i]
 		if o then
 			b.Text = o.name .. (o.note and ("\n(" .. o.note .. ")") or "") .. "\n[" .. i .. "]"
+			-- сервер присылает только имя: кто это, смотрим в настройках армии по уровню и номеру
+			local lv = Config.Army.levels[c.level]
+			local def = lv and lv.options and lv.options[i] or {}
+			local has = Theme.setPicture(unitIcons[i], def.veterans and "veterans" or def.add and Theme.UnitIcons[def.add.class])
+			b:FindFirstChildOfClass("UIPadding").PaddingLeft = UDim.new(0, has and 74 or 6)
 			local chosen = c.myVote == i
 			b.BackgroundColor3 = chosen and Color3.fromRGB(150, 120, 40) or Color3.fromRGB(70, 60, 40)
 		end
@@ -252,7 +289,7 @@ local function refreshArmy()
 	if not a then
 		return
 	end
-	armyTitle.Text = string.format("Армия: %d уровень · усиление +%d%%", a.level, math.floor((a.power - 1) * 100 + 0.5))
+	armyTitle.Text = string.format("Армия %d ур. · +%d%%", a.level, math.floor((a.power - 1) * 100 + 0.5))
 	if state.enemyArmyLevel then
 		armyTitle.Text ..= string.format(" · у врага %d", state.enemyArmyLevel)
 	end
@@ -271,6 +308,10 @@ local function refreshPocket()
 	pocketText.Text = string.format("В кармане: %d золота", pocket)
 	heroText.Text = string.format("Герой %d ур. · реликвии %d · зелья %d" .. (isTouch() and "" or " (H)"),
 		player:GetAttribute("HeroLevel") or 1, player:GetAttribute("Shards") or 0, player:GetAttribute("Potions") or 0)
+	purse.Pocket.Text = tostring(pocket)
+	purse.Hero.Text = tostring(player:GetAttribute("HeroLevel") or 1)
+	purse.Relics.Text = tostring(player:GetAttribute("Shards") or 0)
+	purse.Potions.Text = tostring(player:GetAttribute("Potions") or 0) .. (isTouch() and "" or " (H)")
 	if where == "near" then
 		hintText.Text = "Сдаёте в казну: 40 золота в секунду."
 	elseif where == "away" then
@@ -334,7 +375,7 @@ statsButton.TextSize = 14
 -- закрыть панель «Перед боем» (выбор замка, класса и режима): лобби снова чистое
 local closePanel -- объявлено ниже
 local reopenPanel
-local closeButton = button(racePanel, "✕", UDim2.fromOffset(46, 44), UDim2.fromOffset(2, 0), Color3.fromRGB(110, 70, 64), function()
+local closeButton = button(racePanel, "X", UDim2.fromOffset(46, 44), UDim2.fromOffset(2, 0), Color3.fromRGB(110, 70, 64), function()
 	if closePanel then
 		closePanel()
 	end
@@ -613,7 +654,7 @@ local function placeLeave()
 	end
 	leaveButton.Parent = gui
 	leaveButton.ZIndex = 1
-	leaveButton.Size = UDim2.fromOffset(190, 30)
+	leaveButton.Size = UDim2.fromOffset(190, 34)
 	leaveButton.Visible = inMatch
 	if UiFit.isTouch() then
 		leaveButton.AnchorPoint = Vector2.new(1, 0)
@@ -627,7 +668,6 @@ end
 
 -- Телефон: свёрнутая плашка — иконки с числами: время, золото в кармане, казна. Остальное (ход, башни, армия,
 -- «бот вместо игрока», «Графика», «Выйти») — по касанию.
-local Theme = require(script.Parent:WaitForChild("Theme"))
 local chips = {}
 for i, c in ipairs({ { "Time", "hourglass", "Время" }, { "Pocket", "pouch", "Карман" }, { "Treasury", "chest", "Казна" } }) do
 	local icon = make("ImageLabel", { Name = "ChipIcon", BackgroundTransparency = 1, Size = UDim2.fromOffset(24, 24), ZIndex = 2,
@@ -686,6 +726,9 @@ end
 
 layoutHeader = function()
 	placeLeave()
+	for i, icon in ipairs(headerIcons) do
+		icon.Visible = not compact and icon.Image ~= "" and (i < 3 or messageText.Text ~= "")
+	end
 	if not compact then
 		layoutChips(false)
 		headerText.Visible = true
@@ -694,12 +737,13 @@ layoutHeader = function()
 		header.AnchorPoint = Vector2.zero
 		header.Size = UDim2.new(0, 620, 0, 104)
 		header.Position = UDim2.new(0.5, -310, 0, 8)
-		headerText.Size, headerText.Position = UDim2.new(1, -16, 0, 26), UDim2.new(0, 8, 0, 4)
-		towersText.Size, towersText.Position = UDim2.new(1, -16, 0, 20), UDim2.new(0, 8, 0, 28)
+		local dx = headerIcons[1].Image ~= "" and HEAD_ICON or 0
+		headerText.Size, headerText.Position = UDim2.new(1, -16 - dx, 0, 26), UDim2.new(0, 8 + dx, 0, 4)
+		towersText.Size, towersText.Position = UDim2.new(1, -16 - dx, 0, 20), UDim2.new(0, 8 + dx, 0, 28)
 		towersText.TextWrapped = false
 		towersText.TextYAlignment = Enum.TextYAlignment.Center
 		towersText.TextSize = 13
-		messageText.Size, messageText.Position = UDim2.new(1, -16, 0, 50), UDim2.new(0, 8, 0, 50)
+		messageText.Size, messageText.Position = UDim2.new(1, -16 - dx, 0, 50), UDim2.new(0, 8 + dx, 0, 52)
 		messageText.Visible = true
 		towersText.Visible = true
 		headerTap.Visible = false

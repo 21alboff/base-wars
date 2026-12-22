@@ -77,31 +77,32 @@ function UiFit.tutorialTop(gui, h)
 	return UiFit.isTouch() and jump.y - 24 - h or -h - 8
 end
 -- Нижний ряд лобби на телефоне (рамка лобби оставляет снизу 60 пикселей): кнопки-иконки «Замок», «Коллекция»
--- и «Друзья» слева (просьба ilias: иконки, а не полосы с надписями), «Класс» на месте «Друзей», пока открыта
--- панель «Перед боем». Широкий экран — nil.
+-- и «Друзья» (просьба ilias: иконки, а не полосы с надписями) правее зоны джойстика: Roblox рисует его там, куда
+-- лёг палец, в левых 40% ширины, и он вставал на «Замок» (снимок из Studio). «Класс» слева: он виден, только пока
+-- открыта панель «Перед боем», тогда не ходят. Широкий экран — nil.
 -- На сенсорном экране ряд кончается у кнопки прыжка, а обучение стоит над ней.
+local JOYSTICK_SHARE = 0.4 -- доля ширины слева, где Roblox ставит джойстик
 function UiFit.lobbyRow(gui)
 	if not UiFit.compact(gui) then
 		return nil
 	end
 	local a = areaOf(gui)
 	local w, h, y, m, gap = 68, 52, -60, 8, 8
-	local left, right = m + 2 * (w + gap), a.X - m - w - gap
+	local left = math.ceil(a.X * JOYSTICK_SHARE) + gap
 	local tutorialX = -m - w
 	if UiFit.isTouch() then
 		local jump = UiFit.touchLayout(gui).jump
-		right = a.X + jump.x - gap
 		tutorialX = jump.x + (jump.size - w) / 2 -- посередине над прыжком
 	end
-	local classW = math.min(260, right - left)
+	local classW = math.min(260, left - gap - m)
 	local function rect(x, width)
 		return { position = UDim2.new(0, x, 1, y), size = UDim2.fromOffset(width, h) }
 	end
 	return {
-		home = rect(m, w),
-		collection = rect(m + w + gap, w),
-		friends = rect(left, w),
-		class = rect(math.floor(left + (right - left - classW) / 2), classW),
+		home = rect(left, w),
+		collection = rect(left + w + gap, w),
+		friends = rect(left + 2 * (w + gap), w),
+		class = rect(m, classW),
 		tutorial = {
 			position = UDim2.new(1, tutorialX, 1, UiFit.tutorialTop(gui, h)),
 			size = UDim2.fromOffset(w, h),
@@ -119,7 +120,7 @@ end
 -- Верхняя полоса телефона: всё, на что смотрят, — выше зоны джойстика (Roblox ловит палец джойстика
 -- в левых 40% ширины ниже трети высоты), справа внизу кнопки боя. Слева направо: мини-карта, панель армии,
 -- под ней полоса силы армий и значок пассивного у столбика умений, однострочная плашка хода справа.
--- Окно обучения ложится поверх левой части полосы (мини-карта, армия, сила) — только сведения, не кнопки.
+-- Полоса обучения стоит под плашкой с числами, рядом с мини-картой.
 -- Координаты в ScreenGui с отступом под полосу Roblox (IgnoreGuiInset = false).
 UiFit.PHONE_MAP_W = 138
 function UiFit.phoneTop(gui)
@@ -132,6 +133,12 @@ function UiFit.phoneTop(gui)
 	-- время, золото в кармане, казна; сила армий — тонкая черта под картой; всё остальное по касанию
 	local headerX = armyX
 	local skillLeft = a.X + UiFit.skillColumn(gui).right - UiFit.skillColumn(gui).side
+	-- полоса урока: справа от мини-карты под плашкой с числами, карта и числа остаются видны (снимок из Studio);
+	-- на самом узком экране места рядом нет, тогда под картой
+	local card = { x = headerX, y = 6 + 30 + 4, w = math.min(300, skillLeft - headerX - 8) }
+	if card.w < 200 then
+		card = { x = 8, y = 6 + mapH + 2 + 8 + 4, w = math.clamp(skillLeft - 16, 180, 300) }
+	end
 	return {
 		minimap = { x = 8, y = 6, w = mapW, h = mapH },
 		-- панель армии — только пока плашка раскрыта: слева, рядом с картой; раскрытая плашка правее неё
@@ -144,9 +151,7 @@ function UiFit.phoneTop(gui)
 		strip = { x = 8, y = 6 + mapH + 2, w = mapW, h = 8 },
 		header = { x = headerX, y = 6, h = 30 }, -- ширину даёт содержимое (DraftUI)
 		notice = { w = math.min(360, a.X - headerX - 8) }, -- сообщение боя: пять секунд на месте плашки
-		-- окно обучения: левее столбика умений и плашки хода
-		-- (строка хода тоже только сведения: окно может лечь и на неё; ширина до 300, чтобы текст был крупным)
-		card = { x = 8, y = 4, w = math.clamp(skillLeft - 8 - 8, 180, 300) },
+		card = card,
 	}
 end
 

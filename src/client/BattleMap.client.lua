@@ -23,6 +23,7 @@ local Config = require(Shared:WaitForChild("Config"))
 local ArmyPower = require(Shared:WaitForChild("ArmyPower"))
 local Sim = require(Shared:WaitForChild("BattleSim")).new(Config)
 local UiFit = require(script.Parent:WaitForChild("UiFit"))
+local Theme = require(script.Parent:WaitForChild("Theme")) -- рисованные иконки (Theme.Icons)
 local remotes = ReplicatedStorage:WaitForChild("BattleRemotes")
 local StateEvent = remotes:WaitForChild("State")
 local IntelEvent = remotes:WaitForChild("Intel")
@@ -512,7 +513,8 @@ local miniClick = make("TextButton", { Text = "", BackgroundTransparency = 1, Si
 -- Большая карта с графиком
 local big = make("Frame", { Name = "Big", BackgroundColor3 = PANEL, BackgroundTransparency = 0.05, Active = true, BorderSizePixel = 0 }, bigGui)
 corner(big, 10)
-local bigTitle = text(big, { Text = "Карта боя и сила армий", Position = UDim2.fromOffset(12, 0), Size = UDim2.new(1, -64, 0, 36), TextSize = 15, TextXAlignment = Enum.TextXAlignment.Left })
+local bigTitle = text(big, { Text = "Карта боя и сила армий", Position = UDim2.fromOffset(44, 0), Size = UDim2.new(1, -96, 0, 36), TextSize = 15, TextXAlignment = Enum.TextXAlignment.Left })
+Theme.picture(big, "TitleIcon", "map", 30, UDim2.fromOffset(9, 3))
 local closeButton = make("TextButton", {
 	Text = "X", -- «✕» в шрифте Roblox нет: на экране был пустой квадрат
 	AnchorPoint = Vector2.new(1, 0),
@@ -650,7 +652,7 @@ local function layout()
 	legend.Position = UDim2.fromOffset(colX, title + graphH + 60)
 	legend.Size = UDim2.fromOffset(colW, math.max(0, mapH - graphH - 60))
 	legend.Visible = mapH - graphH - 60 >= 40
-	bigTitle.Size = UDim2.new(1, -64, 0, title - 2)
+	bigTitle.Size = UDim2.new(1, -96, 0, title - 2)
 end
 
 local function hex(c)

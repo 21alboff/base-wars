@@ -9,6 +9,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local MatchRewards = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("MatchRewards"))
 local UiFit = require(script.Parent:WaitForChild("UiFit"))
+local Theme = require(script.Parent:WaitForChild("Theme")) -- рисованные иконки (Theme.Icons)
 local ProfileClient = require(script.Parent:WaitForChild("ProfileClient"))
 
 local remotes = ReplicatedStorage:WaitForChild("CosmeticsRemotes")
@@ -67,7 +68,8 @@ local function text(parent, props)
 	return t
 end
 
-text(window, { Name = "Title", Text = "Коллекция", Size = UDim2.fromOffset(150, 28), Position = UDim2.fromOffset(PAD, 14), TextSize = 20, TextColor3 = GOLD })
+text(window, { Name = "Title", Text = "Коллекция", Size = UDim2.fromOffset(114, 28), Position = UDim2.fromOffset(PAD + 40, 14), TextSize = 17, TextColor3 = GOLD })
+Theme.picture(window, "TitleIcon", "trophy", 40, UDim2.fromOffset(PAD - 4, 8))
 local subtitle = text(window, { Size = UDim2.fromOffset(W - 2 * PAD, 18), Position = UDim2.fromOffset(PAD, 57), Font = Enum.Font.GothamMedium, TextSize = 13, TextColor3 = MUTED })
 -- Следующая награда пути за печати (берутся строго по очереди): та же покупка, что на карточке итога,
 -- но всегда под рукой в лобби и на базе (отчёт dot 72)
@@ -98,6 +100,9 @@ local closeButton = make("TextButton", {
 make("UICorner", { CornerRadius = UDim.new(0, 8) }, closeButton)
 UiFit.keepCorner(closeButton, window, 44) -- закрытие под палец, как бы ни уменьшилось окно
 
+-- картинка награды по её виду
+local SLOT_ICON = { badge = "star", frame = "veterans", sword = "sword", parade = "army", emote = "friends", banner = "tower" }
+local RACE_ICON = { Kingdom = "race_kingdom", Midnight = "race_midnight", Temple = "race_lotus", Pirates = "race_brotherhood" }
 local tiles = {}
 for i, c in ipairs(MatchRewards.Collection) do
 	local col, row = (i - 1) % COLS, math.floor((i - 1) / COLS)
@@ -113,8 +118,9 @@ for i, c in ipairs(MatchRewards.Collection) do
 	}, window)
 	make("UICorner", { CornerRadius = UDim.new(0, 8) }, tile)
 	local stroke = make("UIStroke", { Color = GOLD, Thickness = 2, Transparency = 1 }, tile)
-	local name = text(tile, { Text = c.name, Size = UDim2.fromOffset(TILE_W - 12, 32), Position = UDim2.fromOffset(6, 3), TextSize = 13,
+	local name = text(tile, { Text = c.name, Size = UDim2.fromOffset(TILE_W - 40, 32), Position = UDim2.fromOffset(34, 3), TextSize = 12,
 		TextYAlignment = Enum.TextYAlignment.Center })
+	Theme.picture(tile, "TileIcon", c.slot == "banner" and RACE_ICON[c.id] or SLOT_ICON[c.slot], 28, UDim2.fromOffset(4, 5))
 	local hint = text(tile, { Size = UDim2.fromOffset(TILE_W - 12, 26), Position = UDim2.fromOffset(6, 36), Font = Enum.Font.GothamMedium,
 		TextSize = 13, TextColor3 = MUTED })
 	local action = make("TextLabel", {

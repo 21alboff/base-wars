@@ -12,9 +12,14 @@
 | castle.png | «Моя база», «Мой замок» |
 | book.png | «Обучение», «Учебный матч» |
 | hat.png | «Класс: …» |
-| boot.png | скачок (пока не подключена) |
-| heart.png, mana.png, hourglass.png, chest.png | здоровье, мана, таймер, казна (запас, пока не подключены) |
+| boot.png | скачок (запас усилений на бег) |
+| heart.png, mana.png, hourglass.png, chest.png | здоровье, мана, таймер, казна  |
 | friends, trophy, stats, pouch, army, exit, gear, bell | друзья, коллекция, статистика, карман, армия, выйти, графика, сообщение боя |
+| sk_*.png | способности трёх классов: кнопки умений, окна выбора (`Theme.SkillIcons`) |
+| class_rogue, class_necro | классы (у мага — hat): кнопка и окно класса |
+| unit_*, veterans | бойцы в окне «кого добавить в волну» |
+| item_*.png | товары лавки гоблина на поле боя (имя = `item_` + id товара из Config) |
+| lock, relic, tower, star, horn, seal, map | закрытое умение, реликвии, башни, уровень, рог, печати, карта |
 | race_kingdom/midnight/lotus/brotherhood.png | гербы рас на карточках выбора (512×512) |
 
 Какая иконка у какой кнопки, решают правила `Theme.IconRules` (кусок слова в тексте кнопки).

@@ -14,6 +14,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Economy = require(Shared:WaitForChild("Economy"))
 local Products = require(Shared:WaitForChild("ShopProducts"))
 local UiFit = require(script.Parent:WaitForChild("UiFit"))
+local Theme = require(script.Parent:WaitForChild("Theme")) -- рисованные иконки (Theme.Icons)
 local ProfileClient = require(script.Parent:WaitForChild("ProfileClient"))
 local RequestEvent = ReplicatedStorage:WaitForChild("LobbyShopRemotes"):WaitForChild("Request")
 
@@ -82,8 +83,9 @@ local function button(parent, name, size, position, color)
 	return b
 end
 
-text(window, { Name = "Title", Text = "Лавка гоблина", Size = UDim2.fromOffset(200, 26), Position = UDim2.fromOffset(PAD, 8), TextSize = 20, TextColor3 = GOLD })
-local subtitle = text(window, { Name = "Balance", Size = UDim2.fromOffset(W - 2 * PAD - 56, 20), Position = UDim2.fromOffset(PAD, 36),
+text(window, { Name = "Title", Text = "Лавка гоблина", Size = UDim2.fromOffset(200, 26), Position = UDim2.fromOffset(PAD + 52, 8), TextSize = 20, TextColor3 = GOLD })
+Theme.picture(window, "TitleIcon", "seal", 46, UDim2.fromOffset(PAD - 2, 9))
+local subtitle = text(window, { Name = "Balance", Size = UDim2.fromOffset(W - 2 * PAD - 108, 20), Position = UDim2.fromOffset(PAD + 52, 36),
 	Font = Enum.Font.GothamMedium, TextSize = 14, TextColor3 = MUTED })
 local closeButton = button(window, "Close", UDim2.fromOffset(48, 48), UDim2.fromOffset(W - PAD - 48, 6), Color3.fromRGB(110, 60, 60))
 closeButton.Text = "X"
@@ -92,6 +94,7 @@ UiFit.keepCorner(closeButton, window, 44)
 
 -- Разделы. «Предложение дня» стоит первой строкой в своём разделе и помечено на его кнопке.
 local section = Economy.Sections[1].id
+local TAB_ICON = { weapon = "sword", base = "castle", looks = "trophy", boost = "potion" }
 local tabs = {}
 local TAB_GAP = 6
 local TAB_W = (W - 2 * PAD - TAB_GAP * (#Economy.Sections - 1)) / #Economy.Sections
@@ -99,6 +102,7 @@ local refresh
 for i, s in ipairs(Economy.Sections) do
 	local b = button(window, "Tab_" .. s.id, UDim2.fromOffset(TAB_W, 48), UDim2.fromOffset(PAD + (i - 1) * (TAB_W + TAB_GAP), 60), GREY)
 	b.Text = s.name
+	b:SetAttribute("SignIcon", TAB_ICON[s.id])
 	b.Activated:Connect(function()
 		section = s.id
 		refresh()
@@ -185,6 +189,13 @@ end
 ------------------------------------------------------------------
 -- Строки товаров
 ------------------------------------------------------------------
+-- картинка товара: по номеру товара, иначе по разделу
+local ITEM_ICON = { dummy = "unit_spear", power2 = "star", storage = "chest", stone = "relic", looks = "trophy", elixir = "potion" }
+local function itemIcon(it)
+	return ITEM_ICON[it.id] or (it.race and "castle") or (it.section == "base" and "coins") or TAB_ICON[it.section]
+end
+local TEXT_X = 54 -- надписи строки правее картинки
+local TEXT_W = 320 - (TEXT_X - 10)
 local rows = {} -- id -> { frame, name, note, buy, robux, view }
 for _, it in ipairs(Economy.Items) do
 	local frame = make("Frame", {
@@ -196,8 +207,9 @@ for _, it in ipairs(Economy.Items) do
 	}, list)
 	make("UICorner", { CornerRadius = UDim.new(0, 8) }, frame)
 	local row = { frame = frame }
-	row.name = text(frame, { Name = "ItemName", Size = UDim2.fromOffset(320, 22), Position = UDim2.fromOffset(10, 5), TextSize = 15 })
-	row.note = text(frame, { Name = "ItemNote", Size = UDim2.fromOffset(320, 34), Position = UDim2.fromOffset(10, 28), Font = Enum.Font.GothamMedium,
+	row.name = text(frame, { Name = "ItemName", Size = UDim2.fromOffset(TEXT_W, 22), Position = UDim2.fromOffset(TEXT_X, 5), TextSize = 15 })
+	Theme.picture(frame, "ItemIcon", itemIcon(it), 42, UDim2.fromOffset(6, 12))
+	row.note = text(frame, { Name = "ItemNote", Size = UDim2.fromOffset(TEXT_W, 34), Position = UDim2.fromOffset(TEXT_X, 28), Font = Enum.Font.GothamMedium,
 		TextSize = 13, TextColor3 = MUTED, TextYAlignment = Enum.TextYAlignment.Top })
 	local right = W - 2 * PAD - 10 - 8
 	row.buy = button(frame, "Buy", UDim2.fromOffset(BUTTON_W, 50), UDim2.fromOffset(right - BUTTON_W, 8), GREEN)
@@ -300,7 +312,7 @@ refresh = function()
 			row.buy.AutoButtonColor = can
 			local productId = can and Products[v.key] or 0
 			row.robux.Visible = productId ~= 0
-			local width = productId ~= 0 and 320 or 320 + BUTTON_W + 6
+			local width = productId ~= 0 and TEXT_W or TEXT_W + BUTTON_W + 6
 			row.name.Size = UDim2.fromOffset(width, 22)
 			row.note.Size = UDim2.fromOffset(width, 34)
 			if productId ~= 0 then

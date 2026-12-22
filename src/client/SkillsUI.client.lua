@@ -61,6 +61,7 @@ end
 
 local gui = make("ScreenGui", { Name = "SkillsUI", ResetOnSpawn = false }, player:WaitForChild("PlayerGui"))
 local UiFit = require(script.Parent:WaitForChild("UiFit"))
+local Theme = require(script.Parent:WaitForChild("Theme")) -- рисованные иконки (Theme.Icons)
 -- Окна выбора (умение A/B, класс героя) — в отдельном слое поверх всего интерфейса, в том числе
 -- кнопок боя в лобби (BattleUI с DisplayOrder 2): иначе кнопки ложились поверх карточек
 local modal = make("ScreenGui", { Name = "SkillsModal", ResetOnSpawn = false, DisplayOrder = 3 }, player:WaitForChild("PlayerGui"))
@@ -134,6 +135,13 @@ local healthText = make("TextLabel", {
 }, healthFrame)
 make("UITextSizeConstraint", { MaxTextSize = 15, MinTextSize = 9 }, healthText)
 
+-- Иконка полосы на её левом краю: чуть выше полосы, края выступают
+local function barIcon(frame, key, size)
+	return Theme.picture(frame, "BarIcon", key, size, UDim2.new(0, 0, 0.5, 0), { AnchorPoint = Vector2.new(0.5, 0.5), ZIndex = 4 })
+end
+barIcon(healthFrame, "heart", 28)
+barIcon(levelFrame, "star", 26)
+
 local healthConn = {}
 local lobbyHides = false -- телефон: рамка лобби на экране, полосы героя спрятаны (ниже, у раскладки)
 local function refreshHealth()
@@ -200,6 +208,8 @@ local manaText = make("TextLabel", {
 	TextStrokeTransparency = 0.5,
 	Text = "",
 }, manaFrame)
+
+local manaIcon = barIcon(manaFrame, "mana", 24)
 
 local function manaNow()
 	local max = player:GetAttribute("MaxMana") or MANA.base
@@ -293,6 +303,8 @@ for i, slot in ipairs(SLOTS) do
 		TextColor3 = Color3.fromRGB(180, 180, 195),
 		Text = SLOT_TITLE[slot],
 	}, button)
+	-- картинка способности: главное на кнопке, название мелко под ней (на телефоне без названия)
+	local icon = Theme.picture(button, "SkillIcon", nil, 48)
 	local shade = make("Frame", {
 		Size = UDim2.fromScale(1, 0),
 		AnchorPoint = Vector2.new(0, 1),
@@ -312,7 +324,7 @@ for i, slot in ipairs(SLOTS) do
 		Text = "",
 		ZIndex = 3,
 	}, button)
-	slotUi[slot] = { button = button, stroke = stroke, key = key, rank = rank, name = name, sub = sub, shade = shade, cd = cdText }
+	slotUi[slot] = { button = button, stroke = stroke, key = key, rank = rank, name = name, sub = sub, icon = icon, shade = shade, cd = cdText }
 end
 
 -- Что сейчас в слоте: настройки навыка, ранг, выбранный вариант
@@ -328,23 +340,54 @@ end
 local iconMode = false
 local refreshBuff -- задаётся ниже, у значка бафа
 
+-- Картинка способности слота: своя у каждого варианта; закрыта — замок
+local function skillIcon(cls, slot, v)
+	local c = Theme.SkillIcons[cls]
+	return c and c[slot] and c[slot][v] or nil
+end
+-- Место картинки и надписи на кнопке. Без картинки надпись занимает всю кнопку, как раньше.
+local function layoutSlotIcon(ui, hasIcon, chosen)
+	local side = ui.button.Size.X.Offset
+	if iconMode then
+		-- телефон: картинка почти во всю кнопку; у закрытой и невыбранной короткая надпись снизу
+		local s = chosen and side - 8 or side - 20
+		ui.icon.Size = UDim2.fromOffset(s, s)
+		ui.icon.Position = UDim2.fromOffset((side - s) / 2, chosen and 4 or 2)
+		ui.name.Visible = not (hasIcon and chosen)
+		ui.name.Size = hasIcon and UDim2.new(1, -4, 0, 16) or UDim2.new(1, -6, 1, -18)
+		ui.name.Position = hasIcon and UDim2.new(0, 2, 1, -18) or UDim2.fromOffset(3, 15)
+	else
+		ui.icon.Size = UDim2.fromOffset(50, 50)
+		ui.icon.Position = UDim2.fromOffset((side - 50) / 2, 4)
+		ui.name.Visible = true
+		ui.name.Size = hasIcon and UDim2.new(1, -6, 0, 26) or UDim2.new(1, -8, 0, 54)
+		ui.name.Position = hasIcon and UDim2.fromOffset(3, 53) or UDim2.fromOffset(4, 20)
+	end
+	ui.icon.ImageTransparency = chosen and 0 or 0.25
+end
+
 local function refreshSlots()
 	local color = rgb(HC[className()].color)
 	for _, slot in ipairs(SLOTS) do
 		local ui = slotUi[slot]
 		local sk, r, v = slotInfo(slot)
 		if r <= 0 then
-			ui.name.Text = iconMode and ("закрыта\nс " .. HC.unlock[slot] .. " ур.")
+			local locked = Theme.setPicture(ui.icon, "lock")
+			layoutSlotIcon(ui, locked, false)
+			ui.name.Text = locked and (iconMode and "с " .. HC.unlock[slot] .. " ур." or "откроется на " .. HC.unlock[slot] .. " уровне")
+				or iconMode and ("закрыта\nс " .. HC.unlock[slot] .. " ур.")
 				or ("закрыта: откроется на " .. HC.unlock[slot] .. " уровне героя")
 			ui.name.TextColor3 = Color3.fromRGB(140, 140, 150)
 			ui.rank.Text = ""
 			ui.stroke.Color = Color3.fromRGB(70, 70, 85)
 		elseif not sk then
+			layoutSlotIcon(ui, Theme.setPicture(ui.icon, "book"), false)
 			ui.name.Text = iconMode and "выбрать" or "выберите вариант"
 			ui.name.TextColor3 = Color3.fromRGB(255, 220, 120)
 			ui.rank.Text = ""
 			ui.stroke.Color = Color3.fromRGB(255, 220, 120)
 		else
+			layoutSlotIcon(ui, Theme.setPicture(ui.icon, skillIcon(className(), slot, v)), true)
 			ui.name.Text = sk.name
 			ui.name.TextColor3 = Color3.new(1, 1, 1)
 			local stock = player:GetAttribute("Stock_" .. slot)
@@ -352,7 +395,8 @@ local function refreshSlots()
 			ui.stroke.Color = color
 		end
 		local cost = sk and slot ~= "E" and (sk.mana or MANA.cost[slot]) or nil
-		ui.sub.Text = cost and string.format("%s · %d маны", SLOT_TITLE[slot], cost) or SLOT_TITLE[slot]
+		-- номер способности виден по клавише в углу, под картинкой важнее цена
+		ui.sub.Text = cost and string.format("%d маны", cost) or SLOT_TITLE[slot]
 	end
 	if refreshBuff then
 		refreshBuff()
@@ -449,8 +493,8 @@ end)
 local PICK_W = 3 * 200 + 4 * 8
 local pickFrame = make("Frame", {
 	Name = "Pick",
-	Size = UDim2.fromOffset(PICK_W, 150),
-	Position = UDim2.new(0.5, -PICK_W / 2, 0.5, -60),
+	Size = UDim2.fromOffset(PICK_W, 160),
+	Position = UDim2.new(0.5, -PICK_W / 2, 0.5, -65),
 	BackgroundColor3 = Color3.fromRGB(28, 28, 36),
 	BackgroundTransparency = 0.08,
 	Visible = false,
@@ -469,7 +513,7 @@ local pickTitle = make("TextLabel", {
 local pickButtons = {}
 for i = 1, 3 do
 	local b = make("TextButton", {
-		Size = UDim2.fromOffset(200, 110),
+		Size = UDim2.fromOffset(200, 120),
 		Position = UDim2.fromOffset(8 + (i - 1) * 208, 32),
 		BackgroundColor3 = Color3.fromRGB(45, 45, 58),
 		Text = "",
@@ -477,18 +521,19 @@ for i = 1, 3 do
 	make("UICorner", { CornerRadius = UDim.new(0, 6) }, b)
 	local t = make("TextLabel", {
 		BackgroundTransparency = 1,
-		Size = UDim2.new(1, -12, 0, 22),
-		Position = UDim2.fromOffset(6, 4),
+		Size = UDim2.new(1, -60, 0, 44),
+		Position = UDim2.fromOffset(54, 4),
 		Font = Enum.Font.GothamBold,
 		TextSize = 14,
+		TextWrapped = true,
 		TextColor3 = Color3.fromRGB(255, 220, 120),
 		TextXAlignment = Enum.TextXAlignment.Left,
 		Text = "",
 	}, b)
 	local n = make("TextLabel", {
 		BackgroundTransparency = 1,
-		Size = UDim2.new(1, -12, 1, -30),
-		Position = UDim2.fromOffset(6, 28),
+		Size = UDim2.new(1, -12, 1, -54),
+		Position = UDim2.fromOffset(6, 52),
 		Font = Enum.Font.Gotham,
 		TextSize = 13,
 		TextWrapped = true,
@@ -497,7 +542,22 @@ for i = 1, 3 do
 		TextYAlignment = Enum.TextYAlignment.Top,
 		Text = "",
 	}, b)
-	pickButtons[i] = { button = b, title = t, note = n }
+	pickButtons[i] = { button = b, title = t, note = n, icon = Theme.picture(b, "PickIcon", nil, 44, UDim2.fromOffset(5, 4)) }
+end
+-- Картинка варианта: слева от названия; нет картинки — название во всю ширину
+local function pickIcon(ui, key)
+	local has = Theme.setPicture(ui.icon, key)
+	ui.title.Position = UDim2.fromOffset(has and 54 or 6, 4)
+	ui.title.Size = UDim2.new(1, has and -60 or -12, 0, 44)
+end
+-- Картинка карточки усиления: у усиления способности — сама способность, у остальных — что растёт
+local function cardIcon(card, clsId)
+	local slot = card.slot or (card.needs and (card.needs.Q and "Q" or "W"))
+	if slot then
+		return skillIcon(clsId, slot, player:GetAttribute("Skill_" .. slot))
+	end
+	return card.sword and "sword" or card.reach and "sk_arrow" or card.mana and "mana" or card.hp and "heart"
+		or card.stamina and "boot" or "star"
 end
 
 -- Окно выбора показывает либо варианты способности, либо карточки усилений
@@ -540,6 +600,7 @@ local function refreshPick()
 				local mine = id == className()
 				pickButtons[i].title.Text = c.name .. (mine and " ✓" or "")
 				pickButtons[i].title.TextColor3 = rgb(c.color)
+				pickIcon(pickButtons[i], Theme.ClassIcons[id])
 				pickButtons[i].note.Text = string.format("%s\n%s: %s / %s", c.role or c.bonus,
 					w and w.ranged and "посох, бьёт издалека" or "меч, бьёт вблизи", c.Q.A.name, c.Q.B.name)
 			end
@@ -553,6 +614,7 @@ local function refreshPick()
 			pickButtons[i].button.Visible = sk ~= nil
 			if sk then
 				pickButtons[i].title.Text = sk.name
+				pickIcon(pickButtons[i], skillIcon(className(), pickSlot, v))
 				pickButtons[i].title.TextColor3 = Color3.fromRGB(255, 220, 120)
 				pickButtons[i].note.Text = sk.note or ""
 			end
@@ -566,6 +628,7 @@ local function refreshPick()
 				pickIds[i] = cards[i]
 				pickButtons[i].button.Visible = card ~= nil
 				if card then
+					pickIcon(pickButtons[i], cardIcon(card, className()))
 					pickButtons[i].title.Text = Upgrades.title(card, cls, function(slot)
 						return player:GetAttribute("Skill_" .. slot)
 					end)
@@ -693,10 +756,14 @@ for i, id in ipairs(HC.order) do
 	}, classList)
 	make("UICorner", { CornerRadius = UDim.new(0, 6) }, card)
 	local stroke = make("UIStroke", { Thickness = 2, Color = rgb(c.color) }, card)
+	-- картинка класса слева от названия, описание под ними
+	local pictured = Theme.picture(card, "ClassIcon", Theme.ClassIcons[id], 44, UDim2.fromOffset(6, 4)).Visible
+	local headH = pictured and 44 or 22
 	make("TextLabel", {
 		BackgroundTransparency = 1,
-		Size = UDim2.new(1, -12, 0, 22),
-		Position = UDim2.fromOffset(6, 4),
+		Size = UDim2.new(1, pictured and -62 or -12, 0, headH),
+		Position = UDim2.fromOffset(pictured and 56 or 6, 4),
+		TextWrapped = true,
 		Font = Enum.Font.GothamBold,
 		TextSize = 15,
 		TextXAlignment = Enum.TextXAlignment.Left,
@@ -723,8 +790,8 @@ for i, id in ipairs(HC.order) do
 	classCardFrames[i] = card
 	classCardTexts[i] = make("TextLabel", {
 		BackgroundTransparency = 1,
-		Size = UDim2.new(1, -12, 1, -32),
-		Position = UDim2.fromOffset(6, 28),
+		Size = UDim2.new(1, -12, 1, -headH - 10),
+		Position = UDim2.fromOffset(6, headH + 6),
 		Font = Enum.Font.Gotham,
 		TextSize = 13,
 		TextWrapped = true,
@@ -752,6 +819,7 @@ local function refreshClass()
 	end
 	classButton.Text = "Класс: " .. c.name -- коротко, чтобы рядом поместилась иконка класса
 	classButton.TextColor3 = rgb(c.color)
+	classButton:SetAttribute("SignIcon", Theme.ClassIcons[className()])
 	if inMatch then
 		classFrame.Visible = false
 	end
@@ -858,12 +926,14 @@ local function initials(text)
 	return table.concat(out)
 end
 
+local buffIcon = Theme.picture(buff, "BuffIcon", nil, 0, UDim2.fromScale(0.5, 0.5), { Size = UDim2.fromScale(1.3, 1.4), AnchorPoint = Vector2.new(0.5, 0.5) })
 local tipToken = 0
 refreshBuff = function()
-	local sk, r = slotInfo("E")
+	local sk, r, v = slotInfo("E")
+	local pictured = Theme.setPicture(buffIcon, sk and skillIcon(className(), "E", v) or nil)
 	buff.Visible = iconMode and r > 0 and player:GetAttribute("Gunner") == nil
 	if sk then
-		buff.Text = initials(sk.name)
+		buff.Text = pictured and "" or initials(sk.name)
 		buff.TextColor3 = Color3.new(1, 1, 1)
 		buffStroke.Color = rgb(HC[className()].color)
 		buffTip.Text = "Пассивное, ранг " .. r .. ": " .. sk.name
@@ -898,8 +968,6 @@ local function slotShape(icon)
 		ui.sub.Visible = not icon
 		ui.key.Text = icon and "" or (HC.keys[slot] or "") -- на телефоне клавиш нет, жмут саму кнопку
 		ui.name.TextScaled = icon
-		ui.name.Size = icon and UDim2.new(1, -6, 1, -18) or UDim2.new(1, -8, 0, 54)
-		ui.name.Position = icon and UDim2.fromOffset(3, 15) or UDim2.fromOffset(4, 20)
 	end
 	bar.Size = icon and UDim2.fromOffset(side, 2 * side + gap) or UDim2.fromOffset(BAR_W, 96)
 end
@@ -921,6 +989,7 @@ UiFit.onResize(gui, function()
 		classButton.Position, classButton.Size = at(-160), UDim2.fromOffset(BAR_W, 26)
 	end
 	iconMode = touch
+	manaIcon.Visible = not touch and manaIcon.Image ~= "" -- полоса телефона тонкая
 	manaText.Visible = not touch -- на телефоне полоса узкая, без надписи
 	slotShape(touch)
 	UiFit.scaleTo(bar, 1)

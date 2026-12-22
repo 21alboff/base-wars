@@ -14,6 +14,7 @@ local PlayerStats = require(Shared:WaitForChild("PlayerStats"))
 local Races = require(Shared:WaitForChild("Races"))
 local Config = require(Shared:WaitForChild("Config"))
 local UiFit = require(script.Parent:WaitForChild("UiFit"))
+local Theme = require(script.Parent:WaitForChild("Theme")) -- рисованные иконки (Theme.Icons)
 local ProfileClient = require(script.Parent:WaitForChild("ProfileClient"))
 
 local player = Players.LocalPlayer
@@ -66,8 +67,9 @@ local function text(parent, props)
 	return t
 end
 
-text(window, { Name = "Title", Text = "Статистика", Size = UDim2.fromOffset(300, 28), Position = UDim2.fromOffset(PAD, 8), TextSize = 20, TextColor3 = GOLD })
-local subtitle = text(window, { Name = "Total", Size = UDim2.fromOffset(W - 2 * PAD - 50, 18), Position = UDim2.fromOffset(PAD, 38),
+text(window, { Name = "Title", Text = "Статистика", Size = UDim2.fromOffset(300, 28), Position = UDim2.fromOffset(PAD + 52, 8), TextSize = 20, TextColor3 = GOLD })
+Theme.picture(window, "TitleIcon", "stats", 46, UDim2.fromOffset(PAD - 2, 9))
+local subtitle = text(window, { Name = "Total", Size = UDim2.fromOffset(W - 2 * PAD - 102, 18), Position = UDim2.fromOffset(PAD + 52, 38),
 	Font = Enum.Font.GothamMedium, TextSize = 13, TextColor3 = MUTED })
 local closeButton = make("TextButton", {
 	Name = "Close",

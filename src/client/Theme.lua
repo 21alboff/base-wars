@@ -826,9 +826,81 @@ Theme.Icons = {
 	race_midnight = "rbxassetid://127605442367238",
 	race_lotus = "rbxassetid://102195086530022",
 	race_brotherhood = "rbxassetid://124765768716522",
+	-- способности: Тайная магия (8) и Лиходей (начало)
+	sk_blink = "rbxassetid://113198027838521",
+	sk_shield = "rbxassetid://96257135817541",
+	sk_warp = "rbxassetid://128553853762444",
+	sk_arrow = "rbxassetid://78722696629626",
+	sk_eclipse = "rbxassetid://93929373186106",
+	sk_refund = "rbxassetid://127539400623906",
+	sk_resonance = "rbxassetid://120612566882365",
+	sk_spellblade = "rbxassetid://79465991717929",
+	sk_dash = "rbxassetid://107204282626426",
+	sk_smoke = "rbxassetid://128962078316785",
+	sk_poison = "rbxassetid://83477092995993",
+	sk_kick = "rbxassetid://138975452273524",
+	-- способности: Лиходей (конец) и Повелитель мёртвых
+	sk_mark = "rbxassetid://127708369656281",
+	sk_backstab = "rbxassetid://124884122950141",
+	sk_luck = "rbxassetid://134544322904032",
+	sk_lightfeet = "rbxassetid://82281862787731",
+	sk_bonewall = "rbxassetid://123574706693534",
+	sk_deadgrip = "rbxassetid://94846856249002",
+	sk_skeletons = "rbxassetid://138896195722407",
+	sk_lifesteal = "rbxassetid://73893656734385",
+	sk_fallen = "rbxassetid://92049969107800",
+	sk_decay = "rbxassetid://113950943308883",
+	sk_undying = "rbxassetid://92187488886532",
+	sk_heavystep = "rbxassetid://94328388404927",
+	-- классы, замок, реликвия, башня, уровень, бойцы, рог, печать
+	class_rogue = "rbxassetid://133022630730684",
+	class_necro = "rbxassetid://77351533616079",
+	lock = "rbxassetid://85670074478328",
+	relic = "rbxassetid://99617126412540",
+	tower = "rbxassetid://124821578092199",
+	star = "rbxassetid://123994203054002",
+	unit_archer = "rbxassetid://75687095752084",
+	unit_spear = "rbxassetid://102638819854575",
+	unit_cavalry = "rbxassetid://81189399409289",
+	unit_siege = "rbxassetid://90443240163467",
+	horn = "rbxassetid://129788769422367",
+	seal = "rbxassetid://104556380675248",
+	-- товары лавки гоблина (item_ + номер товара из Config), ветераны, карта
+	item_sparkRing = "rbxassetid://132039442233756",
+	item_apprentice = "rbxassetid://126950533722714",
+	item_starMantle = "rbxassetid://121286280122117",
+	item_stormStaff = "rbxassetid://92646029347216",
+	item_stormEye = "rbxassetid://93013425394433",
+	item_eclipseCrown = "rbxassetid://140561483969891",
+	item_shadowDagger = "rbxassetid://82817957454795",
+	item_lightBoots = "rbxassetid://117811017660061",
+	item_windCloak = "rbxassetid://93350478897039",
+	item_twinBlades = "rbxassetid://88479559928106",
+	item_poisonBelt = "rbxassetid://109848269713319",
+	item_hunterMask = "rbxassetid://102649727745890",
+	item_boneAmulet = "rbxassetid://102230144814534",
+	item_heavyBracer = "rbxassetid://74107071664469",
+	item_skullLantern = "rbxassetid://78388846356846",
+	item_ribArmor = "rbxassetid://115130118979514",
+	item_decayShroud = "rbxassetid://114427140009519",
+	item_boneCrown = "rbxassetid://120477060636956",
+	veterans = "rbxassetid://80772213722624",
+	map = "rbxassetid://106989991897417",
 }
+-- Иконка способности: класс, слот, вариант
+Theme.SkillIcons = {
+	mage = { Q = { A = "sk_blink", B = "sk_shield" }, W = { A = "sk_warp", B = "sk_arrow", C = "sk_eclipse" }, E = { A = "sk_refund", B = "sk_resonance", C = "sk_spellblade" } },
+	rogue = { Q = { A = "sk_dash", B = "sk_smoke" }, W = { A = "sk_poison", B = "sk_kick", C = "sk_mark" }, E = { A = "sk_backstab", B = "sk_luck", C = "sk_lightfeet" } },
+	necro = { Q = { A = "sk_bonewall", B = "sk_deadgrip" }, W = { A = "sk_skeletons", B = "sk_lifesteal", C = "sk_fallen" }, E = { A = "sk_decay", B = "sk_undying", C = "sk_heavystep" } },
+}
+Theme.ClassIcons = { mage = "hat", rogue = "class_rogue", necro = "class_necro" }
+Theme.UnitIcons = { Archer = "unit_archer", Spear = "unit_spear", Cavalry = "unit_cavalry", Siege = "unit_siege" }
 -- Какая иконка у кнопки: ищем кусок слова в тексте кнопки (без учёта больших букв), первое совпадение
 Theme.IconRules = {
+	{ "закрыть", "" }, -- крестики и «Закрыть» без иконки
+	{ "отмен", "" },
+	{ "позвать", "friends" },
+	{ "жител", "friends" },
 	{ "с бот", "battle" },
 	{ "с игрок", "sword" },
 	{ "обучен", "book" },
@@ -848,6 +920,12 @@ Theme.IconRules = {
 	{ "графика", "gear" },
 	{ "выйти", "exit" },
 	{ "в лобби", "exit" },
+	{ "пригла", "friends" },
+	{ "групп", "friends" },
+	{ "башн", "tower" },
+	{ "готов", "battle" },
+	{ "начать", "battle" },
+	{ "подготов", "battle" },
 	{ "бой", "battle" },
 	{ "в бой", "battle" },
 }
@@ -890,11 +968,35 @@ function Theme.iconFor(text)
 	end
 	local t = lowerRu(text:gsub("<[^>]*>", ""))
 	for _, rule in ipairs(Theme.IconRules) do
-		if t:find(rule[1], 1, true) and Theme.icon(rule[2]) then
-			return rule[2]
+		if t:find(rule[1], 1, true) then
+			return Theme.icon(rule[2]) and rule[2] or nil
 		end
 	end
 	return nil
+end
+
+-- Картинка в окне, которую ставит скрипт этого окна (умение, товар, карман…): тема её не оформляет.
+-- key можно сменить потом через Theme.setPicture; нет картинки — элемент спрятан.
+function Theme.setPicture(img, key)
+	local id = Theme.icon(key)
+	img.Image = id or ""
+	img.Visible = id ~= nil
+	return id ~= nil
+end
+function Theme.picture(parent, name, key, size, position, props)
+	local img = Instance.new("ImageLabel")
+	img:SetAttribute("ThemeRole", "deco")
+	img.Name = name
+	img.BackgroundTransparency = 1
+	img.ScaleType = Enum.ScaleType.Fit
+	img.Size = UDim2.fromOffset(size, size)
+	img.Position = position or UDim2.new()
+	for k, v in pairs(props or {}) do
+		img[k] = v
+	end
+	Theme.setPicture(img, key)
+	img.Parent = parent
+	return img
 end
 
 local accent = setmetatable({}, { __mode = "k" }) -- цвет плитки знака = цвет кнопки, который ставит скрипт
@@ -932,6 +1034,10 @@ local function signFits(btn, w, t)
 	return longest * letters * LETTER <= room
 end
 
+-- Плитка знака: на низких кнопках (28–34) поля меньше, иначе иконку не разглядеть
+local function tileSide(h)
+	return math.floor(h - (h < 34 and 6 or 10))
+end
 -- Знак на широкой кнопке: плитка цвета кнопки слева, иконка чуть выступает над плиткой,
 -- сама кнопка — тёмная плашка, текст сдвинут вправо отступом (UIPadding внутри кнопки, кнопка не двигается)
 function Theme.sign(btn)
@@ -980,12 +1086,13 @@ function Theme.sign(btn)
 			stacked.Visible = false
 			btn:FindFirstChild("ThemeSignPad").PaddingBottom = UDim.new(0, 0)
 		end
-		local key = not stackKey and Theme.iconFor(btn.Text) or nil
+		local own = btn:GetAttribute("SignIcon") -- скрипт сам назвал иконку (например, класс героя)
+		local key = not stackKey and (Theme.icon(own) and own or Theme.iconFor(btn.Text)) or nil
 		local size = innerSize(btn)
 		local h, w = size.Y, size.X
 		local tile = btn:FindFirstChild("ThemeSign")
 		local pad = btn:FindFirstChild("ThemeSignPad")
-		if not key or h < 34 or w < h * 2.4 or not signFits(btn, w, math.floor(h - 10)) then
+		if not key or h < 28 or w < h * 2.4 or not signFits(btn, w, tileSide(h)) then
 			if tile then
 				tile.Visible = false
 			end
@@ -998,7 +1105,7 @@ function Theme.sign(btn)
 			end
 			return
 		end
-		local t = math.floor(h - 10)
+		local t = tileSide(h)
 		if not tile then
 			tile = deco("Frame", {
 				Name = "ThemeSign",
@@ -1041,6 +1148,7 @@ function Theme.sign(btn)
 	btn:GetPropertyChangedSignal("Text"):Connect(apply)
 	btn:GetPropertyChangedSignal("TextSize"):Connect(apply)
 	btn:GetAttributeChangedSignal("StackIcon"):Connect(apply)
+	btn:GetAttributeChangedSignal("SignIcon"):Connect(apply)
 	btn:GetPropertyChangedSignal("AbsoluteSize"):Connect(apply)
 	return apply
 end

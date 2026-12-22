@@ -10,6 +10,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local UiFit = require(script.Parent:WaitForChild("UiFit"))
+local Theme = require(script.Parent:WaitForChild("Theme")) -- рисованные иконки (Theme.Icons)
 local PlayerStats = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("PlayerStats"))
 
 local remotes = ReplicatedStorage:WaitForChild("ProfileRemotes")
@@ -62,16 +63,17 @@ local function text(props)
 	return t
 end
 
-local title = text({ Size = UDim2.fromOffset(W - 2 * PAD, 28), Position = UDim2.fromOffset(PAD, 10), TextSize = 20, TextColor3 = GOLD })
+local title = text({ Size = UDim2.fromOffset(W - 2 * PAD - 36, 28), Position = UDim2.fromOffset(PAD + 36, 10), TextSize = 20, TextColor3 = GOLD })
+Theme.picture(card, "TitleIcon", "seal", 34, UDim2.fromOffset(PAD - 4, 7))
 
 -- Цифры матча: пять плиток и кнопка «Статистика» в один ряд
 local STRIP_H, TILE_GAP, STATS_W = 44, 6, 72 -- высота как у кнопок карточки: «Статистика» под палец
 local STAT_TILES = {
-	{ key = "seconds", caption = "Время", record = "fastestWin" },
-	{ key = "gold", caption = "В казну", record = "gold" },
-	{ key = "camps", caption = "Лагеря", record = "camps" },
-	{ key = "towers", caption = "Башни" },
-	{ key = "armyLevel", caption = "Армия", record = "armyLevel" },
+	{ key = "seconds", caption = "Время", icon = "hourglass", record = "fastestWin" },
+	{ key = "gold", caption = "В казну", icon = "coins", record = "gold" },
+	{ key = "camps", caption = "Лагеря", icon = "battle", record = "camps" },
+	{ key = "towers", caption = "Башни", icon = "tower" },
+	{ key = "armyLevel", caption = "Армия", icon = "army", record = "armyLevel" },
 }
 local TILE_W = math.floor((W - 2 * PAD - STATS_W - #STAT_TILES * TILE_GAP) / #STAT_TILES)
 local strip = make("Frame", { Name = "MatchStats", BackgroundTransparency = 1, Size = UDim2.fromOffset(W - 2 * PAD, STRIP_H) }, card)
@@ -94,6 +96,7 @@ for i, t in ipairs(STAT_TILES) do
 		Size = UDim2.new(1, -4, 0, 14), Position = UDim2.fromOffset(2, 26), BackgroundTransparency = 1,
 		Font = Enum.Font.GothamMedium, TextSize = 11, TextColor3 = MUTED, Text = t.caption,
 	}, tile)
+	Theme.picture(tile, "StatIcon", t.icon, 18, UDim2.fromOffset(-8, -9)) -- выступает над углом плитки, число не закрывает
 	statTiles[i] = { def = t, value = value, caption = caption, stroke = stroke }
 end
 local statsButton = make("TextButton", {

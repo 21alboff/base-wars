@@ -27,6 +27,14 @@
   "id": 125164212426871,
   "sha": "19ae31b311419ed1"
  },
+ "class_necro": {
+  "id": 77351533616079,
+  "sha": "dd4596a298cf3841"
+ },
+ "class_rogue": {
+  "id": 133022630730684,
+  "sha": "7f6a3aa29eca69d3"
+ },
  "coins": {
   "id": 115707071663877,
   "sha": "86aa413dcf268c7a"
@@ -51,13 +59,97 @@
   "id": 137439854001165,
   "sha": "d8e5baa69db3158d"
  },
+ "horn": {
+  "id": 129788769422367,
+  "sha": "e2cc0f9576945fa2"
+ },
  "hourglass": {
   "id": 104544199969940,
   "sha": "a40f55f068237f4c"
  },
+ "item_apprentice": {
+  "id": 126950533722714,
+  "sha": "0e47a84fa9a89ba4"
+ },
+ "item_boneAmulet": {
+  "id": 102230144814534,
+  "sha": "4807e784c80ebf7e"
+ },
+ "item_boneCrown": {
+  "id": 120477060636956,
+  "sha": "b1490df1fe11b640"
+ },
+ "item_decayShroud": {
+  "id": 114427140009519,
+  "sha": "6fb425795a39efd6"
+ },
+ "item_eclipseCrown": {
+  "id": 140561483969891,
+  "sha": "9cd3563b5089eafe"
+ },
+ "item_heavyBracer": {
+  "id": 74107071664469,
+  "sha": "3327a7d865727fd8"
+ },
+ "item_hunterMask": {
+  "id": 102649727745890,
+  "sha": "3f6f06a619b8a649"
+ },
+ "item_lightBoots": {
+  "id": 117811017660061,
+  "sha": "7f883d9acf3c91d8"
+ },
+ "item_poisonBelt": {
+  "id": 109848269713319,
+  "sha": "926060bf1af476f8"
+ },
+ "item_ribArmor": {
+  "id": 115130118979514,
+  "sha": "9a62e6fc8250d7ef"
+ },
+ "item_shadowDagger": {
+  "id": 82817957454795,
+  "sha": "17bc9788224ea508"
+ },
+ "item_skullLantern": {
+  "id": 78388846356846,
+  "sha": "95ab426395a67134"
+ },
+ "item_sparkRing": {
+  "id": 132039442233756,
+  "sha": "ff796e7d6ca23742"
+ },
+ "item_starMantle": {
+  "id": 121286280122117,
+  "sha": "7928e34552bded17"
+ },
+ "item_stormEye": {
+  "id": 93013425394433,
+  "sha": "f850639affd509dc"
+ },
+ "item_stormStaff": {
+  "id": 92646029347216,
+  "sha": "9c0d844168b68fb5"
+ },
+ "item_twinBlades": {
+  "id": 88479559928106,
+  "sha": "95006cdf477ed023"
+ },
+ "item_windCloak": {
+  "id": 93350478897039,
+  "sha": "f350082fee46f6d4"
+ },
+ "lock": {
+  "id": 85670074478328,
+  "sha": "5b781d083b8e0332"
+ },
  "mana": {
   "id": 93809152457847,
   "sha": "3cda4b7eb91e3f1f"
+ },
+ "map": {
+  "id": 106989991897417,
+  "sha": "527b9a18c22a8cc4"
  },
  "potion": {
   "id": 89626587884678,
@@ -83,6 +175,114 @@
   "id": 127605442367238,
   "sha": "b386f7c120ebf569"
  },
+ "relic": {
+  "id": 99617126412540,
+  "sha": "d9f0ba19fb45faf1"
+ },
+ "seal": {
+  "id": 104556380675248,
+  "sha": "7040b17d2151f566"
+ },
+ "sk_arrow": {
+  "id": 78722696629626,
+  "sha": "acd9c8a539a84663"
+ },
+ "sk_backstab": {
+  "id": 124884122950141,
+  "sha": "d0c2cbedcd8c5a0f"
+ },
+ "sk_blink": {
+  "id": 113198027838521,
+  "sha": "ab39417841dfd3b4"
+ },
+ "sk_bonewall": {
+  "id": 123574706693534,
+  "sha": "74b92447bee3595c"
+ },
+ "sk_dash": {
+  "id": 107204282626426,
+  "sha": "f9d1c4cda40051ac"
+ },
+ "sk_deadgrip": {
+  "id": 94846856249002,
+  "sha": "8aade732310fbde4"
+ },
+ "sk_decay": {
+  "id": 113950943308883,
+  "sha": "47b1be8162d75493"
+ },
+ "sk_eclipse": {
+  "id": 93929373186106,
+  "sha": "6284a6aebcf8a229"
+ },
+ "sk_fallen": {
+  "id": 92049969107800,
+  "sha": "a874c750318ca1a2"
+ },
+ "sk_heavystep": {
+  "id": 94328388404927,
+  "sha": "2ad2764d50ee65d2"
+ },
+ "sk_kick": {
+  "id": 138975452273524,
+  "sha": "83f1c62c0a52ae20"
+ },
+ "sk_lifesteal": {
+  "id": 73893656734385,
+  "sha": "c9bd5635c21e420d"
+ },
+ "sk_lightfeet": {
+  "id": 82281862787731,
+  "sha": "d1356440b24f9040"
+ },
+ "sk_luck": {
+  "id": 134544322904032,
+  "sha": "f3b426f779ce1fe5"
+ },
+ "sk_mark": {
+  "id": 127708369656281,
+  "sha": "744cf64aed3964cc"
+ },
+ "sk_poison": {
+  "id": 83477092995993,
+  "sha": "6cfda52423fae448"
+ },
+ "sk_refund": {
+  "id": 127539400623906,
+  "sha": "fb4266d8011a9ac0"
+ },
+ "sk_resonance": {
+  "id": 120612566882365,
+  "sha": "bf4cf2b884eee939"
+ },
+ "sk_shield": {
+  "id": 96257135817541,
+  "sha": "e4556fb10e13887c"
+ },
+ "sk_skeletons": {
+  "id": 138896195722407,
+  "sha": "e167eb114c9d6435"
+ },
+ "sk_smoke": {
+  "id": 128962078316785,
+  "sha": "e52a3377d978901e"
+ },
+ "sk_spellblade": {
+  "id": 79465991717929,
+  "sha": "e927646307cb90bf"
+ },
+ "sk_undying": {
+  "id": 92187488886532,
+  "sha": "fdc818b4b9518c7f"
+ },
+ "sk_warp": {
+  "id": 128553853762444,
+  "sha": "718d68348b19cda9"
+ },
+ "star": {
+  "id": 123994203054002,
+  "sha": "75513bd7162e02cb"
+ },
  "stats": {
   "id": 98215170347261,
   "sha": "c8ba8a1b3a3a2404"
@@ -91,8 +291,32 @@
   "id": 137384120827314,
   "sha": "bb3c6fee2d228f94"
  },
+ "tower": {
+  "id": 124821578092199,
+  "sha": "b8215a3484c374d6"
+ },
  "trophy": {
   "id": 105162235686456,
   "sha": "5ef4bc754c789699"
+ },
+ "unit_archer": {
+  "id": 75687095752084,
+  "sha": "709a2ea22b4718bd"
+ },
+ "unit_cavalry": {
+  "id": 81189399409289,
+  "sha": "21692c93a2cdfc69"
+ },
+ "unit_siege": {
+  "id": 90443240163467,
+  "sha": "e83e6825e0739765"
+ },
+ "unit_spear": {
+  "id": 102638819854575,
+  "sha": "62fd7466f2f29bed"
+ },
+ "veterans": {
+  "id": 80772213722624,
+  "sha": "52408fddb8c0b76a"
  }
 }
