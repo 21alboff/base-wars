@@ -209,6 +209,7 @@ task.spawn(function()
 			model:ScaleTo(model:GetScale() * Life.SCALE)
 			model.Name = "Guard" .. slot
 			model:SetAttribute("Slot", slot)
+			model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic -- клиент берёт стража, когда он пришёл целиком
 			for _, p in ipairs(model:GetDescendants()) do
 				if p:IsA("BasePart") then
 					p.CanCollide, p.CanTouch, p.CanQuery, p.CastShadow = false, false, false, false

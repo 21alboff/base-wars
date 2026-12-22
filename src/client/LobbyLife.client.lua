@@ -25,6 +25,9 @@ local NEAR = 420 -- камера дальше этого от центра пл�
 local HIDDEN = CFrame.new(0, -5000, 0)
 local SHOULDER = Vector3.new(0.3, 1.32, -0.35) -- правое плечо птицы при масштабе 1 (tools/hdcloud/bird_sculpt.py)
 
+if workspace:GetAttribute("MatchRoom") then
+	return -- в комнате матча площадь пустая, на ней стоят пару секунд до боя
+end
 local rng = Random.new()
 local castle = workspace:WaitForChild("LobbyCastle", 300)
 local floor = castle and castle:WaitForChild("Floor", 60)

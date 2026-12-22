@@ -54,8 +54,8 @@ local function facingOf(side)
 end
 
 -- Площадь лобби с точкой появления: зовётся самым первым, до мира и до входа игроков
-function Visuals.buildLobby()
-	TerrainGen.buildLobby()
+function Visuals.buildLobby(room)
+	TerrainGen.buildLobby(room)
 end
 Visuals.inLobby = LobbyCastle.contains
 Visuals.fellFromLobby = LobbyCastle.fellFrom

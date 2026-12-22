@@ -17,7 +17,8 @@ local Races = require(Shared:WaitForChild("Races"))
 local Army = require(Shared:WaitForChild("Army")).new(Config)
 local ArmyPower = require(Shared:WaitForChild("ArmyPower"))
 local Visuals = require(script.Parent:WaitForChild("Visuals"))
-Visuals.buildLobby() -- до всего остального: игрок, вошедший первым, должен появиться в лобби, а не на поле боя
+local Rooms = require(script.Parent:WaitForChild("Rooms")) -- каждый матч на своём сервере
+Visuals.buildLobby(Rooms.isMatchServer()) -- до всего остального: игрок, вошедший первым, должен появиться в лобби, а не на поле боя
 local Profiles = require(script.Parent:WaitForChild("Profiles")) -- сохранение прогресса: итоги матчей в статистику
 local Heroes = require(script.Parent:WaitForChild("Heroes"))
 local LaneDefense = require(script.Parent:WaitForChild("LaneDefense"))
@@ -25,7 +26,6 @@ local BotHero = require(script.Parent:WaitForChild("BotHero"))
 local Modes = require(Shared:WaitForChild("Modes"))
 local PlayerStats = require(Shared:WaitForChild("PlayerStats")) -- статистика игрока: цифры матча в профиль
 local Parties = require(Shared:WaitForChild("Parties")) -- группы друзей в лобби
-local Rooms = require(script.Parent:WaitForChild("Rooms")) -- каждый матч на своём сервере
 -- Этот сервер — комната одного матча (а не лобби): клиенты прячут выбор режима, лобби-арки не нужны
 local ROOM = Rooms.isMatchServer()
 workspace:SetAttribute("MatchRoom", ROOM or nil)
