@@ -344,29 +344,31 @@ local function yard(ctx, parent)
 	end
 end
 
--- Дома монастыря, которые стоят всегда: все разные, по кругу вокруг замка
+-- Дома монастыря, все разные, по кругу вокруг замка. Появляются вместе с купленными зданиями (Homes.village), последней — пагода у моста
 local HOUSES = {
 	{ "Cells", -122, 142, { w = 34, d = 15, h = 2, bw = 30, bd = 9, bh = 8, roofs = { { 37, 17, 10.6, 7 } } } },
 	{ "Stupa", -149, 142, { w = 24, d = 24, h = 3, bw = 13, bd = 13, bh = 13, roofs = {} } },
 	{ "Store", 122, 142, { w = 20, d = 18, h = 1.4, stairs = 7, bw = 15, bd = 11, bh = 13, roofs = { { 22, 18, 15, 11 } } } },
 	{ "Shrine", 149, 142, { w = 18, d = 18, h = 2, roofs = { { 21, 21, 13, 3.4 }, { 15, 15, 20, 7 } } } },
 }
-local function houses(ctx, parent)
-	for _, h in ipairs(HOUSES) do
-		local x, z, yaw = around(h[2], h[3])
-		local frame = ctx.at(x, z, yaw)
-		local k = kit(put(ctx, parent, h[1], frame, { shadow = true }), frame)
-		house(k, h[4])
-		if h[1] == "Shrine" then
-			for i = 0, 3 do
-				Kit.solid(k.tube(1.6, 11, i % 2 == 0 and 6.4 or -6.4, 7.5, i < 2 and 6.4 or -6.4, LACQUER, Mat.Wood))
-			end
-			Kit.solid(k.box(10, 6, 2, 0, 5, 4.4, GOLD, Mat.Metal))
-		end
-		local stupa = h[1] == "Stupa"
-		glow(Kit.new(parent, frame), 0, stupa and 27 or 8, stupa and 0 or -h[4].d / 2, 24, 1.6, stupa and GLOW or PAPER)
+function TempleLand.house(ctx, i, parent)
+	local h = HOUSES[i]
+	if not h then
+		pagoda(ctx, parent, ctx.at(84, -180, 155), 1, true)
+		return
 	end
-	pagoda(ctx, parent, ctx.at(84, -180, 155), 1, true)
+	local x, z, yaw = around(h[2], h[3])
+	local frame = ctx.at(x, z, yaw)
+	local k = kit(put(ctx, parent, h[1], frame, { shadow = true }), frame)
+	house(k, h[4])
+	if h[1] == "Shrine" then
+		for n = 0, 3 do
+			Kit.solid(k.tube(1.6, 11, n % 2 == 0 and 6.4 or -6.4, 7.5, n < 2 and 6.4 or -6.4, LACQUER, Mat.Wood))
+		end
+		Kit.solid(k.box(10, 6, 2, 0, 5, 4.4, GOLD, Mat.Metal))
+	end
+	local stupa = h[1] == "Stupa"
+	glow(Kit.new(parent, frame), 0, stupa and 27 or 8, stupa and 0 or -h[4].d / 2, 24, 1.6, stupa and GLOW or PAPER)
 end
 
 -- Горы, скальные столбы, ледопады, сосны и валуны
@@ -471,7 +473,6 @@ function TempleLand.build(ctx, parent)
 		ramp(kit(site, frame), 18, 0, 0.3, 16, 10.1)
 	end
 	temple(ctx, parent)
-	houses(ctx, parent)
 	for _, t in ipairs(ctx.land.torches) do
 		torch(ctx, parent, t)
 	end

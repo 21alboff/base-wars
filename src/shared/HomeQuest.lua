@@ -9,8 +9,8 @@ local HomeQuest = {}
 HomeQuest.Steps = {
 	talk = { n = 1, title = "Свой замок", text = "Поговорите с гоблином-управляющим у кассы", target = "goblin" },
 	sign = { n = 2, title = "Договор", text = "Подпишите договор в главной башне", target = "desk", mark = "Договор" },
-	sawmill = { n = 3, title = "Лесопилка", text = "Ключи у вас. Поставьте лесопилку", target = "sawmill", mark = "Лесопилка" },
-	quarry = { n = 4, title = "Каменоломня", text = "Теперь поставьте каменоломню", target = "quarry", mark = "Каменоломня" },
+	sawmill = { n = 3, title = "Лесопилка", text = "Ключи у вас. Поставьте лесопилку", again = "Лесопилка уже стоит, соберите с неё монеты", target = "sawmill", mark = "Лесопилка" },
+	quarry = { n = 4, title = "Каменоломня", text = "Теперь поставьте каменоломню", again = "Каменоломня уже стоит, соберите с неё монеты", target = "quarry", mark = "Каменоломня" },
 	report = { n = 5, title = "Всё готово", text = "Сдайте работу управляющему на пристани", target = "report", mark = "Управляющий" },
 }
 HomeQuest.COUNT = 5
@@ -28,16 +28,65 @@ function HomeQuest.step(data, race)
 		return nil
 	elseif q == "sail" then
 		return "sign"
-	elseif q ~= "signed" then
+	elseif q ~= "signed" and not table.find(HomeQuest.WORKS, q) then
 		return "talk"
 	end
+	-- Шаг пройден, когда здание поставлено по заданию (HomeQuest.work): у прежних игроков лесопилка могла стоять и до
+	-- договора, шаг всё равно остаётся. Замок посреди квеста сменили на другой — его здания тоже надо поставить.
+	local passed = table.find(HomeQuest.WORKS, q) or 0
 	local c = data.base.castles[race]
-	for _, id in ipairs(HomeQuest.WORKS) do
-		if not (c and c[id]) then
+	for i, id in ipairs(HomeQuest.WORKS) do
+		if i > passed or not (c and c[id]) then
 			return id
 		end
 	end
 	return "report"
+end
+
+-- Что написать на шаге. У здания, которое уже стоит, шаг другой: собрать с него монеты
+function HomeQuest.text(data, race, step)
+	local s, c = HomeQuest.Steps[step], data.base.castles[race]
+	return s.again and c and c[step] and s.again or s.text
+end
+
+-- Здание id поставлено или с него собрали монеты: шаг пройден. true, если это был текущий шаг
+function HomeQuest.work(data, race, id)
+	local at, passed = table.find(HomeQuest.WORKS, id), table.find(HomeQuest.WORKS, data.base.quest) or 0
+	local c = data.base.castles[race]
+	if (data.base.quest ~= "signed" and passed == 0) or at ~= passed + 1 or not (c and c[id]) then
+		return false
+	end
+	data.base.quest = id
+	return true
+end
+
+-- Следующая цель после квеста: первое непостроенное здание, оно же самое дешёвое. nil, если построено всё.
+-- castle — ответ Economy.castle, priceOf(id) — цена. kind: "build" — монет хватает, "collect" — пора собрать доход,
+-- "wait" — копим; hours — через сколько часов хватит вместе с тем, что лежит в зданиях
+function HomeQuest.goal(plots, built, castle, priceOf)
+	local plot, done = nil, 0
+	for _, p in ipairs(plots) do
+		if built[p.id] then
+			done += 1
+		else
+			plot = plot or p
+		end
+	end
+	if not plot then
+		return nil
+	end
+	local price = priceOf(plot.id)
+	local g = { plot = plot, price = price, coins = castle.coins, stored = castle.stored, rate = castle.rate, done = done, all = #plots,
+		missing = math.max(0, price - castle.coins), hours = 0 }
+	if g.missing == 0 then
+		g.kind = "build"
+	elseif castle.stored > 0 and (castle.stored >= g.missing or castle.stored >= castle.cap / 2) then
+		g.kind = "collect"
+	else
+		g.kind = "wait"
+		g.hours = castle.rate > 0 and math.ceil((g.missing - castle.stored) / castle.rate) or 0
+	end
+	return g
 end
 
 -- Договор ещё не подписан: лесопилку и рудник ставить рано
@@ -45,9 +94,9 @@ function HomeQuest.unsigned(data)
 	return data.base.quest == "sail"
 end
 
--- Лесопилка и рудник заводятся сами при входе: квест пройден (это вторая база) или игрок был до квеста
+-- Лесопилка и рудник заводятся сами при входе только на второй базе, когда квест пройден
 function HomeQuest.autoWorks(data)
-	return data.base.quest == "done" or (data.base.quest == "" and data.base.open == true)
+	return data.base.quest == "done"
 end
 
 function HomeQuest.start(data)
@@ -66,9 +115,10 @@ function HomeQuest.sign(data)
 	return true
 end
 
--- Места под здания открываются, когда квест сдан. Прежним игрокам, которые его не брали, открыты сразу.
+-- Места под здания открываются, когда квест сдан. Прежние игроки проходят его тоже: он начинается сам на пристани
+-- (Server.HomeBase.Quest.prepare), купленные раньше здания и монеты остаются.
 function HomeQuest.plotsOpen(data)
-	return data.base.quest == "done" or (data.base.quest == "" and data.base.open == true)
+	return data.base.quest == "done"
 end
 
 -- Работу сдают управляющему, когда оба здания стоят. Возвращает true один раз.

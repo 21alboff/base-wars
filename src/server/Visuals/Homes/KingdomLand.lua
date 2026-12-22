@@ -80,6 +80,30 @@ local HOUSES = {
 	Potter = { { 23.75, 14.98, 14.14, 3.12, -0.82 }, { 16, 9, 11, 0, 0 }, { 6.4, 6, 6.4, 11.6, -1.6 } },
 }
 
+-- Дом номер i: на пустом острове их нет, деревня растёт вместе с купленными зданиями (Homes.village).
+-- Последний — хижина рыбака у причала
+function Land.house(ctx, i, parent)
+	local b = brush(ctx, parent)
+	local h = ctx.land.houses[i]
+	if not h then
+		local hut = ctx.at(-124, -114, -30)
+		b.model("Home_FisherHut", hut, { 18.4, 16.7, 14.5 }, { shadow = true, base = 4 })
+		block(b.near, hut, 14.5, 12, 11, 1, 0)
+		return
+	end
+	local e = HOUSES[h.kind]
+	local cf = ctx.at(h.x, h.z, h.yaw)
+	b.model("Isle_House" .. h.kind, cf * CFrame.new(e[1][4], 0, e[1][5]), { e[1][1], e[1][2], e[1][3] }, { shadow = true, base = 3 })
+	for j = 2, #e do
+		local q = e[j]
+		block(b.near, cf, q[1], q[2], q[3], q[4], q[6] or 0, q[5])
+	end
+	for _, s in ipairs({ -1, 1 }) do
+		local p = ctx.origin:PointToObjectSpace((cf * CFrame.new(s * (e[1][1] / 2 + 1.5), 0, -e[1][3] / 2 + 1)).Position)
+		b.plant((i + s) % 3 == 0 and "Lavender" or i % 2 == 0 and "Oleander" or "Flowers", p.X, p.Z, 2.6 + (i % 2) * 1.6, h.x)
+	end
+end
+
 local function village(ctx, b)
 	local land, S = ctx.land, ctx.land.square
 	local mid = ctx.at(S.x, S.z)
@@ -118,19 +142,6 @@ local function village(ctx, b)
 		local post = Kit.solid(Kit.new(b.near, cf).tube(1, 9, 0, 4.5, 0, C.iron, M.Metal))
 		if i % 2 == 0 then
 			lamp(post, WARM, 0.9, 24)
-		end
-	end
-	for i, h in ipairs(land.houses) do
-		local e = HOUSES[h.kind]
-		local cf = ctx.at(h.x, h.z, h.yaw)
-		b.model("Isle_House" .. h.kind, cf * CFrame.new(e[1][4], 0, e[1][5]), { e[1][1], e[1][2], e[1][3] }, { shadow = true, base = 3 })
-		for j = 2, #e do
-			local q = e[j]
-			block(b.near, cf, q[1], q[2], q[3], q[4], q[6] or 0, q[5])
-		end
-		for _, s in ipairs({ -1, 1 }) do
-			local p = ctx.origin:PointToObjectSpace((cf * CFrame.new(s * (e[1][1] / 2 + 1.5), 0, -e[1][3] / 2 + 1)).Position)
-			b.plant((i + s) % 3 == 0 and "Lavender" or i % 2 == 0 and "Oleander" or "Flowers", p.X, p.Z, 2.6 + (i % 2) * 1.6, h.x)
 		end
 	end
 	-- беседка под бугенвиллеей у площади, колодец, телега, указатель у ворот
@@ -217,10 +228,7 @@ local function harbor(ctx, b)
 	local ramp = Kit.new(b.near, ctx.at(X, -118.5, 0))
 	local rise = land.height(X, -116) - DECK
 	Kit.solid(ramp.box(7.6, 0.8, 9, 0, DECK - land.height(X, -118.5) + rise / 2 - 0.4, 0, rgb(150, 106, 66), M.Planks, -math.deg(math.atan2(rise, 9))))
-	-- дом рыбака, лодки, снасти
-	local hut = ctx.at(-124, -114, -30)
-	b.model("Home_FisherHut", hut, { 18.4, 16.7, 14.5 }, { shadow = true, base = 4 })
-	block(b.near, hut, 14.5, 12, 11, 1, 0)
+	-- лодки и снасти
 	for i, s in ipairs({ { -70, -166, 200 }, { -102, -152, 14 }, { -50, -178, 120 } }) do
 		local cf = sea(s[1], s[2], s[3], -0.75)
 		local boat = b.model("Home_Boat", cf, { 5.4, 16.65, 17.5 }, { shadow = true })

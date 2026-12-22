@@ -73,9 +73,15 @@ end
 
 local function goSomewhere(b, st)
 	local x, z = st.x, st.z
-	if #b.land.homes > 0 and rng:NextNumber() < 0.5 then
+	local homes, houses = {}, b.model:GetAttribute("Houses") or 0
+	for _, h in ipairs(b.land.homes) do -- дома деревни появляются по мере стройки
+		if not h.house or h.house <= houses then
+			table.insert(homes, h)
+		end
+	end
+	if #homes > 0 and rng:NextNumber() < 0.5 then
 		-- отдохнуть в доме: дошёл до двери, скрылся внутри, через время вышел
-		local home = b.land.homes[rng:NextInteger(1, #b.land.homes)]
+		local home = homes[rng:NextInteger(1, #homes)]
 		walkTo(st, Rules.route(x, z, home.door[1], home.door[2], b.land), function()
 			st.mode = "rest"
 			st.untilT = os.clock() + rng:NextNumber(12, 25)
@@ -190,7 +196,7 @@ local function trackBase(model)
 	if typeof(origin) ~= "CFrame" then
 		return
 	end
-	local b = { origin = origin, residents = {}, land = HomeWorlds.get(model:GetAttribute("Race")) }
+	local b = { model = model, origin = origin, residents = {}, land = HomeWorlds.get(model:GetAttribute("Race")) }
 	bases[model] = b
 	local function watchHolder(holder)
 		if holder.Name ~= "Residents" then

@@ -414,10 +414,6 @@ local HOUSE_BOX = {
 
 local function village(ctx, parent)
 	local land = ctx.land
-	for _, h in ipairs(land.houses) do
-		local cf, b = ctx.at(h[2], h[3], h[4]), HOUSE_BOX[h[1]]
-		body(put(ctx, parent, h[1], cf * CFrame.new(0, 0.4, 0)), cf, b[1], b[2], b[3], 0, 0, b[4])
-	end
 	for i, l in ipairs(land.lamps) do
 		lamp(ctx, parent, ctx.at(l[1], l[2], l[3]), i)
 	end
@@ -470,6 +466,13 @@ local function village(ctx, parent)
 		local cf = ctx.at(n[1], n[2], n[3])
 		body(put(ctx, parent, "Net", cf), cf, 14, 8, 0.6, 0, 0, 0)
 	end
+end
+
+-- Дом номер i на своём помосте: появляется вместе с купленными зданиями (Homes.village)
+function PiratesLand.house(ctx, i, parent)
+	local h = ctx.land.houses[i]
+	local cf, b = ctx.at(h[2], h[3], h[4]), HOUSE_BOX[h[1]]
+	body(put(ctx, parent, h[1], cf * CFrame.new(0, 0.4, 0)), cf, b[1], b[2], b[3], 0, 0, b[4])
 end
 
 function PiratesLand.build(ctx, parent)
