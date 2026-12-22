@@ -395,3 +395,52 @@ do
 	assert(not ok and err == STOP, err)
 	assert(i == #steps + 1, "полоска проверена не до конца")
 end
+
+-- Надписи лагерей: одна, у ближайшего лагеря, не дальше 60 от героя и не сквозь стены
+do
+	local folder = workspace:FindFirstChild("Creeps")
+	for _, m in ipairs(folder:GetChildren()) do
+		if m.Name == "CampMarker" then
+			assert(m:FindFirstChildOfClass("BillboardGui").AlwaysOnTop == false, "надпись лагеря видна сквозь стены")
+			m.Parent = nil
+		end
+	end
+	local function marker(x)
+		local m, gui = Instance.new("Part"), Instance.new("BillboardGui")
+		m.Name, m.Position = "CampMarker", Vector3.new(x, 16, 0)
+		gui.Enabled, gui.MaxDistance, gui.Parent = true, 80, m
+		m.Parent = folder
+		return gui
+	end
+	local a, b = marker(0), marker(40)
+	local hrp = game:GetService("Players").LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+	local function at(x)
+		return function() hrp.CFrame = CFrame.new(x, 0, 0) end
+	end
+	local steps = { -- { действие, видна ли A, видна ли B }
+		{ at(-200), false, false },
+		{ at(5), true, false },
+		{ at(21), true, false }, -- чуть ближе к B: надпись не мигает на середине
+		{ at(35), false, true },
+		{ function() b.Enabled = false end, true, false }, -- зачищенный лагерь уступает соседу
+		{ function() b.Enabled = true end, false, true },
+		{ at(105), false, true }, -- запас на границе
+		{ at(115), false, false },
+	}
+	local i = 0
+	task.wait = function()
+		if i > 0 then
+			assert((a.MaxDistance > 1) == steps[i][2] and (b.MaxDistance > 1) == steps[i][3], "надписи лагерей, шаг " .. i)
+		end
+		i += 1
+		if not steps[i] then
+			error("стоп", 0)
+		end
+		steps[i][1]()
+	end
+	local ok, err = pcall(function()
+		require("CampLabels")
+	end)
+	assert(not ok and err == "стоп", err)
+	assert(i == #steps + 1, "надписи проверены не до конца")
+end

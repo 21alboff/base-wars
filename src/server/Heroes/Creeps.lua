@@ -291,7 +291,7 @@ local function heroes()
 	return list
 end
 
--- Метка над кэмпом: уровень и цвет, видна издалека над деревьями
+-- Метка над кэмпом: уровень и цвет. Стены её закрывают; клиент (CampLabels) показывает только ближайшую к герою
 local function buildMarker(camp)
 	local old = camp.marker
 	if old then
@@ -309,8 +309,9 @@ local function buildMarker(camp)
 	anchor.CFrame = CFrame.new(camp.center + Vector3.new(0, 16, 0))
 	local gui = Instance.new("BillboardGui")
 	gui.Size = UDim2.fromOffset(150, 74)
-	gui.AlwaysOnTop = true
-	gui.MaxDistance = 220
+	gui.AlwaysOnTop = false
+	gui.LightInfluence = 0 -- ночью надпись не темнеет
+	gui.MaxDistance = 80
 	local text = Instance.new("TextLabel")
 	text.Name = "Level"
 	text.Size = UDim2.new(1, 0, 0, 50)
