@@ -20,6 +20,5 @@
 
 ## Как загрузить
 
-1. Studio: View → Asset Manager → Bulk Import, выбрать все 16 картинок из этой папки.
-2. У каждой: правый клик → Copy Asset ID.
-3. Вписать в `Theme.Icons` (например `battle = "rbxassetid://123456"`).
+`python3 tools/icons/upload_icons.py` загружает новые и изменённые картинки в аккаунт Roblox и сам вписывает
+номера в `Theme.Icons`. Вручную то же делается в Studio: Window → Asset Manager → импорт, затем Copy Asset ID.

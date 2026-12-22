@@ -802,22 +802,22 @@ end
 -- Иконки нарисованы в ChatGPT (папка assets/icons). Номер картинки пустой — знака нет, кнопка обычная.
 ------------------------------------------------------------------
 Theme.Icons = {
-	battle = "", -- скрещённые мечи: бой с ботом, бой
-	sword = "", -- меч: бой с игроком, удар
-	potion = "", -- зелье
-	coins = "", -- монеты: магазин, покупка, «в казну»
-	castle = "", -- замок: моя база
-	book = "", -- книга: обучение
-	hat = "", -- шляпа мага: класс
-	boot = "", -- крылатый сапог: скачок
-	heart = "", -- сердце: здоровье
-	mana = "", -- кристалл маны
-	hourglass = "", -- песочные часы: таймер
-	chest = "", -- сундук: казна
-	race_kingdom = "", -- гербы рас
-	race_midnight = "",
-	race_lotus = "",
-	race_brotherhood = "",
+	battle = "rbxassetid://94943303010127", -- скрещённые мечи: бой с ботом, бой
+	sword = "rbxassetid://137384120827314", -- меч: бой с игроком, удар
+	potion = "rbxassetid://89626587884678", -- зелье
+	coins = "rbxassetid://115707071663877", -- монеты: магазин, покупка, «в казну»
+	castle = "rbxassetid://134545342361295", -- замок: моя база
+	book = "rbxassetid://120943432844920", -- книга: обучение
+	hat = "rbxassetid://89959432828056", -- шляпа мага: класс
+	boot = "rbxassetid://97898118211400", -- крылатый сапог: скачок
+	heart = "rbxassetid://137439854001165", -- сердце: здоровье
+	mana = "rbxassetid://93809152457847", -- кристалл маны
+	hourglass = "rbxassetid://104544199969940", -- песочные часы: таймер
+	chest = "rbxassetid://125164212426871", -- сундук: казна
+	race_kingdom = "rbxassetid://94868663395866", -- гербы рас
+	race_midnight = "rbxassetid://127605442367238",
+	race_lotus = "rbxassetid://102195086530022",
+	race_brotherhood = "rbxassetid://124765768716522",
 }
 -- Какая иконка у кнопки: ищем кусок слова в тексте кнопки (без учёта больших букв), первое совпадение
 Theme.IconRules = {
@@ -825,6 +825,7 @@ Theme.IconRules = {
 	{ "с игрок", "sword" },
 	{ "обучен", "book" },
 	{ "учебн", "book" },
+	{ "урок", "book" },
 	{ "баз", "castle" },
 	{ "замок", "castle" },
 	{ "класс", "hat" },
@@ -895,6 +896,18 @@ local function iconImage(key, parent, props)
 	return img
 end
 
+-- Хватит ли надписи места рядом с плиткой. Ширину жирных букв берём с запасом (0,62 от высоты):
+-- настоящую Roblox знает только после раскладки, а она зависит от нашего же отступа.
+local LETTER = 0.62
+local function signFits(btn, w, t)
+	local longest = 0
+	for line in string.gmatch((string.gsub(btn.Text, "<[^>]*>", "")), "[^\n]+") do
+		longest = math.max(longest, utf8.len(line) or #line)
+	end
+	local letters = btn.TextScaled and 12 or btn.TextSize -- сжимаемой надписи оставляем хотя бы 12
+	return longest * letters * LETTER <= w - t - 12
+end
+
 -- Знак на широкой кнопке: плитка цвета кнопки слева, иконка чуть выступает над плиткой,
 -- сама кнопка — тёмная плашка, текст сдвинут вправо отступом (UIPadding внутри кнопки, кнопка не двигается)
 function Theme.sign(btn)
@@ -911,7 +924,7 @@ function Theme.sign(btn)
 		local h, w = size.Y, size.X
 		local tile = btn:FindFirstChild("ThemeSign")
 		local pad = btn:FindFirstChild("ThemeSignPad")
-		if not key or h < 34 or w < h * 2.4 then
+		if not key or h < 34 or w < h * 2.4 or not signFits(btn, w, math.floor(h - 10)) then
 			if tile then
 				tile.Visible = false
 			end
@@ -963,6 +976,7 @@ function Theme.sign(btn)
 	end
 	apply()
 	btn:GetPropertyChangedSignal("Text"):Connect(apply)
+	btn:GetPropertyChangedSignal("TextSize"):Connect(apply)
 	btn:GetPropertyChangedSignal("AbsoluteSize"):Connect(apply)
 	return apply
 end

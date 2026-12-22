@@ -44,6 +44,12 @@ end
 
 local screen = Instance.new("ScreenGui")
 
+-- номера картинок настоящие; дальше проверяем вид без картинок, а стиль «Знаки» ставит свои
+for key, id in pairs(Theme.Icons) do
+	check(type(id) == "string" and id:match("^rbxassetid://%d+$") ~= nil, "у картинки " .. key .. " есть номер в Roblox")
+	Theme.Icons[key] = ""
+end
+
 ------------------------------------------------------------------
 -- Цвета
 ------------------------------------------------------------------
@@ -350,6 +356,8 @@ if Theme.STYLE == "sigil" then
 	-- текст сменился на тот, у которого нет иконки: знак уходит, кнопке возвращается её цвет
 	bot.Text = "Отмена"
 	check(not tile.Visible and bot.BackgroundColor3 == Theme.Colors.Blue and pad.PaddingLeft.Offset == 0, "без знака кнопка снова своего цвета и без отступа")
+	bot.Text = "Бой с ботом и ещё длинные слова"
+	check(not tile.Visible and pad.PaddingLeft.Offset == 0, "длинной надписи не хватает места: кнопка без знака, текст не наезжает")
 	bot.Text = "Бой с игроком"
 	check(tile.Visible and tile:FindFirstChild("ThemeSignIcon").Image == Theme.icon("sword"), "новый текст — новая иконка")
 	check(win:FindFirstChild("ThemeGlow") ~= nil and win:FindFirstChild("ThemeGlow").ZIndex < card.ZIndex, "у окна отсвет цвета расы под содержимым")
