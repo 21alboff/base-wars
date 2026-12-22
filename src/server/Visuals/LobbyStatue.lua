@@ -9,8 +9,8 @@ local M = Kit.Mat
 local Statue = {}
 Statue.HEIGHT = 26 -- рост фигуры без поднятого меча
 
-local GOLD = Color3.fromRGB(226, 182, 84)
-local GOLD_DARK = Color3.fromRGB(176, 132, 56)
+local GOLD = Color3.fromRGB(196, 150, 62) -- не светлее: металл на закатном солнце выгорает
+local GOLD_DARK = Color3.fromRGB(156, 114, 46)
 
 -- Меч остриём вверх, рукоять в точке cf
 local function sword(k, x, y, z)
