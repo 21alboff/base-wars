@@ -63,6 +63,17 @@ local function sign(part, text, up)
 	return label
 end
 
+-- Пока вместо настоящего прогресса временная копия (сохранение занято или не загрузилось), шаги квеста, постройки
+-- и монеты закрыты: после догрузки всё сделанное пропало бы, а здание осталось бы стоять.
+function Quest.settled(player)
+	local status = Profiles.status(player)
+	if status == "ok" or status == "offline" then
+		return true
+	end
+	Heroes.notify(player, "Прогресс ещё загружается, попробуйте чуть позже.")
+	return false
+end
+
 -- Кнопка только для хозяина, который стоит рядом
 local function prompt(b, api, part, action, object, fn)
 	local p = Instance.new("ProximityPrompt")
@@ -90,6 +101,9 @@ end
 ------------------------------------------------------------------
 -- id — у какого здания собирают: для прежних игроков это и есть шаг квеста. У стола его нет
 local function collect(b, player, id)
+	if not Quest.settled(player) then
+		return
+	end
 	local got, stepped = Profiles.update(player, function(data)
 		return Economy.collect(data, b.race, os.time()), id ~= nil and HomeQuest.work(data, b.race, id)
 	end)
@@ -114,11 +128,10 @@ end
 
 local setWork
 local function placeWork(b, api, id, player)
-	local data = Profiles.get(player)
-	if not data then
-		Heroes.notify(player, "Прогресс ещё загружается, попробуйте через несколько секунд.")
+	if not Quest.settled(player) then
 		return
 	end
+	local data = Profiles.get(player)
 	if HomeQuest.unsigned(data, b.race) then
 		Heroes.notify(player, "Сначала подпишите договор в главной башне замка.")
 		return
@@ -315,7 +328,7 @@ function Quest.request(player, action, b, api, arg)
 		end
 		return true
 	elseif action == "report" then
-		if b and b.owner == player and b.steward and api.near(player, b.steward, 24)
+		if b and b.owner == player and b.steward and api.near(player, b.steward, 24) and Quest.settled(player)
 			and Profiles.update(player, function(data)
 				local done = HomeQuest.finish(data, b.race)
 				if done then
@@ -337,6 +350,9 @@ function Quest.request(player, action, b, api, arg)
 		if not b or b.owner ~= player or not b.desk or not api.near(player, b.desk, 24) then
 			return true
 		end
+		if not Quest.settled(player) then
+			return true
+		end
 		if action == "sign" then
 			if Profiles.update(player, function(data)
 				return HomeQuest.sign(data, b.race)
@@ -346,11 +362,6 @@ function Quest.request(player, action, b, api, arg)
 		elseif action == "collect" then
 			collect(b, player)
 		else
-			local status = Profiles.status(player)
-			if status ~= "ok" and status ~= "offline" then
-				Heroes.notify(player, "Прогресс ещё загружается, попробуйте чуть позже.")
-				return true
-			end
 			if Economy.exchangeOffer(Profiles.get(player), os.time(), b.race).locked then
 				Heroes.notify(player, Economy.EXCHANGE_LOCKED .. ".")
 				return true

@@ -369,6 +369,10 @@ local function placeCard()
 end
 UiFit.onResize(cardGui, placeCard)
 player:GetAttributeChangedSignal("InHomeBase"):Connect(placeCard)
+-- открытое окно говорило о прежней базе: при входе, выходе и смене базы оно закрывается
+for _, name in ipairs({ "InHomeBase", "HomeRace", "HomeOrigin" }) do
+	player:GetAttributeChangedSignal(name):Connect(close)
+end
 
 local world = make("Folder", { Name = "HomeQuestMarks" }, workspace)
 local function ghost(size, color)
