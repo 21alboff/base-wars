@@ -198,7 +198,12 @@ cast["mage.W.B"] = function(c)
 		return
 	end
 	local cf = CFrame.lookAt(a, b)
-	Fx.blade({ a = a, b = b, width = 3, color = p.main, core = p.core, life = 0.95, draw = 0.1, tail = 0.6 })
+	Fx.blade({ a = a, b = b, width = 4, color = p.main, core = p.core, life = 0.95, draw = 0.1, tail = 0.6 })
+	-- края удара: луч задевает моба телом, поэтому бьёт шире, чем светится
+	for i = -1, 1, 2 do
+		local side = cf.RightVector * (3.2 * i)
+		Fx.blade({ a = a + d.Unit * 2 + side * 0.5, b = b + side, width = 0.5, color = p.edge, life = 0.8, delay = 0.03, draw = 0.12, tail = 0.6, thin = true })
+	end
 	Fx.blade({ a = a:Lerp(b, 0.04), b = a:Lerp(b, 0.96), width = 1.7, color = p.accent, core = p.core, life = 0.9, draw = 0.12, tail = 0.6, thin = true })
 	Fx.flower({ cf = cf * CFrame.new(0, 0, -2.4), r = 3, life = 0.95, pal = p })
 	Fx.blade({ a = a + cf.RightVector * 1.1, b = b + cf.RightVector * 0.6, width = 0.7, color = p.dark, dark = true, life = 0.8, delay = 0.05 })
@@ -228,7 +233,7 @@ cast["mage.W.C"] = function(c)
 		return CFrame.new(c.follow())
 	end
 	local center = Fx.ground(c.follow())
-	Fx.ring({ center = center, r = 2, r1 = math.min(c.r, 25), width = 1.1, color = p.main, life = 0.8 })
+	Fx.ring({ center = center, r = 2, r1 = c.r, width = 1.1, color = p.main, life = 0.8 })
 	Fx.ring({ center = center, r = 1, r1 = 9, width = 0.6, color = p.edge, life = 0.7, delay = 0.1 })
 	whirl(CFrame.new(c.follow()), 6, -1.5, p)
 	column(center, 14, 2.2, p.edge, 0, 0.7)
@@ -280,7 +285,7 @@ cast["rogue.Q.A"] = function(c)
 	if d.Magnitude < 1 then
 		return
 	end
-	cleave(a - d.Unit * 1.5, b + d.Unit * 3.5, 2.3, p, 0, 0.75)
+	cleave(a - d.Unit, b + d.Unit, 2.3, p, 0, 0.75)
 	local cf = CFrame.lookAt(b, b + d)
 	whirl(cf, 5, -0.6, p, 0.16)
 	for i = 1, 4 do -- разрез рассыпается листьями вдоль всего пути
@@ -347,12 +352,12 @@ cast["rogue.W.A"] = function(c)
 	end)
 end
 
--- Подсечка: низкий вихрь на полный круг, впереди широкий серп на всю дальность и трещины
+-- Подсечка: низкий вихрь у ног, впереди, куда и приходится удар, широкий серп на всю дальность и трещины
 cast["rogue.W.B"] = function(c)
 	local p = PAL.rogue
 	local cf = c.cf
-	whirl(cf, c.r * 0.7, -2, p, 0, 1.1)
-	Fx.arc({ cf = cf, r = c.r * 0.6, r1 = c.r, y = -1.8, from = 75, to = -75, width = 2.4, color = p.main, core = p.core, life = 0.6, delay = 0.06 })
+	whirl(cf, c.r * 0.35, -2, p, 0, 0.8)
+	Fx.arc({ cf = cf, r = c.r * 0.6, r1 = c.r, y = -1.8, from = 66, to = -66, width = 2.4, color = p.main, core = p.core, life = 0.6, delay = 0.06 })
 	impact(Fx.ground(cf * Vector3.new(0, 0, -c.r * 0.5)), c.r * 0.55, p, 0.08)
 	scatter(Fx.ground(cf * Vector3.new(0, 0, -c.r * 0.7)), c.r * 0.7, 18, p, 0.12)
 	Fx.after(0.06, function()
@@ -426,7 +431,7 @@ cast["necro.Q.B"] = function(c)
 	Fx.swirl({ cf = Fx.plane(center, r), r = r, color = p.edge, life = 1.5, speed = -200, alpha = 0.9 })
 	scatter(center, r, 18, p, 0.9, 8)
 	Fx.ring({ center = center, r = 1, r1 = r, width = 1, color = p.edge, core = p.core, life = 1.1 })
-	Fx.ring({ center = center, r = r * 1.4, r1 = r * 0.35, width = 0.6, color = p.main, life = 0.7, delay = 0.12 })
+	Fx.ring({ center = center, r = r, r1 = r * 0.35, width = 0.6, color = p.main, life = 0.7, delay = 0.12 })
 	impact(center, r * 0.6, p)
 	local count = Fx.n(10)
 	for i = 1, count do

@@ -939,6 +939,10 @@ function Skills.absorb(player, amount)
 	end
 	local take = math.min(s.shield, amount)
 	s.shield -= take
+	if s.shield <= 0 then
+		s.shield = nil
+		player:SetAttribute("ShieldBroken", (player:GetAttribute("ShieldBroken") or 0) + 1) -- кокон гаснет у всех
+	end
 	return amount - take
 end
 

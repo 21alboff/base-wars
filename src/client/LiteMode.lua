@@ -207,7 +207,7 @@ end
 local EFFECTS = { "Light", "Fire", "Smoke", "Sparkles", "ParticleEmitter", "Beam", "Trail" }
 local POST = { "BloomEffect", "SunRaysEffect", "DepthOfFieldEffect", "BlurEffect", "Clouds" }
 local saved = {} -- [эффект] = как было до лёгкого режима
-local effectConn = nil
+local effectConn, goneConn = nil, nil
 
 local function isA(d, list)
 	for _, c in ipairs(list) do
@@ -268,12 +268,22 @@ local function applyEffects()
 	local wantOff = on and L.Lights == false
 	if effectConn then
 		effectConn:Disconnect()
-		effectConn = nil
+		goneConn:Disconnect()
+		effectConn, goneConn = nil, nil
 	end
 	if wantOff then
 		effectConn = workspace.DescendantAdded:Connect(function(d)
 			if isA(d, EFFECTS) then
 				quiet(d)
+			end
+		end)
+		-- эффект ушёл из мира: возвращаем как было и забываем, иначе список растёт весь матч.
+		-- Если его только переставили, DescendantAdded погасит снова.
+		goneConn = workspace.DescendantRemoving:Connect(function(d)
+			local was = saved[d]
+			if was ~= nil then
+				saved[d] = nil
+				d.Enabled = was
 			end
 		end)
 		task.spawn(function()
