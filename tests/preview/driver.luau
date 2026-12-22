@@ -3930,6 +3930,19 @@ if SCENARIO == "ui" then
 				bad("«Мой замок» не открыл выбор замка")
 			end
 			inside(picker, "выбор замка")
+			finger(picker.Close, "закрытие «Моего замка»", compact and 44 or 28)
+			finger(picker.EnterOwn, "«Войти в свой замок»", 40)
+			for _, d in ipairs(picker:GetDescendants()) do
+				if compact and (d.ClassName == "TextButton" or d.ClassName == "TextLabel") and d.Text ~= "" and shown(d) then
+					local _, _, _, _, k = rect(d)
+					if d.TextSize * k < 11 then
+						bad(string.format("«Мой замок»: мелкий текст %.1f «%s»", d.TextSize * k, d.Text))
+					end
+				end
+			end
+			if (pg.HomeBaseUI.DisplayOrder or 0) <= (pg.BattleUI.DisplayOrder or 0) then
+				bad("кнопки лобби лежат поверх «Моего замка»")
+			end
 			picker.Visible = false
 		end
 		standIn("duel") -- дальше проверки окон поверх открытой панели

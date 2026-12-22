@@ -12,6 +12,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Races = require(Shared:WaitForChild("Races"))
 local Rules = require(Shared:WaitForChild("HomeBaseRules"))
 local OneWindow = require(script.Parent:WaitForChild("OneWindow"))
+local Theme = require(script.Parent:WaitForChild("Theme")) -- рисованные иконки (Theme.Icons)
 local RequestEvent = ReplicatedStorage:WaitForChild("HomeBaseRemotes"):WaitForChild("Request")
 
 local player = Players.LocalPlayer
@@ -25,6 +26,7 @@ local openPicker, openInvite -- окна «Мой замок» и «Позват
 local gui = Instance.new("ScreenGui")
 gui.Name = "HomeBaseUI"
 gui.ResetOnSpawn = false
+gui.DisplayOrder = 4 -- окна замка поверх кнопок лобби (BattleUI 2): «Друзья» лежали на «Моём замке»
 gui.Parent = player:WaitForChild("PlayerGui")
 
 local function make(class, props, parent)
@@ -69,6 +71,37 @@ local function label(parent, text, size, pos, textSize)
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextWrapped = true,
 	}, parent)
+end
+
+-- Окна замка на телефоне: широкие и низкие, в две колонки. Высокое окно компьютера сжималось почти вдвое,
+-- и текст с крестиком становились мелкими (снимок из Studio).
+local UiFitWin = require(script.Parent:WaitForChild("UiFit"))
+local PHONE_W, PHONE_H = 620, 290
+local COL = 290 -- ширина колонки
+local COL2 = PHONE_W - 14 - COL -- левый край правой колонки
+local function phoneWindow(w, close, wide)
+	local refit = UiFitWin.fit(w, { margin = 8 })
+	UiFitWin.onResize(gui, function()
+		local phone = UiFitWin.compact(gui)
+		w.Size = phone and UDim2.fromOffset(PHONE_W, PHONE_H) or wide.size
+		refit()
+		for o, place in pairs(wide.parts) do
+			local p = phone and place.phone or place.pc
+			o.Position, o.Size = p[1], p[2]
+			if p[3] then
+				o.TextSize = p[3]
+			end
+		end
+		-- крестик под палец: на экране не меньше 44 на телефоне
+		local s = w:FindFirstChildOfClass("UIScale")
+		local side = phone and math.ceil(44 / math.max(s and s.Scale or 1, 0.1)) or nil
+		close.Size = side and UDim2.fromOffset(side, side) or UDim2.fromOffset(34, 28)
+		close.Position = side and UDim2.new(1, -side - 6, 0, 6) or UDim2.new(1, -44, 0, 8)
+	end)
+end
+-- место элемента: как на компьютере (сейчас) и на телефоне
+local function at(o, x, y, w, h, textSize)
+	return { pc = { o.Position, o.Size, not o:IsA("ScrollingFrame") and o.TextSize or nil }, phone = { UDim2.fromOffset(x, y), UDim2.fromOffset(w, h), textSize } }
 end
 
 local function send(action, arg)
@@ -179,11 +212,11 @@ local editor = corner(make("Frame", {
 }, gui))
 OneWindow.add(editor, "Visible")
 label(editor, "Жители и замок", UDim2.new(1, -60, 0, 28), UDim2.fromOffset(14, 8), 20)
-button(editor, "X", UDim2.fromOffset(34, 28), UDim2.new(1, -44, 0, 8), Color3.fromRGB(110, 60, 60), function()
+local editorClose = button(editor, "X", UDim2.fromOffset(34, 28), UDim2.new(1, -44, 0, 8), Color3.fromRGB(110, 60, 60), function()
 	editor.Visible = false
 end)
 
-label(editor, "Замок какой расы стоит на базе:", UDim2.new(1, -28, 0, 20), UDim2.fromOffset(14, 42), 14)
+local editorRaceNote = label(editor, "Замок какой расы стоит на базе:", UDim2.new(1, -28, 0, 20), UDim2.fromOffset(14, 42), 14)
 local raceButtons = {}
 for i, id in ipairs(Races.Order) do
 	local info = Races.List[id]
@@ -230,16 +263,16 @@ for i, class in ipairs(Rules.Classes) do
 		counts[class] = math.max(0, now + d)
 		refreshEditor()
 	end
-	button(editor, "-", UDim2.fromOffset(36, 32), UDim2.fromOffset(290, y + 1), Color3.fromRGB(90, 70, 70), function()
+	local minus = button(editor, "-", UDim2.fromOffset(36, 32), UDim2.fromOffset(290, y + 1), Color3.fromRGB(90, 70, 70), function()
 		change(-1)
 	end)
-	button(editor, "+", UDim2.fromOffset(36, 32), UDim2.fromOffset(374, y + 1), Color3.fromRGB(70, 110, 80), function()
+	local plus = button(editor, "+", UDim2.fromOffset(36, 32), UDim2.fromOffset(374, y + 1), Color3.fromRGB(70, 110, 80), function()
 		change(1)
 	end)
-	rows[class] = { name = name, num = num }
+	rows[class] = { name = name, num = num, minus = minus, plus = plus }
 end
 
-label(editor, "Кто может зайти в гости:", UDim2.new(1, -28, 0, 20), UDim2.fromOffset(14, 314), 14)
+local editorGuestNote = label(editor, "Кто может зайти в гости:", UDim2.new(1, -28, 0, 20), UDim2.fromOffset(14, 314), 14)
 local visitorButtons = {}
 for i, v in ipairs({ { "friends", "Друзья" }, { "all", "Все" }, { "nobody", "Никто" } }) do
 	visitorButtons[v[1]] = button(editor, v[2], UDim2.fromOffset(90, 30), UDim2.fromOffset(14 + (i - 1) * 96, 336),
@@ -263,6 +296,29 @@ local saveButton = button(editor, "Сохранить", UDim2.fromOffset(120, 34
 		send("setResidents", list)
 		editor.Visible = false
 	end)
+
+do
+	local parts = {
+		[editorRaceNote] = at(editorRaceNote, 14, 40, COL, 20, 14),
+		[countLabel] = at(countLabel, COL2, 52, COL - 4, 40, 13),
+		[editorGuestNote] = at(editorGuestNote, 14, 180, COL, 20, 14),
+		[saveButton] = at(saveButton, 14, 252, COL, 32, 16),
+	}
+	for i, id in ipairs(Races.Order) do
+		parts[raceButtons[id]] = at(raceButtons[id], 14 + (i - 1) % 2 * 147, 62 + (i - 1) // 2 * 60, 143, 56, 13)
+	end
+	for i, id in ipairs({ "friends", "all", "nobody" }) do
+		parts[visitorButtons[id]] = at(visitorButtons[id], 14 + (i - 1) * 98, 202, 94, 44, 14)
+	end
+	for i, class in ipairs(Rules.Classes) do
+		local r, y = rows[class], 96 + (i - 1) * 49
+		parts[r.name] = at(r.name, COL2, y, COL - 142, 45, 14)
+		parts[r.minus] = at(r.minus, COL2 + COL - 138, y, 46, 45, 18)
+		parts[r.num] = at(r.num, COL2 + COL - 92, y, 40, 45, 18)
+		parts[r.plus] = at(r.plus, COL2 + COL - 50, y, 46, 45, 18)
+	end
+	phoneWindow(editor, editorClose, { size = editor.Size, parts = parts })
+end
 
 refreshEditor = function()
 	if not state then
@@ -334,11 +390,11 @@ local function window(title, height)
 	}, gui))
 	OneWindow.add(w, "Visible")
 	label(w, title, UDim2.new(1, -60, 0, 28), UDim2.fromOffset(14, 8), 20)
-	button(w, "X", UDim2.fromOffset(34, 28), UDim2.new(1, -44, 0, 8), Color3.fromRGB(110, 60, 60), function()
+	local close = button(w, "X", UDim2.fromOffset(34, 28), UDim2.new(1, -44, 0, 8), Color3.fromRGB(110, 60, 60), function()
 		w.Visible = false
 	end)
-	require(script.Parent:WaitForChild("UiFit")).fit(w, { margin = 8 }) -- на телефоне окно ужимается под экран
-	return w
+	close.Name = "Close"
+	return w, close
 end
 
 -- Прокручиваемый список строк «Имя · раса» с кнопкой справа
@@ -369,13 +425,15 @@ local function fillList(box, rows, empty)
 	end
 	for i, r in ipairs(rows) do
 		local row = corner(make("Frame", {
-			Size = UDim2.new(1, -10, 0, 46),
+			Size = UDim2.new(1, -10, 0, UiFitWin.compact(gui) and 56 or 46),
 			BackgroundColor3 = Color3.fromRGB(36, 42, 58),
 			LayoutOrder = i,
 		}, box))
-		label(row, r.text, UDim2.new(1, -150, 1, -6), UDim2.fromOffset(10, 3), 14)
+		local phone = UiFitWin.compact(gui)
+		label(row, r.text, UDim2.new(1, r.action and (phone and -124 or -150) or -20, 1, -6), UDim2.fromOffset(10, 3), 14)
 		if r.action then
-			local b = button(row, r.action, UDim2.fromOffset(126, 34), UDim2.new(1, -134, 0, 6), r.color, r.onClick)
+			local b = button(row, r.action, phone and UDim2.fromOffset(108, 46) or UDim2.fromOffset(126, 34),
+				UDim2.new(1, phone and -113 or -134, 0, phone and 5 or 6), r.color, r.onClick)
 			b.TextSize = 14
 		end
 	end
@@ -386,9 +444,9 @@ local function raceName(id)
 end
 
 -- «Мой замок»: выбрать расу замка и войти, или зайти в замок другого игрока
-local picker = window("Мой замок", 470)
+local picker, pickerClose = window("Мой замок", 470)
 picker.Name = "CastlePicker"
-label(picker, "Какой замок поставить:", UDim2.new(1, -28, 0, 20), UDim2.fromOffset(14, 42), 14)
+local pickNote = label(picker, "Какой замок поставить:", UDim2.new(1, -28, 0, 20), UDim2.fromOffset(14, 42), 14)
 local pickRace = nil
 local pickButtons = {}
 for i, id in ipairs(Races.Order) do
@@ -406,13 +464,35 @@ for i, id in ipairs(Races.Order) do
 	b.TextSize = 12
 	b.TextWrapped = true
 	pickButtons[id] = b
+	-- герб расы на кнопке: на телефоне места хватает, на компьютере кнопки низкие
+	local pad = make("UIPadding", {}, b)
+	local crest = Theme.picture(b, "Crest", Theme.RaceEmblems[raceName(id)], 44, UDim2.new(0, -46, 0.5, 0), { AnchorPoint = Vector2.new(0, 0.5) })
+	local has = crest.Visible
+	UiFitWin.onResize(gui, function()
+		local phone = has and UiFitWin.compact(gui)
+		crest.Visible = phone
+		pad.PaddingLeft = UDim.new(0, phone and 49 or 0)
+	end)
 end
-button(picker, "Войти в свой замок", UDim2.new(1, -28, 0, 44), UDim2.fromOffset(14, 116), Color3.fromRGB(60, 150, 80), function()
+local enterOwn = button(picker, "Войти в свой замок", UDim2.new(1, -28, 0, 44), UDim2.fromOffset(14, 116), Color3.fromRGB(60, 150, 80), function()
 	picker.Visible = false
 	send("enter", pickRace)
 end)
-label(picker, "Замки других игроков на сервере:", UDim2.new(1, -28, 0, 20), UDim2.fromOffset(14, 172), 14)
+local othersNote = label(picker, "Замки других игроков на сервере:", UDim2.new(1, -28, 0, 20), UDim2.fromOffset(14, 172), 14)
 local pickList = listBox(picker, 196, 260)
+enterOwn.Name = "EnterOwn"
+do
+	local parts = {
+		[pickNote] = at(pickNote, 14, 40, COL, 20, 14),
+		[enterOwn] = at(enterOwn, 14, 232, COL, 50, 16),
+		[othersNote] = at(othersNote, COL2, 8, COL - 60, 40, 14), -- левее крестика
+		[pickList] = at(pickList, COL2, 62, COL, 220),
+	}
+	for i, id in ipairs(Races.Order) do
+		parts[pickButtons[id]] = at(pickButtons[id], 14 + (i - 1) % 2 * 147, 64 + (i - 1) // 2 * 82, 143, 76, 13)
+	end
+	phoneWindow(picker, pickerClose, { size = picker.Size, parts = parts })
+end
 
 local function refreshPicker()
 	if not state then
@@ -452,10 +532,14 @@ openPicker = function()
 end
 
 -- «Позвать в замок»: хозяин зовёт любого игрока сервера
-local inviter = window("Позвать в замок", 400)
-label(inviter, "Позванному придёт окно «Пойти» или «Нет». Друзья и те, кого вы позвали, заходят сами.",
+local inviter, inviterClose = window("Позвать в замок", 400)
+local inviteNote = label(inviter, "Позванному придёт окно «Пойти» или «Нет». Друзья и те, кого вы позвали, заходят сами.",
 	UDim2.new(1, -28, 0, 40), UDim2.fromOffset(14, 40), 13)
 local inviteList = listBox(inviter, 86, 300)
+phoneWindow(inviter, inviterClose, { size = inviter.Size, parts = {
+	[inviteNote] = at(inviteNote, 14, 36, PHONE_W - 90, 36, 13),
+	[inviteList] = at(inviteList, 14, 76, PHONE_W - 28, 210),
+} })
 local invitedAt = {} -- userId -> когда позвали (кнопка на время становится «Позвали»)
 
 local function refreshInvite()

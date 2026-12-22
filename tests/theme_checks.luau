@@ -174,6 +174,13 @@ local ringStroke = make("UIStroke", { Thickness = 3 }, ringed)
 Theme.skin(ringed)
 check(ringed.TextColor3 == Color3.new(1, 1, 1) and ringed.TextStrokeTransparency <= 0.35, "«Взять квест»: белый текст с обводкой")
 check(ringStroke.ApplyStrokeMode == Enum.ApplyStrokeMode.Border, "рамка кнопки обводит кнопку, а не буквы («Обучение» расплывалось)")
+-- Скрытая кнопка получила размер позже («Выйти из матча», «В бой»): тема оформляет её, когда размер появился
+local late = make("TextButton", { Size = UDim2.fromOffset(-12, 44), BackgroundColor3 = Color3.fromRGB(60, 170, 80), TextColor3 = Color3.new(1, 1, 1), Text = "В бой" }, screen)
+late.AbsoluteSize = Vector2.new(-12, 44)
+Theme.skin(late)
+check(late:GetAttribute("ThemeRole") ~= "button", "кнопка без размера ещё не оформлена")
+late.AbsoluteSize = Vector2.new(190, 34)
+check(late:GetAttribute("ThemeRole") == "button" and late.BackgroundColor3 == Theme.Colors.Primary, "кнопка оформлена, когда получила размер")
 -- Все кнопки темы: белый текст читается на любой из них
 for kind, c in pairs({ Primary = Theme.Colors.Primary, Blue = Theme.Colors.Blue, Danger = Theme.Colors.Danger, Gold = Theme.Colors.Gold, Neutral = Theme.Colors.Neutral }) do
 	local col = Theme.readable(Color3.new(1, 1, 1), c)

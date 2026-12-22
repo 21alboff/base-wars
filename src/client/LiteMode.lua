@@ -358,11 +358,11 @@ local function makeButton()
 		else
 			b.AnchorPoint = Vector2.new(1, 0.5)
 			b.Position = UDim2.new(1, -8, 0.4, 0)
-			b.Size = UDim2.fromOffset(170, 30)
+			b.Size = UDim2.fromOffset(204, 32) -- с иконкой темы слева надпись «Графика: полная (L)» помещается целиком
 		end
 	end
 	b.Font = Enum.Font.GothamBold
-	b.TextSize = 14
+	b.TextSize = 13
 	b.TextColor3 = Color3.new(1, 1, 1)
 	b.BackgroundTransparency = 0.2
 	b.AutoButtonColor = true

@@ -435,6 +435,8 @@ local lobbyNote = make("TextLabel", {
 	Name = "TutorialLobbyNote",
 }, gui) -- не внутри кнопки: иконка темы сдвигает содержимое кнопки отступом
 lobbyButton.Name = "TutorialLobbyButton"
+local UiFitTop = require(script.Parent:WaitForChild("UiFit"))
+local OneWindow = require(script.Parent:WaitForChild("OneWindow"))
 local lobbyInRow = false -- кнопка стоит в нижнем ряду лобби телефона: текст мельче, без подписи под ней
 -- телефон: в нижнем ряду лобби справа (рядом «Класс» и «Моя база», UiFit.lobbyRow), без длинной подписи
 do
@@ -1086,6 +1088,7 @@ RunService.RenderStepped:Connect(function()
 	-- (в комнате матча, на отдельном сервере одного боя, учебного боя нет)
 	local free = not inMatch() and lobby.status ~= "queued" and lobby.status ~= "moving"
 		and workspace:GetAttribute("MatchRoom") ~= true
+		and not (lobbyInRow and OneWindow.any()) -- на телефоне кнопка легла бы поверх «Моего замка» и других окон
 		and player:GetAttribute("LobbyPanel") == nil -- открыта панель «Перед боем»: обучение лежало бы поверх окна класса
 	lobbyButton.Visible = free
 	lobbyNote.Visible = free and not lobbyInRow and player:GetAttribute("TutorialDone") ~= nil and not tutorialDone()
@@ -1174,7 +1177,7 @@ RunService.RenderStepped:Connect(function()
 		pocketBanner.Size = UDim2.fromOffset(w, STRIP_H)
 	else
 		pocketBanner.AnchorPoint = Vector2.new(0.5, 0)
-		pocketBanner.Position = UDim2.new(0.5, 0, 0, 120)
+		pocketBanner.Position = UDim2.new(0.5, 0, 0, UiFitTop.underHeader(gui) + 6) -- под верхней плашкой боя, а не на ней
 		-- карточка обучения слева уходит ниже полосы, чтобы они не наложились
 		card.Position = UDim2.new(0, 10, 0, nudge and 162 or 120)
 	end

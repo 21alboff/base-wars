@@ -714,6 +714,10 @@ end
 
 -- новое сообщение боя на телефоне пять секунд идёт на месте чисел
 local noticeText, noticeUntil = "", 0
+-- Компьютер: сообщение боя показываем 8 с, потом плашка сжимается до двух строк и не закрывает имена
+-- и полоски существ вблизи (снимок из Studio). Мышь на плашке раскрывает сообщение снова.
+local MESSAGE_TIME = 8
+local messageUntil, messageShown = 0, false
 local function layoutPhoneLine()
 	local notice = os.clock() < noticeUntil
 	local w = layoutChips(not headerOpen and not notice)
@@ -724,10 +728,13 @@ local function layoutPhoneLine()
 	end
 end
 
+local function messageOpen()
+	return messageText.Text ~= "" and os.clock() < messageUntil
+end
 layoutHeader = function()
 	placeLeave()
 	for i, icon in ipairs(headerIcons) do
-		icon.Visible = not compact and icon.Image ~= "" and (i < 3 or messageText.Text ~= "")
+		icon.Visible = not compact and icon.Image ~= "" and (i < 3 or messageOpen())
 	end
 	if not compact then
 		layoutChips(false)
@@ -735,7 +742,11 @@ layoutHeader = function()
 		-- в лобби верхней плашки нет: её заголовок показывает рамка рас (раньше рамка наезжала на плашку)
 		header.Visible = inMatch
 		header.AnchorPoint = Vector2.zero
-		header.Size = UDim2.new(0, 620, 0, 104)
+		messageShown = messageOpen()
+		local lines = math.clamp(math.ceil((utf8.len(messageText.Text) or 0) / 66), 1, 3)
+		local h = messageShown and 58 + lines * 17 or 54
+		header.Size = UDim2.new(0, 620, 0, h)
+		UiFit.headerBottom = 8 + h
 		header.Position = UDim2.new(0.5, -310, 0, 8)
 		local dx = headerIcons[1].Image ~= "" and HEAD_ICON or 0
 		headerText.Size, headerText.Position = UDim2.new(1, -16 - dx, 0, 26), UDim2.new(0, 8 + dx, 0, 4)
@@ -744,12 +755,13 @@ layoutHeader = function()
 		towersText.TextYAlignment = Enum.TextYAlignment.Center
 		towersText.TextSize = 13
 		messageText.Size, messageText.Position = UDim2.new(1, -16 - dx, 0, 50), UDim2.new(0, 8 + dx, 0, 52)
-		messageText.Visible = true
+		messageText.Visible = messageShown
 		towersText.Visible = true
 		headerTap.Visible = false
 		return
 	end
 	header.Visible = inMatch
+	UiFit.headerBottom = UiFit.phoneTop(gui).header.y + UiFit.phoneTop(gui).header.h
 	-- свёрнутая плашка — маленькая, с иконками, у мини-карты (UiFit.phoneTop); касание раскрывает её:
 	-- ход, армия, башни, сообщение и внизу «Графика» и «Выйти из матча»
 	local top = UiFit.phoneTop(gui)
@@ -789,10 +801,17 @@ messageText:GetPropertyChangedSignal("Text"):Connect(function()
 	local text = messageText.Text
 	if text ~= "" then
 		noticeText, noticeUntil = text, os.clock() + 5
+		messageUntil = os.clock() + MESSAGE_TIME
 	else
 		noticeUntil = 0 -- сообщение снято — в строке снова ход
 	end
 	layoutHeader()
+end)
+header.MouseEnter:Connect(function()
+	if not compact then
+		messageUntil = os.clock() + MESSAGE_TIME
+		layoutHeader()
+	end
 end)
 
 local LOBBY_PARTS = { racePanel, modeFrame }
@@ -1226,4 +1245,7 @@ RunService.Heartbeat:Connect(function(dt)
 		end
 	end
 	headerText.Text = text
+	if not compact and messageShown ~= messageOpen() then
+		layoutHeader() -- время сообщения вышло
+	end
 end)
