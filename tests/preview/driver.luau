@@ -2921,6 +2921,10 @@ if SCENARIO == "trials" or SCENARIO == "trialsview" or SCENARIO == "trialintro" 
 			end
 		end
 		local card, bar = pg.TrialBoss.Card, pg.TrialBoss.BossBar
+		if second > 9.5 then
+			local up = hum.CameraOffset and hum.CameraOffset.Y or 0
+			check("камера в бою поднята только у короля троллей", math.abs(up - (hall == 10 and 3 or 0)) < 0.1)
+		end
 		do -- телефон 844×390: таймер и полоса целиком в верхней полоске Roblox и не ложатся друг на друга
 			local low = Bosses.phoneTop(Vector2.new(844, 390), 58)
 			check("телефон: таймер и полоса над боссом", low.timer >= -58 and low.timer + 28 <= low.bar and low.bar + 18 <= 0)
@@ -4207,6 +4211,26 @@ if SCENARIO == "ui" then
 					local _, _, _, _, k = rect(d)
 					if d.TextSize * k < 11 then
 						bad(string.format("«Мой замок»: мелкий текст %.1f «%s»", d.TextSize * k, d.Text))
+					end
+					-- помещается ли текст целиком (в Studio терялся конец подсказки «…через окно «Друзья»»):
+					-- строки считаем по словам, буква жирного шрифта — около 0.62 его размера
+					if d.ClassName == "TextLabel" and d.TextWrapped then
+						local _, _, w, h = rect(d)
+						local perLine, lines = math.max(1, w / k / (d.TextSize * 0.62)), 0
+						for part in string.gmatch(d.Text, "[^\n]+") do
+							local used = math.huge
+							for word in string.gmatch(part, "%S+") do
+								local n = utf8.len(word) or #word
+								if used + 1 + n > perLine then
+									lines, used = lines + 1, n
+								else
+									used += 1 + n
+								end
+							end
+						end
+						if lines * d.TextSize * 1.15 > h / k + 1 then
+							bad(string.format("«Мой замок»: текст не помещается (%d строк) «%s»", lines, d.Text))
+						end
 					end
 				end
 			end
