@@ -235,16 +235,9 @@ function Build.corridor(origin, parent)
 	}
 end
 
--- Арка входа в Коридор в лобби. cf — точка на земле, арка смотрит вдоль LookVector.
-function Build.lobbyArch(cf, parent)
-	local model = Instance.new("Model")
-	model.Name = "TrialEntrance"
-	arch(model, cf, 10, 12, "Коридор испытаний")
-	local pad = deco(part(model, "EnterPad", Vector3.new(10, 0.2, 4), cf * CFrame.new(0, 0.1, 0), Color3.fromRGB(255, 190, 90), Enum.Material.Neon))
-	pad.Transparency = 0.4
-	local pp = prompt(pad, "Войти", "Коридор испытаний")
-	model.Parent = parent
-	return model, pp
+-- Кнопка входа в Коридор на завесе портала в лобби
+function Build.lobbyPrompt(veil)
+	return prompt(veil, "Войти", "Коридор испытаний")
 end
 
 return Build

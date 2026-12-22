@@ -443,6 +443,12 @@ end
 ------------------------------------------------------------------
 local Cast = {}
 
+-- Умению нет места: подпись над героем и отказ. Мана и перезарядка не тратятся, герой не двигается.
+local function noRoom(player, root, text)
+	deps.notify(player, root.Position + Vector3.new(0, 3, 0), text)
+	return false
+end
+
 local WALL_ROOM = 2.8 -- от центра героя до центра костяной стены: полстены 0,8 и полгероя с запасом
 
 -- Место для скелета в 3 стадах от героя, но не за стеной и не в ней. В нужной стороне тесно — ищем рядом
@@ -481,6 +487,9 @@ Cast.mage = {
 			-- скачок останавливается перед стеной, а не переносит сквозь неё
 			local to = Sight.reach(from, from + look * len, { player.Character }, player:GetAttribute("MatchSide"))
 			local landing = Sight.landing(from, to, { player.Character }, player:GetAttribute("MatchSide"))
+			if not landing then
+				return noRoom(player, root, "нет места для скачка")
+			end
 			ringFx(from, 3, classColor(player), 0.4)
 			player.Character:PivotTo(CFrame.lookAt(landing, landing + look))
 			ringFx(landing, sk.burstRadius, classColor(player), 0.45)
@@ -557,6 +566,9 @@ Cast.rogue = {
 			local to = Sight.reach(from, from + look * sk.distance, { player.Character }, player:GetAttribute("MatchSide"))
 			local victims = inLine(player, from, look, math.max(1, flat(to - from).Magnitude), sk.width)
 			local landing = Sight.landing(from, to, { player.Character }, player:GetAttribute("MatchSide"))
+			if not landing then
+				return noRoom(player, root, "нет места для рывка")
+			end
 			boltFx(from, landing, Color3.fromRGB(140, 240, 140), 0.25)
 			player.Character:PivotTo(CFrame.lookAt(landing, landing + look))
 			stOf(player).dashKillWindow = now() + 1
@@ -629,8 +641,7 @@ Cast.necro = {
 			local center = Sight.reach(root.Position, root.Position + look * 6, { player.Character }, player:GetAttribute("MatchSide"), 1)
 			-- вплотную к колонне стене встать негде: на самом герое она зажимала и выбрасывала его (Studio 22.12)
 			if flat(center - root.Position).Magnitude < WALL_ROOM then
-				deps.notify(player, root.Position + Vector3.new(0, 3, 0), "слишком тесно для стены")
-				return false -- мана и перезарядка не тратятся
+				return noRoom(player, root, "слишком тесно для стены")
 			end
 			local y = floorY(center)
 			local wall = Instance.new("Part")

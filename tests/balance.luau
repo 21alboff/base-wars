@@ -153,7 +153,7 @@ while gapTurn > 1 and hn.gapN[gapTurn] == 0 do
 	gapTurn -= 1
 end
 local gapT5 = hn.gapN[gapTurn] > 0 and hn.gap[gapTurn] / hn.gapN[gapTurn] or 0
--- Надбавки к сданному золоту: Средний ×1,7, Сложный ×1,9 (Config.Bot.levels): разрыв между ними до 3 уровней
+-- Надбавки к сданному золоту: Средний ×1,7, Сложный ×1,85 (Config.Bot.levels): разрыв между ними до 3 уровней
 check(gapT5 >= 0.5 and gapT5 <= 3, string.format("хороший фарм даёт 1–3 уровня армии к %d ходу (%.1f)", gapTurn, gapT5))
 local noForest = batch(N, "normal", "normal", { off = { forest = true, who = "B" } }, true)
 line("  Средний против Среднего без леса", noForest)

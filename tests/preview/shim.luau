@@ -362,6 +362,7 @@ function Inst:SetAttribute(k, v)
 	end
 end
 function Inst:GetAttribute(k) return rawget(self, "__attrs")[k] end
+function Inst:IsClient() return false end -- RunService: превью играет за сервер
 function Inst:Raycast() return nil end
 function Inst:SetNetworkOwner() end
 function Inst:SetStateEnabled() end

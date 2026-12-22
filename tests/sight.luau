@@ -43,7 +43,9 @@ function workspaceStub:Raycast(a, dir, params)
 			end
 		end
 	end
-	return best and { Instance = best, Position = a + dir * bestT } or nil
+	local at = best and a + dir * bestT
+	-- верхняя грань коробки смотрит вверх, остальные вбок
+	return best and { Instance = best, Position = at, Normal = vec(0, math.abs(at.Y - best.hi.Y) < 1e-6 and 1 or 0, 0) } or nil
 end
 
 local function box(lo, hi, opts)
@@ -60,7 +62,9 @@ local Vector3 = { new = vec }
 local RaycastParams = { new = function() return {} end }
 local Enum = { RaycastFilterType = { Exclude = 1 } }
 local workspace = workspaceStub
-local game = { GetService = function() return { GetPlayers = function() return {} end } end }
+local game = { GetService = function()
+	return { GetPlayers = function() return {} end, IsClient = function() return false end }
+end }
 local Sight = (function()
 	--@@SIGHT@@ сюда tests/sight.py вставляет src/shared/Sight.lua
 end)()
@@ -96,6 +100,12 @@ world()
 for i = 1, 30 do box(vec(2 + i * 0.2, 0, -1), vec(2.1 + i * 0.2, 9, 1), { collide = false }) end
 box(vec(12, 0, -5), vec(13, 12, 5))
 check(Sight.shotAt(me, foe, {}, 1) == nil, "трава и флаги перед стеной не открывают путь")
+world() box(vec(18.8, 0, -5), vec(19, 12, 5))
+check(Sight.shotAt(me, foe, {}, 1) == nil, "тонкая стена вплотную к цели закрывает её")
+world()
+for i = 1, 60 do box(vec(2 + i * 0.1, 0, -1), vec(2.05 + i * 0.1, 9, 1), { collide = false }) end
+check(Sight.shotAt(me, foe, {}, 1) == nil, "попытки кончились — путь закрыт")
+world()
 check(Sight.muzzle(me, vec(3, 6, 0), {}, 1).X == 3, "навершие на своём месте")
 world() box(vec(1, 0, -5), vec(2, 12, 5))
 check(Sight.muzzle(me, vec(3, 6, 0), {}, 1).X == 0, "навершие за стеной: заряд вылетает от героя")
@@ -166,13 +176,14 @@ for _, y0 in ipairs({ -2, -1.5, -1, 0, 1 }) do
 	river()
 	local start = vec(0, y0, 0)
 	local p = Sight.landing(start, Sight.reach(start, vec(18, y0, 0), {}, 1), {}, 1)
-	check(not inside(p) and p.Y < 5 and p.Y > -3, "рывок из реки к мосту не ставит героя в настил (" .. y0 .. ")")
+	check(p ~= nil and not inside(p) and p.Y < 5 and p.Y > -3, "рывок из реки к мосту не ставит героя в настил (" .. y0 .. ")")
 	start = vec(30, y0, 8.5)
 	river()
 	p = Sight.landing(start, Sight.reach(start, vec(48, y0, 8.5), {}, 1), {}, 1)
-	check(p.X == start.X or not inside(p), "под самим мостом герой остаётся на месте или встаёт сверху (" .. y0 .. ")")
+	check(p == nil or not inside(p), "под самим мостом рывок отказывает или герой встаёт сверху (" .. y0 .. ")")
 end
 river()
+check(Sight.landing(vec(30, -2, 0), vec(40, -2, 0), {}, 1) == nil, "под серединой моста места нет: рывок отказывает")
 local start = vec(-20, 1, 0)
 check(near(Sight.landing(start, vec(-2, 1, 0), {}, 1).X, -2), "в свободном месте рывок не укорачивается")
 world() box(vec(17, 0, 0.8), vec(19, 12, 2))

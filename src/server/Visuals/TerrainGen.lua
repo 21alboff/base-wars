@@ -5,6 +5,7 @@
 local Lighting = game:GetService("Lighting")
 
 local LobbyCastle = require(script.Parent:WaitForChild("LobbyCastle"))
+local LobbyCity = require(script.Parent:WaitForChild("LobbyCity"))
 
 local TerrainGen = {}
 
@@ -64,8 +65,8 @@ local function pickMaterial(Geo, Map, x, z, h, slope)
 	return M.Grass
 end
 
--- Лобби — закрытый замок за краем карты (Visuals.LobbyCastle): точка появления в его дворе.
--- С поля боя туда не дойти, из двора на поле не выйти; в бой и обратно переносит сервер.
+-- Лобби — площадь над обрывом за краем карты (Visuals.LobbyCastle) с точкой появления.
+-- С поля боя туда не дойти, с площади на поле не выйти; в бой и обратно переносит сервер.
 -- Строится первым, сразу при запуске сервера и без пауз: рельеф и модели готовятся долго, а игрок,
 -- который зашёл раньше точки появления, вставал бы в центре карты, на поле боя.
 function TerrainGen.buildLobby()
@@ -80,6 +81,9 @@ function TerrainGen.buildLobby()
 		end
 	end
 	LobbyCastle.build(workspace)
+	-- скалы, река и холмы вокруг площади. Рельеф чистим здесь, а не в build(), чтобы не стереть их вместе с шаблоном
+	workspace.Terrain:Clear()
+	task.spawn(LobbyCity.terrain, LobbyCastle.CENTER)
 	local spawn = Instance.new("SpawnLocation")
 	spawn.Name = "LobbySpawn"
 	spawn.Anchored = true
@@ -88,15 +92,16 @@ function TerrainGen.buildLobby()
 	spawn.CanQuery = false
 	spawn.Neutral = true
 	spawn.Size = Vector3.new(8, 1, 8)
-	spawn.CFrame = CFrame.new(LobbyCastle.spawnPosition())
-	spawn:SetAttribute("FloorY", LobbyCastle.floorY()) -- арки лобби ставятся на пол двора, а не на рельеф
+	spawn.CFrame = LobbyCastle.spawnFrame() -- лицом к палатке торговца
 	spawn.Parent = workspace
 end
 
 function TerrainGen.build(Geo, Config)
 	local Map = Config.Map
 	local terrain = workspace.Terrain
-	terrain:Clear()
+	if not workspace:FindFirstChild("LobbySpawn") then
+		terrain:Clear() -- с лобби рельеф уже очищен, и вокруг площади лепятся скалы
+	end
 
 	local hx = Map.HalfX + Map.TerrainMargin
 	local hz = Map.HalfZ + Map.TerrainMargin
