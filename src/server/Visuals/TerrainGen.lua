@@ -64,6 +64,7 @@ local function pickMaterial(Geo, Map, x, z, h, slope)
 	end
 	return M.Grass
 end
+TerrainGen.pickMaterial = pickMaterial
 
 -- Лобби — площадь над обрывом за краем карты (Visuals.LobbyCastle) с точкой появления.
 -- С поля боя туда не дойти, с площади на поле не выйти; в бой и обратно переносит сервер.

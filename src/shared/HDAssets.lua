@@ -163,4 +163,7 @@ return {
 	["Lobby_Keep"] = { id = 119928016024049 },
 	["Lobby_Palace"] = { id = 112452078996170 },
 	["Lobby_Tent"] = { id = 94857156569738 },
+	["Meadow_Flowers"] = { id = 129306545827416 },
+	["Meadow_Grass"] = { id = 94825132878955 },
+	["Meadow_Tall"] = { id = 115787898470915 },
 }

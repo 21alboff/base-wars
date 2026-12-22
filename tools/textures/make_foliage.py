@@ -232,11 +232,18 @@ def atlas():
         "oleander": sprig(9, (52, 78, 42), (128, 150, 78), .19, .036, n=6, flower=heads((236, 116, 152), 17, .062)),
         "bougain": sprig(10, (56, 82, 38), (126, 148, 66), .1, .06, n=7, flower=heads((206, 36, 118), 46, .056, .9)),
         "ivy": sprig(11, (44, 70, 36), (104, 132, 66), .115, .098, n=6, bend=0), "ivy_d": sprig(12, (26, 44, 22), (68, 92, 40), .115, .1, n=6, bend=0),
-        "lavender": lavender(13), "drygrass": drygrass(14), "flowers": flowers(15),
+        "lavender": lavender(13), "drygrass": drygrass(14), "flowers": flowers(15), "bark": None,
     }
+    pack({k: bark() if k == "bark" else c.im for k, c in cells.items()}, os.path.join(OUT, "Foliage_color.png"))
+
+
+def pack(images, path):
+    """Складывает клетки { имя: картинка } в атлас 4 × 4; чего нет, остаётся прозрачным."""
     out = np.zeros((CELL * GRID, CELL * GRID, 4), np.uint8)
     for i, name in enumerate(NAMES):
-        im = bark() if name == "bark" else cells[name].im
+        if name not in images:
+            continue
+        im = images[name]
         # уменьшаем с предумножением, чтобы край не темнел; под прозрачным лежит размытый цвет самой веточки
         a = np.asarray(im).astype(np.float32)
         al = a[..., 3:] / 255
@@ -252,7 +259,7 @@ def atlas():
             al[:3], al[:, :3], al[:, -3:] = 0, 0, 0
         y, x = i // GRID * CELL, i % GRID * CELL
         out[y:y + CELL, x:x + CELL] = np.dstack([rgb, al * 255]).clip(0, 255)
-    Image.fromarray(out).save(os.path.join(OUT, "Foliage_color.png"))
+    Image.fromarray(out).save(path)
 
 
 # ---------------------------------------------------------------- меши

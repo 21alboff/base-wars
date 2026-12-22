@@ -2,7 +2,7 @@
 -- Вся графика игры. Сервер вызывает только эти функции, логика боя про графику не знает.
 --   Kit        — палитра, материалы, «кисти» для сборки моделей
 --   TerrainGen — рельеф, вода, свет
---   Nature     — деревья, камни, трава, цветы, камыш
+--   Nature     — деревья, камни, цветы, камыш (траву рисует клиент, Grass)
 --   Roads      — мосты, изгороди, фонари, указатели, лагерные мелочи вдоль дорог
 --   Castle     — стены, ворота, Цитадель с крышей-штабом, казарма, башни линий
 --   Units      — модели юнитов четырёх классов и четырёх рангов
@@ -26,6 +26,7 @@ local Units = require(script.Units)
 local HDModels = require(script.HDModels)
 local RaceStyles = require(script.RaceStyles)
 local Races = require(Shared:WaitForChild("Races"))
+local GrassRules = require(Shared:WaitForChild("GrassRules")) -- центры кэмпов
 local HomeRules = require(Shared:WaitForChild("HomeBaseRules"))
 
 local Map = Config.Map
@@ -75,7 +76,12 @@ function Visuals.buildWorld(options)
 	TerrainGen.build(Geo, Config)
 	local sites = Landmarks.sites(Geo, Config)
 	if options.nature ~= false then
-		Nature.scatter(world, Geo, Config, sites)
+		-- на аренах кэмпов деревья и валуны не растут: они мешали бою и видеть метки ударов
+		local clearings = table.clone(sites)
+		for _, camp in ipairs(GrassRules.camps(Config)) do
+			table.insert(clearings, { x = camp.x, z = camp.z, r = 14 })
+		end
+		Nature.scatter(world, Geo, Config, clearings)
 	end
 	Roads.build(world, Geo, Config)
 	Landmarks.build(world, Geo, Config, sites)

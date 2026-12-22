@@ -31,6 +31,165 @@ local function buildMatch()
 	return m, gates, folder
 end
 
+-- трава поля боя: настоящий клиентский скрипт Grass на настоящем рельефе, герой идёт по лугу.
+-- grass@dump печатает пучки вокруг героя (строки «-- tuft»), по ним tests/preview/grass.mjs рисует картинку
+if SCENARIO == "grass" then
+	local Geo = Visuals.Geo
+	local Rules = require("GrassRules")
+	local hero = Instance.new("Player")
+	local gui = Instance.new("Folder")
+	gui.Name, gui.Parent = "PlayerGui", hero
+	rawset(game:GetService("Players"), "LocalPlayer", hero)
+	__CACHE.UiFit = { compact = function() return false end, onResize = function(_, f) f() end }
+	local LiteMode = require("LiteMode")
+	LiteMode.set(false)
+	local pick = require("TerrainGen").pickMaterial
+	local function slope(x, z)
+		local h = Geo.heightAt(x, z)
+		return math.max(math.abs(Geo.heightAt(x + 4, z) - h), math.abs(Geo.heightAt(x - 4, z) - h),
+			math.abs(Geo.heightAt(x, z + 4) - h), math.abs(Geo.heightAt(x, z - 4) - h)) / 4
+	end
+	local function material(x, z)
+		local cx, cz = Geo.cellCenter(x, z)
+		if Geo.isWet(x, z) then
+			return Enum.Material.Water
+		end
+		return pick(Geo, Config.Map, cx, cz, Geo.heightAt(cx, cz), slope(cx, cz))
+	end
+	local rays = 0
+	rawset(workspace, "Raycast", function(_, from)
+		rays += 1
+		local x, z = from.X, from.Z
+		local n = Vector3.new(Geo.heightAt(x - 1, z) - Geo.heightAt(x + 1, z), 2, Geo.heightAt(x, z - 1) - Geo.heightAt(x, z + 1)).Unit
+		return { Instance = workspace.Terrain, Material = material(x, z), Normal = n, Position = Vector3.new(x, Geo.heightAt(x, z), z) }
+	end)
+	local models = Instance.new("Folder")
+	models.Name = "GrassModels"
+	models.Parent = game:GetService("ReplicatedStorage")
+	local MESH = { Meadow_Grass = Vector3.new(3.062, 2.016, 3.318), Meadow_Flowers = Vector3.new(4.237, 1.899, 3.753), Meadow_Tall = Vector3.new(2.217, 2.1, 3.039) }
+	for name, size in pairs(MESH) do
+		local t = Instance.new("MeshPart")
+		t.Name, t.Size, t.Parent = name, size, models
+		t:SetAttribute("Cloud", true)
+	end
+	local cam = Instance.new("Camera")
+	cam.CFrame = CFrame.lookAt(Vector3.new(-100, 40, 60), Vector3.new(-60, 30, 60))
+	workspace.CurrentCamera = cam
+	local character = Instance.new("Model")
+	local root = Instance.new("Part")
+	root.Name, root.Size, root.Parent = "HumanoidRootPart", Vector3.new(2, 2, 1), character
+	Instance.new("Humanoid").Parent = character
+	character.Parent = workspace
+	hero.Character = character
+	local function stand(x, z, lift)
+		root.CFrame = CFrame.new(x, Geo.heightAt(x, z) + 3 + (lift or 0), z)
+	end
+	local X0, X1, Z = -108, -86, 88 -- ровный луг без скал
+	stand(X0, Z)
+	require("Grass")
+	local beat = game:GetService("RunService").Heartbeat
+	local folder = workspace:FindFirstChild("Grass")
+	local worst = 0
+	local function step(seconds, fps)
+		fps = fps or 60
+		for _ = 1, math.floor(seconds * fps + 0.5) do
+			local t0 = os.clock()
+			beat:__fire(1 / fps)
+			worst = math.max(worst, os.clock() - t0)
+		end
+	end
+	local camps = Rules.camps(Config)
+	local function shown()
+		local list = {}
+		for _, p in ipairs(folder:GetChildren()) do
+			if p.CFrame.Position.Y > -100 then
+				table.insert(list, p)
+			end
+		end
+		return list
+	end
+	step(3)
+	local full = shown()
+	assert(#full > 300 and #full < 900, "пучков вокруг героя: " .. #full)
+	for _, p in ipairs(full) do
+		local at = p.CFrame.Position
+		assert(at.X == at.X and at.Y == at.Y, "положение пучка не число")
+		local laneD, lane = Geo.laneDist(at.X, at.Z)
+		assert(laneD > 1 or math.abs(at.X) > Geo.laneEndX(lane), "трава на дороге")
+		assert(not Geo.isWet(at.X, at.Z), "трава в воде")
+		for _, c in ipairs(camps) do
+			assert((at.X - c.x) ^ 2 + (at.Z - c.z) ^ 2 > (Rules.CampClear - 1.5) ^ 2, "трава на арене кэмпа")
+		end
+	end
+	-- герой пробегает: по следу трава лежит, в стороне стоит
+	for i = 0, 72 do
+		stand(X0 + (X1 - X0) * i / 72, Z)
+		step(1 / 60)
+	end
+	local function pressed()
+		local down, side = 0, 0
+		for _, p in ipairs(shown()) do
+			local at = p.CFrame.Position
+			local kind = p.Size.Y
+			if at.X > X0 + 4 and at.X < X1 + 1 then
+				if math.abs(at.Z - Z) < 1.2 and kind < 1.15 then
+					down += 1
+				elseif math.abs(at.Z - Z) > 5 and p.CFrame.UpVector.Y < 0.8 then
+					side += 1
+				end
+			end
+		end
+		return down
+	end
+	local track = pressed()
+	assert(track >= 3, "след не лёг: " .. track)
+	if RACE == "dump" then
+		for _, p in ipairs(shown()) do
+			local cf = { p.CFrame:GetComponents() }
+			for i, v in ipairs(cf) do
+				cf[i] = string.format("%.3f", v)
+			end
+			print(string.format("-- tuft|%s|%.3f,%.3f,%.3f|%s", p.Name, p.Size.X, p.Size.Y, p.Size.Z, table.concat(cf, ",")))
+		end
+		for x = X1 - 70, X1 + 50, 2 do
+			local row = {}
+			for z = Z - 60, Z + 60, 2 do
+				table.insert(row, string.format("%.2f:%s", Geo.heightAt(x, z), tostring(material(x, z)):match("[^%.]+$")))
+			end
+			print("-- ground|" .. x .. "|" .. table.concat(row, ","))
+		end
+		print("-- hero|" .. X1 .. "|" .. Z .. "|" .. Geo.heightAt(X1, Z))
+		return
+	end
+	stand(X1, Z - 14)
+	step(7)
+	assert(pressed() < track, "след не поднялся")
+	-- в прыжке над лугом трава не мнётся
+	stand(X0 + 2, Z + 20, 12)
+	step(1)
+	-- мало кадров: радиус уменьшается сам
+	local before = #shown()
+	step(20, 10)
+	assert(#shown() < before * 0.6, "при 10 кадрах травы не стало меньше: " .. #shown() .. " из " .. before)
+	-- в лобби травы нет, запас возвращается и новые детали не плодятся
+	root.CFrame = CFrame.new(1500, 60, 0)
+	step(0.2)
+	assert(#shown() == 0, "трава осталась после ухода с поля")
+	local made = #folder:GetChildren()
+	for i = 0, 300 do
+		stand(-130 + i * 0.8, 40)
+		step(1 / 60)
+	end
+	assert(#folder:GetChildren() <= made * 1.5 + 60, "детали травы копятся: " .. #folder:GetChildren())
+	LiteMode.set(true)
+	stand(X0, Z)
+	step(3)
+	local lite = #shown()
+	assert(lite > 20 and lite < 170, "лёгкая графика: пучков " .. lite)
+	print(string.format("-- трава: вокруг героя %d пучков, в следе легло %d, в лёгкой графике %d, лучей всего %d", #full, track, lite, rays))
+	return
+end
+
 -- castlehd / worldhd: то же, но в ServerStorage.HDModels лежат заготовки на каждое имя из HDAssets
 -- (коробка 3 × 5 × 4 далеко в стороне): проверка, что код облачных моделей отрабатывает без ошибок
 if SCENARIO == "castlehd" or SCENARIO == "worldhd" then
@@ -45,8 +204,12 @@ if SCENARIO == "castlehd" or SCENARIO == "worldhd" then
 		p.Size = Vector3.new(3, 5, 4)
 		p.CFrame = CFrame.new(500, 40, 500)
 		p.Color = Color3.fromRGB(255, 0, 255)
-		p.Parent = m
-		m.Parent = store
+		if string.match(name, "^Green_") then -- растения лежат в файле места одной деталью
+			p.Name, p.Parent = name, store
+		else
+			p.Parent = m
+			m.Parent = store
+		end
 		n += 1
 	end
 	print("-- заготовок HD: " .. n)

@@ -14,6 +14,10 @@ Config.Graphics = {
 	HDModels = true, -- false: всегда старые модели из деталей, даже если в ServerStorage.HDModels есть HD-модели
 	Ambience = { Enabled = true, Flocks = 3, BirdsPerFlock = 5, Leaves = 14 }, -- птицы, листья и вращение мельниц (рисует клиент)
 	LobbyLife = { Enabled = true, Pigeons = 12, Gulls = 5, FlyBy = 7 }, -- голуби площади, чайки над ущельем, пролётная стая
+	-- Луговая трава поля боя, приминается под ногами (рисует клиент, Grass.client.lua; где растёт — Shared.GrassRules).
+	-- Radius — на сколько стадов вокруг героя, Step — шаг между пучками, Wind — в этом радиусе качается от ветра,
+	-- Walkers — от скольких ближайших бойцов и существ трава ложится. Если кадров мало, радиус сам уменьшается.
+	Grass = { Enabled = true, Radius = 46, Step = 3, Wind = 28, Walkers = 14 },
 	-- Закатный свет всей игры (ставит TerrainGen.applyLighting). День обратно: ClockTime 15.3, Exposure 0.1.
 	-- Солнце садится за синим замком (−X), поэтому рассеянный свет поднят: в тени холмов и стен бой должен читаться.
 	Light = {
@@ -59,6 +63,7 @@ Config.Graphics = {
 		SkeletonDistance = 70,
 		MaxFxParts = 60,
 		Shadows = false, -- тени выключаются только у этого игрока
+		Grass = { Enabled = true, Radius = 24, Step = 3.3, Wind = 0, Walkers = 5 }, -- на телефоне только вокруг героя, без ветра
 		HideSmallNature = 1.6, -- травинки, цветы и камыш мельче этого (стады) не рисуются
 		Leaves = false, -- падающие листья
 		LobbyLife = { Enabled = true, Pigeons = 6, Gulls = 3, FlyBy = 0 }, -- птиц в лобби меньше
