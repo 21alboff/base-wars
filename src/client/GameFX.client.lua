@@ -718,7 +718,7 @@ local function fadeOut(part, delay)
 	Debris:AddItem(part, delay + ZONE_FADE + 0.05)
 end
 
-local function zoneOutline(center, radius, color, hold)
+local function zoneOutline(center, radius, color, hold, edgeOnly)
 	hold = hold or ZONE_HOLD
 	local count = math.clamp(math.floor(radius * 1.3), 16, 32)
 	local seg = 2 * math.pi * radius / count * 1.08
@@ -729,6 +729,9 @@ local function zoneOutline(center, radius, color, hold)
 		local p = fxPart(Enum.PartType.Block, Vector3.new(0.7, 0.5, seg), CFrame.new(at) * CFrame.Angles(0, -a, 0), edge)
 		p.Transparency = 0
 		fadeOut(p, hold)
+	end
+	if edgeOnly then
+		return
 	end
 	local floor = groundAt(center)
 	local fill = fxPart(Enum.PartType.Cylinder, Vector3.new(0.2, radius * 2, radius * 2), CFrame.new(floor + Vector3.new(0, 0.25, 0)) * UPRIGHT, color)
@@ -812,6 +815,14 @@ local function onSkillPart(obj)
 		return
 	end
 	local size = obj.Size
+	if obj:GetAttribute("Fx") then
+		-- способность рисуют SkillAction и SkillShow; отсюда остаётся только чёткая граница зоны
+		local zone = obj.Shape == Enum.PartType.Cylinder and size.Y / 2 > 5 or obj:GetAttribute("Fx") == "rogue.Q.B"
+		if zone and visible(obj.Position) then
+			zoneOutline(obj.Position, (obj.Shape == Enum.PartType.Cylinder and size.Y or size.X) / 2, obj.Color, nil, true)
+		end
+		return
+	end
 	if obj.Name == "BoneWall" then
 		if visible(obj.Position) then
 			local right = obj.CFrame.RightVector

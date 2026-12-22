@@ -164,6 +164,17 @@ local function fxPart(size, cf, color, life, shape, fadeTo)
 	return p
 end
 
+-- Подпись детали для клиента: какая это способность и чья. По ней SkillAction рисует постановку вместо детали.
+local function tagFx(part, tag, player, attrs)
+	if part then
+		part:SetAttribute("Fx", tag)
+		part:SetAttribute("FxOwner", player.UserId)
+		for name, value in pairs(attrs or {}) do
+			part:SetAttribute(name, value)
+		end
+	end
+end
+
 -- Пол под точкой на том же этаже (под крышей и мостом — внутри, а не на них)
 local function floorY(pos)
 	return Sight.floorY(pos) or pos.Y - 3
@@ -180,7 +191,7 @@ local function boltFx(from, to, color, life)
 	if d.Magnitude < 0.1 then
 		return
 	end
-	fxPart(Vector3.new(0.5, 0.5, d.Magnitude), CFrame.lookAt(from + d / 2, to), color, life or 0.3)
+	return fxPart(Vector3.new(0.5, 0.5, d.Magnitude), CFrame.lookAt(from + d / 2, to), color, life or 0.3)
 end
 
 local function classColor(player)
@@ -435,7 +446,7 @@ local function spawnSkeleton(owner, position, duration, hits)
 			end
 		end
 	end)
-	ringFx(root.Position, 2.5, Color3.fromRGB(190, 110, 200), 0.5)
+	tagFx(ringFx(root.Position, 2.5, Color3.fromRGB(190, 110, 200), 0.5), "necro.W.A", owner)
 end
 
 ------------------------------------------------------------------
@@ -490,9 +501,8 @@ Cast.mage = {
 			if not landing then
 				return noRoom(player, root, "нет места для скачка")
 			end
-			ringFx(from, 3, classColor(player), 0.4)
 			player.Character:PivotTo(CFrame.lookAt(landing, landing + look))
-			ringFx(landing, sk.burstRadius, classColor(player), 0.45)
+			tagFx(ringFx(landing, sk.burstRadius, classColor(player), 0.45), "mage.Q.A", player, { FxFrom = from })
 			for _, model in ipairs(near(player, landing, sk.burstRadius)) do
 				hitCreep(player, model, Levels.byRank(sk.burst, rank), landing, "medium")
 			end
@@ -501,6 +511,7 @@ Cast.mage = {
 			s.shield = Levels.byRank(sk.shieldHits, rank) * skillBase(player, "Q") * (HC.mage.skillMult or 1) * (1 + (ups(player).power.Q or 0)) -- «Мощь» крепче щит
 			s.shieldUntil = now() + sk.duration
 			local bubble = fxPart(Vector3.new(7, 7, 7), root.CFrame, Color3.fromRGB(140, 170, 255), sk.duration, Enum.PartType.Ball, 1)
+			tagFx(bubble, "hidden", player) -- кокон щита рисует SkillShow вокруг героя
 			local weld = Instance.new("WeldConstraint")
 			bubble.Anchored = false
 			bubble.Massless = true
@@ -523,7 +534,7 @@ Cast.mage = {
 			for i = 1, orbs do
 				s.eclipse.orbs[i] = now() + (i - 1) * spacing
 			end
-			ringFx(root.Position, s.eclipse.radius, Color3.fromRGB(120, 140, 255), 1)
+			tagFx(ringFx(root.Position, s.eclipse.radius, Color3.fromRGB(120, 140, 255), 1), "hidden", player)
 			return true
 		end
 		local hits = Levels.byRank(sk.hits, rank)
@@ -534,7 +545,7 @@ Cast.mage = {
 			end
 			-- взрыв не ставится за стену: центр не дальше первой преграды на пути от героя
 			local center = Sight.reach(root.Position, root.Position + d, { player.Character }, player:GetAttribute("MatchSide"), 1)
-			ringFx(center, sk.radius, Color3.fromRGB(150, 120, 255), 0.7)
+			tagFx(ringFx(center, sk.radius, Color3.fromRGB(150, 120, 255), 0.7), "mage.W.A", player)
 			for _, model in ipairs(near(player, center, sk.radius)) do
 				if hitCreep(player, model, hits, center, nil, mult) > 0 then
 					Creeps.slow(model, 1 - sk.slow, sk.slowTime * (u.slowTime or 1))
@@ -544,7 +555,7 @@ Cast.mage = {
 			local dir = flat(aim - root.Position)
 			dir = dir.Magnitude > 0.1 and dir.Unit or flat(root.CFrame.LookVector).Unit
 			-- луч на вид кончается у стены, как и его урон
-			boltFx(root.Position, Sight.shotEnd(root.Position, root.Position + dir * sk.length, { player.Character }, player:GetAttribute("MatchSide")), Color3.fromRGB(170, 200, 255), 0.4)
+			tagFx(boltFx(root.Position, Sight.shotEnd(root.Position, root.Position + dir * sk.length, { player.Character }, player:GetAttribute("MatchSide")), Color3.fromRGB(170, 200, 255), 0.4), "mage.W.B", player)
 			for _, model in ipairs(inLine(player, root.Position, dir, sk.length, sk.width)) do
 				hitCreep(player, model, hits, root.Position, "weak", mult)
 			end
@@ -569,7 +580,7 @@ Cast.rogue = {
 			if not landing then
 				return noRoom(player, root, "нет места для рывка")
 			end
-			boltFx(from, landing, Color3.fromRGB(140, 240, 140), 0.25)
+			tagFx(boltFx(from, landing, Color3.fromRGB(140, 240, 140), 0.25), "rogue.Q.A", player)
 			player.Character:PivotTo(CFrame.lookAt(landing, landing + look))
 			stOf(player).dashKillWindow = now() + 1
 			for _, model in ipairs(victims) do
@@ -580,6 +591,7 @@ Cast.rogue = {
 			s.smoke = { pos = root.Position, untilT = now() + sk.duration, radius = sk.radius, miss = sk.miss }
 			local cloud = fxPart(Vector3.new(sk.radius * 2, sk.radius, sk.radius * 2), CFrame.new(root.Position),
 				Color3.fromRGB(90, 90, 100), sk.duration, Enum.PartType.Ball, 1)
+			tagFx(cloud, "rogue.Q.B", player, { FxTime = sk.duration })
 			cloud.Material = Enum.Material.SmoothPlastic
 			cloud.Transparency = 0.3
 		end
@@ -594,8 +606,8 @@ Cast.rogue = {
 			deps.notify(player, root.Position + Vector3.new(0, 3, 0), "клинок отравлен")
 		else
 			local look = flat(root.CFrame.LookVector).Unit
-			fxPart(Vector3.new(sk.range * 1.6, 0.3, sk.range), root.CFrame * CFrame.new(0, -2.5, -sk.range / 2),
-				Color3.fromRGB(140, 240, 140), 0.3)
+			tagFx(fxPart(Vector3.new(sk.range * 1.6, 0.3, sk.range), root.CFrame * CFrame.new(0, -2.5, -sk.range / 2),
+				Color3.fromRGB(140, 240, 140), 0.3), "hidden", player)
 			for _, model in ipairs(near(player, root.Position, sk.range)) do
 				local c = getT(model)
 				local d = flat(c.root.Position - root.Position)
@@ -651,11 +663,12 @@ Cast.necro = {
 			wall.CFrame = CFrame.lookAt(Vector3.new(center.X, y + 3, center.Z), Vector3.new(center.X, y + 3, center.Z) + look)
 			wall.Color = Color3.fromRGB(225, 220, 200)
 			wall.Material = Enum.Material.Slate
+			tagFx(wall, "necro.Q.A", player)
 			wall.Parent = fxFolder
 			Debris:AddItem(wall, sk.duration)
 		else
 			-- Хватка мёртвых
-			ringFx(root.Position, sk.radius, Color3.fromRGB(120, 200, 120), 0.8)
+			tagFx(ringFx(root.Position, sk.radius, Color3.fromRGB(120, 200, 120), 0.8), "necro.Q.B", player)
 			for _, model in ipairs(near(player, root.Position, sk.radius)) do
 				local c = getT(model)
 				-- хватка не тянется сквозь стену
@@ -690,7 +703,7 @@ Cast.necro = {
 			-- Армия павших: встают те, кто погиб рядом за последние 10 с, и те, кто погибнет в ближайшие 10 с
 			local s = stOf(player)
 			s.army = { untilT = now() + sk.window, raised = 0, sk = sk, center = root.Position }
-			ringFx(root.Position, sk.radius, Color3.fromRGB(190, 110, 200), 1)
+			tagFx(ringFx(root.Position, sk.radius, Color3.fromRGB(190, 110, 200), 1), "necro.W.C", player)
 			for _, d in ipairs(recentDeaths) do
 				if now() - d.time <= sk.window and flat(d.pos - root.Position).Magnitude <= sk.radius and s.army.raised < sk.max then
 					s.army.raised += 1
@@ -1076,7 +1089,7 @@ RunService.Heartbeat:Connect(function(dt)
 					tether.next = t + 0.5
 					local dealt = hitCreep(player, tether.model, tether.perTick, root.Position, nil, 1, "W")
 					if dealt > 0 then -- за стеной нить не тянется и не лечит
-						boltFx(root.Position, c.root.Position, Color3.fromRGB(200, 60, 90), 0.45)
+						tagFx(boltFx(root.Position, c.root.Position, Color3.fromRGB(200, 60, 90), 0.45), "necro.W.B", player)
 					end
 					deps.heal(player, dealt)
 				end
@@ -1101,7 +1114,7 @@ RunService.Heartbeat:Connect(function(dt)
 							end
 							if best then
 								ec.orbs[i] = t + ec.sk.recharge
-								boltFx(root.Position + Vector3.new(0, 3, 0), getT(best).root.Position, Color3.fromRGB(150, 160, 255), 0.35)
+								tagFx(boltFx(root.Position + Vector3.new(0, 3, 0), getT(best).root.Position, Color3.fromRGB(150, 160, 255), 0.35), "mage.W.C.shot", player)
 								hitCreep(player, best, ec.hits, root.Position, "weak", 1, "W")
 							end
 							break -- не больше одного выстрела за тик

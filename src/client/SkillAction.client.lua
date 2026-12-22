@@ -4,7 +4,9 @@
 --      подсечка, удар мечом в землю. Видно у себя, у других игроков и у героев-ботов.
 --   2. Скачок и рывок: сервер переносит героя мгновенно, а здесь тело долетает до места по дуге, за ним
 --      остаются силуэты и полосы скорости, камера едет следом, в конце удар о землю с осколками.
---   3. Следы ударов: дуга от клинка, трещины и камни от ударов о землю, кристаллы и кости из зон.
+--   3. Свет способностей и ударов: купола, серпы, ленты, осколки (просьба ilias, ролик 22.12). Постановка
+--      каждой способности лежит в SkillShow, рисует их StrikeFx.
+--   3а. Удары оружием: серия из трёх разных, сильный удар и его зарядка (HeroCombat зовёт событием Strike).
 --   4. Падение своего героя от сильного удара (просит CombatFeel событием Down).
 --   5. Посох мага в выстреле смотрит навершием вперёд: запястье доворачивает его вслед за рукой.
 -- Только картинка: положение героя, урон и правила считает сервер. Выключите скрипт — игра пойдёт так же.
@@ -23,6 +25,8 @@ local Poses = require(Shared:WaitForChild("SkillPoses"))
 local Geo = require(Shared:WaitForChild("MapGeo")).new(Config)
 
 local LiteMode = require(script.Parent:WaitForChild("LiteMode"))
+local Fx = require(script.Parent:WaitForChild("StrikeFx"))
+local Show = require(script.Parent:WaitForChild("SkillShow"))
 
 local player = Players.LocalPlayer
 local rng = Random.new()
@@ -35,7 +39,7 @@ readGraphics()
 LiteMode.Changed:Connect(readGraphics)
 local BODY_REACH = 10 -- тело летит последние столько стадов, остальной путь показывают силуэты
 local FADE_IN, FADE_OUT = 0.05, 0.15
-local UPRIGHT = CFrame.Angles(0, 0, math.rad(90))
+local BLEND = 0.07 -- из прошлого движения в новое
 
 local folder = Instance.new("Folder")
 folder.Name = "SkillAction"
@@ -43,7 +47,13 @@ folder.Name = "SkillAction"
 local downEvent = Instance.new("BindableEvent")
 downEvent.Name = "Down"
 downEvent.Parent = folder
+-- Свой удар оружием: HeroCombat зовёт Strike с номером удара серии (1, 2, 3), "charge", "heavy" или "stop"
+local strikeEvent = Instance.new("BindableEvent")
+strikeEvent.Name = "Strike"
+strikeEvent.Parent = folder
 folder.Parent = workspace
+
+local actors = {} -- [character] = { holder, root, hum, skill, start, travel, down, last, lastT, castAt }
 
 local function near(pos)
 	local cam = workspace.CurrentCamera
@@ -119,6 +129,36 @@ local function ground(x, z, floor)
 	local y = Geo.walkHeight(x, z)
 	return math.abs(y - floor) < 5 and y or floor
 end
+-- Для постановок землю ищем лучом: в замке, на мосту и на лестнице она не там, где рельеф карты.
+-- Героев, существ и детали эффектов луч не замечает.
+local groundParams = RaycastParams.new()
+groundParams.FilterType = Enum.RaycastFilterType.Exclude
+groundParams.RespectCanCollide = true
+groundParams.IgnoreWater = true
+local groundListAt = -math.huge
+Fx.setGround(function(x, z, y)
+	local now = os.clock()
+	if now - groundListAt > 0.5 then
+		groundListAt = now
+		local skip = { folder }
+		for _, name in ipairs({ "SkillFx", "Creeps" }) do
+			table.insert(skip, workspace:FindFirstChild(name))
+		end
+		for character in pairs(actors) do
+			table.insert(skip, character)
+		end
+		groundParams.FilterDescendantsInstances = skip
+	end
+	local hit = workspace:Raycast(Vector3.new(x, y + 2, z), Vector3.new(0, -12, 0), groundParams)
+	return hit and hit.Position.Y or ground(x, z, y)
+end)
+
+-- Рамка героя для серпов: стоит ровно, даже если тело наклонено
+local function flatFrame(root)
+	local look = root.CFrame.LookVector
+	local flat = Vector3.new(look.X, 0, look.Z)
+	return CFrame.lookAt(root.Position, root.Position + (flat.Magnitude > 0.05 and flat.Unit or Vector3.zAxis))
+end
 
 -- Силуэт героя: крупные части тела цветом класса, тают на месте
 local GHOST = { "Head", "UpperTorso", "LowerTorso", "RightUpperArm", "LeftUpperArm", "RightUpperLeg", "LeftUpperLeg", "RightLowerLeg", "LeftLowerLeg" }
@@ -147,59 +187,6 @@ local function speedLines(from, to, color)
 		local p = fxPart(Enum.PartType.Block, Vector3.new(0.14, 0.14, len),
 			frame * CFrame.new(rng:NextNumber(-1.8, 1.8), rng:NextNumber(-2, 2.4), -z), color:Lerp(Color3.new(1, 1, 1), i % 2 * 0.5), nil, 0.2)
 		tween(p, 0.4, { Transparency = 1, Size = Vector3.new(0.04, 0.04, len * 0.6) })
-		Debris:AddItem(p, 0.45)
-	end
-end
-
--- Удар о землю: волна, трещины и камни, которые подлетают и падают
-local STONE = Color3.fromRGB(120, 110, 98)
-local function slam(pos, radius, color)
-	local y = ground(pos.X, pos.Z, pos.Y - 3)
-	local center = Vector3.new(pos.X, y + 0.3, pos.Z)
-	local ring = fxPart(Enum.PartType.Cylinder, Vector3.new(0.5, 2, 2), CFrame.new(center) * UPRIGHT, color, nil, 0.15)
-	tween(ring, 0.42, { Size = Vector3.new(0.3, radius * 2, radius * 2), Transparency = 1 })
-	Debris:AddItem(ring, 0.45)
-	local spin = rng:NextNumber(0, 6)
-	for i = 1, amount(6) do
-		local a = spin + i * math.pi / 3 + rng:NextNumber(-0.25, 0.25)
-		local len = radius * rng:NextNumber(0.5, 0.9)
-		local dir = Vector3.new(math.cos(a), 0, math.sin(a))
-		local at = center + dir * (len / 2 + 0.6)
-		at = Vector3.new(at.X, ground(at.X, at.Z, y) + 0.12, at.Z)
-		local crack = fxPart(Enum.PartType.Block, Vector3.new(0.45, 0.16, len), CFrame.lookAt(at, at + dir), color:Lerp(Color3.new(1, 1, 1), 0.3))
-		tween(crack, 0.9, { Transparency = 1, Size = Vector3.new(0.08, 0.1, len) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-		Debris:AddItem(crack, 0.95)
-	end
-	for _ = 1, amount(8) do
-		local a = rng:NextNumber(0, 2 * math.pi)
-		local r = rng:NextNumber(0.4, 0.9) * radius
-		local s = rng:NextNumber(0.4, 0.95)
-		local out = Vector3.new(math.cos(a) * r, 0, math.sin(a) * r)
-		local rock = fxPart(Enum.PartType.Block, Vector3.new(s, s * 0.8, s), CFrame.new(center + out * 0.3) * CFrame.Angles(a, a * 2, 0), STONE, Enum.Material.Slate)
-		local top = CFrame.new(center + out * 0.75 + Vector3.new(0, rng:NextNumber(2, 4), 0)) * CFrame.Angles(a * 3, a, 1)
-		local fall = CFrame.new(center + out - Vector3.new(0, 0.6, 0)) * CFrame.Angles(a * 5, a, 2)
-		tween(rock, 0.22, { CFrame = top })
-		task.delay(0.22, function()
-			if rock.Parent then
-				tween(rock, 0.32, { CFrame = fall }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-			end
-		end)
-		Debris:AddItem(rock, 0.65)
-	end
-end
-
--- Дуга от клинка вокруг героя: from и to — углы от взгляда, градусы; высота от земли — y
-local function slashArc(cf, radius, from, to, y, color)
-	local count = math.max(5, amount(11))
-	local step = (to - from) / count
-	local seg = 2 * math.pi * radius * math.abs(step) / 360 * 1.15
-	for i = 1, count do
-		local k = (i - 0.5) / count
-		local thick = math.sin(k * math.pi) -- серп: к концам тоньше
-		local at = cf * CFrame.new(0, y, 0) * CFrame.Angles(0, math.rad(from + step * (i - 0.5)), 0)
-		local p = fxPart(Enum.PartType.Block, Vector3.new(seg, 0.12 + 0.2 * thick, 0.35 + 1.1 * thick), at * CFrame.new(0, 0, -radius),
-			color:Lerp(Color3.new(1, 1, 1), 0.35 + 0.35 * thick), nil, 0.05)
-		tween(p, 0.4, { Transparency = 1, CFrame = at * CFrame.new(0, 0, -radius - 1.2) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
 		Debris:AddItem(p, 0.45)
 	end
 end
@@ -248,7 +235,6 @@ local JOINTS = {
 	lh = { "LeftUpperLeg", "LeftHip" }, lk = { "LeftLowerLeg", "LeftKnee" },
 }
 
-local actors = {} -- [character] = { holder, root, hum, skill, start, travel, down, last, lastT, castAt }
 
 -- Сустав ищем каждый раз: новые аватары пересобирают тело через полсекунды после появления
 local function joint(character, key)
@@ -309,7 +295,10 @@ local function release(a)
 end
 
 -- Поза с силой w (0 — анимация ходьбы, 1 — только поза), carry — сдвиг тела в осях героя
-local function applyPose(a, pose, blade, w, carry)
+-- legs — сколько от позы достаётся ногам и сдвигу корпуса: удар на бегу бьёт только верхом тела
+local LEGS = { rh = true, rk = true, lh = true, lk = true }
+local function applyPose(a, pose, blade, w, carry, legs)
+	legs = legs or 1
 	local character = a.character
 	local size = a.hum and a.hum.HipHeight > 0 and math.clamp(a.hum.HipHeight / 2, 0.6, 1.8) or 1
 	for _, key in ipairs(Poses.JOINTS) do
@@ -319,11 +308,11 @@ local function applyPose(a, pose, blade, w, carry)
 			local target = r and turn(r) or CFrame.new()
 			if key == "root" then
 				if r then
-					target = CFrame.new(r[4] * size, r[5] * size, r[6] * size) * target
+					target = CFrame.new(r[4] * size * legs, r[5] * size * legs, r[6] * size * legs) * target
 				end
 				write(a, key, j, CFrame.new(carry or Vector3.zero) * restOf(a, key, j):Lerp(target, w))
 			else
-				write(a, key, j, restOf(a, key, j):Lerp(target, w))
+				write(a, key, j, restOf(a, key, j):Lerp(target, LEGS[key] and w * legs or w))
 			end
 		end
 	end
@@ -333,15 +322,44 @@ local function applyPose(a, pose, blade, w, carry)
 	end
 end
 
-local function strikeFx(a)
-	local skill, root = a.skill, a.root
-	if not near(root.Position) then
+local BODY = { -- способности, у которых эффект идёт от тела героя, а не от детали сервера
+	["mage.Q.B"] = "mage.Q.B", ["mage.W.C"] = "mage.W.C", ["rogue.W.A"] = "rogue.W.A", ["rogue.W.B"] = "rogue.W.B",
+	["necro.W.A"] = "necro.W.A.self", ["necro.W.B"] = "necro.W.B.self",
+}
+local function castFx(a)
+	local class, variant = classOf(a), a.variant
+	local tag = BODY[class .. "." .. a.slot .. "." .. variant]
+	if not tag or not near(a.root.Position) then
 		return
 	end
-	local color = colorOf(a)
-	if skill.quake then
-		local at = root.Position + root.CFrame.LookVector * 2.5
-		slam(at, 5, color)
+	local cfg = Config.HeroClasses[class][a.slot][variant]
+	local serial = a.serial
+	a.casts[tag] = serial
+	Show.play(tag, {
+		cf = flatFrame(a.root), r = cfg.radius or cfg.range or 6, dur = cfg.duration or 1, orbs = cfg.orbs,
+		frame = function()
+			return flatFrame(a.root)
+		end,
+		follow = function()
+			return a.root.Position
+		end,
+		alive = function() -- герой погиб, ушёл или применил то же ещё раз: старый эффект гаснет
+			return a.root.Parent ~= nil and a.hum.Health > 0 and a.casts[tag] == serial
+		end,
+	})
+end
+
+local function strikeFx(a)
+	local skill, root = a.skill, a.root
+	if skill.strike then
+		if near(root.Position) then
+			Show.strike(classOf(a), a.strike, flatFrame(root))
+		end
+		if a.mine and (a.strike == 3 or a.strike == "heavy") then
+			feel("Kick", 0, -1.6, -3)
+			feel("Rumble", a.strike == 3 and 0.15 or 0.3, 0.2)
+		end
+		return
 	end
 	if a.mine then
 		if skill.quake then
@@ -354,14 +372,23 @@ local function strikeFx(a)
 	end
 end
 
+-- Новое движение начинается из того положения, где тело сейчас, а не из покоя: удары серии сливаются в одно
+local function begin(a, skill)
+	a.prev = a.skill and a.pose or nil
+	a.skill, a.start = skill, os.clock()
+	a.exitAt, a.struck, a.slashed = nil, false, false
+	a.staff = isStaff(a.character)
+end
+
 local function startSkill(a, slot, variant)
 	local skill = Poses.get(classOf(a), slot, variant)
 	if not skill or a.down then
 		return
 	end
-	a.skill, a.start, a.slot = skill, os.clock(), slot
-	a.exitAt, a.struck, a.slashed = nil, false, false
-	a.staff = isStaff(a.character)
+	begin(a, skill)
+	a.slot, a.variant, a.strike = slot, variant, nil
+	a.serial = (a.serial or 0) + 1
+	castFx(a)
 	if not joint(a.character, "rs") then
 		return -- тело R6: суставы другие, поз для него нет, пусть остаётся обычный взмах
 	end
@@ -371,8 +398,32 @@ local function startSkill(a, slot, variant)
 	end
 end
 
+-- Удар серии. Способность важнее: пока она не дошла до своего удара, взмах её не перебивает.
+local strikes = {}
+local function startStrike(a, index, late)
+	local class = classOf(a) or "mage"
+	local base = Poses.strikeOf(class, index)
+	if not base or a.down or a.travel then
+		return
+	end
+	if a.skill and not a.skill.strike and os.clock() - a.start < Poses.settle(a.skill) then
+		return
+	end
+	local skill = strikes[base]
+	if not skill then
+		skill = { strike = true, hold = base.hold, keys = base.keys }
+		strikes[base] = skill
+	end
+	begin(a, skill)
+	a.start -= late or 0
+	a.strike = index
+	if joint(a.character, "rs") then
+		a.character:SetAttribute("SkillPose", true)
+	end
+end
+
 local function stopSkill(a)
-	a.skill, a.travel = nil, nil
+	a.skill, a.travel, a.prev, a.pose, a.strike = nil, nil, nil, nil, nil
 	release(a)
 	a.character:SetAttribute("SkillPose", nil)
 end
@@ -404,9 +455,6 @@ local function finishTravel(a)
 	a.travel = nil
 	if not skill or not near(a.root.Position) then
 		return
-	end
-	if skill.fall then
-		slam(a.root.Position, 7, colorOf(a))
 	end
 	if a.mine then
 		feel("Kick", skill.fall and 0 or 3, -3, -6)
@@ -533,32 +581,23 @@ local function stepActor(a, now)
 			carry = a.root.CFrame:VectorToObjectSpace(world)
 		end
 	end
-	if not a.struck and t >= skill.keys[2][1] * 0.7 then
+	if not a.struck and not skill.hold and t >= skill.keys[2][1] * 0.7 then
 		a.struck = true
 		strikeFx(a)
 	end
 	if skill.slash and not a.slashed and t >= skill.slash then
 		a.slashed = true
-		if near(a.root.Position) then
-			local color = colorOf(a)
-			if skill.low then
-				slashArc(a.root.CFrame, 6, 170, -170, -2.3, color)
-			else
-				slashArc(a.root.CFrame, 5, 130, -130, 0.2, color)
-			end
-			if a.mine then
-				feel("Kick", -3.5, -0.8, -3)
-			end
+		if a.mine then
+			feel("Kick", -3.5, -0.8, -3)
 		end
 	end
+	local v = a.root.AssemblyLinearVelocity
+	local running = Vector3.new(v.X, 0, v.Z).Magnitude > 4
 	-- дошёл до удара и побежал дальше: ноги отпускаем
-	if not a.exitAt and t >= Poses.settle(skill) then
-		local v = a.root.AssemblyLinearVelocity
-		if Vector3.new(v.X, 0, v.Z).Magnitude > 4 then
-			a.exitAt = now
-		end
+	if not a.exitAt and not skill.strike and t >= Poses.settle(skill) and running then
+		a.exitAt = now
 	end
-	local w = math.clamp(t / FADE_IN, 0.35, 1) * math.clamp((length - t) / FADE_OUT, 0, 1)
+	local w = (a.prev and 1 or math.clamp(t / FADE_IN, 0.35, 1)) * math.clamp((length - t) / FADE_OUT, 0, 1)
 	if a.exitAt then
 		w = math.min(w, math.clamp(1 - (now - a.exitAt) / FADE_OUT, 0, 1))
 	end
@@ -567,7 +606,12 @@ local function stepActor(a, now)
 		return
 	end
 	local pose, blade = Poses.sample(skill, t)
-	applyPose(a, pose, blade, w, carry)
+	pose.blade = blade
+	if a.prev and t < BLEND then
+		pose = Poses.mix(a.prev, pose, t / BLEND)
+	end
+	a.pose = pose
+	applyPose(a, pose, pose.blade, w, carry, skill.strike and (running and 0 or 1) or nil)
 end
 
 ------------------------------------------------------------------
@@ -591,13 +635,38 @@ local function addActor(character, holder)
 		return
 	end
 	local mine = holder == player
-	actors[character] = { character = character, holder = holder, root = root, hum = hum, mine = mine, wrote = {}, rest = {}, shoulder = mine and shoulderPose or nil }
+	actors[character] = { character = character, holder = holder, root = root, hum = hum, mine = mine, wrote = {}, rest = {}, casts = {}, shoulder = mine and shoulderPose or nil }
 end
+
+local function onSwing(a, value)
+	local index = string.match(tostring(value), "^(%w+):")
+	if a and index then
+		startStrike(a, tonumber(index) or index, 0.08) -- весть пришла уже в момент удара: замах пропускаем
+	end
+end
+
+strikeEvent.Event:Connect(function(index)
+	local a = player.Character and actors[player.Character]
+	if not a then
+		return
+	end
+	if index ~= "stop" then
+		startStrike(a, index)
+	elseif a.skill and a.skill.strike then
+		stopSkill(a)
+	end
+end)
 
 -- Способность сработала: сервер ставит перезарядку CD_<слот>. С карточкой «Второй заряд» перезарядка
 -- меняется и сама по себе, поэтому тогда смотрим, что запас Stock_<слот> уменьшился.
 local function watchPlayer(p)
 	local stock, cd = {}, {}
+	-- Чужие удары: сервер пишет в Swing «удар:номер», когда засчитал взмах. Свой рисуем сразу при нажатии.
+	if p ~= player then
+		p:GetAttributeChangedSignal("Swing"):Connect(function()
+			onSwing(p.Character and actors[p.Character], p:GetAttribute("Swing"))
+		end)
+	end
 	p.AttributeChanged:Connect(function(name)
 		local kind, slot = string.match(name, "^(%u%l*%u?)_([QW])$")
 		if kind ~= "CD" and kind ~= "Stock" then
@@ -632,6 +701,35 @@ for _, p in ipairs(Players:GetPlayers()) do
 end
 Players.PlayerAdded:Connect(watchPlayer)
 
+-- Эффекты бота: деталей в SkillFx у него нет, поэтому зоны и лучи строим сами по точке CastAt
+local function botFx(a, slot, variant, at)
+	local class = classOf(a)
+	local tag = class .. "." .. slot .. "." .. variant
+	local cfg = Config.HeroClasses[class][slot][variant]
+	if BODY[tag] == tag or typeof(at) ~= "Vector3" or not near(at) then
+		return
+	end
+	local me = a.root.Position
+	local d = Vector3.new(at.X - me.X, 0, at.Z - me.Z)
+	local look = d.Magnitude > 0.5 and d.Unit or a.root.CFrame.LookVector
+	local c = { r = cfg.radius or cfg.burstRadius or 6, dur = cfg.duration or 1, from = me, center = Fx.ground(at) }
+	if tag == "necro.Q.A" then
+		local mid, half = me + look * 6, look:Cross(Vector3.yAxis) * (cfg.length / 2)
+		c.from, c.to = Fx.ground(mid - half), Fx.ground(mid + half)
+	elseif cfg.length or cfg.distance then
+		c.to = me + look * math.min(d.Magnitude, cfg.length or cfg.distance)
+	elseif tag == "rogue.Q.B" or tag == "necro.Q.B" or tag == "necro.W.C" then
+		c.center = Fx.ground(me) -- эти способности встают вокруг самого героя
+	elseif tag == "rogue.W.C" then
+		c.cf, c.dur, c.follow = flatFrame(a.root), 1.5, function()
+			return at
+		end
+	elseif tag == "necro.W.B" then
+		c.to = at
+	end
+	Show.play(tag, c)
+end
+
 -- Бот: сервер пишет в атрибут Cast фигуры «слот, вариант, номер» (BotHero)
 local function watchBot(m)
 	if not m:IsA("Model") or not string.match(m.Name, "^BotHero%d$") then
@@ -639,11 +737,15 @@ local function watchBot(m)
 	end
 	task.spawn(function()
 		addActor(m, m)
+		m:GetAttributeChangedSignal("Swing"):Connect(function()
+			onSwing(actors[m], m:GetAttribute("Swing"))
+		end)
 		m:GetAttributeChangedSignal("Cast"):Connect(function()
 			local a = actors[m]
 			local slot, variant = string.match(tostring(m:GetAttribute("Cast")), "^(%u)(%u)")
 			if a and slot then
 				startSkill(a, slot, variant)
+				botFx(a, slot, variant, m:GetAttribute("CastAt"))
 			end
 		end)
 	end)
@@ -671,33 +773,81 @@ end)
 ------------------------------------------------------------------
 -- Зоны способностей: сервер рисует кольцо в workspace.SkillFx, мы поднимаем из него шипы
 ------------------------------------------------------------------
-local ERUPT = {
-	{ Color3.fromRGB(150, 120, 255), false }, -- Искажение реальности
-	{ Color3.fromRGB(120, 200, 120), true }, -- Хватка мёртвых
-	{ Color3.fromRGB(190, 110, 200), true }, -- Армия павших
+local ERUPT = { -- шипы из костей: их цвет и радиус
+	["necro.Q.B"] = Color3.fromRGB(120, 200, 120),
+	["necro.W.C"] = Color3.fromRGB(190, 110, 200),
 }
-task.spawn(function()
-	local fx = workspace:WaitForChild("SkillFx", 60)
-	if not fx then
+-- Сервер подписывает детали способностей атрибутом Fx ("mage.W.A"). Саму деталь прячем и рисуем вместо неё
+-- постановку из SkillShow. Подписи нет (предметы, пассивки) — деталь остаётся как была.
+local function heroAt(userId)
+	local p = type(userId) == "number" and Players:GetPlayerByUserId(userId)
+	return p and p.Character and actors[p.Character] or nil
+end
+
+local function onSkillPart(obj)
+	local tag = obj:GetAttribute("Fx")
+	if not tag or not obj.Parent or not obj:IsA("BasePart") then
 		return
 	end
-	fx.ChildAdded:Connect(function(obj)
-		task.defer(function()
-			if not obj.Parent or not obj:IsA("Part") or obj.Shape ~= Enum.PartType.Cylinder or obj.Size.X >= 1 then
-				return
-			end
-			local radius = obj.Size.Y / 2
-			if radius < 5 or not near(obj.Position) then
-				return
-			end
-			for _, e in ipairs(ERUPT) do
-				local c = e[1]
-				if math.abs(obj.Color.R - c.R) + math.abs(obj.Color.G - c.G) + math.abs(obj.Color.B - c.B) < 0.02 then
-					eruption(obj.Position - Vector3.new(0, 3, 0), math.min(radius, 14), e[1], e[2])
-				end
-			end
+	if obj.Name ~= "BoneWall" then
+		obj.LocalTransparencyModifier = 1
+	end
+	if not near(obj.Position) then
+		return
+	end
+	local a = heroAt(obj:GetAttribute("FxOwner"))
+	local size, cf, pos = obj.Size, obj.CFrame, obj.Position
+	local c = { center = Fx.ground(pos), r = size.Y / 2, dur = obj:GetAttribute("FxTime") or 1, from = obj:GetAttribute("FxFrom") }
+	if obj.Name == "BoneWall" then
+		local half = cf.RightVector * (size.X / 2)
+		c.from, c.to = Fx.ground(pos - half), Fx.ground(pos + half)
+	elseif obj.Shape == Enum.PartType.Block then
+		c.from, c.to = pos - cf.LookVector * (size.Z / 2), pos + cf.LookVector * (size.Z / 2)
+	elseif obj.Shape == Enum.PartType.Ball then
+		c.r = size.X / 2
+		c.follow = function()
+			return obj.Position
+		end
+	end
+	if a and tag == "mage.W.A" then
+		c.from = a.root.Position
+	end
+	Show.play(tag, c)
+	if ERUPT[tag] then
+		eruption(c.center, math.min(c.r, 14), ERUPT[tag], true)
+	end
+end
+task.spawn(function()
+	local fx = workspace:WaitForChild("SkillFx", 60)
+	if fx then
+		fx.ChildAdded:Connect(function(obj)
+			task.defer(onSkillPart, obj)
 		end)
-	end)
+	end
+end)
+
+-- Чёрная метка: на кого упала, узнаём из события попаданий (она же перескакивает после убийства)
+local mark = nil
+ReplicatedStorage:WaitForChild("HeroRemotes"):WaitForChild("Hit").OnClientEvent:Connect(function(data)
+	if typeof(data) ~= "table" or data.label ~= "mark" or typeof(data.target) ~= "Instance" then
+		return
+	end
+	local target = data.target
+	local root = target:FindFirstChild("HumanoidRootPart") or target.PrimaryPart
+	if not root or not near(root.Position) then
+		return
+	end
+	local hum = target:FindFirstChildOfClass("Humanoid")
+	local a = data.attacker and data.attacker.Character and actors[data.attacker.Character]
+	local id = {}
+	if a and a.mine then
+		mark = id -- у своей метки одна цель: прошлый прицел гаснет
+	end
+	Show.play("rogue.W.C", { cf = a and flatFrame(a.root) or root.CFrame, dur = Config.HeroClasses.rogue.W.C.duration, follow = function()
+		return root.Position
+	end, alive = function()
+		return root.Parent ~= nil and target.Parent ~= nil and (not hum or hum.Health > 0) and (not (a and a.mine) or mark == id)
+	end })
 end)
 
 ------------------------------------------------------------------
