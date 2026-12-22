@@ -174,6 +174,7 @@ function TerrainGen.build(Geo, Config)
 		terrain:SetMaterialColor(Enum.Material.LeafyGrass, Color3.fromRGB(74, 104, 50))
 		terrain:SetMaterialColor(Enum.Material.Ground, Color3.fromRGB(112, 92, 68))
 		terrain:SetMaterialColor(Enum.Material.Mud, Color3.fromRGB(84, 68, 52))
+		terrain:SetMaterialColor(Enum.Material.Limestone, Color3.fromRGB(142, 140, 134)) -- скала под замком: обычный известняк персиковый, на закате становился оранжевым
 	end)
 	try(function()
 		(terrain :: any).Decoration = true -- живая трава на материале Grass, если движок разрешает включать её из скрипта

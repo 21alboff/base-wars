@@ -1,6 +1,6 @@
 -- ModuleScript "Landmarks" -> Visuals
 -- Приметные места на карте: водяная мельница на реке, ветряки на холмах, рыбацкий причал с лодкой,
--- военные лагеря, круг древних камней, руины дозорной башни, пшеничное поле, верстовые камни вдоль дорог.
+-- военные лагеря, руины дозорной башни, пшеничное поле, верстовые камни вдоль дорог.
 -- На бой они не влияют и стоят в стороне от дорог: это ориентиры и жизнь вокруг поля боя.
 -- Колесо мельницы и крылья ветряков собраны как отдельные модели "Spinner": их крутит клиент (Ambience).
 
@@ -296,55 +296,6 @@ local function camp(parent, Geo, site, side, rng)
 end
 
 ------------------------------------------------------------------
--- Круг древних камней
-------------------------------------------------------------------
-local function stoneCircle(parent, Geo, site, rng)
-	local function at(dx, dz, yaw)
-		local x, z = site.x + dx, site.z + dz
-		return Kit.new(parent, CFrame.new(x, Geo.heightAt(x, z) - 0.6, z) * CFrame.Angles(0, math.rad(yaw), 0), 1, nil)
-	end
-	local grey = { rgb(128, 128, 124), rgb(112, 114, 112), rgb(140, 136, 128) }
-	local n = 10
-	for i = 0, n - 1 do
-		local a = i / n * math.pi * 2
-		local k = at(math.cos(a) * 10, math.sin(a) * 10, -math.deg(a) + 90)
-		local h = rng:NextNumber(6, 8.5)
-		local fallen = (i == 3 or i == 7)
-		local color = grey[rng:NextInteger(1, #grey)]
-		if fallen then
-			Kit.solid(k.box(2.6, 1.8, h, rng:NextNumber(-1, 1), 1.2, 2.5, color, Mat.Rock, rng:NextNumber(-6, 6), rng:NextNumber(-20, 20), 0))
-		else
-			Kit.solid(k.box(2.6, h, 1.7, 0, h / 2, 0, color, Mat.Rock, rng:NextNumber(-5, 5), 0, rng:NextNumber(-5, 5)))
-			Kit.noShadow(k.box(2.2, 0.3, 1.5, 0, h * 0.35, -0.2, C.moss, Mat.Grass, 0, 0, rng:NextNumber(-8, 8)))
-			-- руна, едва светится
-			local rune = Kit.noShadow(k.box(0.9, 1.3, 0.1, 0, h * 0.65, -0.86, rgb(140, 220, 235), Mat.Neon))
-			rune.Transparency = 0.35
-			if i % 2 == 0 and not (i == 2 or i == 6) then
-				-- перекладина на двух соседних камнях
-				local nextA = (i + 1) / n * math.pi * 2
-				local mx, mz = (math.cos(a) + math.cos(nextA)) * 5, (math.sin(a) + math.sin(nextA)) * 5
-				local lk = at(mx, mz, -math.deg((a + nextA) / 2) + 90)
-				lk.box(7.4, 1.5, 2.0, 0, 8.6, 0, grey[1], Mat.Rock, 0, 0, rng:NextNumber(-3, 3))
-			end
-		end
-	end
-	-- алтарь в центре
-	local k = at(0, 0, 15)
-	Kit.solid(k.box(5, 1.6, 3, 0, 1.2, 0, grey[2], Mat.Rock))
-	k.box(5.6, 0.5, 3.6, 0, 2.2, 0, grey[3], Mat.Rock)
-	local orb = Kit.noShadow(k.ball(1.0, 0, 3.3, 0, rgb(150, 230, 245), Mat.Neon))
-	orb.Transparency = 0.2
-	local light = Instance.new("PointLight")
-	light.Color = rgb(150, 225, 245)
-	light.Range = 22
-	light.Brightness = 1.1
-	light.Parent = orb
-	for i = 0, 5 do
-		local s = k.sub(0, 0, 0, 0, i * 60, 0)
-		Kit.noShadow(s.box(0.4, 0.06, 2.6, 0, 0.72, -4.6, rgb(140, 220, 235), Mat.Neon)).Transparency = 0.5
-	end
-end
-
 -- Растение из файла места (Green_*, сетка и картинка — tools/textures/make_foliage.py) точно в размер size,
 -- серединой подошвы в cf. Возвращает false, если шаблона нет: тогда ставится старая замена из деталей.
 local function green(parent, name, cf, size)
@@ -603,8 +554,7 @@ function Landmarks.sites(Geo, Config)
 	add("windmill", findFlat(Geo, Config, 128, 68, 9, 44, busy), { yaw = -80, speed = -0.45 })
 	add("camp", findFlat(Geo, Config, -112, 52, 17, 44, busy), { side = 1 })
 	add("camp", findFlat(Geo, Config, 112, -52, 17, 44, busy), { side = 2 })
-	add("circle", findFlat(Geo, Config, -58, -66, 14, 44, busy))
-	add("ruin", findFlat(Geo, Config, 62, -66, 11, 44, busy), { yaw = 40 })
+	add("ruin", findFlat(Geo, Config, 48, -28, 11, 44, busy), { yaw = 40 }) -- в стороне от лагеря тролля
 	add("field", findFlat(Geo, Config, 62, 70, 18, 44, busy), { yaw = 0 })
 	return list
 end
@@ -623,8 +573,6 @@ function Landmarks.build(parent, Geo, Config, sites)
 			windmill(folder, site, rng, site.speed)
 		elseif site.kind == "camp" then
 			camp(folder, Geo, site, site.side, rng)
-		elseif site.kind == "circle" then
-			stoneCircle(folder, Geo, site, rng)
 		elseif site.kind == "ruin" then
 			ruin(folder, Geo, site, rng)
 		elseif site.kind == "field" then

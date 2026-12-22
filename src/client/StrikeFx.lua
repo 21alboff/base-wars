@@ -127,10 +127,29 @@ function Fx.after(delay, f)
 	add({ once = f }, delay, 0)
 end
 
+-- Стоп-кадр: всё, что нарисовано только что (серп удара), замирает на seconds и потом идёт дальше
+function Fx.freeze(seconds)
+	local now = os.clock()
+	for _, e in ipairs(live) do
+		local t = now - e.start
+		if not e.once and t >= 0 and t < 0.3 and not e.held then
+			e.held = { t, now + seconds }
+			e.start += seconds
+		end
+	end
+end
+
 function Fx.step(now)
 	for i = #live, 1, -1 do
 		local e = live[i]
 		local t = now - e.start
+		if e.held then
+			if now < e.held[2] then
+				t = e.held[1]
+			else
+				e.held = nil
+			end
+		end
 		if t >= 0 then
 			if e.once then
 				table.remove(live, i)

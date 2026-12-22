@@ -18,6 +18,7 @@ Fx.setGround(function()
 end)
 
 local peak, peakParts = 0, 0
+EXTRA = {} -- строки кадра от самого ролика (болван)
 local function dump()
 	for _, b in ipairs(workspace:FindFirstChild("StrikeFx"):GetChildren()) do
 		if b.ClassName == "Beam" and b.Enabled then
@@ -50,8 +51,12 @@ local function clip(name, class, length, play, body)
 			end
 		end
 		Fx.step(CLOCK)
-		local pose, blade, at = body(t)
+		local pose, blade, at = body(t, f)
 		bodyFrame("x", pose, blade, class, at)
+		for i, line in ipairs(EXTRA) do
+			print(line)
+			EXTRA[i] = nil
+		end
 		dump()
 	end
 	CLOCK = base + 100
@@ -156,5 +161,74 @@ for _, class in ipairs({ "mage", "rogue", "necro" }) do
 				return pose, pose.blade
 			end
 		end
+	end)
+end
+
+-- Попадание по врагу (HitPunch) на болване-бруске: серия из трёх ударов, на третьем он лопается. Маг бьёт издалека.
+-- Замирание бьющего и отдача повторяют SkillAction (события Freeze).
+for _, class in ipairs({ "rogue", "necro", "mage" }) do
+	local mage = class == "mage"
+	local foe = Instance.new("Model")
+	foe.Parent = workspace
+	local block = Instance.new("Part")
+	block.Size = V3(2.4, 5, 2.4)
+	block.Color = Color3.fromRGB(120, 90, 210)
+	block.CFrame = CFrame.new(0, 2.5, mage and -14 or -6)
+	block.Parent = foe
+	local home, dead = block.CFrame, false
+	local beats, plays, hitAt = { 0.2, 1.1, 2 }, {}, nil
+	local FLY = mage and 0.12 or 0
+	for i, at in ipairs(beats) do
+		local power = i == 3 and 1.5 or 1
+		table.insert(plays, { at + 0.09, function()
+			Show.strike(class, i, HERO)
+		end })
+		if mage then
+			table.insert(plays, { at + 0.12, function()
+				Show.staffShot(V3(0, 4, -3), home.Position, i)
+			end })
+		end
+		table.insert(plays, { at + 0.12 + FLY, function()
+			Punch.hit(foe, home.Position, { dir = V3(0, 0, -1), power = power, colors = mage and { Show.PAL.mage.core, Show.PAL.mage.accent } or nil })
+		end })
+		if not mage then
+			table.insert(plays, { at + 0.18, function()
+				hitAt = { at, 0.05 + 0.05 * power, 0.2 + 0.35 * power }
+				Fx.freeze(hitAt[2])
+			end })
+		end
+	end
+	table.insert(plays, { 2.22 + FLY, function()
+		dead = true
+		Punch.pop(foe, home.Position, 2.5, { block.Color, block.Color:Lerp(Color3.new(1, 1, 1), 0.3) })
+	end })
+	clip("punch." .. class, class, 3.4, plays, function(t, f)
+		if not dead then
+			local bend = Punch.bend(foe, home, 2.5, CLOCK)
+			local cf = bend and home * bend or home
+			local white = false
+			for _, b in ipairs(beats) do
+				local since = t - b - 0.12 - FLY
+				white = white or since >= 0 and since < 0.2
+			end
+			table.insert(EXTRA, "P " .. table.concat({ "Block", white and "Neon" or "SmoothPlastic", vec(cf.Position), vec(cf.RightVector), vec(cf.UpVector), vec(block.Size),
+				rgb(white and Color3.new(1, 1, 1) or block.Color), "0" }, " "))
+		end
+		for i = 3, 1, -1 do
+			if t >= beats[i] then
+				local s, at, back = P.strikeOf(class, i), t - beats[i], 0
+				if hitAt and hitAt[1] == beats[i] and at > 0.18 then
+					local k = (at - 0.18 - hitAt[2]) / 0.26
+					back = k > 0 and k < 1 and hitAt[3] * math.sin(math.sqrt(k) * math.pi) or 0
+					at = math.max(0.18, at - hitAt[2])
+				end
+				if at >= P.length(s) then
+					break
+				end
+				local pose, blade = P.sample(s, at)
+				return pose, blade, V3(0, 0, back)
+			end
+		end
+		return {}, mage and 0 or 90
 	end)
 end

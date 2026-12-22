@@ -177,6 +177,37 @@ def write_shapes(shapes):
                 "return {\n" + "".join(old[k] for k in sorted(old)) + "}\n")
 
 
+def view(meshes, parts, yaw, s, foot, W, H, back=(128, 158, 104), pitch=10):
+    """Кадр: parts — (имя, поворот, место), s — точек на стад, foot — высота земли у нижнего края."""
+    from PIL import Image
+    a, b = np.radians(yaw), np.radians(pitch)
+    R = np.array([[1, 0, 0], [0, np.cos(b), -np.sin(b)], [0, np.sin(b), np.cos(b)]]) @ np.array([[np.cos(a), 0, np.sin(a)], [0, 1, 0], [-np.sin(a), 0, np.cos(a)]])
+    img, zb = np.full((H, W, 3), back, np.float32) / 255, np.full((H, W), -1e9)
+    L = np.array([-0.4, 0.62, 0.67])
+    for n, Q, at in parts:
+        V, F, N, UV, tex = meshes[n]
+        X, M = (V @ Q.T + at - [0, foot, 0]) @ R.T, N @ Q.T @ R.T
+        x, y = W / 2 + X[:, 0] * s, H * 0.92 - X[:, 1] * s
+        for t in F:
+            p, q = x[t], y[t]
+            det = (p[1] - p[0]) * (q[2] - q[0]) - (p[2] - p[0]) * (q[1] - q[0])
+            x0, x1, y0, y1 = max(int(p.min()), 0), min(int(p.max()) + 1, W - 1), max(int(q.min()), 0), min(int(q.max()) + 1, H - 1)
+            if x1 < x0 or y1 < y0 or abs(det) < 1e-9:
+                continue
+            XX, YY = np.meshgrid(np.arange(x0, x1 + 1), np.arange(y0, y1 + 1))
+            w1 = ((XX - p[0]) * (q[2] - q[0]) - (p[2] - p[0]) * (YY - q[0])) / det
+            w2 = ((p[1] - p[0]) * (YY - q[0]) - (XX - p[0]) * (q[1] - q[0])) / det
+            B = np.stack([1 - w1 - w2, w1, w2], -1)
+            z = B @ X[t, 2]
+            ok = (B.min(-1) >= -1e-3) & (z > zb[y0:y1 + 1, x0:x1 + 1])
+            if ok.any():
+                uv = (B[ok] @ UV[t] * (tex.shape[0] - 1)).astype(int)
+                d = np.clip(B[ok] @ M[t] @ L, 0, 1)[:, None]
+                img[y0:y1 + 1, x0:x1 + 1][ok] = tex[uv[:, 1], uv[:, 0]] / 255 * (0.6 + 0.5 * d)
+                zb[y0:y1 + 1, x0:x1 + 1][ok] = z[ok]
+    return Image.fromarray((np.clip(img, 0, 1) * 255).astype(np.uint8))
+
+
 def sheet(meshes, out):
     """Лист: скелет в стойке спереди и сбоку, два звена стены."""
     from PIL import Image
@@ -192,32 +223,7 @@ def sheet(meshes, out):
         jobs += [(seg, 200, 92, -0.2)]
     page = Image.new("RGB", (W * len(jobs), H))
     for k, (parts, yaw, s, foot) in enumerate(jobs):
-        a, b = np.radians(yaw), np.radians(10)
-        R = np.array([[1, 0, 0], [0, np.cos(b), -np.sin(b)], [0, np.sin(b), np.cos(b)]]) @ np.array([[np.cos(a), 0, np.sin(a)], [0, 1, 0], [-np.sin(a), 0, np.cos(a)]])
-        img, zb = np.full((H, W, 3), (128, 158, 104), np.float32) / 255, np.full((H, W), -1e9)
-        L = np.array([-0.4, 0.62, 0.67])
-        for n, Q, at in parts:
-            V, F, N, UV, tex = meshes[n]
-            X, M = (V @ Q.T + at - [0, foot, 0]) @ R.T, N @ Q.T @ R.T
-            x, y = W / 2 + X[:, 0] * s, H * 0.92 - X[:, 1] * s
-            for t in F:
-                p, q = x[t], y[t]
-                det = (p[1] - p[0]) * (q[2] - q[0]) - (p[2] - p[0]) * (q[1] - q[0])
-                x0, x1, y0, y1 = max(int(p.min()), 0), min(int(p.max()) + 1, W - 1), max(int(q.min()), 0), min(int(q.max()) + 1, H - 1)
-                if x1 < x0 or y1 < y0 or abs(det) < 1e-9:
-                    continue
-                XX, YY = np.meshgrid(np.arange(x0, x1 + 1), np.arange(y0, y1 + 1))
-                w1 = ((XX - p[0]) * (q[2] - q[0]) - (p[2] - p[0]) * (YY - q[0])) / det
-                w2 = ((p[1] - p[0]) * (YY - q[0]) - (XX - p[0]) * (q[1] - q[0])) / det
-                B = np.stack([1 - w1 - w2, w1, w2], -1)
-                z = B @ X[t, 2]
-                ok = (B.min(-1) >= -1e-3) & (z > zb[y0:y1 + 1, x0:x1 + 1])
-                if ok.any():
-                    uv = (B[ok] @ UV[t] * (tex.shape[0] - 1)).astype(int)
-                    d = np.clip(B[ok] @ M[t] @ L, 0, 1)[:, None]
-                    img[y0:y1 + 1, x0:x1 + 1][ok] = tex[uv[:, 1], uv[:, 0]] / 255 * (0.6 + 0.5 * d)
-                    zb[y0:y1 + 1, x0:x1 + 1][ok] = z[ok]
-        page.paste(Image.fromarray((np.clip(img, 0, 1) * 255).astype(np.uint8)), (k * W, 0))
+        page.paste(view(meshes, parts, yaw, s, foot, W, H), (k * W, 0))
     page.save(out)
 
 

@@ -158,9 +158,9 @@ local function impact(pos, kind)
 	end
 	hitsThisFrame += 1
 	if kind == "melee" then
-		burst(pos, { spark = n(6), flash = 1 })
+		burst(pos, { flash = 1 }) -- искры по ходу удара рисует HitPunch
 	elseif kind == "arrow" then
-		burst(pos, { spark = n(3), flash = 1 })
+		burst(pos, { flash = 1 })
 	elseif kind == "building" then
 		burst(pos, { spark = n(4), flash = 1, dust = n(2) })
 	elseif kind == "heavy" then

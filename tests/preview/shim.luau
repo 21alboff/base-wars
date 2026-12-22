@@ -143,13 +143,6 @@ function CFrame.Angles(rx, ry, rz)
 	return mk(V.new(0, 0, 0), mmul(mmul(X, Y), Z))
 end
 CFrame.fromEulerAnglesXYZ = CFrame.Angles
-function CFrame.fromAxisAngle(a, t)
-	assert(isV(a) and type(t) == "number", "fromAxisAngle bad args")
-	local c, s, x, y, z = math.cos(t), math.sin(t), a.X, a.Y, a.Z
-	local k = 1 - c
-	return mk(V.new(0, 0, 0), { c + x * x * k, x * y * k - z * s, x * z * k + y * s, y * x * k + z * s, c + y * y * k, y * z * k - x * s,
-		z * x * k - y * s, z * y * k + x * s, c + z * z * k })
-end
 function C:GetComponents()
 	return self.p.X, self.p.Y, self.p.Z, table.unpack(self.r)
 end
@@ -157,6 +150,16 @@ function CFrame.fromMatrix(pos, vx, vy, vz)
 	assert(isV(pos) and isV(vx) and isV(vy), "fromMatrix bad args")
 	vz = vz or vx:Cross(vy).Unit
 	return mk(pos, { vx.X, vy.X, vz.X, vx.Y, vy.Y, vz.Y, vx.Z, vy.Z, vz.Z })
+end
+
+function CFrame.fromAxisAngle(axis, angle)
+	local u, c, k = axis.Unit, math.cos(angle), math.sin(angle)
+	local t = 1 - c
+	return mk(Vector3.zero, {
+		c + u.X * u.X * t, u.X * u.Y * t - u.Z * k, u.X * u.Z * t + u.Y * k,
+		u.Y * u.X * t + u.Z * k, c + u.Y * u.Y * t, u.Y * u.Z * t - u.X * k,
+		u.Z * u.X * t - u.Y * k, u.Z * u.Y * t + u.X * k, c + u.Z * u.Z * t,
+	})
 end
 
 local Col = {}

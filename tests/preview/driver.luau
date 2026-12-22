@@ -768,6 +768,7 @@ if SCENARIO == "fx" then
 	game:GetService("Players").LocalPlayer = localPlayer
 	workspace.CurrentCamera = { CFrame = CFrame.new(0, 20, 40) }
 
+	getmetatable(workspace).Emit = function() end -- частиц заглушка не рисует
 	require("BattleFX")
 	-- заодно прогоняем скрипт окружения: мельничное колесо, птицы, листья
 	local world = Instance.new("Folder")
@@ -3894,7 +3895,19 @@ if SCENARIO == "homeguard" then
 	assert(failed == 0, "вход и приглашения в замке")
 end
 if SCENARIO == "sites" then
-	for _, s in ipairs(Visuals.Landmarks.sites(Visuals.Geo, Config)) do
+	local sites = Visuals.Landmarks.sites(Visuals.Geo, Config)
+	for _, s in ipairs(sites) do
 		print("-- site", s.kind, s.x, s.z, s.r, s.h)
+	end
+	-- предметы лагерей: что встало и на сколько стадов от центра
+	for _, s in ipairs(Visuals.Camps.sites(Visuals.Geo, Config, sites)) do
+		if s.kind == "campItem" then
+			for _, c in ipairs(Config.Creeps.camps) do
+				if c.kind == s.camp then
+					local dx, dz = s.x - (s.side == 1 and -1 or 1) * c.x, s.z - c.z
+					print("-- item", s.camp, s.side, s.what, string.format("%.1f", math.sqrt(dx * dx + dz * dz)))
+				end
+			end
+		end
 	end
 end

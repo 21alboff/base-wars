@@ -4,6 +4,7 @@
 --   TerrainGen — рельеф, вода, свет
 --   Nature     — деревья, камни, цветы, камыш (траву рисует клиент, Grass)
 --   Roads      — мосты, изгороди, фонари, указатели, лагерные мелочи вдоль дорог
+--   Camps      — обстановка лесных лагерей: стога, рунные камни, логова
 --   Castle     — стены, ворота, Цитадель с крышей-штабом, казарма, башни линий
 --   Units      — модели юнитов четырёх классов и четырёх рангов
 --   RaceStyles — вид каждой расы: палитра, материалы, свои модели юнитов
@@ -21,6 +22,7 @@ local LobbyCastle = require(script.LobbyCastle)
 local Nature = require(script.Nature)
 local Roads = require(script.Roads)
 local Landmarks = require(script.Landmarks)
+local Camps = require(script.Camps)
 local Castle = require(script.Castle)
 local Units = require(script.Units)
 local HDModels = require(script.HDModels)
@@ -35,6 +37,7 @@ local Visuals = {}
 Visuals.TeamColors = Kit.Team
 Visuals.Geo = Geo
 Visuals.Landmarks = Landmarks
+Visuals.Camps = Camps
 
 local gateFrames = { {}, {} } -- gateFrames[side][lane] = CFrame проёма ворот
 local worldFolder = nil
@@ -75,9 +78,11 @@ function Visuals.buildWorld(options)
 	TerrainGen.applyLighting()
 	TerrainGen.build(Geo, Config)
 	local sites = Landmarks.sites(Geo, Config)
+	local campSites = Camps.sites(Geo, Config, sites)
 	if options.nature ~= false then
-		-- на аренах кэмпов деревья и валуны не растут: они мешали бою и видеть метки ударов
 		local clearings = table.clone(sites)
+		table.move(campSites, 1, #campSites, #clearings + 1, clearings)
+		-- на аренах кэмпов деревья и валуны не растут: они мешали бою и видеть метки ударов
 		for _, camp in ipairs(GrassRules.camps(Config)) do
 			table.insert(clearings, { x = camp.x, z = camp.z, r = 14 })
 		end
@@ -85,6 +90,7 @@ function Visuals.buildWorld(options)
 	end
 	Roads.build(world, Geo, Config)
 	Landmarks.build(world, Geo, Config, sites)
+	Camps.build(world, Geo, campSites)
 	worldFolder = world
 	for side = 1, 2 do
 		Visuals.buildCastle(side)

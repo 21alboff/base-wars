@@ -1,0 +1,40 @@
+{
+ "items": [
+  {
+   "name": "Camp_Haystack"
+  },
+  {
+   "name": "Camp_HayPile"
+  },
+  {
+   "name": "Camp_Trough"
+  },
+  {
+   "name": "Camp_Den"
+  },
+  {
+   "name": "Camp_Bones"
+  },
+  {
+   "name": "Camp_Crystals"
+  },
+  {
+   "name": "Camp_StoneHand"
+  },
+  {
+   "name": "Camp_Menhir"
+  },
+  {
+   "name": "Camp_Menhir_2"
+  },
+  {
+   "name": "Camp_Lintel"
+  },
+  {
+   "name": "Camp_Altar"
+  },
+  {
+   "name": "Camp_Cauldron"
+  }
+ ]
+}

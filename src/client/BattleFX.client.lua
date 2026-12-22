@@ -23,6 +23,7 @@ local StateEvent = remotes:WaitForChild("State")
 
 local G = Config.Graphics or {}
 local LiteMode = require(script.Parent:WaitForChild("LiteMode"))
+local Punch = require(script.Parent:WaitForChild("HitPunch")) -- белая вспышка, искры по ходу удара, отлёт, хлопок
 local MoveEvent = remotes:WaitForChild("Move", 10)
 -- Дальности и пределы зависят от режима «Лёгкая графика» и меняются, когда игрок его переключает
 local BONE_DISTANCE, BONE_HALF_RATE, MAX_FX, DETAIL_UNITS, DETAIL_DISTANCE, HEALTH_BARS, HEALTH_BAR_DISTANCE
@@ -735,6 +736,18 @@ local function updateUnits(dt, now)
 					table.insert(moveParts, root)
 					table.insert(moveCFs, cf)
 				end
+				-- боец отлетает от удара и возвращается: только на экране, на сервере он стоит где стоял
+				local bend = not st.far and Punch.bend(model, cf, root.Size.Y / 2, now)
+				if bend or st.bent then
+					st.bent = bend ~= nil and bend ~= false
+					if not moved then
+						table.insert(moveParts, root)
+						table.insert(moveCFs, cf)
+					end
+					if bend then
+						moveCFs[#moveCFs] = cf * bend
+					end
+				end
 			else
 				cf = root.CFrame
 			end
@@ -834,7 +847,7 @@ local function updateUnits(dt, now)
 					st.bonesPosed = false
 				end
 				-- призрак при гибели тает
-				if dying and st.kind == "Midnight_Archer" then
+				if dying and not st.popped and st.kind == "Midnight_Archer" then
 					local k = math.clamp(a.die / Animator.DeathTime, 0, 1)
 					for _, p in ipairs(st.model:GetDescendants()) do
 						if p:IsA("BasePart") then
@@ -843,7 +856,7 @@ local function updateUnits(dt, now)
 					end
 				end
 				-- стрела на тетиве и ядро в ковше пропадают на время перезарядки
-				if RELOAD[cls] then
+				if RELOAD[cls] and not st.popped then
 					setAmmoHidden(st, a.atk ~= nil and a.atk < RELOAD[cls])
 				end
 			elseif st.posed then
@@ -1079,6 +1092,14 @@ local function launch(e, kind)
 	})
 end
 
+-- Удар бойца, башни или снаряда дошёл до цели. from — откуда били
+local function punch(st, pos, from, power, colors)
+	if st.far or st.dieT then
+		return -- фигурке вдали эти эффекты ни к чему
+	end
+	Punch.hit(st.model, pos, { dir = pos - from, power = power, colors = colors, army = true, stiff = st.cls == "Siege" and 0.3 or 1 })
+end
+
 local function shotPoint(s, u)
 	return s.p1:Lerp(s.p2, u) + Vector3.new(0, s.arc * 4 * u * (1 - u), 0)
 end
@@ -1088,6 +1109,7 @@ local function land(s, now)
 	if st then
 		st.hitT = now
 		st.lastHitBy = s.heavy and "heavy" or "shot"
+		punch(st, s.p2, s.p1, s.heavy and 1.6 or 0.7)
 	end
 	if s.glow == "Temple_Archer" or s.glow == "Midnight_Archer" then
 		local c = s.glow == "Temple_Archer" and Color3.fromRGB(120, 255, 200) or Color3.fromRGB(170, 255, 220)
@@ -1097,8 +1119,8 @@ local function land(s, now)
 		dust(s.p2, 4, 1.5, nil, 2.0, 0.8)
 		chunks(s.p2 - Vector3.new(0, 1.5, 0), 5, 1, 1.5, 16, STONE, 0.3, 0.7)
 		playSound("Impact", s.p2, 0.9, 0.8, 0.1)
-	else
-		sparks(s.p2, 2)
+	elseif not st then
+		sparks(s.p2, 2) -- стрела в стену или ворота
 	end
 end
 
@@ -1214,7 +1236,12 @@ function handlers.hit(e, now)
 			target.hitT = os.clock()
 			target.lastHitBy = cavalry and "heavy" or "melee"
 		end
-		sparks(pos + Vector3.new(rng:NextNumber(-0.6, 0.6), rng:NextNumber(0, 1.2), rng:NextNumber(-0.6, 0.6)), 3)
+		local proot = st and st.model.PrimaryPart
+		if target and proot then
+			punch(target, pos, proot.Position, cavalry and 1.4 or 0.8)
+		else
+			sparks(pos + Vector3.new(rng:NextNumber(-0.6, 0.6), rng:NextNumber(0, 1.2), rng:NextNumber(-0.6, 0.6)), 3)
+		end
 		playSound(cavalry and "Charge" or "Melee", pos, 0.55, cavalry and 0.9 or 1, 0.09)
 	end)
 end
@@ -1235,6 +1262,11 @@ function handlers.die(e, now)
 		wait = math.max(wait, incoming[e.unit] - now)
 		incoming[e.unit] = nil
 	end
+	-- бойца добил герой: ждём заряд посоха, показываем белую вспышку, потом боец лопается (ролик ilias)
+	local popped = Punch.byHero(st.model) and not st.far and e.cls ~= "Siege"
+	if popped then
+		wait = math.max(wait, Punch.timeLeft(st.model, now) + 0.1)
+	end
 	if wait > 0.03 and not e.delayed then
 		e.delayed = true
 		later(wait, function()
@@ -1245,6 +1277,11 @@ function handlers.die(e, now)
 	st.dieT = now
 	st.dieKind = st.lastHitBy or "melee"
 	local root = st.model.PrimaryPart
+	if popped and root then
+		st.popped = true
+		local team = TEAM[st.side] or HORSE
+		Punch.pop(st.model, root.Position, root.Size.Y / 2, { team, SKIN, team:Lerp(Color3.new(1, 1, 1), 0.3) })
+	end
 	if root then
 		-- соседи по отряду оглядываются на павшего
 		for _, o in pairs(units) do
@@ -1263,7 +1300,7 @@ function handlers.die(e, now)
 			sparks(root.Position + Vector3.new(0, 1, 0), 6, Color3.fromRGB(120, 255, 210))
 		end
 		local ground = root.Position - Vector3.new(0, root.Size.Y / 2, 0)
-		later(Animator.DeathTime * 0.8, function()
+		later(popped and 0.3 or Animator.DeathTime * 0.8, function()
 			dust(ground, 3, 1.2, nil, 1.8, 0.9)
 		end)
 		if e.cls == "Siege" then

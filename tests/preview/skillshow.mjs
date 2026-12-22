@@ -33,7 +33,7 @@ local loaded = {}
 local function require(n) return n == "LiteMode" and LiteStub or loaded[n] end
 do local I = getmetatable(workspace); I.Emit = function() end end
 ` + mod("Fx", read("src/client/StrikeFx.lua")) + "loaded.StrikeFx = Fx\n" + mod("Show", read("src/client/SkillShow.lua")) +
-  mod("P", read("src/shared/SkillPoses.lua")) + body + read("tests/preview/skillshow.luau");
+  mod("Punch", read("src/client/HitPunch.lua")) + mod("P", read("src/shared/SkillPoses.lua")) + body + read("tests/preview/skillshow.luau");
 const file = join(mkdtempSync(join(tmpdir(), "show-")), "show.luau");
 writeFileSync(file, code);
 const text = execFileSync(process.env.LUAU || "luau", [file], { maxBuffer: 1 << 30, encoding: "utf8" });
@@ -99,9 +99,9 @@ const tab = await browser.newPage({ viewport: { width: 640, height: 400 } });
 await tab.setContent(page);
 for (const c of clips) {
   if (!c.name.includes(filter)) continue;
-  const cls = c.name.startsWith("combo") ? c.name.slice(6) : c.name.split(".")[0];
+  const punch = c.name.startsWith("punch"), cls = punch || c.name.startsWith("combo") ? c.name.slice(6) : c.name.split(".")[0];
   const wide = /mage\.W\.[AB]|necro\.W\.C/.test(c.name), combo = c.name.startsWith("combo");
-  await tab.evaluate(([p, a]) => setCam(p, a), combo ? [[9, 7, 9], [0, 3, -3]] : wide ? [[17, 11, 12], [0, 2.5, -9]] : [[13, 9, 11], [0, 2.8, -3]]);
+  await tab.evaluate(([p, a]) => setCam(p, a), punch ? (cls == "mage" ? [[17, 8, 1], [0, 2.5, -8]] : [[13, 6.5, 3], [0, 2.5, -4]]) : combo ? [[9, 7, 9], [0, 3, -3]] : wide ? [[17, 11, 12], [0, 2.5, -9]] : [[13, 9, 11], [0, 2.8, -3]]);
   const dir = join(out, c.name);
   mkdirSync(dir, { recursive: true });
   for (let i = 0; i < c.frames.length; i++) {
