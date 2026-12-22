@@ -98,18 +98,26 @@ local function label(gui, name, y, h, text, font, color)
 	t.Font = font
 	t.TextScaled = true
 	t.TextColor3 = color
-	t.TextStrokeTransparency = 0.3
+	t.TextStrokeTransparency = 0
 	t.Text = text
 	t.Parent = gui
 	return t
 end
-local function face(part, name, pixels)
+-- Подложка рисуется в самом SurfaceGui и не зависит от света: закатное солнце бьёт прямо в вывески и выбеливает деталь
+local function face(part, name, back)
 	local gui = Instance.new("SurfaceGui")
 	gui.Name = name
 	gui.Face = Enum.NormalId.Front
 	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-	gui.PixelsPerStud = pixels or 40
+	gui.PixelsPerStud = 40
 	gui.LightInfluence = 0
+	local bg = Instance.new("Frame")
+	bg.Name = "Back"
+	bg.Size = UDim2.fromScale(1, 1)
+	bg.BorderSizePixel = 0
+	bg.BackgroundColor3 = back
+	bg.ZIndex = 0
+	bg.Parent = gui
 	gui.Parent = part
 	return gui
 end
@@ -246,7 +254,7 @@ local function portals(model)
 		local board = k.box(17, 5.4, 0.6, 0, 22.4, -2, p.color:Lerp(Color3.new(0, 0, 0), 0.5), M.Planks)
 		k.box(18, 6.4, 0.4, 0, 22.4, -1.7, GOLD, M.Metal)
 		board.Name = p.mode and "ZoneSign" or "PortalSign"
-		local gui = face(board, "ZoneLabel")
+		local gui = face(board, "ZoneLabel", p.color:Lerp(rgb(14, 12, 16), 0.82))
 		label(gui, "Title", p.mode and 0.04 or 0.16, p.mode and 0.58 or 0.68, p.title or p.mode, Enum.Font.GothamBlack, rgb(255, 244, 214))
 
 		if p.mode then
@@ -334,7 +342,7 @@ local function merchant(model)
 	-- вывеска
 	local board = k.box(15, 3.2, 0.5, 0, 12.6, -8.3, WOOD, M.Planks)
 	Kit.noShadow(k.box(15.8, 4, 0.3, 0, 12.6, -8, GOLD, M.Metal))
-	label(face(board, "ShopLabel"), "Title", 0.12, 0.76, "Лавка торговца", Enum.Font.GothamBlack, rgb(255, 244, 214))
+	label(face(board, "ShopLabel", rgb(52, 32, 22)), "Title", 0.12, 0.76, "Лавка торговца", Enum.Font.GothamBlack, rgb(255, 244, 214))
 	-- кнопку слушает клиент (CollectionUI): открывается окно украшений за печати
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = "MerchantShop"
@@ -380,7 +388,7 @@ local function monument(model, c)
 		p.box(13.6, 6.8, 0.4, 0, 0, 0.1, GOLD, M.Metal)
 		local plate = p.box(12.8, 6, 0.6, 0, 0, 0, rgb(52, 40, 34), M.Smooth)
 		plate.Name = "TopPlate"
-		local gui = face(plate, "TopLabel")
+		local gui = face(plate, "TopLabel", rgb(36, 28, 26))
 		label(gui, "Rank", 0.05, 0.25, "ЛУЧШИЙ ИГРОК", Enum.Font.GothamBlack, rgb(255, 214, 110))
 		label(gui, "PlayerName", 0.31, 0.36, "Место свободно", Enum.Font.GothamBlack, rgb(255, 255, 255))
 		label(gui, "Score", 0.7, 0.23, "побеждайте в 1 на 1 и 2 на 2", Enum.Font.GothamBold, rgb(225, 215, 195))
