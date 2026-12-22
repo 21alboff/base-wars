@@ -526,6 +526,9 @@ function Instance.new(className, parent)
 		t.Shape = Enum.PartType.Block
 		t.Material = Enum.Material.Plastic
 	end
+	if className == "Humanoid" then
+		t.HipHeight = 0 -- как в Roblox: всегда число
+	end
 	if GUI_CLASSES[className] then
 		-- как в Roblox: у окон и кнопок есть размер, место и точка привязки по умолчанию
 		local props = rawget(t, "__props")
