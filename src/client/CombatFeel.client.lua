@@ -19,7 +19,9 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local Debris = game:GetService("Debris")
 
-local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local Geo = require(Shared:WaitForChild("MapGeo")).new(Config)
 local heroRemotes = ReplicatedStorage:WaitForChild("HeroRemotes")
 local HitEvent = heroRemotes:WaitForChild("Hit")
 local KnockEvent = heroRemotes:WaitForChild("Knock")
@@ -475,16 +477,36 @@ end)
 -- 3. Удары существ
 ------------------------------------------------------------------
 -- Граница опасной зоны из отрезков по земле: видна и на 6 кадрах в секунду, пока существо замахивается
--- disc — CFrame цилиндра: его ось X смотрит вверх от земли; на склоне диск наклонён, и край ложится вместе с ним
+-- disc — CFrame цилиндра, его ось X смотрит вверх от земли. Урон считается по горизонтальному радиусу, поэтому
+-- точки края стоят ровно на нём, а высоту каждая берёт у рельефа: наклонённый диск на склоне выглядит меньше зоны.
 local function outlineCircle(disc, radius, holder, color)
-	local count = math.clamp(math.floor(radius * 1.4), 14, 30)
-	local seg = 2 * math.pi * radius / count * 1.08
-	for i = 1, count do
-		local a = (i - 0.5) / count * math.pi * 2
-		local cf = disc * CFrame.Angles(a, 0, 0) * CFrame.new(0.35, radius, 0)
-		local p = fxPart(Enum.PartType.Block, Vector3.new(0.45, 0.6, seg), cf, color or DANGER)
-		p.Parent = holder
+	local count = math.clamp(math.floor(radius * 1.6), 14, 36)
+	local center, up = disc.Position, disc.RightVector
+	local function edge(i)
+		local a = i / count * math.pi * 2
+		local dx, dz = math.cos(a) * radius, math.sin(a) * radius
+		local plane = center.Y - (up.X * dx + up.Z * dz) / math.max(up.Y, 0.2)
+		local x, z = center.X + dx, center.Z + dz
+		local y = plane
+		if math.abs(x) <= Config.Map.HalfX and math.abs(z) <= Config.Map.HalfZ then
+			y = Geo.walkHeight(x, z)
+			if Geo.isWet(x, z) then
+				y = math.max(y, Config.Map.WaterLevel) -- край над водой, а не на дне
+			end
+		end
+		return Vector3.new(x, y + 0.45, z)
 	end
+	local parts = {}
+	local from = edge(0)
+	for i = 1, count do
+		local to = edge(i)
+		local p = fxPart(Enum.PartType.Block, Vector3.new(0.6, 0.45, (to - from).Magnitude * 1.06),
+			CFrame.lookAt((from + to) / 2, to), color or DANGER)
+		p.Parent = holder
+		parts[i] = p
+		from = to
+	end
+	return parts
 end
 
 local function outlineRect(cf, size, holder, color)
@@ -516,6 +538,8 @@ local function onTelegraph(t)
 		local info
 		if isCircle then
 			info = { kind = "circle", center = center, radius = size.Y / 2 }
+			-- фиолетовая метка — будущая лужа: ударом она не кончается, с ударами существ её не путаем
+			info.puddle = t.Color.B > t.Color.R
 		else
 			-- полоса длиннее своей ширины — разбег кабана, шире длины — размах тролля
 			info = { kind = size.X < size.Z and "charge" or "sweep", center = center, cf = cf, size = size }
@@ -557,7 +581,9 @@ local function onTelegraph(t)
 			end
 			holder:Destroy()
 			info.t = os.clock()
-			table.insert(recent, info)
+			if not info.puddle then
+				table.insert(recent, info)
+			end
 			if #recent > 12 then
 				table.remove(recent, 1)
 			end
@@ -606,7 +632,22 @@ task.spawn(function()
 		return
 	end
 	creeps.ChildAdded:Connect(onTelegraph)
+	for _, c in ipairs(creeps:GetChildren()) do
+		onTelegraph(c) -- метки, которые появились раньше, чем скрипт начал слушать
+	end
 end)
+
+-- Лужа первые мгновения не жжёт (grace в Config.Creeps). Берём самое короткое из значений.
+local GRACE = math.huge
+for _, lv in pairs(Config.Creeps and Config.Creeps.levels or {}) do
+	local void = lv.hazards and lv.hazards.void
+	if void then
+		GRACE = math.min(GRACE, void.grace or 0)
+	end
+end
+if GRACE == math.huge then
+	GRACE = 0
+end
 
 -- Опасности кэмпа (ветка режимов, workspace.CampHazards): лужи тьмы и безопасные круги обвала
 -- получают чёткий край и частицы, пока лежат; летающие сферы — огненный след и искры
@@ -617,7 +658,11 @@ local function hazardCircle(part)
 	local holder = Instance.new("Folder")
 	holder.Name = "Hazard"
 	holder.Parent = fxFolder
-	outlineCircle(part.CFrame, radius, holder, color:Lerp(Color3.new(1, 1, 1), safe and 0.35 or 0.1))
+	local edgeColor = color:Lerp(Color3.new(1, 1, 1), safe and 0.35 or 0.1)
+	-- пока лужа не жжёт, край почти белый и дыма нет; с началом урона край темнеет и поднимается дым.
+	-- Деталь дошла до нас с задержкой сети, вычитаем её: показать урон раньше можно, позже нельзя.
+	local calm = safe and 0 or math.max(0, GRACE - player:GetNetworkPing())
+	local edge = outlineCircle(part.CFrame, radius, holder, calm > 0 and color:Lerp(Color3.new(1, 1, 1), 0.8) or edgeColor)
 	local base = fxPart(Enum.PartType.Block, Vector3.new(0.2, radius * 1.6, radius * 1.6), part.CFrame, color)
 	base.Transparency = 1
 	base.Parent = holder
@@ -646,7 +691,16 @@ local function hazardCircle(part)
 		pe.RotSpeed = NumberRange.new(-30, 30)
 		pe.Rate = math.floor(12 * DENSITY)
 	end
+	pe.Enabled = calm <= 0
 	pe.Parent = base
+	if calm > 0 then
+		task.delay(calm, function()
+			pe.Enabled = true
+			for _, p in ipairs(edge) do
+				p.Color = edgeColor
+			end
+		end)
+	end
 	part.AncestryChanged:Connect(function()
 		if not part.Parent then
 			holder:Destroy()
@@ -697,10 +751,11 @@ local function onHazard(part)
 		return
 	end
 	task.defer(function()
-		if not part.Parent or not nearCamera(part.Position) then
+		if not part.Parent then
 			return
 		end
-		if part.Name == "Hazard" and part.Shape == Enum.PartType.Cylinder then
+		-- сфера живёт весь бой, к ней могут подойти издалека, поэтому украшаем её на любом расстоянии
+		if part.Name == "Hazard" and nearCamera(part.Position) and part.Shape == Enum.PartType.Cylinder then
 			hazardCircle(part)
 		elseif part.Name == "Orb" then
 			hazardOrb(part)
@@ -733,22 +788,27 @@ creepStrike = function(label, pos)
 		return
 	end
 	local now = os.clock()
-	local info = nil
-	for i = #recent, 1, -1 do
-		local r = recent[i]
+	-- из нескольких меток рядом берём ту, чей центр ближе к удару, и только один раз
+	local info, at, best = nil, nil, math.huge
+	for i, r in ipairs(recent) do
 		local reach = r.radius or math.max(r.size.X, r.size.Z)
-		if now - r.t < 0.5 and (Vector3.new(r.center.X, pos.Y, r.center.Z) - pos).Magnitude <= reach + 2 then
-			info = r
-			break
+		local d = (Vector3.new(r.center.X, pos.Y, r.center.Z) - pos).Magnitude
+		if now - r.t < 0.5 and d <= reach + 2 and d < best then
+			info, at, best = r, i, d
 		end
+	end
+	if at then
+		table.remove(recent, at)
 	end
 	local root = myRoot()
 	local dist = root and (root.Position - pos).Magnitude or math.huge
 	if label == "roar" then
 		local radius = info and info.radius or 14
 		local ground = info and info.center or pos
-		wave(ground, radius, DANGER, 0.5, 0.6)
-		task.delay(0.15, wave, ground, radius * 0.7, Color3.fromRGB(255, 150, 90), 0.45, 0.4)
+		if info then -- метка не догрузилась — размер неизвестен, волну наугад не рисуем
+			wave(ground, radius, DANGER, 0.5, 0.6)
+			task.delay(0.15, wave, ground, radius * 0.7, Color3.fromRGB(255, 150, 90), 0.45, 0.4)
+		end
 		sparksAt(pos + Vector3.new(0, 2, 0), DANGER, 14, 12)
 		if dist < radius * 2 then
 			addRumble(0.35, 0.6)
@@ -768,10 +828,14 @@ creepStrike = function(label, pos)
 		end
 		sparksAt(info.center + Vector3.new(0, 1.5, 0), Color3.fromRGB(255, 220, 170), 10, 12)
 	else
-		wave(ground, radius, Color3.fromRGB(235, 220, 190), 0.4, 0.6)
-		for i = 1, 8 do
-			local a = i / 8 * math.pi * 2
-			dustAt(ground + Vector3.new(math.cos(a) * radius * 0.7, 0.3, math.sin(a) * radius * 0.7), 1)
+		if info then -- размер зоны известен только по метке, наугад волну не рисуем
+			wave(ground, radius, Color3.fromRGB(235, 220, 190), 0.4, 0.6)
+			for i = 1, 8 do
+				local a = i / 8 * math.pi * 2
+				dustAt(ground + Vector3.new(math.cos(a) * radius * 0.7, 0.3, math.sin(a) * radius * 0.7), 1)
+			end
+		else
+			dustAt(ground, 4)
 		end
 		emitAt(ground + Vector3.new(0, 0.5, 0), {
 			Texture = SMOKE_TEX,
