@@ -17,6 +17,7 @@ local Races = require(Shared:WaitForChild("Races"))
 local Army = require(Shared:WaitForChild("Army")).new(Config)
 local ArmyPower = require(Shared:WaitForChild("ArmyPower"))
 local Visuals = require(script.Parent:WaitForChild("Visuals"))
+Visuals.buildLobby() -- до всего остального: игрок, вошедший первым, должен появиться в лобби, а не на поле боя
 local Profiles = require(script.Parent:WaitForChild("Profiles")) -- сохранение прогресса: итоги матчей в статистику
 local Heroes = require(script.Parent:WaitForChild("Heroes"))
 local LaneDefense = require(script.Parent:WaitForChild("LaneDefense"))
@@ -130,6 +131,37 @@ task.spawn(function()
 		warn("Не удалось построить мир: " .. worldError)
 	end
 end)
+
+-- Страховка: герой появился вне замка-лобби, хотя он не в матче, не в своём замке и не в Коридоре
+-- (вошёл раньше точки появления или запустил Studio кнопкой «Play Here»). Возвращаем его во двор.
+local function bringToLobby(player, character)
+	local function lost()
+		local root = character:FindFirstChild("HumanoidRootPart")
+		return player.Character == character and root ~= nil and player:GetAttribute("MatchSide") == nil
+			and player:GetAttribute("InHomeBase") == nil and player:GetAttribute("InTrials") == nil
+			and not Visuals.inLobby(root.Position)
+	end
+	-- Roblox ставит героя на точку появления не сразу, поэтому смотрим несколько раз
+	for _, pause in ipairs({ 0.1, 0.9, 2 }) do
+		task.wait(pause)
+		local spawn = workspace:FindFirstChild("LobbySpawn")
+		if spawn and lost() then
+			Heroes.teleport(player, spawn.CFrame + Vector3.new(0, 4, 0), lost)
+		end
+	end
+end
+local function watchSpawn(player)
+	player.CharacterAdded:Connect(function(character)
+		bringToLobby(player, character)
+	end)
+	if player.Character then
+		task.spawn(bringToLobby, player, player.Character)
+	end
+end
+Players.PlayerAdded:Connect(watchSpawn)
+for _, p in ipairs(Players:GetPlayers()) do
+	watchSpawn(p)
+end
 
 local function clearArena()
 	if arena then

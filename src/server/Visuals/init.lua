@@ -17,6 +17,7 @@ local Geo = require(Shared:WaitForChild("MapGeo")).new(Config)
 local Kit = require(script.Kit)
 local Cosmetics = require(script.Parent:WaitForChild("Cosmetics")) -- парадный облик бойцов (награды между матчами)
 local TerrainGen = require(script.TerrainGen)
+local LobbyCastle = require(script.LobbyCastle)
 local Nature = require(script.Nature)
 local Roads = require(script.Roads)
 local Landmarks = require(script.Landmarks)
@@ -52,10 +53,17 @@ local function facingOf(side)
 	return side == 1 and 1 or -1
 end
 
+-- Замок-лобби с точкой появления: зовётся самым первым, до мира и до входа игроков
+function Visuals.buildLobby()
+	TerrainGen.buildLobby()
+end
+Visuals.inLobby = LobbyCastle.contains
+
 -- Строит мир один раз на запуск сервера: рельеф, вода, свет, природа, дороги и стены замков.
 -- options.nature = false пропускает растительность (для быстрых проверок).
 function Visuals.buildWorld(options)
 	options = options or {}
+	Visuals.buildLobby() -- если ещё не построено
 	HDModels.loadAssets() -- модели из облака (Shared.HDAssets) → ServerStorage.HDModels
 	local world = Instance.new("Folder")
 	world.Name = "World"
