@@ -23,6 +23,8 @@ MATERIALS = {
     "LobbyPlanks": ("Planks", "WoodPlanks", 7),
 }
 
+SKINS = {"HousesSkin": "Houses", "CastleSkin": "Castle"}
+
 
 def upload(path, name):
     key = env("ROBLOX_API_KEY")
@@ -78,6 +80,11 @@ def main(folder):
     json.dump({"className": "SurfaceAppearance", "properties": {
         "AlphaMode": "Transparency", "ColorMap": "rbxassetid://%d" % ids["Foliage_color"]["id"],
     }}, open(os.path.join(out, "GreenSkin.model.json"), "w"), indent=2)
+    # общие картинки построек лобби (меши из Blender без своих картинок, надевает Visuals/LobbyHD.skin)
+    for name, tex in SKINS.items():
+        if tex + "_color" in ids:
+            maps = {k: "rbxassetid://%d" % ids[tex + e]["id"] for k, e in (("ColorMap", "_color"), ("NormalMap", "_normal")) if tex + e in ids}
+            json.dump({"className": "SurfaceAppearance", "properties": maps}, open(os.path.join(out, name + ".model.json"), "w"), indent=2)
     print("материалы записаны:", len(MATERIALS) + 1)
 
 
