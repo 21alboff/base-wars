@@ -170,7 +170,7 @@ local function material(x, z)
 	end
 	local dx = (ground(x + 3, z) or 0) - (ground(x - 3, z) or 0)
 	local dz = (ground(x, z + 3) or 0) - (ground(x, z - 3) or 0)
-	if dx * dx + dz * dz > 42 then
+	if dx * dx + dz * dz > 90 then
 		return "Rock"
 	end
 	if math.abs(x) < 54 and z > -146 and z < -92 then
@@ -180,10 +180,10 @@ local function material(x, z)
 	if path < 5 then
 		return "Ground"
 	end
-	if shore < 13 + 4 * wave(x * 2, z * 2) then
+	if shore < 8 + 4 * wave(x * 2, z * 2) then
 		return "Sand"
 	end
-	if (ground(x, z) or 0) > 13 then
+	if (ground(x, z) or 0) > 3 or wave(x * 3, z * 3) > 0.25 then
 		return "LeafyGrass"
 	end
 	return path < 7.5 and "Ground" or "Grass"
@@ -225,6 +225,7 @@ return {
 	shores = shores,
 	pathDistance = pathDistance,
 	flatDistance = flatDistance,
+	flats = FLAT,
 	bay = BAY,
 	pier = { x = 0, z = -204, y = DECK }, -- площадка на конце причала
 	ship = { x = 24, z = -237, yaw = 90 }, -- нос к выходу из бухты

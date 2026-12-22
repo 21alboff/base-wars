@@ -152,6 +152,9 @@ local SKINS = {
 	{ "Haven_Skull", "HavenRockSkin" },
 	{ "Haven_Stack", "HavenRockSkin" },
 	{ "Haven_Palm", "HavenPalmSkin" },
+	{ "Haven_Fern", "HavenPalmSkin" },
+	{ "Haven_Banana", "HavenPalmSkin" },
+	{ "Haven_Thicket", "HavenPalmSkin" },
 	{ "Haven_", "HavenSkin" }, -- остальные постройки гавани
 	-- база Лотоса (Visuals/Homes/TempleLand): сначала скалы, остальное — постройки
 	{ "Lotus_Peak", "LotusRockSkin" },

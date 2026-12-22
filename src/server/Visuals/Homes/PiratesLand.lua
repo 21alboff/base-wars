@@ -48,6 +48,9 @@ local SHAPE = {
 	Stilt = { 22.00, 24.27, 30.05, 0.00, -2.00, -4.58 },
 	Wreck = { 23.80, 43.10, 29.90, 0.00, -1.60, -0.55 },
 	Round = { 22.96, 33.40, 26.33, 0.00, -1.60, -1.69 },
+	Fern = { 9.71, 3.10, 10.20, 0.06, -0.03, 0.02 },
+	Banana = { 12.13, 6.60, 12.81, -0.70, 0.07, -0.38 },
+	Thicket = { 9.41, 4.88, 10.34, -0.50, -0.03, 0.18 },
 	Forge = { 32.12, 22.80, 28.70, -0.36, -1.60, -0.25 },
 	Store = { 38.90, 21.18, 25.38, 2.15, -1.60, -2.01 },
 	Treasury = { 40.24, 41.80, 31.54, 0.48, -1.60, -1.87 },
@@ -256,33 +259,101 @@ local function greenery(ctx, parent)
 		{ 82, 104, 1 }, { -80, 106, 1.1 }, { 28, 134, 0.95 }, { -26, 134, 1.05 }, { 116, 88, 0.9 }, { -118, 84, 1 } }) do
 		palm(parent, p[1], p[2], p[3])
 	end
+	-- тропический куст: папоротник, банан или заросль из обоих
+	local function bush(folder, name, x, z, s)
+		put(ctx, folder, name, ctx.at(x, z, rng:NextNumber(0, 360)) * CFrame.new(0, -0.15, 0), s, {})
+	end
+	-- клумбы портовой площади: у таверны, у рынка и вдоль набережной
+	for _, side in ipairs({ -1, 1 }) do
+		for _, b in ipairs({ { "Banana", 53, -110, 1 }, { "Fern", 49, -112, 0.8 }, { "Thicket", 52, -120, 0.9 }, { "Fern", 53, -128, 0.9 }, { "Banana", 52, -135, 0.9 }, { "Thicket", 47, -142, 0.9 },
+			{ "Fern", 37, -142, 0.8 }, { "Fern", 24, -143, 0.7 }, { "Fern", 11, -141, 0.7 }, { "Banana", 19, -99.5, 0.8 }, { "Fern", 15, -101, 0.7 } }) do
+			bush(parent, b[1], side * b[2], b[3], b[4])
+		end
+		plant(parent, "Oleander", side * 54, -115, 4.6)
+		plant(parent, "Oleander", side * 42, -141, 4)
+	end
+	local function slope(x, z)
+		local h = land.ground(x, z) or -20
+		return math.abs((land.ground(x + 4, z) or -20) - h) + math.abs((land.ground(x, z + 4) or -20) - h)
+	end
 	local near, hills = 0, 0
-	for _ = 1, 2500 do
+	for _ = 1, 4000 do
 		local x, z = rng:NextNumber(-205, 205), rng:NextNumber(-305, 178)
 		local bay, sea = land.shores(x, z)
 		local h = land.ground(x, z) or -20
-		if h > -1 and sea > 12 and free(x, z, 5) then
-			if h < 5 and bay > 7 and near < 16 then
+		if h > -1 and sea > 10 and free(x, z, 5) then
+			if h < 5 and bay > 7 and near < 26 then
 				near += 1
 				palm(parent, x, z, rng:NextNumber(0.8, 1.15))
-			elseif h > 9 and hills < 32 then
+			elseif h > 5 and hills < 54 then
 				hills += 1
-				palm(hills % 2 == 0 and far or parent, x, z, rng:NextNumber(0.85, 1.25))
+				palm(hills % 2 == 0 and far or parent, x, z, rng:NextNumber(0.85, 1.3))
 			end
 		end
 	end
-	local bushes = 0
-	for _ = 1, 2500 do
-		local x, z = rng:NextNumber(-180, 180), rng:NextNumber(-280, 165)
+	-- подлесок у каждой пальмы
+	for i = 1, #spots do
+		local s = spots[i]
+		for _ = 1, 2 do
+			local a = rng:NextNumber(0, 6.28)
+			local x, z = s[1] + math.cos(a) * 4, s[2] + math.sin(a) * 4
+			if land.pathDistance(x, z) > 7.5 and land.flatDistance(x, z) > 2 and not (math.abs(x) < 50 and z > -150 and z < -92) and slope(x, z) < 6 then
+				bush(i % 2 == 0 and far or parent, i % 3 == 0 and "Thicket" or "Fern", x, z, rng:NextNumber(0.6, 1))
+			end
+		end
+	end
+	-- живая изгородь вдоль построек: сбоку и сзади, вход и дорога остаются открыты
+	for i, f in ipairs(land.flats) do
+		local x0, z0 = f[1], f[2]
+		for side = 0, 3 do
+			local a = side * math.pi / 2
+			local nx, nz = math.round(math.cos(a)), math.round(math.sin(a))
+			local out, along = nx ~= 0 and f[3] or f[4], nx ~= 0 and f[4] or f[3]
+			for t = -1, 1 do
+				local k = t * (along - 2)
+				local x, z = x0 + nx * (out + 2.6) - nz * k, z0 + nz * (out + 2.6) + nx * k
+				-- перед постройки смотрит на замок или бухту, там не сажаем
+				local facing = -(nx * x0 + nz * z0) / math.sqrt(x0 * x0 + z0 * z0)
+				local bay, sea = land.shores(x, z)
+				if facing < 0.6 and bay > 5 and sea > 5 and land.pathDistance(x, z) > 7 and slope(x, z) < 6 and land.flatDistance(x, z) > 1.5 then
+					local kind = (i + side + t) % 4
+					if kind == 0 then
+						plant(parent, "Oleander", x, z, 4.6)
+					elseif kind == 1 then
+						bush(parent, "Banana", x, z, rng:NextNumber(0.8, 1.05))
+					else
+						bush(parent, kind == 2 and "Thicket" or "Fern", x, z, rng:NextNumber(0.7, 0.95))
+					end
+					table.insert(spots, { x, z, 2 })
+				end
+			end
+		end
+	end
+	-- россыпь по лугам и холмам
+	local n = 0
+	for _ = 1, 6000 do
+		local x, z = rng:NextNumber(-195, 195), rng:NextNumber(-300, 172)
 		local bay, sea = land.shores(x, z)
 		local h = land.ground(x, z) or -20
-		local slope = math.abs((land.ground(x + 4, z) or -20) - h) + math.abs((land.ground(x, z + 4) or -20) - h)
-		if bushes < 100 and bay > 12 and sea > 12 and h > -0.5 and slope < 2.5 and free(x, z, 1.5) then
-			bushes += 1
-			local kind = bushes % 5
-			plant(bushes % 3 == 0 and far or parent, kind == 0 and "Oleander" or kind == 1 and "Maquis" or kind == 2 and "Flowers" or "Grass", x, z,
-				kind == 0 and 5 or kind == 1 and 4.5 or 2.4)
-			table.insert(spots, { x, z, 1 })
+		if n < 260 and bay > 9 and sea > 9 and h > -0.5 and slope(x, z) < 5 and free(x, z, 1.8) then
+			n += 1
+			local folder, kind = n % 2 == 0 and far or parent, n % 8
+			if kind == 0 then
+				plant(folder, "Oleander", x, z, 5)
+			elseif kind == 1 then
+				plant(folder, "Maquis", x, z, 4.5)
+			elseif kind == 2 then
+				plant(folder, "Flowers", x, z, 2.4)
+			elseif kind == 3 then
+				bush(folder, "Banana", x, z, rng:NextNumber(0.8, 1.2))
+			elseif kind < 6 then
+				bush(folder, "Fern", x, z, rng:NextNumber(0.6, 1.1))
+			elseif kind == 6 then
+				bush(folder, "Thicket", x, z, rng:NextNumber(0.8, 1.2))
+			else
+				plant(folder, "Grass", x, z, 2.6)
+			end
+			table.insert(spots, { x, z, 1.8 })
 		end
 	end
 end
