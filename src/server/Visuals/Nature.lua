@@ -6,6 +6,7 @@
 local Kit = require(script.Parent.Kit)
 local HDModels = require(script.Parent.HDModels)
 local GrassRules = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("GrassRules")) -- центры кэмпов
+local CanopyRules = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("CanopyRules")) -- кроны не закрывают бой
 local TreeTrunks = require(script.Parent.Parent.TreeTrunks)
 local C, Mat = Kit.C, Kit.Mat
 
@@ -42,6 +43,9 @@ local function green(k, names, farName, h, rng, far)
 	-- корни чуть в земле: на склоне край ствола не висит
 	p.CFrame = k.origin * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0) * CFrame.new(0, p.Size.Y / 2 - 0.03 * h, 0)
 	p.CastShadow = not far
+	if p.Size.Y > 3 then
+		p:AddTag(CanopyRules.TAG) -- клиент делает крону прозрачной, когда она закрывает героя (Canopy.client.lua)
+	end
 	p.Parent = k.parent
 	return true
 end
@@ -355,13 +359,21 @@ function Nature.scatter(parent, Geo, Config, clearings)
 			local slope, h = slopeAt(x, z)
 			local forest = math.noise(x / 52 + 100.5, z / 52 + 100.5) * 0.5 + 0.5
 			local chance = math.clamp(0.08 + 1.5 * (forest - 0.38), 0.03, 1)
+			local room = CanopyRules.room(x, z, camps)
+			-- у самой арены места хватает только кипарису, и то не везде: сплошная стена тоже закрыла бы бой
+			local tight = room < CanopyRules.Radius.oak * 1.5
+			if tight and (room < CanopyRules.Radius.birch * 1.5 or rng:NextNumber() < 0.6) then
+				chance = 0
+			end
 			if slope < 1.3 and h < 50 and h > 0.5 and rng:NextNumber() < chance and not crowded(x, z, 7) then
 				trees += 1
 				local k = place(x, z, rng:NextNumber(0, 360), rng:NextNumber(0.9, 1.5), 3, 1.5)
 				local roll = rng:NextNumber()
 				local far = isFar(x, z, h)
 				local riverD = math.abs(x - Geo.riverX(z))
-				if h > 24 then
+				if tight then
+					Nature.birch(k, rng, far)
+				elseif h > 24 then
 					if roll < 0.78 then Nature.pine(k, rng, far) elseif roll < 0.93 then Nature.oak(k, rng, far) else Nature.deadTree(k, rng) end
 				elseif riverD < Map.RiverHalf + 30 then
 					if roll < 0.5 then Nature.birch(k, rng, far) elseif roll < 0.85 then Nature.oak(k, rng, far) else Nature.pine(k, rng, far) end
@@ -392,7 +404,7 @@ function Nature.scatter(parent, Geo, Config, clearings)
 
 	sprinkle(260, 3000, function(x, z)
 		local _, h = slopeAt(x, z)
-		return free(x, z, 9, 3, 6) and h > 0.3 and h < 46
+		return free(x, z, 9, 3, 6) and h > 0.3 and h < 46 and CanopyRules.room(x, z, camps) > CanopyRules.Radius.bush * 1.4
 	end, function(x, z)
 		Nature.bush(place(x, z, rng:NextNumber(0, 360), rng:NextNumber(0.8, 1.4), nil, 1.2), rng, isFar(x, z, Geo.heightAt(x, z)))
 	end)

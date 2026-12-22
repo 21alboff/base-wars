@@ -306,7 +306,13 @@ local wantGoblin = false -- игрок пробовал войти в закры
 local PAGES = { contract = contractPage, keys = keysPage, questDone = donePage, desk = deskPage }
 RequestEvent.OnClientEvent:Connect(function(s)
 	local kind = type(s) == "table" and s.popup and s.popup.kind
-	if kind == "needQuest" then
+	if kind == "arrived" then
+		local cam, look = workspace.CurrentCamera, s.popup.look
+		if cam and cam.CameraType == Enum.CameraType.Custom and typeof(look) == "Vector3" then
+			local eye = cam.CFrame.Position -- место камера займёт сама, важно только направление
+			cam.CFrame = CFrame.lookAt(eye, eye + Vector3.new(look.X, -0.25, look.Z))
+		end
+	elseif kind == "needQuest" then
 		wantGoblin, wantRace = true, s.popup.race
 	elseif kind == "questDone" and player:GetAttribute("HomeOrigin") then
 		close()

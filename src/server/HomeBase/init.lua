@@ -703,9 +703,12 @@ local function putInside(player, b, onArrived)
 			valid = where[player] == ownerId and not player:GetAttribute("MatchSide") and not player:GetAttribute("InTrials")
 			return valid
 		end)
-		if valid and onArrived and player.Parent == Players and character and character.Parent
-			and player.Character == character then
-			onArrived()
+		if valid and player.Parent == Players and character and character.Parent and player.Character == character then
+			-- камера после переноса смотрит туда же, куда смотрела в лобби: клиент ставит её за спину героя
+			RequestEvent:FireClient(player, { popup = { kind = "arrived", look = character:GetPivot().LookVector } })
+			if onArrived then
+				onArrived()
+			end
 		end
 	end)
 end
