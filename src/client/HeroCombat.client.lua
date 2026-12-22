@@ -1265,6 +1265,7 @@ setTouchTitle("HeroAttack", "Удар")
 -- ними, слева от «Удара» — столбик умений Q и W. На планшете прыжок крупнее, и всё сдвигается.
 -- «Зелье» привязано не всегда — тогда пропускаем.
 local UiFit = require(script.Parent:WaitForChild("UiFit"))
+local HomeBaseRules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("HomeBaseRules"))
 local function placeTouchButton(name)
 	local b = UserInputService.TouchEnabled and UiFit.touchLayout(staminaGui)[name]
 	if not b then
@@ -1274,6 +1275,8 @@ local function placeTouchButton(name)
 	local ok, button = pcall(ContextActionService.GetButton, ContextActionService, name)
 	if ok and button then
 		button.Size = UDim2.fromOffset(b.size, b.size)
+		-- в лобби и на своей базе кнопок боя нет
+		button.Visible = HomeBaseRules.showCombatButton(name, player:GetAttribute("InTrials"), player:GetAttribute("MatchSide"))
 	end
 end
 
@@ -1300,13 +1303,20 @@ end
 player:GetAttributeChangedSignal("Potions"):Connect(refreshPotionButton)
 refreshPotionButton()
 setTouchTitle("HeroDeposit", "В казну")
-UiFit.onResize(staminaGui, function()
+local function placeTouchButtons()
 	for _, name in ipairs({ "HeroAttack", "HeroPotion", "HeroDeposit" }) do
 		if name ~= "HeroPotion" or potionBound then
 			placeTouchButton(name)
 		end
 	end
-end)
+end
+UiFit.onResize(staminaGui, placeTouchButtons)
+for _, attr in ipairs({ "MatchSide", "InTrials" }) do
+	player:GetAttributeChangedSignal(attr):Connect(function()
+		resetGestures() -- кнопка пропадает из-под пальца: отпускание может не дойти
+		placeTouchButtons()
+	end)
+end
 
 -- Окно игры потеряло фокус (звонок, свернули, переключились): отпускание кнопок до нас не дойдёт,
 -- поэтому всё зажатое снимается здесь, а заряженный удар не срывается сам
