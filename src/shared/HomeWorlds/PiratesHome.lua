@@ -8,14 +8,15 @@
 local WATER, SEABED = -4, -20
 local BAY = -202 -- середина бухты по z
 
+-- от дешёвого к дорогому: цену и доход даёт порядок (Economy)
 local PLOTS = {
-	{ id = "tavern", name = "Таверна «Пьяный кракен»", price = 300, x = -76, z = -122, yaw = -90, w = 34, d = 32 },
 	{ id = "market", name = "Рыбный рынок", price = 200, x = 76, z = -122, yaw = 90, w = 38, d = 28 },
-	{ id = "shipyard", name = "Верфь", price = 600, x = 126, z = -196, yaw = 90, w = 46, d = 32 },
-	{ id = "lighthouse", name = "Маяк", price = 500, x = -176, z = -68, yaw = -90, w = 22, d = 22 },
-	{ id = "treasury", name = "Сокровищница", price = 800, x = 124, z = 54, yaw = 90, w = 40, d = 34 },
+	{ id = "tavern", name = "Таверна «Пьяный кракен»", price = 300, x = -76, z = -122, yaw = -90, w = 34, d = 32 },
 	{ id = "lookout", name = "Дом картографа", price = 400, x = -124, z = 54, yaw = -90, w = 26, d = 26 },
 	{ id = "battery", name = "Береговая батарея", price = 450, x = -140, z = -114, yaw = 0, w = 38, d = 30 },
+	{ id = "lighthouse", name = "Маяк", price = 500, x = -176, z = -68, yaw = -90, w = 22, d = 22 },
+	{ id = "shipyard", name = "Верфь", price = 600, x = 126, z = -196, yaw = 90, w = 46, d = 32 },
+	{ id = "treasury", name = "Сокровищница", price = 800, x = 124, z = 54, yaw = 90, w = 40, d = 34 },
 }
 
 -- Лесопилка и каменоломня: площадки 28 на 24 у боковых ворот

@@ -236,6 +236,9 @@ function Homes.build(race, origin, model, built)
 	}
 	home.ctx = ctx
 	home.ground.paint()
+	if land.castle then
+		Homes.castle(race, origin, model) -- замок из матча, задаёт Visuals (он знает Homes, а не наоборот)
+	end
 	local scene = Instance.new("Model")
 	scene.Name = "Land"
 	scene.Parent = model

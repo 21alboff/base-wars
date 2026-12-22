@@ -49,6 +49,7 @@ function HomeWorlds.get(race)
 	if land then
 		land.level = land.level or HomeWorlds.LEVEL
 		land.height = land.height or flat
+		Rules.withCastle(land)
 		return land
 	end
 	return HomeWorlds.Classic
