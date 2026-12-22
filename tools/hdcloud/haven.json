@@ -34,6 +34,8 @@
   {"name": "Haven_Store", "yaw": 180},
   {"name": "Haven_Fern", "yaw": 180},
   {"name": "Haven_Banana", "yaw": 180},
-  {"name": "Haven_Thicket", "yaw": 180}
+  {"name": "Haven_Thicket", "yaw": 180},
+  {"name": "Haven_StalA", "yaw": 180},
+  {"name": "Haven_StalB", "yaw": 180}
  ]
 }

@@ -151,6 +151,7 @@ local SKINS = {
 	{ "Haven_Cliff", "HavenRockSkin" },
 	{ "Haven_Skull", "HavenRockSkin" },
 	{ "Haven_Stack", "HavenRockSkin" },
+	{ "Haven_Stal", "HavenRockSkin" },
 	{ "Haven_Palm", "HavenPalmSkin" },
 	{ "Haven_Fern", "HavenPalmSkin" },
 	{ "Haven_Banana", "HavenPalmSkin" },

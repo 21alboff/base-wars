@@ -349,6 +349,8 @@ return {
 	["Haven_Shipyard"] = { id = 90927554605548, yaw = 180 },
 	["Haven_Skull"] = { id = 137293136613954, yaw = 180 },
 	["Haven_Stack"] = { id = 119922186672029, yaw = 180 },
+	["Haven_StalA"] = { id = 105452342059463, yaw = 180 },
+	["Haven_StalB"] = { id = 129898399377406, yaw = 180 },
 	["Haven_Stilt"] = { id = 108622921326328, yaw = 180 },
 	["Haven_Store"] = { id = 138105733747387, yaw = 180 },
 	["Haven_Tavern"] = { id = 81050729337956, yaw = 180 },

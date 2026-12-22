@@ -36,7 +36,7 @@ local function show(fade)
 	for field, where in pairs(LightProfiles.FIELDS) do
 		local o = p[field] ~= nil and LightProfiles.object(where[1])
 		if o then
-			if field == "Stars" or field == "ClockTime" then
+			if field == "Stars" or field == "ClockTime" or field == "Latitude" then
 				-- время ставим сразу: иначе солнце на глазах пробегает по небу
 				pcall(function()
 					o[where[2]] = p[field]
