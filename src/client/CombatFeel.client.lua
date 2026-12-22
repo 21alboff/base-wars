@@ -645,7 +645,33 @@ local function dashThorns(zone)
 	end
 end
 
-local recent = {} -- недавно исчезнувшие метки: { kind, center, radius, cf, size, t }
+local marks = {} -- метки ударов: и лежащие, и недавно исчезнувшие (t — когда). { kind, center, radius, cf, size, t }
+
+-- Удар приходит ровно в ту точку, от которой сервер рисовал метку: у круга это середина, у размаха —
+-- ноги великана у заднего края. Метка соседа рядом, даже отменённая, поэтому не подойдёт.
+local function takeMark(pos)
+	local now = os.clock()
+	for i = #marks, 1, -1 do
+		local m = marks[i]
+		if m.t and now - m.t > 0.5 then
+			table.remove(marks, i)
+		end
+	end
+	for i, m in ipairs(marks) do
+		local hit
+		if m.kind == "circle" then
+			hit = Vector3.new(m.center.X - pos.X, 0, m.center.Z - pos.Z).Magnitude < 1
+		else
+			local p = m.cf:PointToObjectSpace(Vector3.new(pos.X, m.center.Y, pos.Z))
+			local back = m.size.Z / 2 - p.Z
+			hit = math.abs(p.X) < 1 and back > 0 and back < 2.5
+		end
+		if hit then
+			return table.remove(marks, i)
+		end
+	end
+	return nil
+end
 
 local function onTelegraph(t)
 	if t.Name ~= "Telegraph" or not t:IsA("BasePart") then
@@ -669,6 +695,9 @@ local function onTelegraph(t)
 		end
 		local zone = zoneOf(info, cf, size)
 		info.zone = zone
+		if not info.puddle and info.kind ~= "charge" then -- разбег ударом о землю не кончается
+			table.insert(marks, info)
+		end
 		local home = t.Parent
 		local holder = Instance.new("Folder")
 		holder.Name = "Danger"
@@ -737,12 +766,6 @@ local function onTelegraph(t)
 			end
 			holder:Destroy()
 			info.t = os.clock()
-			if not info.puddle and info.kind ~= "charge" then -- разбег ударом о землю не кончается
-				table.insert(recent, info)
-			end
-			if #recent > 12 then
-				table.remove(recent, 1)
-			end
 			if info.kind == "charge" then
 				-- разбег: ищем кабана у начала полосы и ведём пыль за ним
 				local look = cf.LookVector
@@ -1002,20 +1025,10 @@ creepStrike = function(label, pos, again)
 	if not nearCamera(pos) then
 		return
 	end
-	local now = os.clock()
-	-- из нескольких меток рядом берём ту, чей центр ближе к удару, и только один раз
-	local info, at, best = nil, nil, math.huge
-	for i, r in ipairs(recent) do
-		local reach = r.radius or math.max(r.size.X, r.size.Z)
-		local d = (Vector3.new(r.center.X, pos.Y, r.center.Z) - pos).Magnitude
-		if now - r.t < 0.5 and d <= reach + 2 and d < best then
-			info, at, best = r, i, d
-		end
-	end
-	if at then
-		table.remove(recent, at)
-	elseif not again then
-		-- весть об ударе иногда приходит раньше, чем исчезает метка: чуть ждём, иначе размер зоны неизвестен
+	-- метка может ещё лежать: весть об ударе иногда приходит раньше, чем она исчезнет
+	local info = takeMark(pos)
+	if not info and not again then
+		-- метка пришла в этот же миг и ещё не разобрана: чуть ждём, иначе размер зоны неизвестен
 		task.delay(0.08, creepStrike, label, pos, true)
 		return
 	end
