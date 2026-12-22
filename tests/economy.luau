@@ -33,7 +33,8 @@ check(not Economy.startProducer(d, "Kingdom", "sawmill", NOW + 50) and not Econo
 check(Economy.collect(d, "Kingdom", NOW + H) == 6 and Economy.castle(d, "Kingdom", NOW + H).coins == 6, "за час 3 + 3 монеты")
 check(Economy.collect(d, "Kingdom", NOW + H + 300) == 0 and Economy.collect(d, "Kingdom", NOW + H + 600) == 1, "дробная часть не пропадает")
 check(Economy.castle(d, "Kingdom", NOW + 100 * H).stored == 48, "предел 8 часов")
-check(Economy.collect(d, "Kingdom", NOW) == 0, "часы назад ничего не дают")
+check(Economy.collect(d, "Kingdom", NOW + 100 * H) == 48 and Economy.collect(d, "Kingdom", NOW) == 0
+	and Economy.collect(d, "Kingdom", NOW + 100 * H) == 0, "часы назад: за то же время второй раз не платим")
 check(d.currencies.seals == 0 and Economy.castle(d, "Pirates", NOW + 100 * H).coins == 0, "монеты не печати и не в чужом замке")
 d = player(1000)
 Economy.startProducer(d, "Kingdom", "sawmill", NOW)
@@ -107,6 +108,7 @@ check(deal.id ~= "" and Economy.view(d, deal.id, NOW).full ~= nil, "скидка
 local v = Economy.view(d, deal.id, NOW)
 check(v.price == math.ceil(v.full * Economy.DEAL_SHARE), "цена ниже на четверть")
 local first = deal.id
+check(not Economy.buy(d, first, v.key, "Kingdom", NOW + DAY, v.price) and d.currencies.seals == 20000, "скидка кончилась: по полной цене без согласия не продаём")
 check(buy(d, first), "купить со скидкой")
 Economy.rollDeal(d, NOW + 60)
 check(deal.id == first and Economy.view(d, first, NOW + 60).full == nil, "вторая скидка сегодня не появилась")
@@ -125,10 +127,13 @@ for _, p in ipairs(Economy.robuxList()) do
 	check(Economy.grantPaid(a, p.key, NOW) and a.currencies.seals == 0, "оплаченное выдано: " .. p.key)
 	local _, text = Economy.grantPaid(a, p.key, NOW)
 	if p.key ~= "stone" and p.key ~= "elixir" then
-		check(a.currencies.seals > 0 and string.find(text, "вместо") ~= nil, "повтор возвращает печатями: " .. p.key)
+		check(a.currencies.seals == 0 and a.trials.stones == math.ceil(p.robux / 25) and string.find(text, "вместо") ~= nil, "повтор даёт камни, а не печати: " .. p.key)
 	end
 end
-for key in pairs(Products) do
+local numbers = {}
+for key, id in pairs(Products) do
+	check(id == 0 or not numbers[id], "номер товара повторяется: " .. key)
+	numbers[id] = true
 	check(listed[key], "лишний ключ в ShopProducts: " .. key)
 end
 for _, bad in ipairs({ "weapon1", "weapon99", "dummy3", "dummy1", "storage9", "weapon", "looks", "" }) do

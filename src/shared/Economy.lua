@@ -85,7 +85,7 @@ end
 -- Пересчитать накопленное по старой скорости перед тем, как скорость или склад изменятся
 local function settleCastle(data, c, now)
 	c.bank = storedOf(data, c, now)
-	c.since = now
+	c.since = math.max(c.since, now) -- часы сервера ушли назад: за то же время второй раз не платим
 end
 local function settle(data, now)
 	for _, c in pairs(data.base.castles) do
@@ -278,6 +278,7 @@ Economy.StoragePrice = { [2] = 250, [3] = 500 }
 Economy.StorageRobux = { [2] = 49, [3] = 99 }
 Economy.BASE_PRICE = 1200
 Economy.BASE_ROBUX = 299
+Economy.STONE_ROBUX = 25
 Economy.BOOST_MAX = 5 -- сколько одинаковых бустов можно держать в запасе
 Economy.DEAL_SHARE = 0.75 -- предложение дня: доля обычной цены
 
@@ -406,7 +407,7 @@ item({
 item({
 	id = "stone", section = "boost",
 	state = function(data)
-		return { key = "stone", name = "Точильный камень", price = 100, robux = 25,
+		return { key = "stone", name = "Точильный камень", price = 100, robux = Economy.STONE_ROBUX,
 			note = string.format("Манекен качает вдвое быстрее, %d минут с первого удара. В запасе: %d",
 				TrialRules.STONE_SECONDS / 60, data.trials.stones),
 			locked = data.trials.stones >= Economy.BOOST_MAX and "Запас полон" or nil }
@@ -475,7 +476,8 @@ end
 
 -- Покупка за печати. key — что игрок видел в окне: если товар уже другой, не продаём вслепую.
 -- Возвращает true, название; или false, причина для игрока.
-function Economy.buy(data, id, key, race, now)
+-- maxPrice — цена, которую игрок видел: дороже (скидка дня кончилась) без его согласия не продаём.
+function Economy.buy(data, id, key, race, now, maxPrice)
 	local s = type(id) == "string" and Economy.view(data, id, now)
 	if not s then
 		return false, "Такого товара нет."
@@ -485,6 +487,8 @@ function Economy.buy(data, id, key, race, now)
 		return false, "Товар обновился, посмотрите ещё раз."
 	elseif s.locked then
 		return false, s.locked .. "."
+	elseif maxPrice and s.price > maxPrice then
+		return false, "Цена изменилась, посмотрите ещё раз."
 	end
 	if id == "looks" then
 		return MatchRewards.claim(data, MatchRewards.nextPaid(data).id, race)
@@ -526,16 +530,18 @@ function Economy.robuxList()
 end
 
 -- Выдать оплаченное. Деньги уже списаны Roblox, поэтому товар выдаётся всегда: если игрок за это время
--- получил его сам, вместо товара приходят печати по обычной цене. Возвращает true и текст, или false.
+-- получил его сам, вместо товара приходят точильные камни на ту же сумму Robux (печати за Robux не выдаём никогда).
+-- Предел запаса бустов здесь не действует: оплаченное не должно пропасть. Возвращает true и текст, или false.
 function Economy.grantPaid(data, key, now)
-	local function refund(price)
-		Schema.addCurrency(data, "seals", price)
-		return true, string.format("Это у вас уже было, вместо покупки: %d печатей", price)
+	local function instead(robux)
+		local n = math.max(1, math.ceil(robux / Economy.STONE_ROBUX))
+		data.trials.stones += n
+		return true, string.format("Это у вас уже было, вместо покупки: точильных камней %d", n)
 	end
 	local level = tonumber(string.match(key, "^weapon(%d+)$"))
 	if level and Economy.WeaponPrice[level] then
 		if data.trials.weapon >= level then
-			return refund(Economy.WeaponPrice[level])
+			return instead(Economy.WeaponRobux[level])
 		end
 		data.trials.weapon, data.trials.weaponXp = level, 0
 		return true, TrialRules.weaponName(level)
@@ -544,7 +550,7 @@ function Economy.grantPaid(data, key, now)
 	local dummyRank = mult and table.find(TrialRules.DummyMults, mult)
 	if dummyRank and dummyRank > 1 then
 		if data.trials.dummy >= dummyRank then
-			return refund(Economy.DummyPrice[dummyRank])
+			return instead(Economy.DummyRobux[dummyRank])
 		end
 		data.trials.dummy = dummyRank
 		return true, "Манекен ×" .. mult
@@ -552,7 +558,7 @@ function Economy.grantPaid(data, key, now)
 	local storage = tonumber(string.match(key, "^storage(%d+)$"))
 	if storage and Economy.StoragePrice[storage] then
 		if data.shop.storage >= storage then
-			return refund(Economy.StoragePrice[storage])
+			return instead(Economy.StorageRobux[storage])
 		end
 		settle(data, now)
 		data.shop.storage = storage
@@ -564,7 +570,7 @@ function Economy.grantPaid(data, key, now)
 	end
 	local s = it.state(data)
 	if s.owned then
-		return refund(s.price)
+		return instead(s.robux)
 	end
 	it.give(data, now)
 	return true, s.name

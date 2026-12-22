@@ -124,7 +124,7 @@ local pending = nil -- номер запроса, на который ждём �
 local requestSeq = 0
 
 -- Без id это обмен монет замков на печати
-local function buy(id, key)
+local function buy(id, key, price)
 	if pending then
 		return
 	end
@@ -133,7 +133,7 @@ local function buy(id, key)
 	local asked = pending
 	note = "Сохраняем…"
 	refresh()
-	RequestEvent:FireServer(id and "buy" or "exchange", id, key, asked)
+	RequestEvent:FireServer(id and "buy" or "exchange", id, key, asked, price)
 	task.delay(6, function()
 		if pending == asked then
 			pending = nil
@@ -212,7 +212,7 @@ for _, it in ipairs(Economy.Items) do
 			refresh()
 			return
 		end
-		buy(it.id, v.key)
+		buy(it.id, v.key, v.price)
 	end)
 	row.robux.Activated:Connect(function()
 		local v = row.view
