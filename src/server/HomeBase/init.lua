@@ -1,5 +1,6 @@
 -- ModuleScript "HomeBase" -> ServerScriptService.Server
--- Своя база игрока вне боя (этап В2). Тот же замок выбранной расы, что и в бою, только без врага:
+-- Своя база игрока вне боя (этап В2). У каждой расы своя локация (Shared.HomeWorlds, Visuals/Homes, docs/home-worlds.md);
+-- пока её нет, стоит замок из боя без врага. На базе есть места под здания, которые хозяин покупает за печати:
 -- во дворе живут бойцы, которых игрок сам выбрал, тренируются у чучел и мишеней и уходят отдыхать в дома.
 --
 -- Где стоит: далеко к северу от карты (Shared.HomeBaseRules), у каждого игрока на сервере своё место.
@@ -16,9 +17,10 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
-local Config = require(Shared:WaitForChild("Config"))
 local Races = require(Shared:WaitForChild("Races"))
+local Schema = require(Shared:WaitForChild("ProfileSchema"))
 local Rules = require(Shared:WaitForChild("HomeBaseRules"))
+local HomeWorlds = require(Shared:WaitForChild("HomeWorlds")) -- описание локации каждой расы
 local Server = script.Parent
 local Visuals = require(Server:WaitForChild("Visuals"))
 local Profiles = require(Server:WaitForChild("Profiles"))
@@ -27,7 +29,6 @@ local Cosmetics = require(Server:WaitForChild("Cosmetics")) -- знамя хоз
 
 local HomeBase = {}
 
-local GROUND_Y = Config.Map.BaseHeight
 local EMPTY_KEEP = 60 -- сколько секунд пустая база ещё стоит: вернулся быстро — строить заново не нужно
 local REQUEST_GAP = 0.5 -- не чаще раза в полсекунды на игрока
 local HELLO_GAP = 2 -- «пришли состояние» клиент шлёт один раз при запуске; чаще отвечать незачем
@@ -112,6 +113,28 @@ function HomeBase.isNear(player, part)
 	return root ~= nil and (root.Position - part.Position).Magnitude <= PROMPT_REACH
 end
 
+-- Место локации: spec = { x, z, yaw } на её земле
+local function placeFrame(b, spec)
+	return b.origin * CFrame.new(spec.x, spec.y or b.land.height(spec.x, spec.z), spec.z) * CFrame.Angles(0, math.rad(spec.yaw or 0), 0)
+end
+
+-- Боец базы стоит на якоре: двигает его только клиент, физика и сеть не нужны
+local function still(root, model)
+	pcall(function()
+		model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic -- приходит к игроку целиком
+	end)
+	for _, p in ipairs(model:GetDescendants()) do
+		if p:IsA("BasePart") then
+			p.CanCollide = false
+			p.CanTouch = false
+			p.CanQuery = false
+		end
+	end
+	if root then
+		root.Anchored = true
+	end
+end
+
 -- Жители: модели бойцов на их местах тренировки. Двигает их клиент (HomeResidents.client.lua).
 local function buildResidents(b, list)
 	if b.residents then
@@ -119,16 +142,18 @@ local function buildResidents(b, list)
 	end
 	local holder = Instance.new("Model")
 	holder.Name = "Residents"
-	local stations = Rules.stations(list)
+	local land = b.land
+	local stations = Rules.stations(list, land)
 	for i, r in ipairs(list) do
 		local spot = stations[i]
 		local cf
 		if spot then
-			cf = CFrame.lookAt(Vector3.new(spot.x, 0, spot.z), Vector3.new(spot.tx, 0, spot.tz))
+			local y = land.height(spot.x, spot.z)
+			cf = CFrame.lookAt(Vector3.new(spot.x, y, spot.z), Vector3.new(spot.tx, y, spot.tz))
 		else
 			-- кому не хватило чучела, стоит у узла дорожек и сразу идёт гулять
-			local n = Rules.Nodes[(i % #Rules.Nodes) + 1]
-			cf = CFrame.new(n[1], 0, n[2])
+			local n = land.nodes[(i % #land.nodes) + 1]
+			cf = CFrame.new(n[1], land.height(n[1], n[2]), n[2])
 		end
 		local ok, root, model = pcall(Visuals.buildResident, r.race, r.class, 1, b.origin * cf, holder)
 		if ok and model then
@@ -137,24 +162,25 @@ local function buildResidents(b, list)
 			model:SetAttribute("Cls", r.class)
 			if spot then
 				model:SetAttribute("Station", cf) -- в рамке замка
-				model:SetAttribute("Target", Vector3.new(spot.tx, 0, spot.tz))
+				model:SetAttribute("Target", Vector3.new(spot.tx, land.height(spot.tx, spot.tz), spot.tz))
 			end
-			pcall(function()
-				model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic -- приходит к игроку целиком
-			end)
-			-- бойцы стоят на якоре: двигает их только клиент, физика и сеть не нужны
-			for _, p in ipairs(model:GetDescendants()) do
-				if p:IsA("BasePart") then
-					p.CanCollide = false
-					p.CanTouch = false
-					p.CanQuery = false
-				end
-			end
-			if root then
-				root.Anchored = true
-			end
+			still(root, model)
 		elseif not ok then
 			warn("Своя база: не удалось поставить жителя " .. r.race .. "." .. r.class .. ": " .. tostring(root))
+		end
+	end
+	-- караул локации: стоит на постах, в список жителей игрока не входит
+	for i, g in ipairs(land.guards) do
+		local cf = CFrame.new(g.x, land.height(g.x, g.z), g.z) * CFrame.Angles(0, math.rad(g.yaw or 0), 0)
+		local ok, root, model = pcall(Visuals.buildResident, b.race, g.class or "Spear", g.rank or 1, b.origin * cf, holder)
+		if ok and model then
+			model.Name = "Guard" .. i
+			model:SetAttribute("Resident", -i)
+			model:SetAttribute("Guard", true)
+			model:SetAttribute("Cls", g.class or "Spear")
+			still(root, model)
+		elseif not ok then
+			warn("Своя база: не удалось поставить часового: " .. tostring(root))
 		end
 	end
 	holder.Parent = b.model
@@ -212,7 +238,7 @@ local function arch(parent, cf, title, color, promptText, attr)
 	return model, prompt, label, veil
 end
 
-local markOut, broadcast -- описаны ниже: снять метку базы; разослать всем состояние
+local markOut, broadcast, plotPrompt -- описаны ниже: снять метку базы; разослать всем состояние; кнопка «Построить»
 
 local function trialsModule()
 	local m = Server and Server:FindFirstChild("Trials")
@@ -241,6 +267,96 @@ local function destroyBase(ownerId)
 	end
 end
 
+------------------------------------------------------------------
+-- Здания за печати
+------------------------------------------------------------------
+-- Хозяин строит здание на месте plot. Сначала ставим модель, потом списываем печати: сбой постройки ничего не стоит.
+local function build(player, b, plot)
+	local base, data = profileBase(player)
+	if not data then
+		Heroes.notify(player, "Прогресс ещё загружается, попробуйте через несколько секунд.")
+		return
+	end
+	if Rules.builtOf(base, b.race, b.land)[plot.id] then
+		return
+	end
+	if (data.currencies.seals or 0) < plot.price then
+		Heroes.notify(player, "Не хватает печатей: нужно " .. plot.price .. ", у вас " .. (data.currencies.seals or 0) .. ". Печати дают за матчи.")
+		return
+	end
+	local ok, err = pcall(Visuals.Homes.setPlot, b.home, plot, true)
+	if not ok then
+		warn("Своя база: " .. tostring(err))
+		Heroes.notify(player, "Построить не получилось, печати не потрачены.")
+		return
+	end
+	local paid = Profiles.update(player, function(d)
+		if not Schema.spendCurrency(d, "seals", plot.price) then
+			return false
+		end
+		d.base.built[Rules.builtKey(b.race, plot.id)] = true
+		return true
+	end)
+	if not paid then
+		Visuals.Homes.setPlot(b.home, plot, false)
+		plotPrompt(b, plot)
+		return
+	end
+	Heroes.notify(player, "Построено: " .. plot.name)
+	broadcast()
+end
+
+-- Табличка и кнопка «Построить» на пустом месте. На построенном здании их нет.
+function plotPrompt(b, plot)
+	local ownerId = b.owner.UserId
+	if Rules.builtOf(profileBase(b.owner), b.race, b.land)[plot.id] then
+		return
+	end
+	local holder = b.model:FindFirstChild("Plot_" .. plot.id)
+	if not holder then
+		return
+	end
+	local p = Instance.new("Part")
+	p.Name = "PlotSign"
+	p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
+	p.Transparency = 1
+	p.Size = Vector3.new(1, 1, 1)
+	p.CFrame = placeFrame(b, plot) * CFrame.new(0, 3.5, -plot.d / 2 - 1)
+	local sign = Instance.new("BillboardGui")
+	sign.Size = UDim2.fromOffset(200, 44)
+	sign.StudsOffset = Vector3.new(0, 3, 0)
+	sign.MaxDistance = 70
+	local label = Instance.new("TextLabel")
+	label.BackgroundTransparency = 1
+	label.Size = UDim2.fromScale(1, 1)
+	label.Font = Enum.Font.GothamBold
+	label.TextScaled = true
+	label.TextColor3 = Color3.fromRGB(246, 217, 140)
+	label.TextStrokeTransparency = 0.2
+	label.Text = plot.name .. "\n" .. plot.price .. " печатей"
+	label.Parent = sign
+	sign.Parent = p
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = "PlotPrompt"
+	prompt.ActionText = "Построить за " .. plot.price
+	prompt.ObjectText = plot.name
+	prompt.HoldDuration = 0.8 -- удержание вместо вопроса «точно?»
+	prompt.MaxActivationDistance = 12
+	prompt.RequiresLineOfSight = false
+	prompt.Parent = p
+	p.Parent = holder
+	prompt.Triggered:Connect(function(player)
+		if where[player] ~= ownerId or not HomeBase.isNear(player, p) then
+			return
+		end
+		if player ~= b.owner then
+			Heroes.notify(player, "Строить здесь может только хозяин замка.")
+			return
+		end
+		build(player, b, plot)
+	end)
+end
+
 -- sameSlot — место прежнего замка при перестройке; без него берётся первое свободное
 local function buildBase(owner, sameSlot)
 	local ownerId = owner.UserId
@@ -248,36 +364,46 @@ local function buildBase(owner, sameSlot)
 	slotTaken[slot] = ownerId
 	local race = raceOf(owner)
 	local cx, cz = Rules.slotCenter(slot)
-	local origin = CFrame.new(cx, GROUND_Y, cz)
+	local own = Visuals.Homes.has(race)
+	local land = own and HomeWorlds.get(race) or HomeWorlds.Classic
+	local origin = CFrame.new(cx, land.level, cz)
 	local model = Instance.new("Model")
 	model.Name = "HomeBase_" .. ownerId
 	model:SetAttribute("Owner", ownerId)
 	model:SetAttribute("Origin", origin)
 	model:SetAttribute("Race", race)
 	-- emptySince: пока никто не вошёл, база считается пустой и уберётся сама, если вход не случился
-	local b = { slot = slot, origin = origin, model = model, race = race, owner = owner, emptySince = os.clock() }
+	local b = { slot = slot, origin = origin, model = model, race = race, land = land, owner = owner, emptySince = os.clock() }
 	bases[ownerId] = b
 	-- Модель сразу в мире: HD-дома, казарма и Цитадель ищут пол лучом, и пол базы (каменный двор) должен
 	-- уже быть в workspace, иначе луч проходит до рельефа под ним. Всё строится в одном кадре, без пауз.
 	model.Parent = folder
 	local ok, err = pcall(function()
-		b.clearGround = Visuals.buildHomeGround(origin, model)
-		Visuals.buildHomeCastle(race, origin, model)
+		if own then
+			b.home = Visuals.Homes.build(race, origin, model, Rules.builtOf(profileBase(owner), race, land))
+			b.clearGround, b.paintGround = b.home.ground.clear, b.home.ground.paint
+		else
+			b.clearGround, b.paintGround = Visuals.buildHomeGround(origin, model)
+			Visuals.buildHomeCastle(race, origin, model)
+		end
 	end)
 	if not ok then
 		error("замок не построился: " .. tostring(err)) -- недостроенное уберёт safeBuild
 	end
 	buildResidents(b, residentsOf(owner, race))
-	pcall(Cosmetics.homeBanner, model, origin, owner)
-	local _, exitPrompt, _, exitVeil = arch(model, origin * CFrame.new(0, 0, -58), "Выход в лобби", Color3.fromRGB(120, 180, 255),
+	-- знамя хозяина стоит в (8, -40) от переданной рамки: у своей локации сдвигаем рамку так, чтобы оно встало в land.banner
+	pcall(Cosmetics.homeBanner, model, land.banner and placeFrame(b, land.banner) * CFrame.new(-8, 0, 40) or origin, owner)
+	for _, plot in ipairs(land.plots) do
+		plotPrompt(b, plot)
+	end
+	local _, exitPrompt, _, exitVeil = arch(model, placeFrame(b, land.exit), "Выход в лобби", Color3.fromRGB(120, 180, 255),
 		"Вернуться в лобби", "HomeExit")
 	exitPrompt.Triggered:Connect(function(player)
 		if where[player] == ownerId and HomeBase.isNear(player, exitVeil) then
 			HomeBase.leave(player)
 		end
 	end)
-	-- Коридор испытаний: у левых ворот, лицом во двор
-	local trialsCf = origin * CFrame.new(-50, 0, -29) * CFrame.Angles(0, math.rad(-120), 0)
+	local trialsCf = placeFrame(b, land.trials)
 	local _, trialsPrompt, trialsLabel, trialsVeil = arch(model, trialsCf, "Коридор испытаний", Color3.fromRGB(255, 190, 90),
 		"Войти", "HomeTrials")
 	trialsPrompt.Triggered:Connect(function(player)
@@ -305,7 +431,7 @@ local function buildBase(owner, sameSlot)
 	if not trialsModule() then
 		trialsLabel.Text = "Коридор испытаний (скоро)"
 	end
-	-- Чей это замок: надпись над Цитаделью видна со всего двора и от ворот
+	-- Чей это замок: надпись над главным зданием видна со всего двора
 	local signPart = Instance.new("Part")
 	signPart.Name = "OwnerSign"
 	signPart.Anchored = true
@@ -314,7 +440,7 @@ local function buildBase(owner, sameSlot)
 	signPart.CanTouch = false
 	signPart.Transparency = 1
 	signPart.Size = Vector3.new(1, 1, 1)
-	signPart.CFrame = origin * CFrame.new(0, 62, 0)
+	signPart.CFrame = origin * CFrame.new(land.sign.x, land.sign.y, land.sign.z)
 	signPart.Parent = model
 	local ownerSign = Instance.new("BillboardGui")
 	ownerSign.Size = UDim2.fromOffset(320, 44)
@@ -334,11 +460,14 @@ end
 
 -- Перестроить стоящий замок на том же месте. Старый прячется, а не удаляется: новый ищет пол лучом, и крыши
 -- старого ему мешали бы. Не вышло построить — старый возвращается. Всё в одном кадре, игроки этого не видят.
--- Землю под замком не трогаем: на одном месте она у всех рас одинаковая.
+-- Рельеф у рас разный: старый убираем до постройки нового, при неудаче кладём обратно.
 local function rebuildBase(owner)
 	local ownerId = owner.UserId
 	local old = bases[ownerId]
 	old.model.Parent = nil
+	if old.clearGround then
+		old.clearGround()
+	end
 	bases[ownerId] = nil
 	building[owner] = true
 	local ok, result = pcall(buildBase, owner, old.slot)
@@ -351,6 +480,12 @@ local function rebuildBase(owner)
 	local broken = bases[ownerId]
 	if broken then
 		broken.model:Destroy()
+		if broken.clearGround then
+			broken.clearGround()
+		end
+	end
+	if old.paintGround then
+		old.paintGround()
 	end
 	bases[ownerId] = old
 	old.model.Parent = folder
@@ -435,9 +570,7 @@ end
 -- Вход и выход
 ------------------------------------------------------------------
 local function spawnFrame(b)
-	-- перед Цитаделью, лицом к ней: за спиной арка выхода в лобби
-	local p = b.origin * CFrame.new(0, 3.5, -44)
-	return CFrame.lookAt(p.Position, (b.origin * CFrame.new(0, 3.5, 0)).Position)
+	return placeFrame(b, b.land.spawn) * CFrame.new(0, 3.5, 0)
 end
 
 local BLOCK_TEXT = {
@@ -490,6 +623,8 @@ local function putInside(player, b, onArrived)
 		noteEmpty(before) -- перешёл из замка в замок: прежний мог опустеть
 	end
 	player:SetAttribute("InHomeBase", true)
+	player:SetAttribute("HomeRace", b.race) -- по ним клиент включает свет и погоду локации (HomeWorld.client.lua)
+	player:SetAttribute("HomeOrigin", b.origin)
 	player:SetAttribute("HomeBaseReturn", nil)
 	-- пока мир подгружался, игрока мог забрать матч или Коридор: тогда этот перенос уже не нужен
 	task.spawn(function()
@@ -753,6 +888,8 @@ function markOut(player)
 	local ownerId = where[player]
 	where[player] = nil
 	player:SetAttribute("InHomeBase", nil)
+	player:SetAttribute("HomeRace", nil)
+	player:SetAttribute("HomeOrigin", nil)
 	noteEmpty(ownerId)
 end
 
@@ -927,7 +1064,7 @@ task.spawn(function()
 			end
 			if not gone and root and not player:GetAttribute("Teleporting") then
 				local d = root.Position - b.origin.Position
-				gone = Vector3.new(d.X, 0, d.Z).Magnitude > Rules.LEAVE_DISTANCE or d.Y < -40
+				gone = Vector3.new(d.X, 0, d.Z).Magnitude > b.land.radius or d.Y < (b.land.fall or -40)
 			end
 			if gone then
 				markOut(player)
