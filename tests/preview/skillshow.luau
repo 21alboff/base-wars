@@ -17,11 +17,67 @@ Fx.setGround(function()
 	return 0
 end)
 
+-- Частицы: у заглушки Roblox их нет, считаем полёт сами (скорость, торможение, падение)
+local bits = {}
+local bitRng = Random.new(7)
+local function keyed(seq, k)
+	if type(seq) == "number" then
+		return seq
+	end
+	for i = 2, #seq do
+		local a, b = seq[i - 1], seq[i]
+		if k <= b[1] then
+			return a[2] + (b[2] - a[2]) * (k - a[1]) / math.max(1e-6, b[1] - a[1])
+		end
+	end
+	return seq[#seq][2]
+end
+getmetatable(workspace).Emit = function(self, count)
+	for _ = 1, count do
+		local v = V3(bitRng:NextNumber(-1, 1), bitRng:NextNumber(-1, 1), bitRng:NextNumber(-1, 1))
+		table.insert(bits, { e = self, at = CLOCK, p = self.Parent.WorldPosition or self.Parent.Position or V3(0, 0, 0), v = (v.Magnitude > 0.01 and v.Unit or V3(0, 1, 0)) * bitRng:NextNumber(self.Speed[1], self.Speed[2]),
+			life = bitRng:NextNumber(self.Lifetime[1], self.Lifetime[2]), rot = bitRng:NextNumber(0, 360), spin = self.RotSpeed and bitRng:NextNumber(self.RotSpeed[1], self.RotSpeed[2]) or 0, last = CLOCK })
+	end
+end
+local function dumpBits()
+	for i = #bits, 1, -1 do
+		local b = bits[i]
+		local k = (CLOCK - b.at) / b.life
+		if k >= 1 then
+			table.remove(bits, i)
+		else
+			local dt = CLOCK - b.last
+			b.last = CLOCK
+			b.v = b.v * math.exp(-(b.e.Drag or 0) * 0.7 * dt) + (b.e.Acceleration or V3(0, 0, 0)) * dt
+			b.p += b.v * dt
+			local name = "spark"
+			for key, id in pairs(Fx.TEX) do
+				if id == b.e.Texture then
+					name = key
+				end
+			end
+			if name ~= "spark" or not string.find(b.e.Texture, "smoke") then
+				local c = b.e.Color
+				print("L " .. table.concat({ name, vec(b.p), n3(keyed(b.e.Size, k)), rgb(c), n3(b.rot + b.spin * k * b.life), n3(b.e.Squash and keyed(b.e.Squash, k) or 0) }, " "))
+			end
+		end
+	end
+end
+
 local peak, peakParts = 0, 0
 EXTRA = {} -- строки кадра от самого ролика (болван)
 local function dump()
+	dumpBits()
 	for _, b in ipairs(workspace:FindFirstChild("StrikeFx"):GetChildren()) do
-		if b.ClassName == "Beam" and b.Enabled then
+		if b.ClassName == "Beam" and b.Enabled and b.FaceCamera == false then
+			local a0, a1 = b.Attachment0.WorldCFrame, b.Attachment1.WorldCFrame
+			local name
+			for key, id in pairs(Fx.TEX) do
+				name = id == b.Texture and key or name
+			end
+			local mid = (a0.Position + a1.Position) / 2
+			print("Q " .. table.concat({ name, vec(mid), vec(a0.RightVector), vec(a0.UpVector), n3(b.Width0), rgb(b.Color), n3(b.Transparency), n3(b.LightEmission) }, " "))
+		elseif b.ClassName == "Beam" and b.Enabled then
 			local a0, a1 = b.Attachment0.WorldCFrame, b.Attachment1.WorldCFrame
 			local p0, p3 = a0.Position, a1.Position
 			print("B " .. table.concat({ vec(p0), vec(p0 + a0.RightVector * b.CurveSize0), vec(p3 - a1.RightVector * b.CurveSize1), vec(p3),
@@ -59,6 +115,7 @@ local function clip(name, class, length, play, body)
 		end
 		dump()
 	end
+	table.clear(bits)
 	CLOCK = base + 100
 	Fx.step(CLOCK)
 	local beams, parts, left = Fx.count()
@@ -123,6 +180,76 @@ ability("necro", "W", "B", 1.4, { from = HERO.Position, to = FOE, more = { { 0.5
 	Show.play("necro.W.B", { from = HERO.Position, to = FOE })
 end } } }, true)
 ability("necro", "W", "C", 1.8, { center = G(0, 0), r = 30 })
+
+-- Опасные зоны (ZoneShow): замах 1 с, удар, рассыпание. Герой стоит рядом, на месте существа — брусок.
+do
+	local function flat(p)
+		return V3(p.X, 0, p.Z)
+	end
+	local DISC = CFrame.Angles(0, 0, math.rad(90))
+	local LANE = CFrame.lookAt(V3(0, 0, -4), V3(0, 0, -5))
+	local function zone(name, info, hit, length, at, more)
+		info.ground = flat
+		local on = true
+		local plays = { { 0, function()
+			if hit then
+				Zone.warn(info, function()
+					return on
+				end)
+			end
+		end }, { 1, function()
+			on = false
+			if hit then
+				Zone.strike(hit, info, 0.45)
+			end
+		end } }
+		for _, q in ipairs(more or {}) do
+			table.insert(plays, q)
+		end
+		clip("zone." .. name, "rogue", length, plays, function(t)
+			if at then
+				local p = type(at) == "function" and at(t) or at
+				table.insert(EXTRA, "P " .. table.concat({ "Block", "Slate", vec(p + V3(0, 3, 0)), "1,0,0", "0,1,0", "3,6,3", "96,88,92", "0" }, " "))
+			end
+			return {}, 90, V3(5, 0, 6)
+		end)
+	end
+	local function circle(r, x, z)
+		return { kind = "circle", center = V3(x or 0, 0.15, z or -4), radius = r, cf = CFrame.new(x or 0, 0.15, z or -4) * DISC }
+	end
+	zone("slam", circle(9), "slam", 2.6, V3(0, 0, -4))
+	zone("throw", circle(4.5), "slam", 2.6, V3(0, 0, -18))
+	zone("roar", circle(14), "roar", 2.8, V3(0, 0, -4))
+	zone("sweep", { kind = "sweep", center = V3(0, 0.15, -4), cf = CFrame.lookAt(V3(0, 0.15, -4), V3(0, 0.15, 5)), size = V3(20, 0.2, 11.5) }, "sweep", 2.2, V3(0, 0, -9))
+	zone("charge", { kind = "charge", center = V3(0, 0.15, -4), cf = CFrame.lookAt(V3(0, 0.15, -4), V3(20, 0.15, -4)), size = V3(6, 0.2, 28) }, "charge", 2.6, function(t)
+		return V3(-14 + 25 * math.clamp((t - 1) / 0.45, 0, 1), 0, -4)
+	end)
+	local done = {}
+	local live = true
+	local function alive()
+		return live
+	end
+	zone("collapse", circle(20), "slam", 3, V3(0, 0, -4), { { 0, function()
+		live = true
+		for i, s in ipairs({ circle(3.5, 7, -2), circle(3.5, -9, -9) }) do
+			s.ground = flat
+			done[i] = Zone.safe(s, alive, 6)
+		end
+	end }, { 1.02, function()
+		live = false
+		done[1]()
+		done[2]()
+	end } })
+	local pool = circle(4.5)
+	pool.ground, pool.puddle = flat, true
+	zone("puddle", pool, nil, 3.4, nil, { { 0, function()
+		live = true
+		Zone.puddle(pool, alive, 0.25, 8)
+	end }, { 2.4, function()
+		live = false
+		Zone.puddleEnd(pool)
+	end } })
+end
 
 -- Серия: одиночный удар, пауза, затем три подряд и сильный. Позы сливаются так же, как в SkillAction.
 for _, class in ipairs({ "mage", "rogue", "necro" }) do

@@ -8,6 +8,7 @@
 --      замахивается; сам удар голема и тролля — ударная волна, пыль и дрожь земли, рёв — красные волны,
 --      за разбегом кабана тянется пыль. Лужи тьмы и безопасные круги обвала обведены и дымят или искрятся,
 --      летающие сферы оставляют огненный след.
+--      Зрелище поверх этого (вихрь и листья в замахе, шипы, огненный тесак и смерч в ударе) — в ZoneShow.
 --   4. Посох: вспышка у навершия при выстреле и всплеск искр там, где заряд погас.
 -- Только картинка у этого игрока: ничего не шлёт на сервер и правила боя не меняет.
 -- Камера двигается поверх камеры Roblox и в начале следующего кадра возвращается назад, поэтому
@@ -20,6 +21,7 @@ local TweenService = game:GetService("TweenService")
 local Debris = game:GetService("Debris")
 
 local LiteMode = require(script.Parent:WaitForChild("LiteMode"))
+local Zone = require(script.Parent:WaitForChild("ZoneShow"))
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Geo = require(Shared:WaitForChild("MapGeo")).new(Config)
@@ -625,6 +627,24 @@ local function outlineRect(cf, size, holder, color)
 	end
 end
 
+-- Описание зоны для ZoneShow: у полосы длина горизонтальная, точки на землю ставим так же, как плитки
+local function zoneOf(info, cf, size)
+	local flatY = info.center.Y
+	return { kind = info.kind, center = info.center, radius = info.radius, puddle = info.puddle, cf = cf,
+		size = size and Vector3.new(size.X, size.Y, flatLength(cf, size)),
+		ground = function(p)
+			return Vector3.new(p.X, onMap(p.X, p.Z) and surface(p.X, p.Z) or flatY, p.Z)
+		end }
+end
+
+-- Кабан побежал: шипы вырастают за ним. Замах, который сбили, бега не даёт, и шипов тогда нет.
+local DASH_SPEED = Config.Creeps and Config.Creeps.Boar and Config.Creeps.Boar.dashSpeed or 55
+local function dashThorns(zone)
+	if nearCamera(zone.center) then
+		Zone.strike("charge", zone, zone.size.Z / DASH_SPEED)
+	end
+end
+
 local recent = {} -- недавно исчезнувшие метки: { kind, center, radius, cf, size, t }
 
 local function onTelegraph(t)
@@ -647,12 +667,18 @@ local function onTelegraph(t)
 			-- полоса длиннее своей ширины — разбег кабана, шире длины — размах тролля
 			info = { kind = size.X < size.Z and "charge" or "sweep", center = center, cf = cf, size = size }
 		end
+		local zone = zoneOf(info, cf, size)
+		info.zone = zone
+		local home = t.Parent
 		local holder = Instance.new("Folder")
 		holder.Name = "Danger"
 		holder.Parent = fxFolder
 		-- цвет метки задаёт сервер: красный удар, фиолетовая лужа тьмы
 		local color = t.Color:Lerp(Color3.new(1, 1, 1), 0.15)
 		if nearCamera(center) then
+			Zone.warn(zone, function()
+				return t.Parent ~= nil
+			end)
 			if onMap(center.X, center.Z) then
 				local tiles
 				if isCircle then
@@ -711,7 +737,7 @@ local function onTelegraph(t)
 			end
 			holder:Destroy()
 			info.t = os.clock()
-			if not info.puddle then
+			if not info.puddle and info.kind ~= "charge" then -- разбег ударом о землю не кончается
 				table.insert(recent, info)
 			end
 			if #recent > 12 then
@@ -722,6 +748,18 @@ local function onTelegraph(t)
 				local look = cf.LookVector
 				local start = center - look * (size.Z / 2)
 				local creeps = workspace:FindFirstChild("Creeps")
+				if home and home ~= creeps then
+					-- Коридор испытаний: полосы бега сервер не рисует, смотрим, побежал ли зверь на самом деле
+					task.delay(0.12, function()
+						for _, m in ipairs(home:GetChildren()) do
+							local r = m:IsA("Model") and m:FindFirstChild("HumanoidRootPart")
+							if r and (r.Position - start).Magnitude < 14 and r.AssemblyLinearVelocity:Dot(look) > 25 then
+								dashThorns(zone)
+								return
+							end
+						end
+					end)
+				end
 				local best, bestD = nil, 6
 				if creeps then
 					for _, m in ipairs(creeps:GetDescendants()) do
@@ -769,6 +807,7 @@ local function onLane(t)
 		holder.Name = "Danger"
 		holder.Parent = fxFolder
 		groundRect(t.CFrame, t.Size.X, flatLength(t.CFrame, t.Size), holder, t.Color, t.Transparency)
+		dashThorns(zoneOf({ kind = "charge", center = t.Position }, t.CFrame, t.Size))
 		hideLocal(t)
 		t.AncestryChanged:Connect(function()
 			if not t.Parent then
@@ -788,6 +827,14 @@ task.spawn(function()
 	creeps.ChildAdded:Connect(onLane)
 	for _, c in ipairs(creeps:GetChildren()) do
 		onTelegraph(c) -- метки, которые появились раньше, чем скрипт начал слушать
+	end
+end)
+
+-- В Коридоре испытаний метки лежат внутри зала
+task.spawn(function()
+	local trials = workspace:WaitForChild("TrialCorridors", 120)
+	if trials then
+		trials.DescendantAdded:Connect(onTelegraph)
 	end
 end)
 
@@ -845,6 +892,19 @@ local function hazardCircle(part)
 		pe.RotSpeed = NumberRange.new(-30, 30)
 		pe.Rate = math.floor(12 * DENSITY)
 	end
+	local zone = zoneOf({ kind = "circle", center = part.Position, radius = radius }, part.CFrame)
+	local function alive()
+		return part.Parent ~= nil
+	end
+	local done
+	if safe then
+		done = Zone.safe(zone, alive, 6)
+	else
+		Zone.puddle(zone, alive, calm, 8)
+		done = function()
+			Zone.puddleEnd(zone)
+		end
+	end
 	pe.Enabled = calm <= 0
 	pe.Parent = base
 	if calm > 0 then
@@ -858,6 +918,7 @@ local function hazardCircle(part)
 	part.AncestryChanged:Connect(function()
 		if not part.Parent then
 			holder:Destroy()
+			done()
 		end
 	end)
 end
@@ -937,7 +998,7 @@ task.spawn(function()
 end)
 
 -- Удар по земле или рёв: берём только что исчезнувшую метку рядом, чтобы знать размер зоны
-creepStrike = function(label, pos)
+creepStrike = function(label, pos, again)
 	if not nearCamera(pos) then
 		return
 	end
@@ -953,6 +1014,13 @@ creepStrike = function(label, pos)
 	end
 	if at then
 		table.remove(recent, at)
+	elseif not again then
+		-- весть об ударе иногда приходит раньше, чем исчезает метка: чуть ждём, иначе размер зоны неизвестен
+		task.delay(0.08, creepStrike, label, pos, true)
+		return
+	end
+	if info then
+		Zone.strike(label == "roar" and "roar" or info.kind == "sweep" and "sweep" or "slam", info.zone)
 	end
 	local root = myRoot()
 	local dist = root and (root.Position - pos).Magnitude or math.huge

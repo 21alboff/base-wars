@@ -4,7 +4,9 @@
 -- для каждой способности и удара — в SkillShow.
 --
 -- Мазок собран из лучей Beam: каждый Beam — кривая Безье, ширина от куска к куску растёт и сходит на нет,
--- поэтому выходит острый серп. Слои: свечение, тело, белая сердцевина. Текстуры и загруженные модели не нужны.
+-- поэтому выходит острый серп. Слои: свечение, тело, белая сердцевина. Мазкам текстуры не нужны.
+-- Второй ролик 22.12 (опасные зоны): шипы из земли, вихрь, цветок луча, купол с листьями и рассыпание на листья.
+-- Картинки для них (Fx.TEX) рисует и загружает tools/textures/make_fx.py; они серые, цвет даёт игра.
 -- Все мазки считаются от времени, а не от числа кадров: на 7 кадрах в секунду рисунок тот же, что на 60.
 -- Лучи и детали берутся из запаса и возвращаются в него. Больше предела сразу не рисуем (LIMIT).
 
@@ -17,6 +19,13 @@ local Fx = {}
 local WHITE = Color3.new(1, 1, 1)
 local SPARK_TEX = "rbxasset://textures/particles/sparkles_main.dds"
 local SMOKE_TEX = "rbxasset://textures/particles/smoke_main.dds"
+Fx.TEX = {
+	leaf = "rbxassetid://79829857206788",
+	petal = "rbxassetid://124056650829132",
+	flower = "rbxassetid://84331889398952",
+	swirl = "rbxassetid://124576936807169",
+	glow = "rbxassetid://89446272746723",
+}
 
 local folder = Instance.new("Folder")
 folder.Name = "StrikeFx"
@@ -82,10 +91,32 @@ local function takeBeam()
 	return { beam = beam, a0 = a0, a1 = a1 }
 end
 
+-- Картинки (Fx.quad) держим в своём запасе: у них другие настройки луча
+local freeQuads = {}
+local function takeQuad()
+	if beamsOut >= limitBeams then
+		return nil
+	end
+	local b = table.remove(freeQuads)
+	if not b then
+		b = takeBeam()
+		b.quad = true
+		b.beam.FaceCamera = false
+		b.beam.Segments = 1
+		b.beam.TextureMode = Enum.TextureMode.Stretch
+		b.beam.TextureLength = 1
+		b.beam.TextureSpeed = 0
+		b.beam.CurveSize0, b.beam.CurveSize1 = 0, 0
+		return b
+	end
+	beamsOut += 1
+	return b
+end
+
 local function giveBeam(b)
 	beamsOut -= 1
 	b.beam.Enabled = false
-	table.insert(freeBeams, b)
+	table.insert(b.quad and freeQuads or freeBeams, b)
 end
 
 local function takePart()
@@ -367,6 +398,40 @@ function Fx.lightning(o)
 	return Fx.stroke(o)
 end
 
+-- Светящаяся картинка в плоскости: вихрь на земле, цветок, сияние.
+-- o: tex, color, life, delay, alive, emission; step(k, t) -> CFrame (ось Y — нормаль картинки), сторона, непрозрачность 0..1
+function Fx.quad(o)
+	local b = nil
+	local e = { alive = o.alive }
+	function e.stop()
+		if b then
+			giveBeam(b)
+			b = nil
+		end
+	end
+	function e.step(k, t)
+		if not b then
+			b = takeQuad()
+			if not b then
+				return
+			end
+			b.beam.Texture = o.tex
+			b.beam.Color = ColorSequence.new(o.color)
+			b.beam.LightEmission = o.emission or 0.6
+			b.beam.Brightness = 1.8
+			b.beam.ZOffset = o.z or 0
+		end
+		local cf, size, alpha = o.step(k, t)
+		local x, across = cf.RightVector, cf.LookVector
+		b.a0.WorldCFrame = CFrame.fromMatrix(cf.Position - x * (size / 2), x, across)
+		b.a1.WorldCFrame = CFrame.fromMatrix(cf.Position + x * (size / 2), x, across)
+		b.beam.Width0, b.beam.Width1 = size, size
+		b.beam.Transparency = NumberSequence.new(1 - math.clamp(alpha, 0, 1))
+		b.beam.Enabled = true
+	end
+	return add(e, o.delay, o.life or 0.5)
+end
+
 ------------------------------------------------------------------
 -- Детали: купол, осколки, шары
 ------------------------------------------------------------------
@@ -516,6 +581,207 @@ function Fx.smoke(pos, color, count, size, speed)
 		Lifetime = NumberRange.new(1, 1.6), Speed = NumberRange.new((speed or 5) * 0.4, speed or 5), Drag = 2,
 		Rotation = NumberRange.new(0, 360), RotSpeed = NumberRange.new(-50, 50),
 	}, Fx.n(count))
+end
+
+------------------------------------------------------------------
+-- Листья и четыре приёма из ролика про зоны. У палитры есть leaf (картинка) и leaves (цвета листьев).
+------------------------------------------------------------------
+-- Рассыпание: листья вылетают, кувыркаются и медленно падают. spread — разброс точек вылета
+function Fx.leaves(o)
+	local pal = o.pal
+	local colors = pal.leaves
+	local count = Fx.n(o.count)
+	local points = o.points or math.min(#colors * (lite and 1 or 2), count)
+	local first = rng:NextInteger(1, #colors)
+	for i = 1, points do
+		local a, d = Fx.rand(0, 6.28), math.sqrt(Fx.rand(0, 1)) * (o.spread or 0)
+		local size, speed = o.size or 0.75, o.speed or 9
+		emit(o.center + Vector3.new(math.cos(a) * d, Fx.rand(0, o.high or 0), math.sin(a) * d), {
+			Texture = Fx.TEX[pal.leaf], LightEmission = 0.35, Color = ColorSequence.new(colors[(first + i) % #colors + 1]),
+			Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, size), NumberSequenceKeypoint.new(0.7, size * 0.8), NumberSequenceKeypoint.new(1, 0) }),
+			-- сплющивается и распрямляется: лист кувыркается
+			Squash = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.25, 1.2), NumberSequenceKeypoint.new(0.5, 0), NumberSequenceKeypoint.new(0.75, 1.2), NumberSequenceKeypoint.new(1, 0) }),
+			Lifetime = NumberRange.new(0.8, 1.6), Speed = NumberRange.new(speed * 0.4, speed), Drag = 2.5,
+			Acceleration = Vector3.new(0, o.rise or -5, 0), Rotation = NumberRange.new(0, 360), RotSpeed = NumberRange.new(-220, 220),
+		}, math.max(1, math.floor(count / points + 0.5)))
+	end
+end
+
+-- Шип-кристалл из земли: выскочил с перелётом, стоит, потом тает и рассыпается листьями.
+-- o: at (точка на земле), h, w, dir (куда наклонён), lean (градусы), color, core, pal, life, delay
+function Fx.spike(o)
+	local dir = o.dir or Vector3.zAxis
+	local h, w, life = o.h or 4, o.w or 1.2, o.life or 0.9
+	local base = CFrame.lookAt(o.at, o.at + dir) * CFrame.Angles(math.rad(-(o.lean or 20)), Fx.rand(-0.5, 0.5), 0)
+	local function height(k, t)
+		local g = math.min(1, t / 0.13)
+		return h * (g + 0.22 * math.sin(g * math.pi)) * (k > 0.72 and 1 - (k - 0.72) / 0.28 * 0.45 or 1)
+	end
+	for side = -1, 1, 2 do
+		-- два клина спина к спине: остриё наверху
+		local half = CFrame.Angles(0, side > 0 and math.pi or 0, 0)
+		Fx.solid({ shape = Enum.PartType.Wedge, material = o.material, color = side > 0 and o.color or o.color:Lerp(o.core, 0.25), life = life, delay = o.delay, alive = o.alive, step = function(k, t)
+			local y = math.max(0.05, height(k, t))
+			return base * CFrame.new(0, y / 2 - 0.3, side * w / 4) * half, Vector3.new(w * 0.55, y, w / 2), k > 0.72 and (k - 0.72) / 0.28 or 0
+		end })
+	end
+	if not lite then -- горящая грань
+		local tip = base * Vector3.new(0, h * 1.05, 0)
+		Fx.stroke({ f = function(s)
+			return o.at:Lerp(tip, s), tip - o.at
+		end, n = 2, spear = true, width = w * 0.42, color = o.core, core = false, thin = true, life = life * 0.85, delay = (o.delay or 0) + 0.05, draw = 0.15, tail = 0.8 })
+	end
+	if o.pal and o.crumble ~= false then
+		Fx.after((o.delay or 0) + life * 0.75, function()
+			if not o.alive or o.alive() then
+				Fx.leaves({ center = o.at + Vector3.new(0, h * 0.5, 0), pal = o.pal, count = 5, points = 1, spread = w, high = h * 0.3, speed = 6, rise = -2 })
+			end
+		end)
+	end
+end
+
+-- Венец шипов: наклонены от середины наружу, к краю ниже. skip(точка) -> true: здесь не ставить
+function Fx.crown(o)
+	local count = Fx.n(o.count or 10)
+	local turn = Fx.rand(0, 6.28)
+	for i = 1, count do
+		local a = turn + i * 2.4 -- золотой угол: ровно ложатся без рядов
+		local k = math.sqrt((i - 0.5) / count)
+		local r = (o.inner or 0) + (o.r - (o.inner or 0)) * k
+		local dir = Vector3.new(math.cos(a), 0, math.sin(a))
+		local at = o.ground(o.center + dir * r)
+		if at and not (o.skip and o.skip(at)) then
+			Fx.spike({ at = at, dir = dir, lean = 12 + 26 * k, h = (o.h or 5) * (1.1 - 0.5 * k) * Fx.rand(0.8, 1.15), w = (o.w or 1.5) * Fx.rand(0.8, 1.2),
+				color = o.colors[i % #o.colors + 1], core = o.pal.accent, pal = o.pal, crumble = i % 2 == 1, life = (o.life or 0.9) * Fx.rand(0.9, 1.1), delay = (o.delay or 0) + k * (o.spread or 0.08) })
+		end
+	end
+end
+
+-- Ряд шипов вдоль пути a -> b: растут один за другим, как бежит удар. time — за сколько проходят путь
+function Fx.thorns(o)
+	local d = o.b - o.a
+	local flat = Vector3.new(d.X, 0, d.Z)
+	if flat.Magnitude < 1 then
+		return
+	end
+	local dir = flat.Unit
+	local side = Vector3.new(-dir.Z, 0, dir.X)
+	local count = Fx.n(math.clamp(math.floor(flat.Magnitude / (o.gap or 1.7)), 3, 18))
+	for i = 1, count do
+		local k = (i - 0.5) / count
+		local at = o.ground(o.a:Lerp(o.b, k) + side * ((i % 2 * 2 - 1) * (o.width or 1.5) * Fx.rand(0.4, 1)))
+		if at then
+			Fx.spike({ at = at, dir = dir + side * ((i % 2 * 2 - 1) * 0.4), lean = Fx.rand(22, 36), h = (o.h or 4) * Fx.rand(0.75, 1.2), w = o.w or 1.2, color = o.colors[i % #o.colors + 1], material = o.material,
+				core = o.pal.accent, pal = o.pal, crumble = i % 2 == 1, life = o.life or 0.8, delay = (o.delay or 0) + k * (o.time or 0.3) })
+		end
+	end
+end
+
+-- Плоскость картинки по земле под кругом: на склоне лежит вместе с ним и не уходит под бугор
+function Fx.plane(center, r, ground)
+	ground = ground or Fx.ground
+	local function h(x, z)
+		local y = ground(center + Vector3.new(x * r * 0.7, 0, z * r * 0.7)).Y
+		return math.abs(y - center.Y) < r * 0.7 + 1 and y or center.Y -- край моста или стены: там не склон
+	end
+	local e, w, n, s = h(1, 0), h(-1, 0), h(0, 1), h(0, -1)
+	local span = r * 1.4
+	local sx, sz = (e - w) / span, (n - s) / span
+	local mid = (e + w + n + s) / 4
+	local up = Vector3.new(-sx, 1, -sz).Unit
+	local x = up:Cross(Vector3.zAxis).Unit
+	local bump = math.clamp(ground(center).Y - mid, 0, 1.5)
+	return CFrame.fromMatrix(Vector3.new(center.X, mid + bump + 0.5, center.Z), x, up)
+end
+
+-- Вихрь на земле: крутится, раскрывается за 0,3 с. cf — плоскость (ось Y вверх от земли), r — радиус
+function Fx.swirl(o)
+	local speed = o.speed or 160
+	return Fx.quad({ tex = Fx.TEX.swirl, color = o.color, life = o.life, delay = o.delay, alive = o.alive, emission = o.emission, step = function(k, t)
+		local grow = Fx.out(t / (o.open or 0.3))
+		local fade = math.min(1, t * 6, (1 - k) * o.life * 3.5)
+		return (o.at and o.at() or o.cf) * CFrame.Angles(0, math.rad(speed) * t, 0), o.r * 2 * (0.35 + 0.65 * grow), (o.alpha or 0.8) * fade
+	end })
+end
+
+-- Смерч: внизу узкий, вверху широкий, ленты бегут вверх по спирали. o: center, r, r0, h, life, pal, bands
+function Fx.vortex(o)
+	local r1, r0, h, life, pal = o.r, o.r0 or o.r * 0.4, o.h or o.r, o.life or 1.5, o.pal
+	local bands = Fx.n(o.bands or 7)
+	local colors = o.colors or { pal.main, pal.accent, pal.edge }
+	for i = 1, bands do
+		local y0 = (i - 1) / bands * 0.92
+		local ph, span, turn = i * 2.4, Fx.rand(3.4, 4.6), Fx.rand(6, 8)
+		local function point(s, t, grow)
+			local y = math.min(1, y0 + s * 0.16)
+			local a = ph + span * s + turn * t
+			local r = (r0 + (r1 - r0) * y ^ 1.3) * (0.4 + 0.6 * grow) * (1 + 0.05 * math.sin(t * 7 + i))
+			return Vector3.new(math.cos(a) * r, y * h * grow + 0.3, math.sin(a) * r)
+		end
+		Fx.stroke({ f = function(s, k)
+			local t = k * life
+			local grow = Fx.out(t / 0.4)
+			local c = o.follow and o.follow() or o.center
+			local p = point(s, t, grow)
+			return c + p, (point(s + 0.02, t, grow) - p) * 50
+		end, n = lite and 3 or 4, hold = true, width = (o.width or r1 * 0.24) * (0.7 + 0.6 * y0), color = colors[i % 3 + 1], core = i % 3 == 0 and pal.core or false, thin = true,
+			alpha = o.alpha or 0.85, life = life, delay = o.delay, alive = o.alive })
+	end
+	-- листья затягивает в смерч, пока он стоит
+	for i = 0, math.max(0, math.floor(life / 0.35) - 1) do
+		Fx.after((o.delay or 0) + i * 0.35, function()
+			if not o.alive or o.alive() then
+				Fx.leaves({ center = (o.follow and o.follow() or o.center) + Vector3.new(0, h * 0.2, 0), pal = pal, count = 6, spread = r1 * 0.8, high = h * 0.7, speed = 5, rise = 7 })
+			end
+		end)
+	end
+end
+
+-- Цветок луча: раскрылся у руки, крутится, в конце облетает. cf смотрит вдоль луча
+function Fx.flower(o)
+	local life, r = o.life or 0.8, o.r or 3
+	local face = CFrame.Angles(math.rad(90), 0, 0) -- нормаль картинки вдоль луча
+	local function layer(tex, color, size, spin, z, alpha, emission)
+		Fx.quad({ tex = tex, color = color, life = life, delay = o.delay, alive = o.alive, emission = emission, step = function(k, t)
+			local open = Fx.out(t / 0.22)
+			open = open + 0.15 * math.sin(math.min(1, t / 0.22) * math.pi)
+			local close = k > 0.8 and 1 - (k - 0.8) / 0.2 or 1
+			return (o.at and o.at() or o.cf) * CFrame.new(0, 0, z) * face * CFrame.Angles(0, math.rad(spin) * t, 0), size * 2 * open * (0.7 + 0.3 * close), alpha * close
+		end })
+	end
+	layer(Fx.TEX.flower, o.pal.main, r, 70, 0, 1, 0.35)
+	layer(Fx.TEX.flower, o.pal.edge, r * 0.62, -110, -0.35, 1, 0.5)
+	layer(Fx.TEX.glow, o.pal.core, r * 0.75, 0, -0.6, 1, 1)
+	Fx.after((o.delay or 0) + life * 0.85, function()
+		if not o.alive or o.alive() then
+			Fx.leaves({ center = (o.at and o.at() or o.cf).Position, pal = o.pal, count = 16, spread = r * 0.6, speed = 9 })
+		end
+	end)
+end
+
+-- Купол, по которому бегут листья: защита или безопасное место. follow() или center; r
+function Fx.aegis(o)
+	local r, life, pal = o.r, o.life or 2, o.pal
+	local function at()
+		return o.follow and o.follow() or o.center
+	end
+	Fx.solid({ shape = Enum.PartType.Ball, material = Enum.Material.ForceField, color = pal.main, life = life, delay = o.delay, alive = o.alive, step = function(k, t)
+		local g = Fx.out(t / 0.25)
+		local left = (1 - k) * life
+		return CFrame.new(at()), Vector3.one * math.max(0.1, r * 2 * g * (1 + 0.02 * math.sin(t * 5))), left < 0.25 and 1 - left * 3.6 or 0.1
+	end })
+	for i = 0, math.max(0, math.floor(life / 0.5) - 1) do
+		Fx.after((o.delay or 0) + 0.1 + i * 0.5, function()
+			if o.alive and not o.alive() then
+				return
+			end
+			for _ = 1, Fx.n(2) do
+				local a, b = Fx.rand(0, 6.28), Fx.rand(0, 1)
+				local p = Vector3.new(math.cos(a) * math.sqrt(1 - b * b), b, math.sin(a) * math.sqrt(1 - b * b)) * r
+				Fx.leaves({ center = at() + p, pal = pal, count = 3, points = 1, speed = 1.5, rise = -1.5, size = 0.6, spread = 0.8 })
+			end
+		end)
+	end
 end
 
 return Fx
