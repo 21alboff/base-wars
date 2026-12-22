@@ -2,15 +2,25 @@
 -- Вид призванных скелетов и костяной стены Повелителя мёртвых. Сервер (Heroes/Skills) ставит в workspace.SkillFx
 -- простые детали: скелет из блоков и плиту BoneWall. По ним считаются удары, здоровье и столкновения, поэтому они
 -- остаются на месте, а здесь прячутся и накрываются моделями из ReplicatedStorage.WeaponModels (Necro_*).
--- Скелет шагает, замахивается мечом и вылезает из земли; звенья стены вырастают одно за другим и уходят вниз.
+-- Скелет шагает, замахивается мечом и вылезает из земли; звенья стены вырастают одно за другим.
 -- Модели не загрузились — остаётся старый вид. Выключите скрипт — правила не изменятся.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
-local DISTANCE = 220 -- дальше от камеры скелета не двигаем
+local LiteMode = require(script.Parent:WaitForChild("LiteMode"))
+
+-- Подробной моделью рисуем ближайших скелетов, остальных — простыми серверными блоками: в 2 на 2 их бывает 36.
+-- Числа для лёгкой графики — Config.Graphics.Lite, для обычной — Config.Graphics.
+local DISTANCE, DETAIL
+local function readGraphics()
+	DISTANCE = LiteMode.get("SkeletonDistance", 160)
+	DETAIL = LiteMode.get("SkeletonDetail", 16)
+end
+readGraphics()
 local SEGMENT = 3 -- ширина звена стены
+local STRIKE = 5 -- замахивается по врагу ближе этого (сервер бьёт с 4,5)
 local RISE = 0.35 -- столько секунд скелет вылезает из земли
 
 local folder = Instance.new("Folder")
@@ -79,6 +89,7 @@ local function eyeGlow(part, offset)
 		pe.Speed = NumberRange.new(0.1, 0.3)
 		pe.LockedToPart = true
 		pe.Rate = 5
+		pe.Enabled = not LiteMode.isOn()
 		pe.Parent = a
 	end
 end
@@ -99,7 +110,7 @@ local function dressSkeleton(model)
 			eyeGlow(p.part, p.offset)
 		end
 	end
-	skeletons[model] = { root = root, pieces = pieces, born = os.clock(), phase = 0, last = root.Position, speed = 0, swingAt = 0 }
+	skeletons[model] = { root = root, pieces = pieces, born = os.clock(), shown = true, phase = 0, last = root.Position, speed = 0, swingAt = 0 }
 end
 
 local function dropSkeleton(model)
@@ -117,12 +128,57 @@ local function foeNear(pos)
 	local creeps = workspace:FindFirstChild("Creeps")
 	for _, c in ipairs(creeps and creeps:GetChildren() or {}) do
 		local r = c:IsA("Model") and c.PrimaryPart
-		if r and (r.Position - pos).Magnitude < 8 then
+		if r and (r.Position - pos).Magnitude < STRIKE then
 			return true
 		end
 	end
 	return false
 end
+
+-- Подробная модель или серверные блоки
+local function setShown(model, s, on)
+	if s.shown ~= on then
+		s.shown = on
+		for _, p in ipairs(s.pieces) do
+			p.part.LocalTransparencyModifier = on and 0 or 1
+			for _, d in ipairs(p.part:GetDescendants()) do
+				if d:IsA("ParticleEmitter") then
+					d.Enabled = on and not LiteMode.isOn()
+				end
+			end
+		end
+	end
+	for _, d in ipairs(model:GetChildren()) do
+		if d:IsA("BasePart") then
+			d.LocalTransparencyModifier = on and 1 or 0
+		end
+	end
+end
+
+-- Кто ближе к камере, тот подробный
+local order = {}
+local function choose(eye)
+	table.clear(order)
+	for model, s in pairs(skeletons) do
+		if model.Parent and s.root.Parent then
+			local d = (s.root.Position - eye).Magnitude
+			table.insert(order, { model = model, s = s, d = d })
+		end
+	end
+	table.sort(order, function(a, b)
+		return a.d < b.d
+	end)
+	for i, o in ipairs(order) do
+		setShown(o.model, o.s, i <= DETAIL and o.d < DISTANCE)
+	end
+end
+
+LiteMode.Changed:Connect(function()
+	readGraphics()
+	for _, s in pairs(skeletons) do
+		s.shown = nil -- огоньки в глазах включить или погасить заново
+	end
+end)
 
 local parts, frames = {}, {}
 RunService:BindToRenderStep("NecroLook", Enum.RenderPriority.Last.Value, function(dt)
@@ -132,16 +188,12 @@ RunService:BindToRenderStep("NecroLook", Enum.RenderPriority.Last.Value, functio
 	local now = os.clock()
 	local cam = workspace.CurrentCamera
 	local eye = cam and cam.CFrame.Position or Vector3.zero
+	choose(eye)
 	table.clear(parts)
 	table.clear(frames)
 	for model, s in pairs(skeletons) do
 		local root = s.root
-		if model.Parent and root.Parent and (root.Position - eye).Magnitude < DISTANCE then
-			for _, d in ipairs(model:GetChildren()) do
-				if d:IsA("BasePart") then
-					d.LocalTransparencyModifier = 1
-				end
-			end
+		if model.Parent and root.Parent and s.shown then
 			local moved = root.Position - s.last
 			s.last = root.Position
 			local speed = Vector3.new(moved.X, 0, moved.Z).Magnitude / math.max(dt, 1e-3)
@@ -188,6 +240,7 @@ end)
 -- Костяная стена
 ------------------------------------------------------------------
 local walls = {} -- [Part] = детали
+local GROW = 0.2
 
 local function dressWall(wall)
 	if walls[wall] or not template("Necro_Wall") then
@@ -195,7 +248,7 @@ local function dressWall(wall)
 	end
 	local list = {}
 	walls[wall] = list
-	wall.LocalTransparencyModifier = 1
+	wall.LocalTransparencyModifier = 0.55 -- преграда стоит сразу: пока звенья растут, её видно плитой
 	local size = wall.Size
 	local count = math.max(1, math.floor(size.X / SEGMENT + 0.5))
 	local width = size.X / count
@@ -205,14 +258,19 @@ local function dressWall(wall)
 		local pieces = {}
 		copy("Necro_Wall", pieces)
 		-- вырастает от середины к краям
-		local delay = math.abs(i - (count + 1) / 2) * 0.05
+		local delay = math.abs(i - (count + 1) / 2) * 0.03
 		for _, p in ipairs(pieces) do
 			p.part.CFrame = at * CFrame.new(0, -7, 0) * p.offset
 			p.part.Parent = folder
-			table.insert(list, { part = p.part, down = p.part.CFrame })
-			TweenService:Create(p.part, TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out, 0, false, delay), { CFrame = at * p.offset }):Play()
+			table.insert(list, p.part)
+			TweenService:Create(p.part, TweenInfo.new(GROW, Enum.EasingStyle.Back, Enum.EasingDirection.Out, 0, false, delay), { CFrame = at * p.offset }):Play()
 		end
 	end
+	task.delay(GROW + count / 2 * 0.03, function()
+		if walls[wall] then
+			wall.LocalTransparencyModifier = 1
+		end
+	end)
 end
 
 local function dropWall(wall)
@@ -222,13 +280,8 @@ local function dropWall(wall)
 	end
 	walls[wall] = nil
 	for _, p in ipairs(list) do
-		TweenService:Create(p.part, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { CFrame = p.down }):Play()
+		p:Destroy() -- вместе с преградой: по картинке видно, можно ли пройти
 	end
-	task.delay(0.4, function()
-		for _, p in ipairs(list) do
-			p.part:Destroy()
-		end
-	end)
 end
 
 ------------------------------------------------------------------
@@ -249,7 +302,24 @@ task.spawn(function()
 		dropSkeleton(obj)
 		dropWall(obj)
 	end)
-	for _, obj in ipairs(fx:GetChildren()) do
-		check(obj)
+	local function checkAll()
+		for _, obj in ipairs(fx:GetChildren()) do
+			check(obj)
+		end
+	end
+	checkAll()
+	-- модели доехали позже скелетов: переодеваем тех, кто уже стоит
+	local shared = ReplicatedStorage:WaitForChild("WeaponModels", 120)
+	local pending = false
+	if shared then
+		shared.DescendantAdded:Connect(function()
+			if not pending then
+				pending = true
+				task.delay(0.5, function()
+					pending = false
+					checkAll()
+				end)
+			end
+		end)
 	end
 end)
