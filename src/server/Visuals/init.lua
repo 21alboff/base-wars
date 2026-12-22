@@ -61,6 +61,7 @@ end
 
 -- Площадь лобби с точкой появления: зовётся самым первым, до мира и до входа игроков
 function Visuals.buildLobby(room)
+	TerrainGen.applyLighting() -- раньше всего: мир строится до 20 секунд, а свет нужен первому вошедшему сразу
 	TerrainGen.buildLobby(room)
 end
 Visuals.inLobby = LobbyCastle.contains
@@ -77,7 +78,6 @@ function Visuals.buildWorld(options)
 	local world = Instance.new("Folder")
 	world.Name = "World"
 	world.Parent = workspace
-	TerrainGen.applyLighting()
 	TerrainGen.build(Geo, Config)
 	local sites = Landmarks.sites(Geo, Config)
 	local campSites = Camps.sites(Geo, Config, sites)

@@ -38,7 +38,7 @@ for (const s of sites) {
 }
 const lost = [...new Set(sites.filter((s) => !s.ok).map((s) => s.n))];
 if (lost.length) console.log("нет моделей:", lost.join(", "));
-const SKIN = [["Home_", "Island"], ["Lobby_House", "Houses"], ["Lobby_Castle", "Castle"], ["Lobby_Gate", "Castle"], ["Lobby_Keep", "Castle"], ["Lobby_", "Plaza"], ["Green_", "Foliage"]];
+const SKIN = [["Home_", "Island"], ["Lobby_House", "Houses"], ["Lobby_Castle", "Castle"], ["Lobby_Gate", "Castle"], ["Lobby_Banner", "Castle"], ["Lobby_Crest", "Castle"], ["Lobby_Keep", "Castle"], ["Lobby_", "Plaza"], ["Green_", "Foliage"]];
 const data = { parts, land, sites: sites.filter((s) => s.ok).map((s) => ({ ...s, skin: (SKIN.find(([k]) => s.m.startsWith(k)) || [])[1] })) };
 
 const page_ = `<!doctype html><body style="margin:0"><script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}</script>

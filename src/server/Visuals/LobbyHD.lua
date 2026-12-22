@@ -132,8 +132,8 @@ local SKINS = {
 	{ "Lobby_Floor", "PavingSkin" },
 	{ "Lobby_Path", "PlazaSkin" },
 	{ "Lobby_Forecourt", "PlazaSkin" },
-	{ "Lobby_Banner", "PlazaSkin" },
-	{ "Lobby_Crest", "PlazaSkin" },
+	{ "Lobby_Banner", "CastleSkin" },
+	{ "Lobby_Crest", "CastleSkin" },
 	{ "Home_", "IslandSkin" }, -- здания острова Королевства, своя база
 }
 local function skin(folder)

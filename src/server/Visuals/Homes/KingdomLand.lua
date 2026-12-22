@@ -135,6 +135,7 @@ local function village(ctx, b)
 	local k = Kit.new(b.near, mid)
 	Kit.noShadow(Kit.solid(k.tube(92, 1.2, 0, -0.42, 0, PAVING, M.Pavement)))
 	Kit.noShadow(Kit.solid(k.tube(95, 1, 0, -0.45, 0, CURB, M.Limestone)))
+	b.model("Lobby_Floor", mid * CFrame.new(0, 0.19, 0), { 91, 0.2, 91 }) -- та же брусчатка, что на площади лобби
 	b.model("Lobby_Fountain", mid * CFrame.new(0, 0.15, 0), { 33, 10.4, 33 }, { shadow = true })
 	-- вода в чаше, струи и рыцарь на постаменте
 	local pool = Kit.noShadow(k.tube(30, 0.3, 0, 1.75, 0, rgb(72, 160, 170), M.Glass))
