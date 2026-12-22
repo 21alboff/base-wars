@@ -178,6 +178,7 @@ local function buildModel(side, brain)
 	gui.Parent = root
 	model:SetAttribute("BotHero", true)
 	model:SetAttribute("Side", side)
+	model:SetAttribute("HeroClass", brain.class) -- по классу WeaponLook рисует боту посох, меч или кинжал
 	model:PivotTo(CFrame.new(v3(brain.pos)))
 	model.Parent = workspace
 	-- анимации: шаг и взмах меча (если сервер их не загрузит, фигура просто скользит)
@@ -297,6 +298,8 @@ local function castFx(b, slot, sk, at)
 	end
 	ringFx(ground, r, color, 0.6)
 	b.castText = sk.name .. "!"
+	b.casts = (b.casts or 0) + 1
+	b.model:SetAttribute("Cast", slot .. tostring(b.skills[slot]) .. b.casts) -- движение тела рисует SkillAction
 	b.castUntil = os.clock() + 1.5
 end
 

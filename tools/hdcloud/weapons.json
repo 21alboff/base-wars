@@ -1,0 +1,14 @@
+{
+ "comment": "Оружие героев по частям. Лепит weapon_sculpt.py (без Meshy и кредитов), здесь только имена для загрузки: hdcloud.py upload tools/hdcloud/weapons.json --out ПАПКА",
+ "items": [
+  {"name": "Weapon_Staff"},
+  {"name": "Weapon_Longsword_Guard"},
+  {"name": "Weapon_Longsword_Grip"},
+  {"name": "Weapon_Longsword_Edge"},
+  {"name": "Weapon_Longsword_Core"},
+  {"name": "Weapon_Dagger_Guard"},
+  {"name": "Weapon_Dagger_Grip"},
+  {"name": "Weapon_Dagger_Edge"},
+  {"name": "Weapon_Dagger_Core"}
+ ]
+}

@@ -106,4 +106,13 @@ return {
 	["Creep_Troll"] = { id = 85011258449760 },
 	["Creep_Wolf"] = { id = 88929902408267 },
 	["Creep_WolfLeader"] = { id = 109294244692978 },
+	["Weapon_Dagger_Core"] = { id = 139310758854250 },
+	["Weapon_Dagger_Edge"] = { id = 115290588646542 },
+	["Weapon_Dagger_Grip"] = { id = 134593075732355 },
+	["Weapon_Dagger_Guard"] = { id = 103303210216713 },
+	["Weapon_Longsword_Core"] = { id = 93002941182054 },
+	["Weapon_Longsword_Edge"] = { id = 105888409080536 },
+	["Weapon_Longsword_Grip"] = { id = 126599546002412 },
+	["Weapon_Longsword_Guard"] = { id = 97210108801813 },
+	["Weapon_Staff"] = { id = 104591470833102 },
 }

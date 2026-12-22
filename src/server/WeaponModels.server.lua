@@ -1,0 +1,42 @@
+-- Script "WeaponModels" -> ServerScriptService.Server
+-- Модели оружия героев (посох, длинный меч, кинжал) для игроков. HD-модели лежат в ServerStorage, клиент их
+-- не видит, поэтому каждая часть Weapon_* копируется в ReplicatedStorage.WeaponModels: рамка части — кулак героя
+-- в нуле, ось оружия +Y (размеры — Shared.WeaponShapes). Надевает их на оружие WeaponLook.client.lua.
+-- Часть не загрузилась — папка останется без неё, и клиент покажет оружие, собранное из простых деталей.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerStorage = game:GetService("ServerStorage")
+
+local HDModels = require(script.Parent:WaitForChild("Visuals"):WaitForChild("HDModels"))
+local Shapes = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("WeaponShapes"))
+
+local out = Instance.new("Folder")
+out.Name = "WeaponModels"
+out.Parent = ReplicatedStorage
+
+local function share(name)
+	local shape = Shapes[name]
+	if not shape or out:FindFirstChild(name) then
+		return
+	end
+	local m, parts = HDModels.fitExact(name, CFrame.new(), shape, 1)
+	if not m then
+		return
+	end
+	for _, p in ipairs(parts) do
+		p.CastShadow = false
+	end
+	m.Name = name
+	m.Parent = out
+end
+
+-- модели из облака подъезжают по одной уже после старта
+local folder = ServerStorage:WaitForChild("HDModels", 60)
+if folder then
+	folder.ChildAdded:Connect(function(child)
+		share(child.Name)
+	end)
+	for name in pairs(Shapes) do
+		share(name)
+	end
+end

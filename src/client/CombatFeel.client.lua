@@ -182,6 +182,16 @@ local function spring(x, v, dt)
 	return x, v
 end
 
+-- Толчки камеры для движений способностей (SkillAction): Kick(наклон, кивок, обзор), Rumble(сила, секунды)
+local kickEvent = Instance.new("BindableEvent")
+kickEvent.Name = "Kick"
+kickEvent.Event:Connect(kick)
+kickEvent.Parent = fxFolder
+local rumbleEvent = Instance.new("BindableEvent")
+rumbleEvent.Name = "Rumble"
+rumbleEvent.Event:Connect(addRumble)
+rumbleEvent.Parent = fxFolder
+
 -- до камеры Roblox: убираем прошлое добавление
 RunService:BindToRenderStep("CombatFeelUndo", Enum.RenderPriority.First.Value, function()
 	local cam = workspace.CurrentCamera
@@ -269,21 +279,8 @@ local function hurtFlash(strength, color)
 	end
 end
 
--- Падение плашмя: наклоняем корневой сустав своего героя (видно только у себя), потом поднимаем
+-- Падение плашмя: само движение тела делает SkillAction (событие Down), здесь звёздочки, пыль и камера
 local downUntil = 0
-local function rootJoint(character)
-	local lower = character:FindFirstChild("LowerTorso")
-	local j = lower and lower:FindFirstChild("Root")
-	if j and j:IsA("Motor6D") then
-		return j
-	end
-	local hrp = character:FindFirstChild("HumanoidRootPart")
-	j = hrp and hrp:FindFirstChild("RootJoint")
-	if j and j:IsA("Motor6D") then
-		return j
-	end
-	return nil
-end
 
 local function stars(character, seconds)
 	local head = character:FindFirstChild("Head")
@@ -310,8 +307,7 @@ end
 local function knockDown(seconds, fromDir)
 	local character = myCharacter()
 	local hum = character and character:FindFirstChildOfClass("Humanoid")
-	local joint = character and rootJoint(character)
-	if not joint or not hum or hum.Health <= 0 then
+	if not hum or hum.Health <= 0 then
 		return
 	end
 	local now = os.clock()
@@ -320,39 +316,20 @@ local function knockDown(seconds, fromDir)
 	stars(character, seconds)
 	spin = { untilT = now + seconds + 0.3, length = seconds + 0.3, power = 9 * SHAKE }
 	kick(rng:NextNumber() < 0.5 and -6 or 6, 3, 8)
-	if not first then
-		return
-	end
-	local base = joint.C0
-	local drop = (hum.HipHeight > 0 and hum.HipHeight or 2) + 0.6
 	-- на спину, если удар спереди, иначе ничком
 	local root = character:FindFirstChild("HumanoidRootPart")
 	local back = true
 	if root and fromDir then
 		back = root.CFrame.LookVector:Dot(fromDir) < 0
 	end
-	local tilt = CFrame.new(0, -drop, 0) * CFrame.Angles(math.rad(back and 80 or -80), 0, 0)
-	local value = Instance.new("NumberValue")
-	value.Value = 0
-	local conn = value.Changed:Connect(function(v)
-		if joint.Parent then
-			joint.C0 = base:Lerp(base * tilt, v)
-		end
-	end)
-	TweenService:Create(value, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Value = 1 }):Play()
-	task.spawn(function()
-		while os.clock() < downUntil and hum.Health > 0 and joint.Parent do
-			task.wait(0.05)
-		end
-		local up = TweenService:Create(value, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Value = 0 })
-		up:Play()
-		up.Completed:Wait()
-		conn:Disconnect()
-		if joint.Parent then
-			joint.C0 = base
-		end
-		value:Destroy()
-	end)
+	local action = workspace:FindFirstChild("SkillAction")
+	local down = action and action:FindFirstChild("Down")
+	if down then
+		down:Fire(seconds, back)
+	end
+	if not first then
+		return
+	end
 	-- пыль от падения
 	if root then
 		dustAt(root.Position - Vector3.new(0, 2.5, 0), 5)
@@ -415,20 +392,6 @@ HitEvent.OnClientEvent:Connect(function(data)
 	-- удары существ по земле (slam — голем, тролль, бросок; roar — рёв): см. раздел 3
 	if data.attacker == nil and (label == "slam" or label == "roar") then
 		task.defer(creepStrike, label, data.position)
-	end
-end)
-
--- Свои способности: сервер ставит перезарядку CD_<слот>, когда способность сработала
-local lastCd = {}
-player.AttributeChanged:Connect(function(name)
-	if string.sub(name, 1, 3) ~= "CD_" then
-		return
-	end
-	local v = player:GetAttribute(name)
-	local prev = lastCd[name]
-	lastCd[name] = v
-	if type(v) == "number" and v > workspace:GetServerTimeNow() + 0.3 and (type(prev) ~= "number" or v > prev + 0.3) then
-		kick(rng:NextNumber() < 0.5 and -1.6 or 1.6, -0.8, 6)
 	end
 end)
 

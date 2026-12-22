@@ -67,6 +67,8 @@ end
 ------------------------------------------------------------------
 local shoulder, shoulderC0 = nil, nil
 local poseValue = Instance.new("CFrameValue") -- текущий поворот плеча относительно покоя
+poseValue.Name = "ShoulderPose"
+poseValue.Parent = script -- SkillAction по нему держит посох навершием вперёд, а не за спину
 local posing = false -- поворот не нулевой: пока он есть, плечо держим мы, а не анимация
 local poseTween = nil
 
@@ -104,6 +106,13 @@ local function applyPose()
 		return
 	end
 	local rot = poseValue.Value
+	if character:GetAttribute("SkillPose") then
+		-- идёт движение способности (SkillAction): плечо ведёт оно
+		if s:IsA("Motor6D") then
+			s.C0 = shoulderC0
+		end
+		return
+	end
 	if s:IsA("Motor6D") then
 		s.C0 = CFrame.new(shoulderC0.Position) * rot * (shoulderC0 - shoulderC0.Position)
 	elseif posing then

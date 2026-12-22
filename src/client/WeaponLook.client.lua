@@ -1,13 +1,14 @@
 -- LocalScript "WeaponLook" -> StarterPlayerScripts
--- Красивые меч и посох героев (замечание ilias: «в руках что-то странное и скучное»).
+-- Оружие героев по классам: у мага посох, у Лиходея кинжал, у Повелителя мёртвых длинный меч (просьба ilias).
 -- Сервер по-прежнему собирает простое оружие HeroSword (Heroes.giveSword): по нему считаются удары,
 -- его красят уровни меча и облики, его прячут у пушки и в Испытаниях. Этот скрипт у каждого игрока
--- накрывает простое оружие подробной моделью: гарда с камнем, клинок с долом и светлыми кромками,
--- обмотка рукояти; у посоха — кольца, когти вокруг шара, стеклянная сфера и искры.
--- Цвета и материалы берутся у серверных деталей, поэтому уровни меча и облики работают как раньше.
+-- накрывает простое оружие моделью из ReplicatedStorage.WeaponModels (кладёт WeaponModels.server.lua).
+-- Пока модели не загрузились, на их месте оружие из простых деталей; доехали — оно переодевается само.
+-- Цвет клинка берётся у серверной детали: уровни меча и облики работают как раньше.
 -- За клинком тянется след взмаха. На правила это не влияет: выключите скрипт — вернётся старый вид.
 
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local DRESS_DISTANCE = 220 -- дальше от камеры оружие не переодеваем: его всё равно не разглядеть
@@ -77,7 +78,23 @@ local function sword()
 	add(B, Vector3.new(0.24, 0.2, 0.08), CFrame.new(0, 3.88, 0), { from = "Blade", bladeMaterial = true })
 	add(B, Vector3.new(0.15, 0.2, 0.07), CFrame.new(0, 4.06, 0), { from = "Blade", light = 0.15, bladeMaterial = true })
 	add(B, Vector3.new(0.06, 0.18, 0.06), CFrame.new(0, 4.23, 0), { from = "Blade", light = 0.35, bladeMaterial = true })
-	return list, "Grip", "Blade", { 1.0, 4.1 }
+	return list, { 1.0, 4.1 }
+end
+
+-- Запасной кинжал из деталей, пока модель не загрузилась
+local function plainDagger()
+	local list = {}
+	local function add(shape, size, offset, paint, material)
+		table.insert(list, { shape = shape, size = size, offset = offset, paint = paint, material = material })
+	end
+	add(CYL, Vector3.new(1.0, 0.28, 0.28), CFrame.new(0, 0, 0) * UPRIGHT, { from = "Grip" })
+	add(BALL, Vector3.new(0.34, 0.34, 0.34), CFrame.new(0, -0.6, 0), { from = "Pommel" })
+	add(B, Vector3.new(0.9, 0.18, 0.3), CFrame.new(0, 0.56, 0) * CFrame.Angles(0, 0, math.rad(12)), { from = "Guard" })
+	add(B, Vector3.new(0.36, 1.5, 0.08), CFrame.new(0, 1.4, 0), { from = "Blade", bladeMaterial = true, trail = true })
+	add(B, Vector3.new(0.06, 1.5, 0.05), CFrame.new(0.19, 1.4, 0), { from = "Blade", light = 0.45, bladeMaterial = true })
+	add(B, Vector3.new(0.24, 0.3, 0.07), CFrame.new(0.06, 2.25, 0), { from = "Blade", bladeMaterial = true })
+	add(B, Vector3.new(0.1, 0.3, 0.06), CFrame.new(0.12, 2.5, 0), { from = "Blade", light = 0.3, bladeMaterial = true })
+	return list, { 0.8, 2.5 }
 end
 
 local function staff()
@@ -104,8 +121,71 @@ local function staff()
 	end
 	add(BALL, Vector3.new(0.85, 0.85, 0.85), CFrame.new(0, 4.4, 0), { from = "Orb", gem = true, core = true }, Enum.Material.Neon)
 	add(BALL, Vector3.new(1.2, 1.2, 1.2), CFrame.new(0, 4.4, 0), { from = "Orb", glass = true }, Enum.Material.Glass)
-	return list, "Shaft", "Orb", nil
+	return list, nil
 end
+
+------------------------------------------------------------------
+-- Модели: части оружия, краска и светящаяся жила на клинке цвета класса. Рукоять, гарда и посох приходят
+-- с текстурой, клинок без неё: его цвет меняется с уровнем меча.
+------------------------------------------------------------------
+local MESHES = {
+	staff = {
+		{ name = "Weapon_Staff", paint = { from = "Shaft", texture = true } },
+	},
+	longsword = {
+		{ name = "Weapon_Longsword_Guard", paint = { from = "Guard", texture = true } },
+		{ name = "Weapon_Longsword_Grip", paint = { from = "Grip", texture = true } },
+		{ name = "Weapon_Longsword_Edge", paint = { from = "Blade", light = 0.4, bladeMaterial = true, trail = true } },
+		{ name = "Weapon_Longsword_Core", paint = { from = "Blade", dark = 0.4 } },
+		span = { 1.2, 5.2 },
+		vein = { size = Vector3.new(0.05, 2.7, 0.19), offset = CFrame.new(0, 2.75, 0), color = Color3.fromRGB(200, 90, 255) },
+	},
+	dagger = {
+		{ name = "Weapon_Dagger_Guard", paint = { from = "Guard", texture = true } },
+		{ name = "Weapon_Dagger_Grip", paint = { from = "Grip", texture = true } },
+		{ name = "Weapon_Dagger_Edge", paint = { from = "Blade", light = 0.4, bladeMaterial = true, trail = true } },
+		{ name = "Weapon_Dagger_Core", paint = { from = "Blade", dark = 0.4 } },
+		span = { 0.8, 2.9 },
+		vein = { size = Vector3.new(0.045, 1.0, 0.18), offset = CFrame.new(0.02, 1.35, 0), color = Color3.fromRGB(90, 255, 130) },
+	},
+}
+-- Цвета рукояти и гарды без облика (Heroes.giveSword): с ними видна своя текстура модели, а купленный
+-- облик меча её снимает и красит форму в свои цвета
+local DEFAULT = { Grip = Color3.fromRGB(92, 60, 36), Guard = Color3.fromRGB(150, 120, 60) }
+
+-- Чертёж из моделей или nil, если загрузились ещё не все части
+local function meshRecipe(kind)
+	local shared = ReplicatedStorage:FindFirstChild("WeaponModels")
+	if not shared then
+		return nil
+	end
+	local set, list = MESHES[kind], {}
+	for _, piece in ipairs(set) do
+		local template = shared:FindFirstChild(piece.name)
+		if not template then
+			return nil
+		end
+		local found = false
+		for _, p in ipairs(template:GetDescendants()) do
+			if p:IsA("BasePart") then
+				found = true
+				table.insert(list, { mesh = p, offset = p.CFrame, paint = piece.paint })
+			end
+		end
+		if not found then
+			return nil -- модель пришла раньше своих деталей
+		end
+	end
+	if kind == "staff" then
+		-- шар остаётся светящейся деталью: из него вылетает заряд
+		table.insert(list, { shape = BALL, size = Vector3.new(0.84, 0.84, 0.84), offset = CFrame.new(0, 4.4, 0), paint = { from = "Orb", gem = true, core = true }, material = Enum.Material.Neon })
+	else
+		table.insert(list, { shape = B, size = set.vein.size, offset = set.vein.offset, paint = { color = set.vein.color }, material = Enum.Material.Neon })
+	end
+	return list, set.span
+end
+
+local PLAIN = { staff = staff, longsword = sword, dagger = plainDagger }
 
 ------------------------------------------------------------------
 -- Переодетое оружие
@@ -114,6 +194,9 @@ local dressed = {} -- [HeroSword model] = { main, parts, offsets, recipe, origin
 
 local function paintOf(spec, source)
 	local p = spec.paint
+	if p.color then
+		return p.color, spec.material
+	end
 	local src = source[p.from]
 	if not src then
 		return Color3.fromRGB(150, 150, 150), spec.material or Enum.Material.Metal
@@ -141,8 +224,25 @@ local function repaint(d)
 	for i, spec in ipairs(d.recipe) do
 		local c, m = paintOf(spec, d.source)
 		local part = d.parts[i]
-		part.Color = c
-		part.Material = m
+		if spec.paint.texture then
+			local plain = DEFAULT[spec.paint.from]
+			if d.source[spec.paint.from] and plain and math.abs(c.R - plain.R) + math.abs(c.G - plain.G) + math.abs(c.B - plain.B) > 0.02 then
+				-- облик меча: форма остаётся, цвет и материал — от облика
+				for _, sa in ipairs(part:GetChildren()) do
+					if sa:IsA("SurfaceAppearance") then
+						sa:Destroy()
+					end
+				end
+				pcall(function()
+					part.TextureID = ""
+				end)
+				part.Color = c
+				part.Material = m
+			end
+		else
+			part.Color = c
+			part.Material = m
+		end
 		part.Transparency = spec.paint.glass and 0.72 or 0
 	end
 	if d.light then
@@ -180,36 +280,70 @@ local function undress(model)
 	end
 end
 
-local function dress(model)
-	if dressed[model] then
-		return
+-- Чем вооружён герой: { kind, main, base } — вид оружия, деталь, за которой едет модель, и кулак в её осях.
+-- model — HeroSword игрока или сама фигура бота (у бота посох и меч — детали Staff и Sword в теле).
+local STAFF_BASE = CFrame.new(0, -1.2, 0) -- кулак ниже середины древка
+local BOT_SWORD_BASE = CFrame.new(0, 0, 2) * CFrame.Angles(math.rad(-90), 0, 0) -- клинок бота лежит вдоль -Z
+
+local function weaponOf(model, holder)
+	local class = holder and holder:GetAttribute("HeroClass")
+	local blade = class == "rogue" and "dagger" or "longsword"
+	if model:GetAttribute("BotHero") then
+		local shaft = model:FindFirstChild("Staff")
+		if shaft then
+			return "staff", shaft, STAFF_BASE, { Shaft = shaft, Orb = model:FindFirstChild("Orb") }
+		end
+		local s = model:FindFirstChild("Sword")
+		return blade, s, BOT_SWORD_BASE, { Blade = s }
 	end
-	local isStaff = model:GetAttribute("Weapon") == "staff"
-	local recipe, mainName, _, trailSpan
-	if isStaff then
-		recipe, mainName = staff()
-	else
-		recipe, mainName, _, trailSpan = sword()
-	end
-	local main = model:FindFirstChild(mainName)
-	if not main or not main:IsA("BasePart") then
-		return
-	end
-	local source, originals = {}, {}
+	local source = {}
 	for _, p in ipairs(model:GetChildren()) do
 		if p:IsA("BasePart") then
 			source[p.Name] = p
-			table.insert(originals, p)
 		end
 	end
-	local d = { model = model, main = main, recipe = recipe, source = source, originals = originals, parts = {}, offsets = {}, index = {}, shown = true }
+	if model:GetAttribute("Weapon") == "staff" then
+		return "staff", source.Shaft, STAFF_BASE, source
+	end
+	return blade, source.Grip, CFrame.new(), source
+end
+
+local holders = {} -- [model] = игрок или фигура бота, у которых лежит атрибут HeroClass
+
+local function dress(model)
+	local holder = holders[model]
+	if dressed[model] or not holder then
+		return
+	end
+	local kind, main, base, source = weaponOf(model, holder)
+	if not main then
+		return
+	end
+	local isStaff = kind == "staff"
+	local recipe, trailSpan = meshRecipe(kind)
+	local meshes = recipe ~= nil
+	if not recipe then
+		recipe, trailSpan = PLAIN[kind]()
+	end
+	local originals = {}
+	for _, p in pairs(source) do
+		table.insert(originals, p)
+	end
+	local d = { model = model, main = main, kind = kind, meshes = meshes, recipe = recipe, source = source, originals = originals, parts = {}, offsets = {}, index = {}, shown = true }
 	for i, spec in ipairs(recipe) do
-		local p = newPart(spec.shape, spec.size, spec.material)
+		local p
+		if spec.mesh then
+			p = spec.mesh:Clone()
+			p.Anchored = true
+			p.CastShadow = false
+		else
+			p = newPart(spec.shape, spec.size, spec.material)
+		end
 		p.Name = "Look" .. i
-		p.CFrame = main.CFrame * spec.offset
+		d.offsets[i] = base * spec.offset
+		p.CFrame = main.CFrame * d.offsets[i]
 		p.Parent = folder
 		d.parts[i] = p
-		d.offsets[i] = spec.offset
 		if spec.paint.core then
 			d.index.core = i
 		elseif spec.paint.trail then
@@ -237,15 +371,16 @@ local function dress(model)
 	elseif trailSpan then
 		-- след взмаха по клинку: две точки на полотне, между ними тянется светлая лента
 		local bladePart = d.parts[d.index.trail] -- полотно клинка
+		local at = recipe[d.index.trail].offset
 		local a0 = Instance.new("Attachment")
-		a0.Position = Vector3.new(0, trailSpan[1] - 2.28, 0)
+		a0.Position = at:PointToObjectSpace(Vector3.new(0, trailSpan[1], 0))
 		a0.Parent = bladePart
 		local a1 = Instance.new("Attachment")
-		a1.Position = Vector3.new(0, trailSpan[2] - 2.28, 0)
+		a1.Position = at:PointToObjectSpace(Vector3.new(0, trailSpan[2], 0))
 		a1.Parent = bladePart
 		local t = Instance.new("Trail")
 		t.Attachment0, t.Attachment1 = a0, a1
-		t.Lifetime = 0.16
+		t.Lifetime = 0.22
 		t.MinLength = 0.15
 		t.LightEmission = 0.7
 		t.LightInfluence = 0
@@ -258,12 +393,65 @@ local function dress(model)
 	d.key = sourceKey(source)
 	repaint(d)
 	dressed[model] = d
-	model.AncestryChanged:Connect(function()
+end
+
+local function redress(model)
+	undress(model)
+	dress(model)
+	local d = dressed[model]
+	for _, o in ipairs(d and d.originals or {}) do
+		o.LocalTransparencyModifier = 1 -- простое оружие не мелькает в кадре переодевания
+	end
+end
+
+-- Новое оружие в мире: запоминаем, чьё оно, и переодеваем вслед за сменой класса
+local function adopt(model, holder)
+	if holders[model] then
+		return
+	end
+	holders[model] = holder
+	dress(model)
+	local classConn = holder:GetAttributeChangedSignal("HeroClass"):Connect(function()
+		if model.Parent then
+			redress(model)
+		end
+	end)
+	local conn
+	conn = model.AncestryChanged:Connect(function()
 		if not model:IsDescendantOf(workspace) then
 			undress(model)
+			holders[model] = nil
+			classConn:Disconnect()
+			conn:Disconnect()
 		end
 	end)
 end
+
+-- Модели доехали: кто пока держит оружие из простых деталей, переодевается
+local upgradePending = false
+local function upgrade()
+	if upgradePending then
+		return
+	end
+	upgradePending = true
+	task.delay(0.5, function()
+		upgradePending = false
+		for model in pairs(holders) do
+			local d = dressed[model]
+			if model.Parent and (not d or (not d.meshes and meshRecipe(d.kind))) then
+				redress(model)
+			end
+		end
+	end)
+end
+
+task.spawn(function()
+	local shared = ReplicatedStorage:WaitForChild("WeaponModels", 120)
+	if shared then
+		shared.DescendantAdded:Connect(upgrade)
+		upgrade()
+	end
+end)
 
 -- Серверное оружие видно, только пока его детали непрозрачны: у пушки и в Испытаниях сервер
 -- ставит им Transparency = 1, и тогда прячем и нашу модель
@@ -304,13 +492,13 @@ end
 ------------------------------------------------------------------
 -- Поиск оружия: у всех героев в мире (свой, чужие игроки), появление и смена класса
 ------------------------------------------------------------------
-local function watchCharacter(character)
+local function watchCharacter(character, holder)
 	local function check(child)
 		if child.Name == "HeroSword" and child:IsA("Model") then
 			-- детали оружия могут доехать чуть позже модели
 			task.delay(0.1, function()
 				if child.Parent then
-					dress(child)
+					adopt(child, holder)
 				end
 			end)
 		end
@@ -323,15 +511,32 @@ end
 
 local function watchPlayer(p)
 	if p.Character then
-		watchCharacter(p.Character)
+		watchCharacter(p.Character, p)
 	end
-	p.CharacterAdded:Connect(watchCharacter)
+	p.CharacterAdded:Connect(function(c)
+		watchCharacter(c, p)
+	end)
 end
 
 for _, p in ipairs(Players:GetPlayers()) do
 	watchPlayer(p)
 end
 Players.PlayerAdded:Connect(watchPlayer)
+
+-- герои-боты стоят прямо в workspace, оружие вшито в их фигуру
+local function checkBot(m)
+	if m:IsA("Model") and string.match(m.Name, "^BotHero%d$") then
+		task.delay(0.3, function()
+			if m.Parent and m:GetAttribute("BotHero") then
+				adopt(m, m)
+			end
+		end)
+	end
+end
+for _, m in ipairs(workspace:GetChildren()) do
+	checkBot(m)
+end
+workspace.ChildAdded:Connect(checkBot)
 
 ------------------------------------------------------------------
 -- Кадр: модель едет за рукоятью, после всех поворотов руки (взмахи меча в HeroCombat)
@@ -349,6 +554,7 @@ RunService:BindToRenderStep("WeaponLook", Enum.RenderPriority.Last.Value, functi
 	end
 	table.clear(moveParts)
 	table.clear(moveCFrames)
+	local repainted = nil -- переодеваем после обхода: внутри него таблицу менять нельзя
 	for model, d in pairs(dressed) do
 		local main = d.main
 		if not main.Parent or not model.Parent then
@@ -365,8 +571,8 @@ RunService:BindToRenderStep("WeaponLook", Enum.RenderPriority.Last.Value, functi
 				if checkPaint then
 					local key = sourceKey(d.source)
 					if key ~= d.key then
-						d.key = key
-						repaint(d) -- новый меч на уровне или облик
+						repainted = repainted or {}
+						table.insert(repainted, model) -- новый меч на уровне или облик
 					end
 				end
 				if d.trail then
@@ -379,6 +585,9 @@ RunService:BindToRenderStep("WeaponLook", Enum.RenderPriority.Last.Value, functi
 				end
 			end
 		end
+	end
+	for _, model in ipairs(repainted or {}) do
+		redress(model)
 	end
 	if #moveParts > 0 then
 		workspace:BulkMoveTo(moveParts, moveCFrames, Enum.BulkMoveMode.FireCFrameChanged)

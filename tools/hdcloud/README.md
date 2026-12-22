@@ -63,3 +63,11 @@ python3 tools/hdcloud/hdcloud.py upload tools/hdcloud/units-rig.json --out out-r
     python3 tools/hdcloud/hdcloud.py upload tools/hdcloud/creeps.json --out ПАПКА      # старый asset.json сначала удалить
 
 Модели лежат в `/mnt/project-files/hdcloud/creeps`. После правки формы загружайте модель заново вместе с `CreepShapes.lua`.
+
+## Оружие героев: лепка кодом (weapon_sculpt.py)
+
+Посох, длинный меч и кинжал, без Meshy и кредитов. Рукоять, гарда и посох с текстурой, клинок без неё: его цвет меняется
+с уровнем меча. `--sheet` рисует лист для просмотра.
+
+    python3 tools/hdcloud/weapon_sculpt.py --out ПАПКА --sheet лист.png            # модели и src/shared/WeaponShapes.lua
+    python3 tools/hdcloud/hdcloud.py upload tools/hdcloud/weapons.json --out ПАПКА  # в Roblox и HDAssets.lua
