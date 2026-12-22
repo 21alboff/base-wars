@@ -3086,7 +3086,9 @@ if SCENARIO == "trials" or SCENARIO == "trialsview" or SCENARIO == "trialintro" 
 		check("уровень 3 по-прежнему закрыт", last("State").reached == 2)
 		step(2)
 
-		-- Уровень 2: гибель героя
+		-- Уровень 2: гибель героя (персонаж создан после игрока: о нём Коридор узнаёт по CharacterAdded)
+		A.CharacterAdded:__fire(body)
+		step(0.5)
 		hum.Health = hum.MaxHealth
 		check("после боя спящие снова в залах (" .. #beds:GetChildren() .. ")", #beds:GetChildren() == 20)
 		plates[2].Triggered:__fire(A)
@@ -3094,8 +3096,33 @@ if SCENARIO == "trials" or SCENARIO == "trialsview" or SCENARIO == "trialintro" 
 		hum.Health = 0
 		hum.Died:__fire()
 		res = last("State", function(d) return d.result end)
-		check("гибель героя заканчивает бой", res and res.result.win == false and string.find(res.result.text, "пал") ~= nil)
+		check("гибель героя заканчивает бой", res and res.result.win == false and string.find(res.result.text, "Герой пал") ~= nil and last("State").run == nil)
 		check("после гибели игрок всё ещё в Коридоре", Trials.isInside(A))
+
+		-- Эликсир: гибель во время выхода босса его не тратит, начало боя тратит один и даёт время
+		do
+			local trials
+			local canStart = Rules.canStart
+			Rules.canStart = function(t, level)
+				trials = t
+				t.elixirs = 2
+				return canStart(t, level)
+			end
+			hum.Health = hum.MaxHealth
+			plates[2].Triggered:__fire(A)
+			check("до боя эликсир цел, но уже виден в лимите", trials.elixirs == 2 and last("State").run.limit == Rules.Levels[2].time + Rules.ELIXIR_SECONDS)
+			hum.Health = 0
+			hum.Died:__fire()
+			check("гибель до боя не тратит эликсир", trials.elixirs == 2 and last("State").run == nil)
+			hum.Health = hum.MaxHealth
+			plates[2].Triggered:__fire(A)
+			Request:__fire(A, "skip")
+			check("начало боя тратит один эликсир", trials.elixirs == 1 and last("State").run.limit == Rules.Levels[2].time + Rules.ELIXIR_SECONDS)
+			Rules.canStart = canStart
+			trials.elixirs = 0
+			hum.Health = 0
+			hum.Died:__fire()
+		end
 
 		-- Выход по кнопке: коридор убран, меч вернулся
 		Request:__fire(A, "leave")
