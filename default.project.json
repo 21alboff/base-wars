@@ -26,7 +26,8 @@
     },
     "StarterPlayer": {
       "$properties": {
-        "DevTouchCameraMovementMode": "Classic"
+        "DevTouchCameraMovementMode": "Classic",
+        "CameraMaxZoomDistance": 32
       },
       "StarterPlayerScripts": {
         "Client": {
