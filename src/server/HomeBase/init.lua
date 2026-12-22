@@ -325,6 +325,10 @@ local function build(player, b, plot)
 		plotPrompt(b, plot)
 		return
 	end
+	local grown, why = pcall(Visuals.Homes.village, b.home, HomeWorlds.count(b.land, Rules.builtOf(profileBase(player), b.race, b.land)))
+	if not grown then
+		warn("Своя база: " .. tostring(why))
+	end
 	Heroes.notify(player, "Построено: " .. plot.name .. ". Доход +" .. offer.rate .. " в час")
 	broadcast()
 end
@@ -1134,6 +1138,13 @@ questApi.goblin = function() -- деталь у ног гоблина-управ
 	return shop and shop:FindFirstChild("Counter")
 end
 Quest.watch(bases)
+-- настоящий прогресс догрузился вместо временного: квест в нём может быть уже сдан
+Profiles.onReloaded(function(player)
+	local b = bases[player.UserId]
+	if b then
+		openPlots(b)
+	end
+end)
 
 ------------------------------------------------------------------
 -- Присмотр: кто ушёл с базы сам, какие базы пора убрать

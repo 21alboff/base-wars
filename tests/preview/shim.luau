@@ -301,8 +301,16 @@ Inst.__index = function(t, k)
 	end
 	return nil
 end
+local REFS = { Parent = true, Adornee = true, PrimaryPart = true, Part0 = true, Part1 = true, Attachment0 = true, Attachment1 = true }
+local FLAGS = { Visible = true, Enabled = true, Anchored = true, CanCollide = true, CanQuery = true, CanTouch = true, CastShadow = true, AlwaysOnTop = true }
 Inst.__newindex = function(t, k, v)
 	local props = rawget(t, "__props")
+	-- как в Roblox: false вместо пустой ссылки бросает ошибку (так в живой игре пропали карточка квеста и дорожка)
+	if REFS[k] and v ~= nil and type(v) ~= "table" then
+		error("Unable to assign property " .. k .. ". Object expected, got " .. type(v), 2)
+	elseif FLAGS[k] and v ~= nil and type(v) ~= "boolean" then
+		error("Unable to assign property " .. k .. ". bool expected, got " .. type(v), 2)
+	end
 	if k == "Parent" then
 		local old = props.Parent
 		if old then

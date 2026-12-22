@@ -98,7 +98,7 @@ function Schema.defaults()
 			castles = {}, -- раса -> казна её замка: монеты и доход зданий, считает Shared.Economy
 			finished = {}, -- раса -> true: в замке построено всё, это даёт скидку в других
 			exchange = { day = 0, seals = 0 }, -- сколько печатей сегодня получено обменом монет
-			quest = "", -- начальный квест: "" | "sail" | "signed" | "done" (Shared.HomeQuest)
+			quest = "", -- начальный квест: "" | "sail" | "signed" | "sawmill" | "quarry" | "done" (Shared.HomeQuest)
 			open = false, -- замок открыт без квеста: игроки, которые были до его появления
 			visitors = "friends", -- кто может зайти в гости: "friends" | "all" | "nobody"
 		},

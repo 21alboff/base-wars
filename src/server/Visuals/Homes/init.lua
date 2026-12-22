@@ -203,6 +203,28 @@ function Homes.setPlot(home, plot, built)
 	return holder
 end
 
+-- Жилые дома: на новом острове их нет, с каждым купленным зданием (built — сколько их) встают следующие.
+-- Число стоящих домов лежит в атрибуте Houses: по нему жители выбирают двери (HomeResidents).
+function Homes.village(home, built)
+	local land, builder = home.land, LANDS[home.race]
+	local want = HomeWorlds.houses(land, built)
+	local have = home.model:GetAttribute("Houses") or 0
+	while have < want do
+		have += 1
+		local house = Instance.new("Model")
+		house.Name = "House_" .. have
+		local ok, err = pcall(builder.house, home.ctx, have, house)
+		if not ok then
+			house:Destroy()
+			error("дом " .. have .. ": " .. tostring(err))
+		end
+		Kit.trimShadows(house, Config.Graphics and Config.Graphics.ShadowMinSize or 3)
+		house.Parent = home.model
+		home.model:SetAttribute("Houses", have)
+		Homes.dress(house)
+	end
+end
+
 -- Лесопилка или рудник (id) в holder: здание (built) или пустая площадка. home — своя локация расы или nil.
 function Homes.work(home, race, id, frame, holder, built)
 	local land = LANDS[race]
@@ -337,6 +359,7 @@ function Homes.build(race, origin, model, built)
 	for _, plot in ipairs(land.plots) do
 		Homes.setPlot(home, plot, built[plot.id] == true)
 	end
+	Homes.village(home, HomeWorlds.count(land, built))
 	return home
 end
 

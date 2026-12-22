@@ -20,9 +20,13 @@ check(not Quest.sign(d), "без разговора договор не подп
 check(Quest.start(d) and not Quest.start(d), "квест берётся один раз")
 check(Quest.isOpen(d) and Quest.unsigned(d) and Quest.step(d, "Kingdom") == "sign", "после разговора замок открыт, впереди договор")
 check(Quest.sign(d) and Quest.step(d, "Kingdom") == "sawmill" and not Quest.finish(d, "Kingdom"), "после договора лесопилка")
+check(not Quest.work(d, "Kingdom", "sawmill"), "без здания шаг не пройти")
 Economy.startProducer(d, "Kingdom", "sawmill", 1000)
+check(not Quest.work(d, "Kingdom", "quarry") and Quest.work(d, "Kingdom", "sawmill"), "лесопилка поставлена")
 check(Quest.step(d, "Kingdom") == "quarry" and not Quest.finish(d, "Kingdom"), "потом рудник")
 Economy.startProducer(d, "Kingdom", "quarry", 1000)
+check(Quest.work(d, "Kingdom", "quarry") and not Quest.work(d, "Kingdom", "quarry"), "каменоломня поставлена")
+check(Quest.step(d, "Midnight") == "sawmill", "замок сменили посреди квеста: в новом зданий ещё нет")
 check(Quest.step(d, "Kingdom") == "report" and not Quest.plotsOpen(d), "потом сдать работу, места ещё закрыты")
 check(Quest.finish(d, "Kingdom") and Quest.plotsOpen(d) and not Quest.finish(d, "Kingdom"), "квест кончается один раз")
 check(Quest.step(d, "Kingdom") == nil and Quest.step(d, "Midnight") == nil and Quest.autoWorks(d), "во второй базе квеста нет")
@@ -40,8 +44,28 @@ check(not Quest.isOpen(fresh), "новичок после перезахода �
 local old = Schema.defaults()
 old.base.quest, old.base.open = nil, nil
 old = Schema.migrate(old)
-check(Quest.isOpen(old) and Quest.autoWorks(old) and Quest.plotsOpen(old) and not Quest.unsigned(old), "прежний игрок входит как раньше")
-check(Quest.start(old) and Quest.isOpen(old) and Quest.step(old, "Kingdom") == "sign", "прежний игрок может пройти квест")
+check(Quest.isOpen(old) and not Quest.autoWorks(old) and not Quest.plotsOpen(old), "прежний игрок входит, но квест впереди")
+Economy.startProducer(old, "Kingdom", "sawmill", 1000)
+Economy.startProducer(old, "Kingdom", "quarry", 1000)
+old.base.castles.Kingdom.coins = 77
+check(Quest.start(old) and Quest.isOpen(old) and Quest.step(old, "Kingdom") == "sign", "прежний игрок проходит квест с договора")
+check(Quest.sign(old) and Quest.step(old, "Kingdom") == "sawmill" and Quest.text(old, "Kingdom", "sawmill") == Quest.Steps.sawmill.again, "стоящая лесопилка шаг не пропускает")
+check(Quest.work(old, "Kingdom", "sawmill") and Quest.step(old, "Kingdom") == "quarry" and Quest.work(old, "Kingdom", "quarry"), "и каменоломня тоже")
+check(Quest.finish(old, "Kingdom") and old.base.castles.Kingdom.coins == 77, "накопленное осталось")
+
+-- цель после квеста
+do
+	local plots = { { id = "a" }, { id = "b" } }
+	local price = function(id) return id == "a" and 120 or 220 end
+	local function goal(built, coins, stored)
+		return Quest.goal(plots, built, { coins = coins, stored = stored, cap = 48, rate = 6 }, price)
+	end
+	local g = goal({}, 0, 0)
+	check(g.kind == "wait" and g.plot.id == "a" and g.missing == 120 and g.hours == 20 and g.done == 0 and g.all == 2, "копим на первое здание")
+	check(goal({}, 100, 20).kind == "collect" and goal({}, 0, 24).kind == "collect" and goal({}, 100, 10).kind == "wait", "когда собирать доход")
+	check(goal({}, 120, 48).kind == "build" and goal({ a = true }, 120, 0).plot.id == "b", "монет хватает, потом следующее")
+	check(goal({ a = true, b = true }, 0, 0) == nil, "всё построено")
+end
 local bare = Schema.migrate({ version = 1 })
 check(Quest.isOpen(bare), "очень старый профиль без базы тоже открыт")
 

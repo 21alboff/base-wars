@@ -2762,6 +2762,8 @@ if SCENARIO == "home" then
 		built[p.id] = empty == ""
 	end
 	local home = Homes.build(race, origin, model, built)
+	assert((model:GetAttribute("Houses") or 0) == (empty == "" and land.village or 0), "домов на острове не столько, сколько положено")
+	assert(HomeWorlds.houses(land, 1) <= math.max(1, land.village or 0) and (not land.village or HomeWorlds.houses(land, 1) >= 1), "первое здание приводит первый дом")
 	for _, id in ipairs({ "sawmill", "quarry" }) do -- ставит их HomeBase.Quest
 		if land[id] then
 			Homes.work(home, race, id, Homes.frame(land, origin, land[id]), model, empty ~= "-empty")
@@ -3486,6 +3488,37 @@ if SCENARIO == "ui" then
 		State:__fire({ phase = "ended" })
 		battle.Lobby.OnClientEvent:__fire({ status = "idle", online = 2, waitingPvp = 1, arena = "Аня против бота" })
 	end
+	-- карточка первого шага квеста в лобби: на экране и ни на чём не лежит
+	local function lobbyCard(when, list)
+		local castle = workspace:FindFirstChild("LobbyCastle")
+		local g, feet = Instance.new("Model"), Instance.new("Part")
+		g.Name, feet.Name, feet.CFrame = "QuestGoblin", "Counter", CFrame.new(1500, 60, 0)
+		feet.Parent, g.Parent = g, castle or workspace
+		local made = nil
+		if not castle then
+			made = Instance.new("Model")
+			made.Name, made.Parent, g.Parent = "LobbyCastle", workspace, made
+		end
+		local was = localPlayer:GetAttribute("TutorialDone")
+		localPlayer:SetAttribute("TutorialDone", true)
+		local root = localPlayer.Character:FindFirstChild("HumanoidRootPart")
+		localPlayer.Character.PrimaryPart = root
+		heartbeat:__fire(1)
+		local card = find("HomeQuest", "Step")
+		if not shown(card) and not shown(find("BattleUI", "Status")) then
+			bad("нет карточки квеста: " .. when)
+		end
+		inside(card, "карточка квеста, " .. when)
+		for _, p in ipairs(list) do
+			apart({ { card, "карточка квеста, " .. when .. "," }, p })
+		end
+		g:Destroy()
+		if made then
+			made:Destroy()
+		end
+		localPlayer:SetAttribute("TutorialDone", was)
+		heartbeat:__fire(1)
+	end
 	local function matchState()
 		localPlayer:SetAttribute("MatchSide", 1)
 		localPlayer:SetAttribute("Gunner", 2)
@@ -3537,6 +3570,13 @@ if SCENARIO == "ui" then
 			table.insert(bottom, 5, casButtons[4]) -- прыжок Roblox: на него ничего не ложится
 		end
 		apart(bottom)
+		do
+			local list = table.clone(bottom)
+			for _, n in ipairs({ "Status", "PrepareButton" }) do
+				table.insert(list, { find("BattleUI", n), n })
+			end
+			lobbyCard("лобби", list)
+		end
 		-- подпись «Впервые здесь?» над «Обучением»: целиком на экране и по ширине букв (в ряду телефона её нет)
 		local note = find("TutorialUI", "TutorialLobbyNote")
 		if not compact then
@@ -3634,6 +3674,7 @@ if SCENARIO == "ui" then
 		inside(cancel, "«Отменить поиск»")
 		inside(status, "строка поиска")
 		apart({ { cancel, "«Отменить поиск»" }, { status, "строка поиска" }, bottom[1], bottom[2], bottom[3], bottom[4] })
+		lobbyCard("поиск боя", { { cancel, "«Отменить поиск»" }, { status, "строка поиска" }, bottom[1], bottom[2], bottom[3], bottom[4] })
 		lobbyState()
 
 		-- друзья: «Друзья» в лобби открывает окно; лидер группы из четырёх в круге «2 на 2» — «Начать» и «Стороны»
@@ -3845,11 +3886,12 @@ if SCENARIO == "ui" then
 				find("HomeQuest", "Close").Activated:__fire()
 			end
 			local keep = fakeProfile.base
-			local function quest(q, works, open)
+			local function quest(q, works, open, coins, status)
 				fakeProfile.base = table.clone(keep)
 				fakeProfile.base.quest, fakeProfile.base.open = q, open == true
-				fakeProfile.base.castles = works and { Kingdom = { coins = 1240, bank = 40, since = 0, extra = 30, sawmill = true, quarry = works > 1 or nil } } or {}
-				RS.ProfileRemotes.Snapshot.OnClientEvent:__fire({ profile = fakeProfile, status = "ok" })
+				fakeProfile.base.built = {}
+				fakeProfile.base.castles = works and { Kingdom = { coins = coins or 1240, bank = 40, since = 0, extra = 30, sawmill = true, quarry = works > 1 or nil } } or {}
+				RS.ProfileRemotes.Snapshot.OnClientEvent:__fire({ profile = fakeProfile, status = status or "ok" })
 			end
 			for _, c in ipairs({ { "", nil, false }, { "", nil, true }, { "sail" }, { "signed", 1 }, { "done", 2 } }) do
 				quest(c[1], c[2], c[3])
@@ -3869,6 +3911,7 @@ if SCENARIO == "ui" then
 			base:SetAttribute("Origin", origin)
 			base:SetAttribute("DeskAt", Vector3.new(0, 3, 0))
 			base:SetAttribute("SawmillAt", Vector3.new(122, 3, -66))
+			base:SetAttribute("QuarryAt", Vector3.new(-122, 3, -66))
 			base:SetAttribute("ReportAt", Vector3.new(-84, -1, -175))
 			base.Parent = bases
 			bases.Parent = workspace
@@ -3912,8 +3955,10 @@ if SCENARIO == "ui" then
 				bad("облёт острова не закончился")
 			end
 			page("после облёта")
-			for _, c in ipairs({ { "sail" }, { "signed" }, { "signed", 2 } }) do
-				quest(c[1], c[2])
+			-- шаги квеста, тот же шаг у прежнего игрока со стоящей лесопилкой, цели после квеста: копить, собрать, построить
+			for _, c in ipairs({ { "sail" }, { "signed" }, { "signed", 2 }, { "sawmill", 2 }, { "quarry", 2 }, { "quarry", 2, status = "readonly" },
+				{ "done", 2, coins = 3 }, { "done", 2, coins = 5000 } }) do
+				quest(c[1], c[2], nil, c.coins, c.status)
 				root.CFrame = origin * (c[2] and CFrame.new(100, 3, 0) or CFrame.new(-84, -2, -172))
 				heartbeat:__fire(1)
 				local card = find("HomeQuest", "Step")
@@ -3922,11 +3967,24 @@ if SCENARIO == "ui" then
 				end
 				inside(card, "карточка задания")
 				apart({ { card, "карточка задания" }, { find("HomeBaseUI", "CollectionButton").Parent, "плашка замка" } })
+				local head, far = find("HomeQuest", "StepTitle"), find("HomeQuest", "Distance")
+				if utf8.len(head.Text) * 10 * 0.6 > select(3, rect(head)) then
+					bad("карточка задания: не влезает «" .. head.Text .. "»")
+				end
+				if not shown(far) or not string.find(far.Text, "%d м") then
+					bad("карточка задания: нет расстояния на шаге " .. c[1])
+				end
+				print("-- карточка: " .. head.Text .. " / " .. find("HomeQuest", "StepText").Text .. " / " .. far.Text)
 				local t = find("HomeQuest", "StepText")
 				local _, _, w = rect(t)
-				if utf8.len(t.Text) * t.TextSize * 0.56 > 2 * w then
+				if utf8.len(t.Text) * 11 * 0.56 > 2.6 * w then -- мельче 14 буквы только на узком экране, там три строки
 					bad("карточка задания: не влезает «" .. t.Text .. "»")
 				end
+				-- земля на стад выше расчётной: дорожка поднимается вместе с ней
+				rawset(workspace, "Raycast", function(_, from) return { Position = from - Vector3.new(0, 3, 0) } end)
+				root.CFrame *= CFrame.new(0, 0, 12)
+				heartbeat:__fire(1)
+				rawset(workspace, "Raycast", nil)
 				local marks = workspace:FindFirstChild("HomeQuestMarks")
 				if not marks or #marks:GetChildren() < 10 then
 					bad("нет стрелок на земле на шаге " .. c[1])
@@ -4504,7 +4562,7 @@ if SCENARIO == "homeguard" then
 		spawn = { x = 0, z = -20, yaw = 180 }, exit = { x = 0, z = -40, yaw = 0 }, trials = { x = 40, z = 0, yaw = 90 },
 		sign = { x = 0, y = 30, z = 0 }, border = { { -100, -100 }, { 100, -100 }, { 100, 100 }, { -100, 100 } },
 		dummies = { { 10, 10 } }, targets = {}, siege = {}, nodes = { { 0, 0 }, { 5, 5 } }, edges = { { 1, 2 } }, homes = {},
-		guards = { { x = 3, z = 3, yaw = 0 } },
+		guards = { { x = 3, z = 3, yaw = 0 } }, village = 2,
 		arrive = { x = 60, z = -60, yaw = 180 }, sawmill = { x = 70, z = 0, yaw = 90 }, quarry = { x = -70, z = 0, yaw = -90 },
 		plots = { { id = "mill", name = "Мельница", price = 150, x = 50, z = 50, yaw = 0, w = 20, d = 20 } },
 	}
@@ -4518,6 +4576,11 @@ if SCENARIO == "homeguard" then
 			local p = Instance.new("Part")
 			p.Name = "Mill"
 			p.CFrame = frame
+			p.Parent = parent
+		end,
+		house = function(_, i, parent)
+			local p = Instance.new("Part")
+			p.Name = "Hut" .. i
 			p.Parent = parent
 		end,
 	}
@@ -4540,6 +4603,7 @@ if SCENARIO == "homeguard" then
 		update = function(p, f) return f(profiles[p]) end,
 		status = function() return "ok" end,
 		onLoaded = function() end,
+		onReloaded = function() end,
 	}
 	local streaming = 0 -- сколько секунд «подгружается мир» перед переносом
 	__CACHE.Heroes = {
@@ -4579,7 +4643,7 @@ if SCENARIO == "homeguard" then
 		p.Character = ch
 		p.Parent = PlayersService
 		profiles[p] = { base = { race = "Kingdom", residents = {}, built = {}, visitors = "friends",
-			quest = "", open = true, owned = { Midnight = true, Temple = true, Pirates = true }, castles = {}, finished = {}, exchange = { day = 0, seals = 0 } },
+			quest = "done", open = true, owned = { Midnight = true, Temple = true, Pirates = true }, castles = {}, finished = {}, exchange = { day = 0, seals = 0 } },
 			currencies = { seals = 0 }, shop = { owned = {}, storage = 1 } }
 		table.insert(list, p)
 		return p
@@ -4806,6 +4870,7 @@ if SCENARIO == "homeguard" then
 	check(wallet.coins == 18, "доход за три часа собран у лесопилки: " .. wallet.coins)
 	wallet.coins = 0
 	buy(B)
+	check(baseOf(B):GetAttribute("Houses") == nil and baseOf(B):FindFirstChild("House_1") == nil, "на новом острове домов нет")
 	check(profiles[B].base.built["Kingdom.mill"] == nil, "без монет не построить")
 	wallet.coins = 400
 	B.Character.PrimaryPart.CFrame = B:GetAttribute("HomeOrigin") * CFrame.new(-20, 3, -20) -- в замке, но далеко от места
@@ -4824,6 +4889,7 @@ if SCENARIO == "homeguard" then
 	plotFails = false
 	buy(B)
 	local holder, sign = plot()
+	check(baseOf(B):GetAttribute("Houses") == 2 and baseOf(B):FindFirstChild("House_2") ~= nil, "вместе со зданием выросла деревня")
 	check(wallet.coins == 280 and profiles[B].base.built["Kingdom.mill"] == true and holder:FindFirstChild("Mill") ~= nil and sign == nil, "здание куплено и стоит")
 	send(B, "leave")
 	send(A, "leave")
@@ -4835,7 +4901,7 @@ if SCENARIO == "homeguard" then
 
 	-- начальный квест: закрытый замок, гоблин, пристань, договор, лесопилка и рудник
 	local N = newPlayer("Новичок", 20)
-	profiles[N].base.open = false
+	profiles[N].base.open, profiles[N].base.quest = false, ""
 	local base = profiles[N].base
 	send(N, "enter")
 	check(not Home.isInside(N) and count(N, "needQuest") == 1, "без ключей замок закрыт, игрока ведут к гоблину")
@@ -4870,16 +4936,16 @@ if SCENARIO == "homeguard" then
 	send(N, "sign")
 	check(base.quest == "signed" and count(N, "keys") == 1, "договор подписан, ключи выданы")
 	use("Work_sawmill", "WorkHandle", "WorkPrompt", N)
-	check(base.castles.Kingdom.sawmill and not base.castles.Kingdom.quarry and base.quest == "signed", "лесопилка стоит")
+	check(base.castles.Kingdom.sawmill and not base.castles.Kingdom.quarry and base.quest == "sawmill", "лесопилка стоит")
 	use("Work_quarry", "WorkHandle", "WorkPrompt", N)
-	check(base.castles.Kingdom.quarry and base.quest == "signed" and count(N, "questDone") == 0, "каменоломня стоит, работа ещё не сдана")
+	check(base.castles.Kingdom.quarry and base.quest == "quarry" and count(N, "questDone") == 0, "каменоломня стоит, работа ещё не сдана")
 	local mill = baseOf(N):FindFirstChild("Plot_mill")
 	base.castles.Kingdom.coins = 1000
 	send(N, "buildPlot", "mill")
 	check(mill:FindFirstChild("PlotSign") == nil and base.castles.Kingdom.coins == 1000, "до сдачи квеста места закрыты")
 	base.castles.Kingdom.coins = 0
 	send(N, "report")
-	check(base.quest == "signed", "издалека работу не сдать")
+	check(base.quest == "quarry", "издалека работу не сдать")
 	N.Character.PrimaryPart.CFrame = baseOf(N):FindFirstChild("QuestGoblin"):FindFirstChild("Counter").CFrame
 	send(N, "report")
 	send(N, "report")
@@ -4900,6 +4966,26 @@ if SCENARIO == "homeguard" then
 	pass(5)
 	send(N, "enter", "Midnight")
 	check(base.castles.Midnight and base.castles.Midnight.sawmill and base.castles.Midnight.quarry, "во второй базе здания работают сразу")
+
+	-- кто играл до появления квеста: приходит на пристань с заданием, стоящие здания и монеты остаются, шаги не пропадают
+	local O = newPlayer("Старожил", 21)
+	local was = profiles[O].base
+	was.quest, was.castles = "", { Kingdom = { coins = 50, bank = 0, since = os.time(), extra = 0, sawmill = true, quarry = true } }
+	N = O -- use и baseOf ниже про старожила
+	send(O, "enter")
+	check(was.quest == "sail" and (O:GetAttribute("HomeOrigin"):PointToObjectSpace(O.Character.PrimaryPart.Position) - Vector3.new(60, 3.5, -60)).Magnitude < 1, "старожил начинает квест на пристани")
+	check(baseOf(O):FindFirstChild("Plot_mill"):FindFirstChild("PlotSign") == nil, "до сдачи квеста табличек нет")
+	use("QuestDesk", "DeskHandle", "WorkPrompt", O)
+	send(O, "sign")
+	use("Work_quarry", "WorkHandle", "WorkPrompt", O)
+	check(was.quest == "signed", "шаги по порядку")
+	use("Work_sawmill", "WorkHandle", "WorkPrompt", O)
+	use("Work_quarry", "WorkHandle", "WorkPrompt", O)
+	O.Character.PrimaryPart.CFrame = baseOf(O):FindFirstChild("QuestGoblin"):FindFirstChild("Counter").CFrame
+	send(O, "report")
+	check(was.quest == "done" and was.castles.Kingdom.coins == 50, "старожил прошёл квест, монеты на месте")
+	send(O, "leave")
+	N = PlayersService:FindFirstChild("Новичок")
 
 	-- прогресс подменили (тестовый режим): замок убран, гость в лобби, новый стоит по новому прогрессу
 	send(N, "leave")

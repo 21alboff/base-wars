@@ -97,6 +97,7 @@ for race, land in pairs(LANDS) do
 			say(seen[i], "до узла " .. i .. " не дойти")
 		end
 		for i, h in ipairs(land.homes) do
+			check(not h.house or h.house <= (land.village or 0), race .. ": дверь дома, которого не бывает")
 			spot(h.door[1], h.door[2], "дверь " .. i)
 			say(land.nodes[h.node] ~= nil, "дверь " .. i .. ": нет узла")
 		end

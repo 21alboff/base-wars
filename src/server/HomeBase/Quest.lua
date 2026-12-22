@@ -88,10 +88,16 @@ end
 ------------------------------------------------------------------
 -- Лесопилка и рудник
 ------------------------------------------------------------------
-local function collect(b, player)
-	local got = Profiles.update(player, function(data)
-		return Economy.collect(data, b.race, os.time())
-	end) or 0
+-- id — у какого здания собирают: для прежних игроков это и есть шаг квеста. У стола его нет
+local function collect(b, player, id)
+	local got, stepped = Profiles.update(player, function(data)
+		return Economy.collect(data, b.race, os.time()), id ~= nil and HomeQuest.work(data, b.race, id)
+	end)
+	got = got or 0
+	if stepped and got == 0 then
+		Heroes.notify(player, NAMES[id] .. " работает, шаг выполнен.")
+		return
+	end
 	Heroes.notify(player, got > 0 and ("В казну замка: +" .. got .. " монет") or "Пока ничего не накопилось, загляните позже.")
 	Quest.refresh(b)
 end
@@ -129,6 +135,7 @@ local function placeWork(b, api, id, player)
 	end
 	Profiles.update(player, function(d)
 		Economy.startProducer(d, b.race, id, os.time())
+		HomeQuest.work(d, b.race, id)
 	end)
 	Heroes.notify(player, NAMES[id] .. " работает: +" .. Economy.Producers[id].rate .. " монеты в час")
 	Quest.refresh(b)
@@ -147,7 +154,7 @@ function setWork(b, api, id, built)
 		if built then
 			label = sign(part, workText(b, id))
 			prompt(b, api, part, "Собрать монеты", NAMES[id], 0, function(player)
-				collect(b, player)
+				collect(b, player, id)
 			end)
 		else
 			sign(part, "Место под " .. WHOM[id])
@@ -223,7 +230,7 @@ function Quest.mayEnter(player)
 	return false, "Замок пока закрыт. Ключи у гоблина-управляющего, он стоит рядом с кассой на площади."
 end
 
--- Перед постройкой базы: у второй базы и у прежних игроков здания работают сразу
+-- Перед постройкой базы: на второй базе здания работают сразу
 function Quest.prepare(owner, race)
 	Profiles.update(owner, function(data)
 		if HomeQuest.autoWorks(data) then
@@ -259,9 +266,13 @@ function Quest.build(b, api)
 	end
 end
 
--- Первый приход: игрок с заданием «подписать договор» попадает на пристань
+-- Первый приход: игрок с заданием «подписать договор» попадает на пристань. Кто играл до появления квеста и к гоблину
+-- не ходил, начинает его здесь же: иначе на острове нет ни заданий, ни дорожки.
 function Quest.arrival(player, b)
 	local data = Profiles.get(player)
+	if player == b.owner and data and data.base.quest == "" then
+		Profiles.update(player, HomeQuest.start)
+	end
 	if player == b.owner and b.land.arrive and data and HomeQuest.unsigned(data) then
 		return b.land.arrive
 	end

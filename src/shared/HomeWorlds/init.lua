@@ -65,4 +65,18 @@ function HomeWorlds.plot(land, id)
 	return nil
 end
 
+-- Сколько зданий локации построено. built — набор id -> true (Rules.builtOf)
+function HomeWorlds.count(land, built)
+	local n = 0
+	for _, p in ipairs(land.plots) do
+		n += built[p.id] and 1 or 0
+	end
+	return n
+end
+
+-- Сколько жилых домов стоит при built купленных зданиях: сначала ни одного, со всеми зданиями вся деревня (land.village)
+function HomeWorlds.houses(land, built)
+	return #land.plots > 0 and math.ceil((land.village or 0) * math.min(built, #land.plots) / #land.plots) or 0
+end
+
 return HomeWorlds

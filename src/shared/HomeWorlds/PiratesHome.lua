@@ -67,12 +67,12 @@ local QUARRY = { x = 150, z = -214, yaw = 90 }
 
 -- Жилые дома, все разные: модель, x, z, поворот
 local HOUSES = {}
-local HOMES = {} -- их двери: { door = { x, z }, node }
+local HOMES = {} -- их двери: { door = { x, z }, node, house = номер дома }
 for _, h in ipairs({ { "Forge", 75, 26 }, { "ShackA", 135, 22 }, { "Round", -165, 24 }, { "Wreck", -135, 28 }, { "Stilt", -75, 28 } }) do
 	local x, z, yaw = slot(h[2], h[3])
 	table.insert(HOUSES, { h[1], x, z, yaw, h[3] })
 	local dx, dz = polar(h[2], RING_MID + 4)
-	table.insert(HOMES, { door = { dx, dz }, node = 12 + (h[2] % 360) / 15 })
+	table.insert(HOMES, { door = { dx, dz }, node = 12 + (h[2] % 360) / 15, house = #HOUSES })
 end
 table.insert(HOUSES, { "ShackB", -166, -262, -140, 24 })
 
@@ -398,6 +398,7 @@ return {
 	pier = { x = 0, z = -290 }, -- площадка на конце причала
 	ship = { x = 32, z = -272, yaw = 0 }, -- носом в море
 	houses = HOUSES,
+	village = #HOUSES,
 	lamps = LAMPS,
 	fires = { { -36, -141 }, { 36, -141 }, { -88, -222 } },
 }
