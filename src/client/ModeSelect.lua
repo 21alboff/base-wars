@@ -199,7 +199,7 @@ function ModeSelect:layout(compact)
 		b.Size = UDim2.fromOffset(bw, 32)
 		b.Position = UDim2.fromOffset((i - 1) * (bw + 5), 0)
 	end
-	self.status.TextSize = compact and 12 or 14
+	self.status.TextSize = 14
 	if self.lastLobby then
 		self:refresh(self.lastLobby, self.lastInfo)
 	else
@@ -267,9 +267,11 @@ function ModeSelect:refresh(lobby, info)
 	if open then
 		self.title.Text = mode.name
 		self.hint.Text = mode.hint or ""
-		self.title.Visible, self.hint.Visible = true, true
+		self.title.Visible, self.hint.Visible = true, not self.compact -- на телефоне хватает строки состояния
 		table.insert(rows, { self.title, 26 })
-		table.insert(rows, { self.hint, self.compact and 28 or 20 })
+		if not self.compact then
+			table.insert(rows, { self.hint, 20 })
+		end
 		if mode.vsBots then
 			self.difficultyRow.Visible = true
 			table.insert(rows, { self.difficultyRow, 32 })
@@ -319,7 +321,7 @@ function ModeSelect:refresh(lobby, info)
 			if not party.mode or (zone and party.mode ~= zone) then
 				line = "Вы лидер группы: встаньте в круг режима."
 			elseif #waitingFor > 0 then
-				line = string.format("Ждём «Готов»: %s.%s", table.concat(waitingFor, ", "), sidesLine)
+				line = string.format("Готовы %d из %d. Ждём: %s.%s", #party.members - #waitingFor, #party.members, table.concat(waitingFor, ", "), sidesLine)
 			else
 				line = "Все готовы, жмите «Начать»." .. sidesLine
 			end
@@ -345,7 +347,7 @@ function ModeSelect:refresh(lobby, info)
 	self.status.Text = line
 	self.status.Visible = line ~= ""
 	if line ~= "" then
-		table.insert(rows, { self.status, self.compact and 44 or 40 })
+		table.insert(rows, { self.status, self.compact and 62 or 40 })
 	end
 
 	if open then

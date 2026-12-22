@@ -704,10 +704,15 @@ local function layoutRaceCard(card)
 	card.tagline.Position = UDim2.fromOffset(8, withEmblem and 46 or 42)
 	card.tagline.Size = UDim2.new(1, -right, 0, ch - (withEmblem and 53 or 46))
 	card.tagline.TextYAlignment = withEmblem and Enum.TextYAlignment.Bottom or Enum.TextYAlignment.Top
-	card.tagline.TextSize = compact and 11 or withEmblem and 12 or 13
-	-- длинное имя расы на телефоне ужимается (без герба — в одну строку), а не налезает на описание
-	card.name.TextScaled = compact
-	card.name.TextWrapped = not compact or withEmblem
+	card.tagline.TextSize = withEmblem and 12 or 13
+	-- на телефоне описание было бы меньше 10 пикселей: там только герб и крупное имя (отчёт dot 110)
+	card.tagline.Visible = not compact
+	card.name.TextWrapped = true
+	if compact then
+		card.name.Size = UDim2.new(1, -right, 0, ch - 26)
+		card.name.TextSize = 17
+		card.name.TextYAlignment = Enum.TextYAlignment.Center
+	end
 end
 for _, card in pairs(raceCards) do
 	card.frame:GetAttributeChangedSignal("EmblemWidth"):Connect(function()
