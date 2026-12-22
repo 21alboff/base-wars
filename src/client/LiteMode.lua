@@ -143,6 +143,38 @@ if workspace:FindFirstChild("World") then
 end
 
 ------------------------------------------------------------------
+-- Лобби: мелочь далёкого города (папки FarDetail в Visuals/LobbyCity) в лёгком режиме не рисуется
+------------------------------------------------------------------
+local function isFarDetail(d)
+	return d:IsA("BasePart") and d.Parent ~= nil and d.Parent.Name == "FarDetail"
+end
+local function applyLobby()
+	local lobby = workspace:FindFirstChild("LobbyCastle")
+	for _, d in ipairs(lobby and lobby:GetDescendants() or {}) do
+		if isFarDetail(d) then
+			d.LocalTransparencyModifier = on and 1 or 0
+		end
+	end
+end
+-- площадь приходит по сети целиком, но деталь за деталью, и может прийти снова после боя
+local function watchLobby(lobby)
+	lobby.DescendantAdded:Connect(function(d)
+		if on and isFarDetail(d) then
+			d.LocalTransparencyModifier = 1
+		end
+	end)
+	applyLobby()
+end
+workspace.ChildAdded:Connect(function(child)
+	if child.Name == "LobbyCastle" then
+		watchLobby(child)
+	end
+end)
+if workspace:FindFirstChild("LobbyCastle") then
+	watchLobby(workspace.LobbyCastle)
+end
+
+------------------------------------------------------------------
 -- Свет, огонь, дым и частицы в мире, послесвечение и лучи солнца, облака: в лёгком режиме гаснут у этого игрока.
 -- Точечный свет при освещении Future дорогой, а у HD-построек его десятки (факелы, камины, окна).
 -- Бойцов не трогаем: их эффекты гасит BattleFX вместе с моделью, когда боец далеко.
@@ -268,6 +300,7 @@ function LiteMode.set(value)
 	on = value
 	applyShadows()
 	applyNature()
+	applyLobby()
 	applyEffects()
 	refreshButton()
 	changed:Fire(on)

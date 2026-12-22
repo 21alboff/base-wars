@@ -132,7 +132,7 @@ local function floor(model, c)
 	base.Name = "Floor"
 	base.CanTouch = true
 	-- узор: кольца мозаики, каждое чуть выше прежнего
-	for i, d in ipairs({ { 132, FLOOR_DARK }, { 128, FLOOR }, { 84, FLOOR_DARK }, { 80, FLOOR_LIGHT }, { 64, GOLD:Lerp(FLOOR, 0.5) }, { 62, FLOOR } }) do
+	for i, d in ipairs({ { 132, FLOOR_DARK }, { 128, FLOOR }, { 82, FLOOR_LIGHT }, { 62, FLOOR } }) do
 		Kit.noShadow(k.tube(d[1], 0.05 + i * 0.04, 0, 0, 0, d[2], M.Pavement))
 	end
 	-- дорожки от центра к порталам и палатке
@@ -144,13 +144,13 @@ end
 
 local function wall(model)
 	local R, WH, D = LobbyCastle.R, LobbyCastle.WALL_H, LobbyCastle.WALL_DEG
-	for deg = -D + 5, D - 5, 10 do
+	for deg = -D + 10, D - 10, 20 do
 		local k = Kit.new(model, ring(deg, R + 3))
-		Kit.solid(k.box(13.6, WH, 6, 0, WH / 2, 0, SAND, M.Limestone)).Name = "Wall"
-		k.box(13.8, 3, 7, 0, 1.5, 0, SAND_DARK, M.Stone)
-		k.box(13.8, 1.4, 7.4, 0, WH - 1.5, 0, SAND_DARK, M.Limestone)
-		for _, x in ipairs({ -3.4, 3.4 }) do
-			Kit.noShadow(k.box(3.6, 3, 2.4, x, WH + 1.5, -1.6, SAND, M.Limestone))
+		Kit.solid(k.box(27.6, WH, 6, 0, WH / 2, 0, SAND, M.Limestone)).Name = "Wall"
+		Kit.noShadow(k.box(27.8, 3, 7, 0, 1.5, 0, SAND_DARK, M.Stone))
+		Kit.noShadow(k.box(27.8, 1.4, 7.4, 0, WH - 1.5, 0, SAND_DARK, M.Limestone))
+		for _, x in ipairs({ -9, 0, 9 }) do
+			Kit.noShadow(k.box(5, 3.4, 2.4, x, WH + 1.7, -1.6, SAND, M.Limestone))
 		end
 	end
 	-- башни, которыми стена упирается в обрыв
@@ -159,7 +159,7 @@ local function wall(model)
 		Kit.solid(k.tube(19, 46, 0, 23, 0, SAND, M.Limestone))
 		k.tube(22, 50, 0, -26, 0, SAND_DARK, M.Stone)
 		k.tube(21.5, 3, 0, 38, 0, SAND_DARK, M.Limestone)
-		LobbyCity.cone(k, 21, 18, 0, 46, 0, rgb(176, 92, 58), 6)
+		LobbyCity.cone(k, 21, 18, 0, 46, 0, rgb(176, 92, 58), 5)
 		Kit.noShadow(k.tube(0.6, 9, 0, 67, 0, WOOD, M.Wood))
 		Kit.noShadow(k.box(6, 3.6, 0.3, 3, 69, 0, RED, M.Fabric))
 		Kit.noShadow(k.box(2.2, 7, 1, 0, 28, -9.2, rgb(255, 190, 104), M.Neon))
@@ -176,8 +176,8 @@ local function wall(model)
 		local k = Kit.new(model, ring(deg, R + 0.6))
 		Kit.solid(k.box(12.9, 0.9, 2.2, 0, 3.6, 0, SAND, M.Limestone))
 		Kit.solid(k.box(12.9, 0.8, 2.2, 0, 0.4, 0, SAND, M.Limestone))
-		for _, x in ipairs({ -4, 0, 4 }) do
-			Kit.noShadow(k.tube(1.1, 2.6, x, 2, 0, SAND, M.Limestone))
+		for _, x in ipairs({ -2.6, 2.6 }) do
+			Kit.noShadow(k.tube(1.4, 2.6, x, 2, 0, SAND, M.Limestone))
 		end
 		k.box(2.2, 5, 2.8, 6.4, 2.5, 0, SAND_DARK, M.Limestone)
 	end
@@ -206,9 +206,9 @@ local function portals(model)
 			k.box(3.8, 1.2, 4.4, s * 6.6, 12, 0, SAND, M.Limestone)
 			Kit.noShadow(k.box(0.5, 9, 0.3, s * 6.6, 6, -1.9, p.color, M.Neon))
 		end
-		for i = 0, 6 do
-			local a = math.rad(i * 30)
-			k.box(3.7, 2.8, 3.4, math.cos(a) * 6.6, 12 + math.sin(a) * 6.6, 0, i == 3 and GOLD or SAND_DARK, M.Limestone, 0, 0, i * 30 - 90)
+		for i = 0, 4 do
+			local a = math.rad(i * 45)
+			k.box(6.3, 2.8, i == 2 and 4 or 3.4, math.cos(a) * 6.6, 12 + math.sin(a) * 6.6, 0, i == 2 and GOLD or SAND_DARK, M.Limestone, 0, 0, i * 45 - 90)
 		end
 		-- завеса портала
 		local veil = Kit.noShadow(k.box(10.2, 12, 0.5, 0, 6, 0, p.color, M.Neon))
@@ -252,9 +252,9 @@ local function portals(model)
 			disc.Transparency = 0.15
 			disc:SetAttribute("Mode", p.mode)
 			disc:SetAttribute("Radius", ZONE_R)
-			for i = 0, 15 do
-				local a = i * 22.5
-				local rim = Kit.noShadow(z.box(1.4, 0.5, 0.8, math.sin(math.rad(a)) * ZONE_R, 0.45, math.cos(math.rad(a)) * ZONE_R, p.color, M.Neon, 0, a, 0))
+			for i = 0, 9 do
+				local a = i * 36
+				local rim = Kit.noShadow(z.box(2.2, 0.5, 0.8, math.sin(math.rad(a)) * ZONE_R, 0.45, math.cos(math.rad(a)) * ZONE_R, p.color, M.Neon, 0, a, 0))
 				rim.Name = "ZoneRim"
 			end
 		end
@@ -343,10 +343,10 @@ end
 local function monument(model, c)
 	local k = Kit.new(model, CFrame.new(c))
 	-- чаша с водой вокруг постамента
-	Kit.noShadow(k.tube(38, 0.6, 0, 0.6, 0, rgb(70, 150, 178), M.Glass)).Name = "FountainWater"
-	for i = 0, 15 do
-		local s = k.sub(0, 0, 0, 0, i * 22.5, 0)
-		Kit.solid(s.box(8.1, 2, 1.8, 0, 1, 19.6, SAND, M.Limestone))
+	Kit.noShadow(k.tube(38, 0.6, 0, 0.6, 0, rgb(70, 150, 178), M.Smooth)).Name = "FountainWater"
+	for i = 0, 11 do
+		local s = k.sub(0, 0, 0, 0, i * 30, 0)
+		Kit.solid(s.box(11, 2, 1.8, 0, 1, 19.6, SAND, M.Limestone))
 	end
 	-- постамент ступенями; верх на высоте 13
 	Kit.solid(k.box(24, 2.4, 24, 0, 1.2, 0, SAND_DARK, M.Limestone))
@@ -397,8 +397,11 @@ function LobbyCastle.build(parent)
 	portals(model)
 	merchant(model)
 	monument(model, c)
+	Kit.trimShadows(model, 7) -- тень дают только крупные детали площади: статуя, стена, арки, навес
+	for _, name in ipairs({ "Floor", "Rock" }) do
+		Kit.noShadow(model:FindFirstChild(name))
+	end
 	LobbyCity.build(model, c)
-	Kit.trimShadows(model, 5)
 
 	model.Parent = parent
 	for _, d in ipairs(model:GetDescendants()) do

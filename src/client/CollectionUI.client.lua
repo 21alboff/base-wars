@@ -263,6 +263,12 @@ local function close()
 	gui.Enabled = false
 end
 openEvent.Event:Connect(open)
+-- встал в круг боя или группа ждёт «Готов» (метка LobbyPanel из DraftUI): окно не должно закрывать выбор замка
+player:GetAttributeChangedSignal("LobbyPanel"):Connect(function()
+	if player:GetAttribute("LobbyPanel") ~= nil then
+		close()
+	end
+end)
 -- лавка торговца на площади лобби (кнопку ставит Visuals/LobbyCastle): то же окно, украшения за печати
 game:GetService("ProximityPromptService").PromptTriggered:Connect(function(prompt, who)
 	if prompt.Name == "MerchantShop" and (who == nil or who == player) then

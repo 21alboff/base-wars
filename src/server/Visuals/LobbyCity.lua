@@ -71,7 +71,7 @@ function City.height(x, z)
 		h = mix(City.CASTLE_Y - 0.5, 14 + 20 * n + 0.08 * math.abs(x + 170), side)
 	end
 	-- край земли: дальше море
-	local e = math.max(math.abs(z) - 214, x - 284, -x - 318) + n * 18
+	local e = math.max(math.abs(z) - 214, x - 284, -x - 268) + n * 18
 	h = mix(h, BOTTOM, smooth(e / 34))
 	local d = math.abs(x - gx)
 	if d < half then
@@ -84,7 +84,7 @@ end
 function City.terrain(c)
 	local terrain = workspace.Terrain
 	local count = 0
-	for x = -350, 314, STEP do
+	for x = -302, 314, STEP do
 		for z = -246, 246, STEP do
 			if x * x + z * z > 70 * 70 then -- под площадью стоит каменный бастион
 				local h, river = City.height(x, z)
@@ -152,44 +152,33 @@ local function crenels(k, x0, x1, y, z, step, size, color)
 	end
 end
 
--- Дом: каменный цоколь уходит в склон, штукатурка, черепица, окна на сторону площади (-Z рамки)
+-- Дом: штукатурка до самой земли, черепица, ряд окон под крышей на сторону площади (-Z рамки).
+-- Нижних окон нет: их закрывает стена площади или дома ниже по склону. detail — папка мелочи для дальних рядов.
 local function house(parent, cf, w, h, d, rng, detail)
 	local k = Kit.new(parent, cf)
-	local wall = PLASTER[rng:NextInteger(1, #PLASTER)]
+	k.box(w, h + 12, d, 0, h / 2 - 6, 0, PLASTER[rng:NextInteger(1, #PLASTER)], M.Plaster)
 	local roof = ROOF[rng:NextInteger(1, #ROOF)]
-	k.box(w + 1, 14, d + 1, 0, -6, 0, SAND_DARK, M.Limestone)
-	k.box(w, h, d, 0, h / 2, 0, wall, M.Plaster)
 	if rng:NextNumber() < 0.55 then
 		gable(k, w + 2, h * 0.24 + 2, d + 3, 0, h, 0, roof)
 	else -- щипцом к площади
 		gable(k.sub(0, 0, 0, 0, 90, 0), d + 3, w * 0.34, w + 2, 0, h, 0, roof)
 	end
-	local floors = math.max(1, math.floor((h - 4) / 9))
-	local cols = detail and 3 or 2
-	for f = 1, floors do
-		for i = 1, cols do
-			local x = (i - (cols + 1) / 2) * w / (cols + 0.4)
-			local lit = rng:NextNumber() < 0.65
-			Kit.noShadow(k.box(2.2, 3.8, 0.4, x, h - 5 - (f - 1) * 9, -d / 2 - 0.05, lit and WINDOW or WINDOW_DARK, lit and M.Neon or M.Smooth))
-			if detail and f == 1 then -- ставни и подоконник только у ближнего ряда
-				Kit.noShadow(k.box(3.4, 0.5, 1, x, h - 7.2, -d / 2 - 0.4, WOOD, M.Wood))
-			end
-		end
-	end
-	if detail and rng:NextNumber() < 0.5 then
-		k.box(2, 6, 2, w * 0.28, h + 4, d * 0.2, SAND_DARK, M.Brick) -- труба
+	local cols = detail and 2 or 3
+	local win = Kit.new(detail or parent, cf)
+	for i = 1, cols do
+		local lit = rng:NextNumber() < 0.7
+		win.box(detail and 3 or 2.2, detail and 4.6 or 3.8, 0.4, (i - (cols + 1) / 2) * w / (cols + 0.4), h - 5, -d / 2 - 0.05,
+			lit and WINDOW or WINDOW_DARK, lit and M.Neon or M.Smooth)
 	end
 end
 
 local function tree(parent, pos, rng, s)
 	local k = Kit.new(parent, CFrame.new(pos), s)
 	if rng:NextNumber() < 0.4 then -- кипарис
-		k.tube(4.4, 10, 0, 6, 0, LEAF[3], M.Leaf)
-		k.tube(2.8, 7, 0, 13, 0, LEAF[3], M.Leaf)
+		k.tube(4, 16, 0, 7, 0, LEAF[3], M.Leaf)
 	else
 		k.tube(1.2, 6, 0, 2.5, 0, WOOD, M.Wood)
-		k.ball(8, 0, 8, 0, LEAF[rng:NextInteger(1, 3)], M.Leaf)
-		k.ball(5.5, 3, 6.5, 1.5, LEAF[rng:NextInteger(1, 3)], M.Leaf)
+		k.ball(9, 0, 8, 0, LEAF[rng:NextInteger(1, 3)], M.Leaf)
 	end
 end
 
@@ -263,20 +252,20 @@ end
 local function palace(parent, cf)
 	local k = Kit.new(parent, cf)
 	k.box(86, 60, 34, 0, 4, 0, SAND, M.Limestone)
-	crenels(k, -42, 42, 34, -16, 7, 3.4, SAND)
+	crenels(k, -42, 42, 34, -16, 10.5, 4.6, SAND)
 	k.box(44, 34, 26, 8, 50, 4, SAND, M.Limestone)
 	gable(k, 46, 14, 28, 8, 67, 4, SLATE, M.Slate)
 	for _, t in ipairs({ { -42, 60, 18 }, { 42, 54, 18 }, { -14, 92, 16 }, { 30, 78, 13 } }) do
 		k.tube(t[3], t[2] + 24, t[1], t[2] / 2 - 8, -8, SAND, M.Limestone)
 		k.tube(t[3] + 2, 2.4, t[1], t[2] + 4, -8, SAND_DARK, M.Limestone)
-		cone(k, t[3] + 2, t[3] * 1.5, t[1], t[2] + 5, -8, SLATE, 5, M.Slate)
+		cone(k, t[3] + 2, t[3] * 1.5, t[1], t[2] + 5, -8, SLATE, 4, M.Slate)
 	end
 	for i = -4, 4 do
 		Kit.noShadow(k.box(3, 8, 0.6, i * 8.6, 20, -17.1, WINDOW, M.Neon))
 	end
 end
 
-local function city(parent, c)
+local function city(parent, c, detail)
 	local rng = Random.new(77)
 	local function at(deg, r, dy)
 		local x, z = City.polar(deg, r)
@@ -286,8 +275,8 @@ local function city(parent, c)
 	cathedral(parent, at(-8, 156, 9))
 	bellTower(parent, at(15, 134))
 	palace(parent, at(34, 246))
-	-- ряды домов: { радиус, шаг в градусах, крайний угол, ширина, высота, подробный }
-	for i, row in ipairs({ { 95, 12, 90, 17, 27, true }, { 140, 9.5, 86, 19, 24, false }, { 184, 8.5, 78, 22, 25, false }, { 232, 8, 66, 25, 26, false } }) do
+	-- ряды домов: { радиус, шаг в градусах, крайний угол, ширина, высота }. Чем дальше ряд, тем крупнее и реже дома
+	for i, row in ipairs({ { 95, 12, 90, 17, 27 }, { 140, 11, 88, 23, 25 }, { 184, 10, 80, 27, 27 }, { 232, 9.5, 66.5, 32, 29 } }) do
 		for deg = -row[3], row[3], row[2] do
 			local r = row[1] + rng:NextNumber(-3, 3)
 			local nearDome = math.abs(deg + 8) < (i == 2 and 18 or 13) and (i == 2 or i == 3)
@@ -295,17 +284,17 @@ local function city(parent, c)
 			local nearPalace = i == 4 and math.abs(deg - 34) < 14
 			if not (nearDome or nearBell or nearPalace) then
 				house(parent, at(deg, r) * CFrame.Angles(0, math.rad(rng:NextNumber(-7, 7)), 0), row[4] * rng:NextNumber(0.86, 1.08),
-					row[5] * rng:NextNumber(0.8, 1.35) * ((i == 1 and math.abs(deg + 8) < 16) and 0.72 or 1), row[4] * 0.8, rng, row[6])
+					row[5] * rng:NextNumber(0.8, 1.35) * ((i == 1 and math.abs(deg + 8) < 16) and 0.72 or 1), row[4] * 0.8, rng, i > 1 and detail or nil)
 			end
 			if i > 1 then
-				tree(parent, at(deg + row[2] / 2, r - 15, -0.5).Position, rng, rng:NextNumber(0.9, 1.4))
+				tree(detail, at(deg + row[2] / 2, r - 15, -0.5).Position, rng, rng:NextNumber(0.9, 1.4))
 			end
 		end
 	end
 	-- деревья на склоне у обрыва
 	for _, s in ipairs({ -1, 1 }) do
-		for i = 1, 7 do
-			tree(parent, at(s * (94 + i * 3), 92 + i * 13, -0.5).Position, rng, rng:NextNumber(1, 1.6))
+		for i = 1, 5 do
+			tree(detail, at(s * (94 + i * 4), 92 + i * 18, -0.5).Position, rng, rng:NextNumber(1, 1.6))
 		end
 	end
 end
@@ -327,18 +316,18 @@ local function castle(parent, c)
 	for _, s in ipairs({ -1, 1 }) do
 		k.box(48, 46, 9, s * 52, 23, 5, CASTLE, L)
 		k.box(48, 2, 11, s * 52, 40, 4.5, CASTLE_DARK, L)
-		crenels(k, s * 52 - 22, s * 52 + 22, 46, 1.6, 6.2, 3.4, CASTLE)
+		crenels(k, s * 52 - 22, s * 52 + 22, 46, 1.6, 9, 4.6, CASTLE)
 		for i = -1, 1 do
 			Kit.noShadow(k.box(1.6, 8, 0.6, s * 52 + i * 14, 28, 0.3, WINDOW, M.Neon))
 		end
 		-- привратные башни
 		k.tube(27, 100, s * 24, 30, 4, CASTLE, L)
 		k.tube(31, 9, s * 24, 82, 4, CASTLE_DARK, L)
-		for j = 0, 9 do
-			local a = math.rad(j * 36)
-			Kit.noShadow(k.box(4, 4, 3, s * 24 + math.sin(a) * 14.2, 88.5, 4 + math.cos(a) * 14.2, CASTLE, L, 0, j * 36, 0))
+		for j = 0, 7 do
+			local a = math.rad(j * 45)
+			Kit.noShadow(k.box(4, 4, 3, s * 24 + math.sin(a) * 14.2, 88.5, 4 + math.cos(a) * 14.2, CASTLE, L, 0, j * 45, 0))
 		end
-		cone(k, 27, 34, s * 24, 87, 4, SLATE, 7, M.Slate)
+		cone(k, 27, 34, s * 24, 87, 4, SLATE, 4, M.Slate)
 		k.tube(0.8, 14, s * 24, 126, 4, WOOD, M.Wood)
 		Kit.noShadow(k.box(11, 6, 0.4, s * 24 + 5.6, 129, 4, rgb(54, 92, 190), M.Fabric))
 		for _, y in ipairs({ 36, 62 }) do
@@ -347,7 +336,7 @@ local function castle(parent, c)
 		-- угловые башни
 		k.tube(23, 96, s * 78, 16, 6, CASTLE, L)
 		k.tube(26, 6, s * 78, 66, 6, CASTLE_DARK, L)
-		cone(k, 25, 26, s * 78, 69, 6, SLATE, 6, M.Slate)
+		cone(k, 25, 26, s * 78, 69, 6, SLATE, 4, M.Slate)
 		-- длинные знамёна по сторонам ворот
 		Kit.noShadow(k.box(8, 32, 0.4, s * 24, 50 - 32, -9.9, rgb(54, 92, 190), M.Fabric))
 		Kit.noShadow(k.box(4, 4, 0.5, s * 24, 22, -10.1, GOLD, M.Metal, 0, 0, 45))
@@ -355,7 +344,7 @@ local function castle(parent, c)
 	-- воротная башня: тяжёлые закрытые ворота прямо над обрывом, моста к ним нет (решение ilias)
 	k.box(26, 68, 12, 0, 34, 6, CASTLE, L)
 	k.box(28, 3, 14, 0, 58, 5.5, CASTLE_DARK, L)
-	crenels(k, -11, 11, 68, 1.5, 5.5, 3.4, CASTLE)
+	crenels(k, -11, 11, 68, 1.5, 7.3, 4, CASTLE)
 	k.box(23, 40, 1.4, 0, 20, -0.4, CASTLE_DARK, L)
 	k.box(20, 36, 1.6, 0, 18, -1.6, WOOD, M.Planks)
 	for _, y in ipairs({ 4, 14, 24, 33 }) do
@@ -366,13 +355,13 @@ local function castle(parent, c)
 	-- двор и главная башня за стеной
 	k.box(74, 74, 46, 0, 37, 62, CASTLE, L)
 	k.box(77, 3, 49, 0, 66, 62, CASTLE_DARK, L)
-	crenels(k, -36, 36, 74, 40, 7, 4, CASTLE)
+	crenels(k, -36, 36, 74, 40, 10, 5, CASTLE)
 	k.box(42, 44, 30, 0, 96, 66, CASTLE, L)
 	gable(k, 45, 20, 33, 0, 118, 66, SLATE, M.Slate)
 	for _, t in ipairs({ { -38, 118, 44, 20 }, { 38, 104, 44, 20 }, { -20, 158, 74, 18 }, { 22, 138, 78, 16 } }) do
 		k.tube(t[4], t[2], t[1], t[2] / 2, t[3], CASTLE, L)
 		k.tube(t[4] + 3, 5, t[1], t[2] - 2, t[3], CASTLE_DARK, L)
-		cone(k, t[4] + 2, t[4] * 1.7, t[1], t[2], t[3], SLATE, 6, M.Slate)
+		cone(k, t[4] + 2, t[4] * 1.7, t[1], t[2], t[3], SLATE, 4, M.Slate)
 		Kit.noShadow(k.box(2.4, 8, 1, t[1], t[2] - 14, t[3] - t[4] / 2, WINDOW, M.Neon))
 	end
 	for i = -2, 2 do
@@ -382,8 +371,8 @@ local function castle(parent, c)
 	for _, s in ipairs({ -1, 1 }) do
 		local z = s > 0 and -29 or -43 -- берег изгибается: с одной стороны край ближе к стене
 		k.box(13, 5, -z, s * 43, -3, z / 2, CASTLE_DARK, L)
-		Kit.noShadow(k.box(9, 0.6, -z + 1, s * 43, -0.4, z / 2 - 0.6, rgb(150, 200, 220), M.Glass))
-		local fall = Kit.noShadow(k.box(9, 88, 1.6, s * 43, -44, z - 1.2, rgb(190, 224, 236), M.Glass))
+		Kit.noShadow(k.box(9, 0.6, -z + 1, s * 43, -0.4, z / 2 - 0.6, rgb(150, 200, 220), M.Smooth))
+		local fall = Kit.noShadow(k.box(9, 88, 1.6, s * 43, -44, z - 1.2, rgb(190, 224, 236), M.Smooth))
 		fall.Transparency = 0.3
 		local core = Kit.noShadow(k.box(4, 88, 1.8, s * 43 + 1, -44, z - 1.4, rgb(240, 250, 255), M.Smooth))
 		core.Transparency = 0.4
@@ -404,38 +393,42 @@ end
 ------------------------------------------------------------------
 -- Даль: море и другой город в дымке
 ------------------------------------------------------------------
-local function far(parent, c)
-	local k = Kit.new(parent, CFrame.new(c))
+local function far(parent, c, detail)
+	local k, roofs = Kit.new(parent, CFrame.new(c)), Kit.new(detail, CFrame.new(c))
 	Kit.noShadow(k.box(1400, 1, 1400, 0, City.WATER_Y - 1.4, 0, rgb(72, 128, 150), M.Smooth))
 	local rng = Random.new(5)
 	for _, s in ipairs({ -1, 1 }) do
 		Kit.noShadow(k.box(560, 26, 90, s * -60, City.WATER_Y + 8, s * 500, rgb(150, 160, 130), M.Smooth))
-		for i = 1, 16 do
-			local tall = i % 5 == 0
-			local w, h = tall and 13 or rng:NextNumber(24, 44), tall and rng:NextNumber(110, 150) or rng:NextNumber(28, 62)
-			local x = -330 + i * 33 + rng:NextNumber(-8, 8)
+		for i = 1, 11 do
+			local tall = i % 4 == 0
+			local w, h = tall and 13 or rng:NextNumber(34, 58), tall and rng:NextNumber(110, 150) or rng:NextNumber(28, 62)
+			local x = -320 + i * 46 + rng:NextNumber(-8, 8)
 			Kit.noShadow(k.box(w, h, w * 0.8, x, City.WATER_Y + 18 + h / 2, s * (480 + rng:NextNumber(0, 36)), rgb(206, 196, 182), M.Smooth))
 			if not tall then
-				Kit.noShadow(k.box(w + 3, 5, w * 0.8 + 3, x, City.WATER_Y + 20 + h, s * 494, rgb(172, 118, 94), M.Smooth))
+				Kit.noShadow(roofs.box(w + 3, 5, w * 0.8 + 3, x, City.WATER_Y + 20 + h, s * 494, rgb(172, 118, 94), M.Smooth))
 			end
 		end
 	end
 end
 
+-- Теней здесь нет ни у чего: город далеко, а закатное солнце стоит низко за замком, и его тень накрыла бы площадь.
+-- Мелочь (дальние окна, деревья, крыши на горизонте) лежит в папках FarDetail: в лёгкой графике клиент её не рисует.
 function City.build(parent, c)
-	-- Тени только у города. Солнце на закате стоит низко за замком: его тень накрыла бы всю площадь
-	local function group(name, fn, shadows)
+	local function group(name, fn)
 		local folder = Instance.new("Folder")
 		folder.Name = name
-		fn(folder, c)
-		for _, d in ipairs(shadows and {} or folder:GetDescendants()) do
+		local detail = Instance.new("Folder")
+		detail.Name = "FarDetail"
+		fn(folder, c, detail)
+		detail.Parent = folder
+		for _, d in ipairs(folder:GetDescendants()) do
 			if d:IsA("BasePart") then
 				d.CastShadow = false
 			end
 		end
 		folder.Parent = parent
 	end
-	group("City", city, true)
+	group("City", city)
 	group("FarCastle", castle)
 	group("Horizon", far)
 end

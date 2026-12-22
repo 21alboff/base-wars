@@ -2623,7 +2623,15 @@ if SCENARIO == "ui" then
 		apart(bottom)
 
 		-- Встал в круг «1 на 1»: выбор замка, класс, «Найти бой», «Позвать друга», закрыть
+		-- лавка торговца открыта, игрок дошёл до круга: окна закрываются и не лежат поверх выбора замка
+		for _, name in ipairs({ "Collection", "Stats" }) do
+			local g = localPlayer.PlayerGui:FindFirstChild(name)
+			g.Enabled = true
+		end
 		standIn("duel")
+		for _, name in ipairs({ "Collection", "Stats" }) do
+			assert(not localPlayer.PlayerGui:FindFirstChild(name).Enabled, "ui: окно " .. name .. " осталось поверх выбора замка в круге")
+		end
 		local modeParts = {
 			{ find("BattleUI", "RacePanel"), "выбор замка" }, { find("BattleUI", "SearchButton"), "«Найти бой»" },
 			{ find("BattleUI", "FriendsButton"), "«Позвать друга»" }, { find("SkillsUI", "ClassButton"), "кнопка класса" },

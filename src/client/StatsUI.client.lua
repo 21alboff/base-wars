@@ -272,6 +272,12 @@ local function close()
 	gui.Enabled = false
 end
 openEvent.Event:Connect(open)
+-- встал в круг боя или группа ждёт «Готов» (метка LobbyPanel из DraftUI): окно не должно закрывать выбор замка
+player:GetAttributeChangedSignal("LobbyPanel"):Connect(function()
+	if player:GetAttribute("LobbyPanel") ~= nil then
+		close()
+	end
+end)
 closeButton.Activated:Connect(close)
 ProfileClient.onChanged(function()
 	if gui.Enabled then
