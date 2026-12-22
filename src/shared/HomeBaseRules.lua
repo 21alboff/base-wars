@@ -203,6 +203,67 @@ Rules.Homes = {
 	{ door = { 0, 30 }, node = 8 }, -- казарма
 }
 
+------------------------------------------------------------------
+-- Замок в середине локации расы (land.castle): тот же, что в матче, центр в (0, 0), передние ворота в -z
+------------------------------------------------------------------
+Rules.CASTLE_FLAT = 84 -- до этого расстояния от центра земля ровная на высоте 0
+Rules.CASTLE_BLEND = 100 -- дальше этого рельеф целиком расы; ближе она ничего не строит
+Rules.CASTLE_YARD = 68 -- от центра до грани двора-соты: внутри вместо земли каменный пол
+Rules.CASTLE_GATE = { x = 0, z = -76 } -- за передними воротами, сюда приходит дорога
+
+-- Точка внутри двора-соты (грани смотрят вперёд, назад и под 60° к ним)
+function Rules.inYard(x, z, apothem)
+	local a = apothem or Rules.CASTLE_YARD
+	return math.abs(z) < a and math.abs(x) * 0.8660254 + math.abs(z) * 0.5 < a
+end
+
+local function append(first, own)
+	local out = {}
+	for _, list in ipairs({ first, own or {} }) do
+		for _, v in ipairs(list) do
+			table.insert(out, v)
+		end
+	end
+	return out
+end
+
+-- Дополняет описание локации замком: ровная земля под ним, чучела, мишени и дорожки двора.
+-- Узлы 1–10, их рёбра и двери — дворовые, узлы самой локации идут следом и нумеруются с 11.
+function Rules.withCastle(land)
+	if not land.castle or land.castleReady then
+		return land
+	end
+	land.castleReady = true
+	local function toRace(x, z) -- 0 — земля замка, 1 — рельеф расы
+		local t = math.clamp((math.sqrt(x * x + z * z) - Rules.CASTLE_FLAT) / (Rules.CASTLE_BLEND - Rules.CASTLE_FLAT), 0, 1)
+		return t * t * (3 - 2 * t)
+	end
+	local height, ground, material = land.height, land.ground or land.height, land.material
+	function land.height(x, z)
+		local k = toRace(x, z)
+		return k == 0 and 0 or height(x, z) * k
+	end
+	function land.ground(x, z)
+		if Rules.inYard(x, z) then
+			return -4 -- под каменным полом: сглаженный рельеф не вылезает в дома
+		end
+		local k = toRace(x, z)
+		if k == 0 then
+			return 0
+		end
+		local h = ground(x, z)
+		return h and h * k
+	end
+	if material then
+		function land.material(x, z, h)
+			return Rules.inYard(x, z, Rules.CASTLE_YARD + 3) and "Cobblestone" or material(x, z, h)
+		end
+	end
+	land.dummies, land.targets, land.siege = Rules.Dummies, Rules.Targets, Rules.SiegeSpots
+	land.nodes, land.edges, land.homes = append(Rules.Nodes, land.nodes), append(Rules.Edges, land.edges), append(Rules.Homes, land.homes)
+	return land
+end
+
 -- Ближайший узел дорожек к точке (x, z)
 function Rules.nearestNode(x, z, land)
 	local best, bestD = 1, math.huge

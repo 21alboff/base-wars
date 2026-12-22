@@ -181,7 +181,7 @@ function Visuals.buildBuilding(e, parent)
 	model.Name = e.btype
 	local groundY = Geo.heightAt(e.x, e.z)
 	if e.btype ~= "Tower" or e.isGateTower then
-		groundY = Map.BaseHeight
+		groundY = e.y or Map.BaseHeight -- e.y: замок своей базы стоит на высоте её локации
 	end
 	local ground = Vector3.new(e.x, groundY, e.z)
 	local root = Kit.newPart(model, Vector3.new(e.size[1], e.size[2], e.size[3]),
@@ -274,7 +274,7 @@ function Visuals.buildHomeCastle(race, origin, parent)
 	local function place(btype, localZ)
 		local p = (origin * CFrame.new(0, 0, localZ)).Position
 		local size = Config.Buildings[btype].size
-		local e = { btype = btype, side = 1, race = race, x = p.X, z = p.Z, size = size, facing = front }
+		local e = { btype = btype, side = 1, race = race, x = p.X, y = p.Y, z = p.Z, size = size, facing = front }
 		local ok, err = pcall(Visuals.buildBuilding, e, parent)
 		if not ok then
 			warn("Своя база: не удалось построить " .. btype .. ": " .. tostring(err))
@@ -307,25 +307,8 @@ function Visuals.buildHomeCastle(race, origin, parent)
 	return gates
 end
 
--- Пол базы: травяное плато из рельефа вокруг замка, деревья по краю и невидимые стены, чтобы не упасть.
--- Рельеф живёт отдельно от моделей, поэтому возвращаем две функции: убрать его и положить снова.
-function Visuals.buildHomeGround(origin, parent)
-	local size = HomeRules.PLATE
-	local terrain = workspace.Terrain
-	local y = origin.Position.Y
-	-- Рельеф Roblox лежит вокселями по 4 стада: верх на 10 — это половина вокселя 8..12, и его сглаженная
-	-- поверхность внутри замка местами выходила выше пола домов и комнат (дома «проваливались»).
-	-- Поэтому внутри стен земли из рельефа нет: рельеф там кончается ровно на границе вокселя (y − 2 = 8),
-	-- а сверху лежит каменный пол из деталей с верхом точно на y. Снаружи стен трава поднимается до y.
-	local function paint()
-		terrain:FillBlock(CFrame.new(origin.Position.X, y - 8, origin.Position.Z), Vector3.new(size, 12, size), Enum.Material.Grass)
-		terrain:FillBlock(CFrame.new(origin.Position.X, y - 1, origin.Position.Z), Vector3.new(size, 2, size), Enum.Material.Grass)
-		pcall(function()
-			terrain:FillCylinder(CFrame.new(origin.Position.X, y + 2, origin.Position.Z), 8, Map.CastleRadius + 6, Enum.Material.Air)
-		end)
-	end
-	paint()
-	-- Каменный пол двора: шестиугольник как стены замка (три прямоугольника под углом 60°), чуть шире стен
+-- Каменный пол двора: шестиугольник как стены замка (три прямоугольника под углом 60°), чуть шире стен
+function Visuals.homeFloor(origin, parent)
 	local floor = Instance.new("Model")
 	floor.Name = "YardFloor"
 	local apothem = Map.CastleApothem + 4
@@ -344,6 +327,37 @@ function Visuals.buildHomeGround(origin, parent)
 		p.Parent = floor
 	end
 	floor.Parent = parent
+end
+
+-- Замок расы в середине её локации (Homes). Пол лежит раньше стен: дома и Цитадель ищут его лучом
+function Homes.castle(race, origin, parent)
+	local holder = Instance.new("Model")
+	holder.Name = "CastleYard"
+	holder.Parent = parent
+	Visuals.homeFloor(origin, holder)
+	Visuals.buildHomeCastle(race, origin, holder)
+	return holder
+end
+
+-- Пол базы: травяное плато из рельефа вокруг замка, деревья по краю и невидимые стены, чтобы не упасть.
+-- Рельеф живёт отдельно от моделей, поэтому возвращаем две функции: убрать его и положить снова.
+function Visuals.buildHomeGround(origin, parent)
+	local size = HomeRules.PLATE
+	local terrain = workspace.Terrain
+	local y = origin.Position.Y
+	-- Рельеф Roblox лежит вокселями по 4 стада: верх на 10 — это половина вокселя 8..12, и его сглаженная
+	-- поверхность внутри замка местами выходила выше пола домов и комнат (дома «проваливались»).
+	-- Поэтому внутри стен земли из рельефа нет: рельеф там кончается ровно на границе вокселя (y − 2 = 8),
+	-- а сверху лежит каменный пол из деталей с верхом точно на y. Снаружи стен трава поднимается до y.
+	local function paint()
+		terrain:FillBlock(CFrame.new(origin.Position.X, y - 8, origin.Position.Z), Vector3.new(size, 12, size), Enum.Material.Grass)
+		terrain:FillBlock(CFrame.new(origin.Position.X, y - 1, origin.Position.Z), Vector3.new(size, 2, size), Enum.Material.Grass)
+		pcall(function()
+			terrain:FillCylinder(CFrame.new(origin.Position.X, y + 2, origin.Position.Z), 8, Map.CastleRadius + 6, Enum.Material.Air)
+		end)
+	end
+	paint()
+	Visuals.homeFloor(origin, parent)
 	-- по краям плато деревья: из двора за стенами виден лес, а не пустота (по 7 на сторону)
 	local rng = Random.new(77)
 	local trees = Instance.new("Model")
