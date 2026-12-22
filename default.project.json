@@ -195,6 +195,12 @@
       "StewardSkin": {
         "$path": "assets/materials/StewardSkin.model.json"
       },
+      "StreetSkin": {
+        "$path": "assets/materials/StreetSkin.model.json"
+      },
+      "PetsSkin": {
+        "$path": "assets/materials/PetsSkin.model.json"
+      },
       "OgreSkin": {
         "$path": "assets/materials/OgreSkin.model.json"
       },

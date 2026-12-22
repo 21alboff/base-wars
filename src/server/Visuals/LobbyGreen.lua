@@ -95,8 +95,8 @@ local function plaza(parent, c, R, model)
 	end
 	for _, s in ipairs({ -1, 1 }) do
 		climb(parent, "Bougain", wall(s * 17, 11), 9, 11.6)
-		climb(parent, "Ivy", wall(s * 42, 0), 10, 13)
-		climb(parent, "Bougain", wall(s * 42, 12), 10, 10.6)
+		climb(parent, "Ivy", wall(s * 42, 0), 10, 8.6) -- под балконом
+		climb(parent, "Bougain", wall(s * 42, 18.6), 10, 6) -- над балконом
 		climb(parent, "Ivy", wall(s * 66, 0), 11, 21)
 		climb(parent, "Ivy", wall(s * 91, 0), 11, 16)
 		climb(parent, "Bougain", wall(s * 90, 11), 13, 11.6)

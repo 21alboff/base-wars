@@ -24,6 +24,7 @@ local LobbyGreen = require(script.Parent:WaitForChild("LobbyGreen"))
 local LobbyStatue = require(script.Parent:WaitForChild("LobbyStatue"))
 local LobbySurface = require(script.Parent:WaitForChild("LobbySurface"))
 local PortalRules = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("PortalRules"))
+local FolkRules = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("LobbyFolkRules"))
 local WaterRules = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("WaterRules"))
 local M = Kit.Mat
 
@@ -176,8 +177,8 @@ local function wall(model)
 		Kit.noShadow(all.box(6, 3.6, 0.3, 3, 69, 0, RED, M.Fabric)).Name = "SwayFlag"
 		Kit.noShadow(k.box(2.2, 7, 1, 0, 28, -9.2, rgb(255, 190, 104), M.Neon))
 	end
-	-- между порталами: кипарис в кадке и знамя на стене
-	for _, deg in ipairs({ -66, -42, -17, 17, 42, 66 }) do
+	-- между порталами: кипарис в кадке (на ±42 вместо него балконы, см. balconies)
+	for _, deg in ipairs({ -66, -17, 17, 66 }) do
 		local at = ring(deg, R - 3.4)
 		local k = Kit.new(site(model, "Lobby_Cypress", at, { 5.4, 14.5, 5.4 }), at)
 		Kit.solid(k.tube(5, 2.4, 0, 1.2, 0, SAND_DARK, M.Limestone))
@@ -504,6 +505,32 @@ function LobbyCastle.statueFrame()
 	return CFrame.lookAt(top, top + Vector3.new(-42, 0, 26))
 end
 
+-- Балконы жителей на стене между порталами и бочка трактирщика на площади. Самих жителей рисует клиент (LobbyFolk),
+-- рамку балкона он берёт из атрибута Folk: начало на стене у низа кронштейнов, -Z к площади.
+local function folk(model)
+	local B = FolkRules.BALCONY
+	for _, s in ipairs({ -1, 1 }) do
+		local mid = math.round((s * B.deg - 10) / 20) * 20 + 10 -- стена гранёная, балкон висит вдоль своего звена
+		local at = ring(mid, LobbyCastle.R + 3) * CFrame.new(-math.tan(math.rad(s * B.deg - mid)) * LobbyCastle.R, B.y, -3.5)
+		local m = site(model, "Lobby_Balcony", at * CFrame.new(0, 0, B.centerZ * B.scale), { B.size[1] * B.scale, B.size[2] * B.scale, B.size[3] * B.scale }, { shadow = true })
+		m:SetAttribute("Folk", at)
+		m:SetAttribute("Side", s)
+		local k = Kit.new(m, at)
+		local y = B.floor * B.scale
+		k.box(9.7, 0.5, 4, 0, y - 0.25, -2, WOOD, M.Planks)
+		Kit.noShadow(k.box(9.7, 0.3, 0.4, 0, y + 2.7, -3.8, WOOD, M.Wood))
+		for i = -4, 4 do
+			Kit.noShadow(k.box(0.3, 2.6, 0.3, i * 1.15, y + 1.3, -3.8, WOOD, M.Wood))
+		end
+		Kit.noShadow(k.box(3, 6, 0.3, 0, y + 3, -0.1, rgb(255, 200, 120), M.Smooth))
+	end
+	local t = FolkRules.TABLE
+	local at = CFrame.lookAt(LobbyCastle.CENTER + Vector3.new(t.x, 0, t.z), LobbyCastle.CENTER)
+	local k = Kit.new(site(model, "Prop_BarrelTable", at, { 3.6, 4.3, 3.6 }, { shadow = true }), at)
+	Kit.solid(k.tube(2.3, 2.7, 0, 1.35, 0, WOOD, M.Wood))
+	k.tube(3.6, 0.3, 0, 2.85, 0, WOOD, M.Planks)
+end
+
 function LobbyCastle.build(parent, room)
 	local c = LobbyCastle.CENTER
 	local model = Instance.new("Model")
@@ -514,6 +541,7 @@ function LobbyCastle.build(parent, room)
 	portals(model)
 	bank(model)
 	monument(model, c)
+	folk(model)
 	Kit.trimShadows(model, 7) -- тень дают только крупные детали площади: статуя, стена, арки, навес
 	for _, name in ipairs({ "Floor", "Rock" }) do
 		Kit.noShadow(model:FindFirstChild(name))

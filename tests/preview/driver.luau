@@ -3121,6 +3121,108 @@ if SCENARIO == "lobbylife" then
 	print("-- живность: голуби, караул и ворота в порядке")
 end
 
+if SCENARIO == "lobbyfolk" then
+	-- жители площади: настоящий клиентский скрипт на фигурах-заглушках с костями; lobbyfolk@180 — показать момент 180 с
+	local clock = 960
+	os = setmetatable({ clock = function()
+		return clock
+	end }, { __index = os })
+	local LobbyCastle = require("LobbyCastle")
+	LobbyCastle.build(workspace)
+	local C = LobbyCastle.CENTER
+	local Rules = require("LobbyFolkRules")
+	local out = Instance.new("Folder")
+	out.Name = "FolkModels"
+	out.Parent = game:GetService("ReplicatedStorage")
+	local BONES = { Pet_Cat = { "Body", "Head", "Tail", "RightPaw" }, Pet_Dog = { "Body", "Head", "Jaw", "Tail", "RightFront", "LeftFront", "RightBack", "LeftBack" } }
+	for name, shape in pairs(Rules.Shapes) do
+		local m = Instance.new("Model")
+		m.Name = name
+		local p = Instance.new("Part")
+		p.Name = "Mesh"
+		p.Size = Vector3.new(table.unpack(shape.size))
+		p.CFrame = CFrame.new(table.unpack(shape.center))
+		p.Parent = m
+		for _, b in ipairs(string.find(name, "Laundry") and {} or BONES[name] or { "Hips", "Spine", "Head", "RightArm", "RightForeArm", "LeftArm", "LeftForeArm", "RightLeg", "LeftLeg" }) do
+			local bone = Instance.new("Bone")
+			bone.Name = b
+			bone.WorldCFrame = CFrame.new()
+			bone.Parent = p
+		end
+		m.WorldPivot = CFrame.new()
+		m.Parent = out
+	end
+	local cam = Instance.new("Camera")
+	cam.CFrame = CFrame.new(C + Vector3.new(0, 20, -20))
+	workspace.CurrentCamera = cam
+	local character, root = Instance.new("Model"), Instance.new("Part")
+	root.Name = "HumanoidRootPart"
+	root.Parent = character
+	root.CFrame = CFrame.new(C + Vector3.new(-42, 3, 26))
+	local hero = Instance.new("Player")
+	hero.Character = character
+	rawset(game:GetService("Players"), "__players", { hero })
+	task.spawn = function(f, ...)
+		coroutine.resume(coroutine.create(f), ...)
+	end
+	require("LobbyFolkClient")
+	local beat = game:GetService("RunService").Heartbeat
+	local folder = workspace:FindFirstChild("LobbyFolk")
+	local function step(seconds)
+		for _ = 1, math.floor(seconds * 30 + 0.5) do
+			clock += 1 / 30
+			beat:__fire(1 / 30)
+		end
+	end
+	local function find(name)
+		local m = assert(folder:FindFirstChild(name), "нет жителя " .. name)
+		return m:GetPivot().Position - C, m
+	end
+	step(tonumber(RACE) or 5)
+	for _, who in ipairs(Rules.Order) do
+		local at = find(Rules.Cast[who].models[1])
+		assert(at == at and at.Magnitude < 75, who .. " не на площади")
+		assert(Rules.Cast[who].balcony and at.Y > 10 or at.Y > 0 and at.Y < 0.4, who .. " не на полу: " .. at.Y)
+	end
+	for _, m in ipairs(folder:GetDescendants()) do
+		local owner = m
+		while owner.Parent ~= folder do
+			owner = owner.Parent
+		end
+		if m:IsA("Bone") then
+			print("-- @F|bone|" .. owner.Name .. "|" .. m.Name .. "|" .. table.concat({ m.Transform:GetComponents() }, ","))
+		elseif m:IsA("BasePart") then
+			local cf = owner == m and m.CFrame or owner:GetPivot()
+			print("-- @F|" .. (owner == m and "cloth" or "body") .. "|" .. owner.Name .. "|" .. tostring(m.Transparency) .. "|" .. m.Size.X .. "," .. m.Size.Y .. "," .. m.Size.Z .. "|" .. table.concat({ cf:GetComponents() }, ","))
+		end
+	end
+	if not RACE then
+		-- игрок встал на пути мельника: тот ждёт, потом идёт дальше
+		local before = find("Worker_Mill")
+		for _ = 1, 40 do
+			step(1)
+			local at = find("Worker_Mill")
+			local moved = at - before
+			before = at
+			if moved.Magnitude > 3 then
+				root.CFrame = CFrame.new(C + at + moved.Unit * 3 + Vector3.new(0, 3, 0))
+				break
+			end
+		end
+		local stop = find("Worker_Mill")
+		step(3)
+		assert((find("Worker_Mill") - stop).Magnitude < 1.5, "мельник идёт сквозь игрока")
+		step(6)
+		assert((find("Worker_Mill") - stop).Magnitude > 2, "мельник застрял")
+		-- собака подбегает к гостю
+		root.CFrame = CFrame.new(C + find("Pet_Dog") + Vector3.new(5, 3, 0))
+		step(1.5)
+		assert((find("Pet_Dog") + C - root.CFrame.Position).Magnitude < 6.5, "собака не подошла")
+		step(200) -- полный круг стирки и маршрутов без ошибок
+	end
+	print("-- жители площади живут")
+end
+
 __DUMP()
 if SCENARIO == "ui" then
 	-- Окна интерфейса на маленьком экране телефона и на компьютере: всё ли помещается на экран,

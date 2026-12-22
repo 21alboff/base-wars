@@ -129,6 +129,10 @@ local SKINS = {
 	{ "Ogre_Guard", "OgreSkin" },
 	{ "Prop_QuestMark", "StewardSkin" },
 	{ "Prop_BankCoin", "BankSkin" },
+	{ "Lobby_Balcony", "StreetSkin" },
+	{ "Prop_Laundry", "StreetSkin" },
+	{ "Prop_BarrelTable", "StreetSkin" },
+	{ "Pet_", "PetsSkin" },
 	{ "Lobby_Lamp", "PlazaSkin" },
 	{ "Lobby_SignFrame", "PlazaSkin" },
 	{ "Lobby_PlateFrame", "PlazaSkin" },
@@ -188,6 +192,8 @@ local function skin(folder)
 		end
 	end
 end
+
+LobbyHD.skin = skin
 
 -- Ставит одну HD-модель сразу, без заготовки: вписывает в габарит box { ширина, высота, глубина }, frame — середина подошвы.
 -- nil — шаблоны ещё не загрузились или такого нет

@@ -77,6 +77,8 @@ MODULES = {
     "MidnightLife": "src/client/HomeLife/MidnightLife.lua",
     "TempleLife": "src/client/HomeLife/TempleLife.lua",
     "PiratesLife": "src/client/HomeLife/PiratesLife.lua",
+    "LobbyFolkClient": "src/client/LobbyFolk.client.lua",
+    "LobbyFolkRules": "src/shared/LobbyFolkRules.lua",
     "LobbyLifeRules": "src/shared/LobbyLifeRules.lua",
     "BirdShapes": "src/shared/BirdShapes.lua",
     "BattleServer": "src/server/BattleServer.server.lua",
@@ -446,6 +448,8 @@ VIEWS = {
     "lobbyhd": [("spawn", (1446, 68, 30), (1560, 68, 0))],
     # голуби клюют, смена караула; lobbylife@fly — стая вспорхнула от игрока
     "lobbylife": [("pigeons", (1452, 65, -12), (1462, 60, -26)), ("guard", (1390, 88, 26), (1320, 86, 0)), ("sky", (1446, 68, 30), (1420, 92, -30))],
+    # жители площади: настоящий LobbyFolk на фигурах-заглушках; строки @F — рамки и позы для картинки в Blender
+    "lobbyfolk": [],
     "nature": [("forest", (0, 14, 40), (0, 6, 0)), ("props", (0, 10, 24), (0, 2, 0))],
 }
 
