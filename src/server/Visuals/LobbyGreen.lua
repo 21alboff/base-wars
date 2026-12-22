@@ -98,7 +98,7 @@ local function plaza(parent, c, R, model)
 		climb(parent, "Ivy", wall(s * 66, 0), 11, 21)
 		climb(parent, "Ivy", wall(s * 91, 0), 11, 16)
 		climb(parent, "Bougain", wall(s * 90, 11), 13, 11.6)
-		climb(parent, "Ivy", at(s * 104, R + 4) * CFrame.new(0, 0, -8.6), 11, 25) -- башня у обрыва
+		climb(parent, "Ivy", at(s * 104, R + 4) * CFrame.new(0, 0, -8.2), 9.5, 27) -- башня у обрыва: радиус ствола модели около 9
 		-- лаванда и цветы по сторонам кадок с кипарисами
 		for _, deg in ipairs({ 17, 42, 66 }) do
 			for _, side in ipairs({ -1, 1 }) do

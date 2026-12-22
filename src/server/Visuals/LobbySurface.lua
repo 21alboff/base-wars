@@ -18,6 +18,9 @@ local SKIN = {
 	WoodPlanks = { "LobbyPlanks", 0 },
 }
 
+-- На стоячем цилиндре (ствол башни, шатёр) картинка лежит на боку, поэтому для него есть повёрнутый набор
+local TURN = { LobbyAshlar = true, LobbyRoof = true, LobbySlateRoof = true }
+
 local function middle(v)
 	return v.X + v.Y + v.Z - math.max(v.X, v.Y, v.Z) - math.min(v.X, v.Y, v.Z)
 end
@@ -26,7 +29,8 @@ end
 function LobbySurface.pick(part)
 	local skin = SKIN[part.Material.Name]
 	if skin and not part:IsA("MeshPart") and middle(part.Size) >= skin[2] then
-		return skin[1]
+		local upright = part:IsA("Part") and part.Shape == Enum.PartType.Cylinder and math.abs(part.CFrame.RightVector.Y) > 0.9
+		return upright and TURN[skin[1]] and skin[1] .. "Turn" or skin[1]
 	end
 	return nil
 end

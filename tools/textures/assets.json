@@ -1,7 +1,19 @@
 {
+ "AshlarTurn_color": {
+  "id": 74949213554638,
+  "sha": "ee9f8555df581c16"
+ },
+ "AshlarTurn_normal": {
+  "id": 123706773467376,
+  "sha": "dc31587f751e2c3b"
+ },
+ "AshlarTurn_rough": {
+  "id": 137281210323374,
+  "sha": "8a011a762ae7d3b6"
+ },
  "Ashlar_color": {
-  "id": 128800860567061,
-  "sha": "d8ccc858fe65693e"
+  "id": 100649214803132,
+  "sha": "1d3182802fb5ffb4"
  },
  "Ashlar_normal": {
   "id": 92274713066966,
@@ -40,8 +52,8 @@
   "sha": "cc9c882390d3a87c"
  },
  "Paving_color": {
-  "id": 130129717823511,
-  "sha": "e8360b2c0feec627"
+  "id": 134434078407116,
+  "sha": "e7589367fe922b5a"
  },
  "Paving_normal": {
   "id": 130856974669271,
@@ -64,8 +76,8 @@
   "sha": "c80262f1040525b8"
  },
  "Plaster_color": {
-  "id": 127240107500908,
-  "sha": "9e56b6a290eaaf09"
+  "id": 73083335739762,
+  "sha": "aea7ac9575bf638c"
  },
  "Plaster_normal": {
   "id": 78695247754295,
@@ -86,6 +98,18 @@
  "Rubble_rough": {
   "id": 83687088198250,
   "sha": "ffe35afc73a5165b"
+ },
+ "ShinglesTurn_color": {
+  "id": 96489525329139,
+  "sha": "10718c142447b418"
+ },
+ "ShinglesTurn_normal": {
+  "id": 140413442327856,
+  "sha": "fa15ebf3f907db70"
+ },
+ "ShinglesTurn_rough": {
+  "id": 115892756160168,
+  "sha": "5b3aa7fe56a289d6"
  },
  "Shingles_color": {
   "id": 109075042876068,

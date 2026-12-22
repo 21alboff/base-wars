@@ -1,0 +1,11 @@
+{
+  "className": "MaterialVariant",
+  "properties": {
+    "BaseMaterial": "ClayRoofTiles",
+    "StudsPerTile": 12,
+    "MaterialPattern": "Regular",
+    "ColorMap": "rbxassetid://96489525329139",
+    "NormalMap": "rbxassetid://140413442327856",
+    "RoughnessMap": "rbxassetid://115892756160168"
+  }
+}

@@ -20,6 +20,9 @@ MATERIALS = {
     "LobbyPlaster": ("Plaster", "Plaster", 18),
     "LobbyRoof": ("Shingles", "ClayRoofTiles", 12),
     "LobbySlateRoof": ("Shingles", "Slate", 14),
+    "LobbyAshlarTurn": ("AshlarTurn", "Limestone", 18),
+    "LobbyRoofTurn": ("ShinglesTurn", "ClayRoofTiles", 12),
+    "LobbySlateRoofTurn": ("ShinglesTurn", "Slate", 14),
     "LobbyPlanks": ("Planks", "WoodPlanks", 7),
 }
 

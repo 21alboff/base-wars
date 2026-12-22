@@ -43,6 +43,9 @@
       "LobbyAshlar": {
         "$path": "assets/materials/LobbyAshlar.model.json"
       },
+      "LobbyAshlarTurn": {
+        "$path": "assets/materials/LobbyAshlarTurn.model.json"
+      },
       "LobbyPaving": {
         "$path": "assets/materials/LobbyPaving.model.json"
       },
@@ -55,11 +58,17 @@
       "LobbyRoof": {
         "$path": "assets/materials/LobbyRoof.model.json"
       },
+      "LobbyRoofTurn": {
+        "$path": "assets/materials/LobbyRoofTurn.model.json"
+      },
       "LobbyRubble": {
         "$path": "assets/materials/LobbyRubble.model.json"
       },
       "LobbySlateRoof": {
         "$path": "assets/materials/LobbySlateRoof.model.json"
+      },
+      "LobbySlateRoofTurn": {
+        "$path": "assets/materials/LobbySlateRoofTurn.model.json"
       }
     },
     "ServerStorage": {

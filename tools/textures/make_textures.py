@@ -116,8 +116,12 @@ def tint(cid, seed, value, hue):
     return np.stack([v * (1 + h), v, v * (1 - h)], -1)[cid].astype(np.float32)
 
 
-def save(name, size, color, height, rough, strength, ao=6):
-    """height в пикселях текстуры: наклон получается настоящий, strength его усиливает."""
+def save(name, size, color, height, rough, strength, ao=6, turn=False):
+    """height в пикселях текстуры: наклон получается настоящий, strength его усиливает.
+    turn — ещё набор <имя>Turn, повёрнутый против часовой: на стоячем цилиндре (башня) Roblox кладёт картинку
+    повёрнутой по часовой, и без этого камни и черепица лежат на боку."""
+    if turn:
+        save(name + "Turn", min(size, 512), np.rot90(color), np.rot90(height), np.rot90(rough), strength, ao)
     n = len(height)
     # тень в углублениях и светлая кромка на выступах, как рисуют от руки
     cav = height - blur(height, ao)
@@ -150,7 +154,7 @@ def paving(n=1024):
     moss = joint * step(0.2, 1.0, big + 0.3 * grain)
     col = mix(col, (0.58, 0.53, 0.46), joint * 0.85)
     col = mix(col, (0.42, 0.52, 0.24), moss * 0.8)
-    save("Paving", n, col, h, 0.86 - 0.38 * dome + 0.05 * grain + 0.1 * moss, 0.75, 10)
+    save("Paving", n, col * 0.88, h, 0.86 - 0.38 * dome + 0.05 * grain + 0.1 * moss, 0.75, 10)
 
 
 def ashlar(n=1024):
@@ -163,7 +167,7 @@ def ashlar(n=1024):
     edge = face * (1 - step(9, 20, d))
     col = col * (1 + 0.09 * edge)[..., None]
     col = mix(col, (0.64, 0.58, 0.5), (1 - face) * 0.75)
-    save("Ashlar", n, col, h, 0.86 + 0.05 * grain - 0.1 * edge, 0.7, 8)
+    save("Ashlar", n, col * 0.8, h, 0.86 + 0.05 * grain - 0.1 * edge, 0.7, 8, turn=True)
 
 
 def rubble(n=512):
@@ -190,7 +194,7 @@ def plaster(n=1024):
     bricks = mix(np.array([0.74, 0.47, 0.36], np.float32) * tint(cid, 46, 0.2, 0.05), (0.66, 0.6, 0.52), 1 - brick)
     col = col * (1 - bare[..., None]) + bricks * bare[..., None]
     h = (1 - bare) * (7 + strokes * 0.45 + grain * 0.15) + bare * brick * 3 + rim * 0.6
-    save("Plaster", 512, col, h, 0.9 + 0.03 * grain, 0.8, 8)
+    save("Plaster", 512, col * 0.8, h, 0.9 + 0.03 * grain, 0.8, 8)
 
 
 def shingles(n=512, rows=8, cols=8):
@@ -232,7 +236,7 @@ def shingles(n=512, rows=8, cols=8):
     col = WHITE * 0.86 * tint(cid, 55, 0.25, 0.06) * (1 + 0.045 * grain + 0.04 * big)[..., None]
     col = col * (1 + 0.16 * lip)[..., None]
     col = mix(col, (0.3, 0.28, 0.27), (1 - gap) * 0.7)
-    save("Shingles", n, col, h + grain * 0.25, 0.72 + 0.06 * grain - 0.1 * lip, 0.7, 7)
+    save("Shingles", n, col, h + grain * 0.25, 0.72 + 0.06 * grain - 0.1 * lip, 0.7, 7, turn=True)
 
 
 def planks(n=512, rows=6):
