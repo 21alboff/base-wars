@@ -69,6 +69,7 @@ MODULES = {
     "SoundBank": "src/shared/SoundBank.lua",
     "BattleFX": "src/client/BattleFX.client.lua",
     "StrikeFx": "src/client/StrikeFx.lua",
+    "FxShapes": "src/shared/FxShapes.lua",
     "HitPunch": "src/client/HitPunch.lua",
     "Ambience": "src/client/Ambience.client.lua",
     "GrassRules": "src/shared/GrassRules.lua",

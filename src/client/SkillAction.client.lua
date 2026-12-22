@@ -13,6 +13,7 @@
 -- Суставы двигаем через Transform в PreSimulation, поверх анимации ходьбы: так работает и у новых аватаров
 -- (AnimationConstraint), и у старых (Motor6D). Рассчитано на 6–9 кадров в секунду: эффекты живут от 0,35 с.
 
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -150,6 +151,9 @@ Fx.setGround(function(x, z, y)
 		end
 		for character in pairs(actors) do
 			table.insert(skip, character)
+		end
+		for _, m in ipairs(CollectionService:GetTagged("TrialCreep")) do
+			table.insert(skip, m) -- существа Коридора лежат вне папки Creeps
 		end
 		groundParams.FilterDescendantsInstances = skip
 	end

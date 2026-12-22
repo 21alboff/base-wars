@@ -31,6 +31,7 @@ local sin, abs, max, min, clamp, pi = math.sin, math.abs, math.max, math.min, ma
 -- Расстояния берутся из Config.Graphics (CreepView, CreepFull), в «Лёгкой графике» они короче.
 local LiteMode = require(script.Parent:WaitForChild("LiteMode"))
 local Punch = require(script.Parent:WaitForChild("HitPunch"))
+local CreepShow = require(script.Parent:WaitForChild("CreepShow")) -- когти, валуны, камни вокруг удара
 local MID_STEP = 1 / 15 -- дальше CreepFull
 local FAR_STEP = 1 / 8 -- последняя треть до CreepView
 local MARGIN = 12 -- запас по краям экрана: великан и его дубина крупнее точки корня
@@ -256,8 +257,8 @@ local function poseBeast(st, now, srv, dt)
 			B[1] += sin(srv * 31) * 0.06 * s * e
 		else
 			-- волк: приседает на задние лапы, прижимает голову и уши
-			B[2] -= 0.25 * s * e
-			B[3] += 0.45 * s * e
+			B[2] -= 0.3 * s * e
+			B[3] += 0.7 * s * e
 			B[4] += 0.1 * e
 			H[4] -= 0.3 * e
 			FL[4] += 0.45 * e
@@ -272,15 +273,22 @@ local function poseBeast(st, now, srv, dt)
 	-- Удар: волк бросается вперёд и кусает (голова снизу вверх)
 	local sAt = attr(m, "StrikeAt")
 	if sAt and move ~= "charge" then
-		local k = hit(srv - sAt, STRIKE, 0.1)
-		B[3] -= 1.3 * s * k
-		B[2] += 0.25 * s * k
-		B[4] -= 0.12 * k
-		H[4] += 0.45 * k
-		FL[4] += 0.9 * k
-		FR[4] += 0.75 * k
-		BL[4] -= 0.6 * k
-		BR[4] -= 0.6 * k
+		-- прыжок по дуге: взлетает передом вверх, приземляется на лапы, голова бьёт сверху вниз
+		local age = srv - sAt
+		local k = hit(age, STRIKE, 0.09)
+		local leap = sin(clamp(age / 0.24, 0, 1) * pi)
+		local side = (st.strikes or 1) % 2 == 0 and 1 or -1 -- лапа, которой рвёт, меняется
+		B[3] -= 2 * s * k
+		B[2] += 0.75 * s * leap
+		B[4] += 0.32 * leap - 0.22 * k
+		B[6] += 0.2 * side * k
+		B[5] += 0.16 * side * k
+		H[4] += 0.55 * leap - 0.15 * k
+		FL[4] += (side > 0 and 1.5 or 0.7) * leap + 0.35 * k
+		FR[4] += (side > 0 and 0.7 or 1.5) * leap + 0.35 * k
+		BL[4] -= 0.8 * k
+		BR[4] -= 0.8 * k
+		T[4] += 0.5 * k
 	end
 	if dash then
 		H[4] -= 0.5 -- разбег: голова опущена, клыки вперёд
@@ -639,7 +647,10 @@ end
 
 local function apply(st, now, dt, dead, far)
 	-- Сглаживание: резкие смены (отмена замаха тычком) не дёргают, удары всё равно видны
-	local a = dead and 1 or min(1, dt * 16)
+	-- в самом ударе догоняем позу быстрее: он должен хлестнуть, а не проплыть
+	local sAt = attr(st.model, "StrikeAt")
+	local since = sAt and workspace:GetServerTimeNow() - sAt or 1
+	local a = dead and 1 or min(1, dt * (since < 0.2 and 34 or 16))
 	for name in pairs(st.joints) do
 		local p = st.pose[name]
 		local t = target[name]
@@ -696,6 +707,34 @@ local function apply(st, now, dt, dead, far)
 	setJoint(st, "Body", body)
 end
 
+-- Новый замах или удар: зовём постановку (CreepShow) один раз на каждый
+local SHOW_FAR = 90
+local function showAttack(st, srv, near)
+	local m = st.model
+	local wAt, sAt = attr(m, "WindupAt"), attr(m, "StrikeAt")
+	local newWindup, newStrike = wAt and wAt ~= st.seenWindup, sAt and sAt ~= st.seenStrike
+	st.seenWindup, st.seenStrike = wAt or st.seenWindup, sAt or st.seenStrike
+	if not near or not (newWindup or newStrike) then
+		return
+	end
+	local kind = st.golem and "golem" or st.giant and "troll" or st.boar and "boar" or "wolf"
+	local c = { kind = kind, s = st.scale, floor = st.floorY, move = m:GetAttribute("Move"), cf = function()
+		return st.root.CFrame
+	end }
+	if newWindup and srv - wAt < 0.3 then
+		c.len = attr(m, "WindupLen") or 1
+		c.alive = function() -- сбитый замах гасит камни
+			return m.Parent ~= nil and (m:GetAttribute("WindupAt") == wAt or (attr(m, "StrikeAt") or 0) > wAt)
+		end
+		CreepShow.windup(c)
+	end
+	if newStrike and srv - sAt < 0.3 then
+		st.strikes = (st.strikes or 0) + 1
+		c.n = st.strikes
+		CreepShow.strike(c)
+	end
+end
+
 -- Сколько секунд ждать между обновлениями существа; nil — сейчас его не видно
 local function interval(pos, camCf, tanX, tanY, view, full)
 	local p = camCf:PointToObjectSpace(pos)
@@ -745,6 +784,7 @@ local function step()
 			continue
 		end
 		local wait = interval(st.root.Position, camCf, tanX, tanY, view, full)
+		showAttack(st, srv, wait ~= nil and (camCf.Position - st.root.Position).Magnitude < SHOW_FAR)
 		local real = now - (st.lastAt or now - 1 / 60) -- сколько прошло с прошлого обновления этого существа
 		if wait and real >= wait then
 			st.lastAt = now

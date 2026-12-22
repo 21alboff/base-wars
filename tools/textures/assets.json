@@ -71,6 +71,22 @@
   "id": 127683802869522,
   "sha": "39b6d389811418a9"
  },
+ "FxEdge0_color": {
+  "id": 94969903028012,
+  "sha": "45061235aa5123d2"
+ },
+ "FxEdge1_color": {
+  "id": 109726755835305,
+  "sha": "bae9641c150fb657"
+ },
+ "FxEdge2_color": {
+  "id": 133963233728169,
+  "sha": "d01b132d2cc5fefd"
+ },
+ "FxEdge3_color": {
+  "id": 98686671168789,
+  "sha": "ced3e7ce014ddcf9"
+ },
  "FxFlower_color": {
   "id": 84331889398952,
   "sha": "0e10975f589fb126"
@@ -86,6 +102,26 @@
  "FxPetal_color": {
   "id": 124056650829132,
   "sha": "81d0d03dd62d7424"
+ },
+ "FxPuff_color": {
+  "id": 99947365246856,
+  "sha": "63e7cd20720226d4"
+ },
+ "FxSlash0_color": {
+  "id": 113925396430521,
+  "sha": "32d8a8f727e572fd"
+ },
+ "FxSlash1_color": {
+  "id": 86556449135016,
+  "sha": "62ff0b4b14913f5f"
+ },
+ "FxSlash2_color": {
+  "id": 140047855536397,
+  "sha": "6f1e044168e76b25"
+ },
+ "FxSlash3_color": {
+  "id": 138325453967911,
+  "sha": "01e9a3e40b8a467d"
  },
  "FxSwirl_color": {
   "id": 124576936807169,
