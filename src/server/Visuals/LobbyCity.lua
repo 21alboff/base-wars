@@ -484,16 +484,19 @@ local function castle(parent, c)
 	for i = -2, 2 do
 		Kit.noShadow(keep.box(4, 12, 0.6, i * 12, 58, 38.8, WINDOW, M.Neon))
 	end
-	-- водопады из-под замка в реку: каменный желоб выносит воду за край обрыва
+	-- водопады из-под замка в реку: короткий желоб до кромки, дальше вода сбегает вдоль скалы
 	for _, s in ipairs({ -1, 1 }) do
-		local z = s > 0 and -32 or -45 -- берег изгибается: с одной стороны край ближе к стене
-		k.box(13, 5, -z + 12, s * 66, -3, z / 2 + 6, CASTLE_DARK, L)
-		Kit.noShadow(k.box(9, 0.6, -z + 13, s * 66, -0.4, z / 2 + 5.4, rgb(150, 200, 220), M.Smooth))
-		local fall = Kit.noShadow(k.box(9, 88, 1.6, s * 66, -44, z - 1.2, rgb(190, 224, 236), M.Smooth))
+		-- кромка желоба и подножие струи: с одной стороны обрыв отвесный, с другой пологий
+		local z, foot = s > 0 and -12 or -14, s > 0 and -19 or -32
+		k.box(13, 5, 12 - z, s * 66, -3, z / 2 + 6, CASTLE_DARK, L)
+		Kit.noShadow(k.box(9, 0.6, 13 - z, s * 66, -0.4, z / 2 + 5.5, rgb(150, 200, 220), M.Smooth))
+		local lean, mid = math.deg(math.atan2(z - foot, 88)), (z + foot) / 2 - 1
+		local len = math.sqrt(88 ^ 2 + (z - foot) ^ 2)
+		local fall = Kit.noShadow(k.box(9, len, 1.6, s * 66, -44, mid, rgb(190, 224, 236), M.Smooth, lean))
 		fall.Transparency = 0.3
-		local core = Kit.noShadow(k.box(4, 88, 1.8, s * 66 + 1, -44, z - 1.4, rgb(240, 250, 255), M.Smooth))
+		local core = Kit.noShadow(k.box(4, len, 1.8, s * 66 + 1, -44, mid - 0.2, rgb(240, 250, 255), M.Smooth, lean))
 		core.Transparency = 0.4
-		local foam = Kit.noShadow(k.box(16, 1, 10, s * 66, -87.8, z - 4, rgb(240, 250, 255), M.Smooth))
+		local foam = Kit.noShadow(k.box(16, 1, 10, s * 66, -87.8, foot - 4, rgb(240, 250, 255), M.Smooth))
 		foam.Transparency = 1
 		local mist = Instance.new("ParticleEmitter") -- водяная пыль; в лёгкой графике гаснет сама
 		mist.Rate = 7
