@@ -143,6 +143,15 @@ local function buy(id, key)
 	end)
 end
 
+-- гоблин в кассе радуется покупке и качает головой на отказ (только на своём экране, движения в GoblinLife)
+local function goblin(what)
+	local castle = workspace:FindFirstChild("LobbyCastle")
+	local shop = castle and castle:FindFirstChild("GoblinBank")
+	if shop then
+		shop:SetAttribute(what, workspace:GetServerTimeNow())
+	end
+end
+
 RequestEvent.OnClientEvent:Connect(function(out)
 	if type(out) ~= "table" or (not out.paid and out.request ~= pending) then
 		return
@@ -150,6 +159,7 @@ RequestEvent.OnClientEvent:Connect(function(out)
 	if not out.paid then
 		pending = nil
 	end
+	goblin(out.ok and "SaleAt" or "RefuseAt")
 	note = out.ok and ("Получено: " .. tostring(out.text) .. (out.unsaved and " · ещё не записано" or "")) or tostring(out.text)
 	refresh()
 end)
