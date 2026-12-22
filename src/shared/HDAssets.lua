@@ -140,4 +140,5 @@ return {
 	["Green_Olive_2"] = { id = 111005758586331 },
 	["Green_Pine"] = { id = 127978499057886 },
 	["Green_Pine_2"] = { id = 81742341393843 },
+	["Lobby_WallTower"] = { id = 137734779616310 },
 }
