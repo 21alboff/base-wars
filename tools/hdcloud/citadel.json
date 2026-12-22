@@ -1,0 +1,14 @@
+{
+ "comment": "Корпус Цитадели Королевства, слепленный скриптом Blender (без Meshy и кредитов): blender-proba/citadel/citadel.py в файлах проекта. Загрузка: hdcloud.py upload tools/hdcloud/citadel.json --out ПАПКА. Картинки внутри .glb. attrs становятся атрибутами шаблона: RoomRect — где комната, DoorArch — проём двери (HDModels.room).",
+ "items": [
+  {
+   "name": "Kingdom_Citadel",
+   "yaw": 180,
+   "attrs": {
+    "RoofAt": 1,
+    "RoomRect": "0.14,0.86,0.14,0.86",
+    "DoorArch": "-5,5,10,1.5"
+   }
+  }
+ ]
+}

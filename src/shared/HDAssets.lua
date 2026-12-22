@@ -1,6 +1,6 @@
 -- ModuleScript "HDAssets" -> ReplicatedStorage.Shared
 -- HD-модели, загруженные в Roblox из облачного генератора (tools/hdcloud). Файл пишет hdcloud.py, руками его
--- менять не обязательно. Имя → { id = номер ассета, yaw = поворот в градусах, height = рост (необязательно) }.
+-- менять не обязательно. Имя → { id = номер ассета, yaw = поворот в градусах, height = рост, attrs = атрибуты оболочки дома (необязательно) }.
 -- Имена как у моделей в ServerStorage.HDModels: «Раса_Что» для построек и юнитов, «Prop_Что» для мелочей мира
 -- (Prop_Oak, Prop_Fence, Prop_Rowboat...; варианты: Prop_Oak_2, Prop_Oak_3). Пустой список: всё как раньше.
 return {
@@ -53,6 +53,7 @@ return {
 	["Prop_Pumpkin"] = { id = 130569629511820 },
 	["Prop_Pumpkin_2"] = { id = 104821581931723 },
 	["Prop_WeaponRack"] = { id = 93684412228835 },
+	["Kingdom_Citadel"] = { id = 86546200173267, yaw = 180, attrs = { DoorArch = "-5,5,10,1.5", RoofAt = 1, RoomRect = "0.14,0.86,0.14,0.86" } },
 	["Kingdom_Chapel"] = { id = 126709366833799 },
 	["Kingdom_SiegeWorkshop"] = { id = 128047696716673 },
 	["Kingdom_Stable"] = { id = 80137950086779 },

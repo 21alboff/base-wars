@@ -237,6 +237,8 @@ def upload(manifest, outdir, only):
         entry = {"id": int(asset)}
         if it.get("yaw"):
             entry["yaw"] = it["yaw"]
+        if it.get("attrs"):
+            entry["attrs"] = it["attrs"]
         json.dump(entry, open(rec, "w"))
         print("%-20s ассет %s" % (name, asset))
     write_assets(manifest, outdir)
@@ -279,6 +281,8 @@ def write_assets(manifest, outdir):
     for name in sorted(entries):
         e = entries[name]
         extra = "".join(", %s = %s" % (k, json.dumps(e[k])) for k in ("yaw", "height") if k in e)
+        if e.get("attrs"):  # атрибуты оболочки: комната, проём двери (см. HDModels.room)
+            extra += ", attrs = { %s }" % ", ".join("%s = %s" % (k, json.dumps(v)) for k, v in sorted(e["attrs"].items()))
         lines.append("\t[\"%s\"] = { id = %d%s }," % (name, e["id"], extra))
     open(path, "w", encoding="utf8").write(head + "return {\n" + "\n".join(lines) + ("\n" if lines else "") + "}\n")
     print("записано:", os.path.relpath(path, ROOT), "(%d моделей)" % len(lines))
