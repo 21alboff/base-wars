@@ -66,6 +66,7 @@ src/client/WeaponLook.client.lua   — модели оружия поверх с
 src/client/SkillAction.client.lua  — движения героя в способностях: сальто скачка, рывок, выпады, силуэты, удары о землю, камера; падение героя (только картинка)
 src/shared/SkillPoses.lua          — позы этих движений по кадрам; посмотреть без Studio: tests/preview/skillposes.py
 src/client/StrikeFx.lua            — движок света для боя: серпы, ленты, купола, молнии, осколки из лучей (Beam) без картинок; в лёгкой графике предел 90 лучей вместо 280
+src/client/HitPunch.lua            — сочное попадание: белая вспышка цели, искры по ходу удара, отлёт с наклоном, хлопок на кубики при гибели; зовут HeroCombat, BattleFX и CreepLife
 src/client/SkillShow.lua           — постановка каждой способности трёх классов и ударов серии; ролики без Studio: node tests/preview/skillshow.mjs папка
 src/shared/WeaponShapes.lua        — размеры частей оружия (пишет tools/hdcloud/weapon_sculpt.py)
 src/shared/HandGrip.lua             — где у аватара ладонь: по точке хвата кисти, а не по её размеру

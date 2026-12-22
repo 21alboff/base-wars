@@ -42,6 +42,8 @@ MODULES = {
     "Tutorial": "src/shared/Tutorial.lua",
     "SoundBank": "src/shared/SoundBank.lua",
     "BattleFX": "src/client/BattleFX.client.lua",
+    "StrikeFx": "src/client/StrikeFx.lua",
+    "HitPunch": "src/client/HitPunch.lua",
     "Ambience": "src/client/Ambience.client.lua",
     "Puppet": "src/client/Puppet.lua",
     "LobbyLife": "src/client/LobbyLife.client.lua",

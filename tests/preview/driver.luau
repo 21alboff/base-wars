@@ -605,6 +605,7 @@ if SCENARIO == "fx" then
 	game:GetService("Players").LocalPlayer = localPlayer
 	workspace.CurrentCamera = { CFrame = CFrame.new(0, 20, 40) }
 
+	getmetatable(workspace).Emit = function() end -- частиц заглушка не рисует
 	require("BattleFX")
 	-- заодно прогоняем скрипт окружения: мельничное колесо, птицы, листья
 	local world = Instance.new("Folder")

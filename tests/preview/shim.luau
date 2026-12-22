@@ -149,6 +149,16 @@ function CFrame.fromMatrix(pos, vx, vy, vz)
 	return mk(pos, { vx.X, vy.X, vz.X, vx.Y, vy.Y, vz.Y, vx.Z, vy.Z, vz.Z })
 end
 
+function CFrame.fromAxisAngle(axis, angle)
+	local u, c, k = axis.Unit, math.cos(angle), math.sin(angle)
+	local t = 1 - c
+	return mk(Vector3.zero, {
+		c + u.X * u.X * t, u.X * u.Y * t - u.Z * k, u.X * u.Z * t + u.Y * k,
+		u.Y * u.X * t + u.Z * k, c + u.Y * u.Y * t, u.Y * u.Z * t - u.X * k,
+		u.Z * u.X * t - u.Y * k, u.Z * u.Y * t + u.X * k, c + u.Z * u.Z * t,
+	})
+end
+
 local Col = {}
 Col.__index = Col
 local function col(r, g, b)
