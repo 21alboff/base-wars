@@ -736,6 +736,13 @@ local function enterOwn(player, race)
 		end
 	end
 	putInside(player, b)
+	-- доход замка собирается при входе хозяина, пока у зданий нет своей кнопки сбора
+	local got = Profiles.update(player, function(data)
+		return Economy.collect(data, b.race, os.time())
+	end) or 0
+	if got > 0 then
+		Heroes.notify(player, "В казну замка: +" .. got .. " монет")
+	end
 	broadcast()
 	return true
 end

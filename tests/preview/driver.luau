@@ -4410,6 +4410,12 @@ if SCENARIO == "homeguard" then
 	end
 	local wallet = profiles[B].base.castles.Kingdom -- казна замка: лесопилка и рудник заведены при первом входе
 	check(wallet ~= nil and wallet.sawmill and wallet.quarry, "у замка есть казна")
+	send(B, "leave")
+	wallet.since -= 3 * 3600
+	pass(5)
+	send(B, "enter")
+	check(wallet.coins == 18, "доход за три часа собран при входе: " .. wallet.coins)
+	wallet.coins = 0
 	buy(B)
 	check(profiles[B].base.built["Kingdom.mill"] == nil, "без монет не построить")
 	wallet.coins = 400
