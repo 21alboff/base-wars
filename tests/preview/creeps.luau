@@ -80,7 +80,10 @@ end
 
 require("CreepLife")
 local RunService = game:GetService("RunService")
-workspace.CurrentCamera = { CFrame = CFrame.new(body.Position) }
+local function camera(cf)
+	workspace.CurrentCamera = { CFrame = cf, FieldOfView = 70, ViewportSize = Vector2.new(1280, 720) }
+end
+camera(CFrame.new(body.Position))
 
 local B0 = body.CFrame
 local function moved(name) -- движение кости в мире относительно покоя
@@ -179,3 +182,31 @@ run(0.3)
 frame("death 1")
 run(0.4)
 frame("death 2")
+
+-- нагрузка: за спиной камеры и дальше CreepView суставы стоят, вдали обновляются реже
+local function updates(cf) -- сколько раз за секунду (60 кадров) изменилась поза
+	camera(cf)
+	local n, last = 0, joints.Head.Transform
+	for _ = 1, 60 do
+		__NOW += 1 / 60
+		RunService.PreSimulation:__fire(1 / 60)
+		if joints.Head.Transform ~= last then
+			n += 1
+			last = joints.Head.Transform
+		end
+	end
+	return n
+end
+model:SetAttribute("DieAt", nil)
+local at = model.HumanoidRootPart.Position -- в заглушке при ходьбе едет только корень
+local function count(cf, lo, hi, what)
+	local n = updates(cf)
+	assert(n >= lo and n <= hi, what .. ": обновлений за секунду " .. n)
+end
+count(CFrame.new(at + Vector3.new(0, 0, 20)), 58, 60, "рядом")
+count(CFrame.new(at + Vector3.new(0, 0, 90)), 11, 16, "средняя даль")
+count(CFrame.new(at + Vector3.new(0, 0, 150)), 6, 9, "дальний край")
+count(CFrame.new(at + Vector3.new(0, 0, 170)), 0, 0, "слишком далеко")
+count(CFrame.new(at + Vector3.new(0, 0, -40)), 0, 0, "за спиной камеры")
+count(CFrame.new(at + Vector3.new(90, 0, 40)), 0, 0, "сбоку за краем экрана")
+count(CFrame.new(at + Vector3.new(0, 0, 20)), 58, 60, "снова рядом")
