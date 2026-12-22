@@ -21,6 +21,7 @@ end
 readGraphics()
 local SEGMENT = 3 -- ширина звена стены
 local STRIKE = 5 -- замахивается по врагу ближе этого (сервер бьёт с 4,5)
+local LOOK = 0.2 -- с, как часто скелет ищет врага рядом: обход лагеря каждый кадр дорог
 local RISE = 0.35 -- столько секунд скелет вылезает из земли
 
 local folder = Instance.new("Folder")
@@ -110,7 +111,7 @@ local function dressSkeleton(model)
 			eyeGlow(p.part, p.offset)
 		end
 	end
-	skeletons[model] = { root = root, pieces = pieces, born = os.clock(), shown = true, phase = 0, last = root.Position, speed = 0, swingAt = 0 }
+	skeletons[model] = { root = root, pieces = pieces, born = os.clock(), shown = true, phase = 0, last = root.Position, speed = 0, swingAt = 0, lookAt = 0 }
 end
 
 local function dropSkeleton(model)
@@ -200,8 +201,11 @@ RunService:BindToRenderStep("NecroLook", Enum.RenderPriority.Last.Value, functio
 			s.speed += (math.min(speed, 24) - s.speed) * math.min(1, dt * 8)
 			local run = math.clamp(s.speed / 12, 0, 1)
 			s.phase += dt * (3 + s.speed * 0.55)
-			if now - s.swingAt > 1 and foeNear(root.Position) then
-				s.swingAt = now
+			if now - s.swingAt > 1 and now >= s.lookAt then
+				s.lookAt = now + LOOK
+				if foeNear(root.Position) then
+					s.swingAt = now
+				end
 			end
 			local step = math.sin(s.phase)
 			-- удар: замах вверх, резко вниз, возврат за 0,5 с
