@@ -241,9 +241,10 @@ local function destroyBase(ownerId)
 	end
 end
 
-local function buildBase(owner)
+-- sameSlot — место прежнего замка при перестройке; без него берётся первое свободное
+local function buildBase(owner, sameSlot)
 	local ownerId = owner.UserId
-	local slot = freeSlot()
+	local slot = sameSlot or freeSlot()
 	slotTaken[slot] = ownerId
 	local race = raceOf(owner)
 	local cx, cz = Rules.slotCenter(slot)
@@ -329,6 +330,31 @@ local function buildBase(owner)
 	ownerLabel.Text = "Замок игрока " .. owner.DisplayName
 	ownerLabel.Parent = ownerSign
 	return b
+end
+
+-- Перестроить стоящий замок на том же месте. Старый прячется, а не удаляется: новый ищет пол лучом, и крыши
+-- старого ему мешали бы. Не вышло построить — старый возвращается. Всё в одном кадре, игроки этого не видят.
+-- Землю под замком не трогаем: на одном месте она у всех рас одинаковая.
+local function rebuildBase(owner)
+	local ownerId = owner.UserId
+	local old = bases[ownerId]
+	old.model.Parent = nil
+	bases[ownerId] = nil
+	building[owner] = true
+	local ok, result = pcall(buildBase, owner, old.slot)
+	building[owner] = nil
+	if ok then
+		old.model:Destroy()
+		return result
+	end
+	warn("Своя база: " .. tostring(result))
+	local broken = bases[ownerId]
+	if broken then
+		broken.model:Destroy()
+	end
+	bases[ownerId] = old
+	old.model.Parent = folder
+	return nil
 end
 
 -- Построить базу; если не вышло, убрать недостроенное и вернуть nil
@@ -453,7 +479,9 @@ local function noteEmpty(ownerId)
 	b.emptySince = os.clock()
 end
 
-local function putInside(player, b)
+-- onArrived (необязательно) вызывается, когда персонаж действительно оказался в замке: подгрузка мира перед
+-- переносом длится до 5 секунд, и за это время игрока может забрать матч или более новый перенос
+local function putInside(player, b, onArrived)
 	local ownerId = b.owner.UserId
 	local before = where[player]
 	where[player] = ownerId
@@ -464,8 +492,17 @@ local function putInside(player, b)
 	player:SetAttribute("InHomeBase", true)
 	player:SetAttribute("HomeBaseReturn", nil)
 	-- пока мир подгружался, игрока мог забрать матч или Коридор: тогда этот перенос уже не нужен
-	task.spawn(Heroes.teleport, player, spawnFrame(b), function()
-		return where[player] == ownerId and not player:GetAttribute("MatchSide") and not player:GetAttribute("InTrials")
+	task.spawn(function()
+		local character = player.Character
+		local valid = false
+		Heroes.teleport(player, spawnFrame(b), function()
+			valid = where[player] == ownerId and not player:GetAttribute("MatchSide") and not player:GetAttribute("InTrials")
+			return valid
+		end)
+		if valid and onArrived and player.Parent == Players and character and character.Parent
+			and player.Character == character then
+			onArrived()
+		end
 	end)
 end
 
@@ -561,6 +598,13 @@ local function popup(player, kind, from)
 	RequestEvent:FireClient(player, { popup = { kind = kind, from = from and from.UserId, name = from and from.DisplayName } })
 end
 
+-- Можно ли гостю в замок хозяина прямо сейчас: настройка хозяина, дружба и живое приглашение
+local function mayVisit(player, owner, friend)
+	local data = Profiles.get(owner)
+	local rule = data and data.base and data.base.visitors or "friends"
+	return Rules.visitDecision(rule, friend, Rules.hasInvite(invites, player, owner.UserId, os.clock())) == "go"
+end
+
 local function visitOther(player, owner)
 	local ownerId = owner.UserId
 	if where[player] == ownerId then
@@ -575,10 +619,8 @@ local function visitOther(player, owner)
 		sendState(player, "Этого игрока уже нет на сервере.")
 		return false
 	end
-	local data = Profiles.get(owner)
-	local rule = data and data.base and data.base.visitors or "friends"
-	local now = os.clock()
-	if Rules.visitDecision(rule, friend, Rules.hasInvite(invites, player, ownerId, now)) ~= "go" then
+	if not mayVisit(player, owner, friend) then
+		local now = os.clock()
 		-- стучим: хозяин решает сам, кнопками «Пустить» или «Нет»
 		if owner:GetAttribute("MatchSide") then
 			sendState(player, owner.DisplayName .. " сейчас в матче. Попросите пустить позже.")
@@ -603,20 +645,27 @@ local function visitOther(player, owner)
 		sendState(player, "Этого игрока уже нет на сервере.")
 		return false
 	end
+	if not mayVisit(player, owner, friend) then
+		sendState(player, owner.DisplayName .. " больше не пускает гостей.") -- закрыл замок, пока мы собирались
+		return false
+	end
 	local b = ensureBase(owner)
 	if not b then
 		sendState(player, "Замок не построился, попробуйте ещё раз.")
 		return false
 	end
-	putInside(player, b)
-	-- приглашение одноразовое, но тратится только теперь, когда гость действительно вошёл
-	if invites[player] then
-		invites[player][ownerId] = nil
-	end
-	if knocks[owner] then
-		knocks[owner][player] = nil
-	end
-	Heroes.notify(owner, player.DisplayName .. " зашёл к вам в замок")
+	putInside(player, b, function()
+		-- приглашение одноразовое, но тратится только теперь, когда гость действительно в замке
+		if invites[player] then
+			invites[player][ownerId] = nil
+		end
+		if knocks[owner] then
+			knocks[owner][player] = nil
+		end
+		if owner.Parent == Players then
+			Heroes.notify(owner, player.DisplayName .. " зашёл к вам в замок")
+		end
+	end)
 	broadcast()
 	return true
 end
@@ -738,7 +787,9 @@ end
 ------------------------------------------------------------------
 function applyRace(player, race)
 	local oldRace = raceOf(player)
+	local savedRace, savedResidents
 	Profiles.update(player, function(data)
+		savedRace, savedResidents = data.base.race, data.base.residents
 		data.base.race = race
 		-- жители прошлой расы переезжают вместе с замком: те же классы, новая раса
 		local moved = {}
@@ -757,15 +808,17 @@ function applyRace(player, race)
 				table.insert(visitors, p)
 			end
 		end
-		destroyBase(player.UserId)
-		local nb = safeBuild(player)
-		for _, p in ipairs(visitors) do
-			if nb then
+		local nb = rebuildBase(player)
+		if nb then
+			for _, p in ipairs(visitors) do
 				putInside(p, nb)
-			else
-				HomeBase.leave(p) -- нового замка нет, а старый уже убран: всех в лобби
-				sendState(p, "Замок не построился, попробуйте ещё раз.")
 			end
+		else
+			-- остаётся прежний замок, и в профиле прежняя раса; все стоят там, где стояли
+			Profiles.update(player, function(data)
+				data.base.race, data.base.residents = savedRace, savedResidents
+			end)
+			sendState(player, "Новый замок не построился, оставили прежний.")
 		end
 	end
 	broadcast()

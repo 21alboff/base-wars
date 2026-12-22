@@ -3088,8 +3088,12 @@ if SCENARIO == "homeguard" then
 		status = function() return "ok" end,
 		onLoaded = function() end,
 	}
+	local streaming = 0 -- сколько секунд «подгружается мир» перед переносом
 	__CACHE.Heroes = {
 		teleport = function(p, cf, stillValid)
+			if streaming > 0 then
+				task.wait(streaming)
+			end
 			if not stillValid or stillValid() then
 				p.Character.PrimaryPart.CFrame = cf
 			end
@@ -3118,6 +3122,7 @@ if SCENARIO == "homeguard" then
 		root.CFrame = CFrame.new(0, 0, 0)
 		root.Parent = ch
 		ch.PrimaryPart = root
+		ch.Parent = workspace
 		p.Character = ch
 		p.Parent = PlayersService
 		profiles[p] = { base = { race = "Kingdom", residents = {}, visitors = "friends" } }
@@ -3218,8 +3223,58 @@ if SCENARIO == "homeguard" then
 	send(A, "letIn", 2)
 	check(Home.isInside(B), "хозяин впустил постучавшего")
 
-	-- гость перешёл к себе: опустевший чужой замок убирается
+	-- матч забрал гостя во время подгрузки мира: приглашение не потрачено
+	send(B, "leave")
+	pass(11)
+	send(A, "invite", 2)
+	streaming = 3
+	send(B, "visit", 1)
+	pass(1)
+	B:SetAttribute("MatchSide", 2)
+	pass(4)
+	B:SetAttribute("MatchSide", nil)
+	streaming = 0
+	check(not Home.isInside(B), "матч прервал перенос в гости")
+	send(B, "visit", 1)
+	check(Home.isInside(B), "приглашение после прерванного переноса ещё действует")
+	send(B, "leave")
+	send(B, "visit", 1)
+	check(not Home.isInside(B), "после удавшегося входа приглашение потрачено")
+
+	-- хозяин закрыл замок, пока гость собирался
+	send(A, "setVisitors", "all")
+	pass(0.6)
+	ask(B, "visit", 1)
+	ask(A, "setVisitors", "nobody")
+	pass(0.3)
+	check(not Home.isInside(B), "закрытый во время ожидания замок не пускает")
+
+	-- сбой перестройки: прежний замок, раса и гости на месте
+	send(A, "setVisitors", "all")
+	send(B, "visit", 1)
+	pass(5)
+	local oldModel, spot = baseOf(A), B.Character.PrimaryPart.Position
+	buildFails = true
+	send(A, "setRace", "Midnight")
+	buildFails = false
+	check(oldModel ~= nil and baseOf(A) == oldModel and raceIn(A) == "Temple", "сбой перестройки оставляет прежний замок и расу")
+	check(Home.isInside(B) and (B.Character.PrimaryPart.Position - spot).Magnitude < 1, "гость при сбое остаётся на месте")
+	pass(5)
+	send(A, "setRace", "Midnight")
+	local left = 0
+	for _, m in ipairs(workspace:FindFirstChild("HomeBases"):GetChildren()) do
+		if m.Name == "HomeBase_1" then
+			left += 1
+		end
+	end
+	check(left == 1 and baseOf(A) ~= oldModel and raceIn(A) == "Midnight" and Home.isInside(B), "удачная перестройка меняет замок, гость внутри")
+
+	-- гость перешёл из чужого замка к себе: опустевший чужой убирается
+	send(A, "setVisitors", "all")
+	send(B, "visit", 1)
+	send(A, "setVisitors", "all")
 	send(B, "enter")
+	send(A, "setVisitors", "friends")
 	pass(62)
 	check(baseOf(A) == nil and baseOf(B) ~= nil, "замок, из которого ушли в другой замок, убирается")
 
