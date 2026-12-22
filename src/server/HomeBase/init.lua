@@ -18,6 +18,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Races = require(Shared:WaitForChild("Races"))
+local Economy = require(Shared:WaitForChild("Economy"))
 local Schema = require(Shared:WaitForChild("ProfileSchema"))
 local Rules = require(Shared:WaitForChild("HomeBaseRules"))
 local HomeWorlds = require(Shared:WaitForChild("HomeWorlds")) -- описание локации каждой расы
@@ -89,9 +90,24 @@ local function profileBase(player)
 	return data and data.base, data
 end
 
+-- Базы рас, кроме Королевства, покупаются в лавке гоблина (Shared.Economy). Закрытую не ставим,
+-- даже если в матче игрок выбрал эту расу. Пока профиль не загружен, известно только Королевство.
+local function ownsBase(player, race)
+	if not isRace(race) then
+		return false
+	end
+	local data = Profiles.get(player)
+	if not data then
+		return race == Races.Default
+	end
+	return Economy.ownsBase(data, race)
+end
+
 local function raceOf(player)
 	local base, data = profileBase(player)
-	return Rules.baseRace(base, (data and data.lastRace) or player:GetAttribute("Race"), isRace, Races.Default)
+	return Rules.baseRace(base, (data and data.lastRace) or player:GetAttribute("Race"), function(race)
+		return ownsBase(player, race)
+	end, Races.Default)
 end
 
 local function residentsOf(player, race)
@@ -545,12 +561,17 @@ local function sendState(player, note)
 	for _, r in ipairs(residentsOf(player, raceOf(player))) do
 		table.insert(own, Rules.residentId(r.race, r.class))
 	end
+	local owned = {} -- какие базы открыты: { раса = true }
+	for _, id in ipairs(Races.Order) do
+		owned[id] = ownsBase(player, id) or nil
+	end
 	RequestEvent:FireClient(player, {
 		inside = b ~= nil,
 		owner = ownerId,
 		ownerName = b and b.owner.DisplayName or nil,
 		race = race,
 		myRace = raceOf(player),
+		ownedRaces = owned,
 		residents = own,
 		maxResidents = Rules.MAX_RESIDENTS,
 		visitors = base and base.visitors or "friends",
@@ -573,6 +594,7 @@ local function spawnFrame(b)
 	return placeFrame(b, b.land.spawn) * CFrame.new(0, 3.5, 0)
 end
 
+local BASE_CLOSED = "Эта база ещё закрыта. Её продаёт гоблин в лавке на площади."
 local BLOCK_TEXT = {
 	match = "Во время матча на базу не попасть. Сначала доиграйте или выйдите из матча.",
 	trials = "Сначала выйдите из Коридора испытаний.",
@@ -677,6 +699,10 @@ local function enterOwn(player, race)
 	end
 	if building[player] then
 		sendState(player, "Замок ещё строится, подождите пару секунд.")
+		return false
+	end
+	if isRace(race) and not ownsBase(player, race) then
+		sendState(player, BASE_CLOSED)
 		return false
 	end
 	if isRace(race) and race ~= raceOf(player) then
@@ -963,6 +989,10 @@ end
 
 local function setRace(player, race)
 	if not isRace(race) then
+		return
+	end
+	if not ownsBase(player, race) then
+		sendState(player, BASE_CLOSED)
 		return
 	end
 	if takeRebuild(player) then

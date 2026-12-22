@@ -311,6 +311,63 @@ for id, before in pairs({ [31] = false, [32] = true }) do
 	check(stored(id).tutorial.done == true, "и это записано")
 end
 
+-- Лавка гоблина: покупка за печати записана сразу, повтор и спам не списывают
+do
+	local p = join(50)
+	advance(1)
+	local data = Profiles.get(p)
+	data.currencies.seals = 400
+	local function reply()
+		for i = #sent, 1, -1 do
+			if sent[i][1] == "Request" and sent[i][2] == p then
+				return sent[i][3]
+			end
+		end
+	end
+	check(data.shop.deal.day == Economy.dayOf(os.time()), "предложение дня выбрано при входе")
+	data.shop.deal.id = "" -- скидка сбила бы числа ниже
+	shopEvent.OnServerEvent:Fire(p, "buy", "weapon", "weapon2", 1)
+	check(reply().ok and reply().request == 1 and data.trials.weapon == 2 and data.currencies.seals == 250, "оружие куплено")
+	check(stored(50).trials.weapon == 2, "покупка сразу записана")
+	shopEvent.OnServerEvent:Fire(p, "buy", "weapon", "weapon3", 2)
+	check(not reply().ok and data.trials.weapon == 2, "второй запрос подряд отклонён")
+	advance(1)
+	shopEvent.OnServerEvent:Fire(p, "buy", "weapon", "weapon2", 3)
+	check(not reply().ok and data.currencies.seals == 250, "старый ключ не покупает следующий уровень")
+	for _, junk in ipairs({ {}, 5, true, 0 / 0 }) do
+		advance(1)
+		shopEvent.OnServerEvent:Fire(p, "buy", junk, junk, junk)
+		shopEvent.OnServerEvent:Fire(p, "buy", junk, junk, 4)
+	end
+	check(data.currencies.seals == 250, "мусор ничего не покупает")
+
+	-- Robux: одна оплата выдаётся один раз и записывается
+	table.insert(Players.list, p)
+	local receipt = { PlayerId = 50, ProductId = 9003, PurchaseId = "r1" }
+	check(Marketplace.ProcessReceipt(receipt) == "granted" and data.trials.stones == 1, "камень за Robux выдан")
+	check(Marketplace.ProcessReceipt(receipt) == "granted" and data.trials.stones == 1, "повтор той же оплаты не выдаёт второй раз")
+	check(stored(50).trials.stones == 1, "и записан")
+	check(Marketplace.ProcessReceipt({ PlayerId = 50, ProductId = 9002, PurchaseId = "r2" }) == "granted"
+		and data.currencies.seals == 250 + Economy.WeaponPrice[2], "оружие уже есть: вернули печатями")
+	check(Marketplace.ProcessReceipt({ PlayerId = 50, ProductId = 1, PurchaseId = "r3" }) == "notYet", "неизвестный товар ждёт")
+	check(Marketplace.ProcessReceipt({ PlayerId = 51, ProductId = 9003, PurchaseId = "r4" }) == "notYet", "игрока нет: оплата ждёт")
+	table.clear(Players.list)
+	leave(p)
+	advance(1)
+
+	-- занятый профиль: печати на временной копии не тратятся
+	lockBy(52, nil, 0)
+	local busy = join(52)
+	advance(120)
+	check(Profiles.isBusy(busy), "профиль занят")
+	Profiles.get(busy).currencies.seals = 1000
+	shopEvent.OnServerEvent:Fire(busy, "buy", "power2", "power2", 1)
+	shopEvent.OnServerEvent:Fire(busy, "buy", "weapon", "weapon2", 2)
+	check(Profiles.get(busy).currencies.seals == 1000 and Profiles.get(busy).trials.weapon == 1, "на временной копии не продаём")
+	leave(busy)
+	advance(1)
+end
+
 if failed > 0 then
 	error("профили на сервере: ошибок " .. failed)
 end

@@ -1,0 +1,416 @@
+-- ModuleScript "Economy" -> ReplicatedStorage.Shared
+-- Печати вне матча и лавка гоблина в лобби: доход лесопилки и рудника, товары, цены, предложение дня.
+-- Все цены и темп лежат здесь, их можно менять без правок другого кода. Без обращений к Roblox: tests/economy.luau.
+--
+-- Правила (решения ilias, 22.12):
+--   * главный доход это матчи (MatchRewards); Коридор и база приносят намного меньше;
+--   * оружие, манекены и бусты работают только в Коридоре, в матчах все равны;
+--   * печати за Robux не продаются, случайных наборов нет;
+--   * базы рас, кроме Королевства, покупаются; играть любой расой в матче можно сразу.
+--
+-- Все функции, которые меняют data, зовите внутри Profiles.update. now — os.time().
+
+local Schema, TrialRules, MatchRewards, Races
+if script then
+	Schema = require(script.Parent:WaitForChild("ProfileSchema"))
+	TrialRules = require(script.Parent:WaitForChild("TrialRules"))
+	MatchRewards = require(script.Parent:WaitForChild("MatchRewards"))
+	Races = require(script.Parent:WaitForChild("Races"))
+else
+	Schema = require("./" .. "ProfileSchema")
+	TrialRules = require("./" .. "TrialRules")
+	MatchRewards = require("./" .. "MatchRewards")
+	Races = require("./" .. "Races")
+end
+
+local Economy = {}
+
+------------------------------------------------------------------
+-- Лесопилка и рудник: один доход на игрока, на базе любой расы
+------------------------------------------------------------------
+Economy.Producers = {
+	sawmill = { name = "Лесопилка", rate = 3, double = "sawmill2" }, -- rate: печатей в час
+	quarry = { name = "Рудник", rate = 3, double = "quarry2" },
+}
+Economy.ProducerOrder = { "sawmill", "quarry" }
+Economy.StorageHours = { 8, 12, 16 } -- сколько часов копится на складе 1, 2 и 3 уровня
+
+local function rateOf(data, id)
+	local p = Economy.Producers[id]
+	return p.rate * (data.shop.owned[p.double] and 2 or 1)
+end
+
+local function capOf(data, id)
+	return rateOf(data, id) * Economy.StorageHours[math.clamp(data.shop.storage, 1, #Economy.StorageHours)]
+end
+
+-- Сколько накоплено к моменту now. Часы, ушедшие назад, ничего не отнимают.
+local function storedOf(data, id, now)
+	local s = data.base.income[id]
+	local hours = math.max(0, now - s.since) / 3600
+	return math.min(math.max(s.bank, capOf(data, id)), s.bank + hours * rateOf(data, id))
+end
+
+-- Здание поставлено: с этого момента копит. Повторный вызов ничего не меняет.
+function Economy.startProducer(data, id, now)
+	if not Economy.Producers[id] or data.base.income[id] then
+		return false
+	end
+	data.base.income[id] = { since = now, bank = 0 }
+	return true
+end
+
+-- { stored, cap, rate } или nil, если здания ещё нет
+function Economy.producer(data, id, now)
+	if not Economy.Producers[id] or not data.base.income[id] then
+		return nil
+	end
+	return { stored = math.floor(storedOf(data, id, now)), cap = capOf(data, id), rate = rateOf(data, id) }
+end
+
+-- Пересчитать накопленное по старой скорости перед тем, как скорость или склад изменятся
+local function settle(data, now)
+	for id in pairs(Economy.Producers) do
+		local s = data.base.income[id]
+		if s then
+			s.bank = storedOf(data, id, now)
+			s.since = now
+		end
+	end
+end
+
+-- Забрать всё накопленное. Дробный остаток не пропадает. Возвращает, сколько печатей прибавилось.
+function Economy.collect(data, now)
+	settle(data, now)
+	local total = 0
+	for id in pairs(Economy.Producers) do
+		local s = data.base.income[id]
+		if s then
+			local whole = math.floor(s.bank)
+			s.bank -= whole
+			total += whole
+		end
+	end
+	local before = data.currencies.seals
+	return (Schema.addCurrency(data, "seals", total) or before) - before
+end
+
+------------------------------------------------------------------
+-- Базы рас
+------------------------------------------------------------------
+function Economy.ownsBase(data, race)
+	return race == Races.Default or data.base.owned[race] == true
+end
+
+------------------------------------------------------------------
+-- Товары
+------------------------------------------------------------------
+Economy.Sections = {
+	{ id = "weapon", name = "Коридор" },
+	{ id = "base", name = "База" },
+	{ id = "looks", name = "Облики" },
+	{ id = "boost", name = "Бусты" },
+}
+
+-- Цены лестниц: [уровень] = печати, Robux
+Economy.WeaponPrice = { [2] = 150, [3] = 300, [4] = 500, [5] = 750, [6] = 1000, [7] = 1300, [8] = 1600, [9] = 2000, [10] = 2400 }
+Economy.WeaponRobux = { [2] = 49, [3] = 79, [4] = 129, [5] = 179, [6] = 249, [7] = 299, [8] = 349, [9] = 399, [10] = 449 }
+Economy.DummyPrice = { [2] = 200, [3] = 450, [4] = 750, [5] = 1100, [6] = 1500 } -- по ступеням TrialRules.DummyMults
+Economy.DummyRobux = { [2] = 49, [3] = 99, [4] = 149, [5] = 199, [6] = 249 }
+Economy.StoragePrice = { [2] = 250, [3] = 500 }
+Economy.StorageRobux = { [2] = 49, [3] = 99 }
+Economy.BASE_PRICE = 1200
+Economy.BASE_ROBUX = 299
+Economy.BOOST_MAX = 5 -- сколько одинаковых бустов можно держать в запасе
+Economy.DEAL_SHARE = 0.75 -- предложение дня: доля обычной цены
+
+-- Каждый товар: id, section, state(data) -> { key, name, note, price?, robux?, owned?, locked? }.
+-- key — что именно продаётся сейчас (например "weapon3"): по нему же названы товары Robux в ShopProducts.
+-- give(data, now) выдаёт следующую ступень. deal = true: может стать предложением дня.
+local Items = {}
+local byId = {}
+local function item(def)
+	table.insert(Items, def)
+	byId[def.id] = def
+end
+
+item({
+	id = "weapon", section = "weapon", deal = true,
+	state = function(data)
+		local t = data.trials
+		local nextLevel = t.weapon + 1
+		if nextLevel > TrialRules.MaxWeapon then
+			return { name = TrialRules.weaponName(t.weapon), note = "Последний уровень оружия", owned = true }
+		end
+		local left = 1 - TrialRules.progress(t)
+		local note = string.format("Уровень %d для зала %d. Урон %d вместо %d", nextLevel, nextLevel,
+			TrialRules.weaponDamage(nextLevel, t.power2), TrialRules.weaponDamage(t.weapon, t.power2))
+		if left < 1 then
+			note ..= string.format(". Прокачка снизила цену на %d%%", math.floor((1 - left) * 100))
+		end
+		return {
+			key = "weapon" .. nextLevel, name = TrialRules.weaponName(nextLevel), note = note,
+			price = math.max(1, math.ceil(Economy.WeaponPrice[nextLevel] * left)), robux = Economy.WeaponRobux[nextLevel],
+		}
+	end,
+	give = function(data)
+		data.trials.weapon += 1
+		data.trials.weaponXp = 0
+	end,
+})
+item({
+	id = "power2", section = "weapon", deal = true,
+	state = function(data)
+		return { key = "power2", name = "Сила ×2 навсегда", note = "Вдвое больше урона в Коридоре. В матчах не действует",
+			price = 1500, robux = 399, owned = data.trials.power2 }
+	end,
+	give = function(data)
+		data.trials.power2 = true
+	end,
+})
+item({
+	id = "dummy", section = "weapon", deal = true,
+	state = function(data)
+		local rank = data.trials.dummy + 1
+		local mult = TrialRules.DummyMults[rank]
+		if not mult then
+			return { name = "Манекен ×" .. TrialRules.dummyMult(data.trials), note = "Лучший манекен", owned = true }
+		end
+		return { key = "dummy" .. mult, name = "Манекен ×" .. mult, note = "Оружие качается на манекене в " .. mult .. " раза быстрее, чем на простом",
+			price = Economy.DummyPrice[rank], robux = Economy.DummyRobux[rank] }
+	end,
+	give = function(data)
+		data.trials.dummy += 1
+	end,
+})
+
+for _, id in ipairs(Economy.ProducerOrder) do
+	local p = Economy.Producers[id]
+	item({
+		id = p.double, section = "base", deal = true,
+		state = function(data)
+			return { key = p.double, name = p.name .. " ×2", note = string.format("%d печатей в час вместо %d", p.rate * 2, p.rate),
+				price = 400, robux = 149, owned = data.shop.owned[p.double] == true,
+				locked = not data.base.income[id] and "Сначала поставьте здание на своей базе" or nil }
+		end,
+		give = function(data, now)
+			settle(data, now)
+			data.shop.owned[p.double] = true
+		end,
+	})
+end
+item({
+	id = "storage", section = "base", deal = true,
+	state = function(data)
+		local rank = data.shop.storage + 1
+		local hours = Economy.StorageHours[rank]
+		if not hours then
+			return { name = "Большой склад", note = "Самый большой склад", owned = true }
+		end
+		return { key = "storage" .. rank, name = "Склад на " .. hours .. " часов",
+			note = string.format("Печати копятся без вас %d часов вместо %d", hours, Economy.StorageHours[rank - 1]),
+			price = Economy.StoragePrice[rank], robux = Economy.StorageRobux[rank],
+			locked = next(data.base.income) == nil and "Сначала поставьте лесопилку или рудник" or nil }
+	end,
+	give = function(data, now)
+		settle(data, now)
+		data.shop.storage += 1
+	end,
+})
+local BASE_NAMES = { Midnight = "База Детей Полуночи", Temple = "База Лотоса", Pirates = "База пиратов" }
+for _, race in ipairs(Races.Order) do
+	if race ~= Races.Default then
+		item({
+			id = "base_" .. race, section = "base", deal = true, race = race,
+			state = function(data)
+				return { key = "base_" .. race, name = BASE_NAMES[race] or ("База: " .. Races.get(race).name),
+					note = "Новая локация для своего замка. Прежняя база остаётся", price = Economy.BASE_PRICE,
+					robux = Economy.BASE_ROBUX, owned = Economy.ownsBase(data, race) }
+			end,
+			give = function(data)
+				data.base.owned[race] = true
+			end,
+		})
+	end
+end
+
+item({
+	id = "looks", section = "looks",
+	state = function(data)
+		local n = MatchRewards.nextPaid(data)
+		if not n then
+			return { name = "Путь наград", note = "Все облики пути собраны", owned = true }
+		end
+		return { key = "looks_" .. n.id, name = n.name, note = "Следующая награда пути. Только внешний вид", price = n.price }
+	end,
+	-- выдача и списание у пути наград свои: Economy.buy зовёт MatchRewards.claim
+})
+
+item({
+	id = "stone", section = "boost",
+	state = function(data)
+		return { key = "stone", name = "Точильный камень", price = 100, robux = 25,
+			note = string.format("Манекен качает вдвое быстрее, %d минут с первого удара. В запасе: %d",
+				TrialRules.STONE_SECONDS / 60, data.trials.stones),
+			locked = data.trials.stones >= Economy.BOOST_MAX and "Запас полон" or nil }
+	end,
+	give = function(data)
+		data.trials.stones += 1
+	end,
+})
+item({
+	id = "elixir", section = "boost",
+	state = function(data)
+		return { key = "elixir", name = "Эликсир спокойствия", price = 40, robux = 15,
+			note = string.format("+%d секунд до ярости босса. Выпивается сам в новом зале. В запасе: %d",
+				TrialRules.ELIXIR_SECONDS, data.trials.elixirs),
+			locked = data.trials.elixirs >= Economy.BOOST_MAX and "Запас полон" or nil }
+	end,
+	give = function(data)
+		data.trials.elixirs += 1
+	end,
+})
+Economy.Items = Items
+
+------------------------------------------------------------------
+-- Предложение дня: один товар дешевле, у каждого игрока свой, выбирается раз в день
+------------------------------------------------------------------
+function Economy.dayOf(now)
+	return Schema.dayNumber(now)
+end
+
+-- key запоминается вместе с товаром: купил его, и до завтра новой скидки нет
+function Economy.rollDeal(data, now)
+	local day = Schema.dayNumber(now)
+	local deal = data.shop.deal
+	if deal.day >= day then
+		return
+	end
+	local pool = {}
+	for _, it in ipairs(Items) do
+		if it.deal then
+			local s = it.state(data)
+			if not s.owned and not s.locked then
+				table.insert(pool, { id = it.id, key = s.key })
+			end
+		end
+	end
+	deal.day = day
+	local pick = #pool > 0 and pool[day % #pool + 1] or nil
+	deal.id, deal.key = pick and pick.id or "", pick and pick.key or ""
+end
+
+-- Что показать в лавке: state товара плюс id, section, race и, если действует скидка, full (цена без неё)
+function Economy.view(data, id, now)
+	local it = byId[id]
+	if not it then
+		return nil
+	end
+	local s = it.state(data)
+	s.id, s.section, s.race = it.id, it.section, it.race
+	local deal = data.shop.deal
+	if s.price and not s.owned and deal.id == id and deal.key == s.key and deal.day == Schema.dayNumber(now) then
+		s.full = s.price
+		s.price = math.max(1, math.ceil(s.price * Economy.DEAL_SHARE))
+	end
+	return s
+end
+
+-- Покупка за печати. key — что игрок видел в окне: если товар уже другой, не продаём вслепую.
+-- Возвращает true, название; или false, причина для игрока.
+function Economy.buy(data, id, key, race, now)
+	local s = type(id) == "string" and Economy.view(data, id, now)
+	if not s then
+		return false, "Такого товара нет."
+	elseif s.owned then
+		return false, "Это у вас уже есть."
+	elseif s.key ~= key then
+		return false, "Товар обновился, посмотрите ещё раз."
+	elseif s.locked then
+		return false, s.locked .. "."
+	end
+	if id == "looks" then
+		return MatchRewards.claim(data, MatchRewards.nextPaid(data).id, race)
+	end
+	if not Schema.spendCurrency(data, "seals", s.price) then
+		return false, "Не хватает печатей."
+	end
+	byId[id].give(data, now)
+	return true, s.name
+end
+
+------------------------------------------------------------------
+-- Покупки за Robux
+------------------------------------------------------------------
+-- Все ключи товаров, которые можно продавать за Robux: { key, name, robux } по порядку.
+-- По этому списку создаются товары в кабинете (Shared.ShopProducts).
+function Economy.robuxList()
+	local out = {}
+	local function add(key, name, robux)
+		table.insert(out, { key = key, name = name, robux = robux })
+	end
+	for level = 2, TrialRules.MaxWeapon do
+		add("weapon" .. level, "Оружие: " .. TrialRules.weaponName(level), Economy.WeaponRobux[level])
+	end
+	for rank = 2, #TrialRules.DummyMults do
+		add("dummy" .. TrialRules.DummyMults[rank], "Манекен ×" .. TrialRules.DummyMults[rank], Economy.DummyRobux[rank])
+	end
+	for rank = 2, #Economy.StorageHours do
+		add("storage" .. rank, "Склад на " .. Economy.StorageHours[rank] .. " часов", Economy.StorageRobux[rank])
+	end
+	local blank = Schema.defaults()
+	for _, it in ipairs(Items) do
+		local s = it.state(blank)
+		if s.robux and it.id ~= "weapon" and it.id ~= "dummy" and it.id ~= "storage" then
+			add(s.key, s.name, s.robux)
+		end
+	end
+	return out
+end
+
+-- Выдать оплаченное. Деньги уже списаны Roblox, поэтому товар выдаётся всегда: если игрок за это время
+-- получил его сам, вместо товара приходят печати по обычной цене. Возвращает true и текст, или false.
+function Economy.grantPaid(data, key, now)
+	local function refund(price)
+		Schema.addCurrency(data, "seals", price)
+		return true, string.format("Это у вас уже было, вместо покупки: %d печатей", price)
+	end
+	local level = tonumber(string.match(key, "^weapon(%d+)$"))
+	if level and Economy.WeaponPrice[level] then
+		if data.trials.weapon >= level then
+			return refund(Economy.WeaponPrice[level])
+		end
+		data.trials.weapon, data.trials.weaponXp = level, 0
+		return true, TrialRules.weaponName(level)
+	end
+	local mult = tonumber(string.match(key, "^dummy(%d+)$"))
+	local dummyRank = mult and table.find(TrialRules.DummyMults, mult)
+	if dummyRank and dummyRank > 1 then
+		if data.trials.dummy >= dummyRank then
+			return refund(Economy.DummyPrice[dummyRank])
+		end
+		data.trials.dummy = dummyRank
+		return true, "Манекен ×" .. mult
+	end
+	local storage = tonumber(string.match(key, "^storage(%d+)$"))
+	if storage and Economy.StoragePrice[storage] then
+		if data.shop.storage >= storage then
+			return refund(Economy.StoragePrice[storage])
+		end
+		settle(data, now)
+		data.shop.storage = storage
+		return true, "Склад на " .. Economy.StorageHours[storage] .. " часов"
+	end
+	local it = byId[key]
+	if not it or not it.give or it.id == "weapon" or it.id == "dummy" or it.id == "storage" then
+		return false
+	end
+	local s = it.state(data)
+	if s.owned then
+		return refund(s.price)
+	end
+	it.give(data, now)
+	return true, s.name
+end
+
+return Economy

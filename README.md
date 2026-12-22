@@ -95,11 +95,16 @@ src/client/EmoteFX.client.lua      — жесты героя «Приветст�
 tests/rewards.luau          — награды между матчами: один раз на матч, по очереди, 20 матчей по таблице; превью карточки: python3 tests/preview/rewardcard.py phone out.png --case win
 src/shared/PlayerStats.lua          — статистика игрока: матчи по режимам и сложности бота, любимые раса и класс, золото в казну, лагеря, башни, рекорды (проверяет tests/stats.luau)
 src/client/StatsUI.client.lua      — окно «Статистика» (кнопки в углу выбора расы в лобби, на своей базе и на карточке итога матча); превью: python3 tests/preview/rewardcard.py phone out.png --case stats
-src/shared/TrialRules.lua          — Коридор испытаний: сила палки, уровни, существа Коридора, награды (проверяет tests/trials.luau)
-src/server/Trials/                 — Коридор испытаний на сервере: вход и выход, палка, манекен, бой с таймером; Build.lua — постройка коридора, Monsters.lua — свои копии существ
+src/shared/TrialRules.lua          — Коридор испытаний: оружие, залы, ярость, существа Коридора, награды (проверяет tests/trials.luau)
+src/server/Trials/                 — Коридор испытаний на сервере: вход и выход, оружие, манекен, бой с таймером; Build.lua — постройка коридора, Monsters.lua — свои копии существ
 src/server/TrialServer.server.lua  — запускает Коридор и вешает вход на портал в лобби
-src/client/TrialUI.client.lua      — сила палки, таймер боя, подсказка и итог боя в Коридоре
-tests/trials.luau           — Коридор: прокачка палки, открытие уровней, облики, Знаки и запас по времени на каждом уровне
+src/client/TrialUI.client.lua      — оружие, таймер до ярости, подсказка и итог боя в Коридоре
+src/shared/Economy.lua             — лавка гоблина в лобби: товары, цены, предложение дня, доход лесопилки и рудника, открытые базы (проверяет tests/economy.luau)
+src/shared/ShopProducts.lua        — номера товаров за Robux из кабинета; пока 0, кнопки Robux нет
+src/server/LobbyShopServer.server.lua — покупки за печати и выдача оплаченного за Robux (ProcessReceipt)
+src/client/LobbyShopUI.client.lua  — окно лавки гоблина в лобби
+tests/economy.luau          — доход, покупки, выдача за Robux и темп прокачки по дням
+tests/trials.luau           — Коридор: прокачка оружия, манекен, бусты, залы, облики, печати и запас по времени на каждом уровне
 src/client/SkillsUI.client.lua     — уровень героя, панель способностей, выбор варианта и карточек, выбор класса
 src/client/TutorialUI.client.lua   — обучение новичка по шагам (кнопки телефона или клавиши) и подсказки над лагерями
 src/shared/Tutorial.lua            — тексты и порядок шагов обучения (проверяет tests/tutorial.luau)

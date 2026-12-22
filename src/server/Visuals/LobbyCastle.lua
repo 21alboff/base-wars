@@ -357,11 +357,11 @@ local function merchant(model)
 	Kit.noShadow(k.box(15.8, 4, 0.3, 0, 12.6, -8, FRAME, M.Wood))
 	site(tent, "Lobby_ShopFrame", k.origin * CFrame.new(0, 10.15, -8.4), { 16.7, 6.65, 0.9 }, { exact = true })
 	label(face(board, "ShopLabel", rgb(52, 32, 22)), "Title", 0.12, 0.76, "Лавка торговца", Enum.Font.GothamBlack, rgb(255, 244, 214))
-	-- кнопку слушает клиент (CollectionUI): открывается окно украшений за печати
+	-- кнопку слушает клиент (LobbyShopUI): открывается лавка
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = "MerchantShop"
 	prompt.ActionText = "Открыть лавку"
-	prompt.ObjectText = "Торговец: украшения за печати"
+	prompt.ObjectText = "Гоблин: оружие, база, облики"
 	prompt.HoldDuration = 0
 	prompt.MaxActivationDistance = 14
 	prompt.RequiresLineOfSight = false

@@ -13,87 +13,111 @@ local function check(ok, text)
 	end
 end
 
--- Палка: урон растёт с уровнем, опыт переходит на следующий уровень
-check(Rules.stickDamage(1) == 6 and Rules.stickDamage(5) == 14, "урон палки 6 на 1 уровне и 14 на 5")
-check(Rules.stickNeed(1) == 20 and Rules.stickNeed(2) == 35, "опыт до 2 и 3 уровня")
+-- Оружие: урон растёт с уровнем, прокачка переходит на следующий уровень
+local NOW = 20000 * 86400 + 100
+check(Rules.weaponDamage(1) == 10 and Rules.weaponDamage(2) == 14, "урон 10 и 14")
+check(Rules.weaponDamage(3, true) == 2 * Rules.weaponDamage(3), "сила ×2 удваивает урон")
+check(#Rules.Weapons == #Rules.Levels, "залов столько же, сколько уровней оружия")
 local t = Schema.defaults().trials
-check(Rules.addStickXp(t, 19) == 0 and t.stickLevel == 1 and t.stickXp == 19, "19 опыта: ещё 1 уровень")
-check(Rules.addStickXp(t, 1) == 1 and t.stickLevel == 2 and t.stickXp == 0, "20 опыта: 2 уровень")
-check(Rules.addStickXp(t, 100) == 2 and t.stickLevel == 4 and t.stickXp == 15, "100 опыта сразу: два уровня и остаток")
-check(Rules.addStickXp(t, -5) == 0 and Rules.addStickXp(t, 0 / 0) == 0, "отрицательный и NaN опыт не принимаются")
-local top = { stickLevel = Rules.Stick.maxLevel, stickXp = 0 }
-check(Rules.addStickXp(top, 1000) == 0 and top.stickLevel == Rules.Stick.maxLevel and top.stickXp == 0, "палка на пределе не растёт")
+local need = Rules.weaponNeed(1)
+check(Rules.addXp(t, need - 1) == 0 and t.weapon == 1, "не хватает одного опыта")
+check(Rules.addXp(t, 1) == 1 and t.weapon == 2 and t.weaponXp == 0, "второй уровень")
+check(Rules.addXp(t, 0 / 0) == 0 and Rules.addXp(t, math.huge) == 0 and Rules.addXp(t, -5) == 0, "плохой опыт отклонён")
+Rules.addXp(t, 1e9)
+check(t.weapon == Rules.MaxWeapon and t.weaponXp == 0 and Rules.weaponNeed(t.weapon) == nil, "последний уровень")
 
--- Манекен: обычный удар 1, третий удар серии 2, сильный 3
-check(Rules.dummyXp("light", 1) == 1 and Rules.dummyXp("light", 3) == 2 and Rules.dummyXp("heavy", 0) == 3, "опыт с манекена")
+-- Манекен: ступени, усталость, точильный камень
+t = Schema.defaults().trials
+Rules.hitDummy(t, "light", 1, NOW)
+Rules.hitDummy(t, "light", 3, NOW)
+Rules.hitDummy(t, "heavy", 0, NOW)
+check(t.weaponXp == 6, "обычный 1, третий удар 2, сильный 3")
+t.dummy = 3
+Rules.hitDummy(t, "light", 1, NOW)
+check(t.weaponXp == 10, "манекен ×4")
+t.stones = 1
+local hit = Rules.hitDummy(t, "light", 1, NOW)
+check(hit.stone and t.stones == 0 and t.weaponXp == 18, "камень включился с первого удара и удвоил")
+Rules.hitDummy(t, "light", 1, NOW + Rules.STONE_SECONDS)
+check(t.weaponXp == 22, "камень кончился")
+t.dayXp = Rules.FULL_MINUTES * Rules.XP_PER_MINUTE
+Rules.hitDummy(t, "light", 1, NOW + 2 * Rules.STONE_SECONDS)
+check(t.weaponXp == 23 and Rules.isTired(t, NOW), "усталый манекен качает вчетверо слабее")
+check(not Rules.isTired(t, NOW + 86400), "на следующий день манекен отдохнул")
+check(Rules.isTired((function() t.dayXp = 1e6; return t end)(), NOW - 5 * 86400), "часы назад счётчик не сбрасывают")
+t = Schema.defaults().trials
+t.weapon, t.stones = Rules.MaxWeapon, 2
+Rules.hitDummy(t, "light", 1, NOW)
+check(t.stones == 2, "на последнем уровне камень не тратится")
 
--- Уровни: открыт только первый, победа открывает следующий, облик и Знаки один раз
+-- Эликсир только в новом зале
+t = Schema.defaults().trials
+t.elixirs = 2
+check(Rules.useElixir(t, 1) == Rules.ELIXIR_SECONDS and t.elixirs == 1, "эликсир выпит в новом зале")
+t.best["1"] = 20
+check(Rules.useElixir(t, 1) == 0 and t.elixirs == 1, "в пройденном зале эликсир не тратится")
+
+-- Победы: печати, облик, следующий зал, предел повторов на день
 local p = Schema.defaults()
-check(Rules.canStart(p.trials, 1) and not Rules.canStart(p.trials, 2), "у новичка открыт только 1 уровень")
-check(not Rules.canStart(p.trials, 0) and not Rules.canStart(p.trials, 99), "несуществующие уровни не начать")
-local r = Rules.recordWin(p.trials, 1, 23.44, p.unlocks.unitSkins, "Kingdom")
-check(r.first and r.marks == Rules.Levels[1].marks, "первая победа: Знаки за первую победу")
-check(r.skin == "Kingdom.Spear.wolfhide" and p.unlocks.unitSkins["Kingdom.Spear.wolfhide"], "первая победа открывает облик")
-check(r.opened == 2 and p.trials.reached == 2 and Rules.canStart(p.trials, 2), "победа открывает 2 уровень")
-check(p.trials.best["1"] == 23.4, "лучшее время записано")
-local r2 = Rules.recordWin(p.trials, 1, 30, p.unlocks.unitSkins, "Kingdom")
-check(not r2.first and r2.marks == Rules.Levels[1].repeatMarks and r2.skin == nil and not r2.record, "повтор: мало Знаков, облик не дублируется")
-check(r2.opened == nil and p.trials.reached == 2, "повтор старого уровня не сдвигает прогресс")
-local r3 = Rules.recordWin(p.trials, 1, 20, p.unlocks.unitSkins, "Midnight")
-check(r3.record and p.trials.best["1"] == 20, "новый рекорд")
-check(r3.skin == "Midnight.Spear.wolfhide", "за другую расу свой облик")
-for kind in pairs(p.unlocks) do
-	check(Schema.UnlockKinds[kind], "в профиле нет лишних видов обликов: " .. kind)
+check(Rules.canStart(p.trials, 1) and not Rules.canStart(p.trials, 2), "сначала открыт только 1 зал")
+local r = Rules.recordWin(p.trials, 1, 23.44, p.unlocks.unitSkins, "Kingdom", NOW)
+check(r.first and r.seals == Rules.Levels[1].seals and r.skin == "Kingdom.Spear.wolfhide", "первая победа: печати и облик")
+check(r.opened == 2 and Rules.canStart(p.trials, 2) and p.trials.best["1"] == 23.4, "открыт 2 зал, время записано")
+r = Rules.recordWin(p.trials, 1, 20, p.unlocks.unitSkins, "Midnight", NOW)
+check(not r.first and r.record and r.seals == Rules.Levels[1].repeatSeals and r.skin == "Midnight.Spear.wolfhide", "повтор")
+local sum = r.seals
+for _ = 1, 100 do
+	r = Rules.recordWin(p.trials, 1, 30, p.unlocks.unitSkins, "Kingdom", NOW)
+	sum += r.seals
 end
+check(sum == Rules.REPEAT_CAP and r.capped, "за повторы не больше " .. Rules.REPEAT_CAP .. " в день")
+check(Rules.recordWin(p.trials, 1, 30, p.unlocks.unitSkins, "Kingdom", NOW + 86400).seals > 0, "на следующий день снова")
 
--- Все уровни описаны полностью, существа есть, подсказки короткие (влезают на экран телефона)
+-- Все залы описаны полностью
+local skins = {}
 for i, def in ipairs(Rules.Levels) do
-	check(def.name and def.rec and def.time and def.marks and def.repeatMarks and def.skin and def.tip, "уровень " .. i .. " описан")
-	check(#def.pack > 0, "в уровне " .. i .. " есть существа")
+	check(def.name and def.time and def.work and def.seals and def.repeatSeals and def.skin and def.tip, "зал " .. i .. " описан")
 	for _, e in ipairs(def.pack) do
-		check(Rules.Monsters[e[1]] ~= nil, "уровень " .. i .. ": существо " .. tostring(e[1]))
-		check(math.abs(e[2]) <= 14 and math.abs(e[3]) <= 24, "уровень " .. i .. ": существо внутри зала")
+		check(Rules.Monsters[e[1]] ~= nil, "зал " .. i .. ": существо " .. tostring(e[1]))
+		check(math.abs(e[2]) <= 14 and math.abs(e[3]) <= 24, "зал " .. i .. ": существо внутри зала")
 	end
-	check(utf8.len(def.tip) <= 120, "подсказка уровня " .. i .. " короче 120 знаков")
-	check(Config.Classes[def.skin.class] ~= nil, "уровень " .. i .. ": класс облика существует")
-	if i > 1 then
-		check(def.rec >= Rules.Levels[i - 1].rec, "рекомендуемая сила не падает к уровню " .. i)
-	end
-end
-
--- Баланс: на рекомендуемой силе палки уровень проходится с запасом, на 3 ниже — уже нет.
--- Урон в секунду: серия из трёх ударов (1 + 1 + 1.5) за 3 взмаха, герой бьёт половину времени (уворачивается).
--- Открытый голем и оглушённый кабан получают больше урона — это запас для того, кто играет по механике.
-local UPTIME = 0.5
-local function dps(stickLevel)
-	local base = Rules.stickDamage(stickLevel)
-	local series = Combat.damage(base, "light", 1) + Combat.damage(base, "light", 2) + Combat.damage(base, "light", 3)
-	return series / (3 * H.light.time) * UPTIME
-end
-print("Уровень | сила | здоровье | время | запас на рек. силе | на 3 ниже")
-for i, def in ipairs(Rules.Levels) do
+	check(utf8.len(def.tip) <= 120, "подсказка зала " .. i .. " короче 120 знаков")
+	check(Config.Classes[def.skin.class] ~= nil, "зал " .. i .. ": класс облика существует")
+	local id = Rules.skinId(i, "Kingdom")
+	check(not skins[id], "зал " .. i .. ": облик не повторяется")
+	skins[id] = true
 	local hp = 0
-	for _, e in ipairs(def.pack) do
-		hp += Rules.Monsters[e[1]].hp
+	for _, v in ipairs(Rules.packHp(i)) do
+		hp += v
 	end
-	local need = hp / def.time
-	local atRec = dps(def.rec) / need
-	local below = dps(math.max(1, def.rec - 3)) / need
-	print(string.format("%d %-16s | %2d | %5d | %3d с | ×%.2f | ×%.2f", i, def.name, def.rec, hp, def.time, atRec, below))
-	check(atRec >= 1.1, "уровень " .. i .. " проходим на рекомендуемой силе")
-	if def.rec > 3 then
-		check(below < 1.0, "уровень " .. i .. " не проходится на палке на 3 слабее")
-	end
+	check(math.abs(hp - Rules.hallHp(i)) <= #def.pack, "зал " .. i .. ": здоровье стаи сходится")
 end
 
--- Сколько ударов по манекену до рекомендуемой силы последнего уровня (при 1.2 опыта за удар в среднем)
-local xp = 0
-for lv = 1, Rules.Levels[#Rules.Levels].rec - 1 do
-	xp += Rules.stickNeed(lv)
+-- Баланс. Мера — доля времени, в которую надо попадать, чтобы успеть до ярости. Приёмы поднимают предел:
+-- open — во сколько раз безошибочный бой эффективнее ударов по столбу (открытый голем, оглушённый кабан, стая).
+-- Прыжки (урон в падении) дают ещё около ×1,2.
+local OPEN = { 1, 1.2, 1.05, 1.3, 1.27, 1, 1.3, 1.35, 1.35, 1.1 }
+print("Зал | здоровье | время | нужно попадать | на уровень ниже | ниже, но сила ×2 | на 2 ниже и ×2")
+for i, def in ipairs(Rules.Levels) do
+	local series = 0
+	for c = 1, 3 do
+		series += Combat.damage(Rules.weaponDamage(i), "light", c)
+	end
+	local function part(level, power2)
+		local share = Rules.weaponDamage(math.max(1, level), power2) / Rules.weaponDamage(i) * Rules.levelShare(math.max(1, level), i)
+		return Rules.hallHp(i) / (series / (3 * H.light.time) * def.time * share)
+	end
+	print(string.format("%2d | %5d | %3d | %.2f | %.2f | %.2f | %.2f", i, Rules.hallHp(i), def.time, part(i), part(i - 1), part(i - 1, true), part(i - 2, true)))
+	local best = 0.95 * OPEN[i] * 1.2
+	check(part(i) <= 0.62, "зал " .. i .. " проходим оружием своего уровня")
+	if i > 1 then
+		check(part(i - 1) > best * 0.9, "зал " .. i .. " не пройти оружием на уровень ниже")
+		check(part(i - 1, true) < 0.95, "зал " .. i .. " проходим с силой ×2 на уровень ниже")
+	end
+	if i > 2 then
+		check(part(i - 2, true) > best, "сила ×2 не заменяет два уровня в зале " .. i)
+	end
 end
-local minutes = xp / 1.2 * H.light.time / 60
-print(string.format("До силы %d: %d опыта, около %.1f мин. непрерывных ударов", Rules.Levels[#Rules.Levels].rec, xp, minutes))
-check(minutes >= 3 and minutes <= 15, "прокачка до последнего уровня от 3 до 15 минут")
 
 if failed == 0 then
 	print("Коридор испытаний: все проверки пройдены")

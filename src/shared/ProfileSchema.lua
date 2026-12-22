@@ -9,12 +9,12 @@
 
 local Schema = {}
 
-Schema.VERSION = 1
+Schema.VERSION = 2
 
--- Валюты. Сила за деньги не продаётся: валюты тратятся только на облики и на прокачку палки в Коридоре.
+-- Валюта одна: печати. Сила в матчах не продаётся: оружие и бусты из лавки (Shared.Economy) работают только в Коридоре.
 Schema.Currencies = {
-	seals = { name = "Печати", max = 10000000 }, -- за матчи, обучение, задания дня и недели (Ж1), тратятся в магазине (Ж2)
-	marks = { name = "Знаки испытаний", max = 10000000 }, -- за уровни Коридора испытаний (В3), тратятся на облики построек базы
+	seals = { name = "Печати", max = 10000000 }, -- за матчи; немного за Коридор, лесопилку и рудник; тратятся в лавке гоблина
+	marks = { name = "Знаки испытаний", max = 10000000 }, -- больше не выдаются: версия 2 обменяла их на печати 1 к 1
 }
 
 -- Виды открываемых обликов. Внутри каждого вида набор id -> true.
@@ -94,14 +94,30 @@ function Schema.defaults()
 			residents = {}, -- кто из бойцов живёт на базе: список "<раса>.<класс>"
 			buildings = {}, -- постройка -> облик
 			built = {}, -- "<раса>.<здание>" -> true: здания, купленные за печати (Shared.HomeWorlds, поле plots)
+			owned = {}, -- раса -> true: открытые базы, кроме Королевства (оно открыто всегда)
+			income = {}, -- "sawmill" / "quarry" -> { since, bank }: доход зданий, считает Shared.Economy
 			visitors = "friends", -- кто может зайти в гости: "friends" | "all" | "nobody"
 		},
 		-- Коридор испытаний (В3)
 		trials = {
-			stickLevel = 1, -- сила палки, работает только в Коридоре
-			stickXp = 0,
+			weapon = 1, -- уровень оружия Коридора: такой зал им можно пройти (Shared.TrialRules)
+			weaponXp = 0, -- прокачка до следующего уровня
+			power2 = false, -- куплена сила ×2
+			dummy = 1, -- ступень манекена (TrialRules.DummyMults)
+			stones = 0, -- точильных камней в запасе
+			stoneUntil = 0, -- до какого времени (os.time) действует камень
+			elixirs = 0, -- эликсиров в запасе
+			day = 0, -- день (UTC) счётчиков ниже
+			dayXp = 0, -- сколько сегодня бил манекен
+			daySeals = 0, -- печати за повторные победы сегодня
 			reached = 1, -- самый дальний открытый уровень
 			best = {}, -- уровень (строкой) -> лучшее время победы в секундах
+		},
+		-- Лавка гоблина (Shared.Economy)
+		shop = {
+			owned = {}, -- постоянные покупки: "sawmill2", "quarry2" -> true
+			storage = 1, -- уровень склада базы
+			deal = { day = 0, id = "", key = "" }, -- предложение дня
 		},
 		-- Счётчики для наград дня и недели (Ж1)
 		rewards = {
@@ -178,6 +194,53 @@ end
 
 -- Шаги перевода: Migrations[n] переводит профиль версии n в версию n + 1
 Schema.Migrations = {}
+
+-- 1 -> 2: палка с силой 1–30 стала оружием с уровнем 1–10, Знаки испытаний обменяны на печати,
+-- базы рас стали платными. Всё, чем игрок уже пользовался, остаётся у него.
+local OLD_STICK = { 1, 2, 3, 5, 7, 9 } -- какая сила палки раньше требовалась в залах 1–6
+Schema.Migrations[1] = function(data)
+	local t = type(data.trials) == "table" and data.trials or {}
+	data.trials = t
+	if t.weapon == nil then
+		local stick = tonumber(t.stickLevel) or 1
+		t.weapon = 1
+		for hall, need in ipairs(OLD_STICK) do
+			if stick >= need then
+				t.weapon = hall
+			end
+		end
+	end
+	t.stickLevel, t.stickXp = nil, nil
+	-- шестой зал был последним: кто его прошёл, тому открыт седьмой
+	if type(t.best) == "table" and t.best["6"] ~= nil and t.reached == 6 then
+		t.reached = 7
+	end
+
+	local c = type(data.currencies) == "table" and data.currencies or {}
+	data.currencies = c
+	local marks = tonumber(c.marks) or 0
+	if marks > 0 then
+		c.seals = math.min((tonumber(c.seals) or 0) + math.floor(marks), Schema.Currencies.seals.max)
+	end
+	c.marks = 0
+
+	local base = type(data.base) == "table" and data.base or {}
+	data.base = base
+	base.owned = type(base.owned) == "table" and base.owned or {}
+	local function keep(race)
+		if type(race) == "string" and race ~= "" then
+			base.owned[race] = true
+		end
+	end
+	keep(base.race)
+	keep(data.lastRace)
+	if type(base.built) == "table" then
+		for key in pairs(base.built) do
+			keep(string.match(tostring(key), "^(%w+)%."))
+		end
+	end
+	return data
+end
 
 -- Приводит сохранённые данные к текущему виду. Возвращает таблицу (ту же или новую).
 function Schema.migrate(data)
