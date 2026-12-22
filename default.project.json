@@ -80,6 +80,9 @@
       },
       "HousesSkin": {
         "$path": "assets/materials/HousesSkin.model.json"
+      },
+      "CastleSkin": {
+        "$path": "assets/materials/CastleSkin.model.json"
       }
     },
     "StarterGui": {

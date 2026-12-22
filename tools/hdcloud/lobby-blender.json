@@ -11,6 +11,11 @@
   {"name": "Lobby_House_4"},
   {"name": "Lobby_HouseBig"},
   {"name": "Lobby_HouseBig_2"},
-  {"name": "Lobby_HouseBig_3"}
+  {"name": "Lobby_HouseBig_3"},
+  {"name": "Lobby_Keep"},
+  {"name": "Lobby_CastleTower"},
+  {"name": "Lobby_CastleWall"},
+  {"name": "Lobby_Gatehouse"},
+  {"name": "Lobby_BellTower"}
  ]
 }

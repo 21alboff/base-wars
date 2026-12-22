@@ -471,7 +471,7 @@ local function castle(parent, c)
 	-- двор и главная башня за стеной
 	-- на холме посреди острова, в полтора раза крупнее своих размеров ниже
 	local KEEP = frame * CFrame.new(0, 19, 124)
-	local keep = Kit.new(site(parent, "Lobby_Keep", KEEP, { 138, 285, 93 }, { exact = true, base = 24, baseColor = CASTLE_DARK }), KEEP * CFrame.new(0, 0, -93), 1.5)
+	local keep = Kit.new(site(parent, "Lobby_Keep", KEEP, { 142, 285, 81 }, { exact = true, base = 24, baseColor = CASTLE_DARK }), KEEP * CFrame.new(0, 0, -93), 1.5)
 	keep.box(74, 74, 46, 0, 37, 62, CASTLE, L)
 	keep.box(77, 3, 49, 0, 66, 62, CASTLE_DARK, L)
 	crenels(keep, -36, 36, 74, 40, 10, 5, CASTLE)
