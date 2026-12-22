@@ -232,19 +232,31 @@ function Economy.buildPlot(data, race, plots, id, now)
 	return true, nil, first and Economy.FIRST_BUILD_COINS or nil
 end
 
+-- Стоит ли в замке race хотя бы одно купленное здание
+local function hasBuilding(data, race)
+	for key in pairs(data.base.built) do
+		if string.sub(key, 1, #race + 1) == race .. "." then
+			return true
+		end
+	end
+	return false
+end
+
 -- Обмен монет на печати: { seals = сколько печатей выйдет сейчас, left = сколько ещё можно сегодня }.
 -- race — казна одного замка; без него монеты всех замков.
--- locked: не построено ни одного здания ни в одном замке. Обмен закрыт, чтобы новичок не отдал монеты за квест
--- (questReward), на которые ставится первое здание
+-- Казна замка, где ещё нет ни одного здания, не меняется: иначе можно отдать монеты за квест (questReward), на
+-- которые ставится его первое здание (отчёт dot 154). locked: так закрыты все замки, о которых спросили.
 Economy.EXCHANGE_LOCKED = "Обмен откроется после первого здания"
 function Economy.exchangeOffer(data, now, race)
-	local locked = next(data.base.built) == nil
+	local locked = true
 	local e = data.base.exchange
 	local left = Economy.EXCHANGE_CAP - (Schema.dayNumber(now) > e.day and 0 or e.seals)
 	local seals = 0
-	for id, c in pairs(data.base.castles) do
-		if race == nil or race == id then
-			seals += math.floor(c.coins / Economy.COINS_PER_SEAL)
+	for _, id in ipairs(Races.Order) do
+		local c = castleOf(data, id)
+		if (race == nil or race == id) and hasBuilding(data, id) then
+			locked = false
+			seals += c and math.floor(c.coins / Economy.COINS_PER_SEAL) or 0
 		end
 	end
 	return { locked = locked, seals = locked and 0 or math.clamp(seals, 0, math.max(0, left)), left = math.max(0, left) }
@@ -267,7 +279,7 @@ function Economy.exchange(data, now, race)
 	local rest = got
 	for _, id in ipairs(Races.Order) do
 		local c = castleOf(data, id)
-		if c and (race == nil or race == id) then
+		if c and (race == nil or race == id) and hasBuilding(data, id) then
 			local n = math.min(rest, math.floor(c.coins / Economy.COINS_PER_SEAL))
 			c.coins -= n * Economy.COINS_PER_SEAL
 			rest -= n

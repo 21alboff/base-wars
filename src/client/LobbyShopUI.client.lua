@@ -231,7 +231,7 @@ for _, it in ipairs(Economy.Items) do
 	row.robux.Activated:Connect(function()
 		local v = row.view
 		local productId = v and v.key and Products[v.key] or 0
-		if productId ~= 0 and not v.owned and not v.locked then
+		if productId ~= 0 and not ProfileClient.test and not v.owned and not v.locked then
 			MarketplaceService:PromptProductPurchase(player, productId)
 		end
 	end)
@@ -312,7 +312,8 @@ refresh = function()
 			row.buy.Text = v.owned and "Есть" or v.full and string.format("%d\nвместо %d", v.price, v.full) or string.format("%d\nпечатей", v.price)
 			row.buy.BackgroundColor3 = can and seals >= v.price and GREEN or GREY
 			row.buy.AutoButtonColor = can
-			local productId = can and Products[v.key] or 0
+			-- в тестовом режиме Robux не берём: оплата ушла бы настоящему прогрессу, а здесь её не видно
+			local productId = can and not ProfileClient.test and Products[v.key] or 0
 			row.robux.Visible = productId ~= 0
 			local width = productId ~= 0 and TEXT_W or TEXT_W + BUTTON_W + 6
 			row.name.Size = UDim2.fromOffset(width, 22)
