@@ -60,6 +60,16 @@ MODULES = {
     "Army": "src/shared/Army.lua",
     "ArmyPower": "src/shared/ArmyPower.lua",
     "HomeBaseRules": "src/shared/HomeBaseRules.lua",
+    "HomeWorlds": "src/shared/HomeWorlds/init.lua",
+    "Homes": "src/server/Visuals/Homes/init.lua",
+    "KingdomHome": "src/shared/HomeWorlds/KingdomHome.lua",
+    "KingdomLand": "src/server/Visuals/Homes/KingdomLand.lua",
+    "MidnightHome": "src/shared/HomeWorlds/MidnightHome.lua",
+    "MidnightLand": "src/server/Visuals/Homes/MidnightLand.lua",
+    "TempleHome": "src/shared/HomeWorlds/TempleHome.lua",
+    "TempleLand": "src/server/Visuals/Homes/TempleLand.lua",
+    "PiratesHome": "src/shared/HomeWorlds/PiratesHome.lua",
+    "PiratesLand": "src/server/Visuals/Homes/PiratesLand.lua",
     "HomeBase": "src/server/HomeBase/init.lua",
     "HeroCombat": "src/shared/HeroCombat.lua",
     "Heroes": "src/server/Heroes/init.lua",
@@ -386,6 +396,8 @@ VIEWS = {
     "water": [],
     "sites": [],
     "homeguard": [],
+    # локация базы расы: home@Kingdom. Центр в (0, 12, -1800)
+    "home": [("top", (0, 520, -1799), (0, 10, -1800)), ("spawn", None, None), ("high", (-190, 150, -1990), (0, 10, -1800)), ("back", (190, 150, -1610), (0, 10, -1800))],
     "cosmetics": [("banners", (-19, 9, 10), (-19, 7, -12)), ("parade", (0, 14, 36), (0, 4, 6)), ("close", (-34, 6, 18), (-34, 3.5, 6))],
     "trials": [],
     # коридор первого игрока: origin (-110, 40, 1400), вдоль +Z
@@ -398,8 +410,8 @@ VIEWS = {
     "housesin": [("p1", (-260, 30, -40), (-260, 0, -52)), ("p2", (-260, 30, 40), (-260, 0, 52)), ("p3", (-296, 30, -19), (-296, 0, -31)),
                  ("p4", (-296, 30, 19), (-296, 0, 31))],
     "props": [("rows", (0, 34, 105), (0, 6, -6))],
-    "homebase": [("top", (0, 330, -1399), (0, 10, -1400)), ("yard", (-20, 60, -1310), (0, 10, -1400)), ("plaza", (-30, 18, -1430), (-18, 8, -1456)),
-                 ("gate", (0, 30, -1500), (0, 10, -1440))],
+    "homebase": [("top", (0, 330, -1799), (0, 10, -1800)), ("yard", (-20, 60, -1710), (0, 10, -1800)), ("plaza", (-30, 18, -1830), (-18, 8, -1856)),
+                 ("gate", (0, 30, -1500), (0, 10, -1840))],
     "lobbycastle": [("spawn", (1446, 68, 30), (1560, 68, 0)), ("cliff", (1530, 72, 24), (1400, 72, -4)), ("shop", (1524, 68, 9), (1564, 66, 0)),
                     ("portals", (1512, 70, 22), (1545, 68, -50)), ("edge", (1440, 66, 14), (1330, 74, -10)),
                     ("over", (1330, 230, 190), (1520, 62, 0)), ("top", (1500, 330, 1), (1500, 50, 0)), ("falls", (1425, 95, 130), (1325, 45, 10)), ("falls2", (1425, 95, -130), (1325, 45, -10)), ("island", (1150, 420, 620), (1280, 70, 0))],
@@ -423,8 +435,10 @@ if __name__ == "__main__":
     for name, eye, target in VIEWS[base]:
         if only and name != only:
             continue
+        if eye is None:  # вид из точки появления сообщает сам сценарий
+            eye, target = [tuple(map(float, q.split(","))) for q in next(l for l in info if l.startswith("-- spawn|")).split("|")[1:]]
         p = os.path.join(outdir, "%s_%s%s.png" % (base, name, ("_" + race) if race else ""))
-        if base in ("lobbycastle", "lobbylife"):  # солнце игры (15:18) светит с запада; угол обзора камеры Roblox 70
+        if base in ("lobbycastle", "lobbylife", "home"):  # солнце игры (15:18) светит с запада; угол обзора камеры Roblox 70
             render(mesh, eye, target, p, fov=70, W=1400, H=788, sun=(-0.65, 0.65, 0.3))
         else:
             render(mesh, eye, target, p)

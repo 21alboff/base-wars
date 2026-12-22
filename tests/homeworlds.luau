@@ -1,0 +1,134 @@
+-- Проверка описаний локаций своей базы без Studio: luau tests/homeworlds.luau (что должно быть — docs/home-worlds.md)
+local Rules = require("../src/shared/HomeBaseRules")
+local LANDS = {
+	Kingdom = require("../src/shared/HomeWorlds/KingdomHome"),
+	Midnight = require("../src/shared/HomeWorlds/MidnightHome"),
+	Temple = require("../src/shared/HomeWorlds/TempleHome"),
+	Pirates = require("../src/shared/HomeWorlds/PiratesHome"),
+}
+
+local failed = 0
+local function check(ok, text)
+	if not ok then
+		failed += 1
+		print("ОШИБКА: " .. text)
+	end
+end
+
+local function inside(poly, x, z)
+	local c, j = false, #poly
+	for i = 1, #poly do
+		local a, b = poly[i], poly[j]
+		if (a[2] > z) ~= (b[2] > z) and x < (b[1] - a[1]) * (z - a[2]) / (b[2] - a[2]) + a[1] then
+			c = not c
+		end
+		j = i
+	end
+	return c
+end
+
+local ready = {}
+for race, land in pairs(LANDS) do
+	if land then
+		table.insert(ready, race)
+		local function say(ok, text)
+			check(ok, race .. ": " .. text)
+		end
+		local height = land.height or function() return 0 end
+		say(type(land.radius) == "number" and land.radius <= 340, "radius не больше 340")
+		say(((land.bottom or -40) % 4 == 0) and ((land.top or 60) % 4 == 0), "bottom и top кратны 4")
+		local spots = {}
+		local function spot(x, z, what)
+			say(type(x) == "number" and type(z) == "number", what .. ": нет координат")
+			if type(x) ~= "number" or type(z) ~= "number" then
+				return
+			end
+			say(math.sqrt(x * x + z * z) < land.radius, what .. " дальше radius")
+			say(inside(land.border, x, z), what .. " за невидимым краем")
+			say(type(height(x, z)) == "number", what .. ": height не число")
+			table.insert(spots, { x, z })
+		end
+		for _, key in ipairs({ "spawn", "exit", "trials" }) do
+			spot(land[key].x, land[key].z, key)
+			say(type(land[key].yaw) == "number", key .. ": нет yaw")
+		end
+		say(type(land.sign.y) == "number", "sign: нет y")
+		say(math.abs(land.spawn.x - land.exit.x) + math.abs(land.spawn.z - land.exit.z) > 8, "появляемся не внутри арки выхода")
+		for key, n in pairs({ dummies = 6, targets = 4, siege = 4 }) do
+			say(#land[key] >= n, key .. ": нужно " .. n)
+			for i, p in ipairs(land[key]) do
+				spot(p[1], p[2], key .. " " .. i)
+			end
+		end
+		-- дорожки связны, двери у существующих узлов
+		local near = {}
+		for i, n in ipairs(land.nodes) do
+			spot(n[1], n[2], "узел " .. i)
+			near[i] = {}
+		end
+		for _, e in ipairs(land.edges) do
+			say(near[e[1]] ~= nil and near[e[2]] ~= nil, "ребро к несуществующему узлу")
+			if near[e[1]] and near[e[2]] then
+				table.insert(near[e[1]], e[2])
+				table.insert(near[e[2]], e[1])
+			end
+		end
+		local seen, queue = { [1] = true }, { 1 }
+		while #queue > 0 do
+			for _, n in ipairs(near[table.remove(queue)]) do
+				if not seen[n] then
+					seen[n] = true
+					table.insert(queue, n)
+				end
+			end
+		end
+		for i in ipairs(land.nodes) do
+			say(seen[i], "до узла " .. i .. " не дойти")
+		end
+		for i, h in ipairs(land.homes) do
+			spot(h.door[1], h.door[2], "дверь " .. i)
+			say(land.nodes[h.node] ~= nil, "дверь " .. i .. ": нет узла")
+		end
+		for i, g in ipairs(land.guards) do
+			spot(g.x, g.z, "часовой " .. i)
+		end
+		-- места под здания: от 5 до 7, свои id, цена, не налезают друг на друга и на важные точки
+		say(#land.plots >= 5 and #land.plots <= 7, "мест под здания от 5 до 7, сейчас " .. #land.plots)
+		local ids = {}
+		for i, p in ipairs(land.plots) do
+			local what = "место " .. tostring(p.id)
+			say(type(p.id) == "string" and string.match(p.id, "^%w+$") ~= nil and not ids[p.id], what .. ": id латиницей и без повторов")
+			ids[p.id] = true
+			say(type(p.name) == "string" and #p.name > 0, what .. ": нет name")
+			say(type(p.price) == "number" and p.price > 0 and p.price % 1 == 0, what .. ": цена целая и больше нуля")
+			local r = math.sqrt(p.w ^ 2 + p.d ^ 2) / 2
+			local px, pz = p.x, p.z
+			for _, s in ipairs(spots) do
+				local a = math.rad(p.yaw or 0)
+				local dx, dz = s[1] - px, s[2] - pz
+				local lx, lz = dx * math.cos(a) - dz * math.sin(a), dx * math.sin(a) + dz * math.cos(a)
+				say(math.abs(lx) > p.w / 2 or math.abs(lz) > p.d / 2, what .. string.format(" закрывает точку %.0f, %.0f", s[1], s[2]))
+			end
+			for j = 1, i - 1 do
+				local q = land.plots[j]
+				local r2 = math.sqrt(q.w ^ 2 + q.d ^ 2) / 2
+				say(math.sqrt((q.x - px) ^ 2 + (q.z - pz) ^ 2) > math.max(r, r2), what .. " стоит на месте " .. q.id)
+			end
+			say(math.sqrt(px * px + pz * pz) < land.radius and inside(land.border, px, pz), what .. " за краем")
+		end
+		-- жители получают места, дорога между любыми дверями есть
+		local list = {}
+		for i = 1, 12 do
+			list[i] = { race = race, class = Rules.Classes[(i - 1) % 4 + 1] }
+		end
+		for _, s in pairs(Rules.stations(list, land)) do
+			say(inside(land.border, s.x, s.z), string.format("житель тренируется за краем: %.0f, %.0f", s.x, s.z))
+		end
+	end
+end
+
+if failed == 0 then
+	print("homeworlds: все проверки прошли, своих локаций " .. #ready)
+else
+	error("homeworlds: ошибок " .. failed)
+end

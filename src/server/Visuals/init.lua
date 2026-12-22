@@ -30,6 +30,7 @@ local RaceStyles = require(script.RaceStyles)
 local Races = require(Shared:WaitForChild("Races"))
 local GrassRules = require(Shared:WaitForChild("GrassRules")) -- центры кэмпов
 local HomeRules = require(Shared:WaitForChild("HomeBaseRules"))
+local Homes = require(script.Homes) -- локации своей базы по расам
 
 local Map = Config.Map
 
@@ -38,6 +39,7 @@ Visuals.TeamColors = Kit.Team
 Visuals.Geo = Geo
 Visuals.Landmarks = Landmarks
 Visuals.Camps = Camps
+Visuals.Homes = Homes
 
 local gateFrames = { {}, {} } -- gateFrames[side][lane] = CFrame проёма ворот
 local worldFolder = nil
@@ -306,7 +308,7 @@ function Visuals.buildHomeCastle(race, origin, parent)
 end
 
 -- Пол базы: травяное плато из рельефа вокруг замка, деревья по краю и невидимые стены, чтобы не упасть.
--- Рельеф живёт отдельно от моделей, поэтому возвращаем функцию, которая его убирает.
+-- Рельеф живёт отдельно от моделей, поэтому возвращаем две функции: убрать его и положить снова.
 function Visuals.buildHomeGround(origin, parent)
 	local size = HomeRules.PLATE
 	local terrain = workspace.Terrain
@@ -315,11 +317,14 @@ function Visuals.buildHomeGround(origin, parent)
 	-- поверхность внутри замка местами выходила выше пола домов и комнат (дома «проваливались»).
 	-- Поэтому внутри стен земли из рельефа нет: рельеф там кончается ровно на границе вокселя (y − 2 = 8),
 	-- а сверху лежит каменный пол из деталей с верхом точно на y. Снаружи стен трава поднимается до y.
-	terrain:FillBlock(CFrame.new(origin.Position.X, y - 8, origin.Position.Z), Vector3.new(size, 12, size), Enum.Material.Grass)
-	terrain:FillBlock(CFrame.new(origin.Position.X, y - 1, origin.Position.Z), Vector3.new(size, 2, size), Enum.Material.Grass)
-	pcall(function()
-		terrain:FillCylinder(CFrame.new(origin.Position.X, y + 2, origin.Position.Z), 8, Map.CastleRadius + 6, Enum.Material.Air)
-	end)
+	local function paint()
+		terrain:FillBlock(CFrame.new(origin.Position.X, y - 8, origin.Position.Z), Vector3.new(size, 12, size), Enum.Material.Grass)
+		terrain:FillBlock(CFrame.new(origin.Position.X, y - 1, origin.Position.Z), Vector3.new(size, 2, size), Enum.Material.Grass)
+		pcall(function()
+			terrain:FillCylinder(CFrame.new(origin.Position.X, y + 2, origin.Position.Z), 8, Map.CastleRadius + 6, Enum.Material.Air)
+		end)
+	end
+	paint()
 	-- Каменный пол двора: шестиугольник как стены замка (три прямоугольника под углом 60°), чуть шире стен
 	local floor = Instance.new("Model")
 	floor.Name = "YardFloor"
@@ -382,7 +387,7 @@ function Visuals.buildHomeGround(origin, parent)
 	walls.Parent = parent
 	return function()
 		terrain:FillBlock(CFrame.new(origin.Position.X, y - 4, origin.Position.Z), Vector3.new(size + 4, 20, size + 4), Enum.Material.Air)
-	end
+	end, paint
 end
 
 -- Житель базы: модель бойца расы race класса class ранга rank. cf — рамка на земле, лицом куда смотрит.

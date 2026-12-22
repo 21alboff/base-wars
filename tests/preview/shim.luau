@@ -610,6 +610,35 @@ rawset(terrain, "FillCylinder", function(_, cf, height, radius, material)
 	assert(isC(cf) and type(height) == "number" and type(radius) == "number" and material, "FillCylinder bad args")
 	table.insert(__TERRAIN, { "B", cf, V.new(radius * 2, height, radius * 2), material.Name })
 end)
+-- воксели: каждый столбец клеток складывается в бруски одного материала
+Region3 = { new = function(lo, hi) return { lo = lo, hi = hi } end }
+rawset(terrain, "WriteVoxels", function(_, region, step, materials, occupancy)
+	local lo, size = region.lo, region.hi - region.lo
+	assert(step == 4 and lo.X % 4 == 0 and lo.Y % 4 == 0 and lo.Z % 4 == 0, "WriteVoxels: область не по сетке")
+	assert(#materials * 4 == size.X and #materials[1] * 4 == size.Y and #materials[1][1] * 4 == size.Z, "WriteVoxels: размер")
+	local ny = #materials[1]
+	for i = 1, #materials do
+		for k = 1, #materials[1][1] do
+			local j = 1
+			while j <= ny do
+				local m = materials[i][j][k]
+				local from = j
+				while j < ny and materials[i][j + 1][k] == m do
+					j += 1
+				end
+				if m.Name ~= "Air" then
+					local h = (j - from) * 4 + 4 * occupancy[i][j][k]
+					local y = lo.Y + (from - 1) * 4
+					if from > 1 and occupancy[i][from][k] < 1 and materials[i][from - 1][k].Name == "Air" then -- свод: снизу неполная клетка
+						h, y = (j - from) * 4 + 4 * occupancy[i][from][k], y + 4 * (1 - occupancy[i][from][k])
+					end
+					table.insert(__TERRAIN, { "B", CFrame.new(lo.X + (i - 0.5) * 4, y + h / 2, lo.Z + (k - 0.5) * 4), V.new(4, h, 4), m.Name })
+				end
+				j += 1
+			end
+		end
+	end
+end)
 rawset(terrain, "Clear", function() __TERRAIN = {} end)
 rawset(terrain, "SetMaterialColor", function(_, material, color)
 	assert(material and getmetatable(color) == Col, "SetMaterialColor bad args")
