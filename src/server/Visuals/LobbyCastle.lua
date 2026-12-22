@@ -43,6 +43,7 @@ local FLOOR_LIGHT = rgb(214, 202, 176)
 local WOOD = rgb(98, 66, 42)
 local IRON = rgb(58, 58, 62)
 local GOLD = rgb(222, 178, 70)
+local FRAME = rgb(184, 138, 52) -- рамки вывесок: крашеное дерево, а не металл, иначе край на закатном солнце слепит
 local RED = rgb(186, 52, 44)
 local CREAM = rgb(240, 226, 196)
 local LEAF = rgb(62, 94, 48)
@@ -224,11 +225,15 @@ local function portals(model)
 		end
 		k = all
 		-- завеса портала
-		local veil = Kit.noShadow(k.box(10.2, 12, 0.5, 0, 6, 0, p.color, M.Neon))
+		-- Neon светлых цветов (жёлтый, оранжевый) выгорает в сплошное пятно: такие завесы темнее и прозрачнее
+		local luma = p.color.R * 0.3 + p.color.G * 0.59 + p.color.B * 0.11
+		local dim = math.clamp((luma - 0.52) * 2, 0, 0.4)
+		local veilColor = p.color:Lerp(Color3.new(0, 0, 0), dim)
+		local veil = Kit.noShadow(k.box(10.2, 12, 0.5, 0, 6, 0, veilColor, M.Neon))
 		veil.Name = "PortalVeil"
-		veil.Transparency = 0.45
-		local top = Kit.noShadow(k.tube(10.4, 0.4, 0, 12, 0, p.color, M.Neon, 90))
-		top.Transparency = 0.45
+		veil.Transparency = 0.45 + dim * 0.4
+		local top = Kit.noShadow(k.tube(10.4, 0.4, 0, 12, 0, veilColor, M.Neon, 90))
+		top.Transparency = veil.Transparency
 		local light = Instance.new("PointLight")
 		light.Color = p.color
 		light.Range = 20
@@ -250,7 +255,7 @@ local function portals(model)
 
 		-- вывеска над аркой: название и сколько людей ждут
 		local board = k.box(17, 5.4, 0.6, 0, 22.4, -2, p.color:Lerp(Color3.new(0, 0, 0), 0.5), M.Planks)
-		k.box(18, 6.4, 0.4, 0, 22.4, -1.7, GOLD, M.Metal)
+		k.box(18, 6.4, 0.4, 0, 22.4, -1.7, FRAME, M.Wood)
 		site(model, "Lobby_SignFrame", k.origin * CFrame.new(0, 18.85, -2.1), { 18.7, 8.85, 0.9 }, { exact = true })
 		board.Name = p.mode and "ZoneSign" or "PortalSign"
 		local gui = face(board, "ZoneLabel", p.color:Lerp(rgb(14, 12, 16), 0.82))
@@ -346,7 +351,7 @@ local function merchant(model)
 	end
 	-- вывеска
 	local board = k.box(15, 3.2, 0.5, 0, 12.6, -8.3, WOOD, M.Planks)
-	Kit.noShadow(k.box(15.8, 4, 0.3, 0, 12.6, -8, GOLD, M.Metal))
+	Kit.noShadow(k.box(15.8, 4, 0.3, 0, 12.6, -8, FRAME, M.Wood))
 	site(tent, "Lobby_ShopFrame", k.origin * CFrame.new(0, 10.15, -8.4), { 16.7, 6.65, 0.9 }, { exact = true })
 	label(face(board, "ShopLabel", rgb(52, 32, 22)), "Title", 0.12, 0.76, "Лавка торговца", Enum.Font.GothamBlack, rgb(255, 244, 214))
 	-- кнопку слушает клиент (CollectionUI): открывается окно украшений за печати
