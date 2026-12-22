@@ -160,7 +160,7 @@ def lavender(seed):
     for i in range(70):
         x = c.rng.uniform(.3, .7)
         a = -math.pi / 2 + (x - .5) * 2.4 + c.rng.normal(0, .1)
-        c.leaf(x, 1.0, a, c.rng.uniform(.25, .5), .016, c.tone((92, 108, 84), (160, 172, 132), i / 70), c.rng.uniform(-.3, .3))
+        c.leaf(x, 1.0, a, c.rng.uniform(.25, .5), .016, c.tone((80, 96, 70), (128, 142, 100), i / 70), c.rng.uniform(-.3, .3))
     for i in range(44):
         x = c.rng.uniform(.34, .66)
         a = -math.pi / 2 + (x - .5) * 2.2 + c.rng.normal(0, .08)
@@ -173,7 +173,7 @@ def lavender(seed):
             t = 1 - j * .021
             px, py = x + (ex - x) * t, 1 + (ey - 1) * t
             for s in (-1, 1):
-                c.leaf(px, py, a + s * .8, .027 + .008 * math.sin(j / 12 * 3.14), .017, c.tone((94, 74, 150), (176, 152, 226), i / 44))
+                c.leaf(px, py, a + s * .8, .027 + .008 * math.sin(j / 12 * 3.14), .017, c.tone((84, 64, 140), (148, 124, 202), i / 44))
     return c
 
 
@@ -223,7 +223,7 @@ def bark():
 
 
 def atlas():
-    O, OD = ((82, 98, 66), (170, 182, 134)), ((44, 56, 38), (92, 106, 72))
+    O, OD = ((70, 86, 54), (134, 152, 100)), ((44, 56, 38), (92, 106, 72))
     cells = {
         "olive": sprig(1, *O, .15, .03, per=2), "olive_d": sprig(2, *OD, .15, .032, per=2),
         "pine": pine(3, (54, 78, 40), (128, 150, 80)), "pine_d": pine(4, (30, 48, 26), (78, 100, 48)),
@@ -268,7 +268,8 @@ def unit(v):
 
 
 class Mesh:
-    def __init__(self, seed):
+    def __init__(self, seed, thin=0):
+        self.thin = thin  # дальнее дерево: тонких веток нет, у толстых меньше граней
         self.v, self.n, self.t, self.i = [], [], [], []
         self.rng = np.random.default_rng(seed)
 
@@ -278,6 +279,10 @@ class Mesh:
 
     def tube(self, pts, radii, sides=6):
         """Ветка: кольца вдоль ломаной, кора из клетки bark."""
+        if self.thin:
+            if radii[0] < self.thin:
+                return
+            pts, radii, sides = pts[::3] + pts[-1:] * (len(pts) % 3 != 1), radii[::3] + radii[-1:] * (len(pts) % 3 != 1), 4
         prev, ln = None, 0
         for k, (p, r) in enumerate(zip(pts, radii)):
             d = unit(pts[min(k + 1, len(pts) - 1)] - pts[max(k - 1, 0)])
@@ -362,9 +367,11 @@ def grow(m, p, d, length, r, depth, tips, split=3, spread=.75, lift=.25, wiggle=
         grow(m, at, nd, length * m.rng.uniform(.62, .8), radii[-1] * .74, depth - 1, tips, split, spread, lift, wiggle, sides - 1)
 
 
-def crown(m, tips, per, size, light, dark, squash=1.0, droop=0.0, core=.62):
+def crown(m, tips, per, size, light, dark, squash=1.0, droop=0.0, core=.62, far=False):
     """Листва на концах веток. Ближе к середине кроны — тёмные веточки, снаружи светлые."""
     pts = np.array([t[0] for t in tips])
+    if far:  # дальнее дерево: меньше веточек, каждая крупнее
+        per, size = 1, size * 1.4
     mid = pts.mean(0) - np.array([0, (pts[:, 1].max() - pts[:, 1].min()) * .25, 0])
     far = np.linalg.norm((pts - mid) * (1, squash, 1), axis=1).max()
     for p, d in tips:
@@ -381,20 +388,20 @@ def crown(m, tips, per, size, light, dark, squash=1.0, droop=0.0, core=.62):
 V = lambda *a: np.array(a, float)
 
 
-def olive(name, seed):
+def olive(name, seed, far=False):
     """Олива: короткий перекрученный ствол из двух-трёх сросшихся, широкая серебристая крона."""
-    m, tips = Mesh(seed), []
+    m, tips = Mesh(seed, .2 if far else 0), []
     for i in range(3):
         a = i * 2.1 + m.rng.uniform(0, .6)
         base = V(math.cos(a) * .32, -.2, math.sin(a) * .32)
         grow(m, base, V(math.cos(a) * .42, 1, math.sin(a) * .42), 3.1, .5, 2, tips, 3, .72, .16, .22, 5)
-    crown(m, tips, 3, 2.7, "olive", "olive_d", 1.15, .12)
+    crown(m, tips, 3, 2.7, "olive", "olive_d", 1.15, .12, far=far)
     m.save(name)
 
 
-def stonepine(name, seed):
+def stonepine(name, seed, far=False):
     """Средиземноморская сосна: высокий голый ствол и плоская крона-зонт."""
-    m, tips = Mesh(seed), []
+    m, tips = Mesh(seed, .12 if far else 0), []
     pts, p, d = [V(0, -.3, 0)], V(0, -.3, 0), unit(V(.1, 1, .04))
     for k in range(6):
         d = unit(d + m.rng.normal(0, .07, 3) + V(0, .1, 0))
@@ -406,26 +413,27 @@ def stonepine(name, seed):
         grow(m, pts[-1 - i % 3], V(math.cos(a), .42 + .22 * (i % 3), math.sin(a)), 3.0, .2, 1, tips, 4, .62, .2, .14, 5)
     ys = np.array([t[0][1] for t in tips])
     flat = [(V(t[0][0] * 1.1, ys.max() - (ys.max() - t[0][1]) * .5, t[0][2] * 1.1), t[1]) for t in tips]
-    crown(m, flat, 2, 2.9, "pine", "pine_d", 1.7, 0, .56)
+    crown(m, flat, 2, 2.9, "pine", "pine_d", 1.7, 0, .56, far)
     m.save(name)
 
 
-def cypress_tree(name, seed, h=17, r=1.75):
+def cypress_tree(name, seed, h=17, r=1.75, far=False):
     """Кипарис: свеча из плотных веточек, прижатых вверх."""
     m = Mesh(seed)
     m.tube([V(0, -.3, 0), V(0, 2.2, 0)], [.36, .28], 6)
-    rings = 14
+    rings = 8 if far else 14
+    big = 1.6 if far else 1
     for k in range(rings):
         t = k / (rings - 1)
         y = 1.0 + (h - 2.6) * t
         rad = r * math.sin(math.pi * min(1, .16 + t * .84) ** .72) ** .8 * (1 + .08 * math.sin(k * 2.3))
-        n = max(4, int(11 * rad / r))
+        n = max(4, int((6 if far else 11) * rad / r))
         for i in range(n):
             a = i * 6.283 / n + k * .7 + m.rng.normal(0, .1)
             o = V(math.cos(a), 0, math.sin(a))
-            m.card(o * rad * .62 + V(0, y, 0), V(0, 1, 0) + o * m.rng.uniform(.12, .32), o, 3.1 * m.rng.uniform(.85, 1.15), "cypress", o + V(0, .3, 0), .8)
+            m.card(o * rad * .62 + V(0, y, 0), V(0, 1, 0) + o * m.rng.uniform(.12, .32), o, 3.1 * big * m.rng.uniform(.85, 1.15), "cypress", o + V(0, .3, 0), .8)
             if i % 2 == 0:
-                m.card(o * rad * .3 + V(0, y - .3, 0), V(0, 1, 0) + o * .1, o, 2.8, "cypress_d", o + V(0, .2, 0), .9)
+                m.card(o * rad * .3 + V(0, y - .3, 0), V(0, 1, 0) + o * .1, o, 2.8 * big, "cypress_d", o + V(0, .2, 0), .9)
     m.save(name)
 
 
@@ -483,6 +491,9 @@ if __name__ == "__main__":
     olive("Green_Olive", 29); olive("Green_Olive_2", 11)
     stonepine("Green_Pine", 43); stonepine("Green_Pine_2", 51)
     cypress_tree("Green_Cypress", 2)
+    # упрощённые для города и обрыва замка: игрок видит их только издали
+    olive("Green_OliveFar", 29, True); stonepine("Green_PineFar", 43, True); cypress_tree("Green_CypressFar", 2, far=True)
+    bush("Green_MaquisFar", 4, "maquis", "maquis_d", 22, 1.8, 2, 2)
     bush("Green_Maquis", 4, "maquis", "maquis_d"); bush("Green_Maquis_2", 9, "olive", "olive_d", 40, 1.9, 1.5)
     bush("Green_Oleander", 6, "oleander", "maquis_d", 48, 1.7, 2.5, 1.5)
     tuft("Green_Lavender", 7, "lavender", 9, 1.1, 1.5)
