@@ -53,7 +53,8 @@ local function castleOf(data, race)
 	return data.base.castles[race]
 end
 
-local function openCastle(data, race, now)
+-- Казна замка race; если её ещё нет, заводит пустую
+function Economy.openCastle(data, race, now)
 	local c = data.base.castles[race]
 	if not c then
 		c = { coins = 0, bank = 0, since = now, extra = 0 }
@@ -98,7 +99,7 @@ function Economy.startProducer(data, race, id, now)
 	if not Races.isValid(race) or not Economy.Producers[id] then
 		return false
 	end
-	local c = openCastle(data, race, now)
+	local c = Economy.openCastle(data, race, now)
 	if c[id] then
 		return false
 	end
@@ -182,7 +183,7 @@ function Economy.syncCastle(data, race, plots, now)
 	end
 	local c = castleOf(data, race)
 	if c or extra > 0 then
-		c = openCastle(data, race, now)
+		c = Economy.openCastle(data, race, now)
 		if c.extra ~= extra then
 			settleCastle(data, c, now)
 			c.extra = extra

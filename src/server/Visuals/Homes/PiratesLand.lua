@@ -1,5 +1,6 @@
 -- ModuleScript "PiratesLand" -> Visuals.Homes
--- Остров «Вольного Братства» вокруг замка игрока: портовая площадь, причал с галеоном, дома, скала-череп у входа в бухту.
+-- Город «Вольного Братства» на воде внутри скалы: настилы и мосты на сваях вокруг замка игрока, дома, причал с галеоном
+-- у входа в пещеру, рощи на берегах и джунгли на макушке скалы.
 -- Где что стоит — Shared.HomeWorlds.PiratesHome, живность, море и прибой на экране игрока — client/HomeLife/PiratesLife.
 -- Модели Haven_* слеплены скриптами Blender (/mnt/project-files/blender-proba/gavan, список — tools/hdcloud/haven.json).
 -- У моделей нет своих картинок: на все постройки одна общая, на порт с галеоном вторая, на скалы третья, на пальмы четвёртая (assets/materials/Haven*Skin, HarborSkin; надевает LobbyHD).
@@ -44,10 +45,15 @@ local SHAPE = {
 	Shipyard = { 46.70, 35.15, 31.42, 2.05, -1.60, -0.49 },
 	Skull = { 71.35, 65.50, 52.30, -0.60, -7.66, 2.05 },
 	Stack = { 20.52, 40.38, 18.96, -1.58, -7.73, -0.10 },
+	StalA = { 18.05, 26.50, 18.14, 0.03, -24.00, -0.20 },
+	StalB = { 15.66, 36.50, 12.44, 1.63, -34.00, -0.76 },
 	Tavern = { 35.30, 45.30, 31.48, 0.95, -1.60, -0.86 },
 	Stilt = { 22.00, 24.27, 30.05, 0.00, -2.00, -4.58 },
 	Wreck = { 23.80, 43.10, 29.90, 0.00, -1.60, -0.55 },
 	Round = { 22.96, 33.40, 26.33, 0.00, -1.60, -1.69 },
+	Fern = { 9.71, 3.10, 10.20, 0.06, -0.03, 0.02 },
+	Banana = { 12.13, 6.60, 12.81, -0.70, 0.07, -0.38 },
+	Thicket = { 9.41, 4.88, 10.34, -0.50, -0.03, 0.18 },
 	Forge = { 32.12, 22.80, 28.70, -0.36, -1.60, -0.25 },
 	Store = { 38.90, 21.18, 25.38, 2.15, -1.60, -2.01 },
 	Treasury = { 40.24, 41.80, 31.54, 0.48, -1.60, -1.87 },
@@ -90,40 +96,93 @@ local function lamp(ctx, parent, cf, n)
 	end
 end
 
-local function campfire(ctx, parent, spec)
-	local cf = ctx.at(spec[1], spec[2])
+-- Чаша с большим огнём: жаровня на настиле или на свае в воде. cf — низ чаши
+local function brazier(parent, cf, range, keep)
 	local k = Kit.new(parent, cf)
-	for i = 0, 7 do
-		local a = math.rad(i * 45)
-		k.ball(1.5, math.cos(a) * 2.4, 0.3, math.sin(a) * 2.4, STONE, M.Rock)
-	end
-	for i = 0, 2 do
-		k.tube(0.7, 4, 0, 0.8, 0, Kit.C.barkDark, M.Wood, 70, i * 60, 0)
-	end
-	local ember = light(parent, cf * CFrame.new(0, 1.2, 0), 1, 28, 2.4, true)
+	Kit.noShadow(k.tube(3.4, 1.5, 0, 0.7, 0, rgb(58, 50, 48), M.Metal))
+	Kit.noShadow(k.tube(3.9, 0.4, 0, 1.4, 0, rgb(84, 68, 56), M.Metal))
+	local ember = light(parent, cf * CFrame.new(0, 2.2, 0), 1.6, range, 2.4, keep)
 	local fire = Instance.new("Fire")
-	fire.Size, fire.Heat, fire.Color, fire.SecondaryColor = 7, 9, rgb(255, 150, 60), rgb(255, 90, 30)
+	fire.Size, fire.Heat, fire.Color, fire.SecondaryColor = 8, 10, rgb(255, 150, 60), rgb(255, 90, 30)
 	fire.Parent = ember
-	for i = 0, 2 do -- брёвна-скамьи
-		local s = k.sub(0, 0, 0, 0, 40 + i * 120, 0)
-		Kit.solid(s.tube(1.6, 7, 0, 0.8, -7, Kit.C.bark, M.Wood, 0, 0, 90))
+end
+
+------------------------------------------------------------------
+-- Настилы и мосты на сваях
+------------------------------------------------------------------
+local function decks(ctx, parent)
+	local land = ctx.land
+	-- кусок настила w на d из модели name (её размеры вдоль настила bw и bd); поручни-сваи по краям у самой модели
+	local function piece(name, cf, w, d, bw, bd, opts)
+		local b = SHAPE[name]
+		return ctx.site(parent, "Haven_" .. name, cf * CFrame.new(0, b[5], 0), { b[1] * w / bw, b[2], b[3] * d / bd }, opts)
+	end
+	for i, s in ipairs(land.decks) do
+		local cf = ctx.origin * CFrame.new(s[1], -0.02 - (i % 5) * 0.015, s[2]) * CFrame.Angles(0, math.rad(s[3]), 0)
+		local w, d, site = s[4], s[5], nil
+		if s[6] == "square" then
+			for k = -1, 1 do
+				site = piece("PierHead", cf * CFrame.new(k * w / 3, 0, 0), w / 3, d, 36, 24, { exact = true, shadow = true })
+			end
+		elseif s[6] == "head" or s[6] == "platform" then
+			site = piece("PierHead", cf, w, d, 36, 24, { exact = true, shadow = true })
+		else
+			local n = math.round(d / 12)
+			for k = 1, n do
+				site = piece("Pier", cf * CFrame.new(0, 0, (k - 0.5) * d / n - d / 2), w, d / n, 12, 12, { exact = true, shadow = k % 2 == 0 })
+			end
+		end
+		body(site, cf, w, 1.2, d, 0, -1.2)
+	end
+	-- настил замка: шесть сторон, доски вдоль граней, по краю брус, сваи и канат
+	local from, edge = 66, land.castleDeck
+	local k = Kit.new(parent, ctx.origin)
+	local tan = math.tan(math.rad(30))
+	local tones = { rgb(124, 90, 62), rgb(108, 77, 54), rgb(132, 97, 66), rgb(114, 82, 58) }
+	for side = 0, 5 do
+		local f = k.sub(0, 0, 0, 0, side * 60, 0)
+		local rows = 6
+		local step = (edge - from) / rows
+		for r = 1, rows do
+			local at = from + (r - 0.5) * step
+			local board = Kit.solid(f.box(2 * (at + step / 2) * tan, 1, step - 0.12, 0, -0.5, -at, tones[(r + side) % 4 + 1], M.WoodPlanks))
+			board.CastShadow = false
+		end
+		f.box(2 * edge * tan, 2, 1.6, 0, -1.3, -edge + 0.6, rgb(78, 55, 40), M.Wood)
+		for r = 0, 3 do -- лаги под досками видны с воды
+			Kit.noShadow(f.box(1.4, 1.4, edge - from + 6, (r - 1.5) * 24, -1.7, -(edge + from) / 2 + 4, rgb(70, 50, 38), M.Wood))
+		end
+		for r = -3, 3 do
+			local x = r * 15.4
+			f.tube(2.1, 22, x, -9.4, -edge + 1, rgb(86, 62, 46), M.Wood)
+			if r ~= 0 then -- у середины грани мост
+				Kit.noShadow(f.tube(1.5, 3, x, 1.5, -edge + 1, rgb(98, 72, 52), M.Wood))
+				if r ~= -1 and r ~= 3 then
+					local gap = r > 0 and 1 or -1
+					if math.abs(r) < 3 then
+						Kit.noShadow(f.box(15.4, 0.3, 0.3, x + gap * 7.7, 2.3, -edge + 1, Kit.C.rope, M.Fabric))
+					end
+				end
+			end
+		end
+	end
+	-- лестницы из воды: упал с моста, поднялся
+	for i = 0, 5 do
+		local x, z = land.polar(i * 60 + 45, 102.4)
+		local t = Instance.new("TrussPart")
+		t.Anchored, t.CastShadow = true, false
+		t.Size, t.Material, t.Color = Vector3.new(2, 12, 2), M.Wood, rgb(104, 76, 54)
+		t.CFrame = ctx.origin * CFrame.new(x, -5.4, z) * CFrame.Angles(0, math.rad(180 - i * 60 - 45), 0)
+		t.Parent = parent
 	end
 end
 
 local function port(ctx, parent)
 	local land = ctx.land
-	local pier = land.pier
-	-- причал: пять звеньев от набережной и площадка поперёк на конце
-	local stem
-	for i = 0, 4 do
-		stem = put(ctx, parent, "Pier", ctx.origin * CFrame.new(pier.x, pier.y - 0.05, pier.z + 22 + i * 12), 1, { shadow = i % 2 == 0 })
-	end
-	body(stem, ctx.origin * CFrame.new(pier.x, pier.y, pier.z + 41), 12, 1.2, 62, 0, -1.2)
-	local head = ctx.origin * CFrame.new(pier.x, pier.y, pier.z)
-	body(put(ctx, parent, "PierHead", head), head, 36, 1.2, 24, 0, -1.2)
+	local head = ctx.origin * CFrame.new(land.pier.x, 0, land.pier.z)
 	local crane = head * CFrame.new(-15, 0, 5) * CFrame.Angles(0, math.rad(90), 0)
 	body(put(ctx, parent, "Crane", crane), crane, 2, 20, 2)
-	for _, c in ipairs({ { -10, -7, 75 }, { 14.5, 5, 90 } }) do
+	for _, c in ipairs({ { -12, -8, 75 }, { 12, 9, 4 } }) do
 		local cf = head * CFrame.new(c[1], 0, c[2]) * CFrame.Angles(0, math.rad(c[3]), 0)
 		body(put(ctx, parent, "Cargo", cf), cf, 9, 5, 4)
 	end
@@ -150,72 +209,113 @@ local function port(ctx, parent)
 	light(parent, cf * CFrame.new(0, 24.4, 41.8), 0.9, 30, 2, true)
 	light(parent, cf * CFrame.new(0, 12, 4), 0.4, 26, 1.4)
 	-- трап с площадки причала на палубу, к проёму в борту
-	local from = head * Vector3.new(8, -0.1, 0)
-	local to = ctx.origin * Vector3.new(pier.x + 8, land.water + 11.7, ship.z + 11)
+	local from = head * Vector3.new(4, -0.1, 0)
+	local to = cf * Vector3.new(-11, 11.7, -16)
+	from = Vector3.new(from.X, from.Y, to.Z)
 	local slope = CFrame.lookAt((from + to) / 2, to)
-	local plank = Kit.solid(Kit.newPart(parent, Vector3.new(4.4, 0.4, (to - from).Magnitude), slope, rgb(150, 116, 80), M.Planks))
+	local length = (to - from).Magnitude
+	local plank = Kit.solid(Kit.newPart(parent, Vector3.new(4.4, 0.4, length), slope, rgb(150, 116, 80), M.Planks))
 	plank.Name = "Gangway"
-	for i = 1, 9 do
-		Kit.noShadow(Kit.newPart(parent, Vector3.new(4.4, 0.25, 0.3), slope * CFrame.new(0, 0.3, 10.5 - i * 2.1), WOOD, M.Wood))
+	for i = 1, math.floor(length / 2.1) do
+		Kit.noShadow(Kit.newPart(parent, Vector3.new(4.4, 0.25, 0.3), slope * CFrame.new(0, 0.3, length / 2 - i * 2.1), WOOD, M.Wood))
 	end
 	-- лодки: x, z, поворот; у берега лежат на песке, остальные на воде
-	for _, b in ipairs({ { 12, -176, 10 }, { -13, -164, -14 }, { -58, -184, 70 }, { 58, -148, 60 }, { -84, -147, 110 }, { 62, -176, 120 } }) do
-		local bed = land.ground(b[1], b[2]) or -20
+	local boats = { { -14, -240, 8 }, { 12, -184, -12 }, { -44, -186, 70 }, { -56, -240, 110 }, { 52, -226, 60 }, { -26, -262, 160 } }
+	for i = 1, 11 do -- и в пещере, в просветах между настилами
+		local x, z = land.polar(i * 30 + (i % 3 - 1) * 3, 130 + i % 2 * 9)
+		table.insert(boats, { x, z, i * 47 })
+	end
+	for _, b in ipairs(boats) do
+		local bed = land.ground(b[1], b[2])
 		local wet = bed < land.water - 1
 		local boat = put(ctx, parent, "Boat", ctx.origin * CFrame.new(b[1], wet and land.water - 0.8 or bed, b[2]) * CFrame.Angles(0, math.rad(b[3]), 0), 1.1)
 		if wet then
 			boat:SetAttribute("Bob", 1)
 		end
 	end
-	-- пушки и низкая стенка вдоль набережной, посередине выход на причал
-	for _, side in ipairs({ -1, 1 }) do
-		for i = 0, 2 do
-			local at = ctx.at(side * (17 + i * 13), -138, 0)
-			body(ctx.site(parent, "Prop_Cannon", at, { 3.6, 4, 6.4 }, { shadow = true }), at, 3, 2.4, 5)
-			local k = Kit.new(parent, at)
-			Kit.solid(k.box(6, 2.2, 1.6, side * 6.5, 1.1, -3.4, STONE, M.Limestone))
-			k.box(6.6, 0.6, 2.1, side * 6.5, 2.4, -3.4, rgb(186, 170, 142), M.Limestone)
-		end
+	-- пушки на площади смотрят на вход
+	for _, x in ipairs({ -44, -24, 24, 44 }) do
+		local at = ctx.at(x, -141, 0)
+		body(ctx.site(parent, "Prop_Cannon", at, { 3.6, 4, 6.4 }, { shadow = true }), at, 3, 2.4, 5)
 	end
 end
 
+------------------------------------------------------------------
+-- Скалы: череп над входом, сталактиты, камни в воде и в море
+------------------------------------------------------------------
 local function rocks(ctx, parent)
 	local land = ctx.land
-	local function sea(x, z, yaw)
-		return ctx.origin * CFrame.new(x, land.water, z) * CFrame.Angles(0, math.rad(yaw), 0)
+	local function sea(x, z, yaw, y)
+		return ctx.origin * CFrame.new(x, y or land.water, z) * CFrame.Angles(0, math.rad(yaw), 0)
 	end
-	local skull = sea(land.skull.x, land.skull.z, land.skull.yaw)
-	body(put(ctx, parent, "Skull", skull), skull, 40, 40, 36, 0, 18, 4, STONE)
-	for _, side in ipairs({ -1, 1 }) do -- угли в глазницах видны от замка сквозь дымку
-		local eye = light(parent, skull * CFrame.new(side * 9.2, 28, -5), 3.2, 34, 3, true)
-		eye.Color, eye.Name = rgb(255, 128, 48), "Eye"
-	end
-	-- скалы в море у выхода из бухты: x, z, поворот, масштаб
 	local far = Instance.new("Folder")
 	far.Name = "FarDetail"
 	far.Parent = parent
-	put(ctx, parent, "Arch", sea(-268, -146, -82), 1.2)
-	put(ctx, parent, "Stack", sea(-236, -176, 30), 1.1)
-	put(ctx, parent, "Stack", sea(-222, -106, 80), 0.9)
-	put(ctx, far, "Stack", sea(-286, -250, 160), 1.5)
-	put(ctx, far, "Stack", sea(-120, -326, 20), 1.1)
-	-- утёсы по внешнему краю, лицом внутрь острова: x, z, высота подошвы, масштаб
-	for _, r in ipairs({ { 178, -96, 6, 0.75 }, { 180, 6, 6, 0.7 }, { 152, 120, 4, 0.75 }, { 24, 168, 4, 0.7 }, { -148, 118, 3, 0.65 }, { 150, -262, 4, 0.75 }, { 20, -290, 6, 0.8 }, { -90, -284, 2, 0.6 } }) do
-		local yaw = math.deg(math.atan2(r[1], r[2] + (r[2] < -240 and 200 or 0)))
-		put(ctx, parent, "Cliff", ctx.origin * CFrame.new(r[1], r[3], r[2]) * CFrame.Angles(0, math.rad(yaw), 0), r[4])
+	local skull = sea(0, land.face + 20, 0, land.mouth.top + 9)
+	put(ctx, parent, "Skull", skull, 0.85)
+	for _, side in ipairs({ -1, 1 }) do -- угли в глазницах
+		local eye = light(parent, skull * CFrame.new(side * 7.8, 23.8, -4.2), 3, 34, 3, true)
+		eye.Color, eye.Name = rgb(255, 128, 48), "Eye"
+	end
+	put(ctx, parent, "Arch", sea(-150, -384, 24), 1.5)
+	put(ctx, parent, "Stack", sea(-96, -352, 30), 1.2)
+	put(ctx, parent, "Stack", sea(128, -356, 80), 1.4)
+	put(ctx, far, "Stack", sea(190, -420, 160), 2)
+	put(ctx, far, "Stack", sea(-250, -330, 20), 1.7)
+	for i, r in ipairs({ { 200, -168, 0.8 }, { -205, -160, 0.8 }, { -230, -60, 1 }, { 236, -40, 1 }, { 226, 90, 0.9 }, { -214, 110, 1 } }) do
+		put(ctx, i > 2 and far or parent, "Cliff", sea(r[1], r[2], math.deg(math.atan2(-r[1], -r[2]))), r[3])
 	end
 	local rng = Random.new(17)
+	-- сталактиты: y ищем по самим клеткам рельефа, свод там неровный
+	local function hang(folder, x, z, s, name)
+		local from = land.vault(x, z)
+		for y = from - 14, from + 16, 2 do
+			local m, fill = land.cell(x, y, z)
+			if m ~= "Air" and m ~= "Water" and fill > 0.5 then
+				put(ctx, folder, name, sea(x, z, rng:NextNumber(0, 360), y + 0.5), s, { shadow = false })
+				return
+			end
+		end
+	end
+	for i = -6, 6 do -- бахрома над входом: по краям длиннее, посередине не мешает мачтам
+		local x = i * 8.2 + rng:NextNumber(-2, 2)
+		hang(parent, x, land.face + rng:NextNumber(14, 24), 0.6 + math.abs(i) * 0.07, i % 2 == 0 and "StalB" or "StalA")
+		hang(parent, x * 0.92 + 4, land.face + rng:NextNumber(32, 46), rng:NextNumber(0.7, 1), i % 2 == 0 and "StalA" or "StalB")
+	end
+	local hung = {}
+	for _ = 1, 400 do
+		local x, z = land.polar(rng:NextNumber(0, 360), rng:NextNumber(24, 160))
+		local r, ok = math.sqrt(x * x + z * z), #hung < 46 and land.vault(x, z) < 130
+		for _, h in ipairs(hung) do
+			ok = ok and (h[1] - x) ^ 2 + (h[2] - z) ^ 2 > 21 ^ 2
+		end
+		if ok then
+			table.insert(hung, { x, z })
+			-- над кольцом мостов пролетает камера облёта: там короче
+			hang(#hung % 3 == 0 and far or parent, x, z, r < 124 and rng:NextNumber(0.55, 0.85) or rng:NextNumber(0.9, 1.5), #hung % 2 == 0 and "StalA" or "StalB")
+		end
+	end
+	-- каменные зубы из воды у стен пещеры
+	for i = 0, 11 do
+		local x, z = land.polar(i * 30 + rng:NextNumber(-7, 7), rng:NextNumber(166, 172))
+		if z > -110 then
+			put(ctx, parent, "Stack", sea(x, z, i * 77), rng:NextNumber(0.45, 0.75), { shadow = false })
+		end
+	end
 	local n = 0
-	for _ = 1, 700 do
-		local x, z = rng:NextNumber(-190, 110), rng:NextNumber(-290, -130)
-		local bay, sea_ = land.shores(x, z)
-		if n < 24 and bay > -7 and bay < 4 and sea_ > 0 and not (math.abs(x) < 58 and z > -160) and land.pathDistance(x, z) > 9 and land.flatDistance(x, z) > 5 then
+	for _ = 1, 900 do
+		local x, z = rng:NextNumber(-206, 206), rng:NextNumber(-296, -186)
+		local e = land.shore(x, z)
+		if n < 26 and e > -7 and e < 4 and math.abs(z + 208) > 10 and land.pathDistance(x, z) > 9 and land.flatDistance(x, z) > 5 then
 			n += 1
-			put(ctx, parent, "Boulder", ctx.origin * CFrame.new(x, (land.ground(x, z) or 0) - 0.4, z) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0), rng:NextNumber(0.35, 0.85), { shadow = false })
+			put(ctx, parent, "Boulder", ctx.origin * CFrame.new(x, land.ground(x, z) - 0.4, z) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0), rng:NextNumber(0.35, 0.85), { shadow = false })
 		end
 	end
 end
 
+------------------------------------------------------------------
+-- Зелень: роща у лесопилки, берега, джунгли на макушке скалы
+------------------------------------------------------------------
 local function greenery(ctx, parent)
 	local land = ctx.land
 	local far = Instance.new("Folder")
@@ -224,65 +324,84 @@ local function greenery(ctx, parent)
 	local rng = Random.new(5)
 	local spots = {}
 	local function free(x, z, gap)
-		if land.flatDistance(x, z) < gap or x * x + z * z < (101 + gap) ^ 2 then
-			return false -- постройки и замок
-		end
-		if math.abs(x) < 54 + gap and z > -150 and z < -92 then
-			return false -- портовая площадь
+		if land.shore(x, z) < 6 or land.flatDistance(x, z) < gap or z > -196 and land.crest(x, z) > -2 or math.abs(z + 208) < 8 and math.abs(x) < 72 then
+			return false
 		end
 		for _, s in ipairs(spots) do
 			if (x - s[1]) ^ 2 + (z - s[2]) ^ 2 < (gap + s[3]) ^ 2 then
 				return false
 			end
 		end
-		return land.pathDistance(x, z) > 5 + gap / 2
+		return land.pathDistance(x, z) > 4.5 + gap / 2
 	end
-	local function plant(folder, name, x, z, h)
-		ctx.site(folder, "Green_" .. name, ctx.at(x, z, rng:NextNumber(0, 360)), { h * 3, h, h * 3 }, {})
+	local function ground(x, z)
+		return ctx.origin * CFrame.new(x, land.ground(x, z) - 0.15, z) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0)
 	end
-	local function palm(folder, x, z, s)
-		local name = ({ "PalmA", "PalmB", "PalmC" })[rng:NextInteger(1, 3)]
-		-- клонится к воде: +X модели смотрит на бухту
-		local yaw = math.deg(math.atan2(z - land.bay, -40 - x)) + rng:NextNumber(-45, 45)
-		local cf = ctx.at(x, z, yaw)
-		local site = put(ctx, folder, name, cf * CFrame.new(0, -0.6, 0), s, { shadow = folder ~= far })
-		if folder ~= far then
+	local function plant(folder, name, cf, h)
+		ctx.site(folder, "Green_" .. name, cf, { h * 3, h, h * 3 }, {})
+	end
+	local function palm(folder, cf, s, trunk)
+		local site = put(ctx, folder, ({ "PalmA", "PalmB", "PalmC" })[rng:NextInteger(1, 3)], cf * CFrame.new(0, -0.5, 0), s, { shadow = trunk })
+		if trunk then
 			Kit.solid(Kit.new(site, cf).tube(1.6 * s, 9, 0, 4.5, 0, Kit.C.bark, M.Wood))
 		end
-		table.insert(spots, { x, z, 5 })
 	end
-	-- пальмы вокруг площади и у дороги ставим руками, остальное россыпью
-	for _, p in ipairs({ { -50, -112, 0.95 }, { 52, -141, 1 }, { -52, -141, 1.1 }, { 100, -116, 1.05 }, { -100, -108, 1 }, { 116, -76, 1.1 }, { -116, -70, 1 }, { 116, 24, 1.1 }, { -112, 32, 1.05 },
-		{ 82, 104, 1 }, { -80, 106, 1.1 }, { 28, 134, 0.95 }, { -26, 134, 1.05 }, { 116, 88, 0.9 }, { -118, 84, 1 } }) do
-		palm(parent, p[1], p[2], p[3])
-	end
-	local near, hills = 0, 0
-	for _ = 1, 2500 do
-		local x, z = rng:NextNumber(-205, 205), rng:NextNumber(-305, 178)
-		local bay, sea = land.shores(x, z)
-		local h = land.ground(x, z) or -20
-		if h > -1 and sea > 12 and free(x, z, 5) then
-			if h < 5 and bay > 7 and near < 16 then
-				near += 1
-				palm(parent, x, z, rng:NextNumber(0.8, 1.15))
-			elseif h > 9 and hills < 32 then
-				hills += 1
-				palm(hills % 2 == 0 and far or parent, x, z, rng:NextNumber(0.85, 1.25))
-			end
+	-- роща: пальмы кольцом вокруг лесопилки, остальные реже по берегам
+	local mill, near = land.sawmill, 0
+	for i = 1, 2600 do
+		local grove = i < 1300
+		local x, z
+		if grove then
+			local a, r = rng:NextNumber(0, 6.28), rng:NextNumber(17, 52)
+			x, z = mill.x + math.cos(a) * r, mill.z + math.sin(a) * r
+		else
+			x, z = rng:NextNumber(48, 208), rng:NextNumber(-296, -190)
+			x = i % 3 == 0 and -x or x
+		end
+		if near < (grove and 30 or 52) and free(x, z, grove and 2.6 or 5) then
+			near += 1
+			palm(parent, ground(x, z), rng:NextNumber(0.8, 1.2), true)
+			table.insert(spots, { x, z, grove and 3 or 5 })
 		end
 	end
-	local bushes = 0
-	for _ = 1, 2500 do
-		local x, z = rng:NextNumber(-180, 180), rng:NextNumber(-280, 165)
-		local bay, sea = land.shores(x, z)
-		local h = land.ground(x, z) or -20
-		local slope = math.abs((land.ground(x + 4, z) or -20) - h) + math.abs((land.ground(x, z + 4) or -20) - h)
-		if bushes < 100 and bay > 12 and sea > 12 and h > -0.5 and slope < 2.5 and free(x, z, 1.5) then
-			bushes += 1
-			local kind = bushes % 5
-			plant(bushes % 3 == 0 and far or parent, kind == 0 and "Oleander" or kind == 1 and "Maquis" or kind == 2 and "Flowers" or "Grass", x, z,
-				kind == 0 and 5 or kind == 1 and 4.5 or 2.4)
-			table.insert(spots, { x, z, 1 })
+	local n = 0
+	for _ = 1, 7000 do
+		local x, z = rng:NextNumber(-208, 208), rng:NextNumber(-296, -186)
+		if n < 230 and free(x, z, 1.2) then
+			n += 1
+			local folder, kind, cf = n % 2 == 0 and far or parent, n % 8, ground(x, z)
+			if kind == 0 then
+				plant(folder, "Oleander", cf, 5)
+			elseif kind == 1 then
+				plant(folder, "Flowers", cf, 2.4)
+			elseif kind < 4 then
+				put(ctx, folder, "Banana", cf, rng:NextNumber(0.8, 1.2), {})
+			elseif kind < 6 then
+				put(ctx, folder, "Fern", cf, rng:NextNumber(0.6, 1.1), {})
+			else
+				put(ctx, folder, "Thicket", cf, rng:NextNumber(0.8, 1.3), {})
+			end
+			table.insert(spots, { x, z, 1.8 })
+		end
+	end
+	-- макушка скалы и край пролома в своде
+	local top = 0
+	for i = 1, 1500 do
+		local x, z = land.polar(rng:NextNumber(0, 360), rng:NextNumber(20, 205))
+		if i < 90 then -- гуще над входом: эту кромку видно с причала
+			x, z = rng:NextNumber(-110, 110), rng:NextNumber(-178, -158)
+		end
+		local y = land.crest(x, z)
+		local steep = math.abs(land.crest(x + 3, z) - y) + math.abs(land.crest(x, z + 3) - y)
+		if top < 130 and y > 84 and steep < 6 and land.vault(x, z) < y - 8 then
+			top += 1
+			local cf = ctx.origin * CFrame.new(x, y - 1.6, z) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0)
+			local folder = top % 3 == 0 and parent or far
+			if top % 5 < 3 then
+				palm(folder, cf, rng:NextNumber(0.9, 1.5), false)
+			else
+				put(ctx, folder, top % 2 == 0 and "Thicket" or "Banana", cf, rng:NextNumber(1.4, 2.2), {})
+			end
 		end
 	end
 end
@@ -302,20 +421,59 @@ local function village(ctx, parent)
 	for i, l in ipairs(land.lamps) do
 		lamp(ctx, parent, ctx.at(l[1], l[2], l[3]), i)
 	end
+	-- гирлянды огоньков между лампами кольца: провисают над мостами
+	local colors = { rgb(255, 196, 112), rgb(255, 120, 72), rgb(120, 214, 190) }
+	for i = 1, 10 do
+		local a, b = land.lamps[i], land.lamps[i + 1]
+		local function at(t)
+			return ctx.origin * Vector3.new(a[1] + (b[1] - a[1]) * t, 10.4 - 12 * t * (1 - t), a[2] + (b[2] - a[2]) * t)
+		end
+		for n = 1, 6 do
+			local p, q = at((n - 1) / 6), at(n / 6)
+			Kit.noShadow(Kit.newPart(parent, Vector3.new(0.14, 0.14, (q - p).Magnitude), CFrame.lookAt((p + q) / 2, q), rgb(70, 54, 44), M.Fabric))
+			if n < 6 then
+				Kit.noShadow(Kit.newPart(parent, Vector3.new(0.8, 1, 0.8), CFrame.new(q - Vector3.new(0, 0.5, 0)), colors[(i + n) % 3 + 1], M.Neon, Enum.PartType.Ball))
+			end
+		end
+	end
 	for _, f in ipairs(land.fires) do
-		campfire(ctx, parent, f)
+		brazier(parent, ctx.at(f[1], f[2]) * CFrame.new(0, 0.1, 0), 34, true)
 	end
-	for _, n in ipairs({ { -30, -142, 6 }, { 108, -118, 80 }, { -92, -150, 160 }, { 88, -148, 200 } }) do
-		local cf = ctx.at(n[1], n[2], n[3])
-		body(put(ctx, parent, "Net", cf), cf, 14, 8, 0.6, 0, 0, 0)
+	-- факелы: жаровни на сваях у стен пещеры и по бокам от входа
+	local torches = { { -50, -178 }, { 50, -178 }, { -45, -160 }, { 43, -160 } }
+	for i = 1, 11 do
+		local x, z = land.polar(i * 30, 154)
+		table.insert(torches, { x, z })
 	end
-	for _, c in ipairs({ { 44, -126, 40 }, { -54, -98, 100 }, { 24, -120, 15 }, { 112, -164, 90 }, { 116, 4, 85 }, { -20, 126, 170 }, { 82, 122, 60 }, { -112, -100, 75 } }) do
+	for i, t in ipairs(torches) do
+		local cf = ctx.origin * CFrame.new(t[1], 9, t[2])
+		local k = Kit.new(parent, cf)
+		k.tube(1.6, 29, 0, -14.5, 0, rgb(86, 62, 46), M.Wood)
+		for r = 0, 2 do
+			Kit.noShadow(k.box(0.5, 5, 0.5, math.cos(r * 2.09) * 1.3, -1.6, math.sin(r * 2.09) * 1.3, rgb(58, 50, 48), M.Metal))
+		end
+		brazier(parent, cf, 46, i % 4 == 0)
+	end
+	-- сети и груз на краях настилов
+	for _, a in ipairs({ 26, 92, 150, -26, -92, -150 }) do
+		local x, z = land.polar(a, 116)
+		local cf = ctx.origin * CFrame.new(x, 0, z) * CFrame.Angles(0, math.rad(180 - a), 0)
+		if land.height(x, z) == 0 then
+			body(put(ctx, parent, "Cargo", cf, 0.8), cf, 7, 4, 3)
+		end
+	end
+	for _, c in ipairs({ { 47, -132, 90 }, { -47, -130, 90 }, { 74, -196, 60 }, { -76, -196, 20 }, { 136, -240, 10 } }) do
 		local cf = ctx.at(c[1], c[2], c[3])
 		body(put(ctx, parent, "Cargo", cf), cf, 9, 5, 4)
+	end
+	for _, n in ipairs({ { 96, -198, 5 }, { -70, -236, 120 } }) do
+		local cf = ctx.at(n[1], n[2], n[3])
+		body(put(ctx, parent, "Net", cf), cf, 14, 8, 0.6, 0, 0, 0)
 	end
 end
 
 function PiratesLand.build(ctx, parent)
+	decks(ctx, parent)
 	port(ctx, parent)
 	rocks(ctx, parent)
 	village(ctx, parent)

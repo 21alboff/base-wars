@@ -1216,7 +1216,8 @@ if SCENARIO == "light" then
 	end
 	local LIMIT = { AtmosphereDensity = 1, AtmosphereOffset = 1, AtmosphereHaze = 10, AtmosphereGlare = 10, SkyLight = 1,
 		SkyReflect = 1, ShadowSoftness = 1, Contrast = 1, Saturation = 1, Bloom = 1, BloomSize = 56, SunRays = 1, SunSize = 60,
-		Clouds = 1, CloudsDensity = 1, ClockTime = 24, BloomThreshold = 4, Brightness = 10, Stars = 5000, Exposure = 3 }
+		Clouds = 1, CloudsDensity = 1, ClockTime = 24, BloomThreshold = 4, Brightness = 10, Stars = 5000, Exposure = 3, Latitude = 90 }
+	local LOW = { Latitude = -90 } -- у остальных полей нижняя граница 0
 	for _, name in ipairs({ "Lobby", "Kingdom", "Midnight", "Temple", "Pirates" }) do
 		for _, opts in ipairs({ {}, { lite = true }, { noSky = true }, { lite = true, noSky = true } }) do
 			local p = Profiles.get(name, opts)
@@ -1226,7 +1227,7 @@ if SCENARIO == "light" then
 				if where[3] then
 					assert(#p[field] == 3, name .. ": " .. field .. " не цвет")
 				else
-					assert(p[field] >= 0 and p[field] <= LIMIT[field], name .. ": " .. field .. " за границами Roblox")
+					assert(p[field] >= (LOW[field] or 0) and p[field] <= LIMIT[field], name .. ": " .. field .. " за границами Roblox")
 				end
 			end
 			for field in pairs(p) do
@@ -1267,8 +1268,10 @@ if SCENARIO == "light" then
 	assert(clouds.Enabled == false and bloom.Enabled == true, "в лёгкой графике гаснут облака, свечение остаётся")
 	Lite.set(false)
 	assert(clouds.Enabled == true, "облака не вернулись")
+	Director.use("Pirates")
+	assert(Lighting.GeographicLatitude == Profiles.get("Pirates").Latitude, "солнце базы не на своём месте")
 	Director.use(nil)
-	assert(air.Haze == lobby.AtmosphereHaze and Lighting.ClockTime == 16.8, "свет лобби не вернулся")
+	assert(air.Haze == lobby.AtmosphereHaze and Lighting.ClockTime == 16.8 and Lighting.GeographicLatitude == lobby.Latitude, "свет лобби не вернулся")
 	print("-- свет: 5 профилей, лёгкая графика, замена неба и возврат в порядке")
 	return
 end
@@ -3447,6 +3450,7 @@ if SCENARIO == "ui" then
 	require("TutorialUI")
 	require("MatchRewardUI")
 	require("CollectionUI")
+	localPlayer:SetAttribute("TestAllowed", true) -- в «Бустах» видна строка тестового режима
 	require("LobbyShopUI")
 	require("HomeQuestUI")
 	require("HomePlay")
@@ -4896,6 +4900,16 @@ if SCENARIO == "homeguard" then
 	pass(5)
 	send(N, "enter", "Midnight")
 	check(base.castles.Midnight and base.castles.Midnight.sawmill and base.castles.Midnight.quarry, "во второй базе здания работают сразу")
+
+	-- прогресс подменили (тестовый режим): замок убран, гость в лобби, новый стоит по новому прогрессу
+	send(N, "leave")
+	pass(2)
+	check(baseOf(N) ~= nil, "замок ещё стоит")
+	check(Home.reset(N) == true and baseOf(N) == nil and not Home.isInside(A), "после подмены прогресса замка и гостей в нём нет")
+	base.race, base.built = "Kingdom", { ["Kingdom.mill"] = true }
+	pass(5)
+	send(N, "enter")
+	check(Home.isInside(N) and baseOf(N):FindFirstChild("Plot_mill"):GetAttribute("Built") == true, "новый замок построен по новому прогрессу")
 
 	print(string.format("-- свой замок, вход и приглашения: проверок %d, ошибок %d", total, failed))
 	assert(failed == 0, "вход и приглашения в замке")

@@ -953,6 +953,22 @@ function HomeBase.leave(player)
 	broadcast()
 end
 
+-- Прогресс игрока подменили (тестовый режим): убрать его замок, следующий вход построит новый.
+-- Гости возвращаются в лобби. false — замок сейчас строится или в него входят.
+function HomeBase.reset(player)
+	if building[player] or entering[player] then
+		return false
+	end
+	for p, id in pairs(table.clone(where)) do
+		if id == player.UserId then
+			HomeBase.leave(p)
+		end
+	end
+	destroyBase(player.UserId)
+	broadcast()
+	return true
+end
+
 -- Арка «Моя база» в лобби: открыть игроку окно выбора замка (раса, «Войти», замки других игроков)
 function HomeBase.openPicker(player)
 	if where[player] or player:GetAttribute("MatchSide") or player:GetAttribute("InTrials") then

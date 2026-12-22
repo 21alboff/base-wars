@@ -39,6 +39,7 @@ sizeLimit.MaxSize = Vector2.new(520, math.huge)
 sizeLimit.Parent = label
 
 local shown = false
+local wasTest = false
 local function show(text, seconds, warnColor)
 	label.Text = text
 	label.TextColor3 = warnColor and Color3.fromRGB(255, 210, 120) or Color3.fromRGB(240, 240, 240)
@@ -59,6 +60,11 @@ local function show(text, seconds, warnColor)
 end
 
 ProfileClient.onChanged(function(profile, status, note)
+	-- тестовый режим включили или выключили
+	if shown and ProfileClient.test ~= wasTest then
+		wasTest = ProfileClient.test
+		show(wasTest and note or "Тестовый режим выключен, снова ваш настоящий прогресс.", 8, wasTest)
+	end
 	if shown then
 		return
 	end

@@ -21,6 +21,7 @@ local HttpService = game:GetService("HttpService")
 local Schema = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("ProfileSchema"))
 local MatchRewards = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("MatchRewards"))
 local PlayerStats = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("PlayerStats"))
+local TestMode = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("TestMode"))
 local SessionStore = require(script:WaitForChild("SessionStore"))
 
 local Profiles = {}
@@ -119,7 +120,8 @@ remotes.Parent = ReplicatedStorage
 -- Профили игроков на этом сервере
 ------------------------------------------------------------------
 -- entry = { data, session, status, key, dirty, sendQueued, joinedAt, saving, released,
---   busy = true — здесь временная копия, настоящий профиль догружаем; failed = true — не «занят», а ошибка хранилища }
+--   busy = true — здесь временная копия, настоящий профиль догружаем; failed = true — не «занят», а ошибка хранилища,
+--   test = копия для тестового режима: пока она есть, игра читает и меняет её, а записывается по-прежнему data }
 -- status: "loading" | "ok" | "offline" | "readonly"
 local entries = {}
 local reloadWhenFree -- описано ниже, рядом с loadPlayer
@@ -133,8 +135,15 @@ local function keyFor(player)
 	return "p_" .. player.UserId
 end
 
+-- Прогресс, который видит игра: копия тестового режима или настоящий
+local function view(entry)
+	return entry.test or entry.data
+end
+
 local function statusNote(entry)
-	if entry.status == "offline" then
+	if entry.test then
+		return "Тестовый режим: валюта не кончается, прогресс не сохраняется. Ваш настоящий прогресс не меняется."
+	elseif entry.status == "offline" then
 		return "Сохранение выключено: " .. (offlineReason or "нет доступа к DataStore") .. ". Прогресс держится до конца запуска."
 	elseif entry.status == "readonly" and entry.failed then
 		return "Не удалось загрузить прогресс. Пробуем ещё раз сами. Играть можно, но награды пока не гарантированы."
@@ -169,8 +178,9 @@ local function sendSnapshot(player, entry)
 		return
 	end
 	SnapshotEvent:FireClient(player, {
-		profile = Schema.forClient(entry.data),
-		status = entry.status,
+		profile = Schema.forClient(view(entry)),
+		status = entry.test and "offline" or entry.status,
+		test = entry.test ~= nil,
 		note = statusNote(entry),
 	})
 end
@@ -178,7 +188,7 @@ end
 -- Отметить изменения: попадут в следующее сохранение и уйдут клиенту одной пачкой
 local function touched(player, entry)
 	entry.dirty = true
-	updateLeaderstats(player, entry.data)
+	updateLeaderstats(player, view(entry))
 	changedEvent:Fire(player)
 	if entry.sendQueued then
 		return
@@ -478,7 +488,7 @@ end
 -- Профиль, если уже загружен. Только для чтения.
 function Profiles.get(player)
 	local entry = entryOf(player)
-	return entry and entry.data
+	return entry and view(entry)
 end
 
 -- Ждёт загрузки профиля (по умолчанию до 30 секунд)
@@ -487,7 +497,7 @@ function Profiles.waitFor(player, timeout)
 	while player.Parent == Players and os.clock() < deadline do
 		local entry = entries[player]
 		if entry and entry.data then
-			return entry.data
+			return view(entry)
 		end
 		task.wait(0.1)
 	end
@@ -498,7 +508,7 @@ end
 function Profiles.onLoaded(fn)
 	for player, entry in pairs(entries) do
 		if entry.data then
-			task.spawn(fn, player, entry.data)
+			task.spawn(fn, player, view(entry))
 		end
 	end
 	-- BindableEvent копирует таблицы, поэтому передаём игрока, а профиль берём здесь
@@ -536,10 +546,10 @@ function Profiles.onChanged(fn)
 	end)
 end
 
--- "ok" | "offline" | "readonly" | "loading" | nil
+-- "ok" | "offline" | "readonly" | "loading" | nil. В тестовом режиме "offline": играть можно, ничего не пишется.
 function Profiles.status(player)
 	local entry = entryOf(player)
-	return entry and entry.status
+	return entry and (entry.test and "offline" or entry.status)
 end
 
 -- Любое изменение профиля: fn(data) меняет данные и может вернуть результат.
@@ -549,9 +559,25 @@ function Profiles.update(player, fn)
 	if not entry or not entry.data then
 		return nil
 	end
-	local results = table.pack(fn(entry.data))
+	local results = table.pack(fn(view(entry)))
+	if entry.test then
+		TestMode.refill(entry.test, os.time())
+	end
 	touched(player, entry)
 	return table.unpack(results, 1, results.n)
+end
+
+-- Тестовый режим (Shared.TestMode): дальше игра работает с копией прогресса, настоящий не меняется.
+-- fresh = true — копия с нуля. on = false — копия пропадает, снова настоящий прогресс.
+-- Кому это можно, проверяет TestModeServer. false, если настоящий профиль ещё не загружен.
+function Profiles.setTest(player, on, fresh)
+	local entry = entries[player]
+	if not entry or not entry.data or entry.busy or (entry.status ~= "ok" and entry.status ~= "offline") then
+		return false
+	end
+	entry.test = on and TestMode.copy(entry.data, fresh, os.time()) or nil
+	touched(player, entry)
+	return true
 end
 
 function Profiles.addCurrency(player, currency, amount, _reason)
@@ -646,7 +672,7 @@ function Profiles.sendReward(player, out)
 	local entry = entries[player]
 	out.note = entry and statusNote(entry) or nil
 	out.later = entry ~= nil and entry.busy == true -- временная копия: награды внесём в настоящий профиль потом
-	out.saving = entry ~= nil and entry.status == "ok"
+	out.saving = entry ~= nil and entry.status == "ok" and not entry.test
 	cardSeq += 1
 	out.card = cardSeq
 	RewardEvent:FireClient(player, out)
@@ -719,8 +745,9 @@ function Profiles.processReceipt(receiptInfo, grant)
 	if not player then
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
-	local data = Profiles.waitFor(player, 15)
+	Profiles.waitFor(player, 15)
 	local entry = entries[player]
+	local data = entry and entry.data -- оплаченное всегда идёт в настоящий прогресс, даже в тестовом режиме
 	if not data or not entry or entry.status ~= "ok" then
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
@@ -815,7 +842,7 @@ ClaimEvent.OnServerEvent:Connect(function(player, itemId, requestId)
 	-- unsaved = true только когда запись в хранилище должна была пройти, но не прошла (в Studio без сохранения
 	-- и «только для чтения» об этом уже говорит надпись note, это не «не записано»).
 	local unsaved = false
-	if ok and entry.status == "ok" then
+	if ok and entry.status == "ok" and not entry.test then
 		unsaved = not Profiles.saveNow(player)
 	end
 	claimSeq += 1
@@ -827,7 +854,7 @@ ClaimEvent.OnServerEvent:Connect(function(player, itemId, requestId)
 		ok = ok == true,
 		unsaved = unsaved,
 		text = text,
-		summary = MatchRewards.summary(entry.data),
+		summary = MatchRewards.summary(view(entry)),
 	})
 end)
 Players.PlayerRemoving:Connect(function(player)
