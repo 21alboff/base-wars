@@ -105,6 +105,9 @@
       }
     },
     "ServerStorage": {
+      "ImagePermits": {
+        "$path": "assets/ImagePermits.model.json"
+      },
       "HDModels": {
         "$path": "assets/HDModels.rbxmx",
         "Green_Bougain": {

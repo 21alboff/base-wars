@@ -1,0 +1,971 @@
+{
+ "className": "Folder",
+ "children": [
+  {
+   "name": "Theme_102195086530022",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://102195086530022"
+   }
+  },
+  {
+   "name": "Theme_102230144814534",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://102230144814534"
+   }
+  },
+  {
+   "name": "Theme_102638819854575",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://102638819854575"
+   }
+  },
+  {
+   "name": "Theme_102649727745890",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://102649727745890"
+   }
+  },
+  {
+   "name": "Theme_102745110412587",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://102745110412587"
+   }
+  },
+  {
+   "name": "PortalArt_104171534848448",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://104171534848448"
+   }
+  },
+  {
+   "name": "Theme_104544199969940",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://104544199969940"
+   }
+  },
+  {
+   "name": "Theme_104556380675248",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://104556380675248"
+   }
+  },
+  {
+   "name": "PortalArt_105112869753040",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://105112869753040"
+   }
+  },
+  {
+   "name": "Theme_105162235686456",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://105162235686456"
+   }
+  },
+  {
+   "name": "Theme_106989991897417",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://106989991897417"
+   }
+  },
+  {
+   "name": "Theme_107204282626426",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://107204282626426"
+   }
+  },
+  {
+   "name": "PortalArt_108076467101758",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://108076467101758"
+   }
+  },
+  {
+   "name": "Theme_109296640415671",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://109296640415671"
+   }
+  },
+  {
+   "name": "Theme_109848269713319",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://109848269713319"
+   }
+  },
+  {
+   "name": "TempleLife_110394261962795",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://110394261962795"
+   }
+  },
+  {
+   "name": "LobbyGreen_110506405922351",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://110506405922351"
+   }
+  },
+  {
+   "name": "Theme_112185767599628",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://112185767599628"
+   }
+  },
+  {
+   "name": "PortalArt_112206296864542",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://112206296864542"
+   }
+  },
+  {
+   "name": "init_112528742852755",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://112528742852755"
+   }
+  },
+  {
+   "name": "Theme_112760455659430",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://112760455659430"
+   }
+  },
+  {
+   "name": "Theme_113198027838521",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://113198027838521"
+   }
+  },
+  {
+   "name": "Water_113514143788555",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://113514143788555"
+   }
+  },
+  {
+   "name": "Theme_113950943308883",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://113950943308883"
+   }
+  },
+  {
+   "name": "PortalArt_114400314856643",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://114400314856643"
+   }
+  },
+  {
+   "name": "Theme_114427140009519",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://114427140009519"
+   }
+  },
+  {
+   "name": "Theme_115065359643515",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://115065359643515"
+   }
+  },
+  {
+   "name": "Theme_115130118979514",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://115130118979514"
+   }
+  },
+  {
+   "name": "Theme_115707071663877",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://115707071663877"
+   }
+  },
+  {
+   "name": "Theme_117811017660061",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://117811017660061"
+   }
+  },
+  {
+   "name": "PortalArt_117901418824679",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://117901418824679"
+   }
+  },
+  {
+   "name": "PortalArt_117911537996602",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://117911537996602"
+   }
+  },
+  {
+   "name": "Theme_120477060636956",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://120477060636956"
+   }
+  },
+  {
+   "name": "PortalArt_120606823049796",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://120606823049796"
+   }
+  },
+  {
+   "name": "Theme_120612566882365",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://120612566882365"
+   }
+  },
+  {
+   "name": "Theme_120943432844920",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://120943432844920"
+   }
+  },
+  {
+   "name": "Theme_121286280122117",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://121286280122117"
+   }
+  },
+  {
+   "name": "PortalArt_122712662577889",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://122712662577889"
+   }
+  },
+  {
+   "name": "Theme_123574706693534",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://123574706693534"
+   }
+  },
+  {
+   "name": "Theme_123994203054002",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://123994203054002"
+   }
+  },
+  {
+   "name": "StrikeFx_124056650829132",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://124056650829132"
+   }
+  },
+  {
+   "name": "StrikeFx_124576936807169",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://124576936807169"
+   }
+  },
+  {
+   "name": "Theme_124765768716522",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://124765768716522"
+   }
+  },
+  {
+   "name": "Theme_124821578092199",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://124821578092199"
+   }
+  },
+  {
+   "name": "Theme_124884122950141",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://124884122950141"
+   }
+  },
+  {
+   "name": "LobbyGreen_124938821082509",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://124938821082509"
+   }
+  },
+  {
+   "name": "Water_125096438025137",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://125096438025137"
+   }
+  },
+  {
+   "name": "Theme_125164212426871",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://125164212426871"
+   }
+  },
+  {
+   "name": "PortalArt_125240764449760",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://125240764449760"
+   }
+  },
+  {
+   "name": "Theme_126950533722714",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://126950533722714"
+   }
+  },
+  {
+   "name": "Theme_127539400623906",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://127539400623906"
+   }
+  },
+  {
+   "name": "Theme_127605442367238",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://127605442367238"
+   }
+  },
+  {
+   "name": "Theme_127708369656281",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://127708369656281"
+   }
+  },
+  {
+   "name": "Theme_128553853762444",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://128553853762444"
+   }
+  },
+  {
+   "name": "Theme_128962078316785",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://128962078316785"
+   }
+  },
+  {
+   "name": "Theme_129788769422367",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://129788769422367"
+   }
+  },
+  {
+   "name": "PortalArt_130570678189441",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://130570678189441"
+   }
+  },
+  {
+   "name": "PortalArt_131669684712179",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://131669684712179"
+   }
+  },
+  {
+   "name": "PortalArt_131733433935245",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://131733433935245"
+   }
+  },
+  {
+   "name": "Theme_132039442233756",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://132039442233756"
+   }
+  },
+  {
+   "name": "Water_132590653150300",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://132590653150300"
+   }
+  },
+  {
+   "name": "PortalArt_132595074999653",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://132595074999653"
+   }
+  },
+  {
+   "name": "TempleLife_132656739756361",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://132656739756361"
+   }
+  },
+  {
+   "name": "PortalArt_132945501039355",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://132945501039355"
+   }
+  },
+  {
+   "name": "Theme_133022630730684",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://133022630730684"
+   }
+  },
+  {
+   "name": "LobbyGreen_133076376895890",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://133076376895890"
+   }
+  },
+  {
+   "name": "Theme_133281728394850",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://133281728394850"
+   }
+  },
+  {
+   "name": "Theme_134544322904032",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://134544322904032"
+   }
+  },
+  {
+   "name": "Theme_134545342361295",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://134545342361295"
+   }
+  },
+  {
+   "name": "PortalArt_134917080601336",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://134917080601336"
+   }
+  },
+  {
+   "name": "Landmarks_135297499201979",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://135297499201979"
+   }
+  },
+  {
+   "name": "PortalArt_135887318106809",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://135887318106809"
+   }
+  },
+  {
+   "name": "Water_137118915299915",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://137118915299915"
+   }
+  },
+  {
+   "name": "Theme_137384120827314",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://137384120827314"
+   }
+  },
+  {
+   "name": "Theme_137439854001165",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://137439854001165"
+   }
+  },
+  {
+   "name": "PortalArt_137492640256736",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://137492640256736"
+   }
+  },
+  {
+   "name": "init_137916394793199",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://137916394793199"
+   }
+  },
+  {
+   "name": "Theme_138896195722407",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://138896195722407"
+   }
+  },
+  {
+   "name": "Theme_138975452273524",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://138975452273524"
+   }
+  },
+  {
+   "name": "PortalArt_140271845128709",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://140271845128709"
+   }
+  },
+  {
+   "name": "Theme_140561483969891",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://140561483969891"
+   }
+  },
+  {
+   "name": "Theme_73893656734385",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://73893656734385"
+   }
+  },
+  {
+   "name": "Theme_74107071664469",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://74107071664469"
+   }
+  },
+  {
+   "name": "PortalArt_74725992264534",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://74725992264534"
+   }
+  },
+  {
+   "name": "TempleLife_75631560951976",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://75631560951976"
+   }
+  },
+  {
+   "name": "Theme_75687095752084",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://75687095752084"
+   }
+  },
+  {
+   "name": "PortalArt_76583883517640",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://76583883517640"
+   }
+  },
+  {
+   "name": "Theme_77351533616079",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://77351533616079"
+   }
+  },
+  {
+   "name": "PortalArt_77727397002741",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://77727397002741"
+   }
+  },
+  {
+   "name": "TempleLife_78097985342660",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://78097985342660"
+   }
+  },
+  {
+   "name": "Theme_78388846356846",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://78388846356846"
+   }
+  },
+  {
+   "name": "Theme_78722696629626",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://78722696629626"
+   }
+  },
+  {
+   "name": "PortalArt_78732267078861",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://78732267078861"
+   }
+  },
+  {
+   "name": "PortalArt_79062398086914",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://79062398086914"
+   }
+  },
+  {
+   "name": "Theme_79465991717929",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://79465991717929"
+   }
+  },
+  {
+   "name": "StrikeFx_79829857206788",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://79829857206788"
+   }
+  },
+  {
+   "name": "init_80185444227807",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://80185444227807"
+   }
+  },
+  {
+   "name": "init_80608299340125",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://80608299340125"
+   }
+  },
+  {
+   "name": "Theme_80772213722624",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://80772213722624"
+   }
+  },
+  {
+   "name": "Theme_81189399409289",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://81189399409289"
+   }
+  },
+  {
+   "name": "Water_81503290300798",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://81503290300798"
+   }
+  },
+  {
+   "name": "Theme_82281862787731",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://82281862787731"
+   }
+  },
+  {
+   "name": "Water_82320247550437",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://82320247550437"
+   }
+  },
+  {
+   "name": "PortalArt_82771302873154",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://82771302873154"
+   }
+  },
+  {
+   "name": "Theme_82817957454795",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://82817957454795"
+   }
+  },
+  {
+   "name": "init_82986685108174",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://82986685108174"
+   }
+  },
+  {
+   "name": "PortalArt_83007537355788",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://83007537355788"
+   }
+  },
+  {
+   "name": "init_83461833870539",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://83461833870539"
+   }
+  },
+  {
+   "name": "Theme_83477092995993",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://83477092995993"
+   }
+  },
+  {
+   "name": "init_83713187457492",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://83713187457492"
+   }
+  },
+  {
+   "name": "LobbyGreen_84322596014400",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://84322596014400"
+   }
+  },
+  {
+   "name": "StrikeFx_84331889398952",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://84331889398952"
+   }
+  },
+  {
+   "name": "init_84682020988228",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://84682020988228"
+   }
+  },
+  {
+   "name": "Theme_85670074478328",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://85670074478328"
+   }
+  },
+  {
+   "name": "Theme_88479559928106",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://88479559928106"
+   }
+  },
+  {
+   "name": "StrikeFx_89446272746723",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://89446272746723"
+   }
+  },
+  {
+   "name": "Theme_89626587884678",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://89626587884678"
+   }
+  },
+  {
+   "name": "Theme_89959432828056",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://89959432828056"
+   }
+  },
+  {
+   "name": "TempleLife_90049916863310",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://90049916863310"
+   }
+  },
+  {
+   "name": "Theme_90443240163467",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://90443240163467"
+   }
+  },
+  {
+   "name": "Theme_92049969107800",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://92049969107800"
+   }
+  },
+  {
+   "name": "Theme_92187488886532",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://92187488886532"
+   }
+  },
+  {
+   "name": "Theme_92646029347216",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://92646029347216"
+   }
+  },
+  {
+   "name": "PortalArt_92698936722775",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://92698936722775"
+   }
+  },
+  {
+   "name": "Theme_93013425394433",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://93013425394433"
+   }
+  },
+  {
+   "name": "Theme_93350478897039",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://93350478897039"
+   }
+  },
+  {
+   "name": "Theme_93809152457847",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://93809152457847"
+   }
+  },
+  {
+   "name": "Theme_93929373186106",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://93929373186106"
+   }
+  },
+  {
+   "name": "Theme_94328388404927",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://94328388404927"
+   }
+  },
+  {
+   "name": "Theme_94846856249002",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://94846856249002"
+   }
+  },
+  {
+   "name": "Theme_94868663395866",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://94868663395866"
+   }
+  },
+  {
+   "name": "Theme_94943303010127",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://94943303010127"
+   }
+  },
+  {
+   "name": "PortalArt_96184718611707",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://96184718611707"
+   }
+  },
+  {
+   "name": "Theme_96257135817541",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://96257135817541"
+   }
+  },
+  {
+   "name": "init_97587786334418",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://97587786334418"
+   }
+  },
+  {
+   "name": "Theme_97898118211400",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://97898118211400"
+   }
+  },
+  {
+   "name": "Theme_98215170347261",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://98215170347261"
+   }
+  },
+  {
+   "name": "Theme_99617126412540",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://99617126412540"
+   }
+  }
+ ]
+}
