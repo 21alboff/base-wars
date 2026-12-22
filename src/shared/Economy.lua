@@ -47,9 +47,9 @@ Economy.EXCHANGE_CAP = 60 -- печатей в день из обмена, на 
 
 local COINS_MAX = 10000000
 
--- Монеты за сданный начальный квест: ровно на первое здание, чтобы построить его сразу. Зовётся вместе с
--- HomeQuest.finish, а он срабатывает один раз на всё сохранение, поэтому на базах других рас их не набрать.
-Economy.QUEST_COINS = Economy.PlotCost[1]
+-- Монеты за сданный квест базы, один раз на каждую базу. Сумму можно менять: сейчас ровно на первое здание, чтобы
+-- построить его сразу. Повторно не получить: HomeQuest.finish срабатывает на каждой базе один раз.
+Economy.QUEST_COINS = 120
 function Economy.questReward(data, race, now)
 	local c = Economy.openCastle(data, race, now)
 	c.coins = math.min(COINS_MAX, c.coins + Economy.QUEST_COINS)
@@ -395,7 +395,7 @@ for _, race in ipairs(Races.Order) do
 			id = "base_" .. race, section = "base", deal = true, race = race,
 			state = function(data)
 				return { key = "base_" .. race, name = BASE_NAMES[race] or ("База: " .. Races.get(race).name),
-					note = "Новая локация для своего замка. Прежняя база остаётся", price = Economy.BASE_PRICE,
+					note = "Новый остров. Квест на него даст гоблин-управляющий рядом", price = Economy.BASE_PRICE,
 					robux = Economy.BASE_ROBUX, owned = Economy.ownsBase(data, race) }
 			end,
 			give = function(data)

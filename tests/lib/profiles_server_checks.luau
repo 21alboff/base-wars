@@ -427,7 +427,7 @@ do
 	check(Marketplace.ProcessReceipt({ PlayerId = 60, ProductId = 9003, PurchaseId = "t1" }) == "granted"
 		and stored(60).trials.stones == 1, "оплаченное за Robux идёт в настоящий прогресс")
 	table.clear(Players.list)
-	check(Profiles.setTest(p, true, true) and Profiles.get(p).trials.weapon == 1 and Profiles.get(p).base.quest == "", "с нуля")
+	check(Profiles.setTest(p, true, true) and Profiles.get(p).trials.weapon == 1 and next(Profiles.get(p).base.quests) == nil, "с нуля")
 	check(Profiles.setTest(p, false) and Profiles.get(p).currencies.seals == 70 and Profiles.status(p) == "ok", "выключен: прогресс на месте")
 	Profiles.setTest(p, true)
 	leave(p)

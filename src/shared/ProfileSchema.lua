@@ -98,7 +98,9 @@ function Schema.defaults()
 			castles = {}, -- раса -> казна её замка: монеты и доход зданий, считает Shared.Economy
 			finished = {}, -- раса -> true: в замке построено всё, это даёт скидку в других
 			exchange = { day = 0, seals = 0 }, -- сколько печатей сегодня получено обменом монет
-			quest = "", -- начальный квест: "" | "sail" | "signed" | "sawmill" | "quarry" | "done" (Shared.HomeQuest)
+			-- раса -> квест её базы: "free" (базой владели до квестов, вход открыт) | "sail" | "signed" | "sawmill" | "quarry" |
+			-- "done" (Shared.HomeQuest). Пусто: квест ещё у гоблина на площади, база закрыта
+			quests = {},
 			open = false, -- замок открыт без квеста: игроки, которые были до его появления
 			visitors = "friends", -- кто может зайти в гости: "friends" | "all" | "nobody"
 		},
@@ -246,6 +248,32 @@ Schema.Migrations[1] = function(data)
 	return data
 end
 
+-- Квесты баз из прежних полей base.quest (один на все базы) и base.open (играл до появления квеста)
+function Schema.baseQuests(data)
+	local base, out = data.base, {}
+	local quest, castles = base.quest, type(base.castles) == "table" and base.castles or {}
+	local owned = { Kingdom = true }
+	for race in pairs(type(base.owned) == "table" and base.owned or {}) do
+		owned[race] = true
+	end
+	if quest == nil or base.open == true then
+		for race in pairs(owned) do
+			out[race] = "free"
+		end
+	end
+	if type(quest) == "string" and quest ~= "" then
+		if quest == "done" then
+			for race, c in pairs(castles) do -- на второй базе здания заводились сами, квеста там не было
+				if type(c) == "table" and c.sawmill and c.quarry then
+					out[race] = "done"
+				end
+			end
+		end
+		out[owned[base.race] and base.race or "Kingdom"] = quest
+	end
+	return out
+end
+
 -- Приводит сохранённые данные к текущему виду. Возвращает таблицу (ту же или новую).
 function Schema.migrate(data)
 	if type(data) ~= "table" then
@@ -263,12 +291,13 @@ function Schema.migrate(data)
 	if (tonumber(data.version) or 0) < Schema.VERSION then
 		data.version = Schema.VERSION
 	end
-	-- Кто играл до начального квеста, входит в свой замок как раньше
+	-- Квест сначала был один на игрока, теперь у каждой базы свой
 	if type(data.base) ~= "table" then
 		data.base = {}
 	end
-	if data.base.quest == nil then
-		data.base.open = true
+	if type(data.base.quests) ~= "table" then
+		data.base.quests = Schema.baseQuests(data)
+		data.base.quest, data.base.open = nil, nil
 	end
 	reconcile(data, Schema.defaults())
 	return data
