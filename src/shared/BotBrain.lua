@@ -92,18 +92,15 @@ function BotBrain.new(Config, HeroLevels)
 	------------------------------------------------------------------
 	-- Сила героя бота
 	------------------------------------------------------------------
+	-- Предметы прибавляют по цене, одинаково у всех классов. Раньше считались только прибавки к урону меча, и
+	-- бот-Лиходей обыгрывал ботов других классов в 98% матчей: у них в предметах здоровье и способности,
+	-- которых этот расчёт не видел.
 	function M.power(bot)
-		local mult, passives = 1, 0
+		local price = 0
 		for _, id in ipairs(bot.items) do
-			local it = itemById[id]
-			if it then
-				mult *= (1 + (it.sword or 0)) / (it.attackSpeed or 1) * (1 + (it.powerW or 0) * 0.3)
-				if it.bolt or it.pulse or it.skeleton or it.firstHit then
-					passives += 1
-				end
-			end
+			price += itemById[id] and itemById[id].price or 0
 		end
-		return mult * (1 + 0.08 * passives)
+		return 1 + B.itemPower * price
 	end
 
 	function M.dps(bot)

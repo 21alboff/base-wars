@@ -995,7 +995,9 @@ local function startAttack(c, now, targetRoot)
 		c.dashDir = d.Magnitude > 0.1 and d.Unit or c.root.CFrame.LookVector
 		c.dashRun = dashRun(c, c.dashDir)
 		c.dashLift = math.clamp(pos.Y - Geo.walkHeight(pos.X, pos.Z), 1, 5) -- корень над землёй
-		local len = c.dashRun + Combat.DASH_NOSE
+		-- путь короче полного — впереди склон или стена: удар не достаёт за препятствие (отчёт dot 126)
+		local blocked = c.dashRun < spec.dashSpeed * spec.dashTime - 0.1
+		local len = c.dashRun + (blocked and 1 or Combat.DASH_NOSE)
 		c.dashFrom, c.dashLen, c.dashDone = pos, len, 0
 		-- полоса наклонена по склону: от начала до конца разбега
 		local a = Vector3.new(pos.X, ground, pos.Z)
@@ -1161,7 +1163,8 @@ local function think(c, now, list)
 		for _, h in ipairs(list) do
 			local d = h.root.Position - c.dashFrom
 			if not c.dashHit[h.player]
-				and Combat.inDash(d.X, d.Z, h.root.Position.Y - pos.Y, dir.X, dir.Z, c.dashDone, done, c.dashLen) then
+				and Combat.inDash(d.X, d.Z, h.root.Position.Y - pos.Y, dir.X, dir.Z, c.dashDone, done, c.dashLen)
+				and Sight.clear(pos, h.root.Position, { c.model, h.character }, nil) then
 				c.dashHit[h.player] = true
 				hitHero(c, h.player, spec.damage)
 			end
