@@ -72,6 +72,7 @@ local function stateOf(player)
 	if not st then
 		st = {
 			lastAttack = -math.huge,
+			lastHeavy = -math.huge,
 			combo = 0,
 			chargeStart = nil,
 			blocking = false,
@@ -1224,6 +1225,7 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 			return
 		end
 		st.chargeStart = nil
+		st.lastHeavy = now
 		combo = 0
 		st.combo = 0
 	end
@@ -1411,7 +1413,8 @@ ActionEvent.OnServerEvent:Connect(function(player, action)
 		return -- сдавать золото может только живой герой в матче
 	end
 	if action == "charge" then
-		st.chargeStart = now
+		-- начать зарядку раньше H.heavy.gap после прошлого сильного нельзя: отсчёт пойдёт с разрешённого момента
+		st.chargeStart = math.max(now, st.lastHeavy + H.heavy.gap * H.latencySlack)
 		st.blocking = false
 	elseif action == "potion" then
 		Heroes.drinkPotion(player)
