@@ -285,8 +285,17 @@ function Nature.scatter(parent, Geo, Config, clearings)
 		return not nearTower(x, z)
 	end
 
-	local function place(x, z, yaw, scale, tilt)
+	-- foot — радиус основания: растение садится по нижнему краю склона, чтобы корни не висели над землёй
+	local function place(x, z, yaw, scale, tilt, foot)
 		local h = Geo.heightAt(x, z)
+		if foot then
+			local low = h
+			for i = 0, 7 do
+				local a = i * math.pi / 4
+				low = math.min(low, Geo.heightAt(x + math.cos(a) * foot * scale, z + math.sin(a) * foot * scale))
+			end
+			h = math.max(low, h - 2.2)
+		end
 		local cf = CFrame.new(x, h, z) * CFrame.Angles(0, math.rad(yaw), 0)
 		if tilt then
 			cf = cf * CFrame.Angles(math.rad(rng:NextNumber(-tilt, tilt)), 0, math.rad(rng:NextNumber(-tilt, tilt)))
@@ -334,7 +343,7 @@ function Nature.scatter(parent, Geo, Config, clearings)
 			local chance = math.clamp(0.08 + 1.5 * (forest - 0.38), 0.03, 1)
 			if slope < 1.3 and h < 50 and h > 0.5 and rng:NextNumber() < chance and not crowded(x, z, 7) then
 				trees += 1
-				local k = place(x, z, rng:NextNumber(0, 360), rng:NextNumber(0.9, 1.5), 3)
+				local k = place(x, z, rng:NextNumber(0, 360), rng:NextNumber(0.9, 1.5), 3, 1.5)
 				local roll = rng:NextNumber()
 				local far = isFar(x, z, h)
 				local riverD = math.abs(x - Geo.riverX(z))
@@ -371,7 +380,7 @@ function Nature.scatter(parent, Geo, Config, clearings)
 		local _, h = slopeAt(x, z)
 		return free(x, z, 9, 3, 6) and h > 0.3 and h < 46
 	end, function(x, z)
-		Nature.bush(place(x, z, rng:NextNumber(0, 360), rng:NextNumber(0.8, 1.4)), rng, isFar(x, z, Geo.heightAt(x, z)))
+		Nature.bush(place(x, z, rng:NextNumber(0, 360), rng:NextNumber(0.8, 1.4), nil, 1.2), rng, isFar(x, z, Geo.heightAt(x, z)))
 	end)
 
 	-- Валуны любят склоны и берега
@@ -397,7 +406,7 @@ function Nature.scatter(parent, Geo, Config, clearings)
 		local forest = math.noise(x / 52 + 100.5, z / 52 + 100.5) * 0.5 + 0.5
 		return inField(x, z) and free(x, z, 6.5, 4, 3) and slope < 0.6 and h > 0.5 and h < 30 and forest < 0.5
 	end, function(x, z)
-		Nature.flowers(place(x, z, 0, 1), rng)
+		Nature.flowers(place(x, z, 0, 1, nil, 0.8), rng)
 	end)
 
 	sprinkle(26, 2000, function(x, z)

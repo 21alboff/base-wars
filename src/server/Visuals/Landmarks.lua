@@ -366,7 +366,7 @@ local function field(parent, Geo, site, rng)
 		for seg = -3, 2 do
 			local k = at(row * 2.3 + rng:NextNumber(-0.15, 0.15), seg * 4.1 + 2.05)
 			local tall = rng:NextNumber(1.5, 2.0)
-			if green(parent, "Green_Grass", k.origin * CFrame.new(0, -0.15, 0) * CFrame.Angles(0, (row + seg) % 2 * math.pi, 0), Vector3.new(2.7, tall + 0.9, 5)) then
+			if green(parent, "Green_Grass", k.origin * CFrame.new(0, -0.5, 0) * CFrame.Angles(0, (row + seg) % 2 * math.pi, 0), Vector3.new(2.7, tall + 1.2, 5)) then
 				continue
 			end
 			Kit.noShadow(k.box(1.2, tall, 4.3, 0, tall / 2 - 0.5, 0, Kit.vary(rgb(176, 150, 70), rng, 0.07), Mat.Grass, 0, 0, rng:NextNumber(-4, 4)))
