@@ -883,6 +883,8 @@ local function hitHero(c, target, damage, extra)
 	})
 end
 
+local SWEEP_BACK = 1.5 -- размах тролля достаёт и чуть позади его корня
+
 -- Начало атаки: замах и подсказка, куда придёт удар
 local function startAttack(c, now, targetRoot)
 	local spec = c.spec
@@ -892,6 +894,8 @@ local function startAttack(c, now, targetRoot)
 	c.hum:MoveTo(pos)
 	markWindup(c)
 	local ground = Geo.walkHeight(pos.X, pos.Z) + 0.15
+	c.strikePos = pos -- удар придёт туда, где нарисована метка, даже если существо потом сдвинули (отчёт dot 118)
+	c.biteTarget = c.target
 	c.swings = (c.swings or 0) + 1
 	if spec.sweep and c.swings % spec.sweep.every == 0 then
 		-- размах дубиной: широкая полоса перед собой (красный прямоугольник 2R×R), долгий замах — уйти за спину
@@ -901,8 +905,9 @@ local function startAttack(c, now, targetRoot)
 		c.sweepDir = d.Magnitude > 0.1 and d.Unit or c.root.CFrame.LookVector
 		c.special = "sweep"
 		c.windupUntil = now + S.windup
-		local mid = Vector3.new(pos.X, ground, pos.Z) + c.sweepDir * (S.radius / 2)
-		c.telegraph = telegraphPart(Vector3.new(S.radius * 2, 0.2, S.radius), CFrame.lookAt(mid, mid + c.sweepDir), nil, S.windup)
+		-- метка захватывает и SWEEP_BACK за корнем: прижаться вплотную не спасает, и это видно
+		local mid = Vector3.new(pos.X, ground, pos.Z) + c.sweepDir * ((S.radius - SWEEP_BACK) / 2)
+		c.telegraph = telegraphPart(Vector3.new(S.radius * 2, 0.2, S.radius + SWEEP_BACK), CFrame.lookAt(mid, mid + c.sweepDir), nil, S.windup)
 		c.root.CFrame = CFrame.lookAt(pos, pos + c.sweepDir)
 		windupSignal(c, "sweep", S.windup)
 		return
@@ -934,21 +939,22 @@ local function finishAttack(c, now, list)
 	local spec = c.spec
 	local pos = c.root.Position
 	local special = c.special
+	local strikePos = c.strikePos or pos -- центр метки размаха, удара о землю и рёва
 	clearTelegraph(c)
 	signal(c, "StrikeAt", workspace:GetServerTimeNow())
 	if special == "sweep" then
 		local S = spec.sweep
 		for _, h in ipairs(list) do
-			local d = h.root.Position - pos
+			local d = h.root.Position - strikePos
 			d = Vector3.new(d.X, 0, d.Z)
 			-- попадание ровно по метке: прямоугольник перед троллем (и вплотную к нему)
 			local ahead = d:Dot(c.sweepDir)
 			local side = math.abs(d.X * c.sweepDir.Z - d.Z * c.sweepDir.X)
-			if ahead >= -1.5 and ahead <= S.radius and side <= S.radius then
+			if ahead >= -SWEEP_BACK and ahead <= S.radius and side <= S.radius then
 				hitHero(c, h.player, spec.damage * S.mult, { knock = "strong" })
 			end
 		end
-		api.broadcastHit(nil, c.model, pos, 0, "slam")
+		api.broadcastHit(nil, c.model, strikePos, 0, "slam")
 		return
 	elseif special == "throw" then
 		local T = spec.throw
@@ -963,7 +969,7 @@ local function finishAttack(c, now, list)
 	elseif special == "roar" then
 		local R = CC.levels[c.camp.level].roar
 		for _, h in ipairs(list) do
-			local d = h.root.Position - pos
+			local d = h.root.Position - strikePos
 			if Vector3.new(d.X, 0, d.Z).Magnitude <= R.radius then
 				hitHero(c, h.player, R.damage, { knock = "weak", stun = R.stun })
 			end
@@ -975,7 +981,7 @@ local function finishAttack(c, now, list)
 				o.hum.Health = math.min(o.hum.MaxHealth, o.hum.Health + o.hum.MaxHealth * R.healPack)
 			end
 		end
-		api.broadcastHit(nil, c.model, pos, 0, "roar")
+		api.broadcastHit(nil, c.model, strikePos, 0, "roar")
 		return
 	end
 	if spec.behavior == "charge" then
@@ -985,14 +991,14 @@ local function finishAttack(c, now, list)
 		signal(c, "DashUntil", workspace:GetServerTimeNow() + spec.dashTime)
 	elseif spec.behavior == "slam" then
 		for _, h in ipairs(list) do
-			local d = h.root.Position - pos
+			local d = h.root.Position - strikePos
 			if Vector3.new(d.X, 0, d.Z).Magnitude <= spec.radius then
 				hitHero(c, h.player, spec.damage)
 			end
 		end
 		c.exposedUntil = now + spec.exposed -- после удара голем открыт
 		signal(c, "ExposedUntil", workspace:GetServerTimeNow() + spec.exposed)
-		api.broadcastHit(nil, c.model, pos, 0, "slam")
+		api.broadcastHit(nil, c.model, strikePos, 0, "slam")
 		if spec.stoneSkin then
 			-- раскрылся: светится золотым, пока по нему проходит двойной урон
 			local h = Instance.new("Highlight")
@@ -1009,10 +1015,16 @@ local function finishAttack(c, now, list)
 			end)
 		end
 	else
-		local targetRoot = targetParts(c.target)
+		-- Укус достаётся тому, на кого замахивались: удар напарника в этот миг не переводит его на другого
+		-- игрока. Призванный скелет перетягивает удар и в замахе.
+		local target = c.target
+		if typeof(target) == "Instance" and target:IsA("Player") and c.biteTarget then
+			target = c.biteTarget
+		end
+		local targetRoot = targetParts(target)
 		if targetRoot and (targetRoot.Position - pos).Magnitude <= spec.range + 1.5 then
 			local mult = (not spec.leader and leaderAlive(c.camp)) and CC.howlMult or 1 -- вой вожака
-			hitHero(c, c.target, math.max(1, math.floor(spec.damage * mult + 0.5)))
+			hitHero(c, target, math.max(1, math.floor(spec.damage * mult + 0.5)))
 		end
 	end
 end
@@ -1164,6 +1176,7 @@ local function think(c, now, list)
 				CFrame.new(pos.X, ground, pos.Z) * CFrame.Angles(0, 0, math.rad(90)), Enum.PartType.Cylinder, R.windup)
 			c.telegraph.Transparency = 0.65
 			c.special = "roar"
+			c.strikePos = pos
 			c.windupUntil = now + R.windup
 			windupSignal(c, "roar", R.windup)
 			c.nextAttack = math.max(c.nextAttack, c.windupUntil + 0.6)
@@ -1234,23 +1247,26 @@ local function hazardPart(name, size, cf, color, transparency, shape)
 	return p
 end
 
+local VOID = Color3.fromRGB(120, 40, 200)
+local ORB = Color3.fromRGB(255, 120, 40)
+local SAFE = Color3.fromRGB(80, 230, 110)
+
 local function disc(x, z, r, color, transparency, windup)
 	-- круг лежит по склону: на ровном месте он плоский, на холме край не уходит под землю
 	local h, sx, sz, bump = Geo.groundTilt(x, z, r)
 	local up = Vector3.new(-sx, 1, -sz).Unit
 	local right = up:Cross(Vector3.zAxis).Unit
 	local cf = CFrame.fromMatrix(Vector3.new(x, h + 0.2 + math.min(bump, 1.5), z), up, -right)
+	-- наклонённый круг сверху кажется уже настоящего: опасный растягиваем, чтобы накрыл всю зону удара,
+	-- а зелёный оставляем — он не должен обещать лишнего
+	local seen = color == SAFE and r or r * math.sqrt(1 + sx * sx + sz * sz)
 	if windup then
-		local p = telegraphPart(Vector3.new(0.2, r * 2, r * 2), cf, Enum.PartType.Cylinder, windup)
+		local p = telegraphPart(Vector3.new(0.2, seen * 2, seen * 2), cf, Enum.PartType.Cylinder, windup)
 		p.Color = color
 		return p
 	end
-	return hazardPart("Hazard", Vector3.new(0.25, r * 2, r * 2), cf, color, transparency, Enum.PartType.Cylinder)
+	return hazardPart("Hazard", Vector3.new(0.25, seen * 2, seen * 2), cf, color, transparency, Enum.PartType.Cylinder)
 end
-
-local VOID = Color3.fromRGB(120, 40, 200)
-local ORB = Color3.fromRGB(255, 120, 40)
-local SAFE = Color3.fromRGB(80, 230, 110)
 
 -- Большая метка обвала из плиток по рельефу: плоский круг в 20 стадов на холме почти весь под землёй
 local TILE = 5
@@ -1264,7 +1280,9 @@ local function dangerTiles(cx, cz, area, parts)
 				local up = Vector3.new(-sx, 1, -sz).Unit
 				local right = up:Cross(Vector3.zAxis).Unit
 				local cf = CFrame.fromMatrix(Vector3.new(x, h + 0.12 + math.min(bump, 1), z), -right, up)
-				table.insert(parts, hazardPart("HazardTile", Vector3.new(TILE * 0.86, 0.15, TILE * 0.86), cf,
+				-- без швов: между плитками обвал бьёт так же, и щель не должна казаться безопасной
+				local size = Vector3.new(TILE * math.sqrt(1 + sx * sx), 0.15, TILE * math.sqrt(1 + sz * sz))
+				table.insert(parts, hazardPart("HazardTile", size, cf,
 					Color3.fromRGB(230, 50, 40), 0.55))
 			end
 		end
@@ -1327,6 +1345,7 @@ function clearHazards(camp)
 end
 Creeps.clearHazards = clearHazards
 
+local ORB_BODY = 0.75 -- полтуловища героя: сфера ранит, когда касается его на вид
 local function hazardTick(camp, now, dt, list)
 	local def = CC.levels[camp.level]
 	local H = def and def.hazards
@@ -1415,7 +1434,7 @@ local function hazardTick(camp, now, dt, list)
 			local pos = Vector3.new(x, Geo.walkHeight(x, z) + 2.2, z)
 			o.part.CFrame = CFrame.new(pos)
 			for _, h in ipairs(near) do
-				if live and (h.root.Position - pos).Magnitude <= O.size / 2 + 1.6 and now >= (o.nextHit[h.player] or 0) then
+				if live and (h.root.Position - pos).Magnitude <= O.size / 2 + ORB_BODY and now >= (o.nextHit[h.player] or 0) then
 					o.nextHit[h.player] = now + O.hitCooldown
 					hitHero(src, h.player, O.damage, { knock = "medium", mult = mult })
 				end

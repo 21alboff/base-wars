@@ -150,6 +150,14 @@ do
 	check(Sim.walled(m, 2, gx + 6, gz + 25, gx - 6, gz + 25), "рядом с открытыми воротами стена глухая")
 	check(Sim.walled(m, 2, gx + 6, gz, -Map.CastleX - R - 6, gz), "через проём и дальше сквозь заднюю стену нельзя")
 
+	-- Начало и конец ровно на грани: внутрь и изнутри через глухую стену нельзя, наружу от грани и вдоль — можно
+	local wall = -Map.CastleX + R -- передняя грань левого замка
+	check(Sim.walled(m, 2, wall, gz + 25, wall - 4, gz + 25), "с грани внутрь нельзя")
+	check(Sim.walled(m, 2, wall - 4, gz + 25, wall, gz + 25), "изнутри на грань нельзя")
+	check(not Sim.walled(m, 2, wall, gz + 25, wall + 4, gz + 25), "с грани наружу можно")
+	check(not Sim.walled(m, 2, wall + 4, gz + 25, wall, gz + 25), "снаружи до грани можно")
+	check(not Sim.walled(m, 2, wall, gz, wall - 4, gz), "с грани через открытые ворота можно")
+
 	-- Сверка с медленным перебором точек на случайных отрезках (все ворота закрыты)
 	local m2 = Sim.newMatch()
 	Sim.buildBases(m2)

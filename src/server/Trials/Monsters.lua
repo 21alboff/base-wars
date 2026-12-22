@@ -310,6 +310,8 @@ local function hitHero(m, hero, damage, api)
 	})
 end
 
+local SWEEP_BACK = 1 -- удар по дуге достаёт и чуть позади великана, метка это показывает
+
 local function startAttack(m, now, hero)
 	local spec = m.spec
 	local pos = m.root.Position
@@ -317,6 +319,7 @@ local function startAttack(m, now, hero)
 	m.head.Color = Color3.fromRGB(200, 60, 50)
 	local ground = m.floorY + 0.15
 	m.attacks += 1
+	m.strikePos = pos -- удар придёт туда, где нарисована метка
 	if spec.behavior == "charge" then
 		-- Направление разбега выбрано сейчас и больше не меняется: от него уходят шагом в сторону
 		local d = flat(hero.root.Position - pos)
@@ -341,8 +344,8 @@ local function startAttack(m, now, hero)
 		m.sweepLook = look
 		m.root.CFrame = CFrame.lookAt(pos, pos + look)
 		local r = spec.sweepRadius
-		local mid = Vector3.new(pos.X, ground, pos.Z) + look * (r / 2)
-		telegraphPart(m, Vector3.new(r * 2, 0.2, r), CFrame.lookAt(mid, mid + look))
+		local mid = Vector3.new(pos.X, ground, pos.Z) + look * ((r - SWEEP_BACK) / 2)
+		telegraphPart(m, Vector3.new(r * 2, 0.2, r + SWEEP_BACK), CFrame.lookAt(mid, mid + look))
 		m.sweep = true
 		m.windupUntil = now + spec.sweepWindup
 		m.nextAttack = now + spec.cooldown + 0.6
@@ -355,28 +358,29 @@ end
 local function finishAttack(m, now, hero, api)
 	local spec = m.spec
 	local pos = m.root.Position
+	local strikePos = m.strikePos or pos
 	clearTelegraph(m)
 	if spec.behavior == "charge" then
 		m.dashUntil = now + spec.dashTime
 		m.dashHit = false
 		push(m, m.dashDir * spec.dashSpeed, spec.dashTime)
 	elseif spec.behavior == "slam" then
-		local d = flat(hero.root.Position - pos)
+		local d = flat(hero.root.Position - strikePos)
 		if d.Magnitude <= spec.radius and math.abs(hero.root.Position.Y - pos.Y) < 10 then
 			hitHero(m, hero, spec.damage, api)
 		end
 		m.exposedUntil = now + spec.exposed
-		api.broadcast(m.model, pos, "slam")
+		api.broadcast(m.model, strikePos, "slam")
 	elseif m.sweep then
 		m.sweep = false
-		local d = flat(hero.root.Position - pos)
+		local d = flat(hero.root.Position - strikePos)
 		local look = m.sweepLook
 		local along = d:Dot(look)
 		local across = (d - look * along).Magnitude
-		if along >= -1 and along <= spec.sweepRadius and across <= spec.sweepRadius then
+		if along >= -SWEEP_BACK and along <= spec.sweepRadius and across <= spec.sweepRadius then
 			hitHero(m, hero, spec.sweepDamage, api)
 		end
-		api.broadcast(m.model, pos, "slam")
+		api.broadcast(m.model, strikePos, "slam")
 	else
 		if (hero.root.Position - pos).Magnitude <= spec.range + 1.5 then
 			local leader = not spec.leader and leaderAlive(m)

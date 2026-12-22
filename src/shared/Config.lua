@@ -413,12 +413,12 @@ Config.Creeps = {
 		[2] = { name = "Кабаны", rec = 2, hpMult = 1.2, dmgMult = 1, xp = 70, gold = 16, shards = 1, respawnTurns = 1, color = { 170, 230, 90 },
 			hazards = { void = { every = 9, first = 4, count = 1, radius = 4, windup = 1.7, grace = 0.25, life = 5, damage = 9, tick = 0.6 } } },
 		[3] = { name = "Каменный голем", rec = 3, hpMult = 1, dmgMult = 1.1, xp = 100, gold = 22, shards = 2, respawnTurns = 1, color = { 240, 210, 80 },
-			hazards = { orbs = { count = 2, size = 3, warn = 1.5, inner = 5, orbit = 13, speed = 0.9, breathe = 0.5, damage = 16, hitCooldown = 1.2 } } },
+			hazards = { orbs = { count = 2, size = 4.5, warn = 1.5, inner = 5, orbit = 13, speed = 0.9, breathe = 0.5, damage = 16, hitCooldown = 1.2 } } },
 		[4] = { name = "Голем и кабаны", rec = 5, hpMult = 1.2, dmgMult = 1.2, xp = 140, gold = 30, shards = 2, respawnTurns = 1, color = { 245, 160, 70 },
 			hazards = { void = { every = 7, first = 3, count = 2, radius = 4.5, windup = 1.6, grace = 0.25, life = 6, damage = 11, tick = 0.6 } } },
 		[5] = { name = "Мостовой тролль", rec = 7, hpMult = 1.4, dmgMult = 1.35, xp = 190, gold = 40, shards = 3, respawnTurns = 2, color = { 240, 110, 80 },
 			hazards = {
-				orbs = { count = 2, size = 3, warn = 1.5, inner = 4, orbit = 14, speed = 1.0, breathe = 0.6, damage = 16, hitCooldown = 1.2 },
+				orbs = { count = 2, size = 4.5, warn = 1.5, inner = 4, orbit = 14, speed = 1.0, breathe = 0.6, damage = 16, hitCooldown = 1.2 },
 				void = { every = 9, first = 5, count = 1, radius = 4.5, windup = 1.6, grace = 0.25, life = 6, damage = 12, tick = 0.6 },
 			} },
 		[6] = { name = "Логово тролля", rec = 8, hpMult = 1.7, dmgMult = 1.5, xp = 250, gold = 52, shards = 4, respawnTurns = 2, color = { 220, 70, 200 },
@@ -433,7 +433,7 @@ Config.Creeps = {
 		-- долгий подъём. Каменный страж со стаей, сферы и обвал с безопасными кругами вместе.
 		[7] = { name = "Горное святилище", rec = 9, hpMult = 2.2, dmgMult = 1.5, xp = 280, gold = 60, shards = 5, respawnTurns = 2, color = { 120, 200, 255 },
 			hazards = {
-				orbs = { count = 2, size = 3, warn = 1.5, inner = 6, orbit = 15, speed = 1.1, breathe = 0.7, damage = 18, hitCooldown = 1.2 },
+				orbs = { count = 2, size = 4.5, warn = 1.5, inner = 6, orbit = 15, speed = 1.1, breathe = 0.7, damage = 18, hitCooldown = 1.2 },
 				safe = { every = 16, first = 8, windup = 2.8, area = 22, count = 3, safeRadius = 3.2, damage = 50, stun = 1 },
 				void = { every = 10, first = 5, count = 1, radius = 4.5, windup = 1.6, grace = 0.25, life = 6, damage = 12, tick = 0.6 },
 			} },
