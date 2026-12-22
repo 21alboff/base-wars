@@ -806,6 +806,21 @@ local function stepBar(dt)
 	end
 end
 
+-- Камера плавно поднимается на время боя (TrialBosses.CameraLift) и опускается после него
+local lift = 0
+local function stepLift(dt)
+	local goal = run and not run.intro and Bosses.CameraLift[run.level] or 0
+	if lift == 0 and goal == 0 then
+		return
+	end
+	lift = math.abs(goal - lift) < 0.02 and goal or lift + (goal - lift) * math.min(1, dt * 4)
+	local character = player.Character
+	local hum = character and character:FindFirstChildOfClass("Humanoid")
+	if hum then
+		hum.CameraOffset = Vector3.new(0, lift, 0)
+	end
+end
+
 local stepAt = {} -- [модель] = когда следующий шаг
 local function stepGiants()
 	if not run or run.intro then
@@ -968,6 +983,7 @@ RunService:BindToRenderStep("TrialBoss", Enum.RenderPriority.Camera.Value + 1, f
 		stepBar(dt)
 		stepGiants()
 	end
+	stepLift(dt)
 	if show then
 		stepShow(show, dt)
 	end

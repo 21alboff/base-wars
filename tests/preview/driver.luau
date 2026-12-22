@@ -2862,6 +2862,10 @@ if SCENARIO == "trials" or SCENARIO == "trialsview" or SCENARIO == "trialintro" 
 			end
 		end
 		local card, bar = pg.TrialBoss.Card, pg.TrialBoss.BossBar
+		if second > 9.5 then
+			local up = hum.CameraOffset and hum.CameraOffset.Y or 0
+			check("камера в бою поднята только у короля троллей", math.abs(up - (hall == 10 and 3 or 0)) < 0.1)
+		end
 		do -- телефон 844×390: таймер и полоса целиком в верхней полоске Roblox и не ложатся друг на друга
 			local low = Bosses.phoneTop(Vector2.new(844, 390), 58)
 			check("телефон: таймер и полоса над боссом", low.timer >= -58 and low.timer + 28 <= low.bar and low.bar + 18 <= 0)
