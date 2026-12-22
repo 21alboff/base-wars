@@ -49,7 +49,7 @@ local function material(x, z, h)
 		return "Basalt"
 	end
 	if z < -125 and math.abs(x) < 40 then
-		return "Slate" -- уступ и спуск: на чёрном базальте не видно дороги
+		return "Rock" -- уступ и спуск: серый камень. На базальте не видно дороги, а сланец у Roblox зелёный
 	end
 	local wall = toWall(x, z)
 	local spot = math.sin(x * 0.083 + 2) * math.sin(z * 0.071) + 0.5 * math.sin(x * 0.21 - z * 0.17)
