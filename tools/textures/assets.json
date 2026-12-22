@@ -71,6 +71,26 @@
   "id": 127683802869522,
   "sha": "39b6d389811418a9"
  },
+ "FxFlower_color": {
+  "id": 84331889398952,
+  "sha": "0e10975f589fb126"
+ },
+ "FxGlow_color": {
+  "id": 89446272746723,
+  "sha": "8589f0a42d8d118a"
+ },
+ "FxLeaf_color": {
+  "id": 79829857206788,
+  "sha": "c7f4def94839a5d0"
+ },
+ "FxPetal_color": {
+  "id": 124056650829132,
+  "sha": "81d0d03dd62d7424"
+ },
+ "FxSwirl_color": {
+  "id": 124576936807169,
+  "sha": "adf4cf9e3b46953b"
+ },
  "Houses_color": {
   "id": 80557289398570,
   "sha": "9acaba9f2722bca4"

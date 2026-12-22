@@ -226,8 +226,13 @@ V2MT.__index = V2MT
 V2MT.__eq = function(a, b) return a.X == b.X and a.Y == b.Y end
 V2MT.__add = function(a, b) return Vector2.new(a.X + b.X, a.Y + b.Y) end
 V2MT.__sub = function(a, b) return Vector2.new(a.X - b.X, a.Y - b.Y) end
+V2MT.__mul = function(a, b)
+	if type(a) == "number" then a, b = b, a end
+	return Vector2.new(a.X * b, a.Y * b)
+end
 V2MT.__index = function(t, k)
 	if k == "Magnitude" then return math.sqrt(t.X * t.X + t.Y * t.Y) end
+	if k == "Lerp" then return function(a, b, u) return a + (b - a) * u end end
 	return nil
 end
 Vector2 = { new = function(x, y) return setmetatable({ X = x or 0, Y = y or 0 }, V2MT) end }
@@ -493,6 +498,7 @@ function Inst:Create(target, _, goals) -- TweenService: в рендере тви
 end
 warn = function(...) print("-- warn:", ...) end
 __FIRED = {} -- всё, что сервер отправил клиентам: { remote = имя, player = игрок или nil, data = ... }
+function Inst:Emit() end -- частицы в превью не рисуем
 function Inst:FireClient(player, data) table.insert(__FIRED, { remote = self.Name, player = player, data = data }) end
 function Inst:FireAllClients(data) table.insert(__FIRED, { remote = self.Name, data = data }) end
 function Inst:GetPlayers() return table.clone(rawget(self, "__players") or {}) end

@@ -869,22 +869,12 @@ function Heroes.addXp(player, amount)
 	end
 	player:SetAttribute("HeroLevel", new)
 	player:SetAttribute("ClassOpen", nil) -- после первого уровня класс в матче уже не меняется
-	local character = player.Character
-	local hum = aliveHumanoid(character)
-	local root = character and rootOf(character)
-	if hum then
+	if aliveHumanoid(player.Character) then
 		refreshMaxHp(player)
 	end
 	paintSword(player)
 	Skills.offerCards(player) -- новый уровень: карточка усиления или новая способность
-	if root then
-		local text = "Уровень " .. new .. "!"
-		local oldSword, newSword = Levels.sword(old), Levels.sword(new)
-		if oldSword ~= newSword then
-			text ..= " " .. newSword.name
-		end
-		HitEvent:FireClient(player, { position = root.Position + Vector3.new(0, 5, 0), note = text })
-	end
+	-- праздник (столб света, надпись, прибавка) каждый клиент рисует сам по атрибуту: LevelUpFX
 end
 
 -- Класс: бонусы Ловкости и Силы входят в общие прибавки героя

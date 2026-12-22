@@ -14,6 +14,7 @@ local PlayerStats = require(Shared:WaitForChild("PlayerStats"))
 local Races = require(Shared:WaitForChild("Races"))
 local Config = require(Shared:WaitForChild("Config"))
 local UiFit = require(script.Parent:WaitForChild("UiFit"))
+local OneWindow = require(script.Parent:WaitForChild("OneWindow"))
 local Theme = require(script.Parent:WaitForChild("Theme")) -- рисованные иконки (Theme.Icons)
 local ProfileClient = require(script.Parent:WaitForChild("ProfileClient"))
 
@@ -37,6 +38,7 @@ local W = PAD * 2 + LEFT_W + GAP + RIGHT_W -- 600
 local TOP = 62 -- под заголовком и строкой «всего»
 
 local gui = make("ScreenGui", { Name = "Stats", ResetOnSpawn = false, DisplayOrder = 8, Enabled = false }, player:WaitForChild("PlayerGui"))
+OneWindow.add(gui, "Enabled")
 local openEvent = make("BindableEvent", { Name = "Open" }, gui)
 
 local window = make("Frame", {
