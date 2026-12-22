@@ -206,6 +206,8 @@ def upload(manifest, outdir, only):
             continue
         saved = json.load(open(rec)) if os.path.exists(rec) else {}
         if saved.get("id"):
+            if it.get("yaw") and saved.get("yaw") != it["yaw"]:  # поворот в списке могли поменять после загрузки
+                json.dump(dict(saved, yaw=it["yaw"]), open(rec, "w"))
             print("%-20s уже загружено" % name)
             continue
         if saved.get("operation"):
