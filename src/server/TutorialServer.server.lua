@@ -49,16 +49,20 @@ local function writeProfile(player, done)
 end
 
 if Profiles then
-	Profiles.onLoaded(function(player, data)
+	local function apply(player, data)
 		local wanted = pending[player]
 		if wanted ~= nil then
-			pending[player] = nil
+			if not Profiles.isBusy(player) then
+				pending[player] = nil -- временной копии мало: ждём настоящий профиль
+			end
 			writeProfile(player, wanted)
 			player:SetAttribute("TutorialDone", wanted)
 		else
 			player:SetAttribute("TutorialDone", fromProfile(data))
 		end
-	end)
+	end
+	Profiles.onLoaded(apply)
+	Profiles.onReloaded(apply) -- профиль был занят другим сервером и догрузился (отчёт dot 138)
 end
 
 local function onPlayer(player)
@@ -89,8 +93,8 @@ TutorialEvent.OnServerEvent:Connect(function(player, action)
 	end
 	local done = action == "done"
 	player:SetAttribute("TutorialDone", done)
-	if Profiles and not writeProfile(player, done) then
-		pending[player] = done -- профиль ещё грузится: запишем, когда придёт
+	if Profiles and (not writeProfile(player, done) or Profiles.isBusy(player)) then
+		pending[player] = done -- профиль ещё грузится или занят другим сервером: запишем, когда придёт
 	end
 end)
 
