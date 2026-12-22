@@ -913,9 +913,14 @@ local function startAttack(c, now, targetRoot)
 		local d = targetRoot.Position - pos
 		d = Vector3.new(d.X, 0, d.Z)
 		c.dashDir = d.Magnitude > 0.1 and d.Unit or c.root.CFrame.LookVector
-		local len = spec.dashSpeed * spec.dashTime + 3
-		local mid = Vector3.new(pos.X, ground, pos.Z) + c.dashDir * (len / 2)
-		c.telegraph = telegraphPart(Vector3.new(2.4, 0.2, len), CFrame.lookAt(mid, mid + c.dashDir), nil, spec.windup)
+		local len = Combat.dashLength(spec.dashSpeed, spec.dashTime)
+		c.dashFrom, c.dashLen, c.dashDone = pos, len, 0
+		-- полоса наклонена по склону: от начала до конца разбега
+		local a = Vector3.new(pos.X, ground, pos.Z)
+		local b = a + c.dashDir * len
+		b = Vector3.new(b.X, Geo.walkHeight(b.X, b.Z) + 0.15, b.Z)
+		c.telegraph = telegraphPart(Vector3.new(Combat.DASH_WIDTH, 0.2, (b - a).Magnitude),
+			CFrame.lookAt((a + b) / 2, b), nil, spec.windup)
 		c.root.CFrame = CFrame.lookAt(pos, pos + c.dashDir)
 	elseif spec.behavior == "slam" then
 		local r = spec.radius
@@ -1038,12 +1043,17 @@ local function think(c, now, list)
 
 	-- Разбег кабана: кого задел — того отбросило; после разбега кабан оглушён
 	if c.dashUntil then
+		local dir = c.dashDir
+		local done = math.max(c.dashDone, (pos - c.dashFrom):Dot(dir))
 		for _, h in ipairs(list) do
-			if not c.dashHit[h.player] and (h.root.Position - pos).Magnitude <= 4 then
+			local d = h.root.Position - c.dashFrom
+			if not c.dashHit[h.player]
+				and Combat.inDash(d.X, d.Z, h.root.Position.Y - pos.Y, dir.X, dir.Z, c.dashDone, done, c.dashLen) then
 				c.dashHit[h.player] = true
 				hitHero(c, h.player, spec.damage)
 			end
 		end
+		c.dashDone = done
 		if now >= c.dashUntil then
 			c.dashUntil = nil
 			c.stunUntil = now + spec.stun

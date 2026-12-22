@@ -724,7 +724,7 @@ local function runFor(m, seconds)
 		last = now
 		acc += dt
 		local steps = 0
-		while acc >= SIM_DT and steps < MAX_STEPS and not m.winner do
+		while Sim.stepDue(acc, SIM_DT) and steps < MAX_STEPS and not m.winner do
 			Sim.step(m, SIM_DT)
 			LaneDefense.tick(m)
 			BotHero.tick(m, SIM_DT)
@@ -766,7 +766,7 @@ local function runFor(m, seconds)
 	-- только дробную часть шага (отчёт dot 105)
 	local tail = 0
 	acc = math.min(acc, MAX_DEBT)
-	while acc >= SIM_DT and tail < 2 * MAX_STEPS and not m.winner and not m.aborted do
+	while Sim.stepDue(acc, SIM_DT) and tail < 2 * MAX_STEPS and not m.winner and not m.aborted do
 		Sim.step(m, SIM_DT)
 		LaneDefense.tick(m)
 		BotHero.tick(m, SIM_DT)
@@ -777,7 +777,7 @@ local function runFor(m, seconds)
 		syncVisuals(m)
 		flushFx()
 	end
-	m.simAcc = math.min(acc, SIM_DT) -- и короткий вызов без шагов, и долг после задержки доживают до следующего (отчёт dot 91)
+	m.simAcc = math.clamp(acc, 0, SIM_DT) -- и короткий вызов без шагов, и долг после задержки доживают до следующего (отчёт dot 91)
 end
 
 local function spawnWaves(m)

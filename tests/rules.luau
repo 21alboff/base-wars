@@ -176,6 +176,41 @@ do
 	check(wrong == 0, "точный расчёт стен пропустил " .. wrong .. " пересечений")
 end
 
+-- Долг ровно в 1,5 с — это 15 шагов до новой волны, а не 14; недобранный шаг не засчитывается
+do
+	local acc, n = 1.5, 0
+	while Sim.stepDue(acc, 0.1) do
+		acc -= 0.1
+		n += 1
+	end
+	check(n == 15, "1,5 с боя — 15 шагов, вышло " .. n)
+	check(not Sim.stepDue(0.0999, 0.1), "неполный шаг не засчитывается")
+end
+
+-- Разбег кабана: удар ровно по метке, и быстрый кабан никого не перепрыгивает между шагами
+do
+	local Combat = require("../src/shared/HeroCombat").new(Config)
+	local len = Combat.dashLength(55, 0.45)
+	local half = Combat.DASH_WIDTH / 2
+	local function hit(along, side, dy)
+		local done = 0
+		for t = 1, 5 do
+			local to = math.min(5.5 * t, 55 * 0.45)
+			if Combat.inDash(along, side, dy or 0, 1, 0, done, to, len) then
+				return true
+			end
+			done = to
+		end
+		return false
+	end
+	for along = 0, math.floor(len) do
+		check(hit(along, half - 0.1) and hit(along, 0.1 - half), "в полосе разбега на " .. along .. " кабан задевает")
+		check(not hit(along, half + 0.1) and not hit(along, -half - 0.1), "шаг из полосы на " .. along .. " спасает")
+	end
+	check(not hit(len + 0.1, 0) and not hit(-2, 0), "за концами полосы безопасно")
+	check(not hit(10, 0, 5), "кабана можно перепрыгнуть")
+end
+
 if failed > 0 then
 	error(failed .. " проверок не прошло")
 end

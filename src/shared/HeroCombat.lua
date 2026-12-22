@@ -145,6 +145,26 @@ function HeroCombat.new(Config)
 		return math.clamp(math.min(viewX, viewY) * 0.12, 45, 90)
 	end
 
+	-- Разбег кабана: метка на земле и попадание считаются по одним числам (отчёт dot 113: метка была 2,4 стада,
+	-- а удар — шаром 4 стада вокруг кабана, и он доставал вышедшего из полосы).
+	C.DASH_WIDTH = 6
+	C.DASH_NOSE = 3 -- насколько морда впереди корня; на столько же полоса длиннее пути
+	local DASH_BACK = 1.5 -- вплотную за кабаном
+
+	function C.dashLength(speed, time)
+		return speed * time + C.DASH_NOSE
+	end
+
+	-- (dx, dz) — место от начала полосы, dy — разница высоты с кабаном, (lx, lz) — направление полосы,
+	-- from..to — путь кабана вдоль неё за этот шаг (отрезок, а не точка: за 0,1 с он пробегает 5,5 стада),
+	-- len — длина полосы.
+	function C.inDash(dx, dz, dy, lx, lz, from, to, len)
+		local along = dx * lx + dz * lz
+		local side = math.abs(dx * lz - dz * lx)
+		return side <= C.DASH_WIDTH / 2 and math.abs(dy) <= 4
+			and along >= from - DASH_BACK and along <= math.min(to + C.DASH_NOSE, len)
+	end
+
 	return C
 end
 
