@@ -479,6 +479,17 @@ end)
 -- Граница опасной зоны из отрезков по земле: видна и на 6 кадрах в секунду, пока существо замахивается
 -- disc — CFrame цилиндра, его ось X смотрит вверх от земли. Урон считается по горизонтальному радиусу, поэтому
 -- точки края стоят ровно на нём, а высоту каждая берёт у рельефа: наклонённый диск на склоне выглядит меньше зоны.
+-- На склоне сервер растягивает опасные диски, чтобы сверху они накрывали всю зону удара (Creeps, disc).
+-- Урон идёт по горизонтальному радиусу: берём его из атрибута Radius, а без него — из размера и наклона.
+-- Зелёный круг сервер не растягивает.
+local function strikeRadius(part, safe)
+	local r = part:GetAttribute("Radius")
+	if type(r) == "number" and r > 0 then
+		return r
+	end
+	return part.Size.Y / 2 * (safe and 1 or part.CFrame.RightVector.Y)
+end
+
 local function outlineCircle(disc, radius, holder, color)
 	local count = math.clamp(math.floor(radius * 1.6), 14, 36)
 	local center, up = disc.Position, disc.RightVector
@@ -537,7 +548,7 @@ local function onTelegraph(t)
 		local center = t.Position
 		local info
 		if isCircle then
-			info = { kind = "circle", center = center, radius = size.Y / 2 }
+			info = { kind = "circle", center = center, radius = strikeRadius(t) }
 			-- фиолетовая метка — будущая лужа: ударом она не кончается, с ударами существ её не путаем
 			info.puddle = t.Color.B > t.Color.R
 		else
@@ -652,9 +663,9 @@ end
 -- Опасности кэмпа (ветка режимов, workspace.CampHazards): лужи тьмы и безопасные круги обвала
 -- получают чёткий край и частицы, пока лежат; летающие сферы — огненный след и искры
 local function hazardCircle(part)
-	local radius = part.Size.Y / 2
 	local color = part.Color
 	local safe = color.G > color.R and color.G > color.B
+	local radius = strikeRadius(part, safe)
 	local holder = Instance.new("Folder")
 	holder.Name = "Hazard"
 	holder.Parent = fxFolder
@@ -730,7 +741,7 @@ local function hazardOrb(part)
 	pe.LightEmission = 1
 	pe.LightInfluence = 0
 	pe.Color = ColorSequence.new(Color3.fromRGB(255, 220, 120), color)
-	pe.Size = NumberSequence.new(s * 0.45, 0)
+	pe.Size = NumberSequence.new(s * 0.3, 0)
 	pe.Lifetime = NumberRange.new(0.3, 0.5)
 	pe.Speed = NumberRange.new(1, 3)
 	pe.SpreadAngle = Vector2.new(180, 180)
