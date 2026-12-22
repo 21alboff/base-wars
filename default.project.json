@@ -203,6 +203,18 @@
       },
       "TempleSkin": {
         "$path": "assets/materials/TempleSkin.model.json"
+      },
+      "HavenSkin": {
+        "$path": "assets/materials/HavenSkin.model.json"
+      },
+      "HarborSkin": {
+        "$path": "assets/materials/HarborSkin.model.json"
+      },
+      "HavenRockSkin": {
+        "$path": "assets/materials/HavenRockSkin.model.json"
+      },
+      "HavenPalmSkin": {
+        "$path": "assets/materials/HavenPalmSkin.model.json"
       }
     },
     "StarterGui": {

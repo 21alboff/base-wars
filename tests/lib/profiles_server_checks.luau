@@ -192,6 +192,17 @@ do
 	check(stored(35).currencies.seals == WIN and memory.data["p_35"].inbox == nil, "ящик очищен")
 end
 
+-- Ящик полон: непоместившийся итог не выдаётся за сохранённый, повтор уже лежащего — успех (отчёт dot 141)
+do
+	local store = SessionStore.new({ store = memory, now = os.time, inboxMax = 2 })
+	local function item(key)
+		return { key = key, result = "win", mode = "bot", now = os.time(), info = { mode = "bot" } }
+	end
+	check(store:post("p_36", { item("a"), item("b") }) == true, "два итога поместились")
+	check(store:post("p_36", { item("b"), item("c") }) == false and #memory.data["p_36"].inbox == 2, "третий не принят")
+	check(store:post("p_36", { item("a") }) == true, "повтор лежащего — успех")
+end
+
 -- Хранилище не отвечало при входе и ожило: профиль догружается, матч не потерян
 do
 	local old = Schema.migrate(nil)
@@ -326,20 +337,31 @@ do
 	end
 	check(data.shop.deal.day == Economy.dayOf(os.time()), "предложение дня выбрано при входе")
 	data.shop.deal.id = "" -- скидка сбила бы числа ниже
-	shopEvent.OnServerEvent:Fire(p, "buy", "weapon", "weapon2", 1)
+	shopEvent.OnServerEvent:Fire(p, "buy", "weapon", "weapon2", 1, 150)
 	check(reply().ok and reply().request == 1 and data.trials.weapon == 2 and data.currencies.seals == 250, "оружие куплено")
 	check(stored(50).trials.weapon == 2, "покупка сразу записана")
-	shopEvent.OnServerEvent:Fire(p, "buy", "weapon", "weapon3", 2)
+	shopEvent.OnServerEvent:Fire(p, "buy", "weapon", "weapon3", 2, 300)
 	check(not reply().ok and data.trials.weapon == 2, "второй запрос подряд отклонён")
 	advance(1)
-	shopEvent.OnServerEvent:Fire(p, "buy", "weapon", "weapon2", 3)
+	shopEvent.OnServerEvent:Fire(p, "buy", "weapon", "weapon2", 3, 150)
 	check(not reply().ok and data.currencies.seals == 250, "старый ключ не покупает следующий уровень")
 	for _, junk in ipairs({ {}, 5, true, 0 / 0 }) do
 		advance(1)
 		shopEvent.OnServerEvent:Fire(p, "buy", junk, junk, junk)
-		shopEvent.OnServerEvent:Fire(p, "buy", junk, junk, 4)
+		shopEvent.OnServerEvent:Fire(p, "buy", junk, junk, 4, junk)
+		advance(1)
+		shopEvent.OnServerEvent:Fire(p, "buy", "stone", "stone", 5, type(junk) ~= "number" and junk or 0 / 0)
 	end
 	check(data.currencies.seals == 250, "мусор ничего не покупает")
+
+	-- повтор того же запроса расходника спустя время не списывает второй раз
+	data.currencies.seals = 350
+	for _ = 1, 3 do
+		advance(1)
+		shopEvent.OnServerEvent:Fire(p, "buy", "stone", "stone", 6, 100)
+	end
+	check(data.currencies.seals == 250 and data.trials.stones == 1, "повтор запроса: одно списание")
+	data.trials.stones = 0
 
 	-- обмен монет замков на печати
 	advance(1)
@@ -359,7 +381,7 @@ do
 	check(Marketplace.ProcessReceipt(receipt) == "granted" and data.trials.stones == 1, "повтор той же оплаты не выдаёт второй раз")
 	check(stored(50).trials.stones == 1, "и записан")
 	check(Marketplace.ProcessReceipt({ PlayerId = 50, ProductId = 9002, PurchaseId = "r2" }) == "granted"
-		and data.currencies.seals == 250 + Economy.WeaponPrice[2], "оружие уже есть: вернули печатями")
+		and data.currencies.seals == 250 and data.trials.stones == 3, "оружие уже есть: вместо него камни, печатей за Robux нет")
 	check(Marketplace.ProcessReceipt({ PlayerId = 50, ProductId = 1, PurchaseId = "r3" }) == "notYet", "неизвестный товар ждёт")
 	check(Marketplace.ProcessReceipt({ PlayerId = 51, ProductId = 9003, PurchaseId = "r4" }) == "notYet", "игрока нет: оплата ждёт")
 	table.clear(Players.list)
@@ -372,7 +394,7 @@ do
 	advance(120)
 	check(Profiles.isBusy(busy), "профиль занят")
 	Profiles.get(busy).currencies.seals = 1000
-	shopEvent.OnServerEvent:Fire(busy, "buy", "power2", "power2", 1)
+	shopEvent.OnServerEvent:Fire(busy, "buy", "power2", "power2", 1, 9999)
 	shopEvent.OnServerEvent:Fire(busy, "buy", "weapon", "weapon2", 2)
 	check(Profiles.get(busy).currencies.seals == 1000 and Profiles.get(busy).trials.weapon == 1, "на временной копии не продаём")
 	leave(busy)
