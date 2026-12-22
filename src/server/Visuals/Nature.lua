@@ -6,6 +6,7 @@
 local Kit = require(script.Parent.Kit)
 local HDModels = require(script.Parent.HDModels)
 local GrassRules = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("GrassRules")) -- центры кэмпов
+local TreeTrunks = require(script.Parent.Parent.TreeTrunks)
 local C, Mat = Kit.C, Kit.Mat
 
 local Nature = {}
@@ -45,13 +46,23 @@ local function green(k, names, farName, h, rng, far)
 	return true
 end
 
+-- Невидимый ствол внутри HD-дерева: сами модели без столкновений, и сквозь них проходили и стреляли.
+-- d, len — толщина и высота ствола; низ уходит в землю на глубину d: на склоне под ним нет щели
+local function hardTrunk(k, d, len)
+	local p = Kit.solid(k.tube(d, len + d, 0, (len - d) / 2, 0, C.bark, Mat.Wood))
+	p.Transparency = 1
+	p.CastShadow = false
+	TreeTrunks.trunk(p)
+end
+
 -- Дуб (в файле места с шаблонами — олива): толстый ствол с корнями, ветви и пышная крона из многих шаров
 function Nature.oak(k, rng, far)
 	if green(k, { "Olive", "Olive_2" }, "OliveFar", 14, rng, far) or HDModels.prop(k, "Oak", rng) then
+		hardTrunk(k, 3.2, 8)
 		return
 	end
 	local trunk = Kit.solid(k.tube(2.3, 7.5, 0, 3.6, 0, C.bark, Mat.Wood))
-	trunk.Name = "Trunk"
+	TreeTrunks.trunk(trunk)
 	k.tube(1.7, 5, 0.3, 9.4, 0.2, C.bark, Mat.Wood, 4, 0, -5)
 	for i = 0, 3 do
 		local a = i * 90 + rng:NextNumber(-20, 20)
@@ -75,10 +86,11 @@ end
 -- Ель (сосна-зонтик): прямой ствол и ярусы лап, сужающиеся кверху
 function Nature.pine(k, rng, far)
 	if green(k, { "Pine", "Pine_2" }, "PineFar", 21, rng, far) or HDModels.prop(k, "Pine", rng) then
+		hardTrunk(k, 1.5, 11)
 		return
 	end
 	local trunk = Kit.solid(k.tube(1.5, 9, 0, 4.5, 0, C.barkDark, Mat.Wood))
-	trunk.Name = "Trunk"
+	TreeTrunks.trunk(trunk)
 	local leaf = pick(PINE_LEAVES, rng)
 	local y, d = 5.5, 10.5
 	for i = 1, 8 do
@@ -96,10 +108,11 @@ end
 -- Берёза (кипарис): тонкий белый ствол с тёмными отметинами и лёгкая крона
 function Nature.birch(k, rng, far)
 	if green(k, { "Cypress" }, "CypressFar", 20, rng, far) or HDModels.prop(k, "Birch", rng) then
+		hardTrunk(k, 2, 13)
 		return
 	end
 	local trunk = Kit.solid(k.tube(0.95, 13, 0, 6.5, 0, C.birch, Mat.Wood))
-	trunk.Name = "Trunk"
+	TreeTrunks.trunk(trunk)
 	for _ = 1, 5 do
 		Kit.noShadow(k.tube(1.0, rng:NextNumber(0.15, 0.4), 0, rng:NextNumber(1, 11), 0, C.dark, Mat.Wood))
 	end
@@ -114,10 +127,11 @@ end
 -- Сухое дерево: голый ствол и корявые ветки
 function Nature.deadTree(k, rng)
 	if HDModels.prop(k, "DeadTree", rng) then
+		hardTrunk(k, 1.6, 8)
 		return
 	end
 	local grey = rgb(96, 86, 76)
-	Kit.solid(k.tube(1.6, 8, 0, 4, 0, grey, Mat.Wood))
+	TreeTrunks.trunk(Kit.solid(k.tube(1.6, 8, 0, 4, 0, grey, Mat.Wood)))
 	k.tube(1.0, 4, 0.5, 9.5, 0, grey, Mat.Wood, 0, 0, -14)
 	for i = 0, 3 do
 		local b = k.sub(0, rng:NextNumber(5, 9), 0, 0, i * 90 + rng:NextNumber(-30, 30), 0)
