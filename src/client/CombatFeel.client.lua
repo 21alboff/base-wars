@@ -475,13 +475,14 @@ end)
 -- 3. Удары существ
 ------------------------------------------------------------------
 -- Граница опасной зоны из отрезков по земле: видна и на 6 кадрах в секунду, пока существо замахивается
-local function outlineCircle(center, radius, holder, color)
+-- disc — CFrame цилиндра: его ось X смотрит вверх от земли; на склоне диск наклонён, и край ложится вместе с ним
+local function outlineCircle(disc, radius, holder, color)
 	local count = math.clamp(math.floor(radius * 1.4), 14, 30)
 	local seg = 2 * math.pi * radius / count * 1.08
 	for i = 1, count do
 		local a = (i - 0.5) / count * math.pi * 2
-		local at = center + Vector3.new(math.cos(a) * radius, 0.35, math.sin(a) * radius)
-		local p = fxPart(Enum.PartType.Block, Vector3.new(0.6, 0.45, seg), CFrame.new(at) * CFrame.Angles(0, -a, 0), color or DANGER)
+		local cf = disc * CFrame.Angles(a, 0, 0) * CFrame.new(0.35, radius, 0)
+		local p = fxPart(Enum.PartType.Block, Vector3.new(0.45, 0.6, seg), cf, color or DANGER)
 		p.Parent = holder
 	end
 end
@@ -526,15 +527,14 @@ local function onTelegraph(t)
 		local color = t.Color:Lerp(Color3.new(1, 1, 1), 0.15)
 		if nearCamera(center) then
 			if isCircle then
-				outlineCircle(center, info.radius, holder, color)
+				outlineCircle(cf, info.radius, holder, color)
 			else
 				outlineRect(cf, size, holder, color)
 			end
 			-- красные искры поднимаются над зоной, пока идёт замах
 			local p = fxPart(Enum.PartType.Block, Vector3.new(isCircle and size.Y or size.X, 0.2, isCircle and size.Z or size.Z), cf, DANGER)
 			if isCircle then
-				p.CFrame = CFrame.new(center)
-				p.Size = Vector3.new(size.Y * 0.9, 0.2, size.Z * 0.9)
+				p.Size = Vector3.new(0.2, size.Y * 0.9, size.Z * 0.9) -- в плоскости метки, ось X вверх
 			end
 			p.Transparency = 1
 			p.Parent = holder
@@ -546,7 +546,7 @@ local function onTelegraph(t)
 			pe.Size = NumberSequence.new(0.5, 0)
 			pe.Lifetime = NumberRange.new(0.5, 0.8)
 			pe.Speed = NumberRange.new(3, 6)
-			pe.EmissionDirection = Enum.NormalId.Top
+			pe.EmissionDirection = isCircle and Enum.NormalId.Right or Enum.NormalId.Top
 			pe.SpreadAngle = Vector2.new(10, 10)
 			pe.Rate = math.floor(18 * DENSITY)
 			pe.Parent = p
@@ -612,19 +612,18 @@ end)
 -- получают чёткий край и частицы, пока лежат; летающие сферы — огненный след и искры
 local function hazardCircle(part)
 	local radius = part.Size.Y / 2
-	local center = part.Position
 	local color = part.Color
 	local safe = color.G > color.R and color.G > color.B
 	local holder = Instance.new("Folder")
 	holder.Name = "Hazard"
 	holder.Parent = fxFolder
-	outlineCircle(center, radius, holder, color:Lerp(Color3.new(1, 1, 1), safe and 0.35 or 0.1))
-	local base = fxPart(Enum.PartType.Block, Vector3.new(radius * 1.6, 0.2, radius * 1.6), CFrame.new(center), color)
+	outlineCircle(part.CFrame, radius, holder, color:Lerp(Color3.new(1, 1, 1), safe and 0.35 or 0.1))
+	local base = fxPart(Enum.PartType.Block, Vector3.new(0.2, radius * 1.6, radius * 1.6), part.CFrame, color)
 	base.Transparency = 1
 	base.Parent = holder
 	local pe = Instance.new("ParticleEmitter")
 	pe.LightInfluence = 0
-	pe.EmissionDirection = Enum.NormalId.Top
+	pe.EmissionDirection = Enum.NormalId.Right -- ось X диска смотрит вверх
 	pe.SpreadAngle = Vector2.new(8, 8)
 	if safe then
 		-- безопасный круг: светлые искры поднимаются столбом, его видно издалека
@@ -683,6 +682,14 @@ local function hazardOrb(part)
 	pe.SpreadAngle = Vector2.new(180, 180)
 	pe.Rate = math.floor(16 * DENSITY)
 	pe.Parent = a0
+	-- бледная сфера ещё безвредна: след и искры зажигаются, когда сервер делает её яркой и она начинает бить
+	local function refresh()
+		local live = part.Transparency < 0.4
+		trail.Enabled = live
+		pe.Enabled = live
+	end
+	refresh()
+	part:GetPropertyChangedSignal("Transparency"):Connect(refresh)
 end
 
 local function onHazard(part)
