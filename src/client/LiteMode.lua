@@ -146,7 +146,7 @@ end
 -- Лобби: мелочь далёкого города (папки FarDetail в Visuals/LobbyCity) в лёгком режиме не рисуется
 ------------------------------------------------------------------
 local function isFarDetail(d)
-	return d:IsA("BasePart") and d.Parent ~= nil and d.Parent.Name == "FarDetail"
+	return d:IsA("BasePart") and d:FindFirstAncestor("FarDetail") ~= nil
 end
 local function applyLobby()
 	local lobby = workspace:FindFirstChild("LobbyCastle")

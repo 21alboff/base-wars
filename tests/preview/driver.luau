@@ -2320,6 +2320,72 @@ if SCENARIO == "lobbycastle" then
 	print(string.format("-- деталей в лобби: %d", #model:GetDescendants()))
 end
 
+if SCENARIO == "lobbyhd" then
+	-- HD-модели площади на заготовках-коробках: каждая встаёт в свой габарит, детали уходят, столкновения и свет остаются
+	local castle = require("LobbyCastle").build(workspace)
+	local before, solid, lights = 0, 0, 0
+	local function count()
+		local n, s, l = 0, 0, 0
+		for _, d in ipairs(castle:GetDescendants()) do
+			if d:IsA("BasePart") then
+				n += 1
+				s += d.CanCollide and 1 or 0
+			elseif d:IsA("PointLight") or d:IsA("Fire") then
+				l += 1
+			end
+		end
+		return n, s, l
+	end
+	before, solid, lights = count()
+	local store = Instance.new("Folder")
+	store.Name = "HDModels"
+	store.Parent = game:GetService("ServerStorage")
+	local sites, names = {}, {}
+	for _, d in ipairs(castle:GetDescendants()) do
+		if d:IsA("Model") and d:GetAttribute("HD") then
+			table.insert(sites, d)
+			names[d:GetAttribute("HD")] = true
+		end
+	end
+	local list = {}
+	for name in pairs(names) do
+		table.insert(list, name)
+	end
+	table.sort(list)
+	for i, name in ipairs(list) do -- чужой размер, поворот и две детали, как у генератора
+		local m = Instance.new("Model")
+		m.Name = name
+		m:SetAttribute("Yaw", (i % 4) * 90)
+		for j = 0, 1 do
+			local p = Instance.new("Part")
+			p.Size = Vector3.new(3, 4, 5)
+			p.CFrame = CFrame.new(j * 2, 50 + j * 4, 7) * CFrame.Angles(0, math.pi / 2, 0)
+			p.Parent = m
+		end
+		m.Parent = store
+	end
+	local done, total = require("LobbyHD").apply(castle)
+	assert(done == total and total == #sites, "HD лобби: встало " .. done .. " из " .. total)
+	for _, site in ipairs(sites) do
+		if site:GetAttribute("exact") then
+			local frame, box = site:GetAttribute("Frame"), site:GetAttribute("Box")
+			local lo, hi = Vector3.new(1, 1, 1) * 1e9, Vector3.new(1, 1, 1) * -1e9
+			for _, p in ipairs(site:FindFirstChildOfClass("Model"):GetDescendants()) do
+				for _, sx in ipairs({ -0.5, 0.5 }) do for _, sy in ipairs({ -0.5, 0.5 }) do for _, sz in ipairs({ -0.5, 0.5 }) do
+					local q = frame:PointToObjectSpace(p.CFrame:PointToWorldSpace(Vector3.new(p.Size.X * sx, p.Size.Y * sy, p.Size.Z * sz)))
+					lo = Vector3.new(math.min(lo.X, q.X), math.min(lo.Y, q.Y), math.min(lo.Z, q.Z))
+					hi = Vector3.new(math.max(hi.X, q.X), math.max(hi.Y, q.Y), math.max(hi.Z, q.Z))
+				end end end
+			end
+			assert((hi - lo - box).Magnitude < 0.05 and math.abs(lo.Y) < 0.05, "HD лобби: " .. site:GetAttribute("HD") .. " не в габарите")
+		end
+	end
+	local n, s, l = count()
+	assert(s == solid, "HD лобби: твёрдых было " .. solid .. ", стало " .. s)
+	assert(l == lights, "HD лобби: пропал свет")
+	print(string.format("-- HD лобби: %s; заготовок %d, деталей %d → %d", table.concat(list, ", "), total, before, n))
+end
+
 if SCENARIO == "lobbylife" then
 	-- живность площади: настоящий клиентский скрипт LobbyLife на настоящей площади, часы идут вручную
 	local clock = 1000

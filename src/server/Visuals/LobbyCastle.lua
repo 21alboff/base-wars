@@ -19,6 +19,7 @@
 
 local Kit = require(script.Parent:WaitForChild("Kit"))
 local LobbyCity = require(script.Parent:WaitForChild("LobbyCity"))
+local site = require(script.Parent:WaitForChild("LobbyHD")).site -- постройку из деталей потом сменит HD-модель
 local LobbyStatue = require(script.Parent:WaitForChild("LobbyStatue"))
 local M = Kit.Mat
 
@@ -145,7 +146,8 @@ end
 local function wall(model)
 	local R, WH, D = LobbyCastle.R, LobbyCastle.WALL_H, LobbyCastle.WALL_DEG
 	for deg = -D + 10, D - 10, 20 do
-		local k = Kit.new(model, ring(deg, R + 3))
+		local at = ring(deg, R + 3)
+		local k = Kit.new(site(model, "Lobby_Wall", at, { 27.9, WH + 3.6, 7.6 }, { exact = true }), at)
 		Kit.solid(k.box(27.6, WH, 6, 0, WH / 2, 0, SAND, M.Limestone)).Name = "Wall"
 		Kit.noShadow(k.box(27.8, 3, 7, 0, 1.5, 0, SAND_DARK, M.Stone))
 		Kit.noShadow(k.box(27.8, 1.4, 7.4, 0, WH - 1.5, 0, SAND_DARK, M.Limestone))
@@ -155,25 +157,28 @@ local function wall(model)
 	end
 	-- башни, которыми стена упирается в обрыв
 	for _, s in ipairs({ -1, 1 }) do
-		local k = Kit.new(model, ring(s * (D + 4), R + 4))
+		local at = ring(s * (D + 4), R + 4)
+		local all, k = Kit.new(model, at), Kit.new(site(model, "Lobby_WallTower", at, { 22, 64, 22 }, { exact = true, shadow = true }), at)
 		Kit.solid(k.tube(19, 46, 0, 23, 0, SAND, M.Limestone))
-		k.tube(22, 50, 0, -26, 0, SAND_DARK, M.Stone)
+		all.tube(20, 50, 0, -26, 0, SAND_DARK, M.Stone)
 		k.tube(21.5, 3, 0, 38, 0, SAND_DARK, M.Limestone)
 		LobbyCity.cone(k, 21, 18, 0, 46, 0, rgb(176, 92, 58), 5)
-		Kit.noShadow(k.tube(0.6, 9, 0, 67, 0, WOOD, M.Wood))
-		Kit.noShadow(k.box(6, 3.6, 0.3, 3, 69, 0, RED, M.Fabric)).Name = "SwayFlag"
+		Kit.noShadow(all.tube(0.6, 9, 0, 67, 0, WOOD, M.Wood))
+		Kit.noShadow(all.box(6, 3.6, 0.3, 3, 69, 0, RED, M.Fabric)).Name = "SwayFlag"
 		Kit.noShadow(k.box(2.2, 7, 1, 0, 28, -9.2, rgb(255, 190, 104), M.Neon))
 	end
 	-- между порталами: кипарис в кадке и знамя на стене
 	for _, deg in ipairs({ -66, -42, -17, 17, 42, 66 }) do
-		local k = Kit.new(model, ring(deg, R - 3.4))
+		local at = ring(deg, R - 3.4)
+		local k = Kit.new(site(model, "Lobby_Cypress", at, { 5.4, 14.5, 5.4 }), at)
 		Kit.solid(k.tube(5, 2.4, 0, 1.2, 0, SAND_DARK, M.Limestone))
 		k.tube(3.8, 7, 0, 5.6, 0, LEAF, M.Leaf)
 		k.tube(2.4, 5, 0, 11, 0, LEAF, M.Leaf)
 	end
 	-- балюстрада над обрывом: низкая, чтобы реку и замок было видно
 	for deg = D + 15, 360 - D - 15, 10 do
-		local k = Kit.new(model, ring(deg, R + 0.6))
+		local at = ring(deg, R + 0.6)
+		local k = Kit.new(site(model, "Lobby_Balustrade", at, { 13, 5, 2.8 }, { exact = true }), at)
 		Kit.solid(k.box(12.9, 0.9, 2.2, 0, 3.6, 0, SAND, M.Limestone))
 		Kit.solid(k.box(12.9, 0.8, 2.2, 0, 0.4, 0, SAND, M.Limestone))
 		for _, x in ipairs({ -2.6, 2.6 }) do
@@ -199,6 +204,8 @@ local function portals(model)
 	zones.Name = "Zones"
 	for _, p in ipairs(LobbyCastle.PORTALS) do
 		local k = Kit.new(model, ring(p.deg, LobbyCastle.R - 1.6))
+		local all = k
+		k = Kit.new(site(model, "Lobby_Portal", k.origin, { 18, 21, 5 }, { exact = true, shadow = true }), k.origin)
 		-- арка: ступень, столбы, полукруглый верх из клиновых камней
 		k.box(17, 0.5, 5, 0, 0.25, -0.5, SAND_DARK, M.Limestone)
 		for _, s in ipairs({ -1, 1 }) do
@@ -210,6 +217,7 @@ local function portals(model)
 			local a = math.rad(i * 45)
 			k.box(6.3, 2.8, i == 2 and 4 or 3.4, math.cos(a) * 6.6, 12 + math.sin(a) * 6.6, 0, i == 2 and GOLD or SAND_DARK, M.Limestone, 0, 0, i * 45 - 90)
 		end
+		k = all
 		-- завеса портала
 		local veil = Kit.noShadow(k.box(10.2, 12, 0.5, 0, 6, 0, p.color, M.Neon))
 		veil.Name = "PortalVeil"
@@ -269,6 +277,8 @@ local function merchant(model)
 	local k = Kit.new(tent, ring(0, LobbyCastle.R - 9))
 	Kit.noShadow(k.box(24, 0.2, 17, 0, 0.35, -1, rgb(140, 44, 52), M.Fabric)) -- ковёр
 	Kit.noShadow(k.box(22.4, 0.24, 15.4, 0, 0.36, -1, rgb(196, 150, 84), M.Fabric))
+	local all = k
+	k = Kit.new(site(tent, "Lobby_Tent", k.origin, { 26, 18, 18 }, { exact = true, shadow = true }), k.origin)
 	for _, sx in ipairs({ -1, 1 }) do
 		for _, sz in ipairs({ -1, 1 }) do
 			Kit.solid(k.tube(0.9, 11, sx * 10.6, 5.5, sz * 6, WOOD, M.Wood))
@@ -284,6 +294,7 @@ local function merchant(model)
 		Kit.noShadow(k.tube(3.4, 0.3, i * 3.5, 9.5, -8, color, M.Fabric, 90))
 	end
 	Kit.noShadow(k.ball(1.6, 0, 17, 0, GOLD, M.Metal))
+	k = all
 	-- прилавок и товар
 	local counter = Kit.solid(k.box(15, 3.4, 3, 0, 1.7, -3.4, WOOD, M.Planks))
 	counter.Name = "Counter"
@@ -296,8 +307,9 @@ local function merchant(model)
 	Kit.noShadow(k.box(3, 0.4, 2, 5, 4.7, -3.4, GOLD, M.Metal))
 	Kit.noShadow(k.box(0.5, 5.4, 0.2, -9.6, 6, 5.8, Kit.C.steel, M.Metal, 0, 0, 20))
 	for _, s in ipairs({ -1, 1 }) do
-		Kit.solid(k.tube(3, 3.6, s * 13.4, 1.8, 1, WOOD, M.Planks))
-		Kit.solid(k.box(3.4, 3.4, 3.4, s * 13.8, 1.7, -3.4, rgb(140, 100, 60), M.Planks, 0, s * 14, 0))
+		local barrel, crate = k.sub(s * 14.6, 0, 1), k.sub(s * 14.8, 0, -3.4, 0, s * 14, 0)
+		Kit.solid(Kit.new(site(tent, "Prop_Barrel", barrel.origin, { 3, 3.8, 3 }, { shadow = true }), barrel.origin).tube(3, 3.6, 0, 1.8, 0, WOOD, M.Planks))
+		Kit.solid(Kit.new(site(tent, "Prop_Crate", crate.origin, { 3.4, 3.4, 3.4 }, { shadow = true }), crate.origin).box(3.4, 3.4, 3.4, 0, 1.7, 0, rgb(140, 100, 60), M.Planks))
 		-- фонари под навесом
 		local lamp = Kit.noShadow(k.ball(1.3, s * 7.4, 8.8, -6.6, rgb(255, 196, 110), M.Neon))
 		local light = Instance.new("PointLight")

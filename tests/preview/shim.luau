@@ -35,6 +35,8 @@ function V:Dot(o) return self.X * o.X + self.Y * o.Y + self.Z * o.Z end
 function V:Cross(o)
 	return V.new(self.Y * o.Z - self.Z * o.Y, self.Z * o.X - self.X * o.Z, self.X * o.Y - self.Y * o.X)
 end
+function V:Min(o) return V.new(math.min(self.X, o.X), math.min(self.Y, o.Y), math.min(self.Z, o.Z)) end
+function V:Max(o) return V.new(math.max(self.X, o.X), math.max(self.Y, o.Y), math.max(self.Z, o.Z)) end
 function V:Lerp(o, t) return self + (o - self) * t end
 Vector3 = { new = V.new, zero = V.new(0, 0, 0), one = V.new(1, 1, 1), xAxis = V.new(1, 0, 0), yAxis = V.new(0, 1, 0), zAxis = V.new(0, 0, 1) }
 
@@ -65,8 +67,9 @@ C.__index = function(t, k)
 	elseif k == "Y" then return t.p.Y
 	elseif k == "Z" then return t.p.Z
 	elseif k == "LookVector" then return V.new(-t.r[3], -t.r[6], -t.r[9])
-	elseif k == "RightVector" then return V.new(t.r[1], t.r[4], t.r[7])
-	elseif k == "UpVector" then return V.new(t.r[2], t.r[5], t.r[8])
+	elseif k == "RightVector" or k == "XVector" then return V.new(t.r[1], t.r[4], t.r[7])
+	elseif k == "UpVector" or k == "YVector" then return V.new(t.r[2], t.r[5], t.r[8])
+	elseif k == "ZVector" then return V.new(t.r[3], t.r[6], t.r[9])
 	elseif k == "Rotation" then return mk(V.new(0, 0, 0), t.r)
 	end
 	return C[k]
@@ -407,6 +410,14 @@ function Inst:FindFirstAncestorWhichIsA(c)
 	local p = self.Parent
 	while p do
 		if p:IsA(c) then return p end
+		p = p.Parent
+	end
+	return nil
+end
+function Inst:FindFirstAncestor(name)
+	local p = self.Parent
+	while p do
+		if p.Name == name then return p end
 		p = p.Parent
 	end
 	return nil
