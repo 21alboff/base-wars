@@ -421,14 +421,19 @@ corner(lobbyButton)
 local lobbyStroke = make("UIStroke", { Color = YELLOW, Thickness = 0 }, lobbyButton)
 local lobbyNote = make("TextLabel", {
 	BackgroundTransparency = 1,
-	Size = UDim2.new(1, 0, 0, 18),
-	Position = UDim2.new(0, 0, 0, -22), -- над кнопкой: кнопка стоит внизу справа
+	-- над кнопкой, ровно по её ширине: в одну строку подпись уходила за правый край экрана
+	Size = UDim2.fromOffset(220, 36),
+	Position = UDim2.new(1, -232, 1, -100),
 	Font = Enum.Font.GothamBold,
 	TextSize = 14,
 	TextColor3 = YELLOW,
 	TextStrokeTransparency = 0.3,
-	Text = "Впервые здесь? Против лёгкого бота, с подсказками",
-}, lobbyButton)
+	TextWrapped = true,
+	TextYAlignment = Enum.TextYAlignment.Bottom,
+	Visible = false,
+	Text = "Впервые здесь?\nЛёгкий бот и подсказки",
+	Name = "TutorialLobbyNote",
+}, gui) -- не внутри кнопки: иконка темы сдвигает содержимое кнопки отступом
 lobbyButton.Name = "TutorialLobbyButton"
 local lobbyInRow = false -- кнопка стоит в нижнем ряду лобби телефона: текст мельче, без подписи под ней
 -- телефон: в нижнем ряду лобби справа (рядом «Класс» и «Моя база», UiFit.lobbyRow), без длинной подписи
@@ -1079,13 +1084,13 @@ RunService.RenderStepped:Connect(function()
 		and workspace:GetAttribute("MatchRoom") ~= true
 		and player:GetAttribute("LobbyPanel") == nil -- открыта панель «Перед боем»: обучение лежало бы поверх окна класса
 	lobbyButton.Visible = free
+	lobbyNote.Visible = free and not lobbyInRow and player:GetAttribute("TutorialDone") ~= nil and not tutorialDone()
 	if free then
 		-- профиль ещё грузится (nil): кнопка уже есть и работает, но без «Впервые здесь?» и мигания (отчёт dot 115)
 		local fresh = not tutorialDone()
 		local known = player:GetAttribute("TutorialDone") ~= nil
 		lobbyButton.Text = fresh and "Обучение" or "Повторить урок"
 		lobbyButton.TextSize = (fresh and 18 or 15) - (lobbyInRow and 2 or 0)
-		lobbyNote.Visible = fresh and known and not lobbyInRow
 		lobbyStroke.Thickness = fresh and known and (2 + 2 * math.abs(math.sin(now * 3))) or 0
 	end
 
