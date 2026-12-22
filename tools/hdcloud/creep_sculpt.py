@@ -6,8 +6,9 @@
 Нужны numpy, scikit-image, fast-simplification, xatlas, pygltflib, Pillow.
 
 Как устроено: тело складывается из гладко слитых объёмов (эллипсоиды, конусы, скруглённые коробки), поверхность
-превращается в меш, упрощается и получает текстуру 1K с запечёнными тенями и бликами. Кость каждой вершины известна
-из объёма, которому она принадлежит. Все размеры в стадах при scale = 1 и в осях существа из Heroes/Creeps.lua:
+превращается в меш, упрощается и получает текстуру 2K с запечёнными тенями и бликами. Кость каждой вершины известна
+из объёма, которому она принадлежит. Мелкие детали (пряди шерсти, сколы камня, поры) нарисованы на текстуре резко,
+с тёмным краем и светлым кончиком: плавные пятна с игровой дистанции выглядят мылом. Все размеры в стадах при scale = 1 и в осях существа из Heroes/Creeps.lua:
 начало — центр детали Body, перед -Z, правый бок +X, верх +Y. Кости стоят ровно в тех же точках и названы так же,
 как суставы у модели из деталей, поэтому их двигает CreepLife.client.lua без своих поз.
 В .glb перед смотрит в +Z (как у остальных моделей, загрузчик Roblox разворачивает его в -Z).
@@ -106,6 +107,14 @@ class Sculpt:
         for s, lr in ((1, "R"), (-1, "L")):
             self.add(make(s), bone.replace("*", lr), col, k, tau)
 
+    def of(self, idx, *cols):
+        """Маска точек, чей ближайший объём одного из этих цветов."""
+        return np.isin(idx, [i for i, p in enumerate(self.prims) if any(np.allclose(p[2], hexc(c)) for c in cols)])
+
+    def on(self, idx, *starts):
+        """Маска точек, чья ближайшая кость начинается с одного из этих слов."""
+        return np.isin(idx, [i for i, p in enumerate(self.prims) if self.names[p[1]].startswith(starts)])
+
     def dist(self, P):
         return np.stack([p[0](P) for p in self.prims], 1)
 
@@ -194,6 +203,7 @@ class Sculpt:
         W = np.exp(-np.clip((D - D.min(1, keepdims=True)) / tau, 0, 30))
         W /= W.sum(1, keepdims=True)
         col = W @ np.stack([p[2] for p in self.prims])
+        self.crisp = 1.0  # paint может вернуть тень и свет мелкого рельефа
         if self.paint:
             col = self.paint(P, N, col, D.argmin(1))
         s = -self.ground / 2.2  # рост относительно волка: тени того же вида у больших
@@ -205,6 +215,10 @@ class Sculpt:
         cur = sum(self.sdf(P + d) + self.sdf(P - d) for d in np.eye(3, dtype=np.float32) * e) / e
         edge = np.clip(cur * 0.35, -0.6, 1)
         up = N[:, 1] * 0.5 + 0.5
+        # тонкая линия в стыках объёмов и светлая кромка на рёбрах: по ним форма читается издалека
+        e = 0.028 * s
+        fine = sum(self.sdf(P + d) + self.sdf(P - d) for d in np.eye(3, dtype=np.float32) * e) / e
+        ink, lip = step(0.12, 0.7, -fine), step(0.25, 0.8, fine)
         light = (1 - self.top_light) + self.top_light * 1.5 * up
         col = col * light[:, None] * (1 + 0.2 * edge[:, None])
         # тень уходит в тёплый тёмный, а не в серый — как на примере
@@ -212,6 +226,8 @@ class Sculpt:
         col = warm + (col - warm) * ao[:, None]
         rim = np.clip(edge, 0, 1)[:, None] * np.clip(up, 0, 1)[:, None]
         col = col + rim * 0.10 * np.array([1.0, 0.85, 0.6], np.float32)
+        col = col * (1 - 0.45 * ink + 0.20 * lip)[:, None]
+        col = grade(col * np.reshape(self.crisp, (-1, 1)))
         return np.clip(col, 0, 1)
 
 
@@ -232,6 +248,90 @@ def mix(col, other, t):
     return col + (hexc(other) - col) * np.asarray(t, np.float32)[:, None]
 
 
+def grade(col):
+    """Насыщеннее и контрастнее: свет Roblox и туман съедают и то и другое."""
+    g = col @ np.array([0.3, 0.59, 0.11], np.float32)
+    col = g[:, None] + (col - g[:, None]) * 1.18
+    return 0.42 + (col - 0.42) * 1.10
+
+
+def rnd(*k):
+    """Случайное число 0..1 для целых номеров k (массивы)."""
+    x = np.zeros(np.broadcast(*k).shape, np.float64)
+    for i, a in enumerate(k):
+        x = x + np.asarray(a, np.float64) * (127.1, 311.7, 74.7, 269.5)[i]
+    x = np.sin(x) * 43758.5453
+    return (x - np.floor(x)).astype(np.float32)
+
+
+def tufts(turn, along, n, L, seed=0, over=0.9, strands=3.0):
+    """Пряди шерсти черепицей. turn — угол вокруг тела (0..1), along — вдоль роста шерсти, n — прядей по кругу,
+    L — длина ряда. Возвращает множитель яркости (тёмная щель под кончиком, светлый кончик) и номер пряди 0..1."""
+    along = along / L + 0.35 * np.sin(turn * 2 * np.pi * 3 + seed)
+    k = np.floor(along)
+
+    def row(k):
+        q = turn * n + 0.5 * (k % 2) + 0.35 * (rnd(k, k * 0 + seed) - 0.5)
+        j = np.floor(q)
+        x = (q - j) * 2 - 1
+        id_ = rnd(j % n, k, k * 0 + seed)
+        x = np.clip(x + 0.35 * (id_ - 0.5) * (1 - np.abs(x)), -1, 1)  # кончик чуть в сторону
+        return x, id_, along - k, 1 + over * (0.75 + 0.5 * id_) * (1 - np.abs(x) ** 1.25)
+    x1, i1, a1, t1 = row(k - 1)
+    x0, i0, a0, t0 = row(k)
+    top = a1 < t1  # здесь лежит кончик переднего ряда, он закрывает следующий
+    x, id_, a, t = np.where(top, x1, x0), np.where(top, i1, i0), np.where(top, a1, a0), np.where(top, t1, t0)
+    gap = np.where(top, 0, np.exp(-np.maximum(a1 - t1, 0) / 0.16))
+    tip = np.exp(-(t - a) / 0.22)
+    hair = np.sin(x * np.pi * strands + 2.0 * a + id_ * 6)
+    tone = 0.90 + 0.20 * (id_ - 0.5) + 0.26 * tip - 0.44 * gap + 0.07 * hair * (1 - tip)
+    return tone.astype(np.float32), id_
+
+
+def cells(P, f, seed=0):
+    """Ячейки Вороного: расстояние до границы (0 на границе), до центра и три случайных числа ячейки."""
+    Q = P * np.array(f, np.float32) + seed * 3.17
+    B = np.floor(Q)
+    d1 = np.full(len(P), 9.0, np.float32)
+    d2, best = d1.copy(), np.zeros((len(P), 3), np.float32)
+    for dx in (-1, 0, 1):
+        for dy in (-1, 0, 1):
+            for dz in (-1, 0, 1):
+                C = B + np.array((dx, dy, dz), np.float32)
+                h = np.stack([rnd(C[:, 0], C[:, 1], C[:, 2], np.full(len(P), i + seed)) for i in range(3)], 1)
+                d = np.linalg.norm(C + 0.12 + 0.76 * h - Q, axis=1)
+                new = d < d1
+                d2 = np.where(new, d1, np.minimum(d2, d))
+                d1 = np.where(new, d, d1)
+                best = np.where(new[:, None], h, best)
+    return d2 - d1, d1, best
+
+
+KEY = v(0, 0.85, -0.5) / np.linalg.norm(v(0, 0.85, -0.5))  # откуда светит нарисованный свет
+
+
+def stone(P, N, f, seed=0, tilt=0.55):
+    """Колотый камень: плоские грани разной светлоты, светлые кромки, редкие глубокие трещины и крапины."""
+    W = P + 0.10 / f * np.stack([noise(P, (3 * f,) * 3, seed + i) for i in range(3)], 1)
+    b, _, h = cells(W, (f,) * 3, seed)
+    M = N + tilt * (h - 0.5) * 2
+    M /= np.linalg.norm(M, axis=1, keepdims=True)
+    tone = 1 + 0.42 * ((M - N) @ KEY) + 0.08 * (h[:, 0] - 0.5)
+    tone = tone + 0.16 * (1 - step(0.02, 0.07, b))
+    b2, _, _ = cells(W + 0.12 * noise(P, (4, 4, 4), 5)[:, None], (f * 0.42,) * 3, seed + 3)
+    where = step(-0.15, 0.1, noise(P, (0.8, 0.7, 0.8), seed + 1))
+    crack = (1 - step(0.018, 0.04, b2)) * where
+    lip = (1 - step(0.05, 0.09, b2)) * where - crack
+    _, c, h3 = cells(P, (f * 4,) * 3, seed + 6)
+    pit = (1 - step(0.13, 0.2, c)) * (h3[:, 0] > 0.55)
+    return tone * (1 - 0.62 * crack) + 0.18 * np.clip(lip, 0, 1) - 0.20 * pit
+
+
+def ring(P, x, z):
+    """Угол 0..1 вокруг вертикальной оси (|x|, z): для лап, отдельно от каждой стороны."""
+    return np.arctan2(np.abs(P[:, 0]) - x, P[:, 2] - z) / (2 * np.pi) + 0.5
+
+
 def spot(P, c, r, soft=0.15):
     """1 внутри шара c, r, плавный край."""
     return 1 - step(r * (1 - soft), r, np.linalg.norm(P - v(*c), axis=1))
@@ -246,8 +346,8 @@ def wolf(leader=False):
         bones["Ear" + lr] = (s * 0.35, 1.05, -1.9)
         bones["LegF" + lr] = (s * lx, -0.45, -1.2)
         bones["LegB" + lr] = (s * lx, -0.45, 1.2)
-    m = Sculpt(bones, -2.2, 0.035, 5000)
-    fur, dark, light = ("4d4a56", "2c2933", "8d8796") if leader else ("8b93a3", "565e70", "e6dccb")
+    m = Sculpt(bones, -2.2, 0.03, 8000)
+    fur, dark, light = ("56515f", "26222e", "a39aa6") if leader else ("8a97b0", "46506a", "f2e6d0")
     # корпус: грудь колесом, поджарый живот, крутые бёдра
     m.add(ell((0, 0.05, -0.75), (0.86, 0.95, 1.0)), "Body", fur, 0.3)
     m.add(ell((0, 0.05, 0.35), (0.66, 0.70, 1.15)), "Body", fur, 0.45)
@@ -275,15 +375,24 @@ def wolf(leader=False):
     m.add(ell((0, 0.56, -3.16), (0.17, 0.13, 0.13)), "Head", "1d1a22", 0.03, 0.01)
     m.pair(lambda s: cone((s * 0.4, 0.45, -1.95), (s * 0.86, 0.22, -1.6), 0.32, 0.04), "Head", light, 0.12, 0.07)
     m.pair(lambda s: cone((s * 0.42, 0.7, -1.9), (s * 0.86, 0.62, -1.45), 0.28, 0.04), "Head", fur, 0.12, 0.07)
-    m.pair(lambda s: cone((s * 0.10, 0.76, -2.52), (s * 0.48, 1.0, -2.26), 0.11, 0.09), "Head", dark, 0.05, 0.03)  # брови
+    m.pair(lambda s: cone((s * 0.08, 0.72, -2.55), (s * 0.54, 1.0, -2.26), 0.13, 0.10), "Head", dark, 0.05, 0.03)  # брови
     m.pair(lambda s: ell((s * 0.28, 0.69, -2.43), (0.16, 0.13, 0.12)), "Head", "ffc928", 0.01, 0.008)
-    m.pair(lambda s: cone((s * 0.17, 0.24, -2.88), (s * 0.18, -0.02, -2.93), 0.055, 0.012), "Head", "fff6e0", 0.0, 0.008)
-    m.pair(lambda s: cone((s * 0.24, 0.24, -2.6), (s * 0.25, 0.06, -2.62), 0.045, 0.01), "Head", "fff6e0", 0.0, 0.008)
+    m.pair(lambda s: cone((s * 0.19, 0.27, -2.86), (s * 0.22, -0.10, -2.93), 0.08, 0.012), "Head", "fff6e0", 0.0, 0.008)
+    m.pair(lambda s: cone((s * 0.26, 0.26, -2.6), (s * 0.29, 0.0, -2.63), 0.065, 0.01), "Head", "fff6e0", 0.0, 0.008)
     # уши
     m.pair(lambda s: cone((s * 0.36, 0.98, -1.92), (s * 0.54, 1.68, -1.76), 0.27, 0.03), "Ear*", fur, 0.08, 0.05)
     # хвост: пушистая метла
     m.add(cone((0, 0.40, 1.65), (0, 0.55, 2.35), 0.2, 0.42), "Tail", fur, 0.15, 0.08)
     m.add(cone((0, 0.55, 2.35), (0, 0.95, 3.25), 0.42, 0.05), "Tail", light if not leader else dark, 0.15, 0.12)
+    for a in (-70, 0, 70, 180):  # пряди на хвосте
+        t = np.radians(a)
+        m.add(cone((np.sin(t) * 0.2, 0.55 + np.cos(t) * 0.2, 2.15), (np.sin(t) * 0.52, 0.75 + np.cos(t) * 0.45, 2.85), 0.2, 0.02), "Tail", fur, 0.06, 0.04)
+    # клочья на локтях, бёдрах и под брюхом
+    m.pair(lambda s: cone((s * 0.66, -0.75, -0.85), (s * 0.74, -1.15, -0.42), 0.2, 0.02), "LegF*", fur, 0.08, 0.04)
+    m.pair(lambda s: cone((s * 0.70, -0.62, 1.45), (s * 0.78, -0.95, 1.95), 0.24, 0.02), "LegB*", fur, 0.08, 0.04)
+    m.pair(lambda s: cone((s * 0.72, -0.15, 1.45), (s * 0.80, -0.40, 2.05), 0.24, 0.02), "LegB*", fur, 0.08, 0.04)
+    for z in (-0.35, 0.1, 0.55):
+        m.add(cone((0, -0.62, z - 0.15), (0, -1.02, z + 0.32), 0.24, 0.02), "Body", light, 0.08, 0.05)
     # лапы: мощное плечо и бедро, крупная стопа
     m.pair(lambda s: ell((s * 0.60, -0.30, -1.10), (0.36, 0.68, 0.48)), "LegF*", fur, 0.2)
     m.pair(lambda s: cone((s * 0.60, -0.7, -1.15), (s * 0.60, -1.85, -1.2), 0.27, 0.21), "LegF*", fur, 0.12, 0.08)
@@ -295,20 +404,43 @@ def wolf(leader=False):
             m.pair(lambda s, dx=dx, z=z: ell((s * 0.60 + dx, -2.04, z - 0.14 + abs(dx) * 0.4), (0.13, 0.16, 0.26)), leg, light if not leader else dark, 0.05, 0.05)
             m.pair(lambda s, dx=dx, z=z: cone((s * 0.60 + dx, -2.08, z - 0.36 + abs(dx) * 0.4), (s * 0.60 + dx, -2.17, z - 0.50 + abs(dx) * 0.4), 0.055, 0.015), leg, "2a2630", 0.0, 0.008)
     def paint(P, N, col, idx):
-        body = idx < 1e9
-        eye = np.zeros(len(P), bool)
-        for i, p in enumerate(m.prims):
-            if np.allclose(p[2], hexc("ffc928")):
-                eye |= idx == i
+        eye, claw = m.of(idx, "ffc928"), m.of(idx, "fff6e0", "2a2630", "1d1a22")
         ax = np.abs(P[:, 0])
-        # тёмная спина и макушка, пряди вдоль тела
-        back = step(0.45, 0.95, P[:, 1] + 0.12 * noise(P, (5, 5, 3))) * step(-3.0, -2.3, P[:, 2]) * (~eye)
-        col = mix(col, dark, back * 0.75 * body)
-        st = noise(P, (9, 7, 2.6), 3) * (~eye)
-        col = col * (1 + 0.10 * np.sign(st) * step(0.1, 0.5, np.abs(st)))[:, None]
+        x, y, z = P.T
+        # шерсть: на теле и голове растёт назад, на лапах вниз
+        around = np.arctan2(x, y - 0.1) / (2 * np.pi) + 0.5
+        tone, id_ = tufts(around, z + 0.5 * np.abs(around - 0.5), 22, 0.36, 1)
+        head, tail, leg = m.on(idx, "Head", "Ear"), m.on(idx, "Tail"), m.on(idx, "Leg")
+        t2, i2 = tufts(np.arctan2(x, y - 0.5) / (2 * np.pi) + 0.5, z * 0.9 + 0.35 * y, 18, 0.24, 2)
+        t3, i3 = tufts(np.arctan2(x, y - 0.6) / (2 * np.pi) + 0.5, z * 0.85, 12, 0.34, 3)
+        t4, i4 = tufts(ring(P, 0.6, np.where(z < 0, -1.15, 1.25)), -y, 11, 0.30, 4)
+        for mask, t, i in ((head, t2, i2), (tail, t3, i3), (leg, t4, i4)):
+            tone, id_ = np.where(mask, t, tone), np.where(mask, i, id_)
+        # морда и стопы гладкие
+        keep = 1 - 0.75 * np.maximum(step(-2.45, -2.75, z) * head, step(-1.72, -1.9, y))
+        tone = np.where(eye | claw, 1, 1 + (tone - 1) * keep)
+        # тёмная спина и светлое брюхо: граница идёт по прядям, поэтому рваная и чёткая
+        jag = 0.55 * (id_ - 0.5)
+        fur_ = ~(eye | claw)
+        back = step(0.60, 0.68, y + jag) * step(-2.75, -2.6, z + 0.3 * jag) * fur_
+        col = mix(col, dark, back * 0.82)
+        low = step(-0.30, -0.36, y - jag * 0.6) * step(-0.15, -0.3, N[:, 1]) * m.on(idx, "Body") * fur_
+        col = mix(col, light, low * 0.9)
+        socks = step(-1.25, -1.33, y + jag * 0.5) * leg * fur_
+        col = mix(col, dark if leader else light, socks * 0.75)
+        # полосы на боку
+        if not leader:
+            bar = step(0.55, 0.7, np.sin(z * 4.2 + 1.2 * y) + 0.5 * jag) * (np.abs(y - 0.25) < 0.45) * step(-0.4, 0.0, z) * m.on(idx, "Body") * fur_
+            col = mix(col, dark, bar * 0.45)
+        # тёмная обводка глаз и пасть
+        rimmed = spot(np.c_[ax, y, z], (0.29, 0.69, -2.45), 0.235, 0.08) * ~eye * head
+        col = mix(col, "1a161e", rimmed * 0.85)
+        mouth = (np.abs(y - 0.225 + 0.24 * (z + 2.6)) < 0.022) * (z < -2.35) * head * ~claw
+        col = mix(col, "2a1418", mouth * 0.95)
+        m.crisp = tone
         # внутренняя сторона ушей
         inner = step(1.05, 1.2, P[:, 1]) * step(0.35, 0.7, -N[:, 2]) * (np.abs(P[:, 2] + 1.86) < 0.4)
-        col = mix(col, "c98f86" if not leader else "7a4a50", inner * 0.8)
+        col = mix(col, "d98c84" if not leader else "8a4a54", inner * 0.8)
         # глаза
         if eye.any():
             col[eye] = hexc("ff4a2a") if leader else hexc("ffc928")
@@ -331,8 +463,8 @@ def boar():
     for s, lr in ((-1, "L"), (1, "R")):
         bones["LegF" + lr] = (s * 0.7, -0.45, -1.2)
         bones["LegB" + lr] = (s * 0.7, -0.45, 1.2)
-    m = Sculpt(bones, -2.05, 0.04, 5000)
-    fur, dark, light, pink = "8a5638", "3d2620", "b98558", "e0958a"
+    m = Sculpt(bones, -2.05, 0.034, 8000)
+    fur, dark, light, pink = "95552f", "38201c", "cf9560", "ee9a8c"
     m.add(ell((0, 0.35, -0.65), (1.20, 1.25, 1.25)), "Body", fur, 0.3)
     m.add(ell((0, 0.05, 0.55), (1.08, 1.08, 1.35)), "Body", fur, 0.5)
     m.add(ell((0, -0.35, 0.1), (0.85, 0.72, 1.35)), "Body", light, 0.3, 0.12)
@@ -363,6 +495,13 @@ def boar():
     for leg, z in (("LegF*", -1.24), ("LegB*", 1.16)):
         for dx in (-0.13, 0.13):
             m.pair(lambda s, dx=dx, z=z: cone((s * 0.74 + dx, -1.70, z), (s * 0.74 + dx, -1.92, z - 0.12), 0.16, 0.17), leg, "2e2226", 0.02, 0.02)
+    # клочья шерсти: щёки, грудь, локти, бёдра
+    m.pair(lambda s: cone((s * 0.72, 0.0, -1.95), (s * 1.12, -0.32, -1.45), 0.28, 0.03), "Head", dark, 0.08, 0.05)
+    m.pair(lambda s: cone((s * 0.62, -0.32, -1.95), (s * 0.88, -0.70, -1.5), 0.26, 0.03), "Head", dark, 0.08, 0.05)
+    for z in (-1.35, -0.95):
+        m.add(cone((0, -0.55, z), (0, -1.15, z + 0.35), 0.3, 0.03), "Body", light, 0.1, 0.06)
+    m.pair(lambda s: cone((s * 0.88, -0.75, -0.75), (s * 0.98, -1.25, -0.35), 0.24, 0.03), "LegF*", dark, 0.08, 0.05)
+    m.pair(lambda s: cone((s * 0.88, -0.65, 1.55), (s * 0.98, -1.1, 2.0), 0.26, 0.03), "LegB*", dark, 0.08, 0.05)
     # хвостик
     m.add(cone((0, 0.45, 1.75), (0.1, 0.35, 2.2), 0.11, 0.07), "Body", fur, 0.08)
     m.add(cone((0.1, 0.35, 2.2), (0.05, 0.05, 2.45), 0.14, 0.03), "Body", dark, 0.05)
@@ -370,10 +509,31 @@ def boar():
     def paint(P, N, col, idx):
         ax = np.c_[np.abs(P[:, 0]), P[:, 1:]]
         eye = np.isin(idx, [i for i, p in enumerate(m.prims) if np.allclose(p[2], hexc("fff4d8"))])
-        plain = ~eye
-        st = noise(P, (8, 6, 2.4), 5) * plain
-        col = col * (1 + 0.10 * np.sign(st) * step(0.1, 0.5, np.abs(st)))[:, None]
-        col = mix(col, dark, step(-0.9, -1.5, P[:, 1]) * 0.6 * plain)  # чулки
+        bare = eye | m.of(idx, "fff0cc", pink, "2e2226")
+        plain = ~bare
+        x, y, z = P.T
+        tone, id_ = tufts(np.arctan2(x, y - 0.1) / (2 * np.pi) + 0.5, z + 0.9 * np.abs(np.arctan2(x, y) / (2 * np.pi)), 26, 0.42, 1, 1.1, 4.0)
+        head, leg = m.on(idx, "Head"), m.on(idx, "Leg")
+        t2, i2 = tufts(np.arctan2(x, y - 0.1) / (2 * np.pi) + 0.5, z * 0.9 - 0.2 * np.abs(x), 20, 0.28, 2)
+        t3, i3 = tufts(ring(P, 0.74, np.where(z < 0, -1.15, 1.15)), -y, 13, 0.32, 3)
+        for mask, t, i in ((head, t2, i2), (leg, t3, i3)):
+            tone, id_ = np.where(mask, t, tone), np.where(mask, i, id_)
+        tone = np.where(bare, 1, 1 + (tone - 1) * (1 - 0.6 * step(-2.55, -2.85, z)))
+        jag = 0.6 * (id_ - 0.5)
+        col = mix(col, dark, step(-1.0, -1.08, y + jag * 0.6) * 0.8 * plain)  # чулки
+        col = mix(col, dark, step(0.95, 1.03, y + jag * 0.8) * 0.65 * plain * m.on(idx, "Body"))  # спина
+        col = mix(col, light, step(-0.30, -0.38, y - jag * 0.7) * step(-0.1, -0.3, N[:, 1]) * m.on(idx, "Body") * 0.85 * plain)
+        # складки пятачка, кольца на клыках, обводка глаз, пасть, старый шрам
+        tusk = m.of(idx, "fff0cc")
+        col = mix(col, "c98d52", step(0.45, 0.75, np.sin(y * 34 + ax[:, 0] * 8)) * tusk * 0.55)
+        col = mix(col, "a84f4c", (np.abs(np.hypot(ax[:, 0] / 0.44, (y + 0.08) / 0.35) - 1) < 0.05) * m.of(idx, pink) * 0.35)
+        col = mix(col, "a84f4c", step(0.6, 0.8, np.sin(z * 22 + 6 * y)) * (z > -3.02) * (z < -2.6) * (y > 0.1) * head * plain * 0.45)
+        col = mix(col, "1d1214", spot(ax, (0.44, 0.42, -2.56), 0.235, 0.08) * plain * head * 0.85)
+        col = mix(col, "2a1214", (np.abs(y + 0.25 + 0.16 * (z + 2.7)) < 0.026) * (z < -2.25) * (z > -2.98) * head * plain * 0.95)
+        for d0 in (0.0, 0.22, 0.44):
+            scar = (np.abs((z - 0.35 - d0) - 0.55 * (y - 0.2)) < 0.035) * (np.abs(y - 0.2) < 0.42 - 0.3 * abs(d0 - 0.22)) * (x > 0.6)
+            col = mix(col, "f0a48e", scar * m.on(idx, "Body") * 0.95)
+        m.crisp = tone
         col = mix(col, "5a2a2c", spot(ax, (0.17, -0.06, -3.36), 0.115))  # ноздри
         inner = step(0.35, 0.7, -N[:, 2]) * spot(ax, (0.9, 0.93, -1.75), 0.34, 0.5) * (P[:, 1] > 0.72)
         col = mix(col, pink, inner * 0.8)
@@ -391,34 +551,43 @@ def golem():
     for s, lr in ((-1, "L"), (1, "R")):
         bones["Arm" + lr] = (s * 3.3, 1.7, 0)
         bones["Leg" + lr] = (s * 1.25, -2.0, 0)
-    m = Sculpt(bones, -5.4, 0.08, 6000, bone_blend=0.12)
-    st, st2, st3 = "8d8a94", "a39c98", "6f6c7a"
-    moss, moss2 = "6fae3a", "94cc4a"
+    m = Sculpt(bones, -5.4, 0.066, 9000, bone_blend=0.12)
+    st, st2, st3 = "8b8a9c", "b0a59c", "646278"
+    moss, moss2 = "5fa82e", "a2dc46"
     # торс из валунов: широкие плечи, узкий пояс
-    m.add(rbox((0, 0.95, 0.1), (2.50, 1.55, 1.65), 0.8, rot(-8, 0, 3)), "Body", st, 0.1)
-    m.add(rbox((0, -1.15, 0.05), (1.75, 1.0, 1.25), 0.45, rot(4, 6, 0)), "Body", st3, 0.08)
-    m.add(rbox((0, -2.05, 0.05), (1.95, 0.55, 1.2), 0.35, rot(0, -4, 0)), "Body", st, 0.06)
-    m.pair(lambda s: rbox((s * 1.25, 1.0, -1.25), (1.18, 1.0, 0.65), 0.5, rot(-10, s * -16, s * 10)), "Body", st2, 0.05)
-    m.add(rbox((0, 0.92, -1.62), (0.92, 1.08, 0.42), 0.22, rot(-5, 0, 0)), "Body", st3, 0.04)  # плита с руной
-    m.add(rbox((0.2, 1.55, 1.25), (1.9, 1.15, 0.9), 0.5, rot(14, 8, 4)), "Body", st3, 0.06)
+    m.add(rbox((0, 0.95, 0.1), (2.50, 1.55, 1.65), 0.42, rot(-8, 0, 3)), "Body", st, 0.1)
+    m.add(rbox((0, -1.15, 0.05), (1.75, 1.0, 1.25), 0.26, rot(4, 6, 0)), "Body", st3, 0.08)
+    m.add(rbox((0, -2.05, 0.05), (1.95, 0.55, 1.2), 0.2, rot(0, -4, 0)), "Body", st, 0.06)
+    m.pair(lambda s: rbox((s * 1.55, 1.0, -1.15), (0.78, 1.0, 0.65), 0.24, rot(-10, s * -16, s * 10)), "Body", st2, 0.05)
+    m.add(rbox((0, 0.92, -1.78), (0.98, 1.12, 0.42), 0.18, rot(-5, 0, 0)), "Body", st3, 0.04)  # плита с руной
+    m.add(rbox((0.2, 1.55, 1.25), (1.9, 1.15, 0.9), 0.28, rot(14, 8, 4)), "Body", st3, 0.06)
     # голова: утоплена в плечи, тяжёлая бровь, челюсть
-    m.add(rbox((0, 2.95, -0.75), (1.05, 0.85, 0.95), 0.32, rot(-4, 0, 0)), "Head", st2, 0.05)
+    m.add(rbox((0, 2.95, -0.75), (1.05, 0.85, 0.95), 0.2, rot(-4, 0, 0)), "Head", st2, 0.05)
     m.add(rbox((0, 3.32, -1.52), (1.12, 0.27, 0.42), 0.18, rot(-10, 0, 0)), "Head", st, 0.04)
     m.add(rbox((0, 2.35, -1.38), (0.88, 0.42, 0.55), 0.2, rot(6, 0, 0)), "Head", st, 0.04)
-    m.pair(lambda s: ell((s * 0.45, 2.93, -1.68), (0.33, 0.23, 0.16)), "Head", "7df3ff", 0.0, 0.01)
+    m.pair(lambda s: ell((s * 0.47, 2.90, -1.74), (0.38, 0.22, 0.20)), "Head", "7df3ff", 0.0, 0.01)
     # руки: плечо-валун, предплечье, кулачище с пальцами
-    m.pair(lambda s: rbox((s * 3.2, 1.75, 0), (1.22, 1.12, 1.30), 0.72, rot(12, s * 22, s * -20)), "Arm*", st2, 0.05)
-    m.pair(lambda s: rbox((s * 3.55, 0.35, -0.05), (0.72, 0.95, 0.78), 0.35, rot(0, 0, s * 6)), "Arm*", st3, 0.06)
-    m.pair(lambda s: rbox((s * 3.75, -1.35, -0.2), (1.02, 1.30, 1.10), 0.62, rot(-10, s * 24, s * 9)), "Arm*", st, 0.05)
-    m.pair(lambda s: rbox((s * 3.72, -2.95, -0.35), (1.12, 0.85, 1.05), 0.5, rot(-4, s * -10, s * -4)), "Arm*", st2, 0.05)
+    m.pair(lambda s: rbox((s * 3.45, 1.75, 0), (1.05, 1.12, 1.20), 0.40, rot(12, s * 22, s * -20)), "Arm*", st2, 0.05)
+    m.pair(lambda s: rbox((s * 3.72, 0.35, -0.05), (0.66, 0.95, 0.72), 0.2, rot(0, 0, s * 6)), "Arm*", st3, 0.06)
+    m.pair(lambda s: rbox((s * 3.98, -1.35, -0.2), (0.88, 1.30, 0.98), 0.34, rot(-10, s * 24, s * 9)), "Arm*", st, 0.05)
+    m.pair(lambda s: rbox((s * 4.02, -2.95, -0.35), (0.95, 0.85, 1.0), 0.28, rot(-4, s * -10, s * -4)), "Arm*", st2, 0.05)
     for i, z in enumerate((-1.05, -0.35, 0.35)):
-        m.pair(lambda s, z=z, i=i: rbox((s * 3.55, -3.62, z), (0.62, 0.38, 0.32), 0.2, rot(0, 0, s * (4 - 4 * i))), "Arm*", st, 0.03)
-    m.pair(lambda s: rbox((s * 2.92, -2.95, -0.95), (0.32, 0.52, 0.36), 0.2, rot(-18, 0, s * 10)), "Arm*", st, 0.03)
+        m.pair(lambda s, z=z, i=i: rbox((s * 3.92, -3.62, z), (0.62, 0.38, 0.32), 0.2, rot(0, 0, s * (4 - 4 * i))), "Arm*", st, 0.03)
+    m.pair(lambda s: rbox((s * 3.25, -2.95, -1.15), (0.26, 0.48, 0.34), 0.2, rot(-18, 0, s * 10)), "Arm*", st, 0.03)
     # ноги-колонны
-    m.pair(lambda s: rbox((s * 1.25, -2.85, 0), (0.95, 0.95, 1.0), 0.55, rot(0, s * 20, s * 8)), "Leg*", st2, 0.06)
-    m.pair(lambda s: rbox((s * 1.32, -4.35, 0), (1.08, 1.0, 1.12), 0.5, rot(0, s * -12, 0)), "Leg*", st, 0.05)
+    m.pair(lambda s: rbox((s * 1.22, -2.85, 0), (0.88, 0.95, 0.95), 0.3, rot(0, s * 20, s * 8)), "Leg*", st2, 0.06)
+    m.pair(lambda s: rbox((s * 1.30, -4.35, 0), (1.0, 1.0, 1.08), 0.28, rot(0, s * -12, 0)), "Leg*", st, 0.05)
     for dx in (-0.62, 0, 0.62):
         m.pair(lambda s, dx=dx: rbox((s * 1.34 + dx, -5.05, -1.05), (0.32, 0.33, 0.42), 0.18), "Leg*", st2, 0.03)
+    # осколки камня, торчащие из плеч, локтей, пояса и коленей
+    m.pair(lambda s: rbox((s * 4.05, 2.1, -0.55), (0.42, 0.62, 0.5), 0.1, rot(20, s * 30, s * -38)), "Arm*", st, 0.02)
+    m.pair(lambda s: rbox((s * 4.1, 1.55, 0.6), (0.36, 0.5, 0.42), 0.1, rot(-15, s * -20, s * -30)), "Arm*", st3, 0.02)
+    m.pair(lambda s: rbox((s * 4.62, -0.75, 0.2), (0.34, 0.62, 0.45), 0.1, rot(12, s * 12, s * -14)), "Arm*", st3, 0.02)
+    m.pair(lambda s: rbox((s * 3.95, -1.2, -1.1), (0.52, 0.62, 0.25), 0.1, rot(-8, s * 14, s * 12)), "Arm*", st2, 0.02)
+    m.pair(lambda s: rbox((s * 1.35, -3.65, -1.05), (0.62, 0.42, 0.28), 0.1, rot(-10, 0, s * -8)), "Leg*", st3, 0.02)
+    m.pair(lambda s: rbox((s * 1.45, -1.55, -1.05), (0.42, 0.42, 0.3), 0.1, rot(8, s * -12, s * 14)), "Body", st2, 0.02)
+    m.pair(lambda s: rbox((s * 0.95, -0.55, -1.2), (0.62, 0.4, 0.25), 0.1, rot(-6, s * -10, s * -8)), "Body", st, 0.02)
+    m.pair(lambda s: rbox((s * 1.02, 2.70, -0.60), (0.2, 0.5, 0.45), 0.08, rot(0, 0, s * -10)), "Head", st3, 0.02)
     # мох шапками и камешки
     for c, r, b in (((-1.5, 2.45, 0.35), (1.15, 0.34, 0.95), "Body"), ((1.25, 2.5, 0.75), (1.2, 0.36, 0.9), "Body"),
                     ((0.1, 3.78, -0.65), (0.82, 0.26, 0.72), "Head"),
@@ -430,20 +599,26 @@ def golem():
     # два кристалла на спине
     m.add(cone((-0.75, 2.2, 1.5), (-1.15, 3.6, 2.35), 0.36, 0.05), "Body", "56d8f0", 0.0, 0.01)
     m.add(cone((0.1, 2.2, 1.7), (0.15, 3.15, 2.55), 0.30, 0.05), "Body", "56d8f0", 0.0, 0.01)
+    m.add(cone((-0.2, 2.1, 1.6), (-0.5, 2.9, 2.75), 0.22, 0.04), "Body", "56d8f0", 0.0, 0.01)
+    m.add(cone((0.75, 2.1, 1.6), (1.05, 2.85, 2.35), 0.20, 0.04), "Body", "56d8f0", 0.0, 0.01)
 
     def paint(P, N, col, idx):
         glow = np.isin(idx, [i for i, p in enumerate(m.prims) if p[2][2] > 0.9])
-        stone = ~glow & (col[:, 1] < col[:, 2] + 0.05)
-        n = noise(P, (1.6, 1.4, 1.5), 2)
-        col = np.where(stone[:, None], col * (1 + 0.07 * n)[:, None], col)
-        # сколы и трещины
-        cr = np.abs(noise(P, (0.55, 0.7, 0.6), 9))
-        col = mix(col, "4e4a58", (1 - step(0.006, 0.02, cr)) * 0.5 * stone)
-        # мох стекает по верхним граням
-        top = step(0.55, 0.85, N[:, 1] + 0.18 * noise(P, (2.5, 2.5, 2.5), 4)) * stone * (P[:, 1] > -2)
-        col = mix(col, moss, top * 0.55)
-        ms = ~glow & ~stone
-        col = np.where(ms[:, None], col * (1 + 0.13 * np.sign(noise(P, (6, 6, 6), 1)))[:, None], col)
+        rock = m.of(idx, st, st2, st3)
+        _, leaf, h = cells(P, (3.4, 3.4, 3.4), 2)
+        # мох стекает по верхним граням, край рваный по листьям
+        top = (N[:, 1] + 0.30 * noise(P, (1.7, 1.7, 1.7), 4) + 0.35 * (h[:, 0] - 0.5) > 0.80) & rock & (P[:, 1] > -2.2) & ~((P[:, 1] < 3.42) & (P[:, 2] < -0.9) & (np.abs(P[:, 0]) < 1.6) & (P[:, 1] > 1.9)) & (idx != 5)
+        col = mix(col, moss, top * 1.0)
+        ms = (~glow & ~rock) | top
+        col = mix(col, "c4ee62", ms * (h[:, 1] > 0.80) * 0.7)
+        col = mix(col, "3c7a26", ms * (h[:, 1] < 0.28) * 0.6)
+        leafy = 1.18 - 0.85 * step(0.25, 0.75, leaf)
+        slab = idx == 5  # плита с руной ровнее остального камня
+        rough = stone(P, N, 0.95, 2)
+        rough = np.where(slab, 1 + (rough - 1) * 0.35, rough)
+        # кристаллы и глаза: грани вместо гладкого конуса
+        _, _, hc = cells(P, (2.2, 1.0, 2.2), 8)
+        m.crisp = np.where(ms, leafy, np.where(rock, rough, np.where(P[:, 2] > 0, 0.72 + 0.5 * hc[:, 0], 1)))
         # светящаяся руна на груди: ромб со стрелой
         front = (P[:, 2] < -1.0) & (np.abs(P[:, 1] - 0.95) < 1.3) & (np.abs(P[:, 0]) < 1.2) & (idx == 5)
         x, y = P[:, 0], P[:, 1] - 0.95
@@ -467,8 +642,8 @@ def troll():
     for s, lr in ((-1, "L"), (1, "R")):
         bones["Arm" + lr] = (s * 2.6, 1.5, 0)
         bones["Leg" + lr] = (s * 1.0, -1.8, 0)
-    m = Sculpt(bones, -5.0, 0.07, 7000, bone_blend=0.35)
-    skin, belly, dark = "7fa650", "b9c474", "4f7440"
+    m = Sculpt(bones, -5.0, 0.06, 10000, bone_blend=0.35)
+    skin, belly, dark = "78ac42", "c6cf72", "3f6a38"
     lea, lea2, cloth, metal = "8a4f2c", "5d3320", "b5542c", "e0b050"
     wood, wood2 = "9a6236", "6d4128"
     # туловище: пузо вперёд, покатые плечи
@@ -494,6 +669,10 @@ def troll():
     m.pair(lambda s: cone((s * 0.18, 3.32, -1.70), (s * 0.80, 3.46, -1.45), 0.18, 0.16), "Head", dark, 0.1, 0.06)
     m.pair(lambda s: ell((s * 0.46, 3.05, -1.70), (0.24, 0.21, 0.17)), "Head", "fff4d8", 0.01, 0.01)
     m.pair(lambda s: cone((s * 0.9, 2.95, -0.75), (s * 2.0, 3.42, -0.45), 0.34, 0.05), "Head", skin, 0.12, 0.08)
+    # кольцо в ухе и бородавки
+    m.add(torus((1.72, 3.0, -0.52), 0.2, 0.2, 0.05, 1.0, rot(90, 0, 0)), "Head", metal, 0.0, 0.01)
+    for c, q in (((0.75, 2.62, -1.72), 0.12), ((-0.86, 2.75, -1.55), 0.10), ((-0.3, 3.62, -1.52), 0.11)):
+        m.add(ell(c, (q, q, q)), "Head", "a5b85e", 0.05, 0.02)
     # чуб, подвязанный кверху
     m.add(cone((0, 3.8, -0.72), (0, 4.10, -0.62), 0.30, 0.22), "Head", lea2, 0.05, 0.02)
     for x, z in ((0, -0.95), (0.45, -0.45), (-0.45, -0.45), (0.2, 0.15), (-0.2, 0.15)):
@@ -506,6 +685,12 @@ def troll():
     m.pair(lambda s: ell((s * 3.45, -2.45, -0.5), (0.68, 0.66, 0.70)), "Arm*", skin, 0.12, 0.05)
     for i, z in enumerate((-1.02, -0.70, -0.38, -0.06)):
         m.pair(lambda s, z=z: ell((s * 3.22, -2.80 - 0.03 * i, z), (0.52, 0.27, 0.2)), "Arm*", skin, 0.06, 0.05)
+    # ремешки на наручах и заклёпки на поясе
+    m.pair(lambda s: torus((s * 3.44, -1.72, -0.33), 0.74, 0.74, 0.09, 1.0, rot(-14, 0, s * 9)), "Arm*", lea2, 0.0, 0.01)
+    m.pair(lambda s: torus((s * 3.38, -1.18, -0.2), 0.80, 0.80, 0.09, 1.0, rot(-14, 0, s * 9)), "Arm*", lea2, 0.0, 0.01)
+    for a in (-60, -25, 25, 60, 120, 180, 240):
+        t = np.radians(a)
+        m.add(ell((np.sin(t) * 2.12, -1.45 + 0.21 * np.cos(t), -0.1 - np.cos(t) * 1.78), (0.13, 0.13, 0.13)), "Body", metal, 0.0, 0.01)
     # дубина в правой руке: вперёд и чуть вверх, как у модели из деталей
     m.add(cone((3.4, -2.95, 0.55), (3.4, -1.45, -3.0), 0.26, 0.46), "ArmR", wood, 0.03, 0.02)
     m.add(cone((3.4, -1.5, -2.9), (3.4, -0.72, -4.55), 0.58, 0.78), "ArmR", wood, 0.15, 0.04)
@@ -526,11 +711,31 @@ def troll():
         ax = np.c_[np.abs(P[:, 0]), P[:, 1:]]
         eye = np.isin(idx, [i for i, p in enumerate(m.prims) if np.allclose(p[2], hexc("fff4d8"))])
         sk = np.isin(idx, [i for i, p in enumerate(m.prims) if np.allclose(p[2], hexc(skin)) or np.allclose(p[2], hexc(belly))])
-        n = noise(P, (1.3, 1.2, 1.3), 3)
-        col = np.where(sk[:, None], col * (1 + 0.06 * n)[:, None], col)
-        col = mix(col, dark, step(0.2, 0.9, N[:, 2]) * step(-1.5, 1.0, P[:, 1]) * sk * 0.55)  # спина темнее
+        # кожа: крупные чешуйки-бугорки, на спине тёмные и резкие, спереди мельче и слабее
+        b, c1, h = cells(P, (2.1, 2.1, 2.1), 3)
+        backy = step(0.1, 0.5, N[:, 2] + 0.5 * (h[:, 0] - 0.5)) * step(-1.6, -1.2, P[:, 1])
+        col = mix(col, dark, backy * sk * 0.60)
+        gap = 1 - step(0.03, 0.10, b)
+        amp = 0.22 + 0.33 * backy
+        skin_ = 1 + amp * (0.14 * (h[:, 1] - 0.5) + 0.12 * (1 - step(0.1, 0.45, c1)) - 0.34 * gap)
+        x, y, z = P.T
+        # складки: брюхо, шея, запястья, колени
+        for y0, w, lim in ((-1.02, 0.045, 1.35), (-0.18, 0.035, 1.0), (0.42, 0.045, 1.5)):
+            d = y - y0 - 0.10 * ax[:, 0] ** 2
+            on = (z < -1.0) * (ax[:, 0] < lim) * m.on(idx, "Body") * sk
+            skin_ = skin_ - 0.40 * (np.abs(d) < w * (1 - ax[:, 0] / lim * 0.7)) * on + 0.12 * ((d > -3 * w) & (d < -w)) * on
+        for y0 in (-3.35, -3.52):
+            skin_ = skin_ - 0.32 * (np.abs(y - y0 - 0.04 * np.sin(9 * x)) < 0.035) * (z < -0.35) * m.on(idx, "Leg") * sk
+        # остальное: потёртая кожа, ткань с нитью, кованый металл
+        le_, me_, cl_ = m.of(idx, lea, lea2), m.of(idx, metal, "77747e"), m.of(idx, cloth)
+        bl, _, hl = cells(P, (1.7, 1.7, 1.7), 11)
+        tone = np.where(sk, skin_, 1.0)
+        tone = np.where(le_, 1 + 0.20 * (hl[:, 0] - 0.5) + 0.22 * (1 - step(0.02, 0.06, bl)), tone)
+        tone = np.where(me_, 1 + 0.45 * (hl[:, 1] - 0.5), tone)
+        tone = np.where(cl_, 1 + 0.10 * np.sign(np.sin(x * 26)) * np.sign(np.sin(y * 26)) - 0.25 * (np.abs(np.sin(x * 4.2 + 0.5 * y)) < 0.10), tone)
+        m.crisp = tone
         for c, r in (((1.0, 2.1, 1.35), 0.26), ((0.35, 2.45, 1.3), 0.2), ((0.75, 1.2, 1.7), 0.3), ((1.55, 1.75, 0.95), 0.2)):
-            col = mix(col, dark, spot(ax, c, r) * sk * 0.8)  # пятна
+            col = mix(col, "2f5630", spot(ax, c, r * 1.1, 0.08) * sk * 0.85)  # пятна
         # боевые полосы охрой: плечи и щёки (синий и красный заняты командами)
         wob = 0.10 * noise(P, (2.2, 2.2, 2.2), 6)
         for k, y0 in enumerate((1.55, 1.0, 0.42)):
@@ -546,7 +751,9 @@ def troll():
         # дерево: волокна вдоль дубины
         wd = (P[:, 0] > 1.9) & np.isin(idx, [i for i, p in enumerate(m.prims) if np.allclose(p[2], hexc(wood))])
         gr = noise(np.c_[P[:, 0], P[:, 1] * 0.92 + P[:, 2] * 0.38, P[:, 2] * 0.92 - P[:, 1] * 0.38], (9, 9, 1.1), 7)
-        col = mix(col, wood2, step(0.05, 0.5, gr) * wd * 0.7)
+        col = mix(col, wood2, step(0.18, 0.28, gr) * wd * 0.75)
+        col = mix(col, "3d2216", (np.abs(gr - 0.2) < 0.05) * wd * 0.8)
+        col = mix(col, "d09258", step(-0.5, -0.58, gr) * wd * 0.6)
         # ткань: полосы по краю
         cl = np.isin(idx, [i for i, p in enumerate(m.prims) if np.allclose(p[2], hexc(cloth))])
         rim = np.maximum(step(0.70, 0.76, ax[:, 0]), step(-3.32, -3.40, P[:, 1]))
@@ -554,6 +761,7 @@ def troll():
         # строчка на коже
         le = np.isin(idx, [i for i, p in enumerate(m.prims) if np.allclose(p[2], hexc(lea))])
         col = np.where(le[:, None], col * (1 + 0.10 * noise(P, (3, 9, 3), 2))[:, None], col)
+        col = mix(col, "24301a", spot(ax, (0.46, 3.05, -1.70), 0.33, 0.08) * sk * 0.85)  # обводка глаз
         col = mix(col, "1c1408", spot(ax, (0.43, 3.03, -1.88), 0.10) * eye)
         col = mix(col, "e8a820", (spot(ax, (0.43, 3.03, -1.86), 0.17) - spot(ax, (0.43, 3.03, -1.88), 0.10)).clip(0, 1) * eye)
         return col
@@ -675,7 +883,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True)
     ap.add_argument("--only", default="")
-    ap.add_argument("--size", type=int, default=1024)
+    ap.add_argument("--size", type=int, default=2048)
     a = ap.parse_args()
     shapes = {}
     for name, make in CREEPS.items():

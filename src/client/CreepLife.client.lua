@@ -531,7 +531,7 @@ local function buildSoles(st)
 	for name, m in pairs(st.joints) do
 		if string.sub(name, 1, 3) == "Leg" then
 			local c = m.C0.Position
-			local toe, heel = st.giant and 1.3 or 0.45 * s, st.giant and 0.8 or 0.2 * s
+			local toe, heel = st.giant and 1.5 or 0.45 * s, st.giant and 1.1 or 0.2 * s
 			local points = {}
 			for _, x in ipairs(st.giant and { -0.8, 0.8 } or { 0 }) do
 				for _, z in ipairs({ -toe, heel }) do

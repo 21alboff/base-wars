@@ -62,7 +62,7 @@ python3 tools/hdcloud/hdcloud.py upload tools/hdcloud/units-rig.json --out out-r
     python3 tests/preview/creeps.py ПАПКА out.png --poses Creep_Troll                  # позы из настоящего CreepLife и проверка костей
     python3 tools/hdcloud/hdcloud.py upload tools/hdcloud/creeps.json --out ПАПКА      # старый asset.json сначала удалить
 
-Модели лежат в `/mnt/project-files/hdcloud/creeps`. После правки формы загружайте модель заново вместе с `CreepShapes.lua`.
+Модели лежат в `/mnt/project-files/hdcloud/creeps`, прежние гладкие — в `creeps-v1`. Вся пачка в 2K лепится 6 минут, для примерки хватает `--size 512`. После правки формы загружайте модель заново вместе с `CreepShapes.lua`.
 
 ## Оружие героев: лепка кодом (weapon_sculpt.py)
 
