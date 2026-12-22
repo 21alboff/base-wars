@@ -21,12 +21,14 @@ local boxes, attrs = {}, {}
 local function has(list, x)
 	return table.find(list, x) ~= nil
 end
-local workspaceStub = {}
+local workspaceStub = { Terrain = { terrainRoot = true } }
 function workspaceStub:GetAttribute(k) return attrs[k] end
 function workspaceStub:Raycast(a, dir, params)
 	local best, bestT = nil, math.huge
 	for _, b in ipairs(boxes) do
-		if not has(params.FilterDescendantsInstances, b) then
+		local skipped = has(params.FilterDescendantsInstances, b)
+			or b:IsA("Terrain") and has(params.FilterDescendantsInstances, workspaceStub.Terrain)
+		if not skipped then
 			local t0, t1 = 0, 1
 			for _, k in ipairs({ "X", "Y", "Z" }) do
 				local lo, hi = b.lo[k], b.hi[k]
@@ -216,6 +218,14 @@ for x = 14, 20 do
 	local p = Sight.landing(me, vec(x, 3, 0), {})
 	check(p ~= nil and (p.Y > 4 or p.X <= 14.8 or p.X >= 18.1), "рывок поперёк моста не ставит героя в перила (" .. x .. ")")
 end
+-- Столбик у угла героя: четыре луча из центра его не видели, решётка видит
+world() box(vec(14.6, 0, 0.6), vec(15.9, 1.8, 1.9))
+check(not Sight.fits(vec(14, 3, 0), 0, {}), "низкий столбик у угла героя мешает")
+check(Sight.fits(vec(12, 3, 0), 0, {}), "низкий столбик в стороне не мешает")
+-- Лестница: ступени по стаду высотой и глубиной
+world()
+for i = 0, 30 do box(vec(4 + i, 0, -9), vec(5 + i, i + 1, 9)) end
+check(Sight.fits(vec(12.5, 12, 0), 9, {}), "на лестнице место есть")
 -- Склон 45° ступенями по стаду: колени не дают ложного отказа
 world()
 for i = 0, 30 do box(vec(4 + i, 0, -9), vec(5 + i, i + 1, 9), { terrain = true }) end
