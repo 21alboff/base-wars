@@ -40,11 +40,13 @@ local gui = make("ScreenGui", {
 ------------------------------------------------------------------
 -- Панель оружия (слева сверху)
 ------------------------------------------------------------------
+-- «Выйти» под палец (44), а низ панели выше зоны джойстика телефона
+local PANEL_H = 104
 local panel = make("Frame", {
 	Name = "Stick",
 	AnchorPoint = Vector2.new(0, 0),
-	Position = UDim2.new(0, 12, 0, 12),
-	Size = UDim2.new(0, 290, 0, 96),
+	Position = UDim2.new(0, 12, 0, 6),
+	Size = UDim2.new(0, 290, 0, PANEL_H),
 	BackgroundColor3 = Color3.fromRGB(30, 24, 20),
 	BackgroundTransparency = 0.25,
 }, gui)
@@ -53,10 +55,10 @@ make("UIStroke", { Color = Color3.fromRGB(235, 190, 90), Thickness = 2, Transpar
 
 local title = make("TextLabel", {
 	BackgroundTransparency = 1,
-	Position = UDim2.new(0, 10, 0, 6),
-	Size = UDim2.new(1, -20, 0, 24),
+	Position = UDim2.new(0, 10, 0, 4),
+	Size = UDim2.new(1, -20, 0, 22),
 	Font = Enum.Font.GothamBold,
-	TextSize = 18,
+	TextSize = 17,
 	TextXAlignment = Enum.TextXAlignment.Left,
 	TextColor3 = Color3.fromRGB(255, 225, 150),
 	TextTruncate = Enum.TextTruncate.AtEnd,
@@ -65,8 +67,8 @@ local title = make("TextLabel", {
 
 local sub = make("TextLabel", {
 	BackgroundTransparency = 1,
-	Position = UDim2.new(0, 10, 0, 30),
-	Size = UDim2.new(1, -20, 0, 18),
+	Position = UDim2.new(0, 10, 0, 26),
+	Size = UDim2.new(1, -20, 0, 17),
 	Font = Enum.Font.Gotham,
 	TextSize = 14,
 	TextXAlignment = Enum.TextXAlignment.Left,
@@ -76,8 +78,8 @@ local sub = make("TextLabel", {
 }, panel)
 
 local barBack = make("Frame", {
-	Position = UDim2.new(0, 10, 0, 52),
-	Size = UDim2.new(1, -20, 0, 10),
+	Position = UDim2.new(0, 10, 0, 45),
+	Size = UDim2.new(1, -20, 0, 8),
 	BackgroundColor3 = Color3.fromRGB(70, 60, 50),
 }, panel)
 corner(barBack, 5)
@@ -88,8 +90,9 @@ local barFill = make("Frame", {
 corner(barFill, 5)
 
 local exitButton = make("TextButton", {
-	Position = UDim2.new(0, 10, 0, 68),
-	Size = UDim2.new(1, -20, 0, 22),
+	Name = "Exit",
+	Position = UDim2.new(0, 10, 0, 56),
+	Size = UDim2.new(1, -20, 0, 44),
 	BackgroundColor3 = Color3.fromRGB(90, 60, 50),
 	Font = Enum.Font.GothamBold,
 	TextSize = 14,
@@ -192,7 +195,7 @@ local function fitToScreen()
 	tipText.TextSize = low and 15 or 18
 	resultFrame.Size = UDim2.new(0, math.min(420, w - 40), 0, 150)
 	tipText.Size = UDim2.new(0, low and math.min(600, w * 0.5) or math.min(600, w - 40), 0, 60) -- по бокам джойстик и прыжок
-	panel.Size = UDim2.new(0, fighting and math.clamp(w / 2 - 130 - 24, 150, 290) or 290, 0, 96)
+	panel.Size = UDim2.new(0, fighting and math.clamp(w / 2 - (low and low.width / 2 or 130) - 24, 150, 290) or 290, 0, PANEL_H)
 end
 fitToScreen()
 if workspace.CurrentCamera then

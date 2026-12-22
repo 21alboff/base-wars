@@ -611,7 +611,8 @@ local function layout()
 	if layoutMode == "tablet" then
 		strip.button.AnchorPoint = Vector2.new(0.5, 0)
 		strip.button.Position = UDim2.new(0.5, 0, 0, 116)
-		strip.button.Size = UDim2.fromOffset(620, 30)
+		-- между мини-картой слева (до x 248) и таким же полем справа: на 1024 полоса в 620 ложилась на карту
+		strip.button.Size = UDim2.fromOffset(math.min(620, a.X - 2 * 258), 30)
 		miniFrame.AnchorPoint = Vector2.zero
 		miniFrame.Position = UDim2.fromOffset(8, 120)
 		miniFrame.Size = UDim2.fromOffset(240, math.floor(240 / ASPECT + 0.5))

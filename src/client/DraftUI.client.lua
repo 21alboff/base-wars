@@ -1000,9 +1000,9 @@ local function refreshLobby()
 	placeLobby()
 	-- рамка лобби ловит касания: она есть, только пока панель открыта
 	lobbyBox.Visible = compact and kind ~= nil
-	-- «Друзья» в лобби: на телефоне на месте «Класса», пока панель закрыта
+	-- «Друзья» в лобби: на телефоне и планшете на месте «Класса», пока панель закрыта (в панели своя кнопка друзей)
 	local row = UiFit.lobbyRow(gui)
-	friendsLobbyButton.Visible = not inMatch and not away and not inRoom and not (row and kind ~= nil)
+	friendsLobbyButton.Visible = not inMatch and not away and not inRoom and not ((row or UiFit.isTouch()) and kind ~= nil)
 	UiFit.iconButton(friendsLobbyButton, row and "friends" or nil, 16)
 	if row then
 		friendsLobbyButton.Position, friendsLobbyButton.Size = row.friends.position, row.friends.size

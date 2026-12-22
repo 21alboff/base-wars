@@ -971,7 +971,17 @@ refreshBuff = function()
 		buffTip.Text = "Пассивное умение: выберите вариант"
 	end
 end
-buff.Activated:Connect(function()
+-- значок маленький, чтобы не закрывать бой, а палец попадает в прозрачное поле 44×44 вокруг него
+local buffTap = make("TextButton", {
+	Name = "Tap",
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0.5, 0.5),
+	Size = UDim2.fromOffset(44, 44),
+	BackgroundTransparency = 1,
+	Text = "",
+	ZIndex = 2,
+}, buff)
+buffTap.Activated:Connect(function()
 	tipToken += 1
 	local token = tipToken
 	buffTip.Visible = not buffTip.Visible

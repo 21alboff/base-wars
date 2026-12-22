@@ -235,6 +235,14 @@ end
 -- Касание по полосе убирает её (у шагов «Понятно» — засчитывает шаг), ✕ — пропустить обучение.
 local STRIP_TIME = 8
 local STRIP_H = 48 -- под кнопку ✕ 44 px: меньше пальцем не попасть (отчёт dot 75)
+-- Длинный урок: полоса выше, а шрифт не мельче 12 (сжимался до 10). Буква жирного шрифта 12 — около 7 точек,
+-- строка — 15. text — без разметки, w — ширина полосы, room — сколько места до героя посередине экрана
+-- (на самом узком экране его мало, только там шрифт может сжаться).
+local function stripHeight(text, w, room)
+	local lines = math.ceil(utf8.len(text) / math.max(1, math.floor((w - 56) / 7.2)) + 0.3)
+	return math.clamp(lines * 15 + 4, STRIP_H, math.max(STRIP_H, math.min(94, room)))
+end
+local stripH = STRIP_H
 local strip = make("Frame", {
 	Name = "TutorialStrip",
 	BackgroundColor3 = Color3.fromRGB(28, 26, 34),
@@ -734,11 +742,12 @@ refreshCard = function()
 	layoutCard(s)
 	titleText.Text = s.title
 	bodyText.Text = T.text(id, touch, stepVars(), skillPicked(id))
-	stripText.Text = "<b>" .. s.title .. ".</b> " .. T.text(id, true, stepVars(), skillPicked(id))
-		.. (s.button and " <i>(нажмите)</i>" or "")
+	local lesson, tail = T.text(id, true, stepVars(), skillPicked(id)), s.button and "(нажмите)" or ""
+	stripText.Text = "<b>" .. s.title .. ".</b> " .. lesson .. (s.button and " <i>" .. tail .. "</i>" or "")
 	local sx, sy, sw = phoneStrip()
 	strip.Position = UDim2.fromOffset(sx, sy)
-	strip.Size = UDim2.fromOffset(sw, STRIP_H)
+	stripH = stripHeight(s.title .. ". " .. lesson .. " " .. tail, sw, UiFitCard.area(gui).Y * 0.5 - sy)
+	strip.Size = UDim2.fromOffset(sw, stripH)
 	okButton.Text = s.button or ""
 	skipButton.Visible = id ~= "finish"
 	if touch then
@@ -1175,7 +1184,7 @@ RunService.RenderStepped:Connect(function()
 		nudgeSince = now
 	end
 	local cardH = touch and card.Visible and UiFitTop.compact(gui) and card.AbsoluteSize.Y or nil -- короткая карточка телефона стоит там же
-	UiFitTop.setSlot("strip", strip.Visible and STRIP_H or cardH)
+	UiFitTop.setSlot("strip", strip.Visible and stripH or cardH)
 	-- телефон: рядом вожак, его строка важнее напоминания про карман
 	pocketBanner.Visible = (nudge ~= nil or nextBanner) and textDrawn(pocketBanner, nudgeSince or now)
 		and not (UiFitTop.compact(gui) and UiFitTop.slotShown("boss"))
@@ -1186,7 +1195,7 @@ RunService.RenderStepped:Connect(function()
 	if touch then
 		-- телефон: полоса в той же свободной середине, под карточкой обучения
 		local x, y, w = phoneStrip()
-		local below = strip.Visible and (y + STRIP_H + 4) or y
+		local below = strip.Visible and (y + stripH + 4) or y
 		pocketBanner.AnchorPoint = Vector2.zero
 		pocketBanner.Position = UDim2.fromOffset(x, below)
 		pocketBanner.Size = UDim2.fromOffset(w, STRIP_H)
