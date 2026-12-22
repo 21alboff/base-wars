@@ -149,6 +149,34 @@ for _, x in ipairs({ 17, 18.5, 20 }) do
 	at = land(me, vec(18, 3, 0))
 	check(near(at.X, x - 2.5), "рывок к самой стене не ставит героя в стену (" .. x .. ")")
 end
+-- Низкий мост над рекой: настил −0,2…1,2, дно −2 (повтор из Studio)
+local function river()
+	table.clear(boxes)
+	box(vec(-100, -10, -100), vec(100, -2, 100), { terrain = true })
+	box(vec(6, -0.2, -9), vec(60, 1.2, 9))
+end
+local function inside(p)
+	for _, b in ipairs(boxes) do
+		if p.X + 1 > b.lo.X and p.X - 1 < b.hi.X and p.Z + 1 > b.lo.Z and p.Z - 1 < b.hi.Z
+			and p.Y + 1.9 > b.lo.Y and p.Y - 2.9 < b.hi.Y then return true end
+	end
+	return false
+end
+for _, y0 in ipairs({ -2, -1.5, -1, 0, 1 }) do
+	river()
+	local start = vec(0, y0, 0)
+	local p = Sight.landing(start, Sight.reach(start, vec(18, y0, 0), {}, 1), {}, 1)
+	check(not inside(p) and p.Y < 5 and p.Y > -3, "рывок из реки к мосту не ставит героя в настил (" .. y0 .. ")")
+	start = vec(30, y0, 8.5)
+	river()
+	p = Sight.landing(start, Sight.reach(start, vec(48, y0, 8.5), {}, 1), {}, 1)
+	check(p.X == start.X or not inside(p), "под самим мостом герой остаётся на месте или встаёт сверху (" .. y0 .. ")")
+end
+river()
+local start = vec(-20, 1, 0)
+check(near(Sight.landing(start, vec(-2, 1, 0), {}, 1).X, -2), "в свободном месте рывок не укорачивается")
+world() box(vec(17, 0, 0.8), vec(19, 12, 2))
+check(Sight.landing(me, vec(18, 3, 0), {}, 1).X < 17, "сбоку колонна: герой встаёт перед ней")
 table.clear(boxes)
 check(Sight.floorY(me) == nil, "пола нет")
 
