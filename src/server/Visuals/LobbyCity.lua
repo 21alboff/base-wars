@@ -51,63 +51,85 @@ end
 ------------------------------------------------------------------
 -- Форма земли
 ------------------------------------------------------------------
+-- Насколько точка внутри острова замка: 0 — середина, 1 — край. Остров вытянут вдоль ущелья.
+local function island(x, z)
+	return ((math.abs(z) / 172) ^ 2.6 + (math.abs(City.CASTLE_X - 124 - x) / 132) ^ 2.6) ^ (1 / 2.6)
+end
+
 -- Высота земли от пола площади. Вторым значением — true в русле реки.
 function City.height(x, z)
 	local r = math.sqrt(x * x + z * z)
 	local n = math.noise(x / 31 + 3.3, z / 31 - 8.1)
 	local gx = -116 - 10 * math.sin(z / 55)
 	local half = 47 + 5 * n
-	local h
+	local h, e
 	if x > gx then
-		-- берег города: четыре террасы, к обрыву сходят на нет
+		-- берег города: шесть террас, к обрыву сходят на нет
 		local ang = math.abs(math.deg(math.atan2(z, x)))
 		local rise = 9 * smooth((r - 80) / 10) + 18 * smooth((r - 116) / 10) + 20 * smooth((r - 160) / 12) + 22 * smooth((r - 208) / 14)
+			+ 26 * smooth((r - 262) / 14) + 28 * smooth((r - 318) / 16)
 		h = -1.5 + rise * (1 - smooth((ang - 66) / 44)) + n * 2
 		if r < 80 then
 			h = math.min(h, -1.5) -- под полом площади
 		end
+		e = math.max(math.abs(z) - 280, x - 390) + n * 18
 	else
-		-- берег замка: ровная площадка, по сторонам скалистые холмы
-		local side = smooth((math.abs(z) - 84) / 40)
-		h = mix(City.CASTLE_Y - 0.5, 14 + 20 * n + 0.08 * math.abs(x + 170), side)
+		-- остров замка: ровный двор внутри стен, посередине холм под главной башней, по краю обрыв в море
+		local q = island(x, z)
+		h = City.CASTLE_Y - 0.5 + 20 * smooth((0.66 - q) / 0.16)
+		e = (q - 1) * 140 + n * 6
 	end
-	-- край земли: дальше море
-	local e = math.max(math.abs(z) - 214, x - 284, -x - 268) + n * 18
-	h = mix(h, BOTTOM, smooth(e / 34))
+	h = mix(h, BOTTOM, smooth(e / 30)) -- край земли: дальше море
 	local d = math.abs(x - gx)
 	if d < half then
 		h = mix(h, BED, smooth((half - d) / 15))
 	end
-	return h, d < half and h < City.WATER_Y
+	return h, d < half and h < City.WATER_Y and math.abs(z) < 260
 end
 
 -- Рельеф и вода. Идёт отдельным потоком с паузами: пол площади — деталь, игроку рельеф не нужен, чтобы стоять.
+-- Вблизи клетка 4 стада, дальше FAR от площади — 8: заливок вчетверо меньше, а разницы оттуда не видно.
+local FAR = 236
 function City.terrain(c)
 	local terrain = workspace.Terrain
 	local count = 0
-	for x = -302, 314, STEP do
-		for z = -246, 246, STEP do
-			if x * x + z * z > 70 * 70 then -- под площадью стоит каменный бастион
-				local h, river = City.height(x, z)
-				if h > BOTTOM + 2 then
-					local slope = math.max(math.abs(h - City.height(x + STEP, z)), math.abs(h - City.height(x, z + STEP))) / STEP
-					local patch = math.noise(x / 19 - 4.4, z / 19 + 1.7)
-					local material = Enum.Material.Grass
-					if h < City.WATER_Y + 2 then
-						material = Enum.Material.Slate
-					elseif slope > 0.9 then
-						material = patch > 0.05 and Enum.Material.Sandstone or Enum.Material.Rock
-					elseif patch > 0.2 then
-						material = Enum.Material.LeafyGrass
-					end
-					if river then
-						terrain:FillBlock(CFrame.new(c + Vector3.new(x, (City.WATER_Y + BOTTOM) / 2, z)),
-							Vector3.new(STEP, City.WATER_Y - BOTTOM, STEP), Enum.Material.Water)
-					end
-					terrain:FillBlock(CFrame.new(c + Vector3.new(x, (h + BOTTOM) / 2, z)), Vector3.new(STEP, h - BOTTOM, STEP), material)
-					count += 1
-					if count % 1200 == 0 then
-						task.wait()
+	local function column(x, z, size)
+		local h, river = City.height(x, z)
+		if h <= BOTTOM + 2 then
+			return
+		end
+		local slope = math.max(math.abs(h - City.height(x + STEP, z)), math.abs(h - City.height(x, z + STEP))) / STEP
+		local patch = math.noise(x / 19 - 4.4, z / 19 + 1.7)
+		local material = Enum.Material.Grass
+		if h < City.WATER_Y + 2 then
+			material = Enum.Material.Slate
+		elseif slope > 0.9 then
+			material = patch > 0.05 and Enum.Material.Sandstone or Enum.Material.Rock
+		elseif patch > 0.2 then
+			material = Enum.Material.LeafyGrass
+		end
+		if river then
+			terrain:FillBlock(CFrame.new(c + Vector3.new(x, (City.WATER_Y + BOTTOM) / 2, z)),
+				Vector3.new(size, City.WATER_Y - BOTTOM, size), Enum.Material.Water)
+		end
+		terrain:FillBlock(CFrame.new(c + Vector3.new(x, (h + BOTTOM) / 2, z)), Vector3.new(size, h - BOTTOM, size), material)
+		count += 1
+		if count % 1200 == 0 then
+			task.wait()
+		end
+	end
+	for x = -448, 424, 2 * STEP do
+		for z = -312, 312, 2 * STEP do
+			local r2 = x * x + z * z
+			if r2 > FAR * FAR then
+				column(x + STEP / 2, z + STEP / 2, 2 * STEP)
+			elseif r2 > 60 * 60 then
+				for i = 0, 1 do
+					for j = 0, 1 do
+						local px, pz = x + i * STEP, z + j * STEP
+						if px * px + pz * pz > 70 * 70 then -- под площадью стоит каменный бастион
+							column(px, pz, STEP)
+						end
 					end
 				end
 			end
@@ -211,8 +233,8 @@ end
 ------------------------------------------------------------------
 -- Собор с расписным куполом: главная примета города
 local function cathedral(parent, cf)
-	parent = site(parent, "Lobby_Cathedral", cf, { 72, 101, 66 }, { exact = true, base = 32 })
-	local k = Kit.new(parent, cf, 1.15)
+	parent = site(parent, "Lobby_Cathedral", cf, { 96, 135, 88 }, { exact = true, base = 40 })
+	local k = Kit.new(parent, cf, 1.53)
 	k.box(60, 30, 54, 0, -13, 0, SAND_DARK, M.Limestone)
 	k.box(54, 34, 46, 0, 17, 0, SAND, M.Limestone)
 	k.box(57, 2.4, 49, 0, 34.5, 0, SAND_DARK, M.Limestone)
@@ -252,8 +274,8 @@ local function cathedral(parent, cf)
 end
 
 local function bellTower(parent, cf)
-	parent = site(parent, "Lobby_BellTower", cf, { 23, 112, 23 }, { exact = true, base = 20 })
-	local k = Kit.new(parent, cf)
+	parent = site(parent, "Lobby_BellTower", cf, { 30, 146, 30 }, { exact = true, base = 26 })
+	local k = Kit.new(parent, cf, 1.3)
 	k.box(20, 100, 20, 0, 30, 0, SAND, M.Limestone)
 	for _, y in ipairs({ 30, 56, 80 }) do
 		k.box(22, 2, 22, 0, y, 0, SAND_DARK, M.Limestone)
@@ -276,8 +298,8 @@ end
 
 -- Дворец на верхней террасе: силуэт над крышами
 local function palace(parent, cf)
-	parent = site(parent, "Lobby_Palace", cf, { 104, 118, 52 }, { exact = true, base = 26 })
-	local k = Kit.new(parent, cf)
+	parent = site(parent, "Lobby_Palace", cf, { 166, 189, 83 }, { exact = true, base = 40 })
+	local k = Kit.new(parent, cf, 1.6)
 	k.box(86, 60, 34, 0, 4, 0, SAND, M.Limestone)
 	crenels(k, -42, 42, 34, -16, 10.5, 4.6, SAND)
 	k.box(44, 34, 26, 8, 50, 4, SAND, M.Limestone)
@@ -299,21 +321,22 @@ local function city(parent, c, detail)
 		local p = c + Vector3.new(x, City.height(x, z) + (dy or 0), z)
 		return CFrame.lookAt(p, Vector3.new(c.X, p.Y, c.Z))
 	end
-	cathedral(parent, at(-8, 156, 9))
-	bellTower(parent, at(15, 134))
-	palace(parent, at(34, 246))
+	cathedral(parent, at(-8, 170, 9))
+	bellTower(parent, at(-36, 138))
+	palace(parent, at(33, 342))
 	-- ряды домов: { радиус, шаг в градусах, крайний угол, ширина, высота }. Чем дальше ряд, тем крупнее и реже дома
-	for i, row in ipairs({ { 95, 12, 90, 17, 27 }, { 140, 11, 88, 23, 25 }, { 184, 10, 80, 27, 27 }, { 232, 9.5, 66.5, 32, 29 } }) do
+	for i, row in ipairs({ { 95, 12, 90, 17, 29 }, { 140, 11, 88, 23, 29 }, { 186, 10, 82, 28, 32 }, { 236, 9.5, 76, 34, 35 },
+		{ 290, 9, 63, 40, 40 }, { 346, 8.5, 47, 46, 46 } }) do
 		for deg = -row[3], row[3], row[2] do
 			local r = row[1] + rng:NextNumber(-3, 3)
-			local nearDome = math.abs(deg + 8) < (i == 2 and 18 or 13) and (i == 2 or i == 3)
-			local nearBell = i == 2 and math.abs(deg - 15) < 8
-			local nearPalace = i == 4 and math.abs(deg - 34) < 14
+			local nearDome = math.abs(deg + 8) < (i == 2 and 23 or i == 3 and 19 or i == 4 and 7 or 0)
+			local nearBell = i == 2 and math.abs(deg + 36) < 10
+			local nearPalace = i >= 5 and math.abs(deg - 33) < (i == 5 and 12 or 19)
 			if not (nearDome or nearBell or nearPalace) then
 				house(parent, at(deg, r) * CFrame.Angles(0, math.rad(rng:NextNumber(-7, 7)), 0), row[4] * rng:NextNumber(0.86, 1.08),
 					row[5] * rng:NextNumber(0.8, 1.35) * ((i == 1 and math.abs(deg + 8) < 16) and 0.72 or 1), row[4] * 0.8, rng, i > 1 and detail or nil)
 			end
-			if i > 1 then
+			if i > 1 and i < 5 then
 				tree(detail, at(deg + row[2] / 2, r - 15, -0.5).Position, rng, rng:NextNumber(0.9, 1.4))
 			end
 		end
@@ -336,60 +359,76 @@ local function castle(parent, c)
 	local k = Kit.new(parent, frame)
 	parent:SetAttribute("GateFrame", frame) -- в этой рамке клиент открывает ворота и водит караул
 	local L = M.Limestone
-	-- скальная подошва под стеной: замок будто растёт из обрыва
-	k.box(156, 60, 16, 0, -30, 6, CASTLE_DARK, M.Rock)
-	for i = -3, 3 do
-		k.box(8, 54, 8, i * 22 + (i == 0 and 60 or 0), -26, -1, CASTLE_DARK, L, -7)
-	end
+	-- скальная подошва под воротами: замок будто растёт из обрыва
+	k.box(100, 60, 16, 0, -30, 8, CASTLE_DARK, M.Rock)
 	-- набор кистей в рамке ворот, детали которого уйдут, когда встанет HD-модель name
 	local function part(name, x, y, z, w, h, d, base)
 		return Kit.new(site(parent, name, frame * CFrame.new(x, y, z), { w, h, d }, { exact = true, base = base, baseColor = CASTLE_DARK }), frame)
 	end
-	-- стены
+	-- башня: круглый ствол от y до y + h, галерея с зубцами, шатёр. d — ширина ствола
+	local function tower(x, y, z, d, h, lit)
+		local t = part("Lobby_CastleTower", x, y, z, d * 1.15, h + d * 1.25, d * 1.15)
+		t.tube(d, h, x, y + h / 2, z, CASTLE, L)
+		t.tube(d * 1.15, d * 0.33, x, y + h - d * 0.2, z, CASTLE_DARK, L)
+		cone(t, d, d * 1.25, x, y + h, z, SLATE, 4, M.Slate)
+		if lit then
+			for _, q in ipairs({ 0.52, 0.72 }) do
+				Kit.noShadow(t.box(d * 0.09, d * 0.33, 1, x, y + h * q, z - d / 2, WINDOW, M.Neon))
+			end
+		end
+	end
+	-- кольцо стен по краю острова: вершины { x, z } одной стороны от ворот до задней стены, вторая зеркальна
+	local RIM = { { 40, 6 }, { 92, 16 }, { 134, 50 }, { 156, 104 }, { 150, 166 }, { 112, 214 }, { 52, 240 } }
+	local function curtain(ax, az, bx, bz, front)
+		local mx, mz = (ax + bx) / 2, (az + bz) / 2
+		local nx, nz = az - bz, bx - ax -- наружу: прочь от середины острова
+		if nx * mx + nz * (mz - 124) < 0 then
+			nx, nz = -nx, -nz
+		end
+		local at = frame * CFrame.lookAt(Vector3.new(mx, 0, mz), Vector3.new(mx + nx, 0, mz + nz))
+		local len = math.sqrt((bx - ax) ^ 2 + (bz - az) ^ 2) + 3
+		Kit.new(parent, at).box(len, 46, 13, 0, -22.6, 1, CASTLE_DARK, M.Stone) -- подпорная стена на кромке обрыва
+		local w = Kit.new(site(parent, "Lobby_CastleWall", at, { len, 64, 12 }, { exact = true }), at)
+		w.box(len, 58, 9, 0, 29, 0, CASTLE, L)
+		w.box(len, 2.4, 11.5, 0, 51, 0, CASTLE_DARK, L)
+		crenels(w, -len / 2 + 5, len / 2 - 5, 58, -2, front and 10 or 17, front and 5.4 or 8, CASTLE)
+		for i = -1, front and 1 or -2 do
+			Kit.noShadow(w.box(2, 10, 0.6, i * 15, 36, -4.6, WINDOW, M.Neon))
+		end
+	end
 	for _, s in ipairs({ -1, 1 }) do
-		local all, k = k, part("Lobby_CastleWall", s * 52, 0, 5, 49, 50, 11)
-		k.box(48, 46, 9, s * 52, 23, 5, CASTLE, L)
-		k.box(48, 2, 11, s * 52, 40, 4.5, CASTLE_DARK, L)
-		crenels(k, s * 52 - 22, s * 52 + 22, 46, 1.6, 9, 4.6, CASTLE)
-		for i = -1, 1 do
-			Kit.noShadow(k.box(1.6, 8, 0.6, s * 52 + i * 14, 28, 0.3, WINDOW, M.Neon))
+		for i = 1, #RIM - 1 do
+			local p, q = RIM[i], RIM[i + 1]
+			curtain(s * p[1], p[2], s * q[1], q[2], i <= 3)
+			tower(s * q[1], -34, q[2], i <= 3 and 30 or 26, i <= 3 and 116 or 108, i <= 3)
 		end
-		-- привратные башни
-		k = part("Lobby_CastleTower", s * 24, -20, 4, 31, 141, 31)
-		k.tube(27, 100, s * 24, 30, 4, CASTLE, L)
-		k.tube(31, 9, s * 24, 82, 4, CASTLE_DARK, L)
-		for j = 0, 7 do
-			local a = math.rad(j * 45)
-			Kit.noShadow(k.box(4, 4, 3, s * 24 + math.sin(a) * 14.2, 88.5, 4 + math.cos(a) * 14.2, CASTLE, L, 0, j * 45, 0))
-		end
-		cone(k, 27, 34, s * 24, 87, 4, SLATE, 4, M.Slate)
-		all.tube(0.8, 14, s * 24, 126, 4, WOOD, M.Wood)
-		Kit.noShadow(all.box(11, 6, 0.4, s * 24 + 5.6, 129, 4, rgb(54, 92, 190), M.Fabric)).Name = "SwayFlag"
-		for _, y in ipairs({ 36, 62 }) do
-			Kit.noShadow(k.box(2.4, 9, 1, s * 24, y, -9.4, WINDOW, M.Neon))
-		end
-		-- угловые башни
-		k = part("Lobby_CastleTower", s * 78, -32, 6, 26, 127, 26)
-		k.tube(23, 96, s * 78, 16, 6, CASTLE, L)
-		k.tube(26, 6, s * 78, 66, 6, CASTLE_DARK, L)
-		cone(k, 25, 26, s * 78, 69, 6, SLATE, 4, M.Slate)
+		-- башни ворот и внутренние: каждая следующая выше, замок поднимается к главной башне
+		tower(s * 31, -20, 5, 35, 136, true)
+		tower(s * 70, 0, 66, 25, 132, true)
+		tower(s * 92, 0, 132, 28, 164, true)
+		k.tube(0.8, 16, s * 31, 166, 5, WOOD, M.Wood)
+		Kit.noShadow(k.box(14, 8, 0.4, s * 31 + 7.2, 169, 5, rgb(54, 92, 190), M.Fabric)).Name = "SwayFlag"
 		-- длинные знамёна по сторонам ворот
-		Kit.noShadow(all.box(8, 32, 0.4, s * 24, 50 - 32, -11.6, rgb(54, 92, 190), M.Fabric))
-		Kit.noShadow(all.box(4, 4, 0.5, s * 24, 22, -11.8, GOLD, M.Metal, 0, 0, 45))
+		Kit.noShadow(k.box(10, 42, 0.4, s * 31, 26, -15.6, rgb(54, 92, 190), M.Fabric))
+		Kit.noShadow(k.box(5, 5, 0.5, s * 31, 31, -15.8, GOLD, M.Metal, 0, 0, 45))
+	end
+	do -- задняя стена замыкает кольцо
+		local last = RIM[#RIM]
+		curtain(-last[1], last[2], last[1], last[2], false)
 	end
 	-- воротная башня с тёмным проходом. Моста к воротам нет (решение ilias): перед ними терраса над обрывом,
 	-- на ней стоит караул (Shared.LobbyLifeRules), створки открывает клиент. HD-башня — арка шириной до 18
-	local tower = part("Lobby_Gatehouse", 0, 0, 6, 30, 73, 14)
+	local gate = part("Lobby_Gatehouse", 0, 0, 6, 30, 93, 14)
 	for _, sx in ipairs({ -1, 1 }) do
-		tower.box(4, 68, 12, sx * 11, 34, 6, CASTLE, L)
-		tower.box(2.6, 37, 1.6, sx * 10.2, 18.5, -0.6, CASTLE_DARK, L)
+		gate.box(4, 88, 12, sx * 11, 44, 6, CASTLE, L)
+		gate.box(2.6, 37, 1.6, sx * 10.2, 18.5, -0.6, CASTLE_DARK, L)
 	end
-	tower.box(18, 34, 12, 0, 51, 6, CASTLE, L)
-	tower.box(23, 3.4, 1.6, 0, 35.6, -0.6, CASTLE_DARK, L)
+	gate.box(18, 54, 12, 0, 61, 6, CASTLE, L)
+	gate.box(23, 3.4, 1.6, 0, 35.6, -0.6, CASTLE_DARK, L)
 	k.box(18, 34, 1, 0, 17, 12.6, rgb(26, 22, 22), M.Smooth)
 	k.box(18, 1, 13, 0, -0.5, 6, CASTLE_DARK, L)
-	tower.box(28, 3, 14, 0, 58, 5.5, CASTLE_DARK, L)
-	crenels(tower, -11, 11, 68, 1.5, 7.3, 4, CASTLE)
+	gate.box(28, 3, 14, 0, 74, 5.5, CASTLE_DARK, L)
+	crenels(gate, -11, 11, 88, 1.5, 7.3, 4, CASTLE)
 	local gates = Instance.new("Folder")
 	gates.Name = "Gates"
 	local g = Kit.new(gates, frame)
@@ -425,10 +464,12 @@ local function castle(parent, c)
 		fire.Size, fire.Heat = 7, 9
 		fire.Parent = coals
 	end
-	k.tube(12, 1, 0, 50, -0.3, GOLD, M.Metal, 90) -- герб над воротами
-	k.tube(9, 1.4, 0, 50, -0.3, rgb(54, 92, 190), M.Smooth, 90)
+	k.tube(15, 1, 0, 56, -0.6, GOLD, M.Metal, 90) -- герб над воротами
+	k.tube(11.5, 1.4, 0, 56, -0.6, rgb(54, 92, 190), M.Smooth, 90)
 	-- двор и главная башня за стеной
-	local keep = part("Lobby_Keep", 0, 0, 62, 92, 190, 62)
+	-- на холме посреди острова, в полтора раза крупнее своих размеров ниже
+	local KEEP = frame * CFrame.new(0, 19, 124)
+	local keep = Kit.new(site(parent, "Lobby_Keep", KEEP, { 138, 285, 93 }, { exact = true, base = 24, baseColor = CASTLE_DARK }), KEEP * CFrame.new(0, 0, -93), 1.5)
 	keep.box(74, 74, 46, 0, 37, 62, CASTLE, L)
 	keep.box(77, 3, 49, 0, 66, 62, CASTLE_DARK, L)
 	crenels(keep, -36, 36, 74, 40, 10, 5, CASTLE)
@@ -445,14 +486,14 @@ local function castle(parent, c)
 	end
 	-- водопады из-под замка в реку: каменный желоб выносит воду за край обрыва
 	for _, s in ipairs({ -1, 1 }) do
-		local z = s > 0 and -29 or -43 -- берег изгибается: с одной стороны край ближе к стене
-		k.box(13, 5, -z, s * 43, -3, z / 2, CASTLE_DARK, L)
-		Kit.noShadow(k.box(9, 0.6, -z + 1, s * 43, -0.4, z / 2 - 0.6, rgb(150, 200, 220), M.Smooth))
-		local fall = Kit.noShadow(k.box(9, 88, 1.6, s * 43, -44, z - 1.2, rgb(190, 224, 236), M.Smooth))
+		local z = s > 0 and -32 or -45 -- берег изгибается: с одной стороны край ближе к стене
+		k.box(13, 5, -z + 12, s * 66, -3, z / 2 + 6, CASTLE_DARK, L)
+		Kit.noShadow(k.box(9, 0.6, -z + 13, s * 66, -0.4, z / 2 + 5.4, rgb(150, 200, 220), M.Smooth))
+		local fall = Kit.noShadow(k.box(9, 88, 1.6, s * 66, -44, z - 1.2, rgb(190, 224, 236), M.Smooth))
 		fall.Transparency = 0.3
-		local core = Kit.noShadow(k.box(4, 88, 1.8, s * 43 + 1, -44, z - 1.4, rgb(240, 250, 255), M.Smooth))
+		local core = Kit.noShadow(k.box(4, 88, 1.8, s * 66 + 1, -44, z - 1.4, rgb(240, 250, 255), M.Smooth))
 		core.Transparency = 0.4
-		local foam = Kit.noShadow(k.box(16, 1, 10, s * 43, -87.8, z - 4, rgb(240, 250, 255), M.Smooth))
+		local foam = Kit.noShadow(k.box(16, 1, 10, s * 66, -87.8, z - 4, rgb(240, 250, 255), M.Smooth))
 		foam.Transparency = 1
 		local mist = Instance.new("ParticleEmitter") -- водяная пыль; в лёгкой графике гаснет сама
 		mist.Rate = 7
@@ -471,7 +512,7 @@ end
 ------------------------------------------------------------------
 local function far(parent, c, detail)
 	local k, roofs = Kit.new(parent, CFrame.new(c)), Kit.new(detail, CFrame.new(c))
-	Kit.noShadow(k.box(1400, 1, 1400, 0, City.WATER_Y - 1.4, 0, rgb(72, 128, 150), M.Smooth))
+	Kit.noShadow(k.box(1800, 1, 1800, 0, City.WATER_Y - 1.4, 0, rgb(72, 128, 150), M.Smooth))
 	local rng = Random.new(5)
 	for _, s in ipairs({ -1, 1 }) do
 		Kit.noShadow(k.box(560, 26, 90, s * -60, City.WATER_Y + 8, s * 500, rgb(150, 160, 130), M.Smooth))

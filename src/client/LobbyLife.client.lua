@@ -327,10 +327,10 @@ local function stepFlyBy(now)
 		if now < nextFlyBy or #flyers == 0 then
 			return
 		end
-		-- над площадью и городом, каждый раз под другим углом, клином
-		local a = rng:NextNumber(0, 2 * math.pi)
+		-- вдоль ущелья над площадью, каждый раз под другим углом, клином: между собором и башнями замка
+		local a = rng:NextNumber(-0.4, 0.4) + (rng:NextNumber() < 0.5 and math.pi / 2 or -math.pi / 2)
 		local dir = Vector3.new(math.cos(a), 0, math.sin(a))
-		local from = CENTER - dir * 330 + Vector3.new(-dir.Z, 0, dir.X) * rng:NextNumber(-70, 70) + Vector3.new(0, rng:NextNumber(62, 105), 0)
+		local from = CENTER - dir * 330 + Vector3.new(rng:NextNumber(-75, 5), rng:NextNumber(85, 125), 0)
 		flyBy = { t0 = now, time = 660 / 34, from = from, dir = dir }
 	end
 	local k = (now - flyBy.t0) / flyBy.time
