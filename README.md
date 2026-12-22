@@ -39,6 +39,7 @@ src/server/Visuals/LobbySurface.lua — рисованные материалы 
 src/server/Visuals/LobbyGreen.lua   — природа лобби (Греция): оливы, кипарисы, сосны, маквис, лаванда, плющ; меши Green_* и их атлас делает tools/textures/make_foliage.py, карточки-замены make_leaves.py
 src/client/Grass.client.lua         — луговая трава поля боя: растёт вокруг героя, приминается под ногами (только картинка; числа — Config.Graphics.Grass). Правила — src/shared/GrassRules.lua (tests/grass.luau, на рельефе — render.py grass, картинка — tests/preview/grass.mjs), кочки и картинку делает tools/textures/make_meadow.py
 src/client/Water.client.lua        — вода: глубина, блики, струи и пена на реках, каскад у истока, водопады лобби, фонтан (только картинка; числа — Config.Graphics.Water). Где течёт — src/shared/WaterRules.lua (tests/water.luau, на рельефе — render.py water, картинка — tests/preview/water.mjs), картинки делает tools/textures/make_water.py
+src/shared/LightProfiles/          — свет, небо и цвет картинки: лобби с боем и базы четырёх рас; включает src/client/LightDirector.lua, памятка docs/lighting.md (проверяет render.py light)
 src/shared/Modes.lua               — режимы лобби (1 против бота, 1 на 1, 2 на 2, 2 против 2 ботов), подбор групп из очереди, описание матча (проверяет tests/modes.luau)
 src/server/Rooms.lua               — каждый матч на своём сервере: перенос группы из лобби в резервный сервер и обратно в лобби
 src/shared/Parties.lua             — группы друзей в лобби: приглашение, принять, «Готов», лидер (проверяет tests/parties.luau)

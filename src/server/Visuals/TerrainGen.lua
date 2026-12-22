@@ -216,81 +216,14 @@ function TerrainGen.build(Geo, Config)
 	wall(Vector3.new(2 * bx, 400, 2), Vector3.new(0, 100, bz))
 end
 
--- Закатный свет: низкое солнце, длинные тени, тёплая дымка вдали. Все числа — Config.Graphics.Light.
+-- Свет лобби и боя, один на всех (Shared.LightProfiles). Базы рас меняет у каждого игрока LightDirector.
 function TerrainGen.applyLighting()
-	local light = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config")).Graphics.Light
-	Lighting.ClockTime = light.ClockTime
+	local LightProfiles = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("LightProfiles"))
 	Lighting.GeographicLatitude = 38
-	Lighting.Brightness = light.Brightness
-	Lighting.Ambient = Color3.fromRGB(table.unpack(light.Ambient))
-	Lighting.OutdoorAmbient = Color3.fromRGB(table.unpack(light.OutdoorAmbient))
-	Lighting.ColorShift_Top = Color3.fromRGB(255, 226, 184)
 	Lighting.GlobalShadows = true
-	Lighting.ShadowSoftness = 0.25
-	Lighting.EnvironmentDiffuseScale = 1
-	Lighting.EnvironmentSpecularScale = 1
-	Lighting.ExposureCompensation = light.Exposure
-
-	local function effect(className, name)
-		local e = Lighting:FindFirstChild(name)
-		if not e then
-			e = Instance.new(className)
-			e.Name = name
-			e.Parent = Lighting
-		end
-		return e
-	end
-
-	-- небо одинаковое со всех сторон, поэтому швов и «неправильной» стороны нет; солнце рисует сам движок
+	LightProfiles.apply(LightProfiles.get("Lobby"), true)
 	try(function()
-		if light.Sky then
-			local sky = effect("Sky", "BaseWarsSky")
-			local side = "rbxassetid://" .. light.Sky.side
-			for _, face in ipairs({ "SkyboxFt", "SkyboxBk", "SkyboxLf", "SkyboxRt" }) do
-				sky[face] = side
-			end
-			sky.SkyboxUp = "rbxassetid://" .. light.Sky.up
-			sky.SkyboxDn = "rbxassetid://" .. light.Sky.down
-			sky.SunAngularSize = 16
-			sky.StarCount = 0
-		end
-	end)
-	try(function()
-		local atmosphere = effect("Atmosphere", "BaseWarsAtmosphere")
-		atmosphere.Density = light.AtmosphereDensity
-		atmosphere.Offset = 0.2
-		atmosphere.Color = Color3.fromRGB(226, 204, 184)
-		atmosphere.Decay = Color3.fromRGB(196, 132, 96)
-		atmosphere.Glare = 0.3
-		atmosphere.Haze = light.AtmosphereHaze
-	end)
-	try(function()
-		local cc = effect("ColorCorrectionEffect", "BaseWarsColor")
-		cc.Saturation = light.Saturation
-		cc.Contrast = light.Contrast
-		cc.TintColor = Color3.fromRGB(table.unpack(light.Tint))
-	end)
-	try(function()
-		local bloom = effect("BloomEffect", "BaseWarsBloom")
-		bloom.Intensity = light.Bloom
-		bloom.Size = light.BloomSize
-		bloom.Threshold = light.BloomThreshold
-	end)
-	try(function()
-		local rays = effect("SunRaysEffect", "BaseWarsSunRays")
-		rays.Intensity = light.SunRays
-		rays.Spread = 0.7
-	end)
-	try(function()
-		local terrain = workspace.Terrain
-		if not terrain:FindFirstChild("BaseWarsClouds") then
-			local clouds = Instance.new("Clouds")
-			clouds.Name = "BaseWarsClouds"
-			clouds.Cover = 0.55
-			clouds.Density = 0.6
-			clouds.Color = Color3.fromRGB(255, 232, 214)
-			clouds.Parent = terrain
-		end
+		LightProfiles.object("BaseWarsSunRays").Spread = 0.7
 	end)
 end
 
