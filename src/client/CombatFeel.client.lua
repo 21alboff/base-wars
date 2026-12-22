@@ -480,9 +480,14 @@ end)
 -- disc — CFrame цилиндра, его ось X смотрит вверх от земли. Урон считается по горизонтальному радиусу, поэтому
 -- точки края стоят ровно на нём, а высоту каждая берёт у рельефа: наклонённый диск на склоне выглядит меньше зоны.
 -- На склоне сервер растягивает опасные диски, чтобы сверху они накрывали всю зону удара (Creeps, disc).
--- Урон идёт по горизонтальному радиусу: возвращаем его из размера диска и наклона.
-local function strikeRadius(part)
-	return part.Size.Y / 2 * part.CFrame.RightVector.Y
+-- Урон идёт по горизонтальному радиусу: берём его из атрибута Radius, а без него — из размера и наклона.
+-- Зелёный круг сервер не растягивает.
+local function strikeRadius(part, safe)
+	local r = part:GetAttribute("Radius")
+	if type(r) == "number" and r > 0 then
+		return r
+	end
+	return part.Size.Y / 2 * (safe and 1 or part.CFrame.RightVector.Y)
 end
 
 local function outlineCircle(disc, radius, holder, color)
@@ -660,7 +665,7 @@ end
 local function hazardCircle(part)
 	local color = part.Color
 	local safe = color.G > color.R and color.G > color.B
-	local radius = safe and part.Size.Y / 2 or strikeRadius(part) -- зелёный круг сервер не растягивает
+	local radius = strikeRadius(part, safe)
 	local holder = Instance.new("Folder")
 	holder.Name = "Hazard"
 	holder.Parent = fxFolder
