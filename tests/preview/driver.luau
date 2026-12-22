@@ -3437,6 +3437,7 @@ if SCENARIO == "ui" then
 	localPlayer:SetAttribute("Shards", 99)
 	-- зоны старта в замке-лобби (Visuals/LobbyCastle) и герой, которого ставим в круг
 	local zoneAt = {}
+	local lateZone, zonesFolder
 	do
 		local castle = Instance.new("Model")
 		castle.Name = "LobbyCastle"
@@ -3453,6 +3454,9 @@ if SCENARIO == "ui" then
 			zoneAt[id] = Vector3.new(1500 + i * 30, 61, 0)
 		end
 		castle.Parent = workspace
+		lateZone = zones:GetChildren()[3] -- «1 на 1» подгрузится позже остальных
+		lateZone.Parent = nil
+		zonesFolder = zones
 		local character = Instance.new("Model")
 		character.Name = "Hero"
 		local root = Instance.new("Part")
@@ -3558,6 +3562,20 @@ if SCENARIO == "ui" then
 	-- последний размер снова телефон: раскладка должна перестроиться, если телефон включили уже в игре
 	-- (эмуляция в Studio): после компьютера всё встаёт по-телефонному без перезапуска
 	-- 544×280 — телефон 640×360 в эмуляции Studio после полосы Roblox и вырезов экрана по бокам
+	-- круг «1 на 1» подгрузился позже других: меню в нём всё равно открывается (отчёт dot 152)
+	do
+		standIn("team")
+		lateZone.Parent = zonesFolder
+		local realOs, later = os, os.clock() + 2
+		os = setmetatable({ clock = function() return later end }, { __index = realOs })
+		standIn("duel")
+		os = realOs
+		if localPlayer:GetAttribute("LobbyPanel") ~= "zone" then
+			print("-- ЗАМЕЧАНИЕ: в поздно подгруженном круге меню не открылось")
+			error("поздний круг лобби")
+		end
+		standIn(nil)
+	end
 	local sizes = { { 640, 300, true }, { 640, 264, true }, { 544, 280, true }, { 800, 300, true }, { 740, 330, true }, { 640, 324, true },
 		{ 768, 576, true }, { 800, 600, true }, { 800, 600, false }, { 1180, 820, true }, { 1024, 700, false }, { 1280, 660, false }, { 640, 324, true } }
 	for _, sz in ipairs(sizes) do
