@@ -58,6 +58,15 @@ SoundBank.Sfx = {
 	-- живность лобби (LobbyLife): стая вспорхнула, чайка над ущельем, ворота замка при смене караула
 	PigeonFlap = { id = 9113444620, volume = 0.4, gap = 1.2 },
 	Gull = { id = 9118858265, volume = 0.3, gap = 8 },
+	-- выход босса в Коридоре (TrialBoss): гул, камни, карточка с именем, шаг великана, голоса
+	BossRumble = { id = 9112775165, volume = 0.5, gap = 1 },
+	BossRocks = { id = 9118693444, volume = 0.4, gap = 0.5 },
+	BossGate = { id = 9116632786, volume = 0.45, gap = 0.6 },
+	BossName = { id = 1837830084, volume = 0.6, gap = 1 },
+	BossStep = { id = 9114362615, volume = 0.3, gap = 0.2 },
+	BossRoar = { id = 9113980319, volume = 0.6, gap = 0.8 }, -- голем и тролль
+	BossGrowl = { id = 9125470992, volume = 0.6, gap = 0.8 }, -- кабан
+	BossHowl = { id = 9120790529, volume = 0.5, gap = 0.8 }, -- волки
 	Seal = { id = 9114026231, volume = 0.28, gap = 0.3 }, -- печати получены или потрачены на награду
 }
 
@@ -72,6 +81,7 @@ SoundBank.HornDuckTime = 0.8
 SoundBank.Music = {
 	Draft = { id = 1837429315, volume = 0.12 },
 	Battle = { id = 1843083729, volume = 0.10 },
+	Boss = { id = 1838618449, volume = 0.22 }, -- бой в Коридоре: одни барабаны, тяжёлые и медленные
 	Kingdom = { id = 1841702081, volume = 0.15 },
 	Midnight = { id = 1837417199, volume = 0.15 },
 	Temple = { id = 1837116454, volume = 0.15 },
@@ -93,7 +103,7 @@ function SoundBank.assetId(entry)
 end
 
 -- Скрипт Audio подменяет эти функции, когда загрузится. До этого они молчат.
--- SoundBank.ui("Buy") — звук интерфейса; SoundBank.at("GateClose", позиция) — звук в точке мира;
+-- SoundBank.ui("Buy") — звук интерфейса; SoundBank.at("GateClose", позиция, { pitch, volume, life, fade, important }) — звук в точке мира;
 -- SoundBank.staffHit(data) — если удар нанёс посох мага, играет его звук и возвращает true.
 function SoundBank.ui(_name) end
 
@@ -153,7 +163,7 @@ function SoundBank.bind(rec, sound)
 	end
 	return sound
 end
-function SoundBank.at(_name, _pos) end
+function SoundBank.at(_name, _pos, _opts) end
 function SoundBank.staffHit(_data)
 	return false
 end

@@ -22,6 +22,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Combat = require(Shared:WaitForChild("HeroCombat")).new(Config)
 local Rules = require(Shared:WaitForChild("TrialRules"))
+local TrialBosses = require(Shared:WaitForChild("TrialBosses"))
 local Schema = require(Shared:WaitForChild("ProfileSchema"))
 local Races = require(Shared:WaitForChild("Races"))
 local HandGrip = require(Shared:WaitForChild("HandGrip"))
@@ -50,7 +51,7 @@ remotes.Parent = ReplicatedStorage
 local StateEvent = Instance.new("RemoteEvent") -- сервер -> клиент: состояние Коридора для интерфейса
 StateEvent.Name = "State"
 StateEvent.Parent = remotes
-local RequestEvent = Instance.new("RemoteEvent") -- клиент -> сервер: "leave"
+local RequestEvent = Instance.new("RemoteEvent") -- клиент -> сервер: "leave", "state", "skip" (пропустить выход босса)
 RequestEvent.Name = "Request"
 RequestEvent.Parent = remotes
 
@@ -68,6 +69,7 @@ folder.Parent = workspace
 ------------------------------------------------------------------
 local sessions = {} -- [Player] = сессия
 local usedSlots = {} -- [номер] = true
+local introSeen = {} -- [Player] = { [зал] = true }: полный выход босса уже показан, дальше короткий
 local owners = {} -- [Model] = { session, monster? } — по кому из Коридора можно бить
 
 local function slotOrigin(slot)
@@ -163,6 +165,9 @@ local function sendState(player, extra)
 			tip = Rules.Levels[s.run.level].tip,
 			elixir = s.run.elixir,
 			enraged = s.run.enragedAt ~= nil,
+			limit = s.run.limit,
+			intro = s.run.intro, -- пока идёт выход босса: { full, startAt }
+			count = #s.run.monsters,
 		}
 	end
 	if extra then
@@ -336,6 +341,28 @@ local function broadcast(player, target, position, amount, label, note, byPlayer
 	})
 end
 
+-- Спящие боссы стоят в залах, пока там нет боя
+local function putSleepers(s, level)
+	if s.sleepers[level] then
+		return
+	end
+	local list = {}
+	for _, entry in ipairs(Rules.Levels[level].pack) do
+		local pos = s.build.rooms[level].center + Vector3.new(entry[2], 0, entry[3])
+		table.insert(list, Monsters.sleeper(entry[1], pos, s.sleeperFolder))
+	end
+	s.sleepers[level] = list
+end
+
+local function removeSleepers(s, level)
+	for _, model in ipairs(s.sleepers[level] or {}) do
+		model:Destroy()
+	end
+	s.sleepers[level] = nil
+end
+
+local REST_AFTER_WIN = 4 -- победитель ещё в зале: новый спящий появляется не сразу
+
 local function clearRun(s)
 	local run = s.run
 	if not run then
@@ -358,6 +385,11 @@ local function endRun(player, win, reason)
 	local level = run.level
 	local seconds = os.clock() - run.startedClock
 	clearRun(s)
+	task.delay(win and REST_AFTER_WIN or 0, function()
+		if sessions[player] == s and not (s.run and s.run.level == level) then
+			putSleepers(s, level)
+		end
+	end)
 	if win then
 		local raceId = raceOf(player)
 		local result = updateTrials(player, function(trials, data)
@@ -438,32 +470,57 @@ local function startRun(player, level)
 	end
 	local def = Rules.Levels[level]
 	local room = s.build.rooms[level]
+	local seen = introSeen[player] or {}
+	introSeen[player] = seen
+	local full = trials.best[tostring(level)] == nil and not seen[level] -- камера ведёт показ только при первой встрече
+	seen[level] = true
 	local run = {
 		level = level,
 		startedClock = os.clock(),
 		monsters = {},
+		intro = { full = full },
 	}
 	s.run = run
 	run.elixir = updateTrials(player, function(t)
 		return Rules.useElixir(t, level)
 	end) or 0
-	local limit = def.time + run.elixir
+	run.limit = def.time + run.elixir
 	refreshCorridor(player) -- ворота закрываются
 	Heroes.teleport(player, s.build.starts[level])
+	if sessions[player] ~= s or s.run ~= run then
+		return -- пока ждали перенос, игрок вышел или погиб
+	end
 	local hp = Rules.packHp(level)
+	removeSleepers(s, level)
 	for idx, entry in ipairs(def.pack) do
 		local pos = room.center + Vector3.new(entry[2], 0, entry[3])
 		local flank = (idx - 1) * math.rad(70) * (idx % 2 == 0 and 1 or -1)
-		local m = Monsters.spawn(entry[1], pos, s.build.floorY, s.build.model, run.monsters, flank, hp[idx])
+		local m = Monsters.spawn(entry[1], pos, s.build.floorY, s.build.model, run.monsters, flank, hp[idx], idx)
 		m.home = pos
 		owners[m.model] = { session = s, monster = m }
 		table.insert(run.monsters, m)
 	end
-	-- Время считается с того момента, как существа появились
+	-- Сначала выход босса, таймер зала пойдёт после него (beginFight)
+	local length = TrialBosses.timing(full).length
 	run.startedClock = os.clock()
-	run.endsClock = run.startedClock + limit
-	run.endsAt = workspace:GetServerTimeNow() + limit
+	run.introUntil = run.startedClock + length
+	run.intro.startAt = workspace:GetServerTimeNow()
+	run.endsAt = run.intro.startAt + length + run.limit
 	sendState(player, { started = level })
+end
+
+-- Показ закончился или его пропустили: существа вступают в бой, пошло время до ярости
+local function beginFight(player, s)
+	local run = s.run
+	run.introUntil = nil
+	run.intro = nil
+	for _, m in ipairs(run.monsters) do
+		Monsters.wake(m)
+	end
+	run.startedClock = os.clock()
+	run.endsClock = run.startedClock + run.limit
+	run.endsAt = workspace:GetServerTimeNow() + run.limit
+	sendState(player)
 end
 
 ------------------------------------------------------------------
@@ -525,6 +582,13 @@ function Trials.enter(player)
 		attack = { lastAttack = -math.huge, lastHeavy = -math.huge, combo = 0, chargeStart = nil },
 	}
 	s.build.model.Name = "TrialCorridor_" .. player.UserId
+	s.sleepers = {}
+	s.sleeperFolder = Instance.new("Folder")
+	s.sleeperFolder.Name = "Sleepers"
+	s.sleeperFolder.Parent = s.build.model
+	for level in ipairs(Rules.Levels) do
+		putSleepers(s, level)
+	end
 	sessions[player] = s
 	owners[s.build.dummy] = { session = s }
 	player:SetAttribute("InTrials", true)
@@ -690,6 +754,11 @@ RequestEvent.OnServerEvent:Connect(function(player, action)
 		Trials.leave(player)
 	elseif action == "state" then
 		sendState(player)
+	elseif action == "skip" then
+		local s = sessions[player]
+		if s and s.run and s.run.introUntil then
+			beginFight(player, s)
+		end
 	end
 end)
 
@@ -759,6 +828,7 @@ end
 Players.PlayerRemoving:Connect(function(player)
 	Trials.leave(player, nil, true)
 	localData[player] = nil
+	introSeen[player] = nil
 end)
 
 ------------------------------------------------------------------
@@ -782,7 +852,11 @@ RunService.Heartbeat:Connect(function(dt)
 	local now = os.clock()
 	for player, s in pairs(sessions) do
 		local run = s.run
-		if run then
+		if run and run.introUntil and now >= run.introUntil then
+			beginFight(player, s)
+		end
+		-- пока перенос не закончен, существ ещё нет; пока идёт показ, они стоят
+		if run and not run.intro then
 			local root = aliveRoot(player)
 			local hero = root and { player = player, root = root } or nil
 			api.broadcast = function(model, position, label)

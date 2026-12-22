@@ -204,6 +204,7 @@ function Build.corridor(origin, parent)
 		-- Решётка: одна деталь, поднимается, когда ворота открыты
 		local door = part(folder, "Gate", Vector3.new(Build.GATE_W, Build.GATE_H, 0.8), at(0, Build.GATE_H / 2, z0), IRON, Enum.Material.DiamondPlate)
 		door.Transparency = 0.15
+		door:SetAttribute("Hall", i) -- по нему клиент находит решётку своего зала (выход босса)
 		gates[i] = { door = door, closed = door.CFrame, open = door.CFrame + Vector3.new(0, Build.GATE_H - 0.5, 0), title = title }
 
 		-- Табличка «Начать» перед воротами, в предыдущем зале
@@ -213,7 +214,7 @@ function Build.corridor(origin, parent)
 		plates[i] = { lectern = lectern, info = info, prompt = pp }
 
 		rooms[i] = { z0 = z0, center = (at(0, 0, z0 + ROOM / 2)).Position }
-		starts[i] = at(0, 3.5, z0 + 6)
+		starts[i] = at(0, 3.5, z0 + 6) * CFrame.Angles(0, math.pi, 0) -- лицом к боссу
 	end
 
 	return {

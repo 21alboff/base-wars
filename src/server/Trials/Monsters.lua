@@ -16,6 +16,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Combat = require(Shared:WaitForChild("HeroCombat")).new(Config)
 local Rules = require(Shared:WaitForChild("TrialRules"))
+local TrialBosses = require(Shared:WaitForChild("TrialBosses"))
 
 local Monsters = {}
 
@@ -37,7 +38,20 @@ local function piece(parent, name, size, cf, color, material)
 	return p
 end
 
-local function finishModel(model, root, spec, hipHeight)
+-- asleep: спящая фигура в зале до боя — только картинка, без Humanoid и сварки, стоит на якоре
+local function finishModel(model, root, spec, hipHeight, asleep)
+	model.PrimaryPart = root
+	-- по этим числам Shared.TrialBosses раскладывает части спящего и поднимает их
+	model:SetAttribute("Look", spec.look)
+	model:SetAttribute("Scale", spec.scale)
+	model:SetAttribute("RootHeight", hipHeight + root.Size.Y / 2)
+	if asleep then
+		for _, p in ipairs(model:GetChildren()) do
+			p.Anchored = true
+			p.CanQuery = false
+		end
+		return nil
+	end
 	for _, p in ipairs(model:GetChildren()) do
 		if p ~= root and p:IsA("BasePart") then
 			local w = Instance.new("WeldConstraint")
@@ -59,12 +73,11 @@ local function finishModel(model, root, spec, hipHeight)
 	hum.RequiresNeck = false
 	hum.BreakJointsOnDeath = false
 	hum.Parent = model
-	model.PrimaryPart = root
 	model:SetAttribute("TrialMonster", true)
 	return hum
 end
 
-local function buildBeast(spec, position)
+local function buildBeast(spec, position, asleep)
 	local s = spec.scale
 	local model = Instance.new("Model")
 	model.Name = spec.name
@@ -76,8 +89,8 @@ local function buildBeast(spec, position)
 		fur = spec.leader and Color3.fromRGB(70, 68, 72) or Color3.fromRGB(128, 124, 120)
 	end
 	local legLen = (boar and 1.1 or 1.4) * s
-	local bodyCf = CFrame.new(position + Vector3.new(0, legLen + 0.8 * s, 0))
 	local bodySize = boar and Vector3.new(2.2, 1.9, 3.6) or Vector3.new(1.6, 1.6, 3.4)
+	local bodyCf = CFrame.new(position + Vector3.new(0, legLen + bodySize.Y / 2 * s, 0))
 	local root = piece(model, "HumanoidRootPart", bodySize * s, bodyCf, fur)
 	root.Massless = false
 	local head = piece(model, "Head", (boar and Vector3.new(1.5, 1.4, 1.4) or Vector3.new(1.2, 1.2, 1.4)) * s,
@@ -97,13 +110,13 @@ local function buildBeast(spec, position)
 	local lx = boar and 0.7 or 0.55
 	for _, xz in ipairs({ { -lx, -1.2 }, { lx, -1.2 }, { -lx, 1.2 }, { lx, 1.2 } }) do
 		piece(model, "Leg", Vector3.new(0.45 * s, legLen + 0.4 * s, 0.45 * s),
-			bodyCf * CFrame.new(xz[1] * s, -(legLen + 0.4 * s) / 2 - 0.4 * s, xz[2] * s), fur)
+			bodyCf * CFrame.new(xz[1] * s, -(bodySize.Y / 2 - 0.2) * s - legLen / 2, xz[2] * s), fur) -- до самого пола
 	end
-	local hum = finishModel(model, root, spec, legLen)
+	local hum = finishModel(model, root, spec, legLen, asleep)
 	return model, root, hum, head
 end
 
-local function buildGiant(spec, position)
+local function buildGiant(spec, position, asleep)
 	local model = Instance.new("Model")
 	model.Name = spec.name
 	local golem = spec.look == "golem"
@@ -121,11 +134,23 @@ local function buildGiant(spec, position)
 		piece(model, "EyeL", Vector3.new(0.4, 0.3, 0.2), head.CFrame * CFrame.new(-0.45, 0.1, -1.0), eye, Enum.Material.Neon)
 		piece(model, "EyeR", Vector3.new(0.4, 0.3, 0.2), head.CFrame * CFrame.new(0.45, 0.1, -1.0), eye, Enum.Material.Neon)
 		piece(model, "Moss", Vector3.new(3.6, 0.5, 2.4), bodyCf * CFrame.new(0, torso.Y / 2 + 0.1, 0.2), Color3.fromRGB(80, 120, 60), Enum.Material.Grass)
+		-- ядро в груди и трещины: разгораются, когда голем просыпается
+		piece(model, "Core", Vector3.new(1.3, 1.3, 0.2), bodyCf * CFrame.new(0, 0.3, -torso.Z / 2 - 0.06) * CFrame.Angles(0, 0, math.rad(45)), eye, Enum.Material.Neon)
+		for _, c in ipairs({ { -1.5, 1.1, 1.7, 35 }, { 1.5, -0.7, 1.9, 50 }, { -1.3, -1.3, 1.3, -40 } }) do
+			piece(model, "Crack", Vector3.new(c[3], 0.16, 0.14), bodyCf * CFrame.new(c[1], c[2], -torso.Z / 2 - 0.04) * CFrame.Angles(0, 0, math.rad(c[4])), eye, Enum.Material.Neon)
+		end
 	else
 		piece(model, "Nose", Vector3.new(0.6, 0.9, 0.7), head.CFrame * CFrame.new(0, -0.1, -1.2), skin)
 		piece(model, "TuskL", Vector3.new(0.25, 0.6, 0.25), head.CFrame * CFrame.new(-0.6, -0.8, -1.0), Color3.fromRGB(235, 228, 205), Enum.Material.SmoothPlastic)
 		piece(model, "TuskR", Vector3.new(0.25, 0.6, 0.25), head.CFrame * CFrame.new(0.6, -0.8, -1.0), Color3.fromRGB(235, 228, 205), Enum.Material.SmoothPlastic)
 		piece(model, "Club", Vector3.new(1.1, 5, 1.1), bodyCf * CFrame.new(3.0, -0.6, -1.2) * CFrame.Angles(math.rad(-60), 0, 0), Color3.fromRGB(100, 70, 45), Enum.Material.Wood)
+	end
+	if spec == Rules.Monsters.TrollKing then -- корона: короля видно сразу
+		local gold = Color3.fromRGB(255, 200, 80)
+		piece(model, "Crown", Vector3.new(2.3, 0.4, 2.5), head.CFrame * CFrame.new(0, 1.1, 0), gold, Enum.Material.Metal)
+		for _, c in ipairs({ { -0.95, -1.05 }, { 0, -1.05 }, { 0.95, -1.05 }, { -0.95, 1.05 }, { 0.95, 1.05 } }) do
+			piece(model, "Crown", Vector3.new(0.35, 0.8, 0.3), head.CFrame * CFrame.new(c[1], 1.6, c[2]), gold, Enum.Material.Metal)
+		end
 	end
 	local armW = golem and 1.6 or 1.2
 	for _, sx in ipairs({ -1, 1 }) do
@@ -133,7 +158,7 @@ local function buildGiant(spec, position)
 		piece(model, "Leg", Vector3.new(armW + 0.2, legLen + 0.4, armW + 0.2),
 			bodyCf * CFrame.new(sx * torso.X / 4, -torso.Y / 2 - legLen / 2 + 0.2, 0), skin, mat)
 	end
-	local hum = finishModel(model, root, spec, legLen)
+	local hum = finishModel(model, root, spec, legLen, asleep)
 	return model, root, hum, head
 end
 
@@ -197,23 +222,39 @@ end
 -- folder: куда положить модель, pack: список всех существ этого боя (для воя вожака),
 -- flank: сдвиг по кругу вокруг героя в радианах — стая заходит с разных сторон.
 -- hp: здоровье по расчёту зала (TrialRules.packHp); без него — число из TrialRules.Monsters.
-function Monsters.spawn(kind, position, floorY, folder, pack, flank, hp)
+-- wakeOrder: номер в стае, если бой начинается с выхода босса. Такое существо стоит на якоре, не думает и
+-- не получает урона, пока не вызвали Monsters.wake; атрибут Waking говорит клиенту показать пробуждение.
+function Monsters.spawn(kind, position, floorY, folder, pack, flank, hp, wakeOrder)
 	local spec = Rules.Monsters[kind]
 	assert(spec, "нет существа " .. tostring(kind))
 	local model, root, hum, head
-	if spec.look == "golem" or spec.look == "troll" then
-		model, root, hum, head = buildGiant(spec, position + Vector3.new(0, 1, 0))
+	local lift = Vector3.new(0, wakeOrder and 0 or 1, 0)
+	if TrialBosses.isGiant(spec.look) then
+		model, root, hum, head = buildGiant(spec, position + lift)
 	else
-		model, root, hum, head = buildBeast(spec, position + Vector3.new(0, 1, 0))
+		model, root, hum, head = buildBeast(spec, position + lift)
+	end
+	if wakeOrder then
+		root.Anchored = true
+		hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+		local parts = 0
+		for _, p in ipairs(model:GetChildren()) do
+			parts += p:IsA("BasePart") and 1 or 0
+		end
+		model:SetAttribute("Parts", parts) -- клиент ждёт, пока доедут все части
+		model:SetAttribute("Waking", wakeOrder)
 	end
 	if hp then
 		hum.MaxHealth, hum.Health = hp, hp
 	end
 	model.Parent = folder
-	pcall(function()
-		root:SetNetworkOwner(nil)
-	end)
+	if not wakeOrder then
+		pcall(function()
+			root:SetNetworkOwner(nil)
+		end)
+	end
 	local m = {
+		asleep = wakeOrder ~= nil,
 		kind = kind,
 		spec = spec,
 		model = model,
@@ -250,13 +291,47 @@ function Monsters.spawn(kind, position, floorY, folder, pack, flank, hp)
 	return m
 end
 
+-- Показ закончен: существо снимается с якоря и вступает в бой
+function Monsters.wake(m)
+	if not m.asleep then
+		return
+	end
+	m.asleep = false
+	m.model:SetAttribute("Waking", nil)
+	m.hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.Viewer
+	m.root.Anchored = false
+	pcall(function()
+		m.root:SetNetworkOwner(nil)
+	end)
+	m.nextAttack = os.clock() + 1.2
+	m.lastHurt = os.clock()
+end
+
+-- Спящая фигура в зале до боя: груда камня, волк на брюхе, тролль сидя. position — точка на полу.
+local DARK_STONE = Color3.fromRGB(52, 54, 58)
+function Monsters.sleeper(kind, position, folder)
+	local spec = Rules.Monsters[kind]
+	local build = TrialBosses.isGiant(spec.look) and buildGiant or buildBeast
+	local model = build(spec, position, true)
+	local rig = TrialBosses.rig(model)
+	for i, cf in ipairs(TrialBosses.pose(rig, 0)) do
+		local p = rig.parts[i]
+		p.CFrame = rig.ground * cf
+		if p.Material == Enum.Material.Neon then -- глаза и трещины погашены
+			p.Material, p.Color = Enum.Material.Slate, DARK_STONE
+		end
+	end
+	model.Parent = folder
+	return model
+end
+
 function Monsters.alive(m)
 	return not m.dead and m.hum.Health > 0 and m.model.Parent ~= nil
 end
 
 -- Удар оружием Коридора. dir — направление удара по земле. Возвращает нанесённый урон и подпись ("light"/"crit"/…) не меняет.
 function Monsters.damage(m, amount, dir, knockKind, sprint)
-	if not Monsters.alive(m) then
+	if not Monsters.alive(m) or m.asleep then
 		return 0
 	end
 	local now = os.clock()
@@ -414,7 +489,7 @@ end
 
 -- Один шаг мысли существа (раз в 0.1 с). hero: { player, root } или nil, если герой мёртв.
 function Monsters.think(m, now, hero, api)
-	if not Monsters.alive(m) then
+	if not Monsters.alive(m) or m.asleep then
 		return
 	end
 	if not m.root.Parent then

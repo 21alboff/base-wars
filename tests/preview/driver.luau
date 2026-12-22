@@ -2382,7 +2382,7 @@ if SCENARIO == "props" then
 	end
 end
 
-if SCENARIO == "trials" or SCENARIO == "trialsview" then
+if SCENARIO == "trials" or SCENARIO == "trialsview" or SCENARIO == "trialintro" then
 	-- Коридор испытаний без Studio. trials — прогон логики: вход, палка, манекен, бой на время, победа, проигрыш,
 	-- гибель, выход и начало матча. trialsview — коридор с существами для картинок.
 	local clock = 1000
@@ -2519,13 +2519,40 @@ if SCENARIO == "trials" or SCENARIO == "trialsview" then
 	check("вход открыт из лобби", Trials.enter(A) == true and Trials.isInside(A) and A:GetAttribute("InTrials") == true)
 	local c = corridor()
 	check("коридор построен", c ~= nil)
-	local nParts = 0
+	local nParts, nSleep = 0, 0
+	local beds = c:FindFirstChild("Sleepers")
 	for _, d in ipairs(c:GetDescendants()) do
 		if d:IsA("BasePart") then
-			nParts += 1
+			if d:IsDescendantOf(beds) then
+				nSleep += 1
+				check("спящий стоит на якоре и не мешает ходить", d.Anchored and not d.CanCollide)
+				table.remove(checks)
+			else
+				nParts += 1
+			end
 		end
 	end
 	check("в коридоре не больше 230 деталей (" .. nParts .. ")", nParts <= 230)
+	check("спящие боссы не больше 280 деталей (" .. nSleep .. ")", nSleep <= 280)
+	do -- спящие стоят во всех залах, по одному на каждое существо
+		local want = 0
+		for _, def in ipairs(Rules.Levels) do
+			want += #def.pack
+		end
+		check("боссы уже в залах (" .. #beds:GetChildren() .. ")", #beds:GetChildren() == want)
+		for _, m in ipairs(beds:GetChildren()) do
+			check("спящий не считается целью", not m:GetAttribute("TrialMonster") and m:FindFirstChildOfClass("Humanoid") == nil)
+			table.remove(checks)
+			-- ни одна часть не под полом: нижняя точка повёрнутого бруска
+			for _, p in ipairs(m:GetChildren()) do
+				local cf, size = p.CFrame, p.Size
+				local half = (math.abs(cf.RightVector.Y) * size.X + math.abs(cf.UpVector.Y) * size.Y + math.abs(cf.ZVector.Y) * size.Z) / 2
+				local low = cf.Y - half - (c.Floor.Position.Y + 1)
+				check(string.format("%s: %s не ниже пола (%.2f)", m.Name, p.Name, low), low > -0.45)
+				table.remove(checks)
+			end
+		end
+	end
 	check("герой перенесён в зал силы, далеко за картой", root.Position.Z > 1000)
 	-- оружие героя (меч или посох мага): прозрачность всех его деталей, если она одна; иначе -1
 	local function weaponAlpha(b)
@@ -2543,12 +2570,109 @@ if SCENARIO == "trials" or SCENARIO == "trialsview" then
 	check("в руке оружие Коридора, меч спрятан", body:FindFirstChild("TrialStick") ~= nil and weaponAlpha(body) == 1)
 	check("интерфейс получил состояние", last("State", function(d) return d.inside end) ~= nil)
 
-	if SCENARIO == "trialsview" then
+	local Bosses = require("TrialBosses")
+	if SCENARIO == "trialintro" then
+		-- Выход босса целиком: сервер и настоящий клиентский скрипт вместе, кадр в заданную секунду
+		local hall, second, short = string.match(RACE or "5:4.2", "(%d+):([%d%.]+)(s?)")
+		hall, second = tonumber(hall), tonumber(second)
+		PlayersService.LocalPlayer = A
+		workspace.CurrentCamera = Instance.new("Camera")
+		workspace.CurrentCamera.CFrame = CFrame.new()
+		workspace.CurrentCamera.ViewportSize = Vector2.new(844, 390)
+		workspace.CurrentCamera.CameraType = Enum.CameraType.Custom
+		local inst = getmetatable(workspace)
+		inst.Emit = function() end
+		inst.BindToRenderStep = function(service, _, _, fn)
+			service.RenderStepped:Connect(fn)
+		end
+		workspace.CurrentCamera.FieldOfView = 70
+		Enum.RenderPriority = { Camera = { Value = 200 } }
+		local pg = Instance.new("PlayerGui")
+		pg.Name = "PlayerGui"
+		pg.Parent = A
+		RS:FindFirstChild("TrialRemotes").Request.FireServer = nil
+		require("TrialUI")
+		require("TrialBoss")
+		local State = RS:FindFirstChild("TrialRemotes").State
+		local sent = #__FIRED
+		local function deliver()
+			while sent < #__FIRED do
+				sent += 1
+				if __FIRED[sent].remote == "State" and __FIRED[sent].player == A then
+					State.OnClientEvent:__fire(__FIRED[sent].data)
+				end
+			end
+		end
+		local data = require("ProfileSchema").defaults()
+		require("Profiles").get = function()
+			return data
+		end
+		data.trials.reached = 10
+		if short == "s" then
+			data.trials.best[tostring(hall)] = 30
+		end
+		local prompt
+		for _, d in ipairs(c:GetDescendants()) do
+			if d.ClassName == "ProximityPrompt" and d.ObjectText == "Уровень " .. hall then
+				prompt = d
+			end
+		end
+		prompt.Triggered:__fire(A)
+		for _, m in ipairs(c:GetChildren()) do
+			if m:GetAttribute("TrialMonster") then
+				m.PrimaryPart.AssemblyLinearVelocity = Vector3.zero
+			end
+		end
+		deliver()
+		local started = clock
+		while clock - started < second - 1e-6 do
+			clock += 1 / 30
+			runDue()
+			RunService.Heartbeat:__fire(1 / 30)
+			deliver()
+			RunService.RenderStepped:__fire(1 / 30)
+		end
+		-- как видит игрок: спрятанные детали не рисуем
+		for _, p in ipairs(c:GetDescendants()) do
+			if p:IsA("BasePart") and p.LocalTransparencyModifier == 1 then
+				p.Transparency = 1
+			end
+		end
+		for _, p in ipairs(workspace.TrialBossFX:GetChildren()) do
+			if p:IsA("BasePart") and p.Name == "Ring" and p.Transparency < 1 then
+				p.Transparency = 0
+			end
+		end
+		for _, p in ipairs(body.HeroSword:GetDescendants()) do -- в Коридоре меч и посох спрятаны
+			if p:IsA("BasePart") then
+				p.Transparency = 1
+			end
+		end
+		-- герой фигурой из трёх кубиков
+		for _, q in ipairs({ { 0, 0, 2, 2, 1 }, { 0, 1.7, 1.2, 1.2, 1.2 }, { 0, -2, 1.8, 2, 0.9 } }) do
+			local p = Instance.new("Part")
+			p.Size = Vector3.new(q[3], q[4], q[5])
+			p.CFrame = root.CFrame * CFrame.new(q[1], q[2], 0)
+			p.Color = Color3.fromRGB(240, 205, 60)
+			p.Parent = workspace
+		end
+		root.Transparency = 1
+		local cam = workspace.CurrentCamera.CFrame
+		if workspace.CurrentCamera.CameraType.Name == "Custom" then
+			cam = CFrame.lookAt(root.Position + Vector3.new(0, 4, -5), root.Position + Vector3.new(0, 1.5, 0))
+		end
+		local look = cam.Position + cam.LookVector * 10
+		print(string.format("-- spawn|%.2f,%.2f,%.2f|%.2f,%.2f,%.2f", cam.X, cam.Y, cam.Z, look.X, look.Y, look.Z))
+		local card, bar = pg.TrialBoss.Card, pg.TrialBoss.BossBar
+		print("-- fov|" .. workspace.CurrentCamera.FieldOfView)
+		print(string.format("-- ui|%s|%s|%s|%s|%.2f", tostring(card.Visible), card.BossName.Text, card.BossTitle.Text, tostring(bar.Visible), bar.Fill.Size.X.Scale))
+	elseif SCENARIO == "trialsview" then
 		-- Для картинки: волк в 1 зале, кабан в 3-м — в виде готовых существ, без боя
 		local Monsters = require("Monsters")
 		local B = require("Build")
 		local origin = c.Floor.Position + Vector3.new(0, 1, -c.Floor.Size.Z / 2 + 2)
 		print(string.format("-- origin %.0f %.0f %.0f", origin.X, origin.Y, origin.Z))
+		beds:Destroy()
 		Monsters.spawn("Wolf", origin + Vector3.new(-4, 0, B.HALL + 30), origin.Y, c, {}, 0)
 		Monsters.spawn("Wolf", origin + Vector3.new(5, 0, B.HALL + 34), origin.Y, c, {}, 0)
 		Monsters.spawn("Boar", origin + Vector3.new(0, 0, B.HALL + 2 * B.ROOM + 30), origin.Y, c, {}, 0)
@@ -2622,6 +2746,8 @@ if SCENARIO == "trials" or SCENARIO == "trialsview" then
 		plates[1].Triggered:__fire(A)
 		local run = last("State").run
 		check("бой начат: уровень 1, таймер " .. Rules.Levels[1].time .. " с", run ~= nil and run.level == 1 and run.endsAt > 0)
+		check("первая встреча: полный выход босса", run.intro and run.intro.full == true and run.intro.startAt == clock)
+		check("таймер ждёт конца выхода", math.abs(run.endsAt - clock - Bosses.Full.length - Rules.Levels[1].time) < 0.01)
 		local gate1 = nil
 		for _, d in ipairs(c:GetChildren()) do
 			if d.Name == "Gate" and (not gate1 or d.Position.Z < gate1.Position.Z) then
@@ -2636,8 +2762,17 @@ if SCENARIO == "trials" or SCENARIO == "trialsview" then
 			end
 		end
 		check("в зале волк", wolf ~= nil and wolf:FindFirstChildOfClass("Humanoid").MaxHealth == Rules.packHp(1)[1])
+		check("пока волк встаёт, спящего в зале нет", #beds:GetChildren() == 19)
 		local hpBefore = hum.Health
 		faceTo(wolf, 3)
+		clock += 1
+		Attack:__fire(A, "light", { wolf }, {})
+		step(Bosses.Full.length - 1.5)
+		check("во время выхода волк не кусает и не получает урона", hum.Health == hpBefore and wolf:GetAttribute("Waking") == 1
+			and wolf:FindFirstChildOfClass("Humanoid").Health == Rules.packHp(1)[1] and wolf.PrimaryPart.Anchored == true)
+		step(0.7)
+		check("выход закончился: бой идёт, время полное", last("State").run.intro == nil and wolf:GetAttribute("Waking") == nil
+			and wolf.PrimaryPart.Anchored == false and math.abs(last("State").run.endsAt - clock - Rules.Levels[1].time) < 0.5)
 		step(3) -- волк кусает героя
 		check("волк кусает героя (" .. hpBefore .. " -> " .. hum.Health .. ")", hum.Health < hpBefore)
 		local swings = 0
@@ -2661,6 +2796,9 @@ if SCENARIO == "trials" or SCENARIO == "trialsview" then
 		check("бой на 2 уровне начат", last("State").run ~= nil and last("State").run.level == 2)
 		hum.Health = hum.MaxHealth
 		root.CFrame = CFrame.new(root.Position.X, root.Position.Y, root.Position.Z - 200) -- убежал от волков
+		Request:__fire(A, "skip")
+		check("выход босса можно пропустить", last("State").run.intro == nil)
+		Request:__fire(A, "skip") -- лишнее нажатие ничего не меняет
 		step(Rules.Levels[2].time + 0.3)
 		check("время вышло: ярость, герой ещё жив", last("State").run ~= nil and last("State").run.enraged and hum.Health > 0)
 		step(Rules.ENRAGE_DELAY + 0.3)
@@ -2678,7 +2816,9 @@ if SCENARIO == "trials" or SCENARIO == "trialsview" then
 
 		-- Уровень 2: гибель героя
 		hum.Health = hum.MaxHealth
+		check("после боя спящие снова в залах (" .. #beds:GetChildren() .. ")", #beds:GetChildren() == 20)
 		plates[2].Triggered:__fire(A)
+		check("повторная попытка: выход короткий", last("State").run.intro and last("State").run.intro.full == false)
 		hum.Health = 0
 		hum.Died:__fire()
 		res = last("State", function(d) return d.result end)
