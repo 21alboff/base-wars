@@ -337,6 +337,10 @@ function Quest.request(player, action, b, api)
 				Heroes.notify(player, "Прогресс ещё загружается, попробуйте чуть позже.")
 				return true
 			end
+			if Economy.exchangeOffer(Profiles.get(player), os.time(), b.race).locked then
+				Heroes.notify(player, Economy.EXCHANGE_LOCKED .. ".")
+				return true
+			end
 			local got = Profiles.update(player, function(data)
 				return Economy.exchange(data, os.time(), b.race)
 			end) or 0

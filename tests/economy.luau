@@ -71,11 +71,14 @@ for _, race in ipairs({ "Kingdom", "Pirates" }) do
 	Economy.startProducer(d, race, "sawmill", NOW)
 	d.base.castles[race].coins = 405
 end
-check(Economy.exchange(d, NOW, "Pirates") == 40 and d.base.castles.Pirates.coins == 5 and d.base.castles.Kingdom.coins == 405, "обмен одной казны")
+check(Economy.exchange(d, NOW, "Pirates") == 0 and Economy.exchangeOffer(d, NOW).locked and d.base.castles.Pirates.coins == 405, "до первого здания обмен закрыт")
+d.base.built["Kingdom.p1"] = true
+check(not Economy.exchangeOffer(d, NOW).locked and Economy.exchange(d, NOW, "Pirates") == 40 and d.base.castles.Pirates.coins == 5 and d.base.castles.Kingdom.coins == 405, "обмен одной казны")
 check(Economy.exchange(d, NOW) == 20 and d.base.castles.Kingdom.coins == 205 and d.currencies.seals == 60, "на все замки вместе не больше 60")
 check(Economy.exchange(d, NOW) == 0 and Economy.exchangeOffer(d, NOW).left == 0, "предел на сегодня")
 check(Economy.exchange(d, NOW + DAY) == 20 and Economy.exchange(d, NOW) == 0, "завтра снова, часы назад предел не сбрасывают")
 d = player(Schema.Currencies.seals.max)
+d.base.built["Kingdom.p1"] = true
 Economy.startProducer(d, "Kingdom", "sawmill", NOW)
 d.base.castles.Kingdom.coins = 100
 check(Economy.exchange(d, NOW) == 0 and d.base.castles.Kingdom.coins == 100, "у потолка печатей монеты не сгорают")
@@ -145,6 +148,7 @@ end
 local MatchRewards = require("../src/shared/MatchRewards")
 local function pace(matches, minutes, dummyGoal)
 	local p = player()
+	p.base.built["Kingdom.p1"] = true -- без единого здания обмен закрыт
 	Economy.startProducer(p, "Kingdom", "sawmill", NOW)
 	Economy.startProducer(p, "Kingdom", "quarry", NOW)
 	local played = 0

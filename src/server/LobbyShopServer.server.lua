@@ -64,6 +64,9 @@ local function deal(player, exchange, id, key, requestId, price)
 	end
 	local ok, text = Profiles.update(player, function(data)
 		if exchange then
+			if Economy.exchangeOffer(data, os.time()).locked then
+				return false, Economy.EXCHANGE_LOCKED .. "."
+			end
 			local got = Economy.exchange(data, os.time())
 			return got > 0, got > 0 and string.format("%d печатей за монеты", got) or "Менять пока нечего."
 		end

@@ -223,7 +223,11 @@ end
 
 -- Обмен монет на печати: { seals = сколько печатей выйдет сейчас, left = сколько ещё можно сегодня }.
 -- race — казна одного замка; без него монеты всех замков.
+-- locked: не построено ни одного здания ни в одном замке. Обмен закрыт, чтобы новичок не отдал монеты за квест
+-- (questReward), на которые ставится первое здание
+Economy.EXCHANGE_LOCKED = "Обмен откроется после первого здания"
 function Economy.exchangeOffer(data, now, race)
+	local locked = next(data.base.built) == nil
 	local e = data.base.exchange
 	local left = Economy.EXCHANGE_CAP - (Schema.dayNumber(now) > e.day and 0 or e.seals)
 	local seals = 0
@@ -232,7 +236,7 @@ function Economy.exchangeOffer(data, now, race)
 			seals += math.floor(c.coins / Economy.COINS_PER_SEAL)
 		end
 	end
-	return { seals = math.clamp(seals, 0, math.max(0, left)), left = math.max(0, left) }
+	return { locked = locked, seals = locked and 0 or math.clamp(seals, 0, math.max(0, left)), left = math.max(0, left) }
 end
 
 -- Обменять всё, что можно. Возвращает, сколько печатей прибавилось. Монеты списываются только за выданные печати.

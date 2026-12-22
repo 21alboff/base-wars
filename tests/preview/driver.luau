@@ -3902,6 +3902,9 @@ if SCENARIO == "ui" then
 				Request.OnClientEvent:__fire({ popup = { kind = kind } })
 				page("окно " .. kind)
 			end
+			fakeProfile.base.built = { ["Kingdom.mill"] = true } -- обмен открыт
+			Request.OnClientEvent:__fire({ popup = { kind = "desk" } })
+			page("окно desk, обмен открыт")
 			-- карточка задания в своём замке рядом с плашкой замка
 			local origin = CFrame.new(0, 12, -1800)
 			local bases = Instance.new("Folder")
@@ -4963,6 +4966,12 @@ if SCENARIO == "homeguard" then
 	check(count(N, "desk") == 1, "после договора стол показывает казну")
 	send(N, "collect")
 	check(base.castles.Kingdom.coins == 132, "сбор у стола: " .. base.castles.Kingdom.coins)
+	send(N, "exchange")
+	check(base.castles.Kingdom.coins == 132, "до первого здания монеты не меняются")
+	base.built["Kingdom.mill"] = true
+	send(N, "exchange")
+	check(base.castles.Kingdom.coins == 2, "после первого здания обмен работает")
+	base.built["Kingdom.mill"] = nil
 	pass(5)
 	send(N, "enter", "Midnight")
 	check(base.castles.Midnight and base.castles.Midnight.sawmill and base.castles.Midnight.quarry, "во второй базе здания работают сразу")
