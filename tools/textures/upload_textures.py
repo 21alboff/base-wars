@@ -27,7 +27,7 @@ MATERIALS = {
     "RiverPebbles": ("Pebbles", "Salt", 15),  # дно рек: рельеф Salt, замену включает Visuals/TerrainGen.lua
 }
 
-SKINS = {"HousesSkin": "Houses", "CastleSkin": "Castle", "TempleSkin": "Temple", "PlazaSkin": "Plaza", "PavingSkin": "PavingWarm",
+SKINS = {"HousesSkin": "Houses", "CastleSkin": "Castle", "TempleSkin": "Temple", "PlazaSkin": "Plaza", "PavingSkin": "PavingWarm", "IslandSkin": "Island",
          "LotusSkin": "Lotus", "LotusRockSkin": "LotusRock"}
 # у этих картинок есть третья, маска свечения (окна, фонари, нефрит): в темноте и в бурю они светятся сами
 GLOW = {"LotusSkin": 2.0}

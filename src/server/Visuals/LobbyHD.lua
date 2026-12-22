@@ -140,6 +140,7 @@ local SKINS = {
 	{ "Lotus_Rock", "LotusRockSkin" },
 	{ "Lotus_Icefall", "LotusRockSkin" },
 	{ "Lotus_", "LotusSkin" },
+	{ "Home_", "IslandSkin" }, -- здания острова Королевства, своя база
 }
 local function skin(folder)
 	for _, m in ipairs(folder:GetChildren()) do
