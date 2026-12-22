@@ -1,10 +1,11 @@
 -- ModuleScript "Nature" -> Visuals
--- Живая природа: дубы, ели, берёзы, сухостой, кусты, валуны, цветы, камыш, кувшинки, брёвна, пни, грибы.
+-- Живая природа: оливы, сосны, кипарисы, сухостой, маквис, валуны, цветы, камыш, кувшинки, брёвна, пни, грибы.
 -- Луговую траву рисует клиент (src/client/Grass.client.lua).
 -- Всё расставляется по карте с постоянным зерном, поэтому мир каждый раз один и тот же.
 
 local Kit = require(script.Parent.Kit)
 local HDModels = require(script.Parent.HDModels)
+local GrassRules = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("GrassRules")) -- центры кэмпов
 local C, Mat = Kit.C, Kit.Mat
 
 local Nature = {}
@@ -24,9 +25,29 @@ local function pick(list, rng)
 	return list[rng:NextInteger(1, #list)]
 end
 
--- Дуб: толстый ствол с корнями, ветви и пышная крона из многих шаров
-function Nature.oak(k, rng)
-	if HDModels.prop(k, "Oak", rng) then
+-- Природа Греции, как в лобби: меши Green_* лежат в файле места (сетки и картинку делает tools/textures/make_foliage.py).
+-- names — варианты вблизи, farName — упрощённый вдали, h — высота. Тень дают только ближние растения.
+-- Возвращает false, если шаблона нет: тогда растёт прежняя HD-модель или дерево из деталей.
+local function green(k, names, farName, h, rng, far)
+	local folder = game:GetService("ServerStorage"):FindFirstChild("HDModels")
+	local name = far and farName or names[rng:NextInteger(1, #names)]
+	local template = folder and folder:FindFirstChild("Green_" .. name)
+	if not template or not template:IsA("BasePart") then
+		return false
+	end
+	local p = template:Clone()
+	local s = h * (k.scale or 1) / template.Size.Y
+	p.Size = template.Size * s
+	-- корни чуть в земле: на склоне край ствола не висит
+	p.CFrame = k.origin * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0) * CFrame.new(0, p.Size.Y / 2 - 0.03 * h, 0)
+	p.CastShadow = not far
+	p.Parent = k.parent
+	return true
+end
+
+-- Дуб (в файле места с шаблонами — олива): толстый ствол с корнями, ветви и пышная крона из многих шаров
+function Nature.oak(k, rng, far)
+	if green(k, { "Olive", "Olive_2" }, "OliveFar", 14, rng, far) or HDModels.prop(k, "Oak", rng) then
 		return
 	end
 	local trunk = Kit.solid(k.tube(2.3, 7.5, 0, 3.6, 0, C.bark, Mat.Wood))
@@ -51,9 +72,9 @@ function Nature.oak(k, rng)
 	k.ball(5, 0.4, crownY + 5.4, 0.6, pick(OAK_LEAVES, rng), Mat.Leaf)
 end
 
--- Ель: прямой ствол и ярусы лап, сужающиеся кверху
-function Nature.pine(k, rng)
-	if HDModels.prop(k, "Pine", rng) then
+-- Ель (сосна-зонтик): прямой ствол и ярусы лап, сужающиеся кверху
+function Nature.pine(k, rng, far)
+	if green(k, { "Pine", "Pine_2" }, "PineFar", 21, rng, far) or HDModels.prop(k, "Pine", rng) then
 		return
 	end
 	local trunk = Kit.solid(k.tube(1.5, 9, 0, 4.5, 0, C.barkDark, Mat.Wood))
@@ -72,9 +93,9 @@ function Nature.pine(k, rng)
 	k.tube(0.9, 2.2, 0, y + 0.2, 0, leaf, Mat.Leaf)
 end
 
--- Берёза: тонкий белый ствол с тёмными отметинами и лёгкая крона
-function Nature.birch(k, rng)
-	if HDModels.prop(k, "Birch", rng) then
+-- Берёза (кипарис): тонкий белый ствол с тёмными отметинами и лёгкая крона
+function Nature.birch(k, rng, far)
+	if green(k, { "Cypress" }, "CypressFar", 20, rng, far) or HDModels.prop(k, "Birch", rng) then
 		return
 	end
 	local trunk = Kit.solid(k.tube(0.95, 13, 0, 6.5, 0, C.birch, Mat.Wood))
@@ -105,8 +126,8 @@ function Nature.deadTree(k, rng)
 	end
 end
 
-function Nature.bush(k, rng)
-	if HDModels.prop(k, "Bush", rng) then
+function Nature.bush(k, rng, far)
+	if green(k, { "Maquis", "Maquis_2", "Oleander" }, "MaquisFar", 3.4, rng, far) or HDModels.prop(k, "Bush", rng) then
 		return
 	end
 	local leaf = pick(BUSH_LEAVES, rng)
@@ -149,7 +170,7 @@ function Nature.rocks(k, rng, big)
 end
 
 function Nature.flowers(k, rng)
-	if HDModels.prop(k, "Flowers", rng) then
+	if green(k, { "Lavender", "Flowers" }, nil, 1.9, rng) or HDModels.prop(k, "Flowers", rng) then
 		return
 	end
 	local petal = pick(PETALS, rng)
@@ -264,13 +285,39 @@ function Nature.scatter(parent, Geo, Config, clearings)
 		return not nearTower(x, z)
 	end
 
-	local function place(x, z, yaw, scale, tilt)
+	-- foot — радиус основания: растение садится по нижнему краю склона, чтобы корни не висели над землёй
+	local function place(x, z, yaw, scale, tilt, foot)
 		local h = Geo.heightAt(x, z)
+		if foot then
+			local low = h
+			for i = 0, 7 do
+				local a = i * math.pi / 4
+				low = math.min(low, Geo.heightAt(x + math.cos(a) * foot * scale, z + math.sin(a) * foot * scale))
+			end
+			h = math.max(low, h - 2.2)
+		end
 		local cf = CFrame.new(x, h, z) * CFrame.Angles(0, math.rad(yaw), 0)
 		if tilt then
 			cf = cf * CFrame.Angles(math.rad(rng:NextNumber(-tilt, tilt)), 0, math.rad(rng:NextNumber(-tilt, tilt)))
 		end
 		return Kit.new(folder, cf, scale, nil), h
+	end
+
+	-- Подробные растения там, где ходит герой и идёт бой; на горах и в глубине леса — упрощённые
+	local camps = GrassRules.camps(Config)
+	local function isFar(x, z, h)
+		if math.abs(x) > Map.HalfX or math.abs(z) > Map.HalfZ or h > 30 then
+			return true
+		end
+		if Geo.laneDist(x, z) < 28 then
+			return false
+		end
+		for _, c in ipairs(camps) do
+			if (x - c.x) ^ 2 + (z - c.z) ^ 2 < 32 ^ 2 then
+				return false
+			end
+		end
+		return true
 	end
 
 	-- Деревья: гуще там, где шум «леса» высокий; минимальное расстояние между стволами
@@ -296,15 +343,16 @@ function Nature.scatter(parent, Geo, Config, clearings)
 			local chance = math.clamp(0.08 + 1.5 * (forest - 0.38), 0.03, 1)
 			if slope < 1.3 and h < 50 and h > 0.5 and rng:NextNumber() < chance and not crowded(x, z, 7) then
 				trees += 1
-				local k = place(x, z, rng:NextNumber(0, 360), rng:NextNumber(0.9, 1.5), 3)
+				local k = place(x, z, rng:NextNumber(0, 360), rng:NextNumber(0.9, 1.5), 3, 1.5)
 				local roll = rng:NextNumber()
+				local far = isFar(x, z, h)
 				local riverD = math.abs(x - Geo.riverX(z))
 				if h > 24 then
-					if roll < 0.78 then Nature.pine(k, rng) elseif roll < 0.93 then Nature.oak(k, rng) else Nature.deadTree(k, rng) end
+					if roll < 0.78 then Nature.pine(k, rng, far) elseif roll < 0.93 then Nature.oak(k, rng, far) else Nature.deadTree(k, rng) end
 				elseif riverD < Map.RiverHalf + 30 then
-					if roll < 0.5 then Nature.birch(k, rng) elseif roll < 0.85 then Nature.oak(k, rng) else Nature.pine(k, rng) end
+					if roll < 0.5 then Nature.birch(k, rng, far) elseif roll < 0.85 then Nature.oak(k, rng, far) else Nature.pine(k, rng, far) end
 				else
-					if roll < 0.5 then Nature.oak(k, rng) elseif roll < 0.74 then Nature.pine(k, rng) elseif roll < 0.95 then Nature.birch(k, rng) else Nature.deadTree(k, rng) end
+					if roll < 0.5 then Nature.oak(k, rng, far) elseif roll < 0.74 then Nature.pine(k, rng, far) elseif roll < 0.95 then Nature.birch(k, rng, far) else Nature.deadTree(k, rng) end
 				end
 				if rng:NextNumber() < 0.14 then
 					local mk = place(x + rng:NextNumber(-3, 3), z + rng:NextNumber(-3, 3), 0, 1)
@@ -332,7 +380,7 @@ function Nature.scatter(parent, Geo, Config, clearings)
 		local _, h = slopeAt(x, z)
 		return free(x, z, 9, 3, 6) and h > 0.3 and h < 46
 	end, function(x, z)
-		Nature.bush(place(x, z, rng:NextNumber(0, 360), rng:NextNumber(0.8, 1.4)), rng)
+		Nature.bush(place(x, z, rng:NextNumber(0, 360), rng:NextNumber(0.8, 1.4), nil, 1.2), rng, isFar(x, z, Geo.heightAt(x, z)))
 	end)
 
 	-- Валуны любят склоны и берега
@@ -358,7 +406,7 @@ function Nature.scatter(parent, Geo, Config, clearings)
 		local forest = math.noise(x / 52 + 100.5, z / 52 + 100.5) * 0.5 + 0.5
 		return inField(x, z) and free(x, z, 6.5, 4, 3) and slope < 0.6 and h > 0.5 and h < 30 and forest < 0.5
 	end, function(x, z)
-		Nature.flowers(place(x, z, 0, 1), rng)
+		Nature.flowers(place(x, z, 0, 1, nil, 0.8), rng)
 	end)
 
 	sprinkle(26, 2000, function(x, z)

@@ -348,6 +348,7 @@ if Theme.STYLE == "sigil" then
 	check(bot.BackgroundColor3 == Theme.Colors.Plate and tile and tile.BackgroundColor3 == Theme.Colors.Primary, "кнопка — тёмная плашка, плитка — цвета кнопки")
 	local pad = bot:FindFirstChild("ThemeSignPad")
 	check(pad ~= nil and pad.PaddingLeft.Offset >= 40, "текст сдвинут вправо отступом, чтобы не лёг на иконку")
+	check(tile and pad and tile.Position.X.Offset + pad.PaddingLeft.Offset == 5, "отступ не сдвигает саму плитку: она у левого края кнопки")
 	check(Theme.contrast(bot.TextColor3, bot.BackgroundColor3) >= 4.5, "текст на тёмной плашке читается")
 	check(small:FindFirstChild("ThemeSign") == nil, "у маленькой кнопки знака нет, ей тесно")
 	-- скрипт отмечает выбор: красит кнопку — цвет уходит на плитку, плашка остаётся тёмной

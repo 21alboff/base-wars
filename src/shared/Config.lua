@@ -82,7 +82,7 @@ Config.Sounds = {
 	Volume = 0.5,
 	Melee = { "rbxassetid://9119072660", "rbxasset://sounds/swordslash.wav", "rbxasset://sounds/swordslash.mp3" },
 	Charge = { "rbxassetid://9120918694", "rbxasset://sounds/swordlunge.wav", "rbxasset://sounds/swordlunge.mp3" },
-	Bow = { "rbxassetid://9113166206", "rbxasset://sounds/Rubber band sling shot.wav", "rbxasset://sounds/Rubber band sling shot.mp3", "rbxasset://sounds/snap.mp3" },
+	Bow = { "rbxassetid://9113166206", "rbxasset://sounds/Rubber band sling shot.mp3", "rbxasset://sounds/snap.mp3" },
 	Catapult = { "rbxassetid://9126229280", "rbxasset://sounds/Rocket shot.wav", "rbxasset://sounds/swoosh.wav", "rbxasset://sounds/swoosh.mp3" },
 	Impact = { "rbxasset://sounds/collide.wav", "rbxasset://sounds/collide.mp3" },
 	Collapse = { "rbxassetid://9125869108", "rbxasset://sounds/impact_explosion_03.mp3", "rbxasset://sounds/collide.wav", "rbxasset://sounds/collide.mp3" },
@@ -211,6 +211,9 @@ Config.Map = {
 	WaterLevel = -1.6,
 	RiverHalf = 11, -- половина ширины русла
 	RiverDepth = 7,
+	ArenaFlat = 15, -- вокруг центра кэмпа земля почти ровная
+	ArenaBlend = 34, -- отсюда у холма снова своя форма
+	ArenaRelief = 0.2, -- сколько от неровностей склона остаётся на арене
 	TerrainMargin = 56, -- насколько рельеф выходит за игровое поле
 }
 
@@ -477,7 +480,7 @@ Config.Creeps = {
 		{ kind = "golem", level = 3, x = 120, z = -35 }, -- перед стеной у центральной линии
 		{ kind = "golemBoars", level = 4, x = 55, z = 65 }, -- лес между линиями ближе к середине
 		{ kind = "troll", level = 5, x = 55, z = -65 },
-		{ kind = "trollDen", level = 6, x = 28, z = 95 }, -- у моста нижней линии: сюда приходит бой
+		{ kind = "trollDen", level = 6, x = 38, z = 95 }, -- у моста нижней линии: сюда приходит бой (ближе к реке арена красных съезжала в воду)
 		{ kind = "shrine", level = 7, x = 176, z = -147 }, -- в горах у края карты, над своим замком: подъём ~22 стада
 	},
 	-- Кто живёт в кэмпе каждого вида: { вид существа, сдвиг X, сдвиг Z }

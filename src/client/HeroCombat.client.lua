@@ -1254,13 +1254,19 @@ end), false, Enum.KeyCode.ButtonL3)
 
 ContextActionService:BindAction("HeroDeposit", touchAction(setDeposit), true, Enum.KeyCode.ButtonY)
 
-ContextActionService:SetTitle("HeroAttack", "Удар")
+-- Без сенсора кнопок нет, и Roblox на каждую подпись и место пишет в Output «could not find the function»
+local function setTouchTitle(name, title)
+	if UserInputService.TouchEnabled then
+		ContextActionService:SetTitle(name, title)
+	end
+end
+setTouchTitle("HeroAttack", "Удар")
 -- Место и размер кнопок под палец (UiFit.touchLayout): «Удар» слева от прыжка Roblox, «Зелье» и «В казну» над
 -- ними, слева от «Удара» — столбик умений Q и W. На планшете прыжок крупнее, и всё сдвигается.
--- Кнопок нет на компьютере без сенсора: GetButton вернёт nil. «Зелье» привязано не всегда — тогда пропускаем.
+-- «Зелье» привязано не всегда — тогда пропускаем.
 local UiFit = require(script.Parent:WaitForChild("UiFit"))
 local function placeTouchButton(name)
-	local b = UiFit.touchLayout(staminaGui)[name]
+	local b = UserInputService.TouchEnabled and UiFit.touchLayout(staminaGui)[name]
 	if not b then
 		return
 	end
@@ -1288,15 +1294,17 @@ local function refreshPotionButton()
 		ContextActionService:UnbindAction("HeroPotion")
 	end
 	if potionBound then
-		ContextActionService:SetTitle("HeroPotion", "Зелье ×" .. n)
+		setTouchTitle("HeroPotion", "Зелье ×" .. n)
 	end
 end
 player:GetAttributeChangedSignal("Potions"):Connect(refreshPotionButton)
 refreshPotionButton()
-ContextActionService:SetTitle("HeroDeposit", "В казну")
+setTouchTitle("HeroDeposit", "В казну")
 UiFit.onResize(staminaGui, function()
 	for _, name in ipairs({ "HeroAttack", "HeroPotion", "HeroDeposit" }) do
-		placeTouchButton(name)
+		if name ~= "HeroPotion" or potionBound then
+			placeTouchButton(name)
+		end
 	end
 end)
 
