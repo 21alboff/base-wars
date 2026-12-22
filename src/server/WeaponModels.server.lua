@@ -2,7 +2,8 @@
 -- Модели оружия героев (посох, длинный меч, кинжал) для игроков. HD-модели лежат в ServerStorage, клиент их
 -- не видит, поэтому каждая часть Weapon_* копируется в ReplicatedStorage.WeaponModels: рамка части — кулак героя
 -- в нуле, ось оружия +Y (размеры — Shared.WeaponShapes). Надевает их на оружие WeaponLook.client.lua.
--- Так же раздаются модели скелета и костяной стены Necro_* (Shared.NecroShapes, надевает NecroLook.client.lua).
+-- Так же раздаются модели скелета и костяной стены Necro_* (Shared.NecroShapes, надевает NecroLook.client.lua)
+-- и птиц лобби Bird_* (Shared.BirdShapes, двигает LobbyLife.client.lua).
 -- Часть не загрузилась — папка останется без неё, и клиент покажет оружие, собранное из простых деталей.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -12,6 +13,9 @@ local HDModels = require(script.Parent:WaitForChild("Visuals"):WaitForChild("HDM
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Shapes = table.clone(require(Shared:WaitForChild("WeaponShapes")))
 for name, shape in pairs(require(Shared:WaitForChild("NecroShapes"))) do
+	Shapes[name] = shape
+end
+for name, shape in pairs(require(Shared:WaitForChild("BirdShapes"))) do
 	Shapes[name] = shape
 end
 

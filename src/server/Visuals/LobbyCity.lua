@@ -163,6 +163,20 @@ local function house(parent, cf, w, h, d, rng, detail)
 	else -- щипцом к площади
 		gable(k.sub(0, 0, 0, 0, 90, 0), d + 3, w * 0.34, w + 2, 0, h, 0, roof)
 	end
+	-- труба с дымком у части домов первого ряда (в лёгкой графике дым гаснет сам)
+	if not detail and rng:NextNumber() < 0.45 then
+		local top = k.box(2.6, 9, 2.6, w * 0.28, h + 5, d * 0.2, SAND_DARK, M.Limestone)
+		local smoke = Instance.new("ParticleEmitter")
+		smoke.Rate = 1.4
+		smoke.Lifetime = NumberRange.new(6, 9)
+		smoke.Speed = NumberRange.new(2, 3)
+		smoke.SpreadAngle = Vector2.new(8, 8)
+		smoke.Acceleration = Vector3.new(0.3, 0.1, 0.5)
+		smoke.Size = NumberSequence.new(2, 7)
+		smoke.Transparency = NumberSequence.new(0.72, 1)
+		smoke.Color = ColorSequence.new(rgb(226, 214, 204))
+		smoke.Parent = top
+	end
 	local cols = detail and 2 or 3
 	local win = Kit.new(detail or parent, cf)
 	for i = 1, cols do
@@ -305,7 +319,9 @@ end
 local function castle(parent, c)
 	-- рамка: начало у порога ворот, -Z смотрит на площадь, X — вдоль стены
 	local gate = c + Vector3.new(City.CASTLE_X, City.CASTLE_Y, 0)
-	local k = Kit.new(parent, CFrame.lookAt(gate, Vector3.new(c.X, gate.Y, c.Z)))
+	local frame = CFrame.lookAt(gate, Vector3.new(c.X, gate.Y, c.Z))
+	local k = Kit.new(parent, frame)
+	parent:SetAttribute("GateFrame", frame) -- в этой рамке клиент открывает ворота и водит караул
 	local L = M.Limestone
 	-- скальная подошва под стеной: замок будто растёт из обрыва
 	k.box(156, 60, 16, 0, -30, 6, CASTLE_DARK, M.Rock)
@@ -329,7 +345,7 @@ local function castle(parent, c)
 		end
 		cone(k, 27, 34, s * 24, 87, 4, SLATE, 4, M.Slate)
 		k.tube(0.8, 14, s * 24, 126, 4, WOOD, M.Wood)
-		Kit.noShadow(k.box(11, 6, 0.4, s * 24 + 5.6, 129, 4, rgb(54, 92, 190), M.Fabric))
+		Kit.noShadow(k.box(11, 6, 0.4, s * 24 + 5.6, 129, 4, rgb(54, 92, 190), M.Fabric)).Name = "SwayFlag"
 		for _, y in ipairs({ 36, 62 }) do
 			Kit.noShadow(k.box(2.4, 9, 1, s * 24, y, -9.4, WINDOW, M.Neon))
 		end
@@ -341,14 +357,51 @@ local function castle(parent, c)
 		Kit.noShadow(k.box(8, 32, 0.4, s * 24, 50 - 32, -9.9, rgb(54, 92, 190), M.Fabric))
 		Kit.noShadow(k.box(4, 4, 0.5, s * 24, 22, -10.1, GOLD, M.Metal, 0, 0, 45))
 	end
-	-- воротная башня: тяжёлые закрытые ворота прямо над обрывом, моста к ним нет (решение ilias)
-	k.box(26, 68, 12, 0, 34, 6, CASTLE, L)
+	-- воротная башня с тёмным проходом. Моста к воротам нет (решение ilias): перед ними терраса над обрывом,
+	-- на ней стоит караул (Shared.LobbyLifeRules), створки открывает клиент
+	for _, sx in ipairs({ -1, 1 }) do
+		k.box(4, 68, 12, sx * 11, 34, 6, CASTLE, L)
+		k.box(2.6, 37, 1.6, sx * 10.2, 18.5, -0.6, CASTLE_DARK, L)
+	end
+	k.box(18, 34, 12, 0, 51, 6, CASTLE, L)
+	k.box(23, 3.4, 1.6, 0, 35.6, -0.6, CASTLE_DARK, L)
+	k.box(18, 34, 1, 0, 17, 12, rgb(26, 22, 22), M.Smooth)
+	k.box(18, 1, 13, 0, -0.5, 6, CASTLE_DARK, L)
 	k.box(28, 3, 14, 0, 58, 5.5, CASTLE_DARK, L)
 	crenels(k, -11, 11, 68, 1.5, 7.3, 4, CASTLE)
-	k.box(23, 40, 1.4, 0, 20, -0.4, CASTLE_DARK, L)
-	k.box(20, 36, 1.6, 0, 18, -1.6, WOOD, M.Planks)
-	for _, y in ipairs({ 4, 14, 24, 33 }) do
-		k.box(20.6, 1.4, 2, 0, y, -1.7, rgb(58, 58, 62), M.Metal)
+	local gates = Instance.new("Folder")
+	gates.Name = "Gates"
+	local g = Kit.new(gates, frame)
+	for _, sx in ipairs({ -1, 1 }) do
+		local leaf = { g.box(8.9, 34, 1.1, sx * 4.5, 17, 0.8, WOOD, M.Planks) }
+		for _, y in ipairs({ 4, 14, 24, 32 }) do
+			table.insert(leaf, g.box(8.6, 1.3, 1.5, sx * 4.5, y, 0.8, rgb(58, 58, 62), M.Metal))
+		end
+		table.insert(leaf, g.tube(2, 1.8, sx * 1.4, 12, 0.8, GOLD, M.Metal, 90))
+		for _, p in ipairs(leaf) do
+			p:SetAttribute("Leaf", sx)
+		end
+	end
+	gates.Parent = parent
+	-- терраса: плита на трёх контрфорсах, низкие столбики с цепью, жаровни у постов
+	k.box(62, 4, 24, 0, -2, -13, CASTLE_DARK, L)
+	k.box(64, 1.4, 25, 0, -0.7, -13, CASTLE, L)
+	for _, x in ipairs({ -22, 0, 22 }) do
+		k.box(9, 34, 9, x, -17, -9, CASTLE_DARK, L, 24)
+	end
+	for i = -4, 4 do
+		k.box(1.4, 2.6, 1.4, i * 7.5, 1.3, -24.4, CASTLE_DARK, L)
+		if i < 4 then
+			k.box(6.2, 0.3, 0.3, i * 7.5 + 3.75, 1.7, -24.4, rgb(58, 58, 62), M.Metal)
+		end
+	end
+	for _, s in ipairs({ -1, 1 }) do
+		k.tube(0.8, 5, s * 21, 2.5, -17, rgb(58, 58, 62), M.Metal)
+		k.tube(3.4, 1.4, s * 21, 5.4, -17, rgb(58, 58, 62), M.Metal)
+		local coals = k.ball(2.6, s * 21, 6.2, -17, rgb(255, 150, 60), M.Neon)
+		local fire = Instance.new("Fire") -- в лёгкой графике гаснет сама
+		fire.Size, fire.Heat = 7, 9
+		fire.Parent = coals
 	end
 	k.tube(12, 1, 0, 50, -0.3, GOLD, M.Metal, 90) -- герб над воротами
 	k.tube(9, 1.4, 0, 50, -0.3, rgb(54, 92, 190), M.Smooth, 90)

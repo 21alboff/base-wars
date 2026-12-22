@@ -76,3 +76,11 @@ python3 tools/hdcloud/hdcloud.py upload tools/hdcloud/units-rig.json --out out-r
 
     python3 tools/hdcloud/bones_sculpt.py --out ПАПКА --sheet лист.png             # около двух минут; пишет src/shared/NecroShapes.lua
     python3 tools/hdcloud/hdcloud.py upload tools/hdcloud/bones.json --out ПАПКА    # в Roblox и HDAssets.lua
+
+## Птицы лобби: лепка кодом (bird_sculpt.py)
+
+    python3 tools/hdcloud/bird_sculpt.py --out ПАПКА --sheet лист.png              # несколько секунд; пишет src/shared/BirdShapes.lua
+    python3 tools/hdcloud/hdcloud.py upload tools/hdcloud/birds.json --out ПАПКА    # старый asset.json сначала удалить
+
+Голубь и чайка, у каждой тело и два крыла. Двигает их `src/client/LobbyLife.client.lua`, проверка без Studio:
+`luau tests/lobbylife.luau` и `python3 tests/preview/render.py lobbylife out` (`lobbylife@fly` — стая вспорхнула).

@@ -1,0 +1,11 @@
+{
+ "comment": "Птицы лобби по частям. Лепит bird_sculpt.py (без Meshy и кредитов), здесь только имена для загрузки: hdcloud.py upload tools/hdcloud/birds.json --out ПАПКА",
+ "items": [
+  {"name": "Bird_Pigeon_Body"},
+  {"name": "Bird_Pigeon_WingR"},
+  {"name": "Bird_Pigeon_WingL"},
+  {"name": "Bird_Gull_Body"},
+  {"name": "Bird_Gull_WingR"},
+  {"name": "Bird_Gull_WingL"}
+ ]
+}

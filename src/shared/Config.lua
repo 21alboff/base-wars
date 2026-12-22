@@ -13,6 +13,7 @@ Config.Graphics = {
 	CameraShake = 1.0, -- сила тряски камеры при обвале башни; 0 выключает
 	HDModels = true, -- false: всегда старые модели из деталей, даже если в ServerStorage.HDModels есть HD-модели
 	Ambience = { Enabled = true, Flocks = 3, BirdsPerFlock = 5, Leaves = 14 }, -- птицы, листья и вращение мельниц (рисует клиент)
+	LobbyLife = { Enabled = true, Pigeons = 12, Gulls = 5, FlyBy = 7 }, -- голуби площади, чайки над ущельем, пролётная стая
 	-- Закатный свет всей игры (ставит TerrainGen.applyLighting). День обратно: ClockTime 15.3, Exposure 0.1.
 	-- Солнце садится за синим замком (−X), поэтому рассеянный свет поднят: в тени холмов и стен бой должен читаться.
 	Light = {
@@ -58,6 +59,7 @@ Config.Graphics = {
 		Shadows = false, -- тени выключаются только у этого игрока
 		HideSmallNature = 1.6, -- травинки, цветы и камыш мельче этого (стады) не рисуются
 		Leaves = false, -- падающие листья
+		LobbyLife = { Enabled = true, Pigeons = 6, Gulls = 3, FlyBy = 0 }, -- птиц в лобби меньше
 		Lights = false, -- свет, огонь, дым и частицы построек и природы (у этого игрока)
 		PostEffects = false, -- послесвечение, лучи солнца, облака
 	},
