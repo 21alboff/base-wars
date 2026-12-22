@@ -1543,7 +1543,7 @@ local function sendGroup(modeId, group, difficulty, groups, fails)
 				if moving[p] and movingAttempt[p] == attempt and p.Parent == Players then
 					moving[p] = nil
 					movingAttempt[p] = nil
-					StateEvent:FireClient(p, { notice = "Перенос в комнату матча не удался. Выберите режим ещё раз." })
+					StateEvent:FireClient(p, { notice = "Не удалось войти в матч. Выберите режим ещё раз." })
 				end
 			end
 			sendLobby()
@@ -1830,7 +1830,7 @@ function sendBack(players, retried)
 			if attempt == 2 then
 				for _, p in ipairs(list) do
 					if p.Parent == Players then
-						StateEvent:FireClient(p, { notice = "Сохраняем награды матча, чуть подождите…" })
+						StateEvent:FireClient(p, { notice = "Сохранение задерживается. Награды пока не подтверждены, подождите." })
 					end
 				end
 			end
@@ -1873,12 +1873,12 @@ function sendBack(players, retried)
 			end
 			if #stuck < #list and not retried then
 				for _, p in ipairs(stuck) do
-					StateEvent:FireClient(p, { notice = "Возврат в лобби задержался, догоняем свою группу…" })
+					StateEvent:FireClient(p, { notice = "Возврат в лобби задержался. Пробуем ещё раз." })
 				end
 				sendBack(stuck, true)
 			else
 				for _, p in ipairs(stuck) do
-					StateEvent:FireClient(p, { notice = "Возврат в лобби завис. Нажмите «В лобби» ещё раз." })
+					StateEvent:FireClient(p, { notice = "Не получилось вернуться в лобби. Нажмите «В лобби» ещё раз." })
 				end
 			end
 		end)
@@ -2384,13 +2384,13 @@ Rooms.onTeleportFailed(function(player, result, message, attempt, kind)
 				-- повтор так и не довёз: игрок снова свободен в лобби
 				moving[player] = nil
 				movingAttempt[player] = nil
-				StateEvent:FireClient(player, { notice = "Перенос в комнату матча не удался. Выберите режим ещё раз." })
+				StateEvent:FireClient(player, { notice = "Не удалось войти в матч. Выберите режим ещё раз." })
 				sendLobby()
 			end
 		end)
 		local cfg = table.clone(info.cfg)
 		cfg.attempt = retry
-		StateEvent:FireClient(player, { notice = "Перенос сорвался, пробуем ещё раз…" })
+		StateEvent:FireClient(player, { notice = "Не удалось войти в матч. Пробуем ещё раз." })
 		task.spawn(function()
 			local ok = Rooms.joinRoom(player, info.code, cfg, function()
 				return player.Parent == Players and movingAttempt[player] == retry
@@ -2398,7 +2398,7 @@ Rooms.onTeleportFailed(function(player, result, message, attempt, kind)
 			if not ok and movingAttempt[player] == retry then
 				moving[player] = nil
 				movingAttempt[player] = nil
-				StateEvent:FireClient(player, { notice = "Перенос в комнату матча не удался. Выберите режим ещё раз." })
+				StateEvent:FireClient(player, { notice = "Не удалось войти в матч. Выберите режим ещё раз." })
 				sendLobby()
 			end
 		end)
@@ -2406,7 +2406,7 @@ Rooms.onTeleportFailed(function(player, result, message, attempt, kind)
 	end
 	moving[player] = nil
 	movingAttempt[player] = nil
-	StateEvent:FireClient(player, { notice = "Перенос в комнату матча не удался. Выберите режим ещё раз." })
+	StateEvent:FireClient(player, { notice = "Не удалось войти в матч. Выберите режим ещё раз." })
 	sendLobby()
 end)
 

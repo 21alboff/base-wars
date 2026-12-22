@@ -2624,6 +2624,24 @@ if SCENARIO == "ui" then
 		inside(diff, "сложность")
 		local botParts = { { diff, "сложность" }, { find("BattleUI", "SearchButton"), "«В бой»" }, modeParts[1], modeParts[4], modeParts[5], modeParts[6] }
 		apart(botParts)
+		-- вышел из круга во время поиска: «остановлен» только после ответа сервера, а если бой уже найден — так и пишем
+		do
+			local line = find("BattleUI", "Status")
+			local function leaveWhileSearching(answer, want, text)
+				standIn("duel")
+				battle.Lobby.OnClientEvent:__fire({ status = "queued", mode = "duel", waiting = { duel = 1 }, online = 2 })
+				standIn(nil)
+				if string.find(line.Text, "остановлен", 1, true) then
+					bad("поиск назван остановленным до ответа сервера")
+				end
+				battle.Lobby.OnClientEvent:__fire({ status = answer, mode = "duel", waiting = {}, online = 2 })
+				if not string.find(line.Text, want, 1, true) then
+					bad(text .. ": «" .. line.Text .. "»")
+				end
+			end
+			leaveWhileSearching("moving", "Бой найден", "бой нашёлся раньше отмены, а строка другая")
+			leaveWhileSearching("idle", "Поиск остановлен", "после отмены нет «Поиск остановлен»")
+		end
 		-- поиск: панель закрыта, сверху строка поиска и «Отмена»
 		standIn("duel")
 		battle.Lobby.OnClientEvent:__fire({ status = "queued", mode = "duel", waiting = { duel = 1 }, online = 2 })

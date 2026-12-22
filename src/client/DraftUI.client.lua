@@ -932,6 +932,8 @@ closePanel = function()
 	refreshLobby()
 end
 
+local cancelling = false -- вышли из круга во время поиска, ждём ответа сервера
+
 -- Круг, в котором стоит герой: проверяем несколько раз в секунду
 local function onZoneChanged(old, new)
 	local party = lobby.party
@@ -944,7 +946,8 @@ local function onZoneChanged(old, new)
 		local q = lobby.status == "queued" and lobby.mode
 		if lead and q and (q == old or (old == "bot" and q == "teambot")) then
 			LobbyEvent:FireServer("cancel")
-			modeSelect:flash("Вы вышли из круга, поиск остановлен. Вернитесь в круг, чтобы искать снова.")
+			cancelling = true -- «остановлен» пишем только после ответа сервера: матч мог уже найтись (отчёт dot 124)
+			modeSelect:flash("Вы вышли из круга. Отменяем поиск…")
 		end
 	end
 	if new then
@@ -1000,6 +1003,14 @@ LobbyEvent.OnClientEvent:Connect(function(info)
 	if type(info) == "table" then
 		lobby = info
 		friends:refresh(info)
+		if cancelling and info.status ~= "queued" then
+			cancelling = false
+			if info.status == "idle" then
+				modeSelect:flash("Поиск остановлен. Встаньте в круг, чтобы искать снова.")
+			else
+				modeSelect.note = nil -- бой нашёлся раньше отмены: показываем «Бой найден»
+			end
+		end
 		refreshLobby()
 	end
 end)
