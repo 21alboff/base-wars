@@ -34,6 +34,16 @@ for race, land in pairs(LANDS) do
 		local function say(ok, text)
 			check(ok, race .. ": " .. text)
 		end
+		local ownHeight = land.height
+		Rules.withCastle(land)
+		if land.castle then
+			say(land.height(0, 0) == 0 and land.height(50, -60) == 0, "под замком земля не ровная")
+			for i = 0, 35 do
+				local a = math.rad(i * 10)
+				local x, z = math.sin(a) * 100, math.cos(a) * 100
+				say(math.abs(land.height(x, z) - ownHeight(x, z)) < 0.01, "рельеф у края замка")
+			end
+		end
 		local height = land.height or function() return 0 end
 		say(type(land.radius) == "number" and land.radius <= 340, "radius не больше 340")
 		say(((land.bottom or -40) % 4 == 0) and ((land.top or 60) % 4 == 0), "bottom и top кратны 4")
@@ -92,8 +102,33 @@ for race, land in pairs(LANDS) do
 		for i, g in ipairs(land.guards) do
 			spot(g.x, g.z, "часовой " .. i)
 		end
-		-- места под здания: от 5 до 7, свои id, цена, не налезают друг на друга и на важные точки
-		say(#land.plots >= 5 and #land.plots <= 7, "мест под здания от 5 до 7, сейчас " .. #land.plots)
+		-- замок в центре: свои постройки вне его круга; квест базы: первый приход, путь и две площадки
+		if land.castle then
+			local function clear(p, half, what)
+				say(math.sqrt(p.x * p.x + p.z * p.z) - half > Rules.CASTLE_FLAT, what .. " налезает на замок")
+			end
+			for _, p in ipairs(land.plots) do
+				clear(p, math.min(p.w, p.d) / 2, "место " .. p.id)
+			end
+			if land.sawmill and land.quarry and land.arrive then
+				spot(land.arrive.x, land.arrive.z, "arrive")
+				for i, r in ipairs(land.route or {}) do
+					spot(r[1], r[2], "route " .. i)
+				end
+				for _, key in ipairs({ "sawmill", "quarry" }) do
+					local w = land[key]
+					say(type(w.yaw) == "number" and inside(land.border, w.x, w.z), key .. ": нет yaw или за краем")
+					clear(w, 12, key)
+					for _, p in ipairs(land.plots) do
+						say(math.sqrt((p.x - w.x) ^ 2 + (p.z - w.z) ^ 2) > 14 + math.max(p.w, p.d) / 2, key .. " налезает на место " .. p.id)
+					end
+				end
+			else
+				print("ЗАМЕЧАНИЕ: " .. race .. ": нет arrive, sawmill или quarry, квест базы пойдёт у точки появления")
+			end
+		end
+		-- места под здания: от 5 до 8, свои id, цена, не налезают друг на друга и на важные точки
+		say(#land.plots >= 5 and #land.plots <= 8, "мест под здания от 5 до 8, сейчас " .. #land.plots)
 		local ids = {}
 		for i, p in ipairs(land.plots) do
 			local what = "место " .. tostring(p.id)
