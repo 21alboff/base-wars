@@ -32,7 +32,7 @@ SKINS = {"HousesSkin": "Houses", "CastleSkin": "Castle", "TempleSkin": "Temple",
          "LotusSkin": "Lotus", "LotusRockSkin": "LotusRock",
          # база Детей Полуночи, надевает Homes/MidnightLand.lua
          "NightGateSkin": "NightGate", "NightTownSkin": "NightTown", "NightGhostSkin": "NightGhost",
-         "BankSkin": "Bank", "BankerSkin": "Banker", "StewardSkin": "Steward", "OgreSkin": "Ogre", "Ogre2Skin": "Ogre2"}
+         "BankSkin": "Bank", "BankerSkin": "Banker", "StewardSkin": "Steward", "WorkerSkin": "Worker", "OgreSkin": "Ogre", "Ogre2Skin": "Ogre2"}
 SEE_THROUGH = {"NightGhostSkin"}  # прозрачность берётся из картинки
 # у этих картинок есть третья, маска свечения (окна, фонари, нефрит): в темноте и в бурю они светятся сами
 GLOW = {"LotusSkin": 2.0}

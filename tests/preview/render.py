@@ -39,6 +39,7 @@ MODULES = {
     "ShopUI": "src/client/ShopUI.client.lua",
     "LaneDefenseUI": "src/client/LaneDefenseUI.client.lua",
     "BattleMap": "src/client/BattleMap.client.lua",
+    "HomeWorkers": "src/client/HomeWorkers.client.lua",
     "HomePlay": "src/client/HomePlay.client.lua",
     "HomeTour": "src/client/HomeTour.lua",
     "HomePlots": "src/client/HomePlots.client.lua",

@@ -2800,7 +2800,7 @@ if SCENARIO == "home" then
 		end
 	end
 	for _, m in ipairs(model:GetDescendants()) do -- в игре детали под готовой моделью убирает LobbyHD
-		if string.match(tostring(m:GetAttribute("HD")), "^Work_") then
+		if string.match(tostring(m:GetAttribute("HD")), "^Work") then
 			m:ClearAllChildren()
 		end
 	end
@@ -3348,6 +3348,7 @@ if SCENARIO == "ui" then
 	require("LobbyShopUI")
 	require("HomeQuestUI")
 	require("HomePlay")
+	require("HomeWorkers")
 	task.spawn(function() require("HomePlots") end)
 	require("StatsUI")
 	-- профиль игрока для коллекции: часть наград открыта, нашивка надета
@@ -3878,6 +3879,42 @@ if SCENARIO == "ui" then
 				end
 			end
 			localPlayer:SetAttribute("HomeRace", "Kingdom")
+			-- работники со скелетом: все восемь поз считаются и двигают кости, голова поворачивается к игроку
+			local holder = Instance.new("Model")
+			holder:SetAttribute("Plot", "test")
+			holder.Parent = base
+			local bones = {}
+			root.CFrame = origin * CFrame.new(-6, 3, -6)
+			workspace.CurrentCamera.CFrame = origin
+			for _, look in ipairs({ "Forge", "Tavern", "Stable", "Market", "Winery", "Chapel", "Mill", "Lighthouse" }) do
+				local site = Instance.new("Model")
+				site:SetAttribute("HD", "Worker_" .. look)
+				site:SetAttribute("Frame", origin)
+				for _, name in ipairs({ "Spine", "Head", "LeftArm", "LeftForeArm", "RightArm", "RightForeArm" }) do
+					local bone = Instance.new("Bone")
+					bone.Name, bone.WorldCFrame, bone.Parent = name, origin * CFrame.Angles(0.3, 0.2, 0), site
+					table.insert(bones, { bone, look })
+				end
+				site.Parent = holder
+			end
+			for _ = 1, 40 do
+				render:__fire(0.1)
+			end
+			local moved = {}
+			for _, b in ipairs(bones) do
+				local q = b[1].Transform
+				if typeof(q) == "CFrame" then
+					moved[b[2]] = (moved[b[2]] or 0) + 1
+					if b[1].Name == "Head" and (origin.Rotation * CFrame.Angles(0.3, 0.2, 0) * q * CFrame.Angles(0.3, 0.2, 0):Inverse()).LookVector.X > -0.3 then
+						bad("работник " .. b[2] .. " не смотрит на игрока")
+					end
+				end
+			end
+			for _, look in ipairs({ "Forge", "Tavern", "Stable", "Market", "Winery", "Chapel", "Mill", "Lighthouse" }) do
+				if (moved[look] or 0) < 3 then
+					bad("работник " .. look .. " не двигается")
+				end
+			end
 			for _, name in ipairs({ "InHomeBase", "HomeRace", "HomeOrigin" }) do
 				localPlayer:SetAttribute(name, nil)
 			end

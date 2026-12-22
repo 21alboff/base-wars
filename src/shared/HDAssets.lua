@@ -354,4 +354,12 @@ return {
 	["Work_Desk"] = { id = 76020577864839, yaw = 180 },
 	["Work_Quarry"] = { id = 134041370054012, yaw = 180 },
 	["Work_Sawmill"] = { id = 128193783973270, yaw = 180 },
+	["Worker_Chapel"] = { id = 85636525165521, yaw = 180 },
+	["Worker_Forge"] = { id = 110148674287079, yaw = 180 },
+	["Worker_Lighthouse"] = { id = 77372768957409, yaw = 180 },
+	["Worker_Market"] = { id = 86669991823646, yaw = 180 },
+	["Worker_Mill"] = { id = 71869808642442, yaw = 180 },
+	["Worker_Stable"] = { id = 122255354278440, yaw = 180 },
+	["Worker_Tavern"] = { id = 72407358990947, yaw = 180 },
+	["Worker_Winery"] = { id = 138740183781292, yaw = 180 },
 }

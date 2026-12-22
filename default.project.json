@@ -189,6 +189,9 @@
       "BankerSkin": {
         "$path": "assets/materials/BankerSkin.model.json"
       },
+      "WorkerSkin": {
+        "$path": "assets/materials/WorkerSkin.model.json"
+      },
       "StewardSkin": {
         "$path": "assets/materials/StewardSkin.model.json"
       },

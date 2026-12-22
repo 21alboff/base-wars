@@ -434,5 +434,13 @@
  "WaterStreaks_color": {
   "id": 125096438025137,
   "sha": "7e6c32696298a075"
+ },
+ "Worker_color": {
+  "id": 137915742365710,
+  "sha": "fd0cb557354461fd"
+ },
+ "Worker_normal": {
+  "id": 76696511895210,
+  "sha": "d6e65f93f318317c"
  }
 }

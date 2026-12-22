@@ -139,8 +139,15 @@ end
 function Works.staff(plot, frame, parent)
 	local w = plot.work
 	local at = frame * CFrame.new(w.at[1], w.at[4] or 0, w.at[2]) * CFrame.Angles(0, math.rad(w.at[3]), 0)
-	local site = LobbyHD.site(parent, "Worker_" .. w.look, at, { 5.5, 5.5, 5.5 }, { shadow = true })
+	local site = LobbyHD.site(parent, "Worker_" .. w.look, at, { 9, 5.5, 9 }, { shadow = true })
 	person(Kit.new(site, at), CLOTH[w.look] or BLUE)
+	if w.look == "Lighthouse" then -- фонарь в левой руке
+		local lantern = Kit.noShadow(Kit.newPart(parent, Vector3.new(0.2, 0.2, 0.2), at * CFrame.new(-1.3, 1.7, -0.5), GOLD))
+		lantern.Transparency = 1
+		local light = Instance.new("PointLight")
+		light.Color, light.Range, light.Brightness = rgb(255, 206, 130), 10, 1.2
+		light.Parent = lantern
+	end
 	local handle = Kit.newPart(parent, Vector3.new(1, 1, 1), frame * CFrame.new(w.use[1], 3, w.use[2]), ROCK)
 	handle.Name = "PlayHandle"
 	handle.Transparency = 1
