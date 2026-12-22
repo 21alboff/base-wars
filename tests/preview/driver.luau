@@ -2956,6 +2956,19 @@ if SCENARIO == "ui" then
 			end
 		end
 		apart(bottom)
+		-- подпись «Впервые здесь?» над «Обучением»: целиком на экране и по ширине букв (в ряду телефона её нет)
+		local note = find("TutorialUI", "TutorialLobbyNote")
+		if not compact then
+			note.Visible = true
+			inside(note, "подпись «Впервые здесь?»")
+			apart({ { note, "подпись «Впервые здесь?»" }, bottom[1], bottom[2], bottom[3], bottom[4], { find("BattleUI", "PrepareButton"), "«Подготовка»" } })
+			for line in string.gmatch(note.Text, "[^\n]+") do
+				if utf8.len(line) * note.TextSize * 0.62 > note.Size.X.Offset then
+					bad("подпись «Впервые здесь?»: строка шире места")
+				end
+			end
+			note.Visible = false
+		end
 
 		-- Встал в круг «1 на 1»: выбор замка, класс, «Найти бой», «Позвать друга», закрыть
 		-- лавка торговца открыта, игрок дошёл до круга: окна закрываются и не лежат поверх выбора замка
