@@ -865,7 +865,29 @@ if SCENARIO == "lobby" then
 	A:SetAttribute("CosBanner", "Midnight")
 	A:SetAttribute("CosParade", true)
 
+	-- вход в игру: точка появления в лобби есть раньше, чем начали грузиться модели и мир; а кто успел
+	-- появиться на поле боя, того сервер возвращает во двор замка
+	local HD = require("HDModels")
+	local loadAssets, spawnFirst = HD.loadAssets, false
+	HD.loadAssets = function(...)
+		spawnFirst = workspace:FindFirstChild("LobbySpawn") ~= nil and workspace:FindFirstChild("LobbyCastle") ~= nil
+		return loadAssets(...)
+	end
+	local early = Instance.new("Model")
+	local earlyRoot = Instance.new("Part")
+	earlyRoot.Name = "HumanoidRootPart"
+	earlyRoot.CFrame = CFrame.new(0, 100, 0)
+	earlyRoot.Parent = early
+	early.PrimaryPart = earlyRoot
+	early.Parent = workspace
+	C.Character = early
+
 	require("BattleServer")
+	HD.loadAssets = loadAssets
+	assert(spawnFirst, "лобби: точки появления нет до загрузки мира — игрок встанет на поле боя")
+	assert(Visuals.inLobby(earlyRoot.Position), "лобби: появившийся на поле боя не возвращён в замок-лобби")
+	C.Character = nil
+	early:Destroy()
 	local remotes = game:GetService("ReplicatedStorage"):FindFirstChild("BattleRemotes")
 	local botStart, botArmyAt70 = nil, nil -- герой бота, вставший за Борю
 	local botFar = 0 -- дальше всего от места, где встал: бот бегает в лес и обратно к казне, смотрим по нескольким моментам

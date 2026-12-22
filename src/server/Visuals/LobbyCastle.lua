@@ -266,4 +266,10 @@ function LobbyCastle.spawnPosition()
 	return Vector3.new(c.X - 8, c.Y + 0.5, c.Z)
 end
 
+-- Точка внутри замка-лобби (с запасом на стены и прыжок)
+function LobbyCastle.contains(p)
+	local c, r = LobbyCastle.CENTER, LobbyCastle.HALF + 10
+	return math.abs(p.X - c.X) <= r and math.abs(p.Z - c.Z) <= r and p.Y >= c.Y - 10 and p.Y <= c.Y + 80
+end
+
 return LobbyCastle
