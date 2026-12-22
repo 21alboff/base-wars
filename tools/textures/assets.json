@@ -99,6 +99,42 @@
   "id": 129905582288566,
   "sha": "4100cce638cd4f1d"
  },
+ "NightGate_color": {
+  "id": 99601267258086,
+  "sha": "aa7db8450d667288"
+ },
+ "NightGate_normal": {
+  "id": 98117464066289,
+  "sha": "e02f8607ab3a1e33"
+ },
+ "NightGhost_color": {
+  "id": 78085455276235,
+  "sha": "3b833c36dbe407da"
+ },
+ "NightGhost_normal": {
+  "id": 88885017859703,
+  "sha": "9b6d7901898c3f56"
+ },
+ "NightRock_color": {
+  "id": 75324687442308,
+  "sha": "49360470ab0012cd"
+ },
+ "NightRock_normal": {
+  "id": 85625124131580,
+  "sha": "47fe5ecca7c84031"
+ },
+ "NightRock_rough": {
+  "id": 119984127577454,
+  "sha": "763edf55b809e079"
+ },
+ "NightTown_color": {
+  "id": 133508058937029,
+  "sha": "709407d9fdc7da98"
+ },
+ "NightTown_normal": {
+  "id": 93517037398633,
+  "sha": "dbe9ed0e5afe809b"
+ },
  "PavingWarm_color": {
   "id": 82987791612433,
   "sha": "8718cb7bd1e67921"

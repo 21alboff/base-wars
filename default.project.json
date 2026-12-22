@@ -97,6 +97,9 @@
       "LobbySlateRoofTurn": {
         "$path": "assets/materials/LobbySlateRoofTurn.model.json"
       },
+      "NightRock": {
+        "$path": "assets/materials/NightRock.model.json"
+      },
       "RiverPebbles": {
         "$path": "assets/materials/RiverPebbles.model.json"
       }
@@ -176,6 +179,15 @@
       },
       "LotusRockSkin": {
         "$path": "assets/materials/LotusRockSkin.model.json"
+      },
+      "NightGateSkin": {
+        "$path": "assets/materials/NightGateSkin.model.json"
+      },
+      "NightGhostSkin": {
+        "$path": "assets/materials/NightGhostSkin.model.json"
+      },
+      "NightTownSkin": {
+        "$path": "assets/materials/NightTownSkin.model.json"
       },
       "TempleSkin": {
         "$path": "assets/materials/TempleSkin.model.json"

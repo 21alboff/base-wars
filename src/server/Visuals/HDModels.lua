@@ -856,11 +856,20 @@ function HDModels.loadAssets()
 		end
 		pending -= 1
 	end
-	for name, entry in pairs(list) do
+	-- Модели своих баз (Home_, Night_) нужны позже, когда игрок зайдёт на базу: мир их не ждёт, они грузятся следом
+	local later = {}
+	local function start(name, entry)
 		local id = type(entry) == "table" and tonumber(entry.id) or tonumber(entry)
 		if id and id > 0 and not folder:FindFirstChild(name) then
 			pending += 1
 			task.spawn(loadOne, name, entry, id)
+		end
+	end
+	for name, entry in pairs(list) do
+		if string.find(name, "^Home_") or string.find(name, "^Night_") then
+			later[name] = entry
+		else
+			start(name, entry)
 		end
 	end
 	local timeout = tonumber(Config and Config.Graphics and Config.Graphics.HDLoadTimeout) or 20
@@ -870,6 +879,9 @@ function HDModels.loadAssets()
 	end
 	if pending > 0 then
 		warn("HDModels: не дождались " .. pending .. " моделей за " .. timeout .. " с, они встанут старыми")
+	end
+	for name, entry in pairs(later) do
+		start(name, entry)
 	end
 	return loaded
 end

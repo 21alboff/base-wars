@@ -24,11 +24,15 @@ MATERIALS = {
     "LobbyRoofTurn": ("ShinglesTurn", "ClayRoofTiles", 12),
     "LobbySlateRoofTurn": ("ShinglesTurn", "Slate", 14),
     "LobbyPlanks": ("Planks", "WoodPlanks", 7),
+    "NightRock": ("NightRock", "Rock", 52),  # стены и свод пещеры Детей Полуночи (Homes/MidnightLand.lua)
     "RiverPebbles": ("Pebbles", "Salt", 15),  # дно рек: рельеф Salt, замену включает Visuals/TerrainGen.lua
 }
 
 SKINS = {"HousesSkin": "Houses", "CastleSkin": "Castle", "TempleSkin": "Temple", "PlazaSkin": "Plaza", "PavingSkin": "PavingWarm", "IslandSkin": "Island",
-         "LotusSkin": "Lotus", "LotusRockSkin": "LotusRock"}
+         "LotusSkin": "Lotus", "LotusRockSkin": "LotusRock",
+         # база Детей Полуночи, надевает Homes/MidnightLand.lua
+         "NightGateSkin": "NightGate", "NightTownSkin": "NightTown", "NightGhostSkin": "NightGhost"}
+SEE_THROUGH = {"NightGhostSkin"}  # прозрачность берётся из картинки
 # у этих картинок есть третья, маска свечения (окна, фонари, нефрит): в темноте и в бурю они светятся сами
 GLOW = {"LotusSkin": 2.0}
 
@@ -89,6 +93,8 @@ def main(folder):
         if name in GLOW:
             maps["EmissiveMaskContent"] = {"Content": {"Uri": "rbxassetid://%d" % ids[tex + "_glow"]["id"]}}
             maps["EmissiveStrength"] = GLOW[name]
+        if name in SEE_THROUGH:
+            maps["AlphaMode"] = "Transparency"
         json.dump({"className": "SurfaceAppearance", "properties": maps}, open(os.path.join(out, name + ".model.json"), "w"), indent=2)
     print("материалы записаны:", len(MATERIALS) + len(SKINS))
 
