@@ -565,6 +565,9 @@ local function rangedHero(p)
 		return false
 	end
 	local HC = Config.HeroClasses
+	if p:GetAttribute("InTrials") then
+		return false -- в Коридоре у всех оружие ближнего боя
+	end
 	local c = p:GetAttribute("HeroClass")
 	local cls = HC and c and c ~= "order" and HC[c]
 	return cls and cls.weapon and cls.weapon.ranged and true or false

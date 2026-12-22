@@ -895,9 +895,9 @@ end
 -- Поставить класс и пересчитать героя: способности и предметы прошлого класса сбрасываются
 local function changeClass(player, class)
 	local hum = aliveHumanoid(player.Character)
-	-- в матче смена класса не лечит: доля здоровья остаётся прежней (отчёт dot 65)
+	-- в матче и в Коридоре смена класса не лечит: доля здоровья остаётся прежней (отчёты dot 65 и 149)
 	local share = hum and hum.MaxHealth > 0 and hum.Health / hum.MaxHealth or 1
-	local inMatch = player:GetAttribute("MatchSide") ~= nil
+	local inFight = player:GetAttribute("MatchSide") ~= nil or player:GetAttribute("InTrials") ~= nil
 	player:SetAttribute("HeroClass", class)
 	player:SetAttribute("ClassOpen", nil)
 	Skills.reset(player)
@@ -907,7 +907,7 @@ local function changeClass(player, class)
 	applyItems(player)
 	hum = aliveHumanoid(player.Character)
 	if hum then
-		hum.Health = inMatch and math.max(1, hum.MaxHealth * share) or hum.MaxHealth
+		hum.Health = inFight and math.max(1, hum.MaxHealth * share) or hum.MaxHealth
 		giveSword(player.Character) -- маг с посохом, остальные с мечом
 	end
 end
@@ -1142,8 +1142,11 @@ local function sameTeam(a, b)
 	return sa ~= nil and sa == sb
 end
 
--- Дальнобойное оружие класса (посох мага) или nil — меч
+-- Дальнобойное оружие класса (посох мага) или nil — меч. В Коридоре у всех в руке оружие Коридора, оно ближнее.
 function Heroes.weapon(player)
+	if player:GetAttribute("InTrials") then
+		return nil
+	end
 	local c = player:GetAttribute("HeroClass")
 	local cls = Config.HeroClasses[c] and c ~= "order" and Config.HeroClasses[c] or Config.HeroClasses[Config.HeroClasses.order[1]]
 	local w = cls and cls.weapon
