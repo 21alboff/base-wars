@@ -105,6 +105,11 @@ local function finishModel(model, root, spec, hipHeight, rig, attach)
 	hum.HealthDisplayDistance = 60
 	hum.RequiresNeck = false
 	hum.BreakJointsOnDeath = false
+	-- Детали существа не сталкиваются с землёй, держит его только Humanoid. В этих состояниях он не держит,
+	-- и существо после сильного толчка или в воде уходило под землю.
+	for _, state in ipairs({ "FallingDown", "Ragdoll", "Physics", "Seated", "Climbing", "Swimming" }) do
+		hum:SetStateEnabled((Enum.HumanoidStateType :: any)[state], false)
+	end
 	hum.Parent = model
 	model.PrimaryPart = root
 	model:SetAttribute("Creep", true)
@@ -632,6 +637,37 @@ local function leaderAlive(camp)
 	return false
 end
 
+-- Корень заметно ниже, чем должен стоять над землёй: поднимаем. Во время толчка и разбега не вмешиваемся.
+local SUNK = 1.2
+local footParams = RaycastParams.new()
+footParams.FilterType = Enum.RaycastFilterType.Include
+footParams.IgnoreWater = true
+local footAt = -math.huge
+local function liftSunk(c, now)
+	if c.dashUntil or now < (c.liftAt or 0) then
+		return
+	end
+	c.liftAt = now + (c.target and 0.2 or 1)
+	if now - footAt > 5 then
+		footAt = now
+		local world = workspace:FindFirstChild("World")
+		footParams.FilterDescendantsInstances = { workspace.Terrain, world and world:FindFirstChild("Roads") }
+	end
+	local pos = c.root.Position
+	-- сначала от самого корня (под мостом настил над головой — не земля), и только если земли ниже нет — сверху
+	local hit = workspace:Raycast(pos + Vector3.new(0, 1, 0), Vector3.new(0, -13, 0), footParams)
+		or workspace:Raycast(pos + Vector3.new(0, 14, 0), Vector3.new(0, -14, 0), footParams)
+	if not hit then
+		return
+	end
+	local stand = hit.Position.Y + c.hum.HipHeight + c.root.Size.Y / 2
+	if pos.Y < stand - SUNK then
+		local v = c.root.AssemblyLinearVelocity
+		c.root.AssemblyLinearVelocity = Vector3.new(v.X, 0, v.Z)
+		c.root.CFrame += Vector3.new(0, stand + 0.1 - pos.Y, 0)
+	end
+end
+
 local function push(c, velocity, duration)
 	local att = Instance.new("Attachment")
 	att.Parent = c.root
@@ -1054,6 +1090,7 @@ local function think(c, now, list)
 		c.model:PivotTo(CFrame.new(c.home + Vector3.new(0, 2, 0)) * c.root.CFrame.Rotation)
 		return
 	end
+	liftSunk(c, now)
 	local spec = c.spec
 	local camp = c.camp
 	local pos = c.root.Position

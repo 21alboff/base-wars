@@ -503,10 +503,121 @@ end
 ------------------------------------------------------------------
 -- Кадр
 ------------------------------------------------------------------
-local function apply(st, dt, dead)
+-- Посадка на землю. Humanoid держит корень на одной высоте, а земля под существом с наклоном, и в замахе тело ещё
+-- приседает: ноги уходили под землю, сильнее всего у голема. Поэтому лучами узнаём высоту земли под каждой ногой,
+-- ставим тело на неё, зверя наклоняем по склону, а ногу, которая всё равно ниже земли, поднимаем (верх уходит в тело).
+local RAY_EVERY = 0.1
+local MAX_BURIED = 14 -- корень глубже этого не вытаскиваем: сервер сам вернёт существо домой
+local AIRBORNE = 2.5 -- корень выше этого над землёй — существо подбросило, к земле не тянем
+local rayParams = RaycastParams.new()
+rayParams.FilterType = Enum.RaycastFilterType.Include
+rayParams.IgnoreWater = true
+local function groundParts()
+	local list = { workspace.Terrain }
+	local world = workspace:FindFirstChild("World")
+	local roads = world and world:FindFirstChild("Roads")
+	if roads then
+		table.insert(list, roads) -- мосты и съезды; перила и фонари лежат отдельно, в RoadsDecor
+	end
+	return list
+end
+local paramsAt = -math.huge
+
+-- Точки подошв в осях корня: носок и пятка каждой ноги, у великана ещё и оба края широкой ступни
+local function buildSoles(st)
+	st.soles = {}
+	local floor = -(st.hip + st.size.Y / 2)
+	local s = st.scale
+	for name, m in pairs(st.joints) do
+		if string.sub(name, 1, 3) == "Leg" then
+			local c = m.C0.Position
+			local toe, heel = st.giant and 1.3 or 0.45 * s, st.giant and 0.8 or 0.2 * s
+			local points = {}
+			for _, x in ipairs(st.giant and { -0.8, 0.8 } or { 0 }) do
+				for _, z in ipairs({ -toe, heel }) do
+					-- g — земля под точкой относительно подошвы в покое: плюс — земля выше
+					table.insert(points, { at = Vector3.new(c.X + x, floor, c.Z + z), g = 0 })
+				end
+			end
+			table.insert(st.soles, { name = name, pivot = c, points = points })
+		end
+	end
+end
+
+local function readGround(st, now)
+	local cf = st.root.CFrame
+	if now < (st.rayAt or 0) or (st.rayCf and (cf.Position - st.rayCf.Position).Magnitude < 0.05
+		and cf.LookVector:Dot(st.rayCf.LookVector) > 0.999) then
+		return
+	end
+	st.rayAt = now + RAY_EVERY
+	st.rayCf = cf
+	if now - paramsAt > 5 then
+		paramsAt = now
+		rayParams.FilterDescendantsInstances = groundParts()
+	end
+	st.grounded = true
+	for _, sole in ipairs(st.soles) do
+		for _, point in ipairs(sole.points) do
+			local w = cf * point.at
+			-- сначала с высоты корня (под мостом настил над головой — не земля), и только если земли ниже нет — сверху
+			local from = Vector3.new(w.X, cf.Position.Y + 1, w.Z)
+			local hit = workspace:Raycast(from, Vector3.new(0, -MAX_BURIED, 0), rayParams)
+				or workspace:Raycast(from + Vector3.new(0, MAX_BURIED, 0), Vector3.new(0, -MAX_BURIED, 0), rayParams)
+			if hit then
+				point.g = hit.Position.Y - w.Y
+			else
+				st.grounded = false -- земли не нашли (обрыв, рельеф ещё не подъехал): стоим как поставил сервер
+			end
+		end
+	end
+end
+
+-- Подъём тела и наклон по склону (без учёта позы), сглаженные
+local function groundBase(st, dt)
+	local lift, pitch, roll = 0, 0, 0
+	if st.grounded and #st.soles > 0 then
+		local lo, hi, sum = math.huge, -math.huge, 0
+		local front, back, left, right, spanZ, spanX = 0, 0, 0, 0, 0, 0
+		for _, sole in ipairs(st.soles) do
+			local g = 0
+			for _, point in ipairs(sole.points) do
+				g += point.g / #sole.points
+			end
+			lo, hi, sum = min(lo, g), max(hi, g), sum + g
+			if sole.pivot.Z < 0 then front += g else back += g end
+			if sole.pivot.X < 0 then left += g else right += g end
+			spanZ, spanX = max(spanZ, abs(sole.pivot.Z) * 2), max(spanX, abs(sole.pivot.X) * 2)
+		end
+		if st.giant then
+			lift = lo + (hi - lo) * 0.3 -- великан стоит прямо, верхняя по склону нога согнута
+		else
+			lift = sum / #st.soles
+			pitch = clamp(math.atan2((front - back) / 2, spanZ), -0.6, 0.6)
+			roll = clamp(math.atan2((right - left) / 2, spanX), -0.35, 0.35)
+		end
+		if lift < -AIRBORNE then
+			lift, pitch, roll = 0, 0, 0
+		end
+	end
+	local k = st.lift and min(1, dt * 12) or 1
+	st.lift = (st.lift or 0) + (lift - (st.lift or 0)) * k
+	st.pitch = (st.pitch or 0) + (pitch - (st.pitch or 0)) * k
+	st.roll = (st.roll or 0) + (roll - (st.roll or 0)) * k
+end
+
+local function setJoint(st, name, move)
+	st.joints[name].Transform = move
+	local b = st.bones and st.bones[name]
+	if b then
+		b[1].Transform = b[3] * move * b[2]
+	end
+end
+
+local function apply(st, now, dt, dead)
 	-- Сглаживание: резкие смены (отмена замаха тычком) не дёргают, удары всё равно видны
 	local a = dead and 1 or min(1, dt * 16)
-	for name, m in pairs(st.joints) do
+	for name in pairs(st.joints) do
 		local p = st.pose[name]
 		local t = target[name]
 		if t then
@@ -514,13 +625,48 @@ local function apply(st, dt, dead)
 				p[i] += (t[i] - p[i]) * a
 			end
 		end
-		local move = CFrame.new(p[1], p[2], p[3]) * CFrame.Angles(p[4], p[5], p[6])
-		m.Transform = move
-		local b = st.bones and st.bones[name]
-		if b then
-			b[1].Transform = b[3] * move * b[2]
+	end
+	if not st.soles then
+		buildSoles(st)
+	end
+	readGround(st, now)
+	groundBase(st, dt)
+
+	local b = st.pose.Body
+	local body = CFrame.new(b[1], b[2] + st.lift, b[3])
+	if not dead then
+		body *= CFrame.Angles(st.pitch, 0, st.roll)
+	end
+	body *= CFrame.Angles(b[4], b[5], b[6])
+	for name in pairs(st.joints) do
+		if name ~= "Body" and string.sub(name, 1, 3) ~= "Leg" then
+			local p = st.pose[name]
+			setJoint(st, name, CFrame.new(p[1], p[2], p[3]) * CFrame.Angles(p[4], p[5], p[6]))
 		end
 	end
+	for _, sole in ipairs(st.soles) do
+		local p = st.pose[sole.name]
+		local lean = 0
+		if not dead then
+			-- тело наклонилось — нога в бедре отклоняется обратно и остаётся под телом
+			lean = st.giant and -b[4] or -st.pitch * 0.6
+		end
+		local turn = CFrame.Angles(p[4] + lean, p[5], p[6])
+		local move = CFrame.new(p[1], p[2], p[3]) * turn
+		if st.grounded and not dead then
+			local buried = 0
+			for _, point in ipairs(sole.points) do
+				local at = body * (sole.pivot + move * (point.at - sole.pivot))
+				buried = max(buried, point.at.Y + point.g - at.Y)
+			end
+			if buried > 0 then
+				local up = body:VectorToObjectSpace(Vector3.new(0, min(buried, st.giant and 2.4 or 0.9 * st.scale), 0))
+				move = CFrame.new(up) * move
+			end
+		end
+		setJoint(st, sole.name, move)
+	end
+	setJoint(st, "Body", body)
 end
 
 -- Сколько секунд ждать между обновлениями существа; nil — сейчас его не видно
@@ -592,7 +738,7 @@ local function step()
 				end
 				poseHurt(st, srv)
 			end
-			apply(st, dt, dead)
+			apply(st, now, dt, dead)
 		end
 	end
 end

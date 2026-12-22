@@ -364,6 +364,7 @@ end
 function Inst:GetAttribute(k) return rawget(self, "__attrs")[k] end
 function Inst:Raycast() return nil end
 function Inst:SetNetworkOwner() end
+function Inst:SetStateEnabled() end
 function Inst:FindFirstChild(n)
 	for _, c in ipairs(rawget(self, "__children")) do
 		if c.Name == n then return c end

@@ -138,11 +138,12 @@ def poses(src, out, size, name):
     os.remove(path)
     if res.returncode:
         sys.exit(res.stdout + res.stderr)
-    frames = []
+    frames, low = [], []
     for line in res.stdout.strip().splitlines():
         if "|" not in line:
             continue
         label, rest = line.split("|", 1)
+        label, _, ground = label.partition("@")
         mats = {}
         for part in filter(None, rest.split(";")):
             b, *nums = part.split()
@@ -151,6 +152,12 @@ def poses(src, out, size, name):
             M[:3, 3], M[:3, :3] = f[:3], f[3:].reshape(3, 3)
             mats[b] = M
         frames.append((label, mats))
+        if ground:
+            h, sx, sz = map(float, ground.split())
+            V = skin(rig, mats)
+            feet = np.char.startswith(np.array([rig.g.nodes[j].name for j in rig.skin.joints])[rig.J[np.arange(len(V)), rig.W.argmax(1)].astype(int)], "Leg")
+            over = (V[:, 1] - h - sx * V[:, 0] - sz * V[:, 2])[feet]
+            low.append((over.min(), label))
     V0 = skin(rig)
     # перепонки: ребро, которое в какой-то позе растянулось далеко от своей длины (рука срослась с поясом и т. п.)
     E = np.r_[rig.I[:, :2], rig.I[:, 1:], rig.I[:, [0, 2]]]
@@ -162,6 +169,11 @@ def poses(src, out, size, name):
     dom = rig.J[np.arange(len(V0)), rig.W.argmax(1)].astype(int)
     pairs = sorted({"/".join(sorted((names[dom[a]], names[dom[b]]))) for a, b in E[bad]})
     print("%s: %d поз, растянутых рёбер %d %s, самое длинное +%.0f%% роста" % (name, len(frames), bad.sum(), " ".join(pairs), 100 * grow.max() / H))
+    for d, label in low:
+        print("  %-28s ступня над землёй %+.2f" % (label, d))
+    sunk = [label for d, label in low if d < (-0.6 if ":" in label else -0.25)]  # в ударе ступне можно чуть глубже
+    if sunk or not low:
+        sys.exit("%s: ступни под землёй: %s" % (name, ", ".join(sunk) or "нет ни одного кадра с землёй"))
     foot = V0[:, 1].min()
     sc = size * 0.55 / max(np.ptp(V0[:, 1]), np.ptp(V0[:, 2]))
     cols = 5
