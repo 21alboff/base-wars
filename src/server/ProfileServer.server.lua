@@ -6,8 +6,11 @@ local Races = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"
 local Profiles = require(script.Parent:WaitForChild("Profiles"))
 
 Profiles.onLoaded(function(player, data)
-	if player:GetAttribute("Race") == nil and data.lastRace and Races.isValid(data.lastRace) then
-		player:SetAttribute("Race", data.lastRace)
+	local current = player:GetAttribute("Race")
+	if Races.isValid(current) then
+		Profiles.setLastRace(player, current) -- выбрал или приехал с ней в комнату раньше, чем загрузился профиль
+	else
+		player:SetAttribute("Race", Races.isValid(data.lastRace) and data.lastRace or Races.Default)
 	end
 	player:GetAttributeChangedSignal("Race"):Connect(function()
 		local race = player:GetAttribute("Race")

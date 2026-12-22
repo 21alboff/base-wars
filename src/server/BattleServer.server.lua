@@ -2279,21 +2279,15 @@ end)
 
 -- Друзья вернулись из комнаты матча: собираем их группу заново, когда оба на сервере.
 -- Группа собирается, только если каждый из её людей пришёл с одним и тем же составом.
-local pendingParty = {} -- [userId] = { ids = {...}, at = os.clock() }
+local pendingParty = {} -- [userId] = { ids = {...}, at = os.clock(), key = комната и состав }
 local REFORM_WAIT = 45 -- столько ждём остальных: застрявшего комната отправляет следом через 30 с
 -- Собрать группу из тех, кто вернулся с составом key. partial — не все дошли: хватит и двоих
 local function reform(ids, key, partial)
-	local list = {}
-	for _, id in ipairs(ids) do
+	local list = Parties.gather(pendingParty, ids, key, os.clock(), function(id)
 		local p = Players:GetPlayerByUserId(id)
-		local mine = pendingParty[id]
-		if p and mine and mine.key == key and os.clock() - mine.at <= 120 and not Parties.partyOf(parties, p) and not moving[p] then
-			table.insert(list, p)
-		elseif not partial then
-			return -- ждём остальных
-		end
-	end
-	if Parties.form(parties, list) then
+		return p and not Parties.partyOf(parties, p) and not moving[p] and p or nil
+	end, partial)
+	if list and Parties.form(parties, list) then
 		for _, p in ipairs(list) do
 			pendingParty[p.UserId] = nil
 			removeFromQueue(p) -- состав поменялся: одиночный поиск снимается
@@ -2302,13 +2296,13 @@ local function reform(ids, key, partial)
 	end
 end
 local function tryReform(player)
-	local groups = Rooms.readBackParties(player)
+	local groups, roomId = Rooms.readBackParties(player)
 	if not groups then
 		return
 	end
 	for _, ids in ipairs(groups) do
 		if table.find(ids, player.UserId) then
-			pendingParty[player.UserId] = { ids = ids, at = os.clock(), key = table.concat(ids, ",") }
+			pendingParty[player.UserId] = { ids = ids, at = os.clock(), key = roomId .. ":" .. table.concat(ids, ",") }
 			local key = pendingParty[player.UserId].key
 			reform(ids, key)
 			-- кто-то так и не доехал до матча или вышел: через REFORM_WAIT собираем вернувшихся (отчёт dot 108)

@@ -90,7 +90,7 @@ function ModeSelect.new(parent, opts)
 	self.hint.TextColor3 = Color3.fromRGB(215, 220, 230)
 
 	-- сложность бота: только в зонах против ботов
-	self.difficultyRow = make("Frame", { Name = "Difficulty", BackgroundTransparency = 1, Size = UDim2.fromOffset(220, 32) }, self.frame)
+	self.difficultyRow = make("Frame", { Name = "Difficulty", BackgroundTransparency = 1, Size = UDim2.fromOffset(220, 46) }, self.frame)
 	self.difficultyButtons = {}
 	for i, id in ipairs(Config.Bot.order) do
 		local b = button(self.difficultyRow, "Difficulty_" .. id, Config.Bot.levels[id].name, COLORS.neutral, function()
@@ -102,7 +102,7 @@ function ModeSelect.new(parent, opts)
 			end
 		end)
 		b.TextSize = 13
-		b.Size = UDim2.fromOffset(70, 32)
+		b.Size = UDim2.fromOffset(70, 46)
 		b.Position = UDim2.fromOffset((i - 1) * 75, 0)
 		self.difficultyButtons[id] = b
 	end
@@ -192,11 +192,11 @@ function ModeSelect:layout(compact)
 	self.W = compact and 220 or 420
 	self.buttonH = compact and 56 or 48
 	local W = self.W
-	self.difficultyRow.Size = UDim2.fromOffset(W, 32)
+	self.difficultyRow.Size = UDim2.fromOffset(W, 46)
 	local bw = math.floor((W - 2 * 5) / 3)
 	for i, id in ipairs(self.Config.Bot.order) do
 		local b = self.difficultyButtons[id]
-		b.Size = UDim2.fromOffset(bw, 32)
+		b.Size = UDim2.fromOffset(bw, 46)
 		b.Position = UDim2.fromOffset((i - 1) * (bw + 5), 0)
 	end
 	self.status.TextSize = 14
@@ -274,7 +274,7 @@ function ModeSelect:refresh(lobby, info)
 		end
 		if mode.vsBots then
 			self.difficultyRow.Visible = true
-			table.insert(rows, { self.difficultyRow, 32 })
+			table.insert(rows, { self.difficultyRow, 46 })
 		end
 	end
 

@@ -207,6 +207,24 @@ function Parties.sides(party, perSide)
 	return sides
 end
 
+-- Друзья вернулись из матча: кого собрать в группу. pending[userId] = { key, at } — кто с каким матчем
+-- и составом пришёл; key у каждого матча свой, поэтому записи двух матчей одного состава не смешиваются.
+-- find(id) — игрок на этом сервере, если он свободен. partial — не все дошли: берём тех, кто есть.
+-- Возвращает список игроков или nil (ждём остальных).
+function Parties.gather(pending, ids, key, now, find, partial)
+	local list = {}
+	for _, id in ipairs(ids) do
+		local mine = pending[id]
+		local p = mine and mine.key == key and now - mine.at <= 120 and find(id) or nil
+		if p then
+			table.insert(list, p)
+		elseif not partial then
+			return nil
+		end
+	end
+	return list
+end
+
 function Parties.form(s, list)
 	if #list < 2 or #list > Parties.MAX then
 		return nil

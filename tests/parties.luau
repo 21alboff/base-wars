@@ -143,6 +143,25 @@ do
 	check(clean and Modes.sideOf(clean, 11) == Modes.sideOf(clean, 22), "в описании матча друзья на одной стороне")
 end
 
+-- Возврат из матча: группа собирается только из записей одной и той же комнаты
+do
+	local here = { [1] = "a", [2] = "b", [3] = "c" }
+	local function find(id)
+		return here[id]
+	end
+	local ids = { 1, 2, 3 }
+	local pending = { [1] = { key = "M1:1,2,3", at = 0 }, [2] = { key = "M1:1,2,3", at = 0 } }
+	check(Parties.gather(pending, ids, "M1:1,2,3", 10, find) == nil, "третий ещё не вернулся: ждём")
+	local two = Parties.gather(pending, ids, "M1:1,2,3", 45, find, true)
+	check(two and #two == 2, "третий не вернулся: собираем двоих")
+	pending[3] = { key = "M2:1,2,3", at = 10 }
+	check(Parties.gather(pending, ids, "M1:1,2,3", 20, find) == nil, "запись другого матча того же состава не подходит")
+	check(#Parties.gather(pending, ids, "M2:1,2,3", 20, find, true) == 1, "в новом матче пока один вернувшийся")
+	pending[1], pending[2] = { key = "M2:1,2,3", at = 20 }, { key = "M2:1,2,3", at = 20 }
+	check(#(Parties.gather(pending, ids, "M2:1,2,3", 30, find) or {}) == 3, "все трое из второго матча")
+	check(Parties.gather(pending, ids, "M2:1,2,3", 131, find) == nil, "запись старше двух минут не действует")
+end
+
 if failed == 0 then
 	print("parties: все проверки прошли")
 else
