@@ -70,9 +70,13 @@ src/client/CombatFeel.client.lua   — ощущение удара: поворо
 src/client/WeaponLook.client.lua   — модели оружия поверх серверного HeroSword: посох мага, кинжал Лиходея, длинный меч Повелителя мёртвых, след взмаха (только картинка)
 src/client/SkillAction.client.lua  — движения героя в способностях: сальто скачка, рывок, выпады, силуэты, удары о землю, камера; падение героя (только картинка)
 src/shared/SkillPoses.lua          — позы этих движений по кадрам; посмотреть без Studio: tests/preview/skillposes.py
-src/client/StrikeFx.lua            — движок света для боя: серпы, ленты, купола, молнии, осколки из лучей (Beam) без картинок; в лёгкой графике предел 90 лучей вместо 280
+src/client/StrikeFx.lua            — движок света для боя: серпы, ленты, купола, молнии, осколки из лучей (Beam), шипы, вихрь, цветок и листья; картинки рисует и загружает tools/textures/make_fx.py; в лёгкой графике предел 90 лучей вместо 280
 src/client/HitPunch.lua            — сочное попадание: белая вспышка цели, искры по ходу удара, отлёт с наклоном, хлопок на кубики при гибели; зовут HeroCombat, BattleFX и CreepLife
 src/client/SkillShow.lua           — постановка каждой способности трёх классов и ударов серии; ролики без Studio: node tests/preview/skillshow.mjs папка
+src/shared/LevelUpRules.lua        — показ опыта и нового уровня героя: наполнение полоски, пауза перед взрывом, прибавка (проверяет tests/levelup.luau)
+src/client/XpShow.lua              — опыт, каким его видит игрок: ждёт шарики и праздник; окно выбора усиления открывается после него
+src/client/LevelUpFX.client.lua    — шарики опыта, свечение, конфетти, надпись «УРОВЕНЬ N!» и прибавка; столб света и кольца — LevelShow.lua (проверка: render.py levelup)
+src/client/ZoneShow.lua            — опасные зоны: вихрь и листья в замахе, шипы, огненный тесак и смерч в ударе, лужа тьмы, безопасный купол; зовёт CombatFeel (проверяет tests/zones.py, ролики — skillshow.mjs папка zone.)
 src/shared/WeaponShapes.lua        — размеры частей оружия (пишет tools/hdcloud/weapon_sculpt.py)
 src/shared/HandGrip.lua             — где у аватара ладонь: по точке хвата кисти, а не по её размеру
 src/client/NecroLook.client.lua    — вид скелетов и костяной стены Повелителя мёртвых поверх серверных деталей (только картинка)
@@ -100,6 +104,8 @@ src/shared/TrialRules.lua          — Коридор испытаний: ору
 src/server/Trials/                 — Коридор испытаний на сервере: вход и выход, оружие, манекен, бой с таймером; Build.lua — постройка коридора, Monsters.lua — свои копии существ
 src/server/TrialServer.server.lua  — запускает Коридор и вешает вход на портал в лобби
 src/client/TrialUI.client.lua      — оружие, таймер до ярости, подсказка и итог боя в Коридоре
+src/shared/TrialBosses.lua         — выход боссов Коридора: позы спящих, пробуждение по частям, секунды показа, подписи на карточке
+src/client/TrialBoss.client.lua    — показ выхода: решётка, гул, камера от ног к лицу, имя, полоса здоровья, рёв (только картинка и звук; кадр без Studio: render.py trialintro@5:4.2 — зал и секунда, «s» в конце — короткий показ)
 src/shared/Economy.lua             — лавка гоблина в лобби: товары, цены, предложение дня, казна и доход замков, обмен монет, открытые базы (проверяет tests/economy.luau)
 src/shared/ShopProducts.lua        — номера товаров за Robux из кабинета; пока 0, кнопки Robux нет
 src/server/LobbyShopServer.server.lua — покупки за печати и выдача оплаченного за Robux (ProcessReceipt)

@@ -2382,7 +2382,7 @@ if SCENARIO == "props" then
 	end
 end
 
-if SCENARIO == "trials" or SCENARIO == "trialsview" then
+if SCENARIO == "trials" or SCENARIO == "trialsview" or SCENARIO == "trialintro" then
 	-- Коридор испытаний без Studio. trials — прогон логики: вход, палка, манекен, бой на время, победа, проигрыш,
 	-- гибель, выход и начало матча. trialsview — коридор с существами для картинок.
 	local clock = 1000
@@ -2519,13 +2519,40 @@ if SCENARIO == "trials" or SCENARIO == "trialsview" then
 	check("вход открыт из лобби", Trials.enter(A) == true and Trials.isInside(A) and A:GetAttribute("InTrials") == true)
 	local c = corridor()
 	check("коридор построен", c ~= nil)
-	local nParts = 0
+	local nParts, nSleep = 0, 0
+	local beds = c:FindFirstChild("Sleepers")
 	for _, d in ipairs(c:GetDescendants()) do
 		if d:IsA("BasePart") then
-			nParts += 1
+			if d:IsDescendantOf(beds) then
+				nSleep += 1
+				check("спящий стоит на якоре и не мешает ходить", d.Anchored and not d.CanCollide)
+				table.remove(checks)
+			else
+				nParts += 1
+			end
 		end
 	end
 	check("в коридоре не больше 230 деталей (" .. nParts .. ")", nParts <= 230)
+	check("спящие боссы не больше 280 деталей (" .. nSleep .. ")", nSleep <= 280)
+	do -- спящие стоят во всех залах, по одному на каждое существо
+		local want = 0
+		for _, def in ipairs(Rules.Levels) do
+			want += #def.pack
+		end
+		check("боссы уже в залах (" .. #beds:GetChildren() .. ")", #beds:GetChildren() == want)
+		for _, m in ipairs(beds:GetChildren()) do
+			check("спящий не считается целью", not m:GetAttribute("TrialMonster") and m:FindFirstChildOfClass("Humanoid") == nil)
+			table.remove(checks)
+			-- ни одна часть не под полом: нижняя точка повёрнутого бруска
+			for _, p in ipairs(m:GetChildren()) do
+				local cf, size = p.CFrame, p.Size
+				local half = (math.abs(cf.RightVector.Y) * size.X + math.abs(cf.UpVector.Y) * size.Y + math.abs(cf.ZVector.Y) * size.Z) / 2
+				local low = cf.Y - half - (c.Floor.Position.Y + 1)
+				check(string.format("%s: %s не ниже пола (%.2f)", m.Name, p.Name, low), low > -0.45)
+				table.remove(checks)
+			end
+		end
+	end
 	check("герой перенесён в зал силы, далеко за картой", root.Position.Z > 1000)
 	-- оружие героя (меч или посох мага): прозрачность всех его деталей, если она одна; иначе -1
 	local function weaponAlpha(b)
@@ -2543,12 +2570,109 @@ if SCENARIO == "trials" or SCENARIO == "trialsview" then
 	check("в руке оружие Коридора, меч спрятан", body:FindFirstChild("TrialStick") ~= nil and weaponAlpha(body) == 1)
 	check("интерфейс получил состояние", last("State", function(d) return d.inside end) ~= nil)
 
-	if SCENARIO == "trialsview" then
+	local Bosses = require("TrialBosses")
+	if SCENARIO == "trialintro" then
+		-- Выход босса целиком: сервер и настоящий клиентский скрипт вместе, кадр в заданную секунду
+		local hall, second, short = string.match(RACE or "5:4.2", "(%d+):([%d%.]+)(s?)")
+		hall, second = tonumber(hall), tonumber(second)
+		PlayersService.LocalPlayer = A
+		workspace.CurrentCamera = Instance.new("Camera")
+		workspace.CurrentCamera.CFrame = CFrame.new()
+		workspace.CurrentCamera.ViewportSize = Vector2.new(844, 390)
+		workspace.CurrentCamera.CameraType = Enum.CameraType.Custom
+		local inst = getmetatable(workspace)
+		inst.Emit = function() end
+		inst.BindToRenderStep = function(service, _, _, fn)
+			service.RenderStepped:Connect(fn)
+		end
+		workspace.CurrentCamera.FieldOfView = 70
+		Enum.RenderPriority = { Camera = { Value = 200 } }
+		local pg = Instance.new("PlayerGui")
+		pg.Name = "PlayerGui"
+		pg.Parent = A
+		RS:FindFirstChild("TrialRemotes").Request.FireServer = nil
+		require("TrialUI")
+		require("TrialBoss")
+		local State = RS:FindFirstChild("TrialRemotes").State
+		local sent = #__FIRED
+		local function deliver()
+			while sent < #__FIRED do
+				sent += 1
+				if __FIRED[sent].remote == "State" and __FIRED[sent].player == A then
+					State.OnClientEvent:__fire(__FIRED[sent].data)
+				end
+			end
+		end
+		local data = require("ProfileSchema").defaults()
+		require("Profiles").get = function()
+			return data
+		end
+		data.trials.reached = 10
+		if short == "s" then
+			data.trials.best[tostring(hall)] = 30
+		end
+		local prompt
+		for _, d in ipairs(c:GetDescendants()) do
+			if d.ClassName == "ProximityPrompt" and d.ObjectText == "Уровень " .. hall then
+				prompt = d
+			end
+		end
+		prompt.Triggered:__fire(A)
+		for _, m in ipairs(c:GetChildren()) do
+			if m:GetAttribute("TrialMonster") then
+				m.PrimaryPart.AssemblyLinearVelocity = Vector3.zero
+			end
+		end
+		deliver()
+		local started = clock
+		while clock - started < second - 1e-6 do
+			clock += 1 / 30
+			runDue()
+			RunService.Heartbeat:__fire(1 / 30)
+			deliver()
+			RunService.RenderStepped:__fire(1 / 30)
+		end
+		-- как видит игрок: спрятанные детали не рисуем
+		for _, p in ipairs(c:GetDescendants()) do
+			if p:IsA("BasePart") and p.LocalTransparencyModifier == 1 then
+				p.Transparency = 1
+			end
+		end
+		for _, p in ipairs(workspace.TrialBossFX:GetChildren()) do
+			if p:IsA("BasePart") and p.Name == "Ring" and p.Transparency < 1 then
+				p.Transparency = 0
+			end
+		end
+		for _, p in ipairs(body.HeroSword:GetDescendants()) do -- в Коридоре меч и посох спрятаны
+			if p:IsA("BasePart") then
+				p.Transparency = 1
+			end
+		end
+		-- герой фигурой из трёх кубиков
+		for _, q in ipairs({ { 0, 0, 2, 2, 1 }, { 0, 1.7, 1.2, 1.2, 1.2 }, { 0, -2, 1.8, 2, 0.9 } }) do
+			local p = Instance.new("Part")
+			p.Size = Vector3.new(q[3], q[4], q[5])
+			p.CFrame = root.CFrame * CFrame.new(q[1], q[2], 0)
+			p.Color = Color3.fromRGB(240, 205, 60)
+			p.Parent = workspace
+		end
+		root.Transparency = 1
+		local cam = workspace.CurrentCamera.CFrame
+		if workspace.CurrentCamera.CameraType.Name == "Custom" then
+			cam = CFrame.lookAt(root.Position + Vector3.new(0, 4, -5), root.Position + Vector3.new(0, 1.5, 0))
+		end
+		local look = cam.Position + cam.LookVector * 10
+		print(string.format("-- spawn|%.2f,%.2f,%.2f|%.2f,%.2f,%.2f", cam.X, cam.Y, cam.Z, look.X, look.Y, look.Z))
+		local card, bar = pg.TrialBoss.Card, pg.TrialBoss.BossBar
+		print("-- fov|" .. workspace.CurrentCamera.FieldOfView)
+		print(string.format("-- ui|%s|%s|%s|%s|%.2f", tostring(card.Visible), card.BossName.Text, card.BossTitle.Text, tostring(bar.Visible), bar.Fill.Size.X.Scale))
+	elseif SCENARIO == "trialsview" then
 		-- Для картинки: волк в 1 зале, кабан в 3-м — в виде готовых существ, без боя
 		local Monsters = require("Monsters")
 		local B = require("Build")
 		local origin = c.Floor.Position + Vector3.new(0, 1, -c.Floor.Size.Z / 2 + 2)
 		print(string.format("-- origin %.0f %.0f %.0f", origin.X, origin.Y, origin.Z))
+		beds:Destroy()
 		Monsters.spawn("Wolf", origin + Vector3.new(-4, 0, B.HALL + 30), origin.Y, c, {}, 0)
 		Monsters.spawn("Wolf", origin + Vector3.new(5, 0, B.HALL + 34), origin.Y, c, {}, 0)
 		Monsters.spawn("Boar", origin + Vector3.new(0, 0, B.HALL + 2 * B.ROOM + 30), origin.Y, c, {}, 0)
@@ -2622,6 +2746,8 @@ if SCENARIO == "trials" or SCENARIO == "trialsview" then
 		plates[1].Triggered:__fire(A)
 		local run = last("State").run
 		check("бой начат: уровень 1, таймер " .. Rules.Levels[1].time .. " с", run ~= nil and run.level == 1 and run.endsAt > 0)
+		check("первая встреча: полный выход босса", run.intro and run.intro.full == true and run.intro.startAt == clock)
+		check("таймер ждёт конца выхода", math.abs(run.endsAt - clock - Bosses.Full.length - Rules.Levels[1].time) < 0.01)
 		local gate1 = nil
 		for _, d in ipairs(c:GetChildren()) do
 			if d.Name == "Gate" and (not gate1 or d.Position.Z < gate1.Position.Z) then
@@ -2636,8 +2762,17 @@ if SCENARIO == "trials" or SCENARIO == "trialsview" then
 			end
 		end
 		check("в зале волк", wolf ~= nil and wolf:FindFirstChildOfClass("Humanoid").MaxHealth == Rules.packHp(1)[1])
+		check("пока волк встаёт, спящего в зале нет", #beds:GetChildren() == 19)
 		local hpBefore = hum.Health
 		faceTo(wolf, 3)
+		clock += 1
+		Attack:__fire(A, "light", { wolf }, {})
+		step(Bosses.Full.length - 1.5)
+		check("во время выхода волк не кусает и не получает урона", hum.Health == hpBefore and wolf:GetAttribute("Waking") == 1
+			and wolf:FindFirstChildOfClass("Humanoid").Health == Rules.packHp(1)[1] and wolf.PrimaryPart.Anchored == true)
+		step(0.7)
+		check("выход закончился: бой идёт, время полное", last("State").run.intro == nil and wolf:GetAttribute("Waking") == nil
+			and wolf.PrimaryPart.Anchored == false and math.abs(last("State").run.endsAt - clock - Rules.Levels[1].time) < 0.5)
 		step(3) -- волк кусает героя
 		check("волк кусает героя (" .. hpBefore .. " -> " .. hum.Health .. ")", hum.Health < hpBefore)
 		local swings = 0
@@ -2661,6 +2796,9 @@ if SCENARIO == "trials" or SCENARIO == "trialsview" then
 		check("бой на 2 уровне начат", last("State").run ~= nil and last("State").run.level == 2)
 		hum.Health = hum.MaxHealth
 		root.CFrame = CFrame.new(root.Position.X, root.Position.Y, root.Position.Z - 200) -- убежал от волков
+		Request:__fire(A, "skip")
+		check("выход босса можно пропустить", last("State").run.intro == nil)
+		Request:__fire(A, "skip") -- лишнее нажатие ничего не меняет
 		step(Rules.Levels[2].time + 0.3)
 		check("время вышло: ярость, герой ещё жив", last("State").run ~= nil and last("State").run.enraged and hum.Health > 0)
 		step(Rules.ENRAGE_DELAY + 0.3)
@@ -2678,7 +2816,9 @@ if SCENARIO == "trials" or SCENARIO == "trialsview" then
 
 		-- Уровень 2: гибель героя
 		hum.Health = hum.MaxHealth
+		check("после боя спящие снова в залах (" .. #beds:GetChildren() .. ")", #beds:GetChildren() == 20)
 		plates[2].Triggered:__fire(A)
+		check("повторная попытка: выход короткий", last("State").run.intro and last("State").run.intro.full == false)
 		hum.Health = 0
 		hum.Died:__fire()
 		res = last("State", function(d) return d.result end)
@@ -3534,7 +3674,7 @@ if SCENARIO == "ui" then
 		local root = localPlayer.Character:FindFirstChild("HumanoidRootPart")
 		localPlayer.Character.PrimaryPart = root
 		heartbeat:__fire(1)
-		local card = find("HomeQuest", "Step")
+		local card = find("HomeQuestCard", "Step")
 		if not shown(card) and not shown(find("BattleUI", "Status")) then
 			bad("нет карточки квеста: " .. when)
 		end
@@ -3967,7 +4107,7 @@ if SCENARIO == "ui" then
 				end
 				page("квест базы " .. race)
 				lobbyCard("квест базы " .. race, {})
-				local t = find("HomeQuest", "StepText")
+				local t = find("HomeQuestCard", "StepText")
 				if utf8.len(t.Text) * 11 * 0.56 > 2.6 * select(3, rect(t)) then
 					bad("карточка квеста: не влезает «" .. t.Text .. "»")
 				end
@@ -4038,34 +4178,73 @@ if SCENARIO == "ui" then
 				quest(c[1], c[2], nil, c.coins, c.status)
 				root.CFrame = origin * (c[2] and CFrame.new(100, 3, 0) or CFrame.new(-84, -2, -172))
 				heartbeat:__fire(1)
-				local card = find("HomeQuest", "Step")
+				local card = find("HomeQuestCard", "Step")
 				if not shown(card) then
 					bad("нет карточки задания на шаге " .. c[1])
 				end
 				inside(card, "карточка задания")
 				apart({ { card, "карточка задания" }, { find("HomeBaseUI", "CollectionButton").Parent, "плашка замка" } })
-				local head, far = find("HomeQuest", "StepTitle"), find("HomeQuest", "Distance")
+				local head, far = find("HomeQuestCard", "StepTitle"), find("HomeQuestCard", "Distance")
 				if utf8.len(head.Text) * 10 * 0.6 > select(3, rect(head)) then
 					bad("карточка задания: не влезает «" .. head.Text .. "»")
 				end
 				if not shown(far) or not string.find(far.Text, "%d м") then
 					bad("карточка задания: нет расстояния на шаге " .. c[1])
 				end
-				print("-- карточка: " .. head.Text .. " / " .. find("HomeQuest", "StepText").Text .. " / " .. far.Text)
-				local t = find("HomeQuest", "StepText")
+				print("-- карточка: " .. head.Text .. " / " .. find("HomeQuestCard", "StepText").Text .. " / " .. far.Text)
+				local t = find("HomeQuestCard", "StepText")
 				local _, _, w = rect(t)
 				if utf8.len(t.Text) * 11 * 0.56 > 2.6 * w then -- мельче 14 буквы только на узком экране, там три строки
 					bad("карточка задания: не влезает «" .. t.Text .. "»")
 				end
-				-- земля на стад выше расчётной: дорожка поднимается вместе с ней
-				rawset(workspace, "Raycast", function(_, from) return { Position = from - Vector3.new(0, 3, 0) } end)
+				-- бугристая земля, местами на семь стадов выше расчётной: ни одна стрелка не уходит под неё
+				local function hill(p)
+					local at = origin:PointToObjectSpace(p)
+					return 14.5 + require("HomeQuest").floor(require("HomeWorlds").get("Kingdom"), at.X, at.Z) + 2.5 * math.sin(p.X / 5) + 2 * math.sin(p.Z / 4)
+				end
+				rawset(workspace, "Raycast", function(_, from, way)
+					local y = hill(from)
+					return y <= from.Y and y >= from.Y + way.Y and { Position = Vector3.new(from.X, y, from.Z) } or nil
+				end)
 				root.CFrame *= CFrame.new(0, 0, 12)
 				heartbeat:__fire(1)
+				heartbeat:__fire(0.01) -- стрелки встают на новую дорожку на следующем кадре
 				rawset(workspace, "Raycast", nil)
 				local marks = workspace:FindFirstChild("HomeQuestMarks")
 				if not marks or #marks:GetChildren() < 10 then
 					bad("нет стрелок на земле на шаге " .. c[1])
 				end
+				for _, p in ipairs(marks and marks:GetChildren() or {}) do
+					if p:IsA("BasePart") and p.Size.Z == 2.6 and p.Position.Y < hill(p.Position) then
+						bad(string.format("стрелка под землёй на %.1f на шаге %s", hill(p.Position) - p.Position.Y, c[1]))
+					end
+				end
+			end
+			-- окна замка, лавка, коллекция, статистика и управляющий: открылось одно, остальные закрылись; карточка их не закрывает
+			local castle = find("HomeBaseUI", "CastlePicker")
+			local all = { { castle, "Visible" }, { find("HomeQuest", "Window"), "Visible" }, { pg.LobbyShop, "Enabled" }, { pg.Collection, "Enabled" }, { pg.Stats, "Enabled" } }
+			local questCard = find("HomeQuestCard", "Step")
+			for _, first in ipairs(all) do
+				for _, second in ipairs(all) do
+					if first ~= second then
+						first[1][first[2]] = true
+						second[1][second[2]] = true
+						if first[1][first[2]] or not second[1][second[2]] then
+							bad("окно " .. second[1].Name .. " открылось поверх " .. first[1].Name)
+						end
+					end
+				end
+				first[1][first[2]] = true
+				heartbeat:__fire(1)
+				local holder = first[2] == "Enabled" and first[1] or first[1]:FindFirstAncestorOfClass("ScreenGui")
+				if shown(questCard) and (require("UiFit").compact(holder) or pg.HomeQuestCard.DisplayOrder >= (holder.DisplayOrder or 0)) then
+					bad("карточка задания лежит на окне " .. first[1].Name)
+				end
+				first[1][first[2]] = false
+			end
+			heartbeat:__fire(1)
+			if not shown(questCard) then
+				bad("карточка задания не вернулась после окон")
 			end
 			-- занятия у зданий: каждое начинается, помещается на экран и убирает за собой
 			local human = localPlayer.Character:FindFirstChildOfClass("Humanoid") or Instance.new("Humanoid")
@@ -4116,7 +4295,7 @@ if SCENARIO == "ui" then
 					end
 				end
 				heartbeat:__fire(1) -- карточка задания прячется на время занятия
-				apart({ { panel, "занятие " .. p.id }, { find("HomeQuest", "Step"), "карточка задания" }, { find("HomeBaseUI", "CollectionButton").Parent, "плашка замка" } })
+				apart({ { panel, "занятие " .. p.id }, { find("HomeQuestCard", "Step"), "карточка задания" }, { find("HomeBaseUI", "CollectionButton").Parent, "плашка замка" } })
 				find("HomePlay", "Leave").Activated:__fire()
 				if shown(panel) or human.WalkSpeed ~= 16 or human.Sit or workspace:FindFirstChild("HomePlayGate") or workspace:FindFirstChild("HomePlayShot") or root.Anchored then
 					bad("занятие " .. p.id .. " не убрало за собой")
@@ -4167,7 +4346,7 @@ if SCENARIO == "ui" then
 			fakeProfile.base = keep
 			RS.ProfileRemotes.Snapshot.OnClientEvent:__fire({ profile = fakeProfile, status = "ok" })
 			heartbeat:__fire(1)
-			if shown(find("HomeQuest", "Step")) then
+			if shown(find("HomeQuestCard", "Step")) then
 				bad("карточка задания осталась в лобби")
 			end
 		end
@@ -5184,4 +5363,199 @@ if SCENARIO == "sites" then
 			end
 		end
 	end
+end
+
+-- Прокачка в бою (LevelUpFX, XpShow, полоска SkillsUI): опыт за кэмп, новый уровень, окно выбора усиления.
+-- levelup@640x340 печатает ещё и рамки по кадрам, чтобы нарисовать их
+if SCENARIO == "levelup" then
+	local clock = 100
+	os = setmetatable({ clock = function() return clock end }, { __index = os })
+	local later = {}
+	task.wait = function()
+		if coroutine.isyieldable() then
+			coroutine.yield()
+		end
+	end
+	task.spawn = function(f, ...)
+		local ok, err = coroutine.resume(coroutine.create(f), ...)
+		assert(ok, err)
+	end
+	task.delay = function(t, f, ...) table.insert(later, { clock + t, f, ... }) end
+	local RS, Run = game:GetService("ReplicatedStorage"), game:GetService("RunService")
+	local function folder(name, kids)
+		local f = Instance.new("Folder")
+		f.Name, f.Parent = name, RS
+		for _, k in ipairs(kids or {}) do
+			local r = Instance.new("RemoteEvent")
+			r.Name, r.Parent = k, f
+		end
+		return f
+	end
+	folder("Shared")
+	local hit = folder("HeroRemotes", { "Skill", "ChooseClass", "Hit" }).Hit
+	local me = Instance.new("Player")
+	local pg = Instance.new("PlayerGui")
+	pg.Name, pg.Parent = "PlayerGui", me
+	game:GetService("Players").LocalPlayer = me
+	local character = Instance.new("Model")
+	local root = Instance.new("Part")
+	root.Name, root.Parent = "HumanoidRootPart", character
+	root.CFrame = CFrame.new(0, 3, 0)
+	character.Parent = workspace
+	me.Character = character
+	me:SetAttribute("HeroClass", "mage")
+	local battleUi, lobbyBox = Instance.new("ScreenGui"), Instance.new("Frame")
+	battleUi.Name, battleUi.Parent = "BattleUI", pg
+	lobbyBox.Name, lobbyBox.Visible, lobbyBox.Parent = "LobbyBox", false, battleUi
+
+	local failed = 0
+	local function check(ok, text)
+		if not ok then
+			failed += 1
+			print("-- НЕ ТАК: " .. text)
+		end
+	end
+	local W, H
+	local function screen(w, h, touch)
+		W, H = w, h
+		local UIS = game:GetService("UserInputService")
+		UIS.TouchEnabled, UIS.KeyboardEnabled, UIS.MouseEnabled = touch, not touch, not touch
+		workspace.CurrentCamera = { ViewportSize = Vector2.new(w, h), CFrame = CFrame.new(0, 12, 14), WorldToViewportPoint = function(_, p)
+			return Vector3.new(w / 2 + p.X * h / 24, h * 0.56 - (p.Y - 3) * h / 24, 20), true
+		end }
+	end
+	local pw, ph = string.match(RACE or "", "(%d+)x(%d+)")
+	local dumping = pw ~= nil
+	screen(tonumber(pw) or 640, tonumber(ph) or 340, not pw or tonumber(ph) < 700)
+	local function rect(obj)
+		if obj.ClassName == "ScreenGui" then
+			return 0, 0, W, H, 1
+		end
+		local px, py, w0, h0, ps = rect(obj.Parent)
+		local own = obj:FindFirstChildOfClass("UIScale")
+		local s, S, P, A = own and own.Scale or 1, obj.Size, obj.Position or UDim2.new(), obj.AnchorPoint or Vector2.zero
+		local w, h = (S.X.Scale * w0 + S.X.Offset * ps) * s, (S.Y.Scale * h0 + S.Y.Offset * ps) * s
+		return px + P.X.Scale * w0 + P.X.Offset * ps - A.X * w, py + P.Y.Scale * h0 + P.Y.Offset * ps - A.Y * h, w, h, ps * s
+	end
+	require("SkillsUI")
+	require("LevelUpFX")
+	local fx, skills = pg.LevelUpFX, pg.SkillsUI
+	local pick = pg.SkillsModal.Pick
+	local bar = skills.Level
+	local function dump(t)
+		if not dumping then
+			return
+		end
+		print(string.format("-- FRAME %.2f", t))
+		for _, g in ipairs({ skills, pg.SkillsModal, fx }) do
+			for _, d in ipairs(g:GetDescendants()) do
+				local o, on = d, d:IsA("GuiObject") and d.Name ~= "ClassButton"
+				while on and o ~= g do
+					on, o = o.Visible ~= false, o.Parent
+				end
+				if on then
+					local x, y, w, h = rect(d)
+					local c, tc = d.BackgroundColor3 or Color3.new(1, 1, 1), d.TextColor3 or Color3.new(1, 1, 1)
+					local st = d:FindFirstChildOfClass("UIStroke")
+					print("-- G\t" .. table.concat({ x, y, w, h, d.Rotation or 0, d.BackgroundTransparency or 0, c.R, c.G, c.B, tc.R, tc.G, tc.B,
+						d.TextScaled and 1 or 0, d.TextSize or 12, d.TextXAlignment and d.TextXAlignment.Name or "Center", d:FindFirstChildOfClass("UICorner") and 1 or 0,
+						st and st.Transparency or 1, st and st.Thickness or 0, d.TextTransparency or 0, d.Text or "" }, "\t"))
+				end
+			end
+		end
+	end
+	local seen = {}
+	local function pass(seconds, dt, each)
+		local t = 0
+		while t < seconds do
+			clock += dt
+			t += dt
+			for i = #later, 1, -1 do
+				if later[i][1] <= clock then
+					local l = table.remove(later, i)
+					l[2](table.unpack(l, 3))
+				end
+			end
+			local x, y, w, h = rect(bar)
+			bar.AbsolutePosition, bar.AbsoluteSize = Vector2.new(x, y), Vector2.new(w, h)
+			Run.Heartbeat:__fire(dt)
+			Run.RenderStepped:__fire(dt)
+			dump(t)
+			if each then
+				each(t)
+			end
+		end
+	end
+
+	-- начало матча
+	me:SetAttribute("MatchSide", 1)
+	me:SetAttribute("Skill_Q", "A")
+	check(bar.Visible and pick.Visible == false, "в матче полоска опыта видна, окна выбора нет")
+	-- сервер: опыт, уровень и карточки меняются сразу, потом приходит место награды
+	local function camp(xp, level, cards)
+		me:SetAttribute("XP", (me:GetAttribute("XP") or 0) + xp)
+		if level then
+			me:SetAttribute("HeroLevel", level)
+		end
+		if cards then
+			me:SetAttribute("Cards", cards)
+		end
+		hit.OnClientEvent:__fire({ position = Vector3.new(6, 4, -2), xp = xp })
+	end
+	local cards = {}
+	for i, c in ipairs(Config.HeroUpgrades.cards) do
+		cards[i] = i <= 3 and c.id or nil
+	end
+	for _, dt in ipairs(dumping and { 0.05 } or { 1 / 60, 1 / 7 }) do
+		me:SetAttribute("MatchSide", nil)
+		me:SetAttribute("XP", 0)
+		me:SetAttribute("HeroLevel", 1)
+		me:SetAttribute("Cards", nil)
+		me:SetAttribute("MatchSide", 1)
+		camp(150)
+		local most = 0
+		pass(2, dt, function()
+			most = math.max(most, #fx:GetChildren())
+		end)
+		local fill = bar:GetChildren()
+		check(most > 3, "за опыт летят шарики")
+		check(fx:FindFirstChild("LevelUp") == nil, "без нового уровня праздника нет")
+		local text
+		for _, d in ipairs(fill) do
+			text = d.ClassName == "TextLabel" and d.Text or text
+		end
+		check(string.find(text, "150") ~= nil, "полоска дошла до 150: " .. tostring(text))
+		-- новый уровень: праздник раньше окна выбора, окно открывается само
+		camp(100, 2, table.concat(cards, ","))
+		check(not pick.Visible, "окно выбора ждёт праздника")
+		local cardAt, pickAt, last = nil, nil, nil
+		pass(5, dt, function(t)
+			local c = fx:FindFirstChild("LevelUp")
+			if c then
+				cardAt = cardAt or t
+				check(not pick.Visible, "окно выбора не ложится на надпись")
+				last = c
+				local x, y, w, h = rect(c)
+				check(x >= 0 and y >= 0 and x + w <= W and y + h <= H * 0.5, "надпись на экране и выше героя")
+				seen.title, seen.damage, seen.hp = c.Title.Text, c.Damage.Text, c.Health.Text
+			end
+			if pick.Visible then
+				pickAt = pickAt or t
+			end
+		end)
+		check(cardAt ~= nil and seen.title == "УРОВЕНЬ 2!", "надпись: " .. tostring(seen.title))
+		check(seen.damage == "УРОН +3" and seen.hp == "ЗДОРОВЬЕ +25", "прибавка мага: " .. tostring(seen.damage) .. ", " .. tostring(seen.hp))
+		check(#cards < 3 or pickAt ~= nil, "после праздника окно выбора открылось")
+		check(#fx:GetChildren() == 1, "после праздника на экране ничего не осталось")
+		print(string.format("-- кадр %.3f с: надпись через %.2f с, окно выбора через %.2f с, рамок в слое до %d", dt, cardAt or -1, pickAt or -1, most))
+	end
+	-- матч кончился посреди праздника: всё убирается
+	camp(150, 3)
+	pass(0.4, 0.05)
+	me:SetAttribute("MatchSide", nil)
+	check(#fx:GetChildren() == 1, "конец матча убирает шарики и надпись")
+	pass(2, 0.05)
+	check(failed == 0 and fx:FindFirstChild("LevelUp") == nil, "после матча праздника нет")
+	print("-- прокачка в бою: ошибок " .. failed)
+	assert(failed == 0, "прокачка в бою")
 end

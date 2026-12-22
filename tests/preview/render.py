@@ -29,6 +29,7 @@ MODULES = {
     "Temple": "src/shared/LightProfiles/Temple.lua",
     "Pirates": "src/shared/LightProfiles/Pirates.lua",
     "UiFit": "src/client/UiFit.lua",
+    "OneWindow": "src/client/OneWindow.lua",
     "Theme": "src/client/Theme.lua",
     "Modes": "src/shared/Modes.lua",
     "Parties": "src/shared/Parties.lua",
@@ -36,6 +37,10 @@ MODULES = {
     "ModeSelect": "src/client/ModeSelect.lua",
     "Rooms": "src/server/Rooms.lua",
     "DraftUI": "src/client/DraftUI.client.lua",
+    "LevelUpRules": "src/shared/LevelUpRules.lua",
+    "XpShow": "src/client/XpShow.lua",
+    "LevelShow": "src/client/LevelShow.lua",
+    "LevelUpFX": "src/client/LevelUpFX.client.lua",
     "SkillsUI": "src/client/SkillsUI.client.lua",
     "ShopUI": "src/client/ShopUI.client.lua",
     "LaneDefenseUI": "src/client/LaneDefenseUI.client.lua",
@@ -121,6 +126,9 @@ MODULES = {
     "MatchRewards": "src/shared/MatchRewards.lua",
     "Cosmetics": "src/server/Cosmetics.lua",
     "TrialRules": "src/shared/TrialRules.lua",
+    "TrialBosses": "src/shared/TrialBosses.lua",
+    "TrialBoss": "src/client/TrialBoss.client.lua",
+    "TrialUI": "src/client/TrialUI.client.lua",
     "Trials": "src/server/Trials/init.lua",
     "Build": "src/server/Trials/Build.lua",
     "Monsters": "src/server/Trials/Monsters.lua",
@@ -431,6 +439,8 @@ VIEWS = {
     "home": [("top", (0, 520, -1799), (0, 10, -1800)), ("spawn", None, None), ("high", (-190, 150, -1990), (0, 10, -1800)), ("back", (190, 150, -1610), (0, 10, -1800))],
     "cosmetics": [("banners", (-19, 9, 10), (-19, 7, -12)), ("parade", (0, 14, 36), (0, 4, 6)), ("close", (-34, 6, 18), (-34, 3.5, 6))],
     "trials": [],
+    # выход босса глазами игрока: trialintro@зал:секунда, например trialintro@5:4.2; камеру сообщает сам сценарий
+    "trialintro": [("shot", None, None)],
     # коридор первого игрока: origin (-110, 40, 1400), вдоль +Z
     "trialsview": [("hall", (-98, 54, 1404), (-110, 44, 1426)), ("rooms", (-110, 95, 1420), (-110, 40, 1520)),
                    ("boar", (-100, 50, 1564), (-110, 42, 1592)), ("far", (-110, 100, 1640), (-110, 40, 1735))],
@@ -479,9 +489,11 @@ if __name__ == "__main__":
             continue
         if eye is None:  # вид из точки появления сообщает сам сценарий
             eye, target = [tuple(map(float, q.split(","))) for q in next(l for l in info if l.startswith("-- spawn|")).split("|")[1:]]
-        p = os.path.join(outdir, "%s_%s%s.png" % (base, name, ("_" + race) if race else ""))
+        p = os.path.join(outdir, "%s_%s%s.png" % (base, name, ("_" + race.replace(":", "_")) if race else ""))
         if base in ("lobbycastle", "lobbylife", "home"):  # солнце игры (15:18) светит с запада; угол обзора камеры Roblox 70
             render(mesh, eye, target, p, fov=70, W=1400, H=788, sun=(-0.65, 0.65, 0.3))
+        elif base == "trialintro":
+            render(mesh, eye, target, p, fov=float(next(l for l in info if l.startswith("-- fov|"))[7:]), W=960, H=540, sun=(-0.4, 0.7, -0.5))
         else:
             render(mesh, eye, target, p)
         print("нарисовано", p)

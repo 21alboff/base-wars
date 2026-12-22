@@ -128,12 +128,25 @@ local function play(name, pos, opts)
 	return s
 end
 
-Bank.ui = function(name)
-	play(name, nil, { steady = true })
+Bank.ui = function(name, pitch)
+	play(name, nil, { steady = true, pitch = pitch })
 end
-Bank.at = function(name, pos)
-	if typeof(pos) == "Vector3" then
-		play(name, pos, { near = 12, far = 160, life = 4 })
+-- extra: pitch, volume, life, important; fade — за сколько секунд до конца life звук плавно затихает
+Bank.at = function(name, pos, extra)
+	if typeof(pos) ~= "Vector3" then
+		return
+	end
+	local opts = { near = 12, far = 160, life = 4 }
+	for k, v in pairs(extra or {}) do
+		opts[k] = v
+	end
+	local s = play(name, pos, opts)
+	if s and opts.fade then
+		task.delay(math.max(0, opts.life - opts.fade), function()
+			if s.Parent then
+				TweenService:Create(s, TweenInfo.new(opts.fade), { Volume = 0 }):Play()
+			end
+		end)
 	end
 end
 
@@ -243,6 +256,9 @@ local function lobbyRace()
 end
 
 local function pickMusic()
+	if player:GetAttribute("BossMusic") and player:GetAttribute("InTrials") then
+		return "Boss" -- бой в Коридоре: ставит TrialBoss с первого движения босса до конца боя
+	end
 	if not state or state.phase == "ended" or not state.turn then
 		if endedAt and os.clock() - endedAt < 6 then
 			return nil -- после итога несколько секунд тишины, чтобы победа или поражение прозвучали чисто
@@ -298,9 +314,11 @@ StateEvent.OnClientEvent:Connect(function(s)
 	setMusic(pickMusic())
 end)
 
-player:GetAttributeChangedSignal("Race"):Connect(function()
-	setMusic(pickMusic())
-end)
+for _, name in ipairs({ "Race", "BossMusic", "InTrials" }) do
+	player:GetAttributeChangedSignal(name):Connect(function()
+		setMusic(pickMusic())
+	end)
+end
 
 ------------------------------------------------------------------
 -- События боя: башни, ворота, залп

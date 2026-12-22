@@ -18,6 +18,7 @@ local Races = require(Shared:WaitForChild("Races"))
 local ProfileClient = require(script.Parent:WaitForChild("ProfileClient"))
 local HomeTour = require(script.Parent:WaitForChild("HomeTour"))
 local UiFit = require(script.Parent:WaitForChild("UiFit"))
+local OneWindow = require(script.Parent:WaitForChild("OneWindow"))
 local RequestEvent = ReplicatedStorage:WaitForChild("HomeBaseRemotes"):WaitForChild("Request")
 
 local player = Players.LocalPlayer
@@ -53,6 +54,7 @@ local window = make("Frame", {
 }, gui)
 make("UICorner", { CornerRadius = UDim.new(0, 10) }, window)
 UiFit.fit(window, { margin = 8 })
+OneWindow.add(window, "Visible")
 local title = text(window, "Title", UDim2.fromOffset(W - 2 * PAD - 56, 26), UDim2.fromOffset(PAD, 12), 20, GOLD)
 local body = text(window, "Body", UDim2.fromOffset(W - 2 * PAD, 146), UDim2.fromOffset(PAD, 58), 16)
 body.Font = Enum.Font.GothamMedium
@@ -103,41 +105,7 @@ local function fill(page)
 	second.Size, second.Position = UDim2.fromOffset(220, 48), UDim2.fromOffset(W - PAD - 220, y)
 end
 
--- Окна замка (HomeBaseUI), лавка, коллекция и статистика не лежат под этим окном и не ложатся на него
-local others = {} -- окно -> true: за ним уже следим
-local function closeOthers()
-	local castle = player.PlayerGui:FindFirstChild("HomeBaseUI")
-	for _, w in ipairs(castle and castle:GetChildren() or {}) do
-		if w:GetAttribute("Window") then
-			w.Visible = false
-			if not others[w] then
-				others[w] = true
-				w:GetPropertyChangedSignal("Visible"):Connect(function()
-					if w.Visible and window.Visible then
-						close()
-					end
-				end)
-			end
-		end
-	end
-	for _, name in ipairs({ "LobbyShop", "Collection", "Stats" }) do
-		local g = player.PlayerGui:FindFirstChild(name)
-		if g then
-			g.Enabled = false
-			if not others[g] then
-				others[g] = true
-				g:GetPropertyChangedSignal("Enabled"):Connect(function()
-					if g.Enabled and window.Visible then
-						close()
-					end
-				end)
-			end
-		end
-	end
-end
-
 local function open(f)
-	closeOthers()
 	shown = f
 	fill(f())
 	window.Visible = true
@@ -355,10 +323,12 @@ end)
 ------------------------------------------------------------------
 -- Карточка задания и стрелки
 ------------------------------------------------------------------
+-- своё окно ниже всех остальных: карточка не закрывает ни одного
+local cardGui = make("ScreenGui", { Name = "HomeQuestCard", ResetOnSpawn = false, DisplayOrder = -1 }, player.PlayerGui)
 local card = make("Frame", {
 	Name = "Step", Size = UDim2.fromOffset(300, 70), BackgroundColor3 = Color3.fromRGB(22, 26, 36),
 	BackgroundTransparency = 0.12, BorderSizePixel = 0, Visible = false,
-}, gui)
+}, cardGui)
 make("UICorner", { CornerRadius = UDim.new(0, 8) }, card)
 local pointer = text(card, "Pointer", UDim2.fromOffset(44, 36), UDim2.fromOffset(6, 5), 28, GOLD)
 pointer.TextXAlignment, pointer.TextYAlignment = Enum.TextXAlignment.Center, Enum.TextYAlignment.Center
@@ -379,19 +349,19 @@ for _, label in ipairs({ cardTitle, cardText }) do -- на узком телеф
 	make("UITextSizeConstraint", { MaxTextSize = 14, MinTextSize = 10 }, label)
 end
 local function placeCard()
-	local w = UiFit.area(gui).X
+	local w = UiFit.area(cardGui).X
 	if not player:GetAttribute("InHomeBase") then
 		-- в лобби сверху посередине строка поиска боя: карточка у левого края
 		card.Size = UDim2.fromOffset(w < 700 and 214 or 300, 70)
-		card.Position = UDim2.fromOffset(8, UiFit.compact(gui) and 8 or 12)
+		card.Position = UDim2.fromOffset(8, UiFit.compact(cardGui) and 8 or 12)
 		return
 	end
 	-- слева плашка замка (до 312), по центру на компьютере, на телефоне сразу за плашкой
 	local size = math.min(300, w - 320 - 10)
 	card.Size = UDim2.fromOffset(size, 70)
-	card.Position = UiFit.compact(gui) and UDim2.fromOffset(320, 48) or UDim2.fromOffset(math.max(324, w / 2 - size / 2), 12)
+	card.Position = UiFit.compact(cardGui) and UDim2.fromOffset(320, 48) or UDim2.fromOffset(math.max(324, w / 2 - size / 2), 12)
 end
-UiFit.onResize(gui, placeCard)
+UiFit.onResize(cardGui, placeCard)
 player:GetAttributeChangedSignal("InHomeBase"):Connect(placeCard)
 
 local world = make("Folder", { Name = "HomeQuestMarks" }, workspace)
@@ -429,23 +399,44 @@ end
 for i = 1, COUNT do
 	chevrons[i] = { ghost(Vector3.new(0.7, 0.15, 2.6), GOLD), ghost(Vector3.new(0.7, 0.15, 2.6), GOLD) }
 end
--- Земля сглажена и местами выше или ниже расчётной, поэтому высоту уточняет луч: дорожка не тонет в траве.
--- Дальше трёх стадов от расчётной не верим: это крыша, ветка или ещё не подгруженный остров.
-local rays = RaycastParams.new()
-rays.FilterType, rays.IgnoreWater = Enum.RaycastFilterType.Exclude, true
-local function groundAt(land, origin, m)
-	local y = HomeQuest.floor(land, m[1], m[2])
-	local hit = workspace:Raycast(origin * Vector3.new(m[1], y + 4, m[2]), Vector3.new(0, -8, 0), rays)
-	local real = hit and origin:PointToObjectSpace(hit.Position).Y or y
-	return math.abs(real - y) <= 3 and real or y
+-- Настоящая земля сглажена и местами выше или ниже расчётной, поэтому высоту берём лучами, а не из описания острова.
+-- Рельеф ищем с запасом (уступы могут уйти от расчёта на много стадов), настил и пол только рядом с ожидаемой высотой:
+-- выше бывают крыши и ветки. Если остров ещё не подгрузился, остаётся расчётная высота.
+local BUMPS = math.ceil(COUNT * STEP / STRIP) + 1 -- бугры ищем только там, где бегут стрелки
+local LOOK = 10 -- на сколько стадов вверх и вниз искать рельеф
+local terrainRays, partRays = RaycastParams.new(), RaycastParams.new()
+terrainRays.FilterType, terrainRays.FilterDescendantsInstances = Enum.RaycastFilterType.Include, { workspace.Terrain }
+partRays.FilterType, partRays.RespectCanCollide = Enum.RaycastFilterType.Exclude, true -- трава и огни не мешают
+terrainRays.IgnoreWater, partRays.IgnoreWater = true, true
+local function groundAt(land, origin, x, z)
+	local y = HomeQuest.floor(land, x, z)
+	local function cast(top, depth, rays)
+		local hit = workspace:Raycast(origin * Vector3.new(x, top, z), Vector3.new(0, -depth, 0), rays)
+		return hit and origin:PointToObjectSpace(hit.Position).Y
+	end
+	local soil = cast(y + LOOK, 2 * LOOK, terrainRays)
+	local base = soil and math.max(soil, y) or y
+	local top = cast(base + 3, 6, partRays) -- настил, пол, лестница или тот же рельеф
+	return top or soil or y
 end
 -- Точки считаются от цели, поэтому дорожка не ползёт за игроком, когда её перекладывают
 local function layStrip(land, origin, path, length)
 	local marks = HomeQuest.marks(path, STRIP, STRIPS + 1, length % STRIP)
-	rays.FilterDescendantsInstances = { player.Character }
+	partRays.FilterDescendantsInstances = { player.Character }
 	local heights = {} -- высота земли через каждые STRIP стадов: по ней же бегут стрелки
 	for i, m in ipairs(marks) do
-		heights[i] = groundAt(land, origin, m)
+		heights[i] = groundAt(land, origin, m[1], m[2])
+	end
+	-- бугор между отметками, на самой дорожке и по бокам: поднимаем этот отрезок, чтобы он прошёл над ним
+	local between = HomeQuest.marks(path, STRIP, BUMPS, length % STRIP + STRIP / 2)
+	for i = 1, math.min(#between, #marks - 1) do
+		local m, over = between[i], 0
+		for _, s in ipairs({ -1.6, 0, 1.6 }) do
+			over = math.max(over, groundAt(land, origin, m[1] - m[4] * s, m[2] + m[3] * s) - (heights[i] + heights[i + 1]) / 2)
+		end
+		over = math.min(over, 4) -- выше уже стена, а не бугор
+		heights[i] += over
+		heights[i + 1] += over
 	end
 	for i, p in ipairs(strips) do
 		local a, b = marks[i], marks[i + 1]
@@ -465,14 +456,15 @@ local function moveChevrons(origin, path, length, heights)
 		local m = marks[i]
 		local k = (first + (i - 1) * STEP - length % STRIP) / STRIP + 1 -- между какими отметками полосы стрелка
 		local low = math.clamp(math.floor(k), 1, math.max(1, #heights))
-		local y = m and #heights > 0 and heights[low] + ((heights[low + 1] or heights[low]) - heights[low]) * math.clamp(k - low, 0, 1)
+		local h = heights[low]
+		local rise = h and (heights[low + 1] or h) - h -- подъём полосы на этом отрезке: стрелка лежит вдоль него
 		for s, p in ipairs(pair) do
-			if y then
-				local at, side = Vector3.new(m[1], y + 0.6, m[2]), s == 1 and -1 or 1
-				p.CFrame = origin * CFrame.lookAt(at, at + Vector3.new(m[3], 0, m[4])) * CFrame.new(side * 0.8, 0, 0)
+			if m and h then
+				local at, side = Vector3.new(m[1], h + rise * math.clamp(k - low, 0, 1) + 0.6, m[2]), s == 1 and -1 or 1
+				p.CFrame = origin * CFrame.lookAt(at, at + Vector3.new(m[3], rise / STRIP, m[4])) * CFrame.new(side * 0.8, 0, 0)
 					* CFrame.Angles(0, math.rad(side * 40), 0)
 			end
-			p.Parent = y and world or nil
+			p.Parent = m and h and world or nil
 		end
 	end
 end
@@ -588,6 +580,7 @@ local function update()
 		job.title = "Без сохранения · " .. (string.match(job.title, "%d+ из %d+") or job.title)
 	end
 	card.Visible = job ~= nil and player:GetAttribute("HomeBusy") == nil and (base ~= nil or lobbyFree())
+		and not (UiFit.compact(cardGui) and OneWindow.any()) -- на телефоне из-под окна торчал бы её край
 	if job then
 		cardTitle.Text, cardText.Text = job.title, job.text
 		barFill.Size = UDim2.fromScale(job.done, 1)

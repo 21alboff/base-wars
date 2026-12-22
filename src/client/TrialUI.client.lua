@@ -56,6 +56,7 @@ local title = make("TextLabel", {
 	TextSize = 18,
 	TextXAlignment = Enum.TextXAlignment.Left,
 	TextColor3 = Color3.fromRGB(255, 225, 150),
+	TextTruncate = Enum.TextTruncate.AtEnd,
 	Text = "Дубовая палка",
 }, panel)
 
@@ -67,6 +68,7 @@ local sub = make("TextLabel", {
 	TextSize = 14,
 	TextXAlignment = Enum.TextXAlignment.Left,
 	TextColor3 = Color3.fromRGB(230, 220, 200),
+	TextTruncate = Enum.TextTruncate.AtEnd,
 	Text = "",
 }, panel)
 
@@ -129,7 +131,7 @@ local levelText = make("TextLabel", {
 
 local tipText = make("TextLabel", {
 	AnchorPoint = Vector2.new(0.5, 0),
-	Position = UDim2.new(0.5, 0, 0, 88),
+	Position = UDim2.new(0.5, 0, 0, 150), -- под полосой здоровья босса (TrialBoss)
 	Size = UDim2.new(0.6, 0, 0, 50),
 	BackgroundTransparency = 1,
 	Font = Enum.Font.GothamBold,
@@ -166,12 +168,14 @@ local resultText = make("TextLabel", {
 	Text = "",
 }, resultFrame)
 
--- На узком экране телефона окна поуже
+-- На узком экране телефона окна поуже, а панель оружия в бою не заходит под таймер
+local fighting = false
 local function fitToScreen()
 	local camera = workspace.CurrentCamera
 	local w = camera and camera.ViewportSize.X or 1000
 	resultFrame.Size = UDim2.new(0, math.min(420, w - 40), 0, 150)
 	tipText.Size = UDim2.new(0, math.min(600, w - 40), 0, 50)
+	panel.Size = UDim2.new(0, fighting and math.clamp(w / 2 - 130 - 24, 150, 290) or 290, 0, 96)
 end
 fitToScreen()
 if workspace.CurrentCamera then
@@ -181,7 +185,13 @@ end
 ------------------------------------------------------------------
 -- Состояние
 ------------------------------------------------------------------
-local run = nil -- { level, name, endsAt, tip }
+local run = nil -- { level, name, endsAt, tip, limit, intro }
+local inside = false
+-- Пока камера ведёт выход босса (атрибут BossIntro ставит TrialBoss), окна Коридора спрятаны
+local function applyShown()
+	gui.Enabled = inside and not player:GetAttribute("BossIntro")
+end
+player:GetAttributeChangedSignal("BossIntro"):Connect(applyShown)
 local resultToken = nil
 local tipToken = nil
 
@@ -215,7 +225,8 @@ StateEvent.OnClientEvent:Connect(function(state)
 	if typeof(state) ~= "table" then
 		return
 	end
-	gui.Enabled = state.inside == true
+	inside = state.inside == true
+	applyShown()
 	title.Text = string.format("%s · ур. %d", state.weaponName or "", state.weapon or 1)
 	local left = state.stoneLeft or 0
 	sub.Text = string.format("Урон %d · Печати %d", state.damage or 0, state.seals or 0)
@@ -224,9 +235,12 @@ StateEvent.OnClientEvent:Connect(function(state)
 	local wasRun = run
 	run = state.run
 	timerFrame.Visible = run ~= nil
+	fighting = run ~= nil
+	fitToScreen()
 	if run then
 		levelText.Text = run.enraged and "Ярость!" or string.format("Зал %d · %s", run.level, run.name)
-		if not wasRun or wasRun.level ~= run.level then
+		-- подсказка появляется, когда выход босса закончился и начался бой
+		if not run.intro and (not wasRun or wasRun.intro or wasRun.level ~= run.level) then
 			showTip(run.tip)
 		end
 	end
@@ -251,7 +265,11 @@ RunService.Heartbeat:Connect(function(dt)
 		return
 	end
 	acc = 0
-	local left = math.max(0, run.endsAt - workspace:GetServerTimeNow())
+	if not run.endsAt then
+		return
+	end
+	-- во время выхода босса таймер стоит на полном времени зала
+	local left = math.clamp(run.endsAt - workspace:GetServerTimeNow(), 0, run.limit or math.huge)
 	timerText.Text = string.format("%d:%02d", math.floor(left / 60), math.floor(left % 60))
 	timerText.TextColor3 = left <= 10 and Color3.fromRGB(255, 110, 90) or Color3.fromRGB(255, 255, 255)
 end)

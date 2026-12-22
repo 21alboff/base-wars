@@ -40,6 +40,10 @@ SoundBank.Sfx = {
 	CampReward = { id = 9113849492, volume = 0.24, gap = 0.5 }, -- кэмп зачищен: доля золота в карман
 	BeastWindup = { id = 9120788137, volume = 0.3, gap = 0.5 }, -- зверь замахнулся (красный контур): уходи
 	ArmyUp = { id = 9119816710, volume = 0.25, gap = 1 }, -- армия выросла на уровень
+	-- новый уровень героя (LevelUpFX): шарик опыта долетел, полоска полна, взрыв
+	XpOrb = { id = 9113880475, volume = 0.1, gap = 0.05 },
+	LevelCharge = { id = 9126073318, volume = 0.2, gap = 0.4 },
+	LevelUp = { id = 9119816710, volume = 0.3, gap = 0.5 },
 	Horn = { id = 9113889788, volume = 0.35, gap = 2 }, -- Рог последнего рубежа, слышат обе стороны
 	HeroDeath = { id = 9119903025, volume = 0.22, gap = 1 }, -- свой герой погиб
 	HeroRespawn = { id = 9116394545, volume = 0.22, gap = 1 }, -- свой герой встал у алтаря
@@ -58,6 +62,15 @@ SoundBank.Sfx = {
 	-- живность лобби (LobbyLife): стая вспорхнула, чайка над ущельем, ворота замка при смене караула
 	PigeonFlap = { id = 9113444620, volume = 0.4, gap = 1.2 },
 	Gull = { id = 9118858265, volume = 0.3, gap = 8 },
+	-- выход босса в Коридоре (TrialBoss): гул, камни, карточка с именем, шаг великана, голоса
+	BossRumble = { id = 9112775165, volume = 0.5, gap = 1 },
+	BossRocks = { id = 9118693444, volume = 0.4, gap = 0.5 },
+	BossGate = { id = 9116632786, volume = 0.45, gap = 0.6 },
+	BossName = { id = 1837830084, volume = 0.6, gap = 1 },
+	BossStep = { id = 9114362615, volume = 0.3, gap = 0.2 },
+	BossRoar = { id = 9113980319, volume = 0.6, gap = 0.8 }, -- голем и тролль
+	BossGrowl = { id = 9125470992, volume = 0.6, gap = 0.8 }, -- кабан
+	BossHowl = { id = 9120790529, volume = 0.5, gap = 0.8 }, -- волки
 	Seal = { id = 9114026231, volume = 0.28, gap = 0.3 }, -- печати получены или потрачены на награду
 }
 
@@ -72,6 +85,7 @@ SoundBank.HornDuckTime = 0.8
 SoundBank.Music = {
 	Draft = { id = 1837429315, volume = 0.12 },
 	Battle = { id = 1843083729, volume = 0.10 },
+	Boss = { id = 1838618449, volume = 0.22 }, -- бой в Коридоре: одни барабаны, тяжёлые и медленные
 	Kingdom = { id = 1841702081, volume = 0.15 },
 	Midnight = { id = 1837417199, volume = 0.15 },
 	Temple = { id = 1837116454, volume = 0.15 },
@@ -93,9 +107,9 @@ function SoundBank.assetId(entry)
 end
 
 -- Скрипт Audio подменяет эти функции, когда загрузится. До этого они молчат.
--- SoundBank.ui("Buy") — звук интерфейса; SoundBank.at("GateClose", позиция) — звук в точке мира;
+-- SoundBank.ui("Buy") — звук интерфейса; SoundBank.at("GateClose", позиция, { pitch, volume, life, fade, important }) — звук в точке мира;
 -- SoundBank.staffHit(data) — если удар нанёс посох мага, играет его звук и возвращает true.
-function SoundBank.ui(_name) end
+function SoundBank.ui(_name, _pitch) end
 
 -- Общий микшер звуков (телефон). Любой скрипт перед звуком зовёт SoundBank.claim(длина, важный?):
 -- nil — пропустить; иначе место занято, и сразу после создания звука его надо отдать SoundBank.bind(место, звук).
@@ -153,7 +167,7 @@ function SoundBank.bind(rec, sound)
 	end
 	return sound
 end
-function SoundBank.at(_name, _pos) end
+function SoundBank.at(_name, _pos, _opts) end
 function SoundBank.staffHit(_data)
 	return false
 end

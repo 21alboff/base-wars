@@ -11,6 +11,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Races = require(Shared:WaitForChild("Races"))
 local Rules = require(Shared:WaitForChild("HomeBaseRules"))
+local OneWindow = require(script.Parent:WaitForChild("OneWindow"))
 local RequestEvent = ReplicatedStorage:WaitForChild("HomeBaseRemotes"):WaitForChild("Request")
 
 local player = Players.LocalPlayer
@@ -176,6 +177,7 @@ local editor = corner(make("Frame", {
 	BackgroundTransparency = 0.08,
 	Visible = false,
 }, gui))
+OneWindow.add(editor, "Visible")
 label(editor, "Жители и замок", UDim2.new(1, -60, 0, 28), UDim2.fromOffset(14, 8), 20)
 button(editor, "X", UDim2.fromOffset(34, 28), UDim2.new(1, -44, 0, 8), Color3.fromRGB(110, 60, 60), function()
 	editor.Visible = false
@@ -330,7 +332,7 @@ local function window(title, height)
 		BackgroundTransparency = 0.05,
 		Visible = false,
 	}, gui))
-	w:SetAttribute("Window", true) -- окно управляющего (HomeQuestUI) и эти окна закрывают друг друга
+	OneWindow.add(w, "Visible")
 	label(w, title, UDim2.new(1, -60, 0, 28), UDim2.fromOffset(14, 8), 20)
 	button(w, "X", UDim2.fromOffset(34, 28), UDim2.new(1, -44, 0, 8), Color3.fromRGB(110, 60, 60), function()
 		w.Visible = false

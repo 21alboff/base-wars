@@ -93,7 +93,18 @@ function C:PointToObjectSpace(v) return self:Inverse() * v end
 function C:PointToWorldSpace(v) return self * v end
 function C:VectorToWorldSpace(v) return mvec(self.r, v) end
 function C:VectorToObjectSpace(v) return mvec(self:Inverse().r, v) end
-function C:Lerp(o, t) return mk(self.p:Lerp(o.p, t), self.r) end
+-- как в Roblox: место по прямой, поворот по кратчайшей дуге
+function C:Lerp(o, t)
+	local d = mmul({ self.r[1], self.r[4], self.r[7], self.r[2], self.r[5], self.r[8], self.r[3], self.r[6], self.r[9] }, o.r)
+	local angle = math.acos(math.max(-1, math.min(1, (d[1] + d[5] + d[9] - 1) / 2)))
+	local axis = V.new(d[8] - d[6], d[3] - d[7], d[4] - d[2])
+	if angle < 1e-4 then
+		return mk(self.p:Lerp(o.p, t), self.r)
+	elseif axis.Magnitude < 1e-4 then -- ровно полоборота: ось берём из диагонали
+		axis = V.new(math.sqrt(math.max(0, (d[1] + 1) / 2)), math.sqrt(math.max(0, (d[5] + 1) / 2)) * (d[2] < 0 and -1 or 1), math.sqrt(math.max(0, (d[9] + 1) / 2)) * (d[3] < 0 and -1 or 1))
+	end
+	return mk(self.p:Lerp(o.p, t), mmul(self.r, CFrame.fromAxisAngle(axis.Unit, angle * t).r))
+end
 -- typeof как в Roblox для своих векторов и CFrame, остальное как type
 do
 	local rawTypeof = typeof or type
@@ -215,8 +226,13 @@ V2MT.__index = V2MT
 V2MT.__eq = function(a, b) return a.X == b.X and a.Y == b.Y end
 V2MT.__add = function(a, b) return Vector2.new(a.X + b.X, a.Y + b.Y) end
 V2MT.__sub = function(a, b) return Vector2.new(a.X - b.X, a.Y - b.Y) end
+V2MT.__mul = function(a, b)
+	if type(a) == "number" then a, b = b, a end
+	return Vector2.new(a.X * b, a.Y * b)
+end
 V2MT.__index = function(t, k)
 	if k == "Magnitude" then return math.sqrt(t.X * t.X + t.Y * t.Y) end
+	if k == "Lerp" then return function(a, b, u) return a + (b - a) * u end end
 	return nil
 end
 Vector2 = { new = function(x, y) return setmetatable({ X = x or 0, Y = y or 0 }, V2MT) end }
@@ -482,6 +498,7 @@ function Inst:Create(target, _, goals) -- TweenService: в рендере тви
 end
 warn = function(...) print("-- warn:", ...) end
 __FIRED = {} -- всё, что сервер отправил клиентам: { remote = имя, player = игрок или nil, data = ... }
+function Inst:Emit() end -- частицы в превью не рисуем
 function Inst:FireClient(player, data) table.insert(__FIRED, { remote = self.Name, player = player, data = data }) end
 function Inst:FireAllClients(data) table.insert(__FIRED, { remote = self.Name, data = data }) end
 function Inst:GetPlayers() return table.clone(rawget(self, "__players") or {}) end
