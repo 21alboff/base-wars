@@ -140,4 +140,8 @@ return {
 	["Green_Olive_2"] = { id = 111005758586331 },
 	["Green_Pine"] = { id = 127978499057886 },
 	["Green_Pine_2"] = { id = 81742341393843 },
+	["Lobby_Balustrade"] = { id = 102523622927104 },
+	["Lobby_Portal"] = { id = 113677686377870 },
+	["Lobby_Wall"] = { id = 132980069805287 },
+	["Lobby_WallTower"] = { id = 137734779616310 },
 }
