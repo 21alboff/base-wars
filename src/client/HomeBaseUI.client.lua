@@ -301,14 +301,14 @@ do
 	local parts = {
 		[editorRaceNote] = at(editorRaceNote, 14, 40, COL, 20, 14),
 		[countLabel] = at(countLabel, COL2, 52, COL - 4, 40, 13),
-		[editorGuestNote] = at(editorGuestNote, 14, 180, COL, 20, 14),
-		[saveButton] = at(saveButton, 14, 252, COL, 32, 16),
+		[editorGuestNote] = at(editorGuestNote, 14, 164, COL, 20, 14),
+		[saveButton] = at(saveButton, 14, 238, COL, 44, 16),
 	}
 	for i, id in ipairs(Races.Order) do
-		parts[raceButtons[id]] = at(raceButtons[id], 14 + (i - 1) % 2 * 147, 62 + (i - 1) // 2 * 60, 143, 56, 13)
+		parts[raceButtons[id]] = at(raceButtons[id], 14 + (i - 1) % 2 * 147, 60 + (i - 1) // 2 * 52, 143, 48, 13)
 	end
 	for i, id in ipairs({ "friends", "all", "nobody" }) do
-		parts[visitorButtons[id]] = at(visitorButtons[id], 14 + (i - 1) * 98, 202, 94, 44, 14)
+		parts[visitorButtons[id]] = at(visitorButtons[id], 14 + (i - 1) * 98, 186, 94, 44, 14)
 	end
 	for i, class in ipairs(Rules.Classes) do
 		local r, y = rows[class], 96 + (i - 1) * 49
