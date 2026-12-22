@@ -150,6 +150,7 @@ local SKINS = {
 	{ "Haven_Stack", "HavenRockSkin" },
 	{ "Haven_Palm", "HavenPalmSkin" },
 	{ "Haven_", "HavenSkin" }, -- остальные постройки гавани
+	{ "Home_", "IslandSkin" }, -- здания острова Королевства, своя база
 }
 local function skin(folder)
 	for _, m in ipairs(folder:GetChildren()) do

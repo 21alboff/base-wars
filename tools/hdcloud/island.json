@@ -1,0 +1,21 @@
+{
+ "comment": "Остров Королевства (своя база), слеплен скриптом Blender: /mnt/project-files/blender-proba/ostrov/island.py. Картинка одна на все, IslandSkin. Загрузка: hdcloud.py upload tools/hdcloud/island.json --out ПАПКА",
+ "items": [
+  {"name": "Home_Mill", "yaw": 180},
+  {"name": "Home_Sails", "yaw": 180},
+  {"name": "Home_Lighthouse", "yaw": 180},
+  {"name": "Home_Chapel", "yaw": 180},
+  {"name": "Home_Forge", "yaw": 180},
+  {"name": "Home_Market", "yaw": 180},
+  {"name": "Home_Winery", "yaw": 180},
+  {"name": "Home_Stable", "yaw": 180},
+  {"name": "Home_FisherHut", "yaw": 180},
+  {"name": "Home_Pier", "yaw": 180},
+  {"name": "Home_Boat", "yaw": 180},
+  {"name": "Home_StoneWall", "yaw": 180},
+  {"name": "Home_Pergola", "yaw": 180},
+  {"name": "Home_Bed", "yaw": 180},
+  {"name": "Home_Bed_2", "yaw": 180},
+  {"name": "Home_Vines", "yaw": 180}
+ ]
+}

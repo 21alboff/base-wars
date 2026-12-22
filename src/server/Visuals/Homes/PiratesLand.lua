@@ -68,6 +68,7 @@ end
 -- Огонь фонаря или костра: светящийся уголёк и свет. keep — горит и в лёгкой графике
 local function light(parent, at, size, range, bright, keep, shadows)
 	local p = Kit.noShadow(Kit.newPart(parent, Vector3.new(size, size, size), at, GLOW, M.Neon, Enum.PartType.Ball))
+	p.Transparency = size < 1 and 1 or 0 -- в фонарях светится сама картинка модели
 	local l = Instance.new("PointLight")
 	l.Color, l.Range, l.Brightness, l.Shadows = FIRE, range, bright, shadows == true
 	if keep then
@@ -119,7 +120,7 @@ local function port(ctx, parent)
 	body(put(ctx, parent, "Pier", ctx.origin * CFrame.new(22, land.quay + 0.15, 0) * CFrame.Angles(0, math.rad(90), 0)), long, 86, 1.2, 12, 0, -1.2)
 	local crane = head * CFrame.new(-11, 0, 4)
 	body(put(ctx, parent, "Crane", crane), crane, 2, 20, 2)
-	for _, c in ipairs({ { 9, 6, 30 }, { -4, 8, 200 } }) do
+	for _, c in ipairs({ { 9, -7, 100 }, { -6, -7, 75 } }) do
 		local cf = head * CFrame.new(c[1], 0, c[2]) * CFrame.Angles(0, math.rad(c[3]), 0)
 		body(put(ctx, parent, "Cargo", cf), cf, 9, 5, 4)
 	end
@@ -128,17 +129,15 @@ local function port(ctx, parent)
 	local ship = land.ship
 	local cf = ctx.origin * CFrame.new(ship.x, 0, ship.z) * CFrame.Angles(0, math.rad(ship.yaw), 0)
 	local s = put(ctx, parent, "Ship", cf)
-	s.Name = "Ship" -- качает его PiratesLife
+	s:SetAttribute("Bob", 0) -- качают его и лодки на экране игрока (PiratesLife)
 	body(s, cf, 21, 12, 46, 0, -4.4, -2)
 	body(s, cf, 18, 18, 21, 0, -4, 31.5)
 	body(s, cf, 13, 15.4, 12, 0, -4, -30)
-	for _, side in ipairs({ -1, 1 }) do -- борта; у трапа со стороны причала проём
-		body(s, cf, 0.8, 4, 25, side * 11.3, 7.6, side == 1 and 5 or -2)
-		body(s, cf, 0.8, 4, 11, side * 11.3, 7.6, -18)
-		if side == -1 then
-			body(s, cf, 0.8, 4, 8, side * 11.3, 7.6, 14)
-		end
-	end
+	-- борта; слева, у причала, проём под трап и ступень к нему
+	body(s, cf, 0.8, 4, 42, 11.3, 7.6, -3)
+	body(s, cf, 0.8, 4, 30, -11.3, 7.6, 3)
+	body(s, cf, 0.8, 4, 4.5, -11.3, 7.6, -21.8)
+	body(parent, cf, 2.4, 2, 5, -9.4, 7.6, -16)
 	for _, z in ipairs({ 29, 0, -24.5 }) do
 		body(s, cf, 2, 56, 2, 0, 7, z)
 	end
@@ -147,7 +146,7 @@ local function port(ctx, parent)
 	end
 	light(parent, cf * CFrame.new(0, 24.4, 41.8), 1.2, 30, 2, true)
 	light(parent, cf * CFrame.new(0, 12, 4), 0.4, 26, 1.4)
-	-- трап с площадки причала на палубу: проём борта в x -61…-65
+	-- трап с площадки причала на палубу, к проёму в борту
 	local from, to = ctx.origin * Vector3.new(-66, land.quay + 0.1, 9), ctx.origin * Vector3.new(-66, 11.7, -12)
 	local slope = CFrame.lookAt((from + to) / 2, to)
 	local plank = Kit.solid(Kit.newPart(parent, Vector3.new(4.4, 0.4, (to - from).Magnitude), slope, rgb(150, 116, 80), M.Planks))
@@ -158,7 +157,9 @@ local function port(ctx, parent)
 	for _, b in ipairs({ { -30, 11, 80 }, { -8, 13, 105 }, { -96, 40, 20 }, { -30, -44, 60 }, { 14, 34, 200 } }) do
 		local wet = land.ground(b[1], b[2]) or -16
 		local boat = put(ctx, parent, "Boat", ctx.origin * CFrame.new(b[1], math.max(wet, -0.8), b[2]) * CFrame.Angles(0, math.rad(b[3]), 0), 1.1)
-		boat.Name = wet < -1 and "Boat" or "Site"
+		if wet < -1 then
+			boat:SetAttribute("Bob", 1)
+		end
 	end
 end
 
@@ -169,13 +170,13 @@ local function rocks(ctx, parent)
 	for _, side in ipairs({ -1, 1 }) do -- угли в глазницах видны с террасы сквозь дымку
 		local at = skull * CFrame.new(side * 9.2, 28, -5)
 		local eye = light(parent, at, 3.2, 34, 3, true)
-		eye.Color = rgb(255, 128, 48)
+		eye.Color, eye.Name = rgb(255, 128, 48), "Eye"
 	end
 	-- скалы у моря: x, z, поворот, масштаб
 	local far = Instance.new("Folder")
 	far.Name = "FarDetail"
 	far.Parent = parent
-	for _, r in ipairs({ { "Stack", -214, 52, 30, 1.1 }, { "Stack", -204, -62, 160, 0.8 }, { "Arch", -236, 112, 60, 1.2 }, { "Stack", -258, -96, 80, 1.5 }, { "Arch", -262, -30, 100, 0.8 } }) do
+	for _, r in ipairs({ { "Stack", -214, 52, 30, 1.1 }, { "Stack", -204, -62, 160, 0.8 }, { "Arch", -236, 112, -69, 1.2 }, { "Stack", -258, -96, 80, 1.5 }, { "Arch", -262, -30, -85, 0.8 } }) do
 		put(ctx, r[1] == "Arch" and r[2] == -262 and far or parent, r[1], ctx.origin * CFrame.new(r[2], 0, r[3]) * CFrame.Angles(0, math.rad(r[4]), 0), r[5])
 	end
 	-- утёсы прячут склоны холмов за крепостью и на косах
@@ -239,7 +240,7 @@ local function greenery(ctx, parent)
 				return false
 			end
 		end
-		if x > 22 and x < 82 and math.abs(z) < 44 or x > 84 and x < 178 and math.abs(z) < 48 then
+		if x > 22 and x < 82 and math.abs(z) < 44 or x > 80 and x < 178 and math.abs(z) < 48 then
 			return false -- площадь, плац и крепость
 		end
 		return land.pathDistance(x, z) > 5 + gap / 2
