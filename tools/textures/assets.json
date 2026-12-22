@@ -1,0 +1,78 @@
+{
+ "Ashlar_color": {
+  "id": 128800860567061,
+  "sha": "d8ccc858fe65693e"
+ },
+ "Ashlar_normal": {
+  "id": 92274713066966,
+  "sha": "358d548dc67e92d1"
+ },
+ "Ashlar_rough": {
+  "id": 91246301406306,
+  "sha": "017438877790a04c"
+ },
+ "Caustics_color": {
+  "id": 92651644799884,
+  "sha": "a2dc1814ad716c1c"
+ },
+ "Paving_color": {
+  "id": 130129717823511,
+  "sha": "e8360b2c0feec627"
+ },
+ "Paving_normal": {
+  "id": 130856974669271,
+  "sha": "1bc186d510f06071"
+ },
+ "Paving_rough": {
+  "id": 81599029848889,
+  "sha": "c1437a91a0723ef9"
+ },
+ "Planks_color": {
+  "id": 82312881672649,
+  "sha": "bd70870667c3a713"
+ },
+ "Planks_normal": {
+  "id": 121335591843443,
+  "sha": "9773ab7ecbd905b3"
+ },
+ "Planks_rough": {
+  "id": 109599661268921,
+  "sha": "c80262f1040525b8"
+ },
+ "Plaster_color": {
+  "id": 127240107500908,
+  "sha": "9e56b6a290eaaf09"
+ },
+ "Plaster_normal": {
+  "id": 78695247754295,
+  "sha": "aa1442932179a4c9"
+ },
+ "Plaster_rough": {
+  "id": 139966688818809,
+  "sha": "e8a636531711dbca"
+ },
+ "Rubble_color": {
+  "id": 94040078489430,
+  "sha": "233dd68027a571e6"
+ },
+ "Rubble_normal": {
+  "id": 82137907871676,
+  "sha": "4d3fc21d64a13023"
+ },
+ "Rubble_rough": {
+  "id": 83687088198250,
+  "sha": "ffe35afc73a5165b"
+ },
+ "Shingles_color": {
+  "id": 109075042876068,
+  "sha": "00a8029d38731dcf"
+ },
+ "Shingles_normal": {
+  "id": 73751096933525,
+  "sha": "311ac96bc2aec5ae"
+ },
+ "Shingles_rough": {
+  "id": 98032756852674,
+  "sha": "f4730e4b596e94c7"
+ }
+}

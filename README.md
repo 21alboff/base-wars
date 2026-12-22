@@ -35,6 +35,8 @@ src/server/Visuals/         — вся графика
 src/server/LobbyServer.server.lua  — площадь лобби: таблица побед, статуя лучшего игрока, HD-торговец, возврат упавших с площади
 src/shared/TopRules.lua            — кто лучший игрок: победы в 1 на 1 и 2 на 2 (проверяет tests/top.luau)
 src/client/LobbyLife.client.lua    — живность площади: голуби, чайки, смена караула, ворота замка, флаги (правила — src/shared/LobbyLifeRules.lua, проверяет tests/lobbylife.luau)
+src/server/Visuals/LobbySurface.lua — рисованные материалы площади: какой детали какой MaterialVariant; сами материалы в assets/materials, рисует tools/textures/make_textures.py, загружает tools/textures/upload_textures.py
+src/client/LobbyWater.client.lua   — блики и отражение неба в чаше фонтана (только картинка)
 src/shared/Modes.lua               — режимы лобби (1 против бота, 1 на 1, 2 на 2, 2 против 2 ботов), подбор групп из очереди, описание матча (проверяет tests/modes.luau)
 src/server/Rooms.lua               — каждый матч на своём сервере: перенос группы из лобби в резервный сервер и обратно в лобби
 src/shared/Parties.lua             — группы друзей в лобби: приглашение, принять, «Готов», лидер (проверяет tests/parties.luau)
