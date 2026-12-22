@@ -32,6 +32,11 @@ check(Quest.finish(d, "Kingdom") and Quest.plotsOpen(d) and not Quest.finish(d, 
 check(Quest.step(d, "Kingdom") == nil and Quest.step(d, "Midnight") == nil and Quest.autoWorks(d), "во второй базе квеста нет")
 check(Quest.step(Schema.migrate(d), "Kingdom") == nil, "пройденный квест переживает перезаход")
 
+-- награда за квест: ровно на первое здание и один раз
+Economy.questReward(d, "Kingdom", 1000)
+check(d.base.castles.Kingdom.coins == Economy.plotOffer(d, "Kingdom", { { id = "a" } }, "a").price, "наградных монет хватает на первое здание")
+check(not Quest.start(d) and not Quest.finish(d, "Midnight"), "второй раз квест не взять и не сдать")
+
 -- сохранённый посреди квеста профиль остаётся на своём шаге и не открывается «как прежний»
 local mid = Schema.defaults()
 Quest.start(mid)
