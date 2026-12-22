@@ -5646,6 +5646,11 @@ if SCENARIO == "canopy" then
 	local camera = Instance.new("Camera")
 	camera.CameraType = Enum.CameraType.Custom
 	workspace.CurrentCamera = camera
+	local world = Instance.new("Folder")
+	world.Parent = workspace
+	Visuals.Landmarks.build(world, Visuals.Geo, Config, Visuals.Landmarks.sites(Visuals.Geo, Config))
+	Visuals.Camps.build(world, Visuals.Geo, Visuals.Camps.sites(Visuals.Geo, Config, Visuals.Landmarks.sites(Visuals.Geo, Config)))
+	local blocks = game:GetService("CollectionService"):GetTagged(Rules.BLOCK_TAG)
 	require("Canopy")
 	local function look(eye, hero, seconds)
 		camera.CFrame, root.CFrame = CFrame.new(eye), CFrame.new(hero)
@@ -5664,7 +5669,38 @@ if SCENARIO == "canopy" then
 	look(Vector3.new(0, 9, 2), Vector3.new(0, 3, -12), 1)
 	camera.CameraType = Enum.CameraType.Scriptable
 	assert(look(Vector3.new(0, 9, 2), Vector3.new(0, 3, -12), 1) == 0, "в заставке деревья должны быть целыми")
-	print("-- кроны: прозрачность включается и возвращается")
+	-- мельница: прозрачны все её детали и крылья, стены остаются твёрдыми
+	assert(#blocks > 0, "постройки не помечены")
+	local kinds = {}
+	for _, b in ipairs(blocks) do
+		kinds[b.Name] = (kinds[b.Name] or 0) + 1
+	end
+	for name, n in pairs({ Windmill = 2, Spinner = 3, Watermill = 1, Tent = 6, Ruin = 1 }) do
+		assert(kinds[name] == n, name .. ": помечено " .. tostring(kinds[name]) .. " из " .. n)
+	end
+	camera.CameraType = Enum.CameraType.Custom
+	for _, b in ipairs(blocks) do
+		local box, size = b:GetAttribute("ViewCenter"), b:GetAttribute("ViewSize")
+		local parts = {}
+		for _, d in ipairs(b:GetDescendants()) do
+			if d:IsA("BasePart") then
+				table.insert(parts, d)
+			end
+		end
+		local out = size.Z / 2 + 10
+		look((box * CFrame.new(0, 0, out)).Position, (box * CFrame.new(0, 0, -out)).Position, 1)
+		for _, d in ipairs(parts) do
+			assert(d.LocalTransparencyModifier == Rules.BlockBetween, b.Name .. ": деталь не прозрачная")
+		end
+		look(Vector3.new(4000, 9, 2), Vector3.new(4000, 3, -12), 1.5)
+		for _, d in ipairs(parts) do
+			assert(d.LocalTransparencyModifier == 0, b.Name .. ": деталь не вернулась")
+		end
+		if b.Name == "Windmill" then
+			print("-- мельница: коробка", size, "деталей", #parts)
+		end
+	end
+	print("-- кроны и постройки (" .. #blocks .. "): прозрачность включается и возвращается")
 end
 
 if SCENARIO == "sites" then

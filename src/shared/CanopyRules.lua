@@ -10,6 +10,12 @@ CanopyRules.Inside = 0.96 -- и кроны, в которую попала са�
 CanopyRules.Margin = 2.5 -- запас вокруг кроны: ветки закрывают и край экрана
 CanopyRules.Behind = 10 -- на столько стадов за героем крона тоже мешает: там стоит тот, с кем он дерётся
 
+-- Постройки: мельницы, палатки, руины, камни лагерей (Visuals/ViewBlock)
+CanopyRules.BLOCK_TAG = "ViewBlock"
+CanopyRules.BlockBetween = 0.92 -- у построек детали в несколько слоёв, поэтому прозрачнее крон
+CanopyRules.BlockMargin = 1
+CanopyRules.BlockBehind = 3 -- за героем постройка мешает, только если он стоит к ней вплотную
+
 -- Радиус кроны при масштабе 1 и доля высоты, с которой она начинается (замерено по моделям Green_*)
 CanopyRules.Radius = { oak = 10.8, pine = 10.1, birch = 3.4, bush = 2.9 }
 local START = { Olive = 0.1, Pine = 0.38 }
@@ -55,6 +61,33 @@ function CanopyRules.hide(size, start, eye, hero)
 	local t = math.clamp(-(ax * dx + ay * dy + az * dz) / dd, 0, 1)
 	local px, py, pz = ax + dx * t, ay + dy * t, az + dz * t
 	return px * px + py * py + pz * pz <= 1 and CanopyRules.Between or 0
+end
+
+-- То же для постройки: коробка размера size с центром в нуле, eye и hero в её осях
+function CanopyRules.hideBox(size, eye, hero)
+	local m = CanopyRules.BlockMargin
+	local hx, hy, hz = size.X / 2 + m, size.Y / 2 + m, size.Z / 2 + m
+	if math.abs(eye.X) <= hx and math.abs(eye.Y) <= hy and math.abs(eye.Z) <= hz then
+		return CanopyRules.Inside
+	end
+	local wx, wz = hero.X - eye.X, hero.Z - eye.Z
+	local flat = math.sqrt(wx * wx + wz * wz)
+	if flat < 0.01 then
+		return 0
+	end
+	local far = 1 + CanopyRules.BlockBehind / flat
+	local t0, t1 = 0, 1
+	for _, a in ipairs({ { eye.X, wx * far, hx }, { eye.Y, hero.Y - eye.Y, hy }, { eye.Z, wz * far, hz } }) do
+		if math.abs(a[2]) < 1e-6 then
+			if math.abs(a[1]) > a[3] then
+				return 0
+			end
+		else
+			local n, f = (-a[3] - a[1]) / a[2], (a[3] - a[1]) / a[2]
+			t0, t1 = math.max(t0, math.min(n, f)), math.min(t1, math.max(n, f))
+		end
+	end
+	return t0 <= t1 and CanopyRules.BlockBetween or 0
 end
 
 return CanopyRules
