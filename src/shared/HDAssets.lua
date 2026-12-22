@@ -162,8 +162,5 @@ return {
 	["Lobby_House_4"] = { id = 98951589680371 },
 	["Lobby_Keep"] = { id = 119928016024049 },
 	["Lobby_Palace"] = { id = 112452078996170 },
-	["Lobby_Portal"] = { id = 113677686377870 },
 	["Lobby_Tent"] = { id = 94857156569738 },
-	["Lobby_Wall"] = { id = 132980069805287 },
-	["Lobby_WallTower"] = { id = 137734779616310 },
 }
