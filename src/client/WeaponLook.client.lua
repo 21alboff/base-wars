@@ -387,6 +387,7 @@ local function dress(model)
 		t.FaceCamera = false
 		t.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 1) })
 		t.WidthScale = NumberSequence.new(1, 0.4)
+		t.Enabled = false
 		t.Parent = bladePart
 		d.trail = t
 	end
@@ -478,8 +479,8 @@ local function setShown(d, on)
 	if on then
 		repaint(d)
 	end
-	if d.trail then
-		d.trail.Enabled = on
+	if d.trail and not on then
+		d.trail.Enabled = false -- включает след только удар
 	end
 	if d.sparkle then
 		d.sparkle.Enabled = on
@@ -544,6 +545,52 @@ workspace.ChildAdded:Connect(checkBot)
 local moveParts, moveCFrames = {}, {}
 local repaintAcc = 0
 
+-- След клинка — только в ударе и в способностях: на бегу он при низком числе кадров превращался в белый
+-- треугольник. Удар своего героя виден по плечу (ShoulderPose у HeroCombat), способности любого героя —
+-- по атрибуту SkillPose (ставит SkillAction; "down" — герой сбит с ног).
+local TRAIL_JUMP = 5 -- рукоять за кадр ушла дальше: рывок или перенос, полосу через всё поле не тянем
+local shoulderPose = nil
+task.spawn(function()
+	local combat = script.Parent:WaitForChild("HeroCombat", 30)
+	shoulderPose = combat and combat:WaitForChild("ShoulderPose", 30)
+end)
+
+local function characterOf(model)
+	local holder = holders[model]
+	return holder and (holder:IsA("Player") and holder.Character or holder)
+end
+
+-- В приседе и приземлении нижний конец посоха уходил под пол, у невысоких героев заметно: на время
+-- способности посох скользит в кулаке вверх ровно настолько, чтобы стоять на земле
+local STAFF_END = 3.27 -- от середины древка до нижнего конца (Shared.WeaponShapes)
+local function staffSlide(model, cf)
+	local character = characterOf(model)
+	if not character or character:GetAttribute("SkillPose") ~= true or cf.UpVector.Y < 0.5 then
+		return cf
+	end
+	local root = character:FindFirstChild("HumanoidRootPart")
+	local hum = character:FindFirstChildOfClass("Humanoid")
+	if not root or not hum then
+		return cf
+	end
+	local floor = root.Position.Y - root.Size.Y / 2 - hum.HipHeight
+	local sunk = floor - (cf.Position.Y - cf.UpVector.Y * STAFF_END)
+	return cf * CFrame.new(0, math.clamp(sunk / cf.UpVector.Y, 0, 1.8), 0)
+end
+
+local function striking(model)
+	local holder = holders[model]
+	local character = characterOf(model)
+	if character and character:GetAttribute("SkillPose") == true then
+		return true
+	end
+	if holder == Players.LocalPlayer and shoulderPose then
+		local pose = shoulderPose.Value
+		return pose.UpVector.Y < 0.97 or pose.LookVector.Z > -0.97
+	end
+	return false
+end
+
 RunService:BindToRenderStep("WeaponLook", Enum.RenderPriority.Last.Value, function(dt)
 	local cam = workspace.CurrentCamera
 	local camPos = cam and cam.CFrame.Position or Vector3.zero
@@ -576,9 +623,15 @@ RunService:BindToRenderStep("WeaponLook", Enum.RenderPriority.Last.Value, functi
 					end
 				end
 				if d.trail then
-					d.trail.Enabled = (main.Position - camPos).Magnitude < TRAIL_DISTANCE
+					local pos = main.Position
+					local jumped = d.lastPos and (pos - d.lastPos).Magnitude > TRAIL_JUMP
+					d.lastPos = pos
+					d.trail.Enabled = not jumped and (pos - camPos).Magnitude < TRAIL_DISTANCE and striking(model)
 				end
 				local cf = main.CFrame
+				if d.kind == "staff" then
+					cf = staffSlide(model, cf)
+				end
 				for i, p in ipairs(d.parts) do
 					table.insert(moveParts, p)
 					table.insert(moveCFrames, cf * d.offsets[i])

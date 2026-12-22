@@ -355,8 +355,8 @@ local function startSkill(a, slot, variant)
 	a.skill, a.start, a.slot = skill, os.clock(), slot
 	a.exitAt, a.struck, a.slashed = nil, false, false
 	a.staff = isStaff(a.character)
+	a.character:SetAttribute("SkillPose", true) -- плечо отпускает HeroCombat, след клинка включает WeaponLook
 	if a.mine then
-		a.character:SetAttribute("SkillPose", true)
 		feel("Kick", rng:NextNumber() < 0.5 and -2 or 2, -0.8, 6)
 	end
 end
@@ -364,9 +364,7 @@ end
 local function stopSkill(a)
 	a.skill, a.travel = nil, nil
 	release(a)
-	if a.mine then
-		a.character:SetAttribute("SkillPose", nil)
-	end
+	a.character:SetAttribute("SkillPose", nil)
 end
 
 -- Герой перенёсся: from — где стоял. Тело и камера долетают до нового места.
@@ -630,7 +628,7 @@ downEvent.Event:Connect(function(seconds, back)
 	else
 		a.down = { start = now, untilT = now + seconds, back = back }
 	end
-	a.character:SetAttribute("SkillPose", true)
+	a.character:SetAttribute("SkillPose", "down")
 end)
 
 ------------------------------------------------------------------
