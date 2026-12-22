@@ -28,6 +28,17 @@ local DEFAULTS = {
 	inboxMax = 20, -- сколько итогов держать в почтовом ящике
 }
 
+-- Годные итоги из ящика: всё, что не таблица или без ключа матча, отбрасываем, чтобы не мешало остальным
+local function readInbox(record)
+	local list = {}
+	for _, item in pairs(type(record.inbox) == "table" and record.inbox or {}) do
+		if type(item) == "table" and type(item.key) == "string" then
+			table.insert(list, item)
+		end
+	end
+	return list
+end
+
 -- opts: store (объект с UpdateAsync), jobId, now() -> секунды, wait(сек), warn(текст), остальное из DEFAULTS
 function SessionStore.new(opts)
 	local self = setmetatable({}, SessionStore)
@@ -89,7 +100,7 @@ function SessionStore:load(key)
 			record.lock = { session = session, job = self.jobId, t = self.now() }
 			result = "ok"
 			loaded = record.data
-			inbox = type(record.inbox) == "table" and record.inbox or {}
+			inbox = readInbox(record)
 			return record
 		end)
 		if not ok then
@@ -121,8 +132,8 @@ function SessionStore:save(key, session, data, release, taken)
 		end
 		record.data = data
 		inbox = {}
-		for _, item in ipairs(type(record.inbox) == "table" and record.inbox or {}) do
-			if type(item) == "table" and not (taken and taken[item.key]) then
+		for _, item in ipairs(readInbox(record)) do
+			if not (taken and taken[item.key]) then
 				table.insert(inbox, item)
 			end
 		end
@@ -147,7 +158,7 @@ end
 function SessionStore:post(key, items)
 	return (self:call(key, function(record)
 		record = type(record) == "table" and record or {}
-		local inbox = type(record.inbox) == "table" and record.inbox or {}
+		local inbox = readInbox(record)
 		local known = {}
 		for _, item in ipairs(inbox) do
 			known[item.key] = true

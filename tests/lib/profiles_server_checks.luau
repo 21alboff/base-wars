@@ -178,6 +178,20 @@ do
 	check(stored(32).currencies.seals == WIN, "и записан один раз")
 end
 
+-- Мусор в ящике не мешает ни дописать итог, ни внести его, и убирается следующей записью
+do
+	local item = { key = "far:2", result = "win", mode = "bot", now = os.time(), info = { mode = "bot" } }
+	memory.data["p_35"] = { inbox = { "мусор", { result = "win" }, { key = 7 } } }
+	local store = SessionStore.new({ store = memory, now = os.time })
+	check(store:post("p_35", { item }) and #memory.data["p_35"].inbox == 1, "итог дописан, мусор отброшен")
+	table.insert(memory.data["p_35"].inbox, 1, { result = "win" })
+	local p = join(35)
+	check(Profiles.get(p).currencies.seals == WIN, "итог рядом с мусором внесён")
+	leave(p)
+	advance(1)
+	check(stored(35).currencies.seals == WIN and memory.data["p_35"].inbox == nil, "ящик очищен")
+end
+
 -- Хранилище не отвечало при входе и ожило: профиль догружается, матч не потерян
 do
 	local old = Schema.migrate(nil)
