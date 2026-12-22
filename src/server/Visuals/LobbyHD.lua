@@ -104,7 +104,7 @@ local function dress(site, folder)
 	local base = site:GetAttribute("base")
 	if base then
 		Kit.noShadow(Kit.new(site, frame).box(box.X * 0.9, base, box.Z * 0.9, 0, -base / 2 + 0.6, 0,
-			site:GetAttribute("baseColor") or Color3.fromRGB(168, 144, 106), Kit.Mat.Limestone))
+			site:GetAttribute("baseColor") or Color3.fromRGB(168, 144, 106), Kit.Mat.Limestone)).MaterialVariant = "LobbyAshlar" -- как у LobbySurface
 	end
 	return true
 end
