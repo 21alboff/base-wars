@@ -251,12 +251,11 @@ local function rocks(ctx, parent)
 	local far = Instance.new("Folder")
 	far.Name = "FarDetail"
 	far.Parent = parent
-	local skull = sea(0, land.face + 21, 0, land.mouth.top + 9)
+	local skull = sea(0, land.face + 20, 0, land.mouth.top + 9)
 	put(ctx, parent, "Skull", skull, 0.85)
 	for _, side in ipairs({ -1, 1 }) do -- угли в глазницах
 		local eye = light(parent, skull * CFrame.new(side * 7.8, 23.8, -4.2), 3, 34, 3, true)
 		eye.Color, eye.Name = rgb(255, 128, 48), "Eye"
-		put(ctx, parent, "StalA", skull * CFrame.new(side * 18.5, -1, 0), 1.75, { shadow = false }) -- скулы черепа переходят в сталактиты
 	end
 	put(ctx, parent, "Arch", sea(-150, -384, 24), 1.5)
 	put(ctx, parent, "Stack", sea(-96, -352, 30), 1.2)

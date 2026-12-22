@@ -288,7 +288,11 @@ local function cell(x, y, z)
 	local c = column(x, z)
 	local wall = math.min((c.top - y) / c.topK, (y - c.roof) / c.roofK)
 	if wall > -4 and wall < 14 then -- уступы и выбоины; у самой воды спокойнее
-		wall += 5 * math.noise(x * 0.055, y * 0.075, z * 0.055) + 2 * math.noise(x * 0.14, y * 0.2, z * 0.14)
+		local rough = 5 * math.noise(x * 0.055, y * 0.075, z * 0.055) + 2 * math.noise(x * 0.14, y * 0.2, z * 0.14)
+		wall += rough * math.min(1 + wall / 4, 1) -- снаружи слабее, чтобы камни не висели в воздухе
+	end
+	if z < -150 and y > 50 and math.abs(x) < 40 then -- уступы, на которых стоит череп над входом
+		wall = math.max(wall, 13 - math.sqrt((math.abs(x) - 19) ^ 2 + (y - 71) ^ 2 + (z + 176) ^ 2))
 	end
 	local bed = (c.bed - y) / c.bedK
 	local rock = wall > bed
