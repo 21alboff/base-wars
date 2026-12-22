@@ -31,6 +31,99 @@ local function buildMatch()
 	return m, gates, folder
 end
 
+-- порталы лобби: настоящий клиентский скрипт LobbyPortals на настоящей площади
+if SCENARIO == "portals" then
+	local hero = Instance.new("Player")
+	local pg = Instance.new("Folder")
+	pg.Name, pg.Parent = "PlayerGui", hero
+	rawset(game:GetService("Players"), "LocalPlayer", hero)
+	__CACHE.UiFit = { compact = function() return false end, onResize = function(_, f) f() end }
+	local LiteMode, Castle = require("LiteMode"), require("LobbyCastle")
+	LiteMode.set(false)
+	local now = 100
+	os = setmetatable({ clock = function() return now end }, { __index = os })
+	local model = Castle.build(workspace)
+	local cam = Instance.new("Camera")
+	workspace.CurrentCamera = cam
+	local stand = Castle.CENTER + Vector3.new(0, 10, 0)
+	cam.CFrame = CFrame.lookAt(stand, stand + Vector3.new(60, 0, 0))
+	require("LobbyPortals")
+	local tick = game:GetService("RunService").RenderStepped
+	local function run(sec)
+		now += sec
+		tick:__fire(sec)
+	end
+	local function worlds()
+		local list = {}
+		for _, d in ipairs(model:GetDescendants()) do
+			if d.Name == "PortalWorld" then
+				list[d.Parent:GetAttribute("Scene")] = d
+			end
+		end
+		return list
+	end
+	local function count(list)
+		local n = 0
+		for _ in pairs(list) do
+			n += 1
+		end
+		return n
+	end
+	run(1)
+	local all = worlds()
+	assert(count(all) == 6, "порталов с картинкой: " .. count(all))
+	local pics = {}
+	for scene, gui in pairs(all) do
+		local plate = gui.Parent
+		assert(plate.Transparency == 0 and plate.CFrame.LookVector:Dot((Castle.CENTER - plate.Position).Unit) > 0.98, scene .. ": плита лицом не к площади")
+		local far = gui:FindFirstChild("far")
+		assert(not pics[far.Image], "одна картинка на два портала")
+		pics[far.Image] = true
+	end
+	assert(Castle.portal("home").Transparency == 1 and Castle.portal("trials"), "место входа")
+	-- встал правее портала (для смотрящего) — даль уехала вправо сильнее рамки, и наоборот
+	local gui = all.duel
+	local plate = gui.Parent
+	local function shift(side, name)
+		local eye = plate.CFrame:PointToWorldSpace(Vector3.new(-side, 0, -20)) -- правая рука зрителя — -X плиты
+		cam.CFrame = CFrame.lookAt(eye, plate.Position)
+		run(1)
+		return gui:FindFirstChild(name).Position.X.Offset
+	end
+	assert(shift(12, "far") > 60 and shift(-12, "far") < -60, "даль не едет за взглядом")
+	assert(math.abs(shift(12, "near")) < 25, "рамка уехала")
+	-- край и рябь живут: кадр и размер меняются со временем
+	local was = gui:FindFirstChild("Rim").ImageRectOffset
+	run(0.15)
+	assert(gui:FindFirstChild("Rim").ImageRectOffset ~= was, "край стоит")
+	-- спиной к порталам картинка замирает и не тратит время
+	cam.CFrame = CFrame.lookAt(stand, stand + Vector3.new(-60, 0, 0))
+	run(1)
+	was = gui:FindFirstChild("Ring").Size.X.Offset
+	run(1)
+	assert(gui:FindFirstChild("Ring").Size.X.Offset == was, "портал за спиной считается зря")
+	local full = #gui:GetChildren()
+	-- лёгкая графика: те же порталы, одна картинка на три слоя, меньше искр, движение есть
+	cam.CFrame = CFrame.lookAt(stand, stand + Vector3.new(60, 0, 0))
+	LiteMode.set(true)
+	run(1)
+	all = worlds()
+	assert(count(all) == 6, "лёгкая графика: порталов " .. count(all))
+	gui = all.duel
+	assert(gui:FindFirstChild("far").Image == gui:FindFirstChild("near").Image and #gui:GetChildren() < full, "лёгкая графика не легче")
+	was = gui:FindFirstChild("Ring").Size.X.Offset
+	run(0.5)
+	assert(gui:FindFirstChild("Ring").Size.X.Offset ~= was, "в лёгкой графике портал стоит")
+	-- площадь выгрузилась и пришла снова
+	model.Parent = nil
+	run(1)
+	model.Parent = workspace
+	workspace.ChildAdded:__fire(model)
+	run(1)
+	assert(count(worlds()) == 6, "после возвращения площади порталов " .. count(worlds()))
+	print("-- порталы: 6 картинок следят за взглядом, лёгкая графика и возвращение площади проверены")
+end
+
 -- вода: настоящий клиентский скрипт Water на реке боя и на лобби. water@dump печатает ленты («-- beam») и рельеф
 -- («-- land») для tests/preview/water.mjs
 if SCENARIO == "water" then

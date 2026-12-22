@@ -23,6 +23,7 @@ local site = require(script.Parent:WaitForChild("LobbyHD")).site -- постро
 local LobbyGreen = require(script.Parent:WaitForChild("LobbyGreen"))
 local LobbyStatue = require(script.Parent:WaitForChild("LobbyStatue"))
 local LobbySurface = require(script.Parent:WaitForChild("LobbySurface"))
+local PortalRules = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("PortalRules"))
 local WaterRules = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("WaterRules"))
 local M = Kit.Mat
 
@@ -225,16 +226,16 @@ local function portals(model)
 			k.box(6.3, 2.8, i == 2 and 4 or 3.4, math.cos(a) * 6.6, 12 + math.sin(a) * 6.6, 0, i == 2 and GOLD or SAND_DARK, M.Limestone, 0, 0, i * 45 - 90)
 		end
 		k = all
-		-- завеса портала
-		-- Neon светлых цветов (жёлтый, оранжевый) выгорает в сплошное пятно: такие завесы темнее и прозрачнее
-		local luma = p.color.R * 0.3 + p.color.G * 0.59 + p.color.B * 0.11
-		local dim = math.clamp((luma - 0.52) * 2, 0, 0.4)
-		local veilColor = p.color:Lerp(Color3.new(0, 0, 0), dim)
-		local veil = Kit.noShadow(k.box(10.2, 12, 0.5, 0, 6, 0, veilColor, M.Neon))
+		-- Окно портала: гладкая плита в толще арки, углы над полукругом закрыты камнем. Живую картинку на ней рисует
+		-- клиент (LobbyPortals), до его запуска видна тёмная плита цвета портала.
+		local view = Kit.noShadow(k.box(PortalRules.W, PortalRules.H, 0.2, 0, PortalRules.H / 2, 0, p.color:Lerp(Color3.new(0, 0, 0), 0.7), M.Smooth))
+		view.Name = "PortalView"
+		view:SetAttribute("Scene", p.mode or p.which)
+		view:SetAttribute("Tint", p.color)
+		-- завеса — невидимое место входа: свет, искры и кнопка «Войти»
+		local veil = Kit.noShadow(k.box(10.2, 12, 0.5, 0, 6, 0, p.color, M.Smooth))
 		veil.Name = "PortalVeil"
-		veil.Transparency = 0.45 + dim * 0.4
-		local top = Kit.noShadow(k.tube(10.4, 0.4, 0, 12, 0, veilColor, M.Neon, 90))
-		top.Transparency = veil.Transparency
+		veil.Transparency = 1
 		local light = Instance.new("PointLight")
 		light.Color = p.color
 		light.Range = 20

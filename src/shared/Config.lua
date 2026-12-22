@@ -41,6 +41,9 @@ Config.Graphics = {
 	-- Вода: глубина, блики, струи и пена поверх рек, фонтан и водопады (рисует клиент, Water.client.lua).
 	-- View — дальше от камеры картинки не рисуются (у реки лобби вдвое дальше), Extra — сетка бликов и вторые слои.
 	Water = { Enabled = true, View = 320, Extra = true },
+	-- Картинки в порталах лобби (LobbyPortals.client.lua): Motes — искр в портале, Near и Far — секунд между кадрами вблизи
+	-- и дальше 45 стадов (0 — каждый кадр), View — дальше картинка замирает, Atlas — слои помельче в одной картинке.
+	Portals = { Enabled = true, View = 170, Motes = 12, Near = 0, Far = 0.04, Atlas = false },
 	-- Дальние бойцы: вместо полной модели клиент рисует простую фигурку из двух деталей цвета команды и не считает позу.
 	-- Полной моделью рисуются не больше DetailUnits ближайших бойцов в пределах DetailDistance.
 	DetailUnits = 48,
@@ -68,6 +71,7 @@ Config.Graphics = {
 		Shadows = false, -- тени выключаются только у этого игрока
 		Grass = { Enabled = true, Radius = 24, Step = 3.3, Wind = 0, Walkers = 5 }, -- на телефоне только вокруг героя, без ветра
 		Water = { Enabled = true, View = 150, Extra = false }, -- на телефоне глубина, струи и пена, без сетки бликов
+		Portals = { Enabled = true, View = 120, Motes = 5, Near = 0.033, Far = 0.1, Atlas = true }, -- порталы живые и на телефоне
 		HideSmallNature = 1.6, -- травинки, цветы и камыш мельче этого (стады) не рисуются
 		Leaves = false, -- падающие листья
 		LobbyLife = { Enabled = true, Pigeons = 6, Gulls = 3, FlyBy = 0 }, -- птиц в лобби меньше
