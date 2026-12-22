@@ -119,7 +119,7 @@ local function placeWork(b, api, id, player)
 		Heroes.notify(player, "Прогресс ещё загружается, попробуйте через несколько секунд.")
 		return
 	end
-	if HomeQuest.unsigned(data) then
+	if HomeQuest.unsigned(data, b.race) then
 		Heroes.notify(player, "Сначала подпишите договор в главной башне замка.")
 		return
 	end
@@ -198,7 +198,7 @@ local function desk(b, api)
 	prompt(b, api, part, "Подойти к столу", "Стол управляющего", 0, function(player)
 		local data = Profiles.get(player)
 		if data then
-			api.popup(player, HomeQuest.unsigned(data) and "contract" or "desk")
+			api.popup(player, HomeQuest.unsigned(data, b.race) and "contract" or "desk")
 		end
 	end)
 	holder.Parent = b.model
@@ -217,23 +217,23 @@ end
 ------------------------------------------------------------------
 -- Наружу: зовёт Server.HomeBase
 ------------------------------------------------------------------
--- Можно ли войти в свой замок; если нет, вторым приходит текст для игрока
-function Quest.mayEnter(player)
+-- Можно ли войти на свою базу race; если нет, вторым приходит текст для игрока
+function Quest.mayEnter(player, race)
 	local data = Profiles.get(player)
 	if not data then
 		return false, "Прогресс ещё загружается, попробуйте через несколько секунд."
 	end
 	-- временная копия (сохранение недоступно): настоящий прогресс неизвестен, поэтому не держим
-	if HomeQuest.isOpen(data) or Profiles.status(player) == "readonly" then
+	if HomeQuest.isOpen(data, race) or Profiles.status(player) == "readonly" then
 		return true
 	end
-	return false, "Замок пока закрыт. Ключи у гоблина-управляющего, он стоит рядом с кассой на площади."
+	return false, "Эта база пока закрыта. Возьмите её квест у гоблина-управляющего рядом с кассой на площади."
 end
 
--- Перед постройкой базы: на второй базе здания работают сразу
+-- Перед постройкой базы: если квест сдан, здания работают сразу
 function Quest.prepare(owner, race)
 	Profiles.update(owner, function(data)
-		if HomeQuest.autoWorks(data) then
+		if HomeQuest.autoWorks(data, race) then
 			for _, id in ipairs(HomeQuest.WORKS) do
 				Economy.startProducer(data, race, id, os.time())
 			end
@@ -266,14 +266,22 @@ function Quest.build(b, api)
 	end
 end
 
--- Первый приход: игрок с заданием «подписать договор» попадает на пристань. Кто играл до появления квеста и к гоблину
--- не ходил, начинает его здесь же: иначе на острове нет ни заданий, ни дорожки.
+-- Хозяин на своей базе, а её квест не взят: он играл до появления квестов или прогресс временный. Квест начинается
+-- здесь же, иначе на острове нет ни заданий, ни дорожки.
+function Quest.begin(player, b)
+	local data = Profiles.get(player)
+	if player == b.owner and data and HomeQuest.step(data, b.race) == "talk" then
+		Profiles.update(player, function(d)
+			HomeQuest.start(d, b.race)
+		end)
+	end
+end
+
+-- Первый приход: игрок с заданием «подписать договор» попадает на пристань
 function Quest.arrival(player, b)
 	local data = Profiles.get(player)
-	if player == b.owner and data and data.base.quest == "" then
-		Profiles.update(player, HomeQuest.start)
-	end
-	if player == b.owner and b.land.arrive and data and HomeQuest.unsigned(data) then
+	Quest.begin(player, b)
+	if player == b.owner and b.land.arrive and data and HomeQuest.unsigned(data, b.race) then
 		return b.land.arrive
 	end
 	return nil
@@ -286,19 +294,23 @@ function Quest.refresh(b)
 end
 
 -- Можно ли строить здания: места открываются, когда квест сдан
-function Quest.mayBuild(player)
+function Quest.mayBuild(player, race)
 	local data = Profiles.get(player)
-	return data ~= nil and HomeQuest.plotsOpen(data)
+	return data ~= nil and HomeQuest.plotsOpen(data, race)
 end
 
 -- Просьбы клиента. b — база, где стоит игрок (своя), или nil. Возвращает true, если просьба была наша.
-function Quest.request(player, action, b, api)
+-- arg — у questStart раса базы, чей квест берут
+function Quest.request(player, action, b, api, arg)
 	if action == "questStart" then
 		local goblin = api.goblin()
 		if goblin and api.near(player, goblin, 30) then
-			local started = Profiles.update(player, HomeQuest.start)
-			if started or Quest.mayEnter(player) then
-				api.enter(player)
+			local race = type(arg) == "string" and api.owns(player, arg) and arg or api.race(player)
+			Profiles.update(player, function(data)
+				HomeQuest.start(data, race)
+			end)
+			if Quest.mayEnter(player, race) then
+				api.enter(player, race)
 			end
 		end
 		return true
@@ -326,7 +338,9 @@ function Quest.request(player, action, b, api)
 			return true
 		end
 		if action == "sign" then
-			if Profiles.update(player, HomeQuest.sign) then
+			if Profiles.update(player, function(data)
+				return HomeQuest.sign(data, b.race)
+			end) then
 				api.popup(player, "keys")
 			end
 		elseif action == "collect" then

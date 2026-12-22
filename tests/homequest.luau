@@ -15,46 +15,67 @@ end
 
 -- новый игрок: замок закрыт, шаги по порядку
 local d = Schema.defaults()
-check(not Quest.isOpen(d) and Quest.step(d, "Kingdom") == "talk" and not Quest.autoWorks(d), "у новичка замок закрыт")
-check(not Quest.sign(d), "без разговора договор не подписать")
-check(Quest.start(d) and not Quest.start(d), "квест берётся один раз")
-check(Quest.isOpen(d) and Quest.unsigned(d) and Quest.step(d, "Kingdom") == "sign", "после разговора замок открыт, впереди договор")
-check(Quest.sign(d) and Quest.step(d, "Kingdom") == "sawmill" and not Quest.finish(d, "Kingdom"), "после договора лесопилка")
+check(not Quest.isOpen(d, "Kingdom") and Quest.step(d, "Kingdom") == "talk" and not Quest.autoWorks(d, "Kingdom"), "у новичка замок закрыт")
+check(not Quest.sign(d, "Kingdom"), "без разговора договор не подписать")
+check(Quest.start(d, "Kingdom") and not Quest.start(d, "Kingdom"), "квест берётся один раз")
+check(Quest.isOpen(d, "Kingdom") and Quest.unsigned(d, "Kingdom") and Quest.step(d, "Kingdom") == "sign", "после разговора замок открыт, впереди договор")
+check(Quest.sign(d, "Kingdom") and Quest.step(d, "Kingdom") == "sawmill" and not Quest.finish(d, "Kingdom"), "после договора лесопилка")
 check(not Quest.work(d, "Kingdom", "sawmill"), "без здания шаг не пройти")
 Economy.startProducer(d, "Kingdom", "sawmill", 1000)
 check(not Quest.work(d, "Kingdom", "quarry") and Quest.work(d, "Kingdom", "sawmill"), "лесопилка поставлена")
 check(Quest.step(d, "Kingdom") == "quarry" and not Quest.finish(d, "Kingdom"), "потом рудник")
 Economy.startProducer(d, "Kingdom", "quarry", 1000)
 check(Quest.work(d, "Kingdom", "quarry") and not Quest.work(d, "Kingdom", "quarry"), "каменоломня поставлена")
-check(Quest.step(d, "Midnight") == "sawmill", "замок сменили посреди квеста: в новом зданий ещё нет")
-check(Quest.step(d, "Kingdom") == "report" and not Quest.plotsOpen(d), "потом сдать работу, места ещё закрыты")
-check(Quest.finish(d, "Kingdom") and Quest.plotsOpen(d) and not Quest.finish(d, "Kingdom"), "квест кончается один раз")
-check(Quest.step(d, "Kingdom") == nil and Quest.step(d, "Midnight") == nil and Quest.autoWorks(d), "во второй базе квеста нет")
+check(Quest.step(d, "Kingdom") == "report" and not Quest.plotsOpen(d, "Kingdom"), "потом сдать работу, места ещё закрыты")
+check(Quest.finish(d, "Kingdom") and Quest.plotsOpen(d, "Kingdom") and not Quest.finish(d, "Kingdom"), "квест кончается один раз")
+check(Quest.step(d, "Kingdom") == nil and Quest.step(d, "Midnight") == "talk" and Quest.autoWorks(d, "Kingdom") and not Quest.autoWorks(d, "Midnight"), "у второй базы квест свой")
 check(Quest.step(Schema.migrate(d), "Kingdom") == nil, "пройденный квест переживает перезаход")
 
 -- награда за квест: ровно на первое здание и один раз
-Economy.questReward(d, "Kingdom", 1000)
+check(Economy.questReward(d, "Kingdom", 1000) and not Economy.questReward(d, "Midnight", 1000) and not d.base.castles.Midnight, "монеты только за первый квест")
 check(d.base.castles.Kingdom.coins == Economy.plotOffer(d, "Kingdom", { { id = "a" } }, "a").price, "наградных монет хватает на первое здание")
-check(not Quest.start(d) and not Quest.finish(d, "Midnight"), "второй раз квест не взять и не сдать")
+check(not Quest.start(d, "Kingdom") and not Quest.finish(d, "Kingdom"), "второй раз квест не взять и не сдать")
+-- купили вторую базу: её квест появляется у гоблина, до него база закрыта
+local order = { "Kingdom", "Midnight", "Temple", "Pirates" }
+local function pending(data, want)
+	return Quest.pending(data, order, function(race) return Economy.ownsBase(data, race) end, want)
+end
+check(pending(Schema.defaults()) == "Kingdom" and pending(d) == nil, "у новичка квест Королевства, после него ничего")
+d.base.owned.Temple, d.base.owned.Pirates = true, true
+check(pending(d) == "Temple" and pending(d, "Pirates") == "Pirates" and pending(d, "Midnight") == "Temple", "квест купленной базы у гоблина")
+check(not Quest.isOpen(d, "Temple") and Quest.step(d, "Temple") == "talk" and Quest.start(d, "Pirates") and pending(d) == "Pirates", "начатый квест первым")
+check(Quest.step(d, "Pirates") == "sign" and Quest.step(d, "Kingdom") == nil and Quest.plotsOpen(d, "Kingdom") and not Quest.plotsOpen(d, "Pirates"), "квесты баз не мешают друг другу")
+-- профиль, где квест был один на все базы
+local one = Schema.defaults()
+one.base.quests, one.base.questPaid, one.base.quest, one.base.open = nil, nil, "done", false
+one.base.owned = { Midnight = true, Temple = true }
+one.base.race = "Midnight"
+one.base.castles = { Kingdom = { coins = 5, sawmill = true, quarry = true } }
+one = Schema.migrate(one)
+check(Quest.step(one, "Kingdom") == nil and Quest.step(one, "Midnight") == nil and not Quest.isOpen(one, "Temple") and one.base.questPaid and one.base.quest == nil, "перенос общего квеста")
+local half = Schema.defaults()
+half.base.quests, half.base.quest = nil, "signed"
+check(Quest.step(Schema.migrate(half), "Kingdom") == "sawmill", "перенос квеста посередине")
 
 -- сохранённый посреди квеста профиль остаётся на своём шаге и не открывается «как прежний»
 local mid = Schema.defaults()
-Quest.start(mid)
+Quest.start(mid, "Kingdom")
 mid = Schema.migrate(mid)
-check(mid.base.open == false and Quest.step(mid, "Kingdom") == "sign", "перезаход посреди квеста")
+check(Quest.step(mid, "Kingdom") == "sign", "перезаход посреди квеста")
 local fresh = Schema.migrate(Schema.defaults())
-check(not Quest.isOpen(fresh), "новичок после перезахода всё ещё без замка")
+check(not Quest.isOpen(fresh, "Kingdom"), "новичок после перезахода всё ещё без замка")
 
 -- прежние игроки: профиль без поля quest
 local old = Schema.defaults()
-old.base.quest, old.base.open = nil, nil
+old.base.quests, old.base.questPaid, old.base.owned = nil, nil, { Temple = true }
 old = Schema.migrate(old)
-check(Quest.isOpen(old) and not Quest.autoWorks(old) and not Quest.plotsOpen(old), "прежний игрок входит, но квест впереди")
+check(Quest.isOpen(old, "Temple") and not Quest.isOpen(old, "Pirates") and Quest.isOpen(Schema.migrate(old), "Temple"), "базы прежнего игрока открыты, новые нет")
+check(Quest.isOpen(old, "Kingdom") and not Quest.autoWorks(old, "Kingdom") and not Quest.plotsOpen(old, "Kingdom"), "прежний игрок входит, но квест впереди")
 Economy.startProducer(old, "Kingdom", "sawmill", 1000)
 Economy.startProducer(old, "Kingdom", "quarry", 1000)
 old.base.castles.Kingdom.coins = 77
-check(Quest.start(old) and Quest.isOpen(old) and Quest.step(old, "Kingdom") == "sign", "прежний игрок проходит квест с договора")
-check(Quest.sign(old) and Quest.step(old, "Kingdom") == "sawmill" and Quest.text(old, "Kingdom", "sawmill") == Quest.Steps.sawmill.again, "стоящая лесопилка шаг не пропускает")
+check(Quest.start(old, "Kingdom") and Quest.isOpen(old, "Kingdom") and Quest.step(old, "Kingdom") == "sign", "прежний игрок проходит квест с договора")
+check(Quest.sign(old, "Kingdom") and Quest.step(old, "Kingdom") == "sawmill" and Quest.text(old, "Kingdom", "sawmill") == Quest.Steps.sawmill.again, "стоящая лесопилка шаг не пропускает")
 check(Quest.work(old, "Kingdom", "sawmill") and Quest.step(old, "Kingdom") == "quarry" and Quest.work(old, "Kingdom", "quarry"), "и каменоломня тоже")
 check(Quest.finish(old, "Kingdom") and old.base.castles.Kingdom.coins == 77, "накопленное осталось")
 
@@ -72,7 +93,7 @@ do
 	check(goal({ a = true, b = true }, 0, 0) == nil, "всё построено")
 end
 local bare = Schema.migrate({ version = 1 })
-check(Quest.isOpen(bare), "очень старый профиль без базы тоже открыт")
+check(Quest.isOpen(bare, "Kingdom"), "очень старый профиль без базы тоже открыт")
 
 -- дорожка: от причала к столу, у каждой локации, где он описан
 for _, race in ipairs({ "Kingdom", "Midnight", "Temple", "Pirates" }) do

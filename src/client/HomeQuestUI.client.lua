@@ -126,31 +126,48 @@ local function goblin()
 	return castle and castle:FindFirstChild("QuestGoblin")
 end
 
+-- База, чей квест сейчас у гоблина: купили новую в лавке — у него появляется её квест. nil, если все сданы
+local wantRace = nil -- на закрытую базу этой расы игрок пробовал войти: ведём к гоблину за её квестом
+local function lobbyRace(data)
+	return HomeQuest.pending(data, Races.Order, function(race)
+		return Economy.ownsBase(data, race)
+	end, wantRace)
+end
+local ISLANDS = { Kingdom = "Остров Королевства", Midnight = "Пещера Полуночи", Temple = "Горы Лотоса", Pirates = "Остров пиратов" }
+
 local function talkPage()
 	local data = ProfileClient.profile
-	local step = data and HomeQuest.step(data, myRace())
+	local race = data and lobbyRace(data) or nil
+	local state = race and HomeQuest.state(data, race)
 	local function sail()
 		local g = goblin()
 		if g then
 			g:SetAttribute("SaleAt", workspace:GetServerTimeNow()) -- гоблин радуется (GoblinLife), только у себя
 		end
-		send("questStart")
+		send("questStart", race)
 		close()
 	end
 	if not data then
 		return { "Гоблин-управляющий", "Секунду, ищу ваши бумаги. Прогресс ещё загружается.", { "Подождать", close } }
-	elseif step == nil then
-		return { "Гоблин-управляющий", "Замок работает, лесопилка и каменоломня копят монеты. Заходите почаще и собирайте доход.",
-			{ "Отплыть к замку", sail } }
-	elseif step ~= "talk" then
-		return { "Гоблин-управляющий", "Мы ещё не закончили. " .. HomeQuest.text(data, myRace(), step) .. ".", { "Отплыть к замку", sail } }
-	elseif data.base.open then
-		return { "Гоблин-управляющий", "Замок у вас уже открыт. Но договор мы так и не подписали! Покажу пристань, башню "
-			.. "и как лесопилка с каменоломней приносят монеты.", { "Отплыть к замку", sail }, { "Позже", close } }
+	elseif not race then
+		return { "Гоблин-управляющий", "Замок работает, лесопилка и каменоломня копят монеты. Заходите почаще и собирайте доход.\n\n"
+			.. "Купите в лавке новую базу, и у меня появится квест на неё.", { "Отплыть к замку", sail }, { "Позже", close } }
 	end
-	return { "Гоблин-управляющий", "У меня есть свободный замок. Подпишете договор, и он ваш!\n\nЛодка довезёт до пристани. "
+	local name = ISLANDS[race] or Races.get(race).name
+	local step = HomeQuest.step(data, race)
+	if step ~= "talk" then
+		return { name, "Мы ещё не закончили. " .. HomeQuest.text(data, race, step) .. ".", { "Отплыть к замку", sail }, { "Позже", close } }
+	elseif state == "free" then
+		return { name, "Эта база у вас уже открыта. Но договор мы так и не подписали! Покажу пристань, башню "
+			.. "и как лесопилка с каменоломней приносят монеты.", { "Отплыть к замку", sail }, { "Позже", close } }
+	elseif race ~= Races.Default then
+		return { name, "Вижу, вы купили новую базу! Подпишете договор, и остров ваш.\n\nЛодка довезёт до пристани. "
+			.. "Подпишите договор в главной башне, поставьте лесопилку и каменоломню и вернитесь ко мне.",
+			{ "Взять квест", sail }, { "Позже", close } }
+	end
+	return { name, "У меня есть свободный замок. Подпишете договор, и он ваш!\n\nЛодка довезёт до пристани. "
 		.. "Идите к главной башне, на столе лежит договор. Потом поставите лесопилку и каменоломню, они сами приносят монеты.",
-		{ "Отплыть к замку", sail }, { "Позже", close } }
+		{ "Взять квест", sail }, { "Позже", close } }
 end
 
 ProximityPromptService.PromptTriggered:Connect(function(prompt, who)
@@ -256,9 +273,12 @@ local function donePage()
 	local first = land.plots[1]
 	local data = ProfileClient.profile
 	local offer = first and data and Economy.plotOffer(data, myRace(), land.plots, first.id)
+	-- монеты дают только за первый сданный квест
+	local paid = offer and Economy.castle(data, myRace(), math.floor(workspace:GetServerTimeNow())).coins >= offer.price
 	return { "Замок работает", string.format("Лесопилка и каменоломня приносят по %d монеты в час, даже когда вас нет. Склад держит доход за %d часов.\n\n"
 		.. "На острове появились таблички: это места под здания.%s", Economy.Producers.sawmill.rate, Economy.StorageHours[1],
-		offer and string.format(" За работу вам %d монет, хватит на первое: %s.", Economy.QUEST_COINS, first.name) or ""), { "Отлично", close } }
+		not offer and "" or paid and string.format(" В казне хватает на первое: %s, %d монет.", first.name, offer.price)
+			or string.format(" Самое дешёвое: %s, %d монет.", first.name, offer.price)), { "Отлично", close } }
 end
 
 local function deskPage()
@@ -286,7 +306,7 @@ local PAGES = { contract = contractPage, keys = keysPage, questDone = donePage, 
 RequestEvent.OnClientEvent:Connect(function(s)
 	local kind = type(s) == "table" and s.popup and s.popup.kind
 	if kind == "needQuest" then
-		wantGoblin = true
+		wantGoblin, wantRace = true, s.popup.race
 	elseif kind == "questDone" and player:GetAttribute("HomeOrigin") then
 		close()
 		HomeTour.play(HomeWorlds.get(myRace()), player:GetAttribute("HomeOrigin"), function()
@@ -481,11 +501,11 @@ local function goalTask(data, base)
 end
 
 -- Карточка в лобби: замок ещё не открыт или задание в нём не закончено
-local function lobbyTask(data, step)
+local function lobbyTask(race, step)
 	local info = HomeQuest.Steps[step]
 	return {
 		title = string.format("Шаг %d из %d · %s", info.n, HomeQuest.COUNT, info.title), done = (info.n - 1) / HomeQuest.COUNT,
-		text = step == "talk" and info.text or "Вернитесь в замок: вас отвезёт гоблин у кассы",
+		text = (ISLANDS[race] or info.title) .. (step == "talk" and ": возьмите квест у гоблина-управляющего" or ": вернитесь, вас отвезёт гоблин-управляющий"),
 	}
 end
 
@@ -503,10 +523,11 @@ local visited = nil -- табличка, до которой игрок уже �
 
 local function update()
 	local data = ProfileClient.profile
-	local step = data and HomeQuest.step(data, myRace()) or nil
+	local home = player:GetAttribute("InHomeBase") == true
+	local race = home and myRace() or data and lobbyRace(data) or nil
+	local step = data and race and HomeQuest.step(data, race) or nil
 	local root = player.Character and player.Character.PrimaryPart
 	local busy = player:GetAttribute("MatchSide") ~= nil or player:GetAttribute("InTrials") ~= nil or workspace:GetAttribute("MatchRoom") == true
-	local home = player:GetAttribute("InHomeBase") == true
 	local g = not busy and not home and goblin() or nil
 	local feet = g and g:FindFirstChild("Counter") or nil
 	local base = home and myBase() or nil
@@ -527,7 +548,7 @@ local function update()
 		local_ = job and job.at or nil
 		target = local_ and base:GetAttribute("Origin") * local_ or nil
 	elseif feet and root and step and (wantGoblin or player:GetAttribute("TutorialDone") == true) then
-		job = lobbyTask(data, step)
+		job = lobbyTask(race, step)
 		target = feet.Position + Vector3.new(0, 14, 0)
 	end
 	if job and ProfileClient.status == "readonly" then
@@ -539,7 +560,7 @@ local function update()
 		barFill.Size = UDim2.fromScale(job.done, 1)
 	end
 	if home then
-		wantGoblin = false
+		wantGoblin, wantRace = false, nil
 	end
 	if window.Visible and shown == deskPage and not home then
 		close()

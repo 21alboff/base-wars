@@ -45,7 +45,7 @@ remotes.Name = "HomeBaseRemotes"
 -- клиент -> сервер: ("enter", race?) | ("leave") | ("visit", userId) | ("setRace", race) | ("setResidents", { "Раса.Класс", ... })
 --                   | ("setVisitors", "friends" | "all" | "nobody") | ("invite", userId) | ("letIn", userId)
 --                   | ("decline", userId) | ("hello")
---                   | ("questStart") | ("sign") | ("report") | ("collect") | ("exchange") — квест и стол управляющего (HomeBase.Quest)
+--                   | ("questStart", раса) | ("sign") | ("report") | ("collect") | ("exchange") — квест и стол управляющего (HomeBase.Quest)
 --                   | ("buildPlot", id места) — построить здание из окна у таблички
 -- сервер -> клиент: состояние { inside, owner, ownerName, race, residents, visitors, players = { ... }, note }
 --                   или всплывающее окно { popup = { kind = "invite" | "knock" | "picker" | "needQuest" | "contract" |
@@ -301,7 +301,7 @@ local function build(player, b, plot)
 	if Rules.builtOf(base, b.race, b.land)[plot.id] then
 		return
 	end
-	if not Quest.mayBuild(player) then
+	if not Quest.mayBuild(player, b.race) then
 		Heroes.notify(player, "Сначала закончите задание управляющего.")
 		return
 	end
@@ -339,7 +339,7 @@ function plotPrompt(b, plot)
 	local ownerId = b.owner.UserId
 	local base, data = profileBase(b.owner)
 	local holder = b.model:FindFirstChild("Plot_" .. plot.id)
-	if not b.home or not holder or holder:FindFirstChild("PlotSign") or (data and not Quest.mayBuild(b.owner))
+	if not b.home or not holder or holder:FindFirstChild("PlotSign") or (data and not Quest.mayBuild(b.owner, b.race))
 		or Rules.builtOf(base, b.race, b.land)[plot.id] then
 		return
 	end
@@ -715,12 +715,6 @@ local function enterOwn(player, race)
 	if not canEnter(player) then
 		return false
 	end
-	local open, why = Quest.mayEnter(player)
-	if not open then
-		sendState(player, why)
-		RequestEvent:FireClient(player, { popup = { kind = "needQuest" } })
-		return false
-	end
 	if building[player] then
 		sendState(player, "Замок ещё строится, подождите пару секунд.")
 		return false
@@ -729,11 +723,18 @@ local function enterOwn(player, race)
 		sendState(player, BASE_CLOSED)
 		return false
 	end
-	if isRace(race) and race ~= raceOf(player) then
+	local target = isRace(race) and race or raceOf(player)
+	local open, why = Quest.mayEnter(player, target)
+	if not open then
+		sendState(player, why)
+		RequestEvent:FireClient(player, { popup = { kind = "needQuest", race = target } })
+		return false
+	end
+	if target ~= raceOf(player) then
 		if not takeRebuild(player) then
 			return false
 		end
-		applyRace(player, race)
+		applyRace(player, target)
 	end
 	local b = bases[player.UserId]
 	if not b then
@@ -1035,8 +1036,17 @@ local function setRace(player, race)
 		sendState(player, BASE_CLOSED)
 		return
 	end
+	local open, why = Quest.mayEnter(player, race)
+	if not open then
+		sendState(player, why)
+		return
+	end
 	if takeRebuild(player) then
 		applyRace(player, race)
+		local b = bases[player.UserId]
+		if b and where[player] == player.UserId then
+			Quest.begin(player, b)
+		end
 	end
 end
 
@@ -1118,7 +1128,7 @@ RequestEvent.OnServerEvent:Connect(function(player, action, arg)
 	elseif action == "buildPlot" then
 		buildAsked(player, arg)
 	else
-		Quest.request(player, action, bases[where[player]], questApi)
+		Quest.request(player, action, bases[where[player]], questApi, arg)
 	end
 end)
 
@@ -1132,6 +1142,8 @@ end
 questApi.popup = popup
 questApi.openPlots = openPlots
 questApi.enter = HomeBase.enter
+questApi.owns = ownsBase
+questApi.race = raceOf
 questApi.goblin = function() -- деталь у ног гоблина-управляющего (ставит HomeBaseServer)
 	local castle = workspace:FindFirstChild("LobbyCastle")
 	local shop = castle and castle:FindFirstChild("QuestGoblin")

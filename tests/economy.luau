@@ -238,7 +238,7 @@ do
 		TestMode.refill(t, NOW)
 	end
 	local fresh = TestMode.copy(real, true, NOW)
-	check(fresh.lastRace == "Temple" and fresh.base.quest == "" and fresh.trials.weapon == 1, "копия с нуля")
+	check(fresh.lastRace == "Temple" and next(fresh.base.quests) == nil and fresh.trials.weapon == 1, "копия с нуля")
 end
 
 if failed == 0 then

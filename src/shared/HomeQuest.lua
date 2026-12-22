@@ -1,7 +1,7 @@
 -- ModuleScript "HomeQuest" -> ReplicatedStorage.Shared
 -- Начальный квест своего замка: гоблин-управляющий у кассы в лобби -> пристань -> договор в башне -> ключи ->
 -- лесопилка и рудник -> сдать работу управляющему на пристани. Здесь только правила, без обращений к Roblox: их читают сервер (Server.HomeBase.Quest),
--- клиент (HomeQuestUI) и tests/homequest.luau. Состояние лежит в профиле: base.quest и base.open.
+-- клиент (HomeQuestUI) и tests/homequest.luau. У каждой базы квест свой, состояние лежит в профиле: base.quests[раса].
 
 local HomeQuest = {}
 
@@ -16,14 +16,41 @@ HomeQuest.Steps = {
 HomeQuest.COUNT = 5
 HomeQuest.WORKS = { "sawmill", "quarry" }
 
--- Можно ли входить в свой замок
-function HomeQuest.isOpen(data)
-	return data.base.open == true or data.base.quest ~= ""
+-- Состояние квеста базы race: "" (ещё у гоблина) | "free" | "sail" | "signed" | "sawmill" | "quarry" | "done"
+function HomeQuest.state(data, race)
+	return data.base.quests[race] or ""
 end
 
--- Текущий шаг в замке расы race или nil, если квест пройден
+-- Квест не взят. "free" — базой владели до появления квестов: войти можно, квест начнётся сам на пристани
+local function fresh(data, race)
+	local q = HomeQuest.state(data, race)
+	return q == "" or q == "free"
+end
+
+-- Можно ли входить на базу race: купленная открывается, когда взят её квест у гоблина на площади
+function HomeQuest.isOpen(data, race)
+	return HomeQuest.state(data, race) ~= ""
+end
+
+-- База, чей квест предлагает гоблин в лобби: начатый, потом новой базы, потом прежних. want — на какую игрок хотел войти.
+-- order — порядок рас, owns(race) — открыта ли база. nil, если все квесты сданы.
+function HomeQuest.pending(data, order, owns, want)
+	local best, bestRank = nil, nil
+	for _, race in ipairs(order) do
+		local q = HomeQuest.state(data, race)
+		if q ~= "done" and owns(race) then
+			local rank = race == want and 0 or q == "" and 2 or q == "free" and 3 or 1
+			if not bestRank or rank < bestRank then
+				best, bestRank = race, rank
+			end
+		end
+	end
+	return best
+end
+
+-- Текущий шаг на базе расы race или nil, если её квест сдан
 function HomeQuest.step(data, race)
-	local q = data.base.quest
+	local q = HomeQuest.state(data, race)
 	if q == "done" then
 		return nil
 	elseif q == "sail" then
@@ -32,7 +59,7 @@ function HomeQuest.step(data, race)
 		return "talk"
 	end
 	-- Шаг пройден, когда здание поставлено по заданию (HomeQuest.work): у прежних игроков лесопилка могла стоять и до
-	-- договора, шаг всё равно остаётся. Замок посреди квеста сменили на другой — его здания тоже надо поставить.
+	-- договора, шаг всё равно остаётся.
 	local passed = table.find(HomeQuest.WORKS, q) or 0
 	local c = data.base.castles[race]
 	for i, id in ipairs(HomeQuest.WORKS) do
@@ -51,12 +78,12 @@ end
 
 -- Здание id поставлено или с него собрали монеты: шаг пройден. true, если это был текущий шаг
 function HomeQuest.work(data, race, id)
-	local at, passed = table.find(HomeQuest.WORKS, id), table.find(HomeQuest.WORKS, data.base.quest) or 0
+	local at, passed = table.find(HomeQuest.WORKS, id), table.find(HomeQuest.WORKS, HomeQuest.state(data, race)) or 0
 	local c = data.base.castles[race]
-	if (data.base.quest ~= "signed" and passed == 0) or at ~= passed + 1 or not (c and c[id]) then
+	if (HomeQuest.state(data, race) ~= "signed" and passed == 0) or at ~= passed + 1 or not (c and c[id]) then
 		return false
 	end
-	data.base.quest = id
+	data.base.quests[race] = id
 	return true
 end
 
@@ -90,43 +117,43 @@ function HomeQuest.goal(plots, built, castle, priceOf)
 end
 
 -- Договор ещё не подписан: лесопилку и рудник ставить рано
-function HomeQuest.unsigned(data)
-	return data.base.quest == "sail"
+function HomeQuest.unsigned(data, race)
+	return HomeQuest.state(data, race) == "sail"
 end
 
--- Лесопилка и рудник заводятся сами при входе только на второй базе, когда квест пройден
-function HomeQuest.autoWorks(data)
-	return data.base.quest == "done"
+-- Квест сдан: если лесопилки или рудника почему-то нет, они заводятся сами при входе
+function HomeQuest.autoWorks(data, race)
+	return HomeQuest.state(data, race) == "done"
 end
 
-function HomeQuest.start(data)
-	if data.base.quest ~= "" then
+function HomeQuest.start(data, race)
+	if not fresh(data, race) then
 		return false
 	end
-	data.base.quest = "sail"
+	data.base.quests[race] = "sail"
 	return true
 end
 
-function HomeQuest.sign(data)
-	if data.base.quest ~= "sail" then
+function HomeQuest.sign(data, race)
+	if not HomeQuest.unsigned(data, race) then
 		return false
 	end
-	data.base.quest = "signed"
+	data.base.quests[race] = "signed"
 	return true
 end
 
 -- Места под здания открываются, когда квест сдан. Прежние игроки проходят его тоже: он начинается сам на пристани
 -- (Server.HomeBase.Quest.prepare), купленные раньше здания и монеты остаются.
-function HomeQuest.plotsOpen(data)
-	return data.base.quest == "done"
+function HomeQuest.plotsOpen(data, race)
+	return HomeQuest.state(data, race) == "done"
 end
 
--- Работу сдают управляющему, когда оба здания стоят. Возвращает true один раз.
+-- Работу сдают управляющему, когда оба здания стоят. Возвращает true один раз на каждой базе.
 function HomeQuest.finish(data, race)
 	if HomeQuest.step(data, race) ~= "report" then
 		return false
 	end
-	data.base.quest = "done"
+	data.base.quests[race] = "done"
 	return true
 end
 

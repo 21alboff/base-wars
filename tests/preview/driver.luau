@@ -3888,7 +3888,7 @@ if SCENARIO == "ui" then
 			local keep = fakeProfile.base
 			local function quest(q, works, open, coins, status)
 				fakeProfile.base = table.clone(keep)
-				fakeProfile.base.quest, fakeProfile.base.open = q, open == true
+				fakeProfile.base.quests = { Kingdom = q ~= "" and q or open and "free" or nil }
 				fakeProfile.base.built = {}
 				fakeProfile.base.castles = works and { Kingdom = { coins = coins or 1240, bank = 40, since = 0, extra = 30, sawmill = true, quarry = works > 1 or nil } } or {}
 				RS.ProfileRemotes.Snapshot.OnClientEvent:__fire({ profile = fakeProfile, status = status or "ok" })
@@ -3897,6 +3897,22 @@ if SCENARIO == "ui" then
 				quest(c[1], c[2], c[3])
 				game:GetService("ProximityPromptService").PromptTriggered:__fire({ Name = "QuestTalk" }, localPlayer)
 				page("разговор с управляющим, шаг «" .. c[1] .. "»")
+			end
+			-- купили в лавке новую базу: у гоблина её квест
+			quest("done", 2)
+			for _, race in ipairs({ "Midnight", "Temple", "Pirates" }) do
+				fakeProfile.base.owned = { [race] = true }
+				RS.ProfileRemotes.Snapshot.OnClientEvent:__fire({ profile = fakeProfile, status = "ok" })
+				game:GetService("ProximityPromptService").PromptTriggered:__fire({ Name = "QuestTalk" }, localPlayer)
+				if not string.find(find("HomeQuest", "Body").Text, "купили новую базу", 1, true) then
+					bad("у гоблина нет квеста купленной базы " .. race)
+				end
+				page("квест базы " .. race)
+				lobbyCard("квест базы " .. race, {})
+				local t = find("HomeQuest", "StepText")
+				if utf8.len(t.Text) * 11 * 0.56 > 2.6 * select(3, rect(t)) then
+					bad("карточка квеста: не влезает «" .. t.Text .. "»")
+				end
 			end
 			for _, kind in ipairs({ "contract", "keys", "desk", "questDone" }) do
 				Request.OnClientEvent:__fire({ popup = { kind = kind } })
@@ -4654,7 +4670,7 @@ if SCENARIO == "homeguard" then
 		p.Character = ch
 		p.Parent = PlayersService
 		profiles[p] = { base = { race = "Kingdom", residents = {}, built = {}, visitors = "friends",
-			quest = "done", open = true, owned = { Midnight = true, Temple = true, Pirates = true }, castles = {}, finished = {}, exchange = { day = 0, seals = 0 } },
+			quests = { Kingdom = "done", Midnight = "done", Temple = "done", Pirates = "done" }, questPaid = false, owned = { Midnight = true, Temple = true, Pirates = true }, castles = {}, finished = {}, exchange = { day = 0, seals = 0 } },
 			currencies = { seals = 0 }, shop = { owned = {}, storage = 1 } }
 		table.insert(list, p)
 		return p
@@ -4912,12 +4928,12 @@ if SCENARIO == "homeguard" then
 
 	-- начальный квест: закрытый замок, гоблин, пристань, договор, лесопилка и рудник
 	local N = newPlayer("Новичок", 20)
-	profiles[N].base.open, profiles[N].base.quest = false, ""
+	profiles[N].base.quests, profiles[N].base.owned = {}, {}
 	local base = profiles[N].base
 	send(N, "enter")
 	check(not Home.isInside(N) and count(N, "needQuest") == 1, "без ключей замок закрыт, игрока ведут к гоблину")
 	send(N, "questStart")
-	check(base.quest == "" and not Home.isInside(N), "издалека квест не взять")
+	check(base.quests.Kingdom == nil and not Home.isInside(N), "издалека квест не взять")
 	local lobbyCastle = Instance.new("Model")
 	lobbyCastle.Name = "LobbyCastle"
 	lobbyCastle.Parent = workspace
@@ -4928,9 +4944,9 @@ if SCENARIO == "homeguard" then
 	counter.Name, counter.CFrame, counter.Parent = "Counter", CFrame.new(1500, 60, 0), goblinModel
 	N.Character.PrimaryPart.CFrame = CFrame.new(1505, 61, 0)
 	send(N, "sign")
-	check(base.quest == "", "договор из лобби не подписать")
+	check(base.quests.Kingdom == nil, "договор из лобби не подписать")
 	send(N, "questStart")
-	check(base.quest == "sail" and Home.isInside(N), "гоблин отвёз в замок")
+	check(base.quests.Kingdom == "sail" and Home.isInside(N), "гоблин отвёз в замок")
 	local origin = N:GetAttribute("HomeOrigin")
 	check(origin and (origin:PointToObjectSpace(N.Character.PrimaryPart.Position) - Vector3.new(60, 3.5, -60)).Magnitude < 1, "первый приход на пристань")
 	local function use(holder, handleName, promptName, p)
@@ -4941,26 +4957,26 @@ if SCENARIO == "homeguard" then
 	use("Work_sawmill", "WorkHandle", "WorkPrompt", N)
 	check(next(base.castles) == nil, "до договора лесопилку не поставить")
 	send(N, "sign")
-	check(base.quest == "sail", "вдали от стола договор не подписать")
+	check(base.quests.Kingdom == "sail", "вдали от стола договор не подписать")
 	use("QuestDesk", "DeskHandle", "WorkPrompt", N)
 	check(count(N, "contract") == 1, "у стола открывается договор")
 	send(N, "sign")
-	check(base.quest == "signed" and count(N, "keys") == 1, "договор подписан, ключи выданы")
+	check(base.quests.Kingdom == "signed" and count(N, "keys") == 1, "договор подписан, ключи выданы")
 	use("Work_sawmill", "WorkHandle", "WorkPrompt", N)
-	check(base.castles.Kingdom.sawmill and not base.castles.Kingdom.quarry and base.quest == "sawmill", "лесопилка стоит")
+	check(base.castles.Kingdom.sawmill and not base.castles.Kingdom.quarry and base.quests.Kingdom == "sawmill", "лесопилка стоит")
 	use("Work_quarry", "WorkHandle", "WorkPrompt", N)
-	check(base.castles.Kingdom.quarry and base.quest == "quarry" and count(N, "questDone") == 0, "каменоломня стоит, работа ещё не сдана")
+	check(base.castles.Kingdom.quarry and base.quests.Kingdom == "quarry" and count(N, "questDone") == 0, "каменоломня стоит, работа ещё не сдана")
 	local mill = baseOf(N):FindFirstChild("Plot_mill")
 	base.castles.Kingdom.coins = 1000
 	send(N, "buildPlot", "mill")
 	check(mill:FindFirstChild("PlotSign") == nil and base.castles.Kingdom.coins == 1000, "до сдачи квеста места закрыты")
 	base.castles.Kingdom.coins = 0
 	send(N, "report")
-	check(base.quest == "quarry", "издалека работу не сдать")
+	check(base.quests.Kingdom == "quarry", "издалека работу не сдать")
 	N.Character.PrimaryPart.CFrame = baseOf(N):FindFirstChild("QuestGoblin"):FindFirstChild("Counter").CFrame
 	send(N, "report")
 	send(N, "report")
-	check(base.quest == "done" and count(N, "questDone") == 1, "работа сдана один раз")
+	check(base.quests.Kingdom == "done" and count(N, "questDone") == 1, "работа сдана один раз")
 	check(mill:FindFirstChild("PlotSign") ~= nil, "после сдачи появились таблички")
 	pass(2)
 	local ghost = mill:FindFirstChild("Ghost")
@@ -4981,26 +4997,41 @@ if SCENARIO == "homeguard" then
 	check(base.castles.Kingdom.coins == 2, "после первого здания обмен работает")
 	base.built["Kingdom.mill"] = nil
 	pass(5)
+	-- вторая база: куплена, но закрыта, пока её квест не взят у гоблина на площади
+	send(N, "leave")
+	base.owned.Midnight = true
+	pass(5)
 	send(N, "enter", "Midnight")
-	check(base.castles.Midnight and base.castles.Midnight.sawmill and base.castles.Midnight.quarry, "во второй базе здания работают сразу")
+	check(not Home.isInside(N) and raceIn(N) == "Kingdom" and count(N, "needQuest") == 2, "купленная база ждёт квеста у гоблина")
+	send(N, "questStart", "Midnight")
+	check(base.quests.Midnight == nil, "издалека квест второй базы не взять")
+	N.Character.PrimaryPart.CFrame = CFrame.new(1505, 61, 0)
+	send(N, "questStart", "Pirates")
+	check(base.quests.Pirates == nil and base.quests.Midnight == nil, "квест некупленной базы не взять")
+	send(N, "leave")
+	pass(5)
+	N.Character.PrimaryPart.CFrame = CFrame.new(1505, 61, 0)
+	send(N, "questStart", "Midnight")
+	check(base.quests.Midnight == "sail" and base.quests.Kingdom == "done" and raceIn(N) == "Midnight" and Home.isInside(N), "квест второй базы взят, гоблин отвёз на неё")
+	check(base.castles.Midnight == nil or not base.castles.Midnight.sawmill, "на второй базе лесопилку ставит игрок")
 
 	-- кто играл до появления квеста: приходит на пристань с заданием, стоящие здания и монеты остаются, шаги не пропадают
 	local O = newPlayer("Старожил", 21)
 	local was = profiles[O].base
-	was.quest, was.castles = "", { Kingdom = { coins = 50, bank = 0, since = os.time(), extra = 0, sawmill = true, quarry = true } }
+	was.quests.Kingdom, was.castles = "free", { Kingdom = { coins = 50, bank = 0, since = os.time(), extra = 0, sawmill = true, quarry = true } }
 	N = O -- use и baseOf ниже про старожила
 	send(O, "enter")
-	check(was.quest == "sail" and (O:GetAttribute("HomeOrigin"):PointToObjectSpace(O.Character.PrimaryPart.Position) - Vector3.new(60, 3.5, -60)).Magnitude < 1, "старожил начинает квест на пристани")
+	check(was.quests.Kingdom == "sail" and (O:GetAttribute("HomeOrigin"):PointToObjectSpace(O.Character.PrimaryPart.Position) - Vector3.new(60, 3.5, -60)).Magnitude < 1, "старожил начинает квест на пристани")
 	check(baseOf(O):FindFirstChild("Plot_mill"):FindFirstChild("PlotSign") == nil, "до сдачи квеста табличек нет")
 	use("QuestDesk", "DeskHandle", "WorkPrompt", O)
 	send(O, "sign")
 	use("Work_quarry", "WorkHandle", "WorkPrompt", O)
-	check(was.quest == "signed", "шаги по порядку")
+	check(was.quests.Kingdom == "signed", "шаги по порядку")
 	use("Work_sawmill", "WorkHandle", "WorkPrompt", O)
 	use("Work_quarry", "WorkHandle", "WorkPrompt", O)
 	O.Character.PrimaryPart.CFrame = baseOf(O):FindFirstChild("QuestGoblin"):FindFirstChild("Counter").CFrame
 	send(O, "report")
-	check(was.quest == "done" and was.castles.Kingdom.coins == 170, "старожил прошёл квест, монеты на месте")
+	check(was.quests.Kingdom == "done" and was.castles.Kingdom.coins == 170, "старожил прошёл квест, монеты на месте")
 	send(O, "leave")
 	N = PlayersService:FindFirstChild("Новичок")
 
