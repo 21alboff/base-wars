@@ -19,6 +19,7 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local Debris = game:GetService("Debris")
 
+local LiteMode = require(script.Parent:WaitForChild("LiteMode"))
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Geo = require(Shared:WaitForChild("MapGeo")).new(Config)
@@ -439,6 +440,30 @@ end)
 ------------------------------------------------------------------
 -- 3. Удары существ
 ------------------------------------------------------------------
+-- Высота того, что игрок видит под ногами: луч по настоящему рельефу (расчётная высота отличается от него
+-- до полустада, и метка тонула), а на мосту и у воды — настил и поверхность воды
+local terrainOnly = RaycastParams.new()
+terrainOnly.FilterType = Enum.RaycastFilterType.Include
+terrainOnly.FilterDescendantsInstances = { workspace.Terrain }
+terrainOnly.IgnoreWater = true
+
+local function onMap(x, z)
+	return math.abs(x) <= Config.Map.HalfX and math.abs(z) <= Config.Map.HalfZ
+end
+
+local function surface(x, z)
+	local walk = Geo.walkHeight(x, z)
+	local hit = workspace:Raycast(Vector3.new(x, walk + 12, z), Vector3.new(0, -30, 0), terrainOnly)
+	local y = walk
+	if hit and hit.Position.Y > walk - 1.5 then
+		y = hit.Position.Y
+	end
+	if Geo.isWet(x, z) then
+		y = math.max(y, Config.Map.WaterLevel)
+	end
+	return y
+end
+
 -- Граница опасной зоны из отрезков по земле: видна и на 6 кадрах в секунду, пока существо замахивается
 -- disc — CFrame цилиндра, его ось X смотрит вверх от земли. Урон считается по горизонтальному радиусу, поэтому
 -- точки края стоят ровно на нём, а высоту каждая берёт у рельефа: наклонённый диск на склоне выглядит меньше зоны.
@@ -462,11 +487,8 @@ local function outlineCircle(disc, radius, holder, color)
 		local plane = center.Y - (up.X * dx + up.Z * dz) / math.max(up.Y, 0.2)
 		local x, z = center.X + dx, center.Z + dz
 		local y = plane
-		if math.abs(x) <= Config.Map.HalfX and math.abs(z) <= Config.Map.HalfZ then
-			y = Geo.walkHeight(x, z)
-			if Geo.isWet(x, z) then
-				y = math.max(y, Config.Map.WaterLevel) -- край над водой, а не на дне
-			end
+		if onMap(x, z) then
+			y = surface(x, z)
 		end
 		return Vector3.new(x, y + 0.45, z)
 	end
@@ -483,16 +505,106 @@ local function outlineCircle(disc, radius, holder, color)
 	return parts
 end
 
+-- Плитка по четырём углам: наклонена по ним и поднята, чтобы ни угол, ни середина не ушли под землю
+local COVER_LIFT = 0.22
+local function tile(corner, right, forward, w, l, holder, color, transparency)
+	local p00, p10 = corner, corner + right * w
+	local p01, p11 = corner + forward * l, corner + right * w + forward * l
+	local mid = (p00 + p11) / 2
+	local h00, h10, h01, h11 = surface(p00.X, p00.Z), surface(p10.X, p10.Z), surface(p01.X, p01.Z), surface(p11.X, p11.Z)
+	local dx, dl = (h10 + h11 - h00 - h01) / 2, (h01 + h11 - h00 - h10) / 2 -- подъём плитки вправо и вперёд
+	local y = (h00 + h10 + h01 + h11) / 4
+	local bump = math.max(0, surface(mid.X, mid.Z) - y, math.abs(h00 + h11 - h10 - h01) / 4)
+	local a, b = right * w + Vector3.new(0, dx, 0), forward * l + Vector3.new(0, dl, 0)
+	local up = a:Cross(b).Unit
+	if up.Y < 0 then
+		up = -up
+	end
+	local cf = CFrame.fromMatrix(Vector3.new(mid.X, y + bump + COVER_LIFT, mid.Z), a.Unit, up)
+	-- на косом склоне плитка скашивается в ромб: берём прямоугольник вокруг него, чтобы между плитками не было щелей
+	local across, along = b:Dot(cf.RightVector), b:Dot(cf.LookVector)
+	local p = fxPart(Enum.PartType.Block, Vector3.new(a.Magnitude + math.abs(across) + 0.04, 0.2, math.abs(along) + 0.04), cf, color)
+	p.Transparency = transparency
+	p.Parent = holder
+	return p, mid
+end
+
+-- Метка по рельефу вместо плоской детали сервера: та на склоне наполовину уходила под землю.
+-- Границы те же, по которым сервер считает удар: прямоугольник или круг в горизонтальных стадах.
+-- Возвращает плитки { part, at }, at — доля пути от середины метки до края: так растёт яркая заливка.
+local function groundRect(cf, width, length, holder, color, transparency)
+	local forward = Vector3.new(cf.LookVector.X, 0, cf.LookVector.Z).Unit
+	local right = Vector3.new(-forward.Z, 0, forward.X)
+	local cell = LiteMode.isOn() and 4 or 3
+	local nx, nz = math.max(1, math.ceil(width / cell - 0.01)), math.max(1, math.ceil(length / cell - 0.01))
+	local w, l = width / nx, length / nz
+	local from = cf.Position - right * (width / 2) - forward * (length / 2)
+	local out = {}
+	for i = 0, nx - 1 do
+		for j = 0, nz - 1 do
+			local p = tile(from + right * (i * w) + forward * (j * l), right, forward, w, l, holder, color, transparency)
+			table.insert(out, { part = p, at = math.abs((j + 0.5) / nz - 0.5) * 2 })
+		end
+	end
+	return out
+end
+
+local function groundDisc(center, radius, holder, color, transparency)
+	local rows = math.clamp(math.ceil(radius * 2 / (LiteMode.isOn() and 4 or 3)), 3, LiteMode.isOn() and 7 or 9)
+	local l = radius * 2 / rows
+	local right, forward = Vector3.new(1, 0, 0), Vector3.new(0, 0, 1)
+	local out = {}
+	for j = 0, rows - 1 do
+		local z = -radius + l * (j + 0.5)
+		local half = math.sqrt(radius * radius - z * z)
+		local n = math.max(1, math.floor(half * 2 / l + 0.5))
+		local w = half * 2 / n
+		for i = 0, n - 1 do
+			local x = -half + i * w
+			local p = tile(center + Vector3.new(x, 0, z - l / 2), right, forward, w, l, holder, color, transparency)
+			table.insert(out, { part = p, at = math.min(1, math.sqrt((x + w / 2) ^ 2 + z * z) / radius) })
+		end
+	end
+	return out
+end
+
+-- Плоскую деталь сервера прячем только у себя: её размеры ещё нужны заливке
+local function hideLocal(part)
+	part.LocalTransparencyModifier = 1
+	for _, c in ipairs(part:GetChildren()) do
+		if c:IsA("BasePart") then
+			c.LocalTransparencyModifier = 1
+		end
+	end
+end
+
+-- Горизонтальная длина полосы: деталь сервера наклонена по склону и поэтому длиннее
+local function flatLength(cf, size)
+	local look = cf.LookVector
+	return size.Z * math.sqrt(look.X * look.X + look.Z * look.Z)
+end
+
 local function outlineRect(cf, size, holder, color)
-	local w, l = size.X, size.Z
-	for _, e in ipairs({
-		{ CFrame.new(0, 0.35, -l / 2), Vector3.new(w, 0.45, 0.6) },
-		{ CFrame.new(0, 0.35, l / 2), Vector3.new(w, 0.45, 0.6) },
-		{ CFrame.new(-w / 2, 0.35, 0), Vector3.new(0.6, 0.45, l) },
-		{ CFrame.new(w / 2, 0.35, 0), Vector3.new(0.6, 0.45, l) },
-	}) do
-		local p = fxPart(Enum.PartType.Block, e[2], cf * e[1], color or DANGER)
-		p.Parent = holder
+	local forward = Vector3.new(cf.LookVector.X, 0, cf.LookVector.Z).Unit
+	local right = Vector3.new(-forward.Z, 0, forward.X)
+	local w, l = size.X / 2, flatLength(cf, size) / 2
+	local c = cf.Position
+	local hug = onMap(c.X, c.Z)
+	local corners = { c - right * w - forward * l, c + right * w - forward * l, c + right * w + forward * l, c - right * w + forward * l }
+	for i, from in ipairs(corners) do
+		local to = corners[i % 4 + 1]
+		local steps = hug and math.max(1, math.ceil((to - from).Magnitude / 3)) or 1
+		local function point(k)
+			local p = from:Lerp(to, k / steps)
+			return Vector3.new(p.X, (hug and surface(p.X, p.Z) or c.Y) + 0.4, p.Z)
+		end
+		local last = point(0)
+		for k = 1, steps do
+			local at = point(k)
+			local p = fxPart(Enum.PartType.Block, Vector3.new(0.6, 0.45, (at - last).Magnitude * 1.06), CFrame.lookAt((last + at) / 2, at), color or DANGER)
+			p.Parent = holder
+			last = at
+		end
 	end
 end
 
@@ -524,6 +636,33 @@ local function onTelegraph(t)
 		-- цвет метки задаёт сервер: красный удар, фиолетовая лужа тьмы
 		local color = t.Color:Lerp(Color3.new(1, 1, 1), 0.15)
 		if nearCamera(center) then
+			if onMap(center.X, center.Z) then
+				local tiles
+				if isCircle then
+					tiles = groundDisc(center, info.radius, holder, t.Color, t.Transparency)
+				else
+					tiles = groundRect(cf, size.X, flatLength(cf, size), holder, t.Color, t.Transparency)
+				end
+				hideLocal(t)
+				-- яркая заливка сервера растёт от середины: плитки загораются вслед за ней, к удару горят все
+				task.spawn(function()
+					while t.Parent and holder.Parent do
+						hideLocal(t)
+						local fill = t:FindFirstChild("Fill")
+						if fill then
+							local grown = fill.Size.Z / t.Size.Z
+							for _, g in ipairs(tiles) do
+								if not g.lit and g.at <= grown then
+									g.lit = true
+									g.part.Color = fill.Color
+									g.part.Transparency = fill.Transparency
+								end
+							end
+						end
+						task.wait(0.05)
+					end
+				end)
+			end
 			if isCircle then
 				outlineCircle(cf, info.radius, holder, color)
 			else
@@ -600,12 +739,36 @@ local function onTelegraph(t)
 	end)
 end
 
+-- Полоса разбега, пока кабан бежит (сервер зовёт её DashLane): тоже по рельефу
+local function onLane(t)
+	if t.Name ~= "DashLane" or not t:IsA("BasePart") then
+		return
+	end
+	task.defer(function()
+		if not t.Parent or not nearCamera(t.Position) or not onMap(t.Position.X, t.Position.Z) then
+			return
+		end
+		local holder = Instance.new("Folder")
+		holder.Name = "Danger"
+		holder.Parent = fxFolder
+		groundRect(t.CFrame, t.Size.X, flatLength(t.CFrame, t.Size), holder, t.Color, t.Transparency)
+		hideLocal(t)
+		t.AncestryChanged:Connect(function()
+			if not t.Parent then
+				holder:Destroy()
+			end
+		end)
+		Debris:AddItem(holder, 3)
+	end)
+end
+
 task.spawn(function()
 	local creeps = workspace:WaitForChild("Creeps", 120)
 	if not creeps then
 		return
 	end
 	creeps.ChildAdded:Connect(onTelegraph)
+	creeps.ChildAdded:Connect(onLane)
 	for _, c in ipairs(creeps:GetChildren()) do
 		onTelegraph(c) -- метки, которые появились раньше, чем скрипт начал слушать
 	end
