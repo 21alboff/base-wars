@@ -19,6 +19,7 @@ local PROFILES = {
 LightProfiles.SKIES = {
 	Sunset = { side = 97587786334418, up = 82986685108174, down = 83461833870539 },
 	Storm = { side = 80608299340125, up = 137916394793199, down = 112528742852755 },
+	Moon = { side = 83713187457492, up = 80185444227807, down = 84682020988228 },
 }
 
 -- Куда ложится каждое поле профиля: { объект, свойство }. Объекты с этими именами лежат в Lighting,
@@ -48,6 +49,7 @@ LightProfiles.FIELDS = {
 	BloomThreshold = { "BaseWarsBloom", "Threshold" },
 	SunRays = { "BaseWarsSunRays", "Intensity" },
 	SunSize = { "BaseWarsSky", "SunAngularSize" },
+	MoonSize = { "BaseWarsSky", "MoonAngularSize" },
 	Stars = { "BaseWarsSky", "StarCount" },
 	Clouds = { "BaseWarsClouds", "Cover" },
 	CloudsDensity = { "BaseWarsClouds", "Density" },

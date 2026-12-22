@@ -37,6 +37,12 @@
   {"name": "Lotus_TeaHouse", "yaw": 180},
   {"name": "Lotus_Temple", "yaw": 180},
   {"name": "Lotus_Wall", "yaw": 180},
-  {"name": "Lotus_Wheels", "yaw": 180}
+  {"name": "Lotus_Wheels", "yaw": 180},
+  {"name": "Lotus_MoonTower", "yaw": 180},
+  {"name": "Lotus_MoonStairs", "yaw": 180},
+  {"name": "Lotus_MoonCheek", "yaw": 180},
+  {"name": "Lotus_MoonLantern", "yaw": 180},
+  {"name": "Lotus_Frost_1", "yaw": 180},
+  {"name": "Lotus_Frost_2", "yaw": 180}
  ]
 }

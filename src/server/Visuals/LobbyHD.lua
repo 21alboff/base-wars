@@ -168,6 +168,8 @@ local SKINS = {
 	{ "Lotus_Spire", "LotusRockSkin" },
 	{ "Lotus_Rock", "LotusRockSkin" },
 	{ "Lotus_Icefall", "LotusRockSkin" },
+	{ "Lotus_Moon", "LotusMoonSkin" }, -- пагода, парадная лестница, каменные фонари
+	{ "Lotus_Frost", "LotusFrostSkin" }, -- деревья в инее
 	{ "Lotus_", "LotusSkin" },
 	{ "Home_", "IslandSkin" }, -- здания острова Королевства, своя база
 	{ "Isle_", "VillageSkin" }, -- дома деревни у своего замка

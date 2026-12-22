@@ -57,5 +57,5 @@
 
 ## Небо
 
-Картинки делает `tools/sky/make_sky.py` (`sunset`, `storm`), номера лежат в `LightProfiles.SKIES`. Закатное небо записано ещё и в `default.project.json`; меняете номер — меняйте в обоих местах.
+Картинки делает `tools/sky/make_sky.py` (`sunset`, `storm`, `moon`), номера лежат в `LightProfiles.SKIES`. Закатное небо записано ещё и в `default.project.json`; меняете номер — меняйте в обоих местах.
 Если небо голубое: в игре откройте `/console` и поищите строку «Свет: картинки неба … не загрузились».

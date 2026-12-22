@@ -3,13 +3,15 @@
 --   снег летит вокруг камеры, крупные клочья мглы проносятся мимо, по земле тянет позёмка, порывы то крепче, то тише;
 --   у каждой чаши с огнём ореол, который виден сквозь метель: сам огонь вдали съедает мгла;
 --   в пропасти перед уступом медленно ползут облака;
+--   за пагодой висит луна с ореолом, перед ней бегут рваные тучи;
 --   молитвенные флажки бьются на ветру, лотос дышит светом, воет ветер.
 -- В лёгкой графике снега в несколько раз меньше, позёмки нет и флажки стоят. Ореолы остаются: это одна картинка на чашу.
 
 local RunService = game:GetService("RunService")
 local SoundService = game:GetService("SoundService")
 
-local IMAGE = { halo = "rbxassetid://75631560951976", snow = "rbxassetid://78097985342660", wisp = "rbxassetid://90049916863310" }
+local IMAGE = { halo = "rbxassetid://75631560951976", snow = "rbxassetid://78097985342660", wisp = "rbxassetid://90049916863310",
+	moon = "rbxassetid://110394261962795", glow = "rbxassetid://132656739756361" }
 -- голос бури: низкий гул и порывы поверх (ProSoundEffects из Creator Store)
 local WIND = { { id = "rbxassetid://9118747853", volume = 0.16, gust = 0.06 }, { id = "rbxassetid://9113286969", volume = 0.08, gust = 0.16 } }
 
@@ -89,7 +91,7 @@ local function start(world)
 	emitter(box, {
 		Name = "Clouds",
 		Texture = IMAGE.wisp,
-		Color = ColorSequence.new(rgb(206, 217, 236)),
+		Color = ColorSequence.new(rgb(150, 166, 214)),
 		Size = curve({ 0, 18, 5 }, { 1, 34, 8 }),
 		Transparency = curve({ 0, 1 }, { 0.3, 0.84 }, { 0.7, 0.86 }, { 1, 1 }),
 		LightEmission = 0,
@@ -106,7 +108,7 @@ local function start(world)
 		drift = emitter(ground, {
 			Name = "Drift",
 			Texture = IMAGE.wisp,
-			Color = ColorSequence.new(rgb(232, 240, 255)),
+			Color = ColorSequence.new(rgb(196, 210, 250)),
 			Size = curve({ 0, 3, 1 }, { 1, 9, 2 }),
 			Squash = curve({ 0, -0.7 }, { 1, -0.9 }), -- низкий и длинный клок
 			Transparency = curve({ 0, 1 }, { 0.25, 0.72 }, { 0.6, 0.78 }, { 1, 1 }),
@@ -125,7 +127,7 @@ local function start(world)
 		emitter(sea, {
 			Name = "Sea",
 			Texture = IMAGE.wisp,
-			Color = ColorSequence.new(rgb(196, 208, 230)),
+			Color = ColorSequence.new(rgb(120, 138, 196)),
 			Size = curve({ 0, 70, 14 }, { 1, 105, 20 }),
 			Transparency = curve({ 0, 1 }, { 0.25, 0.62 }, { 0.75, 0.62 }, { 1, 1 }),
 			LightEmission = 0,
@@ -139,15 +141,75 @@ local function start(world)
 	end
 
 	------------------------------------------------------------------
+	-- Луна: картинка, а не часть неба, поэтому встаёт ровно за верхними ярусами пагоды и мгла её не прячет
+	------------------------------------------------------------------
+	local moon = land.MOON
+	local moonPart = carrier("Moon", Vector3.new(1, 1, 1))
+	local moonGuis = {}
+	for i, m in ipairs({ { IMAGE.glow, moon.glow, rgb(150, 178, 255), 0.25 }, { IMAGE.moon, moon.size, rgb(255, 252, 240), 0 } }) do
+		local gui = Instance.new("BillboardGui")
+		gui.Name = i == 1 and "Glow" or "Disc"
+		gui.Size = UDim2.fromScale(m[2], m[2])
+		gui.StudsOffset = Vector3.new(0, 0, (i - 2) * 6) -- ореол позади диска
+		gui.LightInfluence = 0
+		gui.Brightness = 1.6
+		gui.Adornee = moonPart
+		local image = Instance.new("ImageLabel")
+		image.BackgroundTransparency = 1
+		image.Size = UDim2.fromScale(1, 1)
+		image.Image = m[1]
+		image.ImageColor3 = m[3]
+		image.ImageTransparency = m[4]
+		image.Parent = gui
+		gui.Parent = moonPart
+		moonGuis[i] = { gui = gui, size = m[2] }
+	end
+	local function placeMoon(eye)
+		local at = origin:PointToObjectSpace(eye)
+		local tilt = math.deg(math.atan2(moon.top - at.Y, math.max(moon.z - at.Z, 60)))
+		tilt = math.clamp(tilt, moon.low, moon.high)
+		local a = math.rad(tilt)
+		moonPart.CFrame = origin * CFrame.new(at.X, at.Y + moon.away * math.sin(a), at.Z + moon.away * math.cos(a))
+		local grow = 1 + 0.5 * math.clamp((tilt - 20) / 20, 0, 1) -- вблизи пагода крупнее, луна вместе с ней
+		for _, m in ipairs(moonGuis) do
+			m.gui.Size = UDim2.fromScale(m.size * grow, m.size * grow)
+		end
+	end
+	if not lite then
+		local veil = carrier("Veil", Vector3.new(10, 90, 60))
+		veil.CFrame = origin * CFrame.new(-170, 250, 560) * CFrame.Angles(0, math.rad(-90), 0)
+		emitter(veil, {
+			Name = "Veil",
+			Texture = IMAGE.wisp,
+			Color = ColorSequence.new(rgb(150, 168, 222)),
+			Size = curve({ 0, 90, 20 }, { 1, 150, 30 }),
+			Squash = curve({ 0, -0.6 }, { 1, -0.8 }),
+			Transparency = curve({ 0, 1 }, { 0.3, 0.72 }, { 0.7, 0.72 }, { 1, 1 }),
+			LightEmission = 0.2,
+			LightInfluence = 0,
+			Lifetime = NumberRange.new(16, 20),
+			Speed = NumberRange.new(14, 22),
+			Rate = 0.6,
+		})
+	end
+
+	------------------------------------------------------------------
 	-- Ореолы огней
 	------------------------------------------------------------------
 	local halos = {}
-	for i, t in ipairs(land.torches) do
-		local at = (origin * CFrame.new(t[1], (t.y or land.height(t[1], t[2])) + land.FLAME + 1.2, t[2])).Position
+	local fires = {}
+	for _, t in ipairs(land.torches) do
+		table.insert(fires, { x = t[1], y = (t.y or land.height(t[1], t[2])) + land.FLAME + 1.2, z = t[2], size = HALO })
+	end
+	for _, t in ipairs(land.lanterns) do
+		table.insert(fires, { x = t[1], y = t[3] + land.LANTERN, z = t[2], size = HALO * 0.6 })
+	end
+	for i, t in ipairs(fires) do
+		local at = (origin * CFrame.new(t.x, t.y, t.z)).Position
 		local p = carrier("Halo", Vector3.new(0.2, 0.2, 0.2))
 		p.CFrame = CFrame.new(at)
 		local gui = Instance.new("BillboardGui")
-		gui.Size = UDim2.fromScale(HALO, HALO)
+		gui.Size = UDim2.fromScale(t.size, t.size)
 		gui.StudsOffset = Vector3.new(0, 0, 2.5) -- ближе к глазам, чтобы чаша и столбы не резали ореол
 		gui.LightInfluence = 0
 		gui.Brightness = lite and 1 or 1.4
@@ -159,7 +221,7 @@ local function start(world)
 		image.ImageColor3 = rgb(255, 176, 88)
 		image.Parent = gui
 		gui.Parent = p
-		halos[i] = { at = at, image = image, gui = gui, seed = i * 2.399 }
+		halos[i] = { at = at, image = image, gui = gui, size = t.size, seed = i * 2.399 }
 	end
 
 	------------------------------------------------------------------
@@ -213,6 +275,7 @@ local function start(world)
 		local t = now - t0
 		local gust = gustAt(t)
 		local eye = camera.CFrame.Position
+		placeMoon(eye)
 		-- ящик стоит против ветра от точки перед глазами: снежинки успевают разлететься по всему кадру
 		local center = eye + camera.CFrame.LookVector * AHEAD - blow * 22
 		box.CFrame = CFrame.lookAt(center, center + blow)
@@ -247,7 +310,7 @@ local function start(world)
 			-- вплотную ореол почти гаснет, издали горит в полную силу и чуть крупнее
 			local power = math.clamp((far - 6) / 40, 0.12, 1) * (0.82 + 0.18 * flicker)
 			h.image.ImageTransparency = 1 - power
-			local size = HALO * (1 + math.clamp((far - 60) / 260, 0, 0.7)) * (0.96 + 0.06 * flicker)
+			local size = h.size * (1 + math.clamp((far - 60) / 260, 0, 0.7)) * (0.96 + 0.06 * flicker)
 			h.gui.Size = UDim2.fromScale(size, size)
 		end
 		if petals and petals.light.Parent then

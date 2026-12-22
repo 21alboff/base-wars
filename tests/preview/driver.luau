@@ -1215,7 +1215,7 @@ if SCENARIO == "light" then
 		assert(o and o.ClassName == class, "нет " .. name)
 	end
 	local LIMIT = { AtmosphereDensity = 1, AtmosphereOffset = 1, AtmosphereHaze = 10, AtmosphereGlare = 10, SkyLight = 1,
-		SkyReflect = 1, ShadowSoftness = 1, Contrast = 1, Saturation = 1, Bloom = 1, BloomSize = 56, SunRays = 1, SunSize = 60,
+		SkyReflect = 1, ShadowSoftness = 1, Contrast = 1, Saturation = 1, Bloom = 1, BloomSize = 56, SunRays = 1, SunSize = 60, MoonSize = 60,
 		Clouds = 1, CloudsDensity = 1, ClockTime = 24, BloomThreshold = 4, Brightness = 10, Stars = 5000, Exposure = 3, Latitude = 90 }
 	local LOW = { Latitude = -90 } -- у остальных полей нижняя граница 0
 	for _, name in ipairs({ "Lobby", "Kingdom", "Midnight", "Temple", "Pirates" }) do

@@ -27,6 +27,7 @@ return {
 	BloomSize = 16, -- ширина ореола
 	SunRays = 0.12,
 	SunSize = 16,
+	MoonSize = 11, -- луна Roblox: у Лотоса своя, там 0
 	Stars = 0,
 	Clouds = 0.55,
 	CloudsDensity = 0.6,

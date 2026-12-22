@@ -180,6 +180,12 @@
       "LotusSkin": {
         "$path": "assets/materials/LotusSkin.model.json"
       },
+      "LotusMoonSkin": {
+        "$path": "assets/materials/LotusMoonSkin.model.json"
+      },
+      "LotusFrostSkin": {
+        "$path": "assets/materials/LotusFrostSkin.model.json"
+      },
       "LotusRockSkin": {
         "$path": "assets/materials/LotusRockSkin.model.json"
       },

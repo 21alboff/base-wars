@@ -1,33 +1,37 @@
--- База Лотоса: Гималаи, снежная буря, сумерки. Холодная белёсая мгла съедает даль, на ней хорошо видны тёплые факелы.
+-- База Лотоса: лунная ночь в горах, снежная буря. Синяя мгла съедает даль, на ней горят тёплые окна пагоды, фонари и факелы.
+-- Сама луна с ореолом — картинка из TempleLife, она висит за пагодой (Home.MOON).
 return {
-	Sky = "Storm",
-	ClockTime = 17.4,
-	Brightness = 1.1,
-	Ambient = { 84, 92, 112 },
-	OutdoorAmbient = { 122, 134, 160 },
-	SunColor = { 214, 226, 255 },
-	SkyLight = 0.6,
+	Sky = "Moon",
+	ClockTime = 3, -- лунный свет сбоку: лепит снег, скалы и крыши
+	Brightness = 1.7,
+	Ambient = { 74, 82, 124 },
+	OutdoorAmbient = { 98, 110, 164 }, -- темнее нельзя: на дворе не видно ступеней и соперника
+	SunColor = { 176, 196, 255 },
+	SkyLight = 0.45,
 	SkyReflect = 0.5,
-	ShadowSoftness = 0.8, -- солнце за тучами: тени размытые
-	AtmosphereDensity = 0.37, -- гуще нельзя: горы за храмом (450 стадов) растворяются
+	ShadowSoftness = 0.6,
+	AtmosphereDensity = 0.35, -- гуще нельзя: горы за пагодой (450 стадов) растворяются
 	AtmosphereOffset = 0,
-	AtmosphereHaze = 2.8,
+	AtmosphereHaze = 2.2,
 	AtmosphereGlare = 0,
-	AtmosphereColor = { 176, 190, 214 },
-	AtmosphereDecay = { 112, 126, 156 },
-	Contrast = 0.14,
-	Saturation = 0.1,
-	Tint = { 236, 242, 255 },
-	Bloom = 0.9,
-	BloomThreshold = 1.7, -- ниже нельзя: засветится снег
+	AtmosphereColor = { 104, 122, 184 },
+	AtmosphereDecay = { 58, 68, 128 },
+	Contrast = 0.16,
+	Saturation = 0.14,
+	Tint = { 232, 236, 255 },
+	Bloom = 0.95,
+	BloomThreshold = 1.5, -- ниже нельзя: засветится снег
 	BloomSize = 28, -- широкий ореол огня в метели
 	SunRays = 0,
 	SunSize = 0,
+	MoonSize = 0,
 	Clouds = 0,
+	-- на телефоне фонари не освещают снег: фон светлее
 	Lite = {
-		Brightness = 1.4,
-		OutdoorAmbient = { 150, 162, 186 },
-		AtmosphereDensity = 0.34,
+		Brightness = 2.1,
+		Ambient = { 124, 134, 178 },
+		OutdoorAmbient = { 136, 148, 198 },
+		AtmosphereDensity = 0.32,
 	},
-	NoSky = { SkyLight = 0, OutdoorAmbient = { 138, 150, 176 } },
+	NoSky = { SkyLight = 0, OutdoorAmbient = { 116, 128, 184 }, AtmosphereDensity = 0.4, AtmosphereHaze = 3 },
 }
