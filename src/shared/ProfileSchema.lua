@@ -101,7 +101,6 @@ function Schema.defaults()
 			-- раса -> квест её базы: "free" (базой владели до квестов, вход открыт) | "sail" | "signed" | "sawmill" | "quarry" |
 			-- "done" (Shared.HomeQuest). Пусто: квест ещё у гоблина на площади, база закрыта
 			quests = {},
-			questPaid = false, -- монеты за первый сданный квест уже выданы (Economy.questReward)
 			open = false, -- замок открыт без квеста: игроки, которые были до его появления
 			visitors = "friends", -- кто может зайти в гости: "friends" | "all" | "nobody"
 		},
@@ -269,7 +268,6 @@ function Schema.baseQuests(data)
 					out[race] = "done"
 				end
 			end
-			base.questPaid = true
 		end
 		out[owned[base.race] and base.race or "Kingdom"] = quest
 	end

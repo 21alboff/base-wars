@@ -4670,7 +4670,7 @@ if SCENARIO == "homeguard" then
 		p.Character = ch
 		p.Parent = PlayersService
 		profiles[p] = { base = { race = "Kingdom", residents = {}, built = {}, visitors = "friends",
-			quests = { Kingdom = "done", Midnight = "done", Temple = "done", Pirates = "done" }, questPaid = false, owned = { Midnight = true, Temple = true, Pirates = true }, castles = {}, finished = {}, exchange = { day = 0, seals = 0 } },
+			quests = { Kingdom = "done", Midnight = "done", Temple = "done", Pirates = "done" }, owned = { Midnight = true, Temple = true, Pirates = true }, castles = {}, finished = {}, exchange = { day = 0, seals = 0 } },
 			currencies = { seals = 0 }, shop = { owned = {}, storage = 1 } }
 		table.insert(list, p)
 		return p
@@ -5014,6 +5014,15 @@ if SCENARIO == "homeguard" then
 	send(N, "questStart", "Midnight")
 	check(base.quests.Midnight == "sail" and base.quests.Kingdom == "done" and raceIn(N) == "Midnight" and Home.isInside(N), "квест второй базы взят, гоблин отвёз на неё")
 	check(base.castles.Midnight == nil or not base.castles.Midnight.sawmill, "на второй базе лесопилку ставит игрок")
+	use("QuestDesk", "DeskHandle", "WorkPrompt", N)
+	send(N, "sign")
+	use("Work_sawmill", "WorkHandle", "WorkPrompt", N)
+	use("Work_quarry", "WorkHandle", "WorkPrompt", N)
+	N.Character.PrimaryPart.CFrame = baseOf(N):FindFirstChild("QuestGoblin"):FindFirstChild("Counter").CFrame
+	local home = base.castles.Kingdom.coins
+	send(N, "report")
+	send(N, "report")
+	check(base.quests.Midnight == "done" and base.castles.Midnight.coins == require("Economy").QUEST_COINS and base.castles.Kingdom.coins == home, "за квест второй базы монеты один раз и в её казну")
 
 	-- кто играл до появления квеста: приходит на пристань с заданием, стоящие здания и монеты остаются, шаги не пропадают
 	local O = newPlayer("Старожил", 21)

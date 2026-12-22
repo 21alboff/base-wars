@@ -32,7 +32,7 @@ check(Quest.step(d, "Kingdom") == nil and Quest.step(d, "Midnight") == "talk" an
 check(Quest.step(Schema.migrate(d), "Kingdom") == nil, "пройденный квест переживает перезаход")
 
 -- награда за квест: ровно на первое здание и один раз
-check(Economy.questReward(d, "Kingdom", 1000) and not Economy.questReward(d, "Midnight", 1000) and not d.base.castles.Midnight, "монеты только за первый квест")
+Economy.questReward(d, "Kingdom", 1000)
 check(d.base.castles.Kingdom.coins == Economy.plotOffer(d, "Kingdom", { { id = "a" } }, "a").price, "наградных монет хватает на первое здание")
 check(not Quest.start(d, "Kingdom") and not Quest.finish(d, "Kingdom"), "второй раз квест не взять и не сдать")
 -- купили вторую базу: её квест появляется у гоблина, до него база закрыта
@@ -47,12 +47,12 @@ check(not Quest.isOpen(d, "Temple") and Quest.step(d, "Temple") == "talk" and Qu
 check(Quest.step(d, "Pirates") == "sign" and Quest.step(d, "Kingdom") == nil and Quest.plotsOpen(d, "Kingdom") and not Quest.plotsOpen(d, "Pirates"), "квесты баз не мешают друг другу")
 -- профиль, где квест был один на все базы
 local one = Schema.defaults()
-one.base.quests, one.base.questPaid, one.base.quest, one.base.open = nil, nil, "done", false
+one.base.quests, one.base.quest, one.base.open = nil, "done", false
 one.base.owned = { Midnight = true, Temple = true }
 one.base.race = "Midnight"
 one.base.castles = { Kingdom = { coins = 5, sawmill = true, quarry = true } }
 one = Schema.migrate(one)
-check(Quest.step(one, "Kingdom") == nil and Quest.step(one, "Midnight") == nil and not Quest.isOpen(one, "Temple") and one.base.questPaid and one.base.quest == nil, "перенос общего квеста")
+check(Quest.step(one, "Kingdom") == nil and Quest.step(one, "Midnight") == nil and not Quest.isOpen(one, "Temple") and one.base.quest == nil, "перенос общего квеста")
 local half = Schema.defaults()
 half.base.quests, half.base.quest = nil, "signed"
 check(Quest.step(Schema.migrate(half), "Kingdom") == "sawmill", "перенос квеста посередине")
@@ -67,7 +67,7 @@ check(not Quest.isOpen(fresh, "Kingdom"), "новичок после перез�
 
 -- прежние игроки: профиль без поля quest
 local old = Schema.defaults()
-old.base.quests, old.base.questPaid, old.base.owned = nil, nil, { Temple = true }
+old.base.quests, old.base.owned = nil, { Temple = true }
 old = Schema.migrate(old)
 check(Quest.isOpen(old, "Temple") and not Quest.isOpen(old, "Pirates") and Quest.isOpen(Schema.migrate(old), "Temple"), "базы прежнего игрока открыты, новые нет")
 check(Quest.isOpen(old, "Kingdom") and not Quest.autoWorks(old, "Kingdom") and not Quest.plotsOpen(old, "Kingdom"), "прежний игрок входит, но квест впереди")

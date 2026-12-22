@@ -273,7 +273,6 @@ local function donePage()
 	local first = land.plots[1]
 	local data = ProfileClient.profile
 	local offer = first and data and Economy.plotOffer(data, myRace(), land.plots, first.id)
-	-- монеты дают только за первый сданный квест
 	local paid = offer and Economy.castle(data, myRace(), math.floor(workspace:GetServerTimeNow())).coins >= offer.price
 	return { "Замок работает", string.format("Лесопилка и каменоломня приносят по %d монеты в час, даже когда вас нет. Склад держит доход за %d часов.\n\n"
 		.. "На острове появились таблички: это места под здания.%s", Economy.Producers.sawmill.rate, Economy.StorageHours[1],

@@ -47,17 +47,12 @@ Economy.EXCHANGE_CAP = 60 -- печатей в день из обмена, на 
 
 local COINS_MAX = 10000000
 
--- Монеты за сданный квест базы: ровно на первое здание, чтобы построить его сразу. Только за первый квест
--- на всё сохранение, поэтому на базах других рас их не набрать. true, если выданы.
-Economy.QUEST_COINS = Economy.PlotCost[1]
+-- Монеты за сданный квест базы, один раз на каждую базу. Сумму можно менять: сейчас ровно на первое здание, чтобы
+-- построить его сразу. Повторно не получить: HomeQuest.finish срабатывает на каждой базе один раз.
+Economy.QUEST_COINS = 120
 function Economy.questReward(data, race, now)
-	if data.base.questPaid then
-		return false
-	end
-	data.base.questPaid = true
 	local c = Economy.openCastle(data, race, now)
 	c.coins = math.min(COINS_MAX, c.coins + Economy.QUEST_COINS)
-	return true
 end
 
 -- Казна замка: { coins, bank, since, extra, sawmill = true, quarry = true }.
