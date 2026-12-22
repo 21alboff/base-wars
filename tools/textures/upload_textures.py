@@ -26,7 +26,7 @@ MATERIALS = {
     "LobbyPlanks": ("Planks", "WoodPlanks", 7),
 }
 
-SKINS = {"HousesSkin": "Houses", "CastleSkin": "Castle", "CitySkin": "City"}
+SKINS = {"HousesSkin": "Houses", "CastleSkin": "Castle", "CitySkin": "City", "TempleSkin": "Temple"}
 
 
 def upload(path, name):
@@ -79,7 +79,11 @@ def main(folder):
             "BaseMaterial": base, "StudsPerTile": studs, "MaterialPattern": "Regular",
             "ColorMap": url("color"), "NormalMap": url("normal"), "RoughnessMap": url("rough"),
         }}, open(os.path.join(out, name + ".model.json"), "w"), indent=2)
-    print("материалы записаны:", len(MATERIALS))
+    # общие картинки построек лобби (меши из Blender без своих картинок, надевает Visuals/LobbyHD.skin)
+    for name, tex in SKINS.items():
+        maps = {k: "rbxassetid://%d" % ids[tex + e]["id"] for k, e in (("ColorMap", "_color"), ("NormalMap", "_normal"))}
+        json.dump({"className": "SurfaceAppearance", "properties": maps}, open(os.path.join(out, name + ".model.json"), "w"), indent=2)
+    print("материалы записаны:", len(MATERIALS) + len(SKINS))
 
 
 if __name__ == "__main__":

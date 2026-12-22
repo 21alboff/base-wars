@@ -134,6 +134,9 @@
       },
       "CitySkin": {
         "$path": "assets/materials/CitySkin.model.json"
+      },
+      "TempleSkin": {
+        "$path": "assets/materials/TempleSkin.model.json"
       }
     },
     "StarterGui": {

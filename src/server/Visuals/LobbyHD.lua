@@ -109,7 +109,7 @@ local function dress(site, folder)
 	return true
 end
 
--- Общие картинки: у домов и у замка по одной на все модели, поэтому сами меши загружены без картинок.
+-- Общие картинки: у домов и у замка по одной на все модели, у собора и дворца свои, поэтому сами меши загружены без картинок.
 -- Шаблоны SurfaceAppearance лежат в ServerStorage (assets/materials); нет шаблона — модель остаётся как загружена.
 local SKINS = {
 	{ "Lobby_House", "HousesSkin" },
@@ -117,7 +117,7 @@ local SKINS = {
 	{ "Lobby_CastleTower", "CastleSkin" },
 	{ "Lobby_Gatehouse", "CastleSkin" },
 	{ "Lobby_Keep", "CastleSkin" },
-	{ "Lobby_Cathedral", "CitySkin" },
+	{ "Lobby_Cathedral", "TempleSkin" },
 	{ "Lobby_Palace", "CitySkin" },
 }
 local function skin(folder)
