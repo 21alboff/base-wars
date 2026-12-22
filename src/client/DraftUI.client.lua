@@ -334,7 +334,7 @@ statsButton.TextSize = 14
 -- закрыть панель «Перед боем» (выбор замка, класса и режима): лобби снова чистое
 local closePanel -- объявлено ниже
 local reopenPanel
-local closeButton = button(racePanel, "✕", UDim2.fromOffset(44, 40), UDim2.fromOffset(4, 2), Color3.fromRGB(110, 70, 64), function()
+local closeButton = button(racePanel, "✕", UDim2.fromOffset(46, 44), UDim2.fromOffset(2, 0), Color3.fromRGB(110, 70, 64), function()
 	if closePanel then
 		closePanel()
 	end
@@ -346,6 +346,7 @@ local selectedRace = player:GetAttribute("Race")
 if not Races.isValid(selectedRace) then
 	selectedRace = Races.Default
 end
+local raceChosen = false -- игрок сам нажал карточку: только такой выбор уходит на сервер
 local raceCards = {}
 local cardList = {} -- карточки по порядку: на телефоне они перекладываются в 2 колонки
 
@@ -358,9 +359,17 @@ local function refreshRaceCards()
 	end
 end
 
+-- Серверу говорим только то, что игрок выбрал сам. Раса по умолчанию, отправленная до загрузки профиля,
+-- затёрла бы сохранённую (отчёт dot 117)
+local function sendRace()
+	if raceChosen then
+		ChooseRaceEvent:FireServer(selectedRace)
+	end
+end
+
 local function chooseRace(id)
-	selectedRace = id
-	ChooseRaceEvent:FireServer(id)
+	selectedRace, raceChosen = id, true
+	sendRace()
 	refreshRaceCards()
 end
 
@@ -395,7 +404,14 @@ for i, id in ipairs(Races.Order) do
 	table.insert(cardList, frame)
 end
 refreshRaceCards()
-ChooseRaceEvent:FireServer(selectedRace) -- сервер узнаёт выбор сразу, даже если игрок ничего не трогал
+-- профиль загрузился позже интерфейса: показываем замок, выбранный в прошлый раз
+player:GetAttributeChangedSignal("Race"):Connect(function()
+	local race = player:GetAttribute("Race")
+	if Races.isValid(race) and race ~= selectedRace then
+		selectedRace, raceChosen = race, false
+		refreshRaceCards()
+	end
+end)
 
 -- Лобби: бой с ботом или с другим игроком. Арена на сервере одна, поэтому есть очередь.
 local lobby = { status = "idle" }
@@ -419,7 +435,7 @@ local modeSelect = ModeSelect.new(gui, {
 	Config = Config,
 	Modes = Modes,
 	onPick = function(modeId, difficulty)
-		ChooseRaceEvent:FireServer(selectedRace)
+		sendRace()
 		LobbyEvent:FireServer("mode", modeId, difficulty)
 	end,
 	onCancel = function()
@@ -435,11 +451,11 @@ local modeSelect = ModeSelect.new(gui, {
 		LobbyEvent:FireServer("partyMode", modeId, difficulty)
 	end,
 	onStart = function(difficulty)
-		ChooseRaceEvent:FireServer(selectedRace)
+		sendRace()
 		LobbyEvent:FireServer("start", difficulty)
 	end,
 	onReady = function(ready)
-		ChooseRaceEvent:FireServer(selectedRace) -- раса напарника тоже должна быть на сервере до старта
+		sendRace() -- раса напарника тоже должна быть на сервере до старта
 		LobbyEvent:FireServer("ready", ready)
 	end,
 	onRotate = function()

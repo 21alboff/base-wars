@@ -96,7 +96,7 @@ end
 -- classes — классы героев { [строка userId] = класс }: в профиле их нет, в лобби класс остаётся прежним.
 function Rooms.backToLobby(players, parties, attempt, classes)
 	local options = Instance.new("TeleportOptions")
-	options:SetTeleportData({ backFromMatch = true, parties = parties, attempt = attempt, classes = classes })
+	options:SetTeleportData({ backFromMatch = true, parties = parties, room = game.PrivateServerId, attempt = attempt, classes = classes })
 	return teleport(players, options)
 end
 
@@ -112,7 +112,8 @@ function Rooms.readBackClass(player)
 	return t.classes[tostring(player.UserId)]
 end
 
--- Группы друзей, с которыми игрок вернулся из комнаты матча: список списков userId или nil
+-- Группы друзей, с которыми игрок вернулся из комнаты матча: список списков userId или nil;
+-- второе значение — номер комнаты: по нему лобби отличает один матч от другого с тем же составом
 function Rooms.readBackParties(player)
 	local ok, data = pcall(function()
 		return player:GetJoinData()
@@ -138,7 +139,8 @@ function Rooms.readBackParties(player)
 			end
 		end
 	end
-	return out
+	local room = type(t.room) == "string" and #t.room <= 100 and t.room or ""
+	return out, room
 end
 
 -- Описание матча, с которым игрок пришёл в комнату, или nil, причина
