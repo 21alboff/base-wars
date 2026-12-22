@@ -73,10 +73,58 @@
     },
     "ServerStorage": {
       "HDModels": {
-        "$path": "assets/HDModels.rbxmx"
-      },
-      "GreenSkin": {
-        "$path": "assets/materials/GreenSkin.model.json"
+        "$path": "assets/HDModels.rbxmx",
+        "Green_Bougain": {
+          "$path": "assets/green/Green_Bougain.model.json"
+        },
+        "Green_Cypress": {
+          "$path": "assets/green/Green_Cypress.model.json"
+        },
+        "Green_CypressFar": {
+          "$path": "assets/green/Green_CypressFar.model.json"
+        },
+        "Green_Flowers": {
+          "$path": "assets/green/Green_Flowers.model.json"
+        },
+        "Green_Grass": {
+          "$path": "assets/green/Green_Grass.model.json"
+        },
+        "Green_Ivy": {
+          "$path": "assets/green/Green_Ivy.model.json"
+        },
+        "Green_Lavender": {
+          "$path": "assets/green/Green_Lavender.model.json"
+        },
+        "Green_Maquis": {
+          "$path": "assets/green/Green_Maquis.model.json"
+        },
+        "Green_MaquisFar": {
+          "$path": "assets/green/Green_MaquisFar.model.json"
+        },
+        "Green_Maquis_2": {
+          "$path": "assets/green/Green_Maquis_2.model.json"
+        },
+        "Green_Oleander": {
+          "$path": "assets/green/Green_Oleander.model.json"
+        },
+        "Green_Olive": {
+          "$path": "assets/green/Green_Olive.model.json"
+        },
+        "Green_OliveFar": {
+          "$path": "assets/green/Green_OliveFar.model.json"
+        },
+        "Green_Olive_2": {
+          "$path": "assets/green/Green_Olive_2.model.json"
+        },
+        "Green_Pine": {
+          "$path": "assets/green/Green_Pine.model.json"
+        },
+        "Green_PineFar": {
+          "$path": "assets/green/Green_PineFar.model.json"
+        },
+        "Green_Pine_2": {
+          "$path": "assets/green/Green_Pine_2.model.json"
+        }
       },
       "HousesSkin": {
         "$path": "assets/materials/HousesSkin.model.json"

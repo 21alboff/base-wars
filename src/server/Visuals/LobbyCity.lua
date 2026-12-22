@@ -104,7 +104,7 @@ function City.terrain(c)
 		if h < City.WATER_Y + 2 then
 			material = Enum.Material.Slate
 		elseif slope > 0.9 then
-			material = patch > 0.05 and Enum.Material.Sandstone or Enum.Material.Rock
+			material = patch > 0.05 and Enum.Material.Limestone or Enum.Material.Rock
 		elseif patch > 0.2 then
 			material = Enum.Material.LeafyGrass
 		end

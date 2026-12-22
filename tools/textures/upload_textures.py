@@ -79,16 +79,7 @@ def main(folder):
             "BaseMaterial": base, "StudsPerTile": studs, "MaterialPattern": "Regular",
             "ColorMap": url("color"), "NormalMap": url("normal"), "RoughnessMap": url("rough"),
         }}, open(os.path.join(out, name + ".model.json"), "w"), indent=2)
-    # листва мешей Green_* (make_foliage.py): шаблон, который игра копирует в модели
-    json.dump({"className": "SurfaceAppearance", "properties": {
-        "AlphaMode": "Transparency", "ColorMap": "rbxassetid://%d" % ids["Foliage_color"]["id"],
-    }}, open(os.path.join(out, "GreenSkin.model.json"), "w"), indent=2)
-    # общие картинки построек лобби (меши из Blender без своих картинок, надевает Visuals/LobbyHD.skin)
-    for name, tex in SKINS.items():
-        if tex + "_color" in ids:
-            maps = {k: "rbxassetid://%d" % ids[tex + e]["id"] for k, e in (("ColorMap", "_color"), ("NormalMap", "_normal")) if tex + e in ids}
-            json.dump({"className": "SurfaceAppearance", "properties": maps}, open(os.path.join(out, name + ".model.json"), "w"), indent=2)
-    print("материалы записаны:", len(MATERIALS) + 1)
+    print("материалы записаны:", len(MATERIALS))
 
 
 if __name__ == "__main__":
