@@ -320,11 +320,10 @@ end
 ------------------------------------------------------------------
 -- Хозяин строит здание на месте plot. Сначала ставим модель, потом списываем монеты: сбой постройки ничего не стоит.
 local function build(player, b, plot)
-	local base, data = profileBase(player)
-	if not data then
-		Heroes.notify(player, "Прогресс ещё загружается, попробуйте через несколько секунд.")
+	if not Quest.settled(player) then
 		return
 	end
+	local base, data = profileBase(player)
 	if Rules.builtOf(base, b.race, b.land)[plot.id] then
 		return
 	end
@@ -415,6 +414,18 @@ local function buildAsked(player, plotId)
 	end
 end
 
+-- Что должно стоять на базе по прогрессу хозяина, одной строкой: по ней видно, что база построена не по тому прогрессу
+local function standsNow(owner, race, land)
+	local base = profileBase(owner)
+	local c = base and base.castles[race]
+	local list = { c and c.sawmill == true and "sawmill" or "", c and c.quarry == true and "quarry" or "" }
+	local done = Rules.builtOf(base, race, land)
+	for _, plot in ipairs(land.plots) do
+		table.insert(list, done[plot.id] and plot.id or "")
+	end
+	return race .. ":" .. table.concat(list, ",")
+end
+
 -- sameSlot — место прежнего замка при перестройке; без него берётся первое свободное
 local function buildBase(owner, sameSlot)
 	local ownerId = owner.UserId
@@ -437,6 +448,7 @@ local function buildBase(owner, sameSlot)
 	-- уже быть в workspace, иначе луч проходит до рельефа под ним. Всё строится в одном кадре, без пауз.
 	model.Parent = folder
 	Quest.prepare(owner, race)
+	b.stands = standsNow(owner, race, land)
 	if own then
 		Profiles.update(owner, function(data)
 			Economy.syncCastle(data, race, land.plots, os.time())
@@ -553,6 +565,26 @@ local function rebuildBase(owner)
 	bases[ownerId] = old
 	old.model.Parent = folder
 	return nil
+end
+
+-- То же, и всех, кто был на базе, поставить ко входу новой. false — новая не построилась, стоит прежняя.
+local putInside
+local function rebuildWithVisitors(owner)
+	-- гости и хозяин остаются на месте, пол под ними не пропадает
+	local visitors = {}
+	for p, id in pairs(where) do
+		if id == owner.UserId then
+			table.insert(visitors, p)
+		end
+	end
+	local nb = rebuildBase(owner)
+	if not nb then
+		return false
+	end
+	for _, p in ipairs(visitors) do
+		putInside(p, nb)
+	end
+	return true
 end
 
 -- Построить базу; если не вышло, убрать недостроенное и вернуть nil
@@ -683,7 +715,7 @@ end
 
 -- onArrived (необязательно) вызывается, когда персонаж действительно оказался в замке: подгрузка мира перед
 -- переносом длится до 5 секунд, и за это время игрока может забрать матч или более новый перенос
-local function putInside(player, b, onArrived)
+function putInside(player, b, onArrived)
 	local ownerId = b.owner.UserId
 	local before = where[player]
 	where[player] = ownerId
@@ -1039,19 +1071,7 @@ function applyRace(player, race)
 	end)
 	local b = bases[player.UserId]
 	if b and b.race ~= race then
-		-- перестраиваем замок на том же месте: гости и хозяин остаются на месте, пол под ними не пропадает
-		local visitors = {}
-		for p, id in pairs(where) do
-			if id == player.UserId then
-				table.insert(visitors, p)
-			end
-		end
-		local nb = rebuildBase(player)
-		if nb then
-			for _, p in ipairs(visitors) do
-				putInside(p, nb)
-			end
-		else
+		if not rebuildWithVisitors(player) then
 			-- остаётся прежний замок, и в профиле прежняя раса; все стоят там, где стояли
 			Profiles.update(player, function(data)
 				data.base.race, data.base.residents = savedRace, savedResidents
@@ -1184,10 +1204,31 @@ questApi.goblin = function() -- деталь у ног гоблина-управ
 	return shop and shop:FindFirstChild("Counter")
 end
 Quest.watch(bases)
--- настоящий прогресс догрузился вместо временного: квест в нём может быть уже сдан
+-- Настоящий прогресс догрузился вместо временного: база построена по временному. Не те здания или раса — строим заново
+-- на том же месте; закрытая база (не куплена или квест не взят) — все возвращаются в лобби.
 Profiles.onReloaded(function(player)
+	while building[player] or entering[player] do
+		task.wait(0.2)
+	end
 	local b = bases[player.UserId]
-	if b then
+	if not b or player.Parent ~= Players then
+		return
+	end
+	local race = raceOf(player)
+	local open, why = Quest.mayEnter(player, race)
+	if not open then
+		HomeBase.reset(player)
+		Heroes.notify(player, why)
+		return
+	end
+	local land = Visuals.Homes.has(race) and HomeWorlds.get(race) or HomeWorlds.Classic
+	if b.stands ~= standsNow(player, race, land) then
+		if rebuildWithVisitors(player) then
+			Heroes.notify(player, "Прогресс загрузился, замок обновлён.")
+		end
+		broadcast()
+	else
+		Quest.begin(player, b)
 		openPlots(b)
 	end
 end)

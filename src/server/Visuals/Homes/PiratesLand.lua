@@ -167,12 +167,16 @@ local function decks(ctx, parent)
 		end
 	end
 	-- лестницы из воды: упал с моста, поднялся
+	local ladders = { { 7, -166, 90 }, { -7, -188, -90 }, { 7, -232, 90 }, { -7, -262, -90 } } -- длинный пирс: до берега далеко
 	for i = 0, 5 do
 		local x, z = land.polar(i * 60 + 45, 102.4)
+		table.insert(ladders, { x, z, 180 - i * 60 - 45 })
+	end
+	for _, l in ipairs(ladders) do
 		local t = Instance.new("TrussPart")
 		t.Anchored, t.CastShadow = true, false
 		t.Size, t.Material, t.Color = Vector3.new(2, 12, 2), M.Wood, rgb(104, 76, 54)
-		t.CFrame = ctx.origin * CFrame.new(x, -5.4, z) * CFrame.Angles(0, math.rad(180 - i * 60 - 45), 0)
+		t.CFrame = ctx.origin * CFrame.new(l[1], -5.4, l[2]) * CFrame.Angles(0, math.rad(l[3]), 0)
 		t.Parent = parent
 	end
 end

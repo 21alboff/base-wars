@@ -4453,6 +4453,10 @@ if SCENARIO == "ui" then
 				Prompts.PromptTriggered:__fire({ Name = "QuestReport" }, localPlayer)
 				page("управляющий на пристани, шаг «" .. c[1] .. "»")
 			end
+			localPlayer:SetAttribute("HomeRace", "Midnight")
+			if find("HomeQuest", "Window").Visible then
+				bad("окно прежней базы осталось после смены базы")
+			end
 			for _, race in ipairs({ "Kingdom", "Midnight", "Temple", "Pirates" }) do
 				localPlayer:SetAttribute("HomeRace", race)
 				for _, p in ipairs(require("HomeWorlds").get(race).plots) do
@@ -5238,13 +5242,13 @@ if SCENARIO == "homeguard" then
 		end,
 		buildResident = function() return nil, nil end,
 	}
-	local profiles, profileChanged = {}, nil
+	local profiles, profileChanged, profileReloaded, profileStatus = {}, nil, nil, "ok"
 	__CACHE.Profiles = {
 		get = function(p) return profiles[p] end,
 		update = function(p, f) return f(profiles[p]) end,
-		status = function() return "ok" end,
+		status = function() return profileStatus end,
 		onLoaded = function() end,
-		onReloaded = function() end,
+		onReloaded = function(f) profileReloaded = f end,
 		onChanged = function(f) profileChanged = f end,
 	}
 	local streaming = 0 -- сколько секунд «подгружается мир» перед переносом
@@ -5679,6 +5683,39 @@ if SCENARIO == "homeguard" then
 	pass(5)
 	send(N, "enter")
 	check(Home.isInside(N) and baseOf(N):FindFirstChild("Plot_mill"):GetAttribute("Built") == true, "новый замок построен по новому прогрессу")
+
+	-- временная копия прогресса: постоянных шагов нет, после догрузки база строится по настоящему прогрессу
+	local T = newPlayer("Временный", 22)
+	local real, temp = profiles[T].base, table.clone(profiles[T].base)
+	profiles[T] = table.clone(profiles[T])
+	profiles[T].base = temp
+	temp.quests, temp.castles, temp.built = { Kingdom = "signed" }, {}, {}
+	profileStatus = "readonly"
+	N = T
+	send(T, "enter")
+	check(Home.isInside(T), "с временным прогрессом на свою базу пускают")
+	use("Work_sawmill", "WorkHandle", "WorkPrompt", T)
+	check(next(temp.castles) == nil and temp.quests.Kingdom == "signed", "на временном прогрессе лесопилку не поставить")
+	temp.quests.Kingdom = "sail"
+	T.Character.PrimaryPart.CFrame = baseOf(T):FindFirstChild("QuestDesk"):FindFirstChild("DeskHandle").CFrame
+	send(T, "sign")
+	check(temp.quests.Kingdom == "sail", "на временном прогрессе договор не подписать")
+	profileStatus = "ok"
+	real.quests, real.castles, real.built = { Kingdom = "done" }, { Kingdom = { coins = 50, bank = 0, since = os.time(), extra = 0, sawmill = true, quarry = true } }, { ["Kingdom.mill"] = true }
+	profiles[T].base = real
+	local before = baseOf(T)
+	profileReloaded(T)
+	pass(2)
+	check(baseOf(T) ~= before and baseOf(T):FindFirstChild("Plot_mill"):GetAttribute("Built") == true and Home.isInside(T), "после догрузки прогресса база построена по нему, хозяин на ней")
+	before = baseOf(T)
+	profileReloaded(T)
+	pass(1)
+	check(baseOf(T) == before, "база по тому же прогрессу не перестраивается")
+	real.quests = {}
+	profileReloaded(T)
+	pass(2)
+	check(baseOf(T) == nil and not Home.isInside(T), "настоящий прогресс базу ещё не открыл: игрок в лобби")
+	N = PlayersService:FindFirstChild("Новичок")
 
 	-- упал в ущелье: обратно ко входу, а не в никуда
 	N.Character.PrimaryPart.CFrame = N:GetAttribute("HomeOrigin") * CFrame.new(20, -90, 20)
