@@ -46,7 +46,7 @@ local PLOTS = {}
 for i = 1, 7 do
 	PLOTS[i] = { id = "p" .. i }
 end
-check(#Economy.PlotCost == 7 and #Economy.PlotRate == 7, "цены на все места локации")
+check(#Economy.PlotCost == 8 and #Economy.PlotRate == 8, "цены на все места локации")
 d = player(5000)
 Economy.startProducer(d, "Kingdom", "sawmill", NOW)
 check(not Economy.buildPlot(d, "Kingdom", PLOTS, "p1", NOW) and d.currencies.seals == 5000, "печатями здания не строятся")

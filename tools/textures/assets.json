@@ -91,6 +91,26 @@
   "id": 133076376895890,
   "sha": "cc9c882390d3a87c"
  },
+ "LotusRock_color": {
+  "id": 127096343858313,
+  "sha": "285ec3f1fdfdefac"
+ },
+ "LotusRock_normal": {
+  "id": 77025318470910,
+  "sha": "4fd5dbc00d4d56c6"
+ },
+ "Lotus_color": {
+  "id": 78894143672343,
+  "sha": "79ff07c307e299b8"
+ },
+ "Lotus_glow": {
+  "id": 127799097461016,
+  "sha": "06d7f091424d0162"
+ },
+ "Lotus_normal": {
+  "id": 93777750527723,
+  "sha": "16c6c2a570a6f9ee"
+ },
  "Meadow_color": {
   "id": 129905582288566,
   "sha": "4100cce638cd4f1d"

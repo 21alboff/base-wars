@@ -135,6 +135,12 @@ local SKINS = {
 	{ "Lobby_Forecourt", "PlazaSkin" },
 	{ "Lobby_Banner", "CastleSkin" },
 	{ "Lobby_Crest", "CastleSkin" },
+	-- база Лотоса (Visuals/Homes/TempleLand): сначала скалы, остальное — постройки
+	{ "Lotus_Peak", "LotusRockSkin" },
+	{ "Lotus_Spire", "LotusRockSkin" },
+	{ "Lotus_Rock", "LotusRockSkin" },
+	{ "Lotus_Icefall", "LotusRockSkin" },
+	{ "Lotus_", "LotusSkin" },
 	{ "Home_", "IslandSkin" }, -- здания острова Королевства, своя база
 	{ "Isle_", "VillageSkin" }, -- дома деревни у своего замка
 	{ "Work_", "VillageSkin" }, -- лесопилка, рудник и стол с договором

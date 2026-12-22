@@ -133,10 +133,6 @@ local function village(ctx, b)
 			b.plant((i + s) % 3 == 0 and "Lavender" or i % 2 == 0 and "Oleander" or "Flowers", p.X, p.Z, 2.6 + (i % 2) * 1.6, h.x)
 		end
 	end
-	-- часовня на холме
-	local chapel = ctx.at(land.chapel.x, land.chapel.z, land.chapel.yaw)
-	b.model("Home_Chapel", chapel, { 16.8, 28.8, 23.5 }, { shadow = true, base = 3 })
-	block(b.near, chapel, 15.2, 15.2, 21.2, 0, 0, 0.85)
 	-- беседка под бугенвиллеей у площади, колодец, телега, указатель у ворот
 	local pergola = ctx.at(-24, 140, -120)
 	b.model("Home_Pergola", pergola, { 15.2, 11.2, 10.4 }, { shadow = true })
@@ -290,7 +286,6 @@ local function nature(ctx, b)
 	take(-171, 6, 24)
 	take(160, 64, 30) -- виноградник
 	take(land.trials.x, land.trials.z, 13)
-	take(land.chapel.x, land.chapel.z, 19)
 	take(land.sawmill.x, land.sawmill.z, 21)
 	take(land.quarry.x, land.quarry.z, 21)
 	for _, h in ipairs(land.houses) do
@@ -440,6 +435,7 @@ local BUILDINGS = {
 	end },
 	stable = { "Home_Stable", { 33, 15.7, 22.2 }, { { 30, 10, 15, 0, 0, 1.4 } } },
 	winery = { "Home_Winery", { 26.8, 20.25, 22.75 }, { { 24, 13, 16, 0, 0, 1.4 }, { 8, 5, 4, -6, 0, -9.6 } } },
+	chapel = { "Home_Chapel", { 16.8, 28.8, 23.5 }, { { 15.2, 1.2, 21.2, 0, 0, 0.85 }, { 14, 14, 20, 0, 1.2, 0.85 } } },
 	mill = { "Home_Mill", { 18, 35, 19.9 }, { { 15, 24, 15, 0, 0, 0.95 } }, function(_, frame, ctx, holder)
 		-- крылья отдельной моделью: крутит клиент (HomeLife.KingdomLife)
 		local sails = ctx.site(holder, "Home_Sails", frame * CFrame.new(0, 24.6 - 13, -9.5), { 26, 26, 2.1 }, { exact = true })

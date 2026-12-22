@@ -9,14 +9,14 @@ return {
 	SkyLight = 0.6,
 	SkyReflect = 0.5,
 	ShadowSoftness = 0.8, -- солнце за тучами: тени размытые
-	AtmosphereDensity = 0.52,
+	AtmosphereDensity = 0.42, -- гуще нельзя: с порога (270 стадов) не видно храма
 	AtmosphereOffset = 0,
-	AtmosphereHaze = 5,
+	AtmosphereHaze = 3.2,
 	AtmosphereGlare = 0,
 	AtmosphereColor = { 176, 190, 214 },
 	AtmosphereDecay = { 112, 126, 156 },
-	Contrast = 0.12,
-	Saturation = 0.05,
+	Contrast = 0.14,
+	Saturation = 0.1,
 	Tint = { 236, 242, 255 },
 	Bloom = 0.9,
 	BloomThreshold = 1.7, -- ниже нельзя: засветится снег
@@ -27,7 +27,7 @@ return {
 	Lite = {
 		Brightness = 1.4,
 		OutdoorAmbient = { 150, 162, 186 },
-		AtmosphereDensity = 0.44,
+		AtmosphereDensity = 0.38,
 	},
 	NoSky = { SkyLight = 0, OutdoorAmbient = { 138, 150, 176 } },
 }

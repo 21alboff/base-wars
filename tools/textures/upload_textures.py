@@ -29,10 +29,13 @@ MATERIALS = {
 }
 
 SKINS = {"HousesSkin": "Houses", "CastleSkin": "Castle", "TempleSkin": "Temple", "PlazaSkin": "Plaza", "PavingSkin": "PavingWarm", "IslandSkin": "Island", "VillageSkin": "Village",
+         "LotusSkin": "Lotus", "LotusRockSkin": "LotusRock",
          # база Детей Полуночи, надевает Homes/MidnightLand.lua
          "NightGateSkin": "NightGate", "NightTownSkin": "NightTown", "NightGhostSkin": "NightGhost",
          "BankSkin": "Bank", "BankerSkin": "Banker"}
 SEE_THROUGH = {"NightGhostSkin"}  # прозрачность берётся из картинки
+# у этих картинок есть третья, маска свечения (окна, фонари, нефрит): в темноте и в бурю они светятся сами
+GLOW = {"LotusSkin": 2.0}
 
 
 def upload(path, name):
@@ -88,6 +91,9 @@ def main(folder):
     # общие картинки построек лобби (меши из Blender без своих картинок, надевает Visuals/LobbyHD.skin)
     for name, tex in SKINS.items():
         maps = {k: "rbxassetid://%d" % ids[tex + e]["id"] for k, e in (("ColorMap", "_color"), ("NormalMap", "_normal"))}
+        if name in GLOW:
+            maps["EmissiveMaskContent"] = {"Content": {"Uri": "rbxassetid://%d" % ids[tex + "_glow"]["id"]}}
+            maps["EmissiveStrength"] = GLOW[name]
         if name in SEE_THROUGH:
             maps["AlphaMode"] = "Transparency"
         json.dump({"className": "SurfaceAppearance", "properties": maps}, open(os.path.join(out, name + ".model.json"), "w"), indent=2)
