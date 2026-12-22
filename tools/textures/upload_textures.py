@@ -24,6 +24,7 @@ MATERIALS = {
     "LobbyRoofTurn": ("ShinglesTurn", "ClayRoofTiles", 12),
     "LobbySlateRoofTurn": ("ShinglesTurn", "Slate", 14),
     "LobbyPlanks": ("Planks", "WoodPlanks", 7),
+    "RiverPebbles": ("Pebbles", "Salt", 15),  # дно рек: рельеф Salt, замену включает Visuals/TerrainGen.lua
 }
 
 SKINS = {"HousesSkin": "Houses", "CastleSkin": "Castle", "CitySkin": "City", "TempleSkin": "Temple"}

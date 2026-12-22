@@ -23,6 +23,7 @@ local site = require(script.Parent:WaitForChild("LobbyHD")).site -- постро
 local LobbyGreen = require(script.Parent:WaitForChild("LobbyGreen"))
 local LobbyStatue = require(script.Parent:WaitForChild("LobbyStatue"))
 local LobbySurface = require(script.Parent:WaitForChild("LobbySurface"))
+local WaterRules = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("WaterRules"))
 local M = Kit.Mat
 
 local LobbyCastle = {}
@@ -445,6 +446,8 @@ function LobbyCastle.build(parent, room)
 	end
 	LobbyCity.build(model, c, room)
 	if not room then
+		model:SetAttribute("WaterCenter", c + Vector3.new(0, LobbyCity.WATER_Y, 0)) -- по нему клиент кладёт ленты реки (Water)
+		model:SetAttribute("WaterLine", WaterRules.encode(LobbyCity.riverLine()))
 		LobbyGreen.build(model, c, LobbyCastle.R) -- плющ, цветы, деревья
 	end
 	LobbySurface.apply(model) -- свои рисованные материалы вместо встроенных
