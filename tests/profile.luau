@@ -12,7 +12,7 @@ end
 
 -- Новый профиль и перевод старого
 local d = Schema.defaults()
-check(d.version == Schema.VERSION and d.currencies.seals == 0 and d.trials.stickLevel == 1, "профиль по умолчанию")
+check(d.version == Schema.VERSION and d.currencies.seals == 0 and d.trials.weapon == 1 and d.shop.storage == 1, "профиль по умолчанию")
 local old = { version = 1, currencies = { seals = 120 }, stats = { wins = 3 }, settings = { music = 0.1 }, future = { x = 1 } }
 local m = Schema.migrate(old)
 check(m.currencies.seals == 120 and m.currencies.marks == 0, "старые валюты сохранены, новые дописаны")
@@ -23,6 +23,16 @@ check(type(m.unlocks.unitSkins) == "table" and type(m.base.residents) == "table"
 local broken = Schema.migrate({ currencies = "мусор" })
 check(type(broken.currencies) == "table" and broken.currencies.seals == 0, "испорченное поле заменено")
 check(Schema.migrate(nil).version == Schema.VERSION, "пустые данные дают новый профиль")
+
+-- Версия 1 -> 2: палка стала оружием, Знаки обменяны на печати, базы, которыми пользовались, остались
+local v1 = Schema.migrate({ version = 1, currencies = { seals = 40, marks = 93 }, lastRace = "Temple",
+	base = { race = "Pirates", built = { ["Midnight.mill"] = true } },
+	trials = { stickLevel = 8, stickXp = 12, reached = 6, best = { ["6"] = 50 } } })
+check(v1.version == 2 and v1.currencies.seals == 133 and v1.currencies.marks == 0, "Знаки обменяны на печати 1 к 1")
+check(v1.trials.weapon == 5 and v1.trials.stickLevel == nil and v1.trials.reached == 7, "сила палки 8 это оружие 5 уровня")
+check(v1.base.owned.Temple and v1.base.owned.Pirates and v1.base.owned.Midnight, "прежние базы остались открыты")
+v1 = Schema.migrate(v1)
+check(v1.currencies.seals == 133 and v1.trials.weapon == 5, "повторная загрузка ничего не меняет")
 
 -- Валюты
 check(Schema.addCurrency(d, "seals", 50) == 50, "начислить печати")

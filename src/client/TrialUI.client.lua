@@ -1,5 +1,5 @@
 -- LocalScript "TrialUI" -> StarterPlayerScripts.Client
--- Интерфейс Коридора испытаний: сила палки и полоска опыта, Знаки, таймер боя с подсказкой, итог боя, кнопка выхода.
+-- Интерфейс Коридора испытаний: оружие и полоска прокачки, печати, таймер до ярости с подсказкой, итог боя, кнопка выхода.
 -- Всё считает сервер (Server.Trials), сюда приходит только состояние (TrialRemotes.State).
 
 local Players = game:GetService("Players")
@@ -35,13 +35,13 @@ local gui = make("ScreenGui", {
 }, player:WaitForChild("PlayerGui"))
 
 ------------------------------------------------------------------
--- Панель палки (слева сверху)
+-- Панель оружия (слева сверху)
 ------------------------------------------------------------------
 local panel = make("Frame", {
 	Name = "Stick",
 	AnchorPoint = Vector2.new(0, 0),
 	Position = UDim2.new(0, 12, 0, 12),
-	Size = UDim2.new(0, 230, 0, 96),
+	Size = UDim2.new(0, 290, 0, 96),
 	BackgroundColor3 = Color3.fromRGB(30, 24, 20),
 	BackgroundTransparency = 0.25,
 }, gui)
@@ -56,7 +56,7 @@ local title = make("TextLabel", {
 	TextSize = 18,
 	TextXAlignment = Enum.TextXAlignment.Left,
 	TextColor3 = Color3.fromRGB(255, 225, 150),
-	Text = "Сила палки 1",
+	Text = "Дубовая палка",
 }, panel)
 
 local sub = make("TextLabel", {
@@ -67,7 +67,7 @@ local sub = make("TextLabel", {
 	TextSize = 14,
 	TextXAlignment = Enum.TextXAlignment.Left,
 	TextColor3 = Color3.fromRGB(230, 220, 200),
-	Text = "Урон удара 6 · Знаков 0",
+	Text = "",
 }, panel)
 
 local barBack = make("Frame", {
@@ -216,18 +216,16 @@ StateEvent.OnClientEvent:Connect(function(state)
 		return
 	end
 	gui.Enabled = state.inside == true
-	title.Text = "Сила палки " .. tostring(state.stickLevel or 1)
-	sub.Text = string.format("Урон удара %d · Знаков %d", state.stickDamage or 0, state.marks or 0)
-	if state.stickNeed then
-		barFill.Size = UDim2.fromScale(math.clamp((state.stickXp or 0) / state.stickNeed, 0, 1), 1)
-	else
-		barFill.Size = UDim2.fromScale(1, 1)
-	end
+	title.Text = string.format("%s · ур. %d", state.weaponName or "", state.weapon or 1)
+	local left = state.stoneLeft or 0
+	sub.Text = string.format("Урон %d · Печати %d", state.damage or 0, state.seals or 0)
+		.. (left > 0 and string.format(" · Камень %d мин", math.ceil(left / 60)) or state.tired and " · Манекен устал" or "")
+	barFill.Size = UDim2.fromScale(state.maxed and 1 or math.clamp(state.progress or 0, 0, 1), 1)
 	local wasRun = run
 	run = state.run
 	timerFrame.Visible = run ~= nil
 	if run then
-		levelText.Text = string.format("Уровень %d · %s", run.level, run.name)
+		levelText.Text = run.enraged and "Ярость!" or string.format("Зал %d · %s", run.level, run.name)
 		if not wasRun or wasRun.level ~= run.level then
 			showTip(run.tip)
 		end

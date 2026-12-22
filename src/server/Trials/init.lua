@@ -1,6 +1,7 @@
 -- ModuleScript "Trials" -> ServerScriptService.Server
--- Коридор испытаний (этап В3, первая часть): вход из лобби, палка вместо меча, манекен силы удара,
--- залы-уровни с таймером и существами, награды в профиль. Числа и правила — Shared.TrialRules.
+-- Коридор испытаний (этап В3, первая часть): вход из лобби, оружие Коридора вместо меча, манекен,
+-- залы-уровни с таймером до ярости и существами, награды в профиль. Числа и правила — Shared.TrialRules,
+-- оружие, манекены и бусты продаёт лавка гоблина (Shared.Economy).
 --
 -- Для других скриптов:
 --   Trials.enter(player)            — перенести игрока в его коридор (строится при входе)
@@ -9,7 +10,7 @@
 -- Пока игрок в Коридоре, у него атрибут InTrials = true.
 --
 -- Бой тот же, что в матче (клиент HeroCombat шлёт удары в HeroRemotes.Attack), но удары по манекену
--- и существам Коридора считает этот модуль, а не Heroes: урон берётся от силы палки, а не от меча.
+-- и существам Коридора считает этот модуль, а не Heroes: урон берётся от оружия Коридора, а не от меча.
 -- Код лагерей и героя (Server.Heroes) не меняется.
 
 local Players = game:GetService("Players")
@@ -38,7 +39,7 @@ local Trials = {}
 -- По полосе на игрока: три в ряд по X, дальше следующий ряд по Z.
 local AREA = Vector3.new(0, 40, 1400)
 local SLOT_X = 110
-local SLOT_Z = 480
+local SLOT_Z = 720 -- длина коридора из 10 залов 640
 
 ------------------------------------------------------------------
 -- Remote-события
@@ -138,26 +139,30 @@ end
 local function sendState(player, extra)
 	local s = sessions[player]
 	local trials = trialsOf(player)
-	local level = trials.stickLevel or 1
+	local _, data = trialsOf(player)
+	local now = os.time()
 	local payload = {
 		inside = s ~= nil,
-		stickLevel = level,
-		stickXp = trials.stickXp or 0,
-		stickNeed = Rules.stickNeed(level),
-		stickDamage = Rules.stickDamage(level),
+		weapon = trials.weapon,
+		weaponName = Rules.weaponName(trials.weapon),
+		damage = Rules.weaponDamage(trials.weapon, trials.power2),
+		progress = Rules.progress(trials),
+		maxed = Rules.weaponNeed(trials.weapon) == nil,
+		dummyMult = Rules.dummyMult(trials),
+		tired = Rules.isTired(trials, now),
+		stoneLeft = math.max(0, trials.stoneUntil - now),
+		elixirs = trials.elixirs,
 		reached = trials.reached or 1,
-		marks = 0,
+		seals = data.currencies.seals or 0,
 	}
-	local _, data = trialsOf(player)
-	if data and data.currencies then
-		payload.marks = data.currencies.marks or 0
-	end
 	if s and s.run then
 		payload.run = {
 			level = s.run.level,
 			name = Rules.Levels[s.run.level].name,
 			endsAt = s.run.endsAt,
 			tip = Rules.Levels[s.run.level].tip,
+			elixir = s.run.elixir,
+			enraged = s.run.enragedAt ~= nil,
 		}
 	end
 	if extra then
@@ -179,10 +184,11 @@ local function refreshCorridor(player)
 		return
 	end
 	local trials = trialsOf(player)
-	local stick = trials.stickLevel or 1
-	local need = Rules.stickNeed(stick)
-	s.build.boardText.Text = string.format("Сила палки: %d\nУрон удара: %d\n%s\n\nБей манекен, чтобы палка росла",
-		stick, Rules.stickDamage(stick), need and string.format("Опыт: %d / %d", trials.stickXp or 0, need) or "Палка на пределе")
+	local maxed = Rules.weaponNeed(trials.weapon) == nil
+	s.build.boardText.Text = string.format("%s\nУровень %d · урон %d\n%s\nМанекен ×%d\n\nБей манекен или купи оружие у гоблина в лобби",
+		Rules.weaponName(trials.weapon), trials.weapon, Rules.weaponDamage(trials.weapon, trials.power2),
+		maxed and "Лучшее оружие Коридора" or string.format("До уровня %d: %d%%", trials.weapon + 1, math.floor(Rules.progress(trials) * 100)),
+		Rules.dummyMult(trials))
 	for i, def in ipairs(Rules.Levels) do
 		local gate = s.build.gates[i]
 		local plate = s.build.plates[i]
@@ -193,7 +199,7 @@ local function refreshCorridor(player)
 		end
 		gate.door.CanCollide = not open
 		local best = trials.best and trials.best[tostring(i)]
-		local lines = string.format("%d. %s\nСила палки от %d · %d с", i, def.name, def.rec, def.time)
+		local lines = string.format("%d. %s\nОружие уровня %d · %d с", i, def.name, i, def.time)
 		if best then
 			lines ..= "\nЛучшее: " .. formatTime(best)
 		end
@@ -202,7 +208,7 @@ local function refreshCorridor(player)
 			lines ..= "\nЗакрыто: пройди уровень " .. (i - 1)
 		end
 		plate.info.Text = lines
-		local diff = Rules.difficulty(stick, i)
+		local diff = Rules.difficulty(trials, i)
 		plate.info.TextColor3 = not unlocked and Color3.fromRGB(150, 150, 150)
 			or diff == "ok" and Color3.fromRGB(170, 240, 150)
 			or diff == "hard" and Color3.fromRGB(255, 220, 110)
@@ -212,15 +218,15 @@ local function refreshCorridor(player)
 end
 
 ------------------------------------------------------------------
--- Палка вместо меча
+-- Оружие Коридора вместо меча
 ------------------------------------------------------------------
-local function stickPart(name, size, cf, color)
+local function stickPart(name, size, cf, color, material)
 	local p = Instance.new("Part")
 	p.Name = name
 	p.Size = size
 	p.CFrame = cf
 	p.Color = color
-	p.Material = Enum.Material.Wood
+	p.Material = material or Enum.Material.Wood
 	p.CanCollide = false
 	p.CanQuery = false
 	p.CanTouch = false
@@ -229,8 +235,16 @@ local function stickPart(name, size, cf, color)
 	return p
 end
 
--- Прячет меч героя и кладёт в руку палку. Повторный вызов безопасен (рука могла смениться).
-local function applyStick(character)
+-- Клинок, дубина или молот: { размер древка, размер навершия }
+local SHAPES = {
+	club = { Vector3.new(0.45, 3.6, 0.45), Vector3.new(0.8, 0.9, 0.8) },
+	blade = { Vector3.new(0.75, 3.6, 0.18), Vector3.new(0.45, 0.6, 0.18) },
+	hammer = { Vector3.new(0.35, 3.4, 0.35), Vector3.new(2, 1.2, 1.2) },
+}
+
+-- Прячет меч героя и кладёт в руку оружие Коридора нужного уровня. Повторный вызов безопасен
+-- (рука могла смениться, оружие — вырасти).
+local function applyStick(character, level)
 	local hand = character:FindFirstChild("RightHand") or character:FindFirstChild("Right Arm")
 	if not hand then
 		return
@@ -244,15 +258,25 @@ local function applyStick(character)
 		end
 	end
 	local stick = character:FindFirstChild("TrialStick")
+	if stick and stick:GetAttribute("Level") ~= level then
+		stick:Destroy()
+		stick = nil
+	end
 	if not stick then
+		local look = Rules.Weapons[level]
+		local shape = SHAPES[look.shape]
+		local color = Color3.fromRGB(look.color[1], look.color[2], look.color[3])
+		local material = level == 1 and Enum.Material.Wood or look.shape == "hammer" and Enum.Material.Slate or Enum.Material.Metal
 		stick = Instance.new("Model")
 		stick.Name = "TrialStick"
-		-- Ось палки — +Y, рукоять в нуле, как у меча
+		stick:SetAttribute("Level", level)
+		-- Ось оружия — +Y, рукоять в нуле, как у меча
 		local grip = stickPart("Grip", Vector3.new(0.35, 1.2, 0.35), CFrame.new(), Color3.fromRGB(80, 56, 36))
 		grip.Parent = stick
-		local shaft = stickPart("Shaft", Vector3.new(0.4, 3.6, 0.4), CFrame.new(0, 2.4, 0), Color3.fromRGB(140, 104, 64))
+		local shaft = stickPart("Shaft", shape[1], CFrame.new(0, 2.4, 0), look.shape == "hammer" and Color3.fromRGB(80, 56, 36) or color,
+			look.shape == "hammer" and Enum.Material.Wood or material)
 		shaft.Parent = stick
-		local knot = stickPart("Knot", Vector3.new(0.6, 0.6, 0.6), CFrame.new(0, 4.1, 0), Color3.fromRGB(110, 80, 50))
+		local knot = stickPart("Knot", shape[2], CFrame.new(0, 4.3, 0), color, material)
 		knot.Parent = stick
 		for _, p in ipairs({ shaft, knot }) do
 			local w = Instance.new("WeldConstraint")
@@ -324,7 +348,7 @@ local function clearRun(s)
 	s.run = nil
 end
 
--- Конец боя: win — победа, иначе причина ("time" / "dead" / "left")
+-- Конец боя: win — победа, иначе причина ("rage" / "dead" / "left")
 local function endRun(player, win, reason)
 	local s = sessions[player]
 	if not s or not s.run then
@@ -338,9 +362,9 @@ local function endRun(player, win, reason)
 		local raceId = raceOf(player)
 		local result = updateTrials(player, function(trials, data)
 			local unlocks = data and data.unlocks and data.unlocks.unitSkins
-			local r = Rules.recordWin(trials, level, seconds, unlocks, raceId)
+			local r = Rules.recordWin(trials, level, seconds, unlocks, raceId, os.time())
 			if r and data and data.currencies then
-				Schema.addCurrency(data, "marks", r.marks)
+				Schema.addCurrency(data, "seals", r.seals)
 			end
 			return r
 		end)
@@ -350,7 +374,7 @@ local function endRun(player, win, reason)
 			if result.record then
 				table.insert(lines, "Новый рекорд")
 			end
-			table.insert(lines, string.format("+%d Знаков испытаний", result.marks))
+			table.insert(lines, result.capped and "Печати за повторы на сегодня собраны" or string.format("Печати: +%d", result.seals))
 			if result.skin then
 				local race = Races.List[raceId]
 				local unitName = race and race.units and race.units[def.skin.class] or def.skin.class
@@ -359,27 +383,43 @@ local function endRun(player, win, reason)
 			if result.opened then
 				table.insert(lines, string.format("Открыт уровень %d: %s", result.opened, Rules.Levels[result.opened].name))
 			end
-			if result.stickUps and result.stickUps > 0 then
-				table.insert(lines, "Палка стала сильнее")
+			if result.ups > 0 then
+				table.insert(lines, "Новое оружие: " .. Rules.weaponName(trialsOf(player).weapon))
+				applyStick(player.Character, trialsOf(player).weapon)
 			end
 		end
 		refreshCorridor(player)
 		sendState(player, { result = { win = true, text = table.concat(lines, "\n") } })
 	else
-		local text = reason == "time" and "Время вышло. Покачай палку на манекене и попробуй снова"
-			or reason == "dead" and "Герой пал. Возвращайся к манекену и попробуй снова"
-			or "Бой прерван"
+		local weapon = trialsOf(player).weapon
+		local text = "Бой прерван"
+		if reason == "rage" then
+			text = weapon < level and string.format("Босс впал в ярость. Для зала %d нужно оружие уровня %d, у вас %d. Бейте манекен или загляните к гоблину", level, level, weapon)
+				or "Босс впал в ярость. Оружия хватает, не хватило ударов: бейте чаще, пока он открыт"
+		elseif reason == "dead" then
+			text = "Герой пал. Возвращайтесь к манекену и попробуйте снова"
+		end
 		refreshCorridor(player)
 		sendState(player, { result = { win = false, text = text } })
-		if reason == "time" then
-			-- В зал силы, к манекену
-			task.delay(1.5, function()
-				local cur = sessions[player]
-				if cur == s and not cur.run and aliveRoot(player) then
-					Heroes.teleport(player, s.build.hallSpawn)
-				end
-			end)
-		end
+	end
+end
+
+-- Время зала вышло: босс краснеет, через ENRAGE_DELAY секунд герой погибает, где бы ни стоял.
+-- Гибель задаёт сервер напрямую: блок, щит и уворот от ярости не спасают.
+local function startRage(player, s, now)
+	s.run.enragedAt = now
+	for _, m in ipairs(s.run.monsters) do
+		Monsters.enrage(m)
+	end
+	sendState(player)
+end
+
+local function finishRage(player)
+	endRun(player, false, "rage")
+	local root, hum, character = aliveRoot(player)
+	if root then
+		broadcast(player, character, root.Position, math.ceil(hum.Health), "heavy", "Ярость!")
+		hum.Health = 0
 	end
 end
 
@@ -401,25 +441,28 @@ local function startRun(player, level)
 	local run = {
 		level = level,
 		startedClock = os.clock(),
-		endsClock = os.clock() + def.time,
-		endsAt = workspace:GetServerTimeNow() + def.time,
 		monsters = {},
 	}
 	s.run = run
+	run.elixir = updateTrials(player, function(t)
+		return Rules.useElixir(t, level)
+	end) or 0
+	local limit = def.time + run.elixir
 	refreshCorridor(player) -- ворота закрываются
 	Heroes.teleport(player, s.build.starts[level])
+	local hp = Rules.packHp(level)
 	for idx, entry in ipairs(def.pack) do
 		local pos = room.center + Vector3.new(entry[2], 0, entry[3])
 		local flank = (idx - 1) * math.rad(70) * (idx % 2 == 0 and 1 or -1)
-		local m = Monsters.spawn(entry[1], pos, s.build.floorY, s.build.model, run.monsters, flank)
+		local m = Monsters.spawn(entry[1], pos, s.build.floorY, s.build.model, run.monsters, flank, hp[idx])
 		m.home = pos
 		owners[m.model] = { session = s, monster = m }
 		table.insert(run.monsters, m)
 	end
 	-- Время считается с того момента, как существа появились
 	run.startedClock = os.clock()
-	run.endsClock = run.startedClock + def.time
-	run.endsAt = workspace:GetServerTimeNow() + def.time
+	run.endsClock = run.startedClock + limit
+	run.endsAt = workspace:GetServerTimeNow() + limit
 	sendState(player, { started = level })
 end
 
@@ -431,10 +474,9 @@ function Trials.isInside(player)
 end
 
 local function onDummyHit(player, s, kind, combo, damage)
-	local xp = Rules.dummyXp(kind, combo)
-	local ups = updateTrials(player, function(trials)
-		return Rules.addStickXp(trials, xp)
-	end) or 0
+	local hit = updateTrials(player, function(trials)
+		return Rules.hitDummy(trials, kind, combo, os.time())
+	end)
 	-- Манекен качается от удара
 	-- Манекен качается от удара вокруг основания
 	local dummy = s.build.dummy
@@ -454,8 +496,13 @@ local function onDummyHit(player, s, kind, combo, damage)
 	end)
 	local pos = s.build.dummyCf.Position + Vector3.new(0, 5, 0)
 	broadcast(player, dummy, pos, damage, kind == "heavy" and "heavy" or "light", nil, true)
-	if ups > 0 then
-		broadcast(player, dummy, pos + Vector3.new(0, 2, 0), 0, nil, "Сила палки: " .. trialsOf(player).stickLevel .. "!")
+	if hit and hit.stone then
+		broadcast(player, dummy, pos + Vector3.new(0, 3, 0), 0, nil, "Точильный камень: прокачка ×2")
+	end
+	if hit and hit.ups > 0 then
+		local weapon = trialsOf(player).weapon
+		applyStick(player.Character, weapon)
+		broadcast(player, dummy, pos + Vector3.new(0, 2, 0), 0, nil, "Новое оружие: " .. Rules.weaponName(weapon) .. "!")
 	end
 	s.dirtyBoard = true
 	s.dirtyState = true
@@ -496,7 +543,7 @@ function Trials.enter(player)
 	end
 
 	refreshCorridor(player)
-	applyStick(player.Character)
+	applyStick(player.Character, trialsOf(player).weapon)
 	task.spawn(Heroes.teleport, player, s.build.hallSpawn)
 	sendState(player, { entered = true })
 	return true
@@ -585,8 +632,13 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 	local falling = flags.falling == true and hum.FloorMaterial == Enum.Material.Air
 	local horizontal = Vector3.new(root.AssemblyLinearVelocity.X, 0, root.AssemblyLinearVelocity.Z).Magnitude
 	local sprint = flags.sprint == true and horizontal > hum.WalkSpeed * 0.6
-	local stickLevel = trialsOf(player).stickLevel or 1
-	local damage, crit = Combat.damage(Rules.stickDamage(stickLevel), kind, combo, falling)
+	local trials = trialsOf(player)
+	local base = Rules.weaponDamage(trials.weapon, trials.power2)
+	if s.run then
+		base *= Rules.levelShare(trials.weapon, s.run.level) -- оружие ниже уровня зала
+	end
+	local damage, crit = Combat.damage(base, kind, combo, falling)
+	local struck = 0 -- скольких существ уже задел этот взмах
 	local knock = Combat.knockKind(kind, combo)
 	local look = Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z)
 	look = look.Magnitude > 1e-3 and look.Unit or Vector3.xAxis
@@ -605,10 +657,12 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 				if inReach and ahead and level then
 					if own.monster then
 						local dir = offset.Magnitude > 1e-3 and offset.Unit or look
-						local dealt, shown = Monsters.damage(own.monster, damage, dir, knock, sprint)
+						local power = struck == 0 and damage or damage * Rules.SIDE_SHARE
+						local dealt, shown = Monsters.damage(own.monster, power, dir, knock, sprint)
 						if dealt > 0 then
+							struck += 1
 							local label = crit and "crit" or kind
-							if shown and shown > damage then
+							if shown and shown > math.ceil(power) then
 								label = "crit" -- открытый голем или оглушённый кабан: удар сильнее обычного
 							end
 							broadcast(player, target, troot.Position, shown or dealt, label, nil, true)
@@ -638,7 +692,7 @@ RequestEvent.OnServerEvent:Connect(function(player, action)
 end)
 
 ------------------------------------------------------------------
--- Персонаж: палка после возрождения, гибель в бою
+-- Персонаж: оружие после возрождения, гибель в бою
 ------------------------------------------------------------------
 local function onCharacter(player, character)
 	local hum = character:WaitForChild("Humanoid", 10)
@@ -647,11 +701,11 @@ local function onCharacter(player, character)
 	end
 	local s = sessions[player]
 	if s then
-		-- Возродился (после гибели в бою) — снова в зал силы, с палкой
+		-- Возродился (после гибели в бою) — снова в зал силы, с оружием
 		task.defer(function()
 			if sessions[player] == s and character.Parent then
 				character:WaitForChild("HeroSword", 3)
-				applyStick(character)
+				applyStick(character, trialsOf(player).weapon)
 				Heroes.teleport(player, s.build.hallSpawn)
 			end
 		end)
@@ -660,7 +714,7 @@ local function onCharacter(player, character)
 		if sessions[player] and (child.Name == "RightHand" or child.Name == "Right Arm" or child.Name == "HeroSword") then
 			task.delay(0.1, function()
 				if sessions[player] and character.Parent then
-					applyStick(character)
+					applyStick(character, trialsOf(player).weapon)
 				end
 			end)
 		end
@@ -741,11 +795,15 @@ RunService.Heartbeat:Connect(function(dt)
 			end
 			if alive == 0 then
 				endRun(player, true)
+			elseif run.enragedAt then
+				if now >= run.enragedAt + Rules.ENRAGE_DELAY then
+					finishRage(player)
+				end
 			elseif now >= run.endsClock then
-				endRun(player, false, "time")
+				startRage(player, s, now)
 			end
 		end
-		-- Доска и полоска силы обновляются не чаще раза в полсекунды, чтобы частые удары не спамили сеть
+		-- Доска и полоска прокачки обновляются не чаще раза в полсекунды, чтобы частые удары не спамили сеть
 		if boardAcc >= 0.5 and sessions[player] == s then
 			if s.dirtyBoard then
 				s.dirtyBoard = false

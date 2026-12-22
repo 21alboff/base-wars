@@ -1,0 +1,335 @@
+-- LocalScript "LobbyShopUI" -> StarterPlayerScripts.Client
+-- Окно лавки гоблина в лобби: разделы «Коридор», «База», «Облики», «Бусты» и предложение дня.
+-- Товары и цены считает Shared.Economy по копии профиля, покупает сервер (LobbyShopServer).
+-- Открывается кнопкой у прилавка (ProximityPrompt "MerchantShop", его ставит Visuals/LobbyCastle).
+-- Окно помещается на телефон 640×360.
+
+local MarketplaceService = game:GetService("MarketplaceService")
+local Players = game:GetService("Players")
+local ProximityPromptService = game:GetService("ProximityPromptService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Economy = require(Shared:WaitForChild("Economy"))
+local Products = require(Shared:WaitForChild("ShopProducts"))
+local UiFit = require(script.Parent:WaitForChild("UiFit"))
+local ProfileClient = require(script.Parent:WaitForChild("ProfileClient"))
+local RequestEvent = ReplicatedStorage:WaitForChild("LobbyShopRemotes"):WaitForChild("Request")
+
+local player = Players.LocalPlayer
+
+local function make(className, props, parent)
+	local inst = Instance.new(className)
+	for k, v in pairs(props) do
+		inst[k] = v
+	end
+	inst.Parent = parent
+	return inst
+end
+
+local GOLD = Color3.fromRGB(255, 214, 110)
+local MUTED = Color3.fromRGB(176, 182, 198)
+local GREEN = Color3.fromRGB(46, 140, 80)
+local GREY = Color3.fromRGB(52, 56, 70)
+local BLUE = Color3.fromRGB(63, 111, 196)
+local W, H, PAD = 600, 324, 15
+local LIST_Y = 116
+local ROW_H, ROW_GAP = 66, 6
+local BUTTON_W = 104
+
+local gui = make("ScreenGui", { Name = "LobbyShop", ResetOnSpawn = false, DisplayOrder = 7, Enabled = false }, player:WaitForChild("PlayerGui"))
+local window = make("Frame", {
+	Name = "Window",
+	Size = UDim2.fromOffset(W, H),
+	BackgroundColor3 = Color3.fromRGB(22, 26, 36),
+	BackgroundTransparency = 0.03,
+	BorderSizePixel = 0,
+}, gui)
+make("UICorner", { CornerRadius = UDim.new(0, 10) }, window)
+make("UIStroke", { Color = GOLD, Thickness = 2, Transparency = 0.3 }, window)
+UiFit.fit(window, { margin = 8 })
+
+local function text(parent, props)
+	local t = make("TextLabel", {
+		BackgroundTransparency = 1,
+		TextColor3 = Color3.new(1, 1, 1),
+		Font = Enum.Font.GothamBold,
+		TextSize = 14,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextWrapped = true,
+		Text = "",
+	}, parent)
+	for k, v in pairs(props) do
+		t[k] = v
+	end
+	return t
+end
+
+local function button(parent, name, size, position, color)
+	local b = make("TextButton", {
+		Name = name,
+		Size = size,
+		Position = position,
+		BackgroundColor3 = color,
+		TextColor3 = Color3.new(1, 1, 1),
+		Font = Enum.Font.GothamBold,
+		TextSize = 14,
+		TextWrapped = true,
+		Text = "",
+	}, parent)
+	make("UICorner", { CornerRadius = UDim.new(0, 8) }, b)
+	return b
+end
+
+text(window, { Name = "Title", Text = "Лавка гоблина", Size = UDim2.fromOffset(200, 26), Position = UDim2.fromOffset(PAD, 8), TextSize = 20, TextColor3 = GOLD })
+local subtitle = text(window, { Name = "Balance", Size = UDim2.fromOffset(W - 2 * PAD - 56, 20), Position = UDim2.fromOffset(PAD, 36),
+	Font = Enum.Font.GothamMedium, TextSize = 14, TextColor3 = MUTED })
+local closeButton = button(window, "Close", UDim2.fromOffset(48, 48), UDim2.fromOffset(W - PAD - 48, 6), Color3.fromRGB(110, 60, 60))
+closeButton.Text = "X"
+closeButton.TextSize = 16
+UiFit.keepCorner(closeButton, window, 44)
+
+-- Разделы. «Предложение дня» стоит первой строкой в своём разделе и помечено на его кнопке.
+local section = Economy.Sections[1].id
+local tabs = {}
+local TAB_GAP = 6
+local TAB_W = (W - 2 * PAD - TAB_GAP * (#Economy.Sections - 1)) / #Economy.Sections
+local refresh
+for i, s in ipairs(Economy.Sections) do
+	local b = button(window, "Tab_" .. s.id, UDim2.fromOffset(TAB_W, 48), UDim2.fromOffset(PAD + (i - 1) * (TAB_W + TAB_GAP), 60), GREY)
+	b.Text = s.name
+	b.Activated:Connect(function()
+		section = s.id
+		refresh()
+	end)
+	tabs[s.id] = { button = b, name = s.name }
+end
+
+local list = make("ScrollingFrame", {
+	Name = "List",
+	Size = UDim2.fromOffset(W - 2 * PAD, H - LIST_Y - 10),
+	Position = UDim2.fromOffset(PAD, LIST_Y),
+	BackgroundTransparency = 1,
+	BorderSizePixel = 0,
+	ScrollBarThickness = 6,
+	CanvasSize = UDim2.new(),
+}, window)
+
+------------------------------------------------------------------
+-- Покупка
+------------------------------------------------------------------
+local note = nil -- ответ сервера, показывается вместо остатка печатей
+local pending = nil -- номер запроса, на который ждём ответ
+local requestSeq = 0
+
+-- Без id это обмен монет замков на печати
+local function buy(id, key)
+	if pending then
+		return
+	end
+	requestSeq = requestSeq % 999999 + 1
+	pending = requestSeq
+	local asked = pending
+	note = "Сохраняем…"
+	refresh()
+	RequestEvent:FireServer(id and "buy" or "exchange", id, key, asked)
+	task.delay(6, function()
+		if pending == asked then
+			pending = nil
+			note = "Ответ задерживается."
+			refresh()
+		end
+	end)
+end
+
+RequestEvent.OnClientEvent:Connect(function(out)
+	if type(out) ~= "table" or (not out.paid and out.request ~= pending) then
+		return
+	end
+	if not out.paid then
+		pending = nil
+	end
+	note = out.ok and ("Получено: " .. tostring(out.text) .. (out.unsaved and " · ещё не записано" or "")) or tostring(out.text)
+	refresh()
+end)
+
+-- Настоящая цена в Robux: у Roblox она своя в разных странах, поэтому спрашиваем, а не пишем из настроек
+local robuxPrice = {} -- номер товара -> цена или false, пока не знаем
+local function priceOf(productId)
+	if robuxPrice[productId] == nil then
+		robuxPrice[productId] = false
+		task.spawn(function()
+			local ok, info = pcall(function()
+				return MarketplaceService:GetProductInfo(productId, Enum.InfoType.Product)
+			end)
+			if ok and type(info) == "table" and type(info.PriceInRobux) == "number" then
+				robuxPrice[productId] = info.PriceInRobux
+				refresh()
+			end
+		end)
+	end
+	return robuxPrice[productId]
+end
+
+------------------------------------------------------------------
+-- Строки товаров
+------------------------------------------------------------------
+local rows = {} -- id -> { frame, name, note, buy, robux, view }
+for _, it in ipairs(Economy.Items) do
+	local frame = make("Frame", {
+		Name = "Item_" .. it.id,
+		Size = UDim2.fromOffset(W - 2 * PAD - 10, ROW_H),
+		BackgroundColor3 = Color3.fromRGB(36, 42, 56),
+		BorderSizePixel = 0,
+		Visible = false,
+	}, list)
+	make("UICorner", { CornerRadius = UDim.new(0, 8) }, frame)
+	local row = { frame = frame }
+	row.name = text(frame, { Name = "ItemName", Size = UDim2.fromOffset(320, 22), Position = UDim2.fromOffset(10, 5), TextSize = 15 })
+	row.note = text(frame, { Name = "ItemNote", Size = UDim2.fromOffset(320, 34), Position = UDim2.fromOffset(10, 28), Font = Enum.Font.GothamMedium,
+		TextSize = 13, TextColor3 = MUTED, TextYAlignment = Enum.TextYAlignment.Top })
+	local right = W - 2 * PAD - 10 - 8
+	row.buy = button(frame, "Buy", UDim2.fromOffset(BUTTON_W, 50), UDim2.fromOffset(right - BUTTON_W, 8), GREEN)
+	row.robux = button(frame, "Robux", UDim2.fromOffset(BUTTON_W, 50), UDim2.fromOffset(right - 2 * BUTTON_W - 6, 8), BLUE)
+	row.buy.Activated:Connect(function()
+		local v, profile = row.view, ProfileClient.profile
+		if not v or not profile or v.owned or v.locked then
+			return
+		end
+		if profile.currencies.seals < v.price then
+			note = string.format("Не хватает печатей: ещё %d. Печати дают за матчи.", v.price - profile.currencies.seals)
+			refresh()
+			return
+		end
+		buy(it.id, v.key)
+	end)
+	row.robux.Activated:Connect(function()
+		local v = row.view
+		local productId = v and v.key and Products[v.key] or 0
+		if productId ~= 0 and not v.owned and not v.locked then
+			MarketplaceService:PromptProductPurchase(player, productId)
+		end
+	end)
+	rows[it.id] = row
+end
+-- В «Обликах» вторая строка ведёт в коллекцию: там видно всё открытое и его можно надеть
+local openCollection = button(list, "OpenCollection", UDim2.fromOffset(W - 2 * PAD - 10, 48), UDim2.fromOffset(0, ROW_H + ROW_GAP), BLUE)
+openCollection.Text = "Открыть коллекцию"
+openCollection.Visible = false
+
+-- В «Базе» последней строкой обмен монет всех замков
+local exchangeButton = button(list, "Exchange", UDim2.fromOffset(W - 2 * PAD - 10, 48), UDim2.new(), GREY)
+exchangeButton.Visible = false
+local exchangeSeals = 0
+exchangeButton.Activated:Connect(function()
+	if exchangeSeals > 0 then
+		buy()
+	end
+end)
+
+refresh = function()
+	local profile = ProfileClient.profile
+	if not profile then
+		subtitle.Text = "Профиль ещё загружается…"
+		return
+	end
+	local now = math.floor(workspace:GetServerTimeNow())
+	local seals = profile.currencies.seals
+	subtitle.Text = note or string.format("У вас печатей: %d", seals)
+	local dealSection = nil
+	local shown = {}
+	for _, it in ipairs(Economy.Items) do
+		local row = rows[it.id]
+		local v = Economy.view(profile, it.id, now)
+		row.view = v
+		row.frame.Visible = it.section == section
+		if v.full then
+			dealSection = it.section
+		end
+		if it.section == section then
+			table.insert(shown, v.full and 1 or #shown + 1, row) -- предложение дня первым
+			row.name.Text = v.full and ("Предложение дня: " .. v.name) or v.name
+			row.name.TextColor3 = v.full and GOLD or Color3.new(1, 1, 1)
+			row.note.Text = v.locked or v.note
+			local can = not v.owned and not v.locked
+			row.buy.Text = v.owned and "Есть" or v.full and string.format("%d\nвместо %d", v.price, v.full) or string.format("%d\nпечатей", v.price)
+			row.buy.BackgroundColor3 = can and seals >= v.price and GREEN or GREY
+			row.buy.AutoButtonColor = can
+			local productId = can and Products[v.key] or 0
+			row.robux.Visible = productId ~= 0
+			local width = productId ~= 0 and 320 or 320 + BUTTON_W + 6
+			row.name.Size = UDim2.fromOffset(width, 22)
+			row.note.Size = UDim2.fromOffset(width, 34)
+			if productId ~= 0 then
+				local price = priceOf(productId)
+				row.robux.Text = price and string.format("%d\nRobux", price) or "За Robux"
+			end
+		end
+	end
+	for i, row in ipairs(shown) do
+		row.frame.Position = UDim2.fromOffset(0, (i - 1) * (ROW_H + ROW_GAP))
+	end
+	openCollection.Visible = section == "looks"
+	exchangeButton.Visible = section == "base"
+	if section == "base" then
+		local offer = Economy.exchangeOffer(profile, now)
+		exchangeSeals = offer.seals
+		exchangeButton.Position = UDim2.fromOffset(0, #shown * (ROW_H + ROW_GAP))
+		exchangeButton.BackgroundColor3 = offer.seals > 0 and GREEN or GREY
+		exchangeButton.Text = offer.left == 0 and "Обмен монет: на сегодня всё"
+			or offer.seals > 0 and string.format("Обменять %d монет замков на %d печатей", offer.seals * Economy.COINS_PER_SEAL, offer.seals)
+			or string.format("Обмен монет замков: %d монет за 1 печать", Economy.COINS_PER_SEAL)
+	end
+	list.CanvasSize = UDim2.fromOffset(0, #shown * (ROW_H + ROW_GAP) + ((section == "looks" or section == "base") and 48 or 0))
+	for id, tab in pairs(tabs) do
+		tab.button.BackgroundColor3 = id == section and Color3.fromRGB(150, 112, 40) or GREY
+		tab.button.Text = tab.name .. (id == dealSection and "\nскидка" or "")
+	end
+end
+
+------------------------------------------------------------------
+-- Открыть и закрыть
+------------------------------------------------------------------
+local function close()
+	gui.Enabled = false
+end
+
+local function open()
+	note = nil
+	RequestEvent:FireServer("open") -- сервер выберет предложение дня, если день сменился
+	refresh()
+	gui.Enabled = true
+end
+
+openCollection.Activated:Connect(function()
+	local collection = player.PlayerGui:FindFirstChild("Collection")
+	if collection then
+		close()
+		collection.Open:Fire()
+	end
+end)
+ProximityPromptService.PromptTriggered:Connect(function(prompt, who)
+	if prompt.Name == "MerchantShop" and (who == nil or who == player) then
+		open()
+	end
+end)
+closeButton.Activated:Connect(close)
+ProfileClient.onChanged(function()
+	if gui.Enabled then
+		refresh()
+	end
+end)
+UserInputService.InputBegan:Connect(function(input, processed)
+	if not processed and gui.Enabled and input.KeyCode == Enum.KeyCode.Escape then
+		close()
+	end
+end)
+-- начался матч или игрок встал в круг боя: лавка не закрывает выбор замка
+for _, name in ipairs({ "MatchSide", "LobbyPanel" }) do
+	player:GetAttributeChangedSignal(name):Connect(function()
+		if player:GetAttribute(name) ~= nil then
+			close()
+		end
+	end)
+end
