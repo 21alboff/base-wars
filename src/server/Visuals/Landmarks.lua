@@ -38,8 +38,8 @@ local function cottage(k, w, len, wallH, rng, roofColor)
 		end
 		Kit.noShadow(k.box(0.3, 0.5, len, ex * (w / 2 + 0.05), 1.5 + wallH * 0.55, 0, C.woodDark, Mat.Wood))
 		Kit.noShadow(k.box(0.3, wallH * 1.05, 0.4, ex * (w / 2 + 0.05), 1.5 + wallH / 2, len * 0.2, C.woodDark, Mat.Wood, 32, 0, 0))
-		-- окно со ставнями
-		Kit.noShadow(k.box(0.2, 1.8, 1.6, ex * (w / 2 + 0.08), 1.5 + wallH * 0.55, -len * 0.2, rgb(70, 84, 96), Mat.Glass))
+		-- окно со ставнями, вечером в нём горит свет
+		Kit.noShadow(k.box(0.2, 1.8, 1.6, ex * (w / 2 + 0.08), 1.5 + wallH * 0.55, -len * 0.2, C.glow, Mat.Neon))
 		Kit.noShadow(k.box(0.24, 2.0, 0.5, ex * (w / 2 + 0.1), 1.5 + wallH * 0.55, -len * 0.2 - 1.1, C.wood, Mat.Planks))
 		Kit.noShadow(k.box(0.24, 2.0, 0.5, ex * (w / 2 + 0.1), 1.5 + wallH * 0.55, -len * 0.2 + 1.1, C.wood, Mat.Planks))
 	end
@@ -169,12 +169,12 @@ local function windmill(parent, site, rng, speed)
 			Kit.noShadow(s.box(0.4, 5.6, 0.4, 0, 4.6, -5.6, C.woodDark, Mat.Wood, -24, 0, 0)) -- подкосы
 		end
 	end
-	-- дверь и окна
+	-- дверь и светящиеся окна
 	k.box(2.4, 4.2, 0.5, 0, 4.1, -5.6, C.wood, Mat.Planks)
 	Kit.noShadow(k.box(2.8, 0.4, 0.6, 0, 6.3, -5.6, C.woodDark, Mat.Wood))
 	for i, yy in ipairs({ 11, 16 }) do
 		local s = k.sub(0, 0, 0, 0, i * 110, 0)
-		Kit.noShadow(s.box(1.4, 1.8, 0.4, 0, yy, -(5.4 - i * 0.5), rgb(70, 84, 96), Mat.Glass))
+		Kit.noShadow(s.box(1.4, 1.8, 0.4, 0, yy, -(5.4 - i * 0.5), C.glow, Mat.Neon))
 		Kit.noShadow(s.box(1.8, 0.3, 0.5, 0, yy - 1.05, -(5.4 - i * 0.5), C.woodDark, Mat.Wood))
 	end
 	-- шатёр-крыша

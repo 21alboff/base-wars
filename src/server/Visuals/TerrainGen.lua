@@ -192,19 +192,20 @@ function TerrainGen.build(Geo, Config)
 	wall(Vector3.new(2 * bx, 400, 2), Vector3.new(0, 100, bz))
 end
 
--- Естественный дневной свет: мягкие тени, лёгкая дымка вдали, тёплое солнце.
+-- Закатный свет: низкое солнце, длинные тени, тёплая дымка вдали. Все числа — Config.Graphics.Light.
 function TerrainGen.applyLighting()
-	Lighting.ClockTime = 15.3
+	local light = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config")).Graphics.Light
+	Lighting.ClockTime = light.ClockTime
 	Lighting.GeographicLatitude = 38
-	Lighting.Brightness = 2.6
-	Lighting.Ambient = Color3.fromRGB(70, 74, 84)
-	Lighting.OutdoorAmbient = Color3.fromRGB(128, 134, 148)
-	Lighting.ColorShift_Top = Color3.fromRGB(255, 236, 205)
+	Lighting.Brightness = light.Brightness
+	Lighting.Ambient = Color3.fromRGB(table.unpack(light.Ambient))
+	Lighting.OutdoorAmbient = Color3.fromRGB(table.unpack(light.OutdoorAmbient))
+	Lighting.ColorShift_Top = Color3.fromRGB(255, 226, 184)
 	Lighting.GlobalShadows = true
-	Lighting.ShadowSoftness = 0.15
+	Lighting.ShadowSoftness = 0.25
 	Lighting.EnvironmentDiffuseScale = 1
 	Lighting.EnvironmentSpecularScale = 1
-	Lighting.ExposureCompensation = 0.1
+	Lighting.ExposureCompensation = light.Exposure
 
 	local function effect(className, name)
 		local e = Lighting:FindFirstChild(name)
@@ -218,28 +219,28 @@ function TerrainGen.applyLighting()
 
 	try(function()
 		local atmosphere = effect("Atmosphere", "BaseWarsAtmosphere")
-		atmosphere.Density = 0.28
+		atmosphere.Density = light.AtmosphereDensity
 		atmosphere.Offset = 0.2
-		atmosphere.Color = Color3.fromRGB(200, 208, 220)
-		atmosphere.Decay = Color3.fromRGB(120, 130, 150)
-		atmosphere.Glare = 0.2
-		atmosphere.Haze = 1.4
+		atmosphere.Color = Color3.fromRGB(226, 204, 184)
+		atmosphere.Decay = Color3.fromRGB(196, 132, 96)
+		atmosphere.Glare = 0.3
+		atmosphere.Haze = light.AtmosphereHaze
 	end)
 	try(function()
 		local cc = effect("ColorCorrectionEffect", "BaseWarsColor")
-		cc.Saturation = 0.08
-		cc.Contrast = 0.08
-		cc.TintColor = Color3.fromRGB(255, 250, 242)
+		cc.Saturation = light.Saturation
+		cc.Contrast = light.Contrast
+		cc.TintColor = Color3.fromRGB(255, 247, 236)
 	end)
 	try(function()
 		local bloom = effect("BloomEffect", "BaseWarsBloom")
-		bloom.Intensity = 0.55
+		bloom.Intensity = light.Bloom
 		bloom.Size = 24
 		bloom.Threshold = 1.25
 	end)
 	try(function()
 		local rays = effect("SunRaysEffect", "BaseWarsSunRays")
-		rays.Intensity = 0.06
+		rays.Intensity = light.SunRays
 		rays.Spread = 0.7
 	end)
 	try(function()
@@ -249,7 +250,7 @@ function TerrainGen.applyLighting()
 			clouds.Name = "BaseWarsClouds"
 			clouds.Cover = 0.55
 			clouds.Density = 0.6
-			clouds.Color = Color3.fromRGB(245, 246, 250)
+			clouds.Color = Color3.fromRGB(255, 232, 214)
 			clouds.Parent = terrain
 		end
 	end)

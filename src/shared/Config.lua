@@ -13,6 +13,21 @@ Config.Graphics = {
 	CameraShake = 1.0, -- сила тряски камеры при обвале башни; 0 выключает
 	HDModels = true, -- false: всегда старые модели из деталей, даже если в ServerStorage.HDModels есть HD-модели
 	Ambience = { Enabled = true, Flocks = 3, BirdsPerFlock = 5, Leaves = 14 }, -- птицы, листья и вращение мельниц (рисует клиент)
+	-- Закатный свет всей игры (ставит TerrainGen.applyLighting). День обратно: ClockTime 15.3, Exposure 0.1.
+	-- Солнце садится за синим замком (−X), поэтому рассеянный свет поднят: в тени холмов и стен бой должен читаться.
+	Light = {
+		ClockTime = 17.3,
+		Brightness = 3,
+		Exposure = 0.2,
+		Ambient = { 88, 82, 88 }, -- в помещениях
+		OutdoorAmbient = { 150, 142, 146 }, -- под небом, в том числе в тени
+		AtmosphereDensity = 0.35, -- дымка вдали
+		AtmosphereHaze = 1.8,
+		Contrast = 0.15,
+		Saturation = 0.2,
+		Bloom = 0.6, -- послесвечение; в лёгкой графике выключено (Lite.PostEffects)
+		SunRays = 0.12, -- лучи солнца; в лёгкой графике выключены
+	},
 	-- Дальние бойцы: вместо полной модели клиент рисует простую фигурку из двух деталей цвета команды и не считает позу.
 	-- Полной моделью рисуются не больше DetailUnits ближайших бойцов в пределах DetailDistance.
 	DetailUnits = 48,
