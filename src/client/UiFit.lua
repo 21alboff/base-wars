@@ -153,7 +153,7 @@ function UiFit.phoneTop(gui)
 		-- раскрытая по касанию плашка хода: от левого края до столбика умений, чтобы не лечь на
 		-- «Удар», «В казну», «Зелье» и Q/W справа (карта и полоса под ней на это время закрыты)
 		headerOpen = { x = 8, y = 4, w = math.max(200, skillLeft - 8 - 8) },
-		buff = { x = headerX, y = 6 + 30 + 4, size = 22 },
+		buff = { x = headerX, y = 6 + 30 + 4, size = 32 },
 		strip = { x = 8, y = 6 + mapH + 2, w = mapW, h = 8 },
 		header = { x = headerX, y = 6, h = 30 }, -- ширину даёт содержимое (DraftUI)
 		notice = { w = math.min(360, a.X - headerX - 8) }, -- сообщение боя: пять секунд на месте плашки

@@ -29,7 +29,15 @@ local UiFit = require(script.Parent:WaitForChild("UiFit"))
 local Theme = require(script.Parent:WaitForChild("Theme")) -- рисованные иконки (Theme.Icons)
 local gui = make("ScreenGui", { Name = "ShopUI", ResetOnSpawn = false }, player:WaitForChild("PlayerGui"))
 local ROW = 46
-local HORN_ROW = 100 -- у Рога под названием ряд кнопок линий высотой 48, под палец
+local HORN_LANES = 54 -- у Рога под описанием ряд кнопок линий высотой 48, под палец
+-- Высота строки по длине описания: оно показывается целиком, в одну-три строки (раньше обрезалось многоточием)
+local NOTE_LINE = 15
+local function noteHeight(item)
+	return NOTE_LINE * math.max(1, math.ceil(utf8.len(item.note) / 36)) -- 36 букв точно влезают в строку описания
+end
+local function rowHeight(item)
+	return math.max(ROW, 24 + noteHeight(item) + 6) + (item.horn and HORN_LANES or 0)
+end
 local HEAD = 60 -- заголовок, валюта и закрытие стоят на месте, список под ними прокручивается
 -- Выше окно не растёт, дальше список прокручивается. На низком экране предел — сама высота экрана
 -- (с учётом уменьшения окна по ширине), чтобы закрытие и валюта всегда оставались видны.
@@ -113,7 +121,7 @@ UiFit.fit(panel)
 local rows = {}
 for i, item in ipairs(GC.items) do
 	local b = make("TextButton", {
-		Size = UDim2.new(1, -24, 0, item.horn and HORN_ROW or ROW),
+		Size = UDim2.new(1, -24, 0, rowHeight(item)),
 		Position = UDim2.fromOffset(12, (i - 1) * (ROW + 6)),
 		BackgroundColor3 = Color3.fromRGB(60, 48, 70),
 		AutoButtonColor = not item.horn,
@@ -135,14 +143,16 @@ for i, item in ipairs(GC.items) do
 	}, b)
 	make("TextLabel", {
 		BackgroundTransparency = 1,
-		Size = UDim2.new(1, -80 - tx, 0, 18),
+		Name = "Note",
+		Size = UDim2.new(1, -92 - tx, 0, noteHeight(item)),
 		Position = UDim2.fromOffset(tx, 24),
 		Font = Enum.Font.Gotham,
 		TextSize = 12,
 		TextColor3 = Color3.fromRGB(210, 210, 220),
 		TextXAlignment = Enum.TextXAlignment.Left,
 		Text = item.note,
-		TextTruncate = Enum.TextTruncate.AtEnd,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		TextWrapped = true,
 	}, b)
 	local price = make("TextLabel", {
 		BackgroundTransparency = 1,
@@ -160,7 +170,7 @@ for i, item in ipairs(GC.items) do
 		for lane, text in ipairs({ "Верх", "Центр", "Низ" }) do
 			local lb = make("TextButton", {
 				Size = UDim2.new(1 / 3, -12, 0, 48),
-				Position = UDim2.new((lane - 1) / 3, lane == 1 and 8 or 4, 0, 46),
+				Position = UDim2.new((lane - 1) / 3, lane == 1 and 8 or 4, 1, -HORN_LANES),
 				BackgroundColor3 = Color3.fromRGB(150, 70, 50),
 				Font = Enum.Font.GothamBold,
 				TextSize = 15,
@@ -235,7 +245,7 @@ local function refresh()
 		r.button.Visible = show
 		if show then
 			r.button.Position = UDim2.fromOffset(12, y)
-			y += (r.item.horn and HORN_ROW or ROW) + 6
+			y += rowHeight(r.item) + 6
 		end
 	end
 	list.CanvasSize = UDim2.fromOffset(0, y + 4)

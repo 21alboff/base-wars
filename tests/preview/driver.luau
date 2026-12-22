@@ -2929,6 +2929,9 @@ if SCENARIO == "trials" or SCENARIO == "trialsview" or SCENARIO == "trialintro" 
 			local low = Bosses.phoneTop(Vector2.new(844, 390), 58)
 			check("телефон: таймер и полоса над боссом", low.timer >= -58 and low.timer + 28 <= low.bar and low.bar + 18 <= 0)
 			check("телефон: полоса поставлена по-телефонному", bar.Size.Y.Offset == 18 and bar.Position.Y.Offset == Bosses.phoneTop(Vector2.new(844, 390), 0).bar)
+			local box = pg.TrialUI.Stick
+			check("Коридор: «Выйти» под палец и внутри панели", box.Exit.Size.Y.Offset >= 44
+				and box.Exit.Position.Y.Offset + box.Exit.Size.Y.Offset <= box.Size.Y.Offset)
 			check("компьютер: раскладка обычная", Bosses.phoneTop(Vector2.new(1280, 720), 58) == nil)
 		end
 		print("-- fov|" .. workspace.CurrentCamera.FieldOfView)
@@ -3990,8 +3993,28 @@ if SCENARIO == "ui" then
 		end
 		standIn(nil)
 	end
+	-- помещается ли надпись целиком: строки считаем по словам, буква шрифта — около 0.62 его размера
+	local function textFits(d, where, letter)
+		local _, _, w, h, k = rect(d)
+		w, h = w / k, h / k
+		local perLine, lines = math.max(1, w / (d.TextSize * (letter or 0.62))), 0
+		for part in string.gmatch(d.Text, "[^\n]+") do
+			local used = math.huge
+			for word in string.gmatch(part, "%S+") do
+				local n = utf8.len(word) or #word
+				if used + 1 + n > perLine then
+					lines, used = lines + 1, n
+				else
+					used += 1 + n
+				end
+			end
+		end
+		if lines * d.TextSize * 1.15 > h + 1 then
+			bad(string.format("%s: текст не помещается (%d строк) «%s»", where, lines, d.Text))
+		end
+	end
 	local sizes = { { 640, 300, true }, { 640, 264, true }, { 544, 280, true }, { 800, 300, true }, { 740, 330, true }, { 640, 324, true },
-		{ 768, 576, true }, { 800, 600, true }, { 800, 600, false }, { 1180, 820, true }, { 1024, 700, false }, { 1280, 660, false }, { 640, 324, true } }
+		{ 768, 576, true }, { 800, 600, true }, { 800, 600, false }, { 1180, 820, true }, { 1024, 700, false }, { 1280, 660, false }, { 640, 324, true }, { 1024, 710, true } }
 	for _, sz in ipairs(sizes) do
 		setScreen(sz[1], sz[2], sz[3])
 		buildCas()
@@ -4075,6 +4098,9 @@ if SCENARIO == "ui" then
 			end
 		end
 		apart(modeParts)
+		if touch and shown(find("BattleUI", "LobbyFriendsButton")) then
+			apart({ modeParts[3], { find("BattleUI", "LobbyFriendsButton"), "«Друзья» в лобби" }, { find("SkillsUI", "ClassButton"), "«Класс»" } })
+		end
 		inside(find("BattleUI", "ClosePanel"), "закрыть панель")
 		finger(find("BattleUI", "ClosePanel"), "закрыть панель", compact and 30 or 36)
 		-- закрыли крестиком, стоя в круге: «Подготовка» возвращает панель
@@ -4212,25 +4238,9 @@ if SCENARIO == "ui" then
 					if d.TextSize * k < 11 then
 						bad(string.format("«Мой замок»: мелкий текст %.1f «%s»", d.TextSize * k, d.Text))
 					end
-					-- помещается ли текст целиком (в Studio терялся конец подсказки «…через окно «Друзья»»):
-					-- строки считаем по словам, буква жирного шрифта — около 0.62 его размера
+					-- в Studio терялся конец подсказки «…через окно «Друзья»»
 					if d.ClassName == "TextLabel" and d.TextWrapped then
-						local _, _, w, h = rect(d)
-						local perLine, lines = math.max(1, w / k / (d.TextSize * 0.62)), 0
-						for part in string.gmatch(d.Text, "[^\n]+") do
-							local used = math.huge
-							for word in string.gmatch(part, "%S+") do
-								local n = utf8.len(word) or #word
-								if used + 1 + n > perLine then
-									lines, used = lines + 1, n
-								else
-									used += 1 + n
-								end
-							end
-						end
-						if lines * d.TextSize * 1.15 > h / k + 1 then
-							bad(string.format("«Мой замок»: текст не помещается (%d строк) «%s»", lines, d.Text))
-						end
+						textFits(d, "«Мой замок»")
 					end
 				end
 			end
@@ -4334,12 +4344,8 @@ if SCENARIO == "ui" then
 				if string.sub(row.Name, 1, 5) == "Item_" and row.Visible then
 					rows += 1
 					finger(row.Buy, "купить " .. row.Name, 36)
-					for name, lines in pairs({ ItemName = 1, ItemNote = 2 }) do
-						local t = row[name]
-						if utf8.len(t.Text) * t.TextSize * 0.56 > t.Size.X.Offset * lines then
-							bad("лавка, " .. row.Name .. ": не влезает «" .. t.Text .. "»")
-						end
-					end
+					textFits(row.ItemName, "лавка, " .. row.Name)
+					textFits(row.ItemNote, "лавка, " .. row.Name)
 				end
 			end
 			if rows == 0 then
@@ -5058,6 +5064,9 @@ if SCENARIO == "ui" then
 		for _, d in ipairs(shop:GetDescendants()) do
 			if d.ClassName == "TextButton" and (d.Text == "Верх" or d.Text == "Центр" or d.Text == "Низ") and shown(d) then
 				finger(d, "кнопка линии Рога", 48)
+			end
+			if d.Name == "Note" and shown(d) then
+				textFits(d, "лавка гоблина в бою")
 			end
 		end
 		-- купленный предмет: в его строке кнопка «Продать» под палец
