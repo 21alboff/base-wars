@@ -86,9 +86,20 @@ local Players = { PlayerAdded = signal(), PlayerRemoving = signal(), list = {} }
 function Players:GetPlayers()
 	return self.list
 end
+function Players:GetPlayerByUserId(id)
+	for _, p in ipairs(self.list) do
+		if p.UserId == id then
+			return p
+		end
+	end
+	return nil
+end
+local Marketplace = {}
+local Enum = { ProductPurchaseDecision = { PurchaseGranted = "granted", NotProcessedYet = "notYet" } }
 local memory -- хранилище в памяти, подставляется из SessionStore
 local services = {
 	Players = Players,
+	MarketplaceService = Marketplace,
 	ReplicatedStorage = named("ReplicatedStorage"),
 	RunService = { IsStudio = function() return false end },
 	DataStoreService = { GetDataStore = function() return memory end },
