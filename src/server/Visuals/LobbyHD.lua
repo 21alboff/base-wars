@@ -132,19 +132,14 @@ local SKINS = {
 	{ "Lobby_Floor", "PavingSkin" },
 	{ "Lobby_Path", "PlazaSkin" },
 	{ "Lobby_Forecourt", "PlazaSkin" },
-<<<<<<< HEAD
-	{ "Lobby_Banner", "PlazaSkin" },
-	{ "Lobby_Crest", "PlazaSkin" },
+	{ "Lobby_Banner", "CastleSkin" },
+	{ "Lobby_Crest", "CastleSkin" },
 	-- база Лотоса (Visuals/Homes/TempleLand): сначала скалы, остальное — постройки
 	{ "Lotus_Peak", "LotusRockSkin" },
 	{ "Lotus_Spire", "LotusRockSkin" },
 	{ "Lotus_Rock", "LotusRockSkin" },
 	{ "Lotus_Icefall", "LotusRockSkin" },
 	{ "Lotus_", "LotusSkin" },
-=======
-	{ "Lobby_Banner", "CastleSkin" },
-	{ "Lobby_Crest", "CastleSkin" },
->>>>>>> origin/test/all-in-one
 }
 local function skin(folder)
 	for _, m in ipairs(folder:GetChildren()) do
