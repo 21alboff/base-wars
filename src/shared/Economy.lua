@@ -33,7 +33,7 @@ local Economy = {}
 -- Наём работника входит в цену здания. rate: монет в час.
 Economy.Producers = {
 	sawmill = { name = "Лесопилка", rate = 3, double = "sawmill2" },
-	quarry = { name = "Рудник", rate = 3, double = "quarry2" },
+	quarry = { name = "Каменоломня", rate = 3, double = "quarry2" },
 }
 Economy.ProducerOrder = { "sawmill", "quarry" }
 Economy.StorageHours = { 8, 12, 16 } -- сколько часов копится на складе 1, 2 и 3 уровня
@@ -367,7 +367,7 @@ item({
 		return { key = "storage" .. rank, name = "Склад на " .. hours .. " часов",
 			note = string.format("Монеты замков копятся без вас %d часов вместо %d", hours, Economy.StorageHours[rank - 1]),
 			price = Economy.StoragePrice[rank], robux = Economy.StorageRobux[rank],
-			locked = not hasProducer(data, "sawmill") and not hasProducer(data, "quarry") and "Сначала поставьте лесопилку или рудник" or nil }
+			locked = not hasProducer(data, "sawmill") and not hasProducer(data, "quarry") and "Сначала поставьте лесопилку или каменоломню" or nil }
 	end,
 	give = function(data, now)
 		settle(data, now)

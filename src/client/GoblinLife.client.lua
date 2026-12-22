@@ -489,6 +489,14 @@ local function each(visit)
 			visit(shop)
 		end
 	end
+	local bases = workspace:FindFirstChild("HomeBases") -- управляющий на пристани своего замка
+	for _, base in ipairs(bases and bases:GetChildren() or {}) do
+		local shop = base:FindFirstChild("QuestGoblin")
+		local seller = shop and shop:FindFirstChild("Seller")
+		if seller and (shops[shop] or seller:FindFirstChildWhichIsA("Bone", true)) then
+			visit(shop)
+		end
+	end
 end
 
 RunService.RenderStepped:Connect(function(dt)

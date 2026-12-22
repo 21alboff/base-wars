@@ -23,7 +23,8 @@ check(Quest.sign(d) and Quest.step(d, "Kingdom") == "sawmill" and not Quest.fini
 Economy.startProducer(d, "Kingdom", "sawmill", 1000)
 check(Quest.step(d, "Kingdom") == "quarry" and not Quest.finish(d, "Kingdom"), "потом рудник")
 Economy.startProducer(d, "Kingdom", "quarry", 1000)
-check(Quest.finish(d, "Kingdom") and not Quest.finish(d, "Kingdom"), "квест кончается один раз")
+check(Quest.step(d, "Kingdom") == "report" and not Quest.plotsOpen(d), "потом сдать работу, места ещё закрыты")
+check(Quest.finish(d, "Kingdom") and Quest.plotsOpen(d) and not Quest.finish(d, "Kingdom"), "квест кончается один раз")
 check(Quest.step(d, "Kingdom") == nil and Quest.step(d, "Midnight") == nil and Quest.autoWorks(d), "во второй базе квеста нет")
 check(Quest.step(Schema.migrate(d), "Kingdom") == nil, "пройденный квест переживает перезаход")
 
@@ -39,7 +40,7 @@ check(not Quest.isOpen(fresh), "новичок после перезахода �
 local old = Schema.defaults()
 old.base.quest, old.base.open = nil, nil
 old = Schema.migrate(old)
-check(Quest.isOpen(old) and Quest.autoWorks(old) and not Quest.unsigned(old), "прежний игрок входит как раньше")
+check(Quest.isOpen(old) and Quest.autoWorks(old) and Quest.plotsOpen(old) and not Quest.unsigned(old), "прежний игрок входит как раньше")
 check(Quest.start(old) and Quest.isOpen(old) and Quest.step(old, "Kingdom") == "sign", "прежний игрок может пройти квест")
 local bare = Schema.migrate({ version = 1 })
 check(Quest.isOpen(bare), "очень старый профиль без базы тоже открыт")
@@ -50,8 +51,13 @@ for _, race in ipairs({ "Kingdom", "Midnight", "Temple", "Pirates" }) do
 	if type(land) == "table" and land.castle and land.arrive then
 		Rules.withCastle(land)
 		local from = { land.arrive.x, land.arrive.z }
-		for _, goal in ipairs({ { 0, -2 }, { land.sawmill.x, land.sawmill.z }, { land.quarry.x, land.quarry.z } }) do
+		for _, goal in ipairs({ { 0, -2 }, { land.sawmill.x, land.sawmill.z }, { land.quarry.x, land.quarry.z }, { Quest.steward(land).x, Quest.steward(land).z } }) do
 			local path = Quest.path(land, from, goal)
+			for _, m in ipairs(Quest.marks(path, 4, 200)) do
+				local y = Quest.floor(land, m[1], m[2])
+				check(not land.water or y > land.water, string.format("%s: дорожка под водой в %.0f, %.0f", race, m[1], m[2]))
+			end
+			check(math.abs(Quest.length(Quest.path(land, from, goal)) - Quest.length(path)) < 1e-6, "длина дорожки")
 			check(path[1] == from and path[#path] == goal and #path > 2, race .. ": путь от начала до цели")
 			local len = 0
 			for i = 2, #path do
@@ -60,6 +66,11 @@ for _, race in ipairs({ "Kingdom", "Midnight", "Temple", "Pirates" }) do
 			local straight = math.sqrt((goal[1] - from[1]) ^ 2 + (goal[2] - from[2]) ^ 2)
 			check(len < 2.2 * straight, string.format("%s: крюк %.0f вместо %.0f", race, len, straight))
 			from = goal
+		end
+		local r, h = Quest.tour(land)
+		for a = 0, 350, 10 do
+			local x, z = r * math.sin(math.rad(a)), r * math.cos(math.rad(a))
+			check(math.max(h, (land.height(x, z) or 0) + 16) < h + 60, race .. ": облёт упирается в гору")
 		end
 		check(#Quest.marks(Quest.path(land, { land.arrive.x, land.arrive.z }, { 0, -2 }), 9, 9) == 9, race .. ": стрелки на земле")
 	end
