@@ -20,6 +20,7 @@ local Combat = require(Shared:WaitForChild("HeroCombat")).new(Config)
 local Sight = require(Shared:WaitForChild("Sight"))
 local Geo = require(Shared:WaitForChild("MapGeo")).new(Config)
 local Shapes = require(Shared:WaitForChild("CreepShapes"))
+local TreeTrunks = require(script.Parent.Parent:WaitForChild("TreeTrunks"))
 
 local CC = Config.Creeps
 local Creeps = {}
@@ -114,6 +115,7 @@ local function finishModel(model, root, spec, hipHeight, rig, attach)
 	hum.Parent = model
 	model.PrimaryPart = root
 	model:SetAttribute("Creep", true)
+	TreeTrunks.walker(model)
 	model:SetAttribute("Weight", spec.weight)
 	return hum
 end
@@ -364,6 +366,7 @@ local function groundAt(x, z)
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances = skip
+	TreeTrunks.skip(params)
 	local hit = workspace:Raycast(Vector3.new(x, walk + 60, z), Vector3.new(0, -160, 0), params)
 	-- только сама земля под ногами: не вода и не верх камня или дерева (гиганты вставали на 5 стадов выше дома)
 	if hit and hit.Material ~= Enum.Material.Water and hit.Position.Y > walk - 4 and hit.Position.Y <= walk + 2 then
@@ -938,7 +941,7 @@ local function dashRun(c, dir)
 		local step = math.min(6, run - done)
 		local x, z = from.X + dir.X * step, from.Z + dir.Z * step
 		local to = Vector3.new(x, Geo.walkHeight(x, z) + lift, z)
-		if not Sight.clear(from, to, { c.model }, nil) then
+		if not Sight.clear(from, to, { c.model }, nil, true) then
 			local stop = Sight.reach(from, to, { c.model }, nil, 2)
 			return done + Vector3.new(stop.X - from.X, 0, stop.Z - from.Z).Magnitude
 		end

@@ -24,6 +24,7 @@ local Levels = require(Shared:WaitForChild("HeroLevels")).new(Config)
 local Upgrades = require(Shared:WaitForChild("HeroUpgrades")).new(Config)
 local Creeps = require(script.Parent.Creeps)
 local Sight = require(Shared:WaitForChild("Sight"))
+local TreeTrunks = require(script.Parent.Parent:WaitForChild("TreeTrunks"))
 
 local HC = Config.HeroClasses
 local Skills = {}
@@ -430,6 +431,7 @@ local function spawnSkeleton(owner, position, duration, hits)
 	hum.Parent = model
 	model.PrimaryPart = root
 	model:SetAttribute("Summon", true)
+	TreeTrunks.walker(model)
 	model:SetAttribute("Owner", owner.UserId) -- свой скелет: удар и посох хозяина его не выбирают
 	model.Parent = fxFolder
 	root:SetNetworkOwner(nil)

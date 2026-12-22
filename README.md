@@ -106,6 +106,7 @@ src/server/Heroes/Skills.lua       — способности классов, к
 src/server/LaneDefense.lua         — пушки на внешних башнях и укрепление башен; LaneDefenseUI.client.lua — их кнопки
 src/shared/BotBrain.lua            — мозг бота-соперника: лес, казна, уровни армии, пушка, Рог, три сложности
 src/server/BotHero.lua             — герой бота в мире: бегает по своему лесу, рубит кэмпы, сидит за пушкой
+src/server/TreeTrunks.lua          — стволы деревьев: герой и выстрелы упираются, существа и скелеты проходят
 tests/parties.luau          — группы друзей и подбор матчей с группами
 tests/modes.luau            — режимы лобби: подбор групп, стороны, проверка описания матча
 tests/hero.luau             — правила боя героя без Studio
