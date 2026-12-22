@@ -149,7 +149,7 @@ local function city(near, detail, c, model)
 			local cf, box = m:GetAttribute("Frame"), m:GetAttribute("Box")
 			local w = math.min(box.X * 0.4, 30)
 			for _, s in ipairs({ -1, 1 }) do
-				climb(near, "Ivy", cf * CFrame.new(s * (box.X - w) / 2, -2, -box.Z / 2), w, w * rng:NextNumber(1, 1.5))
+				climb(near, "Ivy", cf * CFrame.new(s * (box.X - w) / 2, -20, -box.Z / 2), w, 18 + w * rng:NextNumber(0.8, 1.3))
 			end
 		elseif hd == "Prop_Oak" or hd == "Lobby_Cypress" and m:FindFirstAncestor("City") then -- деревья города
 			local box = m:GetAttribute("Box")
