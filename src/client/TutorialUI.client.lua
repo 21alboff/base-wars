@@ -283,7 +283,9 @@ local stripStep, stripSince, stripDismissed = nil, 0, false
 local function phoneStrip()
 	local inset = GuiService:GetGuiInset()
 	local c = UiFitCard.phoneTop(gui).card
-	return c.x + inset.X, c.y + inset.Y, c.w
+	-- на планшете верхняя плашка боя широкая: полоса под ней, а не на ней
+	local y = UiFitCard.compact(gui) and c.y or UiFitCard.headerBottom + 6
+	return c.x + inset.X, y + inset.Y, c.w
 end
 
 -- Обводка кнопки на экране и стрелка над ней
@@ -473,7 +475,6 @@ local depositSeenAt = -math.huge -- когда карман опустел у с
 local pocketSince = os.clock() -- с какого момента золото лежит в кармане несданным
 local lastTreasury, lastArmyLevel = nil, nil -- казна и уровень армии из прошлого состояния матча
 local campHintsShown = {} -- [вид лагеря] = true: подсказка уже была в этой сессии
-local campBubbles = {}
 
 local function mySide()
 	return player:GetAttribute("MatchSide")
@@ -978,33 +979,36 @@ end)
 ------------------------------------------------------------------
 -- Подсказки над лагерями при первой встрече
 ------------------------------------------------------------------
-local function campHint(marker, text)
-	local bubble = make("BillboardGui", {
-		Name = "CampHint",
-		Adornee = marker,
-		Size = UDim2.fromOffset(260, 60),
-		StudsOffset = Vector3.new(0, 7, 0),
-		AlwaysOnTop = true,
-		ResetOnSpawn = false,
-		MaxDistance = 120,
-	}, playerGui)
-	local frame = make("TextLabel", {
-		BackgroundColor3 = Color3.fromRGB(28, 26, 34),
-		BackgroundTransparency = 0.15,
-		Size = UDim2.fromScale(1, 1),
-		Font = Enum.Font.GothamBold,
-		TextSize = 16,
-		TextWrapped = true,
-		TextColor3 = Color3.new(1, 1, 1),
-		Text = text,
-	}, bubble)
-	corner(frame)
-	make("UIStroke", { Color = YELLOW, Thickness = 2 }, frame)
-	make("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8) }, frame)
-	table.insert(campBubbles, bubble)
-	task.delay(CAMP_HINT_TIME, function()
-		bubble:Destroy()
-	end)
+-- Строкой под верхней плашкой боя, а не над лагерем: вблизи надпись над ним уходила под плашку (снимок из Studio)
+local hintLabel = make("TextLabel", {
+	Name = "CampHint",
+	BackgroundColor3 = Color3.fromRGB(28, 26, 34),
+	BackgroundTransparency = 0.15,
+	Font = Enum.Font.GothamBold,
+	TextWrapped = true,
+	TextColor3 = Color3.new(1, 1, 1),
+	Text = "",
+	Visible = false,
+}, gui)
+corner(hintLabel)
+make("UIStroke", { Color = YELLOW, Thickness = 2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, hintLabel)
+make("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8) }, hintLabel)
+local HINT_H = 44 -- две строки текста, на узком телефоне три
+local hintUntil = 0
+local function campHint(text)
+	hintLabel.Text = text
+	hintUntil = os.clock() + CAMP_HINT_TIME
+end
+local function hintFrame(now, hidden)
+	hintLabel.Visible = now < hintUntil and not hidden
+	UiFitTop.setSlot("hint", hintLabel.Visible and HINT_H or nil)
+	if hintLabel.Visible then
+		local y, x, w = UiFitTop.slotPlace(gui, "hint")
+		hintLabel.AnchorPoint = Vector2.new(x and 0 or 0.5, 0)
+		hintLabel.Position = x and UDim2.fromOffset(x, y) or UDim2.new(0.5, 0, 0, y)
+		hintLabel.Size = UDim2.fromOffset(w or 440, HINT_H)
+		hintLabel.TextSize = x and 12 or 15
+	end
 end
 
 local function checkCamps(root)
@@ -1020,7 +1024,7 @@ local function checkCamps(root)
 				local bill = m:FindFirstChildOfClass("BillboardGui")
 				if not bill or bill.Enabled then -- лагерь не зачищен: метка видна
 					campHintsShown[kind] = true
-					campHint(m, T.CAMP_HINTS[kind])
+					campHint(T.CAMP_HINTS[kind])
 				end
 			end
 		end
@@ -1124,6 +1128,11 @@ RunService.RenderStepped:Connect(function()
 	local stripLife = (s and s.button) and 20 or STRIP_TIME
 	strip.Visible = wantStrip and current ~= nil and not stripDismissed and now - stripSince < stripLife
 		and textDrawn(stripText, stripSince)
+		and not (UiFitTop.compact(gui) and now < hintUntil) -- на телефоне подсказка лагеря встаёт на место полосы
+	if strip.Visible then
+		local sx, sy = phoneStrip()
+		strip.Position = UDim2.fromOffset(sx, sy)
+	end
 
 	-- Напоминание про карман: в любом матче. Пока карточка обучения сама зовёт в казну, молчим.
 	local nudge = nil
@@ -1165,7 +1174,13 @@ RunService.RenderStepped:Connect(function()
 	if nextBanner and not nudgeSince then
 		nudgeSince = now
 	end
+	local cardH = touch and card.Visible and UiFitTop.compact(gui) and card.AbsoluteSize.Y or nil -- короткая карточка телефона стоит там же
+	UiFitTop.setSlot("strip", strip.Visible and STRIP_H or cardH)
+	-- телефон: рядом вожак, его строка важнее напоминания про карман
 	pocketBanner.Visible = (nudge ~= nil or nextBanner) and textDrawn(pocketBanner, nudgeSince or now)
+		and not (UiFitTop.compact(gui) and UiFitTop.slotShown("boss"))
+	UiFitTop.setSlot("pocket", pocketBanner.Visible and inMatch() and (touch and STRIP_H or 34) or nil)
+	hintFrame(now, not inMatch() or state and state.army and state.army.choice ~= nil)
 	pocketBanner.Size = touch and UDim2.fromOffset(touchWidth(), touchWidth() < 240 and 54 or 44) or UDim2.fromOffset(460, 34)
 	pocketBanner.TextSize = touch and 13 or 15
 	if touch then
@@ -1177,7 +1192,7 @@ RunService.RenderStepped:Connect(function()
 		pocketBanner.Size = UDim2.fromOffset(w, STRIP_H)
 	else
 		pocketBanner.AnchorPoint = Vector2.new(0.5, 0)
-		pocketBanner.Position = UDim2.new(0.5, 0, 0, UiFitTop.underHeader(gui) + 6) -- под верхней плашкой боя, а не на ней
+		pocketBanner.Position = UDim2.new(0.5, 0, 0, (UiFitTop.slotPlace(gui, "pocket"))) -- под верхней плашкой боя, а не на ней
 		-- карточка обучения слева уходит ниже полосы, чтобы они не наложились
 		card.Position = UDim2.new(0, 10, 0, nudge and 162 or 120)
 	end
@@ -1240,9 +1255,6 @@ end)
 player:GetAttributeChangedSignal("MatchSide"):Connect(function()
 	if mySide() == nil then
 		stop()
-		for _, b in ipairs(campBubbles) do
-			b:Destroy()
-		end
-		campBubbles = {}
+		hintUntil = 0
 	end
 end)

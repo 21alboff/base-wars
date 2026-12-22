@@ -5,11 +5,14 @@
 -- чуть дальше (Fight), не больше Max сразу; раненые важнее целых. Полоска лежит поверх модели и листвы.
 -- В Коридоре испытаний (метка TrialCreep) полоски есть только у стаи (атрибут OwnBar): у одиночного босса хватает
 -- большой полосы вверху экрана (TrialBoss). Пока босс просыпается (Waking), полосок нет.
+-- Вблизи макушка вожака уходит за верхнюю плашку боя или за край экрана, и его полоска с именем там не видна.
+-- Тогда имя и здоровье стоят строкой под плашкой (место даёт UiFit.slotPlace), а полоска над головой спрятана.
 -- После удара красная часть сокращается сразу, а светлый след догоняет её: видно, сколько снял удар.
 
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
+local GuiService = game:GetService("GuiService")
 
 local UiFit = require(script.Parent:WaitForChild("UiFit"))
 local LiteMode = require(script.Parent:WaitForChild("LiteMode"))
@@ -102,6 +105,103 @@ local function build(b)
 	gui.Parent = playerGui
 end
 
+------------------------------------------------------------------
+-- Строка вожака под верхней плашкой боя
+------------------------------------------------------------------
+local HEADER_HALF = 310 + 70 -- половина плашки компьютера и половина широкой полоски
+local DOCK_NAME, DOCK_BAR = 18, 14
+local dock = nil -- { gui, row, name, num, fill, trail }
+local docked = nil -- чья строка на экране
+
+local function buildDock()
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "BossRow"
+	gui.ResetOnSpawn = false
+	gui.DisplayOrder = 1 -- под окном выбора бойца (BattleUI 2)
+	gui:SetAttribute("NoTheme", true)
+	local row = Instance.new("Frame")
+	row.Name = "Row"
+	row.BackgroundColor3 = INK
+	row.BackgroundTransparency = 0.2
+	row.BorderSizePixel = 0
+	row.Visible = false
+	row.Parent = gui
+	corner(row, 8)
+	local function text(name, align)
+		local t = Instance.new("TextLabel")
+		t.Name = name
+		t.BackgroundTransparency = 1
+		t.Position = UDim2.fromOffset(8, 2)
+		t.Size = UDim2.new(1, -16, 0, DOCK_NAME)
+		t.TextColor3 = Color3.new(1, 1, 1)
+		t.TextStrokeColor3 = INK
+		t.TextStrokeTransparency = 0.4
+		t.Font = Enum.Font.GothamBold
+		t.TextSize = 14
+		t.TextXAlignment = align
+		t.Text = ""
+		t.Parent = row
+		return t
+	end
+	local track = box(row, TRACK, 2)
+	track.Position = UDim2.fromOffset(8, DOCK_NAME + 3)
+	track.Size = UDim2.new(1, -16, 0, DOCK_BAR)
+	dock = {
+		gui = gui, row = row, trail = box(track, TRAIL, 3), fill = box(track, RED, 4),
+		name = text("BossName", Enum.TextXAlignment.Left), num = text("BossHealth", Enum.TextXAlignment.Right),
+	}
+	gui.Parent = playerGui
+end
+
+local function fillDock(b, instant)
+	local r = b.ratio
+	dock.name.Text = b.hum.DisplayName
+	dock.num.Text = string.format("%d / %d", math.ceil(b.hum.Health), math.ceil(b.hum.MaxHealth))
+	dock.fill.Size = UDim2.fromScale(r, 1)
+	dock.fill.Visible = r > 0
+	if instant or r >= dock.trail.Size.X.Scale then
+		dock.trail.Size = UDim2.fromScale(r, 1)
+	else
+		TweenService:Create(dock.trail, TweenInfo.new(TRAIL_TIME, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 0, false, TRAIL_WAIT),
+			{ Size = UDim2.fromScale(r, 1) }):Play()
+	end
+end
+
+-- Закрыта ли полоска над головой: выше края экрана, за спиной у камеры или под плашкой и строками боя.
+-- Уже показанной строке даём запас, чтобы на границе она не мигала.
+local function covered(b)
+	local camera = workspace.CurrentCamera
+	if not camera then
+		return false
+	end
+	local top = (b.model:GetAttribute("Top") or b.root.Size.Y / 2 + 1) + 0.6
+	local p = camera:WorldToViewportPoint(b.root.Position + Vector3.new(0, top, 0))
+	local inset = GuiService:GetGuiInset().Y
+	local _, h, name = sizes(true)
+	local y = p.Y - h - name - inset -- верх полоски в координатах экрана без полосы Roblox
+	local spare = docked == b and 14 or 0
+	if p.Z <= 0 or y < spare then
+		return true
+	end
+	if y >= (UiFit.slotPlace(dock.gui)) + spare then
+		return false
+	end
+	-- на телефоне сверху заняты карта, плашка и кнопки почти во всю ширину
+	return UiFit.compact(dock.gui) or math.abs(p.X - camera.ViewportSize.X / 2) < HEADER_HALF + spare
+end
+
+local function placeDock()
+	local height = DOCK_NAME + DOCK_BAR + 9
+	UiFit.setSlot("boss", docked and height or nil)
+	dock.row.Visible = docked ~= nil
+	if docked then
+		local y, x, w = UiFit.slotPlace(dock.gui, "boss")
+		dock.row.AnchorPoint = Vector2.new(x and 0 or 0.5, 0)
+		dock.row.Position = x and UDim2.fromOffset(x, y) or UDim2.new(0.5, 0, 0, y)
+		dock.row.Size = UDim2.fromOffset(w or 360, height)
+	end
+end
+
 local function ratioOf(hum)
 	return math.clamp(hum.Health / math.max(hum.MaxHealth, 1), 0, 1)
 end
@@ -110,6 +210,9 @@ local function refresh(b)
 	local r = ratioOf(b.hum)
 	local was = b.ratio
 	b.ratio = r
+	if docked == b then
+		fillDock(b)
+	end
 	if not b.gui then
 		return
 	end
@@ -130,8 +233,11 @@ local function show(b, on)
 		b.trail.Size = UDim2.fromScale(b.ratio, 1)
 		refresh(b)
 	end
-	if b.gui and b.shown ~= on then
-		b.gui.Enabled = on
+	if b.gui then
+		local over = on and docked ~= b
+		if b.gui.Enabled ~= over then
+			b.gui.Enabled = over
+		end
 	end
 	b.shown = on
 end
@@ -188,6 +294,10 @@ local function untrack(model)
 	for _, c in ipairs(b.conns) do
 		c:Disconnect()
 	end
+	if docked == b then
+		docked = nil
+		placeDock()
+	end
 	if b.gui then
 		b.gui:Destroy()
 	end
@@ -226,6 +336,29 @@ local function step()
 	end)
 	for i = 1, math.min(#list, set.Max) do
 		list[i].want = true
+	end
+	-- ближайший (раненый раньше) вожак матча, чью полоску закрыла плашка. В Коридоре плашки боя нет.
+	local boss = nil
+	for i = 1, math.min(#list, set.Max) do
+		local b = list[i]
+		if b.big and b.model:GetAttribute("Creep") then
+			if not dock then
+				buildDock()
+			end
+			if covered(b) then
+				boss = b
+				break
+			end
+		end
+	end
+	if boss ~= docked then
+		docked = boss
+		if boss then
+			fillDock(boss, true)
+		end
+	end
+	if dock then
+		placeDock()
 	end
 	for _, b in pairs(bars) do
 		show(b, b.want)

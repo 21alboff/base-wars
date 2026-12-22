@@ -270,6 +270,7 @@ local function showCard(old, new)
 	-- и под верхней плашкой боя с полосой подсказки: их строки надпись не закрывает
 	local under = UiFit.underHeader(gui)
 	local top = small and math.max(math.floor(UiFit.area(gui).Y * 0.17), under + 4) or under + 46
+	top = math.max(top, (UiFit.slotPlace(gui))) -- и под строками вожака и подсказок
 	local holder = make("Frame", {
 		Name = "LevelUp", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, top),
 		Size = UDim2.fromOffset(w, titleH + rowH * 2 + 6),
