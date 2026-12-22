@@ -797,6 +797,7 @@ end
 -- Его пишет tools/hdcloud/hdcloud.py после загрузки. На старте сервера модели скачиваются
 -- и кладутся в ServerStorage.HDModels под своими именами, дальше всё работает как с моделями из Studio.
 -- Модель, которая уже лежит в папке (положена в Studio), не заменяется.
+local BASE_ONLY = { Home_ = true, Isle_ = true, Work_ = true, Night_ = true } -- модели только для своих баз
 function HDModels.loadAssets()
 	if not enabled() then
 		return 0
@@ -856,7 +857,7 @@ function HDModels.loadAssets()
 		end
 		pending -= 1
 	end
-	-- Модели своих баз (Home_, Night_) нужны позже, когда игрок зайдёт на базу: мир их не ждёт, они грузятся следом
+	-- Модели своих баз нужны позже, когда игрок зайдёт на базу: мир их не ждёт, они грузятся следом
 	local later = {}
 	local function start(name, entry)
 		local id = type(entry) == "table" and tonumber(entry.id) or tonumber(entry)
@@ -866,7 +867,7 @@ function HDModels.loadAssets()
 		end
 	end
 	for name, entry in pairs(list) do
-		if string.find(name, "^Home_") or string.find(name, "^Night_") then
+		if BASE_ONLY[string.match(name, "^%a+_") or ""] then
 			later[name] = entry
 		else
 			start(name, entry)
