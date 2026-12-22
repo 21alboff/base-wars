@@ -195,6 +195,8 @@ return {
 	["Lobby_WallTower"] = { id = 137734779616310, yaw = 180 },
 	["Prop_BankCoin"] = { id = 109395344704617 },
 	["Prop_QuestMark"] = { id = 101601826161606, yaw = 180 },
+	["Ogre_Guard"] = { id = 74405463306905, yaw = 180 },
+	["Ogre_Guard_2"] = { id = 97851231580009, yaw = 180 },
 	["Home_Bed"] = { id = 118866717052479, yaw = 180 },
 	["Home_Bed_2"] = { id = 87302798140939, yaw = 180 },
 	["Home_Boat"] = { id = 97793051195835, yaw = 180 },

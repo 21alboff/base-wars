@@ -125,6 +125,8 @@ local SKINS = {
 	{ "Lobby_Bank", "BankSkin" },
 	{ "Goblin_Banker", "BankerSkin" },
 	{ "Goblin_Steward", "StewardSkin" },
+	{ "Ogre_Guard_2", "Ogre2Skin" }, -- раньше первого: имя начинается так же
+	{ "Ogre_Guard", "OgreSkin" },
 	{ "Prop_QuestMark", "StewardSkin" },
 	{ "Prop_BankCoin", "BankSkin" },
 	{ "Lobby_Lamp", "PlazaSkin" },

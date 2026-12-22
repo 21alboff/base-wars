@@ -151,6 +151,22 @@
   "id": 93517037398633,
   "sha": "dbe9ed0e5afe809b"
  },
+ "Ogre2_color": {
+  "id": 92412925585616,
+  "sha": "4a6f066712483641"
+ },
+ "Ogre2_normal": {
+  "id": 136129998280740,
+  "sha": "2dde211cfdbc9ec3"
+ },
+ "Ogre_color": {
+  "id": 96019288921074,
+  "sha": "c2bd3f4a17351d48"
+ },
+ "Ogre_normal": {
+  "id": 125644015468869,
+  "sha": "31ed553f5f82f860"
+ },
  "PavingWarm_color": {
   "id": 82987791612433,
   "sha": "8718cb7bd1e67921"

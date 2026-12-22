@@ -295,6 +295,9 @@ local BANK = {
 	counter = { -7.75, -3.7 }, -- прилавок от и до по глубине
 	sign = { w = 14, h = 2.3, y = 15.3, z = -7.9 }, -- поле под название
 	seller = CFrame.new(0, 0.6, -1.6), sellerH = 9.5, -- где стоит гоблин и его рост вместе с цилиндром
+	-- огры-охранники: место вбок от середины (между колоннами и порталом помещается 9 в ширину), рост, цвет смокинга
+	guards = { { name = "Ogre_Guard", x = 21, h = 13.1, suit = rgb(46, 48, 58) }, { name = "Ogre_Guard_2", x = -21, h = 12.65, suit = rgb(120, 32, 48) } },
+	guardZ = -3.5,
 }
 LobbyCastle.BANK = BANK
 local function bank(model)
@@ -358,11 +361,6 @@ local function bank(model)
 	pane.Transparency = 1
 	pane.CastShadow = false
 
-	for _, s in ipairs({ -1, 1 }) do
-		local barrel, crate = all.sub(s * 18.2, 0, 1), all.sub(s * 18.4, 0, -3.2, 0, s * 14, 0)
-		Kit.solid(Kit.new(site(shop, "Prop_Barrel", barrel.origin, { 3, 3.8, 3 }, { shadow = true }), barrel.origin).tube(3, 3.6, 0, 1.8, 0, WOOD, M.Planks))
-		Kit.solid(Kit.new(site(shop, "Prop_Crate", crate.origin, { 3.4, 3.4, 3.4 }, { shadow = true }), crate.origin).box(3.4, 3.4, 3.4, 0, 1.7, 0, rgb(140, 100, 60), M.Planks))
-	end
 	-- ковровая дорожка от мощёной дорожки к окну
 	Kit.noShadow(all.box(11, 0.2, 6.4, 0, 0.35, -11.2, rgb(196, 150, 84), M.Fabric))
 	Kit.noShadow(all.box(10, 0.24, 6.4, 0, 0.36, -11.2, rgb(24, 92, 74), M.Fabric))
@@ -402,6 +400,30 @@ local function bank(model)
 	prompt.Parent = counter
 	shop.ModelStreamingMode = Enum.ModelStreamingMode.Atomic -- клиент берёт кассу целиком вместе с гоблином (GoblinLife)
 	shop.Parent = model
+	-- охрана: два огра в смокингах по бокам кассы. Стоят из деталей, пока не загрузились модели (LobbyServer), движения в OgreLife
+	for _, g in ipairs(BANK.guards) do
+		local ogre = Instance.new("Model")
+		ogre.Name = "BankGuard"
+		ogre:SetAttribute("HDName", g.name)
+		ogre:SetAttribute("Height", g.h)
+		ogre:SetAttribute("Frame", all.origin * CFrame.new(g.x, 0, BANK.guardZ))
+		local o = Kit.new(ogre, ogre:GetAttribute("Frame"))
+		local body = Kit.solid(o.box(5.6, g.h - 1, 4, 0, (g.h - 1) / 2, 0, g.suit, M.Smooth)) -- сквозь огра не пройти
+		body.Name = "Body"
+		body.Transparency = 1
+		body.CastShadow = false
+		local hide = rgb(196, 144, 106)
+		for _, p in ipairs({
+			o.box(2.2, 4, 2.4, -1.4, 2, 0, rgb(40, 40, 48), M.Fabric), o.box(2.2, 4, 2.4, 1.4, 2, 0, rgb(40, 40, 48), M.Fabric),
+			o.box(6, 5.4, 3.8, 0, 6.6, 0, g.suit, M.Fabric), o.box(2.4, 4.6, 0.3, 0, 6.6, -1.9, CREAM, M.Fabric),
+			o.box(7.6, 1.8, 2, 0, 7.4, -2, g.suit, M.Fabric), o.box(3, 2.8, 3, 0, 10.6, -0.4, hide),
+			o.box(4.6, 0.6, 0.6, 0, 11, -0.2, hide), o.box(1.8, 0.6, 0.4, 0, 9.1, -2, rgb(44, 86, 178), M.Fabric),
+		}) do
+			p.Name = "OgrePart"
+		end
+		ogre.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
+		ogre.Parent = model
+	end
 end
 
 local function monument(model, c)

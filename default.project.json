@@ -192,6 +192,12 @@
       "StewardSkin": {
         "$path": "assets/materials/StewardSkin.model.json"
       },
+      "OgreSkin": {
+        "$path": "assets/materials/OgreSkin.model.json"
+      },
+      "Ogre2Skin": {
+        "$path": "assets/materials/Ogre2Skin.model.json"
+      },
       "NightGateSkin": {
         "$path": "assets/materials/NightGateSkin.model.json"
       },
