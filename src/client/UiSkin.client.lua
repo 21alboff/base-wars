@@ -62,8 +62,14 @@ local ACTION_ICONS = { HeroAttack = "sword", HeroHeavy = "battle", HeroPotion = 
 local RING = { HeroAttack = Color3.fromRGB(120, 140, 200) } -- у удара нейтральный цвет тёмный: ободок светлее
 local styled = setmetatable({}, { __mode = "k" })
 local function styleActionButtons()
+	-- «Зелье» привязано только после покупки. Про непривязанную кнопку Roblox на каждый вопрос пишет в Output
+	-- «could not find the function passed in», поэтому спрашиваем только привязанные.
+	local bound = ContextActionService:GetAllBoundActionInfo()
 	for name, color in pairs(ACTIONS) do
-		local ok, button = pcall(ContextActionService.GetButton, ContextActionService, name)
+		local ok, button = false, nil
+		if bound[name] then
+			ok, button = pcall(ContextActionService.GetButton, ContextActionService, name)
+		end
 		if ok and button and not styled[button] then
 			styled[button] = true
 			button:SetAttribute("ThemeRole", "action")

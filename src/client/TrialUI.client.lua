@@ -2,10 +2,13 @@
 -- Интерфейс Коридора испытаний: оружие и полоска прокачки, печати, таймер до ярости с подсказкой, итог боя, кнопка выхода.
 -- Всё считает сервер (Server.Trials), сюда приходит только состояние (TrialRemotes.State).
 
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
+
+local TrialBosses = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("TrialBosses"))
 
 local remotes = ReplicatedStorage:WaitForChild("TrialRemotes")
 local StateEvent = remotes:WaitForChild("State")
@@ -174,12 +177,18 @@ local fighting = false
 local function fitToScreen()
 	local camera = workspace.CurrentCamera
 	local w = camera and camera.ViewportSize.X or 1000
-	local low = camera ~= nil and camera.ViewportSize.Y < 500 -- телефон боком: таймер ниже, чтобы не закрывал босса
-	timerFrame.Position = UDim2.new(0.5, 0, 0, low and 4 or 10)
-	timerFrame.Size = UDim2.new(0, 260, 0, low and 48 or 70)
-	timerText.Size, timerText.TextSize = UDim2.new(1, 0, 0, low and 30 or 44), low and 28 or 40
-	levelText.Position, levelText.TextSize = UDim2.new(0, 0, 0, low and 28 or 44), low and 13 or 16
-	levelText.Size = UDim2.new(1, 0, 0, low and 18 or 22)
+	local low = TrialBosses.phoneTop(camera and camera.ViewportSize, GuiService:GetGuiInset().Y)
+	if low then -- телефон боком: время и название зала в одну строку
+		timerFrame.Position = UDim2.new(0.5, 0, 0, low.timer)
+		timerFrame.Size = UDim2.new(0, low.width, 0, 28)
+		timerText.Size, timerText.TextSize = UDim2.new(0, 70, 1, 0), 22
+		levelText.Position, levelText.Size, levelText.TextSize = UDim2.new(0, 70, 0, 0), UDim2.new(1, -80, 1, 0), 14
+	else
+		timerFrame.Position = UDim2.new(0.5, 0, 0, 10)
+		timerFrame.Size = UDim2.new(0, 260, 0, 70)
+		timerText.Size, timerText.TextSize = UDim2.new(1, 0, 0, 44), 40
+		levelText.Position, levelText.Size, levelText.TextSize = UDim2.new(0, 0, 0, 44), UDim2.new(1, 0, 0, 22), 16
+	end
 	tipText.TextSize = low and 15 or 18
 	resultFrame.Size = UDim2.new(0, math.min(420, w - 40), 0, 150)
 	tipText.Size = UDim2.new(0, low and math.min(600, w * 0.5) or math.min(600, w - 40), 0, 60) -- по бокам джойстик и прыжок
