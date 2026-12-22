@@ -189,7 +189,7 @@ return function(world)
 		beam.Attachment0, beam.Attachment1 = a, b
 		beam.Width0, beam.Width1, beam.FaceCamera, beam.Segments = 16, 26, true, 1
 		beam.Color = ColorSequence.new(Color3.fromRGB(255, 214, 178))
-		beam.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.86), NumberSequenceKeypoint.new(0.6, 0.93), NumberSequenceKeypoint.new(1, 1) })
+		beam.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.92), NumberSequenceKeypoint.new(0.6, 0.96), NumberSequenceKeypoint.new(1, 1) })
 		beam.LightEmission, beam.LightInfluence = 1, 0
 		beam.Parent = rig
 	end
