@@ -523,23 +523,6 @@ local function impact(target, position, from, power, attacker, ranged)
 	end
 end
 
--- Существа Коридора испытаний: их не ведёт CreepLife, поэтому погибшего лопаем здесь
-local function popTrialMonster(target)
-	local hum = target and target:GetAttribute("TrialMonster") and target:FindFirstChildOfClass("Humanoid")
-	local troot = hum and (target:FindFirstChild("HumanoidRootPart") or target.PrimaryPart)
-	if not troot then
-		return
-	end
-	local body = target:FindFirstChild("Body") or target:FindFirstChild("Torso") or troot
-	local head = target:FindFirstChild("Head") or body
-	local colors = { body.Color, head.Color, body.Color:Lerp(Color3.new(1, 1, 1), 0.25) } -- погибшего сервер красит в серый
-	task.delay(0.12, function()
-		if target.Parent and hum.Health <= 0 then
-			Punch.pop(target, troot.Position, body.Size.Magnitude / 2, colors)
-		end
-	end)
-end
-
 -- Свой удар мечом: по кому он точно пройдёт на сервере (те же дальность, сектор, высота и стены)
 local function drawOwnHits(targets, power)
 	local look = Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z).Unit
@@ -1539,7 +1522,6 @@ HitEvent.OnClientEvent:Connect(function(data)
 			impact(data.target, data.position, from, heavy and 2 or 1, attacker, ranged)
 		end
 		floatingText(data.position, text, color, heavy)
-		popTrialMonster(data.target)
 	end
 	if wait > 0.02 then
 		task.delay(wait, show)

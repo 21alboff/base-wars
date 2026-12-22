@@ -3,8 +3,11 @@
 -- только над видимой деталью Head, а под моделью со скелетом все детали-каркас невидимы, поэтому здесь свои.
 -- Чтобы полоски не засоряли карту, видны только у существ рядом с героем (Config.Graphics.CreepBars.Near) и у раненых
 -- чуть дальше (Fight), не больше Max сразу; раненые важнее целых. Полоска лежит поверх модели и листвы.
+-- В Коридоре испытаний (метка TrialCreep) полоски есть только у стаи (атрибут OwnBar): у одиночного босса хватает
+-- большой полосы вверху экрана (TrialBoss). Пока босс просыпается (Waking), полосок нет.
 -- После удара красная часть сокращается сразу, а светлый след догоняет её: видно, сколько снял удар.
 
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 
@@ -171,7 +174,7 @@ local function ready(b)
 end
 
 local function track(model)
-	if not bars[model] and model:IsA("Model") and model:GetAttribute("Creep") == true then
+	if not bars[model] and model:IsA("Model") and (model:GetAttribute("Creep") or model:GetAttribute("TrialMonster")) == true then
 		bars[model] = { model = model, conns = {}, ratio = 1, shown = false, big = model:GetAttribute("BigBar") == true }
 	end
 end
@@ -208,7 +211,8 @@ local function step()
 	for _, b in pairs(bars) do
 		b.want = false
 		-- павший лопается: полоска уходит вместе с ним
-		if hero and ready(b) and b.hum.Health > 0 and b.model:GetAttribute("DieAt") == nil then
+		if hero and ready(b) and b.hum.Health > 0 and b.model:GetAttribute("DieAt") == nil
+			and (b.model:GetAttribute("Creep") or b.model:GetAttribute("OwnBar") and not b.model:GetAttribute("Waking")) then
 			local d = (b.root.Position - hero.Position).Magnitude
 			local hurt = b.ratio < 0.999
 			if d <= (hurt and set.Fight or set.Near) * (b.shown and KEEP or 1) then
@@ -234,6 +238,12 @@ local function watch(folder)
 	for _, m in ipairs(folder:GetChildren()) do
 		track(m)
 	end
+end
+
+CollectionService:GetInstanceAddedSignal("TrialCreep"):Connect(track)
+CollectionService:GetInstanceRemovedSignal("TrialCreep"):Connect(untrack)
+for _, m in ipairs(CollectionService:GetTagged("TrialCreep")) do
+	track(m)
 end
 
 local folder = workspace:WaitForChild("Creeps", 120)

@@ -341,6 +341,14 @@ local function broadcast(player, target, position, amount, label, note, byPlayer
 	})
 end
 
+-- В зал силы, лицом к манекену и залам. Камеру поворачивает клиент (TrialBoss): сама она смотрит куда смотрела.
+local function toHall(player, s)
+	Heroes.teleport(player, s.build.hallSpawn)
+	if sessions[player] == s then
+		sendState(player, { face = s.build.hallSpawn.LookVector })
+	end
+end
+
 -- Спящие боссы стоят в залах, пока там нет боя
 local function putSleepers(s, level)
 	if s.sleepers[level] then
@@ -497,6 +505,7 @@ local function startRun(player, level)
 		local flank = (idx - 1) * math.rad(70) * (idx % 2 == 0 and 1 or -1)
 		local m = Monsters.spawn(entry[1], pos, s.build.floorY, s.build.model, run.monsters, flank, hp[idx], idx)
 		m.home = pos
+		m.model:SetAttribute("OwnBar", #def.pack > 1 or nil) -- у одиночного босса хватает полосы вверху экрана
 		owners[m.model] = { session = s, monster = m }
 		table.insert(run.monsters, m)
 	end
@@ -608,7 +617,7 @@ function Trials.enter(player)
 
 	refreshCorridor(player)
 	applyStick(player.Character, trialsOf(player).weapon)
-	task.spawn(Heroes.teleport, player, s.build.hallSpawn)
+	task.spawn(toHall, player, s)
 	sendState(player, { entered = true })
 	return true
 end
@@ -777,7 +786,7 @@ local function onCharacter(player, character)
 			if sessions[player] == s and character.Parent then
 				character:WaitForChild("HeroSword", 3)
 				applyStick(character, trialsOf(player).weapon)
-				Heroes.teleport(player, s.build.hallSpawn)
+				toHall(player, s)
 			end
 		end)
 	end

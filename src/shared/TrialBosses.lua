@@ -3,11 +3,14 @@
 -- Одни и те же позы берут сервер (ставит спящих, Server.Trials) и клиент (показывает пробуждение, TrialBoss).
 -- На бой не влияет: числа существ и залов — в TrialRules.
 --
--- Поза считается от точки на полу под существом: вперёд — −Z, вверх — +Y.
+-- Поза — это повороты суставов, одни и те же для модели из деталей и для подробной модели со скелетом.
 --   rig = TrialBosses.rig(model)              — разобрать стоящую модель на части
---   TrialBosses.pose(rig, k, act)             — места частей: k = 0 спит, 1 стоит; act — рёв и топот
+--   moves = TrialBosses.pose(rig, k, act)     — повороты: k = 0 спит, 1 стоит; act — рёв и топот
+--   TrialBosses.places(rig, moves)            — места частей в мире
+--   TrialBosses.bend(rig.bones, moves)        — кости подробной модели (только на клиенте: сервер их не пересылает)
 
 local TrialBosses = {}
+TrialBosses.TAG = "TrialCreep" -- метка живых существ Коридора: по ней их находят CreepLife и CreepBars
 
 ------------------------------------------------------------------
 -- Время показа, секунды от начала (сервер держит бой ровно столько же)
@@ -59,98 +62,80 @@ function TrialBosses.isGiant(look)
 end
 
 ------------------------------------------------------------------
+-- Суставы
+------------------------------------------------------------------
+-- Оси сустава — оси туловища (Body): перед −Z, правый бок +X, верх +Y, начало — центр туловища, размеры при scale 1.
+-- Точки те же, что у существ лагерей (Heroes/Creeps) и у костей подробных моделей (tools/hdcloud/creep_sculpt.py):
+-- по ним сервер ставит Motor6D, а CreepLife двигает существо в бою.
+local function legs(x, y, z)
+	return { LegFL = { "Body", -x, y, -z }, LegFR = { "Body", x, y, -z }, LegBL = { "Body", -x, y, z }, LegBR = { "Body", x, y, z } }
+end
+local JOINTS = {
+	wolf = legs(0.55, -0.45, 1.2),
+	boar = legs(0.7, -0.45, 1.2),
+	golem = { Head = { "Body", 0, 2.2, -0.3 }, ArmL = { "Body", -3.3, 1.7, 0 }, ArmR = { "Body", 3.3, 1.7, 0 },
+		LegL = { "Body", -1.25, -2, 0 }, LegR = { "Body", 1.25, -2, 0 } },
+	troll = { Head = { "Body", 0, 2, -0.5 }, ArmL = { "Body", -2.6, 1.5, 0 }, ArmR = { "Body", 2.6, 1.5, 0 },
+		LegL = { "Body", -1, -1.8, 0 }, LegR = { "Body", 1, -1.8, 0 } },
+}
+JOINTS.wolf.Head = { "Body", 0, 0.3, -1.5 }
+JOINTS.boar.Head = { "Body", 0, 0.3, -1.5 }
+JOINTS.wolf.Tail = { "Body", 0, 0.5, 1.6 }
+JOINTS.wolf.EarL = { "Head", -0.35, 1.05, -1.9 }
+JOINTS.wolf.EarR = { "Head", 0.35, 1.05, -1.9 }
+
+-- Детали без своего сустава держатся за эти; остальные — за туловище
+TrialBosses.ATTACH = {
+	EyeL = "Head", EyeR = "Head", Nose = "Head", Snout = "Head", TuskL = "Head", TuskR = "Head", Crown = "Head",
+	LidL = "Head", LidR = "Head",
+	Club = "ArmR",
+}
+
+-- { [сустав] = { к чему крепится, точка в осях туловища } }
+function TrialBosses.joints(look, scale)
+	local out = {}
+	for name, j in pairs(JOINTS[look]) do
+		out[name] = { parent = j[1], pivot = Vector3.new(j[2], j[3], j[4]) * scale }
+	end
+	return out
+end
+
+-- Подробная модель существа (HDAssets, CreepShapes)
+function TrialBosses.model(spec)
+	return ({ boar = "Creep_Boar", golem = "Creep_Golem", troll = "Creep_Troll" })[spec.look]
+		or spec.leader and "Creep_WolfLeader" or "Creep_Wolf"
+end
+
+------------------------------------------------------------------
 -- Позы
 ------------------------------------------------------------------
--- Кто за кем следует: деталь держится за голову, туловище и т. д.
-local FOLLOW = {
-	EyeL = "Head", EyeR = "Head", Nose = "Head", Snout = "Head", TuskL = "Head", TuskR = "Head",
-	EarL = "Head", EarR = "Head", Crown = "Head",
-	Moss = "HumanoidRootPart", Core = "HumanoidRootPart", Crack = "HumanoidRootPart",
-	Mane = "HumanoidRootPart", Tail = "HumanoidRootPart",
+-- Как спит. Углы в градусах: первый — вперёд-вверх, второй — в сторону.
+--   body — наклон туловища и завал набок; leg — ноги (у зверя передние и задние) и насколько разведены;
+--   armL, armR — руки: вперёд, вокруг себя, в стороны; head — голова вниз, вбок, набок;
+--   under — толщина лежащей ноги: столько от бедра до пола
+local SLEEP = {
+	golem = { body = { -34, 4 }, leg = { 86, 16 }, armL = { 62, 14, 10 }, armR = { 50, -8, 14 }, head = { -30, 12, 8 }, under = 1.5 },
+	troll = { body = { -12, 3 }, leg = { 84, 20 }, armL = { 42, 0, 6 }, armR = { 8, -20, 16 }, head = { -38, 10, 12 }, under = 1.25 },
+	wolf = { body = { 0, 3 }, leg = { 82, 12 }, back = -78, head = { -20, 24, 6 }, under = 0.42 },
+	boar = { body = { 0, 3 }, leg = { 80, 14 }, back = -76, head = { -10, 18, 5 }, under = 0.5 },
 }
--- Когда поднимается каждая часть (доли пробуждения): снизу вверх, от ног к голове
+-- Когда поднимается каждая часть (доли пробуждения): сначала ноги с туловищем, потом руки, последней голова
 local WINDOWS = {
-	golem = { Leg = { 0, 0.35 }, HumanoidRootPart = { 0.2, 0.6 }, Arm = { 0.45, 0.8 }, Head = { 0.65, 0.95 } },
-	troll = { Leg = { 0, 0.55 }, HumanoidRootPart = { 0, 0.7 }, Arm = { 0.15, 0.75 }, Club = { 0.35, 0.8 }, Head = { 0.45, 0.95 } },
-	beast = { Leg = { 0, 0.5 }, HumanoidRootPart = { 0.1, 0.65 }, Head = { 0.35, 0.95 } },
+	golem = { body = { 0, 0.6 }, arm = { 0.35, 0.82 }, head = { 0.6, 0.95 } },
+	troll = { body = { 0, 0.7 }, arm = { 0.15, 0.8 }, head = { 0.45, 0.95 } },
+	wolf = { body = { 0, 0.65 }, arm = { 0, 1 }, head = { 0.35, 0.95 } },
 }
+WINDOWS.boar = WINDOWS.wolf
 TrialBosses.EYES_AT = 0.9 -- глаза голема загораются в этот момент пробуждения
 
+local rad, sin, cos = math.rad, math.sin, math.cos
 local function turn(x, y, z)
-	return CFrame.Angles(math.rad(x), math.rad(y), math.rad(z))
+	return CFrame.Angles(rad(x), rad(y), rad(z))
 end
 
 local function smooth(t)
 	t = math.clamp(t, 0, 1)
 	return t * t * (3 - 2 * t)
-end
-
--- Где лежит часть спящего. sx — сторона (−1 левая, 1 правая), sz — перед (−1) или зад (1), rel — место у стоящего
-local function sleeping(look, name, sx, sz, rel, s)
-	if look == "golem" then -- груда камня
-		if name == "HumanoidRootPart" then
-			return CFrame.new(0, 1.65, 0.6) * turn(-82, 0, 5)
-		elseif name == "Head" then
-			return CFrame.new(-0.7, 0.95, -3.4) * turn(8, 28, 14)
-		elseif name == "Arm" then
-			return sx < 0 and CFrame.new(-3.7, 0.85, -1) * turn(90, 25, 0) or CFrame.new(3.7, 0.85, 0.2) * turn(90, -40, 0)
-		elseif name == "Leg" then
-			return sx < 0 and CFrame.new(-2.2, 0.95, 4.2) * turn(90, -35, 0) or CFrame.new(2.4, 0.95, 4) * turn(0, 20, 90)
-		end
-	elseif look == "troll" then -- спит сидя, уронив голову
-		if name == "HumanoidRootPart" then
-			return CFrame.new(0, 2.3, 0.4) * turn(-16, 0, 0)
-		elseif name == "Head" then
-			return CFrame.new(0.2, 4.35, -1.5) * turn(-42, 0, 8)
-		elseif name == "Arm" then
-			return CFrame.new(sx * 2.7, 1.9, -1.1) * turn(48, 0, 0)
-		elseif name == "Leg" then
-			return CFrame.new(sx * 1.2, 0.75, -2.4) * turn(90, sx * -12, 0)
-		elseif name == "Club" then
-			return CFrame.new(4.4, 0.6, -1.2) * turn(90, 20, 0)
-		end
-	else -- волк и кабан лежат на брюхе
-		if name == "HumanoidRootPart" then
-			return CFrame.new(0, (look == "boar" and 1 or 0.85) * s, 0) * turn(0, 0, 5)
-		elseif name == "Head" then
-			return CFrame.new(0.35 * s, (look == "boar" and 0.8 or 0.65) * s, -2.3 * s) * turn(-6, -28, 8)
-		elseif name == "Leg" then
-			return CFrame.new(rel.X * 1.7, 0.25 * s, rel.Z + sz * 0.1 * s) * turn(90, sx * 14, 0)
-		end
-	end
-	return rel
-end
-
--- Разбирает стоящую модель (Monsters ставит ей атрибуты Look, RootHeight и Scale). Порядок частей важен:
--- туловище и голова идут первыми, за ними те, кто на них держится.
-function TrialBosses.rig(model)
-	local root = model.PrimaryPart
-	local look = model:GetAttribute("Look")
-	if not root or not look then
-		return nil
-	end
-	local rig = {
-		look = look,
-		scale = model:GetAttribute("Scale") or 1,
-		ground = root.CFrame * CFrame.new(0, -(model:GetAttribute("RootHeight") or 3), 0),
-		parts = {},
-		stand = {}, -- [часть] = место у стоящего
-		top = 0,
-	}
-	local toGround = rig.ground:Inverse()
-	local late = {}
-	for _, p in ipairs(model:GetChildren()) do
-		if p:IsA("BasePart") then
-			local rel = toGround * p.CFrame
-			rig.stand[p] = rel
-			rig.top = math.max(rig.top, rel.Y + p.Size.Y / 2)
-			table.insert(FOLLOW[p.Name] and late or rig.parts, p)
-		end
-	end
-	for _, p in ipairs(late) do
-		table.insert(rig.parts, p)
-	end
-	return rig
 end
 
 -- Наклон при рёве, доля t от 0 до 1: сначала назад (вдох), потом резко вперёд. Градусы, плюс — назад.
@@ -165,64 +150,177 @@ function TrialBosses.roarLean(t)
 	return -18 * (1 - smooth((t - 0.42) / 0.58))
 end
 
--- Места частей от точки на полу: таблица CFrame в том же порядке, что rig.parts.
--- act: roar (доля рёва 0..1), step (сторона −1 или 1) и lift (0..1, высота ноги)
+-- Поза: { Body = место туловища от точки на полу под существом, [сустав] = поворот в суставе (как Motor6D.Transform) }.
+-- rig: look, scale, height (высота центра туловища у стоящего). k: 0 спит, 1 стоит.
+-- act: roar (доля рёва 0..1), step (сторона −1 или 1) и lift (0..1, высота ноги).
+-- Высота туловища считается от ног: ступни не проваливаются и не висят, как бы оно ни вставало.
 function TrialBosses.pose(rig, k, act)
 	act = act or {}
-	local look = rig.look
+	local look, s, sleep, windows = rig.look, rig.scale, SLEEP[rig.look], WINDOWS[rig.look]
 	local giant = TrialBosses.isGiant(look)
-	local windows = WINDOWS[look] or WINDOWS.beast
-	local out, now = {}, {}
-	local lean = act.roar and TrialBosses.roarLean(act.roar) or 0
-	-- великан качается в поясе, зверь поднимается на задние лапы
-	local rootStand = rig.stand[rig.parts[1]]
-	for _, p in ipairs(rig.parts) do
-		if p.Name == "HumanoidRootPart" then
-			rootStand = rig.stand[p]
+	local function left(window) -- сколько осталось от сна
+		return 1 - smooth((k - window[1]) / (window[2] - window[1]))
+	end
+	local b, a, h = left(windows.body), left(windows.arm), left(windows.head)
+	local roar = act.roar and act.roar > 0 and act.roar < 1 and act.roar or nil
+	local lean = roar and TrialBosses.roarLean(roar) or 0
+	local open = roar and smooth(roar / 0.35) * (1 - smooth((roar - 0.75) / 0.25)) or 0 -- руки в стороны
+	local pitch = sleep.body[1] * b + (giant and lean or 0)
+	local hip = JOINTS[look][giant and "LegL" or "LegFL"][3] * s
+	local len = rig.height + hip -- от бедра до подошвы
+	local out = {}
+
+	local leg, back = sleep.leg[1] * b, (sleep.back or 0) * b
+	local function reach(angle)
+		return len * cos(rad(angle)) + sleep.under * s * math.abs(sin(rad(angle)))
+	end
+	local y = math.max(reach(leg), giant and 0 or reach(back)) - hip * cos(rad(pitch))
+	-- вставая, великан подаётся вперёд, на ступни
+	local z = giant and len * sin(rad(leg)) * 0.55 - hip * sin(rad(pitch)) or 0
+	local body = CFrame.new(0, y, z) * turn(pitch, 0, sleep.body[2] * b)
+
+	if giant then
+		for side, name in pairs({ [-1] = "L", [1] = "R" }) do
+			local arm = sleep["arm" .. name]
+			out["Arm" .. name] = turn(0, arm[2] * a, 0) * turn(arm[1] * a + 22 * open, 0, side * (arm[3] * a + 48 * open))
+			out["Leg" .. name] = turn(-pitch, 0, 0) * turn(0, -side * sleep.leg[2] * b, 0) * turn(leg, 0, 0)
+		end
+		if act.lift and act.lift > 0 then -- топот: нога вверх, тело переваливается
+			local name = act.step < 0 and "LegL" or "LegR"
+			out[name] = CFrame.new(0, act.lift, -act.lift * 0.4) * out[name]
+			body = CFrame.new(0, act.lift * 0.15, 0) * turn(0, 0, act.step * act.lift * 3) * body
+		end
+	else
+		-- зверь при рёве встаёт на задние лапы и задирает морду
+		local rear = math.max(0, lean) * 1.6
+		if rear > 0 then
+			local hinge = CFrame.new(0, 0, 1.2 * s)
+			body = hinge * turn(rear, 0, 0) * hinge:Inverse() * body
+		end
+		for side, name in pairs({ [-1] = "L", [1] = "R" }) do
+			out["LegF" .. name] = turn(0, -side * sleep.leg[2] * b, 0) * turn(leg + rear * 1.2, 0, 0)
+			out["LegB" .. name] = turn(0, side * sleep.leg[2] * b, 0) * turn(back - rear, 0, 0)
+		end
+		if look == "wolf" then
+			out.Tail = turn(-38 * b + rear, 30 * b, 0)
+			out.EarL = turn(-25 * h, 0, 0)
+			out.EarR = turn(-25 * h, 0, 0)
 		end
 	end
-	local hinge = giant and CFrame.new(0, rootStand.Y - 2, 0) or CFrame.new(0, 0, 1.2 * rig.scale)
-	local bend = hinge * turn(giant and lean or math.max(0, lean), 0, 0) * hinge:Inverse()
-	for i, p in ipairs(rig.parts) do
-		local rel = rig.stand[p]
-		local cf
-		local host = FOLLOW[p.Name]
-		if host and now[host] then
-			cf = now[host].cf * (now[host].stand:Inverse() * rel)
-		else
-			local w = windows[p.Name] or { 0, 1 }
-			local a = smooth((k - w[1]) / (w[2] - w[1]))
-			if a >= 1 then
-				cf = rel
-			else
-				local from = sleeping(look, p.Name, rel.X < 0 and -1 or 1, rel.Z < 0 and -1 or 1, rel, rig.scale)
-				cf = a <= 0 and from or from:Lerp(rel, a)
-				if look == "golem" then
-					cf = cf + Vector3.new(0, 1.4 * math.sin(math.pi * a), 0) -- камни взлетают на своё место
-				end
-			end
-			if k >= 1 then
-				if p.Name == "Leg" and giant then
-					if act.lift and (rel.X < 0 and -1 or 1) == act.step then
-						cf = CFrame.new(0, act.lift, -act.lift * 0.4) * cf
-					end
-				else
-					if act.lift and giant then
-						cf = CFrame.new(0, act.lift * 0.15, 0) * turn(0, 0, act.step * act.lift * 3) * cf
-					end
-					cf = bend * cf
-					if p.Name == "Head" and not giant and act.roar then -- волк воет, кабан задирает рыло
-						cf = cf * turn(math.max(0, lean) * 2.2, 0, 0)
-					end
-				end
-			end
-			if p.Name == "HumanoidRootPart" or p.Name == "Head" then
-				now[p.Name] = { cf = cf, stand = rel }
-			end
-		end
-		out[i] = cf
-	end
+	local head = sleep.head
+	out.Head = turn(head[1] * h + (giant and lean * 0.7 or math.max(0, lean) * 2), head[2] * h, head[3] * h)
+	out.Body = body
 	return out
+end
+
+------------------------------------------------------------------
+-- Поза на модели
+------------------------------------------------------------------
+-- Поворот костей подробной модели в покое, в осях туловища frame. nil — кости ещё не доехали с сервера.
+function TrialBosses.bones(hd, look, frame)
+	local list, n, need = {}, 0, 0
+	for _ in pairs(JOINTS[look]) do
+		need += 1
+	end
+	for _, d in ipairs(hd:GetDescendants()) do
+		if d:IsA("Bone") and JOINTS[look][d.Name] then
+			local cf, host = d.CFrame, d.Parent
+			while host:IsA("Bone") do
+				cf = host.CFrame * cf
+				host = host.Parent
+			end
+			local r = (frame:Inverse() * host.CFrame * cf).Rotation
+			list[d.Name] = { d, r, r:Inverse() }
+			n += 1
+		end
+	end
+	return n >= need and list or nil
+end
+
+function TrialBosses.bend(bones, moves)
+	for name, b in pairs(bones) do
+		b[1].Transform = b[3] * moves[name] * b[2]
+	end
+end
+
+-- Разбирает стоящую модель (Monsters ставит ей атрибуты Look, Scale, RootHeight и Top) на части.
+-- Невидимый каркас под подробной моделью в список не попадает. nil — модель ещё не целая.
+-- still: кости не нужны (сервер).
+function TrialBosses.rig(model, still)
+	local root, look = model:FindFirstChild("HumanoidRootPart"), model:GetAttribute("Look")
+	if not root or not look then
+		return nil
+	end
+	local height = model:GetAttribute("RootHeight") or 3
+	local rig = {
+		look = look,
+		scale = model:GetAttribute("Scale") or 1,
+		height = height,
+		ground = root.CFrame * CFrame.new(0, -height, 0),
+		top = height + (model:GetAttribute("Top") or 3),
+		parts = {},
+		rel = {}, -- [номер части] = место в осях туловища у стоящего
+		joint = {}, -- [номер части] = за какой сустав держится
+	}
+	rig.joints = TrialBosses.joints(look, rig.scale)
+	local toBody = root.CFrame:Inverse()
+	local hd = model:FindFirstChild("HD")
+	if hd and not still then
+		rig.bones = TrialBosses.bones(hd, look, root.CFrame)
+		if not rig.bones then
+			return nil
+		end
+	end
+	for _, p in ipairs(model:GetDescendants()) do
+		if p:IsA("BasePart") and p ~= root and p.Transparency < 1 then
+			table.insert(rig.parts, p)
+			table.insert(rig.rel, toBody * p.CFrame)
+			table.insert(rig.joint, p.Parent == model and (rig.joints[p.Name] and p.Name or TrialBosses.ATTACH[p.Name]) or "Body")
+		end
+	end
+	return rig
+end
+
+-- Закрытые веки спящего: у подробных моделей глаза нарисованы на текстуре открытыми. Есть только у спящих фигур и
+-- у копии в показе, на EYES_AT пропадают. body — место туловища стоящего; name — имя модели (TrialBosses.model).
+local rgb = Color3.fromRGB
+local LIDS = { -- глаз: в сторону, вверх, вперёд; размер века; цвет
+	Creep_Wolf = { 0.37, 0.7, -2.4, 0.42, rgb(78, 96, 126) },
+	Creep_WolfLeader = { 0.37, 0.7, -2.4, 0.42, rgb(48, 45, 56) },
+	Creep_Boar = { 0.5, 0.46, -2.5, 0.56, rgb(132, 70, 34) },
+	Creep_Troll = { 0.5, 3.03, -1.64, 0.62, rgb(78, 140, 38) },
+}
+function TrialBosses.lids(model, name, body, scale)
+	local d = LIDS[name]
+	for _, side in ipairs(d and { -1, 1 } or {}) do
+		local p = Instance.new("Part")
+		p.Name = side < 0 and "LidL" or "LidR"
+		p.Shape = Enum.PartType.Ball
+		p.Size = Vector3.one * d[4] * scale
+		p.CFrame = body * CFrame.new(side * d[1] * scale, d[2] * scale, d[3] * scale)
+		p.Color, p.Material = d[5], Enum.Material.Fabric
+		p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
+		p.Parent = model
+	end
+end
+
+-- Места частей в мире для позы, в порядке rig.parts. Кости подробной модели двигает TrialBosses.bend.
+function TrialBosses.places(rig, moves)
+	local body = rig.ground * moves.Body
+	local at = { Body = body }
+	local function frame(name)
+		if not at[name] then
+			local j = rig.joints[name]
+			local pivot = CFrame.new(j.pivot)
+			at[name] = frame(j.parent) * pivot * moves[name] * pivot:Inverse()
+		end
+		return at[name]
+	end
+	local list = table.create(#rig.parts)
+	for i, rel in ipairs(rig.rel) do
+		list[i] = frame(rig.joint[i]) * rel
+	end
+	return list
 end
 
 return TrialBosses

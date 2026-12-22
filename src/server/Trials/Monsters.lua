@@ -2,21 +2,26 @@
 -- Существа Коридора испытаний. Это копии существ лагерей (Heroes/Creeps) со своим кодом и своими числами
 -- (TrialRules.Monsters): лагеря матча можно переделывать как угодно, Коридор от этого не ломается.
 -- Пол в залах ровный, поэтому высота земли одна на весь зал (floorY).
+-- Поверх деталей надевается та же подробная модель, что в лагерях (HDModels, CreepShapes), детали становятся
+-- невидимым каркасом. В бою существо двигает CreepLife: сервер ставит метку TRIAL_TAG и атрибуты замаха и удара.
 --
 -- Каждая атака видна заранее, и от каждой есть ответ:
---   волк     — голова краснеет перед укусом; после укуса отскакивает назад; стая заходит с боков;
+--   волк     — приседает перед укусом; после укуса отскакивает назад; стая заходит с боков;
 --   вожак    — пока жив, стая кусает больнее;
 --   кабан    — красная полоса на полу, по ней разбег; шагнул в сторону — кабан оглушён и получает больше урона;
 --   голем    — красный круг, удар о землю; после удара открыт и получает двойной урон;
 --   тролль   — лечится, если его не бить; каждый третий удар дубиной по широкой дуге впереди (красный прямоугольник).
 
+local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerStorage = game:GetService("ServerStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Combat = require(Shared:WaitForChild("HeroCombat")).new(Config)
 local Rules = require(Shared:WaitForChild("TrialRules"))
 local TrialBosses = require(Shared:WaitForChild("TrialBosses"))
+local Shapes = require(Shared:WaitForChild("CreepShapes"))
 
 local Monsters = {}
 
@@ -38,42 +43,177 @@ local function piece(parent, name, size, cf, color, material)
 	return p
 end
 
--- asleep: спящая фигура в зале до боя — только картинка, без Humanoid и сварки, стоит на якоре
-local function finishModel(model, root, spec, hipHeight, asleep)
-	model.PrimaryPart = root
-	-- по этим числам Shared.TrialBosses раскладывает части спящего и поднимает их
-	model:SetAttribute("Look", spec.look)
-	model:SetAttribute("Scale", spec.scale)
-	model:SetAttribute("RootHeight", hipHeight + root.Size.Y / 2)
-	if asleep then
-		for _, p in ipairs(model:GetChildren()) do
-			p.Anchored = true
-			p.CanQuery = false
+-- Подробная модель name ровно на суставах: body — место туловища стоящего. nil — ещё не скачалась или выключена.
+local HDModels = nil
+local function hdModel(name, body, scale)
+	if HDModels == nil then
+		local ok, mod = pcall(function()
+			return require(script.Parent.Parent:WaitForChild("Visuals"):WaitForChild("HDModels"))
+		end)
+		HDModels = ok and mod or false
+	end
+	local hd, parts
+	if HDModels and Shapes[name] then
+		hd, parts = HDModels.fitExact(name, body, Shapes[name], scale)
+	end
+	if hd then
+		hd.Name = "HD"
+		for _, p in ipairs(parts) do
+			p.CastShadow = false
 		end
-		return nil
+	end
+	return hd, parts
+end
+
+-- Что есть только у боссов Коридора: корона короля, светящиеся глаза, руна и трещины голема.
+-- У модели из деталей и у подробной тело разное, поэтому и места свои (в осях туловища).
+local GLOW, GOLD = Color3.fromRGB(120, 220, 255), Color3.fromRGB(255, 200, 80)
+local function decorate(model, spec, body, detailed)
+	local list = {}
+	local function add(name, size, cf, color, material)
+		table.insert(list, piece(model, name, size, body * cf, color, material))
+	end
+	local function tilt(deg)
+		return CFrame.Angles(0, 0, math.rad(deg))
+	end
+	local neon = Enum.Material.Neon
+	if spec.look == "golem" and detailed then
+		add("EyeL", Vector3.new(0.74, 0.3, 0.16), CFrame.new(-0.46, 2.9, -1.9), GLOW, neon)
+		add("EyeR", Vector3.new(0.74, 0.3, 0.16), CFrame.new(0.46, 2.9, -1.9), GLOW, neon)
+		for _, c in ipairs({ { -0.33, 1.41, 54 }, { 0.33, 1.41, -54 }, { -0.33, 0.51, -54 }, { 0.33, 0.51, 54 } }) do -- руна на груди
+			add("Core", Vector3.new(1.13, 0.13, 0.2), CFrame.new(c[1], c[2], -2.2) * tilt(c[3]), GLOW, neon)
+		end
+		add("Core", Vector3.new(0.14, 0.78, 0.2), CFrame.new(0, 0.96, -2.2), GLOW, neon)
+		for _, c in ipairs({ { -1.65, 0.95, -1.76, 1.1, -28 }, { 1.6, 0.8, -1.74, 1.1, 42 }, { 0.1, -1.25, -1.16, 1.5, 12 } }) do
+			add("Crack", Vector3.new(c[4], 0.11, 0.3), CFrame.new(c[1], c[2], c[3]) * tilt(c[5]), GLOW, neon)
+		end
+	elseif spec.look == "golem" then
+		add("EyeL", Vector3.new(0.4, 0.3, 0.2), CFrame.new(-0.45, 3.2, -1.3), GLOW, neon)
+		add("EyeR", Vector3.new(0.4, 0.3, 0.2), CFrame.new(0.45, 3.2, -1.3), GLOW, neon)
+		add("Core", Vector3.new(1.3, 1.3, 0.2), CFrame.new(0, 0.3, -1.66) * tilt(45), GLOW, neon)
+		for _, c in ipairs({ { -1.5, 1.1, 1.7, 35 }, { 1.5, -0.7, 1.9, 50 }, { -1.3, -1.3, 1.3, -40 } }) do
+			add("Crack", Vector3.new(c[3], 0.16, 0.14), CFrame.new(c[1], c[2], -1.64) * tilt(c[4]), GLOW, neon)
+		end
+	elseif spec == Rules.Monsters.TrollKing then -- корона: короля видно сразу
+		local at = detailed and CFrame.new(0, 3.6, -0.85) or CFrame.new(0, 4, -0.5)
+		local w = detailed and 1.95 or 2.3
+		add("Crown", Vector3.new(w, 0.45, w + 0.1), at, GOLD, Enum.Material.Metal)
+		for _, c in ipairs({ { -1, -1 }, { 0, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 } }) do
+			add("Crown", Vector3.new(0.35, 0.8, 0.3), at * CFrame.new(c[1] * (w / 2 - 0.17), 0.5, c[2] * (w / 2 - 0.1)), GOLD, Enum.Material.Metal)
+		end
+	end
+	return list
+end
+
+local function weld(to, p)
+	local w = Instance.new("Weld")
+	w.Part0 = to
+	w.Part1 = p
+	w.C0 = to.CFrame:Inverse() * p.CFrame
+	w.Parent = p
+end
+
+-- Модели скачиваются на старте сервера: кто появился раньше, того одеваем, как только модель доедет
+local DRESS_RETRY, DRESS_TRIES = 2, 30
+local function later(model, try, fn)
+	if try < DRESS_TRIES then
+		task.delay(DRESS_RETRY, function()
+			if model.Parent and not model:GetAttribute("DieAt") then
+				fn(try + 1)
+			end
+		end)
+	end
+end
+
+local function dress(model, spec, try)
+	local body = model:FindFirstChild("Body")
+	local name = TrialBosses.model(spec)
+	local hd, parts = hdModel(name, body.CFrame, spec.scale)
+	local function decor(detailed)
+		for _, p in ipairs(decorate(model, spec, body.CFrame, detailed)) do
+			weld(TrialBosses.ATTACH[p.Name] and model:FindFirstChild(TrialBosses.ATTACH[p.Name]) or body, p)
+		end
+	end
+	if not hd then
+		if try == 1 then
+			decor(false)
+		end
+		later(model, try, function(n)
+			dress(model, spec, n)
+		end)
+		return
 	end
 	for _, p in ipairs(model:GetChildren()) do
-		if p ~= root and p:IsA("BasePart") then
-			local w = Instance.new("WeldConstraint")
-			w.Part0 = root
-			w.Part1 = p
-			w.Parent = p
+		if p.Name == "Crown" or p.Name == "Core" or p.Name == "Crack" or p.Name == "EyeL" or p.Name == "EyeR" then
+			p:Destroy()
+		elseif p:IsA("BasePart") then
+			p.Transparency = 1
 		end
 	end
+	for _, p in ipairs(parts) do
+		weld(body, p)
+		p.Massless = true
+		p.Anchored = false
+	end
+	decor(true)
+	model:SetAttribute("Top", (Shapes[name].center[2] + Shapes[name].size[2] / 2) * spec.scale)
+	hd.Parent = model
+end
+
+-- Каркас из деталей: невидимый корень, на нём туловище Body, остальное на суставах TrialBosses.joints
+local function finishModel(model, root, spec, hipHeight, asleep)
+	model.PrimaryPart = root
+	-- по этим числам Shared.TrialBosses считает позы
+	model:SetAttribute("Look", spec.look)
+	model:SetAttribute("Shape", TrialBosses.model(spec))
+	model:SetAttribute("Scale", spec.scale)
+	model:SetAttribute("RootHeight", hipHeight + root.Size.Y / 2)
+	local body = root:Clone()
+	body.Name = "Body"
+	body.Massless = true
+	body.Parent = model
+	root.Transparency = 1
+	local top = 0
+	for _, p in ipairs(model:GetChildren()) do
+		top = math.max(top, p.Position.Y + p.Size.Y / 2 - root.Position.Y)
+	end
+	model:SetAttribute("Top", top) -- макушка над корнем: там висит полоска
+	if asleep then
+		return nil
+	end
+	local joints = TrialBosses.joints(spec.look, spec.scale)
+	for _, p in ipairs(model:GetChildren()) do
+		local j = joints[p.Name]
+		if p == body or j then
+			local host = p == body and root or model:FindFirstChild(j.parent)
+			local pivot = p == body and body.CFrame or body.CFrame * CFrame.new(j.pivot)
+			local m = Instance.new("Motor6D")
+			m.Name = p.Name
+			m.Part0 = host
+			m.Part1 = p
+			m.C0 = host.CFrame:Inverse() * pivot
+			m.C1 = p.CFrame:Inverse() * pivot
+			m.Parent = p
+		elseif p ~= root then
+			weld(TrialBosses.ATTACH[p.Name] and model:FindFirstChild(TrialBosses.ATTACH[p.Name]) or body, p)
+		end
+	end
+	dress(model, spec, 1)
 	local hum = Instance.new("Humanoid")
 	hum.HipHeight = hipHeight
 	hum.MaxHealth = spec.hp
 	hum.Health = spec.hp
 	hum.WalkSpeed = spec.speed
 	hum.DisplayName = spec.name
-	hum.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOn
-	hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.Viewer
-	hum.NameDisplayDistance = 80
-	hum.HealthDisplayDistance = 80
+	-- полоску рисует CreepBars: стандартная пропадает, когда деталь Head невидима под моделью
+	hum.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
+	hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
 	hum.RequiresNeck = false
 	hum.BreakJointsOnDeath = false
 	hum.Parent = model
 	model:SetAttribute("TrialMonster", true)
+	model:SetAttribute("BigBar", spec.leader == true or TrialBosses.isGiant(spec.look))
+	CollectionService:AddTag(model, TrialBosses.TAG)
 	return hum
 end
 
@@ -108,9 +248,9 @@ local function buildBeast(spec, position, asleep)
 		piece(model, "Tail", Vector3.new(0.4, 0.4, 1.6) * s, bodyCf * CFrame.new(0, 0.4 * s, 2.2 * s) * CFrame.Angles(math.rad(25), 0, 0), fur)
 	end
 	local lx = boar and 0.7 or 0.55
-	for _, xz in ipairs({ { -lx, -1.2 }, { lx, -1.2 }, { -lx, 1.2 }, { lx, 1.2 } }) do
-		piece(model, "Leg", Vector3.new(0.45 * s, legLen + 0.4 * s, 0.45 * s),
-			bodyCf * CFrame.new(xz[1] * s, -(bodySize.Y / 2 - 0.2) * s - legLen / 2, xz[2] * s), fur) -- до самого пола
+	for _, xz in ipairs({ { "LegFL", -lx, -1.2 }, { "LegFR", lx, -1.2 }, { "LegBL", -lx, 1.2 }, { "LegBR", lx, 1.2 } }) do
+		piece(model, xz[1], Vector3.new(0.45 * s, legLen + 0.4 * s, 0.45 * s),
+			bodyCf * CFrame.new(xz[2] * s, -(bodySize.Y / 2 - 0.2) * s - legLen / 2, xz[3] * s), fur) -- до самого пола
 	end
 	local hum = finishModel(model, root, spec, legLen, asleep)
 	return model, root, hum, head
@@ -130,32 +270,18 @@ local function buildGiant(spec, position, asleep)
 	local head = piece(model, "Head", golem and Vector3.new(2, 1.8, 2) or Vector3.new(2, 2, 2.2),
 		bodyCf * CFrame.new(0, torso.Y / 2 + 0.9, golem and -0.3 or -0.5), skin, mat)
 	if golem then
-		local eye = Color3.fromRGB(120, 220, 255)
-		piece(model, "EyeL", Vector3.new(0.4, 0.3, 0.2), head.CFrame * CFrame.new(-0.45, 0.1, -1.0), eye, Enum.Material.Neon)
-		piece(model, "EyeR", Vector3.new(0.4, 0.3, 0.2), head.CFrame * CFrame.new(0.45, 0.1, -1.0), eye, Enum.Material.Neon)
 		piece(model, "Moss", Vector3.new(3.6, 0.5, 2.4), bodyCf * CFrame.new(0, torso.Y / 2 + 0.1, 0.2), Color3.fromRGB(80, 120, 60), Enum.Material.Grass)
-		-- ядро в груди и трещины: разгораются, когда голем просыпается
-		piece(model, "Core", Vector3.new(1.3, 1.3, 0.2), bodyCf * CFrame.new(0, 0.3, -torso.Z / 2 - 0.06) * CFrame.Angles(0, 0, math.rad(45)), eye, Enum.Material.Neon)
-		for _, c in ipairs({ { -1.5, 1.1, 1.7, 35 }, { 1.5, -0.7, 1.9, 50 }, { -1.3, -1.3, 1.3, -40 } }) do
-			piece(model, "Crack", Vector3.new(c[3], 0.16, 0.14), bodyCf * CFrame.new(c[1], c[2], -torso.Z / 2 - 0.04) * CFrame.Angles(0, 0, math.rad(c[4])), eye, Enum.Material.Neon)
-		end
 	else
 		piece(model, "Nose", Vector3.new(0.6, 0.9, 0.7), head.CFrame * CFrame.new(0, -0.1, -1.2), skin)
 		piece(model, "TuskL", Vector3.new(0.25, 0.6, 0.25), head.CFrame * CFrame.new(-0.6, -0.8, -1.0), Color3.fromRGB(235, 228, 205), Enum.Material.SmoothPlastic)
 		piece(model, "TuskR", Vector3.new(0.25, 0.6, 0.25), head.CFrame * CFrame.new(0.6, -0.8, -1.0), Color3.fromRGB(235, 228, 205), Enum.Material.SmoothPlastic)
 		piece(model, "Club", Vector3.new(1.1, 5, 1.1), bodyCf * CFrame.new(3.0, -0.6, -1.2) * CFrame.Angles(math.rad(-60), 0, 0), Color3.fromRGB(100, 70, 45), Enum.Material.Wood)
 	end
-	if spec == Rules.Monsters.TrollKing then -- корона: короля видно сразу
-		local gold = Color3.fromRGB(255, 200, 80)
-		piece(model, "Crown", Vector3.new(2.3, 0.4, 2.5), head.CFrame * CFrame.new(0, 1.1, 0), gold, Enum.Material.Metal)
-		for _, c in ipairs({ { -0.95, -1.05 }, { 0, -1.05 }, { 0.95, -1.05 }, { -0.95, 1.05 }, { 0.95, 1.05 } }) do
-			piece(model, "Crown", Vector3.new(0.35, 0.8, 0.3), head.CFrame * CFrame.new(c[1], 1.6, c[2]), gold, Enum.Material.Metal)
-		end
-	end
 	local armW = golem and 1.6 or 1.2
 	for _, sx in ipairs({ -1, 1 }) do
-		piece(model, "Arm", Vector3.new(armW, torso.Y + 0.8, armW), bodyCf * CFrame.new(sx * (torso.X / 2 + armW / 2), -0.6, 0), skin, mat)
-		piece(model, "Leg", Vector3.new(armW + 0.2, legLen + 0.4, armW + 0.2),
+		local lr = sx < 0 and "L" or "R"
+		piece(model, "Arm" .. lr, Vector3.new(armW, torso.Y + 0.8, armW), bodyCf * CFrame.new(sx * (torso.X / 2 + armW / 2), -0.6, 0), skin, mat)
+		piece(model, "Leg" .. lr, Vector3.new(armW + 0.2, legLen + 0.4, armW + 0.2),
 			bodyCf * CFrame.new(sx * torso.X / 4, -torso.Y / 2 - legLen / 2 + 0.2, 0), skin, mat)
 	end
 	local hum = finishModel(model, root, spec, legLen, asleep)
@@ -165,6 +291,28 @@ end
 ------------------------------------------------------------------
 -- Вспомогательное
 ------------------------------------------------------------------
+-- Подсказки для CreepLife (движения существа на клиенте), имена те же, что у существ лагерей
+local function show(m, name, value)
+	m.model:SetAttribute(name, value)
+end
+
+local function stun(m, now, seconds)
+	m.stunUntil = math.max(m.stunUntil, now + seconds)
+	show(m, "StunUntil", workspace:GetServerTimeNow() + seconds)
+end
+
+local function windup(m, now, move, seconds)
+	m.windupUntil = now + seconds
+	show(m, "Move", move)
+	show(m, "WindupLen", seconds)
+	show(m, "WindupAt", workspace:GetServerTimeNow())
+end
+
+local function stopWindup(m)
+	m.windupUntil = nil
+	show(m, "WindupAt", nil)
+end
+
 local function flat(v)
 	return Vector3.new(v.X, 0, v.Z)
 end
@@ -236,9 +384,8 @@ function Monsters.spawn(kind, position, floorY, folder, pack, flank, hp, wakeOrd
 	end
 	if wakeOrder then
 		root.Anchored = true
-		hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
 		local parts = 0
-		for _, p in ipairs(model:GetChildren()) do
+		for _, p in ipairs(model:GetDescendants()) do
 			parts += p:IsA("BasePart") and 1 or 0
 		end
 		model:SetAttribute("Parts", parts) -- клиент ждёт, пока доедут все части
@@ -247,6 +394,7 @@ function Monsters.spawn(kind, position, floorY, folder, pack, flank, hp, wakeOrd
 	if hp then
 		hum.MaxHealth, hum.Health = hp, hp
 	end
+	model:SetAttribute("FloorY", floorY) -- CreepLife ставит ступни на пол зала
 	model.Parent = folder
 	if not wakeOrder then
 		pcall(function()
@@ -279,12 +427,16 @@ function Monsters.spawn(kind, position, floorY, folder, pack, flank, hp, wakeOrd
 	hum.Died:Connect(function()
 		m.dead = true
 		clearTelegraph(m)
+		-- корень замирает, а тело роняет и лопает клиент (CreepLife)
+		root.Anchored = true
+		model:SetAttribute("WindupAt", nil)
+		model:SetAttribute("DieAt", workspace:GetServerTimeNow())
 		for _, p in ipairs(model:GetDescendants()) do
 			if p:IsA("BasePart") then
 				p.Color = Color3.fromRGB(60, 50, 50)
 			end
 		end
-		task.delay(1.2, function()
+		task.delay(1.5, function()
 			model:Destroy()
 		end)
 	end)
@@ -298,7 +450,6 @@ function Monsters.wake(m)
 	end
 	m.asleep = false
 	m.model:SetAttribute("Waking", nil)
-	m.hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.Viewer
 	m.root.Anchored = false
 	pcall(function()
 		m.root:SetNetworkOwner(nil)
@@ -307,21 +458,68 @@ function Monsters.wake(m)
 	m.lastHurt = os.clock()
 end
 
--- Спящая фигура в зале до боя: груда камня, волк на брюхе, тролль сидя. position — точка на полу.
+-- Спящая фигура в зале до боя: голем сидит, свесив голову, волк лежит на брюхе. Только картинка: без Humanoid
+-- и суставов, на якоре. position — точка на полу. Туловище ставит сервер, а кости подробной модели сгибает клиент
+-- (TrialBoss): Bone.Transform с сервера не пересылается. BodyFrame — место туловища, от него клиент их считает.
 local DARK_STONE = Color3.fromRGB(52, 54, 58)
-function Monsters.sleeper(kind, position, folder)
-	local spec = Rules.Monsters[kind]
+local function fillSleeper(model, spec, position, try)
 	local build = TrialBosses.isGiant(spec.look) and buildGiant or buildBeast
-	local model = build(spec, position, true)
-	local rig = TrialBosses.rig(model)
-	for i, cf in ipairs(TrialBosses.pose(rig, 0)) do
+	local figure = build(spec, position, true)
+	local body = figure:FindFirstChild("Body").CFrame
+	local name = TrialBosses.model(spec)
+	local hd = hdModel(name, body, spec.scale)
+	if hd then
+		for _, p in ipairs(figure:GetChildren()) do
+			p.Transparency = 1 -- каркас спящему не нужен: ниже он уходит вместе с figure
+		end
+		hd.Parent = figure
+		figure:SetAttribute("Top", (Shapes[name].center[2] + Shapes[name].size[2] / 2) * spec.scale)
+	end
+	decorate(figure, spec, body, hd ~= nil)
+	if hd then
+		TrialBosses.lids(figure, name, body, spec.scale)
+	end
+	local rig = assert(TrialBosses.rig(figure, true), "спящий не собран")
+	local moves = TrialBosses.pose(rig, 0)
+	for i, cf in ipairs(TrialBosses.places(rig, moves)) do
 		local p = rig.parts[i]
-		p.CFrame = rig.ground * cf
+		p.CFrame = cf
+		p.Anchored, p.CanQuery = true, false
 		if p.Material == Enum.Material.Neon then -- глаза и трещины погашены
 			p.Material, p.Color = Enum.Material.Slate, DARK_STONE
 		end
 	end
+	model:ClearAllChildren()
+	for name_, value in pairs({ Look = spec.look, Scale = spec.scale, RootHeight = rig.height, BodyFrame = rig.ground * moves.Body }) do
+		model:SetAttribute(name_, value)
+	end
+	for _, p in ipairs(rig.parts) do
+		if not (hd and p:IsDescendantOf(hd)) then
+			p.Parent = model
+		end
+	end
+	if hd then
+		hd.Parent = model
+	else
+		local function wait(n) -- модель ещё качается: переодеваем один раз, когда она есть
+			local store = ServerStorage:FindFirstChild("HDModels")
+			if store and store:FindFirstChild(name) then
+				fillSleeper(model, spec, position, n)
+			else
+				later(model, n, wait)
+			end
+		end
+		later(model, try, wait)
+	end
+	figure:Destroy()
+end
+
+function Monsters.sleeper(kind, position, folder)
+	local spec = Rules.Monsters[kind]
+	local model = Instance.new("Model")
+	model.Name = spec.name
 	model.Parent = folder
+	fillSleeper(model, spec, position, 1)
 	return model
 end
 
@@ -349,12 +547,13 @@ function Monsters.damage(m, amount, dir, knockKind, sprint)
 	local dealt = math.min(amount, m.hum.Health)
 	m.lastHurt = now
 	m.hum:TakeDamage(amount)
+	show(m, "HurtAt", workspace:GetServerTimeNow())
 
 	-- Тычок: на миг скорость задаёт удар. Разбег кабана и замах великана тычок не сбивает.
 	local side, up = Combat.knockSpeed(knockKind, sprint, spec.weight, false)
 	if (side > 0.5 or up > 0.5) and not m.dashUntil and not (m.windupUntil and spec.weight >= 0.7) then
 		m.stunUntil = math.max(m.stunUntil, now + Config.Hero.knock.duration)
-		m.windupUntil = nil
+		stopWindup(m)
 		clearTelegraph(m)
 		push(m, dir * side + Vector3.new(0, up, 0), Config.Hero.knock.duration)
 	end
@@ -371,7 +570,19 @@ function Monsters.enrage(m)
 			p.Color = Color3.fromRGB(220, 40, 30)
 		end
 	end
+	if m.model:FindFirstChild("HD") then -- подробную модель цветом не покрасить: красная плёнка поверх
+		local glow = Instance.new("Highlight")
+		glow.Name = "RageGlow"
+		glow.FillColor = Color3.fromRGB(230, 40, 25)
+		glow.FillTransparency = 0.5
+		glow.OutlineColor = Color3.fromRGB(255, 90, 50)
+		glow.DepthMode = Enum.HighlightDepthMode.Occluded
+		glow.Adornee = m.model
+		glow.Parent = m.model
+	end
 	m.headColor = m.head.Color
+	show(m, "Rage", true)
+	show(m, "StunUntil", nil)
 	m.stunUntil = 0
 	m.hum.WalkSpeed = m.spec.speed * 2
 end
@@ -423,13 +634,13 @@ local function startAttack(m, now, hero)
 		local mid = Vector3.new(pos.X, ground, pos.Z) + m.dashDir * (len / 2)
 		telegraphPart(m, Vector3.new(Combat.DASH_WIDTH, 0.2, len), CFrame.lookAt(mid, mid + m.dashDir))
 		m.root.CFrame = CFrame.lookAt(pos, pos + m.dashDir)
-		m.windupUntil = now + spec.windup
+		windup(m, now, "charge", spec.windup)
 		m.nextAttack = now + spec.cooldown
 	elseif spec.behavior == "slam" then
 		local r = spec.radius
 		telegraphPart(m, Vector3.new(0.2, r * 2, r * 2),
 			CFrame.new(pos.X, ground, pos.Z) * CFrame.Angles(0, 0, math.rad(90)), Enum.PartType.Cylinder)
-		m.windupUntil = now + spec.windup
+		windup(m, now, "slam", spec.windup)
 		m.nextAttack = now + spec.cooldown
 	elseif spec.sweepEvery and m.attacks % spec.sweepEvery == 0 then
 		-- Удар дубиной по дуге: прямоугольник перед великаном, за спиной безопасно
@@ -441,10 +652,10 @@ local function startAttack(m, now, hero)
 		local mid = Vector3.new(pos.X, ground, pos.Z) + look * ((r - SWEEP_BACK) / 2)
 		telegraphPart(m, Vector3.new(r * 2, 0.2, r + SWEEP_BACK), CFrame.lookAt(mid, mid + look))
 		m.sweep = true
-		m.windupUntil = now + spec.sweepWindup
+		windup(m, now, "sweep", spec.sweepWindup)
 		m.nextAttack = now + spec.cooldown + 0.6
 	else
-		m.windupUntil = now + spec.windup
+		windup(m, now, "melee", spec.windup)
 		m.nextAttack = now + spec.cooldown
 	end
 end
@@ -454,8 +665,12 @@ local function finishAttack(m, now, hero, api)
 	local pos = m.root.Position
 	local strikePos = m.strikePos or pos
 	clearTelegraph(m)
+	if spec.behavior ~= "charge" then
+		show(m, "StrikeAt", workspace:GetServerTimeNow())
+	end
 	if spec.behavior == "charge" then
 		m.dashUntil = now + spec.dashTime
+		show(m, "DashUntil", workspace:GetServerTimeNow() + spec.dashTime)
 		m.dashHit = false
 		push(m, m.dashDir * spec.dashSpeed, spec.dashTime)
 	elseif spec.behavior == "slam" then
@@ -464,6 +679,7 @@ local function finishAttack(m, now, hero, api)
 			hitHero(m, hero, spec.damage, api)
 		end
 		m.exposedUntil = now + spec.exposed
+		show(m, "ExposedUntil", workspace:GetServerTimeNow() + spec.exposed)
 		api.broadcast(m.model, strikePos, "slam")
 	elseif m.sweep then
 		m.sweep = false
@@ -521,7 +737,7 @@ function Monsters.think(m, now, hero, api)
 		if now >= m.dashUntil then
 			m.dashUntil = nil
 			-- Промахнулся — оглушён надолго; попал — встаёт быстро
-			m.stunUntil = now + (m.dashHit and spec.stun * 0.4 or spec.stun)
+			stun(m, now, m.dashHit and spec.stun * 0.4 or spec.stun)
 			api.broadcast(m.model, pos, "stun")
 		end
 		return
@@ -537,14 +753,14 @@ function Monsters.think(m, now, hero, api)
 	end
 	if not hero then
 		m.hum:MoveTo(pos)
-		m.windupUntil = nil
+		stopWindup(m)
 		clearTelegraph(m)
 		return
 	end
 
 	if m.windupUntil then
 		if now >= m.windupUntil then
-			m.windupUntil = nil
+			stopWindup(m)
 			finishAttack(m, now, hero, api)
 		end
 		return

@@ -130,6 +130,7 @@ MODULES = {
     "TrialRules": "src/shared/TrialRules.lua",
     "TrialBosses": "src/shared/TrialBosses.lua",
     "TrialBoss": "src/client/TrialBoss.client.lua",
+    "CreepLife": "src/client/CreepLife.client.lua",
     "TrialUI": "src/client/TrialUI.client.lua",
     "Trials": "src/server/Trials/init.lua",
     "Build": "src/server/Trials/Build.lua",
@@ -198,6 +199,26 @@ def load(scenario):
         rec = dict(cls=f[1], shape=f[2], size=size, pos=pos, rot=rot, color=colr, transp=float(f[7]), mat=f[8])
         (parts if f[0] == "P" else terrain).append(rec)
     return parts, terrain, info
+
+
+def creep_mesh(line, src):
+    """Подробная модель существа в позе сцены: строка «-- creep|модель|масштаб|кость матрица;...» → вершины, грани, цвета."""
+    from creeps import skin
+    from rigpose import Rig
+    _, name, scale, rest = line.split("|")
+    rig = Rig(os.path.join(src, name, "model.glb"))
+    rig.P = rig.P * float(scale)
+    mats = {}
+    for part in rest.split(";"):
+        b, *nums = part.split()
+        v = np.array(nums, float)
+        M = np.eye(4)
+        M[:3, 3], M[:3, :3] = v[:3], v[3:].reshape(3, 3)
+        mats[b] = M
+    uv = rig.UV[rig.I].mean(1)
+    h, w, _ = rig.tex.shape
+    col = rig.tex[np.clip((uv[:, 1] * h).astype(int), 0, h - 1), np.clip((uv[:, 0] * w).astype(int), 0, w - 1)] / 255.0
+    return skin(rig, mats), rig.I, col
 
 
 UNIT_BOX = np.array([[x, y, z] for x in (-.5, .5) for y in (-.5, .5) for z in (-.5, .5)])
@@ -485,6 +506,10 @@ if __name__ == "__main__":
                        cells=[[float(c.split(":")[0]), c.split(":")[1]] for r in rows for c in r]), open(os.path.join(outdir, "land.json"), "w"))
         raise SystemExit(0)
     mesh = build_mesh(parts, terrain)
+    if os.environ.get("CREEP_GLB"):  # папка моделей tools/hdcloud/creep_sculpt.py: существа сцены рисуются ими
+        for line in [l for l in info if l.startswith("-- creep|")]:
+            v, t, c = creep_mesh(line, os.environ["CREEP_GLB"])
+            mesh = (np.vstack([mesh[0], v]), np.vstack([mesh[1], t + len(mesh[0])]), np.vstack([mesh[2], c]))
     print("треугольников: %d" % len(mesh[1]))
     base, _, race = scenario.partition("@")
     for name, eye, target in VIEWS[base]:

@@ -214,7 +214,7 @@ function Build.corridor(origin, parent)
 		plates[i] = { lectern = lectern, info = info, prompt = pp }
 
 		rooms[i] = { z0 = z0, center = (at(0, 0, z0 + ROOM / 2)).Position }
-		starts[i] = at(0, 3.5, z0 + 6) * CFrame.Angles(0, math.pi, 0) -- лицом к боссу
+		starts[i] = at(0, 3.5, z0 + 13) * CFrame.Angles(0, math.pi, 0) -- лицом к боссу; за спиной место для камеры до решётки
 	end
 
 	return {
@@ -231,7 +231,7 @@ function Build.corridor(origin, parent)
 		plates = plates,
 		rooms = rooms,
 		starts = starts, -- CFrame появления героя в зале уровня
-		hallSpawn = at(0, 3.5, 8),
+		hallSpawn = at(0, 3.5, 8) * CFrame.Angles(0, math.pi, 0), -- лицом в зал, спиной к выходу
 		length = length,
 	}
 end

@@ -102,11 +102,11 @@ tests/rewards.luau          — награды между матчами: оди
 src/shared/PlayerStats.lua          — статистика игрока: матчи по режимам и сложности бота, любимые раса и класс, золото в казну, лагеря, башни, рекорды (проверяет tests/stats.luau)
 src/client/StatsUI.client.lua      — окно «Статистика» (кнопки в углу выбора расы в лобби, на своей базе и на карточке итога матча); превью: python3 tests/preview/rewardcard.py phone out.png --case stats
 src/shared/TrialRules.lua          — Коридор испытаний: оружие, залы, ярость, существа Коридора, награды (проверяет tests/trials.luau)
-src/server/Trials/                 — Коридор испытаний на сервере: вход и выход, оружие, манекен, бой с таймером; Build.lua — постройка коридора, Monsters.lua — свои копии существ
+src/server/Trials/                 — Коридор испытаний на сервере: вход и выход, оружие, манекен, бой с таймером; Build.lua — постройка коридора, Monsters.lua — свои копии существ в тех же подробных моделях, что в лагерях
 src/server/TrialServer.server.lua  — запускает Коридор и вешает вход на портал в лобби
 src/client/TrialUI.client.lua      — оружие, таймер до ярости, подсказка и итог боя в Коридоре
 src/shared/TrialBosses.lua         — выход боссов Коридора: позы спящих, пробуждение по частям, секунды показа, подписи на карточке
-src/client/TrialBoss.client.lua    — показ выхода: решётка, гул, камера от ног к лицу, имя, полоса здоровья, рёв (только картинка и звук; кадр без Studio: render.py trialintro@5:4.2 — зал и секунда, «s» в конце — короткий показ)
+src/client/TrialBoss.client.lua    — показ выхода: решётка, гул, камера от ног к лицу, имя, полоса здоровья, рёв (только картинка и звук; кадр без Studio: render.py trialintro@5:4.2 — зал и секунда, «s» в конце — короткий показ; буква h и CREEP_GLB=папка_моделей — с подробными моделями; одни позы — tests/preview/bosses.py)
 src/shared/Economy.lua             — лавка гоблина в лобби: товары, цены, предложение дня, казна и доход замков, обмен монет, открытые базы (проверяет tests/economy.luau)
 src/shared/ShopProducts.lua        — номера товаров за Robux из кабинета; пока 0, кнопки Robux нет
 src/server/LobbyShopServer.server.lua — покупки за печати и выдача оплаченного за Robux (ProcessReceipt)

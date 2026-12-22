@@ -130,8 +130,9 @@ local levelText = make("TextLabel", {
 }, timerFrame)
 
 local tipText = make("TextLabel", {
-	AnchorPoint = Vector2.new(0.5, 0),
-	Position = UDim2.new(0.5, 0, 0, 150), -- под полосой здоровья босса (TrialBoss)
+	AnchorPoint = Vector2.new(0.5, 1),
+	Position = UDim2.new(0.5, 0, 1, -24), -- внизу, под героем: вверху стоит босс, и подсказка ложилась прямо на него
+	TextYAlignment = Enum.TextYAlignment.Bottom,
 	Size = UDim2.new(0.6, 0, 0, 50),
 	BackgroundTransparency = 1,
 	Font = Enum.Font.GothamBold,
@@ -173,8 +174,15 @@ local fighting = false
 local function fitToScreen()
 	local camera = workspace.CurrentCamera
 	local w = camera and camera.ViewportSize.X or 1000
+	local low = camera ~= nil and camera.ViewportSize.Y < 500 -- телефон боком: таймер ниже, чтобы не закрывал босса
+	timerFrame.Position = UDim2.new(0.5, 0, 0, low and 4 or 10)
+	timerFrame.Size = UDim2.new(0, 260, 0, low and 48 or 70)
+	timerText.Size, timerText.TextSize = UDim2.new(1, 0, 0, low and 30 or 44), low and 28 or 40
+	levelText.Position, levelText.TextSize = UDim2.new(0, 0, 0, low and 28 or 44), low and 13 or 16
+	levelText.Size = UDim2.new(1, 0, 0, low and 18 or 22)
+	tipText.TextSize = low and 15 or 18
 	resultFrame.Size = UDim2.new(0, math.min(420, w - 40), 0, 150)
-	tipText.Size = UDim2.new(0, math.min(600, w - 40), 0, 50)
+	tipText.Size = UDim2.new(0, low and math.min(600, w * 0.5) or math.min(600, w - 40), 0, 60) -- по бокам джойстик и прыжок
 	panel.Size = UDim2.new(0, fighting and math.clamp(w / 2 - 130 - 24, 150, 290) or 290, 0, 96)
 end
 fitToScreen()

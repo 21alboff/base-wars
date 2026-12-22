@@ -2510,6 +2510,35 @@ if SCENARIO == "trials" or SCENARIO == "trialsview" or SCENARIO == "trialintro" 
 		return workspace:FindFirstChild("TrialCorridors"):FindFirstChild("TrialCorridor_101")
 	end
 
+	-- Подробные модели существ: заготовки, как их отдаёт загрузчик (другой масштаб, кости повёрнуты как попало).
+	-- trials@hd — вся проверка с ними; trialintro с буквой h в конце — их рисует render.py (папка в CREEP_GLB).
+	if RACE and (RACE == "hd" or string.sub(RACE, -1) == "h") then
+		local B, Shapes = require("TrialBosses"), require("CreepShapes")
+		local store = Instance.new("Folder")
+		store.Name = "HDModels"
+		store.Parent = game:GetService("ServerStorage")
+		PART_CLASSES.MeshPart = true
+		local rng = Random.new(3)
+		for name, look in pairs({ Creep_Wolf = "wolf", Creep_WolfLeader = "wolf", Creep_Boar = "boar", Creep_Golem = "golem", Creep_Troll = "troll" }) do
+			local sh, K = Shapes[name], 0.37
+			local tpl = Instance.new("Model")
+			tpl.Name = name
+			local mesh = Instance.new("MeshPart")
+			mesh.Name = "Creep"
+			mesh.Size = Vector3.new(sh.size[1], sh.size[2], sh.size[3]) * K
+			mesh.CFrame = CFrame.new(5, 9, -3)
+			mesh.Parent = tpl
+			mesh:SetAttribute("Creep", name)
+			for bone in pairs(B.joints(look, 1)) do
+				local b = Instance.new("Bone")
+				b.Name = bone
+				b.CFrame = CFrame.Angles(rng:NextNumber(-3, 3), rng:NextNumber(-1, 1), rng:NextNumber(-3, 3))
+				b.Parent = mesh
+			end
+			tpl.Parent = store
+		end
+	end
+
 	check("вход закрыт, пока игрок в матче", (function()
 		A:SetAttribute("MatchSide", 1)
 		local ok = Trials.enter(A) == false
@@ -2544,7 +2573,13 @@ if SCENARIO == "trials" or SCENARIO == "trialsview" or SCENARIO == "trialintro" 
 			check("спящий не считается целью", not m:GetAttribute("TrialMonster") and m:FindFirstChildOfClass("Humanoid") == nil)
 			table.remove(checks)
 			-- ни одна часть не под полом: нижняя точка повёрнутого бруска
-			for _, p in ipairs(m:GetChildren()) do
+			check("клиент знает, где туловище спящего", m:GetAttribute("BodyFrame") ~= nil and m:GetAttribute("Look") ~= nil)
+			table.remove(checks)
+			if RACE == "hd" then
+				check("спящий в подробной модели: " .. m.Name, m:FindFirstChild("HD") ~= nil and m:FindFirstChild("Head") == nil)
+				table.remove(checks)
+			end
+			for _, p in ipairs(m:FindFirstChild("HD") and {} or m:GetChildren()) do -- подробные проверяет bosses.py
 				local cf, size = p.CFrame, p.Size
 				local half = (math.abs(cf.RightVector.Y) * size.X + math.abs(cf.UpVector.Y) * size.Y + math.abs(cf.ZVector.Y) * size.Z) / 2
 				local low = cf.Y - half - (c.Floor.Position.Y + 1)
@@ -2573,7 +2608,7 @@ if SCENARIO == "trials" or SCENARIO == "trialsview" or SCENARIO == "trialintro" 
 	local Bosses = require("TrialBosses")
 	if SCENARIO == "trialintro" then
 		-- Выход босса целиком: сервер и настоящий клиентский скрипт вместе, кадр в заданную секунду
-		local hall, second, short = string.match(RACE or "5:4.2", "(%d+):([%d%.]+)(s?)")
+		local hall, second, short = string.match(RACE or "5:4.2", "(%d+):([%d%.]+)(s?)h?")
 		hall, second = tonumber(hall), tonumber(second)
 		PlayersService.LocalPlayer = A
 		workspace.CurrentCamera = Instance.new("Camera")
@@ -2624,6 +2659,14 @@ if SCENARIO == "trials" or SCENARIO == "trialsview" or SCENARIO == "trialintro" 
 			end
 		end
 		deliver()
+		-- в бою существ двигает CreepLife лагерей: находит их по метке TrialCreep
+		__SIGNALS.PreSimulation = true
+		for _, d in ipairs(c:GetDescendants()) do -- заглушка сама место кости в мире не считает
+			if d.ClassName == "Bone" then
+				d.WorldCFrame = d.Parent.CFrame * d.CFrame
+			end
+		end
+		require("CreepLife")
 		local started = clock
 		while clock - started < second - 1e-6 do
 			clock += 1 / 30
@@ -2631,6 +2674,14 @@ if SCENARIO == "trials" or SCENARIO == "trialsview" or SCENARIO == "trialintro" 
 			RunService.Heartbeat:__fire(1 / 30)
 			deliver()
 			RunService.RenderStepped:__fire(1 / 30)
+			RunService.PreSimulation:__fire(1 / 30)
+		end
+		if second > (short == "s" and 3 or 8.2) then
+			for _, m in ipairs(c:GetChildren()) do
+				local neck = m:GetAttribute("TrialMonster") and m:FindFirstChild("Head"):FindFirstChild("Head")
+				check("в бою существо оживает: " .. m.Name, not m:GetAttribute("TrialMonster") or (neck.Transform and neck.Transform ~= CFrame.identity))
+				table.remove(checks)
+			end
 		end
 		-- как видит игрок: спрятанные детали не рисуем
 		for _, p in ipairs(c:GetDescendants()) do
@@ -2659,10 +2710,56 @@ if SCENARIO == "trials" or SCENARIO == "trialsview" or SCENARIO == "trialintro" 
 		root.Transparency = 1
 		local cam = workspace.CurrentCamera.CFrame
 		if workspace.CurrentCamera.CameraType.Name == "Custom" then
-			cam = CFrame.lookAt(root.Position + Vector3.new(0, 4, -5), root.Position + Vector3.new(0, 1.5, 0))
+			-- камера Roblox: направление сохраняет, расстояние до героя своё
+			local head = root.Position + Vector3.new(0, 1.5, 0)
+			local z0 = 0 -- за решётку камера не заходит, как и в игре: подъезжает к герою
+			for _, p in ipairs(c:GetChildren()) do
+				if p.Name == "Gate" and p.Position.Z < head.Z then
+					z0 = math.max(z0, p.Position.Z + 1)
+				end
+			end
+			local far = 12.5
+			if cam.LookVector.Z > 0.1 then
+				far = math.min(far, (head.Z - z0) / cam.LookVector.Z)
+			end
+			cam = CFrame.lookAt(head - cam.LookVector * far, head)
 		end
 		local look = cam.Position + cam.LookVector * 10
 		print(string.format("-- spawn|%.2f,%.2f,%.2f|%.2f,%.2f,%.2f", cam.X, cam.Y, cam.Z, look.X, look.Y, look.Z))
+		-- подробные модели: движение каждой кости от покоя, в мире (для render.py)
+		for _, d in ipairs(workspace:GetDescendants()) do
+			local name = d.ClassName == "MeshPart" and d:GetAttribute("Creep")
+			if name and d.LocalTransparencyModifier ~= 1 then
+				local Sh = require("CreepShapes")[name]
+				local s = d.Size.Y / Sh.size[2]
+				local toMesh = CFrame.new(-Sh.center[1] * s, -Sh.center[2] * s, -Sh.center[3] * s)
+				local look = ({ Creep_Boar = "boar", Creep_Golem = "golem", Creep_Troll = "troll" })[name] or "wolf"
+				local joints = Bosses.joints(look, s)
+				local out, bone, at = {}, {}, { Body = d.CFrame * toMesh }
+				for _, b in ipairs(d:GetDescendants()) do
+					if b.ClassName == "Bone" then
+						bone[b.Name] = b
+					end
+				end
+				local function frame(n)
+					if not at[n] then
+						local r, pivot = bone[n].CFrame.Rotation, CFrame.new(joints[n].pivot)
+						at[n] = frame(joints[n].parent) * pivot * r * (bone[n].Transform or CFrame.identity) * r:Inverse() * pivot:Inverse()
+					end
+					return at[n]
+				end
+				frame("Head")
+				for n in pairs(joints) do
+					frame(n)
+				end
+				for n, cf in pairs(at) do
+					local r = cf.r
+					table.insert(out, string.format("%s %.4f %.4f %.4f " .. string.rep("%.5f ", 9), n, cf.X, cf.Y, cf.Z, r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], r[9]))
+				end
+				print(string.format("-- creep|%s|%.4f|%s", name, s, table.concat(out, ";")))
+				d.Transparency = 1
+			end
+		end
 		local card, bar = pg.TrialBoss.Card, pg.TrialBoss.BossBar
 		print("-- fov|" .. workspace.CurrentCamera.FieldOfView)
 		print(string.format("-- ui|%s|%s|%s|%s|%.2f", tostring(card.Visible), card.BossName.Text, card.BossTitle.Text, tostring(bar.Visible), bar.Fill.Size.X.Scale))
@@ -2774,6 +2871,7 @@ if SCENARIO == "trials" or SCENARIO == "trialsview" or SCENARIO == "trialintro" 
 		check("выход закончился: бой идёт, время полное", last("State").run.intro == nil and wolf:GetAttribute("Waking") == nil
 			and wolf.PrimaryPart.Anchored == false and math.abs(last("State").run.endsAt - clock - Rules.Levels[1].time) < 0.5)
 		step(3) -- волк кусает героя
+		check("клиент видит замах и укус волка", wolf:GetAttribute("Move") == "melee" and wolf:GetAttribute("StrikeAt") ~= nil and wolf:GetAttribute("FloorY") ~= nil)
 		check("волк кусает героя (" .. hpBefore .. " -> " .. hum.Health .. ")", hum.Health < hpBefore)
 		local swings = 0
 		while wolf:FindFirstChildOfClass("Humanoid").Health > 0 and swings < 200 do
@@ -2782,6 +2880,7 @@ if SCENARIO == "trials" or SCENARIO == "trialsview" or SCENARIO == "trialintro" 
 			Attack:__fire(A, "light", { wolf }, {})
 			swings += 1
 		end
+		check("клиент видит гибель волка", wolf:GetAttribute("DieAt") ~= nil and wolf:GetAttribute("HurtAt") ~= nil)
 		check("волк убит за " .. swings .. " ударов", wolf:FindFirstChildOfClass("Humanoid").Health <= 0)
 		step(0.3)
 		local res = last("State", function(d) return d.result end)

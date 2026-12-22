@@ -8,6 +8,7 @@
 -- Настоящее существо всё это время стоит на своём месте (атрибут Waking) и спрятано у этого игрока,
 -- вместо него двигается копия. Сервер снял Waking — копия убирается. Без этого скрипта бой идёт как обычно.
 
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -229,7 +230,7 @@ end
 
 local function buildPuppet(model, pup)
 	local parts = 0
-	for _, p in ipairs(model:GetChildren()) do
+	for _, p in ipairs(model:GetDescendants()) do
 		parts += p:IsA("BasePart") and 1 or 0
 	end
 	if not model.PrimaryPart or parts < (model:GetAttribute("Parts") or 1) then
@@ -239,16 +240,30 @@ local function buildPuppet(model, pup)
 	copy.Name = "BossPuppet"
 	copy:SetAttribute("Waking", nil)
 	copy:SetAttribute("TrialMonster", nil) -- удары героя копию не видят
+	CollectionService:RemoveTag(copy, Bosses.TAG) -- и CreepLife тоже
 	for _, d in ipairs(copy:GetDescendants()) do
 		if d:IsA("BasePart") then
 			d.Anchored, d.CanCollide, d.CanQuery, d.CanTouch = true, false, false, false
 			d.LocalTransparencyModifier = 0
-		else
-			d:Destroy()
+		elseif not d:IsA("Bone") and not d:IsA("Model") and not d:IsA("SurfaceAppearance") and not d:IsA("DataModelMesh") then
+			d:Destroy() -- суставы, Humanoid: копию двигаем сами
 		end
 	end
-	pup.rig = Bosses.rig(copy)
-	pup.neon = {}
+	if copy:FindFirstChild("HD") then
+		Bosses.lids(copy, copy:GetAttribute("Shape"), copy.PrimaryPart.CFrame, copy:GetAttribute("Scale") or 1)
+	end
+	local rig = Bosses.rig(copy)
+	if not rig then
+		copy:Destroy()
+		return -- кости подробной модели ещё едут
+	end
+	for _, p in ipairs(copy:GetChildren()) do
+		if p:IsA("BasePart") and p.Transparency == 1 then
+			p:Destroy() -- невидимый каркас копии не нужен
+		end
+	end
+	pup.rig = rig
+	pup.neon, pup.lids = {}, { copy:FindFirstChild("LidL"), copy:FindFirstChild("LidR") }
 	for _, p in ipairs(pup.rig.parts) do
 		if p.Material == Enum.Material.Neon then
 			pup.neon[p] = p.Color
@@ -262,11 +277,14 @@ end
 -- k — пробуждение 0..1, act — рёв или топот
 local function posePuppet(pup, k, act)
 	local rig = pup.rig
-	local list = table.create(#rig.parts)
-	for i, cf in ipairs(Bosses.pose(rig, k, act)) do
-		list[i] = rig.ground * cf
+	local moves = Bosses.pose(rig, k, act)
+	workspace:BulkMoveTo(rig.parts, Bosses.places(rig, moves), Enum.BulkMoveMode.FireCFrameChanged)
+	if rig.bones then
+		Bosses.bend(rig.bones, moves)
 	end
-	workspace:BulkMoveTo(rig.parts, list, Enum.BulkMoveMode.FireCFrameChanged)
+	for _, lid in ipairs(pup.lids) do
+		lid.Transparency = k >= Bosses.EYES_AT and 1 or 0
+	end
 	-- трещины разгораются постепенно, глаза вспыхивают разом
 	for p, color in pairs(pup.neon) do
 		local eye = p.Name == "EyeL" or p.Name == "EyeR"
@@ -344,7 +362,10 @@ make("UICorner", { CornerRadius = UDim.new(0, 8) }, skip)
 local function fitBar()
 	local camera = workspace.CurrentCamera
 	local w = camera and camera.ViewportSize.X or 1000
-	bar.Size = UDim2.new(0, math.min(460, w - 48), 0, 24)
+	local low = camera ~= nil and camera.ViewportSize.Y < 500 -- телефон боком, как в TrialUI
+	bar.Position = UDim2.new(0.5, 0, 0, low and 56 or 114)
+	bar.Size = UDim2.new(0, math.min(460, w - 48), 0, low and 18 or 24)
+	barText.TextSize = low and 12 or 14
 end
 
 local barLagShown = 0
@@ -423,6 +444,22 @@ local function lightTorches(list, glow)
 	end
 end
 
+-- Поворачивает обычную камеру игрока в сторону dir. Взгляд полого: если смотреть круто вниз, босс оказывается
+-- у верхнего края экрана, под таймером и полосой. aside — отвернуть камеру вбок на столько градусов, чтобы герой
+-- не заслонял того, на кого смотрит. Расстояние до героя камера Roblox держит своё.
+local LOOK_DOWN = math.tan(math.rad(12))
+local function faceCamera(root, dir, aside)
+	local camera = workspace.CurrentCamera
+	local flat = Vector3.new(dir.X, 0, dir.Z)
+	if not camera or not root or flat.Magnitude < 0.01 then
+		return
+	end
+	flat = CFrame.Angles(0, math.rad(aside or 0), 0) * flat
+	local look = (flat.Unit - Vector3.new(0, LOOK_DOWN, 0)).Unit
+	local head = root.Position + Vector3.new(0, 1.5, 0)
+	camera.CFrame = CFrame.lookAt(head - look * 12, head)
+end
+
 local function stopFilm(s)
 	if not s.film then
 		return
@@ -445,10 +482,7 @@ local function stopFilm(s)
 	local camera = workspace.CurrentCamera
 	if camera then
 		if s.root and s.root.Parent and s.boss then -- камера возвращается за спину героя, лицом к боссу
-			local from = s.root.Position
-			local ahead = Vector3.new(s.boss.X - from.X, 0, s.boss.Z - from.Z)
-			ahead = ahead.Magnitude > 1 and ahead.Unit or Vector3.zAxis
-			camera.CFrame = CFrame.lookAt(from - ahead * 5 + Vector3.new(0, 4, 0), from + Vector3.new(0, 1.5, 0))
+			faceCamera(s.root, s.boss - s.root.Position, 16)
 		end
 		camera.CameraType = Enum.CameraType.Custom
 	end
@@ -795,36 +829,59 @@ local function stepGiants()
 	end
 end
 
--- Спящий волк, кабан или тролль дышит: спина поднимается. Только в ближнем зале.
-local BREATHES = { HumanoidRootPart = 1, Mane = 1, Tail = 1, Head = 0.4 }
-local breath = setmetatable({}, { __mode = "k" }) -- [модель] = { деталь = место }
+-- Спящие. Кости подробной модели сгибает клиент: сервер прислал её туловище уже на месте, а лапы и голова прямые.
+-- Волк, кабан и тролль дышат: тело чуть поднимается, только в ближнем зале. Дальних (Config.Graphics.SleeperView)
+-- не рисуем: за ними стены и решётки, а телефону десять залов сразу ни к чему.
+local sleepers = setmetatable({}, { __mode = "k" }) -- [модель] = { hd, posed, rest, hidden }
 local breathAcc = 0
 local function stepSleepers(dt)
 	breathAcc += dt
-	if breathAcc < 1 / 20 or not player:GetAttribute("InTrials") then
+	if not player:GetAttribute("InTrials") then
 		return
 	end
-	breathAcc = 0
 	local c = corridor()
 	local list = c and c:FindFirstChild("Sleepers")
 	local cam = workspace.CurrentCamera
 	if not list or not cam then
 		return
 	end
+	local breathe = breathAcc >= 1 / 20
+	if breathe then
+		breathAcc = 0
+	end
+	local view = LiteMode.get("SleeperView", 300)
 	for _, m in ipairs(list:GetChildren()) do
-		local root = m.PrimaryPart
-		if root and m:GetAttribute("Look") ~= "golem" and (root.Position - cam.CFrame.Position).Magnitude < 75 then
-			local rest = breath[m]
-			if not rest then
-				rest = {}
-				breath[m] = rest
+		local look, frame = m:GetAttribute("Look"), m:GetAttribute("BodyFrame")
+		if not look or not frame then
+			continue
+		end
+		local st = sleepers[m]
+		local hd = m:FindFirstChild("HD")
+		if not st or st.hd ~= hd then -- новый или только что одет в подробную модель
+			st = { hd = hd, rest = {} }
+			sleepers[m] = st
+		end
+		if hd and not st.posed then
+			local bones = Bosses.bones(hd, look, frame)
+			if bones then
+				Bosses.bend(bones, Bosses.pose({ look = look, scale = m:GetAttribute("Scale") or 1, height = m:GetAttribute("RootHeight") }, 0))
+				st.posed = true
 			end
-			local up = 0.07 * (m:GetAttribute("Scale") or 1) * math.sin(os.clock() * 1.9 + root.Position.X)
-			for _, p in ipairs(m:GetChildren()) do
-				local k = BREATHES[p.Name] or (p:IsA("BasePart") and p.Name ~= "Leg" and p.Name ~= "Arm" and p.Name ~= "Club" and 0.4)
-				if k and p:IsA("BasePart") then
-					rest[p] = rest[p] or p.CFrame
-					p.CFrame = rest[p] + Vector3.new(0, up * k, 0)
+		end
+		if breathe then
+			local away = (frame.Position - cam.CFrame.Position).Magnitude
+			local hidden = away > view * (st.hidden and 1 or 1.1)
+			if hidden ~= (st.hidden or false) then
+				st.hidden = hidden
+				hideReal(m, hidden)
+			end
+			if look ~= "golem" and away < 75 then
+				local up = Vector3.new(0, 0.07 * (m:GetAttribute("Scale") or 1) * math.sin(os.clock() * 1.9 + frame.X), 0)
+				for _, p in ipairs(m:GetDescendants()) do
+					if p:IsA("BasePart") and string.sub(p.Name, 1, 3) ~= "Leg" and p.Name ~= "Club" then
+						st.rest[p] = st.rest[p] or p.CFrame
+						p.CFrame = st.rest[p] + up
+					end
 				end
 			end
 		end
@@ -840,6 +897,12 @@ StateEvent.OnClientEvent:Connect(function(state)
 	end
 	local before = run
 	run = state.run
+	local camera = workspace.CurrentCamera
+	if typeof(state.face) == "Vector3" and camera and camera.CameraType == Enum.CameraType.Custom then
+		-- вошёл в Коридор или вернулся после гибели: смотрим в зал, а не в стену за спиной
+		local character = player.Character
+		faceCamera(character and character:FindFirstChild("HumanoidRootPart"), state.face)
+	end
 	if run and run.intro and run.intro.startAt then
 		if lastStart ~= run.intro.startAt then
 			lastStart = run.intro.startAt

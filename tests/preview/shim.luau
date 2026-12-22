@@ -712,6 +712,13 @@ function Inst:AddTag(a, b)
 		table.insert(tagList(tag), who)
 	end
 end
+function Inst:RemoveTag(a, b)
+	local list = tagList(b or a)
+	local i = table.find(list, b and a or self)
+	if i then
+		table.remove(list, i)
+	end
+end
 function Inst:HasTag(a, b) return table.find(tagList(b or a), b and a or self) ~= nil end
 function Inst:GetTagged(tag) return table.clone(tagList(tag)) end
 function Inst:GetInstanceAddedSignal() return { Connect = function() end } end

@@ -13,12 +13,15 @@
 --   удар героя наклоняет и отбрасывает тело (HitPunch.bend).
 -- Если на существе надета модель со скелетом (дочерняя модель «HD»), её кости называются как суставы и стоят в тех же
 -- точках: они повторяют движение суставов, а тело целиком модель повторяет сама, потому что приварена к Body.
+-- Существа Коридора испытаний (Server.Trials.Monsters) двигаются здесь же: сервер помечает их меткой TrialCreep,
+-- а высоту пола зала пишет в атрибут FloorY, лучи к земле им не нужны.
 -- Движения крупные и не быстрые: на слабом компьютере (6–9 кадров в секунду) мелкое не видно.
 --
 -- Оси суставов — оси существа: перед -Z, правый бок +X, верх +Y. Поворот вокруг X положительный — вперёд-вверх
 -- (рука или лапа уходит вперёд, тело задирает перед), вокруг Y положительный — влево, вокруг Z положительный —
 -- правая рука в сторону (левая — отрицательный).
 
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 
@@ -76,6 +79,7 @@ local function track(model)
 		golem = model:FindFirstChild("EyeL") ~= nil,
 		phase = math.random() * 2,
 		seed = math.random() * 10,
+		floorY = model:GetAttribute("FloorY"), -- пол зала Коридора; у существ лагерей нет
 		lastPos = root.Position,
 		speed = 0,
 		look = 0,
@@ -551,6 +555,15 @@ end
 
 local function readGround(st, now, far)
 	local cf = st.root.CFrame
+	if st.floorY then
+		st.grounded = true
+		for _, sole in ipairs(st.soles) do
+			for _, point in ipairs(sole.points) do
+				point.g = st.floorY - (cf * point.at).Y
+			end
+		end
+		return
+	end
 	if now < (st.rayAt or 0) or (st.rayCf and (far or not st.rayFar) and (cf.Position - st.rayCf.Position).Magnitude < 0.05
 		and cf.LookVector:Dot(st.rayCf.LookVector) > 0.999) then
 		return
@@ -769,6 +782,13 @@ local function step()
 			apply(st, now, dt, dead, wait > 0)
 		end
 	end
+end
+
+-- Коридор испытаний: существа лежат внутри коридоров игроков, поэтому находим их по метке (TrialBosses.TAG)
+CollectionService:GetInstanceAddedSignal("TrialCreep"):Connect(track)
+CollectionService:GetInstanceRemovedSignal("TrialCreep"):Connect(untrack)
+for _, m in ipairs(CollectionService:GetTagged("TrialCreep")) do
+	task.spawn(track, m)
 end
 
 local folder = workspace:WaitForChild("Creeps", 120)
