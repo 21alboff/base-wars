@@ -117,6 +117,8 @@ local SKINS = {
 	{ "Lobby_CastleTower", "CastleSkin" },
 	{ "Lobby_Gatehouse", "CastleSkin" },
 	{ "Lobby_Keep", "CastleSkin" },
+	{ "Lobby_Cathedral", "CitySkin" },
+	{ "Lobby_Palace", "CitySkin" },
 }
 local function skin(folder)
 	for _, m in ipairs(folder:GetChildren()) do
