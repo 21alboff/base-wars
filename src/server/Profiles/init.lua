@@ -133,7 +133,7 @@ local function statusNote(entry)
 	if entry.status == "offline" then
 		return "Сохранение выключено: " .. (offlineReason or "нет доступа к DataStore") .. ". Прогресс держится до конца запуска."
 	elseif entry.status == "readonly" and entry.busy then
-		return "Ваш прогресс ещё сохраняется на другом сервере. Играть можно, но награды этого захода не сохранятся. Перезайдите через пару минут."
+		return "Ваш прогресс ещё занят другим сервером. Пробуем загрузить его сами. Играть можно, но награды пока не гарантированы."
 	elseif entry.status == "readonly" then
 		return "Не удалось загрузить прогресс. Играть можно, но изменения не сохранятся. Перезайдите позже."
 	end
@@ -244,6 +244,20 @@ local function flushPending(data)
 	end
 end
 
+-- Итоги матчей, законченных, пока настоящего профиля здесь ещё не было (грузится или занят другим сервером):
+-- ждут в entry.waiting и попадают в профиль сразу после загрузки (отчёт dot 121). Ключ матча не даёт задвоить.
+local WAITING_MAX = 10
+local function applyWaiting(entry, data)
+	local waiting = entry.waiting
+	entry.waiting = nil
+	for _, apply in ipairs(waiting or {}) do
+		local ok, err = pcall(apply, data)
+		if not ok then
+			warn("Итог матча не перенесён в загруженный профиль: " .. tostring(err))
+		end
+	end
+end
+
 -- Профиль был занят другим сервером (тот ещё дописывает): пробуем загрузить снова, пока игрок здесь.
 -- Получилось — настоящий профиль заменяет пустую копию «только для чтения» (её награды и так не сохранялись).
 local RELOAD_EVERY = 20
@@ -266,6 +280,7 @@ reloadWhenFree = function(player, entry)
 			local data = Schema.migrate(loaded)
 			data.meta.lastJoin = os.time()
 			flushPending(data)
+			applyWaiting(entry, data)
 			Schema.rollRewards(data, os.time())
 			entry.data = data
 			entry.session = session
@@ -305,6 +320,7 @@ local function loadPlayer(player)
 	data.meta.joins += 1
 	if status == "ok" then
 		flushPending(data) -- до rollRewards: бонус дня достаётся дню самого матча
+		applyWaiting(entry, data)
 	end
 	Schema.rollRewards(data, now)
 	entry.data = data
@@ -512,11 +528,23 @@ end
 -- Возвращает итог для карточки (его отдать игроку через Profiles.sendReward) или nil; в нём out.match — цифры матча.
 function Profiles.finishMatch(player, result, matchMode, matchId, tutorial, info)
 	local race = player:GetAttribute("Race")
-	return Profiles.update(player, function(data)
-		local key = JOB_ID .. ":" .. tostring(matchId)
+	local key = JOB_ID .. ":" .. tostring(matchId)
+	local now = os.time()
+	local function apply(data)
 		-- статистика целиком или в очередь повтора, награды ровно один раз (PlayerStats.finishMatch)
-		return PlayerStats.finishMatch(data, result, matchMode, os.time(), key, race or data.lastRace, tutorial, info, MatchRewards, warn)
-	end)
+		return PlayerStats.finishMatch(data, result, matchMode, now, key, race or data.lastRace, tutorial, info, MatchRewards, warn)
+	end
+	-- настоящего профиля ещё нет: запоминаем итог до загрузки (карточки у грузящегося профиля не будет)
+	local entry = entryOf(player)
+	if entry and (not entry.data or entry.busy) then
+		entry.waiting = entry.waiting or {}
+		if #entry.waiting < WAITING_MAX then
+			table.insert(entry.waiting, apply)
+		else
+			warn(("Профиль %s так и не загружен, итог матча %s не сохранён"):format(entry.key, key))
+		end
+	end
+	return Profiles.update(player, apply)
 end
 
 -- Показать игроку карточку наград матча. Карточка сразу пишет «Сохраняем…», а итог записи приходит

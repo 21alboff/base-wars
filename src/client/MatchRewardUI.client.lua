@@ -292,7 +292,7 @@ local function render()
 		hint = "Сохраняем награду…"
 		hintText.TextColor3 = MUTED
 	elseif out.saveFailed then
-		hint = "Запись задерживается: повторим сами."
+		hint = "Награда ещё не записана."
 		hintText.TextColor3 = GOLD
 	elseif out.note then
 		-- полный текст причины игрок видел при входе (ProfileUI), здесь коротко
@@ -428,7 +428,7 @@ RewardEvent.OnClientEvent:Connect(function(out)
 		end
 		if out.ok and type(out.text) == "string" then
 			table.insert(claimed, out.text)
-			current.claimText = out.unsaved and "Открыто, но ещё не записано: повторим сами." or nil
+			current.claimText = out.unsaved and "Открыто, но ещё не записано." or nil
 		else
 			current.claimText = type(out.text) == "string" and out.text or nil
 		end
