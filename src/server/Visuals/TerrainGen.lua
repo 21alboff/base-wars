@@ -69,7 +69,8 @@ end
 -- С поля боя туда не дойти, с площади на поле не выйти; в бой и обратно переносит сервер.
 -- Строится первым, сразу при запуске сервера и без пауз: рельеф и модели готовятся долго, а игрок,
 -- который зашёл раньше точки появления, вставал бы в центре карты, на поле боя.
-function TerrainGen.buildLobby()
+-- room — это комната матча (Rooms.isMatchServer): город, замок и рельеф вокруг площади там не нужны.
+function TerrainGen.buildLobby(room)
 	if workspace:FindFirstChild("LobbySpawn") then
 		return
 	end
@@ -80,10 +81,12 @@ function TerrainGen.buildLobby()
 			old:Destroy()
 		end
 	end
-	LobbyCastle.build(workspace)
+	LobbyCastle.build(workspace, room)
 	-- скалы, река и холмы вокруг площади. Рельеф чистим здесь, а не в build(), чтобы не стереть их вместе с шаблоном
 	workspace.Terrain:Clear()
-	task.spawn(LobbyCity.terrain, LobbyCastle.CENTER)
+	if not room then
+		task.spawn(LobbyCity.terrain, LobbyCastle.CENTER)
+	end
 	local spawn = Instance.new("SpawnLocation")
 	spawn.Name = "LobbySpawn"
 	spawn.Anchored = true

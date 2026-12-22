@@ -535,7 +535,8 @@ end
 
 -- Теней здесь нет ни у чего: город далеко, а закатное солнце стоит низко за замком, и его тень накрыла бы площадь.
 -- Мелочь (дальние окна, деревья, крыши на горизонте) лежит в папках FarDetail: в лёгкой графике клиент её не рисует.
-function City.build(parent, c)
+-- room — комната матча: площадь видна пару секунд до боя, хватит моря вокруг неё.
+function City.build(parent, c, room)
 	local function group(name, fn)
 		local folder = Instance.new("Folder")
 		folder.Name = name
@@ -550,8 +551,10 @@ function City.build(parent, c)
 		end
 		folder.Parent = parent
 	end
-	group("City", city)
-	group("FarCastle", castle)
+	if not room then
+		group("City", city)
+		group("FarCastle", castle)
+	end
 	group("Horizon", far)
 end
 
