@@ -499,6 +499,22 @@ local function sizeOf(g)
 	end
 	return Vector2.new(g.Size.X.Offset + g.Size.X.Scale * pw, g.Size.Y.Offset + g.Size.Y.Scale * ph)
 end
+-- Размер до уменьшения окна (UIScale у него и у родителей). По нему считаем размеры своих деталей внутри:
+-- их окно уменьшит вместе с собой, а от экранного размера они ужались бы дважды.
+local function innerSize(g)
+	local a = g.AbsoluteSize
+	if a.X < 1 and a.Y < 1 then
+		return sizeOf(g)
+	end
+	local k, at = 1, g
+	while at and at:IsA("GuiObject") do
+		local s = at:FindFirstChildOfClass("UIScale")
+		k *= s and s.Scale or 1
+		at = at.Parent
+	end
+	k = math.max(k, 0.1)
+	return Vector2.new(math.round(a.X / k), math.round(a.Y / k))
+end
 
 ------------------------------------------------------------------
 -- Нарисованные плашки (просьба ilias: «прям задизайненные плашки»). Картинки нарисованы в ChatGPT и
@@ -891,7 +907,7 @@ function Theme.sign(btn)
 	end
 	local function apply()
 		local key = Theme.iconFor(btn.Text)
-		local size = sizeOf(btn)
+		local size = innerSize(btn)
 		local h, w = size.Y, size.X
 		local tile = btn:FindFirstChild("ThemeSign")
 		local pad = btn:FindFirstChild("ThemeSignPad")
@@ -972,7 +988,7 @@ function Theme.emblem(label)
 	if not (SIGIL and key and Theme.icon(key) and card and isButton(card)) or hasLayout(card) then
 		return
 	end
-	if card:FindFirstChild("ThemeEmblem") or sizeOf(card).Y < 80 then
+	if card:FindFirstChild("ThemeEmblem") or innerSize(card).Y < 80 then
 		return
 	end
 	local img = iconImage(key, card, {
@@ -982,7 +998,7 @@ function Theme.emblem(label)
 		ZIndex = label.ZIndex,
 	})
 	local function fit()
-		local side = math.floor(math.min(sizeOf(card).Y - 6, 88))
+		local side = math.floor(math.min(innerSize(card).Y - 6, 88))
 		img.Size = UDim2.fromOffset(side, side)
 		card:SetAttribute("EmblemWidth", math.floor(side * 0.8)) -- по бокам у картинки пустые поля
 	end
@@ -1000,7 +1016,7 @@ local function raceGlow(frame)
 		BorderSizePixel = 0,
 		Size = UDim2.fromScale(1, 1),
 		BackgroundColor3 = Theme.raceColor(),
-		BackgroundTransparency = 0.72,
+		BackgroundTransparency = 0.8, -- ярче нельзя: на зелёном отсвете приглушённый текст станет хуже 4,5:1
 		ZIndex = under(frame),
 	}, frame)
 	deco("UICorner", { CornerRadius = UDim.new(0, R.panel) }, g)
