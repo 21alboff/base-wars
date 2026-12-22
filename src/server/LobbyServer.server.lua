@@ -168,7 +168,6 @@ task.spawn(function()
 	while not Visuals.worldBuilt do -- HD-модели загружаются вместе с миром
 		task.wait(0.5)
 	end
-	require(Server.Visuals:WaitForChild("LobbyGreen")).skin()
 	require(Server.Visuals:WaitForChild("LobbyHD")).apply(castle)
 	local tent = castle:FindFirstChild("MerchantTent")
 	local counter = tent and tent:FindFirstChild("Counter")

@@ -2,11 +2,12 @@
 -- Природа лобби, Греция: оливы, кипарисы и сосны-зонтики, маквис, олеандры, лаванда, сухая трава,
 -- плющ и бугенвиллея на стенах. Площадь, рощи по обе стороны от неё, город и обрыв замка.
 -- Растения — меши Green_* (tools/textures/make_foliage.py): ветки делятся на меньшие, листва — резные веточки
--- с общей картинки. Каждое стоит заготовкой LobbyHD.site: до загрузки моделей её замещает плоская карточка
--- (tools/textures/make_leaves.py). Тени дают только деревья площади, столкновений нет ни у чего, кроме стволов на ней.
+-- с общей картинки. Шаблоны лежат прямо в файле места (ServerStorage.HDModels, assets/green): там у них точная сетка
+-- (RenderFidelity), иначе Roblox вдали упрощает листву до лоскутов. Каждое растение — заготовка LobbyHD.site:
+-- пока модели не расставлены, её замещает плоская карточка (tools/textures/make_leaves.py).
+-- Тени дают только деревья площади, столкновений нет ни у чего, кроме стволов на ней.
+-- Растения *Far — упрощённые, для города и обрыва замка: игрок видит их только издали.
 -- Около половины дальних растений лежит в папке FarDetail: лёгкая графика их не рисует.
-
-local ServerStorage = game:GetService("ServerStorage")
 
 local Kit = require(script.Parent:WaitForChild("Kit"))
 local City = require(script.Parent:WaitForChild("LobbyCity"))
@@ -57,7 +58,8 @@ end
 -- Дерево, куст или пучок высотой h. cf — земля под ним, -Z к зрителю; turn — поворот самой модели
 local function plant(parent, name, cf, h, turn, opts)
 	local s = site(parent, "Green_" .. name, cf * CFrame.Angles(0, turn or 0, 0), { h * 3, h, h * 3 }, opts)
-	card(s, PLANT[name][1], cf, h * PLANT[name][2], h)
+	local look = PLANT[name:gsub("Far$", "")]
+	card(s, look[1], cf, h * look[2], h)
 	return s
 end
 
@@ -139,21 +141,15 @@ local function city(near, detail, c, model)
 		if hd == "Lobby_House" then -- плети на фасадах двух ближних рядов
 			local cf, box = m:GetAttribute("Frame"), m:GetAttribute("Box")
 			local r = math.sqrt((cf.X - c.X) ^ 2 + (cf.Z - c.Z) ^ 2)
-			if r < 150 and rng:NextNumber() < 0.55 then
-				local w = box.X * rng:NextNumber(0.42, 0.6)
+			if r < 150 and rng:NextNumber() < 0.35 then -- узкие, у угла: фахверк и окна остаются на виду
+				local w = box.X * rng:NextNumber(0.28, 0.4)
 				local h = w * rng:NextNumber(0.9, 1.2)
 				climb(r < 112 and near or detail, rng:NextNumber() < 0.65 and "Bougain" or "Ivy",
 					cf * CFrame.new((box.X * 0.9 - w) / 2 * (rng:NextNumber() < 0.5 and -1 or 1), box.Y / 1.3 * 0.97 - h, -box.Z / 2 + 0.6), w, h)
 			end
-		elseif hd == "Lobby_Cathedral" or hd == "Lobby_BellTower" or hd == "Lobby_Palace" then
-			local cf, box = m:GetAttribute("Frame"), m:GetAttribute("Box")
-			local w = math.min(box.X * 0.4, 30)
-			for _, s in ipairs({ -1, 1 }) do
-				climb(near, "Ivy", cf * CFrame.new(s * (box.X - w) / 2, -20, -box.Z / 2), w, 18 + w * rng:NextNumber(0.8, 1.3))
-			end
 		elseif hd == "Prop_Oak" or hd == "Lobby_Cypress" and m:FindFirstAncestor("City") then -- деревья города
 			local box = m:GetAttribute("Box")
-			m:SetAttribute("HD", hd == "Lobby_Cypress" and "Green_Cypress" or rng:NextNumber() < 0.6 and "Green_Olive" or "Green_Pine")
+			m:SetAttribute("HD", hd == "Lobby_Cypress" and "Green_CypressFar" or rng:NextNumber() < 0.6 and "Green_OliveFar" or "Green_PineFar")
 			m:SetAttribute("Box", Vector3.new(box.Y * 3, box.Y * 1.15, box.Y * 3))
 		end
 	end
@@ -167,7 +163,7 @@ local function city(near, detail, c, model)
 				local x, z = City.polar(a, r)
 				local p = c + Vector3.new(x, City.height(x, z) - 1, z)
 				n += 1
-				plant(n % 3 > 0 and near or detail, rng:NextNumber() < 0.68 and "Cypress" or "Pine",
+				plant(n % 3 > 0 and near or detail, rng:NextNumber() < 0.68 and "CypressFar" or "PineFar",
 					CFrame.lookAt(p, Vector3.new(c.X, p.Y, c.Z)), row[4] * rng:NextNumber(0.85, 1.15), a)
 			end
 		end
@@ -198,11 +194,11 @@ local function groves(near, detail, c)
 							plant(near, q < 0.5 and "Cypress" or "Olive", cf * CFrame.new(4, 0, 5), (q < 0.5 and 30 or 17) * rng:NextNumber(0.85, 1.15), turn)
 						end
 					elseif steep then
-						plant(parent, q < 0.3 and "Pine" or "Maquis", cf, q < 0.3 and 24 or 10 * rng:NextNumber(0.8, 1.3), turn)
+						plant(parent, q < 0.3 and "PineFar" or "MaquisFar", cf, q < 0.3 and 24 or 10 * rng:NextNumber(0.8, 1.3), turn)
 					else
 						local name = q < 0.4 and "Olive" or q < 0.66 and "Cypress" or q < 0.86 and "Pine" or "Maquis"
 						local h = ({ Olive = 17, Cypress = 33, Pine = 28, Maquis = 9 })[name]
-						plant(parent, name, cf, h * (0.85 + r0 / 500) * rng:NextNumber(0.85, 1.2), turn)
+						plant(parent, i <= 4 and name or name .. "Far", cf, h * (0.85 + r0 / 500) * rng:NextNumber(0.85, 1.2), turn)
 					end
 				end
 			end
@@ -226,7 +222,7 @@ local function castle(near, detail, c, model)
 	-- склон острова: идём от реки к замку, пока скала не поднимется до нужной высоты. Наверху, под стенами, кипарисы
 	-- и сосны, ниже оливы и маквис. Середина (|z| < 36) свободна: там терраса караула и водопады
 	local n = 0
-	for z = -172, 172, 10 do
+	for z = -172, 172, 7 do
 		for i, level in ipairs({ -50, -24, 0, 11 }) do
 			local zz = z + rng:NextNumber(-4, 4)
 			if math.abs(zz) > 38 and not (math.abs(math.abs(zz) - 66) < 9) and rng:NextNumber() < 0.86 then
@@ -237,36 +233,9 @@ local function castle(near, detail, c, model)
 						local name = i >= 3 and (q < 0.5 and "Cypress" or q < 0.78 and "Pine" or "Olive") or (q < 0.2 and "Pine" or q < 0.4 and "Olive" or "Maquis")
 						local h = ({ Cypress = 36, Pine = 30, Olive = 20, Maquis = 13 })[name]
 						n += 1
-						plant(n % 5 < 3 and near or detail, name, CFrame.lookAt(p, Vector3.new(c.X, p.Y, c.Z)), h * rng:NextNumber(0.8, 1.2), q * 6)
+						plant(n % 2 == 0 and near or detail, name .. "Far", CFrame.lookAt(p, Vector3.new(c.X, p.Y, c.Z)), h * rng:NextNumber(0.8, 1.2), q * 6)
 						break
 					end
-				end
-			end
-		end
-	end
-end
-
--- Одевает загруженные модели Green_* в общую картинку листвы (ServerStorage.GreenSkin). Зовут до LobbyHD.apply:
--- у шаблона прозрачность картинки задаётся только через SurfaceAppearance, а его в файле GLB передать нельзя.
-function Green.skin()
-	local folder, skin = ServerStorage:FindFirstChild("HDModels"), ServerStorage:FindFirstChild("GreenSkin")
-	if not (folder and skin) then
-		return
-	end
-	for _, m in ipairs(folder:GetChildren()) do
-		if m.Name:sub(1, 6) == "Green_" and not m:GetAttribute("Skinned") then
-			m:SetAttribute("Skinned", true)
-			local parts = m:GetDescendants()
-			table.insert(parts, m)
-			for _, p in ipairs(parts) do
-				if p:IsA("MeshPart") then
-					local old = p:FindFirstChildOfClass("SurfaceAppearance")
-					if old then
-						old:Destroy()
-					end
-					p.Color = rgb(150, 160, 110) -- у чёрной детали листья получают тёмную кайму
-					p.Material = M.Smooth
-					skin:Clone().Parent = p
 				end
 			end
 		end

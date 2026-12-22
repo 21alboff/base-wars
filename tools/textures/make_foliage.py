@@ -7,7 +7,7 @@
     python3 tools/textures/make_foliage.py ПАПКА        # Foliage_color.png и ПАПКА/<имя>/model.glb
     python3 tools/hdcloud/hdcloud.py upload tools/hdcloud/greenery.json --out ПАПКА
 
-Меши без картинки внутри: атлас с прозрачностью навешивает игра (assets/materials/GreenSkin.model.json).
+Меши без картинки внутри: атлас с прозрачностью и точность сетки задают шаблоны в файле места (green_templates.py).
 """
 import json, math, os, struct, sys
 

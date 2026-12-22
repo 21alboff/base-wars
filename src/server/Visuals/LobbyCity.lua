@@ -104,7 +104,7 @@ function City.terrain(c)
 		if h < City.WATER_Y + 2 then
 			material = Enum.Material.Slate
 		elseif slope > 0.9 then
-			material = patch > 0.05 and Enum.Material.Sandstone or Enum.Material.Rock
+			material = patch > 0.05 and Enum.Material.Limestone or Enum.Material.Rock
 		elseif patch > 0.2 then
 			material = Enum.Material.LeafyGrass
 		end
@@ -177,8 +177,10 @@ end
 
 -- Дом: штукатурка до самой земли, черепица, ряд окон под крышей на сторону площади (-Z рамки).
 -- Нижних окон нет: их закрывает стена площади или дома ниже по склону. detail — папка мелочи для дальних рядов.
-local function house(parent, cf, w, h, d, rng, detail)
-	parent = site(parent, "Lobby_House", cf, { w * 1.1, h * 1.3, d * 1.15 }, { exact = true, base = 12 })
+-- name — HD-модель: Lobby_House в двух ближних рядах, дальше Lobby_HouseBig: у большого дома больше этажей и окон,
+-- а не те же окна, растянутые вдвое, иначе город вдали кажется игрушечным.
+local function house(parent, name, cf, w, h, d, rng, detail)
+	parent = site(parent, name, cf, { w * 1.1, h * 1.3, d * 1.15 }, { exact = true, base = 12 })
 	if detail then
 		detail = Instance.new("Folder")
 		detail.Name = "FarDetail"
@@ -333,8 +335,8 @@ local function city(parent, c, detail)
 			local nearBell = i == 2 and math.abs(deg + 36) < 10
 			local nearPalace = i >= 5 and math.abs(deg - 33) < (i == 5 and 12 or 19)
 			if not (nearDome or nearBell or nearPalace) then
-				house(parent, at(deg, r) * CFrame.Angles(0, math.rad(rng:NextNumber(-7, 7)), 0), row[4] * rng:NextNumber(0.86, 1.08),
-					row[5] * rng:NextNumber(0.8, 1.35) * ((i == 1 and math.abs(deg + 8) < 16) and 0.72 or 1), row[4] * 0.8, rng, i > 1 and detail or nil)
+				house(parent, i > 2 and "Lobby_HouseBig" or "Lobby_House", at(deg, r) * CFrame.Angles(0, math.rad(rng:NextNumber(-7, 7)), 0), row[4] * rng:NextNumber(0.86, 1.08),
+					row[5] * rng:NextNumber(0.9, 1.25) * ((i == 1 and math.abs(deg + 8) < 16) and 0.72 or 1), row[4] * 0.8, rng, i > 1 and detail or nil)
 			end
 			if i > 1 and i < 5 then
 				tree(detail, at(deg + row[2] / 2, r - 15, -0.5).Position, rng, rng:NextNumber(0.9, 1.4))
@@ -469,7 +471,7 @@ local function castle(parent, c)
 	-- двор и главная башня за стеной
 	-- на холме посреди острова, в полтора раза крупнее своих размеров ниже
 	local KEEP = frame * CFrame.new(0, 19, 124)
-	local keep = Kit.new(site(parent, "Lobby_Keep", KEEP, { 138, 285, 93 }, { exact = true, base = 24, baseColor = CASTLE_DARK }), KEEP * CFrame.new(0, 0, -93), 1.5)
+	local keep = Kit.new(site(parent, "Lobby_Keep", KEEP, { 142, 285, 81 }, { exact = true, base = 24, baseColor = CASTLE_DARK }), KEEP * CFrame.new(0, 0, -93), 1.5)
 	keep.box(74, 74, 46, 0, 37, 62, CASTLE, L)
 	keep.box(77, 3, 49, 0, 66, 62, CASTLE_DARK, L)
 	crenels(keep, -36, 36, 74, 40, 10, 5, CASTLE)

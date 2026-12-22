@@ -149,9 +149,30 @@ local function isFarDetail(d)
 	-- картинка листвы (Decal) прячется отдельно: сама её деталь и так невидима
 	return (d:IsA("BasePart") or d:IsA("Decal")) and d:FindFirstAncestor("FarDetail") ~= nil
 end
+-- Материалы площади с картинками в лёгком режиме становятся гладкими: по замеру это самая дорогая часть площади
+-- на низком качестве (6,4 → 8,9 кадра). Цвета деталей те же. Светящиеся и стеклянные детали не трогаем.
+local KEEP = { [Enum.Material.Neon] = true, [Enum.Material.Glass] = true, [Enum.Material.ForceField] = true, [Enum.Material.SmoothPlastic] = true }
+local rough = setmetatable({}, { __mode = "k" }) -- [деталь] = { материал, вариант } до лёгкого режима
+local function smooth(d)
+	if d:IsA("BasePart") and not rough[d] and not KEEP[d.Material] then
+		rough[d] = { d.Material, d.MaterialVariant }
+		d.MaterialVariant = ""
+		d.Material = Enum.Material.SmoothPlastic
+	end
+end
 local function applyLobby()
 	local lobby = workspace:FindFirstChild("LobbyCastle")
+	local flat = on and L.LobbyMaterials == false
+	if not flat then
+		for d, was in pairs(rough) do
+			d.Material, d.MaterialVariant = was[1], was[2]
+		end
+		table.clear(rough)
+	end
 	for _, d in ipairs(lobby and lobby:GetDescendants() or {}) do
+		if flat then
+			smooth(d)
+		end
 		if isFarDetail(d) then
 			d.LocalTransparencyModifier = on and 1 or 0
 		end
@@ -160,6 +181,9 @@ end
 -- площадь приходит по сети целиком, но деталь за деталью, и может прийти снова после боя
 local function watchLobby(lobby)
 	lobby.DescendantAdded:Connect(function(d)
+		if on and L.LobbyMaterials == false then
+			smooth(d)
+		end
 		if on and isFarDetail(d) then
 			d.LocalTransparencyModifier = 1
 		end

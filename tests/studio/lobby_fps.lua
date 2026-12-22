@@ -1,6 +1,7 @@
 -- Что в лобби стоит дороже всего. Запуск: Play, герой на площади, вид «Client», вставить весь файл в Command Bar.
--- Три минуты ничего не трогать. Скрипт по очереди убирает одну часть картинки только у этого игрока, меряет
+-- Около пяти минут ничего не трогать. Скрипт по очереди убирает одну часть картинки только у этого игрока, меряет
 -- кадры и возвращает её обратно. Итог — таблица в Output между строками LOBBY FPS. На сервер ничего не идёт.
+-- Лёгкую графику меряет тот же скрипт: перед запуском включить её клавишей L.
 -- Последние опыты (рельеф, всё убрано) не откатываются: после прогона Play надо остановить.
 
 local RunService, Lighting = game:GetService("RunService"), game:GetService("Lighting")
@@ -54,10 +55,12 @@ end
 
 local TESTS = {
 	{ "как есть", function() end },
+	{ "как есть, прогретое", function() end },
 	{ "без интерфейса", function()
 		return each(Player.PlayerGui, function(d) return d:IsA("ScreenGui") and d.Enabled end, set("Enabled", false))
 	end },
 	{ "без теней", function() return set("GlobalShadows", false)(Lighting) end },
+	{ "рельеф без тени", function() return set("CastShadow", false)(workspace.Terrain) end },
 	{ "без точечного света", function()
 		return each(workspace, function(d) return d:IsA("Light") and d.Enabled end, set("Enabled", false))
 	end },
@@ -93,6 +96,7 @@ local TESTS = {
 		return each(workspace, function(d) return isPart(d) and d:FindFirstAncestorOfClass("Model") ~= nil
 			and d:FindFirstAncestorOfClass("Model"):FindFirstChildOfClass("Humanoid") ~= nil end, set("LocalTransparencyModifier", 1))
 	end },
+	{ "как есть, ещё раз", function() end }, -- насколько числа плывут за прогон
 	{ "без рельефа", function() workspace.Terrain:Clear() end },
 	{ "и без площади", function() castle.Parent = nil end },
 }
@@ -131,7 +135,7 @@ task.spawn(function()
 		for _, v in ipairs(VIEWS) do
 			cam.CFrame = v[2]
 			task.wait(1.2)
-			local fps, m = measure(3)
+			local fps, m = measure(5)
 			row ..= string.format(" | %s %.1f к/с, вызовов %d, треуг. %d, скрипты %.1f мс, проц %.4g, видео %.4g, тени %d/%d, интерфейс %d",
 				v[1], fps, m[1], m[2], m[3] * 1000, m[4], m[5], m[6], m[7], m[8])
 		end

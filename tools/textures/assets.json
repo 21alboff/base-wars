@@ -35,6 +35,14 @@
   "id": 89879574381258,
   "sha": "a8d73fa9d4152878"
  },
+ "Castle_color": {
+  "id": 82166828871615,
+  "sha": "3a4d1a058b213062"
+ },
+ "Castle_normal": {
+  "id": 89768161685775,
+  "sha": "c832fe5825fe5497"
+ },
  "Caustics_color": {
   "id": 92651644799884,
   "sha": "a2dc1814ad716c1c"
@@ -46,6 +54,14 @@
  "Foliage_color": {
   "id": 127683802869522,
   "sha": "39b6d389811418a9"
+ },
+ "Houses_color": {
+  "id": 72524193896872,
+  "sha": "3d8a134df5219758"
+ },
+ "Houses_normal": {
+  "id": 71067597374564,
+  "sha": "d5dad4b1d09d539a"
  },
  "Ivy_color": {
   "id": 133076376895890,

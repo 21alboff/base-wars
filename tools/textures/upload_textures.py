@@ -26,6 +26,8 @@ MATERIALS = {
     "LobbyPlanks": ("Planks", "WoodPlanks", 7),
 }
 
+SKINS = {"HousesSkin": "Houses", "CastleSkin": "Castle", "CitySkin": "City"}
+
 
 def upload(path, name):
     key = env("ROBLOX_API_KEY")
@@ -77,11 +79,7 @@ def main(folder):
             "BaseMaterial": base, "StudsPerTile": studs, "MaterialPattern": "Regular",
             "ColorMap": url("color"), "NormalMap": url("normal"), "RoughnessMap": url("rough"),
         }}, open(os.path.join(out, name + ".model.json"), "w"), indent=2)
-    # листва мешей Green_* (make_foliage.py): шаблон, который игра копирует в модели
-    json.dump({"className": "SurfaceAppearance", "properties": {
-        "AlphaMode": "Transparency", "ColorMap": "rbxassetid://%d" % ids["Foliage_color"]["id"],
-    }}, open(os.path.join(out, "GreenSkin.model.json"), "w"), indent=2)
-    print("материалы записаны:", len(MATERIALS) + 1)
+    print("материалы записаны:", len(MATERIALS))
 
 
 if __name__ == "__main__":

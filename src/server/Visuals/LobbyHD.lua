@@ -109,12 +109,47 @@ local function dress(site, folder)
 	return true
 end
 
+-- Общие картинки: у домов и у замка по одной на все модели, поэтому сами меши загружены без картинок.
+-- Шаблоны SurfaceAppearance лежат в ServerStorage (assets/materials); нет шаблона — модель остаётся как загружена.
+local SKINS = {
+	{ "Lobby_House", "HousesSkin" },
+	{ "Lobby_CastleWall", "CastleSkin" },
+	{ "Lobby_CastleTower", "CastleSkin" },
+	{ "Lobby_Gatehouse", "CastleSkin" },
+	{ "Lobby_Keep", "CastleSkin" },
+	{ "Lobby_Cathedral", "CitySkin" },
+	{ "Lobby_Palace", "CitySkin" },
+}
+local function skin(folder)
+	for _, m in ipairs(folder:GetChildren()) do
+		for _, e in ipairs(SKINS) do
+			local look = string.sub(m.Name, 1, #e[1]) == e[1] and game:GetService("ServerStorage"):FindFirstChild(e[2])
+			if look and not m:GetAttribute("Skinned") then
+				m:SetAttribute("Skinned", true)
+				local parts = m:GetDescendants()
+				table.insert(parts, m) -- шаблон может быть одной деталью
+				for _, p in ipairs(parts) do
+					if p:IsA("MeshPart") and p.TextureID == "" then
+						local old = p:FindFirstChildOfClass("SurfaceAppearance")
+						if old then
+							old:Destroy()
+						end
+						p.Material = Kit.Mat.Smooth
+						look:Clone().Parent = p
+					end
+				end
+			end
+		end
+	end
+end
+
 -- Ставит HD-модели во все заготовки. Возвращает, сколько поставил и сколько заготовок всего
 function LobbyHD.apply(castle)
 	local folder = game:GetService("ServerStorage"):FindFirstChild("HDModels")
 	if not folder then
 		return 0, 0
 	end
+	skin(folder)
 	local sites = {}
 	for _, d in ipairs(castle:GetDescendants()) do
 		if d:IsA("Model") and d:GetAttribute("HD") then
