@@ -227,6 +227,30 @@ local function append(first, own)
 	return out
 end
 
+-- Roblox рисует поверхность рельефа на полклетки выше записанной: ровная земля на высоте 0 лежала на 2,0 (замер лучом
+-- в Studio) и закрывала дорожки, плиты и ноги. Поэтому земля пишется ниже, а видна на своей высоте.
+-- Воду Roblox рисует ровно на записанной высоте, она без поправки.
+-- У Лотоса и пиратов клетки свои (land.cell), та же поправка стоит у них.
+local V = 4 -- воксель Roblox
+Rules.LIFT = 2.1
+local YARD = -4 -- земля под каменным полом замка: её не опускаем, иначе у края пола видна щель
+-- Клетка по общему правилу: y — её низ, h — высота земли или nil, roof — низ свода или nil.
+-- Возвращает "skin" (верхний слой), "rock", "water" или nil и заполнение 0..1
+function Rules.voxel(land, y, h, roof)
+	local soil = h and (h == YARD and h or h - Rules.LIFT)
+	local sea = land.water
+	local shallow = h and sea and h < sea and y < sea and sea <= y + V -- дно у самого берега: здесь уже вода, а не сырой песок
+	if soil and soil > y and not shallow then
+		return soil - y > 2 * V and "rock" or "skin", math.min((soil - y) / V, 1)
+	elseif roof and y + V > roof then
+		return "rock", math.min((y + V - roof) / V, 1)
+	end
+	if sea and y < sea then
+		return "water", math.min((sea - y) / V, 1)
+	end
+	return nil, 0
+end
+
 -- Дополняет описание локации замком: ровная земля под ним, чучела, мишени и дорожки двора.
 -- Узлы 1–10, их рёбра и двери — дворовые, узлы самой локации идут следом и нумеруются с 11.
 function Rules.withCastle(land)
@@ -245,7 +269,7 @@ function Rules.withCastle(land)
 	end
 	function land.ground(x, z)
 		if Rules.inYard(x, z) then
-			return -4 -- под каменным полом: сглаженный рельеф не вылезает в дома
+			return YARD -- под каменным полом: сглаженный рельеф не вылезает в дома
 		end
 		local k = toRace(x, z)
 		if k == 0 then

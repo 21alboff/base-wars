@@ -4,6 +4,7 @@
 
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local HomeWorlds = require(Shared:WaitForChild("HomeWorlds"))
+local Rules = require(Shared:WaitForChild("HomeBaseRules"))
 local Config = require(Shared:WaitForChild("Config"))
 local Visuals = script.Parent
 local Kit = require(Visuals:WaitForChild("Kit"))
@@ -62,16 +63,8 @@ local function paintChunk(terrain, land, origin, x0, z0)
 					end
 				end
 				if not m then
-					if h and h > y then
-						o = math.min((h - y) / V, 1)
-						m = h - y > 2 * V and rock or skin
-					elseif roof and y + V > roof then
-						o = math.min((y + V - roof) / V, 1)
-						m = rock
-					elseif land.water and y < land.water then
-						o = math.min((land.water - y) / V, 1)
-						m = Water
-					end
+					local kind, fill = Rules.voxel(land, y, h, roof)
+					m, o = kind == "skin" and skin or kind == "rock" and rock or kind == "water" and Water or nil, fill
 				end
 				if m and o > 0 then
 					materials[i][j][k], occupancy[i][j][k] = m, o
@@ -344,6 +337,13 @@ function Homes.build(race, origin, model, built)
 			return Homes.frame(land, origin, { x = x, z = z, yaw = yaw, y = y })
 		end,
 	}
+	-- На сколько опустить то, что стоит на склоне, чтобы нижний край не висел: r — радиус основания
+	function ctx.sink(x, z, r)
+		local at = land.ground or land.height
+		local h = at(x, z) or 0
+		local low = math.min(at(x + r, z) or h, at(x - r, z) or h, at(x, z + r) or h, at(x, z - r) or h)
+		return math.min(h - low, 1.5)
+	end
 	home.ctx = ctx
 	home.ground.paint()
 	local ok, err = pcall(function()

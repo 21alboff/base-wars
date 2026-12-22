@@ -308,7 +308,7 @@ local function rocks(ctx, parent)
 		local e = land.shore(x, z)
 		if n < 26 and e > -7 and e < 4 and math.abs(z + 208) > 10 and land.pathDistance(x, z) > 9 and land.flatDistance(x, z) > 5 then
 			n += 1
-			put(ctx, parent, "Boulder", ctx.origin * CFrame.new(x, land.ground(x, z) - 0.4, z) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0), rng:NextNumber(0.35, 0.85), { shadow = false })
+			put(ctx, parent, "Boulder", ctx.origin * CFrame.new(x, land.ground(x, z) - 0.4 - ctx.sink(x, z, 2), z) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0), rng:NextNumber(0.35, 0.85), { shadow = false })
 		end
 	end
 end
@@ -335,7 +335,7 @@ local function greenery(ctx, parent)
 		return land.pathDistance(x, z) > 4.5 + gap / 2
 	end
 	local function ground(x, z)
-		return ctx.origin * CFrame.new(x, land.ground(x, z) - 0.15, z) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0)
+		return ctx.origin * CFrame.new(x, land.ground(x, z) - 0.15 - ctx.sink(x, z, 1.4), z) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0)
 	end
 	local function plant(folder, name, cf, h)
 		ctx.site(folder, "Green_" .. name, cf, { h * 3, h, h * 3 }, {})

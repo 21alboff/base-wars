@@ -120,6 +120,53 @@ for race, land in pairs(LANDS) do
 				local name, fill = land.cell(0, -2, -216, 0) -- ровный снег: верхняя клетка заполнена наполовину
 				say(name == "Snow" and math.abs(fill - 0.475) < 0.01 and land.cell(0, 2, -216, 0) == "Air", "снег лежит на своей высоте")
 			end
+			-- видимая земля (верхняя клетка, половина клетки сверху от Roblox) лежит на расчётной высоте: ничего не тонет и не висит
+			local function seen(x, z, water)
+				local h = land.ground(x, z)
+				for y = (land.top or 60) - 4, land.bottom or -40, -4 do
+					local name, fill
+					if land.cell then
+						name, fill = land.cell(x, y + 2, z, h)
+						name = name ~= "Air" and (name == "Water" and "water" or "skin") or nil
+					else
+						name, fill = Rules.voxel(land, y, h, nil)
+					end
+					if name and (name == "water") == water and (not land.cell or y < math.max(h, 0) + 8) then
+						return y + (water and 0 or 2) + 4 * fill
+					end
+				end
+				return -math.huge
+			end
+			local points = { land.arrive, land.spawn, land.sawmill, land.quarry }
+			for _, n in ipairs(land.nodes) do
+				table.insert(points, { x = n[1], z = n[2] })
+			end
+			for _, p in ipairs(land.plots) do
+				table.insert(points, p)
+			end
+			for _, p in ipairs(points) do
+				local h = land.ground(p.x, p.z)
+				if h ~= -4 and (not land.water or h > land.water) and not (race == "Pirates" and p.x ^ 2 + p.z ^ 2 < 125 ^ 2) then -- замок пиратов стоит на настиле
+					say(math.abs(seen(p.x, p.z, false) - h) < 0.45, string.format("земля в %.0f, %.0f видна на %.1f, а по расчёту %.1f", p.x, p.z, seen(p.x, p.z, false), h))
+				end
+			end
+			if land.water then
+				local x, z = race == "Kingdom" and -60 or 20, race == "Kingdom" and -200 or -230
+				say(math.abs(seen(x, z, true) - land.water) < 0.2, "вода видна на своей высоте")
+				-- берег там же, где по расчёту: суша не под водой, вода не отступила
+				local wrong, all = 0, 0
+				for x = -240, 240, 4 do
+					for z = -300, -110, 4 do
+						local h = land.ground(x + 2, z + 2)
+						if h and math.abs(h - land.water) < 3 and math.abs(h - land.water) > 0.3 and not (land.crest and land.crest(x + 2, z + 2) > -10) then -- где скала, там стена
+							all += 1
+							wrong += (seen(x + 2, z + 2, true) > -math.huge) == (h < land.water) and 0 or 1
+						end
+					end
+				end
+				print(string.format("%s: берег, клеток %d, не на месте %d", race, all, wrong))
+				say(all > 50 and wrong <= all * 0.03, "берег не на месте")
+			end
 			if land.sawmill and land.quarry and land.arrive then
 				spot(land.arrive.x, land.arrive.z, "arrive")
 				local s, a = require("../src/shared/HomeQuest").steward(land), land.arrive

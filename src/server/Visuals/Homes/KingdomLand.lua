@@ -54,10 +54,10 @@ local function brush(ctx, parent)
 		return ctx.site(where or parent, name, cf, box, opts)
 	end
 	function b.prop(name, x, z, yaw, w, h, d, where)
-		return ctx.site(where or parent, "Prop_" .. name, ctx.at(x, z, yaw), { w, h, d }, {})
+		return ctx.site(where or parent, "Prop_" .. name, ctx.at(x, z, yaw) * CFrame.new(0, -ctx.sink(x, z, math.min(w, d) * 0.4), 0), { w, h, d }, {})
 	end
 	function b.plant(name, x, z, h, turn, where, shadow)
-		return ctx.site(where or parent, "Green_" .. name, ctx.at(x, z, turn) * CFrame.new(0, -0.25, 0), { h * 3, h, h * 3 }, shadow and { shadow = true } or {})
+		return ctx.site(where or parent, "Green_" .. name, ctx.at(x, z, turn) * CFrame.new(0, -0.25 - ctx.sink(x, z, 1.2), 0), { h * 3, h, h * 3 }, shadow and { shadow = true } or {})
 	end
 	-- ковёр зелени w × h: cf — середина нижнего края, -Z наружу
 	function b.climb(name, cf, w, h)

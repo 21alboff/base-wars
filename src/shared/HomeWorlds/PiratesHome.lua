@@ -304,7 +304,9 @@ local function skin(c, x, y, z, rock)
 	return (c.bed > 1.2 or c.path > 8) and "LeafyGrass" or "Grass"
 end
 
--- Клетка рельефа (y — её середина): скала с пещерой, берег, вода
+-- Клетка рельефа (y — её середина): скала с пещерой, берег, вода.
+-- LIFT: Roblox рисует рельеф на полклетки выше записанного, поэтому берег пишется ниже (HomeBaseRules.LIFT), вода без поправки
+local LIFT = 2.1
 local function cell(x, y, z)
 	local c = column(x, z)
 	local wall = math.min((c.top - y) / c.topK, (y - c.roof) / c.roofK)
@@ -317,10 +319,10 @@ local function cell(x, y, z)
 		local crag = 5 * math.noise(x * 0.09, y * 0.06, z * 0.09) + 3 * math.noise(x * 0.2, y * 0.12, 7.7)
 		wall = math.max(wall, 11 + crag - math.sqrt(over * over + ((y - 73) * 0.8) ^ 2 + (z + 175) ^ 2))
 	end
-	local bed = (c.bed - y) / c.bedK
+	local bed = (c.bed - LIFT - y) / c.bedK
 	local rock = wall > bed
 	local fill = math.clamp((rock and wall or bed) / 4 + 0.5, 0, 1)
-	if y < WATER and fill < 0.6 then
+	if y < WATER and fill < (rock and 0.6 or 0.475) then -- берег кончается там, где он по расчёту ниже воды
 		return "Water", math.min((WATER - y) / 4 + 0.5, 1)
 	elseif fill < 0.05 then
 		return "Air", 0
