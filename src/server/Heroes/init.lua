@@ -1095,7 +1095,7 @@ function Heroes.damageHero(victim, amount, source, fromPos, opts)
 	local label = held and "block" or (amount > 0 and (opts.label or opts.kind or "light") or "push")
 	broadcastHit(opts.attackerPlayer, character, root.Position, damage, label)
 
-	if now >= st.knockImmuneUntil then
+	if opts.knock ~= "none" and now >= st.knockImmuneUntil then -- "none" — лужа под ногами: больно, но не толкает
 		local side, up = Combat.knockSpeed(opts.knock or "weak", opts.sprint, 0, held)
 		local cls = classOf(victim:GetAttribute("HeroClass"))
 		if cls and cls.knockMult then

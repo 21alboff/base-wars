@@ -396,6 +396,7 @@ Config.Creeps = {
 	-- героя (2 на 2), кэмпы ещё крепче: + teamHp и + teamDmg за каждого героя сверх первого.
 	-- Тот же расчёт в BotBrain.campScale (время зачистки у ботов).
 	scale = { fromTurn = 2, hp = 0.15, dmg = 0.07, maxTurn = 12, teamHp = 0.7, teamDmg = 0.15 },
+	hazardGrowthMax = 1.25,
 	levels = {
 		[1] = { name = "Волчья стая", rec = 1, hpMult = 1, dmgMult = 1, xp = 50, gold = 14, shards = 1, respawnTurns = 1, color = { 110, 220, 110 } },
 		-- hazards — опасности кэмпа (Server/Heroes/Creeps, hazardTick), работают, пока кэмп в бою:
@@ -404,17 +405,19 @@ Config.Creeps = {
 		--           (breathe — как часто): задели — damage и отброс, не чаще hitCooldown
 		--   safe  — обвал по кругу area: через windup с бьёт damage всех, кто не в одном из count зелёных
 		--           кругов safeRadius; первый через first с, потом раз в every с
-		-- Урон опасностей тоже растёт с dmgMult кэмпа. Числа такие, что пара ошибок убивает и на своём уровне.
+		--   grace — столько лужа уже видна, но ещё не жжёт; warn — столько сферы бледные и безвредные
+		-- Урон опасностей растёт с dmgMult кэмпа, а рост с ходами ограничен hazardGrowthMax. Числа такие, что
+		-- пара ошибок убивает и на своём уровне, но один удар с полного здоровья — нет.
 		[2] = { name = "Кабаны", rec = 2, hpMult = 1.2, dmgMult = 1, xp = 70, gold = 16, shards = 1, respawnTurns = 1, color = { 170, 230, 90 },
-			hazards = { void = { every = 9, first = 4, count = 1, radius = 4, windup = 1.4, life = 5, damage = 9, tick = 0.6 } } },
+			hazards = { void = { every = 9, first = 4, count = 1, radius = 4, windup = 1.7, grace = 0.25, life = 5, damage = 9, tick = 0.6 } } },
 		[3] = { name = "Каменный голем", rec = 3, hpMult = 1, dmgMult = 1.1, xp = 100, gold = 22, shards = 2, respawnTurns = 1, color = { 240, 210, 80 },
-			hazards = { orbs = { count = 2, size = 3, inner = 5, orbit = 13, speed = 0.9, breathe = 0.5, damage = 16, hitCooldown = 1.2 } } },
+			hazards = { orbs = { count = 2, size = 3, warn = 1.5, inner = 5, orbit = 13, speed = 0.9, breathe = 0.5, damage = 16, hitCooldown = 1.2 } } },
 		[4] = { name = "Голем и кабаны", rec = 5, hpMult = 1.2, dmgMult = 1.2, xp = 140, gold = 30, shards = 2, respawnTurns = 1, color = { 245, 160, 70 },
-			hazards = { void = { every = 7, first = 3, count = 2, radius = 4.5, windup = 1.3, life = 6, damage = 11, tick = 0.6 } } },
+			hazards = { void = { every = 7, first = 3, count = 2, radius = 4.5, windup = 1.6, grace = 0.25, life = 6, damage = 11, tick = 0.6 } } },
 		[5] = { name = "Мостовой тролль", rec = 7, hpMult = 1.4, dmgMult = 1.35, xp = 190, gold = 40, shards = 3, respawnTurns = 2, color = { 240, 110, 80 },
 			hazards = {
-				orbs = { count = 2, size = 3, inner = 4, orbit = 14, speed = 1.0, breathe = 0.6, damage = 16, hitCooldown = 1.2 },
-				void = { every = 9, first = 5, count = 1, radius = 4.5, windup = 1.3, life = 6, damage = 12, tick = 0.6 },
+				orbs = { count = 2, size = 3, warn = 1.5, inner = 4, orbit = 14, speed = 1.0, breathe = 0.6, damage = 16, hitCooldown = 1.2 },
+				void = { every = 9, first = 5, count = 1, radius = 4.5, windup = 1.6, grace = 0.25, life = 6, damage = 12, tick = 0.6 },
 			} },
 		[6] = { name = "Логово тролля", rec = 8, hpMult = 1.7, dmgMult = 1.5, xp = 250, gold = 52, shards = 4, respawnTurns = 2, color = { 220, 70, 200 },
 			-- рёв тролля логова: большой круг, кто внутри — урон и оглушение, а стая подлечивается. Выбегите из круга
@@ -422,15 +425,15 @@ Config.Creeps = {
 			roar = { every = 14, first = 6, windup = 1.6, radius = 14, damage = 6, stun = 1.5, healPack = 0.25 },
 			hazards = {
 				safe = { every = 15, first = 9, windup = 2.6, area = 20, count = 2, safeRadius = 3.5, damage = 45, stun = 1 },
-				void = { every = 9, first = 4, count = 1, radius = 4.5, windup = 1.3, life = 6, damage = 12, tick = 0.6 },
+				void = { every = 9, first = 4, count = 1, radius = 4.5, windup = 1.6, grace = 0.25, life = 6, damage = 12, tick = 0.6 },
 			} },
 		-- Горное святилище (просьба ilias: ещё по кэмпу в горах на каждой стороне): высоко у края карты,
 		-- долгий подъём. Каменный страж со стаей, сферы и обвал с безопасными кругами вместе.
 		[7] = { name = "Горное святилище", rec = 9, hpMult = 2.2, dmgMult = 1.5, xp = 280, gold = 60, shards = 5, respawnTurns = 2, color = { 120, 200, 255 },
 			hazards = {
-				orbs = { count = 2, size = 3, inner = 6, orbit = 15, speed = 1.1, breathe = 0.7, damage = 18, hitCooldown = 1.2 },
+				orbs = { count = 2, size = 3, warn = 1.5, inner = 6, orbit = 15, speed = 1.1, breathe = 0.7, damage = 18, hitCooldown = 1.2 },
 				safe = { every = 16, first = 8, windup = 2.8, area = 22, count = 3, safeRadius = 3.2, damage = 50, stun = 1 },
-				void = { every = 10, first = 5, count = 1, radius = 4.5, windup = 1.3, life = 6, damage = 12, tick = 0.6 },
+				void = { every = 10, first = 5, count = 1, radius = 4.5, windup = 1.6, grace = 0.25, life = 6, damage = 12, tick = 0.6 },
 			} },
 	},
 	-- Кэмпы одной стороны: { вид, уровень, |X| от центра карты, Z }. У другой стороны зеркально.

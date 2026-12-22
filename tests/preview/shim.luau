@@ -140,6 +140,11 @@ function CFrame.Angles(rx, ry, rz)
 	return mk(V.new(0, 0, 0), mmul(mmul(X, Y), Z))
 end
 CFrame.fromEulerAnglesXYZ = CFrame.Angles
+function CFrame.fromMatrix(pos, vx, vy, vz)
+	assert(isV(pos) and isV(vx) and isV(vy), "fromMatrix bad args")
+	vz = vz or vx:Cross(vy).Unit
+	return mk(pos, { vx.X, vy.X, vz.X, vx.Y, vy.Y, vz.Y, vx.Z, vy.Z, vz.Z })
+end
 
 local Col = {}
 Col.__index = Col

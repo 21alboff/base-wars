@@ -1129,6 +1129,7 @@ if SCENARIO == "lobby" then
 					local t = clock
 					local hpBefore = hum.Health
 					local marks = false
+					local early = false -- сферы бьют, пока ещё бледные
 					for k in pairs(H) do
 						seen[k] = seen[k] or { hits = 0 }
 					end
@@ -1147,7 +1148,12 @@ if SCENARIO == "lobby" then
 						end
 						root.CFrame = CFrame.new(spot.X, spot.Y + 1, spot.Z)
 						CreepsM.hazardTick(camp, t, 0.1, list)
+						local after = CreepsM.campHazard(camp)
+						if after and after.orbsLive and t < after.orbsLive and hum.Health < hpBefore then
+							early = true
+						end
 					end
+					check("сферы кэмпа " .. camp.level .. " сначала предупреждают, потом бьют", not early)
 					local lost = hpBefore - hum.Health
 					for k in pairs(H) do
 						seen[k].hits += lost

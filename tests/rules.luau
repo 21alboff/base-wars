@@ -118,27 +118,62 @@ do
 	print(string.format("ударов проверено: %d", hits))
 end
 
--- Стены: отрезок, срезающий угол замка, блокируется, хотя оба конца снаружи (отчёт dot 103)
+-- Стены: отрезок, срезающий угол замка, блокируется при любой длине, хотя оба конца снаружи
+-- (отчёты dot 103 и 109: короткий срез в 1,8 стада проходил на всех 12 углах)
 do
 	local m = Sim.newMatch()
 	Sim.buildBases(m)
-	local found, blocked = 0, 0
-	for x = -260, 260, 1.5 do
-		for z = -200, 200, 1.5 do
-			for _, d in ipairs({ { 3.5, 3.5 }, { 3.5, -3.5 } }) do
-				local ax, az, bx, bz = x - d[1] / 2, z - d[2] / 2, x + d[1] / 2, z + d[2] / 2
-				for side = 1, 2 do
-					if not Sim.inCastle(side, ax, az) and not Sim.inCastle(side, bx, bz) and Sim.inCastle(side, x, z) then
-						found += 1
-						if Sim.walled(m, 1, ax, az, bx, bz) then
-							blocked += 1
-						end
-					end
-				end
+	local Map = Config.Map
+	local R = Map.CastleApothem - 1
+	local corner = R / math.cos(math.rad(30))
+	for side = 1, 2 do
+		local f = side == 1 and -1 or 1
+		for k = 0, 5 do
+			local a = math.rad(30 + 60 * k)
+			local ux, uz = math.cos(a), math.sin(a)
+			for _, len in ipairs({ 0.6, 1.8, 5, 12 }) do
+				-- середина отрезка чуть внутри угла, концы снаружи
+				local depth = len * 0.1
+				local mx, mz = f * Map.CastleX + ux * (corner - depth), uz * (corner - depth)
+				local ax, az, bx, bz = mx - uz * len / 2, mz + ux * len / 2, mx + uz * len / 2, mz - ux * len / 2
+				check(not Sim.inCastle(side, ax, az) and not Sim.inCastle(side, bx, bz) and Sim.inCastle(side, mx, mz), "срез угла построен верно")
+				check(Sim.walled(m, 1, ax, az, bx, bz), string.format("срез угла %d замка %d длиной %.1f блокируется", k, side, len))
 			end
 		end
 	end
-	check(found > 0 and blocked == found, string.format("срез угла замка блокируется (%d из %d)", blocked, found))
+
+	-- Ворота: закрытые не пускают, открытые пускают через проём; дальше сквозь глухую стену — нельзя
+	local gx, gz = -Map.GateX[2], Map.GateZ[2]
+	check(Sim.walled(m, 2, gx + 6, gz, gx - 6, gz), "закрытые ворота не пускают")
+	m.gateOpen[1][2] = true
+	check(not Sim.walled(m, 2, gx + 6, gz, gx - 6, gz), "открытые ворота пускают через проём")
+	check(Sim.walled(m, 2, gx + 6, gz + 25, gx - 6, gz + 25), "рядом с открытыми воротами стена глухая")
+	check(Sim.walled(m, 2, gx + 6, gz, -Map.CastleX - R - 6, gz), "через проём и дальше сквозь заднюю стену нельзя")
+
+	-- Сверка с медленным перебором точек на случайных отрезках (все ворота закрыты)
+	local m2 = Sim.newMatch()
+	Sim.buildBases(m2)
+	math.randomseed(5)
+	local wrong = 0
+	for _ = 1, 20000 do
+		local ax, az = math.random() * 640 - 320, math.random() * 320 - 160
+		local t, len = math.random() * math.pi * 2, math.random() * 40
+		local bx, bz = ax + math.cos(t) * len, az + math.sin(t) * len
+		local slow = false
+		for side = 1, 2 do
+			local ia = Sim.inCastle(side, ax, az)
+			for i = 1, 100 do
+				if Sim.inCastle(side, ax + (bx - ax) * i / 100, az + (bz - az) * i / 100) ~= ia then
+					slow = true
+				end
+			end
+		end
+		-- перебор может пропустить тончайший срез, но найденное им обязан видеть и точный расчёт
+		if slow and not Sim.walled(m2, 1, ax, az, bx, bz) then
+			wrong += 1
+		end
+	end
+	check(wrong == 0, "точный расчёт стен пропустил " .. wrong .. " пересечений")
 end
 
 if failed > 0 then

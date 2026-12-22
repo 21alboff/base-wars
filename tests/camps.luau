@@ -96,7 +96,9 @@ local function tricks(kind, level)
 	end
 	for k, h in pairs(CC.levels[level].hazards or {}) do
 		set[k] = true
-		check(k == "orbs" or h.windup >= 1.2, k .. ": метка до удара не короче 1,2 с")
+		check((h.windup or h.warn or 0) >= 1.5, k .. ": предупреждение до первого удара не короче 1,5 с")
+		local hit = h.damage * CC.levels[level].dmgMult * CC.hazardGrowthMax
+		check(hit < H.hp, string.format("%s кэмпа %d: один удар (%.0f) не убивает героя 1 уровня с полного здоровья", k, level, hit))
 	end
 	local n, names = 0, {}
 	for k in pairs(set) do
@@ -203,6 +205,33 @@ end
 print(string.format("Свои кэмпы за ход, если чистить все: золото %.0f, реликвии %.1f, опыт %.0f", goldPerTurn, shardsPerTurn, xpPerTurn))
 -- лес — единственный доход казны (решение ilias): за 5 ходов полная зачистка даёт примерно цену 6-го уровня армии
 check(goldPerTurn * 5 >= 550 and goldPerTurn * 5 <= 800, string.format("лес за 5 ходов даёт %.0f золота: столько стоят уровни армии до 6-го (~520) с запасом", goldPerTurn * 5))
+
+-- Обвал: у каждого кэмпа на обеих сторонах при любом повороте находятся все безопасные круги,
+-- они сухие, пологие, внутри метки и не внахлёст (отчёт dot 109: круг попадал в воду)
+for _, def in ipairs(CC.camps) do
+	local S = (CC.levels[def.level].hazards or {}).safe
+	for _, f in ipairs(S and { -1, 1 } or {}) do
+		local cx, cz = f * def.x, def.z
+		local least, bad = math.huge, 0
+		for k = 0, 71 do
+			local spots = Geo.safeSpots(cx, cz, S.area, S.safeRadius, S.count, k / 72 * math.pi * 2)
+			least = math.min(least, #spots)
+			for i, p in ipairs(spots) do
+				if not Geo.standable(cx, cz, p.x, p.z, S.safeRadius)
+					or math.sqrt((p.x - cx) ^ 2 + (p.z - cz) ^ 2) + S.safeRadius > S.area + 1e-6 then
+					bad += 1
+				end
+				for j = 1, i - 1 do
+					if math.sqrt((p.x - spots[j].x) ^ 2 + (p.z - spots[j].z) ^ 2) < 2 * S.safeRadius then
+						bad += 1
+					end
+				end
+			end
+		end
+		print(string.format("обвал %s (%d): кругов не меньше %d из %d", def.kind, cx, least, S.count))
+		check(least == S.count and bad == 0, "обвал " .. def.kind .. ": все круги на годном месте (плохих " .. bad .. ")")
+	end
+end
 
 -- Кэмпы матереют с ходами и крепче в 2 на 2 (замечание ilias 17.12: поздние кэмпы зачищались слишком быстро)
 do
