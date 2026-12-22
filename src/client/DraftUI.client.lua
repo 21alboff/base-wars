@@ -1053,8 +1053,12 @@ local function syncPartyMode(dt)
 	end
 end
 local zoneWait = 0
+local zonesAt = 0
 local function checkZone()
-	if #zoneParts == 0 or not zoneParts[1].Parent then
+	-- площадь приходит игроку по частям: на медленном телефоне круги появляются не разом и могут уйти и
+	-- вернуться, поэтому список собираем заново раз в секунду (отчёт dot 152)
+	if #zoneParts == 0 or os.clock() >= zonesAt then
+		zonesAt = os.clock() + 1
 		if not findZones() then
 			return
 		end
