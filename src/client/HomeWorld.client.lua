@@ -5,28 +5,27 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local HomeWorlds = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("HomeWorlds"))
 local LiteMode = require(script.Parent:WaitForChild("LiteMode"))
+local LightDirector = require(script.Parent:WaitForChild("LightDirector"))
 local HomeLife = require(script.Parent:WaitForChild("HomeLife"))
 local player = Players.LocalPlayer
 
 local function light(name)
-	local mod = script.Parent:FindFirstChild("LightDirector")
-	if mod then
-		local ok, err = pcall(function()
-			require(mod).use(name)
-		end)
-		if not ok then
-			warn("Свет базы: " .. tostring(err))
-		end
+	local ok, err = pcall(LightDirector.use, name)
+	if not ok then
+		warn("Свет базы: " .. tostring(err))
 	end
 end
 
 local stopLife = nil
 local shown = nil -- что включено: раса, место и лёгкая графика
+local lit = nil -- база, свет которой стоит: { origin, radius }
 
-local function off(keepLight)
+local function stop()
+	shown = nil
 	if stopLife then
 		local ok, err = pcall(stopLife)
 		if not ok then
@@ -34,28 +33,25 @@ local function off(keepLight)
 		end
 		stopLife = nil
 	end
-	if shown and not keepLight then
-		light(nil)
-	end
-	shown = nil
 end
 
 local function on(race, origin, key)
-	off(true)
-	shown = key
 	local land = HomeWorlds.get(race)
+	-- свет первым: живность и погода собираются дольше, а кадр после переноса должен быть уже правильным
+	light(not land.classic and race or nil)
+	lit = { origin = origin, radius = land.radius }
+	stop()
+	shown = key
 	if land.classic then
-		light(nil)
 		return
 	end
-	light(race)
 	local start = HomeLife[race]
 	if start then
-		local ok, stop = pcall(start, { origin = origin, land = land, lite = LiteMode.isOn() })
+		local ok, result = pcall(start, { origin = origin, land = land, lite = LiteMode.isOn() })
 		if ok then
-			stopLife = stop
+			stopLife = result
 		else
-			warn("Живность базы: " .. tostring(stop))
+			warn("Живность базы: " .. tostring(result))
 		end
 	end
 end
@@ -80,30 +76,36 @@ LiteMode.Changed:Connect(function()
 	end
 end)
 
--- Проверяем место героя, а не только атрибут: пока идёт перенос, игрок ещё смотрит на лобби
+-- Проверяем место героя, а не только атрибут: пока идёт перенос (до 5 секунд), игрок ещё стоит на старом месте.
+-- Поэтому свет базы включается в кадре прибытия, а свет лобби — в кадре, когда герой базу покинул.
+local function near(root, origin, radius)
+	local d = root.Position - origin.Position
+	return Vector3.new(d.X, 0, d.Z).Magnitude < radius + 40
+end
+
 local function check()
 	local race, origin = player:GetAttribute("HomeRace"), player:GetAttribute("HomeOrigin")
-	if type(race) ~= "string" or typeof(origin) ~= "CFrame" then
-		if shown then
-			off()
-		end
-		return
+	local home = type(race) == "string" and typeof(origin) == "CFrame"
+	if not home and shown then
+		stop()
 	end
 	local root = player.Character and player.Character.PrimaryPart
 	if not root then
 		return
 	end
-	local d = root.Position - origin.Position
-	local inside = Vector3.new(d.X, 0, d.Z).Magnitude < HomeWorlds.get(race).radius + 40
-	local key = race .. tostring(origin.Position) .. tostring(LiteMode.isOn())
-	if inside and shown ~= key then
-		on(race, origin, key)
-	elseif not inside and shown then
-		off()
+	if home and near(root, origin, HomeWorlds.get(race).radius) then
+		local key = race .. tostring(origin.Position) .. tostring(LiteMode.isOn())
+		if shown ~= key then
+			on(race, origin, key)
+		end
+	elseif lit and not near(root, lit.origin, lit.radius) then
+		lit = nil
+		light(nil)
+		stop()
 	end
 end
 
 while true do
 	check()
-	task.wait(0.2)
+	RunService.PreRender:Wait() -- до отрисовки: чужой свет не попадает ни в один кадр
 end
