@@ -177,6 +177,12 @@
       "PlazaSkin": {
         "$path": "assets/materials/PlazaSkin.model.json"
       },
+      "BankSkin": {
+        "$path": "assets/materials/BankSkin.model.json"
+      },
+      "BankerSkin": {
+        "$path": "assets/materials/BankerSkin.model.json"
+      },
       "NightGateSkin": {
         "$path": "assets/materials/NightGateSkin.model.json"
       },
