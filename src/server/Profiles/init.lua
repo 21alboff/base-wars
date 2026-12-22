@@ -118,10 +118,13 @@ remotes.Parent = ReplicatedStorage
 ------------------------------------------------------------------
 -- Профили игроков на этом сервере
 ------------------------------------------------------------------
--- entry = { data, session, status, key, dirty, sendQueued, joinedAt, saving, released }
+-- entry = { data, session, status, key, dirty, sendQueued, joinedAt, saving, released,
+--   busy = true — здесь временная копия, настоящий профиль догружаем; failed = true — не «занят», а ошибка хранилища }
 -- status: "loading" | "ok" | "offline" | "readonly"
 local entries = {}
 local reloadWhenFree -- описано ниже, рядом с loadPlayer
+local finishRelease -- запись ушедшего игрока, описана ниже
+local takeResults -- внести итоги из почтового ящика, описано там же
 local loadedEvent = Instance.new("BindableEvent")
 local reloadedEvent = Instance.new("BindableEvent") -- занятый профиль догрузился вместо временной копии
 local changedEvent = Instance.new("BindableEvent") -- профиль игрока изменился (передаётся игрок)
@@ -133,6 +136,8 @@ end
 local function statusNote(entry)
 	if entry.status == "offline" then
 		return "Сохранение выключено: " .. (offlineReason or "нет доступа к DataStore") .. ". Прогресс держится до конца запуска."
+	elseif entry.status == "readonly" and entry.failed then
+		return "Не удалось загрузить прогресс. Пробуем ещё раз сами. Играть можно, но награды пока не гарантированы."
 	elseif entry.status == "readonly" and entry.busy then
 		return "Ваш прогресс ещё занят другим сервером. Пробуем загрузить его сами. Играть можно, но награды пока не гарантированы."
 	elseif entry.status == "readonly" then
@@ -216,12 +221,16 @@ local function saveEntry(player, entry, release)
 		return false
 	end
 	entry.dirty = false
-	local status = sessions:save(entry.key, entry.session, entry.data, release)
+	local status, inbox = sessions:save(entry.key, entry.session, entry.data, release, entry.taken)
 	entry.saving = false
 	if status == "ok" then
 		entry.lockAt = os.time() -- метка сессии обновлена этой записью
 		if release then
 			entry.released = true
+		elseif #inbox > 0 then
+			-- другой сервер дописал итог матча, пока профиль открыт здесь: вносим, следующая запись очистит ящик
+			takeResults(entry, entry.data, inbox)
+			touched(player, entry)
 		end
 		return true
 	end
@@ -245,32 +254,66 @@ local function flushPending(data)
 	end
 end
 
--- Итоги матчей, законченных, пока настоящего профиля здесь ещё не было (грузится или занят другим сервером):
--- ждут в entry.waiting и попадают в профиль сразу после загрузки (отчёт dot 121). Ключ матча не даёт задвоить.
+-- Итоги матчей, законченных, пока настоящего профиля здесь нет (грузится, занят другим сервером, хранилище
+-- не ответило). Ждут в entry.waiting и сразу же уходят в почтовый ящик профиля (SessionStore.post), чтобы не
+-- пропасть, если игрок выйдет до догрузки (отчёты dot 121 и 131). Ключ матча не даёт задвоить.
 local WAITING_MAX = 10
-local function applyWaiting(entry, data)
-	local waiting = entry.waiting
-	entry.waiting = nil
-	for _, apply in ipairs(waiting or {}) do
-		local ok, err = pcall(apply, data)
-		if not ok then
-			warn("Итог матча не перенесён в загруженный профиль: " .. tostring(err))
+local unposted = {} -- entry -> true: есть итоги, ещё не записанные в ящик
+
+-- Внести итоги в настоящий профиль. entry.taken — ключи, которые следующая запись уберёт из ящика.
+takeResults = function(entry, data, items)
+	entry.taken = entry.taken or {}
+	for _, item in ipairs(items) do
+		if type(item) == "table" and type(item.key) == "string" and not entry.taken[item.key] then
+			if not MatchRewards.isSeen(data, item.key) then
+				item.race = item.race or data.lastRace
+				PlayerStats.queueResult(data, item)
+			end
+			entry.taken[item.key] = true
 		end
 	end
+	flushPending(data)
 end
 
--- Профиль был занят другим сервером (тот ещё дописывает): пробуем загрузить снова, пока игрок здесь.
--- Получилось — настоящий профиль заменяет пустую копию «только для чтения» (её награды и так не сохранялись).
-local RELOAD_EVERY = 20
-local RELOAD_FOR = 600
+-- Профиль загружен: внести всё, что лежало в ящике и ждало здесь
+local function takeAll(entry, data, inbox)
+	takeResults(entry, data, inbox or {})
+	takeResults(entry, data, entry.waiting or {})
+	entry.waiting = nil
+	unposted[entry] = nil
+end
+
+-- Записать ждущие итоги в ящик. true, если незаписанных не осталось.
+local function postWaiting(entry)
+	while entry.posting do
+		task.wait(0.1)
+	end
+	if not unposted[entry] then
+		return true
+	end
+	entry.posting = true
+	local items = table.clone(entry.waiting)
+	local ok = sessions:post(entry.key, items)
+	entry.posting = false
+	if ok and (not entry.waiting or #entry.waiting == #items) then
+		unposted[entry] = nil
+	end
+	return unposted[entry] == nil
+end
+
+-- Настоящий профиль не загрузился (занят другим сервером или хранилище не ответило): пробуем снова, пока игрок
+-- здесь. Получилось — он заменяет пустую копию «только для чтения» (её награды и так не сохранялись).
+local RELOAD_EVERY = 20 -- первая пауза, дальше растёт до RELOAD_MAX
+local RELOAD_MAX = 60
 reloadWhenFree = function(player, entry)
-	local deadline = os.clock() + RELOAD_FOR
-	while os.clock() < deadline do
-		task.wait(RELOAD_EVERY)
+	local pause = RELOAD_EVERY
+	while true do
+		task.wait(pause)
+		pause = math.min(pause * 1.5, RELOAD_MAX)
 		if entries[player] ~= entry or player.Parent ~= Players then
 			return
 		end
-		local status, loaded, session = sessions:load(entry.key)
+		local status, loaded, session, inbox = sessions:load(entry.key)
 		if entries[player] ~= entry or player.Parent ~= Players then
 			if status == "ok" then
 				sessions:save(entry.key, session, loaded, true) -- ушёл, пока грузили: сразу отпускаем
@@ -280,19 +323,20 @@ reloadWhenFree = function(player, entry)
 		if status == "ok" then
 			local data = Schema.migrate(loaded)
 			data.meta.lastJoin = os.time()
-			flushPending(data)
-			applyWaiting(entry, data)
+			takeAll(entry, data, inbox)
 			Schema.rollRewards(data, os.time())
 			entry.data = data
 			entry.session = session
 			entry.lockAt = os.time()
 			entry.status = mode == "offline" and "offline" or "ok"
 			entry.busy = false
+			entry.failed = false
 			entry.playClock = os.clock()
 			touched(player, entry) -- новый снимок клиенту, надетые облики, таблица игроков
 			reloadedEvent:Fire(player)
 			return
 		end
+		entry.failed = status ~= "busy"
 	end
 end
 
@@ -301,7 +345,7 @@ local function loadPlayer(player)
 	local entry = { key = key, status = "loading" }
 	entries[player] = entry
 
-	local status, loaded, session = sessions:load(key)
+	local status, loaded, session, inbox = sessions:load(key)
 	local data
 	if status == "ok" then
 		data = Schema.migrate(loaded)
@@ -312,7 +356,8 @@ local function loadPlayer(player)
 		warn(("Профиль %s не загружен: %s"):format(key, tostring(loaded)))
 		data = Schema.defaults()
 		entry.status = "readonly"
-		entry.busy = status == "busy"
+		entry.busy = true
+		entry.failed = status ~= "busy"
 	end
 	local now = os.time()
 	if data.meta.created == 0 then
@@ -321,8 +366,7 @@ local function loadPlayer(player)
 	data.meta.lastJoin = now
 	data.meta.joins += 1
 	if status == "ok" then
-		flushPending(data) -- до rollRewards: бонус дня достаётся дню самого матча
-		applyWaiting(entry, data)
+		takeAll(entry, data, inbox) -- до rollRewards: бонус дня достаётся дню самого матча
 	end
 	Schema.rollRewards(data, now)
 	entry.data = data
@@ -331,6 +375,9 @@ local function loadPlayer(player)
 	if entries[player] ~= entry or player.Parent ~= Players then
 		-- Игрок ушёл, пока профиль грузился: сразу отпускаем
 		saveEntry(player, entry, true)
+		if unposted[entry] then
+			task.spawn(finishRelease, player, entry) -- не загрузился: итоги идут в ящик
+		end
 		return
 	end
 	updateLeaderstats(player, data)
@@ -358,9 +405,22 @@ local function lockStillOurs(entry)
 	return os.time() - (entry.lockAt or 0) < sessions.lockStale - LOCK_MARGIN
 end
 
-local function finishRelease(player, entry)
+finishRelease = function(player, entry)
 	-- сначала дадим доработать остальным обработчикам PlayerRemoving этого же кадра
 	task.wait()
+	-- итоги для ящика: метка не нужна, поэтому повторяем все паузы
+	if not postWaiting(entry) then
+		for _, pause in ipairs(RELEASE_RETRY) do
+			task.wait(pause)
+			if postWaiting(entry) then
+				break
+			end
+		end
+		if unposted[entry] then
+			warn(("Профиль %s: итоги матчей так и не записаны после выхода игрока"):format(entry.key))
+			unposted[entry] = nil
+		end
+	end
 	if entry.data and not saveEntry(player, entry, true) then
 		for _, pause in ipairs(RELEASE_RETRY) do
 			if entry.released or entry.status ~= "ok" then
@@ -460,7 +520,7 @@ function Profiles.onReloaded(fn)
 	end)
 end
 
--- Сейчас у игрока временная копия: настоящий профиль занят другим сервером, пробуем загрузить его снова
+-- Сейчас у игрока временная копия: настоящий профиль занят или не загрузился, пробуем загрузить его снова
 function Profiles.isBusy(player)
 	local entry = entries[player]
 	return entry ~= nil and entry.busy == true
@@ -552,13 +612,20 @@ function Profiles.finishMatch(player, result, matchMode, matchId, tutorial, info
 		-- статистика целиком или в очередь повтора, награды ровно один раз (PlayerStats.finishMatch)
 		return PlayerStats.finishMatch(data, result, matchMode, now, key, race or data.lastRace, tutorial, info, MatchRewards, warn)
 	end
-	-- настоящего профиля ещё нет: запоминаем итог до загрузки (карточки у грузящегося профиля не будет)
+	-- настоящего профиля здесь нет: итог ждёт загрузки и уходит в ящик (карточки у грузящегося профиля не будет)
 	local entry = entryOf(player)
 	if entry and (not entry.data or entry.busy) then
 		entry.waiting = entry.waiting or {}
-		if #entry.waiting < WAITING_MAX then
-			table.insert(entry.waiting, apply)
-		else
+		local known = false
+		for _, item in ipairs(entry.waiting) do
+			known = known or item.key == key
+		end
+		if not known and #entry.waiting < WAITING_MAX then
+			table.insert(entry.waiting, { key = key, result = result, mode = matchMode, now = now, race = race,
+				tutorial = tutorial, info = Schema.deepCopy(type(info) == "table" and info or {}) })
+			unposted[entry] = true
+			task.spawn(postWaiting, entry)
+		elseif not known then
 			warn(("Профиль %s так и не загружен, итог матча %s не сохранён"):format(entry.key, key))
 		end
 	end
@@ -578,6 +645,7 @@ function Profiles.sendReward(player, out)
 	end
 	local entry = entries[player]
 	out.note = entry and statusNote(entry) or nil
+	out.later = entry ~= nil and entry.busy == true -- временная копия: награды внесём в настоящий профиль потом
 	out.saving = entry ~= nil and entry.status == "ok"
 	cardSeq += 1
 	out.card = cardSeq
@@ -604,6 +672,14 @@ function Profiles.saveBeforeMove(players)
 			pending += 1
 			task.spawn(function()
 				if not saveEntry(p, entry, false) then
+					allOk = false
+				end
+				pending -= 1
+			end)
+		elseif entry and unposted[entry] then
+			pending += 1
+			task.spawn(function()
+				if not postWaiting(entry) then
 					allOk = false
 				end
 				pending -= 1
@@ -802,6 +878,13 @@ game:BindToClose(function()
 				pending -= 1
 			end)
 		end
+	end
+	for entry in pairs(unposted) do -- итоги, которым не досталось настоящего профиля
+		pending += 1
+		task.spawn(function()
+			postWaiting(entry)
+			pending -= 1
+		end)
 	end
 	local deadline = os.clock() + 25
 	while pending > 0 and os.clock() < deadline do

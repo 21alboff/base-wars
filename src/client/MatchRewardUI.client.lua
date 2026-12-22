@@ -296,7 +296,7 @@ local function render()
 		hintText.TextColor3 = GOLD
 	elseif out.note then
 		-- полный текст причины игрок видел при входе (ProfileUI), здесь коротко
-		hint = "Сохранение не работает: награды не запишутся."
+		hint = out.later and "Прогресс не загружен: начислим, когда загрузится." or "Сохранение не работает: награды не запишутся."
 		hintText.TextColor3 = GOLD
 	elseif out.claimText then
 		hint = out.claimText

@@ -108,6 +108,115 @@ do
 	check(stored(5).currencies.seals == 500 + WIN, "и записан")
 end
 
+-- saveBeforeMove ждёт записи, поэтому идёт в своём потоке
+local function moveSave(p, seconds)
+	local result
+	task.spawn(function()
+		result = Profiles.saveBeforeMove({ p })
+	end)
+	advance(seconds)
+	return result
+end
+
+-- Чужой сервер держит профиль, пока не позовут stop()
+local function holdLock(id, seals)
+	local old = Schema.migrate(nil)
+	old.currencies.seals = seals
+	lockBy(id, old)
+	local held = true
+	task.spawn(function()
+		while held do
+			task.wait(30)
+			if held then
+				memory.data["p_" .. id].lock.t = os.time()
+			end
+		end
+	end)
+	return function()
+		held = false
+		memory.data["p_" .. id].lock = nil
+	end
+end
+
+-- Профиль занят, игрок доиграл и вышел до догрузки: итог ждёт в ящике до следующего входа (отчёт dot 131)
+do
+	local release = holdLock(31, 500)
+	local p = join(31)
+	advance(70)
+	for _ = 1, 12 do
+		finish(p, "g") -- повторы одного итога не вытесняют следующий
+	end
+	Profiles.sendReward(p, finish(p, "h"))
+	check(sent[#sent][3].later == true, "карточка говорит, что награды начислят позже")
+	check(moveSave(p, 1) == true, "итоги записаны до переноса")
+	leave(p)
+	advance(1)
+	check(stored(31).currencies.seals == 500 and select(2, stored(31)).session == "other", "чужие данные и метка целы")
+	release()
+	local again = join(31)
+	local want = 500 + WIN + MatchRewards.SEALS.win
+	check(Profiles.get(again).currencies.seals == want and Profiles.get(again).stats.matches == 2,
+		"оба матча начислены при входе: " .. tostring(Profiles.get(again).currencies.seals))
+	leave(again)
+	advance(1)
+	check(stored(31).currencies.seals == want and memory.data["p_31"].inbox == nil, "записано, ящик пуст")
+	local third = join(31)
+	check(Profiles.get(third).currencies.seals == want, "третий вход ничего не добавляет")
+	leave(third)
+	advance(1)
+end
+
+-- Итог пришёл в ящик, когда профиль уже открыт здесь: вносится при автосохранении
+do
+	local p = join(32)
+	advance(1)
+	memory.data["p_32"].inbox = { { key = "far:1", result = "win", mode = "bot", now = os.time(), info = { mode = "bot" } } }
+	advance(130)
+	check(Profiles.get(p).currencies.seals == WIN and memory.data["p_32"].inbox == nil, "итог с другого сервера внесён, ящик пуст")
+	leave(p)
+	advance(1)
+	check(stored(32).currencies.seals == WIN, "и записан один раз")
+end
+
+-- Хранилище не отвечало при входе и ожило: профиль догружается, матч не потерян
+do
+	local old = Schema.migrate(nil)
+	old.currencies.seals = 100
+	memory.data["p_33"] = { data = old }
+	local real = memory.UpdateAsync
+	memory.UpdateAsync = function() error("хранилище лежит") end
+	local p = join(33)
+	advance(20)
+	check(Profiles.status(p) == "readonly" and Profiles.isBusy(p), "временная копия после ошибки")
+	finish(p, "i")
+	advance(40)
+	memory.UpdateAsync = real
+	advance(120)
+	check(Profiles.status(p) == "ok" and Profiles.get(p).currencies.seals == 100 + WIN,
+		"после ошибки профиль догружен с итогом: " .. tostring(Profiles.get(p).currencies.seals))
+	leave(p)
+	advance(1)
+	check(stored(33).currencies.seals == 100 + WIN, "и записан")
+end
+
+-- Хранилище лежит, игрок доиграл и вышел: итог попадает в ящик, когда оно оживёт
+do
+	local real = memory.UpdateAsync
+	memory.UpdateAsync = function() error("хранилище лежит") end
+	local p = join(34)
+	advance(20)
+	finish(p, "j")
+	check(moveSave(p, 20) == false, "до переноса записать не удалось")
+	leave(p)
+	advance(30)
+	memory.UpdateAsync = real
+	advance(120)
+	local again = join(34)
+	check(Profiles.get(again).currencies.seals == WIN, "итог дождался входа: " .. tostring(Profiles.get(again).currencies.seals))
+	leave(again)
+	advance(1)
+end
+
 -- Выбранный замок (раса): сохранённый ставится при входе, выбор игрока важнее, занятый профиль не путает
 do
 	local other = Races.Order[2] == Races.Default and Races.Order[1] or Races.Order[2]
