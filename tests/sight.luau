@@ -126,6 +126,12 @@ attrs.GatesLocked = true
 check(Sight.shotAt(me, foe, {}, 1) == nil, "в передышку и свои ворота закрыты")
 gateWorld()
 check(Sight.shotAt(vec(-20, 3, 0), foe, {}, 1) == nil, "издалека свои ворота опущены")
+gateWorld()
+for x = 6, 14 do
+	local p = Sight.landing(vec(-8, 3, 0), vec(x, 3, 0), {})
+	check(p ~= nil and (p.X <= 8.5 or p.X >= 11.5), "рывок не кончается в створке своих ворот (" .. x .. ")")
+end
+check(Sight.landing(vec(-8, 3, 0), vec(14, 3, 0), {}).X == 14, "за открытые свои ворота рывок пролетает")
 gate.a.Broken = true
 check(Sight.shotAt(vec(-20, 3, 0), foe, {}, 2) ~= nil, "поднятые боем ворота открыты всем")
 
@@ -175,11 +181,11 @@ end
 for _, y0 in ipairs({ -2, -1.5, -1, 0, 1 }) do
 	river()
 	local start = vec(0, y0, 0)
-	local p = Sight.landing(start, Sight.reach(start, vec(18, y0, 0), {}, 1), {}, 1)
+	local p = Sight.landing(start, Sight.reach(start, vec(18, y0, 0), {}, 1), {})
 	check(p ~= nil and not inside(p) and p.Y < 5 and p.Y > -3, "рывок из реки к мосту не ставит героя в настил (" .. y0 .. ")")
 	start = vec(30, y0, 8.5)
 	river()
-	p = Sight.landing(start, Sight.reach(start, vec(48, y0, 8.5), {}, 1), {}, 1)
+	p = Sight.landing(start, Sight.reach(start, vec(48, y0, 8.5), {}, 1), {})
 	check(p == nil or not inside(p), "под самим мостом рывок отказывает или герой встаёт сверху (" .. y0 .. ")")
 end
 river()

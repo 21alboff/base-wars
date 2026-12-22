@@ -945,6 +945,19 @@ end)
 ------------------------------------------------------------------
 -- Толчок своего героя (тычок врага)
 ------------------------------------------------------------------
+local pushing = nil -- действующий толчок: { lv, until_ }
+-- Героя перенесли (Скачок, рывок, алтарь): прежний толчок на новом месте не продолжается (отчёт dot 130)
+local function stopPush()
+	local p = pushing
+	pushing = nil
+	if p and p.lv.Parent and os.clock() < p.until_ then
+		p.lv:Destroy()
+		if root then
+			root.AssemblyLinearVelocity = Vector3.zero
+		end
+	end
+end
+
 local function pushSelf(velocity, duration)
 	if not alive() then
 		return
@@ -960,6 +973,7 @@ local function pushSelf(velocity, duration)
 	if velocity.Y > 0 then
 		humanoid:ChangeState(Enum.HumanoidStateType.Freefall)
 	end
+	pushing = { lv = lv, until_ = os.clock() + duration }
 	Debris:AddItem(lv, duration)
 	Debris:AddItem(att, duration)
 end
@@ -1155,6 +1169,10 @@ UserInputService.WindowFocusReleased:Connect(resetGestures)
 -- Тычок по своему герою
 ------------------------------------------------------------------
 KnockEvent.OnClientEvent:Connect(function(data)
+	if typeof(data) == "table" and data.cancel then
+		stopPush()
+		return
+	end
 	if typeof(data) ~= "table" or typeof(data.velocity) ~= "Vector3" then
 		return
 	end

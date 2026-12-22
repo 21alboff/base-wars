@@ -28,7 +28,7 @@ local Sight = require(Shared:WaitForChild("Sight"))
 local HC = Config.HeroClasses
 local Skills = {}
 
-local deps = nil -- { broadcastHit, notify, swordHit, heal }
+local deps = nil -- { broadcastHit, notify, swordHit, heal, stopPush }
 local state = {} -- [Player] = { ... }
 local summons = {} -- [Model] = { owner, hum, root, untilT, nextHit, hits }
 local GC = Config.Goblin
@@ -497,11 +497,12 @@ Cast.mage = {
 			end
 			-- скачок останавливается перед стеной, а не переносит сквозь неё
 			local to = Sight.reach(from, from + look * len, { player.Character }, player:GetAttribute("MatchSide"))
-			local landing = Sight.landing(from, to, { player.Character }, player:GetAttribute("MatchSide"))
+			local landing = Sight.landing(from, to, { player.Character })
 			if not landing then
 				return noRoom(player, root, "нет места для скачка")
 			end
 			player.Character:PivotTo(CFrame.lookAt(landing, landing + look))
+			deps.stopPush(player)
 			tagFx(ringFx(landing, sk.burstRadius, classColor(player), 0.45), "mage.Q.A", player, { FxFrom = from })
 			for _, model in ipairs(near(player, landing, sk.burstRadius)) do
 				hitCreep(player, model, Levels.byRank(sk.burst, rank), landing, "medium")
@@ -576,12 +577,13 @@ Cast.rogue = {
 			-- рывок упирается в первую стену и бьёт только тех, кто до неё
 			local to = Sight.reach(from, from + look * sk.distance, { player.Character }, player:GetAttribute("MatchSide"))
 			local victims = inLine(player, from, look, math.max(1, flat(to - from).Magnitude), sk.width)
-			local landing = Sight.landing(from, to, { player.Character }, player:GetAttribute("MatchSide"))
+			local landing = Sight.landing(from, to, { player.Character })
 			if not landing then
 				return noRoom(player, root, "нет места для рывка")
 			end
 			tagFx(boltFx(from, landing, Color3.fromRGB(140, 240, 140), 0.25), "rogue.Q.A", player)
 			player.Character:PivotTo(CFrame.lookAt(landing, landing + look))
+			deps.stopPush(player)
 			stOf(player).dashKillWindow = now() + 1
 			for _, model in ipairs(victims) do
 				hitCreep(player, model, Levels.byRank(sk.hits, rank), from, "medium")
