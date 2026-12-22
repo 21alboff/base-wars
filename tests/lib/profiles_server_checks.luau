@@ -146,7 +146,8 @@ do
 	for _ = 1, 12 do
 		finish(p, "g") -- повторы одного итога не вытесняют следующий
 	end
-	finish(p, "h")
+	Profiles.sendReward(p, finish(p, "h"))
+	check(sent[#sent][3].later == true, "карточка говорит, что награды начислят позже")
 	check(moveSave(p, 1) == true, "итоги записаны до переноса")
 	leave(p)
 	advance(1)

@@ -317,6 +317,7 @@ local services = {
 	Players = { LocalPlayer = player },
 	ReplicatedStorage = replicated,
 	UserInputService = UIS,
+	ProximityPromptService = { PromptTriggered = Signal() }, -- лавка торговца открывает «Коллекцию»
 	GuiService = { GetGuiInset = function()
 		return Vector2.new(0, INSET)
 	end },

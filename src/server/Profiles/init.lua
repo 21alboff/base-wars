@@ -645,6 +645,7 @@ function Profiles.sendReward(player, out)
 	end
 	local entry = entries[player]
 	out.note = entry and statusNote(entry) or nil
+	out.later = entry ~= nil and entry.busy == true -- временная копия: награды внесём в настоящий профиль потом
 	out.saving = entry ~= nil and entry.status == "ok"
 	cardSeq += 1
 	out.card = cardSeq
