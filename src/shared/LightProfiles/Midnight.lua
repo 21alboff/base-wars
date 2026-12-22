@@ -32,7 +32,8 @@ return {
 	-- на телефоне горят только фонари на пути от входа, остальное держит фон: он ещё светлее
 	Lite = {
 		Brightness = 2.4,
-		Exposure = 0.7,
+		Ambient = { 176, 192, 238 },
+		OutdoorAmbient = { 180, 196, 242 },
 	},
 	NoSky = { SkyLight = 0, SkyReflect = 0 },
 }
