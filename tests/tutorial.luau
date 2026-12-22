@@ -166,10 +166,13 @@ do
 	local mode = Modes.get(T.NEXT_MODE)
 	check(mode ~= nil and mode.vsBots, "после урока зовём в режим против бота")
 	local quoted = "«" .. (mode and mode.name or "?") .. "»"
-	for _, t in ipairs({ T.NEXT.pc, T.NEXT.touch, T.text("finish", false), T.text("finish", true) }) do
+	for _, t in ipairs({ T.NEXT.pc, T.NEXT.touch }) do
 		check(string.find(t, quoted, 1, true) ~= nil, "текст зовёт в круг " .. quoted .. ": " .. t)
 	end
 	check(utf8.len(T.NEXT.touch) <= 64, "приглашение на телефоне в две строки")
+	for _, touchMode in ipairs({ false, true }) do
+		check(string.find(T.text("finish", touchMode), "после конца боя", 1, true) ~= nil, "финал говорит, когда будет награда")
+	end
 	check(T.nextHint({}) == "go", "в лобби зовём в круг")
 	check(T.nextHint({ zone = true, panel = true, difficulty = true }) == "pick", "в круге обводим сложность")
 	check(T.nextHint({ zone = true, panel = true }) == "go", "в чужом круге показываем нужный")
