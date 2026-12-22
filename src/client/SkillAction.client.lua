@@ -22,11 +22,17 @@ local Config = require(Shared:WaitForChild("Config"))
 local Poses = require(Shared:WaitForChild("SkillPoses"))
 local Geo = require(Shared:WaitForChild("MapGeo")).new(Config)
 
+local LiteMode = require(script.Parent:WaitForChild("LiteMode"))
+
 local player = Players.LocalPlayer
 local rng = Random.new()
-local G = Config.Graphics or {}
-local DENSITY = math.clamp((G.MaxFxParts or 180) / 180, 0.35, 1) -- облегчённая графика: осколков и силуэтов меньше
-local FX_DISTANCE = 200
+local DENSITY, FX_DISTANCE -- в лёгкой графике осколков и силуэтов меньше и видны они только рядом
+local function readGraphics()
+	DENSITY = math.clamp(LiteMode.get("MaxFxParts", 180) / 180, 0.35, 1)
+	FX_DISTANCE = LiteMode.isOn() and 110 or 200
+end
+readGraphics()
+LiteMode.Changed:Connect(readGraphics)
 local BODY_REACH = 10 -- тело летит последние столько стадов, остальной путь показывают силуэты
 local FADE_IN, FADE_OUT = 0.05, 0.15
 local UPRIGHT = CFrame.Angles(0, 0, math.rad(90))
@@ -116,8 +122,9 @@ end
 
 -- Силуэт героя: крупные части тела цветом класса, тают на месте
 local GHOST = { "Head", "UpperTorso", "LowerTorso", "RightUpperArm", "LeftUpperArm", "RightUpperLeg", "LeftUpperLeg", "RightLowerLeg", "LeftLowerLeg" }
+local GHOST_LITE = { "Head", "UpperTorso", "LowerTorso" }
 local function ghost(character, shift, color, life)
-	for _, name in ipairs(GHOST) do
+	for _, name in ipairs(LiteMode.isOn() and GHOST_LITE or GHOST) do
 		local b = character:FindFirstChild(name)
 		if b and b:IsA("BasePart") then
 			local p = fxPart(Enum.PartType.Block, b.Size * 0.95, b.CFrame + shift, color, nil, 0.45)
@@ -355,6 +362,9 @@ local function startSkill(a, slot, variant)
 	a.skill, a.start, a.slot = skill, os.clock(), slot
 	a.exitAt, a.struck, a.slashed = nil, false, false
 	a.staff = isStaff(a.character)
+	if not joint(a.character, "rs") then
+		return -- тело R6: суставы другие, поз для него нет, пусть остаётся обычный взмах
+	end
 	a.character:SetAttribute("SkillPose", true) -- плечо отпускает HeroCombat, след клинка включает WeaponLook
 	if a.mine then
 		feel("Kick", rng:NextNumber() < 0.5 and -2 or 2, -0.8, 6)
@@ -420,7 +430,17 @@ local function watchJump(a, now)
 	if not dash or not dash.travel or a.holder:GetAttribute("Skill_Q") ~= "A" then
 		return
 	end
+	local readyAt = a.holder:GetAttribute("CD_Q")
 	local cast = a.castAt and now - a.castAt < 0.6 and a.slot == "Q" and not a.travel
+	if not cast and a.holder:GetAttribute("Stock_Q") == nil and type(readyAt) == "number" and readyAt > workspace:GetServerTimeNow() + 0.3
+		and not (a.castAt and now - a.castAt < 0.6) then
+		-- способность перезаряжается: это перенос игрой (алтарь, возврат в лобби). Или перезарядка уже пришла,
+		-- а её событие ещё нет: тогда движение начнёт onCast по запомненному прыжку
+		if d >= 3 + 26 * dt and d <= 30 then
+			a.maybe = { from = last, to = pos, at = now }
+		end
+		return
+	end
 	if d > 30 or d < (cast and 3 + 26 * dt or 5 + 45 * dt) then
 		return
 	end
@@ -443,9 +463,26 @@ local function onCast(a, slot)
 	end
 	a.castAt = now
 	startSkill(a, slot, variant)
+	local m = a.maybe
+	a.maybe = nil
+	if slot == "Q" and m and now - m.at < 0.3 and a.skill and a.skill.travel then
+		a.castAt = nil
+		startTravel(a, m.from, m.to)
+	end
 end
 
 local function stepActor(a, now)
+	if a.hum.Health <= 0 then
+		-- погиб посреди способности: поза, полёт и камера дальше не идут
+		if a.skill or a.down then
+			a.down = nil
+			stopSkill(a)
+		end
+		if a.mine then
+			glide = nil
+		end
+		return
+	end
 	watchJump(a, now)
 	if a.down then
 		local d = a.down

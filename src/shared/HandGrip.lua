@@ -47,7 +47,7 @@ end
 -- На сколько поднять посох в кулаке, чтобы у невысокого героя он не уходил нижним концом в землю
 function HandGrip.staffLift(character, hand)
 	local h = HandGrip.restHeight(character, hand)
-	return h and math.clamp(STAFF_BELOW - h, 0, 1.8) or 0
+	return h and math.clamp(STAFF_BELOW - h, 0, 2.1) or 0
 end
 
 return HandGrip
