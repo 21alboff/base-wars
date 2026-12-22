@@ -3830,7 +3830,22 @@ if SCENARIO == "ui" then
 			human.MaxHealth, human.Health, human.WalkSpeed = 100, 100, 16
 			human.Parent = localPlayer.Character
 			local render = game:GetService("RunService").RenderStepped
-			for _, p in ipairs(require("HomeWorlds").get("Kingdom").plots) do
+			local plays = {}
+			for _, race in ipairs({ "Kingdom", "Midnight", "Temple", "Pirates" }) do
+				for _, plot in ipairs(require("HomeWorlds").get(race).plots) do
+					if plot.work then
+						table.insert(plays, { race = race, plot = plot })
+						for _, r in ipairs(plot.work.results or {}) do
+							if utf8.len(r) * 14 * 0.56 > 2 * 280 then
+								bad("занятие " .. plot.id .. ": не влезает «" .. r .. "»")
+							end
+						end
+					end
+				end
+			end
+			for _, p in ipairs(plays) do
+				localPlayer:SetAttribute("HomeRace", p.race)
+				p = p.plot
 				local prompt = Instance.new("ProximityPrompt")
 				prompt.Name = "HomePlay"
 				prompt:SetAttribute("Plot", p.id)
@@ -3841,8 +3856,13 @@ if SCENARIO == "ui" then
 				end
 				inside(panel, "занятие " .. p.id)
 				finger(find("HomePlay", "Leave"), "занятие " .. p.id .. ", выход", 44)
-				for _ = 1, 4 do
+				for turn = 1, 60 do
 					render:__fire(0.3)
+					if turn % 5 == 0 and find("HomePlay", "Pad1").Visible then
+						finger(find("HomePlay", "Pad4"), "занятие " .. p.id .. ", кнопка", 44)
+						inside(find("HomePlay", "Pad4"), "занятие " .. p.id .. ", кнопка")
+						find("HomePlay", "Pad" .. (turn // 5 % 4 + 1)).Activated:__fire()
+					end
 					if find("HomePlay", "Act").Visible then
 						find("HomePlay", "Act").Activated:__fire()
 					end
@@ -3850,12 +3870,14 @@ if SCENARIO == "ui" then
 						bad("занятие " .. p.id .. ": не влезает «" .. line.Text .. "»")
 					end
 				end
+				heartbeat:__fire(1) -- карточка задания прячется на время занятия
 				apart({ { panel, "занятие " .. p.id }, { find("HomeQuest", "Step"), "карточка задания" }, { find("HomeBaseUI", "CollectionButton").Parent, "плашка замка" } })
 				find("HomePlay", "Leave").Activated:__fire()
-				if shown(panel) or human.WalkSpeed ~= 16 or human.Sit or workspace:FindFirstChild("HomePlayGate") then
+				if shown(panel) or human.WalkSpeed ~= 16 or human.Sit or workspace:FindFirstChild("HomePlayGate") or workspace:FindFirstChild("HomePlayShot") or root.Anchored then
 					bad("занятие " .. p.id .. " не убрало за собой")
 				end
 			end
+			localPlayer:SetAttribute("HomeRace", "Kingdom")
 			for _, name in ipairs({ "InHomeBase", "HomeRace", "HomeOrigin" }) do
 				localPlayer:SetAttribute(name, nil)
 			end
