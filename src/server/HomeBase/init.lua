@@ -213,7 +213,7 @@ local function arch(parent, cf, title, color, promptText, attr)
 	veil.CastShadow = false
 	local sign = Instance.new("BillboardGui")
 	sign.Size = UDim2.fromOffset(220, 34)
-	sign.StudsOffset = Vector3.new(0, 7.5, 0)
+	sign.StudsOffset = Vector3.new(0, 7.5, 6) -- ближе к игроку, чем стена и сама арка: иначе они срезают буквы
 	sign.MaxDistance = 90
 	sign.Parent = veil
 	local label = Instance.new("TextLabel")
