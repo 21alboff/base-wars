@@ -700,6 +700,23 @@ function Inst:Fire(...)
 	self.Event:__fire(...)
 end
 
+-- Метки: CollectionService и part:AddTag — один список
+local tags = {}
+local function tagList(tag)
+	tags[tag] = tags[tag] or {}
+	return tags[tag]
+end
+function Inst:AddTag(a, b)
+	local who, tag = b and a or self, b or a -- service:AddTag(part, tag) и part:AddTag(tag)
+	if not table.find(tagList(tag), who) then
+		table.insert(tagList(tag), who)
+	end
+end
+function Inst:HasTag(a, b) return table.find(tagList(b or a), b and a or self) ~= nil end
+function Inst:GetTagged(tag) return table.clone(tagList(tag)) end
+function Inst:GetInstanceAddedSignal() return { Connect = function() end } end
+function Inst:GetInstanceRemovedSignal() return { Connect = function() end } end
+
 -- Группы столкновений: ошибка на незнакомое имя, как в Roblox
 local groups = { Default = true }
 function Inst:IsCollisionGroupRegistered(name) return groups[name] == true end
