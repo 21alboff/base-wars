@@ -1,0 +1,13 @@
+{
+ "comment": "Жители Королевства, работники зданий своей базы, со скелетом. Слеплены скриптом Blender: /mnt/project-files/blender-proba/zhiteli/workers.py. Картинка одна на всех, WorkerSkin. Загрузка: hdcloud.py upload tools/hdcloud/workers.json --out ПАПКА",
+ "items": [
+  {"name": "Worker_Forge", "yaw": 180},
+  {"name": "Worker_Tavern", "yaw": 180},
+  {"name": "Worker_Stable", "yaw": 180},
+  {"name": "Worker_Market", "yaw": 180},
+  {"name": "Worker_Winery", "yaw": 180},
+  {"name": "Worker_Chapel", "yaw": 180},
+  {"name": "Worker_Mill", "yaw": 180},
+  {"name": "Worker_Lighthouse", "yaw": 180}
+ ]
+}

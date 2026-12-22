@@ -103,6 +103,8 @@ src/shared/Economy.lua             — лавка гоблина в лобби: 
 src/shared/ShopProducts.lua        — номера товаров за Robux из кабинета; пока 0, кнопки Robux нет
 src/server/LobbyShopServer.server.lua — покупки за печати и выдача оплаченного за Robux (ProcessReceipt)
 src/client/LobbyShopUI.client.lua  — окно лавки гоблина в лобби
+src/shared/TestMode.lua            — тестовый режим с бесконечной валютой: копия прогресса, настоящий не меняется (включается в лавке, раздел «Бусты»)
+src/server/TestModeServer.server.lua — кому он доступен: всем в Studio, в опубликованной игре только владельцу
 tests/economy.luau          — доход, покупки, выдача за Robux и темп прокачки по дням
 tests/trials.luau           — Коридор: прокачка оружия, манекен, бусты, залы, облики, печати и запас по времени на каждом уровне
 src/client/SkillsUI.client.lua     — уровень героя, панель способностей, выбор варианта и карточек, выбор класса

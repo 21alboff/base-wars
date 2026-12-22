@@ -125,6 +125,8 @@ local SKINS = {
 	{ "Lobby_Bank", "BankSkin" },
 	{ "Goblin_Banker", "BankerSkin" },
 	{ "Goblin_Steward", "StewardSkin" },
+	{ "Ogre_Guard_2", "Ogre2Skin" }, -- раньше первого: имя начинается так же
+	{ "Ogre_Guard", "OgreSkin" },
 	{ "Prop_QuestMark", "StewardSkin" },
 	{ "Prop_BankCoin", "BankSkin" },
 	{ "Lobby_Lamp", "PlazaSkin" },
@@ -165,6 +167,7 @@ local SKINS = {
 	{ "Lotus_", "LotusSkin" },
 	{ "Home_", "IslandSkin" }, -- здания острова Королевства, своя база
 	{ "Isle_", "VillageSkin" }, -- дома деревни у своего замка
+	{ "Worker_", "WorkerSkin" }, -- жители Королевства, работники зданий
 	{ "Work_", "VillageSkin" }, -- лесопилка, рудник и стол с договором
 }
 local function skin(folder)

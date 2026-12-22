@@ -2800,7 +2800,7 @@ if SCENARIO == "home" then
 		end
 	end
 	for _, m in ipairs(model:GetDescendants()) do -- в игре детали под готовой моделью убирает LobbyHD
-		if string.match(tostring(m:GetAttribute("HD")), "^Work_") then
+		if string.match(tostring(m:GetAttribute("HD")), "^Work") then
 			m:ClearAllChildren()
 		end
 	end
@@ -3345,9 +3345,11 @@ if SCENARIO == "ui" then
 	require("TutorialUI")
 	require("MatchRewardUI")
 	require("CollectionUI")
+	localPlayer:SetAttribute("TestAllowed", true) -- в «Бустах» видна строка тестового режима
 	require("LobbyShopUI")
 	require("HomeQuestUI")
 	require("HomePlay")
+	require("HomeWorkers")
 	task.spawn(function() require("HomePlots") end)
 	require("StatsUI")
 	-- профиль игрока для коллекции: часть наград открыта, нашивка надета
@@ -3830,7 +3832,22 @@ if SCENARIO == "ui" then
 			human.MaxHealth, human.Health, human.WalkSpeed = 100, 100, 16
 			human.Parent = localPlayer.Character
 			local render = game:GetService("RunService").RenderStepped
-			for _, p in ipairs(require("HomeWorlds").get("Kingdom").plots) do
+			local plays = {}
+			for _, race in ipairs({ "Kingdom", "Midnight", "Temple", "Pirates" }) do
+				for _, plot in ipairs(require("HomeWorlds").get(race).plots) do
+					if plot.work then
+						table.insert(plays, { race = race, plot = plot })
+						for _, r in ipairs(plot.work.results or {}) do
+							if utf8.len(r) * 14 * 0.56 > 2 * 280 then
+								bad("занятие " .. plot.id .. ": не влезает «" .. r .. "»")
+							end
+						end
+					end
+				end
+			end
+			for _, p in ipairs(plays) do
+				localPlayer:SetAttribute("HomeRace", p.race)
+				p = p.plot
 				local prompt = Instance.new("ProximityPrompt")
 				prompt.Name = "HomePlay"
 				prompt:SetAttribute("Plot", p.id)
@@ -3841,8 +3858,13 @@ if SCENARIO == "ui" then
 				end
 				inside(panel, "занятие " .. p.id)
 				finger(find("HomePlay", "Leave"), "занятие " .. p.id .. ", выход", 44)
-				for _ = 1, 4 do
+				for turn = 1, 60 do
 					render:__fire(0.3)
+					if turn % 5 == 0 and find("HomePlay", "Pad1").Visible then
+						finger(find("HomePlay", "Pad4"), "занятие " .. p.id .. ", кнопка", 44)
+						inside(find("HomePlay", "Pad4"), "занятие " .. p.id .. ", кнопка")
+						find("HomePlay", "Pad" .. (turn // 5 % 4 + 1)).Activated:__fire()
+					end
 					if find("HomePlay", "Act").Visible then
 						find("HomePlay", "Act").Activated:__fire()
 					end
@@ -3850,10 +3872,48 @@ if SCENARIO == "ui" then
 						bad("занятие " .. p.id .. ": не влезает «" .. line.Text .. "»")
 					end
 				end
+				heartbeat:__fire(1) -- карточка задания прячется на время занятия
 				apart({ { panel, "занятие " .. p.id }, { find("HomeQuest", "Step"), "карточка задания" }, { find("HomeBaseUI", "CollectionButton").Parent, "плашка замка" } })
 				find("HomePlay", "Leave").Activated:__fire()
-				if shown(panel) or human.WalkSpeed ~= 16 or human.Sit or workspace:FindFirstChild("HomePlayGate") then
+				if shown(panel) or human.WalkSpeed ~= 16 or human.Sit or workspace:FindFirstChild("HomePlayGate") or workspace:FindFirstChild("HomePlayShot") or root.Anchored then
 					bad("занятие " .. p.id .. " не убрало за собой")
+				end
+			end
+			localPlayer:SetAttribute("HomeRace", "Kingdom")
+			-- работники со скелетом: все восемь поз считаются и двигают кости, голова поворачивается к игроку
+			local holder = Instance.new("Model")
+			holder:SetAttribute("Plot", "test")
+			holder.Parent = base
+			local bones = {}
+			root.CFrame = origin * CFrame.new(-6, 3, -6)
+			workspace.CurrentCamera.CFrame = origin
+			for _, look in ipairs({ "Forge", "Tavern", "Stable", "Market", "Winery", "Chapel", "Mill", "Lighthouse" }) do
+				local site = Instance.new("Model")
+				site:SetAttribute("HD", "Worker_" .. look)
+				site:SetAttribute("Frame", origin)
+				for _, name in ipairs({ "Spine", "Head", "LeftArm", "LeftForeArm", "RightArm", "RightForeArm" }) do
+					local bone = Instance.new("Bone")
+					bone.Name, bone.WorldCFrame, bone.Parent = name, origin * CFrame.Angles(0.3, 0.2, 0), site
+					table.insert(bones, { bone, look })
+				end
+				site.Parent = holder
+			end
+			for _ = 1, 40 do
+				render:__fire(0.1)
+			end
+			local moved = {}
+			for _, b in ipairs(bones) do
+				local q = b[1].Transform
+				if typeof(q) == "CFrame" then
+					moved[b[2]] = (moved[b[2]] or 0) + 1
+					if b[1].Name == "Head" and (origin.Rotation * CFrame.Angles(0.3, 0.2, 0) * q * CFrame.Angles(0.3, 0.2, 0):Inverse()).LookVector.X > -0.3 then
+						bad("работник " .. b[2] .. " не смотрит на игрока")
+					end
+				end
+			end
+			for _, look in ipairs({ "Forge", "Tavern", "Stable", "Market", "Winery", "Chapel", "Mill", "Lighthouse" }) do
+				if (moved[look] or 0) < 3 then
+					bad("работник " .. look .. " не двигается")
 				end
 			end
 			for _, name in ipairs({ "InHomeBase", "HomeRace", "HomeOrigin" }) do
@@ -4735,6 +4795,16 @@ if SCENARIO == "homeguard" then
 	pass(5)
 	send(N, "enter", "Midnight")
 	check(base.castles.Midnight and base.castles.Midnight.sawmill and base.castles.Midnight.quarry, "во второй базе здания работают сразу")
+
+	-- прогресс подменили (тестовый режим): замок убран, гость в лобби, новый стоит по новому прогрессу
+	send(N, "leave")
+	pass(2)
+	check(baseOf(N) ~= nil, "замок ещё стоит")
+	check(Home.reset(N) == true and baseOf(N) == nil and not Home.isInside(A), "после подмены прогресса замка и гостей в нём нет")
+	base.race, base.built = "Kingdom", { ["Kingdom.mill"] = true }
+	pass(5)
+	send(N, "enter")
+	check(Home.isInside(N) and baseOf(N):FindFirstChild("Plot_mill"):GetAttribute("Built") == true, "новый замок построен по новому прогрессу")
 
 	print(string.format("-- свой замок, вход и приглашения: проверок %d, ошибок %d", total, failed))
 	assert(failed == 0, "вход и приглашения в замке")

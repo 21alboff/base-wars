@@ -193,6 +193,20 @@ task.spawn(function()
 	if board and game:GetService("ServerStorage").HDModels:FindFirstChild("Lobby_Bank") then
 		board.Transparency = 1 -- у HD-кассы доска своя, остаётся надпись
 	end
+	for _, guard in ipairs(castle:GetChildren()) do -- огры-охранники
+		if guard.Name == "BankGuard" then
+			local h = guard:GetAttribute("Height")
+			local placed, ogre = pcall(HDModels.fitNamed, guard:GetAttribute("HDName"), guard:GetAttribute("Frame") * CFrame.new(0, 0, -0.8), { h, h, h }, guard)
+			if placed and ogre then
+				ogre.Name = "Ogre" -- по этому имени его оживляет клиент (OgreLife)
+				for _, d in ipairs(guard:GetChildren()) do
+					if d.Name == "OgrePart" then
+						d:Destroy()
+					end
+				end
+			end
+		end
+	end
 end)
 
 ------------------------------------------------------------------
