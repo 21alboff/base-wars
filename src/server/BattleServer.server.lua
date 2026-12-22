@@ -2585,9 +2585,9 @@ if ROOM then
 				local timeUp = os.clock() - room.firstAt >= Modes.ARRIVE_TIMEOUT
 				if Modes.allArrived(cfg, present) or timeUp then
 					-- мир строится несколько секунд: runMatch сам дождётся его
-					if not startRoom() then
-						break -- никто из ждавших не дошёл: сервер закроется сам, когда опустеет
-					end
+					-- никого из ждавших нет (вышли до начала): матч не запускается, а ждать продолжаем —
+					-- напарник мог задержаться и приехать, пока сервер ещё не закрылся
+					startRoom()
 				end
 			end
 		end

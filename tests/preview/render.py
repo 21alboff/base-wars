@@ -127,7 +127,8 @@ for f in sorted(os.listdir(os.path.join(ROOT, "src/server/Visuals"))) if os.path
 REQ = re.compile(r"require\(((?:[^()]|\([^()]*\))*)\)")
 
 
-def bundle(scenario):
+def bundle(scenario, driver="tests/preview/driver.luau", out="tests/preview/_bundle.luau"):
+    # driver и out — свои у tests/roomflow.py
     parts = [open(os.path.join(ROOT, "tests/preview/shim.luau"), encoding="utf8").read()]
     parts.append("local __MODULES, __CACHE = {}, {}\nlocal function __req(n)\n\tif __CACHE[n] == nil then\n\t\tassert(__MODULES[n], 'нет модуля ' .. n)\n\t\t__CACHE[n] = __MODULES[n]()\n\tend\n\treturn __CACHE[n]\nend\n")
 
@@ -141,10 +142,10 @@ def bundle(scenario):
     for name, path in MODULES.items():
         src = fix(open(os.path.join(ROOT, path), encoding="utf8").read())
         parts.append("__MODULES[%r] = function()\nlocal script = {}\n%s\nend\n" % (name, src))
-    drv = fix(open(os.path.join(ROOT, "tests/preview/driver.luau"), encoding="utf8").read())
+    drv = fix(open(os.path.join(ROOT, driver), encoding="utf8").read())
     scenario, _, race = scenario.partition("@")
     parts.append("local SCENARIO = %r\nlocal RACE = %s\n%s\n" % (scenario, ("%r" % race) if race else "nil", drv))
-    out = os.path.join(ROOT, "tests/preview/_bundle.luau")
+    out = os.path.join(ROOT, out)
     open(out, "w", encoding="utf8").write("\n".join(parts))
     return out
 

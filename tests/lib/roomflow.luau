@@ -1,0 +1,497 @@
+-- Сценарии переходов лобби ↔ комната матча (план dot, отчёт 146). Собирает и запускает tests/roomflow.py.
+
+------------------------------------------------------------------
+-- Время: каждый task.wait усыпляет свою корутину, будит их advance
+------------------------------------------------------------------
+local clock = 1000
+local sleepers, order = {}, 0
+os = setmetatable({ clock = function() return clock end, time = function() return math.floor(clock) end }, { __index = os })
+
+local function resume(co, ...)
+	local ok, err = coroutine.resume(co, ...)
+	if not ok then
+		error(debug.traceback(co, tostring(err)), 0)
+	end
+end
+local function sleep(t, co)
+	order += 1
+	table.insert(sleepers, { at = clock + math.max(t or 0, 0.03), n = order, co = co })
+end
+task = {}
+function task.wait(t)
+	local from = clock
+	sleep(t, coroutine.running())
+	coroutine.yield()
+	return clock - from
+end
+function task.spawn(f, ...)
+	resume(coroutine.create(f), ...)
+end
+function task.delay(t, f, ...)
+	local args = table.pack(...)
+	sleep(t, coroutine.create(function()
+		f(table.unpack(args, 1, args.n))
+	end))
+end
+function task.defer(f, ...)
+	task.delay(0, f, ...)
+end
+local function advance(seconds)
+	local target = clock + seconds
+	while true do
+		local best
+		for i, s in ipairs(sleepers) do
+			if s.at <= target and (not best or s.at < sleepers[best].at or (s.at == sleepers[best].at and s.n < sleepers[best].n)) then
+				best = i
+			end
+		end
+		if not best then
+			break
+		end
+		local s = table.remove(sleepers, best)
+		clock = math.max(clock, s.at)
+		resume(s.co)
+	end
+	clock = target
+end
+local function until_(cond, limit)
+	local stop = clock + limit
+	while not cond() and clock < stop do
+		advance(0.5)
+	end
+	return cond()
+end
+-- обработчики события идут каждый в своей корутине, как в Roblox
+local function fire(sig, ...)
+	for _, f in ipairs(table.clone(sig.handlers)) do
+		task.spawn(f, ...)
+	end
+end
+
+------------------------------------------------------------------
+-- Службы: переносы, игроки, профили
+------------------------------------------------------------------
+game.PlaceId = 777
+game.JobId = "job"
+game.PrivateServerId = ""
+game.PrivateServerOwnerId = 0
+rawset(game:GetService("RunService"), "IsStudio", function() return false end)
+
+local function copy(v)
+	if type(v) ~= "table" then
+		return v
+	end
+	local out = {}
+	for k, x in pairs(v) do
+		out[k] = copy(x)
+	end
+	return out
+end
+local baseNew = Instance.new
+Instance.new = function(class, parent)
+	local o = baseNew(class, parent)
+	if class == "TeleportOptions" then
+		local data
+		rawset(o, "SetTeleportData", function(_, d) data = copy(d) end)
+		rawset(o, "GetTeleportData", function() return data end)
+	end
+	return o
+end
+
+local Teleport = game:GetService("TeleportService")
+local moves = {} -- журнал переносов: { players, data, code, options }
+local refuse = 0 -- столько ближайших переносов Roblox отклонит сразу
+local failed = { handlers = {} }
+function failed:Connect(f)
+	table.insert(self.handlers, f)
+end
+rawset(Teleport, "TeleportInitFailed", failed)
+rawset(Teleport, "TeleportAsync", function(_, _place, players, options)
+	assert(#players > 0, "перенос без игроков")
+	for _, p in ipairs(players) do
+		assert(p.Parent == game:GetService("Players"), "переносим вышедшего игрока")
+	end
+	if refuse > 0 then
+		refuse -= 1
+		error("Roblox отказал")
+	end
+	table.insert(moves, { players = table.clone(players), data = options:GetTeleportData(), code = options.ReservedServerAccessCode, options = options })
+	return { ReservedServerAccessCode = "code" .. #moves }
+end)
+local function teleportFails(player, move)
+	fire(failed, player, "Failure", "сбой", 777, move.options)
+end
+
+local Players = game:GetService("Players")
+local list = {}
+rawset(Players, "__players", list)
+rawset(Players, "GetPlayerByUserId", function(_, id)
+	for _, p in ipairs(list) do
+		if p.UserId == id then
+			return p
+		end
+	end
+	return nil
+end)
+local function giveBody(p)
+	local body = Instance.new("Model")
+	body.Name = p.Name
+	local hum = Instance.new("Humanoid")
+	hum.MaxHealth, hum.Health, hum.WalkSpeed = 100, 100, 16
+	hum.Parent = body
+	local root = Instance.new("Part")
+	root.Name = "HumanoidRootPart"
+	root.CFrame = CFrame.new(workspace:FindFirstChild("LobbySpawn").Position + Vector3.new(0, 4, 0))
+	root.Parent = body
+	body.PrimaryPart = root
+	body.Parent = workspace
+	p.Character = body
+	fire(p.CharacterAdded, body)
+end
+-- join = { data = билет, body = false — персонаж ещё грузится }
+local function enter(id, join)
+	join = join or {}
+	local p = Instance.new("Player")
+	p.Name, p.DisplayName, p.UserId = "И" .. id, "Игрок" .. id, id
+	p.Parent = Players
+	rawset(p, "GetJoinData", function()
+		return { SourcePlaceId = join.data and 777 or nil, TeleportData = copy(join.data) }
+	end)
+	local waiting = {}
+	local added = p.CharacterAdded
+	added.Wait = function()
+		table.insert(waiting, coroutine.running())
+		return coroutine.yield()
+	end
+	added:Connect(function(body)
+		for _, co in ipairs(waiting) do
+			resume(co, body)
+		end
+		table.clear(waiting)
+	end)
+	table.insert(list, p)
+	fire(Players.PlayerAdded, p)
+	if join.body ~= false then
+		giveBody(p)
+	end
+	return p
+end
+local function leave(p)
+	fire(Players.PlayerRemoving, p)
+	table.remove(list, table.find(list, p))
+	p.Parent = nil
+end
+
+local Profiles = require("Profiles")
+local save = { ok = true, takes = 0, calls = 0 }
+Profiles.saveBeforeMove = function()
+	save.calls += 1
+	if save.takes > 0 then
+		task.wait(save.takes)
+	end
+	return save.ok
+end
+
+------------------------------------------------------------------
+-- Помощники проверок
+------------------------------------------------------------------
+local Modes, Config = require("Modes"), require("Config")
+local BotHero = require("BotHero")
+local CLASS = Config.HeroClasses.order[2] -- не тот, что ставится сам
+local errors = 0
+local function check(name, ok)
+	if not ok then
+		errors += 1
+		print("ОШИБКА: " .. name)
+	end
+end
+local remotes
+local function say(p, ...) -- игрок шлёт событие лобби
+	advance(1) -- не чаще лимита нажатий
+	for _, f in ipairs(remotes.Lobby.OnServerEvent.handlers) do
+		task.spawn(f, p, ...)
+	end
+end
+local function last(remote, p)
+	for i = #__FIRED, 1, -1 do
+		local f = __FIRED[i]
+		if f.remote == remote and f.player == p then
+			return f.data
+		end
+	end
+	return nil
+end
+local function status(p)
+	local d = last("Lobby", p)
+	return d and d.status
+end
+local function noticed(p, text)
+	for _, f in ipairs(__FIRED) do
+		if f.remote == "State" and f.player == p and type(f.data) == "table" then
+			local s = f.data.notice or f.data.message
+			if type(s) == "string" and string.find(s, text, 1, true) then
+				return true
+			end
+		end
+	end
+	return false
+end
+local function movesOf(p)
+	local n = 0
+	for _, m in ipairs(moves) do
+		if table.find(m.players, p) then
+			n += 1
+		end
+	end
+	return n
+end
+local function startServer(kind)
+	if kind == "room" then
+		game.PrivateServerId = "ROOM1"
+	end
+	task.spawn(function()
+		require("BattleServer")
+	end)
+	remotes = game:GetService("ReplicatedStorage"):FindFirstChild("BattleRemotes")
+	advance(20) -- мир построен
+end
+local function ticket(mode, sides, extra)
+	local cfg = Modes.makeConfig(mode, { {} }, "easy", { [1] = "Kingdom" }, true, { [1] = CLASS })
+	cfg.sides = sides
+	cfg.attempt = 1
+	for k, v in pairs(extra or {}) do
+		cfg[k] = v
+	end
+	return cfg
+end
+local function playing()
+	return workspace:GetAttribute("BattleTurn") ~= nil
+end
+-- Доиграть матч до конца: столько длится бой, если никто ничего не делает
+local function finishMatch()
+	local from = clock
+	local done = until_(function() return not playing() end, 9000)
+	print("-- матч длился", clock - from, last("State", list[1]) and last("State", list[1]).message)
+	return done
+end
+
+------------------------------------------------------------------
+-- Сценарии
+------------------------------------------------------------------
+local SCENARIOS = {}
+
+SCENARIOS["2 на 2: приехали в разном порядке"] = function()
+	startServer("room")
+	local data = ticket("team", { { 1, 2 }, { 3, 4 } })
+	local p = {}
+	for _, id in ipairs({ 4, 2, 1 }) do
+		p[id] = enter(id, { data = data })
+		advance(2)
+	end
+	check("без четвёртого не начали", not playing())
+	p[3] = enter(3, { data = data })
+	check("матч начался", until_(playing, 20))
+	for id, want in pairs({ [1] = { 1, 1 }, [2] = { 1, 2 }, [3] = { 2, 1 }, [4] = { 2, 2 } }) do
+		check("место игрока " .. id, p[id]:GetAttribute("MatchSide") == want[1] and p[id]:GetAttribute("MatchSlot") == want[2])
+	end
+	for side = 1, 2 do
+		for slot = 1, 2 do
+			check("лишний бот", not BotHero.has(side, slot))
+		end
+	end
+	advance(20) -- выбор класса позади, состояние матча разослано
+	local id = last("State", p[1]).matchId
+	for i = 2, 4 do
+		check("все в одном матче", last("State", p[i]).matchId == id)
+	end
+end
+
+SCENARIOS["перенос сорвался у одного"] = function()
+	startServer("lobby")
+	local a, b = enter(1), enter(2)
+	advance(2)
+	say(a, "mode", "duel")
+	say(b, "mode", "duel")
+	advance(1)
+	check("оба уехали одним переносом", #moves == 1 and #moves[1].players == 2)
+	leave(a) -- доехал
+	teleportFails(b, moves[1])
+	advance(1)
+	check("повтор только ему, по коду комнаты", #moves == 2 and #moves[2].players == 1 and moves[2].players[1] == b and moves[2].code == "code1")
+	teleportFails(b, moves[1]) -- поздний отказ первой попытки
+	advance(1)
+	check("поздний отказ не отменяет повтор", status(b) == "moving" and #moves == 2)
+	teleportFails(b, moves[2])
+	advance(1)
+	check("второго повтора нет, игрок свободен", #moves == 2 and status(b) == "idle")
+	say(b, "mode", "duel")
+	check("может искать снова", status(b) == "queued")
+end
+
+SCENARIOS["вышел, пока записывались профили"] = function()
+	startServer("lobby")
+	save.takes = 3
+	local a, b = enter(1), enter(2)
+	advance(2)
+	say(a, "mode", "duel")
+	say(b, "mode", "duel")
+	advance(1)
+	check("идёт перенос", status(a) == "moving")
+	leave(b)
+	advance(60)
+	check("оставшийся снова в очереди", status(a) == "queued" and #moves == 0)
+	local c = enter(3)
+	advance(2)
+	say(c, "mode", "duel")
+	advance(10)
+	check("собрался с новым ровно один раз", #moves == 1 and movesOf(a) == 1 and movesOf(c) == 1)
+end
+
+SCENARIOS["профиль не записан: играем на месте"] = function()
+	startServer("lobby")
+	save.ok = false
+	local a, b = enter(1), enter(2)
+	advance(2)
+	say(a, "mode", "duel")
+	say(b, "mode", "duel")
+	check("матч на арене лобби", until_(playing, 30))
+	check("переносов не было, записывали дважды", #moves == 0 and save.calls == 2)
+	check("оба в матче", a:GetAttribute("MatchSide") ~= nil and b:GetAttribute("MatchSide") ~= nil)
+end
+
+SCENARIOS["Roblox не открывает комнату"] = function()
+	startServer("lobby")
+	refuse = 100
+	local a, b = enter(1), enter(2)
+	advance(2)
+	say(a, "mode", "duel")
+	say(b, "mode", "duel")
+	check("после отказов матч на арене лобби", until_(playing, 60))
+	check("игроки не числятся в переносе", status(a) == "playing" and status(b) == "playing")
+end
+
+SCENARIOS["полный матч и возврат без записи"] = function()
+	startServer("room")
+	local data = ticket("bot", { { 1 }, {} })
+	local a = enter(1, { data = data })
+	check("матч с ботом начался", until_(playing, 20))
+	check("класс и раса из билета", a:GetAttribute("HeroClass") == CLASS and a:GetAttribute("Race") == "Kingdom")
+	check("матч доигран", finishMatch())
+	check("итог записан один раз", #Profiles.matches == 1)
+	save.ok = false
+	advance(Modes.BACK_TO_LOBBY_AFTER + 10)
+	check("ждём запись, не переносим", #moves == 0)
+	advance(40)
+	check("после шести неудач всё же перенесли", #moves == 1 and moves[1].data.backFromMatch == true)
+	check("класс едет обратно", moves[1].data.classes["1"] == CLASS and moves[1].data.room == "ROOM1")
+	-- 12. Roblox принял перенос, а игрок остался
+	advance(35)
+	check("об этом сказали", noticed(a, "Не получилось вернуться"))
+	save.ok = true
+	say(a, "toLobby")
+	advance(1)
+	check("кнопка «В лобби» снова работает", #moves == 2)
+end
+
+SCENARIOS["четвёртый опоздал"] = function()
+	startServer("room")
+	local data = ticket("team", { { 1, 2 }, { 3, 4 } })
+	for _, id in ipairs({ 1, 2, 3 }) do
+		enter(id, { data = data })
+	end
+	advance(Modes.ARRIVE_TIMEOUT - 5)
+	check("ждём до срока", not playing())
+	check("начали без него", until_(playing, 15))
+	check("на его месте бот", BotHero.has(2, 2))
+	local d = enter(4, { data = data })
+	advance(3)
+	check("занял своё место", d:GetAttribute("MatchSide") == 2 and d:GetAttribute("MatchSlot") == 2)
+	check("бот ушёл", not BotHero.has(2, 2))
+	check("стоит на поле", math.abs(d.Character.PrimaryPart.Position.X) < 400)
+end
+
+SCENARIOS["соперник не приехал"] = function()
+	startServer("room")
+	local a = enter(1, { data = ticket("duel", { { 1 }, { 2 } }) })
+	advance(Modes.ARRIVE_TIMEOUT + 10)
+	check("матча не было", not playing() and #Profiles.matches == 0)
+	check("сказали и вернули один раз", noticed(a, "Соперник не дошёл") and #moves == 1)
+end
+
+SCENARIOS["персонаж появился после конца матча"] = function()
+	startServer("room")
+	local data = ticket("team", { { 1, 2 }, { 3, 4 } })
+	for _, id in ipairs({ 1, 2, 3 }) do
+		enter(id, { data = data })
+	end
+	check("начали без него", until_(playing, 60))
+	local d = enter(4, { data = data, body = false })
+	advance(5)
+	check("без персонажа в матч не встал", d:GetAttribute("MatchSide") == nil)
+	check("матч доигран", finishMatch())
+	giveBody(d)
+	advance(Modes.BACK_TO_LOBBY_AFTER + 10)
+	check("вернулся один раз со всеми", movesOf(d) == 1 and d:GetAttribute("MatchSide") == nil)
+end
+
+SCENARIOS["первый ушёл, напарник доехал позже срока"] = function()
+	startServer("room")
+	local data = ticket("teambot", { { 1, 2 }, {} })
+	local a = enter(1, { data = data })
+	advance(5)
+	leave(a)
+	advance(Modes.ARRIVE_TIMEOUT + 10) -- комната пуста, но сервер ещё не закрылся
+	local b = enter(2, { data = data })
+	check("матч всё равно начался", until_(playing, 20))
+	check("он в матче", b:GetAttribute("MatchSide") == 1)
+end
+
+SCENARIOS["чужой билет"] = function()
+	startServer("room")
+	local a = enter(1, { data = { v = 999, mode = "duel", sides = { { 1 }, { 2 } } } })
+	advance(60)
+	check("матча нет, игрока вернули", not playing() and movesOf(a) == 1)
+end
+
+SCENARIOS["группа вернулась не вся"] = function()
+	startServer("lobby")
+	local function back(room, ids)
+		return { backFromMatch = true, room = room, parties = { ids }, classes = { ["1"] = CLASS } }
+	end
+	local ids = { 1, 2, 3, 4 }
+	local p = {}
+	for i = 1, 3 do
+		p[i] = enter(i, { data = back("M1", ids) })
+		advance(1)
+	end
+	check("класс вернулся", p[1]:GetAttribute("HeroClass") == CLASS)
+	advance(20)
+	check("ждут четвёртого", last("Lobby", p[1]).party == nil)
+	advance(30)
+	local party = last("Lobby", p[1]).party
+	check("собрались втроём", party ~= nil and #party.members == 3)
+	p[4] = enter(4, { data = back("M1", ids) })
+	advance(60)
+	party = last("Lobby", p[1]).party
+	check("группа не собралась второй раз", party ~= nil and #party.members == 3 and last("Lobby", p[4]).party == nil)
+end
+
+SCENARIOS["одинаковый состав из разных комнат"] = function()
+	startServer("lobby")
+	local function back(room)
+		return { backFromMatch = true, room = room, parties = { { 1, 2 } } }
+	end
+	local a, b = enter(1, { data = back("M1") }), enter(2, { data = back("M2") })
+	advance(5)
+	check("разные матчи не смешались", last("Lobby", a).party == nil and last("Lobby", b).party == nil)
+	leave(a)
+	a = enter(1, { data = back("M2") })
+	advance(5)
+	check("один матч — группа собралась", last("Lobby", a).party ~= nil and #last("Lobby", a).party.members == 2)
+end
+
+local scenario = SCENARIOS[SCENARIO]
+assert(scenario, "нет сценария " .. SCENARIO)
+scenario()
+assert(errors == 0, "ошибок: " .. errors)
+print("СЦЕНАРИЙ ПРОШЁЛ")
