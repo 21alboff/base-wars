@@ -27,7 +27,10 @@ MATERIALS = {
     "RiverPebbles": ("Pebbles", "Salt", 15),  # дно рек: рельеф Salt, замену включает Visuals/TerrainGen.lua
 }
 
-SKINS = {"HousesSkin": "Houses", "CastleSkin": "Castle", "CitySkin": "City", "TempleSkin": "Temple", "PlazaSkin": "Plaza"}
+SKINS = {"HousesSkin": "Houses", "CastleSkin": "Castle", "CitySkin": "City", "TempleSkin": "Temple", "PlazaSkin": "Plaza",
+         "LotusSkin": "Lotus", "LotusRockSkin": "LotusRock"}
+# у этих картинок есть третья, маска свечения (окна, фонари, нефрит): в темноте и в бурю они светятся сами
+GLOW = {"LotusSkin": 2.0}
 
 
 def upload(path, name):
@@ -83,6 +86,9 @@ def main(folder):
     # общие картинки построек лобби (меши из Blender без своих картинок, надевает Visuals/LobbyHD.skin)
     for name, tex in SKINS.items():
         maps = {k: "rbxassetid://%d" % ids[tex + e]["id"] for k, e in (("ColorMap", "_color"), ("NormalMap", "_normal"))}
+        if name in GLOW:
+            maps["EmissiveMaskContent"] = {"Content": {"Uri": "rbxassetid://%d" % ids[tex + "_glow"]["id"]}}
+            maps["EmissiveStrength"] = GLOW[name]
         json.dump({"className": "SurfaceAppearance", "properties": maps}, open(os.path.join(out, name + ".model.json"), "w"), indent=2)
     print("материалы записаны:", len(MATERIALS) + len(SKINS))
 

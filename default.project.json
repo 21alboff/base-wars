@@ -168,6 +168,12 @@
       "PlazaSkin": {
         "$path": "assets/materials/PlazaSkin.model.json"
       },
+      "LotusSkin": {
+        "$path": "assets/materials/LotusSkin.model.json"
+      },
+      "LotusRockSkin": {
+        "$path": "assets/materials/LotusRockSkin.model.json"
+      },
       "TempleSkin": {
         "$path": "assets/materials/TempleSkin.model.json"
       }
