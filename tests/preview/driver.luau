@@ -1216,7 +1216,8 @@ if SCENARIO == "light" then
 	end
 	local LIMIT = { AtmosphereDensity = 1, AtmosphereOffset = 1, AtmosphereHaze = 10, AtmosphereGlare = 10, SkyLight = 1,
 		SkyReflect = 1, ShadowSoftness = 1, Contrast = 1, Saturation = 1, Bloom = 1, BloomSize = 56, SunRays = 1, SunSize = 60,
-		Clouds = 1, CloudsDensity = 1, ClockTime = 24, BloomThreshold = 4, Brightness = 10, Stars = 5000, Exposure = 3 }
+		Clouds = 1, CloudsDensity = 1, ClockTime = 24, BloomThreshold = 4, Brightness = 10, Stars = 5000, Exposure = 3, Latitude = 90 }
+	local LOW = { Latitude = -90 } -- у остальных полей нижняя граница 0
 	for _, name in ipairs({ "Lobby", "Kingdom", "Midnight", "Temple", "Pirates" }) do
 		for _, opts in ipairs({ {}, { lite = true }, { noSky = true }, { lite = true, noSky = true } }) do
 			local p = Profiles.get(name, opts)
@@ -1226,7 +1227,7 @@ if SCENARIO == "light" then
 				if where[3] then
 					assert(#p[field] == 3, name .. ": " .. field .. " не цвет")
 				else
-					assert(p[field] >= 0 and p[field] <= LIMIT[field], name .. ": " .. field .. " за границами Roblox")
+					assert(p[field] >= (LOW[field] or 0) and p[field] <= LIMIT[field], name .. ": " .. field .. " за границами Roblox")
 				end
 			end
 			for field in pairs(p) do
@@ -1267,8 +1268,10 @@ if SCENARIO == "light" then
 	assert(clouds.Enabled == false and bloom.Enabled == true, "в лёгкой графике гаснут облака, свечение остаётся")
 	Lite.set(false)
 	assert(clouds.Enabled == true, "облака не вернулись")
+	Director.use("Pirates")
+	assert(Lighting.GeographicLatitude == Profiles.get("Pirates").Latitude, "солнце базы не на своём месте")
 	Director.use(nil)
-	assert(air.Haze == lobby.AtmosphereHaze and Lighting.ClockTime == 16.8, "свет лобби не вернулся")
+	assert(air.Haze == lobby.AtmosphereHaze and Lighting.ClockTime == 16.8 and Lighting.GeographicLatitude == lobby.Latitude, "свет лобби не вернулся")
 	print("-- свет: 5 профилей, лёгкая графика, замена неба и возврат в порядке")
 	return
 end
