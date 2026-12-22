@@ -52,7 +52,6 @@ local SHAPES = {
 	Spire_1 = { 27.64, 92.00, 29.55, -0.20, -90.68, -0.36 },
 	Spire_2 = { 17.87, 71.45, 19.07, -0.14, -70.42, 0.06 },
 	Stable = { 34.37, 26.70, 24.08, 0.00, 0.00, -0.36 },
-	Stairs = { 24.00, 6.00, 12.00, 0.00, 0.00, -6.00 },
 	TeaHouse = { 30.71, 28.00, 27.85, 0.00, 0.00, -1.07 },
 	MoonCheek = { 3.70, 12.70, 12.55, 0.00, -3.40, -6.28 },
 	MoonLantern = { 4.60, 8.80, 3.98, 0.00, 0.00, 0.00 },
@@ -141,7 +140,7 @@ local function torch(ctx, parent, t)
 		core.Name = "Flame" .. i
 		core.Transparency = 0.15
 	end
-	local l = glow(f, 0, y + 1.6, 0, t.low and 20 or 26, t.low and 1.1 or 1.7, FIRE, t.key)
+	local l = glow(f, 0, y + 1.6, 0, t.low and 18 or 24, t.low and 0.4 or 1.2, FIRE, t.key)
 	local fire = Instance.new("ParticleEmitter")
 	fire.Name = "Fire"
 	fire.Texture = "rbxasset://textures/particles/fire_main.dds"
@@ -216,14 +215,15 @@ local function gate(ctx, parent)
 	for _, s in ipairs({ -1, 1 }) do
 		roof(k.sub(s * 12.4, 0, 0), 12, 7.5, 15.5, 4)
 	end
-	glow(Kit.new(parent, frame), 0, 12, 0, 24, 0.8, PAPER)
+	glow(Kit.new(parent, frame), 0, 12, 0, 24, 0.3, PAPER)
 end
 
+-- Боковые подъёмы на террасы: та же модель, что у парадной лестницы, только уже, со светом под кромками
 local function stairs(ctx, parent, x, z, yaw, y, flights)
 	for i = 0, flights - 1 do
 		-- своя точка марша — верх нижней ступени, подъём уходит назад (+z рамки) на 12, вверх на 6
 		local frame = ctx.at(x, z, yaw, y) * CFrame.new(0, 6 * i, 12 * i)
-		local site = ctx.site(parent, "Lotus_Stairs", frame * CFrame.new(0, 0, 6), { 24, 6, 12 }, { exact = true })
+		local site = ctx.site(parent, "Lotus_MoonStairs", frame * CFrame.new(0, 0, 6), { 24, 6, 12 }, { exact = true })
 		ramp(kit(site, frame), 24, 0, 0.35, 12, 6.1)
 	end
 	-- каменные щёки лестницы со снегом сверху: закрывают бок насыпи
