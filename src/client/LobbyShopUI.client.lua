@@ -123,6 +123,7 @@ local note = nil -- ответ сервера, показывается вмес
 local pending = nil -- номер запроса, на который ждём ответ
 local requestSeq = 0
 
+-- Без id это обмен монет замков на печати
 local function buy(id, key)
 	if pending then
 		return
@@ -130,9 +131,9 @@ local function buy(id, key)
 	requestSeq = requestSeq % 999999 + 1
 	pending = requestSeq
 	local asked = pending
-	note = "Покупаем и сохраняем…"
+	note = "Сохраняем…"
 	refresh()
-	RequestEvent:FireServer("buy", id, key, asked)
+	RequestEvent:FireServer(id and "buy" or "exchange", id, key, asked)
 	task.delay(6, function()
 		if pending == asked then
 			pending = nil
@@ -149,7 +150,7 @@ RequestEvent.OnClientEvent:Connect(function(out)
 	if not out.paid then
 		pending = nil
 	end
-	note = out.ok and ("Куплено: " .. tostring(out.text) .. (out.unsaved and " · ещё не записано" or "")) or tostring(out.text)
+	note = out.ok and ("Получено: " .. tostring(out.text) .. (out.unsaved and " · ещё не записано" or "")) or tostring(out.text)
 	refresh()
 end)
 
@@ -217,6 +218,16 @@ local openCollection = button(list, "OpenCollection", UDim2.fromOffset(W - 2 * P
 openCollection.Text = "Открыть коллекцию"
 openCollection.Visible = false
 
+-- В «Базе» последней строкой обмен монет всех замков
+local exchangeButton = button(list, "Exchange", UDim2.fromOffset(W - 2 * PAD - 10, 48), UDim2.new(), GREY)
+exchangeButton.Visible = false
+local exchangeSeals = 0
+exchangeButton.Activated:Connect(function()
+	if exchangeSeals > 0 then
+		buy()
+	end
+end)
+
 refresh = function()
 	local profile = ProfileClient.profile
 	if not profile then
@@ -260,7 +271,17 @@ refresh = function()
 		row.frame.Position = UDim2.fromOffset(0, (i - 1) * (ROW_H + ROW_GAP))
 	end
 	openCollection.Visible = section == "looks"
-	list.CanvasSize = UDim2.fromOffset(0, #shown * (ROW_H + ROW_GAP) + (section == "looks" and 48 or 0))
+	exchangeButton.Visible = section == "base"
+	if section == "base" then
+		local offer = Economy.exchangeOffer(profile, now)
+		exchangeSeals = offer.seals
+		exchangeButton.Position = UDim2.fromOffset(0, #shown * (ROW_H + ROW_GAP))
+		exchangeButton.BackgroundColor3 = offer.seals > 0 and GREEN or GREY
+		exchangeButton.Text = offer.left == 0 and "Обмен монет: на сегодня всё"
+			or offer.seals > 0 and string.format("Обменять %d монет замков на %d печатей", offer.seals * Economy.COINS_PER_SEAL, offer.seals)
+			or string.format("Обмен монет замков: %d монет за 1 печать", Economy.COINS_PER_SEAL)
+	end
+	list.CanvasSize = UDim2.fromOffset(0, #shown * (ROW_H + ROW_GAP) + ((section == "looks" or section == "base") and 48 or 0))
 	for id, tab in pairs(tabs) do
 		tab.button.BackgroundColor3 = id == section and Color3.fromRGB(150, 112, 40) or GREY
 		tab.button.Text = tab.name .. (id == dealSection and "\nскидка" or "")

@@ -4197,7 +4197,8 @@ if SCENARIO == "homeguard" then
 		p.Character = ch
 		p.Parent = PlayersService
 		profiles[p] = { base = { race = "Kingdom", residents = {}, built = {}, visitors = "friends",
-			owned = { Midnight = true, Temple = true, Pirates = true } }, currencies = { seals = 0 } }
+			owned = { Midnight = true, Temple = true, Pirates = true }, castles = {}, finished = {}, exchange = { day = 0, seals = 0 } },
+			currencies = { seals = 0 }, shop = { owned = {}, storage = 1 } }
 		table.insert(list, p)
 		return p
 	end
@@ -4407,33 +4408,34 @@ if SCENARIO == "homeguard" then
 			sign:FindFirstChild("PlotPrompt").Triggered:__fire(p)
 		end
 	end
-	local wallet = profiles[B].currencies
+	local wallet = profiles[B].base.castles.Kingdom -- казна замка: лесопилка и рудник заведены при первом входе
+	check(wallet ~= nil and wallet.sawmill and wallet.quarry, "у замка есть казна")
 	buy(B)
-	check(profiles[B].base.built["Kingdom.mill"] == nil, "без печатей не построить")
-	wallet.seals = 400
+	check(profiles[B].base.built["Kingdom.mill"] == nil, "без монет не построить")
+	wallet.coins = 400
 	B.Character.PrimaryPart.CFrame = CFrame.new(0, 0, 0)
 	local _, far = plot()
 	far:FindFirstChild("PlotPrompt").Triggered:__fire(B)
-	check(wallet.seals == 400, "издалека не построить")
+	check(wallet.coins == 400, "издалека не построить")
 	B.Character.PrimaryPart.CFrame = far.CFrame
 	send(B, "setVisitors", "all")
 	send(A, "visit", 2)
 	buy(A)
-	check(wallet.seals == 400 and Home.isInside(A), "гость не строит за хозяина")
+	check(wallet.coins == 400 and Home.isInside(A), "гость не строит за хозяина")
 	plotFails = true
 	buy(B)
-	check(wallet.seals == 400 and profiles[B].base.built["Kingdom.mill"] == nil and select(2, plot()) ~= nil, "сбой постройки не тратит печати")
+	check(wallet.coins == 400 and profiles[B].base.built["Kingdom.mill"] == nil and select(2, plot()) ~= nil, "сбой постройки не тратит монеты")
 	plotFails = false
 	buy(B)
 	local holder, sign = plot()
-	check(wallet.seals == 250 and profiles[B].base.built["Kingdom.mill"] == true and holder:FindFirstChild("Mill") ~= nil and sign == nil, "здание куплено и стоит")
+	check(wallet.coins == 280 and profiles[B].base.built["Kingdom.mill"] == true and holder:FindFirstChild("Mill") ~= nil and sign == nil, "здание куплено и стоит")
 	send(B, "leave")
 	send(A, "leave")
 	check(B:GetAttribute("HomeRace") == nil, "после выхода свет базы не нужен")
 	pass(62)
 	send(B, "enter")
 	holder = plot()
-	check(wallet.seals == 250 and holder:GetAttribute("Built") == true, "после перестройки базы здание на месте")
+	check(wallet.coins == 280 and holder:GetAttribute("Built") == true, "после перестройки базы здание на месте")
 
 	print(string.format("-- свой замок, вход и приглашения: проверок %d, ошибок %d", total, failed))
 	assert(failed == 0, "вход и приглашения в замке")

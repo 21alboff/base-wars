@@ -284,9 +284,9 @@ local function destroyBase(ownerId)
 end
 
 ------------------------------------------------------------------
--- Здания за печати
+-- Здания за монеты замка
 ------------------------------------------------------------------
--- Хозяин строит здание на месте plot. Сначала ставим модель, потом списываем печати: сбой постройки ничего не стоит.
+-- Хозяин строит здание на месте plot. Сначала ставим модель, потом списываем монеты: сбой постройки ничего не стоит.
 local function build(player, b, plot)
 	local base, data = profileBase(player)
 	if not data then
@@ -296,35 +296,35 @@ local function build(player, b, plot)
 	if Rules.builtOf(base, b.race, b.land)[plot.id] then
 		return
 	end
-	if (data.currencies.seals or 0) < plot.price then
-		Heroes.notify(player, "Не хватает печатей: нужно " .. plot.price .. ", у вас " .. (data.currencies.seals or 0) .. ". Печати дают за матчи.")
+	local offer = Economy.plotOffer(data, b.race, b.land.plots, plot.id)
+	local coins = Economy.castle(data, b.race, os.time()).coins
+	if coins < offer.price then
+		Heroes.notify(player, "Не хватает монет замка: нужно " .. offer.price .. ", в казне " .. coins .. ". Соберите доход зданий.")
 		return
 	end
 	local ok, err = pcall(Visuals.Homes.setPlot, b.home, plot, true)
 	if not ok then
 		warn("Своя база: " .. tostring(err))
-		Heroes.notify(player, "Построить не получилось, печати не потрачены.")
+		Heroes.notify(player, "Построить не получилось, монеты не потрачены.")
 		return
 	end
 	local paid = Profiles.update(player, function(d)
-		if not Schema.spendCurrency(d, "seals", plot.price) then
-			return false
-		end
-		d.base.built[Rules.builtKey(b.race, plot.id)] = true
-		return true
+		return (Economy.buildPlot(d, b.race, b.land.plots, plot.id, os.time()))
 	end)
 	if not paid then
 		Visuals.Homes.setPlot(b.home, plot, false)
 		plotPrompt(b, plot)
 		return
 	end
-	Heroes.notify(player, "Построено: " .. plot.name)
+	Heroes.notify(player, "Построено: " .. plot.name .. ". Доход +" .. offer.rate .. " в час")
 	broadcast()
 end
 
 -- Табличка и кнопка «Построить» на пустом месте. На построенном здании их нет.
 function plotPrompt(b, plot)
 	local ownerId = b.owner.UserId
+	local _, data = profileBase(b.owner)
+	local offer = Economy.plotOffer(data or Schema.defaults(), b.race, b.land.plots, plot.id)
 	if Rules.builtOf(profileBase(b.owner), b.race, b.land)[plot.id] then
 		return
 	end
@@ -349,12 +349,12 @@ function plotPrompt(b, plot)
 	label.TextScaled = true
 	label.TextColor3 = Color3.fromRGB(246, 217, 140)
 	label.TextStrokeTransparency = 0.2
-	label.Text = plot.name .. "\n" .. plot.price .. " печатей"
+	label.Text = plot.name .. "\n" .. offer.price .. " монет · +" .. offer.rate .. " в час"
 	label.Parent = sign
 	sign.Parent = p
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = "PlotPrompt"
-	prompt.ActionText = "Построить за " .. plot.price
+	prompt.ActionText = "Построить за " .. offer.price
 	prompt.ObjectText = plot.name
 	prompt.HoldDuration = 0.8 -- удержание вместо вопроса «точно?»
 	prompt.MaxActivationDistance = 12
@@ -394,6 +394,15 @@ local function buildBase(owner, sameSlot)
 	-- Модель сразу в мире: HD-дома, казарма и Цитадель ищут пол лучом, и пол базы (каменный двор) должен
 	-- уже быть в workspace, иначе луч проходит до рельефа под ним. Всё строится в одном кадре, без пауз.
 	model.Parent = folder
+	if own then
+		Profiles.update(owner, function(data)
+			-- Пока нет квеста гоблина с постановкой зданий, лесопилка и рудник работают с первого входа в замок.
+			-- Квест ставит их сам, тогда эти две строки убрать.
+			Economy.startProducer(data, race, "sawmill", os.time())
+			Economy.startProducer(data, race, "quarry", os.time())
+			Economy.syncCastle(data, race, land.plots, os.time())
+		end)
+	end
 	local ok, err = pcall(function()
 		if own then
 			b.home = Visuals.Homes.build(race, origin, model, Rules.builtOf(profileBase(owner), race, land))

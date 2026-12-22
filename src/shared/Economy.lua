@@ -1,5 +1,5 @@
 -- ModuleScript "Economy" -> ReplicatedStorage.Shared
--- Печати вне матча и лавка гоблина в лобби: доход лесопилки и рудника, товары, цены, предложение дня.
+-- Печати вне матча и лавка гоблина в лобби: монеты замков, товары, цены, предложение дня.
 -- Все цены и темп лежат здесь, их можно менять без правок другого кода. Без обращений к Roblox: tests/economy.luau.
 --
 -- Правила (решения ilias, 22.12):
@@ -26,73 +26,230 @@ end
 local Economy = {}
 
 ------------------------------------------------------------------
--- Лесопилка и рудник: один доход на игрока, на базе любой расы
+-- Монеты замка (выбор ilias, 22.12): у замка каждой расы своя казна
 ------------------------------------------------------------------
+-- Лесопилка, рудник и здания замка приносят его монеты, они тратятся только на постройки этого же замка.
+-- Лишнее меняется на печати с общим дневным пределом на все замки, поэтому прокачанные замки не заменяют матчи.
+-- Наём работника входит в цену здания. rate: монет в час.
 Economy.Producers = {
-	sawmill = { name = "Лесопилка", rate = 3, double = "sawmill2" }, -- rate: печатей в час
+	sawmill = { name = "Лесопилка", rate = 3, double = "sawmill2" },
 	quarry = { name = "Рудник", rate = 3, double = "quarry2" },
 }
 Economy.ProducerOrder = { "sawmill", "quarry" }
 Economy.StorageHours = { 8, 12, 16 } -- сколько часов копится на складе 1, 2 и 3 уровня
+-- Цена и доход зданий по порядку в списке plots локации: первое самое дешёвое
+Economy.PlotCost = { 120, 220, 400, 650, 900, 1200, 1500 }
+Economy.PlotRate = { 3, 4, 5, 7, 9, 10, 11 }
+Economy.FINISHED_DISCOUNT = 0.15 -- скидка на постройки за каждый другой полностью построенный замок
+Economy.FINISHED_MAX = 0.45
+Economy.COINS_PER_SEAL = 10
+Economy.EXCHANGE_CAP = 60 -- печатей в день из обмена, на все замки вместе
 
-local function rateOf(data, id)
-	local p = Economy.Producers[id]
-	return p.rate * (data.shop.owned[p.double] and 2 or 1)
+local COINS_MAX = 10000000
+
+-- Казна замка: { coins, bank, since, extra, sawmill = true, quarry = true }.
+-- bank — накоплено в зданиях и ещё не собрано, extra — доход купленных зданий в час.
+local function castleOf(data, race)
+	return data.base.castles[race]
 end
 
-local function capOf(data, id)
-	return rateOf(data, id) * Economy.StorageHours[math.clamp(data.shop.storage, 1, #Economy.StorageHours)]
+local function openCastle(data, race, now)
+	local c = data.base.castles[race]
+	if not c then
+		c = { coins = 0, bank = 0, since = now, extra = 0 }
+		data.base.castles[race] = c
+	end
+	return c
+end
+
+local function rateOf(data, c)
+	local rate = c.extra
+	for id, p in pairs(Economy.Producers) do
+		if c[id] then
+			rate += p.rate * (data.shop.owned[p.double] and 2 or 1)
+		end
+	end
+	return rate
+end
+
+local function capOf(data, c)
+	return rateOf(data, c) * Economy.StorageHours[math.clamp(data.shop.storage, 1, #Economy.StorageHours)]
 end
 
 -- Сколько накоплено к моменту now. Часы, ушедшие назад, ничего не отнимают.
-local function storedOf(data, id, now)
-	local s = data.base.income[id]
-	local hours = math.max(0, now - s.since) / 3600
-	return math.min(math.max(s.bank, capOf(data, id)), s.bank + hours * rateOf(data, id))
-end
-
--- Здание поставлено: с этого момента копит. Повторный вызов ничего не меняет.
-function Economy.startProducer(data, id, now)
-	if not Economy.Producers[id] or data.base.income[id] then
-		return false
-	end
-	data.base.income[id] = { since = now, bank = 0 }
-	return true
-end
-
--- { stored, cap, rate } или nil, если здания ещё нет
-function Economy.producer(data, id, now)
-	if not Economy.Producers[id] or not data.base.income[id] then
-		return nil
-	end
-	return { stored = math.floor(storedOf(data, id, now)), cap = capOf(data, id), rate = rateOf(data, id) }
+local function storedOf(data, c, now)
+	local hours = math.max(0, now - c.since) / 3600
+	return math.min(math.max(c.bank, capOf(data, c)), c.bank + hours * rateOf(data, c))
 end
 
 -- Пересчитать накопленное по старой скорости перед тем, как скорость или склад изменятся
+local function settleCastle(data, c, now)
+	c.bank = storedOf(data, c, now)
+	c.since = now
+end
 local function settle(data, now)
-	for id in pairs(Economy.Producers) do
-		local s = data.base.income[id]
-		if s then
-			s.bank = storedOf(data, id, now)
-			s.since = now
-		end
+	for _, c in pairs(data.base.castles) do
+		settleCastle(data, c, now)
 	end
 end
 
--- Забрать всё накопленное. Дробный остаток не пропадает. Возвращает, сколько печатей прибавилось.
-function Economy.collect(data, now)
-	settle(data, now)
-	local total = 0
-	for id in pairs(Economy.Producers) do
-		local s = data.base.income[id]
-		if s then
-			local whole = math.floor(s.bank)
-			s.bank -= whole
-			total += whole
+-- Лесопилка или рудник поставлены в замке race: с этого момента копят. Повторный вызов ничего не меняет.
+function Economy.startProducer(data, race, id, now)
+	if not Races.isValid(race) or not Economy.Producers[id] then
+		return false
+	end
+	local c = openCastle(data, race, now)
+	if c[id] then
+		return false
+	end
+	settleCastle(data, c, now)
+	c[id] = true
+	return true
+end
+
+-- Есть ли здание хотя бы в одном замке
+local function hasProducer(data, id)
+	for _, c in pairs(data.base.castles) do
+		if c[id] then
+			return true
 		end
 	end
+	return false
+end
+
+-- Казна для табличек: { coins, stored, cap, rate, sawmill, quarry }. У замка, где ещё ничего нет, все числа 0.
+function Economy.castle(data, race, now)
+	local c = castleOf(data, race)
+	if not c then
+		return { coins = 0, stored = 0, cap = 0, rate = 0, sawmill = false, quarry = false }
+	end
+	return { coins = c.coins, stored = math.floor(storedOf(data, c, now)), cap = capOf(data, c), rate = rateOf(data, c),
+		sawmill = c.sawmill == true, quarry = c.quarry == true }
+end
+
+-- Собрать накопленное в казну замка. Дробный остаток не пропадает. Возвращает, сколько монет прибавилось.
+function Economy.collect(data, race, now)
+	local c = castleOf(data, race)
+	if not c then
+		return 0
+	end
+	settleCastle(data, c, now)
+	local whole = math.floor(c.bank)
+	c.bank -= whole
+	local before = c.coins
+	c.coins = math.min(COINS_MAX, before + whole)
+	return c.coins - before
+end
+
+local function builtKey(race, id)
+	return race .. "." .. id
+end
+
+local function plotIndex(plots, id)
+	for i, p in ipairs(plots) do
+		if p.id == id then
+			return i
+		end
+	end
+	return nil
+end
+
+-- Цена здания в монетах этого замка, доход в час и скидка (0..FINISHED_MAX). plots — список мест локации расы.
+function Economy.plotOffer(data, race, plots, id)
+	local i = plotIndex(plots, id)
+	if not i then
+		return nil
+	end
+	local others = 0
+	for other in pairs(data.base.finished) do
+		if other ~= race then
+			others += 1
+		end
+	end
+	local discount = math.min(Economy.FINISHED_MAX, others * Economy.FINISHED_DISCOUNT)
+	return { price = math.ceil(Economy.PlotCost[i] * (1 - discount) - 1e-6), rate = Economy.PlotRate[i], discount = discount }
+end
+
+-- Сверить доход замка с тем, что в нём построено (здания могли купить до появления монет). Зовётся при постройке базы.
+function Economy.syncCastle(data, race, plots, now)
+	local extra, all = 0, #plots > 0
+	for i, p in ipairs(plots) do
+		if data.base.built[builtKey(race, p.id)] then
+			extra += Economy.PlotRate[i]
+		else
+			all = false
+		end
+	end
+	local c = castleOf(data, race)
+	if c or extra > 0 then
+		c = openCastle(data, race, now)
+		if c.extra ~= extra then
+			settleCastle(data, c, now)
+			c.extra = extra
+		end
+	end
+	if all then
+		data.base.finished[race] = true
+	end
+end
+
+-- Построить здание за монеты замка. Возвращает true или false, причина.
+function Economy.buildPlot(data, race, plots, id, now)
+	local offer = Economy.plotOffer(data, race, plots, id)
+	if not offer then
+		return false, "Такого здания здесь нет."
+	elseif data.base.built[builtKey(race, id)] then
+		return false, "Это здание уже стоит."
+	end
+	local c = castleOf(data, race)
+	local have = c and c.coins or 0
+	if have < offer.price then
+		return false, string.format("Не хватает монет замка: нужно %d, в казне %d.", offer.price, have)
+	end
+	c.coins -= offer.price
+	data.base.built[builtKey(race, id)] = true
+	Economy.syncCastle(data, race, plots, now)
+	return true
+end
+
+-- Обмен монет на печати: { seals = сколько печатей выйдет сейчас, left = сколько ещё можно сегодня }.
+-- race — казна одного замка; без него монеты всех замков.
+function Economy.exchangeOffer(data, now, race)
+	local e = data.base.exchange
+	local left = Economy.EXCHANGE_CAP - (Schema.dayNumber(now) > e.day and 0 or e.seals)
+	local seals = 0
+	for id, c in pairs(data.base.castles) do
+		if race == nil or race == id then
+			seals += math.floor(c.coins / Economy.COINS_PER_SEAL)
+		end
+	end
+	return { seals = math.clamp(seals, 0, math.max(0, left)), left = math.max(0, left) }
+end
+
+-- Обменять всё, что можно. Возвращает, сколько печатей прибавилось. Монеты списываются только за выданные печати.
+function Economy.exchange(data, now, race)
+	local want = Economy.exchangeOffer(data, now, race).seals
 	local before = data.currencies.seals
-	return (Schema.addCurrency(data, "seals", total) or before) - before
+	local got = (Schema.addCurrency(data, "seals", want) or before) - before
+	if got <= 0 then
+		return 0
+	end
+	local e = data.base.exchange
+	local day = Schema.dayNumber(now)
+	if day > e.day then
+		e.day, e.seals = day, 0
+	end
+	e.seals += got
+	local rest = got
+	for _, id in ipairs(Races.Order) do
+		local c = castleOf(data, id)
+		if c and (race == nil or race == id) then
+			local n = math.min(rest, math.floor(c.coins / Economy.COINS_PER_SEAL))
+			c.coins -= n * Economy.COINS_PER_SEAL
+			rest -= n
+		end
+	end
+	return got
 end
 
 ------------------------------------------------------------------
@@ -189,9 +346,9 @@ for _, id in ipairs(Economy.ProducerOrder) do
 	item({
 		id = p.double, section = "base", deal = true,
 		state = function(data)
-			return { key = p.double, name = p.name .. " ×2", note = string.format("%d печатей в час вместо %d", p.rate * 2, p.rate),
+			return { key = p.double, name = p.name .. " ×2", note = string.format("Во всех замках: %d монет в час вместо %d", p.rate * 2, p.rate),
 				price = 400, robux = 149, owned = data.shop.owned[p.double] == true,
-				locked = not data.base.income[id] and "Сначала поставьте здание на своей базе" or nil }
+				locked = not hasProducer(data, id) and "Сначала поставьте здание на своей базе" or nil }
 		end,
 		give = function(data, now)
 			settle(data, now)
@@ -208,9 +365,9 @@ item({
 			return { name = "Большой склад", note = "Самый большой склад", owned = true }
 		end
 		return { key = "storage" .. rank, name = "Склад на " .. hours .. " часов",
-			note = string.format("Печати копятся без вас %d часов вместо %d", hours, Economy.StorageHours[rank - 1]),
+			note = string.format("Монеты замков копятся без вас %d часов вместо %d", hours, Economy.StorageHours[rank - 1]),
 			price = Economy.StoragePrice[rank], robux = Economy.StorageRobux[rank],
-			locked = next(data.base.income) == nil and "Сначала поставьте лесопилку или рудник" or nil }
+			locked = not hasProducer(data, "sawmill") and not hasProducer(data, "quarry") and "Сначала поставьте лесопилку или рудник" or nil }
 	end,
 	give = function(data, now)
 		settle(data, now)

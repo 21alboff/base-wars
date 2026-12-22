@@ -2,7 +2,7 @@
 -- Лавка гоблина в лобби: покупки за печати и выдача товаров за Robux. Товары, цены и правила — Shared.Economy,
 -- номера товаров Robux — Shared.ShopProducts. Окно рисует клиент (LobbyShopUI) по копии профиля.
 --
--- LobbyShopRemotes.Request: клиент -> сервер ("open") | ("buy", id, key, requestId)
+-- LobbyShopRemotes.Request: клиент -> сервер ("open") | ("buy", id, key, requestId) | ("exchange", nil, nil, requestId)
 --                           сервер -> клиент { ok, text, request } — ответ на покупку; paid = true — выдан товар за Robux
 -- Этот скрипт работает и в комнатах матчей: Roblox может прислать оплату на любой сервер, куда зашёл игрок.
 
@@ -36,7 +36,8 @@ local function rollDeal(player)
 end
 Profiles.onLoaded(rollDeal)
 
-local function buy(player, id, key, requestId)
+-- Покупка (id, key) или обмен монет всех замков на печати (id = nil)
+local function deal(player, exchange, id, key, requestId)
 	if type(requestId) ~= "number" or requestId % 1 ~= 0 or requestId < 1 or requestId > 999999 then
 		return
 	end
@@ -52,10 +53,14 @@ local function buy(player, id, key, requestId)
 		RequestEvent:FireClient(player, { ok = false, text = "Прогресс ещё загружается, попробуйте чуть позже.", request = requestId })
 		return
 	end
-	if type(id) ~= "string" or #id > 40 or type(key) ~= "string" or #key > 60 then
+	if not exchange and (type(id) ~= "string" or #id > 40 or type(key) ~= "string" or #key > 60) then
 		return
 	end
 	local ok, text = Profiles.update(player, function(data)
+		if exchange then
+			local got = Economy.exchange(data, os.time())
+			return got > 0, got > 0 and string.format("%d печатей за монеты", got) or "Менять пока нечего."
+		end
 		return Economy.buy(data, id, key, player:GetAttribute("Race") or data.lastRace, os.time())
 	end)
 	-- печати потрачены: сначала запись, потом «куплено»
@@ -67,7 +72,9 @@ RequestEvent.OnServerEvent:Connect(function(player, action, id, key, requestId)
 	if action == "open" then
 		rollDeal(player)
 	elseif action == "buy" then
-		buy(player, id, key, requestId)
+		deal(player, false, id, key, requestId)
+	elseif action == "exchange" then
+		deal(player, true, nil, nil, requestId)
 	end
 end)
 Players.PlayerRemoving:Connect(function(player)

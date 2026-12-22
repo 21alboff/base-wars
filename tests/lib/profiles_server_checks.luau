@@ -341,6 +341,17 @@ do
 	end
 	check(data.currencies.seals == 250, "мусор ничего не покупает")
 
+	-- обмен монет замков на печати
+	advance(1)
+	shopEvent.OnServerEvent:Fire(p, "exchange", nil, nil, 7)
+	check(not reply().ok and reply().request == 7, "без монет обмена нет")
+	Economy.startProducer(data, "Kingdom", "sawmill", os.time())
+	data.base.castles.Kingdom.coins = 95
+	advance(1)
+	shopEvent.OnServerEvent:Fire(p, "exchange", nil, nil, 8)
+	check(reply().ok and data.currencies.seals == 259 and stored(50).base.castles.Kingdom.coins == 5, "95 монет: 9 печатей, 5 осталось")
+	Schema.spendCurrency(data, "seals", 9)
+
 	-- Robux: одна оплата выдаётся один раз и записывается
 	table.insert(Players.list, p)
 	local receipt = { PlayerId = 50, ProductId = 9003, PurchaseId = "r1" }

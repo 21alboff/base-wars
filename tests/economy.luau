@@ -23,22 +23,61 @@ local function buy(d, id, now)
 	return Economy.buy(d, id, s.key, "Kingdom", now or NOW)
 end
 
--- Лесопилка и рудник
+-- Казна замка: лесопилка, рудник, склад
+local H = 3600
 local d = player()
-check(Economy.producer(d, "sawmill", NOW) == nil and Economy.collect(d, NOW) == 0, "без зданий дохода нет")
-check(Economy.startProducer(d, "sawmill", NOW) and Economy.startProducer(d, "quarry", NOW), "здания поставлены")
-check(not Economy.startProducer(d, "sawmill", NOW + 50) and not Economy.startProducer(d, "gold", NOW), "повтор и чужое имя не проходят")
-check(Economy.collect(d, NOW + 3600) == 6, "за час 3 + 3")
-check(Economy.collect(d, NOW + 3600 + 600) == 0 and Economy.collect(d, NOW + 3600 + 1200) == 2, "дробная часть не пропадает")
-check(Economy.producer(d, "sawmill", NOW + 100 * 3600).stored == 24, "предел 8 часов")
-check(Economy.collect(d, NOW + 100 * 3600) == 48, "обе вместе до 48")
-check(Economy.collect(d, NOW) == 0 and Economy.producer(d, "quarry", NOW).stored == 0, "часы назад ничего не дают и не отнимают")
+check(Economy.castle(d, "Kingdom", NOW).rate == 0 and Economy.collect(d, "Kingdom", NOW) == 0, "без зданий дохода нет")
+check(Economy.startProducer(d, "Kingdom", "sawmill", NOW) and Economy.startProducer(d, "Kingdom", "quarry", NOW), "здания поставлены")
+check(not Economy.startProducer(d, "Kingdom", "sawmill", NOW + 50) and not Economy.startProducer(d, "Kingdom", "gold", NOW)
+	and not Economy.startProducer(d, "Nobody", "sawmill", NOW), "повтор и чужие имена не проходят")
+check(Economy.collect(d, "Kingdom", NOW + H) == 6 and Economy.castle(d, "Kingdom", NOW + H).coins == 6, "за час 3 + 3 монеты")
+check(Economy.collect(d, "Kingdom", NOW + H + 300) == 0 and Economy.collect(d, "Kingdom", NOW + H + 600) == 1, "дробная часть не пропадает")
+check(Economy.castle(d, "Kingdom", NOW + 100 * H).stored == 48, "предел 8 часов")
+check(Economy.collect(d, "Kingdom", NOW) == 0, "часы назад ничего не дают")
+check(d.currencies.seals == 0 and Economy.castle(d, "Pirates", NOW + 100 * H).coins == 0, "монеты не печати и не в чужом замке")
 d = player(1000)
-Economy.startProducer(d, "sawmill", NOW)
-check(buy(d, "sawmill2", NOW + 2 * 3600), "купить ×2")
-check(Economy.producer(d, "sawmill", NOW + 3 * 3600).stored == 12, "до покупки по 3 в час, после по 6")
-check(Economy.producer(d, "sawmill", NOW + 99 * 3600).cap == 48, "предел растёт вместе со скоростью")
-check(buy(d, "storage", NOW + 3 * 3600) and Economy.producer(d, "sawmill", NOW + 999 * 3600).stored == 72, "склад 12 часов")
+Economy.startProducer(d, "Kingdom", "sawmill", NOW)
+check(buy(d, "sawmill2", NOW + 2 * H), "купить ×2")
+check(Economy.castle(d, "Kingdom", NOW + 3 * H).stored == 12, "до покупки по 3 в час, после по 6")
+check(buy(d, "storage", NOW + 3 * H) and Economy.castle(d, "Kingdom", NOW + 999 * H).stored == 72, "склад 12 часов")
+
+-- Постройки за монеты, скидка за готовый замок
+local PLOTS = {}
+for i = 1, 7 do
+	PLOTS[i] = { id = "p" .. i }
+end
+check(#Economy.PlotCost == 7 and #Economy.PlotRate == 7, "цены на все места локации")
+d = player(5000)
+Economy.startProducer(d, "Kingdom", "sawmill", NOW)
+check(not Economy.buildPlot(d, "Kingdom", PLOTS, "p1", NOW) and d.currencies.seals == 5000, "печатями здания не строятся")
+d.base.castles.Kingdom.coins = 100000
+for i = 1, 7 do
+	check(Economy.buildPlot(d, "Kingdom", PLOTS, "p" .. i, NOW), "здание " .. i)
+end
+check(not Economy.buildPlot(d, "Kingdom", PLOTS, "p1", NOW) and not Economy.buildPlot(d, "Kingdom", PLOTS, "нет", NOW), "второй раз не построить")
+check(d.base.finished.Kingdom and Economy.castle(d, "Kingdom", NOW).rate == 3 + 49, "замок готов, доход 52 в час")
+check(Economy.plotOffer(d, "Kingdom", PLOTS, "p1").discount == 0 and Economy.plotOffer(d, "Pirates", PLOTS, "p1").price == 102, "скидка 15% в другом замке")
+d.base.finished = { Midnight = true, Temple = true, Pirates = true, Kingdom = true }
+check(math.abs(Economy.plotOffer(d, "Kingdom", PLOTS, "p1").discount - 0.45) < 1e-9, "скидка не больше 45%")
+local old = player()
+old.base.built["Kingdom.p2"] = true
+Economy.syncCastle(old, "Kingdom", PLOTS, NOW)
+check(Economy.castle(old, "Kingdom", NOW + H).stored == 4, "здание, купленное раньше, тоже приносит доход")
+
+-- Обмен: 10 к 1, общий предел в день
+d = player()
+for _, race in ipairs({ "Kingdom", "Pirates" }) do
+	Economy.startProducer(d, race, "sawmill", NOW)
+	d.base.castles[race].coins = 405
+end
+check(Economy.exchange(d, NOW, "Pirates") == 40 and d.base.castles.Pirates.coins == 5 and d.base.castles.Kingdom.coins == 405, "обмен одной казны")
+check(Economy.exchange(d, NOW) == 20 and d.base.castles.Kingdom.coins == 205 and d.currencies.seals == 60, "на все замки вместе не больше 60")
+check(Economy.exchange(d, NOW) == 0 and Economy.exchangeOffer(d, NOW).left == 0, "предел на сегодня")
+check(Economy.exchange(d, NOW + DAY) == 20 and Economy.exchange(d, NOW) == 0, "завтра снова, часы назад предел не сбрасывают")
+d = player(Schema.Currencies.seals.max)
+Economy.startProducer(d, "Kingdom", "sawmill", NOW)
+d.base.castles.Kingdom.coins = 100
+check(Economy.exchange(d, NOW) == 0 and d.base.castles.Kingdom.coins == 100, "у потолка печатей монеты не сгорают")
 
 -- Покупки
 d = player(100)
@@ -101,8 +140,8 @@ end
 local MatchRewards = require("../src/shared/MatchRewards")
 local function pace(matches, minutes, dummyGoal)
 	local p = player()
-	Economy.startProducer(p, "sawmill", NOW)
-	Economy.startProducer(p, "quarry", NOW)
+	Economy.startProducer(p, "Kingdom", "sawmill", NOW)
+	Economy.startProducer(p, "Kingdom", "quarry", NOW)
 	local played = 0
 	for day = 0, 400 do
 		local now = NOW + day * DAY
@@ -110,8 +149,10 @@ local function pace(matches, minutes, dummyGoal)
 			played += 1
 			MatchRewards.grantMatch(p, played % 2 == 0 and "win" or "lose", "bot", now, "m" .. played, "Kingdom")
 		end
-		Economy.collect(p, now + 8 * 3600)
-		Economy.collect(p, now + 16 * 3600)
+		-- худший случай для экономики: игрок не строит, а меняет все монеты
+		Economy.collect(p, "Kingdom", now + 8 * 3600)
+		Economy.collect(p, "Kingdom", now + 16 * 3600)
+		Economy.exchange(p, now + 16 * 3600)
 		for _ = 1, 4 do
 			for hall = 1, math.min(p.trials.weapon, p.trials.reached) do
 				Schema.addCurrency(p, "seals", Rules.recordWin(p.trials, hall, 30, p.unlocks.unitSkins, "Kingdom", now).seals)
@@ -135,6 +176,29 @@ for _, c in ipairs({ { 3, 0, 1 }, { 3, 10, 1 }, { 3, 10, 3 }, { 3, 10, 6 }, { 1,
 	local days, played = pace(c[1], c[2], c[3])
 	print(string.format("%d | %d | ×%d | %s | %d", c[1], c[2], Rules.DummyMults[c[3]], tostring(days), played))
 	check(days >= 5 and days <= 40, "темп в разумных пределах")
+end
+
+-- Темп замков: сбор дважды в день, все монеты в постройки
+do
+	local p = player()
+	local day = 0
+	for n, race in ipairs({ "Kingdom", "Midnight", "Temple", "Pirates" }) do
+		local from = day
+		Economy.startProducer(p, race, "sawmill", NOW + day * DAY)
+		Economy.startProducer(p, race, "quarry", NOW + day * DAY)
+		while not p.base.finished[race] do
+			Economy.collect(p, race, NOW + day * DAY + 8 * H)
+			Economy.collect(p, race, NOW + day * DAY + 16 * H)
+			for _, plot in ipairs(PLOTS) do
+				if not p.base.built[race .. "." .. plot.id] and not Economy.buildPlot(p, race, PLOTS, plot.id, NOW + day * DAY + 16 * H) then
+					break
+				end
+			end
+			day += 1
+		end
+		print(string.format("Замок %d построен за %d дней, всего %d", n, day - from, day))
+		check(day - from >= 5 and day - from <= 25, "темп замка " .. n)
+	end
 end
 
 if failed == 0 then
