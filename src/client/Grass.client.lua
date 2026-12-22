@@ -15,6 +15,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Geo = require(Shared:WaitForChild("MapGeo")).new(Config)
 local Rules = require(Shared:WaitForChild("GrassRules"))
+local HomeWorlds = require(Shared:WaitForChild("HomeWorlds"))
 local LiteMode = require(script.Parent:WaitForChild("LiteMode"))
 local Map = Config.Map
 
@@ -52,6 +53,7 @@ folder.Name = "Grass"
 folder.Parent = workspace
 
 local camps = Rules.camps(Config)
+local home = nil -- своя база, на которой стоит герой: { origin, land }; на поле боя nil
 local AWAY = CFrame.new(0, -400, 0) -- здесь лежит запас: под землёй, камера сюда не смотрит
 local RIM = 7 -- у края радиуса пучки ниже, поэтому граница травы не видна
 local RAYS = 60 -- лучей за кадр
@@ -121,9 +123,10 @@ local function groundAt(x, z)
 	local world = workspace:FindFirstChild("World")
 	if world ~= rayWorld or not rayWorld then
 		rayWorld = world
-		rayParams.FilterDescendantsInstances = { workspace.Terrain, world }
+		rayParams.FilterDescendantsInstances = { workspace.Terrain, world, workspace:FindFirstChild("HomeBases") }
 	end
-	local hit = workspace:Raycast(Vector3.new(x, Geo.heightAt(x, z) + 10, z), Vector3.new(0, -22, 0), rayParams)
+	local y = home and home.origin.Y + home.land.height(x - home.origin.X, z - home.origin.Z) or Geo.heightAt(x, z)
+	local hit = workspace:Raycast(Vector3.new(x, y + 10, z), Vector3.new(0, -22, 0), rayParams)
 	if not hit then
 		return nil
 	end
@@ -268,12 +271,36 @@ end
 ------------------------------------------------------------------
 -- Расстановка вокруг героя
 ------------------------------------------------------------------
+-- База, на которой стоит герой: её луга зеленеют так же, как поле боя (docs/home-worlds.md)
+local function homeAt(p)
+	local race, origin = player:GetAttribute("HomeRace"), player:GetAttribute("HomeOrigin")
+	local land = type(race) == "string" and typeof(origin) == "CFrame" and HomeWorlds.get(race)
+	if land and not land.classic and Vector3.new(p.X - origin.X, 0, p.Z - origin.Z).Magnitude < land.radius then
+		if not home or home.land ~= land or home.origin ~= origin then
+			clear()
+			table.clear(ground)
+			home = { origin = origin, land = land }
+		end
+		return true
+	end
+	return false
+end
+
 local function heroAt()
 	local cam = workspace.CurrentCamera
 	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 	local at = root and root.Position or cam and cam.Focus.Position
-	if not at or math.abs(at.X) > Map.HalfX + 30 or math.abs(at.Z) > Map.HalfZ + 30 then
-		return nil -- лобби, своя база, Коридор
+	if not at then
+		return nil
+	end
+	if math.abs(at.X) > Map.HalfX + 30 or math.abs(at.Z) > Map.HalfZ + 30 then
+		if not homeAt(at) then
+			return nil -- лобби, Коридор
+		end
+	elseif home then
+		clear()
+		table.clear(ground)
+		home = nil
 	end
 	-- трава нужнее там, куда смотрит камера
 	local look = cam and cam.CFrame.LookVector or Vector3.zero

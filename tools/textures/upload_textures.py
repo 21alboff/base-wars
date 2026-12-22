@@ -24,11 +24,15 @@ MATERIALS = {
     "LobbyRoofTurn": ("ShinglesTurn", "ClayRoofTiles", 12),
     "LobbySlateRoofTurn": ("ShinglesTurn", "Slate", 14),
     "LobbyPlanks": ("Planks", "WoodPlanks", 7),
+    "NightRock": ("NightRock", "Rock", 52),  # стены и свод пещеры Детей Полуночи (Homes/MidnightLand.lua)
     "RiverPebbles": ("Pebbles", "Salt", 15),  # дно рек: рельеф Salt, замену включает Visuals/TerrainGen.lua
 }
 
-SKINS = {"HousesSkin": "Houses", "CastleSkin": "Castle", "TempleSkin": "Temple", "PlazaSkin": "Plaza", "PavingSkin": "PavingWarm",
+SKINS = {"HousesSkin": "Houses", "CastleSkin": "Castle", "TempleSkin": "Temple", "PlazaSkin": "Plaza", "PavingSkin": "PavingWarm", "IslandSkin": "Island",
+         # база Детей Полуночи, надевает Homes/MidnightLand.lua
+         "NightGateSkin": "NightGate", "NightTownSkin": "NightTown", "NightGhostSkin": "NightGhost",
          "BankSkin": "Bank", "BankerSkin": "Banker"}
+SEE_THROUGH = {"NightGhostSkin"}  # прозрачность берётся из картинки
 
 
 def upload(path, name):
@@ -84,6 +88,8 @@ def main(folder):
     # общие картинки построек лобби (меши из Blender без своих картинок, надевает Visuals/LobbyHD.skin)
     for name, tex in SKINS.items():
         maps = {k: "rbxassetid://%d" % ids[tex + e]["id"] for k, e in (("ColorMap", "_color"), ("NormalMap", "_normal"))}
+        if name in SEE_THROUGH:
+            maps["AlphaMode"] = "Transparency"
         json.dump({"className": "SurfaceAppearance", "properties": maps}, open(os.path.join(out, name + ".model.json"), "w"), indent=2)
     print("материалы записаны:", len(MATERIALS) + len(SKINS))
 

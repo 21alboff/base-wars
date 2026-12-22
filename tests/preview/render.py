@@ -56,8 +56,15 @@ MODULES = {
     "Grass": "src/client/Grass.client.lua",
     "WaterRules": "src/shared/WaterRules.lua",
     "Water": "src/client/Water.client.lua",
+    "PortalRules": "src/shared/PortalRules.lua",
+    "PortalArt": "src/shared/PortalArt.lua",
+    "LobbyPortals": "src/client/LobbyPortals.client.lua",
     "Puppet": "src/client/Puppet.lua",
     "LobbyLife": "src/client/LobbyLife.client.lua",
+    "KingdomLife": "src/client/HomeLife/KingdomLife.lua",
+    "MidnightLife": "src/client/HomeLife/MidnightLife.lua",
+    "TempleLife": "src/client/HomeLife/TempleLife.lua",
+    "PiratesLife": "src/client/HomeLife/PiratesLife.lua",
     "LobbyLifeRules": "src/shared/LobbyLifeRules.lua",
     "BirdShapes": "src/shared/BirdShapes.lua",
     "BattleServer": "src/server/BattleServer.server.lua",
@@ -401,6 +408,7 @@ VIEWS = {
     "lobby": [],
     "grass": [],
     "water": [],
+    "portals": [],
     "sites": [],
     "homeguard": [],
     # локация базы расы: home@Kingdom. Центр в (0, 12, -1800)
@@ -436,6 +444,15 @@ if __name__ == "__main__":
     parts, terrain, info = load(scenario)
     print("\n".join(info))
     print("деталей: %d, заливок рельефа: %d" % (len(parts), len(terrain)))
+    if only == "dump":  # сцена для homehd.mjs: детали и сетка рельефа
+        import json
+        land = next(l for l in info if l.startswith("-- land|")).split("|")
+        rows = [l.split("|")[1].split(",") for l in info if l.startswith("-- landrow|")]
+        json.dump([dict(k=q["cls"], s=q["shape"], z=[round(float(v), 3) for v in q["size"]], p=[round(float(v), 3) for v in q["pos"]], r=[round(float(v), 4) for v in q["rot"].flatten()], c=q["color"], m=q["mat"])
+                   for q in parts if q["transp"] < 0.99], open(os.path.join(outdir, "parts.json"), "w"))
+        json.dump(dict(origin=[float(v) for v in land[1].split(",")], reach=float(land[2]), step=float(land[3]), water=float(land[4]) if land[4] != "nil" else None, n=len(rows),
+                       cells=[[float(c.split(":")[0]), c.split(":")[1]] for r in rows for c in r]), open(os.path.join(outdir, "land.json"), "w"))
+        raise SystemExit(0)
     mesh = build_mesh(parts, terrain)
     print("треугольников: %d" % len(mesh[1]))
     base, _, race = scenario.partition("@")
