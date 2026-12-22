@@ -258,7 +258,7 @@ local function donePage()
 	local offer = first and data and Economy.plotOffer(data, myRace(), land.plots, first.id)
 	return { "Замок работает", string.format("Лесопилка и каменоломня приносят по %d монеты в час, даже когда вас нет. Склад держит доход за %d часов.\n\n"
 		.. "На острове появились таблички: это места под здания.%s", Economy.Producers.sawmill.rate, Economy.StorageHours[1],
-		offer and string.format(" Самое дешёвое: %s, %d монет.", first.name, offer.price) or ""), { "Отлично", close } }
+		offer and string.format(" За работу вам %d монет, хватит на первое: %s.", Economy.QUEST_COINS, first.name) or ""), { "Отлично", close } }
 end
 
 local function deskPage()

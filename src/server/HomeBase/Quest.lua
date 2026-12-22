@@ -305,7 +305,11 @@ function Quest.request(player, action, b, api)
 	elseif action == "report" then
 		if b and b.owner == player and b.steward and api.near(player, b.steward, 24)
 			and Profiles.update(player, function(data)
-				return HomeQuest.finish(data, b.race)
+				local done = HomeQuest.finish(data, b.race)
+				if done then
+					Economy.questReward(data, b.race, os.time())
+				end
+				return done
 			end) then
 			-- облёт показывает и дальний берег: просим прислать весь остров
 			task.spawn(function()

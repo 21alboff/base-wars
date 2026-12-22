@@ -4856,11 +4856,11 @@ if SCENARIO == "homeguard" then
 	send(N, "setVisitors", "all")
 	send(A, "visit", 20)
 	use("Work_quarry", "WorkHandle", "WorkPrompt", A)
-	check(Home.isInside(A) and base.castles.Kingdom.coins == 0, "гость чужой доход не собирает")
+	check(Home.isInside(A) and base.castles.Kingdom.coins == 120, "гость чужой доход не собирает")
 	use("QuestDesk", "DeskHandle", "WorkPrompt", N)
 	check(count(N, "desk") == 1, "после договора стол показывает казну")
 	send(N, "collect")
-	check(base.castles.Kingdom.coins == 12, "сбор у стола: " .. base.castles.Kingdom.coins)
+	check(base.castles.Kingdom.coins == 132, "сбор у стола: " .. base.castles.Kingdom.coins)
 	pass(5)
 	send(N, "enter", "Midnight")
 	check(base.castles.Midnight and base.castles.Midnight.sawmill and base.castles.Midnight.quarry, "во второй базе здания работают сразу")
@@ -4881,7 +4881,7 @@ if SCENARIO == "homeguard" then
 	use("Work_quarry", "WorkHandle", "WorkPrompt", O)
 	O.Character.PrimaryPart.CFrame = baseOf(O):FindFirstChild("QuestGoblin"):FindFirstChild("Counter").CFrame
 	send(O, "report")
-	check(was.quest == "done" and was.castles.Kingdom.coins == 50, "старожил прошёл квест, монеты на месте")
+	check(was.quest == "done" and was.castles.Kingdom.coins == 170, "старожил прошёл квест, монеты на месте")
 	send(O, "leave")
 	N = PlayersService:FindFirstChild("Новичок")
 
