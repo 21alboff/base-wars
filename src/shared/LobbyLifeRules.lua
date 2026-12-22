@@ -102,9 +102,22 @@ Rules.Feeding = { { x = -38, z = -26 }, { x = 30, z = 0 }, { x = -14, z = 46 }, 
 Rules.FEED_R = 6
 -- Куда взлетают: зубцы стены и башни у обрыва (угол, радиус, высота от пола)
 Rules.Roosts = {
-	{ deg = -104, r = 66.5, y = 39.6 }, { deg = 104, r = 66.5, y = 39.6 },
-	{ deg = -40, r = 73.4, y = 25.4 }, { deg = 20, r = 73.4, y = 25.4 }, { deg = 60, r = 73.4, y = 25.4 },
+	{ deg = -104, r = 65.3, y = 47, eave = 10.7 }, { deg = 104, r = 65.3, y = 47, eave = 10.7 },
+	{ deg = -40, r = 73.4, y = 25.6 }, { deg = 20, r = 73.4, y = 25.6 }, { deg = 60, r = 73.4, y = 25.6 },
 }
+-- Место на насесте: t — сдвиг вдоль стены от его середины. Возвращает x, y, z от центра площади.
+-- Высоты сняты с моделей Lobby_Wall и Lobby_WallTower: на башне сидят по краю круглой крыши (eave — её радиус),
+-- на стене середина приходится на просвет между зубцами, по бокам — верх зубцов.
+function Rules.seat(roost, t)
+	local r, y = roost.r, roost.y
+	if roost.eave then
+		r += roost.eave - math.sqrt(math.max(roost.eave ^ 2 - t * t, 0))
+	elseif math.abs(t) < 2.3 then
+		y = 23.3
+	end
+	local a = math.rad(roost.deg)
+	return math.cos(a) * r - math.sin(a) * t, y, math.sin(a) * r + math.cos(a) * t
+end
 
 -- Ближайший игрок к точке: расстояние по земле. people — список { x, z }
 function Rules.nearest(x, z, people)

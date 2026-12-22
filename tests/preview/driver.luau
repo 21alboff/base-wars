@@ -2467,7 +2467,7 @@ if SCENARIO == "lobbylife" then
 	assert(#pigeons(0, 3) < 12, "стая не испугалась игрока")
 	if not flying then
 		step(4)
-		assert(#pigeons(20, 45) >= 5, "стая не села на стену")
+		assert(#pigeons(20, 50) >= 5, "стая не села на стену")
 		root.CFrame = CFrame.new(C + Vector3.new(60, 3, 60))
 		step(26)
 		assert(#pigeons(0, 3) == 12, "стая не вернулась: " .. #pigeons(0, 3))

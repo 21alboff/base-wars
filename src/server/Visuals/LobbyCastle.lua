@@ -280,7 +280,7 @@ local function merchant(model)
 	Kit.noShadow(k.box(24, 0.2, 17, 0, 0.35, -1, rgb(140, 44, 52), M.Fabric)) -- ковёр
 	Kit.noShadow(k.box(22.4, 0.24, 15.4, 0, 0.36, -1, rgb(196, 150, 84), M.Fabric))
 	local all = k
-	k = Kit.new(site(tent, "Lobby_Tent", k.origin, { 26, 18, 18 }, { exact = true, shadow = true }), k.origin)
+	k = Kit.new(site(tent, "Lobby_Tent", k.origin, { 26, 18, 15.6 }, { exact = true, shadow = true }), k.origin)
 	for _, sx in ipairs({ -1, 1 }) do
 		for _, sz in ipairs({ -1, 1 }) do
 			Kit.solid(k.tube(0.9, 11, sx * 10.6, 5.5, sz * 6, WOOD, M.Wood))

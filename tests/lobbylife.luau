@@ -63,5 +63,11 @@ assert(R.feedingSpot({}, { true, true, true, true, true }, rng) == nil)
 assert(R.nearest(0, 0, { { x = 3, z = 4 }, { x = 30, z = 0 } }) == 5)
 local far = R.Roosts[R.roost(-38, -26)]
 assert(far.deg == 20 or far.deg == 60 , "стая летит прочь")
+do -- на башне голуби сидят по кругу крыши, на стене — в просвете и на зубцах
+	local x, y, z = R.seat(R.Roosts[2], 4.5)
+	local a = math.rad(104)
+	assert(y == 47 and math.abs(math.sqrt((x - math.cos(a) * 76) ^ 2 + (z - math.sin(a) * 76) ^ 2) - 10.7) < 0.01, "голубь не на крыше башни")
+	assert(select(2, R.seat(R.Roosts[4], 0)) == 23.3 and select(2, R.seat(R.Roosts[4], 3)) == 25.6, "голубь не на стене")
+end
 assert(R.arc(0, 10, 5, 0) == 0 and R.arc(0, 10, 5, 1) == 10 and R.arc(0, 10, 5, 0.5) == 10)
 print("lobbylife: в порядке")
