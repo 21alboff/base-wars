@@ -1,0 +1,310 @@
+--!nocheck
+-- Сценарии для tests/zones.py: что рисуется, когда зона появилась, ударила, сбита или исчезла. Время своё: CLOCK.
+CLOCK = 0
+os = { clock = function() return CLOCK end }
+local queue = {}
+local function later(t, f, ...)
+	table.insert(queue, { CLOCK + t, f, { ... } })
+end
+local function resume(co, ...)
+	local ok, wait = coroutine.resume(co, ...)
+	assert(ok, wait)
+	if coroutine.status(co) ~= "dead" then
+		later(wait or 0, function()
+			resume(co)
+		end)
+	end
+end
+task = { spawn = function(f, ...) resume(coroutine.create(f), ...) end, defer = function(f, ...) later(0, f, ...) end, delay = later,
+	wait = function(t) return coroutine.yield(t or 0) end }
+TweenInfo = { new = function() return {} end }
+NumberSequence = { new = function(...) return { ... } end }
+ColorSequence = { new = function(...) return { ... } end }
+NumberSequenceKeypoint = { new = function(...) return { ... } end }
+NumberRange = { new = function(...) return { ... } end }
+local I = getmetatable(workspace)
+EMITTED = 0
+I.Emit = function(_, n)
+	EMITTED += n
+end
+I.BindToRenderStep = function() end
+I.GetNetworkPing = function() return 0 end
+I.IsClient = function() return false end
+I.AddItem = function() end
+I.Create = function() return { Play = function() end, Completed = { Connect = function() end } } end
+MODULES = {}
+local loaded = {}
+local function item(name)
+	return { __module = name, WaitForChild = function(_, n) return item(n) end }
+end
+function require(m)
+	local name = m.__module
+	if name == "LiteMode" then
+		loaded.LiteMode = loaded.LiteMode or { isOn = function() return false end, get = function(_, d) return d end, Changed = { Connect = function() end } }
+	elseif not loaded[name] then
+		loaded[name] = MODULES[name]()
+	end
+	return loaded[name]
+end
+script = { Parent = item("client") }
+local function signal()
+	local s = { list = {} }
+	function s:Connect(f)
+		table.insert(self.list, f)
+		return { Disconnect = function() end }
+	end
+	function s:fire(...)
+		for _, f in ipairs(self.list) do
+			f(...)
+		end
+	end
+	return s
+end
+HIT = signal()
+local me = { Character = nil, GetNetworkPing = function() return 0 end, CharacterAdded = signal(), GetAttribute = function() end,
+	WaitForChild = function() return Instance.new("Folder") end }
+local realGame = game
+game = { GetService = function(_, name)
+	if name == "Players" then
+		return { LocalPlayer = me }
+	elseif name == "ReplicatedStorage" then
+		return { WaitForChild = function(_, n)
+			if n == "Shared" then
+				return item("Shared")
+			end
+			return { WaitForChild = function(_, e)
+				return { OnClientEvent = e == "Hit" and HIT or signal() }
+			end }
+		end }
+	end
+	return realGame:GetService(name)
+end }
+workspace.CurrentCamera = { CFrame = CFrame.new(0, 20, 30), CameraType = Enum.CameraType.Custom }
+local function folder(name)
+	local f = Instance.new("Folder")
+	f.Name = name
+	f.Parent = workspace
+	return f
+end
+CREEPS, HAZARDS, TRIALS = folder("Creeps"), folder("CampHazards"), folder("TrialCorridors")
+--@@CLIENT@@
+local Fx = require({ __module = "StrikeFx" })
+local Geo = require({ __module = "MapGeo" }).new(require({ __module = "Config" }))
+local V = Vector3.new
+
+local failed = 0
+local function check(ok, text)
+	if not ok then
+		failed += 1
+		print("ОШИБКА: " .. text)
+	end
+end
+
+local function step(seconds)
+	local untilT = CLOCK + seconds
+	while CLOCK < untilT do
+		CLOCK += 0.05
+		local due = queue
+		queue = {}
+		for _, q in ipairs(due) do
+			if q[1] <= CLOCK then
+				q[2](unpack(q[3]))
+			else
+				table.insert(queue, q)
+			end
+		end
+		Fx.step(CLOCK)
+	end
+end
+
+-- Шипы сейчас на земле: их нижние точки
+local function spikes()
+	local out = {}
+	for _, p in ipairs(workspace:FindFirstChild("StrikeFx"):GetChildren()) do
+		if p.ClassName == "Part" and p.Shape.Name == "Wedge" then
+			table.insert(out, p.Position)
+		end
+	end
+	return out
+end
+
+local DISC = CFrame.Angles(0, 0, math.rad(90))
+local function part(parent, name, size, cf, shape, color, radius)
+	local p = Instance.new("Part")
+	p.Name, p.Size, p.CFrame, p.Color = name, size, cf, color or Color3.fromRGB(230, 50, 40)
+	p.Transparency = 0.45
+	if shape then
+		p.Shape = shape
+		p:SetAttribute("Radius", radius or size.Y / 2)
+	end
+	p.Parent = parent
+	rawget(p, "__props").AncestryChanged = signal()
+	return p
+end
+local function show(parent, p)
+	if parent == TRIALS then
+		TRIALS.DescendantAdded:__fire(p)
+	else
+		(p.Parent or parent).ChildAdded:__fire(p)
+	end
+end
+local function remove(p)
+	local s = p.AncestryChanged
+	p:Destroy()
+	s:fire()
+end
+local function circle(x, z, r, color, parent, name)
+	return part(parent or CREEPS, name or "Telegraph", V(0.2, r * 2, r * 2), CFrame.new(x, Geo.walkHeight(x, z) + 0.15, z) * DISC, Enum.PartType.Cylinder, color, r)
+end
+local function clean(what)
+	step(9)
+	local beams, parts, live = Fx.count()
+	check(beams == 0 and parts == 0 and live == 0, what .. ": не убрали за собой (" .. beams .. ", " .. parts .. ", " .. live .. ")")
+end
+local function slam(p)
+	HIT:fire({ label = "slam", position = p, amount = 0 })
+end
+
+step(0.1)
+-- 1. Удар голема: в замахе вихрь, в ударе шипы внутри круга и ни одного за ним
+local t = circle(0, 0, 9)
+show(CREEPS, t)
+step(0.5)
+check(Fx.count() > 0, "в замахе ничего не видно")
+check(#spikes() == 0, "шипы выросли до удара")
+local at = t.Position
+remove(t)
+slam(at)
+step(0.3)
+local list = spikes()
+check(#list >= 16, "удар голема без шипов: " .. #list)
+for _, p in ipairs(list) do
+	check((V(p.X, 0, p.Z) - V(at.X, 0, at.Z)).Magnitude <= 9 + 2, "шип за краем зоны")
+end
+clean("удар голема")
+
+-- 2. Замах сбит: метка исчезла, удара нет
+t = circle(0, 0, 9)
+show(CREEPS, t)
+step(0.5)
+remove(t)
+step(0.4)
+check(#spikes() == 0, "сбитый замах дал шипы")
+clean("сбитый замах")
+
+-- 3. Весть об ударе пришла раньше, чем исчезла метка
+t = circle(0, 0, 4.5)
+show(CREEPS, t)
+step(0.5)
+slam(t.Position)
+step(0.05)
+remove(t)
+step(0.3)
+check(#spikes() > 0, "ранняя весть об ударе: шипов нет")
+clean("ранняя весть")
+
+-- 4. Разбег: шипы только если кабан побежал (сервер положил полосу DashLane)
+local lane = CFrame.lookAt(V(0, Geo.walkHeight(0, 0) + 0.15, 0), V(10, Geo.walkHeight(0, 0) + 0.15, 0))
+for _, runs in ipairs({ true, false }) do
+	t = part(CREEPS, "Telegraph", V(6, 0.2, 28), lane)
+	show(CREEPS, t)
+	step(0.5)
+	local dash = runs and part(CREEPS, "DashLane", V(6, 0.2, 28), lane)
+	remove(t)
+	if dash then
+		show(CREEPS, dash)
+	end
+	step(0.5)
+	check((#spikes() > 0) == runs, "разбег " .. tostring(runs) .. ": шипов " .. #spikes())
+	if dash then
+		remove(dash)
+	end
+	clean("разбег")
+end
+
+-- 5. Обвал: в безопасных кругах шипов нет
+local green = Color3.fromRGB(80, 230, 110)
+local safe = { circle(8, 0, 3.5, green, HAZARDS, "Hazard"), circle(-9, 6, 3.5, green, HAZARDS, "Hazard") }
+t = circle(0, 0, 20)
+show(CREEPS, t)
+for _, s in ipairs(safe) do
+	show(HAZARDS, s)
+end
+step(2)
+local spots = { safe[1].Position, safe[2].Position }
+slam(t.Position)
+remove(t)
+for _, s in ipairs(safe) do
+	remove(s)
+end
+step(0.7)
+list = spikes()
+check(#list >= 24, "обвал без шипов: " .. #list)
+for _, p in ipairs(list) do
+	for _, s in ipairs(spots) do
+		check((V(p.X, 0, p.Z) - V(s.X, 0, s.Z)).Magnitude > 3, "шип в безопасном круге")
+	end
+end
+clean("обвал")
+-- прошлые безопасные круги забыты: следующий удар на этом месте с шипами
+t = circle(8, 0, 4)
+show(CREEPS, t)
+step(0.4)
+at = t.Position
+remove(t)
+slam(at)
+step(0.3)
+check(#spikes() > 0, "старый безопасный круг глушит шипы")
+clean("удар на месте безопасного круга")
+
+-- 6. Лужа тьмы лежит, пока её не убрал сервер
+local pool = circle(0, 0, 4.5, Color3.fromRGB(120, 40, 200), HAZARDS, "Hazard")
+show(HAZARDS, pool)
+step(5)
+check(Fx.count() > 0, "лужа погасла раньше времени")
+remove(pool)
+step(0.1)
+check(Fx.count() == 0, "лужа убрана, а вихрь остался")
+clean("лужа")
+
+-- 7. Коридор испытаний: метка внутри зала, под картой рельефа нет
+t = part(TRIALS, "Telegraph", V(0.2, 20, 20), CFrame.new(0, 40.15, 1400) * DISC, Enum.PartType.Cylinder)
+workspace.CurrentCamera = { CFrame = CFrame.new(0, 60, 1430), CameraType = Enum.CameraType.Custom }
+show(TRIALS, t)
+step(0.5)
+check(Fx.count() > 0, "в Коридоре замах не виден")
+at = t.Position
+remove(t)
+slam(at)
+step(0.3)
+check(#spikes() > 0, "в Коридоре удар без шипов")
+for _, p in ipairs(spikes()) do
+	check(p.Y > 39, "в Коридоре шип ушёл под пол")
+end
+clean("Коридор")
+workspace.CurrentCamera = { CFrame = CFrame.new(0, 20, 30), CameraType = Enum.CameraType.Custom }
+
+-- 8. Размах и рёв
+t = part(CREEPS, "Telegraph", V(20, 0.2, 11.5), lane)
+show(CREEPS, t)
+step(0.6)
+at = t.Position
+remove(t)
+slam(at)
+step(0.1)
+check(Fx.count() >= 6, "размах без дуги")
+clean("размах")
+t = circle(0, 0, 14)
+show(CREEPS, t)
+step(0.6)
+at = t.Position
+remove(t)
+HIT:fire({ label = "roar", position = at, amount = 0 })
+step(0.3)
+check(Fx.count() >= 20, "рёв без смерча")
+clean("рёв")
+
+print(failed == 0 and "зоны: все проверки прошли" or "ошибок: " .. failed)
+if failed > 0 then
+	error("зоны")
+end

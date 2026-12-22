@@ -13,10 +13,14 @@ local Fx = require(script.Parent:WaitForChild("StrikeFx"))
 local rgb = Color3.fromRGB
 local Show = {}
 
+-- leaf и leaves — чем рассыпается эффект (второй ролик 22.12): у мага и Повелителя лепестки, у Лиходея листья
 local PAL = {
-	mage = { core = rgb(205, 250, 255), main = rgb(110, 150, 255), edge = rgb(235, 120, 255), accent = rgb(120, 240, 255), dark = rgb(28, 20, 84), dome = rgb(120, 225, 255) },
-	rogue = { core = rgb(230, 255, 215), main = rgb(70, 225, 105), edge = rgb(170, 255, 90), accent = rgb(255, 196, 70), dark = rgb(8, 48, 30), dome = rgb(140, 255, 150) },
-	necro = { core = rgb(255, 225, 255), main = rgb(178, 80, 235), edge = rgb(130, 255, 150), accent = rgb(255, 80, 130), dark = rgb(42, 10, 58), dome = rgb(200, 120, 255) },
+	mage = { core = rgb(205, 250, 255), main = rgb(110, 150, 255), edge = rgb(235, 120, 255), accent = rgb(120, 240, 255), dark = rgb(28, 20, 84), dome = rgb(120, 225, 255),
+		leaf = "petal", leaves = { rgb(120, 240, 255), rgb(235, 130, 255), rgb(140, 165, 255) } },
+	rogue = { core = rgb(230, 255, 215), main = rgb(70, 225, 105), edge = rgb(170, 255, 90), accent = rgb(255, 196, 70), dark = rgb(8, 48, 30), dome = rgb(140, 255, 150),
+		leaf = "leaf", leaves = { rgb(80, 225, 110), rgb(190, 255, 100), rgb(255, 200, 75) } },
+	necro = { core = rgb(255, 225, 255), main = rgb(178, 80, 235), edge = rgb(130, 255, 150), accent = rgb(255, 80, 130), dark = rgb(42, 10, 58), dome = rgb(200, 120, 255),
+		leaf = "petal", leaves = { rgb(185, 90, 240), rgb(130, 255, 150), rgb(110, 60, 150) } },
 }
 Show.PAL = PAL
 local STONE = rgb(104, 98, 104)
@@ -74,10 +78,18 @@ local function impact(center, r, pal, delay)
 	end
 end
 
+-- Рассыпание: лепестки или листья цвета класса разлетаются и опадают
+local function scatter(center, r, count, pal, delay, speed)
+	Fx.after(delay or 0, function()
+		Fx.leaves({ center = up(center, 0.8), pal = pal, count = count, spread = r * 0.6, high = 1.5, speed = speed or 13, rise = -3 })
+	end)
+end
+
 -- Взрыв с куполом — главный приём ролика
 local function burst(center, r, pal, delay, life)
 	delay, life = delay or 0, life or 1
 	Fx.dome({ center = center, r = r, pal = pal, delay = delay, life = life })
+	scatter(center, r, 16, pal, delay + life * 0.8)
 	Fx.fountain({ center = up(center, 0.4), r = r * 1.25, count = 9, width = 0.75, colors = { pal.accent, pal.edge, pal.main }, life = 0.85, delay = delay + 0.04 })
 	Fx.debris({ center = center, r = r * 0.9, count = 9, color = STONE, delay = delay })
 	Fx.debris({ center = center, r = r, count = 6, color = pal.accent, material = Enum.Material.Neon, long = true, delay = delay, up = 1.2 })
@@ -125,13 +137,28 @@ cast["mage.Q.B"] = function(c)
 		local s = 8 * Fx.out(t / 0.25) * (1 + 0.02 * math.sin(t * 5))
 		return at(), Vector3.one * math.max(0.1, s), k > 0.9 and 0.1 + (k - 0.9) * 9 or 0.1
 	end })
-	for i = 0, 2 do
+	Fx.swirl({ at = function()
+		local pos = c.follow()
+		return CFrame.new(pos.X, pos.Y - 2.6, pos.Z)
+	end, r = 4.6, color = p.accent, life = c.dur, speed = 120, alpha = 0.7, alive = c.alive })
+	-- лепестки бегут по плёнке щита
+	for i = 0, math.floor(c.dur / 0.45) - 1 do
+		Fx.after(0.15 + i * 0.45, function()
+			if not c.alive or c.alive() then
+				local a, h = Fx.rand(0, 6.28), Fx.rand(-0.3, 0.9)
+				local side = math.sqrt(1 - h * h) * 4
+				Fx.leaves({ center = c.follow() + Vector3.new(math.cos(a) * side, h * 4, math.sin(a) * side), pal = p, count = 4, points = 1, speed = 2, rise = -1, size = 0.55, spread = 1 })
+			end
+		end)
+	end
+	for i = 0, 1 do
 		Fx.arc({ at = at, r = 4.1, from = 0, to = 230, tilt = i * 60 + 20, pitch = i * 25, spin = (i % 2 == 0 and 1 or -1) * 200 * c.dur, width = 0.42,
 			color = i == 1 and p.edge or p.accent, life = c.dur, hold = true, thin = i > 0, alive = c.alive })
 	end
 	Fx.after(math.max(0, c.dur - 0.05), function()
 		if not c.alive or c.alive() then
 			Fx.debris({ center = c.follow(), r = 4, count = 8, color = p.accent, material = Enum.Material.Neon, long = true, up = 0.7 })
+			scatter(c.follow(), 4, 16, p, 0, 9)
 		end
 	end)
 end
@@ -149,17 +176,20 @@ cast["mage.W.A"] = function(c)
 			Fx.ribbon({ p0 = a, p1 = a + d * 0.2 + side * s + UP * 8, p2 = a + d * 0.75 + side * s + UP * 7, p3 = b, width = 0.6, color = i == 2 and p.edge or p.accent, life = 0.32, draw = 0.5 })
 		end
 	end
-	burst(c.center, c.r * 0.8, p, 0.12, 1.15)
-	for i = 1, Fx.n(4) do
-		local a = i * 1.57 + Fx.rand(-0.4, 0.4)
-		Fx.lightning({ a = up(around(c.center, a, c.r * 0.45), c.r * 0.5), b = up(Fx.ground(around(c.center, a + 0.3, c.r)), 0.4), width = 0.45, color = p.edge, life = 0.5, delay = 0.2 + i * 0.09, thin = true })
-	end
+	-- смерч стоит, пока враги замедлены, под ним крутится светящееся кольцо
+	Fx.swirl({ cf = Fx.plane(c.center, c.r * 1.05), r = c.r * 1.05, color = p.accent, life = 1.9, delay = 0.12, speed = -240, alpha = 0.95 })
+	flash(up(c.center, 1), p, c.r * 0.6, 0.12)
 	column(c.center, c.r * 2, 2.4, p.accent, 0.14, 0.7)
-	-- в конце купол схлопнулся: короткая вспышка и последние ленты
-	Fx.fountain({ center = up(c.center, 0.5), r = c.r * 0.6, count = 5, width = 0.4, colors = { p.edge }, life = 0.5, delay = 1.2, thin = true })
+	Fx.fountain({ center = up(c.center, 0.4), r = c.r, count = 7, width = 0.7, colors = { p.accent, p.edge, p.main }, life = 0.8, delay = 0.14 })
+	Fx.vortex({ center = c.center, r = c.r * 0.72, r0 = c.r * 0.24, h = 9, life = 1.75, delay = 0.14, pal = p, bands = 9, width = 1.9, alpha = 0.8 })
+	Fx.after(0.14, function()
+		Fx.light(up(c.center, 3), p.main, c.r * 3, 0.7)
+	end)
+	scatter(up(c.center, 3), c.r * 0.7, 26, p, 1.75)
 end
 
--- Астральная стрела: копьё света на всю длину, вокруг спираль, по пути кольца, на конце взрыв
+-- Астральная стрела: у посоха раскрывается цветок, из него луч на всю длину, вокруг спираль, на конце взрыв.
+-- Потом луч рвётся, а цветок облетает лепестками
 cast["mage.W.B"] = function(c)
 	local p = PAL.mage
 	local a, b = c.from, c.to
@@ -168,13 +198,15 @@ cast["mage.W.B"] = function(c)
 		return
 	end
 	local cf = CFrame.lookAt(a, b)
-	Fx.blade({ a = a, b = b, width = 3, color = p.main, core = p.core, life = 0.7, draw = 0.12, tail = 0.4 })
+	Fx.blade({ a = a, b = b, width = 3, color = p.main, core = p.core, life = 0.95, draw = 0.1, tail = 0.6 })
+	Fx.blade({ a = a:Lerp(b, 0.04), b = a:Lerp(b, 0.96), width = 1.7, color = p.accent, core = p.core, life = 0.9, draw = 0.12, tail = 0.6, thin = true })
+	Fx.flower({ cf = cf * CFrame.new(0, 0, -2.4), r = 3, life = 0.95, pal = p })
 	Fx.blade({ a = a + cf.RightVector * 1.1, b = b + cf.RightVector * 0.6, width = 0.7, color = p.dark, dark = true, life = 0.8, delay = 0.05 })
 	Fx.helix({ a = a, b = b, r = 1, r1 = 2, turns = math.clamp(d.Magnitude / 14, 1, 3), width = 0.55, color = p.edge, life = 0.75, draw = 0.35 })
 	Fx.helix({ a = a, b = b, r = 1, r1 = 2, turns = math.clamp(d.Magnitude / 14, 1, 3), phase = math.pi, width = 0.4, color = p.accent, life = 0.75, draw = 0.35, thin = true })
-	for i = 0, 2 do
+	for i = 1, 2 do
 		local at = cf * CFrame.new(0, 0, -2 - d.Magnitude * i * 0.3) * CFrame.Angles(math.rad(90), 0, 0)
-		Fx.arc({ cf = at, r = 0.8, r1 = 3.6 - i * 0.6, from = 0, to = 350, width = 0.5, color = i == 0 and p.accent or p.main, life = 0.55, delay = i * 0.06, draw = 0.15, tail = 0.7 })
+		Fx.arc({ cf = at, r = 0.8, r1 = 3.6 - i * 0.6, from = 0, to = 350, width = 0.5, color = p.main, life = 0.55, delay = i * 0.06, draw = 0.15, tail = 0.7 })
 	end
 	flash(a + d.Unit * 2, p, 2.4)
 	flash(b, p, 3.4, 0.08)
@@ -183,6 +215,10 @@ cast["mage.W.B"] = function(c)
 		Fx.light(b, p.main, 24, 0.5)
 		Fx.sparks(b, p.accent, 14, 20)
 	end)
+	scatter(b, 3, 16, p, 0.1)
+	for i = 1, 3 do
+		scatter(a:Lerp(b, i * 0.25), 1, 5, p, 0.55 + i * 0.05, 5)
+	end
 end
 
 -- Мистическое затмение: над героем чёрное солнце с короной, вокруг три шара со шлейфами
@@ -247,6 +283,9 @@ cast["rogue.Q.A"] = function(c)
 	cleave(a - d.Unit * 1.5, b + d.Unit * 3.5, 2.3, p, 0, 0.75)
 	local cf = CFrame.lookAt(b, b + d)
 	whirl(cf, 5, -0.6, p, 0.16)
+	for i = 1, 4 do -- разрез рассыпается листьями вдоль всего пути
+		scatter(a:Lerp(b, i * 0.25) - UP, 1.5, 6, p, 0.12 + i * 0.05, 7)
+	end
 	Fx.debris({ center = Fx.ground(b), r = 4, count = 6, color = p.accent, material = Enum.Material.Neon, size = 0.35, delay = 0.18 })
 	for i = 1, 3 do
 		Fx.after(0.05 * i, function()
@@ -266,6 +305,13 @@ cast["rogue.Q.B"] = function(c)
 	Fx.ring({ center = center, r = 1, r1 = r, width = 0.9, color = p.main, life = 0.5 })
 	Fx.fountain({ center = up(center, 0.5), r = r, count = 9, width = 1.5, high = 0.6, colors = { p.dark, rgb(40, 44, 52) }, dark = true, life = 0.9 })
 	Fx.sparks(up(center, 1), p.accent, 14, 16)
+	-- пока дым стоит, по земле идёт зелёный вихрь, листья затягивает внутрь
+	Fx.swirl({ cf = Fx.plane(center, r), r = r, color = p.main, life = c.dur, speed = -170, alpha = 0.75 })
+	for i = 0, math.floor(c.dur / 0.6) - 1 do
+		Fx.after(i * 0.6, function()
+			Fx.leaves({ center = up(center, 0.6), pal = p, count = 7, spread = r * 0.85, speed = 4, rise = 4 })
+		end)
+	end
 	local clouds = Fx.n(6)
 	local puffs = math.max(1, math.floor(c.dur / 0.8))
 	for w = 0, puffs - 1 do
@@ -296,6 +342,7 @@ cast["rogue.W.A"] = function(c)
 		Fx.arc({ cf = cf, r = 5, r1 = 6.6, y = 0.3, from = 80, to = -120, tilt = -18, width = 0.5, color = p.dark, dark = true, life = 0.7, delay = 0.03 })
 		local tip = cf * Vector3.new(0, 0.5, -5)
 		Fx.sparks(tip, p.edge, 14, 14)
+		scatter(tip - UP, 2, 10, p, 0.05, 9)
 		Fx.debris({ center = tip, r = 3, count = 7, color = p.edge, material = Enum.Material.Neon, size = 0.4, up = 0.5 })
 	end)
 end
@@ -307,6 +354,7 @@ cast["rogue.W.B"] = function(c)
 	whirl(cf, c.r * 0.7, -2, p, 0, 1.1)
 	Fx.arc({ cf = cf, r = c.r * 0.6, r1 = c.r, y = -1.8, from = 75, to = -75, width = 2.4, color = p.main, core = p.core, life = 0.6, delay = 0.06 })
 	impact(Fx.ground(cf * Vector3.new(0, 0, -c.r * 0.5)), c.r * 0.55, p, 0.08)
+	scatter(Fx.ground(cf * Vector3.new(0, 0, -c.r * 0.7)), c.r * 0.7, 18, p, 0.12)
 	Fx.after(0.06, function()
 		Fx.smoke(cf * Vector3.new(0, -2.2, -c.r * 0.5), rgb(168, 152, 124), 5, 4, 9)
 		Fx.sparks(cf * Vector3.new(0, -1.5, -c.r * 0.7), p.accent, 14, 18)
@@ -348,7 +396,11 @@ cast["necro.Q.A"] = function(c)
 	for i = -1, 1, 2 do
 		Fx.blade({ a = up(mid, 0.4), b = up(mid + d * 0.58 * i, 0.4), width = 1.6, color = p.main, core = p.core, life = 0.9, draw = 0.25, tail = 0.5 })
 	end
-	local count = Fx.n(math.clamp(math.floor(d.Magnitude / 2), 4, 9))
+	-- кости вырастают от середины к краям одна за другой и рассыпаются
+	for i = -1, 1, 2 do
+		Fx.thorns({ a = mid, b = mid + d * 0.52 * i, time = 0.25, width = 1.6, gap = 1.3, h = 5, w = 1.1, colors = { BONE, rgb(196, 176, 214) }, material = Enum.Material.SmoothPlastic, pal = p, life = 1, ground = Fx.ground })
+	end
+	local count = Fx.n(math.clamp(math.floor(d.Magnitude / 3), 3, 6))
 	for i = 1, count do
 		local at = a:Lerp(b, (i - 0.5) / count)
 		local late = math.abs(i - (count + 1) / 2) * 0.03
@@ -371,6 +423,8 @@ end
 cast["necro.Q.B"] = function(c)
 	local p = PAL.necro
 	local center, r = c.center, c.r
+	Fx.swirl({ cf = Fx.plane(center, r), r = r, color = p.edge, life = 1.5, speed = -200, alpha = 0.9 })
+	scatter(center, r, 18, p, 0.9, 8)
 	Fx.ring({ center = center, r = 1, r1 = r, width = 1, color = p.edge, core = p.core, life = 1.1 })
 	Fx.ring({ center = center, r = r * 1.4, r1 = r * 0.35, width = 0.6, color = p.main, life = 0.7, delay = 0.12 })
 	impact(center, r * 0.6, p)
@@ -431,7 +485,9 @@ end
 cast["necro.W.C"] = function(c)
 	local p = PAL.necro
 	local center = c.center
+	Fx.swirl({ cf = Fx.plane(center, 14), r = 14, color = p.main, life = 1.8, delay = 0.1, speed = -170, alpha = 0.9 })
 	burst(center, 6, p, 0.12, 1.1)
+	scatter(center, 12, 24, p, 0.4, 16)
 	Fx.ring({ center = center, r = 3, r1 = c.r, width = 1.5, color = p.main, core = p.core, life = 1.1, delay = 0.12 })
 	Fx.ring({ center = center, r = 2, r1 = c.r * 0.7, width = 0.8, color = p.edge, life = 1.2, delay = 0.25 })
 	for i = 0, 5 do
@@ -536,6 +592,9 @@ function Show.strike(class, index, cf)
 		Fx.light(cf * Vector3.new(0, 1, -4), p.main, 20, 0.4)
 	elseif set[index] then
 		set[index](cf, p)
+	end
+	if index == 3 or index == "heavy" then -- конец серии и сильный удар осыпаются листьями, быстрые удары чистые
+		scatter(cf * Vector3.new(0, -0.5, -4.5), 3, index == "heavy" and 14 or 9, p, 0.08, 10)
 	end
 end
 
