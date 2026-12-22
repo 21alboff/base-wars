@@ -64,3 +64,23 @@ assert(h == 1 and lean == 0)
 h, lean = R.shape(1)
 assert(h > 0.1 and h < 0.4 and lean < 0.6)
 print(string.format("трава: %d пучков на поле, пустых клеток %d, цветов %d, высоких %d", n, empty, kinds[2], kinds[3]))
+
+-- ярусы сменяют друг друга без просвета, дальний край сходит на нет плавно
+for _, g in ipairs({ Config.Graphics.Grass, Config.Lite and Config.Lite.Grass or Config.Graphics.Lite.Grass }) do
+	local list = { { To = g.Radius, Fade = g.Fade } }
+	table.move(g.Far, 1, #g.Far, 2, list)
+	local last = nil
+	for d = 0, list[#list].To + 5 do
+		local sum = 0
+		for n, t in ipairs(list) do
+			local prev = list[n - 1]
+			sum += R.grown(d, prev and prev.To or 0, prev and prev.Fade or 1, t.To, t.Fade)
+		end
+		assert(d > list[#list].To - list[#list].Fade or sum > 0.95, "просвет между ярусами на " .. d)
+		assert(last == nil or math.abs(sum - last) < 0.2, "ступенька травы на " .. d)
+		last = sum
+	end
+	assert(last == 0, "за дальним краем трава")
+	assert(list[#list].To >= 150, "край травы слишком близко")
+end
+print("ярусы травы: край не виден")

@@ -27,14 +27,14 @@ import * as T from "three"; import { GLTFLoader } from "three/addons/loaders/GLT
 const D = await (await fetch("/data")).json();
 const R = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); R.setSize(1400, 790); document.body.append(R.domElement);
 R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap;
-const S = new T.Scene(); S.background = new T.Color(0xd9b9a0); S.fog = new T.Fog(0xd9b9a0, 60, 170);
+const S = new T.Scene(); S.background = new T.Color(0xd9b9a0); S.fog = new T.Fog(0xd9b9a0, 120, 600);
 S.add(new T.HemisphereLight(0xe8e4f0, 0x6b7048, 2.1));
 const sun = new T.DirectionalLight(0xffd9a8, 2.6); const [hx, hz, hy] = D.hero;
 sun.position.set(hx - 60, hy + 45, hz + 30); sun.target.position.set(hx, hy, hz); sun.castShadow = true;
 Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, far: 200 }); sun.shadow.mapSize.set(2048, 2048); S.add(sun, sun.target);
 const COL = { Grass: [86, 118, 54], LeafyGrass: [74, 104, 50], Ground: [112, 92, 68], Mud: [84, 68, 52], Rock: [120, 118, 112], Cobblestone: [140, 134, 122], Sand: [190, 176, 134], Water: [58, 104, 112] };
 const nx = D.ground.length, nz = D.ground[0][1].length, pos = [], col = [], idx = [];
-D.ground.forEach(([x, r]) => r.forEach(([h, m], j) => { pos.push(x, +h, hz - 60 + j * 2); const c = new T.Color().setRGB(...(COL[m] || [120, 120, 110]).map((v) => v / 255 * (.93 + .14 * Math.random())), T.SRGBColorSpace); col.push(c.r, c.g, c.b); }));
+D.ground.forEach(([x, r]) => r.forEach(([h, m], j) => { pos.push(x, +h, hz - 260 + j * 4); const c = new T.Color().setRGB(...(COL[m] || [120, 120, 110]).map((v) => v / 255 * (.93 + .14 * Math.random())), T.SRGBColorSpace); col.push(c.r, c.g, c.b); }));
 for (let i = 0; i < nx - 1; i++) for (let j = 0; j < nz - 1; j++) { const a = i * nz + j; idx.push(a, a + 1, a + nz, a + 1, a + nz + 1, a + nz); }
 const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new T.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
 const land = new T.Mesh(g, new T.MeshStandardMaterial({ vertexColors: true, roughness: 1 })); land.receiveShadow = true; S.add(land);
@@ -72,7 +72,7 @@ const p = await b.newPage();
 p.on("console", (m) => console.log(m.text())); p.on("pageerror", (e) => console.log(e.message));
 await p.goto(`http://127.0.0.1:${server.address().port}/`);
 await p.waitForFunction("window.ready", null, { timeout: 60000 });
-const VIEWS = { geroi: [[14, 8, 8], [-6, 1, 0]], sled: [[3, 13, 0.1], [-9, 0, 0]], lug: [[11, 7, -9], [-14, -1, 7]] };
+const VIEWS = { dal: [[14, 12, 10], [-60, -4, -20]], sverhu: [[40, 60, 40], [-60, -10, -30]], geroi: [[14, 8, 8], [-6, 1, 0]], sled: [[3, 13, 0.1], [-9, 0, 0]], lug: [[11, 7, -9], [-14, -1, 7]] };
 for (const [name, [e, t]] of Object.entries(VIEWS)) {
   const url = await p.evaluate(([e, t]) => window.shot(e, t), [e, t]);
   writeFileSync(join(out, `trava-${name}.jpg`), Buffer.from(url.split(",")[1], "base64"));

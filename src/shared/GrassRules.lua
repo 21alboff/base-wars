@@ -41,7 +41,8 @@ end
 
 -- Пучок клетки (i, j): x, z, поворот, номер вида, множитель высоты. nil — в клетке пусто.
 -- Растёт ли там трава на самом деле (не дорога, не скала, не вода), решает клиент лучом по рельефу.
-function GrassRules.tuft(i, j, step, camps)
+-- pad — запас до арен для широких дальних пучков.
+function GrassRules.tuft(i, j, step, camps, pad)
 	local x = (i + 0.5 + (hash(i, j, 1) - 0.5) * 0.8) * step
 	local z = (j + 0.5 + (hash(i, j, 2) - 0.5) * 0.8) * step
 	local thick = math.noise(x / 27 + 7.7, z / 27 - 3.1) -- густые и редкие места луга
@@ -50,7 +51,7 @@ function GrassRules.tuft(i, j, step, camps)
 	end
 	local tall = 1
 	for _, c in ipairs(camps) do
-		local d = math.sqrt((x - c.x) ^ 2 + (z - c.z) ^ 2) - GrassRules.CampClear
+		local d = math.sqrt((x - c.x) ^ 2 + (z - c.z) ^ 2) - GrassRules.CampClear - (pad or 0)
 		if d < 0 then
 			return nil
 		end
@@ -64,6 +65,16 @@ function GrassRules.tuft(i, j, step, camps)
 		kind = 3
 	end
 	return x, z, hash(i, j, 5) * math.pi * 2, kind, tall * (0.8 + 0.4 * hash(i, j, 6)) * (1 + 0.3 * thick)
+end
+
+-- Высота пучка яруса на расстоянии d от героя: 0..1. from — где кончается ярус поближе (0 — ближе никого нет)
+-- и fadeIn — его плавный край: пока он ложится, этот растёт. to и fadeOut — свой дальний край.
+function GrassRules.grown(d, from, fadeIn, to, fadeOut)
+	local out = math.clamp((to - d) / fadeOut, 0, 1)
+	if from <= 0 then
+		return out
+	end
+	return math.min(out, math.clamp((d - (from - fadeIn)) / fadeIn, 0, 1))
 end
 
 -- Насколько идущий в (wx, wz) приминает пучок в (x, z): 0..1 и направление, куда ложится трава.

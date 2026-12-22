@@ -16,8 +16,13 @@ Config.Graphics = {
 	LobbyLife = { Enabled = true, Pigeons = 12, Gulls = 5, FlyBy = 7, Folk = 9 }, -- голуби площади, чайки над ущельем, пролётная стая; Folk — сколько жителей и животных (порядок в Shared.LobbyFolkRules)
 	-- Луговая трава поля боя, приминается под ногами (рисует клиент, Grass.client.lua; где растёт — Shared.GrassRules).
 	-- Radius — на сколько стадов вокруг героя, Step — шаг между пучками, Wind — в этом радиусе качается от ветра,
-	-- Walkers — от скольких ближайших бойцов и существ трава ложится. Если кадров мало, радиус сам уменьшается.
-	Grass = { Enabled = true, Radius = 46, Step = 3, Wind = 28, Walkers = 14 },
+	-- Walkers — от скольких ближайших бойцов и существ трава ложится. Far — дальние ярусы, чтобы край травы не был
+	-- виден: To — докуда тянется ярус, Step — шаг, Size и Tall — во сколько раз пучок шире и выше обычного.
+	-- Fade — на стольких стадах ярус сходит на нет. Если кадров мало, вдали пучки редеют, а даль остаётся зелёной.
+	Grass = { Enabled = true, Radius = 46, Step = 3, Fade = 14, Wind = 28, Walkers = 14, Rays = 150, Far = {
+		{ To = 130, Step = 6.5, Size = 2.5, Tall = 1.1, Fade = 24 },
+		{ To = 250, Step = 11, Size = 3.9, Tall = 1.3, Fade = 60 },
+	} },
 	-- Свет, небо и цвет картинки — в Shared.LightProfiles (памятка docs/lighting.md)
 	-- Вода: глубина, блики, струи и пена поверх рек, фонтан и водопады (рисует клиент, Water.client.lua).
 	-- View — дальше от камеры картинки не рисуются (у реки лобби вдвое дальше), Extra — сетка бликов и вторые слои.
@@ -55,7 +60,11 @@ Config.Graphics = {
 		SkeletonDistance = 70,
 		MaxFxParts = 60,
 		Shadows = false, -- тени выключаются только у этого игрока
-		Grass = { Enabled = true, Radius = 24, Step = 3.3, Wind = 0, Walkers = 5 }, -- на телефоне только вокруг героя, без ветра
+		-- на телефоне подробная трава только рядом с героем и без ветра, дальше редкие крупные пучки
+		Grass = { Enabled = true, Radius = 24, Step = 3.3, Fade = 8, Wind = 0, Walkers = 5, Rays = 70, Far = {
+			{ To = 75, Step = 7, Size = 2.3, Tall = 1.1, Fade = 18 },
+			{ To = 170, Step = 14, Size = 4.4, Tall = 1.3, Fade = 50 },
+		} },
 		Water = { Enabled = true, View = 150, Extra = false }, -- на телефоне глубина, струи и пена, без сетки бликов
 		Portals = { Enabled = true, View = 120, Motes = 5, Near = 0.033, Far = 0.1, Atlas = true }, -- порталы живые и на телефоне
 		HideSmallNature = 1.6, -- травинки, цветы и камыш мельче этого (стады) не рисуются

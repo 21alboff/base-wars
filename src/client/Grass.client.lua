@@ -5,7 +5,9 @@
 --   • пучки берутся из запаса и переставляются за героем, новые не создаются без конца;
 --   • каждый кадр двигаются только примятые и растущие, остальные стоят (кроме ветра рядом с камерой);
 --   • почва узнаётся одним лучом на клетку и запоминается: на дороге, скале, песке и в воде травы нет;
---   • если кадров мало, радиус уменьшается сам. Числа — Config.Graphics.Grass, для телефона — Lite.Grass.
+--   • дальше Radius растут ярусы крупных редких пучков (Far): они не мнутся и не качаются, зато луг зелёный
+--     до горизонта и не «подгружается» кругом. Ярусы плавно сменяют друг друга, пучок вдали растёт с нуля;
+--   • если кадров мало, ближний круг меньше, а дальние пучки редеют. Числа — Config.Graphics.Grass, для телефона — Lite.Grass.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -55,60 +57,99 @@ folder.Parent = workspace
 local camps = Rules.camps(Config)
 local home = nil -- своя база, на которой стоит герой: { origin, land }; на поле боя nil
 local AWAY = CFrame.new(0, -400, 0) -- здесь лежит запас: под землёй, камера сюда не смотрит
-local RIM = 7 -- у края радиуса пучки ниже, поэтому граница травы не видна
-local RAYS = 60 -- лучей за кадр
+local MIN_QUALITY = 0.35
+local MIN_WANT = 0.04 -- ниже этого пучка всё равно не видно
+local RETRY = 1.5 -- через столько секунд снова ищем землю там, где рельеф ещё не приехал
 
-local tufts = {} -- [номер клетки] = пучок на поле
+-- Ярусы: 1 — подробная трава вокруг героя, дальше — крупные пучки. У каждого своя сетка клеток:
+-- { step, size, tall, pad, from, fadeIn, to, fadeOut, tufts, ground, offsets, ci, cj, cursor, missed }
+-- tufts — [номер клетки] = пучок, ground — CFrame земли или false, если травы там нет,
+-- offsets — клетки круга от середины к краю { di, dj, расстояние }
+local tiers = {}
+local near = nil -- tiers[1]
 local live = {} -- пучки, которые сейчас двигаются: растут, прячутся, примяты
-local ground = {} -- [номер клетки] = CFrame земли или false, если травы там нет
 local cfg = nil
-local offsets = {} -- клетки круга от середины к краю: { di, dj, расстояние }
 local radius = 0
-local quality = 1 -- доля радиуса, которую тянет это устройство
-local centerI, centerJ = nil, nil
-local cursor = 1
+local quality = 1 -- сколько травы тянет это устройство: доля ближнего радиуса и густоты дальних ярусов
+local placed = false -- на поле есть трава
+local retryIn = 0
 
 local function key(i, j)
 	return i * 4096 + j
 end
 
 local function release(id, t)
-	tufts[id] = nil
+	t.tier.tufts[id] = nil
 	live[t] = nil
 	t.part.CFrame = AWAY
 	table.insert(kinds[t.kind].free, t.part)
 end
 
 local function clear()
-	for id, t in pairs(tufts) do
-		release(id, t)
+	for _, tier in ipairs(tiers) do
+		for id, t in pairs(tier.tufts) do
+			release(id, t)
+		end
+		tier.ci = nil
 	end
-	centerI = nil
+	placed = false
+end
+
+local function forget()
+	clear()
+	for _, tier in ipairs(tiers) do
+		table.clear(tier.ground)
+	end
+end
+
+-- Границы ярусов для нынешнего качества: дальний ярус начинается там, где сходит на нет предыдущий
+local function bounds()
+	radius = cfg.Radius * quality
+	local from, fade = 0, 1
+	for i, tier in ipairs(tiers) do
+		tier.from, tier.fadeIn = from, fade
+		if i == 1 then
+			tier.to = radius
+		end
+		from, fade = tier.to, tier.fadeOut
+		tier.ci = nil
+	end
 end
 
 -- Настройки режима графики: другой шаг — другие клетки, поэтому всё расставляется заново
 local function setup()
 	clear()
-	table.clear(ground)
+	tiers = {}
 	cfg = LiteMode.get("Grass") or { Enabled = false }
-	table.clear(offsets)
 	if not cfg.Enabled then
 		return
 	end
-	local n = math.ceil(cfg.Radius / cfg.Step)
-	for i = -n, n do
-		for j = -n, n do
-			local d = math.sqrt(i * i + j * j) * cfg.Step
-			if d <= cfg.Radius then
-				table.insert(offsets, { i, j, d })
+	local list = { { To = cfg.Radius, Step = cfg.Step, Size = 1, Tall = 1, Fade = cfg.Fade } }
+	for _, f in ipairs(cfg.Far or {}) do
+		table.insert(list, f)
+	end
+	local inner = 0 -- ближе этого ярус не нужен даже при самом низком качестве
+	for n, f in ipairs(list) do
+		local tier = { step = f.Step, size = f.Size, tall = f.Tall, to = f.To, fadeOut = f.Fade, far = n > 1,
+			pad = (f.Size - 1) * 2.4, tufts = {}, ground = {}, offsets = {}, cursor = 1 }
+		local reach = math.ceil(f.To / f.Step)
+		for i = -reach, reach do
+			for j = -reach, reach do
+				local d = math.sqrt(i * i + j * j) * f.Step
+				if d <= f.To and d >= inner then
+					table.insert(tier.offsets, { i, j, d })
+				end
 			end
 		end
+		table.sort(tier.offsets, function(a, b)
+			return a[3] < b[3]
+		end)
+		tiers[n] = tier
+		inner = (n == 1 and f.To * MIN_QUALITY or f.To) - f.Fade
 	end
-	table.sort(offsets, function(a, b)
-		return a[3] < b[3]
-	end)
+	near = tiers[1]
 	quality = 1
-	radius = cfg.Radius
+	bounds()
 end
 setup()
 LiteMode.Changed:Connect(setup)
@@ -116,39 +157,74 @@ LiteMode.Changed:Connect(setup)
 local rayParams = RaycastParams.new()
 rayParams.FilterType = Enum.RaycastFilterType.Include
 rayParams.IgnoreWater = false
-local rayWorld = nil
+local rayWorld, rayHomes = nil, nil
 
--- Земля под точкой: CFrame, верх которого смотрит по склону. false — травы тут не бывает, nil — рельеф ещё не приехал
-local function groundAt(x, z)
-	local world = workspace:FindFirstChild("World")
-	if world ~= rayWorld or not rayWorld then
-		rayWorld = world
-		rayParams.FilterDescendantsInstances = { workspace.Terrain, world, workspace:FindFirstChild("HomeBases") }
-	end
+-- Луч вниз: точка и наклон травы. false — травы тут не бывает, nil — рельеф ещё не приехал
+local function castAt(x, z)
 	local y = home and home.origin.Y + home.land.height(x - home.origin.X, z - home.origin.Z) or Geo.heightAt(x, z)
 	local hit = workspace:Raycast(Vector3.new(x, y + 10, z), Vector3.new(0, -22, 0), rayParams)
 	if not hit then
 		return nil
 	end
-	local up = hit.Normal
-	if hit.Instance ~= workspace.Terrain or not (hit.Material == Enum.Material.Grass or hit.Material == Enum.Material.LeafyGrass) or up.Y < 0.72 then
+	if hit.Instance ~= workspace.Terrain or not (hit.Material == Enum.Material.Grass or hit.Material == Enum.Material.LeafyGrass) or hit.Normal.Y < 0.72 then
 		return false
 	end
-	local side = up:Cross(Vector3.zAxis).Unit
-	return CFrame.fromMatrix(hit.Position, side, up)
+	return hit.Position, hit.Normal
 end
 
-local function place(id, i, j)
-	local x, z, yaw, kind, tall = Rules.tuft(i, j, cfg.Step, camps)
-	if not x then
-		ground[id] = false
-		return false
+-- Земля под пучком: CFrame, верх которого смотрит по склону, или false / nil, как у castAt; второе — сколько лучей ушло.
+-- Широкий дальний пучок проверяется и по краям: иначе он заходил бы на дорогу и висел над изгибом склона.
+local function groundAt(x, z, half)
+	local world, homes = workspace:FindFirstChild("World"), workspace:FindFirstChild("HomeBases")
+	if world ~= rayWorld or homes ~= rayHomes or not rayWorld then
+		rayWorld, rayHomes = world, homes
+		local list = { workspace.Terrain }
+		table.insert(list, world)
+		table.insert(list, homes)
+		rayParams.FilterDescendantsInstances = list
 	end
-	local base = ground[id]
-	local cast = base == nil
-	if cast then
-		base = groundAt(x, z)
-		ground[id] = base
+	local at, up = castAt(x, z)
+	if not at then
+		return at, 1
+	end
+	if half then
+		local side = {}
+		for n, d in ipairs({ { half, 0 }, { -half, 0 }, { 0, half }, { 0, -half } }) do
+			local p = castAt(x + d[1], z + d[2])
+			if not p then
+				return p, 1 + n
+			end
+			side[n] = p
+		end
+		up = (side[3] - side[4]):Cross(side[1] - side[2]).Unit
+		at = Vector3.new(x, math.min(at.Y, (side[1].Y + side[2].Y + side[3].Y + side[4].Y) / 4), z)
+	end
+	return CFrame.fromMatrix(at, up:Cross(Vector3.zAxis).Unit, up), half and 5 or 1
+end
+
+-- Поле (или остров базы), за которым земли нет и искать её незачем
+local function inLand(x, z)
+	if home then
+		return (x - home.origin.X) ^ 2 + (z - home.origin.Z) ^ 2 < home.land.radius ^ 2
+	end
+	return math.abs(x) < Map.HalfX + Map.TerrainMargin and math.abs(z) < Map.HalfZ + Map.TerrainMargin
+end
+
+-- Ставит пучок в клетку, возвращает число лучей
+local function place(tier, id, i, j, want)
+	local x, z, yaw, kind, tall = Rules.tuft(i, j, tier.step, camps, tier.pad)
+	if not x or not inLand(x, z) then
+		tier.ground[id] = false
+		return 0
+	end
+	if tier.far and Rules.hash(i, j, 9) > quality then
+		return 0 -- устройство не тянет: вдали пучков меньше
+	end
+	local base, rays = tier.ground[id], 0
+	if base == nil then
+		base, rays = groundAt(x, z, tier.far and tier.size * 1.7 or nil)
+		tier.ground[id] = base
+		tier.missed = tier.missed or base == nil
 	end
 	if base then
 		local k = kinds[kind]
@@ -160,16 +236,16 @@ local function place(id, i, j)
 			part.Parent = folder
 		end
 		local t = {
-			part = part, kind = kind, i = i, j = j, base = base, x = base.X, y = base.Y, z = base.Z,
-			turn = CFrame.Angles(0, yaw, 0), height = k.height * tall, seed = x * 0.13 + z * 0.09,
-			grown = 0, want = 1, squash = 1,
+			tier = tier, part = part, kind = kind, i = i, j = j, base = base, x = base.X, y = base.Y, z = base.Z,
+			turn = CFrame.Angles(0, yaw, 0), height = k.height * tall * tier.tall, seed = x * 0.13 + z * 0.09,
+			sink = tier.far and 0.35 or 0.22, grown = 0, want = want, squash = 1,
 			p = 0, gx = 0, gz = 0, hold = 0, goal = 0, hx = 0, hz = 0,
 		}
-		part.Size = Vector3.new(k.x, t.height, k.z)
-		tufts[id] = t
+		part.Size = Vector3.new(k.x * tier.size, t.height, k.z * tier.size)
+		tier.tufts[id] = t
 		live[t] = id
 	end
-	return cast
+	return rays
 end
 
 local moveParts, moveFrames = {}, {}
@@ -182,7 +258,7 @@ local function pose(t, sway)
 		t.part.Size = Vector3.new(size.X, t.height * h, size.Z)
 	end
 	local tall = t.height * t.squash
-	local cf = t.base * CFrame.new(0, -(1 - t.grown) * tall - 0.22, 0) -- низ карточек в земле и на склоне
+	local cf = t.base * CFrame.new(0, -(1 - t.grown) * tall - t.sink, 0) -- низ карточек в земле и на склоне
 	if t.p > 0 and math.abs(t.gx) + math.abs(t.gz) > 1e-3 then
 		cf *= CFrame.fromAxisAngle(Vector3.new(t.gz, 0, -t.gx).Unit, lean)
 	end
@@ -254,7 +330,7 @@ local function trample(dt)
 			for i = ci - reach, ci + reach do
 				for j = cj - reach, cj + reach do
 					local id = key(i, j)
-					local t = tufts[id]
+					local t = near.tufts[id]
 					if t and p.Y - t.y < 7 and p.Y - t.y > -2 then -- в прыжке и на мосту траву не мнут
 						local goal, gx, gz = Rules.press(t.x, t.z, p.X, p.Z, vx, vz, w.r)
 						if goal > t.goal then
@@ -277,8 +353,7 @@ local function homeAt(p)
 	local land = type(race) == "string" and typeof(origin) == "CFrame" and HomeWorlds.get(race)
 	if land and not land.classic and Vector3.new(p.X - origin.X, 0, p.Z - origin.Z).Magnitude < land.radius then
 		if not home or home.land ~= land or home.origin ~= origin then
-			clear()
-			table.clear(ground)
+			forget()
 			home = { origin = origin, land = land }
 		end
 		return true
@@ -298,55 +373,54 @@ local function heroAt()
 			return nil -- лобби, Коридор
 		end
 	elseif home then
-		clear()
-		table.clear(ground)
+		forget()
 		home = nil
 	end
-	-- трава нужнее там, куда смотрит камера
-	local look = cam and cam.CFrame.LookVector or Vector3.zero
-	return Vector3.new(at.X + look.X * radius * 0.35, at.Y, at.Z + look.Z * radius * 0.35)
+	return at -- круг стоит вокруг героя, а не по взгляду: иначе трава перерастала бы на каждый поворот камеры
 end
 
-local function wantAt(t)
-	local d = math.sqrt((t.i - centerI) ^ 2 + (t.j - centerJ) ^ 2) * cfg.Step
-	return d > radius and 0 or math.clamp((radius - d) / RIM + 0.25, 0, 1)
+local function wantAt(tier, i, j)
+	local d = math.sqrt((i - tier.ci) ^ 2 + (j - tier.cj) ^ 2) * tier.step
+	local want = Rules.grown(d, tier.from, tier.fadeIn, tier.to, tier.fadeOut)
+	return want > MIN_WANT and want or 0
 end
 
 local function arrange(center)
-	local i, j = math.floor(center.X / cfg.Step), math.floor(center.Z / cfg.Step)
-	if i ~= centerI or j ~= centerJ then
-		centerI, centerJ, cursor = i, j, 1
-		for id, t in pairs(tufts) do
-			local want = wantAt(t)
-			if want ~= t.want then
-				t.want = want
-				live[t] = id
-			end
-		end
-	end
 	local rays = 0
-	while cursor <= #offsets and rays < RAYS do
-		local o = offsets[cursor]
-		if o[3] > radius then
-			break
-		end
-		local ti, tj = i + o[1], j + o[2]
-		local id = key(ti, tj)
-		if not tufts[id] and ground[id] ~= false then
-			if place(id, ti, tj) then
-				rays += 1
-			end
-			local t = tufts[id]
-			if t then
-				t.want = wantAt(t)
+	placed = true
+	for _, tier in ipairs(tiers) do
+		local tufts, ground = tier.tufts, tier.ground
+		local i, j = math.floor(center.X / tier.step), math.floor(center.Z / tier.step)
+		if i ~= tier.ci or j ~= tier.cj then
+			tier.ci, tier.cj, tier.cursor, tier.missed = i, j, 1, false
+			for id, t in pairs(tufts) do
+				local want = wantAt(tier, t.i, t.j)
+				if want ~= t.want then
+					t.want = want
+					live[t] = id
+				end
 			end
 		end
-		cursor += 1
+		while tier.cursor <= #tier.offsets and rays < cfg.Rays do
+			local o = tier.offsets[tier.cursor]
+			if o[3] > tier.to then
+				break
+			end
+			local ti, tj = i + o[1], j + o[2]
+			local id = key(ti, tj)
+			if not tufts[id] and ground[id] ~= false then
+				local want = wantAt(tier, ti, tj)
+				if want > 0 then
+					rays += place(tier, id, ti, tj, want)
+				end
+			end
+			tier.cursor += 1
+		end
 	end
 end
 
 ------------------------------------------------------------------
--- Нагрузка: меньше 24 кадров в секунду — радиус меньше, больше 45 — осторожно возвращаем
+-- Нагрузка: меньше 24 кадров в секунду — травы меньше, больше 45 — осторожно возвращаем
 ------------------------------------------------------------------
 local slowTime, frames, calm = 0, 0, 0
 local raises = 0
@@ -360,7 +434,7 @@ local function tune(dt)
 	slowTime, frames = 0, 0
 	local was = quality
 	if fps < 24 then
-		quality = math.max(quality * 0.75, 0.35)
+		quality = math.max(quality * 0.75, MIN_QUALITY)
 		calm = 0
 	elseif fps > 45 and quality < 1 and raises < 3 then
 		calm += 1
@@ -369,8 +443,14 @@ local function tune(dt)
 		end
 	end
 	if quality ~= was then
-		radius = cfg.Radius * quality
-		centerI = nil
+		bounds()
+		for _, tier in ipairs(tiers) do
+			for id, t in pairs(tier.tufts) do
+				if tier.far and Rules.hash(t.i, t.j, 9) > quality then
+					release(id, t)
+				end
+			end
+		end
 	end
 end
 
@@ -381,7 +461,7 @@ RunService.Heartbeat:Connect(function(dt)
 	end
 	local center = heroAt()
 	if not center then
-		if centerI then
+		if placed then
 			clear()
 		end
 		return
@@ -390,6 +470,15 @@ RunService.Heartbeat:Connect(function(dt)
 		return
 	end
 	tune(dt)
+	retryIn -= dt
+	if retryIn <= 0 then
+		retryIn = RETRY
+		for _, tier in ipairs(tiers) do
+			if tier.missed then
+				tier.cursor, tier.missed = 1, false
+			end
+		end
+	end
 	arrange(center)
 	walkerTimer -= dt
 	if walkerTimer <= 0 then
@@ -420,10 +509,10 @@ RunService.Heartbeat:Connect(function(dt)
 	if wind > 0 then
 		windTurn = (windTurn + 1) % 3
 		local reach = math.ceil(wind / cfg.Step)
-		for i = centerI - reach, centerI + reach do
+		for i = near.ci - reach, near.ci + reach do
 			if i % 3 == windTurn then
-				for j = centerJ - reach, centerJ + reach do
-					local t = tufts[key(i, j)]
+				for j = near.cj - reach, near.cj + reach do
+					local t = near.tufts[key(i, j)]
 					if t and not live[t] then
 						pose(t, 0.05 * math.sin(now * 1.6 - t.seed * 2) + 0.03 * math.sin(now * 3.1 + t.seed * 5))
 					end

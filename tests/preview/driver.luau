@@ -308,12 +308,46 @@ if SCENARIO == "grass" then
 	end
 	step(3)
 	local full = shown()
-	assert(#full > 300 and #full < 900, "пучков вокруг героя: " .. #full)
+	assert(#full > 900 and #full < 3600, "пучков на поле: " .. #full)
+	-- край травы не виден: в каждом кольце до дальнего яруса луг закрыт не реже, чем под ногами
+	local function cover()
+		local most = 0
+		local cfg = LiteMode.get("Grass")
+		local far = cfg.Far[#cfg.Far]
+		local base
+		for r = 8, far.To - far.Fade, 8 do
+			local green, land = 0, 0
+			for _, p in ipairs(shown()) do
+				local at = p.CFrame.Position
+				local d = math.sqrt((at.X - root.Position.X) ^ 2 + (at.Z - root.Position.Z) ^ 2)
+				if d >= r - 8 and d < r + 8 then
+					green += p.Size.X * p.Size.Z * math.clamp((at.Y + p.Size.Y / 2 - Geo.heightAt(at.X, at.Z)) / 1.5, 0, 1)
+				end
+			end
+			for a = 0, 119 do
+				local x, z = root.Position.X + math.cos(a * math.pi / 60) * r, root.Position.Z + math.sin(a * math.pi / 60) * r
+				local m = material(x, z)
+				if (m == Enum.Material.Grass or m == Enum.Material.LeafyGrass) and slope(x, z) < 0.8 then
+					land += 1 / 120
+				end
+			end
+			local share = green / (math.pi * ((r + 8) ^ 2 - (r - 8) ^ 2) * math.max(land, 0.05))
+			base = base or share
+			if land > 0.25 then
+				assert(share > base * 0.3, string.format("на %d стадах трава редеет: %.2f против %.2f под ногами", r, share, base))
+				most = r
+			end
+		end
+		return most
+	end
+	local reach = cover()
+	assert(reach > 150, "трава видна только на " .. reach)
 	for _, p in ipairs(full) do
 		local at = p.CFrame.Position
 		assert(at.X == at.X and at.Y == at.Y, "положение пучка не число")
 		local laneD, lane = Geo.laneDist(at.X, at.Z)
-		assert(laneD > 1 or math.abs(at.X) > Geo.laneEndX(lane), "трава на дороге")
+		local wide = p.Size.X > 6
+		assert(laneD > (wide and p.Size.X * 0.35 or 1) or math.abs(at.X) > Geo.laneEndX(lane), "трава на дороге")
 		assert(not Geo.isWet(at.X, at.Z), "трава в воде")
 		for _, c in ipairs(camps) do
 			assert((at.X - c.x) ^ 2 + (at.Z - c.z) ^ 2 > (Rules.CampClear - 1.5) ^ 2, "трава на арене кэмпа")
@@ -349,9 +383,9 @@ if SCENARIO == "grass" then
 			end
 			print(string.format("-- tuft|%s|%.3f,%.3f,%.3f|%s", p.Name, p.Size.X, p.Size.Y, p.Size.Z, table.concat(cf, ",")))
 		end
-		for x = X1 - 70, X1 + 50, 2 do
+		for x = X1 - 260, X1 + 260, 4 do
 			local row = {}
-			for z = Z - 60, Z + 60, 2 do
+			for z = Z - 260, Z + 260, 4 do
 				table.insert(row, string.format("%.2f:%s", Geo.heightAt(x, z), tostring(material(x, z)):match("[^%.]+$")))
 			end
 			print("-- ground|" .. x .. "|" .. table.concat(row, ","))
@@ -365,10 +399,34 @@ if SCENARIO == "grass" then
 	-- в прыжке над лугом трава не мнётся
 	stand(X0 + 2, Z + 20, 12)
 	step(1)
-	-- мало кадров: радиус уменьшается сам
+	-- идёт по лугу: пучки растут плавно, готовые из ниоткуда не появляются
+	local seen, jump = {}, 0
+	for i = 0, 240 do
+		stand(X0 + 2 + i * 0.3, Z + 20, 12)
+		step(1 / 60)
+		for _, p in ipairs(folder:GetChildren()) do
+			local at = p.CFrame.Position
+			local h = at.Y > -100 and math.max(0, at.Y + p.Size.Y / 2 - Geo.heightAt(at.X, at.Z)) or 0
+			local was = seen[p]
+			if i > 0 and h > 0 then
+				local d = math.sqrt((at.X - root.Position.X) ^ 2 + (at.Z - root.Position.Z) ^ 2)
+				if d > 20 then -- ближе трава мнётся под ногами
+					jump = math.max(jump, h - (was and math.abs(was.X - at.X) < 1.5 and was.h or 0))
+				end
+			end
+			seen[p] = { X = at.X, h = h }
+		end
+	end
+	assert(jump < 0.5, "пучок появился сразу высотой " .. jump)
+	-- мало кадров: травы меньше, но даль не пустеет
 	local before = #shown()
 	step(20, 10)
 	assert(#shown() < before * 0.6, "при 10 кадрах травы не стало меньше: " .. #shown() .. " из " .. before)
+	local outer = 0
+	for _, p in ipairs(shown()) do
+		outer += (p.CFrame.Position - root.Position).Magnitude > 120 and 1 or 0
+	end
+	assert(outer > 50, "при 10 кадрах даль опустела: " .. outer)
 	-- в лобби травы нет, запас возвращается и новые детали не плодятся
 	root.CFrame = CFrame.new(1500, 60, 0)
 	step(0.2)
@@ -383,8 +441,9 @@ if SCENARIO == "grass" then
 	stand(X0, Z)
 	step(3)
 	local lite = #shown()
-	assert(lite > 20 and lite < 170, "лёгкая графика: пучков " .. lite)
-	print(string.format("-- трава: вокруг героя %d пучков, в следе легло %d, в лёгкой графике %d, лучей всего %d", #full, track, lite, rays))
+	assert(lite > 100 and lite < 1000, "лёгкая графика: пучков " .. lite)
+	assert(cover() > 90, "лёгкая графика: трава видна кругом")
+	print(string.format("-- трава: на поле %d пучков до %d стадов, в следе легло %d, в лёгкой графике %d, скачок роста %.2f, худший кадр %.1f мс, лучей всего %d", #full, reach, track, lite, jump, worst * 1000, rays))
 	return
 end
 
