@@ -6,7 +6,6 @@
 -- Снег, порывы и ореолы огней рисует клиент: HomeLife/TempleLife.
 
 local Kit = require(script.Parent.Parent:WaitForChild("Kit"))
-local Castle = require(script.Parent.Parent:WaitForChild("Castle"))
 local Mat = Kit.Mat
 
 local TempleLand = {}
@@ -25,6 +24,10 @@ local SHAPES = {
 	BellTower = { 26.57, 45.90, 31.49, 0.00, 0.00, -2.46 },
 	Brazier = { 4.50, 5.60, 4.50, 0.00, 0.00, 0.00 },
 	Bridge = { 16.91, 10.80, 16.12, 0.01, -5.60, 0.06 },
+	Cells = { 39.86, 25.80, 21.63, 0.00, 0.00, -0.88 },
+	Shrine = { 23.57, 34.70, 24.99, 0.00, 0.00, -0.71 },
+	Store = { 25.03, 34.20, 22.52, 0.00, 0.00, -0.74 },
+	Stupa = { 24.40, 33.10, 30.40, 0.00, 0.00, -3.00 },
 	Flags = { 39.70, 2.30, 0.04, -0.05, -2.30, 0.00 },
 	Flower = { 22.00, 14.21, 22.00, 0.00, 0.00, 0.00 },
 	Forge = { 30.57, 34.00, 25.99, 0.00, 0.00, -1.21 },
@@ -134,7 +137,6 @@ local function torch(ctx, parent, t)
 		core.Transparency = 0.15
 	end
 	local l = glow(f, 0, y + 1.6, 0, 26, 2.4, FIRE, t.key)
-	l.Shadows = t.shadow == true
 	local fire = Instance.new("ParticleEmitter")
 	fire.Name = "Fire"
 	fire.Texture = "rbxasset://textures/particles/fire_main.dds"
@@ -176,8 +178,8 @@ end
 -- Части монастыря
 ------------------------------------------------------------------
 local function bridge(ctx, parent)
-	for i = 0, 3 do
-		local z = -72 - i * 16
+	for i = 0, 2 do
+		local z = -154 - i * 16
 		local frame = ctx.at(0, z, 0, 0)
 		local site = put(ctx, parent, "Bridge", frame, { shadow = true })
 		local k = kit(site, frame)
@@ -186,7 +188,7 @@ local function bridge(ctx, parent)
 			Kit.solid(k.box(1, 3.2, 16, s * 7.3, 1.6, 0, STONE, Mat.Slate))
 		end
 	end
-	for _, z in ipairs({ -80, -112 }) do
+	for _, z in ipairs({ -162, -178 }) do
 		local frame = ctx.at(0, z, 0, 0)
 		local k = kit(put(ctx, parent, "Pier", frame), frame)
 		k.box(12, 48, 7, 0, -29.6, 0, STONE, Mat.Slate)
@@ -194,7 +196,7 @@ local function bridge(ctx, parent)
 end
 
 local function gate(ctx, parent)
-	local frame = ctx.at(0, -57, 0)
+	local frame = ctx.at(0, -140, 0)
 	local site = put(ctx, parent, "Gate", frame, { shadow = true })
 	local k = kit(site, frame)
 	for _, x in ipairs({ -15, -7.5, 7.5, 15 }) do
@@ -227,7 +229,7 @@ local function stairs(ctx, parent, x, z, yaw, y, flights)
 end
 
 local function lotus(ctx, parent)
-	local frame = ctx.at(0, -14, 0)
+	local frame = ctx.at(0, -113, 0)
 	local site = put(ctx, parent, "Flower", frame, { shadow = true })
 	local k = kit(site, frame)
 	Kit.solid(k.tube(21, 3.2, 0, 1.6, 0, STONE, Mat.Slate))
@@ -239,7 +241,7 @@ local function lotus(ctx, parent)
 end
 
 local function temple(ctx, parent)
-	local frame = ctx.at(0, 118, 0, 24)
+	local frame = ctx.at(0, ctx.land.TEMPLE.z, 0, ctx.land.TEMPLE.y)
 	local site = put(ctx, parent, "Temple", frame, { shadow = true })
 	local k = kit(site, frame)
 	house(k, { w = 70, d = 54, h = 6, bw = 48, bd = 32, bh = 14, stairs = 20, roofs = { { 70, 54, 20, 8 }, { 56, 40, 36, 7 }, { 46, 30, 51, 12 } } })
@@ -275,54 +277,65 @@ local function pagoda(ctx, parent, frame, scale, solid)
 	end
 end
 
+-- Точка на круге вокруг замка: угол a в градусах от передних ворот, радиус r. Третье число — поворот лицом к замку
+local function around(a, r)
+	local x, z = r * math.sin(math.rad(a)), -r * math.cos(math.rad(a))
+	return x, z, math.deg(math.atan2(x, z))
+end
+
 local function yard(ctx, parent)
-	-- мощёный двор и дорожки; под снегом по краям земля
-	local spots = {}
+	-- плиты у врат и лотоса, у подъёмов, на верхней террасе и на уступе; под снегом по краям земля
+	local spots = { { 0, 163 }, { -24, 163 }, { 24, 163 }, { 0, -206 }, { 0, -230 } }
 	for ix = -1.5, 1.5 do
-		for iz = -1.5, 1.5 do
-			table.insert(spots, { ix * 24, iz * 24 - 4 })
-		end
+		table.insert(spots, { ix * 24, -134 })
+		table.insert(spots, { ix * 24, -110 })
 	end
-	for _, s in ipairs({ { 0, -60 }, { 60, 0 }, { -60, 0 }, { -96, 0 }, { 96, 0 }, { 0, 80 }, { -24, 80 }, { 24, 80 }, { 0, -140 }, { 0, -164 } }) do
-		table.insert(spots, s)
+	for _, s in ipairs({ -1, 1 }) do
+		table.insert(spots, { s * 82, -88 })
+		table.insert(spots, { s * 123, 34 })
 	end
 	for i, s in ipairs(spots) do
 		local frame = ctx.at(s[1], s[2], (i % 4) * 90) * CFrame.new(0, 0.12 + (i % 3) * 0.03, 0) -- соседние плиты не в одной плоскости
 		local site = put(ctx, parent, "Pave", frame)
 		Kit.noShadow(kit(site, frame).box(24, 0.2, 24, 0, -0.12, 0, rgb(128, 134, 148), Mat.Slate))
 	end
-	-- подпорные стенки: край двора, террас и верхней террасы. yaw — куда смотрит кладка
-	local walls = {}
-	-- кладка стоит на полпути между площадками: ближе к верхней её закрыл бы склон
-	for _, x in ipairs({ -68, -52, -36, -20, 20, 36, 52, 68 }) do
-		table.insert(walls, { x, 63.2, 0, 0, 24 })
-	end
-	for _, s in ipairs({ -1, 1 }) do
-		for _, z in ipairs({ -36, -20, 20, 36 }) do
-			table.insert(walls, { s * 74.4, z, s * 90, 0, 6 })
-		end
-		for x = 16, 64, 16 do
-			table.insert(walls, { s * x, -62.4, 0, -6, 6 })
-		end
-	end
-	for _, w in ipairs(walls) do
-		local frame = ctx.at(w[1], w[2], w[3], w[4])
-		for i = 0, w[5] / 6 - 1 do
+
+	local function wall(frame, rows)
+		for i = 0, rows - 1 do
 			local f = frame * CFrame.new(0, i * 6, 0)
 			Kit.solid(kit(put(ctx, parent, "Wall", f), f).box(16, 6, 1.6, 0, 3, 0.8, STONE, Mat.Slate))
 		end
 	end
-	-- перила над обрывом: по краю двора и верхней террасы у лестницы
+	local function rail(frame)
+		Kit.solid(kit(put(ctx, parent, "Rail", frame), frame).box(16, 3.2, 0.9, 0, 1.6, 0, STONE, Mat.Slate))
+	end
 	for _, s in ipairs({ -1, 1 }) do
-		for _, r in ipairs({ { 28, -61 }, { 44, -61 }, { 60, -61 }, { 24, 69.6 }, { 40, 69.6 }, { 56, 69.6 } }) do
-			local f = ctx.at(s * r[1], r[2], 0, r[2] > 0 and 24 or 0)
-			Kit.solid(kit(put(ctx, parent, "Rail", f), f).box(16, 3.2, 0.9, 0, 1.6, 0, STONE, Mat.Slate))
+		-- подпорная стенка террас: кладка стоит на полпути между площадками, ближе к верхней её закрыл бы склон
+		for _, a in ipairs({ 82, 90.5, 98, 120.5, 129, 137.5, 146, 154.5, 163, 168.5 }) do
+			local x, z, yaw = around(s * a, 106.4)
+			wall(ctx.at(x, z, yaw, 0), 1)
 		end
-		local f = ctx.at(s * 66, 78, s * 90)
+		for _, a in ipairs({ 82, 90, 98, 121, 129, 137, 145, 153, 161 }) do
+			local x, z, yaw = around(s * a, 115.6)
+			rail(ctx.at(x, z, yaw, 6))
+		end
+		for _, x in ipairs({ 20, 36, 52, 68 }) do
+			wall(ctx.at(s * x, 148.2, 0, 6), 3)
+		end
+		for x = 16, 80, 16 do
+			wall(ctx.at(s * x, -146.4, 0, -6), 1)
+			if s > 0 or x < 64 then -- слева подъём к колокольне
+				rail(ctx.at(s * x, -144.6, 0, 0))
+			end
+		end
+		for _, x in ipairs({ 24, 40, 56 }) do
+			rail(ctx.at(s * x, 151.6, 0, 24))
+		end
+		local f = ctx.at(s * 66, 160, s * 90)
 		local k = kit(put(ctx, parent, "Wheels", f, { shadow = true }), f)
 		Kit.solid(k.box(14, 6, 2, 0, 3, 0, GOLD, Mat.Metal))
-		-- знамёна у лестницы и на террасах
-		for _, b in ipairs({ { 20, 15, 0 }, { 24, -138, 0 }, { 84, -20, s * 90 }, { 84, 20, s * 90 } }) do
+		-- знамёна у лестницы, на уступе и у подъёмов
+		for _, b in ipairs({ { 20, 103, 0, 6 }, { 20, -207, 0 }, { 117, 17, s * 90 } }) do
 			local g = ctx.at(s * b[1], b[2], b[3]) * CFrame.new(0, 5, 0)
 			local bk = kit(put(ctx, parent, "Banner", g, { shadow = true }), g)
 			bk.tube(0.5, 20, 0, 5, 0, LACQUER, Mat.Wood)
@@ -331,15 +344,40 @@ local function yard(ctx, parent)
 	end
 end
 
+-- Дома монастыря, которые стоят всегда: все разные, по кругу вокруг замка
+local HOUSES = {
+	{ "Cells", -122, 142, { w = 34, d = 15, h = 2, bw = 30, bd = 9, bh = 8, roofs = { { 37, 17, 10.6, 7 } } } },
+	{ "Stupa", -149, 142, { w = 24, d = 24, h = 3, bw = 13, bd = 13, bh = 13, roofs = {} } },
+	{ "Store", 122, 142, { w = 20, d = 18, h = 1.4, stairs = 7, bw = 15, bd = 11, bh = 13, roofs = { { 22, 18, 15, 11 } } } },
+	{ "Shrine", 149, 142, { w = 18, d = 18, h = 2, roofs = { { 21, 21, 13, 3.4 }, { 15, 15, 20, 7 } } } },
+}
+local function houses(ctx, parent)
+	for _, h in ipairs(HOUSES) do
+		local x, z, yaw = around(h[2], h[3])
+		local frame = ctx.at(x, z, yaw)
+		local k = kit(put(ctx, parent, h[1], frame, { shadow = true }), frame)
+		house(k, h[4])
+		if h[1] == "Shrine" then
+			for i = 0, 3 do
+				Kit.solid(k.tube(1.6, 11, i % 2 == 0 and 6.4 or -6.4, 7.5, i < 2 and 6.4 or -6.4, LACQUER, Mat.Wood))
+			end
+			Kit.solid(k.box(10, 6, 2, 0, 5, 4.4, GOLD, Mat.Metal))
+		end
+		local stupa = h[1] == "Stupa"
+		glow(Kit.new(parent, frame), 0, stupa and 27 or 8, stupa and 0 or -h[4].d / 2, 24, 1.6, stupa and GLOW or PAPER)
+	end
+	pagoda(ctx, parent, ctx.at(84, -180, 155), 1, true)
+end
+
 -- Горы, скальные столбы, ледопады, сосны и валуны
 local PEAKS = {
-	{ "Peak_3", 20, 300, 30, 1.25, -30 }, { "Peak_1", -190, 262, 80, 1.0, -34 }, { "Peak_2", 205, 268, 200, 1.05, -30 },
-	{ "Peak_1", 285, 60, 250, 0.95, -44 }, { "Peak_3", -290, 40, 140, 0.95, -44 }, { "Peak_2", -270, -160, 20, 0.95, -54 },
-	{ "Peak_3", 262, -190, 300, 0.9, -54 }, { "Peak_2", 60, -330, 110, 1.0, -40 }, { "Peak_1", -120, -320, 330, 0.8, -40 },
+	{ "Peak_3", 20, 392, 30, 1.35, -30 }, { "Peak_1", -255, 335, 80, 1.15, -34 }, { "Peak_2", 270, 340, 200, 1.2, -30 },
+	{ "Peak_1", 385, 60, 250, 1.1, -44 }, { "Peak_3", -375, 40, 140, 1.15, -44 }, { "Peak_2", -365, -210, 20, 1.1, -54 },
+	{ "Peak_3", 350, -250, 300, 1.1, -54 }, { "Peak_2", 60, -430, 110, 1.15, -40 }, { "Peak_1", -160, -415, 330, 1.0, -40 },
 }
 local SPIRES = {
-	{ "Spire_1", 46, -98, 0, 1.1, 8 }, { "Spire_2", 30, -84, 70, 0.8, -16 }, { "Spire_2", -34, -104, 200, 0.9, -8 },
-	{ "Spire_1", 92, -90, 130, 0.9, 16 }, { "Spire_2", 118, -110, 20, 1.0, 26 }, { "Spire_2", -52, -80, 300, 0.7, -22 },
+	{ "Spire_1", 46, -174, 0, 1.1, 8 }, { "Spire_2", 30, -160, 70, 0.8, -16 }, { "Spire_2", -36, -180, 200, 0.9, -8 },
+	{ "Spire_1", 122, -168, 130, 0.9, 16 }, { "Spire_2", 146, -186, 20, 1.0, 26 }, { "Spire_2", -42, -160, 300, 0.7, -22 },
 }
 local function mountains(ctx, parent)
 	for _, p in ipairs(PEAKS) do
@@ -356,15 +394,12 @@ local function mountains(ctx, parent)
 		local frame = ctx.at(p[2], p[3], p[4], p[6])
 		Kit.new(put(ctx, parent, p[1], frame, { shadow = true }, p[5]), frame, p[5]).tube(s[1] * 0.75, s[2], 0, -s[2] / 2, 0, rgb(82, 88, 104), Mat.Rock)
 	end
-	for _, f in ipairs({ { 58, 158, 0, 74, 1.1 }, { -86, 156, 0, 66, 0.95 }, { 40, -134, 180, -2, 1.0 } }) do
+	for _, f in ipairs({ { 58, 240, 0, 74, 1.1 }, { -86, 238, 0, 66, 0.95 }, { 40, -200, 180, -2, 1.0 } }) do
 		local frame = ctx.at(f[1], f[2], f[3], f[4])
 		Kit.noShadow(Kit.new(put(ctx, parent, "Icefall", frame, nil, f[5]), frame, f[5]).box(26, 58, 6, 0, -29, 0, rgb(150, 200, 236), Mat.Smooth))
 	end
-	-- дальние башни с горящими окнами: на столбе в ущелье и на склонах
-	pagoda(ctx, parent, ctx.at(46, -98, 20, 7), 0.8, false)
-	for _, p in ipairs({ { -154, 96, 40, 1 }, { 156, 70, -40, 1 }, { 96, 170, -15, 1 } }) do
-		pagoda(ctx, parent, ctx.at(p[1], p[2], p[3]) * CFrame.new(0, -4, 0), p[4], false)
-	end
+	-- дальняя башня с горящими окнами на склоне
+	pagoda(ctx, parent, ctx.at(-196, 96, -60) * CFrame.new(0, -4, 0), 1, false)
 
 	local land, rng = ctx.land, Random.new(41)
 	local far = Instance.new("Model") -- лёгкая графика их не рисует
@@ -385,30 +420,36 @@ local function mountains(ctx, parent)
 		end
 		return true
 	end
-	while tries < 900 and (pines < 54 or rocks < 16) do
+	local function grow(name, x, z, y, yaw, s, holder)
+		local frame = ctx.at(x, z, yaw, y)
+		local k = Kit.new(put(ctx, holder, name, frame, { shadow = holder == parent }, s), frame, s)
+		if string.sub(name, 1, 4) == "Rock" then
+			k.ball(9, 0, 1, 0, rgb(92, 98, 114), Mat.Rock)
+			return
+		end
+		k.tube(1.4, 8, 0, 4, 0, rgb(84, 62, 50), Mat.Wood)
+		for i = 0, 2 do
+			k.tube(14 - i * 4, 4, 0, 8 + i * 6, 0, i == 2 and SNOW or PINE, Mat.Leaf)
+		end
+	end
+	-- сосны на самих террасах, между домами
+	for i, p in ipairs({ { -152, 40 }, { 150, 44 }, { -106, 108 }, { 108, 106 }, { -147, -26 }, { 148, -27 }, { -42, 130 }, { 40, 132 }, { -88, -134 }, { 88, -132 } }) do
+		grow("Pine_" .. (i % 3 + 1), p[1], p[2], land.ground(p[1], p[2]) - 0.6, i * 77, 0.8, parent)
+	end
+	while tries < 900 and (pines < 60 or rocks < 18) do
 		tries += 1
-		local x, z = rng:NextNumber(-176, 176), rng:NextNumber(-186, 176)
+		local x, z = rng:NextNumber(-236, 236), rng:NextNumber(-246, 240)
 		local h = land.ground(x, z)
 		local gx, gz = land.ground(x + 3, z) - land.ground(x - 3, z), land.ground(x, z + 3) - land.ground(x, z - 3)
-		local flat = math.max(math.abs(x) - 72, 0) + math.max(math.abs(z + 1) - 63, 0) == 0 -- двор
-		local walk = flat or (math.abs(x) < 74 and z > 60 and z < 154) or (math.abs(x) < 142 and math.abs(z) < 50) or (math.abs(x) < 34 and z < -120) or (x + 98) ^ 2 + (z + 80) ^ 2 < 36 ^ 2
-		if h > -20 and h < 74 and not walk and gx * gx + gz * gz < 70 and free(x, z, 6) then
-			local rock = rocks < 16 and tries % 4 == 0
-			local s = rng:NextNumber(0.75, 1.15)
+		if h > -20 and h < 74 and land.away(x, z) > 8 and gx * gx + gz * gz < 70 and free(x, z, 6) then
+			local rock = rocks < 18 and tries % 4 == 0
 			local name = rock and rng:NextInteger(1, 2) == 1 and "Rock_1" or rock and "Rock_2" or ({ "Pine_1", "Pine_2", "Pine_3" })[rng:NextInteger(1, 3)]
-			local frame = ctx.at(x, z, rng:NextNumber(0, 360), h - 1.2)
-			local away = math.abs(x) > 150 or z > 160 -- дальние склоны
-			local holder = away and far or parent
-			local k = Kit.new(put(ctx, holder, name, frame, { shadow = not away }, s), frame, s)
+			local away = math.abs(x) > 205 or z > 236 -- дальние склоны
+			grow(name, x, z, h - 1.2, rng:NextNumber(0, 360), rng:NextNumber(0.75, 1.15), away and far or parent)
 			if rock then
 				rocks += 1
-				k.ball(9, 0, 1, 0, rgb(92, 98, 114), Mat.Rock)
 			else
 				pines += 1
-				k.tube(1.4, 8, 0, 4, 0, rgb(84, 62, 50), Mat.Wood)
-				for i = 0, 2 do
-					k.tube(14 - i * 4, 4, 0, 8 + i * 6, 0, i == 2 and SNOW or PINE, Mat.Leaf)
-				end
 			end
 			table.insert(placed, { x, z, 6 })
 		end
@@ -420,39 +461,30 @@ function TempleLand.build(ctx, parent)
 	gate(ctx, parent)
 	yard(ctx, parent)
 	lotus(ctx, parent)
-	stairs(ctx, parent, 0, 20, 0, 0, 4)
-	stairs(ctx, parent, -72, 0, -90, 0, 1)
-	stairs(ctx, parent, 72, 0, 90, 0, 1)
-	-- к колокольне: пологий подъём на 4 вместо 6
-	do
-		local frame = ctx.at(-98, -48, 180, 6)
-		local site = ctx.site(parent, "Lotus_Stairs", frame * CFrame.new(0, 0, 9), { 18, 4, 18 }, { exact = true })
-		ramp(kit(site, frame), 18, 0, 0.3, 18, 4.1)
+	stairs(ctx, parent, 0, 102, 0, 0, 4)
+	stairs(ctx, parent, -98, 34, -90, 0, 1)
+	stairs(ctx, parent, 98, 34, 90, 0, 1)
+	do -- к колокольне
+		local frame = ctx.at(-84, -144, 180, 0)
+		local site = ctx.site(parent, "Lotus_Stairs", frame * CFrame.new(0, 0, 8), { 18, 10, 16 }, { exact = true })
+		ramp(kit(site, frame), 18, 0, 0.3, 16, 10.1)
 	end
 	temple(ctx, parent)
-	for _, s in ipairs({ -1, 1 }) do
-		pagoda(ctx, parent, ctx.at(s * 31, -51, 180), 1, true)
-	end
+	houses(ctx, parent)
 	for _, t in ipairs(ctx.land.torches) do
 		torch(ctx, parent, t)
 	end
-	-- флажки: от врат к башням, от башен к лотосу, над лестницей и над мостом
+	-- флажки: над мостом, от врат к столбам двора, от храма к домам на террасах
 	local function top(x, y, z)
 		return (ctx.origin * CFrame.new(x, y, z)).Position
 	end
 	for _, s in ipairs({ -1, 1 }) do
-		flags(ctx, parent, top(s * 27, 40, -49), top(s * 30, 46, 94), 14)
-		flags(ctx, parent, top(s * 35, 26, -47), top(s * 88, 20, -14), 7)
-		flags(ctx, parent, top(s * 9, 22, -60), top(s * 13, 12, -128), 8)
+		flags(ctx, parent, top(s * 9, 22, -143), top(s * 13, 12, -206), 8)
+		flags(ctx, parent, top(s * 15, 21, -138), top(s * 92, 21, -92), 8)
+		flags(ctx, parent, top(s * 34, 47, 178), top(s * 74, 32, 124), 7)
+		Kit.new(parent, ctx.at(s * 92, -92, 0)).tube(0.7, 22, 0, 11, 0, LACQUER, Mat.Wood)
 	end
 	mountains(ctx, parent)
-	-- тренировка: чучела и мишени смотрят на бойцов
-	for _, d in ipairs(ctx.land.dummies) do
-		Castle.trainingDummy(Kit.new(parent, ctx.at(d[1], d[2], 180)))
-	end
-	for _, t in ipairs(ctx.land.targets) do
-		Castle.archeryTarget(Kit.new(parent, ctx.at(t[1], t[2], 180)))
-	end
 end
 
 ------------------------------------------------------------------
