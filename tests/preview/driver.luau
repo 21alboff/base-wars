@@ -3534,7 +3534,7 @@ if SCENARIO == "ui" then
 		local root = localPlayer.Character:FindFirstChild("HumanoidRootPart")
 		localPlayer.Character.PrimaryPart = root
 		heartbeat:__fire(1)
-		local card = find("HomeQuest", "Step")
+		local card = find("HomeQuestCard", "Step")
 		if not shown(card) and not shown(find("BattleUI", "Status")) then
 			bad("нет карточки квеста: " .. when)
 		end
@@ -3967,7 +3967,7 @@ if SCENARIO == "ui" then
 				end
 				page("квест базы " .. race)
 				lobbyCard("квест базы " .. race, {})
-				local t = find("HomeQuest", "StepText")
+				local t = find("HomeQuestCard", "StepText")
 				if utf8.len(t.Text) * 11 * 0.56 > 2.6 * select(3, rect(t)) then
 					bad("карточка квеста: не влезает «" .. t.Text .. "»")
 				end
@@ -4038,34 +4038,73 @@ if SCENARIO == "ui" then
 				quest(c[1], c[2], nil, c.coins, c.status)
 				root.CFrame = origin * (c[2] and CFrame.new(100, 3, 0) or CFrame.new(-84, -2, -172))
 				heartbeat:__fire(1)
-				local card = find("HomeQuest", "Step")
+				local card = find("HomeQuestCard", "Step")
 				if not shown(card) then
 					bad("нет карточки задания на шаге " .. c[1])
 				end
 				inside(card, "карточка задания")
 				apart({ { card, "карточка задания" }, { find("HomeBaseUI", "CollectionButton").Parent, "плашка замка" } })
-				local head, far = find("HomeQuest", "StepTitle"), find("HomeQuest", "Distance")
+				local head, far = find("HomeQuestCard", "StepTitle"), find("HomeQuestCard", "Distance")
 				if utf8.len(head.Text) * 10 * 0.6 > select(3, rect(head)) then
 					bad("карточка задания: не влезает «" .. head.Text .. "»")
 				end
 				if not shown(far) or not string.find(far.Text, "%d м") then
 					bad("карточка задания: нет расстояния на шаге " .. c[1])
 				end
-				print("-- карточка: " .. head.Text .. " / " .. find("HomeQuest", "StepText").Text .. " / " .. far.Text)
-				local t = find("HomeQuest", "StepText")
+				print("-- карточка: " .. head.Text .. " / " .. find("HomeQuestCard", "StepText").Text .. " / " .. far.Text)
+				local t = find("HomeQuestCard", "StepText")
 				local _, _, w = rect(t)
 				if utf8.len(t.Text) * 11 * 0.56 > 2.6 * w then -- мельче 14 буквы только на узком экране, там три строки
 					bad("карточка задания: не влезает «" .. t.Text .. "»")
 				end
-				-- земля на стад выше расчётной: дорожка поднимается вместе с ней
-				rawset(workspace, "Raycast", function(_, from) return { Position = from - Vector3.new(0, 3, 0) } end)
+				-- бугристая земля, местами на семь стадов выше расчётной: ни одна стрелка не уходит под неё
+				local function hill(p)
+					local at = origin:PointToObjectSpace(p)
+					return 14.5 + require("HomeQuest").floor(require("HomeWorlds").get("Kingdom"), at.X, at.Z) + 2.5 * math.sin(p.X / 5) + 2 * math.sin(p.Z / 4)
+				end
+				rawset(workspace, "Raycast", function(_, from, way)
+					local y = hill(from)
+					return y <= from.Y and y >= from.Y + way.Y and { Position = Vector3.new(from.X, y, from.Z) } or nil
+				end)
 				root.CFrame *= CFrame.new(0, 0, 12)
 				heartbeat:__fire(1)
+				heartbeat:__fire(0.01) -- стрелки встают на новую дорожку на следующем кадре
 				rawset(workspace, "Raycast", nil)
 				local marks = workspace:FindFirstChild("HomeQuestMarks")
 				if not marks or #marks:GetChildren() < 10 then
 					bad("нет стрелок на земле на шаге " .. c[1])
 				end
+				for _, p in ipairs(marks and marks:GetChildren() or {}) do
+					if p:IsA("BasePart") and p.Size.Z == 2.6 and p.Position.Y < hill(p.Position) then
+						bad(string.format("стрелка под землёй на %.1f на шаге %s", hill(p.Position) - p.Position.Y, c[1]))
+					end
+				end
+			end
+			-- окна замка, лавка, коллекция, статистика и управляющий: открылось одно, остальные закрылись; карточка их не закрывает
+			local castle = find("HomeBaseUI", "CastlePicker")
+			local all = { { castle, "Visible" }, { find("HomeQuest", "Window"), "Visible" }, { pg.LobbyShop, "Enabled" }, { pg.Collection, "Enabled" }, { pg.Stats, "Enabled" } }
+			local questCard = find("HomeQuestCard", "Step")
+			for _, first in ipairs(all) do
+				for _, second in ipairs(all) do
+					if first ~= second then
+						first[1][first[2]] = true
+						second[1][second[2]] = true
+						if first[1][first[2]] or not second[1][second[2]] then
+							bad("окно " .. second[1].Name .. " открылось поверх " .. first[1].Name)
+						end
+					end
+				end
+				first[1][first[2]] = true
+				heartbeat:__fire(1)
+				local holder = first[2] == "Enabled" and first[1] or first[1]:FindFirstAncestorOfClass("ScreenGui")
+				if shown(questCard) and (require("UiFit").compact(holder) or pg.HomeQuestCard.DisplayOrder >= (holder.DisplayOrder or 0)) then
+					bad("карточка задания лежит на окне " .. first[1].Name)
+				end
+				first[1][first[2]] = false
+			end
+			heartbeat:__fire(1)
+			if not shown(questCard) then
+				bad("карточка задания не вернулась после окон")
 			end
 			-- занятия у зданий: каждое начинается, помещается на экран и убирает за собой
 			local human = localPlayer.Character:FindFirstChildOfClass("Humanoid") or Instance.new("Humanoid")
@@ -4116,7 +4155,7 @@ if SCENARIO == "ui" then
 					end
 				end
 				heartbeat:__fire(1) -- карточка задания прячется на время занятия
-				apart({ { panel, "занятие " .. p.id }, { find("HomeQuest", "Step"), "карточка задания" }, { find("HomeBaseUI", "CollectionButton").Parent, "плашка замка" } })
+				apart({ { panel, "занятие " .. p.id }, { find("HomeQuestCard", "Step"), "карточка задания" }, { find("HomeBaseUI", "CollectionButton").Parent, "плашка замка" } })
 				find("HomePlay", "Leave").Activated:__fire()
 				if shown(panel) or human.WalkSpeed ~= 16 or human.Sit or workspace:FindFirstChild("HomePlayGate") or workspace:FindFirstChild("HomePlayShot") or root.Anchored then
 					bad("занятие " .. p.id .. " не убрало за собой")
@@ -4167,7 +4206,7 @@ if SCENARIO == "ui" then
 			fakeProfile.base = keep
 			RS.ProfileRemotes.Snapshot.OnClientEvent:__fire({ profile = fakeProfile, status = "ok" })
 			heartbeat:__fire(1)
-			if shown(find("HomeQuest", "Step")) then
+			if shown(find("HomeQuestCard", "Step")) then
 				bad("карточка задания осталась в лобби")
 			end
 		end

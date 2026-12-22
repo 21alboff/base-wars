@@ -14,6 +14,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Economy = require(Shared:WaitForChild("Economy"))
 local Products = require(Shared:WaitForChild("ShopProducts"))
 local UiFit = require(script.Parent:WaitForChild("UiFit"))
+local OneWindow = require(script.Parent:WaitForChild("OneWindow"))
 local Theme = require(script.Parent:WaitForChild("Theme")) -- рисованные иконки (Theme.Icons)
 local ProfileClient = require(script.Parent:WaitForChild("ProfileClient"))
 local RequestEvent = ReplicatedStorage:WaitForChild("LobbyShopRemotes"):WaitForChild("Request")
@@ -40,6 +41,7 @@ local ROW_H, ROW_GAP = 66, 6
 local BUTTON_W = 104
 
 local gui = make("ScreenGui", { Name = "LobbyShop", ResetOnSpawn = false, DisplayOrder = 7, Enabled = false }, player:WaitForChild("PlayerGui"))
+OneWindow.add(gui, "Enabled")
 local window = make("Frame", {
 	Name = "Window",
 	Size = UDim2.fromOffset(W, H),

@@ -9,6 +9,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local MatchRewards = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("MatchRewards"))
 local UiFit = require(script.Parent:WaitForChild("UiFit"))
+local OneWindow = require(script.Parent:WaitForChild("OneWindow"))
 local Theme = require(script.Parent:WaitForChild("Theme")) -- рисованные иконки (Theme.Icons)
 local ProfileClient = require(script.Parent:WaitForChild("ProfileClient"))
 
@@ -39,6 +40,7 @@ local GRID_Y = 78
 local H = GRID_Y + ROWS * TILE_H + (ROWS - 1) * GAP + 12
 
 local gui = make("ScreenGui", { Name = "Collection", ResetOnSpawn = false, DisplayOrder = 7, Enabled = false }, player:WaitForChild("PlayerGui"))
+OneWindow.add(gui, "Enabled")
 local openEvent = make("BindableEvent", { Name = "Open" }, gui)
 
 local window = make("Frame", {

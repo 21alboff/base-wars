@@ -29,6 +29,7 @@ MODULES = {
     "Temple": "src/shared/LightProfiles/Temple.lua",
     "Pirates": "src/shared/LightProfiles/Pirates.lua",
     "UiFit": "src/client/UiFit.lua",
+    "OneWindow": "src/client/OneWindow.lua",
     "Theme": "src/client/Theme.lua",
     "Modes": "src/shared/Modes.lua",
     "Parties": "src/shared/Parties.lua",
