@@ -319,7 +319,8 @@ refresh = function()
 		exchangeSeals = offer.seals
 		exchangeButton.Position = UDim2.fromOffset(0, #shown * (ROW_H + ROW_GAP))
 		exchangeButton.BackgroundColor3 = offer.seals > 0 and GREEN or GREY
-		exchangeButton.Text = offer.left == 0 and "Обмен монет: на сегодня всё"
+		exchangeButton.Text = offer.locked and Economy.EXCHANGE_LOCKED
+			or offer.left == 0 and "Обмен монет: на сегодня всё"
 			or offer.seals > 0 and string.format("Обменять %d монет замков на %d печатей", offer.seals * Economy.COINS_PER_SEAL, offer.seals)
 			or string.format("Обмен монет замков: %d монет за 1 печать", Economy.COINS_PER_SEAL)
 	end

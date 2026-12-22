@@ -269,11 +269,12 @@ local function deskPage()
 	local now = math.floor(workspace:GetServerTimeNow())
 	local c = Economy.castle(data, race, now)
 	local offer = Economy.exchangeOffer(data, now, race)
-	return { "Стол управляющего", string.format("В казне замка: %d монет\nНакоплено в зданиях: %d из %d\nДоход: %d в час\n\n"
-		.. "%d монет меняются на 1 печать. Сегодня можно получить ещё %d.", c.coins, c.stored, c.cap, c.rate, Economy.COINS_PER_SEAL, offer.left),
+	return { "Стол управляющего", string.format("В казне замка: %d монет\nНакоплено в зданиях: %d из %d\nДоход: %d в час\n\n", c.coins, c.stored, c.cap, c.rate)
+		.. (offer.locked and Economy.EXCHANGE_LOCKED .. "."
+			or string.format("%d монет меняются на 1 печать. Сегодня можно получить ещё %d.", Economy.COINS_PER_SEAL, offer.left)),
 		{ "Собрать: " .. c.stored, function()
 			send("collect")
-		end }, { "Обменять на " .. offer.seals .. " печатей", function()
+		end }, { offer.locked and "Обмен пока закрыт" or "Обменять на " .. offer.seals .. " печатей", function()
 			if offer.seals > 0 then
 				send("exchange")
 			end
