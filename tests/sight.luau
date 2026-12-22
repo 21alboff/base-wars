@@ -110,6 +110,22 @@ check(Sight.muzzle(me, vec(3, 6, 0), {}, 1).X == 3, "навершие на св�
 world() box(vec(1, 0, -5), vec(2, 12, 5))
 check(Sight.muzzle(me, vec(3, 6, 0), {}, 1).X == 0, "навершие за стеной: заряд вылетает от героя")
 
+-- Ствол дерева: закрывает героя и цель, но не прячет существо, которое зашло внутрь ствола (server/TreeTrunks)
+local function trunk(x)
+	world()
+	local b = box(vec(x - 1, 0, -1), vec(x + 1, 11, 1))
+	b.CollisionGroup, b.Position, b.Size = "TreeTrunks", vec(x, 5, 0), vec(11, 2, 2)
+end
+trunk(10)
+check(Sight.shotAt(me, foe, {}, 1) == nil and not Sight.clear(me, foe, {}, 1), "за деревом можно укрыться")
+check(math.abs(Sight.shotEnd(me, foe, {}, 1).X - 9) < 0.01, "заряд гаснет о ствол")
+check(Sight.reach(me, vec(18, 3, 0), {}, 1).X < 9, "рывок останавливается перед деревом")
+trunk(20)
+check(Sight.shotAt(me, foe, {}, 1) ~= nil and Sight.clear(me, foe, {}, 1), "существо внутри ствола достать можно")
+check(not Sight.clear(me, foe, {}, nil, true), "кабан в рывке врезается в ствол")
+trunk(17)
+check(Sight.shotAt(me, foe, {}, 1) == nil, "вплотную за стволом цель закрыта")
+
 -- Свои ворота
 local gate = { Name = "Gate", a = { Side = 1, ClosedCFrame = { Position = vec(10, 5, 0) } } }
 function gate:GetAttribute(k) return self.a[k] end

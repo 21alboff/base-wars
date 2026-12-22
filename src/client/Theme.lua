@@ -965,6 +965,8 @@ function Theme.sign(btn)
 		tile.Size = UDim2.fromOffset(t, t)
 		tile:FindFirstChild("ThemeSignIcon").Image = Theme.icon(key)
 		pad.PaddingLeft = UDim.new(0, t + 8)
+		-- отступ двигает и плитку, она тоже внутри кнопки: возвращаем её к левому краю
+		tile.Position = UDim2.new(0, 5 - (t + 8), 0.5, 0)
 		if not plated[btn] then
 			accent[btn] = btn.BackgroundColor3
 			plated[btn] = true

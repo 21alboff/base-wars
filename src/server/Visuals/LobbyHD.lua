@@ -109,7 +109,7 @@ local function dress(site, folder)
 	return true
 end
 
--- Общие картинки: у домов и у замка по одной на все модели, у собора и дворца свои, поэтому сами меши загружены без картинок.
+-- Общие картинки: у домов, у замка и у мелочи площади по одной на все модели, у собора и дворца свои, поэтому сами меши загружены без картинок.
 -- Шаблоны SurfaceAppearance лежат в ServerStorage (assets/materials); нет шаблона — модель остаётся как загружена.
 local SKINS = {
 	{ "Lobby_House", "HousesSkin" },
@@ -119,6 +119,21 @@ local SKINS = {
 	{ "Lobby_Keep", "CastleSkin" },
 	{ "Lobby_Cathedral", "TempleSkin" },
 	{ "Lobby_Palace", "CitySkin" },
+	{ "Lobby_Portal", "PlazaSkin" },
+	{ "Lobby_Fountain", "PlazaSkin" },
+	{ "Lobby_Knight", "PlazaSkin" },
+	{ "Lobby_Sword", "PlazaSkin" },
+	{ "Lobby_Counter", "PlazaSkin" },
+	{ "Lobby_Lamp", "PlazaSkin" },
+	{ "Lobby_SignFrame", "PlazaSkin" },
+	{ "Lobby_ShopFrame", "PlazaSkin" },
+	{ "Lobby_PlateFrame", "PlazaSkin" },
+	{ "Lobby_Terrace", "PlazaSkin" },
+	{ "Lobby_Kerb", "PlazaSkin" },
+	{ "Lobby_Path", "PlazaSkin" },
+	{ "Lobby_Forecourt", "PlazaSkin" },
+	{ "Lobby_Banner", "PlazaSkin" },
+	{ "Lobby_Crest", "PlazaSkin" },
 }
 local function skin(folder)
 	for _, m in ipairs(folder:GetChildren()) do
@@ -141,6 +156,17 @@ local function skin(folder)
 			end
 		end
 	end
+end
+
+-- Ставит одну HD-модель сразу, без заготовки: вписывает в габарит box { ширина, высота, глубина }, frame — середина подошвы.
+-- nil — шаблоны ещё не загрузились или такого нет
+function LobbyHD.place(name, frame, box, parent)
+	local folder = game:GetService("ServerStorage"):FindFirstChild("HDModels")
+	if not folder then
+		return nil
+	end
+	skin(folder)
+	return HDModels.fitNamed(name, frame, box, parent)
 end
 
 -- Ставит HD-модели во все заготовки. Возвращает, сколько поставил и сколько заготовок всего

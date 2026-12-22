@@ -4,13 +4,14 @@
 
 local Players = game:GetService("Players")
 local Kit = require(script.Parent:WaitForChild("Kit"))
+local LobbyHD = require(script.Parent:WaitForChild("LobbyHD"))
 local M = Kit.Mat
 
 local Statue = {}
 Statue.HEIGHT = 26 -- рост фигуры без поднятого меча
 
-local GOLD = Color3.fromRGB(226, 182, 84)
-local GOLD_DARK = Color3.fromRGB(176, 132, 56)
+local GOLD = Color3.fromRGB(196, 150, 62) -- не светлее: металл на закатном солнце выгорает
+local GOLD_DARK = Color3.fromRGB(156, 114, 46)
 
 -- Меч остриём вверх, рукоять в точке cf
 local function sword(k, x, y, z)
@@ -25,7 +26,8 @@ end
 function Statue.knight(parent, cf)
 	local model = Instance.new("Model")
 	model.Name = "TopStatue"
-	local k = Kit.new(model, cf)
+	-- детали потом сменит HD-модель; её габарит с мечом и плащом не симметричен, отсюда сдвиг подошвы
+	local k = Kit.new(LobbyHD.site(model, "Lobby_Knight", cf * CFrame.new(0.33, -0.08, -1.67), { 22.57, 46.1, 13.77 }, { exact = true, shadow = true }), cf)
 	for _, s in ipairs({ -1, 1 }) do
 		k.box(3.6, 1.8, 5, s * 2.5, 0.9, -0.5, GOLD_DARK, M.Metal)
 		k.box(3, 9, 3.2, s * 2.5, 6, 0, GOLD, M.Metal)
@@ -117,7 +119,9 @@ function Statue.ofPlayer(parent, cf, userId)
 		local blade = Instance.new("Model")
 		blade.Name = "Sword"
 		local at = CFrame.new(hand.Position) * cf.Rotation
-		sword(Kit.new(blade, at), 0, 0, 0)
+		if not LobbyHD.place("Lobby_Sword", at * CFrame.new(0, -2.9, 0), { 5.8, 20.1, 1.48 }, blade) then
+			sword(Kit.new(blade, at), 0, 0, 0)
+		end
 		blade.Parent = model
 	end
 	return model

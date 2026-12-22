@@ -150,6 +150,9 @@
       "CitySkin": {
         "$path": "assets/materials/CitySkin.model.json"
       },
+      "PlazaSkin": {
+        "$path": "assets/materials/PlazaSkin.model.json"
+      },
       "TempleSkin": {
         "$path": "assets/materials/TempleSkin.model.json"
       }

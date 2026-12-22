@@ -642,6 +642,12 @@ function Inst:Fire(...)
 	self.Event:__fire(...)
 end
 
+-- Группы столкновений: ошибка на незнакомое имя, как в Roblox
+local groups = { Default = true }
+function Inst:IsCollisionGroupRegistered(name) return groups[name] == true end
+function Inst:RegisterCollisionGroup(name) groups[name] = true end
+function Inst:CollisionGroupSetCollidable(a, b) assert(groups[a] and groups[b], "нет такой группы столкновений") end
+
 local services = {}
 game = {
 	GetService = function(_, name)
