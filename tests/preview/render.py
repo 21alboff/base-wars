@@ -58,6 +58,7 @@ MODULES = {
     "HeroCombat": "src/shared/HeroCombat.lua",
     "Heroes": "src/server/Heroes/init.lua",
     "CreepShapes": "src/shared/CreepShapes.lua",
+    "CampShapes": "src/shared/CampShapes.lua",
     "Creeps": "src/server/Heroes/Creeps.lua",
     "Rewards": "src/shared/Rewards.lua",
     "HeroLevels": "src/shared/HeroLevels.lua",
