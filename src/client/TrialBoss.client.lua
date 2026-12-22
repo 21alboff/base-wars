@@ -9,6 +9,7 @@
 -- вместо него двигается копия. Сервер снял Waking — копия убирается. Без этого скрипта бой идёт как обычно.
 
 local CollectionService = game:GetService("CollectionService")
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -362,9 +363,9 @@ make("UICorner", { CornerRadius = UDim.new(0, 8) }, skip)
 local function fitBar()
 	local camera = workspace.CurrentCamera
 	local w = camera and camera.ViewportSize.X or 1000
-	local low = camera ~= nil and camera.ViewportSize.Y < 500 -- телефон боком, как в TrialUI
-	bar.Position = UDim2.new(0.5, 0, 0, low and 56 or 114)
-	bar.Size = UDim2.new(0, math.min(460, w - 48), 0, low and 18 or 24)
+	local low = Bosses.phoneTop(camera and camera.ViewportSize, GuiService:GetGuiInset().Y)
+	bar.Position = UDim2.new(0.5, 0, 0, low and low.bar or 114)
+	bar.Size = UDim2.new(0, low and low.width or math.min(460, w - 48), 0, low and 18 or 24)
 	barText.TextSize = low and 12 or 14
 end
 
