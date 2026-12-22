@@ -192,6 +192,10 @@ local function bridge(ctx, parent)
 		local frame = ctx.at(0, z, 0, 0)
 		local k = kit(put(ctx, parent, "Pier", frame), frame)
 		k.box(12, 48, 7, 0, -29.6, 0, STONE, Mat.Slate)
+		for i = 1, 2 do -- опоры уходят в пропасть
+			local low = frame * CFrame.new(0, -47.5 * i, 0)
+			kit(put(ctx, parent, "Pier", low), low).box(12, 48, 7, 0, -29.6, 0, STONE, Mat.Slate)
+		end
 	end
 end
 
@@ -322,11 +326,15 @@ local function yard(ctx, parent)
 		for _, x in ipairs({ 20, 36, 52, 68 }) do
 			wall(ctx.at(s * x, 148.2, 0, 6), 3)
 		end
-		for x = 16, 80, 16 do
+		for x = 16, 96, 16 do
 			wall(ctx.at(s * x, -146.4, 0, -6), 1)
-			if s > 0 or x < 64 then -- слева подъём к колокольне
-				rail(ctx.at(s * x, -144.6, 0, 0))
-			end
+			rail(ctx.at(s * x, -144.6, 0, 0))
+		end
+		-- край закругляется за углом уступа
+		for _, a in ipairs({ -6, 30, 66, 102 }) do
+			local dx, dz = math.sin(math.rad(s * a)), -math.cos(math.rad(a))
+			wall(ctx.at(s * 114 + dx * 28.2, -118 + dz * 28.2, -s * a, -6), 1)
+			rail(ctx.at(s * 114 + dx * 26, -118 + dz * 26, -s * a, 0))
 		end
 		for _, x in ipairs({ 24, 40, 56 }) do
 			rail(ctx.at(s * x, 151.6, 0, 24))
@@ -344,7 +352,7 @@ local function yard(ctx, parent)
 	end
 end
 
--- Дома монастыря, все разные, по кругу вокруг замка. Появляются вместе с купленными зданиями (Homes.village), последней — пагода у моста
+-- Дома монастыря, все разные, по кругу вокруг замка. Появляются вместе с купленными зданиями (Homes.village), последней — пагода на углу над обрывом
 local HOUSES = {
 	{ "Cells", -122, 142, { w = 34, d = 15, h = 2, bw = 30, bd = 9, bh = 8, roofs = { { 37, 17, 10.6, 7 } } } },
 	{ "Stupa", -149, 142, { w = 24, d = 24, h = 3, bw = 13, bd = 13, bh = 13, roofs = {} } },
@@ -354,7 +362,7 @@ local HOUSES = {
 function TempleLand.house(ctx, i, parent)
 	local h = HOUSES[i]
 	if not h then
-		pagoda(ctx, parent, ctx.at(84, -180, 155), 1, true)
+		pagoda(ctx, parent, ctx.at(114, -118, 136), 1, true)
 		return
 	end
 	local x, z, yaw = around(h[2], h[3])
@@ -373,14 +381,23 @@ end
 
 -- Горы, скальные столбы, ледопады, сосны и валуны
 local PEAKS = {
-	{ "Peak_3", 20, 392, 30, 1.35, -30 }, { "Peak_1", -255, 335, 80, 1.15, -34 }, { "Peak_2", 270, 340, 200, 1.2, -30 },
-	{ "Peak_1", 385, 60, 250, 1.1, -44 }, { "Peak_3", -375, 40, 140, 1.15, -44 }, { "Peak_2", -365, -210, 20, 1.1, -54 },
-	{ "Peak_3", 350, -250, 300, 1.1, -54 }, { "Peak_2", 60, -430, 110, 1.15, -40 }, { "Peak_1", -160, -415, 330, 1.0, -40 },
+	-- над храмом и по бокам уступа
+	{ "Peak_3", 24, 500, 30, 2.7, -30 }, { "Peak_1", -235, 400, 80, 2.1, -34 }, { "Peak_2", 262, 395, 200, 2.1, -30 },
+	{ "Peak_1", 376, 70, 250, 1.9, -50 }, { "Peak_3", -362, 60, 140, 2.0, -50 },
+	-- по ту сторону пропасти, подножия глубоко внизу
+	{ "Peak_2", -450, -270, 20, 2.0, -160 }, { "Peak_3", 440, -290, 300, 2.0, -160 },
+	{ "Peak_2", 110, -640, 110, 2.1, -160 }, { "Peak_1", -240, -600, 330, 2.0, -160 },
 }
+-- скальные столбы встают из пропасти
 local SPIRES = {
-	{ "Spire_1", 46, -174, 0, 1.1, 8 }, { "Spire_2", 30, -160, 70, 0.8, -16 }, { "Spire_2", -36, -180, 200, 0.9, -8 },
-	{ "Spire_1", 122, -168, 130, 0.9, 16 }, { "Spire_2", 146, -186, 20, 1.0, 26 }, { "Spire_2", -42, -160, 300, 0.7, -22 },
+	{ "Spire_1", 66, -200, 0, 1.75, 0 }, { "Spire_2", 44, -176, 70, 1.8, -34 }, { "Spire_2", -58, -192, 200, 2.1, -14 },
+	{ "Spire_1", 152, -196, 130, 1.6, 12 }, { "Spire_1", -140, -204, 20, 1.7, 4 }, { "Spire_2", -88, -178, 300, 1.7, -42 },
+	-- выступы самой стены под уступом: наполовину утоплены в скалу
+	{ "Spire_1", -124, -152, 40, 1.8, -9 }, { "Spire_1", -78, -155, 160, 1.7, -16 }, { "Spire_2", -30, -154, 250, 2.2, -11 }, { "Spire_1", 10, -156, 300, 1.7, -24 },
+	{ "Spire_2", 56, -154, 100, 2.2, -8 }, { "Spire_1", 104, -154, 220, 1.8, -13 }, { "Spire_1", 146, -132, 80, 1.7, -10 }, { "Spire_1", -148, -128, 190, 1.7, -14 },
 }
+-- ледопады: на склонах за храмом и на стене обрыва под уступом
+local ICEFALLS = { { 62, 247, 0, 92, 1.3 }, { -88, 247, 0, 84, 1.2 }, { 32, -156, 0, -4, 1.3 }, { -54, -156, 0, -5, 1.6 }, { 80, -156, 0, -4, 1.6 }, { -101, -156, 0, -4, 1.4 } }
 local function mountains(ctx, parent)
 	for _, p in ipairs(PEAKS) do
 		local s = SHAPES[p[1]]
@@ -396,9 +413,13 @@ local function mountains(ctx, parent)
 		local frame = ctx.at(p[2], p[3], p[4], p[6])
 		Kit.new(put(ctx, parent, p[1], frame, { shadow = true }, p[5]), frame, p[5]).tube(s[1] * 0.75, s[2], 0, -s[2] / 2, 0, rgb(82, 88, 104), Mat.Rock)
 	end
-	for _, f in ipairs({ { 58, 240, 0, 74, 1.1 }, { -86, 238, 0, 66, 0.95 }, { 40, -200, 180, -2, 1.0 } }) do
+	for _, f in ipairs(ICEFALLS) do
 		local frame = ctx.at(f[1], f[2], f[3], f[4])
 		Kit.noShadow(Kit.new(put(ctx, parent, "Icefall", frame, nil, f[5]), frame, f[5]).box(26, 58, 6, 0, -29, 0, rgb(150, 200, 236), Mat.Smooth))
+	end
+	-- дно пропасти за краем рельефа
+	for _, x in ipairs({ -500, 500 }) do
+		Kit.noShadow(Kit.new(parent, ctx.at(x, -500, 0, -152)).box(1000, 4, 1000, 0, 0, 0, SNOW, Mat.Smooth))
 	end
 	-- дальняя башня с горящими окнами на склоне
 	pagoda(ctx, parent, ctx.at(-196, 96, -60) * CFrame.new(0, -4, 0), 1, false)
@@ -444,7 +465,7 @@ local function mountains(ctx, parent)
 		local view = math.abs(x) < 40 and z < -140 -- вид с тропы на ворота, мост и замок
 		local h = land.ground(x, z)
 		local gx, gz = land.ground(x + 3, z) - land.ground(x - 3, z), land.ground(x, z + 3) - land.ground(x, z - 3)
-		if not view and h > -20 and h < 74 and land.away(x, z) > 8 and gx * gx + gz * gz < 70 and free(x, z, 6) then
+		if not view and h > -20 and h < 110 and land.away(x, z) > 8 and gx * gx + gz * gz < 70 and free(x, z, 6) then
 			local rock = rocks < 18 and tries % 4 == 0
 			local name = rock and rng:NextInteger(1, 2) == 1 and "Rock_1" or rock and "Rock_2" or ({ "Pine_1", "Pine_2", "Pine_3" })[rng:NextInteger(1, 3)]
 			local away = math.abs(x) > 205 or z > 236 -- дальние склоны
@@ -467,11 +488,6 @@ function TempleLand.build(ctx, parent)
 	stairs(ctx, parent, 0, 102, 0, 0, 4)
 	stairs(ctx, parent, -98, 34, -90, 0, 1)
 	stairs(ctx, parent, 98, 34, 90, 0, 1)
-	do -- к колокольне
-		local frame = ctx.at(-84, -144, 180, 0)
-		local site = ctx.site(parent, "Lotus_Stairs", frame * CFrame.new(0, 0, 8), { 18, 10, 16 }, { exact = true })
-		ramp(kit(site, frame), 18, 0, 0.3, 16, 10.1)
-	end
 	temple(ctx, parent)
 	for _, t in ipairs(ctx.land.torches) do
 		torch(ctx, parent, t)

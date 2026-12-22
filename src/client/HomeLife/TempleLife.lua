@@ -2,6 +2,7 @@
 -- Буря над базой Лотоса, вся на экране игрока (docs/home-worlds.md):
 --   снег летит вокруг камеры, крупные клочья мглы проносятся мимо, по земле тянет позёмка, порывы то крепче, то тише;
 --   у каждой чаши с огнём ореол, который виден сквозь метель: сам огонь вдали съедает мгла;
+--   в пропасти перед уступом медленно ползут облака;
 --   молитвенные флажки бьются на ветру, лотос дышит светом, воет ветер.
 -- В лёгкой графике снега в несколько раз меньше, позёмки нет и флажки стоят. Ореолы остаются: это одна картинка на чашу.
 
@@ -114,6 +115,26 @@ local function start(world)
 			Lifetime = NumberRange.new(1.2, 2),
 			Speed = NumberRange.new(18, 28),
 			Rate = 26,
+		})
+	end
+
+	-- облака в пропасти: крупные, редкие, стоят на месте, а не ходят за камерой
+	for _, x in ipairs({ -170, 170 }) do
+		local sea = carrier("Abyss", Vector3.new(200, 26, 340)) -- «перёд» ящика повёрнут вдоль ветра
+		sea.CFrame = origin * CFrame.new(x, -78, -260) * CFrame.Angles(0, math.rad(-90), 0)
+		emitter(sea, {
+			Name = "Sea",
+			Texture = IMAGE.wisp,
+			Color = ColorSequence.new(rgb(196, 208, 230)),
+			Size = curve({ 0, 70, 14 }, { 1, 105, 20 }),
+			Transparency = curve({ 0, 1 }, { 0.25, 0.62 }, { 0.75, 0.62 }, { 1, 1 }),
+			LightEmission = 0,
+			LightInfluence = 1,
+			Lifetime = NumberRange.new(12, 18),
+			Speed = NumberRange.new(3, 7),
+			Rotation = NumberRange.new(0, 360),
+			RotSpeed = NumberRange.new(-3, 3),
+			Rate = lite and 0.5 or 1.6,
 		})
 	end
 

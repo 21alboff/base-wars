@@ -9,9 +9,9 @@ return {
 	SkyLight = 0.6,
 	SkyReflect = 0.5,
 	ShadowSoftness = 0.8, -- солнце за тучами: тени размытые
-	AtmosphereDensity = 0.42, -- гуще нельзя: с порога (270 стадов) не видно храма
+	AtmosphereDensity = 0.37, -- гуще нельзя: горы за храмом (450 стадов) растворяются
 	AtmosphereOffset = 0,
-	AtmosphereHaze = 3.2,
+	AtmosphereHaze = 2.8,
 	AtmosphereGlare = 0,
 	AtmosphereColor = { 176, 190, 214 },
 	AtmosphereDecay = { 112, 126, 156 },
@@ -27,7 +27,7 @@ return {
 	Lite = {
 		Brightness = 1.4,
 		OutdoorAmbient = { 150, 162, 186 },
-		AtmosphereDensity = 0.38,
+		AtmosphereDensity = 0.34,
 	},
 	NoSky = { SkyLight = 0, OutdoorAmbient = { 138, 150, 176 } },
 }

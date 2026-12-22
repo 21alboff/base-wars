@@ -293,7 +293,7 @@ return {
 	["Lotus_Garden"] = { id = 100366116798892, yaw = 180 },
 	["Lotus_Gate"] = { id = 78476455677079, yaw = 180 },
 	["Lotus_Hall"] = { id = 78552704307001, yaw = 180 },
-	["Lotus_Icefall"] = { id = 79965333667729, yaw = 180 },
+	["Lotus_Icefall"] = { id = 110236535657074, yaw = 180 },
 	["Lotus_Lantern"] = { id = 81789341135537, yaw = 180 },
 	["Lotus_Library"] = { id = 124882827364856, yaw = 180 },
 	["Lotus_Pagoda"] = { id = 109743362408933, yaw = 180 },
