@@ -1,6 +1,6 @@
 -- ModuleScript "QuestGoblin" -> Visuals
 -- Гоблин-управляющий замками на площади лобби: стоит рядом с кассой и даёт ключи от своего замка (Shared.HomeQuest).
--- Ставит его HomeBaseServer. Оживляет GoblinLife (модель Seller), «!» и разговор рисует HomeQuestUI.
+-- Ставит его HomeBaseServer. Второй такой же ждёт на пристани своего замка и принимает работу (Homes.steward). Оживляет GoblinLife (модель Seller), «!» и разговор рисует HomeQuestUI.
 
 local Visuals = script.Parent
 local Kit = require(Visuals:WaitForChild("Kit"))
@@ -22,13 +22,15 @@ function QuestGoblin.frame()
 	return CFrame.lookAt(c + Vector3.new(x, 0, z), c)
 end
 
-function QuestGoblin.build(castle)
-	local frame = QuestGoblin.frame()
+-- Гоблин из деталей с кнопкой. home — он стоит на пристани своего замка: без коврика, кнопка про сдачу работы
+local function body(frame, home)
 	local model = Instance.new("Model")
 	model.Name = "QuestGoblin"
 	local k = Kit.new(model, frame)
-	Kit.noShadow(k.tube(9.4, 0.2, 0, 0.34, 0, rgb(196, 150, 84), M.Fabric))
-	Kit.noShadow(k.tube(8.6, 0.24, 0, 0.35, 0, rgb(34, 52, 104), M.Fabric))
+	if not home then
+		Kit.noShadow(k.tube(9.4, 0.2, 0, 0.34, 0, rgb(196, 150, 84), M.Fabric))
+		Kit.noShadow(k.tube(8.6, 0.24, 0, 0.35, 0, rgb(34, 52, 104), M.Fabric))
+	end
 	-- сундучок с ключами и стопка договоров
 	Kit.solid(k.box(2.2, 1.5, 1.5, 3.1, 1.2, 0.6, rgb(120, 78, 44), M.Wood))
 	Kit.noShadow(k.box(2.3, 0.3, 1.6, 3.1, 2, 0.6, rgb(214, 170, 80), M.Metal))
@@ -40,10 +42,10 @@ function QuestGoblin.build(castle)
 	counter.Name = "Counter"
 	counter.Transparency = 1
 	counter.CastShadow = false
-	local body = Kit.solid(Kit.newPart(model, Vector3.new(2.4, 7, 2), frame * CFrame.new(0, 3.5, 0), rgb(255, 255, 255)))
-	body.Name = "Block"
-	body.Transparency = 1
-	body.CastShadow = false
+	local block = Kit.solid(Kit.newPart(model, Vector3.new(2.4, 7, 2), frame * CFrame.new(0, 3.5, 0), rgb(255, 255, 255)))
+	block.Name = "Block"
+	block.Transparency = 1
+	block.CastShadow = false
 	-- гоблин из деталей, пока не загрузилась модель
 	local skin, coat = rgb(110, 160, 70), rgb(34, 52, 104)
 	for _, p in ipairs({
@@ -56,7 +58,7 @@ function QuestGoblin.build(castle)
 		p.Name = "SellerPart"
 	end
 	local prompt = Instance.new("ProximityPrompt")
-	prompt.Name = "QuestTalk"
+	prompt.Name = home and "QuestReport" or "QuestTalk"
 	prompt.ActionText = "Поговорить"
 	prompt.ObjectText = "Гоблин-управляющий замками"
 	prompt.HoldDuration = 0
@@ -64,16 +66,11 @@ function QuestGoblin.build(castle)
 	prompt.RequiresLineOfSight = false
 	prompt.Parent = counter
 	model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
-	model.Parent = castle
+	return model
+end
 
-	-- картинки на модели гоблинов надевает LobbyHD.apply, его зовёт LobbyServer: ждём, пока встанет ростовщик
-	for _ = 1, 30 do
-		local bank = castle:FindFirstChild("GoblinBank")
-		if not bank or bank:FindFirstChild("Seller") then
-			break
-		end
-		task.wait(0.5)
-	end
+-- Меняет детали на модель со скелетом, если она загрузилась
+local function dress(model, frame)
 	local HDModels = require(Visuals:WaitForChild("HDModels"))
 	for _, name in ipairs(MODELS) do
 		local ok, seller = pcall(HDModels.fitNamed, name, frame * CFrame.new(0, 0.45, 0), { TALL, TALL, TALL }, model)
@@ -87,6 +84,30 @@ function QuestGoblin.build(castle)
 			break
 		end
 	end
+end
+
+-- На пристани своего замка: к этому времени модели уже загружены
+function QuestGoblin.place(parent, frame)
+	local model = body(frame, true)
+	model.Parent = parent
+	dress(model, frame)
+	return model
+end
+
+function QuestGoblin.build(castle)
+	local frame = QuestGoblin.frame()
+	local model = body(frame, false)
+	model.Parent = castle
+
+	-- картинки на модели гоблинов надевает LobbyHD.apply, его зовёт LobbyServer: ждём, пока встанет ростовщик
+	for _ = 1, 30 do
+		local bank = castle:FindFirstChild("GoblinBank")
+		if not bank or bank:FindFirstChild("Seller") then
+			break
+		end
+		task.wait(0.5)
+	end
+	dress(model, frame)
 	return model
 end
 

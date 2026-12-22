@@ -180,6 +180,9 @@ function Homes.setPlot(home, plot, built)
 	local ok, err = pcall(function()
 		if built then
 			builder.building(home.ctx, plot, frame, holder)
+			if plot.work then
+				Works.staff(plot, frame, holder)
+			end
 		elseif builder.emptyPlot then
 			builder.emptyPlot(home.ctx, plot, frame, holder)
 		else
@@ -211,6 +214,71 @@ function Homes.work(home, race, id, frame, holder, built)
 		Works[id](frame, holder)
 	end
 	Kit.trimShadows(holder, Config.Graphics and Config.Graphics.ShadowMinSize or 3)
+end
+
+-- Будущее здание на пустом месте: белая модель Ghost, невидимая, пока игрок не подойдёт. Показывает её
+-- у себя клиент (HomePlots). Собирается в фоне: сначала ждёт HD-модели, потом остаётся только форма.
+local GHOST_PARTS = 60
+function Homes.ghost(home, plot, holder)
+	task.spawn(function()
+		task.wait(1) -- сначала сам остров
+		if not holder:IsDescendantOf(workspace) then
+			return
+		end
+		local ghost = Instance.new("Model")
+		ghost.Name = "Ghost"
+		local ok, err = pcall(function()
+			LANDS[home.race].building(home.ctx, plot, Homes.frame(home.land, home.origin, plot), ghost)
+			LobbyHD.apply(ghost)
+		end)
+		local parts = {}
+		for _, d in ipairs(ghost:GetDescendants()) do
+			if d:IsA("BasePart") and d.Transparency < 0.95 then
+				table.insert(parts, d)
+			end
+		end
+		if not ok or not holder:IsDescendantOf(workspace) then
+			if not ok then
+				warn("Своя база, контур " .. plot.id .. ": " .. tostring(err))
+			end
+			ghost:Destroy()
+			return
+		end
+		table.sort(parts, function(a, b)
+			return a.Size.Magnitude > b.Size.Magnitude
+		end)
+		local clean = Instance.new("Model")
+		clean.Name = "Ghost"
+		for i = 1, math.min(#parts, GHOST_PARTS) do
+			local p = parts[i]
+			for _, d in ipairs(p:GetChildren()) do
+				if not d:IsA("DataModelMesh") then
+					d:Destroy()
+				end
+			end
+			if p:IsA("MeshPart") then
+				p.TextureID = ""
+			end
+			p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
+			p.Material = Kit.Mat.Smooth
+			p.Color = Color3.new(1, 1, 1)
+			p.Transparency = 1
+			p.Parent = clean
+		end
+		ghost:Destroy()
+		clean.Parent = holder
+	end)
+end
+
+-- Табличка с ценой у переднего края места. Возвращает деталь, на которую вешается кнопка
+function Homes.board(home, plot, holder, price, rate)
+	local frame = Homes.frame(home.land, home.origin, plot) * CFrame.new(0, 0, -plot.d / 2 - 1)
+	return Works.board(frame, holder, plot.name, price, rate)
+end
+
+-- Управляющий на пристани
+function Homes.steward(frame, parent)
+	return require(Visuals:WaitForChild("QuestGoblin")).place(parent, frame)
 end
 
 -- Стол управляющего с договором

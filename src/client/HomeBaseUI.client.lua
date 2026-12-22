@@ -558,7 +558,7 @@ local function refresh()
 	enterButton.Visible = not inside and not inMatch and player:GetAttribute("InTrials") == nil
 		and workspace:GetAttribute("MatchRoom") ~= true
 	lobbyCollection.Visible = enterButton.Visible
-	bar.Visible = inside == true
+	bar.Visible = inside == true and player:GetAttribute("HomeBusy") == nil -- занятие у здания (HomePlay)
 	placeNote()
 	if not inside then
 		editor.Visible = false
@@ -617,5 +617,6 @@ RequestEvent.OnClientEvent:Connect(function(s)
 end)
 player:GetAttributeChangedSignal("MatchSide"):Connect(refresh)
 player:GetAttributeChangedSignal("InTrials"):Connect(refresh)
+player:GetAttributeChangedSignal("HomeBusy"):Connect(refresh)
 refresh()
 send("hello")

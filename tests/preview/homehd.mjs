@@ -21,7 +21,9 @@ const dirs = (process.env.MODELS || "").split(":");
 const text = execFileSync("python3", [join(here, "render.py"), `home@${race}`, out, "dump"], { encoding: "utf8", maxBuffer: 1 << 29 });
 const nums = (s) => s.split(",").map(Number);
 const lines = text.split("\n").map((l) => l.split("|"));
-const sites = lines.filter((l) => l[0] === "-- site").map((l) => ({ n: l[1], p: nums(l[2]), r: nums(l[3]), b: nums(l[4]), exact: l[5] === "true" }));
+const sites = lines.filter((l) => l[0] === "-- site").map((l) => ({ n: l[1], p: nums(l[2]), r: nums(l[3]), b: nums(l[4]), exact: l[5] === "true", ghost: l[6] === "true" }));
+const boards = lines.filter((l) => l[0] === "-- board").map((l) => ({ p: nums(l[1]), r: nums(l[2]), t: l[3].split(";") }));
+for (const l of lines) if (l[0] === "-- goblin") sites.push({ n: "Goblin_Steward", p: nums(l[1]), r: nums(l[2]), b: [9.5, 9.5, 9.5], exact: false });
 const parts = JSON.parse(readFileSync(join(out, "parts.json"), "utf8"));
 const land = JSON.parse(readFileSync(join(out, "land.json"), "utf8"));
 const file = (n) => {
@@ -38,8 +40,8 @@ for (const s of sites) {
 }
 const lost = [...new Set(sites.filter((s) => !s.ok).map((s) => s.n))];
 if (lost.length) console.log("нет моделей:", lost.join(", "));
-const SKIN = [["Isle_", "Village"], ["Work_", "Village"], ["Kingdom_Citadel", "Citadel"], ["Home_", "Island"], ["Lobby_House", "Houses"], ["Lobby_Castle", "Castle"], ["Lobby_Gate", "Castle"], ["Lobby_Banner", "Castle"], ["Lobby_Crest", "Castle"], ["Lobby_Keep", "Castle"], ["Lobby_", "Plaza"], ["Green_", "Foliage"]];
-const data = { parts, land, sites: sites.filter((s) => s.ok).map((s) => ({ ...s, skin: (SKIN.find(([k]) => s.m.startsWith(k)) || [])[1] })) };
+const SKIN = [["Goblin_Steward", "Steward"], ["Isle_", "Village"], ["Work_", "Village"], ["Kingdom_Citadel", "Citadel"], ["Home_", "Island"], ["Lobby_House", "Houses"], ["Lobby_Castle", "Castle"], ["Lobby_Gate", "Castle"], ["Lobby_Banner", "Castle"], ["Lobby_Crest", "Castle"], ["Lobby_Keep", "Castle"], ["Lobby_", "Plaza"], ["Green_", "Foliage"]];
+const data = { boards, parts, land, sites: sites.filter((s) => s.ok).map((s) => ({ ...s, skin: (SKIN.find(([k]) => s.m.startsWith(k)) || [])[1] })) };
 
 const page_ = `<!doctype html><body style="margin:0"><script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}</script>
 <script type="module">
@@ -69,19 +71,26 @@ for (const p of D.parts) { const mat = new T.MeshStandardMaterial({ color: new T
 // модели
 const TL = new T.TextureLoader(), mats = {};
 async function skin(k) { if (!mats[k]) mats[k] = (async () => { const t = await TL.loadAsync("/skin/" + k + "_color.png"); t.flipY = false; t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; const o = { map: t, roughness: .88 }; if (k === "Foliage") Object.assign(o, { alphaTest: .42, side: T.DoubleSide }); else { const nm = await TL.loadAsync("/skin/" + k + "_normal.png"); nm.flipY = false; o.normalMap = nm; } return new T.MeshStandardMaterial(o); })(); return mats[k]; }
-const by = {}; for (const s of D.sites) (by[s.m] ||= []).push(s);
+const by = {}; for (const s of D.sites) (by[s.m + (s.ghost ? "#" : "")] ||= []).push(s);
 let tris = 0;
-for (const [name, list] of Object.entries(by)) {
+for (const [key, list] of Object.entries(by)) {
+  const name = list[0].m;
   const m = (await new GLTFLoader().loadAsync("/model/" + name)).scene; m.updateMatrixWorld(true); const meshes = []; m.traverse((o) => { if (o.isMesh) meshes.push(o); });
   const box = new T.Box3().setFromObject(m), size = box.getSize(new T.Vector3()), mid = box.getCenter(new T.Vector3());
   for (const o of meshes) {
-    const geo = o.geometry.clone().applyMatrix4(o.matrixWorld).translate(-mid.x, -box.min.y, -mid.z), mat = list[0].skin ? await skin(list[0].skin) : o.material;
+    const geo = o.geometry.clone().applyMatrix4(o.matrixWorld).translate(-mid.x, -box.min.y, -mid.z), mat = list[0].ghost ? new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .2, depthWrite: false }) : list[0].skin ? await skin(list[0].skin) : o.material;
     const im = new T.InstancedMesh(geo, mat, list.length); im.castShadow = im.receiveShadow = true; im.frustumCulled = false; tris += (geo.index ? geo.index.count : geo.attributes.position.count) / 3 * list.length;
     list.forEach((s, i) => { const k = Math.min(...[0, 1, 2].map((a) => s.b[a] / size.getComponent(a))); const sc = s.exact ? new T.Vector3(s.b[0] / size.x, s.b[1] / size.y, s.b[2] / size.z) : new T.Vector3(k, k, k); im.setMatrixAt(i, M4(s.r, s.p).scale(sc)); });
     S.add(im);
+    if (list[0].ghost) { const m = new T.Matrix4(); im.getMatrixAt(0, m); im.castShadow = false; const e = new T.LineSegments(new T.EdgesGeometry(geo, 35), new T.LineBasicMaterial({ color: 0xffffff })); e.matrixAutoUpdate = false; e.matrix.copy(m); S.add(e); }
   }
 }
 console.log("моделей " + D.sites.length + ", разных " + Object.keys(by).length + ", треугольников " + Math.round(tris));
+for (const q of D.boards) {
+  const c = document.createElement("canvas"); c.width = 680; c.height = 400; const x = c.getContext("2d"); x.textAlign = "center"; x.lineJoin = "round"; x.strokeStyle = "#321c0c"; x.lineWidth = 12;
+  q.t.forEach((t, i) => { let s = [88, 100, 64][i]; do x.font = "900 " + (s -= 2) + "px sans-serif"; while (x.measureText(t).width > 630); x.fillStyle = ["#fff4de", "#ffd45c", "#b2ec96"][i]; const y = [115, 255, 365][i]; x.strokeText(t, 340, y); x.fillText(t, 340, y); });
+  const m = new T.Mesh(new T.PlaneGeometry(6.8, 4).rotateY(Math.PI).translate(0, 0, -.2), new T.MeshBasicMaterial({ map: new T.CanvasTexture(c), transparent: true })); m.material.map.colorSpace = T.SRGBColorSpace; m.matrixAutoUpdate = false; m.matrix.copy(M4(q.r, q.p)); S.add(m);
+}
 const cam = new T.PerspectiveCamera(60, 1500 / 844, .5, 5000);
 window.shot = (e, t) => { cam.position.set(O[0] + e[0], O[1] + e[1], O[2] + e[2]); cam.lookAt(O[0] + t[0], O[1] + t[1], O[2] + t[2]); R.render(S, cam); return R.domElement.toDataURL("image/jpeg", .9); };
 R.shadowMap.autoUpdate = false; R.shadowMap.needsUpdate = true;

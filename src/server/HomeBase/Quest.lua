@@ -1,7 +1,7 @@
 -- ModuleScript "Quest" -> ServerScriptService.Server.HomeBase
 -- Начальный квест и работы своего замка: стол с договором в башне, лесопилка и рудник, сбор монет.
 -- Правила шагов — Shared.HomeQuest, деньги — Shared.Economy, подсказки рисует клиент (HomeQuestUI).
--- Где что стоит, клиент читает из атрибутов модели базы: DeskAt, SawmillAt, QuarryAt (Vector3 в рамке локации).
+-- Где что стоит, клиент читает из атрибутов модели базы: DeskAt, SawmillAt, QuarryAt, ReportAt (Vector3 в рамке локации).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -18,8 +18,8 @@ local Quest = {}
 local REFRESH = 5 -- как часто обновляются таблички «накоплено»
 -- Замок старого вида (своей локации у расы ещё нет): здания за боковыми стенами
 local CLASSIC = { sawmill = { x = 116, z = -62, yaw = 118 }, quarry = { x = -116, z = -62, yaw = -118 } }
-local NAMES = { sawmill = "Лесопилка", quarry = "Рудник" }
-local WHOM = { sawmill = "лесопилку", quarry = "рудник" }
+local NAMES = { sawmill = "Лесопилка", quarry = "Каменоломня" }
+local WHOM = { sawmill = "лесопилку", quarry = "каменоломню" }
 
 local function at(b, spec)
 	return Visuals.Homes.frame(b.land, b.origin, spec)
@@ -127,15 +127,11 @@ local function placeWork(b, api, id, player)
 		Heroes.notify(player, "Поставить не получилось, попробуйте ещё раз.")
 		return
 	end
-	local finished = Profiles.update(player, function(d)
+	Profiles.update(player, function(d)
 		Economy.startProducer(d, b.race, id, os.time())
-		return HomeQuest.finish(d, b.race)
 	end)
 	Heroes.notify(player, NAMES[id] .. " работает: +" .. Economy.Producers[id].rate .. " монеты в час")
 	Quest.refresh(b)
-	if finished then
-		api.popup(player, "questDone")
-	end
 end
 
 -- Ставит здание (built) или пустую площадку с кнопкой. Прежнее убирается, когда новое готово.
@@ -203,6 +199,14 @@ local function desk(b, api)
 	b.desk = part
 end
 
+-- Управляющий ждёт на пристани: ему сдают работу
+local function steward(b)
+	local frame = at(b, HomeQuest.steward(b.land))
+	local model = Visuals.Homes.steward(frame, b.model)
+	b.steward = model:FindFirstChild("Counter")
+	b.model:SetAttribute("ReportAt", b.origin:PointToObjectSpace((frame * CFrame.new(0, 3.5, -4)).Position))
+end
+
 ------------------------------------------------------------------
 -- Наружу: зовёт Server.HomeBase
 ------------------------------------------------------------------
@@ -241,6 +245,7 @@ function Quest.build(b, api)
 		end
 	end
 	safe("стол управляющего", desk, b, api)
+	safe("управляющий", steward, b)
 	local function mark(name, position)
 		b.model:SetAttribute(name, b.origin:PointToObjectSpace(position))
 	end
@@ -269,10 +274,10 @@ function Quest.refresh(b)
 	end
 end
 
--- Можно ли строить здания: до договора ключей ещё нет
+-- Можно ли строить здания: места открываются, когда квест сдан
 function Quest.mayBuild(player)
 	local data = Profiles.get(player)
-	return data ~= nil and not HomeQuest.unsigned(data)
+	return data ~= nil and HomeQuest.plotsOpen(data)
 end
 
 -- Просьбы клиента. b — база, где стоит игрок (своя), или nil. Возвращает true, если просьба была наша.
@@ -286,16 +291,28 @@ function Quest.request(player, action, b, api)
 			end
 		end
 		return true
+	elseif action == "report" then
+		if b and b.owner == player and b.steward and api.near(player, b.steward, 24)
+			and Profiles.update(player, function(data)
+				return HomeQuest.finish(data, b.race)
+			end) then
+			-- облёт показывает и дальний берег: просим прислать весь остров
+			task.spawn(function()
+				pcall(function()
+					player:RequestStreamAroundAsync(b.origin.Position, 5)
+				end)
+			end)
+			api.openPlots(b)
+			api.popup(player, "questDone")
+		end
+		return true
 	elseif action == "sign" or action == "collect" or action == "exchange" then
 		if not b or b.owner ~= player or not b.desk or not api.near(player, b.desk, 24) then
 			return true
 		end
 		if action == "sign" then
-			local signed, finished = Profiles.update(player, function(data)
-				return HomeQuest.sign(data), HomeQuest.finish(data, b.race)
-			end)
-			if signed then
-				api.popup(player, finished and "questDone" or "keys")
+			if Profiles.update(player, HomeQuest.sign) then
+				api.popup(player, "keys")
 			end
 		elseif action == "collect" then
 			collect(b, player)

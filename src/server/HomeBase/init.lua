@@ -45,7 +45,8 @@ remotes.Name = "HomeBaseRemotes"
 -- клиент -> сервер: ("enter", race?) | ("leave") | ("visit", userId) | ("setRace", race) | ("setResidents", { "Раса.Класс", ... })
 --                   | ("setVisitors", "friends" | "all" | "nobody") | ("invite", userId) | ("letIn", userId)
 --                   | ("decline", userId) | ("hello")
---                   | ("questStart") | ("sign") | ("collect") | ("exchange") — квест и стол управляющего (HomeBase.Quest)
+--                   | ("questStart") | ("sign") | ("report") | ("collect") | ("exchange") — квест и стол управляющего (HomeBase.Quest)
+--                   | ("buildPlot", id места) — построить здание из окна у таблички
 -- сервер -> клиент: состояние { inside, owner, ownerName, race, residents, visitors, players = { ... }, note }
 --                   или всплывающее окно { popup = { kind = "invite" | "knock" | "picker" | "needQuest" | "contract" |
 --                   "keys" | "desk" | "questDone", from, name } }
@@ -301,7 +302,7 @@ local function build(player, b, plot)
 		return
 	end
 	if not Quest.mayBuild(player) then
-		Heroes.notify(player, "Сначала подпишите договор в главной башне замка.")
+		Heroes.notify(player, "Сначала закончите задание управляющего.")
 		return
 	end
 	local offer = Economy.plotOffer(data, b.race, b.land.plots, plot.id)
@@ -328,57 +329,57 @@ local function build(player, b, plot)
 	broadcast()
 end
 
--- Табличка и кнопка «Построить» на пустом месте. На построенном здании их нет.
+-- Табличка с ценой и кнопкой на пустом месте, рядом прозрачная модель будущего здания. Пока квест не сдан, их нет.
+-- Кнопка открывает у хозяина окно с описанием (HomePlots), покупка приходит просьбой "buildPlot".
 function plotPrompt(b, plot)
 	local ownerId = b.owner.UserId
-	local _, data = profileBase(b.owner)
-	local offer = Economy.plotOffer(data or Schema.defaults(), b.race, b.land.plots, plot.id)
-	if Rules.builtOf(profileBase(b.owner), b.race, b.land)[plot.id] then
-		return
-	end
+	local base, data = profileBase(b.owner)
 	local holder = b.model:FindFirstChild("Plot_" .. plot.id)
-	if not holder then
+	if not b.home or not holder or holder:FindFirstChild("PlotSign") or (data and not Quest.mayBuild(b.owner))
+		or Rules.builtOf(base, b.race, b.land)[plot.id] then
 		return
 	end
+	local offer = Economy.plotOffer(data or Schema.defaults(), b.race, b.land.plots, plot.id)
 	local p = Instance.new("Part")
 	p.Name = "PlotSign"
 	p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
 	p.Transparency = 1
 	p.Size = Vector3.new(1, 1, 1)
-	p.CFrame = placeFrame(b, plot) * CFrame.new(0, 3.5, -plot.d / 2 - 1)
-	local sign = Instance.new("BillboardGui")
-	sign.Size = UDim2.fromOffset(200, 44)
-	sign.StudsOffset = Vector3.new(0, 3, 0)
-	sign.MaxDistance = 70
-	local label = Instance.new("TextLabel")
-	label.BackgroundTransparency = 1
-	label.Size = UDim2.fromScale(1, 1)
-	label.Font = Enum.Font.GothamBold
-	label.TextScaled = true
-	label.TextColor3 = Color3.fromRGB(246, 217, 140)
-	label.TextStrokeTransparency = 0.2
-	label.Text = plot.name .. "\n" .. offer.price .. " монет · +" .. offer.rate .. " в час"
-	label.Parent = sign
-	sign.Parent = p
+	p.CFrame = placeFrame(b, plot) * CFrame.new(0, 3.5, -plot.d / 2 - 2)
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = "PlotPrompt"
-	prompt.ActionText = "Построить за " .. offer.price
-	prompt.ObjectText = plot.name
-	prompt.HoldDuration = 0.8 -- удержание вместо вопроса «точно?»
-	prompt.MaxActivationDistance = 12
+	prompt:SetAttribute("Plot", plot.id)
+	prompt:SetAttribute("Owner", ownerId)
+	prompt.ActionText = "Подробнее"
+	prompt.ObjectText = plot.name .. ", " .. offer.price .. " монет"
+	prompt.HoldDuration = 0
+	prompt.MaxActivationDistance = 14
 	prompt.RequiresLineOfSight = false
 	prompt.Parent = p
 	p.Parent = holder
-	prompt.Triggered:Connect(function(player)
-		if where[player] ~= ownerId or not HomeBase.isNear(player, p) then
-			return
-		end
-		if player ~= b.owner then
-			Heroes.notify(player, "Строить здесь может только хозяин замка.")
-			return
-		end
+	Visuals.Homes.board(b.home, plot, holder, offer.price, offer.rate)
+	Visuals.Homes.ghost(b.home, plot, holder)
+end
+
+-- Квест сдан: на всех местах появляются таблички
+local function openPlots(b)
+	for _, plot in ipairs(b.land.plots) do
+		plotPrompt(b, plot)
+	end
+end
+
+-- Хозяин нажал «Построить» в окне здания
+local function buildAsked(player, plotId)
+	local b = bases[where[player]]
+	if not b or b.owner ~= player or type(plotId) ~= "string" then
+		return
+	end
+	local plot = HomeWorlds.plot(b.land, plotId)
+	local holder = plot and b.model:FindFirstChild("Plot_" .. plotId)
+	local sign = holder and holder:FindFirstChild("PlotSign")
+	if sign and questApi.near(player, sign, 30) then
 		build(player, b, plot)
-	end)
+	end
 end
 
 -- sameSlot — место прежнего замка при перестройке; без него берётся первое свободное
@@ -424,9 +425,7 @@ local function buildBase(owner, sameSlot)
 	buildResidents(b, residentsOf(owner, race))
 	-- знамя хозяина стоит в (8, -40) от переданной рамки: у своей локации сдвигаем рамку так, чтобы оно встало в land.banner
 	pcall(Cosmetics.homeBanner, model, land.banner and placeFrame(b, land.banner) * CFrame.new(-8, 0, 40) or origin, owner)
-	for _, plot in ipairs(land.plots) do
-		plotPrompt(b, plot)
-	end
+	openPlots(b)
 	local _, exitPrompt, _, exitVeil = arch(model, placeFrame(b, land.exit), "Выход в лобби", Color3.fromRGB(120, 180, 255),
 		"Вернуться в лобби", "HomeExit")
 	exitPrompt.Triggered:Connect(function(player)
@@ -1096,6 +1095,8 @@ RequestEvent.OnServerEvent:Connect(function(player, action, arg)
 		setResidents(player, arg)
 	elseif action == "setVisitors" then
 		setVisitors(player, arg)
+	elseif action == "buildPlot" then
+		buildAsked(player, arg)
 	else
 		Quest.request(player, action, bases[where[player]], questApi)
 	end
@@ -1109,6 +1110,7 @@ questApi.stands = function(player, b, part) -- на этой базе и у эт
 	return where[player] == b.owner.UserId and HomeBase.isNear(player, part)
 end
 questApi.popup = popup
+questApi.openPlots = openPlots
 questApi.enter = HomeBase.enter
 questApi.goblin = function() -- деталь у ног гоблина-управляющего (ставит HomeBaseServer)
 	local castle = workspace:FindFirstChild("LobbyCastle")

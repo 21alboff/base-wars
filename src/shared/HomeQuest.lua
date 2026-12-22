@@ -1,6 +1,6 @@
 -- ModuleScript "HomeQuest" -> ReplicatedStorage.Shared
 -- Начальный квест своего замка: гоблин-управляющий у кассы в лобби -> пристань -> договор в башне -> ключи ->
--- лесопилка и рудник. Здесь только правила, без обращений к Roblox: их читают сервер (Server.HomeBase.Quest),
+-- лесопилка и рудник -> сдать работу управляющему на пристани. Здесь только правила, без обращений к Roblox: их читают сервер (Server.HomeBase.Quest),
 -- клиент (HomeQuestUI) и tests/homequest.luau. Состояние лежит в профиле: base.quest и base.open.
 
 local HomeQuest = {}
@@ -8,11 +8,12 @@ local HomeQuest = {}
 -- Шаги по порядку: что написать игроку. target — куда ведут стрелка и дорожка
 HomeQuest.Steps = {
 	talk = { n = 1, title = "Свой замок", text = "Поговорите с гоблином-управляющим у кассы", target = "goblin" },
-	sign = { n = 2, title = "Договор", text = "Подпишите договор в главной башне", target = "desk" },
-	sawmill = { n = 3, title = "Лесопилка", text = "Ключи у вас. Поставьте лесопилку", target = "sawmill" },
-	quarry = { n = 4, title = "Рудник", text = "Теперь поставьте рудник", target = "quarry" },
+	sign = { n = 2, title = "Договор", text = "Подпишите договор в главной башне", target = "desk", mark = "Договор" },
+	sawmill = { n = 3, title = "Лесопилка", text = "Ключи у вас. Поставьте лесопилку", target = "sawmill", mark = "Лесопилка" },
+	quarry = { n = 4, title = "Каменоломня", text = "Теперь поставьте каменоломню", target = "quarry", mark = "Каменоломня" },
+	report = { n = 5, title = "Всё готово", text = "Сдайте работу управляющему на пристани", target = "report", mark = "Управляющий" },
 }
-HomeQuest.COUNT = 4
+HomeQuest.COUNT = 5
 HomeQuest.WORKS = { "sawmill", "quarry" }
 
 -- Можно ли входить в свой замок
@@ -36,10 +37,10 @@ function HomeQuest.step(data, race)
 			return id
 		end
 	end
-	return nil
+	return "report"
 end
 
--- Договор ещё не подписан: строить рано
+-- Договор ещё не подписан: лесопилку и рудник ставить рано
 function HomeQuest.unsigned(data)
 	return data.base.quest == "sail"
 end
@@ -65,9 +66,14 @@ function HomeQuest.sign(data)
 	return true
 end
 
--- Оба здания стоят: квест пройден. Возвращает true один раз.
+-- Места под здания открываются, когда квест сдан. Прежним игрокам, которые его не брали, открыты сразу.
+function HomeQuest.plotsOpen(data)
+	return data.base.quest == "done" or (data.base.quest == "" and data.base.open == true)
+end
+
+-- Работу сдают управляющему, когда оба здания стоят. Возвращает true один раз.
 function HomeQuest.finish(data, race)
-	if data.base.quest ~= "signed" or HomeQuest.step(data, race) then
+	if HomeQuest.step(data, race) ~= "report" then
 		return false
 	end
 	data.base.quest = "done"
@@ -77,6 +83,35 @@ end
 ------------------------------------------------------------------
 -- Дорожка к цели по узлам локации
 ------------------------------------------------------------------
+-- Высота, по которой ходят: настил причала или моста (land.floor), иначе земля
+function HomeQuest.floor(land, x, z)
+	return land.floor and land.floor(x, z) or land.height(x, z)
+end
+
+-- Где стоит управляющий у себя на острове: { x, z, yaw, y? }
+function HomeQuest.steward(land)
+	if land.steward then
+		return land.steward
+	end
+	-- в девяти стадах правее точки прихода, лицом к ней
+	local a = land.arrive or land.spawn
+	local t = math.rad(a.yaw or 0)
+	return { x = a.x + 9 * math.cos(t), z = a.z - 9 * math.sin(t), yaw = (a.yaw or 0) + 90, y = a.y }
+end
+
+-- Облёт острова после квеста: радиус, высота и секунды. Раса может задать своё полем tour = { r, h }
+HomeQuest.TOUR_SECONDS = 16
+function HomeQuest.tour(land)
+	if land.tour then
+		return land.tour.r, land.tour.h
+	end
+	local far = 100
+	for _, p in ipairs(land.plots) do
+		far = math.max(far, math.sqrt(p.x * p.x + p.z * p.z))
+	end
+	return far + 45, 0.6 * far
+end
+
 -- land — описание локации (nodes, edges, route), from и to — { x, z }. Возвращает список точек от from до to.
 -- Узлы те же, по которым ходят жители, плюс путь первого прихода land.route: он кончается у передних ворот.
 function HomeQuest.path(land, from, to)
@@ -129,6 +164,11 @@ function HomeQuest.path(land, from, to)
 		if i > 1 then
 			link(k - 1, k)
 		end
+		-- путь прихода проходит через узел жителей: сюда можно свернуть и с их дорожек
+		local n = nearest(p, own)
+		if (points[n][1] - p[1]) ^ 2 + (points[n][2] - p[2]) ^ 2 < 36 then
+			link(k, n)
+		end
 	end
 	if #points > gates then
 		link(#points, nearest(points[#points], own))
@@ -176,9 +216,18 @@ function HomeQuest.path(land, from, to)
 	return out
 end
 
--- Точки вдоль ломаной через каждые step стадов, не больше max: { x, z, dx, dz } (dx, dz — направление)
-function HomeQuest.marks(path, step, max)
-	local out, rest = {}, step
+function HomeQuest.length(path)
+	local sum = 0
+	for i = 1, #path - 1 do
+		sum += math.sqrt((path[i + 1][1] - path[i][1]) ^ 2 + (path[i + 1][2] - path[i][2]) ^ 2)
+	end
+	return sum
+end
+
+-- Точки вдоль ломаной через каждые step стадов, не больше max: { x, z, dx, dz } (dx, dz — направление).
+-- first — расстояние до первой точки, без него step
+function HomeQuest.marks(path, step, max, first)
+	local out, rest = {}, first or step
 	for i = 1, #path - 1 do
 		local a, b = path[i], path[i + 1]
 		local dx, dz = b[1] - a[1], b[2] - a[2]

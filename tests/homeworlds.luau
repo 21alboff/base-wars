@@ -131,6 +131,21 @@ for race, land in pairs(LANDS) do
 		-- места под здания: от 5 до 8, свои id, цена, не налезают друг на друга и на важные точки
 		say(#land.plots >= 5 and #land.plots <= 8, "мест под здания от 5 до 8, сейчас " .. #land.plots)
 		say(#land.plots <= #Economy.PlotCost and #land.plots <= #Economy.PlotRate, "у каждого места есть цена и доход в Economy")
+		-- работники и занятия (экран: HomePlay)
+		local KINDS = { rest = "lines", craft = "text", inspect = "show", view = "height", race = "seconds", mix = "results", shoot = "text", ["repeat"] = "done" }
+		for _, p in ipairs(land.plots) do
+			say(type(p.about) == "string" and utf8.len(p.about) <= 90, "место " .. tostring(p.id) .. ": нет описания about или оно длиннее 90 знаков")
+			local w = p.work
+			if w then
+				local what = "занятие " .. tostring(p.id)
+				say(KINDS[w.kind] ~= nil and w[KINDS[w.kind]] ~= nil, what .. ": неизвестный вид или нет поля " .. tostring(KINDS[w.kind]))
+				say(type(w.who) == "string" and type(w.action) == "string" and type(w.title) == "string" and type(w.look) == "string", what .. ": нет подписей")
+				say((#w.at == 3 or #w.at == 4) and #w.use == 3, what .. ": at и use это { x, z, поворот }")
+				say((w.kind ~= "mix" and w.kind ~= "repeat") or #w.items == 4, what .. ": нужно четыре items")
+			say(w.kind ~= "mix" or #w.results == 6, what .. ": нужно шесть results")
+			say(w.kind ~= "race" or (land.track and #land.track >= 4), what .. ": для скачки нужен track")
+			end
+		end
 		local ids = {}
 		for i, p in ipairs(land.plots) do
 			local what = "место " .. tostring(p.id)
