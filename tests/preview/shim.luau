@@ -264,7 +264,7 @@ Enum = setmetatable({}, { __index = function(_, k) return enumNode({ k }) end })
 -- Instance
 __ALL = {}
 __TERRAIN = {}
-__SIGNALS = { Died = true, MouseButton1Click = true, PlayerRemoving = true, DescendantRemoving = true, RenderStepped = true, Heartbeat = true, OnClientEvent = true, OnServerEvent = true, Triggered = true, Activated = true, Event = true, InputBegan = true, PromptTriggered = true, JumpRequest = true, LastInputTypeChanged = true, InputEnded = true, InputChanged = true, TouchStarted = true, TouchEnded = true, TouchMoved = true }
+__SIGNALS = { Died = true, HealthChanged = true, MouseButton1Click = true, PlayerRemoving = true, DescendantRemoving = true, RenderStepped = true, Heartbeat = true, OnClientEvent = true, OnServerEvent = true, Triggered = true, Activated = true, Event = true, InputBegan = true, PromptTriggered = true, JumpRequest = true, LastInputTypeChanged = true, InputEnded = true, InputChanged = true, TouchStarted = true, TouchEnded = true, TouchMoved = true }
 local PART_CLASSES = { Part = true, WedgePart = true, TrussPart = true, CornerWedgePart = true, SpawnLocation = true, Seat = true }
 local Inst = {}
 Inst.__index = function(t, k)
@@ -336,6 +336,9 @@ Inst.__newindex = function(t, k, v)
 	local sigs = rawget(t, "__propSignals")
 	if sigs and sigs[k] and old ~= v then
 		sigs[k]:__fire()
+	end
+	if k == "Health" and old ~= v and props.HealthChanged then
+		props.HealthChanged:__fire(v)
 	end
 end
 function Inst:Destroy()

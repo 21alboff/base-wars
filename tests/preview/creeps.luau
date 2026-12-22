@@ -314,3 +314,65 @@ do
 	run(0.4)
 	assert(model.Body.LocalTransparencyModifier == 1, "погибшее существо не лопнуло")
 end
+
+-- Полоска здоровья: своя, над макушкой модели; видна рядом и у раненого, прячется вдали и у погибшего
+do
+	local hum, root = model:FindFirstChildOfClass("Humanoid"), model:FindFirstChild("HumanoidRootPart")
+	model:SetAttribute("DieAt", nil)
+	hum.Health = hum.MaxHealth
+	assert(hum.HealthDisplayType == Enum.HumanoidHealthDisplayType.AlwaysOff, "две полоски сразу")
+	local top = (sh.center[2] + sh.size[2] / 2) * s
+	assert(math.abs(model:GetAttribute("Top") - top) < 1e-3, "макушка не по модели")
+	local me, gui, ch, hrp = Instance.new("Player"), Instance.new("Folder"), Instance.new("Model"), Instance.new("Part")
+	gui.Name, gui.Parent = "PlayerGui", me
+	hrp.Name, hrp.Parent = "HumanoidRootPart", ch
+	me.Character = ch
+	rawset(game:GetService("Players"), "LocalPlayer", me)
+	local function bar()
+		return gui:FindFirstChild("CreepBar")
+	end
+	local function stand(d)
+		hrp.CFrame = CFrame.new(root.Position + Vector3.new(d, 0, 0))
+	end
+	local function fill()
+		local best
+		for _, f in ipairs(bar():GetDescendants()) do
+			if f:IsA("Frame") and f.ZIndex == 4 then
+				best = f
+			end
+		end
+		return best
+	end
+	local steps = {
+		{ function() stand(120) end, function() assert(bar() == nil, "полоска на другом конце карты") end },
+		{ function() stand(20) end, function()
+			assert(bar().Enabled and bar().AlwaysOnTop and bar().Adornee == root, "рядом нет полоски")
+			assert(bar().StudsOffsetWorldSpace.Y > top, "полоска внутри модели")
+			assert(fill().Size.X.Scale == 1, "у целого полоска не полная")
+		end },
+		{ function() stand(65) end, function() assert(not bar().Enabled, "целый вдали с полоской") end },
+		{ function() hum.Health = hum.MaxHealth * 0.4 end, function()
+			assert(bar().Enabled, "у раненого вдали нет полоски")
+			assert(math.abs(fill().Size.X.Scale - 0.4) < 1e-3, "полоска не показывает урон")
+		end },
+		{ function() __COMPACT = true end, function() assert(bar().Size.X.Offset >= 60 and bar().Size.X.Offset <= 110, "размер на телефоне") end },
+		{ function() hum.Health = 0 end, function() assert(not bar().Enabled, "полоска у погибшего") end },
+	}
+	local i = 0
+	local STOP = "стоп"
+	task.wait = function()
+		if i > 0 then
+			steps[i][2]()
+		end
+		i += 1
+		if not steps[i] then
+			error(STOP, 0)
+		end
+		steps[i][1]()
+	end
+	local ok, err = pcall(function()
+		require("CreepBars")
+	end)
+	assert(not ok and err == STOP, err)
+	assert(i == #steps + 1, "полоска проверена не до конца")
+end

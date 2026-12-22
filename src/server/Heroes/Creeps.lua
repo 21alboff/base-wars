@@ -101,10 +101,9 @@ local function finishModel(model, root, spec, hipHeight, rig, attach)
 	hum.Health = spec.hp
 	hum.WalkSpeed = spec.speed
 	hum.DisplayName = spec.name
-	hum.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOn
-	hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.Viewer
-	hum.NameDisplayDistance = 60
-	hum.HealthDisplayDistance = 60
+	-- Полоску здоровья рисует клиент (CreepBars): стандартная пропадает, когда деталь Head невидима под моделью
+	hum.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
+	hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
 	hum.RequiresNeck = false
 	hum.BreakJointsOnDeath = false
 	-- Детали существа не сталкиваются с землёй, держит его только Humanoid. В этих состояниях он не держит,
@@ -115,6 +114,14 @@ local function finishModel(model, root, spec, hipHeight, rig, attach)
 	hum.Parent = model
 	model.PrimaryPart = root
 	model:SetAttribute("Creep", true)
+	model:SetAttribute("BigBar", spec.leader == true or model:FindFirstChild("ArmR") ~= nil) -- вожак и великаны: полоска крупнее и с именем
+	local top = 0
+	for _, p in ipairs(model:GetChildren()) do
+		if p:IsA("BasePart") then
+			top = math.max(top, p.Position.Y + p.Size.Y / 2 - root.Position.Y)
+		end
+	end
+	model:SetAttribute("Top", top) -- макушка над корнем: там висит полоска
 	TreeTrunks.walker(model)
 	model:SetAttribute("Weight", spec.weight)
 	return hum
@@ -165,6 +172,7 @@ function dress(model, look, scale, try)
 		p.Massless = true
 		p.Anchored = false
 	end
+	model:SetAttribute("Top", (shape.center[2] + shape.size[2] / 2) * scale)
 	hd.Name = "HD"
 	hd.Parent = model
 end
