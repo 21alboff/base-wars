@@ -439,9 +439,10 @@ local function mountains(ctx, parent)
 	while tries < 900 and (pines < 60 or rocks < 18) do
 		tries += 1
 		local x, z = rng:NextNumber(-236, 236), rng:NextNumber(-246, 240)
+		local view = math.abs(x) < 40 and z < -140 -- вид с тропы на ворота, мост и замок
 		local h = land.ground(x, z)
 		local gx, gz = land.ground(x + 3, z) - land.ground(x - 3, z), land.ground(x, z + 3) - land.ground(x, z - 3)
-		if h > -20 and h < 74 and land.away(x, z) > 8 and gx * gx + gz * gz < 70 and free(x, z, 6) then
+		if not view and h > -20 and h < 74 and land.away(x, z) > 8 and gx * gx + gz * gz < 70 and free(x, z, 6) then
 			local rock = rocks < 18 and tries % 4 == 0
 			local name = rock and rng:NextInteger(1, 2) == 1 and "Rock_1" or rock and "Rock_2" or ({ "Pine_1", "Pine_2", "Pine_3" })[rng:NextInteger(1, 3)]
 			local away = math.abs(x) > 205 or z > 236 -- дальние склоны
