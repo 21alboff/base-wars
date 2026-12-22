@@ -114,6 +114,12 @@ for race, land in pairs(LANDS) do
 			end
 			if land.sawmill and land.quarry and land.arrive then
 				spot(land.arrive.x, land.arrive.z, "arrive")
+				local s, a = require("../src/shared/HomeQuest").steward(land), land.arrive
+				local t = math.rad(a.yaw or 0)
+				local dx, dz = s.x - a.x, s.z - a.z
+				local side, ahead = dx * math.cos(t) - dz * math.sin(t), -dx * math.sin(t) - dz * math.cos(t)
+				spot(s.x, s.z, "управляющий")
+				say(ahead >= 2 and math.abs(side) >= 8 and math.abs(side) < ahead + 12, "управляющий впереди и сбоку, а не у камеры при первом приходе")
 				for i, r in ipairs(land.route or {}) do
 					spot(r[1], r[2], "route " .. i)
 				end

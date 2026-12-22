@@ -239,7 +239,7 @@ local function harbor(ctx, b)
 	for i, p in ipairs({ { -96, -118 }, { -98.6, -117 }, { -97, -114.6 }, { -106, -122 } }) do
 		b.prop(i % 2 == 0 and "Crate" or "Barrel", p[1], p[2], i * 40, 2.8, 3, 2.8)
 	end
-	for i, p in ipairs({ { X - 13, -176, "Barrel" }, { X + 13.5, -180, "Crate" }, { X + 11.4, -181, "Crate_2" } }) do
+	for i, p in ipairs({ { X - 14.4, -181, "Barrel" }, { X + 13.5, -180, "Crate" }, { X + 11.4, -181, "Crate_2" } }) do
 		ctx.site(b.near, "Prop_" .. p[3], ctx.at(p[1], p[2], i * 25, DECK), { 2.4, 2.6, 2.4 }, {})
 	end
 	for _, z in ipairs({ -134, -172 }) do -- фонари на причале
