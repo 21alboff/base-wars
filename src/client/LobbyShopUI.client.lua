@@ -238,6 +238,38 @@ exchangeButton.Activated:Connect(function()
 	end
 end)
 
+-- В «Бустах» последней строкой тестовый режим. Его видит только тот, кому он разрешён (TestModeServer)
+local testRow = make("Frame", { Name = "TestMode", Size = UDim2.fromOffset(W - 2 * PAD - 10, ROW_H), BackgroundColor3 = Color3.fromRGB(58, 44, 74),
+	BorderSizePixel = 0, Visible = false }, list)
+make("UICorner", { CornerRadius = UDim.new(0, 8) }, testRow)
+text(testRow, { Name = "ItemName", Text = "Тестовый режим", Size = UDim2.fromOffset(320, 22), Position = UDim2.fromOffset(10, 5), TextSize = 15 })
+text(testRow, { Name = "ItemNote", Text = "Бесконечная валюта. Настоящий прогресс не меняется, тестовый не сохраняется", Size = UDim2.fromOffset(320, 34),
+	Position = UDim2.fromOffset(10, 28), Font = Enum.Font.GothamMedium, TextSize = 13, TextColor3 = MUTED, TextYAlignment = Enum.TextYAlignment.Top })
+local testSwitch = button(testRow, "Switch", UDim2.fromOffset(BUTTON_W, 50), UDim2.fromOffset(W - 2 * PAD - 18 - BUTTON_W, 8), GREEN)
+local testNew = button(testRow, "StartOver", UDim2.fromOffset(BUTTON_W, 50), UDim2.fromOffset(W - 2 * PAD - 24 - 2 * BUTTON_W, 8), BLUE)
+testNew.Text = "С нуля"
+local function askTest(action)
+	local event = ReplicatedStorage:FindFirstChild("TestModeRequest")
+	if event and not pending then
+		event:FireServer(action)
+	end
+end
+testSwitch.Activated:Connect(function()
+	askTest(ProfileClient.test and "off" or "on")
+end)
+testNew.Activated:Connect(function()
+	askTest("new")
+end)
+task.spawn(function()
+	local event = ReplicatedStorage:WaitForChild("TestModeRequest", 60)
+	if event then
+		event.OnClientEvent:Connect(function(answer)
+			note = tostring(answer)
+			refresh()
+		end)
+	end
+end)
+
 refresh = function()
 	local profile = ProfileClient.profile
 	if not profile then
@@ -246,7 +278,7 @@ refresh = function()
 	end
 	local now = math.floor(workspace:GetServerTimeNow())
 	local seals = profile.currencies.seals
-	subtitle.Text = note or string.format("У вас печатей: %d", seals)
+	subtitle.Text = note or string.format(ProfileClient.test and "Тестовый режим · печатей: %d" or "У вас печатей: %d", seals)
 	local dealSection = nil
 	local shown = {}
 	for _, it in ipairs(Economy.Items) do
@@ -291,7 +323,11 @@ refresh = function()
 			or offer.seals > 0 and string.format("Обменять %d монет замков на %d печатей", offer.seals * Economy.COINS_PER_SEAL, offer.seals)
 			or string.format("Обмен монет замков: %d монет за 1 печать", Economy.COINS_PER_SEAL)
 	end
-	list.CanvasSize = UDim2.fromOffset(0, #shown * (ROW_H + ROW_GAP) + ((section == "looks" or section == "base") and 48 or 0))
+	testRow.Visible = section == "boost" and player:GetAttribute("TestAllowed") == true
+	testRow.Position = UDim2.fromOffset(0, #shown * (ROW_H + ROW_GAP))
+	testSwitch.Text = ProfileClient.test and "Выключить" or "Включить"
+	testSwitch.BackgroundColor3 = ProfileClient.test and Color3.fromRGB(110, 60, 60) or GREEN
+	list.CanvasSize = UDim2.fromOffset(0, (#shown + (testRow.Visible and 1 or 0)) * (ROW_H + ROW_GAP) + ((section == "looks" or section == "base") and 48 or 0))
 	for id, tab in pairs(tabs) do
 		tab.button.BackgroundColor3 = id == section and Color3.fromRGB(150, 112, 40) or GREY
 		tab.button.Text = tab.name .. (id == dealSection and "\nскидка" or "")

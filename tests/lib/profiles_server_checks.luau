@@ -401,6 +401,66 @@ do
 	advance(1)
 end
 
+-- Тестовый режим: копия с бесконечной валютой, настоящий прогресс и хранилище не меняются
+do
+	local p = join(60)
+	Profiles.update(p, function(d)
+		d.currencies.seals = 70
+		d.trials.weapon = 2
+	end)
+	check(Profiles.setTest(p, true), "режим включён")
+	local t = Profiles.get(p)
+	check(t.currencies.seals == TestMode.SEALS and t.trials.weapon == 2 and Profiles.status(p) == "offline", "копия настоящего прогресса")
+	for i = 1, 8 do
+		advance(1)
+		shopEvent.OnServerEvent:Fire(p, "buy", "weapon", "weapon" .. (i + 2), i, 1e6)
+	end
+	check(t.trials.weapon == 10 and t.currencies.seals == TestMode.SEALS, "покупки до конца, печати не кончаются")
+	finish(p, "test")
+	advance(70) -- прошло автосохранение
+	check(stored(60).currencies.seals == 70 and stored(60).trials.weapon == 2 and stored(60).stats.wins == 0, "записан только настоящий прогресс")
+	table.insert(Players.list, p)
+	check(Marketplace.ProcessReceipt({ PlayerId = 60, ProductId = 9003, PurchaseId = "t1" }) == "granted"
+		and stored(60).trials.stones == 1, "оплаченное за Robux идёт в настоящий прогресс")
+	table.clear(Players.list)
+	check(Profiles.setTest(p, true, true) and Profiles.get(p).trials.weapon == 1 and Profiles.get(p).base.quest == "", "с нуля")
+	check(Profiles.setTest(p, false) and Profiles.get(p).currencies.seals == 70 and Profiles.status(p) == "ok", "выключен: прогресс на месте")
+	Profiles.setTest(p, true)
+	leave(p)
+	advance(1)
+	local data, lock = stored(60)
+	check(data.currencies.seals == 70 and data.trials.weapon == 2 and lock == nil, "вышел в тестовом режиме: прогресс цел")
+
+	-- кому режим доступен: CreatorId в заглушке 62
+	local stranger, owner = join(63), join(62)
+	check(stranger.attrs.TestAllowed == nil and owner.attrs.TestAllowed == true, "строку видит только владелец")
+	testEvent.OnServerEvent:Fire(stranger, "on")
+	check(Profiles.get(stranger).currencies.seals == 0 and resets == 0, "чужой игрок режим не включит, даже напрямую")
+	owner.attrs.InHomeBase = true
+	testEvent.OnServerEvent:Fire(owner, "on")
+	check(Profiles.get(owner).currencies.seals == 0 and resets == 0, "из замка не переключается")
+	owner.attrs.InHomeBase = nil
+	testEvent.OnServerEvent:Fire(owner, "что-то")
+	testEvent.OnServerEvent:Fire(owner, "on")
+	check(Profiles.get(owner).currencies.seals == TestMode.SEALS and resets == 1, "владелец включил, замок убран")
+	resetOk = false
+	testEvent.OnServerEvent:Fire(owner, "off")
+	check(Profiles.get(owner).currencies.seals == TestMode.SEALS, "замок строится: режим не меняется")
+	resetOk = true
+	testEvent.OnServerEvent:Fire(owner, "off")
+	check(Profiles.get(owner).currencies.seals == 0, "владелец выключил")
+	leave(stranger)
+	leave(owner)
+	advance(1)
+
+	lockBy(61, nil, 0)
+	local busy = join(61)
+	advance(120)
+	check(Profiles.setTest(busy, true) == false, "на временной копии режим не включается")
+	leave(busy)
+	advance(1)
+end
+
 if failed > 0 then
 	error("профили на сервере: ошибок " .. failed)
 end

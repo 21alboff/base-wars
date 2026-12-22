@@ -13,6 +13,7 @@ local SettingEvent = remotes:WaitForChild("SetSetting")
 local ProfileClient = {
 	profile = nil, -- nil, пока сервер не прислал
 	status = nil, -- "ok" | "offline" | "readonly"
+	test = false, -- включён тестовый режим (Shared.TestMode)
 	note = nil, -- текст для игрока, если сохранение не работает
 }
 
@@ -25,6 +26,7 @@ SnapshotEvent.OnClientEvent:Connect(function(payload)
 	ProfileClient.profile = payload.profile
 	ProfileClient.status = payload.status
 	ProfileClient.note = payload.note
+	ProfileClient.test = payload.test == true
 	changed:Fire(payload.profile, payload.status, payload.note)
 end)
 

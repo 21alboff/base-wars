@@ -206,6 +206,37 @@ do
 	end
 end
 
+-- Тестовый режим: хватает на все постройки всех замков и всю прокачку, настоящий профиль не тронут
+do
+	local TestMode = require("../src/shared/TestMode")
+	local Races = require("../src/shared/Races")
+	local real = player(5)
+	real.trials.dayXp, real.lastRace = 999999, "Temple"
+	local t = TestMode.copy(real, false, NOW)
+	check(real.currencies.seals == 5 and next(real.base.castles) == nil and real.trials.reached ~= t.trials.reached, "настоящий профиль не тронут")
+	check(not Rules.isTired(t.trials, NOW) and Rules.canStart(t.trials, #Rules.Levels), "манекен не устал, залы открыты")
+	local plots = {}
+	for i = 1, #Economy.PlotCost do
+		plots[i] = { id = "p" .. i }
+	end
+	for _, race in ipairs(Races.Order) do
+		if race ~= Races.Default then
+			check(Economy.buy(t, "base_" .. race, "base_" .. race, race, NOW), "база " .. race .. " куплена")
+		end
+		for _, p in ipairs(plots) do
+			check(Economy.buildPlot(t, race, plots, p.id, NOW), "построено " .. race .. p.id)
+			TestMode.refill(t, NOW)
+		end
+		check(t.base.castles[race].coins == TestMode.COINS and t.base.finished[race], "замок готов, монеты не кончились")
+	end
+	for _ = 1, 3 do
+		check(Economy.exchange(t, NOW) == Economy.EXCHANGE_CAP, "обмен без дневного предела")
+		TestMode.refill(t, NOW)
+	end
+	local fresh = TestMode.copy(real, true, NOW)
+	check(fresh.lastRace == "Temple" and fresh.base.quest == "" and fresh.trials.weapon == 1, "копия с нуля")
+end
+
 if failed == 0 then
 	print("Экономика: все проверки пройдены")
 else

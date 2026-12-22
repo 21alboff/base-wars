@@ -3345,6 +3345,7 @@ if SCENARIO == "ui" then
 	require("TutorialUI")
 	require("MatchRewardUI")
 	require("CollectionUI")
+	localPlayer:SetAttribute("TestAllowed", true) -- в «Бустах» видна строка тестового режима
 	require("LobbyShopUI")
 	require("HomeQuestUI")
 	require("HomePlay")
@@ -4794,6 +4795,16 @@ if SCENARIO == "homeguard" then
 	pass(5)
 	send(N, "enter", "Midnight")
 	check(base.castles.Midnight and base.castles.Midnight.sawmill and base.castles.Midnight.quarry, "во второй базе здания работают сразу")
+
+	-- прогресс подменили (тестовый режим): замок убран, гость в лобби, новый стоит по новому прогрессу
+	send(N, "leave")
+	pass(2)
+	check(baseOf(N) ~= nil, "замок ещё стоит")
+	check(Home.reset(N) == true and baseOf(N) == nil and not Home.isInside(A), "после подмены прогресса замка и гостей в нём нет")
+	base.race, base.built = "Kingdom", { ["Kingdom.mill"] = true }
+	pass(5)
+	send(N, "enter")
+	check(Home.isInside(N) and baseOf(N):FindFirstChild("Plot_mill"):GetAttribute("Built") == true, "новый замок построен по новому прогрессу")
 
 	print(string.format("-- свой замок, вход и приглашения: проверок %d, ошибок %d", total, failed))
 	assert(failed == 0, "вход и приглашения в замке")

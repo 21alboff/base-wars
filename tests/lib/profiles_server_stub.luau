@@ -95,7 +95,7 @@ function Players:GetPlayerByUserId(id)
 	return nil
 end
 local Marketplace = {}
-local Enum = { ProductPurchaseDecision = { PurchaseGranted = "granted", NotProcessedYet = "notYet" } }
+local Enum = { CreatorType = { User = "user", Group = "group" }, ProductPurchaseDecision = { PurchaseGranted = "granted", NotProcessedYet = "notYet" } }
 local memory -- хранилище в памяти, подставляется из SessionStore
 local services = {
 	Players = Players,
@@ -106,7 +106,7 @@ local services = {
 	HttpService = { JSONEncode = function() return "{}" end, GenerateGUID = function() return "guid" end },
 }
 local closeFns = {}
-local game = { PlaceId = 1, JobId = "job", GetService = function(_, n) return services[n] end,
+local game = { PlaceId = 1, CreatorId = 62, CreatorType = "user", JobId = "job", GetService = function(_, n) return services[n] end,
 	BindToClose = function(_, fn) table.insert(closeFns, fn) end }
 local script = named("Profiles")
 local warnings = {}
