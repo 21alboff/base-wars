@@ -121,9 +121,9 @@ local function port(ctx, parent)
 	body(stem, ctx.origin * CFrame.new(pier.x, pier.y, pier.z + 41), 12, 1.2, 62, 0, -1.2)
 	local head = ctx.origin * CFrame.new(pier.x, pier.y, pier.z)
 	body(put(ctx, parent, "PierHead", head), head, 36, 1.2, 24, 0, -1.2)
-	local crane = head * CFrame.new(-13, 0, -6) * CFrame.Angles(0, math.rad(90), 0)
+	local crane = head * CFrame.new(-15, 0, 5) * CFrame.Angles(0, math.rad(90), 0)
 	body(put(ctx, parent, "Crane", crane), crane, 2, 20, 2)
-	for _, c in ipairs({ { -9, 6, 75 }, { 14.5, 5, 90 } }) do
+	for _, c in ipairs({ { -10, -7, 75 }, { 14.5, 5, 90 } }) do
 		local cf = head * CFrame.new(c[1], 0, c[2]) * CFrame.Angles(0, math.rad(c[3]), 0)
 		body(put(ctx, parent, "Cargo", cf), cf, 9, 5, 4)
 	end

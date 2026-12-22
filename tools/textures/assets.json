@@ -23,6 +23,22 @@
   "id": 91246301406306,
   "sha": "017438877790a04c"
  },
+ "Bank_color": {
+  "id": 109189991013125,
+  "sha": "b19a95956b2fdd83"
+ },
+ "Bank_normal": {
+  "id": 129263460915349,
+  "sha": "37c134351603485c"
+ },
+ "Banker_color": {
+  "id": 120860694624335,
+  "sha": "0bd5326223e1bb74"
+ },
+ "Banker_normal": {
+  "id": 101813487132738,
+  "sha": "a686065b25e1b576"
+ },
  "Bed_color": {
   "id": 84322596014400,
   "sha": "4447c5167129833b"
@@ -74,6 +90,26 @@
  "Ivy_color": {
   "id": 133076376895890,
   "sha": "cc9c882390d3a87c"
+ },
+ "LotusRock_color": {
+  "id": 127096343858313,
+  "sha": "285ec3f1fdfdefac"
+ },
+ "LotusRock_normal": {
+  "id": 77025318470910,
+  "sha": "4fd5dbc00d4d56c6"
+ },
+ "Lotus_color": {
+  "id": 78894143672343,
+  "sha": "79ff07c307e299b8"
+ },
+ "Lotus_glow": {
+  "id": 127799097461016,
+  "sha": "06d7f091424d0162"
+ },
+ "Lotus_normal": {
+  "id": 93777750527723,
+  "sha": "16c6c2a570a6f9ee"
  },
  "Meadow_color": {
   "id": 129905582288566,
@@ -326,6 +362,14 @@
  "Shingles_rough": {
   "id": 98032756852674,
   "sha": "f4730e4b596e94c7"
+ },
+ "Steward_color": {
+  "id": 94178722688755,
+  "sha": "b4350cd21cd6c76f"
+ },
+ "Steward_normal": {
+  "id": 113280009839535,
+  "sha": "1436c338dad99f0a"
  },
  "Temple_color": {
   "id": 132811549571978,

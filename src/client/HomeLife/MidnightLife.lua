@@ -12,9 +12,9 @@ local SMOKE = "rbxasset://textures/particles/smoke_main.dds"
 local SPARK = "rbxasset://textures/particles/sparkles_main.dds"
 
 local BATS, LITE_BATS = 16, 5
-local GHOST = CFrame.new(0, 4, 149) -- как в MidnightLand
-local NECK = CFrame.new(0, 134, 0) -- вокруг этой точки поворачивается голова
-local HOLE = Vector3.new(10, 285, -64) -- пролом в своде
+local GHOST = CFrame.new(0, 4, 192) -- как в MidnightLand
+local NECK = CFrame.new(0, 140, 0) -- вокруг этой точки поворачивается голова
+local HOLE = Vector3.new(13, 299, -72) -- пролом в своде
 
 local function newPart(class, size, color, material, parent)
 	local p = Instance.new(class)
@@ -32,8 +32,8 @@ local function newBat(parent, i, rng)
 	local dark, web = rgb(44, 34, 62), rgb(78, 52, 104)
 	local bat = {
 		size = s,
-		rx = rng:NextNumber(48, 125), rz = rng:NextNumber(55, 140),
-		y = i % 4 == 0 and rng:NextNumber(18, 34) or rng:NextNumber(45, 165),
+		rx = rng:NextNumber(50, 160), rz = rng:NextNumber(60, 165),
+		y = i % 4 == 0 and rng:NextNumber(26, 40) or rng:NextNumber(60, 175),
 		dip = rng:NextNumber(5, 16),
 		speed = rng:NextNumber(0.16, 0.3) * (i % 2 == 0 and 1 or -1),
 		phase = rng:NextNumber(0, 2 * math.pi),
@@ -112,18 +112,18 @@ local function weather(origin, folder)
 		return p
 	end
 	-- туман поднимается из пропасти и стелется по площади
-	emitter(zone(Vector3.new(210, 2, 50), 0, -36, 140), {
+	emitter(zone(Vector3.new(300, 2, 60), 0, -36, 186), {
 		Texture = SMOKE, Color = ColorSequence.new(rgb(96, 214, 206), rgb(70, 110, 170)), Size = NumberSequence.new(26, 48), Transparency = fade(0.86),
 		LightEmission = 0.35, LightInfluence = 0.3, Lifetime = NumberRange.new(9, 14), Rate = 5, Speed = NumberRange.new(2, 5), SpreadAngle = Vector2.new(20, 20),
 		RotSpeed = NumberRange.new(-8, 8), Rotation = NumberRange.new(0, 360),
 	})
-	emitter(zone(Vector3.new(220, 1, 170), 0, 1, 0), {
+	emitter(zone(Vector3.new(300, 1, 250), 0, 1, -10), {
 		Texture = SMOKE, Color = ColorSequence.new(rgb(108, 124, 186)), Size = NumberSequence.new(18, 30), Transparency = fade(0.92),
 		LightEmission = 0.1, LightInfluence = 0.6, Lifetime = NumberRange.new(10, 16), Rate = 5, Speed = NumberRange.new(0.3, 1), SpreadAngle = Vector2.new(80, 80),
 		RotSpeed = NumberRange.new(-5, 5), Rotation = NumberRange.new(0, 360),
 	})
 	-- огоньки душ
-	emitter(zone(Vector3.new(210, 26, 190), 0, 14, 10), {
+	emitter(zone(Vector3.new(290, 26, 270), 0, 14, 0), {
 		Texture = SPARK, Color = ColorSequence.new(TEAL, VIOLET), Size = NumberSequence.new(0.5, 0.2), Transparency = fade(0.25),
 		LightEmission = 1, LightInfluence = 0, Lifetime = NumberRange.new(6, 10), Rate = 12, Speed = NumberRange.new(0.4, 1.4), SpreadAngle = Vector2.new(180, 180),
 		Acceleration = Vector3.new(0, 0.12, 0),

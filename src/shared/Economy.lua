@@ -38,8 +38,8 @@ Economy.Producers = {
 Economy.ProducerOrder = { "sawmill", "quarry" }
 Economy.StorageHours = { 8, 12, 16 } -- сколько часов копится на складе 1, 2 и 3 уровня
 -- Цена и доход зданий по порядку в списке plots локации: первое самое дешёвое
-Economy.PlotCost = { 120, 220, 400, 650, 900, 1200, 1500 }
-Economy.PlotRate = { 3, 4, 5, 7, 9, 10, 11 }
+Economy.PlotCost = { 120, 220, 400, 650, 900, 1200, 1500, 1800 }
+Economy.PlotRate = { 3, 4, 5, 7, 9, 10, 11, 12 }
 Economy.FINISHED_DISCOUNT = 0.15 -- скидка на постройки за каждый другой полностью построенный замок
 Economy.FINISHED_MAX = 0.45
 Economy.COINS_PER_SEAL = 10
