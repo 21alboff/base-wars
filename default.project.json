@@ -183,6 +183,9 @@
       "BankerSkin": {
         "$path": "assets/materials/BankerSkin.model.json"
       },
+      "StewardSkin": {
+        "$path": "assets/materials/StewardSkin.model.json"
+      },
       "NightGateSkin": {
         "$path": "assets/materials/NightGateSkin.model.json"
       },

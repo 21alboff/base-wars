@@ -4,6 +4,8 @@
   {"name": "Lobby_Bank", "yaw": 180},
   {"name": "Goblin_Banker", "yaw": 180},
   {"name": "Prop_BankCoin"},
+  {"name": "Goblin_Steward", "yaw": 180},
+  {"name": "Prop_QuestMark", "yaw": 180},
   {"name": "Lobby_WallTower", "yaw": 180},
   {"name": "Lobby_Wall", "yaw": 180},
   {"name": "Lobby_Portal", "yaw": 180},

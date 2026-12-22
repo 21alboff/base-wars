@@ -124,6 +124,8 @@ local SKINS = {
 	{ "Lobby_Sword", "PlazaSkin" },
 	{ "Lobby_Bank", "BankSkin" },
 	{ "Goblin_Banker", "BankerSkin" },
+	{ "Goblin_Steward", "StewardSkin" },
+	{ "Prop_QuestMark", "StewardSkin" },
 	{ "Prop_BankCoin", "BankSkin" },
 	{ "Lobby_Lamp", "PlazaSkin" },
 	{ "Lobby_SignFrame", "PlazaSkin" },

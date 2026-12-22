@@ -31,7 +31,7 @@ MATERIALS = {
 SKINS = {"HousesSkin": "Houses", "CastleSkin": "Castle", "TempleSkin": "Temple", "PlazaSkin": "Plaza", "PavingSkin": "PavingWarm", "IslandSkin": "Island", "VillageSkin": "Village",
          # база Детей Полуночи, надевает Homes/MidnightLand.lua
          "NightGateSkin": "NightGate", "NightTownSkin": "NightTown", "NightGhostSkin": "NightGhost",
-         "BankSkin": "Bank", "BankerSkin": "Banker"}
+         "BankSkin": "Bank", "BankerSkin": "Banker", "StewardSkin": "Steward"}
 SEE_THROUGH = {"NightGhostSkin"}  # прозрачность берётся из картинки
 
 
