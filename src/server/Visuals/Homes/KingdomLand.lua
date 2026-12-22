@@ -336,6 +336,14 @@ local function nature(ctx, b)
 			end
 		end
 	end
+	-- лес вокруг лесопилки: сосны в три ряда, просвет остаётся у тропы
+	for i = 0, 47 do
+		local a, r = math.rad(i * 22.5 + (i // 16) * 11), 28 + (i // 16) * 9
+		local x, z = land.sawmill.x + math.sin(a) * r + rng:NextNumber(-1.5, 1.5), land.sawmill.z + math.cos(a) * r + rng:NextNumber(-1.5, 1.5)
+		if land.inland(x, z) > 12 and x * x + z * z < 200 ^ 2 and free(x, z, 1.5) then
+			tree(i % 5 == 4 and "Cypress" or "Pine", x, z, rng:NextNumber(21, 30))
+		end
+	end
 	-- рощи: по сетке со сдвигом, у обрывов сосны, в глубине оливы и кипарисы
 	local n = 0
 	for gx = -230, 230, 14.5 do

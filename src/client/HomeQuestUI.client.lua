@@ -1,6 +1,7 @@
 -- LocalScript "HomeQuestUI" -> StarterPlayerScripts.Client
 -- Начальный квест своего замка на экране игрока: «!» над гоблином-управляющим, разговор, договор, карточка задания,
--- стрелка «Сюда» и дорожка на земле. Ещё стол управляющего (сбор монет и обмен) и вращение пилы на лесопилке.
+-- светящаяся дорожка до цели, круг и контур у того, с чем взаимодействовать, облёт острова в конце (HomeTour).
+-- Ещё окно здания у таблички свободного места, стол управляющего (сбор монет и обмен) и вращение пилы на лесопилке.
 -- Правила — Shared.HomeQuest, состояние берётся из копии профиля, всё решает сервер (Server.HomeBase.Quest).
 
 local Players = game:GetService("Players")
@@ -14,6 +15,7 @@ local HomeQuest = require(Shared:WaitForChild("HomeQuest"))
 local HomeWorlds = require(Shared:WaitForChild("HomeWorlds"))
 local Races = require(Shared:WaitForChild("Races"))
 local ProfileClient = require(script.Parent:WaitForChild("ProfileClient"))
+local HomeTour = require(script.Parent:WaitForChild("HomeTour"))
 local UiFit = require(script.Parent:WaitForChild("UiFit"))
 local RequestEvent = ReplicatedStorage:WaitForChild("HomeBaseRemotes"):WaitForChild("Request")
 
@@ -106,8 +108,8 @@ local function open(f)
 	window.Visible = true
 end
 
-local function send(action)
-	RequestEvent:FireServer(action)
+local function send(action, arg)
+	RequestEvent:FireServer(action, arg)
 end
 
 local function myRace()
@@ -137,16 +139,16 @@ local function talkPage()
 	if not data then
 		return { "Гоблин-управляющий", "Секунду, ищу ваши бумаги. Прогресс ещё загружается.", { "Подождать", close } }
 	elseif step == nil then
-		return { "Гоблин-управляющий", "Замок работает, лесопилка и рудник копят монеты. Заходите почаще и собирайте доход.",
+		return { "Гоблин-управляющий", "Замок работает, лесопилка и каменоломня копят монеты. Заходите почаще и собирайте доход.",
 			{ "Отплыть к замку", sail } }
 	elseif step ~= "talk" then
 		return { "Гоблин-управляющий", "Мы ещё не закончили. " .. HomeQuest.Steps[step].text .. ".", { "Отплыть к замку", sail } }
 	elseif data.base.open then
 		return { "Гоблин-управляющий", "Замок у вас уже открыт. Но договор мы так и не подписали! Покажу пристань, башню "
-			.. "и как лесопилка с рудником приносят монеты.", { "Отплыть к замку", sail }, { "Позже", close } }
+			.. "и как лесопилка с каменоломней приносят монеты.", { "Отплыть к замку", sail }, { "Позже", close } }
 	end
 	return { "Гоблин-управляющий", "У меня есть свободный замок. Подпишете договор, и он ваш!\n\nЛодка довезёт до пристани. "
-		.. "Идите к главной башне, на столе лежит договор. Потом поставите лесопилку и рудник, они сами приносят монеты.",
+		.. "Идите к главной башне, на столе лежит договор. Потом поставите лесопилку и каменоломню, они сами приносят монеты.",
 		{ "Отплыть к замку", sail }, { "Позже", close } }
 end
 
@@ -156,12 +158,21 @@ ProximityPromptService.PromptTriggered:Connect(function(prompt, who)
 	end
 end)
 
+-- Своя база, на которой игрок сейчас стоит
+local function myBase()
+	local origin = player:GetAttribute("HomeOrigin")
+	local bases = origin and workspace:FindFirstChild("HomeBases")
+	local base = bases and bases:FindFirstChild("HomeBase_" .. player.UserId)
+	local at = base and base:GetAttribute("Origin")
+	return at and (at.Position - origin.Position).Magnitude < 1 and base or nil
+end
+
 ------------------------------------------------------------------
 -- Окна в замке
 ------------------------------------------------------------------
 local function contractPage()
 	return { "Договор на замок", "Управляющий передаёт замок и остров вокруг него игроку " .. player.DisplayName .. ".\n\n"
-		.. "Хозяин ставит лесопилку и рудник. Монеты замка идут на его постройки, лишние можно менять на печати.",
+		.. "Хозяин ставит лесопилку и каменоломню. Монеты замка идут на его постройки, лишние можно менять на печати.",
 		{ "Подписать", function()
 			send("sign")
 			close()
@@ -169,18 +180,83 @@ local function contractPage()
 end
 
 local function keysPage()
-	return { "Ключи от замка ваши", "Договор подписан. Осталось поставить лесопилку и рудник, это бесплатно.\n\n"
-		.. "Идите по стрелкам на земле.", { "Понятно", close } }
+	local data = ProfileClient.profile
+	if data and HomeQuest.step(data, myRace()) == "report" then
+		return { "Ключи от замка ваши", "Договор подписан, а лесопилка и каменоломня у вас уже работают.\n\n"
+			.. "Вернитесь к управляющему, дорожка покажет путь.", { "Понятно", close } }
+	end
+	return { "Ключи от замка ваши", "Договор подписан. Осталось поставить лесопилку и каменоломню, это бесплатно.\n\n"
+		.. "Идите по светящейся дорожке.", { "Понятно", close } }
 end
+
+-- Управляющий на пристани
+local function reportPage()
+	local data = ProfileClient.profile
+	local step = data and HomeQuest.step(data, myRace())
+	if not data or not myBase() then
+		return { "Гоблин-управляющий", "Работу мне сдаёт хозяин замка. А вы пока погуляйте, вид тут отличный.", { "Понятно", close } }
+	elseif step == "report" then
+		return { "Гоблин-управляющий", "Лесопилка стучит, каменоломня работает. Отлично!\n\nПринимаю работу, остров теперь ваш целиком. "
+			.. "Давайте я вам его покажу.", { "Сдать работу", function()
+				send("report")
+				close()
+			end } }
+	elseif step then
+		return { "Гоблин-управляющий", HomeQuest.Steps[step].text .. ". Дорожка на земле покажет путь, потом возвращайтесь ко мне.",
+			{ "Понятно", close } }
+	end
+	return { "Гоблин-управляющий", "Замок в порядке! Свободные места отмечены табличками: подойдите к любой, и увидите, что там можно построить.",
+		{ "Понятно", close } }
+end
+
+-- Окно свободного места: описание, доход, цена, покупка
+local plotId = nil
+local function plotPage()
+	local race = myRace()
+	local land = HomeWorlds.get(race)
+	local plot, data = HomeWorlds.plot(land, plotId), ProfileClient.profile
+	local about = plot.about or "Новое здание вашего замка."
+	local offer = data and Economy.plotOffer(data, race, land.plots, plotId)
+	if not offer or not myBase() then
+		return { plot.name, about .. "\n\nСтроить здесь может хозяин замка.", { "Закрыть", close } }
+	end
+	local coins = Economy.castle(data, race, math.floor(workspace:GetServerTimeNow())).coins
+	local lines = { about, "", string.format("Доход: +%d монет в час", offer.rate) }
+	if plot.work then
+		table.insert(lines, "Работник: " .. plot.work.who .. ", наём входит в цену")
+		table.insert(lines, "Занятие: " .. plot.work.action)
+	end
+	table.insert(lines, string.format("Цена: %d монет, в казне замка %d", offer.price, coins))
+	local text = table.concat(lines, "\n")
+	if coins < offer.price then
+		return { plot.name, text, { "Не хватает " .. offer.price - coins .. " монет", close } }
+	end
+	return { plot.name, text, { "Построить за " .. offer.price, function()
+		send("buildPlot", plotId)
+		close()
+	end }, { "Позже", close } }
+end
+
+ProximityPromptService.PromptTriggered:Connect(function(prompt, who)
+	if who ~= nil and who ~= player then
+		return
+	end
+	if prompt.Name == "QuestReport" then
+		open(reportPage)
+	elseif prompt.Name == "PlotPrompt" and HomeWorlds.plot(HomeWorlds.get(myRace()), prompt:GetAttribute("Plot")) then
+		plotId = prompt:GetAttribute("Plot")
+		open(plotPage)
+	end
+end)
 
 local function donePage()
 	local land = HomeWorlds.get(myRace())
 	local first = land.plots[1]
 	local data = ProfileClient.profile
 	local offer = first and data and Economy.plotOffer(data, myRace(), land.plots, first.id)
-	return { "Замок работает", string.format("Лесопилка и рудник приносят по %d монеты в час, даже когда вас нет. Склад держит доход за %d часов. "
-		.. "Собирайте монеты у зданий или у стола в башне.%s", Economy.Producers.sawmill.rate, Economy.StorageHours[1],
-		offer and string.format("\n\nПервая постройка: %s, %d монет.", first.name, offer.price) or ""), { "Отлично", close } }
+	return { "Замок работает", string.format("Лесопилка и каменоломня приносят по %d монеты в час, даже когда вас нет. Склад держит доход за %d часов.\n\n"
+		.. "На острове появились таблички: это места под здания.%s", Economy.Producers.sawmill.rate, Economy.StorageHours[1],
+		offer and string.format(" Самое дешёвое: %s, %d монет.", first.name, offer.price) or ""), { "Отлично", close } }
 end
 
 local function deskPage()
@@ -208,6 +284,13 @@ RequestEvent.OnClientEvent:Connect(function(s)
 	local kind = type(s) == "table" and s.popup and s.popup.kind
 	if kind == "needQuest" then
 		wantGoblin = true
+	elseif kind == "questDone" and player:GetAttribute("HomeOrigin") then
+		close()
+		HomeTour.play(HomeWorlds.get(myRace()), player:GetAttribute("HomeOrigin"), function()
+			if player:GetAttribute("InHomeBase") then
+				open(donePage)
+			end
+		end)
 	elseif PAGES[kind] then
 		open(PAGES[kind])
 	end
@@ -258,41 +341,66 @@ make("TextLabel", {
 	TextColor3 = Color3.fromRGB(255, 208, 60), TextStrokeColor3 = Color3.fromRGB(70, 36, 0), TextStrokeTransparency = 0, Text = "!",
 }, bang)
 
--- Стрелки на земле: каждая из двух планок уголком
-local STEP, COUNT = 9, 9
-local chevrons = {}
+-- Дорожка до цели: светящаяся полоса во всю длину, по ней к цели бегут стрелки из двух планок уголком
+local STRIP, STRIPS = 8, 45
+local STEP, COUNT, SPEED = 9, 12, 7
+local strips, chevrons = {}, {}
+for i = 1, STRIPS do
+	strips[i] = ghost(Vector3.new(1.1, 0.1, STRIP), GOLD)
+	strips[i].Transparency = 0.45
+end
 for i = 1, COUNT do
 	chevrons[i] = { ghost(Vector3.new(0.7, 0.15, 2.6), GOLD), ghost(Vector3.new(0.7, 0.15, 2.6), GOLD) }
 end
-local function hideChevrons(from)
-	for i = from, COUNT do
-		chevrons[i][1].Parent, chevrons[i][2].Parent = nil, nil
+local function lift(land, m, up)
+	return Vector3.new(m[1], HomeQuest.floor(land, m[1], m[2]) + up, m[2])
+end
+-- Точки считаются от цели, поэтому дорожка не ползёт за игроком, когда её перекладывают
+local function layStrip(land, origin, path, length)
+	local marks = HomeQuest.marks(path, STRIP, STRIPS + 1, length % STRIP)
+	for i, p in ipairs(strips) do
+		local a, b = marks[i], marks[i + 1]
+		if a and b then
+			local from, to = lift(land, a, 0.35), lift(land, b, 0.35)
+			p.Size = Vector3.new(1.1, 0.1, (to - from).Magnitude)
+			p.CFrame = origin * CFrame.lookAt((from + to) / 2, to)
+		end
+		p.Parent = a and b and world or nil
 	end
 end
-local function layChevrons(land, origin, from, to)
-	local marks = HomeQuest.marks(HomeQuest.path(land, from, to), STEP, COUNT)
-	for i, m in ipairs(marks) do
-		local at = Vector3.new(m[1], land.height(m[1], m[2]) + 0.6, m[2])
-		local cf = origin * CFrame.lookAt(at, at + Vector3.new(m[3], 0, m[4]))
-		for s = 1, 2 do
-			local p, side = chevrons[i][s], s == 1 and -1 or 1
-			p.CFrame = cf * CFrame.new(side * 0.8, 0, 0) * CFrame.Angles(0, math.rad(side * 40), 0)
-			p.Parent = world
+local function moveChevrons(land, origin, path, length)
+	local marks = HomeQuest.marks(path, STEP, COUNT, (length + os.clock() * SPEED) % STEP)
+	for i, pair in ipairs(chevrons) do
+		local m = marks[i]
+		for s, p in ipairs(pair) do
+			if m then
+				local at, side = lift(land, m, 0.6), s == 1 and -1 or 1
+				p.CFrame = origin * CFrame.lookAt(at, at + Vector3.new(m[3], 0, m[4])) * CFrame.new(side * 0.8, 0, 0)
+					* CFrame.Angles(0, math.rad(side * 40), 0)
+			end
+			p.Parent = m and world or nil
 		end
 	end
-	hideChevrons(#marks + 1)
+end
+local function hideTrail()
+	for _, p in ipairs(strips) do
+		p.Parent = nil
+	end
+	for _, pair in ipairs(chevrons) do
+		pair[1].Parent, pair[2].Parent = nil, nil
+	end
 end
 
--- Своя база, на которой игрок сейчас стоит
-local function myBase()
-	local origin = player:GetAttribute("HomeOrigin")
-	local bases = origin and workspace:FindFirstChild("HomeBases")
-	local base = bases and bases:FindFirstChild("HomeBase_" .. player.UserId)
-	local at = base and base:GetAttribute("Origin")
-	return at and (at.Position - origin.Position).Magnitude < 1 and base or nil
-end
+-- Круг на земле и контур: с чем взаимодействовать
+local ring = ghost(Vector3.new(0.12, 8, 8), GOLD)
+ring.Name, ring.Shape, ring.Transparency = "Ring", Enum.PartType.Cylinder, 0.6
+local glow = make("Highlight", {
+	Name = "HomeQuestGlow", FillTransparency = 1, OutlineColor = GOLD, DepthMode = Enum.HighlightDepthMode.Occluded, Enabled = false,
+}, gui)
 
-local TARGETS = { desk = "DeskAt", sawmill = "SawmillAt", quarry = "QuarryAt" }
+-- Цель шага: атрибут базы с точкой и модель, которую обвести контуром
+local TARGETS = { desk = "DeskAt", sawmill = "SawmillAt", quarry = "QuarryAt", report = "ReportAt" }
+local MODELS = { desk = "QuestDesk", sawmill = "Work_sawmill", quarry = "Work_quarry", report = "QuestGoblin" }
 
 local function update()
 	local data = ProfileClient.profile
@@ -302,17 +410,19 @@ local function update()
 	local home = player:GetAttribute("InHomeBase") == true
 	local g = not busy and not home and goblin() or nil
 	local feet = g and g:FindFirstChild("Counter")
-	bang.Adornee = feet
-	bang.Parent = feet and step and gui or nil
+	local base = data and home and myBase()
+	local steward = step == "report" and base and base:FindFirstChild("QuestGoblin")
+	bang.Adornee = feet or steward and steward:FindFirstChild("Counter")
+	bang.Parent = bang.Adornee and step and gui or nil
 
 	local target, local_ = nil, nil -- куда показывать: точка мира и точка в рамке локации
 	card.Visible = false
 	if data and root and home and step and step ~= "talk" then
-		local base, info = myBase(), HomeQuest.Steps[step]
+		local info = HomeQuest.Steps[step]
 		local_ = base and base:GetAttribute(TARGETS[info.target])
 		target = local_ and base:GetAttribute("Origin") * local_
 		if base then
-			card.Visible = true
+			card.Visible = player:GetAttribute("HomeBusy") == nil
 			cardTitle.Text = string.format("Задание %d из %d · %s", info.n, HomeQuest.COUNT, info.title)
 			cardText.Text = info.text
 		end
@@ -325,11 +435,12 @@ local function update()
 	if window.Visible and shown == deskPage and not home then
 		close()
 	end
+	local model = local_ and base:FindFirstChild(MODELS[HomeQuest.Steps[step].target])
 	pointer.Visible = target ~= nil
 	local away = target and (Vector3.new(target.X, root.Position.Y, target.Z) - root.Position).Magnitude or 0
 	if target and away > 9 then
 		spot.CFrame = CFrame.new(target + Vector3.new(0, local_ and 5 or 0, 0))
-		spotText.Text = string.format("Сюда · %d\n▼", math.floor(away + 0.5))
+		spotText.Text = string.format("%s · %d\n▼", local_ and HomeQuest.Steps[step].mark or "Сюда", math.floor(away + 0.5))
 		spot.Parent = world
 		local cam = workspace.CurrentCamera
 		if cam then
@@ -340,6 +451,12 @@ local function update()
 		spot.Parent = nil
 		pointer.Rotation = 180
 	end
+	glow.Adornee, glow.Enabled = model, model ~= nil and away < 90
+	if local_ then
+		ring.CFrame = base:GetAttribute("Origin") * CFrame.new(local_ - Vector3.new(0, 3.2, 0)) * CFrame.Angles(0, 0, math.rad(90))
+		ring.Transparency = 0.6 + 0.2 * math.sin(os.clock() * 4)
+	end
+	ring.Parent = local_ and away < 200 and world or nil
 	return root, local_, away
 end
 
@@ -373,6 +490,9 @@ RunService.Heartbeat:Connect(function(dt)
 	for p, b in pairs(blades) do
 		p.CFrame = b[1] * CFrame.Angles(0, 0, -os.clock() * 5) * b[1]:ToObjectSpace(b[2])
 	end
+	if laid then
+		moveChevrons(laid.land, laid.origin, laid.path, laid.length)
+	end
 	tick += dt
 	slow += dt
 	if tick < 0.1 then
@@ -392,12 +512,14 @@ RunService.Heartbeat:Connect(function(dt)
 	if root and local_ and origin and away > 9 then
 		local at = origin:PointToObjectSpace(root.Position)
 		if not laid or laid.to ~= local_ or (laid.at - at).Magnitude > 4 then
-			laid = { to = local_, at = at }
-			layChevrons(HomeWorlds.get(player:GetAttribute("HomeRace")), origin, { at.X, at.Z }, { local_.X, local_.Z })
+			local land = HomeWorlds.get(player:GetAttribute("HomeRace"))
+			local path = HomeQuest.path(land, { at.X, at.Z }, { local_.X, local_.Z })
+			laid = { to = local_, at = at, land = land, origin = origin, path = path, length = HomeQuest.length(path) }
+			layStrip(land, origin, path, laid.length)
 		end
 	elseif laid then
 		laid = nil
-		hideChevrons(1)
+		hideTrail()
 	end
 end)
 

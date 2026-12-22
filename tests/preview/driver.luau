@@ -2744,7 +2744,8 @@ if SCENARIO == "homebase" then
 end
 
 if SCENARIO == "home" then
-	-- локация базы расы целиком, все здания построены: home@Kingdom; пустые места: home@Kingdom-empty
+	-- локация базы расы целиком, все здания построены: home@Kingdom; пустые места: home@Kingdom-empty,
+	-- конец квеста: таблички, один контур, управляющий и дорожка к нему — home@Kingdom-quest
 	local race, empty = string.match(RACE or "Kingdom", "^(%w+)(.*)$")
 	local Homes, HomeWorlds, Rules = require("Homes"), require("HomeWorlds"), require("HomeBaseRules")
 	assert(Homes.has(race), "у расы " .. race .. " своей локации пока нет")
@@ -2760,10 +2761,44 @@ if SCENARIO == "home" then
 	local home = Homes.build(race, origin, model, built)
 	for _, id in ipairs({ "sawmill", "quarry" }) do -- ставит их HomeBase.Quest
 		if land[id] then
-			Homes.work(home, race, id, Homes.frame(land, origin, land[id]), model, empty == "")
+			Homes.work(home, race, id, Homes.frame(land, origin, land[id]), model, empty ~= "-empty")
 		end
 	end
 	Homes.desk(origin * CFrame.new(9, 0, -20), model)
+	if empty == "-quest" then
+		local Quest = require("HomeQuest")
+		for i, p in ipairs(land.plots) do
+			local offer = require("Economy").plotOffer(require("ProfileSchema").defaults(), race, land.plots, p.id)
+			local face = Homes.board(home, p, model, offer.price, offer.rate)
+			local lines = {}
+			for _, l in ipairs(face:FindFirstChild("Price"):GetChildren()) do
+				table.insert(lines, l.Text)
+			end
+			print(string.format("-- board|%.2f,%.2f,%.2f|%s|%s", face.Position.X, face.Position.Y, face.Position.Z, table.concat(face.CFrame.r, ","), table.concat(lines, ";")))
+			if i == 3 and race == "Kingdom" then
+				local ghost = Instance.new("Model")
+				require("KingdomLand").building(home.ctx, p, Homes.frame(land, origin, p), ghost)
+				for _, d in ipairs(ghost:GetDescendants()) do
+					d:SetAttribute("Ghost", true)
+				end
+				ghost.Parent = model
+			end
+		end
+		local g = Homes.frame(land, origin, Quest.steward(land))
+		print(string.format("-- goblin|%.2f,%.2f,%.2f|%s", g.Position.X, g.Position.Y, g.Position.Z, table.concat(g.r, ",")))
+		local to = Quest.steward(land)
+		local marks = Quest.marks(Quest.path(land, { land.quarry.x * 0.9, land.quarry.z * 0.9 }, { to.x, to.z + 5 }), 4, 200)
+		for i, m in ipairs(marks) do
+			local at = Vector3.new(m[1], Quest.floor(land, m[1], m[2]) + 0.4, m[2])
+			local cf = origin * CFrame.lookAt(at, at + Vector3.new(m[3], 0, m[4]))
+			for _, e in ipairs(i % 2 == 0 and { { 1.1, 4, 0, 0 } } or { { 1.1, 4, 0, 0 }, { 0.7, 2.6, -0.8, -40 }, { 0.7, 2.6, 0.8, 40 } }) do
+				local q = Instance.new("Part")
+				q.Size, q.Material, q.Color, q.CanCollide = Vector3.new(e[1], 0.15, e[2]), Enum.Material.Neon, Color3.fromRGB(255, 214, 110), false
+				q.CFrame = cf * CFrame.new(e[3], e[4] ~= 0 and 0.15 or 0, 0) * CFrame.Angles(0, math.rad(e[4]), 0)
+				q.Parent = model
+			end
+		end
+	end
 	for _, m in ipairs(model:GetDescendants()) do -- в игре детали под готовой моделью убирает LobbyHD
 		if string.match(tostring(m:GetAttribute("HD")), "^Work_") then
 			m:ClearAllChildren()
@@ -2786,7 +2821,7 @@ if SCENARIO == "home" then
 			sites += 1
 			local f, b = d:GetAttribute("Frame"), d:GetAttribute("Box")
 			local p = f.Position
-			print(string.format("-- site|%s|%.2f,%.2f,%.2f|%s|%.2f,%.2f,%.2f|%s", d:GetAttribute("HD"), p.X, p.Y, p.Z, table.concat(f.r, ","), b.X, b.Y, b.Z, tostring(d:GetAttribute("exact") == true)))
+			print(string.format("-- site|%s|%.2f,%.2f,%.2f|%s|%.2f,%.2f,%.2f|%s|%s", d:GetAttribute("HD"), p.X, p.Y, p.Z, table.concat(f.r, ","), b.X, b.Y, b.Z, tostring(d:GetAttribute("exact") == true), tostring(d:GetAttribute("Ghost") == true)))
 		end
 	end
 	-- дорожки жителей, места тренировок и точка входа не должны упираться в твёрдое
@@ -2822,6 +2857,12 @@ if SCENARIO == "home" then
 		local n = land.nodes[h.node]
 		for t = 0, 0.9, 0.1 do
 			check("путь к двери", n[1] + (h.door[1] - n[1]) * t, n[2] + (h.door[2] - n[2]) * t)
+		end
+	end
+	for _, p in ipairs(land.plots) do -- место, где игрок начинает занятие
+		if p.work and empty == "" then
+			local q = CFrame.new(p.x, 0, p.z) * CFrame.Angles(0, math.rad(p.yaw), 0) * Vector3.new(p.work.use[1], 0, p.work.use[2])
+			check("занятие " .. p.id, q.X, q.Z)
 		end
 	end
 	check("вход", land.spawn.x, land.spawn.z)
@@ -3306,6 +3347,8 @@ if SCENARIO == "ui" then
 	require("CollectionUI")
 	require("LobbyShopUI")
 	require("HomeQuestUI")
+	require("HomePlay")
+	task.spawn(function() require("HomePlots") end)
 	require("StatsUI")
 	-- профиль игрока для коллекции: часть наград открыта, нашивка надета
 	local Schema = require("ProfileSchema")
@@ -3719,6 +3762,7 @@ if SCENARIO == "ui" then
 			base:SetAttribute("Origin", origin)
 			base:SetAttribute("DeskAt", Vector3.new(0, 3, 0))
 			base:SetAttribute("SawmillAt", Vector3.new(122, 3, -66))
+			base:SetAttribute("ReportAt", Vector3.new(-84, -1, -175))
 			base.Parent = bases
 			bases.Parent = workspace
 			localPlayer:SetAttribute("InHomeBase", true)
@@ -3728,8 +3772,42 @@ if SCENARIO == "ui" then
 			localPlayer.Character.PrimaryPart = root
 			root.CFrame = origin * CFrame.new(-84, -2, -172)
 			Request.OnClientEvent:__fire({ inside = true, owner = localPlayer.UserId, ownerName = "Игрок", race = "Kingdom", myRace = "Kingdom", residents = {}, players = {} })
-			for _, c in ipairs({ { "sail" }, { "signed" } }) do
+			-- окна управляющего на пристани и свободных мест
+			local Prompts = game:GetService("ProximityPromptService")
+			for _, c in ipairs({ { "sail" }, { "signed" }, { "signed", 2 }, { "done", 2 } }) do
 				quest(c[1], c[2])
+				Prompts.PromptTriggered:__fire({ Name = "QuestReport" }, localPlayer)
+				page("управляющий на пристани, шаг «" .. c[1] .. "»")
+			end
+			for _, race in ipairs({ "Kingdom", "Midnight", "Temple", "Pirates" }) do
+				localPlayer:SetAttribute("HomeRace", race)
+				for _, p in ipairs(require("HomeWorlds").get(race).plots) do
+					local prompt = Instance.new("ProximityPrompt")
+					prompt.Name = "PlotPrompt"
+					prompt:SetAttribute("Plot", p.id)
+					Prompts.PromptTriggered:__fire(prompt, localPlayer)
+					page("место " .. race .. "." .. p.id)
+				end
+			end
+			localPlayer:SetAttribute("HomeRace", "Kingdom")
+			-- облёт: окна прячутся и возвращаются, камера отдана обратно, в конце окно «Замок работает»
+			Request.OnClientEvent:__fire({ popup = { kind = "questDone" } })
+			local step = game:GetService("RunService").RenderStepped
+			step:__fire(0.1)
+			if not pg.HomeTour.Enabled or pg.HomeQuest.Enabled or not root.Anchored then
+				bad("облёт острова не начался")
+			end
+			finger(find("HomeTour", "Skip"), "облёт, пропустить", 44)
+			for _ = 1, 100 do
+				step:__fire(0.2)
+			end
+			if pg.HomeTour.Enabled or not pg.HomeQuest.Enabled or root.Anchored then
+				bad("облёт острова не закончился")
+			end
+			page("после облёта")
+			for _, c in ipairs({ { "sail" }, { "signed" }, { "signed", 2 } }) do
+				quest(c[1], c[2])
+				root.CFrame = origin * (c[2] and CFrame.new(100, 3, 0) or CFrame.new(-84, -2, -172))
 				heartbeat:__fire(1)
 				local card = find("HomeQuest", "Step")
 				if not shown(card) then
@@ -3745,6 +3823,37 @@ if SCENARIO == "ui" then
 				local marks = workspace:FindFirstChild("HomeQuestMarks")
 				if not marks or #marks:GetChildren() < 10 then
 					bad("нет стрелок на земле на шаге " .. c[1])
+				end
+			end
+			-- занятия у зданий: каждое начинается, помещается на экран и убирает за собой
+			local human = localPlayer.Character:FindFirstChildOfClass("Humanoid") or Instance.new("Humanoid")
+			human.MaxHealth, human.Health, human.WalkSpeed = 100, 100, 16
+			human.Parent = localPlayer.Character
+			local render = game:GetService("RunService").RenderStepped
+			for _, p in ipairs(require("HomeWorlds").get("Kingdom").plots) do
+				local prompt = Instance.new("ProximityPrompt")
+				prompt.Name = "HomePlay"
+				prompt:SetAttribute("Plot", p.id)
+				game:GetService("ProximityPromptService").PromptTriggered:__fire(prompt, localPlayer)
+				local panel, line = find("HomePlay", "Panel"), find("HomePlay", "Line")
+				if not shown(panel) then
+					bad("занятие " .. p.id .. " не началось")
+				end
+				inside(panel, "занятие " .. p.id)
+				finger(find("HomePlay", "Leave"), "занятие " .. p.id .. ", выход", 44)
+				for _ = 1, 4 do
+					render:__fire(0.3)
+					if find("HomePlay", "Act").Visible then
+						find("HomePlay", "Act").Activated:__fire()
+					end
+					if utf8.len(line.Text) * line.TextSize * 0.56 > 2 * (panel.Size.X.Offset - 20) then
+						bad("занятие " .. p.id .. ": не влезает «" .. line.Text .. "»")
+					end
+				end
+				apart({ { panel, "занятие " .. p.id }, { find("HomeQuest", "Step"), "карточка задания" }, { find("HomeBaseUI", "CollectionButton").Parent, "плашка замка" } })
+				find("HomePlay", "Leave").Activated:__fire()
+				if shown(panel) or human.WalkSpeed ~= 16 or human.Sit or workspace:FindFirstChild("HomePlayGate") then
+					bad("занятие " .. p.id .. " не убрало за собой")
 				end
 			end
 			for _, name in ipairs({ "InHomeBase", "HomeRace", "HomeOrigin" }) do
@@ -4513,7 +4622,7 @@ if SCENARIO == "homeguard" then
 		local _, sign = plot()
 		if sign then
 			p.Character.PrimaryPart.CFrame = sign.CFrame
-			sign:FindFirstChild("PlotPrompt").Triggered:__fire(p)
+			send(p, "buildPlot", "mill")
 		end
 	end
 	local wallet = profiles[B].base.castles.Kingdom -- казна замка: лесопилка и рудник заведены при первом входе
@@ -4534,9 +4643,10 @@ if SCENARIO == "homeguard" then
 	buy(B)
 	check(profiles[B].base.built["Kingdom.mill"] == nil, "без монет не построить")
 	wallet.coins = 400
-	B.Character.PrimaryPart.CFrame = CFrame.new(0, 0, 0)
+	B.Character.PrimaryPart.CFrame = B:GetAttribute("HomeOrigin") * CFrame.new(-20, 3, -20) -- в замке, но далеко от места
 	local _, far = plot()
-	far:FindFirstChild("PlotPrompt").Triggered:__fire(B)
+	check(far:FindFirstChild("PlotPrompt") ~= nil and far.Parent:FindFirstChild("Board") ~= nil, "у места табличка с кнопкой")
+	send(B, "buildPlot", "mill")
 	check(wallet.coins == 400, "издалека не построить")
 	B.Character.PrimaryPart.CFrame = far.CFrame
 	send(B, "setVisitors", "all")
@@ -4597,7 +4707,22 @@ if SCENARIO == "homeguard" then
 	use("Work_sawmill", "WorkHandle", "WorkPrompt", N)
 	check(base.castles.Kingdom.sawmill and not base.castles.Kingdom.quarry and base.quest == "signed", "лесопилка стоит")
 	use("Work_quarry", "WorkHandle", "WorkPrompt", N)
-	check(base.castles.Kingdom.quarry and base.quest == "done" and count(N, "questDone") == 1, "рудник стоит, квест пройден")
+	check(base.castles.Kingdom.quarry and base.quest == "signed" and count(N, "questDone") == 0, "каменоломня стоит, работа ещё не сдана")
+	local mill = baseOf(N):FindFirstChild("Plot_mill")
+	base.castles.Kingdom.coins = 1000
+	send(N, "buildPlot", "mill")
+	check(mill:FindFirstChild("PlotSign") == nil and base.castles.Kingdom.coins == 1000, "до сдачи квеста места закрыты")
+	base.castles.Kingdom.coins = 0
+	send(N, "report")
+	check(base.quest == "signed", "издалека работу не сдать")
+	N.Character.PrimaryPart.CFrame = baseOf(N):FindFirstChild("QuestGoblin"):FindFirstChild("Counter").CFrame
+	send(N, "report")
+	send(N, "report")
+	check(base.quest == "done" and count(N, "questDone") == 1, "работа сдана один раз")
+	check(mill:FindFirstChild("PlotSign") ~= nil, "после сдачи появились таблички")
+	pass(2)
+	local ghost = mill:FindFirstChild("Ghost")
+	check(ghost ~= nil and #ghost:GetChildren() == 1 and ghost:FindFirstChild("Mill").Transparency == 1 and not ghost:FindFirstChild("Mill").CanCollide, "контур здания готов и невидим")
 	base.castles.Kingdom.since -= 2 * 3600
 	send(N, "setVisitors", "all")
 	send(A, "visit", 20)
