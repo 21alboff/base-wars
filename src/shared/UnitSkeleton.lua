@@ -53,6 +53,21 @@ function Skeleton.style(kind)
 	return Skeleton.Styles[kind] or DEFAULT_STYLE
 end
 
+-- Мушкет в двух руках: углы подобраны так, чтобы левая кисть не отрывалась от ствола (зазор проверяет tests/preview/musketgrip.py).
+local MUSKET_AIM = { Spine02 = { 0, -0.55, 0 }, Spine = { 0, -0.2, 0 }, Head = { 0, 0.6, 0 },
+	RightArm = { -0.54, -0.01, -0.89 }, RightForeArm = { 0.84, 0.43, 0.14 }, RightHand = { -0.55, -0.46, 0.75 },
+	LeftArm = { 0.42, -0.10, -0.12 }, LeftForeArm = { -0.79, 0.16, 0.29 }, LeftHand = { -0.13, -0.59, 0.04 } }
+local MUSKET_KICK = { Spine02 = { 0.2, -0.55, 0 }, Spine = { 0.08, -0.2, 0 }, Head = { -0.05, 0.6, 0 }, RightUpLeg = { -0.3, 0, 0 }, RightLeg = { -0.25, 0, 0 },
+	RightArm = { -1.13, -0.08, -0.30 }, RightForeArm = { 1.14, 0.31, -0.20 }, RightHand = { -0.25, -0.54, 0.55 },
+	LeftArm = { 0.04, -0.08, -0.05 }, LeftForeArm = { -0.27, -0.08, 0.28 }, LeftHand = { -0.17, -0.28, 0.08 } }
+local MUSKET_HALF = { Spine02 = { 0, -0.3, 0 }, Spine = { 0, -0.11, 0 }, Head = { 0, 0.33, 0 },
+	RightArm = { -0.21, -0.09, -0.43 }, RightForeArm = { 0.51, 0.12, -0.16 }, RightHand = { -0.58, -0.49, 0.50 },
+	LeftArm = { 0.56, -0.22, -0.03 }, LeftForeArm = { -0.86, 0.24, 0.13 }, LeftHand = { -0.16, -0.43, 0.00 } }
+local MUSKET_UP = { RightArm = { 1.17, 1.23, 1.20 }, RightForeArm = { -0.17, -0.83, -0.43 }, RightHand = { -1.06, -0.12, -0.03 },
+	LeftArm = { 2.01, -0.11, 0.17 }, LeftForeArm = { -1.04, 0.42, 0.31 }, LeftHand = { -0.01, -0.17, 0.20 } }
+local MUSKET_SHOULDER = { RightArm = { -0.26, -0.13, -0.28 }, RightForeArm = { -0.02, -0.03, -0.06 }, RightHand = { 0.29, -0.17, -0.15 },
+	LeftArm = { 0.79, -0.51, 0.01 }, LeftForeArm = { -0.40, 0.05, 0 }, LeftHand = { -0.36, -0.09, -0.09 } }
+
 ------------------------------------------------------------------
 -- Ключевые кадры приёмов. t — доля длительности атаки (UnitAnimator.AttackTime), удар приходится на ~0.4.
 -- Значение кости — { x, y, z } в радианах (см. оси в шапке).
@@ -125,10 +140,10 @@ local ATTACKS = {
 	-- мушкет: стрелок стоит боком (корпус развёрнут вправо, голова к цели), приклад у плеча.
 	-- Выстрел: ствол подбрасывает, корпус отдаёт назад, полшага назад
 	musket = {
-		{ 0, { Spine02 = { 0, -1.0, 0 }, Spine = { 0, -0.35, 0 }, Head = { 0, 1.1, 0 }, RightArm = { 0.3, 0, 0.3 }, LeftArm = { 0.3, 0, 0.3 } } },
-		{ 0.1, { Spine02 = { 0.25, -1.0, 0 }, Spine = { 0.1, -0.35, 0 }, Head = { 0.2, 1.1, 0 }, RightArm = { 0.75, 0, 0.3 }, LeftArm = { 0.75, 0, 0.3 },
-			RightUpLeg = { -0.3, 0, 0 }, RightLeg = { -0.25, 0, 0 } } },
-		{ 0.45, { Spine02 = { 0.05, -0.8, 0 }, Spine = { 0, -0.25, 0 }, Head = { 0.05, 0.9, 0 }, RightArm = { 0.35, 0, 0.2 }, LeftArm = { 0.35, 0, 0.2 } } },
+		{ 0, MUSKET_AIM },
+		{ 0.1, MUSKET_KICK },
+		{ 0.45, MUSKET_AIM },
+		{ 0.72, MUSKET_HALF },
 		{ 1, {} },
 	},
 	-- ладонь: шар ци срывается с ладони, корпус и ладонь выбрасываются вперёд
@@ -160,8 +175,8 @@ local DRAWS = {
 	},
 	musket = {
 		{ 0, {} },
-		{ 0.45, { Spine02 = { 0, -0.6, 0 }, Spine = { 0, -0.2, 0 }, Head = { 0, 0.6, 0 }, RightArm = { 0.5, 0, 0.1 }, LeftArm = { 0.5, 0, 0.1 } } },
-		{ 1, { Spine02 = { 0, -1.0, 0 }, Spine = { 0, -0.35, 0 }, Head = { 0, 1.1, 0 }, RightArm = { 0.3, 0, 0.3 }, LeftArm = { 0.3, 0, 0.3 } } },
+		{ 0.5, MUSKET_HALF },
+		{ 1, MUSKET_AIM },
 	},
 	palm = {
 		{ 0, {} },
@@ -401,8 +416,7 @@ local function idleHabit(style, s, acc, w)
 		add(acc, "Head", 0.15, 0.2, 0, k)
 	elseif habit == "shoulder" then
 		-- закидывает мушкет на плечо
-		add(acc, "RightArm", 1.0, 0, 0, k)
-		add(acc, "LeftArm", 1.0, 0, 0, k)
+		addPose(acc, MUSKET_SHOULDER, k)
 		add(acc, "Spine02", 0.1, 0, 0, k)
 	elseif habit == "glitch" then
 		-- робот: голова дёргается и замирает
@@ -466,10 +480,9 @@ local function cheerPose(style, s, acc, w)
 		add(acc, "LeftForeArm", 1.3, 0, 0, w)
 	elseif kind == "musket" then
 		-- мушкет над головой двумя руками
-		add(acc, "RightArm", 2.7 + 0.2 * pump, 0, 0, w)
-		add(acc, "LeftArm", 2.7 + 0.2 * pump, 0, 0, w)
+		addPose(acc, MUSKET_UP, w)
 		add(acc, "Head", 0.35, 0, 0, w)
-		add(acc, "Spine02", 0.12, 0, 0, w)
+		add(acc, "Spine02", 0.12 + 0.08 * pump, 0, 0, w) -- качается корпусом: руки остаются на мушкете
 	end
 end
 
@@ -780,8 +793,10 @@ function Skeleton.pose(s, out)
 		local side = (seed % 2 < 1) and 1 or -1
 		add(out, "Spine02", 0.3, 0.2 * side, 0, h)
 		add(out, "Head", 0.35, 0, 0.15 * side, h)
-		add(out, "LeftArm", 0, 0, -0.3, h)
-		add(out, "RightArm", 0, 0, 0.3, h)
+		if not style.twoHand then
+			add(out, "LeftArm", 0, 0, -0.3, h)
+			add(out, "RightArm", 0, 0, 0.3, h)
+		end
 	end
 
 	-- сосед погиб: оглядывается на него

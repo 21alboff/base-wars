@@ -42,6 +42,16 @@ python3 tools/hdcloud/hdcloud.py upload tools/hdcloud/units-rig.json --out out-r
 
 У домов с комнатой нарисованная дверь модели вырезается из меша (`cutdoor.py`) ровно по проёму настоящей двери, иначе при открытых створках в арке видна нарисованная. Если поменять `height`, `rect`, `roomHeight` или `door` у дома в `HOUSES`, поправьте те же числа в `houses-cut.json`, вырежьте заново и загрузите: `python3 hdcloud.py upload houses-cut.json --out <папка>` (старый `asset.json` удалить).
 
+## Бойцы на теле MakeHuman
+
+Шесть пеших бойцов (`fighters.json`) собраны скриптами из `/mnt/project-files/makehuman/scripts` на теле MakeHuman (CC0), со скелетом с теми же именами костей.
+Модели лежат в `/mnt/project-files/makehuman/<имя>/model.glb`, загрузка одной командой:
+
+    python3 tools/hdcloud/hdcloud.py upload tools/hdcloud/fighters.json --out /mnt/project-files/makehuman
+
+`height` в списке считает поднятое оружие, поэтому у всех голова на одной высоте. Позы мушкета в `UnitSkeleton.lua` подобраны под нового
+мушкетёра, с прежней моделью они не сойдутся: выпускать вместе. Проверка: `python3 tests/preview/musketgrip.py <model.glb>`.
+
 ## Звери и всадники: свой скелет (beast_rig.py)
 
 Риггинг Meshy ставит скелет только двуногим. Оборотню, тигру с монахом, рыцарю на коне и пирату на крабе скелет ставит

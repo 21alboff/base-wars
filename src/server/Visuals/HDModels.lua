@@ -783,7 +783,9 @@ function HDModels.unit(e, rootCFrame, parent, ConfigTable, template)
 
 	-- флажок команды за спиной; золотые кольца на древке — ранг
 	local back = (bodyHi.Z + 0.1) / scale
-	teamFlag(k, e.side, 0, back, height * 0.45 / scale, height * 1.25 / scale, 0.9, e.rank)
+	-- рост в списке моделей может включать поднятое копьё: флажок остаётся на обычной высоте
+	local flag = math.min(height / scale, cls.size[2] * 1.12)
+	teamFlag(k, e.side, 0, back, flag * 0.45, flag * 1.25, 0.9, e.rank)
 
 	model.Parent = parent
 	return root, model

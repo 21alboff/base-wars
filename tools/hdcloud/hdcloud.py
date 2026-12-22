@@ -237,6 +237,8 @@ def upload(manifest, outdir, only):
         entry = {"id": int(asset)}
         if it.get("yaw"):
             entry["yaw"] = it["yaw"]
+        if it.get("height"):
+            entry["height"] = it["height"]
         if it.get("attrs"):
             entry["attrs"] = it["attrs"]
         json.dump(entry, open(rec, "w"))

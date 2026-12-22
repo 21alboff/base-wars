@@ -1,0 +1,29 @@
+{
+ "comment": "Пешие бойцы на теле MakeHuman (тела и ассеты CC0), модели лежат в /mnt/project-files/makehuman. height — высота всей модели вместе с поднятым оружием в стадах: так у всех бойцов голова примерно на одной высоте (5,3 стада). Мушкетёра загружать вместе с позами MUSKET_* из UnitSkeleton.lua: к прежней модели они не подходят.",
+ "items": [
+  {
+   "name": "Kingdom_Spear",
+   "height": 6.4
+  },
+  {
+   "name": "Kingdom_Archer",
+   "height": 5.6
+  },
+  {
+   "name": "Pirates_Spear",
+   "height": 5.8
+  },
+  {
+   "name": "Pirates_Archer",
+   "height": 5.5
+  },
+  {
+   "name": "Temple_Spear",
+   "height": 6.4
+  },
+  {
+   "name": "Temple_Archer",
+   "height": 5.6
+  }
+ ]
+}
