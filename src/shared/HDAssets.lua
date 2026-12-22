@@ -115,4 +115,10 @@ return {
 	["Weapon_Longsword_Grip"] = { id = 126599546002412 },
 	["Weapon_Longsword_Guard"] = { id = 97210108801813 },
 	["Weapon_Staff"] = { id = 104591470833102 },
+	["Necro_Arm"] = { id = 78118367074847 },
+	["Necro_ArmSword"] = { id = 87601921744430 },
+	["Necro_Leg"] = { id = 79336670251610 },
+	["Necro_Skull"] = { id = 102562804974368 },
+	["Necro_Torso"] = { id = 140109036908437 },
+	["Necro_Wall"] = { id = 93932809339304 },
 }

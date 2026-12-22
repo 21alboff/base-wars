@@ -16,6 +16,7 @@ MODULES = {
     "BattleSim": "src/shared/BattleSim.lua",
     "MapGeo": "src/shared/MapGeo.lua",
     "Races": "src/shared/Races.lua",
+    "NecroShapes": "src/shared/NecroShapes.lua",
     "HDAssets": "src/shared/HDAssets.lua",
     "UnitAnimator": "src/shared/UnitAnimator.lua",
     "UnitSkeleton": "src/shared/UnitSkeleton.lua",
