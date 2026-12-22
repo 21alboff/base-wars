@@ -371,6 +371,10 @@ do
 	data.base.castles.Kingdom.coins = 95
 	advance(1)
 	shopEvent.OnServerEvent:Fire(p, "exchange", nil, nil, 8)
+	check(not reply().ok and data.currencies.seals == 250 and data.base.castles.Kingdom.coins == 95, "до первого здания обмен закрыт")
+	data.base.built["Kingdom.mill"] = true
+	advance(1)
+	shopEvent.OnServerEvent:Fire(p, "exchange", nil, nil, 9)
 	check(reply().ok and data.currencies.seals == 259 and stored(50).base.castles.Kingdom.coins == 5, "95 монет: 9 печатей, 5 осталось")
 	Schema.spendCurrency(data, "seals", 9)
 
