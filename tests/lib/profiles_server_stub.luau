@@ -106,7 +106,18 @@ end
 local function newPlayer(id)
 	local p = { UserId = id, Name = "p" .. id, Parent = Players, attrs = {} }
 	function p:GetAttribute(k) return self.attrs[k] end
-	function p:SetAttribute(k, v) self.attrs[k] = v end
+	local changed = {}
+	function p:SetAttribute(k, v)
+		local old = self.attrs[k]
+		self.attrs[k] = v
+		if old ~= v and changed[k] then
+			changed[k]:Fire()
+		end
+	end
+	function p:GetAttributeChangedSignal(k)
+		changed[k] = changed[k] or signal()
+		return changed[k]
+	end
 	function p:FindFirstChild() return nil end
 	function p:Kick() self.kicked = true end
 	return p

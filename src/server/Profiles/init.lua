@@ -123,6 +123,7 @@ remotes.Parent = ReplicatedStorage
 local entries = {}
 local reloadWhenFree -- описано ниже, рядом с loadPlayer
 local loadedEvent = Instance.new("BindableEvent")
+local reloadedEvent = Instance.new("BindableEvent") -- занятый профиль догрузился вместо временной копии
 local changedEvent = Instance.new("BindableEvent") -- профиль игрока изменился (передаётся игрок)
 
 local function keyFor(player)
@@ -289,6 +290,7 @@ reloadWhenFree = function(player, entry)
 			entry.busy = false
 			entry.playClock = os.clock()
 			touched(player, entry) -- новый снимок клиенту, надетые облики, таблица игроков
+			reloadedEvent:Fire(player)
 			return
 		end
 	end
@@ -446,6 +448,22 @@ function Profiles.onLoaded(fn)
 			fn(player, data)
 		end
 	end)
+end
+
+-- Вызывает fn(player, data), когда настоящий профиль заменил временную копию (был занят другим сервером)
+function Profiles.onReloaded(fn)
+	return reloadedEvent.Event:Connect(function(player)
+		local data = Profiles.get(player)
+		if data then
+			fn(player, data)
+		end
+	end)
+end
+
+-- Сейчас у игрока временная копия: настоящий профиль занят другим сервером, пробуем загрузить его снова
+function Profiles.isBusy(player)
+	local entry = entries[player]
+	return entry ~= nil and entry.busy == true
 end
 
 -- Вызывает fn(player, data) после каждого изменения профиля (например, чтобы показать надетые облики)

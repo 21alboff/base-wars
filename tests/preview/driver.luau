@@ -1453,6 +1453,28 @@ if SCENARIO == "lobby" then
 		A.Character = nil
 		body:Destroy()
 	end)
+	-- герой числится в матче, а перенос к алтарю сорвался (сменился ход): сервер забирает его из лобби сам
+	do
+		local body
+		at(44, function()
+			body = Instance.new("Model")
+			local hum = Instance.new("Humanoid")
+			hum.MaxHealth, hum.Health = 100, 100
+			hum.Parent = body
+			local root = Instance.new("Part")
+			root.Name = "HumanoidRootPart"
+			root.CFrame = CFrame.new(workspace:FindFirstChild("LobbySpawn").Position + Vector3.new(0, 4, 0))
+			root.Parent = body
+			body.PrimaryPart = root
+			body.Parent = workspace
+			A.Character = body
+		end)
+		at(47, function()
+			check("герой из матча не остаётся в лобби", A:GetAttribute("MatchSide") ~= nil and not Visuals.inLobby(body.PrimaryPart.Position))
+			A.Character = nil
+			body:Destroy()
+		end)
+	end
 	at(62, function()
 		-- казна сама не пополняется: уровень армии только от сданного золота
 		local s = last("State", A)
