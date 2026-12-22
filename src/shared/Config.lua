@@ -652,6 +652,7 @@ Config.Bot = {
 	dps = { base = 18, perLevel = 5 },
 	risk = 0.5, -- кэмп выше уровня героя на 1 бот бьёт на 50% дольше: уворачивается и лечится
 	hazardSlow = 0.05, -- каждая опасность кэмпа (Config.Creeps.levels[].hazards) удлиняет бой бота на 5%
+	itemPower = 0.016, -- +1,6% силы бота в лесу за каждый кусок реликвии в цене его предметов
 	depositRate = 40, -- золота в секунду у казны (как Config.Army.deposit.near)
 	cannonRadius = 45, -- враги в стольких стадах от пушки считаются давлением на линию
 	cannonStay = 30, -- дольше не сидит за пушкой, если лес ждёт
@@ -665,7 +666,7 @@ Config.Bot = {
 		-- maxLead — не уходит вперёд по уровню армии больше чем на столько (казна копится): слабый игрок не проигрывает за 10 минут
 		normal = { name = "Средний", skill = 0.85, think = 1, idle = 0.08, reach = 1, carry = 40, incomeMult = 1.7, maxLead = 3,
 			cannonAt = 6, fortify = false, fortifyBelow = 0.5, horn = true, picks = "plan", items = true },
-		hard = { name = "Сложный", skill = 1.0, think = 0.4, idle = 0, reach = 2, carry = 60, carryLevel = true, incomeMult = 1.9,
+		hard = { name = "Сложный", skill = 1.0, think = 0.4, idle = 0, reach = 2, carry = 60, carryLevel = true, incomeMult = 1.85,
 			cannonAt = 4, fortify = true, fortifyBelow = 0.7, horn = true, picks = "counter", items = true },
 		-- Учебный матч (кнопка «Учебный матч»): бот почти не мешает, пока новичок учится.
 		-- armyFromTurn — до этого хода бот не берёт уровни армии, казна просто копится;

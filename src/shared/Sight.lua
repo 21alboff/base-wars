@@ -11,10 +11,14 @@ local Sight = {}
 local LIFT = Vector3.new(0, 1.5, 0) -- луч идёт на высоте груди, а не по земле
 local RELIFT = Vector3.new(0, 3, 0) -- если упёрлись в землю, пробуем повыше: кочка не стена
 local TRIES = 40 -- сколько деталей без столкновений можно миновать на пути
-local GATE_NEAR = 22 -- как CLOSE_DISTANCE в GateDoors.client.lua: дальше этого свои ворота опущены
+local GATE_NEAR = 18 -- свои ворота поднимаются в 16 стадах (GateDoors.client.lua), запас 2 на пинг
+local CLIENT = game:GetService("RunService"):IsClient()
 
 -- Свои ворота подняты перед героем в точке from
 local function gateOpenFor(gate, from, side)
+	if CLIENT then
+		return false -- у клиента поднятая створка и правда уехала вверх: раз луч в неё попал, она закрыта
+	end
 	if side == nil or gate:GetAttribute("Side") ~= side or workspace:GetAttribute("GatesLocked") then
 		return false
 	end
@@ -42,7 +46,7 @@ local function passable(part, side, from)
 end
 
 -- Первая преграда на отрезке a→b: точка попадания или nil, если путь свободен.
--- slack — преграда ближе этого к b не в счёт (по умолчанию 1,5: это сама цель); dry — вода не преграда
+-- slack — земля и пол ближе этого к b не в счёт (по умолчанию 1,5: на них стоит сама цель); dry — вода не преграда
 local function firstWall(a, b, ignore, side, slack, dry)
 	local dir = b - a
 	if dir.Magnitude < 0.5 then
@@ -62,21 +66,24 @@ local function firstWall(a, b, ignore, side, slack, dry)
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.IgnoreWater = dry == true
+	local last = nil
 	for _ = 1, TRIES do
 		params.FilterDescendantsInstances = skip
 		local hit = workspace:Raycast(a, dir, params)
 		if not hit then
 			return nil
 		end
-		if (hit.Position - b).Magnitude <= (slack or 1.5) then
-			return nil -- упёрлись в саму цель или в землю под ней
+		-- земля или пол под самой целью — не преграда. Стена вплотную к цели — преграда (отчёт dot 126).
+		if (hit.Position - b).Magnitude <= (slack or 1.5) and (hit.Instance:IsA("Terrain") or hit.Normal.Y > 0.7) then
+			return nil
 		end
+		last = hit.Position
 		if hit.Instance:IsA("Terrain") or not passable(hit.Instance, side, a) then
 			return hit.Position
 		end
 		table.insert(skip, hit.Instance)
 	end
-	return nil
+	return last -- слишком много деталей на пути: считаем его закрытым, а не свободным
 end
 
 -- Видно ли цель: from и to — центры героя и цели. ignore — модели, которые луч не замечает.
