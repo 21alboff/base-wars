@@ -312,8 +312,10 @@ local function cell(x, y, z)
 		local rough = 5 * math.noise(x * 0.055, y * 0.075, z * 0.055) + 2 * math.noise(x * 0.14, y * 0.2, z * 0.14)
 		wall += rough * math.min(1 + wall / 4, 1) -- снаружи слабее, чтобы камни не висели в воздухе
 	end
-	if z < -150 and y > 50 and math.abs(x) < 40 then -- уступы, на которых стоит череп над входом
-		wall = math.max(wall, 13 - math.sqrt((math.abs(x) - 19) ^ 2 + (y - 71) ^ 2 + (z + 176) ^ 2))
+	if z < -150 and y > 48 and math.abs(x) < 60 then -- неровный карниз, на котором стоит череп над входом
+		local over = math.max(math.abs(x) - 26, 0)
+		local crag = 5 * math.noise(x * 0.09, y * 0.06, z * 0.09) + 3 * math.noise(x * 0.2, y * 0.12, 7.7)
+		wall = math.max(wall, 11 + crag - math.sqrt(over * over + ((y - 73) * 0.8) ^ 2 + (z + 175) ^ 2))
 	end
 	local bed = (c.bed - y) / c.bedK
 	local rock = wall > bed
