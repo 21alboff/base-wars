@@ -341,7 +341,7 @@ end
 ------------------------------------------------------------------
 local function ruin(parent, Geo, site, rng)
 	parent = ViewBlock.group(parent, "Ruin")
-	local k = Kit.new(parent, CFrame.new(site.x, site.h - 0.8, site.z) * CFrame.Angles(0, math.rad(site.yaw), 0), 1, nil)
+	local k = Kit.new(parent, CFrame.new(site.x, site.h - 1.5, site.z) * CFrame.Angles(0, math.rad(site.yaw), 0), 1, nil)
 	-- кольцо стены из сегментов разной высоты: одна сторона обрушена
 	local n = 14
 	for i = 0, n - 1 do

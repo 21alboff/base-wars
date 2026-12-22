@@ -71,7 +71,7 @@ function MapGeo.new(Config)
 	local function rawHeight(x, z)
 		local ax, az = math.abs(x), math.abs(z)
 		-- холмы обеих сторон одинаковы: арены на той же высоте, подходы и укрытия те же (красная половина — отражение синей)
-		local nx = -ax
+		local nx = Map.EvenHills and -ax or x
 
 		-- Общий подъём от реки к плато замков
 		local h = Map.BaseHeight * smooth(24, Map.PlateauX, ax)

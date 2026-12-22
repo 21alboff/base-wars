@@ -42,6 +42,6 @@ for _, c in ipairs(Config.Creeps.camps) do
 end
 -- холмы зеркальны: дальше от реки высота арен у сторон одна
 for _, c in ipairs(Config.Creeps.camps) do
-	assert(math.abs(c.x) < 80 or math.abs(Geo.heightAt(c.x, c.z) - Geo.heightAt(-c.x, c.z)) < 0.5, "кэмп " .. c.level .. ": у сторон разная высота")
+	assert(not Config.Map.EvenHills or math.abs(c.x) < 80 or math.abs(Geo.heightAt(c.x, c.z) - Geo.heightAt(-c.x, c.z)) < 0.5, "кэмп " .. c.level .. ": у сторон разная высота")
 end
 print("арены: ровные и одинаковые у обеих сторон")
