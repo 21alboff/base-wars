@@ -194,6 +194,17 @@ local start = vec(-20, 1, 0)
 check(near(Sight.landing(start, vec(-2, 1, 0), {}, 1).X, -2), "в свободном месте рывок не укорачивается")
 world() box(vec(17, 0, 0.8), vec(19, 12, 2))
 check(Sight.landing(me, vec(18, 3, 0), {}, 1).X < 17, "сбоку колонна: герой встаёт перед ней")
+-- Поперёк моста: перила высотой 1,8, толщиной 0,9
+for x = 14, 20 do
+	world() box(vec(16, 0, -30), vec(16.9, 1.8, 30))
+	local p = Sight.landing(me, vec(x, 3, 0), {})
+	check(p ~= nil and (p.Y > 4 or p.X <= 14.8 or p.X >= 18.1), "рывок поперёк моста не ставит героя в перила (" .. x .. ")")
+end
+-- Склон 45° ступенями по стаду: колени не дают ложного отказа
+world()
+for i = 0, 30 do box(vec(4 + i, 0, -9), vec(5 + i, i + 1, 9), { terrain = true }) end
+at = vec(12, 12, 0)
+check(near(Sight.landing(vec(6, 6, 0), at, {}).X, 12), "на склоне 45° рывок не укорачивается")
 table.clear(boxes)
 check(Sight.floorY(me) == nil, "пола нет")
 

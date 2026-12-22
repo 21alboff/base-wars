@@ -136,7 +136,8 @@ function Sight.floorY(pos, ignore)
 end
 
 -- Помещается ли герой стоя на полу высотой floor под точкой pos: над полом 5 стадов до потолка
--- и по 1,2 стада в стороны на высоте пояса и головы (луч в обе стороны: из толщи детали её не видно).
+-- и по 1,2 стада в стороны на высоте колен, пояса и головы. Колени — 1,5: перила моста (1,8) мешают, а склон
+-- до 50° и ступени нет (отчёт dot 136) (луч в обе стороны: из толщи детали её не видно).
 -- Свои ворота тут всегда преграда: сервер считает их открытыми за 22 стада, а на экране они поднимаются с 16,
 -- и рывок издалека ставил бы героя в ещё закрытую створку (отчёт dot 130). Пролетать сквозь них можно.
 local SIDES = { Vector3.new(1.2, 0, 0), Vector3.new(-1.2, 0, 0), Vector3.new(0, 0, 1.2), Vector3.new(0, 0, -1.2) }
@@ -145,7 +146,7 @@ function Sight.fits(pos, floor, ignore)
 	if firstWall(feet, feet + Vector3.new(0, 4.7, 0), ignore, nil, 0, true) then
 		return false
 	end
-	for _, h in ipairs({ 2.5, 4.3 }) do
+	for _, h in ipairs({ 1.5, 2.5, 4.3 }) do
 		local at = Vector3.new(pos.X, floor + h, pos.Z)
 		for _, off in ipairs(SIDES) do
 			if firstWall(at, at + off, ignore, nil, 0, true) or firstWall(at + off, at, ignore, nil, 0, true) then
