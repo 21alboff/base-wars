@@ -17,7 +17,7 @@ src/server/Visuals/         — вся графика
     init.lua                — точка входа: мир, ворота, постройки, юниты
     Kit.lua                 — общие инструменты, палитра, материалы
     TerrainGen.lua          — рельеф, вода, свет и атмосфера
-    Nature.lua              — деревья, кусты, камни, трава, цветы, камыш
+    Nature.lua              — деревья, кусты, камни, цветы, камыш
     Roads.lua               — мосты, изгороди, фонари, указатели, лагеря
     Castle.lua              — стены, ворота, башни, казармы, Цитадель с крышей-штабом
     Units.lua               — модели юнитов четырёх классов и четырёх рангов
@@ -37,6 +37,7 @@ src/shared/TopRules.lua            — кто лучший игрок: побе�
 src/client/LobbyLife.client.lua    — живность площади: голуби, чайки, смена караула, ворота замка, флаги (правила — src/shared/LobbyLifeRules.lua, проверяет tests/lobbylife.luau)
 src/server/Visuals/LobbySurface.lua — рисованные материалы площади: какой детали какой MaterialVariant; сами материалы в assets/materials, рисует tools/textures/make_textures.py, загружает tools/textures/upload_textures.py
 src/server/Visuals/LobbyGreen.lua   — природа лобби (Греция): оливы, кипарисы, сосны, маквис, лаванда, плющ; меши Green_* и их атлас делает tools/textures/make_foliage.py, карточки-замены make_leaves.py
+src/client/Grass.client.lua         — луговая трава поля боя: растёт вокруг героя, приминается под ногами (только картинка; числа — Config.Graphics.Grass). Правила — src/shared/GrassRules.lua (tests/grass.luau, на рельефе — render.py grass, картинка — tests/preview/grass.mjs), кочки и картинку делает tools/textures/make_meadow.py
 src/client/LobbyWater.client.lua   — блики и отражение неба в чаше фонтана (только картинка)
 src/shared/Modes.lua               — режимы лобби (1 против бота, 1 на 1, 2 на 2, 2 против 2 ботов), подбор групп из очереди, описание матча (проверяет tests/modes.luau)
 src/server/Rooms.lua               — каждый матч на своём сервере: перенос группы из лобби в резервный сервер и обратно в лобби

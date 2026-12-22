@@ -1,5 +1,6 @@
 -- ModuleScript "Nature" -> Visuals
--- Живая природа: дубы, ели, берёзы, сухостой, кусты, валуны, трава, цветы, камыш, кувшинки, брёвна, пни, грибы.
+-- Живая природа: дубы, ели, берёзы, сухостой, кусты, валуны, цветы, камыш, кувшинки, брёвна, пни, грибы.
+-- Луговую траву рисует клиент (src/client/Grass.client.lua).
 -- Всё расставляется по карте с постоянным зерном, поэтому мир каждый раз один и тот же.
 
 local Kit = require(script.Parent.Kit)
@@ -16,7 +17,6 @@ local OAK_LEAVES = { rgb(62, 98, 44), rgb(74, 112, 48), rgb(54, 88, 42), rgb(88,
 local PINE_LEAVES = { rgb(36, 68, 46), rgb(42, 78, 50), rgb(32, 60, 44) }
 local BIRCH_LEAVES = { rgb(124, 150, 62), rgb(142, 160, 66), rgb(110, 140, 58) }
 local BUSH_LEAVES = { rgb(58, 92, 46), rgb(70, 104, 50), rgb(84, 112, 56) }
-local GRASS_BLADES = { rgb(86, 124, 52), rgb(102, 138, 58), rgb(74, 110, 48), rgb(126, 146, 70) }
 local ROCKS = { rgb(120, 120, 118), rgb(104, 104, 106), rgb(134, 130, 124), rgb(92, 94, 98) }
 local PETALS = { rgb(240, 238, 230), rgb(236, 204, 70), rgb(150, 106, 190), rgb(206, 72, 66), rgb(232, 150, 180) }
 
@@ -145,14 +145,6 @@ function Nature.rocks(k, rng, big)
 		if rng:NextNumber() < 0.3 and s > 2 then
 			Kit.noShadow(k.box(s * 0.7, 0.25, s * 0.6, x, s * 0.58, z, C.moss, Mat.Grass, rng:NextNumber(-8, 8), rng:NextNumber(0, 180), 0))
 		end
-	end
-end
-
-function Nature.grassTuft(k, rng)
-	for _ = 1, rng:NextInteger(3, 5) do
-		local h = rng:NextNumber(1.1, 2.4)
-		Kit.noShadow(k.box(0.14, h, 0.34, rng:NextNumber(-0.9, 0.9), h * 0.45, rng:NextNumber(-0.9, 0.9), pick(GRASS_BLADES, rng), Mat.Grass,
-			rng:NextNumber(-22, 22), rng:NextNumber(0, 180), rng:NextNumber(-22, 22)))
 	end
 end
 
@@ -356,17 +348,11 @@ function Nature.scatter(parent, Geo, Config, clearings)
 		Nature.rocks(place(x, z, rng:NextNumber(0, 360), 1), rng, slope > 0.8 and rng:NextNumber() < 0.6)
 	end)
 
-	-- Трава и цветы только на игровом поле: там их видно
+	-- Цветы только на игровом поле: там их видно
 	local px, pz = Map.HalfX + 6, Map.HalfZ + 6
 	local function inField(x, z)
 		return math.abs(x) < px and math.abs(z) < pz
 	end
-	sprinkle(380, 6000, function(x, z)
-		local _, h = slopeAt(x, z)
-		return inField(x, z) and free(x, z, 6.2, 2, 2) and h > 0.4 and h < 40
-	end, function(x, z)
-		Nature.grassTuft(place(x, z, rng:NextNumber(0, 360), rng:NextNumber(0.8, 1.3)), rng)
-	end)
 	sprinkle(150, 4000, function(x, z)
 		local slope, h = slopeAt(x, z)
 		local forest = math.noise(x / 52 + 100.5, z / 52 + 100.5) * 0.5 + 0.5

@@ -1,0 +1,39 @@
+{
+  "className": "MeshPart",
+  "properties": {
+    "MeshId": "rbxassetid://104966656132360",
+    "Size": [
+      3.062,
+      2.016,
+      3.318
+    ],
+    "InitialSize": [
+      3.062,
+      2.016,
+      3.318
+    ],
+    "RenderFidelity": "Precise",
+    "CollisionFidelity": "Box",
+    "Material": "SmoothPlastic",
+    "Color": [
+      0.36,
+      0.47,
+      0.2
+    ],
+    "Anchored": true,
+    "CanCollide": false,
+    "CanQuery": false,
+    "CanTouch": false,
+    "CastShadow": false
+  },
+  "children": [
+    {
+      "name": "Skin",
+      "className": "SurfaceAppearance",
+      "properties": {
+        "AlphaMode": "Transparency",
+        "ColorMap": "rbxassetid://129905582288566"
+      }
+    }
+  ]
+}

@@ -295,6 +295,22 @@ local function camp(parent, Geo, site, side, rng)
 end
 
 ------------------------------------------------------------------
+-- Растение из файла места (Green_*, сетка и картинка — tools/textures/make_foliage.py) точно в размер size,
+-- серединой подошвы в cf. Возвращает false, если шаблона нет: тогда ставится старая замена из деталей.
+local function green(parent, name, cf, size)
+	local folder = game:GetService("ServerStorage"):FindFirstChild("HDModels")
+	local template = folder and folder:FindFirstChild(name)
+	if not template or not template:IsA("BasePart") then
+		return false
+	end
+	local p = template:Clone()
+	p.Size = size
+	p.CFrame = cf * CFrame.new(0, size.Y / 2, 0)
+	p.Parent = parent
+	return true
+end
+
+------------------------------------------------------------------
 -- Руины дозорной башни
 ------------------------------------------------------------------
 local function ruin(parent, Geo, site, rng)
@@ -314,7 +330,10 @@ local function ruin(parent, Geo, site, rng)
 			Kit.noShadow(s.box(1.0, 2.2, 0.4, 0, h * 0.6, -7.0, C.dark, Mat.Slate)) -- бойница
 		end
 		if rng:NextNumber() < 0.5 then
-			Kit.noShadow(s.box(2.6, rng:NextNumber(2, 5), 0.2, 0, rng:NextNumber(2, 4), -7.15, C.moss, Mat.Grass)) -- плющ
+			local w, y = rng:NextNumber(2, 5), rng:NextNumber(2, 4)
+			if not green(parent, "Green_Ivy", s.origin * CFrame.new(0, 0, -7.5), Vector3.new(4.2, math.min(h + 0.6, w * 2.2), 1.2)) then
+				Kit.noShadow(s.box(2.6, w, 0.2, 0, y, -7.15, C.moss, Mat.Grass)) -- плющ
+			end
 		end
 	end
 	k.tube(11, 0.5, 0, 0.6, 0, C.stoneDark, Mat.Stone)
@@ -346,6 +365,9 @@ local function field(parent, Geo, site, rng)
 		for seg = -3, 2 do
 			local k = at(row * 2.3 + rng:NextNumber(-0.15, 0.15), seg * 4.1 + 2.05)
 			local tall = rng:NextNumber(1.5, 2.0)
+			if green(parent, "Green_Grass", k.origin * CFrame.new(0, -0.15, 0) * CFrame.Angles(0, (row + seg) % 2 * math.pi, 0), Vector3.new(2.7, tall + 0.9, 5)) then
+				continue
+			end
 			Kit.noShadow(k.box(1.2, tall, 4.3, 0, tall / 2 - 0.5, 0, Kit.vary(rgb(176, 150, 70), rng, 0.07), Mat.Grass, 0, 0, rng:NextNumber(-4, 4)))
 			Kit.noShadow(k.box(1.5, 0.45, 4.3, 0, tall - 0.3, 0, Kit.vary(rgb(226, 196, 104), rng, 0.06), Mat.Grass, 0, 0, rng:NextNumber(-6, 6)))
 		end
