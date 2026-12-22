@@ -41,7 +41,7 @@ function Works.sawmill(frame, parent)
 end
 
 function Works.quarry(frame, parent)
-	local k = Kit.new(LobbyHD.site(parent, "Work_Quarry", frame, { 26.4, 15.3, 26.8 }, { exact = true, shadow = true, base = 3 }), frame)
+	local k = Kit.new(LobbyHD.site(parent, "Work_Quarry", frame, { 25.8, 16.6, 27.2 }, { exact = true, shadow = true, base = 3 }), frame)
 	k.box(23, 9, 13, 0, 4.5, 4, ROCK, M.Rock)
 	k.box(16, 5, 9, 0, 11, 4.5, ROCK, M.Rock)
 	k.box(5.4, 6.4, 1, 0, 3.2, -2.8, Color3.fromRGB(26, 20, 18), M.Slate)
