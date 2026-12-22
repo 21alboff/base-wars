@@ -106,7 +106,7 @@ src/server/Trials/                 — Коридор испытаний на с
 src/server/TrialServer.server.lua  — запускает Коридор и вешает вход на портал в лобби
 src/client/TrialUI.client.lua      — оружие, таймер до ярости, подсказка и итог боя в Коридоре
 src/shared/TrialBosses.lua         — выход боссов Коридора: позы спящих, пробуждение по частям, секунды показа, подписи на карточке
-src/client/TrialBoss.client.lua    — показ выхода: решётка, гул, камера от ног к лицу, имя, полоса здоровья, рёв (только картинка и звук; кадр без Studio: render.py trialintro@5:4.2 — зал и секунда, «s» в конце — короткий показ; буква h и CREEP_GLB=папка_моделей — с подробными моделями; одни позы — tests/preview/bosses.py)
+src/client/TrialBoss.client.lua    — показ выхода: решётка, гул, камера от ног к лицу, имя, полоса здоровья, рёв (только картинка и звук; кадр без Studio: render.py trialintro@5:4.2 — зал и секунда, «s» в конце — короткий показ, «d» и «m» — гибель героя и начало матча посреди показа; буква h и CREEP_GLB=папка_моделей — с подробными моделями; одни позы — tests/preview/bosses.py)
 src/shared/Economy.lua             — лавка гоблина в лобби: товары, цены, предложение дня, казна и доход замков, обмен монет, открытые базы (проверяет tests/economy.luau)
 src/shared/ShopProducts.lua        — номера товаров за Robux из кабинета; пока 0, кнопки Robux нет
 src/server/LobbyShopServer.server.lua — покупки за печати и выдача оплаченного за Robux (ProcessReceipt)

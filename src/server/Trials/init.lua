@@ -489,9 +489,7 @@ local function startRun(player, level)
 		intro = { full = full },
 	}
 	s.run = run
-	run.elixir = updateTrials(player, function(t)
-		return Rules.useElixir(t, level)
-	end) or 0
+	run.elixir = Rules.elixirBonus(trials, level) -- выпивается в beginFight: выход до боя его не тратит (отчёт dot 160)
 	run.limit = def.time + run.elixir
 	refreshCorridor(player) -- ворота закрываются
 	Heroes.teleport(player, s.build.starts[level])
@@ -523,6 +521,10 @@ local function beginFight(player, s)
 	local run = s.run
 	run.introUntil = nil
 	run.intro = nil
+	run.elixir = updateTrials(player, function(t)
+		return Rules.useElixir(t, run.level)
+	end) or 0
+	run.limit = Rules.Levels[run.level].time + run.elixir
 	for _, m in ipairs(run.monsters) do
 		Monsters.wake(m)
 	end

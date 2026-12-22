@@ -441,7 +441,7 @@ local lobbyNote = make("TextLabel", {
 	TextWrapped = true,
 	TextYAlignment = Enum.TextYAlignment.Bottom,
 	Visible = false,
-	Text = "Впервые здесь?\nЛёгкий бот и подсказки",
+	Text = "Впервые здесь?\nБой с подсказками",
 	Name = "TutorialLobbyNote",
 }, gui) -- не внутри кнопки: иконка темы сдвигает содержимое кнопки отступом
 lobbyButton.Name = "TutorialLobbyButton"

@@ -275,13 +275,18 @@ function TrialRules.hitDummy(trials, kind, comboIndex, now)
 	return out
 end
 
--- Эликсир из запаса выпивается только в новом зале, где победы ещё не было. Возвращает, сколько секунд добавить.
+-- Эликсир из запаса выпивается только в новом зале, где победы ещё не было. Сколько секунд он добавит сейчас.
+function TrialRules.elixirBonus(trials, hall)
+	return trials.elixirs > 0 and trials.best[tostring(hall)] == nil and TrialRules.ELIXIR_SECONDS or 0
+end
+
+-- Выпить эликсир, если он здесь нужен. Возвращает, сколько секунд добавить.
 function TrialRules.useElixir(trials, hall)
-	if trials.elixirs > 0 and trials.best[tostring(hall)] == nil then
+	local bonus = TrialRules.elixirBonus(trials, hall)
+	if bonus > 0 then
 		trials.elixirs -= 1
-		return TrialRules.ELIXIR_SECONDS
 	end
-	return 0
+	return bonus
 end
 
 -- Можно ли начать уровень: открыт ли он (reached — самый дальний открытый)
