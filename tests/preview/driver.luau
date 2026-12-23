@@ -1084,6 +1084,21 @@ if SCENARIO == "matchintro" then
 		me.Character = body
 		root.Anchored = false
 
+		-- возродился и пропустил в одном кадре: новый герой всё равно ждёт остальных
+		begin()
+		frame(0.5)
+		local quick = body:Clone()
+		quick.Parent = workspace
+		quick:FindFirstChild("HumanoidRootPart").Anchored = false
+		me.Character = quick
+		gui:FindFirstChild("Skip").Activated:__fire()
+		check(quick:FindFirstChild("HumanoidRootPart").Anchored == true, "возродился и сразу пропустил: герой стоит")
+		frame(0.2)
+		check(quick:FindFirstChild("HumanoidRootPart").Anchored == false, "возродился и сразу пропустил: потом свободен")
+		me.Character = body
+		quick:Destroy()
+		root.Anchored = false
+
 		-- свою уже пропустил, а соперник ещё смотрит: видна плашка
 		workspace:SetAttribute("MatchIntro", "Kingdom|Pirates")
 		check(gui.Enabled and gui:FindFirstChild("Waiting").Visible, "плашка ожидания")

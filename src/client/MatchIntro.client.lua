@@ -276,13 +276,6 @@ local function stop()
 	end
 end
 
-local function finish()
-	if show then
-		IntroEvent:FireServer()
-		stop()
-	end
-end
-
 -- Каждый кадр: окна, которые включились сами, снова прячем; герой, появившийся заново, тоже стоит
 local function hold(s)
 	for _, g in ipairs(playerGui:GetChildren()) do
@@ -297,6 +290,14 @@ local function hold(s)
 		s.root = root
 		held = root
 		root.Anchored = true
+	end
+end
+
+local function finish()
+	if show then
+		hold(show) -- герой мог возродиться в этом же кадре
+		IntroEvent:FireServer()
+		stop()
 	end
 end
 
