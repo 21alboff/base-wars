@@ -76,6 +76,7 @@ MODULES = {
     "Intro": "src/shared/Intro.lua",
     "Tutorial": "src/shared/Tutorial.lua",
     "SoundBank": "src/shared/SoundBank.lua",
+    "SoundLoader": "src/shared/SoundLoader.lua",
     "BattleFX": "src/client/BattleFX.client.lua",
     "StrikeFx": "src/client/StrikeFx.lua",
     "HitPunch": "src/client/HitPunch.lua",

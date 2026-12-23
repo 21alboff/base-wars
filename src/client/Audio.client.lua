@@ -16,6 +16,7 @@ local Debris = game:GetService("Debris")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Bank = require(Shared:WaitForChild("SoundBank"))
+local SoundLoader = require(Shared:WaitForChild("SoundLoader"))
 if not Bank.Enabled then
 	return
 end
@@ -38,7 +39,8 @@ sfxGroup.Parent = SoundService
 ------------------------------------------------------------------
 -- Загрузка: какой вариант звука есть (ассет или встроенный файл)
 ------------------------------------------------------------------
-local resolved = {} -- [имя] = SoundId, который загрузился
+-- Очередь общая с BattleFX (Shared.SoundLoader): кто не успел загрузиться, пробуется снова
+local resolved = {} -- [имя] = SoundId, который можно играть
 for name, entry in pairs(Bank.Sfx) do
 	local list = {}
 	local id = Bank.assetId(entry)
@@ -48,39 +50,10 @@ for name, entry in pairs(Bank.Sfx) do
 	if entry.fallback then
 		table.insert(list, entry.fallback)
 	end
-	if #list > 0 then
-		resolved[name] = list[1] -- пока проверка идёт, пробуем основной
-		task.spawn(function()
-			local probes = {}
-			for i, sid in ipairs(list) do
-				local s = Instance.new("Sound")
-				s.SoundId = sid
-				s.Volume = 0
-				s.Parent = folder
-				probes[i] = s
-			end
-			local deadline = os.clock() + 10
-			local found = nil
-			while not found and os.clock() < deadline do
-				for i, s in ipairs(probes) do
-					if s.IsLoaded and s.TimeLength > 0 then
-						found = list[i]
-						break
-					end
-				end
-				if not found then
-					task.wait(0.25)
-				end
-			end
-			resolved[name] = found
-			if not found then
-				warn("[Audio] звук не загрузился: " .. name .. " (" .. list[1] .. ")")
-			end
-			for _, s in ipairs(probes) do
-				s:Destroy()
-			end
-		end)
-	end
+	resolved[name] = list[1] -- пока проверка идёт, пробуем основной
+	SoundLoader.add(name, list, function(found)
+		resolved[name] = found
+	end)
 end
 
 local lastPlayed = setmetatable({}, { __mode = "k" }) -- ключом бывает модель зверя: убитых не держим в памяти
