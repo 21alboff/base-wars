@@ -261,7 +261,7 @@ local function siegeWorkshop(k, w, d, side, rng)
 	end
 end
 
--- Таверна: два этажа фахверка, выступающий верх, вывеска-кружка, дым из трубы
+-- Таверна: два этажа фахверка, выступающий верх, вывеска с хлебом, дым из трубы
 local function tavern(k, w, d, side, rng)
 	Kit.solid(k.box(11, 4.5, 10, 0, G + 2.25, 1, C.stoneLight, Mat.Stone))
 	Kit.solid(k.box(12, 4.2, 11, 0, G + 6.6, 1, C.plaster, Mat.Plaster))
@@ -283,7 +283,7 @@ local function tavern(k, w, d, side, rng)
 	window(k, -3.4, G + 2.4, -4.1, 1.6, 1.6, true)
 	window(k, 3.4, G + 2.4, -4.1, 1.6, 1.6, true)
 	hangingSign(k, 4.6, G + 4.2, -4.4, C.woodLight)
-	Kit.noShadow(k.tube(0.6, 0.7, 4.6, G + 3.4, -6.12, C.gold, Mat.Metal)) -- кружка на вывеске
+	Kit.noShadow(k.box(1.1, 0.5, 0.12, 4.6, G + 3.4, -6.12, rgb(205, 132, 58), Mat.Smooth)) -- каравай на вывеске
 	-- столы на улице
 	for _, x in ipairs({ -5, 5 }) do
 		k.tube(2.0, 0.2, x, G + 1.4, -7, C.wood, Mat.Planks)

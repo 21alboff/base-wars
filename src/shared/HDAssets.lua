@@ -57,7 +57,7 @@ return {
 	["Kingdom_Chapel"] = { id = 126709366833799 },
 	["Kingdom_SiegeWorkshop"] = { id = 128047696716673 },
 	["Kingdom_Stable"] = { id = 80137950086779 },
-	["Kingdom_Tavern"] = { id = 77546853376403 },
+	["Kingdom_Tavern"] = { id = 139009338543657 },
 	["Kingdom_Tower"] = { id = 94862929045031 },
 	["Midnight_GeneratorTower"] = { id = 138174539783633 },
 	["Midnight_Tower"] = { id = 78733543725321 },
