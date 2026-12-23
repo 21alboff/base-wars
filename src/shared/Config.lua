@@ -593,71 +593,71 @@ Config.Army = {
 	--   rush   — то же, но только на waves ближайших волн;
 	--   up     — прибавка к здоровью и урону одного вида бойцов; army — всей армии (building — урон по постройкам);
 	--   repair — доля прочности, которая сразу возвращается живым башням.
-	-- text — что это значит, icon — картинка (Theme.Icons). Силу решений сравнивает tests/armyvalue.luau: поменяли
+	-- text — суть в одну-две строки (без мелочей вроде попутных прибавок: они видны в просмотре уровня), icon — картинка (Theme.Icons). Силу решений сравнивает tests/armyvalue.luau: поменяли
 	-- числа — запустите его и проверьте, что ни одно решение не стало лучшим почти всегда.
 	levels = {
 		[2] = { price = 21, ask = "Кого добавить к армии?", options = {
-			{ style = "attack", name = "Осадный натиск", icon = "unit_siege", text = "+1 осадное орудие на линию, вся армия бьёт больнее",
+			{ style = "attack", name = "Осадный натиск", icon = "unit_siege", text = "+1 осадное орудие на линию",
 				add = { { class = "Siege" } }, army = { dmg = 0.2, building = 0.8 } },
-			{ style = "balance", name = "Меткая поддержка", icon = "unit_archer", text = "+1 лучница на линию: бьёт издалека из-за спин",
+			{ style = "balance", name = "Меткая поддержка", icon = "unit_archer", text = "+1 лучница на линию",
 				add = { { class = "Archer" } } },
-			{ style = "defence", name = "Крепкий заслон", icon = "unit_spear", text = "+1 копейщик на линию: держит удар впереди",
+			{ style = "defence", name = "Крепкий заслон", icon = "unit_spear", text = "+1 копейщик на линию",
 				add = { { class = "Spear" } }, army = { hp = 0.08 } },
 		} },
 		[3] = { price = 42, ask = "Кого усилить?", options = {
 			{ style = "attack", name = "Острые копья", icon = "sword", text = "Копейщики бьют в 2,4 раза сильнее",
 				up = { class = "Spear", dmg = 1.4 } },
-			{ style = "balance", name = "Тугие луки", icon = "unit_archer", text = "Лучницы стреляют почти вдвое больнее и чуть крепче",
+			{ style = "balance", name = "Тугие луки", icon = "unit_archer", text = "Лучницы бьют почти вдвое сильнее",
 				up = { class = "Archer", dmg = 0.9, hp = 0.1 } },
-			{ style = "defence", name = "Тяжёлые щиты", icon = "sk_shield", text = "Копейщики держат на 70% больше ударов",
+			{ style = "defence", name = "Тяжёлые щиты", icon = "sk_shield", text = "Копейщики крепче на 70%",
 				up = { class = "Spear", hp = 0.7 } },
 		} },
 		[4] = { price = 67, ask = "Какой отдать приказ?", options = {
-			{ style = "attack", name = "Решительная атака", icon = "horn", text = "+1 копейщик и +1 орудие на линию, но армия чуть слабее здоровьем",
+			{ style = "attack", name = "Решительная атака", icon = "horn", text = "+1 копейщик и +1 орудие на линию",
 				rush = { waves = 3, add = { { class = "Spear" }, { class = "Siege" } } }, army = { hp = -0.04 } },
-			{ style = "balance", name = "Ровный строй", icon = "army", text = "Вся армия крепче и бьёт сильнее на 15%",
+			{ style = "balance", name = "Ровный строй", icon = "army", text = "Вся армия сильнее на 15%",
 				army = { hp = 0.15, dmg = 0.15 } },
-			{ style = "defence", name = "Умеренная оборона", icon = "castle", text = "Башни чинятся на 40%, армия крепче, но хуже ломает башни",
+			{ style = "defence", name = "Умеренная оборона", icon = "castle", text = "Чинит башни на 40%, армия крепче",
 				repair = 0.4, army = { hp = 0.25, building = -0.15 } },
 		} },
 		[5] = { price = 92, ask = "Кого добавить к армии?", options = {
-			{ style = "attack", name = "Стенобойный обоз", icon = "unit_siege", text = "+2 осадных орудия на линию, вся армия бьёт больнее",
+			{ style = "attack", name = "Стенобойный обоз", icon = "unit_siege", text = "+2 осадных орудия на линию",
 				add = { { class = "Siege", count = 2 } }, army = { dmg = 0.15, building = 0.3 } },
-			{ style = "balance", name = "Конный рейд", icon = "unit_cavalry", text = "+1 всадник II ранга на линию, урон армии выше",
+			{ style = "balance", name = "Конный рейд", icon = "unit_cavalry", text = "+1 всадник II ранга на линию",
 				add = { { class = "Cavalry", rank = 2 } }, army = { dmg = 0.2 } },
-			{ style = "defence", name = "Знамя полка", icon = "veterans", text = "+1 знаменосец на линию: свои рядом бьют больнее, армия крепче",
+			{ style = "defence", name = "Знамя полка", icon = "veterans", text = "+1 знаменосец на линию",
 				add = { { class = "Spear", banner = true } }, army = { hp = 0.05 } },
 		} },
 		[6] = { price = 126, ask = "Кого усилить?", options = {
-			{ style = "attack", name = "Штурмовая выучка", icon = "sword", text = "Копейщики бьют в 2,5 раза сильнее, армия лучше ломает башни",
+			{ style = "attack", name = "Штурмовая выучка", icon = "sword", text = "Копейщики бьют в 2,5 раза сильнее",
 				up = { class = "Spear", dmg = 1.5 }, army = { building = 0.6 } },
-			{ style = "balance", name = "Зоркие лучницы", icon = "unit_archer", text = "Лучницы крепче на 40% и стреляют больнее на 70%",
+			{ style = "balance", name = "Зоркие лучницы", icon = "unit_archer", text = "Лучницы крепче и бьют сильнее",
 				up = { class = "Archer", hp = 0.4, dmg = 0.7 } },
-			{ style = "defence", name = "Стена щитов", icon = "sk_shield", text = "Копейщики держат в полтора раза больше ударов",
+			{ style = "defence", name = "Стена щитов", icon = "sk_shield", text = "Копейщики крепче на 50%",
 				up = { class = "Spear", hp = 0.5 } },
 		} },
 		[7] = { price = 160, ask = "Какой отдать приказ?", options = {
 			{ style = "attack", name = "Большой штурм", icon = "horn", text = "+1 копейщик и +1 орудие на линию",
 				rush = { waves = 4, add = { { class = "Spear" }, { class = "Siege" } } } },
-			{ style = "balance", name = "Боевая муштра", icon = "army", text = "Вся армия крепче и бьёт сильнее на 20%",
+			{ style = "balance", name = "Боевая муштра", icon = "army", text = "Вся армия сильнее на 20%",
 				army = { hp = 0.2, dmg = 0.2 } },
-			{ style = "defence", name = "Глухая оборона", icon = "castle", text = "Башни чинятся на 60%, армия крепче, но хуже ломает башни",
+			{ style = "defence", name = "Глухая оборона", icon = "castle", text = "Чинит башни на 60%, армия крепче",
 				repair = 0.6, army = { hp = 0.35, building = -0.15 } },
 		} },
 		[8] = { price = 202, ask = "Кого добавить к армии?", options = {
-			{ style = "attack", name = "Легенда расы", icon = "unit_cavalry", text = "Всадник IV ранга: один на волну, линии по очереди",
+			{ style = "attack", name = "Легенда расы", icon = "unit_cavalry", text = "Всадник IV ранга, один на волну",
 				add = { { class = "Cavalry", rank = 4, rotate = true } }, army = { dmg = 0.15, building = 0.3 } },
 			{ style = "balance", name = "Старая гвардия", icon = "unit_archer", text = "+2 лучницы II ранга на линию",
 				add = { { class = "Archer", rank = 2, count = 2 } } },
-			{ style = "defence", name = "Железный кулак", icon = "unit_spear", text = "+2 копейщика II ранга на линию, армия крепче",
+			{ style = "defence", name = "Железный кулак", icon = "unit_spear", text = "+2 копейщика II ранга на линию",
 				add = { { class = "Spear", rank = 2, count = 2 } }, army = { hp = 0.2 } },
 		} },
 		[9] = { price = 252, ask = "Последний приказ", options = {
-			{ style = "attack", name = "Решающий удар", icon = "horn", text = "+1 копейщик, лучница и орудие II ранга на линию",
+			{ style = "attack", name = "Решающий удар", icon = "horn", text = "+3 бойца II ранга на линию",
 				rush = { waves = 3, add = { { class = "Spear", rank = 2 }, { class = "Archer", rank = 2 }, { class = "Siege", rank = 2 } } } },
-			{ style = "balance", name = "Королевская закалка", icon = "army", text = "Вся армия крепче и бьёт сильнее на 80%",
+			{ style = "balance", name = "Королевская закалка", icon = "army", text = "Вся армия сильнее на 80%",
 				army = { hp = 0.8, dmg = 0.8 } },
-			{ style = "defence", name = "Последний рубеж", icon = "castle", text = "Башни чинятся полностью, армия вдвое крепче",
+			{ style = "defence", name = "Последний рубеж", icon = "castle", text = "Чинит башни на 100%, армия крепче",
 				repair = 1, army = { hp = 1.2, building = 0.2 } },
 		} },
 	},
@@ -748,7 +748,7 @@ Config.Bot = {
 		-- maxLead — не уходит вперёд по уровню армии больше чем на столько (казна копится): слабый игрок не проигрывает за 10 минут
 		normal = { name = "Средний", skill = 0.85, think = 1, idle = 0.08, reach = 1, carry = 40, incomeMult = 1.7, maxLead = 3,
 			cannonAt = 6, fortify = false, fortifyBelow = 0.5, horn = true, picks = "plan", items = true },
-		hard = { name = "Сложный", skill = 1.0, think = 0.4, idle = 0, reach = 2, carry = 60, carryLevel = true, incomeMult = 2.1,
+		hard = { name = "Сложный", skill = 1.0, think = 0.4, idle = 0, reach = 2, carry = 60, carryLevel = true, incomeMult = 2,
 			cannonAt = 4, fortify = true, fortifyBelow = 0.7, horn = true, picks = "counter", items = true },
 		-- Учебный матч (кнопка «Учебный матч»): бот почти не мешает, пока новичок учится.
 		-- armyFromTurn — до этого хода бот не берёт уровни армии, казна просто копится;

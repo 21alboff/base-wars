@@ -2,8 +2,9 @@
 -- Окно прокачки армии: на каждом уровне три решения — атака, ровно, оборона. Сверху вниз:
 --   1) как идёт бой — доли силы на трёх линиях, как на большой карте (на телефоне только главная проблема);
 --   2) где главная проблема — одна строка;
---   3) три карточки: наша сила против врага «сейчас → станет» и чем решения отличаются — урон, здоровье, удар
---      по башням, свои башни, надолго ли. Лучшее решение не подсказываем: выбирает игрок.
+--   3) три карточки: название, суть, наша сила против врага «сейчас → станет» и надолго ли. Лучшее решение не
+--      подсказываем: выбирает игрок. На выбор 15 секунд, поэтому подробности (урон, здоровье, удар по башням,
+--      свои башни) показываем только в просмотре уровня заранее, где времени сколько угодно.
 -- Два вида: выбор (казна набрала на уровень, идёт отсчёт) и просмотр следующего уровня заранее —
 -- нажатие на панель армии или клавиша T. Считает всё Shared.ArmyAdvice, здесь только рисование.
 -- Создаёт и ставит на место DraftUI.
@@ -117,9 +118,9 @@ function ArmyChoice.new(gui, deps)
 			icon = Theme.picture(b, "UnitIcon", nil, 42, nil, { ZIndex = 13 }),
 			style = label(b, 12, { Name = "Style" }),
 			name = label(b, 15, { Name = "UnitName", TextYAlignment = Enum.TextYAlignment.Top }),
-			text = label(b, 12, { Name = "Role", Font = Enum.Font.GothamMedium, TextYAlignment = Enum.TextYAlignment.Top }),
+			text = label(b, 13, { Name = "Role", Font = Enum.Font.GothamMedium, TextYAlignment = Enum.TextYAlignment.Top }),
 			caption = label(b, 12, { Name = "PowerCaption", Text = "Сила против врага", TextColor3 = SOFT, Font = Enum.Font.GothamMedium }),
-			power = label(b, 20, { Name = "Power" }),
+			power = label(b, 25, { Name = "Power" }),
 			term = label(b, 12, { Name = "Term", TextXAlignment = Enum.TextXAlignment.Center, TextColor3 = GOLD }),
 			rows = {},
 		}
@@ -129,6 +130,7 @@ function ArmyChoice.new(gui, deps)
 				value = label(b, 12, { Name = "Value" .. k, TextXAlignment = Enum.TextXAlignment.Right }),
 			}
 		end
+		c.term.TextSize = 13
 		cards[i] = c
 	end
 	local foot = label(panel, 12, { Name = "Foot", TextColor3 = SOFT, Font = Enum.Font.GothamMedium, TextXAlignment = Enum.TextXAlignment.Center })
@@ -138,7 +140,7 @@ function ArmyChoice.new(gui, deps)
 		local W, pad, gap = 600, 8, 8
 		local laneY, laneH = 50, 34
 		local problemY = compact and 31 or laneY + laneH + 4
-		local cardY, cardH = problemY + 21, 238
+		local cardY, cardH = problemY + 21, close.Visible and 246 or 178
 		local H = cardY + cardH + (compact and 6 or 28)
 		panel.Size = UDim2.fromOffset(W, H)
 		place(title, pad + 2, 4, W - 210, 26)
@@ -158,14 +160,15 @@ function ArmyChoice.new(gui, deps)
 			c.icon.Position = UDim2.fromOffset(8, 8)
 			place(c.style, 56, 5, cw - 64, 14)
 			place(c.name, 56, 20, cw - 62, 36)
-			place(c.text, 10, 57, cw - 18, 44)
-			place(c.caption, 10, 102, cw - 20, 15)
-			place(c.power, 10, 116, cw - 20, 25)
+			place(c.text, 10, 60, cw - 16, 34)
+			place(c.caption, 10, 101, cw - 20, 16)
+			place(c.power, 10, 116, cw - 16, 30)
 			for k, r in ipairs(c.rows) do
-				place(r.name, 10, 125 + k * 15, 106, 15)
-				place(r.value, 100, 125 + k * 15, cw - 110, 15)
+				r.name.Visible, r.value.Visible = close.Visible, close.Visible -- подробности только в просмотре
+				place(r.name, 10, 132 + k * 15, 106, 15)
+				place(r.value, 100, 132 + k * 15, cw - 110, 15)
 			end
-			place(c.term, 6, cardH - 19, cw - 12, 16)
+			place(c.term, 6, cardH - 23, cw - 12, 18)
 		end
 		foot.Visible = not compact
 		place(foot, pad, H - 24, W - 2 * pad, 18)
