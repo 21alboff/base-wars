@@ -704,6 +704,7 @@ function ArenaHD.share()
 			end
 		end
 	end
+	skins:SetAttribute("Count", #skins:GetChildren()) -- клиент ждёт, пока приедут все
 	skins.Parent = ReplicatedStorage
 end
 

@@ -85,24 +85,63 @@ end)
 for _, d in ipairs(CollectionService:GetTagged("ArenaPlain")) do
 	plain(d)
 end
-local function preload(where, list)
-	pcall(function()
-		ContentProvider:PreloadAsync(list)
+-- Простые стены прячем, только когда сетки точно приехали: иначе на плохой сети игрок упрётся в невидимую стену.
+-- Картинки не ждём: сетка без картинки всё равно видна.
+local function tryLoad(list)
+	local meshes, failed = {}, {}
+	for _, p in ipairs(list) do
+		if p:IsA("MeshPart") then
+			meshes[string.match(p.MeshId, "(%d+)%D*$") or ""] = p.MeshId
+		end
+	end
+	local ok = pcall(function()
+		ContentProvider:PreloadAsync(list, function(content, status)
+			failed[string.match(tostring(content), "(%d+)%D*$") or ""] = status == Enum.AssetFetchStatus.Failure or status == Enum.AssetFetchStatus.TimedOut
+		end)
 	end)
+	for id, content in pairs(meshes) do
+		if failed[id] then -- движок порой сообщает о неудаче, которой не было
+			local asked, status = pcall(ContentProvider.GetAssetFetchStatus, ContentProvider, content)
+			ok = ok and asked and status == Enum.AssetFetchStatus.Success
+		end
+	end
+	return ok
+end
+local function preload(where, list, pause)
+	if not tryLoad(list) then -- ещё раз через 3, 6, 12... секунд, потом раз в минуту
+		pause = pause or 3
+		task.delay(pause, preload, where, list, math.min(pause * 2, 60))
+		return
+	end
 	loaded[where] = true
 	for _, d in ipairs(CollectionService:GetTagged("ArenaPlain")) do
 		plain(d)
 	end
 end
-task.spawn(function()
-	local skins = ReplicatedStorage:WaitForChild("ArenaSkins", 300)
+local function loadSkins(skins)
+	while #skins:GetChildren() < (skins:GetAttribute("Count") or 0) do -- содержимое папки едет следом за ней
+		task.wait(1)
+	end
 	local hall, arena = {}, {}
-	for _, p in ipairs(skins and skins:GetChildren() or {}) do
+	for _, p in ipairs(skins:GetChildren()) do
 		table.insert(p:GetAttribute("Upstairs") and arena or hall, p)
 	end
 	preload("hall", hall)
 	preload("arena", arena)
-end)
+end
+-- Папку сервер кладёт, когда сам скачает модели: может и через несколько минут
+local early = ReplicatedStorage:FindFirstChild("ArenaSkins")
+if early then
+	task.spawn(loadSkins, early)
+else
+	local added
+	added = ReplicatedStorage.ChildAdded:Connect(function(d)
+		if d.Name == "ArenaSkins" then
+			added:Disconnect()
+			loadSkins(d)
+		end
+	end)
+end
 
 -- Дальние комнаты подгружаются по мере подхода: пишем их, когда приехали
 task.spawn(function()

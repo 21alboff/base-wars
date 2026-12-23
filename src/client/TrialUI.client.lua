@@ -219,6 +219,18 @@ local resultText = make("TextLabel", {
 	Text = "",
 }, resultFrame)
 
+-- Итог прежнего боя, когда уже идёт новый (late): узкая карточка у правого края, босса не закрывает
+local late = false
+local function placeResult()
+	local camera = workspace.CurrentCamera
+	local w = camera and camera.ViewportSize.X or 1000
+	local _, breaks = string.gsub(resultText.Text, "\n", "")
+	resultFrame.AnchorPoint = Vector2.new(late and 1 or 0.5, 0.5)
+	resultFrame.Position = late and UDim2.new(1, -12, 0.38, 0) or UDim2.fromScale(0.5, 0.38)
+	resultFrame.Size = late and UDim2.new(0, math.min(230, w * 0.28), 0, 34 + breaks * 24) or UDim2.new(0, math.min(420, w - 40), 0, 150)
+	resultText.TextSize = late and 13 or 20
+end
+
 ------------------------------------------------------------------
 -- Платформа (снизу по центру): кто собрался, сколько мест, кого пускать. Кнопки только у старшего, под палец (44)
 ------------------------------------------------------------------
@@ -363,7 +375,7 @@ local function fitToScreen()
 		levelText.Position, levelText.Size, levelText.TextSize = UDim2.new(0, 0, 0, 44), UDim2.new(1, 0, 0, 22), 16
 	end
 	tipText.TextSize = low and 15 or 18
-	resultFrame.Size = UDim2.new(0, math.min(420, w - 40), 0, 150)
+	placeResult()
 	tipText.Size = UDim2.new(0, low and math.min(600, w * 0.5) or math.min(600, w - 40), 0, 60) -- по бокам джойстик и прыжок
 	-- по ширине окна, а не экрана: на телефоне с вырезом окно уже, и панель заходила бы под полосу босса
 	panel.Size = UDim2.new(0, fighting and math.clamp(UiFit.area(gui).X / 2 - (low and low.width / 2 or 130) - 24, 150, 290) or 290, 0, PANEL_H)
@@ -390,6 +402,8 @@ local tipToken = nil
 
 local function showResult(res)
 	resultText.Text = res.text or ""
+	late = res.late == true
+	placeResult()
 	resultStroke.Color = res.win and Color3.fromRGB(120, 220, 120) or Color3.fromRGB(230, 110, 90)
 	resultFrame.Visible = true
 	local token = {}

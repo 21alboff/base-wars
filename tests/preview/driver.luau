@@ -3654,12 +3654,30 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			sample.Parent = skins
 			skins.Parent = RS
 			local during, asked = nil, 0
-			game:GetService("ContentProvider").PreloadAsync = function(_, list)
+			local CP, bad = game:GetService("ContentProvider"), true
+			local mesh = Instance.new("MeshPart")
+			mesh.MeshId = "rbxassetid://777"
+			mesh.Parent = skins
+			skins.Parent = nil -- папка приедет позже
+			CP.GetAssetFetchStatus = function() return bad and Enum.AssetFetchStatus.Failure or Enum.AssetFetchStatus.Success end
+			CP.PreloadAsync = function(_, list, cb)
 				during, asked = during or wall.Transparency, asked + #list
+				for _, p in ipairs(list) do
+					if p:IsA("MeshPart") then
+						cb(p.MeshId, CP.GetAssetFetchStatus())
+					end
+				end
 			end
 			require("ArenaHub")
-			step(0.1)
-			check("пока сетки качаются, стены видны (" .. tostring(during) .. "), потом спрятаны (" .. wall.Transparency .. ")", during == 0 and wall.Transparency == 1 and asked == 1)
+			step(3)
+			check("папки сеток ещё нет: простые стены видны", wall.Transparency == 0 and asked == 0)
+			skins.Parent = RS
+			RS.ChildAdded:__fire(skins)
+			step(2)
+			check("сетка не загрузилась: простые стены видны (" .. wall.Transparency .. ", " .. asked .. ")", wall.Transparency == 0 and asked == 2)
+			bad = false
+			step(5)
+			check("пока сетки качаются, стены видны (" .. tostring(during) .. "), потом спрятаны (" .. wall.Transparency .. ")", during == 0 and wall.Transparency == 1 and asked == 4)
 			wall:Destroy()
 			skins:Destroy()
 		end
@@ -4448,6 +4466,29 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			step(7)
 			hB.Health = 1000
 			rB.CFrame = CFrame.new(0, 43, 1410)
+		end
+
+		do -- вышел из боя сам, а мир у лобби грузится пять секунд: арена стоит, пока герой на ней
+			hum.Health = 1000
+			onPad(5)
+			Request:__fire(A, "start")
+			step(Arena.COUNTDOWN + 3)
+			local busyBefore = root.Position.Y > 100
+			local held = {}
+			local lobby = Instance.new("Part")
+			lobby.Name, lobby.CFrame, lobby.Parent = "LobbySpawn", CFrame.new(0, 5, 0), workspace
+			HeroesM.teleport = function(p, ...)
+				table.insert(held, table.pack(p, ...))
+			end
+			Request:__fire(A, "leave")
+			step(4) -- бой закрыт через 1,5 с, герой всё ещё на песке
+			check("вышел сам: перенос запрошен (" .. #held .. "), герой ещё на арене (" .. root.Position.Y .. ")", busyBefore and #held == 1 and root.Position.Y > 100)
+			check("вышел сам: арена ждёт ушедшего (" .. Trials.busyArenas() .. ")", Trials.busyArenas() == 1)
+			HeroesM.teleport = realTeleport
+			realTeleport(table.unpack(held[1], 1, held[1].n))
+			step(1)
+			check("ушёл с песка: арена свободна", Trials.busyArenas() == 0)
+			Trials.enter(A)
 		end
 
 		-- Две группы сразу: у каждой своя арена
