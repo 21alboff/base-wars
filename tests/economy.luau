@@ -165,7 +165,7 @@ for _, bad in ipairs({ "weapon1", "weapon99", "dummy3", "dummy1", "storage9", "w
 	check(Economy.grantPaid(player(), bad, NOW) == false, "неизвестный ключ не выдаём: " .. bad)
 end
 
--- Темп: matches матчей в день, minutes минут у манекена, половина побед, база и повторы в Коридоре.
+-- Темп: matches матчей в день, minutes минут у манекена, половина побед, база и повторы на Арене.
 -- dummyGoal — до какой ступени игрок покупает манекены.
 local MatchRewards = require("../src/shared/MatchRewards")
 local function pace(matches, minutes, dummyGoal)

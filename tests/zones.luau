@@ -278,21 +278,21 @@ step(0.1)
 check(Fx.count() == 0, "лужа убрана, а вихрь остался")
 clean("лужа")
 
--- 7. Коридор испытаний: метка внутри зала, под картой рельефа нет
+-- 7. Арена: метка внутри арены, под картой рельефа нет
 t = part(TRIALS, "Telegraph", V(0.2, 20, 20), CFrame.new(0, 40.15, 1400) * DISC, Enum.PartType.Cylinder)
 workspace.CurrentCamera = { CFrame = CFrame.new(0, 60, 1430), CameraType = Enum.CameraType.Custom }
 show(TRIALS, t)
 step(0.5)
-check(Fx.count() > 0, "в Коридоре замах не виден")
+check(Fx.count() > 0, "на Арене замах не виден")
 at = t.Position
 remove(t)
 slam(at)
 step(0.3)
-check(#spikes() > 0, "в Коридоре удар без шипов")
+check(#spikes() > 0, "на Арене удар без шипов")
 for _, p in ipairs(spikes()) do
-	check(p.Y > 39, "в Коридоре шип ушёл под пол")
+	check(p.Y > 39, "на Арене шип ушёл под пол")
 end
-clean("Коридор")
+clean("Арена")
 workspace.CurrentCamera = { CFrame = CFrame.new(0, 20, 30), CameraType = Enum.CameraType.Custom }
 
 -- 8. Размах и рёв

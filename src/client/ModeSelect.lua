@@ -14,7 +14,7 @@
 --   obj.frame                  — корневой Frame "ModeSelect"
 --   obj:layout(compact)        — телефон: столбик 220 в ширину; компьютер: 420 по центру
 --   obj:refresh(lobby, info)   — info.zone (режим зоны, где стоит герой), info.panel (панель открыта),
---                                info.free, info.inMatch, info.away (своя база, Коридор), info.offerAgain
+--                                info.free, info.inMatch, info.away (своя база, Арена), info.offerAgain
 
 local ModeSelect = {}
 ModeSelect.__index = ModeSelect

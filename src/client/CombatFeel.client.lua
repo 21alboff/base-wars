@@ -777,7 +777,7 @@ local function onTelegraph(t)
 				local start = center - look * (size.Z / 2)
 				local creeps = workspace:FindFirstChild("Creeps")
 				if home and home ~= creeps then
-					-- Коридор испытаний: полосы бега сервер не рисует, смотрим, побежал ли зверь на самом деле
+					-- Арена гладиаторов: полосы бега сервер не рисует, смотрим, побежал ли зверь на самом деле
 					task.delay(0.12, function()
 						for _, m in ipairs(home:GetChildren()) do
 							local r = m:IsA("Model") and m:FindFirstChild("HumanoidRootPart")
@@ -858,7 +858,7 @@ task.spawn(function()
 	end
 end)
 
--- В Коридоре испытаний метки лежат внутри зала
+-- На Арене метки лежат внутри зала
 task.spawn(function()
 	local trials = workspace:WaitForChild("TrialCorridors", 120)
 	if trials then

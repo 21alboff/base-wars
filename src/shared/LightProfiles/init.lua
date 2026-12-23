@@ -1,5 +1,5 @@
 -- ModuleScript "LightProfiles" -> ReplicatedStorage.Shared
--- Профили света: Lobby (площадь лобби и поле боя) и по одному на базу каждой расы. Памятка — docs/lighting.md.
+-- Профили света: Lobby (площадь лобби и поле боя) по одному на базу каждой расы и два у Арены. Памятка — docs/lighting.md.
 -- Модуль профиля возвращает только то, чем отличается от Lobby. Поле Lite — отличия в лёгкой графике (телефон),
 -- поле NoSky — отличия, если картинки неба не загрузились.
 -- Lobby ставит сервер (TerrainGen.applyLighting), остальные — LightDirector у одного игрока.
@@ -12,6 +12,8 @@ local PROFILES = {
 	Midnight = require(script:WaitForChild("Midnight")),
 	Temple = require(script:WaitForChild("Temple")),
 	Pirates = require(script:WaitForChild("Pirates")),
+	Hypogeum = require(script:WaitForChild("Hypogeum")), -- подземелье Арены
+	Arena = require(script:WaitForChild("Arena")),
 }
 
 -- Картинки неба (tools/sky/make_sky.py): стороны, верх, низ. Sunset прописан ещё и в default.project.json,
