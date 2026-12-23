@@ -1835,7 +1835,15 @@ if SCENARIO == "light" then
 			Lite.set(false)
 		end
 	end }
+	local beat, last, jump = RS.Heartbeat.Wait, nil, 0
+	RS.Heartbeat = { Wait = function()
+		beat()
+		local c = air.Parent and air.Color or Lighting.FogColor
+		jump = last and math.max(jump, math.abs(c.R - last.R), math.abs(c.G - last.G), math.abs(c.B - last.B)) or 0
+		last = c
+	end }
 	Director.use("Temple")
+	assert(jump < 0.02, "цвет дымки меняется скачком: " .. jump)
 	assert(veil > 60 and veil < 300, "туман стоит кадров: " .. veil)
 	assert(air.Parent == Lighting and Lighting.FogEnd == 100000, "дымка базы не вернулась")
 	assert(Lighting.EnvironmentDiffuseScale == Profiles.get("Temple").SkyLight, "свет от неба не вернулся")

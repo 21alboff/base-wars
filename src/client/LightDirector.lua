@@ -30,6 +30,9 @@ local air = nil -- наша Atmosphere, пока она снята
 -- вместо Atmosphere стоит простой туман Lighting.Fog: он цвета неба не берёт. Свет от неба тоже выключен.
 local VEIL_FRAMES = 130
 local VEIL_SECONDS = 30 -- дольше не держим ни при какой частоте кадров
+-- Туман темнее дымки, поэтому дымка встаёт в его цвете и за это время доходит до своего; вместе с ней прибывает свет неба
+local EASE_FRAMES, EASE_SECONDS = 90, 1.5
+local shownProfile = nil -- профиль, который стоит сейчас
 
 local function restoreAir()
 	if air then
@@ -52,6 +55,27 @@ local function hideAir(profile)
 	Lighting.EnvironmentSpecularScale = 0
 end
 
+-- Плавно перейти от тумана к дымке. alive() — эта подмена ещё последняя
+local function easeAir(alive)
+	local from = Lighting.FogColor
+	local started, frames, k = os.clock(), 0, 0
+	while k < 1 and alive() do
+		frames += 1
+		k = math.min(1, math.max(frames / EASE_FRAMES, (os.clock() - started) / EASE_SECONDS))
+		local p, s = shownProfile, k * k * (3 - 2 * k)
+		local o = LightProfiles.object("BaseWarsAtmosphere")
+		if o then
+			o.Color = from:Lerp(LightProfiles.value("AtmosphereColor", p.AtmosphereColor), s)
+			o.Decay = from:Lerp(LightProfiles.value("AtmosphereDecay", p.AtmosphereDecay), s)
+		end
+		Lighting.EnvironmentDiffuseScale = p.SkyLight * s
+		Lighting.EnvironmentSpecularScale = p.SkyReflect * s
+		if k < 1 then
+			RunService.Heartbeat:Wait()
+		end
+	end
+end
+
 local function show()
 	local sky = LightProfiles.get(current).Sky
 	local state = skyState[sky]
@@ -60,6 +84,7 @@ local function show()
 	local profile = LightProfiles.get(current, { lite = LiteMode.isOn(), noSky = noSky })
 	restoreAir()
 	LightProfiles.apply(profile)
+	shownProfile = profile
 	-- новое небо или его картинки только что пришли: пересчёт начинается заново
 	local now = sky .. tostring(state == "ok")
 	local fresh = skyShown ~= now
@@ -82,6 +107,9 @@ local function show()
 			if mine == veil then
 				veiled = false
 				show()
+				easeAir(function()
+					return mine == veil
+				end)
 			end
 		end)
 	end

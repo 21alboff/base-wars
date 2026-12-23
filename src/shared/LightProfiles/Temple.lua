@@ -3,9 +3,12 @@
 return {
 	Sky = "Moon",
 	ClockTime = 3, -- лунный свет сбоку: лепит снег, скалы и крыши
-	Brightness = 1.7,
-	Ambient = { 74, 82, 124 },
-	OutdoorAmbient = { 98, 110, 164 }, -- темнее нельзя: на дворе не видно ступеней и соперника
+	Brightness = 2,
+	-- Фон один держит картинку, пока движок не зажёг огни, а при низком качестве графики и дальше:
+	-- темнее нельзя, у входа не видно героя и гоблина
+	Ambient = { 134, 144, 182 },
+	OutdoorAmbient = { 148, 158, 200 },
+	Exposure = 0.15,
 	SunColor = { 176, 196, 255 },
 	SkyLight = 0.45,
 	SkyReflect = 0.5,
@@ -16,7 +19,7 @@ return {
 	AtmosphereGlare = 0,
 	AtmosphereColor = { 104, 122, 184 },
 	AtmosphereDecay = { 58, 68, 128 },
-	Contrast = 0.16,
+	Contrast = 0.07, -- больше нельзя: контраст срезает тёмное в чёрное
 	Saturation = 0.14,
 	Tint = { 232, 236, 255 },
 	Bloom = 0.65,
@@ -28,10 +31,9 @@ return {
 	Clouds = 0,
 	-- на телефоне фонари не освещают снег: фон светлее
 	Lite = {
-		Brightness = 2.1,
-		Ambient = { 124, 134, 178 },
-		OutdoorAmbient = { 136, 148, 198 },
+		Ambient = { 152, 162, 200 },
+		OutdoorAmbient = { 168, 178, 218 },
 		AtmosphereDensity = 0.32,
 	},
-	NoSky = { SkyLight = 0, OutdoorAmbient = { 116, 128, 184 }, AtmosphereDensity = 0.4, AtmosphereHaze = 3 },
+	NoSky = { SkyLight = 0, OutdoorAmbient = { 168, 178, 218 }, AtmosphereDensity = 0.4, AtmosphereHaze = 3 },
 }
