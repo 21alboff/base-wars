@@ -51,6 +51,9 @@ local RED = rgb(186, 52, 44)
 local CREAM = rgb(240, 226, 196)
 local LEAF = rgb(62, 94, 48)
 
+-- Таблички под статуей, пока лучшего игрока нет
+LobbyCastle.EMPTY_PLATE = { name = "Место свободно", score = "побеждайте в 1 на 1 и 2 на 2" }
+
 -- Порталы вдоль стены: угол от кассы, цвет. mode — круг старта матча, which — вход в свой замок или Арена
 LobbyCastle.PORTALS = {
 	{ mode = "duel", deg = -30, color = rgb(226, 84, 64) },
@@ -495,8 +498,8 @@ local function monument(model, c)
 		plate.Name = "TopPlate"
 		local gui = face(plate, "TopLabel", rgb(36, 28, 26))
 		label(gui, "Rank", 0.05, 0.25, "ЛУЧШИЙ ИГРОК", Enum.Font.GothamBlack, rgb(255, 214, 110))
-		label(gui, "PlayerName", 0.31, 0.36, "Место свободно", Enum.Font.GothamBlack, rgb(255, 255, 255))
-		label(gui, "Score", 0.7, 0.23, "побеждайте в 1 на 1 и 2 на 2", Enum.Font.GothamBold, rgb(225, 215, 195))
+		label(gui, "PlayerName", 0.31, 0.36, LobbyCastle.EMPTY_PLATE.name, Enum.Font.GothamBlack, rgb(255, 255, 255))
+		label(gui, "Score", 0.7, 0.23, LobbyCastle.EMPTY_PLATE.score, Enum.Font.GothamBold, rgb(225, 215, 195))
 	end
 	LobbyStatue.knight(model, LobbyCastle.statueFrame())
 end
