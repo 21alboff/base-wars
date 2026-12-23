@@ -125,6 +125,12 @@ function MapGeo.new(Config)
 			end
 			table.insert(arenas, { x = s * c.x, z = c.z, h = sum / math.max(n, 1) })
 		end
+		if Map.EvenHills then
+			-- река извилистая, и у арен рядом с ней средняя высота сторон расходилась: ставим обе на одну
+			local a, b = arenas[#arenas - 1], arenas[#arenas]
+			local h = (a.h + b.h) / 2
+			a.h, b.h = h, h
+		end
 	end
 
 	function Geo.heightAt(x, z)
