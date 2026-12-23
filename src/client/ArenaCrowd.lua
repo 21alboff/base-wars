@@ -1,6 +1,7 @@
 -- ModuleScript "ArenaCrowd" -> StarterPlayerScripts.Client
 -- Зрители на трибунах арены. Живут только у этого игрока: сервер о них не знает, и сеть они не грузят.
 --   ArenaCrowd.fill(cf)     — рассадить вокруг арены (cf — её середина на песке); на слабом устройстве их меньше
+--   ArenaCrowd.refresh()    — пересадить, если сменилась графика или приехали модели
 --   ArenaCrowd.mood(name)   — "idle" ждут, "hush" замерли, "cheer" вскакивают, "boo" недовольны
 --   ArenaCrowd.wave()       — волна по трибунам от ворот (рёв босса)
 --   ArenaCrowd.step(dt)     — кадр; ArenaCrowd.clear() — убрать
@@ -24,6 +25,7 @@ local MOODS = { idle = { 0.14, 1.6, 0.35 }, hush = { 0, 1, 0 }, cheer = { 1.1, 7
 local DOWN = Vector3.new(0, -120, 0) -- сюда убирается поза, которой сейчас не видно
 local folder, parts, home, seat = nil, {}, {}, {}
 local figures = false
+local around, share = nil, nil -- середина арены и доля зрителей, с которыми рассажены
 local mood, waveAt, clock, acc, still = "idle", nil, 0, 0, false
 
 function ArenaCrowd.clear()
@@ -33,8 +35,14 @@ function ArenaCrowd.clear()
 	folder, parts, home, seat, waveAt = nil, {}, {}, {}, nil
 end
 
+local function hasFigures()
+	local models = ReplicatedStorage:FindFirstChild("ArenaModels")
+	return models ~= nil and #models:GetChildren() >= 16
+end
+
 function ArenaCrowd.fill(cf)
 	ArenaCrowd.clear()
+	around, share = cf, LiteMode.get("CrowdShare", 0.42)
 	folder = Instance.new("Folder")
 	folder.Name = "ArenaCrowd"
 	local rng = Random.new(7)
@@ -52,7 +60,7 @@ function ArenaCrowd.fill(cf)
 		table.insert(home, at)
 	end
 	local models = ReplicatedStorage:FindFirstChild("ArenaModels")
-	figures = models ~= nil and #models:GetChildren() >= 16
+	figures = hasFigures()
 	local function person(world)
 		local tall, i = rng:NextNumber(0.94, 1.08), rng:NextInteger(1, 8)
 		local turned = world * CFrame.Angles(0, rng:NextNumber(-0.35, 0.35), 0)
@@ -66,7 +74,7 @@ function ArenaCrowd.fill(cf)
 			table.insert(home, at)
 		end
 	end
-	for _, at in ipairs(Map.seats(LiteMode.get("CrowdShare", 0.42))) do
+	for _, at in ipairs(Map.seats(share)) do
 		local world = cf * at
 		local flat = cf:PointToObjectSpace(world.Position)
 		table.insert(seat, { phase = rng:NextNumber(0, 6.28), will = rng:NextNumber(), side = math.abs(math.atan2(flat.X, flat.Z)) / math.pi })
@@ -80,6 +88,14 @@ function ArenaCrowd.fill(cf)
 	end
 	folder.Parent = workspace
 	mood, still = "idle", false
+end
+
+function ArenaCrowd.refresh()
+	if folder and (share ~= LiteMode.get("CrowdShare", 0.42) or figures ~= hasFigures()) then
+		local was = mood
+		ArenaCrowd.fill(around)
+		mood = was
+	end
 end
 
 function ArenaCrowd.count()

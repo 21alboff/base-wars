@@ -3972,7 +3972,11 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		hV.Health = 0
 		hV.Died:__fire()
 		check("павший узнал, что группа бьётся", string.find(of(V, "State", function(d) return d.result end).result.text, "Группа ещё бьётся") ~= nil and last("State").run ~= nil)
-		Request:__fire(V, "leave") -- и вышла, а потом вернулась: старый бой её больше не касается
+		body, hV, rV = newBody() -- возродилась у манекена, вышла и вернулась: старый бой её больше не касается
+		V.Character = body
+		V.CharacterAdded:__fire(body)
+		step(0.3)
+		Request:__fire(V, "leave")
 		Trials.enter(V)
 		local n = 0
 		while gh.Health > 0 and n < 4000 do
@@ -3995,6 +3999,40 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		step(6)
 		check("после победы все внизу", last("State").arena == nil and of(B, "State").arena == nil)
 
+		-- Перенос Бори не сработал (его отменил другой): бой начинается без него и рассчитан на одного
+		local HeroesM = require("Heroes")
+		local realTeleport = HeroesM.teleport
+		local lost = { [B] = true }
+		HeroesM.teleport = function(p, ...)
+			if not lost[p] then
+				return realTeleport(p, ...)
+			end
+		end
+		hum.Health, hB.Health = 1000, 1000
+		mineA.reached = 10
+		onPad(5)
+		Request:__fire(A, "pad", 2, false)
+		onPad(5, rB)
+		step(Arena.COUNTDOWN + 0.5)
+		rB.CFrame = CFrame.new(0, 43, 1410)
+		step(2)
+		run = last("State").run
+		check("не доехал: бой без него, босс на одного", run ~= nil and #run.group == 1 and run.weakest == nil and #beasts() > 0
+			and math.abs(beasts()[1]:FindFirstChildOfClass("Humanoid").MaxHealth - Rules.packHp(5)[1]) < 0.01)
+		check("не доехал: остался внизу и знает почему", of(B, "State").run == nil and Trials.isInside(B)
+			and string.find(of(B, "State", function(d) return d.result end).result.text, "Встаньте на платформу") ~= nil)
+		Request:__fire(A, "leave")
+		step(3)
+		Trials.enter(A)
+		lost[A] = true
+		onPad(5)
+		Request:__fire(A, "start")
+		step(Arena.COUNTDOWN + 0.5)
+		root.CFrame = CFrame.new(0, 43, 1410)
+		step(4)
+		check("никто не доехал: боя нет, арена свободна", last("State").run == nil and #beasts() == 0)
+		HeroesM.teleport = realTeleport
+
 		-- Две группы сразу: у каждой своя арена
 		onPad(1)
 		Request:__fire(A, "start")
@@ -4011,6 +4049,47 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			free += string.sub(m.Name, 1, 6) == "Arena_" and 1 or 0
 		end
 		check("лишние арены убраны, одна про запас", free == 1)
+
+		-- Сменили графику посреди боя: зрителей сразу другое число, настроение прежнее
+		PlayersService.LocalPlayer = A
+		local gui = Instance.new("PlayerGui")
+		gui.Name, gui.Parent = "PlayerGui", A
+		local Seats, Lite = require("ArenaCrowd"), require("LiteMode")
+		Seats.fill(CFrame.new(0, 0, 3000))
+		local many = Seats.count()
+		Seats.refresh()
+		check("графика та же: никого не пересаживаем", Seats.count() == many)
+		game:GetService("RunService").Heartbeat.Wait = function() end -- лёгкий режим обходит мир порциями
+		Lite.set(not Lite.isOn())
+		Seats.refresh()
+		check("графику сменили: зрителей " .. many .. " и " .. Seats.count(), Seats.count() ~= many and Seats.count() > 0)
+		Lite.set(not Lite.isOn())
+		Seats.clear()
+
+		-- Модели скачались после постройки запасной арены: к следующему бою она строится заново
+		local HD = require("ArenaHD")
+		local ready, dressed = HD.ready, HD.arena
+		local before = ready() -- в trials@hd запасная уже с моделями: перестраивать нечего
+		local did = 0
+		HD.ready = function() return true end
+		HD.arena = function() did += 1 end
+		for _, m in ipairs(workspace.TrialCorridors:GetChildren()) do
+			if string.sub(m.Name, 1, 6) == "Arena_" then
+				m:SetAttribute("Old", true)
+			end
+		end
+		Trials.enter(A)
+		body, hum, root = newBody()
+		A.Character = body
+		A.CharacterAdded:__fire(body)
+		step(0.3)
+		onPad(1)
+		Request:__fire(A, "start")
+		step(Arena.COUNTDOWN + 0.5)
+		local name = last("State").arena
+		local now = name and workspace.TrialCorridors:FindFirstChild(name)
+		check("запасная арена получила модели", now ~= nil and (before and did == 0 or not before and did == 1 and now:GetAttribute("Old") == nil))
+		HD.ready, HD.arena = ready, dressed
 
 		for _, line in ipairs(checks) do
 			print("-- " .. line)
