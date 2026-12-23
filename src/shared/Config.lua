@@ -40,7 +40,8 @@ Config.Graphics = {
 	HealthBarDistance = 140,
 	-- Полоски над существами лагерей (CreepBars.client.lua): у целых ближе Near к герою, у раненых ближе Fight, не больше Max
 	CreepBars = { Near = 38, Fight = 75, Max = 6 },
-	SleeperView = 300, -- спящие боссы Коридора (TrialBoss.client.lua) дальше этого не рисуются
+	SleeperView = 300, -- спящие боссы Арены (TrialBoss.client.lua) дальше этого не рисуются
+	CrowdShare = 0.6, -- какая доля мест на трибунах Арены занята (ArenaCrowd)
 	TeamColors = { { 44, 86, 178 }, { 176, 44, 40 } }, -- цвет фигурок дальних бойцов (как Kit.Team)
 	-- Режим «Лёгкая графика» для слабых телефонов. Включается сам на телефоне и планшете, игрок
 	-- переключает его кнопкой «Графика» у правого края экрана или клавишей L. Значения ниже заменяют обычные.
@@ -52,7 +53,8 @@ Config.Graphics = {
 		HealthBarDistance = 100,
 		CreepBars = { Near = 30, Fight = 60, Max = 4 },
 		CreepView = 110, -- существа кэмпов дальше этого не двигаются
-		SleeperView = 130, -- на телефоне видны спящие своего и соседнего зала
+		SleeperView = 60, -- на телефоне видны спящие своей и соседних клеток
+		CrowdShare = 0.22,
 		CreepFull = 35, -- ближе этого двигаются каждый кадр, дальше 8–15 раз в секунду
 		BoneDistance = 60,
 		BoneHalfRateDistance = 30,
@@ -168,6 +170,11 @@ Config.Buildings = {
 -- Линии: 1 верх, 2 центр, 3 низ
 Config.LaneNames = { "Верх", "Центр", "Низ" }
 Config.LaneShort = { "В", "Ц", "Н" }
+-- Место линии на карте игрока. Своя база у всех слева, поэтому у красных карта повёрнута и линия 1 у них внизу.
+-- Все названия линий, которые видит игрок, берутся по этому номеру. Обратный перевод (место → линия) такой же.
+function Config.lanePlace(lane, side)
+	return side == 2 and 4 - lane or lane
+end
 
 -- География карты. Синяя база слева (X < 0), красная справа.
 Config.Map = {
@@ -485,7 +492,7 @@ Config.Creeps = {
 		{ kind = "golem", level = 3, x = 120, z = -35 }, -- перед стеной у центральной линии
 		{ kind = "golemBoars", level = 4, x = 55, z = 65 }, -- лес между линиями ближе к середине
 		{ kind = "troll", level = 5, x = 55, z = -65 },
-		{ kind = "trollDen", level = 6, x = 38, z = 95 }, -- у моста нижней линии: сюда приходит бой (ближе к реке арена красных съезжала в воду)
+		{ kind = "trollDen", level = 6, x = 43, z = 97 }, -- у моста нижней линии: сюда приходит бой (ближе к реке арена красных съезжала на берег)
 		{ kind = "shrine", level = 7, x = 176, z = -147 }, -- в горах у края карты, над своим замком: подъём ~22 стада
 	},
 	-- Кто живёт в кэмпе каждого вида: { вид существа, сдвиг X, сдвиг Z }
@@ -578,42 +585,55 @@ Config.Army = {
 	choiceTime = 15, -- секунд на выбор нового бойца; не выбрал — берётся первый вариант
 	start = { { class = "Spear", rank = 1 }, { class = "Spear", rank = 1 }, { class = "Archer", rank = 1 } }, -- волна 1 уровня на каждую линию
 	perLevel = 0.06, -- каждый уровень: +6% HP и урона всей армии
-	-- Цена перехода на уровень (индекс — новый уровень) и два варианта на выбор.
-	-- add — боец, который добавляется в волну на каждую линию.
-	-- banner — знаменосец: свои рядом бьют сильнее. rotate — один такой боец на волну, линии по очереди.
-	-- veterans — все рекруты в волне становятся рангом II. bonus — добавка к силе всей армии.
+	-- Три шкалы армии (решение ilias): урон по врагам, урон по зданиям, прочность. Такие же очки видны у врага.
+	-- Очко урона: +damage к урону по бойцам; очко прочности гасит его и ещё чуть-чуть, но без урона у врага не даёт
+	-- ничего (BattleSim.edge); очко урона по зданиям: +building к урону по башням и воротам. Выходит круг:
+	-- прочность сильнее урона, урон сильнее осады, осада сильнее прочности. Проверяет tests/armyvalue.luau.
+	scales = { damage = 0.12, armor = 0.25, building = 1 },
+	-- Цена перехода на уровень (индекс — новый уровень), вопрос и три решения: каждое поднимает свою шкалу на очко.
+	-- add — боец, который добавляется в волну на каждую линию вместе с решением; grow — боец, который приходит с
+	-- уровнем при любом выборе; rotate — один такой на волну, линии по очереди. scene — кто в живой сценке на
+	-- карточке (CardScenes): us — наш боец, foe — враг (без них копейщики), count — сколько наших в кадре.
 	levels = {
-		[2] = { price = 21, options = {
-			{ name = "Осадное орудие", add = { class = "Siege", rank = 1 } },
-			{ name = "Ещё одна лучница", add = { class = "Archer", rank = 1 } },
+		[2] = { price = 21, ask = "Кого добавить к армии?", options = {
+			{ scale = "damage", name = "Меткая поддержка", icon = "unit_archer", scene = { us = "Archer" }, add = { class = "Archer", rank = 1 } },
+			{ scale = "building", name = "Осадный натиск", icon = "unit_siege", add = { class = "Siege", rank = 2 } },
+			{ scale = "armor", name = "Крепкий заслон", icon = "unit_spear", scene = { foe = "Archer" }, add = { class = "Spear", rank = 1 } },
 		} },
-		[3] = { price = 35, options = {
-			{ name = "Копейщик", add = { class = "Spear", rank = 1 } },
-			{ name = "Всадник", add = { class = "Cavalry", rank = 1 } },
+		[3] = { price = 42, grow = { class = "Spear", rank = 1 }, ask = "Что усилить?", options = {
+			{ scale = "damage", name = "Острые копья", icon = "sword", scene = { us = "Spear" } },
+			{ scale = "building", name = "Тараны", icon = "tower" },
+			{ scale = "armor", name = "Тяжёлые щиты", icon = "sk_shield", scene = { foe = "Spear" } },
 		} },
-		[4] = { price = 56, options = {
-			{ name = "Лучница", add = { class = "Archer", rank = 1 } },
-			{ name = "Знаменосец", note = "+10% урона своим рядом", add = { class = "Spear", rank = 1, banner = true } },
+		[4] = { price = 67, grow = { class = "Archer", rank = 1 }, ask = "Какой отдать приказ?", options = {
+			{ scale = "damage", name = "Решительная атака", icon = "horn", scene = { us = "Spear", count = 2 } },
+			{ scale = "building", name = "Осада крепости", icon = "castle" },
+			{ scale = "armor", name = "Умеренная оборона", icon = "army", scene = { foe = "Spear", count = 2 } },
 		} },
-		[5] = { price = 77, options = {
-			{ name = "Всадник", add = { class = "Cavalry", rank = 1 } },
-			{ name = "Осадное орудие", add = { class = "Siege", rank = 1 } },
+		[5] = { price = 92, ask = "Кого добавить к армии?", options = {
+			{ scale = "damage", name = "Конный рейд", icon = "unit_cavalry", scene = { us = "Cavalry", foe = "Archer" }, add = { class = "Cavalry", rank = 1 } },
+			{ scale = "building", name = "Стенобойный обоз", icon = "unit_siege", add = { class = "Siege", rank = 2 } },
+			{ scale = "armor", name = "Стена копий", icon = "unit_spear", scene = { foe = "Cavalry", count = 2 }, add = { class = "Spear", rank = 1 } },
 		} },
-		[6] = { price = 105, options = {
-			{ name = "Всадник ранга II", add = { class = "Cavalry", rank = 2 } },
-			{ name = "Лучница ранга II", add = { class = "Archer", rank = 2 } },
+		[6] = { price = 126, grow = { class = "Cavalry", rank = 2 }, ask = "Что усилить?", options = {
+			{ scale = "damage", name = "Тугие луки", icon = "sk_arrow", scene = { us = "Archer", count = 2 } },
+			{ scale = "building", name = "Огненные снаряды", icon = "tower" },
+			{ scale = "armor", name = "Стальные латы", icon = "sk_shield", scene = { foe = "Archer" } },
 		} },
-		[7] = { price = 133, options = {
-			{ name = "Копейщик ранга II", add = { class = "Spear", rank = 2 } },
-			{ name = "Осадное ранга II", add = { class = "Siege", rank = 2 } },
+		[7] = { price = 160, grow = { class = "Spear", rank = 2 }, ask = "Какой отдать приказ?", options = {
+			{ scale = "damage", name = "Большой штурм", icon = "horn", scene = { us = "Cavalry" } },
+			{ scale = "building", name = "Сломать стены", icon = "castle", scene = { count = 2 } },
+			{ scale = "armor", name = "Глухая оборона", icon = "army", scene = { foe = "Archer", count = 2 } },
 		} },
-		[8] = { price = 168, options = {
-			{ name = "Легенда расы", note = "ранг IV, одна на волну, линии по очереди", add = { class = "Cavalry", rank = 4, rotate = true } },
-			{ name = "Ветераны", note = "все рекруты в волне становятся рангом II", veterans = true },
+		[8] = { price = 202, ask = "Кого добавить к армии?", options = {
+			{ scale = "damage", name = "Старая гвардия", icon = "unit_archer", scene = { us = "Archer", count = 2 }, add = { class = "Archer", rank = 2 } },
+			{ scale = "building", name = "Великая осада", icon = "unit_siege", scene = { count = 2 }, add = { class = "Siege", rank = 3 } },
+			{ scale = "armor", name = "Железный кулак", icon = "unit_spear", scene = { foe = "Cavalry", count = 2 }, add = { class = "Spear", rank = 2 } },
 		} },
-		[9] = { price = 210, options = {
-			{ name = "Копейщик ранга II и +10% армии", add = { class = "Spear", rank = 2 }, bonus = 0.10 },
-			{ name = "Лучница ранга II и +10% армии", add = { class = "Archer", rank = 2 }, bonus = 0.10 },
+		[9] = { price = 252, grow = { class = "Cavalry", rank = 4, rotate = true }, ask = "Последний приказ", options = {
+			{ scale = "damage", name = "Решающий удар", icon = "battle", scene = { us = "Cavalry", count = 2 } },
+			{ scale = "building", name = "Падение крепости", icon = "castle", scene = { count = 2 } },
+			{ scale = "armor", name = "Последний рубеж", icon = "army", scene = { foe = "Cavalry", count = 2 } },
 		} },
 	},
 	-- Потолок дохода с леса (правка из внешнего ревью, A8): за ход в казну идёт полностью до cap золота с кэмпов,
@@ -681,7 +701,7 @@ Config.LaneDefense = {
 --   carry   — с каким золотом в кармане идти к казне (hard ещё и сразу, как хватает на новый уровень армии)
 --   cannonAt — столько врагов у внешних башен линии, и бот бежит за пушку (nil — не садится)
 --   fortify — укрепляет башню, если её пара проседает ниже fortifyBelow; horn — покупает Рог, когда можно
---   picks   — как выбирает уровни армии: random — наугад, plan — по готовому плану, counter — против состава врага
+--   picks   — как выбирает уровни армии: random — наугад, plan — по готовому плану, counter — в ответ на шкалы врага
 Config.Bot = {
 	default = "normal",
 	order = { "easy", "normal", "hard" },
@@ -713,8 +733,9 @@ Config.Bot = {
 			cannonAt = nil, fortify = false, horn = false, picks = "random", items = false,
 			armyFromTurn = 3, afterEnemy = 8, incomeMult = 0.6 },
 	},
-	-- План уровней армии для «Среднего»: номер варианта на каждом уровне
-	plan = { [2] = 2, [3] = 1, [4] = 2, [5] = 1, [6] = 1, [7] = 1, [8] = 1, [9] = 1 },
+	-- План решений армии для «Среднего»: 1 — урон по врагам, 2 — урон по зданиям, 3 — прочность.
+	-- «Сложный» отвечает на шкалы врага (BotBrain.pick), а план берёт, когда отвечать не на что.
+	plan = { [2] = 1, [3] = 3, [4] = 2, [5] = 1, [6] = 3, [7] = 2, [8] = 1, [9] = 2 },
 	-- Порядок покупки предметов по классу героя бота
 	builds = {
 		mage = { "sparkRing", "apprentice", "stormStaff", "starMantle", "stormEye", "eclipseCrown" },

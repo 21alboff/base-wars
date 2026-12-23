@@ -16,6 +16,7 @@ local Sim = require(Shared:WaitForChild("BattleSim")).new(Config)
 local Races = require(Shared:WaitForChild("Races"))
 local Army = require(Shared:WaitForChild("Army")).new(Config)
 local ArmyPower = require(Shared:WaitForChild("ArmyPower"))
+local ArmyAdvice = require(Shared:WaitForChild("ArmyAdvice"))
 local Visuals = require(script.Parent:WaitForChild("Visuals"))
 local Rooms = require(script.Parent:WaitForChild("Rooms")) -- каждый матч на своём сервере
 Visuals.buildLobby(Rooms.isMatchServer()) -- до всего остального: игрок, вошедший первым, должен появиться в лобби, а не на поле боя
@@ -59,6 +60,7 @@ local MoveEvent = Instance.new("UnreliableRemoteEvent")
 MoveEvent.Name = "Move"
 MoveEvent.Parent = remotes
 local LeaveCannonEvent = makeRemote("LeaveCannon") -- клиент -> сервер: встать из-за пушки (кнопка, прыжок)
+local MatchIntro = require(script.Parent:WaitForChild("MatchIntro")) -- заставка в начале матча (событие Intro создаёт сам)
 -- сервер -> клиент: раз в секунду сила обеих армий, башни, кэмпы, герои и точки бойцов для мини-карты
 -- (пачка Shared.ArmyPower.pack, ~0,6 КБ на 200 бойцов). Обычное событие: пачка бывает больше 900 байт.
 local IntelEvent = makeRemote("Intel")
@@ -132,7 +134,7 @@ task.spawn(function()
 	end
 end)
 
--- Страховка: герой появился вне замка-лобби, хотя он не в матче, не в своём замке и не в Коридоре
+-- Страховка: герой появился вне замка-лобби, хотя он не в матче, не в своём замке и не на Арене
 -- (вошёл раньше точки появления или запустил Studio кнопкой «Play Here»). Возвращаем его во двор.
 local function bringToLobby(player, character)
 	local function lost()
@@ -317,6 +319,21 @@ local function onSpawn(e)
 		end
 	end
 	e.bar = makeHealthBar(e.part, e.size[2] / 2 + 2, labelText)
+end
+
+-- Бойцы последнего решения армии: подпись золотая, чтобы игрок видел в бою, что дал его выбор
+local FRESH = Color3.fromRGB(255, 214, 110)
+local function markFresh(m)
+	for _, u in ipairs(m.units) do
+		if u.fresh and u.part then
+			u.fresh = nil
+			local gui = u.part:FindFirstChildOfClass("BillboardGui")
+			local label = gui and gui:FindFirstChildOfClass("TextLabel")
+			if label and m.players[u.side] then -- бойцов бота не красим: золотые — всегда чьё-то решение
+				label.TextColor3 = FRESH
+			end
+		end
+	end
 end
 
 local function onKill(e)
@@ -521,6 +538,9 @@ local function hornCheck(m, player)
 end
 
 local function sendState(m)
+	if not m.built then
+		return -- мир ждёт постройки или идёт заставка: ни баз, ни башен ещё нет, рассылать нечего
+	end
 	local now = os.clock()
 	local timeLeft = 0
 	if m.deadline then
@@ -589,8 +609,11 @@ local function sendState(m)
 					power = Army.multiplier(army),
 					choice = choice,
 					picks = army.picks,
+					pickLine = ArmyAdvice.packPicks(army.picks, army.level),
 				} or nil,
 				enemyArmyLevel = enemyArmy and enemyArmy.level or nil,
+				-- состав армии врага: он и так объявлен сообщением при каждом его новом уровне
+				enemyPickLine = enemyArmy and ArmyAdvice.packPicks(enemyArmy.picks, enemyArmy.level) or nil,
 				result = result,
 			})
 		end
@@ -602,7 +625,8 @@ end
 -- живых башен или замка (Shared.ArmyPower.forSide). Скрытые позиции до клиента не доходят.
 local campSpots = nil -- { { сторона, x, z } } в порядке Creeps.campList
 local function sendIntel(m)
-	local power = ArmyPower.compute(m.units)
+	local sc = m.scales
+	local power = ArmyPower.compute(m.units, sc and { Sim.edge(sc[1], sc[2]), Sim.edge(sc[2], sc[1]) })
 	local towers, towerSpots = { {}, {} }, { {}, {} }
 	for side = 1, 2 do
 		for lane = 1, 3 do
@@ -700,6 +724,9 @@ end
 local function processArmy(m)
 	local changed = false
 	local now = os.clock()
+	-- Боты отвечают на шкалы врага до этого шага. Иначе из двух решений в один миг синие ходили первыми, а красные
+	-- уже знали их ответ: два сложных бота играли 0 : 30.
+	local seen = { Army.scales(m.armies[1]), Army.scales(m.armies[2]) }
 	for side = 1, 2 do
 		local st = m.armies[side]
 		local def = botDef(m, side)
@@ -716,9 +743,10 @@ local function processArmy(m)
 		for _ = 1, 9 do -- запасы казны могут хватить на несколько уровней подряд
 			if not wait and not ahead() and Army.tryOpenChoice(st, now) then
 				changed = true
-				if not m.players[side] then
-					Army.vote(st, "bot", BotHero.pick(m, side, st.choice.level) or Army.botPick(st))
-				end
+			end
+			-- за сторону без людей решает бот, и тогда, когда последний игрок вышел при открытом выборе
+			if st.choice and not m.players[side] and st.choice.votes.bot == nil then
+				Army.vote(st, "bot", BotHero.pick(m, side, st.choice.level, seen[3 - side]) or Army.botPick(st))
 			end
 			local voters = votersOf(m, side)
 			local picked = Army.resolve(st, now, voters)
@@ -728,12 +756,14 @@ local function processArmy(m)
 			changed = true
 			local opt = Config.Army.levels[st.level].options[picked]
 			local text = string.format("Армия получила %d уровень: %s.", st.level, opt.name)
+			m.scales = { Army.scales(m.armies[1]), Army.scales(m.armies[2]) } -- очки действуют сразу на всю армию
+			local points = m.scales[side][opt.scale]
 			if m.players[side] then
-				m.messages[side] = text .. " Новые бойцы выйдут со следующей волной."
+				m.messages[side] = string.format("%s %s: теперь %d.", text, ArmyAdvice.SCALES[opt.scale].name, points)
 			end
 			local enemy = 3 - side
 			if m.players[enemy] then
-				m.messages[enemy] = string.format("Армия врага выросла до %d уровня (%s).", st.level, opt.name)
+				m.messages[enemy] = string.format("Армия врага: %d уровень. %s: теперь %d.", st.level, ArmyAdvice.SCALES[opt.scale].name, points)
 			end
 		end
 	end
@@ -847,6 +877,7 @@ local function spawnWaves(m)
 		Sim.spawnWave(m, side, Army.wave(st, m.waveIndex), Army.multiplier(st), Config.Army.maxAlivePerLane, Army.siegeMult(st))
 		Sim.hornWave(m, side)
 	end
+	markFresh(m)
 end
 
 -- Рог последнего рубежа стороны side на линии lane (игрок купил у гоблина или решил бот)
@@ -858,8 +889,8 @@ local function blowHorn(m, side, lane)
 	m.hornUsed[side] = true
 	Sim.horn(m, side, lane)
 	fx({ k = "horn", side = side, lane = lane }) -- звук Рога у обоих игроков (клиент Audio)
-	local mine = "Рог протрубил: у ворот " .. LANE_NAMES[lane] .. " линии встали защитники, башни бьют сильнее две волны."
-	local theirs = "Враг протрубил в Рог последнего рубежа на " .. LANE_NAMES[lane] .. " линии."
+	local mine = "Рог протрубил! Две волны ворота " .. LANE_NAMES[Config.lanePlace(lane, side)] .. " линии держат защитники, башни сильнее."
+	local theirs = "Враг протрубил в Рог последнего рубежа на " .. LANE_NAMES[Config.lanePlace(lane, 3 - side)] .. " линии."
 	m.messages[side] = mine
 	m.messages[3 - side] = theirs
 	m.dirty = true
@@ -970,8 +1001,8 @@ local function playMatch(m)
 	end
 	m.messages = {}
 	for side = 1, 2 do
-		m.messages[side] = "Враг играет за расу «" .. Races.get(m.races[3 - side]).name .. "». Армия выходит волнами сама. "
-			.. "Зачищайте кэмпы, несите золото в казну у алтаря (зажмите G) и выбирайте новых бойцов."
+		-- коротко: на телефоне сообщение боя занимает две строки по 50 букв. Клавишу сдачи подскажет казна
+		m.messages[side] = "Враг: " .. Races.get(m.races[3 - side]).name .. ". Зачищайте кэмпы и несите золото в казну у алтаря."
 	end
 	m.armies = { Army.newState(m.slots[1]), Army.newState(m.slots[2]) } -- цены уровней растут с числом героев стороны (Config.Army.teamPrice)
 	m.waveIndex = 0
@@ -1028,13 +1059,40 @@ local function playMatch(m)
 			task.spawn(Heroes.teleport, p, lobbySpawn.CFrame + Vector3.new(0, 4, 0))
 		end
 	end
+	-- Заставка для новичков: история двух королей на своей карте (замки Королевства и Детей Полуночи), её можно
+	-- пропустить. Идёт до постройки матча. Упала — матч идёт без неё.
+	local storyShown = false
+	-- Учебный матч полную не ждёт: новичок увидит её перед первым настоящим.
+	if m.botDifficulty ~= "tutorial" and MatchIntro.wantsStory(everyone(m)) then
+		storyShown = true
+		local storyFrom = os.clock()
+		local storyOk, storyErr = pcall(function()
+			Visuals.setRaces(MatchIntro.RACES[1], MatchIntro.RACES[2])
+			resetArena()
+			MatchIntro.story(everyone(m), function(p)
+				return teamSide(m, p)
+			end, arena, function()
+				return m.aborted
+			end)
+		end)
+		if not storyOk then
+			warn("Заставка матча: " .. tostring(storyErr))
+			MatchIntro.clear()
+		end
+		m.startedAt += os.clock() - storyFrom -- заставка не портит «самую быструю победу»
+	end
 	Visuals.setRaces(m.races[1], m.races[2]) -- замки перестраиваются, только если раса сменилась
 	resetArena()
+	local cardsOk, cardsErr = pcall(Visuals.buildCardModels) -- без них карточки прокачки показывают иконки
+	if not cardsOk then
+		warn("Модели для карточек: " .. tostring(cardsErr))
+	end
 	fxQueue = {}
 	table.clear(groundCache) -- мир могли перестроить между матчами: высоты земли меряются заново
 	m.buildingHpMult = Config.Army.buildingHpMult
 	Sim.buildBases(m)
 	Sim.startWar(m)
+	m.built = true
 	m.hornUsed = { false, false }
 	LaneDefense.setup(m, arena, {
 		Config = Config,
@@ -1066,6 +1124,22 @@ local function playMatch(m)
 			end
 			-- знамёна игроков у алтарей: алтари ставятся на первом ходу (BattleTurn)
 			pcall(Cosmetics.matchBanners, m.players)
+			-- Короткая заставка: чья Цитадель чья. Кто только что видел полную, идёт сразу к выбору класса.
+			if not storyShown then
+				local introFrom = os.clock()
+				local introOk, introErr = pcall(MatchIntro.play, everyone(m), function(p)
+					return teamSide(m, p)
+				end, m.races, function(e)
+					return Visuals.buildUnit(e, partCFrame(e), arena)
+				end, function()
+					return m.aborted
+				end)
+				if not introOk then
+					warn("Заставка матча: " .. tostring(introErr))
+					MatchIntro.clear()
+				end
+				m.startedAt += os.clock() - introFrom -- заставка не портит «самую быструю победу»
+			end
 			-- Выбор класса и первой способности до первой волны (отчёт dot 65): не дольше classPickTime,
 			-- раньше, если все выбрали. В учебном матче класс не спрашиваем.
 			local heroes = matchHeroes(m)
@@ -1360,7 +1434,7 @@ local function sendLobby(only)
 	local arena = arenaLine()
 	local roomState = ROOM and roomInfo() or nil
 	for _, p in ipairs(only and { only } or Players:GetPlayers()) do
-		local status, mode, position = "idle", nil, nil
+		local status, mode, position, lessonPlace = "idle", nil, nil, nil
 		if currentMatch and sideOf(currentMatch, p) then
 			status = "playing"
 		elseif moving[p] then
@@ -1369,12 +1443,22 @@ local function sendLobby(only)
 			local i = queueIndex(p)
 			if i then
 				status, mode, position = "queued", queue[i].mode, i
+				if mode == "tutorial" and currentMatch then
+					-- учебные бои идут по одному на арене лобби: место среди тех, кто ждёт эту же арену
+					lessonPlace = 0
+					for k = 1, i do
+						if queue[k].mode == "tutorial" or queue[k].here or not Rooms.canTeleport() then
+							lessonPlace += 1
+						end
+					end
+				end
 			end
 		end
 		LobbyEvent:FireClient(p, {
 			status = status,
 			mode = mode,
 			position = position,
+			lessonPlace = lessonPlace,
 			queueSize = #queue,
 			waiting = waiting,
 			waitingPvp = waiting.duel or 0,
@@ -1419,6 +1503,7 @@ local function runMatch(teams, botDifficulty, slots)
 	local ok, err = xpcall(playMatch, debug.traceback, m)
 	-- первым делом: матч упал в фазе выбора — следующий бой не заблокирован, даже если ниже что-то упадёт (отчёт dot 88, 95)
 	workspace:SetAttribute("ClassPickUntil", nil)
+	pcall(MatchIntro.clear)
 	workspace:SetAttribute("SideHeroes1", nil)
 	workspace:SetAttribute("SideHeroes2", nil)
 	-- пушки и якоря снимаем при любом конце матча, даже если playMatch упал (отчёт тестера 25)
@@ -1463,7 +1548,7 @@ local function runMatch(teams, botDifficulty, slots)
 		task.delay(m.aborted and 0 or 6, function()
 			for _, p in ipairs(back) do
 				-- тот же вопрос задаём и после подгрузки мира у героя (отчёт dot 80): пока грузилось,
-				-- игрок мог уйти в новый матч, на свою базу или в Коридор
+				-- игрок мог уйти в новый матч, на свою базу или в Арена
 				local function stillInLobby()
 					return p.Parent == Players and not (currentMatch and sideOf(currentMatch, p))
 						and p:GetAttribute("MatchSide") == nil and p:GetAttribute("InHomeBase") == nil
@@ -1724,7 +1809,7 @@ local function dropFromMatch(m, player, stillOnline)
 		else
 			m.messages[3 - side] = "Соперник вышел из матча. За его базу доигрывает бот."
 		end
-		if m.armies and m.phase ~= "ended" then
+		if m.built and m.phase ~= "ended" then -- до постройки боты встанут сами
 			fillBots(m, side, Config.Bot.default, left)
 		end
 		sendState(m)
@@ -1778,7 +1863,7 @@ local function enqueue(player, mode, difficulty)
 		members = Parties.members(party)
 		for _, p in ipairs(members) do
 			if moving[p] or (currentMatch and sideOf(currentMatch, p)) or p:GetAttribute("InHomeBase") ~= nil or p:GetAttribute("InTrials") ~= nil then
-				StateEvent:FireClient(player, { notice = p.DisplayName .. " сейчас занят: в матче, на своей базе или в Коридоре." })
+				StateEvent:FireClient(player, { notice = p.DisplayName .. " сейчас занят: в матче, на своей базе или на Арене." })
 				sendLobby(player)
 				return
 			end

@@ -12,6 +12,7 @@ local Debris = game:GetService("Debris")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local SoundBank = require(Shared:WaitForChild("SoundBank"))
+local SoundLoader = require(Shared:WaitForChild("SoundLoader"))
 local Geo = require(Shared:WaitForChild("MapGeo")).new(Config)
 local Map = Config.Map
 local BRIDGE_SIDE = 7 -- настил моста держит до 8 стадов от оси линии, берём с запасом
@@ -48,41 +49,17 @@ local rng = Random.new()
 ------------------------------------------------------------------
 local lastPlayed = {}
 
--- Какой из вариантов звука есть в этом клиенте: пробуем загрузить все и берём первый удачный.
--- Пока проверка идёт (до нескольких секунд после входа), звук молчит.
+-- Какой из вариантов звука есть в этом клиенте, решает общая очередь (Shared.SoundLoader).
+-- Пока проверка идёт, звук молчит; опоздавший зазвучит, когда загрузится.
 local soundId = {}
-local SoundService = game:GetService("SoundService")
 for name, list in pairs(SOUNDS) do
 	if type(list) == "string" then
 		list = { list }
 	end
-	if type(list) == "table" and #list > 0 then
-		task.spawn(function()
-			local probes = {}
-			for i, id in ipairs(list) do
-				local s = Instance.new("Sound")
-				s.Name = "Probe_" .. name .. i
-				s.SoundId = id
-				s.Volume = 0
-				s.Parent = SoundService
-				probes[i] = s
-			end
-			local deadline = os.clock() + 8
-			while not soundId[name] and os.clock() < deadline do
-				for i, s in ipairs(probes) do
-					if s.IsLoaded and s.TimeLength > 0 then
-						soundId[name] = list[i]
-						break
-					end
-				end
-				if not soundId[name] then
-					task.wait(0.25)
-				end
-			end
-			for _, s in ipairs(probes) do
-				s:Destroy()
-			end
-		end)
+	if type(list) == "table" then
+		SoundLoader.add(name, list, function(found)
+			soundId[name] = found
+		end, true)
 	end
 end
 

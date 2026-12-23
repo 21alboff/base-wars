@@ -438,7 +438,7 @@ local function spawnCamp(camp)
 	camp.clearedTurn = nil
 	camp.spawnTurn = workspace:GetAttribute("BattleTurn") or 1 -- с какой силой кэмп появился (BotHero передаёт мозгу бота)
 	camp.damageBy = {}
-	camp.botDealt = 0 -- урон героя-бота: золото кэмпа делится с ним
+	camp.botDealt = {} -- [герой-бот] = урон: золото кэмпа делится и с ботами
 	setMarkerVisible(camp, true)
 	-- Кэмпы матереют с ходами матча и крепче, если на стороне двое героев (Config.Creeps.scale,
 	-- тот же расчёт в BotBrain.campScale). Вне матча — обычная сила.
@@ -530,7 +530,7 @@ local function spawnCamp(camp)
 				camp.clearedAt = os.clock()
 				camp.clearedTurn = workspace:GetAttribute("BattleTurn")
 				setMarkerVisible(camp, false)
-				camp.botPart = Creeps.botShare(camp) -- до раздачи: damageBy после неё пуст
+				camp.botPart, camp.botParts = Creeps.botShares(camp) -- до раздачи: damageBy после неё пуст
 				if api and api.onCampCleared then
 					task.spawn(api.onCampCleared, camp)
 				end
@@ -634,34 +634,45 @@ end
 -- Удар героя бота: только урон, без тычка и без погони (существа гоняются лишь за игроками).
 -- Опыт бот считает сам, поэтому в hurtBy его нет. Урон копится в camp.botDealt: золото кэмпа делится между
 -- ботом и игроками по урону, а не выдаётся каждому целиком (отчёт dot 173).
-function Creeps.botHit(model, amount)
+function Creeps.botHit(model, amount, who)
 	local c = creeps[model]
 	if not c or c.hum.Health <= 0 then
 		return
 	end
 	c.lastHurt = os.clock() -- тролль не лечится, пока его бьют
-	c.camp.botDealt = (c.camp.botDealt or 0) + math.min(amount, c.hum.Health)
+	c.camp.botDealt[who] = (c.camp.botDealt[who] or 0) + math.min(amount, c.hum.Health)
 	c.hum:TakeDamage(amount)
 end
 
--- Доля золота кэмпа, которая причитается боту: его урон против урона игроков.
--- finishing — бот добивает кэмп сейчас: оставшееся здоровье зверей тоже его урон.
-function Creeps.botShare(camp, finishing)
-	local bot, people = camp.botDealt or 0, 0
+-- Доли золота кэмпа по урону: всем ботам вместе и { [бот] = доля } каждому, остальное игрокам.
+-- finisher — бот, который добивает кэмп сейчас: оставшееся здоровье зверей тоже его урон.
+function Creeps.botShares(camp, finisher)
+	local dealt, bots, people = {}, 0, 0
+	for who, d in pairs(camp.botDealt) do
+		dealt[who] = d
+	end
+	if finisher then
+		dealt[finisher] = dealt[finisher] or 0
+		for _, c in ipairs(Creeps.aliveIn(camp)) do
+			dealt[finisher] += c.hum.Health
+		end
+	end
+	for _, d in pairs(dealt) do
+		bots += d
+	end
 	for p, d in pairs(camp.damageBy) do
 		if typeof(p) == "Instance" and p.Parent then
 			people += d
 		end
 	end
-	if finishing then
-		for _, c in ipairs(Creeps.aliveIn(camp)) do
-			bot += c.hum.Health
-		end
+	local all = bots + people
+	if all <= 0 then
+		return 0, {}
 	end
-	if people <= 0 then
-		return 1
+	for who, d in pairs(dealt) do
+		dealt[who] = d / all
 	end
-	return bot / (bot + people)
+	return bots / all, dealt
 end
 
 -- Кэмп сейчас бьёт игрок: кто-то из зверей гонится за ним
@@ -1284,6 +1295,8 @@ local function think(c, now, list)
 			end
 			if calm then
 				camp.damageBy = {}
+				camp.botDealt = {}
+				camp.heals = (camp.heals or 0) + 1 -- мозг бота узнаёт, что его урон зажил
 				for _, m in ipairs(camp.members) do
 					local o = creeps[m]
 					if o then

@@ -1,32 +1,39 @@
 -- ModuleScript "Trials" -> ServerScriptService.Server
--- Коридор испытаний (этап В3, первая часть): вход из лобби, оружие Коридора вместо меча, манекен,
--- залы-уровни с таймером до ярости и существами, награды в профиль. Числа и правила — Shared.TrialRules,
--- оружие, манекены и бусты продаёт лавка гоблина (Shared.Economy).
+-- Арена гладиаторов (бывший Арена гладиаторов): вход из лобби, оружие Арены вместо меча, манекен, бои с десятью
+-- боссами в одиночку или группой до четырёх, таймер до ярости, награды в профиль.
+-- Числа и правила — Shared.TrialRules, группа и платформы — Shared.ArenaRules, размеры построек — Shared.ArenaMap.
+--
+--   подземелье (Hypogeum) одно на всех: манекен и стойка у каждого бойца, лавка огра, десять арок с платформами;
+--   арена (Arena) своя на каждый бой: группы не ждут друг друга.
 --
 -- Для других скриптов:
---   Trials.enter(player)            — перенести игрока в его коридор (строится при входе)
---   Trials.leave(player, toCFrame?) — вернуть из коридора: в toCFrame, на свою базу (HomeBase), или в лобби
---   Trials.isInside(player)         — игрок сейчас в Коридоре
--- Пока игрок в Коридоре, у него атрибут InTrials = true.
+--   Trials.enter(player)            — перенести игрока в подземелье (строится при первом входе)
+--   Trials.leave(player, toCFrame?) — вернуть: в toCFrame, на свою базу (HomeBase), или в лобби
+--   Trials.isInside(player)         — игрок сейчас на Арене (в подземелье или в бою)
+-- Пока игрок там, у него атрибут InTrials = true.
 --
--- Бой тот же, что в матче (клиент HeroCombat шлёт удары в HeroRemotes.Attack), но удары по манекену
--- и существам Коридора считает этот модуль, а не Heroes: урон берётся от оружия Коридора, а не от меча.
+-- Бой тот же, что в матче (клиент HeroCombat шлёт удары в HeroRemotes.Attack), но удары по манекенам
+-- и существам Арены считает этот модуль, а не Heroes: урон берётся от оружия Арены, а не от меча.
 -- Код лагерей и героя (Server.Heroes) не меняется.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local ServerScriptService = game:GetService("ServerScriptService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Combat = require(Shared:WaitForChild("HeroCombat")).new(Config)
 local Rules = require(Shared:WaitForChild("TrialRules"))
+local ArenaRules = require(Shared:WaitForChild("ArenaRules"))
+local Map = require(Shared:WaitForChild("ArenaMap"))
 local TrialBosses = require(Shared:WaitForChild("TrialBosses"))
 local Schema = require(Shared:WaitForChild("ProfileSchema"))
 local Races = require(Shared:WaitForChild("Races"))
 local HandGrip = require(Shared:WaitForChild("HandGrip"))
 local Build = require(script.Build)
+local Hypogeum = require(script.Hypogeum)
+local Arena = require(script.Arena)
+local ArenaHD = require(script.ArenaHD)
 local Monsters = require(script.Monsters)
 
 local Server = script.Parent
@@ -36,11 +43,10 @@ local Profiles = require(Server:WaitForChild("Profiles")) -- сохранени�
 local H = Config.Hero
 local Trials = {}
 
--- Где строятся коридоры: далеко за краем карты, чтобы карта не подгружалась и не отнимала кадры.
--- По полосе на игрока: три в ряд по X, дальше следующий ряд по Z.
-local AREA = Vector3.new(0, 40, 1400)
-local SLOT_X = 110
-local SLOT_Z = 720 -- длина коридора из 10 залов 640
+-- Далеко за краем карты, чтобы карта не подгружалась и не отнимала кадры. Арены стоят в ряд над подземельем.
+local HUB = Vector3.new(0, 40, 1500)
+local ARENA = Vector3.new(0, 110, 1500)
+local ARENA_STEP = 1000 -- вокруг каждой арены стоит город
 
 ------------------------------------------------------------------
 -- Remote-события
@@ -48,11 +54,11 @@ local SLOT_Z = 720 -- длина коридора из 10 залов 640
 local remotes = Instance.new("Folder")
 remotes.Name = "TrialRemotes"
 remotes.Parent = ReplicatedStorage
-local StateEvent = Instance.new("RemoteEvent") -- сервер -> клиент: состояние Коридора для интерфейса
+local StateEvent = Instance.new("RemoteEvent") -- сервер -> клиент: состояние Арены для интерфейса
 StateEvent.Name = "State"
 StateEvent.Parent = remotes
-local RequestEvent = Instance.new("RemoteEvent") -- клиент -> сервер: "leave", "state", "skip" (пропустить выход босса)
-RequestEvent.Name = "Request"
+local RequestEvent = Instance.new("RemoteEvent") -- клиент -> сервер: "leave", "state", "skip" (пропустить выход босса),
+RequestEvent.Name = "Request" -- "pad" (size, friends), "start", "cancel" — платформа, слушаются только старшего
 RequestEvent.Parent = remotes
 
 local heroRemotes = ReplicatedStorage:WaitForChild("HeroRemotes")
@@ -67,27 +73,95 @@ folder.Parent = workspace
 ------------------------------------------------------------------
 -- Сессии
 ------------------------------------------------------------------
-local sessions = {} -- [Player] = сессия
-local usedSlots = {} -- [номер] = true
+local sessions = {} -- [Player] = { player, spot, attack, fight, pad, dirtyBoard, dirtyState }
 local introSeen = {} -- [Player] = { [зал] = true }: полный выход босса уже показан, дальше короткий
-local owners = {} -- [Model] = { session, monster? } — по кому из Коридора можно бить
+local owners = {} -- [Model] = { fight, monster } или { spot }: по кому на Арене можно бить
+local fights = {} -- [бой] = true
+local arenas = {} -- [номер места] = арена; busy — в ней идёт бой
+local hub = nil -- подземелье, строится при первом входе
+local pads = {} -- [зал] = платформа ArenaRules
+local spotOwner = {} -- [номер места бойца] = Player
 
-local function slotOrigin(slot)
-	local col = (slot - 1) % 3 - 1 -- -1, 0, 1
-	local row = math.floor((slot - 1) / 3)
-	return AREA + Vector3.new(col * SLOT_X, 0, row * SLOT_Z)
+local function buildHub()
+	if hub then
+		return
+	end
+	hub = Hypogeum.build(HUB, folder)
+	for hall, def in ipairs(Rules.Levels) do
+		pads[hall] = ArenaRules.newPad()
+		for _, entry in ipairs(def.pack) do
+			Monsters.sleeper(entry[1], hub.at * Map.bed(hall, entry[2], entry[3]), hub.sleepers)
+		end
+	end
+	Monsters.seller(hub.seller, hub.model)
+	for i, spot in ipairs(hub.spots) do
+		owners[spot.dummy] = { spot = i }
+	end
+	ArenaHD.whenReady(function() -- подробные модели поверх деталей: сразу или когда скачаются
+		ArenaHD.hall(hub)
+		ArenaHD.share()
+		for _, spot in ipairs(hub.spots) do
+			spot.level = nil -- оружие на стойке сменить на подробное
+			Hypogeum.dressSpot(spot, spot.owner)
+		end
+	end)
+	hub.exitPrompt.Triggered:Connect(function(who)
+		Trials.leave(who)
+	end)
 end
 
-local function freeSlot()
+-- Свободная арена; пустые, кроме одной запасной, убираются в freeArena
+local function takeArena()
 	local i = 1
-	while usedSlots[i] do
+	while arenas[i] and arenas[i].busy do
 		i += 1
 	end
-	usedSlots[i] = true
-	return i
+	if arenas[i] and not arenas[i].hd and ArenaHD.ready() then -- запасная построена до того, как скачались модели
+		arenas[i].model:Destroy()
+		arenas[i] = nil
+	end
+	if not arenas[i] then
+		local col = math.floor(i / 2) * (i % 2 == 0 and 1 or -1)
+		arenas[i] = Arena.build(ARENA + Vector3.new(col * ARENA_STEP, 0, 0), folder, "Arena_" .. i)
+	end
+	arenas[i].busy = true
+	return arenas[i]
 end
 
--- Данные Коридора из профиля. Если профиль не загружен, работаем с временной таблицей до выхода из игры.
+local function freeArena(arena)
+	arena.busy = false
+	local spare = false
+	for i in pairs(table.clone(arenas)) do
+		if not arenas[i].busy then
+			if spare then
+				arenas[i].model:Destroy()
+				arenas[i] = nil
+			end
+			spare = true
+		end
+	end
+end
+
+-- Дружба спрашивается у Roblox один раз за пару: ответ идёт с задержкой, до него считаем «не друзья»
+local friends = {} -- [UserId меньшего .. ":" .. большего] = true / false
+local function isFriend(a, b)
+	local key = math.min(a.UserId, b.UserId) .. ":" .. math.max(a.UserId, b.UserId)
+	if friends[key] == nil then
+		friends[key] = false
+		task.spawn(function()
+			local ok, yes = pcall(a.IsFriendsWith, a, b.UserId)
+			if ok then
+				friends[key] = yes == true
+			else
+				task.wait(5)
+				friends[key] = nil -- Roblox не ответил: спросим ещё раз
+			end
+		end)
+	end
+	return friends[key]
+end
+
+-- Данные Арены из профиля. Если профиль не загружен, работаем с временной таблицей до выхода из игры.
 local localData = {} -- [Player] = профиль по умолчанию
 local function trialsOf(player)
 	local data = Profiles and Profiles.get(player)
@@ -102,7 +176,7 @@ local function trialsOf(player)
 	return d.trials, d
 end
 
--- Изменить данные Коридора: fn(trials, data) — мгновенно, без ожиданий
+-- Изменить данные Арены: fn(trials, data) — мгновенно, без ожиданий
 local function updateTrials(player, fn)
 	if Profiles and Profiles.get(player) then
 		return Profiles.update(player, function(data)
@@ -156,19 +230,49 @@ local function sendState(player, extra)
 		elixirs = trials.elixirs,
 		reached = trials.reached or 1,
 		seals = data.currencies.seals or 0,
+		power2 = trials.power2 == true,
 	}
-	if s and s.run then
+	payload.best = {}
+	for hall in ipairs(Rules.Levels) do
+		payload.best[hall] = trials.best and trials.best[tostring(hall)] or false
+	end
+	local fight = s and s.fight
+	if fight then
+		payload.arena = fight.arena.name
+	end
+	if fight and not fight.over then
+		local names = {}
+		for _, p in ipairs(fight.members) do
+			table.insert(names, { id = p.UserId, name = p.DisplayName or p.Name, alive = fight.inside[p] == true })
+		end
 		payload.run = {
-			level = s.run.level,
-			name = Rules.Levels[s.run.level].name,
-			endsAt = s.run.endsAt,
-			tip = Rules.Levels[s.run.level].tip,
-			elixir = s.run.elixir,
-			enraged = s.run.enragedAt ~= nil,
-			limit = s.run.limit,
-			intro = s.run.intro, -- пока идёт выход босса: { full, startAt }
-			count = #s.run.monsters,
+			level = fight.level,
+			name = Rules.Levels[fight.level].name,
+			endsAt = fight.endsAt,
+			tip = Rules.Levels[fight.level].tip,
+			elixir = fight.elixir,
+			enraged = fight.enragedAt ~= nil,
+			limit = fight.limit,
+			intro = fight.intro, -- пока идёт выход босса: { full, startAt }
+			count = #fight.monsters,
+			arena = fight.arena.name,
+			group = names,
+			slot = table.find(fight.members, player),
+			damage = math.floor(fight.power + 0.5),
+			weakest = fight.weakest, -- по чьей силе бьёт вся группа; nil — силы равны или бой одиночный
+			skips = fight.skipped,
 		}
+	end
+	local pad = s and s.pad and pads[s.pad]
+	if pad then
+		local list = {}
+		local shift = workspace:GetServerTimeNow() - os.clock() -- клиент считает по серверному времени
+		for _, p in ipairs(pad.members) do
+			local t = trialsOf(p)
+			table.insert(list, { id = p.UserId, name = p.DisplayName or p.Name, weapon = t.weapon, damage = math.floor(ArenaRules.power(t, s.pad) + 0.5) })
+		end
+		payload.pad = { hall = s.pad, members = list, size = pad.size, friends = pad.friends, startAt = pad.startAt and pad.startAt + shift or nil,
+			autoAt = pad.autoAt and pad.autoAt + shift or nil, refused = s.refused }
 	end
 	if extra then
 		for k, v in pairs(extra) do
@@ -182,48 +286,25 @@ local function formatTime(sec)
 	return string.format("%d:%02d", math.floor(sec / 60), math.floor(sec % 60))
 end
 
--- Ворота, таблички и доска в коридоре игрока по его прогрессу
-local function refreshCorridor(player)
+-- Табличка и стойка на месте бойца
+local function refreshSpot(player)
 	local s = sessions[player]
-	if not s then
+	if not s or not s.spot then
 		return
 	end
 	local trials = trialsOf(player)
 	local maxed = Rules.weaponNeed(trials.weapon) == nil
-	s.build.boardText.Text = string.format("%s\nУровень %d · урон %d\n%s\nМанекен ×%d\n\nБей манекен или купи оружие у гоблина в лобби",
-		Rules.weaponName(trials.weapon), trials.weapon, Rules.weaponDamage(trials.weapon, trials.power2),
-		maxed and "Лучшее оружие Коридора" or string.format("До уровня %d: %d%%", trials.weapon + 1, math.floor(Rules.progress(trials) * 100)),
-		Rules.dummyMult(trials))
-	for i, def in ipairs(Rules.Levels) do
-		local gate = s.build.gates[i]
-		local plate = s.build.plates[i]
-		local open = i <= (trials.reached or 1) and not s.run
-		local target = open and gate.open or gate.closed
-		if gate.door.CFrame ~= target then
-			gate.door.CFrame = target
-		end
-		gate.door.CanCollide = not open
-		local best = trials.best and trials.best[tostring(i)]
-		local lines = string.format("%d. %s\nОружие уровня %d · %d с", i, def.name, i, def.time)
-		if best then
-			lines ..= "\nЛучшее: " .. formatTime(best)
-		end
-		local unlocked = i <= (trials.reached or 1)
-		if not unlocked then
-			lines ..= "\nЗакрыто: пройди уровень " .. (i - 1)
-		end
-		plate.info.Text = lines
-		local diff = Rules.difficulty(trials, i)
-		plate.info.TextColor3 = not unlocked and Color3.fromRGB(150, 150, 150)
-			or diff == "ok" and Color3.fromRGB(170, 240, 150)
-			or diff == "hard" and Color3.fromRGB(255, 220, 110)
-			or Color3.fromRGB(255, 120, 100)
-		plate.prompt.Enabled = unlocked and not s.run
-	end
+	Hypogeum.dressSpot(hub.spots[s.spot], {
+		name = player.DisplayName or player.Name,
+		race = raceOf(player),
+		weapon = trials.weapon,
+		line = string.format("%s · урон %d%s", Rules.weaponName(trials.weapon), Rules.weaponDamage(trials.weapon, trials.power2),
+			maxed and "" or string.format(" · %d%%", math.floor(Rules.progress(trials) * 100))),
+	})
 end
 
 ------------------------------------------------------------------
--- Оружие Коридора вместо меча
+-- Оружие Арены вместо меча
 ------------------------------------------------------------------
 local function stickPart(name, size, cf, color, material)
 	local p = Instance.new("Part")
@@ -240,14 +321,7 @@ local function stickPart(name, size, cf, color, material)
 	return p
 end
 
--- Клинок, дубина или молот: { размер древка, размер навершия }
-local SHAPES = {
-	club = { Vector3.new(0.45, 3.6, 0.45), Vector3.new(0.8, 0.9, 0.8) },
-	blade = { Vector3.new(0.75, 3.6, 0.18), Vector3.new(0.45, 0.6, 0.18) },
-	hammer = { Vector3.new(0.35, 3.4, 0.35), Vector3.new(2, 1.2, 1.2) },
-}
-
--- Прячет меч героя и кладёт в руку оружие Коридора нужного уровня. Повторный вызов безопасен
+-- Прячет меч героя и кладёт в руку оружие Арены нужного уровня. Повторный вызов безопасен
 -- (рука могла смениться, оружие — вырасти).
 local function applyStick(character, level)
 	local hand = character:FindFirstChild("RightHand") or character:FindFirstChild("Right Arm")
@@ -269,7 +343,7 @@ local function applyStick(character, level)
 	end
 	if not stick then
 		local look = Rules.Weapons[level]
-		local shape = SHAPES[look.shape]
+		local shape = Build.SHAPES[look.shape]
 		local color = Color3.fromRGB(look.color[1], look.color[2], look.color[3])
 		local material = level == 1 and Enum.Material.Wood or look.shape == "hammer" and Enum.Material.Slate or Enum.Material.Metal
 		stick = Instance.new("Model")
@@ -328,210 +402,535 @@ end
 ------------------------------------------------------------------
 -- Бой уровня
 ------------------------------------------------------------------
--- Эффект попадания у одного игрока (Коридор видит только он). byPlayer = true: удар самого игрока,
--- у него тогда стоп-кадр, как в матче.
-local function broadcast(player, target, position, amount, label, note, byPlayer)
-	HitEvent:FireClient(player, {
-		attacker = byPlayer and player or nil,
-		target = target,
-		position = position,
-		amount = amount,
-		label = label,
-		note = note,
-	})
-end
-
--- В зал силы, лицом к манекену и залам. Камеру поворачивает клиент (TrialBoss): сама она смотрит куда смотрела.
-local function toHall(player, s)
-	Heroes.teleport(player, s.build.hallSpawn)
-	if sessions[player] == s then
-		sendState(player, { face = s.build.hallSpawn.LookVector })
-	end
-end
-
--- Спящие боссы стоят в залах, пока там нет боя
-local function putSleepers(s, level)
-	if s.sleepers[level] then
-		return
-	end
+-- Все, кто видит удар: группа в бою или те, кто стоит в подземелье
+local function watchers(fight)
 	local list = {}
-	for _, entry in ipairs(Rules.Levels[level].pack) do
-		local pos = s.build.rooms[level].center + Vector3.new(entry[2], 0, entry[3])
-		table.insert(list, Monsters.sleeper(entry[1], pos, s.sleeperFolder))
+	for p, s in pairs(sessions) do
+		if s.fight == fight then
+			table.insert(list, p)
+		end
 	end
-	s.sleepers[level] = list
+	return list
 end
 
-local function removeSleepers(s, level)
-	for _, model in ipairs(s.sleepers[level] or {}) do
-		model:Destroy()
+-- Эффект попадания. by — кто ударил: у него стоп-кадр, как в матче.
+local function broadcast(list, target, position, amount, label, note, by)
+	for _, p in ipairs(list) do
+		HitEvent:FireClient(p, {
+			attacker = by,
+			target = target,
+			position = position,
+			amount = amount,
+			label = label,
+			note = note,
+		})
 	end
-	s.sleepers[level] = nil
 end
 
-local REST_AFTER_WIN = 4 -- победитель ещё в зале: новый спящий появляется не сразу
+local function sendFight(fight, extra)
+	for _, p in ipairs(watchers(fight)) do
+		sendState(p, extra)
+	end
+end
 
-local function clearRun(s)
-	local run = s.run
-	if not run then
+-- Перенос по подземелью. Камеру поворачивает клиент (TrialBoss): сама она смотрит куда смотрела.
+local function toHub(player, s, cf)
+	Heroes.teleport(player, cf, function()
+		return sessions[player] == s and not s.fight
+	end)
+	if sessions[player] == s and not s.fight then
+		sendState(player, { face = cf.LookVector })
+	end
+end
+
+local function spotStand(s)
+	return s.spot and hub.spots[s.spot].stand or hub.spawn
+end
+
+-- столько секунд победители стоят под крики трибун, а после проигрыша видно, кто победил
+local CHEER, FALLEN = 5, 1.5
+
+-- Группа уходит с арены: живые возвращаются к своей арке, арена освобождается
+local function closeFight(fight)
+	if not fights[fight] then
 		return
 	end
-	for _, m in ipairs(run.monsters) do
+	fights[fight] = nil
+	for _, m in ipairs(fight.monsters) do
 		owners[m.model] = nil
 		Monsters.destroy(m)
 	end
-	s.run = nil
+	local back = hub.at * Map.before(fight.level)
+	-- перенос ждёт подгрузки до 5 с: арену отдаём, когда с неё ушёл последний, иначе она исчезнет у него под ногами
+	local leaving = 1
+	local function gone()
+		leaving -= 1
+		if leaving == 0 then
+			freeArena(fight.arena)
+		end
+	end
+	for i, p in ipairs(watchers(fight)) do
+		local s = sessions[p]
+		s.fight = nil
+		if aliveRoot(p) then
+			leaving += 1
+			task.spawn(function()
+				local ok, err = pcall(toHub, p, s, back * CFrame.new((i - 2) * 3, 3.5, 0)) -- состояние придёт после переноса
+				gone()
+				if not ok then
+					warn("Арена: возврат в подземелье не удался: " .. tostring(err))
+				end
+			end)
+		else
+			sendState(p)
+		end
+	end
+	gone()
 end
 
--- Конец боя: win — победа, иначе причина ("rage" / "dead" / "left")
-local function endRun(player, win, reason)
-	local s = sessions[player]
-	if not s or not s.run then
+local function giveReward(player, fight, seconds)
+	local level = fight.level
+	local def = Rules.Levels[level]
+	local lines = { string.format("Победа! %s за %s", def.name, formatTime(seconds)) }
+	if not ArenaRules.earned(fight.dealt[player] or 0, fight.total, fight.size) then
+		table.insert(lines, "Награды нет: вы почти не били босса. Нужна хотя бы четверть своей доли урона")
+		return lines
+	end
+	local raceId = raceOf(player)
+	local result = updateTrials(player, function(trials, data)
+		local unlocks = data and data.unlocks and data.unlocks.unitSkins
+		local r = Rules.recordWin(trials, level, seconds, unlocks, raceId, os.time())
+		if r and data and data.currencies then
+			Schema.addCurrency(data, "seals", r.seals)
+		end
+		return r
+	end)
+	if result then
+		if result.record then
+			table.insert(lines, "Новый рекорд")
+		end
+		table.insert(lines, result.capped and "Печати за повторы на сегодня собраны" or string.format("Печати: +%d", result.seals))
+		if result.skin then
+			local race = Races.List[raceId]
+			local unitName = race and race.units and race.units[def.skin.class] or def.skin.class
+			table.insert(lines, string.format("Открыт облик: %s «%s»", unitName, result.skinName))
+		end
+		if result.opened then
+			table.insert(lines, string.format("Открыта арка %s: %s", Map.roman(result.opened), Rules.Levels[result.opened].name))
+		end
+		if result.ups > 0 then
+			table.insert(lines, "Новое оружие: " .. Rules.weaponName(trialsOf(player).weapon))
+			applyStick(player.Character, trialsOf(player).weapon)
+		end
+	end
+	return lines
+end
+
+-- Конец боя для всей группы: win — победа, иначе причина ("rage" / "dead" / "left")
+local function endFight(fight, win, reason)
+	if fight.over then
 		return
 	end
-	local run = s.run
-	local level = run.level
-	local seconds = os.clock() - run.startedClock
-	clearRun(s)
-	task.delay(win and REST_AFTER_WIN or 0, function()
-		if sessions[player] == s and not (s.run and s.run.level == level) then
-			putSleepers(s, level)
-		end
-	end)
+	fight.over = true
+	fight.introUntil = nil
 	if win then
-		local raceId = raceOf(player)
-		local result = updateTrials(player, function(trials, data)
-			local unlocks = data and data.unlocks and data.unlocks.unitSkins
-			local r = Rules.recordWin(trials, level, seconds, unlocks, raceId, os.time())
-			if r and data and data.currencies then
-				Schema.addCurrency(data, "seals", r.seals)
-			end
-			return r
-		end)
-		local def = Rules.Levels[level]
-		local lines = { string.format("Победа! %s за %s", def.name, formatTime(seconds)) }
-		if result then
-			if result.record then
-				table.insert(lines, "Новый рекорд")
-			end
-			table.insert(lines, result.capped and "Печати за повторы на сегодня собраны" or string.format("Печати: +%d", result.seals))
-			if result.skin then
-				local race = Races.List[raceId]
-				local unitName = race and race.units and race.units[def.skin.class] or def.skin.class
-				table.insert(lines, string.format("Открыт облик: %s «%s»", unitName, result.skinName))
-			end
-			if result.opened then
-				table.insert(lines, string.format("Открыт уровень %d: %s", result.opened, Rules.Levels[result.opened].name))
-			end
-			if result.ups > 0 then
-				table.insert(lines, "Новое оружие: " .. Rules.weaponName(trialsOf(player).weapon))
-				applyStick(player.Character, trialsOf(player).weapon)
+		local seconds = os.clock() - fight.startedClock
+		for _, p in ipairs(fight.members) do -- павший, который успел побить босса, тоже победитель
+			local s = sessions[p]
+			if s and fight.fought[p] == s then -- вышел и вошёл снова: сессия уже другая, старый бой её не касается
+				local lines = giveReward(p, fight, seconds)
+				refreshSpot(p)
+				-- погибший мог уже начать другой бой: итог прежнего не прячет его подсказку и не будит новых зрителей
+				local late = s.fight ~= nil and s.fight ~= fight or nil
+				if late then
+					table.insert(lines, 1, "Прежняя группа победила")
+				end
+				sendState(p, { result = { win = true, late = late, text = table.concat(lines, "\n") } })
 			end
 		end
-		refreshCorridor(player)
-		sendState(player, { result = { win = true, text = table.concat(lines, "\n") } })
 	else
-		local weapon = trialsOf(player).weapon
-		local text = "Бой прерван"
-		if reason == "rage" then
-			text = weapon < level and string.format("Босс впал в ярость. Для зала %d нужно оружие уровня %d, у вас %d. Бейте манекен или загляните к гоблину", level, level, weapon)
-				or "Босс впал в ярость. Оружия хватает, не хватило ударов: бейте чаще, пока он открыт"
-		elseif reason == "dead" then
-			text = "Герой пал. Возвращайтесь к манекену и попробуйте снова"
+		for _, p in ipairs(watchers(fight)) do
+			local weapon = trialsOf(p).weapon
+			local text = "Бой прерван"
+			if reason == "rage" then
+				text = weapon < fight.level and string.format("Босс впал в ярость. Для арки %s нужно оружие уровня %d, у вас %d. Бейте манекен или загляните к огру", Map.roman(fight.level), fight.level, weapon)
+					or "Босс впал в ярость. Оружия хватает, не хватило ударов: бейте чаще, пока он открыт"
+			elseif reason == "dead" then
+				text = #fight.members > 1 and "Группа пала. Возвращайтесь к манекену и попробуйте снова" or "Герой пал. Возвращайтесь к манекену и попробуйте снова"
+			end
+			sendState(p, { result = { win = false, text = text } })
 		end
-		refreshCorridor(player)
-		sendState(player, { result = { win = false, text = text } })
 	end
+	task.delay(win and CHEER or FALLEN, closeFight, fight)
 end
 
--- Время зала вышло: босс краснеет, через ENRAGE_DELAY секунд герой погибает, где бы ни стоял.
+-- Все существа повержены
+local function won(fight)
+	if fight.intro or #fight.monsters == 0 then
+		return false
+	end
+	for _, m in ipairs(fight.monsters) do
+		if Monsters.alive(m) then
+			return false
+		end
+	end
+	return true
+end
+
+-- Игрок выбыл: погиб, вышел или ушёл в матч. Остальные бьются дальше.
+local function dropFighter(player, reason)
+	local s = sessions[player]
+	local fight = s and s.fight
+	if not fight or fight.over or not fight.inside[player] then
+		return
+	end
+	-- босс уже убит, но шаг боя ещё не наступил: сначала победа, потом уход (отчёт dot 183)
+	if won(fight) then
+		return endFight(fight, true)
+	end
+	fight.inside[player] = nil
+	if reason ~= "dead" then
+		fight.fought[player] = nil -- ушёл сам: победа группы ему не засчитывается
+	end
+	if next(fight.inside) == nil then
+		return endFight(fight, false, reason)
+	end
+	if reason == "dead" then
+		sendState(player, { result = { win = false, text = #fight.monsters > 0 and "Герой пал. Группа ещё бьётся: если победит, награда ваша" or "Герой пал до начала боя. Группа бьётся без вас" } })
+	end
+	sendFight(fight)
+end
+
+-- Время вышло: босс краснеет, через ENRAGE_DELAY секунд группа погибает, где бы ни стояла.
 -- Гибель задаёт сервер напрямую: блок, щит и уворот от ярости не спасают.
-local function startRage(player, s, now)
-	s.run.enragedAt = now
-	for _, m in ipairs(s.run.monsters) do
+local function startRage(fight, now)
+	fight.enragedAt = now
+	for _, m in ipairs(fight.monsters) do
 		Monsters.enrage(m)
 	end
-	sendState(player)
+	sendFight(fight)
 end
 
-local function finishRage(player)
-	endRun(player, false, "rage")
-	local root, hum, character = aliveRoot(player)
-	if root then
-		broadcast(player, character, root.Position, math.ceil(hum.Health), "heavy", "Ярость!")
-		hum.Health = 0
+local function finishRage(fight)
+	local list = watchers(fight)
+	local alive = {}
+	for p in pairs(fight.inside) do
+		local root, hum, character = aliveRoot(p)
+		if root then
+			table.insert(alive, { root = root, hum = hum, character = character })
+		end
+	end
+	endFight(fight, false, "rage")
+	for _, a in ipairs(alive) do
+		broadcast(list, a.character, a.root.Position, math.ceil(a.hum.Health), "heavy", "Ярость!")
+		a.hum.Health = 0
 	end
 end
 
-local function startRun(player, level)
-	local s = sessions[player]
-	if not s or s.run then
-		return
-	end
-	local trials = trialsOf(player)
-	if not Rules.canStart(trials, level) then
-		return
-	end
+-- Герой действительно стоит на арене, а не остался внизу
+local function arrived(player, fight)
 	local root = aliveRoot(player)
 	if not root then
+		return false
+	end
+	local rel = fight.arena.at:PointToObjectSpace(root.Position)
+	return Vector3.new(rel.X, 0, rel.Z).Magnitude <= Map.FLOOR + 5 and rel.Y > -3 and rel.Y < 40 -- под полом — ещё не на арене
+end
+
+-- Перенос на арену. Положением своего героя владеет клиент: пока он не узнал о переносе, он шлёт прежнее место и
+-- возвращает героя вниз. Поэтому после переноса герой HOLD секунд стоит на якоре у сервера, и клиенту спорить не с чем.
+local HOLD = 0.6
+local function carry(player, fight, cf)
+	local s = sessions[player]
+	local function valid()
+		return sessions[player] == s and s ~= nil and s.fight == fight and not fight.over and fight.inside[player] == true
+	end
+	for _ = 1, 3 do
+		if not valid() then
+			return
+		end
+		Heroes.teleport(player, cf, valid)
+		local root = valid() and aliveRoot(player)
+		if not root then
+			return
+		end
+		root.Anchored = true
+		root.CFrame = cf
+		task.wait(HOLD)
+		root.Anchored = false
+		if arrived(player, fight) then
+			return
+		end
+	end
+end
+
+-- Сила группы и здоровье босса по тем, кто в бою
+local function compose(fight, group)
+	local list, strongest = {}, 0
+	for i, p in ipairs(group) do
+		list[i] = trialsOf(p)
+		strongest = math.max(strongest, ArenaRules.power(list[i], fight.level))
+	end
+	local power, weak = ArenaRules.groupPower(list, fight.level)
+	fight.size, fight.power, fight.scale = #group, power, ArenaRules.bossScale(#group)
+	fight.weakest = strongest > power * 1.01 and (group[weak].DisplayName or group[weak].Name) or nil
+end
+
+-- Перенос не сработал: игрок остался внизу, бой идёт без него
+local function strand(player, fight)
+	fight.inside[player], fight.fought[player] = nil, nil
+	table.remove(fight.members, table.find(fight.members, player))
+	local s = sessions[player]
+	if s and s.fight == fight then
+		s.fight = nil
+		sendState(player, { result = { win = false, text = "Подъём на арену не удался. Встаньте на платформу ещё раз" } })
+	end
+end
+
+-- Платформа поехала: group — игроки, уровень каждому из них открыт (платформа других не берёт)
+local function startFight(level, group)
+	local members, list, full = {}, {}, false
+	for _, p in ipairs(group) do
+		local s = sessions[p]
+		if s and not s.fight and Rules.canStart(trialsOf(p), level) and aliveRoot(p) then
+			table.insert(members, p)
+			table.insert(list, (trialsOf(p)))
+		end
+	end
+	if #members == 0 then
 		return
 	end
 	local def = Rules.Levels[level]
-	local room = s.build.rooms[level]
-	local seen = introSeen[player] or {}
-	introSeen[player] = seen
-	local full = trials.best[tostring(level)] == nil and not seen[level] -- камера ведёт показ только при первой встрече
-	seen[level] = true
-	local run = {
-		level = level,
+	local fight = {
+		level = level, members = members, inside = {}, fought = {}, dealt = {}, total = 0, skips = {}, skipped = 0,
+		monsters = {}, arena = takeArena(),
 		startedClock = os.clock(),
-		monsters = {},
-		intro = { full = full },
 	}
-	s.run = run
-	run.elixir = Rules.elixirBonus(trials, level) -- выпивается в beginFight: выход до боя его не тратит (отчёт dot 160)
-	run.limit = def.time + run.elixir
-	refreshCorridor(player) -- ворота закрываются
-	Heroes.teleport(player, s.build.starts[level])
-	if sessions[player] ~= s or s.run ~= run then
-		return -- пока ждали перенос, игрок вышел или погиб
+	fights[fight] = true
+	compose(fight, members)
+	fight.elixir = 0
+	for i, p in ipairs(members) do
+		local s = sessions[p]
+		s.fight, s.pad, s.refused = fight, nil, nil
+		fight.inside[p], fight.fought[p] = true, s
+		local seen = introSeen[p] or {}
+		introSeen[p] = seen
+		-- камера ведёт показ, если хоть кто-то в группе видит этого босса впервые
+		full = full or (list[i].best[tostring(level)] == nil and not seen[level])
+		fight.elixir = math.max(fight.elixir, Rules.elixirBonus(list[i], level)) -- выпивается в beginFight: выход до боя его не тратит (отчёт dot 160)
 	end
+	fight.intro = { full = full }
+	fight.limit = def.time + fight.elixir
+
+	-- перенос ждёт подгрузки мира до 5 с у каждого: ведём всех сразу и начинаем, когда готов последний
+	local waiting, count = #members, #members
+	for i, p in ipairs(members) do
+		local s = sessions[p]
+		s.place = fight.arena.at * Map.start(i, count)
+		task.spawn(function()
+			carry(p, fight, s.place)
+			waiting -= 1
+		end)
+	end
+	local deadline = os.clock() + 9
+	-- функция переноса возвращается и тогда, когда никого не перенесла: верим только месту героя.
+	-- Все вернулись, а кого-то на арене нет — ещё секунда на случай запоздавшего положения.
+	local function missing()
+		for p in pairs(fight.inside) do
+			if not arrived(p, fight) then
+				return true
+			end
+		end
+		return false
+	end
+	while not fight.over and os.clock() < deadline and (waiting > 0 or missing()) do
+		if waiting == 0 then
+			deadline = math.min(deadline, os.clock() + 1)
+			waiting = -1
+		end
+		task.wait(0.1)
+	end
+	if fight.over then
+		return -- пока ждали перенос, все вышли или погибли
+	end
+	for _, p in ipairs(table.clone(members)) do
+		if fight.inside[p] and not arrived(p, fight) then
+			strand(p, fight)
+		end
+	end
+	if next(fight.inside) == nil then
+		return endFight(fight, false, "left")
+	end
+	-- кто-то вышел или не доехал, пока ждали: сила и здоровье босса по тем, кто остался
+	local here = {}
+	for _, p in ipairs(members) do
+		if fight.inside[p] then
+			table.insert(here, p)
+			introSeen[p][level] = true
+		else
+			fight.fought[p] = nil -- погиб до появления босса: в бою не был, награды за него нет
+		end
+	end
+	if #here < count then
+		compose(fight, here)
+	end
+
 	local hp = Rules.packHp(level)
-	removeSleepers(s, level)
 	for idx, entry in ipairs(def.pack) do
-		local pos = room.center + Vector3.new(entry[2], 0, entry[3])
+		local pos = (fight.arena.at * CFrame.new(Map.BOSS + Vector3.new(entry[2], 0, entry[3]))).Position
 		local flank = (idx - 1) * math.rad(70) * (idx % 2 == 0 and 1 or -1)
-		local m = Monsters.spawn(entry[1], pos, s.build.floorY, s.build.model, run.monsters, flank, hp[idx], idx)
+		local m = Monsters.spawn(entry[1], pos, fight.arena.floorY, fight.arena.model, fight.monsters, flank, hp[idx] * fight.scale.hp, idx)
 		m.home = pos
+		m.center, m.leash = fight.arena.at.Position, Map.LEASH
+		if fight.size > 1 then
+			Monsters.scale(m, fight.scale)
+		end
 		m.model:SetAttribute("OwnBar", #def.pack > 1 or nil) -- у одиночного босса хватает полосы вверху экрана
-		owners[m.model] = { session = s, monster = m }
-		table.insert(run.monsters, m)
+		owners[m.model] = { fight = fight, monster = m }
+		table.insert(fight.monsters, m)
 	end
-	-- Сначала выход босса, таймер зала пойдёт после него (beginFight)
+	-- Сначала выход босса, таймер боя пойдёт после него (beginFight)
 	local length = TrialBosses.timing(full).length
-	run.startedClock = os.clock()
-	run.introUntil = run.startedClock + length
-	run.intro.startAt = workspace:GetServerTimeNow()
-	run.endsAt = run.intro.startAt + length + run.limit
-	sendState(player, { started = level })
+	fight.startedClock = os.clock()
+	fight.introUntil = fight.startedClock + length
+	fight.intro.startAt = workspace:GetServerTimeNow()
+	fight.endsAt = fight.intro.startAt + length + fight.limit
+	sendFight(fight, { started = level })
 end
 
 -- Показ закончился или его пропустили: существа вступают в бой, пошло время до ярости
-local function beginFight(player, s)
-	local run = s.run
-	run.introUntil = nil
-	run.intro = nil
-	run.elixir = updateTrials(player, function(t)
-		return Rules.useElixir(t, run.level)
-	end) or 0
-	run.limit = Rules.Levels[run.level].time + run.elixir
-	for _, m in ipairs(run.monsters) do
+local function beginFight(fight)
+	fight.introUntil = nil
+	fight.intro = nil
+	fight.elixir = 0
+	for _, p in ipairs(fight.members) do -- один эликсир на группу: первого, у кого он есть
+		if fight.inside[p] and fight.elixir == 0 then
+			fight.elixir = updateTrials(p, function(t)
+				return Rules.useElixir(t, fight.level)
+			end) or 0
+		end
+	end
+	fight.limit = Rules.Levels[fight.level].time + fight.elixir
+	for _, m in ipairs(fight.monsters) do
 		Monsters.wake(m)
 	end
-	run.startedClock = os.clock()
-	run.endsClock = run.startedClock + run.limit
-	run.endsAt = workspace:GetServerTimeNow() + run.limit
-	sendState(player)
+	fight.startedClock = os.clock()
+	fight.endsClock = fight.startedClock + fight.limit
+	fight.endsAt = workspace:GetServerTimeNow() + fight.limit
+	sendFight(fight)
+end
+
+-- «Пропустить» засчитывается, когда нажали все, кто ещё в бою
+local function skipIntro(player)
+	local s = sessions[player]
+	local fight = s and s.fight
+	if not fight or not fight.introUntil or not fight.inside[player] then
+		return
+	end
+	fight.skips[player] = true
+	local all, n = true, 0
+	for p in pairs(fight.inside) do
+		all = all and fight.skips[p] == true
+		n += fight.skips[p] and 1 or 0
+	end
+	fight.skipped = n
+	if all then
+		beginFight(fight)
+	else
+		sendFight(fight)
+	end
+end
+
+------------------------------------------------------------------
+-- Платформы
+------------------------------------------------------------------
+-- На какой платформе стоит игрок
+local function padUnder(root)
+	local rel = hub.at:PointToObjectSpace(root.Position)
+	if rel.Y < -2 or rel.Y > Map.CEILING then
+		return nil
+	end
+	for hall = 1, Map.CELLS do
+		local p = Map.pad(hall):PointToObjectSpace(rel)
+		if math.max(math.abs(p.X), math.abs(p.Z)) <= Map.PAD_REACH then
+			return hall
+		end
+	end
+	return nil
+end
+
+local function stepPads(now)
+	local present, dirty = {}, {}
+	for player, s in pairs(sessions) do
+		local root = not s.fight and aliveRoot(player)
+		local hall = root and padUnder(root) or nil
+		if hall ~= s.pad then
+			local left = s.pad and pads[s.pad]
+			if root and left and left.startAt and table.find(left.members, player) then
+				s.missed = s.pad -- сошёл во время отсчёта: без объяснения кажется, что бой не запустился
+			end
+			s.pad, s.refused = hall, nil
+			s.arrived = now
+			dirty[player] = true
+		end
+		if hall then
+			if Rules.canStart(trialsOf(player), hall) then
+				present[hall] = present[hall] or {}
+				table.insert(present[hall], player)
+			elseif s.refused ~= "locked" then
+				s.refused = "locked"
+				dirty[player] = true
+			end
+		end
+	end
+	local groups = {}
+	for hall, pad in ipairs(pads) do
+		local list = present[hall] or {}
+		if #list > 0 or #pad.members > 0 then
+			table.sort(list, function(a, b)
+				local x, y = sessions[a].arrived, sessions[b].arrived
+				return x < y or x == y and a.UserId < b.UserId
+			end)
+			local changed, refused = ArenaRules.sync(pad, list, isFriend, now)
+			for _, p in ipairs(list) do
+				local s = sessions[p]
+				if changed or s.refused ~= refused[p] then
+					s.refused = refused[p]
+					dirty[p] = true
+				end
+			end
+			local group = ArenaRules.depart(pad, now)
+			if group then
+				table.insert(groups, { hall, group })
+			end
+		end
+	end
+	for _, g in ipairs(groups) do
+		task.spawn(startFight, g[1], g[2])
+	end
+	for player in pairs(dirty) do
+		local s = sessions[player]
+		if s and not s.fight then
+			sendState(player, s.missed and { missed = s.missed } or nil)
+			s.missed = nil
+		end
+	end
+end
+
+-- Команда старшего на платформе; остальным видно сразу
+local function padRequest(player, fn)
+	local s = sessions[player]
+	local pad = s and not s.fight and s.pad and pads[s.pad]
+	if not pad or pad.members[1] ~= player then
+		return
+	end
+	if fn(pad, os.clock()) then
+		for p, other in pairs(sessions) do
+			if other.pad == s.pad and not other.fight then
+				sendState(p)
+			end
+		end
+	end
 end
 
 ------------------------------------------------------------------
@@ -541,36 +940,34 @@ function Trials.isInside(player)
 	return sessions[player] ~= nil
 end
 
-local function onDummyHit(player, s, kind, combo, damage)
+local function onDummyHit(player, s, index, kind, combo, damage)
 	local hit = updateTrials(player, function(trials)
 		return Rules.hitDummy(trials, kind, combo, os.time())
 	end)
-	-- Манекен качается от удара
 	-- Манекен качается от удара вокруг основания
-	local dummy = s.build.dummy
-	local ground = s.build.dummyCf
-	local pivot0 = s.build.dummyPivot
+	local spot = hub.spots[index]
+	local dummy, ground, pivot0 = spot.dummy, spot.ground, spot.pivot
 	local token = {}
-	s.dummyToken = token
+	spot.token = token
 	task.spawn(function()
 		local tilt = kind == "heavy" and 14 or 7
 		for _, a in ipairs({ tilt, -tilt * 0.5, tilt * 0.2, 0 }) do
-			if not dummy.Parent or s.dummyToken ~= token then
+			if not dummy.Parent or spot.token ~= token then
 				return
 			end
 			dummy:PivotTo(ground * CFrame.Angles(math.rad(a), 0, 0) * ground:Inverse() * pivot0)
 			task.wait(0.05)
 		end
 	end)
-	local pos = s.build.dummyCf.Position + Vector3.new(0, 5, 0)
-	broadcast(player, dummy, pos, damage, kind == "heavy" and "heavy" or "light", nil, true)
+	local pos = ground.Position + Vector3.new(0, 5, 0)
+	broadcast({ player }, dummy, pos, damage, kind == "heavy" and "heavy" or "light", nil, player)
 	if hit and hit.stone then
-		broadcast(player, dummy, pos + Vector3.new(0, 3, 0), 0, nil, "Точильный камень: прокачка ×2")
+		broadcast({ player }, dummy, pos + Vector3.new(0, 3, 0), 0, nil, "Точильный камень: прокачка ×2")
 	end
 	if hit and hit.ups > 0 then
 		local weapon = trialsOf(player).weapon
 		applyStick(player.Character, weapon)
-		broadcast(player, dummy, pos + Vector3.new(0, 2, 0), 0, nil, "Новое оружие: " .. Rules.weaponName(weapon) .. "!")
+		broadcast({ player }, dummy, pos + Vector3.new(0, 2, 0), 0, nil, "Новое оружие: " .. Rules.weaponName(weapon) .. "!")
 	end
 	s.dirtyBoard = true
 	s.dirtyState = true
@@ -580,46 +977,22 @@ function Trials.enter(player)
 	if sessions[player] or player:GetAttribute("MatchSide") or workspace:GetAttribute("MatchRoom") then
 		return false
 	end
-	local root = aliveRoot(player)
-	if not root then
+	if not aliveRoot(player) then
 		return false
 	end
-	local slot = freeSlot()
-	local origin = slotOrigin(slot)
-	local s = {
-		player = player,
-		slot = slot,
-		build = Build.corridor(origin, folder),
-		attack = { lastAttack = -math.huge, lastHeavy = -math.huge, combo = 0, chargeStart = nil },
-	}
-	s.build.model.Name = "TrialCorridor_" .. player.UserId
-	s.sleepers = {}
-	s.sleeperFolder = Instance.new("Folder")
-	s.sleeperFolder.Name = "Sleepers"
-	s.sleeperFolder.Parent = s.build.model
-	for level in ipairs(Rules.Levels) do
-		putSleepers(s, level)
+	buildHub()
+	local s = { player = player, attack = { lastAttack = -math.huge, lastHeavy = -math.huge, combo = 0, chargeStart = nil } }
+	for i in ipairs(hub.spots) do
+		if not spotOwner[i] then
+			spotOwner[i], s.spot = player, i
+			break
+		end
 	end
 	sessions[player] = s
-	owners[s.build.dummy] = { session = s }
 	player:SetAttribute("InTrials", true)
-
-	s.build.exitPrompt.Triggered:Connect(function(who)
-		if who == player then
-			Trials.leave(player)
-		end
-	end)
-	for i, plate in ipairs(s.build.plates) do
-		plate.prompt.Triggered:Connect(function(who)
-			if who == player then
-				startRun(player, i)
-			end
-		end)
-	end
-
-	refreshCorridor(player)
+	refreshSpot(player)
 	applyStick(player.Character, trialsOf(player).weapon)
-	task.spawn(toHall, player, s)
+	task.spawn(toHub, player, s, spotStand(s)) -- сразу к своему манекену
 	sendState(player, { entered = true })
 	return true
 end
@@ -630,11 +1003,12 @@ function Trials.leave(player, toCFrame, silent)
 	if not s then
 		return
 	end
-	clearRun(s)
+	dropFighter(player, "left")
 	sessions[player] = nil
-	owners[s.build.dummy] = nil
-	usedSlots[s.slot] = nil
-	s.build.model:Destroy()
+	if s.spot then
+		spotOwner[s.spot] = nil
+		Hypogeum.dressSpot(hub.spots[s.spot], nil)
+	end
 	player:SetAttribute("InTrials", nil)
 	removeStick(player.Character)
 	if player.Parent then
@@ -667,9 +1041,9 @@ function Trials.leave(player, toCFrame, silent)
 end
 
 ------------------------------------------------------------------
--- Удары по манекену и существам Коридора
+-- Удары по манекену и существам Арены
 ------------------------------------------------------------------
--- Тот же удар, что ловит Server.Heroes: он сам пропускает цели Коридора (это не существа лагерей,
+-- Тот же удар, что ловит Server.Heroes: он сам пропускает цели Арены (это не существа лагерей,
 -- не солдаты и не герои), а мы пропускаем всё, кроме своих целей.
 AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 	local s = sessions[player]
@@ -710,8 +1084,8 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 	local sprint = flags.sprint == true and horizontal > hum.WalkSpeed * 0.6
 	local trials = trialsOf(player)
 	local base = Rules.weaponDamage(trials.weapon, trials.power2)
-	if s.run then
-		base *= Rules.levelShare(trials.weapon, s.run.level) -- оружие ниже уровня зала
+	if s.fight then
+		base = s.fight.power -- вся группа бьёт с силой самого слабого
 	end
 	local damage, crit = Combat.damage(base, kind, combo, falling)
 	local struck = 0 -- скольких существ уже задел этот взмах
@@ -722,7 +1096,7 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 	local seen = {}
 	for _, target in ipairs(targets) do
 		local own = typeof(target) == "Instance" and owners[target]
-		if own and own.session == s and not seen[target] then
+		if own and own.fight == s.fight and not seen[target] then
 			seen[target] = true
 			local troot = target.PrimaryPart
 			if troot then
@@ -734,17 +1108,20 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 					if own.monster then
 						local dir = offset.Magnitude > 1e-3 and offset.Unit or look
 						local power = struck == 0 and damage or damage * Rules.SIDE_SHARE
-						local dealt, shown = Monsters.damage(own.monster, power, dir, knock, sprint)
+						local dealt, shown = Monsters.damage(own.monster, power, dir, knock, sprint, player)
 						if dealt > 0 then
 							struck += 1
+							s.fight.dealt[player] = (s.fight.dealt[player] or 0) + dealt
+							s.fight.total += dealt
 							local label = crit and "crit" or kind
 							if shown and shown > math.ceil(power) then
 								label = "crit" -- открытый голем или оглушённый кабан: удар сильнее обычного
 							end
-							broadcast(player, target, troot.Position, shown or dealt, label, nil, true)
+							broadcast(watchers(s.fight), target, troot.Position, shown or dealt, label, nil, player)
 						end
-					elseif target == s.build.dummy then
-						onDummyHit(player, s, kind, combo, damage)
+					elseif own.spot and struck == 0 then -- за взмах засчитывается один манекен
+						struck = 1
+						onDummyHit(player, s, own.spot, kind, combo, damage)
 					end
 				end
 			end
@@ -760,16 +1137,25 @@ ActionEvent.OnServerEvent:Connect(function(player, action)
 	end
 end)
 
-RequestEvent.OnServerEvent:Connect(function(player, action)
+RequestEvent.OnServerEvent:Connect(function(player, action, size, friendsOnly)
 	if action == "leave" then
 		Trials.leave(player)
 	elseif action == "state" then
 		sendState(player)
 	elseif action == "skip" then
-		local s = sessions[player]
-		if s and s.run and s.run.introUntil then
-			beginFight(player, s)
-		end
+		skipIntro(player)
+	elseif action == "pad" then
+		padRequest(player, function(pad, now)
+			return ArenaRules.set(pad, player, size, friendsOnly, isFriend, now)
+		end)
+	elseif action == "start" then
+		padRequest(player, function(pad, now)
+			return ArenaRules.start(pad, player, now)
+		end)
+	elseif action == "cancel" then
+		padRequest(player, function(pad, now)
+			return ArenaRules.cancel(pad, player, now)
+		end)
 	end
 end)
 
@@ -783,12 +1169,14 @@ local function onCharacter(player, character)
 	end
 	local s = sessions[player]
 	if s then
-		-- Возродился (после гибели в бою) — снова в зал силы, с оружием
+		-- Возродился после гибели в бою: снова к своему манекену, с оружием. Группа, если жива, бьётся дальше
+		dropFighter(player, "dead") -- героя сменили без гибели: прежний тоже выбыл
+		s.fight = nil
 		task.defer(function()
 			if sessions[player] == s and character.Parent then
 				character:WaitForChild("HeroSword", 3)
 				applyStick(character, trialsOf(player).weapon)
-				toHall(player, s)
+				toHub(player, s, spotStand(s))
 			end
 		end)
 	end
@@ -802,10 +1190,7 @@ local function onCharacter(player, character)
 		end
 	end)
 	hum.Died:Connect(function()
-		local cur = sessions[player]
-		if cur and cur.run then
-			endRun(player, false, "dead")
-		end
+		dropFighter(player, "dead")
 	end)
 end
 
@@ -816,7 +1201,7 @@ local function onPlayer(player)
 	if player.Character then
 		task.spawn(onCharacter, player, player.Character)
 	end
-	-- Начался матч с этим игроком: Коридор закрывается, переносит игрока сервер боя
+	-- Начался матч с этим игроком: Арена его отпускает, переносит игрока сервер боя
 	player:GetAttributeChangedSignal("MatchSide"):Connect(function()
 		if player:GetAttribute("MatchSide") and sessions[player] then
 			Trials.leave(player, nil, true)
@@ -861,49 +1246,80 @@ RunService.Heartbeat:Connect(function(dt)
 	end
 	acc = 0
 	local now = os.clock()
-	for player, s in pairs(sessions) do
-		local run = s.run
-		if run and run.introUntil and now >= run.introUntil then
-			beginFight(player, s)
+	for fight in pairs(table.clone(fights)) do
+		-- герой оказался вне арены (клиент вернул его на прежнее место): переносим ещё раз, бой его не бросает
+		if not fight.over and #fight.monsters > 0 and now >= (fight.checkAt or 0) then
+			fight.checkAt = now + 1
+			for p in pairs(fight.inside) do
+				local s = sessions[p]
+				if s and s.place and not s.carrying and aliveRoot(p) and not arrived(p, fight) then
+					s.carrying = true
+					task.spawn(function()
+						carry(p, fight, s.place)
+						s.carrying = nil
+					end)
+				end
+			end
 		end
-		-- пока перенос не закончен, существ ещё нет; пока идёт показ, они стоят
-		if run and not run.intro then
-			local root = aliveRoot(player)
-			local hero = root and { player = player, root = root } or nil
+		if fight.introUntil and now >= fight.introUntil then
+			beginFight(fight)
+		end
+		-- пока перенос не закончен, существ ещё нет; пока идёт показ, они стоят; после победы их уже нет
+		if not fight.intro and not fight.over then
+			local heroes = {}
+			for _, p in ipairs(fight.members) do
+				local root = fight.inside[p] and aliveRoot(p)
+				if root then
+					table.insert(heroes, { player = p, root = root })
+				end
+			end
+			local list = watchers(fight)
 			api.broadcast = function(model, position, label)
-				broadcast(player, model, position, 0, label)
+				broadcast(list, model, position, 0, label)
 			end
 			local alive = 0
-			for _, m in ipairs(run.monsters) do
+			for _, m in ipairs(fight.monsters) do
 				if Monsters.alive(m) then
 					alive += 1
-					Monsters.think(m, now, hero, api)
+					Monsters.think(m, now, heroes, api)
 				end
 			end
-			if alive == 0 then
-				endRun(player, true)
-			elseif run.enragedAt then
-				if now >= run.enragedAt + Rules.ENRAGE_DELAY then
-					finishRage(player)
+			if fight.over then
+				continue -- последний герой погиб от этого удара
+			elseif alive == 0 then
+				endFight(fight, true)
+			elseif fight.enragedAt then
+				if now >= fight.enragedAt + Rules.ENRAGE_DELAY then
+					finishRage(fight)
 				end
-			elseif now >= run.endsClock then
-				startRage(player, s, now)
+			elseif now >= fight.endsClock then
+				startRage(fight, now)
 			end
 		end
-		-- Доска и полоска прокачки обновляются не чаще раза в полсекунды, чтобы частые удары не спамили сеть
-		if boardAcc >= 0.5 and sessions[player] == s then
+	end
+	if hub then
+		stepPads(now)
+	end
+	-- Табличка и полоска прокачки обновляются не чаще раза в полсекунды, чтобы частые удары не спамили сеть
+	if boardAcc >= 0.5 then
+		boardAcc = 0
+		for player, s in pairs(sessions) do
+			local t = trialsOf(player)
+			local owned = t.weapon .. (t.power2 and "x2" or "")
+			if s.owned and s.owned ~= owned then -- купил у огра или вырастил на манекене: сразу в руке и на стойке
+				applyStick(player.Character, t.weapon)
+				s.dirtyBoard, s.dirtyState = true, true
+			end
+			s.owned = owned
 			if s.dirtyBoard then
 				s.dirtyBoard = false
-				refreshCorridor(player)
+				refreshSpot(player)
 			end
 			if s.dirtyState then
 				s.dirtyState = false
 				sendState(player)
 			end
 		end
-	end
-	if boardAcc >= 0.5 then
-		boardAcc = 0
 	end
 end)
 

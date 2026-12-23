@@ -28,6 +28,9 @@ MODULES = {
     "Midnight": "src/shared/LightProfiles/Midnight.lua",
     "Temple": "src/shared/LightProfiles/Temple.lua",
     "Pirates": "src/shared/LightProfiles/Pirates.lua",
+    "HypogeumLight": "src/shared/LightProfiles/Hypogeum.lua",
+    "ArenaLight": "src/shared/LightProfiles/Arena.lua",
+    "ArenaHub": "src/client/ArenaHub.client.lua",
     "UiFit": "src/client/UiFit.lua",
     "OneWindow": "src/client/OneWindow.lua",
     "Theme": "src/client/Theme.lua",
@@ -37,6 +40,10 @@ MODULES = {
     "ModeSelect": "src/client/ModeSelect.lua",
     "Rooms": "src/server/Rooms.lua",
     "DraftUI": "src/client/DraftUI.client.lua",
+    "ArmyChoice": "src/client/ArmyChoice.lua",
+    "CardStage": "src/client/CardStage.lua",
+    "CardScenes": "src/shared/CardScenes.lua",
+    "ArmyAdvice": "src/shared/ArmyAdvice.lua",
     "LevelUpRules": "src/shared/LevelUpRules.lua",
     "XpShow": "src/client/XpShow.lua",
     "LevelShow": "src/client/LevelShow.lua",
@@ -65,8 +72,11 @@ MODULES = {
     "StatsUI": "src/client/StatsUI.client.lua",
     "PlayerStats": "src/shared/PlayerStats.lua",
     "TutorialUI": "src/client/TutorialUI.client.lua",
+    "IntroUI": "src/client/IntroUI.client.lua",
+    "Intro": "src/shared/Intro.lua",
     "Tutorial": "src/shared/Tutorial.lua",
     "SoundBank": "src/shared/SoundBank.lua",
+    "SoundLoader": "src/shared/SoundLoader.lua",
     "BattleFX": "src/client/BattleFX.client.lua",
     "StrikeFx": "src/client/StrikeFx.lua",
     "FxShapes": "src/shared/FxShapes.lua",
@@ -132,10 +142,23 @@ MODULES = {
     "TrialRules": "src/shared/TrialRules.lua",
     "TrialBosses": "src/shared/TrialBosses.lua",
     "TrialBoss": "src/client/TrialBoss.client.lua",
+    "MatchIntroRules": "src/shared/MatchIntroRules.lua",
+    "MatchIntro": "src/server/MatchIntro.lua",
+    "MatchIntroClient": "src/client/MatchIntro.client.lua",
+    "MatchIntroStory": "src/client/MatchIntroStory.lua",
+    "IntroRig": "src/shared/IntroRig.lua",
+    "IntroBones": "tests/preview/introbones.luau",
     "CreepLife": "src/client/CreepLife.client.lua",
     "TrialUI": "src/client/TrialUI.client.lua",
     "Trials": "src/server/Trials/init.lua",
     "Build": "src/server/Trials/Build.lua",
+    "Hypogeum": "src/server/Trials/Hypogeum.lua",
+    "ArenaHD": "src/server/Trials/ArenaHD.lua",
+    "ArenaShapes": "src/shared/ArenaShapes.lua",
+    "Arena": "src/server/Trials/Arena.lua",
+    "ArenaMap": "src/shared/ArenaMap.lua",
+    "ArenaRules": "src/shared/ArenaRules.lua",
+    "ArenaCrowd": "src/client/ArenaCrowd.lua",
     "Monsters": "src/server/Trials/Monsters.lua",
 }
 if os.path.exists(os.path.join(ROOT, "tests/preview/hdreal.luau")):
@@ -152,14 +175,20 @@ def bundle(scenario, driver="tests/preview/driver.luau", out="tests/preview/_bun
     parts = [open(os.path.join(ROOT, "tests/preview/shim.luau"), encoding="utf8").read()]
     parts.append("local __MODULES, __CACHE = {}, {}\nlocal function __req(n)\n\tif __CACHE[n] == nil then\n\t\tassert(__MODULES[n], 'нет модуля ' .. n)\n\t\t__CACHE[n] = __MODULES[n]()\n\tend\n\treturn __CACHE[n]\nend\n")
 
+    alias = {}
+
     def fix(src):
         def sub(m):
             expr = m.group(1)
             names = re.findall(r'"([A-Za-z_]\w*)"', expr) or re.findall(r"\.([A-Za-z_]\w*)", expr)
-            return '__req("%s")' % names[-1]
+            return '__req("%s")' % alias.get(names[-1], names[-1])
         return REQ.sub(sub, src)
 
     for name, path in MODULES.items():
+        if path.endswith("LightProfiles/init.lua"):  # эти два имени заняты постройками Арены
+            alias = dict(Hypogeum="HypogeumLight", Arena="ArenaLight")
+        else:
+            alias = {}
         src = fix(open(os.path.join(ROOT, path), encoding="utf8").read())
         parts.append("__MODULES[%r] = function()\nlocal script = {}\n%s\nend\n" % (name, src))
     drv = fix(open(os.path.join(ROOT, driver), encoding="utf8").read())
@@ -467,9 +496,13 @@ VIEWS = {
     "trials": [],
     # выход босса глазами игрока: trialintro@зал:секунда, например trialintro@5:4.2; камеру сообщает сам сценарий
     "trialintro": [("shot", None, None)],
-    # коридор первого игрока: origin (-110, 40, 1400), вдоль +Z
-    "trialsview": [("hall", (-98, 54, 1404), (-110, 44, 1426)), ("rooms", (-110, 95, 1420), (-110, 40, 1520)),
-                   ("boar", (-100, 50, 1564), (-110, 42, 1592)), ("far", (-110, 100, 1640), (-110, 40, 1735))],
+    # заставка матча глазами игрока: matchintro@раса+раса:full1:20.5 — вид заставки, сторона игрока, секунда
+    "matchintro": [("shot", None, None)],
+    # постройки Арены без боя. Подземелье: центр (0, 40, 1500), сама арена: (0, 110, 1500)
+    "arenaview": [("hall", (24, 53, 1434), (-12, 43, 1384)), ("ogre", (-20, 47, 1412), (-30, 46, 1436)), ("spot", (6, 46, 1396), (-7, 45, 1378)),
+                  ("gallery", (91, 48, 1476), (88, 46, 1540)), ("arch", (55.6, 48.5, 1580.5), (38, 47, 1557)), ("cell", (49, 48, 1566.5), (30, 43, 1546)),
+                  ("sand", (0, 118, 1476), (0, 124, 1547)), ("stands", (30, 122, 1520), (-40, 128, 1470)), ("wide", (-10, 200, 1395), (0, 112, 1505))],
+    "arenatop": [("top", (0, 330, 1470), (0, 40, 1489)), ("slant", (0, 180, 1310), (0, 40, 1470))],
     "houses": [("p1", (-260, 22, -18), (-260, 6, -52)), ("p2", (-260, 22, 18), (-260, 6, 52)), ("p3", (-274, 20, -6), (-296, 6, -31)),
                ("p4", (-274, 20, 6), (-296, 6, 31)), ("all", (-200, 80, 0), (-275, 4, 0)),
                ("d1", (-260, 17, -32), (-260, 14, -52)), ("d2", (-260, 17, 32), (-260, 14, 52)), ("d3", (-291, 16, -19.5), (-296, 14, -31)),
@@ -480,7 +513,7 @@ VIEWS = {
     "homebase": [("top", (0, 330, -1799), (0, 10, -1800)), ("yard", (-20, 60, -1710), (0, 10, -1800)), ("plaza", (-30, 18, -1830), (-18, 8, -1856)),
                  ("gate", (0, 30, -1500), (0, 10, -1840))],
     "lobbycastle": [("spawn", (1446, 68, 30), (1560, 68, 0)), ("cliff", (1530, 72, 24), (1400, 72, -4)), ("shop", (1524, 68, 9), (1564, 66, 0)),
-                    ("portals", (1512, 70, 22), (1545, 68, -50)), ("edge", (1440, 66, 14), (1330, 74, -10)),
+                    ("portals", (1512, 70, 22), (1545, 68, -50)), ("edge", (1440, 66, 14), (1330, 74, -10)), ("lesson", (1462, 68, 16), (1452, 70, 49)),
                     ("over", (1330, 230, 190), (1520, 62, 0)), ("top", (1500, 330, 1), (1500, 50, 0)), ("falls", (1425, 95, 130), (1325, 45, 10)), ("falls2", (1425, 95, -130), (1325, 45, -10)), ("island", (1150, 420, 620), (1280, 70, 0))],
     "lobbyhd": [("spawn", (1446, 68, 30), (1560, 68, 0))],
     # голуби клюют, смена караула; lobbylife@fly — стая вспорхнула от игрока
@@ -522,7 +555,7 @@ if __name__ == "__main__":
         p = os.path.join(outdir, "%s_%s%s.png" % (base, name, ("_" + race.replace(":", "_")) if race else ""))
         if base in ("lobbycastle", "lobbylife", "home"):  # солнце игры (15:18) светит с запада; угол обзора камеры Roblox 70
             render(mesh, eye, target, p, fov=70, W=1400, H=788, sun=(-0.65, 0.65, 0.3))
-        elif base == "trialintro":
+        elif base in ("trialintro", "matchintro"):
             render(mesh, eye, target, p, fov=float(next(l for l in info if l.startswith("-- fov|"))[7:]), W=960, H=540, sun=(-0.4, 0.7, -0.5))
         else:
             render(mesh, eye, target, p)

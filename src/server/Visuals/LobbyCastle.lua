@@ -1,15 +1,15 @@
 -- Лобби — закрытая круглая площадь над обрывом, далеко за краем боевой карты (x = 1500). Здесь игроки появляются,
--- выбирают расу и режим, собирают группу; отсюда порталы ведут в бой, в свой замок и в Коридор испытаний.
+-- выбирают расу и режим, собирают группу; отсюда порталы ведут в бой, в свой замок и на Арену гладиаторов.
 -- С площади не выйти: с одной стороны стена города, с другой обрыв, по кругу невидимые преграды.
 -- В бой героев переносит сервер (к алтарю), после матча — обратно сюда.
 --
 -- Схема (вид сверху, CENTER — центр площади, радиус LobbyCastle.R):
 --      восток (+X): стена города, посередине касса гоблина; за стеной город террасами (Visuals/LobbyCity)
 --      вдоль стены от кассы к обрыву, по портальной арке на каждом месте:
---          к северу (-Z): «1 на 1», «1 против бота», Коридор испытаний
+--          к северу (-Z): «1 на 1», «1 против бота», Арена гладиаторов
 --          к югу (+Z):    «2 на 2», «2 против 2 ботов», «Мой замок»
 --      центр: статуя лучшего игрока (Visuals/LobbyStatue, выбирает TopPlayer.server.lua)
---      запад (-X): балюстрада над обрывом, внизу река, за ней замок
+--      запад (-X): балюстрада над обрывом, внизу река, за ней замок; перед ней портал «Учебный матч»
 --      точка появления — у обрыва, лицом к кассе: видно статую, порталы и город
 --
 -- Зона старта матча — светящийся круг перед порталом. Встал в круг — на экране открывается
@@ -51,14 +51,19 @@ local RED = rgb(186, 52, 44)
 local CREAM = rgb(240, 226, 196)
 local LEAF = rgb(62, 94, 48)
 
--- Порталы вдоль стены: угол от кассы, цвет. mode — круг старта матча, which — вход в свой замок или Коридор
+-- Таблички под статуей, пока лучшего игрока нет
+LobbyCastle.EMPTY_PLATE = { name = "Место свободно", score = "побеждайте в 1 на 1 и 2 на 2" }
+
+-- Порталы вдоль стены: угол от кассы, цвет. mode — круг старта матча, which — вход в свой замок или Арена
 LobbyCastle.PORTALS = {
 	{ mode = "duel", deg = -30, color = rgb(226, 84, 64) },
 	{ mode = "bot", deg = -54, color = rgb(236, 180, 60) },
-	{ which = "trials", deg = -78, color = rgb(255, 140, 60), title = "Коридор испытаний" },
+	{ which = "trials", deg = -78, color = rgb(255, 140, 60), title = "Арена гладиаторов" },
 	{ mode = "team", deg = 30, color = rgb(74, 130, 240) },
 	{ mode = "teambot", deg = 54, color = rgb(74, 200, 110) },
 	{ which = "home", deg = 78, color = rgb(150, 110, 240), title = "Мой замок" },
+	-- отдельно от стены, перед балюстрадой над обрывом: ближе всех к точке появления
+	{ which = "tutorial", deg = 134, r = 68.5, color = rgb(40, 200, 214), title = "Учебный матч" },
 }
 local ZONE_R, ZONE_AT = 7, 58 -- радиус круга и расстояние от центра площади
 
@@ -146,7 +151,7 @@ local function floor(model, c)
 	-- плиты по краю площади и бордюры поверх стыков колец: у каждого кольца свой рисунок брусчатки, без бордюра виден шов
 	site(model, "Lobby_Kerb", k.origin, { 146, 0.3, 146 }, { exact = true })
 	-- дорожки от центра к порталам и кассе
-	for _, deg in ipairs({ -78, -54, -30, 0, 30, 54, 78 }) do
+	for _, deg in ipairs({ -78, -54, -30, 0, 30, 54, 78, 134 }) do
 		local at = ring(deg, 41)
 		local p = Kit.new(site(model, "Lobby_Path", at, { 6, 0.34, 22 }, { exact = true }), at)
 		Kit.noShadow(p.box(6, 0.1, 22, 0, 0.27, 0, FLOOR_LIGHT, M.Pavement))
@@ -213,7 +218,7 @@ local function portals(model)
 	local zones = Instance.new("Folder")
 	zones.Name = "Zones"
 	for _, p in ipairs(LobbyCastle.PORTALS) do
-		local k = Kit.new(model, ring(p.deg, LobbyCastle.R - 1.6))
+		local k = Kit.new(model, ring(p.deg, p.r or LobbyCastle.R - 1.6))
 		local all = k
 		k = Kit.new(site(model, "Lobby_Portal", k.origin * CFrame.new(0, 0, -0.1), { 17.8, 21, 4.8 }, { exact = true, shadow = true }), k.origin)
 		-- арка: ступень, столбы, полукруглый верх из клиновых камней
@@ -254,7 +259,7 @@ local function portals(model)
 		sparks.EmissionDirection = Enum.NormalId.Front
 		sparks.Parent = veil
 		if p.which then
-			veil:SetAttribute("Portal", p.which) -- по нему HomeBaseServer и TrialServer вешают кнопку «Войти»
+			veil:SetAttribute("Portal", p.which) -- по нему HomeBaseServer, TrialServer и TutorialPortal вешают кнопку «Войти»
 		end
 
 		-- вывеска над аркой: название и сколько людей ждут
@@ -493,8 +498,8 @@ local function monument(model, c)
 		plate.Name = "TopPlate"
 		local gui = face(plate, "TopLabel", rgb(36, 28, 26))
 		label(gui, "Rank", 0.05, 0.25, "ЛУЧШИЙ ИГРОК", Enum.Font.GothamBlack, rgb(255, 214, 110))
-		label(gui, "PlayerName", 0.31, 0.36, "Место свободно", Enum.Font.GothamBlack, rgb(255, 255, 255))
-		label(gui, "Score", 0.7, 0.23, "побеждайте в 1 на 1 и 2 на 2", Enum.Font.GothamBold, rgb(225, 215, 195))
+		label(gui, "PlayerName", 0.31, 0.36, LobbyCastle.EMPTY_PLATE.name, Enum.Font.GothamBlack, rgb(255, 255, 255))
+		label(gui, "Score", 0.7, 0.23, LobbyCastle.EMPTY_PLATE.score, Enum.Font.GothamBold, rgb(225, 215, 195))
 	end
 	LobbyStatue.knight(model, LobbyCastle.statueFrame())
 end
@@ -565,7 +570,7 @@ function LobbyCastle.build(parent, room)
 	return model
 end
 
--- Портал «Мой замок» (home) или Коридора (trials): завеса, к которой крепится кнопка «Войти»
+-- Портал «Мой замок» (home), Арены (trials) или учебного матча (tutorial): завеса, к которой крепится кнопка «Войти»
 function LobbyCastle.portal(which)
 	local model = workspace:FindFirstChild("LobbyCastle")
 	for _, d in ipairs(model and model:GetChildren() or {}) do

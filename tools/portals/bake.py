@@ -11,7 +11,7 @@ import math, os, sys
 import numpy as np
 from PIL import Image, ImageFilter
 
-SCENES = ("duel", "team", "bot", "teambot", "trials", "home")
+SCENES = ("duel", "team", "bot", "teambot", "trials", "home", "tutorial")
 W, H = 10.2, 17.2  # окно портала в стадах
 
 

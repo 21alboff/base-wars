@@ -16,6 +16,7 @@ local Debris = game:GetService("Debris")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Bank = require(Shared:WaitForChild("SoundBank"))
+local SoundLoader = require(Shared:WaitForChild("SoundLoader"))
 if not Bank.Enabled then
 	return
 end
@@ -38,7 +39,8 @@ sfxGroup.Parent = SoundService
 ------------------------------------------------------------------
 -- Загрузка: какой вариант звука есть (ассет или встроенный файл)
 ------------------------------------------------------------------
-local resolved = {} -- [имя] = SoundId, который загрузился
+-- Очередь общая с BattleFX (Shared.SoundLoader): кто не успел загрузиться, пробуется снова
+local resolved = {} -- [имя] = SoundId, который можно играть
 for name, entry in pairs(Bank.Sfx) do
 	local list = {}
 	local id = Bank.assetId(entry)
@@ -48,39 +50,10 @@ for name, entry in pairs(Bank.Sfx) do
 	if entry.fallback then
 		table.insert(list, entry.fallback)
 	end
-	if #list > 0 then
-		resolved[name] = list[1] -- пока проверка идёт, пробуем основной
-		task.spawn(function()
-			local probes = {}
-			for i, sid in ipairs(list) do
-				local s = Instance.new("Sound")
-				s.SoundId = sid
-				s.Volume = 0
-				s.Parent = folder
-				probes[i] = s
-			end
-			local deadline = os.clock() + 10
-			local found = nil
-			while not found and os.clock() < deadline do
-				for i, s in ipairs(probes) do
-					if s.IsLoaded and s.TimeLength > 0 then
-						found = list[i]
-						break
-					end
-				end
-				if not found then
-					task.wait(0.25)
-				end
-			end
-			resolved[name] = found
-			if not found then
-				warn("[Audio] звук не загрузился: " .. name .. " (" .. list[1] .. ")")
-			end
-			for _, s in ipairs(probes) do
-				s:Destroy()
-			end
-		end)
-	end
+	resolved[name] = list[1] -- пока проверка идёт, пробуем основной
+	SoundLoader.add(name, list, function(found)
+		resolved[name] = found
+	end)
 end
 
 local lastPlayed = setmetatable({}, { __mode = "k" }) -- ключом бывает модель зверя: убитых не держим в памяти
@@ -192,7 +165,8 @@ local function setMusic(name)
 	if name == currentTrack then
 		return
 	end
-	local fade = Bank.MusicFade or 1.5
+	local entry = name and Bank.Music[name]
+	local fade = entry and entry.fade or Bank.MusicFade or 1.5
 	local old = currentTrack and tracks[currentTrack]
 	if old then
 		fadeTo(old, 0, fade)
@@ -206,7 +180,10 @@ local function setMusic(name)
 	currentTrack = name
 	local s = name and trackSound(name)
 	if s then
-		if not s.IsPlaying then
+		if entry.from then
+			s:Play()
+			s.TimePosition = entry.from -- музыка заставки каждый раз идёт с одного места, вместе со сценами
+		elseif not s.IsPlaying then
 			if s.IsPaused and s.TimePosition > 0 then
 				s:Resume()
 			else
@@ -259,8 +236,12 @@ local function lobbyRace()
 end
 
 local function pickMusic()
+	local intro = player:GetAttribute("IntroMusic")
+	if intro and Bank.Music[intro] then
+		return intro -- заставка матча: трек сцены ставит MatchIntro.client.lua
+	end
 	if player:GetAttribute("BossMusic") and player:GetAttribute("InTrials") then
-		return "Boss" -- бой в Коридоре: ставит TrialBoss с первого движения босса до конца боя
+		return "Boss" -- бой на Арене: ставит TrialBoss с первого движения босса до конца боя
 	end
 	if not state or state.phase == "ended" or not state.turn then
 		if endedAt and os.clock() - endedAt < 6 then
@@ -317,7 +298,16 @@ StateEvent.OnClientEvent:Connect(function(s)
 	setMusic(pickMusic())
 end)
 
-for _, name in ipairs({ "Race", "BossMusic", "InTrials" }) do
+-- полная заставка началась: её музыка скачивается заранее, пока экран ещё чёрный
+player:GetAttributeChangedSignal("MatchIntro"):Connect(function()
+	if Bank.MusicEnabled and player:GetAttribute("MatchIntro") == "full" then
+		for _, name in ipairs({ "IntroTense", "IntroDark", "IntroHero" }) do
+			trackSound(name)
+		end
+	end
+end)
+
+for _, name in ipairs({ "Race", "BossMusic", "InTrials", "IntroMusic" }) do
 	player:GetAttributeChangedSignal(name):Connect(function()
 		setMusic(pickMusic())
 	end)
@@ -587,7 +577,7 @@ local function rangedHero(p)
 	end
 	local HC = Config.HeroClasses
 	if p:GetAttribute("InTrials") then
-		return false -- в Коридоре у всех оружие ближнего боя
+		return false -- на Арене у всех оружие ближнего боя
 	end
 	local c = p:GetAttribute("HeroClass")
 	local cls = HC and c and c ~= "order" and HC[c]
@@ -803,8 +793,8 @@ end)
 
 -- Предупреждения об опасности. У крупных зверей, волков и зон лагеря свои лимиты в секунду, чтобы стая
 -- не заглушила удар голема. Дальше радиуса слышимости play вернёт nil, и лимит не тратится.
-local warned = { beast = {}, wolf = {}, zone = {} } -- когда звучали сигналы за последнюю секунду
-local WARN_MAX = { beast = 2, wolf = 1, zone = 2 }
+local warned = { beast = {}, wolf = {}, zone = {}, collapse = {} } -- когда звучали сигналы за последнюю секунду
+local WARN_MAX = { beast = 2, wolf = 1, zone = 2, collapse = 1 } -- у обвала своё место: лужи его не вытеснят
 local function warnSound(kind, name, pos, opts)
 	local list = warned[kind]
 	local now = os.clock()
@@ -843,7 +833,9 @@ task.spawn(function()
 			task.defer(function() -- атрибут сервер ставит сразу после появления метки
 				local warn = d.Parent and d:GetAttribute("Warn")
 				if type(warn) == "string" and Bank.Sfx[warn] then
-					warnSound("zone", warn, d.Position, { near = 15, far = 60, life = 3, important = true, steady = true })
+					local collapse = warn == "WarnCollapse" -- самый сильный удар лагеря: его сигнал не отклоняется никогда
+					warnSound(collapse and "collapse" or "zone", warn, d.Position,
+						{ near = 15, far = 60, life = 3, important = collapse and "top" or true, steady = true })
 				end
 			end)
 		end
@@ -867,7 +859,7 @@ if workspace:FindFirstChild("CampHazards") then
 	watchHazards(workspace.CampHazards)
 end
 
--- Коридор испытаний: замах существа сервер отмечает атрибутом WindupAt
+-- Арена гладиаторов: замах существа сервер отмечает атрибутом WindupAt
 task.spawn(function()
 	local trials = workspace:WaitForChild("TrialCorridors", 60)
 	if not trials then

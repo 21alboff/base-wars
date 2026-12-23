@@ -56,7 +56,7 @@ Rules.Hold = {
 ------------------------------------------------------------------
 -- Балконы на стене города между порталами. Оси балкона: начало на стене у низа кронштейнов, -Z к площади.
 Rules.BALCONY = { deg = 42, y = 8.4, scale = 0.88, size = { 11, 10.95, 5.92 }, centerZ = -2.61, floor = 3.4, rope = { half = 5.1, y = 9.15, z = -5.2, sag = 0.28 } }
--- Бочка трактирщика: за ней двое стоят и беседуют
+-- Чайный столик-бочка: за ним двое стоят и беседуют (алкоголя в игре нет: её видят дети)
 Rules.TABLE = { x = 13, z = -41, r = 1.8 }
 local TX, TZ = Rules.TABLE.x, Rules.TABLE.z
 Rules.Stand = {
@@ -70,11 +70,11 @@ local function deg(a, r)
 end
 
 -- Маршруты по кругу: { x, z, wait = секунд стоять, face = куда смотреть, act = занятие }
-local along = {} -- звонарь ходит вдоль обрыва туда и обратно
-for _, a in ipairs({ 136, 150, 165, 180, 195, 210, 224, 210, 195, 180, 165, 150 }) do
+local along = {} -- звонарь ходит вдоль обрыва туда и обратно; место у 134 градусов — учебному порталу
+for _, a in ipairs({ 150, 165, 180, 195, 210, 224, 210, 195, 180, 165 }) do
 	local x, z = deg(a, 62)
 	local fx, fz = deg(a, 90)
-	table.insert(along, { x, z, wait = (a == 136 or a == 180 or a == 224) and 9 or nil, face = { fx, fz }, act = a == 180 and "ring" or "look" })
+	table.insert(along, { x, z, wait = (a == 150 or a == 180 or a == 224) and 9 or nil, face = { fx, fz }, act = a == 180 and "ring" or "look" })
 end
 Rules.Routes = {
 	waterer = { speed = 2.7, -- от чаши фонтана к оливе и обратно

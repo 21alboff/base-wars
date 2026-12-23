@@ -86,22 +86,23 @@ end
 do
 	local w = Brain.world(Geo, 1)
 	local hard = Brain.create({ side = 1, difficulty = "hard", world = w, rng = seeded(4) })
-	-- у врага одни всадники: против них копейщик (3 уровень: копейщик или всадник)
-	local wave = {}
-	for _ = 1, 9 do
-		table.insert(wave, { class = "Cavalry", rank = 1, lane = 1 })
+	local B = Config.Bot
+	local function sc(d, b, a)
+		return { damage = d, building = b, armor = a }
 	end
-	check(Brain.pick(hard, 3, A.levels[3].options, wave, 6) == 1, "сложный бот против всадников берёт копейщика")
-	-- у врага одни копейщики: всадник от копий проигрывает, лучница их не боится
-	local spears = {}
-	for _ = 1, 9 do
-		table.insert(spears, { class = "Spear", rank = 1, lane = 1 })
+	local none = sc(0, 0, 0)
+	for lv = 2, Army.maxLevel() do
+		local opts = A.levels[lv].options
+		check(Brain.pick(hard, lv, opts, none, sc(2, 0, 0)) == 3, "на урон врага сложный бот отвечает прочностью, уровень " .. lv)
+		check(Brain.pick(hard, lv, opts, none, sc(0, 2, 0)) == 1, "на осаду врага — уроном по бойцам, уровень " .. lv)
+		check(Brain.pick(hard, lv, opts, none, sc(0, 0, 2)) == 2, "на прочность врага — уроном по зданиям, уровень " .. lv)
+		check(Brain.pick(hard, lv, opts, sc(0, 0, 2), sc(2, 0, 0)) == (B.plan[lv] == 3 and 1 or B.plan[lv]),
+			"ответ уже есть — план, но без лишней прочности, уровень " .. lv)
+		check(opts[B.plan[lv]] ~= nil, "в плане бота есть решение уровня " .. lv)
 	end
-	check(Brain.pick(hard, 3, A.levels[3].options, spears, 6) == 1, "сложный бот против копейщиков не берёт всадника")
-	check(Brain.pick(hard, 8, A.levels[8].options, spears, 6) ~= nil, "8 уровень выбирается")
 	local normal = Brain.create({ side = 1, difficulty = "normal", world = w, rng = seeded(4) })
 	for lv = 2, Army.maxLevel() do
-		local p = Brain.pick(normal, lv, A.levels[lv].options, wave, 6)
+		local p = Brain.pick(normal, lv, A.levels[lv].options, none, none)
 		check(A.levels[lv].options[p] ~= nil, "средний бот выбирает существующий вариант на уровне " .. lv)
 	end
 end
@@ -266,9 +267,8 @@ do
 	check(two.stats.gold == math.floor(full * 0.25 + 0.5), "бот взял четверть золота (" .. two.stats.gold .. " из " .. full .. ")")
 	-- недобитый ботом кэмп добил игрок: боту его доля, а нетронутый — ничего
 	local three = Brain.create({ side = 1, difficulty = "normal", class = "mage", world = w })
-	three.camps[1].hp = 0.5
 	Brain.campGone(three, 1, 0.5)
-	Brain.campGone(three, 2, 0.5)
+	Brain.campGone(three, 2, 0)
 	check(three.pocket == math.floor(Config.Creeps.levels[w.camps[1].level].gold * 0.5 + 0.5), "доля за недобитый кэмп")
 end
 

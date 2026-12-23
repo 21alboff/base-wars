@@ -90,3 +90,17 @@ for _, g in ipairs({ Config.Graphics.Grass, Config.Lite and Config.Lite.Grass or
 	assert(list[#list].To >= 150, "край травы слишком близко")
 end
 print("ярусы травы: край не виден")
+
+-- Когда кадров мало, клетки убираются ровно: без строк и пятен из трёх пустых клеток подряд
+for _, keep in ipairs({ 1, 0.8, 0.6 }) do
+	local left = 0
+	for i = -50, 49 do
+		for j = -50, 49 do
+			left += R.kept(i, j, keep) and 1 or 0
+			assert(R.kept(i, j, keep) or R.kept(i + 1, j, keep) or R.kept(i + 2, j, keep), "пустая полоса по X")
+			assert(R.kept(i, j, keep) or R.kept(i, j + 1, keep) or R.kept(i, j + 2, keep), "пустая полоса по Z")
+		end
+	end
+	assert(math.abs(left / 10000 - keep) < 0.001, "осталось не столько клеток: " .. left)
+end
+print("прореживание травы: без проплешин")

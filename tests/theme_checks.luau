@@ -421,10 +421,33 @@ if Theme.STYLE == "sigil" then
 	local gTile = gBot:FindFirstChild("ThemeSign")
 	check(gTile and gTile.ZIndex >= 3 and gTile:FindFirstChild("ThemeSignIcon").ZIndex >= 3, "знак виден и в окне с общим порядком слоёв")
 	local gStack = gHome:FindFirstChild("ThemeStackIcon")
-	check(gStack and gStack.Visible and gStack.ZIndex >= 2 and gStack.Size.Y.Offset >= 36, "кнопка-иконка телефона: крупная картинка сверху")
+	check(gStack and gStack.Visible and gStack.ZIndex >= 2 and gStack.Size.Y.Offset >= 34, "кнопка-иконка телефона: крупная картинка сверху")
 	check(gHome:FindFirstChild("ThemeSign") == nil and gHome.BackgroundColor3 == Theme.Colors.Plate, "у кнопки-иконки одна картинка и тёмная плашка")
+	local gPlate = gHome:FindFirstChild("ThemeStackTile")
+	check(gPlate and gPlate.Visible and gPlate.BackgroundColor3 == Color3.fromRGB(60, 100, 190), "под иконкой плитка цвета кнопки")
+	check(gStack.Position.Y.Offset >= 2 and gPlate.Position.Y.Offset + gPlate.Size.Y.Offset <= 52 - 14, "иконка не прижата к верхнему краю, плитка не заходит на надпись")
+	gHome.BackgroundColor3 = Color3.fromRGB(60, 170, 80)
+	check(gPlate.BackgroundColor3 == Theme.remap(Color3.fromRGB(60, 170, 80), "button") and gHome.BackgroundColor3 == Theme.Colors.Plate, "плитка меняет цвет вместе с кнопкой, плашка остаётся тёмной")
 	gHome:SetAttribute("StackIcon", nil)
+	check(not gPlate.Visible, "без иконки плитки тоже нет")
 	check(not gStack.Visible and gHome.BackgroundColor3 ~= Theme.Colors.Plate, "без просьбы скрипта кнопка снова обычная")
+	-- вкладка лавки: выбранная закрашена целиком с первого раза и при повторном обновлении, соседняя тёмная
+	local gold, grey = Color3.fromRGB(150, 112, 40), Color3.fromRGB(52, 56, 70)
+	local tab = make("TextButton", { Size = UDim2.fromOffset(150, 53), BackgroundColor3 = grey, Text = "База", TextSize = 14 }, scrG)
+	tab:SetAttribute("SignIcon", "castle")
+	skinTree(scrG)
+	local function pick(on)
+		tab:SetAttribute("Selected", on or nil)
+		tab.BackgroundColor3 = on and gold or grey
+		return tab.BackgroundColor3
+	end
+	check(tab:FindFirstChild("ThemeSign") and pick(false) == Theme.Colors.Plate, "невыбранная вкладка: тёмная плашка с плиткой")
+	check(pick(true) == Theme.remap(gold, "button"), "выбранная вкладка подсвечена с первого переключения")
+	check(pick(true) == Theme.remap(gold, "button"), "повторное обновление подсветку не меняет")
+	check(pick(false) == Theme.Colors.Plate, "вкладку покинули: снова тёмная")
+	tab.BackgroundColor3 = gold
+	tab.BackgroundColor3 = gold
+	check(tab.BackgroundColor3 == Theme.Colors.Plate, "повтор того же цвета не заливает кнопку со знаком")
 	local note2 = make("Frame", { Name = "Note", Size = UDim2.fromOffset(200, 120), BackgroundColor3 = Color3.fromRGB(25, 25, 35) }, scr)
 	make("TextLabel", { Size = UDim2.fromOffset(180, 22), BackgroundTransparency = 1, Text = "Королевство" }, note2)
 	skinTree(note2)

@@ -30,11 +30,12 @@ check(Army.tryOpenChoice(st, 0), (P2 + 10) .. " золота: выбор отк�
 check(not Army.tryOpenChoice(st, 0), "второй раз не открывается")
 check(Army.resolve(st, 1, { "p1" }) == nil, "без голоса и до конца таймера выбор открыт")
 check(Army.vote(st, "p1", 2), "голос принят")
-check(not Army.vote(st, "p1", 3), "несуществующий вариант отклонён")
+check(not Army.vote(st, "p1", 4), "несуществующий вариант отклонён")
 check(Army.resolve(st, 1, { "p1" }) == 2, "выбран второй вариант")
 check(st.level == 2 and st.treasury == 10, "уровень 2, в казне остаток 10")
 check(#Army.wave(st, 2) == 12, "вторая лучница: 4 бойца на линию")
 check(math.abs(Army.multiplier(st) - 1.06) < 1e-9, "+6% за уровень")
+check(Army.scales(st).building == 1 and Army.scales(st).damage == 0 and Army.scales(st).armor == 0, "второе решение подняло урон по зданиям")
 
 -- Время вышло, никто не выбрал: первый вариант
 Army.deposit(st, P3 - 10, "p1")
@@ -65,58 +66,54 @@ check(Army.resolve(st, 1, { "a", "b" }) == nil, "ждём второго игр�
 Army.vote(st, "b", 2)
 check(Army.resolve(st, 1, { "a", "b" }) == 2, "решает тот, кто сдал больше")
 check(st.level == 4, "уровень 4")
-local banners = 0
-for _, u in ipairs(Army.wave(st, 1)) do
-	if u.banner then
-		banners += 1
-	end
+-- На каждом уровне три решения, по одному на шкалу, в одном и том же порядке
+for lv = 2, 9 do
+	local o = A.levels[lv].options
+	check(#o == 3 and o[1].scale == "damage" and o[2].scale == "building" and o[3].scale == "armor" and A.levels[lv].ask ~= nil, "три решения на уровне " .. lv)
 end
-check(banners == 3, "знаменосец на каждой линии")
+do
+	local s8 = Army.newState()
+	s8.level = 9
+	for lv = 2, 9 do
+		s8.picks[lv] = 3
+	end
+	check(Army.scales(s8).armor == 8, "все решения в одну шкалу: 8 очков")
+	for w = 1, 3 do
+		local n, there = 0, false
+		for _, u in ipairs(Army.wave(s8, w)) do
+			if u.rank == 4 then
+				n += 1
+				there = u.lane == w
+			end
+		end
+		check(n == 1 and there, "легенда одна на волну, линия " .. w)
+	end
+	s8.level = 8
+	local fresh = 0
+	for _, u in ipairs(Army.wave(s8, 1)) do
+		fresh += u.fresh and 1 or 0
+	end
+	check(fresh == 3, "боец последнего решения помечен на каждой линии")
+	-- шкалы в бою: урон усиливает, прочность гасит, лишняя прочность не даёт ничего
+	local function sc(d, a)
+		return { damage = d, building = 0, armor = a }
+	end
+	check(Sim.edge(sc(0, 0), sc(0, 0)) == 1 and Sim.edge(sc(3, 0), sc(0, 0)) > 1.3, "очки урона усиливают удар")
+	check(Sim.edge(sc(3, 0), sc(0, 3)) < 1, "равная прочность гасит урон с запасом")
+	check(Sim.edge(sc(0, 0), sc(0, 5)) == 1 and Sim.edge(sc(2, 0), sc(0, 5)) == Sim.edge(sc(2, 0), sc(0, 2)), "прочность сверх урона врага не работает")
+end
 
--- До 9 уровня: легенда одна на волну, ветераны, бонус +10%
 local full = Army.newState()
-local picks = { [2] = 1, [3] = 2, [4] = 1, [5] = 1, [6] = 1, [7] = 2, [8] = 1, [9] = 1 }
 for lv = 2, 9 do
 	Army.deposit(full, A.levels[lv].price, "p")
 	check(Army.tryOpenChoice(full, 0), "выбор уровня " .. lv)
-	Army.vote(full, "p", picks[lv])
+	Army.vote(full, "p", 3)
 	Army.resolve(full, 0, { "p" })
 end
-check(full.level == 9 and full.treasury == 0, "9 уровень за 1150")
+check(full.level == 9 and full.treasury == 0, "9 уровень")
 Army.deposit(full, 1000, "p")
 check(not Army.tryOpenChoice(full, 0), "выше 9 уровня не растёт")
-local wave = Army.wave(full, 1)
-local legends, lanes = 0, {}
-for _, u in ipairs(wave) do
-	if u.rank == 4 then
-		legends += 1
-		lanes[u.lane] = true
-	end
-end
-check(legends == 1 and lanes[1], "легенда одна на волну, первая волна по верхней линии")
-for _, u in ipairs(Army.wave(full, 2)) do
-	if u.rank == 4 then
-		check(u.lane == 2, "вторая волна: легенда по центру")
-	end
-end
-check((#wave - 1) / 3 == 10, "на 9 уровне 10 бойцов на линию плюс легенда")
-check(math.abs(Army.multiplier(full) - (1 + 8 * 0.06 + 0.10)) < 1e-9, "сила 9 уровня 158%")
-
--- Ветераны: рекруты становятся рангом II
-local vet = Army.newState()
-for lv = 2, 8 do
-	Army.deposit(vet, A.levels[lv].price, "p")
-	Army.tryOpenChoice(vet, 0)
-	Army.vote(vet, "p", lv == 8 and 2 or 1)
-	Army.resolve(vet, 0, { "p" })
-end
-local recruits = 0
-for _, u in ipairs(Army.wave(vet, 1)) do
-	if u.rank == 1 then
-		recruits += 1
-	end
-end
-check(recruits == 0, "ветераны: рекрутов не осталось")
+check(math.abs(Army.multiplier(full) - (1 + 8 * 0.06)) < 1e-9, "сила 9 уровня")
 
 ------------------------------------------------------------------
 -- Полный матч волнами: бот против бота

@@ -10,6 +10,9 @@ local RunService = game:GetService("RunService")
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 local Races = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Races"))
 local SoundBank = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("SoundBank")) -- звук выбора
+local ArmyRules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Army"))
+local ArmyAdvice = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("ArmyAdvice"))
+local Advice = ArmyAdvice.new(Config, ArmyRules.new(Config)) -- шкалы армий и карточки решений
 local remotes = ReplicatedStorage:WaitForChild("BattleRemotes")
 local StateEvent = remotes:WaitForChild("State")
 local ArmyChoiceEvent = remotes:WaitForChild("ArmyChoice")
@@ -167,24 +170,8 @@ hintText.TextSize = 12
 hintText.TextYAlignment = Enum.TextYAlignment.Top
 hintText.TextColor3 = Color3.fromRGB(210, 210, 220)
 
--- Выбор нового бойца
-local choicePanel = make("Frame", {
-	Name = "ChoicePanel", -- обучение подсвечивает выбор бойца
-	Size = UDim2.fromOffset(440, 150),
-	Position = UDim2.new(0.5, -220, 0, 122),
-	BackgroundColor3 = Color3.fromRGB(30, 28, 22),
-	BackgroundTransparency = 0.1,
-	Visible = false,
-}, gui)
-corner(choicePanel)
-make("UIStroke", { Color = Color3.fromRGB(240, 196, 70), Thickness = 2 }, choicePanel)
-local choiceTitle = label(choicePanel, "", UDim2.new(1, -16, 0, 24), UDim2.fromOffset(8, 6))
-choiceTitle.TextXAlignment = Enum.TextXAlignment.Center
-local choiceTimer = label(choicePanel, "", UDim2.new(1, -16, 0, 18), UDim2.fromOffset(8, 30))
-choiceTimer.Font = Enum.Font.Gotham
-choiceTimer.TextSize = 13
-choiceTimer.TextXAlignment = Enum.TextXAlignment.Center
-local choiceButtons = {}
+-- Что даст следующий уровень: открыть окно прокачки заранее, пока копится золото
+local nextButton = nil
 
 ------------------------------------------------------------------
 -- Состояние
@@ -195,6 +182,8 @@ local choiceLeft = 0
 
 local placeChoice -- место окна выбора бойца, описано ниже
 local refreshChoice -- объявлено ниже
+local foldHeader = function() end -- телефон: открыли окно прокачки — раскрытая плашка хода сворачивается
+local previewOpen = false -- окно открыто заранее, без выбора
 local function sendChoice(index)
 	if state and state.army and state.army.choice then
 		ArmyChoiceEvent:FireServer(index, state.matchId, state.army.choice.level)
@@ -204,66 +193,90 @@ local function sendChoice(index)
 	end
 end
 
-local unitIcons = {}
-for i = 1, 2 do
-	local b = button(choicePanel, "", UDim2.fromOffset(204, 84), UDim2.fromOffset(12 + (i - 1) * 212, 54),
-		Color3.fromRGB(70, 60, 40), function()
-			sendChoice(i)
-		end)
-	b.TextWrapped = true
-	b.TextSize = 15
-	b.TextXAlignment = Enum.TextXAlignment.Left
-	-- картинка бойца слева, надпись правее неё
-	make("UIPadding", { PaddingLeft = UDim.new(0, 74), PaddingRight = UDim.new(0, 6) }, b)
-	choiceButtons[i] = b
-	unitIcons[i] = Theme.picture(b, "UnitIcon", nil, 64, UDim2.new(0, -69, 0.5, 0), { AnchorPoint = Vector2.new(0, 0.5) })
-end
+-- Выбор решения и просмотр следующего уровня: окно рисует ArmyChoice, числа считает ArmyAdvice
+local ArmyChoice = require(script.Parent:WaitForChild("ArmyChoice"))
+local LiteMode = require(script.Parent:WaitForChild("LiteMode"))
+local choiceWindow = ArmyChoice.new(gui, {
+	Theme = Theme,
+	Stage = require(script.Parent:WaitForChild("CardStage")), -- живые сценки на карточках
+	light = LiteMode.isOn,
+	onPick = sendChoice,
+	onClose = function()
+		previewOpen = false
+		refreshChoice()
+	end,
+})
+local choicePanel = choiceWindow.panel
 
 refreshChoice = function()
-	local c = state and state.army and state.army.choice
-	local wasOpen = choicePanel.Visible
-	choicePanel.Visible = c ~= nil and state.phase ~= "ended"
-	if choicePanel.Visible and not wasOpen then
-		placeChoice()
+	local a = state and state.phase ~= "ended" and state.army or nil
+	local c = a and a.choice
+	if not a or c or not a.nextPrice then
+		previewOpen = false -- настоящий выбор важнее просмотра; на потолке смотреть нечего
 	end
-	if choicePanel.Visible and not gui.Enabled then
+	-- у выбора армии идёт срок, а умение подождёт: пока выбор открыт, окно умений не появляется (SkillsUI).
+	-- В 2 на 2 выбор открыт и после своего голоса, пока решает напарник: голос ещё можно сменить.
+	player:SetAttribute("ArmyChoosing", c ~= nil or nil)
+	local open = c ~= nil or previewOpen
+	if not open then
+		choicePanel.Visible = false
+		if not a then
+			choiceWindow.clear()
+		end
+		return
+	end
+	if c and not gui.Enabled then
 		-- выбор бойца важнее всего: если окно боя выключил другой скрипт (например, остался признак
 		-- «на своей базе» после переноса в матч), включаем его обратно — иначе армия выбирает сама
 		gui.Enabled = true
 	end
-	if not c then
-		return
+	local level = c and c.level or a.level + 1
+	local enemy = state.enemyArmyLevel and state.enemyPickLine and Advice.stateOf(state.enemyArmyLevel, state.enemyPickLine) or nil
+	local view = Advice.view(level, Advice.stateOf(a.level, a.pickLine), enemy, state.enemyTowers)
+	choiceWindow.show({
+		preview = c == nil,
+		level = level,
+		ask = Config.Army.levels[level].ask,
+		scales = view.scales, options = view.options, focus = view.focus,
+		side = state.side,
+		myVote = c and c.myVote,
+		foot = c and ("Не выберете — возьмём первое решение." .. (isTouch() and "" or " Клавиши 1, 2 и 3."))
+			or "Выбор откроется, когда казна наберёт нужное золото.",
+	})
+	if c == nil then
+		choiceWindow.setClock(string.format("В казне %d из %d", a.treasury, a.nextPrice))
 	end
-	choiceTitle.Text = string.format("Армия %d уровня: кого добавить в волну?", c.level)
-	for i, b in ipairs(choiceButtons) do
-		local o = c.options[i]
-		if o then
-			b.Text = o.name .. (o.note and ("\n(" .. o.note .. ")") or "") .. "\n[" .. i .. "]"
-			-- сервер присылает только имя: кто это, смотрим в настройках армии по уровню и номеру
-			local lv = Config.Army.levels[c.level]
-			local def = lv and lv.options and lv.options[i] or {}
-			local has = Theme.setPicture(unitIcons[i], def.veterans and "veterans" or def.add and Theme.UnitIcons[def.add.class])
-			b:FindFirstChildOfClass("UIPadding").PaddingLeft = UDim.new(0, has and 74 or 6)
-			local chosen = c.myVote == i
-			b.BackgroundColor3 = chosen and Color3.fromRGB(150, 120, 40) or Color3.fromRGB(70, 60, 40)
-		end
-	end
+	placeChoice()
+	choicePanel.Visible = true
 end
 
+local function togglePreview()
+	local a = state and state.army
+	if not a or a.choice or not a.nextPrice or state.phase == "ended" then
+		return
+	end
+	previewOpen = not previewOpen
+	refreshChoice()
+	foldHeader()
+end
+nextButton = button(armyPanel, "", UDim2.new(1, -16, 0, 30), UDim2.new(0, 8, 1, -6), Color3.fromRGB(70, 110, 200), togglePreview)
+nextButton.Name = "ArmyNext"
+nextButton.AnchorPoint = Vector2.new(0, 1)
 local function towerLine(title, towers)
 	if not towers then
 		return ""
 	end
 	local parts = {}
-	for lane = 1, 3 do
-		local t = towers[lane] or 0
-		table.insert(parts, Config.LaneShort[lane] .. " " .. (t <= 0 and "пала" or (math.floor(t * 100) .. "%")))
+	for place = 1, 3 do
+		local t = towers[Config.lanePlace(place, state and state.side)] or 0
+		table.insert(parts, Config.LaneShort[place] .. " " .. (t <= 0 and "пала" or (math.floor(t * 100) .. "%")))
 	end
 	return title .. ": " .. table.concat(parts, " ")
 end
 
 local headerOpenNow = function() return true end -- на телефоне панели армии нет (армия строкой в плашке)
 local compactNow = function() return false end
+local headerOpenOnPhone = function() return false end
 -- строки башен; на телефоне ещё и армия строкой (панели армии там нет: она ложилась на кнопки боя)
 local function refreshTowers()
 	local s = state
@@ -292,12 +305,15 @@ local function refreshArmy()
 	local a = state and state.army
 	armyPanel.Visible = a ~= nil and state.phase ~= "ended" and headerOpenNow()
 	if not a then
+		nextButton.Visible = false
 		return
 	end
 	armyTitle.Text = string.format("Армия %d ур. · +%d%%", a.level, math.floor((a.power - 1) * 100 + 0.5))
 	if state.enemyArmyLevel then
 		armyTitle.Text ..= string.format(" · у врага %d", state.enemyArmyLevel)
 	end
+	nextButton.Visible = a.nextPrice ~= nil and (not compactNow() or headerOpenOnPhone())
+	nextButton.Text = string.format("Что даст %d уровень", a.level + 1) .. (isTouch() and "" or " (T)")
 	if a.nextPrice then
 		treasuryFill.Size = UDim2.fromScale(math.clamp(a.treasury / a.nextPrice, 0, 1), 1)
 		treasuryText.Text = string.format("Казна %d / %d до %d уровня", a.treasury, a.nextPrice, a.level + 1)
@@ -335,15 +351,24 @@ for _, attr in ipairs({ "HeroLevel", "Shards", "Potions" }) do
 end
 refreshPocket()
 
--- Клавиши 1 и 2 выбирают вариант, пока открыт выбор
+-- Клавиши 1, 2 и 3 выбирают решение, пока открыт выбор; T — посмотреть следующий уровень заранее
 game:GetService("UserInputService").InputBegan:Connect(function(input, processed)
-	if processed or not choicePanel.Visible then
+	if processed then
+		return
+	end
+	if input.KeyCode == Enum.KeyCode.T then
+		togglePreview()
+		return
+	end
+	if not choicePanel.Visible or previewOpen then
 		return
 	end
 	if input.KeyCode == Enum.KeyCode.One then
 		sendChoice(1)
 	elseif input.KeyCode == Enum.KeyCode.Two then
 		sendChoice(2)
+	elseif input.KeyCode == Enum.KeyCode.Three then
+		sendChoice(3)
 	end
 end)
 
@@ -518,7 +543,7 @@ friendsLobbyButton.Name = "LobbyFriendsButton"
 friendsLobbyButton.TextSize = 16
 
 -- Панель «Перед боем» закрыли крестиком, а круг или режим группы ещё в силе: кнопка возвращает её (отчёт dot 115)
-local prepareButton = button(gui, "Подготовка", UDim2.fromOffset(240, 48), UDim2.new(0.5, -120, 1, -112), Color3.fromRGB(46, 125, 70), function()
+local prepareButton = button(gui, "Подготовка", UDim2.fromOffset(240, 48), UDim2.new(0.5, -120, 1, -120), Color3.fromRGB(46, 125, 70), function()
 	reopenPanel()
 end)
 prepareButton.Name = "PrepareButton"
@@ -571,21 +596,26 @@ local modeFrame = modeSelect.frame
 local leaveArmed = false
 local leaveSeq = 0
 local leaveButton
-leaveButton = button(gui, "Выйти из матча", UDim2.fromOffset(190, 30), UDim2.new(1, -200, 1, -40), Color3.fromRGB(90, 60, 60), function()
+-- Вопрос не длиннее обычной надписи: иначе он вылезает за края кнопки. Что нужно нажать ещё раз, видно по красному цвету.
+local LEAVE_COLOR = Color3.fromRGB(90, 60, 60)
+local function armLeave(on)
+	leaveArmed = on
+	leaveButton:SetAttribute("Selected", on or nil) -- тема закрасит кнопку целиком, а не одну плитку под иконкой
+	leaveButton.BackgroundColor3 = on and Color3.fromRGB(200, 50, 50) or LEAVE_COLOR
+	leaveButton.Text = on and "Точно выйти?" or "Выйти из матча"
+end
+leaveButton = button(gui, "Выйти из матча", UDim2.fromOffset(190, 30), UDim2.new(1, -200, 1, -40), LEAVE_COLOR, function()
 	leaveSeq += 1
 	if leaveArmed then
-		leaveArmed = false
-		leaveButton.Text = "Выйти из матча"
+		armLeave(false)
 		LobbyEvent:FireServer("leave", state and state.matchId)
 	else
-		leaveArmed = true
+		armLeave(true)
 		headerOpenedAt = os.clock() -- плашка телефона не свернётся, пока игрок решает
-		leaveButton.Text = "Точно выйти? Нажмите ещё раз"
 		local my = leaveSeq
 		task.delay(6, function()
 			if leaveSeq == my then
-				leaveArmed = false
-				leaveButton.Text = "Выйти из матча"
+				armLeave(false)
 			end
 		end)
 	end
@@ -627,12 +657,20 @@ end
 compactNow = function()
 	return compact
 end
+headerOpenOnPhone = function()
+	return headerOpen
+end
+foldHeader = function()
+	if compact and headerOpen then
+		headerOpen = false
+		layoutHeader()
+	end
+end
 
 -- «Выйти из матча»: на компьютере над мини-картой и графиком (правый нижний угол, BattleMap), на планшете
 -- справа сверху, на телефоне — внутри раскрытой плашки хода (касание по плашке), чтобы не задеть случайно:
 -- внизу справа на телефоне прыжок и кнопки боя
 -- «Графика» на телефоне тоже здесь (LiteMode прячет свою кнопку на маленьком экране)
-local LiteMode = require(script.Parent:WaitForChild("LiteMode"))
 local graphicsButton = button(header, "", UDim2.fromOffset(150, 44), UDim2.new(0, 8, 1, -6), Color3.fromRGB(60, 60, 75), function()
 	LiteMode.set(not LiteMode.isOn())
 end)
@@ -647,6 +685,7 @@ end
 refreshGraphics()
 LiteMode.Changed:Connect(refreshGraphics)
 
+local ARMY_H = 172 -- панель армии: казна, карман, подсказка и кнопка «Что даст N уровень»
 local function placeLeave()
 	graphicsButton.Visible = compact and inMatch and headerOpen
 	if compact then
@@ -655,8 +694,15 @@ local function placeLeave()
 		leaveButton.Position = UDim2.new(1, -8, 1, -6)
 		leaveButton.ZIndex = 6 -- над касанием плашки
 		leaveButton.Visible = inMatch and headerOpen
+		-- кнопка прокачки: строкой над «Графикой» и «Выйти»
+		nextButton.Parent = header
+		nextButton.ZIndex = 6
+		nextButton.Position, nextButton.Size = UDim2.new(0, 8, 1, -56), UDim2.new(1, -16, 0, 44)
 		return
 	end
+	nextButton.Parent = armyPanel
+	nextButton.ZIndex = 1
+	nextButton.Position, nextButton.Size = UDim2.new(0, 8, 1, -6), UDim2.new(1, -16, 0, isTouch() and 44 or 32)
 	leaveButton.Parent = gui
 	leaveButton.ZIndex = 1
 	leaveButton.Size = UDim2.fromOffset(190, 34)
@@ -730,6 +776,13 @@ local function layoutPhoneLine()
 	if not headerOpen then
 		local top = UiFit.phoneTop(gui)
 		header.Size = UDim2.fromOffset(notice and top.notice.w or w, top.header.h)
+		if notice then
+			-- сообщение целиком: в строку крупно, длинное в две строки помельче (снимок с телефона: обрывалось на полуслове)
+			local long = UiFit.textLines(noticeText, top.notice.w - 16, 14) > 1
+			headerText.TextScaled, headerText.TextWrapped = false, true
+			headerText.TextSize = long and 11 or 14
+			headerText.Size, headerText.Position = UDim2.new(1, -16, 1, -2), UDim2.fromOffset(8, 1)
+		end
 	end
 end
 
@@ -754,12 +807,14 @@ layoutHeader = function()
 		UiFit.headerBottom = 8 + h
 		header.Position = UDim2.new(0.5, -310, 0, 8)
 		local dx = headerIcons[1].Image ~= "" and HEAD_ICON or 0
+		headerText.TextScaled = true
 		headerText.Size, headerText.Position = UDim2.new(1, -16 - dx, 0, 26), UDim2.new(0, 8 + dx, 0, 4)
 		towersText.Size, towersText.Position = UDim2.new(1, -16 - dx, 0, 20), UDim2.new(0, 8 + dx, 0, 28)
 		towersText.TextWrapped = false
 		towersText.TextYAlignment = Enum.TextYAlignment.Center
 		towersText.TextSize = 13
 		messageText.Size, messageText.Position = UDim2.new(1, -16 - dx, 0, 50), UDim2.new(0, 8 + dx, 0, 52)
+		messageText.TextSize = 14
 		messageText.Visible = messageShown
 		towersText.Visible = true
 		headerTap.Visible = false
@@ -774,20 +829,28 @@ layoutHeader = function()
 	header.AnchorPoint = Vector2.zero
 	if open then
 		-- раскрытая плашка левее столбика умений: кнопки боя справа остаются свободны
-		header.Size = UDim2.fromOffset(top.headerOpen.w, 154)
+		header.Size = UDim2.fromOffset(top.headerOpen.w, 204)
 		header.Position = UDim2.fromOffset(top.headerOpen.x, top.headerOpen.y)
 	else
 		header.Position = UDim2.fromOffset(top.header.x, top.header.y)
 	end
-	layoutPhoneLine()
-	headerText.TextScaled = not open -- узкая строка: текст ужимается, а не обрезается
+	-- строка хода в раскрытой плашке; место и размер сообщения в свёрнутой ставит layoutPhoneLine
+	headerText.TextScaled, headerText.TextSize = true, 16
 	headerText.Size, headerText.Position = UDim2.new(1, -16, 0, 22), UDim2.new(0, 8, 0, 3)
+	layoutPhoneLine()
 	-- панели армии на телефоне нет: армия и башни — строками в раскрытой плашке
 	towersText.Size, towersText.Position = UDim2.new(1, -16, 0, 48), UDim2.new(0, 8, 0, 26)
 	towersText.TextWrapped = true
 	towersText.TextYAlignment = Enum.TextYAlignment.Top
 	towersText.TextSize = 12
-	messageText.Size, messageText.Position = UDim2.new(1, -16, 0, 26), UDim2.new(0, 8, 0, 74)
+	-- сообщение целиком: две строки, на самом узком экране плашка подрастает под третью
+	local mw = header.Size.X.Offset - 16
+	messageText.TextSize = UiFit.textLines(messageText.Text, mw, 12) > 2 and 11 or 12
+	local more = open and math.max(0, UiFit.textLines(messageText.Text, mw, messageText.TextSize) - 2) * 14 or 0
+	messageText.Size, messageText.Position = UDim2.new(1, -16, 0, 30 + more), UDim2.new(0, 8, 0, 74)
+	if more > 0 then
+		header.Size = UDim2.fromOffset(top.headerOpen.w, 204 + more)
+	end
 	towersText.Visible = open
 	messageText.Visible = open
 	headerTap.Visible = true
@@ -912,7 +975,9 @@ local function placeLobby()
 end
 
 -- рамка лобби: на экране целиком, внизу место под кнопку «Класс» (SkillsUI)
-UiFit.fit(lobbyBox, { bottom = 48 })
+UiFit.fit(lobbyBox, { bottom = function()
+	return UiFit.lobbyRowHeight(gui) - 4
+end })
 
 local function layoutAll()
 	compact = UiFit.compact(gui)
@@ -928,16 +993,20 @@ local function layoutAll()
 		hintText.Visible = false
 	else
 		UiFit.scaleTo(armyPanel, 1)
-		armyPanel.Position = UDim2.new(0, 10, 1, -144)
-		armyPanel.Size = UDim2.fromOffset(300, 134)
+		local h = isTouch() and ARMY_H + 12 or ARMY_H
+		armyPanel.Position = UDim2.new(0, 10, 1, -h - 10)
+		armyPanel.Size = UDim2.fromOffset(300, h)
 		hintText.Visible = true
 	end
 end
 
 -- выбор бойца: на телефоне по центру экрана, целиком; под ним нажатия не проходят
-choicePanel.Active = true
 local fitChoice = nil
+local function choiceTop()
+	return math.max(122, (UiFit.slotPlace(gui)) + 3)
+end
 placeChoice = function()
+	choiceWindow.layout(UiFit.compact(gui))
 	if UiFit.compact(gui) then
 		if not fitChoice then
 			fitChoice = UiFit.fit(choicePanel, { when = function()
@@ -947,8 +1016,8 @@ placeChoice = function()
 		fitChoice()
 	else
 		UiFit.scaleTo(choicePanel, 1)
-		choicePanel.AnchorPoint = Vector2.zero
-		choicePanel.Position = UDim2.new(0.5, -220, 0, 122)
+		choicePanel.AnchorPoint = Vector2.new(0.5, 0)
+		choicePanel.Position = UDim2.new(0.5, 0, 0, choicePanel.Visible and math.max(choicePanel.Position.Y.Offset, choiceTop()) or choiceTop())
 	end
 end
 gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeChoice)
@@ -963,7 +1032,7 @@ end
 
 local function refreshLobby()
 	local queued = lobby.status == "queued"
-	-- на своей базе или в Коридоре испытаний меню лобби не мешает: туда вернутся кнопкой «В лобби»
+	-- на своей базе или на Арене меню лобби не мешает: туда вернутся кнопкой «В лобби»
 	local away = player:GetAttribute("InHomeBase") ~= nil or player:GetAttribute("InTrials") ~= nil
 	local inRoom = IN_ROOM or lobby.room ~= nil
 	local free = not inMatch and not queued and not away and lobby.status ~= "moving" and not inRoom
@@ -1209,9 +1278,8 @@ RunService.Heartbeat:Connect(function(dt)
 	end
 	timeLeft = math.max(0, timeLeft - dt)
 	choiceLeft = math.max(0, choiceLeft - dt)
-	if choicePanel.Visible then
-		choiceTimer.Text = string.format("Осталось %d с. Не выберете — возьмём первый вариант." .. (isTouch() and "" or " Клавиши 1 и 2."),
-			math.ceil(choiceLeft))
+	if choicePanel.Visible and not previewOpen then
+		choiceWindow.setClock(string.format("Осталось %d с", math.ceil(choiceLeft)))
 	end
 	local my = state.myMaxHp and state.myMaxHp > 0 and math.floor(state.myHp / state.myMaxHp * 100) or 0
 	local en = state.enemyMaxHp and state.enemyMaxHp > 0 and math.floor(state.enemyHp / state.enemyMaxHp * 100) or 0
@@ -1252,9 +1320,9 @@ RunService.Heartbeat:Connect(function(dt)
 	headerText.Text = text
 	-- окно выбора бойца не ложится на строки под плашкой (вожак рядом, подсказки); вверх под рукой не прыгает
 	if not compact and choicePanel.Visible then
-		local y = math.max(122, (UiFit.slotPlace(gui)) + 3)
+		local y = choiceTop()
 		if y > choicePanel.Position.Y.Offset then
-			choicePanel.Position = UDim2.new(0.5, -220, 0, y)
+			choicePanel.Position = UDim2.new(0.5, 0, 0, y)
 		end
 	end
 	if not compact and messageShown ~= messageOpen() then

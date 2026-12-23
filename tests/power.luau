@@ -36,6 +36,20 @@ check(r.total[2] == 0 and r.count[1] == 1, "у врага ноль")
 
 -- Вдвое больше одинаковых бойцов — вдвое больше силы
 local one = P.compute({ unit(1, 2, 100, 10, 1) }).total[1]
+do
+	-- шкалы армии: очки урона дают перевес одинаковым бойцам, очки прочности врага его возвращают
+	local same = { unit(1, 2, 100, 10, 1), unit(2, 2, 100, 10, 1) }
+	local function shareOf(a, b)
+		local p = P.compute(same, { Sim.edge(a, b), Sim.edge(b, a) })
+		return P.share(p.lanes[2][1], p.lanes[2][2]), P.share(p.total[1], p.total[2])
+	end
+	local none = { damage = 0, building = 0, armor = 0 }
+	local hit, armor, siege = { damage = 3, building = 0, armor = 0 }, { damage = 0, building = 0, armor = 3 }, { damage = 0, building = 3, armor = 0 }
+	local lane, total = shareOf(hit, none)
+	check(lane > 0.5 and lane == total, "очки урона видны в силе линии и всей армии")
+	check(shareOf(none, none) == 0.5 and shareOf(siege, none) == 0.5, "без очков и с осадой поровну")
+	check(shareOf(armor, hit) > 0.5, "прочность сильнее урона, как в бою")
+end
 local two = P.compute({ unit(1, 2, 100, 10, 1), unit(1, 2, 100, 10, 1) }).total[1]
 check(near(two, one * 2), "двое бойцов вдвое сильнее одного")
 
@@ -161,6 +175,45 @@ for _, h in ipairs(packed.heroes) do
 end
 check(P.unpack(buffer.create(3), 1, 1) == nil, "битая пачка не роняет клиента")
 print(string.format("Размер пачки на 2 бойцов и 2 героев: %d байт, на 200 бойцов: %d байт", buffer.len(b), buffer.len(b) + 198 * 3))
+
+-- Фронт на линии: своя база в минусе, вражеская в плюсе — для обеих сторон одинаково
+do
+	local function all(v)
+		return { { v, v, v, v }, { v, v, v, v }, { v, v, v, v } }
+	end
+	local function front(side, dots, towers, lane)
+		return P.front(side, lane or 2, { dots = dots, towers = towers or { all(true), all(true) } }, Config.Map, Sim.laneZ, Sim.inCastle)
+	end
+	check(front(1, {}) == 0 and front(2, {}) == 0, "без бойцов и при целых башнях фронт посередине")
+	check(front(1, { { 1, 40, 0 }, { 2, 60, 0 } }) == 40 and front(2, { { 1, 40, 0 }, { 2, 60, 0 } }) == -40, "мы давим: фронт у наших передовых, у врага то же место")
+	check(front(1, { { 1, 40, 0 }, { 2, 36, 0 } }) == 38, "строи смешались: фронт между ними")
+	check(front(1, { { 1, -190, 0 } }) == 0, "новая волна у ворот фронт назад не тянет")
+	check(front(1, { { 1, 60, 90 } }) == 0, "боец в лесу фронт не сдвигает")
+	check(front(1, { { 2, -50, 0 } }) == -50, "враг перешёл реку, наших нет: фронт у него")
+	local fallen = { all(true), all(true) }
+	fallen[2][2] = { false, false, true, true }
+	check(front(1, {}, fallen) > 0 and front(2, {}, fallen) < 0, "внешние башни врага пали: фронт ближе к нему")
+	for lane = 1, 3 do
+		local g = Config.Map.GateX[lane]
+		check(math.abs(front(1, { { 1, g - 1, Sim.laneZ(lane, g - 1) } }, nil, lane)) <= g, "фронт не заходит за ворота")
+	end
+	-- прорыв во двор: фронт стоит у открытых ворот, а не откатывается
+	local open = { all(true), all(true) }
+	open[2][1] = { false, false, false, false }
+	check(front(1, { { 1, 250, -5 } }, open, 1) == Config.Map.GateX[1], "наши во вражеском дворе: фронт у его ворот")
+	check(front(2, { { 1, 250, -5 } }, open, 1) == -Config.Map.GateX[1], "враг в нашем дворе: фронт у наших ворот")
+	check(front(1, { { 1, 250, -5 } }, open, 2) == 0, "на линии с целыми башнями прорыв ничего не меняет")
+	check(front(1, { { 2, 250, -5 } }, open, 1) < Config.Map.GateX[1], "защитники в своём дворе — не прорыв")
+	local center = { all(true), all(true) }
+	center[2][2] = { false, false, false, false }
+	local side = { { 1, 200, Sim.laneZ(1, 200) } } -- идёт по верхней линии сбоку от замка, вне стен
+	check(front(1, side, center, 2) == front(1, {}, center, 2), "боец другой линии сбоку от замка не двигает фронт центра")
+	check(front(1, { { 1, 240, 0 } }, center, 2) == Config.Map.GateX[2], "боец внутри стен двигает фронт к воротам центра")
+	local a, b = P.percent(58.4, 41.6)
+	check(a == 58 and b == 42 and P.percent(0, 0) == nil, "проценты в сумме 100, пустая линия без них")
+	check(P.percent(1, 9999) == 1 and P.percent(9999, 1) == 99 and P.percent(5, 0) == 100, "живые бойцы не показывают 0%")
+	check(Config.lanePlace(1, 1) == 1 and Config.lanePlace(1, 2) == 3 and Config.lanePlace(2, 2) == 2, "у красных линия 1 внизу карты")
+end
 
 if failed == 0 then
 	print("power: всё в порядке")

@@ -1,4 +1,112 @@
 {
+ "ArenaDummy_color": {
+  "id": 131018194343500,
+  "sha": "a2ea2557a178a2dd"
+ },
+ "ArenaDummy_normal": {
+  "id": 123705172431188,
+  "sha": "afa8959d25408ab9"
+ },
+ "ArenaFlags_color": {
+  "id": 94170627880009,
+  "sha": "7d580042d590fcf5"
+ },
+ "ArenaFlags_normal": {
+  "id": 75139672004851,
+  "sha": "eb40bafa15306893"
+ },
+ "ArenaGoods_color": {
+  "id": 137646382597026,
+  "sha": "650f3f59cff381b1"
+ },
+ "ArenaGoods_normal": {
+  "id": 85491250024471,
+  "sha": "1c563066989c1212"
+ },
+ "ArenaMarble_color": {
+  "id": 111096559245621,
+  "sha": "8f735995bba68e1c"
+ },
+ "ArenaMarble_normal": {
+  "id": 75483901413652,
+  "sha": "32b2fada596b0b83"
+ },
+ "ArenaPeople_color": {
+  "id": 99632647683074,
+  "sha": "41a7a7c5c0dc295e"
+ },
+ "ArenaPeople_normal": {
+  "id": 139816841905422,
+  "sha": "72ab735bfe8af08c"
+ },
+ "ArenaProps_color": {
+  "id": 129507361366189,
+  "sha": "f11182171a41fee4"
+ },
+ "ArenaProps_normal": {
+  "id": 139182619919733,
+  "sha": "c85c86fc8e5660ff"
+ },
+ "ArenaRing_color": {
+  "id": 87743823611548,
+  "sha": "1a1d61a6d2204213"
+ },
+ "ArenaRing_normal": {
+  "id": 96259588940332,
+  "sha": "6378bb3b34811467"
+ },
+ "ArenaSand_color": {
+  "id": 108564312090851,
+  "sha": "7621bb8c36d4b812"
+ },
+ "ArenaSand_normal": {
+  "id": 139440913129892,
+  "sha": "c162080431eba11a"
+ },
+ "ArenaSand_rough": {
+  "id": 93879243623150,
+  "sha": "abbdca09afe1a24a"
+ },
+ "ArenaSmith_color": {
+  "id": 101982508735543,
+  "sha": "60a0958cfa65657b"
+ },
+ "ArenaSmith_normal": {
+  "id": 116890414239943,
+  "sha": "931489a89a777ff7"
+ },
+ "ArenaStatue_color": {
+  "id": 116787195230594,
+  "sha": "2cfea05ef02a2e55"
+ },
+ "ArenaStatue_metal": {
+  "id": 129869070950745,
+  "sha": "e2c808e626d433bd"
+ },
+ "ArenaStatue_normal": {
+  "id": 70575383404371,
+  "sha": "34f5ab179e603659"
+ },
+ "ArenaStatue_rough": {
+  "id": 128919567351921,
+  "sha": "9f6dd4581fb4a7af"
+ },
+ "ArenaStone_color": {
+  "id": 93557661562359,
+  "sha": "b9271e0b78d15eee"
+ },
+ "ArenaStone_normal": {
+  "id": 73367034469018,
+  "sha": "6b05245fdf809fc0"
+ },
+ "Arena_color": {
+  "id": 86941881225120,
+  "sha": "4441eb6eba8deb53"
+ },
+ "Arena_normal": {
+  "id": 109813239075287,
+  "sha": "09e8cb91aae616d0"
+ },
  "AshlarTurn_color": {
   "id": 74949213554638,
   "sha": "ee9f8555df581c16"
@@ -135,6 +243,14 @@
   "id": 114400014418381,
   "sha": "8afc8c8b7cc3fb88"
  },
+ "Hypogeum_color": {
+  "id": 135051656399044,
+  "sha": "36f7959a033279b0"
+ },
+ "Hypogeum_normal": {
+  "id": 81752334670934,
+  "sha": "5ef4ee0afbac20a3"
+ },
  "Island_color": {
   "id": 77949175312998,
   "sha": "526617d242a90a3b"
@@ -190,6 +306,14 @@
  "Meadow_color": {
   "id": 129905582288566,
   "sha": "4100cce638cd4f1d"
+ },
+ "MinimapField": {
+  "id": 73933519485441,
+  "sha": "699ce9d685acc605"
+ },
+ "MinimapMarks": {
+  "id": 106908609142021,
+  "sha": "7a87944b1d9fb673"
  },
  "NightGate_color": {
   "id": 99601267258086,
@@ -427,6 +551,22 @@
   "id": 130570678189441,
   "sha": "5738d66237ff615d"
  },
+ "Portal_tutorial_far": {
+  "id": 114385185122458,
+  "sha": "a9824a4c7e5f40ac"
+ },
+ "Portal_tutorial_lite": {
+  "id": 126234751889328,
+  "sha": "4eaffed79b539fdc"
+ },
+ "Portal_tutorial_mid": {
+  "id": 133820764695446,
+  "sha": "8818ed1d00ddd022"
+ },
+ "Portal_tutorial_near": {
+  "id": 71342846106349,
+  "sha": "e0fc0b9946555123"
+ },
  "Rubble_color": {
   "id": 94040078489430,
   "sha": "233dd68027a571e6"
@@ -463,6 +603,18 @@
   "id": 98032756852674,
   "sha": "f4730e4b596e94c7"
  },
+ "Slide_base": {
+  "id": 98553261034400,
+  "sha": "18544cf4f6c59878"
+ },
+ "Slide_match": {
+  "id": 76862972868486,
+  "sha": "6ae57e74084bc01b"
+ },
+ "Slide_trials": {
+  "id": 92209527847829,
+  "sha": "b06efb816322327a"
+ },
  "Steward_color": {
   "id": 94178722688755,
   "sha": "b4350cd21cd6c76f"
@@ -472,8 +624,8 @@
   "sha": "1436c338dad99f0a"
  },
  "Street_color": {
-  "id": 118995482809342,
-  "sha": "ea17f47bdbb7a6b9"
+  "id": 120415982500505,
+  "sha": "c42efedf50b5303c"
  },
  "Street_normal": {
   "id": 82027322600864,
@@ -528,8 +680,8 @@
   "sha": "7e6c32696298a075"
  },
  "Worker_color": {
-  "id": 137915742365710,
-  "sha": "fd0cb557354461fd"
+  "id": 110279440790506,
+  "sha": "43b5c3959252ac28"
  },
  "Worker_normal": {
   "id": 76696511895210,

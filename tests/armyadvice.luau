@@ -1,0 +1,46 @@
+-- Подсказки к прокачке армии без Studio: luau tests/armyadvice.luau
+local Config = require("../src/shared/Config")
+local Army = require("../src/shared/Army").new(Config)
+local ArmyAdvice = require("../src/shared/ArmyAdvice")
+local A = ArmyAdvice.new(Config, Army)
+
+local failed = 0
+local function check(ok, text)
+	if not ok then
+		failed += 1
+		print("ОШИБКА: " .. text)
+	end
+end
+
+-- Выборы строкой туда и обратно
+local st = Army.newState(1)
+st.level, st.picks = 4, { [2] = 2, [3] = 1, [4] = 2 }
+local line = ArmyAdvice.packPicks(st.picks, st.level)
+check(line == "212", "выборы строкой: " .. line)
+local back = A.stateOf(4, line)
+check(back.level == 4 and back.picks[2] == 2 and back.picks[3] == 1 and back.picks[4] == 2, "строка обратно в армию")
+check(ArmyAdvice.packPicks({}, 1) == "" and A.stateOf(1, "").level == 1, "первый уровень без выборов")
+
+-- Окно: три шкалы и под каждой карточка, которая поднимает именно её
+local mine, foe = A.stateOf(5, "1332"), A.stateOf(6, "11131")
+for level = 2, Army.maxLevel() do
+	local v = A.view(level, mine, foe, { 1, 0.5, 0 })
+	check(#v.scales == 3 and #v.options == 3, "три шкалы и три карточки, уровень " .. level)
+	for i, o in ipairs(v.options) do
+		local s = v.scales[i]
+		check(o.scale == s.key and o.from == s.mine and o.to == s.mine + 1, "карточка поднимает свою шкалу на очко: " .. o.name)
+		check(o.name and o.icon and o.text and o.facts, "карточка заполнена: уровень " .. level)
+	end
+end
+local v = A.view(6, mine, foe, { 1, 0.5, 0 })
+check(v.scales[1].mine == 1 and v.scales[1].theirs == 4 and v.scales[3].mine == 2 and v.scales[3].theirs == 1, "очки сторон")
+check(v.options[3].facts == "Урон врага: 4" and v.options[3].alarm, "прочность напротив урона врага")
+check(v.options[2].facts == "Башни врага: 50%", v.options[2].facts)
+check(v.focus == "Враг сильнее всего развил урон по врагам: 4", v.focus)
+check(A.view(2, A.stateOf(1, ""), nil).focus == "Враг ещё ничего не усилил", "в начале матча")
+check(#A.view(Army.maxLevel() + 1, mine, foe).options == 0, "выше потолка карточек нет")
+
+if failed > 0 then
+	error(failed .. " проверок не прошли")
+end
+print("подсказки к прокачке армии работают")

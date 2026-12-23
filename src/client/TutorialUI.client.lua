@@ -413,63 +413,16 @@ corner(pocketBanner)
 local pocketStroke = make("UIStroke", { Color = YELLOW, Thickness = 2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, pocketBanner)
 make("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10) }, pocketBanner)
 
-------------------------------------------------------------------
--- Кнопка «Обучение» в лобби
-------------------------------------------------------------------
-local lobbyButton = make("TextButton", {
-	Name = "TutorialLobbyButton", -- на телефоне место ей задаёт раскладка лобби (UiFit), здесь не трогаем Position
-	Size = UDim2.fromOffset(220, 46),
-	Position = UDim2.new(1, -232, 1, -60),
-	BackgroundColor3 = Color3.fromRGB(200, 150, 40),
-	Font = Enum.Font.GothamBold,
-	TextSize = 18,
-	TextColor3 = Color3.new(1, 1, 1),
-	Text = "Обучение",
-	Visible = false,
-}, gui)
-corner(lobbyButton)
-local lobbyStroke = make("UIStroke", { Color = YELLOW, Thickness = 0, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, lobbyButton)
-local lobbyNote = make("TextLabel", {
-	BackgroundTransparency = 1,
-	-- над кнопкой, ровно по её ширине: в одну строку подпись уходила за правый край экрана
-	Size = UDim2.fromOffset(220, 36),
-	Position = UDim2.new(1, -232, 1, -100),
-	Font = Enum.Font.GothamBold,
-	TextSize = 14,
-	TextColor3 = YELLOW,
-	TextStrokeTransparency = 0.3,
-	TextWrapped = true,
-	TextYAlignment = Enum.TextYAlignment.Bottom,
-	Visible = false,
-	Text = "Впервые здесь?\nБой с подсказками",
-	Name = "TutorialLobbyNote",
-}, gui) -- не внутри кнопки: иконка темы сдвигает содержимое кнопки отступом
-lobbyButton.Name = "TutorialLobbyButton"
 local UiFitTop = require(script.Parent:WaitForChild("UiFit"))
-local OneWindow = require(script.Parent:WaitForChild("OneWindow"))
-local lobbyInRow = false -- кнопка стоит в нижнем ряду лобби телефона: текст мельче, без подписи под ней
--- телефон: в нижнем ряду лобби справа (рядом «Класс» и «Моя база», UiFit.lobbyRow), без длинной подписи
-do
-	local UiFit = require(script.Parent:WaitForChild("UiFit"))
-	UiFit.onResize(gui, function()
-		local row = UiFit.lobbyRow(gui)
-		lobbyInRow = row ~= nil
-		-- обучение — отдельная кнопка: на компьютере внизу справа, не посреди лобби
-		-- (на планшете выше: там внизу справа прыжок Roblox)
-		local top = UiFit.isTouch() and UiFit.tutorialTop(gui, 46) or -60
-		lobbyButton.Position = row and row.tutorial.position or UDim2.new(1, -232, 1, top)
-		lobbyNote.Position = UDim2.new(1, -232, 1, top - 40)
-		lobbyButton.Size = row and row.tutorial.size or UDim2.fromOffset(220, 46)
-		UiFit.iconButton(lobbyButton, row and "book" or nil, 18)
-	end)
-end
 
 ------------------------------------------------------------------
 -- Состояние
 ------------------------------------------------------------------
 local state = nil -- последнее состояние матча с сервера
 local lobby = { status = "idle" }
-local requested = false -- игрок сам нажал «Обучение»
+local requested = false -- игрок сам вошёл в портал «Учебный матч»
+local portalLeft = 0 -- сколько секунд ещё показывать новичку стрелку к порталу «Учебный матч»; идут, только пока она видна
+local portalClock = 0
 local active = false -- обучение идёт в этом матче
 local finishedShown = false
 local skipped = false
@@ -606,6 +559,19 @@ local function lobbyZoneAnchor(mode)
 			if anchor.Parent ~= workspace then
 				anchor.Parent = workspace
 			end
+			return anchor
+		end
+	end
+	return nil
+end
+
+-- Портал «Учебный матч»: стрелка над аркой, чтобы не закрывать вывеску и кнопку «Войти»
+local function tutorialPortalAnchor()
+	local castle = workspace:FindFirstChild("LobbyCastle")
+	for _, d in ipairs(castle and castle:GetChildren() or {}) do
+		if d.Name == "PortalVeil" and d:GetAttribute("Portal") == "tutorial" then
+			anchor.Position = d.Position
+			anchor.Parent = workspace
 			return anchor
 		end
 	end
@@ -845,12 +811,6 @@ end
 skipButton.MouseButton1Click:Connect(skipTutorial)
 stripClose.MouseButton1Click:Connect(skipTutorial)
 
-lobbyButton.MouseButton1Click:Connect(function()
-	requested = true -- сбрасывается, если заявку отменили (см. LobbyEvent ниже)
-	-- Учебный бот медленнее лёгкого (Config.Bot.levels.tutorial); пока его нет в сборке — лёгкий
-	LobbyEvent:FireServer("bot", Config.Bot.levels.tutorial and "tutorial" or "easy")
-end)
-
 ------------------------------------------------------------------
 -- Что сделал игрок
 ------------------------------------------------------------------
@@ -897,6 +857,16 @@ end
 
 ProximityPromptService.PromptTriggered:Connect(function(prompt, who)
 	if who ~= player then
+		return
+	end
+	-- Портал «Учебный матч» на площади лобби (кнопку на него вешает TutorialServer)
+	if prompt.Name == "TutorialPortal" then
+		if not inMatch() and lobby.status ~= "queued" and lobby.status ~= "moving" then
+			requested = true -- сбрасывается, если заявку отменили (см. LobbyEvent ниже)
+			portalLeft = 0
+			-- Учебный бот медленнее лёгкого (Config.Bot.levels.tutorial); пока его нет в сборке — лёгкий
+			LobbyEvent:FireServer("bot", Config.Bot.levels.tutorial and "tutorial" or "easy")
+		end
 		return
 	end
 	if prompt.Name == "GoblinShop" then
@@ -1097,23 +1067,6 @@ RunService.RenderStepped:Connect(function()
 	stickArrow.Position = UDim2.new(0.5, 0, 0, 10 - bounce)
 	ringStroke.Transparency = 0.15 + 0.35 * math.abs(math.sin(now * 3))
 
-	-- Лобби: кнопка обучения видна, когда игрок свободен
-	-- (в комнате матча, на отдельном сервере одного боя, учебного боя нет)
-	local free = not inMatch() and lobby.status ~= "queued" and lobby.status ~= "moving"
-		and workspace:GetAttribute("MatchRoom") ~= true
-		and not (lobbyInRow and OneWindow.any()) -- на телефоне кнопка легла бы поверх «Моего замка» и других окон
-		and player:GetAttribute("LobbyPanel") == nil -- открыта панель «Перед боем»: обучение лежало бы поверх окна класса
-	lobbyButton.Visible = free
-	lobbyNote.Visible = free and not lobbyInRow and player:GetAttribute("TutorialDone") ~= nil and not tutorialDone()
-	if free then
-		-- профиль ещё грузится (nil): кнопка уже есть и работает, но без «Впервые здесь?» и мигания (отчёт dot 115)
-		local fresh = not tutorialDone()
-		local known = player:GetAttribute("TutorialDone") ~= nil
-		lobbyButton.Text = fresh and "Обучение" or lobbyInRow and "Урок" or "Повторить урок"
-		lobbyButton.TextSize = lobbyInRow and 11 or fresh and 18 or 15
-		lobbyStroke.Thickness = fresh and known and (2 + 2 * math.abs(math.sin(now * 3))) or 0
-	end
-
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 
@@ -1228,7 +1181,14 @@ RunService.RenderStepped:Connect(function()
 		part = lobbyZoneAnchor(T.NEXT_MODE)
 	elseif worldName and inMatch() then
 		part = worldTarget(worldName)
+	elseif portalLeft > 0 and mySide() == nil and lobby.status ~= "queued" and lobby.status ~= "moving"
+		and player:GetAttribute("LobbyPanel") == nil and player:GetAttribute("InHomeBase") == nil and player:GetAttribute("InTrials") == nil then
+		part = tutorialPortalAnchor()
+		if part then
+			portalLeft -= math.min(now - portalClock, 1)
+		end
 	end
+	portalClock = now
 	pointer.Adornee = part
 	pointer.Enabled = part ~= nil
 	if part and root then
@@ -1253,6 +1213,15 @@ RunService.RenderStepped:Connect(function()
 		ring.Visible = false
 	end
 end)
+
+-- Новичок долистал слайды первого входа (IntroUI): минуту ведём его к учебному порталу
+local function leadToPortal()
+	if player:GetAttribute("IntroFinished") and not tutorialDone() then
+		portalLeft = T.PORTAL_TIME
+	end
+end
+player:GetAttributeChangedSignal("IntroFinished"):Connect(leadToPortal)
+leadToPortal() -- слайды могли долистать раньше, чем загрузился этот скрипт
 
 -- Профиль пришёл позже начала матча и говорит «не пройдено»: обучение начинается сейчас
 player:GetAttributeChangedSignal("TutorialDone"):Connect(function()

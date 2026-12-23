@@ -29,6 +29,7 @@ PortalRules.MOTES = {
 	teambot = { rise = 0.25, sway = 1.3, size = 0.36, color = { 226, 255, 130 } },
 	trials = { rise = 1.5, sway = 0.45, size = 0.36, color = { 255, 132, 48 } },
 	home = { rise = -0.7, sway = 1.0, size = 0.42, color = { 255, 188, 224 } },
+	tutorial = { rise = 0.5, sway = 0.8, size = 0.34, color = { 190, 255, 236 } },
 }
 
 local LOOK_X, LOOK_Y = 0.7, 0.5 -- дальше этого наклона взгляда сдвиг плавно упирается в край картинки

@@ -6,6 +6,8 @@
 -- (всё здоровье армии × весь урон армии в секунду). Так армия, которая и живуча, и больно бьёт,
 -- сильнее той, у которой есть только одно из двух, а вдвое больше одинаковых бойцов дают вдвое больше силы.
 -- В силу уже входят уровень армии и ранги: они поднимают здоровье и урон каждого бойца.
+-- Шкалы армии: очки урона и прочности меняют урон стороны по бойцам врага (BattleSim.edge), это тоже входит.
+-- Очки урона по зданиям не входят: сила говорит, кто победит в бою на линии, а не кто быстрее сломает башню.
 -- Ополчение во дворе тоже считается: оно защищает базу.
 
 local ArmyPower = {}
@@ -27,10 +29,11 @@ function ArmyPower.of(hpSum, dpsSum)
 end
 
 -- units — список бойцов матча (m.units). Возвращает:
+-- edge — { во сколько раз сторона 1 бьёт сторону 2, сторона 2 сторону 1 } от шкал армии; nil — поровну.
 --   total = { сила стороны 1, сила стороны 2 }
 --   lanes = { [линия] = { сила стороны 1, сила стороны 2 } } (ополчение без линии в линии не входит)
 --   count = { живых бойцов стороны 1, стороны 2 }
-function ArmyPower.compute(units)
+function ArmyPower.compute(units, edge)
 	local hp, dps = { 0, 0 }, { 0, 0 }
 	local lhp = { { 0, 0 }, { 0, 0 }, { 0, 0 } }
 	local ldps = { { 0, 0 }, { 0, 0 }, { 0, 0 } }
@@ -38,7 +41,7 @@ function ArmyPower.compute(units)
 	for _, u in ipairs(units) do
 		local s = u.side
 		if u.hp > 0 and (s == 1 or s == 2) then
-			local d = unitDps(u)
+			local d = unitDps(u) * (edge and edge[s] or 1)
 			hp[s] += u.hp
 			dps[s] += d
 			count[s] += 1
@@ -72,6 +75,17 @@ function ArmyPower.share(mine, theirs)
 	return mine / sum
 end
 
+-- То же в процентах для надписей: наша и вражеская доля, вместе всегда 100. Поле пусто — nil.
+-- Пока у стороны есть хоть кто-то, её доля не меньше 1%.
+function ArmyPower.percent(mine, theirs)
+	if mine + theirs <= 0 then
+		return nil
+	end
+	local p = math.floor(ArmyPower.share(mine, theirs) * 100 + 0.5)
+	p = math.clamp(p, mine > 0 and 1 or 0, theirs > 0 and 99 or 100)
+	return p, 100 - p
+end
+
 -- Кто сильнее на глаз: 1 — мы, -1 — враг, 0 — примерно поровну (разница меньше margin, по умолчанию 10%)
 function ArmyPower.leader(mine, theirs, margin)
 	margin = margin or 0.1
@@ -86,6 +100,63 @@ function ArmyPower.leader(mine, theirs, margin)
 		return -1
 	end
 	return 0
+end
+
+-- Где на линии проходит фронт, глазами стороны side: отрицательное — ближе к своей базе, плюс — к вражеской.
+-- Без бойцов это середина между ближайшими целыми башнями сторон; бойцы, вышедшие дальше, сдвигают его.
+-- data — сводка клиента (unpack): в ней только видимые враги, поэтому фронт не выдаёт скрытых.
+local LANE_WIDTH = 18 -- дальше от дороги — не бой линии
+-- laneZ и inCastle — функции BattleSim: где идёт дорога и внутри ли стен замка точка.
+function ArmyPower.front(side, lane, data, map, laneZ, inCastle)
+	local gate, dir = map.GateX[lane], side == 1 and 1 or -1
+	local function held(s)
+		local t = data.towers[s][lane]
+		return (t[1] or t[2]) and map.OuterTowerX or gate
+	end
+	-- бойцы, прорвавшиеся в чужой двор: относим к ближайшей линии, где ворота уже открыты
+	local function yardLane(owner, z)
+		local best, bestD
+		for l = 1, 3 do
+			local t = data.towers[owner][l]
+			local d = math.abs(z - map.GateZ[l])
+			if not (t[1] or t[2] or t[3] or t[4]) and (not best or d < bestD) then
+				best, bestD = l, d
+			end
+		end
+		return best
+	end
+	local front = (held(3 - side) - held(side)) / 2
+	local mine, theirs
+	for _, d in ipairs(data.dots) do
+		local x, z = d[2], d[3]
+		if math.abs(x) <= gate and math.abs(z - laneZ(lane, x)) <= LANE_WIDTH then
+			if d[1] == side then
+				mine = math.max(mine or -math.huge, x * dir)
+			else
+				theirs = math.min(theirs or math.huge, x * dir)
+			end
+		else
+			local owner = 3 - d[1] -- двор считаем по стенам: боец сбоку от замка идёт по другой линии
+			if inCastle(owner, x, z) and yardLane(owner, z) == lane then
+				if d[1] == side then
+					mine = gate
+				else
+					theirs = -gate
+				end
+			end
+		end
+	end
+	if mine and theirs and mine >= theirs then
+		front = (mine + theirs) / 2 -- строи смешались
+	else
+		if mine then
+			front = math.max(front, mine)
+		end
+		if theirs then
+			front = math.min(front, theirs)
+		end
+	end
+	return math.clamp(front, -gate, gate)
 end
 
 ------------------------------------------------------------------

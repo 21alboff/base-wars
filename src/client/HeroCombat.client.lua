@@ -326,7 +326,7 @@ end)
 ------------------------------------------------------------------
 -- Оружие класса: у мага посох бьёт зарядом издалека (reach больше, полоса уже), у остальных меч.
 -- Сервер сам оставит ближнюю цель и проверит дальность; здесь только кого видно впереди.
--- В Коридоре испытаний в руке оружие Коридора, а не посох: бьёт вблизи и без заряда.
+-- На Арене в руке оружие Арены, а не посох: бьёт вблизи и без заряда.
 local function weapon()
 	if player:GetAttribute("InTrials") then
 		return nil
@@ -373,6 +373,7 @@ local function findTargets()
 			local friend = mySide ~= nil and (model:GetAttribute("Side") == mySide
 				or (other ~= nil and other:GetAttribute("MatchSide") == mySide)
 				or model:GetAttribute("Summon") == true) -- скелеты Повелителя бьют только зверей, мишенью не бывают
+				or (other ~= nil and player:GetAttribute("InTrials") ~= nil) -- на Арене все бойцы свои
 			if hum and hum.Health > 0 and not friend then
 				found[model] = true
 				table.insert(list, model)
@@ -419,7 +420,7 @@ local function softAim()
 		local hum = model and model:FindFirstChildOfClass("Humanoid")
 		local friend = model and mySide ~= nil and model:GetAttribute("Side") == mySide
 		local other = model and Players:GetPlayerFromCharacter(model)
-		if other and mySide ~= nil and other:GetAttribute("MatchSide") == mySide then
+		if other and (mySide ~= nil and other:GetAttribute("MatchSide") == mySide or player:GetAttribute("InTrials") ~= nil) then
 			friend = true
 		end
 		if hum and hum.Health > 0 and not seen[model] and not friend then
@@ -692,9 +693,10 @@ local function isFalling()
 	return humanoid.FloorMaterial == Enum.Material.Air and root.AssemblyLinearVelocity.Y < -1
 end
 
--- Фаза выбора класса в начале матча: бить нельзя, пока все выбирают (сервер тоже не примет)
+-- Заставка и фаза выбора класса в начале матча: бить нельзя, пока все выбирают (сервер тоже не примет)
 local function choosing()
-	return workspace:GetAttribute("ClassPickUntil") ~= nil and player:GetAttribute("MatchSide") ~= nil
+	return (workspace:GetAttribute("ClassPickUntil") ~= nil or workspace:GetAttribute("MatchIntro") ~= nil)
+		and player:GetAttribute("MatchSide") ~= nil
 end
 
 local attackQueued = false
@@ -1313,7 +1315,7 @@ local function placeTouchButtons()
 	end
 end
 UiFit.onResize(staminaGui, placeTouchButtons)
-for _, attr in ipairs({ "MatchSide", "InTrials", "BossIntro" }) do -- BossIntro: показ босса прячет кнопки
+for _, attr in ipairs({ "MatchSide", "InTrials", "BossIntro", "MatchIntro" }) do -- показ босса и заставка матча прячут кнопки
 	player:GetAttributeChangedSignal(attr):Connect(function()
 		resetGestures() -- кнопка пропадает из-под пальца: отпускание может не дойти
 		placeTouchButtons()

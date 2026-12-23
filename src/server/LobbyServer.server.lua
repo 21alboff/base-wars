@@ -134,10 +134,32 @@ local function setPlates(name, score)
 end
 
 local shown = { userId = nil, score = nil, name = nil }
+-- Таблица ответила, но победителей в ней нет (например, данные лидера удалили по его просьбе):
+-- имя и облик убираем, на постамент возвращается безымянный страж
+local function vacate()
+	if not shown.userId then
+		return -- страж и так стоит
+	end
+	local old = shown.folder
+	table.clear(shown)
+	setPlates(LobbyCastle.EMPTY_PLATE.name, LobbyCastle.EMPTY_PLATE.score)
+	if old then
+		old:Destroy()
+	end
+	require(Server.Visuals:WaitForChild("LobbyHD")).apply(LobbyStatue.knight(castle, Visuals.lobbyStatueFrame()))
+end
+
 local function refresh()
 	local list = readTop()
-	local best = list and TopRules.pick(list, shown.userId)
-	if not best or (best.userId == shown.userId and best.score == shown.score) then
+	if not list then
+		return -- таблица не ответила: всё остаётся как было
+	end
+	local best = TopRules.pick(list, shown.userId)
+	if not best then
+		vacate()
+		return
+	end
+	if best.userId == shown.userId and best.score == shown.score then
 		return
 	end
 	if best.userId ~= shown.userId then

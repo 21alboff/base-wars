@@ -100,6 +100,9 @@
       "NightRock": {
         "$path": "assets/materials/NightRock.model.json"
       },
+      "ArenaSand": {
+        "$path": "assets/materials/ArenaSand.model.json"
+      },
       "RiverPebbles": {
         "$path": "assets/materials/RiverPebbles.model.json"
       }
@@ -227,6 +230,42 @@
       },
       "TempleSkin": {
         "$path": "assets/materials/TempleSkin.model.json"
+      },
+      "ArenaSkin": {
+        "$path": "assets/materials/ArenaSkin.model.json"
+      },
+      "ArenaStoneSkin": {
+        "$path": "assets/materials/ArenaStoneSkin.model.json"
+      },
+      "ArenaMarbleSkin": {
+        "$path": "assets/materials/ArenaMarbleSkin.model.json"
+      },
+      "ArenaFlagsSkin": {
+        "$path": "assets/materials/ArenaFlagsSkin.model.json"
+      },
+      "ArenaGoodsSkin": {
+        "$path": "assets/materials/ArenaGoodsSkin.model.json"
+      },
+      "HypogeumSkin": {
+        "$path": "assets/materials/HypogeumSkin.model.json"
+      },
+      "ArenaRingSkin": {
+        "$path": "assets/materials/ArenaRingSkin.model.json"
+      },
+      "ArenaPropsSkin": {
+        "$path": "assets/materials/ArenaPropsSkin.model.json"
+      },
+      "ArenaPeopleSkin": {
+        "$path": "assets/materials/ArenaPeopleSkin.model.json"
+      },
+      "ArenaSmithSkin": {
+        "$path": "assets/materials/ArenaSmithSkin.model.json"
+      },
+      "ArenaStatueSkin": {
+        "$path": "assets/materials/ArenaStatueSkin.model.json"
+      },
+      "ArenaDummySkin": {
+        "$path": "assets/materials/ArenaDummySkin.model.json"
       },
       "HavenSkin": {
         "$path": "assets/materials/HavenSkin.model.json"

@@ -75,31 +75,24 @@ function UiFit.skillColumn(gui)
 		height = 2 * side + gap,
 	}
 end
--- «Обучение» на сенсорном экране стоит над кнопкой прыжка Roblox, а не на ней (снимок ilias с телефона):
--- кнопок боя в лобби нет, место над прыжком свободно. На компьютере прыжка нет: кнопка в самом углу.
--- Возвращает верхний край кнопки от низа экрана.
-function UiFit.tutorialTop(gui, h)
-	local jump = UiFit.touchLayout(gui).jump
-	return UiFit.isTouch() and jump.y - 24 - h or -h - 8
-end
--- Нижний ряд лобби на телефоне (рамка лобби оставляет снизу 60 пикселей): кнопки-иконки «Замок», «Коллекция»
+-- Нижний ряд лобби на телефоне (рамка лобби оставляет снизу место по lobbyRowHeight): кнопки-иконки «Замок», «Коллекция»
 -- и «Друзья» (просьба ilias: иконки, а не полосы с надписями) правее зоны джойстика: Roblox рисует его там, куда
 -- лёг палец, в левых 40% ширины, и он вставал на «Замок» (снимок из Studio). «Класс» слева: он виден, только пока
 -- открыта панель «Перед боем», тогда не ходят. Широкий экран — nil.
--- На сенсорном экране ряд кончается у кнопки прыжка, а обучение стоит над ней.
+-- На сенсорном экране ряд кончается у кнопки прыжка.
 local JOYSTICK_SHARE = 0.4 -- доля ширины слева, где Roblox ставит джойстик
+-- Высота ряда кнопок лобби на телефоне; на совсем низком экране ряд ниже, чтобы рамка лобби осталась крупной
+function UiFit.lobbyRowHeight(gui)
+	return areaOf(gui).Y < 300 and 52 or 60
+end
 function UiFit.lobbyRow(gui)
 	if not UiFit.compact(gui) then
 		return nil
 	end
 	local a = areaOf(gui)
-	local w, h, y, m, gap = 68, 52, -60, 8, 8
+	local m, gap, h = 8, 8, UiFit.lobbyRowHeight(gui)
+	local w, y = h == 60 and 72 or 68, h == 60 and -66 or -60
 	local left = math.ceil(a.X * JOYSTICK_SHARE) + gap
-	local tutorialX = -m - w
-	if UiFit.isTouch() then
-		local jump = UiFit.touchLayout(gui).jump
-		tutorialX = jump.x + (jump.size - w) / 2 -- посередине над прыжком
-	end
 	local classW = math.min(260, left - gap - m)
 	local function rect(x, width)
 		return { position = UDim2.new(0, x, 1, y), size = UDim2.fromOffset(width, h) }
@@ -109,18 +102,31 @@ function UiFit.lobbyRow(gui)
 		collection = rect(left + w + gap, w),
 		friends = rect(left + 2 * (w + gap), w),
 		class = rect(m, classW),
-		tutorial = {
-			position = UDim2.new(1, tutorialX, 1, UiFit.tutorialTop(gui, h)),
-			size = UDim2.fromOffset(w, h),
-		},
 	}
 end
 -- Кнопка-иконка телефона: key — картинка из Theme.Icons, под ней мелкая надпись. Картинку ставит тема
 -- (атрибут StackIcon). key = nil — обычная кнопка с надписью размера textSize.
 function UiFit.iconButton(btn, key, textSize)
-	btn.TextSize = key and 11 or textSize
+	btn.TextSize = key and 12 or textSize
 	btn.TextYAlignment = key and Enum.TextYAlignment.Bottom or Enum.TextYAlignment.Center
 	btn:SetAttribute("StackIcon", key)
+end
+
+-- Сколько строк займёт надпись с переносом по словам при ширине w и размере букв size (оценка с запасом)
+function UiFit.textLines(text, w, size)
+	local perLine, lines = math.max(1, w / (size * 0.62)), 0
+	for part in string.gmatch(text, "[^\n]+") do
+		local used = math.huge
+		for word in string.gmatch(part, "%S+") do
+			local n = utf8.len(word) or #word
+			if used + 1 + n > perLine then
+				lines, used = lines + 1, n
+			else
+				used += 1 + n
+			end
+		end
+	end
+	return lines
 end
 
 -- Верхняя полоса телефона: всё, на что смотрят, — выше зоны джойстика (Roblox ловит палец джойстика
@@ -160,7 +166,7 @@ function UiFit.phoneTop(gui)
 		buff = buff,
 		strip = { x = 8, y = 6 + mapH + 2, w = mapW, h = 8 },
 		header = { x = headerX, y = 6, h = 30 }, -- ширину даёт содержимое (DraftUI)
-		notice = { w = math.min(360, a.X - headerX - 8) }, -- сообщение боя: пять секунд на месте плашки
+		notice = { w = math.min(440, a.X - headerX - 8) }, -- сообщение боя: пять секунд на месте плашки, до двух строк
 		card = card,
 	}
 end
@@ -342,6 +348,9 @@ function UiFit.fit(frame, opts)
 		local a = areaOf(gui)
 		local m = opts.margin or UiFit.MARGIN
 		local top, bottom = opts.top or 0, opts.bottom or 0
+		if type(bottom) == "function" then -- место снизу зависит от экрана
+			bottom = bottom()
+		end
 		local w = frame.Size.X.Offset + frame.Size.X.Scale * a.X
 		local h = frame.Size.Y.Offset + frame.Size.Y.Scale * a.Y
 		local availW, availH = a.X - 2 * m, a.Y - 2 * m - top - bottom

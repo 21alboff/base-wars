@@ -302,6 +302,14 @@ function BattleSim.new(Config)
 		return nil
 	end
 
+	-- Во сколько раз бойцы стороны mine бьют бойцов стороны theirs. Очки урона усиливают удар, очки прочности врага
+	-- его гасят, но только столько, сколько у нападающего очков урона: прочность против армии без урона
+	-- ничего не даёт. Поэтому её поднимают в ответ. m.scales = { шкалы стороны 1, шкалы стороны 2 } (Army.scales).
+	function Sim.edge(mine, theirs)
+		local S = Config.Army.scales
+		return (1 + S.damage * mine.damage) / (1 + S.armor * math.min(theirs.armor, mine.damage))
+	end
+
 	-- Доля оставшейся прочности башен линии, от 0 до 1
 	function Sim.towerFraction(m, side, lane)
 		local hp, maxHp = 0, 0
@@ -362,9 +370,16 @@ function BattleSim.new(Config)
 		end
 		if target.kind == "building" then
 			d *= (attacker.buildingMult or 1)
+			local mine = attacker.kind == "unit" and m.scales and m.scales[attacker.side]
+			if mine then
+				d *= 1 + Config.Army.scales.building * mine.building
+			end
 		else
 			if attacker.strongVs and target.class == attacker.strongVs then
 				d *= Config.CounterMult
+			end
+			if attacker.kind == "unit" and m.scales then
+				d *= Sim.edge(m.scales[attacker.side], m.scales[target.side])
 			end
 			if target.class == "Siege" and attacker.kind == "unit" then
 				d *= Config.SiegeVulnerability
@@ -812,7 +827,7 @@ function BattleSim.new(Config)
 	end
 
 	-- Волна выходит из своих ворот: колонна по двое, стрелки и осадные у стены, ближний бой впереди.
-	-- wave — список { class, rank, lane, banner }; mult — сила армии; cap — предел живых на линию.
+	-- wave — список { class, rank, lane, banner, fresh } (Army.wave); mult — сила армии; cap — предел живых на линию.
 	-- Возвращает, сколько бойцов вышло.
 	function Sim.spawnWave(m, side, wave, mult, cap, siege)
 		local spawned = 0
@@ -846,6 +861,7 @@ function BattleSim.new(Config)
 				local x = baseX(side, gx - 10 - row * 4)
 				local z = Sim.laneZ(lane, x) + (col - 0.5) * 3.6
 				local u = spawnUnit(m, side, it.class, it.rank, lane, x, z, false, mult, siege)
+				u.fresh = it.fresh
 				if it.banner then
 					u.banner = true
 					table.insert(m.banners, u)

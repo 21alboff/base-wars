@@ -167,16 +167,9 @@ function Army.new(Config)
 		return idx
 	end
 
-	-- Сила армии: +perLevel за каждый уровень после первого и бонусы выбранных вариантов
+	-- Сила армии: +perLevel за каждый уровень после первого. Очки решений — отдельно, см. M.scales
 	function M.multiplier(st)
-		local m = 1 + A.perLevel * (st.level - 1)
-		for lv, idx in pairs(st.picks) do
-			local opt = A.levels[lv].options[idx]
-			if opt.bonus then
-				m += opt.bonus
-			end
-		end
-		return m
+		return 1 + A.perLevel * (st.level - 1)
 	end
 
 	-- Во сколько раз армия этого уровня бьёт по постройкам сильнее (Config.Army.siegeByLevel)
@@ -190,55 +183,43 @@ function Army.new(Config)
 		return A.turns or A.turnCap or 30
 	end
 
-	-- Выбранные варианты по порядку уровней
-	local function pickedOptions(st)
-		local list = {}
+	-- Шкалы армии: очки урона по врагам (damage), урона по зданиям (building) и прочности (armor).
+	-- С каждым решением растёт одна из них. Что дают очки в бою, считает BattleSim (Config.Army.scales).
+	function M.scales(st)
+		local r = { damage = 0, building = 0, armor = 0 }
 		for lv = 2, st.level do
-			local idx = st.picks[lv]
-			if idx then
-				table.insert(list, A.levels[lv].options[idx])
+			local o = st.picks[lv] and A.levels[lv].options[st.picks[lv]]
+			if o then
+				r[o.scale] += 1
 			end
 		end
-		return list
+		return r
 	end
 
-	-- Состав волны номер waveIndex (счёт с 1 за весь матч): список { class, rank, lane, banner }
+	-- Состав волны номер waveIndex (счёт с 1 за весь матч): список { class, rank, lane, fresh }.
+	-- fresh — боец последнего решения (в бою его подпись золотая)
 	function M.wave(st, waveIndex)
-		local opts = pickedOptions(st)
-		local veterans = false
-		for _, o in ipairs(opts) do
-			if o.veterans then
-				veterans = true
-			end
-		end
-		local perLane = {}
+		local perLane, rotating = {}, {}
 		for _, u in ipairs(A.start) do
-			table.insert(perLane, { class = u.class, rank = u.rank })
+			table.insert(perLane, u)
 		end
-		local rotating = {}
-		for _, o in ipairs(opts) do
-			if o.add then
-				if o.add.rotate then
-					table.insert(rotating, o.add)
-				else
-					table.insert(perLane, { class = o.add.class, rank = o.add.rank, banner = o.add.banner })
+		for lv = 2, st.level do
+			local o = st.picks[lv] and A.levels[lv].options[st.picks[lv]]
+			for _, u in ipairs({ A.levels[lv].grow or false, o and o.add or false }) do
+				if u then
+					table.insert(u.rotate and rotating or perLane, { class = u.class, rank = u.rank, fresh = lv == st.level and o ~= nil and u == o.add or nil })
 				end
 			end
 		end
 		local out = {}
 		for lane = 1, 3 do
 			for _, u in ipairs(perLane) do
-				local rank = u.rank
-				if veterans and rank == 1 then
-					rank = 2
-				end
-				table.insert(out, { class = u.class, rank = rank, lane = lane, banner = u.banner or nil })
+				table.insert(out, { class = u.class, rank = u.rank, lane = lane, fresh = u.fresh })
 			end
 		end
 		-- Особые бойцы (легенда): один на волну, линии по очереди
 		for k, u in ipairs(rotating) do
-			local lane = (waveIndex + k - 2) % 3 + 1
-			table.insert(out, { class = u.class, rank = u.rank, lane = lane })
+			table.insert(out, { class = u.class, rank = u.rank, lane = (waveIndex + k - 2) % 3 + 1, fresh = u.fresh })
 		end
 		return out
 	end
@@ -256,15 +237,15 @@ function Army.new(Config)
 		end
 		local opts = {}
 		for i, o in ipairs(A.levels[c.level].options) do
-			opts[i] = { name = o.name, note = o.note }
+			opts[i] = { name = o.name }
 		end
 		return { level = c.level, timeLeft = math.max(0, c.deadline - now), options = opts }
 	end
 
-	-- Бот выбирает сам: чуть чаще первый вариант
+	-- Бот выбирает сам, наугад
 	function M.botPick(st, rng)
-		local r = rng and rng() or math.random()
-		return r < 0.55 and 1 or 2
+		local n = st.choice and #A.levels[st.choice.level].options or 3
+		return math.min(n, math.floor((rng and rng() or math.random()) * n) + 1)
 	end
 
 	return M

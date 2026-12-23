@@ -96,10 +96,27 @@ local function ground(land, origin)
 	table.sort(list, function(a, b)
 		return a.d < b.d
 	end)
+	-- море за куском рельефа (land.sea): та же вода и дно, чтобы у края не было шва. Четыре блока вокруг квадрата reach
+	local function sea(water, sand)
+		local s = land.sea
+		if not s then
+			return
+		end
+		for _, r in ipairs({ { -s.side, s.side, -s.front, -reach }, { -s.side, s.side, reach, s.back }, { -s.side, -reach, -reach, reach }, { reach, s.side, -reach, reach } }) do
+			local function fill(low, high, material)
+				terrain:FillBlock(origin * CFrame.new((r[1] + r[2]) / 2, (low + high) / 2, (r[3] + r[4]) / 2), Vector3.new(r[2] - r[1], high - low, r[4] - r[3]), material)
+			end
+			fill(bottom, land.water, water)
+			if sand then
+				fill(bottom, s.bed, sand)
+			end
+		end
+	end
 	local g = {}
 	function g.paint()
 		run += 1
 		local mine = run
+		sea(Enum.Material.Water, Enum.Material.Sand)
 		local i = 1
 		while list[i] and list[i].d < NEAR do
 			paintChunk(terrain, land, origin, list[i].x, list[i].z)
@@ -123,6 +140,7 @@ local function ground(land, origin)
 	function g.clear()
 		run += 1
 		terrain:FillBlock(origin * CFrame.new(0, (bottom + top) / 2, 0), Vector3.new(2 * reach, top - bottom, 2 * reach), Enum.Material.Air)
+		sea(Enum.Material.Air)
 	end
 	return g
 end

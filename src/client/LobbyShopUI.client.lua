@@ -1,5 +1,5 @@
 -- LocalScript "LobbyShopUI" -> StarterPlayerScripts.Client
--- Окно лавки гоблина в лобби: разделы «Коридор», «База», «Облики», «Бусты» и предложение дня.
+-- Окно лавки гоблина в лобби: разделы «Арена», «База», «Облики», «Бусты» и предложение дня.
 -- Товары и цены считает Shared.Economy по копии профиля, покупает сервер (LobbyShopServer).
 -- Открывается кнопкой у прилавка (ProximityPrompt "MerchantShop", его ставит Visuals/LobbyCastle).
 -- Окно помещается на телефон 640×360.
@@ -85,7 +85,7 @@ local function button(parent, name, size, position, color)
 	return b
 end
 
-text(window, { Name = "Title", Text = "Лавка гоблина", Size = UDim2.fromOffset(200, 26), Position = UDim2.fromOffset(PAD + 52, 8), TextSize = 20, TextColor3 = GOLD })
+local shopTitle = text(window, { Name = "Title", Text = "Лавка гоблина", Size = UDim2.fromOffset(200, 26), Position = UDim2.fromOffset(PAD + 52, 8), TextSize = 20, TextColor3 = GOLD })
 Theme.picture(window, "TitleIcon", "seal", 46, UDim2.fromOffset(PAD - 2, 9))
 local subtitle = text(window, { Name = "Balance", Size = UDim2.fromOffset(W - 2 * PAD - 108, 20), Position = UDim2.fromOffset(PAD + 52, 36),
 	Font = Enum.Font.GothamMedium, TextSize = 14, TextColor3 = MUTED })
@@ -345,6 +345,7 @@ refresh = function()
 	testSwitch.BackgroundColor3 = ProfileClient.test and Color3.fromRGB(110, 60, 60) or GREEN
 	list.CanvasSize = UDim2.fromOffset(0, (#shown + (testRow.Visible and 1 or 0)) * (ROW_H + ROW_GAP) + ((section == "looks" or section == "base") and 48 or 0))
 	for id, tab in pairs(tabs) do
+		tab.button:SetAttribute("Selected", id == section or nil) -- тема красит выбранную вкладку целиком
 		tab.button.BackgroundColor3 = id == section and Color3.fromRGB(150, 112, 40) or GREY
 		tab.button.Text = tab.name .. (id == dealSection and "\nскидка" or "")
 	end
@@ -373,6 +374,7 @@ openCollection.Activated:Connect(function()
 end)
 ProximityPromptService.PromptTriggered:Connect(function(prompt, who)
 	if prompt.Name == "MerchantShop" and (who == nil or who == player) then
+		shopTitle.Text = player:GetAttribute("InTrials") and "Лавка огра" or "Лавка гоблина" -- товары у них одни
 		open()
 	end
 end)

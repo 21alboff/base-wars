@@ -313,13 +313,19 @@ for id, before in pairs({ [31] = false, [32] = true }) do
 	if not before then
 		tutorialEvent.OnServerEvent:Fire(b, "done")
 	end
+	check(b:GetAttribute("IntroSeen") == nil, "по временной копии слайды первого входа не показываем")
 	stop = true
 	memory.data["p_" .. id].lock = nil
 	advance(90)
 	check(b:GetAttribute("TutorialDone") == true, "после догрузки урок пройден")
+	check(b:GetAttribute("IntroSeen") == false, "настоящий профиль пришёл, слайдов игрок не видел")
+	advance(2)
+	tutorialEvent.OnServerEvent:Fire(b, "intro")
+	check(b:GetAttribute("IntroSeen") == true, "слайды пролистаны")
 	leave(b)
 	advance(1)
 	check(stored(id).tutorial.done == true, "и это записано")
+	check(stored(id).tutorial.step == 1, "слайды второй раз не покажем")
 end
 
 -- Лавка гоблина: покупка за печати записана сразу, повтор и спам не списывают

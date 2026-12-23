@@ -174,6 +174,8 @@ print(string.format("  ЗАМЕР фора в 15 золота выигрывае
 print("\n4. Вес пушки, укрепления и Рога (Сложный против Сложного, у одного защита выключена)")
 local hh = batch(N, "hard", "hard", nil, true)
 line("  Сложный против Сложного", hh)
+-- сложные боты отвечают на шкалы друг друга: если один видит решение другого раньше, его сторона выигрывает всегда
+check(math.min(hh.blue, hh.red) >= N * 0.2, string.format("сложные боты равны по сторонам: синие %d, красные %d", hh.blue, hh.red))
 local noDef = batch(N, "hard", "hard", { off = { cannon = true, fortify = true, horn = true, who = "B" } }, true)
 line("  Сложный против Сложного без защиты линий", noDef)
 local shift = pct(noDef.winA, N) - pct(hh.winA, N)

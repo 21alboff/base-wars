@@ -16,6 +16,8 @@ local playerGui = player:WaitForChild("PlayerGui")
 local SKIP = {
 	GameFX = true,
 	LevelUpFX = true,
+	IntroUI = true, -- слайды первого входа: свой вид, как у баннеров Roblox
+	IntroBack = true,
 	BubbleChat = true,
 	Chat = true,
 	Freecam = true,
@@ -76,7 +78,8 @@ local function styleActionButtons()
 			-- серый кружок Roblox прячем (при нажатии Roblox меняет картинку, но не её прозрачность)
 			button.ImageTransparency = 1
 			button.BackgroundTransparency = 0.12
-			button.BackgroundColor3 = SIGIL and Theme.Colors.Plate or color
+			-- заливка с оттенком действия, как на выбранном макете: красная у зелья, золотая у казны
+			button.BackgroundColor3 = SIGIL and Theme.Colors.Plate:Lerp(RING[name] or color, 0.35) or color
 			local ringColor = SIGIL and (RING[name] or color) or Theme.Colors.Gilt
 			local c = Instance.new("UICorner")
 			c.CornerRadius = UDim.new(1, 0)
@@ -102,7 +105,7 @@ local function styleActionButtons()
 				ic.ScaleType = Enum.ScaleType.Fit
 				ic.AnchorPoint = Vector2.new(0.5, 0.5)
 				ic.Position = UDim2.fromScale(0.5, 0.4)
-				ic.Size = UDim2.fromScale(0.62, 0.62)
+				ic.Size = UDim2.fromScale(0.7, 0.7)
 				-- кнопки боя Roblox рисует в общем порядке слоёв (ZIndexBehavior.Global): иконка с номером ниже кнопки
 				-- пряталась под её плашкой (снимок ilias: «Удар» без меча). Кнопка, выше иконка, ещё выше надпись.
 				ic.ZIndex = button.ZIndex + 1

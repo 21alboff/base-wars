@@ -4,6 +4,7 @@
 -- Твёрдые детали лежат внутри заготовок: пока HD-модели нет, видны они, потом остаются невидимыми стенками.
 -- Числа и места: Shared.HomeWorlds.MidnightHome, как всё устроено: docs/home-worlds.md.
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
 
 local MidnightLand = {}
@@ -133,6 +134,12 @@ local function look(template)
 			end
 		end
 	end
+end
+
+-- Общая картинка плит, тыкв и фонарей: клиент загружает её заранее, ещё в лобби (MidnightLife)
+local town = ServerStorage:FindFirstChild("NightTownSkin")
+if town and not ReplicatedStorage:FindFirstChild("NightTownSkin") then
+	town:Clone().Parent = ReplicatedStorage
 end
 
 local watching = nil
@@ -322,6 +329,12 @@ local function bridge(ctx, parent)
 	walls(ctx, put(ctx, parent, "Bridge", f, 1, true), f, 1, { { 24, 6, 14, 0, -6, 0 }, { 24, 4, 1.6, 0, 0, 7.6 }, { 24, 4, 1.6, 0, 0, -7.6 } })
 end
 
+-- На уступе и спуске Roblox рисует камень неровно, местами выше записанного: замер в Studio показал плиты под землёй
+-- на 0,1, а у подошвы спуска (z = -129) на 0,7. Там плиты лежат выше, к соседним подъём сходит плавно
+local function overRock(z)
+	return (z < -122 and 0.2 or 0) + 0.65 * math.max(0, 1 - math.abs(z + 129) / 18)
+end
+
 -- Дорожка плитами 10 на 10 от точки к точке
 local function road(ctx, parent, a, b, lift)
 	local from, to = Vector3.new(a[1], 0, a[2]), Vector3.new(b[1], 0, b[2])
@@ -330,13 +343,16 @@ local function road(ctx, parent, a, b, lift)
 	for i = 1, n do
 		local p = from:Lerp(to, (i - 0.5) / n)
 		local h0, h1 = ctx.land.height(p.X - dir.X * 4, p.Z - dir.Z * 4), ctx.land.height(p.X + dir.X * 4, p.Z + dir.Z * 4)
-		local y = (h0 + h1) / 2 - 0.25 + lift
+		local y = (h0 + h1) / 2 - 0.25 + lift + overRock(p.Z)
 		put(ctx, parent, "Path", ctx.origin * CFrame.lookAt(Vector3.new(p.X, y, p.Z), Vector3.new(p.X, y, p.Z) + dir + Vector3.new(0, (h1 - h0) / 8, 0)))
 	end
 end
 
 function MidnightLand.build(ctx, parent)
 	lookAll()
+	-- сланец рельефа у Roblox зелёный. Красим его в холодный серый, а не меняем материал: форма земли остаётся прежней,
+	-- плиты дорожек не тонут. Цвет общий на весь мир, рельефа из сланца за пределами пещер в игре нет
+	workspace.Terrain:SetMaterialColor(Enum.Material.Slate, rgb(98, 102, 114))
 	local land, Kit = ctx.land, ctx.Kit
 	cave(ctx, parent)
 	castleLight(ctx, parent)

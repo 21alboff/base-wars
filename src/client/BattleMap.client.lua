@@ -1,21 +1,25 @@
 -- LocalScript "BattleMap" -> StarterPlayerScripts.Client
 -- Мини-карта и сила армий в матче «Главнокомандующего».
 --   * Полоса «мы против них»: чья армия на поле сейчас сильнее (что такое сила — Shared.ArmyPower).
---   * Мини-карта: линии, река, замки, башни, кэмпы, свои и вражеские бойцы, герои.
---   * Большая карта с графиком силы обеих армий за матч: тап по полосе (телефон), клик или клавиша M.
+--   * Мини-карта (вид выбрал ilias, 23 декабря): нарисованное поле, линии закрашены до места боя — синее держим
+--     мы, красное враг, встречные стрелки стоят на фронте (крупнее у сильного). Башни парами одной меткой:
+--     свои квадратом, вражеские ромбом, поэтому стороны различимы и без цвета.
+--   * Большая карта: то же поле почти во весь экран, бойцы точками, у места боя каждой линии — доли сил
+--     в процентах (ArmyPower.percent, вместе 100). Открывается:
+--     касание карты или полосы (телефон), клик или клавиша M.
 -- Данные приходят с сервера раз в секунду (событие Intel), рисуем только тогда: на слабом устройстве
 -- это ~1 перестановка точек в секунду, а не каждый кадр. Своя база всегда слева: у стороны 2 карта
 -- повёрнута на 180°, как она видна от своих ворот.
 --
 -- Где стоит (сверено с остальным интерфейсом, телефон 640×360 в ландшафте):
---   телефон  — полоса под плашкой хода (256,36), мини-карта слева под кнопкой «Графика» (8,128) 168×88;
---              мини-карта не ловит касания (джойстик под ней работает) и прячется, пока герой за пушкой;
+--   телефон  — мини-карта в левом верхнем углу 138×72, под ней полоса (UiFit.phoneTop); прячется за пушкой;
 --   планшет  — полоса под шапкой по центру, мини-карта (8,120) 240×126;
 --   компьютер — панель в правом нижнем углу 300 шириной: полоса, карта, график.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
 
 local player = Players.LocalPlayer
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -32,11 +36,21 @@ local Map = Config.Map
 local HX, HZ = Map.HalfX, Map.HalfZ
 local ASPECT = HX / HZ -- 648 : 340
 
-local MINE = Color3.fromRGB(70, 150, 255)
-local THEIRS = Color3.fromRGB(235, 70, 60)
-local EVEN = Color3.fromRGB(200, 200, 200)
+local MINE = Color3.fromRGB(74, 155, 255)
+local THEIRS = Color3.fromRGB(255, 90, 72)
+local SHARE_MINE, SHARE_THEIRS = Color3.fromRGB(36, 104, 196), Color3.fromRGB(196, 52, 38) -- темнее: под белыми цифрами
 local PANEL = Color3.fromRGB(25, 25, 35)
-local LANE_NAMES = { "Верхняя", "Центр", "Нижняя" }
+
+-- Картинки: поле рисует tools/minimap/make_field.py по настоящему рельефу и дорогам, значки — make_marks.py
+local FIELD = "rbxassetid://73933519485441"
+local MARKS = "rbxassetid://106908609142021"
+local CELL = 64
+local MARK = { -- столбец и ряд клетки
+	towerMine = { 0, 0 }, towerTheirs = { 1, 0 }, downMine = { 2, 0 }, downTheirs = { 3, 2 }, -- разрушенная — пустой значок
+	 me = { 3, 0 },
+	frontMine = { 0, 1 }, frontTheirs = { 1, 1 }, ally = { 2, 1 }, foe = { 3, 1 },
+	camp = { 0, 2 }, campCleared = { 1, 2 }, campUnknown = { 2, 2 },
+}
 
 local function make(class, props, parent)
 	local o = Instance.new(class)
@@ -103,219 +117,279 @@ end
 -- Вид карты: один рисовальщик для мини-карты и большой карты. Всё в долях рамки, поэтому
 -- один и тот же вид растягивается под любой размер (пропорции рамки всегда 648:340).
 ------------------------------------------------------------------
-local function segment(parent, u1, v1, u2, v2, thick, color, z)
+-- Значок из общей картинки. size — вся клетка в пикселях, сам рисунок занимает около трёх четвертей
+local function setMark(img, key)
+	local c = MARK[key]
+	img.ImageRectOffset = Vector2.new(c[1] * CELL, c[2] * CELL)
+end
+local function mark(parent, key, size, z)
+	local img = make("ImageLabel", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Size = UDim2.fromOffset(size, size),
+		BackgroundTransparency = 1,
+		Image = MARKS,
+		ImageRectSize = Vector2.new(CELL, CELL),
+		ZIndex = z,
+	}, parent)
+	setMark(img, key)
+	return img
+end
+
+-- Кусок линии: белая полоса из той же картинки (края сглажены и под углом), цвет даёт ImageColor3
+local function segment(parent, u1, v1, u2, v2, thick, z)
 	-- длина и угол в пикселях рамки с пропорцией ASPECT : 1 (ширина = ASPECT, высота = 1)
 	local dx, dy = (u2 - u1) * ASPECT, (v2 - v1)
 	local len = math.sqrt(dx * dx + dy * dy)
-	return make("Frame", {
+	return make("ImageLabel", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale((u1 + u2) / 2, (v1 + v2) / 2),
-		Size = UDim2.new(len / ASPECT, 1, 0, thick),
+		Size = UDim2.new(len / ASPECT, thick * 0.5, 0, thick * 2), -- полоса занимает половину высоты клетки
 		Rotation = math.deg(math.atan2(dy, dx)),
-		BackgroundColor3 = color,
-		BorderSizePixel = 0,
-		ZIndex = z or 2,
+		BackgroundTransparency = 1,
+		Image = MARKS,
+		ImageRectOffset = Vector2.new(8, 3 * CELL),
+		ImageRectSize = Vector2.new(240, CELL),
+		ZIndex = z,
 	}, parent)
 end
 
-local function dot(parent, size, color, z, round)
-	local d = make("Frame", {
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Size = UDim2.fromOffset(size, size),
-		BackgroundColor3 = color,
-		BorderSizePixel = 0,
-		ZIndex = z or 3,
-		Visible = false,
-	}, parent)
-	if round ~= false then
-		corner(d, size)
-	end
-	return d
-end
-
--- opts: big (крупные значки и подписи), dotSize
+-- opts.big — большая карта: номера лагерей и точки бойцов
 local function newMapView(frame, opts)
-	local view = { frame = frame, big = opts.big, dots = {}, towers = {}, camps = {}, laneChips = {} }
-	local s = opts.big and 2 or 1
-	frame.BackgroundColor3 = Color3.fromRGB(52, 78, 50)
-	frame.BackgroundTransparency = opts.big and 0 or 0.15
+	local view = { frame = frame, big = opts.big, unit = nil, dots = {}, towers = {}, camps = {}, lanes = {}, heroDots = {} }
+	frame.BackgroundColor3 = Color3.fromRGB(36, 82, 47) -- видно, только пока картинка поля грузится
 	frame.ClipsDescendants = true
-	frame:SetAttribute("NoTheme", true) -- поле карты зелёное: общая тема (Theme) его не перекрашивает
-	corner(frame, 6)
-	make("UIStroke", { Color = Color3.new(1, 1, 1), Thickness = 1, Transparency = 0.85 }, frame) -- тонкая светлая рамка темы
+	frame:SetAttribute("NoTheme", true) -- общая тема (Theme) карту не перекрашивает
+	corner(frame, 10)
+	make("UIStroke", { Color = Color3.fromRGB(16, 18, 30), Thickness = 1.5 }, frame)
+	view.field = make("ImageLabel", {
+		Name = "Field",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		Image = FIELD,
+		-- на маленькой карте поле темнее: значки читаются с одного взгляда
+		ImageColor3 = opts.big and Color3.new(1, 1, 1) or Color3.fromRGB(196, 200, 206),
+		ZIndex = 1,
+	}, frame)
+	corner(view.field, 10)
 	view.static = make("Folder", { Name = "Static" }, frame)
 	view.dyn = make("Folder", { Name = "Dynamic" }, frame)
-	view.dotSize = opts.dotSize or (opts.big and 6 or 3)
-	view.scale = s
 	return view
 end
 
--- Неподвижное: река, дороги, замки, башни, кэмпы. Перерисовывается при смене стороны.
+-- Неподвижное: линии, замки, башни, лагеря. Перерисовывается при смене стороны и размера (view.unit).
 local function drawStatic(view)
+	local LANE_STEPS = view.big and 48 or 24
 	view.static:ClearAllChildren()
-	view.towers, view.camps, view.laneChips = {}, {}, {}
-	local p = view.static
-	local s = view.scale
-	-- замки: свой синий слева, вражеский красный справа
-	for side = 1, 2 do
-		local cx = side == 1 and -Map.CastleX or Map.CastleX
-		local u, v = toMap(cx, 0)
-		local r = Map.CastleApothem * 1.08
-		local c = make("Frame", {
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(u, v),
-			Size = UDim2.fromScale(2 * r / (2 * HX), 2 * r / (2 * HZ)),
-			BackgroundColor3 = side == mySide and MINE or THEIRS,
-			BackgroundTransparency = 0.6,
-			BorderSizePixel = 0,
-			ZIndex = 1,
-		}, p)
-		corner(c, 999)
-		local cit = make("Frame", {
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(u, v),
-			Size = UDim2.fromOffset(5 * s + 2, 5 * s + 2),
-			BackgroundColor3 = side == mySide and MINE or THEIRS,
-			BorderSizePixel = 0,
-			Rotation = 45,
-			ZIndex = 4,
-		}, p)
-		make("UIStroke", { Color = Color3.new(1, 1, 1), Thickness = 1 }, cit)
-	end
-	-- река
-	local prevU, prevV
-	for z = -HZ, HZ, 17 do
-		local u, v = toMap(9 * math.sin(z / 34) + 4 * math.sin(z / 13 + 1.3), z)
-		if prevU then
-			segment(p, prevU, prevV, u, v, 2 * s + 1, Color3.fromRGB(70, 130, 200), 1)
-		end
-		prevU, prevV = u, v
-	end
-	-- дороги линий от ворот до ворот
+	view.towers, view.camps, view.lanes, view.heroDots = {}, {}, {}, {}
+	local p, u1 = view.static, view.unit
+	-- картинка нарисована для синих; у красных своя база тоже слева
+	view.field.Rotation = mySide == 2 and 180 or 0
 	for lane = 1, 3 do
 		local gx = Map.GateX[lane]
+		local segs = {}
 		local pu, pv
-		local steps = 16
-		for i = 0, steps do
-			local x = -gx + 2 * gx * i / steps
+		for i = 0, LANE_STEPS do
+			local x = -gx + 2 * gx * i / LANE_STEPS
 			local u, v = toMap(x, Sim.laneZ(lane, x))
 			if pu then
-				segment(p, pu, pv, u, v, s + 1, Color3.fromRGB(196, 176, 130), 2)
+				local seg = segment(p, pu, pv, u, v, 2.8 * u1, 2)
+				local mid = (pu + u) / 2
+				seg.ImageColor3 = mid <= 0.5 and MINE or THEIRS
+				table.insert(segs, { mid, seg, seg.ImageColor3 }) -- место, картинка, нынешний цвет
 			end
 			pu, pv = u, v
 		end
-		-- кружок у середины линии: кто сильнее на этой линии
-		local u, v = toMap(0, Sim.laneZ(lane, 0))
-		local chip = dot(p, 6 * s + 2, EVEN, 5)
-		chip.Position = UDim2.fromScale(u, v)
-		make("UIStroke", { Color = Color3.fromRGB(20, 20, 25), Thickness = 1 }, chip)
-		chip.Visible = true
-		view.laneChips[lane] = chip
+		view.lanes[lane] = {
+			segs = segs,
+			mine = mark(p, "frontMine", 14 * u1, 6),
+			theirs = mark(p, "frontTheirs", 14 * u1, 6),
+		}
+		view.lanes[lane].mine.Visible, view.lanes[lane].theirs.Visible = false, false -- появятся со сводкой
 		if view.big then
-			text(p, {
-				Text = LANE_NAMES[lane],
-				AnchorPoint = Vector2.new(0.5, 1),
-				Position = UDim2.new(u, 0, v, -9),
-				Size = UDim2.fromOffset(80, 14),
-				TextSize = 11,
-				ZIndex = 6,
-			})
+			-- доли сил у места боя: слева синяя наша, справа красная вражеская
+			local chip = make("Frame", { Name = "Percent" .. lane, AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(84, 20), BackgroundColor3 = Color3.fromRGB(16, 18, 30), BorderSizePixel = 0, Visible = false, ZIndex = 10 }, p)
+			corner(chip, 6)
+			local function half(name, x, color)
+				local t = text(chip, { Name = name, Position = UDim2.fromOffset(x, 2), Size = UDim2.fromOffset(39, 16), BackgroundTransparency = 0, BackgroundColor3 = color, TextSize = 13, ZIndex = 11 }) -- поверх героев (8–9): цифры не закрываются
+				corner(t, 4)
+				return t
+			end
+			view.lanes[lane].chip = chip
+			view.lanes[lane].chipMine, view.lanes[lane].chipTheirs = half("Mine", 2, SHARE_MINE), half("Theirs", 43, SHARE_THEIRS)
 		end
 	end
-	-- башни
-	for _, b in ipairs(bases.buildings) do
-		if b.btype == "Tower" then
-			local u, v = toMap(b.x, b.z)
-			local t = dot(p, 3 * s + 1, b.side == mySide and MINE or THEIRS, 4, false)
-			t.Position = UDim2.fromScale(u, v)
-			t.Visible = true
-			make("UIStroke", { Color = Color3.new(1, 1, 1), Thickness = 1, Transparency = 0.2 }, t)
-			view.towers[b.side] = view.towers[b.side] or {}
-			view.towers[b.side][b.lane] = view.towers[b.side][b.lane] or {}
-			view.towers[b.side][b.lane][b.slot] = t
+	-- замки: рисованный значок в кольце цвета стороны, свой слева
+	for side = 1, 2 do
+		local plate = make("Frame", {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(toMap(side == 1 and -Map.CastleX or Map.CastleX, 0)),
+			Size = UDim2.fromOffset(20 * u1, 20 * u1),
+			BackgroundColor3 = Color3.fromRGB(16, 18, 30),
+			BorderSizePixel = 0,
+			ZIndex = 4,
+		}, p)
+		corner(plate, 999)
+		make("UIStroke", { Color = side == mySide and MINE or THEIRS, Thickness = 1.8 * u1 }, plate)
+		make("ImageLabel", {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.47),
+			Size = UDim2.fromScale(0.88, 0.88),
+			BackgroundTransparency = 1,
+			Image = Theme.Icons.castle,
+			ZIndex = 5,
+		}, plate)
+	end
+	-- башни: пара — одна метка посередине (1–2 внешние, 3–4 у ворот)
+	for side = 1, 2 do
+		view.towers[side] = {}
+		for lane = 1, 3 do
+			local list = bases.towers[side][lane]
+			local pairMarks = {}
+			for k = 1, 2 do
+				local a, b = list[2 * k - 1], list[2 * k]
+				local t = mark(p, side == mySide and "towerMine" or "towerTheirs", 9.5 * u1, 5)
+				t.Position = UDim2.fromScale(toMap((a.x + b.x) / 2, (a.z + b.z) / 2))
+				pairMarks[k] = t
+			end
+			view.towers[side][lane] = pairMarks
 		end
 	end
-	-- кэмпы
 	for i, c in ipairs(campSpots) do
-		local u, v = toMap(c.x, c.z)
-		local d = dot(p, 4 * s + 1, Color3.fromRGB(255, 190, 60), 3)
-		d.Position = UDim2.fromScale(u, v)
-		d.Visible = true
-		if view.big then
-			text(d, { Text = tostring(c.level), Size = UDim2.fromScale(1, 1), TextSize = 9, TextColor3 = Color3.fromRGB(40, 30, 10), TextStrokeTransparency = 1, ZIndex = 4 })
-		end
-		view.camps[i] = d
+		local d = mark(p, "camp", (view.big and 10.5 or 8.5) * u1, 3)
+		d.Position = UDim2.fromScale(toMap(c.x, c.z))
+		local level = view.big and text(d, {
+			Text = tostring(c.level), Size = UDim2.fromScale(1, 1), TextSize = math.max(8, math.floor(5.6 * u1)),
+			TextColor3 = Color3.fromRGB(58, 36, 8), TextStrokeTransparency = 1, ZIndex = 4,
+		}) or nil
+		view.camps[i] = { mark = d, level = level }
 	end
-	-- герои: вы — жёлтый с белой обводкой, напарник — синий с жёлтой, враг — красный ромб (только в обзоре)
-	view.myHero = dot(p, 5 * s + 2, Color3.fromRGB(255, 225, 70), 8)
-	make("UIStroke", { Color = Color3.new(1, 1, 1), Thickness = 1.5 }, view.myHero)
-	view.heroDots = {}
+	view.myHero = mark(p, "me", 15 * u1, 9)
+	view.myHero.Visible = false
 end
 
 local function heroDot(view, i)
 	local h = view.heroDots[i]
 	if not h then
-		h = dot(view.static, 5 * view.scale + 1, THEIRS, 7, false)
-		h.Rotation = 45
-		make("UIStroke", { Color = Color3.fromRGB(255, 225, 70), Thickness = 1.5 }, h)
+		h = mark(view.static, "foe", 12 * view.unit, 8)
 		view.heroDots[i] = h
 	end
 	return h
 end
 
-local function leaderColor(mine, theirs)
-	local l = ArmyPower.leader(mine, theirs)
-	if mine + theirs <= 0 then
-		return Color3.fromRGB(110, 110, 110)
+local UNIT_MINE, UNIT_THEIRS = Color3.fromRGB(205, 228, 255), Color3.fromRGB(255, 214, 206)
+-- Поставить фронт линии в точку fu (доля ширины карты): закрасить линию, сдвинуть стрелки и проценты
+local function placeFront(view, lane, fu)
+	local L = view.lanes[lane]
+	L.shown = fu
+	for _, s in ipairs(L.segs) do
+		local color = s[1] <= fu and MINE or THEIRS
+		if s[3] ~= color then -- красим только куски, через которые прошёл фронт
+			s[3] = color
+			s[2].ImageColor3 = color
+		end
 	end
-	return (l == 1 and MINE) or (l == -1 and THEIRS) or EVEN
+	local x = (fu * 2 - 1) * HX * (mySide == 1 and 1 or -1)
+	local _, v = toMap(x, Sim.laneZ(lane, x))
+	-- острия сходятся на фронте
+	L.mine.Position = UDim2.new(fu, -0.34 * L.mine.Size.X.Offset, v, 0)
+	L.theirs.Position = UDim2.new(fu, 0.34 * L.theirs.Size.X.Offset, v, 0)
+	if L.chip then
+		-- верхняя и нижняя линии: с внешней стороны, чтобы не закрывать лагеря и ворота; на телефоне у прямого
+		-- участка места до края нет, там с внутренней. Центр — над стрелками
+		local top = v < 0.5
+		local place = Config.lanePlace(lane, mySide)
+		local room = place ~= 2 and (top and v or 1 - v) * view.frame.AbsoluteSize.Y >= 9 * view.unit + 22
+		local up = place == 2 and -1 or (top == room) and -1 or 1
+		L.chip.Position = UDim2.new(fu, 0, v, up * (9 * view.unit + 11))
+	end
 end
 
--- Подвижное: бойцы, герои, состояние башен и кэмпов. Раз в секунду, когда приходит сводка.
+-- Линии по свежей сводке: сила сторон и место, куда фронту двигаться (сам ход — glideFronts)
+local function drawFronts(view)
+	for lane = 1, 3 do
+		local L = view.lanes[lane]
+		local front = ArmyPower.front(mySide, lane, intel, Map, Sim.laneZ, Sim.inCastle)
+		local l = intel.lanes[lane]
+		local mine, theirs = l[mySide], l[3 - mySide]
+		local lead = ArmyPower.leader(mine, theirs)
+		for _, a in ipairs({ { L.mine, lead, mine }, { L.theirs, -lead, theirs } }) do
+			local size = 14 * view.unit * (a[2] == 1 and 1.25 or a[2] == -1 and 0.85 or 1)
+			a[1].Size = UDim2.fromOffset(size, size)
+			a[1].Visible = a[3] > 0 -- на линии нет бойцов стороны — нет и её стрелки
+		end
+		if L.chip then
+			local pm, pt = ArmyPower.percent(mine, theirs)
+			L.chip.Visible = pm ~= nil
+			if pm then
+				L.chipMine.Text, L.chipTheirs.Text = pm .. "%", pt .. "%"
+			end
+		end
+		L.target = (front + HX) / (2 * HX) -- своя база всегда слева
+		L.at = L.at or L.target -- первая сводка ставит фронт сразу
+		L.speed = math.abs(L.target - L.at) -- дойти за секунду, к следующей сводке
+		placeFront(view, lane, L.shown or L.at)
+	end
+end
+
+-- Ход фронта между сводками. Перерисовываем, только когда он сдвинулся хотя бы на полпикселя:
+-- на маленькой карте это несколько раз в секунду, а не каждый кадр
+local function glideFronts(view, dt)
+	local width = view.frame.AbsoluteSize.X
+	for lane, L in ipairs(view.lanes) do
+		if L.target and L.shown ~= L.target then
+			local step = L.speed * dt
+			L.at = math.abs(L.target - L.at) <= step and L.target or L.at + math.sign(L.target - L.at) * step
+			if L.at == L.target or math.abs(L.at - L.shown) * width >= 0.5 then
+				placeFront(view, lane, L.at)
+			end
+		end
+	end
+end
+
+-- Подвижное: фронт, герои, состояние башен и лагерей. Раз в секунду, когда приходит сводка.
 local function drawDynamic(view)
 	if not intel then
 		return
 	end
-	local enemy = 3 - mySide
 	local n = 0
-	for _, d in ipairs(intel.dots) do
-		n += 1
-		local f = view.dots[n]
-		if not f then
-			f = dot(view.dyn, view.dotSize, MINE, 3, false)
-			view.dots[n] = f
+	if view.big then -- на маленькой карте отдельные бойцы сливались в кашу: там их показывает фронт
+		for _, d in ipairs(intel.dots) do
+			n += 1
+			local f = view.dots[n]
+			if not f then
+				f = make("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(3, 3), BorderSizePixel = 0, ZIndex = 3 }, view.dyn)
+				view.dots[n] = f
+			end
+			f.BackgroundColor3 = d[1] == mySide and UNIT_MINE or UNIT_THEIRS
+			f.Position = UDim2.fromScale(toMap(d[2], d[3]))
+			f.Visible = true
 		end
-		f.BackgroundColor3 = d[1] == mySide and MINE or THEIRS
-		f.Position = UDim2.fromScale(toMap(d[2], d[3]))
-		f.Visible = true
 	end
 	for i = n + 1, #view.dots do
 		view.dots[i].Visible = false
 	end
+	drawFronts(view)
 	for side = 1, 2 do
 		for lane = 1, 3 do
-			for slot, t in pairs(view.towers[side] and view.towers[side][lane] or {}) do
-				local alive = intel.towers[side][lane][slot]
-				t.BackgroundColor3 = alive and (side == mySide and MINE or THEIRS) or Color3.fromRGB(60, 60, 60)
-				t.BackgroundTransparency = alive and 0 or 0.4
+			local alive = intel.towers[side][lane]
+			for k, t in ipairs(view.towers[side][lane]) do
+				local up = (alive[2 * k - 1] and 1 or 0) + (alive[2 * k] and 1 or 0)
+				setMark(t, up == 0 and (side == mySide and "downMine" or "downTheirs") or side == mySide and "towerMine" or "towerTheirs")
+				local size = (up == 1 and 7.5 or 9.5) * view.unit -- одна башня из пары пала — метка меньше
+				t.Size = UDim2.fromOffset(size, size)
 			end
 		end
 	end
-	for i, d in ipairs(view.camps) do
-		local alive = intel.camps[i]
-		if not intel.campsKnown[i] then
-			-- чужой лагерь вне обзора: зачищен ли он, неизвестно
-			d.BackgroundColor3 = Color3.fromRGB(150, 140, 120)
-			d.BackgroundTransparency = 0.75
-		else
-			d.BackgroundColor3 = alive and Color3.fromRGB(255, 190, 60) or Color3.fromRGB(95, 95, 95)
-			d.BackgroundTransparency = alive and 0 or 0.35
+	for i, c in ipairs(view.camps) do
+		-- чужой лагерь вне обзора: зачищен ли он, неизвестно
+		local key = not intel.campsKnown[i] and "campUnknown" or intel.camps[i] and "camp" or "campCleared"
+		setMark(c.mark, key)
+		c.mark.ImageTransparency = key == "campUnknown" and 0.3 or 0
+		if c.level then
+			c.level.Visible = key == "camp"
 		end
-	end
-	for lane = 1, 3 do
-		local l = intel.lanes[lane]
-		view.laneChips[lane].BackgroundColor3 = leaderColor(l[mySide], l[enemy])
-		view.laneChips[lane].Visible = true
 	end
 	-- свой герой — по своему персонажу (точнее и без задержки), остальные — по сводке:
 	-- напарники и боты своей стороны всегда, враги — только в обзоре (сервер шлёт лишь видимых)
@@ -335,8 +409,7 @@ local function drawDynamic(view)
 			k += 1
 			local f = heroDot(view, k)
 			local ally = h[1] == mySide
-			f.BackgroundColor3 = ally and MINE or THEIRS
-			f.Rotation = ally and 0 or 45
+			setMark(f, ally and "ally" or "foe")
 			f.Position = UDim2.fromScale(toMap(h[2], h[3]))
 			f.Visible = true
 		end
@@ -347,16 +420,22 @@ local function drawDynamic(view)
 	view.myHero.Visible = mine ~= nil
 	if mine then
 		view.myHero.Position = UDim2.fromScale(toMap(mine[1], mine[2]))
+		-- стрелка смотрит туда же, куда герой (картинка — остриём вверх, к -Z)
+		local look = root and root.CFrame.LookVector
+		if look then
+			local turn = mySide == 2 and -1 or 1
+			view.myHero.Rotation = math.deg(math.atan2(turn * look.X, -turn * look.Z))
+		end
 	end
 end
 
 ------------------------------------------------------------------
 -- Полоса «мы против них»
 ------------------------------------------------------------------
-local function newStrip(parent)
+local function newStrip(parent, name)
 	local st = {}
 	st.button = make("TextButton", {
-		Name = "PowerStrip",
+		Name = name,
 		Text = "",
 		AutoButtonColor = false,
 		BackgroundColor3 = PANEL,
@@ -374,13 +453,12 @@ local function newStrip(parent)
 	st.bar = bar
 	st.fill = make("Frame", { Size = UDim2.fromScale(0.5, 1), BackgroundColor3 = MINE, BorderSizePixel = 0 }, bar)
 	corner(st.fill, 4)
-	-- риска посередине: видно, на сколько полоса ушла от равенства
-	make("Frame", {
+	-- белая черта на границе сил
+	st.edge = make("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = UDim2.fromScale(0.5, 0),
 		Size = UDim2.new(0, 2, 1, 0),
 		BackgroundColor3 = Color3.new(1, 1, 1),
-		BackgroundTransparency = 0.3,
 		BorderSizePixel = 0,
 		ZIndex = 2,
 	}, bar)
@@ -396,9 +474,13 @@ local function drawStrip(st)
 		return
 	end
 	local mine, theirs = intel.total[mySide], intel.total[3 - mySide]
-	st.fill.Size = UDim2.fromScale(ArmyPower.share(mine, theirs), 1)
-	st.left.Text = string.format("Мы %d", math.floor(mine + 0.5))
-	st.right.Text = string.format("%d Враг", math.floor(theirs + 0.5))
+	local share = ArmyPower.share(mine, theirs)
+	st.fill.Size = UDim2.fromScale(share, 1)
+	st.edge.Position = UDim2.fromScale(share, 0)
+	st.edge.Visible = not st.mid.Visible -- слова посередине черта перечёркивала бы
+	local pm, pt = ArmyPower.percent(mine, theirs)
+	st.left.Text = pm and string.format("Мы %d%%", pm) or "Мы"
+	st.right.Text = pt and string.format("%d%% Враг", pt) or "Враг"
 	local l = ArmyPower.leader(mine, theirs)
 	if mine + theirs <= 0 then
 		st.mid.Text = "поле пусто"
@@ -415,8 +497,8 @@ end
 -- График силы за матч: две линии, наша синяя, вражеская красная
 ------------------------------------------------------------------
 local GRAPH_POINTS = 40
-local function newGraph(frame, big)
-	local g = { frame = frame, big = big, segs = { {}, {} } }
+local function newGraph(frame)
+	local g = { frame = frame, segs = { {}, {} } }
 	frame.BackgroundColor3 = Color3.fromRGB(18, 18, 26)
 	frame.BackgroundTransparency = 0.1
 	frame.ClipsDescendants = true
@@ -469,7 +551,7 @@ local function drawGraph(g)
 	g.maxText.Text = #pts > 0 and string.format("до %d", math.floor(top + 0.5)) or "ждём бой"
 	local w = g.area.AbsoluteSize.X
 	local h = g.area.AbsoluteSize.Y
-	local thick = g.big and 3 or 2
+	local thick = 2
 	for line = 1, 2 do
 		local color = line == 1 and MINE or THEIRS
 		local segs = g.segs[line]
@@ -502,18 +584,18 @@ end
 ------------------------------------------------------------------
 -- Каркас: полоса и мини-карта (телефон, планшет) или панель справа внизу (компьютер)
 ------------------------------------------------------------------
-local strip = newStrip(gui)
+local strip = newStrip(gui, "PowerStrip")
 local miniFrame = make("Frame", { Name = "MiniMap", Active = false, BorderSizePixel = 0 }, gui)
 local mini = newMapView(miniFrame, {})
 local deskGraphFrame = make("Frame", { Name = "Graph", BorderSizePixel = 0, Visible = false }, gui)
-local deskGraph = newGraph(deskGraphFrame, false)
+local deskGraph = newGraph(deskGraphFrame)
 -- на компьютере клик по мини-карте тоже открывает большую карту
 local miniClick = make("TextButton", { Text = "", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 20, Visible = false }, miniFrame)
 
 -- Большая карта с графиком
 local big = make("Frame", { Name = "Big", BackgroundColor3 = PANEL, BackgroundTransparency = 0.05, Active = true, BorderSizePixel = 0 }, bigGui)
 corner(big, 10)
-local bigTitle = text(big, { Text = "Карта боя и сила армий", Position = UDim2.fromOffset(44, 0), Size = UDim2.new(1, -96, 0, 36), TextSize = 15, TextXAlignment = Enum.TextXAlignment.Left })
+local bigTitle = text(big, { Text = "Карта боя", Position = UDim2.fromOffset(44, 0), Size = UDim2.new(1, -96, 0, 36), TextSize = 15, TextXAlignment = Enum.TextXAlignment.Left })
 Theme.picture(big, "TitleIcon", "map", 30, UDim2.fromOffset(9, 3))
 local closeButton = make("TextButton", {
 	Text = "X", -- «✕» в шрифте Roblox нет: на экране был пустой квадрат
@@ -528,32 +610,29 @@ local closeButton = make("TextButton", {
 corner(closeButton, 6)
 local bigMapFrame = make("Frame", { Name = "Map", BorderSizePixel = 0 }, big)
 local bigMap = newMapView(bigMapFrame, { big = true })
-local bigGraphFrame = make("Frame", { Name = "Graph", BorderSizePixel = 0 }, big)
-local bigGraph = newGraph(bigGraphFrame, true)
-local laneText = text(big, { TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, RichText = true, TextStrokeTransparency = 1 })
-local legend = text(big, {
+local bigStrip = newStrip(big, "BigStrip")
+-- откуда проценты: одна строка под картой
+local note = text(big, {
+	Text = "Проценты — доля силы на линии: здоровье бойцов × их урон",
 	TextSize = 11,
 	TextColor3 = Color3.fromRGB(200, 200, 210),
 	TextXAlignment = Enum.TextXAlignment.Left,
-	TextYAlignment = Enum.TextYAlignment.Top,
-	TextWrapped = true,
-	TextScaled = true,
 	TextStrokeTransparency = 1,
-	RichText = true,
-	Text = '<font color="#4696FF">●</font> наши  <font color="#EB463C">●</font> враги (видны рядом с вашими)  <font color="#FFE146">●</font> вы  <font color="#FFBE3C">●</font> лагерь, серый — зачищен. '
-		.. "Сила — здоровье бойцов на поле × их урон. Кружок на линии — кто там сильнее.",
 })
-make("UITextSizeConstraint", { MaxTextSize = 12, MinTextSize = 8 }, legend)
 
 local bigOpen = false
 local layoutMode = nil
+
+local function drawBig()
+	drawDynamic(bigMap)
+	drawStrip(bigStrip)
+end
 
 local function setBig(open)
 	bigOpen = open and inMatch
 	bigGui.Enabled = bigOpen
 	if bigOpen then
-		drawDynamic(bigMap)
-		drawGraph(bigGraph)
+		drawBig()
 	end
 end
 strip.button.Activated:Connect(function()
@@ -565,11 +644,23 @@ end)
 closeButton.Activated:Connect(function()
 	setBig(false)
 end)
+bigStrip.button.Activated:Connect(function()
+	setBig(false)
+end)
 UserInputService.InputBegan:Connect(function(input, processed)
 	if not processed and input.KeyCode == Enum.KeyCode.M and inMatch then
 		setBig(not bigOpen)
 	end
 end)
+
+-- Размер значков под размер карты: 1 — телефон (138 пикселей в ширину)
+local function setUnit(view, unit)
+	if view.unit ~= unit then
+		view.unit = unit
+		drawStatic(view)
+		drawDynamic(view)
+	end
+end
 
 local function layout()
 	local a = UiFit.area(gui)
@@ -630,53 +721,28 @@ local function layout()
 		strip.button.Position = UDim2.new(1, -10, 1, -10 - 80 - 6 - mapH - 6)
 		strip.button.Size = UDim2.fromOffset(W, 28)
 	end
-	-- большая карта: в ландшафте карта слева, график и линии справа; иначе друг под другом
+	setUnit(mini, layoutMode == "phone" and 1 or layoutMode == "tablet" and 1.5 or 1.75)
+	-- большая карта: в шапке название и полоса сил, ниже карта во всю ширину, под ней одна строка пояснения
 	local W, H = a.X - 16, a.Y - 16
-	local title = 38
-	local side = 180
-	local mapH = math.floor(math.min(H - title - 10, (W - 24 - 10 - side) / ASPECT, 420))
+	local title, foot = 38, 20
+	local mapH = math.floor(math.min(H - title - foot, (W - 24) / ASPECT, 460))
 	local mapW = math.floor(mapH * ASPECT)
-	local colW = math.floor(math.min(320, W - 24 - 10 - mapW))
-	local panelW = 12 + mapW + 10 + colW + 12
-	local panelH = title + mapH + 12
+	local panelW = mapW + 24
 	big.AnchorPoint = Vector2.new(0.5, 0.5)
 	big.Position = UDim2.fromScale(0.5, 0.5)
-	big.Size = UDim2.fromOffset(panelW, panelH)
+	big.Size = UDim2.fromOffset(panelW, title + mapH + foot)
 	bigMapFrame.Position = UDim2.fromOffset(12, title)
 	bigMapFrame.Size = UDim2.fromOffset(mapW, mapH)
-	local colX = 12 + mapW + 10
-	local graphH = math.max(70, math.floor(mapH * 0.45))
-	bigGraphFrame.Position = UDim2.fromOffset(colX, title)
-	bigGraphFrame.Size = UDim2.fromOffset(colW, graphH)
-	laneText.Position = UDim2.fromOffset(colX, title + graphH + 6)
-	laneText.Size = UDim2.fromOffset(colW, 50)
-	legend.Position = UDim2.fromOffset(colX, title + graphH + 60)
-	legend.Size = UDim2.fromOffset(colW, math.max(0, mapH - graphH - 60))
-	legend.Visible = mapH - graphH - 60 >= 40
-	bigTitle.Size = UDim2.new(1, -96, 0, title - 2)
-end
-
-local function hex(c)
-	return string.format("#%02X%02X%02X", math.floor(c.R * 255 + 0.5), math.floor(c.G * 255 + 0.5), math.floor(c.B * 255 + 0.5))
-end
-
-local function drawLanes()
-	if not intel then
-		laneText.Text = ""
-		return
-	end
-	local rows = {}
-	for lane = 1, 3 do
-		local l = intel.lanes[lane]
-		local mine, theirs = l[mySide], l[3 - mySide]
-		table.insert(rows, string.format('%s: <font color="%s">%d</font> против <font color="%s">%d</font>',
-			LANE_NAMES[lane], hex(MINE), math.floor(mine + 0.5), hex(THEIRS), math.floor(theirs + 0.5)))
-	end
-	laneText.Text = table.concat(rows, "\n")
+	setUnit(bigMap, math.clamp(mapW / 230, 1.5, 3.4))
+	bigTitle.Size = UDim2.fromOffset(100, title - 2)
+	bigStrip.button.Position = UDim2.fromOffset(150, 6)
+	bigStrip.button.Size = UDim2.fromOffset(panelW - 150 - 56, 26)
+	note.Position = UDim2.fromOffset(14, title + mapH + 2)
+	note.Size = UDim2.fromOffset(mapW, foot - 4)
 end
 
 ------------------------------------------------------------------
--- Видимость: только в матче, не на своей базе и не в Коридоре; мини-карта телефона прячется за пушкой
+-- Видимость: только в матче, не на своей базе и не на Арене; мини-карта телефона прячется за пушкой
 ------------------------------------------------------------------
 local function refreshVisible()
 	local away = player:GetAttribute("InHomeBase") ~= nil or player:GetAttribute("InTrials") ~= nil
@@ -696,20 +762,15 @@ end
 UiFit.onResize(gui, function()
 	layout()
 	refreshVisible()
-	if bigOpen then
-		task.defer(drawGraph, bigGraph)
-	end
 end)
 
 -- Стереть всё подвижное с обеих карт (новый матч или конец матча)
 local function clearDynamic()
 	for _, view in ipairs({ mini, bigMap }) do
-		for _, list in ipairs({ view.dots, view.heroDots or {} }) do
-			for _, f in ipairs(list) do
-				f.Visible = false
-			end
+		drawStatic(view)
+		for _, f in ipairs(view.dots) do
+			f.Visible = false
 		end
-		view.myHero.Visible = false
 	end
 end
 
@@ -730,8 +791,7 @@ StateEvent.OnClientEvent:Connect(function(s)
 	end
 	if s.side and s.side ~= mySide then
 		mySide = s.side
-		drawStatic(mini)
-		drawStatic(bigMap)
+		clearDynamic()
 	end
 	if nowIn and s.matchId then
 		intelFor = s.matchId
@@ -778,12 +838,19 @@ IntelEvent.OnClientEvent:Connect(function(b, forMatch)
 		drawGraph(deskGraph)
 	end
 	if bigOpen then
-		drawDynamic(bigMap)
-		drawGraph(bigGraph)
-		drawLanes()
+		drawBig()
 	end
 end)
 
-drawStatic(mini)
-drawStatic(bigMap)
+RunService.Heartbeat:Connect(function(dt)
+	if intel and gui.Enabled then
+		if miniFrame.Visible then
+			glideFronts(mini, dt)
+		end
+		if bigOpen then
+			glideFronts(bigMap, dt)
+		end
+	end
+end)
+
 drawStrip(strip)

@@ -526,6 +526,12 @@ local function deathPose(s, acc)
 		add(acc, "LeftLeg", -0.8, 0, 0)
 		add(acc, "Head", 0.6 * fall, 0, 0)
 	end
+	if Skeleton.style(s.kind).twoHand then
+		-- оружие держат обе руки: порознь они растянули бы его вместе с телом
+		local lift = ((acc.RightArm and acc.RightArm[1] or 0) + (acc.LeftArm and acc.LeftArm[1] or 0)) / 2
+		acc.RightArm, acc.LeftArm = { lift, 0, 0 }, { lift, 0, 0 }
+		acc.RightForeArm, acc.LeftForeArm = nil, nil
+	end
 end
 
 ------------------------------------------------------------------

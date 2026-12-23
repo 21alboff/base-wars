@@ -66,7 +66,7 @@ SoundBank.Sfx = {
 	-- живность лобби (LobbyLife): стая вспорхнула, чайка над ущельем, ворота замка при смене караула
 	PigeonFlap = { id = 9113444620, volume = 0.4, gap = 1.2 },
 	Gull = { id = 9118858265, volume = 0.3, gap = 8 },
-	-- выход босса в Коридоре (TrialBoss): гул, камни, карточка с именем, шаг великана, голоса
+	-- выход босса на Арене (TrialBoss): гул, камни, карточка с именем, шаг великана, голоса
 	BossRumble = { id = 9112775165, volume = 0.5, gap = 1 },
 	BossRocks = { id = 9118693444, volume = 0.4, gap = 0.5 },
 	BossGate = { id = 9116632786, volume = 0.45, gap = 0.6 },
@@ -75,6 +75,12 @@ SoundBank.Sfx = {
 	BossRoar = { id = 9113980319, volume = 0.6, gap = 0.8 }, -- голем и тролль
 	BossGrowl = { id = 9125470992, volume = 0.6, gap = 0.8 }, -- кабан
 	BossHowl = { id = 9120790529, volume = 0.5, gap = 0.8 }, -- волки
+	-- трибуны Арены: ждут, ликуют, встречают рёв, недовольны; подъёмник под песком
+	CrowdIdle = { id = 9112766166, volume = 0.16, gap = 4 },
+	CrowdCheer = { id = 9120974911, volume = 0.4, gap = 1 },
+	CrowdRoar = { id = 9119562307, volume = 0.4, gap = 2 },
+	CrowdBoo = { id = 9120974976, volume = 0.35, gap = 2 },
+	ArenaLift = { id = 9113807632, volume = 0.4, gap = 2 },
 	Seal = { id = 9114026231, volume = 0.28, gap = 0.3 }, -- печати получены или потрачены на награду
 }
 
@@ -89,11 +95,15 @@ SoundBank.HornDuckTime = 0.8
 SoundBank.Music = {
 	Draft = { id = 1837429315, volume = 0.12 },
 	Battle = { id = 1843083729, volume = 0.10 },
-	Boss = { id = 1838618449, volume = 0.22 }, -- бой в Коридоре: одни барабаны, тяжёлые и медленные
+	Boss = { id = 1838618449, volume = 0.22 }, -- бой на Арене: одни барабаны, тяжёлые и медленные
 	Kingdom = { id = 1841702081, volume = 0.15 },
 	Midnight = { id = 1837417199, volume = 0.15 },
 	Temple = { id = 1837116454, volume = 0.15 },
 	Pirates = { id = 1835322563, volume = 0.15 },
+	-- заставка матча (MatchIntroRules): from — с какой секунды играть, fade — переход короче обычного
+	IntroTense = { id = 1835262508, volume = 0.2, from = 0, fade = 0.3 }, -- тревожные струнные: король над картой
+	IntroDark = { id = 1835248722, volume = 0.24, from = 0, fade = 0.25 }, -- низкие барабаны и медь: антагонист
+	IntroHero = { id = 9043169852, volume = 0.26, from = 12, fade = 0.2 }, -- вдохновляющий подъём, развязка на 61-й секунде: на неё падает Цитадель
 }
 
 SoundBank.MusicFade = 1.5 -- секунд на плавный переход между дорожками
@@ -155,13 +165,27 @@ function SoundBank.audible(pos, far)
 	local cam = workspace.CurrentCamera
 	return cam ~= nil and (cam.CFrame.Position - pos).Magnitude <= far
 end
+-- Мест нет, а звук важный: обрывает самый старый обычный звук. Петли шагов не трогает, ими управляет Audio.
+-- important = "top" (обвал лагеря): если обычных не осталось, обрывает и самый старый важный, кроме другого "top".
+local function evict(overImportant)
+	for i, rec in ipairs(busy) do -- в списке звуки идут от старых к новым
+		local s = rec.sound
+		local weaker = not rec.important or (overImportant and rec.important ~= "top")
+		if s and weaker and not s.Looped then
+			table.remove(busy, i)
+			s:Stop()
+			return true
+		end
+	end
+	return false
+end
 function SoundBank.claim(length, important)
 	local limit = SoundBank.MaxShort - (important and 0 or SoundBank.Reserve)
-	if SoundBank.busy() >= limit then
+	if SoundBank.busy() >= limit and not (important and (evict() or (important == "top" and evict(true)))) then
 		return nil
 	end
 	local now = os.clock()
-	local rec = { t = now + math.clamp(length or 1, 0.2, 2), t0 = now }
+	local rec = { t = now + math.clamp(length or 1, 0.2, 2), t0 = now, important = important }
 	table.insert(busy, rec)
 	return rec
 end
