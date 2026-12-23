@@ -36,6 +36,20 @@ check(r.total[2] == 0 and r.count[1] == 1, "у врага ноль")
 
 -- Вдвое больше одинаковых бойцов — вдвое больше силы
 local one = P.compute({ unit(1, 2, 100, 10, 1) }).total[1]
+do
+	-- шкалы армии: очки урона дают перевес одинаковым бойцам, очки прочности врага его возвращают
+	local same = { unit(1, 2, 100, 10, 1), unit(2, 2, 100, 10, 1) }
+	local function shareOf(a, b)
+		local p = P.compute(same, { Sim.edge(a, b), Sim.edge(b, a) })
+		return P.share(p.lanes[2][1], p.lanes[2][2]), P.share(p.total[1], p.total[2])
+	end
+	local none = { damage = 0, building = 0, armor = 0 }
+	local hit, armor, siege = { damage = 3, building = 0, armor = 0 }, { damage = 0, building = 0, armor = 3 }, { damage = 0, building = 3, armor = 0 }
+	local lane, total = shareOf(hit, none)
+	check(lane > 0.5 and lane == total, "очки урона видны в силе линии и всей армии")
+	check(shareOf(none, none) == 0.5 and shareOf(siege, none) == 0.5, "без очков и с осадой поровну")
+	check(shareOf(armor, hit) > 0.5, "прочность сильнее урона, как в бою")
+end
 local two = P.compute({ unit(1, 2, 100, 10, 1), unit(1, 2, 100, 10, 1) }).total[1]
 check(near(two, one * 2), "двое бойцов вдвое сильнее одного")
 
