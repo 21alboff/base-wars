@@ -234,6 +234,44 @@ do
 	check(late.task and late.task.kind == "deposit", "под конец хода бот несёт золото, а не начинает кэмп")
 end
 
+-- Рядом игрок (отчёт dot 173): занятая пушка не держит бота, золото кэмпа делится по урону
+do
+	local w = Brain.world(Geo, 1)
+	local function lanes(pressure)
+		local l = {}
+		for lane = 1, 3 do
+			l[lane] = { pressure = lane == 2 and pressure or 0, towerHp = 1, cannonOk = true, fortifyReady = false }
+		end
+		return l
+	end
+	local tries = 0
+	local bot = Brain.create({ side = 1, difficulty = "normal", class = "mage", world = w, rng = function() return 0.99 end,
+		hooks = { sit = function() tries += 1 return false end, campShare = function() return 0.25 end } })
+	for _ = 1, 600 do
+		Brain.update(bot, 0.1, { turn = 1, phase = "battle", lanes = lanes(10), treasury = 0, nextPrice = 9999 })
+	end
+	check(tries >= 1 and tries <= 3, "к занятой пушке бот не возвращается сразу (" .. tries .. ")")
+	check(bot.stats.cannonTime == 0, "за занятой пушкой бот не сидит")
+	check(bot.stats.camps >= 1, "вместо пушки бот идёт в лес")
+	local two = Brain.create({ side = 1, difficulty = "normal", class = "mage", world = w, rng = function() return 0.99 end,
+		hooks = { campShare = function() return 0.25 end } })
+	local cleared = nil
+	for _ = 1, 900 do
+		if two.stats.camps == 0 then
+			cleared = two.task and two.task.camp or cleared
+			Brain.update(two, 0.1, { turn = 1, phase = "battle", lanes = lanes(0), treasury = 0, nextPrice = 9999 })
+		end
+	end
+	local full = Config.Creeps.levels[w.camps[cleared].level].gold
+	check(two.stats.gold == math.floor(full * 0.25 + 0.5), "бот взял четверть золота (" .. two.stats.gold .. " из " .. full .. ")")
+	-- недобитый ботом кэмп добил игрок: боту его доля, а нетронутый — ничего
+	local three = Brain.create({ side = 1, difficulty = "normal", class = "mage", world = w })
+	three.camps[1].hp = 0.5
+	Brain.campGone(three, 1, 0.5)
+	Brain.campGone(three, 2, 0.5)
+	check(three.pocket == math.floor(Config.Creeps.levels[w.camps[1].level].gold * 0.5 + 0.5), "доля за недобитый кэмп")
+end
+
 ------------------------------------------------------------------
 -- Полный матч: два бота, всё как на сервере
 ------------------------------------------------------------------
