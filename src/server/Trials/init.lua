@@ -141,6 +141,44 @@ local function freeArena(arena)
 	end
 end
 
+-- Арену держат все, кто ещё стоит на её песке: перенос ждёт подгрузки мира до 5 с, и без пола герой провалится.
+-- Отдаём её, когда бой закрыт и отпустил последний.
+local function hold(fight)
+	fight.holds = (fight.holds or 0) + 1
+end
+local function release(fight)
+	fight.holds -= 1
+	if fight.holds == 0 and fight.closed then
+		freeArena(fight.arena)
+	end
+end
+
+-- Игрок сам вышел из боя. Куда его переносят (лобби, свой замок, матч), здесь не важно: ждём, пока герой уйдёт с арены.
+-- Не ушёл за LEAVE_WAIT секунд (перенос отменён) — дальше не ждём.
+local LEAVE_WAIT = 20
+local function holdLeaver(player, s, fight)
+	local at = fight.arena.at.Position
+	local function onSand()
+		local character = player.Character
+		local root = character and character.Parent and character:FindFirstChild("HumanoidRootPart")
+		local d = root and root.Position - at
+		return d and not s.quit and player.Parent and math.abs(d.X) < 400 and math.abs(d.Z) < 400 and d.Y > -30 -- ниже уже подземелье
+	end
+	if not onSand() then
+		return
+	end
+	hold(fight)
+	local till = os.clock() + LEAVE_WAIT
+	local function look()
+		if onSand() and os.clock() < till then
+			task.delay(0.25, look)
+		else
+			release(fight)
+		end
+	end
+	task.delay(0.25, look)
+end
+
 -- Дружба спрашивается у Roblox один раз за пару: ответ идёт с задержкой, до него считаем «не друзья»
 local friends = {} -- [UserId меньшего .. ":" .. большего] = true / false
 local function isFriend(a, b)
@@ -456,22 +494,16 @@ local function closeFight(fight)
 		Monsters.destroy(m)
 	end
 	local back = hub.at * Map.before(fight.level)
-	-- перенос ждёт подгрузки до 5 с: арену отдаём, когда с неё ушёл последний, иначе она исчезнет у него под ногами
-	local leaving = 1
-	local function gone()
-		leaving -= 1
-		if leaving == 0 then
-			freeArena(fight.arena)
-		end
-	end
+	fight.closed = true
+	hold(fight) -- пока раздаём переносы, арена наша
 	for i, p in ipairs(watchers(fight)) do
 		local s = sessions[p]
 		s.fight = nil
 		if aliveRoot(p) then
-			leaving += 1
+			hold(fight)
 			task.spawn(function()
 				local ok, err = pcall(toHub, p, s, back * CFrame.new((i - 2) * 3, 3.5, 0)) -- состояние придёт после переноса
-				gone()
+				release(fight)
 				if not ok then
 					warn("Арена: возврат в подземелье не удался: " .. tostring(err))
 				end
@@ -480,7 +512,7 @@ local function closeFight(fight)
 			sendState(p)
 		end
 	end
-	gone()
+	release(fight)
 end
 
 local function giveReward(player, fight, seconds)
@@ -990,11 +1022,23 @@ function Trials.enter(player)
 	return true
 end
 
+-- Сколько арен занято: для проверок
+function Trials.busyArenas()
+	local n = 0
+	for _, a in pairs(arenas) do
+		n += a.busy and 1 or 0
+	end
+	return n
+end
+
 -- toCFrame: куда вернуть; без него — на свою базу, если игрок пришёл оттуда, иначе в лобби
 function Trials.leave(player, toCFrame, silent)
 	local s = sessions[player]
 	if not s then
 		return
+	end
+	if s.fight then
+		holdLeaver(player, s, s.fight)
 	end
 	dropFighter(player, "left")
 	sessions[player] = nil
@@ -1203,6 +1247,9 @@ for _, p in ipairs(Players:GetPlayers()) do
 	task.spawn(onPlayer, p)
 end
 Players.PlayerRemoving:Connect(function(player)
+	if sessions[player] then
+		sessions[player].quit = true -- вышел из игры: арену за ним не держим
+	end
 	Trials.leave(player, nil, true)
 	localData[player] = nil
 	introSeen[player] = nil
