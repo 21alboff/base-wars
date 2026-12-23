@@ -1885,6 +1885,11 @@ if SCENARIO == "lobby" then
 		table.insert(list, p)
 		return p
 	end
+	-- Заставку матча здесь никто не смотрит (клиента нет), а время проверок отсчитано от начала боя: сервер ставит
+	-- её и сразу убирает. Сами сцены и ожидание проверяют matchintro и roomflow.
+	require("MatchIntroRules").deadline = function()
+		return 0
+	end
 	local A, B, C = newPlayer("Аня"), newPlayer("Боря"), newPlayer("Вика")
 	-- облики из коллекции (их ставит CosmeticsServer по профилю): знамя и парадный облик у Ани
 	A:SetAttribute("CosBanner", "Midnight")
