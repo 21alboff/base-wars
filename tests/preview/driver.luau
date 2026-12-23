@@ -1087,8 +1087,17 @@ if SCENARIO == "matchintro" then
 		-- свою уже пропустил, а соперник ещё смотрит: видна плашка
 		workspace:SetAttribute("MatchIntro", "Kingdom|Pirates")
 		check(gui.Enabled and gui:FindFirstChild("Waiting").Visible, "плашка ожидания")
+		local fresh = body:Clone() -- сбросил персонажа, пока ждёт
+		fresh.Parent = workspace
+		fresh:FindFirstChild("HumanoidRootPart").Anchored = false
+		me.Character = fresh
+		me.CharacterAdded:__fire(fresh)
+		check(fresh:FindFirstChild("HumanoidRootPart").Anchored == true, "сброшенный герой стоит, пока ждёт")
 		workspace:SetAttribute("MatchIntro", nil)
 		check(not gui.Enabled and not gui:FindFirstChild("Waiting").Visible, "плашка ушла")
+		check(fresh:FindFirstChild("HumanoidRootPart").Anchored == false, "дождался: сброшенный герой свободен")
+		me.Character = body
+		fresh:Destroy()
 
 		-- матч упал: меток не осталось
 		begin()

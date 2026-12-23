@@ -226,8 +226,11 @@ end
 
 -- Герой того, кто пропустил, стоит на месте, пока не досмотрят остальные: бить ему всё равно нельзя
 local held = nil
+local function othersWatch()
+	return workspace:GetAttribute("MatchIntro") ~= nil and player:GetAttribute("MatchSide") ~= nil
+end
 local function release()
-	if held and (show or (workspace:GetAttribute("MatchIntro") ~= nil and player:GetAttribute("MatchSide") ~= nil)) then
+	if held and (show or othersWatch()) then
 		return
 	end
 	if held and held.Parent then
@@ -450,6 +453,14 @@ local function onIntro()
 	end
 	refreshWaiting()
 end
+-- сбросил персонажа, пока ждёт остальных: новый герой тоже стоит
+player.CharacterAdded:Connect(function(character)
+	local root = character:WaitForChild("HumanoidRootPart", 10)
+	if root and character == player.Character and show == nil and othersWatch() then
+		held = root
+		root.Anchored = true
+	end
+end)
 player:GetAttributeChangedSignal("MatchIntro"):Connect(onIntro)
 player:GetAttributeChangedSignal("MatchSide"):Connect(refreshWaiting)
 workspace:GetAttributeChangedSignal("MatchIntro"):Connect(refreshWaiting)
