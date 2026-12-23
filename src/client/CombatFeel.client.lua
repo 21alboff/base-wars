@@ -1,7 +1,7 @@
 -- LocalScript "CombatFeel" -> StarterPlayerScripts
 -- Ощущение удара (замечания ilias после живого теста): бой должен чувствоваться телом, а не только цифрами.
 --   1. Камера: при своём попадании мечом экран коротко поворачивается в сторону удара, при выстреле
---      посоха даёт отдачу, при применении способности — толчок с расширением обзора.
+--      посоха даёт отдачу (зовёт HeroCombat), при применении способности — толчок с расширением обзора.
 --   2. Удар по своему герою: красная рамка по краям экрана и рывок камеры; сильный удар (рывок кабана,
 --      размах тролля) роняет героя плашмя, камера кружится, над головой звёздочки, пока он оглушён.
 --   3. Удары существ: край опасной зоны чётко обведён и над ней поднимаются красные искры, пока существо
@@ -9,7 +9,7 @@
 --      за разбегом кабана тянется пыль. Лужи тьмы и безопасные круги обвала обведены и дымят или искрятся,
 --      летающие сферы оставляют огненный след.
 --      Зрелище поверх этого (вихрь и листья в замахе, шипы, огненный тесак и смерч в ударе) — в ZoneShow.
---   4. Посох: вспышка у навершия при выстреле и всплеск искр там, где заряд погас.
+--   4. Посох: отдача камеры. Заряд, полёт и попадание рисует SkillShow (staffCharge, staffShot, staffEmber).
 --   5. Ходьба: камера слегка покачивается в такт шагам, при беге заметнее (счёт — Shared.WalkBob).
 -- Только картинка у этого игрока: ничего не шлёт на сервер и правила боя не меняет.
 -- Камера двигается поверх камеры Roblox и в начале следующего кадра возвращается назад, поэтому
@@ -130,16 +130,6 @@ local function sparksAt(pos, color, count, speed)
 		Speed = NumberRange.new(speed or 8, (speed or 8) * 1.8),
 		Acceleration = Vector3.new(0, -30, 0),
 	}, count)
-end
-
-local function flashAt(pos, color, size)
-	emitAt(pos, {
-		Color = ColorSequence.new(color:Lerp(Color3.new(1, 1, 1), 0.6)),
-		Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, size or 3), NumberSequenceKeypoint.new(1, 0.4) }),
-		Transparency = NumberSequence.new(0, 1),
-		Lifetime = NumberRange.new(0.35, 0.4),
-		Speed = NumberRange.new(0, 0),
-	}, 1)
 end
 
 -- Кольцо по земле, бегущее от центра до радиуса
@@ -441,47 +431,6 @@ HitEvent.OnClientEvent:Connect(function(data)
 	if data.attacker == nil and (label == "slam" or label == "roar") then
 		task.defer(creepStrike, label, data.position)
 	end
-end)
-
-------------------------------------------------------------------
--- 4. Посох: вспышка у навершия и всплеск на месте попадания
-------------------------------------------------------------------
-task.spawn(function()
-	local shots = workspace:WaitForChild("StaffShots", 60)
-	if not shots then
-		return
-	end
-	shots.ChildAdded:Connect(function(bolt)
-		if not bolt:IsA("BasePart") then
-			return
-		end
-		local start = bolt.Position
-		local color = bolt.Color
-		local heavy = bolt.Size.X > 1.2
-		if nearCamera(start) then
-			flashAt(start, color, heavy and 3.5 or 2.4)
-			sparksAt(start, color, heavy and 8 or 4, 6)
-		end
-		local root = myRoot()
-		if root and (root.Position - start).Magnitude < 7 then
-			kick(0, heavy and 2.2 or 1.2, heavy and -3 or -1.5) -- отдача: взгляд чуть вверх
-		end
-		local last = start
-		local conn
-		conn = bolt:GetPropertyChangedSignal("CFrame"):Connect(function()
-			last = bolt.Position
-		end)
-		bolt.AncestryChanged:Connect(function()
-			if bolt.Parent then
-				return
-			end
-			conn:Disconnect()
-			if nearCamera(last) then
-				sparksAt(last, color, heavy and 14 or 7, 10)
-				flashAt(last, color, heavy and 4.5 or 3)
-			end
-		end)
-	end)
 end)
 
 ------------------------------------------------------------------
