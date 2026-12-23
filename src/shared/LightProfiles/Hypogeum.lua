@@ -2,9 +2,9 @@
 -- Небо то же, что в лобби (Sunset): его не видно, а смена неба на секунды подменяла бы дымку туманом.
 return {
 	Brightness = 1,
-	Exposure = 0.35,
-	Ambient = { 150, 122, 96 }, -- темнее нельзя: пока факелы не догрузились, не видно ни арок, ни манекенов
-	OutdoorAmbient = { 150, 122, 96 },
+	Exposure = 0, -- выше нельзя: светлый камень у факелов выгорает в жёлтое пятно
+	Ambient = { 128, 114, 100 }, -- темнее нельзя: пока факелы не догрузились, не видно ни арок, ни манекенов
+	OutdoorAmbient = { 128, 114, 100 },
 	SkyLight = 0.1,
 	SkyReflect = 0.15,
 	AtmosphereDensity = 0.18,
@@ -13,10 +13,10 @@ return {
 	AtmosphereColor = { 120, 88, 60 },
 	AtmosphereDecay = { 70, 48, 32 },
 	Contrast = 0.08,
-	Saturation = 0.06,
-	Tint = { 255, 240, 220 },
-	Bloom = 0.7,
-	BloomThreshold = 1.5,
+	Saturation = 0,
+	Tint = { 255, 248, 238 },
+	Bloom = 0.4,
+	BloomThreshold = 2,
 	SunRays = 0,
-	Lite = { Ambient = { 172, 144, 116 }, OutdoorAmbient = { 172, 144, 116 } }, -- на телефоне горит только часть факелов
+	Lite = { Ambient = { 156, 138, 120 }, OutdoorAmbient = { 156, 138, 120 } }, -- на телефоне горит только часть факелов
 }

@@ -20,7 +20,7 @@ local Build = require(script.Parent.Build)
 local ArenaHD = {}
 
 local rgb, v3 = Color3.fromRGB, Vector3.new
-local FIRE = rgb(255, 168, 66)
+local FIRE = rgb(236, 122, 38)
 local ONE = Vector3.one
 
 ------------------------------------------------------------------
@@ -150,13 +150,14 @@ local function strip(model, keep)
 	end
 end
 
+local FIRE_LIGHT = 0.6 -- огней в зале полсотни, их свет складывается
 local function flame(parent, cf, scale, light)
 	local p = put(parent, "Flame", cf, scale, FIRE)
 	if p then
 		p.Name = "Torch"
 		p.Material = Enum.Material.Neon
 		if light then
-			Build.light(p, rgb(255, 170, 90), light[1], light[2], light[3])
+			Build.light(p, rgb(255, 196, 140), light[1], light[2] * FIRE_LIGHT, light[3])
 		end
 	end
 	return p

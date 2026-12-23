@@ -256,9 +256,22 @@ local REFUSED = {
 	friends = "Сюда пускают только друзей старшего",
 	going = "Группа уже поднимается. Следующая платформа будет через миг",
 }
+local missed = nil -- { hall, untilClock }: герой сошёл во время отсчёта, окно несколько секунд говорит почему боя нет
+local MISSED_TIME = 5
 local function showPad()
-	padFrame.Visible = pad ~= nil
-	if not pad then
+	padFrame.Visible = pad ~= nil or missed ~= nil
+	if pad then
+		missed = nil
+	elseif missed then
+		padTitle.Text = string.format("Арка %s · подъём отменён", ArenaMap.roman(missed.hall))
+		padWho.Text, padPower.Text = "", ""
+		padWait.Text = "Вы сошли с платформы до подъёма. Вернитесь на неё, нажмите «Начать бой» и стойте на месте"
+		padWait.Visible, padFriends.Visible, padStart.Visible = true, false, false
+		for _, b in ipairs(padSizes) do
+			b.Visible = false
+		end
+		return
+	else
 		return
 	end
 	padTitle.Text = string.format("Арка %s · %s", ArenaMap.roman(pad.hall), TrialRules.Levels[pad.hall].name)
@@ -377,6 +390,18 @@ StateEvent.OnClientEvent:Connect(function(state)
 	pad = state.pad
 	if pad then
 		pad.reached = state.reached
+	end
+	if state.missed then
+		local note = { hall = state.missed }
+		missed = note
+		task.delay(MISSED_TIME, function()
+			if missed == note then
+				missed = nil
+				showPad()
+			end
+		end)
+	elseif run or not inside then
+		missed = nil
 	end
 	showPad()
 	timerFrame.Visible = run ~= nil

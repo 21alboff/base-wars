@@ -828,8 +828,8 @@ local function padUnder(root)
 		return nil
 	end
 	for hall = 1, Map.CELLS do
-		local p = Map.pad(hall).Position
-		if Vector3.new(rel.X - p.X, 0, rel.Z - p.Z).Magnitude <= Map.PAD_REACH then
+		local p = Map.pad(hall):PointToObjectSpace(rel)
+		if math.max(math.abs(p.X), math.abs(p.Z)) <= Map.PAD_REACH then
 			return hall
 		end
 	end
@@ -842,6 +842,10 @@ local function stepPads(now)
 		local root = not s.fight and aliveRoot(player)
 		local hall = root and padUnder(root) or nil
 		if hall ~= s.pad then
+			local left = s.pad and pads[s.pad]
+			if root and left and left.startAt and table.find(left.members, player) then
+				s.missed = s.pad -- сошёл во время отсчёта: без объяснения кажется, что бой не запустился
+			end
 			s.pad, s.refused = hall, nil
 			s.arrived = now
 			dirty[player] = true
@@ -884,7 +888,8 @@ local function stepPads(now)
 	for player in pairs(dirty) do
 		local s = sessions[player]
 		if s and not s.fight then
-			sendState(player)
+			sendState(player, s.missed and { missed = s.missed } or nil)
+			s.missed = nil
 		end
 	end
 end

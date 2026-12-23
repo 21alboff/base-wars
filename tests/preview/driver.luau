@@ -3338,6 +3338,19 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 	check("вход открыт из лобби", Trials.enter(A) == true and Trials.isInside(A) and A:GetAttribute("InTrials") == true)
 	local c = hub()
 	check("подземелье построено", c ~= nil)
+	do -- угол платформы — тоже платформа, шаг за край уже нет
+		local before = root.CFrame
+		onPad(1)
+		root.CFrame *= CFrame.new(5.8, 0, 5.8)
+		step(0.2)
+		check("в углу платформы герой на платформе", last("State").pad ~= nil and last("State").pad.hall == 1)
+		onPad(1)
+		root.CFrame *= CFrame.new(0, 0, 9)
+		step(0.2)
+		check("за краем платформы герой уже не на ней", last("State").pad == nil)
+		root.CFrame = before
+		step(0.2)
+	end
 	do -- герой с низкими ногами (HipHeight 0,86) упирается в любую ступеньку: путь от входа до середины платформы ровный
 		local steps = 0
 		for _, d in ipairs(c:GetDescendants()) do
@@ -3546,6 +3559,17 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			step(0.2)
 			deliver()
 			check("сошёл с платформы: окна нет", not w.Visible)
+			if short ~= "g" then
+				onPad(hall)
+				Request:__fire(A, "start")
+				step(0.4)
+				root.CFrame *= CFrame.new(0, 0, 14)
+				step(0.2)
+				deliver()
+				check("сошёл во время отсчёта: окно говорит почему боя нет", w.Visible and string.find(w.Wait.Text, "сошли с платформы") ~= nil and w.Wait.Visible and not w.Start.Visible)
+				step(6)
+				check("объяснение само исчезает", not w.Visible)
+			end
 			onPad(hall)
 			deliver()
 			check("окно платформы: " .. (short == "g" and "не старший ждёт, видна общая сила" or "без группы силы не сравнивает"),

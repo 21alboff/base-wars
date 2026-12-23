@@ -305,7 +305,7 @@ function Hypogeum.build(origin, parent)
 	local exitPrompt = Build.prompt(veil, "Выйти в лобби", "Арена гладиаторов")
 	exitPrompt.MaxActivationDistance = 12
 	-- слова над статуей
-	local motto = trim(root, "Motto", v3(14, 1.8, 0.3), at * CFrame.new(0, 18.4, z0 + 0.9) * CFrame.Angles(0, math.pi, 0), C.dark, M.Slate)
+	local motto = trim(root, "Motto", v3(10, 2.6, 0.3), at * CFrame.new(0, 18.2, z0 + 0.9) * CFrame.Angles(0, math.pi, 0), C.dark, M.Slate)
 	Build.sign(motto, Enum.NormalId.Front, "Идущие на бой приветствуют тебя", 60, C.gold)
 
 	-- галерея: наружная стена, факелы напротив простенков
