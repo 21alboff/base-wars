@@ -70,11 +70,11 @@ local function deg(a, r)
 end
 
 -- Маршруты по кругу: { x, z, wait = секунд стоять, face = куда смотреть, act = занятие }
-local along = {} -- звонарь ходит вдоль обрыва туда и обратно
-for _, a in ipairs({ 136, 150, 165, 180, 195, 210, 224, 210, 195, 180, 165, 150 }) do
+local along = {} -- звонарь ходит вдоль обрыва туда и обратно; место у 134 градусов — учебному порталу
+for _, a in ipairs({ 150, 165, 180, 195, 210, 224, 210, 195, 180, 165 }) do
 	local x, z = deg(a, 62)
 	local fx, fz = deg(a, 90)
-	table.insert(along, { x, z, wait = (a == 136 or a == 180 or a == 224) and 9 or nil, face = { fx, fz }, act = a == 180 and "ring" or "look" })
+	table.insert(along, { x, z, wait = (a == 150 or a == 180 or a == 224) and 9 or nil, face = { fx, fz }, act = a == 180 and "ring" or "look" })
 end
 Rules.Routes = {
 	waterer = { speed = 2.7, -- от чаши фонтана к оливе и обратно

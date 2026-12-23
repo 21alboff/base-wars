@@ -71,7 +71,7 @@ if SCENARIO == "portals" then
 	end
 	run(1)
 	local all = worlds()
-	assert(count(all) == 6, "порталов с картинкой: " .. count(all))
+	assert(count(all) == 7, "порталов с картинкой: " .. count(all))
 	local pics = {}
 	for scene, gui in pairs(all) do
 		local plate = gui.Parent
@@ -108,7 +108,7 @@ if SCENARIO == "portals" then
 	LiteMode.set(true)
 	run(1)
 	all = worlds()
-	assert(count(all) == 6, "лёгкая графика: порталов " .. count(all))
+	assert(count(all) == 7, "лёгкая графика: порталов " .. count(all))
 	gui = all.duel
 	assert(gui:FindFirstChild("far").Image == gui:FindFirstChild("near").Image and #gui:GetChildren() < full, "лёгкая графика не легче")
 	was = gui:FindFirstChild("Ring").Size.X.Offset
@@ -120,8 +120,8 @@ if SCENARIO == "portals" then
 	model.Parent = workspace
 	workspace.ChildAdded:__fire(model)
 	run(1)
-	assert(count(worlds()) == 6, "после возвращения площади порталов " .. count(worlds()))
-	print("-- порталы: 6 картинок следят за взглядом, лёгкая графика и возвращение площади проверены")
+	assert(count(worlds()) == 7, "после возвращения площади порталов " .. count(worlds()))
+	print("-- порталы: 7 картинок следят за взглядом, лёгкая графика и возвращение площади проверены")
 end
 
 -- вода: настоящий клиентский скрипт Water на реке боя и на лобби. water@dump печатает ленты («-- beam») и рельеф
@@ -3474,7 +3474,7 @@ if SCENARIO == "lobbycastle" then
 	for _, id in ipairs({ "duel", "bot", "team", "teambot" }) do
 		assert(modes[id], "лобби: нет круга " .. id)
 	end
-	assert(LobbyCastle.portal("home") and LobbyCastle.portal("trials"), "лобби: нет портала замка или Коридора")
+	assert(LobbyCastle.portal("home") and LobbyCastle.portal("trials") and LobbyCastle.portal("tutorial"), "лобби: нет портала замка, Коридора или учебного матча")
 	for i, a in ipairs(spots) do
 		for j = i + 1, #spots do
 			assert((a.p - spots[j].p).Magnitude > a.r + spots[j].r, "лобби: круги пересекаются")
@@ -3487,7 +3487,7 @@ if SCENARIO == "lobbycastle" then
 			end
 		end
 	end
-	print("-- площадь: точка появления, 4 круга и 2 портала свободны")
+	print("-- площадь: точка появления, 4 круга и 3 портала на месте")
 	print(string.format("-- деталей в лобби: %d", #model:GetDescendants()))
 end
 
@@ -3983,6 +3983,7 @@ if SCENARIO == "ui" then
 	require("BattleMap")
 	require("HomeBaseUI")
 	require("TutorialUI")
+	require("IntroUI")
 	require("MatchRewardUI")
 	require("CollectionUI")
 	localPlayer:SetAttribute("TestAllowed", true) -- в «Бустах» видна строка тестового режима
@@ -4109,11 +4110,9 @@ if SCENARIO == "ui" then
 		touchScreen = touch and sz[2] >= 300
 
 		-- Лобби чистое: ни выбора замка, ни режимов, ни класса. Внизу «Мой замок», «Коллекция», «Друзья»,
-		-- «Обучение» (и «Графика»): на экране, под палец, не налезают друг на друга
+		-- (и «Графика»): на экране, под палец, не налезают друг на друга
 		standIn(nil)
 		lobbyState()
-		local tutorialButton = find("TutorialUI", "TutorialLobbyButton")
-		tutorialButton.Visible = true -- обучение показывает её по своему циклу; проверяем место
 		for _, hidden in ipairs({ { "BattleUI", "RacePanel", "выбор замка" }, { "BattleUI", "SearchButton", "«Найти бой»" },
 			{ "SkillsUI", "ClassButton", "кнопка класса" } }) do
 			if shown(find(hidden[1], hidden[2])) then
@@ -4122,20 +4121,20 @@ if SCENARIO == "ui" then
 		end
 		local bottom = {
 			{ find("HomeBaseUI", "HomeButton"), "«Мой замок»" }, { find("HomeBaseUI", "LobbyCollectionButton"), "«Коллекция» в лобби" },
-			{ find("BattleUI", "LobbyFriendsButton"), "«Друзья» в лобби" }, { tutorialButton, "«Обучение»" },
+			{ find("BattleUI", "LobbyFriendsButton"), "«Друзья» в лобби" },
 			{ find("LiteModeGui", "Toggle"), "кнопка графики" },
 		}
 		for k, p in ipairs(bottom) do
-			if k <= 4 and not shown(p[1]) then
+			if k <= 3 and not shown(p[1]) then
 				bad(p[2] .. " не видна в лобби")
 			end
 			inside(p[1], p[2])
-			if compact and k <= 4 then
+			if compact and k <= 3 then
 				finger(p[1], p[2], 44)
 			end
 		end
 		if touch then
-			table.insert(bottom, 5, casButtons[4]) -- прыжок Roblox: на него ничего не ложится
+			table.insert(bottom, 4, casButtons[4]) -- прыжок Roblox: на него ничего не ложится
 		end
 		apart(bottom)
 		do
@@ -4145,18 +4144,36 @@ if SCENARIO == "ui" then
 			end
 			lobbyCard("лобби", list)
 		end
-		-- подпись «Впервые здесь?» над «Обучением»: целиком на экране и по ширине букв (в ряду телефона её нет)
-		local note = find("TutorialUI", "TutorialLobbyNote")
-		if not compact then
-			note.Visible = true
-			inside(note, "подпись «Впервые здесь?»")
-			apart({ { note, "подпись «Впервые здесь?»" }, bottom[1], bottom[2], bottom[3], bottom[4], bottom[5], { find("BattleUI", "PrepareButton"), "«Подготовка»" } })
-			for line in string.gmatch(note.Text, "[^\n]+") do
-				if utf8.len(line) * note.TextSize * 0.62 > note.Size.X.Offset then
-					bad("подпись «Впервые здесь?»: строка шире места")
+		-- Первый вход: три слайда во весь экран, каждый листают сами, последний открывает лобби и не возвращается
+		do
+			local front, back = localPlayer.PlayerGui:FindFirstChild("IntroUI"), localPlayer.PlayerGui:FindFirstChild("IntroBack")
+			front.Enabled, back.Enabled = true, true
+			local Intro = require("Intro")
+			local names = { "Title", "Step1", "Step2", "Step3", "Next", "Back", "Mark1", "Mark2", "Mark3" }
+			for n, slide in ipairs(Intro.Slides) do
+				if find("IntroUI", "Title").Text ~= slide.title then
+					bad("слайд " .. n .. ": не тот заголовок")
+				end
+				local parts = {}
+				for _, name in ipairs(names) do
+					local g = find("IntroUI", name)
+					if name ~= "Back" and not shown(g) then
+						bad("слайд " .. n .. ": не видно " .. name)
+					end
+					if shown(g) then
+						inside(g, "слайд " .. name)
+						table.insert(parts, { g, "слайд " .. name })
+					end
+				end
+				apart(parts)
+				finger(find("IntroUI", "Next"), "слайд: дальше", 44)
+				if n < #Intro.Slides then
+					find("IntroUI", "Next").MouseButton1Click:__fire()
 				end
 			end
-			note.Visible = false
+			find("IntroUI", "Back").MouseButton1Click:__fire()
+			find("IntroUI", "Back").MouseButton1Click:__fire()
+			front.Enabled, back.Enabled = false, false
 		end
 
 		-- Встал в круг «1 на 1»: выбор замка, класс, «Найти бой», «Позвать друга», закрыть
@@ -4166,7 +4183,6 @@ if SCENARIO == "ui" then
 			g.Enabled = true
 		end
 		standIn("duel")
-		tutorialButton.Visible = false -- при открытой панели «Перед боем» обучение её прячет
 		for _, name in ipairs({ "Collection", "Stats", "LobbyShop" }) do
 			assert(not localPlayer.PlayerGui:FindFirstChild(name).Enabled, "ui: окно " .. name .. " осталось поверх выбора замка в круге")
 		end
@@ -4806,7 +4822,6 @@ if SCENARIO == "ui" then
 		-- Матч: плашка хода, армия, выбор бойца, умения, пушка, кнопка графики, выход, мини-карта и сила армий
 		matchState()
 		emptyPanels("матч")
-		tutorialButton.Visible = false
 		local choice = find("BattleUI", "ChoicePanel")
 		inside(choice, "выбор бойца")
 		for i = 1, 2 do

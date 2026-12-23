@@ -9,6 +9,7 @@ for _, deg in ipairs({ -54, -30, 30, 54 }) do
 	local a = math.rad(deg)
 	table.insert(keep, { math.cos(a) * 58, math.sin(a) * 58, 8, "круг боя" })
 end
+table.insert(keep, { math.cos(math.rad(134)) * 68.5, math.sin(math.rad(134)) * 68.5, 12, "учебный портал" })
 for _, p in ipairs({ { -92, 60, 5.2 }, { 92, 60, 5.2 }, { 116, 61, 5.2 }, { -116, 61, 5.2 }, { 20, 50, 6 } }) do
 	local a = math.rad(p[1])
 	table.insert(keep, { math.cos(a) * p[2], math.sin(a) * p[2], p[3], p[1] == 20 and "гоблин с заданиями" or "кадка" })

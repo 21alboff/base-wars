@@ -110,7 +110,7 @@ local function plaza(parent, c, R, model)
 		tub(parent, at(s * 92, 60), "Olive", 15, s)
 		tub(parent, at(s * 116, 61), "Pine", 23, s)
 		-- низкая зелень вдоль балюстрады, замок и реку не закрывает
-		for _, deg in ipairs({ 134, 148, 162 }) do
+		for _, deg in ipairs(s > 0 and { 148, 162 } or { 134, 148, 162 }) do -- у +134 место учебного портала
 			plant(parent, "Lavender", at(s * (deg - 2), R - 1.6), 2.9, deg)
 			plant(parent, deg == 148 and "Oleander" or "Flowers", at(s * (deg + 1.6), R - 1.8), deg == 148 and 3.4 or 2.4, deg)
 		end
