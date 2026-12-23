@@ -125,8 +125,8 @@ check(Rules.hideLobbyUi(nil, nil, nil) == false, "в лобби интерфей
 check(Rules.hideLobbyUi(true, nil, 1) == false and Rules.hideLobbyUi(nil, true, 2) == false and Rules.hideLobbyUi(true, true, 1) == false,
 	"в матче интерфейс боя виден, даже если метка базы или Арены осталась")
 check(not Rules.showCombatButton("HeroAttack", nil, nil) and not Rules.showCombatButton("HeroDeposit", nil, nil), "в лобби и на базе кнопок боя нет")
-check(Rules.showCombatButton("HeroAttack", true, nil) and Rules.showCombatButton("HeroHeavy", true, nil) and not Rules.showCombatButton("HeroDeposit", true, nil), "на Арене только «Удар» и «Сильный»")
-check(not Rules.showCombatButton("HeroHeavy", nil, nil) and Rules.showCombatButton("HeroHeavy", nil, 1), "«Сильный» виден только в бою")
+check(Rules.showCombatButton("HeroAttack", true, nil) and not Rules.showCombatButton("HeroDeposit", true, nil), "на Арене только «Удар»")
+check(not Rules.showCombatButton("HeroAttack", nil, nil) and Rules.showCombatButton("HeroAttack", nil, 1), "«Удар» виден только в бою")
 check(Rules.showCombatButton("HeroAttack", nil, 1) and Rules.showCombatButton("HeroPotion", nil, 2) and Rules.showCombatButton("HeroDeposit", true, 1), "в матче все кнопки боя")
 check(table.find(Rules.LobbyGuis, "BattleUI") ~= nil, "окно боя в списке: без правила матча оно бы пряталось")
 

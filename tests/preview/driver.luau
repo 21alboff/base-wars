@@ -3897,21 +3897,13 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		Attack:__fire(A, "light", { dummy }, {})
 		step(0.6)
 		check("два удара подряд без паузы засчитаны как один", xp() == 2)
-		Action:__fire(A, "charge")
-		clock += 0.7
-		Attack:__fire(A, "heavy", { dummy }, {})
+		Attack:__fire(A, "light", { dummy }, {})
 		step(0.6)
-		check("сильный удар даёт 3 опыта", xp() == 5)
-		do -- сильные удары подряд: вторая зарядка считается только после паузы
+		check("третий удар серии даёт 2 опыта", xp() == 4)
+		do
 			local before = trialXp()
-			-- первый мимо: попадание по манекену само двигает часы проверки на 0,2 с
-			for i, wait in ipairs({ 0.7, 0.55 }) do
-				Action:__fire(A, "charge")
-				clock += wait
-				Attack:__fire(A, "heavy", i == 2 and { dummy } or {}, {})
-			end
-			local after = trialXp()
-			check("сильный удар без паузы не засчитан (" .. before .. " -> " .. after .. ")", after == before)
+			Attack:__fire(A, "heavy", { dummy }, {})
+			check("«Сильного удара» больше нет: сервер его не принимает", trialXp() == before)
 			hum.MaxHealth, hum.Health = 100, 40
 			local share = hum.Health / hum.MaxHealth
 			RS:FindFirstChild("HeroRemotes").ChooseClass.OnServerEvent:__fire(A, "rogue")
@@ -5055,7 +5047,7 @@ if SCENARIO == "ui" then
 		end
 		table.clear(casButtons)
 		local layout = UiFitRules.touchLayout(zoneGui)
-		for _, item in ipairs({ { "HeroAttack", "«Удар»" }, { "HeroPotion", "«Зелье»" }, { "HeroDeposit", "«В казну»" }, { "jump", "прыжок Roblox" }, { "HeroHeavy", "«Сильный»" } }) do
+		for _, item in ipairs({ { "HeroAttack", "«Удар»" }, { "HeroPotion", "«Зелье»" }, { "HeroDeposit", "«В казну»" }, { "jump", "прыжок Roblox" } }) do
 			local b = layout[item[1]]
 			local f = Instance.new("Frame")
 			f.Size = UDim2.fromOffset(b.size, b.size)

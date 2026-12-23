@@ -60,7 +60,7 @@ local KnockEvent = makeRemote("Knock") -- сервер -> жертва: { veloci
 local ShopEvent = makeRemote("Shop") -- клиент -> сервер: id товара в лавке гоблина
 local SkillEvent = makeRemote("Skill") -- клиент -> сервер: ("use", слот, точка прицела) / ("pick", слот, "A"|"B")
 local ClassEvent = makeRemote("ChooseClass") -- клиент -> сервер: класс героя перед матчем
-local StaffEvent = makeRemote("StaffBolt") -- сервер -> все: заряд посоха мага летит (attacker, from, to, heavy)
+local StaffEvent = makeRemote("StaffBolt") -- сервер -> все: заряд посоха мага летит (attacker, from, to, big): big — третий удар серии
 
 ------------------------------------------------------------------
 -- Состояние героев
@@ -72,7 +72,6 @@ local function stateOf(player)
 	if not st then
 		st = {
 			lastAttack = -math.huge,
-			lastHeavy = -math.huge,
 			combo = 0,
 			chargeStart = nil,
 			blocking = false,
@@ -1179,7 +1178,7 @@ function Heroes.nearestFirst(from, targets, n)
 end
 
 AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
-	if kind ~= "light" and kind ~= "heavy" then
+	if kind ~= "light" then
 		return
 	end
 	if typeof(targets) ~= "table" or #targets > 8 or not allow("attack", player, 12, 12) then
@@ -1214,29 +1213,18 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 		return
 	end
 
-	-- Темп: обычный удар не чаще длины взмаха, сильный только после зарядки
-	local combo
-	if kind == "light" then
-		if now - st.lastAttack < H.light.time * (player:GetAttribute("AttackSpeed") or 1) * H.latencySlack then
-			return
-		end
-		combo = Combat.nextCombo(st.combo, now - st.lastAttack)
-		st.combo = combo
-	else
-		if not st.chargeStart or now - st.chargeStart < H.heavy.charge * H.latencySlack then
-			st.chargeStart = nil
-			return
-		end
-		st.chargeStart = nil
-		st.lastHeavy = now
-		combo = 0
-		st.combo = 0
+	-- Темп: удар не чаще длины взмаха
+	if now - st.lastAttack < H.light.time * (player:GetAttribute("AttackSpeed") or 1) * H.latencySlack then
+		return
 	end
+	local combo = Combat.nextCombo(st.combo, now - st.lastAttack)
+	st.combo = combo
+	local finisher = combo == #H.light.mults -- третий удар серии: сильнее и со свойствами меча, посоха и наруча
 	st.lastAttack = now
 	st.blocking = false
 	-- другие игроки видят взмах: удар серии и номер, чтобы одинаковые подряд тоже сработали (рисует SkillAction)
 	st.swings = (st.swings or 0) + 1
-	player:SetAttribute("Swing", (kind == "heavy" and "heavy" or tostring(combo)) .. ":" .. st.swings)
+	player:SetAttribute("Swing", combo .. ":" .. st.swings)
 
 	-- «Падающий удар» и «удар с разбега» клиент только заявляет, а сервер сверяет со своим
 	-- наблюдением за движением героя (Shared.HeroMotion): снижение в воздухе и бег быстрее шага.
@@ -1244,7 +1232,7 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 	local sprint = flags.sprint == true and Heroes.sprintConfirmed(player)
 	local damage, crit = Combat.damage(Heroes.swordHit(player), kind, combo, falling)
 	local sword = Levels.sword(player:GetAttribute("HeroLevel") or 1)
-	-- Предметы: удар после спринта сильнее (Плащ ветра), сильный удар толкает дальше (Тяжёлый наруч)
+	-- Предметы: удар после спринта сильнее (Плащ ветра), третий удар серии толкает дальше (Тяжёлый наруч)
 	local knockMult = 1
 	for _, it in ipairs(GC.items) do
 		if player:GetAttribute("Item_" .. it.id) then
@@ -1252,8 +1240,8 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 				damage *= it.sprintHit.mult
 				st.sprintHitUsed = true
 			end
-			if it.heavyKnock and kind == "heavy" then
-				knockMult *= it.heavyKnock
+			if it.finisherKnock and finisher then
+				knockMult *= it.finisherKnock
 			end
 		end
 	end
@@ -1272,7 +1260,7 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 	if weapon then
 		damage *= weapon.mult or 1
 		targets = Heroes.nearestFirst(root.Position, targets, 8)
-		hitLimit = kind == "heavy" and weapon.heavyTargets or weapon.targets
+		hitLimit = finisher and weapon.finisherTargets or weapon.targets
 	end
 	local hitCount = 0
 	local boltTo = nil
@@ -1326,11 +1314,11 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 							end
 						end
 					elseif target:GetAttribute("Soldier") and soldiers then
-						-- вражеский солдат на линии: меч бьёт вполсилы, сильный удар отталкивает группу
+						-- вражеский солдат на линии: меч бьёт вполсилы, третий удар серии отталкивает группу
 						local mySide = player:GetAttribute("MatchSide")
 						if mySide and target:GetAttribute("Side") ~= mySide then
 							local amount = damage * Config.HeroLevels.soldierMult
-							local dealt = soldiers.damage(target, amount, player, dir, kind == "heavy")
+							local dealt = soldiers.damage(target, amount, player, dir, finisher)
 							if dealt > 0 then
 								broadcastHit(player, target, troot.Position, math.floor(dealt + 0.5), crit and "crit" or kind)
 							end
@@ -1362,14 +1350,14 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 		end
 		for _, other in ipairs(Players:GetPlayers()) do
 			if other ~= player then
-				StaffEvent:FireClient(other, player, root.Position, to, kind == "heavy")
+				StaffEvent:FireClient(other, player, root.Position, to, finisher)
 			end
 		end
 	end
 
-	-- Особые свойства мечей: стальной рубит всех рядом третьим ударом, легендарный пускает волну сильным
+	-- Особые свойства мечей: стальной рубит всех рядом третьим ударом, легендарный пускает им же волну
 	local extra = nil
-	if sword.cleave and kind == "light" and combo == 3 then
+	if sword.cleave and finisher then
 		extra = {}
 		for _, m in ipairs(Creeps.inRadius(root.Position, sword.cleave.radius)) do
 			local c = Creeps.get(m)
@@ -1379,7 +1367,7 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 				table.insert(extra, { m, sword.cleave.mult })
 			end
 		end
-	elseif sword.wave and kind == "heavy" then
+	elseif sword.wave and finisher then
 		extra = {}
 		for _, m in ipairs(Creeps.inRadius(root.Position + look * (sword.wave.length / 2), sword.wave.length / 2 + sword.wave.width)) do
 			local c = Creeps.get(m)
@@ -1405,30 +1393,21 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 	end
 end)
 
-local ACTIONS = { charge = true, potion = true, depositOn = true, depositOff = true }
+local ACTIONS = { potion = true, depositOn = true, depositOff = true }
 ActionEvent.OnServerEvent:Connect(function(player, action)
 	if not ACTIONS[action] or (action ~= "depositOff" and not allow("action", player, 10, 10)) then
 		return -- неизвестное действие или поток запросов
 	end
 	local st = stateOf(player)
-	local now = os.clock()
 	if action == "depositOn" and not (player:GetAttribute("MatchSide") and aliveHumanoid(player.Character)) then
 		return -- сдавать золото может только живой герой в матче
 	end
-	if action == "charge" then
-		-- начать зарядку раньше H.heavy.gap после прошлого сильного нельзя: отсчёт пойдёт с разрешённого момента
-		st.chargeStart = math.max(now, st.lastHeavy + H.heavy.gap * H.latencySlack)
-		st.blocking = false
-	elseif action == "potion" then
+	if action == "potion" then
 		Heroes.drinkPotion(player)
 	elseif action == "depositOn" then
 		st.depositing = true
-		st.blocking = false -- заряд сильного удара гаснет, только когда сундук правда принимает золото (ниже, в шаге сдачи)
+		st.blocking = false
 	elseif action == "depositOff" then
-		st.depositing = false
-		player:SetAttribute("Depositing", nil)
-	end
-	if action == "charge" then
 		st.depositing = false
 		player:SetAttribute("Depositing", nil)
 	end
@@ -1914,9 +1893,6 @@ RunService.Heartbeat:Connect(function(dt)
 			else
 				local rate, where = Heroes.depositRate(side, root.Position)
 				player:SetAttribute("Depositing", where)
-				if where == "near" then
-					st.chargeStart = nil -- меч опущен: зарядка сильного удара сбрасывается (вдали от сундука — нет, отчёт dot 97)
-				end
 				st.depositAcc = (st.depositAcc or 0) + rate * step
 				local amount = math.min(pocket, math.floor(st.depositAcc))
 				if amount > 0 then
