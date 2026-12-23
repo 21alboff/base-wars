@@ -578,7 +578,7 @@ function Landmarks.sites(Geo, Config)
 	add("windmill", findFlat(Geo, Config, 128, 68, 9, 44, busy), { yaw = -80, speed = -0.45 })
 	add("camp", findFlat(Geo, Config, -112, 52, 17, 44, busy), { side = 1 })
 	add("camp", findFlat(Geo, Config, 112, -52, 17, 44, busy), { side = 2 })
-	add("ruin", findFlat(Geo, Config, 48, -28, 11, 44, busy), { yaw = 40 }) -- в стороне от лагеря тролля
+	add("ruin", findFlat(Geo, Config, 80, -100, 11, 44, busy), { yaw = 40 }) -- в стороне от лагеря тролля
 	add("field", findFlat(Geo, Config, 62, 70, 18, 44, busy), { yaw = 0 })
 	return list
 end
