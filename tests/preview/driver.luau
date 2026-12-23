@@ -2264,10 +2264,28 @@ if SCENARIO == "lobby" then
 		local b1, b2 = BotHeroM.brain(2, 1), BotHeroM.brain(2, 2)
 		local t1, t2 = b1 and b1.task, b2 and b2.task
 		check("2 против ботов: боты не бьют один кэмп", not (t1 and t2 and t1.kind == "farm" and t2.kind == "farm" and t1.camp == t2.camp))
+		do
+			-- золото кэмпа делится между игроком и ботом по урону (отчёт dot 173)
+			local CreepsM = require("Creeps")
+			local camp = CreepsM.campsOf(1)[1]
+			local was, wasBot = camp.damageBy, camp.botDealt
+			camp.damageBy, camp.botDealt = { [E] = 30 }, 10
+			check("доля бота по урону: 10 против 30 — четверть", CreepsM.botShare(camp) == 0.25)
+			camp.damageBy, camp.botDealt = { [E] = 30 }, 0
+			check("игрок зачистил кэмп один: боту ничего", CreepsM.botShare(camp) == 0)
+			camp.damageBy, camp.botDealt = {}, 5
+			check("бот зачистил кэмп один: золото ему", CreepsM.botShare(camp) == 1)
+			camp.damageBy, camp.botDealt = was, wasBot
+		end
+		D:SetAttribute("HeroClass", "necro")
+		D:SetAttribute("XP", (D:GetAttribute("XP") or 0) + 400)
 		leave(D)
 	end)
 	at(92, function()
 		check("напарник вышел: Егор доигрывает, рядом бот", last("Lobby", E).status == "playing" and BotHeroM.count(1) == 1)
+		local heir = BotHeroM.brain(1, 1)
+		check("бот доигрывает героем вышедшего: класс и уровень его (" .. heir.class .. ", " .. heir.level .. ")",
+			heir.class == "necro" and heir.level > 1)
 		check("напарнику сказали про бота", string.find(last("State", E).message or "", "Напарник вышел") ~= nil)
 		leave(E)
 	end)

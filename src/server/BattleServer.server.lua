@@ -867,7 +867,7 @@ local function blowHorn(m, side, lane)
 end
 
 -- Бот-соперник занимает сторону side: его герой бегает по лесу, сдаёт золото, сидит за пушкой
-local function startBot(m, side, difficulty, slot)
+local function startBot(m, side, difficulty, slot, hero)
 	BotHero.start(m, side, difficulty or m.botDifficulty or Config.Bot.default, {
 		Config = Config,
 		Sim = Sim,
@@ -883,12 +883,13 @@ local function startBot(m, side, difficulty, slot)
 		changed = function()
 			m.dirty = true
 		end,
-	}, slot)
+	}, slot, hero)
 end
 
 -- Свободные места стороны занимают боты: в «2 против 2 ботов» у врага два бота, а в «2 на 2»
 -- бот встаёт за того, кто не дошёл до комнаты или вышел из матча
-local function fillBots(m, side, difficulty)
+-- left — герой только что вышедшего игрока { slot, class, xp, shards }: бот на его месте продолжает им же
+local function fillBots(m, side, difficulty, left)
 	-- боты встают на свободные места, не занятые людьми (MatchSlot), а не на 1..сколько не хватает:
 	-- иначе человек и бот делили бы первое место (отчёт dot 91)
 	local per = m.slots and m.slots[side] or 1
@@ -908,7 +909,7 @@ local function fillBots(m, side, difficulty)
 			need -= 1
 		end
 		if not taken[slot] and not BotHero.has(side, slot) then
-			local ok, err = pcall(startBot, m, side, difficulty, slot)
+			local ok, err = pcall(startBot, m, side, difficulty, slot, left and left.slot == slot and left or nil)
 			if not ok then
 				warn("Герой бота не встал, бот получает доход без него: " .. tostring(err))
 			end
@@ -1700,6 +1701,12 @@ local function dropFromMatch(m, player, stillOnline)
 		m.rewards[player] = recordResult(m, player)
 	end
 	local decided = m.winner ~= nil and not undecided
+	local left = {
+		slot = player:GetAttribute("MatchSlot") or 1,
+		class = table.find(Config.HeroClasses.order, player:GetAttribute("HeroClass")) and player:GetAttribute("HeroClass") or nil,
+		xp = player:GetAttribute("XP") or 0,
+		shards = player:GetAttribute("Shards") or 0,
+	}
 	table.remove(m.teams[side], table.find(m.teams[side], player))
 	syncCaptains(m)
 	if undecided then
@@ -1718,7 +1725,7 @@ local function dropFromMatch(m, player, stillOnline)
 			m.messages[3 - side] = "Соперник вышел из матча. За его базу доигрывает бот."
 		end
 		if m.armies and m.phase ~= "ended" then
-			fillBots(m, side, Config.Bot.default)
+			fillBots(m, side, Config.Bot.default, left)
 		end
 		sendState(m)
 	end

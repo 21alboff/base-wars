@@ -681,6 +681,10 @@ function BattleSim.new(Config)
 
 		-- Свои юниты не стоят друг в друге: мягко расталкиваем тех, кто сошёлся в одну точку
 		local push = Config.SeparationSpeed * dt
+		local from = {}
+		for i, u in ipairs(m.units) do
+			from[i] = { u.x, u.z }
+		end
 		for i = 1, #m.units do
 			local a = m.units[i]
 			if a.hp > 0 then
@@ -705,6 +709,13 @@ function BattleSim.new(Config)
 						end
 					end
 				end
+			end
+		end
+		-- толкучка у стены замка не вдавливает крайнего бойца в стену (отчёт dot 172)
+		for i, u in ipairs(m.units) do
+			local x, z = from[i][1], from[i][2]
+			if (u.x ~= x or u.z ~= z) and Sim.walled(m, u.lane, x, z, u.x, u.z) then
+				u.x, u.z = x, z
 			end
 		end
 
