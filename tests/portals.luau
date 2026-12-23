@@ -52,4 +52,4 @@ for scene in pairs(R.MOTES) do
 		seen[id] = true
 	end
 end
-print("порталы: 6 картинок, слои всегда закрывают окно")
+print("порталы: 7 картинок, слои всегда закрывают окно")

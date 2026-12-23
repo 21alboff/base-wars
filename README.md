@@ -118,7 +118,10 @@ tests/trials.luau           — Коридор: прокачка оружия, �
 src/client/SkillsUI.client.lua     — уровень героя, панель способностей, выбор варианта и карточек, выбор класса
 src/client/TutorialUI.client.lua   — обучение новичка по шагам (кнопки телефона или клавиши) и подсказки над лагерями
 src/shared/Tutorial.lua            — тексты и порядок шагов обучения (проверяет tests/tutorial.luau)
-src/server/TutorialServer.server.lua — флаг «обучение пройдено», хранится в профиле, если есть сохранение прогресса
+src/server/TutorialServer.server.lua — помнит «обучение пройдено» и «слайды показаны», хранится в профиле
+src/server/TutorialPortal.server.lua — кнопка «Войти» на портале «Учебный матч» в лобби
+src/shared/Intro.lua               — тексты и картинки трёх слайдов первого входа (рисует tools/tutorial)
+src/client/IntroUI.client.lua      — сами слайды: матчи, своя база, Коридор
 src/shared/HeroLevels.lua          — уровни, мечи и ранги способностей; HeroUpgrades.lua — карточки усилений
 src/server/Heroes/Skills.lua       — способности классов, карточки и пассивные эффекты предметов
 src/server/LaneDefense.lua         — пушки на внешних башнях и укрепление башен; LaneDefenseUI.client.lua — их кнопки

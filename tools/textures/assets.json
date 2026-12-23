@@ -391,6 +391,22 @@
   "id": 130570678189441,
   "sha": "5738d66237ff615d"
  },
+ "Portal_tutorial_far": {
+  "id": 114385185122458,
+  "sha": "a9824a4c7e5f40ac"
+ },
+ "Portal_tutorial_lite": {
+  "id": 126234751889328,
+  "sha": "4eaffed79b539fdc"
+ },
+ "Portal_tutorial_mid": {
+  "id": 133820764695446,
+  "sha": "8818ed1d00ddd022"
+ },
+ "Portal_tutorial_near": {
+  "id": 71342846106349,
+  "sha": "e0fc0b9946555123"
+ },
  "Rubble_color": {
   "id": 94040078489430,
   "sha": "233dd68027a571e6"
@@ -426,6 +442,18 @@
  "Shingles_rough": {
   "id": 98032756852674,
   "sha": "f4730e4b596e94c7"
+ },
+ "Slide_base": {
+  "id": 98553261034400,
+  "sha": "18544cf4f6c59878"
+ },
+ "Slide_match": {
+  "id": 76862972868486,
+  "sha": "6ae57e74084bc01b"
+ },
+ "Slide_trials": {
+  "id": 104610243430295,
+  "sha": "880e4537e08041e6"
  },
  "Steward_color": {
   "id": 94178722688755,

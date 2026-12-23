@@ -9,7 +9,7 @@
 --          к северу (-Z): «1 на 1», «1 против бота», Коридор испытаний
 --          к югу (+Z):    «2 на 2», «2 против 2 ботов», «Мой замок»
 --      центр: статуя лучшего игрока (Visuals/LobbyStatue, выбирает TopPlayer.server.lua)
---      запад (-X): балюстрада над обрывом, внизу река, за ней замок
+--      запад (-X): балюстрада над обрывом, внизу река, за ней замок; перед ней портал «Учебный матч»
 --      точка появления — у обрыва, лицом к кассе: видно статую, порталы и город
 --
 -- Зона старта матча — светящийся круг перед порталом. Встал в круг — на экране открывается
@@ -59,6 +59,8 @@ LobbyCastle.PORTALS = {
 	{ mode = "team", deg = 30, color = rgb(74, 130, 240) },
 	{ mode = "teambot", deg = 54, color = rgb(74, 200, 110) },
 	{ which = "home", deg = 78, color = rgb(150, 110, 240), title = "Мой замок" },
+	-- отдельно от стены, перед балюстрадой над обрывом: ближе всех к точке появления
+	{ which = "tutorial", deg = 134, r = 68.5, color = rgb(40, 200, 214), title = "Учебный матч" },
 }
 local ZONE_R, ZONE_AT = 7, 58 -- радиус круга и расстояние от центра площади
 
@@ -146,7 +148,7 @@ local function floor(model, c)
 	-- плиты по краю площади и бордюры поверх стыков колец: у каждого кольца свой рисунок брусчатки, без бордюра виден шов
 	site(model, "Lobby_Kerb", k.origin, { 146, 0.3, 146 }, { exact = true })
 	-- дорожки от центра к порталам и кассе
-	for _, deg in ipairs({ -78, -54, -30, 0, 30, 54, 78 }) do
+	for _, deg in ipairs({ -78, -54, -30, 0, 30, 54, 78, 134 }) do
 		local at = ring(deg, 41)
 		local p = Kit.new(site(model, "Lobby_Path", at, { 6, 0.34, 22 }, { exact = true }), at)
 		Kit.noShadow(p.box(6, 0.1, 22, 0, 0.27, 0, FLOOR_LIGHT, M.Pavement))
@@ -213,7 +215,7 @@ local function portals(model)
 	local zones = Instance.new("Folder")
 	zones.Name = "Zones"
 	for _, p in ipairs(LobbyCastle.PORTALS) do
-		local k = Kit.new(model, ring(p.deg, LobbyCastle.R - 1.6))
+		local k = Kit.new(model, ring(p.deg, p.r or LobbyCastle.R - 1.6))
 		local all = k
 		k = Kit.new(site(model, "Lobby_Portal", k.origin * CFrame.new(0, 0, -0.1), { 17.8, 21, 4.8 }, { exact = true, shadow = true }), k.origin)
 		-- арка: ступень, столбы, полукруглый верх из клиновых камней
@@ -254,7 +256,7 @@ local function portals(model)
 		sparks.EmissionDirection = Enum.NormalId.Front
 		sparks.Parent = veil
 		if p.which then
-			veil:SetAttribute("Portal", p.which) -- по нему HomeBaseServer и TrialServer вешают кнопку «Войти»
+			veil:SetAttribute("Portal", p.which) -- по нему HomeBaseServer, TrialServer и TutorialPortal вешают кнопку «Войти»
 		end
 
 		-- вывеска над аркой: название и сколько людей ждут
@@ -565,7 +567,7 @@ function LobbyCastle.build(parent, room)
 	return model
 end
 
--- Портал «Мой замок» (home) или Коридора (trials): завеса, к которой крепится кнопка «Войти»
+-- Портал «Мой замок» (home), Коридора (trials) или учебного матча (tutorial): завеса, к которой крепится кнопка «Войти»
 function LobbyCastle.portal(which)
 	local model = workspace:FindFirstChild("LobbyCastle")
 	for _, d in ipairs(model and model:GetChildren() or {}) do

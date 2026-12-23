@@ -11,7 +11,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "textures"))
 from upload_textures import upload  # noqa: E402
 
 REC = os.path.join(HERE, "..", "textures", "assets.json")
-SCENES, KINDS = ("duel", "team", "bot", "teambot", "trials", "home"), ("far", "mid", "near", "lite")
+SCENES, KINDS = ("duel", "team", "bot", "teambot", "trials", "home", "tutorial"), ("far", "mid", "near", "lite")
 
 
 def main(folder):

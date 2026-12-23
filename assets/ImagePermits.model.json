@@ -58,6 +58,13 @@
    }
   },
   {
+   "name": "Intro_104610243430295",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://104610243430295"
+   }
+  },
+  {
    "name": "PortalArt_105112869753040",
    "className": "SurfaceAppearance",
    "properties": {
@@ -167,6 +174,13 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://113950943308883"
+   }
+  },
+  {
+   "name": "PortalArt_114385185122458",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://114385185122458"
    }
   },
   {
@@ -345,6 +359,13 @@
    }
   },
   {
+   "name": "PortalArt_126234751889328",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://126234751889328"
+   }
+  },
+  {
    "name": "Theme_126950533722714",
    "className": "SurfaceAppearance",
    "properties": {
@@ -471,6 +492,13 @@
    }
   },
   {
+   "name": "PortalArt_133820764695446",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://133820764695446"
+   }
+  },
+  {
    "name": "Theme_134544322904032",
    "className": "SurfaceAppearance",
    "properties": {
@@ -569,6 +597,13 @@
    }
   },
   {
+   "name": "PortalArt_71342846106349",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://71342846106349"
+   }
+  },
+  {
    "name": "Theme_73893656734385",
    "className": "SurfaceAppearance",
    "properties": {
@@ -608,6 +643,13 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://76583883517640"
+   }
+  },
+  {
+   "name": "Intro_76862972868486",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://76862972868486"
    }
   },
   {
@@ -958,6 +1000,13 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://98215170347261"
+   }
+  },
+  {
+   "name": "Intro_98553261034400",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://98553261034400"
    }
   },
   {

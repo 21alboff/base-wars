@@ -75,18 +75,11 @@ function UiFit.skillColumn(gui)
 		height = 2 * side + gap,
 	}
 end
--- «Обучение» на сенсорном экране стоит над кнопкой прыжка Roblox, а не на ней (снимок ilias с телефона):
--- кнопок боя в лобби нет, место над прыжком свободно. На компьютере прыжка нет: кнопка в самом углу.
--- Возвращает верхний край кнопки от низа экрана.
-function UiFit.tutorialTop(gui, h)
-	local jump = UiFit.touchLayout(gui).jump
-	return UiFit.isTouch() and jump.y - 24 - h or -h - 8
-end
 -- Нижний ряд лобби на телефоне (рамка лобби оставляет снизу место по lobbyRowHeight): кнопки-иконки «Замок», «Коллекция»
 -- и «Друзья» (просьба ilias: иконки, а не полосы с надписями) правее зоны джойстика: Roblox рисует его там, куда
 -- лёг палец, в левых 40% ширины, и он вставал на «Замок» (снимок из Studio). «Класс» слева: он виден, только пока
 -- открыта панель «Перед боем», тогда не ходят. Широкий экран — nil.
--- На сенсорном экране ряд кончается у кнопки прыжка, а обучение стоит над ней.
+-- На сенсорном экране ряд кончается у кнопки прыжка.
 local JOYSTICK_SHARE = 0.4 -- доля ширины слева, где Roblox ставит джойстик
 -- Высота ряда кнопок лобби на телефоне; на совсем низком экране ряд ниже, чтобы рамка лобби осталась крупной
 function UiFit.lobbyRowHeight(gui)
@@ -100,11 +93,6 @@ function UiFit.lobbyRow(gui)
 	local m, gap, h = 8, 8, UiFit.lobbyRowHeight(gui)
 	local w, y = h == 60 and 72 or 68, h == 60 and -66 or -60
 	local left = math.ceil(a.X * JOYSTICK_SHARE) + gap
-	local tutorialX = -m - w
-	if UiFit.isTouch() then
-		local jump = UiFit.touchLayout(gui).jump
-		tutorialX = jump.x + (jump.size - w) / 2 -- посередине над прыжком
-	end
 	local classW = math.min(260, left - gap - m)
 	local function rect(x, width)
 		return { position = UDim2.new(0, x, 1, y), size = UDim2.fromOffset(width, h) }
@@ -114,10 +102,6 @@ function UiFit.lobbyRow(gui)
 		collection = rect(left + w + gap, w),
 		friends = rect(left + 2 * (w + gap), w),
 		class = rect(m, classW),
-		tutorial = {
-			position = UDim2.new(1, tutorialX, 1, UiFit.tutorialTop(gui, h)),
-			size = UDim2.fromOffset(w, h),
-		},
 	}
 end
 -- Кнопка-иконка телефона: key — картинка из Theme.Icons, под ней мелкая надпись. Картинку ставит тема

@@ -65,6 +65,8 @@ MODULES = {
     "StatsUI": "src/client/StatsUI.client.lua",
     "PlayerStats": "src/shared/PlayerStats.lua",
     "TutorialUI": "src/client/TutorialUI.client.lua",
+    "IntroUI": "src/client/IntroUI.client.lua",
+    "Intro": "src/shared/Intro.lua",
     "Tutorial": "src/shared/Tutorial.lua",
     "SoundBank": "src/shared/SoundBank.lua",
     "BattleFX": "src/client/BattleFX.client.lua",
@@ -479,7 +481,7 @@ VIEWS = {
     "homebase": [("top", (0, 330, -1799), (0, 10, -1800)), ("yard", (-20, 60, -1710), (0, 10, -1800)), ("plaza", (-30, 18, -1830), (-18, 8, -1856)),
                  ("gate", (0, 30, -1500), (0, 10, -1840))],
     "lobbycastle": [("spawn", (1446, 68, 30), (1560, 68, 0)), ("cliff", (1530, 72, 24), (1400, 72, -4)), ("shop", (1524, 68, 9), (1564, 66, 0)),
-                    ("portals", (1512, 70, 22), (1545, 68, -50)), ("edge", (1440, 66, 14), (1330, 74, -10)),
+                    ("portals", (1512, 70, 22), (1545, 68, -50)), ("edge", (1440, 66, 14), (1330, 74, -10)), ("lesson", (1462, 68, 16), (1452, 70, 49)),
                     ("over", (1330, 230, 190), (1520, 62, 0)), ("top", (1500, 330, 1), (1500, 50, 0)), ("falls", (1425, 95, 130), (1325, 45, 10)), ("falls2", (1425, 95, -130), (1325, 45, -10)), ("island", (1150, 420, 620), (1280, 70, 0))],
     "lobbyhd": [("spawn", (1446, 68, 30), (1560, 68, 0))],
     # голуби клюют, смена караула; lobbylife@fly — стая вспорхнула от игрока

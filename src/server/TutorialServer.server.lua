@@ -3,6 +3,8 @@
 -- Если в игре есть сохранение прогресса (модуль Server.Profiles), флаг хранится в профиле
 -- (tutorial.done) и переживает перезаход. Без него флаг живёт до выхода с сервера.
 -- Клиент видит флаг в атрибуте игрока TutorialDone: nil — ещё не известно, true / false — известно.
+-- Ещё помнит, что игрок пролистал слайды первого входа (Client/IntroUI): профиль tutorial.step = 1, атрибут IntroSeen
+-- с теми же nil / true / false.
 -- Флаг ставится по слову клиента, поэтому за него нельзя ничего давать (печати, предметы, достижения).
 -- Награда за обучение (120 печатей) начисляется на сервере по концу учебного матча против бота
 -- (BattleServer -> Profiles.finishMatch -> Shared.MatchRewards), а не по этому флагу.
@@ -14,7 +16,7 @@ local remotes = Instance.new("Folder")
 remotes.Name = "TutorialRemotes"
 remotes.Parent = ReplicatedStorage
 local TutorialEvent = Instance.new("RemoteEvent")
-TutorialEvent.Name = "Tutorial" -- клиент -> сервер: "done" (прошёл или пропустил) / "reset" (пройти заново)
+TutorialEvent.Name = "Tutorial" -- клиент -> сервер: "done" (прошёл или пропустил) / "reset" (пройти заново) / "intro" (пролистал слайды)
 TutorialEvent.Parent = remotes
 
 local Profiles = nil
@@ -37,6 +39,7 @@ end
 -- Отметка, которую игрок прислал до загрузки профиля: [Player] = true / false.
 -- Профиль, пришедший позже, её не затирает, а получает.
 local pending = {}
+local introPending = {} -- то же для слайдов первого входа: [Player] = true
 
 local function writeProfile(player, done)
 	return Profiles.update(player, function(data)
@@ -48,8 +51,28 @@ local function writeProfile(player, done)
 	end) == true
 end
 
+local function writeIntro(player)
+	return Profiles.update(player, function(data)
+		if type(data.tutorial) ~= "table" then
+			data.tutorial = { done = false, step = 0 }
+		end
+		data.tutorial.step = math.max(1, tonumber(data.tutorial.step) or 0)
+		return true
+	end) == true
+end
+
 if Profiles then
 	local function apply(player, data)
+		local seen = type(data) == "table" and type(data.tutorial) == "table" and (tonumber(data.tutorial.step) or 0) >= 1
+		if introPending[player] then
+			if not Profiles.isBusy(player) then
+				introPending[player] = nil
+			end
+			writeIntro(player)
+		elseif seen or not Profiles.isBusy(player) then
+			-- временная копия ничего не знает о прошлых входах: ждём настоящий профиль, а не показываем слайды снова
+			player:SetAttribute("IntroSeen", seen)
+		end
 		local wanted = pending[player]
 		if wanted ~= nil then
 			if not Profiles.isBusy(player) then
@@ -68,6 +91,7 @@ end
 local function onPlayer(player)
 	if not Profiles then
 		player:SetAttribute("TutorialDone", false)
+		player:SetAttribute("IntroSeen", false)
 		return
 	end
 	task.delay(PROFILE_WAIT, function()
@@ -83,6 +107,15 @@ end
 
 local lastAt = {}
 TutorialEvent.OnServerEvent:Connect(function(player, action)
+	if action == "intro" then
+		if player:GetAttribute("IntroSeen") == false then
+			player:SetAttribute("IntroSeen", true)
+			if Profiles and (not writeIntro(player) or Profiles.isBusy(player)) then
+				introPending[player] = true
+			end
+		end
+		return
+	end
 	local now = os.clock()
 	if now - (lastAt[player] or 0) < 1 then
 		return
@@ -101,4 +134,5 @@ end)
 Players.PlayerRemoving:Connect(function(player)
 	lastAt[player] = nil
 	pending[player] = nil
+	introPending[player] = nil
 end)
