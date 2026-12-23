@@ -53,7 +53,7 @@ for name, entry in pairs(Bank.Sfx) do
 	resolved[name] = list[1] -- пока проверка идёт, пробуем основной
 	SoundLoader.add(name, list, function(found)
 		resolved[name] = found
-	end)
+	end, entry.rank)
 end
 
 local lastPlayed = setmetatable({}, { __mode = "k" }) -- ключом бывает модель зверя: убитых не держим в памяти
@@ -101,6 +101,14 @@ local function play(name, pos, opts)
 		Debris:AddItem(s, life)
 	end
 	s:Play()
+	-- сигнал полезен только вовремя: не загрузился за entry.late секунд — не играем совсем
+	if entry.late and not s.IsLoaded then
+		task.delay(entry.late, function()
+			if not s.IsLoaded then
+				s:Destroy()
+			end
+		end)
+	end
 	return s
 end
 

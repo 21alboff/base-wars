@@ -73,7 +73,20 @@ for i = 1, 70 do
 		got[i] = id
 	end)
 end
-Loader.add("urgent", { "rbxassetid://1" }, function() end, true)
+local warnAt, battleAt = nil, nil
+loadsAt["rbxassetid://800"], loadsAt["rbxassetid://801"] = 2, 2
+Loader.add("battle", { "rbxassetid://801" }, function()
+	battleAt = now
+end, 1)
+Loader.add("warning", { "rbxassetid://800" }, function()
+	warnAt = now
+end, 2)
+local twins = 0
+for _ = 1, 3 do
+	Loader.add("twin", { "rbxassetid://70" }, function(id)
+		twins += id and 1 or 0
+	end)
+end
 run(60)
 local n = 0
 for i = 1, 70 do
@@ -81,7 +94,13 @@ for i = 1, 70 do
 end
 check(n == 70, "загрузились не все: " .. n)
 check(maxOpen <= Loader.Parallel, "сразу открыто " .. maxOpen)
-check(opened[Loader.Parallel + 1] == "rbxassetid://1", "срочный звук не пошёл первым из очереди")
+check(opened[1] == "rbxassetid://800" and opened[2] == "rbxassetid://801", "важные звуки не пошли первыми")
+check(warnAt and warnAt < 4 and battleAt and battleAt < 4, "важные звуки загрузились поздно")
+check(twins == 3 and #opened == 72, "одинаковые номера грузятся не один раз: " .. #opened)
+Loader.add("twin", { "rbxassetid://70" }, function(id)
+	twins += id and 1 or 0
+end)
+check(twins == 4 and #opened == 72, "готовый номер не отдан сразу")
 check(#warns == 0, "лишнее предупреждение")
 
 -- не успел в первый раз: играет запасной, потом приходит основной
