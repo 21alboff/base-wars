@@ -1,5 +1,5 @@
 # вставляется в scene_hypo.py: манекены, стойки, лавка огра, статуя, факелы
-lib(D + '/pr/_props.glb'); rr = random.Random(11)
+lib(D + '/pr/_props.glb'); lib(D + '/st/_statue.glb'); lib(D + '/st/_dummy.glb'); bronze('Statue'); rr = random.Random(11)
 fm = flame(); LIB['Flame'].data.materials.clear(); LIB['Flame'].data.materials.append(fm)
 def rack(m, level):
     """level: сколько видов оружия открыто; остальное висит тёмным"""
@@ -13,21 +13,22 @@ def word(s, m, size=.95):
     c = bpy.data.curves.new('t', 'FONT'); c.body = s; c.align_x = 'CENTER'; c.size = size; o = bpy.data.objects.new('t', c); sc.collection.objects.link(o); o.matrix_world = m @ RZ(180) @ RX(90); c.materials.append(GT)
 def spot(m, col, level):
     """m стоит у стены, +y в комнату"""
-    rack(m @ T(0, -1.6), level); light('POINT', m @ Vector((0, 1.6, 9.6)), 420, (1, .8, .56), .5); put('Plaque', m @ T(0, .1, 12.75))
-    if level: d = m @ T(0, 8) @ RZ(rr.uniform(-7, 7)); put('Hypo_Sand', m @ T(0, 9.6) @ RZ(rr.choice((0, 180)))); word(NAMES[level], m @ T(0, .38, 12.42));  put('Dummy', d); put('DummyTint', d, col); put('DummyBoss', d)
+    rack(m @ T(0, -1.6), level); light('POINT', m @ Vector((0, 1.6, 9.6)), 420, (1, .8, .56), .5); q = m @ T(0, 3.6, 12.9) @ SC(.80); put('Plaque', q); word(NAMES[level] if level else '', q @ T(0, .38, -.33))  # вывеска висит на цепях перед столбами
+    for s in (-1, 1): put('Chain', m @ T(s*2.9, 3.4, 17.35) @ SC(1, 1, .95))
+    if level: d = m @ T(0, 8) @ RZ(40 + rr.uniform(-6, 6)); put('Hypo_Sand', m @ T(0, 9.0) @ RZ(rr.choice((0, 180)))); [put('Straw', m @ T(rr.uniform(-2.6, 2.6), 9 + rr.uniform(-3, 3), .16) @ RZ(rr.uniform(0, 360)) @ SC(rr.uniform(.8, 1.15))) for _ in range(4)];  put('Dummy', d); put('DummyTint', d, col); put('DummyBoss', d)
 RACE = {'k': (46, 92, 190), 'p': (190, 44, 38), 't': (40, 142, 104), 'm': (122, 66, 170), 'f': (176, 132, 84)}
 S_ = [('p', 7), ('t', 4), ('k', 9), ('m', 5), ('t', 10), ('k', 3), ('p', 6), ('m', 2)]; n = 0
 for x in XS:
     if x == 0: continue
     for s in (-1, 1): spot(T(x + s*5.7, 122) @ RZ(180), RACE[S_[n][0]], S_[n][1]); n += 1
-def torch(m, e=1500): put('Torch', m); put('Flame', m @ T(0, 1.3, .95) @ RZ(rr.uniform(0, 360)) @ SC(1.25)); p = m @ Vector((0, 1.7, 2.6)); light('POINT', p, e, FIRE, .45)
+def torch(m, e=1500): put('Torch', m); put('Flame', m @ T(0, 1.3, .95) @ RZ(rr.uniform(0, 360)) @ SC(1.05, 1.05, 1.1)); p = m @ Vector((0, 1.7, 2.6)); light('POINT', p, e, FIRE, .45)
 for x in (-34.8, -11.6, 11.6, 34.8):
     for y, a in ((93.0, 0), (89.0, 180)):
         if (x, y) != (-11.6, 93.0): torch(T(x, y, 6.2) @ RZ(a))
 for x in (-34.8, -11.6, 11.6, 34.8): torch(T(x, 120, 6.2) @ RZ(180), 1100)
-put('Hypo_Pedestal', T(0, 122.4, 1.6) @ RZ(180)); put('Statue', T(0, 122.4, 4.65) @ RZ(180) @ SC(.98))
+put('Hypo_Pedestal', T(0, 122.4, 1.6) @ RZ(180)); put('Statue', T(0, 122.2, 4.65) @ RZ(203) @ SC(.98))
 for s in (-1, 1):
-    put('Brazier', T(s*9.0, 116.5)); put('Flame', T(s*9.0, 116.5, 5.0) @ SC(2.6, 2.6, 1.7)); light('POINT', (s*9.0, 116, 8), 2600, FIRE, .8)
+    put('Brazier', T(s*9.0, 116.5)); put('Flame', T(s*9.0, 116.5, 5.0) @ SC(2.7, 2.7, 1.8)); light('POINT', (s*9.0, 116, 8), 2600, FIRE, .8)
 # лавка огра у левой стены
 Q = T(-50.5, 101) @ RZ(-84); put('Stall', Q)
 figure(D + '/og/_Ogre_Smith_full.glb', Q @ T(0, .2), {'RightArm': (48, 0, 0), 'RightForeArm': (34, 0, 24), 'LeftArm': (22, 0, 0), 'LeftForeArm': (62, 0, -22), 'Head': (-4, 0, -14), 'Jaw': (-4, 0, 0)}, 1.12)

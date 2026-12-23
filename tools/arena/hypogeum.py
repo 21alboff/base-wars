@@ -68,8 +68,12 @@ blockrow(g, (-7.4, 7.4), (0, 4.4), (0, .8), 5, HYL, HY, 41); blockrow(g, (-6.4, 
 begin('Hypo_Pedestal'); g = Group('pedestal'); blockrow(g, (-3.4, 3.4), (-2.6, 2.6), (0, .7), 3, HYL, HY, 44, skip='D'); g.box('stone', lin((196,176,146)), (-2.8, 2.8), (-2.1, 2.1), (.7, 2.5), skip='BTD', bevel=.1); blockrow(g, (-3.2, 3.2), (-2.5, 2.5), (2.5, 3.1), 2, HYL, HY, 45, skip='D')
 g.box('gold', lin(BRZ), (-2.1, 2.1), (2, 2.2), (1.0, 2.2), low=False, bevel=.05); g.box('stone', lin((60,44,40)), (-1.95, 1.95), (2, 2.24), (1.12, 2.08), low=False, bevel=.02)
 begin('Hypo_Sand'); g = Group('sandpad'); rs = random.Random(77); E_ = [(math.cos(2*math.pi*i/20)*4.6*rs.uniform(.82, 1.06), math.sin(2*math.pi*i/20)*5.4*rs.uniform(.82, 1.06)) for i in range(20)]  # песок под манекеном
-g.solid('stone', lin((206,170,116)), [[V3((x*1.1, y*1.1, .02)) for x, y in E_]], 0); g.quad([(x, y, .06) for x, y in E_], [(x*.7, y*.7) for x, y in E_])
-for i in range(46): a, r_ = rs.uniform(0, 6.28), rs.uniform(0, 1)**.5; x, y, d = 4*r_*math.cos(a), 4.7*r_*math.sin(a), rs.uniform(0, 3.14); l, w_ = rs.uniform(.3, .9), rs.uniform(.05, .13); c_, s_ = math.cos(d), math.sin(d); slab(g, 'stone', lin((160,126,82)), [(x + c_*u - s_*v, y + s_*u + c_*v, .05) for u, v in ((-l,-w_), (l,-w_), (l,w_), (-l,w_))], [(x + c_*u - s_*v, y + s_*u + c_*v, 0) for u, v in ((-l,-w_), (l,-w_), (l,w_), (-l,w_))], 0)
+def mound(r, a, nz=0):  # невысокий холмик песка с рваным краем
+    k = (a/(2*math.pi)*20) % 20; k0 = int(k); f_ = k - k0; ex = E_[k0 % 20][0]*(1-f_) + E_[(k0+1) % 20][0]*f_; ey_ = E_[k0 % 20][1]*(1-f_) + E_[(k0+1) % 20][1]*f_
+    return V3((ex*r, ey_*r, .02 + .26*(1 - r*r)**.7 + nz*(.05*math.sin(ex*r*5.1 + 2*math.sin(ey_*r*2)) + .03*math.sin(ey_*r*9 + ex*r*4))*(1 - r**4)))
+rg = [0, .35, .7, .9, 1]; pol = lambda n, m, nz, rr: [[mound(rr[j], 2*math.pi*i/n, nz), mound(rr[j+1], 2*math.pi*i/n, nz), mound(rr[j+1], 2*math.pi*(i+1)/n, nz), mound(rr[j], 2*math.pi*(i+1)/n, nz)] for i in range(n) for j in range(m)]
+g.solid('stone', lin((212,176,122)), [q if (q[0]-q[3]).length > 1e-4 else q[:3] for q in pol(100, 24, 1, [k/24 for k in range(25)])], 0)
+for q in pol(20, 4, 0, rg): q = q if (q[0]-q[3]).length > 1e-4 else q[:3]; g.quad(q, [(p.x*.7, p.y*.7) for p in q], [V3((p.x*.05, p.y*.05, 1)) for p in q])
 begin('Hypo_Fill'); g = Group('fill'); rows(g, (-1.95, 1.95), (0, 21), 0, 13, 3.0, seed=12, bands=(3, 8), depth=1.1); lowwall(g, (-1.95, 1.95), (0, 21), 0)
 begin('Hypo_Plinth'); g = Group('plinth'); blockrow(g, (-X, X), (0, .55), (0, 1.5), 7, HY2, (100,82,66), 43)
 # ---------- пол: истёртые плиты, песок в швах
@@ -79,8 +83,9 @@ for j in range(ny):
     n = R_.choice((4,5,6)); e = [-FX] + [-FX + 2*FX*(i + R_.uniform(-.2,.2))/n for i in range(1, n)] + [FX]; y0, y1 = -F + 2*F*j/ny, -F + 2*F*(j+1)/ny
     for a, b in zip(e, e[1:]):
         w = lambda: R_.uniform(.04, .2); z = R_.uniform(-.1, .04); q = [(a+w(), y0+w()), (b-w(), y0+w()), (b-w(), y1-w()), (a+w(), y1-w())]; slab(g, 'stone', tint(R_, (164,142,114), (118,100,82), .9), [(p, r, z + R_.uniform(-.05,.03)) for p, r in q], [(p, r, -.6) for p, r in q], .14)
-for i in range(150):
-    x, y, d_, l, w_ = R_.uniform(-FX+1.4, FX-1.4), R_.uniform(-F+1.4, F-1.4), R_.uniform(0, 3.14), R_.uniform(.2, 1.2), R_.uniform(.03, .07); c_, s_ = math.cos(d_), math.sin(d_)
-    g.solid('stone', lin((206,176,120) if i % 3 else (84,68,54)), [[V3((x + c_*u - s_*v, y + s_*u + c_*v, .13)) for u, v in ((-l,-w_), (l,-w_), (l,w_), (-l,w_))]], 0)  # солома и царапины
+for i in range(70):  # сколы, выбоины и трещины
+    x, y, d_, l = R_.uniform(-FX+1, FX-1), R_.uniform(-F+1, F-1), R_.uniform(0, 6.28), R_.uniform(.25, .9); p = [V3((x, y, .12))]
+    for k in range(4): d_ += R_.uniform(-.7, .7); p.append(p[-1] + V3((math.cos(d_)*l*.5, math.sin(d_)*l*.5, 0)))
+    for k in range(4): n_ = (p[k+1] - p[k]).cross(V3((0,0,1))).normalized()*(.035*(1 - k/5)); g.solid('stone', lin((74,60,50)), [[p[k] - n_, p[k+1] - n_*.7, p[k+1] + n_*.7, p[k] + n_][::-1 if n_.cross(p[k+1] - p[k]).z > 0 else 1]], 0)
 poly(g, [(-FX,-F,0), (FX,-F,0), (FX,F,0), (-FX,F,0)], [(-FX*.8,-F*.8), (FX*.8,-F*.8), (FX*.8,F*.8), (-FX*.8,F*.8)], (0,0,1))
 kit.FILL = True; finish('Hypo', out, tex, '_hypo.glb')

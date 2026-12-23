@@ -62,7 +62,13 @@ def frozen(name, path, poses):
     arm, ms = figure(path, Matrix(), poses); o = ms[0]; me = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get())); n = bpy.data.objects.new(name, me); sc.collection.objects.link(n); n.matrix_world = o.matrix_world.copy(); bpy.context.view_layer.update(); n.hide_render = n.hide_viewport = True; LIB[name] = n
     for x in ms + [arm]: bpy.data.objects.remove(x)
 def flame():
-    """огонь: у основания жёлтый, к кончику рыжий"""
-    m = bpy.data.materials.new('flame'); m.use_nodes = True; n = m.node_tree; n.nodes.clear(); N = n.nodes.new; tc = N('ShaderNodeTexCoord'); sp = N('ShaderNodeSeparateXYZ'); r = N('ShaderNodeValToRGB'); e = N('ShaderNodeEmission'); o = N('ShaderNodeOutputMaterial')
-    n.links.new(tc.outputs['Generated'], sp.inputs[0]); n.links.new(sp.outputs[2], r.inputs[0]); n.links.new(r.outputs[0], e.inputs[0]); n.links.new(e.outputs[0], o.inputs[0]); e.inputs[1].default_value = 1.7
-    c = r.color_ramp; c.elements[0].color = (1, .72, .22, 1); c.elements[0].position = .1; c.elements[1].color = (.75, .05, .0, 1); c.elements[1].position = 1; q = c.elements.new(.5); q.color = (1, .30, .02, 1); return m
+    """огонь: у основания почти белый, к кончику рыжий, края языков прозрачнее середины"""
+    m = bpy.data.materials.new('flame'); m.use_nodes = True; n = m.node_tree; n.nodes.clear(); N = n.nodes.new; L = n.links.new; tc = N('ShaderNodeTexCoord'); sp = N('ShaderNodeSeparateXYZ'); r = N('ShaderNodeValToRGB'); e = N('ShaderNodeEmission'); o = N('ShaderNodeOutputMaterial'); lw = N('ShaderNodeLayerWeight'); lw.inputs[0].default_value = .45
+    su = N('ShaderNodeMath'); su.operation = 'MULTIPLY_ADD'; L(lw.outputs['Facing'], su.inputs[0]); su.inputs[1].default_value = .42; L(tc.outputs['Generated'], sp.inputs[0]); L(sp.outputs[2], su.inputs[2]); L(su.outputs[0], r.inputs[0]); L(r.outputs[0], e.inputs[0]); e.inputs[1].default_value = 1.9
+    c = r.color_ramp; c.elements[0].color = (1, .70, .20, 1); c.elements[0].position = .05; c.elements[1].color = (.50, .06, .0, 1); c.elements[1].position = 1.1 - .1
+    for p, q in ((.34, (1, .46, .05, 1)), (.68, (.95, .22, .01, 1))): x = c.elements.new(p); x.color = q
+    tr = N('ShaderNodeBsdfTransparent'); mx = N('ShaderNodeMixShader'); mr = N('ShaderNodeMapRange'); L(lw.outputs['Facing'], mr.inputs[0]); mr.inputs[1].default_value = .35; mr.inputs[2].default_value = 1; mr.inputs[4].default_value = .8; L(mr.outputs[0], mx.inputs[0]); L(e.outputs[0], mx.inputs[1]); L(tr.outputs[0], mx.inputs[2]); L(mx.outputs[0], o.inputs[0]); return m
+def bronze(name, metal=.55, rough=.42):
+    """металл: то же, что MetalnessMap и RoughnessMap у SurfaceAppearance"""
+    o = LIB[name]
+    for i, m in enumerate(o.data.materials): c = m.copy(); b = c.node_tree.nodes['Principled BSDF']; b.inputs['Metallic'].default_value = metal; b.inputs['Roughness'].default_value = rough; o.data.materials[i] = c

@@ -48,10 +48,18 @@ class Blob:
                 if col is not None: w = h[..., None]; c = c*(1-w) + A3(*col)*w
         return d, c
 def noise3(p, s, seed=0): return (np.sin(p[...,0]*s*1.3 + seed) * np.sin(p[...,1]*s*1.7 + seed*2 + 1) * np.sin(p[...,2]*s*1.1 + seed*3 + 2) + .5*np.sin(p[...,0]*s*2.9 + p[...,2]*s*2.3 + seed) * np.sin(p[...,1]*s*3.1 + seed))
+def narrow(field, xs, ys, zs, res, b=8):
+    """поле на решётке: точно считаются только кубики b*b*b рядом с поверхностью, остальные получают расстояние от своей середины"""
+    n = [len(xs), len(ys), len(zs)]; m = [-(-k // b) for k in n]; mid = [a[0] + (np.arange(k)*b + (b - 1)/2)*res for a, k in zip((xs, ys, zs), m)]
+    c = field(np.stack(np.meshgrid(*mid, indexing='ij'), -1).reshape(-1, 3))[0].reshape(m); D = np.repeat(np.repeat(np.repeat(c, b, 0), b, 1), b, 2)
+    o = np.stack(np.meshgrid(*[np.arange(b)]*3, indexing='ij'), -1).reshape(-1, 3); near = np.argwhere(np.abs(c) < b*res*1.45); ax = [np.append(a, a[-1] + res*np.arange(1, b)) for a in (xs, ys, zs)]
+    for i in range(0, len(near), 900):
+        I = (near[i:i+900, None]*b + o).reshape(-1, 3); D[I[:, 0], I[:, 1], I[:, 2]] = field(np.stack([ax[k][I[:, k]] for k in range(3)], -1))[0]
+    return D[:n[0], :n[1], :n[2]]
 def layer(g, field, lo, hi, tris, res=.032, kind='cloth', paint=None, dens=1.0, low_=None):
     """field(p) -> (расстояние, цвет). Высокая модель это вся поверхность, низкая это она же, упрощённая до tris"""
-    res *= DRAFT; lo, hi = A3(*lo), A3(*hi); n = np.ceil((hi - lo) / res).astype(int) + 1; D = np.empty(tuple(n)); xs, ys, zs = (lo[i] + np.arange(n[i]) * res for i in range(3))
-    for a in range(0, n[0], 24): D[a:a+24] = field(np.stack(np.meshgrid(xs[a:a+24], ys, zs, indexing='ij'), -1))[0]
+    res *= DRAFT; lo, hi = A3(*lo), A3(*hi); n = np.ceil((hi - lo) / res).astype(int) + 1; xs, ys, zs = (lo[i] + np.arange(n[i]) * res for i in range(3))
+    D = narrow(field, xs, ys, zs, res)
     V, Fc, _, _ = marching_cubes(D, 0, spacing=(res,)*3); V = V + lo; _, C = field(V)
     e = 1e-3; Nn = np.stack([field(V + d)[0] - field(V - d)[0] for d in np.eye(3) * e], -1)
     a, b, c = (V[Fc[:, i]] for i in range(3)); gn = np.cross(b - a, c - a); 
