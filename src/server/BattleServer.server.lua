@@ -16,6 +16,7 @@ local Sim = require(Shared:WaitForChild("BattleSim")).new(Config)
 local Races = require(Shared:WaitForChild("Races"))
 local Army = require(Shared:WaitForChild("Army")).new(Config)
 local ArmyPower = require(Shared:WaitForChild("ArmyPower"))
+local ArmyAdvice = require(Shared:WaitForChild("ArmyAdvice"))
 local Visuals = require(script.Parent:WaitForChild("Visuals"))
 local Rooms = require(script.Parent:WaitForChild("Rooms")) -- каждый матч на своём сервере
 Visuals.buildLobby(Rooms.isMatchServer()) -- до всего остального: игрок, вошедший первым, должен появиться в лобби, а не на поле боя
@@ -591,6 +592,8 @@ local function sendState(m)
 					picks = army.picks,
 				} or nil,
 				enemyArmyLevel = enemyArmy and enemyArmy.level or nil,
+				-- состав армии врага: он и так объявлен сообщением при каждом его новом уровне
+				enemyPickLine = enemyArmy and ArmyAdvice.packPicks(enemyArmy.picks, enemyArmy.level) or nil,
 				result = result,
 			})
 		end
