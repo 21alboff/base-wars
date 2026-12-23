@@ -2,7 +2,7 @@
 -- Проигрывает постановки SkillShow и движения SkillPoses по времени и печатает кадры (см. skillshow.mjs).
 -- skillshow.mjs ставит перед этим файлом shim.luau, модули StrikeFx, SkillShow, SkillPoses (Fx, Show, P) и функцию
 -- кадра тела из skillposes.luau (bodyFrame). Часы и твины здесь свои: CLOCK.
-local FPS = 20
+local FPS = SHOW_FPS or 20
 local V3 = Vector3.new
 local function n3(x)
 	return string.format("%.2f", x)
@@ -35,7 +35,7 @@ end
 getmetatable(workspace).Emit = function(self, count)
 	for _ = 1, count do
 		local v = V3(bitRng:NextNumber(-1, 1), bitRng:NextNumber(-1, 1), bitRng:NextNumber(-1, 1))
-		table.insert(bits, { e = self, at = CLOCK, p = self.Parent.WorldPosition or self.Parent.Position or V3(0, 0, 0), v = (v.Magnitude > 0.01 and v.Unit or V3(0, 1, 0)) * bitRng:NextNumber(self.Speed[1], self.Speed[2]),
+		table.insert(bits, { e = self, at = CLOCK, p = self.Parent.WorldPosition or self.Parent.WorldCFrame and self.Parent.WorldCFrame.Position or self.Parent.Position or V3(0, 0, 0), v = (v.Magnitude > 0.01 and v.Unit or V3(0, 1, 0)) * bitRng:NextNumber(self.Speed[1], self.Speed[2]),
 			life = bitRng:NextNumber(self.Lifetime[1], self.Lifetime[2]), rot = bitRng:NextNumber(0, 360), spin = self.RotSpeed and bitRng:NextNumber(self.RotSpeed[1], self.RotSpeed[2]) or 0, last = CLOCK })
 	end
 end
@@ -65,6 +65,15 @@ local function dumpBits()
 end
 
 local peak, peakParts = 0, 0
+TIP = V3(0, 4, -3) -- навершие посоха: берём из печати тела
+local rawPrint = print
+function print(line, ...)
+	local x, y, z = string.match(tostring(line), "^O (%S+) (%S+) (%S+)")
+	if x then
+		TIP = V3(tonumber(x), tonumber(y), tonumber(z))
+	end
+	rawPrint(line, ...)
+end
 EXTRA = {} -- строки кадра от самого ролика (болван)
 local function dump()
 	dumpBits()
@@ -100,6 +109,8 @@ local function clip(name, class, length, play, body)
 	for f = 0, math.floor(length * FPS) do
 		local t = f / FPS
 		CLOCK = base + t
+		local pose, blade, at = body(t, f)
+		bodyFrame("x", pose, blade, class, at)
 		for _, q in ipairs(queue) do
 			if not q.done and t >= q[1] then
 				q.done = true
@@ -107,8 +118,6 @@ local function clip(name, class, length, play, body)
 			end
 		end
 		Fx.step(CLOCK)
-		local pose, blade, at = body(t, f)
-		bodyFrame("x", pose, blade, class, at)
 		for i, line in ipairs(EXTRA) do
 			print(line)
 			EXTRA[i] = nil
@@ -259,6 +268,15 @@ do
 	end } })
 end
 
+-- Заряд посоха мага перед выстрелом
+local function charge(power)
+	Show.staffCharge({ power = power, time = 0.12, tip = function()
+		return power == 3 and V3(0, 4, -3.8) or TIP
+	end, look = function()
+		return V3(0, 0, -1)
+	end })
+end
+
 -- Серия: одиночный удар, пауза, затем три подряд. Позы сливаются так же, как в SkillAction.
 for _, class in ipairs({ "mage", "rogue", "necro" }) do
 	local beats = { { 0, 1 }, { 1.0, 1 }, { 1.45, 2 }, { 1.9, 3 } }
@@ -268,8 +286,11 @@ for _, class in ipairs({ "mage", "rogue", "necro" }) do
 			Show.strike(class, b[2], HERO)
 		end })
 		if class == "mage" then
+			table.insert(plays, { b[1], function()
+				charge(b[2])
+			end })
 			table.insert(plays, { b[1] + 0.12, function()
-				Show.staffShot(V3(0, 4, -3), V3(0, 3, -18), b[2])
+				Show.staffShot(TIP, V3(0, 3, -18), b[2], true)
 			end })
 		end
 	end
@@ -317,12 +338,22 @@ for _, class in ipairs({ "rogue", "necro", "mage" }) do
 			Show.strike(class, i, HERO)
 		end })
 		if mage then
+			table.insert(plays, { at, function()
+				charge(i)
+			end })
 			table.insert(plays, { at + 0.12, function()
-				Show.staffShot(V3(0, 4, -3), home.Position, i)
+				Show.staffShot(TIP, home.Position, i)
 			end })
 		end
 		table.insert(plays, { at + 0.12 + FLY, function()
 			Punch.hit(foe, home.Position, { dir = V3(0, 0, -1), power = power, colors = mage and { Show.PAL.mage.core, Show.PAL.mage.accent } or nil })
+			if mage then
+				Show.staffEmber(foe, { power = power, r = 3.1, follow = function()
+					return home.Position
+				end, dead = function()
+					return dead
+				end })
+			end
 		end })
 		if not mage then
 			table.insert(plays, { at + 0.18, function()

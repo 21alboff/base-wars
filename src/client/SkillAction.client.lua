@@ -13,6 +13,7 @@
 -- Суставы двигаем через Transform в PreSimulation, поверх анимации ходьбы: так работает и у новых аватаров
 -- (AnimationConstraint), и у старых (Motor6D). Рассчитано на 6–9 кадров в секунду: эффекты живут от 0,35 с.
 
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -151,6 +152,9 @@ Fx.setGround(function(x, z, y)
 		end
 		for character in pairs(actors) do
 			table.insert(skip, character)
+		end
+		for _, m in ipairs(CollectionService:GetTagged("TrialCreep")) do
+			table.insert(skip, m) -- существа Коридора лежат вне папки Creeps
 		end
 		groundParams.FilterDescendantsInstances = skip
 	end
@@ -429,6 +433,22 @@ local function startStrike(a, index, late)
 	begin(a, skill)
 	a.start -= late or 0
 	a.strike = index
+	if class == "mage" and not late and a.watchStaff and near(a.root.Position) then
+		local orb = a.character:FindFirstChild("HeroSword") and a.character.HeroSword:FindFirstChild("Orb")
+		local began = a.start
+		if orb then
+			Show.staffCharge({ power = index, time = Config.Hero.light.hitDelay, tip = function()
+				if index == 3 then -- посох идёт колесом: сила собирается впереди, откуда уйдёт залп
+					return a.root.Position + a.root.CFrame.LookVector * 3.8 + Vector3.new(0, 1, 0)
+				end
+				return orb.Position
+			end, look = function()
+				return a.root.CFrame.LookVector
+			end, alive = function() -- сбили, погиб или убрал посох: заряд гаснет
+				return a.strike == index and a.start == began and orb.Parent ~= nil and orb:IsDescendantOf(workspace)
+			end })
+		end
+	end
 	if joint(a.character, "rs") then
 		a.character:SetAttribute("SkillPose", true)
 	end

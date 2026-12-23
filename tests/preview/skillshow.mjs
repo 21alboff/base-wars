@@ -1,6 +1,8 @@
 // Рисует способности и удары героев без Studio: настоящие StrikeFx, SkillShow и SkillPoses под заглушкой Roblox.
 //   LUAU=путь/luau PLAYWRIGHT=путь/node_modules/playwright node tests/preview/skillshow.mjs папка [фильтр]
-// На каждую способность — папка кадров 20 в секунду и лист из шести кадров. Свечение приблизительное: в Roblox его даёт Bloom.
+// Серпы (Fx.slash) здесь гладкими лентами, без рисунка, сетки камней не видны: их показывает attackfilm.py.
+// FPS=60 — чаще кадры, SCALE=2 — крупнее картинка (для ролика), LITE=1 — лёгкая графика.
+// На каждую способность — папка кадров (обычно 20 в секунду) и лист из шести кадров. Свечение приблизительное: в Roblox его даёт Bloom.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync, mkdtempSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -20,6 +22,7 @@ const body = poses.slice(poses.indexOf("local R = math.rad"), poses.indexOf('for
   .replace("CFrame.new(0, 3.05, 0)", "CFrame.new(0, 3.05, 0) + shift");
 const lite = process.env.LITE ? "true" : "false";
 const code = read("tests/preview/shim.luau") + `
+SHOW_FPS = ${Number(process.env.FPS || 20)}
 CLOCK = 0
 os = { clock = function() return CLOCK end }
 TweenInfo = { new = function() return {} end }
@@ -32,9 +35,14 @@ local LiteStub = { isOn = function() return ${lite} end, get = function(_, d) re
 local vm = getmetatable(Vector3.zero)
 local C0 = getmetatable(CFrame.new())
 local loaded = {}
+do
+	local real, shared = game, { WaitForChild = function(_, n) return n end }
+	local rep = { FindFirstChild = function() end, WaitForChild = function() return shared end }
+	game = { GetService = function(_, n) return n == "ReplicatedStorage" and rep or real:GetService(n) end }
+end
 local function require(n) return n == "LiteMode" and LiteStub or loaded[n] end
 do local I = getmetatable(workspace); I.Emit = function() end end
-` + mod("Fx", read("src/client/StrikeFx.lua")) + "loaded.StrikeFx = Fx\n" + mod("Zone", read("src/client/ZoneShow.lua")) + mod("Show", read("src/client/SkillShow.lua")) +
+` + mod("Shapes", read("src/shared/FxShapes.lua")) + "loaded.FxShapes = Shapes\n" + mod("Fx", read("src/client/StrikeFx.lua")) + "loaded.StrikeFx = Fx\n" + mod("Zone", read("src/client/ZoneShow.lua")) + mod("Show", read("src/client/SkillShow.lua")) +
   mod("LevelShow", read("src/client/LevelShow.lua")) + mod("Punch", read("src/client/HitPunch.lua")) + mod("P", read("src/shared/SkillPoses.lua")) + body + read("tests/preview/skillshow.luau");
 const file = join(mkdtempSync(join(tmpdir(), "show-")), "show.luau");
 writeFileSync(file, code);
@@ -60,18 +68,19 @@ for (const line of text.split("\n")) {
 
 // картинки эффектов рисует tools/textures/make_fx.py (нужны pillow и numpy)
 const texDir = mkdtempSync(join(tmpdir(), "fxtex-"));
-execFileSync("python3", [join(root, "tools/textures/make_fx.py"), texDir]);
-const TEX = Object.fromEntries(["leaf", "petal", "flower", "swirl", "glow"].map((n) => [n, "data:image/png;base64," +
+for (const f of ["make_fx.py", "make_slash.py"]) execFileSync("python3", [join(root, "tools/textures", f), texDir]);
+const TEX = Object.fromEntries(["leaf", "petal", "flower", "swirl", "glow", "puff"].map((n) => [n, "data:image/png;base64," +
   readFileSync(join(texDir, `Fx${n[0].toUpperCase()}${n.slice(1)}_color.png`)).toString("base64")]));
 
-const page = `<canvas id=c width=640 height=400></canvas><script>
-const W=640,H=400,cv=document.getElementById('c'),g=cv.getContext('2d');
+const S = Number(process.env.SCALE || 1);
+const page = `<canvas id=c width=${640 * S} height=${400 * S}></canvas><script>
+const W=${640 * S},H=${400 * S},cv=document.getElementById('c'),g=cv.getContext('2d');
 const small=document.createElement('canvas');small.width=W/4;small.height=H/4;const sg=small.getContext('2d');
 const glow=document.createElement('canvas');glow.width=W;glow.height=H;const gg=glow.getContext('2d');
 let cam;
 const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],add=(a,b,k=1)=>[a[0]+b[0]*k,a[1]+b[1]*k,a[2]+b[2]*k],unit=a=>{const l=Math.hypot(...a)||1;return a.map(x=>x/l)};
 function setCam(pos,at){const f=unit(sub(at,pos)),r=unit(cross(f,[0,1,0])),u=cross(r,f);cam={pos,f,r,u}}
-function pr(p){const d=sub(p,cam.pos),z=Math.max(0.3,dot(d,cam.f)),k=430/z;return [W/2+dot(d,cam.r)*k,H/2-dot(d,cam.u)*k,z,k]}
+function pr(p){const d=sub(p,cam.pos),z=Math.max(0.3,dot(d,cam.f)),k=${430 * S}/z;return [W/2+dot(d,cam.r)*k,H/2-dot(d,cam.u)*k,z,k]}
 function poly(c,pts,fill){c.fillStyle=fill;c.beginPath();pts.forEach((p,i)=>i?c.lineTo(p[0],p[1]):c.moveTo(p[0],p[1]));c.closePath();c.fill()}
 const rgba=(c,a)=>'rgba('+c.map(Math.round).join(',')+','+a+')';
 const F=[[0,1,3,2],[4,6,7,5],[0,4,5,1],[2,3,7,6],[0,2,6,4],[1,5,7,3]];
@@ -128,7 +137,7 @@ for (const c of clips) {
   if (!c.name.includes(filter)) continue;
   const punch = c.name.startsWith("punch"), cls = punch || c.name.startsWith("combo") ? c.name.slice(6) : c.name.split(".")[0];
   const wide = /mage\.W\.[AB]|necro\.W\.C/.test(c.name), combo = c.name.startsWith("combo"), big = /zone\.(roar|collapse)/.test(c.name);
-  await tab.evaluate(([p, a]) => setCam(p, a), c.name.endsWith("levelup") ? [[0, 12, 19], [0, 4.5, 0]] : c.name.startsWith("zone") ? (big ? [[22, 17, 26], [0, 0, -4]] : [[14, 11, 17], [0, 1, -4]]) : punch ? (cls == "mage" ? [[17, 8, 1], [0, 2.5, -8]] : [[13, 6.5, 3], [0, 2.5, -4]]) : combo ? [[9, 7, 9], [0, 3, -3]] : wide ? [[17, 11, 12], [0, 2.5, -9]] : [[13, 9, 11], [0, 2.8, -3]]);
+  await tab.evaluate(([p, a]) => setCam(p, a), c.name.endsWith("levelup") ? [[0, 12, 19], [0, 4.5, 0]] : c.name.startsWith("zone") ? (big ? [[22, 17, 26], [0, 0, -4]] : [[14, 11, 17], [0, 1, -4]]) : punch ? (cls == "mage" ? [[13, 7.5, 4], [0, 2.6, -7]] : [[13, 6.5, 3], [0, 2.5, -4]]) : combo ? [[9, 7, 9], [0, 3, -3]] : wide ? [[17, 11, 12], [0, 2.5, -9]] : [[13, 9, 11], [0, 2.8, -3]]);
   const dir = join(out, c.name);
   mkdirSync(dir, { recursive: true });
   for (let i = 0; i < c.frames.length; i++) {

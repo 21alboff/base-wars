@@ -7,9 +7,13 @@
 -- поэтому выходит острый серп. Слои: свечение, тело, белая сердцевина. Мазкам текстуры не нужны.
 -- Второй ролик 22.12 (опасные зоны): шипы из земли, вихрь, цветок луча, купол с листьями и рассыпание на листья.
 -- Картинки для них (Fx.TEX) рисует и загружает tools/textures/make_fx.py; они серые, цвет даёт игра.
+-- Третий ролик 22.12 (набор Geo Petra): рисованный серп, который рвётся на полосы (Fx.slash), каменная волна,
+-- клыки из земли, удар с разлётом камней, клубы пыли. Камни и клыки — сетки Fx_* (tools/hdcloud/fx_sculpt.py), их
+-- раздаёт клиенту WeaponModels.server.lua; пока не доехали, вместо них простые детали.
 -- Все мазки считаются от времени, а не от числа кадров: на 7 кадрах в секунду рисунок тот же, что на 60.
 -- Лучи и детали берутся из запаса и возвращаются в него. Больше предела сразу не рисуем (LIMIT).
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local LiteMode = require(script.Parent:WaitForChild("LiteMode"))
@@ -24,7 +28,20 @@ Fx.TEX = {
 	flower = "rbxassetid://84331889398952",
 	swirl = "rbxassetid://124576936807169",
 	glow = "rbxassetid://89446272746723",
+	puff = "rbxassetid://99947365246856",
+	-- серп по стадиям: целый, рваный, полосы, обрывки (tools/textures/make_slash.py); slash — тело, edge — лезвие
+	slash1 = "rbxassetid://113925396430521",
+	slash2 = "rbxassetid://86556449135016",
+	slash3 = "rbxassetid://140047855536397",
+	slash4 = "rbxassetid://138325453967911",
+	edge1 = "rbxassetid://94969903028012",
+	edge2 = "rbxassetid://109726755835305",
+	edge3 = "rbxassetid://133963233728169",
+	edge4 = "rbxassetid://98686671168789",
 }
+-- С какой стороны от хода ленты ложится правый край картинки. Если в игре белое лезвие серпа смотрит
+-- внутрь дуги, к герою, а не наружу, поменяйте знак.
+Fx.SLASH_SIDE = 1
 
 local folder = Instance.new("Folder")
 folder.Name = "StrikeFx"
@@ -35,7 +52,7 @@ local lite, limitBeams, limitParts, limitPuffs
 local function readGraphics()
 	lite = LiteMode.isOn()
 	limitBeams = lite and 90 or 280
-	limitParts = lite and 28 or 110
+	limitParts = lite and 40 or 170
 	limitPuffs = lite and 60 or 160 -- вспышки искр, дыма и листьев
 end
 readGraphics()
@@ -142,6 +159,53 @@ local function givePart(p)
 	table.insert(freeParts, p)
 end
 
+-- Сетки камней и клыков: у каждого вида свой запас, размер запоминаем, чтобы не ставить его зря каждый кадр
+local Shapes = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("FxShapes"))
+local freeMeshes = {}
+local function takeMesh(kind)
+	if partsOut >= limitParts then
+		return nil
+	end
+	local free = freeMeshes[kind]
+	if not free then
+		free = {}
+		freeMeshes[kind] = free
+	end
+	partsOut += 1
+	local m = table.remove(free)
+	if m then
+		return m
+	end
+	local shape = Shapes[kind]
+	local size = Vector3.new(shape.size[1], shape.size[2], shape.size[3])
+	local models = ReplicatedStorage:FindFirstChild("WeaponModels")
+	local hd = models and models:FindFirstChild(kind)
+	local mesh = hd and hd:FindFirstChildWhichIsA("BasePart", true)
+	local p
+	if mesh then
+		p = mesh:Clone()
+		size = mesh.Size
+	else
+		p = Instance.new("Part")
+		p.Shape = string.find(kind, "Rock") and Enum.PartType.Block or Enum.PartType.Wedge
+	end
+	p.Name = kind
+	p.Anchored = true
+	p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = false, false, false, false
+	return { part = p, size = size, center = Vector3.new(shape.center[1], shape.center[2], shape.center[3]), turn = mesh and mesh.CFrame.Rotation or CFrame.identity, kind = kind, real = mesh ~= nil }
+end
+
+local function giveMesh(m)
+	partsOut -= 1
+	m.part.Parent = nil
+	m.shown = nil
+	if m.real or not ReplicatedStorage:FindFirstChild("WeaponModels") then -- простую деталь после загрузки сеток не храним
+		table.insert(freeMeshes[m.kind], m)
+	else
+		m.part:Destroy()
+	end
+end
+
 ------------------------------------------------------------------
 -- Живые эффекты: { start, life, step(k, t), stop() }
 ------------------------------------------------------------------
@@ -226,7 +290,7 @@ end
 
 -- o: f, n (кусков), width, color, core (цвет сердцевины; false — без неё), life, delay,
 --    draw — за какую долю жизни мазок проходит путь, tail — с какой доли хвост догоняет голову,
---    flat — ширина ровная (кольцо), dark — тёмная тушь без свечения, alpha — непрозрачность, alive
+--    flat — ширина ровная (кольцо), shape(u) — своя ширина вдоль мазка 0..1, dark — тёмная тушь без свечения, alpha — непрозрачность, alive
 function Fx.stroke(o)
 	local n = math.max(o.flat and 1 or 2, o.n or 2)
 	local draw, tail = o.draw or 0.3, o.tail or 0.35
@@ -269,6 +333,7 @@ function Fx.stroke(o)
 					b.beam.ZOffset = l[5]
 					b.beam.Brightness = l[4] > 0 and 1.6 or 1
 					b.beam.Segments = lite and 6 or 9
+					b.beam.Texture = ""
 					set[i][j] = b
 				end
 			end
@@ -280,7 +345,7 @@ function Fx.stroke(o)
 		for j = 0, n do
 			local u = j / n
 			local pos, d = o.f(s0 + (s1 - s0) * u, k)
-			joints[j] = { pos, d, o.flat and 1 or o.spear and math.sin(math.pi * u ^ 0.75) ^ 1.7 or math.sin(math.pi * u ^ 0.8) ^ 1.1 }
+			joints[j] = { pos, d, o.flat and 1 or o.shape and o.shape(u) or o.spear and math.sin(math.pi * u ^ 0.75) ^ 1.7 or math.sin(math.pi * u ^ 0.8) ^ 1.1 }
 		end
 		local ds = (s1 - s0) / n
 		for i, l in ipairs(layers) do
@@ -593,6 +658,395 @@ function Fx.smoke(pos, color, count, size, speed)
 end
 
 ------------------------------------------------------------------
+-- Третий ролик 22.12: рисованный серп, камни, клыки, пыль
+------------------------------------------------------------------
+local STONE = { Color3.fromRGB(226, 216, 208), Color3.fromRGB(196, 182, 174), Color3.fromRGB(158, 146, 142), Color3.fromRGB(232, 190, 160) }
+local DUST = Color3.fromRGB(212, 178, 156)
+Fx.STONE, Fx.DUST = STONE, DUST
+local ROCKS = { "Fx_Rock1", "Fx_Rock2", "Fx_Rock3" }
+
+-- Доехали ли сетки камней и клыков
+function Fx.hasMeshes()
+	local models = ReplicatedStorage:FindFirstChild("WeaponModels")
+	return models ~= nil and models:FindFirstChild("Fx_Fang") ~= nil
+end
+
+-- Клубы пыли: мягкие комки, которые вспухают и тают
+function Fx.puffs(o)
+	local size, speed = o.size or 1.6, o.speed or 3
+	emit(o.at, {
+		Texture = Fx.TEX.puff, LightEmission = 0.05, LightInfluence = 0.6, Color = ColorSequence.new(o.color or DUST),
+		Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, size * 0.45), NumberSequenceKeypoint.new(0.35, size), NumberSequenceKeypoint.new(1, size * 1.25) }),
+		Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1 - (o.alpha or 0.55)), NumberSequenceKeypoint.new(0.4, 1 - (o.alpha or 0.55) * 0.8), NumberSequenceKeypoint.new(1, 1) }),
+		Lifetime = NumberRange.new((o.life or 0.9) * 0.6, o.life or 0.9), Speed = NumberRange.new(speed * 0.3, speed), Drag = 3,
+		Acceleration = Vector3.new(0, o.rise or 1.5, 0), Rotation = NumberRange.new(0, 360), RotSpeed = NumberRange.new(-40, 40),
+	}, Fx.n(o.count or 4))
+end
+
+-- Сетка из запаса. o: kind, color, material, life, delay, alive, step(k, t) -> CFrame основания, масштаб, прозрачность
+function Fx.mesh(o)
+	local m = nil
+	local e = { alive = o.alive }
+	function e.stop()
+		if m then
+			giveMesh(m)
+			m = nil
+		end
+	end
+	function e.step(k, t)
+		if not m then
+			m = takeMesh(o.kind)
+			if not m then
+				return
+			end
+			m.part.Material = o.material or Enum.Material.SmoothPlastic
+			m.part.Color = o.color
+		end
+		local cf, scale, transparency = o.step(k, t)
+		local p = m.part
+		scale = math.max(0.03, scale)
+		if not m.shown or math.abs(scale - m.shown) > 0.02 * m.shown then
+			m.shown = scale
+			p.Size = m.size * scale
+		end
+		p.CFrame = cf * CFrame.new(m.center * scale) * m.turn
+		p.Transparency = transparency or 0
+		if p.Parent ~= folder then
+			p.Parent = folder
+		end
+	end
+	return add(e, o.delay, o.life or 0.8)
+end
+
+local function anyRock()
+	return ROCKS[rng:NextInteger(1, 3)]
+end
+local function spun()
+	return CFrame.Angles(Fx.rand(0, 6.28), Fx.rand(0, 6.28), Fx.rand(0, 6.28))
+end
+
+-- Камни разлетаются, падают, катятся по земле и усыхают.
+-- o: center, count, size, speed, up, dir (в какую сторону летят, без неё во все), colors, material, life, delay, kind
+function Fx.chunks(o)
+	local colors = o.colors or STONE
+	local floor = o.floor or Fx.ground(o.center).Y
+	for i = 1, Fx.n(o.count or 8) do
+		local a, speed = Fx.rand(0, 6.28), (o.speed or 14) * Fx.rand(0.35, 1)
+		local v = Vector3.new(math.cos(a), 0, math.sin(a)) * speed * (o.dir and 0.45 or 1) + (o.dir and o.dir * speed or Vector3.zero)
+		local vy, size = (o.up or 16) * Fx.rand(0.5, 1.1), (o.size or 0.8) * Fx.rand(0.35, 1)
+		local p0 = o.center + Vector3.new(math.cos(a), 0, math.sin(a)) * ((o.r or 0.6) * Fx.rand(0.2, 1))
+		local rot, wx, wz = spun(), Fx.rand(-9, 9), Fx.rand(-9, 9)
+		local h = math.max(0, p0.Y - floor)
+		local land = (vy + math.sqrt(vy * vy + 2 * 46 * h)) / 46 -- когда коснётся земли
+		local life = land + Fx.rand(0.35, 0.75) * (o.rest or 1)
+		Fx.mesh({ kind = o.kind or anyRock(), color = colors[i % #colors + 1], material = o.material, life = life, delay = (o.delay or 0) + Fx.rand(0, 0.03), step = function(k, t)
+			local air = math.min(t, land)
+			local roll = 1 - math.exp(-(t - air) * 5) -- после касания катится и встаёт
+			local pos = p0 + v * (air + roll * 0.16)
+			local y = t < land and p0.Y + vy * t - 23 * t * t or floor
+			local spin = air + roll * 0.2
+			return CFrame.new(pos.X, y + size * 0.3, pos.Z) * CFrame.Angles(wx * spin, 0, wz * spin) * rot, size * math.min(1, t * 14, (1 - k) * 4), 0
+		end })
+	end
+end
+
+-- Каменная волна: гряда глыб встаёт из земли, едет вперёд и осыпается. За ней пыль и мелочь.
+-- o: cf (откуда и куда, взгляд по земле), length, width, h, time, colors, dust, delay, ground
+function Fx.wave(o)
+	local ground, colors = o.ground or Fx.ground, o.colors or STONE
+	local width, h, time, delay = o.width or 6, o.h or 2.6, o.time or 0.55, o.delay or 0
+	local fall = 0.35
+	local n = Fx.n(o.count or 26)
+	-- высоту земли щупаем один раз сеткой 3 × 5 точек: лучи на каждый камень каждый кадр дороги
+	local grid = nil
+	local function at(side, dist)
+		if not grid then
+			grid = {}
+			for i = 0, 2 do
+				grid[i] = {}
+				for j = 0, 4 do
+					grid[i][j] = ground(o.cf * Vector3.new((i - 1) * width / 2, 0, -o.length * j / 4)).Y
+				end
+			end
+		end
+		local x, z = math.clamp(side / width * 2 + 1, 0, 2), math.clamp(dist / o.length * 4, 0, 4)
+		local i, j = math.min(1, math.floor(x)), math.min(3, math.floor(z))
+		local low = grid[i][j] + (grid[i][j + 1] - grid[i][j]) * (z - j)
+		local high = grid[i + 1][j] + (grid[i + 1][j + 1] - grid[i + 1][j]) * (z - j)
+		local p = o.cf * Vector3.new(side, 0, -dist)
+		return Vector3.new(p.X, low + (high - low) * (x - i), p.Z)
+	end
+	for i = 1, n do
+		-- гряда выгнута вперёд, в середине выше; глыбы лежат в два-три слоя
+		local u = (i - 0.5) / n * 2 - 1
+		local layer = i % 3
+		local side, back = u * width / 2, u * u * width * 0.22 + layer * 0.5 + Fx.rand(-0.2, 0.2)
+		local tall = h * (1 - 0.55 * u * u)
+		local size = tall * Fx.rand(0.42, 0.62) * (layer == 2 and 0.75 or 1)
+		local lift = ({ 0.22, 0.6, 0.88 })[layer + 1] * tall
+		local rot, wx, late = spun(), Fx.rand(2, 5), Fx.rand(0, 0.05) + math.abs(u) * 0.04
+		Fx.mesh({ kind = anyRock(), color = colors[(layer + i) % #colors + 1], material = o.material, life = time + fall, delay = delay + late, step = function(_, t)
+			local go = math.min(1, t / time)
+			local rise = math.min(1, t / 0.13)
+			rise = rise + 0.3 * math.sin(rise * math.pi)
+			local down = math.clamp((t - time) / fall, 0, 1)
+			local p = at(side * (0.55 + 0.45 * go), o.length * (go * (1.35 - 0.35 * go)) - back)
+			local bob = 0.12 * tall * math.sin(t * 26 + i * 2)
+			return CFrame.new(p.X, p.Y - size * 0.4 + (lift + size * 0.3 + bob) * rise * (1 - down * down), p.Z) * CFrame.Angles(-wx * t, 0, 0) * rot, size * (1 - 0.8 * down * down), 0
+		end })
+	end
+	for i = 0, 3 do
+		Fx.after(delay + time * i / 3.5, function()
+			local p = at(0, o.length * i / 3.2)
+			for s = -1, 1, 2 do
+				Fx.puffs({ at = at(s * width * 0.3, o.length * i / 3.2) + Vector3.new(0, 0.7, 0), color = o.dust, count = 4, size = h * 1.25, speed = 5, alpha = 0.8, life = 1.1 })
+			end
+			Fx.chunks({ center = p, floor = p.Y, r = width * 0.45, count = 4, size = 0.5, speed = 7, up = 13, colors = colors, material = o.material })
+		end)
+	end
+end
+
+-- Удар о землю: камни взлетают и расходятся кольцом, посередине клуб пыли
+-- o: center, r, colors, dust, delay, ground, size, material
+function Fx.boom(o)
+	local ground, colors = o.ground or Fx.ground, o.colors or STONE
+	local r, delay = o.r or 5, o.delay or 0
+	local n = Fx.n(o.count or 18)
+	local turn = Fx.rand(0, 6.28)
+	for i = 1, n do
+		local a = turn + i / n * 6.283 + Fx.rand(-0.12, 0.12)
+		local size, rot, far = (o.size or r * 0.3) * Fx.rand(0.6, 1.15), spun(), r * Fx.rand(0.82, 1.02)
+		local dir, rim = Vector3.new(math.cos(a), 0, math.sin(a)), nil
+		Fx.mesh({ kind = anyRock(), color = colors[i % #colors + 1], material = o.material, life = Fx.rand(0.8, 1.05), delay = delay, step = function(k, t)
+			local go = Fx.out(t / 0.32)
+			rim = rim or ground(o.center + dir * far).Y -- земля у края: один луч на камень, дальше прямая
+			local p = o.center + dir * (far * (0.25 + 0.75 * go))
+			p = Vector3.new(p.X, o.center.Y + (rim - o.center.Y) * (0.25 + 0.75 * go), p.Z)
+			local hop = math.sin(math.min(1, t / 0.3) * math.pi) * r * 0.16
+			return CFrame.new(p.X, p.Y + size * 0.22 + hop, p.Z) * CFrame.Angles(-math.sin(a) * go * 3, 0, math.cos(a) * -go * 3) * rot, size * math.min(1, t * 12 + 0.3, (1 - k) * 3.5), 0
+		end })
+	end
+	Fx.after(delay, function()
+		Fx.chunks({ center = o.center + Vector3.new(0, 0.6, 0), floor = o.center.Y, r = r * 0.35, count = o.chips or 10, size = r * 0.19, speed = r * 1.5, up = 13 + r * 1.3, colors = colors, material = o.material })
+		Fx.puffs({ at = o.center + Vector3.new(0, 0.9, 0), color = o.dust, count = 9, size = r * 1.05, speed = r * 1.3, life = 1.25, alpha = 0.85 })
+		for i = 1, 5 do
+			local a = turn + i * 1.257
+			Fx.puffs({ at = o.center + Vector3.new(math.cos(a) * r * 0.6, 0.6, math.sin(a) * r * 0.6), color = o.dust, count = 3, size = r * 0.65, speed = 5, alpha = 0.75 })
+		end
+	end)
+end
+
+-- Клык из земли: у основания раздвигает камни, встаёт с перелётом; close — на какой секунде смыкается к dir.
+-- o: at, dir (куда загнут), lean (наклон назад до смыкания), shut (наклон вперёд после), h, color, colors, life, delay, kind
+function Fx.fang(o)
+	local dir = o.dir or Vector3.zAxis
+	local h, life, close = o.h or 4, o.life or 0.9, o.close
+	local base = CFrame.lookAt(o.at, o.at + dir)
+	local lean, shut = math.rad(o.lean or 10), math.rad(o.shut or 22)
+	local twist = CFrame.Angles(0, Fx.rand(-0.25, 0.25), 0)
+	Fx.mesh({ kind = o.kind or "Fx_Fang", color = o.color or STONE[2], material = o.material, life = life, delay = o.delay, alive = o.alive, step = function(k, t)
+		local g = math.min(1, t / 0.14)
+		local up = g + 0.24 * math.sin(g * math.pi)
+		local c = close and math.clamp((t - close) / 0.09, 0, 1) or 0
+		local down = k > 0.86 and (k - 0.86) / 0.14 or 0
+		local angle = lean * (1 - c * c) - shut * c * c
+		return base * CFrame.new(0, -h * (0.95 * (1 - up) + 0.08 + 0.6 * down), 0) * CFrame.Angles(angle, 0, 0) * twist, h * (1 - 0.2 * down), 0
+	end })
+	if o.crumble ~= false then
+		Fx.chunks({ center = o.at, floor = o.at.Y, r = h * 0.2, count = lite and 1 or 2, size = h * 0.17, speed = 5, up = 9, colors = o.colors, material = o.material, delay = o.delay, rest = 1.4 })
+	end
+end
+
+-- Камни поднимаются с земли и висят вокруг великана, пока он замахивается. o: at() -> точка, r, h, life, colors, alive
+function Fx.lift(o)
+	local colors = o.colors or STONE
+	for i = 1, Fx.n(o.count or 9) do
+		local a, r = i * 2.4, o.r * Fx.rand(0.7, 1.15)
+		local size, rot, h = o.r * Fx.rand(0.1, 0.24), spun(), o.h * Fx.rand(0.35, 1)
+		Fx.mesh({ kind = anyRock(), color = colors[i % #colors + 1], life = o.life, delay = i * 0.02, alive = o.alive, step = function(_, t)
+			local g = Fx.out(t / (o.life * 0.75))
+			local turn = a + t * 1.4
+			local c = o.at()
+			return CFrame.new(c.X + math.cos(turn) * r, c.Y + h * g + 0.15 * math.sin(t * 9 + i), c.Z + math.sin(turn) * r) * CFrame.Angles(t * 2, t, 0) * rot, size * math.min(1, t * 6), 0
+		end })
+	end
+end
+
+-- Валун: глыбы слетаются в ком над from(), висят, потом ком летит в to() и бьёт в землю в конце life.
+-- o: from() -> точка, to() -> точка, r, life, fly (сколько летит), colors, dust, alive
+function Fx.boulder(o)
+	local colors, r = o.colors or STONE, o.r or 1.6
+	local fly = o.fly or 0.38
+	local hold = o.life - fly
+	local start = nil
+	local function center(t)
+		if t < hold then
+			return o.from()
+		end
+		start = start or o.from()
+		local k, b = (t - hold) / fly, o.to()
+		local p = start:Lerp(b, k)
+		return p + Vector3.new(0, 4 * k * (1 - k) * 4, 0)
+	end
+	local n = Fx.n(22)
+	for i = 1, n do
+		-- точки шара по золотому углу
+		local y = 1 - (i - 0.5) / n * 2
+		local ring, a = math.sqrt(1 - y * y), i * 2.4
+		local dir = Vector3.new(math.cos(a) * ring, y, math.sin(a) * ring)
+		local rot, size, late = spun(), r * Fx.rand(0.75, 0.95), (i % 7) * 0.035
+		local far = Vector3.new(dir.X * r * 4, -o.high, dir.Z * r * 4)
+		Fx.mesh({ kind = anyRock(), color = colors[i % #colors + 1], life = o.life, alive = o.alive, step = function(_, t)
+			local g = math.clamp((t - late) / (hold * 0.6), 0, 1)
+			g = g * g * (3 - 2 * g)
+			local spin = CFrame.Angles(t * 3, t * 1.7, 0)
+			local c = center(t)
+			return CFrame.new(c + far * (1 - g) + spin * (dir * r * 0.62) * g) * spin * rot, size * (0.35 + 0.65 * g), 0
+		end })
+	end
+	for i = 0, 3 do
+		Fx.after(hold + fly * i / 4, function()
+			if not o.alive or o.alive() then
+				local p = center(hold + fly * i / 4)
+				Fx.puffs({ at = p, color = o.dust, count = 3, size = r * 1.1, speed = 2 })
+				Fx.chunks({ center = p, floor = p.Y - o.high, count = 2, size = r * 0.3, speed = 4, up = 2, colors = colors })
+			end
+		end)
+	end
+end
+
+-- Пасть: клыки кольцом встают вокруг точки и смыкаются над ней, потом рассыпаются камнями
+-- o: center, r, h, count, colors, dust, close, life, delay, ground, material
+function Fx.maw(o)
+	local ground, colors = o.ground or Fx.ground, o.colors or STONE
+	local r, delay = o.r or 5, o.delay or 0
+	local close, life = o.close or 0.32, o.life or 1.1
+	local n = math.max(5, Fx.n(o.count or 9))
+	local turn = Fx.rand(0, 6.28)
+	for i = 1, n do
+		local a = turn + i / n * 6.283
+		local out = Vector3.new(math.cos(a), 0, math.sin(a))
+		local at = ground(o.center + out * r)
+		Fx.fang({ at = at, dir = -out, lean = 16, shut = 20, h = (o.h or r * 1.05) * Fx.rand(0.88, 1.12), color = colors[i % 2 + 1], colors = colors, material = o.material, close = close, life = life, delay = delay + (i % 3) * 0.025 })
+		if i % 2 == 0 then
+			Fx.after(delay, function()
+				Fx.puffs({ at = at + Vector3.new(0, 0.5, 0), color = o.dust, count = 2, size = r * 0.5, speed = 3 })
+			end)
+		end
+	end
+	Fx.after(delay + close + 0.07, function()
+		Fx.ball({ center = o.center + Vector3.new(0, (o.h or r) * 0.8, 0), r = 0.4, r1 = r * 0.5, color = o.flash or WHITE, life = 0.18, alpha = 0.5 })
+	end)
+	Fx.after(delay + life * 0.88, function()
+		Fx.chunks({ center = o.center + Vector3.new(0, r * 0.45, 0), floor = o.center.Y, r = r * 0.7, count = 18, size = r * 0.26, speed = 7, up = 7, colors = colors, material = o.material })
+		Fx.puffs({ at = o.center + Vector3.new(0, r * 0.35, 0), color = o.dust, count = 9, size = r * 0.95, speed = 6, alpha = 0.8 })
+	end)
+end
+
+-- Рисованный серп: вырастает за grow секунд, держится и истончается, рвётся на полосы и пропадает.
+-- Лента одна на всю дугу, поэтому картинка ложится без стыков; дуга не больше 170 градусов.
+-- o: как у Fx.arc (cf, r, r1, y, from, to, tilt, pitch) или a и b (прямой разрез); width, color, core, dust, colors
+--    (цвета крошки, false — без неё), life, delay, grow
+function Fx.slash(o)
+	local life, grow = o.life or 0.46, o.grow or 0.1
+	local path
+	if o.a then
+		local d = o.b - o.a
+		path = function(s)
+			return o.a + d * s, d, o.bow or Vector3.yAxis
+		end
+	else
+		local from, span = math.rad(o.from), math.rad(math.clamp(o.to - o.from, -170, 170))
+		local cf = o.cf * CFrame.new(0, o.y or 0, 0) * CFrame.Angles(math.rad(o.pitch or 0), 0, math.rad(o.tilt or 0))
+		local r0, r1 = o.r, o.r1 or o.r
+		path = function(s, k)
+			local a, r = from + span * s, r0 + (r1 - r0) * out(k * 1.4)
+			local away = cf:VectorToWorldSpace(Vector3.new(-math.sin(a), 0, -math.cos(a)))
+			return cf.Position + away * r, cf:VectorToWorldSpace(Vector3.new(-math.cos(a), 0, math.sin(a))) * (r * span), away
+		end
+	end
+	local set = nil
+	local e = {}
+	function e.stop()
+		for _, b in ipairs(set or {}) do
+			b.beam.Texture = ""
+			b.beam.TextureLength = 1
+			giveBeam(b)
+		end
+		set = nil
+	end
+	function e.step(k, t)
+		if not set then
+			set = {}
+			for i = 1, 2 do
+				local b = takeBeam()
+				if not b then
+					break
+				end
+				b.beam.Color = ColorSequence.new(i == 1 and o.color or o.core or WHITE)
+				b.beam.LightEmission = i == 1 and 0.05 or 0.3
+				b.beam.Brightness = i == 1 and 1.3 or 1.7
+				b.beam.ZOffset = (i - 1) * 0.08
+				b.beam.Segments = lite and 12 or 24
+				b.beam.TextureMode = Enum.TextureMode.Stretch
+				b.beam.TextureLength = 1
+				b.beam.TextureSpeed = 0
+				set[i] = b
+			end
+		end
+		local s1 = out(t / grow)
+		s1 = math.max(0.12, s1)
+		local p, dp = path(0, k)
+		local q, dq = path(s1, k)
+		local mid, dm, away = path(s1 / 2, k)
+		-- правый край картинки должен смотреть наружу дуги, откуда бы ни глядела камера
+		local camera = workspace.CurrentCamera
+		local toCam = camera and camera.CFrame.Position - mid or Vector3.yAxis
+		local flip = dm:Cross(toCam):Dot(away) * Fx.SLASH_SIDE < 0
+		-- точная кривая Безье для дуги: рычаг 4/3·tan(угол/4)·радиус, для прямой — треть длины
+		local lever = s1 / 3
+		if not o.a then
+			local ang = math.abs(math.rad(math.clamp(o.to - o.from, -170, 170))) * s1
+			lever = ang > 0.01 and 4 / 3 * math.tan(ang / 4) / ang * s1 or s1 / 3
+		end
+		local stage = k < 0.56 and 1 or k < 0.7 and 2 or k < 0.85 and 3 or 4
+		local width = o.width * (1.12 - 0.5 * k)
+		for i, b in ipairs(set) do
+			if flip then
+				b.a0.WorldCFrame, b.a1.WorldCFrame = frameOf(q, -dq), frameOf(p, -dp)
+				b.beam.CurveSize0, b.beam.CurveSize1 = dq.Magnitude * lever, dp.Magnitude * lever
+			else
+				b.a0.WorldCFrame, b.a1.WorldCFrame = frameOf(p, dp), frameOf(q, dq)
+				b.beam.CurveSize0, b.beam.CurveSize1 = dp.Magnitude * lever, dq.Magnitude * lever
+			end
+			if b.stage ~= stage or b.beam.Texture == "" then
+				b.stage = stage
+				b.beam.Texture = Fx.TEX[(i == 1 and "slash" or "edge") .. stage]
+			end
+			b.beam.Width0, b.beam.Width1 = width, width
+			b.beam.Transparency = NumberSequence.new(k > 0.85 and 0.35 or 0)
+			b.beam.Enabled = true
+		end
+	end
+	-- пыль и крошка срываются с внешнего края вслед за клинком
+	local spots = Fx.n(o.spots or 7)
+	for i = 1, spots do
+		local s = (i - 0.5) / spots
+		Fx.after((o.delay or 0) + grow * s * 0.8, function()
+			local p, d, away = path(s, 0.6)
+			local at = p + away * (o.width * 0.35)
+			if o.dust then
+				Fx.puffs({ at = at, color = o.dust, count = 2, size = o.width * 0.8, speed = 2.6, life = 0.85, alpha = 0.7 })
+			end
+			if o.colors ~= false and i % 2 == 0 then
+				Fx.chunks({ center = at, r = 0.3, count = 2, size = o.chip or 0.3, speed = 6, up = 6, dir = d.Unit * 0.8, colors = o.colors, material = o.material, rest = 0.5 })
+			end
+		end)
+	end
+	return add(e, o.delay, life)
+end
+
+------------------------------------------------------------------
 -- Листья и четыре приёма из ролика про зоны. У палитры есть leaf (картинка) и leaves (цвета листьев).
 ------------------------------------------------------------------
 -- Рассыпание: листья вылетают, кувыркаются и медленно падают. spread — разброс точек вылета
@@ -620,6 +1074,18 @@ end
 -- o: at (точка на земле), h, w, dir (куда наклонён), lean (градусы), color, core, pal, life, delay
 function Fx.spike(o)
 	local dir = o.dir or Vector3.zAxis
+	if Fx.hasMeshes() then -- гранёный клык вместо клиньев; загнут туда же, куда клонился шип
+		Fx.fang({ at = o.at, dir = dir, lean = -(o.lean or 20) * 0.45, h = (o.h or 4) * 1.05, color = o.color, colors = o.chips, material = o.material == Enum.Material.Neon and Enum.Material.SmoothPlastic or o.material,
+			life = o.life or 0.9, delay = o.delay, alive = o.alive, crumble = o.chips ~= nil and o.crumble ~= false })
+		if o.pal and o.crumble ~= false then
+			Fx.after((o.delay or 0) + (o.life or 0.9) * 0.75, function()
+				if not o.alive or o.alive() then
+					Fx.leaves({ center = o.at + Vector3.new(0, (o.h or 4) * 0.5, 0), pal = o.pal, count = 3, points = 1, spread = o.w or 1.2, high = 1, speed = 6, rise = -2 })
+				end
+			end)
+		end
+		return
+	end
 	local h, w, life = o.h or 4, o.w or 1.2, o.life or 0.9
 	local base = CFrame.lookAt(o.at, o.at + dir) * CFrame.Angles(math.rad(-(o.lean or 20)), Fx.rand(-0.5, 0.5), 0)
 	local function height(k, t)
@@ -661,7 +1127,7 @@ function Fx.crown(o)
 		local at = o.ground(o.center + dir * r)
 		if at and not (o.skip and o.skip(at)) then
 			Fx.spike({ at = at, dir = dir, lean = 12 + 26 * k, h = (o.h or 5) * (1.1 - 0.5 * k) * Fx.rand(0.8, 1.15), w = (o.w or 1.5) * Fx.rand(0.8, 1.2),
-				color = o.colors[i % #o.colors + 1], core = o.pal.accent, pal = o.pal, crumble = i % 2 == 1, life = (o.life or 0.9) * Fx.rand(0.9, 1.1), delay = (o.delay or 0) + k * (o.spread or 0.08) })
+				color = o.colors[i % #o.colors + 1], core = o.pal.accent, pal = o.pal, chips = o.chips, crumble = i % 2 == 1, life = (o.life or 0.9) * Fx.rand(0.9, 1.1), delay = (o.delay or 0) + k * (o.spread or 0.08) })
 		end
 	end
 end
@@ -681,7 +1147,7 @@ function Fx.thorns(o)
 		local at = o.ground(o.a:Lerp(o.b, k) + side * ((i % 2 * 2 - 1) * (o.width or 1.5) * Fx.rand(0.4, 1)))
 		if at then
 			Fx.spike({ at = at, dir = dir + side * ((i % 2 * 2 - 1) * 0.4), lean = Fx.rand(22, 36), h = (o.h or 4) * Fx.rand(0.75, 1.2), w = o.w or 1.2, color = o.colors[i % #o.colors + 1], material = o.material,
-				core = o.pal.accent, pal = o.pal, crumble = i % 2 == 1, life = o.life or 0.8, delay = (o.delay or 0) + k * (o.time or 0.3) })
+				core = o.pal.accent, pal = o.pal, chips = o.chips, crumble = i % 2 == 1, life = o.life or 0.8, delay = (o.delay or 0) + k * (o.time or 0.3) })
 		end
 	end
 end

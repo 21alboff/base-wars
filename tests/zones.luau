@@ -70,7 +70,9 @@ game = { GetService = function(_, name)
 	if name == "Players" then
 		return { LocalPlayer = me }
 	elseif name == "ReplicatedStorage" then
-		return { WaitForChild = function(_, n)
+		return { FindFirstChild = function(_, n)
+			return n == "WeaponModels" and MESHES or nil
+		end, WaitForChild = function(_, n)
 			if n == "Shared" then
 				return item("Shared")
 			end
@@ -87,6 +89,13 @@ local function folder(name)
 	f.Name = name
 	f.Parent = workspace
 	return f
+end
+-- сетки камней и клыков, как их раздаёт WeaponModels.server.lua
+MESHES = Instance.new("Folder")
+for _, name in ipairs({ "Fx_Rock1", "Fx_Rock2", "Fx_Rock3", "Fx_Fang", "Fx_Shard" }) do
+	local m, p = Instance.new("Model"), Instance.new("Part")
+	m.Name, m.Parent = name, MESHES
+	p.Size, p.CFrame, p.Parent = Vector3.new(1, 1, 1), CFrame.new(), m
 end
 CREEPS, HAZARDS, TRIALS = folder("Creeps"), folder("CampHazards"), folder("TrialCorridors")
 --@@CLIENT@@
@@ -119,11 +128,11 @@ local function step(seconds)
 	end
 end
 
--- Шипы сейчас на земле: их нижние точки
-local function spikes()
+-- Клыки (или глыбы крупнее крошки) сейчас на земле
+local function spikes(rocks)
 	local out = {}
 	for _, p in ipairs(workspace:FindFirstChild("StrikeFx"):GetChildren()) do
-		if p.ClassName == "Part" and p.Shape.Name == "Wedge" then
+		if p.Name == "Fx_Fang" or rocks and string.sub(p.Name, 1, 7) == "Fx_Rock" and p.Size.Y > 0.75 then
 			table.insert(out, p.Position)
 		end
 	end
@@ -179,7 +188,7 @@ remove(t)
 slam(at)
 step(0.3)
 local list = spikes()
-check(#list >= 16, "удар голема без шипов: " .. #list)
+check(#list >= 12, "удар голема без шипов: " .. #list)
 for _, p in ipairs(list) do
 	check((V(p.X, 0, p.Z) - V(at.X, 0, at.Z)).Magnitude <= 9 + 2, "шип за краем зоны")
 end
@@ -202,7 +211,7 @@ slam(t.Position)
 step(0.05)
 remove(t)
 step(0.3)
-check(#spikes() > 0, "ранняя весть об ударе: шипов нет")
+check(#spikes(true) > 0, "ранняя весть об ударе: шипов нет")
 clean("ранняя весть")
 t = circle(0, 0, 9) -- метка пролежала после удара ещё 0,15 с и второго удара не дала
 show(CREEPS, t)
@@ -228,7 +237,7 @@ for _, runs in ipairs({ true, false }) do
 		show(CREEPS, dash)
 	end
 	step(0.5)
-	check((#spikes() > 0) == runs, "разбег " .. tostring(runs) .. ": шипов " .. #spikes())
+	check((#spikes(true) > 0) == runs, "разбег " .. tostring(runs) .. ": глыб " .. #spikes(true))
 	if dash then
 		remove(dash)
 	end
@@ -252,7 +261,7 @@ for _, s in ipairs(safe) do
 end
 step(0.7)
 list = spikes()
-check(#list >= 24, "обвал без шипов: " .. #list)
+check(#list >= 14, "обвал без шипов: " .. #list)
 for _, p in ipairs(list) do
 	for _, s in ipairs(spots) do
 		check((V(p.X, 0, p.Z) - V(s.X, 0, s.Z)).Magnitude > 3, "шип в безопасном круге")
@@ -267,7 +276,7 @@ at = t.Position
 remove(t)
 slam(at)
 step(0.3)
-check(#spikes() > 0, "старый безопасный круг глушит шипы")
+check(#spikes(true) > 0, "старый безопасный круг глушит шипы")
 clean("удар на месте безопасного круга")
 
 -- 6. Лужа тьмы лежит, пока её не убрал сервер
@@ -290,8 +299,8 @@ at = t.Position
 remove(t)
 slam(at)
 step(0.3)
-check(#spikes() > 0, "на Арене удар без шипов")
-for _, p in ipairs(spikes()) do
+check(#spikes(true) > 0, "на Арене удар без шипов")
+for _, p in ipairs(spikes(true)) do
 	check(p.Y > 39, "на Арене шип ушёл под пол")
 end
 clean("Арена")
@@ -305,7 +314,7 @@ local feet = lane * V(0, 0, 11.5 / 2 - 1.5) -- удар приходит к но
 remove(t)
 slam(feet)
 step(0.1)
-check(Fx.count() >= 6, "размах без дуги")
+check(Fx.count() >= 4, "размах без дуги")
 check(#spikes() == 0, "размах с шипами")
 clean("размах")
 -- рядом только что отменили круг голема: удар тролля всё равно рисует размах, а не круг
@@ -340,7 +349,7 @@ at = t.Position
 remove(t)
 HIT:fire({ label = "roar", position = at, amount = 0 })
 step(0.3)
-check(Fx.count() >= 20, "рёв без смерча")
+check(Fx.count() >= 6, "рёв без серпов")
 clean("рёв")
 
 print(failed == 0 and "зоны: все проверки прошли" or "ошибок: " .. failed)
