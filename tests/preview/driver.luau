@@ -3903,6 +3903,8 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		hV.Health = 0
 		hV.Died:__fire()
 		check("павший узнал, что группа бьётся", string.find(of(V, "State", function(d) return d.result end).result.text, "Группа ещё бьётся") ~= nil and last("State").run ~= nil)
+		Request:__fire(V, "leave") -- и вышла, а потом вернулась: старый бой её больше не касается
+		Trials.enter(V)
 		local n = 0
 		while gh.Health > 0 and n < 4000 do
 			n += 1
@@ -3912,7 +3914,11 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			clock += 0.45
 			Attack:__fire(B, "light", { golem }, {})
 		end
+		Request:__fire(B, "leave") -- вышел в тот же миг, до следующего шага сервера
+		Trials.enter(B)
 		step(0.3)
+		check("павшая и ушедшая не получает победу старого боя", string.find(of(V, "State", function(d) return d.result end).result.text, "Группа ещё бьётся") ~= nil
+			and require("Profiles").get(V).trials.best["5"] == nil)
 		check("босс повержен за " .. n .. " ударов (" .. math.floor(gh.Health) .. ")", gh.Health <= 0)
 		local rA, rR = last("State", function(d) return d.result end).result, of(B, "State", function(d) return d.result end).result
 		check("Боря победил с наградой", rR.win and string.find(rR.text, "Печати") ~= nil)
