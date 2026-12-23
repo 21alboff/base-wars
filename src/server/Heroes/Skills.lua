@@ -703,7 +703,7 @@ Cast.necro = {
 			if not best then
 				return false
 			end
-			stOf(player).tether = { model = best, untilT = now() + sk.duration, next = now(), perTick = Levels.byRank(sk.hitsPerSec, rank) * 0.5 }
+			stOf(player).tether = { model = best, reach = sk.range + sk.leash, untilT = now() + sk.duration, next = now(), perTick = Levels.byRank(sk.hitsPerSec, rank) * 0.5 }
 		else
 			-- Армия павших: встают те, кто погиб рядом за последние 10 с, и те, кто погибнет в ближайшие 10 с
 			local s = stOf(player)
@@ -1092,7 +1092,8 @@ RunService.Heartbeat:Connect(function(dt)
 			if tether then
 				local c = getT(tether.model)
 				local _, _, root = charParts(player)
-				if t > tether.untilT or not c or not root then
+				-- отошёл дальше запаса — нить рвётся: лечиться издалека нельзя (отчёт dot 166)
+				if t > tether.untilT or not c or not root or flat(c.root.Position - root.Position).Magnitude > tether.reach then
 					s.tether = nil
 				elseif t >= tether.next then
 					tether.next = t + 0.5
