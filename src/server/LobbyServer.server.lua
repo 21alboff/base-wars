@@ -73,6 +73,19 @@ Profiles.onLoaded(push)
 Profiles.onReloaded(push)
 Profiles.onChanged(push)
 
+-- Игрок вышел: его числа больше не нужны. Идёт запись — уберёт flush; осталась незаписанная после ошибок — ещё попытка.
+Players.PlayerRemoving:Connect(function(player)
+	local userId = player.UserId
+	if busy[userId] then
+		return
+	end
+	if (wanted[userId] or 0) > (written[userId] or 0) then
+		flush(userId)
+	else
+		written[userId], wanted[userId] = nil, nil
+	end
+end)
+
 if require(Server:WaitForChild("Rooms")).isMatchServer() then
 	return -- в комнате матча площадь только на пару секунд до боя: статуя и гоблин остаются простыми
 end
