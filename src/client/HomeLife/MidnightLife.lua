@@ -3,7 +3,9 @@
 -- качается и следит за игроком взглядом, лунный луч из пролома свода, туман, огоньки, мерцание пламени и молнии
 -- над катушкой. Модели призрака ставит сервер (Homes.MidnightLand, модель Guardian), здесь они только двигаются.
 
+local ContentProvider = game:GetService("ContentProvider")
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local rgb = Color3.fromRGB
@@ -15,6 +17,16 @@ local BATS, LITE_BATS = 16, 5
 local GHOST = CFrame.new(0, 4, 192) -- как в MidnightLand
 local NECK = CFrame.new(0, 140, 0) -- вокруг этой точки поворачивается голова
 local HOLE = Vector3.new(13, 299, -72) -- пролом в своде
+
+-- Картинку плит, тыкв и фонарей просим заранее: иначе первые десять секунд на базе они гладкие
+task.spawn(function()
+	local skin = ReplicatedStorage:WaitForChild("NightTownSkin", 300)
+	if skin then
+		pcall(function()
+			ContentProvider:PreloadAsync({ skin })
+		end)
+	end
+end)
 
 local function newPart(class, size, color, material, parent)
 	local p = Instance.new(class)
@@ -194,6 +206,27 @@ local function start(world)
 		table.clear(ghost)
 	end
 
+	-- слабый огонёк за спиной своего героя: в общем полумраке он терялся. Горит и в лёгкой графике
+	local lantern = nil
+	local function lightHero()
+		local me = Players.LocalPlayer
+		local root = me and me.Character and me.Character.PrimaryPart
+		if not root or (lantern and lantern.Parent == root) then
+			return
+		end
+		if lantern then
+			lantern:Destroy()
+		end
+		lantern = Instance.new("Attachment")
+		lantern.Name = "NightLantern"
+		lantern.Position = Vector3.new(0, 4, 5)
+		local l = Instance.new("PointLight")
+		l.Color, l.Range, l.Brightness, l.Shadows = rgb(255, 232, 204), 14, 0.8, false
+		l:SetAttribute("KeepInLite", true)
+		l.Parent = lantern
+		lantern.Parent = root
+	end
+
 	local function scan()
 		local model, guardian = findBase(origin)
 		if not model then
@@ -265,6 +298,7 @@ local function start(world)
 		clock += dt
 		if clock >= nextScan then
 			nextScan = clock + 1
+			lightHero()
 			scan()
 		end
 		local parts, cframes = {}, {}
@@ -319,6 +353,9 @@ local function start(world)
 	return function()
 		conn:Disconnect()
 		restore()
+		if lantern then
+			lantern:Destroy()
+		end
 		for _, f in ipairs(flames) do
 			f.light.Brightness = f.power
 		end
