@@ -407,6 +407,21 @@ local function wantAt(tier, i, j)
 	return want > MIN_WANT and want or 0
 end
 
+-- При редких кадрах герой за кадр пробегает несколько стадов, и трава вставала бы на столько же ближе к нему.
+-- Поэтому круг сдвинут вперёд на путь до следующего кадра. При обычных кадрах сдвига нет.
+local LEAD = 12 -- не дальше: позади героя тоже должна быть трава
+local before, lag = nil, 0
+local function ahead(center, dt)
+	local path = before and (center - before) * Vector3.new(1, 0, 1) or Vector3.zero
+	before = center
+	lag = math.max(dt, lag * math.exp(-dt * 0.5)) -- кадры неровные: пару секунд помним самый долгий
+	if lag < 0.05 or path.Magnitude < 0.1 or path.Magnitude > 60 * dt then
+		return center -- кадров хватает, герой стоит или его перенесло
+	end
+	local lead = path / dt * lag
+	return center + lead.Unit * math.min(lead.Magnitude, LEAD)
+end
+
 local function arrange(center, dt)
 	local rays, most = 0, cfg.Rays * math.clamp(dt * 60, 1, 3) -- при редких кадрах поле заполняется не дольше
 	placed = true
@@ -503,7 +518,7 @@ RunService.Heartbeat:Connect(function(dt)
 			end
 		end
 	end
-	arrange(center, dt)
+	arrange(ahead(center, dt), dt)
 	walkerTimer -= dt
 	if walkerTimer <= 0 then
 		walkerTimer = 0.3
