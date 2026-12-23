@@ -690,7 +690,9 @@ local function refreshPick()
 	-- в лобби окно выбора не всплывает само: оно закрывало выбор режима (замечание тестировщика);
 	-- выбор появится в начале матча
 	-- и ждёт, пока покажут новый уровень: иначе окно закрывало бы весь праздник
-	pickFrame.Visible = next(pickIds) ~= nil and player:GetAttribute("MatchSide") ~= nil and (pickSlot == "class" or not XpShow.busy())
+	-- и ждёт, пока игрок выбирает решение армии: у того выбора идёт срок (ArmyChoosing ставит DraftUI)
+	pickFrame.Visible = next(pickIds) ~= nil and player:GetAttribute("MatchSide") ~= nil
+		and (pickSlot == "class" or not XpShow.busy() and not player:GetAttribute("ArmyChoosing"))
 end
 
 for i, ui in ipairs(pickButtons) do
@@ -1209,6 +1211,7 @@ XpShow.on("free", refreshPick)
 XpShow.on("reset", refreshPick)
 -- таймер фазы выбора: заголовок окна обновляется раз в полсекунды, пока фаза идёт
 workspace:GetAttributeChangedSignal("ClassPickUntil"):Connect(refreshPick)
+player:GetAttributeChangedSignal("ArmyChoosing"):Connect(refreshPick)
 task.spawn(function()
 	while true do
 		task.wait(0.5)

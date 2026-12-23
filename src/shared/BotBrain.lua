@@ -669,8 +669,14 @@ function BotBrain.new(Config, HeroLevels)
 		if how ~= "counter" or not mine or not theirs then
 			return plan
 		end
-		-- отвечаем на то, чего у врага больше, чем у нас ответа; поровну — по плану
+		-- отвечаем на то, чего у врага больше, чем у нас ответа; поровну — по плану. Прочность впрок не берём:
+		-- пока весь урон врага погашен, лишнее очко ничего не даёт, вместо неё — урон.
 		local best, need = plan, 0
+		for i, o in ipairs(options) do
+			if options[plan].scale == "armor" and o.scale == "damage" then
+				best = i
+			end
+		end
 		for i, o in ipairs(options) do
 			local n = theirs[ANSWER[o.scale]] - mine[o.scale]
 			if n > need then

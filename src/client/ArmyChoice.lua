@@ -218,11 +218,18 @@ function ArmyChoice.new(gui, deps)
 		end
 	end
 
+	-- Матч кончился: убрать модели сценок из памяти
+	function M.clear()
+		for _, c in ipairs(cards) do
+			c.stage.clear()
+		end
+	end
+
 	-- Сценки идут, только пока окно открыто. Начинают вразнобой, чтобы удары на трёх карточках не совпадали.
 	local last = 0
 	RunService.RenderStepped:Connect(function()
 		local now = os.clock()
-		if not panel.Visible or now - last < (deps.light() and LITE_STEP or 0) then
+		if not panel.Visible or not gui.Enabled or now - last < (deps.light() and LITE_STEP or 0) then
 			return
 		end
 		last = now

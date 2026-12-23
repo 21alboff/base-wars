@@ -10,7 +10,7 @@ ArmyAdvice.ORDER = { "damage", "building", "armor" }
 ArmyAdvice.SCALES = {
 	damage = { name = "Урон по врагам", does = "Сильнее бьём бойцов" },
 	building = { name = "Урон по зданиям", does = "Быстрее ломаем башни" },
-	armor = { name = "Прочность", does = "Гасит урон врага" },
+	armor = { name = "Прочность", does = "Гасит урон бойцов врага" },
 }
 local UNITS = { Archer = "лучница", Spear = "копейщик", Cavalry = "всадник", Siege = "орудие" }
 

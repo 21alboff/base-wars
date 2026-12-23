@@ -96,7 +96,8 @@ do
 		check(Brain.pick(hard, lv, opts, none, sc(2, 0, 0)) == 3, "на урон врага сложный бот отвечает прочностью, уровень " .. lv)
 		check(Brain.pick(hard, lv, opts, none, sc(0, 2, 0)) == 1, "на осаду врага — уроном по бойцам, уровень " .. lv)
 		check(Brain.pick(hard, lv, opts, none, sc(0, 0, 2)) == 2, "на прочность врага — уроном по зданиям, уровень " .. lv)
-		check(Brain.pick(hard, lv, opts, sc(0, 0, 2), sc(2, 0, 0)) == B.plan[lv], "ответ уже есть — обычный план, уровень " .. lv)
+		check(Brain.pick(hard, lv, opts, sc(0, 0, 2), sc(2, 0, 0)) == (B.plan[lv] == 3 and 1 or B.plan[lv]),
+			"ответ уже есть — план, но без лишней прочности, уровень " .. lv)
 		check(opts[B.plan[lv]] ~= nil, "в плане бота есть решение уровня " .. lv)
 	end
 	local normal = Brain.create({ side = 1, difficulty = "normal", world = w, rng = seeded(4) })
