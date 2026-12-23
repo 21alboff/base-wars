@@ -714,9 +714,15 @@ if SCENARIO == "matchintro" then
 	end
 	Visuals.setRaces(r1, r2)
 	-- модели действующих лиц с их настоящими скелетами
-	local store = Instance.new("Folder")
-	store.Name, store.Parent = "HDModels", game:GetService("ServerStorage")
+	-- (папку уже мог создать buildWorld: вторую с тем же именем игра бы не увидела)
+	local storage = game:GetService("ServerStorage")
+	local store = storage:FindFirstChild("HDModels") or Instance.new("Folder")
+	store.Name, store.Parent = "HDModels", storage
 	for name, spec in pairs(full and Bones or {}) do
+		local old = store:FindFirstChild(name)
+		if old then
+			old:Destroy()
+		end
 		local m = Instance.new("Model")
 		m.Name = name
 		local p = Instance.new("Part")
