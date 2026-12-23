@@ -209,10 +209,10 @@ local function drawStatic(view)
 		view.lanes[lane].mine.Visible, view.lanes[lane].theirs.Visible = false, false -- появятся со сводкой
 		if view.big then
 			-- доли сил у места боя: слева синяя наша, справа красная вражеская
-			local chip = make("Frame", { Name = "Percent" .. lane, AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(84, 20), BackgroundColor3 = Color3.fromRGB(16, 18, 30), BorderSizePixel = 0, Visible = false, ZIndex = 6 }, p)
+			local chip = make("Frame", { Name = "Percent" .. lane, AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(84, 20), BackgroundColor3 = Color3.fromRGB(16, 18, 30), BorderSizePixel = 0, Visible = false, ZIndex = 10 }, p)
 			corner(chip, 6)
 			local function half(name, x, color)
-				local t = text(chip, { Name = name, Position = UDim2.fromOffset(x, 2), Size = UDim2.fromOffset(39, 16), BackgroundTransparency = 0, BackgroundColor3 = color, TextSize = 13, ZIndex = 7 }) -- под героями (8–9)
+				local t = text(chip, { Name = name, Position = UDim2.fromOffset(x, 2), Size = UDim2.fromOffset(39, 16), BackgroundTransparency = 0, BackgroundColor3 = color, TextSize = 13, ZIndex = 11 }) -- поверх героев (8–9): цифры не закрываются
 				corner(t, 4)
 				return t
 			end
