@@ -885,7 +885,7 @@ end
 -- Поставить класс и пересчитать героя: способности и предметы прошлого класса сбрасываются
 local function changeClass(player, class)
 	local hum = aliveHumanoid(player.Character)
-	-- в матче и в Коридоре смена класса не лечит: доля здоровья остаётся прежней (отчёты dot 65 и 149)
+	-- в матче и на Арене смена класса не лечит: доля здоровья остаётся прежней (отчёты dot 65 и 149)
 	local share = hum and hum.MaxHealth > 0 and hum.Health / hum.MaxHealth or 1
 	local inFight = player:GetAttribute("MatchSide") ~= nil or player:GetAttribute("InTrials") ~= nil
 	player:SetAttribute("HeroClass", class)
@@ -1132,11 +1132,14 @@ end
 -- Удары героя
 ------------------------------------------------------------------
 local function sameTeam(a, b)
+	if a:GetAttribute("InTrials") and b:GetAttribute("InTrials") then
+		return true -- на Арене бойцы друг друга не бьют и не толкают
+	end
 	local sa, sb = a:GetAttribute("MatchSide"), b:GetAttribute("MatchSide")
 	return sa ~= nil and sa == sb
 end
 
--- Дальнобойное оружие класса (посох мага) или nil — меч. В Коридоре у всех в руке оружие Коридора, оно ближнее.
+-- Дальнобойное оружие класса (посох мага) или nil — меч. На Арене у всех в руке оружие Арены, оно ближнее.
 function Heroes.weapon(player)
 	if player:GetAttribute("InTrials") then
 		return nil

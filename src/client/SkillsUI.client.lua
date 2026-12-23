@@ -1125,7 +1125,7 @@ end)
 do
 	local function watchLobby(lobbyBox)
 		local function apply()
-			-- в самом лобби (не в матче, не на своей базе и не в Коридоре) умения не нужны: экран чистый
+			-- в самом лобби (не в матче, не на своей базе и не на Арене) умения не нужны: экран чистый
 			local inLobby = player:GetAttribute("MatchSide") == nil and player:GetAttribute("InHomeBase") == nil
 				and player:GetAttribute("InTrials") == nil
 			local hide = lobbyBox.Visible or inLobby
@@ -1197,7 +1197,7 @@ for _, attr in ipairs({ "LobbyPanel", "XP", "HeroLevel", "HeroClass", "MatchSide
 	player:GetAttributeChangedSignal(attr):Connect(refreshAll)
 end
 refreshAll()
--- опыт есть только в матче: в лобби, на своей базе и в Коридоре полоски нет
+-- опыт есть только в матче: в лобби, на своей базе и на Арене полоски нет
 local function showLevel()
 	levelFrame.Visible = player:GetAttribute("MatchSide") ~= nil
 end

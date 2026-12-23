@@ -15,13 +15,13 @@ local function isRace(id)
 	return RACES[id] == true
 end
 
--- Места баз: разные у всех, далеко друг от друга, от карты и от Коридора испытаний (z от +1400)
+-- Места баз: разные у всех, далеко друг от друга, от карты и от Арены (z от +1400)
 local seen = {}
 for i = 1, 12 do
 	local x, z = Rules.slotCenter(i)
 	check(not seen[x], "у баз разные места: " .. i)
 	seen[x] = true
-	check(z <= -1000, "база к северу от карты, подальше от Коридора")
+	check(z <= -1000, "база к северу от карты, подальше от Арены")
 	for j = 1, i - 1 do
 		local x2 = Rules.slotCenter(j)
 		check(math.abs(x - x2) >= 512, "чужая база дальше радиуса подгрузки мира")
@@ -118,14 +118,14 @@ for _, h in ipairs(Rules.Homes) do
 	check(Rules.Nodes[h.node] ~= nil, "у двери есть узел")
 end
 
--- Интерфейс лобби на базе и в Коридоре прячется, а в матче не прячется никогда
+-- Интерфейс лобби на базе и на Арене прячется, а в матче не прячется никогда
 check(Rules.hideLobbyUi(true, nil, nil) == true, "на базе интерфейс лобби спрятан")
-check(Rules.hideLobbyUi(nil, true, nil) == true, "в Коридоре интерфейс лобби спрятан")
+check(Rules.hideLobbyUi(nil, true, nil) == true, "на Арене интерфейс лобби спрятан")
 check(Rules.hideLobbyUi(nil, nil, nil) == false, "в лобби интерфейс виден")
 check(Rules.hideLobbyUi(true, nil, 1) == false and Rules.hideLobbyUi(nil, true, 2) == false and Rules.hideLobbyUi(true, true, 1) == false,
-	"в матче интерфейс боя виден, даже если метка базы или Коридора осталась")
+	"в матче интерфейс боя виден, даже если метка базы или Арены осталась")
 check(not Rules.showCombatButton("HeroAttack", nil, nil) and not Rules.showCombatButton("HeroDeposit", nil, nil), "в лобби и на базе кнопок боя нет")
-check(Rules.showCombatButton("HeroAttack", true, nil) and Rules.showCombatButton("HeroHeavy", true, nil) and not Rules.showCombatButton("HeroDeposit", true, nil), "в Коридоре только «Удар» и «Сильный»")
+check(Rules.showCombatButton("HeroAttack", true, nil) and Rules.showCombatButton("HeroHeavy", true, nil) and not Rules.showCombatButton("HeroDeposit", true, nil), "на Арене только «Удар» и «Сильный»")
 check(not Rules.showCombatButton("HeroHeavy", nil, nil) and Rules.showCombatButton("HeroHeavy", nil, 1), "«Сильный» виден только в бою")
 check(Rules.showCombatButton("HeroAttack", nil, 1) and Rules.showCombatButton("HeroPotion", nil, 2) and Rules.showCombatButton("HeroDeposit", true, 1), "в матче все кнопки боя")
 check(table.find(Rules.LobbyGuis, "BattleUI") ~= nil, "окно боя в списке: без правила матча оно бы пряталось")
@@ -165,7 +165,7 @@ local function entry(over)
 end
 check(entry({}) == nil, "из лобби пускаем")
 check(entry({ match = true }) == "match", "из матча не пускаем")
-check(entry({ trials = true }) == "trials", "из Коридора не пускаем")
+check(entry({ trials = true }) == "trials", "с Арены не пускаем")
 check(entry({ room = true }) == "room", "в комнате матча базы нет")
 check(entry({ world = false }) == "world", "пока мир строится, ждём")
 check(entry({ body = false }) == "body", "без персонажа не переносим")
