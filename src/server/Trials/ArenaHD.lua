@@ -218,6 +218,7 @@ end
 -- Подземелье
 ------------------------------------------------------------------
 local WARM = rgb(255, 214, 160)
+local FLOOR_AT = 0.04 -- плиты пола: все сетки пола на одной высоте и нигде не лежат друг на друге
 
 -- Окно под сводом: полотно света, решётка и луч в комнату
 local function window(parent, wall, ray)
@@ -243,14 +244,14 @@ local function hallRoom(root, at)
 		local x = i * bay
 		for j, y in ipairs({ 75.5, 106.5 }) do
 			put(root, "Hypo_Vault", at * P(x, y))
-			put(root, "Hypo_Floor", at * P(x, y, 0.04, (i + j) % 2 * 180))
+			put(root, "Hypo_Floor", at * P(x, y, FLOOR_AT, (i + j) % 2 * 180))
 		end
 		for _, y in ipairs({ 60, 91, 122 }) do
 			put(root, "Hypo_RibX", at * P(x, y))
 		end
 		local north, south = at * P(x, 122, 0, 180), at * P(x, 60)
 		put(root, i == 0 and "Hypo_WallShrine" or "Hypo_WallTwin", north)
-		put(root, i == 0 and "Hypo_WallShrine" or "Hypo_WallTwin", south)
+		put(root, i == 0 and "Hypo_WallArch" or "Hypo_WallTwin", south) -- посередине арка первого уровня
 		if i ~= 0 then
 			put(root, "Hypo_Plinth", north)
 			window(root, north, true)
@@ -268,8 +269,10 @@ local function hallRoom(root, at)
 	end
 	for _, s in ipairs({ -1, 1 }) do
 		local wall = at * P(s * 58, 106.5, 0, s * 90)
-		put(root, "Hypo_WallTwin", wall)
-		window(root, wall, false)
+		put(root, s > 0 and "Hypo_WallShrine" or "Hypo_WallTwin", wall) -- слева портал в лобби, справа лавка огра
+		if s < 0 then
+			window(root, wall, false)
+		end
 		for _, k in ipairs({ -1, 1 }) do
 			put(root, "Hypo_Fill", at * P(s * 58, 106.5 + k * 13.55, 0, s * 90))
 		end
@@ -280,7 +283,7 @@ local function hallRoom(root, at)
 		put(root, "Ring_Rib", at * P(0, 0, 0, -s * 45 + 11.25))
 		torch(root, at * P(s * 66.2, 77.6, 6.6, s * 135), { 24, 1.8 })
 	end
-	-- статуя в нише напротив входа
+	-- статуя в нише напротив первой арки
 	put(root, "Hypo_Step", at * P(0, 122, 0, 180))
 	put(root, "Hypo_Pedestal", at * P(0, 122.4, 1.6, 180))
 	put(root, "Statue", at * P(0, 122.2, 4.65, 190), ONE * 0.98)
@@ -296,27 +299,38 @@ local function hallRoom(root, at)
 		torch(root, at * P(x, 89, 6.2, 180), { 26, 1.8 })
 		torch(root, at * P(x, 120, 6.2, 180))
 	end
-	-- пустые ниши правой стены заняты стойками, рядом скамья и амфоры
-	for _, k in ipairs({ -5.7, 5.7 }) do
-		ArenaHD.weapons(root, at * P(58, 106.5 + k, 0, 90), 10)
-	end
-	put(root, "Bench", at * P(50.5, 101, 0, 90))
-	put(root, "Trophy", at * P(57.6, 106.5, 9, 90))
+	-- угловые ниши: слева от статуи стойка, справа скамья под щитом
+	ArenaHD.weapons(root, at * P(-52.1, 122, 0, 180), 10)
+	put(root, "Bench", at * P(52.1, 119, 0, 180))
+	put(root, "Trophy", at * P(52.1, 120.6, 6.4, 180))
 	for i, a in ipairs({ { -7.9, 119.2, 1 }, { 8.2, 119, 1.1 }, { 31, 119, 1.1 }, { -31.4, 118.8, 1 }, { -9.3, 88.4, 1 }, { -14.2, 88, 1.15 }, { 14, 88.2, 1 },
-		{ 55, 95, 1.15 }, { 53.4, 93.6, 0.95 }, { -8, 62.8, 1.1 }, { 8.2, 62.6, 1 }, { 55, 62.6, 1.1 }, { -54.6, 62.8, 1 } }) do
+		{ 55.4, 95, 1.15 }, { 53.8, 93.4, 0.95 }, { -8, 62.8, 1.1 }, { 8.2, 62.6, 1 }, { 55, 62.6, 1.1 }, { -54.6, 62.8, 1 } }) do
 		put(root, "Amphora", at * P(a[1], a[2], 0, i * 50), ONE * a[3])
 	end
 end
 
--- Один сегмент галереи: 0 и 11 — глухие, у главной комнаты
+-- Комната уровня: стены, решётка, пол с вырезом под платформу, цепи. cf — рамка Map.cell
+local function cell(root, cf)
+	put(root, "Cell_Room", cf)
+	put(root, "Cell_Bars", cf)
+	put(root, "Cell_Floor", cf * P(0, 0, FLOOR_AT))
+	put(root, "Cell_Pad", cf * P(0, Map.PAD_AT, -0.42)) -- вровень с полом, над ним только заклёпки и кольца
+	for _, x in ipairs({ -5.5, 5.5 }) do
+		for _, y in ipairs({ 70, 81 }) do
+			put(root, "ChainLong", cf * P(x, y, 17.4))
+		end
+	end
+end
+
+-- Один пролёт галереи: в глухих заперты ворота
 local function segment(root, at, i)
-	local cf = at * CFrame.Angles(0, -math.rad(Map.cellAngle(i)), 0)
+	local cf = at * CFrame.Angles(0, -math.rad(Map.slotAngle(i)), 0)
 	local joint = cf * CFrame.Angles(0, -math.rad(Map.CELL_STEP / 2), 0)
 	put(root, "Ring_Out", cf)
 	put(root, "Ring_Vault", cf)
-	put(root, "Ring_Floor", cf * P(0, 0, 0.04))
+	put(root, "Ring_Floor", cf * P(0, 0, FLOOR_AT))
 	put(root, "Ring_Front", cf)
-	if i <= Map.CELLS then
+	if i < Map.SLOTS then
 		put(root, "Ring_Rib", cf)
 		torch(root, joint * P(0, 98.9, 6.6, 180), i % 2 == 0 and { 24, 1.7 })
 	end
@@ -324,20 +338,9 @@ local function segment(root, at, i)
 	for k, x in ipairs({ 9.7, -9.5 }) do
 		put(root, "Amphora", cf * P(x, 98.5, 0, i * 70 + k * 90), ONE * (0.9 + (i * 3 + k) % 4 * 0.06))
 	end
-	if i < 1 or i > Map.CELLS then
+	if not Map.isOpenSlot(i) then
 		for _, s in ipairs({ -1, 1 }) do -- запертые ворота в глухой арке
-			put(root, "Arena_Leaf", cf * P(s * 6.2, 82.6, 0, s > 0 and 180 or 0), v3(6.2 / 8.35, 14.2 / 19, 1))
-		end
-		return
-	end
-	for _, name in ipairs({ "Cell_Room", "Cell_Bars" }) do
-		put(root, name, cf)
-	end
-	put(root, "Hypo_Floor", cf * P(0, 70, 0.04 + i % 2 * 0.03), S(1.45, 0.95, 1))
-	put(root, "Cell_Pad", cf * P(0, Map.PAD_AT, -0.42)) -- вровень с полом, над ним только заклёпки и кольца
-	for _, x in ipairs({ -5.5, 5.5 }) do
-		for _, y in ipairs({ 70, 81 }) do
-			put(root, "ChainLong", cf * P(x, y, 17.4))
+			put(root, "Arena_Leaf", cf * P(s * 6.2, 82.6, 0, s > 0 and 180 or 0), v3(6.2 / 8.35, 12.4 / 19, 1))
 		end
 	end
 end
@@ -384,7 +387,7 @@ local function dressSpot(spot, index)
 	for _, s in ipairs({ -1, 1 }) do
 		put(spot.model, "Chain", cf * P(s * 2.9, 3.4, 17.35), S(1, 1, 0.95))
 	end
-	put(spot.model, "Hypo_Sand", cf * P(0, 9, 0.04, index % 2 * 180))
+	put(spot.model, "Hypo_Sand", cf * P(0, 9, 0.1, index % 2 * 180)) -- весь холмик заметно выше плит: иначе край с ними рябит
 	for k = 1, 3 do
 		put(spot.model, "Straw", cf * P(math.sin(index * 5 + k * 2.1) * 2.6, 9 + math.cos(index * 3 + k * 2.1) * 3, 0.2, index * 40 + k * 117), ONE * (0.8 + k * 0.1))
 	end
@@ -442,10 +445,24 @@ end
 
 function ArenaHD.hall(hub)
 	local root, at = hub.model, hub.at
-	strip(root, { Floor = true, Ceiling = true, ExitVeil = true })
+	strip(root, { Ceiling = true, ExitVeil = true })
+	-- простая плита пола уходит вместе со стенами, под швами остаётся тёмное дно, а вокруг тёмный короб: сквозь щели в
+	-- кладке не светится небо
+	local floor = root:FindFirstChild("Floor")
+	if floor then
+		local size, dark = floor.Size, rgb(38, 28, 22)
+		Build.trim(root, "Shell", v3(size.X, 1, size.Z), floor.CFrame * CFrame.new(0, -0.1, 0), dark, Enum.Material.Slate)
+		for _, w in ipairs({ { size.X / 2, 0, 1, size.Z }, { -size.X / 2, 0, 1, size.Z }, { 0, size.Z / 2, size.X, 1 }, { 0, -size.Z / 2, size.X, 1 } }) do
+			Build.trim(root, "Shell", v3(w[3], Map.CEILING + 2, w[4]), floor.CFrame * CFrame.new(w[1], Map.CEILING / 2, w[2]), dark, Enum.Material.Slate)
+		end
+	end
 	for _, d in ipairs(root:GetChildren()) do
 		if d.Name == "Cell" then
 			strip(d, { PadGlow = true, Hatch = true })
+			local glow = d:FindFirstChild("PadGlow")
+			if glow then
+				glow.CFrame *= CFrame.new(0, -0.03 - Map.PAD_SUNK, 0) -- светится из щели вокруг платформы, ниже плит
+			end
 			local board = d:FindFirstChild("Board")
 			if board then
 				plaque(d, board)
@@ -455,8 +472,14 @@ function ArenaHD.hall(hub)
 		end
 	end
 	hallRoom(root, at)
-	for i = 0, Map.CELLS + 1 do
+	for i = 0, Map.SLOTS do
 		segment(root, at, i)
+	end
+	for hall = 1, Map.CELLS do
+		cell(root, at * Map.cell(hall))
+	end
+	for _, s in ipairs({ -1, 1 }) do -- первая арка освещена ярче всех: к ней идёт новичок
+		torch(root, at * Map.cell(1) * P(s * 8.75, 84.85, 6.8), { 26, 2.6, s > 0 })
 	end
 	for i, spot in ipairs(hub.spots) do
 		dressSpot(spot, i)

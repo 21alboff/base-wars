@@ -295,6 +295,8 @@ local function refreshSpot(player)
 	local trials = trialsOf(player)
 	local maxed = Rules.weaponNeed(trials.weapon) == nil
 	Hypogeum.dressSpot(hub.spots[s.spot], {
+		id = player.UserId,
+		mult = Rules.dummyMult(trials),
 		name = player.DisplayName or player.Name,
 		race = raceOf(player),
 		weapon = trials.weapon,
@@ -992,7 +994,9 @@ function Trials.enter(player)
 	player:SetAttribute("InTrials", true)
 	refreshSpot(player)
 	applyStick(player.Character, trialsOf(player).weapon)
-	task.spawn(toHub, player, s, spotStand(s)) -- сразу к своему манекену
+	-- у портала, лицом к первой арке: оттуда видно всё. Вошедшие вместе не встают друг в друга
+	local n = (s.spot or 1) - 1
+	task.spawn(toHub, player, s, hub.spawn * CFrame.new((n % 4 - 1.5) * 3, 0, (n // 4) * 3))
 	sendState(player, { entered = true })
 	return true
 end

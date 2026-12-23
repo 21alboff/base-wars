@@ -3435,7 +3435,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 				if top > 0.05 and low < 5 then
 					for hall = 1, Map.CELLS do
 						for r = 70, 98, 0.5 do -- от решётки через арку в галерею
-							local at = d.CFrame:PointToObjectSpace((CFrame.new(0, 40, 1500) * Map.polar(Map.cellAngle(hall), r)).Position + Vector3.new(0, d.Position.Y - 40, 0))
+							local at = d.CFrame:PointToObjectSpace((CFrame.new(0, 40, 1500) * Map.at(hall, r)).Position + Vector3.new(0, d.Position.Y - 40, 0))
 							steps += math.abs(at.X) < z.X / 2 + 1.5 and math.abs(at.Z) < z.Z / 2 + 1.5 and 1 or 0
 						end
 					end
@@ -3519,7 +3519,10 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			spots += m.Name == "Spot" and 1 or 0
 		end
 		check("мест бойцов 12, арок 10", spots == 12 and #Map.Spots == 12 and Map.CELLS == #Rules.Levels)
-		check("первая арка слева, если смотреть из комнаты на арену", Map.pad(1).Position.X > 60 and Map.pad(10).Position.X < -60)
+		check("первая арка прямо в главной комнате, остальные по порядку налево", (Map.at(1, Map.RING_IN).Position - Vector3.new(0, 0, Map.HALL.z1)).Magnitude < 0.01
+			and Map.pad(2).Position.X > 60 and Map.pad(10).Position.X < -60)
+		check("портал в лобби напротив лавки огра", Map.EXIT.Position.X > 55 and Map.SELLER.Position.X < -45 and math.abs(Map.EXIT.Position.Z - Map.SELLER.Position.Z) < 8
+			and Map.EXIT.LookVector.X < -0.99)
 		for i = 1, 10 do
 			local m = Map.pad(i).Position
 			for k = i + 1, 10 do
@@ -3698,6 +3701,42 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			step(0.2)
 			deliver()
 			check("сошёл с платформы: окна нет", not w.Visible)
+			do -- новичок: памятка, строка цели, дорожка и табличка ведут к первой арке, потом к манекену
+				require("ArenaGuide")
+				local g, fxs = pg.ArenaGuide, workspace:FindFirstChild("ArenaGuide")
+				local function tell(s)
+					s.inside, s.best = true, s.best or {}
+					State.OnClientEvent:__fire(s)
+					step(0.6)
+				end
+				local function arrows()
+					local n, onFloor = 0, true
+					for _, p in ipairs(fxs:GetChildren()) do
+						if p.Name == "Arrow" and p.Position.Y > 0 then
+							n += 1
+							onFloor = onFloor and math.abs(p.Position.Y - 40.2) < 0.05
+						end
+					end
+					return n, onFloor
+				end
+				local was_ = root.CFrame
+				root.CFrame = CFrame.new(0, 43.5, 1500) * Map.SPAWN
+				tell({ entered = true, weapon = 1, reached = 1 })
+				check("новичку при входе памятка", g.Enabled and g.Intro.Visible and not g.Goal.Visible and g.Intro.Ok.Size.Y.Offset >= 44)
+				g.Intro.Ok.Activated:__fire()
+				check("потом строка цели: первая арка", not g.Intro.Visible and g.Goal.Visible and string.find(g.Goal.Text.Text, "арке I:") ~= nil)
+				local n, onFloor = arrows()
+				check("дорожка лежит на полу и ведёт к арке (" .. n .. ")", n >= 10 and onFloor and fxs.Goal.Label.Enabled and string.find(fxs.Goal.Label.Text.Text, "Арка I") ~= nil)
+				tell({ weapon = 1, reached = 2, best = { 30 } })
+				check("оружие слабее арки: цель манекен", string.find(g.Goal.Text.Text, "Бейте свой манекен") ~= nil and fxs.Goal.Label.Text.Text == "Ваш манекен")
+				tell({ weapon = 2, reached = 2, best = { 30 } })
+				check("оружие подросло: цель вторая арка", string.find(g.Goal.Text.Text, "арка II,") ~= nil and arrows() >= 10)
+				tell({ weapon = 2, reached = 2, best = { 30 }, pad = { hall = 2, members = {} } })
+				check("на платформе подсказки молчат", not g.Goal.Visible and arrows() == 0)
+				tell({ weapon = 10, reached = 10, best = { 30, 1, 1, 1, 1, 1, 1, 1, 1, 30 } })
+				check("всё пройдено: цели нет", not g.Goal.Visible and arrows() == 0)
+				root.CFrame = was_
+			end
 			if short ~= "g" then
 				onPad(hall)
 				Request:__fire(A, "start")
@@ -3871,16 +3910,50 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		print(string.format("-- ui|%s|%s|%s|%s|%.2f", tostring(card.Visible), card.BossName.Text, card.BossTitle.Text, tostring(bar.Visible), bar.Fill.Size.X.Scale))
 	else
 		-- Манекен: удары растят силу палки, слишком частые не засчитываются
-		local dummy, near = nil, math.huge -- свой манекен: ближний к месту появления
-		for _, d in ipairs(c:GetDescendants()) do
-			if d.Name == "Манекен бойца" then
-				local far = (d.PrimaryPart.Position - root.Position).Magnitude
-				if far < near then
-					dummy, near = d, far
-				end
+		local dummy -- свой манекен: на месте написан его хозяин
+		for _, m in ipairs(c:GetChildren()) do
+			if m.Name == "Spot" and m:GetAttribute("Owner") == A.UserId then
+				dummy = m:FindFirstChild("Манекен бойца")
+				check("кнопка стойки есть и выключена, пока её не включит клиент хозяина", m.RackBoard:FindFirstChild("WeaponRack").Enabled == false)
 			end
 		end
-		check("манекен на месте, герой стоит перед ним", dummy ~= nil and near < 8)
+		check("манекен на месте, рядом с первой аркой", dummy ~= nil and (dummy.PrimaryPart.Position - (CFrame.new(0, 40, 1500) * Map.before(1)).Position).Magnitude < 24)
+		do -- вошёл у портала и смотрит на первую арку
+			local to = (CFrame.new(0, 40, 1500) * Map.at(1, Map.RING_IN)).Position - root.Position
+			check("герой входит у портала, лицом к первой арке", (root.Position - (CFrame.new(0, 43.5, 1500) * Map.SPAWN).Position).Magnitude < 6
+				and Vector3.new(to.X, 0, to.Z).Unit:Dot(root.CFrame.LookVector) > 0.99)
+		end
+		do -- дорожка к цели не проходит сквозь стены, колонны и манекены
+			local solid, bumps, worst = {}, 0, ""
+			for _, d in ipairs(c:GetDescendants()) do
+				if d:IsA("BasePart") and d.CanCollide and d.Name ~= "Floor" and d.Name ~= "Ceiling" and d.Position.Y - d.Size.Y / 2 < 45 then
+					table.insert(solid, d)
+				end
+			end
+			local ends = { Map.SPAWN.Position, (Map.Spots[1] * CFrame.new(0, 0, -15)).Position, (Map.Spots[7] * CFrame.new(0, 0, -15)).Position, Map.before(6).Position }
+			for hall = 1, Map.CELLS do
+				table.insert(ends, Map.pad(hall).Position)
+			end
+			for i, from in ipairs(ends) do
+				for k, to in ipairs(ends) do
+					local points = Map.path(from, to)
+					for n = 1, #points - 1 do
+						local len = (points[n + 1] - points[n]).Magnitude
+						for s = 0, len, 1 do
+							local at = CFrame.new(0, 43, 1500) * (points[n] + (points[n + 1] - points[n]) * (s / math.max(len, 0.01)))
+							for _, d in ipairs(solid) do
+								local p = d.CFrame:PointToObjectSpace(at)
+								if math.abs(p.X) < d.Size.X / 2 + 1 and math.abs(p.Y) < d.Size.Y / 2 and math.abs(p.Z) < d.Size.Z / 2 + 1 then
+									bumps += 1
+									worst = string.format("%d-%d %s %.0f,%.0f", i, k, d.Name, at.X, at.Z - 1500)
+								end
+							end
+						end
+					end
+				end
+			end
+			check("дорожка к цели нигде не упирается (" .. bumps .. " " .. worst .. ")", bumps == 0)
+		end
 		faceTo(dummy, 4)
 		clock += 1
 		Attack:__fire(A, "light", { dummy }, {})
@@ -4116,7 +4189,18 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		local B, hB, rB = join("Боря", 202, 9, 9)
 		local V, hV, rV = join("Вера", 303, 3, 5)
 		local G, _, rG = join("Гена", 404, 1, 1)
-		check("у каждого бойца свой манекен", (rB.Position - root.Position).Magnitude > 10 and (rV.Position - rB.Position).Magnitude > 10)
+		check("у каждого бойца свой манекен", (function()
+			local seen, n = {}, 0
+			for _, m in ipairs(hub():GetChildren()) do
+				local id = m:GetAttribute("Owner")
+				if m.Name == "Spot" and id then
+					n += seen[id] and 0 or 1
+					seen[id] = true
+				end
+			end
+			return n == 4
+		end)())
+		check("вошедшие вместе не стоят друг в друге", (rB.Position - root.Position).Magnitude > 2.5 and (rV.Position - rB.Position).Magnitude > 2.5)
 
 		onPad(5)
 		onPad(5, rG)

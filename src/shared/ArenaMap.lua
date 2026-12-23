@@ -5,13 +5,15 @@
 -- Оси обеих построек: +Z — к воротам чудовищ, +X — влево, если смотреть вдоль +Z. Ноль — центр арены.
 --
 --   Подземелье, вид сверху:            Арена, вид сверху:
---      арки I…X дугой вокруг арены        ворота чудовищ (+Z), над ними глашатай
---      5  6                               песок, радиус FLOOR
---    4      7                             решётка подъёмника, отсюда выходят герои
---    3      8                             трибуны кругом
---    2      9
---    1      10
---     главная комната (−Z)
+--      арки II…X дугой вокруг арены       ворота чудовищ (+Z), над ними глашатай
+--      6  7                               песок, радиус FLOOR
+--    5      8                             решётка подъёмника, отсюда выходят герои
+--    4      9                             трибуны кругом
+--    3      10
+--    2   1
+--  портал  главная комната (−Z)  огр
+--
+--   Арка I прямо в главной комнате, посреди северной стены: её новичок видит сразу. Остальные по порядку налево от неё.
 
 local ArenaMap = {}
 
@@ -27,35 +29,52 @@ ArenaMap.BARS = 67 -- решётка, за которой спит босс
 ArenaMap.SLEEP_AT = 61.5
 ArenaMap.PAD_AT, ArenaMap.PAD = 75.5, 12 -- платформа: расстояние от центра и сторона
 ArenaMap.PAD_REACH = 7.5 -- платформа с запасом в полтора шага: от середины до края по каждой стороне, углы тоже считаются
+ArenaMap.PAD_SUNK = 0.12 -- на столько ниже плит светится рамка платформы
 ArenaMap.CELL_STEP = 22.5 -- градусов на арку
-ArenaMap.CELL_FIRST = 78.75 -- середина первой арки
+ArenaMap.CELL_FIRST = 78.75 -- середина первого пролёта галереи
+ArenaMap.SLOTS = 11 -- пролёты галереи 0…11: в 1…9 арки II…X, остальные глухие
 ArenaMap.CELLS = 10
 ArenaMap.HALL = { x = 58, z0 = -122, z1 = -60 } -- главная комната: половина ширины, южная и северная стена
 
 -- Рамка на полу по углу: лицом (−Z рамки) от центра наружу. Угол 0 — в главную комнату.
--- Если смотреть из комнаты на арену, первая арка слева, десятая справа.
 function ArenaMap.polar(deg, r)
 	local a = rad(deg)
 	local out = Vector3.new(sin(a), 0, -cos(a))
 	return CFrame.lookAt(out * r, out * (r + 1))
 end
 
-function ArenaMap.cellAngle(hall)
-	return ArenaMap.CELL_FIRST + ArenaMap.CELL_STEP * (hall - 1)
+-- Пролёт галереи: угол середины. Если смотреть из комнаты на арену, первый слева.
+function ArenaMap.slotAngle(slot)
+	return ArenaMap.CELL_FIRST + ArenaMap.CELL_STEP * (slot - 1)
+end
+
+function ArenaMap.isOpenSlot(slot)
+	return slot >= 1 and slot < ArenaMap.CELLS
+end
+
+-- Рамка комнаты уровня: стена с аркой, решётка и платформа стоят в ней на расстояниях RING_IN, BARS и PAD_AT по −Z.
+-- У арок галереи это центр арены, а комната первой арки сдвинута к главной комнате: её арка в северной стене.
+local FIRST = CFrame.new(0, 0, ArenaMap.HALL.z1 + ArenaMap.RING_IN)
+function ArenaMap.cell(hall)
+	return hall == 1 and FIRST or ArenaMap.polar(ArenaMap.slotAngle(hall - 1), 0)
+end
+
+function ArenaMap.at(hall, r)
+	return ArenaMap.cell(hall) * CFrame.new(0, 0, -r)
 end
 
 function ArenaMap.pad(hall)
-	return ArenaMap.polar(ArenaMap.cellAngle(hall), ArenaMap.PAD_AT)
+	return ArenaMap.at(hall, ArenaMap.PAD_AT)
 end
 
--- Перед аркой в галерее, лицом к ней: сюда возвращаются из боя
+-- Перед аркой, лицом к ней: сюда возвращаются из боя
 function ArenaMap.before(hall)
-	return ArenaMap.polar(ArenaMap.cellAngle(hall), 92) * CFrame.Angles(0, math.pi, 0)
+	return ArenaMap.at(hall, 92) * CFrame.Angles(0, math.pi, 0)
 end
 
 -- Место существа в клетке: спит головой к решётке. dx, dz — его сдвиг в TrialRules.Levels
 function ArenaMap.bed(hall, dx, dz)
-	return ArenaMap.polar(ArenaMap.cellAngle(hall), ArenaMap.SLEEP_AT) * CFrame.new(-dx * 0.75, 0, (dz - 7) * 0.3)
+	return ArenaMap.at(hall, ArenaMap.SLEEP_AT) * CFrame.new(-dx * 0.75, 0, (dz - 7) * 0.3)
 end
 
 -- Места бойцов в главной комнате: рамка у стены, лицом в комнату. Манекен перед стойкой, боец перед манекеном.
@@ -65,21 +84,93 @@ ArenaMap.BAY = 23.2 -- пролёт свода; в каждом пролёте �
 ArenaMap.Spots = {}
 do
 	local h, bay = ArenaMap.HALL, ArenaMap.BAY
-	for _, x in ipairs({ bay - 5.7, bay + 5.7, 2 * bay - 5.7, 2 * bay + 5.7 }) do -- сначала ближе к статуе, напротив выхода
-		for _, s in ipairs({ -1, 1 }) do
-			table.insert(ArenaMap.Spots, CFrame.new(s * x, 0, h.z0) * CFrame.Angles(0, math.pi, 0))
-		end
-	end
-	for _, x in ipairs({ bay - 5.7, bay + 5.7 }) do -- ещё четыре у стены по сторонам от выхода
-		for _, s in ipairs({ -1, 1 }) do
+	local niches = { bay - 5.7, bay + 5.7, 2 * bay - 5.7 } -- угловые ниши пусты: там портал, лавка огра и проходы
+	for _, x in ipairs(niches) do -- сначала рядом с первой аркой: манекен и бой видны вместе
+		for _, s in ipairs({ 1, -1 }) do
 			table.insert(ArenaMap.Spots, CFrame.new(s * x, 0, h.z1))
 		end
 	end
+	for _, x in ipairs(niches) do -- потом у южной стены, по сторонам от статуи
+		for _, s in ipairs({ 1, -1 }) do
+			table.insert(ArenaMap.Spots, CFrame.new(s * x, 0, h.z0) * CFrame.Angles(0, math.pi, 0))
+		end
+	end
 end
-ArenaMap.SPAWN = CFrame.new(0, 0, -72) -- вход из лобби, лицом к манекенам
-ArenaMap.EXIT = CFrame.new(0, 0, -60.5)
+ArenaMap.EXIT = CFrame.new(57.5, 0, -106.5) * CFrame.Angles(0, rad(90), 0) -- портал в лобби: левая стена, напротив огра
+ArenaMap.SPAWN = CFrame.lookAt(Vector3.new(30, 0, -99), Vector3.new(0, 0, -60)) -- вход перед порталом: между колоннами видна первая арка
 ArenaMap.SELLER = CFrame.new(-50.5, 0, -101) * CFrame.Angles(0, rad(-84), 0) -- огр за прилавком у левой стены, лицом в комнату
 ArenaMap.PASSAGE = { z = -71.5, half = 7.5 } -- проходы из комнаты в галерею: середина и половина ширины
+
+-- Путь по полу подземелья: точки от from до to (обе в осях постройки) вокруг колонн, через проход и по дуге галереи.
+-- Дорожку к цели рисует клиент (ArenaGuide).
+local AISLE, BEHIND, GALLERY = -80, -91, 92 -- свободный ряд у северной стены; ряд колонн; середина галереи
+local PORCH = Vector3.new(0, 0, -72) -- перед первой аркой
+local function bearing(p) -- угол вокруг арены: 0 — главная комната, растёт налево
+	return math.deg(math.atan2(p.X, -p.Z)) % 360
+end
+local function inHall(p)
+	return math.abs(p.X) < ArenaMap.HALL.x and p.Z < ArenaMap.HALL.z1 + ArenaMap.RING_IN - ArenaMap.CELL_BACK
+end
+function ArenaMap.path(from, to)
+	local out = { Vector3.new(from.X, 0, from.Z) }
+	local function add(x, z)
+		table.insert(out, Vector3.new(x, 0, z))
+	end
+	-- из комнаты первой арки и в неё — только через саму арку
+	local goal, porch = to, ArenaMap.HALL.z1 - 1
+	if inHall(from) and from.Z > porch and not (inHall(to) and to.Z > porch) then
+		from = PORCH
+		add(from.X, from.Z)
+	elseif inHall(to) and to.Z > porch and not (inHall(from) and from.Z > porch) then
+		to = PORCH
+	end
+	local here, there = inHall(from), inHall(to)
+	local a, b = bearing(from), bearing(to)
+	if here and there then
+		local cross = (from.Z < BEHIND) ~= (to.Z < BEHIND) and from.X + (to.X - from.X) * (BEHIND - from.Z) / (to.Z - from.Z)
+		local blocked = false
+		for _, x in ipairs(cross and { -34.8, -11.6, 11.6, 34.8 } or {}) do
+			blocked = blocked or math.abs(cross - x) < 5
+		end
+		if blocked then -- между колоннами проходим прямо, а не наискосок сквозь них
+			add(from.Z < BEHIND and from.X or to.X, AISLE)
+		end
+	else
+		local s = (here and b or a) <= 180 and 1 or -1 -- ближний из двух проходов
+		if here and from.Z < AISLE - 4 then
+			add(from.X, AISLE)
+		end
+		local function door(back)
+			local points = { { 50, -79 }, { 62, ArenaMap.PASSAGE.z }, { 65, -65 } }
+			for i = 1, 3 do
+				local p = points[back and 4 - i or i]
+				add(s * p[1], p[2])
+			end
+		end
+		if here then
+			door(false)
+			a = s > 0 and 45 or 315
+		elseif there then
+			b = s > 0 and 45 or 315
+		end
+		local n = math.max(1, math.ceil(math.abs(b - a) / 11))
+		for i = here and 1 or 0, there and n - 1 or n do
+			local cf = ArenaMap.polar(a + (b - a) * i / n, GALLERY)
+			add(cf.X, cf.Z)
+		end
+		if there then
+			door(true)
+			if to.Z < AISLE - 4 then
+				add(to.X, AISLE)
+			end
+		end
+	end
+	add(to.X, to.Z)
+	if goal ~= to then
+		add(goal.X, goal.Z)
+	end
+	return out
+end
 
 ------------------------------------------------------------------
 -- Арена

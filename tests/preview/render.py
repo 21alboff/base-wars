@@ -31,6 +31,7 @@ MODULES = {
     "HypogeumLight": "src/shared/LightProfiles/Hypogeum.lua",
     "ArenaLight": "src/shared/LightProfiles/Arena.lua",
     "ArenaHub": "src/client/ArenaHub.client.lua",
+    "ArenaGuide": "src/client/ArenaGuide.client.lua",
     "UiFit": "src/client/UiFit.lua",
     "OneWindow": "src/client/OneWindow.lua",
     "Theme": "src/client/Theme.lua",

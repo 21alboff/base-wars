@@ -13,26 +13,26 @@ def halfcol(g, x, y, h, r, seed):
     for i in range(n): a, b = 1.8 + (h-3.6)*i/n, 1.8 + (h-3.6)*(i+1)/n; g.box('stone', tint(R_, BRICK if i in (1,3) else HY, BRICK2 if i in (1,3) else HY2, .7), (x-r, x+r), (y-.6, y+r), (a+.03, b-.03), low=False, bevel=.14)
     tbox(g, 'wall', (x-r, x+r), (y-.6, y+r), (1.8, h-1.8), 'BTD', wall=True); B(r*1.25, r*1.25, h-1.8, h-1.2, HYL); B(r*1.6, r*1.6, h-1.2, h, HY)
 # ---------- передняя стена с аркой уровня, лицом наружу, в галерею
-W = RI*TA + .05; c = (0, 6, 8, 6)
+ZV = 13.2  # выше стены закрыты сводом: их плоскость там не строим, иначе она рябит сквозь него
+W = RI*TA + .05; c = (0, 6, 6.2, 6)
 begin('Ring_Front'); g = Group('front'); g.T = T(0, RI)
-rows(g, (-W, W), (0, HI), 0, 13, 3.1, holes=[c], seed=61, bands=(3, 8), depth=1.1); lowwall(g, (-W, W), (0, HI), 0, [c])
-ring(g, c, -.6, .7, 1.7, 17, base=MAR, alt=HYL, key=GOLD, seed=62, bevel=.17, z0=0)
+rows(g, (-W, W), (0, HI), 0, 13, 3.1, holes=[c], seed=61, bands=(3, 8), depth=1.1); lowwall(g, (-W, W), (0, ZV), 0, [c])
+ring(g, c, 0, .7, 1.7, 17, base=MAR, alt=HYL, key=GOLD, seed=62, bevel=.17, z0=0)
 for s in (-1, 1):
-    g.box('stone', lin(MAR2), tuple(sorted((s*5.8, s*8.2))), (-.6, 1.1), (7.5, 8.2), skip='B', bevel=.14)
-    halfcol(g, s*(W - 1.35), 0, 13.2, 1.15, 63 + s)
+    g.box('stone', lin(MAR2), tuple(sorted((s*5.8, s*8.2))), (-.6, 1.1), (5.7, 6.4), skip='B', bevel=.14)
+    halfcol(g, s*(W - 1.9), 0, 13.2, 1.15, 63 + s)
     x = s*11.4  # щит со скрещёнными мечами над доской и факелом
     for q in (-1, 1): g.prism('gold', lin((168,170,178)), [(x + q*(-1.9) + k*.16, 10.0) for k in (-1, 1)] + [(x + q*1.9 + .16, 13.6), (x + q*2.05, 14.1), (x + q*1.9 - .16, 13.7)], (.0, .32), .03, low='')
     disc(g, 'gold', BRZL, x, 12.0, 1.55, (0, .5)); disc(g, 'plaster', PLRED, x, 12.0, 1.25, (0, .56), 0); disc(g, 'gold', GOLD, x, 12.0, .45, (0, .85), .12)
     for i in range(8): a = math.pi*i/4; g.prism('gold', lin(GOLD), [(x + r_*math.cos(a+d), 12.0 + r_*math.sin(a+d)) for r_, d in ((.5,-.2), (1.15,0), (.5,.2))], (0, .62), .02, low='')
     g.quad([(x + 1.55*math.cos(2*math.pi*i/12), .5, 12 + 1.55*math.sin(2*math.pi*i/12)) for i in range(12)][::-1])
-g.box('gold', lin(BRZ), (-4.7, 4.7), (.3, 1.35), (15.5, 18.0), skip='B', bevel=.12); g.box('stone', lin((56,42,40)), (-4.35, 4.35), (.5, 1.42), (15.8, 17.7), low=False, bevel=.04)  # место для имени уровня
+g.box('gold', lin(BRZ), (-4.7, 4.7), (.3, 1.35), (13.7, 16.2), skip='B', bevel=.12); g.box('stone', lin((56,42,40)), (-4.35, 4.35), (.5, 1.42), (14.0, 15.9), low=False, bevel=.04)  # место для имени уровня
 g = Group('frontin'); g.T = T(0, RI); reveal(g, c, -2.2, 0, base=HYL, alt=HY, seed=64); blockrow(g, (-6, 6), (-2.2, 1.6), (0, .22), 5, HYL, HY, 65, skip='BD')
 # ---------- наружная стена, лицом внутрь: ниша с крашеной штукатуркой и лавкой
 W2 = RO*TA + .1; n_ = (0, 7.5, 6.5, 5.5)
 begin('Ring_Out'); g = Group('outer'); g.T = T(0, RO) @ RZ(180)
-rows(g, (-W2, W2), (0, HI), 0, 13, 3.1, holes=[n_], seed=71, bands=(3, 8), depth=1.1); lowwall(g, (-W2, W2), (0, HI), 0, [n_]); ring(g, n_, -.4, .3, 1.25, 21, key=HYL, seed=72)
-for s in (-1, 1): halfcol(g, s*(W2 - .05), 0, 13.2, 1.3, 73 + s)
-g = Group('outin'); g.T = T(0, RO) @ RZ(180); D = -1.5; reveal(g, n_, D, 0, seed=74); P = [(-7.5,0)] + [(-7.5*math.cos(math.pi*i/10), 6.5 + 5.5*math.sin(math.pi*i/10)) for i in range(11)] + [(7.5,0)]
+rows(g, (-W2, W2), (0, HI), 0, 13, 3.1, holes=[n_], seed=71, bands=(3, 8), depth=1.1); lowwall(g, (-W2, W2), (0, ZV), 0, [n_]); ring(g, n_, 0, .3, 1.25, 21, key=HYL, seed=72)
+g = Group('outin'); g.T = T(0, RO) @ RZ(180); D = -1.5; reveal(g, n_, D, 0, seed=74); P = [(-7.7,0)] + [(-7.7*math.cos(math.pi*i/8), 6.5 + 5.7*math.sin(math.pi*i/8)) for i in range(9)] + [(7.7,0)]  # с запасом за края проёма: иначе по дуге светятся щели
 g.solid('plaster', lin(PLRED), [[V3((8,D,2.8)), V3((-8,D,2.8)), V3((-8,D,13)), V3((8,D,13))]], 0); g.solid('plaster', lin((58,40,38)), [[V3((8,D,0)), V3((-8,D,0)), V3((-8,D,2.8)), V3((8,D,2.8))]], 0); g.quad([(a, D, b) for a, b in P])
 for z in (2.75, 3.1): g.box('gold', lin((206,160,84)), (-7.6, 7.6), (D, D+.03), (z, z+.14), low=False, bevel=0)
 def gladiator(g, x, s, col):  # роспись: силуэт бойца со щитом и мечом
@@ -57,6 +57,7 @@ for i in range(m): t0, t1 = math.pi*i/m + .008, math.pi*(i+1)/m - .008; g.prism(
 for i in range(10):
     p, q, P, Q_ = (E(math.pi*j/10, d) for d in (-.75, .3) for j in (i, i+1)); f = lambda a_, yy: (a_[0], yy, a_[1]); t = i*2.4; face(g, 'vous', [f(p,-.95), f(q,-.95), f(q,.95), f(p,.95)], [(t,0), (t+2.4,0), (t+2.4,1.9), (t,1.9)], V3((-(p[0]+q[0])/2, 0, ZS - (p[1]+q[1])/2)))
     for s in (-1, 1): face(g, 'vous', [f(p,s*.95), f(q,s*.95), f(Q_,s*.95), f(P,s*.95)], [(t,0), (t+2.4,0), (t+2.4,1.05), (t,1.05)], (0,s,0))
+g = Group('rcol'); g.T = RZ(-11.25) @ T(0, RO/math.cos(math.radians(11.25))) @ RZ(180); halfcol(g, 0, 0, 13.2, 1.3, 73)  # столб под аркой один на стык
 # ---------- пол сегмента: плиты веером
 begin('Ring_Floor'); g = Group('rfloor'); RR = random.Random(83); FP = lambda s, y, z=0: V3((s*y*TA, y, z)); g.solid('stone', lin((172,140,96)), [[FP(-1,RI,-.16), FP(1,RI,-.16), FP(1,RO,-.16), FP(-1,RO,-.16)]], 0)
 for j in range(4):
@@ -67,12 +68,16 @@ face(g, 'floor', [FP(-1,RI), FP(1,RI), FP(1,RO), FP(-1,RO)], [(p.x, p.y) for p i
 begin('Cell_Side'); g = Group('cside'); L = (RI - 1.6 - CB)/math.cos(math.radians(11.25)); g.T = RZ(-11.25) @ T(-.9, CB/math.cos(math.radians(11.25)) + L/2) @ RZ(90)  # правая стена, лицом в комнату; левая это её отражение, поэтому стена симметрична
 rows(g, (-L/2, L/2), (0, HI), 0, 13, 3.0, seed=91, bands=(3, 8), depth=.9); lowwall(g, (-L/2, L/2), (0, HI), 0)
 begin('Cell_SideL'); g = Group('csidel'); g.T = RZ(11.25) @ T(.9, CB/math.cos(math.radians(11.25)) + L/2) @ RZ(-90); rows(g, (-L/2, L/2), (0, HI), 0, 13, 3.0, seed=92, bands=(3, 8), depth=.9); lowwall(g, (-L/2, L/2), (0, HI), 0)
-begin('Cell_Back'); g = Group('cback'); g.T = T(0, CB); WB = CB*TA + .2; cb = (0, 7, 5.5, 6); rows(g, (-WB, WB), (0, HI), 0, 13, 3.0, holes=[cb], seed=93, bands=(3,8), depth=1.0); lowwall(g, (-WB, WB), (0, HI), 0, [cb]); ring(g, cb, -.4, .4, 1.4, 19, key=HYL, seed=94)
+begin('Cell_Back'); g = Group('cback'); g.T = T(0, CB); WB = CB*TA + .2; cb = (0, 7, 5.5, 6); rows(g, (-WB, WB), (0, HI), 0, 13, 3.0, holes=[cb], seed=93, bands=(3,8), depth=1.0); lowwall(g, (-WB, WB), (0, HI), 0, [cb]); ring(g, cb, 0, .4, 1.4, 19, key=HYL, seed=94)
 g = Group('cbackin'); g.T = T(0, CB); reveal(g, cb, -1.2, 0, seed=95); g.solid('plaster', lin((86,30,30)), [[V3((8,-1.2,0)), V3((-8,-1.2,0)), V3((-8,-1.2,12)), V3((8,-1.2,12))]], 0); P = [(-7,0)] + [(-7*math.cos(math.pi*i/8), 5.5 + 6*math.sin(math.pi*i/8)) for i in range(9)] + [(7,0)]; g.quad([(a, -1.2, b) for a, b in P])
 RR = random.Random(96)  # следы когтей
 for k in range(5):
     x0, z0, a = RR.uniform(-4.5,4), RR.uniform(3,8), RR.uniform(-.4,.4)
     for i in range(4): p = [(x0 + i*.42 + t*2.2*math.sin(a), z0 - t*2.6 + i*.1) for t in (0, .5, 1)]; flat(g, 'plaster', lin((206,176,142)), [(p[0][0]-.02,-1.15,p[0][1]), (p[1][0]-.09,-1.15,p[1][1]), (p[2][0],-1.15,p[2][1]), (p[1][0]+.09,-1.15,p[1][1])])
+begin('Cell_Front'); g = Group('cfront'); g.T = T(0, RI - 2.2) @ RZ(180); WF = (RI - 2.2)*TA - .6; rows(g, (-WF, WF), (0, HI), 0, 13, 3.0, holes=[c], seed=99, bands=(3, 8), depth=.9); lowwall(g, (-WF, WF), (0, HI), 0, [c]); ring(g, c, 0, .35, 1.3, 17, key=HYL, seed=100, z0=0)  # передняя стена изнутри
+begin('Cell_Floor'); g = Group('cfloor'); HP = 6.5; Y0_, Y1_ = PAD_ - HP, PAD_ + HP  # пол комнаты, вокруг платформы вырез
+for q in ([(-CB*TA, CB), (CB*TA, CB), (Y0_*TA, Y0_), (-Y0_*TA, Y0_)], [(-Y1_*TA, Y1_), (Y1_*TA, Y1_), (RI*TA, RI), (-RI*TA, RI)], [(HP, Y0_), (Y0_*TA, Y0_), (Y1_*TA, Y1_), (HP, Y1_)], [(-Y0_*TA, Y0_), (-HP, Y0_), (-HP, Y1_), (-Y1_*TA, Y1_)]):
+    g.solid('stone', lin((164,142,114)), [[V3((a, b, 0)) for a, b in q]], 0); face(g, 'floor', [(a, b, 0) for a, b in q], q, (0,0,1))
 begin('Cell_Roof'); g = Group('croof'); HC_ = 6.6; RR = random.Random(97)  # плоский потолок на балках, над платформой открытый люк
 def beam(x, y, z, c): g.box('wood', lin(c), x, y, z, skip='T', bevel=.12)
 for y0, y1 in ((CB, PAD_-HC_), (PAD_+HC_, RI)):
@@ -98,7 +103,7 @@ for r, c_, z in ((3.6, GOLD, .53), (3.3, (128,38,32), .54), (1.35, GOLD, .56), (
 for i in range(12): a = math.pi*i/6; fl('gold', lin(GOLD), [(1.5*math.cos(a-.16), 1.5*math.sin(a-.16)), (1.5*math.cos(a+.16), 1.5*math.sin(a+.16)), (3.05*math.cos(a), 3.05*math.sin(a))], .55)
 for sx in (-1, 1):
     for sy in (-1, 1): g.box('gold', lin(IRONL), (sx*5.5-.32, sx*5.5+.32), (sy*5.5-.32, sy*5.5+.32), (.6, 1.5), skip='D', bevel=.12)
-begin('Cell_Bars'); g = Group('cbars'); g.T = T(0, BARS_); WB = BARS_*TA - .3; NB = 13
+begin('Cell_Bars'); g = Group('cbars'); g.T = T(0, BARS_); WB = BARS_*TA - 1.1; NB = 13
 for i in range(NB): x = -WB + .3 + (2*WB-.6)*i/(NB-1); g.box('gold', tint(RR, IRONC, (112,74,52), .6), (x-.2, x+.2), (-.2, .2), (0, HI-3), skip='TD', bevel=.07); g.box('gold', lin(IRONL), (x-.3, x+.3), (-.3, .3), (8.6, 9.1), low=False, bevel=.1)
 for z in (1.0, 6.0, 12.0): g.box('gold', lin(IRONC), (-WB, WB), (-.32, .32), (z, z+.55), skip='LR', bevel=.09)
 g.box('gold', lin(IRONL), (-1.5, 1.5), (-.4, .6), (5.4, 7.2), bevel=.12); g.prism('gold', lin((40,34,34)), [(-.2,5.8), (.2,5.8), (.3,6.6), (0,6.9), (-.3,6.6)], (.5, .64), 0, low='')
@@ -128,14 +133,26 @@ g.lathe('gold', lin(GOLD), [(1.5, 15.6), (.9, 16.4), (.5, 16.9), (.75, 17.4), (.
 for s in (-1, 1):  # собранные занавеси у задних колонн и полотнище за троном
     surf(g, 'cloth', lambda u, v: lin(GOLD) if v < .04 else lin(PUR if int(u*12) % 2 else PUR2), lambda u, v, s=s: V3((s*(8.4 - (3.4*(1 - .72*math.sin(math.pi*min(1, v*1.3))*.9))*u) , -8.3 + .22*math.sin(u*math.pi*9), 11*v)), (48, 18), (14, 5), two=True, size=(4, 11))
 surf(g, 'cloth', lambda u, v: lin((150,36,34)) if .08 < u < .92 else lin(GOLD), lambda u, v: V3((-4.4 + 8.8*u, -8.75 + .12*math.sin(u*math.pi*8), 11*v)), (40, 8), (10, 1), size=(9, 11))
+# ---------- первая арка: пролёт северной стены главной комнаты, лицом в +y, в комнату; ширина пролёта 23.2, пята свода 10
+trims.sheet[0] = 'S'; begin('Hypo_WallArch'); g = Group('arch1'); XA = 11.6; c = (0, 6, 6.2, 6)
+rows(g, (-XA, XA), (0, HI), 0, 13, 3.1, holes=[c], seed=131, bands=(3, 8), depth=1.1); lowwall(g, (-XA, XA), (0, HI), 0, [c]); ring(g, c, 0, .8, 1.6, 17, base=MAR, alt=HYL, key=GOLD, seed=132, bevel=.17, z0=0)
+for s in (-1, 1):
+    halfcol(g, s*8.75, 0, 13.2, .8, 133 + s); g.box('stone', lin(MAR2), tuple(sorted((s*5.8, s*7.9))), (-.6, 1.2), (5.7, 6.4), skip='B', bevel=.14)
+blockrow(g, (-9.6, 9.6), (-.3, 1.5), (13.2, 13.75), 7, HYL, HY, 134, skip='B')
+g.box('gold', lin(BRZ), (-4.7, 4.7), (.3, 1.35), (13.7, 16.2), skip='B', bevel=.12); g.box('stone', lin((56,42,40)), (-4.35, 4.35), (.5, 1.42), (14.0, 15.9), low=False, bevel=.04)  # имя уровня
+for s in (-1, 1):
+    x = s*7.1; disc(g, 'gold', BRZL, x, 15.2, 1.3, (0, .5)); disc(g, 'plaster', PLRED, x, 15.2, 1.05, (0, .56), 0); disc(g, 'gold', GOLD, x, 15.2, .4, (0, .85), .12)
+    for i in range(8): a = math.pi*i/4; g.prism('gold', lin(GOLD), [(x + r_*math.cos(a+d), 15.2 + r_*math.sin(a+d)) for r_, d in ((.45,-.2), (.95,0), (.45,.2))], (0, .62), .02, low='')
+    g.quad([(x + 1.3*math.cos(2*math.pi*i/12), .5, 15.2 + 1.3*math.sin(2*math.pi*i/12)) for i in range(12)][::-1])
+g = Group('arch1in'); reveal(g, c, -2.2, 0, base=HYL, alt=HY, seed=135); blockrow(g, (-6, 6), (-2.2, 1.6), (0, .22), 5, HYL, HY, 136, skip='BD')
 # ---------- вход из главной комнаты: стена пролёта с проходом и клин между комнатой и галереей; в осях комнаты (y вглубь)
 trims.sheet[0] = 'S'
 def mouth(name, sg):
     begin(name); c = (-4*sg, 7.5, 7.6, 7.5); X = 15.5
     for k, (g, h) in enumerate(((Group(name + 'a'), c), (Group(name + 'b'), (-c[0],) + c[1:]))):  # лицом в комнату и лицом в клин
-        if k: g.T = T(0, -2) @ RZ(180)
-        rows(g, (-X, X), (0, HI), 0, 13, 3.1, holes=[h], seed=111 + k, bands=(3, 8), depth=.9); lowwall(g, (-X, X), (0, HI), 0, [h]); ring(g, h, -.4, .5, 1.6, 21, base=HYL, alt=HY, key=GOLD, seed=113 + k)
-    g = Group(name + 'in'); reveal(g, c, -2, 0, seed=115)
+        if k: g.T = T(0, -2.12) @ RZ(180)
+        rows(g, (-X, X), (0, HI), 0, 13, 3.1, holes=[h], seed=111 + k, bands=(3, 8), depth=.9); lowwall(g, (-X, X), (0, HI), 0, [h]); ring(g, h, 0, .5, 1.6, 21, base=HYL, alt=HY, key=GOLD, seed=113 + k)
+    g = Group(name + 'in'); reveal(g, c, -2.12, 0, seed=115)
 def wedge(name, sg):
     begin(name); A, B, C_ = (60, 84), (72.1, 72.1), (60, 60.2); f = lambda p, z: V3((sg*p[0], p[1], z)); L = math.hypot(B[0]-A[0], B[1]-A[1])/2
     g = Group(name + 'w'); g.T = T(sg*(A[0]+B[0])/2, (A[1]+B[1])/2) @ RZ(sg*135); rows(g, (-L, L), (0, HI), 0, 13, 3.1, seed=116, bands=(3, 8), depth=1); lowwall(g, (-L, L), (0, HI), 0)
@@ -146,6 +163,6 @@ def wedge(name, sg):
         a, b = E(math.pi*i/m), E(math.pi*(i+1)/m); q = [P(a[0], a[1]), P(b[0], b[1]), P(b[0], HI), P(a[0], HI)]; nn = (q[1]-q[0]).cross(q[2]-q[0]); q = q if nn.y > 0 else q[::-1]; g.solid('stone', lin(HY), [q], 0); face(g, 'wall', q, [((p.xy.to_3d()-P(0,0)).length*(1 if p.x*sg > rm*.7 else -1), min(21, p.z)) for p in q], (-sg, 1, 0))
 import setkit
 mouth('Ring_MouthR', 1); mouth('Ring_MouthL', -1); wedge('Ring_WedgeR', 1); wedge('Ring_WedgeL', -1)
-setkit.DENSITY.update(cpad=1.2, imp=.75, iroof=.7, outin=1.3, front=1.2)
-MODEL['Cell_Room'] = [q for n in ('Cell_Side', 'Cell_SideL', 'Cell_Back', 'Cell_Roof') for q in MODEL.pop(n)]  # одна сетка на комнату
+setkit.DENSITY.update(cpad=1.2, imp=.75, iroof=.7, outin=1.3, front=1.2, arch1=1.2)
+MODEL['Cell_Room'] = [q for n in ('Cell_Side', 'Cell_SideL', 'Cell_Back', 'Cell_Front', 'Cell_Roof') for q in MODEL.pop(n)]  # одна сетка на комнату
 kit.FILL = True; finish('Ring', out, tex, '_ring.glb', cage=.4, ray=1.1)

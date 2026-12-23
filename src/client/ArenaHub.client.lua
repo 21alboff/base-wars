@@ -265,7 +265,9 @@ local function collect(h)
 			end
 			if reach then
 				local fire = name == "Arena_Flame" and (d.Name == "Torch" and "outer" or "core") or nil
-				table.insert(shown.list, { part = d, pos = d.Position, reach = reach, fire = fire, color = d.Color, clear = d.Transparency })
+				-- кладка и пол повторяют простые стены: пока видны те, сетки прячем, иначе они рябят друг сквозь друга
+				local double = name ~= nil and reach == REACH.wall
+				table.insert(shown.list, { part = d, pos = d.Position, reach = reach, fire = fire, color = d.Color, clear = d.Transparency, double = double })
 			end
 		end
 	end
@@ -295,7 +297,7 @@ local function thin(h)
 		if lite ~= shown.lite and e.fire == "outer" then
 			e.part.Color, e.part.Transparency = lite and PLAIN_FIRE or e.color, lite and 0 or e.clear
 		end
-		local hide = (e.pos - eye).Magnitude > e.reach * (lite and 1 or FULL) or lite and e.fire == "core"
+		local hide = (e.pos - eye).Magnitude > e.reach * (lite and 1 or FULL) or lite and e.fire == "core" or e.double and not loaded.hall
 		if hide ~= e.hide then
 			e.hide = hide
 			e.part.LocalTransparencyModifier = hide and 1 or 0
@@ -315,13 +317,13 @@ local function thin(h)
 	shown.lite = lite
 end
 
-local thinAt = 0
+local thinAt, thinLoaded = 0, false
 RunService.Heartbeat:Connect(function()
 	local t = os.clock()
-	if t - thinAt < 0.35 or not state or not state.inside or state.arena then
+	if t - thinAt < 0.35 and thinLoaded == loaded.hall or not state or not state.inside or state.arena then
 		return
 	end
-	thinAt = t
+	thinAt, thinLoaded = t, loaded.hall
 	local h = hub()
 	if h and workspace.CurrentCamera then
 		thin(h)
