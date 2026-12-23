@@ -22,7 +22,7 @@ end
 
 local stopLife = nil
 local shown = nil -- что включено: раса, место и лёгкая графика
-local lit = nil -- база, свет которой стоит: { origin, radius }
+local lit = nil -- база, свет которой стоит: { name, origin, radius }
 
 local function stop()
 	shown = nil
@@ -38,8 +38,9 @@ end
 local function on(race, origin, key)
 	local land = HomeWorlds.get(race)
 	-- свет первым: живность и погода собираются дольше, а кадр после переноса должен быть уже правильным
-	light(not land.classic and race or nil)
-	lit = { origin = origin, radius = land.radius }
+	local name = not land.classic and race or nil
+	light(name)
+	lit = { name = name, origin = origin, radius = land.radius }
 	stop()
 	shown = key
 	if land.classic then
@@ -99,8 +100,11 @@ local function check()
 			on(race, origin, key)
 		end
 	elseif lit and not near(root, lit.origin, lit.radius) then
+		-- гасим только свой свет: из замка можно попасть сразу на Арену, и её свет к этому кадру уже стоит
+		if lit.name and LightDirector.current() == lit.name then
+			light(nil)
+		end
 		lit = nil
-		light(nil)
 		stop()
 	end
 end

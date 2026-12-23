@@ -228,6 +228,10 @@ local resultMatch = nil -- матч, в котором уже прозвучал
 local endedAt = nil
 
 local function lobbyRace()
+	local home = player:GetAttribute("HomeRace") -- в замке, своём или чужом, играет тема этого замка
+	if home and Bank.Music[home] then
+		return home
+	end
 	local race = player:GetAttribute("Race")
 	if race and Bank.Music[race] then
 		return race
@@ -307,7 +311,7 @@ player:GetAttributeChangedSignal("MatchIntro"):Connect(function()
 	end
 end)
 
-for _, name in ipairs({ "Race", "BossMusic", "InTrials", "IntroMusic" }) do
+for _, name in ipairs({ "Race", "HomeRace", "BossMusic", "InTrials", "IntroMusic" }) do
 	player:GetAttributeChangedSignal(name):Connect(function()
 		setMusic(pickMusic())
 	end)
