@@ -679,6 +679,7 @@ local function lightAttack()
 		return
 	end
 	attackQueued = false
+	local prevCombo, prevAttack = combo, lastAttack
 	if now - lastAttack <= H.light.comboWindow then
 		combo = combo % #H.light.mults + 1
 	else
@@ -704,7 +705,12 @@ local function lightAttack()
 	local gen = inputGen
 	task.delay(H.light.hitDelay, function()
 		if not alive() or gen ~= inputGen then
-			return -- после сброса жестов (меню, фокус, смерть) замах не бьёт
+			-- после сброса жестов (меню, фокус, смерть) замах не бьёт. Сервер о нём не узнал, поэтому и счёт серии
+			-- возвращаем: иначе здесь был бы третий удар, а на сервере второй (отчёт dot 199)
+			if lastAttack == now then
+				combo, lastAttack = prevCombo, prevAttack
+			end
+			return
 		end
 		local targets = findTargets()
 		if staff then

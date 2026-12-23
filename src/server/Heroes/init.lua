@@ -1264,6 +1264,7 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 		hitLimit = finisher and weapon.finisherTargets or weapon.targets
 	end
 	local hitCount = 0
+	local struck = false -- взмах уже ранил существо
 	local boltTo = nil
 
 	local seen = {}
@@ -1309,7 +1310,8 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 						if dealt > 0 then
 							-- показываем, сколько прошло на самом деле: каменная кожа голема режет, раскрытый получает вдвое
 							broadcastHit(player, target, troot.Position, math.floor(dealt + 0.5), note or ((crit or lucky) and "crit" or kind))
-							Skills.afterSwordHit(player, target, dealt)
+							Skills.afterSwordHit(player, target, dealt, not struck)
+							struck = true
 							if sword.lifesteal then
 								Heroes.heal(player, dealt * sword.lifesteal) -- рунный меч
 							end

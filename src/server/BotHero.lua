@@ -262,7 +262,8 @@ local function staffBolt(b, to)
 	local remote = staffRemote()
 	local orb = b.model:FindFirstChild("Orb")
 	if remote and orb then
-		remote:FireAllClients(nil, orb.Position, to, false)
+		b.shots = (b.shots or 0) % #Config.Hero.light.mults + 1
+		remote:FireAllClients(nil, orb.Position, to, b.shots == #Config.Hero.light.mults) -- третий заряд крупнее, как у игрока
 	end
 end
 
