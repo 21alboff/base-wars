@@ -4019,6 +4019,20 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		end
 		do -- стойка за манекеном: имя, раса, своё оружие цветное, остальное тёмное
 			local rack = dummy.Parent.Rack:GetChildren()
+			if RACE == "hd" then -- сетки оружия приехали позже остальных: простое на стойках сменилось
+				local AW, fake = require("ArenaWeapons"), Instance.new("Part")
+				check("пока сеток оружия нет, на стойке простое", dummy.Parent.Rack:FindFirstChild("ArmSpare") ~= nil)
+				for i = 1, 10 do
+					AW.publish(i, fake, 0, nil)
+				end
+				step(1.2)
+				local spare = 0
+				for _, d in ipairs(c:GetDescendants()) do
+					spare += d.Name == "ArmSpare" and 1 or 0
+				end
+				check("сетки оружия приехали: простых не осталось (" .. spare .. ")", spare == 0)
+				rack = dummy.Parent.Rack:GetChildren()
+			end
 			check("на стойке десять видов оружия, на табличке имя", #rack == (RACE == "hd" and 11 or 20) and string.find(dummy.Parent.Plate.Sign.Text.Text, "Аня") ~= nil)
 		end
 		check("при росте надпись над манекеном", last("Hit", function(d) return d.note and string.find(d.note, "Новое оружие") ~= nil end) ~= nil)

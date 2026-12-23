@@ -1284,6 +1284,7 @@ RunService.Heartbeat:Connect(function(dt)
 	-- Табличка и полоска прокачки обновляются не чаще раза в полсекунды, чтобы частые удары не спамили сеть
 	if boardAcc >= 0.5 then
 		boardAcc = 0
+		ArenaHD.rearm() -- подробное оружие приехало: на стойках и прилавке оно сменяет простое
 		for player, s in pairs(sessions) do
 			local t = trialsOf(player)
 			local look = Rules.weaponLook(t)

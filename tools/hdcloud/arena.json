@@ -400,46 +400,6 @@
   {
    "name": "Arena_Wall_T",
    "yaw": 180
-  },
-  {
-   "name": "Arena_Weapon_1",
-   "yaw": 180
-  },
-  {
-   "name": "Arena_Weapon_10",
-   "yaw": 180
-  },
-  {
-   "name": "Arena_Weapon_2",
-   "yaw": 180
-  },
-  {
-   "name": "Arena_Weapon_3",
-   "yaw": 180
-  },
-  {
-   "name": "Arena_Weapon_4",
-   "yaw": 180
-  },
-  {
-   "name": "Arena_Weapon_5",
-   "yaw": 180
-  },
-  {
-   "name": "Arena_Weapon_6",
-   "yaw": 180
-  },
-  {
-   "name": "Arena_Weapon_7",
-   "yaw": 180
-  },
-  {
-   "name": "Arena_Weapon_8",
-   "yaw": 180
-  },
-  {
-   "name": "Arena_Weapon_9",
-   "yaw": 180
   }
  ]
 }

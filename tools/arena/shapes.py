@@ -5,7 +5,7 @@ from scenekit import *
 import json, shutil, glob
 D, OUT = sys.argv[1], sys.argv[2]; ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
 SKIN = {'hy': 'HypogeumSkin', 'ri': 'ArenaRingSkin', 'co': 'ArenaSkin', 'pr': 'ArenaPropsSkin', 'pb': 'ArenaGoodsSkin', 'pe': 'ArenaPeopleSkin', 'og': 'ArenaSmithSkin'}
-SKIP = ('pr/Dummy', 'pr/Statue', 'pr/Flame', 'pe/', 'co/Arena_Pennant')  # старые варианты, огонь без картинки, люди в позах ниже
+SKIP = ('pr/Weapon_', 'pr/Dummy', 'pr/Statue', 'pr/Flame', 'pe/', 'co/Arena_Pennant')  # старые варианты, огонь без картинки, люди в позах ниже
 rows = {}
 def asset(n): return n if n.startswith('Arena_') else 'Arena_' + n
 def note(n, skin, lo, hi, joint=None, extra=None):
