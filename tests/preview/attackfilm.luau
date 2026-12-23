@@ -403,10 +403,10 @@ local function entrance(name, title)
 		return CFrame.new(0, 0, away)
 	end
 	actor.onStep = giant and function(at, power)
-		Creep.stomp(at, 0.75 * power, 0)
+		Creep.stomp(at, 0.75 * power, 0, true)
 	end or function(_, at, fast)
 		if fast > 0.3 then
-			Creep.paw(V3(at.X, 0, at.Z), V3(0, 0, 1), s)
+			Creep.paw(V3(at.X, 0, at.Z), V3(0, 0, 1), s, true)
 		end
 	end
 	local mouth = giant and { 2.8, -1.7, 0 } or boar and { 0.2, -2.6, 8 } or { 0.55, -2.9, 14 }

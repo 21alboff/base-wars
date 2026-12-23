@@ -120,44 +120,6 @@ local function dust(pos, count, width)
 	puff:Emit(amount(count))
 end
 
--- камешки подпрыгивают на песке от гула
-local pebbles = {}
-local function jumpPebble(center)
-	if #pebbles >= amount(14) then
-		return
-	end
-	local s = rng:NextNumber(0.25, 0.6)
-	local p = ghost("Pebble", Vector3.new(s, s, s),
-		CFrame.new(center + Vector3.new(rng:NextNumber(-16, 16), s / 2, rng:NextNumber(-14, 18))) * CFrame.Angles(rng:NextNumber(0, 6), rng:NextNumber(0, 6), 0))
-	p.Color, p.Material, p.Transparency = Color3.fromRGB(150, 124, 86), Enum.Material.Slate, 0
-	table.insert(pebbles, { part = p, v = -rng:NextNumber(9, 22), floor = center.Y + s / 2, rest = nil })
-end
-
-local function stepEffects(dt)
-	for i = #pebbles, 1, -1 do
-		local b = pebbles[i]
-		if b.rest then
-			b.rest -= dt
-			if b.rest <= 0 then
-				b.part:Destroy()
-				table.remove(pebbles, i)
-			end
-		else
-			b.v += 90 * dt
-			local cf = b.part.CFrame + Vector3.new(0, -b.v * dt, 0)
-			if cf.Y <= b.floor then
-				cf = cf + Vector3.new(0, b.floor - cf.Y, 0)
-				if b.v > 14 then
-					b.v = -b.v * 0.25 -- один-два отскока
-				else
-					b.rest = 1.2
-				end
-			end
-			b.part.CFrame = cf * CFrame.Angles(dt * 5, 0, dt * 3)
-		end
-	end
-end
-
 ------------------------------------------------------------------
 -- Копии просыпающихся существ
 ------------------------------------------------------------------
@@ -233,7 +195,7 @@ local function buildPuppet(model, pup)
 	local hd = copy:FindFirstChild("HD")
 	if Bosses.isGiant(rig.look) then
 		pup.giant = { kind = rig.look, height = rig.height, phase = 0.1, onStep = function(at, power)
-			Creep.stomp(at, 0.75 * power, rig.ground.Y)
+			Creep.stomp(at, 0.75 * power, rig.ground.Y, true)
 			pup.stepped = at
 		end }
 	end
@@ -244,7 +206,7 @@ local function buildPuppet(model, pup)
 		if pup.beast then
 			pup.beast.onStep = function(_, at, fast)
 				if fast > 0.3 then
-					Creep.paw(Vector3.new(at.X, rig.ground.Y, at.Z), -rig.ground.LookVector, rig.scale)
+					Creep.paw(Vector3.new(at.X, rig.ground.Y, at.Z), -rig.ground.LookVector, rig.scale, true)
 				end
 			end
 		end
@@ -812,9 +774,6 @@ local function stepShow(s, dt)
 		end)
 		if rumbling then
 			feel("Rumble", 0.05 + 0.16 * part(t, T.rumble), 0.15)
-			if rng:NextNumber() < dt * 14 then
-				jumpPebble(s.center)
-			end
 		end
 	end
 
@@ -842,7 +801,7 @@ local function stepShow(s, dt)
 		end
 		once(s, "step" .. i, t, at, function()
 			if giant and boss then
-				Creep.stomp(boss + Vector3.new(side * -1.2, 0, -1), 1, boss.Y)
+				Creep.stomp(boss + Vector3.new(side * -1.2, 0, -1), 1, boss.Y, true)
 				feel("Rumble", 0.55, 0.25)
 				Bank.at("BossStep", boss, { near = 30, pitch = 0.8, important = true })
 			end
@@ -891,7 +850,7 @@ local function stepShow(s, dt)
 		end
 	end)
 
-	-- рёв: зверь встаёт на дыбы и бьёт лапами о песок, великан топает; клыки из земли, волна пыли, факелы вспыхивают
+	-- рёв: зверь встаёт на дыбы и бьёт лапами о песок, великан топает; волна пыли, факелы вспыхивают
 	local pup = puppets[s.model]
 	local act = pup and pup.rig and { s = pup.rig.scale, big = giant, floor = pup.home.Y, len = 0.42, time = 0.6, cf = function()
 		return pup.rig.ground
@@ -1227,7 +1186,6 @@ RunService:BindToRenderStep("TrialBoss", Enum.RenderPriority.Camera.Value + 1, f
 	if show then
 		stepShow(show, dt)
 	end
-	stepEffects(dt)
 	stepCrowd(dt)
 	stepSleepers(dt)
 end)

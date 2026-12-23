@@ -98,10 +98,23 @@ class Sculpt:
         self.names = list(bones)
         self.limbs = []  # (кость, новая кость под ней, точка сгиба, ось, откуда и докуда переходит вес)
         self.prims = []  # (f, кость, цвет, k слияния, tau цвета)
+        self.cuts = []  # объёмы, которые вычитаются: пасть, ушная раковина
+        self.parts = []  # [Sculpt] — отдельные оболочки: челюсть, зубы, глаза. Каждая целиком держится за одну кость
+        self.rigid = None  # кость такой части
         self.paint = None
 
     def add(self, f, bone, col, k=0.12, tau=0.03):
         self.prims.append((f, self.names.index(bone), hexc(col), k, tau))
+
+    def cut(self, f, k=0.03):
+        self.cuts.append((f, k))
+
+    def part(self, bone, tris):
+        """Отдельная оболочка на одной кости: не слипается с телом и не тянется за соседней костью."""
+        q = Sculpt(self.bones, self.ground, self.voxel * 0.5, tris, self.bone_blend, self.top_light)
+        q.rigid = bone
+        self.parts.append(q)
+        return q
 
     def pair(self, make, bone, col, k=0.12, tau=0.03):
         """make(s) строит объём для стороны s: +1 правая (кость ...R), -1 левая (...L)."""
@@ -132,7 +145,14 @@ class Sculpt:
 
     def sdf(self, P, chunk=200000):
         P = P.astype(np.float32)
-        return np.concatenate([self.merge(self.dist(P[i:i + chunk])) for i in range(0, len(P), chunk)])
+        return np.concatenate([self.carve(P[i:i + chunk], self.merge(self.dist(P[i:i + chunk]))) for i in range(0, len(P), chunk)])
+
+    def carve(self, P, d):
+        for f, k in self.cuts:
+            e = -f(P)
+            h = np.maximum(k - np.abs(d - e), 0) / k
+            d = np.maximum(d, e) + h * h * k * 0.25
+        return d
 
     def grad(self, P, e=0.02):
         g = np.stack([self.sdf(P + d) - self.sdf(P - d) for d in np.eye(3, dtype=np.float32) * e], 1)
@@ -177,6 +197,10 @@ class Sculpt:
         return p.min(0) - 0.35, p.max(0) + 0.35
 
     def weights(self, V):
+        if self.rigid:
+            J = np.zeros((len(V), 4), int)
+            J[:, 0] = self.names.index(self.rigid)
+            return J, np.tile(np.array([1, 0, 0, 0], np.float32), (len(V), 1))
         D = self.dist(V)
         B = np.full((len(V), len(self.names)), 1e3, np.float32)
         for i, p in enumerate(self.prims):
@@ -362,6 +386,24 @@ def spot(P, c, r, soft=0.15):
 
 # ---------------------------------------------------------------- волк и вожак
 
+def flat_cone(a, b, r1, r2, n, k):
+    """Конус, сплюснутый вдоль оси n в k раз: ухо, прядь."""
+    a, n = v(*a), v(*n) / np.linalg.norm(n)
+    f = cone(a, b, r1, r2)
+
+    def g(P):
+        d = (P - a) @ n
+        return f(P + d[:, None] * (1 / k - 1) * n) * k
+    return g
+
+
+def lens(c, r1, r2, tilt):
+    """Миндалевидный глаз: пересечение двух шаров; tilt — наклон внешнего угла вверх."""
+    R = rot(0, 0, tilt)
+    up, low = ell(np.array(c) + R @ v(0, -r2 * 0.55, 0), (r1, r2, r1), R), ell(np.array(c) + R @ v(0, r2 * 0.55, 0), (r1, r2, r1), R)
+    return lambda P: np.maximum(up(P), low(P))
+
+
 def wolf(leader=False):
     lx = 0.55
     bones = {"Body": (0, 0, 0), "Head": (0, 0.3, -1.5), "Jaw": (0, 0.3, -2.1), "Tail": (0, 0.5, 1.6)}
@@ -369,115 +411,164 @@ def wolf(leader=False):
         bones["Ear" + lr] = (s * 0.35, 1.05, -1.9)
         bones["LegF" + lr] = (s * lx, -0.45, -1.2)
         bones["LegB" + lr] = (s * lx, -0.45, 1.2)
-    m = Sculpt(bones, -2.2, 0.03, 8000)
+    m = Sculpt(bones, -2.2, 0.03, 7600)
     m.beast_limbs(0.6, ((-1.15, -1.17), (-1.85, -1.2)), ((-1.3, 1.52), (-1.85, 1.32)))
     m.limb("Tail", "TailTip", (0, 0.55, 2.35), 2, 2.1, 2.6)
-    fur, dark, light = ("56515f", "26222e", "a39aa6") if leader else ("8a97b0", "46506a", "f2e6d0")
-    # корпус: грудь колесом, поджарый живот, крутые бёдра
-    m.add(ell((0, 0.05, -0.75), (0.86, 0.95, 1.0)), "Body", fur, 0.3)
-    m.add(ell((0, 0.05, 0.35), (0.66, 0.70, 1.15)), "Body", fur, 0.45)
-    m.add(ell((0, 0.08, 1.15), (0.74, 0.76, 0.75)), "Body", fur, 0.4)
-    m.add(ell((0, -0.28, -1.05), (0.60, 0.72, 0.72)), "Body", light, 0.25, 0.1)
-    m.add(ell((0, -0.38, 0.1), (0.42, 0.42, 1.0)), "Body", light, 0.3, 0.1)
-    m.add(cone((0, 0.35, -1.1), (0, 0.45, -1.75), 0.72, 0.55), "Body", fur, 0.3)
-    # грива: два воротника крупных клиньев вокруг шеи и груди, острия назад
-    big = 1.2 if leader else 1.0
-    for z, cy, r0, r1, L, turn in ((-1.62, 0.42, 0.52, 0.98, 0.62, 0), (-1.12, 0.22, 0.70, 1.22, 0.80, 18), (-0.55, 0.12, 0.68, 1.10, 0.75, 0)):
-        for ang in range(-162, 181, 36):
-            t = np.radians(ang + turn)
+    # fur — бока, dark — спина, light — брюхо, морда и щёки, tan — рыжина за ушами и на лапах
+    fur, dark, light, tan = ("4a4654", "1f1c28", "9a919c", "5f4a48") if leader else ("7d8799", "363e54", "efe5d0", "a18c78")
+    big = 1.14 if leader else 1.0
+    # корпус: глубокая грудь, подтянутый живот, покатый круп
+    m.add(ell((0, 0.04, -0.85), (0.72, 0.90, 0.85)), "Body", fur, 0.4)
+    m.add(ell((0, 0.18, 0.25), (0.52, 0.55, 1.20)), "Body", fur, 0.45)
+    m.add(ell((0, 0.12, 1.12), (0.64, 0.68, 0.72)), "Body", fur, 0.45)
+    m.add(ell((0, -0.34, -0.95), (0.50, 0.62, 0.72)), "Body", light, 0.35, 0.16)
+    m.add(ell((0, -0.20, 0.25), (0.36, 0.38, 1.0)), "Body", light, 0.4, 0.16)
+    # шея и воротник: пышный, но пряди лежат, а не торчат иглами
+    m.add(cone((0, 0.28, -1.0), (0, 0.50, -1.72), 0.74 * big, 0.56 * big), "Body", fur, 0.35, 0.06)
+    m.add(ell((0, 0.02, -1.42), (0.56 * big, 0.56 * big, 0.42)), "Body", light, 0.35, 0.10)
+    for z, cy, r0, r1, L, turn, n in ((-1.58, 0.44, 0.50, 0.92, 0.58, 0, 11), (-1.16, 0.26, 0.62, 1.06, 0.72, 16, 11), (-0.66, 0.16, 0.60, 0.98, 0.72, 0, 11)):
+        for j in range(n):
+            t = 2 * np.pi * j / n + np.radians(turn)
             up = np.cos(t)
-            if z > -0.8 and up < 0.2:
-                continue
-            q = 0.74 if up < -0.2 else 1.0  # снизу короче, чтобы не мешать лапам
-            c = dark if up > 0.75 else (light if up < -0.75 else fur)
-            m.add(cone((np.sin(t) * r0, cy + up * r0, z), (np.sin(t) * r1 * q * big, cy + up * r1 * q * big, z + L * big), 0.36, 0.03), "Body", c, 0.10, 0.07)
-    m.add(cone((0, 0.7, 0.0), (0, 1.02 * big, 0.65), 0.28, 0.03), "Body", dark, 0.12, 0.08)
-    # голова: широкий лоб, щёки-клинья, длинная морда
-    m.add(ell((0, 0.62, -1.98), (0.64, 0.58, 0.60)), "Head", fur, 0.15)
-    m.add(cone((0, 0.42, -2.35), (0, 0.34, -2.98), 0.38, 0.25), "Head", light, 0.18, 0.06)
-    m.add(cone((0, 0.62, -2.35), (0, 0.50, -3.0), 0.24, 0.17), "Head", fur, 0.12, 0.05)
-    m.add(cone((0, 0.17, -2.3), (0, 0.12, -2.8), 0.24, 0.17), "Jaw", light, 0.05, 0.03)
-    m.add(ell((0, 0.56, -3.16), (0.17, 0.13, 0.13)), "Head", "1d1a22", 0.03, 0.01)
-    m.pair(lambda s: cone((s * 0.4, 0.45, -1.95), (s * 0.86, 0.22, -1.6), 0.32, 0.04), "Head", light, 0.12, 0.07)
-    m.pair(lambda s: cone((s * 0.42, 0.7, -1.9), (s * 0.86, 0.62, -1.45), 0.28, 0.04), "Head", fur, 0.12, 0.07)
-    m.pair(lambda s: cone((s * 0.08, 0.72, -2.55), (s * 0.54, 1.0, -2.26), 0.13, 0.10), "Head", dark, 0.05, 0.03)  # брови
-    m.pair(lambda s: ell((s * 0.28, 0.69, -2.43), (0.16, 0.13, 0.12)), "Head", "ffc928", 0.01, 0.008)
-    m.pair(lambda s: cone((s * 0.19, 0.27, -2.86), (s * 0.22, -0.10, -2.93), 0.08, 0.012), "Head", "fff6e0", 0.0, 0.008)
-    m.pair(lambda s: cone((s * 0.26, 0.26, -2.6), (s * 0.29, 0.0, -2.63), 0.065, 0.01), "Head", "fff6e0", 0.0, 0.008)
-    # уши
-    m.pair(lambda s: cone((s * 0.36, 0.98, -1.92), (s * 0.54, 1.68, -1.76), 0.27, 0.03), "Ear*", fur, 0.08, 0.05)
-    # хвост: пушистая метла
-    m.add(cone((0, 0.40, 1.65), (0, 0.55, 2.35), 0.2, 0.42), "Tail", fur, 0.15, 0.08)
-    m.add(cone((0, 0.55, 2.35), (0, 0.95, 3.25), 0.42, 0.05), "Tail", light if not leader else dark, 0.15, 0.12)
-    for a in (-70, 0, 70, 180):  # пряди на хвосте
+            if (z > -0.8 and up < 0.0) or (z == -1.16 and -0.75 < up < 0.1):
+                continue  # на боку клок торчал бы из рёбер
+            q, wig = 0.80 if up < -0.2 else 1.0, 0.88 + 0.24 * ((j * 7) % 5) / 4
+            c = dark if up > 0.7 else (light if up < -0.35 else fur)
+            m.add(cone((np.sin(t) * r0, cy + up * r0, z), (np.sin(t) * r1 * q * big, cy + up * r1 * q * big, z + L * big * wig), 0.31, 0.03), "Body", c, 0.12, 0.07)
+    for i, z in enumerate((-0.6, -0.2, 0.2, 0.6)):  # загривок
+        m.add(cone((0, 0.62, z), (0, (0.98 - 0.05 * i) * (1.10 if leader else 1), z + 0.52), 0.24, 0.03), "Body", dark, 0.14, 0.08)
+    # голова клином: лоб, переносица с уступом, щёки
+    m.add(ell((0, 0.66, -1.92), (0.50, 0.44, 0.56)), "Head", fur, 0.2, 0.05)
+    m.add(rbox((0, 0.50, -2.52), (0.225, 0.185, 0.46), 0.15, rot(6)), "Head", fur, 0.16, 0.05)
+    m.add(cone((0, 0.73, -2.16), (0, 0.60, -2.86), 0.22, 0.13), "Head", fur, 0.14, 0.05)
+    m.pair(lambda s: cone((s * 0.15, 0.40, -2.26), (s * 0.105, 0.395, -2.86), 0.175, 0.150), "Head", light, 0.08, 0.05)  # губы
+    m.pair(lambda s: ell((s * 0.33, 0.46, -2.02), (0.26, 0.30, 0.42)), "Head", light, 0.2, 0.08)
+    m.pair(lambda s: cone((s * 0.36, 0.52, -1.95), (s * 0.72 * big, 0.36, -1.22), 0.28, 0.03), "Head", light, 0.12, 0.08)
+    m.pair(lambda s: cone((s * 0.36, 0.30, -1.95), (s * 0.58 * big, 0.00, -1.25), 0.25, 0.03), "Head", light, 0.12, 0.08)
+    m.pair(lambda s: cone((s * 0.36, 0.76, -1.88), (s * 0.80 * big, 0.72, -1.38), 0.26, 0.03), "Head", fur, 0.12, 0.08)
+    m.pair(lambda s: cone((s * 0.10, 0.800, -2.43), (s * 0.40, 0.915, -2.19), 0.080, 0.085), "Head", dark, 0.13, 0.03)  # надбровье
+    m.add(cone((0, 0.10, -1.75), (0, 0.15, -2.08), 0.26, 0.17), "Head", light, 0.10, 0.05)  # горло: сюда уходит челюсть
+    m.add(ell((0, 0.605, -3.00), (0.135, 0.100, 0.095)), "Head", "17151b", 0.03, 0.008)
+    # пасть: полость снизу морды, чтобы челюсть открывалась по-настоящему
+    m.cut(rbox((0, 0.12, -2.52), (0.135, 0.235, 0.455), 0.09), 0.03)
+    # уши: широкие у основания, с раковиной
+    m.pair(lambda s: flat_cone((s * 0.33, 0.98, -1.88), (s * 0.47, 1.62, -1.80), 0.27, 0.035, (s * 0.35, 0, -1), 0.5), "Ear*", fur, 0.08, 0.05)
+    for s in (1, -1):
+        m.cut(flat_cone((s * 0.36, 1.05, -2.02), (s * 0.475, 1.50, -1.90), 0.155, 0.02, (s * 0.35, 0, -1), 0.45), 0.03)
+    # хвост: опущен, пушистый к середине
+    m.add(cone((0, 0.42, 1.55), (0, 0.50, 2.25), 0.19, 0.31), "Tail", fur, 0.2, 0.08)
+    m.add(cone((0, 0.50, 2.25), (0, 0.34, 2.85), 0.33, 0.25), "Tail", fur, 0.2, 0.08)
+    m.add(cone((0, 0.34, 2.85), (0, 0.10, 3.38), 0.24, 0.03), "Tail", dark, 0.2, 0.12)
+    for a, z in ((40, 2.0), (-40, 2.0), (120, 2.1), (-120, 2.1), (180, 2.3), (0, 2.3)):
         t = np.radians(a)
-        m.add(cone((np.sin(t) * 0.2, 0.55 + np.cos(t) * 0.2, 2.15), (np.sin(t) * 0.52, 0.75 + np.cos(t) * 0.45, 2.85), 0.2, 0.02), "Tail", fur, 0.06, 0.04)
-    # клочья на локтях, бёдрах и под брюхом
-    m.pair(lambda s: cone((s * 0.66, -0.75, -0.85), (s * 0.74, -1.15, -0.42), 0.2, 0.02), "LegF*", fur, 0.08, 0.04)
-    m.pair(lambda s: cone((s * 0.70, -0.62, 1.45), (s * 0.78, -0.95, 1.95), 0.24, 0.02), "LegB*", fur, 0.08, 0.04)
-    m.pair(lambda s: cone((s * 0.72, -0.15, 1.45), (s * 0.80, -0.40, 2.05), 0.24, 0.02), "LegB*", fur, 0.08, 0.04)
-    for z in (-0.35, 0.1, 0.55):
-        m.add(cone((0, -0.62, z - 0.15), (0, -1.02, z + 0.32), 0.24, 0.02), "Body", light, 0.08, 0.05)
-    # лапы: мощное плечо и бедро, крупная стопа
-    m.pair(lambda s: ell((s * 0.60, -0.30, -1.10), (0.36, 0.68, 0.48)), "LegF*", fur, 0.2)
-    m.pair(lambda s: cone((s * 0.60, -0.7, -1.15), (s * 0.60, -1.85, -1.2), 0.27, 0.21), "LegF*", fur, 0.12, 0.08)
-    m.pair(lambda s: ell((s * 0.60, -0.25, 1.15), (0.38, 0.72, 0.62)), "LegB*", fur, 0.2)
-    m.pair(lambda s: cone((s * 0.60, -0.65, 1.2), (s * 0.60, -1.3, 1.52), 0.30, 0.2), "LegB*", fur, 0.12, 0.08)
-    m.pair(lambda s: cone((s * 0.60, -1.3, 1.52), (s * 0.60, -1.9, 1.3), 0.2, 0.19), "LegB*", fur, 0.1, 0.08)
-    for leg, z in (("LegF*", -1.32), ("LegB*", 1.15)):
-        for dx in (-0.16, 0, 0.16):
-            m.pair(lambda s, dx=dx, z=z: ell((s * 0.60 + dx, -2.04, z - 0.14 + abs(dx) * 0.4), (0.13, 0.16, 0.26)), leg, light if not leader else dark, 0.05, 0.05)
-            m.pair(lambda s, dx=dx, z=z: cone((s * 0.60 + dx, -2.08, z - 0.36 + abs(dx) * 0.4), (s * 0.60 + dx, -2.17, z - 0.50 + abs(dx) * 0.4), 0.055, 0.015), leg, "2a2630", 0.0, 0.008)
+        m.add(cone((np.sin(t) * 0.18, 0.48 + np.cos(t) * 0.18, z), (np.sin(t) * 0.36, 0.40 + np.cos(t) * 0.36, z + 0.62), 0.17, 0.02), "Tail", fur if a else dark, 0.14, 0.08)
+    # лапы: плечо и бедро, сухие голени, собранная стопа
+    m.pair(lambda s: ell((s * 0.54, -0.28, -1.08), (0.31, 0.68, 0.42)), "LegF*", fur, 0.28)
+    m.pair(lambda s: cone((s * 0.59, -0.7, -1.12), (s * 0.60, -1.20, -1.17), 0.235, 0.165), "LegF*", fur, 0.16, 0.08)
+    m.pair(lambda s: cone((s * 0.60, -1.20, -1.17), (s * 0.60, -1.90, -1.20), 0.165, 0.15), "LegF*", light, 0.12, 0.10)
+    m.pair(lambda s: ell((s * 0.54, -0.22, 1.10), (0.33, 0.70, 0.56)), "LegB*", fur, 0.28)
+    m.pair(lambda s: cone((s * 0.58, -0.62, 1.12), (s * 0.60, -1.28, 1.50), 0.27, 0.15), "LegB*", fur, 0.16, 0.08)
+    m.pair(lambda s: cone((s * 0.60, -1.30, 1.52), (s * 0.60, -1.90, 1.32), 0.145, 0.14), "LegB*", light, 0.10, 0.10)
+    m.pair(lambda s: cone((s * 0.62, -0.62, -0.92), (s * 0.64, -0.98, -0.66), 0.16, 0.02), "LegF*", fur, 0.14, 0.06)
+    m.pair(lambda s: cone((s * 0.62, -0.52, 1.42), (s * 0.64, -0.90, 1.74), 0.20, 0.02), "LegB*", fur, 0.16, 0.06)
+    for leg, z in (("LegF*", -1.30), ("LegB*", 1.17)):
+        m.pair(lambda s, z=z: ell((s * 0.60, -2.02, z - 0.02), (0.21, 0.15, 0.24)), leg, light, 0.08, 0.06)
+        for dx in (-0.145, 0, 0.145):
+            back = abs(dx) * 0.6
+            m.pair(lambda s, dx=dx, z=z, b=back: ell((s * 0.60 + dx, -2.08, z - 0.22 + b), (0.085, 0.12, 0.19)), leg, light, 0.02, 0.05)
+            m.pair(lambda s, dx=dx, z=z, b=back: cone((s * 0.60 + dx, -2.10, z - 0.35 + b), (s * 0.60 + dx, -2.17, z - 0.45 + b), 0.042, 0.012), leg, "2a2630", 0.0, 0.008)
+
     def paint(P, N, col, idx):
-        eye, claw = m.of(idx, "ffc928"), m.of(idx, "fff6e0", "2a2630", "1d1a22")
-        ax = np.abs(P[:, 0])
         x, y, z = P.T
-        # шерсть: на теле и голове растёт назад, на лапах вниз
+        ax = np.abs(x)
+        solid = m.of(idx, "2a2630", "17151b")
+        head, tail, leg, body = m.on(idx, "Head", "Ear"), m.on(idx, "Tail"), m.on(idx, "Leg"), m.on(idx, "Body")
+        # шерсть: узкие длинные пряди. На теле и голове растут назад, на лапах вниз
         around = np.arctan2(x, y - 0.1) / (2 * np.pi) + 0.5
-        tone, id_ = tufts(around, z + 0.5 * np.abs(around - 0.5), 22, 0.36, 1)
-        head, tail, leg = m.on(idx, "Head", "Ear"), m.on(idx, "Tail"), m.on(idx, "Leg")
-        t2, i2 = tufts(np.arctan2(x, y - 0.5) / (2 * np.pi) + 0.5, z * 0.9 + 0.35 * y, 18, 0.24, 2)
-        t3, i3 = tufts(np.arctan2(x, y - 0.6) / (2 * np.pi) + 0.5, z * 0.85, 12, 0.34, 3)
-        t4, i4 = tufts(ring(P, 0.6, np.where(z < 0, -1.15, 1.25)), -y, 11, 0.30, 4)
-        for mask, t, i in ((head, t2, i2), (tail, t3, i3), (leg, t4, i4)):
+        tone, id_ = tufts(around, z + 0.5 * np.abs(around - 0.5), 26, 0.42, 1, 1.25)
+        t2, i2 = tufts(np.arctan2(x, y - 0.5) / (2 * np.pi) + 0.5, z * 0.9 + 0.35 * y, 26, 0.26, 2, 1.25)
+        t3, i3 = tufts(np.arctan2(x, y - 0.4) / (2 * np.pi) + 0.5, z, 15, 0.40, 3, 1.25)
+        t4, i4 = tufts(ring(P, 0.6, np.where(z < 0, -1.15, 1.25)), -y, 14, 0.34, 4, 1.25)
+        for mask, t, i in ((head, t2, i2), (tail, t3, i3), (leg & (y < -0.62 + 0.3 * (id_ - 0.5)), t4, i4)):
             tone, id_ = np.where(mask, t, tone), np.where(mask, i, id_)
-        # морда и стопы гладкие
-        keep = 1 - 0.75 * np.maximum(step(-2.45, -2.75, z) * head, step(-1.72, -1.9, y))
-        tone = np.where(eye | claw, 1, 1 + (tone - 1) * keep)
-        # тёмная спина и светлое брюхо: граница идёт по прядям, поэтому рваная и чёткая
-        jag = 0.55 * (id_ - 0.5)
-        fur_ = ~(eye | claw)
-        back = step(0.60, 0.68, y + jag) * step(-2.75, -2.6, z + 0.3 * jag) * fur_
-        col = mix(col, dark, back * 0.82)
-        low = step(-0.30, -0.36, y - jag * 0.6) * step(-0.15, -0.3, N[:, 1]) * m.on(idx, "Body") * fur_
-        col = mix(col, light, low * 0.9)
-        socks = step(-1.25, -1.33, y + jag * 0.5) * leg * fur_
-        col = mix(col, dark if leader else light, socks * 0.75)
-        # полосы на боку
-        if not leader:
-            bar = step(0.55, 0.7, np.sin(z * 4.2 + 1.2 * y) + 0.5 * jag) * (np.abs(y - 0.25) < 0.45) * step(-0.4, 0.0, z) * m.on(idx, "Body") * fur_
-            col = mix(col, dark, bar * 0.45)
-        # тёмная обводка глаз и пасть
-        rimmed = spot(np.c_[ax, y, z], (0.29, 0.69, -2.45), 0.235, 0.08) * ~eye * head
-        col = mix(col, "1a161e", rimmed * 0.85)
-        mouth = (np.abs(y - 0.225 + 0.24 * (z + 2.6)) < 0.022) * (z < -2.35) * head * ~claw
-        col = mix(col, "2a1418", mouth * 0.95)
-        m.crisp = tone
-        # внутренняя сторона ушей
-        inner = step(1.05, 1.2, P[:, 1]) * step(0.35, 0.7, -N[:, 2]) * (np.abs(P[:, 2] + 1.86) < 0.4)
-        col = mix(col, "d98c84" if not leader else "8a4a54", inner * 0.8)
-        # глаза
-        if eye.any():
-            col[eye] = hexc("ff4a2a") if leader else hexc("ffc928")
-            pup = np.minimum(1, spot(np.c_[ax, P[:, 1:]], (0.255, 0.70, -2.55), 0.075)) * eye
-            col = mix(col, "140d10", pup)
-            col = mix(col, "ffffff", spot(np.c_[ax, P[:, 1:]], (0.30, 0.76, -2.53), 0.035) * eye)
+        smooth_ = np.maximum(step(-2.25, -2.6, z) * head, step(-1.5, -1.8, y))  # морда и стопы гладкие
+        tone = np.where(solid, 1, 1 + (tone - 1) * 0.78 * (1 - 0.85 * smooth_))
+        jag = 0.30 * (id_ - 0.5)
+        hair = ~solid
+        # тёмный чепрак по спине и хвосту, рыжина на плечах и за ушами, светлые низ и «очки»
+        col = mix(col, tan, step(0.15, 0.7, noise(P, (1.3, 1.7, 1.1), 4)) * (body | leg) * hair * step(0.75, 0.2, y) * step(-1.3, -0.7, y) * 0.45)
+        saddle = step(0.42, 0.72, y + jag - 0.22 * step(-1.1, -1.5, z) + 0.10 * np.sin(z * 2.3)) * (body | tail) * hair
+        col = mix(col, dark, saddle * 0.80)
+        crown = step(0.80, 1.0, y + 0.5 * jag) * step(-2.45, -2.1, z) * head * hair
+        col = mix(col, dark, crown * 0.55)
+        bridge = step(0.17, 0.05, ax) * step(0.60, 0.68, y) * step(-2.0, -2.4, z) * head * hair
+        col = mix(col, dark, bridge * 0.45)
+        cheek = spot(np.c_[ax, y, z], (0.36, 0.46, -2.28), 0.30, 0.5) * head * hair
+        col = mix(col, light, cheek * 0.8)
+        # тонкая тёмная кайма вокруг глаза 
+        q = np.c_[ax, y, z] - v(0.275, 0.715, -2.36)
+        rim = step(1.0, 0.72, np.sqrt((q[:, 0] / 0.185) ** 2 + ((q[:, 1] - 0.3 * q[:, 0]) / 0.120) ** 2 + (q[:, 2] / 0.26) ** 2)) * head
+        col = mix(col, "15131a", rim * 0.95)
+        # край губы и нёбо
+        inside = np.stack([-f(P) for f, _ in m.cuts], 1)
+        lip = step(-0.045, -0.02, inside[:, 0]) * head * step(-2.12, -2.25, z)
+        col = mix(col, "221820", lip)
+        col = mix(col, "8c3a44", step(-0.012, 0.0, inside[:, 0]) * (ax < 0.10) * (N[:, 1] < -0.3) * head * (z < -2.2))
+        # ноздри и внутренность ушей
+        col = mix(col, "050506", spot(np.c_[ax, y, z], (0.065, 0.60, -3.085), 0.036) * solid)
+        shell = np.maximum(step(-0.03, 0.0, inside[:, 1]), step(-0.03, 0.0, inside[:, 2])) * (y > 0.95)
+        col = mix(col, "6e4a50" if leader else "b98d84", shell * 0.75)
         if leader:
-            cut = np.abs(P[:, 2] + 1.05 + 0.5 * (P[:, 1] - 0.2)) < 0.05
-            scar = cut * (P[:, 0] > 0.5) * (np.abs(P[:, 1] - 0.1) < 0.5)
+            cut = np.abs(z + 1.05 + 0.5 * (y - 0.2)) < 0.05
+            scar = cut * (x > 0.45) * (np.abs(y - 0.1) < 0.5)
             col = mix(col, "d98a80", scar * 0.9)
+        m.crisp = np.where((lip > 0.5) | (shell > 0.5), 1, tone)
         return col
     m.paint = paint
+
+    # глаза: миндалевидные, под надбровьем
+    eyes = m.part("Head", 260)
+    amber = "ff5a30" if leader else "f2b431"
+    eyes.pair(lambda s: lens((s * 0.264, 0.715, -2.375), 0.165, 0.150, s * 20), "Head", amber, 0.0, 0.005)
+
+    def eye(P, N, col, idx):
+        q = np.c_[np.abs(P[:, 0]), P[:, 1:]]
+        at = v(0.30, 0.715, -2.53)
+        col = mix(col, "8a4408" if not leader else "8a1808", step(0.085, 0.15, np.linalg.norm(q - at, axis=1)) * 0.8)
+        col = mix(col, "0c0a0c", spot(q, at, 0.062))
+        return mix(col, "ffffff", spot(q, (0.325, 0.760, -2.515), 0.026))
+    eyes.paint = eye
+    # верхние зубы: корни в губе, клык чуть виден и с закрытой пастью
+    ivory = "f3ead6"
+    top = m.part("Head", 620)
+    top.pair(lambda s: cone((s * 0.155, 0.34, -2.84), (s * 0.160, 0.135, -2.815), 0.046, 0.010), "Head", ivory, 0.0, 0.01)
+    for i, z in enumerate((-2.70, -2.58, -2.46, -2.34)):
+        top.pair(lambda s, z=z, i=i: cone((s * 0.125, 0.35, z), (s * 0.125, 0.245 - 0.012 * (i % 2), z + 0.01), 0.040, 0.010), "Head", ivory, 0.0, 0.01)
+    for x in (0.03, 0.082):
+        top.pair(lambda s, x=x: cone((s * x, 0.34, -2.905), (s * x, 0.255, -2.90), 0.028, 0.014), "Head", ivory, 0.0, 0.01)
+    # нижняя челюсть: своя оболочка с языком, зубы сидят в ней
+    jaw = m.part("Jaw", 760)
+    jaw.add(cone((0, 0.13, -1.92), (0, 0.205, -2.80), 0.225, 0.122), "Jaw", light, 0.05, 0.03)
+    for x, z, L in ((0, -2.42, 0.20), (-0.09, -2.26, 0.22), (0.09, -2.26, 0.22), (0, -2.10, 0.22)):  # борода
+        jaw.add(cone((x, 0.08, z), (x * 1.5, -0.10, z + L), 0.10, 0.015), "Jaw", light, 0.06, 0.04)
+    jaw.cut(lambda P: 0.27 - P[:, 1], 0.02)
+    jaw.cut(rbox((0, 0.29, -2.45), (0.075, 0.075, 0.40), 0.04), 0.02)
+
+    def chin(P, N, col, idx):
+        x, y, z = P.T
+        gum = step(0.225, 0.25, y)
+        hair = step(0.35, 0.75, np.sin(z * 30 + 14 * np.abs(x) + 5 * np.sin(y * 17))) * step(-2.72, -2.5, z)
+        col = mix(col, fur, (0.30 * hair + 0.35 * step(-2.6, -2.1, z) * step(0.0, 0.2, y)) * (1 - gum))
+        col = mix(col, "221820", gum)
+        inner = (np.abs(x) < 0.078) * step(0.20, 0.215, y)
+        return mix(col, "a8444e", inner * 0.9)
+    jaw.paint = chin
+    tongue = m.part("Jaw", 240)
+    tongue.add(ell((0, 0.245, -2.48), (0.068, 0.035, 0.30)), "Jaw", "d0606a", 0.0, 0.01)
+    low = m.part("Jaw", 520)
+    low.pair(lambda s: cone((s * 0.085, 0.23, -2.855), (s * 0.098, 0.375, -2.87), 0.036, 0.009), "Jaw", ivory, 0.0, 0.01)
+    for i, z in enumerate((-2.74, -2.62, -2.50, -2.38)):
+        low.pair(lambda s, z=z: cone((s * 0.100, 0.235, z), (s * 0.100, 0.325, z), 0.032, 0.010), "Jaw", ivory, 0.0, 0.01)
     return m
 
 
@@ -800,7 +891,19 @@ CREEPS = {"Creep_Wolf": wolf, "Creep_WolfLeader": lambda: wolf(True), "Creep_Boa
 
 # ---------------------------------------------------------------- развёртка, текстура, .glb
 
-def bake(m, V, F, size=1024):
+def whole(m):
+    """Тело и отдельные части одним мешем; id — чья вершина (0 — тело)."""
+    V, F, ids, at = [], [], [], 0
+    for i, q in enumerate([m] + m.parts):
+        v, f = q.mesh()
+        V.append(v)
+        F.append(f + at)
+        ids.append(np.full(len(v), i))
+        at += len(v)
+    return np.concatenate(V), np.concatenate(F), np.concatenate(ids)
+
+
+def bake(m, V, F, ids, size=1024):
     """Развёртка и текстура: цвет считается в каждой точке текстуры по самой форме, а не по вершинам."""
     import xatlas
     from scipy.ndimage import distance_transform_edt
@@ -812,6 +915,7 @@ def bake(m, V, F, size=1024):
     vm, FI, UV = atlas[0]
     V2 = V[vm]
     pos = np.zeros((size, size, 3), np.float32)
+    whose = np.zeros((size, size), np.int32)
     hit = np.zeros((size, size), bool)
     px = UV * size - 0.5
     for t in FI:
@@ -830,8 +934,11 @@ def bake(m, V, F, size=1024):
             w1, w2 = w1[ok][:, None], w2[ok][:, None]
             pos[Y[ok], X[ok]] = p[0] + w1 * (p[1] - p[0]) + w2 * (p[2] - p[0])
             hit[Y[ok], X[ok]] = True
+            whose[Y[ok], X[ok]] = ids[vm[t[0]]]
     img = np.zeros((size, size, 3), np.uint8)
-    img[hit] = (m.shade(pos[hit]) * 255 + 0.5).astype(np.uint8)
+    for i, q in enumerate([m] + m.parts):
+        on = hit & (whose == i)
+        img[on] = (q.shade(pos[on]) * 255 + 0.5).astype(np.uint8)
     # заливаем поля вокруг кусков ближайшим цветом, чтобы на швах не было тёмных линий
     iy, ix = distance_transform_edt(~hit, return_distances=False, return_indices=True)
     return V2, FI.astype(np.uint32), UV, vm, img[iy, ix]
@@ -939,23 +1046,32 @@ def main():
     ap.add_argument("--rig", default="", help="папка готовых моделей: форма и текстура берутся оттуда, заново ставятся только кости")
     a = ap.parse_args()
     shapes = {}
+    rough = float(os.environ.get("ROUGH", 1))  # крупнее воксель: быстрый черновик, форму в игру так не печём
     for name, make in CREEPS.items():
         if a.only and name not in a.only.split(","):
             continue
         m = make()
         if a.rig:
             V, F, N, UV, img = read_glb(os.path.join(a.rig, name, "model.glb"))
+            if m.parts:
+                raise SystemExit(name + ": у модели отдельные части, её нужно лепить заново без --rig")
             J, W = m.weights(V)
             os.makedirs(os.path.join(a.out, name), exist_ok=True)
             write_glb(os.path.join(a.out, name, "model.glb"), m, V, F, N, UV, J, W, img)
             print("%-18s костей %d" % (name, len(m.names)), flush=True)
             continue
-        V, F = m.mesh()
-        V, F, UV, _, img = bake(m, V, F, a.size)
-        J, W = m.weights(V)
+        m.voxel *= rough
+        V, F, ids = whole(m)
+        V, F, UV, vm, img = bake(m, V, F, ids, a.size)
+        ids = ids[vm]
+        J, W, N = np.zeros((len(V), 4), int), np.zeros((len(V), 4), np.float32), np.zeros((len(V), 3), np.float32)
+        for i, q in enumerate([m] + m.parts):
+            on = ids == i
+            J[on], W[on] = q.weights(V[on])
+            N[on] = q.grad(V[on])
         d = os.path.join(a.out, name)
         os.makedirs(d, exist_ok=True)
-        write_glb(os.path.join(d, "model.glb"), m, V, F, m.grad(V), UV, J, W, img)
+        write_glb(os.path.join(d, "model.glb"), m, V, F, N, UV, J, W, img)
         lo, hi = V.min(0), V.max(0)
         shapes[name] = (hi - lo, (hi + lo) / 2)
         print("%-18s %5d треуг., %.2f × %.2f × %.2f, низ %.2f (земля %.2f)" % (name, len(F), *(hi - lo), lo[1], m.ground), flush=True)
