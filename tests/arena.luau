@@ -89,6 +89,20 @@ Rules.start(pad, "Боря", 21)
 Rules.sync(pad, {}, nobody, 22)
 check(#pad.members == 0 and pad.startAt == nil and not pad.friends and pad.size == Rules.MAX, "пустая платформа сброшена")
 
+-- «только друзья», старший ушёл: у нового старшего свои друзья
+do
+	local own = Rules.newPad()
+	local ofAnya = function(a, b)
+		return a == "Аня" or b == "Аня"
+	end
+	Rules.sync(own, { "Аня" }, ofAnya, 0)
+	Rules.set(own, "Аня", 4, true, ofAnya, 0)
+	Rules.sync(own, { "Аня", "Боря", "Гена" }, ofAnya, 1)
+	check(#own.members == 3, "друзья старшего на платформе")
+	local _, no = Rules.sync(own, { "Боря", "Гена" }, ofAnya, 2)
+	check(#own.members == 1 and no["Гена"] == "friends", "новый старший: не его друг вышел")
+end
+
 -- старший отошёл от экрана: остальные ждут не дольше WAIT
 Rules.sync(pad, { "Аня", "Боря" }, nobody, 100)
 Rules.sync(pad, { "Аня", "Боря" }, nobody, 100 + Rules.WAIT - Rules.COUNTDOWN)

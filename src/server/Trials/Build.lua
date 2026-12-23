@@ -88,7 +88,8 @@ function Build.sign(p, face, text, size, color, density)
 	local label = Instance.new("TextLabel")
 	label.Name = "Text"
 	label.BackgroundTransparency = 1
-	label.Size = UDim2.fromScale(1, 1)
+	label.AnchorPoint, label.Position = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5)
+	label.Size = UDim2.fromScale(0.88, 0.86) -- поля: буквы не касаются рамки
 	label.Font = Enum.Font.GothamBold
 	label.TextScaled = true
 	label.TextWrapped = true

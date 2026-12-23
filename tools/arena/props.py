@@ -1,5 +1,6 @@
 """Утварь подземелья и статуи: python props.py <папка> <размер> [draft]. Стойка, десять видов оружия, факел, огонь, лавка огра. Манекен в dummy.py, статуя в statue.py."""
 from sculpt import *
+import stone; stone.FINE[0] = True  # вся утварь на своих картинках, без полос
 from stone import OAK, OAK2, IRONC, IRONL, BRZ, BRZL, HYL, HY, HY2, blockrow, poly
 WD, WD2, IR, IRL, BR, BR2 = (A3(*c) for c in (OAK, OAK2, (92,90,98), (168,170,178), BRZ, BRZL)); STRAW_, STRAW2 = A3(214,176,98), A3(168,128,64); IVORY = A3(238,230,214)
 def boxf(c, r, ax=None, e=.04): c, r = A3(*c), A3(*r); return lambda p: (lambda q: np.linalg.norm(np.maximum(np.abs(q) - r + e, 0), axis=-1) + np.minimum((np.abs(q) - r + e).max(-1), 0) - e)((p - c) if ax is None else (p - c) @ ax)
@@ -95,4 +96,10 @@ def helm(P, disc, w, g, z0):
     for i in range(9): a, b = (math.pi*(.08 + .84*j/9) for j in (i, i+.82)); g.solid('cloth', lin(GOLD), [P(N([(1.05*math.cos(a),1.05*math.sin(a)), (1.45*math.cos(a),1.45*math.sin(a)), (1.45*math.cos(b),1.45*math.sin(b)), (1.05*math.cos(b),1.05*math.sin(b))])[::-1], .27)], 0)
 begin('Banner'); banner('banner', 5, 12, .25, (150,34,32), helm)
 import setkit; setkit.DENSITY.update(straw=1.4, flame=1.3, banner=1.2, torch=1.6, chain=1.3, stall=.9, awning=.8, grind=1.2, anvil=1.2, plaque=1.3, **{f'weap{i}': 1.9 for i in range(1, 11)})
-kit.FILL = True; finish('Props', out, tex, '_props.glb', cage=.13, ray=.3)
+# две картинки: BIG=1 крупное (лавка, стойка, жаровня), без неё мелочь и оружие
+import setkit; BIG = os.environ.get('BIG'); GOODS = {'Rack', 'Bench', 'Amphora', 'Barrel', 'Brazier', 'Stall', 'Banner', 'Trophy', 'Plaque'}
+for n in [n for n in MODEL if (n in GOODS) != bool(BIG)]:
+    for d, _ in MODEL.pop(n):
+        g = PIECE.pop(d, None)
+        if g: kit.Group.all.remove(g); [bpy.data.objects.remove(o) for o in g.hi]
+kit.FILL = True; finish('Goods' if BIG else 'Props', out, tex, '_props.glb', cage=.13, ray=.3)

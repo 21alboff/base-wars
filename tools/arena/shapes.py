@@ -4,13 +4,18 @@
 from scenekit import *
 import json, shutil, glob
 D, OUT = sys.argv[1], sys.argv[2]; ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
-SKIN = {'hy': 'HypogeumSkin', 'ri': 'ArenaRingSkin', 'co': 'ArenaSkin', 'pr': 'ArenaPropsSkin', 'pe': 'ArenaPeopleSkin', 'og': 'ArenaSmithSkin'}
+SKIN = {'hy': 'HypogeumSkin', 'ri': 'ArenaRingSkin', 'co': 'ArenaSkin', 'pr': 'ArenaPropsSkin', 'pb': 'ArenaGoodsSkin', 'pe': 'ArenaPeopleSkin', 'og': 'ArenaSmithSkin'}
 SKIP = ('pr/Dummy', 'pr/Statue', 'pr/Flame', 'pe/', 'co/Arena_Pennant')  # старые варианты, огонь без картинки, люди в позах ниже
 rows = {}
 def asset(n): return n if n.startswith('Arena_') else 'Arena_' + n
 def note(n, skin, lo, hi, joint=None, extra=None):
     f = lambda v: (v[0], v[2], -v[1]); a, b = f(lo), f(hi); size = [max(abs(a[i]-b[i]), .05) for i in range(3)]; c = [(a[i]+b[i])/2 for i in range(3)]
     rows[asset(n)] = dict(skin=skin, size=size, center=c, joint=f(joint) if joint else None)
+def skin_of(k, n):
+    """общая картинка: _T камень и дерево на повторяющихся полосах (trims.py), _F плиты пола"""
+    if n.endswith('_F'): return 'ArenaFlagsSkin'
+    if n.endswith('_T'): return 'ArenaMarbleSkin' if k == 'co' or n.startswith('Arena_Imperial') else 'ArenaStoneSkin'
+    return SKIN.get(k) or ('ArenaStatueSkin' if n == 'Statue' else 'ArenaDummySkin')
 def box(obs): P = [o.matrix_world @ v.co for o in obs for v in o.data.vertices]; return [min(p[i] for p in P) for i in range(3)], [max(p[i] for p in P) for i in range(3)]
 def folder(n): d = os.path.join(OUT, asset(n)); os.makedirs(d, exist_ok=True); return os.path.join(d, 'model.glb')
 def export(n, me, skin, joint=None):
@@ -23,7 +28,12 @@ files = [(k, f) for k in SKIN for f in sorted(glob.glob(f'{D}/{k}/[A-Z]*.glb'))]
 for k, f in files:
     n = os.path.basename(f)[:-4]
     if any(f'{k}/{n}'.startswith(s) for s in SKIP): continue
-    os_ = load(f); bpy.context.view_layer.update(); note(n, SKIN.get(k) or ('ArenaStatueSkin' if n == 'Statue' else 'ArenaDummySkin'), *box([o for o in os_ if o.type == 'MESH' and not o.name.startswith('Icosphere')])); drop(os_); shutil.copy(f, folder(n))
+    os_ = load(f); bpy.context.view_layer.update(); note(n, skin_of(k, n), *box([o for o in os_ if o.type == 'MESH' and not o.name.startswith('Icosphere')])); drop(os_); shutil.copy(f, folder(n))
+# цепь платформы: четыре звена подряд одной сеткой
+import bmesh
+ch = [o for o in load(f'{D}/pr/Chain.glb') if o.type == 'MESH' and not o.name.startswith('Icosphere')][0]; bpy.context.view_layer.update(); bm = bmesh.new()
+for k in range(4): m_ = ch.data.copy(); m_.transform(T(0, 0, -3.75*k) @ RZ(90*(k % 2)) @ ch.matrix_world); bm.from_mesh(m_)
+me = bpy.data.meshes.new('cl'); bm.to_mesh(me); bm.free(); export('ChainLong', me, 'ArenaPropsSkin')
 # огонь и окна светятся сами, картинка им не нужна
 fl = [o for o in load(f'{D}/pr/Flame.glb') if o.type == 'MESH'][0]; bpy.context.view_layer.update(); me = fl.data.copy(); me.transform(fl.matrix_world); export('Flame', me, None)
 def solid(n, polys): V, F = [], []; [(F.append(range(len(V), len(V) + len(p))), V.extend(p)) for p in polys]; me = bpy.data.meshes.new(n); me.from_pydata(V, [], [tuple(f) for f in F]); me.update(); export(n, me, None)

@@ -76,6 +76,7 @@ end
 -- Возвращает changed и refused = { [игрок] = "friends" | "full" | "going" } — кто стоит, но в группу не попал.
 function ArenaRules.sync(pad, present, isFriend, now)
 	local here, changed, refused = {}, false, {}
+	local first = pad.members[1]
 	for _, p in ipairs(present) do
 		here[p] = true
 	end
@@ -87,6 +88,13 @@ function ArenaRules.sync(pad, present, isFriend, now)
 	end
 	if #pad.members == 0 and changed then
 		reset(pad)
+	elseif pad.members[1] ~= first and pad.friends and not pad.startAt then
+		-- «только друзья» теперь про нового старшего: чужие ему выходят
+		for i = #pad.members, 2, -1 do
+			if not isFriend(pad.members[1], pad.members[i]) then
+				table.remove(pad.members, i)
+			end
+		end
 	end
 	for _, p in ipairs(present) do
 		if not table.find(pad.members, p) then

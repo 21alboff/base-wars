@@ -17,7 +17,7 @@ def web(name, a, b, seed):
     t = 0
     for k in range(10):
         t0, t1 = math.pi*k/10, math.pi*(k+1)/10; l0, l1 = b*abs(math.cos(t0)), b*abs(math.cos(t1)); w = (P(t1,0)-P(t0,0)).length
-        mid = P((t0+t1)/2, 0); poly(g, [P(t0,l0), P(t0,b), P(t1,b), P(t1,l1)], [(l0,t), (b,t), (b,t+w), (l1,t+w)], V3((0,0,S_)) - mid); t += w
+        mid = P((t0+t1)/2, 0); va, vb = vault_v(k, (2, 7)); N = lambda t_: V3((-math.cos(t_)/a, 0, -math.sin(t_)/H_)).normalized(); face(g, 'wall', [P(t0,l0), P(t0,b), P(t1,b), P(t1,l1)], [(l0,va), (b,va), (b,vb), (l1,vb)], V3((0,0,S_)) - mid, [N(t0), N(t0), N(t1), N(t1)]); t += w
 def rib(name, a, seed):
     g = Group(name); R_ = random.Random(seed); n = 15 if a < 13 else 19; E = lambda th, d: (-(a+d)*math.cos(th), S_ + (H_+d)*math.sin(th))
     for i in range(n):
@@ -26,8 +26,8 @@ def rib(name, a, seed):
     m = 10; t = 0
     for i in range(m):
         p, q, P, Q_ = (E(math.pi*j/m, d) for d in (-1, .3) for j in (i, i+1)); l = math.hypot(q[0]-p[0], q[1]-p[1]); f = lambda a_, yy: (a_[0], yy, a_[1]); mid = V3((-(p[0]+q[0])/2, 0, S_ - (p[1]+q[1])/2))
-        poly(g, [f(p,-1.15), f(q,-1.15), f(q,1.15), f(p,1.15)], [(-1.15,t), (-1.15,t+l), (1.15,t+l), (1.15,t)], mid)
-        for s in (-1, 1): poly(g, [f(p,s*1.15), f(q,s*1.15), f(Q_,s*1.15), f(P,s*1.15)], [(p[0],p[1]), (q[0],q[1]), (Q_[0],Q_[1]), (P[0],P[1])], (0,s,0))
+        N = lambda j: V3((math.cos(math.pi*j/m)/a, 0, -math.sin(math.pi*j/m)/H_)).normalized(); face(g, 'vous', [f(p,-1.15), f(q,-1.15), f(q,1.15), f(p,1.15)], [(t,0), (t+l,0), (t+l,2), (t,2)], mid, [N(i), N(i+1), N(i+1), N(i)])
+        for s in (-1, 1): face(g, 'vous', [f(p,s*1.15), f(q,s*1.15), f(Q_,s*1.15), f(P,s*1.15)], [(t,0), (t+l,0), (t+l,1.3), (t,1.3)], (0,s,0))
         t += l
 begin('Hypo_Vault'); web('webx', A_, B_, 1); MODEL['Hypo_Vault'] = [('webx', m) for m in HALF]; web('weby', B_, A_, 2); MODEL['Hypo_Vault'] = [('webx', m) for m in HALF] + [('weby', RZ(d)) for d in (90, 270)]
 begin('Hypo_RibX'); rib('ribx', A_, 3); begin('Hypo_RibY'); rib('riby', B_, 4)
@@ -37,10 +37,10 @@ g = Group('pierside', ROT); W = 2.0
 rows(g, (-W, W), (2.2, 8.2), W, 4, 2.0, base=HY, alt=HY2, seed=5, bands=(1,3), wrap=False); lowwall(g, (-W, W), (2.2, 8.2), W)
 g = Group('pierbase', ROT)
 for w, z0, z1, c in ((2.9, 0, 1.1, HY2), (2.6, 1.1, 1.7, HYL), (2.3, 1.7, 2.2, HY)): g.prism('stone', lin(c), [(-w, z0), (w, z0), (w, z1), (-w, z1)], (0, w), .14, low='F')
-for w0, w1, z in ((2.9, 2.6, 1.1), (2.6, 2.3, 1.7), (2.3, 2.0, 2.2)): poly(g, [(-w0,w0,z), (w0,w0,z), (w1,w1,z), (-w1,w1,z)], [(-w0,z), (w0,z), (w1,z+w0-w1), (-w1,z+w0-w1)], (0,0,1))
+for w0, w1, z in ((2.9, 2.6, 1.1), (2.6, 2.3, 1.7), (2.3, 2.0, 2.2)): ledge(g, [(-w0,w0,z), (w0,w0,z), (w1,w1,z), (-w1,w1,z)], [(-w0,z), (w0,z), (w1,z+w0-w1), (-w1,z+w0-w1)], (0,0,1))
 g = Group('piercap', ROT)
 for w, z0, z1, c in ((2.3, 8.2, 8.7, HYL), (2.75, 8.9, 9.5, HY), (3.0, 9.5, 10.4, HYL)): g.prism('stone', lin(c), [(-w, z0), (w, z0), (w, z1), (-w, z1)], (0, w), .12, low='F')
-for w0, w1, z0, z1, u in ((2.0, 2.3, 8.2, 8.2, -1), (2.3, 2.75, 8.7, 8.9, -1), (2.75, 3.0, 9.5, 9.5, -1), (3.0, 1.0, 10.4, 10.4, 1)): poly(g, [(-w0,w0,z0), (w0,w0,z0), (w1,w1,z1), (-w1,w1,z1)], [(-w0,z0), (w0,z0), (w1,z0+abs(w0-w1)), (-w1,z0+abs(w0-w1))], (0,0,u))
+for w0, w1, z0, z1, u in ((2.0, 2.3, 8.2, 8.2, -1), (2.3, 2.75, 8.7, 8.9, -1), (2.75, 3.0, 9.5, 9.5, -1), (3.0, 1.0, 10.4, 10.4, 1)): ledge(g, [(-w0,w0,z0), (w0,w0,z0), (w1,w1,z1), (-w1,w1,z1)], [(-w0,z0), (w0,z0), (w1,z0+abs(w0-w1)), (-w1,z0+abs(w0-w1))], (0,0,u))
 for x in (-1.7, -.85, 0, .85, 1.7): g.prism('stone', lin(HYL), [(x + .3*math.cos(2*math.pi*i/10), 9.2 + .24*math.sin(2*math.pi*i/10)) for i in range(10)], (2, 2.92), .05, low='')
 # ---------- стена с двумя нишами бойцов и окном под сводом
 def lunette(g, cx=0, z=14.2, w=2.6, h=2.0):
@@ -52,7 +52,7 @@ g = Group('twin'); win = lunette(g); hole = N + [win]
 rows(g, (-X, X), (0, 21), 0, 13, 3.1, holes=N + [win + (13.6,)], seed=7, bands=(3, 8), depth=1.1)
 for (a, b) in ((-X, 0), (0, X)): lowwall(g, (a, b), (0, 11.4), 0, [c for c in N if a < c[0] < b])
 lowwall(g, (-X, X), (11.4, 21), 0)
-for i, c in enumerate(N): ring(g, c, -.4, .08, 1.05, 15, key=HYL, seed=20+i, low=False); g.box('stone', lin(HYL), (c[0]-c[1]-1.05, c[0]-c[1]+.1), (-.6, .4), (5.7, 6.2), low=False); g.box('stone', lin(HYL), (c[0]+c[1]-.1, c[0]+c[1]+1.05), (-.6, .4), (5.7, 6.2), low=False)
+for i, c in enumerate(N): ring(g, c, -.4, .08, 1.05, 15, key=HYL, seed=20+i); g.box('stone', lin(HYL), (c[0]-c[1]-1.05, c[0]-c[1]+.1), (-.6, .4), (5.7, 6.2), skip='B'); g.box('stone', lin(HYL), (c[0]+c[1]-.1, c[0]+c[1]+1.05), (-.6, .4), (5.7, 6.2), skip='B')
 g = Group('niche', [T(x=-5.7), T(x=5.7)]); c = (0, 4.5, 6.2, 4.5); D = -1.7; reveal(g, c, D, 0, seed=31)  # ниша: крашеная штукатурка, понизу тёмная полоса
 g.solid('plaster', lin(PLRED), [[V3((5,D,2.6)), V3((-5,D,2.6)), V3((-5,D,11)), V3((5,D,11))]], 0); g.solid('plaster', lin((58,40,38)), [[V3((5,D,0)), V3((-5,D,0)), V3((-5,D,2.6)), V3((5,D,2.6))]], 0)
 for z in (2.55, 2.85): g.box('gold', lin((206,160,84)), (-4.6, 4.6), (D, D+.03), (z, z+.13), low=False, bevel=0)
@@ -87,5 +87,5 @@ for i in range(70):  # сколы, выбоины и трещины
     x, y, d_, l = R_.uniform(-FX+1, FX-1), R_.uniform(-F+1, F-1), R_.uniform(0, 6.28), R_.uniform(.25, .9); p = [V3((x, y, .12))]
     for k in range(4): d_ += R_.uniform(-.7, .7); p.append(p[-1] + V3((math.cos(d_)*l*.5, math.sin(d_)*l*.5, 0)))
     for k in range(4): n_ = (p[k+1] - p[k]).cross(V3((0,0,1))).normalized()*(.035*(1 - k/5)); g.solid('stone', lin((74,60,50)), [[p[k] - n_, p[k+1] - n_*.7, p[k+1] + n_*.7, p[k] + n_][::-1 if n_.cross(p[k+1] - p[k]).z > 0 else 1]], 0)
-poly(g, [(-FX,-F,0), (FX,-F,0), (FX,F,0), (-FX,F,0)], [(-FX*.8,-F*.8), (FX*.8,-F*.8), (FX*.8,F*.8), (-FX*.8,F*.8)], (0,0,1))
+face(g, 'floor', [(-FX,-F,0), (FX,-F,0), (FX,F,0), (-FX,F,0)], [(-FX,-F), (FX,-F), (FX,F), (-FX,F)], (0,0,1))
 kit.FILL = True; finish('Hypo', out, tex, '_hypo.glb')

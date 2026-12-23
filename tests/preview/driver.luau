@@ -4162,6 +4162,45 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		HeroesM.teleport = realTeleport
 		Trials.enter(A)
 
+		-- Боря погиб, пока ехал подъём: группа победила без него, награды ему нет
+		hum.Health, hB.Health = 1000, 1000
+		onPad(5)
+		Request:__fire(A, "pad", 2, false)
+		onPad(5, rB)
+		local sealsB = require("Profiles").get(B).currencies.seals
+		HeroesM.teleport = function(p, ...)
+			if p == B then
+				hB.Health = 0
+				hB.Died:__fire()
+				return
+			end
+			return realTeleport(p, ...)
+		end
+		step(Arena.COUNTDOWN + 0.5)
+		HeroesM.teleport = realTeleport
+		do
+			check("погиб до босса: сказано, что бой без него", string.find(of(B, "State", function(d) return d.result end).result.text, "до начала боя") ~= nil)
+			step(2)
+			step(14) -- выход босса
+			local target = beasts()[1]
+			local th = target:FindFirstChildOfClass("Humanoid")
+			local n = 0
+			while th.Health > 0 and n < 4000 do
+				n += 1
+				hum.Health = 1000
+				local p = target.PrimaryPart.Position
+				root.CFrame = CFrame.lookAt(Vector3.new(p.X, root.Position.Y, p.Z - 4), Vector3.new(p.X, root.Position.Y, p.Z))
+				clock += 0.45
+				Attack:__fire(A, "light", { target }, {})
+			end
+			step(0.3)
+			check("погиб до босса: победа группы ему не засчитана", last("State", function(d) return d.result end).result.win and th.Health <= 0
+				and require("Profiles").get(B).currencies.seals == sealsB and string.find(of(B, "State", function(d) return d.result end).result.text, "до начала боя") ~= nil)
+			step(7)
+			hB.Health = 1000
+			rB.CFrame = CFrame.new(0, 43, 1410)
+		end
+
 		-- Две группы сразу: у каждой своя арена
 		onPad(1)
 		Request:__fire(A, "start")

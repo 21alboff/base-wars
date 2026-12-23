@@ -47,7 +47,7 @@ local function dressCell(cell)
 			lines ..= "\nСтаньте на платформу"
 		end
 		label.Text = lines
-		local diff = Rules.difficulty({ weapon = state.weapon or 1, reached = state.reached or 1 }, hall)
+		local diff = Rules.difficulty({ weapon = state.weapon or 1, reached = state.reached or 1, power2 = state.power2 }, hall)
 		label.TextColor3 = not open and LOCKED or diff == "ok" and OK or diff == "hard" and HARD or DEADLY
 	end
 	if glow then
@@ -65,6 +65,16 @@ local function dress()
 		end
 	end
 end
+
+-- Картинки подземелья и арены просим заранее: иначе первую минуту стены стоят без кладки
+task.spawn(function()
+	local skins = ReplicatedStorage:WaitForChild("ArenaSkins", 300)
+	if skins then
+		pcall(function()
+			game:GetService("ContentProvider"):PreloadAsync(skins:GetChildren())
+		end)
+	end
+end)
 
 -- Дальние комнаты подгружаются по мере подхода: пишем их, когда приехали
 task.spawn(function()
