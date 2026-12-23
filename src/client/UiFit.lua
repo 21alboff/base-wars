@@ -139,9 +139,13 @@ function UiFit.phoneTop(gui)
 	-- время, золото в кармане, казна; сила армий — тонкая черта под картой; всё остальное по касанию
 	local headerX = armyX
 	local skillLeft = a.X + UiFit.skillColumn(gui).right - UiFit.skillColumn(gui).side
+	-- под плашкой с числами слева направо: значок пассивного умения и полоса урока или напоминания про казну
+	-- (раньше обе стояли в одной точке, и напоминание закрывало значок — отчёт dot 167)
+	local buff = { x = headerX, y = 6 + 30 + 4, size = 32 }
 	-- полоса урока: справа от мини-карты под плашкой с числами, карта и числа остаются видны (снимок из Studio);
 	-- на самом узком экране места рядом нет, тогда под картой
-	local card = { x = headerX, y = 6 + 30 + 4, w = math.min(300, skillLeft - headerX - 8) }
+	local cardX = buff.x + buff.size + 6
+	local card = { x = cardX, y = buff.y, w = math.min(300, skillLeft - cardX - 8) }
 	if card.w < 200 then
 		card = { x = 8, y = 6 + mapH + 2 + 8 + 4, w = math.clamp(skillLeft - 16, 180, 300) }
 	end
@@ -153,7 +157,7 @@ function UiFit.phoneTop(gui)
 		-- раскрытая по касанию плашка хода: от левого края до столбика умений, чтобы не лечь на
 		-- «Удар», «В казну», «Зелье» и Q/W справа (карта и полоса под ней на это время закрыты)
 		headerOpen = { x = 8, y = 4, w = math.max(200, skillLeft - 8 - 8) },
-		buff = { x = headerX, y = 6 + 30 + 4, size = 32 },
+		buff = buff,
 		strip = { x = 8, y = 6 + mapH + 2, w = mapW, h = 8 },
 		header = { x = headerX, y = 6, h = 30 }, -- ширину даёт содержимое (DraftUI)
 		notice = { w = math.min(360, a.X - headerX - 8) }, -- сообщение боя: пять секунд на месте плашки

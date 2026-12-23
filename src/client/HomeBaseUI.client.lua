@@ -79,10 +79,14 @@ local UiFitWin = require(script.Parent:WaitForChild("UiFit"))
 local PHONE_W, PHONE_H = 620, 290
 local COL = 290 -- ширина колонки
 local COL2 = PHONE_W - 14 - COL -- левый край правой колонки
+-- планшет получает ту же раскладку: в ней все кнопки под палец
+local function fingers()
+	return UiFitWin.compact(gui) or UiFitWin.isTouch()
+end
 local function phoneWindow(w, close, wide)
 	local refit = UiFitWin.fit(w, { margin = 8 })
 	UiFitWin.onResize(gui, function()
-		local phone = UiFitWin.compact(gui)
+		local phone = fingers()
 		w.Size = phone and UDim2.fromOffset(PHONE_W, PHONE_H) or wide.size
 		refit()
 		for o, place in pairs(wide.parts) do
@@ -92,7 +96,7 @@ local function phoneWindow(w, close, wide)
 				o.TextSize = p[3]
 			end
 		end
-		-- крестик под палец: на экране не меньше 44 на телефоне
+		-- крестик под палец: на экране не меньше 44 на телефоне и планшете
 		local s = w:FindFirstChildOfClass("UIScale")
 		local side = phone and math.ceil(44 / math.max(s and s.Scale or 1, 0.1)) or nil
 		close.Size = side and UDim2.fromOffset(side, side) or UDim2.fromOffset(34, 28)
@@ -134,10 +138,11 @@ local bar = corner(make("Frame", {
 	Visible = false,
 }, gui))
 local barTitle = label(bar, "", UDim2.new(1, -16, 0, 40), UDim2.fromOffset(8, 4), 16)
-local editButton = button(bar, "Жители и замок", UDim2.fromOffset(150, 34), UDim2.fromOffset(8, 50), Color3.fromRGB(70, 130, 90), function()
+-- кнопки плашки высотой 44: их нажимают и пальцем
+local editButton = button(bar, "Жители и замок", UDim2.fromOffset(150, 44), UDim2.fromOffset(8, 46), Color3.fromRGB(70, 130, 90), function()
 	openEditor()
 end)
-local lobbyButton = button(bar, "В лобби", UDim2.fromOffset(126, 34), UDim2.fromOffset(166, 50), Color3.fromRGB(110, 80, 70), function()
+local lobbyButton = button(bar, "В лобби", UDim2.fromOffset(126, 44), UDim2.fromOffset(166, 46), Color3.fromRGB(110, 80, 70), function()
 	send("leave")
 end)
 -- «Коллекция» (награды между матчами, окно CollectionUI): на базе — третьей кнопкой плашки,
@@ -149,11 +154,11 @@ local function openCollection()
 		openEvent:Fire()
 	end
 end
-bar.Size = UDim2.fromOffset(300, 132)
-local barCollection = button(bar, "Коллекция", UDim2.fromOffset(150, 34), UDim2.fromOffset(8, 90), Color3.fromRGB(63, 111, 196), openCollection)
+bar.Size = UDim2.fromOffset(300, 146)
+local barCollection = button(bar, "Коллекция", UDim2.fromOffset(150, 44), UDim2.fromOffset(8, 94), Color3.fromRGB(63, 111, 196), openCollection)
 barCollection.Name = "CollectionButton"
 -- «Статистика» игрока (окно StatsUI) — рядом с «Коллекцией» на плашке своей базы
-local barStats = button(bar, "Статистика", UDim2.fromOffset(126, 34), UDim2.fromOffset(166, 90), Color3.fromRGB(92, 78, 140), function()
+local barStats = button(bar, "Статистика", UDim2.fromOffset(126, 44), UDim2.fromOffset(166, 94), Color3.fromRGB(92, 78, 140), function()
 	local stats = player.PlayerGui:FindFirstChild("Stats")
 	local openEvent = stats and stats:FindFirstChild("Open")
 	if openEvent then
@@ -162,8 +167,8 @@ local barStats = button(bar, "Статистика", UDim2.fromOffset(126, 34), 
 end)
 barStats.Name = "StatsButton"
 -- «Позвать в замок»: список игроков сервера, у каждого «Позвать» (только у хозяина)
-bar.Size = UDim2.fromOffset(300, 172)
-local inviteButton = button(bar, "Позвать в замок", UDim2.fromOffset(284, 34), UDim2.fromOffset(8, 130), Color3.fromRGB(150, 110, 40), function()
+bar.Size = UDim2.fromOffset(300, 194)
+local inviteButton = button(bar, "Позвать в замок", UDim2.fromOffset(284, 44), UDim2.fromOffset(8, 142), Color3.fromRGB(150, 110, 40), function()
 	openInvite()
 end)
 inviteButton.Name = "InviteButton"
@@ -427,11 +432,11 @@ local function fillList(box, rows, empty)
 	end
 	for i, r in ipairs(rows) do
 		local row = corner(make("Frame", {
-			Size = UDim2.new(1, -10, 0, UiFitWin.compact(gui) and 72 or 46),
+			Size = UDim2.new(1, -10, 0, fingers() and 72 or 46),
 			BackgroundColor3 = Color3.fromRGB(36, 42, 58),
 			LayoutOrder = i,
 		}, box))
-		local phone = UiFitWin.compact(gui)
+		local phone = fingers()
 		label(row, r.text, UDim2.new(1, r.action and (phone and -124 or -150) or -20, 1, -6), UDim2.fromOffset(10, 3), 14)
 		if r.action then
 			local b = button(row, r.action, phone and UDim2.fromOffset(108, 46) or UDim2.fromOffset(126, 34),
@@ -471,7 +476,7 @@ for i, id in ipairs(Races.Order) do
 	local crest = Theme.picture(b, "Crest", Theme.RaceEmblems[raceName(id)], 44, UDim2.new(0, -46, 0.5, 0), { AnchorPoint = Vector2.new(0, 0.5) })
 	local has = crest.Visible
 	UiFitWin.onResize(gui, function()
-		local phone = has and UiFitWin.compact(gui)
+		local phone = has and fingers()
 		crest.Visible = phone
 		pad.PaddingLeft = UDim.new(0, phone and 49 or 0)
 	end)
@@ -595,7 +600,7 @@ local askText = label(ask, "", UDim2.new(1, -24, 0, 54), UDim2.fromOffset(12, 8)
 askText.TextXAlignment = Enum.TextXAlignment.Center
 local askFrom, askKind = nil, nil
 local askSeq = 0
-local askYes = button(ask, "Пойти", UDim2.fromOffset(150, 38), UDim2.fromOffset(20, 70), Color3.fromRGB(60, 150, 80), function()
+local askYes = button(ask, "Пойти", UDim2.fromOffset(150, 46), UDim2.fromOffset(20, 66), Color3.fromRGB(60, 150, 80), function()
 	ask.Visible = false
 	if askKind == "invite" then
 		send("visit", askFrom)
@@ -603,7 +608,7 @@ local askYes = button(ask, "Пойти", UDim2.fromOffset(150, 38), UDim2.fromOf
 		send("letIn", askFrom)
 	end
 end)
-button(ask, "Нет", UDim2.fromOffset(150, 38), UDim2.fromOffset(190, 70), Color3.fromRGB(150, 70, 60), function()
+button(ask, "Нет", UDim2.fromOffset(150, 46), UDim2.fromOffset(190, 66), Color3.fromRGB(150, 70, 60), function()
 	ask.Visible = false
 	send("decline", askFrom)
 end)
@@ -665,7 +670,7 @@ local function refresh()
 		end
 		editButton.Visible = mine -- «Жители и замок» только у хозяина
 		inviteButton.Visible = mine
-		bar.Size = UDim2.fromOffset(300, mine and 172 or 132)
+		bar.Size = UDim2.fromOffset(300, mine and 194 or 146)
 		lobbyButton.Position = mine and UDim2.fromOffset(166, 50) or UDim2.fromOffset(8, 50)
 	end
 	if editor.Visible then
