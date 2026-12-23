@@ -4548,7 +4548,7 @@ if SCENARIO == "ui" then
 			end
 			page("после облёта")
 			-- шаги квеста, тот же шаг у прежнего игрока со стоящей лесопилкой, цели после квеста: копить, собрать, построить
-			for _, c in ipairs({ { "sail" }, { "signed" }, { "signed", 2 }, { "sawmill", 2 }, { "quarry", 2 }, { "quarry", 2, status = "readonly" },
+			for _, c in ipairs({ { "sail" }, { "signed" }, { "signed", 2 }, { "sawmill", 2 }, { "quarry", 2 },
 				{ "done", 2, coins = 3 }, { "done", 2, coins = 5000 } }) do
 				quest(c[1], c[2], nil, c.coins, c.status)
 				root.CFrame = origin * (c[2] and CFrame.new(100, 3, 0) or CFrame.new(-84, -2, -172))
@@ -4595,6 +4595,26 @@ if SCENARIO == "ui" then
 					end
 				end
 			end
+			-- временный прогресс: вместо задания просьба подождать, без стрелок и расстояния
+			quest("signed", nil, nil, nil, "readonly")
+			heartbeat:__fire(1)
+			heartbeat:__fire(0.01)
+			do
+				local t = find("HomeQuestCard", "StepText")
+				local _, _, w = rect(t)
+				if not shown(t) or not string.find(t.Text, "только осмотреть", 1, true) or shown(find("HomeQuestCard", "Distance")) or shown(find("HomeQuestCard", "Pointer")) then
+					bad("на временном прогрессе карточка зовёт выполнять задание")
+				end
+				if utf8.len(t.Text) * 11 * 0.56 > 2.6 * w then
+					bad("карточка задания: не влезает «" .. t.Text .. "»")
+				end
+				local marks = workspace:FindFirstChild("HomeQuestMarks")
+				if marks and #marks:GetChildren() > 0 then
+					bad("на временном прогрессе осталась дорожка")
+				end
+			end
+			quest("done", 2, nil, 3)
+			heartbeat:__fire(1)
 			-- окна замка, лавка, коллекция, статистика и управляющий: открылось одно, остальные закрылись; карточка их не закрывает
 			local castle = find("HomeBaseUI", "CastlePicker")
 			local all = { { castle, "Visible" }, { find("HomeQuest", "Window"), "Visible" }, { pg.LobbyShop, "Enabled" }, { pg.Collection, "Enabled" }, { pg.Stats, "Enabled" } }
@@ -5756,9 +5776,14 @@ if SCENARIO == "homeguard" then
 	local real, temp = profiles[T].base, table.clone(profiles[T].base)
 	profiles[T] = table.clone(profiles[T])
 	profiles[T].base = temp
-	temp.quests, temp.castles, temp.built = { Kingdom = "signed" }, {}, {}
+	temp.quests, temp.castles, temp.built = { Kingdom = "free" }, {}, {}
 	profileStatus = "readonly"
 	N = T
+	send(T, "enter")
+	check(Home.isInside(T) and temp.quests.Kingdom == "free", "на временном прогрессе квест сам не начинается")
+	send(T, "leave")
+	pass(5)
+	temp.quests.Kingdom = "signed"
 	send(T, "enter")
 	check(Home.isInside(T), "с временным прогрессом на свою базу пускают")
 	use("Work_sawmill", "WorkHandle", "WorkPrompt", T)
@@ -5778,6 +5803,23 @@ if SCENARIO == "homeguard" then
 	profileReloaded(T)
 	pass(1)
 	check(baseOf(T) == before, "база по тому же прогрессу не перестраивается")
+	-- те же здания, но другие жители и настройка гостей: пришедший по временной настройке уходит, позванный остаётся
+	real.visitors = "all"
+	send(T, "setVisitors", "all")
+	send(A, "leave")
+	send(B, "leave")
+	pass(5)
+	send(A, "visit", 22)
+	real.visitors = "nobody"
+	send(T, "invite", 2)
+	send(B, "visit", 22)
+	check(Home.isInside(A) and Home.isInside(B), "двое гостей в замке")
+	real.residents = { "Kingdom.Archer" }
+	local people = baseOf(T):FindFirstChild("Residents")
+	profileReloaded(T)
+	pass(2)
+	check(baseOf(T) == before and baseOf(T):FindFirstChild("Residents") ~= people, "жители обновились без перестройки базы")
+	check(not Home.isInside(A) and Home.isInside(B) and Home.isInside(T), "гость, которого хозяин не пускает, ушёл, позванный остался")
 	real.quests = {}
 	profileReloaded(T)
 	pass(2)

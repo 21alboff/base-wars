@@ -75,6 +75,7 @@ local building = {} -- player -> true, пока строится его база
 -- Приглашения в замок: invites[гость][хозяин] = до какого времени (os.clock). Хозяин позвал гостя
 -- кнопкой «Позвать» или пустил постучавшего кнопкой «Пустить»: такой гость заходит при любой настройке.
 local invites = {}
+local calledIn = setmetatable({}, { __mode = "k" }) -- calledIn[гость] = хозяин, который сам его позвал или пустил
 local knocks = {} -- knocks[хозяин][гость] = до какого времени: гость просил пустить
 
 local function isRace(id)
@@ -904,6 +905,7 @@ local function visitOther(player, owner)
 		sendState(player, "Замок не построился, попробуйте ещё раз.")
 		return false
 	end
+	calledIn[player] = Rules.hasInvite(invites, player, ownerId, os.clock()) and ownerId or nil
 	putInside(player, b, function()
 		-- приглашение одноразовое, но тратится только теперь, когда гость действительно в замке
 		if invites[player] then
@@ -1118,6 +1120,29 @@ end
 
 local VISITOR_RULES = { friends = true, all = true, nobody = true }
 
+-- Кого настройка хозяина не пускает, те уходят в лобби. keepInvited: кого он позвал сам, остаются
+local function evict(owner, keepInvited)
+	local base = profileBase(owner)
+	local rule = base and base.visitors or "friends"
+	if rule == "all" then
+		return
+	end
+	local guests = {}
+	for p, id in pairs(where) do
+		if id == owner.UserId and p ~= owner and not (keepInvited and calledIn[p] == id) then
+			table.insert(guests, p)
+		end
+	end
+	for _, p in ipairs(guests) do
+		local stay = rule == "friends" and isFriend(p, owner.UserId)
+		-- пока спрашивали про дружбу, гость мог уйти сам
+		if not stay and where[p] == owner.UserId then
+			HomeBase.leave(p)
+			Heroes.notify(p, owner.DisplayName .. " сейчас не пускает гостей.")
+		end
+	end
+end
+
 local function setVisitors(player, rule)
 	if not VISITOR_RULES[rule] then
 		return
@@ -1125,22 +1150,7 @@ local function setVisitors(player, rule)
 	Profiles.update(player, function(data)
 		data.base.visitors = rule
 	end)
-	-- закрыл базу: чужие гости уходят в лобби
-	if rule ~= "all" then
-		local guests = {}
-		for p, id in pairs(where) do
-			if id == player.UserId and p ~= player then
-				table.insert(guests, p)
-			end
-		end
-		for _, p in ipairs(guests) do
-			local stay = rule == "friends" and isFriend(p, player.UserId)
-			-- пока спрашивали про дружбу, гость мог уйти сам
-			if not stay and where[p] == player.UserId then
-				HomeBase.leave(p)
-			end
-		end
-	end
+	evict(player)
 	sendState(player)
 end
 
@@ -1221,6 +1231,11 @@ Profiles.onReloaded(function(player)
 		Heroes.notify(player, why)
 		return
 	end
+	evict(player, true) -- гости вошли по временным настройкам
+	b = bases[player.UserId] -- пока спрашивали про дружбу, база могла уйти
+	if not b or player.Parent ~= Players or building[player] then
+		return
+	end
 	local land = Visuals.Homes.has(race) and HomeWorlds.get(race) or HomeWorlds.Classic
 	if b.stands ~= standsNow(player, race, land) then
 		if rebuildWithVisitors(player) then
@@ -1228,8 +1243,11 @@ Profiles.onReloaded(function(player)
 		end
 		broadcast()
 	else
+		buildResidents(b, residentsOf(player, race))
 		Quest.begin(player, b)
+		Quest.refresh(b)
 		openPlots(b)
+		broadcast()
 	end
 end)
 
