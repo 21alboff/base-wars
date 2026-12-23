@@ -58,7 +58,7 @@
    "name": "Kingdom_Tavern",
    "variants": 1,
    "polys": 3000,
-   "prompt": "Tavern of a human medieval kingdom: grey-beige stone (150,146,136), red-brown roof tiles (120,62,44), warm wood, steel and brass accents. Two-storey half-timbered house on a stone ground floor, upper floor overhanging, red tile roof, chimney, hanging sign with a beer mug, closed door."
+   "prompt": "Village inn of a human medieval kingdom: grey-beige stone (150,146,136), red-brown roof tiles (120,62,44), warm wood, steel and brass accents. Two-storey half-timbered house on a stone ground floor, upper floor overhanging, red tile roof, chimney, hanging sign with a loaf of bread, closed door. No mugs, no bottles."
   },
   {
    "name": "Midnight_GeneratorTower",
@@ -94,7 +94,7 @@
    "name": "Pirates_Tavern",
    "variants": 1,
    "polys": 3000,
-   "prompt": "Pirate tavern of a free pirate brotherhood: weathered ship timber (138,96,60), light planks, canvas sails (236,226,200), dark iron, brass fittings, ropes. Two-storey wooden tavern built of ship timber, big anchor on the wall, ship's wheel above the closed door, barrels in front, crooked roof."
+   "prompt": "Pirate inn of a free pirate brotherhood: weathered ship timber (138,96,60), light planks, canvas sails (236,226,200), dark iron, brass fittings, ropes. Two-storey wooden house built of ship timber, big anchor on the wall, ship's wheel above the closed door, barrels in front, crooked roof."
   },
   {
    "name": "Pirates_Treasury",
