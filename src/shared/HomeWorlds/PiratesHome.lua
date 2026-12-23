@@ -293,7 +293,7 @@ local function skin(c, x, y, z, rock)
 		if y < WATER + 5 then
 			return "Basalt" -- мокрая кромка у воды
 		end
-		return math.noise(x * 0.012, y * 0.11, z * 0.012) > 0.2 and "Slate" or "Rock" -- пласты
+		return math.noise(x * 0.012, y * 0.11, z * 0.012) > 0.2 and "Limestone" or "Rock" -- пласты; Slate нельзя: сланец в Roblox зелёный
 	end
 	if c.bed < WATER + 3.2 then
 		return "Sand"
@@ -355,6 +355,7 @@ return {
 	bottom = -24,
 	top = 184,
 	water = WATER,
+	sea = { side = 600, front = 1400, back = 400, bed = SEABED - 2.1 }, -- море вокруг: дальше соседняя база (шаг 1200)
 	fall = -18,
 	rock = "Rock",
 	ground = ground,

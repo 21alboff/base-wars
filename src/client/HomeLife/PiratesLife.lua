@@ -29,6 +29,21 @@ local CIRCLES = {
 local WATER = { WaterColor = Color3.fromRGB(26, 86, 98), WaterTransparency = 0.55, WaterReflectance = 0.6, WaterWaveSize = 0.12, WaterWaveSpeed = 7 }
 local SEA_COLOR = Color3.fromRGB(38, 78, 90)
 
+-- Картинки гавани просим ещё в лобби, если выбраны Пираты
+task.spawn(function()
+	local player = game:GetService("Players").LocalPlayer
+	local skins = ReplicatedStorage:WaitForChild("HavenSkins", 300)
+	if not player or not skins then
+		return
+	end
+	while player:GetAttribute("Race") ~= "Pirates" do
+		player:GetAttributeChangedSignal("Race"):Wait()
+	end
+	pcall(function()
+		game:GetService("ContentProvider"):PreloadAsync(skins:GetChildren())
+	end)
+end)
+
 local function ghost(p)
 	p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
 	return p
@@ -87,13 +102,14 @@ return function(world)
 		terrain[k] = v
 	end
 
-	-- море за краем рельефа: четыре плиты вокруг острова, их дальний край прячет дымка
-	local R, FAR = land.reach, 900
-	for _, s in ipairs({ { -1600, -R, -FAR, FAR }, { R, FAR, -FAR, FAR }, { -R, R, -FAR, -R }, { -R, R, R, FAR } }) do
+	-- Море рядом — настоящая вода рельефа (land.sea). Дальше NEAR, куда мир уже не подгружается, его продолжают плиты:
+	-- туда смотрят почти вдоль воды, и стык не виден
+	local NEAR, FAR = 500, 1500
+	for _, s in ipairs({ { -NEAR, NEAR, -FAR, -NEAR }, { -FAR, -NEAR, -FAR, NEAR }, { NEAR, FAR, -FAR, NEAR } }) do
 		local p = ghost(Instance.new("Part"))
 		p.Name = "Sea"
 		p.Size = Vector3.new(s[2] - s[1], 1, s[4] - s[3])
-		p.CFrame = origin * CFrame.new((s[1] + s[2]) / 2, land.water - 1, (s[3] + s[4]) / 2)
+		p.CFrame = origin * CFrame.new((s[1] + s[2]) / 2, land.water - 0.8, (s[3] + s[4]) / 2)
 		p.Color, p.Material, p.Reflectance = SEA_COLOR, Enum.Material.SmoothPlastic, 0.3
 		p.Parent = folder
 	end
@@ -122,14 +138,12 @@ return function(world)
 		table.insert(ribbons, { beam = beam, speed = opt.speed, sway = opt.sway })
 	end
 
-	-- дорожка заката: от солнца над морем через вход к замку, два слоя рыбьей чешуи бликов навстречу друг другу
+	-- дорожка заката у горизонта. Ближе её не кладём: сверху видно, что это лента с прямыми краями
 	local gold = Color3.fromRGB(255, 176, 96)
 	for layer = 1, world.lite and 1 or 2 do
 		local y = land.water + 0.3 + layer * 0.12
-		local speed = layer == 1 and 0.05 or -0.035
-		local soft = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.3, 0.6), NumberSequenceKeypoint.new(1, 0.3) })
-		ribbon(Vector3.new(-10, y, -152), Vector3.new(-28, y, -330), { tex = NET, w0 = 22, w1 = 56, tiles = 4, speed = speed, alpha = soft, glow = 1, influence = 0, color = gold })
-		ribbon(Vector3.new(-28, y, -330), Vector3.new(-108, y, -1100), { tex = NET, w0 = 56, w1 = 190, tiles = 7, speed = speed, alpha = NumberSequence.new(0.3, 0.1), glow = 1, influence = 0, color = gold })
+		ribbon(Vector3.new(-50, y, -560), Vector3.new(-140, y, -1450), { tex = NET, w0 = 40 * layer, w1 = 110 * layer, tiles = 7, speed = layer == 1 and 0.05 or -0.035,
+			alpha = NumberSequence.new(1, 0.35), glow = 1, influence = 0, color = gold })
 	end
 
 	-- пена вокруг берегов: от середины каждого берега к морю, запоминаем кромку
