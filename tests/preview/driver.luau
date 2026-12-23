@@ -3845,7 +3845,10 @@ if SCENARIO == "ui" then
 			bad(string.format("%s выходит за экран (%d,%d %d×%d)", label, x, y, w, h))
 		end
 	end
+	local touchScreen = false -- на сенсорном экране любая кнопка не меньше 44
 	local function finger(obj, label, minSide)
+		-- 640×264 и 544×280 ниже любого настоящего телефона: там окна сжаты, хватает прежнего предела
+		minSide = touchScreen and math.max(minSide, 44) or minSide
 		if not shown(obj) then
 			return
 		end
@@ -4079,12 +4082,13 @@ if SCENARIO == "ui" then
 		end
 	end
 	local sizes = { { 640, 300, true }, { 640, 264, true }, { 544, 280, true }, { 800, 300, true }, { 740, 330, true }, { 640, 324, true },
-		{ 768, 576, true }, { 800, 600, true }, { 800, 600, false }, { 1180, 820, true }, { 1024, 700, false }, { 1280, 660, false }, { 640, 324, true }, { 1024, 710, true } }
+		{ 768, 576, true }, { 800, 600, true }, { 800, 600, false }, { 1180, 820, true }, { 1024, 700, false }, { 1280, 660, false }, { 640, 324, true }, { 1024, 710, true }, { 928, 710, true } }
 	for _, sz in ipairs(sizes) do
 		setScreen(sz[1], sz[2], sz[3])
 		buildCas()
 		local compact = sz[2] < 480 or sz[1] < 900
 		local touch = sz[3]
+		touchScreen = touch and sz[2] >= 300
 
 		-- Лобби чистое: ни выбора замка, ни режимов, ни класса. Внизу «Мой замок», «Коллекция», «Друзья»,
 		-- «Обучение» (и «Графика»): на экране, под палец, не налезают друг на друга
@@ -4297,6 +4301,11 @@ if SCENARIO == "ui" then
 			inside(picker, "выбор замка")
 			finger(picker.Close, "закрытие «Моего замка»", compact and 44 or 28)
 			finger(picker.EnterOwn, "«Войти в свой замок»", 40)
+			for _, d in ipairs(touchScreen and pg.HomeBaseUI:GetDescendants() or {}) do
+				if d.ClassName == "TextButton" and shown(d) then
+					finger(d, "окна замка, «" .. d.Text .. "»", 44)
+				end
+			end
 			for _, d in ipairs(picker:GetDescendants()) do
 				if compact and (d.ClassName == "TextButton" or d.ClassName == "TextLabel") and d.Text ~= "" and shown(d) then
 					local _, _, _, _, k = rect(d)
@@ -4883,6 +4892,13 @@ if SCENARIO == "ui" then
 				end
 			end
 			inside(buff, "значок пассивного")
+			do -- полоса урока и напоминание про казну стоят рядом со значком, а не на нём (отчёт dot 167)
+				local top = require("UiFit").phoneTop(pg.BattleUI)
+				local b, c = top.buff, top.card
+				if compact and b.x < c.x + c.w and c.x < b.x + b.size and b.y < c.y + 48 and c.y < b.y + b.size then
+					bad("полоса урока налезает на значок пассивного")
+				end
+			end
 			inside(minimap, "мини-карта")
 			apart(hud2)
 			local bx, by = rect(buff)

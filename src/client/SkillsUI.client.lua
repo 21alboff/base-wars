@@ -391,6 +391,10 @@ local function layoutSlotIcon(ui, hasIcon, chosen)
 	end
 	ui.icon.ImageTransparency = chosen and 0 or 0.25
 end
+-- Пока картинка не загрузилась, название видно: иначе на телефоне пустая кнопка (отчёт dot 162)
+local function pictureReady(img, key)
+	return Theme.setPicture(img, key) and img.IsLoaded ~= false
+end
 
 local function refreshSlots()
 	local color = rgb(HC[className()].color)
@@ -413,7 +417,7 @@ local function refreshSlots()
 			ui.rank.Text = ""
 			ui.stroke.Color = Color3.fromRGB(255, 220, 120)
 		else
-			layoutSlotIcon(ui, Theme.setPicture(ui.icon, skillIcon(className(), slot, v)), true)
+			layoutSlotIcon(ui, pictureReady(ui.icon, skillIcon(className(), slot, v)), true)
 			ui.name.Text = sk.name
 			ui.name.TextColor3 = Color3.new(1, 1, 1)
 			local stock = player:GetAttribute("Stock_" .. slot)
@@ -957,7 +961,7 @@ local buffIcon = Theme.picture(buff, "BuffIcon", nil, 0, UDim2.fromScale(0.5, 0.
 local tipToken = 0
 refreshBuff = function()
 	local sk, r, v = slotInfo("E")
-	local pictured = Theme.setPicture(buffIcon, sk and skillIcon(className(), "E", v) or nil)
+	local pictured = pictureReady(buffIcon, sk and skillIcon(className(), "E", v) or nil)
 	buff.Visible = iconMode and r > 0 and player:GetAttribute("Gunner") == nil
 	if sk then
 		buff.Text = pictured and "" or initials(sk.name)
@@ -992,6 +996,10 @@ buffTap.Activated:Connect(function()
 	end)
 end)
 player:GetAttributeChangedSignal("Gunner"):Connect(refreshBuff)
+buffIcon:GetPropertyChangedSignal("IsLoaded"):Connect(refreshBuff)
+for _, ui in pairs(slotUi) do
+	ui.icon:GetPropertyChangedSignal("IsLoaded"):Connect(refreshSlots)
+end
 
 -- Иконки Q и W столбиком (Q над W) или обычные ячейки 96 с подписью в ряд
 local function slotShape(icon)
@@ -1020,8 +1028,9 @@ UiFit.onResize(gui, function()
 	if row then
 		classButton.Position, classButton.Size = row.class.position, row.class.size
 	elseif touch then
-		classButton.AnchorPoint = Vector2.new(0.5, 1)
-		classButton.Position, classButton.Size = UDim2.new(0.5, 0, 1, -8), UDim2.fromOffset(260, 44)
+		-- по центру, но правее «Коллекции» (кончается на x 340): на узком планшете они ложились друг на друга
+		local left = math.max((UiFit.area(gui).X - 260) / 2, 348)
+		classButton.Position, classButton.Size = UDim2.new(0, left, 1, -52), UDim2.fromOffset(260, 44)
 	else
 		classButton.Position, classButton.Size = at(-160), UDim2.fromOffset(BAR_W, 26)
 	end

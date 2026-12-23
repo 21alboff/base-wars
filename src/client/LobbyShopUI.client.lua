@@ -36,7 +36,7 @@ local GREEN = Color3.fromRGB(46, 140, 80)
 local GREY = Color3.fromRGB(52, 56, 70)
 local BLUE = Color3.fromRGB(63, 111, 196)
 local W, H, PAD = 600, 324, 15
-local LIST_Y = 116
+local LIST_Y = 118
 local ROW_H, ROW_GAP = 80, 6 -- название и до трёх строк описания
 local BUTTON_W = 104
 
@@ -102,7 +102,7 @@ local TAB_GAP = 6
 local TAB_W = (W - 2 * PAD - TAB_GAP * (#Economy.Sections - 1)) / #Economy.Sections
 local refresh
 for i, s in ipairs(Economy.Sections) do
-	local b = button(window, "Tab_" .. s.id, UDim2.fromOffset(TAB_W, 48), UDim2.fromOffset(PAD + (i - 1) * (TAB_W + TAB_GAP), 60), GREY)
+	local b = button(window, "Tab_" .. s.id, UDim2.fromOffset(TAB_W, 53), UDim2.fromOffset(PAD + (i - 1) * (TAB_W + TAB_GAP), 60), GREY)
 	b.Text = s.name
 	b:SetAttribute("SignIcon", TAB_ICON[s.id])
 	b.Activated:Connect(function()
