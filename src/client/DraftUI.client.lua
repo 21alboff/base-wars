@@ -596,21 +596,26 @@ local modeFrame = modeSelect.frame
 local leaveArmed = false
 local leaveSeq = 0
 local leaveButton
-leaveButton = button(gui, "Выйти из матча", UDim2.fromOffset(190, 30), UDim2.new(1, -200, 1, -40), Color3.fromRGB(90, 60, 60), function()
+-- Вопрос не длиннее обычной надписи: иначе он вылезает за края кнопки. Что нужно нажать ещё раз, видно по красному цвету.
+local LEAVE_COLOR = Color3.fromRGB(90, 60, 60)
+local function armLeave(on)
+	leaveArmed = on
+	leaveButton:SetAttribute("Selected", on or nil) -- тема закрасит кнопку целиком, а не одну плитку под иконкой
+	leaveButton.BackgroundColor3 = on and Color3.fromRGB(200, 50, 50) or LEAVE_COLOR
+	leaveButton.Text = on and "Точно выйти?" or "Выйти из матча"
+end
+leaveButton = button(gui, "Выйти из матча", UDim2.fromOffset(190, 30), UDim2.new(1, -200, 1, -40), LEAVE_COLOR, function()
 	leaveSeq += 1
 	if leaveArmed then
-		leaveArmed = false
-		leaveButton.Text = "Выйти из матча"
+		armLeave(false)
 		LobbyEvent:FireServer("leave", state and state.matchId)
 	else
-		leaveArmed = true
+		armLeave(true)
 		headerOpenedAt = os.clock() -- плашка телефона не свернётся, пока игрок решает
-		leaveButton.Text = "Точно выйти? Нажмите ещё раз"
 		local my = leaveSeq
 		task.delay(6, function()
 			if leaveSeq == my then
-				leaveArmed = false
-				leaveButton.Text = "Выйти из матча"
+				armLeave(false)
 			end
 		end)
 	end

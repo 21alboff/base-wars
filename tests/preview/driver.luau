@@ -6099,6 +6099,26 @@ if SCENARIO == "ui" then
 			matchState()
 		end
 		local leave = find("BattleUI", "Leave")
+		-- первое нажатие спрашивает: вопрос в одну строку не шире кнопки (снимок из Studio: вылезал за края)
+		local function leaveFits(b)
+			local before = b.Text
+			b.MouseButton1Click:__fire()
+			if b.Text == before then
+				bad("«Выйти из матча» не переспрашивает")
+			end
+			for _, line in ipairs({ before, b.Text }) do
+				if utf8.len(line) * b.TextSize * 0.62 > b.Size.X.Offset - 8 then
+					bad("«Выйти из матча»: надпись шире кнопки «" .. line .. "»")
+				end
+			end
+			b.MouseButton1Click:__fire()
+			if b.Text ~= before then
+				bad("после выхода на кнопке остался вопрос")
+			end
+		end
+		if not compact then
+			leaveFits(leave)
+		end
 		local hud = {
 			{ find("BattleUI", "Header"), "плашка хода" }, { find("BattleUI", "ArmyPanel"), "панель армии" },
 			{ find("SkillsUI", "Skills"), "умения" }, { find("SkillsUI", "Level"), "полоска опыта" },
@@ -6243,6 +6263,7 @@ if SCENARIO == "ui" then
 				if not shown(leave) then
 					bad("«Выйти из матча» не видна в раскрытой плашке хода")
 				end
+				leaveFits(leave)
 				inside(leave, "«Выйти из матча»")
 				finger(leave, "«Выйти из матча»", 34)
 				finger(find("BattleUI", "Graphics"), "«Графика»", 44)
