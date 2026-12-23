@@ -470,9 +470,11 @@ local function tune(dt)
 	local fps = frames / slowTime
 	slowTime, frames = 0, 0
 	local was = level
+	if fps <= 45 then
+		calm = 0 -- спокойные окна считаются только подряд, иначе при скачках 60/30 трава моргает
+	end
 	if fps < 24 then
 		level = math.min(level + 1, #LEVELS)
-		calm = 0
 	elseif fps > 45 and level > 1 and raises < 3 then
 		calm += 1
 		if calm >= 4 then

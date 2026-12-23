@@ -478,6 +478,25 @@ if SCENARIO == "grass" then
 		outer += (p.CFrame.Position - root.Position).Magnitude > 120 and 1 or 0
 	end
 	assert(outer > 50, "при 10 кадрах даль опустела: " .. outer)
+	-- частота скачет 60/30: спокойных окон подряд нет, трава не прибавляется; а ровные 60 её возвращают
+	local wide = 0
+	local function widest()
+		wide = 0
+		for _, p in ipairs(shown()) do
+			wide = math.max(wide, p.Size.X < 7 and p.Size.X or 0)
+		end
+		return wide
+	end
+	stand(X0 + 2, Z + 20, 12)
+	step(12, 10)
+	local low = widest()
+	for _ = 1, 6 do
+		step(3.1, 60)
+		step(3.1, 30)
+	end
+	assert(widest() == low, "при скачках 60/30 трава меняется: " .. wide .. " против " .. low)
+	step(16, 60)
+	assert(widest() < low, "при ровных 60 кадрах трава не вернулась")
 	-- в лобби травы нет, запас возвращается и новые детали не плодятся
 	root.CFrame = CFrame.new(1500, 60, 0)
 	step(0.2)
