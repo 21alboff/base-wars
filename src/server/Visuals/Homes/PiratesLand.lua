@@ -166,19 +166,44 @@ local function decks(ctx, parent)
 			end
 		end
 	end
-	-- лестницы из воды: упал с моста, поднялся
-	local ladders = { { 7, -166, 90 }, { -7, -188, -90 }, { 7, -232, 90 }, { -7, -262, -90 } } -- длинный пирс: до берега далеко
-	for i = 0, 5 do
-		local x, z = land.polar(i * 60 + 45, 102.4)
-		table.insert(ladders, { x, z, 180 - i * 60 - 45 })
+	-- сходни в воду: упал с моста, подплыл и вышел пешком. TrussPart здесь не годится: плывущий герой в него
+	-- упирается лёжа и лезть не начинает. x, z — где настил сходней кончается у моста, поворот — куда они спускаются
+	local ramps = { { -5.9, -189.5, 90 }, { -5.9, -256, 90 }, { 5.9, -180, -90 }, { 8.6, -236, 180 } } -- последние вдоль моста: рядом галеон
+	for i = 0, 5 do -- в пещере, вдоль внутреннего края кольца
+		local x, z = land.polar(i * 60 + 45, 100.6)
+		table.insert(ramps, { x, z, 180 - i * 60 - 45 + 90 })
 	end
-	for _, l in ipairs(ladders) do
-		local t = Instance.new("TrussPart")
-		t.Anchored, t.CastShadow = true, false
-		t.Size, t.Material, t.Color = Vector3.new(2, 12, 2), M.Wood, rgb(104, 76, 54)
-		t.CFrame = ctx.origin * CFrame.new(l[1], -5.4, l[2]) * CFrame.Angles(0, math.rad(l[3]), 0)
-		t.Parent = parent
+	local LONG, DROP = 14, 9
+	local tilt, length = math.atan2(DROP, LONG), math.sqrt(LONG * LONG + DROP * DROP)
+	for _, r in ipairs(ramps) do
+		local top = ctx.origin * CFrame.new(r[1], 0, r[2]) * CFrame.Angles(0, math.rad(r[3]), 0)
+		local landing = Kit.solid(Kit.newPart(parent, Vector3.new(5, 0.6, 3.4), top * CFrame.new(0, -0.3, 1.5), rgb(124, 90, 62), M.WoodPlanks))
+		landing.Name = "RampTop"
+		local slope = top * CFrame.Angles(-tilt, 0, 0)
+		local plank = Kit.solid(Kit.newPart(parent, Vector3.new(5, 0.6, length), slope * CFrame.new(0, -0.3, -length / 2), rgb(132, 97, 66), M.WoodPlanks))
+		plank.Name = "Ramp"
+		for n = 1, 7 do -- набитые рейки, ходить не мешают
+			Kit.noShadow(Kit.newPart(parent, Vector3.new(4.8, 0.2, 0.35), slope * CFrame.new(0, 0.05, -n * 2), WOOD, M.Wood))
+		end
+		for _, side in ipairs({ -1, 1 }) do
+			Kit.noShadow(Kit.newPart(parent, Vector3.new(0.5, 0.9, length), slope * CFrame.new(side * 2.5, -0.4, -length / 2), rgb(86, 62, 46), M.Wood))
+		end
 	end
+end
+
+-- Образцы общих картинок в ReplicatedStorage: клиент Пиратов просит их ещё в лобби (PiratesLife),
+-- иначе первые секунды причал и галеон стоят белыми
+function PiratesLand.share()
+	local storage, replicated = game:GetService("ServerStorage"), game:GetService("ReplicatedStorage")
+	local folder = Instance.new("Folder")
+	folder.Name = "HavenSkins"
+	for _, name in ipairs({ "HarborSkin", "HavenSkin", "HavenRockSkin", "HavenPalmSkin" }) do
+		local look = storage:FindFirstChild(name)
+		if look then
+			look:Clone().Parent = folder
+		end
+	end
+	folder.Parent = replicated
 end
 
 local function port(ctx, parent)
@@ -224,7 +249,7 @@ local function port(ctx, parent)
 		Kit.noShadow(Kit.newPart(parent, Vector3.new(4.4, 0.25, 0.3), slope * CFrame.new(0, 0.3, length / 2 - i * 2.1), WOOD, M.Wood))
 	end
 	-- лодки: x, z, поворот; у берега лежат на песке, остальные на воде
-	local boats = { { -14, -240, 8 }, { 12, -184, -12 }, { -44, -186, 70 }, { -56, -240, 110 }, { 52, -226, 60 }, { -26, -262, 160 } }
+	local boats = { { -14, -240, 8 }, { 13, -160, -12 }, { -44, -186, 70 }, { -56, -240, 110 }, { 52, -226, 60 }, { -32, -264, 160 } }
 	for i = 1, 11 do -- и в пещере, в просветах между настилами
 		local x, z = land.polar(i * 30 + (i % 3 - 1) * 3, 130 + i % 2 * 9)
 		table.insert(boats, { x, z, i * 47 })
@@ -523,5 +548,7 @@ function PiratesLand.emptyPlot(ctx, plot, frame, parent)
 	local site = ctx.site(parent, "Haven_Plot", frame * CFrame.new(0, 0.1, 0), { w, 7.8, d }, { exact = true })
 	body(site, frame, w, 0.6, d)
 end
+
+PiratesLand.share()
 
 return PiratesLand
