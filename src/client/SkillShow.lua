@@ -286,8 +286,12 @@ cast["rogue.Q.A"] = function(c)
 	if d.Magnitude < 1 then
 		return
 	end
-	cleave(a - d.Unit, b + d.Unit, 2.3, p, 0, 0.75)
+	cleave(a - d.Unit, b + d.Unit, 2.8, p, 0, 0.75)
 	local cf = CFrame.lookAt(b, b + d)
+	for i = -1, 1, 2 do -- края полосы, по которой бьёт рывок: она шириной 5
+		local side = cf.RightVector * (2.5 * i)
+		Fx.blade({ a = a - d.Unit + side, b = b + d.Unit + side, width = 0.5, color = p.edge, life = 0.65, delay = 0.04, draw = 0.15, tail = 0.6, thin = true })
+	end
 	whirl(cf, 5, -0.6, p, 0.16)
 	for i = 1, 4 do -- разрез рассыпается листьями вдоль всего пути
 		scatter(a:Lerp(b, i * 0.25) - UP, 1.5, 6, p, 0.12 + i * 0.05, 7)
@@ -344,9 +348,11 @@ cast["rogue.W.A"] = function(c)
 	end
 	Fx.after(0.34, function()
 		local cf = c.frame and c.frame() or c.cf
-		Fx.slash({ cf = cf, r = 4.6, r1 = 6, y = 0.6, from = 80, to = -84, tilt = -18, width = 2.5, color = p.slash, core = p.core, dust = p.dust, colors = p.chips, life = 0.6 })
-		Fx.arc({ cf = cf, r = 5, r1 = 6.6, y = 0.3, from = 80, to = -120, tilt = -18, width = 0.5, color = p.dark, dark = true, life = 0.7, delay = 0.03 })
-		local tip = cf * Vector3.new(0, 0.5, -5)
+		-- яд обвивает клинок. Серпа нет: это усиление оружия, а не удар по зоне
+		local hilt, tip = cf * Vector3.new(1.4, -0.4, -1), cf * Vector3.new(1.2, 1, -5)
+		for i = 0, 1 do
+			Fx.helix({ a = hilt, b = tip, r = 0.9, r1 = 0.3, turns = 2, phase = i * math.pi, width = 0.5, color = i == 0 and p.main or p.edge, life = 0.7, draw = 0.5 })
+		end
 		Fx.sparks(tip, p.edge, 14, 14)
 		scatter(tip - UP, 2, 10, p, 0.05, 9)
 		Fx.debris({ center = tip, r = 3, count = 7, color = p.edge, material = Enum.Material.Neon, size = 0.4, up = 0.5 })
@@ -400,11 +406,11 @@ cast["necro.Q.A"] = function(c)
 	local d = b - a
 	local mid = a:Lerp(b, 0.5)
 	for i = -1, 1, 2 do
-		Fx.blade({ a = up(mid, 0.4), b = up(mid + d * 0.58 * i, 0.4), width = 1.6, color = p.main, core = p.core, life = 0.9, draw = 0.25, tail = 0.5 })
+		Fx.blade({ a = up(mid, 0.4), b = up(mid + d * 0.5 * i, 0.4), width = 1.6, color = p.main, core = p.core, life = 0.9, draw = 0.25, tail = 0.5 })
 	end
 	-- кости вырастают от середины к краям одна за другой и рассыпаются
 	for i = -1, 1, 2 do
-		Fx.thorns({ a = mid, b = mid + d * 0.52 * i, time = 0.25, width = 1.6, gap = 1.3, h = 5, w = 1.1, colors = { BONE, rgb(196, 176, 214) }, material = Enum.Material.SmoothPlastic, pal = p, life = 1, ground = Fx.ground })
+		Fx.thorns({ a = mid, b = mid + d * 0.5 * i, time = 0.25, width = 1.6, gap = 1.3, h = 5, w = 1.1, colors = { BONE, rgb(196, 176, 214) }, material = Enum.Material.SmoothPlastic, pal = p, life = 1, ground = Fx.ground })
 	end
 	local count = Fx.n(math.clamp(math.floor(d.Magnitude / 3), 3, 6))
 	for i = 1, count do
@@ -487,7 +493,8 @@ cast["necro.W.B.self"] = function(c)
 	Fx.arc({ cf = c.cf, r = 3.8, r1 = 5.4, y = 0.2, from = -50, to = 100, tilt = 25, width = 0.45, color = p.dark, dark = true, life = 0.7, delay = 0.03 })
 end
 
--- Армия павших: меч в землю, волна на всю округу, печать из двух треугольников, столбы душ
+-- Армия павших: меч в землю, волна на всю округу, печать из двух треугольников, столбы душ.
+-- Край круга светится тонкой линией все секунды, пока убитые в нём мобы встают скелетами
 cast["necro.W.C"] = function(c)
 	local p = PAL.necro
 	local center = c.center
@@ -500,6 +507,7 @@ cast["necro.W.C"] = function(c)
 		local a, b = i / 6 * 2 * math.pi, (i + 2) / 6 * 2 * math.pi
 		Fx.blade({ a = up(Fx.ground(around(center, a, 9.5)), 0.4), b = up(Fx.ground(around(center, b, 9.5)), 0.4), width = 0.7, color = p.edge, life = 1.3, delay = 0.2 + i * 0.03, thin = true, draw = 0.25, tail = 0.7 })
 	end
+	Fx.ring({ center = center, r = c.r, r1 = c.r, width = 0.6, color = p.edge, core = false, thin = true, hold = true, alpha = 0.75, life = c.dur, alive = c.alive })
 	column(center, 22, 3.4, p.main, 0.12, 1)
 	for i = 1, Fx.n(8) do
 		local a = i / Fx.n(8) * 2 * math.pi

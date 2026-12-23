@@ -1727,7 +1727,9 @@ local function onCampCleared(camp)
 	table.sort(damage, function(a, b)
 		return a.dealt > b.dealt
 	end)
-	local gold = Rewards.byDamage(camp.gold or 0, damage)
+	-- герой-бот бил этот же кэмп: его доля золота идёт ему (BotHero), игрокам — остальное
+	local botGold = math.floor((camp.gold or 0) * (camp.botPart or 0) + 0.5)
+	local gold = Rewards.byDamage((camp.gold or 0) - botGold, damage)
 	local shards = Rewards.even(camp.shards or 0, #damage)
 	if Heroes.onCampCleared then
 		local who = {}

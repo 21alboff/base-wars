@@ -208,6 +208,11 @@ end
 -- Безопасный круг: зелёный купол, под которым шипы не растут
 function Zone.safe(info, alive, life)
 	local s = { center = info.center, radius = info.radius }
+	for i = #safes, 1, -1 do -- круги сорванного обвала шипов не дождались: забываем их здесь
+		if safes[i].untilT and os.clock() > safes[i].untilT then
+			table.remove(safes, i)
+		end
+	end
 	table.insert(safes, s)
 	Fx.swirl({ cf = discFrame(info), r = info.radius, color = SAFE.edge, life = life, speed = 70, alpha = 0.7, alive = alive })
 	Fx.aegis({ center = info.center, r = info.radius, pal = SAFE, life = life, alive = alive })

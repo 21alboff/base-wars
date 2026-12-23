@@ -188,7 +188,8 @@ function BotBrain.new(Config, HeroLevels)
 		local best, bestP = nil, 0
 		for lane = 1, 3 do
 			local l = view.lanes and view.lanes[lane]
-			if l and l.cannonOk and l.pressure > bestP then
+			local busy = bot.busyLane and bot.time < (bot.busyLane[lane] or 0)
+			if l and l.cannonOk and not busy and l.pressure > bestP then
 				best, bestP = lane, l.pressure
 			end
 		end
@@ -426,10 +427,15 @@ function BotBrain.new(Config, HeroLevels)
 		end
 	end
 
-	-- Кэмп зачистил кто-то другой (игрок забежал в лес бота): награды боту нет
-	function M.campGone(bot, i)
+	-- Кэмп добил кто-то другой (игрок). share — доля золота боту за его урон, если он этот кэмп бил.
+	function M.campGone(bot, i, share)
 		local st = bot.camps[i]
 		if st and st.alive then
+			if st.hp and st.hp < 1 and (share or 0) > 0 then
+				local gold = math.floor(CC.levels[bot.world.camps[i].level].gold * share + 0.5)
+				bot.pocket += gold
+				bot.stats.gold += gold
+			end
 			st.alive, st.clearedTurn = false, bot.turn
 			if bot.task and bot.task.kind == "farm" and bot.task.camp == i then
 				finish(bot)
@@ -494,10 +500,12 @@ function BotBrain.new(Config, HeroLevels)
 				local c = bot.world.camps[i]
 				local lv = CC.levels[c.level]
 				bot.camps[i].alive, bot.camps[i].clearedTurn = false, bot.turn
-				bot.pocket += lv.gold
+				local share = bot.hooks.campShare and bot.hooks.campShare(i) or 1
+				local gold = math.floor(lv.gold * share + 0.5)
+				bot.pocket += gold
 				bot.shards += lv.shards
 				bot.stats.camps += 1
-				bot.stats.gold += lv.gold
+				bot.stats.gold += gold
 				addXp(bot, lv.xp)
 				if bot.hooks.campCleared then
 					bot.hooks.campCleared(i)
@@ -540,8 +548,11 @@ function BotBrain.new(Config, HeroLevels)
 				task.seated = true
 				task.since = 0
 				task.calm = 0
-				if bot.hooks.sit then
-					bot.hooks.sit(task.lane)
+				if bot.hooks.sit and bot.hooks.sit(task.lane) == false then
+					-- место у пушки занято (игроком): не стоим впустую, 20 с на эту линию не смотрим
+					bot.busyLane = bot.busyLane or {}
+					bot.busyLane[task.lane] = bot.time + 20
+					return finish(bot)
 				end
 			end
 			task.since += dt

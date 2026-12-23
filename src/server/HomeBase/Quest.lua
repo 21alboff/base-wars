@@ -65,9 +65,12 @@ end
 
 -- Пока вместо настоящего прогресса временная копия (сохранение занято или не загрузилось), шаги квеста, постройки
 -- и монеты закрыты: после догрузки всё сделанное пропало бы, а здание осталось бы стоять.
-function Quest.settled(player)
+local function temporary(player)
 	local status = Profiles.status(player)
-	if status == "ok" or status == "offline" then
+	return status ~= "ok" and status ~= "offline"
+end
+function Quest.settled(player)
+	if not temporary(player) then
 		return true
 	end
 	Heroes.notify(player, "Прогресс ещё загружается, попробуйте чуть позже.")
@@ -210,7 +213,7 @@ local function desk(b, api)
 	local part = handle(holder, frame * CFrame.new(0, 3.4, -1), "DeskHandle")
 	prompt(b, api, part, "Подойти к столу", "Стол управляющего", function(player)
 		local data = Profiles.get(player)
-		if data then
+		if data and Quest.settled(player) then
 			api.popup(player, HomeQuest.unsigned(data, b.race) and "contract" or "desk")
 		end
 	end)
@@ -280,10 +283,11 @@ function Quest.build(b, api)
 end
 
 -- Хозяин на своей базе, а её квест не взят: он играл до появления квестов или прогресс временный. Квест начинается
--- здесь же, иначе на острове нет ни заданий, ни дорожки.
+-- здесь же, иначе на острове нет ни заданий, ни дорожки. На временном прогрессе замок только осматривают: квест
+-- начнётся, когда загрузится настоящий.
 function Quest.begin(player, b)
 	local data = Profiles.get(player)
-	if player == b.owner and data and HomeQuest.step(data, b.race) == "talk" then
+	if player == b.owner and data and not temporary(player) and HomeQuest.step(data, b.race) == "talk" then
 		Profiles.update(player, function(d)
 			HomeQuest.start(d, b.race)
 		end)
@@ -319,9 +323,11 @@ function Quest.request(player, action, b, api, arg)
 		local goblin = api.goblin()
 		if goblin and api.near(player, goblin, 30) then
 			local race = type(arg) == "string" and api.owns(player, arg) and arg or api.race(player)
-			Profiles.update(player, function(data)
-				HomeQuest.start(data, race)
-			end)
+			if not temporary(player) then
+				Profiles.update(player, function(data)
+					HomeQuest.start(data, race)
+				end)
+			end
 			if Quest.mayEnter(player, race) then
 				api.enter(player, race)
 			end

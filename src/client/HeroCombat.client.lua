@@ -458,9 +458,13 @@ local drawn = setmetatable({}, { __mode = "k" }) -- [цель] = до каког
 local swingSign = 1
 local lastFeel = -math.huge
 
+local HIT_HEAR = 160 -- дальше удар не слышен
 local function playSound(position, power)
 	power = power or 1
 	local ids = Config.Sounds and Config.Sounds.Enabled and Config.Sounds.Melee
+	if not SoundBank.audible(position, HIT_HEAR) then
+		return
+	end
 	local slot = ids and ids[1] and SoundBank.claim(0.8) -- общий микшер (Shared.SoundBank)
 	if not slot then
 		return
@@ -472,6 +476,8 @@ local function playSound(position, power)
 	sound.SoundId = ids[1]
 	sound.Volume = (Config.Sounds.Volume or 0.5) * (0.85 + 0.15 * power)
 	sound.PlaybackSpeed = 1.08 - 0.12 * power + math.random() * 0.16 -- сильный удар звучит ниже и громче
+	sound.RollOffMode = Enum.RollOffMode.InverseTapered
+	sound.RollOffMaxDistance = HIT_HEAR
 	sound.Parent = holder
 	SoundBank.bind(slot, sound)
 	sound:Play()

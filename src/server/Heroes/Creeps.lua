@@ -438,6 +438,7 @@ local function spawnCamp(camp)
 	camp.clearedTurn = nil
 	camp.spawnTurn = workspace:GetAttribute("BattleTurn") or 1 -- с какой силой кэмп появился (BotHero передаёт мозгу бота)
 	camp.damageBy = {}
+	camp.botDealt = 0 -- урон героя-бота: золото кэмпа делится с ним
 	setMarkerVisible(camp, true)
 	-- Кэмпы матереют с ходами матча и крепче, если на стороне двое героев (Config.Creeps.scale,
 	-- тот же расчёт в BotBrain.campScale). Вне матча — обычная сила.
@@ -529,6 +530,7 @@ local function spawnCamp(camp)
 				camp.clearedAt = os.clock()
 				camp.clearedTurn = workspace:GetAttribute("BattleTurn")
 				setMarkerVisible(camp, false)
+				camp.botPart = Creeps.botShare(camp) -- до раздачи: damageBy после неё пуст
 				if api and api.onCampCleared then
 					task.spawn(api.onCampCleared, camp)
 				end
@@ -630,14 +632,47 @@ function Creeps.aliveIn(camp)
 end
 
 -- Удар героя бота: только урон, без тычка и без погони (существа гоняются лишь за игроками).
--- Опыт и золото бот считает сам, поэтому в damageBy и hurtBy его нет.
+-- Опыт бот считает сам, поэтому в hurtBy его нет. Урон копится в camp.botDealt: золото кэмпа делится между
+-- ботом и игроками по урону, а не выдаётся каждому целиком (отчёт dot 173).
 function Creeps.botHit(model, amount)
 	local c = creeps[model]
 	if not c or c.hum.Health <= 0 then
 		return
 	end
 	c.lastHurt = os.clock() -- тролль не лечится, пока его бьют
+	c.camp.botDealt = (c.camp.botDealt or 0) + math.min(amount, c.hum.Health)
 	c.hum:TakeDamage(amount)
+end
+
+-- Доля золота кэмпа, которая причитается боту: его урон против урона игроков.
+-- finishing — бот добивает кэмп сейчас: оставшееся здоровье зверей тоже его урон.
+function Creeps.botShare(camp, finishing)
+	local bot, people = camp.botDealt or 0, 0
+	for p, d in pairs(camp.damageBy) do
+		if typeof(p) == "Instance" and p.Parent then
+			people += d
+		end
+	end
+	if finishing then
+		for _, c in ipairs(Creeps.aliveIn(camp)) do
+			bot += c.hum.Health
+		end
+	end
+	if people <= 0 then
+		return 1
+	end
+	return bot / (bot + people)
+end
+
+-- Кэмп сейчас бьёт игрок: кто-то из зверей гонится за ним
+function Creeps.playerFights(camp)
+	for _, m in ipairs(camp.members) do
+		local c = creeps[m]
+		if c and c.hum.Health > 0 and typeof(c.target) == "Instance" and (camp.damageBy[c.target] or 0) > 0 then
+			return true
+		end
+	end
+	return false
 end
 
 local function leaderAlive(camp)
@@ -1516,6 +1551,7 @@ local function hazardTick(camp, now, dt, list)
 				local x, z = p.X + off.X, p.Z + off.Z
 				table.insert(hz.voids, { x = x, z = z, armAt = now + V.windup, endAt = now + V.windup + V.life,
 					part = disc(x, z, V.radius, VOID, nil, V.windup) })
+				hz.voids[#hz.voids].part:SetAttribute("Warn", "WarnVoid") -- какой сигнал играет клиент (Audio)
 			end
 		end
 		for i = #hz.voids, 1, -1 do
@@ -1594,6 +1630,7 @@ local function hazardTick(camp, now, dt, list)
 				hz.safeParts = {}
 				local danger = disc(c.X, c.Z, S.area, Color3.fromRGB(230, 50, 40), nil, S.windup)
 				danger.Transparency = 0.7
+				danger:SetAttribute("Warn", "WarnCollapse")
 				table.insert(hz.safeParts, danger)
 				dangerTiles(c.X, c.Z, S.area, hz.safeParts)
 				for _, sp in ipairs(spots) do

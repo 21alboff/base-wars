@@ -867,7 +867,7 @@ local function blowHorn(m, side, lane)
 end
 
 -- Бот-соперник занимает сторону side: его герой бегает по лесу, сдаёт золото, сидит за пушкой
-local function startBot(m, side, difficulty, slot)
+local function startBot(m, side, difficulty, slot, hero)
 	BotHero.start(m, side, difficulty or m.botDifficulty or Config.Bot.default, {
 		Config = Config,
 		Sim = Sim,
@@ -883,12 +883,13 @@ local function startBot(m, side, difficulty, slot)
 		changed = function()
 			m.dirty = true
 		end,
-	}, slot)
+	}, slot, hero)
 end
 
 -- Свободные места стороны занимают боты: в «2 против 2 ботов» у врага два бота, а в «2 на 2»
 -- бот встаёт за того, кто не дошёл до комнаты или вышел из матча
-local function fillBots(m, side, difficulty)
+-- left — герой только что вышедшего игрока { slot, class, xp, shards }: бот на его месте продолжает им же
+local function fillBots(m, side, difficulty, left)
 	-- боты встают на свободные места, не занятые людьми (MatchSlot), а не на 1..сколько не хватает:
 	-- иначе человек и бот делили бы первое место (отчёт dot 91)
 	local per = m.slots and m.slots[side] or 1
@@ -908,7 +909,7 @@ local function fillBots(m, side, difficulty)
 			need -= 1
 		end
 		if not taken[slot] and not BotHero.has(side, slot) then
-			local ok, err = pcall(startBot, m, side, difficulty, slot)
+			local ok, err = pcall(startBot, m, side, difficulty, slot, left and left.slot == slot and left or nil)
 			if not ok then
 				warn("Герой бота не встал, бот получает доход без него: " .. tostring(err))
 			end
@@ -947,6 +948,10 @@ local function recordResult(m, p)
 		seconds = os.clock() - (m.startedAt or os.clock()),
 	}
 	return Profiles.finishMatch(p, result, m.profileMode, m.id, m.botDifficulty == "tutorial" and m.profileMode == "bot", info)
+end
+
+local function resultText(m, side)
+	return (m.winner == 0 and "Ничья.") or (m.winner == side and "Победа!") or "Поражение."
 end
 
 local function playMatch(m)
@@ -1124,9 +1129,9 @@ local function playMatch(m)
 		-- Итог в профиль пишем сразу, как определён победитель, до празднования: кто выйдет в эти
 		-- секунды, получит свой итог, а не «вышел», и соперник не останется без записи
 		-- (и печати: награда за матч начисляется ровно один раз по номеру матча, MatchRewards)
-		local rewards = {}
+		m.rewards = m.rewards or {} -- [игрок] = карточка наград, которую ему ещё не показали
 		for _, p in ipairs(everyone(m)) do
-			table.insert(rewards, { player = p, out = recordResult(m, p) })
+			m.rewards[p] = recordResult(m, p)
 		end
 		m.resultRecorded = true
 		-- матч решён: выжившие победители празднуют, проигравшие сникают, и только потом поле пустеет
@@ -1139,21 +1144,16 @@ local function playMatch(m)
 		m.phase = "ended"
 		m.deadline = nil
 		for side = 1, 2 do
-			if m.winner == 0 then
-				m.messages[side] = "Ничья."
-			elseif m.winner == side then
-				m.messages[side] = "Победа!"
-			else
-				m.messages[side] = "Поражение."
-			end
+			m.messages[side] = resultText(m, side)
 		end
 		sendState(m)
 		-- карточка наград: после празднования, когда поле опустело (вышедшим в эти секунды печати уже записаны)
-		for _, r in ipairs(rewards) do
-			if r.out and not r.out.deferred then
-				task.spawn(Profiles.sendReward, r.player, r.out) -- ждёт записи профиля
+		for p, out in pairs(m.rewards) do
+			if not out.deferred then
+				task.spawn(Profiles.sendReward, p, out) -- ждёт записи профиля
 			end
 		end
+		m.rewards = {}
 	end
 	LaneDefense.clear()
 	Heroes.resetGold(matchHeroes(m))
@@ -1697,8 +1697,16 @@ local function dropFromMatch(m, player, stillOnline)
 	if undecided and m.winner then
 		-- Цитадель уже пала, а общая запись итогов ещё не дошла (доли секунды): это итог, а не «вышел» (отчёт dot 158)
 		undecided = false
-		recordResult(m, player)
+		m.rewards = m.rewards or {}
+		m.rewards[player] = recordResult(m, player)
 	end
+	local decided = m.winner ~= nil and not undecided
+	local left = {
+		slot = player:GetAttribute("MatchSlot") or 1,
+		class = table.find(Config.HeroClasses.order, player:GetAttribute("HeroClass")) and player:GetAttribute("HeroClass") or nil,
+		xp = player:GetAttribute("XP") or 0,
+		shards = player:GetAttribute("Shards") or 0,
+	}
 	table.remove(m.teams[side], table.find(m.teams[side], player))
 	syncCaptains(m)
 	if undecided then
@@ -1717,12 +1725,20 @@ local function dropFromMatch(m, player, stillOnline)
 			m.messages[3 - side] = "Соперник вышел из матча. За его базу доигрывает бот."
 		end
 		if m.armies and m.phase ~= "ended" then
-			fillBots(m, side, Config.Bot.default)
+			fillBots(m, side, Config.Bot.default, left)
 		end
 		sendState(m)
 	end
 	if stillOnline and player then
-		StateEvent:FireClient(player, { phase = "ended", message = "Вы вышли из матча." })
+		-- матч уже решён: вышедший видит свой итог и карточку наград, а не только «вы вышли» (отчёт dot 165)
+		StateEvent:FireClient(player, { phase = "ended", message = decided and resultText(m, side) or "Вы вышли из матча." })
+		local out = decided and m.rewards and m.rewards[player]
+		if out then
+			m.rewards[player] = nil -- второй раз после празднования не показываем
+			if not out.deferred then
+				task.spawn(Profiles.sendReward, player, out)
+			end
+		end
 		local character = player.Character
 		local spawn = workspace:FindFirstChild("LobbySpawn")
 		if character and character.PrimaryPart and spawn then
@@ -1979,9 +1995,11 @@ LobbyEvent.OnServerEvent:Connect(function(player, action, arg, extra)
 		local m = currentMatch
 		local side = m and sideOf(m, player)
 		if side and arg == m.id then -- выход из прошлого матча не должен задеть новый
+			local decided = m.winner ~= nil
 			dropFromMatch(m, player, true)
 			if ROOM then
-				sendBack({ player })
+				-- матч решён: даём прочитать итог и награды; второе нажатие «В лобби» увозит сразу
+				task.delay(decided and 5 or 0, sendBack, { player })
 			end
 		elseif ROOM and not side then
 			sendBack({ player }) -- в комнате, но не в матче (опоздал или матч кончился): в лобби

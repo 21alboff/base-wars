@@ -39,6 +39,10 @@ SoundBank.Sfx = {
 	GoldPickup = { id = 9119834424, volume = 0.22, gap = 0.15 }, -- подобрал золото или получил его за кэмп
 	CampReward = { id = 9113849492, volume = 0.24, gap = 0.5 }, -- кэмп зачищен: доля золота в карман
 	BeastWindup = { id = 9120788137, volume = 0.3, gap = 0.5 }, -- зверь замахнулся (красный контур): уходи
+	-- опасные зоны лагерей: три разных сигнала, каждый звучит, пока ещё можно уйти
+	WarnVoid = { id = 9120310477, volume = 0.32, gap = 0.4 }, -- под героем проступает лужа тьмы
+	WarnOrbs = { id = 9125973984, volume = 0.2, gap = 1 }, -- появились сферы, пока ещё безвредные
+	WarnCollapse = { id = 9118749296, volume = 0.4, gap = 0.5 }, -- сейчас обвал: ищите зелёный круг
 	ArmyUp = { id = 9119816710, volume = 0.25, gap = 1 }, -- армия выросла на уровень
 	-- новый уровень героя (LevelUpFX): шарик опыта долетел, полоска полна, взрыв
 	XpOrb = { id = 9113880475, volume = 0.1, gap = 0.05 },
@@ -144,6 +148,12 @@ function SoundBank.busy()
 		end
 	end
 	return n
+end
+-- Слышно ли отсюда звук в точке pos с радиусом far. Дальний неслышный звук не должен занимать место в микшере,
+-- поэтому спрашивать надо до claim. Слушатель в Roblox по умолчанию — камера.
+function SoundBank.audible(pos, far)
+	local cam = workspace.CurrentCamera
+	return cam ~= nil and (cam.CFrame.Position - pos).Magnitude <= far
 end
 function SoundBank.claim(length, important)
 	local limit = SoundBank.MaxShort - (important and 0 or SoundBank.Reserve)

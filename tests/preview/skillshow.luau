@@ -179,7 +179,7 @@ end } } }, true)
 ability("necro", "W", "B", 1.4, { from = HERO.Position, to = FOE, more = { { 0.5, function()
 	Show.play("necro.W.B", { from = HERO.Position, to = FOE })
 end } } }, true)
-ability("necro", "W", "C", 1.8, { center = G(0, 0), r = 30 })
+ability("necro", "W", "C", 1.8, { center = G(0, 0), r = 30, dur = 1.8 })
 
 -- Новый уровень героя (LevelShow): нарастание и взрыв
 clip("mage.levelup", "mage", 2, { { 0.3, function()

@@ -476,6 +476,41 @@ SCENARIOS["вышел сразу после падения Цитадели"] = 
 	check("соперник получил поражение: " .. tostring(results[b]), results[b] == "lose")
 end
 
+SCENARIOS["«Выйти из матча» после падения Цитадели"] = function()
+	startServer("room")
+	local data = ticket("duel", { { 1 }, { 2 } })
+	local a, b = enter(1, { data = data }), enter(2, { data = data })
+	local LaneDefense = require("LaneDefense")
+	local tick, fall, match = LaneDefense.tick, false, nil
+	LaneDefense.tick = function(m, ...)
+		match = m
+		if fall and not m.winner then
+			m.winner = 1
+		end
+		return tick(m, ...)
+	end
+	local cards = {}
+	Profiles.sendReward = function(p, out)
+		cards[p] = (cards[p] or 0) + 1
+		check("карточка с верным итогом", out.result == (p == a and "win" or "lose"))
+	end
+	check("бой идёт", until_(function() return match ~= nil end, 60))
+	advance(2)
+	fall = true
+	until_(function() return match.resultRecorded end, 10) -- идёт празднование
+	check("ещё празднуют", match.phase ~= "ended")
+	for _, f in ipairs(remotes.Lobby.OnServerEvent.handlers) do
+		task.spawn(f, a, "leave", match.id)
+	end
+	check("вышедший видит победу", last("State", a).message == "Победа!")
+	check("и карточку наград", cards[a] == 1)
+	check("в лобби не увезли раньше, чем он прочитал", movesOf(a) == 0)
+	advance(10)
+	check("потом увезли один раз", movesOf(a) == 1)
+	advance(20)
+	check("карточка у каждого одна", cards[a] == 1 and cards[b] == 1)
+end
+
 -- Мир вокруг алтаря грузится 5 с: за это время началась волна или герой погиб
 local function slowWorld(p)
 	rawset(p, "RequestStreamAroundAsync", function()

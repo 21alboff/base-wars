@@ -1634,6 +1634,12 @@ if SCENARIO == "lobby" then
 		Heroes.addXp(A, 5000)
 		check("опыт поднял героя до 10 уровня", A:GetAttribute("HeroLevel") == 10)
 		local hpBefore = campHp()
+		-- лучей в превью нет, а рывок и скачок без пола под точкой не срабатывают: здесь пол прямо под ногами
+		local Sight = require("Sight")
+		local floorY = Sight.floorY
+		Sight.floorY = function(pos)
+			return pos.Y - 3
+		end
 		local cast, total = 0, 0
 		for _, id in ipairs(HC.order) do
 			for _, v in ipairs({ "A", "B", "C" }) do
@@ -1666,6 +1672,7 @@ if SCENARIO == "lobby" then
 				hum.Health = hum.MaxHealth
 			end
 		end
+		Sight.floorY = floorY
 		check("сработали все способности трёх классов (" .. cast .. " из " .. total .. ")", cast == total)
 		check("способности ранили мобов (" .. math.floor(hpBefore) .. " -> " .. math.floor(campHp()) .. ")", campHp() < hpBefore)
 		do
@@ -2257,10 +2264,28 @@ if SCENARIO == "lobby" then
 		local b1, b2 = BotHeroM.brain(2, 1), BotHeroM.brain(2, 2)
 		local t1, t2 = b1 and b1.task, b2 and b2.task
 		check("2 против ботов: боты не бьют один кэмп", not (t1 and t2 and t1.kind == "farm" and t2.kind == "farm" and t1.camp == t2.camp))
+		do
+			-- золото кэмпа делится между игроком и ботом по урону (отчёт dot 173)
+			local CreepsM = require("Creeps")
+			local camp = CreepsM.campsOf(1)[1]
+			local was, wasBot = camp.damageBy, camp.botDealt
+			camp.damageBy, camp.botDealt = { [E] = 30 }, 10
+			check("доля бота по урону: 10 против 30 — четверть", CreepsM.botShare(camp) == 0.25)
+			camp.damageBy, camp.botDealt = { [E] = 30 }, 0
+			check("игрок зачистил кэмп один: боту ничего", CreepsM.botShare(camp) == 0)
+			camp.damageBy, camp.botDealt = {}, 5
+			check("бот зачистил кэмп один: золото ему", CreepsM.botShare(camp) == 1)
+			camp.damageBy, camp.botDealt = was, wasBot
+		end
+		D:SetAttribute("HeroClass", "necro")
+		D:SetAttribute("XP", (D:GetAttribute("XP") or 0) + 400)
 		leave(D)
 	end)
 	at(92, function()
 		check("напарник вышел: Егор доигрывает, рядом бот", last("Lobby", E).status == "playing" and BotHeroM.count(1) == 1)
+		local heir = BotHeroM.brain(1, 1)
+		check("бот доигрывает героем вышедшего: класс и уровень его (" .. heir.class .. ", " .. heir.level .. ")",
+			heir.class == "necro" and heir.level > 1)
 		check("напарнику сказали про бота", string.find(last("State", E).message or "", "Напарник вышел") ~= nil)
 		leave(E)
 	end)
@@ -3838,7 +3863,10 @@ if SCENARIO == "ui" then
 			bad(string.format("%s выходит за экран (%d,%d %d×%d)", label, x, y, w, h))
 		end
 	end
+	local touchScreen = false -- на сенсорном экране любая кнопка не меньше 44
 	local function finger(obj, label, minSide)
+		-- 640×264 и 544×280 ниже любого настоящего телефона: там окна сжаты, хватает прежнего предела
+		minSide = touchScreen and math.max(minSide, 44) or minSide
 		if not shown(obj) then
 			return
 		end
@@ -4072,12 +4100,13 @@ if SCENARIO == "ui" then
 		end
 	end
 	local sizes = { { 640, 300, true }, { 640, 264, true }, { 544, 280, true }, { 800, 300, true }, { 740, 330, true }, { 640, 324, true },
-		{ 768, 576, true }, { 800, 600, true }, { 800, 600, false }, { 1180, 820, true }, { 1024, 700, false }, { 1280, 660, false }, { 640, 324, true }, { 1024, 710, true } }
+		{ 768, 576, true }, { 800, 600, true }, { 800, 600, false }, { 1180, 820, true }, { 1024, 700, false }, { 1280, 660, false }, { 640, 324, true }, { 1024, 710, true }, { 928, 710, true } }
 	for _, sz in ipairs(sizes) do
 		setScreen(sz[1], sz[2], sz[3])
 		buildCas()
 		local compact = sz[2] < 480 or sz[1] < 900
 		local touch = sz[3]
+		touchScreen = touch and sz[2] >= 300
 
 		-- Лобби чистое: ни выбора замка, ни режимов, ни класса. Внизу «Мой замок», «Коллекция», «Друзья»,
 		-- «Обучение» (и «Графика»): на экране, под палец, не налезают друг на друга
@@ -4290,6 +4319,11 @@ if SCENARIO == "ui" then
 			inside(picker, "выбор замка")
 			finger(picker.Close, "закрытие «Моего замка»", compact and 44 or 28)
 			finger(picker.EnterOwn, "«Войти в свой замок»", 40)
+			for _, d in ipairs(touchScreen and pg.HomeBaseUI:GetDescendants() or {}) do
+				if d.ClassName == "TextButton" and shown(d) then
+					finger(d, "окна замка, «" .. d.Text .. "»", 44)
+				end
+			end
 			for _, d in ipairs(picker:GetDescendants()) do
 				if compact and (d.ClassName == "TextButton" or d.ClassName == "TextLabel") and d.Text ~= "" and shown(d) then
 					local _, _, _, _, k = rect(d)
@@ -4548,7 +4582,7 @@ if SCENARIO == "ui" then
 			end
 			page("после облёта")
 			-- шаги квеста, тот же шаг у прежнего игрока со стоящей лесопилкой, цели после квеста: копить, собрать, построить
-			for _, c in ipairs({ { "sail" }, { "signed" }, { "signed", 2 }, { "sawmill", 2 }, { "quarry", 2 }, { "quarry", 2, status = "readonly" },
+			for _, c in ipairs({ { "sail" }, { "signed" }, { "signed", 2 }, { "sawmill", 2 }, { "quarry", 2 },
 				{ "done", 2, coins = 3 }, { "done", 2, coins = 5000 } }) do
 				quest(c[1], c[2], nil, c.coins, c.status)
 				root.CFrame = origin * (c[2] and CFrame.new(100, 3, 0) or CFrame.new(-84, -2, -172))
@@ -4595,6 +4629,26 @@ if SCENARIO == "ui" then
 					end
 				end
 			end
+			-- временный прогресс: вместо задания просьба подождать, без стрелок и расстояния
+			quest("signed", nil, nil, nil, "readonly")
+			heartbeat:__fire(1)
+			heartbeat:__fire(0.01)
+			do
+				local t = find("HomeQuestCard", "StepText")
+				local _, _, w = rect(t)
+				if not shown(t) or not string.find(t.Text, "только осмотреть", 1, true) or shown(find("HomeQuestCard", "Distance")) or shown(find("HomeQuestCard", "Pointer")) then
+					bad("на временном прогрессе карточка зовёт выполнять задание")
+				end
+				if utf8.len(t.Text) * 11 * 0.56 > 2.6 * w then
+					bad("карточка задания: не влезает «" .. t.Text .. "»")
+				end
+				local marks = workspace:FindFirstChild("HomeQuestMarks")
+				if marks and #marks:GetChildren() > 0 then
+					bad("на временном прогрессе осталась дорожка")
+				end
+			end
+			quest("done", 2, nil, 3)
+			heartbeat:__fire(1)
 			-- окна замка, лавка, коллекция, статистика и управляющий: открылось одно, остальные закрылись; карточка их не закрывает
 			local castle = find("HomeBaseUI", "CastlePicker")
 			local all = { { castle, "Visible" }, { find("HomeQuest", "Window"), "Visible" }, { pg.LobbyShop, "Enabled" }, { pg.Collection, "Enabled" }, { pg.Stats, "Enabled" } }
@@ -4856,6 +4910,13 @@ if SCENARIO == "ui" then
 				end
 			end
 			inside(buff, "значок пассивного")
+			do -- полоса урока и напоминание про казну стоят рядом со значком, а не на нём (отчёт dot 167)
+				local top = require("UiFit").phoneTop(pg.BattleUI)
+				local b, c = top.buff, top.card
+				if compact and b.x < c.x + c.w and c.x < b.x + b.size and b.y < c.y + 48 and c.y < b.y + b.size then
+					bad("полоса урока налезает на значок пассивного")
+				end
+			end
 			inside(minimap, "мини-карта")
 			apart(hud2)
 			local bx, by = rect(buff)
@@ -5756,9 +5817,14 @@ if SCENARIO == "homeguard" then
 	local real, temp = profiles[T].base, table.clone(profiles[T].base)
 	profiles[T] = table.clone(profiles[T])
 	profiles[T].base = temp
-	temp.quests, temp.castles, temp.built = { Kingdom = "signed" }, {}, {}
+	temp.quests, temp.castles, temp.built = { Kingdom = "free" }, {}, {}
 	profileStatus = "readonly"
 	N = T
+	send(T, "enter")
+	check(Home.isInside(T) and temp.quests.Kingdom == "free", "на временном прогрессе квест сам не начинается")
+	send(T, "leave")
+	pass(5)
+	temp.quests.Kingdom = "signed"
 	send(T, "enter")
 	check(Home.isInside(T), "с временным прогрессом на свою базу пускают")
 	use("Work_sawmill", "WorkHandle", "WorkPrompt", T)
@@ -5778,6 +5844,23 @@ if SCENARIO == "homeguard" then
 	profileReloaded(T)
 	pass(1)
 	check(baseOf(T) == before, "база по тому же прогрессу не перестраивается")
+	-- те же здания, но другие жители и настройка гостей: пришедший по временной настройке уходит, позванный остаётся
+	real.visitors = "all"
+	send(T, "setVisitors", "all")
+	send(A, "leave")
+	send(B, "leave")
+	pass(5)
+	send(A, "visit", 22)
+	real.visitors = "nobody"
+	send(T, "invite", 2)
+	send(B, "visit", 22)
+	check(Home.isInside(A) and Home.isInside(B), "двое гостей в замке")
+	real.residents = { "Kingdom.Archer" }
+	local people = baseOf(T):FindFirstChild("Residents")
+	profileReloaded(T)
+	pass(2)
+	check(baseOf(T) == before and baseOf(T):FindFirstChild("Residents") ~= people, "жители обновились без перестройки базы")
+	check(not Home.isInside(A) and Home.isInside(B) and Home.isInside(T), "гость, которого хозяин не пускает, ушёл, позванный остался")
 	real.quests = {}
 	profileReloaded(T)
 	pass(2)

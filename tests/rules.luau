@@ -245,6 +245,33 @@ do
 	check(stopped > 0 and full > 0, "у гор рывок короче, на ровном месте полный")
 end
 
+-- Толкучка у стены замка не вдавливает бойцов внутрь (отчёт dot 172)
+do
+	local m = Sim.newMatch()
+	Sim.buildBases(m)
+	local wall = -Config.Map.CastleX + Config.Map.CastleApothem - 1
+	local z = Config.Map.GateZ[2] + 25
+	local st = Army.newState(1)
+	for w = 1, 3 do
+		Sim.spawnWave(m, 1, Army.wave(st, w), 1, 99, 1)
+	end
+	local n = 0
+	for _, u in ipairs(m.units) do
+		u.x, u.z, u.lane = wall + 0.2 + (n % 2) * 0.3, z + n * 0.1, 2
+		n += 1
+	end
+	local bad = 0
+	for _ = 1, 20 do
+		Sim.step(m, 0.1)
+		for _, u in ipairs(m.units) do
+			if u.hp > 0 and Sim.inCastle(1, u.x, u.z) then
+				bad += 1
+			end
+		end
+	end
+	check(n >= 2 and bad == 0, "толкучка у стены: внутри оказались " .. bad .. " раз, бойцов " .. n)
+end
+
 if failed > 0 then
 	error(failed .. " проверок не прошло")
 end

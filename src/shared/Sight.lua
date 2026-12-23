@@ -197,8 +197,8 @@ function Sight.landing(from, to, ignore)
 	local d = len
 	while d >= 1 do
 		local p = from + flat.Unit * d
-		local floor = Sight.floorY(p, ignore) or p.Y - 3
-		if Sight.fits(p, floor, ignore) then
+		local floor = Sight.floorY(p, ignore) -- пола нет — под точкой пустота, туда нельзя
+		if floor and Sight.fits(p, floor, ignore) then
 			return Vector3.new(p.X, floor + 3, p.Z)
 		end
 		d -= 1

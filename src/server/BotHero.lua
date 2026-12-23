@@ -320,7 +320,7 @@ local function killCamp(b, i)
 	local camp = realCamp(b, i)
 	if camp then
 		for _, c in ipairs(deps.Creeps.aliveIn(camp)) do
-			c.hum:TakeDamage(c.hum.Health + 1)
+			deps.Creeps.botHit(c.model, c.hum.Health + 1)
 		end
 	end
 end
@@ -336,7 +336,8 @@ local function lanesView(m, side, b)
 	return lanes
 end
 
-function BotHero.start(m, side, difficulty, d, slot)
+-- hero — { class, xp, shards } вышедшего игрока: бот доигрывает его героем, а не с первого уровня
+function BotHero.start(m, side, difficulty, d, slot, hero)
 	deps = d
 	slot = slot or 1
 	local key = keyOf(side, slot)
@@ -356,6 +357,7 @@ function BotHero.start(m, side, difficulty, d, slot)
 		side = side,
 		difficulty = difficulty,
 		sideHeroes = m.slots and m.slots[side] or 1,
+		class = hero and hero.class or nil,
 		world = world,
 		hooks = {
 			deposit = function(gold)
@@ -370,9 +372,15 @@ function BotHero.start(m, side, difficulty, d, slot)
 			campCleared = function(i)
 				killCamp(b, i)
 			end,
+			-- доля золота: кэмп мог бить и игрок
+			campShare = function(i)
+				local camp = realCamp(b, i)
+				return camp and deps.Creeps.botShare(camp, true) or 1
+			end,
 			sit = function(lane)
-				b.lane = lane
-				deps.LaneDefense.botSit(side, lane, b.gunner)
+				local ok = deps.LaneDefense.botSit(side, lane, b.gunner)
+				b.lane = ok and lane or nil
+				return ok
 			end,
 			stand = function()
 				b.lane = nil
@@ -384,8 +392,12 @@ function BotHero.start(m, side, difficulty, d, slot)
 			horn = function(lane)
 				deps.horn(side, lane)
 			end,
-			-- кэмп уже бьёт другой бот этой стороны: напарники расходятся по разным кэмпам
+			-- кэмп уже бьёт другой бот этой стороны или игрок: герои расходятся по разным кэмпам
 			taken = function(i)
+				local camp = realCamp(b, i)
+				if camp and deps.Creeps.playerFights(camp) then
+					return true
+				end
 				for _, other in pairs(bots) do
 					local t = other ~= b and other.side == side and other.brain and other.brain.task
 					if t and t.kind == "farm" and t.camp == i then
@@ -396,6 +408,10 @@ function BotHero.start(m, side, difficulty, d, slot)
 			end,
 		},
 	})
+	if hero then
+		Brain.addXp(b.brain, hero.xp or 0)
+		b.brain.shards = hero.shards or 0
+	end
 	b.model, b.root, b.title, b.doing, b.tracks = buildModel(side, b.brain)
 	b.from = v3(b.brain.pos)
 	b.to = b.from
@@ -547,7 +563,7 @@ function BotHero.tick(m, dt)
 			if cs.alive then
 				local camp = realCamp(b, i)
 				if camp and camp.clearedAt then
-					Brain.campGone(brain, i)
+					Brain.campGone(brain, i, (camp.botDealt or 0) > 0 and camp.botPart or 0)
 				elseif camp and camp.spawnTurn then
 					cs.spawnTurn = camp.spawnTurn -- сила кэмпа — та, с которой он появился в мире (бот-заместитель тоже знает)
 				end

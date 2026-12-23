@@ -348,7 +348,7 @@ Config.HeroClasses = {
 		},
 		W = {
 			A = { name = "Поднять скелетов", note = "скелеты отвлекают и бьют мобов 15 с", cooldown = { 16, 15, 14, 13 }, count = { 2, 2, 3, 3 }, duration = 15, hp = 60, hits = 0.5 },
-			B = { name = "Похищение жизни", note = "3 с тянет жизнь из моба и лечит вас", cooldown = { 12, 12, 12, 12 }, range = 15, duration = 3, hitsPerSec = { 0.6, 0.8, 1, 1.2 } },
+			B = { name = "Похищение жизни", note = "3 с тянет жизнь из моба рядом и лечит вас", cooldown = { 12, 12, 12, 12 }, range = 15, leash = 4, duration = 3, hitsPerSec = { 0.6, 0.8, 1, 1.2 } },
 			C = { name = "Армия павших", note = "мобы, убитые рядом за 10 с, встают скелетами на 20 с", cooldown = { 40, 36, 32, 28 }, window = 10, radius = 30, max = 6, duration = 20 },
 		},
 		E = {

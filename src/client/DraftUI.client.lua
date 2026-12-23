@@ -352,7 +352,7 @@ end)
 ------------------------------------------------------------------
 -- на компьютере все расы в один ряд: под ними помещается выбор режима до кнопки обучения
 local CARD_W, CARD_H, CARD_GAP, CARD_COLS = 200, 118, 10, 4
-local RACE_TOP = 44 -- строка заголовка панели рас: «Выберите расу» и кнопка «Статистика» под палец
+local RACE_TOP = 54 -- строка заголовка панели рас: «Выберите расу» и кнопка «Статистика» под палец
 local cardRows = math.ceil(#Races.Order / CARD_COLS)
 local racePanel = make("Frame", {
 	Name = "RacePanel",
@@ -363,11 +363,11 @@ local racePanel = make("Frame", {
 	BackgroundTransparency = 0.15,
 }, gui)
 corner(racePanel)
-local raceTitle = label(racePanel, "Выберите замок", UDim2.new(1, -20, 0, 26), UDim2.fromOffset(10, 9))
+local raceTitle = label(racePanel, "Выберите замок", UDim2.new(1, -20, 0, 26), UDim2.fromOffset(10, 14))
 raceTitle.TextSize = 18
 raceTitle.TextXAlignment = Enum.TextXAlignment.Center
 -- «Статистика» игрока (окно StatsUI) — в углу панели выбора расы: в лобби на телефоне и на компьютере
-local statsButton = button(racePanel, "Статистика", UDim2.fromOffset(116, 40), UDim2.new(1, -122, 0, 2), Color3.fromRGB(92, 78, 140), function() end)
+local statsButton = button(racePanel, "Статистика", UDim2.fromOffset(116, 50), UDim2.new(1, -118, 0, 2), Color3.fromRGB(92, 78, 140), function() end)
 statsButton.Name = "StatsButton"
 statsButton.Activated:Connect(function()
 	local stats = player.PlayerGui:FindFirstChild("Stats")
@@ -380,7 +380,7 @@ statsButton.TextSize = 14
 -- закрыть панель «Перед боем» (выбор замка, класса и режима): лобби снова чистое
 local closePanel -- объявлено ниже
 local reopenPanel
-local closeButton = button(racePanel, "X", UDim2.fromOffset(46, 44), UDim2.fromOffset(2, 0), Color3.fromRGB(110, 70, 64), function()
+local closeButton = button(racePanel, "X", UDim2.fromOffset(52, 50), UDim2.fromOffset(2, 2), Color3.fromRGB(110, 70, 64), function()
 	if closePanel then
 		closePanel()
 	end

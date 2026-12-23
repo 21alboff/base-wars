@@ -231,6 +231,10 @@ world()
 for i = 0, 30 do box(vec(4 + i, 0, -9), vec(5 + i, i + 1, 9), { terrain = true }) end
 at = vec(12, 12, 0)
 check(near(Sight.landing(vec(6, 6, 0), at, {}).X, 12), "на склоне 45° рывок не укорачивается")
+-- Обрыв в пустоту: рывок кончается на краю
+table.clear(boxes)
+box(vec(-30, -1, -30), vec(10, 0, 30))
+check(Sight.landing(me, vec(18, 3, 0), {}).X <= 10, "над пустотой рывок не приземляется")
 table.clear(boxes)
 check(Sight.floorY(me) == nil, "пола нет")
 

@@ -649,7 +649,7 @@ local marks = {} -- метки ударов: и лежащие, и недавн�
 
 -- Удар приходит ровно в ту точку, от которой сервер рисовал метку: у круга это середина, у размаха —
 -- ноги великана у заднего края. Метка соседа рядом, даже отменённая, поэтому не подойдёт.
-local function takeMark(pos)
+local function forgetMarks()
 	local now = os.clock()
 	for i = #marks, 1, -1 do
 		local m = marks[i]
@@ -657,7 +657,11 @@ local function takeMark(pos)
 			table.remove(marks, i)
 		end
 	end
-	for i, m in ipairs(marks) do
+end
+local function takeMark(pos)
+	forgetMarks()
+	for i = #marks, 1, -1 do -- с новых: на том же месте могла остаться старая отменённая
+		local m = marks[i]
 		local hit
 		if m.kind == "circle" then
 			hit = Vector3.new(m.center.X - pos.X, 0, m.center.Z - pos.Z).Magnitude < 1
@@ -696,6 +700,7 @@ local function onTelegraph(t)
 		local zone = zoneOf(info, cf, size)
 		info.zone = zone
 		if not info.puddle and info.kind ~= "charge" then -- разбег ударом о землю не кончается
+			forgetMarks()
 			table.insert(marks, info)
 		end
 		local home = t.Parent

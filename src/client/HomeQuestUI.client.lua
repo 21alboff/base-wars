@@ -567,13 +567,16 @@ local function update()
 	local feet = g and g:FindFirstChild("Counter") or nil
 	local base = home and myBase() or nil
 	-- пустая ссылка в свойстве должна быть именно nil: на false Roblox бросает ошибку, и подсказки пропадают все сразу
-	local steward = step == "report" and base and base:FindFirstChild("QuestGoblin") or nil
+	local temporary = ProfileClient.status == "readonly" -- настоящий прогресс ещё не загрузился: замок только осматривают
+	local steward = step == "report" and not temporary and base and base:FindFirstChild("QuestGoblin") or nil
 	bang.Adornee = feet or steward and steward:FindFirstChild("Counter") or nil
 	bang.Parent = bang.Adornee and step and gui or nil
 
 	local job, target, local_ = nil, nil, nil -- задание, точка мира и точка в рамке локации
 	if base and not data then
 		job = { title = "Свой замок", text = "Загружаем ваш прогресс, это несколько секунд", done = 0 }
+	elseif base and temporary then
+		job = { title = "Свой замок", text = "Прогресс загружается. Замок пока можно только осмотреть", done = 0 }
 	elseif base and root then
 		if step and step ~= "talk" then
 			job = questTask(data, base, step)
@@ -586,7 +589,7 @@ local function update()
 		job = lobbyTask(race, step)
 		target = feet.Position + Vector3.new(0, 14, 0)
 	end
-	if job and ProfileClient.status == "readonly" then
+	if job and temporary then
 		job.title = "Без сохранения · " .. (string.match(job.title, "%d+ из %d+") or job.title)
 	end
 	card.Visible = job ~= nil and player:GetAttribute("HomeBusy") == nil and (base ~= nil or lobbyFree())
