@@ -1979,7 +1979,17 @@ if SCENARIO == "lobby" then
 		check("Аня играет не с ботом", last("State", A).vsBot == false)
 		Lobby:__fire(C, "bot")
 		local c = last("Lobby", C)
+		check("обычной заявке место на учебную арену не пишем", c.lessonPlace == nil)
 		check("Вика в очереди, арена занята", c.status == "queued" and c.position == 1 and c.arena ~= nil)
+		clock += 1
+		Lobby:__fire(C, "cancel")
+		clock += 1
+		Lobby:__fire(C, "bot", "tutorial")
+		check("в очереди на учебный бой видно место", last("Lobby", C).mode == "tutorial" and last("Lobby", C).lessonPlace == 1)
+		clock += 1
+		Lobby:__fire(C, "cancel")
+		clock += 1
+		Lobby:__fire(C, "bot")
 		check("Вике матч не начали", last("State", C) == nil)
 		local id = last("State", A).matchId
 		check("в состоянии есть номер матча", type(id) == "number")
@@ -4850,6 +4860,28 @@ if SCENARIO == "ui" then
 			end
 			find("IntroUI", "Back").MouseButton1Click:__fire()
 			find("IntroUI", "Back").MouseButton1Click:__fire()
+			-- матч начался при открытых слайдах: они уходят, а в лобби возвращаются; после последнего не возвращаются
+			front.Enabled, back.Enabled = false, false
+			if not localPlayer:GetAttribute("IntroFinished") then
+				localPlayer:SetAttribute("IntroSeen", false)
+				assert(front.Enabled and back.Enabled, "ui: слайды не открылись")
+				find("IntroUI", "Next").MouseButton1Click:__fire()
+				for _, place in ipairs({ "MatchSide", "InHomeBase", "InTrials" }) do
+					localPlayer:SetAttribute(place, 1)
+					assert(not front.Enabled and not back.Enabled, "ui: слайды остались поверх, " .. place)
+					localPlayer:SetAttribute(place, nil)
+					assert(front.Enabled and back.Enabled, "ui: слайды не вернулись, " .. place)
+					assert(find("IntroUI", "Title").Text == Intro.Slides[2].title, "ui: слайды вернулись не с того места")
+				end
+				find("IntroUI", "Next").MouseButton1Click:__fire()
+				find("IntroUI", "Next").MouseButton1Click:__fire()
+				localPlayer:SetAttribute("MatchSide", 1)
+				localPlayer:SetAttribute("MatchSide", nil)
+				assert(not front.Enabled, "ui: досмотренные слайды показались снова")
+				print("-- слайды: уходят на время боя, замка и Коридора, возвращаются на тот же слайд")
+				find("IntroUI", "Back").MouseButton1Click:__fire()
+				find("IntroUI", "Back").MouseButton1Click:__fire()
+			end
 			front.Enabled, back.Enabled = false, false
 		end
 
