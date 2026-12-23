@@ -129,13 +129,13 @@ function ArmyAdvice.new(Config, ArmyPower, Army)
 		if worst then
 			local my = myTowers and myTowers[worst] or 1
 			if my <= 0 then
-				problem = { kind = "open", lane = worst, text = "Враг давит " .. WHERE[worst] .. ", и башен там уже нет" }
+				problem = { kind = "open", lane = worst, text = "Враг давит " .. WHERE[Config.lanePlace(worst, side)] .. ", и башен там уже нет" }
 			else
 				problem = { kind = "hold", lane = worst,
-					text = string.format("Враг давит %s, ваши башни там: %d%%", WHERE[worst], math.floor(my * 100 + 0.5)) }
+					text = string.format("Враг давит %s, ваши башни там: %d%%", WHERE[Config.lanePlace(worst, side)], math.floor(my * 100 + 0.5)) }
 			end
 		elseif push then
-			problem = { kind = "stuck", lane = push, text = string.format("Вы давите %s, мешают башни врага: %d%%", WHERE[push],
+			problem = { kind = "stuck", lane = push, text = string.format("Вы давите %s, мешают башни врага: %d%%", WHERE[Config.lanePlace(push, side)],
 				math.floor((enemyTowers and enemyTowers[push] or 1) * 100 + 0.5)) }
 		elseif any then
 			problem = { kind = "even", text = "Силы на линиях равны: новый уровень даст перевес" }

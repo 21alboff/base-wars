@@ -52,7 +52,7 @@ end
 local mine, theirs = %s, %s
 local list, problem = A.battle(SIDE, lanes, mine, theirs)
 local win = ArmyChoice.new(gui, { Theme = ThemeReal, onPick = function() end, onClose = function() end })
-win.show({ preview = PREVIEW, level = LEVEL, options = A.options(LEVEL, foe), trialCount = Config.Army.trialCount, lanes = list, problem = problem,
+win.show({ preview = PREVIEW, side = SIDE, level = LEVEL, options = A.options(LEVEL, foe), trialCount = Config.Army.trialCount, lanes = list, problem = problem,
 	myTowers = mine, enemyTowers = theirs, myVote = VOTE,
 	foot = PREVIEW and "Выбор откроется, когда казна наберёт нужное золото." or "Боец выйдет со следующей волной. Не выберете — возьмём первого." .. (TOUCH and "" or " Клавиши 1 и 2.") })
 win.setClock(PREVIEW and "В казне 20 из 56" or "Осталось 12 с")

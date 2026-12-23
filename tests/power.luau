@@ -162,6 +162,30 @@ end
 check(P.unpack(buffer.create(3), 1, 1) == nil, "битая пачка не роняет клиента")
 print(string.format("Размер пачки на 2 бойцов и 2 героев: %d байт, на 200 бойцов: %d байт", buffer.len(b), buffer.len(b) + 198 * 3))
 
+-- Фронт на линии: своя база в минусе, вражеская в плюсе — для обеих сторон одинаково
+do
+	local function all(v)
+		return { { v, v, v, v }, { v, v, v, v }, { v, v, v, v } }
+	end
+	local function front(side, dots, towers, lane)
+		return P.front(side, lane or 2, { dots = dots, towers = towers or { all(true), all(true) } }, Config.Map, Sim.laneZ)
+	end
+	check(front(1, {}) == 0 and front(2, {}) == 0, "без бойцов и при целых башнях фронт посередине")
+	check(front(1, { { 1, 40, 0 }, { 2, 60, 0 } }) == 40 and front(2, { { 1, 40, 0 }, { 2, 60, 0 } }) == -40, "мы давим: фронт у наших передовых, у врага то же место")
+	check(front(1, { { 1, 40, 0 }, { 2, 36, 0 } }) == 38, "строи смешались: фронт между ними")
+	check(front(1, { { 1, -190, 0 } }) == 0, "новая волна у ворот фронт назад не тянет")
+	check(front(1, { { 1, 60, 90 } }) == 0, "боец в лесу фронт не сдвигает")
+	check(front(1, { { 2, -50, 0 } }) == -50, "враг перешёл реку, наших нет: фронт у него")
+	local fallen = { all(true), all(true) }
+	fallen[2][2] = { false, false, true, true }
+	check(front(1, {}, fallen) > 0 and front(2, {}, fallen) < 0, "внешние башни врага пали: фронт ближе к нему")
+	for lane = 1, 3 do
+		local g = Config.Map.GateX[lane]
+		check(math.abs(front(1, { { 1, g - 1, Sim.laneZ(lane, g - 1) } }, nil, lane)) <= g, "фронт не заходит за ворота")
+	end
+	check(Config.lanePlace(1, 1) == 1 and Config.lanePlace(1, 2) == 3 and Config.lanePlace(2, 2) == 2, "у красных линия 1 внизу карты")
+end
+
 if failed == 0 then
 	print("power: всё в порядке")
 else

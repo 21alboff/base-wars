@@ -163,7 +163,8 @@ function ArmyChoice.new(gui, deps)
 			or string.format("Армия %d уровня: кого добавить?", view.level)
 		close.Visible = view.preview == true
 		foot.Text = view.foot or ""
-		for i, l in ipairs(lanes) do
+		for n, l in ipairs(lanes) do
+			local i = view.side == 2 and 4 - n or n -- верх, центр, низ на карте игрока (как Config.lanePlace)
 			local s = view.lanes[i]
 			local none = s.mine + s.theirs <= 0
 			l.who.Text = none and "пусто" or s.leader > 0 and "мы сильнее" or s.leader < 0 and "враг сильнее" or "поровну"

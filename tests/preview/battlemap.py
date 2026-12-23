@@ -7,13 +7,13 @@
 Запуск:  python3 tests/preview/battlemap.py <phone|tablet|desktop> <выход.png> [--big] [--side 2] [--bg картинка.jpg] [--seconds 172]
 Нужны luau (в PATH или LUAU=...) и Pillow.
 """
-import os, re, subprocess, sys
+import json, os, re, subprocess, sys
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 LUAU = os.environ.get("LUAU", "luau")
 FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
-SS = 2  # рисуем вдвое крупнее и уменьшаем: ровные края
+SS = int(os.environ.get("SS", "2"))  # рисуем вдвое крупнее и уменьшаем: ровные края
 
 SCREENS = {"phone": (640, 360, True), "tablet": (1024, 768, True), "desktop": (1280, 720, False)}
 
@@ -52,6 +52,11 @@ def run(mode, side, big, seconds):
         raise SystemExit("luau упал")
     items = []
     for line in res.stdout.splitlines():
+        if line.startswith("I\t"):
+            p = line.split("\t")
+            items.append(dict(img=p[6], x=float(p[1]), y=float(p[2]), w=float(p[3]), h=float(p[4]), rot=float(p[5]),
+                              rect=[float(v) for v in p[7:11]], tint=rgb(p[11]), a=1 - float(p[12])))
+            continue
         if not line.startswith("G\t"):
             continue
         p = line.split("\t")
@@ -176,6 +181,43 @@ def draw_box(img, it):
     img.alpha_composite(layer, (int(cx - layer.width / 2), int(cy - layer.height / 2)))
 
 
+_pics = {}
+
+
+def picture(ref):
+    """Файл картинки по номеру: наши из tools/minimap, остальные из папки BATTLEMAP_ICONS (номер.png), если есть"""
+    if ref not in _pics:
+        num, im = ref.split("//")[-1], None
+        ids = json.load(open(os.path.join(ROOT, "tools", "textures", "assets.json")))
+        for name in ("MinimapField", "MinimapMarks"):
+            if str(ids[name]["id"]) == num:
+                im = Image.open(os.path.join(ROOT, "tools", "minimap", name + ".png")).convert("RGBA")
+        extra = os.path.join(os.environ.get("BATTLEMAP_ICONS", ""), num + ".png")
+        if im is None and os.path.exists(extra):
+            im = Image.open(extra).convert("RGBA")
+        _pics[ref] = im
+    return _pics[ref]
+
+
+def draw_image(img, it):
+    src = picture(it["img"]) if it["img"] else None
+    w, h = round(it["w"] * SS), round(it["h"] * SS)
+    if src is None or w < 1 or h < 1:
+        return
+    x, y, rw, rh = it["rect"]
+    if rw > 0:
+        src = src.crop((int(x), int(y), int(x + rw), int(y + rh)))
+    im = src.resize((w, h), Image.LANCZOS)
+    r, g, b, a = im.split()
+    t = it["tint"]
+    im = Image.merge("RGBA", (r.point(lambda v: v * t[0] // 255), g.point(lambda v: v * t[1] // 255),
+                              b.point(lambda v: v * t[2] // 255), a.point(lambda v: int(v * it["a"]))))
+    if abs(it["rot"]) > 0.01:
+        im = im.rotate(-it["rot"], resample=Image.BICUBIC, expand=True)
+    cx, cy = (it["x"] + it["w"] / 2) * SS, (it["y"] + it["h"] / 2) * SS
+    img.alpha_composite(im, (max(0, int(cx - im.width / 2)), max(0, int(cy - im.height / 2))))
+
+
 def placeholders(mode, W, H):
     """Остальной интерфейс матча по координатам из его скриптов (верхняя полоса Roblox 36 пикселей)."""
     top = 36
@@ -258,6 +300,9 @@ def main():
         dim = Image.new("RGBA", img.size, (0, 0, 0, 70))
         img.alpha_composite(dim)
     for it in items:
+        if "img" in it:
+            draw_image(img, it)
+            continue
         draw_box(img, it)
         draw_text(img, it)
     img = img.convert("RGB").resize((W * 2, H * 2) if SS > 2 else img.size, Image.LANCZOS)

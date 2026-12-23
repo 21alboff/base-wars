@@ -230,6 +230,7 @@ refreshChoice = function()
 	local lanes, problem = Advice.battle(state.side or 1, intel and intel.lanes, state.myTowers, state.enemyTowers)
 	choiceWindow.show({
 		preview = c == nil,
+		side = state.side or 1,
 		level = level,
 		options = Advice.options(level, enemy),
 		trialCount = Config.Army.trialCount,
@@ -270,9 +271,9 @@ local function towerLine(title, towers)
 		return ""
 	end
 	local parts = {}
-	for lane = 1, 3 do
-		local t = towers[lane] or 0
-		table.insert(parts, Config.LaneShort[lane] .. " " .. (t <= 0 and "пала" or (math.floor(t * 100) .. "%")))
+	for place = 1, 3 do
+		local t = towers[Config.lanePlace(place, state and state.side)] or 0
+		table.insert(parts, Config.LaneShort[place] .. " " .. (t <= 0 and "пала" or (math.floor(t * 100) .. "%")))
 	end
 	return title .. ": " .. table.concat(parts, " ")
 end
