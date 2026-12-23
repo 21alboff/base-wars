@@ -59,7 +59,7 @@ for name, list in pairs(SOUNDS) do
 	if type(list) == "table" then
 		SoundLoader.add(name, list, function(found)
 			soundId[name] = found
-		end, true)
+		end, 1)
 	end
 end
 

@@ -2,13 +2,16 @@
 -- Общая очередь загрузки коротких звуков для Audio и BattleFX.
 -- Раньше все звуки запрашивались разом при входе, вместе с моделями и картинками, и кто не успел за 8–10 секунд,
 -- молчал до конца игры. Теперь одновременно грузятся несколько штук, а опоздавшие пробуются снова.
---   SoundLoader.add(имя, { основной, запасные... }, готово, срочно)
+--   SoundLoader.add(имя, { основной, запасные... }, готово, важность)
+--   важность: 2 — предупреждение об опасности, 1 — звуки боя, 0 или nil — остальное; важные грузятся раньше.
+--   Одинаковые списки грузятся один раз, ответ получают все, кто просил.
 --   готово(id) — какой вариант играть; готово(nil) — пока играть нечего (попытки ещё будут).
 --   Может прийти сначала запасной, а потом основной: играть надо последний присланный.
 
 local SoundLoader = {}
 
 SoundLoader.Parallel = 6 -- сколько звуков грузится сразу
+SoundLoader.StartDelay = 0.5 -- секунд от первого add до начала загрузки
 SoundLoader.Timeout = 20 -- секунд ждать один звук
 SoundLoader.RefusedAfter = 5 -- если Roblox уже ответил отказом, дольше этого место в очереди не держим
 SoundLoader.FallbackTimeout = 3 -- встроенные файлы лежат на диске, им хватает этого
@@ -96,28 +99,44 @@ local function report()
 end
 
 local pump
+-- В очередь по важности; равные — в порядке добавления
+local function enqueue(job)
+	local at = #queue + 1
+	while at > 1 and queue[at - 1].rank < job.rank do
+		at -= 1
+	end
+	table.insert(queue, at, job)
+end
+
+local function answer(job, id)
+	job.answered, job.id = true, id
+	for _, done in ipairs(job.listeners) do
+		done(id)
+	end
+end
+
 local function work(job)
 	local main = job.list[1]
 	local builtin = string.find(main, "^rbxasset://") ~= nil
 	if builtin then
 		-- одни встроенные файлы: берём первый, который есть в этом клиенте; повторять незачем
-		job.done(probe(job.list, SoundLoader.FallbackTimeout))
+		answer(job, probe(job.list, SoundLoader.FallbackTimeout))
 		return
 	end
 	if probe({ main }, SoundLoader.Timeout) then
-		job.done(main)
+		answer(job, main)
 		return
 	end
 	job.try += 1
-	table.insert(late, string.format("%s (%s, %s)", job.name, main, env.status(main)))
+	table.insert(late, string.format("%s (%s, %s)", table.concat(job.names, "/"), main, env.status(main)))
 	if job.try == 1 then
 		local rest = table.move(job.list, 2, #job.list, 1, {})
-		job.done(#rest > 0 and probe(rest, SoundLoader.FallbackTimeout) or nil)
+		answer(job, #rest > 0 and probe(rest, SoundLoader.FallbackTimeout) or nil)
 	end
 	local pause = SoundLoader.Pauses[job.try]
 	if pause then
 		env.delay(pause, function()
-			table.insert(queue, job)
+			enqueue(job)
 			pump()
 		end)
 	end
@@ -131,7 +150,7 @@ function pump()
 			local ok, err = pcall(work, job)
 			running -= 1
 			if not ok then
-				env.warn("[Звук] " .. job.name .. ": " .. tostring(err))
+				env.warn("[Звук] " .. table.concat(job.names, "/") .. ": " .. tostring(err))
 			end
 			if running == 0 and #queue == 0 then
 				report()
@@ -141,18 +160,44 @@ function pump()
 	end
 end
 
--- Срочные (first) встают в начало очереди, но в том порядке, в каком их добавили
-function SoundLoader.add(name, list, done, first)
+local jobs = {} -- [список номеров] = задание
+local started = false
+function SoundLoader.add(name, list, done, rank)
 	if #list == 0 then
 		return
 	end
-	local job = { name = name, list = list, done = done, try = 0, first = first }
-	local urgent = 0
-	while queue[urgent + 1] and queue[urgent + 1].first do
-		urgent += 1
+	rank = rank or 0
+	local key = table.concat(list, " ")
+	local job = jobs[key]
+	if job then
+		table.insert(job.names, name)
+		table.insert(job.listeners, done)
+		if job.answered then
+			done(job.id)
+		end
+		if rank > job.rank then
+			job.rank = rank
+			local at = table.find(queue, job)
+			if at then
+				table.remove(queue, at)
+				enqueue(job)
+			end
+		end
+		return
 	end
-	table.insert(queue, first and urgent + 1 or #queue + 1, job)
-	pump()
+	job = { names = { name }, list = list, listeners = { done }, try = 0, rank = rank }
+	jobs[key] = job
+	enqueue(job)
+	-- Начинаем чуть позже, когда свои звуки добавят все скрипты: иначе первые места займут случайные
+	if started then
+		pump()
+	elseif started == false then
+		started = nil
+		env.delay(SoundLoader.StartDelay, function()
+			started = true
+			pump()
+		end)
+	end
 end
 
 return SoundLoader
