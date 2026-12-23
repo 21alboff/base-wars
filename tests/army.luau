@@ -35,6 +35,7 @@ check(Army.resolve(st, 1, { "p1" }) == 2, "выбран второй вариа�
 check(st.level == 2 and st.treasury == 10, "уровень 2, в казне остаток 10")
 check(#Army.wave(st, 2) == 12, "вторая лучница: 4 бойца на линию")
 check(math.abs(Army.multiplier(st) - 1.06) < 1e-9, "+6% за уровень")
+check(Army.scales(st).building == 1 and Army.scales(st).damage == 0 and Army.scales(st).armor == 0, "второе решение подняло урон по зданиям")
 
 -- Время вышло, никто не выбрал: первый вариант
 Army.deposit(st, P3 - 10, "p1")
@@ -65,55 +66,43 @@ check(Army.resolve(st, 1, { "a", "b" }) == nil, "ждём второго игр�
 Army.vote(st, "b", 2)
 check(Army.resolve(st, 1, { "a", "b" }) == 2, "решает тот, кто сдал больше")
 check(st.level == 4, "уровень 4")
--- Что делают решения: собираем армию из одного решения уровня
-local function with(level, find)
-	local s3 = Army.newState()
-	s3.level = level
-	for i, o in ipairs(A.levels[level].options) do
-		if find(o) then
-			s3.picks[level], s3.since = i, { [level] = 5 }
-			return s3, o
-		end
-	end
-	error("на уровне " .. level .. " нет такого решения")
-end
-local function count(wave, ok)
-	local n = 0
-	for _, u in ipairs(wave) do
-		n += ok(u) and 1 or 0
-	end
-	return n
-end
-do
-	local s3, o = with(4, function(o) return o.rush end)
-	local size = #o.rush.add * 3
-	check(#Army.wave(s3, 5) == 9 and #Army.wave(s3, 6) == 9 + size, "подмога выходит со следующей волны")
-	check(#Army.wave(s3, 5 + o.rush.waves) == 9 + size and #Army.wave(s3, 6 + o.rush.waves) == 9, "и ровно заявленное число волн")
-	check(count(Army.wave(s3, 6), function(u) return u.fresh end) == size, "подмога помечена как новое решение")
-	local s4, o4 = with(3, function(o) return o.up and o.style == "defence" end)
-	check(count(Army.wave(s4, 1), function(u) return u.class == o4.up.class and u.fresh and u.hp == 1 + o4.up.hp end) == 6, "усилен только выбранный вид бойцов")
-	check(count(Army.wave(s4, 1), function(u) return u.class ~= o4.up.class and u.hp == 1 and not u.fresh end) == 3, "остальные прежние")
-	local s5 = with(5, function(o) return o.add and o.add[1].banner end)
-	check(count(Army.wave(s5, 1), function(u) return u.banner end) == 3, "знаменосец на каждой линии")
-	local s8 = with(8, function(o) return o.add and o.add[1].rotate end)
-	for w = 1, 3 do
-		check(count(Army.wave(s8, w), function(u) return u.rank == 4 and u.lane == w end) == 1
-			and count(Army.wave(s8, w), function(u) return u.rank == 4 end) == 1, "легенда одна на волну, линия " .. w)
-	end
-	local m = Sim.newMatch()
-	Sim.buildBases(m)
-	local t = m.towers[1][1]
-	t[1].hp, t[2].hp = 0, t[2].maxHp * 0.5
-	check(Sim.repairTowers(m, 1, 0.4) == 1 and t[1].hp == 0 and math.abs(t[2].hp - t[2].maxHp * 0.9) < 1e-6, "починка: павшая башня не встаёт")
-	Sim.repairTowers(m, 1, 1)
-	check(t[2].hp == t[2].maxHp, "починка не выше полной прочности")
-end
-
--- На каждом уровне три решения: атака, ровно, оборона
+-- На каждом уровне три решения, по одному на шкалу, в одном и том же порядке
 for lv = 2, 9 do
 	local o = A.levels[lv].options
-	check(#o == 3 and o[1].style == "attack" and o[2].style == "balance" and o[3].style == "defence" and A.levels[lv].ask ~= nil, "три решения на уровне " .. lv)
+	check(#o == 3 and o[1].scale == "damage" and o[2].scale == "building" and o[3].scale == "armor" and A.levels[lv].ask ~= nil, "три решения на уровне " .. lv)
 end
+do
+	local s8 = Army.newState()
+	s8.level = 9
+	for lv = 2, 9 do
+		s8.picks[lv] = 3
+	end
+	check(Army.scales(s8).armor == 8, "все решения в одну шкалу: 8 очков")
+	for w = 1, 3 do
+		local n, there = 0, false
+		for _, u in ipairs(Army.wave(s8, w)) do
+			if u.rank == 4 then
+				n += 1
+				there = u.lane == w
+			end
+		end
+		check(n == 1 and there, "легенда одна на волну, линия " .. w)
+	end
+	s8.level = 8
+	local fresh = 0
+	for _, u in ipairs(Army.wave(s8, 1)) do
+		fresh += u.fresh and 1 or 0
+	end
+	check(fresh == 3, "боец последнего решения помечен на каждой линии")
+	-- шкалы в бою: урон усиливает, прочность гасит, лишняя прочность не даёт ничего
+	local function sc(d, a)
+		return { damage = d, building = 0, armor = a }
+	end
+	check(Sim.edge(sc(0, 0), sc(0, 0)) == 1 and Sim.edge(sc(3, 0), sc(0, 0)) > 1.3, "очки урона усиливают удар")
+	check(Sim.edge(sc(3, 0), sc(0, 3)) < 1, "равная прочность гасит урон с запасом")
+	check(Sim.edge(sc(0, 0), sc(0, 5)) == 1 and Sim.edge(sc(2, 0), sc(0, 5)) == Sim.edge(sc(2, 0), sc(0, 2)), "прочность сверх урона врага не работает")
+end
+
 local full = Army.newState()
 for lv = 2, 9 do
 	Army.deposit(full, A.levels[lv].price, "p")

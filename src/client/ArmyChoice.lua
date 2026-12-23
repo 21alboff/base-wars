@@ -1,10 +1,6 @@
 -- ModuleScript "ArmyChoice" -> StarterPlayerScripts.Client
--- Окно прокачки армии: на каждом уровне три решения — атака, ровно, оборона. Сверху вниз:
---   1) как идёт бой — доли силы на трёх линиях, как на большой карте (на телефоне только главная проблема);
---   2) где главная проблема — одна строка;
---   3) три карточки: название, суть, наша сила против врага «сейчас → станет» и надолго ли. Лучшее решение не
---      подсказываем: выбирает игрок. На выбор 15 секунд, поэтому подробности (урон, здоровье, удар по башням,
---      свои башни) показываем только в просмотре уровня заранее, где времени сколько угодно.
+-- Окно прокачки армии. Сверху три шкалы — урон по врагам, урон по зданиям, прочность: синяя полоса наша, красная
+-- врага. Под каждой шкалой карточка решения, которое поднимает её на очко, и то, чему она противостоит у врага.
 -- Два вида: выбор (казна набрала на уровень, идёт отсчёт) и просмотр следующего уровня заранее —
 -- нажатие на панель армии или клавиша T. Считает всё Shared.ArmyAdvice, здесь только рисование.
 -- Создаёт и ставит на место DraftUI.
@@ -12,19 +8,13 @@
 local ArmyChoice = {}
 
 local GOOD = Color3.fromRGB(120, 220, 130)
-local BAD = Color3.fromRGB(255, 130, 115)
-local EVEN = Color3.fromRGB(215, 210, 195)
 local GOLD = Color3.fromRGB(246, 205, 100)
 local SOFT = Color3.fromRGB(200, 198, 190)
 local CARD = Color3.fromRGB(52, 54, 74)
 local CARD_PICKED = Color3.fromRGB(38, 112, 54)
-local STYLES = {
-	attack = { text = "Атака", color = Color3.fromRGB(255, 130, 115) },
-	balance = { text = "Ровно", color = Color3.fromRGB(246, 205, 100) },
-	defence = { text = "Оборона", color = Color3.fromRGB(130, 185, 255) },
-}
-local ROWS = { { "near", "Урон вблизи" }, { "far", "Урон издали" }, { "hp", "Здоровье" }, { "siege", "По башням" }, { "towers", "Наши башни" } }
-local LANES = { "Верх", "Центр", "Низ" }
+local COLORS = { damage = Color3.fromRGB(255, 130, 115), building = Color3.fromRGB(246, 205, 100), armor = Color3.fromRGB(130, 185, 255) }
+local US, THEM = Color3.fromRGB(74, 144, 226), Color3.fromRGB(224, 80, 60)
+local FULL = 8 -- очков на полную полосу: столько решений в матче
 
 local function make(class, props, parent)
 	local o = Instance.new(class)
@@ -86,23 +76,27 @@ function ArmyChoice.new(gui, deps)
 		deps.onClose()
 	end)
 
-	-- линии: название, кто сильнее, полоса «мы против них», башни
-	local lanes = {}
+	-- шкалы: название, наша полоса с числом и полоса врага
+	local scales = {}
 	for i = 1, 3 do
-		local box = make("Frame", { Name = "Lane" .. i, BackgroundColor3 = Color3.fromRGB(38, 40, 56), BorderSizePixel = 0, ZIndex = 11 }, panel)
+		local box = make("Frame", { Name = "Scale" .. i, BackgroundColor3 = Color3.fromRGB(38, 40, 56), BorderSizePixel = 0, ZIndex = 11 }, panel)
 		make("UICorner", { CornerRadius = UDim.new(0, 8) }, box)
-		local bar = make("Frame", { Name = "Bar", BackgroundColor3 = Color3.fromRGB(224, 80, 60), BorderSizePixel = 0, ZIndex = 12 }, box)
-		bar:SetAttribute("ThemeRole", "deco")
-		local mine = make("Frame", { Name = "Mine", BackgroundColor3 = Color3.fromRGB(74, 144, 226), BorderSizePixel = 0,
-			Size = UDim2.fromScale(0.5, 1), ZIndex = 13 }, bar)
-		mine:SetAttribute("ThemeRole", "deco")
-		lanes[i] = {
-			box = box, bar = bar, mine = mine,
-			name = label(box, 13, { Name = "LaneName", Text = LANES[i] }),
-			who = label(box, 13, { Name = "Who", TextXAlignment = Enum.TextXAlignment.Right }),
-		}
+		local sc = { box = box, name = label(box, 13, { Name = "ScaleName" }), rows = {} }
+		for k, who in ipairs({ "Мы", "Враг" }) do
+			local back = make("Frame", { Name = "Bar" .. k, BackgroundColor3 = Color3.fromRGB(20, 21, 30), BorderSizePixel = 0, ZIndex = 12 }, box)
+			back:SetAttribute("ThemeRole", "deco")
+			local fill = make("Frame", { Name = "Fill", BackgroundColor3 = k == 1 and US or THEM, BorderSizePixel = 0,
+				Size = UDim2.fromScale(0, 1), ZIndex = 13 }, back)
+			fill:SetAttribute("ThemeRole", "deco")
+			sc.rows[k] = {
+				who = label(box, 12, { Name = "Who" .. k, Text = who, TextColor3 = SOFT, Font = Enum.Font.GothamMedium }),
+				back = back, fill = fill,
+				points = label(box, 13, { Name = "Points" .. k, TextXAlignment = Enum.TextXAlignment.Right }),
+			}
+		end
+		scales[i] = sc
 	end
-	local problem = label(panel, 14, { Name = "Problem", TextColor3 = GOLD, TextXAlignment = Enum.TextXAlignment.Center })
+	local focus = label(panel, 14, { Name = "Focus", TextColor3 = GOLD, TextXAlignment = Enum.TextXAlignment.Center })
 
 	local cards = {}
 	for i = 1, 3 do
@@ -113,108 +107,84 @@ function ArmyChoice.new(gui, deps)
 		b.MouseButton1Click:Connect(function()
 			deps.onPick(i)
 		end)
-		local c = {
+		cards[i] = {
 			button = b,
 			icon = Theme.picture(b, "UnitIcon", nil, 42, nil, { ZIndex = 13 }),
-			style = label(b, 12, { Name = "Style" }),
-			name = label(b, 15, { Name = "UnitName", TextYAlignment = Enum.TextYAlignment.Top }),
+			name = label(b, 15, { Name = "UnitName" }),
 			text = label(b, 13, { Name = "Role", Font = Enum.Font.GothamMedium, TextYAlignment = Enum.TextYAlignment.Top }),
-			caption = label(b, 12, { Name = "PowerCaption", Text = "Сила против врага", TextColor3 = SOFT, Font = Enum.Font.GothamMedium }),
-			power = label(b, 25, { Name = "Power" }),
-			term = label(b, 12, { Name = "Term", TextXAlignment = Enum.TextXAlignment.Center, TextColor3 = GOLD }),
-			rows = {},
+			scale = label(b, 13, { Name = "Scale" }),
+			points = label(b, 25, { Name = "Points" }),
+			facts = label(b, 13, { Name = "Facts", TextXAlignment = Enum.TextXAlignment.Center }),
 		}
-		for k, r in ipairs(ROWS) do
-			c.rows[k] = {
-				name = label(b, 12, { Name = "Row" .. k, Text = r[2], TextColor3 = SOFT, Font = Enum.Font.GothamMedium }),
-				value = label(b, 12, { Name = "Value" .. k, TextXAlignment = Enum.TextXAlignment.Right }),
-			}
-		end
-		c.term.TextSize = 13
-		cards[i] = c
 	end
 	local foot = label(panel, 12, { Name = "Foot", TextColor3 = SOFT, Font = Enum.Font.GothamMedium, TextXAlignment = Enum.TextXAlignment.Center })
 
-	-- compact — телефон: доли по линиям и подвал убраны (срок виден в шапке, линии — на карте)
+	-- compact — телефон: без подвала (срок виден в шапке)
 	function M.layout(compact)
 		local W, pad, gap = 600, 8, 8
-		local laneY, laneH = 50, 34
-		local problemY = compact and 31 or laneY + laneH + 4
-		local cardY, cardH = problemY + 21, close.Visible and 246 or 178
+		local scaleY = close.Visible and 52 or 34
+		local focusY = scaleY + 58
+		local cardY, cardH = focusY + 22, 172
 		local H = cardY + cardH + (compact and 6 or 28)
 		panel.Size = UDim2.fromOffset(W, H)
-		place(title, pad + 2, 4, W - 210, 26)
-		place(clock, W - 184 - (close.Visible and 52 or 0), 4, 172, 26)
-		place(close, W - 54, 0, 54, 48)
+		place(title, pad + 2, 5, W - 210, 26)
+		place(clock, W - 184 - (close.Visible and 56 or 0), 5, 172, 26)
+		place(close, W - 58, 0, 58, 50)
 		local cw = (W - 2 * pad - 2 * gap) / 3
-		for i, l in ipairs(lanes) do
-			l.box.Visible = not compact
-			place(l.box, pad + (i - 1) * (cw + gap), laneY, cw, laneH)
-			place(l.name, 8, 3, 60, 18)
-			place(l.who, 68, 3, cw - 76, 18)
-			place(l.bar, 8, 24, cw - 16, 5)
+		for i, s in ipairs(scales) do
+			place(s.box, pad + (i - 1) * (cw + gap), scaleY, cw, 54)
+			place(s.name, 10, 2, cw - 20, 18)
+			for k, r in ipairs(s.rows) do
+				local y = 4 + k * 16
+				place(r.who, 10, y, 36, 15)
+				place(r.back, 48, y + 4, cw - 78, 7)
+				place(r.points, cw - 28, y, 18, 15)
+			end
 		end
-		place(problem, pad, problemY, close.Visible and compact and W - 2 * pad - 54 or W - 2 * pad, 20)
+		place(focus, pad, focusY, W - 2 * pad, 20)
 		for i, c in ipairs(cards) do
 			place(c.button, pad + (i - 1) * (cw + gap), cardY, cw, cardH)
 			c.icon.Position = UDim2.fromOffset(8, 8)
-			place(c.style, 56, 5, cw - 64, 14)
-			place(c.name, 56, 20, cw - 62, 36)
-			place(c.text, 10, 60, cw - 16, 34)
-			place(c.caption, 10, 101, cw - 20, 16)
-			place(c.power, 10, 116, cw - 16, 30)
-			for k, r in ipairs(c.rows) do
-				r.name.Visible, r.value.Visible = close.Visible, close.Visible -- подробности только в просмотре
-				place(r.name, 10, 132 + k * 15, 106, 15)
-				place(r.value, 100, 132 + k * 15, cw - 110, 15)
-			end
-			place(c.term, 6, cardH - 23, cw - 12, 18)
+			place(c.name, 56, 8, cw - 62, 40)
+			place(c.text, 10, 56, cw - 16, 34)
+			place(c.scale, 10, 94, cw - 16, 18)
+			place(c.points, 10, 111, cw - 16, 30)
+			place(c.facts, 6, cardH - 24, cw - 12, 18)
 		end
 		foot.Visible = not compact
 		place(foot, pad, H - 24, W - 2 * pad, 18)
 	end
 
-	-- view: { preview, side, level, ask, options (ArmyAdvice.options), lanes, problem, myVote, foot }
+	-- view: { preview, level, ask, scales, options, focus (ArmyAdvice.view), myVote, foot }
 	function M.show(view)
 		title.Text = view.preview and string.format("Впереди %d уровень армии", view.level)
 			or string.format("%d уровень. %s", view.level, view.ask or "")
 		close.Visible = view.preview == true
 		foot.Text = view.foot or ""
-		for n, l in ipairs(lanes) do
-			local s = view.lanes[view.side == 2 and 4 - n or n] -- верх, центр, низ на карте игрока (как Config.lanePlace)
-			local none = s.percent == nil
-			l.who.Text = none and "пусто" or string.format("%d%% | %d%%", s.percent, 100 - s.percent)
-			l.who.TextColor3 = none and SOFT or s.leader > 0 and GOOD or s.leader < 0 and BAD or EVEN
-			l.mine.Size = UDim2.fromScale(s.share, 1)
+		focus.Text = view.focus
+		for i, s in ipairs(scales) do
+			local v = view.scales[i]
+			s.name.Text = v.name
+			s.name.TextColor3 = COLORS[v.key]
+			for k, n in ipairs({ v.mine, v.theirs }) do
+				s.rows[k].points.Text = tostring(n)
+				s.rows[k].fill.Size = UDim2.fromScale(math.min(1, n / FULL), 1)
+			end
 		end
-		problem.Text = view.problem.text
-		problem.TextColor3 = (view.problem.kind == "hold" or view.problem.kind == "open") and BAD or GOLD
 		for i, c in ipairs(cards) do
 			local o = view.options[i]
 			c.button.Visible = o ~= nil
 			if o then
-				Theme.setPicture(c.icon, o.icon)
-				local style = STYLES[o.style]
 				local picked = view.myVote == i
-				c.style.Text = picked and "Выбрано" or style.text
-				c.style.TextColor3 = picked and Color3.new(1, 1, 1) or style.color
+				Theme.setPicture(c.icon, o.icon)
 				c.name.Text = o.name
 				c.text.Text = o.text
-				c.power.Text = string.format("%d%% → %d%%", o.power[1], o.power[2])
-				c.power.TextColor3 = o.power[2] > o.power[1] and GOOD or o.power[2] < o.power[1] and BAD or EVEN
-				for k, r in ipairs(ROWS) do
-					local v, key = c.rows[k].value, r[1]
-					local d
-					if key == "towers" then
-						d = o.towers[2] - o.towers[1]
-						v.Text = d == 0 and o.towers[1] .. "%" or string.format("%d%% → %d%%", o.towers[1], o.towers[2])
-					else
-						d = o[key]
-						v.Text = (d >= 0 and "+" or "−") .. math.abs(d) .. "%"
-					end
-					v.TextColor3 = d > 0 and GOOD or d < 0 and BAD or SOFT
-				end
-				c.term.Text = o.term
+				c.scale.Text = picked and "Выбрано" or o.scaleName
+				c.scale.TextColor3 = picked and Color3.new(1, 1, 1) or COLORS[o.scale]
+				c.points.Text = string.format("%d → %d", o.from, o.to)
+				c.points.TextColor3 = GOOD
+				c.facts.Text = o.facts
+				c.facts.TextColor3 = o.alarm and GOLD or SOFT
 				c.button.BackgroundColor3 = picked and CARD_PICKED or CARD
 				c.button.AutoButtonColor = not view.preview
 			end

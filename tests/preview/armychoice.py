@@ -1,6 +1,6 @@
 """Превью окна прокачки армии (src/client/ArmyChoice.lua) без Studio: настоящие размеры, тексты и числа.
 
-Запуск:  python3 tests/preview/armychoice.py <phone|tablet|desktop> <выход.png> [--level 3] [--side 2] [--case hold|push|calm] [--preview] [--vote 1] [--bg картинка]
+Запуск:  python3 tests/preview/armychoice.py <phone|tablet|desktop> <выход.png> [--level 3] [--side 2] [--case damage|building|armor] [--preview] [--vote 1] [--bg картинка]
 --level — до какого уровня растёт армия. Проверяет, что окно на экране и тексты помещаются.
 Нужны luau (в PATH или LUAU=...) и Pillow. Шрифт — ARMY_FONT=путь.ttf (в игре Gotham, он же Montserrat).
 """
@@ -11,11 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import battlemap as bm  # noqa: E402
 
 bm.FONT = os.environ.get("ARMY_FONT", bm.FONT)
-CASES = {
-    "hold": ("{ { 40, 84 }, { 62, 60 }, { 90, 55 } }", "{ 0.45, 1, 1 }", "{ 1, 0.9, 0.7 }"),
-    "push": ("{ { 70, 66 }, { 95, 40 }, { 60, 58 } }", "{ 1, 1, 0.9 }", "{ 0.8, 0.35, 1 }"),
-    "calm": ("{ { 0, 0 }, { 0, 0 }, { 0, 0 } }", "{ 1, 1, 1 }", "{ 1, 1, 1 }"),
-}
+CASES = {"damage": "11131211", "building": "22122322", "armor": "33233133"}  # что развивает враг
 
 
 def icons():
@@ -26,7 +22,6 @@ def icons():
 
 def bundle(mode, level, side, case, preview, vote):
     w, h, touch = bm.SCREENS[mode]
-    lanes, mine, theirs = CASES[case]
     drv = bm.read("tests/preview/battlemap_driver.luau")
     dump = "-" * 66 + "\n" + drv[drv.index("-- Выгрузка видимых элементов"):]
     dump = dump.replace("local GUI = { Frame = true,", "local GUI = { ImageLabel = true, Frame = true,")
@@ -42,19 +37,13 @@ def bundle(mode, level, side, case, preview, vote):
 local gui = Instance.new("ScreenGui")
 gui.Parent = playerGui
 local Army = ArmyReal.new(Config)
-local A = AdviceReal.new(Config, ArmyPowerReal, Army)
+local A = AdviceReal.new(Config, Army)
 local LEVEL, PREVIEW, VOTE = %d, %s, %s
-local foe = A.stateOf(LEVEL - 1, string.sub("21321321", 1, LEVEL - 2))
-local me = A.stateOf(LEVEL - 1, string.sub("12312312", 1, LEVEL - 2))
-local lanes = %s
-if SIDE == 2 then
-	for _, l in ipairs(lanes) do l[1], l[2] = l[2], l[1] end
-end
-local mine, theirs = %s, %s
-local list, problem = A.battle(SIDE, lanes, mine, theirs)
+local foe = A.stateOf(LEVEL - 1, string.sub("%s", 1, LEVEL - 2))
+local me = A.stateOf(LEVEL - 1, string.sub("12321312", 1, LEVEL - 2))
 local win = ArmyChoice.new(gui, { Theme = ThemeReal, onPick = function() end, onClose = function() end })
-win.show({ preview = PREVIEW, side = SIDE, level = LEVEL, ask = Config.Army.levels[LEVEL].ask, options = A.options(LEVEL, me, foe, mine), lanes = list, problem = problem,
-	myVote = VOTE,
+local v = A.view(LEVEL, me, foe, { 1, 0.6, 0.8 })
+win.show({ preview = PREVIEW, level = LEVEL, ask = Config.Army.levels[LEVEL].ask, scales = v.scales, options = v.options, focus = v.focus, myVote = VOTE,
 	foot = PREVIEW and "Выбор откроется, когда казна наберёт нужное золото." or "Не выберете — возьмём первое решение." .. (TOUCH and "" or " Клавиши 1, 2 и 3.") })
 win.setClock(PREVIEW and "В казне 20 из 56" or "Осталось 12 с")
 local compact = UiFitReal.compact(gui)
@@ -65,7 +54,7 @@ else
 	win.panel.AnchorPoint, win.panel.Position = Vector2.new(0.5, 0), UDim2.new(0.5, 0, 0, 122)
 end
 win.panel.Visible = true
-""" % (level, str(preview).lower(), vote or "nil", lanes, mine, theirs),
+""" % (level, str(preview).lower(), vote or "nil", CASES[case]),
         dump,
     ])
 
@@ -101,7 +90,7 @@ def main():
         return args[args.index(name) + 1] if name in args else default
     W, H, _ = bm.SCREENS[mode]
     vote = opt("--vote", None)
-    items = run(mode, int(opt("--level", 3)), int(opt("--side", 1)), opt("--case", "hold"), "--preview" in args, vote)
+    items = run(mode, int(opt("--level", 3)), int(opt("--side", 1)), opt("--case", "damage"), "--preview" in args, vote)
     SS, card, problems, names = bm.SS, items[0], [], icons()
     k = card["w"] / 600  # на телефоне окно уменьшено целиком (UIScale), вместе с буквами
     if card["x"] < 0 or card["y"] < 36 or card["x"] + card["w"] > W or card["y"] + card["h"] > H:

@@ -142,9 +142,8 @@ function Army.new(Config)
 
 	-- Закрывает выбор, если проголосовали все voters или вышло время.
 	-- voters — список тех, кто должен выбрать (пустой — выбор бота, решается сразу через vote).
-	-- waveIndex — номер последней вышедшей волны: от него считаются временные подкрепления (rush).
 	-- Возвращает номер выбранного варианта или nil, если выбор ещё открыт.
-	function M.resolve(st, now, voters, waveIndex)
+	function M.resolve(st, now, voters)
 		local c = st.choice
 		if not c then
 			return nil
@@ -163,14 +162,12 @@ function Army.new(Config)
 		st.treasury -= price
 		st.level = c.level
 		st.picks[c.level] = idx
-		st.since = st.since or {}
-		st.since[c.level] = waveIndex or 0
 		st.given = {}
 		st.choice = nil
 		return idx
 	end
 
-	-- Сила армии: +perLevel за каждый уровень после первого. Прибавки решений считаются по бойцам, см. M.wave
+	-- Сила армии: +perLevel за каждый уровень после первого. Очки решений — отдельно, см. M.scales
 	function M.multiplier(st)
 		return 1 + A.perLevel * (st.level - 1)
 	end
@@ -186,69 +183,43 @@ function Army.new(Config)
 		return A.turns or A.turnCap or 30
 	end
 
-	-- Временное подкрепление (rush) решения уровня lv ещё выходит в волне waveIndex?
-	function M.rushLeft(st, lv, waveIndex)
-		local idx = st.picks[lv]
-		local rush = idx and A.levels[lv].options[idx].rush
-		local since = st.since and st.since[lv]
-		if not rush or not since or waveIndex <= since then
-			return 0
-		end
-		return math.max(0, since + rush.waves - waveIndex + 1)
-	end
-
-	-- Состав волны номер waveIndex (счёт с 1 за весь матч): список { class, rank, lane, banner, fresh, hp, dmg, building }.
-	-- fresh — боец последнего решения (в бою его подпись золотая), hp, dmg и building — множители решений
-	function M.wave(st, waveIndex)
-		local perLane, rotating = {}, {}
-		for _, u in ipairs(A.start) do
-			table.insert(perLane, { class = u.class, rank = u.rank })
-		end
-		local army = { hp = 1, dmg = 1, building = 1 }
-		local ups, last = {}, nil
-		local function join(list, lv)
-			for _, u in ipairs(list or {}) do
-				for _ = 1, u.count or 1 do
-					table.insert(u.rotate and rotating or perLane, { class = u.class, rank = u.rank or 1, banner = u.banner, level = lv })
-				end
-			end
-		end
+	-- Шкалы армии: очки урона по врагам (damage), урона по зданиям (building) и прочности (armor).
+	-- С каждым решением растёт одна из них. Что дают очки в бою, считает BattleSim (Config.Army.scales).
+	function M.scales(st)
+		local r = { damage = 0, building = 0, armor = 0 }
 		for lv = 2, st.level do
 			local o = st.picks[lv] and A.levels[lv].options[st.picks[lv]]
 			if o then
-				join(o.add, lv)
-				if M.rushLeft(st, lv, waveIndex) > 0 then
-					join(o.rush.add, lv)
+				r[o.scale] += 1
+			end
+		end
+		return r
+	end
+
+	-- Состав волны номер waveIndex (счёт с 1 за весь матч): список { class, rank, lane, fresh }.
+	-- fresh — боец последнего решения (в бою его подпись золотая)
+	function M.wave(st, waveIndex)
+		local perLane, rotating = {}, {}
+		for _, u in ipairs(A.start) do
+			table.insert(perLane, u)
+		end
+		for lv = 2, st.level do
+			local o = st.picks[lv] and A.levels[lv].options[st.picks[lv]]
+			for _, u in ipairs({ A.levels[lv].grow or false, o and o.add or false }) do
+				if u then
+					table.insert(u.rotate and rotating or perLane, { class = u.class, rank = u.rank, fresh = lv == st.level and o ~= nil and u == o.add or nil })
 				end
-				if o.up then
-					local up = ups[o.up.class] or { hp = 1, dmg = 1 }
-					up.hp += o.up.hp or 0
-					up.dmg += o.up.dmg or 0
-					ups[o.up.class] = up
-				end
-				for k, v in pairs(o.army or {}) do
-					army[k] += v
-				end
-				last = lv == st.level and o or nil
 			end
 		end
 		local out = {}
-		local function put(u, lane)
-			local up = ups[u.class]
-			table.insert(out, {
-				class = u.class, rank = u.rank, lane = lane, banner = u.banner,
-				fresh = u.level == st.level or (last ~= nil and last.up ~= nil and last.up.class == u.class) or nil,
-				hp = army.hp * (up and up.hp or 1), dmg = army.dmg * (up and up.dmg or 1), building = army.building,
-			})
-		end
 		for lane = 1, 3 do
 			for _, u in ipairs(perLane) do
-				put(u, lane)
+				table.insert(out, { class = u.class, rank = u.rank, lane = lane, fresh = u.fresh })
 			end
 		end
 		-- Особые бойцы (легенда): один на волну, линии по очереди
 		for k, u in ipairs(rotating) do
-			put(u, (waveIndex + k - 2) % 3 + 1)
+			table.insert(out, { class = u.class, rank = u.rank, lane = (waveIndex + k - 2) % 3 + 1, fresh = u.fresh })
 		end
 		return out
 	end

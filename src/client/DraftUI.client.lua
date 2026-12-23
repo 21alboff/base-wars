@@ -10,14 +10,12 @@ local RunService = game:GetService("RunService")
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 local Races = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Races"))
 local SoundBank = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("SoundBank")) -- звук выбора
-local ArmyPower = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("ArmyPower"))
 local ArmyRules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Army"))
 local ArmyAdvice = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("ArmyAdvice"))
-local Advice = ArmyAdvice.new(Config, ArmyPower, ArmyRules.new(Config)) -- картина боя и что даст каждый боец
+local Advice = ArmyAdvice.new(Config, ArmyRules.new(Config)) -- шкалы армий и карточки решений
 local remotes = ReplicatedStorage:WaitForChild("BattleRemotes")
 local StateEvent = remotes:WaitForChild("State")
 local ArmyChoiceEvent = remotes:WaitForChild("ArmyChoice")
-local IntelEvent = remotes:WaitForChild("Intel") -- сводка раз в секунду: сила армий по линиям
 local NewMatchEvent = remotes:WaitForChild("NewMatch")
 local ChooseRaceEvent = remotes:WaitForChild("ChooseRace")
 local LobbyEvent = remotes:WaitForChild("Lobby")
@@ -186,7 +184,6 @@ local placeChoice -- место окна выбора бойца, описано
 local refreshChoice -- объявлено ниже
 local foldHeader = function() end -- телефон: открыли окно прокачки — раскрытая плашка хода сворачивается
 local previewOpen = false -- окно открыто заранее, без выбора
-local lastIntel, lastIntelMatch = nil, nil
 local function sendChoice(index)
 	if state and state.army and state.army.choice then
 		ArmyChoiceEvent:FireServer(index, state.matchId, state.army.choice.level)
@@ -225,16 +222,13 @@ refreshChoice = function()
 		gui.Enabled = true
 	end
 	local level = c and c.level or a.level + 1
-	local intel = lastIntel and lastIntelMatch == state.matchId and ArmyPower.unpack(lastIntel, Config.Map.HalfX, Config.Map.HalfZ) or nil
 	local enemy = state.enemyArmyLevel and state.enemyPickLine and Advice.stateOf(state.enemyArmyLevel, state.enemyPickLine) or nil
-	local lanes, problem = Advice.battle(state.side or 1, intel and intel.lanes, state.myTowers, state.enemyTowers)
+	local view = Advice.view(level, Advice.stateOf(a.level, a.pickLine), enemy, state.enemyTowers)
 	choiceWindow.show({
 		preview = c == nil,
-		side = state.side or 1,
 		level = level,
 		ask = Config.Army.levels[level].ask,
-		options = Advice.options(level, Advice.stateOf(a.level, a.pickLine), enemy, state.myTowers, intel and intel.towers[state.side or 1]),
-		lanes = lanes, problem = problem,
+		scales = view.scales, options = view.options, focus = view.focus,
 		myVote = c and c.myVote,
 		foot = c and ("Не выберете — возьмём первое решение." .. (isTouch() and "" or " Клавиши 1, 2 и 3."))
 			or "Выбор откроется, когда казна наберёт нужное золото.",
@@ -258,13 +252,6 @@ end
 nextButton = button(armyPanel, "", UDim2.new(1, -16, 0, 30), UDim2.new(0, 8, 1, -6), Color3.fromRGB(70, 110, 200), togglePreview)
 nextButton.Name = "ArmyNext"
 nextButton.AnchorPoint = Vector2.new(0, 1)
-IntelEvent.OnClientEvent:Connect(function(b, id)
-	lastIntel, lastIntelMatch = b, id
-	if choicePanel.Visible then
-		refreshChoice() -- линии в открытом окне живые
-	end
-end)
-
 local function towerLine(title, towers)
 	if not towers then
 		return ""
