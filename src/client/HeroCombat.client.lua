@@ -293,7 +293,11 @@ RunService.RenderStepped:Connect(function(dt)
 	elseif sprintLocked and stamina >= full * 0.25 then
 		sprintLocked = false
 	end
+	local ran = sprinting
 	sprinting = (wantSprintKey or wantSprintTouch) and moving and not sprintLocked and mult > 0
+	if sprinting ~= ran then
+		player:SetAttribute("Sprinting", sprinting) -- только у этого игрока: CombatFeel сильнее качает камеру
+	end
 	if sprinting then
 		stamina = math.max(0, stamina - dt)
 		lastSprintAt = now
