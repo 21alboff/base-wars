@@ -214,8 +214,9 @@ refreshChoice = function()
 	if not a or c or not a.nextPrice then
 		previewOpen = false -- настоящий выбор важнее просмотра; на потолке смотреть нечего
 	end
-	-- у выбора армии идёт срок, а умение подождёт: пока решение не принято, окно умений не открывается (SkillsUI)
-	player:SetAttribute("ArmyChoosing", c ~= nil and not c.myVote or nil)
+	-- у выбора армии идёт срок, а умение подождёт: пока выбор открыт, окно умений не появляется (SkillsUI).
+	-- В 2 на 2 выбор открыт и после своего голоса, пока решает напарник: голос ещё можно сменить.
+	player:SetAttribute("ArmyChoosing", c ~= nil or nil)
 	local open = c ~= nil or previewOpen
 	if not open then
 		choicePanel.Visible = false

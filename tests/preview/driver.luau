@@ -2561,7 +2561,8 @@ if SCENARIO == "lobby" then
 			for side = 1, 2 do
 				for class in pairs(require("Config").Classes) do
 					local model = cards and cards:FindFirstChild(side .. "_" .. class)
-					if not (model and model.PrimaryPart and model:GetAttribute("Kind")) then
+					if not (model and model.PrimaryPart and model:GetAttribute("Kind") and model:GetAttribute("Pieces") == #model:GetDescendants()
+						and cards:GetAttribute("Models") == #cards:GetChildren()) then
 						table.insert(missing, side .. "_" .. class)
 					end
 				end
@@ -5830,9 +5831,11 @@ if SCENARIO == "ui" then
 					root.Name, root.Size, root.CFrame, root.Parent = "Root", Vector3.new(2, 5, 2), CFrame.new(), model
 					model.PrimaryPart = root
 					model:SetAttribute("Kind", "Kingdom_" .. class)
+					model:SetAttribute("Pieces", 1)
 					model.Parent = cards
 				end
 			end
+			cards:SetAttribute("Models", 8)
 			cards.Parent = RS
 			matchState()
 			for i = 1, 3 do
@@ -5886,9 +5889,14 @@ if SCENARIO == "ui" then
 					model:SetAttribute("Pieces", 5)
 				end
 			end)
-			rebuilt("нет основной детали", function()
+			rebuilt("число частей не доехало", function()
 				for _, model in ipairs(cards:GetChildren()) do
 					model:SetAttribute("Pieces", nil)
+				end
+			end)
+			rebuilt("нет основной детали", function()
+				for _, model in ipairs(cards:GetChildren()) do
+					model:SetAttribute("Pieces", 1)
 					model.PrimaryPart = nil
 				end
 			end)
@@ -5903,6 +5911,14 @@ if SCENARIO == "ui" then
 			end
 			if shown(skillPick) then
 				bad("окно умений закрывает выбор армии")
+			end
+			-- 2 на 2: свой голос отдан, напарник ещё думает, окно армии открыто
+			State:__fire({ phase = "battle", turn = 2, maxTurns = 7, side = 1, timeLeft = 30, wave = 1, waves = 4,
+				myHp = 900, myMaxHp = 1000, enemyHp = 800, enemyMaxHp = 1000, message = "",
+				myTowers = { 1, 0.5, 0 }, enemyTowers = { 1, 1, 0.2 }, army = { level = 3, power = 1.1, treasury = 40, nextPrice = 120,
+					choice = { level = 3, timeLeft = 10, myVote = 1, options = { { name = "Копейщик" }, { name = "Лучник" } } } } })
+			if not shown(choice) or shown(skillPick) then
+				bad("после своего голоса окно умений закрывает выбор армии")
 			end
 			State:__fire({ phase = "battle", turn = 2, maxTurns = 7, side = 1, timeLeft = 30, wave = 1, waves = 4,
 				myHp = 900, myMaxHp = 1000, enemyHp = 800, enemyMaxHp = 1000, message = "",
