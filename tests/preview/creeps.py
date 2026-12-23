@@ -112,6 +112,7 @@ def bundle(name):
     mods["StrikeFx"], mods["HitPunch"], mods["FxShapes"] = "src/client/StrikeFx.lua", "src/client/HitPunch.lua", "src/shared/FxShapes.lua"
     mods["ZoneShow"], mods["CreepShow"] = "src/client/ZoneShow.lua", "src/client/CreepShow.lua"
     mods["BeastPose"] = "src/client/BeastPose.lua"
+    mods["GiantPose"] = "src/client/GiantPose.lua"
     mods["CreepLife"], mods["CreepBars"] = "src/client/CreepLife.client.lua", "src/client/CreepBars.client.lua"
     mods["CampLabels"] = "src/client/CampLabels.client.lua"
     out = [fix("tests/preview/shim.luau"), """

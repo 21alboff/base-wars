@@ -150,6 +150,7 @@ MODULES = {
     "IntroBones": "tests/preview/introbones.luau",
     "CreepLife": "src/client/CreepLife.client.lua",
     "BeastPose": "src/client/BeastPose.lua",
+    "GiantPose": "src/client/GiantPose.lua",
     "CreepShow": "src/client/CreepShow.lua",
     "ZoneShow": "src/client/ZoneShow.lua",
     "TrialUI": "src/client/TrialUI.client.lua",

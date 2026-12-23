@@ -21,6 +21,7 @@ local Bank = require(Shared:WaitForChild("SoundBank"))
 local Bosses = require(Shared:WaitForChild("TrialBosses"))
 local Map = require(Shared:WaitForChild("ArenaMap"))
 local Beast = require(script.Parent:WaitForChild("BeastPose")) -- походка и рев зверей
+local Giant = require(script.Parent:WaitForChild("GiantPose")) -- шаг и рев великанов
 local Creep = require(script.Parent:WaitForChild("CreepShow")) -- удар о землю, рев, топот
 local Crowd = require(script.Parent:WaitForChild("ArenaCrowd"))
 local LiteMode = require(script.Parent:WaitForChild("LiteMode"))
@@ -230,6 +231,12 @@ local function buildPuppet(model, pup)
 	pup.model, pup.home = copy, rig.ground
 	-- зверь с новыми костями идёт на своих лапах: колени, спина, пасть. Старая модель — как раньше
 	local hd = copy:FindFirstChild("HD")
+	if Bosses.isGiant(rig.look) then
+		pup.giant = { kind = rig.look, height = rig.height, phase = 0.1, onStep = function(at, power)
+			Creep.stomp(at, 0.75 * power, rig.ground.Y)
+			pup.stepped = at
+		end }
+	end
 	if hd and not Bosses.isGiant(rig.look) then
 		local boar = rig.look == "boar"
 		local bones = Bosses.bones(hd, rig.look, copy.PrimaryPart.CFrame, Beast.skeleton(boar).at)
@@ -262,6 +269,8 @@ local function posePuppet(pup, k, act, away, dt)
 	if pup.beast then
 		local stand = CFrame.new(0, rig.height, 0)
 		moves = setmetatable({ Body = stand * Beast.act(pup.beast, rig.ground * stand, os.clock(), dt, act.roarAge) }, STILL)
+	elseif pup.giant then
+		moves = Giant.act(pup.giant, rig.ground, os.clock(), dt, act.roarAge, act.lift, act.step)
 	else
 		moves = Bosses.pose(rig, 1, act)
 	end
@@ -844,18 +853,15 @@ local function stepShow(s, dt)
 		if pup.rig then
 			local late = (pup.order - 1) * Bosses.WAKE_STAGGER
 			local a = part(t - late, T.walk)
-			local away, phase, stride, count = Bosses.walk(pup.rig, a)
+			local away, phase, stride = Bosses.walk(pup.rig, a)
 			posePuppet(pup, a, { roar = roar > 0 and roar or nil, lift = lift > 0 and lift or nil, step = side,
 				roarAge = t - shout + Beast.SLAM_AT, walk = phase, stride = a > 0 and stride or 0 }, away, dt)
-			if a > 0 and a < 1 and count ~= (pup.count or 0) then -- ступня встала
-				pup.count = count
-				if Bosses.isGiant(pup.rig.look) then
-					Creep.stomp((pup.rig.ground * CFrame.new((count % 2 == 0 and 1.2 or -1.2), 0, -1)).Position, 0.5, pup.rig.ground.Y)
-					if model == s.model then
-						feel("Rumble", 0.3, 0.16)
-						Bank.at("BossStep", pup.rig.ground.Position, { near = 40, volume = 0.9, pitch = 0.85, important = true })
-					end
+			if pup.stepped then -- ступня встала
+				if model == s.model and a > 0 and a < 1 then
+					feel("Rumble", 0.35, 0.16)
+					Bank.at("BossStep", pup.stepped, { near = 40, volume = 0.9, pitch = 0.85, important = true })
 				end
+				pup.stepped = nil
 			end
 		end
 	end
@@ -889,7 +895,7 @@ local function stepShow(s, dt)
 	local pup = puppets[s.model]
 	local act = pup and pup.rig and { s = pup.rig.scale, big = giant, floor = pup.home.Y, len = 0.42, time = 0.6, cf = function()
 		return pup.rig.ground
-	end, mouth = function()
+	end, hit = giant and (pup.home * CFrame.new(0, 0, -5)).Position or nil, mouth = function()
 		return mouthOf(pup.rig)
 	end }
 	once(s, "gather", t, shout - 0.42, function()
@@ -1034,28 +1040,21 @@ local function stepCrowd(dt)
 	end
 end
 
-local stepAt, stepSide = {}, {} -- [модель] = когда следующий шаг и какой ногой
+-- Пыль под ступнёй рисует CreepLife и отмечает шаг атрибутом Footfall; здесь звук и дрожь камеры
+local stepAt = {} -- [модель] = последний услышанный шаг
 local function stepGiants()
 	if not run or run.intro then
 		return
 	end
-	local now = os.clock()
 	for _, m in ipairs(monsters()) do
-		local root = m.PrimaryPart
-		local hum = m:FindFirstChildOfClass("Humanoid")
-		if root and hum and hum.Health > 0 and Bosses.isGiant(m:GetAttribute("Look")) then
-			local v = root.AssemblyLinearVelocity
-			if v.X * v.X + v.Z * v.Z > 16 and now >= (stepAt[m] or 0) then
-				stepAt[m] = now + 0.55
-				local foot = (root.CFrame * CFrame.new(0, -(m:GetAttribute("RootHeight") or 5), 0)).Position
-				local side = stepSide[m] and -1 or 1
-				stepSide[m] = side > 0
-				Creep.stomp((root.CFrame * CFrame.new(side * 1.2, 0, -1)).Position, 0.35, foot.Y)
-				local cam = workspace.CurrentCamera
-				local near = cam and math.clamp(1 - (cam.CFrame.Position - foot).Magnitude / 60, 0, 1) or 0
-				feel("Rumble", 0.16 * near, 0.12)
-				Bank.at("BossStep", foot, { volume = 0.5, pitch = 0.9, life = 2 })
-			end
+		local at, root = m:GetAttribute("Footfall"), m.PrimaryPart
+		if at and at ~= stepAt[m] and root then
+			stepAt[m] = at
+			local foot = (root.CFrame * CFrame.new(0, -(m:GetAttribute("RootHeight") or 5), 0)).Position
+			local cam = workspace.CurrentCamera
+			local near = cam and math.clamp(1 - (cam.CFrame.Position - foot).Magnitude / 60, 0, 1) or 0
+			feel("Rumble", 0.2 * near, 0.12)
+			Bank.at("BossStep", foot, { volume = 0.5, pitch = 0.9, life = 2 })
 		end
 	end
 end
@@ -1179,7 +1178,6 @@ StateEvent.OnClientEvent:Connect(function(state)
 		bar.Visible = false
 		totalHp = 0
 		table.clear(stepAt)
-		table.clear(stepSide)
 	end
 end)
 

@@ -5,6 +5,7 @@
 local Shapes, HDModels, Config = require("CreepShapes"), require("HDModels"), require("Config")
 local Fx, Show, Zone, P, Punch = require("StrikeFx"), require("SkillShow"), require("ZoneShow"), require("SkillPoses"), require("HitPunch")
 local FPS = 30
+local giantView = (LOOK == "Creep_Golem" or LOOK == "Creep_Troll") and 4.4 or nil
 local V3 = Vector3.new
 local KIND = ({ Creep_Wolf = "Wolf", Creep_WolfLeader = "WolfLeader", Creep_Boar = "Boar", Creep_Golem = "Golem", Creep_Troll = "Troll" })[LOOK]
 local spec = Config.Creeps[KIND]
@@ -378,37 +379,41 @@ local function stroll(name, title, length, keys, eye)
 	end, place, function(t)
 		local p = place(t).Position
 		p = V3(p.X, 0, p.Z)
-		return p + eye * s, p + V3(0, 1.35, 0) * s
+		return p + eye * s, p + V3(0, giantView or 1.35, 0) * s
 	end)
 end
 
 -- Выход зверя на Арене: времена, путь, рев и камера как в TrialBoss
 local function entrance(name, title)
-	local Bosses, Beast, Creep = require("TrialBosses"), require("BeastPose"), require("CreepShow")
+	local Bosses, Beast, Creep, Giant = require("TrialBosses"), require("BeastPose"), require("CreepShow"), require("GiantPose")
+	local giant = KIND == "Golem" or KIND == "Troll"
 	local T = Bosses.Full
 	local boar = KIND == "Boar"
 	local list = {}
 	for bone, b in pairs(bones) do
 		list[bone] = { b, CFrame.new(), CFrame.new() }
 	end
-	local actor = Beast.actor(model, boar, s, list)
-	local rig = { look = boar and "boar" or "wolf", scale = s, height = stand }
-	local high = stand + 2.2 * s
+	local actor = giant and { kind = string.lower(KIND), height = stand, phase = 0.1 } or Beast.actor(model, boar, s, list)
+	local rig = { look = giant and actor.kind or boar and "boar" or "wolf", scale = s, height = stand }
+	local high = giant and stand + 4 or stand + 2.2 * s
 	local from = T.walk[1]
 	local shout = T.roar[1] + (T.roar[2] - T.roar[1]) * 0.36
 	local function home(t)
 		local away = Bosses.walk(rig, math.clamp((t + from - T.walk[1]) / (T.walk[2] - T.walk[1]), 0, 1))
 		return CFrame.new(0, 0, away)
 	end
-	actor.onStep = function(_, at, fast)
+	actor.onStep = giant and function(at, power)
+		Creep.stomp(at, 0.75 * power, 0)
+	end or function(_, at, fast)
 		if fast > 0.3 then
 			Creep.paw(V3(at.X, 0, at.Z), V3(0, 0, 1), s)
 		end
 	end
-	local act = { s = s, floor = 0, len = 0.42, time = 0.6, cf = function()
+	local mouth = giant and { 2.8, -1.7, 0 } or boar and { 0.2, -2.6, 8 } or { 0.55, -2.9, 14 }
+	local act = { s = s, big = giant, hit = giant and V3(0, 0, -5) or nil, floor = 0, len = 0.42, time = 0.6, cf = function()
 		return CFrame.new()
 	end, mouth = function()
-		return CFrame.new(0, stand + (boar and 0.2 or 0.55) * s, (boar and -2.6 or -2.9) * s) * CFrame.Angles(math.rad(boar and 8 or 14), 0, 0)
+		return CFrame.new(0, stand + mouth[1] * s, mouth[2] * s) * CFrame.Angles(math.rad(mouth[3]), 0, 0)
 	end }
 	scene(name, title, T.length - from + 0.4, {
 		{ shout - from - 0.42, function() Creep.gather(act) end },
@@ -430,9 +435,25 @@ local function entrance(name, title)
 			local a = (now - T.name) / (T.roar[1] - T.name)
 			return boss + V3(-high * 0.45, 1.3, -(high * 1.9 + 5 - a * 1.2)), boss + V3(0, high * 0.42, 0), 62
 		end
+		if giant then
+			return V3(-3, 7.6, -28) + jolt, boss + V3(0, high * 0.62 + 1, 0) + jolt, 56
+		end
 		local far = high * 1.25 + 4.5
 		return boss + V3(-far * 0.5, high * 0.8, -far) + jolt, boss + V3(0.4, high * 0.5, 0) + jolt, 56
 	end, function(t, dt)
+		if giant then
+			local now, lift, side = t + from, 0, 1
+			for i, at in ipairs(T.steps) do
+				if now > at - 0.4 and now <= at then
+					local a = (now - at + 0.4) / 0.4
+					lift, side = a < 0.7 and math.sin(a / 0.7 * math.pi / 2) or 1 - (a - 0.7) / 0.3, i % 2 == 0 and 1 or -1
+				end
+			end
+			for name, move in pairs(Giant.act(actor, home(t), __NOW, dt, now - shout + Giant.SLAM_AT, lift, side)) do
+				joints[name].Transform = name == "Body" and CFrame.new(0, -stand, 0) * move or move
+			end
+			return
+		end
 		local body = Beast.act(actor, home(t) * CFrame.new(0, stand, 0), __NOW, dt, t + from - shout + Beast.SLAM_AT)
 		joints.Body.Transform = body
 	end)
@@ -492,7 +513,11 @@ local function attack(plays, at, move, len, zone, name, after)
 	end })
 end
 
-if stand and model:FindFirstChild("ArmR") == nil then
+if model:FindFirstChild("ArmR") then
+	local v = KIND == "Golem" and 9 or 13
+	stroll("beast." .. KIND .. ".walk", "Шаг и бег", 7.5, { { 0, 0, 0 }, { 0.6, 0, 0 }, { 1.2, 5, 0 }, { 3, 5, 0 }, { 3.6, v, 0 }, { 5.2, v, 0 }, { 5.8, 0, 0 }, { 6, 0, 90 }, { 6.9, 0, 90 }, { 7, 0, 0 }, { 7.5, 0, 0 } }, V3(14, 5.5, -7))
+	entrance("beast." .. KIND .. ".intro", "Начало боя на арене: выход, топот, удар по земле и рев")
+else
 	local k = s * (KIND == "Boar" and 0.8 or 1)
 	stroll("beast." .. KIND .. ".walk", "Шаг, рысь и бег", 9.4, { { 0, 0, 0 }, { 0.7, 0, 0 }, { 1.1, 3.4 * k, 0 }, { 3.2, 3.4 * k, 0 }, { 3.6, 7 * k, 0 },
 		{ 5, 7 * k, 0 }, { 5.5, 17 * k, 0 }, { 7.6, 17 * k, 0 }, { 8.2, 0, 0 }, { 9.4, 0, 0 } }, V3(6.6, 2.1, -1.2))

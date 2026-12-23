@@ -25,13 +25,14 @@ local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 
-local sin, abs, max, min, clamp, pi = math.sin, math.abs, math.max, math.min, math.clamp, math.pi
+local sin, abs, max, min, clamp = math.sin, math.abs, math.max, math.min, math.clamp
 
 -- Нагрузка: кого камера не видит, того не считаем; ближние двигаются каждый кадр, дальние реже.
 -- Расстояния берутся из Config.Graphics (CreepView, CreepFull), в «Лёгкой графике» они короче.
 local LiteMode = require(script.Parent:WaitForChild("LiteMode"))
 local Punch = require(script.Parent:WaitForChild("HitPunch"))
 local Beast = require(script.Parent:WaitForChild("BeastPose")) -- движения волков и кабанов
+local Giant = require(script.Parent:WaitForChild("GiantPose")) -- шаг великанов
 local CreepShow = require(script.Parent:WaitForChild("CreepShow")) -- когти, валуны, камни вокруг удара
 local MID_STEP = 1 / 15 -- дальше CreepFull
 local FAR_STEP = 1 / 8 -- последняя треть до CreepView
@@ -79,7 +80,7 @@ local function track(model)
 		giant = model:FindFirstChild("ArmR") ~= nil,
 		boar = model:FindFirstChild("TuskL") ~= nil and model:FindFirstChild("ArmR") == nil,
 		golem = model:FindFirstChild("EyeL") ~= nil,
-		phase = math.random() * 2,
+		phase = math.random(),
 		seed = math.random() * 10,
 		floorY = model:GetAttribute("FloorY"), -- пол зала Арены; у существ лагерей нет
 		lastPos = root.Position,
@@ -89,6 +90,7 @@ local function track(model)
 	local hum = model:FindFirstChildOfClass("Humanoid")
 	st.hip = hum and hum.HipHeight or 1
 	st.size = body.Size
+	st.kind, st.height = st.golem and "golem" or "troll", st.hip + st.size.Y / 2 -- для GiantPose
 	st.scale = st.giant and 1 or body.Size.Y / (st.boar and 1.9 or 1.6) -- высота тела из деталей при scale 1
 	for _, name in ipairs(JOINTS) do
 		local part = model:FindFirstChild(name)
@@ -221,18 +223,8 @@ local function poseGiant(st, now, srv, dt)
 	local B, H = want("Body"), want("Head")
 	local AL, AR, LL, LR = want("ArmL"), want("ArmR"), want("LegL"), want("LegR")
 
-	-- Тяжёлый шаг: ноги вперёд-назад, руки навстречу, тело переваливается
-	local run = clamp(st.speed / 9, 0, 1.4)
-	local w = sin(st.phase * 2 * pi)
-	local amp = 0.55 * min(run, 1.2)
-	LL[4] += w * amp
-	LR[4] -= w * amp
-	AL[4] -= w * amp * 0.7
-	AR[4] += w * amp * 0.7
-	B[6] += w * 0.07 * min(run, 1)
-	B[2] += (abs(w) - 0.5) * 0.3 * min(run, 1)
-	-- стоя: глубоко дышит, руки чуть покачиваются, оглядывается
-	local idle = 1 - clamp(run, 0, 1)
+	-- шаг — в GiantPose; стоя: глубоко дышит, руки чуть покачиваются, оглядывается
+	local idle = 1 - st.gait.go
 	local breath = sin(now * 1.3 + st.seed)
 	B[2] += breath * 0.08 * idle
 	B[4] += breath * 0.03 * idle
@@ -442,7 +434,7 @@ local paramsAt = -math.huge
 -- Точки подошв в осях корня: носок и пятка каждой ноги, у великана ещё и оба края широкой ступни
 local function buildSoles(st)
 	st.soles = {}
-	st.under = not st.giant and {} or nil -- земля под каждой лапой зверя, для BeastPose
+	st.under = {} -- земля под каждой лапой, для BeastPose и GiantPose
 	local floor = -(st.hip + st.size.Y / 2)
 	local s = st.scale
 	for name, m in pairs(st.joints) do
@@ -523,9 +515,7 @@ local function groundBase(st, dt)
 			for _, point in ipairs(sole.points) do
 				g += point.g / #sole.points
 			end
-			if st.under then
-				st.under[string.sub(sole.name, 4)] = g
-			end
+			st.under[st.giant and sole.name or string.sub(sole.name, 4)] = g
 			lo, hi, sum = min(lo, g), max(hi, g), sum + g
 			if sole.pivot.Z < 0 then front += g else back += g end
 			if sole.pivot.X < 0 then left += g else right += g end
@@ -577,7 +567,7 @@ local function apply(st, now, dt, dead, far)
 	groundBase(st, dt)
 
 	local b = st.pose.Body
-	if not st.giant then
+	if not dead then
 		b = table.create(6)
 		for i = 1, 6 do
 			b[i] = Beast.full(st, "Body", i)
@@ -609,15 +599,24 @@ local function apply(st, now, dt, dead, far)
 	end
 	for name in pairs(st.joints) do
 		if name ~= "Body" and string.sub(name, 1, 3) ~= "Leg" then
-			local p = st.pose[name]
+			local p = {}
+			for i = 1, 6 do
+				p[i] = dead and st.pose[name][i] or Beast.full(st, name, i)
+			end
 			setJoint(st, name, CFrame.new(p[1], p[2], p[3]) * CFrame.Angles(p[4], p[5], p[6]))
 		end
 	end
+	local step = {} -- [нога] = поворот в бедре, при котором стопа стоит на своём месте
+	if not dead then
+		Giant.legs(st, body, function(name)
+			return st.grounded and st.under[name] or 0
+		end, function(name, move)
+			step[name] = move
+		end)
+	end
 	for _, sole in ipairs(st.soles) do
 		local p = st.pose[sole.name]
-		local lean = dead and 0 or -b[4] -- тело наклонилось — нога в бедре отклоняется обратно и остаётся под телом
-		local turn = CFrame.Angles(p[4] + lean, p[5], p[6])
-		local move = CFrame.new(p[1], p[2], p[3]) * turn
+		local move = (step[sole.name] or CFrame.identity) * CFrame.new(p[1], p[2], p[3]) * CFrame.Angles(p[4], p[5], p[6])
 		if st.grounded and not dead then
 			local buried = 0
 			for _, point in ipairs(sole.points) do
@@ -632,6 +631,28 @@ local function apply(st, now, dt, dead, far)
 		setJoint(st, sole.name, move)
 	end
 	setJoint(st, "Body", body)
+end
+
+-- Стопа встала: под великаном вздрагивает земля, из-под лапы бегущего зверя летит пыль. Только рядом с камерой
+local PAW_FAR, STOMP_FAR = 45, 80
+local function watchSteps(st)
+	st.onStep = function(a, b, c)
+		local cam = workspace.CurrentCamera
+		local at, power = a, b
+		if not st.giant then -- BeastPose зовёт с именем лапы
+			at, power = b, c
+		end
+		local far = cam and (cam.CFrame.Position - at).Magnitude or math.huge
+		if not st.grounded or far > (st.giant and STOMP_FAR or PAW_FAR) then
+			return
+		end
+		if st.giant then
+			st.model:SetAttribute("Footfall", os.clock()) -- звук и дрожь камеры на Арене — в TrialBoss
+			CreepShow.stomp(at, 0.45 * power, st.floorY)
+		elseif power > 0.3 then
+			CreepShow.paw(st.floorY and Vector3.new(at.X, st.floorY, at.Z) or CreepShow.ground(at), -st.root.CFrame.LookVector, st.scale)
+		end
+	end
 end
 
 -- Новый замах или удар: зовём постановку (CreepShow) один раз на каждый
@@ -734,20 +755,17 @@ local function step()
 				v = 0 -- телепорт домой
 			end
 			st.speed += (v - st.speed) * min(1, dt * 6)
-			local stride = st.giant and 5 or 3.2 * st.scale
-			local rate = st.speed / stride
-			if model:GetAttribute("Rage") == true then
-				rate *= 1.25
-			end
 			st.dashing = (attr(model, "DashUntil") or 0) > srv
 			if st.dashing then
-				rate = 4.4
+				st.phase = (st.phase + dt * 4.4) % 1
 			end
-			if st.giant or st.dashing then
-				st.phase = (st.phase + dt * rate) % 2
+			if not st.onStep then
+				watchSteps(st)
 			end
-			if not st.giant then
-				Beast.move(st, st.root.CFrame, min(real, 0.25))
+			if st.giant then
+				Giant.move(st, st.root.CFrame, dt)
+			else
+				Beast.move(st, st.root.CFrame, dt)
 			end
 
 			findBones(st, now)

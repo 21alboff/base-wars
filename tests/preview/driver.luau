@@ -3361,7 +3361,11 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			mesh.CFrame = CFrame.new(5, 9, -3)
 			mesh.Parent = tpl
 			mesh:SetAttribute("Creep", name)
-			for bone in pairs(B.joints(look, 1)) do
+			local names = B.joints(look, 1)
+			if look == "wolf" or look == "boar" then -- спина, колени, стопы и пасть
+				names = require("BeastPose").skeleton(look == "boar").at
+			end
+			for bone in pairs(names) do
 				local b = Instance.new("Bone")
 				b.Name = bone
 				b.CFrame = CFrame.Angles(rng:NextNumber(-3, 3), rng:NextNumber(-1, 1), rng:NextNumber(-3, 3))
@@ -3799,6 +3803,12 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 				local toMesh = CFrame.new(-Sh.center[1] * s, -Sh.center[2] * s, -Sh.center[3] * s)
 				local look = ({ Creep_Boar = "boar", Creep_Golem = "golem", Creep_Troll = "troll" })[name] or "wolf"
 				local joints = Bosses.joints(look, s)
+				if look == "wolf" or look == "boar" then
+					local sk = require("BeastPose").skeleton(look == "boar")
+					for n, pivot in pairs(sk.at) do
+						joints[n] = { parent = sk.up[n], pivot = pivot * s }
+					end
+				end
 				local out, bone, at = {}, {}, { Body = d.CFrame * toMesh }
 				for _, b in ipairs(d:GetDescendants()) do
 					if b.ClassName == "Bone" then

@@ -61,6 +61,8 @@ function Show.windup(c)
 	end
 end
 
+Show.ground = Fx.ground
+
 local strike = {}
 
 -- Три когтя наискось; через удар — с другой стороны
@@ -199,9 +201,14 @@ function Show.stomp(at, power, floor)
 	local ground = function(q)
 		return floor and Vector3.new(q.X, floor, q.Z) or Fx.ground(q)
 	end
-	Fx.ring({ center = p, r = 0.8, r1 = 3 + 5 * power, width = 0.35 + 0.4 * power, color = DUST, core = false, life = 0.34, alpha = 0.7 })
-	around(p, 1.3, Fx.n(5), function(q)
-		Fx.puffs({ at = ground(q) + Vector3.new(0, 0.4, 0), color = DUST, count = 2, size = 1.5 + 1.6 * power, speed = 5 + 5 * power, alpha = 0.7 })
+	if power > 0.7 then -- тяжёлый топот: волна пыли. Ровного кольца не рисуем: в бою оно похоже на опасную зону
+		local first = Fx.rand(0, 180)
+		for half = 0, 1 do
+			Fx.slash({ cf = CFrame.new(p), y = 0.4, r = 1.6, r1 = 5.5 * power, from = first + half * 180, to = first + half * 180 + 140, width = 1.5, color = DUST, core = BREATH, colors = false, life = 0.4, grow = 0.07, spots = 2 })
+		end
+	end
+	around(p, 1.5, Fx.n(6), function(q)
+		Fx.puffs({ at = ground(q) + Vector3.new(0, 0.5, 0), color = DUST, count = 2, size = 1.8 + 1.8 * power, speed = 5 + 5 * power, alpha = 0.7 })
 	end)
 	Fx.chunks({ center = p, floor = p.Y, r = 1.4, count = 3 + 6 * power, size = 0.4 + 0.5 * power, speed = 7 + 5 * power, up = 8 + 6 * power, colors = STONES })
 end
