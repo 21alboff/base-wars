@@ -2532,6 +2532,17 @@ if SCENARIO == "lobby" then
 	do
 		local body
 		at(76, function()
+			-- модели для живых сценок на карточках прокачки: все бойцы обеих сторон
+			local cards, missing = game:GetService("ReplicatedStorage"):FindFirstChild("CardModels"), {}
+			for side = 1, 2 do
+				for class in pairs(require("Config").Classes) do
+					local model = cards and cards:FindFirstChild(side .. "_" .. class)
+					if not (model and model.PrimaryPart and model:GetAttribute("Kind")) then
+						table.insert(missing, side .. "_" .. class)
+					end
+				end
+			end
+			check("модели для карточек прокачки: не хватает " .. #missing, #missing == 0)
 			body = Instance.new("Model")
 			local hum = Instance.new("Humanoid")
 			hum.MaxHealth, hum.Health = 100, 100
@@ -4624,6 +4635,8 @@ if SCENARIO == "ui" then
 							for _, c in ipairs(d:GetDescendants()) do
 								if not text and (c.ClassName == "TextLabel" or c.ClassName == "TextButton") and shown(c) and c.Text ~= "" then
 									text = c.Text
+								elseif not text and c.ClassName == "ViewportFrame" and shown(c) then
+									text = "сценка" -- окно не пустое: в нём живая картинка
 								end
 							end
 							if not text then
@@ -5564,6 +5577,62 @@ if SCENARIO == "ui" then
 		emptyPanels("матч")
 		local choice = find("BattleUI", "ChoicePanel")
 		inside(choice, "выбор бойца")
+		-- живые сценки: без моделей на карточке крупная иконка, с моделями — бойцы, и тексты их не закрывают
+		do
+			local function sky(i)
+				return choice:FindFirstChild("Option" .. i):FindFirstChild("Sky")
+			end
+			if not shown(sky(1):FindFirstChild("SceneIcon")) then
+				bad("без моделей на карточке пусто")
+			end
+			local cards = Instance.new("Folder")
+			cards.Name = "CardModels"
+			for side = 1, 2 do
+				for class in pairs(require("Config").Classes) do
+					local model = Instance.new("Model")
+					model.Name = side .. "_" .. class
+					local root = Instance.new("Part")
+					root.Name, root.Size, root.CFrame, root.Parent = "Root", Vector3.new(2, 5, 2), CFrame.new(), model
+					model.PrimaryPart = root
+					model:SetAttribute("Kind", "Kingdom_" .. class)
+					model.Parent = cards
+				end
+			end
+			cards.Parent = RS
+			matchState()
+			for i = 1, 3 do
+				local stage = sky(i):FindFirstChild("Stage")
+				local world = stage:FindFirstChild("WorldModel")
+				local root = nil
+				for _, d in ipairs(world:GetDescendants()) do
+					root = root or d.Name == "Root" and d or nil
+				end
+				if not root or shown(sky(i):FindFirstChild("SceneIcon")) then
+					bad("сценка " .. i .. " не собралась")
+				else
+					local render, moved, was = game:GetService("RunService").RenderStepped, false, nil
+					local cam = stage.CurrentCamera
+					for _ = 1, 20 do
+						render:__fire(0.1)
+						moved = moved or was ~= nil and (cam.CFrame.Position - was).Magnitude > 0
+						was = cam.CFrame.Position
+						local till = os.clock() + 0.004
+						while os.clock() < till do end
+					end
+					if not was then
+						bad("сценка " .. i .. " стоит")
+					end
+				end
+				for _, name in ipairs({ "UnitIcon", "UnitName", "Role", "Scale", "Points", "Facts" }) do
+					local o, s = choice:FindFirstChild("Option" .. i):FindFirstChild(name), sky(i)
+					local top, low = o.Position.Y.Offset, o.Position.Y.Offset + o.Size.Y.Offset
+					if low > s.Position.Y.Offset and top < s.Position.Y.Offset + s.Size.Y.Offset then
+						bad(name .. " закрывает сценку " .. i)
+					end
+				end
+			end
+			cards:Destroy()
+		end
 		for i = 1, 2 do
 			finger(choice:FindFirstChild("Option" .. i), "карточка бойца", 44)
 		end

@@ -1,10 +1,11 @@
 """Превью окна прокачки армии (src/client/ArmyChoice.lua) без Studio: настоящие размеры, тексты и числа.
 
-Запуск:  python3 tests/preview/armychoice.py <phone|tablet|desktop> <выход.png> [--level 3] [--side 2] [--case damage|building|armor] [--preview] [--vote 1] [--bg картинка]
+Запуск:  python3 tests/preview/armychoice.py <phone|tablet|desktop> <выход.png> [--level 3] [--side 2] [--case damage|building|armor] [--preview] [--vote 1] [--bg картинка] [--stage папка] [--frame N]
+--stage — кадры сценок из tests/preview/cardstage.mjs, --frame — номер кадра (карточки начинают вразнобой, как в игре).
 --level — до какого уровня растёт армия. Проверяет, что окно на экране и тексты помещаются.
 Нужны luau (в PATH или LUAU=...) и Pillow. Шрифт — ARMY_FONT=путь.ttf (в игре Gotham, он же Montserrat).
 """
-import os, re, subprocess, sys
+import glob, os, re, subprocess, sys
 from PIL import Image, ImageDraw
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -31,7 +32,10 @@ def bundle(mode, level, side, case, preview, vote):
         bm.read("tests/preview/battlemap_shim.luau"),
         "UiFitReal = (function()\n" + bm.read("src/client/UiFit.lua") + "\nend)()",
         "ThemeReal = (function()\n" + bm.read("src/client/Theme.lua") + "\nend)()",
-        "local ArmyChoice = (function()\n" + bm.read("src/client/ArmyChoice.lua") + "\nend)()",
+        "ColorSequence = ColorSequence or { new = function(...) return { ... } end }",
+        "local RunStub = { RenderStepped = { Connect = function() end } }",
+        "local StageStub = { new = function(parent) local o = { ready = true, set = function() end } return o end }",
+        "local ArmyChoice = (function()\n" + bm.read("src/client/ArmyChoice.lua").replace('game:GetService("RunService")', "RunStub") + "\nend)()",
         'local AdviceReal = realRequire("../../src/shared/ArmyAdvice")',
         """
 local gui = Instance.new("ScreenGui")
@@ -41,7 +45,7 @@ local A = AdviceReal.new(Config, Army)
 local LEVEL, PREVIEW, VOTE = %d, %s, %s
 local foe = A.stateOf(LEVEL - 1, string.sub("%s", 1, LEVEL - 2))
 local me = A.stateOf(LEVEL - 1, string.sub("12321312", 1, LEVEL - 2))
-local win = ArmyChoice.new(gui, { Theme = ThemeReal, onPick = function() end, onClose = function() end })
+local win = ArmyChoice.new(gui, { Theme = ThemeReal, Stage = StageStub, light = function() return TOUCH end, onPick = function() end, onClose = function() end })
 local v = A.view(LEVEL, me, foe, { 1, 0.6, 0.8 })
 win.show({ preview = PREVIEW, level = LEVEL, ask = Config.Army.levels[LEVEL].ask, scales = v.scales, options = v.options, focus = v.focus, myVote = VOTE,
 	foot = PREVIEW and "Выбор откроется, когда казна наберёт нужное золото." or "Не выберете — возьмём первое решение." .. (TOUCH and "" or " Клавиши 1, 2 и 3.") })
@@ -101,6 +105,9 @@ def main():
     else:
         back = Image.new("RGBA", (W * SS, H * SS), (70, 96, 70, 255))
     ImageDraw.Draw(back).rectangle([0, 0, W * SS, 36 * SS], fill=(0, 0, 0, 90))
+    stage, sky = opt("--stage", None), 0
+    if stage:
+        length = len(glob.glob(os.path.join(stage, "%s_1_*.jpg" % opt("--level", 3))))
     for it in items:
         it["ts"] = it["ts"] * k
         if it["text"].startswith("rbxassetid"):
@@ -115,6 +122,15 @@ def main():
             if len(lines) * it["ts"] * 1.2 > it["h"] + 1 or wide > it["w"] * SS + 1:
                 problems.append("текст не влезает (%d строк в %d px): %r" % (len(lines), it["h"], it["text"]))
         bm.draw_box(back, it)
+        if it["bg"] == "255,255,255" and it["bgt"] < 0.5 and it["h"] > 40:  # небо сценки
+            sky += 1
+            size = (round(it["w"] * SS), round(it["h"] * SS))
+            if stage:
+                n = (int(opt("--frame", 0)) + sky * 28) % length
+                pic = Image.open(os.path.join(stage, "%s_%d_%03d.jpg" % (opt("--level", 3), sky, n))).resize(size, Image.LANCZOS)
+                mask = Image.new("L", size, 0)
+                ImageDraw.Draw(mask).rounded_rectangle([0, 0, size[0] - 1, size[1] - 1], 8 * k * SS, fill=255)
+                back.paste(pic, (round(it["x"] * SS), round(it["y"] * SS)), mask)
         bm.draw_text(back, it)
     back.convert("RGB").save(out)
     print("сохранено", out, "окно %dx%d, масштаб %.2f" % (card["w"], card["h"], k))

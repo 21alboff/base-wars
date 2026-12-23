@@ -257,6 +257,34 @@ function Visuals.buildUnit(e, rootCFrame, parent)
 	return root, model
 end
 
+-- Модели для живых сценок на карточках прокачки (Client/CardStage): бойцы обеих сторон и башни рас матча.
+-- Лежат в ReplicatedStorage.CardModels под именами «сторона_класс», клиент берёт копии. Башни из облака может не быть:
+-- тогда клиент ставит простую.
+function Visuals.buildCardModels()
+	local ReplicatedStorage = game:GetService("ReplicatedStorage")
+	local folder = Instance.new("Folder")
+	folder.Name = "CardModels"
+	for side = 1, 2 do
+		for class, def in pairs(Config.Classes) do
+			local size = { def.size[1], def.size[2], def.size[3] }
+			local _, model = Visuals.buildUnit({ class = class, rank = 1, side = side, lane = 2, size = size }, CFrame.new(), folder)
+			if model then
+				model.Name = side .. "_" .. class
+			end
+		end
+		local tower = HDModels.actor(tostring(Visuals.sideRace[side]) .. "_Tower", CFrame.new(), { height = 10 })
+		if tower then
+			tower.Name = side .. "_Tower"
+			tower.Parent = folder
+		end
+	end
+	local old = ReplicatedStorage:FindFirstChild("CardModels")
+	if old then
+		old:Destroy()
+	end
+	folder.Parent = ReplicatedStorage -- целиком: клиент не увидит половину набора
+end
+
 ------------------------------------------------------------------
 -- Своя база игрока (HomeBase): тот же замок расы, только далеко за краем карты и без врага
 ------------------------------------------------------------------

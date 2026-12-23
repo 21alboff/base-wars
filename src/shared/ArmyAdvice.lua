@@ -42,8 +42,8 @@ function ArmyAdvice.new(Config, Army)
 	-- Окно выбора уровня level. mine и enemy — армии сторон сейчас (M.stateOf), enemyTowers — доля прочности
 	-- башен врага по линиям. Возвращает:
 	--   scales — три шкалы по порядку: { key, name, mine, theirs };
-	--   options — три карточки: { name, icon, scale, scaleName, text, from, to, facts, alarm }; facts — чему она
-	--     противостоит у врага, alarm — врагу здесь пока нечем ответить или он давит именно этим;
+	--   options — три карточки: { name, icon, scale, scaleName, text, from, to, facts, alarm, option }; facts — чему она
+	--     противостоит у врага, alarm — врагу здесь пока нечем ответить или он давит именно этим, option — само решение из Config (для CardStage);
 	--   focus — строка о том, что враг развивает сильнее всего
 	function M.view(level, mine, enemy, enemyTowers)
 		local my, their = Army.scales(mine), Army.scales(enemy or Army.newState(1))
@@ -66,10 +66,10 @@ function ArmyAdvice.new(Config, Army)
 			end
 			local text = scale.does
 			if o.add then
-				text = string.format("+1 %s%s на линию", UNITS[o.add.class], o.add.rank > 1 and " " .. Config.Ranks[o.add.rank].roman .. " ранга" or "")
+				text = string.format("+1 %s%s на линию", UNITS[o.add.class], o.add.rank > 1 and " " .. Config.Ranks[o.add.rank].roman or "")
 			end
 			options[i] = { name = o.name, icon = o.icon, scale = o.scale, scaleName = scale.name, text = text,
-				from = my[o.scale], to = my[o.scale] + 1, facts = facts, alarm = alarm }
+				from = my[o.scale], to = my[o.scale] + 1, facts = facts, alarm = alarm, option = o }
 		end
 		local top, tie = nil, false
 		for _, key in ipairs(ArmyAdvice.ORDER) do
