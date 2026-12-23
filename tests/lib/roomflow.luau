@@ -671,6 +671,36 @@ SCENARIOS["погиб, пока грузился мир"] = function()
 	check("прежний перенос его не тронул", math.abs(old.PrimaryPart.Position.X) > 400)
 end
 
+SCENARIOS["двое новичков: второй не ждёт чужой учебный бой"] = function()
+	startServer("lobby")
+	local a, b, c = enter(1), enter(2), enter(3)
+	advance(5)
+	say(a, "bot", "tutorial")
+	advance(3)
+	check("первый играет на арене лобби", status(a) == "playing" and movesOf(a) == 0)
+	say(b, "bot", "tutorial")
+	advance(3)
+	check("второй уехал в свою комнату", movesOf(b) == 1)
+	local data = moves[#moves].data
+	check("комната на одного", #moves[#moves].players == 1)
+	local clean = Modes.checkConfig(data, Config.Bot.levels, function() return true end)
+	check("в комнате учебный бот", clean ~= nil and clean.mode == "bot" and clean.difficulty == "tutorial")
+	-- Roblox не открыл комнату: третий ждёт арену, не теряя учебного бота
+	refuse = 9
+	say(c, "bot", "tutorial")
+	advance(60)
+	check("третий в очереди на арену", status(c) == "queued" and movesOf(c) == 0)
+end
+
+SCENARIOS["учебный бой в комнате"] = function()
+	startServer("room")
+	local a = enter(1, { data = ticket("bot", { { 1 }, {} }, { difficulty = "tutorial" }) })
+	check("матч начался", until_(playing, 60))
+	until_(function() return last("State", a) ~= nil end, 60)
+	local s = last("State", a)
+	check("игрок знает, что бой учебный", s ~= nil and s.lesson == true and s.vsBot == true)
+end
+
 SCENARIOS["чужой билет"] = function()
 	startServer("room")
 	local a = enter(1, { data = { v = 999, mode = "duel", sides = { { 1 }, { 2 } } } })

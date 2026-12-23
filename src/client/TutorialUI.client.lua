@@ -1,6 +1,6 @@
 -- LocalScript "TutorialUI" -> StarterPlayerScripts.Client
 -- Обучение новичка в режиме «Главнокомандующий» и подсказки над лагерями при первой встрече.
---  * В лобби кнопка «Обучение»: матч против лёгкого бота, в котором карточка слева шаг за шагом
+--  * На площади лобби портал «Учебный матч»: бой против слабого бота, в котором карточка слева шаг за шагом
 --    показывает одно действие. Игра при этом не останавливается.
 --  * Обучение само включается в первом матче, пока игрок его не прошёл (флаг TutorialDone от сервера).
 --  * На телефоне текст говорит про кнопки экрана, а нужная кнопка обводится и над ней прыгает стрелка.
@@ -50,6 +50,28 @@ UiFitInput.InputModeChanged:Connect(function(now)
 			refreshCard()
 		end
 	end
+end)
+
+-- Геймпад: тот же вид, что у компьютера, но в тексте его кнопки
+local pad = false
+local function readPad()
+	local ok, kind = pcall(UserInputService.GetLastInputType, UserInputService)
+	local name = ok and kind and kind.Name or ""
+	local now = pad
+	if string.find(name, "^Gamepad") then
+		now = true
+	elseif name == "Keyboard" or name == "Touch" or string.find(name, "^MouseButton") then
+		now = false
+	end
+	if now ~= pad then
+		pad = now
+		if refreshCard then
+			refreshCard()
+		end
+	end
+end
+pcall(function()
+	UserInputService.LastInputTypeChanged:Connect(readPad)
 end)
 
 ------------------------------------------------------------------
@@ -233,7 +255,9 @@ end
 
 -- Телефон: вместо карточки узкая полоса в одну-две строки под плашкой хода, сама уходит через STRIP_TIME.
 -- Касание по полосе убирает её (у шагов «Понятно» — засчитывает шаг), ✕ — пропустить обучение.
+-- Остаётся короткая строка «Цель: …»: касание по ней снова открывает полосу.
 local STRIP_TIME = 8
+local GOAL_W, GOAL_H = 190, 44
 local STRIP_H = 48 -- под кнопку ✕ 44 px: меньше пальцем не попасть (отчёт dot 75)
 -- Длинный урок: полоса выше, а шрифт не мельче 12 (сжимался до 10). Буква жирного шрифта 12 — около 7 точек,
 -- строка — 15. text — без разметки, w — ширина полосы, room — сколько места до героя посередине экрана
@@ -283,6 +307,14 @@ local stripClose = make("TextButton", {
 }, strip)
 corner(stripClose, 6)
 local stripStep, stripSince, stripDismissed = nil, 0, false
+local stripWords, stripGoal, stripW, stripOpen = "", "", 0, true -- полный текст, короткая цель, ширина полосы, развёрнута ли
+local function drawStrip(open)
+	stripOpen = open
+	stripText.Text = open and stripWords or stripGoal
+	stripText.Size = open and UDim2.new(1, -56, 1, -4) or UDim2.new(1, -16, 1, -4)
+	stripClose.Visible = open
+	strip.Size = open and UDim2.fromOffset(stripW, stripH) or UDim2.fromOffset(math.min(GOAL_W, stripW), GOAL_H)
+end
 
 -- Место полосы: левый верх, поверх мини-карты и панели армии (только сведения), левее столбика умений
 -- и плашки хода (UiFit.phoneTop().card). На низком телефоне свободного места нет нигде: справа под плашкой
@@ -423,6 +455,8 @@ local lobby = { status = "idle" }
 local requested = false -- игрок сам вошёл в портал «Учебный матч»
 local portalLeft = 0 -- сколько секунд ещё показывать новичку стрелку к порталу «Учебный матч»; идут, только пока она видна
 local portalClock = 0
+local portalTurn = 0 -- сколько секунд ещё поворачивать камеру к порталу
+local PORTAL_TURN = 0.7
 local active = false -- обучение идёт в этом матче
 local finishedShown = false
 local skipped = false
@@ -578,6 +612,21 @@ local function tutorialPortalAnchor()
 	return nil
 end
 
+-- Портал сбоку от места входа: один раз плавно поворачиваем к нему камеру. share — доля оставшегося поворота.
+-- Обычная камера Roblox берёт взгляд из текущего CFrame, поэтому дальше ею снова управляет игрок
+local function lookAtPortal(target, from, share)
+	local camera = workspace.CurrentCamera
+	if not camera or camera.CameraType ~= Enum.CameraType.Custom then
+		return
+	end
+	local look, to = camera.CFrame.LookVector, target - from
+	local angle = T.turnTo(look.X, look.Z, to.X, to.Z)
+	if angle ~= 0 then
+		local pivot = CFrame.new(from)
+		camera.CFrame = pivot * CFrame.Angles(0, math.rad(angle * share), 0) * pivot:Inverse() * camera.CFrame
+	end
+end
+
 local function rewardOpen()
 	local reward = playerGui:FindFirstChild("MatchReward")
 	return reward ~= nil and reward.Enabled
@@ -699,7 +748,7 @@ refreshCard = function()
 	if id ~= stripStep then
 		stripStep, stripSince, stripDismissed = id, os.clock(), false
 	end
-	local caption = id and T.caption(id, touch)
+	local caption = id and T.caption(id, touch, pad)
 	ringCaption.Text = caption or ""
 	ringCaption.Visible = caption ~= nil
 	if not s then
@@ -707,13 +756,15 @@ refreshCard = function()
 	end
 	layoutCard(s)
 	titleText.Text = s.title
-	bodyText.Text = T.text(id, touch, stepVars(), skillPicked(id))
+	bodyText.Text = T.text(id, touch, stepVars(), skillPicked(id), pad)
 	local lesson, tail = T.text(id, true, stepVars(), skillPicked(id)), s.button and "(нажмите)" or ""
-	stripText.Text = "<b>" .. s.title .. ".</b> " .. lesson .. (s.button and " <i>" .. tail .. "</i>" or "")
+	stripGoal = "<b>Цель:</b> " .. s.title
+	stripWords = "<b>" .. s.title .. ".</b> " .. lesson .. (s.button and " <i>" .. tail .. "</i>" or "")
 	local sx, sy, sw = phoneStrip()
 	strip.Position = UDim2.fromOffset(sx, sy)
 	stripH = stripHeight(s.title .. ". " .. lesson .. " " .. tail, sw, UiFitCard.area(gui).Y * 0.5 - sy)
-	strip.Size = UDim2.fromOffset(sw, stripH)
+	stripW = sw
+	drawStrip(stripOpen)
 	okButton.Text = s.button or ""
 	skipButton.Visible = id ~= "finish"
 	if touch then
@@ -795,7 +846,9 @@ okButton.MouseButton1Click:Connect(onOk)
 tapArea.MouseButton1Click:Connect(onOk)
 stripTap.MouseButton1Click:Connect(function()
 	local s = current and T.STEPS[current]
-	if s and s.button then
+	if not stripOpen then
+		stripSince, stripDismissed = os.clock(), false -- снова развернуть
+	elseif s and s.button then
 		onOk()
 	else
 		stripDismissed = true -- шаг остаётся: стрелка и обводка кнопки ведут дальше
@@ -886,7 +939,7 @@ StateEvent.OnClientEvent:Connect(function(s)
 	if nowIn and not wasIn then
 		-- начался матч: обучение, если игрок просил или ещё не проходил
 		-- Урок только против бота: в первом бою с живым игроком новичку остаются подсказки над лагерями
-		if s.vsBot and (requested or player:GetAttribute("TutorialDone") == false) then
+		if s.vsBot and (requested or s.lesson or player:GetAttribute("TutorialDone") == false) then
 			startCoach()
 		end
 		requested = false
@@ -1088,8 +1141,11 @@ RunService.RenderStepped:Connect(function()
 	card.Visible = wantCard and current ~= nil and textDrawn(bodyText, shownAt)
 	local s = current and T.STEPS[current]
 	local stripLife = (s and s.button) and 20 or STRIP_TIME
-	strip.Visible = wantStrip and current ~= nil and not stripDismissed and now - stripSince < stripLife
-		and textDrawn(stripText, stripSince)
+	local open = not stripDismissed and now - stripSince < stripLife
+	if open ~= stripOpen then
+		drawStrip(open)
+	end
+	strip.Visible = wantStrip and current ~= nil and textDrawn(stripText, stripSince)
 		and not (UiFitTop.compact(gui) and now < hintUntil) -- на телефоне подсказка лагеря встаёт на место полосы
 	if strip.Visible then
 		local sx, sy = phoneStrip()
@@ -1137,7 +1193,8 @@ RunService.RenderStepped:Connect(function()
 		nudgeSince = now
 	end
 	local cardH = touch and card.Visible and UiFitTop.compact(gui) and card.AbsoluteSize.Y or nil -- короткая карточка телефона стоит там же
-	UiFitTop.setSlot("strip", strip.Visible and stripH or cardH)
+	local stripNow = stripOpen and stripH or GOAL_H
+	UiFitTop.setSlot("strip", strip.Visible and stripNow or cardH)
 	-- телефон: рядом вожак, его строка важнее напоминания про карман
 	pocketBanner.Visible = (nudge ~= nil or nextBanner) and textDrawn(pocketBanner, nudgeSince or now)
 		and not (UiFitTop.compact(gui) and UiFitTop.slotShown("boss"))
@@ -1148,7 +1205,7 @@ RunService.RenderStepped:Connect(function()
 	if touch then
 		-- телефон: полоса в той же свободной середине, под карточкой обучения
 		local x, y, w = phoneStrip()
-		local below = strip.Visible and (y + stripH + 4) or y
+		local below = strip.Visible and (y + stripNow + 4) or y
 		pocketBanner.AnchorPoint = Vector2.zero
 		pocketBanner.Position = UDim2.fromOffset(x, below)
 		pocketBanner.Size = UDim2.fromOffset(w, STRIP_H)
@@ -1166,7 +1223,7 @@ RunService.RenderStepped:Connect(function()
 		pocketBanner.Text = T.pocketText(nudge, touch, {
 			gold = player:GetAttribute("Pocket") or 0,
 			level = (state.army.level or 1) + 1,
-		})
+		}, pad)
 		pocketStroke.Transparency = nudge == "ready" and (0.1 + 0.5 * math.abs(math.sin(now * 3))) or 0.4
 		-- хватает на уровень: стрелка к казне и обводка кнопки, если обучение сейчас ни на что не указывает
 		if nudge == "ready" and not worldName and not screenName then
@@ -1185,7 +1242,12 @@ RunService.RenderStepped:Connect(function()
 		and player:GetAttribute("LobbyPanel") == nil and player:GetAttribute("InHomeBase") == nil and player:GetAttribute("InTrials") == nil then
 		part = tutorialPortalAnchor()
 		if part then
-			portalLeft -= math.min(now - portalClock, 1)
+			local dt = math.min(now - portalClock, 1)
+			portalLeft -= dt
+			if portalTurn > 0 and root then
+				lookAtPortal(part.Position, root.Position, math.clamp(dt / portalTurn, 0, 1))
+				portalTurn -= dt
+			end
 		end
 	end
 	portalClock = now
@@ -1217,7 +1279,7 @@ end)
 -- Новичок долистал слайды первого входа (IntroUI): минуту ведём его к учебному порталу
 local function leadToPortal()
 	if player:GetAttribute("IntroFinished") and not tutorialDone() then
-		portalLeft = T.PORTAL_TIME
+		portalLeft, portalTurn = T.PORTAL_TIME, PORTAL_TURN
 	end
 end
 player:GetAttributeChangedSignal("IntroFinished"):Connect(leadToPortal)

@@ -98,7 +98,7 @@ do
 	check(clean and clean.difficulty == "hard", "сложность бота доезжает")
 	cfg = Modes.makeConfig("bot", { 5 }, "tutorial")
 	clean = Modes.checkConfig(cfg, levels, isRace)
-	check(clean and clean.difficulty == nil, "учебная сложность в комнату не попадает")
+	check(clean and clean.difficulty == "tutorial", "учебный бой доезжает до комнаты")
 	cfg = Modes.makeConfig("bot", { 5 }, "god")
 	clean = Modes.checkConfig(cfg, levels, isRace)
 	check(clean and clean.difficulty == nil, "неизвестная сложность отбрасывается")

@@ -575,6 +575,7 @@ local function sendState(m)
 				myRace = m.races[side],
 				enemyRace = m.races[enemy],
 				vsBot = m.players[enemy] == nil,
+				lesson = m.botDifficulty == "tutorial" or nil, -- учебный бой: в комнате клиент не помнит, что вошёл в портал
 				allies = (function()
 					-- напарники по стороне (в «2 на 2» и «2 против 2 ботов»)
 					local names = {}
@@ -1703,9 +1704,24 @@ local function sendGroup(modeId, group, difficulty, groups, fails)
 	startNext()
 end
 
--- Кого можно запустить на арене этого сервера: учебный бой, всё подряд в Studio, отказ переноса
+-- Кого можно запустить на арене этого сервера: всё подряд в Studio, отказ переноса и учебный бой, если арена
+-- свободна и он первый на неё. Остальные учебные уходят в свои комнаты: новичок не ждёт чужой матч (отчёт dot 201)
 local function playsHere(q)
-	return q.mode == "tutorial" or q.here or not Rooms.canTeleport()
+	if q.here or not Rooms.canTeleport() then
+		return true
+	elseif q.mode ~= "tutorial" or currentMatch then
+		return false
+	end
+	for _, other in ipairs(queue) do
+		if other.here or other.mode == "tutorial" then
+			return other == q
+		end
+	end
+	return false
+end
+-- Для подбора состава учебный бой — обычный бой с ботом
+local function asBot(q)
+	return q.mode == "tutorial" and { player = q.player, mode = "bot" } or q
 end
 
 function startNext()
@@ -1728,7 +1744,7 @@ function startNext()
 			local view, map = {}, {}
 			for i, q in ipairs(queue) do
 				if not playsHere(q) then
-					table.insert(view, q)
+					table.insert(view, asBot(q))
 					table.insert(map, i)
 				end
 			end
@@ -1757,7 +1773,7 @@ function startNext()
 	local view, map = {}, {}
 	for i, q in ipairs(queue) do
 		if playsHere(q) then
-			table.insert(view, q.mode == "tutorial" and { player = q.player, mode = "bot" } or q)
+			table.insert(view, asBot(q))
 			table.insert(map, i)
 		end
 	end
