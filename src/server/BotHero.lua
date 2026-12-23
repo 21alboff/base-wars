@@ -311,7 +311,7 @@ local function hitCamp(b, i, dt)
 		amount = math.min(amount, target.hum.Health - 1) -- последний падает только по таймеру
 	end
 	if amount > 0 then
-		deps.Creeps.botHit(target.model, amount)
+		deps.Creeps.botHit(target.model, amount, b)
 	end
 	return target.root.Position
 end
@@ -320,7 +320,7 @@ local function killCamp(b, i)
 	local camp = realCamp(b, i)
 	if camp then
 		for _, c in ipairs(deps.Creeps.aliveIn(camp)) do
-			deps.Creeps.botHit(c.model, c.hum.Health + 1)
+			deps.Creeps.botHit(c.model, c.hum.Health + 1, b)
 		end
 	end
 end
@@ -350,7 +350,13 @@ function BotHero.start(m, side, difficulty, d, slot, hero)
 			return bots[key] == b
 		end,
 		onStand = function()
-			-- пушку отняли (пала башня): мозг сам встанет на следующем шаге
+			-- пушку отняли (пала её башня): задача кончилась. Вторая пушка линии может быть цела, и сам мозг
+			-- этого не заметил бы и «сидел» бы дальше без места (отчёт dot 179)
+			b.lane = nil
+			local t = b.brain and b.brain.task
+			if t and t.kind == "cannon" then
+				b.brain.task, b.brain.path = nil, nil
+			end
 		end,
 	}
 	b.brain = Brain.create({
@@ -375,7 +381,11 @@ function BotHero.start(m, side, difficulty, d, slot, hero)
 			-- доля золота: кэмп мог бить и игрок
 			campShare = function(i)
 				local camp = realCamp(b, i)
-				return camp and deps.Creeps.botShare(camp, true) or 1
+				if not camp then
+					return 1
+				end
+				local _, parts = deps.Creeps.botShares(camp, b)
+				return parts[b] or 0
 			end,
 			sit = function(lane)
 				local ok = deps.LaneDefense.botSit(side, lane, b.gunner)
@@ -563,8 +573,17 @@ function BotHero.tick(m, dt)
 			if cs.alive then
 				local camp = realCamp(b, i)
 				if camp and camp.clearedAt then
-					Brain.campGone(brain, i, (camp.botDealt or 0) > 0 and camp.botPart or 0)
+					Brain.campGone(brain, i, camp.botParts and camp.botParts[b] or 0) -- своя доля, а не общая всех ботов
 				elseif camp and camp.spawnTurn then
+					-- звери вернулись домой и вылечились: недобитый ботом кэмп снова целый
+					b.heals = b.heals or {}
+					if b.heals[i] ~= camp.heals then
+						b.heals[i] = camp.heals
+						local t = brain.task
+						if not (t and t.kind == "farm" and t.camp == i) then
+							cs.hp = nil
+						end
+					end
 					cs.spawnTurn = camp.spawnTurn -- сила кэмпа — та, с которой он появился в мире (бот-заместитель тоже знает)
 				end
 			end

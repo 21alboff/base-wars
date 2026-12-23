@@ -431,7 +431,7 @@ function BotBrain.new(Config, HeroLevels)
 	function M.campGone(bot, i, share)
 		local st = bot.camps[i]
 		if st and st.alive then
-			if st.hp and st.hp < 1 and (share or 0) > 0 then
+			if (share or 0) > 0 then
 				local gold = math.floor(CC.levels[bot.world.camps[i].level].gold * share + 0.5)
 				bot.pocket += gold
 				bot.stats.gold += gold
