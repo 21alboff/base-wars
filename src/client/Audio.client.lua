@@ -820,8 +820,8 @@ end)
 
 -- Предупреждения об опасности. У крупных зверей, волков и зон лагеря свои лимиты в секунду, чтобы стая
 -- не заглушила удар голема. Дальше радиуса слышимости play вернёт nil, и лимит не тратится.
-local warned = { beast = {}, wolf = {}, zone = {} } -- когда звучали сигналы за последнюю секунду
-local WARN_MAX = { beast = 2, wolf = 1, zone = 2 }
+local warned = { beast = {}, wolf = {}, zone = {}, collapse = {} } -- когда звучали сигналы за последнюю секунду
+local WARN_MAX = { beast = 2, wolf = 1, zone = 2, collapse = 1 } -- у обвала своё место: лужи его не вытеснят
 local function warnSound(kind, name, pos, opts)
 	local list = warned[kind]
 	local now = os.clock()
@@ -860,7 +860,7 @@ task.spawn(function()
 			task.defer(function() -- атрибут сервер ставит сразу после появления метки
 				local warn = d.Parent and d:GetAttribute("Warn")
 				if type(warn) == "string" and Bank.Sfx[warn] then
-					warnSound("zone", warn, d.Position, { near = 15, far = 60, life = 3, important = true, steady = true })
+					warnSound(warn == "WarnCollapse" and "collapse" or "zone", warn, d.Position, { near = 15, far = 60, life = 3, important = true, steady = true })
 				end
 			end)
 		end
