@@ -1069,6 +1069,9 @@ function Heroes.damageHero(victim, amount, source, fromPos, opts)
 	if not hum or not root then
 		return "none"
 	end
+	if Heroes.choosing(victim) then
+		return "immune" -- идёт заставка или выбор класса: сам он бить не может, значит и его не бьют
+	end
 	local st = stateOf(victim)
 	local now = os.clock()
 	if st.invulnUntil > now or Skills.invulnerable(victim) then

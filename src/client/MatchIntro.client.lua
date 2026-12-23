@@ -224,6 +224,18 @@ local function endScene(s)
 	hideCast()
 end
 
+-- Герой того, кто пропустил, стоит на месте, пока не досмотрят остальные: бить ему всё равно нельзя
+local held = nil
+local function release()
+	if held and (show or (workspace:GetAttribute("MatchIntro") ~= nil and player:GetAttribute("MatchSide") ~= nil)) then
+		return
+	end
+	if held and held.Parent then
+		held.Anchored = false
+	end
+	held = nil
+end
+
 local function stop()
 	local s = show
 	if not s then
@@ -231,6 +243,7 @@ local function stop()
 	end
 	show = nil
 	endScene(s)
+	Story.finish()
 	for _, c in ipairs(s.links) do
 		c:Disconnect()
 	end
@@ -246,9 +259,7 @@ local function stop()
 		end
 	end
 	ProximityPromptService.Enabled = true
-	if s.root and s.root.Parent then
-		s.root.Anchored = false
-	end
+	release() -- если другой ещё смотрит, герой пока стоит
 	local camera = workspace.CurrentCamera
 	if camera then
 		camera.FieldOfView = s.fov
@@ -281,6 +292,7 @@ local function hold(s)
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 	if root and root ~= s.root then
 		s.root = root
+		held = root
 		root.Anchored = true
 	end
 end
@@ -293,7 +305,7 @@ local function start(kind)
 		IntroEvent:FireServer() -- показать негде: остальных не держим
 		return
 	end
-	show = { kind = kind, side = side, f = side == 2 and -1 or 1, t = 0, waited = 0, hidden = {}, links = {}, fov = camera.FieldOfView, cast = { {}, {} } }
+	show = { kind = kind, side = side, f = side == 2 and -1 or 1, t = 0, clock = 0, waited = 0, hidden = {}, links = {}, fov = camera.FieldOfView, cast = { {}, {} } }
 	hold(show)
 	ProximityPromptService.Enabled = false
 	black.BackgroundTransparency = 0
@@ -338,10 +350,23 @@ local function aim(camera, scene, t, side)
 	camera.FieldOfView = fov
 end
 
+-- актёры, которые доехали уже во время показа
+local function joinLate(s)
+	for side = 1, 2 do
+		for i, m in pairs(castOf(side)) do
+			s.cast[side][i] = s.cast[side][i] or m
+		end
+	end
+	if s.kind == "full" then
+		Story.join()
+	end
+end
+
 local function step(s, dt)
 	local camera = workspace.CurrentCamera
 	hold(s)
 	camera.CameraType = Enum.CameraType.Scriptable
+	s.clock += s.waited and 0 or dt
 	if s.waited then
 		-- чёрный экран, пока едут актёры
 		s.waited += dt
@@ -350,13 +375,23 @@ local function step(s, dt)
 			return
 		end
 		s.waited = nil
+		s.late = not castReady(s.kind) and 0.5 or nil -- кто-то не доехал: ищем его и дальше
 		s.cast = { castOf(1), castOf(2) }
 		if s.kind == "full" then
 			Story.begin({ part = part, floorAt = floorAt, cast = s.cast })
 			hideCast()
 		end
 	else
-		s.t += dt
+		-- Подвисание не съедает сцену, но от часов показ отстаёт не больше чем на секунду: сервер ждёт по часам,
+		-- и на медленном телефоне конец иначе не показался бы
+		s.t = math.max(s.t + math.min(dt, 0.25), s.clock - Rules.LAG)
+		if s.late then
+			s.late -= dt
+			if s.late <= 0 then
+				s.late = not castReady(s.kind) and 0.5 or nil
+				joinLate(s)
+			end
+		end
 	end
 	local scene, index, t = Rules.at(s.kind, s.t)
 	if not scene then
@@ -395,11 +430,12 @@ end
 -- после камеры Roblox, как и показ босса
 RunService:BindToRenderStep("MatchIntro", Enum.RenderPriority.Camera.Value + 1, function(dt)
 	if show then
-		step(show, math.min(dt, 0.25)) -- подвисание не съедает сцену
+		step(show, dt)
 	end
 end)
 
 local function refreshWaiting()
+	release()
 	wait_.Visible = show == nil and workspace:GetAttribute("MatchIntro") ~= nil and player:GetAttribute("MatchIntro") == nil
 		and player:GetAttribute("MatchSide") ~= nil
 	gui.Enabled = show ~= nil or wait_.Visible
