@@ -17,14 +17,9 @@ function HeroCombat.new(Config)
 		return 1
 	end
 
-	-- Урон удара и признак крита (удар в падении)
-	function C.damage(base, kind, comboIndex, falling)
-		local mult
-		if kind == "heavy" then
-			mult = H.heavy.mult
-		else
-			mult = H.light.mults[comboIndex] or 1
-		end
+	-- Урон удара и признак крита (удар в падении). Вид удара у героя один — "light" («Сильный удар» убран, решение ilias 23.12)
+	function C.damage(base, _kind, comboIndex, falling)
+		local mult = H.light.mults[comboIndex] or 1
 		if falling then
 			mult *= 1 + H.fallBonus
 		end
@@ -32,10 +27,7 @@ function HeroCombat.new(Config)
 	end
 
 	-- Сила тычка у удара
-	function C.knockKind(kind, comboIndex)
-		if kind == "heavy" then
-			return H.heavy.knock
-		end
+	function C.knockKind(_kind, comboIndex)
 		return H.light.knocks[comboIndex] or "weak"
 	end
 
@@ -69,7 +61,7 @@ function HeroCombat.new(Config)
 			return damage, false, 0
 		end
 		if kind == "heavy" then
-			return damage, false, H.block.breakStun -- сильный удар пробивает блок
+			return damage, false, H.block.breakStun -- тяжёлый удар существа пробивает блок
 		end
 		return math.floor(damage * (1 - H.block.reduce) + 0.5), true, 0
 	end
@@ -101,7 +93,7 @@ function HeroCombat.new(Config)
 	-- Автоатака на телефоне (так придумал ilias): кнопка «Удар» справа работает вместо правого джойстика.
 	-- Короткий тап по «Удару» — обычный удар. Зажал дольше AttackHold — автоатака: герой сам бьёт серию,
 	-- а тот же палец ведёт камеру, как обычный свайп (attackSwipe). Отпустил — перестал.
-	-- Мышь ведёт себя так же. Сильный удар: R на компьютере, L2 на геймпаде, кнопка «Сильный» на телефоне; в серии и так третий удар сильнее (light.mults).
+	-- Мышь ведёт себя так же. Третий удар серии сильнее (light.mults).
 	C.AttackHold = 0.2
 	-- Ниже — прежнее правило двойного тапа: больше не управляет «Ударом», осталось для проверок.
 	-- tap — прошлое касание «Удара»: { endedAt, x, y, duration, moved }; t, x, y — начало нового касания.

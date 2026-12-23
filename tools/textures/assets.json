@@ -36,8 +36,8 @@
   "sha": "7d580042d590fcf5"
  },
  "ArenaFlags_normal": {
-  "id": 75139672004851,
-  "sha": "eb40bafa15306893"
+  "id": 95553851010549,
+  "sha": "5c586d147d4d21f9"
  },
  "ArenaGoods_color": {
   "id": 137646382597026,
@@ -52,8 +52,12 @@
   "sha": "8f735995bba68e1c"
  },
  "ArenaMarble_normal": {
-  "id": 75483901413652,
-  "sha": "32b2fada596b0b83"
+  "id": 117508922815863,
+  "sha": "457dca14ff34d766"
+ },
+ "ArenaMatte_rough": {
+  "id": 103936738500161,
+  "sha": "d63e86eabaf010e0"
  },
  "ArenaPeople_color": {
   "id": 99632647683074,
@@ -72,12 +76,12 @@
   "sha": "c85c86fc8e5660ff"
  },
  "ArenaRing_color": {
-  "id": 87743823611548,
-  "sha": "1a1d61a6d2204213"
+  "id": 115439826272102,
+  "sha": "f0f2efbb8923bfdd"
  },
  "ArenaRing_normal": {
-  "id": 96259588940332,
-  "sha": "6378bb3b34811467"
+  "id": 107694990562292,
+  "sha": "c0acea403e44f360"
  },
  "ArenaSand_color": {
   "id": 108564312090851,
@@ -120,8 +124,8 @@
   "sha": "b9271e0b78d15eee"
  },
  "ArenaStone_normal": {
-  "id": 73367034469018,
-  "sha": "6b05245fdf809fc0"
+  "id": 80600032278068,
+  "sha": "f54c304435996b36"
  },
  "Arena_color": {
   "id": 86941881225120,

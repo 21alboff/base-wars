@@ -2319,7 +2319,7 @@ Heroes.setSoldiers({
 			return 0
 		end
 		local dealt = Sim.hurt(m, e, amount)
-		-- один сильный удар толкает группу один раз, даже если задел нескольких (было: три толчка, 12 стадов вместо 4)
+		-- один взмах толкает группу один раз, даже если задел нескольких (было: три толчка, 12 стадов вместо 4)
 		m.lastPush = m.lastPush or {}
 		if push and dir and os.clock() - (m.lastPush[player] or -1) > 0.2 then
 			m.lastPush[player] = os.clock()

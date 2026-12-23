@@ -6,7 +6,7 @@
 --
 -- Show.play("mage.W.A", c). c: cf — рамка героя (взгляд по горизонтали), center — точка на земле, r — радиус зоны,
 -- from, to — концы луча или рывка, dur — сколько длится, follow() — где герой или цель сейчас, alive() — жив ли эффект.
--- Show.strike(класс, удар, cf): удар 1, 2, 3 серии или "heavy".
+-- Show.strike(класс, удар, cf): удар 1, 2, 3 серии.
 
 local Fx = require(script.Parent:WaitForChild("StrikeFx"))
 
@@ -528,7 +528,7 @@ function Show.play(tag, c)
 end
 
 ------------------------------------------------------------------
--- Удары: серия из трёх и сильный. cf — рамка героя в момент удара.
+-- Удары: серия из трёх. cf — рамка героя в момент удара.
 ------------------------------------------------------------------
 -- Серп с тушью и золотой нитью
 local function crescent(cf, r, from, to, tilt, width, pal, y, delay)
@@ -595,30 +595,22 @@ function Show.strike(class, index, cf)
 		return
 	end
 	local p = PAL[class]
-	if index == "heavy" then
-		set[3](cf, p)
-		if class ~= "mage" then
-			cleave(cf * Vector3.new(-6.5, 5, -6), cf * Vector3.new(6.5, -1.5, -6), 1.8, p, 0.04, 0.6)
-		else
-			whirl(cf, 4.5, -1, p, 0, 0.8)
-		end
-		Fx.light(cf * Vector3.new(0, 1, -4), p.main, 20, 0.4)
-	elseif set[index] then
+	if set[index] then
 		set[index](cf, p)
 	end
-	if index == 3 or index == "heavy" then -- конец серии и сильный удар осыпаются листьями, быстрые удары чистые
-		scatter(cf * Vector3.new(0, -0.5, -4.5), 3, index == "heavy" and 14 or 9, p, 0.08, 10)
+	if index == 3 then -- конец серии осыпается листьями, быстрые удары чистые
+		scatter(cf * Vector3.new(0, -0.5, -4.5), 3, 9, p, 0.08, 10)
 	end
 end
 
--- Заряд посоха: лента спиралью вокруг пути. power — 1, 2 обычные, 3 и "heavy" крупнее
+-- Заряд посоха: лента спиралью вокруг пути. power — 1, 2 обычные, 3 крупнее
 function Show.staffShot(from, to, power)
 	local d = to - from
 	if d.Magnitude < 3 then
 		return
 	end
 	local p = PAL.mage
-	local big = power == 3 or power == "heavy"
+	local big = power == 3
 	Fx.helix({ a = from, b = to, r = big and 0.9 or 0.45, turns = math.clamp(d.Magnitude / 12, 0.7, 2.2), phase = Fx.rand(0, 6), width = big and 0.6 or 0.35, color = p.edge, life = big and 0.55 or 0.42, draw = 0.45, thin = not big })
 	local late = d.Magnitude / 120
 	if big then

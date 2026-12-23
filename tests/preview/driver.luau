@@ -3435,7 +3435,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 				if top > 0.05 and low < 5 then
 					for hall = 1, Map.CELLS do
 						for r = 70, 98, 0.5 do -- от решётки через арку в галерею
-							local at = d.CFrame:PointToObjectSpace((CFrame.new(0, 40, 1500) * Map.polar(Map.cellAngle(hall), r)).Position + Vector3.new(0, d.Position.Y - 40, 0))
+							local at = d.CFrame:PointToObjectSpace((CFrame.new(0, 40, 1500) * Map.at(hall, r)).Position + Vector3.new(0, d.Position.Y - 40, 0))
 							steps += math.abs(at.X) < z.X / 2 + 1.5 and math.abs(at.Z) < z.Z / 2 + 1.5 and 1 or 0
 						end
 					end
@@ -3519,7 +3519,10 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			spots += m.Name == "Spot" and 1 or 0
 		end
 		check("мест бойцов 12, арок 10", spots == 12 and #Map.Spots == 12 and Map.CELLS == #Rules.Levels)
-		check("первая арка слева, если смотреть из комнаты на арену", Map.pad(1).Position.X > 60 and Map.pad(10).Position.X < -60)
+		check("первая арка прямо в главной комнате, остальные по порядку налево", (Map.at(1, Map.RING_IN).Position - Vector3.new(0, 0, Map.HALL.z1)).Magnitude < 0.01
+			and Map.pad(2).Position.X > 60 and Map.pad(10).Position.X < -60)
+		check("портал в лобби напротив лавки огра", Map.EXIT.Position.X > 55 and Map.SELLER.Position.X < -45 and math.abs(Map.EXIT.Position.Z - Map.SELLER.Position.Z) < 8
+			and Map.EXIT.LookVector.X < -0.99)
 		for i = 1, 10 do
 			local m = Map.pad(i).Position
 			for k = i + 1, 10 do
@@ -3699,6 +3702,42 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			step(0.2)
 			deliver()
 			check("сошёл с платформы: окна нет", not w.Visible)
+			do -- новичок: памятка, строка цели, дорожка и табличка ведут к первой арке, потом к манекену
+				require("ArenaGuide")
+				local g, fxs = pg.ArenaGuide, workspace:FindFirstChild("ArenaGuide")
+				local function tell(s)
+					s.inside, s.best = true, s.best or {}
+					State.OnClientEvent:__fire(s)
+					step(0.6)
+				end
+				local function arrows()
+					local n, onFloor = 0, true
+					for _, p in ipairs(fxs:GetChildren()) do
+						if p.Name == "Arrow" and p.Position.Y > 0 then
+							n += 1
+							onFloor = onFloor and math.abs(p.Position.Y - 40.2) < 0.05
+						end
+					end
+					return n, onFloor
+				end
+				local was_ = root.CFrame
+				root.CFrame = CFrame.new(0, 43.5, 1500) * Map.SPAWN
+				tell({ entered = true, weapon = 1, reached = 1 })
+				check("новичку при входе памятка", g.Enabled and g.Intro.Visible and not g.Goal.Visible and g.Intro.Ok.Size.Y.Offset >= 44)
+				g.Intro.Ok.Activated:__fire()
+				check("потом строка цели: первая арка", not g.Intro.Visible and g.Goal.Visible and string.find(g.Goal.Text.Text, "арке I:") ~= nil)
+				local n, onFloor = arrows()
+				check("дорожка лежит на полу и ведёт к арке (" .. n .. ")", n >= 10 and onFloor and fxs.Goal.Label.Enabled and string.find(fxs.Goal.Label.Text.Text, "Арка I") ~= nil)
+				tell({ weapon = 1, reached = 2, best = { 30 } })
+				check("оружие слабее арки: цель манекен", string.find(g.Goal.Text.Text, "Бейте свой манекен") ~= nil and fxs.Goal.Label.Text.Text == "Ваш манекен")
+				tell({ weapon = 2, reached = 2, best = { 30 } })
+				check("оружие подросло: цель вторая арка", string.find(g.Goal.Text.Text, "арка II,") ~= nil and arrows() >= 10)
+				tell({ weapon = 2, reached = 2, best = { 30 }, pad = { hall = 2, members = {} } })
+				check("на платформе подсказки молчат", not g.Goal.Visible and arrows() == 0)
+				tell({ weapon = 10, reached = 10, best = { 30, 1, 1, 1, 1, 1, 1, 1, 1, 30 } })
+				check("всё пройдено: цели нет", not g.Goal.Visible and arrows() == 0)
+				root.CFrame = was_
+			end
 			if short ~= "g" then
 				onPad(hall)
 				Request:__fire(A, "start")
@@ -3887,16 +3926,50 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		print(string.format("-- ui|%s|%s|%s|%s|%.2f", tostring(card.Visible), card.BossName.Text, card.BossTitle.Text, tostring(bar.Visible), bar.Fill.Size.X.Scale))
 	else
 		-- Манекен: удары растят силу палки, слишком частые не засчитываются
-		local dummy, near = nil, math.huge -- свой манекен: ближний к месту появления
-		for _, d in ipairs(c:GetDescendants()) do
-			if d.Name == "Манекен бойца" then
-				local far = (d.PrimaryPart.Position - root.Position).Magnitude
-				if far < near then
-					dummy, near = d, far
-				end
+		local dummy -- свой манекен: на месте написан его хозяин
+		for _, m in ipairs(c:GetChildren()) do
+			if m.Name == "Spot" and m:GetAttribute("Owner") == A.UserId then
+				dummy = m:FindFirstChild("Манекен бойца")
+				check("кнопка стойки есть и выключена, пока её не включит клиент хозяина", m.RackBoard:FindFirstChild("WeaponRack").Enabled == false)
 			end
 		end
-		check("манекен на месте, герой стоит перед ним", dummy ~= nil and near < 8)
+		check("манекен на месте, рядом с первой аркой", dummy ~= nil and (dummy.PrimaryPart.Position - (CFrame.new(0, 40, 1500) * Map.before(1)).Position).Magnitude < 24)
+		do -- вошёл у портала и смотрит на первую арку
+			local to = (CFrame.new(0, 40, 1500) * Map.at(1, Map.RING_IN)).Position - root.Position
+			check("герой входит у портала, лицом к первой арке", (root.Position - (CFrame.new(0, 43.5, 1500) * Map.SPAWN).Position).Magnitude < 6
+				and Vector3.new(to.X, 0, to.Z).Unit:Dot(root.CFrame.LookVector) > 0.99)
+		end
+		do -- дорожка к цели не проходит сквозь стены, колонны и манекены
+			local solid, bumps, worst = {}, 0, ""
+			for _, d in ipairs(c:GetDescendants()) do
+				if d:IsA("BasePart") and d.CanCollide and d.Name ~= "Floor" and d.Name ~= "Ceiling" and d.Position.Y - d.Size.Y / 2 < 45 then
+					table.insert(solid, d)
+				end
+			end
+			local ends = { Map.SPAWN.Position, (Map.Spots[1] * CFrame.new(0, 0, -15)).Position, (Map.Spots[7] * CFrame.new(0, 0, -15)).Position, Map.before(6).Position }
+			for hall = 1, Map.CELLS do
+				table.insert(ends, Map.pad(hall).Position)
+			end
+			for i, from in ipairs(ends) do
+				for k, to in ipairs(ends) do
+					local points = Map.path(from, to)
+					for n = 1, #points - 1 do
+						local len = (points[n + 1] - points[n]).Magnitude
+						for s = 0, len, 1 do
+							local at = CFrame.new(0, 43, 1500) * (points[n] + (points[n + 1] - points[n]) * (s / math.max(len, 0.01)))
+							for _, d in ipairs(solid) do
+								local p = d.CFrame:PointToObjectSpace(at)
+								if math.abs(p.X) < d.Size.X / 2 + 1 and math.abs(p.Y) < d.Size.Y / 2 and math.abs(p.Z) < d.Size.Z / 2 + 1 then
+									bumps += 1
+									worst = string.format("%d-%d %s %.0f,%.0f", i, k, d.Name, at.X, at.Z - 1500)
+								end
+							end
+						end
+					end
+				end
+			end
+			check("дорожка к цели нигде не упирается (" .. bumps .. " " .. worst .. ")", bumps == 0)
+		end
 		faceTo(dummy, 4)
 		clock += 1
 		Attack:__fire(A, "light", { dummy }, {})
@@ -3914,22 +3987,10 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		Attack:__fire(A, "light", { dummy }, {})
 		step(0.6)
 		check("два удара подряд без паузы засчитаны как один", xp() >= 2 * one and xp() <= 5 * one)
-		local two = xp()
-		Action:__fire(A, "charge")
-		clock += 0.7
-		Attack:__fire(A, "heavy", { dummy }, {})
-		step(0.6)
-		check("сильный удар тоже засчитан", xp() > two)
-		do -- сильные удары подряд: вторая зарядка считается только после паузы
+		do
 			local before = trialXp()
-			-- первый мимо: попадание по манекену само двигает часы проверки на 0,2 с
-			for i, wait in ipairs({ 0.7, 0.55 }) do
-				Action:__fire(A, "charge")
-				clock += wait
-				Attack:__fire(A, "heavy", i == 2 and { dummy } or {}, {})
-			end
-			local after = trialXp()
-			check("сильный удар без паузы не засчитан (" .. before .. " -> " .. after .. ")", after == before)
+			Attack:__fire(A, "heavy", { dummy }, {})
+			check("«Сильного удара» больше нет: сервер его не принимает", trialXp() == before)
 			hum.MaxHealth, hum.Health = 100, 40
 			local share = hum.Health / hum.MaxHealth
 			RS:FindFirstChild("HeroRemotes").ChooseClass.OnServerEvent:__fire(A, "rogue")
@@ -4011,6 +4072,16 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		step(0.7)
 		check("выход закончился: бой идёт, время полное", last("State").run.intro == nil and wolf:GetAttribute("Waking") == nil
 			and wolf.PrimaryPart.Anchored == false and math.abs(last("State").run.endsAt - clock - Rules.Levels[1].time) < 0.5)
+		do -- физики здесь нет, поэтому роняем волка сами: опора обязана вернуть его на песок в том же кадре
+			local r = wolf.PrimaryPart
+			local stand = wolf:GetAttribute("FloorY") + wolf:GetAttribute("RootHeight")
+			local hold = r:FindFirstChildOfClass("AlignPosition")
+			r.AssemblyLinearVelocity = Vector3.new(3, -20, 0)
+			r.CFrame += Vector3.new(0, stand - 2 - r.Position.Y, 0)
+			RunService.Heartbeat:__fire(1 / 60)
+			check("существо в начале боя не уходит под песок", math.abs(r.Position.Y - stand) < 0.01 and r.AssemblyLinearVelocity.Y == 0
+				and hold and hold.Enabled and hold.Position.Y == stand)
+		end
 		step(3) -- волк кусает героя
 		check("клиент видит замах и укус волка", wolf:GetAttribute("Move") == "melee" and wolf:GetAttribute("StrikeAt") ~= nil and wolf:GetAttribute("FloorY") ~= nil)
 		check("волк кусает героя (" .. hpBefore .. " -> " .. hum.Health .. ")", hum.Health < hpBefore)
@@ -4135,7 +4206,18 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		local B, hB, rB = join("Боря", 202, 9, 9)
 		local V, hV, rV = join("Вера", 303, 3, 5)
 		local G, _, rG = join("Гена", 404, 1, 1)
-		check("у каждого бойца свой манекен", (rB.Position - root.Position).Magnitude > 10 and (rV.Position - rB.Position).Magnitude > 10)
+		check("у каждого бойца свой манекен", (function()
+			local seen, n = {}, 0
+			for _, m in ipairs(hub():GetChildren()) do
+				local id = m:GetAttribute("Owner")
+				if m.Name == "Spot" and id then
+					n += seen[id] and 0 or 1
+					seen[id] = true
+				end
+			end
+			return n == 4
+		end)())
+		check("вошедшие вместе не стоят друг в друге", (rB.Position - root.Position).Magnitude > 2.5 and (rV.Position - rB.Position).Magnitude > 2.5)
 
 		onPad(5)
 		onPad(5, rG)
@@ -5084,7 +5166,7 @@ if SCENARIO == "ui" then
 		end
 		table.clear(casButtons)
 		local layout = UiFitRules.touchLayout(zoneGui)
-		for _, item in ipairs({ { "HeroAttack", "«Удар»" }, { "HeroPotion", "«Зелье»" }, { "HeroDeposit", "«В казну»" }, { "jump", "прыжок Roblox" }, { "HeroHeavy", "«Сильный»" } }) do
+		for _, item in ipairs({ { "HeroAttack", "«Удар»" }, { "HeroPotion", "«Зелье»" }, { "HeroDeposit", "«В казну»" }, { "jump", "прыжок Roblox" } }) do
 			local b = layout[item[1]]
 			local f = Instance.new("Frame")
 			f.Size = UDim2.fromOffset(b.size, b.size)
@@ -5740,6 +5822,59 @@ if SCENARIO == "ui" then
 			localPlayer.Character.PrimaryPart = root
 			root.CFrame = origin * CFrame.new(-84, -2, -172)
 			Request.OnClientEvent:__fire({ inside = true, owner = localPlayer.UserId, ownerName = "Игрок", race = "Kingdom", myRace = "Kingdom", residents = {}, players = {} })
+			-- в замке плашка сначала закрыта: на экране только «Замок» и «В лобби», раньше она закрывала полэкрана телефона
+			do
+				local bar, open, leave = find("HomeBaseUI", "HomeBar"), find("HomeBaseUI", "BarButton"), find("HomeBaseUI", "LeaveHomeButton")
+				local function enter(race, mine)
+					Request.OnClientEvent:__fire({ inside = true, owner = mine and localPlayer.UserId or 5, ownerName = "Очень Длинное Имя 20", race = race, myRace = race, residents = {}, players = {} })
+				end
+				for _, race in ipairs({ "Kingdom", "Midnight", "Temple", "Pirates" }) do
+					for _, mine in ipairs({ true, false }) do
+						local when = "замок " .. race .. (mine and "" or ", гость")
+						Request.OnClientEvent:__fire({ inside = false, race = race, myRace = race, residents = {}, players = {} })
+						enter(race, mine)
+						if shown(bar) or not shown(open) or not shown(leave) then
+							bad(when .. ": плашка открыта сразу или нет кнопок")
+						end
+						open.MouseButton1Click:__fire()
+						if not shown(bar) then
+							bad(when .. ": плашка не открылась")
+						end
+						inside(bar, when .. ", плашка")
+						local list = { { open, "«Замок»" }, { leave, "«В лобби»" }, { bar, "плашка" }, { find("HomeQuestCard", "Step"), "карточка задания" } }
+						apart(list)
+						for _, d in ipairs(bar:GetChildren()) do
+							if d.ClassName == "TextLabel" then
+								textFits(d, when .. ", заголовок")
+							elseif d.ClassName == "TextButton" and shown(d) then
+								inside(d, when .. ", «" .. d.Text .. "»")
+								finger(d, when .. ", «" .. d.Text .. "»", 44)
+								if not d:GetAttribute("StackIcon") or utf8.len(d.Text) * d.TextSize * 0.62 > d.Size.X.Offset then
+									bad(when .. ": кнопка без иконки или надпись не влезает «" .. d.Text .. "»")
+								end
+							end
+						end
+						finger(open, "«Замок»", 44)
+						finger(leave, "«В лобби»", 44)
+						enter(race, mine) -- обновление от сервера плашку не закрывает
+						if not shown(bar) then
+							bad(when .. ": плашка закрылась сама")
+						end
+						open.MouseButton1Click:__fire()
+						if shown(bar) then
+							bad(when .. ": плашка не закрывается")
+						end
+					end
+				end
+				enter("Kingdom", true)
+				open.MouseButton1Click:__fire()
+				find("HomeBaseUI", "EditButton").MouseButton1Click:__fire()
+				if shown(bar) then
+					bad("плашка осталась под окном «Жители и замок»")
+				end
+				Request.OnClientEvent:__fire({ inside = false, race = "Kingdom", myRace = "Kingdom", residents = {}, players = {} })
+				enter("Kingdom", true)
+			end
 			-- окна управляющего на пристани и свободных мест
 			local Prompts = game:GetService("ProximityPromptService")
 			for _, c in ipairs({ { "sail" }, { "signed" }, { "signed", 2 }, { "done", 2 } }) do
@@ -5788,8 +5923,22 @@ if SCENARIO == "ui" then
 					bad("нет карточки задания на шаге " .. c[1])
 				end
 				inside(card, "карточка задания")
-				apart({ { card, "карточка задания" }, { find("HomeBaseUI", "CollectionButton").Parent, "плашка замка" } })
+				apart({ { card, "карточка задания" }, { find("HomeBaseUI", "LeaveHomeButton"), "кнопки замка" } })
 				local head, far = find("HomeQuestCard", "StepTitle"), find("HomeQuestCard", "Distance")
+				-- касание сворачивает карточку до стрелки с расстоянием и раскрывает обратно
+				local _, _, w1, h1 = rect(card)
+				find("HomeQuestCard", "Tap").Activated:__fire()
+				local _, _, w2, h2 = rect(card)
+				if w2 * h2 > 0.3 * w1 * h1 or shown(head) or not shown(far) or not shown(find("HomeQuestCard", "Pointer")) then
+					bad("карточка задания не сворачивается")
+				end
+				inside(card, "свёрнутая карточка задания")
+				finger(card, "свёрнутая карточка задания", 44)
+				apart({ { card, "свёрнутая карточка задания" }, { find("HomeBaseUI", "LeaveHomeButton"), "«В лобби»" } })
+				find("HomeQuestCard", "Tap").Activated:__fire()
+				if not shown(head) then
+					bad("карточка задания не раскрылась")
+				end
 				if utf8.len(head.Text) * 10 * 0.6 > select(3, rect(head)) then
 					bad("карточка задания: не влезает «" .. head.Text .. "»")
 				end
@@ -5920,7 +6069,7 @@ if SCENARIO == "ui" then
 					end
 				end
 				heartbeat:__fire(1) -- карточка задания прячется на время занятия
-				apart({ { panel, "занятие " .. p.id }, { find("HomeQuestCard", "Step"), "карточка задания" }, { find("HomeBaseUI", "CollectionButton").Parent, "плашка замка" } })
+				apart({ { panel, "занятие " .. p.id }, { find("HomeQuestCard", "Step"), "карточка задания" }, { find("HomeBaseUI", "LeaveHomeButton"), "кнопки замка" } })
 				find("HomePlay", "Leave").Activated:__fire()
 				if shown(panel) or human.WalkSpeed ~= 16 or human.Sit or workspace:FindFirstChild("HomePlayGate") or workspace:FindFirstChild("HomePlayShot") or root.Anchored then
 					bad("занятие " .. p.id .. " не убрало за собой")
