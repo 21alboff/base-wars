@@ -99,10 +99,11 @@ local function act(a, pose)
 	end
 end
 
--- Плащ: flow — насколько его относит назад, дальше он сам колышется
-local function cloak(pose, t, flow)
+-- Плащ: flow — насколько его относит назад, дальше он сам колышется; lean — наклон корпуса вперёд: ниже пояса
+-- плащ всё равно свисает к земле
+local function cloak(pose, t, flow, lean)
 	for i = 1, 3 do
-		pose["Cape" .. i] = { -flow * (i == 1 and 0.75 or 0.32) + sin(t * 5.5 - i * 0.9) * (0.03 + flow * 0.1), 0, sin(t * 3.1 - i) * 0.03 }
+		pose["Cape" .. i] = { (i > 1 and (lean or 0) * 0.55 or 0) - flow * (i == 1 and 0.75 or 0.32) + sin(t * 5.5 - i * 0.9) * (0.03 + flow * 0.1), 0, sin(t * 3.1 - i) * 0.03 }
 	end
 	return pose
 end
@@ -460,25 +461,25 @@ local function council(center)
 	else
 		ring_ = ring(Color3.fromRGB(214, 40, 34)) -- пустое место: последний флаг
 	end
-	return function(t)
+	return function(t, planted)
 		for i, f in ipairs(fires) do
 			f.light.Brightness = 1.5 + 0.35 * sin(t * 11 + i * 2) + 0.2 * sin(t * 17 + i)
 		end
 		if ring_ then
-			ring_(Vector3.new(TX, TOP + 0.02, TZ), 0.36 + 0.03 * sin(t * 5), 0.1)
+			ring_(not planted and Vector3.new(TX, TOP + 0.02, TZ) or nil, 0.36 + 0.03 * sin(t * 5), 0.1)
 		end
 	end
 end
 
 -- Король у стола: корпус над картой, левая рука на столе, правая тянется в точку point (мир)
-local KX = TX - 3
+local KX = TX - 2.8
 local function plotting(t, point, more)
 	local a = put("King", KX, Rules.DECK, TZ, 0)
 	if not a then
 		return nil
 	end
-	local pose = with(stand(), { Spine02 = { -0.3, 0, 0 }, Spine = { -0.5 + 0.02 * sin(t * 2), 0, 0 }, Head = { -0.35, 0, 0 } })
-	pose = cloak(with(pose, more or {}), t, 0.05)
+	local pose = with(stand(), { Spine02 = { -0.24, 0, 0 }, Spine = { -0.26 + 0.02 * sin(t * 2), 0, 0 }, Head = { -0.12, 0, 0 } })
+	pose = cloak(with(pose, more or {}), t, 0.05, 0.5)
 	if a.rig then
 		Rig.reach(a.rig, pose, "Left", a.feet:PointToObjectSpace(Vector3.new(TX - 1.75, TOP + 0.25, TZ - 1.25)), V(-1, 0.2, -0.3))
 		Rig.reach(a.rig, pose, "Right", a.feet:PointToObjectSpace(point), V(1, 0.3, -0.2))
@@ -499,7 +500,7 @@ function Scenes.flag()
 	local move = flag(TX, TZ, GOLD, POLE, 20)
 	local cue = cues({ { 1.72, sound("BossStep") } })
 	return function(t)
-		table_(t)
+		table_(t, t >= 1.72)
 		-- рука несёт флаг, медлит над пустым местом и ставит его
 		local over = Vector3.new(TX, TOP + 1.15, TZ)
 		local point = Vector3.new(TX - 1.2, TOP + 2.6, TZ + 1.7):Lerp(over, span(t, 0, 1.1))
@@ -536,7 +537,7 @@ function Scenes.plan()
 		advisor(t, TX - 0.6, -10.5 + 4.6 * k, -80, k < 1)
 		local point = Vector3.new(TX - 0.9, TOP + 0.5, TZ + 1.3):Lerp(Vector3.new(TX + 0.2, TOP + 0.55, TZ + 0.5), span(t, 0.6, 1.8))
 			:Lerp(Vector3.new(TX - 0.2, TOP + 0.7, TZ - 0.9), span(t, 2.2, 3.4))
-		plotting(t, point, { Head = { -0.3 + 0.2 * span(t, 1.9, 2.5), 0.6 * span(t, 1.9, 2.5), 0 } })
+		plotting(t, point, { Head = { -0.12 + 0.22 * span(t, 1.9, 2.5), -0.6 * span(t, 1.9, 2.5), 0 } })
 	end
 end
 
@@ -547,7 +548,7 @@ function Scenes.point()
 		advisor(t, TX - 0.4, 5.4, 25, false)
 		-- выпрямился, рука идёт дугой по горизонту и застывает на чёрном замке; потом он разворачивается к камере
 		local turn = span(t, 4.25, 5)
-		local a = put("King", KX - 0.4 - 3.4 * turn, Rules.DECK, -0.6 + 1.4 * turn, 150 * turn)
+		local a = put("King", KX - 0.4 - 2.1 * turn, Rules.DECK, -0.6 + 2.1 * turn, 150 * turn)
 		local pose = with(stand(), { Spine02 = { -0.05, 0, 0 }, LeftArm = V(-0.6, -0.8, 0.1), LeftForeArm = V(0.5, -0.55, 0.65) })
 		local raise, sweep = span(t, 0.3, 1.3), span(t, 1.3, 2.9)
 		local dir = V(0.3, -1, 0.1):Lerp(V(0.95, 0.05, 0.45), raise):Lerp(V(0.06, 0.02, 1), sweep)
@@ -586,12 +587,15 @@ function Scenes.lord()
 	end
 	table.insert(steps, { 4.9, sound("BossGrowl") })
 	local cue = cues(steps)
+	local pale = ctx.part("Pale", Vector3.new(0.2, 0.2, 0.2), AWAY, VIOLET, Enum.Material.Neon, { Transparency = 1 })
+	lamp(pale, Color3.fromRGB(206, 226, 255), 17, 2.6) -- он весь тёмный: холодный свет спереди, чтобы было видно доспех
 	return function(t)
 		cue(t)
 		-- идёт вдоль строя, останавливается и поднимает клинок в сторону Королевства
 		local z = 3 - 1.9 * min(t, 4.3)
 		local stop = span(t, 4.2, 4.8)
 		local a = put("Lord", 219.3, nil, z, 90 + 90 * stop)
+		pale.CFrame = CFrame.new(215, ctx.floorAt(219, z) + 7, z - 4.5)
 		local pose = t < 4.3 and walk(t, 4.6) or stand()
 		pose.Head = { 0, -0.75 * sin(min(1, t / 4.2) * pi) * (1 - stop), 0 } -- поглядывает на строй справа от себя
 		local lift = span(t, 4.6, 5.3)
@@ -632,8 +636,10 @@ function Scenes.charge()
 	Bank.ui("Horn")
 	local dust = smoke(AWAY.Position, 3.4, Color3.fromRGB(190, 165, 125), 26, { area = Vector3.new(10, 0.6, 8), clear = 0.6, life = 1.2, speed = 3 })
 	dust.Name = "Dust"
+	local sunny = ctx.part("Sunny", Vector3.new(0.2, 0.2, 0.2), AWAY, STEEL, Enum.Material.Neon, { Transparency = 1 })
+	lamp(sunny, Color3.fromRGB(255, 224, 176), 26, 2.4) -- солнце за замком, поэтому лицо короля подсвечено спереди
 	return function(t)
-		local x = -189 + 7.2 * t
+		local x = -185 + 7.1 * t
 		escort(x, 0)
 		local a = put("King", x, nil, 0, 0)
 		local pose = run(t, 10.5)
@@ -642,8 +648,9 @@ function Scenes.charge()
 			a.feet *= CFrame.new(0, 0.25 * math.abs(sin(t * 10.5)), 0)
 			a.model:PivotTo(a.feet)
 		end
-		act(a, cloak(pose, t * 1.5, 0.95))
+		act(a, cloak(pose, t * 1.5, 0.65))
 		hold("Sword", a, "Right", V(0.1, 1, 0.45))
+		sunny.CFrame = CFrame.new(x + 8, ctx.floorAt(x, 0) + 8, 5)
 		dust.Parent.CFrame = CFrame.new(x - 7, ctx.floorAt(x - 7, 0) + 0.6, 0)
 	end, function()
 		if door and door.Parent then
@@ -697,9 +704,9 @@ function Scenes.struggle()
 			leap = max(leap, 1 - math.abs(t - at) / 0.38)
 		end
 		leap = smooth(leap)
-		local lx, lz = kx + (4.6 - 2.1 * leap) * cos(math.rad(yaw)), kz - (4.6 - 2.1 * leap) * sin(math.rad(yaw))
+		local lx, lz = kx + (6.6 - 2.3 * leap) * cos(math.rad(yaw)), kz - (6.6 - 2.3 * leap) * sin(math.rad(yaw))
 		beast("Leader", lx, ctx.floorAt(lx, lz) + 1.5 * leap, lz, yaw + 180, t, leap, CFrame.Angles(0.42 * leap, 0, 0))
-		for i, w in ipairs({ { 6.5, 4.6, 200 }, { 1.5, -7.6, 160 } }) do
+		for i, w in ipairs({ { 8.5, -5.5, 200 }, { 0.5, -8, 160 } }) do
 			local x, z = CX + w[1] + sin(t * 0.9 + i) * 1.2 - back * 0.6, CZ + w[2] + cos(t * 0.9 + i) * 0.8
 			beast("Wolf" .. i, x, nil, z, yawTo(x, z, kx, kz), t + i, 0.2 + 0.2 * sin(t * 5 + i))
 		end
@@ -717,7 +724,7 @@ function Scenes.levelup()
 		cue(t)
 		sparks(t)
 		local up = span(t, 0.7, 1.3)
-		local a = put("King", CX, y, CZ, 134)
+		local a = put("King", CX, y, CZ, -118)
 		-- устал, поднял голову, выпрямился в луче; щит и меч уже новые
 		local low = with(stand(), { Spine02 = { -0.4, 0, 0 }, Head = { -0.3, 0, 0 }, RightArm = V(0.35, -0.85, 0.3) })
 		local proud = with(stand(), { Spine02 = { 0.08, 0, 0 }, Head = { 0.12, 0, 0 }, RightArm = V(0.5, 0.75, 0.2), RightForeArm = V(0.1, 1, 0.12),
@@ -736,7 +743,7 @@ function Scenes.levelup()
 		local light = up * (1 - 0.7 * span(t, 2.2, 3.6))
 		beam.CFrame = up > 0 and CFrame.new(CX, y + 30, CZ) * CFrame.Angles(0, 0, pi / 2) or AWAY
 		beam.Transparency = 1 - 0.28 * light
-		glow.Brightness = 4 * light
+		glow.Brightness = 1.8 * light
 	end
 end
 
@@ -750,7 +757,7 @@ function Scenes.smash()
 	local slash = trail("Sword", STEEL)
 	local dust = smoke(Vector3.new(CX + 3, y + 1, CZ - 1.5), 5, Color3.fromRGB(196, 176, 140), 0, { area = Vector3.new(7, 1, 7), life = 1.4, speed = 9, spread = 80 })
 	local blown = false
-	local fly = { { "Leader", 2.4, -1.4, 9, -4, 12 }, { "Wolf1", 4.4, 2.6, 10, 5, 9 }, { "Wolf2", 1.2, -5, 4, -11, 11 } }
+	local fly = { { "Leader", 2.4, -1.4, 9, -4, 12 }, { "Wolf1", 7, -4.4, 12, 1, 9 }, { "Wolf2", 1.2, -5, 4, -11, 11 } }
 	return function(t)
 		cue(t)
 		chips(t)
@@ -762,7 +769,7 @@ function Scenes.smash()
 		end
 		-- вбегает в тот же лагерь, один широкий удар с разворотом
 		local k = min(1, t / (HIT - 0.25))
-		local kx, kz = CX - 13 + 11.6 * k, CZ + 7.5 - 6.7 * k
+		local kx, kz = CX - 13 + 10.6 * k, CZ + 7.5 - 6.2 * k
 		local yaw = yawTo(kx - 1, kz + 0.5, CX + 2.4, CZ - 1.4)
 		local a = put("King", kx, nil, kz, yaw)
 		local pose, blade
@@ -772,7 +779,7 @@ function Scenes.smash()
 		else
 			pose, blade = swing(t, HIT - 0.4, HIT, raised(), BLADE_UP)
 		end
-		act(a, cloak(pose, t * 1.4, 0.85 - 0.5 * span(t, HIT + 0.4, 3.6)))
+		act(a, cloak(pose, t * 1.4, 0.55 - 0.3 * span(t, HIT + 0.4, 3.6)))
 		hold("Sword", a, "Right", blade)
 		guard(a, V(-0.55, 0.1, 0.9))
 		for i, w in ipairs(fly) do
@@ -844,19 +851,19 @@ function Scenes.recruit()
 				soldier(1, ({ 1, 5, 2, 6, 3 })[i], -198, z, -1)
 			end
 		end
-		local kingAt = put("King", -217.5, nil, 1.2, 0)
+		local kingAt = put("King", -217.5, nil, 0.4, 0)
 		local pose = stand()
 		local aim = span(t, 1.5, PICK) * (1 - span(t, 3.7, 4.3))
-		pose.RightArm = V(0.3, -1, 0.05):Lerp(V(-0.12, 0.02, 1), aim)
-		pose.RightForeArm = V(0.12, -1, 0.35):Lerp(V(-0.22, 0.05, 1), aim)
-		pose.Head = { 0, -0.25 + 0.5 * span(t, 1.2, PICK), 0 } -- смотрит на одного, потом на другого
+		pose.RightArm = V(0.3, -1, 0.05):Lerp(V(0.1, 0.02, 1), aim)
+		pose.RightForeArm = V(0.12, -1, 0.35):Lerp(V(0.05, 0.05, 1), aim)
+		pose.Head = { 0, -0.4 + 0.5 * span(t, 1.2, PICK), 0 } -- смотрит на одного, потом на другого
 		pose.LeftArm, pose.LeftForeArm = V(-0.65, -0.75, 0), V(0.6, -0.5, 0.55)
 		act(kingAt, cloak(breathe(pose, t), t, 0.12))
 
 		-- выбранный отдаёт честь, разворачивается и бежит в строй
 		local go = span(t, 4.2, 5.8)
 		local turned = span(t, 4.0, 4.4)
-		local r = put("Recruit", rx + 13 * go, nil, 3.4 + 0.2 * go, 180 - 180 * turned * (go < 0.98 and 1 or 0))
+		local r = put("Recruit", rx + 13 * go, nil, -0.8 + 4.4 * go, 180 - 180 * turned * (go < 0.98 and 1 or 0))
 		local rp = (k < 0.97 or (go > 0.02 and go < 0.97)) and run(t, 10) or stand()
 		if k >= 0.97 and go <= 0.02 then
 			local s = span(t, 2.6, 3.0)
@@ -868,13 +875,13 @@ function Scenes.recruit()
 		end
 		act(r, rp)
 		-- второй стоит, потом опускает голову
-		local o = put("Rejected", rx, nil, -2, 180)
+		local o = put("Rejected", rx + 3.4, nil, 3.6, 180)
 		local op = k < 0.97 and run(t, 10.4) or stand()
 		op.Head = { -0.45 * span(t, 2.4, 3.1), 0, 0 }
 		act(o, op)
 		if t > PICK and go < 0.05 then
 			local pulse = 1.9 + 0.12 * sin(t * 6)
-			mark(Vector3.new(rx, ctx.floorAt(rx, 3.4) + 0.1, 3.4), pulse, 0.1)
+			mark(Vector3.new(rx, ctx.floorAt(rx, -0.8) + 0.1, -0.8), pulse, 0.1)
 		else
 			mark(nil, 1, 1)
 		end
@@ -975,7 +982,7 @@ function Scenes.golem()
 		-- разбег, высокий прыжок, меч обеими руками сверху вниз
 		local up = math.clamp((t - 0.5) / (HIT - 0.5), 0, 1)
 		local kx, kz = x0 - 10 + 4 * min(1, t / 0.5) + 4.8 * up, z0 + 7 - 2.4 * min(1, t / 0.5) - 3.2 * up
-		local h = t < HIT and sin(up * pi * 0.78) * 9.5 or max(0, 6 - 34 * (t - HIT) ^ 2 - 4 * (t - HIT))
+		local h = t < HIT and sin(up * pi * 0.78) * 11 or max(0, 6 - 34 * (t - HIT) ^ 2 - 4 * (t - HIT))
 		local a = put("King", kx, y + h, kz, yawTo(kx - 1, kz + 0.7, x0 + 2, z0 - 1))
 		local over = with(raised(), { RightArm = V(0.25, 1, -0.1), RightForeArm = V(-0.1, 0.9, -0.5), LeftArm = V(-0.4, 0.9, 0.15), LeftForeArm = V(0.35, 0.85, -0.1),
 			LeftUpLeg = V(-0.12, -0.35, 1), LeftLeg = V(-0.08, -1, -0.2), RightUpLeg = V(0.15, -1, -0.45), RightLeg = V(0.1, -0.3, -1), Spine02 = { 0.3, 0, 0 } })
@@ -993,7 +1000,7 @@ function Scenes.golem()
 		if t < HIT then
 			-- голем заносит кулаки навстречу
 			local b = put("Golem", x0 + 2, y, z0 - 1, yawTo(x0 + 2, z0 - 1, kx, kz), CFrame.Angles(0.1 * up, 0, 0))
-			act(b, { Head = { 0.5 * up, 0, 0 }, ArmR = { 1.2 + 1.4 * up, 0, 0.15 }, ArmL = { 1.0 + 1.3 * up, 0, -0.15 } })
+			act(b, { Head = { 0.5 * up, 0, 0 }, ArmR = { 0.9 + 0.5 * up, 0, 0.3 }, ArmL = { 0.7 + 0.3 * up, 0, -0.5 } })
 		else
 			put("Golem", 0, -300, 0, 0)
 		end
@@ -1020,12 +1027,14 @@ local FIRE, SMOKE = Color3.fromRGB(255, 120, 34), Color3.fromRGB(74, 66, 70)
 local WOUNDS = { { 38, 3 }, { 28, -7 }, { 20, 5 }, { 33, -2 } } -- высота и Z попаданий в стену
 
 local function burning(y, late)
+	local list = {}
 	for i, w in ipairs(WOUNDS) do
 		if i > (late or 0) then
-			smoke(Vector3.new(237, y + w[1], w[2]), 5, FIRE, 9, { fire = true, clear = 0.1, life = 0.9, speed = 5 })
-			smoke(Vector3.new(237, y + w[1] + 3, w[2]), 9, SMOKE, 7, { life = 3, speed = 8, spread = 18 })
+			table.insert(list, smoke(Vector3.new(237, y + w[1], w[2]), 5, FIRE, 9, { fire = true, clear = 0.1, life = 0.9, speed = 5 }))
+			table.insert(list, smoke(Vector3.new(237, y + w[1] + 3, w[2]), 9, SMOKE, 7, { life = 3, speed = 8, spread = 18 }))
 		end
 	end
+	return list
 end
 
 function Scenes.siege()
@@ -1060,7 +1069,7 @@ function Scenes.siege()
 		cue(t)
 		-- войско уже у стен, король впереди показывает мечом на Цитадель
 		local x = 203 + 1.6 * t
-		for i, at in ipairs({ { 6, -6 }, { 6, 7 }, { 2, -11 }, { 1, 11 }, { -1, -6 }, { -2, 6.4 }, { -5, -11 }, { 3, -16 }, { 4, 16 }, { -9, 13 } }) do
+		for i, at in ipairs({ { 6, -6 }, { 6, 7 }, { 2, -11 }, { 1, 11 }, { -1, -6 }, { -2, 6.4 }, { -5, -11 }, { 3, -16 }, { 4, 16 }, { 8, 19 } }) do
 			soldier(1, i, x + at[1], at[2], 1)
 		end
 		local a = put("King", x + 1, nil, 0.4, 0)
@@ -1088,7 +1097,7 @@ end
 
 function Scenes.fall()
 	local y = ctx.floorAt(208, 0)
-	burning(ctx.floorAt(225, 0))
+	local fires = burning(ctx.floorAt(225, 0))
 	local model = citadel()
 	local home = model and model:GetPivot()
 	for i = 1, 5 do -- дым, из которого потом поднимается меч
@@ -1110,6 +1119,10 @@ function Scenes.fall()
 	return function(t)
 		cue(t)
 		rocks(t)
+		-- стена с огнём уходит вниз: огонь не должен остаться висеть в воздухе
+		for _, e in ipairs(fires) do
+			e.Enabled = t < 0.9
+		end
 		-- Цитадель кренится и уходит вниз
 		if model then
 			local k = math.clamp((t - 0.3) / 2.6, 0, 1)

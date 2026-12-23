@@ -523,6 +523,9 @@ local function hornCheck(m, player)
 end
 
 local function sendState(m)
+	if not m.built then
+		return -- мир ждёт постройки или идёт заставка: ни баз, ни башен ещё нет, рассылать нечего
+	end
 	local now = os.clock()
 	local timeLeft = 0
 	if m.deadline then
@@ -1060,6 +1063,7 @@ local function playMatch(m)
 	m.buildingHpMult = Config.Army.buildingHpMult
 	Sim.buildBases(m)
 	Sim.startWar(m)
+	m.built = true
 	m.hornUsed = { false, false }
 	LaneDefense.setup(m, arena, {
 		Config = Config,
@@ -1766,7 +1770,7 @@ local function dropFromMatch(m, player, stillOnline)
 		else
 			m.messages[3 - side] = "Соперник вышел из матча. За его базу доигрывает бот."
 		end
-		if m.armies and m.phase ~= "ended" then
+		if m.built and m.phase ~= "ended" then -- до постройки боты встанут сами
 			fillBots(m, side, Config.Bot.default, left)
 		end
 		sendState(m)

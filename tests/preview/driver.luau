@@ -958,10 +958,12 @@ if SCENARIO == "matchintro" then
 		for name, a in pairs(require("MatchIntroStory").actors) do
 			if a.feet.Position.Y > -100 then
 				local out = {}
+				local shape = a.model:FindFirstChildWhichIsA("BasePart", true)
 				for _, b in ipairs(a.rig and a.rig.order or {}) do
 					table.insert(out, b.name .. "=" .. put(a.feet * CFrame.new(b.at) * b.turn * b.rest))
 				end
-				print("-- role|" .. Rules.role(name).model .. "|" .. put(a.model:GetPivot()) .. "|" .. table.concat(out, ";"))
+				print("-- role|" .. Rules.role(name).model .. "|" .. put(a.model:GetPivot()) .. "|" .. table.concat(out, ";")
+					.. "|" .. put(shape.CFrame) .. "|" .. shape.Size.X .. "," .. shape.Size.Y .. "," .. shape.Size.Z)
 			end
 		end
 		for _, m in ipairs(arena:GetChildren()) do

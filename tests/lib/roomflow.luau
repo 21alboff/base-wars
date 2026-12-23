@@ -299,7 +299,7 @@ SCENARIOS["2 на 2: приехали в разном порядке"] = functio
 			check("лишний бот", not BotHero.has(side, slot))
 		end
 	end
-	advance(35) -- заставка (игроки молчат, сервер ждёт до срока) и выбор класса позади, состояние матча разослано
+	advance(80) -- заставка (игроки молчат, сервер ждёт до срока) и выбор класса позади, состояние матча разослано
 	local id = last("State", p[1]).matchId
 	for i = 2, 4 do
 		check("все в одном матче", last("State", p[i]).matchId == id)
@@ -330,13 +330,16 @@ SCENARIOS["заставка: двое новичков, один пропуст�
 	local data = introProfiles({})
 	local cfg = ticket("duel", { { 1 }, { 2 } })
 	local a, b = enter(1, { data = cfg }), enter(2, { data = cfg })
-	check("матч начался", until_(playing, 20))
+	check("заставка началась", until_(introOn, 20))
 	advance(1)
 	check("обоим полная", introOn() and a:GetAttribute("MatchIntro") == "full" and b:GetAttribute("MatchIntro") == "full")
-	check("герои у своих алтарей", a.Character.PrimaryPart.Position.X * b.Character.PrimaryPart.Position.X < 0)
-	check("бить пока нельзя", require("Heroes").choosing(a) and require("Heroes").choosing(b))
+	local cast = workspace:FindFirstChild("MatchIntroCast")
+	check("действующие лица на месте", cast ~= nil and cast:FindFirstChild("King") ~= nil and cast:FindFirstChild("Citadel2") ~= nil and cast:FindFirstChild("Focus") ~= nil)
+	check("карта подгружается вокруг сцены", a.ReplicationFocus ~= nil and a.ReplicationFocus == cast:FindFirstChild("Focus"))
+	check("в истории свои расы", workspace:GetAttribute("MatchIntro") == "Kingdom|Midnight")
 	introDone(a)
 	advance(3)
+	check("пропустившему карта подгружается вокруг героя", a.ReplicationFocus == nil)
 	check("пропустивший ждёт второго", introOn() and a:GetAttribute("MatchIntro") == nil and b:GetAttribute("MatchIntro") == "full")
 	check("выбор класса ещё не открыт", workspace:GetAttribute("ClassPickUntil") == nil)
 	check("метка у пропустившего", data[1].introSeen == true and data[2].introSeen == false)
@@ -344,6 +347,9 @@ SCENARIOS["заставка: двое новичков, один пропуст�
 	advance(1)
 	check("оба готовы: начался выбор класса", not introOn() and workspace:GetAttribute("ClassPickUntil") ~= nil)
 	check("метка у обоих", data[2].introSeen == true)
+	check("после истории на карте ничего не осталось", workspace:FindFirstChild("MatchIntroCast") == nil)
+	check("герои у своих алтарей", a.Character.PrimaryPart.Position.X * b.Character.PrimaryPart.Position.X < 0)
+	check("бить пока нельзя", require("Heroes").choosing(a) and require("Heroes").choosing(b))
 	advance(15)
 	check("выбор позади, бить можно", not require("Heroes").choosing(a))
 end
@@ -368,12 +374,12 @@ SCENARIOS["заставка: соперник вышел посреди неё"]
 	introProfiles({})
 	local cfg = ticket("duel", { { 1 }, { 2 } })
 	local a, b = enter(1, { data = cfg }), enter(2, { data = cfg })
-	check("матч начался", until_(playing, 20))
+	check("заставка началась", until_(introOn, 20))
 	advance(2)
 	introDone(a)
 	leave(b)
 	advance(1)
-	check("оставшийся не ждёт", not introOn() and playing())
+	check("оставшийся не ждёт", not introOn() and until_(playing, 5))
 	check("за вышедшего встал бот", BotHero.has(2, 1))
 end
 
@@ -381,7 +387,7 @@ SCENARIOS["заставка: вышел единственный игрок"] = 
 	startServer("room")
 	introProfiles({})
 	local a = enter(1, { data = ticket("bot", { { 1 }, {} }) })
-	check("матч начался", until_(playing, 20))
+	check("заставка началась", until_(introOn, 20))
 	advance(2)
 	check("смотрит полную", a:GetAttribute("MatchIntro") == "full")
 	leave(a)
@@ -393,10 +399,11 @@ SCENARIOS["заставка: экран игрока молчит"] = function()
 	startServer("room")
 	introProfiles({})
 	local a = enter(1, { data = ticket("bot", { { 1 }, {} }) })
-	check("матч начался", until_(playing, 20))
-	advance(30)
+	check("заставка началась", until_(introOn, 20))
+	advance(70)
 	check("полная ещё идёт", introOn())
 	advance(12)
+	check("действующие лица убраны", workspace:FindFirstChild("MatchIntroCast") == nil)
 	check("дольше срока не ждём", not introOn() and a:GetAttribute("MatchIntro") == nil and playing())
 	local arena = workspace:FindFirstChild("Arena")
 	for _, m in ipairs(arena:GetChildren()) do
