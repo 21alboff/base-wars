@@ -1,5 +1,6 @@
 // Рисует способности и удары героев без Studio: настоящие StrikeFx, SkillShow и SkillPoses под заглушкой Roblox.
 //   LUAU=путь/luau PLAYWRIGHT=путь/node_modules/playwright node tests/preview/skillshow.mjs папка [фильтр]
+// Серпы (Fx.slash) здесь гладкими лентами, без рисунка, сетки камней не видны: их показывает attackfilm.py.
 // На каждую способность — папка кадров 20 в секунду и лист из шести кадров. Свечение приблизительное: в Roblox его даёт Bloom.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync, mkdtempSync } from "node:fs";
@@ -32,9 +33,14 @@ local LiteStub = { isOn = function() return ${lite} end, get = function(_, d) re
 local vm = getmetatable(Vector3.zero)
 local C0 = getmetatable(CFrame.new())
 local loaded = {}
+do
+	local real, shared = game, { WaitForChild = function(_, n) return n end }
+	local rep = { FindFirstChild = function() end, WaitForChild = function() return shared end }
+	game = { GetService = function(_, n) return n == "ReplicatedStorage" and rep or real:GetService(n) end }
+end
 local function require(n) return n == "LiteMode" and LiteStub or loaded[n] end
 do local I = getmetatable(workspace); I.Emit = function() end end
-` + mod("Fx", read("src/client/StrikeFx.lua")) + "loaded.StrikeFx = Fx\n" + mod("Zone", read("src/client/ZoneShow.lua")) + mod("Show", read("src/client/SkillShow.lua")) +
+` + mod("Shapes", read("src/shared/FxShapes.lua")) + "loaded.FxShapes = Shapes\n" + mod("Fx", read("src/client/StrikeFx.lua")) + "loaded.StrikeFx = Fx\n" + mod("Zone", read("src/client/ZoneShow.lua")) + mod("Show", read("src/client/SkillShow.lua")) +
   mod("LevelShow", read("src/client/LevelShow.lua")) + mod("Punch", read("src/client/HitPunch.lua")) + mod("P", read("src/shared/SkillPoses.lua")) + body + read("tests/preview/skillshow.luau");
 const file = join(mkdtempSync(join(tmpdir(), "show-")), "show.luau");
 writeFileSync(file, code);
@@ -60,8 +66,8 @@ for (const line of text.split("\n")) {
 
 // картинки эффектов рисует tools/textures/make_fx.py (нужны pillow и numpy)
 const texDir = mkdtempSync(join(tmpdir(), "fxtex-"));
-execFileSync("python3", [join(root, "tools/textures/make_fx.py"), texDir]);
-const TEX = Object.fromEntries(["leaf", "petal", "flower", "swirl", "glow"].map((n) => [n, "data:image/png;base64," +
+for (const f of ["make_fx.py", "make_slash.py"]) execFileSync("python3", [join(root, "tools/textures", f), texDir]);
+const TEX = Object.fromEntries(["leaf", "petal", "flower", "swirl", "glow", "puff"].map((n) => [n, "data:image/png;base64," +
   readFileSync(join(texDir, `Fx${n[0].toUpperCase()}${n.slice(1)}_color.png`)).toString("base64")]));
 
 const page = `<canvas id=c width=640 height=400></canvas><script>

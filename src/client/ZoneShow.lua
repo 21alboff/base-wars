@@ -19,7 +19,13 @@ local VOID = { core = rgb(240, 215, 255), main = rgb(150, 60, 235), edge = rgb(2
 local SAFE = { core = rgb(230, 255, 235), main = rgb(80, 230, 110), edge = rgb(180, 255, 150), accent = rgb(255, 240, 140), dark = rgb(10, 60, 30),
 	leaf = "leaf", leaves = { rgb(80, 230, 110), rgb(190, 255, 130), rgb(255, 235, 130) } }
 Zone.PAL = { fire = FIRE, void = VOID, safe = SAFE }
-local SPIKES = { rgb(222, 34, 20), rgb(255, 92, 24), rgb(190, 20, 24) }
+-- Камень с жаром изнутри (третий ролик 22.12): клыки, волны и глыбы существ. Опасное место по-прежнему
+-- показывают красный край и заливка CombatFeel.
+local SPIKES = { rgb(226, 200, 186), rgb(240, 158, 112), rgb(176, 146, 136) }
+local STONES = { rgb(226, 214, 204), rgb(196, 180, 170), rgb(160, 146, 140), rgb(240, 176, 134) }
+local DUST = rgb(218, 176, 146)
+local SLASH, BLADE = rgb(236, 142, 96), rgb(255, 246, 232)
+Zone.STONES, Zone.DUST, Zone.SLASH, Zone.BLADE = STONES, DUST, SLASH, BLADE
 
 local BIG = 16 -- круг шире — это обвал по всему лагерю, а не удар одного существа
 local safes = {} -- безопасные круги обвала: { center, radius, untilT }
@@ -43,6 +49,9 @@ end
 ------------------------------------------------------------------
 -- alive() -> false, когда метка исчезла (удар или сбитый замах): картинка гаснет сразу
 function Zone.warn(info, alive)
+	if info.kind == "circle" and not info.puddle and info.radius < 6 then
+		Zone.thrown = { at = os.clock(), center = info.center } -- сюда голем бросит валун (CreepShow)
+	end
 	local LONG = 6 -- метка живёт меньше, конец решает alive
 	if info.kind == "circle" then
 		local pal = info.puddle and VOID or FIRE
@@ -67,7 +76,11 @@ function Zone.warn(info, alive)
 		for i = 0, 5 do
 			Fx.after(i * 0.3, function()
 				if alive() then
-					Fx.blade({ a = a, b = b, width = w * 0.32, color = FIRE.main, core = FIRE.core, life = 0.55, draw = 0.6, tail = 0.35, chase = 0.9, alive = alive })
+					-- земля трескается дорожкой к герою: камешки подпрыгивают один за другим
+					for j = 0, Fx.n(5) - 1 do
+						local at = info.ground(a:Lerp(b, (j + Fx.rand(0.2, 0.8)) / Fx.n(5)) + cf.RightVector * w * Fx.rand(-0.35, 0.35))
+						Fx.chunks({ center = at, floor = at.Y, count = 1, size = 0.6, speed = 1.5, up = 9, colors = STONES, delay = j * 0.06 })
+					end
 					Fx.leaves({ center = a:Lerp(b, Fx.rand(0.1, 0.9)), pal = FIRE, count = 3, points = 1, spread = w * 0.4, speed = 3, rise = 4, size = 0.6 })
 				end
 			end)
@@ -110,34 +123,34 @@ end
 
 local strike = {}
 
--- Кулаки голема в землю: шипы кольцом от его ног к краю зоны. Бросок (маленький круг) — венец из одной точки.
+-- Кулаки голема в землю: каменные клыки кольцом от его ног к краю зоны и разлёт глыб. Маленький круг — упавший валун.
 function strike.slam(info)
 	local r, c = info.radius, info.center
 	if r > BIG then
 		-- обвал: шипы по всему лагерю, кроме безопасных кругов
-		Fx.crown({ center = c, r = r * 0.95, inner = 1, count = 26, h = 6.5, w = 2, colors = SPIKES, pal = FIRE, life = 1.2, spread = 0.3, ground = info.ground, skip = isSafe })
+		Fx.crown({ center = c, r = r * 0.95, inner = 1, count = 26, h = 6.5, w = 2, colors = SPIKES, chips = STONES, pal = FIRE, life = 1.2, spread = 0.3, ground = info.ground, skip = isSafe })
 		burstLeaves(c, r, 40)
 		return
 	end
-	local thrown = r < 6
-	Fx.crown({ center = c, r = r * (thrown and 0.75 or 0.88), inner = thrown and 0 or r * 0.45, count = thrown and 8 or 14, h = thrown and 5.5 or 4.6, w = 1.5, colors = SPIKES, pal = FIRE, life = 1, ground = info.ground })
-	Fx.swirl({ cf = discFrame(info), r = r * 1.05, color = FIRE.main, life = 0.7, open = 0.12, speed = -260, alpha = 0.9 })
-	local plane = discFrame(info)
-	Fx.quad({ tex = Fx.TEX.glow, color = FIRE.main, life = 0.45, emission = 1, step = function(k)
-		return plane, r * 2.6, 0.9 * (1 - k)
-	end })
-	burstLeaves(c, r, 20)
+	if r < 6 then -- валун голема: ком разбивается о землю
+		Fx.boom({ center = c, r = r * 0.95, count = 16, chips = 12, colors = STONES, dust = DUST, ground = info.ground })
+		burstLeaves(c, r, 10)
+	else
+		Fx.crown({ center = c, r = r * 0.86, inner = r * 0.45, count = 13, h = 5, w = 1.6, colors = SPIKES, chips = STONES, pal = FIRE, life = 1.05, ground = info.ground })
+		Fx.boom({ center = c, r = r * 0.9, count = 18, size = r * 0.17, colors = STONES, dust = DUST, ground = info.ground })
+		Fx.swirl({ cf = discFrame(info), r = r * 1.05, color = FIRE.main, life = 0.6, open = 0.12, speed = -260, alpha = 0.55 })
+		burstLeaves(c, r, 12)
+	end
 	Fx.light(up(c, 3), FIRE.main, r * 3, 0.5)
 end
 
--- Размах дубиной: огненный тесак по всей полосе справа налево, за ним тёмный край и листья
+-- Размах дубиной: рисованный серп по всей полосе справа налево, с него срываются пыль, камни и листья
 function strike.sweep(info)
 	local cf = flatFrame(info.cf)
 	local l = info.size.Z
 	local pivot = cf * CFrame.new(0, 0, l / 2)
-	Fx.arc({ cf = pivot, r = l * 0.68, r1 = l * 0.8, y = 2.2, from = -88, to = 88, tilt = 7, width = l * 0.42, color = SPIKES[1], core = false, life = 0.6, draw = 0.35, tail = 0.45 })
-	Fx.arc({ cf = pivot, r = l * 0.78, r1 = l * 0.92, y = 2.2, from = -92, to = 92, tilt = 7, width = l * 0.2, color = FIRE.main, core = FIRE.core, life = 0.6, draw = 0.35, tail = 0.45 })
-	Fx.arc({ cf = pivot, r = l * 0.5, r1 = l * 0.62, y = 2, from = -70, to = 95, tilt = 7, width = 0.9, color = FIRE.dark, dark = true, life = 0.7, delay = 0.04, draw = 0.35 })
+	Fx.slash({ cf = pivot, r = l * 0.7, r1 = l * 0.84, y = 2.4, from = -84, to = 84, tilt = 7, width = l * 0.4, color = SLASH, core = BLADE, dust = DUST, colors = STONES, chip = 0.6, life = 0.62, grow = 0.16, spots = 10 })
+	Fx.slash({ cf = pivot, r = l * 0.5, r1 = l * 0.6, y = 1.7, from = -78, to = 84, tilt = 7, width = l * 0.18, color = FIRE.dark, core = SPIKES[2], colors = false, life = 0.6, grow = 0.18, delay = 0.03 })
 	for i = -2, 2 do
 		local a = math.rad(i * 34)
 		Fx.after((i + 2) * 0.045, function()
@@ -147,20 +160,31 @@ function strike.sweep(info)
 	Fx.light(cf * Vector3.new(0, 3, 0), FIRE.main, 26, 0.45)
 end
 
--- Разбег: шипы вырастают по полосе вслед за бегущим зверем. time — сколько он бежит
+-- Разбег: каменная гряда идёт по полосе вслед за бегущим зверем. time — сколько он бежит
 function strike.charge(info, time)
 	local cf = flatFrame(info.cf)
 	local l = info.size.Z
-	local a, b = cf * Vector3.new(0, 0, l / 2 - 2), cf * Vector3.new(0, 0, -l / 2 + 1)
-	Fx.thorns({ a = a, b = b, time = time or 0.4, delay = 0.08, width = info.size.X * 0.42, gap = 1.6, h = 3.4, colors = SPIKES, pal = FIRE, life = 0.75, ground = info.ground })
+	Fx.wave({ cf = cf * CFrame.new(0, 0, l / 2 - 1), length = l - 1.5, width = info.size.X * 1.1, h = 3.7, count = 30, time = time or 0.4, delay = 0.07, colors = STONES, dust = DUST, ground = info.ground })
 end
 
--- Рёв: от тролля раскручивается смерч, по кругу разлетаются листья
+-- Рёв: вокруг тролля раскручиваются серпы ветра, по кругу разлетаются пыль, камни и листья
 function strike.roar(info)
 	local r, c = info.radius, info.center
-	Fx.swirl({ cf = discFrame(info), r = r, color = FIRE.main, life = 1.1, open = 0.25, speed = -300, alpha = 0.9 })
-	Fx.vortex({ center = c, r = r * 0.7, r0 = r * 0.26, h = 10, life = 1.1, pal = FIRE, colors = FIRE.leaves, bands = 9, width = 2, alpha = 0.8 })
-	burstLeaves(c, r * 0.5, 26)
+	Fx.swirl({ cf = discFrame(info), r = r, color = FIRE.main, life = 1.1, open = 0.25, speed = -300, alpha = 0.5 })
+	-- рёв раскручивает вокруг тролля серпы ветра с пылью: каждый следующий выше и шире
+	for i = 0, Fx.n(7) - 1 do
+		local a = i * 137
+		Fx.slash({ cf = CFrame.new(c), r = r * (0.26 + 0.035 * i), r1 = r * (0.42 + 0.05 * i), y = 0.8 + i * 1.25, from = a, to = a + 160, tilt = Fx.rand(-7, 7), width = 1.7 + 0.12 * i, color = i % 2 == 0 and SLASH or SPIKES[1], core = BLADE,
+			dust = DUST, colors = i % 2 == 0 and STONES or false, chip = 0.5, life = 0.55, grow = 0.16, delay = i * 0.09, spots = 5 })
+	end
+	burstLeaves(c, r * 0.5, 16)
+	for i = 1, Fx.n(10) do -- рёв сдувает пыль и камешки кольцом
+		local a = i / Fx.n(10) * 6.283
+		local dir = Vector3.new(math.cos(a), 0, math.sin(a))
+		local at = info.ground(c + dir * r * 0.4)
+		Fx.puffs({ at = up(at, 0.7), color = DUST, count = 4, size = 3.4, speed = 10, alpha = 0.8 })
+		Fx.chunks({ center = at, floor = at.Y, count = 2, size = 0.7, speed = r, up = 8, dir = dir, colors = STONES })
+	end
 end
 
 function Zone.strike(name, info, time)

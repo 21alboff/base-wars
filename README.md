@@ -82,6 +82,10 @@ src/shared/WalkBob.lua             — покачивание камеры в т
 src/shared/LevelUpRules.lua        — показ опыта и нового уровня героя: наполнение полоски, пауза перед взрывом, прибавка (проверяет tests/levelup.luau)
 src/client/XpShow.lua              — опыт, каким его видит игрок: ждёт шарики и праздник; окно выбора усиления открывается после него
 src/client/LevelUpFX.client.lua    — шарики опыта, свечение, конфетти, надпись «УРОВЕНЬ N!» и прибавка; столб света и кольца — LevelShow.lua (проверка: render.py levelup)
+src/client/BeastPose.lua          — движения волка, вожака и кабана: лапы ставятся на место и не скользят (шаг, рысь, бег, повороты), дорожки поз атак и рева; зовут CreepLife и TrialBoss. Кости ставит tools/hdcloud/creep_sculpt.py, проверка: python3 tests/preview/creeps.py ПАПКА out.png --poses Creep_Wolf
+src/client/GiantPose.lua          — то же для голема и тролля: тяжелый шаг, топот, рев с ударом о землю
+src/client/CreepShow.lua          — удары существ лагерей и арены: замах, удар, топот, рев; в показе перед боем камни не летят, только волна и пыль; зовут CreepLife и TrialBoss. Ролик без Studio: python3 tests/preview/attackfilm.py
+src/shared/FxShapes.lua           — запасные формы камней, клыка и кристалла для эффектов; лепит tools/hdcloud/fx_sculpt.py, сам файл не править. Рисунок серпов и пыли: tools/textures/make_slash.py
 src/client/ZoneShow.lua            — опасные зоны: вихрь и листья в замахе, шипы, огненный тесак и смерч в ударе, лужа тьмы, безопасный купол; зовёт CombatFeel (проверяет tests/zones.py, ролики — skillshow.mjs папка zone.)
 src/shared/WeaponShapes.lua        — размеры частей оружия (пишет tools/hdcloud/weapon_sculpt.py)
 src/shared/HandGrip.lua             — где у аватара ладонь: по точке хвата кисти, а не по её размеру

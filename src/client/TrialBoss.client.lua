@@ -20,6 +20,9 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Bank = require(Shared:WaitForChild("SoundBank"))
 local Bosses = require(Shared:WaitForChild("TrialBosses"))
 local Map = require(Shared:WaitForChild("ArenaMap"))
+local Beast = require(script.Parent:WaitForChild("BeastPose")) -- походка и рев зверей
+local Giant = require(script.Parent:WaitForChild("GiantPose")) -- шаг и рев великанов
+local Creep = require(script.Parent:WaitForChild("CreepShow")) -- удар о землю, рев, топот
 local Crowd = require(script.Parent:WaitForChild("ArenaCrowd"))
 local LiteMode = require(script.Parent:WaitForChild("LiteMode"))
 local UiFit = require(script.Parent:WaitForChild("UiFit"))
@@ -117,94 +120,6 @@ local function dust(pos, count, width)
 	puff:Emit(amount(count))
 end
 
--- волна пыли во все стороны от босса
-local WAVE = 12
-local wave = {}
-for i = 1, WAVE do
-	local a = Instance.new("Attachment")
-	a.Name = "BossWave" .. i
-	a.Parent = workspace.Terrain
-	wave[i] = {
-		at = a,
-		pe = smoke(a, {
-			EmissionDirection = Enum.NormalId.Front,
-			Size = NumberSequence.new(2.5, 7),
-			Transparency = NumberSequence.new(0.25, 1),
-			Lifetime = NumberRange.new(0.7, 1.2),
-			Speed = NumberRange.new(26, 40),
-			SpreadAngle = Vector2.new(14, 14),
-			Drag = 1.5,
-		}),
-	}
-end
-local ring = ghost("Ring", Vector3.new(0.2, 1, 1), CFrame.new(0, -500, 0))
-ring.Shape = Enum.PartType.Cylinder
-ring.Material = Enum.Material.Neon
-ring.Color = Color3.fromRGB(255, 226, 180)
-local ringAge, ringSpan = nil, 34
-
-local function blast(pos, big)
-	for i, w in ipairs(wave) do
-		local a = i / WAVE * 2 * math.pi
-		local dir = Vector3.new(math.cos(a), 0.06, math.sin(a))
-		local from = pos + Vector3.new(0, 1.2, 0)
-		w.at.WorldCFrame = CFrame.lookAt(from + dir * 2, from + dir * 3)
-		w.pe:Emit(amount(big and 5 or 2))
-	end
-	ring.CFrame = CFrame.new(pos + Vector3.new(0, 0.2, 0)) * CFrame.Angles(0, 0, math.rad(90))
-	ringAge, ringSpan = 0, big and 34 or 20
-end
-
--- камешки подпрыгивают на песке от гула
-local pebbles = {}
-local function jumpPebble(center)
-	if #pebbles >= amount(14) then
-		return
-	end
-	local s = rng:NextNumber(0.25, 0.6)
-	local p = ghost("Pebble", Vector3.new(s, s, s),
-		CFrame.new(center + Vector3.new(rng:NextNumber(-16, 16), s / 2, rng:NextNumber(-14, 18))) * CFrame.Angles(rng:NextNumber(0, 6), rng:NextNumber(0, 6), 0))
-	p.Color, p.Material, p.Transparency = Color3.fromRGB(150, 124, 86), Enum.Material.Slate, 0
-	table.insert(pebbles, { part = p, v = -rng:NextNumber(9, 22), floor = center.Y + s / 2, rest = nil })
-end
-
-local function stepEffects(dt)
-	for i = #pebbles, 1, -1 do
-		local b = pebbles[i]
-		if b.rest then
-			b.rest -= dt
-			if b.rest <= 0 then
-				b.part:Destroy()
-				table.remove(pebbles, i)
-			end
-		else
-			b.v += 90 * dt
-			local cf = b.part.CFrame + Vector3.new(0, -b.v * dt, 0)
-			if cf.Y <= b.floor then
-				cf = cf + Vector3.new(0, b.floor - cf.Y, 0)
-				if b.v > 14 then
-					b.v = -b.v * 0.25 -- один-два отскока
-				else
-					b.rest = 1.2
-				end
-			end
-			b.part.CFrame = cf * CFrame.Angles(dt * 5, 0, dt * 3)
-		end
-	end
-	if ringAge then
-		ringAge += dt
-		local a = ringAge / 0.55
-		if a >= 1 then
-			ringAge = nil
-			ring.Transparency = 1
-		else
-			local d = 4 + ringSpan * (1 - (1 - a) * (1 - a))
-			ring.Size = Vector3.new(0.2, d, d)
-			ring.Transparency = 0.55 + 0.45 * a
-		end
-	end
-end
-
 ------------------------------------------------------------------
 -- Копии просыпающихся существ
 ------------------------------------------------------------------
@@ -276,15 +191,53 @@ local function buildPuppet(model, pup)
 	end
 	copy.Parent = fx
 	pup.model, pup.home = copy, rig.ground
+	-- зверь с новыми костями идёт на своих лапах: колени, спина, пасть. Старая модель — как раньше
+	local hd = copy:FindFirstChild("HD")
+	if Bosses.isGiant(rig.look) then
+		pup.giant = { kind = rig.look, height = rig.height, phase = 0.1, onStep = function(at, power)
+			Creep.stomp(at, 0.75 * power, rig.ground.Y, true)
+			pup.stepped = at
+		end }
+	end
+	if hd and not Bosses.isGiant(rig.look) then
+		local boar = rig.look == "boar"
+		local bones = Bosses.bones(hd, rig.look, copy.PrimaryPart.CFrame, Beast.skeleton(boar).at)
+		pup.beast = bones and Beast.actor(copy, boar, rig.scale, bones)
+		if pup.beast then
+			pup.beast.onStep = function(_, at, fast)
+				if fast > 0.3 then
+					Creep.paw(Vector3.new(at.X, rig.ground.Y, at.Z), -rig.ground.LookVector, rig.scale, true)
+				end
+			end
+		end
+	end
+end
+
+-- Пасть: откуда идёт рев и куда. У зверя голова задрана, у великана — над плечами
+local MOUTH = { wolf = { 0.55, -2.9, 14 }, boar = { 0.2, -2.6, 8 }, golem = { 3, -1.6, 0 }, troll = { 2.7, -1.8, 0 } }
+local function mouthOf(rig)
+	local m = MOUTH[rig.look] or MOUTH.wolf
+	return rig.ground * CFrame.new(0, rig.height + m[1] * rig.scale, m[2] * rig.scale) * CFrame.Angles(math.rad(m[3]), 0, 0)
 end
 
 -- away — сколько стадов ещё идти до своего места, act — шаг, рёв или топот
-local function posePuppet(pup, k, act, away)
+local STILL = { __index = function()
+	return CFrame.identity
+end }
+local function posePuppet(pup, k, act, away, dt)
 	local rig = pup.rig
 	rig.ground = pup.home * CFrame.new(0, 0, away or 0)
-	local moves = Bosses.pose(rig, 1, act)
+	local moves
+	if pup.beast then
+		local stand = CFrame.new(0, rig.height, 0)
+		moves = setmetatable({ Body = stand * Beast.act(pup.beast, rig.ground * stand, os.clock(), dt, act.roarAge) }, STILL)
+	elseif pup.giant then
+		moves = Giant.act(pup.giant, rig.ground, os.clock(), dt, act.roarAge, act.lift, act.step)
+	else
+		moves = Bosses.pose(rig, 1, act)
+	end
 	workspace:BulkMoveTo(rig.parts, Bosses.places(rig, moves), Enum.BulkMoveMode.FireCFrameChanged)
-	if rig.bones then
+	if rig.bones and not pup.beast then
 		Bosses.bend(rig.bones, moves)
 	end
 	for _, lid in ipairs(pup.lids) do
@@ -722,9 +675,16 @@ local function filmCamera(s, t)
 		look = boss + Vector3.new(0, high * 0.42, 0)
 	else
 		-- 6. рёв: герои маленькие на переднем плане, вокруг встаёт вся арена
+		--    зверь невысок: камера низко и рядом с ним, иначе рев и удар о песок теряются вдали
+		local beast = not Bosses.isGiant(s.model:GetAttribute("Look"))
 		eye = Vector3.new(at.X, s.floor.Y, s.floor.Z) + Vector3.new(-3, 7.6, -11)
 		look = boss + Vector3.new(0, high * 0.62 + 1, 0)
 		fov = 56
+		if beast then
+			local far = high * 1.25 + 4.5 + (s.wide or 0)
+			eye = boss + Vector3.new(-far * 0.5, high * 0.8, -far)
+			look = boss + Vector3.new(0.4, high * 0.5, 0)
+		end
 	end
 	local camera = workspace.CurrentCamera
 	camera.CFrame = CFrame.lookAt(eye, look)
@@ -814,9 +774,6 @@ local function stepShow(s, dt)
 		end)
 		if rumbling then
 			feel("Rumble", 0.05 + 0.16 * part(t, T.rumble), 0.15)
-			if rng:NextNumber() < dt * 14 then
-				jumpPebble(s.center)
-			end
 		end
 	end
 
@@ -844,28 +801,26 @@ local function stepShow(s, dt)
 		end
 		once(s, "step" .. i, t, at, function()
 			if giant and boss then
-				dust(boss + Vector3.new(0, 0, -1), 12, 6)
+				Creep.stomp(boss + Vector3.new(side * -1.2, 0, -1), 1, boss.Y, true)
 				feel("Rumble", 0.55, 0.25)
 				Bank.at("BossStep", boss, { near = 30, pitch = 0.8, important = true })
 			end
 		end)
 	end
+	local shout = T.roar[1] + (T.roar[2] - T.roar[1]) * 0.36
 	for model, pup in pairs(puppets) do
 		if pup.rig then
 			local late = (pup.order - 1) * Bosses.WAKE_STAGGER
 			local a = part(t - late, T.walk)
-			local away, phase, stride, count = Bosses.walk(pup.rig, a)
+			local away, phase, stride = Bosses.walk(pup.rig, a)
 			posePuppet(pup, a, { roar = roar > 0 and roar or nil, lift = lift > 0 and lift or nil, step = side,
-				walk = phase, stride = a > 0 and stride or 0 }, away)
-			if a > 0 and a < 1 and count ~= (pup.count or 0) then -- ступня встала
-				pup.count = count
-				if Bosses.isGiant(pup.rig.look) then
-					dust(pup.rig.ground.Position, 8, 5)
-					if model == s.model then
-						feel("Rumble", 0.3, 0.16)
-						Bank.at("BossStep", pup.rig.ground.Position, { near = 40, volume = 0.9, pitch = 0.85, important = true })
-					end
+				roarAge = t - shout + Beast.SLAM_AT, walk = phase, stride = a > 0 and stride or 0 }, away, dt)
+			if pup.stepped then -- ступня встала
+				if model == s.model and a > 0 and a < 1 then
+					feel("Rumble", 0.35, 0.16)
+					Bank.at("BossStep", pup.stepped, { near = 40, volume = 0.9, pitch = 0.85, important = true })
 				end
+				pup.stepped = nil
 			end
 		end
 	end
@@ -895,17 +850,34 @@ local function stepShow(s, dt)
 		end
 	end)
 
-	-- рёв: босс наклоняется, волна пыли, факелы вспыхивают
-	local shout = T.roar[1] + (T.roar[2] - T.roar[1]) * 0.36
+	-- рёв: зверь встаёт на дыбы и бьёт лапами о песок, великан топает; волна пыли, факелы вспыхивают
+	local pup = puppets[s.model]
+	local act = pup and pup.rig and { s = pup.rig.scale, big = giant, floor = pup.home.Y, len = 0.42, time = 0.6, cf = function()
+		return pup.rig.ground
+	end, hit = giant and (pup.home * CFrame.new(0, 0, -5)).Position or nil, mouth = function()
+		return mouthOf(pup.rig)
+	end }
+	once(s, "gather", t, shout - 0.42, function()
+		if act then
+			Creep.gather(act)
+		end
+	end)
+	once(s, "howl", t, shout + 0.12, function()
+		if act then
+			Creep.howl(act)
+		end
+	end)
 	once(s, "roar", t, shout, function()
 		if boss then
 			voice(s.model)
-			blast(boss, giant)
+			if act then
+				Creep.slam(act)
+			end
 			Crowd.mood("cheer")
 			Crowd.wave()
 			Bank.at("CrowdRoar", s.center, { near = 90, far = 400, life = 5, fade = 1.5, important = true })
-			feel("Rumble", giant and 0.8 or 0.4, 0.7)
-			feel("Kick", 0, 2, giant and 9 or 5)
+			feel("Rumble", giant and 0.9 or 0.65, 0.8)
+			feel("Kick", 0, 2, giant and 10 or 7)
 		end
 	end)
 	if s.torches then
@@ -1027,26 +999,21 @@ local function stepCrowd(dt)
 	end
 end
 
-local stepAt = {} -- [модель] = когда следующий шаг
+-- Пыль под ступнёй рисует CreepLife и отмечает шаг атрибутом Footfall; здесь звук и дрожь камеры
+local stepAt = {} -- [модель] = последний услышанный шаг
 local function stepGiants()
 	if not run or run.intro then
 		return
 	end
-	local now = os.clock()
 	for _, m in ipairs(monsters()) do
-		local root = m.PrimaryPart
-		local hum = m:FindFirstChildOfClass("Humanoid")
-		if root and hum and hum.Health > 0 and Bosses.isGiant(m:GetAttribute("Look")) then
-			local v = root.AssemblyLinearVelocity
-			if v.X * v.X + v.Z * v.Z > 16 and now >= (stepAt[m] or 0) then
-				stepAt[m] = now + 0.55
-				local foot = (root.CFrame * CFrame.new(0, -(m:GetAttribute("RootHeight") or 5), 0)).Position
-				dust(foot, 4, 4)
-				local cam = workspace.CurrentCamera
-				local near = cam and math.clamp(1 - (cam.CFrame.Position - foot).Magnitude / 60, 0, 1) or 0
-				feel("Rumble", 0.16 * near, 0.12)
-				Bank.at("BossStep", foot, { volume = 0.5, pitch = 0.9, life = 2 })
-			end
+		local at, root = m:GetAttribute("Footfall"), m.PrimaryPart
+		if at and at ~= stepAt[m] and root then
+			stepAt[m] = at
+			local foot = (root.CFrame * CFrame.new(0, -(m:GetAttribute("RootHeight") or 5), 0)).Position
+			local cam = workspace.CurrentCamera
+			local near = cam and math.clamp(1 - (cam.CFrame.Position - foot).Magnitude / 60, 0, 1) or 0
+			feel("Rumble", 0.2 * near, 0.12)
+			Bank.at("BossStep", foot, { volume = 0.5, pitch = 0.9, life = 2 })
 		end
 	end
 end
@@ -1150,7 +1117,14 @@ StateEvent.OnClientEvent:Connect(function(state)
 		local m = mainMonster()
 		if m and m.PrimaryPart then -- время вышло: тот же рёв, что на выходе
 			voice(m, 1.2)
-			blast(m.PrimaryPart.Position - Vector3.new(0, m:GetAttribute("RootHeight") or 3, 0), true)
+			local floor = m.PrimaryPart.Position.Y - (m:GetAttribute("RootHeight") or 3)
+			local c = { s = m:GetAttribute("Scale") or 1, big = Bosses.isGiant(m:GetAttribute("Look")), floor = floor, time = 0.7, cf = function()
+				return m.PrimaryPart.CFrame
+			end, mouth = function()
+				return mouthOf({ look = m:GetAttribute("Look"), scale = m:GetAttribute("Scale") or 1, height = 0, ground = m.PrimaryPart.CFrame })
+			end }
+			Creep.slam(c)
+			Creep.howl(c)
 			feel("Rumble", 0.7, 0.8)
 		end
 	end
@@ -1212,7 +1186,6 @@ RunService:BindToRenderStep("TrialBoss", Enum.RenderPriority.Camera.Value + 1, f
 	if show then
 		stepShow(show, dt)
 	end
-	stepEffects(dt)
 	stepCrowd(dt)
 	stepSleepers(dt)
 end)

@@ -21,8 +21,11 @@ def skin(rig, mats=None):
     P = np.c_[rig.P @ FLIP, np.ones(len(rig.P))]
     if not mats:
         return P[:, :3]
-    names = [rig.g.nodes[j].name for j in rig.skin.joints]
-    M = np.stack([mats[n] for n in names])
+    def move(j):  # кость, которой в позе нет (колено у спящего босса), идёт за старшей
+        while rig.g.nodes[j].name not in mats:
+            j = rig.parent[j]
+        return mats[rig.g.nodes[j].name]
+    M = np.stack([move(j) for j in rig.skin.joints])
     out = np.zeros((len(P), 4))
     for k in range(4):
         out += rig.W[:, k:k + 1] * np.einsum("nij,nj->ni", M[rig.J[:, k]], P)
@@ -106,7 +109,10 @@ def bundle(name):
         src = open(os.path.join(ROOT, path), encoding="utf8").read()
         return render.REQ.sub(lambda m: '__req("%s")' % (re.findall(r'"([A-Za-z_]\w*)"', m[1]) or re.findall(r"\.([A-Za-z_]\w*)", m[1]))[-1], src)
     mods = {k: render.MODULES[k] for k in ("Config", "HeroCombat", "MapGeo", "Kit", "HDModels", "Creeps", "CreepShapes", "Sight", "TreeTrunks") if k in render.MODULES}
-    mods["StrikeFx"], mods["HitPunch"] = "src/client/StrikeFx.lua", "src/client/HitPunch.lua"
+    mods["StrikeFx"], mods["HitPunch"], mods["FxShapes"] = "src/client/StrikeFx.lua", "src/client/HitPunch.lua", "src/shared/FxShapes.lua"
+    mods["ZoneShow"], mods["CreepShow"] = "src/client/ZoneShow.lua", "src/client/CreepShow.lua"
+    mods["BeastPose"] = "src/client/BeastPose.lua"
+    mods["GiantPose"] = "src/client/GiantPose.lua"
     mods["CreepLife"], mods["CreepBars"] = "src/client/CreepLife.client.lua", "src/client/CreepBars.client.lua"
     mods["CampLabels"] = "src/client/CampLabels.client.lua"
     out = [fix("tests/preview/shim.luau"), """
@@ -142,7 +148,15 @@ def poses(src, out, size, name):
     if res.returncode:
         sys.exit(res.stdout + res.stderr)
     frames, low = [], []
+    at = {rig.g.nodes[j].name: np.linalg.inv(m)[:3, 3] @ FLIP for j, m in zip(rig.skin.joints, rig.IBM)}
     for line in res.stdout.strip().splitlines():
+        if line.startswith("SKEL "):
+            n, up, *p = line.split()[1:]
+            node = [i for i in rig.skin.joints if rig.g.nodes[i].name == n]
+            if not node:
+                sys.exit("%s: в модели нет кости %s" % (name, n))
+            if np.abs(at[n] - np.array(p, float)).max() > 0.002 or rig.g.nodes[rig.parent[node[0]]].name != up:
+                sys.exit("%s: кость %s в модели и в BeastPose стоит по-разному" % (name, n))
         if "|" not in line:
             continue
         label, rest = line.split("|", 1)
@@ -158,7 +172,7 @@ def poses(src, out, size, name):
         if ground:
             h, sx, sz = map(float, ground.split())
             V = skin(rig, mats)
-            feet = np.char.startswith(np.array([rig.g.nodes[j].name for j in rig.skin.joints])[rig.J[np.arange(len(V)), rig.W.argmax(1)].astype(int)], "Leg")
+            feet = np.char.startswith(np.array([rig.g.nodes[j].name for j in rig.skin.joints])[rig.J[np.arange(len(V)), rig.W.argmax(1)].astype(int)], "Paw" if any(m.get("PawFL") is not None for _, m in frames) else "Leg")
             over = (V[:, 1] - h - sx * V[:, 0] - sz * V[:, 2])[feet]
             low.append((over.min(), label))
     V0 = skin(rig)

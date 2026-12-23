@@ -73,9 +73,27 @@ function TrialBosses.phoneTop(viewport, inset)
 	return { timer = top, bar = top + 31, width = math.clamp(viewport.X - 490, 220, 420) }
 end
 
+-- Доля пути зверя за долю времени a: бег, торможение, шаг, остановка. Кадр: { время, скорость }
+local RUSH = { { 0, 1 }, { 0.5, 1 }, { 0.72, 0.3 }, { 0.92, 0.26 }, { 1, 0 } }
+local function rushed(a)
+	local sum = 0
+	for i = 2, #RUSH do
+		local p, q = RUSH[i - 1], RUSH[i]
+		local t = math.clamp(a, p[1], q[1]) - p[1]
+		sum += t * p[2] + (q[2] - p[2]) * t * t / (q[1] - p[1]) / 2
+	end
+	return sum
+end
+function TrialBosses.rush(a)
+	return rushed(a) / rushed(1)
+end
+
 -- Выход из ворот, доля пути a от 0 до 1: сколько стадов осталось до места, фаза и размах шага
 function TrialBosses.walk(rig, a)
 	local done = TrialBosses.WALK * (a < 0.8 and a * 1.111 or 0.8889 + 0.1111 * (1 - (1 - (a - 0.8) / 0.2) ^ 2))
+	if not TrialBosses.isGiant(rig.look) then -- зверь вылетает из темноты бегом, сбавляет до шага и встаёт
+		done = TrialBosses.WALK * TrialBosses.rush(a)
+	end
 	local step = (rig.height * 0.9 + 1) * (TrialBosses.isGiant(rig.look) and 1 or 1.7) -- длина шага от роста
 	return TrialBosses.WALK - done, done / step * math.pi, math.clamp((1 - a) / 0.15, 0, 1), math.floor(done / step + 0.5)
 end
@@ -254,13 +272,15 @@ end
 -- Поза на модели
 ------------------------------------------------------------------
 -- Поворот костей подробной модели в покое, в осях туловища frame. nil — кости ещё не доехали с сервера.
-function TrialBosses.bones(hd, look, frame)
+-- names — какие кости нужны ({ [имя] = что угодно }), без него — кости суставов.
+function TrialBosses.bones(hd, look, frame, names)
+	names = names or JOINTS[look]
 	local list, n, need = {}, 0, 0
-	for _ in pairs(JOINTS[look]) do
+	for _ in pairs(names) do
 		need += 1
 	end
 	for _, d in ipairs(hd:GetDescendants()) do
-		if d:IsA("Bone") and JOINTS[look][d.Name] then
+		if d:IsA("Bone") and names[d.Name] then
 			local cf, host = d.CFrame, d.Parent
 			while host:IsA("Bone") do
 				cf = host.CFrame * cf
@@ -322,8 +342,8 @@ end
 -- у копии в показе, на EYES_AT пропадают. body — место туловища стоящего; name — имя модели (TrialBosses.model).
 local rgb = Color3.fromRGB
 local LIDS = { -- глаз: в сторону, вверх, вперёд; размер века; цвет
-	Creep_Wolf = { 0.37, 0.7, -2.4, 0.42, rgb(78, 96, 126) },
-	Creep_WolfLeader = { 0.37, 0.7, -2.4, 0.42, rgb(48, 45, 56) },
+	Creep_Wolf = { 0.27, 0.72, -2.36, 0.4, rgb(112, 122, 140) },
+	Creep_WolfLeader = { 0.27, 0.72, -2.36, 0.4, rgb(66, 62, 74) },
 	Creep_Boar = { 0.5, 0.46, -2.5, 0.56, rgb(132, 70, 34) },
 	Creep_Troll = { 0.5, 3.03, -1.64, 0.62, rgb(78, 140, 38) },
 }
