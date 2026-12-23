@@ -350,6 +350,9 @@ end
 
 function MidnightLand.build(ctx, parent)
 	lookAll()
+	-- сланец рельефа у Roblox зелёный. Красим его в холодный серый, а не меняем материал: форма земли остаётся прежней,
+	-- плиты дорожек не тонут. Цвет общий на весь мир, рельефа из сланца за пределами пещер в игре нет
+	workspace.Terrain:SetMaterialColor(Enum.Material.Slate, rgb(98, 102, 114))
 	local land, Kit = ctx.land, ctx.Kit
 	cave(ctx, parent)
 	castleLight(ctx, parent)
