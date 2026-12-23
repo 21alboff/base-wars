@@ -16,6 +16,7 @@ local Sim = require(Shared:WaitForChild("BattleSim")).new(Config)
 local Races = require(Shared:WaitForChild("Races"))
 local Army = require(Shared:WaitForChild("Army")).new(Config)
 local ArmyPower = require(Shared:WaitForChild("ArmyPower"))
+local ArmyAdvice = require(Shared:WaitForChild("ArmyAdvice"))
 local Visuals = require(script.Parent:WaitForChild("Visuals"))
 local Rooms = require(script.Parent:WaitForChild("Rooms")) -- каждый матч на своём сервере
 Visuals.buildLobby(Rooms.isMatchServer()) -- до всего остального: игрок, вошедший первым, должен появиться в лобби, а не на поле боя
@@ -592,6 +593,8 @@ local function sendState(m)
 					picks = army.picks,
 				} or nil,
 				enemyArmyLevel = enemyArmy and enemyArmy.level or nil,
+				-- состав армии врага: он и так объявлен сообщением при каждом его новом уровне
+				enemyPickLine = enemyArmy and ArmyAdvice.packPicks(enemyArmy.picks, enemyArmy.level) or nil,
 				result = result,
 			})
 		end
@@ -859,8 +862,8 @@ local function blowHorn(m, side, lane)
 	m.hornUsed[side] = true
 	Sim.horn(m, side, lane)
 	fx({ k = "horn", side = side, lane = lane }) -- звук Рога у обоих игроков (клиент Audio)
-	local mine = "Рог протрубил: у ворот " .. LANE_NAMES[lane] .. " линии встали защитники, башни бьют сильнее две волны."
-	local theirs = "Враг протрубил в Рог последнего рубежа на " .. LANE_NAMES[lane] .. " линии."
+	local mine = "Рог протрубил: у ворот " .. LANE_NAMES[Config.lanePlace(lane, side)] .. " линии встали защитники, башни бьют сильнее две волны."
+	local theirs = "Враг протрубил в Рог последнего рубежа на " .. LANE_NAMES[Config.lanePlace(lane, 3 - side)] .. " линии."
 	m.messages[side] = mine
 	m.messages[3 - side] = theirs
 	m.dirty = true

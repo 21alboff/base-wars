@@ -167,10 +167,10 @@ for i, item in ipairs(GC.items) do
 	if item.horn then
 		-- Рог: сначала выбрать линию. Кнопки линий отдельным рядом под описанием, высотой 48 и с зазором 8:
 		-- на телефоне в них попадает палец
-		for lane, text in ipairs({ "Верх", "Центр", "Низ" }) do
+		for place, text in ipairs(Config.LaneNames) do
 			local lb = make("TextButton", {
 				Size = UDim2.new(1 / 3, -12, 0, 48),
-				Position = UDim2.new((lane - 1) / 3, lane == 1 and 8 or 4, 1, -HORN_LANES),
+				Position = UDim2.new((place - 1) / 3, place == 1 and 8 or 4, 1, -HORN_LANES),
 				BackgroundColor3 = Color3.fromRGB(150, 70, 50),
 				Font = Enum.Font.GothamBold,
 				TextSize = 15,
@@ -182,7 +182,7 @@ for i, item in ipairs(GC.items) do
 				if UiFit.isGestureInput() then
 					return -- палец серии «Удара» проехал по лавке — не покупка
 				end
-				ShopEvent:FireServer(item.id, lane)
+				ShopEvent:FireServer(item.id, Config.lanePlace(place, player:GetAttribute("MatchSide")))
 			end)
 		end
 	else

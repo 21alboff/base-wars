@@ -88,6 +88,41 @@ function ArmyPower.leader(mine, theirs, margin)
 	return 0
 end
 
+-- Где на линии проходит фронт, глазами стороны side: отрицательное — ближе к своей базе, плюс — к вражеской.
+-- Без бойцов это середина между ближайшими целыми башнями сторон; бойцы, вышедшие дальше, сдвигают его.
+-- data — сводка клиента (unpack): в ней только видимые враги, поэтому фронт не выдаёт скрытых.
+local LANE_WIDTH = 18 -- дальше от дороги — не бой линии
+function ArmyPower.front(side, lane, data, map, laneZ)
+	local gate, dir = map.GateX[lane], side == 1 and 1 or -1
+	local function held(s)
+		local t = data.towers[s][lane]
+		return (t[1] or t[2]) and map.OuterTowerX or gate
+	end
+	local front = (held(3 - side) - held(side)) / 2
+	local mine, theirs
+	for _, d in ipairs(data.dots) do
+		local x, z = d[2], d[3]
+		if math.abs(x) <= gate and math.abs(z - laneZ(lane, x)) <= LANE_WIDTH then
+			if d[1] == side then
+				mine = math.max(mine or -math.huge, x * dir)
+			else
+				theirs = math.min(theirs or math.huge, x * dir)
+			end
+		end
+	end
+	if mine and theirs and mine >= theirs then
+		front = (mine + theirs) / 2 -- строи смешались
+	else
+		if mine then
+			front = math.max(front, mine)
+		end
+		if theirs then
+			front = math.min(front, theirs)
+		end
+	end
+	return math.clamp(front, -gate, gate)
+end
+
 ------------------------------------------------------------------
 -- Обзор (туман войны мини-карты). Сторона видит точку, если рядом с ней что-то своё:
 -- боец, герой, живая башня или свой замок. Считает сервер для каждой стороны отдельно,

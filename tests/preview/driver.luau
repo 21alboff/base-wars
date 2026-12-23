@@ -5138,6 +5138,53 @@ if SCENARIO == "ui" then
 		emptyPanels("матч")
 		local choice = find("BattleUI", "ChoicePanel")
 		inside(choice, "выбор бойца")
+		for i = 1, 2 do
+			finger(choice:FindFirstChild("Option" .. i), "карточка бойца", 44)
+		end
+		if shown(choice:FindFirstChild("Close")) then
+			bad("выбор бойца можно закрыть крестиком")
+		end
+		-- то же окно заранее: кнопка «Что даст N уровень» открывает просмотр, крестик закрывает
+		do
+			State:__fire({ phase = "battle", turn = 2, maxTurns = 7, side = 1, timeLeft = 30, wave = 1, waves = 4,
+				myHp = 900, myMaxHp = 1000, enemyHp = 800, enemyMaxHp = 1000, message = "",
+				myTowers = { 1, 0.5, 0 }, enemyTowers = { 1, 1, 0.2 }, enemyArmyLevel = 2, enemyPickLine = "2",
+				army = { level = 3, power = 1.1, treasury = 40, nextPrice = 56 } })
+			if shown(choice) then
+				bad("без выбора окно прокачки открыто само")
+			end
+			local tap = nil
+			for _, d in ipairs(find("BattleUI", "Header"):GetChildren()) do
+				if d.ClassName == "TextButton" and d.Text == "" then
+					tap = d
+				end
+			end
+			if compact then
+				tap.Activated:__fire()
+			end
+			local open = find("BattleUI", "ArmyNext")
+			if not shown(open) then
+				bad("нет кнопки «Что даст N уровень»")
+			end
+			inside(open, "«Что даст N уровень»")
+			if touch then
+				finger(open, "«Что даст N уровень»", 44)
+			end
+			if compact then
+				apart({ { open, "«Что даст N уровень»" }, { find("BattleUI", "Graphics"), "«Графика»" }, { find("BattleUI", "Leave"), "«Выйти из матча»" } })
+			end
+			open.MouseButton1Click:__fire()
+			if not shown(choice) then
+				bad("просмотр следующего уровня не открылся")
+			end
+			inside(choice, "просмотр следующего уровня")
+			finger(choice:FindFirstChild("Close"), "крестик окна прокачки", 36)
+			choice:FindFirstChild("Close").MouseButton1Click:__fire()
+			if shown(choice) then
+				bad("крестик не закрыл просмотр")
+			end
+			matchState()
+		end
 		local leave = find("BattleUI", "Leave")
 		local hud = {
 			{ find("BattleUI", "Header"), "плашка хода" }, { find("BattleUI", "ArmyPanel"), "панель армии" },

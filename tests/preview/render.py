@@ -37,6 +37,8 @@ MODULES = {
     "ModeSelect": "src/client/ModeSelect.lua",
     "Rooms": "src/server/Rooms.lua",
     "DraftUI": "src/client/DraftUI.client.lua",
+    "ArmyChoice": "src/client/ArmyChoice.lua",
+    "ArmyAdvice": "src/shared/ArmyAdvice.lua",
     "LevelUpRules": "src/shared/LevelUpRules.lua",
     "XpShow": "src/client/XpShow.lua",
     "LevelShow": "src/client/LevelShow.lua",
