@@ -616,6 +616,33 @@ local function arrived(player, fight)
 	return Vector3.new(rel.X, 0, rel.Z).Magnitude <= Map.FLOOR + 5 and math.abs(rel.Y) < 40
 end
 
+-- Перенос на арену. Положением своего героя владеет клиент: пока он не узнал о переносе, он шлёт прежнее место и
+-- возвращает героя вниз. Поэтому после переноса герой HOLD секунд стоит на якоре у сервера, и клиенту спорить не с чем.
+local HOLD = 0.6
+local function carry(player, fight, cf)
+	local s = sessions[player]
+	local function valid()
+		return sessions[player] == s and s ~= nil and s.fight == fight and not fight.over and fight.inside[player] == true
+	end
+	for _ = 1, 3 do
+		if not valid() then
+			return
+		end
+		Heroes.teleport(player, cf, valid)
+		local root = valid() and aliveRoot(player)
+		if not root then
+			return
+		end
+		root.Anchored = true
+		root.CFrame = cf
+		task.wait(HOLD)
+		root.Anchored = false
+		if arrived(player, fight) then
+			return
+		end
+	end
+end
+
 -- Сила группы и здоровье босса по тем, кто в бою
 local function compose(fight, group)
 	local list, strongest = {}, 0
@@ -678,14 +705,13 @@ local function startFight(level, group)
 	local waiting, count = #members, #members
 	for i, p in ipairs(members) do
 		local s = sessions[p]
+		s.place = fight.arena.at * Map.start(i, count)
 		task.spawn(function()
-			Heroes.teleport(p, fight.arena.at * Map.start(i, count), function()
-				return sessions[p] == s and s.fight == fight
-			end)
+			carry(p, fight, s.place)
 			waiting -= 1
 		end)
 	end
-	local deadline = os.clock() + 7
+	local deadline = os.clock() + 9
 	-- функция переноса возвращается и тогда, когда никого не перенесла: верим только месту героя.
 	-- Все вернулись, а кого-то на арене нет — ещё секунда на случай запоздавшего положения.
 	local function missing()
@@ -1193,6 +1219,20 @@ RunService.Heartbeat:Connect(function(dt)
 	acc = 0
 	local now = os.clock()
 	for fight in pairs(table.clone(fights)) do
+		-- герой оказался вне арены (клиент вернул его на прежнее место): переносим ещё раз, бой его не бросает
+		if not fight.over and #fight.monsters > 0 and now >= (fight.checkAt or 0) then
+			fight.checkAt = now + 1
+			for p in pairs(fight.inside) do
+				local s = sessions[p]
+				if s and s.place and not s.carrying and aliveRoot(p) and not arrived(p, fight) then
+					s.carrying = true
+					task.spawn(function()
+						carry(p, fight, s.place)
+						s.carrying = nil
+					end)
+				end
+			end
+		end
 		if fight.introUntil and now >= fight.introUntil then
 			beginFight(fight)
 		end

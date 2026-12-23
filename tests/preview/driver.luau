@@ -4023,14 +4023,16 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		step(6)
 		check("после победы все внизу", last("State").arena == nil and of(B, "State").arena == nil)
 
-		-- Перенос Бори не сработал (его отменил другой): бой начинается без него и рассчитан на одного
+		-- Боря остался без героя, пока ехала платформа: бой начинается без него и рассчитан на одного
 		local HeroesM = require("Heroes")
 		local realTeleport = HeroesM.teleport
-		local lost = { [B] = true }
+		local bodies, lost = {}, { [B] = true }
 		HeroesM.teleport = function(p, ...)
 			if not lost[p] then
 				return realTeleport(p, ...)
 			end
+			bodies[p] = bodies[p] or p.Character
+			p.Character = nil
 		end
 		hum.Health, hB.Health = 1000, 1000
 		mineA.reached = 10
@@ -4038,13 +4040,18 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		Request:__fire(A, "pad", 2, false)
 		onPad(5, rB)
 		step(Arena.COUNTDOWN + 0.5)
-		rB.CFrame = CFrame.new(0, 43, 1410)
-		step(2)
+		step(3)
 		run = last("State").run
 		check("не доехал: бой без него, босс на одного", run ~= nil and #run.group == 1 and run.weakest == nil and #beasts() > 0
 			and math.abs(beasts()[1]:FindFirstChildOfClass("Humanoid").MaxHealth - Rules.packHp(5)[1]) < 0.01)
 		check("не доехал: остался внизу и знает почему", of(B, "State").run == nil and Trials.isInside(B)
 			and string.find(of(B, "State", function(d) return d.result end).result.text, "Встаньте на платформу") ~= nil)
+		B.Character = bodies[B]
+		rB.CFrame = CFrame.new(0, 43, 1410)
+		-- клиент вернул Аню вниз уже во время боя: сервер ставит её обратно на песок и снимает с якоря
+		root.CFrame = CFrame.new(0, 43, 1410)
+		step(2.5)
+		check("героя вернуло вниз: снова на арене, не на якоре", root.Position.Y > 100 and not root.Anchored)
 		Request:__fire(A, "leave")
 		step(3)
 		Trials.enter(A)
@@ -4052,10 +4059,20 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		onPad(5)
 		Request:__fire(A, "start")
 		step(Arena.COUNTDOWN + 0.5)
-		root.CFrame = CFrame.new(0, 43, 1410)
-		step(4)
+		step(5)
 		check("никто не доехал: боя нет, арена свободна", last("State").run == nil and #beasts() == 0)
+		A.Character = bodies[A]
+		lost = {}
+		-- перенос вернулся, никого не сдвинув (его отменил другой): сервер ставит героя сам
+		HeroesM.teleport = function() end
+		onPad(5)
+		Request:__fire(A, "start")
+		step(Arena.COUNTDOWN + 3)
+		check("перенос отменён: герой всё равно на арене", last("State").run ~= nil and root.Position.Y > 100)
+		Request:__fire(A, "leave")
+		step(3)
 		HeroesM.teleport = realTeleport
+		Trials.enter(A)
 
 		-- Две группы сразу: у каждой своя арена
 		onPad(1)
