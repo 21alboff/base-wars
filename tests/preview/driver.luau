@@ -3613,7 +3613,27 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 				end
 			end
 		end
-		require("ArenaHub")
+		do -- простые детали под сетками видны, пока сетки качаются, и прячутся, когда приехали
+			local wall = Instance.new("Part")
+			wall.Transparency = 1
+			wall:SetAttribute("Plain", 0)
+			wall.Parent = workspace.TrialCorridors.Hypogeum
+			game:GetService("CollectionService"):AddTag(wall, "ArenaPlain")
+			local skins = Instance.new("Folder")
+			skins.Name = "ArenaSkins"
+			local sample = Instance.new("Part")
+			sample.Parent = skins
+			skins.Parent = RS
+			local during, asked = nil, 0
+			game:GetService("ContentProvider").PreloadAsync = function(_, list)
+				during, asked = during or wall.Transparency, asked + #list
+			end
+			require("ArenaHub")
+			step(0.1)
+			check("пока сетки качаются, стены видны (" .. tostring(during) .. "), потом спрятаны (" .. wall.Transparency .. ")", during == 0 and wall.Transparency == 1 and asked == 1)
+			wall:Destroy()
+			skins:Destroy()
+		end
 		deliver()
 		do -- доски у арок и огонёк платформы у каждого игрока свои
 			data.trials.reached = 4
