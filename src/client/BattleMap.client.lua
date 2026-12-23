@@ -310,7 +310,7 @@ end
 local function drawFronts(view)
 	for lane = 1, 3 do
 		local L = view.lanes[lane]
-		local front = ArmyPower.front(mySide, lane, intel, Map, Sim.laneZ)
+		local front = ArmyPower.front(mySide, lane, intel, Map, Sim.laneZ, Sim.inCastle)
 		local l = intel.lanes[lane]
 		local mine, theirs = l[mySide], l[3 - mySide]
 		local lead = ArmyPower.leader(mine, theirs)
