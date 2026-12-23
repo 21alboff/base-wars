@@ -37,7 +37,7 @@ def main():
         "end",
         'local Economy = require("../src/shared/Economy")',
         'local ShopProducts = require("../src/shared/ShopProducts")',
-        "ShopProducts.weapon2, ShopProducts.stone = 9002, 9003",
+        "ShopProducts.dummy2, ShopProducts.stone = 9002, 9003",
         "local shopEvent",
         "do",
         "local modules = { Economy = Economy, ShopProducts = ShopProducts, Profiles = Profiles }",

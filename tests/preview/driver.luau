@@ -3576,6 +3576,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		end
 		A.CharacterAdded:__fire(body) -- сервер следит за гибелью героя
 		require("TrialUI")
+		require("ArmouryUI")
 		require("TrialBoss")
 		local State = RS:FindFirstChild("TrialRemotes").State
 		local sent = #__FIRED
@@ -3836,6 +3837,21 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			local box = pg.TrialUI.Stick
 			check("Арена: «Выйти» под палец и внутри панели", box.Exit.Size.Y.Offset >= 44
 				and box.Exit.Position.Y.Offset + box.Exit.Size.Y.Offset <= box.Size.Y.Offset)
+			local arms, asked = pg.ArmouryUI, nil
+			rawset(RS:FindFirstChild("TrialRemotes").Request, "FireServer", function(_, what, n)
+				asked = what == "look" and n or asked
+			end)
+			State.OnClientEvent:__fire({ inside = true, weapon = 3, look = 0, weaponXp = 1234567, weaponNeed = 3000000 })
+			check("полоска пишет урон: " .. box.Frame.Need.Text, box.Frame.Need.Text == "Урон: 1 234 567 / 3 000 000")
+			box.Armoury.Activated:__fire()
+			check("оружейная открывается кнопкой", arms.Enabled)
+			arms.Window.Weapon_4.Activated:__fire()
+			check("закрытое не выбирается", asked == nil and string.find(arms.Window.Weapon_4.WeaponName.Text, "уровне 4") ~= nil)
+			arms.Window.Weapon_2.Activated:__fire()
+			check("открытое выбирается", asked == 2)
+			State.OnClientEvent:__fire(last("State"))
+			check("в бою оружейная закрыта", not arms.Enabled and not box.Armoury.Visible)
+			rawset(RS:FindFirstChild("TrialRemotes").Request, "FireServer", nil)
 			check("компьютер: раскладка обычная", Bosses.phoneTop(Vector2.new(1280, 720), 58) == nil)
 		end
 		if short == "s" then
@@ -3885,23 +3901,25 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		clock += 1
 		Attack:__fire(A, "light", { dummy }, {})
 		local function xp()
-			return math.floor(last("State").progress * Rules.weaponNeed(last("State").weapon) + 0.5)
+			return last("State").weaponXp
 		end
 		local function trialXp()
 			step(0.6)
 			return xp()
 		end
 		step(0.6)
-		check("удар по манекену качает оружие", xp() == 1)
+		check("удар по манекену засчитан уроном: " .. xp(), xp() >= 10 and xp() == last("Hit").amount)
+		local one = xp()
 		Attack:__fire(A, "light", { dummy }, {})
 		Attack:__fire(A, "light", { dummy }, {})
 		step(0.6)
-		check("два удара подряд без паузы засчитаны как один", xp() == 2)
+		check("два удара подряд без паузы засчитаны как один", xp() >= 2 * one and xp() <= 5 * one)
+		local two = xp()
 		Action:__fire(A, "charge")
 		clock += 0.7
 		Attack:__fire(A, "heavy", { dummy }, {})
 		step(0.6)
-		check("сильный удар даёт 3 опыта", xp() == 5)
+		check("сильный удар тоже засчитан", xp() > two)
 		do -- сильные удары подряд: вторая зарядка считается только после паузы
 			local before = trialXp()
 			-- первый мимо: попадание по манекену само двигает часы проверки на 0,2 с
@@ -3920,13 +3938,24 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			check("посоха на Арене нет", Heroes.weapon(A) == nil)
 			hum.Health = hum.MaxHealth
 		end
-		for _ = 1, Rules.weaponNeed(1) do
+		for _ = 1, Rules.weaponNeed(1) / Rules.weaponDamage(1) do
 			clock += 0.5
 			Attack:__fire(A, "light", { dummy }, {})
 		end
 		step(0.6)
 		check("оружие выросло до 2 уровня", last("State").weapon == 2 and last("State").damage == Rules.weaponDamage(2))
 		check("новое оружие в руке", body:FindFirstChild("TrialStick"):GetAttribute("Level") == 2)
+		do -- оружейная: вид меняется, урон нет, закрытое не взять
+			Request:__fire(A, "look", 1)
+			check("в руке вид первого уровня, урон второго", body:FindFirstChild("TrialStick"):GetAttribute("Level") == 1 and last("State").look == 1 and last("State").damage == Rules.weaponDamage(2))
+			for _, bad in ipairs({ 3, -1, 0.5, "2", {} }) do
+				Request:__fire(A, "look", bad)
+			end
+			check("закрытый вид не взять", last("State").look == 1)
+			Request:__fire(A, "look", 0)
+			check("снова вид своего уровня", body:FindFirstChild("TrialStick"):GetAttribute("Level") == 2)
+			check("полоска: урон и сколько нужно", last("State").weaponNeed == 17000 and last("State").weaponXp < 17000)
+		end
 		do -- стойка за манекеном: имя, раса, своё оружие цветное, остальное тёмное
 			local rack = dummy.Parent.Rack:GetChildren()
 			check("на стойке десять видов оружия, на табличке имя", #rack == (RACE == "hd" and 11 or 20) and string.find(dummy.Parent.Plate.Sign.Text.Text, "Аня") ~= nil)

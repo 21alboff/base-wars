@@ -333,7 +333,7 @@ do
 	local p = join(50)
 	advance(1)
 	local data = Profiles.get(p)
-	data.currencies.seals = 400
+	data.currencies.seals = 450
 	local function reply()
 		for i = #sent, 1, -1 do
 			if sent[i][1] == "Request" and sent[i][2] == p then
@@ -343,14 +343,14 @@ do
 	end
 	check(data.shop.deal.day == Economy.dayOf(os.time()), "предложение дня выбрано при входе")
 	data.shop.deal.id = "" -- скидка сбила бы числа ниже
-	shopEvent.OnServerEvent:Fire(p, "buy", "weapon", "weapon2", 1, 150)
-	check(reply().ok and reply().request == 1 and data.trials.weapon == 2 and data.currencies.seals == 250, "оружие куплено")
-	check(stored(50).trials.weapon == 2, "покупка сразу записана")
-	shopEvent.OnServerEvent:Fire(p, "buy", "weapon", "weapon3", 2, 300)
-	check(not reply().ok and data.trials.weapon == 2, "второй запрос подряд отклонён")
+	shopEvent.OnServerEvent:Fire(p, "buy", "dummy2", "dummy2", 1, 200)
+	check(reply().ok and reply().request == 1 and data.trials.dummy == 2 and data.currencies.seals == 250, "манекен куплен")
+	check(stored(50).trials.dummy == 2, "покупка сразу записана")
+	shopEvent.OnServerEvent:Fire(p, "buy", "dummy4", "dummy4", 2, 450)
+	check(not reply().ok and data.trials.dummy == 2, "второй запрос подряд отклонён")
 	advance(1)
-	shopEvent.OnServerEvent:Fire(p, "buy", "weapon", "weapon2", 3, 150)
-	check(not reply().ok and data.currencies.seals == 250, "старый ключ не покупает следующий уровень")
+	shopEvent.OnServerEvent:Fire(p, "buy", "dummy2", "dummy2", 3, 200)
+	check(not reply().ok and data.currencies.seals == 250, "тот же манекен второй раз не продаётся")
 	for _, junk in ipairs({ {}, 5, true, 0 / 0 }) do
 		advance(1)
 		shopEvent.OnServerEvent:Fire(p, "buy", junk, junk, junk)
@@ -391,7 +391,7 @@ do
 	check(Marketplace.ProcessReceipt(receipt) == "granted" and data.trials.stones == 1, "повтор той же оплаты не выдаёт второй раз")
 	check(stored(50).trials.stones == 1, "и записан")
 	check(Marketplace.ProcessReceipt({ PlayerId = 50, ProductId = 9002, PurchaseId = "r2" }) == "granted"
-		and data.currencies.seals == 250 and data.trials.stones == 3, "оружие уже есть: вместо него камни, печатей за Robux нет")
+		and data.currencies.seals == 250 and data.trials.stones == 3, "манекен уже есть: вместо него камни, печатей за Robux нет")
 	check(Marketplace.ProcessReceipt({ PlayerId = 50, ProductId = 1, PurchaseId = "r3" }) == "notYet", "неизвестный товар ждёт")
 	check(Marketplace.ProcessReceipt({ PlayerId = 51, ProductId = 9003, PurchaseId = "r4" }) == "notYet", "игрока нет: оплата ждёт")
 	table.clear(Players.list)
@@ -405,8 +405,8 @@ do
 	check(Profiles.isBusy(busy), "профиль занят")
 	Profiles.get(busy).currencies.seals = 1000
 	shopEvent.OnServerEvent:Fire(busy, "buy", "power2", "power2", 1, 9999)
-	shopEvent.OnServerEvent:Fire(busy, "buy", "weapon", "weapon2", 2)
-	check(Profiles.get(busy).currencies.seals == 1000 and Profiles.get(busy).trials.weapon == 1, "на временной копии не продаём")
+	shopEvent.OnServerEvent:Fire(busy, "buy", "dummy2", "dummy2", 2)
+	check(Profiles.get(busy).currencies.seals == 1000 and Profiles.get(busy).trials.dummy == 1, "на временной копии не продаём")
 	leave(busy)
 	advance(1)
 end
@@ -421,11 +421,11 @@ do
 	check(Profiles.setTest(p, true), "режим включён")
 	local t = Profiles.get(p)
 	check(t.currencies.seals == TestMode.SEALS and t.trials.weapon == 2 and Profiles.status(p) == "offline", "копия настоящего прогресса")
-	for i = 1, 8 do
+	for i, key in ipairs({ "dummy2", "dummy4", "dummy6", "dummy8", "dummy10", "power2", "stone" }) do
 		advance(1)
-		shopEvent.OnServerEvent:Fire(p, "buy", "weapon", "weapon" .. (i + 2), i, 1e6)
+		shopEvent.OnServerEvent:Fire(p, "buy", key, key, i, 1e6)
 	end
-	check(t.trials.weapon == 10 and t.currencies.seals == TestMode.SEALS, "покупки до конца, печати не кончаются")
+	check(t.trials.dummy == 6 and t.trials.power2 and t.trials.stones >= 1 and t.currencies.seals == TestMode.SEALS, "покупки до конца, печати не кончаются")
 	finish(p, "test")
 	advance(70) -- прошло автосохранение
 	check(stored(60).currencies.seals == 70 and stored(60).trials.weapon == 2 and stored(60).stats.wins == 0, "записан только настоящий прогресс")

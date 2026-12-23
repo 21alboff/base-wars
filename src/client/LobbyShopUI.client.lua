@@ -192,9 +192,9 @@ end
 -- Строки товаров
 ------------------------------------------------------------------
 -- картинка товара: по номеру товара, иначе по разделу
-local ITEM_ICON = { dummy = "unit_spear", power2 = "star", storage = "chest", stone = "relic", looks = "trophy", elixir = "potion" }
+local ITEM_ICON = { power2 = "star", storage = "chest", stone = "relic", looks = "trophy", elixir = "potion" }
 local function itemIcon(it)
-	return ITEM_ICON[it.id] or (it.race and "castle") or (it.section == "base" and "coins") or TAB_ICON[it.section]
+	return ITEM_ICON[it.id] or string.match(it.id, "^dummy") and "unit_spear" or (it.race and "castle") or (it.section == "base" and "coins") or TAB_ICON[it.section]
 end
 local TEXT_X = 54 -- надписи строки правее картинки
 local TEXT_W = 320 - (TEXT_X - 10)

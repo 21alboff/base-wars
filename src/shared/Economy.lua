@@ -4,7 +4,7 @@
 --
 -- Правила (решения ilias, 22.12):
 --   * главный доход это матчи (MatchRewards); Арена и база приносят намного меньше;
---   * оружие, манекены и бусты работают только на Арене, в матчах все равны;
+--   * манекены и бусты работают только на Арене, в матчах все равны; уровни оружия не продаются (ilias, 23.12);
 --   * печати за Robux не продаются, случайных наборов нет;
 --   * базы рас, кроме Королевства, покупаются; играть любой расой в матче можно сразу.
 --
@@ -306,8 +306,6 @@ Economy.Sections = {
 }
 
 -- Цены лестниц: [уровень] = печати, Robux
-Economy.WeaponPrice = { [2] = 150, [3] = 300, [4] = 500, [5] = 750, [6] = 1000, [7] = 1300, [8] = 1600, [9] = 2000, [10] = 2400 }
-Economy.WeaponRobux = { [2] = 49, [3] = 79, [4] = 129, [5] = 179, [6] = 249, [7] = 299, [8] = 349, [9] = 399, [10] = 449 }
 Economy.DummyPrice = { [2] = 200, [3] = 450, [4] = 750, [5] = 1100, [6] = 1500 } -- по ступеням TrialRules.DummyMults
 Economy.DummyRobux = { [2] = 49, [3] = 99, [4] = 149, [5] = 199, [6] = 249 }
 Economy.StoragePrice = { [2] = 250, [3] = 500 }
@@ -319,7 +317,7 @@ Economy.BOOST_MAX = 5 -- сколько одинаковых бустов мож
 Economy.DEAL_SHARE = 0.75 -- предложение дня: доля обычной цены
 
 -- Каждый товар: id, section, state(data) -> { key, name, note, price?, robux?, owned?, locked? }.
--- key — что именно продаётся сейчас (например "weapon3"): по нему же названы товары Robux в ShopProducts.
+-- key — что именно продаётся сейчас (например "storage2"): по нему же названы товары Robux в ShopProducts.
 -- give(data, now) выдаёт следующую ступень. deal = true: может стать предложением дня.
 local Items = {}
 local byId = {}
@@ -329,54 +327,32 @@ local function item(def)
 end
 
 item({
-	id = "weapon", section = "weapon", deal = true,
-	state = function(data)
-		local t = data.trials
-		local nextLevel = t.weapon + 1
-		if nextLevel > TrialRules.MaxWeapon then
-			return { name = TrialRules.weaponName(t.weapon), note = "Последний уровень оружия", owned = true }
-		end
-		local left = 1 - TrialRules.progress(t)
-		local note = string.format("Уровень %d для арки %d. Урон %d вместо %d", nextLevel, nextLevel,
-			TrialRules.weaponDamage(nextLevel, t.power2), TrialRules.weaponDamage(t.weapon, t.power2))
-		if left < 1 then
-			note ..= string.format(". Прокачка снизила цену на %d%%", math.floor((1 - left) * 100))
-		end
-		return {
-			key = "weapon" .. nextLevel, name = TrialRules.weaponName(nextLevel), note = note,
-			price = math.max(1, math.ceil(Economy.WeaponPrice[nextLevel] * left)), robux = Economy.WeaponRobux[nextLevel],
-		}
-	end,
-	give = function(data)
-		data.trials.weapon += 1
-		data.trials.weaponXp = 0
-	end,
-})
-item({
 	id = "power2", section = "weapon", deal = true,
 	state = function(data)
-		return { key = "power2", name = "Сила ×2 навсегда", note = "Вдвое больше урона на Арене. В матчах не действует",
+		return { key = "power2", name = "Сила ×2 навсегда", note = "Вдвое больше урона на Арене, и оружие растёт вдвое быстрее. В матчах не действует",
 			price = 1500, robux = 399, owned = data.trials.power2 }
 	end,
 	give = function(data)
 		data.trials.power2 = true
 	end,
 })
-item({
-	id = "dummy", section = "weapon", deal = true,
-	state = function(data)
-		local rank = data.trials.dummy + 1
-		local mult = TrialRules.DummyMults[rank]
-		if not mult then
-			return { name = "Манекен ×" .. TrialRules.dummyMult(data.trials), note = "Лучший манекен", owned = true }
-		end
-		return { key = "dummy" .. mult, name = "Манекен ×" .. mult, note = "Оружие качается на манекене в " .. mult .. " раза быстрее, чем на простом",
-			price = Economy.DummyPrice[rank], robux = Economy.DummyRobux[rank] }
-	end,
-	give = function(data)
-		data.trials.dummy += 1
-	end,
-})
+-- Манекены видны все сразу и берутся по порядку: каждый заменяет прежний на месте бойца
+for rank = 2, #TrialRules.DummyMults do
+	local mult = TrialRules.DummyMults[rank]
+	item({
+		id = "dummy" .. mult, section = "weapon", deal = true,
+		state = function(data)
+			local have = data.trials.dummy
+			return { key = "dummy" .. mult, name = "Манекен ×" .. mult,
+				note = string.format("Каждый удар по нему идёт в прокачку оружия как %d", mult),
+				price = Economy.DummyPrice[rank], robux = Economy.DummyRobux[rank], owned = have >= rank,
+				locked = have < rank - 1 and "Сначала манекен ×" .. TrialRules.DummyMults[rank - 1] or nil }
+		end,
+		give = function(data)
+			data.trials.dummy = math.max(data.trials.dummy, rank)
+		end,
+	})
+end
 
 for _, id in ipairs(Economy.ProducerOrder) do
 	local p = Economy.Producers[id]
@@ -444,7 +420,7 @@ item({
 	id = "stone", section = "boost",
 	state = function(data)
 		return { key = "stone", name = "Точильный камень", price = 100, robux = Economy.STONE_ROBUX,
-			note = string.format("Манекен качает вдвое быстрее, %d минут с первого удара. В запасе: %d",
+			note = string.format("Урон по манекену засчитывается вдвойне, %d минут с первого удара. В запасе: %d",
 				TrialRules.STONE_SECONDS / 60, data.trials.stones),
 			locked = data.trials.stones >= Economy.BOOST_MAX and "Запас полон" or nil }
 	end,
@@ -546,9 +522,6 @@ function Economy.robuxList()
 	local function add(key, name, robux)
 		table.insert(out, { key = key, name = name, robux = robux })
 	end
-	for level = 2, TrialRules.MaxWeapon do
-		add("weapon" .. level, "Оружие: " .. TrialRules.weaponName(level), Economy.WeaponRobux[level])
-	end
 	for rank = 2, #TrialRules.DummyMults do
 		add("dummy" .. TrialRules.DummyMults[rank], "Манекен ×" .. TrialRules.DummyMults[rank], Economy.DummyRobux[rank])
 	end
@@ -558,7 +531,7 @@ function Economy.robuxList()
 	local blank = Schema.defaults()
 	for _, it in ipairs(Items) do
 		local s = it.state(blank)
-		if s.robux and it.id ~= "weapon" and it.id ~= "dummy" and it.id ~= "storage" then
+		if s.robux and not string.match(it.id, "^dummy") and it.id ~= "storage" then
 			add(s.key, s.name, s.robux)
 		end
 	end
@@ -573,14 +546,6 @@ function Economy.grantPaid(data, key, now)
 		local n = math.max(1, math.ceil(robux / Economy.STONE_ROBUX))
 		data.trials.stones += n
 		return true, string.format("Это у вас уже было, вместо покупки: точильных камней %d", n)
-	end
-	local level = tonumber(string.match(key, "^weapon(%d+)$"))
-	if level and Economy.WeaponPrice[level] then
-		if data.trials.weapon >= level then
-			return instead(Economy.WeaponRobux[level])
-		end
-		data.trials.weapon, data.trials.weaponXp = level, 0
-		return true, TrialRules.weaponName(level)
 	end
 	local mult = tonumber(string.match(key, "^dummy(%d+)$"))
 	local dummyRank = mult and table.find(TrialRules.DummyMults, mult)
@@ -601,7 +566,7 @@ function Economy.grantPaid(data, key, now)
 		return true, "Склад на " .. Economy.StorageHours[storage] .. " часов"
 	end
 	local it = byId[key]
-	if not it or not it.give or it.id == "weapon" or it.id == "dummy" or it.id == "storage" then
+	if not it or not it.give or it.id == "storage" then
 		return false
 	end
 	local s = it.state(data)

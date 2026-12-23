@@ -30,7 +30,7 @@ local TrialBosses = require(Shared:WaitForChild("TrialBosses"))
 local Schema = require(Shared:WaitForChild("ProfileSchema"))
 local Races = require(Shared:WaitForChild("Races"))
 local HandGrip = require(Shared:WaitForChild("HandGrip"))
-local Build = require(script.Build)
+local ArenaWeapons = require(Shared:WaitForChild("ArenaWeapons"))
 local Hypogeum = require(script.Hypogeum)
 local Arena = require(script.Arena)
 local ArenaHD = require(script.ArenaHD)
@@ -57,7 +57,7 @@ remotes.Parent = ReplicatedStorage
 local StateEvent = Instance.new("RemoteEvent") -- сервер -> клиент: состояние Арены для интерфейса
 StateEvent.Name = "State"
 StateEvent.Parent = remotes
-local RequestEvent = Instance.new("RemoteEvent") -- клиент -> сервер: "leave", "state", "skip" (пропустить выход босса),
+local RequestEvent = Instance.new("RemoteEvent") -- клиент -> сервер: "leave", "state", "skip" (пропустить выход босса), "look" (вид оружия),
 RequestEvent.Name = "Request" -- "pad" (size, friends), "start", "cancel" — платформа, слушаются только старшего
 RequestEvent.Parent = remotes
 
@@ -223,9 +223,11 @@ local function sendState(player, extra)
 		weaponName = Rules.weaponName(trials.weapon),
 		damage = Rules.weaponDamage(trials.weapon, trials.power2),
 		progress = Rules.progress(trials),
+		weaponXp = math.floor(trials.weaponXp), -- урона засчитано до следующего уровня
+		weaponNeed = Rules.weaponNeed(trials.weapon), -- сколько нужно всего; nil — уровень последний
+		look = trials.look, -- выбранный вид: номер оружия, 0 — вид своего уровня
 		maxed = Rules.weaponNeed(trials.weapon) == nil,
 		dummyMult = Rules.dummyMult(trials),
-		tired = Rules.isTired(trials, now),
 		stoneLeft = math.max(0, trials.stoneUntil - now),
 		elixirs = trials.elixirs,
 		reached = trials.reached or 1,
@@ -306,24 +308,14 @@ end
 ------------------------------------------------------------------
 -- Оружие Арены вместо меча
 ------------------------------------------------------------------
-local function stickPart(name, size, cf, color, material)
-	local p = Instance.new("Part")
-	p.Name = name
-	p.Size = size
-	p.CFrame = cf
-	p.Color = color
-	p.Material = material or Enum.Material.Wood
-	p.CanCollide = false
-	p.CanQuery = false
-	p.CanTouch = false
-	p.Massless = true
-	p.CastShadow = false
-	return p
-end
-
--- Прячет меч героя и кладёт в руку оружие Арены нужного уровня. Повторный вызов безопасен
+-- Прячет меч героя и кладёт в руку оружие Арены, вид look выбран в оружейной. Повторный вызов безопасен
 -- (рука могла смениться, оружие — вырасти).
-local function applyStick(character, level)
+local STICK_SCALE = 0.9
+local function applyStick(character, trials)
+	if not character then
+		return
+	end
+	local level = Rules.weaponLook(trials)
 	local hand = character:FindFirstChild("RightHand") or character:FindFirstChild("Right Arm")
 	if not hand then
 		return
@@ -337,31 +329,33 @@ local function applyStick(character, level)
 		end
 	end
 	local stick = character:FindFirstChild("TrialStick")
-	if stick and stick:GetAttribute("Level") ~= level then
+	if stick and (stick:GetAttribute("Level") ~= level or stick:GetAttribute("Fine") ~= ArenaWeapons.ready(level)) then
 		stick:Destroy()
 		stick = nil
 	end
 	if not stick then
-		local look = Rules.Weapons[level]
-		local shape = Build.SHAPES[look.shape]
-		local color = Color3.fromRGB(look.color[1], look.color[2], look.color[3])
-		local material = level == 1 and Enum.Material.Wood or look.shape == "hammer" and Enum.Material.Slate or Enum.Material.Metal
 		stick = Instance.new("Model")
 		stick.Name = "TrialStick"
 		stick:SetAttribute("Level", level)
-		-- Ось оружия — +Y, рукоять в нуле, как у меча
-		local grip = stickPart("Grip", Vector3.new(0.35, 1.2, 0.35), CFrame.new(), Color3.fromRGB(80, 56, 36))
+		stick:SetAttribute("Fine", ArenaWeapons.ready(level)) -- приедет подробная модель — оружие соберётся заново
+		-- Ось оружия — +Y, кулак в нуле, как у меча. Сама ручка не видна: на ней держатся сварки
+		local grip = Instance.new("Part")
+		grip.Name = "Grip"
+		grip.Size = Vector3.new(0.2, 1, 0.2)
+		grip.CFrame = CFrame.new()
+		grip.Transparency = 1
+		grip.Massless = true
+		grip.CanCollide, grip.CanQuery, grip.CanTouch, grip.CastShadow = false, false, false, false
 		grip.Parent = stick
-		local shaft = stickPart("Shaft", shape[1], CFrame.new(0, 2.4, 0), look.shape == "hammer" and Color3.fromRGB(80, 56, 36) or color,
-			look.shape == "hammer" and Enum.Material.Wood or material)
-		shaft.Parent = stick
-		local knot = stickPart("Knot", shape[2], CFrame.new(0, 4.3, 0), color, material)
-		knot.Parent = stick
-		for _, p in ipairs({ shaft, knot }) do
-			local w = Instance.new("WeldConstraint")
-			w.Part0 = grip
-			w.Part1 = p
-			w.Parent = p
+		ArenaWeapons.place(stick, level, CFrame.new(0, -ArenaWeapons.GRIP * STICK_SCALE, 0), STICK_SCALE)
+		for _, p in ipairs(stick:GetChildren()) do
+			if p ~= grip then
+				local w = Instance.new("WeldConstraint")
+				w.Part0 = grip
+				w.Part1 = p
+				w.Parent = p
+				p.Anchored = false
+			end
 		end
 		stick.PrimaryPart = grip
 		stick.Parent = character
@@ -518,10 +512,6 @@ local function giveReward(player, fight, seconds)
 		if result.opened then
 			table.insert(lines, string.format("Открыта арка %s: %s", Map.roman(result.opened), Rules.Levels[result.opened].name))
 		end
-		if result.ups > 0 then
-			table.insert(lines, "Новое оружие: " .. Rules.weaponName(trialsOf(player).weapon))
-			applyStick(player.Character, trialsOf(player).weapon)
-		end
 	end
 	return lines
 end
@@ -553,7 +543,7 @@ local function endFight(fight, win, reason)
 			local weapon = trialsOf(p).weapon
 			local text = "Бой прерван"
 			if reason == "rage" then
-				text = weapon < fight.level and string.format("Босс впал в ярость. Для арки %s нужно оружие уровня %d, у вас %d. Бейте манекен или загляните к огру", Map.roman(fight.level), fight.level, weapon)
+				text = weapon < fight.level and string.format("Босс впал в ярость. Для арки %s нужно оружие уровня %d, у вас %d. Бейте манекен: урон по нему растит оружие", Map.roman(fight.level), fight.level, weapon)
 					or "Босс впал в ярость. Оружия хватает, не хватило ударов: бейте чаще, пока он открыт"
 			elseif reason == "dead" then
 				text = #fight.members > 1 and "Группа пала. Возвращайтесь к манекену и попробуйте снова" or "Герой пал. Возвращайтесь к манекену и попробуйте снова"
@@ -942,7 +932,7 @@ end
 
 local function onDummyHit(player, s, index, kind, combo, damage)
 	local hit = updateTrials(player, function(trials)
-		return Rules.hitDummy(trials, kind, combo, os.time())
+		return Rules.hitDummy(trials, damage, os.time())
 	end)
 	-- Манекен качается от удара вокруг основания
 	local spot = hub.spots[index]
@@ -960,13 +950,13 @@ local function onDummyHit(player, s, index, kind, combo, damage)
 		end
 	end)
 	local pos = ground.Position + Vector3.new(0, 5, 0)
-	broadcast({ player }, dummy, pos, damage, kind == "heavy" and "heavy" or "light", nil, player)
+	broadcast({ player }, dummy, pos, hit and hit.counted or damage, kind == "heavy" and "heavy" or "light", nil, player)
 	if hit and hit.stone then
 		broadcast({ player }, dummy, pos + Vector3.new(0, 3, 0), 0, nil, "Точильный камень: прокачка ×2")
 	end
 	if hit and hit.ups > 0 then
 		local weapon = trialsOf(player).weapon
-		applyStick(player.Character, weapon)
+		applyStick(player.Character, trialsOf(player))
 		broadcast({ player }, dummy, pos + Vector3.new(0, 2, 0), 0, nil, "Новое оружие: " .. Rules.weaponName(weapon) .. "!")
 	end
 	s.dirtyBoard = true
@@ -991,7 +981,7 @@ function Trials.enter(player)
 	sessions[player] = s
 	player:SetAttribute("InTrials", true)
 	refreshSpot(player)
-	applyStick(player.Character, trialsOf(player).weapon)
+	applyStick(player.Character, trialsOf(player))
 	task.spawn(toHub, player, s, spotStand(s)) -- сразу к своему манекену
 	sendState(player, { entered = true })
 	return true
@@ -1144,6 +1134,14 @@ RequestEvent.OnServerEvent:Connect(function(player, action, size, friendsOnly)
 		sendState(player)
 	elseif action == "skip" then
 		skipIntro(player)
+	elseif action == "look" then -- вид оружия из оружейной; size — номер, проверяет Rules.setLook
+		local s = sessions[player]
+		if s and updateTrials(player, function(trials)
+			return Rules.setLook(trials, size)
+		end) then
+			applyStick(player.Character, trialsOf(player))
+			sendState(player)
+		end
 	elseif action == "pad" then
 		padRequest(player, function(pad, now)
 			return ArenaRules.set(pad, player, size, friendsOnly, isFriend, now)
@@ -1175,7 +1173,7 @@ local function onCharacter(player, character)
 		task.defer(function()
 			if sessions[player] == s and character.Parent then
 				character:WaitForChild("HeroSword", 3)
-				applyStick(character, trialsOf(player).weapon)
+				applyStick(character, trialsOf(player))
 				toHub(player, s, spotStand(s))
 			end
 		end)
@@ -1184,7 +1182,7 @@ local function onCharacter(player, character)
 		if sessions[player] and (child.Name == "RightHand" or child.Name == "Right Arm" or child.Name == "HeroSword") then
 			task.delay(0.1, function()
 				if sessions[player] and character.Parent then
-					applyStick(character, trialsOf(player).weapon)
+					applyStick(character, trialsOf(player))
 				end
 			end)
 		end
@@ -1305,9 +1303,10 @@ RunService.Heartbeat:Connect(function(dt)
 		boardAcc = 0
 		for player, s in pairs(sessions) do
 			local t = trialsOf(player)
-			local owned = t.weapon .. (t.power2 and "x2" or "")
-			if s.owned and s.owned ~= owned then -- купил у огра или вырастил на манекене: сразу в руке и на стойке
-				applyStick(player.Character, t.weapon)
+			local look = Rules.weaponLook(t)
+			local owned = string.format("%d %d %d %s %s", t.weapon, look, t.dummy, tostring(t.power2), tostring(ArenaWeapons.ready(look)))
+			if s.owned and s.owned ~= owned then -- вырастил, сменил вид, купил манекен или приехала модель
+				applyStick(player.Character, t)
 				s.dirtyBoard, s.dirtyState = true, true
 			end
 			s.owned = owned

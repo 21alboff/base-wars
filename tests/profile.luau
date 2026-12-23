@@ -28,11 +28,24 @@ check(Schema.migrate(nil).version == Schema.VERSION, "пустые данные 
 local v1 = Schema.migrate({ version = 1, currencies = { seals = 40, marks = 93 }, lastRace = "Temple",
 	base = { race = "Pirates", built = { ["Midnight.mill"] = true } },
 	trials = { stickLevel = 8, stickXp = 12, reached = 6, best = { ["6"] = 50 } } })
-check(v1.version == 2 and v1.currencies.seals == 133 and v1.currencies.marks == 0, "Знаки обменяны на печати 1 к 1")
+check(v1.version == Schema.VERSION and v1.currencies.seals == 133 and v1.currencies.marks == 0, "Знаки обменяны на печати 1 к 1")
 check(v1.trials.weapon == 5 and v1.trials.stickLevel == nil and v1.trials.reached == 7, "сила палки 8 это оружие 5 уровня")
 check(v1.base.owned.Temple and v1.base.owned.Pirates and v1.base.owned.Midnight, "прежние базы остались открыты")
 v1 = Schema.migrate(v1)
 check(v1.currencies.seals == 133 and v1.trials.weapon == 5, "повторная загрузка ничего не меняет")
+
+-- Версия 2 -> 3: прокачка считается уроном; уровень и доля полоски остаются
+local Rules = require("../src/shared/TrialRules")
+for level = 1, Rules.MaxWeapon do
+	local old = ({ 540, 1440, 2700, 4500, 7200, 10800, 16200, 23400, 32400 })[level] or 0
+	local v2 = Schema.migrate({ version = 2, trials = { weapon = level, weaponXp = old / 2, dummy = 4, power2 = true, dayXp = 700 },
+		shop = { deal = { day = 30000, id = "weapon", key = "weapon4" } } })
+	local tr = v2.trials
+	check(tr.weapon == level and tr.dummy == 4 and tr.power2 and tr.look == 0, "уровень и покупки на месте")
+	check(math.abs(Rules.progress(tr) - (level < Rules.MaxWeapon and 0.5 or 0)) < 0.001, "полоска осталась на половине, уровень " .. level)
+	check(v2.shop.deal.day == 0 and v2.shop.deal.id == "", "предложение на снятый товар выберется заново")
+end
+check(Schema.migrate({ version = 2, trials = { weapon = 3, weaponXp = 99999 } }).trials.weapon == 3, "лишняя прокачка не даёт уровень сама")
 
 -- Валюты
 check(Schema.addCurrency(d, "seals", 50) == 50, "начислить печати")

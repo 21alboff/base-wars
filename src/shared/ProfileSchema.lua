@@ -9,7 +9,7 @@
 
 local Schema = {}
 
-Schema.VERSION = 2
+Schema.VERSION = 3
 
 -- Валюта одна: печати. Сила в матчах не продаётся: оружие и бусты из лавки (Shared.Economy) работают только на Арене.
 Schema.Currencies = {
@@ -107,14 +107,14 @@ function Schema.defaults()
 		-- Арена гладиаторов (В3)
 		trials = {
 			weapon = 1, -- уровень оружия Арены: такой зал им можно пройти (Shared.TrialRules)
-			weaponXp = 0, -- прокачка до следующего уровня
+			weaponXp = 0, -- сколько урона по манекену уже засчитано до следующего уровня
+			look = 0, -- выбранный в оружейной вид: номер открытого оружия; 0 — вид своего уровня
 			power2 = false, -- куплена сила ×2
 			dummy = 1, -- ступень манекена (TrialRules.DummyMults)
 			stones = 0, -- точильных камней в запасе
 			stoneUntil = 0, -- до какого времени (os.time) действует камень
 			elixirs = 0, -- эликсиров в запасе
 			day = 0, -- день (UTC) счётчиков ниже
-			dayXp = 0, -- сколько сегодня бил манекен
 			daySeals = 0, -- печати за повторные победы сегодня
 			reached = 1, -- самый дальний открытый уровень
 			best = {}, -- уровень (строкой) -> лучшее время победы в секундах
@@ -245,6 +245,24 @@ Schema.Migrations[1] = function(data)
 		for key in pairs(base.built) do
 			keep(string.match(tostring(key), "^(%w+)%."))
 		end
+	end
+	return data
+end
+
+-- 2 -> 3: прокачка оружия считается уроном по манекену, а не ударами. Уровень остаётся, начатая полоска остаётся на той же доле.
+-- Предложение дня могло стоять на уровне оружия или манекене старого вида: такое выбирается заново.
+local OLD_NEED = { 540, 1440, 2700, 4500, 7200, 10800, 16200, 23400, 32400 }
+local NEW_NEED = { 5000, 17000, 42000, 100000, 200000, 420000, 850000, 1600000, 3000000 }
+Schema.Migrations[2] = function(data)
+	local t = type(data.trials) == "table" and data.trials or {}
+	data.trials = t
+	local level, xp = tonumber(t.weapon) or 1, tonumber(t.weaponXp) or 0
+	local old = OLD_NEED[level]
+	t.weaponXp = old and xp > 0 and math.floor(math.min(xp / old, 0.999) * NEW_NEED[level]) or 0
+	t.dayXp = nil
+	local deal = type(data.shop) == "table" and data.shop.deal
+	if type(deal) == "table" and (deal.id == "weapon" or deal.id == "dummy") then
+		data.shop.deal = nil
 	end
 	return data
 end

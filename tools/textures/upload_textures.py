@@ -36,11 +36,12 @@ SKINS = {"HousesSkin": "Houses", "CastleSkin": "Castle", "TempleSkin": "Temple",
          "BankSkin": "Bank", "BankerSkin": "Banker", "StewardSkin": "Steward", "WorkerSkin": "Worker", "OgreSkin": "Ogre", "Ogre2Skin": "Ogre2", "StreetSkin": "Street", "PetsSkin": "Pets",
          # арена гладиаторов и подземелье, лепит tools/arena, надевает Trials/ArenaHD.lua
          "ArenaSkin": "Arena", "HypogeumSkin": "Hypogeum", "ArenaRingSkin": "ArenaRing", "ArenaPropsSkin": "ArenaProps", "ArenaPeopleSkin": "ArenaPeople",
-         "ArenaSmithSkin": "ArenaSmith", "ArenaStoneSkin": "ArenaStone", "ArenaMarbleSkin": "ArenaMarble", "ArenaFlagsSkin": "ArenaFlags", "ArenaGoodsSkin": "ArenaGoods", "ArenaStatueSkin": "ArenaStatue", "ArenaDummySkin": "ArenaDummy"}
+         "ArenaSmithSkin": "ArenaSmith", "ArenaStoneSkin": "ArenaStone", "ArenaMarbleSkin": "ArenaMarble", "ArenaFlagsSkin": "ArenaFlags", "ArenaGoodsSkin": "ArenaGoods", "ArenaStatueSkin": "ArenaStatue", "ArenaDummySkin": "ArenaDummy",
+         "ArenaArmsSkin": "ArenaArms"}  # оружие арены, tools/arena/weapons.py
 SEE_THROUGH = {"NightGhostSkin", "LotusFrostSkin"}  # прозрачность берётся из картинки
 # у этих картинок есть третья, маска свечения (окна, фонари, нефрит): в темноте и в бурю они светятся сами
-METAL = {"ArenaStatueSkin"}  # бронза: ещё две картинки, _metal и _rough
-GLOW = {"LotusSkin": 2.0, "LotusMoonSkin": 2.4}
+METAL = {"ArenaStatueSkin", "ArenaArmsSkin"}  # бронза, сталь: ещё две картинки, _metal и _rough
+GLOW = {"ArenaArmsSkin": 1.6, "LotusSkin": 2.0, "LotusMoonSkin": 2.4}
 
 
 def upload(path, name):
