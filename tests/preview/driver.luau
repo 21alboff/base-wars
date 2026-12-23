@@ -1635,7 +1635,7 @@ if SCENARIO == "lobby" then
 		check("опыт поднял героя до 10 уровня", A:GetAttribute("HeroLevel") == 10)
 		local hpBefore = campHp()
 		-- лучей в превью нет, а рывок и скачок без пола под точкой не срабатывают: здесь пол прямо под ногами
-		local Sight = require(game:GetService("ReplicatedStorage").Shared.Sight)
+		local Sight = require("Sight")
 		local floorY = Sight.floorY
 		Sight.floorY = function(pos)
 			return pos.Y - 3
