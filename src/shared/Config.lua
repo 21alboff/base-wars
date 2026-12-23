@@ -40,6 +40,8 @@ Config.Graphics = {
 	HealthBarDistance = 140,
 	-- Полоски над существами лагерей (CreepBars.client.lua): у целых ближе Near к герою, у раненых ближе Fight, не больше Max
 	CreepBars = { Near = 38, Fight = 75, Max = 6 },
+	-- Цифры урона (DamageNumbers.lua): Max — всего на экране, Others — из них чужих ударов, не дальше OthersDistance от камеры
+	DamageNumbers = { Max = 16, Others = 5, OthersDistance = 90 },
 	SleeperView = 300, -- спящие боссы Арены (TrialBoss.client.lua) дальше этого не рисуются
 	CrowdShare = 0.6, -- какая доля мест на трибунах Арены занята (ArenaCrowd)
 	TeamColors = { { 44, 86, 178 }, { 176, 44, 40 } }, -- цвет фигурок дальних бойцов (как Kit.Team)
@@ -52,6 +54,7 @@ Config.Graphics = {
 		HealthBars = 4,
 		HealthBarDistance = 100,
 		CreepBars = { Near = 30, Fight = 60, Max = 4 },
+		DamageNumbers = { Max = 9, Others = 2, OthersDistance = 55 },
 		CreepView = 110, -- существа кэмпов дальше этого не двигаются
 		SleeperView = 60, -- на телефоне видны спящие своей и соседних клеток
 		CrowdShare = 0.22,

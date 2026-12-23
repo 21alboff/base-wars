@@ -108,6 +108,7 @@ def bundle(name):
     mods = {k: render.MODULES[k] for k in ("Config", "HeroCombat", "MapGeo", "Kit", "HDModels", "Creeps", "CreepShapes", "Sight", "TreeTrunks") if k in render.MODULES}
     mods["StrikeFx"], mods["HitPunch"] = "src/client/StrikeFx.lua", "src/client/HitPunch.lua"
     mods["CreepLife"], mods["CreepBars"] = "src/client/CreepLife.client.lua", "src/client/CreepBars.client.lua"
+    mods["DamageJuice"], mods["HealthJuice"] = "src/shared/DamageJuice.lua", "src/client/HealthJuice.lua"
     mods["CampLabels"] = "src/client/CampLabels.client.lua"
     out = [fix("tests/preview/shim.luau"), """
 __NOW = 100

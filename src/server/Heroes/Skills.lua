@@ -206,6 +206,7 @@ end
 -- Урон навыками
 ------------------------------------------------------------------
 -- Модификаторы урона героя по существу: пассивы и метки. Работают и для меча, и для навыков.
+-- Второй ответ — сработал ли крит «Удачи»: цифра урона показывает его крупно.
 function Skills.modifyOutgoing(player, model, amount, fromPos)
 	local c = getT(model)
 	if not c then
@@ -213,6 +214,7 @@ function Skills.modifyOutgoing(player, model, amount, fromPos)
 	end
 	local cls = classOf(player)
 	local s = stOf(player)
+	local lucky = false
 	local e, eRank = skillOf(player, "E")
 	if cls == "rogue" and e and eRank > 0 then
 		if variantOf(player, "E") == "A" then
@@ -225,6 +227,7 @@ function Skills.modifyOutgoing(player, model, amount, fromPos)
 		elseif e.chance and math.random() < e.chance then
 			-- крит только у «Удачи»; у «Лёгких ног» шанса нет (раньше каждый удар падал с ошибкой)
 			amount *= e.mult
+			lucky = true
 		end
 	end
 	if cls == "necro" and e and eRank > 0 and variantOf(player, "E") == "A" then
@@ -245,7 +248,7 @@ function Skills.modifyOutgoing(player, model, amount, fromPos)
 			end
 		end
 	end
-	return amount
+	return amount, lucky
 end
 
 local hitCreep -- ниже
@@ -324,12 +327,13 @@ function hitCreep(player, model, hits, fromPos, knock, mult, slot)
 	if fromPos and not Sight.clear(fromPos, c.root.Position, { model, player.Character }, player:GetAttribute("MatchSide")) then
 		return 0
 	end
-	amount = Skills.modifyOutgoing(player, model, amount, fromPos)
+	local lucky
+	amount, lucky = Skills.modifyOutgoing(player, model, amount, fromPos)
 	local dir = flat(c.root.Position - fromPos)
 	dir = dir.Magnitude > 0.01 and dir.Unit or Vector3.xAxis
 	local dealt = dmgT(model, amount, player, dir, knock or "weak", false, { skill = true, noKnock = knock == nil })
 	if dealt > 0 then
-		deps.broadcastHit(player, model, c.root.Position, math.floor(dealt + 0.5), "skill")
+		deps.broadcastHit(player, model, c.root.Position, math.floor(dealt + 0.5), "skill", lucky)
 		-- Отток: попадание способностью сокращает перезарядку другой (раз за применение)
 		local e, eRank = skillOf(player, "E")
 		if cls == "mage" and e and eRank > 0 and variantOf(player, "E") == "A" and slot and s.refundCast ~= s.casts then

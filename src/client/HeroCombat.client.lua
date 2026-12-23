@@ -450,6 +450,7 @@ local Show = require(script.Parent:WaitForChild("SkillShow"))
 -- приходит на пинг позже, и удар казался ватным. Сервер потом присылает цифру урона.
 ------------------------------------------------------------------
 local Punch = require(script.Parent:WaitForChild("HitPunch"))
+local Numbers = require(script.Parent:WaitForChild("DamageNumbers"))
 local drawn = setmetatable({}, { __mode = "k" }) -- [цель] = до какого времени ждём ответа сервера на уже нарисованный удар
 local swingSign = 1
 local lastFeel = -math.huge
@@ -1240,19 +1241,14 @@ local LABEL_TEXT = { push = "толчок", block = "блок", dodge = "укл�
 	rage = "ЯРОСТЬ!", roar = "РЁВ!", opened = "РАСКРЫТ!" }
 local LABEL_COLOR = {
 	light = Color3.fromRGB(255, 255, 255),
-	heavy = Color3.fromRGB(255, 170, 60),
-	crit = Color3.fromRGB(255, 230, 60),
 	push = Color3.fromRGB(170, 210, 255),
 	block = Color3.fromRGB(150, 200, 255),
 	dodge = Color3.fromRGB(180, 255, 180),
 	slam = Color3.fromRGB(255, 120, 90),
 	stun = Color3.fromRGB(255, 240, 140),
-	skill = Color3.fromRGB(150, 190, 255),
 	mark = Color3.fromRGB(255, 80, 80),
 	poison = Color3.fromRGB(140, 230, 90),
 	rage = Color3.fromRGB(255, 70, 50),
-	stone = Color3.fromRGB(150, 150, 150),
-	exposed = Color3.fromRGB(255, 210, 60),
 	opened = Color3.fromRGB(255, 220, 90),
 	roar = Color3.fromRGB(255, 150, 60),
 }
@@ -1303,6 +1299,32 @@ local function floatingText(position, text, color, big)
 	Debris:AddItem(holder, 0.8)
 end
 
+-- Цифра урона (DamageNumbers): белая — обычный удар, оранжевая — крит, цвет класса — способность, красная — по своему герою
+local function damageNumber(data, text)
+	local label = data.label
+	local victim, own = data.target == character, data.attacker == player
+	local crit = data.crit or label == "crit" or label == "exposed"
+	local color, size = Numbers.COLORS.normal, nil
+	if victim then
+		color, text = Numbers.COLORS.hurt, "-" .. text
+		size = math.clamp(0.85 + data.amount / math.max(humanoid and humanoid.MaxHealth or 100, 1) * 2.5, 0.85, 1.5)
+	elseif label == "exposed" then
+		color = Numbers.COLORS.exposed
+	elseif crit then
+		color = Numbers.COLORS.crit
+	elseif label == "stone" then
+		color = Numbers.COLORS.stone
+	elseif label == "skill" then
+		color = data.attacker and Numbers.COLORS[data.attacker:GetAttribute("HeroClass")] or Numbers.COLORS.skill
+	end
+	local top = data.target and data.target:GetAttribute("Top") -- у великана цифра выше, но не за краем экрана
+	Numbers.show({ position = data.position + Vector3.new(0, victim and 1.5 or math.clamp((top or 0) * 0.7, 3, 6), 0), text = text, amount = data.amount,
+		color = color, own = own or victim, crit = crit and not victim, target = data.target, size = size })
+	if own and label == "light" and not victim then
+		Numbers.learn(data.amount) -- с обычными ударами сравнивается размер следующих цифр
+	end
+end
+
 HitEvent.OnClientEvent:Connect(function(data)
 	if typeof(data) ~= "table" or typeof(data.position) ~= "Vector3" then
 		return
@@ -1329,8 +1351,9 @@ HitEvent.OnClientEvent:Connect(function(data)
 	end
 	local label = data.label or "light"
 	local heavy = label == "heavy" or label == "crit"
-	local text = LABEL_TEXT[label] or tostring(data.amount or 0)
-	if label == "crit" then
+	local isNumber = LABEL_TEXT[label] == nil and (tonumber(data.amount) or 0) > 0
+	local text = LABEL_TEXT[label] or tostring(math.floor((tonumber(data.amount) or 0) + 0.5))
+	if label == "crit" or data.crit then
 		text ..= "!"
 	elseif label == "stone" then
 		text ..= " · камень" -- каменная кожа голема: урон вдвое меньше
@@ -1376,7 +1399,11 @@ HitEvent.OnClientEvent:Connect(function(data)
 		if not already then
 			impact(data.target, data.position, from, heavy and 2 or 1, attacker, ranged)
 		end
-		floatingText(data.position, text, color, heavy)
+		if isNumber then
+			damageNumber(data, text)
+		else
+			floatingText(data.position, text, color, heavy)
+		end
 	end
 	if wait > 0.02 then
 		task.delay(wait, show)

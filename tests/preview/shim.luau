@@ -211,6 +211,9 @@ end
 local function udim2(xs, xo, ys, yo)
 	return setmetatable({ X = UDim.new(xs, xo), Y = UDim.new(ys, yo) }, UDim2MT)
 end
+UDim2MT.__add = function(a, b)
+	return udim2(a.X.Scale + b.X.Scale, a.X.Offset + b.X.Offset, a.Y.Scale + b.Y.Scale, a.Y.Offset + b.Y.Offset)
+end
 UDim2 = {
 	new = function(xs, xo, ys, yo) return udim2(xs or 0, xo or 0, ys or 0, yo or 0) end,
 	fromOffset = function(x, y) return udim2(0, x or 0, 0, y or 0) end,
