@@ -352,7 +352,7 @@ local function ruin(parent, Geo, site, rng)
 		if broken > 150 then
 			h = rng:NextNumber(1.5, 3)
 		end
-		Kit.solid(s.box(3.3, h, 1.8, 0, h / 2, -6.2, Kit.vary(C.stone, rng, 0.07), Mat.Stone))
+		Kit.solid(s.box(3.3, h + 2, 1.8, 0, h / 2 - 1, -6.2, Kit.vary(C.stone, rng, 0.07), Mat.Stone)) -- низ на 2 стада в земле: на склоне нет щели
 		if h > 9 then
 			Kit.noShadow(s.box(1.0, 2.2, 0.4, 0, h * 0.6, -7.0, C.dark, Mat.Slate)) -- бойница
 		end
@@ -544,6 +544,14 @@ function Landmarks.sites(Geo, Config)
 	local busy = {}
 	for _, c in ipairs(GrassRules.camps(Config)) do
 		table.insert(busy, { x = c.x, z = c.z, r = 14 }) -- арена кэмпа остаётся пустой
+	end
+	-- башни линий по обе стороны дороги (места — как в BattleSim): к ним постройки не прижимаются
+	for lane = 1, 3 do
+		for _, x in ipairs({ -Map.OuterTowerX, Map.OuterTowerX }) do
+			for _, e in ipairs({ -1, 1 }) do
+				table.insert(busy, { x = x, z = Geo.laneZ(lane, x) + e * Map.TowerSide, r = 14 })
+			end
+		end
 	end
 	local function add(kind, site, extra)
 		if site then
