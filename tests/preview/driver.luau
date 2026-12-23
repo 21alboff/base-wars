@@ -2594,8 +2594,8 @@ if SCENARIO == "lobby" then
 		require("Heroes").onDeposit(B, B:GetAttribute("MatchSide"), 30)
 		local BotHeroM = require("BotHero")
 		local pick = BotHeroM.pick
-		BotHeroM.pick = function(m, side, level)
-			local got = pick(m, side, level)
+		BotHeroM.pick = function(m, side, level, theirs)
+			local got = pick(m, side, level, theirs)
 			botPicked = botPicked or { side = side, level = level, got = got }
 			return got
 		end

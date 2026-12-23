@@ -165,6 +165,8 @@ function BotMatch.play(opts)
 		Sim.step(m, dt)
 		clock += dt
 		tickN += 1
+		-- шкалы до этого шага: решая в один миг, ни один бот не видит ответа другого (как на сервере)
+		local seen = { Army.scales(armies[1]), Army.scales(armies[2]) }
 		-- кто из ботов думает первым, меняется каждый шаг (как и порядок волн)
 		for _, side in ipairs(tickN % 2 == 1 and { 1, 2 } or { 2, 1 }) do
 			if bots[side] then
@@ -194,7 +196,7 @@ function BotMatch.play(opts)
 				local lv = st.choice.level
 				local pick = 1
 				if bots[side] then
-					pick = Brain.pick(bots[side], lv, A.levels[lv].options, Army.scales(st), Army.scales(armies[3 - side]))
+					pick = Brain.pick(bots[side], lv, A.levels[lv].options, Army.scales(st), seen[3 - side])
 				else
 					pick = Army.botPick(st, rng)
 				end

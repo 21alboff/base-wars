@@ -8,7 +8,7 @@
 -- BotHero.start(m, side, difficulty, deps, slot) — бот занимает место slot (1 или 2) на стороне side
 --   (в режимах «2 на 2» и «2 против 2 ботов» на стороне два героя: два бота делят кэмпы, не бьют один и тот же)
 -- BotHero.tick(m, dt)                      — шаг из цикла матча
--- BotHero.pick(m, side, level)             — какой вариант уровня армии берёт бот (nil, если на стороне нет бота)
+-- BotHero.pick(m, side, level, theirs)      — какой вариант уровня армии берёт бот (nil, если на стороне нет бота)
 -- BotHero.stop(m)                          — конец матча
 --
 -- deps = { Config, Sim, Army, Geo, LaneDefense, Creeps, horn(side, lane), changed() }
@@ -659,13 +659,14 @@ function BotHero.tick(m, dt)
 end
 
 -- Выбор уровня армии ботом стороны side
-function BotHero.pick(m, side, level)
+-- theirs — шкалы врага, которые бот видит
+function BotHero.pick(m, side, level, theirs)
 	local b = botsOf(side)[1] -- выбирает бот первого места
 	if not b then
 		return nil
 	end
 	local A = Config.Army
-	return Brain.pick(b.brain, level, A.levels[level].options, deps.Army.scales(m.armies[side]), deps.Army.scales(m.armies[3 - side]))
+	return Brain.pick(b.brain, level, A.levels[level].options, deps.Army.scales(m.armies[side]), theirs)
 end
 
 return BotHero

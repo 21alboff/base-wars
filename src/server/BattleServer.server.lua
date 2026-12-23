@@ -724,6 +724,9 @@ end
 local function processArmy(m)
 	local changed = false
 	local now = os.clock()
+	-- Боты отвечают на шкалы врага до этого шага. Иначе из двух решений в один миг синие ходили первыми, а красные
+	-- уже знали их ответ: два сложных бота играли 0 : 30.
+	local seen = { Army.scales(m.armies[1]), Army.scales(m.armies[2]) }
 	for side = 1, 2 do
 		local st = m.armies[side]
 		local def = botDef(m, side)
@@ -743,7 +746,7 @@ local function processArmy(m)
 			end
 			-- за сторону без людей решает бот, и тогда, когда последний игрок вышел при открытом выборе
 			if st.choice and not m.players[side] and st.choice.votes.bot == nil then
-				Army.vote(st, "bot", BotHero.pick(m, side, st.choice.level) or Army.botPick(st))
+				Army.vote(st, "bot", BotHero.pick(m, side, st.choice.level, seen[3 - side]) or Army.botPick(st))
 			end
 			local voters = votersOf(m, side)
 			local picked = Army.resolve(st, now, voters)
