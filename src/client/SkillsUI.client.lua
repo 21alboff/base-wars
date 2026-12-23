@@ -151,6 +151,22 @@ local function barIcon(frame, key, size)
 	return Theme.picture(frame, "BarIcon", key, size, UDim2.new(0, 0, 0.5, 0), { AnchorPoint = Vector2.new(0.5, 0.5), ZIndex = 4 })
 end
 barIcon(healthFrame, "heart", 28)
+-- деления полосы здоровья: десять клеток, как на выбранном макете (только на сенсорном экране)
+local healthCells = {}
+for i = 1, 9 do
+	healthCells[i] = make("Frame", {
+		Name = "Cell",
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.fromScale(i / 10, 0),
+		Size = UDim2.new(0, 2, 1, 0),
+		BackgroundColor3 = Color3.fromRGB(18, 20, 28),
+		BackgroundTransparency = 0.35,
+		BorderSizePixel = 0,
+		Visible = false,
+	}, healthFrame)
+	healthCells[i]:SetAttribute("ThemeRole", "deco")
+end
+healthText.ZIndex = 3 -- числа поверх делений
 local levelIcon = barIcon(levelFrame, "star", 26)
 -- свечение полной полоски перед новым уровнем
 local levelGlow = make("Frame", { Name = "Glow", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 }, levelFrame)
@@ -1035,7 +1051,10 @@ UiFit.onResize(gui, function()
 		classButton.Position, classButton.Size = at(-160), UDim2.fromOffset(BAR_W, 26)
 	end
 	iconMode = touch
-	manaIcon.Visible = not touch and manaIcon.Image ~= "" -- полоса телефона тонкая
+	manaIcon.Size = touch and UDim2.fromOffset(20, 20) or UDim2.fromOffset(24, 24) -- полоса телефона тонкая
+	for _, cell in ipairs(healthCells) do
+		cell.Visible = touch
+	end
 	manaText.Visible = not touch -- на телефоне полоса узкая, без надписи
 	slotShape(touch)
 	UiFit.scaleTo(bar, 1)

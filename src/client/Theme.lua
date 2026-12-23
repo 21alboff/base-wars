@@ -1055,10 +1055,23 @@ function Theme.sign(btn)
 		if not img then
 			img = iconImage(key, btn, { Name = "ThemeStackIcon", AnchorPoint = Vector2.new(0.5, 0), ZIndex = btn.ZIndex })
 		end
-		local side = math.floor(size.Y - 14)
+		-- как на выбранном ilias макете: под иконкой плитка цвета кнопки, иконка крупнее плитки на 3 с каждой стороны.
+		-- Между плиткой и верхним краем столько же места, сколько между надписью и нижним.
+		local tileH = math.floor(size.Y - 23) -- снизу надпись 12 и поля
+		local tile = btn:FindFirstChild("ThemeStackTile")
+		if not tile then
+			tile = deco("Frame", { Name = "ThemeStackTile", BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0), ZIndex = btn.ZIndex }, btn)
+			deco("UICorner", { CornerRadius = UDim.new(0, 9) }, tile)
+			deco("UIGradient", { Rotation = 90, Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.new(0.6, 0.6, 0.6)) }, tile)
+			img.Parent = nil -- иконка должна лечь поверх плитки: при равном ZIndex выше тот, кто добавлен позже
+			img.Parent = btn
+		end
+		tile.Position = UDim2.new(0.5, 0, 0, 5)
+		tile.Size = UDim2.fromOffset(math.floor(math.min(size.X - 16, tileH * 1.5)), tileH)
+		tile.Visible = true
 		img.Image = Theme.icon(key)
-		img.Position = UDim2.new(0.5, 0, 0, -3) -- чуть выступает над плашкой
-		img.Size = UDim2.fromOffset(side, side)
+		img.Position = UDim2.new(0.5, 0, 0, 2)
+		img.Size = UDim2.fromOffset(tileH + 6, tileH + 6)
 		img.Visible = true
 		local pad = btn:FindFirstChild("ThemeSignPad")
 		if not pad then
@@ -1072,6 +1085,7 @@ function Theme.sign(btn)
 			accent[btn] = btn.BackgroundColor3
 			plated[btn] = true
 		end
+		tile.BackgroundColor3 = accent[btn]
 		if btn.BackgroundColor3 ~= C.Plate then
 			btn.BackgroundColor3 = C.Plate
 		end
@@ -1084,6 +1098,7 @@ function Theme.sign(btn)
 			stack(stackKey, innerSize(btn))
 		elseif stacked then
 			stacked.Visible = false
+			btn:FindFirstChild("ThemeStackTile").Visible = false
 			btn:FindFirstChild("ThemeSignPad").PaddingBottom = UDim.new(0, 0)
 		end
 		local own = btn:GetAttribute("SignIcon") -- скрипт сам назвал иконку (например, класс героя)
@@ -1161,6 +1176,10 @@ local function signRecolor(btn, c)
 	local tile = btn:FindFirstChild("ThemeSign")
 	if tile then
 		tile.BackgroundColor3 = c
+	end
+	local stackTile = btn:FindFirstChild("ThemeStackTile")
+	if stackTile then
+		stackTile.BackgroundColor3 = c
 	end
 	btn.BackgroundColor3 = C.Plate
 end

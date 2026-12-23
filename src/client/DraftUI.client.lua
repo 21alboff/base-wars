@@ -518,7 +518,7 @@ friendsLobbyButton.Name = "LobbyFriendsButton"
 friendsLobbyButton.TextSize = 16
 
 -- Панель «Перед боем» закрыли крестиком, а круг или режим группы ещё в силе: кнопка возвращает её (отчёт dot 115)
-local prepareButton = button(gui, "Подготовка", UDim2.fromOffset(240, 48), UDim2.new(0.5, -120, 1, -112), Color3.fromRGB(46, 125, 70), function()
+local prepareButton = button(gui, "Подготовка", UDim2.fromOffset(240, 48), UDim2.new(0.5, -120, 1, -120), Color3.fromRGB(46, 125, 70), function()
 	reopenPanel()
 end)
 prepareButton.Name = "PrepareButton"
@@ -912,7 +912,9 @@ local function placeLobby()
 end
 
 -- рамка лобби: на экране целиком, внизу место под кнопку «Класс» (SkillsUI)
-UiFit.fit(lobbyBox, { bottom = 48 })
+UiFit.fit(lobbyBox, { bottom = function()
+	return UiFit.lobbyRowHeight(gui) - 4
+end })
 
 local function layoutAll()
 	compact = UiFit.compact(gui)
