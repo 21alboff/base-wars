@@ -482,7 +482,7 @@ return {
 	["Arena_Trophy"] = { id = 83105539734911, yaw = 180 },
 	["Arena_Trumpeter"] = { id = 131809903932007, yaw = 180 },
 	["Arena_Wall"] = { id = 82145328480738, yaw = 180 },
-	["Arena_WallGrate"] = { id = 85891455144537, yaw = 180 },
+	["Arena_WallGrate"] = { id = 129750825199115, yaw = 180 },
 	["Arena_WallGrate_T"] = { id = 140133445059063, yaw = 180 },
 	["Arena_Wall_T"] = { id = 74889691687182, yaw = 180 },
 	["Arena_Weapon_1"] = { id = 139462640284459, yaw = 180 },

@@ -5,10 +5,11 @@
 --   ArenaHD.hall(hub)           — главная комната, галерея и комнаты уровней
 --   ArenaHD.arena(model, at)    — арена с городом вокруг
 --   ArenaHD.rack(spot, level)   — оружие на стойке бойца; ArenaHD.tint(spot, color) — цвет расы на манекене
---   ArenaHD.share()             — для клиента: зрители ReplicatedStorage.ArenaModels и образцы картинок ArenaSkins
+--   ArenaHD.share()             — для клиента: зрители ReplicatedStorage.ArenaModels и образцы всех сеток ArenaSkins
 -- Габариты сеток — Shared.ArenaShapes. Места записаны так же, как в сценах tools/arena/scene_*.py:
 -- x вправо, y вперёд, z вверх; в Roblox это X, −Z, Y.
 
+local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
 
@@ -33,6 +34,15 @@ local function HDModels()
 	return ok and mod or nil
 end
 
+-- Пока картинка не приехала, сетка видна цветом самой детали: берём средний цвет картинки, а не белый
+local TONE = {
+	ArenaStoneSkin = rgb(134, 104, 80), ArenaMarbleSkin = rgb(152, 128, 101), ArenaFlagsSkin = rgb(133, 110, 88),
+	ArenaGoodsSkin = rgb(104, 67, 46), ArenaSkin = rgb(139, 90, 69), HypogeumSkin = rgb(151, 82, 56),
+	ArenaRingSkin = rgb(121, 76, 60), ArenaPropsSkin = rgb(130, 107, 85), ArenaStatueSkin = rgb(140, 96, 54),
+	ArenaDummySkin = rgb(170, 134, 92), ArenaPeopleSkin = rgb(170, 120, 90), ArenaSmithSkin = rgb(150, 104, 76),
+}
+local TINT = { ArenaMarbleSkin = rgb(218, 212, 202) } -- светлый камень на солнце иначе белеет на слабой графике
+
 local proto = {} -- [имя] = { деталь-образец с картинкой, поворот }
 
 local function prototype(name)
@@ -56,7 +66,10 @@ local function prototype(name)
 	p.Color = rgb(255, 255, 255)
 	local skin = shape.skin and ServerStorage:FindFirstChild(shape.skin)
 	if skin then
-		skin:Clone().Parent = p
+		local look = skin:Clone()
+		look.Color = TINT[shape.skin] or look.Color
+		look.Parent = p
+		p.Color = TONE[shape.skin] or p.Color
 	end
 	-- сетка смотрит в −Z рамки: поправка та же, что у остальных моделей (атрибут Yaw)
 	local turn = CFrame.Angles(0, math.rad(tonumber(template:GetAttribute("Yaw")) or 0), 0) * mesh.CFrame.Rotation
@@ -152,6 +165,11 @@ local function strip(model, keep)
 	for _, d in ipairs(model:GetChildren()) do
 		if d:IsA("BasePart") and not keep[d.Name] then
 			if d.CanCollide or d:GetAttribute("Hall") or d:FindFirstChildOfClass("SurfaceGui") or d:FindFirstChildOfClass("ProximityPrompt") then
+				-- клиент показывает эту простую деталь, пока не скачал сетки (ArenaHub): иначе сквозь стены видно небо
+				if d.Transparency < 1 and d.CanCollide then
+					d:SetAttribute("Plain", d.Transparency)
+					CollectionService:AddTag(d, "ArenaPlain")
+				end
 				d.Transparency = 1 -- надпись и кнопка видны и на невидимой детали
 			else
 				d:Destroy()
@@ -624,13 +642,15 @@ function ArenaHD.share()
 		end
 	end
 	folder.Parent = ReplicatedStorage
-	-- по одной сетке на каждую картинку: клиент загружает их заранее, ещё в лобби (ArenaHub)
-	local skins, seen = Instance.new("Folder"), {}
+	-- все сетки построек с картинками: клиент загружает их заранее, ещё в лобби (ArenaHub). Зал раньше арены
+	local skins = Instance.new("Folder")
 	skins.Name = "ArenaSkins"
 	for name, shape in pairs(Shapes) do
-		if shape.skin and not seen[shape.skin] then
-			seen[shape.skin] = true
-			ArenaHD.one(skins, name, CFrame.new())
+		if shape.skin ~= "ArenaPeopleSkin" then
+			local p = ArenaHD.one(skins, name, CFrame.new())
+			if p then
+				p:SetAttribute("Upstairs", shape.skin == "ArenaSkin" or shape.skin == "ArenaMarbleSkin" or nil)
+			end
 		end
 	end
 	skins.Parent = ReplicatedStorage
