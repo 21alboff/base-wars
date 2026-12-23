@@ -587,7 +587,8 @@ Bank.staffHit = function(data)
 	if type(data) ~= "table" or not rangedHero(data.attacker) or typeof(data.position) ~= "Vector3" then
 		return false
 	end
-	play("StaffHit", data.position, { near = 14, far = 140, life = 3 })
+	local big = (data.power or 1) >= 1.5 -- третий удар серии ниже и громче
+	play("StaffHit", data.position, { near = 14, far = 140, life = 1, pitch = big and 0.8 or 1, volume = big and 1.3 or 1 })
 	return true
 end
 

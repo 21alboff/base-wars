@@ -582,10 +582,8 @@ strike.mage = {
 	function(cf, p) -- посох колесом перед собой и залп
 		local at = cf * CFrame.new(0, 1, -3) * CFrame.Angles(math.rad(90), 0, 0)
 		for i = 0, 2 do
-			Fx.arc({ cf = at, r = 1.6, r1 = 3.8 - i * 0.5, from = i * 120, to = i * 120 + 150, spin = 170, width = 1, color = i == 1 and p.edge or p.accent, life = 0.5, draw = 0.3 })
+			Fx.arc({ cf = at, r = 1.6, r1 = 3.8 - i * 0.5, from = i * 120, to = i * 120 + 150, spin = 170, width = 0.7, color = i == 1 and p.edge or p.accent, life = 0.4, draw = 0.3 })
 		end
-		flash(cf * Vector3.new(0, 1, -4), p, 1.8)
-		Fx.fountain({ center = cf * Vector3.new(0, 1, -4), r = 3, count = 6, width = 0.4, colors = { p.edge, p.accent }, life = 0.45, thin = true })
 	end,
 }
 
@@ -603,22 +601,185 @@ function Show.strike(class, index, cf)
 	end
 end
 
--- Заряд посоха: лента спиралью вокруг пути. power — 1, 2 обычные, 3 крупнее
-function Show.staffShot(from, to, power)
+-- АТАКА ПОСОХА (тайная магия): заряд, ядро, след, вспышка, затухание. Урон и темп задаёт HeroCombat.
+Show.STAFF_SPEED = 120 -- стадов в секунду: 26 стадов за ~0,2 с, полёт видно, но урон не «опаздывает»
+local VIOLET = rgb(150, 95, 255)
+
+-- Кривая без готовой производной: считаем её по соседней точке
+local function curve(at)
+	return function(s, k)
+		local p = at(s, k)
+		local q = s < 0.5 and at(s + 0.02, k) or at(s - 0.02, k)
+		return p, (q - p) * (s < 0.5 and 50 or -50)
+	end
+end
+
+-- Руна: звёздчатый многоугольник в плоскости поперёк взгляда. corners — углы, skip — через сколько углов идёт линия.
+-- at(k) — рамка руны, r(k) — её радиус
+local function rune(o)
+	local n = o.corners
+	return Fx.stroke({ n = n, flat = true, hold = true, thin = true, core = false, width = o.width or 0.16, color = o.color, life = o.life, delay = o.delay, alive = o.alive,
+		f = function(s, k)
+			local a = (math.floor(s * n + 0.5) * o.skip / n + (o.phase or 0)) * 2 * math.pi + (o.spin or 0) * k
+			local r = o.r(k)
+			return o.at(k) * Vector3.new(math.cos(a) * r, math.sin(a) * r, 0), Vector3.zero -- без изгиба: рёбра прямые
+		end })
+end
+
+-- Заряд: пока посох идёт вперёд, сила стягивается из воздуха к навершию и ядро набухает.
+-- o: tip() — навершие, look() — взгляд героя, power — номер удара серии, time — сколько до выстрела, alive
+function Show.staffCharge(o)
+	local p = PAL.mage
+	local big, time = o.power == 3, o.time
+	for i = 1, Fx.n(big and 6 or 4) do
+		local a0 = i / Fx.n(big and 6 or 4) * 2 * math.pi + Fx.rand(-0.4, 0.4)
+		local far, high = Fx.rand(1.8, 2.6) * (big and 1.4 or 1), Fx.rand(-1, 1)
+		Fx.stroke({ n = 3, width = big and 0.42 or 0.32, color = i % 2 == 0 and p.edge or p.accent, core = false, thin = true, life = time * 1.5, draw = 0.55, tail = 0.3, chase = 1, alive = o.alive,
+			f = curve(function(s)
+				local a, r = a0 + s * 2.4, far * (1 - s)
+				local look = o.look()
+				local side = look:Cross(UP).Unit
+				return o.tip() + (side * math.cos(a) + UP * math.sin(a)) * r + look * (high * (1 - s))
+			end) })
+	end
+	local r1 = big and 1.05 or 0.75
+	Fx.solid({ shape = Enum.PartType.Ball, color = p.core, life = time + 0.07, alive = o.alive, step = function(_, t)
+		local k = math.min(1, t / time)
+		return CFrame.new(o.tip()), Vector3.one * (2 * r1 * (0.35 + 0.65 * k * k)), t > time and (t - time) / 0.07 or 0.15
+	end })
+	rune({ corners = 3, skip = 1, phase = o.power == 2 and 0.25 or 0.75, spin = 1.6, color = p.edge, life = time + 0.12, alive = o.alive, r = function(k)
+		return (big and 2.1 or 1.5) * (1 - 0.35 * k)
+	end, at = function()
+		local tip = o.tip()
+		return CFrame.lookAt(tip, tip + o.look())
+	end })
+end
+
+-- Попадание: вспышка, лучи звездой, осколки проходят сквозь врага, руна раскрывается и рвётся
+local function staffBurst(at, dir, big, miss)
+	local p = PAL.mage
+	local cf = CFrame.lookAt(at, at + dir, math.abs(dir.Y) > 0.95 and Vector3.xAxis or UP)
+	flash(at, p, big and 2.3 or miss and 1.1 or 1.7)
+	local function open(k)
+		return 0.5 + (big and 3.4 or miss and 1 or 2.5) * Fx.out(k)
+	end
+	Fx.arc({ cf = cf * CFrame.Angles(math.rad(90), 0, 0), r = 0.4, r1 = open(1), from = 0, to = 350, width = big and 0.55 or 0.4, color = p.main, core = p.core, life = 0.4, draw = 0.01, tail = 0.5, thin = true })
+	if miss then
+		return
+	end
+	local count = Fx.n(big and 8 or 5)
+	local turn = Fx.rand(0, 6.28)
+	for i = 1, count do
+		local a = turn + i / count * 2 * math.pi
+		local out = cf:VectorToWorldSpace(Vector3.new(math.cos(a), math.sin(a), -0.35))
+		Fx.blade({ a = at + out * 0.3, b = at + out * (big and 5 or 3.6) * Fx.rand(0.75, 1.1), width = big and 0.75 or 0.55, color = i % 2 == 0 and p.edge or p.accent, life = 0.32, draw = 0.25, tail = 0.3, thin = true })
+	end
+	for i = 0, big and 1 or 0 do
+		rune({ corners = 3, skip = 1, phase = 0.25 + i * 0.5, spin = 0.9, width = 0.2, color = i == 0 and p.edge or p.accent, life = big and 0.5 or 0.36, r = open, at = function()
+			return cf
+		end })
+	end
+	-- осколки кристалла летят дальше по ходу выстрела
+	for i = 1, Fx.n(big and 8 or 4) do
+		local v = cf:VectorToWorldSpace(Vector3.new(Fx.rand(-0.55, 0.55), Fx.rand(-0.2, 0.6), -1)) * Fx.rand(4, big and 9 or 7)
+		local size, spin = Fx.rand(0.2, 0.38), Fx.rand(-9, 9)
+		Fx.solid({ color = i % 2 == 0 and p.accent or VIOLET, life = Fx.rand(0.35, 0.55), step = function(k, t)
+			local pos = at + v * Fx.out(k) - UP * (9 * t * t)
+			return CFrame.lookAt(pos, pos + v) * CFrame.Angles(spin * t, 0, math.pi / 4), Vector3.new(size, size, size * 2.6) * (1 - k * 0.8), k * 0.5
+		end })
+	end
+	Fx.sparks(at, p.accent, big and 14 or 7, big and 18 or 13)
+	if big then
+		Fx.light(at, p.main, 18, 0.35)
+		scatter(at, 1.5, 9, p, 0.05, 9)
+	end
+end
+
+-- Выстрел: гранёное ядро и три нити, которые вьются за ним. power — 1, 2 обычные, 3 крупнее; miss — улетел в пустоту
+function Show.staffShot(from, to, power, miss)
 	local d = to - from
-	if d.Magnitude < 3 then
+	if d.Magnitude < 0.5 then
 		return
 	end
 	local p = PAL.mage
-	local big = power == 3
-	Fx.helix({ a = from, b = to, r = big and 0.9 or 0.45, turns = math.clamp(d.Magnitude / 12, 0.7, 2.2), phase = Fx.rand(0, 6), width = big and 0.6 or 0.35, color = p.edge, life = big and 0.55 or 0.42, draw = 0.45, thin = not big })
-	local late = d.Magnitude / 120
-	if big then
-		flash(to, p, 2.6, late)
-		Fx.fountain({ center = to, r = 3.5, count = 6, width = 0.45, colors = { p.accent, p.edge }, life = 0.5, delay = late })
-	else
-		Fx.fountain({ center = to, r = 1.8, count = 3, width = 0.3, colors = { p.accent }, life = 0.4, delay = late, thin = true })
+	local big, len, dir = power == 3, d.Magnitude, d.Unit
+	local flight = len / Show.STAFF_SPEED
+	local size = big and 1.6 or 1.15
+	local cf = CFrame.lookAt(from, to, math.abs(dir.Y) > 0.95 and Vector3.xAxis or UP)
+	local function head(t)
+		return cf * CFrame.new(0, 0, -math.min(len, t * Show.STAFF_SPEED))
 	end
+	flash(from, p, big and 1.6 or 1.1)
+	Fx.sparks(from, p.edge, big and 8 or 4, 6)
+	Fx.solid({ shape = Enum.PartType.Ball, color = p.core, life = flight, step = function(_, t)
+		return head(t), Vector3.one * size, 0
+	end })
+	Fx.solid({ color = VIOLET, life = flight, step = function(_, t) -- грани вращаются вокруг ядра
+		return head(t) * CFrame.Angles(t * 14, 0.6, t * 22), Vector3.one * (size * 0.9), 0.55
+	end })
+	-- хвост: нити расходятся от ядра назад, после попадания догоняют его
+	local long, life = big and 10 or 7, flight + 0.09
+	local function comet(u) -- шире всего у ядра, назад сходит на нет
+		return u ^ 0.8 * math.min(1, (1 - u) * 6 + 0.35)
+	end
+	local function strand(width, color, core, wide, phase)
+		Fx.stroke({ n = Fx.isLite() and 3 or 5, shape = comet, hold = true, thin = true, width = width, color = color, core = core, life = life,
+			f = curve(function(s, k)
+				local run = k * life * Show.STAFF_SPEED
+				local front, back = math.min(len, run), math.clamp(run - long, 0, len)
+				local z = back + (front - back) * s
+				local r, a = wide * (1 - s) ^ 0.7, phase + z * 0.75
+				return cf * Vector3.new(math.cos(a) * r, math.sin(a) * r, -z)
+			end) })
+	end
+	strand(big and 2.2 or 1.6, p.main, p.core, 0, 0)
+	local count = Fx.n(3)
+	for i = 1, count do
+		strand(big and 0.75 or 0.55, i % 3 == 0 and VIOLET or i % 2 == 0 and p.accent or p.edge, false, big and 1.3 or 0.85, i / count * 2 * math.pi)
+	end
+	Fx.after(flight, function()
+		staffBurst(to, dir, big, miss)
+	end)
+end
+
+-- Враг ещё искрит тайной силой: вокруг него гаснут две петли, вверх уходят искры. Новое попадание начинает заново.
+-- Погиб, пока искрил, — рассыпается в светлую пыль. follow() — где он (nil — исчез), dead() — погиб ли
+local embers = setmetatable({}, { __mode = "k" })
+function Show.staffEmber(target, o)
+	local p = PAL.mage
+	local id = {}
+	embers[target] = id
+	local r, life = o.r or 2, o.power >= 1.5 and 1.6 or 1.1
+	local last = o.follow()
+	local function alive()
+		return embers[target] == id and o.follow() ~= nil and not o.dead()
+	end
+	local function at()
+		last = o.follow() or last
+		return CFrame.new(last)
+	end
+	for i = 0, Fx.isLite() and 0 or 1 do
+		Fx.arc({ at = at, r = r, r1 = r * 0.9, from = i * 180, to = i * 180 + 200, tilt = i == 0 and 28 or -34, spin = i == 0 and 420 or -360, width = 0.5, color = i == 0 and p.edge or p.accent, thin = true, life = life, hold = true, alive = alive })
+	end
+	local function tick(t, wait)
+		Fx.after(wait, function()
+			if embers[target] ~= id then
+				return
+			elseif o.dead() or not o.follow() then
+				embers[target] = nil
+				Fx.ring({ center = Fx.ground(last), r = r * 1.4, r1 = r * 0.3, width = 0.5, color = p.edge, life = 0.45 })
+				Fx.leaves({ center = last, pal = p, count = 14, spread = r * 0.6, high = 1.5, speed = 5, rise = 5, size = 0.6 })
+				Fx.sparks(last, p.accent, 10, 8)
+			elseif t < life then
+				at()
+				Fx.leaves({ center = last - UP, pal = p, count = 4, points = 2, spread = r, high = 2, speed = 2, rise = 5, size = 0.4 * (1 - t / life) + 0.2 })
+				tick(t + 0.22, 0.22)
+			else
+				embers[target] = nil
+			end
+		end)
+	end
+	tick(0.12, 0.12)
 end
 
 return Show

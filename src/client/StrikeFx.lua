@@ -226,7 +226,7 @@ end
 
 -- o: f, n (кусков), width, color, core (цвет сердцевины; false — без неё), life, delay,
 --    draw — за какую долю жизни мазок проходит путь, tail — с какой доли хвост догоняет голову,
---    flat — ширина ровная (кольцо), dark — тёмная тушь без свечения, alpha — непрозрачность, alive
+--    flat — ширина ровная (кольцо), shape(u) — своя ширина вдоль мазка 0..1, dark — тёмная тушь без свечения, alpha — непрозрачность, alive
 function Fx.stroke(o)
 	local n = math.max(o.flat and 1 or 2, o.n or 2)
 	local draw, tail = o.draw or 0.3, o.tail or 0.35
@@ -280,7 +280,7 @@ function Fx.stroke(o)
 		for j = 0, n do
 			local u = j / n
 			local pos, d = o.f(s0 + (s1 - s0) * u, k)
-			joints[j] = { pos, d, o.flat and 1 or o.spear and math.sin(math.pi * u ^ 0.75) ^ 1.7 or math.sin(math.pi * u ^ 0.8) ^ 1.1 }
+			joints[j] = { pos, d, o.flat and 1 or o.shape and o.shape(u) or o.spear and math.sin(math.pi * u ^ 0.75) ^ 1.7 or math.sin(math.pi * u ^ 0.8) ^ 1.1 }
 		end
 		local ds = (s1 - s0) / n
 		for i, l in ipairs(layers) do
