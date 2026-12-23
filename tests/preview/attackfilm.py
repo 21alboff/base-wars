@@ -27,7 +27,7 @@ ColorSequence = { new = function(a) return a end }
 """)
     if os.environ.get("LITE"):
         head = head.replace("isOn = function() return false end", "isOn = function() return true end")
-    for name, p in (("SkillShow", "src/client/SkillShow.lua"), ("SkillPoses", "src/shared/SkillPoses.lua"), ("TrialBosses", "src/shared/TrialBosses.lua")):
+    for name, p in (("SkillShow", "src/client/SkillShow.lua"), ("SkillPoses", "src/shared/SkillPoses.lua"), ("TrialBosses", "src/shared/TrialBosses.lua"), ("TrialRules", "src/shared/TrialRules.lua")):
         code = render.REQ.sub(lambda m: '__req("%s")' % creeps.re.findall(r'"([A-Za-z_]\w*)"', m[1])[-1], open(os.path.join(ROOT, p), encoding="utf8").read())
         head += '__MODULES["%s"] = function()\nlocal script = { Parent = { Parent = {} } }\n%s\nend\n' % (name, code)
     poses = open(os.path.join(HERE, "skillposes.luau"), encoding="utf8").read()

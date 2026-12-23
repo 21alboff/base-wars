@@ -28,6 +28,8 @@ local SLASH, BLADE = rgb(236, 142, 96), rgb(255, 246, 232)
 Zone.STONES, Zone.DUST, Zone.SLASH, Zone.BLADE = STONES, DUST, SLASH, BLADE
 
 local BIG = 16 -- круг шире — это обвал по всему лагерю, а не удар одного существа
+-- Почерк босса Арены (BossFx), ставит CreepShow.arena. Меняет только удар: замах и край зоны у всех одни и те же
+Zone.look = nil
 local safes = {} -- безопасные круги обвала: { center, radius, untilT }
 
 local function up(p, y)
@@ -121,31 +123,41 @@ local function isSafe(at)
 	return false
 end
 
+local function colors()
+	local l = Zone.look
+	if l then
+		return l.chips, l.dust, l.slash, l.core, l.chips, l.pal
+	end
+	return STONES, DUST, SLASH, BLADE, SPIKES, FIRE
+end
+
 local strike = {}
 
 -- Кулаки голема в землю: каменные клыки кольцом от его ног к краю зоны и разлёт глыб. Маленький круг — упавший валун.
 function strike.slam(info)
+	local STONES, DUST, _, _, SPIKES, FIRE = colors()
 	local r, c = info.radius, info.center
 	if r > BIG then
 		-- обвал: шипы по всему лагерю, кроме безопасных кругов
 		Fx.crown({ center = c, r = r * 0.95, inner = 1, count = 26, h = 6.5, w = 2, colors = SPIKES, chips = STONES, pal = FIRE, life = 1.2, spread = 0.3, ground = info.ground, skip = isSafe })
-		burstLeaves(c, r, 40)
+		burstLeaves(c, r, 40, FIRE)
 		return
 	end
 	if r < 6 then -- валун голема: ком разбивается о землю
 		Fx.boom({ center = c, r = r * 0.95, count = 16, chips = 12, colors = STONES, dust = DUST, ground = info.ground })
-		burstLeaves(c, r, 10)
+		burstLeaves(c, r, 10, FIRE)
 	else
 		Fx.crown({ center = c, r = r * 0.86, inner = r * 0.45, count = 13, h = 5, w = 1.6, colors = SPIKES, chips = STONES, pal = FIRE, life = 1.05, ground = info.ground })
 		Fx.boom({ center = c, r = r * 0.9, count = 18, size = r * 0.17, colors = STONES, dust = DUST, ground = info.ground })
 		Fx.swirl({ cf = discFrame(info), r = r * 1.05, color = FIRE.main, life = 0.6, open = 0.12, speed = -260, alpha = 0.55 })
-		burstLeaves(c, r, 12)
+		burstLeaves(c, r, 12, FIRE)
 	end
 	Fx.light(up(c, 3), FIRE.main, r * 3, 0.5)
 end
 
 -- Размах дубиной: рисованный серп по всей полосе справа налево, с него срываются пыль, камни и листья
 function strike.sweep(info)
+	local STONES, DUST, SLASH, BLADE, SPIKES, FIRE = colors()
 	local cf = flatFrame(info.cf)
 	local l = info.size.Z
 	local pivot = cf * CFrame.new(0, 0, l / 2)
@@ -162,6 +174,7 @@ end
 
 -- Разбег: каменная гряда идёт по полосе вслед за бегущим зверем. time — сколько он бежит
 function strike.charge(info, time)
+	local STONES, DUST = colors()
 	local cf = flatFrame(info.cf)
 	local l = info.size.Z
 	Fx.wave({ cf = cf * CFrame.new(0, 0, l / 2 - 1), length = l - 1.5, width = info.size.X * 1.1, h = 3.7, count = 30, time = time or 0.4, delay = 0.07, colors = STONES, dust = DUST, ground = info.ground })
@@ -169,6 +182,7 @@ end
 
 -- Рёв: вокруг тролля раскручиваются серпы ветра, по кругу разлетаются пыль, камни и листья
 function strike.roar(info)
+	local STONES, DUST, SLASH, BLADE, SPIKES, FIRE = colors()
 	local r, c = info.radius, info.center
 	Fx.swirl({ cf = discFrame(info), r = r, color = FIRE.main, life = 1.1, open = 0.25, speed = -300, alpha = 0.5 })
 	-- рёв раскручивает вокруг тролля серпы ветра с пылью: каждый следующий выше и шире
@@ -177,7 +191,7 @@ function strike.roar(info)
 		Fx.slash({ cf = CFrame.new(c), r = r * (0.26 + 0.035 * i), r1 = r * (0.42 + 0.05 * i), y = 0.8 + i * 1.25, from = a, to = a + 160, tilt = Fx.rand(-7, 7), width = 1.7 + 0.12 * i, color = i % 2 == 0 and SLASH or SPIKES[1], core = BLADE,
 			dust = DUST, colors = i % 2 == 0 and STONES or false, chip = 0.5, life = 0.55, grow = 0.16, delay = i * 0.09, spots = 5 })
 	end
-	burstLeaves(c, r * 0.5, 16)
+	burstLeaves(c, r * 0.5, 16, FIRE)
 	for i = 1, Fx.n(10) do -- рёв сдувает пыль и камешки кольцом
 		local a = i / Fx.n(10) * 6.283
 		local dir = Vector3.new(math.cos(a), 0, math.sin(a))
@@ -189,6 +203,9 @@ end
 
 function Zone.strike(name, info, time)
 	strike[name](info, time)
+	if Zone.look and Zone.look.zone then
+		Zone.look.zone(name, info)
+	end
 end
 
 ------------------------------------------------------------------

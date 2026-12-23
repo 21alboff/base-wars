@@ -235,6 +235,7 @@ end
 -- Сцены. Герой в нуле смотрит на -Z, существо перед ним
 ------------------------------------------------------------------
 local RunService = game:GetService("RunService")
+model:SetAttribute("FloorY", 0) -- как на Арене: пол ровный
 require("CreepLife")
 local function attrs(t)
 	for _, a in ipairs({ "Move", "WindupAt", "WindupLen", "StrikeAt", "ExposedUntil", "StunUntil", "DashUntil", "HurtAt" }) do
@@ -382,7 +383,8 @@ local function stroll(name, title, length, keys, eye)
 end
 
 -- Выход зверя на Арене: времена, путь, рев и камера как в TrialBoss
-local function entrance(name, title)
+-- start — с какой секунды показа снимать
+local function entrance(name, title, start)
 	local Bosses, Beast, Creep, Giant = require("TrialBosses"), require("BeastPose"), require("CreepShow"), require("GiantPose")
 	local giant = KIND == "Golem" or KIND == "Troll"
 	local T = Bosses.Full
@@ -394,7 +396,7 @@ local function entrance(name, title)
 	local actor = giant and { kind = string.lower(KIND), height = stand, phase = 0.1 } or Beast.actor(model, boar, s, list)
 	local rig = { look = giant and actor.kind or boar and "boar" or "wolf", scale = s, height = stand }
 	local high = giant and stand + 4 or stand + 2.2 * s
-	local from = T.walk[1]
+	local from = start or T.walk[1]
 	local shout = T.roar[1] + (T.roar[2] - T.roar[1]) * 0.36
 	local function home(t)
 		local away = Bosses.walk(rig, math.clamp((t + from - T.walk[1]) / (T.walk[2] - T.walk[1]), 0, 1))
@@ -577,3 +579,45 @@ else
 		return facing(0, -8.5, 0, 0)
 	end)
 end
+
+-- Каждый босс Арены со своим почерком (BossFx): конец показа и удар в бою
+local LEVELS = { Wolf = { 1, 2 }, Boar = { 3, 7 }, WolfLeader = { 4, 8 }, Golem = { 5, 9 }, Troll = { 6, 10 } }
+local Creep, Rules = require("CreepShow"), require("TrialRules")
+for _, level in ipairs(LEVELS[KIND]) do
+	Creep.arena(level)
+	local title, id = Rules.Levels[level].name, string.format("boss.%02d", level)
+	entrance(id .. ".intro", title .. ": рев перед боем", 10.2)
+	local plays, len, hero, beast, view = {}, 2.2, dodge("rogue", { { 0, 0, 0.6 }, { 0.8, 0, 0.6 }, { 1.05, 3.4, 2.4 } }), nil, nil
+	if KIND == "Boar" then
+		attack(plays, 0.2, "charge", 1, { kind = "charge", center = V3(0, 0.15, -4), cf = CFrame.lookAt(V3(0, 0.15, -4), V3(0, 0.15, 5)), size = V3(6, 0.2, 25), ground = flatGround }, "charge")
+		len, hero, view = 2.7, dodge("rogue", { { 0, 0, 2 }, { 0.85, 0, 2 }, { 1.25, -7, 2 } }), { V3(15.5, 6, 4), V3(0, 1.6, -1.5) }
+		beast = function(t)
+			return facing(0, -14 + 21 * math.clamp((t - 1.2) / 0.42, 0, 1), 0, 40)
+		end
+	elseif KIND == "Golem" then
+		attack(plays, 0.2, "slam", 1.1, circle(9, -8), "slam")
+		len, hero, view = 2.8, dodge("rogue", { { 0, 0, -2 }, { 0.8, 0, -2 }, { 1.25, 0, 5 } }), VIEW["beast.Golem.slam"]
+		beast = function()
+			return facing(0, -8, 0, 0)
+		end
+	elseif KIND == "Troll" then
+		attack(plays, 0.1, "melee", 0.7)
+		attack(plays, 1.8, "sweep", 1.1, { kind = "sweep", center = V3(0, 0.15, -3), cf = CFrame.lookAt(V3(0, 0.15, -3), V3(0, 0.15, 5)), size = V3(20, 0.2, 11.5), ground = flatGround }, "sweep")
+		len, hero, view = 4, dodge("rogue", { { 0, 0, 0 }, { 0.5, 0, 0 }, { 0.8, 4.5, 1.5 }, { 2.3, 4.5, 1.5 }, { 2.7, 3, 7 } }), VIEW["beast.Troll.sweep"]
+		beast = function()
+			return facing(0, -8, 0, 0)
+		end
+	else
+		local d = KIND == "Wolf" and 5 or 5.8
+		attack(plays, 0.1, "melee", 0.55)
+		attack(plays, 1.5, "melee", 0.55)
+		len, view = 3, VIEW["beast." .. KIND]
+		hero = dodge("rogue", { { 0, 0, 0.6 }, { 0.62, 0, 0.6 }, { 0.85, 0, 1.6 } })
+		beast = function()
+			return facing(0, -d, 0, 0)
+		end
+	end
+	VIEW[id .. ".fight"] = view
+	scene(id .. ".fight", title .. ": удар в бою", len, plays, hero, beast)
+end
+Creep.arena(nil)

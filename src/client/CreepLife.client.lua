@@ -650,7 +650,7 @@ local function watchSteps(st)
 			st.model:SetAttribute("Footfall", os.clock()) -- звук и дрожь камеры на Арене — в TrialBoss
 			CreepShow.stomp(at, 0.45 * power, st.floorY)
 		elseif power > 0.3 then
-			CreepShow.paw(st.floorY and Vector3.new(at.X, st.floorY, at.Z) or CreepShow.ground(at), -st.root.CFrame.LookVector, st.scale)
+			CreepShow.paw(st.floorY and Vector3.new(at.X, st.floorY, at.Z) or CreepShow.ground(at), -st.root.CFrame.LookVector, st.scale, false, st.floorY ~= nil)
 		end
 	end
 end

@@ -206,7 +206,7 @@ local function buildPuppet(model, pup)
 		if pup.beast then
 			pup.beast.onStep = function(_, at, fast)
 				if fast > 0.3 then
-					Creep.paw(Vector3.new(at.X, rig.ground.Y, at.Z), -rig.ground.LookVector, rig.scale, true)
+					Creep.paw(Vector3.new(at.X, rig.ground.Y, at.Z), -rig.ground.LookVector, rig.scale, true, true)
 				end
 			end
 		end
@@ -1087,6 +1087,7 @@ StateEvent.OnClientEvent:Connect(function(state)
 	end
 	local before = run
 	run = state.run
+	Creep.arena(run and run.level) -- у каждого босса свои эффекты
 	arenaName = state.inside and state.arena or nil
 	stepSeats() -- зрители сидят уже к первому кадру показа
 	if state.result and not state.result.late and arena() then
