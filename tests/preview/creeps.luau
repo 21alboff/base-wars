@@ -78,6 +78,25 @@ for _, d in ipairs(model:GetDescendants()) do
 	end
 end
 
+-- у зверей ещё спина, колени, стопы и пасть: старшая кость и точка сгиба — из BeastPose, creeps.py сверяет их с моделью
+local above = {}
+if KIND ~= "Golem" and KIND ~= "Troll" then
+	local Beast = require("BeastPose")
+	local sk = Beast.skeleton(KIND == "Boar")
+	above = sk.up
+	for name, at in pairs(sk.at) do
+		if not bones[name] then
+			local b = Instance.new("Bone")
+			b.Name = name
+			rest[name] = body.CFrame * CFrame.new(at * s) * CFrame.Angles(rng:NextNumber(-3, 3), rng:NextNumber(-1, 1), rng:NextNumber(-3, 3))
+			b.WorldCFrame = rest[name]
+			b.Parent = part
+			bones[name] = b
+		end
+		print(string.format("SKEL %s %s %.3f %.3f %.3f", name, sk.up[name], at.X, at.Y, at.Z))
+	end
+end
+
 getmetatable(workspace).Emit = function() end -- частиц заглушка не рисует
 require("CreepLife")
 local RunService = game:GetService("RunService")
@@ -87,17 +106,18 @@ end
 camera(CFrame.new(body.Position))
 
 local B0 = body.CFrame
-local function moved(name) -- движение кости в мире относительно покоя
-	local bodyMove = B0 * joints.Body.Transform * B0:Inverse()
+local function moved(name) -- движение кости в мире относительно покоя, по старшим костям
 	if name == "Body" then
-		return bodyMove, bodyMove
+		return B0 * joints.Body.Transform * B0:Inverse()
 	end
-	local up, upJoint = bodyMove, bodyMove
-	if joints[name].Part0 ~= body then
-		up, upJoint = moved(joints[name].Part0.Name)
+	local up = moved(above[name] or joints[name] and joints[name].Part0 ~= body and joints[name].Part0.Name or "Body")
+	return up * rest[name] * bones[name].Transform * rest[name]:Inverse()
+end
+local function byParts(name) -- то же по суставам деталей
+	if name == "Body" then
+		return moved(name)
 	end
-	return up * rest[name] * bones[name].Transform * rest[name]:Inverse(),
-		upJoint * pivot[name] * joints[name].Transform * pivot[name]:Inverse()
+	return byParts(joints[name].Part0 == body and "Body" or joints[name].Part0.Name) * pivot[name] * joints[name].Transform * pivot[name]:Inverse()
 end
 
 local ground -- земля в осях корня: высота в центре, подъём по x и по z
@@ -106,8 +126,13 @@ local function frame(label)
 		label ..= string.format("@%.4f %.4f %.4f", ground[1] / s, ground[2], ground[3])
 	end
 	local out = {}
-	for name in pairs(joints) do
-		local byBone, byJoint = moved(name)
+	local names = { Body = true }
+	for name in pairs(bones) do
+		names[name] = true
+	end
+	for name in pairs(names) do
+		local byBone = moved(name)
+		local byJoint = joints[name] and byParts(name) or byBone
 		for _, p in ipairs({ Vector3.new(0, 0, 0), Vector3.new(1, 2, 3) }) do
 			local w = B0 * p
 			near(byBone * w, byJoint * w, "кость " .. name .. " (" .. label .. ")")
@@ -257,7 +282,11 @@ end
 -- сервер: корень под землёй поднимается, стоящий на земле и подброшенный не трогаются
 do
 	ground = { -stand + 3, 0, 0 }
-	root.AssemblyLinearVelocity = Vector3.new(0, -5, 0)
+	for _, m in ipairs(workspace:FindFirstChild("Creeps"):GetChildren()) do
+		if m:FindFirstChild("HumanoidRootPart") then
+			m.HumanoidRootPart.AssemblyLinearVelocity = Vector3.new(0, -5, 0)
+		end
+	end
 	for _ = 1, 40 do
 		__NOW += 1 / 10
 		RunService.Heartbeat:__fire(1 / 10)

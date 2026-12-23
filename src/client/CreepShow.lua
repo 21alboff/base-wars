@@ -23,7 +23,8 @@ local function groundOf(c)
 	end
 end
 
--- Замах. c: kind (wolf, boar, golem, troll), cf() — рамка корня сейчас, s — масштаб, move, len — сколько длится, alive(), floor
+-- Замах. c: kind (wolf, boar, golem, troll), cf() — рамка корня сейчас, s — масштаб, move, len — сколько длится, alive(), floor,
+-- digs — доли замаха, когда кабан скребёт землю
 function Show.windup(c)
 	local cf = flat(c.cf())
 	local ground = groundOf(c)
@@ -40,6 +41,18 @@ function Show.windup(c)
 			return feet
 		end, r = 4.6, h = 6, life = c.len, colors = STONES, alive = c.alive })
 		Fx.puffs({ at = feet + Vector3.new(0, 0.6, 0), color = DUST, count = 5, size = 2.4, speed = 5 })
+	elseif c.digs then -- кабан: из-под копыта летит земля на каждый гребок
+		for i, at in ipairs(c.digs) do
+			Fx.after(at * c.len, function()
+				if not c.alive() then
+					return
+				end
+				local now = flat(c.cf())
+				local hoof = ground(now * Vector3.new((i % 2 == 1 and 0.74 or -0.74) * c.s, 0, -0.9 * c.s))
+				Fx.puffs({ at = hoof + Vector3.new(0, 0.4, 0), color = DUST, count = 3, size = 1.2 * c.s, speed = 4 })
+				Fx.chunks({ center = hoof, floor = hoof.Y, count = 5, size = 0.34 * c.s, speed = 9, up = 9, dir = -now.LookVector, colors = STONES })
+			end)
+		end
 	elseif c.kind == "wolf" or c.kind == "boar" then -- лапы роют землю
 		local at = cf * Vector3.new(0, 0, 1.2 * c.s)
 		at = ground(at)

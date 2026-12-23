@@ -3,8 +3,8 @@
 -- Только картинка на клиенте: сервер держит существо на суставах (Motor6D) неподвижным, здесь каждый кадр
 -- задаётся Transform суставов. На бой, урон и попадания это не влияет.
 --   ходьба и бег: лапы и руки шагают по скорости, тело покачивается; стоя — дышит, крутит головой, виляет хвостом;
---   замах (атрибуты Move, WindupAt, WindupLen): волк приседает и прижимает голову, кабан роет землю копытом,
---     голем вскидывает руки над головой или заносит валун, тролль заносит дубину или запрокидывает голову перед рёвом;
+--   замах (атрибуты Move, WindupAt, WindupLen): волк крадётся и сжимается перед прыжком, кабан роет землю копытом
+--     (движения зверей — BeastPose), голем вскидывает руки над головой или заносит валун, тролль заносит дубину или запрокидывает голову перед рёвом;
 --   удар (StrikeAt): бросок с укусом, разбег с опущенной головой, удар кулаками о землю, бросок валуна,
 --     размах дубиной по кругу, рёв с раскинутыми руками;
 --   ранен (HurtAt): вздрагивает; оглушён (StunUntil): шатается, голова болтается; голем раскрылся (ExposedUntil):
@@ -31,6 +31,7 @@ local sin, abs, max, min, clamp, pi = math.sin, math.abs, math.max, math.min, ma
 -- Расстояния берутся из Config.Graphics (CreepView, CreepFull), в «Лёгкой графике» они короче.
 local LiteMode = require(script.Parent:WaitForChild("LiteMode"))
 local Punch = require(script.Parent:WaitForChild("HitPunch"))
+local Beast = require(script.Parent:WaitForChild("BeastPose")) -- движения волков и кабанов
 local CreepShow = require(script.Parent:WaitForChild("CreepShow")) -- когти, валуны, камни вокруг удара
 local MID_STEP = 1 / 15 -- дальше CreepFull
 local FAR_STEP = 1 / 8 -- последняя треть до CreepView
@@ -88,7 +89,7 @@ local function track(model)
 	local hum = model:FindFirstChildOfClass("Humanoid")
 	st.hip = hum and hum.HipHeight or 1
 	st.size = body.Size
-	st.scale = st.giant and 1 or body.Size.Y / 1.6 -- волк из деталей при scale 1 высотой 1.6
+	st.scale = st.giant and 1 or body.Size.Y / (st.boar and 1.9 or 1.6) -- высота тела из деталей при scale 1
 	for _, name in ipairs(JOINTS) do
 		local part = model:FindFirstChild(name)
 		local m = part and part:FindFirstChild(name)
@@ -99,6 +100,12 @@ local function track(model)
 	end
 	if not st.joints.Body then
 		return -- старая модель на сварках: оживлять нечего
+	end
+	if not st.giant then
+		st.extra = Beast.extra(st.boar) -- спина, колени, стопы и пасть: такие кости есть только у подробной модели
+		for name in pairs(st.extra) do
+			st.pose[name] = { 0, 0, 0, 0, 0, 0 }
+		end
 	end
 	-- цвета для хлопка: у погибшего сервер красит детали в серый
 	local head = model:FindFirstChild("Head")
@@ -117,23 +124,31 @@ local function findBones(st, now)
 	if not hd then
 		return
 	end
-	local bones, n = {}, 0
+	local bones, n, more, all = {}, 0, 0, 0
 	for _, d in ipairs(hd:GetDescendants()) do
-		if d:IsA("Bone") and d.Name ~= "Body" and st.joints[d.Name] then
+		if d:IsA("Bone") and d.Name ~= "Body" and (st.joints[d.Name] or st.extra and st.extra[d.Name]) then
 			d.Transform = CFrame.identity
 			bones[d.Name] = d
-			n += 1
+			if st.joints[d.Name] then
+				n += 1
+			else
+				more += 1
+			end
 		end
 	end
 	local need = 0
 	for name in pairs(st.joints) do
 		need += name ~= "Body" and 1 or 0
 	end
-	if n < need and now < (st.bonesBy or math.huge) then
+	for _ in pairs(st.extra or {}) do
+		all += 1
+	end
+	if (n < need or more > 0 and more < all) and now < (st.bonesBy or math.huge) then
 		st.bonesBy = st.bonesBy or now + 5 -- доехали не все кости: ждём ещё, но не дольше 5 с
 		return
 	end
 	st.bones = {}
+	st.knees = all > 0 and more == all
 	for name, d in pairs(bones) do
 		local r = st.body.CFrame:ToObjectSpace(d.WorldCFrame).Rotation
 		st.bones[name] = { d, r, r:Inverse() }
@@ -187,122 +202,14 @@ end
 ------------------------------------------------------------------
 -- Звери: волк, вожак, кабан
 ------------------------------------------------------------------
+-- сами движения — в BeastPose
 local function poseBeast(st, now, srv, dt)
-	local m = st.model
-	local s = st.scale
-	local rage = m:GetAttribute("Rage") == true
-	local B, H, T = want("Body"), want("Head"), want("Tail")
-	local FL, FR, BL, BR = want("LegFL"), want("LegFR"), want("LegBL"), want("LegBR")
-	local EL, ER = want("EarL"), want("EarR")
-
-	-- Шаг: диагональные пары лап вместе (рысь), на бегу шире и выше
-	local run = clamp(st.speed / (10 * s), 0, 1.6)
-	local dash = (attr(m, "DashUntil") or 0) > srv
-	if dash then
-		run = 2.2 -- галоп разбега
+	local ch, yaw = nearestCharacter(st.root.Position), nil
+	if ch then
+		local d = st.root.CFrame:VectorToObjectSpace(ch.Position - st.root.Position)
+		yaw = math.atan2(-d.X, -d.Z)
 	end
-	local w = sin(st.phase * 2 * pi)
-	local amp = 0.75 * min(run, 1.3)
-	FL[4] += w * amp
-	BR[4] += w * amp
-	FR[4] -= w * amp
-	BL[4] -= w * amp
-	B[2] += abs(w) * 0.18 * s * min(run, 1.3)
-	B[4] += w * 0.05 * min(run, 1)
-	H[4] -= w * 0.08 * min(run, 1)
-	-- стоя: дышит, хвост виляет, уши подёргиваются
-	local idle = 1 - clamp(run, 0, 1)
-	B[2] += sin(now * 1.7 + st.seed) * 0.05 * s * idle
-	T[5] += sin(now * (rage and 5 or 2.2) + st.seed) * (0.35 + 0.2 * idle)
-	T[4] += 0.25 * min(run, 1) -- на бегу хвост выше
-	local flick = max(0, sin(now * 0.9 + st.seed * 3) - 0.85) * 4
-	EL[6] -= flick * 0.4
-	ER[6] += flick * 0.3
-
-	-- Голова к ближайшему герою
-	if idle > 0.3 then
-		local ch = nearestCharacter(st.root.Position)
-		local yaw = 0
-		if ch then
-			local d = st.root.CFrame:VectorToObjectSpace(ch.Position - st.root.Position)
-			yaw = math.atan2(-d.X, -d.Z)
-		else
-			yaw = sin(now * 0.4 + st.seed) * 0.4
-		end
-		st.look += (clamp(yaw, -0.7, 0.7) - st.look) * min(1, dt * 3)
-		H[5] += st.look * idle
-	end
-
-	-- Ярость: голова ниже, тело подрагивает
-	if rage then
-		H[4] -= 0.2
-		B[6] += sin(now * 23) * 0.03
-	end
-
-	-- Замах
-	local move = m:GetAttribute("Move")
-	local wAt, wLen = attr(m, "WindupAt"), attr(m, "WindupLen")
-	if wAt and wLen then
-		local e = smooth((srv - wAt) / max(0.2, wLen * 0.6))
-		if move == "charge" then
-			-- кабан: голова к земле, зад приподнят, переднее копыто роет землю, всё тело дрожит
-			H[4] -= 0.35 * e
-			B[4] -= 0.08 * e
-			B[2] += 0.1 * s * e
-			B[3] += 0.4 * s * e
-			FL[4] += (0.3 + sin(srv * 13) * 0.55) * e
-			FR[4] -= 0.15 * e
-			BL[4] -= 0.25 * e
-			BR[4] -= 0.25 * e
-			B[1] += sin(srv * 31) * 0.06 * s * e
-		else
-			-- волк: приседает на задние лапы, прижимает голову и уши
-			B[2] -= 0.3 * s * e
-			B[3] += 0.7 * s * e
-			B[4] += 0.1 * e
-			H[4] -= 0.3 * e
-			FL[4] += 0.45 * e
-			FR[4] += 0.45 * e
-			BL[4] -= 0.5 * e
-			BR[4] -= 0.5 * e
-			EL[4] -= 0.6 * e
-			ER[4] -= 0.6 * e
-		end
-	end
-
-	-- Удар: волк бросается вперёд и кусает (голова снизу вверх)
-	local sAt = attr(m, "StrikeAt")
-	if sAt and move ~= "charge" then
-		-- прыжок по дуге: взлетает передом вверх, приземляется на лапы, голова бьёт сверху вниз
-		local age = srv - sAt
-		local k = hit(age, STRIKE, 0.09)
-		local leap = sin(clamp(age / 0.24, 0, 1) * pi)
-		local side = (st.strikes or 1) % 2 == 0 and 1 or -1 -- лапа, которой рвёт, меняется
-		B[3] -= 2 * s * k
-		B[2] += 0.75 * s * leap
-		B[4] += 0.32 * leap - 0.22 * k
-		B[6] += 0.2 * side * k
-		B[5] += 0.16 * side * k
-		H[4] += 0.55 * leap - 0.15 * k
-		FL[4] += (side > 0 and 1.5 or 0.7) * leap + 0.35 * k
-		FR[4] += (side > 0 and 0.7 or 1.5) * leap + 0.35 * k
-		BL[4] -= 0.8 * k
-		BR[4] -= 0.8 * k
-		T[4] += 0.5 * k
-	end
-	if dash then
-		H[4] -= 0.5 -- разбег: голова опущена, клыки вперёд
-		B[4] -= 0.1
-	end
-
-	-- Оглушён: шатается, голова болтается
-	if (attr(m, "StunUntil") or 0) > srv then
-		B[6] += sin(srv * 4) * 0.14
-		H[5] += sin(srv * 3.1) * 0.5
-		H[4] -= 0.3
-		FL[6] += 0.15
-		FR[6] -= 0.15
-	end
+	Beast.pose(st, now, srv, dt, want, yaw)
 end
 
 ------------------------------------------------------------------
@@ -535,6 +442,7 @@ local paramsAt = -math.huge
 -- Точки подошв в осях корня: носок и пятка каждой ноги, у великана ещё и оба края широкой ступни
 local function buildSoles(st)
 	st.soles = {}
+	st.under = not st.giant and {} or nil -- земля под каждой лапой зверя, для BeastPose
 	local floor = -(st.hip + st.size.Y / 2)
 	local s = st.scale
 	for name, m in pairs(st.joints) do
@@ -615,6 +523,9 @@ local function groundBase(st, dt)
 			for _, point in ipairs(sole.points) do
 				g += point.g / #sole.points
 			end
+			if st.under then
+				st.under[string.sub(sole.name, 4)] = g
+			end
 			lo, hi, sum = min(lo, g), max(hi, g), sum + g
 			if sole.pivot.Z < 0 then front += g else back += g end
 			if sole.pivot.X < 0 then left += g else right += g end
@@ -650,9 +561,8 @@ local function apply(st, now, dt, dead, far)
 	-- в самом ударе догоняем позу быстрее: он должен хлестнуть, а не проплыть
 	local sAt = attr(st.model, "StrikeAt")
 	local since = sAt and workspace:GetServerTimeNow() - sAt or 1
-	local a = dead and 1 or min(1, dt * (since < 0.2 and 34 or 16))
-	for name in pairs(st.joints) do
-		local p = st.pose[name]
+	local a = dead and 1 or min(1, dt * (st.quick and 48 or since < 0.2 and 34 or 16))
+	for name, p in pairs(st.pose) do
 		local t = target[name]
 		if t then
 			for i = 1, 6 do
@@ -676,6 +586,21 @@ local function apply(st, now, dt, dead, far)
 	if bend then
 		body = bend * body
 	end
+	if not st.giant then
+		setJoint(st, "Body", body)
+		Beast.solve(st, body, st.pitch, function(leg)
+			return st.grounded and st.under[leg]
+		end, function(name, own, whole)
+			local m, b = st.joints[name], st.bones and st.bones[name]
+			if m then
+				m.Transform = whole
+			end
+			if b then
+				b[1].Transform = b[3] * (st.knees and own or whole) * b[2]
+			end
+		end)
+		return
+	end
 	for name in pairs(st.joints) do
 		if name ~= "Body" and string.sub(name, 1, 3) ~= "Leg" then
 			local p = st.pose[name]
@@ -684,11 +609,7 @@ local function apply(st, now, dt, dead, far)
 	end
 	for _, sole in ipairs(st.soles) do
 		local p = st.pose[sole.name]
-		local lean = 0
-		if not dead then
-			-- тело наклонилось — нога в бедре отклоняется обратно и остаётся под телом
-			lean = st.giant and -b[4] or -st.pitch * 0.6
-		end
+		local lean = dead and 0 or -b[4] -- тело наклонилось — нога в бедре отклоняется обратно и остаётся под телом
 		local turn = CFrame.Angles(p[4] + lean, p[5], p[6])
 		local move = CFrame.new(p[1], p[2], p[3]) * turn
 		if st.grounded and not dead then
@@ -698,7 +619,7 @@ local function apply(st, now, dt, dead, far)
 				buried = max(buried, point.at.Y + point.g - at.Y)
 			end
 			if buried > 0 then
-				local up = body:VectorToObjectSpace(Vector3.new(0, min(buried, st.giant and 2.4 or 0.9 * st.scale), 0))
+				local up = body:VectorToObjectSpace(Vector3.new(0, min(buried, 2.4), 0))
 				move = CFrame.new(up) * move
 			end
 		end
@@ -714,23 +635,32 @@ local function showAttack(st, srv, near)
 	local wAt, sAt = attr(m, "WindupAt"), attr(m, "StrikeAt")
 	local newWindup, newStrike = wAt and wAt ~= st.seenWindup, sAt and sAt ~= st.seenStrike
 	st.seenWindup, st.seenStrike = wAt or st.seenWindup, sAt or st.seenStrike
-	if not near or not (newWindup or newStrike) then
+	local dash = st.boar and attr(m, "DashUntil") or 0
+	if (not near or not (newWindup or newStrike)) and (dash == 0 or st.gored == dash or srv < dash + Beast.GORE_AT) then
 		return
 	end
 	local kind = st.golem and "golem" or st.giant and "troll" or st.boar and "boar" or "wolf"
 	local c = { kind = kind, s = st.scale, floor = st.floorY, move = m:GetAttribute("Move"), cf = function()
 		return st.root.CFrame
 	end }
-	if newWindup and srv - wAt < 0.3 then
+	if near and newWindup and srv - wAt < 0.3 then
 		c.len = attr(m, "WindupLen") or 1
 		c.alive = function() -- сбитый замах гасит камни
 			return m.Parent ~= nil and (m:GetAttribute("WindupAt") == wAt or (attr(m, "StrikeAt") or 0) > wAt)
 		end
+		c.digs = kind == "boar" and c.move == "charge" and Beast.DIG_AT or nil
 		CreepShow.windup(c)
 	end
-	if newStrike and srv - sAt < 0.3 then
+	if st.gored ~= dash and dash > 0 and srv >= dash + Beast.GORE_AT then -- кабан добежал и поддевает клыками
+		st.gored = dash
+		if srv - dash < 0.3 and near then
+			c.move = "melee"
+			CreepShow.strike(c)
+		end
+	end
+	if near and newStrike and srv - sAt < 0.3 then
 		st.strikes = (st.strikes or 0) + 1
-		c.n = st.strikes
+		c.n = st.attacks or st.strikes -- у волка серпы идут за той лапой, которой он бьёт
 		CreepShow.strike(c)
 	end
 end
@@ -804,7 +734,7 @@ local function step()
 				rate *= 1.25
 			end
 			if (attr(model, "DashUntil") or 0) > srv then
-				rate = 3.2
+				rate = 4.4
 			end
 			st.phase = (st.phase + dt * rate) % 2
 

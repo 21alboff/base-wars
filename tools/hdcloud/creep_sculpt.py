@@ -96,6 +96,7 @@ class Sculpt:
         self.bones, self.ground, self.voxel, self.tris = bones, ground, voxel, tris
         self.bone_blend, self.top_light = bone_blend, top_light
         self.names = list(bones)
+        self.limbs = []  # (кость, новая кость под ней, точка сгиба, ось, откуда и докуда переходит вес)
         self.prims = []  # (f, кость, цвет, k слияния, tau цвета)
         self.paint = None
 
@@ -182,9 +183,31 @@ class Sculpt:
             B[:, p[1]] = np.minimum(B[:, p[1]], D[:, i])
         near = B.min(1, keepdims=True)
         W = np.clip(1 - (B - near) / self.bone_blend, 0, 1) ** 1.5
+        W = W / W.sum(1, keepdims=True)
+        # гнущиеся части: доля веса кости плавно уходит следующей кости вдоль оси (спина, колено, стопа, кончик хвоста)
+        for old, new, _, axis, a, b in self.limbs:
+            i, j = self.names.index(old), self.names.index(new)
+            t = step(a, b, V[:, axis])
+            W[:, j] = W[:, i] * t
+            W[:, i] *= 1 - t
         J = np.argsort(-W, 1)[:, :4]
         W = np.take_along_axis(W, J, 1)
         return J, W / W.sum(1, keepdims=True)
+
+    def limb(self, old, new, at, axis, a, b):
+        """Новая кость new с точкой сгиба at: забирает вес old там, где координата axis идёт от a к b."""
+        self.names.append(new)
+        self.bones[new] = at
+        self.limbs.append((old, new, at, axis, a, b))
+
+    def beast_limbs(self, x, front, back):
+        """Спина из трёх частей и лапы с коленом и стопой. front, back: (колено y, z), (стопа y, z)."""
+        self.limb("Body", "Chest", (0, 0.2, -0.3), 2, -0.1, -0.95)
+        self.limb("Body", "Hips", (0, 0.2, 0.5), 2, 0.25, 1.1)
+        for lr, s in (("L", -1), ("R", 1)):
+            for fb, (knee, paw) in (("F", front), ("B", back)):
+                self.limb("Leg" + fb + lr, "Shin" + fb + lr, (s * x, *knee), 1, knee[0] + 0.16, knee[0] - 0.16)
+                self.limb("Shin" + fb + lr, "Paw" + fb + lr, (s * x, *paw), 1, paw[0] + 0.08, paw[0] - 0.08)
 
     # ------------------------------------------------ краска
 
@@ -341,12 +364,14 @@ def spot(P, c, r, soft=0.15):
 
 def wolf(leader=False):
     lx = 0.55
-    bones = {"Body": (0, 0, 0), "Head": (0, 0.3, -1.5), "Tail": (0, 0.5, 1.6)}
+    bones = {"Body": (0, 0, 0), "Head": (0, 0.3, -1.5), "Jaw": (0, 0.3, -2.1), "Tail": (0, 0.5, 1.6)}
     for s, lr in ((-1, "L"), (1, "R")):
         bones["Ear" + lr] = (s * 0.35, 1.05, -1.9)
         bones["LegF" + lr] = (s * lx, -0.45, -1.2)
         bones["LegB" + lr] = (s * lx, -0.45, 1.2)
     m = Sculpt(bones, -2.2, 0.03, 8000)
+    m.beast_limbs(0.6, ((-1.15, -1.17), (-1.85, -1.2)), ((-1.3, 1.52), (-1.85, 1.32)))
+    m.limb("Tail", "TailTip", (0, 0.55, 2.35), 2, 2.1, 2.6)
     fur, dark, light = ("56515f", "26222e", "a39aa6") if leader else ("8a97b0", "46506a", "f2e6d0")
     # корпус: грудь колесом, поджарый живот, крутые бёдра
     m.add(ell((0, 0.05, -0.75), (0.86, 0.95, 1.0)), "Body", fur, 0.3)
@@ -371,7 +396,7 @@ def wolf(leader=False):
     m.add(ell((0, 0.62, -1.98), (0.64, 0.58, 0.60)), "Head", fur, 0.15)
     m.add(cone((0, 0.42, -2.35), (0, 0.34, -2.98), 0.38, 0.25), "Head", light, 0.18, 0.06)
     m.add(cone((0, 0.62, -2.35), (0, 0.50, -3.0), 0.24, 0.17), "Head", fur, 0.12, 0.05)
-    m.add(cone((0, 0.17, -2.3), (0, 0.12, -2.8), 0.24, 0.17), "Head", light, 0.05, 0.03)
+    m.add(cone((0, 0.17, -2.3), (0, 0.12, -2.8), 0.24, 0.17), "Jaw", light, 0.05, 0.03)
     m.add(ell((0, 0.56, -3.16), (0.17, 0.13, 0.13)), "Head", "1d1a22", 0.03, 0.01)
     m.pair(lambda s: cone((s * 0.4, 0.45, -1.95), (s * 0.86, 0.22, -1.6), 0.32, 0.04), "Head", light, 0.12, 0.07)
     m.pair(lambda s: cone((s * 0.42, 0.7, -1.9), (s * 0.86, 0.62, -1.45), 0.28, 0.04), "Head", fur, 0.12, 0.07)
@@ -459,11 +484,12 @@ def wolf(leader=False):
 # ---------------------------------------------------------------- кабан
 
 def boar():
-    bones = {"Body": (0, 0, 0), "Head": (0, 0.3, -1.5)}
+    bones = {"Body": (0, 0, 0), "Head": (0, 0.3, -1.5), "Jaw": (0, -0.15, -2.0)}
     for s, lr in ((-1, "L"), (1, "R")):
         bones["LegF" + lr] = (s * 0.7, -0.45, -1.2)
         bones["LegB" + lr] = (s * 0.7, -0.45, 1.2)
     m = Sculpt(bones, -2.05, 0.034, 8000)
+    m.beast_limbs(0.74, ((-1.15, -1.17), (-1.62, -1.2)), ((-1.15, 1.22), (-1.62, 1.2)))
     fur, dark, light, pink = "95552f", "38201c", "cf9560", "ee9a8c"
     m.add(ell((0, 0.35, -0.65), (1.20, 1.25, 1.25)), "Body", fur, 0.3)
     m.add(ell((0, 0.05, 0.55), (1.08, 1.08, 1.35)), "Body", fur, 0.5)
@@ -477,7 +503,7 @@ def boar():
     # голова клином, пятачок, челюсть
     m.add(ell((0, 0.18, -1.95), (0.88, 0.84, 0.85)), "Head", fur, 0.2)
     m.add(cone((0, 0.05, -2.3), (0, -0.12, -2.98), 0.62, 0.42), "Head", fur, 0.2, 0.08)
-    m.add(cone((0, -0.32, -2.2), (0, -0.40, -2.75), 0.45, 0.30), "Head", light, 0.12, 0.08)
+    m.add(cone((0, -0.32, -2.2), (0, -0.40, -2.75), 0.45, 0.30), "Jaw", light, 0.12, 0.08)
     m.add(ell((0, -0.08, -3.16), (0.46, 0.37, 0.19)), "Head", pink, 0.06, 0.03)
     # клыки: из нижней челюсти наружу и вверх
     m.pair(lambda s: cone((s * 0.36, -0.32, -2.78), (s * 0.72, -0.16, -3.02), 0.15, 0.13), "Head", "fff0cc", 0.02, 0.01)
@@ -844,7 +870,14 @@ def write_glb(path, m, V, F, N, UV, J, W, img):
     g.meshes = [Mesh(name="Creep", primitives=[Primitive(attributes=at, indices=ind, material=0)])]
     # узел 0 — меш, 1.. — кости (Body — корень, остальные под родителем), последний — арматура
     names = m.names
-    parent = {n: ("Head" if n.startswith("Ear") else "Body") for n in names if n != "Body"}
+    parent = {n: ("Head" if n.startswith("Ear") or n == "Jaw" else "Body") for n in names if n != "Body"}
+    parent.update({new: old for old, new, *_ in m.limbs})
+    if "Chest" in names:  # голова и передние лапы держатся за грудь, хвост и задние — за таз
+        for n in names:
+            if n == "Head" or n.startswith("LegF"):
+                parent[n] = "Chest"
+            elif n == "Tail" or n.startswith("LegB"):
+                parent[n] = "Hips"
     g.nodes = [Node(name="Creep", mesh=0, skin=0)]
     for n in names:
         h = np.array(m.bones[n], np.float32) * flip
@@ -860,6 +893,25 @@ def write_glb(path, m, V, F, N, UV, J, W, img):
     g.buffers = [Buffer(byteLength=len(blob))]
     g.set_binary_blob(bytes(blob))
     g.save_binary(path)
+
+
+def read_glb(path):
+    """Форма, нормали, развёртка и текстура модели, которую написал write_glb, в осях существа (перед -Z)."""
+    from PIL import Image
+    from pygltflib import GLTF2
+    g = GLTF2().load(path)
+    blob = g.binary_blob()
+
+    def view(i):
+        v = g.bufferViews[i]
+        return blob[v.byteOffset:v.byteOffset + v.byteLength]
+
+    def acc(i, kind, width):
+        return np.frombuffer(view(g.accessors[i].bufferView), kind).reshape(-1, width)
+    p, flip = g.meshes[0].primitives[0], np.array([-1, 1, -1], np.float32)
+    img = np.array(Image.open(io.BytesIO(view(g.images[0].bufferView))).convert("RGB"))
+    return (acc(p.attributes.POSITION, np.float32, 3) * flip, acc(p.indices, np.uint32, 3),
+            acc(p.attributes.NORMAL, np.float32, 3) * flip, acc(p.attributes.TEXCOORD_0, np.float32, 2), img)
 
 
 def write_shapes(shapes):
@@ -884,12 +936,20 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--only", default="")
     ap.add_argument("--size", type=int, default=2048)
+    ap.add_argument("--rig", default="", help="папка готовых моделей: форма и текстура берутся оттуда, заново ставятся только кости")
     a = ap.parse_args()
     shapes = {}
     for name, make in CREEPS.items():
         if a.only and name not in a.only.split(","):
             continue
         m = make()
+        if a.rig:
+            V, F, N, UV, img = read_glb(os.path.join(a.rig, name, "model.glb"))
+            J, W = m.weights(V)
+            os.makedirs(os.path.join(a.out, name), exist_ok=True)
+            write_glb(os.path.join(a.out, name, "model.glb"), m, V, F, N, UV, J, W, img)
+            print("%-18s костей %d" % (name, len(m.names)), flush=True)
+            continue
         V, F = m.mesh()
         V, F, UV, _, img = bake(m, V, F, a.size)
         J, W = m.weights(V)
@@ -899,7 +959,8 @@ def main():
         lo, hi = V.min(0), V.max(0)
         shapes[name] = (hi - lo, (hi + lo) / 2)
         print("%-18s %5d треуг., %.2f × %.2f × %.2f, низ %.2f (земля %.2f)" % (name, len(F), *(hi - lo), lo[1], m.ground), flush=True)
-    write_shapes(shapes)
+    if shapes:
+        write_shapes(shapes)
 
 
 if __name__ == "__main__":

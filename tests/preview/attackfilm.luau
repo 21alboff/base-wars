@@ -72,9 +72,10 @@ local VIEW = {
 	["hero.rogue"] = { V3(8.5, 6.2, 8), V3(0, 2.2, -3.6) },
 	["hero.necro"] = { V3(10, 7, 8.5), V3(0, 2.2, -4) },
 	["hero.mage"] = { V3(11, 8, 7), V3(0, 2.2, -6.5) },
-	["beast.Wolf"] = { V3(10, 4.8, -1.5), V3(0, 2, -2.6) },
-	["beast.WolfLeader"] = { V3(10.5, 5.2, -1.5), V3(0, 2.1, -3) },
-	["beast.Boar"] = { V3(13, 9, 14), V3(0, 1, -2) },
+	["beast.Wolf"] = { V3(9.5, 3.8, -3), V3(0, 1.9, -3.6) },
+	["beast.WolfLeader"] = { V3(11.5, 4.6, -3), V3(0, 2.4, -4) },
+	["beast.Boar"] = { V3(18.5, 6, 2), V3(0, 1.4, -1.8) },
+	["beast.Boar.dig"] = { V3(8, 2.6, -11.8), V3(0, 1.6, -13) },
 	["beast.Golem.slam"] = { V3(15, 9.5, 8), V3(0, 3.6, -6.5) },
 	["beast.Golem.throw"] = { V3(17, 9, 5), V3(0, 4, -7.5) },
 	["beast.Troll.club"] = { V3(-13, 7, 5), V3(0.5, 3.2, -4) },
@@ -152,6 +153,19 @@ local function dumpBits()
 	end
 end
 
+-- кости зверя: спина, колени, стопы, пасть (BeastPose). У великанов кости повторяют суставы
+local bones, above = {}, {}
+if model:FindFirstChild("ArmR") == nil then
+	local sk = require("BeastPose").skeleton(KIND == "Boar")
+	above = sk.up
+	for name, at in pairs(sk.at) do
+		local b = Instance.new("Bone")
+		b.Name, pivot[name] = name, B0 * CFrame.new(at * s)
+		b.WorldCFrame = pivot[name]
+		b.Parent = model.HD.Creep
+		bones[name] = b
+	end
+end
 local function creature(white)
 	local out = {}
 	local bodyMove = B0 * joints.Body.Transform * B0:Inverse()
@@ -159,10 +173,14 @@ local function creature(white)
 		if name == "Body" then
 			return bodyMove
 		end
-		local up = joints[name].Part0 ~= body and moved(joints[name].Part0.Name) or bodyMove
-		return up * pivot[name] * joints[name].Transform * pivot[name]:Inverse()
+		local up = above[name] and moved(above[name]) or joints[name].Part0 ~= body and moved(joints[name].Part0.Name) or bodyMove
+		return up * pivot[name] * (bones[name] or joints[name]).Transform * pivot[name]:Inverse()
 	end
-	for name in pairs(joints) do
+	local names = { Body = true }
+	for name in pairs(next(bones) and bones or joints) do
+		names[name] = true
+	end
+	for name in pairs(names) do
 		local cf = B0:Inverse() * moved(name) * B0
 		local p = cf.Position / s
 		table.insert(out, name .. "," .. vec(p) .. "," .. vec(cf.RightVector) .. "," .. vec(cf.UpVector))
@@ -364,6 +382,11 @@ elseif KIND == "Boar" then
 	attack(plays, 0.3, "charge", 1, { kind = "charge", center = V3(0, 0.15, -4), cf = CFrame.lookAt(V3(0, 0.15, -4), V3(0, 0.15, 5)), size = V3(6, 0.2, 25), ground = flatGround }, "charge")
 	scene("beast.Boar", "Кабан: разбег и каменная гряда за ним", 3, plays, dodge("necro", { { 0, 0, 2 }, { 0.95, 0, 2 }, { 1.35, -7, 2 } }), function(t)
 		return facing(0, -14 + 21 * math.clamp((t - 1.3) / 0.42, 0, 1), 0, 40)
+	end)
+	plays = {}
+	attack(plays, 0.2, "charge", 1)
+	scene("beast.Boar.dig", "Кабан вблизи: роет землю и срывается с места", 1.4, plays, dodge("necro", { { 0, 0, 60 } }), function(t)
+		return facing(0, -14 + 21 * math.clamp((t - 1.2) / 0.42, 0, 1), 0, 40)
 	end)
 elseif KIND == "Golem" then
 	combo("mage", "Маг: серия и сильный удар", 13)
