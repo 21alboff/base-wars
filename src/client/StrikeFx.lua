@@ -322,7 +322,7 @@ end
 
 -- Кольцо по земле, бежит от r до r1. Высоту земли под кольцом берём один раз, у последнего радиуса.
 function Fx.ring(o)
-	local c, n = o.center, lite and 5 or 8
+	local c, n = o.center, o.r1 > 20 and o.hold and (lite and 10 or 16) or lite and 5 or 8 -- большое стоячее кольцо точнее ложится на склоны
 	local r0, r1 = o.r or 0.5, o.r1
 	local lift = {}
 	for j = 0, n do
