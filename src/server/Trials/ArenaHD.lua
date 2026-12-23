@@ -16,6 +16,7 @@ local ServerStorage = game:GetService("ServerStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Map = require(Shared:WaitForChild("ArenaMap"))
 local Shapes = require(Shared:WaitForChild("ArenaShapes"))
+local ArenaWeapons = require(Shared:WaitForChild("ArenaWeapons"))
 local Build = require(script.Parent.Build)
 
 local ArenaHD = {}
@@ -345,13 +346,40 @@ local function segment(root, at, i)
 	end
 end
 
+-- Оружие арены (Shared.ArenaWeapons). Его сетки приезжают отдельно от остальных: пока их нет, стоит простое из деталей,
+-- потом оно заменяется на том же месте
+local waiting = {}
+local function arm(parent, level, cf, scale, color)
+	local ready = ArenaWeapons.ready(level)
+	local host = parent
+	if not ready then
+		host = Instance.new("Folder")
+		host.Name = "ArmSpare"
+		host.Parent = parent
+		table.insert(waiting, { host = host, parent = parent, level = level, cf = cf, scale = scale, color = color })
+	end
+	ArenaWeapons.place(host, level, cf, scale, color):SetAttribute("Mesh", "Arena_Weapon_" .. level) -- по нему клиент прячет дальнюю мелочь
+end
+function ArenaHD.rearm() -- зовёт Trials раз в полсекунды
+	for i = #waiting, 1, -1 do
+		local w = waiting[i]
+		if not w.host.Parent then
+			table.remove(waiting, i) -- стойку уже одели заново
+		elseif ArenaWeapons.ready(w.level) then
+			table.remove(waiting, i)
+			w.host:Destroy()
+			arm(w.parent, w.level, w.cf, w.scale, w.color)
+		end
+	end
+end
+
 -- Стойка с оружием у стены: своё блестит, до остального ещё расти
 function ArenaHD.weapons(parent, wall, level)
 	local m = wall * P(0, -1.6)
 	put(parent, "Rack", m)
 	for i = 1, 10 do
 		local col, low = (i - 1) % 5, i > 5
-		put(parent, "Weapon_" .. i, m * P(3.12 - 1.56 * col, 1, low and 0.75 or 4.45) * CFrame.Angles(math.rad(4), 0, 0), ONE * 0.72,
+		arm(parent, i, m * P(3.12 - 1.56 * col, 1, low and 0.75 or 4.45) * CFrame.Angles(math.rad(4), 0, 0), 0.64, -- соседние не задевают друг друга, высота по полке
 			i > level and rgb(74, 66, 66) or nil)
 	end
 end
@@ -409,17 +437,17 @@ local function stall(root, hub)
 		troll:Destroy()
 	end
 	put(root, "Stall", q)
-	put(root, "Weapon_6", q * P(1.6, 4.4, 4.05, 18) * CFrame.Angles(0, 0, -math.pi / 2), ONE * 0.85)
-	put(root, "Weapon_4", q * P(-6, 3.6, 4.05, 6) * CFrame.Angles(0, 0, -math.pi / 2), ONE * 0.85)
-	put(root, "Weapon_10", q * P(-3.6, 4.7, 4.05, -10) * CFrame.Angles(0, 0, -math.pi / 2), ONE * 0.8)
+	arm(root, 6, q * P(1.6, 4.4, 4.05, 18) * CFrame.Angles(0, 0, -math.pi / 2), 0.85)
+	arm(root, 4, q * P(-6, 3.6, 4.05, 6) * CFrame.Angles(0, 0, -math.pi / 2), 0.85)
+	arm(root, 10, q * P(-3.6, 4.7, 4.05, -10) * CFrame.Angles(0, 0, -math.pi / 2), 0.8)
 	for _, k in ipairs({ -5.7, 5.7 }) do
 		ArenaHD.weapons(root, hub.at * P(-58, 106.5 + k, 0, -90), 10)
 	end
 	local barrel = q * P(9.6, 5.5)
 	put(root, "Barrel", barrel)
 	for _, w in ipairs({ { 3, 12, 0 }, { 7, -10, 60 }, { 2, 9, 140 }, { 5, -7, 200 }, { 4, 13, 290 } }) do
-		put(root, "Weapon_" .. w[1], barrel * CFrame.Angles(0, math.rad(w[3]), 0) * P(0.5, 0, 5) * CFrame.Angles(0, 0, -math.rad(w[2]))
-			* CFrame.Angles(math.pi, 0, 0) * P(0, 0, -0.2), ONE * 0.85)
+		arm(root, w[1], barrel * CFrame.Angles(0, math.rad(w[3]), 0) * P(0.5, 0, 5) * CFrame.Angles(0, 0, -math.rad(w[2]))
+			* CFrame.Angles(math.pi, 0, 0) * P(0, 0, -0.2), 0.85)
 	end
 	put(root, "Grindstone", q * P(-11.2, 0.5, 0, 70))
 	put(root, "Anvil", q * P(-10.8, 9, 0, 200))

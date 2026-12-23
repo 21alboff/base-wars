@@ -111,12 +111,11 @@ check(select(2, buy(d, "power2")) == "Не хватает печатей." and d
 check(select(2, buy(d, "sawmill2")) == "Сначала поставьте здание на своей базе.", "×2 без здания не продаём")
 check(not Economy.buy(d, "нет", "нет", "Kingdom", NOW) and not Economy.buy(d, 5, nil, "Kingdom", NOW), "неизвестный товар")
 d = player(20000)
-check(buy(d, "weapon") and d.trials.weapon == 2 and d.currencies.seals == 19850, "оружие 2 уровня за 150")
-check(not Economy.buy(d, "weapon", "weapon2", "Kingdom", NOW) and d.trials.weapon == 2, "старое окно не купит следующий уровень")
-d.trials.weaponXp = Rules.weaponNeed(2) / 2
-check(Economy.view(d, "weapon", NOW).price == 150, "прокачка наполовину: половина цены")
+check(not Economy.buy(d, "weapon", "weapon2", "Kingdom", NOW) and Economy.view(d, "weapon", NOW) == nil and d.trials.weapon == 1, "уровни оружия не продаются")
 check(buy(d, "power2") and d.trials.power2 and not buy(d, "power2"), "сила ×2 один раз")
-check(buy(d, "dummy") and Rules.dummyMult(d.trials) == 2, "манекен ×2")
+check(not buy(d, "dummy4") and Rules.dummyMult(d.trials) == 1, "манекены по порядку")
+check(buy(d, "dummy2") and Rules.dummyMult(d.trials) == 2 and not buy(d, "dummy2"), "манекен ×2 один раз")
+check(buy(d, "dummy4") and Rules.dummyMult(d.trials) == 4, "манекен ×4")
 check(not Economy.ownsBase(d, "Pirates") and Economy.ownsBase(d, "Kingdom"), "сначала открыто Королевство")
 check(buy(d, "base_Pirates") and Economy.ownsBase(d, "Pirates") and not Economy.ownsBase(d, "Temple"), "куплена одна база")
 check(buy(d, "looks") and next(d.unlocks.banners) ~= nil, "облик через путь наград")
@@ -161,7 +160,7 @@ for key, id in pairs(Products) do
 	numbers[id] = true
 	check(listed[key], "лишний ключ в ShopProducts: " .. key)
 end
-for _, bad in ipairs({ "weapon1", "weapon99", "dummy3", "dummy1", "storage9", "weapon", "looks", "" }) do
+for _, bad in ipairs({ "weapon2", "weapon99", "dummy", "dummy3", "dummy1", "storage9", "weapon", "looks", "" }) do
 	check(Economy.grantPaid(player(), bad, NOW) == false, "неизвестный ключ не выдаём: " .. bad)
 end
 
@@ -189,12 +188,10 @@ local function pace(matches, minutes, dummyGoal)
 				Schema.addCurrency(p, "seals", Rules.recordWin(p.trials, hall, 30, p.unlocks.unitSkins, "Kingdom", now).seals)
 			end
 		end
-		for hits = 1, minutes * Rules.XP_PER_MINUTE do
-			Rules.hitDummy(p.trials, "light", 1, now)
+		for hits = 1, minutes * 155 do -- серия без пауз: около 155 обычных ударов в минуту
+			Rules.hitDummy(p.trials, Rules.weaponDamage(p.trials.weapon, p.trials.power2), now)
 		end
-		while p.trials.dummy < dummyGoal and p.trials.weapon > p.trials.dummy and buy(p, "dummy", now) do
-		end
-		while (p.trials.dummy >= dummyGoal or p.trials.weapon <= p.trials.dummy) and p.trials.weapon < Rules.MaxWeapon and buy(p, "weapon", now) do
+		while p.trials.dummy < dummyGoal and buy(p, "dummy" .. Rules.DummyMults[p.trials.dummy + 1], now) do
 		end
 		if p.trials.weapon == Rules.MaxWeapon then
 			return day + 1, played
@@ -203,10 +200,10 @@ local function pace(matches, minutes, dummyGoal)
 	return math.huge, played
 end
 print("Матчей в день | минут манекена | манекен до | дней до 10 уровня | матчей")
-for _, c in ipairs({ { 3, 0, 1 }, { 3, 10, 1 }, { 3, 10, 3 }, { 3, 10, 6 }, { 1, 10, 3 }, { 0, 10, 3 } }) do
+for _, c in ipairs({ { 3, 10, 1 }, { 3, 10, 3 }, { 3, 10, 6 }, { 1, 10, 6 }, { 3, 30, 6 }, { 0, 10, 3 } }) do
 	local days, played = pace(c[1], c[2], c[3])
 	print(string.format("%d | %d | ×%d | %s | %d", c[1], c[2], Rules.DummyMults[c[3]], tostring(days), played))
-	check(days >= 5 and days <= 40, "темп в разумных пределах")
+	check(days >= 3 and days <= 60, "темп в разумных пределах")
 end
 
 -- Темп замков: сбор дважды в день, все монеты в постройки
@@ -237,10 +234,10 @@ do
 	local TestMode = require("../src/shared/TestMode")
 	local Races = require("../src/shared/Races")
 	local real = player(5)
-	real.trials.dayXp, real.lastRace = 999999, "Temple"
+	real.lastRace = "Temple"
 	local t = TestMode.copy(real, false, NOW)
 	check(real.currencies.seals == 5 and next(real.base.castles) == nil and real.trials.reached ~= t.trials.reached, "настоящий профиль не тронут")
-	check(not Rules.isTired(t.trials, NOW) and Rules.canStart(t.trials, #Rules.Levels), "манекен не устал, залы открыты")
+	check(Rules.canStart(t.trials, #Rules.Levels), "залы открыты")
 	local plots = {}
 	for i = 1, #Economy.PlotCost do
 		plots[i] = { id = "p" .. i }

@@ -293,7 +293,11 @@ RunService.RenderStepped:Connect(function(dt)
 	elseif sprintLocked and stamina >= full * 0.25 then
 		sprintLocked = false
 	end
+	local ran = sprinting
 	sprinting = (wantSprintKey or wantSprintTouch) and moving and not sprintLocked and mult > 0
+	if sprinting ~= ran then
+		player:SetAttribute("Sprinting", sprinting) -- только у этого игрока: CombatFeel сильнее качает камеру
+	end
 	if sprinting then
 		stamina = math.max(0, stamina - dt)
 		lastSprintAt = now
@@ -508,7 +512,7 @@ end
 
 -- from — откуда бьют (nil — неизвестно), attacker — игрок, чей это удар
 local function impact(target, position, from, power, attacker, ranged)
-	if not SoundBank.staffHit({ attacker = ranged and attacker or nil, position = position }) then -- у посоха свой звук (Audio)
+	if not SoundBank.staffHit({ attacker = ranged and attacker or nil, position = position, power = power }) then -- у посоха свой звук (Audio)
 		playSound(position, power)
 	end
 	if target and target.Parent then
@@ -519,6 +523,17 @@ local function impact(target, position, from, power, attacker, ranged)
 			colors = mage and { mage.core, mage.accent } or nil,
 			stiff = target:GetAttribute("Soldier") and 1 or target:FindFirstChild("ArmR") and 0.3 or 0.7, -- зверя ещё толкает сервер
 		})
+	end
+	if ranged and target and target.Parent then
+		local troot = target:FindFirstChild("HumanoidRootPart") or target.PrimaryPart
+		local hum = target:FindFirstChildOfClass("Humanoid")
+		if troot then
+			Show.staffEmber(target, { power = power, r = math.clamp(math.max(troot.Size.X, troot.Size.Z) * 1.3, 2.4, 6), follow = function()
+				return troot:IsDescendantOf(workspace) and troot.Position or nil
+			end, dead = function()
+				return hum ~= nil and hum.Health <= 0
+			end })
+		end
 	end
 	if attacker == player then
 		ownImpact(power, ranged)
@@ -550,67 +565,15 @@ end
 -- Свой выстрел рисуем сразу при нажатии, чужие приходят с сервера (StaffBolt).
 ------------------------------------------------------------------
 local staffLandsAt = 0 -- когда свой последний заряд долетит
-local STAFF_SPEED = 120 -- стадов в секунду: 26 стадов за ~0,2 с, полёт видно, но урон не «опаздывает»
-local staffFolder = Instance.new("Folder")
-staffFolder.Name = "StaffShots"
-staffFolder.Parent = workspace
+local STAFF_SPEED = Show.STAFF_SPEED
 
-local function staffColor()
-	local c = Config.HeroClasses.mage.color
-	return Color3.fromRGB(c[1], c[2], c[3])
-end
-
--- power — номер удара серии: третий крупнее и ярче
-local function staffShot(from, to, power)
-	Show.staffShot(from, to, power)
-	local d = to - from
-	if d.Magnitude < 0.5 then
-		return
+-- power — номер удара серии: третий крупнее и ярче; miss — цели нет, заряд гаснет в воздухе
+local function staffShot(from, to, power, miss)
+	SoundBank.at("StaffCast", from, { near = 14, far = 140, life = 1, pitch = power == 3 and 0.85 or 1 })
+	local cam = workspace.CurrentCamera
+	if cam and (cam.CFrame.Position - from).Magnitude < 220 then
+		Show.staffShot(from, to, power, miss)
 	end
-	local color = staffColor()
-	local size = power == 3 and 1.3 or 0.9
-	local bolt = Instance.new("Part")
-	bolt.Name = "StaffBolt"
-	bolt.Shape = Enum.PartType.Ball
-	bolt.Size = Vector3.new(size, size, size)
-	bolt.Material = Enum.Material.Neon
-	bolt.Color = color
-	bolt.Anchored = true
-	bolt.CanCollide = false
-	bolt.CanQuery = false
-	bolt.CanTouch = false
-	bolt.CastShadow = false
-	bolt.CFrame = CFrame.lookAt(from, to)
-	local a0 = Instance.new("Attachment")
-	a0.Position = Vector3.new(0, size * 0.35, 0)
-	a0.Parent = bolt
-	local a1 = Instance.new("Attachment")
-	a1.Position = Vector3.new(0, -size * 0.35, 0)
-	a1.Parent = bolt
-	local trail = Instance.new("Trail")
-	trail.Attachment0, trail.Attachment1 = a0, a1
-	trail.Color = ColorSequence.new(color, Color3.new(1, 1, 1))
-	trail.Transparency = NumberSequence.new(0.1, 1)
-	trail.Lifetime = 0.18
-	trail.LightEmission = 1
-	trail.FaceCamera = true
-	trail.Parent = bolt
-	local light = Instance.new("PointLight")
-	light.Color = color
-	light.Range = power == 3 and 12 or 8
-	light.Brightness = 2
-	light.Parent = bolt
-	bolt.Parent = staffFolder
-	local flight = d.Magnitude / STAFF_SPEED
-	local tw = TweenService:Create(bolt, TweenInfo.new(flight, Enum.EasingStyle.Linear), { CFrame = CFrame.lookAt(to, to + d) })
-	tw:Play()
-	tw.Completed:Connect(function()
-		-- вспышка на месте попадания
-		trail.Enabled = false
-		TweenService:Create(bolt, TweenInfo.new(0.15), { Size = Vector3.new(size * 2.6, size * 2.6, size * 2.6), Transparency = 1 }):Play()
-		Debris:AddItem(bolt, 0.3)
-	end)
-	Debris:AddItem(bolt, flight + 1)
 end
 
 -- Откуда вылетает заряд: из навершия посоха, если он в руке
@@ -653,7 +616,8 @@ local function shootStaff(targets, power)
 	local flatLook = Vector3.new(look.X, 0, look.Z).Unit
 	-- промах: заряд гаснет о стену там же, где его остановит сервер (отчёт dot 95)
 	local to = best or Sight.shotEnd(root.Position, root.Position + flatLook * reach, { character }, player:GetAttribute("MatchSide"))
-	staffShot(from, to, power)
+	staffShot(from, to, power, best == nil)
+	feel("CombatFeel", "Kick", 0, power == 3 and 2.2 or 1.2, power == 3 and -3 or -1.5) -- отдача: взгляд чуть вверх
 	local flight = (to - from).Magnitude / STAFF_SPEED
 	staffLandsAt = os.clock() + flight
 	if victim and not Players:GetPlayerFromCharacter(victim) then

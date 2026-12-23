@@ -4,15 +4,6 @@
 -- (список печатает luau tests/economy.luau).
 
 return {
-	weapon2 = 0,
-	weapon3 = 0,
-	weapon4 = 0,
-	weapon5 = 0,
-	weapon6 = 0,
-	weapon7 = 0,
-	weapon8 = 0,
-	weapon9 = 0,
-	weapon10 = 0,
 	dummy2 = 0,
 	dummy4 = 0,
 	dummy6 = 0,

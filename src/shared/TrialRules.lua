@@ -4,7 +4,9 @@
 --
 -- Как устроено:
 --   * У игрока оружие Арены с уровнем 1–10. Уровень оружия = номер зала, который им можно пройти.
---   * Оружие растёт от ударов по манекену или покупается в лавке гоблина (Shared.Economy). Прокачка снижает цену уровня.
+--   * Оружие растёт только от урона по манекену: сколько его нужно до следующего уровня, пишет полоска прокачки.
+--     Уровни не продаются и за боссов не даются. В лавке огра есть лучшие манекены: их урон засчитывается ×2, ×4 и так далее.
+--   * Вид оружия в руке игрок выбирает в оружейной из открытых (trials.look), на урон он не влияет.
 --   * В каждом зале существа, их надо победить до ярости (энрейджа): когда время вышло, босс убивает одним ударом.
 --     Оружие ниже уровня зала бьёт вдвое слабее за каждый недостающий уровень, поэтому до ярости не успеть.
 --   * Первая победа открывает облик бойца выбранной расы и даёт печати, повторная немного печатей, с пределом на день.
@@ -16,18 +18,19 @@ local TrialRules = {}
 ------------------------------------------------------------------
 -- Оружие
 ------------------------------------------------------------------
--- minutes — сколько минут бить простой манекен до этого уровня; shape и color (r, g, b) — вид в руке
+-- need — сколько урона нанести манекену этим оружием, чтобы получить следующее (на простом манекене это 3, 8, 15 … 180 минут
+-- ударов). shape и color (r, g, b) — простой вид, пока не приехала модель (Shared.ArenaWeapons)
 TrialRules.Weapons = {
-	{ name = "Дубовая палка", minutes = 0, shape = "club", color = { 140, 104, 64 } },
-	{ name = "Окованная дубина", minutes = 3, shape = "club", color = { 110, 100, 92 } },
-	{ name = "Железный тесак", minutes = 8, shape = "blade", color = { 160, 165, 172 } },
-	{ name = "Волчий клинок", minutes = 15, shape = "blade", color = { 190, 205, 225 } },
-	{ name = "Каменный молот", minutes = 25, shape = "hammer", color = { 128, 122, 110 } },
-	{ name = "Гроза троллей", minutes = 40, shape = "blade", color = { 90, 170, 90 } },
-	{ name = "Кабаний клык", minutes = 60, shape = "blade", color = { 235, 225, 195 } },
-	{ name = "Коготь вожака", minutes = 90, shape = "blade", color = { 200, 80, 60 } },
-	{ name = "Сердце голема", minutes = 130, shape = "hammer", color = { 90, 200, 255 } },
-	{ name = "Корона гор", minutes = 180, shape = "blade", color = { 255, 205, 90 } },
+	{ name = "Дубовая палка", need = 5000, shape = "club", color = { 140, 104, 64 } },
+	{ name = "Окованная дубина", need = 17000, shape = "club", color = { 110, 100, 92 } },
+	{ name = "Железный тесак", need = 42000, shape = "blade", color = { 160, 165, 172 } },
+	{ name = "Волчий клинок", need = 100000, shape = "blade", color = { 190, 205, 225 } },
+	{ name = "Каменный молот", need = 200000, shape = "hammer", color = { 128, 122, 110 } },
+	{ name = "Гроза троллей", need = 420000, shape = "blade", color = { 90, 170, 90 } },
+	{ name = "Кабаний клык", need = 850000, shape = "blade", color = { 235, 225, 195 } },
+	{ name = "Коготь вожака", need = 1600000, shape = "blade", color = { 200, 80, 60 } },
+	{ name = "Сердце голема", need = 3000000, shape = "hammer", color = { 90, 200, 255 } },
+	{ name = "Корона гор", shape = "blade", color = { 255, 205, 90 } },
 }
 TrialRules.MaxWeapon = #TrialRules.Weapons
 TrialRules.BASE_DAMAGE = 10 -- урон обычного удара оружием 1 уровня
@@ -35,14 +38,8 @@ TrialRules.DAMAGE_GROWTH = 1.35 -- во столько раз сильнее к�
 TrialRules.UNDER_LEVEL = 0.5 -- доля урона за каждый уровень, которого оружию не хватает до зала
 TrialRules.SIDE_SHARE = 1 / 3 -- один взмах задел нескольких: первый получает всё, остальные эту долю
 
--- Опыт за попадание по манекену. Непрерывные удары дают около XP_PER_MINUTE в минуту.
-TrialRules.dummyHit = { light = 1, finisher = 2 }
-TrialRules.XP_PER_MINUTE = 180
-TrialRules.WIN_XP = 60 -- победа в зале тоже немного качает оружие
+-- Прокачка: весь урон по манекену идёт в счёт, лучший манекен умножает его. За боссов оружие не растёт.
 TrialRules.DummyMults = { 1, 2, 4, 6, 8, 10 } -- ступени манекена (trials.dummy — номер ступени)
--- Полной силой манекен качает столько минут ударов в день, потом слабее: чтобы не стояли с зажатой кнопкой
-TrialRules.FULL_MINUTES = 10
-TrialRules.TIRED_SHARE = 0.25
 TrialRules.STONE_SECONDS = 15 * 60 -- точильный камень: прокачка ×2 на это время
 TrialRules.ELIXIR_SECONDS = 15 -- эликсир: на столько позже ярость босса
 
@@ -194,10 +191,24 @@ function TrialRules.packHp(hall)
 	return out
 end
 
--- Опыта до следующего уровня оружия (nil на последнем уровне)
+-- Сколько урона нанести манекену до следующего уровня оружия (nil на последнем уровне)
 function TrialRules.weaponNeed(level)
-	local nextWeapon = TrialRules.Weapons[level + 1]
-	return nextWeapon and nextWeapon.minutes * TrialRules.XP_PER_MINUTE or nil
+	return TrialRules.Weapons[weaponLevel(level)].need
+end
+
+-- Каким оружие выглядит в руке: выбранный в оружейной вид или, если игрок не выбирал, вид своего уровня
+function TrialRules.weaponLook(trials)
+	local look = trials.look
+	return look and look >= 1 and look <= trials.weapon and look or trials.weapon
+end
+
+-- Выбрать вид: номер открытого оружия; 0 — всегда самое новое. Возвращает true, если вид теперь такой.
+function TrialRules.setLook(trials, look)
+	if type(look) ~= "number" or look % 1 ~= 0 or look < 0 or look > trials.weapon then
+		return false
+	end
+	trials.look = look
+	return true
 end
 
 -- Доля пути до следующего уровня, 0..1
@@ -210,7 +221,7 @@ function TrialRules.dummyMult(trials)
 	return TrialRules.DummyMults[math.clamp(trials.dummy, 1, #TrialRules.DummyMults)]
 end
 
--- Добавить опыт оружия. Возвращает, на сколько уровней оно выросло.
+-- Засчитать урон в прокачку оружия. Возвращает, на сколько уровней оно выросло.
 function TrialRules.addXp(trials, xp)
 	if type(xp) ~= "number" or not (xp > 0) or xp == math.huge then
 		return 0
@@ -233,28 +244,20 @@ function TrialRules.addXp(trials, xp)
 	return ups
 end
 
--- Счётчики дня: усталость манекена и печати за повторы. Только вперёд, как в ProfileSchema.rollRewards.
+-- Счётчик дня: печати за повторы. Только вперёд, как в ProfileSchema.rollRewards.
 local function rollDay(trials, now)
 	local day = math.floor(now / 86400)
 	if day > trials.day then
 		trials.day = day
-		trials.dayXp = 0
 		trials.daySeals = 0
 	end
 end
 
-function TrialRules.isTired(trials, now)
-	rollDay(trials, now)
-	return trials.dayXp >= TrialRules.FULL_MINUTES * TrialRules.XP_PER_MINUTE
-end
-
--- Попадание по манекену: вид (у героя он один, "light") и номер удара серии, now — os.time(). Точильный камень из запаса
--- начинает действовать с первого удара. Возвращает { ups, stone = только что включился камень }.
-function TrialRules.hitDummy(trials, _kind, comboIndex, now)
-	local raw = comboIndex == 3 and TrialRules.dummyHit.finisher or TrialRules.dummyHit.light
-	local out = {}
+-- Удар по манекену: damage — его урон, now — os.time(). Точильный камень из запаса начинает действовать с первого удара.
+-- Возвращает { ups, stone = только что включился камень, counted = сколько урона засчитано }.
+function TrialRules.hitDummy(trials, damage, now)
+	local out = { ups = 0, counted = damage }
 	if not TrialRules.weaponNeed(trials.weapon) then
-		out.ups = 0
 		return out -- дальше качать нечего, камень не тратим
 	end
 	if trials.stoneUntil <= now and trials.stones > 0 then
@@ -262,15 +265,8 @@ function TrialRules.hitDummy(trials, _kind, comboIndex, now)
 		trials.stoneUntil = now + TrialRules.STONE_SECONDS
 		out.stone = true
 	end
-	local xp = raw * TrialRules.dummyMult(trials)
-	if TrialRules.isTired(trials, now) then
-		xp *= TrialRules.TIRED_SHARE
-	end
-	if trials.stoneUntil > now then
-		xp *= 2
-	end
-	trials.dayXp += raw
-	out.ups = TrialRules.addXp(trials, xp)
+	out.counted = damage * TrialRules.dummyMult(trials) * (trials.stoneUntil > now and 2 or 1)
+	out.ups = TrialRules.addXp(trials, out.counted)
 	return out
 end
 
@@ -314,7 +310,7 @@ end
 -- Победа в зале. trials — таблица профиля, seconds — за сколько секунд, unlocks — set открытых обликов бойцов
 -- (unlocks.unitSkins профиля), raceId — раса игрока, now — os.time(). Меняет таблицы и возвращает, что выдать:
 -- { first = победа здесь впервые, seals, capped = дневной предел повторов исчерпан, skin = id облика или nil
---   (если уже был), record = новый рекорд, opened = номер открывшегося зала или nil, ups }
+--   (если уже был), record = новый рекорд, opened = номер открывшегося зала или nil }
 function TrialRules.recordWin(trials, level, seconds, unlocks, raceId, now)
 	local def = TrialRules.Levels[level]
 	if not def then
@@ -346,7 +342,6 @@ function TrialRules.recordWin(trials, level, seconds, unlocks, raceId, now)
 		result.skin = skin
 		result.skinName = def.skin.name
 	end
-	result.ups = TrialRules.addXp(trials, TrialRules.WIN_XP)
 	return result
 end
 

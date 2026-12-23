@@ -11,6 +11,13 @@ Config.Graphics = {
 	ShadowMinSize = 3.0, -- детали мира мельче этого размера не отбрасывают тень
 	MaxFxParts = 180, -- сколько деталей эффектов (обломки, искры, пыль) живёт одновременно
 	CameraShake = 1.0, -- сила тряски камеры при обвале башни; 0 выключает
+	-- Покачивание камеры в такт шагам (Shared.WalkBob): Up и Side — стады при обычном отдалении, Roll — градусы,
+	-- Steps — шагов в секунду. Enabled = false или CameraShake = 0 выключает.
+	WalkBob = {
+		Enabled = true,
+		Walk = { Up = 0.14, Side = 0.09, Roll = 0.12, Steps = 1.9 },
+		Run = { Up = 0.28, Side = 0.18, Roll = 0.3, Steps = 2.7 },
+	},
 	HDModels = true, -- false: всегда старые модели из деталей, даже если в ServerStorage.HDModels есть HD-модели
 	Ambience = { Enabled = true, Flocks = 3, BirdsPerFlock = 5, Leaves = 14 }, -- птицы, листья и вращение мельниц (рисует клиент)
 	LobbyLife = { Enabled = true, Pigeons = 12, Gulls = 5, FlyBy = 7, Folk = 9 }, -- голуби площади, чайки над ущельем, пролётная стая; Folk — сколько жителей и животных (порядок в Shared.LobbyFolkRules)

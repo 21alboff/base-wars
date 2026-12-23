@@ -264,6 +264,9 @@
       "ArenaStatueSkin": {
         "$path": "assets/materials/ArenaStatueSkin.model.json"
       },
+      "ArenaArmsSkin": {
+        "$path": "assets/materials/ArenaArmsSkin.model.json"
+      },
       "ArenaDummySkin": {
         "$path": "assets/materials/ArenaDummySkin.model.json"
       },

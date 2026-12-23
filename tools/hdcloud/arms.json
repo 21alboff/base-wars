@@ -1,0 +1,45 @@
+{
+ "comment": "Оружие арены по уровням: tools/arena/weapons.py, без Meshy и кредитов. Картинка общая (assets/materials/ArenaArmsSkin). Загрузка: hdcloud.py upload tools/hdcloud/arms.json --out ПАПКА",
+ "items": [
+  {
+   "name": "Arena_Arms_1",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Arms_2",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Arms_3",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Arms_4",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Arms_5",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Arms_6",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Arms_7",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Arms_8",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Arms_9",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Arms_10",
+   "yaw": 180
+  }
+ ]
+}

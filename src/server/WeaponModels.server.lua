@@ -6,6 +6,7 @@
 -- птицы лобби Bird_* (Shared.BirdShapes, двигает LobbyLife.client.lua)
 -- и камни с клыками для ударов Fx_* (Shared.FxShapes, ставит StrikeFx).
 -- Кочки луговой травы Meadow_* попадают в ReplicatedStorage.GrassModels вместо запасных шаблонов (ставит Grass.client.lua).
+-- Оружие арены Arena_Arms_* уходит в ReplicatedStorage.ArenaArms (Shared.ArenaWeapons): его видно в окне оружейной.
 -- Часть не загрузилась — папка останется без неё, и клиент покажет оружие, собранное из простых деталей.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -13,6 +14,7 @@ local ServerStorage = game:GetService("ServerStorage")
 
 local HDModels = require(script.Parent:WaitForChild("Visuals"):WaitForChild("HDModels"))
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local ArenaWeapons = require(Shared:WaitForChild("ArenaWeapons"))
 local Shapes = table.clone(require(Shared:WaitForChild("WeaponShapes")))
 for name, shape in pairs(require(Shared:WaitForChild("NecroShapes"))) do
 	Shapes[name] = shape
@@ -67,13 +69,25 @@ local function shareGrass(name)
 	p.Parent = grass
 end
 
+local function shareArms(child)
+	local level = tonumber(string.match(child.Name, "^Arena_Arms_(%d+)$"))
+	local mesh = level and (child:IsA("BasePart") and child or child:FindFirstChildWhichIsA("BasePart", true))
+	if mesh then
+		ArenaWeapons.publish(level, mesh, tonumber(child:GetAttribute("Yaw")) or 0, ServerStorage:FindFirstChild("ArenaArmsSkin"))
+	end
+end
+
 -- модели из облака подъезжают по одной уже после старта
 local folder = ServerStorage:WaitForChild("HDModels", 60)
 if folder then
 	folder.ChildAdded:Connect(function(child)
 		share(child.Name)
 		shareGrass(child.Name)
+		shareArms(child)
 	end)
+	for _, child in ipairs(folder:GetChildren()) do
+		shareArms(child)
+	end
 	for name in pairs(Shapes) do
 		share(name)
 	end

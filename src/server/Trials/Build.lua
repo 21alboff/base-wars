@@ -3,7 +3,7 @@
 -- а Arena — саму арену. Размеры построек — Shared.ArenaMap.
 
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
-local Rules = require(Shared:WaitForChild("TrialRules"))
+local ArenaWeapons = require(Shared:WaitForChild("ArenaWeapons"))
 
 local Build = {}
 
@@ -154,21 +154,10 @@ function Build.vault(parent, cf, width, height, color, count)
 end
 
 ------------------------------------------------------------------
--- Оружие уровня level для стойки: { размер древка, размер навершия } по виду, ось +Y, рукоять в нуле
+-- Оружие уровня level для стойки без подробных моделей: низ рукояти в нуле, ось +Y
 ------------------------------------------------------------------
-Build.SHAPES = {
-	club = { Vector3.new(0.45, 3.6, 0.45), Vector3.new(0.8, 0.9, 0.8) },
-	blade = { Vector3.new(0.75, 3.6, 0.18), Vector3.new(0.45, 0.6, 0.18) },
-	hammer = { Vector3.new(0.35, 3.4, 0.35), Vector3.new(2, 1.2, 1.2) },
-}
 function Build.weapon(parent, cf, level, owned)
-	local look = Rules.Weapons[level]
-	local shape = Build.SHAPES[look.shape]
-	local color = owned and rgb(look.color[1], look.color[2], look.color[3]) or rgb(44, 38, 34)
-	local material = not owned and M.SmoothPlastic or level == 1 and M.Wood or look.shape == "hammer" and M.Slate or M.Metal
-	local shaft = look.shape == "hammer" and (owned and C.wood or color) or color
-	Build.trim(parent, "Weapon", shape[1] + Vector3.new(0, 1.2, 0), cf * CFrame.new(0, 1.8, 0), shaft, material)
-	Build.trim(parent, "Weapon", shape[2], cf * CFrame.new(0, 4.3, 0), color, material)
+	return ArenaWeapons.place(parent, level, cf, 1, not owned and rgb(44, 38, 34) or nil)
 end
 
 -- Кнопка входа в Арену на завесе портала в лобби

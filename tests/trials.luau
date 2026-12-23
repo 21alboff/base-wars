@@ -26,28 +26,43 @@ check(Rules.addXp(t, 0 / 0) == 0 and Rules.addXp(t, math.huge) == 0 and Rules.ad
 Rules.addXp(t, 1e9)
 check(t.weapon == Rules.MaxWeapon and t.weaponXp == 0 and Rules.weaponNeed(t.weapon) == nil, "последний уровень")
 
--- Манекен: ступени, усталость, точильный камень
+-- Манекен: весь урон идёт в прокачку, ступени и точильный камень умножают его
 t = Schema.defaults().trials
-Rules.hitDummy(t, "light", 1, NOW)
-Rules.hitDummy(t, "light", 3, NOW)
-check(t.weaponXp == 3, "обычный 1, третий удар 2")
+Rules.hitDummy(t, 10, NOW)
+Rules.hitDummy(t, 15, NOW)
+check(t.weaponXp == 25, "урон засчитан как есть")
 t.dummy = 3
-Rules.hitDummy(t, "light", 1, NOW)
-check(t.weaponXp == 7, "манекен ×4")
+check(Rules.hitDummy(t, 10, NOW).counted == 40 and t.weaponXp == 65, "манекен ×4")
 t.stones = 1
-local hit = Rules.hitDummy(t, "light", 1, NOW)
-check(hit.stone and t.stones == 0 and t.weaponXp == 15, "камень включился с первого удара и удвоил")
-Rules.hitDummy(t, "light", 1, NOW + Rules.STONE_SECONDS)
-check(t.weaponXp == 19, "камень кончился")
-t.dayXp = Rules.FULL_MINUTES * Rules.XP_PER_MINUTE
-Rules.hitDummy(t, "light", 1, NOW + 2 * Rules.STONE_SECONDS)
-check(t.weaponXp == 20 and Rules.isTired(t, NOW), "усталый манекен качает вчетверо слабее")
-check(not Rules.isTired(t, NOW + 86400), "на следующий день манекен отдохнул")
-check(Rules.isTired((function() t.dayXp = 1e6; return t end)(), NOW - 5 * 86400), "часы назад счётчик не сбрасывают")
+local hit = Rules.hitDummy(t, 10, NOW)
+check(hit.stone and hit.counted == 80 and t.stones == 0 and t.weaponXp == 145, "камень включился с первого удара и удвоил")
+Rules.hitDummy(t, 10, NOW + Rules.STONE_SECONDS)
+check(t.weaponXp == 185, "камень кончился")
 t = Schema.defaults().trials
 t.weapon, t.stones = Rules.MaxWeapon, 2
-Rules.hitDummy(t, "light", 1, NOW)
-check(t.stones == 2, "на последнем уровне камень не тратится")
+Rules.hitDummy(t, 10, NOW)
+check(t.stones == 2 and t.weaponXp == 0, "на последнем уровне камень не тратится")
+
+-- Темп: сколько минут бить манекен до следующего уровня и до последнего
+print("Уровень | урон | урона до следующего | минут на ×1 | минут на ×10")
+local minutes, total = 0, 0
+for i, w in ipairs(Rules.Weapons) do
+	local m = w.need and w.need / (155 * Rules.weaponDamage(i)) or 0
+	print(string.format("%2d %s | %d | %s | %.1f | %.1f", i, w.name, Rules.weaponDamage(i), tostring(w.need or "последний"), m, m / 10))
+	check((w.need == nil) == (i == Rules.MaxWeapon) and (w.need == nil or m > minutes), "уровень " .. i .. ": каждый следующий дольше")
+	minutes = m
+	total += m
+end
+check(total > 400 and total < 700, "весь путь на простом манекене около девяти часов")
+
+-- Вид оружия: любой из открытых, на урон не влияет
+t = Schema.defaults().trials
+t.weapon = 4
+check(Rules.weaponLook(t) == 4 and Rules.setLook(t, 2) and Rules.weaponLook(t) == 2, "выбран вид второго уровня")
+for _, bad in ipairs({ 5, -1, 1.5, 0 / 0, math.huge, "2" }) do
+	check(not Rules.setLook(t, bad) and t.look == 2, "вид не принят: " .. tostring(bad))
+end
+check(Rules.setLook(t, 0) and Rules.weaponLook(t) == 4, "0: вид своего уровня")
 
 -- Эликсир только в новом зале
 t = Schema.defaults().trials
@@ -61,6 +76,7 @@ check(Rules.useElixir(t, 1) == 0 and t.elixirs == 1, "в пройденном з
 local p = Schema.defaults()
 check(Rules.canStart(p.trials, 1) and not Rules.canStart(p.trials, 2), "сначала открыт только 1 зал")
 local r = Rules.recordWin(p.trials, 1, 23.44, p.unlocks.unitSkins, "Kingdom", NOW)
+check(p.trials.weaponXp == 0 and r.ups == nil, "за босса оружие не растёт")
 check(r.first and r.seals == Rules.Levels[1].seals and r.skin == "Kingdom.Spear.wolfhide", "первая победа: печати и облик")
 check(r.opened == 2 and Rules.canStart(p.trials, 2) and p.trials.best["1"] == 23.4, "открыт 2 зал, время записано")
 r = Rules.recordWin(p.trials, 1, 20, p.unlocks.unitSkins, "Midnight", NOW)
@@ -72,6 +88,11 @@ for _ = 1, 100 do
 end
 check(sum == Rules.REPEAT_CAP and r.capped, "за повторы не больше " .. Rules.REPEAT_CAP .. " в день")
 check(Rules.recordWin(p.trials, 1, 30, p.unlocks.unitSkins, "Kingdom", NOW + 86400).seals > 0, "на следующий день снова")
+
+-- Награда за босса растёт с уровнем
+for i = 2, #Rules.Levels do
+	check(Rules.Levels[i].seals > Rules.Levels[i - 1].seals and Rules.Levels[i].repeatSeals > Rules.Levels[i - 1].repeatSeals, "зал " .. i .. ": награда больше прежней")
+end
 
 -- Все залы описаны полностью
 local skins = {}

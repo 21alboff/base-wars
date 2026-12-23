@@ -47,7 +47,7 @@ local gui = make("ScreenGui", {
 -- Панель оружия (слева сверху)
 ------------------------------------------------------------------
 -- «Выйти» под палец (44), а низ панели выше зоны джойстика телефона
-local PANEL_H = 104
+local PANEL_H = 108
 local panel = make("Frame", {
 	Name = "Stick",
 	AnchorPoint = Vector2.new(0, 0),
@@ -84,8 +84,8 @@ local sub = make("TextLabel", {
 }, panel)
 
 local barBack = make("Frame", {
-	Position = UDim2.new(0, 10, 0, 45),
-	Size = UDim2.new(1, -20, 0, 8),
+	Position = UDim2.new(0, 10, 0, 44),
+	Size = UDim2.new(1, -20, 0, 16),
 	BackgroundColor3 = Color3.fromRGB(70, 60, 50),
 }, panel)
 corner(barBack, 5)
@@ -94,10 +94,22 @@ local barFill = make("Frame", {
 	BackgroundColor3 = Color3.fromRGB(255, 200, 90),
 }, barBack)
 corner(barFill, 5)
+-- сколько урона уже нанесено манекену и сколько нужно до следующего оружия
+local barText = make("TextLabel", {
+	Name = "Need",
+	BackgroundTransparency = 1,
+	Size = UDim2.fromScale(1, 1),
+	Font = Enum.Font.GothamBold,
+	TextSize = 12,
+	TextColor3 = Color3.fromRGB(255, 255, 255),
+	TextStrokeColor3 = Color3.fromRGB(40, 26, 12),
+	TextStrokeTransparency = 0.2,
+	Text = "",
+}, barBack)
 
 local exitButton = make("TextButton", {
 	Name = "Exit",
-	Position = UDim2.new(0, 10, 0, 56),
+	Position = UDim2.new(0, 10, 0, 62),
 	Size = UDim2.new(1, -20, 0, 44),
 	BackgroundColor3 = Color3.fromRGB(90, 60, 50),
 	Font = Enum.Font.GothamBold,
@@ -110,6 +122,32 @@ corner(exitButton, 6)
 exitButton.Activated:Connect(function()
 	RequestEvent:FireServer("leave")
 end)
+
+-- Оружейная: какой вид держать в руке. Окно в ArmouryUI, открывает его и стойка на месте бойца
+local armouryButton = make("TextButton", {
+	Name = "Armoury",
+	Position = UDim2.new(0.5, 3, 0, 62),
+	Size = UDim2.new(0.5, -13, 0, 44),
+	BackgroundColor3 = Color3.fromRGB(120, 84, 36),
+	Font = Enum.Font.GothamBold,
+	TextSize = 14,
+	TextColor3 = Color3.fromRGB(255, 240, 220),
+	Text = "Оружейная",
+	AutoButtonColor = true,
+}, panel)
+corner(armouryButton, 6)
+armouryButton.Activated:Connect(function()
+	local window = player.PlayerGui:FindFirstChild("ArmouryUI")
+	if window then
+		window.Enabled = not window.Enabled
+	end
+end)
+
+-- 1234567 -> «1 234 567»
+local function grouped(n)
+	local s = tostring(math.floor(n))
+	return (string.gsub(string.reverse(s), "(%d%d%d)", "%1 "):reverse():gsub("^ ", ""))
+end
 
 ------------------------------------------------------------------
 -- Таймер боя (сверху по центру) и подсказка
@@ -329,6 +367,8 @@ local function fitToScreen()
 	tipText.Size = UDim2.new(0, low and math.min(600, w * 0.5) or math.min(600, w - 40), 0, 60) -- по бокам джойстик и прыжок
 	-- по ширине окна, а не экрана: на телефоне с вырезом окно уже, и панель заходила бы под полосу босса
 	panel.Size = UDim2.new(0, fighting and math.clamp(UiFit.area(gui).X / 2 - (low and low.width / 2 or 130) - 24, 150, 290) or 290, 0, PANEL_H)
+	armouryButton.Visible = not fighting -- в бою не до переодеваний
+	exitButton.Size = fighting and UDim2.new(1, -20, 0, 44) or UDim2.new(0.5, -13, 0, 44)
 end
 if workspace.CurrentCamera then
 	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fitToScreen)
@@ -382,8 +422,10 @@ StateEvent.OnClientEvent:Connect(function(state)
 	applyShown()
 	title.Text = string.format("%s · ур. %d", state.weaponName or "", state.weapon or 1)
 	local left = state.stoneLeft or 0
-	sub.Text = string.format("Урон %d · Печати %d", state.damage or 0, state.seals or 0)
-		.. (left > 0 and string.format(" · Камень %d мин", math.ceil(left / 60)) or state.tired and " · Манекен устал" or "")
+	sub.Text = string.format("Урон %d · Манекен ×%d", state.damage or 0, state.dummyMult or 1)
+		.. (left > 0 and string.format(" · Камень %d мин", math.ceil(left / 60)) or string.format(" · Печати %d", state.seals or 0))
+	barText.Text = state.weaponNeed and string.format(state.run and "%s / %s" or "Урон: %s / %s", grouped(state.weaponXp or 0), grouped(state.weaponNeed))
+		or "Последний уровень"
 	barFill.Size = UDim2.fromScale(state.maxed and 1 or math.clamp(state.progress or 0, 0, 1), 1)
 	local wasRun = run
 	run = state.run

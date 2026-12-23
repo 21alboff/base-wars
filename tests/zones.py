@@ -13,6 +13,7 @@ module = lambda name, path: 'MODULES["%s"] = (function()\n%s\nend)\n' % (name, r
 head, scenes = read("tests/zones.luau").split("--@@CLIENT@@")
 code = (read("tests/preview/shim.luau") + head
         + module("Config", "src/shared/Config.lua") + module("MapGeo", "src/shared/MapGeo.lua")
+        + module("WalkBob", "src/shared/WalkBob.lua")
         + module("FxShapes", "src/shared/FxShapes.lua") + module("StrikeFx", "src/client/StrikeFx.lua") + module("ZoneShow", "src/client/ZoneShow.lua")
         + ";(function()\n" + read("src/client/CombatFeel.client.lua") + "\nend)()\n" + scenes)
 with tempfile.TemporaryDirectory() as d:

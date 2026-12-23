@@ -1,4 +1,28 @@
 {
+ "ArenaArms_color": {
+  "id": 74887752534252,
+  "sha": "7e5289813a7a49e3"
+ },
+ "ArenaArms_glow": {
+  "id": 85344209231218,
+  "sha": "07417725a80bed17"
+ },
+ "ArenaArms_icons": {
+  "id": 127956470825665,
+  "sha": "984b7e833cdec99f"
+ },
+ "ArenaArms_metal": {
+  "id": 106086201270618,
+  "sha": "2edaca58d28cb851"
+ },
+ "ArenaArms_normal": {
+  "id": 95187794284562,
+  "sha": "b968b5ac4c1f5e6a"
+ },
+ "ArenaArms_rough": {
+  "id": 89163607255120,
+  "sha": "0d1c8af391714789"
+ },
  "ArenaDummy_color": {
   "id": 131018194343500,
   "sha": "a2ea2557a178a2dd"
