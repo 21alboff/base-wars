@@ -7,15 +7,16 @@
 -- большой полосы вверху экрана (TrialBoss). Пока босс просыпается (Waking), полосок нет.
 -- Вблизи макушка вожака уходит за верхнюю плашку боя или за край экрана, и его полоска с именем там не видна.
 -- Тогда имя и здоровье стоят строкой под плашкой (место даёт UiFit.slotPlace), а полоска над головой спрятана.
--- После удара красная часть сокращается сразу, а светлый след догоняет её: видно, сколько снял удар.
+-- Спад, белый кусок потерянного, вспышка, дрожь и цвет по остатку — общие для всех полосок (HealthJuice).
+-- Такая же полоска стоит над чужим раненым героем вместо стандартной полоски Roblox.
 
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
-local TweenService = game:GetService("TweenService")
 local GuiService = game:GetService("GuiService")
 
 local UiFit = require(script.Parent:WaitForChild("UiFit"))
 local LiteMode = require(script.Parent:WaitForChild("LiteMode"))
+local HealthJuice = require(script.Parent:WaitForChild("HealthJuice"))
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -23,13 +24,11 @@ local playerGui = player:WaitForChild("PlayerGui")
 local DEFAULT = { Near = 38, Fight = 75, Max = 6 }
 local STEP = 0.15
 local KEEP = 1.15 -- уже показанной полоске даём запас расстояния, чтобы на границе она не мигала
-local TRAIL_WAIT, TRAIL_TIME = 0.25, 0.35
 
 local INK = Color3.fromRGB(11, 12, 18)
 local TRACK = Color3.fromRGB(38, 30, 36)
-local RED, TRAIL = Color3.fromRGB(232, 66, 54), Color3.fromRGB(255, 226, 170)
 
-local bars = {} -- [модель] = { model, hum, root, conns, gui, back, fill, trail, label, ratio, big, shown }
+local bars = {} -- [модель] = { model, hum, root, conns, gui, back, juice, label, ratio, big, shown, hero }
 
 local function corner(parent, r)
 	local c = Instance.new("UICorner")
@@ -87,8 +86,7 @@ local function build(b)
 	local inner = box(b.back, TRACK, 2)
 	inner.Position = UDim2.fromOffset(2, 2)
 	inner.Size = UDim2.new(1, -4, 1, -4)
-	b.trail = box(inner, TRAIL, 3)
-	b.fill = box(inner, RED, 4)
+	b.juice = HealthJuice.new({ frame = b.back, trail = box(inner, HealthJuice.CHUNK, 3), fill = box(inner, HealthJuice.CHUNK, 4), shake = b.big and 4 or 3 })
 	if b.big then
 		local t = Instance.new("TextLabel")
 		t.BackgroundTransparency = 1
@@ -110,7 +108,7 @@ end
 ------------------------------------------------------------------
 local HEADER_HALF = 310 + 70 -- половина плашки компьютера и половина широкой полоски
 local DOCK_NAME, DOCK_BAR = 18, 14
-local dock = nil -- { gui, row, name, num, fill, trail }
+local dock = nil -- { gui, row, name, num, juice }
 local docked = nil -- чья строка на экране
 
 local function buildDock()
@@ -147,23 +145,20 @@ local function buildDock()
 	track.Position = UDim2.fromOffset(8, DOCK_NAME + 3)
 	track.Size = UDim2.new(1, -16, 0, DOCK_BAR)
 	dock = {
-		gui = gui, row = row, trail = box(track, TRAIL, 3), fill = box(track, RED, 4),
+		gui = gui, row = row,
+		juice = HealthJuice.new({ frame = track, trail = box(track, HealthJuice.CHUNK, 3), fill = box(track, HealthJuice.CHUNK, 4), shake = 4 }),
 		name = text("BossName", Enum.TextXAlignment.Left), num = text("BossHealth", Enum.TextXAlignment.Right),
 	}
 	gui.Parent = playerGui
 end
 
 local function fillDock(b, instant)
-	local r = b.ratio
 	dock.name.Text = b.hum.DisplayName
 	dock.num.Text = string.format("%d / %d", math.ceil(b.hum.Health), math.ceil(b.hum.MaxHealth))
-	dock.fill.Size = UDim2.fromScale(r, 1)
-	dock.fill.Visible = r > 0
-	if instant or r >= dock.trail.Size.X.Scale then
-		dock.trail.Size = UDim2.fromScale(r, 1)
+	if instant then
+		dock.juice:snap(b.ratio)
 	else
-		TweenService:Create(dock.trail, TweenInfo.new(TRAIL_TIME, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 0, false, TRAIL_WAIT),
-			{ Size = UDim2.fromScale(r, 1) }):Play()
+		dock.juice:set(b.ratio)
 	end
 end
 
@@ -207,22 +202,17 @@ local function ratioOf(hum)
 end
 
 local function refresh(b)
-	local r = ratioOf(b.hum)
-	local was = b.ratio
-	b.ratio = r
+	b.ratio = ratioOf(b.hum)
 	if docked == b then
 		fillDock(b)
 	end
 	if not b.gui then
 		return
 	end
-	b.fill.Size = UDim2.fromScale(r, 1)
-	b.fill.Visible = r > 0
-	if r < was and b.shown then
-		TweenService:Create(b.trail, TweenInfo.new(TRAIL_TIME, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 0, false, TRAIL_WAIT),
-			{ Size = UDim2.fromScale(r, 1) }):Play()
-	elseif r > was or not b.shown then
-		b.trail.Size = UDim2.fromScale(r, 1) -- лечится или полоски не было видно: догонять нечего
+	if b.shown then
+		b.juice:set(b.ratio)
+	else
+		b.juice:snap(b.ratio) -- полоски не было видно: догонять нечего
 	end
 end
 
@@ -230,8 +220,7 @@ local function show(b, on)
 	if on and not b.gui then
 		build(b)
 		b.ratio = ratioOf(b.hum)
-		b.trail.Size = UDim2.fromScale(b.ratio, 1)
-		refresh(b)
+		b.juice:snap(b.ratio)
 	end
 	if b.gui then
 		local over = on and docked ~= b
@@ -255,6 +244,9 @@ local function ready(b)
 			c:Disconnect()
 		end
 		b.hum, b.ratio = hum, ratioOf(hum)
+		if b.hero then
+			hum.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff -- стандартная полоска лишняя
+		end
 		b.conns = {
 			hum.HealthChanged:Connect(function()
 				refresh(b)
@@ -299,6 +291,7 @@ local function untrack(model)
 		placeDock()
 	end
 	if b.gui then
+		b.juice:destroy()
 		b.gui:Destroy()
 	end
 end
@@ -322,7 +315,7 @@ local function step()
 		b.want = false
 		-- павший лопается: полоска уходит вместе с ним
 		if hero and ready(b) and b.hum.Health > 0 and b.model:GetAttribute("DieAt") == nil
-			and (b.model:GetAttribute("Creep") or b.model:GetAttribute("OwnBar") and not b.model:GetAttribute("Waking")) then
+			and (b.hero and b.ratio < 0.999 or b.model:GetAttribute("Creep") or b.model:GetAttribute("OwnBar") and not b.model:GetAttribute("Waking")) then
 			local d = (b.root.Position - hero.Position).Magnitude
 			local hurt = b.ratio < 0.999
 			if d <= (hurt and set.Fight or set.Near) * (b.shown and KEEP or 1) then
@@ -377,6 +370,25 @@ CollectionService:GetInstanceAddedSignal("TrialCreep"):Connect(track)
 CollectionService:GetInstanceRemovedSignal("TrialCreep"):Connect(untrack)
 for _, m in ipairs(CollectionService:GetTagged("TrialCreep")) do
 	track(m)
+end
+
+-- чужие герои: полоска только у раненого
+local function trackHero(other)
+	if other == player then
+		return
+	end
+	local function add(character)
+		bars[character] = { model = character, conns = {}, ratio = 1, shown = false, big = false, hero = true }
+	end
+	other.CharacterAdded:Connect(add)
+	other.CharacterRemoving:Connect(untrack)
+	if other.Character then
+		add(other.Character)
+	end
+end
+Players.PlayerAdded:Connect(trackHero)
+for _, other in ipairs(Players:GetPlayers()) do
+	trackHero(other)
 end
 
 local folder = workspace:WaitForChild("Creeps", 120)

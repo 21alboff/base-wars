@@ -62,6 +62,7 @@ end
 local gui = make("ScreenGui", { Name = "SkillsUI", ResetOnSpawn = false }, player:WaitForChild("PlayerGui"))
 local UiFit = require(script.Parent:WaitForChild("UiFit"))
 local Theme = require(script.Parent:WaitForChild("Theme")) -- рисованные иконки (Theme.Icons)
+local HealthJuice = require(script.Parent:WaitForChild("HealthJuice")) -- плавный спад, белый кусок, дрожь, искры лечения
 local XpShow = require(script.Parent:WaitForChild("XpShow")) -- опыт с задержкой: ждёт шарики и праздник уровня
 -- Окна выбора (умение A/B, класс героя) — в отдельном слое поверх всего интерфейса, в том числе
 -- кнопок боя в лобби (BattleUI с DisplayOrder 2): иначе кнопки ложились поверх карточек
@@ -128,6 +129,13 @@ local healthFrame = make("Frame", {
 	BackgroundTransparency = 0.2,
 }, gui)
 make("UICorner", { CornerRadius = UDim.new(0, 6) }, healthFrame)
+local healthTrail = make("Frame", {
+	Name = "Chunk",
+	Size = UDim2.fromScale(1, 1),
+	BorderSizePixel = 0,
+}, healthFrame)
+healthTrail:SetAttribute("ThemeRole", "deco") -- белый кусок потерянного здоровья тема не перекрашивает
+make("UICorner", { CornerRadius = UDim.new(0, 6) }, healthTrail)
 local healthFill = make("Frame", {
 	Size = UDim2.fromScale(1, 1),
 	BackgroundColor3 = Color3.fromRGB(220, 60, 60),
@@ -173,6 +181,28 @@ local levelGlow = make("Frame", { Name = "Glow", Size = UDim2.fromScale(1, 1), B
 make("UICorner", { CornerRadius = UDim.new(0, 6) }, levelGlow)
 local levelGlowStroke = make("UIStroke", { Color = Color3.fromRGB(255, 205, 90), Thickness = 2, Transparency = 1 }, levelGlow)
 
+-- числа бегут вместе с полоской
+local function writeHealth(share)
+	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if not hum then
+		return
+	end
+	local max = math.max(1, hum.MaxHealth)
+	local healing = player:GetAttribute("AtBase") and hum.Health < max
+	local text
+	if isTouch() then
+		-- узкая полоса телефона: только числа, крупно
+		text = string.format("%d / %d%s", math.ceil(share * max - 0.01), math.floor(max), healing and " · лечение" or "")
+	else
+		text = string.format("Здоровье %d / %d%s", math.ceil(share * max - 0.01), math.floor(max), healing and " · лечение на базе" or "")
+	end
+	if healthText.Text ~= text then
+		healthText.Text = text
+	end
+end
+local healthJuice = HealthJuice.new({ frame = healthFrame, fill = healthFill, trail = healthTrail, sparks = healthFrame, shake = 5, onShow = writeHealth })
+local healthOf = nil -- чьё здоровье на полоске: у нового героя она полная сразу, без спада и искр
+
 local healthConn = {}
 local lobbyHides = false -- телефон: рамка лобби на экране, полосы героя спрятаны (ниже, у раскладки)
 local function refreshHealth()
@@ -184,15 +214,12 @@ local function refreshHealth()
 	healthFrame.Visible = not lobbyHides
 	local hp, max = math.max(0, hum.Health), math.max(1, hum.MaxHealth)
 	local k = math.clamp(hp / max, 0, 1)
-	healthFill.Size = UDim2.fromScale(k, 1)
-	healthFill.BackgroundColor3 = k > 0.5 and Color3.fromRGB(80, 200, 90) or k > 0.25 and Color3.fromRGB(230, 180, 60)
-		or Color3.fromRGB(220, 60, 60)
-	local healing = player:GetAttribute("AtBase") and hp < max
-	if isTouch() then
-		-- узкая полоса телефона: только числа, крупно
-		healthText.Text = string.format("%d / %d%s", math.ceil(hp), math.floor(max), healing and " · лечение" or "")
+	if healthOf ~= hum or not healthFrame.Visible then
+		healthOf = hum
+		healthJuice:snap(k)
 	else
-		healthText.Text = string.format("Здоровье %d / %d%s", math.ceil(hp), math.floor(max), healing and " · лечение на базе" or "")
+		healthJuice:set(k)
+		writeHealth(healthJuice.bar.fill) -- пометка «лечение» меняется и без ударов
 	end
 end
 local function watchCharacter(character)

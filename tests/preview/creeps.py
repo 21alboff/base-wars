@@ -114,6 +114,7 @@ def bundle(name):
     mods["BeastPose"] = "src/client/BeastPose.lua"
     mods["GiantPose"] = "src/client/GiantPose.lua"
     mods["CreepLife"], mods["CreepBars"] = "src/client/CreepLife.client.lua", "src/client/CreepBars.client.lua"
+    mods["DamageJuice"], mods["HealthJuice"] = "src/shared/DamageJuice.lua", "src/client/HealthJuice.lua"
     mods["CampLabels"] = "src/client/CampLabels.client.lua"
     out = [fix("tests/preview/shim.luau"), """
 __NOW = 100

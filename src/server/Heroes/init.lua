@@ -826,7 +826,7 @@ function Heroes.drinkPotion(player)
 	player:SetAttribute("PotionReadyAt", workspace:GetServerTimeNow() + (GC.potionCooldown or 12))
 	player:SetAttribute("Potions", n - 1)
 	hum.Health = math.min(hum.MaxHealth, hum.Health + hum.MaxHealth * GC.potionHeal)
-	HitEvent:FireClient(player, { position = root.Position + Vector3.new(0, 3, 0), note = "+" .. math.floor(GC.potionHeal * 100) .. "% здоровья" })
+	-- сколько вылечило, зелёной цифрой показывает клиент (HealShow)
 end
 
 ------------------------------------------------------------------
@@ -1048,13 +1048,14 @@ end
 ------------------------------------------------------------------
 -- Урон по герою (от существ и от других героев)
 ------------------------------------------------------------------
-local function broadcastHit(attacker, target, position, amount, label)
+local function broadcastHit(attacker, target, position, amount, label, crit)
 	HitEvent:FireAllClients({
 		attacker = attacker,
 		target = target,
 		position = position,
 		amount = amount,
 		label = label, -- "light" / "heavy" / "crit" / "push" / "block" / "dodge"
+		crit = crit or nil, -- способность с критом «Удачи»: подпись остаётся "skill"
 	})
 end
 
@@ -1303,11 +1304,11 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 					local dir = unitOr(offset, look)
 					boltTo = boltTo or hitAt -- заряд у наблюдателей летит в первую цель
 					if Creeps.isCreep(target) then
-						local amount = Skills.modifyOutgoing(player, target, damage, root.Position)
+						local amount, lucky = Skills.modifyOutgoing(player, target, damage, root.Position)
 						local dealt, note = Creeps.damage(target, amount, player, dir, knock, sprint, { knockMult = knockMult })
 						if dealt > 0 then
 							-- показываем, сколько прошло на самом деле: каменная кожа голема режет, раскрытый получает вдвое
-							broadcastHit(player, target, troot.Position, math.floor(dealt + 0.5), note or (crit and "crit" or kind))
+							broadcastHit(player, target, troot.Position, math.floor(dealt + 0.5), note or ((crit or lucky) and "crit" or kind))
 							Skills.afterSwordHit(player, target, dealt)
 							if sword.lifesteal then
 								Heroes.heal(player, dealt * sword.lifesteal) -- рунный меч
@@ -1383,11 +1384,11 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 		local m, mult = e[1], e[2]
 		local c = Creeps.get(m)
 		if c then
-			local amount = Skills.modifyOutgoing(player, m, damage * mult, root.Position)
+			local amount, lucky = Skills.modifyOutgoing(player, m, damage * mult, root.Position)
 			local d = flat(c.root.Position - root.Position)
 			local dealt, note = Creeps.damage(m, amount, player, unitOr(d, look), "weak", false, { skill = true })
 			if dealt > 0 then
-				broadcastHit(player, m, c.root.Position, math.floor(dealt + 0.5), note or "skill")
+				broadcastHit(player, m, c.root.Position, math.floor(dealt + 0.5), note or "skill", lucky)
 			end
 		end
 	end

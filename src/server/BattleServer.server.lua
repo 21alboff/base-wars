@@ -9,6 +9,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Debris = game:GetService("Debris")
 local TweenService = game:GetService("TweenService")
+local CollectionService = game:GetService("CollectionService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
@@ -189,6 +190,7 @@ end
 ------------------------------------------------------------------
 local function makeHealthBar(part, height, labelText)
 	local gui = Instance.new("BillboardGui")
+	gui.Name = "HealthBar"
 	gui.Size = UDim2.fromOffset(70, 22)
 	gui.StudsOffset = Vector3.new(0, height, 0)
 	gui.AlwaysOnTop = true
@@ -206,6 +208,7 @@ local function makeHealthBar(part, height, labelText)
 	label.Parent = gui
 
 	local bg = Instance.new("Frame")
+	bg.Name = "Back"
 	bg.Size = UDim2.new(1, 0, 0, 6)
 	bg.Position = UDim2.new(0, 0, 1, -6)
 	bg.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
@@ -214,9 +217,11 @@ local function makeHealthBar(part, height, labelText)
 
 	local fill = Instance.new("Frame")
 	fill.Size = UDim2.fromScale(1, 1)
+	fill.Name = "Fill"
 	fill.BackgroundColor3 = Color3.fromRGB(80, 220, 90)
 	fill.BorderSizePixel = 0
 	fill.Parent = bg
+	CollectionService:AddTag(gui, "HealthBar") -- плавный спад и цвета рисует клиент (ArmyBars)
 
 	return fill
 end

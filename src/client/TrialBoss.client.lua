@@ -24,6 +24,7 @@ local Beast = require(script.Parent:WaitForChild("BeastPose")) -- походка
 local Giant = require(script.Parent:WaitForChild("GiantPose")) -- шаг и рев великанов
 local Creep = require(script.Parent:WaitForChild("CreepShow")) -- удар о землю, рев, топот
 local Crowd = require(script.Parent:WaitForChild("ArenaCrowd"))
+local HealthJuice = require(script.Parent:WaitForChild("HealthJuice"))
 local LiteMode = require(script.Parent:WaitForChild("LiteMode"))
 local UiFit = require(script.Parent:WaitForChild("UiFit"))
 
@@ -309,7 +310,7 @@ bar:SetAttribute("NoTheme", true)
 make("UICorner", { CornerRadius = UDim.new(0, 6) }, bar)
 make("UIStroke", { Color = Color3.fromRGB(255, 214, 150), Thickness = 2 }, bar)
 local barLag = make("Frame", { Name = "Lag", Position = UDim2.fromOffset(3, 3), Size = UDim2.new(0, 0, 1, -6),
-	BackgroundColor3 = Color3.fromRGB(255, 226, 170), BorderSizePixel = 0 }, bar)
+	BackgroundColor3 = Color3.fromRGB(255, 250, 240), BorderSizePixel = 0 }, bar)
 make("UICorner", { CornerRadius = UDim.new(0, 4) }, barLag)
 local barFill = make("Frame", { Name = "Fill", Position = UDim2.fromOffset(3, 3), Size = UDim2.new(0, 0, 1, -6),
 	BackgroundColor3 = Color3.fromRGB(214, 44, 52), BorderSizePixel = 0 }, bar)
@@ -335,14 +336,20 @@ local function fitBar()
 end
 UiFit.onResize(gui, fitBar) -- телефон повернули посреди боя
 
-local barLagShown = 0
-local function setBar(share, now, max, dt)
-	barLagShown = share >= barLagShown and share or math.max(share, barLagShown - dt * 0.5) -- светлый след уходит за ударом
-	local function width(s)
-		return UDim2.new(s, -6 * s, 1, -6)
+-- Плавный спад, белый кусок, вспышка, дрожь и цвет по остатку — HealthJuice. direct — показ перед боем сам ведёт полосу.
+local barMax = 0
+local barJuice = HealthJuice.new({ frame = bar, fill = barFill, trail = barLag, shake = 5, sparks = bar, width = function(s)
+	return UDim2.new(s, -6 * s, 1, -6)
+end, onShow = function(s)
+	barText.Text = string.format("%d / %d", math.ceil(s * barMax - 0.01), math.ceil(barMax))
+end })
+local function setBar(share, max, direct)
+	if direct or max ~= barMax then
+		barMax = max
+		barJuice:snap(share)
+	else
+		barJuice:set(share)
 	end
-	barFill.Size, barLag.Size = width(share), width(barLagShown)
-	barText.Text = string.format("%d / %d", math.ceil(now), math.ceil(max))
 end
 
 ------------------------------------------------------------------
@@ -910,7 +917,7 @@ end
 ------------------------------------------------------------------
 -- Полоса здоровья всех существ боя, шаги великанов, дыхание спящих
 ------------------------------------------------------------------
-local function stepBar(dt)
+local function stepBar()
 	if not run then
 		return
 	end
@@ -930,10 +937,10 @@ local function stepBar(dt)
 		local T = show.time
 		bar.Visible = show.t ~= nil and show.t >= T.bar[1]
 		local a = show.t and smooth(part(show.t, T.bar)) or 0
-		setBar(a, totalHp * a, totalHp, dt)
+		setBar(a, totalHp, true)
 	else
 		bar.Visible = true
-		setBar(math.clamp(now / totalHp, 0, 1), now, totalHp, dt)
+		setBar(math.clamp(now / totalHp, 0, 1), totalHp)
 	end
 end
 
@@ -1176,7 +1183,7 @@ RunService:BindToRenderStep("TrialBoss", Enum.RenderPriority.Camera.Value + 1, f
 				dropPuppet(m)
 			end
 		end
-		stepBar(dt)
+		stepBar()
 		stepGiants()
 	end
 	stepLift(dt)
