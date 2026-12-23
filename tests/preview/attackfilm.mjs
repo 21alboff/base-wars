@@ -19,7 +19,7 @@ import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 const W=${W},H=${H};
 const r=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});r.setSize(W,H);document.body.append(r.domElement);
 r.shadowMap.enabled=true;r.shadowMap.type=T.PCFSoftShadowMap;r.toneMapping=T.NoToneMapping;
-const S=new T.Scene();S.fog=new T.Fog(0xd9a98c,45,120);
+const S=new T.Scene(),WOOD=[],MEADOW=[],SAND=[];S.fog=new T.Fog(0xd9a98c,45,120);
 const cam=new T.PerspectiveCamera(50,W/H,.1,400);
 // закатное небо
 {const c=document.createElement('canvas');c.width=4;c.height=256;const g=c.getContext('2d'),l=g.createLinearGradient(0,0,0,256);l.addColorStop(0,'#4a5080');l.addColorStop(.55,'#c98d80');l.addColorStop(.8,'#eeb48c');l.addColorStop(1,'#eeb48c');g.fillStyle=l;g.fillRect(0,0,4,256);const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;S.background=t}
@@ -35,7 +35,18 @@ let seed=5;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
  // кустики травы и ели вдалеке
  const blade=new T.ConeGeometry(.05,.55,3),gm=new T.InstancedMesh(blade,new T.MeshStandardMaterial({color:0x8ea257,roughness:1}),2600),M=new T.Matrix4(),q=new T.Quaternion(),e=new T.Euler();
  for(let i=0;i<2600;i++){const R=6+rnd()*40,a=rnd()*6.28;e.set(rnd()*.6-.3,rnd()*6,rnd()*.6-.3);q.setFromEuler(e);const s=.6+rnd()*.9;M.compose(new T.Vector3(Math.cos(a)*R,.2*s,Math.sin(a)*R-5),q,new T.Vector3(s,s,s));gm.setMatrixAt(i,M);gm.setColorAt(i,new T.Color().setHSL(.2+rnd()*.05,.35,.36+rnd()*.12))}S.add(gm);
- for(let i=0;i<42;i++){const a=rnd()*6.28,R=38+rnd()*32,h=9+rnd()*8,x=Math.cos(a)*R,z=Math.sin(a)*R-6;for(let k=0;k<3;k++){const c=new T.Mesh(new T.ConeGeometry(h*(.27-.06*k),h*.45,8),new T.MeshStandardMaterial({color:new T.Color().setHSL(.29+rnd()*.05,.3,.22+k*.03),roughness:1,flatShading:true}));c.position.set(x,h*(.32+.24*k),z);S.add(c)}}}
+ for(let i=0;i<42;i++){const a=rnd()*6.28,R=38+rnd()*32,h=9+rnd()*8,x=Math.cos(a)*R,z=Math.sin(a)*R-6;for(let k=0;k<3;k++){const c=new T.Mesh(new T.ConeGeometry(h*(.27-.06*k),h*.45,8),new T.MeshStandardMaterial({color:new T.Color().setHSL(.29+rnd()*.05,.3,.22+k*.03),roughness:1,flatShading:true}));c.position.set(x,h*(.32+.24*k),z);S.add(c);WOOD.push(c)}}
+ MEADOW.push(m,gm)}
+// песок арены: круглая стена, ворота, трибуны ступенями
+{const n=512,c=document.createElement('canvas');c.width=c.height=n;const g=c.getContext('2d');g.fillStyle='#c9a470';g.fillRect(0,0,n,n);for(let i=0;i<9000;i++){g.fillStyle=['rgba(236,206,150,.35)','rgba(150,112,70,.3)','rgba(120,88,56,.18)'][i%3];const q=1+rnd()*3;g.fillRect(rnd()*n,rnd()*n,q*2,q)}
+ for(let i=0;i<60;i++){g.fillStyle='rgba(140,104,66,.10)';g.beginPath();g.ellipse(rnd()*n,rnd()*n,20+rnd()*50,10+rnd()*30,rnd()*6,0,7);g.fill()}
+ const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(9,9);t.anisotropy=8;
+ const f=new T.Mesh(new T.PlaneGeometry(200,200),new T.MeshStandardMaterial({map:t,roughness:1}));f.rotation.x=-Math.PI/2;f.receiveShadow=true;SAND.push(f);
+ const stone=(k)=>new T.MeshStandardMaterial({color:new T.Color().setHSL(.08,.22,.36+.05*k),roughness:.95,side:T.DoubleSide});
+ for(let k=0;k<5;k++){const R=48+k*4,h=8+k*4;const w=new T.Mesh(new T.CylinderGeometry(R,R,h,48,1,true),stone(k%2));w.position.y=h/2;w.position.z=-3;const top=new T.Mesh(new T.RingGeometry(R,R+4,48),stone(1-k%2));top.rotation.x=-Math.PI/2;top.position.set(0,h,-3);SAND.push(w,top)}
+ const gate=new T.Mesh(new T.BoxGeometry(12,13,3),new T.MeshStandardMaterial({color:0x120d0a}));gate.position.set(0,6.5,44.6);const arch=new T.Mesh(new T.BoxGeometry(16,16,2),stone(2));arch.position.set(0,8,45.6);SAND.push(gate,arch);
+ for(const o of SAND){o.visible=false;S.add(o)}}
+window.stage=(name)=>{const sand=/intro/.test(name),run=/walk|turn/.test(name);for(const o of SAND)o.visible=sand;for(const o of MEADOW)o.visible=!sand;for(const o of WOOD)o.visible=!sand&&(!run||Math.hypot(o.position.x,o.position.z)>200);S.fog.near=sand?70:45;cam.fov=50;cam.updateProjectionMatrix()}
 const comp=new EffectComposer(r,new T.WebGLRenderTarget(W,H,{samples:4,type:T.HalfFloatType}));comp.addPass(new RenderPass(S,cam));comp.addPass(new UnrealBloomPass(new T.Vector2(W/2,H/2),.16,.45,.95));comp.addPass(new OutputPass());
 const load=u=>new Promise((ok,no)=>new GLTFLoader().load(u,ok,0,no));
 const TEX={},GEO={};
@@ -94,7 +105,8 @@ function part(w){const s=v(w[6]),t=+w[8],c=v(w[7]);if(t>.98)return;const neon=w[
 function mesh(w){const o=keep(new T.Mesh(GEO[w[1]],std(v(w[6]),{roughness:.82,flatShading:true})));o.matrixAutoUpdate=false;o.matrix.copy(mat(v(w[2]),v(w[3]),v(w[4]),v(w[5])));o.castShadow=o.receiveShadow=true}
 window.view=(p,a)=>{cam.position.set(...p);cam.lookAt(...a);cam.updateMatrixWorld()};
 window.draw=(lines,cls)=>{for(const o of temp){S.remove(o);if(o.userData.own)o.geometry.dispose();if(o.userData.mat)o.userData.mat.dispose()}temp=[];
- for(const l of lines){const w=l.split(' ');if(w[0]=='B')beam(w);else if(w[0]=='Q')quad(w);else if(w[0]=='L')bit(w);else if(w[0]=='P')part(w);else if(w[0]=='M')mesh(w);else if(w[0]=='C')setBeast(w);else hero(w[0],w.slice(1).map(Number),cls)}
+ for(const l of lines)if(l[0]=='V'){const w=l.split(' ');cam.fov=+w[3]||50;cam.updateProjectionMatrix();view(v(w[1]),v(w[2]));sun.position.set(v(w[2])[0]-14,24,v(w[2])[2]+12);sun.target.position.set(...v(w[2]));sun.target.updateMatrixWorld()}
+ for(const l of lines){const w=l.split(' ');if(w[0]=='V')continue;if(w[0]=='B')beam(w);else if(w[0]=='Q')quad(w);else if(w[0]=='L')bit(w);else if(w[0]=='P')part(w);else if(w[0]=='M')mesh(w);else if(w[0]=='C')setBeast(w);else hero(w[0],w.slice(1).map(Number),cls)}
  comp.render();return r.domElement.toDataURL('image/jpeg',.93)};
 window.ready=true;
 </script>`;
@@ -113,7 +125,7 @@ for (const line of readFileSync(dump, "utf8").split("\n")) {
   if (line.startsWith("VIEW ")) clips.at(-1).view = line.slice(5).split(" ").map((p) => p.split(",").map(Number));
   else if (line.startsWith("CLIP ")) clips.push({ name: line.slice(5).split("|")[0], title: line.split("|")[1], frames: [] });
   else if (line.startsWith("FRAME")) clips.at(-1).frames.push([]);
-  else if (line.startsWith("PEAK") || !line || !clips.length || !clips.at(-1).frames.length) continue;
+  else if (line.startsWith("PEAK") || line.startsWith("SLIP") || !line || !clips.length || !clips.at(-1).frames.length) continue;
   else clips.at(-1).frames.at(-1).push(line);
 }
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT || "playwright");
@@ -126,6 +138,7 @@ await tab.waitForFunction("window.ready", null, { timeout: 60000 });
 for (const c of clips) {
   if (!c.name.includes(filter)) continue;
   const cls = c.name.startsWith("hero.") ? c.name.slice(5) : /Boar/.test(c.name) ? "necro" : /Golem/.test(c.name) ? "mage" : "rogue";
+  await tab.evaluate((n) => stage(n), c.name);
   await tab.evaluate(([p, a]) => view(p, a), c.view);
   const dir = join(out, c.name);
   mkdirSync(dir, { recursive: true });

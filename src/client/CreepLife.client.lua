@@ -577,6 +577,12 @@ local function apply(st, now, dt, dead, far)
 	groundBase(st, dt)
 
 	local b = st.pose.Body
+	if not st.giant then
+		b = table.create(6)
+		for i = 1, 6 do
+			b[i] = Beast.full(st, "Body", i)
+		end
+	end
 	local body = CFrame.new(b[1], b[2] + st.lift, b[3])
 	if not dead then
 		body *= CFrame.Angles(st.pitch, 0, st.roll)
@@ -733,10 +739,16 @@ local function step()
 			if model:GetAttribute("Rage") == true then
 				rate *= 1.25
 			end
-			if (attr(model, "DashUntil") or 0) > srv then
+			st.dashing = (attr(model, "DashUntil") or 0) > srv
+			if st.dashing then
 				rate = 4.4
 			end
-			st.phase = (st.phase + dt * rate) % 2
+			if st.giant or st.dashing then
+				st.phase = (st.phase + dt * rate) % 2
+			end
+			if not st.giant then
+				Beast.move(st, st.root.CFrame, min(real, 0.25))
+			end
 
 			findBones(st, now)
 			resetTargets()

@@ -209,7 +209,264 @@ local GORE = track({
 	{ 0.68, { Body = { 0, -0.10, -0.20 }, Chest = { 0, -0.18, -0.14 }, Hips = { 0, 0.12, 0.08 }, Head = { 0, -0.34, -0.22 }, Jaw = { -0.15 }, FL = { 0, 0, -0.30 }, FR = { 0, 0, -0.20 }, BL = { 0, 0, -0.15 }, BR = { 0, 0, -0.20 } } },
 	{ 0.90, {} },
 })
+-- Рев в начале боя: приседает, встаёт на дыбы, бьёт передними лапами о землю (SLAM_AT) и ревёт, задрав пасть
+Beast.SLAM_AT = 0.75
+local ROAR = track({
+	{ 0, {} },
+	{ 0.26, { Body = { 0, -0.48, 0.60, -0.12 }, Chest = { -0.22 }, Hips = { 0.24 }, Head = { 0.05 }, Jaw = { -0.05 }, Ears = { -0.6 }, Tail = { -0.4 }, TailTip = { -0.3 } } },
+	{ 0.54, { Body = { 0, 1.00, 0.35, 0.86, 0, 0.05 }, Chest = { 0.24, 0.10 }, Hips = { 0.20 }, Head = { -0.18, 0.10 }, Jaw = { -0.60 }, Ears = { -0.8 }, Tail = { 0.5 }, TailTip = { 0.5 },
+		FL = { -0.20, 0.55, -0.35, 1, -1.0 }, FR = { 0.20, 0.80, -0.55, 1, -0.8 }, BL = { -0.20, 0, 0.05 }, BR = { 0.20, 0, 0.25 } }, "out" },
+	{ 0.63, { Body = { 0, 1.10, 0.20, 0.92, 0, -0.03 }, Chest = { 0.28, -0.06 }, Hips = { 0.16 }, Head = { -0.30 }, Jaw = { -0.70 }, Ears = { -0.8 }, Tail = { 0.6 }, TailTip = { 0.5 },
+		FL = { -0.25, 0.90, -0.60, 1, -0.6 }, FR = { 0.25, 1.00, -0.70, 1, -0.6 }, BL = { -0.20, 0, 0.05 }, BR = { 0.20, 0, 0.25 } } },
+	{ 0.75, { Body = { 0, -0.62, -0.75, -0.24 }, Chest = { -0.34 }, Hips = { -0.22 }, Head = { -0.15 }, Jaw = { -0.15 }, Ears = { -1 }, Tail = { -0.6 }, TailTip = { -0.7 },
+		FL = { -0.35, 0, -0.95 }, FR = { 0.35, 0, -0.95 }, BL = { -0.20, 0, -0.10 }, BR = { 0.20, 0, 0.05 } }, "in" },
+	{ 0.92, { Body = { 0, -0.40, -0.55, -0.04 }, Chest = { 0.12 }, Hips = { -0.10 }, Head = { 0.42 }, Jaw = { -0.85 }, Ears = { -1 }, Tail = { 0.3 }, TailTip = { 0.4 },
+		FL = { -0.35, 0, -0.95 }, FR = { 0.35, 0, -0.95 }, BL = { -0.20, 0, -0.10 }, BR = { 0.20, 0, 0.05 } }, "out" },
+	{ 1.42, { Body = { 0, -0.34, -0.50, 0.02 }, Chest = { 0.16 }, Hips = { -0.08 }, Head = { 0.50 }, Jaw = { -0.90 }, Ears = { -1 }, Tail = { 0.4 }, TailTip = { 0.4 },
+		FL = { -0.35, 0, -0.95 }, FR = { 0.35, 0, -0.95 }, BL = { -0.20, 0, -0.10 }, BR = { 0.20, 0, 0.05 } } },
+	{ 1.68, {} },
+})
+Beast.ROAR_LEN = ROAR.len
+
 Beast.GORE_AT = 0.04 -- клыки идут вверх через столько после конца разбега
+
+------------------------------------------------------------------
+-- Походка (просьба ilias 23.12: волк ходил как на ходулях)
+------------------------------------------------------------------
+-- Стопа, которая стоит, запоминает место на земле и держится за него, пока тело проходит над ней: скользить нечему,
+-- какой бы неровной ни была скорость. Оторвавшись, она летит туда, где понадобится через половину опоры.
+-- Порядок лап и посадка меняются со скоростью, как у живого зверя:
+--   шаг — лапы по одной, таз и плечи качаются по очереди, голова кивает;
+--   рысь — диагональные пары, тело пружинит дважды за круг, голова спокойна;
+--   галоп — толкают задние, ловят передние, спина складывается и распрямляется.
+-- На месте зверь переступает: разворачивается ногами, а не всем телом сразу, и иногда меняет опору.
+-- Всё это лежит в st.gait отдельно от поз: сглаживание поз не должно тянуть стопу за телом.
+local PAWS = { "BL", "FL", "BR", "FR" }
+-- скорость в ростах за секунду: доля опоры, длина круга, когда какая лапа встаёт (доли круга)
+local GAITS = {
+	{ 0.6, duty = 0.70, len = 1.5, BL = 0, FL = 0.22, BR = 0.5, FR = 0.72 },
+	{ 4.0, duty = 0.62, len = 2.6, BL = 0, FL = 0.24, BR = 0.5, FR = 0.74 },
+	{ 7.5, duty = 0.50, len = 3.5, BL = 0, FL = 0.5, BR = 0.5, FR = 1.0 },
+	{ 13., duty = 0.32, len = 5.4, BL = 0, FL = 0.48, BR = 0.13, FR = 0.62 },
+	{ 26., duty = 0.24, len = 7.6, BL = 0, FL = 0.48, BR = 0.11, FR = 0.60 },
+}
+local STEP_TIME = 0.24 -- шаг на месте
+local STRIDE_MAX = 1.05 -- дальше этого от места в покое стопу не выносим
+local gaitNow = {}
+local function gaitAt(speed)
+	local i = 1
+	while i < #GAITS - 1 and speed > GAITS[i + 1][1] do
+		i += 1
+	end
+	local a, b = GAITS[i], GAITS[i + 1]
+	local k = clamp((speed - a[1]) / (b[1] - a[1]), 0, 1)
+	for name, v in pairs(a) do
+		gaitNow[name] = v + (b[name] - v) * k
+	end
+	return gaitNow
+end
+
+local function turned(rate, p) -- чем дальше стопа от середины, тем быстрее она идёт в развороте
+	return V3(rate * p.Z, 0, -rate * p.X)
+end
+
+-- cf — рамка корня; st.onStep(имя лапы, место, сила) — лапа встала на бегу
+function Beast.move(st, cf, dt)
+	local s, sk = st.scale, Beast.skeleton(st.boar)
+	local g = st.gait
+	if not g then
+		g = { paw = {}, v = V3(0, 0, 0), a = 0, yaw = 0, go = 0, was = cf, wait = 3 }
+		for _, name in ipairs({ "Body", "Chest", "Hips", "Head", "Jaw", "Tail", "TailTip", "EarL", "EarR", "PawFL", "PawFR", "PawBL", "PawBR" }) do
+			g[name] = { 0, 0, 0, 0, 0, 0 }
+		end
+		for _, n in ipairs(PAWS) do
+			g.paw[n] = { off = V3(0, 0, 0) }
+		end
+		st.gait = g
+	end
+	for name, t in pairs(g) do
+		if type(t) == "table" and name ~= "paw" then
+			for i = 1, 6 do
+				t[i] = 0
+			end
+		end
+	end
+	dt = max(dt, 1e-3)
+
+	-- скорость и разворот в осях зверя, сглаженные: сервер двигает его рывками
+	local d = cf:VectorToObjectSpace(cf.Position - g.was.Position) / dt
+	local look, was = cf.LookVector, g.was.LookVector
+	local spin = math.atan2(was.X * look.Z - was.Z * look.X, was.X * look.X + was.Z * look.Z) / -dt
+	g.was = cf
+	if d.Magnitude > 70 or abs(spin) > 25 then -- перенесли или развернули разом: ставим лапы заново
+		d, spin = V3(0, 0, 0), 0
+		for _, p in pairs(g.paw) do
+			p.plant, p.off, p.t = nil, V3(0, 0, 0), nil
+		end
+	end
+	local k = min(1, dt * 10)
+	local before = g.v.Z
+	g.v = g.v:Lerp(V3(d.X, 0, d.Z), k)
+	g.yaw += (spin - g.yaw) * k
+	g.a += (clamp((before - g.v.Z) / dt / s, -60, 60) - g.a) * min(1, dt * 8) -- плюс — разгоняется вперёд
+	local forward = -g.v.Z / s
+	local speed = g.v.Magnitude / s + abs(g.yaw) * 0.9
+	local moving = not st.dashing and speed > (g.moving and 0.5 or 0.9)
+	g.moving = moving
+	g.go += ((moving and clamp(speed / 2.5, 0.35, 1) or 0) - g.go) * min(1, dt * 9)
+	local gait = gaitAt(speed)
+	local cycle = gait.len / max(speed, 0.6) -- секунд на круг
+	if moving then
+		st.phase = (st.phase + dt / cycle) % 1
+	end
+	local ph = st.phase % 1
+	local fast = clamp((speed - 7.5) / 5.5, 0, 1) -- 1 — галоп
+	local trot = clamp((speed - 4) / 3.5, 0, 1) * (1 - fast)
+	local walk = 1 - max(trot, fast) * (speed > 7.5 and 1 or 1)
+	walk = clamp(1 - trot - fast, 0, 1)
+
+	local air = 0
+	for _, p in pairs(g.paw) do
+		air += p.t and 1 or 0
+	end
+	-- стоит давно: меняет опору одной лапой
+	g.wait -= dt
+	if moving then
+		g.wait = 3
+	end
+	for i, n in ipairs(PAWS) do
+		local p, rest = g.paw[n], sk.at["Paw" .. n] * s
+		rest = V3(rest.X, 0, rest.Z)
+		local ground = g.v + turned(g.yaw, rest) -- с какой скоростью тело проходит над этой стопой
+		local reach = ground * (cycle * gait.duty / 2)
+		if reach.Magnitude > STRIDE_MAX * s then
+			reach = reach.Unit * STRIDE_MAX * s
+		end
+		local function set(at) -- стопа встала
+			p.off, p.plant, p.from, p.t = at, cf:PointToWorldSpace(rest + at), nil, nil
+		end
+		if p.plant then
+			local at = cf:PointToObjectSpace(p.plant) - rest
+			p.off = V3(at.X, 0, at.Z)
+		end
+		local y, tuck = 0, 0
+		if st.dashing then
+			p.plant, p.from, p.t, p.off = nil, nil, nil, p.off * (1 - min(1, dt * 20))
+		elseif moving then
+			local u = (ph - gait[n]) % 1
+			if u < gait.duty then
+				if not p.plant or p.off.Magnitude > (STRIDE_MAX + 0.45) * s then
+					set(reach * (1 - 2 * u / gait.duty))
+					if st.onStep then
+						st.onStep(n, p.plant, fast)
+					end
+				end
+				local last = clamp((u / gait.duty - 0.72) / 0.28, 0, 1)
+				tuck = -0.45 * last -- пятка уходит вверх, толкает пальцами
+			else
+				if p.plant or not p.from then
+					p.from, p.plant = p.off, nil
+				end
+				p.t = nil
+				local q = (u - gait.duty) / (1 - gait.duty)
+				p.off = p.from:Lerp(reach, smooth(q * 1.06))
+				local high = (0.26 + 0.16 * trot + 0.22 * fast) * (string.sub(n, 1, 1) == "F" and 1.15 or 1)
+				y = sin(min(1, q ^ 0.8) * pi) * high * s * min(1, speed / 1.6)
+				tuck = -1.15 * sin(clamp(q * 1.25, 0, 1) * pi) + 0.3 * smooth((q - 0.7) / 0.3)
+			end
+		else
+			if not p.plant and not p.t then
+				p.from, p.t = p.off, p.from and 0.35 or 0.99 -- остановился с лапой в воздухе
+				air += 1
+			elseif p.plant and air < 1 then
+				local tired = g.wait <= 0 and i == g.next
+				if p.off.Magnitude > 0.2 * s or tired then
+					p.from, p.t, p.plant = p.off, 0, nil
+					p.to = tired and V3(sin(ph * 40 + i) * 0.05, 0, sin(st.seed + os.clock()) * 0.16) * s or V3(0, 0, 0)
+					air += 1
+					if tired then
+						g.wait, g.next = 2.5 + (st.seed * 7 + os.clock()) % 3.5, nil
+					end
+				end
+			end
+			if p.t then
+				p.t = min(1, p.t + dt / STEP_TIME)
+				local to = (p.to or V3(0, 0, 0)) + ground * 0.08
+				p.off = p.from:Lerp(to, smooth(p.t))
+				y, tuck = sin(p.t * pi) * 0.24 * s, -0.7 * sin(p.t * pi)
+				if p.t >= 1 then
+					set(p.off)
+					p.to = nil
+				end
+			end
+		end
+		if g.wait <= 0 and not g.next then
+			g.next = math.floor(st.seed * 13 + os.clock()) % 4 + 1
+		end
+		local out = g["Paw" .. n]
+		out[1], out[2], out[3], out[5] = p.off.X, y, p.off.Z, tuck
+	end
+
+	-- тело: wave(at) — единица, когда круг доходит до at
+	local go = g.go
+	local function wave(at)
+		return cos((ph - at) * 2 * pi) * go
+	end
+	local function twice(at)
+		return cos((ph - at) * 4 * pi) * go
+	end
+	local B, C, U, H, J, T, E = g.Body, g.Chest, g.Hips, g.Head, g.Jaw, g.Tail, g.TailTip
+	local wild = st.boar and 0.6 or 1 -- у кабана спина короче и жёстче
+	-- чем быстрее, тем ниже и вытянутее
+	B[2] -= (0.10 + 0.06 * trot + 0.10 * fast) * s * go
+	-- шаг: вес переходит на ту сторону, где лапы стоят; таз и плечи опускаются за поднятой лапой
+	B[1] += 0.075 * s * walk * wave(0.93)
+	B[2] += (0.03 * walk * twice(0.1) + 0.085 * trot * twice(0)) * s
+	U[6] += (0.085 * walk + 0.05 * trot) * wave(0.81)
+	C[6] += 0.075 * walk * wave(0.06) + 0.05 * trot * wave(0.25)
+	U[5] -= (0.12 * walk + 0.11 * trot) * wild * wave(0)
+	C[5] -= 0.11 * walk * wild * wave(0.25) + 0.10 * trot * wild * wave(0.5)
+	H[5] += 0.10 * walk * wave(0.25) + 0.09 * trot * wave(0.5) -- голова смотрит, куда идёт
+	H[4] += 0.075 * walk * twice(0.05) - 0.03 * trot * twice(0)
+	T[5] += (0.17 * walk + 0.10 * trot) * wave(0.2)
+	E[5] += (0.20 * walk + 0.12 * trot) * wave(0.36)
+	-- рысь и галоп
+	local fold = wave(0.97) * fast
+	C[4] -= 0.20 * wild * fold
+	U[4] += 0.30 * wild * fold
+	B[4] += 0.12 * fast * wave(0.36)
+	B[2] += (0.10 + 0.11 * twice(0.46)) * fast * go * s
+	B[3] -= 0.10 * fast * wave(0.3) * s
+	H[4] += (0.05 - 0.10 * wave(0.30) + 0.13 * wave(0.97)) * fast * go
+	H[6] += 0.03 * fast * wave(0.6)
+	J[4] -= (0.16 * trot + 0.26 * fast + 0.06 * fast * wave(0.5)) * go
+	T[4] += (0.28 * fast - 0.22 * walk) * go - 0.22 * fast * wave(0.15)
+	E[4] += 0.10 * fast * go - 0.30 * fast * wave(0.30)
+	for _, ear in ipairs({ "EarL", "EarR" }) do
+		g[ear][4] -= (0.15 * trot + 0.55 * fast) * go
+	end
+	-- поворот: голова первой, спина дугой, корпус ложится внутрь; хвост уходит следом
+	local yaw = clamp(g.yaw, -5, 5)
+	B[6] += clamp(yaw * forward * 0.006, -0.24, 0.24)
+	C[5] += clamp(yaw * 0.11, -0.30, 0.30)
+	U[5] -= clamp(yaw * 0.09, -0.26, 0.26)
+	H[5] += clamp(yaw * 0.16, -0.45, 0.45)
+	T[5] -= clamp(yaw * 0.14, -0.6, 0.6)
+	g.lag = (g.lag or 0) + (yaw - (g.lag or 0)) * min(1, dt * 4)
+	E[5] -= clamp(g.lag * 0.2, -0.8, 0.8)
+	-- разгон: садится на задние; тормозит: упирается передними, круп опускается
+	local push = clamp(g.a * 0.006, -0.16, 0.13)
+	B[4] += push
+	B[3] -= push * 1.1 * s
+	U[4] += abs(push) * 0.7
+	H[4] -= push * 0.8
+end
+
+-- Поза кадра вместе с походкой
+local NONE = { 0, 0, 0, 0, 0, 0 }
+function Beast.full(st, name, c)
+	return st.pose[name][c] + (st.gait and st.gait[name] or NONE)[c]
+end
 
 ------------------------------------------------------------------
 -- Цели кадра
@@ -230,35 +487,8 @@ function Beast.pose(st, now, srv, dt, want, yaw)
 	local dash = dashUntil > srv
 	local move, wAt, wLen, sAt = m:GetAttribute("Move"), attr(m, "WindupAt"), attr(m, "WindupLen"), attr(m, "StrikeAt")
 	local run = clamp(st.speed / (10 * s), 0, 1.6)
-	local walk = dash and 0 or min(1, run * 2.5)
-	local idle = 1 - min(1, run)
+	local idle = 1 - (st.gait and not dash and st.gait.go or min(1, run))
 	st.quick = dash
-
-	-- Рысь: диагональные пары лап вместе. Половину круга стопа стоит и уходит назад ровно со скоростью тела
-	if walk > 0.02 then
-		for name, p in pairs(paw) do
-			local u = (st.phase + ((name == "FL" or name == "BR") and 0 or 0.5)) % 1
-			if u < 0.5 then
-				p[3] += (-0.8 + 3.2 * u) * s * walk
-			else
-				local k = (u - 0.5) * 2
-				p[3] += (0.8 - 1.6 * smooth(k)) * s * walk
-				p[2] += sin(k * pi) * (0.35 + 0.25 * run) * s * walk
-				p[5] -= sin(k * pi) * 0.7 * walk
-			end
-		end
-		local w = sin(st.phase * 2 * pi)
-		B[2] += (abs(w) * 0.2 - 0.12) * s * walk
-		B[4] += sin(st.phase * 4 * pi) * 0.04 * walk
-		C[5] += w * 0.10 * walk
-		C[6] += w * 0.07 * walk
-		U[5] -= w * 0.10 * walk
-		U[6] -= w * 0.07 * walk
-		H[4] += sin(st.phase * 4 * pi + 0.8) * 0.07 * walk
-		H[5] -= w * 0.06 * walk
-		T[5] += w * 0.25 * walk
-		E[5] += sin(st.phase * 2 * pi - 1) * 0.35 * walk
-	end
 
 	-- Стоя: дышит грудью, переносит вес с лапы на лапу, виляет хвостом, подёргивает ушами
 	local breath = sin(now * (rage and 4 or 1.9) + st.seed)
@@ -361,6 +591,17 @@ function Beast.pose(st, now, srv, dt, want, yaw)
 		end
 	end
 
+	-- Рев: пока воздух идёт из пасти, дрожат голова, грудь и челюсть
+	if st.roar and st.roar > 0 and st.roar < ROAR.len then
+		play(ROAR, st.roar, 1, false, want, s)
+		local k = smooth((st.roar - 0.84) / 0.1) * (1 - smooth((st.roar - 1.35) / 0.2))
+		H[5] += (sin(st.roar * 21) * 0.10 + sin(st.roar * 67) * 0.025) * k
+		H[6] += sin(st.roar * 58) * 0.03 * k
+		J[4] += sin(st.roar * 71) * 0.07 * k
+		C[6] += sin(st.roar * 49) * 0.018 * k
+		T[5] += sin(st.roar * 17) * 0.25 * k
+	end
+
 	-- Оглушён: шатается на расставленных лапах, голова болтается, пасть приоткрыта
 	local stun = attr(m, "StunUntil") or 0
 	if stun > srv then
@@ -399,10 +640,12 @@ end
 -- body — место тела в осях корня; ground(name) — земля под лапой относительно подошвы в покое (nil — не знаем).
 -- set(name, own, whole): own — поворот от старшей кости, whole — он же от тела (для сустава и старой модели).
 function Beast.solve(st, body, slope, ground, set)
-	local sk, s, pose = Beast.skeleton(st.boar), st.scale, st.pose
+	local sk, s = Beast.skeleton(st.boar), st.scale
+	local function full(name, c)
+		return Beast.full(st, name, c)
+	end
 	local function turn(name)
-		local p = pose[name]
-		return CFrame.new(p[1], p[2], p[3]) * CFrame.Angles(p[4], p[5], p[6])
+		return CFrame.new(full(name, 1), full(name, 2), full(name, 3)) * CFrame.Angles(full(name, 4), full(name, 5), full(name, 6))
 	end
 	local girdle = {}
 	for _, name in ipairs({ "Chest", "Hips" }) do
@@ -430,7 +673,10 @@ function Beast.solve(st, body, slope, ground, set)
 		local g = girdle[leg.front and "Chest" or "Hips"]
 		local frame = body * g
 		local hip, knee, foot = sk.at["Leg" .. n] * s, sk.at["Shin" .. n] * s, sk.at["Paw" .. n] * s
-		local p = pose["Paw" .. n]
+		local p = {}
+		for c = 1, 5 do
+			p[c] = full("Paw" .. n, c)
+		end
 		local shift = V3(p[1], p[2], p[3])
 		local fly = frame * (foot + shift)
 		local to, air = fly, 1
@@ -457,6 +703,9 @@ function Beast.solve(st, body, slope, ground, set)
 		local a, b = math.sqrt(ka.Y ^ 2 + ka.Z ^ 2), math.sqrt(kb.Y ^ 2 + kb.Z ^ 2)
 		local far = max(0.05 * s, math.sqrt(e.Y ^ 2 + e.Z ^ 2))
 		local reach = clamp(far, abs(a - b) + 0.45 * s, (a + b) * 0.995)
+		if leg.front and st.knees then -- стоячую переднюю лапу держит прямой: плечо уходит вверх, запястье почти не гнётся
+			reach += max(0, (a + b) * 0.985 - reach) * 0.65 * (1 - clamp(p[2] / (0.2 * s), 0, 1)) * (1 - air)
+		end
 		local aim = lean(e.Y, e.Z)
 		-- не дотягивается или прижата к телу: бедро немного едет вслед, верх уходит в тело
 		local slide = far - reach
@@ -482,6 +731,50 @@ function Beast.solve(st, body, slope, ground, set)
 			set("Leg" .. n, own, CFrame.new(-hip) * g * CFrame.new(hip) * own)
 		end
 	end
+end
+
+------------------------------------------------------------------
+-- Копия зверя в показе Арены (TrialBoss): те же движения без суставов и сглаживания
+------------------------------------------------------------------
+-- bones — { [имя] = { кость, поворот в покое, обратный } } со всеми костями skeleton; model — откуда читать атрибуты
+function Beast.actor(model, boar, scale, bones)
+	local st = { model = model, boar = boar, scale = scale, bones = bones, knees = true, phase = 0, seed = 3.1, look = 0, speed = 0, pose = {}, goal = {} }
+	for name in pairs(Beast.skeleton(boar).at) do
+		st.pose[name] = { 0, 0, 0, 0, 0, 0 }
+	end
+	st.pose.Body = { 0, 0, 0, 0, 0, 0 }
+	return st
+end
+
+local function flatFloor()
+	return 0
+end
+-- cf — рамка корня, roar — сколько секунд идёт рев (nil — не ревёт). Возвращает место тела в осях корня
+function Beast.act(st, cf, now, dt, roar)
+	st.roar = roar
+	Beast.move(st, cf, dt)
+	st.speed = st.gait.v.Magnitude
+	for _, p in pairs(st.pose) do
+		for i = 1, 6 do
+			p[i] = 0
+		end
+	end
+	local spare = st.goal
+	Beast.pose(st, now, now, dt, function(name)
+		spare[name] = st.pose[name] or spare[name] or { 0, 0, 0, 0, 0, 0 } -- у кабана нет хвоста и ушей
+		return spare[name]
+	end, 0)
+	local function b(c)
+		return Beast.full(st, "Body", c)
+	end
+	local body = CFrame.new(b(1), b(2), b(3)) * CFrame.Angles(b(4), b(5), b(6))
+	Beast.solve(st, body, 0, flatFloor, function(name, own)
+		local bone = st.bones[name]
+		if bone then
+			bone[1].Transform = bone[3] * own * bone[2]
+		end
+	end)
+	return body
 end
 
 return Beast

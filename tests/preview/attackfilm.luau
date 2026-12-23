@@ -185,10 +185,30 @@ local function creature(white)
 		local p = cf.Position / s
 		table.insert(out, name .. "," .. vec(p) .. "," .. vec(cf.RightVector) .. "," .. vec(cf.UpVector))
 	end
+	-- стоящая лапа не должна ехать по земле: сравниваем стопу с местом, где она встала
+	local st = STRIDER
+	if st and st.gait then
+		for paw, p in pairs(st.gait.paw) do
+			if p.plant then
+				local at = (root.CFrame * ROOT0:Inverse() * moved("Paw" .. paw) * pivot["Paw" .. paw]).Position
+				local off = V3(at.X - p.plant.X, 0, at.Z - p.plant.Z).Magnitude / s
+				SLIP[1], SLIP[2], SLIP[3] = math.max(SLIP[1], off), SLIP[2] + off, SLIP[3] + 1
+			end
+		end
+	end
 	print("C " .. n3(s) .. " " .. (white and 1 or 0) .. " " .. frameOf(root.CFrame * ROOT0:Inverse() * B0) .. " " .. table.concat(out, ";"))
 end
 
 local peak = { 0, 0 }
+SLIP = { 0, 0, 0 }
+do
+	local Beast = require("BeastPose")
+	local move = Beast.move
+	Beast.move = function(st, ...)
+		STRIDER = st
+		return move(st, ...)
+	end
+end
 local function dump()
 	dumpBits()
 	for _, b in ipairs(workspace:FindFirstChild("StrikeFx"):GetChildren()) do
@@ -226,10 +246,15 @@ local function facing(x, z, tx, tz) -- корень существа: стоит
 	return CFrame.lookAt(V3(x, stand, z), V3(tx, stand, tz))
 end
 -- plays: { t, f }; hero(t) -> класс, поза, клинок, сдвиг; beast(t) -> рамка корня
-local function scene(name, title, length, plays, hero, beast)
+-- drive(t, dt) — существо ведёт сама сцена, а не CreepLife
+local function scene(name, title, length, plays, hero, beast, track, drive)
 	print("CLIP " .. name .. "|" .. title)
-	camera(VIEW[name][1], VIEW[name][2])
-	print("VIEW " .. vec(VIEW[name][1]) .. " " .. vec(VIEW[name][2]))
+	local eye, goal = track and track(0), track and select(2, track(0))
+	if not track then
+		eye, goal = VIEW[name][1], VIEW[name][2]
+	end
+	camera(eye, goal)
+	print("VIEW " .. vec(eye) .. " " .. vec(goal))
 	peak = { 0, 0 }
 	attrs({ WindupAt = false, StrikeAt = false, DashUntil = 0, ExposedUntil = 0, StunUntil = 0 })
 	root.CFrame = beast(0)
@@ -250,11 +275,20 @@ local function scene(name, title, length, plays, hero, beast)
 			end
 		end
 		root.CFrame = beast(t)
-		RunService.PreSimulation:__fire(1 / FPS)
+		if drive then
+			drive(t, 1 / FPS)
+		else
+			RunService.PreSimulation:__fire(1 / FPS)
+		end
 		Fx.step(__NOW)
 		local class, pose, blade, at = hero(t)
 		bodyFrame("x", pose, blade, class, at)
 		creature(__NOW < white)
+		if track then
+			local pos, look, fov = track(t)
+			camera(pos, look)
+			print("V " .. vec(pos) .. " " .. vec(look) .. " " .. (fov or 50))
+		end
 		dump()
 	end
 	table.clear(bits)
@@ -263,6 +297,10 @@ local function scene(name, title, length, plays, hero, beast)
 	local beams, parts, left = Fx.count()
 	assert(beams == 0 and parts == 0, "эффект не убрал за собой: " .. name .. " " .. beams .. " " .. parts .. " " .. left)
 	print(string.format("PEAK %d %d", peak[1], peak[2]))
+	if track then
+		print(string.format("SLIP стопа от места опоры: в среднем %.3f, самое большее %.3f", SLIP[2] / math.max(1, SLIP[3]), SLIP[1]))
+	end
+	SLIP = { 0, 0, 0 }
 end
 
 local HERO = CFrame.new(0, 3, 0)
@@ -315,6 +353,94 @@ local function combo(class, title, d)
 	end)
 end
 
+-- Прогулка: keys — { t, скорость, разворот в градусах за секунду }; side — откуда смотрит камера
+local function stroll(name, title, length, keys, eye)
+	local places, at, yaw, x, z = {}, 0, 0, 0, 0
+	for f = 0, math.floor(length * FPS) + 1 do
+		places[f] = CFrame.new(x, stand, z) * CFrame.Angles(0, yaw, 0)
+		local t = f / FPS
+		local i = 1
+		while i < #keys - 1 and t >= keys[i + 1][1] do
+			i += 1
+		end
+		local a, b = keys[i], keys[i + 1]
+		local k = math.clamp((t - a[1]) / (b[1] - a[1]), 0, 1)
+		local v, w = a[2] + (b[2] - a[2]) * k, math.rad(a[3] + (b[3] - a[3]) * k)
+		yaw += w / FPS
+		x, z = x - math.sin(yaw) * v / FPS, z - math.cos(yaw) * v / FPS
+		at += 1
+	end
+	local function place(t)
+		return places[math.clamp(math.floor(t * FPS + 0.5), 0, #places)]
+	end
+	scene(name, title, length, {}, function()
+		return "rogue", {}, 90, V3(0, 0, 300)
+	end, place, function(t)
+		local p = place(t).Position
+		p = V3(p.X, 0, p.Z)
+		return p + eye * s, p + V3(0, 1.35, 0) * s
+	end)
+end
+
+-- Выход зверя на Арене: времена, путь, рев и камера как в TrialBoss
+local function entrance(name, title)
+	local Bosses, Beast, Creep = require("TrialBosses"), require("BeastPose"), require("CreepShow")
+	local T = Bosses.Full
+	local boar = KIND == "Boar"
+	local list = {}
+	for bone, b in pairs(bones) do
+		list[bone] = { b, CFrame.new(), CFrame.new() }
+	end
+	local actor = Beast.actor(model, boar, s, list)
+	local rig = { look = boar and "boar" or "wolf", scale = s, height = stand }
+	local high = stand + 2.2 * s
+	local from = T.walk[1]
+	local shout = T.roar[1] + (T.roar[2] - T.roar[1]) * 0.36
+	local function home(t)
+		local away = Bosses.walk(rig, math.clamp((t + from - T.walk[1]) / (T.walk[2] - T.walk[1]), 0, 1))
+		return CFrame.new(0, 0, away)
+	end
+	actor.onStep = function(_, at, fast)
+		if fast > 0.3 then
+			Creep.paw(V3(at.X, 0, at.Z), V3(0, 0, 1), s)
+		end
+	end
+	local act = { s = s, floor = 0, len = 0.42, time = 0.6, cf = function()
+		return CFrame.new()
+	end, mouth = function()
+		return CFrame.new(0, stand + (boar and 0.2 or 0.55) * s, (boar and -2.6 or -2.9) * s) * CFrame.Angles(math.rad(boar and 8 or 14), 0, 0)
+	end }
+	scene(name, title, T.length - from + 0.4, {
+		{ shout - from - 0.42, function() Creep.gather(act) end },
+		{ shout - from, function() Creep.slam(act) end },
+		{ shout - from + 0.12, function() Creep.howl(act) end },
+	}, function()
+		return "rogue", {}, 90, V3(0, 0, -17), true
+	end, function(t)
+		return home(t) * CFrame.new(0, stand, 0)
+	end, function(t)
+		local now, boss = t + from, home(t).Position
+		local shake = now > shout and math.exp(-(now - shout) * 4) * 0.5 or 0
+		local jolt = V3(math.sin(t * 71), math.sin(t * 83 + 1), 0) * shake
+		if now < T.name then
+			local a = math.clamp((now - T.walk[1] - 0.5) / (T.walk[2] + 0.05 - T.walk[1] - 0.5), 0, 1)
+			a = a * a * (3 - 2 * a)
+			return boss + V3(high * 0.35, 0.8 + a * high * 0.62, -(high * 1.15 + 4.4)), boss + V3(0, 0.5 + a * (high * 0.86 - 0.5), 0), 62
+		elseif now < T.roar[1] - 0.15 then
+			local a = (now - T.name) / (T.roar[1] - T.name)
+			return boss + V3(-high * 0.45, 1.3, -(high * 1.9 + 5 - a * 1.2)), boss + V3(0, high * 0.42, 0), 62
+		end
+		local far = high * 1.25 + 4.5
+		return boss + V3(-far * 0.5, high * 0.8, -far) + jolt, boss + V3(0.4, high * 0.5, 0) + jolt, 56
+	end, function(t, dt)
+		local body = Beast.act(actor, home(t) * CFrame.new(0, stand, 0), __NOW, dt, t + from - shout + Beast.SLAM_AT)
+		joints.Body.Transform = body
+	end)
+	for _, b in pairs(bones) do
+		b.Transform = CFrame.new()
+	end
+end
+
 local DISC = CFrame.Angles(0, 0, math.rad(90))
 local function circle(r, z)
 	return { kind = "circle", center = V3(0, 0.15, z), radius = r, cf = CFrame.new(0, 0.15, z) * DISC, ground = flatGround }
@@ -364,6 +490,15 @@ local function attack(plays, at, move, len, zone, name, after)
 			after()
 		end
 	end })
+end
+
+if stand and model:FindFirstChild("ArmR") == nil then
+	local k = s * (KIND == "Boar" and 0.8 or 1)
+	stroll("beast." .. KIND .. ".walk", "Шаг, рысь и бег", 9.4, { { 0, 0, 0 }, { 0.7, 0, 0 }, { 1.1, 3.4 * k, 0 }, { 3.2, 3.4 * k, 0 }, { 3.6, 7 * k, 0 },
+		{ 5, 7 * k, 0 }, { 5.5, 17 * k, 0 }, { 7.6, 17 * k, 0 }, { 8.2, 0, 0 }, { 9.4, 0, 0 } }, V3(6.6, 2.1, -1.2))
+	stroll("beast." .. KIND .. ".turn", "Повороты на ходу и на месте", 6.4, { { 0, 0, 0 }, { 0.3, 0, 0 }, { 0.6, 9 * k, 0 }, { 1.2, 9 * k, 150 }, { 2.6, 9 * k, 150 }, { 3, 3.4 * k, 0 },
+		{ 3.3, 0, 0 }, { 3.5, 0, -130 }, { 4.8, 0, -130 }, { 5, 0, 0 }, { 6.4, 0, 0 } }, V3(5.4, 4, 5.4))
+	entrance("beast." .. KIND .. ".intro", "Начало боя на арене: выход, рев и удар по земле")
 end
 
 if KIND == "Wolf" or KIND == "WolfLeader" then
