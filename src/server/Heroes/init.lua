@@ -1648,10 +1648,11 @@ function Heroes.openClassPick(players)
 	end
 end
 
--- Идёт фаза выбора, и игрок в матче: пока все выбирают, никто не бьёт и не колдует (отчёт dot 78),
+-- Идёт заставка или фаза выбора, и игрок в матче: пока все смотрят и выбирают, никто не бьёт и не колдует (отчёт dot 78),
 -- иначе один выбирает, а другой уже фармит
 function Heroes.choosing(player)
-	return workspace:GetAttribute("ClassPickUntil") ~= nil and player:GetAttribute("MatchSide") ~= nil
+	return (workspace:GetAttribute("ClassPickUntil") ~= nil or workspace:GetAttribute("MatchIntro") ~= nil)
+		and player:GetAttribute("MatchSide") ~= nil
 end
 
 -- Кто ещё выбирает: класс открыт или первая способность не выбрана. Вышедший из матча

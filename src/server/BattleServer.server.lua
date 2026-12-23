@@ -60,6 +60,7 @@ local MoveEvent = Instance.new("UnreliableRemoteEvent")
 MoveEvent.Name = "Move"
 MoveEvent.Parent = remotes
 local LeaveCannonEvent = makeRemote("LeaveCannon") -- клиент -> сервер: встать из-за пушки (кнопка, прыжок)
+local MatchIntro = require(script.Parent:WaitForChild("MatchIntro")) -- заставка в начале матча (событие Intro создаёт сам)
 -- сервер -> клиент: раз в секунду сила обеих армий, башни, кэмпы, герои и точки бойцов для мини-карты
 -- (пачка Shared.ArmyPower.pack, ~0,6 КБ на 200 бойцов). Обычное событие: пачка бывает больше 900 байт.
 local IntelEvent = makeRemote("Intel")
@@ -537,6 +538,9 @@ local function hornCheck(m, player)
 end
 
 local function sendState(m)
+	if not m.built then
+		return -- мир ждёт постройки или идёт заставка: ни баз, ни башен ещё нет, рассылать нечего
+	end
 	local now = os.clock()
 	local timeLeft = 0
 	if m.deadline then
@@ -1053,6 +1057,27 @@ local function playMatch(m)
 			task.spawn(Heroes.teleport, p, lobbySpawn.CFrame + Vector3.new(0, 4, 0))
 		end
 	end
+	-- Заставка для новичков: история двух королей на своей карте (замки Королевства и Детей Полуночи), её можно
+	-- пропустить. Идёт до постройки матча. Упала — матч идёт без неё.
+	local storyShown = false
+	if MatchIntro.wantsStory(everyone(m)) then
+		storyShown = true
+		local storyFrom = os.clock()
+		local storyOk, storyErr = pcall(function()
+			Visuals.setRaces(MatchIntro.RACES[1], MatchIntro.RACES[2])
+			resetArena()
+			MatchIntro.story(everyone(m), function(p)
+				return teamSide(m, p)
+			end, arena, function()
+				return m.aborted
+			end)
+		end)
+		if not storyOk then
+			warn("Заставка матча: " .. tostring(storyErr))
+			MatchIntro.clear()
+		end
+		m.startedAt += os.clock() - storyFrom -- заставка не портит «самую быструю победу»
+	end
 	Visuals.setRaces(m.races[1], m.races[2]) -- замки перестраиваются, только если раса сменилась
 	resetArena()
 	fxQueue = {}
@@ -1060,6 +1085,7 @@ local function playMatch(m)
 	m.buildingHpMult = Config.Army.buildingHpMult
 	Sim.buildBases(m)
 	Sim.startWar(m)
+	m.built = true
 	m.hornUsed = { false, false }
 	LaneDefense.setup(m, arena, {
 		Config = Config,
@@ -1091,6 +1117,22 @@ local function playMatch(m)
 			end
 			-- знамёна игроков у алтарей: алтари ставятся на первом ходу (BattleTurn)
 			pcall(Cosmetics.matchBanners, m.players)
+			-- Короткая заставка: чья Цитадель чья. Кто только что видел полную, идёт сразу к выбору класса.
+			if not storyShown then
+				local introFrom = os.clock()
+				local introOk, introErr = pcall(MatchIntro.play, everyone(m), function(p)
+					return teamSide(m, p)
+				end, m.races, function(e)
+					return Visuals.buildUnit(e, partCFrame(e), arena)
+				end, function()
+					return m.aborted
+				end)
+				if not introOk then
+					warn("Заставка матча: " .. tostring(introErr))
+					MatchIntro.clear()
+				end
+				m.startedAt += os.clock() - introFrom -- заставка не портит «самую быструю победу»
+			end
 			-- Выбор класса и первой способности до первой волны (отчёт dot 65): не дольше classPickTime,
 			-- раньше, если все выбрали. В учебном матче класс не спрашиваем.
 			local heroes = matchHeroes(m)
@@ -1444,6 +1486,7 @@ local function runMatch(teams, botDifficulty, slots)
 	local ok, err = xpcall(playMatch, debug.traceback, m)
 	-- первым делом: матч упал в фазе выбора — следующий бой не заблокирован, даже если ниже что-то упадёт (отчёт dot 88, 95)
 	workspace:SetAttribute("ClassPickUntil", nil)
+	pcall(MatchIntro.clear)
 	workspace:SetAttribute("SideHeroes1", nil)
 	workspace:SetAttribute("SideHeroes2", nil)
 	-- пушки и якоря снимаем при любом конце матча, даже если playMatch упал (отчёт тестера 25)
@@ -1749,7 +1792,7 @@ local function dropFromMatch(m, player, stillOnline)
 		else
 			m.messages[3 - side] = "Соперник вышел из матча. За его базу доигрывает бот."
 		end
-		if m.armies and m.phase ~= "ended" then
+		if m.built and m.phase ~= "ended" then -- до постройки боты встанут сами
 			fillBots(m, side, Config.Bot.default, left)
 		end
 		sendState(m)

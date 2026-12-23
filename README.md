@@ -129,6 +129,12 @@ src/server/TutorialServer.server.lua — помнит «обучение про�
 src/server/TutorialPortal.server.lua — кнопка «Войти» на портале «Учебный матч» в лобби
 src/shared/Intro.lua               — тексты и картинки трёх слайдов первого входа (рисует tools/tutorial)
 src/client/IntroUI.client.lua      — сами слайды: матчи, своя база, Арена
+src/shared/MatchIntroRules.lua     — заставка в начале матча: сцены по секундам, камера, подписи, действующие лица (проверяет tests/matchintro.luau). Полная (история двух королей, 74 с) показывается новичкам один раз до постройки матча, короткая (8 с) перед остальными матчами; обе можно пропустить
+src/server/MatchIntro.lua          — заставка на сервере: строит действующих лиц и Цитадели для съёмки, ждёт, пока все досмотрят или пропустят, подгружает карту вокруг камеры
+src/client/MatchIntro.client.lua   — заставка на экране: камера, чёрные полосы, подписи, «Пропустить», короткие сцены
+src/client/MatchIntroStory.lua     — постановка сцен полной заставки: кто где стоит, позы, удары, дым, свет; кадр без Studio: python3 tests/preview/render.py matchintro@Kingdom+Midnight:full1:20
+src/shared/IntroRig.lua            — позы действующих лиц по костям (руки дотягиваются до точки, шаг, плащ)
+tools/hdcloud/intro_blender.py     — собирает короля, антагониста, советника, новобранца, мечи, щит и карту (имена для загрузки — intro.json)
 src/shared/HeroLevels.lua          — уровни, мечи и ранги способностей; HeroUpgrades.lua — карточки усилений
 src/server/Heroes/Skills.lua       — способности классов, карточки и пассивные эффекты предметов
 src/server/LaneDefense.lua         — пушки на внешних башнях и укрепление башен; LaneDefenseUI.client.lua — их кнопки

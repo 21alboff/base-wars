@@ -541,9 +541,20 @@ end
 function Inst:PivotTo(cf)
 	if PART_CLASSES[rawget(self, "ClassName")] then self.CFrame = cf return end
 	if rawget(self, "ClassName") ~= "Model" then return end
-	local delta = cf * self:GetPivot():Inverse()
-	for _, p in ipairs(partsOf(self)) do p.CFrame = delta * p.CFrame end
-	rawget(self, "__props").WorldPivot = cf
+	-- место деталей относительно опоры запоминается: иначе за сотни кадров подряд копится ошибка округления
+	local props = rawget(self, "__props")
+	local memo, back = props.__pivotMemo or {}, nil
+	for _, p in ipairs(partsOf(self)) do
+		local m = memo[p]
+		if not (m and props.__pivotLast == props.WorldPivot and rawequal(m.now, p.CFrame)) then
+			back = back or self:GetPivot():Inverse()
+			m = { off = back * p.CFrame }
+			memo[p] = m
+		end
+		m.now = cf * m.off
+	end
+	for p, m in pairs(memo) do p.CFrame = m.now end
+	props.__pivotMemo, props.__pivotLast, props.WorldPivot = memo, cf, cf
 end
 function Inst:GetScale() return rawget(self, "__props").__scale or 1 end
 function Inst:ScaleTo(s)
