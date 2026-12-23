@@ -7,6 +7,30 @@
   "id": 123705172431188,
   "sha": "afa8959d25408ab9"
  },
+ "ArenaFlags_color": {
+  "id": 94170627880009,
+  "sha": "7d580042d590fcf5"
+ },
+ "ArenaFlags_normal": {
+  "id": 75139672004851,
+  "sha": "eb40bafa15306893"
+ },
+ "ArenaGoods_color": {
+  "id": 137646382597026,
+  "sha": "650f3f59cff381b1"
+ },
+ "ArenaGoods_normal": {
+  "id": 85491250024471,
+  "sha": "1c563066989c1212"
+ },
+ "ArenaMarble_color": {
+  "id": 111096559245621,
+  "sha": "8f735995bba68e1c"
+ },
+ "ArenaMarble_normal": {
+  "id": 75483901413652,
+  "sha": "32b2fada596b0b83"
+ },
  "ArenaPeople_color": {
   "id": 99632647683074,
   "sha": "41a7a7c5c0dc295e"
@@ -16,20 +40,20 @@
   "sha": "72ab735bfe8af08c"
  },
  "ArenaProps_color": {
-  "id": 71579008422302,
-  "sha": "9d8200f7fd78d713"
+  "id": 129507361366189,
+  "sha": "f11182171a41fee4"
  },
  "ArenaProps_normal": {
-  "id": 83381785843385,
-  "sha": "35c19aefe8047dd3"
+  "id": 139182619919733,
+  "sha": "c85c86fc8e5660ff"
  },
  "ArenaRing_color": {
-  "id": 115100682807400,
-  "sha": "26c3e03b7cd67150"
+  "id": 87743823611548,
+  "sha": "1a1d61a6d2204213"
  },
  "ArenaRing_normal": {
-  "id": 88436977950014,
-  "sha": "ab4d73f53bba57a6"
+  "id": 96259588940332,
+  "sha": "6378bb3b34811467"
  },
  "ArenaSand_color": {
   "id": 108564312090851,
@@ -67,13 +91,21 @@
   "id": 128919567351921,
   "sha": "9f6dd4581fb4a7af"
  },
+ "ArenaStone_color": {
+  "id": 93557661562359,
+  "sha": "b9271e0b78d15eee"
+ },
+ "ArenaStone_normal": {
+  "id": 73367034469018,
+  "sha": "6b05245fdf809fc0"
+ },
  "Arena_color": {
-  "id": 138668572174063,
-  "sha": "720082f1a8633fa9"
+  "id": 86941881225120,
+  "sha": "4441eb6eba8deb53"
  },
  "Arena_normal": {
-  "id": 103823504834390,
-  "sha": "c46d5c308c3546c0"
+  "id": 109813239075287,
+  "sha": "09e8cb91aae616d0"
  },
  "AshlarTurn_color": {
   "id": 74949213554638,
@@ -176,12 +208,12 @@
   "sha": "8afc8c8b7cc3fb88"
  },
  "Hypogeum_color": {
-  "id": 107493088042612,
-  "sha": "0b41ac5299838ac4"
+  "id": 135051656399044,
+  "sha": "36f7959a033279b0"
  },
  "Hypogeum_normal": {
-  "id": 112629259861650,
-  "sha": "3e33b374f74fec33"
+  "id": 81752334670934,
+  "sha": "5ef4ee0afbac20a3"
  },
  "Island_color": {
   "id": 77949175312998,

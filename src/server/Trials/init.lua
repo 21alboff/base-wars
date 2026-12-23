@@ -230,6 +230,7 @@ local function sendState(player, extra)
 		elixirs = trials.elixirs,
 		reached = trials.reached or 1,
 		seals = data.currencies.seals or 0,
+		power2 = trials.power2 == true,
 	}
 	payload.best = {}
 	for hall in ipairs(Rules.Levels) do
@@ -460,16 +461,31 @@ local function closeFight(fight)
 		Monsters.destroy(m)
 	end
 	local back = hub.at * Map.before(fight.level)
+	-- перенос ждёт подгрузки до 5 с: арену отдаём, когда с неё ушёл последний, иначе она исчезнет у него под ногами
+	local leaving = 1
+	local function gone()
+		leaving -= 1
+		if leaving == 0 then
+			freeArena(fight.arena)
+		end
+	end
 	for i, p in ipairs(watchers(fight)) do
 		local s = sessions[p]
 		s.fight = nil
 		if aliveRoot(p) then
-			task.spawn(toHub, p, s, back * CFrame.new((i - 2) * 3, 3.5, 0)) -- состояние придёт после переноса
+			leaving += 1
+			task.spawn(function()
+				local ok, err = pcall(toHub, p, s, back * CFrame.new((i - 2) * 3, 3.5, 0)) -- состояние придёт после переноса
+				gone()
+				if not ok then
+					warn("Арена: возврат в подземелье не удался: " .. tostring(err))
+				end
+			end)
 		else
 			sendState(p)
 		end
 	end
-	freeArena(fight.arena)
+	gone()
 end
 
 local function giveReward(player, fight, seconds)
@@ -524,7 +540,12 @@ local function endFight(fight, win, reason)
 			if s and fight.fought[p] == s then -- вышел и вошёл снова: сессия уже другая, старый бой её не касается
 				local lines = giveReward(p, fight, seconds)
 				refreshSpot(p)
-				sendState(p, { result = { win = true, text = table.concat(lines, "\n") } })
+				-- погибший мог уже начать другой бой: итог прежнего не прячет его подсказку и не будит новых зрителей
+				local late = s.fight ~= nil and s.fight ~= fight or nil
+				if late then
+					table.insert(lines, 1, "Прежняя группа победила")
+				end
+				sendState(p, { result = { win = true, late = late, text = table.concat(lines, "\n") } })
 			end
 		end
 	else
@@ -575,7 +596,7 @@ local function dropFighter(player, reason)
 		return endFight(fight, false, reason)
 	end
 	if reason == "dead" then
-		sendState(player, { result = { win = false, text = "Герой пал. Группа ещё бьётся: если победит, награда ваша" } })
+		sendState(player, { result = { win = false, text = #fight.monsters > 0 and "Герой пал. Группа ещё бьётся: если победит, награда ваша" or "Герой пал до начала боя. Группа бьётся без вас" } })
 	end
 	sendFight(fight)
 end
@@ -613,7 +634,7 @@ local function arrived(player, fight)
 		return false
 	end
 	local rel = fight.arena.at:PointToObjectSpace(root.Position)
-	return Vector3.new(rel.X, 0, rel.Z).Magnitude <= Map.FLOOR + 5 and math.abs(rel.Y) < 40
+	return Vector3.new(rel.X, 0, rel.Z).Magnitude <= Map.FLOOR + 5 and rel.Y > -3 and rel.Y < 40 -- под полом — ещё не на арене
 end
 
 -- Перенос на арену. Положением своего героя владеет клиент: пока он не узнал о переносе, он шлёт прежнее место и
@@ -746,6 +767,8 @@ local function startFight(level, group)
 		if fight.inside[p] then
 			table.insert(here, p)
 			introSeen[p][level] = true
+		else
+			fight.fought[p] = nil -- погиб до появления босса: в бою не был, награды за него нет
 		end
 	end
 	if #here < count then

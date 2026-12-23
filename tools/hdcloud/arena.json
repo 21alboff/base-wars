@@ -10,7 +10,7 @@
    "yaw": 180
   },
   {
-   "name": "Arena_Arcade",
+   "name": "Arena_Arcade_T",
    "yaw": 180
   },
   {
@@ -34,11 +34,11 @@
    "yaw": 180
   },
   {
-   "name": "Arena_Cell_Back",
+   "name": "Arena_Cell_Bars",
    "yaw": 180
   },
   {
-   "name": "Arena_Cell_Bars",
+   "name": "Arena_Cell_Bars_T",
    "yaw": 180
   },
   {
@@ -46,15 +46,15 @@
    "yaw": 180
   },
   {
-   "name": "Arena_Cell_Roof",
+   "name": "Arena_Cell_Pad_T",
    "yaw": 180
   },
   {
-   "name": "Arena_Cell_Side",
+   "name": "Arena_Cell_Room",
    "yaw": 180
   },
   {
-   "name": "Arena_Cell_SideL",
+   "name": "Arena_Cell_Room_T",
    "yaw": 180
   },
   {
@@ -62,7 +62,11 @@
    "yaw": 180
   },
   {
-   "name": "Arena_ColumnS",
+   "name": "Arena_ChainLong",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_ColumnS_T",
    "yaw": 180
   },
   {
@@ -158,6 +162,10 @@
    "yaw": 180
   },
   {
+   "name": "Arena_Gate_T",
+   "yaw": 180
+  },
+  {
    "name": "Arena_Grindstone",
    "yaw": 180
   },
@@ -170,31 +178,31 @@
    "yaw": 180
   },
   {
-   "name": "Arena_Hypo_Fill",
+   "name": "Arena_Hypo_Fill_T",
    "yaw": 180
   },
   {
-   "name": "Arena_Hypo_Floor",
+   "name": "Arena_Hypo_Floor_F",
    "yaw": 180
   },
   {
-   "name": "Arena_Hypo_Pedestal",
+   "name": "Arena_Hypo_Pedestal_T",
    "yaw": 180
   },
   {
-   "name": "Arena_Hypo_Pier",
+   "name": "Arena_Hypo_Pier_T",
    "yaw": 180
   },
   {
-   "name": "Arena_Hypo_Plinth",
+   "name": "Arena_Hypo_Plinth_T",
    "yaw": 180
   },
   {
-   "name": "Arena_Hypo_RibX",
+   "name": "Arena_Hypo_RibX_T",
    "yaw": 180
   },
   {
-   "name": "Arena_Hypo_RibY",
+   "name": "Arena_Hypo_RibY_T",
    "yaw": 180
   },
   {
@@ -202,11 +210,11 @@
    "yaw": 180
   },
   {
-   "name": "Arena_Hypo_Step",
+   "name": "Arena_Hypo_Step_T",
    "yaw": 180
   },
   {
-   "name": "Arena_Hypo_Vault",
+   "name": "Arena_Hypo_Vault_T",
    "yaw": 180
   },
   {
@@ -214,11 +222,23 @@
    "yaw": 180
   },
   {
+   "name": "Arena_Hypo_WallShrine_T",
+   "yaw": 180
+  },
+  {
    "name": "Arena_Hypo_WallTwin",
    "yaw": 180
   },
   {
+   "name": "Arena_Hypo_WallTwin_T",
+   "yaw": 180
+  },
+  {
    "name": "Arena_Imperial",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Imperial_T",
    "yaw": 180
   },
   {
@@ -242,7 +262,7 @@
    "yaw": 180
   },
   {
-   "name": "Arena_Pilaster",
+   "name": "Arena_Pilaster_T",
    "yaw": 180
   },
   {
@@ -258,7 +278,7 @@
    "yaw": 180
   },
   {
-   "name": "Arena_Ring_Floor",
+   "name": "Arena_Ring_Floor_F",
    "yaw": 180
   },
   {
@@ -266,7 +286,15 @@
    "yaw": 180
   },
   {
+   "name": "Arena_Ring_Front_T",
+   "yaw": 180
+  },
+  {
    "name": "Arena_Ring_MouthL",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Ring_MouthL_T",
    "yaw": 180
   },
   {
@@ -274,27 +302,43 @@
    "yaw": 180
   },
   {
+   "name": "Arena_Ring_MouthR_T",
+   "yaw": 180
+  },
+  {
    "name": "Arena_Ring_Out",
    "yaw": 180
   },
   {
-   "name": "Arena_Ring_Rib",
+   "name": "Arena_Ring_Out_T",
    "yaw": 180
   },
   {
-   "name": "Arena_Ring_Vault",
+   "name": "Arena_Ring_Rib_T",
    "yaw": 180
   },
   {
-   "name": "Arena_Ring_WedgeL",
+   "name": "Arena_Ring_Vault_T",
    "yaw": 180
   },
   {
-   "name": "Arena_Ring_WedgeR",
+   "name": "Arena_Ring_WedgeL_F",
    "yaw": 180
   },
   {
-   "name": "Arena_Stair",
+   "name": "Arena_Ring_WedgeL_T",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Ring_WedgeR_F",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Ring_WedgeR_T",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Stair_T",
    "yaw": 180
   },
   {
@@ -310,7 +354,7 @@
    "yaw": 180
   },
   {
-   "name": "Arena_Tier",
+   "name": "Arena_Tier_T",
    "yaw": 180
   },
   {
@@ -331,6 +375,14 @@
   },
   {
    "name": "Arena_WallGrate",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_WallGrate_T",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Wall_T",
    "yaw": 180
   },
   {

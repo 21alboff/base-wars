@@ -234,6 +234,18 @@
       "ArenaSkin": {
         "$path": "assets/materials/ArenaSkin.model.json"
       },
+      "ArenaStoneSkin": {
+        "$path": "assets/materials/ArenaStoneSkin.model.json"
+      },
+      "ArenaMarbleSkin": {
+        "$path": "assets/materials/ArenaMarbleSkin.model.json"
+      },
+      "ArenaFlagsSkin": {
+        "$path": "assets/materials/ArenaFlagsSkin.model.json"
+      },
+      "ArenaGoodsSkin": {
+        "$path": "assets/materials/ArenaGoodsSkin.model.json"
+      },
       "HypogeumSkin": {
         "$path": "assets/materials/HypogeumSkin.model.json"
       },

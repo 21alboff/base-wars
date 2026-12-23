@@ -5,7 +5,7 @@
 --   ArenaHD.hall(hub)           — главная комната, галерея и комнаты уровней
 --   ArenaHD.arena(model, at)    — арена с городом вокруг
 --   ArenaHD.rack(spot, level)   — оружие на стойке бойца; ArenaHD.tint(spot, color) — цвет расы на манекене
---   ArenaHD.share()             — зрители для клиента: ReplicatedStorage.ArenaModels
+--   ArenaHD.share()             — для клиента: зрители ReplicatedStorage.ArenaModels и образцы картинок ArenaSkins
 -- Габариты сеток — Shared.ArenaShapes. Места записаны так же, как в сценах tools/arena/scene_*.py:
 -- x вправо, y вперёд, z вверх; в Roblox это X, −Z, Y.
 
@@ -20,7 +20,7 @@ local Build = require(script.Parent.Build)
 local ArenaHD = {}
 
 local rgb, v3 = Color3.fromRGB, Vector3.new
-local FIRE = rgb(236, 122, 38)
+local FIRE, CORE = rgb(226, 98, 18), rgb(255, 176, 70)
 local ONE = Vector3.one
 
 ------------------------------------------------------------------
@@ -69,8 +69,18 @@ local function full(name)
 end
 
 -- Ставит сетку: нуль модели в рамку cf, лицом в её −Z. scale — во сколько раз тянуть { вправо, вверх, вперёд }
+-- Камень с повторяющейся кладкой лежит отдельной сеткой <имя>_T, плиты пола — <имя>_F: ставим их вместе с основной
 local function put(parent, name, cf, scale, color)
-	local e = prototype(full(name))
+	local main = nil
+	for _, tail in ipairs({ "", "_T", "_F" }) do
+		local p = ArenaHD.one(parent, full(name) .. tail, cf, scale, color)
+		main = main or p
+	end
+	return main
+end
+
+function ArenaHD.one(parent, name, cf, scale, color)
+	local e = prototype(name)
 	if not e then
 		return nil
 	end
@@ -150,12 +160,17 @@ local function strip(model, keep)
 	end
 end
 
-local FIRE_LIGHT = 0.6 -- огней в зале полсотни, их свет складывается
+local FIRE_LIGHT = 0.4 -- огней в зале полсотни, их свет складывается
 local function flame(parent, cf, scale, light)
 	local p = put(parent, "Flame", cf, scale, FIRE)
 	if p then
 		p.Name = "Torch"
 		p.Material = Enum.Material.Neon
+		p.Transparency = 0.25
+		local core = put(parent, "Flame", cf * P(0, 0, -0.05), scale and scale * 0.6 or ONE * 0.6, CORE) -- светлая середина: иначе пламя сплошным пятном
+		if core then
+			core.Material = Enum.Material.Neon
+		end
 		if light then
 			Build.light(p, rgb(255, 196, 140), light[1], light[2] * FIRE_LIGHT, light[3])
 		end
@@ -297,16 +312,14 @@ local function segment(root, at, i)
 		end
 		return
 	end
-	for _, name in ipairs({ "Cell_Side", "Cell_SideL", "Cell_Back", "Cell_Roof", "Cell_Bars" }) do
+	for _, name in ipairs({ "Cell_Room", "Cell_Bars" }) do
 		put(root, name, cf)
 	end
 	put(root, "Hypo_Floor", cf * P(0, 70, 0.04 + i % 2 * 0.03), S(1.45, 0.95, 1))
 	put(root, "Cell_Pad", cf * P(0, Map.PAD_AT, -0.42)) -- вровень с полом, над ним только заклёпки и кольца
 	for _, x in ipairs({ -5.5, 5.5 }) do
 		for _, y in ipairs({ 70, 81 }) do
-			for k = 0, 3 do
-				put(root, "Chain", cf * P(x, y, 17.4 - 3.75 * k, k % 2 * 90))
-			end
+			put(root, "ChainLong", cf * P(x, y, 17.4))
 		end
 	end
 end
@@ -611,6 +624,16 @@ function ArenaHD.share()
 		end
 	end
 	folder.Parent = ReplicatedStorage
+	-- по одной сетке на каждую картинку: клиент загружает их заранее, ещё в лобби (ArenaHub)
+	local skins, seen = Instance.new("Folder"), {}
+	skins.Name = "ArenaSkins"
+	for name, shape in pairs(Shapes) do
+		if shape.skin and not seen[shape.skin] then
+			seen[shape.skin] = true
+			ArenaHD.one(skins, name, CFrame.new())
+		end
+	end
+	skins.Parent = ReplicatedStorage
 end
 
 return ArenaHD

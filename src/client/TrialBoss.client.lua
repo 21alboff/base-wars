@@ -1122,7 +1122,7 @@ StateEvent.OnClientEvent:Connect(function(state)
 	run = state.run
 	arenaName = state.inside and state.arena or nil
 	stepSeats() -- зрители сидят уже к первому кадру показа
-	if state.result and arena() then
+	if state.result and not state.result.late and arena() then
 		Crowd.mood(state.result.win and "cheer" or "boo")
 		Bank.at(state.result.win and "CrowdRoar" or "CrowdBoo", arena():GetAttribute("At").Position,
 			{ near = 90, far = 400, life = 6, fade = 2, important = true })

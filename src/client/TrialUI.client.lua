@@ -415,7 +415,7 @@ StateEvent.OnClientEvent:Connect(function(state)
 		end
 	end
 	if state.result then
-		tipText.Visible = false
+		tipText.Visible = tipText.Visible and state.result.late == true
 		showResult(state.result)
 	end
 	if state.left then

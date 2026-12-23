@@ -25,7 +25,7 @@ MATERIALS = {
     "LobbySlateRoofTurn": ("ShinglesTurn", "Slate", 14),
     "LobbyPlanks": ("Planks", "WoodPlanks", 7),
     "NightRock": ("NightRock", "Rock", 52),  # стены и свод пещеры Детей Полуночи (Homes/MidnightLand.lua)
-    "ArenaSand": ("ArenaSand", "Sand", 32),  # песок арены гладиаторов (Trials/ArenaHD.lua)
+    "ArenaSand": ("ArenaSand", "Sand", 20),  # песок арены гладиаторов (Trials/ArenaHD.lua)
     "RiverPebbles": ("Pebbles", "Salt", 15),  # дно рек: рельеф Salt, замену включает Visuals/TerrainGen.lua
 }
 
@@ -36,7 +36,7 @@ SKINS = {"HousesSkin": "Houses", "CastleSkin": "Castle", "TempleSkin": "Temple",
          "BankSkin": "Bank", "BankerSkin": "Banker", "StewardSkin": "Steward", "WorkerSkin": "Worker", "OgreSkin": "Ogre", "Ogre2Skin": "Ogre2", "StreetSkin": "Street", "PetsSkin": "Pets",
          # арена гладиаторов и подземелье, лепит tools/arena, надевает Trials/ArenaHD.lua
          "ArenaSkin": "Arena", "HypogeumSkin": "Hypogeum", "ArenaRingSkin": "ArenaRing", "ArenaPropsSkin": "ArenaProps", "ArenaPeopleSkin": "ArenaPeople",
-         "ArenaSmithSkin": "ArenaSmith", "ArenaStatueSkin": "ArenaStatue", "ArenaDummySkin": "ArenaDummy"}
+         "ArenaSmithSkin": "ArenaSmith", "ArenaStoneSkin": "ArenaStone", "ArenaMarbleSkin": "ArenaMarble", "ArenaFlagsSkin": "ArenaFlags", "ArenaGoodsSkin": "ArenaGoods", "ArenaStatueSkin": "ArenaStatue", "ArenaDummySkin": "ArenaDummy"}
 SEE_THROUGH = {"NightGhostSkin", "LotusFrostSkin"}  # прозрачность берётся из картинки
 # у этих картинок есть третья, маска свечения (окна, фонари, нефрит): в темноте и в бурю они светятся сами
 METAL = {"ArenaStatueSkin"}  # бронза: ещё две картинки, _metal и _rough

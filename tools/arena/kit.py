@@ -228,6 +228,7 @@ def bake(name, out, tex=512, cage=.4, ray=1.1, assemble=True, single=False, arou
         g.hi = g.hi[0]
         for m in g.inst[1:] if around else ():  # копии в сцене нужны, чтобы затенение было верным
             c = g.hi.copy(); c.matrix_world = m; scene.collection.objects.link(c); copies.append(c)
+        if not g.f: g.low = None; continue  # вся деталь на полосах (trims.py)
         me = bpy.data.meshes.new('L_' + g.name); ids = {}; ix = [ids.setdefault(tuple(round(c, 4) for c in p), len(ids)) for p in g.v]
         me.from_pydata([Vector(k) for k in ids], [], [[ix[i] for i in f] for f in g.f]); me.update()
         ob = bpy.data.objects.new(me.name, me); scene.collection.objects.link(ob); uv = me.uv_layers.new(name='UVMap'); ns = []
@@ -240,7 +241,7 @@ def bake(name, out, tex=512, cage=.4, ray=1.1, assemble=True, single=False, arou
     m = bpy.data.materials.new(name); m.use_nodes = True; nt = m.node_tree; bsdf = nt.nodes['Principled BSDF']; bsdf.inputs['Roughness'].default_value = .85
     b = scene.render.bake; b.use_selected_to_active = True; b.use_clear = False; b.margin = 12; b.max_ray_distance = ray; b.cage_extrusion = cage
     for o in objs: o.data.materials.append(m)
-    tn = {}; pairs = [(g.hi, g.low) for g in Group.all]
+    tn = {}; pairs = [(g.hi, g.low) for g in Group.all if g.low]
     if single:
         tmp = []
         for o in objs: c = o.copy(); c.data = o.data.copy(); scene.collection.objects.link(c); tmp.append(c); o.hide_render = True
@@ -282,8 +283,11 @@ def assemble(models, pieces, out, together=None):
     for name, ps in models.items():
         obs = []
         for n, m in ps:
-            low, off = pieces[n]; o = low.copy(); o.data = low.data.copy(); o.hide_render = False; scene.collection.objects.link(o); o.data.transform(off.inverted())
+            low, off = pieces[n]
+            if not low: continue
+            o = low.copy(); o.data = low.data.copy(); o.hide_render = False; scene.collection.objects.link(o); o.data.transform(off.inverted())
             ns = [l.vector.copy() for l in o.data.corner_normals]; o.data.transform(m); it = m.to_3x3().inverted_safe().transposed(); o.data.normals_split_custom_set([(it @ v).normalized() for v in ns]); obs.append(o)
+        if not obs: continue
         select(obs, obs[0]); bpy.ops.object.join(); o = bpy.context.view_layer.objects.active; o.name = o.data.name = name
         o.data.calc_loop_triangles(); V = [v.co for v in o.data.vertices]
         print('DONE', name, 'треугольников', len(o.data.loop_triangles), [round(min(v[k] for v in V), 2) for k in range(3)], [round(max(v[k] for v in V), 2) for k in range(3)])

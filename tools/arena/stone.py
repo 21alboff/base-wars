@@ -1,10 +1,43 @@
 """Кладка для арены и подземелья: стены рядами с проёмами, арки, своды. Оси: x вправо, y наружу к зрителю, z вверх."""
 from citykit import *
+import trims, setkit
+from trims import face, tbox, strip_of
 TRAV, TRAV2, TRAVL = (206,178,136), (158,130,98), (232,210,170)   # травертин
 HY, HY2, HYL = (178,150,116), (124,102,80), (208,184,146)         # он же, закопчённый, в подземелье
 BRICK, BRICK2 = (178,100,68), (134,70,50); SANDM = (120,98,74); PLRED, PLRED2 = (150,46,36), (108,32,28)
 IRONC, IRONL = (62,58,62), (112,106,106); BRZ, BRZL = (150,104,52), (206,158,86); OAK, OAK2 = (122,78,48), (84,52,34)
 V3 = Vector
+FINE = [False]  # True: камень остаётся на общей картинке (мелкие предметы)
+class Group(setkit.Group):
+    """камень и дерево больших деталей берут полосы (trims.py), остальное место на общей картинке"""
+    def _strip(s, kind, col):
+        if FINE[0] or col is None: return None
+        if kind == 'stone': return strip_of(col)
+        if trims.sheet[0] == 'S' and kind == 'wood': return 'wood'
+        if trims.sheet[0] == 'S' and kind == 'gold' and max(col[:3]) < .2 and max(col[:3]) - min(col[:3]) < .02: return 'iron'
+    def box(s, kind, col, x, y, z, skip='', bevel=.12, low=True, hi=True):
+        st = s._strip(kind, col) if low else None
+        if st is None: return setkit.Group.box(s, kind, col, x, y, z, skip, bevel, low, hi)
+        if hi: setkit.Group.box(s, kind, col, x, y, z, skip, bevel, False, True)
+        tbox(s, st, x, y, z, skip)
+    def prism(s, kind, col, P, y, bevel=.12, low='FS'):
+        st = s._strip(kind, col) if low else None
+        if st is None: return setkit.Group.prism(s, kind, col, P, y, bevel, low)
+        setkit.Group.prism(s, kind, col, P, y, bevel, '')
+        if sum(a[0]*b[1] - b[0]*a[1] for a, b in zip(P, P[1:] + P[:1])) > 0: P = P[::-1]
+        h = trims.STRIP[trims.sheet[0]][st][1]; zs = [q[1] for q in P]; xs = [q[0] for q in P]; tall = max(zs) - min(zs); c = (sum(xs)/len(P), sum(zs)/len(P))
+        big = tall > h*1.7 and st not in ('iron', 'wood'); fs = 'wall' if big else st; top = max(zs); f = (lambda a, b: (a, b - min(zs))) if big else (lambda a, b: (a, h - (top - b)*min(1, h/tall)))
+        if 'F' in low: face(s, fs, [(a, y[1], b) for a, b in P], [f(a, b) for a, b in P], (0, 1, 0))
+        if 'B' in low: face(s, fs, [(a, y[0], b) for a, b in P], [f(a, b) for a, b in P], (0, -1, 0))
+        for i, (a, b) in enumerate(zip(P, P[1:] + P[:1])):
+            if 'S' in low or str(i) in low:
+                l = math.hypot(b[0]-a[0], b[1]-a[1]); w = y[1]-y[0]; m = V3((a[0]+b[0]-2*c[0], 0, a[1]+b[1]-2*c[1])); q = [(a[0],y[0],a[1]), (b[0],y[0],b[1]), (b[0],y[1],b[1]), (a[0],y[1],a[1])]
+                k = min(1, h/w); face(s, st, q, [(0,h-w*k), (l,h-w*k), (l,h), (0,h)] if l > w else [(0,h-min(l,h)), (0,h), (w,h), (w,h-min(l,h))], m)
+def low_only(g, f):
+    k = g.v, g.f, g.uv, g.n, g.__dict__.get('tr', []); g.v, g.f, g.uv, g.n, g.tr = [], [], [], [], []; f(); g.v, g.f, g.uv, g.n, g.tr = k
+def ledge(g, pts, uv, want): face(g, 'light', pts, uv, want)
+COURSE = 21/13  # ряд кладки в полосе 'wall' листа S; ряды 3 и 8 кирпичные
+def vault_v(i, brick): r = 3 if i in brick else (0, 9, 5, 11, 1, 10, 6)[i % 7]; return r*COURSE, (r+2)*COURSE
 def poly(g, pts, uv, want):
     """низкая грань, развёрнутая в сторону want; одинаковые вершины выбрасываются"""
     P, U = [], []
@@ -52,19 +85,24 @@ def rows(g, x, z, y, n, bw, holes=(), base=HY, alt=HY2, seed=0, bands=(), depth=
         else: course(z0, z0 + h, bw, base, alt, (r % 2)*.5, bevel, False)
 def lowwall(g, x, z, y, holes=(), seg=8):
     """низкая плоскость с арочными проёмами"""
-    A = lambda a, b, c, d: poly(g, [(a,y,c), (b,y,c), (b,y,d), (a,y,d)], [(a,c), (b,c), (b,d), (a,d)], (0,1,0)); cur_ = x[0]
+    A = lambda a, b, c, d: face(g, 'wall', [(a,y,c), (b,y,c), (b,y,d), (a,y,d)], [(a,c), (b,c), (b,d), (a,d)], (0,1,0)); cur_ = x[0]
     for cx, w, s, r in sorted(holes):
         A(cur_, cx-w, *z); zs = max(z[0], 0)
         P = [(cx - w*math.cos(math.pi*i/seg), s + r*math.sin(math.pi*i/seg)) for i in range(seg+1)]
-        for (a, za), (b, zb) in zip(P, P[1:]): poly(g, [(a,y,za), (b,y,zb), (b,y,z[1]), (a,y,z[1])], [(a,za), (b,zb), (b,z[1]), (a,z[1])], (0,1,0))
+        for (a, za), (b, zb) in zip(P, P[1:]): face(g, 'wall', [(a,y,za), (b,y,zb), (b,y,z[1]), (a,y,z[1])], [(a,za), (b,zb), (b,z[1]), (a,z[1])], (0,1,0))
         cur_ = cx + w
     A(cur_, x[1], *z)
+def vstrip(col): c = strip_of(lin(col)); return 'brick' if c == 'brick' else 'vous' if trims.sheet[0] == 'S' or c != 'dark' else 'vousd'
+def across(st, w):  # полоса и масштаб для глубины w
+    h = trims.STRIP[trims.sheet[0]][st][1]; return ('wall', 1) if w > h*2 else (st, h/w if w > h else 1)
 def reveal(g, c, y0, y1, z0=0, seg=8, kind='stone', base=BRICK, alt=BRICK2, seed=0, low=True):
     """внутренняя сторона проёма от y0 (глубже) до y1"""
     cx, w, s, r = c; P = [(cx-w, z0)] + [(cx - w*math.cos(math.pi*i/seg), s + r*math.sin(math.pi*i/seg)) for i in range(seg+1)] + [(cx+w, z0)]; t = 0
     for (a, za), (b, zb) in zip(P, P[1:]):
         l = math.hypot(b-a, zb-za); mid = V3(((a+b)/2, 0, (za+zb)/2)); want = V3((cx, 0, max(z0, min(mid.z, s)))) - mid
-        if low: poly(g, [(a,y0,za), (b,y0,zb), (b,y1,zb), (a,y1,za)], [(y0,t), (y0,t+l), (y1,t+l), (y1,t)], want)
+        if low:
+            st, k = across(vstrip(base), y1-y0); n_ = lambda a_, z_: V3((0,0,1)) if False else V3((cx-a_, 0, 0)) if z_ <= s + 1e-6 else V3(((cx-a_)/w**2, 0, -(z_-s)/r**2))
+            nn = None if abs(b-a) < 1e-6 else [n_(a, za + 1e-3), n_(b, zb + 1e-3), n_(b, zb + 1e-3), n_(a, za + 1e-3)]; face(g, st, [(a,y0,za), (b,y0,zb), (b,y1,zb), (a,y1,za)], [(t,0), (t+l,0), (t+l,(y1-y0)*k), (t,(y1-y0)*k)], want, nn)
         t += l
     R_ = random.Random(seed); m = max(2, round((s-z0) / 1.5))
     for sg in (-1, 1):
@@ -83,17 +121,19 @@ def ring(g, c, y0, y1, th, n, kind='stone', base=BRICK, alt=BRICK2, key=None, se
         A = [math.pi*i/seg for i in range(seg+1)]
         I, O = [E(a, 0) for a in A], [E(a, th) for a in A]
         if z0 is not None: I = [(cx-w, z0)] + I + [(cx+w, z0)]; O = [(cx-w-th, z0)] + O + [(cx+w+th, z0)]
-        t = 0
+        t = 0; st = vstrip(base); hh = trims.STRIP[trims.sheet[0]][st][1]
+        if key: E0 = s + r; col = lin(key); mk = 'gold' if key[0] - key[2] > 90 else kind; g.prism(mk, col, [(cx-.42, E0-.12), (cx+.42, E0-.12), (cx+.62, E0+th+.12), (cx-.62, E0+th+.12)], (y1-.3, y1+.3), .1, low='FS')
         for p, q, P, Q_ in zip(I, I[1:], O, O[1:]):
             l = math.hypot(Q_[0]-P[0], Q_[1]-P[1]); f = lambda a, yy: (a[0], yy, a[1]); m_ = ((p[0]+q[0])/2 - cx, 0, (p[1]+q[1])/2 - s if (p[1]+q[1])/2 > s else 0)
-            poly(g, [f(p,y1), f(q,y1), f(Q_,y1), f(P,y1)], [(p[0],p[1]), (q[0],q[1]), (Q_[0],Q_[1]), (P[0],P[1])], (0,1,0))
-            poly(g, [f(P,y0), f(Q_,y0), f(Q_,y1), f(P,y1)], [(y0,t), (y0,t+l), (y1,t+l), (y1,t)], m_)
-            poly(g, [f(p,y0), f(q,y0), f(q,y1), f(p,y1)], [(y0,t), (y0,t+l), (y1,t+l), (y1,t)], [-v for v in m_]); t += l
+            face(g, st, [f(p,y1), f(q,y1), f(Q_,y1), f(P,y1)], [(t,0), (t+l,0), (t+l,hh), (t,hh)], (0,1,0)); d = min(hh, y1-y0)
+            face(g, st, [f(P,y0), f(Q_,y0), f(Q_,y1), f(P,y1)], [(t,0), (t+l,0), (t+l,d), (t,d)], m_)
+            face(g, st, [f(p,y0), f(q,y0), f(q,y1), f(p,y1)], [(t,0), (t+l,0), (t+l,d), (t,d)], [-v for v in m_]); t += l
 def blockrow(g, x, y, z, n, base, alt, seed=0, bevel=.16, skip='BD', kind='stone', amt=.6):
     """ряд камней: карниз, цоколь, ступень"""
     R_ = random.Random(seed); w = (x[1]-x[0]) / n; e = [x[0]] + [x[0] + w*(i + R_.uniform(-.15,.15)) for i in range(1, n)] + [x[1]]
     for i, (a, b) in enumerate(zip(e, e[1:])): g.box(kind, tint(R_, base, alt, amt), (a + (.04 if i else 0), b - (.04 if i < n-1 else 0)), y, z, low=False, bevel=bevel)
-    g.box(kind, None, x, y, z, skip=skip, hi=False)
+    if FINE[0]: g.box(kind, None, x, y, z, skip=skip, hi=False)
+    else: tbox(g, strip_of(lin(base)), x, y, z, skip)
 def bars(g, x, y, z, nx, nz, r=.16, col=IRONC, low=True):
     """кованая решётка в прямоугольнике"""
     for i in range(nx): c = x[0] + (x[1]-x[0])*(i+.5)/nx; g.box('gold', lin(col), (c-r, c+r), (y-r, y+r), z, skip='TDB', bevel=.05, low=low)

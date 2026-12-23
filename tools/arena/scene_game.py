@@ -6,7 +6,7 @@ from scenekit import *
 TXT, UP, D, OUT, VIEW = sys.argv[1:6]; W = int(sys.argv[6]) if len(sys.argv) > 6 else 1200; N = int(sys.argv[7]) if len(sys.argv) > 7 else 12
 VIEWS = {'zal': ('hall', (3, 7, -66), (-14, 7, -122), 85), 'zal2': ('hall', (30, 7, -118), (-40, 6, -70), 85), 'prohod': ('hall', (40, 7, -86), (60, 8, -70), 85), 'galereya': ('hall', (95.5, 7, 2), (80, 7.5, 42), 82), 'kletka': ('hall', (-97, 7, 10), (-70, 7, 4), 75), 'vorota': ('arena', (-9, 7.2, -36), (1.6, 20.5, 47), 70), 'lozha': ('arena', (10, 9, 22), (-2, 20, -56), 62), 'podyom': ('arena', (0, 12, -34), (0, 4, 10), 70), 'ogr': ('hall', (-30, 7, -98), (-52, 6, -102), 75)}
 tag, eye, aim, fov = VIEWS[VIEW] if VIEW in VIEWS else (VIEW.split('@')[0],) + tuple(tuple(map(float, q.split(','))) for q in VIEW.split('@')[1].split(':')[:2]) + (float(VIEW.split(':')[2]),)
-SK = {'HypogeumSkin': 'hy/Hypo', 'ArenaRingSkin': 'ri/Ring', 'ArenaSkin': 'co/Arena', 'ArenaPropsSkin': 'pr/Props', 'ArenaPeopleSkin': 'pe/People', 'ArenaSmithSkin': 'og/OgreSmith', 'ArenaStatueSkin': 'st/Statue', 'ArenaDummySkin': 'st/Dummy'}
+SK = {'ArenaStoneSkin': 'sh/Stone', 'ArenaMarbleSkin': 'sh/Marble', 'ArenaFlagsSkin': 'sh/Flags', 'HypogeumSkin': 'hy/Hypo', 'ArenaRingSkin': 'ri/Ring', 'ArenaSkin': 'co/Arena', 'ArenaPropsSkin': 'pr/Props', 'ArenaGoodsSkin': 'pb/Goods', 'ArenaPeopleSkin': 'pe/People', 'ArenaSmithSkin': 'og/OgreSmith', 'ArenaStatueSkin': 'st/Statue', 'ArenaDummySkin': 'st/Dummy'}
 import re
 SHAPE = {m[0]: m[1] for m in re.findall(r'\["(\w+)"\].*?skin = "(\w+)"', open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../src/shared/ArenaShapes.lua')).read())}
 C = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))  # оси Roblox -> Blender

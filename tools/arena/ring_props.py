@@ -12,7 +12,7 @@ def ring(halls, lit=lambda i: True, name=None):
         if lit(i): light('POINT', S @ Vector((-11.4, 86.4, 8.6)), 1500, FIRE, .45); light('POINT', S @ RZ(-11.25) @ Vector((0, 96.4, 8.8)), 1500, FIRE, .45)
         put('Ring_Front', S)
         if not 1 <= i <= 10: continue
-        for p in ('Cell_Side', 'Cell_SideL', 'Cell_Back', 'Cell_Roof', 'Cell_Bars'): put(p, S)
+        for p in ('Cell_Room', 'Cell_Bars'): put(p, S)
         put('Cell_Pad', S @ T(0, 75.5)); put('Hypo_Floor', S @ T(0, 70, -.02) @ SC(1.45, .95, 1))
         for x in (-5.5, 5.5):
             for y in (70, 81):
