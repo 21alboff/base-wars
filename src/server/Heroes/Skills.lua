@@ -266,10 +266,11 @@ local function skillBase(player, slot)
 end
 
 -- После удара мечом: яд, лечение от метки, Чародейский клинок
-function Skills.afterSwordHit(player, model, dealt)
+-- first — первая цель этого взмаха: «каждый третий удар» считает взмахи, а не задетых врагов (отчёт dot 199)
+function Skills.afterSwordHit(player, model, dealt, first)
 	local s = stOf(player)
 	local e = skillOf(player, "E")
-	if classOf(player) == "mage" and variantOf(player, "E") == "C" and e then
+	if classOf(player) == "mage" and variantOf(player, "E") == "C" and e and first then
 		s.swordHits += 1
 		local c = getT(model)
 		if c and s.swordHits % e.every == 0 then
