@@ -130,4 +130,10 @@ function GrassRules.shape(p)
 	return 1 - 0.76 * p, 0.45 * p
 end
 
+-- Какие клетки убрать, когда устройство не тянет всю траву: ровным узором, а не случайно, иначе остаются проплешины.
+-- keep — доля оставшихся: 1, 0.8 или 0.6
+function GrassRules.kept(i, j, keep)
+	return ((i + 2 * j) % 5 * 3 % 5 + 1) / 5 <= keep + 0.01
+end
+
 return GrassRules

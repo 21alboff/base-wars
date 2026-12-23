@@ -7,7 +7,7 @@
 --   • почва узнаётся одним лучом на клетку и запоминается: на дороге, скале, песке и в воде травы нет;
 --   • дальше Radius растут ярусы крупных редких пучков (Far): они не мнутся и не качаются, зато луг зелёный
 --     до горизонта и не «подгружается» кругом. Ярусы плавно сменяют друг друга, пучок вдали растёт с нуля;
---   • если кадров мало, ближний круг меньше, а дальние пучки редеют. Числа — Config.Graphics.Grass, для телефона — Lite.Grass.
+--   • если кадров мало, пучков меньше, но каждый шире: луг остаётся сплошным, земля между ними не оголяется (LEVELS). Числа — Config.Graphics.Grass, для телефона — Lite.Grass.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -57,7 +57,8 @@ folder.Parent = workspace
 local camps = Rules.camps(Config)
 local home = nil -- своя база, на которой стоит герой: { origin, land }; на поле боя nil
 local AWAY = CFrame.new(0, -400, 0) -- здесь лежит запас: под землёй, камера сюда не смотрит
-local MIN_QUALITY = 0.35
+local NEAR_LEAST = 20 -- подробный круг не сжимается сильнее: иначе видно, как трава растёт прямо перед героем
+local FAR_LEAST = 140 -- и луг не кончается ближе этого
 local MIN_WANT = 0.04 -- ниже этого пучка всё равно не видно
 local RETRY = 1.5 -- через столько секунд снова ищем землю там, где рельеф ещё не приехал
 
@@ -70,7 +71,14 @@ local near = nil -- tiers[1]
 local live = {} -- пучки, которые сейчас двигаются: растут, прячутся, примяты
 local cfg = nil
 local radius = 0
-local quality = 1 -- сколько травы тянет это устройство: доля ближнего радиуса и густоты дальних ярусов
+-- Сколько травы тянет это устройство. radius — доля подробного круга, near и far — доля пучков в нём и вдали
+-- (1, 0.8 или 0.6; оставшиеся настолько же шире), reach — доля дальности последнего яруса
+local LEVELS = {
+	{ radius = 1, near = 1, far = 1, reach = 1 },
+	{ radius = 0.85, near = 0.8, far = 1, reach = 0.85 },
+	{ radius = 0.7, near = 0.6, far = 0.8, reach = 0.7 },
+}
+local level = 1
 local placed = false -- на поле есть трава
 local retryIn = 0
 
@@ -102,14 +110,23 @@ local function forget()
 	end
 end
 
--- Границы ярусов для нынешнего качества: дальний ярус начинается там, где сходит на нет предыдущий
+local function nearRadius(l)
+	return math.max(cfg.Radius * l.radius, math.min(cfg.Radius, NEAR_LEAST))
+end
+
+-- Границы ярусов для нынешнего уровня: дальний ярус начинается там, где сходит на нет предыдущий
 local function bounds()
-	radius = cfg.Radius * quality
+	local l = LEVELS[level]
+	radius = nearRadius(l)
 	local from, fade = 0, 1
 	for i, tier in ipairs(tiers) do
 		tier.from, tier.fadeIn = from, fade
+		tier.keep = tier.far and l.far or l.near
+		tier.wide = 1 / math.sqrt(tier.keep)
 		if i == 1 then
 			tier.to = radius
+		elseif i == #tiers then
+			tier.to = math.max(tier.full * l.reach, math.min(tier.full, FAR_LEAST))
 		end
 		from, fade = tier.to, tier.fadeOut
 		tier.ci = nil
@@ -130,7 +147,7 @@ local function setup()
 	end
 	local inner = 0 -- ближе этого ярус не нужен даже при самом низком качестве
 	for n, f in ipairs(list) do
-		local tier = { step = f.Step, size = f.Size, tall = f.Tall, to = f.To, fadeOut = f.Fade, far = n > 1,
+		local tier = { step = f.Step, size = f.Size, tall = f.Tall, to = f.To, full = f.To, fadeOut = f.Fade, far = n > 1,
 			pad = (f.Size - 1) * 2.4, tufts = {}, ground = {}, offsets = {}, cursor = 1 }
 		local reach = math.ceil(f.To / f.Step)
 		for i = -reach, reach do
@@ -145,10 +162,10 @@ local function setup()
 			return a[3] < b[3]
 		end)
 		tiers[n] = tier
-		inner = (n == 1 and f.To * MIN_QUALITY or f.To) - f.Fade
+		inner = (n == 1 and nearRadius(LEVELS[#LEVELS]) or f.To) - f.Fade
 	end
 	near = tiers[1]
-	quality = 1
+	level = 1
 	bounds()
 end
 setup()
@@ -210,6 +227,11 @@ local function inLand(x, z)
 	return math.abs(x) < Map.HalfX + Map.TerrainMargin and math.abs(z) < Map.HalfZ + Map.TerrainMargin
 end
 
+local function widthOf(t, height)
+	local k, w = kinds[t.kind], t.tier.size * t.tier.wide
+	return Vector3.new(k.x * w, height, k.z * w)
+end
+
 -- Ставит пучок в клетку, возвращает число лучей
 local function place(tier, id, i, j, want)
 	local x, z, yaw, kind, tall = Rules.tuft(i, j, tier.step, camps, tier.pad)
@@ -217,8 +239,8 @@ local function place(tier, id, i, j, want)
 		tier.ground[id] = false
 		return 0
 	end
-	if tier.far and Rules.hash(i, j, 9) > quality then
-		return 0 -- устройство не тянет: вдали пучков меньше
+	if not Rules.kept(i, j, tier.keep) then
+		return 0 -- устройство не тянет: пучков меньше, зато соседние шире
 	end
 	local base, rays = tier.ground[id], 0
 	if base == nil then
@@ -241,7 +263,7 @@ local function place(tier, id, i, j, want)
 			sink = tier.far and 0.35 or 0.22, grown = 0, want = want, squash = 1,
 			p = 0, gx = 0, gz = 0, hold = 0, goal = 0, hx = 0, hz = 0,
 		}
-		part.Size = Vector3.new(k.x * tier.size, t.height, k.z * tier.size)
+		part.Size = widthOf(t, t.height)
 		tier.tufts[id] = t
 		live[t] = id
 	end
@@ -385,8 +407,8 @@ local function wantAt(tier, i, j)
 	return want > MIN_WANT and want or 0
 end
 
-local function arrange(center)
-	local rays = 0
+local function arrange(center, dt)
+	local rays, most = 0, cfg.Rays * math.clamp(dt * 60, 1, 3) -- при редких кадрах поле заполняется не дольше
 	placed = true
 	for _, tier in ipairs(tiers) do
 		local tufts, ground = tier.tufts, tier.ground
@@ -401,7 +423,7 @@ local function arrange(center)
 				end
 			end
 		end
-		while tier.cursor <= #tier.offsets and rays < cfg.Rays do
+		while tier.cursor <= #tier.offsets and rays < most do
 			local o = tier.offsets[tier.cursor]
 			if o[3] > tier.to then
 				break
@@ -420,7 +442,7 @@ local function arrange(center)
 end
 
 ------------------------------------------------------------------
--- Нагрузка: меньше 24 кадров в секунду — травы меньше, больше 45 — осторожно возвращаем
+-- Нагрузка: меньше 24 кадров в секунду — уровень травы ниже, больше 45 — осторожно возвращаем
 ------------------------------------------------------------------
 local slowTime, frames, calm = 0, 0, 0
 local raises = 0
@@ -432,22 +454,24 @@ local function tune(dt)
 	end
 	local fps = frames / slowTime
 	slowTime, frames = 0, 0
-	local was = quality
+	local was = level
 	if fps < 24 then
-		quality = math.max(quality * 0.75, MIN_QUALITY)
+		level = math.min(level + 1, #LEVELS)
 		calm = 0
-	elseif fps > 45 and quality < 1 and raises < 3 then
+	elseif fps > 45 and level > 1 and raises < 3 then
 		calm += 1
 		if calm >= 4 then
-			quality, calm, raises = math.min(quality / 0.75, 1), 0, raises + 1
+			level, calm, raises = level - 1, 0, raises + 1
 		end
 	end
-	if quality ~= was then
+	if level ~= was then
 		bounds()
 		for _, tier in ipairs(tiers) do
 			for id, t in pairs(tier.tufts) do
-				if tier.far and Rules.hash(t.i, t.j, 9) > quality then
+				if not Rules.kept(t.i, t.j, tier.keep) then
 					release(id, t)
+				else
+					t.part.Size = widthOf(t, t.part.Size.Y)
 				end
 			end
 		end
@@ -479,7 +503,7 @@ RunService.Heartbeat:Connect(function(dt)
 			end
 		end
 	end
-	arrange(center)
+	arrange(center, dt)
 	walkerTimer -= dt
 	if walkerTimer <= 0 then
 		walkerTimer = 0.3
@@ -490,7 +514,7 @@ RunService.Heartbeat:Connect(function(dt)
 	table.clear(moveParts)
 	table.clear(moveFrames)
 	local now = os.clock()
-	local wind = quality == 1 and cfg.Wind or 0
+	local wind = level == 1 and cfg.Wind or 0
 	for t, id in pairs(live) do
 		local change = t.want - t.grown
 		t.grown = math.abs(change) < 0.02 and t.want or t.grown + change * (1 - math.exp(-dt * 7))

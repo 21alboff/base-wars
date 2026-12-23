@@ -310,12 +310,13 @@ if SCENARIO == "grass" then
 	local full = shown()
 	assert(#full > 900 and #full < 3600, "пучков на поле: " .. #full)
 	-- край травы не виден: в каждом кольце до дальнего яруса луг закрыт не реже, чем под ногами
-	local function cover()
+	local groundCover = 0 -- сколько площади под ногами закрыто
+	local function cover(limit)
 		local most = 0
 		local cfg = LiteMode.get("Grass")
 		local far = cfg.Far[#cfg.Far]
 		local base
-		for r = 8, far.To - far.Fade, 8 do
+		for r = 8, limit or far.To - far.Fade, 8 do
 			local green, land = 0, 0
 			for _, p in ipairs(shown()) do
 				local at = p.CFrame.Position
@@ -332,7 +333,9 @@ if SCENARIO == "grass" then
 				end
 			end
 			local share = green / (math.pi * ((r + 8) ^ 2 - (r - 8) ^ 2) * math.max(land, 0.05))
-			base = base or share
+			if not base then
+				base, groundCover = share, share
+			end
 			if land > 0.25 then
 				assert(share > base * 0.3, string.format("на %d стадах трава редеет: %.2f против %.2f под ногами", r, share, base))
 				most = r
@@ -421,7 +424,34 @@ if SCENARIO == "grass" then
 	-- мало кадров: травы меньше, но даль не пустеет
 	local before = #shown()
 	step(20, 10)
-	assert(#shown() < before * 0.6, "при 10 кадрах травы не стало меньше: " .. #shown() .. " из " .. before)
+	local slow = #shown()
+	assert(slow < before * 0.75, "при 10 кадрах травы не стало меньше: " .. slow .. " из " .. before)
+	-- и луг остаётся сплошным: под ногами, вокруг и вдали
+	stand(X0, Z)
+	step(3, 10)
+	local full0 = groundCover
+	local slowReach = cover(112) -- дальше пучки уже плавно сходят на нет
+	assert(slowReach >= 104, "при 10 кадрах трава видна только на " .. slowReach)
+	assert(groundCover > full0 * 0.8, string.format("при 10 кадрах луг лысеет: %.2f против %.2f", groundCover, full0))
+	-- новые пучки не вырастают прямо перед бегущим героем
+	local last, close = {}, math.huge -- last: где стояла деталь кадр назад; растущий пучок чуть смещается вдоль склона
+	for i = 0, 40 do
+		stand(X0 + i * 1.6, Z)
+		step(0.1, 10)
+		local now = {}
+		for _, p in ipairs(shown()) do
+			local at = p.CFrame.Position
+			now[p] = at
+			if i > 0 and p.Size.X < 7 and not (last[p] and (last[p] - at).Magnitude < 2) then
+				close = math.min(close, math.sqrt((at.X - root.Position.X) ^ 2 + (at.Z - root.Position.Z) ^ 2))
+			end
+		end
+		last = now
+	end
+	print(string.format("-- 10 кадров: пучков %d из %d, трава до %d стадов, покрытие %.2f против %.2f, новый мелкий пучок не ближе %.0f", slow, before, slowReach, groundCover, full0, close))
+	assert(close >= 20 and close < 60, "при 10 кадрах трава вырастает прямо перед героем: " .. close)
+	stand(X0 + 2, Z + 20, 12)
+	step(1, 10)
 	local outer = 0
 	for _, p in ipairs(shown()) do
 		outer += (p.CFrame.Position - root.Position).Magnitude > 120 and 1 or 0
