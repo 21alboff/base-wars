@@ -127,8 +127,10 @@ function CardStage.new(parent, props)
 
 	-- Набор приходит с сервера не мгновенно: сервер пишет, сколько в нём моделей (Models) и сколько всего внутри
 	-- каждой (Pieces). Пока доехало не всё, копию не снимаем, иначе боец остался бы без руки до конца матча.
+	-- Числа ещё нет — значит, тоже не доехало.
 	local function arrived(object, attribute, count)
-		return count >= (object:GetAttribute(attribute) or 0)
+		local need = object:GetAttribute(attribute)
+		return need ~= nil and count >= need
 	end
 
 	local function build()
