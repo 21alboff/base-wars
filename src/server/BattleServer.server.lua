@@ -1078,6 +1078,10 @@ local function playMatch(m)
 	end
 	Visuals.setRaces(m.races[1], m.races[2]) -- замки перестраиваются, только если раса сменилась
 	resetArena()
+	local cardsOk, cardsErr = pcall(Visuals.buildCardModels) -- без них карточки прокачки показывают иконки
+	if not cardsOk then
+		warn("Модели для карточек: " .. tostring(cardsErr))
+	end
 	fxQueue = {}
 	table.clear(groundCache) -- мир могли перестроить между матчами: высоты земли меряются заново
 	m.buildingHpMult = Config.Army.buildingHpMult

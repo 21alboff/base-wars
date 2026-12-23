@@ -195,8 +195,11 @@ end
 
 -- Выбор решения и просмотр следующего уровня: окно рисует ArmyChoice, числа считает ArmyAdvice
 local ArmyChoice = require(script.Parent:WaitForChild("ArmyChoice"))
+local LiteMode = require(script.Parent:WaitForChild("LiteMode"))
 local choiceWindow = ArmyChoice.new(gui, {
 	Theme = Theme,
+	Stage = require(script.Parent:WaitForChild("CardStage")), -- живые сценки на карточках
+	light = LiteMode.isOn,
 	onPick = sendChoice,
 	onClose = function()
 		previewOpen = false
@@ -229,6 +232,7 @@ refreshChoice = function()
 		level = level,
 		ask = Config.Army.levels[level].ask,
 		scales = view.scales, options = view.options, focus = view.focus,
+		side = state.side,
 		myVote = c and c.myVote,
 		foot = c and ("Не выберете — возьмём первое решение." .. (isTouch() and "" or " Клавиши 1, 2 и 3."))
 			or "Выбор откроется, когда казна наберёт нужное золото.",
@@ -656,7 +660,6 @@ end
 -- справа сверху, на телефоне — внутри раскрытой плашки хода (касание по плашке), чтобы не задеть случайно:
 -- внизу справа на телефоне прыжок и кнопки боя
 -- «Графика» на телефоне тоже здесь (LiteMode прячет свою кнопку на маленьком экране)
-local LiteMode = require(script.Parent:WaitForChild("LiteMode"))
 local graphicsButton = button(header, "", UDim2.fromOffset(150, 44), UDim2.new(0, 8, 1, -6), Color3.fromRGB(60, 60, 75), function()
 	LiteMode.set(not LiteMode.isOn())
 end)

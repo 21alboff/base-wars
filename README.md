@@ -65,6 +65,8 @@ src/client/HeroCombat.client.lua   — бой героя: управление, 
 src/client/BattleMap.client.lua    — мини-карта, полоса «мы против них» и график силы армий (график только на компьютере); большая карта с процентами по линиям — касание карты, полосы или M. Поле и значки — картинки из tools/minimap (make_field.py, make_marks.py); изменился рельеф или дороги — перерисовать и загрузить
 src/shared/ArmyAdvice.lua          — прокачка армии: три шкалы у нас и у врага и что даст каждое из трёх решений (проверяет tests/armyadvice.luau)
 src/client/ArmyChoice.lua          — окно прокачки армии: три решения на выбор и просмотр следующего уровня заранее (T или кнопка «Что даст N уровень»); превью: python3 tests/preview/armychoice.py phone out.png
+src/shared/CardScenes.lua          — живые сценки на карточках прокачки: кто где стоит, бьёт и что летит; кто в кадре — scene у решений в Config.Army (проверяет tests/cardscenes.luau)
+src/client/CardStage.lua           — ставит эти сценки моделями из игры в ViewportFrame (модели кладёт Visuals.buildCardModels); кадры без Studio: node tests/preview/cardstage.mjs папка
 src/shared/ArmyPower.lua           — сила армии (корень из здоровья × урона в секунду живых бойцов) и пачка сводки для мини-карты (проверяет tests/power.luau)
 src/shared/CreepShapes.lua         — размеры моделей существ лагерей (пишет tools/hdcloud/creep_sculpt.py)
 src/client/CreepLife.client.lua    — существа кэмпов двигаются: шаг, замах, удар, способности, вздрагивание, падение при гибели (только картинка)

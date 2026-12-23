@@ -1,9 +1,13 @@
 -- ModuleScript "ArmyChoice" -> StarterPlayerScripts.Client
 -- Окно прокачки армии. Сверху три шкалы — урон по врагам, урон по зданиям, прочность: синяя полоса наша, красная
 -- врага. Под каждой шкалой карточка решения, которое поднимает её на очко, и то, чему она противостоит у врага.
+-- На карточке живая сценка с моделями из игры (CardStage); её ничто не закрывает: маленькая иконка с названием сверху,
+-- тексты снизу.
 -- Два вида: выбор (казна набрала на уровень, идёт отсчёт) и просмотр следующего уровня заранее —
 -- нажатие на панель армии или клавиша T. Считает всё Shared.ArmyAdvice, здесь только рисование.
 -- Создаёт и ставит на место DraftUI.
+
+local RunService = game:GetService("RunService")
 
 local ArmyChoice = {}
 
@@ -15,6 +19,8 @@ local CARD_PICKED = Color3.fromRGB(38, 112, 54)
 local COLORS = { damage = Color3.fromRGB(255, 130, 115), building = Color3.fromRGB(246, 205, 100), armor = Color3.fromRGB(130, 185, 255) }
 local US, THEM = Color3.fromRGB(74, 144, 226), Color3.fromRGB(224, 80, 60)
 local FULL = 8 -- очков на полную полосу: столько решений в матче
+local LITE_STEP = 1 / 20 -- на слабом телефоне сценки идут 20 кадров в секунду
+local SKY, HAZE = Color3.fromRGB(92, 132, 176), Color3.fromRGB(196, 206, 200) -- небо за сценкой
 
 local function make(class, props, parent)
 	local o = Instance.new(class)
@@ -50,7 +56,7 @@ end
 
 -- Слои явные (у экрана боя общий порядок ZIndex): окно 10, плашки 11, полосы 12, надписи и картинки 13 —
 -- числа плашки хода и её кнопки под окном не просвечивают.
--- gui — экран боя; deps: Theme, onPick(номер), onClose()
+-- gui — экран боя; deps: Theme, Stage (CardStage), light() — включена ли лёгкая графика, onPick(номер), onClose()
 function ArmyChoice.new(gui, deps)
 	local Theme = deps.Theme
 	local M = {}
@@ -107,14 +113,22 @@ function ArmyChoice.new(gui, deps)
 		b.MouseButton1Click:Connect(function()
 			deps.onPick(i)
 		end)
+		-- небо и сценка нажатий не ловят: выбирает вся карточка
+		local sky = make("Frame", { Name = "Sky", BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, ZIndex = 12 }, b)
+		sky:SetAttribute("ThemeRole", "deco")
+		make("UICorner", { CornerRadius = UDim.new(0, 8) }, sky)
+		make("UIGradient", { Color = ColorSequence.new(SKY, HAZE), Rotation = 90 }, sky)
 		cards[i] = {
 			button = b,
-			icon = Theme.picture(b, "UnitIcon", nil, 42, nil, { ZIndex = 13 }),
-			name = label(b, 15, { Name = "UnitName" }),
-			text = label(b, 13, { Name = "Role", Font = Enum.Font.GothamMedium, TextYAlignment = Enum.TextYAlignment.Top }),
-			scale = label(b, 13, { Name = "Scale" }),
-			points = label(b, 25, { Name = "Points" }),
-			facts = label(b, 13, { Name = "Facts", TextXAlignment = Enum.TextXAlignment.Center }),
+			sky = sky,
+			stage = deps.Stage.new(sky, { Size = UDim2.fromScale(1, 1), ZIndex = 13 }),
+			big = Theme.picture(sky, "SceneIcon", nil, 64, nil, { ZIndex = 13, Visible = false }), -- вместо сценки, пока моделей нет
+			icon = Theme.picture(b, "UnitIcon", nil, 24, nil, { ZIndex = 13 }),
+			name = label(b, 14, { Name = "UnitName" }),
+			text = label(b, 12, { Name = "Role", Font = Enum.Font.GothamMedium }),
+			scale = label(b, 12, { Name = "Scale" }),
+			points = label(b, 20, { Name = "Points", TextXAlignment = Enum.TextXAlignment.Right }),
+			facts = label(b, 12, { Name = "Facts", TextXAlignment = Enum.TextXAlignment.Center }),
 		}
 	end
 	local foot = label(panel, 12, { Name = "Foot", TextColor3 = SOFT, Font = Enum.Font.GothamMedium, TextXAlignment = Enum.TextXAlignment.Center })
@@ -122,14 +136,15 @@ function ArmyChoice.new(gui, deps)
 	-- compact — телефон: без подвала (срок виден в шапке)
 	function M.layout(compact)
 		local W, pad, gap = 600, 8, 8
-		local scaleY = close.Visible and 52 or 34
+		local sceneH = compact and 80 or 104
+		local scaleY = close.Visible and 55 or 34
 		local focusY = scaleY + 58
-		local cardY, cardH = focusY + 22, 172
+		local cardY, cardH = focusY + 22, 100 + sceneH
 		local H = cardY + cardH + (compact and 6 or 28)
 		panel.Size = UDim2.fromOffset(W, H)
 		place(title, pad + 2, 5, W - 210, 26)
 		place(clock, W - 184 - (close.Visible and 56 or 0), 5, 172, 26)
-		place(close, W - 58, 0, 58, 50)
+		place(close, W - 58, 0, 58, 53)
 		local cw = (W - 2 * pad - 2 * gap) / 3
 		for i, s in ipairs(scales) do
 			place(s.box, pad + (i - 1) * (cw + gap), scaleY, cw, 54)
@@ -144,18 +159,21 @@ function ArmyChoice.new(gui, deps)
 		place(focus, pad, focusY, W - 2 * pad, 20)
 		for i, c in ipairs(cards) do
 			place(c.button, pad + (i - 1) * (cw + gap), cardY, cw, cardH)
-			c.icon.Position = UDim2.fromOffset(8, 8)
-			place(c.name, 56, 8, cw - 62, 40)
-			place(c.text, 10, 56, cw - 16, 34)
-			place(c.scale, 10, 94, cw - 16, 18)
-			place(c.points, 10, 111, cw - 16, 30)
-			place(c.facts, 6, cardH - 24, cw - 12, 18)
+			c.icon.Position = UDim2.fromOffset(6, 5)
+			place(c.name, 34, 4, cw - 38, 26)
+			place(c.sky, 5, 33, cw - 10, sceneH)
+			c.big.Position = UDim2.fromOffset((cw - 10 - 64) / 2, (sceneH - 64) / 2)
+			local y = 33 + sceneH
+			place(c.text, 8, y + 3, cw - 12, 17)
+			place(c.scale, 8, y + 22, cw - 70, 20)
+			place(c.points, cw - 62, y + 20, 54, 24)
+			place(c.facts, 6, y + 46, cw - 12, 17)
 		end
 		foot.Visible = not compact
 		place(foot, pad, H - 24, W - 2 * pad, 18)
 	end
 
-	-- view: { preview, level, ask, scales, options, focus (ArmyAdvice.view), myVote, foot }
+	-- view: { preview, level, ask, scales, options, focus (ArmyAdvice.view), side — сторона игрока, myVote, foot }
 	function M.show(view)
 		title.Text = view.preview and string.format("Впереди %d уровень армии", view.level)
 			or string.format("%d уровень. %s", view.level, view.ask or "")
@@ -177,6 +195,9 @@ function ArmyChoice.new(gui, deps)
 			if o then
 				local picked = view.myVote == i
 				Theme.setPicture(c.icon, o.icon)
+				Theme.setPicture(c.big, o.icon)
+				c.stage.set(o.option, view.side or 1, deps.light())
+				c.big.Visible = not c.stage.ready
 				c.name.Text = o.name
 				c.text.Text = o.text
 				c.scale.Text = picked and "Выбрано" or o.scaleName
@@ -196,6 +217,19 @@ function ArmyChoice.new(gui, deps)
 			clock.Text = text
 		end
 	end
+
+	-- Сценки идут, только пока окно открыто. Начинают вразнобой, чтобы удары на трёх карточках не совпадали.
+	local last = 0
+	RunService.RenderStepped:Connect(function()
+		local now = os.clock()
+		if not panel.Visible or now - last < (deps.light() and LITE_STEP or 0) then
+			return
+		end
+		last = now
+		for i, c in ipairs(cards) do
+			c.stage.step(now + i * 1.4)
+		end
+	end)
 
 	return M
 end

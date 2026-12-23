@@ -592,47 +592,48 @@ Config.Army = {
 	scales = { damage = 0.12, armor = 0.25, building = 1 },
 	-- Цена перехода на уровень (индекс — новый уровень), вопрос и три решения: каждое поднимает свою шкалу на очко.
 	-- add — боец, который добавляется в волну на каждую линию вместе с решением; grow — боец, который приходит с
-	-- уровнем при любом выборе; rotate — один такой на волну, линии по очереди.
+	-- уровнем при любом выборе; rotate — один такой на волну, линии по очереди. scene — кто в живой сценке на
+	-- карточке (CardScenes): us — наш боец, foe — враг (без них копейщики), count — сколько наших в кадре.
 	levels = {
 		[2] = { price = 21, ask = "Кого добавить к армии?", options = {
-			{ scale = "damage", name = "Меткая поддержка", icon = "unit_archer", add = { class = "Archer", rank = 1 } },
+			{ scale = "damage", name = "Меткая поддержка", icon = "unit_archer", scene = { us = "Archer" }, add = { class = "Archer", rank = 1 } },
 			{ scale = "building", name = "Осадный натиск", icon = "unit_siege", add = { class = "Siege", rank = 2 } },
-			{ scale = "armor", name = "Крепкий заслон", icon = "unit_spear", add = { class = "Spear", rank = 1 } },
+			{ scale = "armor", name = "Крепкий заслон", icon = "unit_spear", scene = { foe = "Archer" }, add = { class = "Spear", rank = 1 } },
 		} },
 		[3] = { price = 42, grow = { class = "Spear", rank = 1 }, ask = "Что усилить?", options = {
-			{ scale = "damage", name = "Острые копья", icon = "sword" },
+			{ scale = "damage", name = "Острые копья", icon = "sword", scene = { us = "Spear" } },
 			{ scale = "building", name = "Тараны", icon = "tower" },
-			{ scale = "armor", name = "Тяжёлые щиты", icon = "sk_shield" },
+			{ scale = "armor", name = "Тяжёлые щиты", icon = "sk_shield", scene = { foe = "Spear" } },
 		} },
 		[4] = { price = 67, grow = { class = "Archer", rank = 1 }, ask = "Какой отдать приказ?", options = {
-			{ scale = "damage", name = "Решительная атака", icon = "horn" },
+			{ scale = "damage", name = "Решительная атака", icon = "horn", scene = { us = "Spear", count = 2 } },
 			{ scale = "building", name = "Осада крепости", icon = "castle" },
-			{ scale = "armor", name = "Умеренная оборона", icon = "army" },
+			{ scale = "armor", name = "Умеренная оборона", icon = "army", scene = { foe = "Spear", count = 2 } },
 		} },
 		[5] = { price = 92, ask = "Кого добавить к армии?", options = {
-			{ scale = "damage", name = "Конный рейд", icon = "unit_cavalry", add = { class = "Cavalry", rank = 1 } },
+			{ scale = "damage", name = "Конный рейд", icon = "unit_cavalry", scene = { us = "Cavalry", foe = "Archer" }, add = { class = "Cavalry", rank = 1 } },
 			{ scale = "building", name = "Стенобойный обоз", icon = "unit_siege", add = { class = "Siege", rank = 2 } },
-			{ scale = "armor", name = "Стена копий", icon = "unit_spear", add = { class = "Spear", rank = 1 } },
+			{ scale = "armor", name = "Стена копий", icon = "unit_spear", scene = { foe = "Cavalry", count = 2 }, add = { class = "Spear", rank = 1 } },
 		} },
 		[6] = { price = 126, grow = { class = "Cavalry", rank = 2 }, ask = "Что усилить?", options = {
-			{ scale = "damage", name = "Тугие луки", icon = "sk_arrow" },
+			{ scale = "damage", name = "Тугие луки", icon = "sk_arrow", scene = { us = "Archer", count = 2 } },
 			{ scale = "building", name = "Огненные снаряды", icon = "tower" },
-			{ scale = "armor", name = "Стальные латы", icon = "sk_shield" },
+			{ scale = "armor", name = "Стальные латы", icon = "sk_shield", scene = { foe = "Archer" } },
 		} },
 		[7] = { price = 160, grow = { class = "Spear", rank = 2 }, ask = "Какой отдать приказ?", options = {
-			{ scale = "damage", name = "Большой штурм", icon = "horn" },
-			{ scale = "building", name = "Сломать стены", icon = "castle" },
-			{ scale = "armor", name = "Глухая оборона", icon = "army" },
+			{ scale = "damage", name = "Большой штурм", icon = "horn", scene = { us = "Cavalry" } },
+			{ scale = "building", name = "Сломать стены", icon = "castle", scene = { count = 2 } },
+			{ scale = "armor", name = "Глухая оборона", icon = "army", scene = { foe = "Archer", count = 2 } },
 		} },
 		[8] = { price = 202, ask = "Кого добавить к армии?", options = {
-			{ scale = "damage", name = "Старая гвардия", icon = "unit_archer", add = { class = "Archer", rank = 2 } },
-			{ scale = "building", name = "Великая осада", icon = "unit_siege", add = { class = "Siege", rank = 3 } },
-			{ scale = "armor", name = "Железный кулак", icon = "unit_spear", add = { class = "Spear", rank = 2 } },
+			{ scale = "damage", name = "Старая гвардия", icon = "unit_archer", scene = { us = "Archer", count = 2 }, add = { class = "Archer", rank = 2 } },
+			{ scale = "building", name = "Великая осада", icon = "unit_siege", scene = { count = 2 }, add = { class = "Siege", rank = 3 } },
+			{ scale = "armor", name = "Железный кулак", icon = "unit_spear", scene = { foe = "Cavalry", count = 2 }, add = { class = "Spear", rank = 2 } },
 		} },
 		[9] = { price = 252, grow = { class = "Cavalry", rank = 4, rotate = true }, ask = "Последний приказ", options = {
-			{ scale = "damage", name = "Решающий удар", icon = "battle" },
-			{ scale = "building", name = "Падение крепости", icon = "castle" },
-			{ scale = "armor", name = "Последний рубеж", icon = "army" },
+			{ scale = "damage", name = "Решающий удар", icon = "battle", scene = { us = "Cavalry", count = 2 } },
+			{ scale = "building", name = "Падение крепости", icon = "castle", scene = { count = 2 } },
+			{ scale = "armor", name = "Последний рубеж", icon = "army", scene = { foe = "Cavalry", count = 2 } },
 		} },
 	},
 	-- Потолок дохода с леса (правка из внешнего ревью, A8): за ход в казну идёт полностью до cap золота с кэмпов,
