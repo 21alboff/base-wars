@@ -394,6 +394,13 @@
    }
   },
   {
+   "name": "ArenaWeapons_127956470825665",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://127956470825665"
+   }
+  },
+  {
    "name": "Theme_128553853762444",
    "className": "SurfaceAppearance",
    "properties": {
