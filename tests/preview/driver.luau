@@ -3982,6 +3982,16 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		step(0.7)
 		check("выход закончился: бой идёт, время полное", last("State").run.intro == nil and wolf:GetAttribute("Waking") == nil
 			and wolf.PrimaryPart.Anchored == false and math.abs(last("State").run.endsAt - clock - Rules.Levels[1].time) < 0.5)
+		do -- физики здесь нет, поэтому роняем волка сами: опора обязана вернуть его на песок в том же кадре
+			local r = wolf.PrimaryPart
+			local stand = wolf:GetAttribute("FloorY") + wolf:GetAttribute("RootHeight")
+			local hold = r:FindFirstChildOfClass("AlignPosition")
+			r.AssemblyLinearVelocity = Vector3.new(3, -20, 0)
+			r.CFrame += Vector3.new(0, stand - 2 - r.Position.Y, 0)
+			RunService.Heartbeat:__fire(1 / 60)
+			check("существо в начале боя не уходит под песок", math.abs(r.Position.Y - stand) < 0.01 and r.AssemblyLinearVelocity.Y == 0
+				and hold and hold.Enabled and hold.Position.Y == stand)
+		end
 		step(3) -- волк кусает героя
 		check("клиент видит замах и укус волка", wolf:GetAttribute("Move") == "melee" and wolf:GetAttribute("StrikeAt") ~= nil and wolf:GetAttribute("FloorY") ~= nil)
 		check("волк кусает героя (" .. hpBefore .. " -> " .. hum.Health .. ")", hum.Health < hpBefore)
