@@ -59,6 +59,7 @@ local MoveEvent = Instance.new("UnreliableRemoteEvent")
 MoveEvent.Name = "Move"
 MoveEvent.Parent = remotes
 local LeaveCannonEvent = makeRemote("LeaveCannon") -- клиент -> сервер: встать из-за пушки (кнопка, прыжок)
+local MatchIntro = require(script.Parent:WaitForChild("MatchIntro")) -- заставка в начале матча (событие Intro создаёт сам)
 -- сервер -> клиент: раз в секунду сила обеих армий, башни, кэмпы, герои и точки бойцов для мини-карты
 -- (пачка Shared.ArmyPower.pack, ~0,6 КБ на 200 бойцов). Обычное событие: пачка бывает больше 900 байт.
 local IntelEvent = makeRemote("Intel")
@@ -1066,6 +1067,20 @@ local function playMatch(m)
 			end
 			-- знамёна игроков у алтарей: алтари ставятся на первом ходу (BattleTurn)
 			pcall(Cosmetics.matchBanners, m.players)
+			-- Заставка: предыстория и как победить, её можно пропустить. Упала — матч идёт без неё.
+			local introFrom = os.clock()
+			local introOk, introErr = pcall(MatchIntro.play, everyone(m), function(p)
+				return teamSide(m, p)
+			end, m.races, function(e)
+				return Visuals.buildUnit(e, partCFrame(e), arena)
+			end, function()
+				return m.aborted
+			end)
+			if not introOk then
+				warn("Заставка матча: " .. tostring(introErr))
+				MatchIntro.clear()
+			end
+			m.startedAt += os.clock() - introFrom -- заставка не портит «самую быструю победу»
 			-- Выбор класса и первой способности до первой волны (отчёт dot 65): не дольше classPickTime,
 			-- раньше, если все выбрали. В учебном матче класс не спрашиваем.
 			local heroes = matchHeroes(m)
@@ -1419,6 +1434,7 @@ local function runMatch(teams, botDifficulty, slots)
 	local ok, err = xpcall(playMatch, debug.traceback, m)
 	-- первым делом: матч упал в фазе выбора — следующий бой не заблокирован, даже если ниже что-то упадёт (отчёт dot 88, 95)
 	workspace:SetAttribute("ClassPickUntil", nil)
+	pcall(MatchIntro.clear)
 	workspace:SetAttribute("SideHeroes1", nil)
 	workspace:SetAttribute("SideHeroes2", nil)
 	-- пушки и якоря снимаем при любом конце матча, даже если playMatch упал (отчёт тестера 25)

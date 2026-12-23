@@ -133,6 +133,9 @@ MODULES = {
     "TrialRules": "src/shared/TrialRules.lua",
     "TrialBosses": "src/shared/TrialBosses.lua",
     "TrialBoss": "src/client/TrialBoss.client.lua",
+    "MatchIntroRules": "src/shared/MatchIntroRules.lua",
+    "MatchIntro": "src/server/MatchIntro.lua",
+    "MatchIntroClient": "src/client/MatchIntro.client.lua",
     "CreepLife": "src/client/CreepLife.client.lua",
     "TrialUI": "src/client/TrialUI.client.lua",
     "Trials": "src/server/Trials/init.lua",
@@ -468,6 +471,8 @@ VIEWS = {
     "trials": [],
     # выход босса глазами игрока: trialintro@зал:секунда, например trialintro@5:4.2; камеру сообщает сам сценарий
     "trialintro": [("shot", None, None)],
+    # заставка матча глазами игрока: matchintro@раса+раса:full1:20.5 — вид заставки, сторона игрока, секунда
+    "matchintro": [("shot", None, None)],
     # коридор первого игрока: origin (-110, 40, 1400), вдоль +Z
     "trialsview": [("hall", (-98, 54, 1404), (-110, 44, 1426)), ("rooms", (-110, 95, 1420), (-110, 40, 1520)),
                    ("boar", (-100, 50, 1564), (-110, 42, 1592)), ("far", (-110, 100, 1640), (-110, 40, 1735))],
@@ -523,7 +528,7 @@ if __name__ == "__main__":
         p = os.path.join(outdir, "%s_%s%s.png" % (base, name, ("_" + race.replace(":", "_")) if race else ""))
         if base in ("lobbycastle", "lobbylife", "home"):  # солнце игры (15:18) светит с запада; угол обзора камеры Roblox 70
             render(mesh, eye, target, p, fov=70, W=1400, H=788, sun=(-0.65, 0.65, 0.3))
-        elif base == "trialintro":
+        elif base in ("trialintro", "matchintro"):
             render(mesh, eye, target, p, fov=float(next(l for l in info if l.startswith("-- fov|"))[7:]), W=960, H=540, sun=(-0.4, 0.7, -0.5))
         else:
             render(mesh, eye, target, p)

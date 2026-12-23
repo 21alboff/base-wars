@@ -165,6 +165,7 @@ function Schema.defaults()
 		},
 		lastRace = nil,
 		tutorial = { done = false, step = 0 },
+		introSeen = false, -- полная заставка начала матча уже показана (Server.MatchIntro)
 		settings = settingsDefaults(),
 		purchases = { receipts = {} }, -- последние PurchaseId, уже выданные (Ж3)
 		meta = { created = 0, lastJoin = 0, joins = 0 },

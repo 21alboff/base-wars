@@ -692,9 +692,10 @@ local function isFalling()
 	return humanoid.FloorMaterial == Enum.Material.Air and root.AssemblyLinearVelocity.Y < -1
 end
 
--- Фаза выбора класса в начале матча: бить нельзя, пока все выбирают (сервер тоже не примет)
+-- Заставка и фаза выбора класса в начале матча: бить нельзя, пока все выбирают (сервер тоже не примет)
 local function choosing()
-	return workspace:GetAttribute("ClassPickUntil") ~= nil and player:GetAttribute("MatchSide") ~= nil
+	return (workspace:GetAttribute("ClassPickUntil") ~= nil or workspace:GetAttribute("MatchIntro") ~= nil)
+		and player:GetAttribute("MatchSide") ~= nil
 end
 
 local attackQueued = false
@@ -1313,7 +1314,7 @@ local function placeTouchButtons()
 	end
 end
 UiFit.onResize(staminaGui, placeTouchButtons)
-for _, attr in ipairs({ "MatchSide", "InTrials", "BossIntro" }) do -- BossIntro: показ босса прячет кнопки
+for _, attr in ipairs({ "MatchSide", "InTrials", "BossIntro", "MatchIntro" }) do -- показ босса и заставка матча прячут кнопки
 	player:GetAttributeChangedSignal(attr):Connect(function()
 		resetGestures() -- кнопка пропадает из-под пальца: отпускание может не дойти
 		placeTouchButtons()

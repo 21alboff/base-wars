@@ -299,10 +299,108 @@ SCENARIOS["2 на 2: приехали в разном порядке"] = functio
 			check("лишний бот", not BotHero.has(side, slot))
 		end
 	end
-	advance(20) -- выбор класса позади, состояние матча разослано
+	advance(35) -- заставка (игроки молчат, сервер ждёт до срока) и выбор класса позади, состояние матча разослано
 	local id = last("State", p[1]).matchId
 	for i = 2, 4 do
 		check("все в одном матче", last("State", p[i]).matchId == id)
+	end
+end
+
+-- Заставка начала матча (Server.MatchIntro): кто смотрит, кого ждут
+local function introOn()
+	return workspace:GetAttribute("MatchIntro") ~= nil
+end
+local function introDone(p) -- досмотрел или нажал «Пропустить»
+	fire(remotes.Intro.OnServerEvent, p)
+end
+local function introProfiles(seen) -- seen[id] = true: полную заставку уже видел
+	local data = {}
+	Profiles.get = function(p)
+		data[p.UserId] = data[p.UserId] or { introSeen = seen[p.UserId] == true }
+		return data[p.UserId]
+	end
+	Profiles.update = function(p, fn)
+		return fn(Profiles.get(p))
+	end
+	return data
+end
+
+SCENARIOS["заставка: двое новичков, один пропустил"] = function()
+	startServer("room")
+	local data = introProfiles({})
+	local cfg = ticket("duel", { { 1 }, { 2 } })
+	local a, b = enter(1, { data = cfg }), enter(2, { data = cfg })
+	check("матч начался", until_(playing, 20))
+	advance(1)
+	check("обоим полная", introOn() and a:GetAttribute("MatchIntro") == "full" and b:GetAttribute("MatchIntro") == "full")
+	check("герои у своих алтарей", a.Character.PrimaryPart.Position.X * b.Character.PrimaryPart.Position.X < 0)
+	check("бить пока нельзя", require("Heroes").choosing(a) and require("Heroes").choosing(b))
+	introDone(a)
+	advance(3)
+	check("пропустивший ждёт второго", introOn() and a:GetAttribute("MatchIntro") == nil and b:GetAttribute("MatchIntro") == "full")
+	check("выбор класса ещё не открыт", workspace:GetAttribute("ClassPickUntil") == nil)
+	check("метка у пропустившего", data[1].introSeen == true and data[2].introSeen == false)
+	introDone(b)
+	advance(1)
+	check("оба готовы: начался выбор класса", not introOn() and workspace:GetAttribute("ClassPickUntil") ~= nil)
+	check("метка у обоих", data[2].introSeen == true)
+	advance(15)
+	check("выбор позади, бить можно", not require("Heroes").choosing(a))
+end
+
+SCENARIOS["заставка: видевший не ждёт новичка"] = function()
+	startServer("room")
+	local data = introProfiles({ [1] = true })
+	local cfg = ticket("duel", { { 1 }, { 2 } })
+	local a, b = enter(1, { data = cfg }), enter(2, { data = cfg })
+	check("матч начался", until_(playing, 20))
+	advance(1)
+	check("обоим короткая", a:GetAttribute("MatchIntro") == "short" and b:GetAttribute("MatchIntro") == "short")
+	introDone(a)
+	introDone(b)
+	advance(1)
+	check("дальше выбор класса", not introOn())
+	check("новичок увидит полную в другой раз", data[2].introSeen == false)
+end
+
+SCENARIOS["заставка: соперник вышел посреди неё"] = function()
+	startServer("room")
+	introProfiles({})
+	local cfg = ticket("duel", { { 1 }, { 2 } })
+	local a, b = enter(1, { data = cfg }), enter(2, { data = cfg })
+	check("матч начался", until_(playing, 20))
+	advance(2)
+	introDone(a)
+	leave(b)
+	advance(1)
+	check("оставшийся не ждёт", not introOn() and playing())
+	check("за вышедшего встал бот", BotHero.has(2, 1))
+end
+
+SCENARIOS["заставка: вышел единственный игрок"] = function()
+	startServer("room")
+	introProfiles({})
+	local a = enter(1, { data = ticket("bot", { { 1 }, {} }) })
+	check("матч начался", until_(playing, 20))
+	advance(2)
+	check("смотрит полную", a:GetAttribute("MatchIntro") == "full")
+	leave(a)
+	advance(5)
+	check("матч свёрнут, меток нет", not playing() and not introOn())
+end
+
+SCENARIOS["заставка: экран игрока молчит"] = function()
+	startServer("room")
+	introProfiles({})
+	local a = enter(1, { data = ticket("bot", { { 1 }, {} }) })
+	check("матч начался", until_(playing, 20))
+	advance(30)
+	check("полная ещё идёт", introOn())
+	advance(12)
+	check("дольше срока не ждём", not introOn() and a:GetAttribute("MatchIntro") == nil and playing())
+	local arena = workspace:FindFirstChild("Arena")
+	for _, m in ipairs(arena:GetChildren()) do
+		check("актёр остался на поле", m:GetAttribute("IntroCast") == nil)
 	end
 end
 
