@@ -82,18 +82,23 @@ function UiFit.tutorialTop(gui, h)
 	local jump = UiFit.touchLayout(gui).jump
 	return UiFit.isTouch() and jump.y - 24 - h or -h - 8
 end
--- Нижний ряд лобби на телефоне (рамка лобби оставляет снизу 60 пикселей): кнопки-иконки «Замок», «Коллекция»
+-- Нижний ряд лобби на телефоне (рамка лобби оставляет снизу место по lobbyRowHeight): кнопки-иконки «Замок», «Коллекция»
 -- и «Друзья» (просьба ilias: иконки, а не полосы с надписями) правее зоны джойстика: Roblox рисует его там, куда
 -- лёг палец, в левых 40% ширины, и он вставал на «Замок» (снимок из Studio). «Класс» слева: он виден, только пока
 -- открыта панель «Перед боем», тогда не ходят. Широкий экран — nil.
 -- На сенсорном экране ряд кончается у кнопки прыжка, а обучение стоит над ней.
 local JOYSTICK_SHARE = 0.4 -- доля ширины слева, где Roblox ставит джойстик
+-- Высота ряда кнопок лобби на телефоне; на совсем низком экране ряд ниже, чтобы рамка лобби осталась крупной
+function UiFit.lobbyRowHeight(gui)
+	return areaOf(gui).Y < 300 and 52 or 60
+end
 function UiFit.lobbyRow(gui)
 	if not UiFit.compact(gui) then
 		return nil
 	end
 	local a = areaOf(gui)
-	local w, h, y, m, gap = 68, 52, -60, 8, 8
+	local m, gap, h = 8, 8, UiFit.lobbyRowHeight(gui)
+	local w, y = h == 60 and 72 or 68, h == 60 and -66 or -60
 	local left = math.ceil(a.X * JOYSTICK_SHARE) + gap
 	local tutorialX = -m - w
 	if UiFit.isTouch() then
@@ -118,7 +123,7 @@ end
 -- Кнопка-иконка телефона: key — картинка из Theme.Icons, под ней мелкая надпись. Картинку ставит тема
 -- (атрибут StackIcon). key = nil — обычная кнопка с надписью размера textSize.
 function UiFit.iconButton(btn, key, textSize)
-	btn.TextSize = key and 11 or textSize
+	btn.TextSize = key and 12 or textSize
 	btn.TextYAlignment = key and Enum.TextYAlignment.Bottom or Enum.TextYAlignment.Center
 	btn:SetAttribute("StackIcon", key)
 end
@@ -342,6 +347,9 @@ function UiFit.fit(frame, opts)
 		local a = areaOf(gui)
 		local m = opts.margin or UiFit.MARGIN
 		local top, bottom = opts.top or 0, opts.bottom or 0
+		if type(bottom) == "function" then -- место снизу зависит от экрана
+			bottom = bottom()
+		end
 		local w = frame.Size.X.Offset + frame.Size.X.Scale * a.X
 		local h = frame.Size.Y.Offset + frame.Size.Y.Scale * a.Y
 		local availW, availH = a.X - 2 * m, a.Y - 2 * m - top - bottom
