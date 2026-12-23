@@ -40,7 +40,7 @@ def bundle(mode, side, big, seconds):
 
 
 def run(mode, side, big, seconds):
-    path = os.path.join(ROOT, "tests", "preview", "_battlemap_bundle.luau")
+    path = os.path.join(ROOT, "tests", "preview", "_battlemap_bundle_%d.luau" % os.getpid())
     with open(path, "w", encoding="utf-8") as f:
         f.write(bundle(mode, side, big, seconds))
     try:

@@ -89,6 +89,7 @@ do
 			}, Config.Map.HalfX, Config.Map.HalfZ)
 			lastPack = b
 			IntelEvent.OnClientEvent:Fire(b, 7)
+			services.RunService.Heartbeat:Fire(1) -- фронт дошёл до места
 			if DEBUG and t % 20 == 0 then
 				print(string.format("t=%d units=%d power %.0f / %.0f", t, #m.units, power.total[1], power.total[2]))
 			end
