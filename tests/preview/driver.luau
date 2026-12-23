@@ -108,7 +108,7 @@ if SCENARIO == "portals" then
 	LiteMode.set(true)
 	run(1)
 	all = worlds()
-	assert(count(all) == 6, "лёгкая графика: порталов " .. count(all))
+	assert(count(all) == 7, "лёгкая графика: порталов " .. count(all))
 	gui = all.duel
 	assert(gui:FindFirstChild("far").Image == gui:FindFirstChild("near").Image and #gui:GetChildren() < full, "лёгкая графика не легче")
 	was = gui:FindFirstChild("Ring").Size.X.Offset
@@ -120,8 +120,8 @@ if SCENARIO == "portals" then
 	model.Parent = workspace
 	workspace.ChildAdded:__fire(model)
 	run(1)
-	assert(count(worlds()) == 6, "после возвращения площади порталов " .. count(worlds()))
-	print("-- порталы: 6 картинок следят за взглядом, лёгкая графика и возвращение площади проверены")
+	assert(count(worlds()) == 7, "после возвращения площади порталов " .. count(worlds()))
+	print("-- порталы: 7 картинок следят за взглядом, лёгкая графика и возвращение площади проверены")
 end
 
 -- вода: настоящий клиентский скрипт Water на реке боя и на лобби. water@dump печатает ленты («-- beam») и рельеф
