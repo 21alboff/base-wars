@@ -912,7 +912,9 @@ if SCENARIO == "matchintro" then
 	end
 	-- герой и окна такие, как были до заставки
 	local function restored(why)
-		check(root.Anchored == false, why .. ": герой свободен")
+		-- пока сервер ждёт остальных, герой стоит; кончилось ожидание — свободен
+		local waits = workspace:GetAttribute("MatchIntro") ~= nil and me:GetAttribute("MatchSide") ~= nil
+		check(root.Anchored == waits, why .. (waits and ": герой ждёт остальных" or ": герой свободен"))
 		check(cam.CameraType == Enum.CameraType.Custom and cam.FieldOfView == 70, why .. ": камера обычная")
 		check(game:GetService("ProximityPromptService").Enabled == true, why .. ": подсказки включены")
 		check(film.Enabled == false, why .. ": полос нет")
@@ -1077,8 +1079,8 @@ if SCENARIO == "matchintro" then
 		frame(0.1)
 		check(again:FindFirstChild("HumanoidRootPart").Anchored == true, "новый герой стоит")
 		gui:FindFirstChild("Skip").Activated:__fire()
-		check(again:FindFirstChild("HumanoidRootPart").Anchored == false, "новый герой свободен")
 		frame(0.2)
+		check(again:FindFirstChild("HumanoidRootPart").Anchored == false, "новый герой свободен")
 		me.Character = body
 		root.Anchored = false
 
@@ -1095,6 +1097,26 @@ if SCENARIO == "matchintro" then
 		restored("матч упал")
 		check(workspace:GetAttribute("MatchIntro") == nil, "метки сняты")
 		frame(0.2)
+
+		-- король доехал поздно: показ начался без него и берёт его, как только он появится
+		if full then
+			begin()
+			local king = workspace:FindFirstChild("MatchIntroCast"):FindFirstChild("King")
+			local cast = king.Parent
+			king.Parent = nil
+			for _ = 1, 40 do
+				frame(0.1)
+			end
+			check(film.Enabled and require("MatchIntroStory").actors.King == nil, "показ идёт без короля")
+			king.Parent = cast
+			for _ = 1, 7 do
+				frame(0.1)
+			end
+			check(require("MatchIntroStory").actors.King ~= nil, "опоздавший король в показе")
+			gui:FindFirstChild("Skip").Activated:__fire()
+			check(next(require("MatchIntroStory").actors) == nil, "после показа ссылок на модели нет")
+			frame(0.2)
+		end
 
 		-- клиент молчит: сервер ждёт не дольше срока
 		rawset(remote, "FireServer", function() end)

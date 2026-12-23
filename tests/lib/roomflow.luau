@@ -340,6 +340,10 @@ SCENARIOS["заставка: двое новичков, один пропуст�
 	introDone(a)
 	advance(3)
 	check("пропустившему карта подгружается вокруг героя", a.ReplicationFocus == nil)
+	local hum = a.Character:FindFirstChildOfClass("Humanoid")
+	local before = hum.Health
+	require("Heroes").damageHero(a, 30, {}, a.Character.PrimaryPart.Position + Vector3.new(0, 0, 3), {})
+	check("пропустившего не бьют, пока другой смотрит", hum.Health == before)
 	check("пропустивший ждёт второго", introOn() and a:GetAttribute("MatchIntro") == nil and b:GetAttribute("MatchIntro") == "full")
 	check("выбор класса ещё не открыт", workspace:GetAttribute("ClassPickUntil") == nil)
 	check("метка у пропустившего", data[1].introSeen == true and data[2].introSeen == false)
@@ -397,7 +401,7 @@ end
 
 SCENARIOS["заставка: экран игрока молчит"] = function()
 	startServer("room")
-	introProfiles({})
+	local data = introProfiles({})
 	local a = enter(1, { data = ticket("bot", { { 1 }, {} }) })
 	check("заставка началась", until_(introOn, 20))
 	advance(70)
@@ -405,6 +409,7 @@ SCENARIOS["заставка: экран игрока молчит"] = function()
 	advance(12)
 	check("действующие лица убраны", workspace:FindFirstChild("MatchIntroCast") == nil)
 	check("дольше срока не ждём", not introOn() and a:GetAttribute("MatchIntro") == nil and playing())
+	check("оборванный по сроку показ просмотром не считается", data[1].introSeen == false)
 	local arena = workspace:FindFirstChild("Arena")
 	for _, m in ipairs(arena:GetChildren()) do
 		check("актёр остался на поле", m:GetAttribute("IntroCast") == nil)

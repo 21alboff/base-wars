@@ -25,6 +25,8 @@ check(short > 4 and short <= 8, "короткая заставка " .. short)
 check(R.deadline("full") <= full + 6 and R.deadline("short") <= short + 6, "матч не ждёт заставку дольше её длины и 6 с")
 check(#R.scenes("short") == 3 and R.scenes("short")[3].id == "go", "короткая: замки и «В бой!»")
 
+check(R.LAG < R.MARGIN, "на медленном телефоне показ успевает закончиться до срока")
+
 -- 2. Кому какая
 check(R.kind({ false }) == "full", "новичку полная")
 check(R.kind({ false, false }) == "full", "двум новичкам полная")

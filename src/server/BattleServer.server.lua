@@ -1060,7 +1060,8 @@ local function playMatch(m)
 	-- Заставка для новичков: история двух королей на своей карте (замки Королевства и Детей Полуночи), её можно
 	-- пропустить. Идёт до постройки матча. Упала — матч идёт без неё.
 	local storyShown = false
-	if MatchIntro.wantsStory(everyone(m)) then
+	-- Учебный матч полную не ждёт: новичок увидит её перед первым настоящим.
+	if m.botDifficulty ~= "tutorial" and MatchIntro.wantsStory(everyone(m)) then
 		storyShown = true
 		local storyFrom = os.clock()
 		local storyOk, storyErr = pcall(function()

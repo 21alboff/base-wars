@@ -47,13 +47,24 @@ local ctx = nil -- { part, floorAt, side } от MatchIntro.client.lua
 function Story.begin(context)
 	ctx = context
 	table.clear(actors)
+	Story.join()
+end
+
+-- Берёт в показ тех, кто доехал; опоздавшие встают в сцену, как только появятся
+function Story.join()
 	local folder = workspace:FindFirstChild("MatchIntroCast")
 	for _, m in ipairs(folder and folder:GetChildren() or {}) do
 		local role = m:GetAttribute("Role")
-		if role then
+		if role and not actors[role] then
 			actors[role] = { model = m, rig = Rig.new(m), feet = AWAY, pose = {} }
 		end
 	end
+end
+
+-- показ кончился: сервер убирает модели, ссылки на них не держим
+function Story.finish()
+	table.clear(actors)
+	ctx = nil
 end
 
 -- доехали ли все, кого построил сервер

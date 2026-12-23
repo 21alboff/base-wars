@@ -32,7 +32,8 @@ IntroEvent.Parent = remotes
 
 local watching = {} -- [Player] = "full" | "short"
 
-local function stopWatching(player)
+-- seen: досмотрел или пропустил сам. Показ, оборванный по сроку, просмотром не считается: покажем в другой раз.
+local function stopWatching(player, seen)
 	local kind = watching[player]
 	if not kind then
 		return
@@ -45,14 +46,16 @@ local function stopWatching(player)
 	pcall(function()
 		player.ReplicationFocus = nil -- карта снова подгружается вокруг героя
 	end)
-	if kind == "full" then
+	if kind == "full" and seen then
 		Profiles.update(player, function(data)
 			data.introSeen = true
 		end)
 	end
 end
 
-IntroEvent.OnServerEvent:Connect(stopWatching) -- не смотрит — в таблице его нет, лишние нажатия ничего не делают
+IntroEvent.OnServerEvent:Connect(function(player)
+	stopWatching(player, true)
+end) -- не смотрит — в таблице его нет, лишние нажатия ничего не делают
 
 local function persistent(model)
 	pcall(function()
@@ -201,7 +204,6 @@ function MatchIntro.story(players, sideOf, arena, aborted)
 			m:SetAttribute("Broken", true) -- ворота в заставке двигают сцены, а не GateDoors
 		end
 	end
-	folder:SetAttribute("Count", #folder:GetChildren()) -- клиент ждёт, пока доедут все
 	folder.Parent = workspace
 	-- Карта вокруг камеры приезжает на клиент: центр подгрузки едет по сценам с опережением
 	local focus = Instance.new("Part")
@@ -210,6 +212,7 @@ function MatchIntro.story(players, sideOf, arena, aborted)
 	focus.Size = Vector3.new(1, 1, 1)
 	focus.Position = Vector3.new(Rules.TABLE[1], Rules.DECK, 0)
 	focus.Parent = folder
+	folder:SetAttribute("Count", #folder:GetChildren()) -- клиент ждёт, пока доедут все
 	for _, p in ipairs(players) do
 		pcall(function()
 			p.ReplicationFocus = focus
