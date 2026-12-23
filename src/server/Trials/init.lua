@@ -463,7 +463,7 @@ local function giveReward(player, fight, seconds)
 	local level = fight.level
 	local def = Rules.Levels[level]
 	local lines = { string.format("Победа! %s за %s", def.name, formatTime(seconds)) }
-	if not ArenaRules.earned(fight.dealt[player] or 0, fight.total, #fight.members) then
+	if not ArenaRules.earned(fight.dealt[player] or 0, fight.total, fight.size) then
 		table.insert(lines, "Награды нет: вы почти не били босса. Нужна хотя бы четверть своей доли урона")
 		return lines
 	end
@@ -530,12 +530,29 @@ local function endFight(fight, win, reason)
 	task.delay(win and CHEER or FALLEN, closeFight, fight)
 end
 
+-- Все существа повержены
+local function won(fight)
+	if fight.intro or #fight.monsters == 0 then
+		return false
+	end
+	for _, m in ipairs(fight.monsters) do
+		if Monsters.alive(m) then
+			return false
+		end
+	end
+	return true
+end
+
 -- Игрок выбыл: погиб, вышел или ушёл в матч. Остальные бьются дальше.
 local function dropFighter(player, reason)
 	local s = sessions[player]
 	local fight = s and s.fight
 	if not fight or fight.over or not fight.inside[player] then
 		return
+	end
+	-- босс уже убит, но шаг боя ещё не наступил: сначала победа, потом уход (отчёт dot 183)
+	if won(fight) then
+		return endFight(fight, true)
 	end
 	fight.inside[player] = nil
 	if reason ~= "dead" then
@@ -634,6 +651,19 @@ local function startFight(level, group)
 		return -- пока ждали перенос, все вышли или погибли
 	end
 
+	fight.size = #members
+	-- кто-то вышел, пока ждали: сила и здоровье босса по тем, кто остался
+	local here = {}
+	for _, p in ipairs(members) do
+		if fight.inside[p] then
+			table.insert(here, (trialsOf(p)))
+		end
+	end
+	if #here < #members then
+		fight.size = #here
+		fight.power, fight.scale = ArenaRules.groupPower(here, level), ArenaRules.bossScale(#here)
+	end
+
 	local hp = Rules.packHp(level)
 	for idx, entry in ipairs(def.pack) do
 		local pos = (fight.arena.at * CFrame.new(Map.BOSS + Vector3.new(entry[2], 0, entry[3]))).Position
@@ -641,7 +671,7 @@ local function startFight(level, group)
 		local m = Monsters.spawn(entry[1], pos, fight.arena.floorY, fight.arena.model, fight.monsters, flank, hp[idx] * fight.scale.hp, idx)
 		m.home = pos
 		m.center, m.leash = fight.arena.at.Position, Map.LEASH
-		if #members > 1 then
+		if fight.size > 1 then
 			Monsters.scale(m, fight.scale)
 		end
 		m.model:SetAttribute("OwnBar", #def.pack > 1 or nil) -- у одиночного босса хватает полосы вверху экрана
@@ -858,6 +888,9 @@ function Trials.leave(player, toCFrame, silent)
 		return
 	end
 	dropFighter(player, "left")
+	if s.fight then
+		s.fight.fought[player] = nil -- павший раньше тоже ушёл: победа группы не догонит его в новой сессии
+	end
 	sessions[player] = nil
 	if s.spot then
 		spotOwner[s.spot] = nil
@@ -973,7 +1006,8 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 							end
 							broadcast(watchers(s.fight), target, troot.Position, shown or dealt, label, nil, player)
 						end
-					elseif own.spot then
+					elseif own.spot and struck == 0 then -- за взмах засчитывается один манекен
+						struck = 1
 						onDummyHit(player, s, own.spot, kind, combo, damage)
 					end
 				end
