@@ -561,7 +561,7 @@ function ArenaHD.arena(root, origin)
 			end
 			for _, x in ipairs({ 5.3, -5.3 }) do
 				if s % 2 == 0 then
-					put(root, "Statue", arc * P(x, -1, 0.5), ONE * 0.9)
+					put(root, "StatueFar", arc * P(x, -1, 0.5), ONE * 0.9)
 				else
 					put(root, "Banner", arc * P(x, 1.1, 12), S(0.85, 1, 0.8))
 				end

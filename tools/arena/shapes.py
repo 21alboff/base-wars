@@ -57,6 +57,14 @@ for i in range(1, 9): person(f'Crowd_{i}', f'Crowd_{i}_Up', UP[i % 2], .91); per
 person('Herald', 'Herald', {'LeftArm': (40, 0, 6), 'LeftForeArm': (66, 0, -24), 'Head': (6, 0, 0)}, 1.12, ('RightArm', 'RightForeArm', 'RightHand'))
 person('Herald', 'Emperor', {'LeftArm': (26, 0, 4), 'LeftForeArm': (58, 0, -40), 'RightArm': (96, 0, 10), 'RightForeArm': (24, 0, 10)}, 1.08)
 person('Trumpeter', 'Trumpeter', {'RightArm': (112, 0, 16), 'RightForeArm': (34, 0, 22), 'LeftArm': (28, 0, 4), 'LeftForeArm': (74, 0, -46)}, 1.08)
+# Облегчение: на вид то же, треугольников вдвое-втрое меньше. Огней в зале 78, цепей 40, манекенов 12; дальние статуи
+# на трибунах арены берут StatueFar. Ниже этих долей форма уже ломается (у статуи пропадает меч, у цепи рвутся звенья)
+def lighter(src, dst, ratio, skin):
+    drop(o for o in list(bpy.data.objects)); os_ = load(folder(src)); o = [o for o in os_ if o.type == 'MESH' and not o.name.startswith('Icosphere')][0]; bpy.context.view_layer.update()
+    me = o.data.copy(); me.transform(o.matrix_world); drop(os_); q = bpy.data.objects.new('light', me); sc.collection.objects.link(q); bpy.ops.object.select_all(action='DESELECT'); q.select_set(True); bpy.context.view_layer.objects.active = q
+    bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.mesh.remove_doubles(threshold=1e-5, use_sharp_edge_from_normals=True); bpy.ops.object.mode_set(mode='OBJECT')
+    m = q.modifiers.new('d', 'DECIMATE'); m.ratio = ratio; bpy.ops.object.modifier_apply(modifier='d'); me = q.data.copy(); bpy.data.objects.remove(q); export(dst, me, skin)
+for a_, b_, r_ in (('Flame', 'Flame', .3), ('ChainLong', 'ChainLong', .62), ('Dummy', 'Dummy', .5), ('DummyTint', 'DummyTint', .5), ('Statue', 'StatueFar', .42)): lighter(a_, b_, r_, rows[asset(a_)]['skin'])
 v3 = lambda v: '{ %.3f, %.3f, %.3f }' % tuple(x + 0. for x in v)
 with open(os.path.join(ROOT, 'src/shared/ArenaShapes.lua'), 'w') as f:
     f.write('-- ModuleScript "ArenaShapes" -> ReplicatedStorage.Shared\n-- Сетки арены и подземелья: габарит, его центр от нуля модели (перед в -Z) в стадах и общая картинка (ServerStorage).\n-- joint — плечо руки глашатая. Файл пишет tools/arena/shapes.py, расставляет сетки Server.Trials.ArenaHD.\nreturn {\n')

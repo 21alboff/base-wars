@@ -37,3 +37,5 @@
 
     python3 ../../tests/preview/render.py trials@hd /tmp/out > детали.txt
     python3 scene_game.py детали.txt up out kadr.jpg zal                            # виды: zal, prohod, galereya, kletka, ogr, vorota, lozha, podyom
+
+В конце `shapes.py` облегчает пламя, цепи, манекены и дальнюю статую (`StatueFar`), доли в функции `lighter`. Чего не видно за стенами зала, прячет клиент: `REACH` и `LAMPS` в `ArenaHub.client.lua`.

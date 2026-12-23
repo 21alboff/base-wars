@@ -282,8 +282,8 @@ local function showPad()
 		weak = (not weak or m.damage < weak.damage) and m or weak
 	end
 	padWho.Text = #names > 0 and string.format("%d из %d: %s", #names, pad.size, table.concat(names, ", ")) or ""
-	padPower.Text = #names > 1 and string.format("Все бьют с силой %d (%s) · здоровье босса ×%d", weak.damage, weak.name, #names)
-		or "Больше бойцов — крепче босс. Сила общая, по самому слабому"
+	padPower.Text = #names > 1 and string.format("Здоровье босса ×%d · сила %d, как у %s", #names, weak.damage, weak.name) -- длинное имя обрежется последним
+		or "Босс крепнет с группой, сила по слабейшему"
 	local boss = me and pad.members[1].id == player.UserId
 	for n, b in ipairs(padSizes) do
 		b.Visible = boss

@@ -3634,6 +3634,50 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			wall:Destroy()
 			skins:Destroy()
 		end
+		do -- чего не видно за стенами, то не рисуется; в лёгкой графике горят только ближние огни
+			local h, cam = workspace.TrialCorridors.Hypogeum, workspace.CurrentCamera
+			local made = {}
+			local function mesh(name, x)
+				local p = Instance.new("Part")
+				p:SetAttribute("Mesh", name)
+				p.Position = cam.CFrame.Position + Vector3.new(x, 0, 0)
+				local l = Instance.new("PointLight")
+				l.Enabled = true
+				l:SetAttribute("KeepInLite", true)
+				l.Parent = p
+				p.Parent = h
+				table.insert(made, p)
+				return p, l
+			end
+			local near, far, wall = mesh("Arena_Straw", 10), mesh("Arena_Straw", 100), mesh("Arena_Hypo_Pier_T", 100)
+			local lamps = {}
+			for i = 1, 6 do
+				local _, l = mesh("Arena_Torch", 1 + i)
+				lamps[i] = l
+			end
+			local Lite = require("LiteMode")
+			local was = Lite.isOn()
+			local function count()
+				local n = 0
+				for _, l in ipairs(lamps) do
+					n += l.Enabled and 1 or 0
+				end
+				return n
+			end
+			onPad(1) -- сервер пришлёт состояние
+			deliver()
+			Lite.set(true)
+			step(3)
+			local inLite = count()
+			check("ближняя мелочь видна, дальняя нет, стена видна", near.LocalTransparencyModifier ~= 1 and far.LocalTransparencyModifier == 1 and wall.LocalTransparencyModifier ~= 1)
+			Lite.set(false)
+			step(3)
+			check("огней в лёгкой графике " .. inLite .. ", в полной " .. count(), inLite == 4 and count() == 6)
+			Lite.set(was)
+			for _, p in ipairs(made) do
+				p:Destroy()
+			end
+		end
 		deliver()
 		do -- доски у арок и огонёк платформы у каждого игрока свои
 			data.trials.reached = 4
@@ -3668,7 +3712,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			onPad(hall)
 			deliver()
 			check("окно платформы: " .. (short == "g" and "не старший ждёт, видна общая сила" or "без группы силы не сравнивает"),
-				(string.find(w.Power.Text, "здоровье босса ×4") ~= nil) == (short == "g") and w.Wait.Visible == (short == "g"))
+				(string.find(w.Power.Text, "Здоровье босса ×4") ~= nil) == (short == "g") and w.Wait.Visible == (short == "g"))
 			check("окно платформы: старший видит кнопки под палец", short == "g" or w.Visible and w.Start.Visible and w.Size4.Visible and w.Friends.Visible
 				and w.Start.Size.Y.Offset >= 44 and w.Size1.Size.X.Offset >= 44 and w.Size.Y.Offset <= 180 and not w.Wait.Visible)
 			for _, o in ipairs(w:GetChildren()) do

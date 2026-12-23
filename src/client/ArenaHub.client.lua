@@ -237,6 +237,98 @@ RunService.Heartbeat:Connect(function()
 end)
 
 ------------------------------------------------------------------
+-- Чего в зале не видно, то не рисуем. Стены глухие, но Roblox всё равно рисует всё за ними: мелочь прячем за REACH.small
+-- стадов, обстановку соседних комнат за REACH.cell, кладку дальней половины галереи за REACH.wall.
+-- В лёгкой графике ещё горят только LAMPS ближних огней, а пламя сплошное: прозрачное дороже.
+------------------------------------------------------------------
+local REACH = { small = 60, cell = 90, thing = 125, wall = 150 }
+local FULL = 1.4 -- в полной графике видно дальше
+local LAMPS = 4
+local SMALL = { Arena_Straw = true, Arena_ChainLong = true, Arena_Chain = true, Arena_Amphora = true, Arena_Hypo_Sand = true, Arena_Bench = true }
+local PLAIN_FIRE = rgb(244, 134, 36)
+local shown = { root = nil, dirty = true, at = 0, list = {}, lamps = {}, lite = nil }
+
+local function collect(h)
+	shown.list, shown.lamps, shown.dirty, shown.lite = {}, {}, false, nil
+	for _, d in ipairs(h:GetDescendants()) do
+		if d:IsA("PointLight") and d:GetAttribute("KeepInLite") and d.Parent:IsA("BasePart") then
+			table.insert(shown.lamps, { light = d, pos = d.Parent.Position })
+		elseif d:IsA("BasePart") and d.Transparency < 1 then
+			local name = d:GetAttribute("Mesh")
+			local reach
+			if d:FindFirstAncestor("Sleepers") then
+				reach = REACH.cell
+			elseif name then
+				local tail = string.sub(name, -2)
+				reach = (SMALL[name] or string.find(name, "Weapon_", 1, true)) and REACH.small or (tail == "_T" or tail == "_F") and REACH.wall
+					or d:FindFirstAncestor("Cell") and REACH.cell or REACH.thing
+			end
+			if reach then
+				local fire = name == "Arena_Flame" and (d.Name == "Torch" and "outer" or "core") or nil
+				table.insert(shown.list, { part = d, pos = d.Position, reach = reach, fire = fire, color = d.Color, clear = d.Transparency })
+			end
+		end
+	end
+end
+
+local function thin(h)
+	if shown.root ~= h then
+		shown.root, shown.dirty = h, true
+		h.DescendantAdded:Connect(function(d)
+			if d:IsA("BasePart") or d:IsA("PointLight") then
+				shown.dirty = true
+			end
+		end)
+	end
+	local now = os.clock()
+	if shown.dirty and now - shown.at > 2 then
+		shown.at = now
+		for _, e in ipairs(shown.list) do -- вернуть пламени его вид, иначе запомним уже изменённый
+			if e.fire == "outer" then
+				e.part.Color, e.part.Transparency = e.color, e.clear
+			end
+		end
+		collect(h)
+	end
+	local lite, eye = LiteMode.isOn(), workspace.CurrentCamera.CFrame.Position
+	for _, e in ipairs(shown.list) do
+		if lite ~= shown.lite and e.fire == "outer" then
+			e.part.Color, e.part.Transparency = lite and PLAIN_FIRE or e.color, lite and 0 or e.clear
+		end
+		local hide = (e.pos - eye).Magnitude > e.reach * (lite and 1 or FULL) or lite and e.fire == "core"
+		if hide ~= e.hide then
+			e.hide = hide
+			e.part.LocalTransparencyModifier = hide and 1 or 0
+		end
+	end
+	if lite then
+		table.sort(shown.lamps, function(a, b)
+			return (a.pos - eye).Magnitude < (b.pos - eye).Magnitude
+		end)
+	end
+	for i, l in ipairs(shown.lamps) do
+		local on = not lite or i <= LAMPS
+		if l.light.Enabled ~= on then
+			l.light.Enabled = on
+		end
+	end
+	shown.lite = lite
+end
+
+local thinAt = 0
+RunService.Heartbeat:Connect(function()
+	local t = os.clock()
+	if t - thinAt < 0.35 or not state or not state.inside or state.arena then
+		return
+	end
+	thinAt = t
+	local h = hub()
+	if h and workspace.CurrentCamera then
+		thin(h)
+	end
+end)
+
+------------------------------------------------------------------
 -- Огонь дрожит, на слабом устройстве далёкий город за ареной не рисуется
 ------------------------------------------------------------------
 local flames, scanAt, step = {}, 0, 0
@@ -248,7 +340,7 @@ local function scan()
 	end
 	local place = not state.arena and hub() -- на арене огнём управляет показ боя (TrialBoss)
 	for _, p in ipairs(place and place:GetChildren() or {}) do
-		if p:IsA("MeshPart") and p.Name == "Torch" and (p.Position - cam.CFrame.Position).Magnitude < 70 then
+		if p:IsA("MeshPart") and p.Name == "Torch" and (p.Position - cam.CFrame.Position).Magnitude < (LiteMode.isOn() and 40 or 70) then
 			if not p:GetAttribute("Foot") then
 				p:SetAttribute("Foot", p.CFrame * CFrame.new(0, -p.Size.Y / 2, 0))
 				p:SetAttribute("Base", p.Size)
