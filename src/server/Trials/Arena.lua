@@ -194,11 +194,12 @@ function Arena.build(origin, parent, name)
 
 	buildGate(root, at)
 	Build.block(root, "Lid", v3(R * 2 + 8, 1, R * 2 + 8), at * CFrame.new(0, 62, 0))
-	if ArenaHD.ready() then
+	local hd = ArenaHD.ready()
+	if hd then
 		ArenaHD.arena(root, at)
 	end
 	root.Parent = parent
-	return { model = root, at = at, floorY = origin.Y, name = name }
+	return { model = root, at = at, floorY = origin.Y, name = name, hd = hd }
 end
 
 return Arena

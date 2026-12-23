@@ -116,6 +116,10 @@ local function takeArena()
 	while arenas[i] and arenas[i].busy do
 		i += 1
 	end
+	if arenas[i] and not arenas[i].hd and ArenaHD.ready() then -- запасная построена до того, как скачались модели
+		arenas[i].model:Destroy()
+		arenas[i] = nil
+	end
 	if not arenas[i] then
 		local col = math.floor(i / 2) * (i % 2 == 0 and 1 or -1)
 		arenas[i] = Arena.build(ARENA + Vector3.new(col * ARENA_STEP, 0, 0), folder, "Arena_" .. i)
@@ -517,7 +521,7 @@ local function endFight(fight, win, reason)
 		local seconds = os.clock() - fight.startedClock
 		for _, p in ipairs(fight.members) do -- павший, который успел побить босса, тоже победитель
 			local s = sessions[p]
-			if s and fight.fought[p] then
+			if s and fight.fought[p] == s then -- вышел и вошёл снова: сессия уже другая, старый бой её не касается
 				local lines = giveReward(p, fight, seconds)
 				refreshSpot(p)
 				sendState(p, { result = { win = true, text = table.concat(lines, "\n") } })
@@ -602,6 +606,39 @@ local function finishRage(fight)
 	end
 end
 
+-- Герой действительно стоит на арене, а не остался внизу
+local function arrived(player, fight)
+	local root = aliveRoot(player)
+	if not root then
+		return false
+	end
+	local rel = fight.arena.at:PointToObjectSpace(root.Position)
+	return Vector3.new(rel.X, 0, rel.Z).Magnitude <= Map.FLOOR + 5 and math.abs(rel.Y) < 40
+end
+
+-- Сила группы и здоровье босса по тем, кто в бою
+local function compose(fight, group)
+	local list, strongest = {}, 0
+	for i, p in ipairs(group) do
+		list[i] = trialsOf(p)
+		strongest = math.max(strongest, ArenaRules.power(list[i], fight.level))
+	end
+	local power, weak = ArenaRules.groupPower(list, fight.level)
+	fight.size, fight.power, fight.scale = #group, power, ArenaRules.bossScale(#group)
+	fight.weakest = strongest > power * 1.01 and (group[weak].DisplayName or group[weak].Name) or nil
+end
+
+-- Перенос не сработал: игрок остался внизу, бой идёт без него
+local function strand(player, fight)
+	fight.inside[player], fight.fought[player] = nil, nil
+	table.remove(fight.members, table.find(fight.members, player))
+	local s = sessions[player]
+	if s and s.fight == fight then
+		s.fight = nil
+		sendState(player, { result = { win = false, text = "Подъём на арену не удался. Встаньте на платформу ещё раз" } })
+	end
+end
+
 -- Платформа поехала: group — игроки, уровень каждому из них открыт (платформа других не берёт)
 local function startFight(level, group)
 	local members, list, full = {}, {}, false
@@ -616,61 +653,77 @@ local function startFight(level, group)
 		return
 	end
 	local def = Rules.Levels[level]
-	local power, weak = ArenaRules.groupPower(list, level)
-	local strongest = 0
 	local fight = {
 		level = level, members = members, inside = {}, fought = {}, dealt = {}, total = 0, skips = {}, skipped = 0,
-		monsters = {}, arena = takeArena(), power = power, scale = ArenaRules.bossScale(#members),
+		monsters = {}, arena = takeArena(),
 		startedClock = os.clock(),
 	}
 	fights[fight] = true
+	compose(fight, members)
 	fight.elixir = 0
 	for i, p in ipairs(members) do
 		local s = sessions[p]
 		s.fight, s.pad, s.refused = fight, nil, nil
-		fight.inside[p], fight.fought[p] = true, true
-		strongest = math.max(strongest, ArenaRules.power(list[i], level))
+		fight.inside[p], fight.fought[p] = true, s
 		local seen = introSeen[p] or {}
 		introSeen[p] = seen
 		-- камера ведёт показ, если хоть кто-то в группе видит этого босса впервые
 		full = full or (list[i].best[tostring(level)] == nil and not seen[level])
-		seen[level] = true
 		fight.elixir = math.max(fight.elixir, Rules.elixirBonus(list[i], level)) -- выпивается в beginFight: выход до боя его не тратит (отчёт dot 160)
 	end
-	fight.weakest = strongest > power * 1.01 and (members[weak].DisplayName or members[weak].Name) or nil
 	fight.intro = { full = full }
 	fight.limit = def.time + fight.elixir
 
 	-- перенос ждёт подгрузки мира до 5 с у каждого: ведём всех сразу и начинаем, когда готов последний
-	local waiting = #members
+	local waiting, count = #members, #members
 	for i, p in ipairs(members) do
 		local s = sessions[p]
 		task.spawn(function()
-			Heroes.teleport(p, fight.arena.at * Map.start(i, #members), function()
+			Heroes.teleport(p, fight.arena.at * Map.start(i, count), function()
 				return sessions[p] == s and s.fight == fight
 			end)
 			waiting -= 1
 		end)
 	end
 	local deadline = os.clock() + 7
-	while waiting > 0 and os.clock() < deadline do
+	-- функция переноса возвращается и тогда, когда никого не перенесла: верим только месту героя.
+	-- Все вернулись, а кого-то на арене нет — ещё секунда на случай запоздавшего положения.
+	local function missing()
+		for p in pairs(fight.inside) do
+			if not arrived(p, fight) then
+				return true
+			end
+		end
+		return false
+	end
+	while not fight.over and os.clock() < deadline and (waiting > 0 or missing()) do
+		if waiting == 0 then
+			deadline = math.min(deadline, os.clock() + 1)
+			waiting = -1
+		end
 		task.wait(0.1)
 	end
 	if fight.over then
 		return -- пока ждали перенос, все вышли или погибли
 	end
-
-	fight.size = #members
-	-- кто-то вышел, пока ждали: сила и здоровье босса по тем, кто остался
+	for _, p in ipairs(table.clone(members)) do
+		if fight.inside[p] and not arrived(p, fight) then
+			strand(p, fight)
+		end
+	end
+	if next(fight.inside) == nil then
+		return endFight(fight, false, "left")
+	end
+	-- кто-то вышел или не доехал, пока ждали: сила и здоровье босса по тем, кто остался
 	local here = {}
 	for _, p in ipairs(members) do
 		if fight.inside[p] then
-			table.insert(here, (trialsOf(p)))
+			table.insert(here, p)
+			introSeen[p][level] = true
 		end
 	end
-	if #here < #members then
-		fight.size = #here
-		fight.power, fight.scale = ArenaRules.groupPower(here, level), ArenaRules.bossScale(#here)
+	if #here < count then
+		compose(fight, here)
 	end
 
 	local hp = Rules.packHp(level)
@@ -897,9 +950,6 @@ function Trials.leave(player, toCFrame, silent)
 		return
 	end
 	dropFighter(player, "left")
-	if s.fight then
-		s.fight.fought[player] = nil -- павший раньше тоже ушёл: победа группы не догонит его в новой сессии
-	end
 	sessions[player] = nil
 	if s.spot then
 		spotOwner[s.spot] = nil
@@ -1066,6 +1116,7 @@ local function onCharacter(player, character)
 	local s = sessions[player]
 	if s then
 		-- Возродился после гибели в бою: снова к своему манекену, с оружием. Группа, если жива, бьётся дальше
+		dropFighter(player, "dead") -- героя сменили без гибели: прежний тоже выбыл
 		s.fight = nil
 		task.defer(function()
 			if sessions[player] == s and character.Parent then

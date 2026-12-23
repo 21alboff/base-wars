@@ -993,6 +993,7 @@ local function stepSeats()
 			Crowd.clear()
 		end
 	end
+	Crowd.refresh()
 end
 local function stepCrowd(dt)
 	stepSeats()
