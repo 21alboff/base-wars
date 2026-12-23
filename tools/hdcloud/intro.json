@@ -1,0 +1,13 @@
+{
+ "comment": "Действующие лица и вещи заставки матча. Их собирает intro_blender.py из моделей MakeHuman (без Meshy и кредитов), поэтому здесь только имена для загрузки: hdcloud.py upload tools/hdcloud/intro.json --out ПАПКА",
+ "items": [
+  {"name": "Intro_King"},
+  {"name": "Intro_Lord"},
+  {"name": "Intro_Advisor"},
+  {"name": "Intro_Recruit"},
+  {"name": "Intro_Sword"},
+  {"name": "Intro_DarkSword"},
+  {"name": "Intro_Shield"},
+  {"name": "Intro_Map"}
+ ]
+}

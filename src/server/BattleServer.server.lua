@@ -1032,6 +1032,27 @@ local function playMatch(m)
 			task.spawn(Heroes.teleport, p, lobbySpawn.CFrame + Vector3.new(0, 4, 0))
 		end
 	end
+	-- Заставка для новичков: история двух королей на своей карте (замки Королевства и Детей Полуночи), её можно
+	-- пропустить. Идёт до постройки матча. Упала — матч идёт без неё.
+	local storyShown = false
+	if MatchIntro.wantsStory(everyone(m)) then
+		storyShown = true
+		local storyFrom = os.clock()
+		local storyOk, storyErr = pcall(function()
+			Visuals.setRaces(MatchIntro.RACES[1], MatchIntro.RACES[2])
+			resetArena()
+			MatchIntro.story(everyone(m), function(p)
+				return teamSide(m, p)
+			end, arena, function()
+				return m.aborted
+			end)
+		end)
+		if not storyOk then
+			warn("Заставка матча: " .. tostring(storyErr))
+			MatchIntro.clear()
+		end
+		m.startedAt += os.clock() - storyFrom -- заставка не портит «самую быструю победу»
+	end
 	Visuals.setRaces(m.races[1], m.races[2]) -- замки перестраиваются, только если раса сменилась
 	resetArena()
 	fxQueue = {}
@@ -1070,20 +1091,22 @@ local function playMatch(m)
 			end
 			-- знамёна игроков у алтарей: алтари ставятся на первом ходу (BattleTurn)
 			pcall(Cosmetics.matchBanners, m.players)
-			-- Заставка: предыстория и как победить, её можно пропустить. Упала — матч идёт без неё.
-			local introFrom = os.clock()
-			local introOk, introErr = pcall(MatchIntro.play, everyone(m), function(p)
-				return teamSide(m, p)
-			end, m.races, function(e)
-				return Visuals.buildUnit(e, partCFrame(e), arena)
-			end, function()
-				return m.aborted
-			end)
-			if not introOk then
-				warn("Заставка матча: " .. tostring(introErr))
-				MatchIntro.clear()
+			-- Короткая заставка: чья Цитадель чья. Кто только что видел полную, идёт сразу к выбору класса.
+			if not storyShown then
+				local introFrom = os.clock()
+				local introOk, introErr = pcall(MatchIntro.play, everyone(m), function(p)
+					return teamSide(m, p)
+				end, m.races, function(e)
+					return Visuals.buildUnit(e, partCFrame(e), arena)
+				end, function()
+					return m.aborted
+				end)
+				if not introOk then
+					warn("Заставка матча: " .. tostring(introErr))
+					MatchIntro.clear()
+				end
+				m.startedAt += os.clock() - introFrom -- заставка не портит «самую быструю победу»
 			end
-			m.startedAt += os.clock() - introFrom -- заставка не портит «самую быструю победу»
 			-- Выбор класса и первой способности до первой волны (отчёт dot 65): не дольше classPickTime,
 			-- раньше, если все выбрали. В учебном матче класс не спрашиваем.
 			local heroes = matchHeroes(m)

@@ -381,4 +381,12 @@ return {
 	["Worker_Stable"] = { id = 122255354278440, yaw = 180 },
 	["Worker_Tavern"] = { id = 72407358990947, yaw = 180 },
 	["Worker_Winery"] = { id = 138740183781292, yaw = 180 },
+	["Intro_Advisor"] = { id = 71008454532990 },
+	["Intro_DarkSword"] = { id = 129029958637741 },
+	["Intro_King"] = { id = 113192668750761 },
+	["Intro_Lord"] = { id = 71993543901233 },
+	["Intro_Map"] = { id = 75181399570949 },
+	["Intro_Recruit"] = { id = 83830248813624 },
+	["Intro_Shield"] = { id = 128078575634994 },
+	["Intro_Sword"] = { id = 96940996327838 },
 }

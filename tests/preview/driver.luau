@@ -703,11 +703,35 @@ if SCENARIO == "matchintro" then
 	-- конца с проверками; если задана секунда — останавливается на ней, и render.py рисует этот кадр.
 	local r1, r2, kind, side, second = string.match(RACE or "", "^(%w+)%+(%w+):(%a+)(%d):?([%d%.]*)$")
 	r1, r2, kind, side, second = r1 or "Kingdom", r2 or "Pirates", kind or "full", tonumber(side or 1), tonumber(second or "")
-	local Rules, IntroGeo = require("MatchIntroRules"), Visuals.Geo
-	if second then
+	-- Полная заставка идёт на своей карте (Королевство против Детей Полуночи), расы матча ей не важны.
+	local Rules, IntroGeo, Bones = require("MatchIntroRules"), Visuals.Geo, require("IntroBones")
+	local full = kind == "full"
+	if full then
+		r1, r2 = Rules.STORY[1], Rules.STORY[2]
+	end
+	if second and not NO_WORLD then
 		Visuals.buildWorld()
 	end
 	Visuals.setRaces(r1, r2)
+	-- модели действующих лиц с их настоящими скелетами
+	local store = Instance.new("Folder")
+	store.Name, store.Parent = "HDModels", game:GetService("ServerStorage")
+	for name, spec in pairs(full and Bones or {}) do
+		local m = Instance.new("Model")
+		m.Name = name
+		local p = Instance.new("Part")
+		p.Size = Vector3.new(spec.size[1], spec.size[2], spec.size[3])
+		p.CFrame, p.Parent = CFrame.new(0, 0.5, 0), m
+		local made = {}
+		for _, b in ipairs(spec.bones) do
+			made[b[1]] = Instance.new("Bone")
+			made[b[1]].Name = b[1]
+		end
+		for _, b in ipairs(spec.bones) do
+			made[b[1]].Parent = made[b[2]] or p
+		end
+		m.Parent = store
+	end
 	local clock = 1000
 	os = setmetatable({ clock = function() return clock end }, { __index = os })
 	task.delay = function() end
@@ -738,14 +762,16 @@ if SCENARIO == "matchintro" then
 	end
 	local arena = Instance.new("Folder")
 	arena.Name, arena.Parent = "Arena", workspace
-	if second then
+	if second and not NO_WORLD then
 		local m = Sim.newMatch()
 		m.onSpawn = function(e)
-			if e.kind == "building" then
+			if e.kind == "building" and not (full and e.btype == "Citadel") then
 				Visuals.buildBuilding(e, arena)
 			end
 		end
 		Sim.buildBases(m)
+	end
+	if second or full then
 		Visuals.buildGates(arena)
 	end
 
@@ -835,25 +861,48 @@ if SCENARIO == "matchintro" then
 	local film, gui = pg:FindFirstChild("MatchIntroFilm"), pg:FindFirstChild("MatchIntro")
 	check(film.Enabled == false and gui.Enabled == false, "до матча заставки нет")
 
+	-- кости в превью не едут за моделью сами: ставим их в покой там, где сервер поставил модель
+	local function restBones()
+		for _, m in ipairs(full and workspace:FindFirstChild("MatchIntroCast"):GetChildren() or {}) do
+			local role = Rules.role(m.Name)
+			local spec = role and Bones[role.model]
+			if spec and m:GetAttribute("Role") then
+				local h = role.height or 0
+				local foot = m:GetPivot() * CFrame.new(0, 0, (role.fwd or 0) * h)
+				for _, b in ipairs(spec.bones) do
+					local r = b[4]
+					m:FindFirstChild(b[1], true).WorldCFrame = foot * CFrame.new(b[3][1] * h, b[3][2] * h, b[3][3] * h)
+						* CFrame.new(0, 0, 0, r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], r[9])
+				end
+			end
+		end
+	end
 	local over = nil
 	local aborted = false
 	local function begin()
 		over = false
 		me:SetAttribute("MatchSide", side)
 		task.spawn(function()
+			if full then
+				Intro.story({ me }, function(p) return p:GetAttribute("MatchSide") end, arena, function() return aborted end)
+				over = true
+				return
+			end
 			Intro.play({ me }, function(p) return p:GetAttribute("MatchSide") end, { r1, r2 }, function(e)
 				local pos = Vector3.new(e.x, IntroGeo.walkHeight(e.x, e.z) + e.size[2] / 2, e.z)
 				return Visuals.buildUnit(e, CFrame.lookAt(pos, pos + Vector3.new(e.fx, 0, 0)), arena)
 			end, function() return aborted end)
 			over = true
 		end)
+		restBones()
 	end
 	local function castLeft()
 		local n = 0
 		for _, m in ipairs(arena:GetChildren()) do
 			n += m:GetAttribute("IntroCast") and 1 or 0
 		end
-		return n
+		local roles = workspace:FindFirstChild("MatchIntroCast")
+		return n + (roles and #roles:GetChildren() or 0)
 	end
 	-- герой и окна такие, как были до заставки
 	local function restored(why)
@@ -867,7 +916,8 @@ if SCENARIO == "matchintro" then
 	end
 
 	begin()
-	check(castLeft() == 2 * #Rules.Cast, "актёры построены")
+	check(castLeft() == (full and #Rules.StoryCast[1] + #Rules.StoryCast[2] + #Rules.Roles + 3 or 2 * #Rules.Cast), "актёры построены: " .. castLeft())
+	check(not full or me.ReplicationFocus ~= nil, "карта подгружается вокруг камеры")
 	check(streamed == #Rules.scenes(kind), "места сцен запрошены заранее")
 	check(me:GetAttribute("MatchIntro") == kind, "вид заставки: " .. tostring(me:GetAttribute("MatchIntro")))
 	local said, t = {}, 0
@@ -890,13 +940,47 @@ if SCENARIO == "matchintro" then
 				windows.BattleUI.Enabled = true -- окно боя включило себя само
 			end
 		end
-		assert(t < 60, "заставка не кончается")
+		assert(t < 90, "заставка не кончается")
 	end
 	for _, w in ipairs(warned) do
 		print("-- НЕ ТАК: " .. w)
 		failed += 1
 	end
-	if second then
+	if second and full then
+		-- кадр полной: где стоит каждый и как повёрнуты его кости (детали и камеру печатает общая часть ниже)
+		local function put(cf)
+			local v = { cf:GetComponents() }
+			for i, x in ipairs(v) do
+				v[i] = string.format("%.4f", x)
+			end
+			return table.concat(v, ",")
+		end
+		for name, a in pairs(require("MatchIntroStory").actors) do
+			if a.feet.Position.Y > -100 then
+				local out = {}
+				for _, b in ipairs(a.rig and a.rig.order or {}) do
+					table.insert(out, b.name .. "=" .. put(a.feet * CFrame.new(b.at) * b.turn * b.rest))
+				end
+				print("-- role|" .. Rules.role(name).model .. "|" .. put(a.model:GetPivot()) .. "|" .. table.concat(out, ";"))
+			end
+		end
+		for _, m in ipairs(arena:GetChildren()) do
+			if m:GetAttribute("IntroCast") and m.PrimaryPart.Position.Y > -100 then
+				print("-- unit|" .. m:GetAttribute("Kind") .. "|" .. put(m.PrimaryPart.CFrame) .. "|" .. m.PrimaryPart.Size.Y)
+				m:Destroy()
+			end
+		end
+		for _, d in ipairs(workspace.MatchIntroProps:GetDescendants()) do
+			if d:IsA("ParticleEmitter") and d.Enabled and d.Rate > 0 then
+				print(string.format("-- smoke|%s|%s", put(d.Parent.CFrame), d.Name))
+			end
+		end
+		for _, m in ipairs(workspace:FindFirstChild("MatchIntroCast"):GetChildren()) do
+			if m:GetAttribute("Role") then
+				m:Destroy()
+			end
+		end
+	elseif second then
 		-- кадр: сварки в превью нет, поэтому детали ставим к корню сами
 		for _, m in ipairs({ body, workspace.MatchIntroProps:FindFirstChild("IntroHero") }) do
 			for _, p in ipairs(m:GetChildren()) do
@@ -924,12 +1008,19 @@ if SCENARIO == "matchintro" then
 		for _, p in ipairs(wolf:GetChildren()) do
 			p.Transparency = p.LocalTransparencyModifier
 		end
+	end
+	if second then
 		local e, a = cam.CFrame.Position, cam.CFrame.Position + cam.CFrame.LookVector * 20
 		print(string.format("-- spawn|%.2f,%.2f,%.2f|%.2f,%.2f,%.2f", e.X, e.Y, e.Z, a.X, a.Y, a.Z))
 		print("-- fov|" .. cam.FieldOfView)
+		print("-- up|" .. tostring(cam.CFrame.UpVector.X) .. "," .. tostring(cam.CFrame.UpVector.Y) .. "," .. tostring(cam.CFrame.UpVector.Z))
 	else
 		local scenes = Rules.scenes(kind)
-		check(#said == #scenes, "сказаны слова всех сцен: " .. #said)
+		local speaking = 0
+		for _, scene in ipairs(scenes) do
+			speaking += scene.text and 1 or 0
+		end
+		check(#said == speaking, "сказаны слова всех сцен: " .. #said)
 		check(math.abs(t - Rules.length(kind)) < 0.5, "длится сколько задумано: " .. t)
 		check(over and castLeft() == 0 and workspace:GetAttribute("MatchIntro") == nil and me:GetAttribute("MatchIntro") == nil, "сервер всё убрал")
 		check(data.introSeen == true and answers == 1, "метка в профиле, один ответ серверу")

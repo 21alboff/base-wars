@@ -192,7 +192,8 @@ local function setMusic(name)
 	if name == currentTrack then
 		return
 	end
-	local fade = Bank.MusicFade or 1.5
+	local entry = name and Bank.Music[name]
+	local fade = entry and entry.fade or Bank.MusicFade or 1.5
 	local old = currentTrack and tracks[currentTrack]
 	if old then
 		fadeTo(old, 0, fade)
@@ -206,7 +207,10 @@ local function setMusic(name)
 	currentTrack = name
 	local s = name and trackSound(name)
 	if s then
-		if not s.IsPlaying then
+		if entry.from then
+			s:Play()
+			s.TimePosition = entry.from -- музыка заставки каждый раз идёт с одного места, вместе со сценами
+		elseif not s.IsPlaying then
 			if s.IsPaused and s.TimePosition > 0 then
 				s:Resume()
 			else
@@ -259,6 +263,10 @@ local function lobbyRace()
 end
 
 local function pickMusic()
+	local intro = player:GetAttribute("IntroMusic")
+	if intro and Bank.Music[intro] then
+		return intro -- заставка матча: трек сцены ставит MatchIntro.client.lua
+	end
 	if player:GetAttribute("BossMusic") and player:GetAttribute("InTrials") then
 		return "Boss" -- бой в Коридоре: ставит TrialBoss с первого движения босса до конца боя
 	end
@@ -317,7 +325,16 @@ StateEvent.OnClientEvent:Connect(function(s)
 	setMusic(pickMusic())
 end)
 
-for _, name in ipairs({ "Race", "BossMusic", "InTrials" }) do
+-- полная заставка началась: её музыка скачивается заранее, пока экран ещё чёрный
+player:GetAttributeChangedSignal("MatchIntro"):Connect(function()
+	if Bank.MusicEnabled and player:GetAttribute("MatchIntro") == "full" then
+		for _, name in ipairs({ "IntroTense", "IntroDark", "IntroHero" }) do
+			trackSound(name)
+		end
+	end
+end)
+
+for _, name in ipairs({ "Race", "BossMusic", "InTrials", "IntroMusic" }) do
 	player:GetAttributeChangedSignal(name):Connect(function()
 		setMusic(pickMusic())
 	end)
