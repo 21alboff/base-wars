@@ -3338,6 +3338,24 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 	check("вход открыт из лобби", Trials.enter(A) == true and Trials.isInside(A) and A:GetAttribute("InTrials") == true)
 	local c = hub()
 	check("подземелье построено", c ~= nil)
+	do -- герой с низкими ногами (HipHeight 0,86) упирается в любую ступеньку: путь от входа до середины платформы ровный
+		local steps = 0
+		for _, d in ipairs(c:GetDescendants()) do
+			if d:IsA("BasePart") and d.CanCollide then
+				local y, z = d.Position.Y, d.Size
+				local top, low = y + z.Y / 2 - c:FindFirstChild("Floor").Position.Y - 1, y - z.Y / 2 - c:FindFirstChild("Floor").Position.Y - 1
+				if top > 0.05 and low < 5 then
+					for hall = 1, Map.CELLS do
+						for r = 70, 98, 0.5 do -- от решётки через арку в галерею
+							local at = d.CFrame:PointToObjectSpace((CFrame.new(0, 40, 1500) * Map.polar(Map.cellAngle(hall), r)).Position + Vector3.new(0, d.Position.Y - 40, 0))
+							steps += math.abs(at.X) < z.X / 2 + 1.5 and math.abs(at.Z) < z.Z / 2 + 1.5 and 1 or 0
+						end
+					end
+				end
+			end
+		end
+		check("к платформе ведёт ровный пол без ступенек (" .. steps .. ")", steps == 0)
+	end
 	local nParts, nSleep, lights = 0, 0, 0
 	local beds = c:FindFirstChild("Sleepers")
 	if RACE == "hd" then

@@ -165,11 +165,12 @@ local function buildCell(parent, at, hall)
 	Build.block(model, "BarsBlock", v3(bars + 1, TOP, 1), polar(Map.BARS, TOP / 2))
 	-- платформа на цепях, над ней люк, из него дневной свет арены
 	local P = Map.PAD
-	local pad = part(model, "Pad", v3(P, 0.5, P), at * Map.pad(hall) * CFrame.new(0, 0.25, 0), C.wood, M.WoodPlanks)
+	-- вровень с полом и без столкновений: герой с низкими ногами упирается даже в ступеньку 0,5
+	local pad = trim(model, "Pad", v3(P, 0.5, P), at * Map.pad(hall) * CFrame.new(0, -0.13, 0), C.wood, M.WoodPlanks)
 	pad:SetAttribute("Hall", hall)
-	trim(model, "PadGlow", v3(P + 1, 0.24, P + 1), at * Map.pad(hall) * CFrame.new(0, 0.12, 0), C.gold, M.Neon)
+	trim(model, "PadGlow", v3(P + 1, 0.24, P + 1), at * Map.pad(hall) * CFrame.new(0, -0.035, 0), C.gold, M.Neon)
 	for _, x in ipairs({ -1, 1 }) do
-		trim(model, "PadIron", v3(0.7, 0.2, P), at * Map.pad(hall) * CFrame.new(x * 3.2, 0.5, 0), C.iron, M.Metal)
+		trim(model, "PadIron", v3(0.7, 0.2, P), at * Map.pad(hall) * CFrame.new(x * 3.2, 0.06, 0), C.iron, M.Metal)
 		for _, z in ipairs({ -1, 1 }) do
 			round(model, "Chain", 0.35, TOP, at * Map.pad(hall) * CFrame.new(x * (P / 2 - 0.4), TOP / 2, z * (P / 2 - 0.4)), C.iron, M.Metal)
 		end

@@ -141,7 +141,7 @@ end
 local function strip(model, keep)
 	for _, d in ipairs(model:GetChildren()) do
 		if d:IsA("BasePart") and not keep[d.Name] then
-			if d.CanCollide or d:FindFirstChildOfClass("SurfaceGui") or d:FindFirstChildOfClass("ProximityPrompt") then
+			if d.CanCollide or d:GetAttribute("Hall") or d:FindFirstChildOfClass("SurfaceGui") or d:FindFirstChildOfClass("ProximityPrompt") then
 				d.Transparency = 1 -- надпись и кнопка видны и на невидимой детали
 			else
 				d:Destroy()
@@ -300,7 +300,7 @@ local function segment(root, at, i)
 		put(root, name, cf)
 	end
 	put(root, "Hypo_Floor", cf * P(0, 70, 0.04 + i % 2 * 0.03), S(1.45, 0.95, 1))
-	put(root, "Cell_Pad", cf * P(0, Map.PAD_AT, 0.02))
+	put(root, "Cell_Pad", cf * P(0, Map.PAD_AT, -0.42)) -- вровень с полом, над ним только заклёпки и кольца
 	for _, x in ipairs({ -5.5, 5.5 }) do
 		for _, y in ipairs({ 70, 81 }) do
 			for k = 0, 3 do
