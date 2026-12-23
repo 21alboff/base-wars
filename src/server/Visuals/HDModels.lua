@@ -797,7 +797,7 @@ end
 -- Его пишет tools/hdcloud/hdcloud.py после загрузки. На старте сервера модели скачиваются
 -- и кладутся в ServerStorage.HDModels под своими именами, дальше всё работает как с моделями из Studio.
 -- Модель, которая уже лежит в папке (положена в Studio), не заменяется.
-local BASE_ONLY = { Home_ = true, Isle_ = true, Work_ = true, Night_ = true, Lotus_ = true, Haven_ = true } -- модели только для своих баз
+local BASE_ONLY = { Home_ = true, Isle_ = true, Work_ = true, Night_ = true, Lotus_ = true, Haven_ = true, Arena_ = true } -- модели только для своих баз и для Арены
 function HDModels.loadAssets()
 	if not enabled() then
 		return 0

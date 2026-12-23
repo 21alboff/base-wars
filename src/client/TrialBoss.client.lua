@@ -640,7 +640,7 @@ local function startShow(state)
 		local herald = c:FindFirstChild("Herald")
 		local arm = herald and herald:FindFirstChild("ArmR")
 		if arm then
-			local shoulder = arm.CFrame * CFrame.new(0, 1, 0)
+			local shoulder = arm:GetAttribute("Shoulder") or arm.CFrame * CFrame.new(0, 1, 0)
 			s.herald = { arm = arm, shoulder = shoulder, rest = shoulder:Inverse() * arm.CFrame }
 		end
 	end
@@ -762,11 +762,12 @@ local function stepShow(s, dt)
 		if t < T.lift[2] + 0.1 then
 			local up = Vector3.new(0, s.rise, 0)
 			s.root.CFrame = s.stand + up
-			local hatch = arena() and arena():FindFirstChild("Lift")
+			local hatch = arena() and (arena():FindFirstChild("LiftSkin") or arena():FindFirstChild("Lift"))
 			if hatch and not s.lift then
 				s.hatch, s.hatchAt = hatch, hatch.CFrame
-				s.lift = ghost("Lift", hatch.Size, hatch.CFrame)
-				s.lift.Transparency, s.lift.Color, s.lift.Material = 0, hatch.Color, hatch.Material
+				s.lift = hatch:Clone()
+				s.lift.CanCollide, s.lift.LocalTransparencyModifier = false, 0
+				s.lift.Parent = fx
 				hatch.LocalTransparencyModifier = 1
 			end
 			if s.lift then

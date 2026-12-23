@@ -1,0 +1,11 @@
+{
+  "className": "MaterialVariant",
+  "properties": {
+    "BaseMaterial": "Sand",
+    "StudsPerTile": 32,
+    "MaterialPattern": "Regular",
+    "ColorMap": "rbxassetid://108564312090851",
+    "NormalMap": "rbxassetid://139440913129892",
+    "RoughnessMap": "rbxassetid://93879243623150"
+  }
+}

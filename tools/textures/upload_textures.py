@@ -25,6 +25,7 @@ MATERIALS = {
     "LobbySlateRoofTurn": ("ShinglesTurn", "Slate", 14),
     "LobbyPlanks": ("Planks", "WoodPlanks", 7),
     "NightRock": ("NightRock", "Rock", 52),  # стены и свод пещеры Детей Полуночи (Homes/MidnightLand.lua)
+    "ArenaSand": ("ArenaSand", "Sand", 32),  # песок арены гладиаторов (Trials/ArenaHD.lua)
     "RiverPebbles": ("Pebbles", "Salt", 15),  # дно рек: рельеф Salt, замену включает Visuals/TerrainGen.lua
 }
 
@@ -32,9 +33,13 @@ SKINS = {"HousesSkin": "Houses", "CastleSkin": "Castle", "TempleSkin": "Temple",
          "LotusSkin": "Lotus", "LotusRockSkin": "LotusRock", "LotusMoonSkin": "LotusMoon", "LotusFrostSkin": "LotusFrost",
          # база Детей Полуночи, надевает Homes/MidnightLand.lua
          "NightGateSkin": "NightGate", "NightTownSkin": "NightTown", "NightGhostSkin": "NightGhost",
-         "BankSkin": "Bank", "BankerSkin": "Banker", "StewardSkin": "Steward", "WorkerSkin": "Worker", "OgreSkin": "Ogre", "Ogre2Skin": "Ogre2", "StreetSkin": "Street", "PetsSkin": "Pets"}
+         "BankSkin": "Bank", "BankerSkin": "Banker", "StewardSkin": "Steward", "WorkerSkin": "Worker", "OgreSkin": "Ogre", "Ogre2Skin": "Ogre2", "StreetSkin": "Street", "PetsSkin": "Pets",
+         # арена гладиаторов и подземелье, лепит tools/arena, надевает Trials/ArenaHD.lua
+         "ArenaSkin": "Arena", "HypogeumSkin": "Hypogeum", "ArenaRingSkin": "ArenaRing", "ArenaPropsSkin": "ArenaProps", "ArenaPeopleSkin": "ArenaPeople",
+         "ArenaSmithSkin": "ArenaSmith", "ArenaStatueSkin": "ArenaStatue", "ArenaDummySkin": "ArenaDummy"}
 SEE_THROUGH = {"NightGhostSkin", "LotusFrostSkin"}  # прозрачность берётся из картинки
 # у этих картинок есть третья, маска свечения (окна, фонари, нефрит): в темноте и в бурю они светятся сами
+METAL = {"ArenaStatueSkin"}  # бронза: ещё две картинки, _metal и _rough
 GLOW = {"LotusSkin": 2.0, "LotusMoonSkin": 2.4}
 
 
@@ -94,6 +99,8 @@ def main(folder):
         if name in GLOW:
             maps["EmissiveMaskContent"] = {"Content": {"Uri": "rbxassetid://%d" % ids[tex + "_glow"]["id"]}}
             maps["EmissiveStrength"] = GLOW[name]
+        if name in METAL:
+            maps["MetalnessMap"], maps["RoughnessMap"] = ("rbxassetid://%d" % ids[tex + e]["id"] for e in ("_metal", "_rough"))
         if name in SEE_THROUGH:
             maps["AlphaMode"] = "Transparency"
         json.dump({"className": "SurfaceAppearance", "properties": maps}, open(os.path.join(out, name + ".model.json"), "w"), indent=2)

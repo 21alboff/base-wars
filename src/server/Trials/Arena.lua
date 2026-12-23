@@ -7,6 +7,7 @@
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Map = require(Shared:WaitForChild("ArenaMap"))
 local Build = require(script.Parent.Build)
+local ArenaHD = require(script.Parent.ArenaHD)
 
 local Arena = {}
 
@@ -155,6 +156,9 @@ function Arena.build(origin, parent, name)
 			for k = 1, top do
 				local r, y = Map.tier(k)
 				local h = Map.TIER_RISE + 2
+				if s == 0 and (k == 3 or k == 4) then
+					continue -- здесь ложа императора
+				end
 				part(root, "Tier", v3(2 * (r + Map.TIER_DEPTH) * TAN, h, Map.TIER_DEPTH + 0.4), side(s, r + Map.TIER_DEPTH / 2) * CFrame.new(0, y - h / 2 + lift, 0),
 					k % 2 == 0 and C.stone or C.light, M.Limestone)
 			end
@@ -176,20 +180,23 @@ function Arena.build(origin, parent, name)
 		end
 	end
 	-- ложа императора напротив ворот
-	local r1, y1 = Map.tier(2)
-	local box = at * Map.polar(0, r1 + 3) * CFrame.Angles(0, math.pi, 0)
-	part(root, "ImperialFloor", v3(13, 1, 9), box * CFrame.new(0, y1 + 0.6, 0), C.light, M.Limestone)
-	trim(root, "ImperialCloth", v3(13.4, 3, 0.3), box * CFrame.new(0, y1 - 0.4, -4.6), rgb(92, 40, 110), M.Fabric)
-	trim(root, "ImperialRoof", v3(14, 0.5, 9), box * CFrame.new(0, y1 + 11, 0), rgb(92, 40, 110), M.Fabric)
+	local box = at * Map.polar(0, Map.IMPERIAL) * CFrame.Angles(0, math.pi, 0) * CFrame.new(0, Map.IMPERIAL_Y, 0)
+	part(root, "ImperialFloor", v3(18, 4, 10), box * CFrame.new(0, -2, 4), C.light, M.Limestone)
+	trim(root, "ImperialCloth", v3(18.2, 2.4, 0.3), box * CFrame.new(0, -2, -1.2), rgb(92, 40, 110), M.Fabric)
+	trim(root, "ImperialRoof", v3(18.6, 0.8, 10.6), box * CFrame.new(0, 11.4, 3.9), rgb(92, 40, 110), M.Fabric)
 	for _, s in ipairs({ -1, 1 }) do
-		round(root, "ImperialPole", 0.7, 10, box * CFrame.new(s * 6.2, y1 + 6, -4), C.gold, M.Metal)
+		round(root, "ImperialPole", 1.2, 11, box * CFrame.new(s * 8.1, 5.5, -0.4), C.light, M.Limestone)
+		round(root, "ImperialPole", 1.2, 11, box * CFrame.new(s * 8.1, 5.5, 8), C.light, M.Limestone)
 	end
-	trim(root, "Throne", v3(3.4, 5, 1), box * CFrame.new(0, y1 + 3.6, 1.6), C.gold, M.Metal)
-	local emperor = figure(root, "Emperor", box * CFrame.new(0, y1 + 1.1, 0), rgb(112, 44, 132), C.gold)
-	round(emperor, "Laurel", 1.45, 0.3, box * CFrame.new(0, y1 + 7.05, 0), C.gold, M.Metal)
+	trim(root, "Throne", v3(3.4, 6, 1), box * CFrame.new(0, 3, 7), C.gold, M.Metal)
+	local emperor = figure(root, "Emperor", box * CFrame.new(0, 0.05, 1.4), rgb(112, 44, 132), C.gold)
+	round(emperor, "Laurel", 1.45, 0.3, box * CFrame.new(0, 6, 1.4), C.gold, M.Metal)
 
 	buildGate(root, at)
 	Build.block(root, "Lid", v3(R * 2 + 8, 1, R * 2 + 8), at * CFrame.new(0, 62, 0))
+	if ArenaHD.ready() then
+		ArenaHD.arena(root, at)
+	end
 	root.Parent = parent
 	return { model = root, at = at, floorY = origin.Y, name = name }
 end

@@ -151,6 +151,8 @@ MODULES = {
     "Trials": "src/server/Trials/init.lua",
     "Build": "src/server/Trials/Build.lua",
     "Hypogeum": "src/server/Trials/Hypogeum.lua",
+    "ArenaHD": "src/server/Trials/ArenaHD.lua",
+    "ArenaShapes": "src/shared/ArenaShapes.lua",
     "Arena": "src/server/Trials/Arena.lua",
     "ArenaMap": "src/shared/ArenaMap.lua",
     "ArenaRules": "src/shared/ArenaRules.lua",

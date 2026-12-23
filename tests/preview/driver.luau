@@ -3270,6 +3270,39 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			end
 			tpl.Parent = store
 		end
+		local meshes = table.clone(require("ArenaShapes"))
+		for name, size in pairs({ Lobby_CastleWall = { 58, 64, 12 }, Lobby_WallTower = { 22.1, 64, 22.1 }, Lobby_Keep = { 142.2, 285.4, 80.9 }, Lobby_BellTower = { 30, 146, 30 },
+			Lobby_Cathedral = { 96, 135, 88 }, Lobby_House = { 22.3, 39.3, 18.3 }, Lobby_House_2 = { 21.1, 39.2, 19.4 }, Lobby_House_3 = { 22.3, 39.3, 18.1 },
+			Lobby_House_4 = { 21.1, 39.2, 19.4 }, Lobby_HouseBig = { 39.4, 53.4, 34.1 }, Lobby_HouseBig_2 = { 39.4, 53.4, 34.1 }, Lobby_HouseBig_3 = { 39.4, 53.4, 34.1 } }) do
+			meshes[name] = { size = size } -- город за ареной собран из построек лобби
+		end
+		for name, sh in pairs(meshes) do -- сетки арены: загрузчик разворачивает их лицом назад
+			local tpl, mesh = Instance.new("Model"), Instance.new("MeshPart")
+			tpl.Name = name
+			tpl:SetAttribute("Yaw", 180)
+			mesh.Name = "Mesh"
+			mesh:SetAttribute("Mesh", name)
+			mesh.Size = Vector3.new(sh.size[1], sh.size[2], sh.size[3])
+			mesh.CFrame = CFrame.new(1, 2, 3) * CFrame.Angles(0, math.pi, 0)
+			mesh.Parent = tpl
+			tpl.Parent = store
+		end
+	end
+
+	-- trials@hd: постройка деталями для tools/arena/scene_game.py — строки «-- деталь|вид|имя|место|поворот|размер|цвет|светится»
+	local function dump(tag, root)
+		for _, p in ipairs(root:GetDescendants()) do
+			if p:IsA("BasePart") and p.Transparency < 0.9 then
+				local look = p:FindFirstChildOfClass("SurfaceAppearance")
+				local col, cf, sz = look and look.Color or p.Color, p.CFrame, p.Size
+				local r = { cf:GetComponents() }
+				print(string.format("-- деталь|%s|%s|%s|%.4f,%.4f,%.4f|%s|%.3f,%.3f,%.3f|%.3f,%.3f,%.3f|%s", tag, p:GetAttribute("Mesh") or tostring(p.Shape or "Block"), p.Name,
+					r[1], r[2], r[3], table.concat(r, ",", 4), sz.X, sz.Y, sz.Z, col.R, col.G, col.B, tostring(p.Material)))
+			elseif p:IsA("Light") then
+				local at = p.Parent.CFrame.Position
+				print(string.format("-- свет|%s|%s|%.2f,%.2f,%.2f|%.2f,%.2f,%.2f|%.1f|%.2f", tag, p.ClassName, at.X, at.Y, at.Z, p.Color.R, p.Color.G, p.Color.B, p.Range, p.Brightness))
+			end
+		end
 	end
 
 	check("вход закрыт, пока игрок в матче", (function()
@@ -3283,6 +3316,31 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 	check("подземелье построено", c ~= nil)
 	local nParts, nSleep, lights = 0, 0, 0
 	local beds = c:FindFirstChild("Sleepers")
+	if RACE == "hd" then
+		dump("hall", c)
+		local arena = require("Arena").build(Vector3.new(0, 110, 1500), workspace, "ArenaShow")
+		local seats = Instance.new("Folder")
+		local rng, models = Random.new(7), RS:FindFirstChild("ArenaModels")
+		check("зрители розданы клиенту в двух позах", models ~= nil and #models:GetChildren() == 16)
+		for _, at in ipairs(Map.seats(0.6)) do
+			local p = models:FindFirstChild("Arena_Crowd_" .. rng:NextInteger(1, 8) .. (rng:NextNumber() < 0.6 and "_Up" or "")):Clone()
+			p.CFrame = arena.at * at * p.CFrame
+			p.Parent = seats
+		end
+		dump("arena", arena.model)
+		dump("arena", seats)
+		local leaves, m = 0, arena.model
+		for _, d in ipairs(m:GetChildren()) do
+			leaves += d.Name == "GateLeaf" and d:FindFirstChild("Arena_Leaf") and 1 or 0
+		end
+		check("створки ворот, рука глашатая и платформа на месте", leaves == 2 and m.Herald.ArmR:GetAttribute("Shoulder") ~= nil and m:FindFirstChild("LiftSkin") ~= nil)
+		local nArena = 0
+		for _, d in ipairs(m:GetDescendants()) do
+			nArena += d:IsA("BasePart") and d.Transparency < 1 and 1 or 0
+		end
+		check("на арене не больше 900 видимых деталей (" .. nArena .. ")", nArena <= 900)
+		m:Destroy()
+	end
 	for _, d in ipairs(c:GetDescendants()) do
 		if d:IsA("BasePart") then
 			if d:IsDescendantOf(beds) then
@@ -3666,7 +3724,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		check("новое оружие в руке", body:FindFirstChild("TrialStick"):GetAttribute("Level") == 2)
 		do -- стойка за манекеном: имя, раса, своё оружие цветное, остальное тёмное
 			local rack = dummy.Parent.Rack:GetChildren()
-			check("на стойке десять видов оружия, на табличке имя", #rack == 20 and string.find(dummy.Parent.Plate.Sign.Text.Text, "Аня") ~= nil)
+			check("на стойке десять видов оружия, на табличке имя", #rack == (RACE == "hd" and 11 or 20) and string.find(dummy.Parent.Plate.Sign.Text.Text, "Аня") ~= nil)
 		end
 		check("при росте надпись над манекеном", last("Hit", function(d) return d.note and string.find(d.note, "Новое оружие") ~= nil end) ~= nil)
 
@@ -3700,7 +3758,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			for _, d in ipairs(c:GetDescendants()) do
 				n += d:IsA("BasePart") and 1 or 0
 			end
-			check("на арене не больше 520 деталей (" .. n .. ")", n <= 520)
+			check("на арене не больше 520 деталей (" .. n .. ")", n <= (RACE == "hd" and 900 or 520))
 		end
 		check("герой на подъёмнике, лицом к воротам", (root.Position - (c:GetAttribute("At") * CFrame.new(Map.LIFT)).Position).Magnitude < 5 and root.CFrame.LookVector.Z > 0.99)
 		for _, leaf in ipairs(c:GetChildren()) do

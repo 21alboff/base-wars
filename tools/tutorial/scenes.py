@@ -1,4 +1,4 @@
-"""Картинки слайдов первого входа в духе баннеров Roblox: матчи, своя база, Коридор. На каждой одно действие. Рендер Blender (Cycles)
+"""Картинки слайдов первого входа в духе баннеров Roblox: матчи, своя база, Арена. На каждой одно действие. Рендер Blender (Cycles)
 из моделей самой игры, помощник тот же, что у порталов лобби (tools/portals/scenes.py).
 
 Запуск: python3 tools/tutorial/scenes.py ПАПКА_МОДЕЛЕЙ ПАПКА_ВЫХОДА [кадр,кадр] [ширина] [сэмплов]
@@ -336,36 +336,31 @@ def base():
 
 
 def trials():
-    """Коридор: герой против тролля в тёмном зале."""
-    s = Shot((40, 34, 84), 0.006, (4, 30), (190, 196, 255), 1.3,
-             ((90, 76, 150), (56, 52, 120), (24, 26, 70), (120, 100, 200), (90, 80, 150), 0.0), (-130, 46), 0.4)
-    stone, wall = s.material("stone", (92, 88, 120), (122, 116, 150), 0.25, bump=0.1), s.material("wall", (58, 52, 96), (80, 72, 122), 0.2, bump=0.1)
-    s.ground(lambda x, y: -0.3, -60, 60, -10, 80, 10, s.flat((40, 38, 62)))
-    for i in range(12):
-        for j in range(-7, 8):
-            s.box(j * 5 + (i % 2) * 2.5, 6 + i * 5, -0.3, 4.9, 4.9, 0.6, stone, 0, 0.12)
-    s.box(0, 60, 15, 90, 2, 32, wall)
-    for sx in (-1, 1):
-        for x in (12, 25):
-            s.box(sx * x, 52, 1, 5, 5, 2, wall, 0, 0.3)
-            s.tube(sx * x, 52, 2, 1.9, 1.7, 26, wall, 32)
-        s.put("Prop_Brazier", sx * 7.4, 46, 0, 4.4)
-        s.light(sx * 7.4, 45, 6, (255, 140, 50), 1500)
-    gate = s.flat((0, 0, 0), 1)  # светящийся проход в глубине, в каменной арке
-    e = gate.node_tree.nodes["Principled BSDF"].inputs
-    e["Emission Color"].default_value, e["Emission Strength"].default_value = (*P.lin((132, 44, 255)), 1), 0.75
-    for r_, y, m in ((6.2, 58.8, stone), (4.7, 58.6, gate)):
-        v = [(r_, y, 0)] + [(r_ * math.cos(k / 32 * math.pi), y, 9 + r_ * math.sin(k / 32 * math.pi)) for k in range(33)] + [(-r_, y, 0)]
-        me = bpy.data.meshes.new("arch")
-        me.from_pydata(v, [], [tuple(range(len(v)))])
-        s.add(me, Matrix(), m)
-    s.light(0, 48, 12, (130, 80, 255), 2500, 3)
+    """Арена гладиаторов: герой против тролля на песке. Задник — готовый кадр ворот (tools/arena/scene_game.py) из arena/blender."""
+    s = Shot((226, 204, 168), 0.0006, (-26, 40), (255, 232, 190), 3.2,
+             ((255, 226, 176), (186, 206, 226), (110, 160, 214), (255, 226, 170), (255, 246, 226), 0.0), (-130, 46), 0.9)
+    sand = s.material("sand", (206, 164, 108), (228, 190, 132), 0.35, bump=0.25)
+    s.ground(lambda x, y: 0.05 * math.sin(x * 1.3 + math.sin(y)) + 0.04 * math.sin(y * 2.1 + x), -60, 60, -10, 60, 0.8, sand)
+    back = s.flat((0, 0, 0), 1)
+    nt = back.node_tree
+    b = nt.nodes["Principled BSDF"]
+    t = nt.nodes.new("ShaderNodeTexImage")
+    t.image = bpy.data.images.load(os.path.join(P.SRC, "arena/blender/zadnik.jpg"))
+    nt.links.new(t.outputs[0], b.inputs["Emission Color"])
+    b.inputs["Emission Strength"].default_value = 0.85
+    w, y, low = 82, 60, -11.5  # ширина задника, глубина и насколько его низ уходит под песок
+    h = w * t.image.size[1] / t.image.size[0]
+    me = bpy.data.meshes.new("back")
+    me.from_pydata([(-w / 2, y, low), (w / 2, y, low), (w / 2, y, low + h), (-w / 2, y, low + h)], [], [(0, 1, 2, 3)])
+    uv = me.uv_layers.new()
+    for i, c in enumerate(((0, 0), (1, 0), (1, 1), (0, 1))):
+        uv.data[i].uv = c
+    s.add(me, Matrix(), back)
     fighter(s, -5.2, 21, 66, (102, 132), -20, 26, 6)
     s.put("Creep_Troll", 4.8, 24, 0, 7.4, -42)
-    s.light(-1, 6, 11, (255, 236, 214), 5200, 3)
-    s.light(11, 30, 8, (255, 120, 50), 1500, 2)
-    s.light(-12, 28, 8, (130, 110, 255), 1500, 2)
-    aim(s, (0, 0, 3.6), (0, 22, 3.3), 17.5, 21, 0.14, 0.7)
+    s.light(-1, 6, 11, (255, 236, 214), 3600, 3)
+    s.light(11, 30, 8, (255, 170, 90), 1200, 2)
+    aim(s, (0, 0, 3.6), (0, 22, 3.3), 17.5, 21, 0.14, -0.1)
     return s
 
 

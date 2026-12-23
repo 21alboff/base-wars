@@ -33,6 +33,7 @@ local HandGrip = require(Shared:WaitForChild("HandGrip"))
 local Build = require(script.Build)
 local Hypogeum = require(script.Hypogeum)
 local Arena = require(script.Arena)
+local ArenaHD = require(script.ArenaHD)
 local Monsters = require(script.Monsters)
 
 local Server = script.Parent
@@ -45,7 +46,7 @@ local Trials = {}
 -- Далеко за краем карты, чтобы карта не подгружалась и не отнимала кадры. Арены стоят в ряд над подземельем.
 local HUB = Vector3.new(0, 40, 1500)
 local ARENA = Vector3.new(0, 110, 1500)
-local ARENA_STEP = 400
+local ARENA_STEP = 1000 -- вокруг каждой арены стоит город
 
 ------------------------------------------------------------------
 -- Remote-события
@@ -96,6 +97,14 @@ local function buildHub()
 	for i, spot in ipairs(hub.spots) do
 		owners[spot.dummy] = { spot = i }
 	end
+	ArenaHD.whenReady(function() -- подробные модели поверх деталей: сразу или когда скачаются
+		ArenaHD.hall(hub)
+		ArenaHD.share()
+		for _, spot in ipairs(hub.spots) do
+			spot.level = nil -- оружие на стойке сменить на подробное
+			Hypogeum.dressSpot(spot, spot.owner)
+		end
+	end)
 	hub.exitPrompt.Triggered:Connect(function(who)
 		Trials.leave(who)
 	end)

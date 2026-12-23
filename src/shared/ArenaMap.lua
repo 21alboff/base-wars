@@ -20,7 +20,7 @@ local rad, sin, cos = math.rad, math.sin, math.cos
 ------------------------------------------------------------------
 -- Подземелье
 ------------------------------------------------------------------
-ArenaMap.CEILING = 18
+ArenaMap.CEILING = 21.6
 ArenaMap.RING_IN, ArenaMap.RING_OUT = 84, 100 -- галерея: внутренняя и внешняя стена
 ArenaMap.CELL_BACK = 56 -- задняя стена комнаты с платформой
 ArenaMap.BARS = 67 -- решётка, за которой спит босс
@@ -61,22 +61,25 @@ end
 -- Места бойцов в главной комнате: рамка у стены, лицом в комнату. Манекен перед стойкой, боец перед манекеном.
 ArenaMap.DUMMY_AT = 8
 ArenaMap.STAND_AT = 13
+ArenaMap.BAY = 23.2 -- пролёт свода; в каждом пролёте стены две ниши бойцов в 5.7 от середины
 ArenaMap.Spots = {}
 do
-	local h = ArenaMap.HALL
-	local order = { 4, 5, 3, 6, 2, 7, 1, 8 } -- сначала середина, напротив выхода
-	for _, i in ipairs(order) do
-		table.insert(ArenaMap.Spots, CFrame.new(-49 + 14 * (i - 1), 0, h.z0) * CFrame.Angles(0, math.pi, 0))
+	local h, bay = ArenaMap.HALL, ArenaMap.BAY
+	for _, x in ipairs({ bay - 5.7, bay + 5.7, 2 * bay - 5.7, 2 * bay + 5.7 }) do -- сначала ближе к статуе, напротив выхода
+		for _, s in ipairs({ -1, 1 }) do
+			table.insert(ArenaMap.Spots, CFrame.new(s * x, 0, h.z0) * CFrame.Angles(0, math.pi, 0))
+		end
 	end
-	for _, s in ipairs({ -1, 1 }) do
-		for _, z in ipairs({ -89, -103 }) do
-			table.insert(ArenaMap.Spots, CFrame.new(s * h.x, 0, z) * CFrame.Angles(0, s * math.pi / 2, 0))
+	for _, x in ipairs({ bay - 5.7, bay + 5.7 }) do -- ещё четыре у стены по сторонам от выхода
+		for _, s in ipairs({ -1, 1 }) do
+			table.insert(ArenaMap.Spots, CFrame.new(s * x, 0, h.z1))
 		end
 	end
 end
 ArenaMap.SPAWN = CFrame.new(0, 0, -72) -- вход из лобби, лицом к манекенам
-ArenaMap.EXIT = CFrame.new(0, 0, -62)
-ArenaMap.SELLER = CFrame.new(-30, 0, -65.5) -- огр за прилавком, лицом в комнату
+ArenaMap.EXIT = CFrame.new(0, 0, -60.5)
+ArenaMap.SELLER = CFrame.new(-50.5, 0, -101) * CFrame.Angles(0, rad(-84), 0) -- огр за прилавком у левой стены, лицом в комнату
+ArenaMap.PASSAGE = { z = -71.5, half = 7.5 } -- проходы из комнаты в галерею: середина и половина ширины
 
 ------------------------------------------------------------------
 -- Арена
@@ -93,6 +96,8 @@ ArenaMap.GATE = Vector3.new(0, 0, 47) -- порог ворот
 ArenaMap.GATE_W, ArenaMap.GATE_H = 18, 19
 ArenaMap.TUNNEL = 22 -- глубина тёмного хода за воротами
 ArenaMap.HERALD = Vector3.new(0, 25.5, 45.5) -- пол балкона над воротами
+ArenaMap.IMPERIAL = 56.7 -- ложа императора напротив ворот: расстояние от центра, пол и ряды, которые она занимает
+ArenaMap.IMPERIAL_Y = 17
 ArenaMap.LEASH = 45 -- дальше от центра существо не уходит
 
 -- Где стоит герой на подъёмнике: i из n, лицом к воротам
@@ -122,7 +127,7 @@ function ArenaMap.seats(share)
 		local r, y = ArenaMap.tier(k)
 		r += ArenaMap.TIER_DEPTH * 0.55
 		for s = 0, ArenaMap.SIDES - 1 do
-			if not ArenaMap.isGateSide(s) then
+			if not ArenaMap.isGateSide(s) and not (s == 0 and k > 1) then -- за ложей императора никто не сидит
 				local half = r * math.tan(math.pi / ArenaMap.SIDES)
 				local n = math.floor(half * 2 / 2.7)
 				local cf = ArenaMap.polar(ArenaMap.sideAngle(s), r) * CFrame.Angles(0, math.pi, 0)

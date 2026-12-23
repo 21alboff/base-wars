@@ -1,0 +1,377 @@
+{
+ "comment": "Арена гладиаторов и подземелье под ней: слеплены скриптами tools/arena, без Meshy и кредитов. Картинки общие, см. ArenaShapes.lua. Подготовка: tools/arena/shapes.py, загрузка: hdcloud.py upload tools/hdcloud/arena.json --out ПАПКА",
+ "items": [
+  {
+   "name": "Arena_Amphora",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Anvil",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Arcade",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Awning",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Banner",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Barrel",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Bench",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Brazier",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Cell_Back",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Cell_Bars",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Cell_Pad",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Cell_Roof",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Cell_Side",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Cell_SideL",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Chain",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_ColumnS",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Crowd_1",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Crowd_1_Up",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Crowd_2",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Crowd_2_Up",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Crowd_3",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Crowd_3_Up",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Crowd_4",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Crowd_4_Up",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Crowd_5",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Crowd_5_Up",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Crowd_6",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Crowd_6_Up",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Crowd_7",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Crowd_7_Up",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Crowd_8",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Crowd_8_Up",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Drape",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Dummy",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_DummyBoss",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_DummyTint",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Emperor",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Flame",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Gate",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Grindstone",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Herald",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_HeraldArm",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Hypo_Fill",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Hypo_Floor",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Hypo_Pedestal",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Hypo_Pier",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Hypo_Plinth",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Hypo_RibX",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Hypo_RibY",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Hypo_Sand",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Hypo_Step",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Hypo_Vault",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Hypo_WallShrine",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Hypo_WallTwin",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Imperial",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Leaf",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Mast",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Ogre_Smith",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Pane",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_PaneBars",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Pilaster",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Plaque",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Rack",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Rail",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Ring_Floor",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Ring_Front",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Ring_MouthL",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Ring_MouthR",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Ring_Out",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Ring_Rib",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Ring_Vault",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Ring_WedgeL",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Ring_WedgeR",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Stair",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Stall",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Statue",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Straw",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Tier",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Torch",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Trophy",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Trumpeter",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Wall",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_WallGrate",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Weapon_1",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Weapon_10",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Weapon_2",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Weapon_3",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Weapon_4",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Weapon_5",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Weapon_6",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Weapon_7",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Weapon_8",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Weapon_9",
+   "yaw": 180
+  }
+ ]
+}

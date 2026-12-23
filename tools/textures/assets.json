@@ -1,4 +1,80 @@
 {
+ "ArenaDummy_color": {
+  "id": 131018194343500,
+  "sha": "a2ea2557a178a2dd"
+ },
+ "ArenaDummy_normal": {
+  "id": 123705172431188,
+  "sha": "afa8959d25408ab9"
+ },
+ "ArenaPeople_color": {
+  "id": 99632647683074,
+  "sha": "41a7a7c5c0dc295e"
+ },
+ "ArenaPeople_normal": {
+  "id": 139816841905422,
+  "sha": "72ab735bfe8af08c"
+ },
+ "ArenaProps_color": {
+  "id": 71579008422302,
+  "sha": "9d8200f7fd78d713"
+ },
+ "ArenaProps_normal": {
+  "id": 83381785843385,
+  "sha": "35c19aefe8047dd3"
+ },
+ "ArenaRing_color": {
+  "id": 115100682807400,
+  "sha": "26c3e03b7cd67150"
+ },
+ "ArenaRing_normal": {
+  "id": 88436977950014,
+  "sha": "ab4d73f53bba57a6"
+ },
+ "ArenaSand_color": {
+  "id": 108564312090851,
+  "sha": "7621bb8c36d4b812"
+ },
+ "ArenaSand_normal": {
+  "id": 139440913129892,
+  "sha": "c162080431eba11a"
+ },
+ "ArenaSand_rough": {
+  "id": 93879243623150,
+  "sha": "abbdca09afe1a24a"
+ },
+ "ArenaSmith_color": {
+  "id": 101982508735543,
+  "sha": "60a0958cfa65657b"
+ },
+ "ArenaSmith_normal": {
+  "id": 116890414239943,
+  "sha": "931489a89a777ff7"
+ },
+ "ArenaStatue_color": {
+  "id": 116787195230594,
+  "sha": "2cfea05ef02a2e55"
+ },
+ "ArenaStatue_metal": {
+  "id": 129869070950745,
+  "sha": "e2c808e626d433bd"
+ },
+ "ArenaStatue_normal": {
+  "id": 70575383404371,
+  "sha": "34f5ab179e603659"
+ },
+ "ArenaStatue_rough": {
+  "id": 128919567351921,
+  "sha": "9f6dd4581fb4a7af"
+ },
+ "Arena_color": {
+  "id": 138668572174063,
+  "sha": "720082f1a8633fa9"
+ },
+ "Arena_normal": {
+  "id": 103823504834390,
+  "sha": "c46d5c308c3546c0"
+ },
  "AshlarTurn_color": {
   "id": 74949213554638,
   "sha": "ee9f8555df581c16"
@@ -98,6 +174,14 @@
  "Houses_normal": {
   "id": 114400014418381,
   "sha": "8afc8c8b7cc3fb88"
+ },
+ "Hypogeum_color": {
+  "id": 107493088042612,
+  "sha": "0b41ac5299838ac4"
+ },
+ "Hypogeum_normal": {
+  "id": 112629259861650,
+  "sha": "3e33b374f74fec33"
  },
  "Island_color": {
   "id": 77949175312998,
@@ -460,8 +544,8 @@
   "sha": "6ae57e74084bc01b"
  },
  "Slide_trials": {
-  "id": 104610243430295,
-  "sha": "880e4537e08041e6"
+  "id": 92209527847829,
+  "sha": "b06efb816322327a"
  },
  "Steward_color": {
   "id": 94178722688755,

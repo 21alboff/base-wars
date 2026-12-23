@@ -8,6 +8,7 @@ local Map = require(Shared:WaitForChild("ArenaMap"))
 local Rules = require(Shared:WaitForChild("TrialRules"))
 local Races = require(Shared:WaitForChild("Races"))
 local Build = require(script.Parent.Build)
+local ArenaHD = require(script.Parent.ArenaHD)
 
 local Hypogeum = {}
 
@@ -60,15 +61,19 @@ local function buildSpot(parent, cf)
 	model.Parent = parent
 	trim(model, "Mat", v3(10, 0.1, 13), cf * CFrame.new(0, 0.05, -9.5), C.sand, M.Sand)
 	-- стойка у стены: доска, полки, столбы; оружие кладёт dressSpot
-	part(model, "RackBoard", v3(11, 8.4, 0.5), cf * CFrame.new(0, 4.2, -0.4), C.darkWood, M.WoodPlanks)
+	part(model, "RackBoard", v3(9, 8.4, 0.5), cf * CFrame.new(0, 4.2, -0.4), C.darkWood, M.WoodPlanks)
 	for _, y in ipairs({ 1.1, 4.7 }) do
-		trim(model, "RackShelf", v3(11.4, 0.4, 1.4), cf * CFrame.new(0, y, -1), C.wood, M.Wood)
+		trim(model, "RackShelf", v3(9.4, 0.4, 1.4), cf * CFrame.new(0, y, -1), C.wood, M.Wood)
 	end
-	for _, x in ipairs({ -5.8, 5.8 }) do
+	for _, x in ipairs({ -4.8, 4.8 }) do
 		part(model, "RackPost", v3(0.8, 9.4, 1.2), cf * CFrame.new(x, 4.7, -0.7), C.wood, M.Wood)
 	end
-	local plate = trim(model, "Plate", v3(10, 2.6, 0.4), cf * CFrame.new(0, 10.8, -0.6), C.darkWood, M.Wood)
-	trim(model, "PlateRim", v3(10.6, 3.2, 0.3), cf * CFrame.new(0, 10.8, -0.4), C.bronze, M.Metal)
+	-- табличка висит на цепях перед столбами, чтобы её было видно сбоку
+	local plate = trim(model, "Plate", v3(8.4, 2.2, 0.3), cf * CFrame.new(0, 12.9, -3.7), C.darkWood, M.Wood)
+	trim(model, "PlateRim", v3(8.8, 2.6, 0.2), cf * CFrame.new(0, 12.9, -3.55), C.bronze, M.Metal)
+	for _, x in ipairs({ -2.9, 2.9 }) do
+		trim(model, "PlateChain", v3(0.2, 4, 0.2), cf * CFrame.new(x, 15.9, -3.6), C.iron, M.Metal)
+	end
 	local text = Build.sign(plate, Enum.NormalId.Front, "", 44)
 	local ground = cf * CFrame.new(0, 0, -Map.DUMMY_AT)
 	local dummy = buildDummy(model, ground)
@@ -88,8 +93,15 @@ function Hypogeum.dressSpot(spot, owner)
 	spot.text.TextColor3 = owner and rgb(255, 226, 160) or rgb(170, 150, 120)
 	local race = owner and Races.List[owner.race]
 	local color = race and rgb(race.color[1], race.color[2], race.color[3])
+	spot.owner = owner
 	for _, name in ipairs({ "Tunic", "Shield", "Crest" }) do
-		spot.dummy:FindFirstChild(name).Color = color or name == "Tunic" and FREE or C.red
+		local p = spot.dummy:FindFirstChild(name)
+		if p then
+			p.Color = color or name == "Tunic" and FREE or C.red
+		end
+	end
+	if spot.hd then
+		ArenaHD.tint(spot, color or FREE)
 	end
 	local level = owner and owner.weapon or 0
 	if spot.level == level then
@@ -100,10 +112,14 @@ function Hypogeum.dressSpot(spot, owner)
 	if not owner then
 		return
 	end
+	if spot.hd then
+		ArenaHD.rack(spot, level)
+		return
+	end
 	-- десять видов оружия по порядку: своё блестит, до остального ещё расти
 	for i in ipairs(Rules.Weapons) do
 		local col, row = (i - 1) % 5, i <= 5 and 0 or 1
-		Build.weapon(spot.rack, spot.cf * CFrame.new((col - 2) * 2.1, row == 0 and 5.1 or 1.4, -1.3) * CFrame.Angles(math.rad(5), 0, 0), i, i <= level)
+		Build.weapon(spot.rack, spot.cf * CFrame.new((col - 2) * 1.8, row == 0 and 5.1 or 1.4, -1.3) * CFrame.Angles(math.rad(5), 0, 0), i, i <= level)
 	end
 end
 
@@ -130,10 +146,10 @@ local function buildCell(parent, at, hall)
 	end
 	part(model, "Wall", v3(W, TOP - 14, 2), polar(Map.RING_IN, 14 + (TOP - 14) / 2), C.stone, M.Sandstone)
 	Build.vault(model, polar(Map.RING_IN), W, H)
-	local plaque = trim(model, "Plaque", v3(13, 3.2, 0.5), polar(Map.RING_IN, 16.2) * CFrame.new(0, 0, -1.5), C.dark, M.Slate)
+	local plaque = trim(model, "Plaque", v3(8.6, 1.9, 0.5), polar(Map.RING_IN, 16.75) * CFrame.new(0, 0, -1.24), C.dark, M.Slate)
 	Build.sign(plaque, Enum.NormalId.Front, Map.roman(hall) .. " · " .. Rules.Levels[hall].name, 54, C.gold)
 	-- у арки справа доска: её текст у каждого игрока свой (ArenaHub)
-	local board = trim(model, "Board", v3(7, 4.6, 0.4), polar(Map.RING_IN, 5.7, 12.2) * CFrame.new(0, 0, -1.3), C.darkWood, M.WoodPlanks)
+	local board = trim(model, "Board", v3(7, 4.2, 0.4), polar(Map.RING_IN, 5.7, 12.4) * CFrame.new(0, 0, -1.3), C.darkWood, M.WoodPlanks)
 	Build.sign(board, Enum.NormalId.Front, "", 40)
 	Build.torch(model, polar(Map.RING_IN, 6.6, -11.4) * CFrame.new(0, 0, -1), hall % 2 == 1 and "keep" or true)
 	-- задняя стена
@@ -229,55 +245,67 @@ function Hypogeum.build(origin, parent)
 	part(root, "Ceiling", v3(212, 2, z2 - z0 + 4), at * CFrame.new(0, TOP + 1, (z0 - 4 + z2) / 2), C.dark, M.Cobblestone)
 
 	-- главная комната
-	local open = -83 -- до этой черты боковые стены, дальше проём в галерею
+	local gap = Map.PASSAGE -- проходы в боковых стенах ведут в галерею
+	local near, open = gap.z + gap.half, gap.z - gap.half
 	wall("Wall", v3(-w, 0, z0 - 1), v3(w, 0, z0 - 1))
 	local corner = Map.RING_IN / math.cos(math.rad(Map.CELL_STEP / 2)) * math.sin(math.rad(45))
 	wall("Wall", v3(-corner, 0, z1 + 1), v3(corner, 0, z1 + 1))
 	local out = Map.RING_OUT / math.cos(math.rad(Map.CELL_STEP / 2)) * math.sin(math.rad(45))
 	for _, s in ipairs({ -1, 1 }) do
 		wall("Wall", v3(s * (w + 1), 0, z0), v3(s * (w + 1), 0, open))
-		wall("Wall", v3(s * (w + 1), 0, open), v3(s * out, 0, -out))
-		-- вход в галерею: столбы и балка
-		for _, z in ipairs({ open + 1.6, z1 - 1.6 }) do
-			part(root, "Pillar", v3(3.4, TOP, 3.4), at * CFrame.new(s * w, TOP / 2, z), C.light, M.Limestone)
+		wall("Wall", v3(s * (w + 1), 0, -84), v3(s * out, 0, -out))
+		-- вход в галерею: простенок, столбы и балка
+		part(root, "Wall", v3(2, TOP, z1 - near), at * CFrame.new(s * (w + 1), TOP / 2, (z1 + near) / 2), C.stone, M.Sandstone)
+		for _, z in ipairs({ open - 0.6, near + 0.6 }) do
+			part(root, "Pillar", v3(2.6, 7.6, 1.6), at * CFrame.new(s * (w + 0.9), 3.8, z), C.light, M.Limestone)
 		end
-		part(root, "Lintel", v3(3, 3.4, z1 - open), at * CFrame.new(s * w, TOP - 1.7, (z1 + open) / 2), C.light, M.Limestone)
-		local way = trim(root, "WayBoard", v3(0.4, 2.2, 13), at * CFrame.new(s * (w - 1.8), TOP - 1.8, (z1 + open) / 2), C.darkWood, M.Wood)
+		part(root, "Lintel", v3(2, TOP - 15.1, near - open), at * CFrame.new(s * (w + 1), (TOP + 15.1) / 2, gap.z), C.light, M.Limestone)
+		Build.vault(root, at * CFrame.new(s * (w + 1), 0, gap.z) * CFrame.Angles(0, math.pi / 2, 0), gap.half * 2, 7.6)
+		local way = trim(root, "WayBoard", v3(0.3, 1.8, 10), at * CFrame.new(s * (w - 0.9), 18.4, gap.z), C.darkWood, M.Wood)
 		Build.sign(way, s < 0 and Enum.NormalId.Right or Enum.NormalId.Left, s > 0 and "Арки I – V" or "Арки VI – X", 50, C.gold)
 	end
 	-- колонны, балки под потолком, песчаная дорожка от входа к манекенам
-	for _, x in ipairs({ -36, -14, 14, 36 }) do
-		part(root, "Column", v3(3.6, TOP, 3.6), at * CFrame.new(x, TOP / 2, -92), C.light, M.Limestone)
-		trim(root, "ColumnFoot", v3(4.8, 1.2, 4.8), at * CFrame.new(x, 0.6, -92), C.dark, M.Limestone)
-		trim(root, "ColumnHead", v3(4.8, 1.2, 4.8), at * CFrame.new(x, TOP - 2.4, -92), C.dark, M.Limestone)
+	for _, x in ipairs({ -34.8, -11.6, 11.6, 34.8 }) do
+		part(root, "Column", v3(4, TOP, 4), at * CFrame.new(x, TOP / 2, -91), C.light, M.Limestone)
+		trim(root, "ColumnFoot", v3(5.6, 1.2, 5.6), at * CFrame.new(x, 0.6, -91), C.dark, M.Limestone)
+		trim(root, "ColumnHead", v3(5.6, 1.2, 5.6), at * CFrame.new(x, TOP - 2.4, -91), C.dark, M.Limestone)
 		trim(root, "Beam", v3(1.6, 1.8, z1 - z0), at * CFrame.new(x, TOP - 0.9, (z0 + z1) / 2), C.darkWood, M.Wood)
-		Build.torch(root, at * CFrame.new(x, 8, -93.8), (x == -14 or x == 36) and "keep" or true)
-		Build.torch(root, at * CFrame.new(x, 8, -90.2) * CFrame.Angles(0, math.pi, 0))
+		Build.torch(root, at * CFrame.new(x, 8, -93), (x == -11.6 or x == 34.8) and "keep" or true)
+		Build.torch(root, at * CFrame.new(x, 8, -89) * CFrame.Angles(0, math.pi, 0))
 	end
 	trim(root, "Path", v3(14, 0.08, 46), at * CFrame.new(0, 0.04, -85), C.sand, M.Sand)
+	-- столбы свода у стен
+	for i = 0, 5 do
+		local x = (i - 2.5) * Map.BAY
+		for _, z in ipairs({ z0, z1 }) do
+			part(root, "Pillar", v3(4, TOP, 4), at * CFrame.new(x, TOP / 2, z), C.light, M.Limestone)
+		end
+	end
+	for _, s in ipairs({ -1, 1 }) do
+		part(root, "Pillar", v3(4, TOP, 4), at * CFrame.new(s * w, TOP / 2, -91), C.light, M.Limestone)
+	end
+	-- помост со статуей гладиатора напротив выхода и жаровни по сторонам
+	part(root, "StatueStep", v3(14.8, 1.6, 5), at * CFrame.new(0, 0.8, z0 + 2.2), C.light, M.Limestone)
+	part(root, "Pedestal", v3(6.8, 3.1, 5), at * CFrame.new(0, 3.1, z0), C.light, M.Limestone)
+	trim(root, "StatueBody", v3(2.4, 5, 1.6), at * CFrame.new(0, 7.1, z0 + 0.2), C.bronze, M.Metal)
+	trim(root, "StatueShield", v3(2.4, 3.4, 0.4), at * CFrame.new(-1.6, 7, z0 + 1.4), C.bronze, M.Metal)
+	ball(root, "StatueHead", 1.6, at * CFrame.new(0, 10.4, z0 + 0.2), C.bronze, M.Metal)
+	for _, s in ipairs({ -1, 1 }) do
+		part(root, "BrazierLeg", v3(2, 4.4, 2), at * CFrame.new(s * 9, 2.2, -116.5), C.iron, M.Metal)
+		Build.light(ball(root, "Torch", 2, at * CFrame.new(s * 9, 5.4, -116.5), C.fire, M.Neon), C.fire, 24, 1.8, true)
+	end
 	-- выход в лобби: арка в северной стене
 	local exit = at * Map.EXIT
-	Build.vault(root, exit * CFrame.new(0, 0, 1.6), 9, 7, C.light)
-	for _, x in ipairs({ -5.6, 5.6 }) do
-		part(root, "Pillar", v3(2.2, 7, 2.6), exit * CFrame.new(x, 3.5, 1.6), C.light, M.Limestone)
-	end
-	local veil = trim(root, "ExitVeil", v3(9, 11, 0.4), exit * CFrame.new(0, 5.5, 1.7), rgb(120, 170, 255), M.Neon)
+	Build.vault(root, exit * CFrame.new(0, 0, 0.6), 11.2, 9.4, C.light)
+	local veil = trim(root, "ExitVeil", v3(11, 14.6, 0.3), exit * CFrame.new(0, 7.3, 0.9), rgb(120, 170, 255), M.Neon)
 	veil.Transparency = 0.35
-	local exitBoard = trim(root, "ExitBoard", v3(8, 2, 0.4), exit * CFrame.new(0, 14.6, 0.7), C.darkWood, M.Wood)
+	local exitBoard = trim(root, "ExitBoard", v3(7, 1.7, 0.3), exit * CFrame.new(0, 18.4, -0.4), C.darkWood, M.Wood)
 	Build.sign(exitBoard, Enum.NormalId.Front, "Выход", 60)
 	local exitPrompt = Build.prompt(veil, "Выйти в лобби", "Арена гладиаторов")
-	-- красные полотнища и слова над комнатой
-	for _, x in ipairs({ -50, -12, 12, 50 }) do
-		trim(root, "Banner", v3(4.4, 10, 0.2), at * CFrame.new(x, 11, z1 - 0.3), C.red, M.Fabric)
-		trim(root, "BannerRim", v3(4.4, 0.7, 0.3), at * CFrame.new(x, 6.2, z1 - 0.35), C.gold, M.Fabric)
-		round(root, "BannerSun", 2.4, 0.15, at * CFrame.new(x, 12, z1 - 0.45) * CFrame.Angles(math.rad(90), 0, 0), C.gold, M.Metal)
-	end
-	local motto = trim(root, "Motto", v3(26, 3, 0.4), at * CFrame.new(32, 14, z1 - 0.3), C.dark, M.Slate)
+	exitPrompt.MaxActivationDistance = 12
+	-- слова над статуей
+	local motto = trim(root, "Motto", v3(14, 1.8, 0.3), at * CFrame.new(0, 18.4, z0 + 0.9) * CFrame.Angles(0, math.pi, 0), C.dark, M.Slate)
 	Build.sign(motto, Enum.NormalId.Front, "Идущие на бой приветствуют тебя", 60, C.gold)
-	for _, x in ipairs({ 26, 38 }) do -- скамьи под словами
-		part(root, "Bench", v3(9, 1.2, 2.4), at * CFrame.new(x, 1.4, z1 - 2.6), C.wood, M.Wood)
-		trim(root, "BenchLeg", v3(7, 0.9, 1.4), at * CFrame.new(x, 0.45, z1 - 2.6), C.dark, M.Limestone)
-	end
 
 	-- галерея: наружная стена, факелы напротив простенков
 	for i = 0, Map.CELLS + 1 do

@@ -58,13 +58,6 @@
    }
   },
   {
-   "name": "Intro_104610243430295",
-   "className": "SurfaceAppearance",
-   "properties": {
-    "ColorMap": "rbxassetid://104610243430295"
-   }
-  },
-  {
    "name": "PortalArt_105112869753040",
    "className": "SurfaceAppearance",
    "properties": {
@@ -909,6 +902,13 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://92187488886532"
+   }
+  },
+  {
+   "name": "Intro_92209527847829",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://92209527847829"
    }
   },
   {

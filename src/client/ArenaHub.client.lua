@@ -11,6 +11,7 @@ local Map = require(Shared:WaitForChild("ArenaMap"))
 local Rules = require(Shared:WaitForChild("TrialRules"))
 local Bosses = require(Shared:WaitForChild("TrialBosses"))
 local LightDirector = require(script.Parent:WaitForChild("LightDirector"))
+local LiteMode = require(script.Parent:WaitForChild("LiteMode"))
 
 local player = Players.LocalPlayer
 local StateEvent = ReplicatedStorage:WaitForChild("TrialRemotes"):WaitForChild("State")
@@ -138,4 +139,115 @@ RunService.Heartbeat:Connect(function()
 	moves.ArmL = CFrame.Angles(math.rad(10 + 3 * breath), 0, math.rad(-4 - 2 * breath)) * moves.ArmL
 	moves.ArmR = CFrame.Angles(math.rad(6 + 3 * breath), 0, math.rad(4 + 2 * breath)) * moves.ArmR
 	Bosses.bend(ogre.bones, moves)
+end)
+
+------------------------------------------------------------------
+-- Подробная модель огра (Server.Trials.ArenaHD): дышит, следит за покупателем, моргает, шевелит ушами
+------------------------------------------------------------------
+-- поза у прилавка: кость → поворот вокруг осей модели, градусы (вбок-вперёд X, вокруг себя Y)
+local SMITH = { RightArm = { 48, 0 }, RightForeArm = { 34, 24 }, LeftArm = { 22, 0 }, LeftForeArm = { 62, -22 }, Jaw = { -4, 0 } }
+local smith = nil -- { model, bones = { [имя] = { bone, rest } }, turn }
+
+local function bendSmith(t, look)
+	local breath = math.sin(t * 1.7)
+	local blink = math.max(0, math.sin(t * 0.9 + math.sin(t * 0.37) * 2) * 30 - 29)
+	local extra = {
+		Spine = { 1.4 * breath, look * 0.25 },
+		Head = { 2.2 * math.sin(t * 0.8), look * 0.75 },
+		RightArm = { 3 * breath, 0 }, LeftArm = { -3 * breath, 0 },
+		RightLid = { -62 * blink, 0 }, LeftLid = { -62 * blink, 0 },
+		RightEar = { 0, 9 * math.max(0, math.sin(t * 2.3) - 0.6) * 2.5 }, LeftEar = { 0, -9 * math.max(0, math.sin(t * 1.9) - 0.6) * 2.5 },
+	}
+	for name, b in pairs(smith.bones) do
+		local base, add = SMITH[name], extra[name]
+		if base or add then
+			local x, y = (base and base[1] or 0) + (add and add[1] or 0), (base and base[2] or 0) + (add and add[2] or 0)
+			b.bone.Transform = b.rest:Inverse() * CFrame.Angles(0, math.rad(y), 0) * CFrame.Angles(math.rad(x), 0, 0) * b.rest
+		end
+	end
+end
+
+RunService.Heartbeat:Connect(function()
+	if not state or not state.inside or state.arena then
+		return
+	end
+	local h = hub()
+	local model = h and h:FindFirstChild("OgreSmith")
+	local frame, cam = model and model:GetAttribute("Frame"), workspace.CurrentCamera
+	if not frame or not cam or (cam.CFrame.Position - frame.Position).Magnitude > 100 then
+		return
+	end
+	if not smith or smith.model ~= model or not smith.bones.Head then
+		smith = { model = model, bones = {}, turn = 0 }
+		for _, d in ipairs(model:GetDescendants()) do
+			if d:IsA("Bone") then
+				smith.bones[d.Name] = { bone = d, rest = frame:ToObjectSpace(d.WorldCFrame).Rotation }
+			end
+		end
+	end
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	local goal = 0
+	if root then
+		local rel = frame:PointToObjectSpace(root.Position)
+		if rel.Z < -2 and rel.Magnitude < 40 then
+			goal = math.clamp(math.deg(math.atan2(-rel.X, -rel.Z)), -48, 48)
+		end
+	end
+	smith.turn += (goal - smith.turn) * 0.08
+	bendSmith(os.clock(), smith.turn)
+end)
+
+------------------------------------------------------------------
+-- Огонь дрожит, на слабом устройстве далёкий город за ареной не рисуется
+------------------------------------------------------------------
+local flames, scanAt, step = {}, 0, 0
+local function scan()
+	table.clear(flames)
+	local all, cam = workspace:FindFirstChild("TrialCorridors"), workspace.CurrentCamera
+	if not all or not cam then
+		return
+	end
+	local place = not state.arena and hub() -- на арене огнём управляет показ боя (TrialBoss)
+	for _, p in ipairs(place and place:GetChildren() or {}) do
+		if p:IsA("MeshPart") and p.Name == "Torch" and (p.Position - cam.CFrame.Position).Magnitude < 70 then
+			if not p:GetAttribute("Foot") then
+				p:SetAttribute("Foot", p.CFrame * CFrame.new(0, -p.Size.Y / 2, 0))
+				p:SetAttribute("Base", p.Size)
+			end
+			table.insert(flames, { part = p, size = p:GetAttribute("Base"), foot = p:GetAttribute("Foot"), seed = p.Position.X * 3.1 + p.Position.Z * 1.7 })
+		end
+	end
+	local lite = LiteMode.isOn() and 1 or 0
+	for _, a in ipairs(all:GetChildren()) do
+		local city = a:FindFirstChild("CityFar")
+		for _, d in ipairs(city and city:GetDescendants() or {}) do
+			if d:IsA("BasePart") then
+				d.LocalTransparencyModifier = lite
+			end
+		end
+	end
+end
+
+RunService.Heartbeat:Connect(function()
+	if not state or not state.inside then
+		return
+	end
+	local t = os.clock()
+	if t - scanAt > 2 then
+		scanAt = t
+		scan()
+	end
+	if t - step < (LiteMode.isOn() and 0.12 or 0.05) then
+		return
+	end
+	step = t
+	for _, f in ipairs(flames) do
+		if f.part.Parent then
+			local up = 1 + 0.13 * math.sin(t * 9 + f.seed) + 0.09 * math.sin(t * 15.3 + f.seed * 2)
+			local wide = 1 - (up - 1) * 0.5
+			f.part.Size = f.size * Vector3.new(wide, up, wide)
+			f.part.CFrame = f.foot * CFrame.new(0, f.size.Y * up / 2, 0) * CFrame.Angles(0.06 * math.sin(t * 6 + f.seed), 0, 0.06 * math.sin(t * 7.3 + f.seed))
+		end
+	end
 end)
