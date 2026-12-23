@@ -41,6 +41,8 @@ function require(m)
 	local name = m.__module
 	if name == "LiteMode" then
 		loaded.LiteMode = loaded.LiteMode or { isOn = function() return false end, get = function(_, d) return d end, Changed = { Connect = function() end } }
+	elseif name == "OneWindow" then
+		loaded.OneWindow = loaded.OneWindow or { any = function() return false end }
 	elseif not loaded[name] then
 		loaded[name] = MODULES[name]()
 	end

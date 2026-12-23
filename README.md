@@ -78,6 +78,7 @@ src/shared/SkillPoses.lua          — позы этих движений по �
 src/client/StrikeFx.lua            — движок света для боя: серпы, ленты, купола, молнии, осколки из лучей (Beam), шипы, вихрь, цветок и листья; картинки рисует и загружает tools/textures/make_fx.py; в лёгкой графике предел 90 лучей вместо 280
 src/client/HitPunch.lua            — сочное попадание: белая вспышка цели, искры по ходу удара, отлёт с наклоном, хлопок на кубики при гибели; зовут HeroCombat, BattleFX и CreepLife
 src/client/SkillShow.lua           — постановка каждой способности трёх классов и ударов серии; ролики без Studio: node tests/preview/skillshow.mjs папка
+src/shared/WalkBob.lua             — покачивание камеры в такт шагам, при беге сильнее; числа — Config.Graphics.WalkBob, прикладывает CombatFeel (проверяет tests/walkbob.luau)
 src/shared/LevelUpRules.lua        — показ опыта и нового уровня героя: наполнение полоски, пауза перед взрывом, прибавка (проверяет tests/levelup.luau)
 src/client/XpShow.lua              — опыт, каким его видит игрок: ждёт шарики и праздник; окно выбора усиления открывается после него
 src/client/LevelUpFX.client.lua    — шарики опыта, свечение, конфетти, надпись «УРОВЕНЬ N!» и прибавка; столб света и кольца — LevelShow.lua (проверка: render.py levelup)

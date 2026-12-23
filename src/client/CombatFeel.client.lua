@@ -10,6 +10,7 @@
 --      летающие сферы оставляют огненный след.
 --      Зрелище поверх этого (вихрь и листья в замахе, шипы, огненный тесак и смерч в ударе) — в ZoneShow.
 --   4. Посох: вспышка у навершия при выстреле и всплеск искр там, где заряд погас.
+--   5. Ходьба: камера слегка покачивается в такт шагам, при беге заметнее (счёт — Shared.WalkBob).
 -- Только картинка у этого игрока: ничего не шлёт на сервер и правила боя не меняет.
 -- Камера двигается поверх камеры Roblox и в начале следующего кадра возвращается назад, поэтому
 -- повороты не копятся и не сбивают управление. Config.Graphics.CameraShake = 0 выключает движения камеры.
@@ -19,11 +20,14 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local Debris = game:GetService("Debris")
+local GuiService = game:GetService("GuiService")
 
 local LiteMode = require(script.Parent:WaitForChild("LiteMode"))
 local Zone = require(script.Parent:WaitForChild("ZoneShow"))
+local OneWindow = require(script.Parent:WaitForChild("OneWindow"))
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
+local WalkBob = require(Shared:WaitForChild("WalkBob"))
 local Geo = require(Shared:WaitForChild("MapGeo")).new(Config)
 local heroRemotes = ReplicatedStorage:WaitForChild("HeroRemotes")
 local HitEvent = heroRemotes:WaitForChild("Hit")
@@ -195,6 +199,49 @@ rumbleEvent.Name = "Rumble"
 rumbleEvent.Event:Connect(addRumble)
 rumbleEvent.Parent = fxFolder
 
+------------------------------------------------------------------
+-- 5. Покачивание при ходьбе
+------------------------------------------------------------------
+local bobRules = WalkBob.new(G.WalkBob)
+local bob = bobRules.state()
+
+local function shown(guiName, frameName)
+	local pg = player:FindFirstChild("PlayerGui")
+	local g = pg and pg:FindFirstChild(guiName)
+	local f = g and g:FindFirstChild(frameName)
+	return f ~= nil and g.Enabled and f.Visible
+end
+
+-- Открыто окно, которое игрок читает: лобби и замок, прокачка армии, выбор умения, меню Roblox
+local function reading()
+	return GuiService.MenuIsOpen or OneWindow.any() or shown("BattleUI", "ChoicePanel") or shown("SkillsModal", "Pick")
+end
+
+-- Сдвиг камеры от шагов в этом кадре или nil. Заставка, показ босса и облёт замка ведут камеру сами
+-- (CameraType не Custom): там покачивания нет сразу, без затухания.
+local function walkBob(dt, shaking)
+	local cam = workspace.CurrentCamera
+	local character = myCharacter()
+	local hum = character and character:FindFirstChildOfClass("Humanoid")
+	local root = myRoot()
+	if SHAKE <= 0 or GuiService.ReducedMotionEnabled or not cam or not hum or not root
+		or cam.CameraType ~= Enum.CameraType.Custom or cam.CameraSubject ~= hum then
+		bob.weight = 0
+		return nil
+	end
+	local v = root.AssemblyLinearVelocity
+	local push = hum.CameraOffset -- дрожь от обвала башни (BattleFX); подъём камеры в бою с боссом — это Y
+	local side, up, tilt = bobRules.step(bob, dt, {
+		-- по скорости, а не только по кнопке: герой, упёршийся в стену, не шагает
+		moving = hum.Health > 0 and hum.MoveDirection.Magnitude > 0.1 and hum.FloorMaterial ~= Enum.Material.Air
+			and v.X * v.X + v.Z * v.Z > 9,
+		run = player:GetAttribute("Sprinting") == true,
+		quiet = shaking or math.abs(push.X) + math.abs(push.Z) > 0.03 or reading(),
+		zoom = (cam.CFrame.Position - cam.Focus.Position).Magnitude,
+	})
+	return side and CFrame.new(side, up, 0) * CFrame.Angles(0, 0, math.rad(tilt))
+end
+
 -- до камеры Roblox: убираем прошлое добавление
 RunService:BindToRenderStep("CombatFeelUndo", Enum.RenderPriority.First.Value, function()
 	local cam = workspace.CurrentCamera
@@ -229,7 +276,10 @@ RunService:BindToRenderStep("CombatFeelApply", Enum.RenderPriority.Last.Value, f
 		local k = rumble.power * math.min(1, (rumble.untilT - now) * 3)
 		offset = CFrame.new(rng:NextNumber(-1, 1) * k, rng:NextNumber(-1, 1) * k, 0)
 	end
-	if math.abs(r) < 0.01 and math.abs(p) < 0.01 and math.abs(fov) < 0.01 and now >= rumble.untilT then
+	-- пока экран трясёт от удара, шаги затихают: два движения сразу не складываются
+	local shaking = now < rumble.untilT or math.abs(r) > 0.4 or math.abs(p) > 0.4
+	local step = walkBob(dt, shaking)
+	if not step and math.abs(r) < 0.01 and math.abs(p) < 0.01 and math.abs(fov) < 0.01 and now >= rumble.untilT then
 		return
 	end
 	local cam = workspace.CurrentCamera
@@ -237,6 +287,9 @@ RunService:BindToRenderStep("CombatFeelApply", Enum.RenderPriority.Last.Value, f
 		return
 	end
 	applied = offset * CFrame.Angles(math.rad(p), 0, math.rad(r))
+	if step then
+		applied *= step
+	end
 	cam.CFrame = cam.CFrame * applied
 	appliedFov = math.clamp(fov, -12, 12)
 	cam.FieldOfView += appliedFov
