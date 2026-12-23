@@ -260,7 +260,7 @@ end
 
 local function pickMusic()
 	if player:GetAttribute("BossMusic") and player:GetAttribute("InTrials") then
-		return "Boss" -- бой в Коридоре: ставит TrialBoss с первого движения босса до конца боя
+		return "Boss" -- бой на Арене: ставит TrialBoss с первого движения босса до конца боя
 	end
 	if not state or state.phase == "ended" or not state.turn then
 		if endedAt and os.clock() - endedAt < 6 then
@@ -587,7 +587,7 @@ local function rangedHero(p)
 	end
 	local HC = Config.HeroClasses
 	if p:GetAttribute("InTrials") then
-		return false -- в Коридоре у всех оружие ближнего боя
+		return false -- на Арене у всех оружие ближнего боя
 	end
 	local c = p:GetAttribute("HeroClass")
 	local cls = HC and c and c ~= "order" and HC[c]
@@ -867,7 +867,7 @@ if workspace:FindFirstChild("CampHazards") then
 	watchHazards(workspace.CampHazards)
 end
 
--- Коридор испытаний: замах существа сервер отмечает атрибутом WindupAt
+-- Арена гладиаторов: замах существа сервер отмечает атрибутом WindupAt
 task.spawn(function()
 	local trials = workspace:WaitForChild("TrialCorridors", 60)
 	if not trials then

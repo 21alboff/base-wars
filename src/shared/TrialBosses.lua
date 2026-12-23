@@ -1,6 +1,6 @@
 -- ModuleScript "TrialBosses" -> ReplicatedStorage.Shared
--- Выход боссов Коридора: как существо спит в своём зале, как поднимается по частям и сколько длится показ.
--- Одни и те же позы берут сервер (ставит спящих, Server.Trials) и клиент (показывает пробуждение, TrialBoss).
+-- Выход боссов Арены: как существо спит в клетке, как выходит из ворот и сколько длится показ.
+-- Одни и те же позы берут сервер (ставит спящих, Server.Trials) и клиент (ведёт босса из ворот, TrialBoss).
 -- На бой не влияет: числа существ и залов — в TrialRules.
 --
 -- Поза — это повороты суставов, одни и те же для модели из деталей и для подробной модели со скелетом.
@@ -10,32 +10,34 @@
 --   TrialBosses.bend(rig.bones, moves)        — кости подробной модели (только на клиенте: сервер их не пересылает)
 
 local TrialBosses = {}
-TrialBosses.TAG = "TrialCreep" -- метка живых существ Коридора: по ней их находят CreepLife и CreepBars
+TrialBosses.TAG = "TrialCreep" -- метка живых существ Арены: по ней их находят CreepLife и CreepBars
 
 ------------------------------------------------------------------
 -- Время показа, секунды от начала (сервер держит бой ровно столько же)
 ------------------------------------------------------------------
--- full — первая встреча с залом: камера сама ведёт показ, есть кнопка «Пропустить».
--- short — повтор: камера и герой свободны, всё то же, но быстро.
--- gate: решётка падает; rumble: гул и пыль; wake: босс поднимается; name: карточка; bar: полоса здоровья заполняется;
--- steps: удары ногой; roar: рёв. Пара чисел — начало и конец.
+-- full — первая встреча с боссом: камера сама ведёт показ, есть кнопка «Пропустить».
+-- short — повтор: камера свободна, всё то же, но быстро, без подъёма и глашатая.
+-- lift: платформа поднимает героев на песок; herald: глашатай объявляет бой; rumble: трибуны замерли, гул;
+-- gate: ворота распахиваются; walk: босс выходит; name: карточка; bar: полоса здоровья заполняется;
+-- steps: удары ногой; roar: рёв, пыль во все стороны, волна по трибунам. Пара чисел — начало и конец.
 TrialBosses.Full = {
-	length = 7.6,
-	gate = { 0.3, 0.6 }, rumble = { 1.0, 3.0 }, wake = { 2.8, 4.7 }, name = 4.8, bar = { 5.1, 6.0 },
-	steps = { 5.35, 5.95 }, roar = { 6.3, 7.4 },
+	length = 12.2,
+	lift = { 0, 2.4 }, herald = { 2.5, 5.0 }, rumble = { 5.0, 6.8 }, gate = { 5.8, 7.0 }, walk = { 6.3, 9.2 }, name = 9.3,
+	bar = { 9.6, 10.5 }, steps = { 9.85, 10.45 }, roar = { 10.8, 12.0 },
 }
 TrialBosses.Short = {
-	length = 2.4,
-	gate = { 0, 0.25 }, rumble = { 0, 0.6 }, wake = { 0.1, 1.1 }, name = 0.5, bar = { 0.7, 1.4 },
-	steps = {}, roar = { 1.3, 2.3 },
+	length = 3.6,
+	rumble = { 0, 0.8 }, gate = { 0.1, 0.7 }, walk = { 0.2, 2.0 }, name = 1.3,
+	bar = { 1.4, 2.1 }, steps = {}, roar = { 2.3, 3.4 },
 }
-TrialBosses.WAKE_STAGGER = 0.15 -- в стае каждый следующий поднимается чуть позже
+TrialBosses.WAKE_STAGGER = 0.15 -- в стае каждый следующий выходит чуть позже
+TrialBosses.WALK = 46 -- столько стадов босс проходит от ворот до своего места
 
 function TrialBosses.timing(full)
 	return full and TrialBosses.Full or TrialBosses.Short
 end
 
--- Подпись под именем на карточке, по номеру зала
+-- Подпись под именем на карточке, по номеру арки
 TrialBosses.Titles = {
 	"Голодный сторож первых ворот",
 	"Охотятся только вдвоём",
@@ -46,10 +48,10 @@ TrialBosses.Titles = {
 	"Два тарана вместо одного",
 	"Вожаки, которые не делят добычу",
 	"Камень проснулся не один",
-	"Последний страж Коридора",
+	"Последний хозяин Арены",
 }
 
--- В этих залах камера в бою выше на столько стадов: голова высокого босса вплотную пряталась под полосой здоровья
+-- С этими боссами камера в бою выше на столько стадов: голова высокого босса вплотную пряталась под полосой здоровья
 TrialBosses.CameraLift = { [10] = 3 }
 
 -- Голос: имя звука в SoundBank и высота
@@ -69,6 +71,13 @@ function TrialBosses.phoneTop(viewport, inset)
 	end
 	local top = 2 - inset
 	return { timer = top, bar = top + 31, width = math.clamp(viewport.X - 490, 220, 420) }
+end
+
+-- Выход из ворот, доля пути a от 0 до 1: сколько стадов осталось до места, фаза и размах шага
+function TrialBosses.walk(rig, a)
+	local done = TrialBosses.WALK * (a < 0.8 and a * 1.111 or 0.8889 + 0.1111 * (1 - (1 - (a - 0.8) / 0.2) ^ 2))
+	local step = (rig.height * 0.9 + 1) * (TrialBosses.isGiant(rig.look) and 1 or 1.7) -- длина шага от роста
+	return TrialBosses.WALK - done, done / step * math.pi, math.clamp((1 - a) / 0.15, 0, 1), math.floor(done / step + 0.5)
 end
 
 function TrialBosses.isGiant(look)
@@ -166,7 +175,8 @@ end
 
 -- Поза: { Body = место туловища от точки на полу под существом, [сустав] = поворот в суставе (как Motor6D.Transform) }.
 -- rig: look, scale, height (высота центра туловища у стоящего). k: 0 спит, 1 стоит.
--- act: roar (доля рёва 0..1), step (сторона −1 или 1) и lift (0..1, высота ноги).
+-- act: roar (доля рёва 0..1), step (сторона −1 или 1) и lift (0..1, высота ноги),
+-- walk — фаза шага в радианах (π на шаг) и stride — размах шага 0..1.
 -- Высота туловища считается от ног: ступни не проваливаются и не висят, как бы оно ни вставало.
 function TrialBosses.pose(rig, k, act)
 	act = act or {}
@@ -219,6 +229,19 @@ function TrialBosses.pose(rig, k, act)
 			out.Tail = turn(-38 * b + rear, 30 * b, 0)
 			out.EarL = turn(-25 * h, 0, 0)
 			out.EarR = turn(-25 * h, 0, 0)
+		end
+	end
+	local stride = act.walk and act.stride or 0
+	if stride > 0 then -- походка: ноги навстречу друг другу, у великана ещё руки и перевалка
+		local swing = sin(act.walk) * stride
+		if giant then
+			out.LegL, out.LegR = turn(26 * swing, 0, 0) * out.LegL, turn(-26 * swing, 0, 0) * out.LegR
+			out.ArmL, out.ArmR = turn(-18 * swing, 0, 0) * out.ArmL, turn(18 * swing, 0, 0) * out.ArmR
+			body = CFrame.new(0, 0.25 * s * math.abs(cos(act.walk)) * stride, 0) * turn(-4 * stride, 5 * swing, 3 * swing) * body
+		else
+			out.LegFL, out.LegBR = turn(34 * swing, 0, 0) * out.LegFL, turn(34 * swing, 0, 0) * out.LegBR
+			out.LegFR, out.LegBL = turn(-34 * swing, 0, 0) * out.LegFR, turn(-34 * swing, 0, 0) * out.LegBL
+			body = CFrame.new(0, 0.12 * s * math.abs(cos(act.walk)) * stride, 0) * body
 		end
 	end
 	local head = sleep.head

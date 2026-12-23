@@ -1,9 +1,10 @@
 -- LocalScript "TrialBoss" -> StarterPlayerScripts.Client
--- Выход босса в Коридоре испытаний (только картинка и звук, бой считает сервер):
---   решётка падает за спиной → гул и пыль с потолка → босс поднимается, камера идёт от ног к лицу →
---   карточка с именем → полоса здоровья заполняется, вступают барабаны → топот → рёв и волна пыли.
--- Первая встреча с залом показывается целиком (камера ведёт, есть «Пропустить»), повторная — коротко, поверх игры.
--- Времена и позы — Shared.TrialBosses, начало и длину показа держит сервер (Server.Trials).
+-- Выход босса на Арене (только картинка и звук, бой считает сервер):
+--   платформа поднимает героев из-под песка → глашатай объявляет бой → трибуны замирают, гул → ворота распахиваются,
+--   босс выходит из темноты, камера идёт от ног к лицу → карточка с именем → полоса здоровья заполняется, барабаны →
+--   топот → рёв, волна пыли и волна по трибунам.
+-- Первая встреча с боссом показывается целиком (камера ведёт, есть «Пропустить»), повторная — коротко, поверх игры.
+-- Времена и позы — Shared.TrialBosses, места — Shared.ArenaMap, начало и длину показа держит сервер (Server.Trials).
 --
 -- Настоящее существо всё это время стоит на своём месте (атрибут Waking) и спрятано у этого игрока,
 -- вместо него двигается копия. Сервер снял Waking — копия убирается. Без этого скрипта бой идёт как обычно.
@@ -18,6 +19,8 @@ local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Bank = require(Shared:WaitForChild("SoundBank"))
 local Bosses = require(Shared:WaitForChild("TrialBosses"))
+local Map = require(Shared:WaitForChild("ArenaMap"))
+local Crowd = require(script.Parent:WaitForChild("ArenaCrowd"))
 local LiteMode = require(script.Parent:WaitForChild("LiteMode"))
 local UiFit = require(script.Parent:WaitForChild("UiFit"))
 
@@ -28,7 +31,6 @@ local RequestEvent = remotes:WaitForChild("Request")
 local player = Players.LocalPlayer
 local rng = Random.new()
 
-local ROOM = 60 -- длина зала, как в Server.Trials.Build
 local SMOKE_TEX = "rbxasset://textures/particles/smoke_main.dds"
 local DUST = Color3.fromRGB(176, 164, 146)
 local DARK_STONE = Color3.fromRGB(52, 54, 58)
@@ -88,18 +90,18 @@ local function amount(n)
 	return LiteMode.isOn() and math.max(1, math.floor(n * 0.4)) or n
 end
 
--- пыль с потолка над всем залом
-local ceiling = ghost("Ceiling", Vector3.new(30, 1, 44), CFrame.new(0, -500, 0))
-local drizzle = smoke(ceiling, {
-	EmissionDirection = Enum.NormalId.Bottom,
-	Size = NumberSequence.new(0.5, 2.2),
-	Transparency = NumberSequence.new(0.35, 1),
-	Lifetime = NumberRange.new(1.2, 2),
-	Speed = NumberRange.new(7, 13),
-	SpreadAngle = Vector2.new(8, 8),
+-- песок, который гул поднимает над всей ареной
+local shaken = ghost("Shaken", Vector3.new(70, 0.4, 60), CFrame.new(0, -500, 0))
+local drizzle = smoke(shaken, {
+	Color = ColorSequence.new(Color3.fromRGB(222, 192, 140)),
+	Size = NumberSequence.new(0.5, 2.6),
+	Transparency = NumberSequence.new(0.45, 1),
+	Lifetime = NumberRange.new(0.8, 1.6),
+	Speed = NumberRange.new(2, 6),
+	SpreadAngle = Vector2.new(20, 20),
 })
 
--- облако у ног: топот, падение решётки, камни голема
+-- облако у ног: топот, удар ворот, шаги
 local puffAt = ghost("Puff", Vector3.new(6, 0.4, 6), CFrame.new(0, -500, 0))
 local puff = smoke(puffAt, {
 	Size = NumberSequence.new(1.6, 5),
@@ -153,17 +155,17 @@ local function blast(pos, big)
 	ringAge, ringSpan = 0, big and 34 or 20
 end
 
--- камешки с потолка
+-- камешки подпрыгивают на песке от гула
 local pebbles = {}
-local function dropPebble(center)
+local function jumpPebble(center)
 	if #pebbles >= amount(14) then
 		return
 	end
-	local s = rng:NextNumber(0.25, 0.7)
+	local s = rng:NextNumber(0.25, 0.6)
 	local p = ghost("Pebble", Vector3.new(s, s, s),
-		CFrame.new(center + Vector3.new(rng:NextNumber(-14, 14), 21, rng:NextNumber(-20, 20))) * CFrame.Angles(rng:NextNumber(0, 6), rng:NextNumber(0, 6), 0))
-	p.Color, p.Material, p.Transparency = Color3.fromRGB(104, 98, 90), Enum.Material.Slate, 0
-	table.insert(pebbles, { part = p, v = 0, floor = center.Y + s / 2, rest = nil })
+		CFrame.new(center + Vector3.new(rng:NextNumber(-16, 16), s / 2, rng:NextNumber(-14, 18))) * CFrame.Angles(rng:NextNumber(0, 6), rng:NextNumber(0, 6), 0))
+	p.Color, p.Material, p.Transparency = Color3.fromRGB(150, 124, 86), Enum.Material.Slate, 0
+	table.insert(pebbles, { part = p, v = -rng:NextNumber(9, 22), floor = center.Y + s / 2, rest = nil })
 end
 
 local function stepEffects(dt)
@@ -273,24 +275,25 @@ local function buildPuppet(model, pup)
 		end
 	end
 	copy.Parent = fx
-	pup.model = copy
+	pup.model, pup.home = copy, rig.ground
 end
 
--- k — пробуждение 0..1, act — рёв или топот
-local function posePuppet(pup, k, act)
+-- away — сколько стадов ещё идти до своего места, act — шаг, рёв или топот
+local function posePuppet(pup, k, act, away)
 	local rig = pup.rig
-	local moves = Bosses.pose(rig, k, act)
+	rig.ground = pup.home * CFrame.new(0, 0, away or 0)
+	local moves = Bosses.pose(rig, 1, act)
 	workspace:BulkMoveTo(rig.parts, Bosses.places(rig, moves), Enum.BulkMoveMode.FireCFrameChanged)
 	if rig.bones then
 		Bosses.bend(rig.bones, moves)
 	end
 	for _, lid in ipairs(pup.lids) do
-		lid.Transparency = k >= Bosses.EYES_AT and 1 or 0
+		lid.Transparency = 1
 	end
 	-- трещины разгораются постепенно, глаза вспыхивают разом
 	for p, color in pairs(pup.neon) do
 		local eye = p.Name == "EyeL" or p.Name == "EyeR"
-		local glow = eye and (k >= Bosses.EYES_AT and 1 or 0) or smooth((k - 0.35) / 0.5)
+		local glow = eye and 1 or smooth((k - 0.35) / 0.5) -- глаза горят ещё в темноте за воротами
 		if glow > 0 then
 			p.Material = Enum.Material.Neon
 		end
@@ -340,6 +343,13 @@ local cardTitle = make("TextLabel", { Name = "BossTitle", Position = UDim2.fromO
 	BackgroundTransparency = 1, Font = Enum.Font.GothamBold, TextSize = 17, TextColor3 = Color3.fromRGB(255, 196, 120), Text = "" }, card)
 local cardTitleLine = make("UIStroke", { Color = Color3.fromRGB(30, 14, 8), Thickness = 2 }, cardTitle)
 
+-- слова глашатая внизу кадра
+local speech = make("TextLabel", { Name = "Herald", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 0.86, 0),
+	Size = UDim2.new(0.8, 0, 0, 74), BackgroundTransparency = 1, Font = Enum.Font.GothamBold, TextSize = 24, TextWrapped = true,
+	TextYAlignment = Enum.TextYAlignment.Bottom, TextColor3 = Color3.fromRGB(255, 240, 206), Text = "", Visible = false }, gui)
+speech:SetAttribute("NoTheme", true)
+make("UIStroke", { Color = Color3.fromRGB(30, 14, 8), Thickness = 2.5 }, speech)
+
 local bar = make("Frame", { Name = "BossBar", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 114),
 	Size = UDim2.new(0, 460, 0, 24), BackgroundColor3 = Color3.fromRGB(24, 14, 14), BackgroundTransparency = 0.1, Visible = false }, gui)
 bar:SetAttribute("NoTheme", true)
@@ -368,6 +378,7 @@ local function fitBar()
 	bar.Position = UDim2.new(0.5, 0, 0, low and low.bar or 114)
 	bar.Size = UDim2.new(0, low and low.width or math.min(460, w - 48), 0, low and 18 or 24)
 	barText.TextSize = low and 12 or 14
+	speech.TextSize = low and 17 or 24
 end
 UiFit.onResize(gui, fitBar) -- телефон повернули посреди боя
 
@@ -389,14 +400,18 @@ local show = nil -- идущий показ
 local lastStart = nil -- начало последнего показа: пропущенный второй раз не начинаем
 local totalHp = 0
 
-local function corridor()
-	local all = workspace:FindFirstChild("TrialCorridors")
-	return all and all:FindFirstChild("TrialCorridor_" .. player.UserId)
+local arenaName = nil -- арена, на которой игрок сейчас стоит
+local function trials()
+	return workspace:FindFirstChild("TrialCorridors")
+end
+local function arena()
+	local all = trials()
+	return all and arenaName and all:FindFirstChild(arenaName)
 end
 
 -- существа своего боя
 local function monsters()
-	local c = corridor()
+	local c = arena()
 	local out = {}
 	for _, m in ipairs(c and c:GetChildren() or {}) do
 		if m:GetAttribute("TrialMonster") then
@@ -406,7 +421,7 @@ local function monsters()
 	return out
 end
 
--- главный в зале: тот, у кого больше здоровья
+-- главный: тот, у кого больше здоровья
 local function mainMonster()
 	local best, hp = nil, -1
 	for _, m in ipairs(monsters()) do
@@ -427,12 +442,11 @@ local function voice(model, volume)
 	end
 end
 
--- Факелы зала: гаснут на гуле, вспыхивают на рёве, потом горят как были
-local function torchesOf(gate)
+-- Жаровни и факелы арены: гаснут на гуле, вспыхивают на рёве, потом горят как были
+local function torchesOf(model)
 	local list = {}
-	local c = corridor()
-	for _, p in ipairs(c and c:GetChildren() or {}) do
-		if p.Name == "Torch" and p.Position.Z > gate.Z and p.Position.Z < gate.Z + ROOM then
+	for _, p in ipairs(model:GetChildren()) do
+		if p.Name == "Torch" then
 			table.insert(list, { part = p, color = p.Color, size = p.Size, cf = p.CFrame })
 		end
 	end
@@ -447,11 +461,29 @@ local function lightTorches(list, glow)
 	end
 end
 
+-- Створки ворот: open 0..1. Распахиваются внутрь, в темноту
+local function swingGate(s, open)
+	for _, leaf in ipairs(s.leaves) do
+		if leaf.model.Parent then
+			local turn = CFrame.Angles(0, leaf.side * math.rad(100) * open, 0)
+			leaf.model:PivotTo(leaf.hinge * turn * leaf.hinge:Inverse() * leaf.pivot)
+		end
+	end
+end
+
+-- Правая рука глашатая поднимается, когда он говорит
+local function raiseHand(s, up)
+	local h = s.herald
+	if h and h.arm.Parent then
+		h.arm.CFrame = h.shoulder * CFrame.Angles(math.rad(165) * up, 0, 0) * h.rest
+	end
+end
+
 -- Поворачивает обычную камеру игрока в сторону dir. Взгляд полого: если смотреть круто вниз, босс оказывается
 -- у верхнего края экрана, под таймером и полосой. aside — отвернуть камеру вбок на столько градусов, чтобы герой
 -- не заслонял того, на кого смотрит. Расстояние до героя камера Roblox держит своё.
 local LOOK_DOWN = math.tan(math.rad(12))
-local INTO_HALL = Vector3.new(0, 0, 1) -- от решётки к боссу: коридор тянется по +Z
+local INTO_HALL = Vector3.new(0, 0, 1) -- от подъёмника к воротам: они у арены со стороны +Z
 local function faceCamera(root, dir, aside)
 	local camera = workspace.CurrentCamera
 	local flat = Vector3.new(dir.X, 0, dir.Z)
@@ -464,7 +496,7 @@ local function faceCamera(root, dir, aside)
 	camera.CFrame = CFrame.lookAt(head - look * 12, head)
 end
 
--- Окна, которые игрок открывает сам. Если за время показа начался матч или игрок вышел из Коридора, обратно их
+-- Окна, которые игрок открывает сам. Если за время показа начался матч или игрок ушёл с Арены, обратно их
 -- не открываем: они остались бы поверх боя
 local OPENED_BY_PLAYER = { Collection = true, LobbyShop = true, Stats = true, MatchReward = true, BattleMapBig = true }
 
@@ -484,6 +516,9 @@ local function stopFilm(s)
 	end
 	ProximityPromptService.Enabled = true
 	if s.root and s.root.Parent then
+		if here and s.stand then
+			s.root.CFrame = s.stand
+		end
 		s.root.Anchored = false
 	end
 	film.Enabled = false
@@ -497,9 +532,21 @@ local function stopFilm(s)
 	end
 end
 
--- насколько решётка поднята, когда открыта (как в Build.lua)
-local function gateLift(gate)
-	return Vector3.new(0, gate.Size.Y - 0.5, 0)
+-- Платформа, на которой поднимаются герои: настоящий люк на это время спрятан
+local function dropLift(s)
+	if s.lift then
+		s.lift:Destroy()
+		s.lift = nil
+	end
+	if s.hatch and s.hatch.Parent then
+		s.hatch.LocalTransparencyModifier = 0
+	end
+	for other, cf in pairs(s.mates or {}) do -- товарищей двигали только у себя: ставим, где они стоят на сервере
+		if other.Parent then
+			other.CFrame = cf
+		end
+	end
+	s.mates = nil
 end
 
 local function finishShow()
@@ -509,15 +556,19 @@ local function finishShow()
 	end
 	show = nil
 	stopFilm(s)
+	dropLift(s)
 	drizzle.Rate = 0
-	card.Visible = false
+	card.Visible, speech.Visible = false, false
 	if s.torches then
 		lightTorches(s.torches, 1)
 	end
-	if s.gate and s.gate.Parent then
-		-- бой уже кончился (герой погиб во время показа), и сервер открыл решётку: оставляем её поднятой
-		s.gate.CFrame = s.gate.CanCollide and s.gateClosed or s.gateClosed + gateLift(s.gate)
+	if s.leaves then
+		swingGate(s, 0) -- босс вышел, ворота закрыты: из боя не сбежать
 	end
+	if s.herald then
+		raiseHand(s, 0)
+	end
+	Crowd.mood("idle")
 	for model in pairs(table.clone(puppets)) do
 		dropPuppet(model)
 	end
@@ -531,6 +582,8 @@ local function startFilm(s)
 		return
 	end
 	s.film, s.root = true, root
+	-- место на платформе берём из правил, а не от героя: его перенос мог ещё не доехать с сервера
+	s.stand = s.at * Map.start(s.run.slot or 1, #s.run.group)
 	s.hidden, s.links = {}, {}
 	player:SetAttribute("BossIntro", true) -- TrialUI прячет свои окна сам
 	for _, g in ipairs(player.PlayerGui:GetChildren()) do
@@ -550,6 +603,17 @@ local function startFilm(s)
 	table.insert(s.links, player.CharacterAdded:Connect(finishShow))
 end
 
+-- string.upper не знает кириллицы: поднимаем буквы сами
+local function upper(text)
+	return (string.gsub(text, utf8.charpattern, function(ch)
+		local code = utf8.codepoint(ch)
+		if code >= 0x430 and code <= 0x44F then
+			return utf8.char(code - 0x20)
+		end
+		return code == 0x451 and "Ё" or nil
+	end))
+end
+
 local function startShow(state)
 	finishShow()
 	local s = {
@@ -559,44 +623,46 @@ local function startShow(state)
 		once = {},
 	}
 	show = s
-	local c = corridor()
-	for _, p in ipairs(c and c:GetChildren() or {}) do
-		if p.Name == "Gate" and p:GetAttribute("Hall") == state.level then
-			s.gate, s.gateClosed = p, p.CFrame
+	local c = arena()
+	s.at = c and c:GetAttribute("At")
+	if s.at then
+		s.leaves = {}
+		for _, m in ipairs(c:GetChildren()) do
+			if m.Name == "GateLeaf" then
+				table.insert(s.leaves, { model = m, side = m:GetAttribute("Side"), hinge = m:GetAttribute("Hinge"), pivot = m:GetPivot() })
+			end
+		end
+		s.floor = (s.at * CFrame.new(Map.LIFT)).Position
+		s.gateAt = (s.at * CFrame.new(Map.GATE)).Position
+		s.center = s.at.Position
+		s.torches = torchesOf(c)
+		shaken.CFrame = CFrame.new(s.center + Vector3.new(0, 0.3, 0))
+		local herald = c:FindFirstChild("Herald")
+		local arm = herald and herald:FindFirstChild("ArmR")
+		if arm then
+			local shoulder = arm.CFrame * CFrame.new(0, 1, 0)
+			s.herald = { arm = arm, shoulder = shoulder, rest = shoulder:Inverse() * arm.CFrame }
 		end
 	end
-	if s.gate then
-		local size = s.gate.Size
-		-- сервер мог ещё не прислать закрытую решётку: низ проёма берём от пола коридора
-		local floor = c:FindFirstChild("Floor")
-		local floorY = floor and floor.Position.Y + floor.Size.Y / 2 or s.gateClosed.Y - size.Y / 2
-		s.floor = Vector3.new(s.gateClosed.X, floorY, s.gateClosed.Z)
-		s.gateClosed = CFrame.new(s.floor + Vector3.new(0, size.Y / 2, 0))
-		s.torches = torchesOf(s.floor)
-		s.center = s.floor + Vector3.new(0, 0, ROOM / 2)
-		ceiling.CFrame = CFrame.new(s.center + Vector3.new(0, 22, 0))
+	cardHall.Text = "БОЙ " .. Map.roman(state.level)
+	cardName.Text = upper(state.name)
+	local names = {}
+	for _, m in ipairs(state.group or {}) do
+		table.insert(names, m.name)
 	end
-	cardHall.Text = "ЗАЛ " .. state.level
-	-- string.upper не знает кириллицы: поднимаем буквы сами
-	cardName.Text = (string.gsub(state.name, utf8.charpattern, function(ch)
-		local code = utf8.codepoint(ch)
-		if code >= 0x430 and code <= 0x44F then
-			return utf8.char(code - 0x20)
-		end
-		return code == 0x451 and "Ё" or nil
-	end))
+	s.words = { "«Граждане! На песке " .. table.concat(names, ", ") .. "!»", "«А за воротами… " .. upper(state.name) .. "!»" }
 	cardTitle.Text = Bosses.Titles[state.level] or ""
 	barLagShown = 0
 	totalHp = 0
 	fitBar()
 	gui.Enabled = true
 	bar.Visible = false
-	if state.intro.full and s.floor then
+	if state.intro.full and s.at then
 		startFilm(s)
 	end
 	local camera = workspace.CurrentCamera
 	if not s.film and camera and camera.CameraType == Enum.CameraType.Custom then
-		-- короткий выход идёт без показа камерой: герой уже в зале, поворачиваем взгляд от решётки к боссу
+		-- короткий выход идёт без показа камерой: герой уже на песке, поворачиваем взгляд к воротам
 		local character = player.Character
 		faceCamera(character and character:FindFirstChild("HumanoidRootPart"), INTO_HALL, 16)
 	end
@@ -619,37 +685,46 @@ end
 local oldFov = nil
 local function filmCamera(s, t)
 	local T = s.time
-	local hero = Vector3.new(s.root.Position.X, s.floor.Y, s.root.Position.Z)
 	local boss, high = s.boss, s.high
 	local eye, look
 	local fov = 62
-	if t < T.rumble[1] + 0.2 or not boss then
-		-- 1. герой и решётка за его спиной
-		eye = hero + Vector3.new(4.5, 3.4, 10 - t * 0.8)
-		look = Vector3.new(s.floor.X, s.floor.Y + 6, s.floor.Z)
-	elseif t < T.wake[1] then
-		-- 2. из-за плеча героя: тихий зал и босс в глубине, камера медленно подъезжает
-		local a = part(t, { T.rumble[1] + 0.2, T.wake[1] })
-		eye = hero + Vector3.new(1.8, 6.4, -5.2 + a * 1.5)
-		look = boss + Vector3.new(0, 2, 0)
-		fov = 50 - 8 * a
+	local at = s.at.Position
+	if t < T.lift[2] then
+		-- 1. из шахты наверх: темнота, свет в проёме, потом ворота и полные трибуны
+		local a = part(t, T.lift)
+		local up = s.floor + Vector3.new(0, s.rise or 0, 0)
+		eye = up + Vector3.new(4.6, 3.6 + a * 2.2, -5.6)
+		look = eye + Vector3.new(-3, 7 - 6.2 * smooth(a), 12)
+		fov = 72
+	elseif t < T.herald[2] then
+		-- 2. глашатай на балконе над воротами
+		local a = part(t, T.herald)
+		eye = at + Vector3.new(7 - a * 4, 13 + a * 3, 12)
+		look = at + Map.HERALD + Vector3.new(0, 3.2 - a * 0.6, -1)
+		fov = 34 - 7 * a
+	elseif t < T.walk[1] + 0.5 or not boss then
+		-- 3. низко над песком к воротам: гул, створки расходятся, в темноте глаза
+		local a = part(t, { T.herald[2], T.walk[1] + 0.5 })
+		eye = at + Vector3.new(-3, 2.4 + a * 0.6, 4 + a * 9)
+		look = at + Vector3.new(0, 8 - a * 2, 47)
+		fov = 58 - 8 * a
 	elseif t < T.name then
-		-- 3. от ног к лицу
-		local a = smooth(part(t, { T.wake[1], T.wake[2] + 0.05 }))
-		local far = high * 1.15 + 3.4
+		-- 4. босс идёт, камера пятится перед ним и поднимается от ног к лицу
+		local a = smooth(part(t, { T.walk[1] + 0.5, T.walk[2] + 0.05 }))
+		local far = high * 1.15 + 4.4
 		eye = boss + Vector3.new(high * 0.35, 0.8 + a * high * 0.62, -far)
 		look = boss + Vector3.new(0, 0.5 + a * (high * 0.86 - 0.5), 0)
 	elseif t < T.roar[1] - 0.15 then
-		-- 4. снизу вверх, босс во весь рост над именем
+		-- 5. снизу вверх, босс во весь рост над именем, за ним ворота
 		local a = part(t, { T.name, T.roar[1] })
 		local far = high * 1.9 + 5 + (s.wide or 0) - a * 1.2
 		eye = boss + Vector3.new(-high * 0.45, 1.3, -far)
 		look = boss + Vector3.new(0, high * 0.42, 0)
 	else
-		-- 5. рёв: герой маленький на переднем плане
-		eye = hero + Vector3.new(-1.8, 6.4, -5.2)
-		look = boss + Vector3.new(0, high * 0.5, 0)
-		fov = 40
+		-- 6. рёв: герои маленькие на переднем плане, вокруг встаёт вся арена
+		eye = Vector3.new(at.X, s.floor.Y, s.floor.Z) + Vector3.new(-3, 7.6, -11)
+		look = boss + Vector3.new(0, high * 0.62 + 1, 0)
+		fov = 56
 	end
 	local camera = workspace.CurrentCamera
 	camera.CFrame = CFrame.lookAt(eye, look)
@@ -681,33 +756,84 @@ local function stepShow(s, dt)
 	local boss = s.boss
 	local giant = s.model and Bosses.isGiant(s.model:GetAttribute("Look"))
 
-	-- решётка: падает, ударяется о пол
-	if s.gate and s.gate.Parent then
-		local a = part(t, T.gate)
-		s.gate.CFrame = s.gateClosed + gateLift(s.gate) * (1 - a * a)
-		once(s, "gate", t, T.gate[2], function()
-			dust(s.floor, 16, 14)
-			feel("Rumble", 0.5, 0.35)
-			Bank.at("BossGate", s.floor, { near = 30, important = true })
+	-- подъём: герой, товарищи и платформа едут из шахты. Только у этого игрока: на сервере все уже стоят на песке
+	if s.film and T.lift then
+		s.rise = -Map.LIFT_DEPTH * (1 - smooth(part(t, T.lift)))
+		if t < T.lift[2] + 0.1 then
+			local up = Vector3.new(0, s.rise, 0)
+			s.root.CFrame = s.stand + up
+			local hatch = arena() and arena():FindFirstChild("Lift")
+			if hatch and not s.lift then
+				s.hatch, s.hatchAt = hatch, hatch.CFrame
+				s.lift = ghost("Lift", hatch.Size, hatch.CFrame)
+				s.lift.Transparency, s.lift.Color, s.lift.Material = 0, hatch.Color, hatch.Material
+				hatch.LocalTransparencyModifier = 1
+			end
+			if s.lift then
+				s.lift.CFrame = s.hatchAt + up
+			end
+			s.mates = s.mates or {}
+			for _, m in ipairs(s.run.group) do
+				local p = m.id ~= player.UserId and Players:GetPlayerByUserId(m.id)
+				local root = p and p.Character and p.Character:FindFirstChild("HumanoidRootPart")
+				if root then
+					s.mates[root] = s.mates[root] or root.CFrame
+					root.CFrame = s.mates[root] + up
+				end
+			end
+		elseif s.lift then
+			dropLift(s)
+			s.root.CFrame = s.stand
+			dust(s.floor, 14, 14)
+		end
+		once(s, "lift", t, 0, function()
+			Bank.at("ArenaLift", s.floor, { life = T.lift[2] + 0.4, fade = 0.5, near = 40, important = true })
+		end)
+		once(s, "sand", t, T.lift[2] - 0.7, function()
+			Crowd.mood("cheer")
+			Bank.at("CrowdCheer", s.center, { near = 90, far = 400, life = 4, fade = 1, important = true })
+		end)
+		-- глашатай: рог, поднятая рука, две фразы
+		local a = part(t, T.herald)
+		raiseHand(s, smooth(a / 0.2) * (1 - smooth((a - 0.9) / 0.1)))
+		speech.Visible = a > 0.04 and a < 1
+		speech.Text = s.words[a < 0.52 and 1 or 2]
+		once(s, "herald", t, T.herald[1], function()
+			Bank.at("Horn", s.gateAt + Vector3.new(0, 26, 0), { near = 90, far = 300, life = 3, fade = 0.6, important = true })
 		end)
 	end
 
-	-- гул: пыль и камешки с потолка, факелы пригасают
+	-- трибуны замирают, гул из-под ворот, песок подпрыгивает, огонь пригасает
 	local rumbling = t >= T.rumble[1] and t < T.rumble[2]
 	drizzle.Rate = rumbling and amount(45) or 0
 	if s.center then
 		once(s, "rumble", t, T.rumble[1], function()
-			Bank.at("BossRumble", s.center, { life = T.wake[2] - T.rumble[1] + 0.8, fade = 0.8, near = 40, important = true })
+			Crowd.mood("hush")
+			Bank.at("BossRumble", s.gateAt, { life = T.rumble[2] - T.rumble[1] + 0.8, fade = 0.8, near = 60, important = true })
 		end)
 		if rumbling then
 			feel("Rumble", 0.05 + 0.16 * part(t, T.rumble), 0.15)
-			if rng:NextNumber() < dt * 9 then
-				dropPebble(s.center)
+			if rng:NextNumber() < dt * 14 then
+				jumpPebble(s.center)
 			end
 		end
 	end
 
-	-- пробуждение
+	-- ворота: распахиваются с разгоном и бьют о стены хода
+	if s.leaves then
+		local a = part(t, T.gate)
+		swingGate(s, a * a * (1 + 0.06 * math.sin(a * math.pi)))
+		once(s, "chain", t, T.gate[1], function()
+			Bank.at("GateChain", s.gateAt, { near = 50, important = true, volume = 1.4 })
+		end)
+		once(s, "gate", t, T.gate[2], function()
+			dust(s.gateAt, 24, Map.GATE_W)
+			feel("Rumble", 0.6, 0.4)
+			Bank.at("BossGate", s.gateAt, { near = 50, important = true })
+		end)
+	end
+
+	-- выход: босс идёт из темноты к своему месту
 	local roar = part(t, T.roar)
 	local lift, side = 0, 1
 	for i, at in ipairs(T.steps) do
@@ -723,20 +849,29 @@ local function stepShow(s, dt)
 			end
 		end)
 	end
-	for _, pup in pairs(puppets) do
+	for model, pup in pairs(puppets) do
 		if pup.rig then
 			local late = (pup.order - 1) * Bosses.WAKE_STAGGER
-			local k = part(t - late, T.wake)
-			posePuppet(pup, k, { roar = roar > 0 and roar or nil, lift = lift > 0 and lift or nil, step = side })
+			local a = part(t - late, T.walk)
+			local away, phase, stride, count = Bosses.walk(pup.rig, a)
+			posePuppet(pup, a, { roar = roar > 0 and roar or nil, lift = lift > 0 and lift or nil, step = side,
+				walk = phase, stride = a > 0 and stride or 0 }, away)
+			if a > 0 and a < 1 and count ~= (pup.count or 0) then -- ступня встала
+				pup.count = count
+				if Bosses.isGiant(pup.rig.look) then
+					dust(pup.rig.ground.Position, 8, 5)
+					if model == s.model then
+						feel("Rumble", 0.3, 0.16)
+						Bank.at("BossStep", pup.rig.ground.Position, { near = 40, volume = 0.9, pitch = 0.85, important = true })
+					end
+				end
+			end
 		end
 	end
-	once(s, "rocks", t, T.wake[1], function()
+	once(s, "music", t, T.walk[1], function()
 		player:SetAttribute("BossMusic", true)
-		if boss then
-			dust(boss, 14, 7)
-			if s.model:GetAttribute("Look") == "golem" then
-				Bank.at("BossRocks", boss, { near = 30, important = true })
-			end
+		if s.model and s.model:GetAttribute("Look") == "golem" and boss then
+			Bank.at("BossRocks", boss, { near = 40, important = true })
 		end
 	end)
 
@@ -765,6 +900,9 @@ local function stepShow(s, dt)
 		if boss then
 			voice(s.model)
 			blast(boss, giant)
+			Crowd.mood("cheer")
+			Crowd.wave()
+			Bank.at("CrowdRoar", s.center, { near = 90, far = 400, life = 5, fade = 1.5, important = true })
 			feel("Rumble", giant and 0.8 or 0.4, 0.7)
 			feel("Kick", 0, 2, giant and 9 or 5)
 		end
@@ -773,8 +911,8 @@ local function stepShow(s, dt)
 		local glow = 1 - 0.75 * part(t, { T.rumble[1], T.rumble[1] + 0.5 })
 		if t >= shout then
 			glow = 1 + 1.2 * (1 - part(t, { shout, T.length }))
-		elseif t >= T.wake[2] then
-			glow = 0.25 + 0.75 * part(t, { T.wake[2], T.wake[2] + 0.4 })
+		elseif t >= T.walk[2] then
+			glow = 0.25 + 0.75 * part(t, { T.walk[2], T.walk[2] + 0.4 })
 		end
 		lightTorches(s.torches, glow)
 	end
@@ -797,7 +935,7 @@ local function stepShow(s, dt)
 end
 
 ------------------------------------------------------------------
--- Полоса здоровья всего зала, шаги великанов, дыхание спящих
+-- Полоса здоровья всех существ боя, шаги великанов, дыхание спящих
 ------------------------------------------------------------------
 local function stepBar(dt)
 	if not run then
@@ -841,6 +979,52 @@ local function stepLift(dt)
 	end
 end
 
+-- Гул трибун весь бой, крики время от времени
+local nextIdle, nextCheer = 0, 0
+local seated = nil -- арена, вокруг которой сидят зрители
+local function stepSeats()
+	local model = arena()
+	if model ~= seated then
+		seated = model
+		if model then
+			Crowd.fill(model:GetAttribute("At"))
+		else
+			Crowd.clear()
+		end
+	end
+end
+local function stepCrowd(dt)
+	stepSeats()
+	Crowd.step(dt)
+	local model = seated
+	if not model then
+		return
+	end
+	local now = os.clock()
+	local at = model:GetAttribute("At").Position
+	if now >= nextIdle then
+		nextIdle = now + 8
+		Bank.at("CrowdIdle", at, { near = 90, far = 400, life = 9, fade = 1.5 })
+	end
+	if run and not run.intro then
+		if nextCheer == 0 then
+			nextCheer = now + 6
+			Crowd.mood("idle")
+		elseif now >= nextCheer then
+			nextCheer = now + rng:NextNumber(12, 20)
+			Crowd.mood("cheer")
+			Bank.at("CrowdCheer", at, { near = 90, far = 400, life = 4, fade = 1.5, volume = 0.6 })
+			task.delay(2.5, function()
+				if run and not run.intro then
+					Crowd.mood("idle")
+				end
+			end)
+		end
+	else
+		nextCheer = 0
+	end
+end
+
 local stepAt = {} -- [модель] = когда следующий шаг
 local function stepGiants()
 	if not run or run.intro then
@@ -866,8 +1050,8 @@ local function stepGiants()
 end
 
 -- Спящие. Кости подробной модели сгибает клиент: сервер прислал её туловище уже на месте, а лапы и голова прямые.
--- Волк, кабан и тролль дышат: тело чуть поднимается, только в ближнем зале. Дальних (Config.Graphics.SleeperView)
--- не рисуем: за ними стены и решётки, а телефону десять залов сразу ни к чему.
+-- Волк, кабан и тролль дышат: тело чуть поднимается, только в ближних клетках. Дальних (Config.Graphics.SleeperView)
+-- не рисуем: они за стенами, а телефону десять клеток сразу ни к чему.
 local sleepers = setmetatable({}, { __mode = "k" }) -- [модель] = { hd, posed, rest, hidden }
 local breathAcc = 0
 local function stepSleepers(dt)
@@ -875,8 +1059,9 @@ local function stepSleepers(dt)
 	if not player:GetAttribute("InTrials") then
 		return
 	end
-	local c = corridor()
-	local list = c and c:FindFirstChild("Sleepers")
+	local all = trials()
+	local hub = all and all:FindFirstChild("Hypogeum")
+	local list = not arenaName and hub and hub:FindFirstChild("Sleepers")
 	local cam = workspace.CurrentCamera
 	if not list or not cam then
 		return
@@ -933,9 +1118,16 @@ StateEvent.OnClientEvent:Connect(function(state)
 	end
 	local before = run
 	run = state.run
+	arenaName = state.inside and state.arena or nil
+	stepSeats() -- зрители сидят уже к первому кадру показа
+	if state.result and arena() then
+		Crowd.mood(state.result.win and "cheer" or "boo")
+		Bank.at(state.result.win and "CrowdRoar" or "CrowdBoo", arena():GetAttribute("At").Position,
+			{ near = 90, far = 400, life = 6, fade = 2, important = true })
+	end
 	local camera = workspace.CurrentCamera
 	if typeof(state.face) == "Vector3" and camera and camera.CameraType == Enum.CameraType.Custom then
-		-- вошёл в Коридор или вернулся после гибели: смотрим в зал, а не в стену за спиной
+		-- вошёл в подземелье или вернулся из боя: смотрим в комнату, а не в стену за спиной
 		local character = player.Character
 		faceCamera(character and character:FindFirstChild("HumanoidRootPart"), state.face)
 	end
@@ -944,6 +1136,11 @@ StateEvent.OnClientEvent:Connect(function(state)
 			lastStart = run.intro.startAt
 			startShow(run)
 		end
+		local alive = 0
+		for _, m in ipairs(run.group or {}) do
+			alive += m.alive and 1 or 0
+		end
+		skip.Text = (run.skips or 0) > 0 and string.format("Пропустить %d/%d", run.skips, alive) or "Пропустить"
 	else
 		finishShow() -- бой начался, показ пропущен или всё закончилось
 	end
@@ -967,9 +1164,12 @@ StateEvent.OnClientEvent:Connect(function(state)
 	end
 end)
 
+-- В группе показ пропускается, когда нажали все: до этого кнопка говорит, сколько уже согласны
 skip.Activated:Connect(function()
 	RequestEvent:FireServer("skip")
-	finishShow()
+	if show and #show.run.group < 2 then
+		finishShow()
+	end
 end)
 
 -- после камеры Roblox, но до CombatFeel (Last): его тряска ложится поверх нашей камеры
@@ -1004,9 +1204,13 @@ RunService:BindToRenderStep("TrialBoss", Enum.RenderPriority.Camera.Value + 1, f
 		stepGiants()
 	end
 	stepLift(dt)
+	if show and not show.at and arena() and arena():GetAttribute("At") then
+		startShow(show.run) -- арена доехала с сервера позже команды: показ идёт с того же места
+	end
 	if show then
 		stepShow(show, dt)
 	end
 	stepEffects(dt)
+	stepCrowd(dt)
 	stepSleepers(dt)
 end)

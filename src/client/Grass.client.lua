@@ -370,7 +370,7 @@ local function heroAt()
 	end
 	if math.abs(at.X) > Map.HalfX + 30 or math.abs(at.Z) > Map.HalfZ + 30 then
 		if not homeAt(at) then
-			return nil -- лобби, Коридор
+			return nil -- лобби, Арена
 		end
 	elseif home then
 		forget()

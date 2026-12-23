@@ -1,4 +1,4 @@
--- Проверка правил Коридора испытаний без Studio: luau tests/trials.luau
+-- Проверка правил Арены без Studio: luau tests/trials.luau
 local Config = require("../src/shared/Config")
 local Rules = require("../src/shared/TrialRules")
 local Schema = require("../src/shared/ProfileSchema")
@@ -121,8 +121,8 @@ for i, def in ipairs(Rules.Levels) do
 end
 
 if failed == 0 then
-	print("Коридор испытаний: все проверки пройдены")
+	print("Арена: все проверки пройдены")
 else
-	print("Коридор испытаний: ошибок " .. failed)
+	print("Арена: ошибок " .. failed)
 	error("есть ошибки")
 end

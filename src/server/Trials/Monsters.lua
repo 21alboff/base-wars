@@ -1,7 +1,7 @@
 -- ModuleScript "Monsters" -> ServerScriptService.Server.Trials
--- Существа Коридора испытаний. Это копии существ лагерей (Heroes/Creeps) со своим кодом и своими числами
--- (TrialRules.Monsters): лагеря матча можно переделывать как угодно, Коридор от этого не ломается.
--- Пол в залах ровный, поэтому высота земли одна на весь зал (floorY).
+-- Существа Арены. Это копии существ лагерей (Heroes/Creeps) со своим кодом и своими числами
+-- (TrialRules.Monsters): лагеря матча можно переделывать как угодно, Арена от этого не ломается.
+-- Песок ровный, поэтому высота земли одна на всю арену (floorY).
 -- Поверх деталей надевается та же подробная модель, что в лагерях (HDModels, CreepShapes), детали становятся
 -- невидимым каркасом. В бою существо двигает CreepLife: сервер ставит метку TRIAL_TAG и атрибуты замаха и удара.
 --
@@ -65,7 +65,7 @@ local function hdModel(name, body, scale)
 	return hd, parts
 end
 
--- Что есть только у боссов Коридора: корона короля, светящиеся глаза, руна и трещины голема.
+-- Что есть только у боссов Арены: корона короля, светящиеся глаза, руна и трещины голема.
 -- У модели из деталей и у подробной тело разное, поэтому и места свои (в осях туловища).
 local GLOW, GOLD = Color3.fromRGB(120, 220, 255), Color3.fromRGB(255, 200, 80)
 local function decorate(model, spec, body, detailed)
@@ -420,7 +420,8 @@ function Monsters.spawn(kind, position, floorY, folder, pack, flank, hp, wakeOrd
 		exposedUntil = 0,
 		retreatUntil = 0,
 		lastHurt = os.clock(),
-		lastHit = -math.huge,
+		hits = {}, -- [кто бил] = когда: удары каждого из группы считаются отдельно
+		steadyUntil = 0, -- до этого тычок не сбивает: группа не держит босса в воздухе
 		attacks = 0,
 		dead = false,
 	}
@@ -458,13 +459,13 @@ function Monsters.wake(m)
 	m.lastHurt = os.clock()
 end
 
--- Спящая фигура в зале до боя: голем сидит, свесив голову, волк лежит на брюхе. Только картинка: без Humanoid
--- и суставов, на якоре. position — точка на полу. Туловище ставит сервер, а кости подробной модели сгибает клиент
+-- Спящая фигура в клетке за аркой: голем сидит, свесив голову, волк лежит на брюхе. Только картинка: без Humanoid
+-- и суставов, на якоре. at — рамка на полу, лицом по −Z; awake — стоит с открытыми глазами (огр-продавец). Туловище ставит сервер, а кости подробной модели сгибает клиент
 -- (TrialBoss): Bone.Transform с сервера не пересылается. BodyFrame — место туловища, от него клиент их считает.
 local DARK_STONE = Color3.fromRGB(52, 54, 58)
-local function fillSleeper(model, spec, position, try)
+local function fillSleeper(model, spec, at, try, awake)
 	local build = TrialBosses.isGiant(spec.look) and buildGiant or buildBeast
-	local figure = build(spec, position, true)
+	local figure = build(spec, at.Position, true)
 	local body = figure:FindFirstChild("Body").CFrame
 	local name = TrialBosses.model(spec)
 	local hd = hdModel(name, body, spec.scale)
@@ -476,21 +477,22 @@ local function fillSleeper(model, spec, position, try)
 		figure:SetAttribute("Top", (Shapes[name].center[2] + Shapes[name].size[2] / 2) * spec.scale)
 	end
 	decorate(figure, spec, body, hd ~= nil)
-	if hd then
+	if hd and not awake then
 		TrialBosses.lids(figure, name, body, spec.scale)
 	end
 	local rig = assert(TrialBosses.rig(figure, true), "спящий не собран")
-	local moves = TrialBosses.pose(rig, 0)
+	rig.ground = at
+	local moves = TrialBosses.pose(rig, awake and 1 or 0)
 	for i, cf in ipairs(TrialBosses.places(rig, moves)) do
 		local p = rig.parts[i]
 		p.CFrame = cf
 		p.Anchored, p.CanQuery = true, false
-		if p.Material == Enum.Material.Neon then -- глаза и трещины погашены
+		if p.Material == Enum.Material.Neon and not awake then -- глаза и трещины погашены
 			p.Material, p.Color = Enum.Material.Slate, DARK_STONE
 		end
 	end
 	model:ClearAllChildren()
-	for name_, value in pairs({ Look = spec.look, Scale = spec.scale, RootHeight = rig.height, BodyFrame = rig.ground * moves.Body }) do
+	for name_, value in pairs({ Look = spec.look, Scale = spec.scale, RootHeight = rig.height, BodyFrame = at * moves.Body, Awake = awake or nil }) do
 		model:SetAttribute(name_, value)
 	end
 	for _, p in ipairs(rig.parts) do
@@ -504,7 +506,7 @@ local function fillSleeper(model, spec, position, try)
 		local function wait(n) -- модель ещё качается: переодеваем один раз, когда она есть
 			local store = ServerStorage:FindFirstChild("HDModels")
 			if store and store:FindFirstChild(name) then
-				fillSleeper(model, spec, position, n)
+				fillSleeper(model, spec, at, n, awake)
 			else
 				later(model, n, wait)
 			end
@@ -514,12 +516,22 @@ local function fillSleeper(model, spec, position, try)
 	figure:Destroy()
 end
 
-function Monsters.sleeper(kind, position, folder)
+function Monsters.sleeper(kind, at, folder)
 	local spec = Rules.Monsters[kind]
 	local model = Instance.new("Model")
 	model.Name = spec.name
 	model.Parent = folder
-	fillSleeper(model, spec, position, 1)
+	fillSleeper(model, spec, at, 1)
+	return model
+end
+
+-- Огр-оружейник за прилавком: тело мостового тролля, поверх кожаный фартук и перевязь. Дышит и поднимает голову
+-- у клиента (ArenaHub).
+function Monsters.seller(at, folder)
+	local model = Instance.new("Model")
+	model.Name = "OgreSeller"
+	model.Parent = folder
+	fillSleeper(model, Rules.Monsters.Troll, at, 1, true)
 	return model
 end
 
@@ -527,16 +539,27 @@ function Monsters.alive(m)
 	return not m.dead and m.hum.Health > 0 and m.model.Parent ~= nil
 end
 
--- Удар оружием Коридора. dir — направление удара по земле. Возвращает нанесённый урон и подпись ("light"/"crit"/…) не меняет.
-function Monsters.damage(m, amount, dir, knockKind, sprint)
+-- Против группы: урон и темп по ArenaRules.bossScale (здоровье уже передано в spawn)
+local GROUP_STEADY = 0.9
+function Monsters.scale(m, scale)
+	local spec = table.clone(m.spec)
+	spec.damage *= scale.damage
+	spec.sweepDamage = spec.sweepDamage and spec.sweepDamage * scale.damage
+	spec.cooldown *= scale.tempo
+	m.spec, m.grouped = spec, true
+end
+
+-- Удар оружием Арены. dir — направление удара по земле. Возвращает нанесённый урон и подпись ("light"/"crit"/…) не меняет.
+function Monsters.damage(m, amount, dir, knockKind, sprint, who)
 	if not Monsters.alive(m) or m.asleep then
 		return 0
 	end
 	local now = os.clock()
-	if not Combat.canHitAgain(m.lastHit, now) then
+	who = who or m
+	if not Combat.canHitAgain(m.hits[who] or -math.huge, now) then
 		return 0
 	end
-	m.lastHit = now
+	m.hits[who] = now
 	local spec = m.spec
 	if now < m.exposedUntil then
 		amount *= spec.exposedMult or 1 -- голем открыт после удара о землю
@@ -551,6 +574,13 @@ function Monsters.damage(m, amount, dir, knockKind, sprint)
 
 	-- Тычок: на миг скорость задаёт удар. Разбег кабана и замах великана тычок не сбивает.
 	local side, up = Combat.knockSpeed(knockKind, sprint, spec.weight, false)
+	if m.grouped then
+		if now < m.steadyUntil then
+			return dealt, amount
+		elseif side > 0.5 or up > 0.5 then
+			m.steadyUntil = now + GROUP_STEADY
+		end
+	end
 	if (side > 0.5 or up > 0.5) and not m.dashUntil and not (m.windupUntil and spec.weight >= 0.7) then
 		m.stunUntil = math.max(m.stunUntil, now + Config.Hero.knock.duration)
 		stopWindup(m)
@@ -660,7 +690,8 @@ local function startAttack(m, now, hero)
 	end
 end
 
-local function finishAttack(m, now, hero, api)
+-- hero — цель удара; heroes — все живые: удар по площади достаёт каждого, кто в ней стоит
+local function finishAttack(m, now, hero, heroes, api)
 	local spec = m.spec
 	local pos = m.root.Position
 	local strikePos = m.strikePos or pos
@@ -671,24 +702,27 @@ local function finishAttack(m, now, hero, api)
 	if spec.behavior == "charge" then
 		m.dashUntil = now + spec.dashTime
 		show(m, "DashUntil", workspace:GetServerTimeNow() + spec.dashTime)
-		m.dashHit = false
+		m.dashHit = {}
 		push(m, m.dashDir * spec.dashSpeed, spec.dashTime)
 	elseif spec.behavior == "slam" then
-		local d = flat(hero.root.Position - strikePos)
-		if d.Magnitude <= spec.radius and math.abs(hero.root.Position.Y - pos.Y) < 10 then
-			hitHero(m, hero, spec.damage, api)
+		for _, h in ipairs(heroes) do
+			if flat(h.root.Position - strikePos).Magnitude <= spec.radius and math.abs(h.root.Position.Y - pos.Y) < 10 then
+				hitHero(m, h, spec.damage, api)
+			end
 		end
 		m.exposedUntil = now + spec.exposed
 		show(m, "ExposedUntil", workspace:GetServerTimeNow() + spec.exposed)
 		api.broadcast(m.model, strikePos, "slam")
 	elseif m.sweep then
 		m.sweep = false
-		local d = flat(hero.root.Position - strikePos)
 		local look = m.sweepLook
-		local along = d:Dot(look)
-		local across = (d - look * along).Magnitude
-		if along >= -SWEEP_BACK and along <= spec.sweepRadius and across <= spec.sweepRadius then
-			hitHero(m, hero, spec.sweepDamage, api)
+		for _, h in ipairs(heroes) do
+			local d = flat(h.root.Position - strikePos)
+			local along = d:Dot(look)
+			local across = (d - look * along).Magnitude
+			if along >= -SWEEP_BACK and along <= spec.sweepRadius and across <= spec.sweepRadius then
+				hitHero(m, h, spec.sweepDamage, api)
+			end
 		end
 		api.broadcast(m.model, strikePos, "slam")
 	else
@@ -703,8 +737,30 @@ local function finishAttack(m, now, hero, api)
 	end
 end
 
--- Один шаг мысли существа (раз в 0.1 с). hero: { player, root } или nil, если герой мёртв.
-function Monsters.think(m, now, hero, api)
+-- За кем идёт существо: ближний герой. Уже выбранного меняет, только когда другой заметно ближе, иначе вертелось бы
+-- между двумя. Начатый удар цель не меняет. Стая расходится: номер волка сдвигает, кого он берёт первым.
+local KEEP_TARGET = 7
+local function pickHero(m, heroes)
+	local best, bestDist = nil, math.huge
+	for i, h in ipairs(heroes) do
+		local d = flat(h.root.Position - m.root.Position).Magnitude
+		if m.windupUntil and m.target == h.player then
+			return h
+		elseif m.target == h.player then
+			d -= KEEP_TARGET
+		elseif not m.target and #m.pack > 1 then
+			d += (i + (table.find(m.pack, m) or 0)) % #heroes * KEEP_TARGET
+		end
+		if d < bestDist then
+			best, bestDist = h, d
+		end
+	end
+	m.target = best and best.player
+	return best
+end
+
+-- Один шаг мысли существа (раз в 0.1 с). heroes: живые герои боя { player, root }.
+function Monsters.think(m, now, heroes, api)
 	if not Monsters.alive(m) or m.asleep then
 		return
 	end
@@ -715,8 +771,9 @@ function Monsters.think(m, now, hero, api)
 	local spec = m.spec
 	local pos = m.root.Position
 
-	-- Провалился сквозь пол: вернуть в зал
-	if pos.Y < m.floorY - 20 and m.home then
+	-- Провалился сквозь пол или вылетел за край арены: вернуть на место
+	if m.home and (pos.Y < m.floorY - 8 or m.center and flat(pos - m.center).Magnitude > m.leash + 6) then
+		m.dashUntil = nil
 		m.root.AssemblyLinearVelocity = Vector3.zero
 		m.model:PivotTo(CFrame.new(m.home + Vector3.new(0, 4, 0)))
 		return
@@ -726,18 +783,18 @@ function Monsters.think(m, now, hero, api)
 	if m.dashUntil then
 		local dir = m.dashDir
 		local done = math.max(m.dashDone, (pos - m.dashFrom):Dot(dir))
-		if hero and not m.dashHit then
-			local d = hero.root.Position - m.dashFrom
-			if Combat.inDash(d.X, d.Z, hero.root.Position.Y - pos.Y, dir.X, dir.Z, m.dashDone, done, m.dashLen) then
-				m.dashHit = true
-				hitHero(m, hero, spec.damage, api)
+		for _, h in ipairs(heroes) do
+			local d = h.root.Position - m.dashFrom
+			if not m.dashHit[h.player] and Combat.inDash(d.X, d.Z, h.root.Position.Y - pos.Y, dir.X, dir.Z, m.dashDone, done, m.dashLen) then
+				m.dashHit[h.player] = true
+				hitHero(m, h, spec.damage, api)
 			end
 		end
 		m.dashDone = done
 		if now >= m.dashUntil then
 			m.dashUntil = nil
 			-- Промахнулся — оглушён надолго; попал — встаёт быстро
-			stun(m, now, m.dashHit and spec.stun * 0.4 or spec.stun)
+			stun(m, now, next(m.dashHit) and spec.stun * 0.4 or spec.stun)
 			api.broadcast(m.model, pos, "stun")
 		end
 		return
@@ -751,6 +808,7 @@ function Monsters.think(m, now, hero, api)
 	if now < m.stunUntil then
 		return
 	end
+	local hero = pickHero(m, heroes)
 	if not hero then
 		m.hum:MoveTo(pos)
 		stopWindup(m)
@@ -761,7 +819,7 @@ function Monsters.think(m, now, hero, api)
 	if m.windupUntil then
 		if now >= m.windupUntil then
 			stopWindup(m)
-			finishAttack(m, now, hero, api)
+			finishAttack(m, now, hero, heroes, api)
 		end
 		return
 	end

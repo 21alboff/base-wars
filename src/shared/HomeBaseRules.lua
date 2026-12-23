@@ -10,7 +10,7 @@
 
 local Rules = {}
 
--- Базы стоят к северу от карты (карта занимает z от -170 до 170). Коридор испытаний стоит к югу, z от +1400.
+-- Базы стоят к северу от карты (карта занимает z от -170 до 170). Арена гладиаторов стоит к югу, z от +1400.
 Rules.ROW_Z = -1800
 -- Шаг между базами разных игроков: локация расы радиусом до 340, и ещё дальше радиуса подгрузки мира (512),
 -- чтобы чужая база не грузилась
@@ -418,7 +418,7 @@ function Rules.takePopup(log, to, from, now)
 end
 
 -- Можно ли сейчас перейти в замок. s = { match, trials, room, world, body }:
--- игрок в матче, в Коридоре испытаний, это комната матча, мир построен, персонаж есть.
+-- игрок в матче, на Арене, это комната матча, мир построен, персонаж есть.
 -- Возвращает nil, если можно, иначе причину: "match" | "trials" | "room" | "world" | "body"
 function Rules.entryBlock(s)
 	if s.match then
@@ -454,17 +454,17 @@ end
 ------------------------------------------------------------------
 -- Интерфейс лобби вне лобби (AwayFromLobby.client.lua)
 ------------------------------------------------------------------
--- Окна лобби и боя (имена ScreenGui), которые прячутся на своей базе и в Коридоре испытаний
+-- Окна лобби и боя (имена ScreenGui), которые прячутся на своей базе и на Арене
 Rules.LobbyGuis = { "BattleUI", "SkillsUI", "SkillsModal", "ClassPicker", "TutorialUI", "ShopUI", "FriendsUI" }
 
 -- Какие кнопки боя нужны на сенсорном экране. В лобби и на своей базе бить некого, а казны и зелий там нет;
--- в Коридоре испытаний нужны только «Удар» и «Сильный». name: HeroAttack, HeroHeavy, HeroPotion или HeroDeposit.
+-- на Арене нужны только «Удар» и «Сильный». name: HeroAttack, HeroHeavy, HeroPotion или HeroDeposit.
 function Rules.showCombatButton(name, inTrials, matchSide)
 	return matchSide ~= nil or (inTrials ~= nil and (name == "HeroAttack" or name == "HeroHeavy"))
 end
 
 -- Прятать ли интерфейс лобби. Значения атрибутов игрока InHomeBase, InTrials и MatchSide.
--- Если игрок в матче (MatchSide), интерфейс боя виден всегда, даже если метка базы или Коридора
+-- Если игрок в матче (MatchSide), интерфейс боя виден всегда, даже если метка базы или Арены
 -- почему-то осталась: без него не выбрать бойца.
 function Rules.hideLobbyUi(inHomeBase, inTrials, matchSide)
 	if matchSide ~= nil then

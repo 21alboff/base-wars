@@ -8,7 +8,7 @@
 -- Что хранится: поле base профиля (ProfileSchema): race, residents, visitors. Сам замок не хранится.
 --
 -- Другие скрипты:
---   HomeBase.enter(player)              — на свою базу (из лобби, из Коридора испытаний)
+--   HomeBase.enter(player)              — на свою базу (из лобби, из Арены)
 --   HomeBase.leave(player)              — с базы на поляну лобби
 --   HomeBase.isInside(player)           — стоит ли игрок сейчас на какой-нибудь базе
 -- Игрок на базе помечен атрибутом InHomeBase = true (интерфейс лобби прячется, бой его не трогает).
@@ -208,7 +208,7 @@ local function buildResidents(b, list)
 	b.residents = holder
 end
 
--- Арки базы: выход в лобби у главных ворот и вход в Коридор испытаний у левых ворот
+-- Арки базы: выход в лобби у главных ворот и вход на Арену гладиаторов у левых ворот
 local function arch(parent, cf, title, color, promptText, attr)
 	local model = Instance.new("Model")
 	model.Name = attr
@@ -480,7 +480,7 @@ local function buildBase(owner, sameSlot)
 		end
 	end)
 	local trialsCf = placeFrame(b, land.trials)
-	local _, trialsPrompt, trialsLabel, trialsVeil = arch(model, trialsCf, "Коридор испытаний", Color3.fromRGB(255, 190, 90),
+	local _, trialsPrompt, trialsLabel, trialsVeil = arch(model, trialsCf, "Арена гладиаторов", Color3.fromRGB(255, 190, 90),
 		"Войти", "HomeTrials")
 	trialsPrompt.Triggered:Connect(function(player)
 		if where[player] ~= ownerId or player:GetAttribute("MatchSide") or player:GetAttribute("InTrials")
@@ -489,23 +489,23 @@ local function buildBase(owner, sameSlot)
 		end
 		local trials = trialsModule()
 		if not trials then
-			Heroes.notify(player, "Коридор испытаний ещё строится. Скоро здесь откроется вход.")
+			Heroes.notify(player, "Арена гладиаторов ещё строится. Скоро здесь откроется вход.")
 			return
 		end
-		player:SetAttribute("HomeBaseReturn", true) -- Коридор может вернуть игрока сюда через HomeBase.enter
+		player:SetAttribute("HomeBaseReturn", true) -- Арена может вернуть игрока сюда через HomeBase.enter
 		local okEnter, e = pcall(trials.enter, player)
 		if not okEnter then
-			warn("Своя база: вход в Коридор не удался: " .. tostring(e))
+			warn("Своя база: вход на Арену не удался: " .. tostring(e))
 		end
 		if player:GetAttribute("InTrials") then
-			markOut(player) -- он уже в Коридоре: на базе его нет сразу, а не через секунду присмотра
+			markOut(player) -- он уже на Арене: на базе его нет сразу, а не через секунду присмотра
 			broadcast()
 		else
 			player:SetAttribute("HomeBaseReturn", nil)
 		end
 	end)
 	if not trialsModule() then
-		trialsLabel.Text = "Коридор испытаний (скоро)"
+		trialsLabel.Text = "Арена гладиаторов (скоро)"
 	end
 	-- Чей это замок: надпись над главным зданием видна со всего двора
 	local signPart = Instance.new("Part")
@@ -677,7 +677,7 @@ end
 local BASE_CLOSED = "Эта база ещё закрыта. Её продаёт гоблин в лавке на площади."
 local BLOCK_TEXT = {
 	match = "Во время матча на базу не попасть. Сначала доиграйте или выйдите из матча.",
-	trials = "Сначала выйдите из Коридора испытаний.",
+	trials = "Сначала выйдите с Арены.",
 	room = "Своя база открывается из лобби, а это комната матча.",
 	world = "Мир ещё строится, попробуйте через несколько секунд.",
 }
@@ -728,7 +728,7 @@ function putInside(player, b, onArrived)
 	player:SetAttribute("HomeRace", b.race) -- по ним клиент включает свет и погоду локации (HomeWorld.client.lua)
 	player:SetAttribute("HomeOrigin", b.origin)
 	player:SetAttribute("HomeBaseReturn", nil)
-	-- пока мир подгружался, игрока мог забрать матч или Коридор: тогда этот перенос уже не нужен
+	-- пока мир подгружался, игрока мог забрать матч или Арена: тогда этот перенос уже не нужен
 	task.spawn(function()
 		local character = player.Character
 		local valid = false
@@ -775,7 +775,7 @@ local function takeRebuild(player)
 end
 
 local function enterOwn(player, race)
-	-- метка «вернуть в замок после Коридора» одноразовая: не вышло вернуть сейчас, позже не вернёт
+	-- метка «вернуть в замок после Арены» одноразовая: не вышло вернуть сейчас, позже не вернёт
 	player:SetAttribute("HomeBaseReturn", nil)
 	if not canEnter(player) then
 		return false
@@ -949,7 +949,7 @@ local function invite(owner, guestId)
 		return
 	end
 	if guest:GetAttribute("InTrials") then
-		sendState(owner, guest.DisplayName .. " сейчас в Коридоре испытаний, позовите позже.")
+		sendState(owner, guest.DisplayName .. " сейчас на Арене, позовите позже.")
 		return
 	end
 	if where[guest] == owner.UserId then
