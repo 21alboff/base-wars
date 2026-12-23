@@ -28,6 +28,9 @@ MODULES = {
     "Midnight": "src/shared/LightProfiles/Midnight.lua",
     "Temple": "src/shared/LightProfiles/Temple.lua",
     "Pirates": "src/shared/LightProfiles/Pirates.lua",
+    "HypogeumLight": "src/shared/LightProfiles/Hypogeum.lua",
+    "ArenaLight": "src/shared/LightProfiles/Arena.lua",
+    "ArenaHub": "src/client/ArenaHub.client.lua",
     "UiFit": "src/client/UiFit.lua",
     "OneWindow": "src/client/OneWindow.lua",
     "Theme": "src/client/Theme.lua",
@@ -145,6 +148,11 @@ MODULES = {
     "TrialUI": "src/client/TrialUI.client.lua",
     "Trials": "src/server/Trials/init.lua",
     "Build": "src/server/Trials/Build.lua",
+    "Hypogeum": "src/server/Trials/Hypogeum.lua",
+    "Arena": "src/server/Trials/Arena.lua",
+    "ArenaMap": "src/shared/ArenaMap.lua",
+    "ArenaRules": "src/shared/ArenaRules.lua",
+    "ArenaCrowd": "src/client/ArenaCrowd.lua",
     "Monsters": "src/server/Trials/Monsters.lua",
 }
 if os.path.exists(os.path.join(ROOT, "tests/preview/hdreal.luau")):
@@ -161,14 +169,20 @@ def bundle(scenario, driver="tests/preview/driver.luau", out="tests/preview/_bun
     parts = [open(os.path.join(ROOT, "tests/preview/shim.luau"), encoding="utf8").read()]
     parts.append("local __MODULES, __CACHE = {}, {}\nlocal function __req(n)\n\tif __CACHE[n] == nil then\n\t\tassert(__MODULES[n], 'нет модуля ' .. n)\n\t\t__CACHE[n] = __MODULES[n]()\n\tend\n\treturn __CACHE[n]\nend\n")
 
+    alias = {}
+
     def fix(src):
         def sub(m):
             expr = m.group(1)
             names = re.findall(r'"([A-Za-z_]\w*)"', expr) or re.findall(r"\.([A-Za-z_]\w*)", expr)
-            return '__req("%s")' % names[-1]
+            return '__req("%s")' % alias.get(names[-1], names[-1])
         return REQ.sub(sub, src)
 
     for name, path in MODULES.items():
+        if path.endswith("LightProfiles/init.lua"):  # эти два имени заняты постройками Арены
+            alias = dict(Hypogeum="HypogeumLight", Arena="ArenaLight")
+        else:
+            alias = {}
         src = fix(open(os.path.join(ROOT, path), encoding="utf8").read())
         parts.append("__MODULES[%r] = function()\nlocal script = {}\n%s\nend\n" % (name, src))
     drv = fix(open(os.path.join(ROOT, driver), encoding="utf8").read())
@@ -478,9 +492,11 @@ VIEWS = {
     "trialintro": [("shot", None, None)],
     # заставка матча глазами игрока: matchintro@раса+раса:full1:20.5 — вид заставки, сторона игрока, секунда
     "matchintro": [("shot", None, None)],
-    # коридор первого игрока: origin (-110, 40, 1400), вдоль +Z
-    "trialsview": [("hall", (-98, 54, 1404), (-110, 44, 1426)), ("rooms", (-110, 95, 1420), (-110, 40, 1520)),
-                   ("boar", (-100, 50, 1564), (-110, 42, 1592)), ("far", (-110, 100, 1640), (-110, 40, 1735))],
+    # постройки Арены без боя. Подземелье: центр (0, 40, 1500), сама арена: (0, 110, 1500)
+    "arenaview": [("hall", (24, 53, 1434), (-12, 43, 1384)), ("ogre", (-20, 47, 1412), (-30, 46, 1436)), ("spot", (6, 46, 1396), (-7, 45, 1378)),
+                  ("gallery", (91, 48, 1476), (88, 46, 1540)), ("arch", (55.6, 48.5, 1580.5), (38, 47, 1557)), ("cell", (49, 48, 1566.5), (30, 43, 1546)),
+                  ("sand", (0, 118, 1476), (0, 124, 1547)), ("stands", (30, 122, 1520), (-40, 128, 1470)), ("wide", (-10, 200, 1395), (0, 112, 1505))],
+    "arenatop": [("top", (0, 330, 1470), (0, 40, 1489)), ("slant", (0, 180, 1310), (0, 40, 1470))],
     "houses": [("p1", (-260, 22, -18), (-260, 6, -52)), ("p2", (-260, 22, 18), (-260, 6, 52)), ("p3", (-274, 20, -6), (-296, 6, -31)),
                ("p4", (-274, 20, 6), (-296, 6, 31)), ("all", (-200, 80, 0), (-275, 4, 0)),
                ("d1", (-260, 17, -32), (-260, 14, -52)), ("d2", (-260, 17, 32), (-260, 14, 52)), ("d3", (-291, 16, -19.5), (-296, 14, -31)),

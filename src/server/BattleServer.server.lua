@@ -134,7 +134,7 @@ task.spawn(function()
 	end
 end)
 
--- Страховка: герой появился вне замка-лобби, хотя он не в матче, не в своём замке и не в Коридоре
+-- Страховка: герой появился вне замка-лобби, хотя он не в матче, не в своём замке и не на Арене
 -- (вошёл раньше точки появления или запустил Studio кнопкой «Play Here»). Возвращаем его во двор.
 local function bringToLobby(player, character)
 	local function lost()
@@ -1509,7 +1509,7 @@ local function runMatch(teams, botDifficulty, slots)
 		task.delay(m.aborted and 0 or 6, function()
 			for _, p in ipairs(back) do
 				-- тот же вопрос задаём и после подгрузки мира у героя (отчёт dot 80): пока грузилось,
-				-- игрок мог уйти в новый матч, на свою базу или в Коридор
+				-- игрок мог уйти в новый матч, на свою базу или в Арена
 				local function stillInLobby()
 					return p.Parent == Players and not (currentMatch and sideOf(currentMatch, p))
 						and p:GetAttribute("MatchSide") == nil and p:GetAttribute("InHomeBase") == nil
@@ -1824,7 +1824,7 @@ local function enqueue(player, mode, difficulty)
 		members = Parties.members(party)
 		for _, p in ipairs(members) do
 			if moving[p] or (currentMatch and sideOf(currentMatch, p)) or p:GetAttribute("InHomeBase") ~= nil or p:GetAttribute("InTrials") ~= nil then
-				StateEvent:FireClient(player, { notice = p.DisplayName .. " сейчас занят: в матче, на своей базе или в Коридоре." })
+				StateEvent:FireClient(player, { notice = p.DisplayName .. " сейчас занят: в матче, на своей базе или на Арене." })
 				sendLobby(player)
 				return
 			end

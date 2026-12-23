@@ -1013,7 +1013,7 @@ end
 
 local function refreshLobby()
 	local queued = lobby.status == "queued"
-	-- на своей базе или в Коридоре испытаний меню лобби не мешает: туда вернутся кнопкой «В лобби»
+	-- на своей базе или на Арене меню лобби не мешает: туда вернутся кнопкой «В лобби»
 	local away = player:GetAttribute("InHomeBase") ~= nil or player:GetAttribute("InTrials") ~= nil
 	local inRoom = IN_ROOM or lobby.room ~= nil
 	local free = not inMatch and not queued and not away and lobby.status ~= "moving" and not inRoom
