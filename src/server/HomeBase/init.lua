@@ -733,7 +733,10 @@ function putInside(player, b, onArrived)
 		local character = player.Character
 		local valid = false
 		Heroes.teleport(player, spawnFrame(b, player), function()
+			-- погибшего Heroes.teleport не переносит: без этой проверки приглашение сгорало, а гость оставался в лобби
+			local hum = character and character:FindFirstChildOfClass("Humanoid")
 			valid = where[player] == ownerId and not player:GetAttribute("MatchSide") and not player:GetAttribute("InTrials")
+				and not (hum and hum.Health <= 0)
 			return valid
 		end)
 		if valid and player.Parent == Players and character and character.Parent and player.Character == character then

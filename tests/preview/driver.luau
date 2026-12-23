@@ -1928,6 +1928,8 @@ if SCENARIO == "light" then
 		{ "прибытие на другую базу", function() goto(b) end, "Pirates" },
 		{ "без тела", function() mark(nil, nil) hero.Character = nil end, "Pirates" },
 		{ "возродился в лобби", function() goto(plaza) hero.Character = char end, "Lobby" },
+		{ "на базе перед Ареной", function() mark("Temple", a) goto(a) end, "Temple" },
+		{ "с базы сразу в подземелье: его свет не сброшен", function() mark(nil, nil) goto(plaza) Director.use("Hypogeum") end, "Hypogeum" },
 	}
 	goto(plaza)
 	local n = 0
@@ -1949,7 +1951,7 @@ if SCENARIO == "light" then
 	end)
 	assert(stopped == "кадры кончились", tostring(stopped))
 	assert(next(life) == nil, "живность базы осталась в лобби")
-	print("-- свет баз: 9 кадров входа, выхода и перехода в порядке")
+	print("-- свет баз: 11 кадров входа, выхода и перехода в порядке")
 	print("-- свет: 5 профилей, лёгкая графика, замена неба и возврат в порядке")
 	return
 end
@@ -7135,6 +7137,29 @@ if SCENARIO == "homeguard" then
 	check(not Home.isInside(B), "матч прервал перенос в гости")
 	send(B, "visit", 1)
 	check(Home.isInside(B), "приглашение после прерванного переноса ещё действует")
+
+	-- гость погиб во время подгрузки мира: он остался в лобби, приглашение цело, хозяину не сказали, что гость зашёл
+	send(B, "leave")
+	pass(11)
+	send(A, "invite", 2)
+	local body = B.Character:FindFirstChildOfClass("Humanoid")
+	if not body then
+		body = Instance.new("Humanoid")
+		body.Parent = B.Character
+	end
+	body.Health = 100
+	local arrivals = count(B, "arrived")
+	streaming = 3
+	send(B, "visit", 1)
+	pass(1)
+	body.Health = 0
+	pass(4)
+	streaming = 0
+	check(count(B, "arrived") == arrivals, "погибший гость не считается вошедшим")
+	body.Health = 100
+	send(B, "leave")
+	send(B, "visit", 1)
+	check(Home.isInside(B) and count(B, "arrived") == arrivals + 1, "приглашение погибшего гостя ещё действует")
 	send(B, "leave")
 	send(B, "visit", 1)
 	check(not Home.isInside(B), "после удавшегося входа приглашение потрачено")
