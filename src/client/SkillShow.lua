@@ -285,8 +285,12 @@ cast["rogue.Q.A"] = function(c)
 	if d.Magnitude < 1 then
 		return
 	end
-	cleave(a - d.Unit, b + d.Unit, 2.3, p, 0, 0.75)
+	cleave(a - d.Unit, b + d.Unit, 2.8, p, 0, 0.75)
 	local cf = CFrame.lookAt(b, b + d)
+	for i = -1, 1, 2 do -- края полосы, по которой бьёт рывок: она шириной 5
+		local side = cf.RightVector * (2.5 * i)
+		Fx.blade({ a = a - d.Unit + side, b = b + d.Unit + side, width = 0.5, color = p.edge, life = 0.65, delay = 0.04, draw = 0.15, tail = 0.6, thin = true })
+	end
 	whirl(cf, 5, -0.6, p, 0.16)
 	for i = 1, 4 do -- разрез рассыпается листьями вдоль всего пути
 		scatter(a:Lerp(b, i * 0.25) - UP, 1.5, 6, p, 0.12 + i * 0.05, 7)

@@ -291,7 +291,7 @@ local function applyEffects()
 				if not on then
 					return
 				end
-				if isA(d, EFFECTS) then
+				if isA(d, EFFECTS) and d:IsDescendantOf(workspace) then -- за время обхода эффект мог исчезнуть
 					quiet(d)
 				end
 				if i % 4000 == 0 then
