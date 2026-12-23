@@ -842,6 +842,9 @@ local function onSkillPart(obj)
 			return obj.Position
 		end
 	end
+	if tag == "necro.W.C" then
+		c.dur = Config.HeroClasses.necro.W.C.window -- столько секунд убитые в круге встают скелетами
+	end
 	if a and tag == "mage.W.A" then
 		c.from = a.root.Position
 	end
@@ -876,7 +879,10 @@ ReplicatedStorage:WaitForChild("HeroRemotes"):WaitForChild("Hit").OnClientEvent:
 	if a and a.mine then
 		mark = id -- у своей метки одна цель: прошлый прицел гаснет
 	end
-	Show.play("rogue.W.C", { cf = a and flatFrame(a.root) or root.CFrame, dur = Config.HeroClasses.rogue.W.C.duration, follow = function()
+	-- метка перескакивает с остатком времени, а карточка «Долгая метка» его удлиняет: срок знает сервер
+	local ends = data.attacker and data.attacker:GetAttribute("MarkUntil") or 0
+	local left = ends - workspace:GetServerTimeNow()
+	Show.play("rogue.W.C", { cf = a and flatFrame(a.root) or root.CFrame, dur = left > 0 and left or Config.HeroClasses.rogue.W.C.duration, follow = function()
 		return root.Position
 	end, alive = function()
 		return root.Parent ~= nil and target.Parent ~= nil and (not hum or hum.Health > 0) and (not (a and a.mine) or mark == id)

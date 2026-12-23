@@ -10,6 +10,7 @@
 --   CD_Q/W          — до какого времени сервера (workspace:GetServerTimeNow) копится следующий заряд
 --   Stock_Q         — сколько зарядов готово, если карточка «Второй заряд» дала их больше одного
 --   Upgrades        — взятые карточки "id,id", Cards — предложенные сейчас на выбор
+--   MarkUntil       — до какого времени сервера держится Чёрная метка
 --   HasteUntil      — до какого времени сервера герой бежит быстрее (карточка «Охота»)
 
 local Players = game:GetService("Players")
@@ -640,6 +641,7 @@ Cast.rogue = {
 		local u = ups(player)
 		s.mark = best
 		s.markUntil = now() + (u.markTime or sk.duration)
+		player:SetAttribute("MarkUntil", workspace:GetServerTimeNow() + (u.markTime or sk.duration)) -- срок прицела на экране
 		if u.markSpeed then
 			player:SetAttribute("HasteMult", 1 + u.markSpeed)
 			player:SetAttribute("HasteUntil", workspace:GetServerTimeNow() + (u.markTime or sk.duration)) -- Охота
@@ -1040,6 +1042,7 @@ function Skills.reset(player, keepFirst)
 	player:SetAttribute("Cards", nil)
 	player:SetAttribute("Mana", nil) -- полный запас
 	player:SetAttribute("HasteUntil", nil)
+	player:SetAttribute("MarkUntil", nil)
 	player:SetAttribute("HasteMult", nil)
 	for model, sm in pairs(summons) do
 		if sm.owner == player then
