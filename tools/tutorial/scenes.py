@@ -1,10 +1,10 @@
-"""Картинки слайдов первого входа в духе баннеров Roblox: матчи, своя база, Коридор. Рендер Blender (Cycles)
+"""Картинки слайдов первого входа в духе баннеров Roblox: матчи, своя база, Коридор. На каждой одно действие. Рендер Blender (Cycles)
 из моделей самой игры, помощник тот же, что у порталов лобби (tools/portals/scenes.py).
 
 Запуск: python3 tools/tutorial/scenes.py ПАПКА_МОДЕЛЕЙ ПАПКА_ВЫХОДА [кадр,кадр] [ширина] [сэмплов]
 Нужны пакеты bpy, numpy и Pillow. ПАПКА_МОДЕЛЕЙ — общая папка проекта (hdcloud/ и blender-proba/).
-Герой — жёлтая фигурка, как персонаж Roblox: по ней видно, где на картинке игрок. На каждом слайде три части слева
-направо, подписи к ним ставит игра (Shared.Intro). Верх и низ картинки телефон обрезает, важное держим в середине.
+Герой — жёлтая фигурка, как персонаж Roblox: по ней видно, где на картинке игрок. Текста на картинке нет, он в полосе под
+ней (Shared.Intro). Края картинки экран обрезает, важное держим в середине.
 """
 import math, os, sys
 
@@ -15,12 +15,12 @@ import numpy as np  # noqa: E402
 from PIL import Image  # noqa: E402
 from mathutils import Matrix, Vector  # noqa: E402
 
-ASPECT = 16 / 9
+ASPECT = 2.2  # на телефоне полоса с текстом внизу срезает верх и низ, на планшете — бока
 FRESH = {  # модель: (файл, общая картинка набора)
     "Steward": ("blender-proba/upravlyayushchiy/Goblin_Steward.glb", "blender-proba/upravlyayushchiy/Steward_color.png"),
     "Quest": ("blender-proba/upravlyayushchiy/Prop_QuestMark.glb", "blender-proba/upravlyayushchiy/Steward_color.png"),
     "Citadel": ("blender-proba/citadel/Kingdom_Citadel.glb", "blender-proba/citadel/Citadel_color.png"),
-    "Home_Mill": ("blender-proba/ostrov/Home_Mill.glb", "blender-proba/ostrov/Island_color.png"),
+    "Home_Forge": ("blender-proba/ostrov/Home_Forge.glb", "blender-proba/ostrov/Island_color.png"),
 }
 for n in ("Work_Sawmill", "Work_Quarry", "Work_Blade"):
     FRESH[n] = ("hdcloud/village-v2/%s/model.glb" % n, "blender-proba/ostrov/Village_color.png")
@@ -185,150 +185,187 @@ def vivid(path):
     Image.fromarray((np.clip(g + (x - g) * 1.5, 0, 1) * 255 + 0.5).astype(np.uint8)).save(path)
 
 
-DAY = ((255, 226, 170), (150, 200, 232), (64, 132, 210), (255, 226, 160), (255, 246, 230), 0.75)
+def fighter(s, x, y, yaw, arm=(110, 130), left=20, stride=24, lean=0, tool="sword", side=1):
+    """Герой слайдов: фигурка Roblox со скруглёнными краями, шлем с пером и красный плащ. Рост 5.
+    yaw 0 — лицом к нам, 90 — вправо. arm — наклон руки и предмета в ней: 0 вниз, 90 вперёд, 180 вверх;
+    side — какая рука его держит: 1 левая, -1 правая (выбираем дальнюю от камеры, чтобы не закрыть лицо)."""
+    base = Matrix.Translation((x, y, 0)) @ Matrix.Rotation(math.radians(yaw), 4, "Z")
+    skin, blue, pants = s.flat((255, 206, 60), 0.4), s.flat((24, 104, 226), 0.45), s.flat((44, 58, 96), 0.5)
+    steel, gold, red, dark = s.flat((196, 206, 222), 0.3, 0.6), s.flat(GOLD, 0.3, 0.6), s.flat((214, 28, 34), 0.6), s.flat((22, 20, 26))
+    turn = lambda a, p: Matrix.Translation(p) @ Matrix.Rotation(math.radians(-a), 4, "X") @ Matrix.Translation([-v for v in p])
+    body = base @ turn(-lean, (0, 0, 2))
+
+    def part(at, p, size, mat, bevel=0.16):
+        s.box(0, 0, 0, *size, mat, 0, bevel).matrix_world = at @ Matrix.Translation(p)
+
+    def round_(at, p, r0, r1, h, mat, sides=36):
+        o = s.tube(0, 0, 0, r0, r1, h, mat, sides)
+        o.matrix_world = at @ Matrix.Translation(p)
+        md = o.modifiers.new("b", "BEVEL")
+        md.width, md.segments, md.limit_method = 0.1, 3, "ANGLE"
+    for foot, a in ((-1, stride), (1, -stride)):
+        leg = base @ turn(a, (0, 0, 2))
+        part(leg, (foot * 0.5, 0, 1.25), (0.97, 0.97, 1.6), pants)
+        part(leg, (foot * 0.5, -0.06, 0.3), (1.02, 1.12, 0.6), dark, 0.12)
+    part(body, (0, 0, 3), (2, 1, 2), blue)
+    part(body, (0, 0, 2.18), (2.06, 1.08, 0.3), dark, 0.06)
+    part(body, (0, -0.55, 2.18), (0.5, 0.1, 0.4), gold, 0.04)
+    part(body, (0, -0.53, 3.25), (0.8, 0.1, 0.8), gold, 0.04)
+    round_(body, (0, 0, 4.55), 0.66, 0.66, 1.14, skin)
+    for sx in (-0.23, 0.23):
+        part(body, (sx, -0.63, 4.62), (0.15, 0.1, 0.32), dark, 0.03)
+    for i in range(-6, 7):  # улыбка дугой
+        part(body, (i * 0.045, -0.64, 4.23 + i * i * 0.0036), (0.075, 0.08, 0.075), dark, 0.02)
+    round_(body, (0, 0, 5.05), 0.76, 0.76, 0.3, gold)
+    round_(body, (0, 0, 5.38), 0.74, 0.42, 0.42, steel)
+    for i in range(5):
+        part(body @ turn(-22 * (i - 1), (0, 0, 5.1)), (0, 0, 6.0), (0.24, 0.5, 0.7), red, 0.1)
+    v, f = [], []  # плащ: изогнутое полотно, расходится книзу
+    for i in range(15):
+        k = i / 14
+        for q in range(13):
+            u = q / 6 - 1
+            v.append((u * (0.9 + 0.45 * k), 0.6 + 1.5 * k * k + 0.12 * k * math.sin(u * 7), 3.95 - 3.1 * k))
+    for i in range(14):
+        for q in range(12):
+            a = i * 13 + q
+            f.append((a, a + 1, a + 14, a + 13))
+    me = bpy.data.meshes.new("cape")
+    me.from_pydata(v, [], f)
+    me.polygons.foreach_set("use_smooth", [True] * len(f))
+    md = s.add(me, body, red).modifiers.new("t", "SOLIDIFY")
+    md.thickness = 0.1
+    la, ra = body @ turn(left, (-side * 1.5, 0, 3.7)), body @ turn(arm[0], (side * 1.5, 0, 3.7))
+    for at, sx in ((la, -side * 1.5), (ra, side * 1.5)):
+        part(at, (sx, 0, 3.3), (0.97, 0.97, 1.4), blue)
+        part(at, (sx, 0, 2.35), (0.93, 0.93, 0.9), skin)
+    grip = ra @ Matrix.Translation((side * 1.5, 0, 2.05)) @ Matrix.Rotation(math.radians(180 - (arm[1] - arm[0])), 4, "X")
+    if tool == "sword":
+        part(grip, (0, 0, 0), (0.24, 0.24, 1.0), dark, 0.05)
+        part(grip, (0, 0, 0.6), (0.3, 1.3, 0.24), gold, 0.06)
+        me = bpy.data.meshes.new("blade")  # клинок с ребром посередине и остриём
+        o, w, d = [], 0.27, 0.09
+        for h_ in (0.7, 3.6):
+            o += [(0, -w, h_), (d, 0, h_), (0, w, h_), (-d, 0, h_)]
+        o.append((0, 0, 4.4))
+        me.from_pydata(o, [], [(k, (k + 1) % 4, (k + 1) % 4 + 4, k + 4) for k in range(4)] + [(k + 4, (k + 1) % 4 + 4, 8) for k in range(4)])
+        s.add(me, grip, s.flat((226, 236, 250), 0.25, 0.4, 0.1))
+    else:
+        wood_m = s.flat((140, 84, 40), 0.7)
+        part(grip, (0, 0, 0.6), (0.26, 0.26, 2.4), wood_m, 0.05)
+        part(grip, (0, 0, 1.8), (0.9, 1.7, 0.9), steel, 0.12)
 
 
-def day(sun=(-24, 24), key=(-140, 40), power=5.2, seed=3.1):
-    return Shot((186, 206, 224), 0.0014, sun, (255, 226, 178), power, (*DAY, seed), key, 0.5)
+def aim(s, eye, target, mm, focus, blur=0.14, exposure=0.0):
+    """Камера из eye в target. blur — размер размытия фона в стадах на расстоянии фокуса."""
+    s.look(eye, 0, exposure)
+    s.cam.rotation_euler = (Vector(target) - Vector(eye)).to_track_quat("-Z", "Y").to_euler()
+    c = s.cam.data
+    c.lens, c.dof.use_dof, c.dof.focus_distance, c.dof.aperture_fstop = mm, True, focus, mm / 1000 / blur
 
 
-def wood(s, x0, y0, y1, n, gap):
-    for _ in range(n):
-        x, y = s.rnd.uniform(-x0, x0), s.rnd.uniform(y0, y1)
-        if abs(x) > gap:
-            s.put(s.rnd.choice(["Prop_Oak", "Prop_Oak_2", "Prop_Oak_3", "Prop_Pine", "Prop_Pine_2"]), x, y, -0.6, s.rnd.uniform(10, 17), s.rnd.uniform(0, 360))
+SKY = ((206, 234, 255), (112, 190, 250), (30, 112, 226), (255, 244, 214), (255, 255, 255), 0.8)
 
 
-def lens(s, mm=15):
-    s.cam.data.lens = mm
+def outdoors(seed, key=(-128, 42)):
+    """Ясный день: ровный луг до горизонта (всё, что на нём стоит, стоит на z = 0), вдали холмы и полоса леса."""
+    s = Shot((176, 214, 246), 0.0011, (-30, 40), (255, 240, 208), 5.0, (*SKY, seed), key, 0.5)
+    s.ground(lambda x, y: 0, -420, 420, -10, 700, 10, s.material("lawn", (88, 142, 44), (122, 174, 60), 0.12, bump=0))
+    hill = s.material("hill", (84, 140, 62), (112, 164, 78), 0.02, bump=0)
+    for i, (x, w, h) in enumerate(((-230, 190, 46), (-40, 220, 34), (190, 210, 52))):
+        import bmesh
+        me, bm = bpy.data.meshes.new("hill"), bmesh.new()
+        bmesh.ops.create_uvsphere(bm, u_segments=48, v_segments=24, radius=1)
+        bm.to_mesh(me)
+        me.polygons.foreach_set("use_smooth", [True] * len(me.polygons))
+        s.add(me, Matrix.Translation((x, 430 + i * 20, 0)) @ Matrix.Diagonal((w, 90, h, 1)), hill)
+    return s
+
+
+def trees(s, spots):
+    for i, (x, y, h) in enumerate(spots):
+        s.put(("Prop_Oak", "Prop_Oak_2", "Prop_Oak_3")[i % 3], x, y, -0.4, h, i * 70)
+
+
+def road(s, way, width, y1, color):
+    """Дорожка по земле: way(y) — где её середина. По краям трава и цветы, чтобы не было ровной линейки."""
+    v, n = [], 160
+    for i in range(n + 1):
+        y = 2 + (y1 - 2) * (i / n) ** 2
+        w = width / 2 * (1 + 0.04 * math.sin(y * 0.55))
+        v += [(way(y) - w, y, 0.012), (way(y) + w, y, 0.012)]
+    me = bpy.data.meshes.new("road")
+    me.from_pydata(v, [], [(2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2) for i in range(n)])
+    s.add(me, Matrix(), s.material("dirt", *color, 0.3, bump=0))
+    s.grass(lambda x, y: 0, (-24, 24, 9, 60), 2600, 0.55, (((84, 140, 40), (126, 178, 58)), ((96, 152, 48), (140, 190, 70))),
+            lambda x, y: abs(x - way(y)) > width / 2 + 0.2)
 
 
 def match():
-    """Матч: герой бьёт волков, золото летит в сундук казны, армия идёт на Цитадель."""
-    s = day(seed=5.2)
-    lens(s)
-    s.lawn(lambda x, y: x < -3.4 and math.hypot(x + 6, (y - 20) * 0.7) > 4.4)
-    dirt = s.material("dirt", (150, 118, 78), (196, 160, 112), 0.7)
-    road = lambda y: 6.6 + (y - 18) * 0.13
-    for j in range(24):
-        y = 12 + j * 2
-        s.box(road(y) - max(0, 18 - y) * 0.3, y, -0.14, 9 + s.rnd.uniform(-0.6, 0.6), 2.2, 0.5, dirt, s.rnd.uniform(-3, 3))
-    for _ in range(46):
-        x, y = s.rnd.uniform(-52, 6), s.rnd.uniform(34, 66)
-        if x < -4 or y > 60:
-            s.put(s.rnd.choice(["Prop_Oak", "Prop_Oak_2", "Prop_Pine", "Prop_Pine_2"]), x, y, -0.6, s.rnd.uniform(10, 17), s.rnd.uniform(0, 360))
-    s.hero(-10.0, 18.6, 0, 74, 104)
-    s.put("Creep_WolfLeader", -5.0, 20.5, 0, 5.2, -48)
-    s.put("Creep_Wolf", -8.2, 28, 0, 4.0, -20)
-    s.put("Creep_Wolf", -2.6, 28.5, 0, 4.0, -30)
-    stone = s.material("stone", (176, 160, 136), (222, 206, 178), 1.4)
-    s.tube(0.7, 19.6, -0.3, 3.0, 2.9, 0.6, stone, 40)
-    s.put("Treasury_Coins", 0.7, 19.6, 0.3, 4.0, 0)
-    for i in range(9):
-        t = i / 8
-        s.coin(-4.6 + t * 5.2, 17.4 + t, 3.0 + 3.6 * math.sin(t * 2.9) + t * 0.6, 0.46, i * 47)
-    s.put("Citadel", 23, 104, -1.5, 34, -8)
-    for x, y in ((5, 84), (44, 84)):
-        s.put("Kingdom_Tower", x, y, -1, 19, 0)
-    for i in range(5):
-        y = 20 + i * 4.6
-        for d in (-1.7, 1.7):
-            n = "Kingdom_Cavalry" if i == 4 else "Kingdom_Archer" if i == 2 else "Kingdom_Spear"
-            s.put(n, road(y) + 0.6 + d, y, 0.1, 5.8 if i == 4 else 4.7, 166)
-    s.put("Lobby_Banner", 4.6, 24, 0, 7.6, 10)
-    s.look((0, 0, 5.0), -1)
+    """Матч: герой ведёт отряд на вражескую Цитадель."""
+    s = outdoors(5.2)
+    way = lambda y: -5 + 17 * (min(1, max(0, (y - 14) / 60)) ** 1.2)
+    road(s, way, 8.5, 72, ((200, 160, 104), (222, 186, 130)))
+    s.put("Citadel", 14, 74, 0, 13.6, -14)
+    pole, red = s.flat((90, 60, 36)), s.flat((226, 24, 30), 0.7)  # красный флаг: крепость чужая
+    s.box(14, 74, 15.4, 0.3, 0.3, 5, pole)
+    s.box(15.9, 74, 16.7, 3.6, 0.16, 2.2, red)
+    trees(s, ((-46, 110, 14), (-34, 122, 16), (-20, 112, 13), (42, 104, 14), (54, 112, 16)))
+    fighter(s, -5.4, 20, 58, (100, 128), -30, 30, 8)
+    for x, y in ((-0.2, 30), (3.6, 31), (2.6, 38), (6.6, 39.5)):
+        s.put("Kingdom_Spear", x, y, 0, 5, 150)
+    aim(s, (0, 0, 3.0), (0, 22, 3.3), 17.5, 20)
     return s
 
 
 def base():
-    """Своя база: договор у гоблина, здания острова, монеты."""
-    s = day((-30, 24), (150, 38), seed=1.4)
-    lens(s)
-    s.lawn(lambda x, y: abs(x + 6) > 5.4 or y > 27)
-    path = s.material("path", (178, 154, 122), (218, 194, 158), 0.8)
-    for i in range(6):
-        for j in range(8):
-            s.box(-11.4 + i * 2.2 + (j % 2) * 0.8, 12 + j * 1.9, -0.12 + s.rnd.uniform(-0.03, 0.03), 2.1, 1.8, 0.5, path, s.rnd.uniform(-1, 1))
-    s.put("Lobby_Keep", -3, 118, -2, 62)
-    s.put("Lobby_Gatehouse", -3, 90, -2, 22)
-    for sx in (-1, 1):
-        s.put("Lobby_CastleTower", -3 + sx * 13, 90, -2, 30)
-        s.put("Lobby_CastleTower", -3 + sx * 36, 98, -2, 33)
-        s.put("Lobby_CastleWall", -3 + sx * 24, 94, -2, 15)
-    s.put("Steward", -4.4, 20.6, 0.1, 5.6, 180 - 34)
-    s.hero(-10.6, 18.6, 0.1, 58, 84, False)
-    paper, ink, wax = s.flat((250, 238, 206), 0.8, 0, 0.3), s.flat((90, 74, 60)), s.flat((210, 36, 36), 0.35)
-    tilt = Matrix.Translation((-7.1, 17.2, 4.7)) @ Matrix.Rotation(math.radians(-8), 4, "Y")
-    for cx, cz, sx, sz, mat, dy in ((0, 0, 2.4, 3.1, paper, 0), (0, 1.0, 1.4, 0.24, ink, -0.1), (0, 0.5, 1.8, 0.12, ink, -0.1),
-                                    (0, 0.15, 1.8, 0.12, ink, -0.1), (-0.15, -0.2, 1.5, 0.12, ink, -0.1), (-0.4, -1.0, 0.9, 0.1, ink, -0.1)):
-        s.box(0, 0, 0, sx, 0.12, sz, mat, 0, 0.04).matrix_world = tilt @ Matrix.Translation((cx, dy, cz))
-    s.tube(0, 0, 0, 0.4, 0.4, 0.2, wax).matrix_world = tilt @ Matrix.Translation((0.65, -0.12, -0.95)) @ Matrix.Rotation(math.radians(90), 4, "X")
-    s.put("Work_Sawmill", 3.4, 37, -0.2, 8.6, 14)
-    s.put("Work_Blade", 1.2, 25.5, -0.2, 3.4, 60)
-    s.put("Work_Quarry", 21, 44, -0.2, 11, -18)
-    s.put("Home_Mill", 14, 58, -0.4, 20, -10)
-    s.put("Prop_Chest", 8.4, 19.6, 0, 3.8, -20)
-    for i in range(20):
-        a = i * 2.4
-        s.coin(8.2 + math.cos(a) * (2.2 + i * 0.08), 18.4 + math.sin(a) * 1.3, 0.3 + (i % 3) * 0.16, 0.44, i * 31, 8 + i * 5 % 20)
-    for i, (x, z, r) in enumerate(((8.4, 6.6, 1.05), (6.4, 5.6, 0.75), (10.5, 5.7, 0.75), (7.4, 8.2, 0.6), (9.8, 8.0, 0.6))):
-        s.coin(x, 18.4, z, r, 10 - i * 8)
-    for x, y in ((-13, 23), (13, 21), (4.6, 17)):
-        s.put("Prop_Flowers", x, y, -0.2, 1.7, x * 50)
-    s.look((0, 0, 5.0), 1)
-    return s
-
-
-def hall(fire=(255, 150, 60), haze=(70, 62, 120)):
-    s = Shot(haze, 0.003, (4, 30), (210, 214, 255), 2.6,
-             ((176, 150, 220), (96, 92, 190), (40, 44, 110), (220, 190, 255), (170, 150, 220), 0.7), (150, 46), 0.7)
-    stone = s.material("stone", (104, 100, 122), (164, 158, 180), 1.1, bump=0.6)
-    dark = s.material("dark", (74, 70, 100), (122, 114, 146), 1.4, bump=0.6)
-    for i in range(22):
-        for j in range(-6, 7):
-            s.box(j * 2.7 + (i % 2) * 1.3, 9 + i * 2.7, -0.3 + s.rnd.uniform(-0.05, 0.05), 2.6, 2.6, 0.6, stone, 0, 0.09)
-    for sx in (-1, 1):
-        for y in range(12, 66, 5):
-            for r in range(8):
-                s.box(sx * (17 + s.rnd.uniform(-0.12, 0.12)), y + (r % 2) * 2.2, 1.2 + r * 2.4, 1.6, 4.8, 2.3, dark)
-        for y in (30, 46):
-            s.box(sx * 13.6, y, 0.7, 2.8, 2.8, 1.4, dark)
-            s.tube(sx * 13.6, y, 1.4, 1.1, 0.95, 14, stone)
-        for y in (25, 40):
-            s.put("Prop_Brazier", sx * 10.6, y, 0, 3.4)
-            s.light(sx * 10.6, y - 0.4, 4.6, fire, 420)
-    for i in range(12):
-        for r in range(9):
-            s.box((i - 5.5) * 3.2 + (r % 2) * 1.5, 64, 1.2 + r * 2.4, 3.1, 1.6, 2.3, dark)
-    s.box(0, 66, 12, 44, 1, 26, dark)  # чтобы между камнями не просвечивало небо
-    for sx in (-1, 1):
-        s.box(sx * 18.4, 38, 12, 1, 60, 24, dark)
-    s.box(0, 62.6, 6, 9, 1.4, 12, s.flat((40, 26, 54)), 0, 0.3)
-    s.light(0, 10, 10, (255, 236, 214), 1300, 3)
+    """Своя база: герой с молотом у нового дома, рядом заработанные монеты, вдали его замок."""
+    s = outdoors(1.4)
+    way = lambda y: -2.4 - 13 * (min(1, max(0, (y - 14) / 70)) ** 1.3)
+    road(s, way, 7, 88, ((210, 178, 126), (230, 202, 154)))
+    s.put("Lobby_Keep", -17, 96, 0, 24, 0)
+    trees(s, ((-50, 112, 14), (-40, 122, 16), (34, 80, 13), (46, 88, 15), (2, 116, 13)))
+    s.put("Home_Forge", 8.5, 36, 0, 8.6, -14)
+    fighter(s, -5.2, 20, 26, (96, 168), 12, 10, 0, "hammer", -1)
+    s.put("Prop_Chest", 3.2, 19, 0, 2.8, -16)
+    for i in range(3):
+        for k in range(5 - i * 2 + i):
+            s.coin(5.7 + i * 1.1, 18.6 + (i % 2) * 0.6, 0.1 + k * 0.16, 0.5, i * 40 + k * 15, 0)
+    aim(s, (0, 0, 3.0), (0, 22, 3.3), 17.5, 20)
     return s
 
 
 def trials():
-    """Коридор: удары по манекену, тролль в зале, сундук с печатями."""
-    s = hall()
-    lens(s)
-    s.dummy(-5.6, 20)
-    s.hero(-10.0, 18.6, 0, 74, 96)
-    star = s.glow((255, 214, 70), 1.8)
-    for i in range(9):
-        s.box(0, 0, 0, 0.18, 0.16, 1.1, star, 0, 0.02).matrix_world = (
-            Matrix.Translation((-7.3, 17.4, 4.6)) @ Matrix.Rotation(i / 9 * 6.2832, 4, "Y") @ Matrix.Translation((0, 0, 1.0)))
-    s.light(-7.5, 16.4, 5, (255, 224, 150), 200, 0.4)
-    s.put("Creep_Troll", 1.2, 28, 0, 10.8, -4)
-    s.ring(1.0, 24, 4.4, (255, 34, 24), 1.5)
-    s.light(1.2, 20, 8, (255, 206, 160), 900, 2)
-    s.put("Prop_Chest", 8.4, 20, 0, 4.0, -20)
-    for i, (px, pz, r) in enumerate(((8.4, 6.9, 1.1), (6.4, 5.9, 0.8), (10.5, 6.0, 0.8), (7.3, 8.6, 0.65), (9.7, 8.5, 0.65))):
-        s.seal(px, 18.6, pz, r, 10 - i * 8)
-    for i in range(9):
-        s.seal(5.6 + i * 0.75, 17.6 + (i % 3) * 0.5, 0.3, 0.5, i * 40)
-    s.light(8.6, 15, 7, (255, 220, 160), 500, 1)
-    s.look((0, 0, 5.0), -1, 0.45)
+    """Коридор: герой против тролля в тёмном зале."""
+    s = Shot((40, 34, 84), 0.006, (4, 30), (190, 196, 255), 1.3,
+             ((90, 76, 150), (56, 52, 120), (24, 26, 70), (120, 100, 200), (90, 80, 150), 0.0), (-130, 46), 0.4)
+    stone, wall = s.material("stone", (92, 88, 120), (122, 116, 150), 0.25, bump=0.1), s.material("wall", (58, 52, 96), (80, 72, 122), 0.2, bump=0.1)
+    s.ground(lambda x, y: -0.3, -60, 60, -10, 80, 10, s.flat((40, 38, 62)))
+    for i in range(12):
+        for j in range(-7, 8):
+            s.box(j * 5 + (i % 2) * 2.5, 6 + i * 5, -0.3, 4.9, 4.9, 0.6, stone, 0, 0.12)
+    s.box(0, 60, 15, 90, 2, 32, wall)
+    for sx in (-1, 1):
+        for x in (12, 25):
+            s.box(sx * x, 52, 1, 5, 5, 2, wall, 0, 0.3)
+            s.tube(sx * x, 52, 2, 1.9, 1.7, 26, wall, 32)
+        s.put("Prop_Brazier", sx * 7.4, 46, 0, 4.4)
+        s.light(sx * 7.4, 45, 6, (255, 140, 50), 1500)
+    gate = s.flat((0, 0, 0), 1)  # светящийся проход в глубине, в каменной арке
+    e = gate.node_tree.nodes["Principled BSDF"].inputs
+    e["Emission Color"].default_value, e["Emission Strength"].default_value = (*P.lin((132, 44, 255)), 1), 0.75
+    for r_, y, m in ((6.2, 58.8, stone), (4.7, 58.6, gate)):
+        v = [(r_, y, 0)] + [(r_ * math.cos(k / 32 * math.pi), y, 9 + r_ * math.sin(k / 32 * math.pi)) for k in range(33)] + [(-r_, y, 0)]
+        me = bpy.data.meshes.new("arch")
+        me.from_pydata(v, [], [tuple(range(len(v)))])
+        s.add(me, Matrix(), m)
+    s.light(0, 48, 12, (130, 80, 255), 2500, 3)
+    fighter(s, -5.2, 21, 66, (102, 132), -20, 26, 6)
+    s.put("Creep_Troll", 4.8, 24, 0, 7.4, -42)
+    s.light(-1, 6, 11, (255, 236, 214), 5200, 3)
+    s.light(11, 30, 8, (255, 120, 50), 1500, 2)
+    s.light(-12, 28, 8, (130, 110, 255), 1500, 2)
+    aim(s, (0, 0, 3.6), (0, 22, 3.3), 17.5, 21, 0.14, 0.7)
     return s
 
 

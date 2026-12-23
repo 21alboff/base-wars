@@ -172,29 +172,49 @@ backButton.MouseButton1Click:Connect(function()
 	end
 end)
 
--- Слайды только в лобби и только тому, кто их ещё не видел
+-- Слайды только в лобби и только тому, кто их ещё не видел. Начался матч (например, группу запустил друг) или игрок
+-- ушёл в свой замок — прячем, чтобы не закрывали бой, а в лобби показываем снова с того же слайда.
+local PLACES = { "MatchSide", "InHomeBase", "InTrials" }
+local function away()
+	for _, name in ipairs(PLACES) do
+		if player:GetAttribute(name) ~= nil then
+			return true
+		end
+	end
+	return workspace:GetAttribute("MatchRoom") == true
+end
+
+local loaded = false
 local function check()
-	if opened or player:GetAttribute("IntroSeen") ~= false or player:GetAttribute("MatchSide") ~= nil
-		or workspace:GetAttribute("MatchRoom") == true then
+	if finished or (not opened and player:GetAttribute("IntroSeen") ~= false) then
 		return
 	end
-	opened = true
-	local ready = false
-	task.spawn(function()
-		pcall(ContentProvider.PreloadAsync, ContentProvider, pictures)
-		ready = true
-	end)
-	local from = os.clock()
-	while not ready and os.clock() - from < Intro.WAIT do
-		task.wait(0.1)
+	if not opened then
+		if away() then
+			return
+		end
+		opened = true
+		task.spawn(function()
+			pcall(ContentProvider.PreloadAsync, ContentProvider, pictures)
+			loaded = true
+		end)
+		local from = os.clock()
+		while not loaded and os.clock() - from < Intro.WAIT do
+			task.wait(0.1)
+		end
+		loaded = true
 	end
-	if player:GetAttribute("MatchSide") ~= nil then
-		opened = false -- успел уйти в бой: покажем, когда вернётся
-		return
+	if not loaded then
+		return -- картинки ещё грузятся: покажет тот вызов, который их ждёт
 	end
-	layout()
-	back.Enabled, front.Enabled = true, true
+	local visible = not away()
+	if visible then
+		layout()
+	end
+	back.Enabled, front.Enabled = visible, visible
 end
 player:GetAttributeChangedSignal("IntroSeen"):Connect(check)
-player:GetAttributeChangedSignal("MatchSide"):Connect(check)
+for _, name in ipairs(PLACES) do
+	player:GetAttributeChangedSignal(name):Connect(check)
+end
 check()

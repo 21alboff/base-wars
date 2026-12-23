@@ -1427,7 +1427,7 @@ local function sendLobby(only)
 	local arena = arenaLine()
 	local roomState = ROOM and roomInfo() or nil
 	for _, p in ipairs(only and { only } or Players:GetPlayers()) do
-		local status, mode, position = "idle", nil, nil
+		local status, mode, position, lessonPlace = "idle", nil, nil, nil
 		if currentMatch and sideOf(currentMatch, p) then
 			status = "playing"
 		elseif moving[p] then
@@ -1436,12 +1436,22 @@ local function sendLobby(only)
 			local i = queueIndex(p)
 			if i then
 				status, mode, position = "queued", queue[i].mode, i
+				if mode == "tutorial" and currentMatch then
+					-- учебные бои идут по одному на арене лобби: место среди тех, кто ждёт эту же арену
+					lessonPlace = 0
+					for k = 1, i do
+						if queue[k].mode == "tutorial" or queue[k].here or not Rooms.canTeleport() then
+							lessonPlace += 1
+						end
+					end
+				end
 			end
 		end
 		LobbyEvent:FireClient(p, {
 			status = status,
 			mode = mode,
 			position = position,
+			lessonPlace = lessonPlace,
 			queueSize = #queue,
 			waiting = waiting,
 			waitingPvp = waiting.duel or 0,
