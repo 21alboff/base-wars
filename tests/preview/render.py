@@ -159,6 +159,7 @@ MODULES = {
     "BeastPose": "src/client/BeastPose.lua",
     "GiantPose": "src/client/GiantPose.lua",
     "CreepShow": "src/client/CreepShow.lua",
+    "BossFx": "src/client/BossFx.lua",
     "ZoneShow": "src/client/ZoneShow.lua",
     "TrialUI": "src/client/TrialUI.client.lua",
     "Trials": "src/server/Trials/init.lua",

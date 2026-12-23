@@ -111,6 +111,7 @@ def bundle(name):
     mods = {k: render.MODULES[k] for k in ("Config", "HeroCombat", "MapGeo", "Kit", "HDModels", "Creeps", "CreepShapes", "Sight", "TreeTrunks") if k in render.MODULES}
     mods["StrikeFx"], mods["HitPunch"], mods["FxShapes"] = "src/client/StrikeFx.lua", "src/client/HitPunch.lua", "src/shared/FxShapes.lua"
     mods["ZoneShow"], mods["CreepShow"] = "src/client/ZoneShow.lua", "src/client/CreepShow.lua"
+    mods["BossFx"] = "src/client/BossFx.lua"
     mods["BeastPose"] = "src/client/BeastPose.lua"
     mods["GiantPose"] = "src/client/GiantPose.lua"
     mods["CreepLife"], mods["CreepBars"] = "src/client/CreepLife.client.lua", "src/client/CreepBars.client.lua"

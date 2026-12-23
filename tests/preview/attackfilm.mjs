@@ -46,7 +46,7 @@ let seed=5;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
  for(let k=0;k<5;k++){const R=48+k*4,h=8+k*4;const w=new T.Mesh(new T.CylinderGeometry(R,R,h,48,1,true),stone(k%2));w.position.y=h/2;w.position.z=-3;const top=new T.Mesh(new T.RingGeometry(R,R+4,48),stone(1-k%2));top.rotation.x=-Math.PI/2;top.position.set(0,h,-3);SAND.push(w,top)}
  const gate=new T.Mesh(new T.BoxGeometry(12,13,3),new T.MeshStandardMaterial({color:0x120d0a}));gate.position.set(0,6.5,44.6);const arch=new T.Mesh(new T.BoxGeometry(16,16,2),stone(2));arch.position.set(0,8,45.6);SAND.push(gate,arch);
  for(const o of SAND){o.visible=false;S.add(o)}}
-window.stage=(name)=>{const sand=/intro/.test(name),run=/walk|turn/.test(name);for(const o of SAND)o.visible=sand;for(const o of MEADOW)o.visible=!sand;for(const o of WOOD)o.visible=!sand&&(!run||Math.hypot(o.position.x,o.position.z)>200);S.fog.near=sand?70:45;cam.fov=50;cam.updateProjectionMatrix()}
+window.stage=(name)=>{const sand=/intro|boss/.test(name),run=/walk|turn/.test(name);for(const o of SAND)o.visible=sand;for(const o of MEADOW)o.visible=!sand;for(const o of WOOD)o.visible=!sand&&(!run||Math.hypot(o.position.x,o.position.z)>200);S.fog.near=sand?70:45;cam.fov=50;cam.updateProjectionMatrix()}
 const comp=new EffectComposer(r,new T.WebGLRenderTarget(W,H,{samples:4,type:T.HalfFloatType}));comp.addPass(new RenderPass(S,cam));comp.addPass(new UnrealBloomPass(new T.Vector2(W/2,H/2),.16,.45,.95));comp.addPass(new OutputPass());
 const load=u=>new Promise((ok,no)=>new GLTFLoader().load(u,ok,0,no));
 const TEX={},GEO={};

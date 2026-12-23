@@ -6,10 +6,16 @@
 
 local Fx = require(script.Parent:WaitForChild("StrikeFx"))
 local Zone = require(script.Parent:WaitForChild("ZoneShow"))
+local BossFx = require(script.Parent:WaitForChild("BossFx"))
 
 local Show = {}
 local STONES, DUST, SLASH, BLADE = Zone.STONES, Zone.DUST, Zone.SLASH, Zone.BLADE
 local BLOOD = Color3.fromRGB(226, 70, 52)
+
+-- Бой на Арене: номер арки, nil — боя нет. Удары, шаги и зоны берут почерк этого босса (BossFx)
+function Show.arena(level)
+	Zone.look = BossFx.of(level)
+end
 
 local function flat(cf)
 	local look = Vector3.new(cf.LookVector.X, 0, cf.LookVector.Z)
@@ -26,6 +32,8 @@ end
 -- Замах. c: kind (wolf, boar, golem, troll), cf() — рамка корня сейчас, s — масштаб, move, len — сколько длится, alive(), floor,
 -- digs — доли замаха, когда кабан скребёт землю
 function Show.windup(c)
+	local look = c.floor and Zone.look
+	local STONES, DUST = look and look.chips or STONES, look and look.dust or DUST
 	local cf = flat(c.cf())
 	local ground = groundOf(c)
 	local feet = ground(cf.Position)
@@ -64,33 +72,42 @@ end
 Show.ground = Fx.ground
 
 local strike = {}
+local sceneOf
 
--- Три когтя наискось; через удар — с другой стороны
-function strike.wolf(cf, s, n, ground)
+-- Когти наискось; через удар — с другой стороны. У босса Арены свой рисунок: сколько когтей и как легли
+local CLAWS = { { 56, -1.15 }, { 56, 0 }, { 56, 1.15 } }
+function strike.wolf(cf, s, n, ground, look)
 	local side = n % 2 == 0 and 1 or -1
-	for i = -1, 1 do
-		local at = cf * CFrame.new(i * 1.15 * s, 1 * s, -2.1 * s + math.abs(i) * 0.3 * s)
-		Fx.slash({ cf = at, r = 2 * s, r1 = 2.5 * s, from = 78, to = -58, tilt = 90 - 34 * side, width = 1.15 * s, color = i == 0 and BLOOD or SLASH, core = BLADE, dust = i == 0 and DUST or nil,
-			colors = i == 0 and STONES or false, chip = 0.28 * s, life = 0.42, grow = 0.08, delay = (i * side + 1) * 0.035, spots = 4 })
+	local claws = look and look.claws or CLAWS
+	local mid = math.ceil(#claws / 2)
+	for i, c in ipairs(claws) do
+		local at = cf * CFrame.new(c[2] * s, 1 * s, -2.1 * s + math.abs(c[2]) * 0.26 * s)
+		local main = i == mid
+		Fx.slash({ cf = at, r = 2 * s, r1 = 2.5 * s, from = 78, to = -58, tilt = 90 - (90 - c[1]) * side, width = 1.15 * s, color = look and look.slash or main and BLOOD or SLASH, core = look and look.core or BLADE,
+			dust = main and (look and look.dust or DUST) or nil, colors = main and (look and look.chips or STONES) or false, chip = 0.28 * s, life = 0.42, grow = 0.08, delay = (side > 0 and i - 1 or #claws - i) * 0.035, spots = 4 })
 	end
 	local hit = ground(cf * Vector3.new(0, 0, -3.4 * s))
-	Fx.puffs({ at = hit + Vector3.new(0, 0.5, 0), color = DUST, count = 7, size = 1.8 * s, speed = 6, alpha = 0.75 })
-	Fx.chunks({ center = hit, floor = hit.Y, r = 0.8 * s, count = 8, size = 0.55 * s, speed = 9, up = 10, dir = cf.LookVector * 0.6, colors = STONES, delay = 0.06 })
+	Fx.puffs({ at = hit + Vector3.new(0, 0.5, 0), color = look and look.dust or DUST, count = 7, size = 1.8 * s, speed = 6, alpha = 0.75 })
+	Fx.chunks({ center = hit, floor = hit.Y, r = 0.8 * s, count = 8, size = 0.55 * s, speed = 9, up = 10, dir = cf.LookVector * 0.6, colors = look and look.chips or STONES, delay = 0.06 })
+	return hit, s
 end
 
 -- Кабан вплотную: клыки снизу вверх
-function strike.boar(cf, s)
+function strike.boar(cf, s, _, ground, look)
 	for i = -1, 1, 2 do
-		Fx.slash({ cf = cf * CFrame.new(i * 0.6 * s, 0.4 * s, -1.4 * s), r = 1.6 * s, r1 = 1.9 * s, from = -60, to = 80, tilt = 90 + 20 * i, width = 0.9 * s, color = SLASH, core = BLADE, dust = DUST, colors = STONES,
-			chip = 0.3 * s, life = 0.42, delay = 0.03 * (i + 1), spots = 4 })
+		Fx.slash({ cf = cf * CFrame.new(i * 0.6 * s, 0.4 * s, -1.4 * s), r = 1.6 * s, r1 = 1.9 * s, from = -60, to = 80, tilt = 90 + 20 * i, width = 0.9 * s, color = look and look.slash or SLASH, core = look and look.core or BLADE,
+			dust = look and look.dust or DUST, colors = look and look.chips or STONES, chip = 0.3 * s, life = 0.42, delay = 0.03 * (i + 1), spots = 4 })
 	end
+	return ground(cf * Vector3.new(0, 0, -3 * s)), s
 end
 
 -- Дубина сверху вниз: вертикальный серп и вмятина с разлётом камней
-function strike.troll(cf, _, _, ground)
-	Fx.slash({ cf = cf * CFrame.new(0.9, 1.5, 0), r = 6.4, r1 = 7, from = 100, to = -38, tilt = 90, width = 3, color = SLASH, core = BLADE, dust = DUST, colors = STONES, chip = 0.5, life = 0.52 })
+function strike.troll(cf, _, _, ground, look)
+	local chips, dust = look and look.chips or STONES, look and look.dust or DUST
+	Fx.slash({ cf = cf * CFrame.new(0.9, 1.5, 0), r = 6.4, r1 = 7, from = 100, to = -38, tilt = 90, width = 3, color = look and look.slash or SLASH, core = look and look.core or BLADE, dust = dust, colors = chips, chip = 0.5, life = 0.52 })
 	local hit = ground(cf * Vector3.new(0.9, 0, -6))
-	Fx.boom({ center = hit, r = 3.8, count = 11, colors = STONES, dust = DUST, delay = 0.06, ground = ground })
+	Fx.boom({ center = hit, r = 3.8, count = 11, colors = chips, dust = dust, delay = 0.06, ground = ground })
+	return hit, 1
 end
 
 -- Удар. c: kind, cf, s, move, n — который по счёту
@@ -98,7 +115,11 @@ function Show.strike(c)
 	if c.move == "melee" or c.move == nil or c.kind == "wolf" then
 		local f = strike[c.kind]
 		if f then
-			f(flat(c.cf()), c.s, c.n or 1, groundOf(c))
+			local look = c.floor and Zone.look or nil -- существа лагерей пола зала не знают
+			local hit, size = f(flat(c.cf()), c.s, c.n or 1, groundOf(c), look)
+			if look and look.hit then
+				look.hit(hit, size, flat(c.cf()))
+			end
 		end
 	end
 end
@@ -116,11 +137,21 @@ local function around(center, r, count, f, turn)
 	end
 end
 
+-- Место показа для BossFx: точка удара на песке, рамка существа на песке, размер
+function sceneOf(c)
+	local ground, cf = groundOf(c), flat(c.cf())
+	local size = c.big and 1.35 or 1.1 * c.s ^ 0.7
+	return { at = ground(c.hit or cf * Vector3.new(0, 0, -1.9 * c.s)), cf = cf - cf.Position + ground(cf.Position), size = size, ground = ground, mouth = c.mouth }
+end
+
 -- Зверь встал на дыбы, великан набирает воздух: из-под ног ползёт пыль. Камней в показе нет:
 -- ilias 23.12 посмотрел ролик и назвал их лишними.
 -- c: cf() — рамка корня, s — масштаб, floor, len — сколько до удара, big — великан
 function Show.gather(c)
 	local ground, cf = groundOf(c), flat(c.cf())
+	if Zone.look then
+		return Zone.look.gather(sceneOf(c))
+	end
 	local size = c.big and 1.9 or c.s
 	local feet = ground(cf.Position)
 	around(feet, 2.2 * size, Fx.n(6), function(p)
@@ -131,6 +162,9 @@ end
 -- Удар о землю в начале рева: вспышка, по песку бежит рисованная волна, за ней стена пыли. hit — куда пришёлся удар (по умолчанию под передними лапами)
 function Show.slam(c)
 	local ground, cf = groundOf(c), flat(c.cf())
+	if Zone.look then
+		return Zone.look.slam(sceneOf(c))
+	end
 	local size = c.big and 1.9 or 1.1 * c.s ^ 0.7
 	local at = ground(c.hit or cf * Vector3.new(0, 0, -1.9 * c.s))
 	Fx.light(at + Vector3.new(0, 3, 0), BLADE, 30 * size, 0.45)
@@ -158,6 +192,9 @@ end
 -- Сам рев: из пасти идут кольца воздуха, растут и гаснут, песок перед зверем сдувает.
 -- mouth() — рамка пасти сейчас, взгляд — куда ревёт; time — сколько ревёт
 function Show.howl(c)
+	if Zone.look then
+		return Zone.look.howl(sceneOf(c))
+	end
 	local size = c.big and 1.9 or 1.1 * c.s ^ 0.7
 	local ground = groundOf(c)
 	local count = Fx.isLite() and 3 or 5
@@ -182,6 +219,8 @@ end
 
 -- Шаг великана: ступня продавила землю. at — где, power — 0..1, clean — только пыль, без камешков
 function Show.stomp(at, power, floor, clean)
+	local look = floor and Zone.look
+	local STONES, DUST, BREATH = look and look.chips or STONES, look and look.dust or DUST, look and look.core or BREATH
 	local p = floor and Vector3.new(at.X, floor, at.Z) or Fx.ground(at)
 	local ground = function(q)
 		return floor and Vector3.new(q.X, floor, q.Z) or Fx.ground(q)
@@ -192,6 +231,9 @@ function Show.stomp(at, power, floor, clean)
 			Fx.slash({ cf = CFrame.new(p), y = 0.4, r = 1.6, r1 = 5.5 * power, from = first + half * 180, to = first + half * 180 + 140, width = 1.5, color = DUST, core = BREATH, colors = false, life = 0.4, grow = 0.07, spots = 2 })
 		end
 	end
+	if look and look.step then
+		look.step(p, power, ground)
+	end
 	around(p, 1.5, Fx.n(6), function(q)
 		Fx.puffs({ at = ground(q) + Vector3.new(0, 0.5, 0), color = DUST, count = 2, size = 1.8 + 1.8 * power, speed = 5 + 5 * power, alpha = 0.7 })
 	end)
@@ -201,7 +243,9 @@ function Show.stomp(at, power, floor, clean)
 end
 
 -- Лапа на бегу: из-под неё летит пыль и крошка назад
-function Show.paw(at, back, s, clean)
+function Show.paw(at, back, s, clean, arena)
+	local look = arena and Zone.look
+	local STONES, DUST = look and look.chips or STONES, look and look.dust or DUST
 	Fx.puffs({ at = at + Vector3.new(0, 0.3, 0) + back * 0.4, color = DUST, count = 2, size = 0.95 * s, speed = 2.5, alpha = 0.55, life = 0.6 })
 	if not clean and not Fx.isLite() then
 		Fx.chunks({ center = at, floor = at.Y, count = 1, size = 0.22 * s, speed = 6, up = 7, dir = back, colors = STONES, rest = 0.4 })
