@@ -72,6 +72,17 @@ function ArmyPower.share(mine, theirs)
 	return mine / sum
 end
 
+-- То же в процентах для надписей: наша и вражеская доля, вместе всегда 100. Поле пусто — nil.
+-- Пока у стороны есть хоть кто-то, её доля не меньше 1%.
+function ArmyPower.percent(mine, theirs)
+	if mine + theirs <= 0 then
+		return nil
+	end
+	local p = math.floor(ArmyPower.share(mine, theirs) * 100 + 0.5)
+	p = math.clamp(p, mine > 0 and 1 or 0, theirs > 0 and 99 or 100)
+	return p, 100 - p
+end
+
 -- Кто сильнее на глаз: 1 — мы, -1 — враг, 0 — примерно поровну (разница меньше margin, по умолчанию 10%)
 function ArmyPower.leader(mine, theirs, margin)
 	margin = margin or 0.1
@@ -86,6 +97,62 @@ function ArmyPower.leader(mine, theirs, margin)
 		return -1
 	end
 	return 0
+end
+
+-- Где на линии проходит фронт, глазами стороны side: отрицательное — ближе к своей базе, плюс — к вражеской.
+-- Без бойцов это середина между ближайшими целыми башнями сторон; бойцы, вышедшие дальше, сдвигают его.
+-- data — сводка клиента (unpack): в ней только видимые враги, поэтому фронт не выдаёт скрытых.
+local LANE_WIDTH = 18 -- дальше от дороги — не бой линии
+function ArmyPower.front(side, lane, data, map, laneZ)
+	local gate, dir = map.GateX[lane], side == 1 and 1 or -1
+	local function held(s)
+		local t = data.towers[s][lane]
+		return (t[1] or t[2]) and map.OuterTowerX or gate
+	end
+	-- бойцы, прорвавшиеся в чужой двор: относим к ближайшей линии, где ворота уже открыты
+	local function yardLane(owner, z)
+		local best, bestD
+		for l = 1, 3 do
+			local t = data.towers[owner][l]
+			local d = math.abs(z - map.GateZ[l])
+			if not (t[1] or t[2] or t[3] or t[4]) and (not best or d < bestD) then
+				best, bestD = l, d
+			end
+		end
+		return best
+	end
+	local front = (held(3 - side) - held(side)) / 2
+	local mine, theirs
+	for _, d in ipairs(data.dots) do
+		local x, z = d[2], d[3]
+		if math.abs(x) <= gate and math.abs(z - laneZ(lane, x)) <= LANE_WIDTH then
+			if d[1] == side then
+				mine = math.max(mine or -math.huge, x * dir)
+			else
+				theirs = math.min(theirs or math.huge, x * dir)
+			end
+		elseif math.abs(x) > gate then
+			local owner = x < 0 and 1 or 2 -- чей это двор
+			if owner ~= d[1] and yardLane(owner, z) == lane then
+				if d[1] == side then
+					mine = gate
+				else
+					theirs = -gate
+				end
+			end
+		end
+	end
+	if mine and theirs and mine >= theirs then
+		front = (mine + theirs) / 2 -- строи смешались
+	else
+		if mine then
+			front = math.max(front, mine)
+		end
+		if theirs then
+			front = math.min(front, theirs)
+		end
+	end
+	return math.clamp(front, -gate, gate)
 end
 
 ------------------------------------------------------------------

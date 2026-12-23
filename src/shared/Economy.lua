@@ -3,8 +3,8 @@
 -- Все цены и темп лежат здесь, их можно менять без правок другого кода. Без обращений к Roblox: tests/economy.luau.
 --
 -- Правила (решения ilias, 22.12):
---   * главный доход это матчи (MatchRewards); Коридор и база приносят намного меньше;
---   * оружие, манекены и бусты работают только в Коридоре, в матчах все равны;
+--   * главный доход это матчи (MatchRewards); Арена и база приносят намного меньше;
+--   * оружие, манекены и бусты работают только на Арене, в матчах все равны;
 --   * печати за Robux не продаются, случайных наборов нет;
 --   * базы рас, кроме Королевства, покупаются; играть любой расой в матче можно сразу.
 --
@@ -299,7 +299,7 @@ end
 -- Товары
 ------------------------------------------------------------------
 Economy.Sections = {
-	{ id = "weapon", name = "Коридор" },
+	{ id = "weapon", name = "Арена" },
 	{ id = "base", name = "База" },
 	{ id = "looks", name = "Облики" },
 	{ id = "boost", name = "Бусты" },
@@ -337,7 +337,7 @@ item({
 			return { name = TrialRules.weaponName(t.weapon), note = "Последний уровень оружия", owned = true }
 		end
 		local left = 1 - TrialRules.progress(t)
-		local note = string.format("Уровень %d для зала %d. Урон %d вместо %d", nextLevel, nextLevel,
+		local note = string.format("Уровень %d для арки %d. Урон %d вместо %d", nextLevel, nextLevel,
 			TrialRules.weaponDamage(nextLevel, t.power2), TrialRules.weaponDamage(t.weapon, t.power2))
 		if left < 1 then
 			note ..= string.format(". Прокачка снизила цену на %d%%", math.floor((1 - left) * 100))
@@ -355,7 +355,7 @@ item({
 item({
 	id = "power2", section = "weapon", deal = true,
 	state = function(data)
-		return { key = "power2", name = "Сила ×2 навсегда", note = "Вдвое больше урона в Коридоре. В матчах не действует",
+		return { key = "power2", name = "Сила ×2 навсегда", note = "Вдвое больше урона на Арене. В матчах не действует",
 			price = 1500, robux = 399, owned = data.trials.power2 }
 	end,
 	give = function(data)
@@ -456,7 +456,7 @@ item({
 	id = "elixir", section = "boost",
 	state = function(data)
 		return { key = "elixir", name = "Эликсир спокойствия", price = 40, robux = 15,
-			note = string.format("+%d секунд до ярости босса. Выпивается сам в новом зале. В запасе: %d",
+			note = string.format("+%d секунд до ярости босса. Выпивается сам против нового босса. В запасе: %d",
 				TrialRules.ELIXIR_SECONDS, data.trials.elixirs),
 			locked = data.trials.elixirs >= Economy.BOOST_MAX and "Запас полон" or nil }
 	end,

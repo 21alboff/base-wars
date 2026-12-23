@@ -178,7 +178,7 @@ do
 	check(T.nextHint({ zone = true, panel = true }) == "go", "в чужом круге показываем нужный")
 	check(T.nextHint({ panel = true }) == nil, "открыта другая панель — молчим")
 	check(T.nextHint({ guest = true }) == nil, "режим выбирает лидер группы — молчим")
-	check(T.nextHint({ away = true }) == nil, "в своём замке и Коридоре молчим")
+	check(T.nextHint({ away = true }) == nil, "в своём замке и Арене молчим")
 end
 
 -- Без выбора бойца обучение не пройдено

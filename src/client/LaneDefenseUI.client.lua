@@ -7,6 +7,7 @@ local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local player = Players.LocalPlayer
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 
 -- Кнопки чужой стороны не видны: у каждой кнопки атрибут Side.
 -- Прячем дальностью срабатывания, а не Enabled: Enabled ведёт сервер (перезарядка укрепления),
@@ -123,7 +124,7 @@ local function refresh()
 	label.Visible = lane ~= nil
 	standButton.Visible = lane ~= nil
 	if lane then
-		label.Text = string.format("За пушкой %s линии · попаданий %d · %s", LANES[lane] or "",
+		label.Text = string.format("За пушкой %s линии · попаданий %d · %s", LANES[Config.lanePlace(lane, player:GetAttribute("MatchSide"))] or "",
 			player:GetAttribute("CannonHits") or 0, isTouch() and "«Встать» или прыжок" or "E или прыжок — встать")
 	end
 end

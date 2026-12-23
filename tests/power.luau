@@ -162,6 +162,40 @@ end
 check(P.unpack(buffer.create(3), 1, 1) == nil, "битая пачка не роняет клиента")
 print(string.format("Размер пачки на 2 бойцов и 2 героев: %d байт, на 200 бойцов: %d байт", buffer.len(b), buffer.len(b) + 198 * 3))
 
+-- Фронт на линии: своя база в минусе, вражеская в плюсе — для обеих сторон одинаково
+do
+	local function all(v)
+		return { { v, v, v, v }, { v, v, v, v }, { v, v, v, v } }
+	end
+	local function front(side, dots, towers, lane)
+		return P.front(side, lane or 2, { dots = dots, towers = towers or { all(true), all(true) } }, Config.Map, Sim.laneZ)
+	end
+	check(front(1, {}) == 0 and front(2, {}) == 0, "без бойцов и при целых башнях фронт посередине")
+	check(front(1, { { 1, 40, 0 }, { 2, 60, 0 } }) == 40 and front(2, { { 1, 40, 0 }, { 2, 60, 0 } }) == -40, "мы давим: фронт у наших передовых, у врага то же место")
+	check(front(1, { { 1, 40, 0 }, { 2, 36, 0 } }) == 38, "строи смешались: фронт между ними")
+	check(front(1, { { 1, -190, 0 } }) == 0, "новая волна у ворот фронт назад не тянет")
+	check(front(1, { { 1, 60, 90 } }) == 0, "боец в лесу фронт не сдвигает")
+	check(front(1, { { 2, -50, 0 } }) == -50, "враг перешёл реку, наших нет: фронт у него")
+	local fallen = { all(true), all(true) }
+	fallen[2][2] = { false, false, true, true }
+	check(front(1, {}, fallen) > 0 and front(2, {}, fallen) < 0, "внешние башни врага пали: фронт ближе к нему")
+	for lane = 1, 3 do
+		local g = Config.Map.GateX[lane]
+		check(math.abs(front(1, { { 1, g - 1, Sim.laneZ(lane, g - 1) } }, nil, lane)) <= g, "фронт не заходит за ворота")
+	end
+	-- прорыв во двор: фронт стоит у открытых ворот, а не откатывается
+	local open = { all(true), all(true) }
+	open[2][1] = { false, false, false, false }
+	check(front(1, { { 1, 250, -5 } }, open, 1) == Config.Map.GateX[1], "наши во вражеском дворе: фронт у его ворот")
+	check(front(2, { { 1, 250, -5 } }, open, 1) == -Config.Map.GateX[1], "враг в нашем дворе: фронт у наших ворот")
+	check(front(1, { { 1, 250, -5 } }, open, 2) == 0, "на линии с целыми башнями прорыв ничего не меняет")
+	check(front(1, { { 2, 250, -5 } }, open, 1) < Config.Map.GateX[1], "защитники в своём дворе — не прорыв")
+	local a, b = P.percent(58.4, 41.6)
+	check(a == 58 and b == 42 and P.percent(0, 0) == nil, "проценты в сумме 100, пустая линия без них")
+	check(P.percent(1, 9999) == 1 and P.percent(9999, 1) == 99 and P.percent(5, 0) == 100, "живые бойцы не показывают 0%")
+	check(Config.lanePlace(1, 1) == 1 and Config.lanePlace(1, 2) == 3 and Config.lanePlace(2, 2) == 2, "у красных линия 1 внизу карты")
+end
+
 if failed == 0 then
 	print("power: всё в порядке")
 else

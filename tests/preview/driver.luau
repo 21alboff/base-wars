@@ -698,6 +698,419 @@ if SCENARIO == "battle" then
 	end
 	print(string.format("-- бой: юнитов построено %d, руин %d, ворот открыто %d", stats.units, stats.rubble, stats.gates))
 end
+if SCENARIO == "matchintro" then
+	-- Заставка матча целиком: серверная часть и настоящий клиентский скрипт вместе. Проигрывается от начала до
+	-- конца с проверками; если задана секунда — останавливается на ней, и render.py рисует этот кадр.
+	local r1, r2, kind, side, second = string.match(RACE or "", "^(%w+)%+(%w+):(%a+)(%d):?([%d%.]*)$")
+	r1, r2, kind, side, second = r1 or "Kingdom", r2 or "Pirates", kind or "full", tonumber(side or 1), tonumber(second or "")
+	-- Полная заставка идёт на своей карте (Королевство против Детей Полуночи), расы матча ей не важны.
+	local Rules, IntroGeo, Bones = require("MatchIntroRules"), Visuals.Geo, require("IntroBones")
+	local full = kind == "full"
+	if full then
+		r1, r2 = Rules.STORY[1], Rules.STORY[2]
+	end
+	if second and not NO_WORLD then
+		Visuals.buildWorld()
+	end
+	Visuals.setRaces(r1, r2)
+	-- модели действующих лиц с их настоящими скелетами
+	-- (папку уже мог создать buildWorld: вторую с тем же именем игра бы не увидела)
+	local storage = game:GetService("ServerStorage")
+	local store = storage:FindFirstChild("HDModels") or Instance.new("Folder")
+	store.Name, store.Parent = "HDModels", storage
+	for name, spec in pairs(full and Bones or {}) do
+		local old = store:FindFirstChild(name)
+		if old then
+			old:Destroy()
+		end
+		local m = Instance.new("Model")
+		m.Name = name
+		local p = Instance.new("Part")
+		p.Size = Vector3.new(spec.size[1], spec.size[2], spec.size[3])
+		p.CFrame, p.Parent = CFrame.new(0, 0.5, 0), m
+		local made = {}
+		for _, b in ipairs(spec.bones) do
+			made[b[1]] = Instance.new("Bone")
+			made[b[1]].Name = b[1]
+		end
+		for _, b in ipairs(spec.bones) do
+			made[b[1]].Parent = made[b[2]] or p
+		end
+		m.Parent = store
+	end
+	local clock = 1000
+	os = setmetatable({ clock = function() return clock end }, { __index = os })
+	task.delay = function() end
+	local sleeping = {}
+	task.wait = function(t)
+		table.insert(sleeping, { co = coroutine.running(), at = clock + (t or 0.03) })
+		return coroutine.yield()
+	end
+	task.spawn = function(f, ...)
+		local ok, err = coroutine.resume(coroutine.create(f), ...)
+		assert(ok, err)
+	end
+	local tick = game:GetService("RunService").RenderStepped
+	getmetatable(workspace).BindToRenderStep = function(service, _, _, fn)
+		service.RenderStepped:Connect(fn)
+	end
+	Enum.RenderPriority = { Camera = { Value = 200 }, First = { Value = 0 }, Last = { Value = 2000 } }
+	local function frame(dt)
+		clock += dt
+		for i = #sleeping, 1, -1 do
+			if sleeping[i].at <= clock then
+				local s = table.remove(sleeping, i)
+				local ok, err = coroutine.resume(s.co)
+				assert(ok, err)
+			end
+		end
+		tick:__fire(dt)
+	end
+	local arena = Instance.new("Folder")
+	arena.Name, arena.Parent = "Arena", workspace
+	if second and not NO_WORLD then
+		local m = Sim.newMatch()
+		m.onSpawn = function(e)
+			if e.kind == "building" and not (full and e.btype == "Citadel") then
+				Visuals.buildBuilding(e, arena)
+			end
+		end
+		Sim.buildBases(m)
+	end
+	if second or full then
+		Visuals.buildGates(arena)
+	end
+
+	-- игрок: герой у алтаря, два открытых окна и своё окно, которое игрок открыл сам
+	local PlayersService = game:GetService("Players")
+	local me = Instance.new("Player")
+	me.Name, me.Parent = "Аня", PlayersService
+	PlayersService.LocalPlayer = me
+	local streamed = 0
+	rawset(me, "RequestStreamAroundAsync", function() streamed += 1 end)
+	local f = side == 2 and -1 or 1
+	local body = Instance.new("Model")
+	body.Name = "Аня"
+	local function limb(name, size, dx, dy, color)
+		local p = Instance.new("Part")
+		p.Name, p.Size, p.Color = name, size, color
+		p:SetAttribute("Off", Vector3.new(dx, dy, 0))
+		p.Parent = body
+		return p
+	end
+	local root = limb("HumanoidRootPart", Vector3.new(2, 2, 1), 0, 0, Color3.fromRGB(47, 95, 196))
+	limb("Head", Vector3.new(1.2, 1.2, 1.2), 0, 1.6, Color3.fromRGB(242, 199, 154))
+	limb("LeftLeg", Vector3.new(0.9, 2, 0.9), -0.5, -2, Color3.fromRGB(50, 56, 74))
+	limb("RightLeg", Vector3.new(0.9, 2, 0.9), 0.5, -2, Color3.fromRGB(50, 56, 74))
+	limb("Sword", Vector3.new(0.3, 0.4, 4), 1.4, 0, Color3.fromRGB(223, 232, 245)).Transparency = 0
+	local hum = Instance.new("Humanoid")
+	hum.HipHeight = 2
+	hum.Parent = body
+	body.PrimaryPart = root
+	local hx = -(Config.Map.CitadelX - Config.Hero.altarForward - 5) * f
+	root.CFrame = CFrame.lookAt(Vector3.new(hx, IntroGeo.walkHeight(hx, 0) + 3, 0), Vector3.new(0, IntroGeo.walkHeight(hx, 0) + 3, 0))
+	root.Anchored = false
+	body.Parent = workspace
+	me.Character = body
+	local pg = Instance.new("PlayerGui")
+	pg.Name, pg.Parent = "PlayerGui", me
+	local windows = {}
+	for _, name in ipairs({ "BattleUI", "SkillsUI", "BattleMap", "Collection" }) do
+		local g = Instance.new("ScreenGui")
+		g.Name, g.Enabled, g.Parent = name, true, pg
+		windows[name] = g
+	end
+	local cam = Instance.new("Camera")
+	cam.CameraType, cam.FieldOfView, cam.CFrame, cam.ViewportSize = Enum.CameraType.Custom, 70, CFrame.new(), Vector2.new(844, 390)
+	workspace.CurrentCamera = cam
+	local creeps = Instance.new("Folder")
+	creeps.Name, creeps.Parent = "Creeps", workspace
+	local wolf = Instance.new("Model")
+	wolf:SetAttribute("Creep", true)
+	local pelt = Instance.new("Part")
+	pelt.Size, pelt.Color = Vector3.new(2, 2.4, 4.6), Color3.fromRGB(96, 98, 110)
+	pelt.CFrame = CFrame.new(-150 * f, IntroGeo.heightAt(-150 * f, -65) + 1.4, -65)
+	pelt.LocalTransparencyModifier, pelt.Parent = 0, wolf
+	wolf.PrimaryPart, wolf.Parent = pelt, creeps
+
+	local failed = 0
+	local function check(ok, text)
+		if not ok then
+			failed += 1
+			print("-- НЕ ТАК: " .. text)
+		end
+	end
+	local warned = {}
+	warn = function(...)
+		table.insert(warned, table.concat({ tostring((...)) }, " "))
+	end
+	local bank = require("SoundBank")
+	local heard = {}
+	bank.ui = function(name) heard[name] = true end
+	__CACHE.LiteMode = { isOn = function() return false end, get = function() return 1 end, Changed = { Connect = function() end } }
+	local touch = false
+	__CACHE.UiFit = { compact = function() return touch end, isTouch = function() return touch end, onResize = function(_, fn) fn() end }
+	local battle = Instance.new("Folder")
+	battle.Name, battle.Parent = "BattleRemotes", game:GetService("ReplicatedStorage")
+	local data = { introSeen = kind == "short" }
+	local Profiles = require("Profiles")
+	Profiles.get = function() return data end
+	Profiles.update = function(_, fn) fn(data) end
+	local Intro = require("MatchIntro")
+	local remote = battle:FindFirstChild("Intro")
+	local answers = 0
+	rawset(remote, "FireServer", function()
+		answers += 1
+		remote.OnServerEvent:__fire(me)
+	end)
+	require("MatchIntroClient")
+	local film, gui = pg:FindFirstChild("MatchIntroFilm"), pg:FindFirstChild("MatchIntro")
+	check(film.Enabled == false and gui.Enabled == false, "до матча заставки нет")
+
+	-- кости в превью не едут за моделью сами: ставим их в покой там, где сервер поставил модель
+	local function restBones()
+		for _, m in ipairs(full and workspace:FindFirstChild("MatchIntroCast"):GetChildren() or {}) do
+			local role = Rules.role(m.Name)
+			local spec = role and Bones[role.model]
+			if spec and m:GetAttribute("Role") then
+				local h = role.height or 0
+				local foot = m:GetPivot() * CFrame.new(0, 0, (role.fwd or 0) * h)
+				for _, b in ipairs(spec.bones) do
+					local r = b[4]
+					m:FindFirstChild(b[1], true).WorldCFrame = foot * CFrame.new(b[3][1] * h, b[3][2] * h, b[3][3] * h)
+						* CFrame.new(0, 0, 0, r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], r[9])
+				end
+			end
+		end
+	end
+	local over = nil
+	local aborted = false
+	local function begin()
+		over = false
+		me:SetAttribute("MatchSide", side)
+		task.spawn(function()
+			if full then
+				Intro.story({ me }, function(p) return p:GetAttribute("MatchSide") end, arena, function() return aborted end)
+				over = true
+				return
+			end
+			Intro.play({ me }, function(p) return p:GetAttribute("MatchSide") end, { r1, r2 }, function(e)
+				local pos = Vector3.new(e.x, IntroGeo.walkHeight(e.x, e.z) + e.size[2] / 2, e.z)
+				return Visuals.buildUnit(e, CFrame.lookAt(pos, pos + Vector3.new(e.fx, 0, 0)), arena)
+			end, function() return aborted end)
+			over = true
+		end)
+		restBones()
+	end
+	local function castLeft()
+		local n = 0
+		for _, m in ipairs(arena:GetChildren()) do
+			n += m:GetAttribute("IntroCast") and 1 or 0
+		end
+		local roles = workspace:FindFirstChild("MatchIntroCast")
+		return n + (roles and #roles:GetChildren() or 0)
+	end
+	-- герой и окна такие, как были до заставки
+	local function restored(why)
+		check(root.Anchored == false, why .. ": герой свободен")
+		check(cam.CameraType == Enum.CameraType.Custom and cam.FieldOfView == 70, why .. ": камера обычная")
+		check(game:GetService("ProximityPromptService").Enabled == true, why .. ": подсказки включены")
+		check(film.Enabled == false, why .. ": полос нет")
+		check(pelt.LocalTransparencyModifier == 0, why .. ": волк снова виден")
+		check((root.LocalTransparencyModifier or 0) == 0, why .. ": герой снова виден")
+		check(#workspace:FindFirstChild("MatchIntroProps"):GetChildren() == 0, why .. ": предметы сцен убраны")
+	end
+
+	begin()
+	check(castLeft() == (full and #Rules.StoryCast[1] + #Rules.StoryCast[2] + #Rules.Roles + 3 or 2 * #Rules.Cast), "актёры построены: " .. castLeft())
+	check(not full or me.ReplicationFocus ~= nil, "карта подгружается вокруг камеры")
+	check(streamed == #Rules.scenes(kind), "места сцен запрошены заранее")
+	check(me:GetAttribute("MatchIntro") == kind, "вид заставки: " .. tostring(me:GetAttribute("MatchIntro")))
+	local said, t = {}, 0
+	local stopAt = second or 1e9
+	while not over and t < stopAt - 1e-6 do
+		local dt = math.min(1 / 30, stopAt - t)
+		frame(dt)
+		t += dt
+		if film.Enabled then
+			check(root.Anchored == true, "герой стоит")
+			for name, g in pairs(windows) do
+				check(g.Enabled == false, "окно спрятано: " .. name)
+			end
+			local words = film:FindFirstChild("Words").Text
+			if words ~= "" and said[#said] ~= words then
+				table.insert(said, words)
+				print(string.format("-- %5.1f с | %s | %s", t, film:FindFirstChild("Race").Text, (string.gsub(words, "\n", " / "))))
+			end
+			if math.abs(t - 1) < 0.01 then
+				windows.BattleUI.Enabled = true -- окно боя включило себя само
+			end
+		end
+		assert(t < 90, "заставка не кончается")
+	end
+	for _, w in ipairs(warned) do
+		print("-- НЕ ТАК: " .. w)
+		failed += 1
+	end
+	if second and full then
+		-- кадр полной: где стоит каждый и как повёрнуты его кости (детали и камеру печатает общая часть ниже)
+		local function put(cf)
+			local v = { cf:GetComponents() }
+			for i, x in ipairs(v) do
+				v[i] = string.format("%.4f", x)
+			end
+			return table.concat(v, ",")
+		end
+		for name, a in pairs(require("MatchIntroStory").actors) do
+			if a.feet.Position.Y > -100 then
+				local out = {}
+				local shape = a.model:FindFirstChildWhichIsA("BasePart", true)
+				for _, b in ipairs(a.rig and a.rig.order or {}) do
+					table.insert(out, b.name .. "=" .. put(a.feet * CFrame.new(b.at) * b.turn * b.rest))
+				end
+				print("-- role|" .. Rules.role(name).model .. "|" .. put(a.model:GetPivot()) .. "|" .. table.concat(out, ";")
+					.. "|" .. put(shape.CFrame) .. "|" .. shape.Size.X .. "," .. shape.Size.Y .. "," .. shape.Size.Z)
+			end
+		end
+		for _, m in ipairs(arena:GetChildren()) do
+			if m:GetAttribute("IntroCast") and m.PrimaryPart.Position.Y > -100 then
+				print("-- unit|" .. m:GetAttribute("Kind") .. "|" .. put(m.PrimaryPart.CFrame) .. "|" .. m.PrimaryPart.Size.Y)
+				m:Destroy()
+			end
+		end
+		for _, d in ipairs(workspace.MatchIntroProps:GetDescendants()) do
+			if d:IsA("ParticleEmitter") and d.Enabled and d.Rate > 0 then
+				print(string.format("-- smoke|%s|%s", put(d.Parent.CFrame), d.Name))
+			end
+		end
+		for _, m in ipairs(workspace:FindFirstChild("MatchIntroCast"):GetChildren()) do
+			if m:GetAttribute("Role") then
+				m:Destroy()
+			end
+		end
+	elseif second then
+		-- кадр: сварки в превью нет, поэтому детали ставим к корню сами
+		for _, m in ipairs({ body, workspace.MatchIntroProps:FindFirstChild("IntroHero") }) do
+			for _, p in ipairs(m:GetChildren()) do
+				if p:GetAttribute("Off") then
+					p.CFrame = m:FindFirstChild("HumanoidRootPart").CFrame * CFrame.new(p:GetAttribute("Off"))
+				end
+			end
+		end
+		for _, m in ipairs(arena:GetChildren()) do
+			if m:GetAttribute("IntroCast") and m.PrimaryPart.Position.Y > -100 then
+				local side_, i = m:GetAttribute("Side"), m:GetAttribute("IntroCast")
+				local size = Config.Classes[Rules.Cast[i]].size
+				local e = { class = Rules.Cast[i], rank = 1, side = side_, lane = 2, size = size }
+				Visuals.buildUnit(e, m.PrimaryPart.CFrame, arena)
+			end
+		end
+		for _, m in ipairs(arena:GetChildren()) do
+			if m:GetAttribute("IntroCast") then
+				m:Destroy()
+			end
+		end
+		for _, p in ipairs(body:GetChildren()) do
+			p.Transparency = p.LocalTransparencyModifier == 1 and 1 or p.Transparency
+		end
+		for _, p in ipairs(wolf:GetChildren()) do
+			p.Transparency = p.LocalTransparencyModifier
+		end
+	end
+	if second then
+		local e, a = cam.CFrame.Position, cam.CFrame.Position + cam.CFrame.LookVector * 20
+		print(string.format("-- spawn|%.2f,%.2f,%.2f|%.2f,%.2f,%.2f", e.X, e.Y, e.Z, a.X, a.Y, a.Z))
+		print("-- fov|" .. cam.FieldOfView)
+		print("-- up|" .. tostring(cam.CFrame.UpVector.X) .. "," .. tostring(cam.CFrame.UpVector.Y) .. "," .. tostring(cam.CFrame.UpVector.Z))
+	else
+		local scenes = Rules.scenes(kind)
+		local speaking = 0
+		for _, scene in ipairs(scenes) do
+			speaking += scene.text and 1 or 0
+		end
+		check(#said == speaking, "сказаны слова всех сцен: " .. #said)
+		check(math.abs(t - Rules.length(kind)) < 0.5, "длится сколько задумано: " .. t)
+		check(over and castLeft() == 0 and workspace:GetAttribute("MatchIntro") == nil and me:GetAttribute("MatchIntro") == nil, "сервер всё убрал")
+		check(data.introSeen == true and answers == 1, "метка в профиле, один ответ серверу")
+		restored("конец")
+		check(windows.BattleUI.Enabled and windows.SkillsUI.Enabled and windows.BattleMap.Enabled, "окна боя вернулись")
+		check(not windows.Collection.Enabled, "окно, открытое в лобби, осталось закрытым")
+		check(heard.Horn == true, "рог слышен")
+
+		-- «Пропустить» в каждой сцене: всё возвращается сразу, матч не ждёт
+		local from = 0.7
+		for _, scene in ipairs(scenes) do
+			data.introSeen = kind == "short"
+			answers = 0
+			begin()
+			t = 0
+			while t < from do
+				frame(1 / 30)
+				t += 1 / 30
+			end
+			gui:FindFirstChild("Skip").Activated:__fire()
+			restored("пропуск в сцене " .. scene.id)
+			gui:FindFirstChild("Skip").Activated:__fire()
+			check(answers == 1, "второе нажатие ничего не шлёт")
+			frame(0.2)
+			check(over == true and castLeft() == 0, "после пропуска матч идёт: " .. scene.id)
+			from += scene.time
+		end
+
+		-- вышел из матча посреди заставки: карта боя обратно не включается
+		begin()
+		frame(0.5)
+		windows.BattleMap.Enabled = true
+		frame(0.5)
+		me:SetAttribute("MatchSide", nil)
+		restored("выход из матча")
+		check(windows.BattleMap.Enabled == false and windows.BattleUI.Enabled == true, "после выхода карты боя нет, остальное на месте")
+		frame(0.2)
+		check(over == true and me:GetAttribute("MatchIntro") == nil, "вышедшего никто не ждёт")
+
+		-- герой погиб и появился заново: новый тоже стоит, потом свободен
+		begin()
+		frame(0.5)
+		local again = body:Clone()
+		again.Parent = workspace
+		me.Character = again
+		frame(0.1)
+		check(again:FindFirstChild("HumanoidRootPart").Anchored == true, "новый герой стоит")
+		gui:FindFirstChild("Skip").Activated:__fire()
+		check(again:FindFirstChild("HumanoidRootPart").Anchored == false, "новый герой свободен")
+		frame(0.2)
+		me.Character = body
+		root.Anchored = false
+
+		-- свою уже пропустил, а соперник ещё смотрит: видна плашка
+		workspace:SetAttribute("MatchIntro", "Kingdom|Pirates")
+		check(gui.Enabled and gui:FindFirstChild("Waiting").Visible, "плашка ожидания")
+		workspace:SetAttribute("MatchIntro", nil)
+		check(not gui.Enabled and not gui:FindFirstChild("Waiting").Visible, "плашка ушла")
+
+		-- матч упал: меток не осталось
+		begin()
+		frame(0.5)
+		Intro.clear()
+		restored("матч упал")
+		check(workspace:GetAttribute("MatchIntro") == nil, "метки сняты")
+		frame(0.2)
+
+		-- клиент молчит: сервер ждёт не дольше срока
+		rawset(remote, "FireServer", function() end)
+		data.introSeen = kind == "short"
+		begin()
+		t = 0
+		while not over do
+			frame(0.1)
+			t += 0.1
+		end
+		check(t <= Rules.deadline(kind) + 0.3 and t > Rules.length(kind), "молчащего ждём до срока: " .. t)
+		print(string.format("-- заставка %s, сторона %d: ошибок %d", kind, side, failed))
+	end
+	assert(failed == 0, "заставка матча: ошибок " .. failed)
+end
+
 if SCENARIO == "anim" then
 	-- Позы анимации: по строке на класс, слева направо покой, два кадра шага, замах, удар, попадание, гибель.
 	-- В рендере сварка не двигает детали, поэтому позу применяем сами: тем же расчётом, что и клиент в игре.
@@ -1478,6 +1891,11 @@ if SCENARIO == "lobby" then
 		table.insert(list, p)
 		return p
 	end
+	-- Заставку матча здесь никто не смотрит (клиента нет), а время проверок отсчитано от начала боя: сервер ставит
+	-- её и сразу убирает. Сами сцены и ожидание проверяют matchintro и roomflow.
+	require("MatchIntroRules").deadline = function()
+		return 0
+	end
 	local A, B, C = newPlayer("Аня"), newPlayer("Боря"), newPlayer("Вика")
 	-- облики из коллекции (их ставит CosmeticsServer по профилю): знамя и парадный облик у Ани
 	A:SetAttribute("CosBanner", "Midnight")
@@ -2109,7 +2527,7 @@ if SCENARIO == "lobby" then
 	at(66, function()
 		-- Аня сдала 30 золота: открылся выбор 2 уровня
 		local s = last("State", A, function(d) return d.army and d.army.choice ~= nil end)
-		check("Ане открылся выбор нового бойца", s ~= nil and s.army.choice.level == 2 and #s.army.choice.options == 2)
+		check("Ане открылся выбор решения", s ~= nil and s.army.choice.level == 2 and #s.army.choice.options == 3)
 		local id = last("State", A).matchId
 		ArmyChoice:__fire(A, 2, id + 1)
 		check("выбор с чужим номером матча не принят", (last("State", A).army.choice or {}).myVote == nil)
@@ -2567,9 +2985,56 @@ if SCENARIO == "props" then
 	end
 end
 
-if SCENARIO == "trials" or SCENARIO == "trialsview" or SCENARIO == "trialintro" then
-	-- Коридор испытаний без Studio. trials — прогон логики: вход, палка, манекен, бой на время, победа, проигрыш,
-	-- гибель, выход и начало матча. trialsview — коридор с существами для картинок.
+if SCENARIO == "arenaview" or SCENARIO == "arenatop" then
+	-- Постройки Арены для картинок: подземелье с занятыми местами и спящими боссами, арена со зрителями.
+	-- arenatop — подземелье без потолка, вид сверху.
+	local Map, Rules = require("ArenaMap"), require("TrialRules")
+	local Monsters = require("Monsters")
+	local folder = Instance.new("Folder")
+	folder.Name = "TrialCorridors"
+	folder.Parent = workspace
+	local hub = require("Hypogeum").build(Vector3.new(0, 40, 1500), folder)
+	for i, owner in ipairs({ { name = "ilias", race = "Kingdom", weapon = 6, line = "Молот · урон 53" }, { name = "Аня", race = "Temple", weapon = 3, line = "Меч · урон 20" },
+		{ name = "Борис", race = "Midnight", weapon = 9, line = "Клинок · урон 150" }, { name = "Вера", race = "Pirates", weapon = 1, line = "Палка · урон 10" } }) do
+		require("Hypogeum").dressSpot(hub.spots[i], owner)
+	end
+	for hall, def in ipairs(Rules.Levels) do
+		for _, e in ipairs(def.pack) do
+			Monsters.sleeper(e[1], hub.at * Map.bed(hall, e[2], e[3]), hub.sleepers)
+		end
+	end
+	Monsters.seller(hub.seller, hub.model)
+	local count = 0
+	for _, d in ipairs(folder:GetDescendants()) do
+		count += d:IsA("BasePart") and 1 or 0
+	end
+	print("-- подземелье: " .. count .. " деталей")
+	if SCENARIO == "arenatop" then
+		hub.model.Ceiling:Destroy()
+		for _, d in ipairs(hub.model:GetDescendants()) do
+			if d.Name == "Beam" or d.Name == "Hatch" then
+				d:Destroy()
+			end
+		end
+	else
+		local arena = require("Arena").build(Vector3.new(0, 110, 1500), folder, "Arena_1")
+		local n = 0
+		for _, d in ipairs(arena.model:GetDescendants()) do
+			n += d:IsA("BasePart") and 1 or 0
+		end
+		print("-- арена: " .. n .. " деталей")
+		local viewer = Instance.new("Player")
+		Instance.new("PlayerGui").Parent = viewer
+		game:GetService("Players").LocalPlayer = viewer
+		local Crowd = require("ArenaCrowd")
+		Crowd.fill(arena.at)
+		print("-- зрителей: " .. Crowd.count())
+	end
+end
+
+if SCENARIO == "trials" or SCENARIO == "trialintro" then
+	-- Арена без Studio. trials — прогон логики: вход, палка, манекен, платформы, бой на время, победа, проигрыш,
+	-- гибель, бой группой, выход и начало матча.
 	local clock = 1000
 	os = setmetatable({ clock = function() return clock end }, { __index = os })
 	local actions = {}
@@ -2660,6 +3125,7 @@ if SCENARIO == "trials" or SCENARIO == "trialsview" or SCENARIO == "trialintro" 
 		return body, hum, root
 	end
 
+	getmetatable(A).LoadCharacter = function() end -- нового героя проверка ставит сама
 	local Heroes = require("Heroes")
 	local mine -- данные игрока A: сервер без Profiles берёт их из ProfileSchema.defaults
 	do
@@ -2693,7 +3159,7 @@ if SCENARIO == "trials" or SCENARIO == "trialsview" or SCENARIO == "trialintro" 
 	local checks = {}
 	local function check(name, ok)
 		table.insert(checks, (ok and "да " or "НЕТ ") .. name)
-		assert(ok, "коридор: " .. name)
+		assert(ok, "арена: " .. name)
 	end
 	-- встать перед целью на расстоянии d и смотреть на неё
 	local function faceTo(model, d)
@@ -2701,8 +3167,34 @@ if SCENARIO == "trials" or SCENARIO == "trialsview" or SCENARIO == "trialintro" 
 		local from = Vector3.new(p.X, root.Position.Y, p.Z - d)
 		root.CFrame = CFrame.lookAt(from, Vector3.new(p.X, from.Y, p.Z))
 	end
-	local function corridor()
-		return workspace:FindFirstChild("TrialCorridors"):FindFirstChild("TrialCorridor_101")
+	local Map, Arena = require("ArenaMap"), require("ArenaRules")
+	local function hub()
+		return workspace:FindFirstChild("TrialCorridors"):FindFirstChild("Hypogeum")
+	end
+	-- арена, на которой сейчас игрок
+	local function arena()
+		local st = last("State")
+		return st and st.arena and workspace:FindFirstChild("TrialCorridors"):FindFirstChild(st.arena)
+	end
+	-- встать на платформу арки hall; r — корень героя
+	local function onPad(hall, r)
+		(r or root).CFrame = CFrame.new(hub().Floor.Position.X, 41, 1500) * Map.pad(hall) * CFrame.new(0, 3, 0)
+		step(0.2)
+	end
+	-- один на платформе: «Начать» и отсчёт
+	local function go(hall)
+		onPad(hall)
+		Request:__fire(A, "start")
+		step(Arena.COUNTDOWN + 0.2)
+	end
+	local function beasts()
+		local list = {}
+		for _, m in ipairs(arena() and arena():GetChildren() or {}) do
+			if m:GetAttribute("TrialMonster") then
+				table.insert(list, m)
+			end
+		end
+		return list
 	end
 
 	-- Подробные модели существ: заготовки, как их отдаёт загрузчик (другой масштаб, кости повёрнуты как попало).
@@ -2741,9 +3233,9 @@ if SCENARIO == "trials" or SCENARIO == "trialsview" or SCENARIO == "trialintro" 
 		return ok
 	end)())
 	check("вход открыт из лобби", Trials.enter(A) == true and Trials.isInside(A) and A:GetAttribute("InTrials") == true)
-	local c = corridor()
-	check("коридор построен", c ~= nil)
-	local nParts, nSleep = 0, 0
+	local c = hub()
+	check("подземелье построено", c ~= nil)
+	local nParts, nSleep, lights = 0, 0, 0
 	local beds = c:FindFirstChild("Sleepers")
 	for _, d in ipairs(c:GetDescendants()) do
 		if d:IsA("BasePart") then
@@ -2754,16 +3246,19 @@ if SCENARIO == "trials" or SCENARIO == "trialsview" or SCENARIO == "trialintro" 
 			else
 				nParts += 1
 			end
+		elseif d.ClassName == "PointLight" then
+			lights += 1
 		end
 	end
-	check("в коридоре не больше 230 деталей (" .. nParts .. ")", nParts <= 230)
+	check("в подземелье не больше 1000 деталей (" .. nParts .. ")", nParts <= 1000)
 	check("спящие боссы не больше 280 деталей (" .. nSleep .. ")", nSleep <= 280)
-	do -- спящие стоят во всех залах, по одному на каждое существо
+	check("источников света не больше 60 (" .. lights .. ")", lights <= 60)
+	do -- спящие стоят во всех клетках, по одному на каждое существо
 		local want = 0
 		for _, def in ipairs(Rules.Levels) do
 			want += #def.pack
 		end
-		check("боссы уже в залах (" .. #beds:GetChildren() .. ")", #beds:GetChildren() == want)
+		check("боссы уже за решётками (" .. #beds:GetChildren() .. ")", #beds:GetChildren() == want)
 		for _, m in ipairs(beds:GetChildren()) do
 			check("спящий не считается целью", not m:GetAttribute("TrialMonster") and m:FindFirstChildOfClass("Humanoid") == nil)
 			table.remove(checks)
@@ -2783,7 +3278,26 @@ if SCENARIO == "trials" or SCENARIO == "trialsview" or SCENARIO == "trialintro" 
 			end
 		end
 	end
-	check("герой перенесён в зал силы, далеко за картой", root.Position.Z > 1000)
+	check("герой перенесён к своему манекену", root.Position.Z > 1000)
+	do
+		local spots = 0
+		for _, m in ipairs(c:GetChildren()) do
+			spots += m.Name == "Spot" and 1 or 0
+		end
+		check("мест бойцов 12, арок 10", spots == 12 and #Map.Spots == 12 and Map.CELLS == #Rules.Levels)
+		check("первая арка слева, если смотреть из комнаты на арену", Map.pad(1).Position.X > 60 and Map.pad(10).Position.X < -60)
+		for i = 1, 10 do
+			local m = Map.pad(i).Position
+			for k = i + 1, 10 do
+				if (m - Map.pad(k).Position).Magnitude < Map.PAD_REACH * 2 + 6 then
+					error("платформы " .. i .. " и " .. k .. " слишком близко")
+				end
+			end
+			local back = (Map.before(i).Position - m).Magnitude
+			check("после боя герой стоит у арки, но не на платформе", back > Map.PAD_REACH + 4 and back < 24)
+			table.remove(checks)
+		end
+	end
 	-- оружие героя (меч или посох мага): прозрачность всех его деталей, если она одна; иначе -1
 	local function weaponAlpha(b)
 		local w, a = b:FindFirstChild("HeroSword"), nil
@@ -2797,13 +3311,13 @@ if SCENARIO == "trials" or SCENARIO == "trialsview" or SCENARIO == "trialintro" 
 		end
 		return a
 	end
-	check("в руке оружие Коридора, меч спрятан", body:FindFirstChild("TrialStick") ~= nil and weaponAlpha(body) == 1)
+	check("в руке оружие Арены, меч спрятан", body:FindFirstChild("TrialStick") ~= nil and weaponAlpha(body) == 1)
 	check("интерфейс получил состояние", last("State", function(d) return d.inside end) ~= nil)
 
 	local Bosses = require("TrialBosses")
 	if SCENARIO == "trialintro" then
 		-- Выход босса целиком: сервер и настоящий клиентский скрипт вместе, кадр в заданную секунду
-		local hall, second, short = string.match(RACE or "5:4.2", "(%d+):([%d%.]+)([sdm]?)h?") -- d и m: через секунду гибель или матч
+		local hall, second, short = string.match(RACE or "5:4.2", "(%d+):([%d%.]+)([sdmg]?)h?") -- d и m: через секунду гибель или матч, g: группа
 		hall, second = tonumber(hall), tonumber(second)
 		PlayersService.LocalPlayer = A
 		workspace.CurrentCamera = Instance.new("Camera")
@@ -2847,17 +3361,66 @@ if SCENARIO == "trials" or SCENARIO == "trialsview" or SCENARIO == "trialintro" 
 		if short == "s" then
 			data.trials.best[tostring(hall)] = 30
 		end
-		local prompt
-		for _, d in ipairs(c:GetDescendants()) do
-			if d.ClassName == "ProximityPrompt" and d.ObjectText == "Уровень " .. hall then
-				prompt = d
+		if short == "g" then -- вчетвером: трое товарищей уже на платформе
+			for i, name in ipairs({ "Боря", "Вера", "Гена" }) do
+				local p = Instance.new("Player")
+				p.Name, p.UserId = name, 200 + i
+				p.Parent = PlayersService
+				table.insert(list, p)
+				p.Character = (newBody())
+				Trials.enter(p)
+				p.Character.HumanoidRootPart.CFrame = CFrame.new(0, 41, 1500) * Map.pad(hall) * CFrame.new(i * 1.5 - 3, 3, 1)
+			end
+			PlayersService.GetPlayerByUserId = function(_, id)
+				for _, p in ipairs(list) do
+					if p.UserId == id then
+						return p
+					end
+				end
 			end
 		end
-		prompt.Triggered:__fire(A)
-		for _, m in ipairs(c:GetChildren()) do
-			if m:GetAttribute("TrialMonster") then
-				m.PrimaryPart.AssemblyLinearVelocity = Vector3.zero
+		require("ArenaHub")
+		deliver()
+		do -- доски у арок и огонёк платформы у каждого игрока свои
+			data.trials.reached = 4
+			onPad(5)
+			deliver()
+			local boards = {}
+			for _, cell in ipairs(c:GetChildren()) do
+				if cell.Name == "Cell" then
+					boards[cell:GetAttribute("Hall")] = cell.Board.Sign.Text.Text
+				end
 			end
+			check("доска: четвёртая арка открыта, пятая закрыта", string.find(boards[4], "платформу") ~= nil and string.find(boards[5], "победите в арке IV") ~= nil)
+			check("свет подземелья", require("LightDirector").current() == "Hypogeum")
+			local w = pg.TrialUI.Platform
+			check("закрытая арка: окно объясняет, кнопок нет", w.Visible and not w.Start.Visible and string.find(w.Wait.Text, "арки IV") ~= nil)
+			data.trials.reached = 10
+			root.CFrame = CFrame.new(0, 43, 1410)
+			step(0.2)
+			deliver()
+			check("сошёл с платформы: окна нет", not w.Visible)
+			onPad(hall)
+			deliver()
+			check("окно платформы: " .. (short == "g" and "не старший ждёт, видна общая сила" or "без группы силы не сравнивает"),
+				(string.find(w.Power.Text, "здоровье босса ×4") ~= nil) == (short == "g") and w.Wait.Visible == (short == "g"))
+			check("окно платформы: старший видит кнопки под палец", short == "g" or w.Visible and w.Start.Visible and w.Size4.Visible and w.Friends.Visible
+				and w.Start.Size.Y.Offset >= 44 and w.Size1.Size.X.Offset >= 44 and w.Size.Y.Offset <= 180 and not w.Wait.Visible)
+			for _, o in ipairs(w:GetChildren()) do
+				if o.Position and o.Visible then
+					local x0, y0 = o.Position.X.Offset, o.Position.Y.Offset
+					local x1 = o.Size.X.Scale > 0 and x0 + w.Size.X.Offset + o.Size.X.Offset or x0 + o.Size.X.Offset
+					check("окно платформы: " .. o.Name .. " внутри окна", x0 >= 0 and x1 <= w.Size.X.Offset and y0 + o.Size.Y.Offset <= w.Size.Y.Offset)
+					table.remove(checks)
+					print(string.format("-- box|%s|%d|%d|%d|%d|%s", o.Name, x0, y0, x1 - x0, o.Size.Y.Offset, tostring(o.Text)))
+				end
+			end
+		end
+		go(hall)
+		c = arena()
+		check("бой начат", c ~= nil and #beasts() == #Rules.Levels[hall].pack)
+		for _, m in ipairs(beasts()) do
+			m.PrimaryPart.AssemblyLinearVelocity = Vector3.zero
 		end
 		deliver()
 		-- в бою существ двигает CreepLife лагерей: находит их по метке TrialCreep
@@ -2868,7 +3431,8 @@ if SCENARIO == "trials" or SCENARIO == "trialsview" or SCENARIO == "trialintro" 
 			end
 		end
 		require("CreepLife")
-		local started = clock
+		check("свет арены", require("LightDirector").current() == "Arena" and not pg.TrialUI.Platform.Visible)
+		local started = last("State").run.intro.startAt
 		while clock - started < second - 1e-6 do
 			clock += 1 / 30
 			runDue()
@@ -2877,7 +3441,7 @@ if SCENARIO == "trials" or SCENARIO == "trialsview" or SCENARIO == "trialintro" 
 			RunService.RenderStepped:__fire(1 / 30)
 			RunService.PreSimulation:__fire(1 / 30)
 		end
-		if second > (short == "s" and 3 or 8.2) then
+		if second > (short == "s" and 4.4 or 13) then
 			for _, m in ipairs(c:GetChildren()) do
 				local neck = m:GetAttribute("TrialMonster") and m:FindFirstChild("Head"):FindFirstChild("Head")
 				check("в бою существо оживает: " .. m.Name, not m:GetAttribute("TrialMonster") or (neck.Transform and neck.Transform ~= CFrame.identity))
@@ -2913,17 +3477,7 @@ if SCENARIO == "trials" or SCENARIO == "trialsview" or SCENARIO == "trialintro" 
 		if workspace.CurrentCamera.CameraType.Name == "Custom" then
 			-- камера Roblox: направление сохраняет, расстояние до героя своё
 			local head = root.Position + Vector3.new(0, 1.5, 0)
-			local z0 = 0 -- за решётку камера не заходит, как и в игре: подъезжает к герою
-			for _, p in ipairs(c:GetChildren()) do
-				if p.Name == "Gate" and p.Position.Z < head.Z then
-					z0 = math.max(z0, p.Position.Z + 1)
-				end
-			end
-			local far = 12.5
-			if cam.LookVector.Z > 0.1 then
-				far = math.min(far, (head.Z - z0) / cam.LookVector.Z)
-			end
-			cam = CFrame.lookAt(head - cam.LookVector * far, head)
+			cam = CFrame.lookAt(head - cam.LookVector * 12.5, head)
 		end
 		local look = cam.Position + cam.LookVector * 10
 		print(string.format("-- spawn|%.2f,%.2f,%.2f|%.2f,%.2f,%.2f", cam.X, cam.Y, cam.Z, look.X, look.Y, look.Z))
@@ -2962,7 +3516,7 @@ if SCENARIO == "trials" or SCENARIO == "trialsview" or SCENARIO == "trialintro" 
 			end
 		end
 		local card, bar = pg.TrialBoss.Card, pg.TrialBoss.BossBar
-		if second > 9.5 then
+		if second > 14 then
 			local up = hum.CameraOffset and hum.CameraOffset.Y or 0
 			check("камера в бою поднята только у короля троллей", math.abs(up - (hall == 10 and 3 or 0)) < 0.1)
 		end
@@ -2971,26 +3525,26 @@ if SCENARIO == "trials" or SCENARIO == "trialsview" or SCENARIO == "trialintro" 
 			check("телефон: таймер и полоса над боссом", low.timer >= -58 and low.timer + 28 <= low.bar and low.bar + 18 <= 0)
 			check("телефон: полоса поставлена по-телефонному", bar.Size.Y.Offset == 18 and bar.Position.Y.Offset == Bosses.phoneTop(Vector2.new(844, 390), 0).bar)
 			local box = pg.TrialUI.Stick
-			check("Коридор: «Выйти» под палец и внутри панели", box.Exit.Size.Y.Offset >= 44
+			check("Арена: «Выйти» под палец и внутри панели", box.Exit.Size.Y.Offset >= 44
 				and box.Exit.Position.Y.Offset + box.Exit.Size.Y.Offset <= box.Size.Y.Offset)
 			check("компьютер: раскладка обычная", Bosses.phoneTop(Vector2.new(1280, 720), 58) == nil)
 		end
 		if short == "s" then
-			check("короткий выход: камера смотрит в зал, а не на решётку", workspace.CurrentCamera.CFrame.LookVector.Z > 0.7)
+			check("короткий выход: камера смотрит на ворота", workspace.CurrentCamera.CFrame.LookVector.Z > 0.7)
 		elseif short == "d" or short == "m" then
-			local gate
-			for _, p in ipairs(c:GetChildren()) do
-				if p.Name == "Gate" and p:GetAttribute("Hall") == hall then
-					gate = p
-				end
-			end
 			check("показ прячет окна", pg.HeroCombat.Enabled == false and pg.Stats.Enabled == false)
 			if short == "d" then
-				local down = gate.CFrame.Y
 				hum.Health = 0
 				hum.Died:__fire()
 				deliver()
-				check("погиб во время показа: решётка открыта и на вид", gate.CanCollide == false and gate.CFrame.Y > down + 10)
+				check("погиб во время показа: ворота закрыты и на вид", (function()
+					for _, m in ipairs(c:GetChildren()) do
+						if m.Name == "GateLeaf" and math.abs(m.Wood.Position.X) > 6 then
+							return false
+						end
+					end
+					return true
+				end)())
 				check("после показа окна вернулись", pg.HeroCombat.Enabled and pg.Stats.Enabled)
 			else
 				A:SetAttribute("MatchSide", 1)
@@ -3006,23 +3560,18 @@ if SCENARIO == "trials" or SCENARIO == "trialsview" or SCENARIO == "trialintro" 
 		end
 		print("-- fov|" .. workspace.CurrentCamera.FieldOfView)
 		print(string.format("-- ui|%s|%s|%s|%s|%.2f", tostring(card.Visible), card.BossName.Text, card.BossTitle.Text, tostring(bar.Visible), bar.Fill.Size.X.Scale))
-	elseif SCENARIO == "trialsview" then
-		-- Для картинки: волк в 1 зале, кабан в 3-м — в виде готовых существ, без боя
-		local Monsters = require("Monsters")
-		local B = require("Build")
-		local origin = c.Floor.Position + Vector3.new(0, 1, -c.Floor.Size.Z / 2 + 2)
-		print(string.format("-- origin %.0f %.0f %.0f", origin.X, origin.Y, origin.Z))
-		beds:Destroy()
-		Monsters.spawn("Wolf", origin + Vector3.new(-4, 0, B.HALL + 30), origin.Y, c, {}, 0)
-		Monsters.spawn("Wolf", origin + Vector3.new(5, 0, B.HALL + 34), origin.Y, c, {}, 0)
-		Monsters.spawn("Boar", origin + Vector3.new(0, 0, B.HALL + 2 * B.ROOM + 30), origin.Y, c, {}, 0)
-		Monsters.spawn("Golem", origin + Vector3.new(0, 0, B.HALL + 4 * B.ROOM + 30), origin.Y, c, {}, 0)
-		Monsters.spawn("Troll", origin + Vector3.new(0, 0, B.HALL + 5 * B.ROOM + 30), origin.Y, c, {}, 0)
-		body.Parent = nil
 	else
 		-- Манекен: удары растят силу палки, слишком частые не засчитываются
-		local dummy = c:FindFirstChild("Манекен силы")
-		check("манекен на месте", dummy ~= nil)
+		local dummy, near = nil, math.huge -- свой манекен: ближний к месту появления
+		for _, d in ipairs(c:GetDescendants()) do
+			if d.Name == "Манекен бойца" then
+				local far = (d.PrimaryPart.Position - root.Position).Magnitude
+				if far < near then
+					dummy, near = d, far
+				end
+			end
+		end
+		check("манекен на месте, герой стоит перед ним", dummy ~= nil and near < 8)
 		faceTo(dummy, 4)
 		clock += 1
 		Attack:__fire(A, "light", { dummy }, {})
@@ -3057,9 +3606,9 @@ if SCENARIO == "trials" or SCENARIO == "trialsview" or SCENARIO == "trialintro" 
 			hum.MaxHealth, hum.Health = 100, 40
 			local share = hum.Health / hum.MaxHealth
 			RS:FindFirstChild("HeroRemotes").ChooseClass.OnServerEvent:__fire(A, "rogue")
-			check("смена класса в Коридоре не лечит", A:GetAttribute("HeroClass") == "rogue" and math.abs(hum.Health / hum.MaxHealth - share) < 0.02)
+			check("смена класса на Арене не лечит", A:GetAttribute("HeroClass") == "rogue" and math.abs(hum.Health / hum.MaxHealth - share) < 0.02)
 			RS:FindFirstChild("HeroRemotes").ChooseClass.OnServerEvent:__fire(A, "mage")
-			check("посоха в Коридоре нет", Heroes.weapon(A) == nil)
+			check("посоха на Арене нет", Heroes.weapon(A) == nil)
 			hum.Health = hum.MaxHealth
 		end
 		for _ = 1, Rules.weaponNeed(1) do
@@ -3069,45 +3618,56 @@ if SCENARIO == "trials" or SCENARIO == "trialsview" or SCENARIO == "trialintro" 
 		step(0.6)
 		check("оружие выросло до 2 уровня", last("State").weapon == 2 and last("State").damage == Rules.weaponDamage(2))
 		check("новое оружие в руке", body:FindFirstChild("TrialStick"):GetAttribute("Level") == 2)
+		do -- стойка за манекеном: имя, раса, своё оружие цветное, остальное тёмное
+			local rack = dummy.Parent.Rack:GetChildren()
+			check("на стойке десять видов оружия, на табличке имя", #rack == 20 and string.find(dummy.Parent.Plate.Sign.Text.Text, "Аня") ~= nil)
+		end
 		check("при росте надпись над манекеном", last("Hit", function(d) return d.note and string.find(d.note, "Новое оружие") ~= nil end) ~= nil)
 
-		-- Закрытый уровень не начать
-		local plates = {}
-		for _, d in ipairs(c:GetDescendants()) do
-			if d.ClassName == "ProximityPrompt" and d.ObjectText and string.match(d.ObjectText, "^Уровень") then
-				plates[tonumber(string.match(d.ObjectText, "%d+"))] = d
-			end
-		end
-		check("у каждого уровня кнопка «Начать бой» (" .. #plates .. ")", #plates == #Rules.Levels)
-		plates[2].Triggered:__fire(A)
-		check("2 уровень закрыт, пока не пройден 1", last("State").run == nil)
+		-- Закрытая арка не пускает
+		onPad(2)
+		check("2 арка закрыта, пока не пройдена 1", last("State").pad.refused == "locked" and #last("State").pad.members == 0)
+		Request:__fire(A, "start")
+		step(5)
+		check("с закрытой платформы не уехать", last("State").run == nil)
 
-		-- Уровень 1: волк, победа
-		plates[1].Triggered:__fire(A)
+		-- Арка 1: волк, победа
+		onPad(1)
+		check("на платформе: старший, места, вход для всех", (function()
+			local p = last("State").pad
+			return p.hall == 1 and #p.members == 1 and p.members[1].id == 101 and p.size == Arena.MAX and p.friends == false and p.startAt == nil
+		end)())
+		Request:__fire(A, "pad", 2, true)
+		check("старший выбрал двоих и друзей", last("State").pad.size == 2 and last("State").pad.friends == true)
+		Request:__fire(A, "start")
+		check("пошёл отсчёт", math.abs(last("State").pad.startAt - clock - Arena.COUNTDOWN) < 0.01)
+		Request:__fire(A, "cancel")
+		check("отмена", last("State").pad.startAt == nil)
+		go(1)
 		local run = last("State").run
-		check("бой начат: уровень 1, таймер " .. Rules.Levels[1].time .. " с", run ~= nil and run.level == 1 and run.endsAt > 0)
-		check("первая встреча: полный выход босса", run.intro and run.intro.full == true and run.intro.startAt == clock)
-		check("таймер ждёт конца выхода", math.abs(run.endsAt - clock - Bosses.Full.length - Rules.Levels[1].time) < 0.01)
-		local gate1 = nil
-		for _, d in ipairs(c:GetChildren()) do
-			if d.Name == "Gate" and (not gate1 or d.Position.Z < gate1.Position.Z) then
-				gate1 = d
+		check("бой начат: босс 1, таймер " .. Rules.Levels[1].time .. " с", run ~= nil and run.level == 1 and run.endsAt > 0)
+		check("первая встреча: полный выход босса", run.intro and run.intro.full == true and clock - run.intro.startAt < 0.25)
+		check("таймер ждёт конца выхода", math.abs(run.endsAt - run.intro.startAt - Bosses.Full.length - Rules.Levels[1].time) < 0.01)
+		c = arena()
+		do
+			local n = 0
+			for _, d in ipairs(c:GetDescendants()) do
+				n += d:IsA("BasePart") and 1 or 0
 			end
+			check("на арене не больше 520 деталей (" .. n .. ")", n <= 520)
 		end
-		check("ворота закрыты во время боя", gate1.CanCollide == true)
-		local wolf = nil
-		for _, d in ipairs(c:GetChildren()) do
-			if d:GetAttribute("TrialMonster") then
-				wolf = d
-			end
+		check("герой на подъёмнике, лицом к воротам", (root.Position - (c:GetAttribute("At") * CFrame.new(Map.LIFT)).Position).Magnitude < 5 and root.CFrame.LookVector.Z > 0.99)
+		for _, leaf in ipairs(c:GetChildren()) do
+			check("ворота на сервере закрыты", leaf.Name ~= "GateLeaf" or leaf.Wood.CanCollide)
+			table.remove(checks)
 		end
-		check("в зале волк", wolf ~= nil and wolf:FindFirstChildOfClass("Humanoid").MaxHealth == Rules.packHp(1)[1])
-		check("пока волк встаёт, спящего в зале нет", #beds:GetChildren() == 19)
+		local wolf = beasts()[1]
+		check("на арене волк", wolf ~= nil and wolf:FindFirstChildOfClass("Humanoid").MaxHealth == Rules.packHp(1)[1])
 		local hpBefore = hum.Health
 		faceTo(wolf, 3)
 		clock += 1
 		Attack:__fire(A, "light", { wolf }, {})
-		step(Bosses.Full.length - 1.5)
+		step(Bosses.Full.length - 1.7)
 		check("во время выхода волк не кусает и не получает урона", hum.Health == hpBefore and wolf:GetAttribute("Waking") == 1
 			and wolf:FindFirstChildOfClass("Humanoid").Health == Rules.packHp(1)[1] and wolf.PrimaryPart.Anchored == true)
 		step(0.7)
@@ -3129,13 +3689,14 @@ if SCENARIO == "trials" or SCENARIO == "trialsview" or SCENARIO == "trialintro" 
 		local res = last("State", function(d) return d.result end)
 		check("победа: " .. string.gsub(res and res.result.text or "", "\n", " / "), res and res.result.win)
 		check("за победу открыт облик", res and string.find(res.result.text, "Открыт облик") ~= nil)
-		check("открыт 2 уровень", last("State").reached == 2 and last("State").seals == Rules.Levels[1].seals)
-		check("ворота снова открыты", gate1.CanCollide == false)
-		check("таймер убран", last("State").run == nil)
+		check("открыта 2 арка", last("State").reached == 2 and last("State").seals == Rules.Levels[1].seals)
+		check("таймер убран, герой ещё на арене под крики", last("State").run == nil and last("State").arena ~= nil)
+		step(5.2)
+		check("после победы герой у своей арки", last("State").arena == nil and (root.Position - (CFrame.new(0, 43.5, 1500) * Map.before(1)).Position).Magnitude < 6)
 
-		-- Уровень 2: время вышло
-		plates[2].Triggered:__fire(A)
-		check("бой на 2 уровне начат", last("State").run ~= nil and last("State").run.level == 2)
+		-- Арка 2: время вышло
+		go(2)
+		check("бой с парой волков начат", last("State").run ~= nil and last("State").run.level == 2)
 		hum.Health = hum.MaxHealth
 		root.CFrame = CFrame.new(root.Position.X, root.Position.Y, root.Position.Z - 200) -- убежал от волков
 		Request:__fire(A, "skip")
@@ -3146,23 +3707,24 @@ if SCENARIO == "trials" or SCENARIO == "trialsview" or SCENARIO == "trialintro" 
 		step(Rules.ENRAGE_DELAY + 0.3)
 		res = last("State", function(d) return d.result end)
 		check("ярость убивает одним ударом даже издалека", hum.Health == 0 and res and res.result.win == false and string.find(res.result.text, "ярость") ~= nil)
-		local left = 0
-		for _, d in ipairs(c:GetChildren()) do
-			if d:GetAttribute("TrialMonster") then
-				left += 1
+		step(2)
+		check("после проигрыша арена пуста", (function()
+			for _, d in ipairs(c.Parent and c:GetChildren() or {}) do
+				if d:GetAttribute("TrialMonster") then
+					return false
+				end
 			end
-		end
-		check("существа убраны после проигрыша (" .. left .. ")", left == 0)
-		check("уровень 3 по-прежнему закрыт", last("State").reached == 2)
+			return last("State").arena == nil
+		end)())
+		check("арка 3 по-прежнему закрыта", last("State").reached == 2)
 		step(2)
 
-		-- Уровень 2: гибель героя (персонаж создан после игрока: о нём Коридор узнаёт по CharacterAdded)
+		-- Уровень 2: гибель героя (персонаж создан после игрока: о нём Арена узнаёт по CharacterAdded)
 		A.CharacterAdded:__fire(body)
 		step(0.5)
 		hum.Health = hum.MaxHealth
-		check("после боя спящие снова в залах (" .. #beds:GetChildren() .. ")", #beds:GetChildren() == 20)
 		mine.trials.elixirs = 1
-		plates[2].Triggered:__fire(A)
+		go(2)
 		check("эликсир во время показа обещан, но не потрачен", last("State").run.limit == Rules.Levels[2].time + Rules.ELIXIR_SECONDS and mine.trials.elixirs == 1)
 		check("повторная попытка: выход короткий", last("State").run.intro and last("State").run.intro.full == false)
 		hum.Health = 0
@@ -3170,60 +3732,175 @@ if SCENARIO == "trials" or SCENARIO == "trialsview" or SCENARIO == "trialintro" 
 		res = last("State", function(d) return d.result end)
 		check("погиб во время показа: эликсир остался", mine.trials.elixirs == 1)
 		check("гибель героя заканчивает бой", res and res.result.win == false and string.find(res.result.text, "Герой пал") ~= nil and last("State").run == nil)
-		check("после гибели игрок всё ещё в Коридоре", Trials.isInside(A))
+		check("после гибели игрок всё ещё на Арене", Trials.isInside(A))
 
-		-- Выход по кнопке: коридор убран, меч вернулся
+		-- Выход по кнопке: место свободно, меч вернулся
+		step(2)
 		Request:__fire(A, "leave")
-		check("выход: коридор убран", corridor() == nil and not Trials.isInside(A) and A:GetAttribute("InTrials") == nil)
-		check("выход: меч снова виден, оружия Коридора нет", body:FindFirstChild("TrialStick") == nil and weaponAlpha(body) == 0)
+		check("выход: место бойца свободно", string.find(dummy.Parent.Plate.Sign.Text.Text, "Аня") == nil and #dummy.Parent.Rack:GetChildren() == 0
+			and not Trials.isInside(A) and A:GetAttribute("InTrials") == nil)
+		check("выход: меч снова виден, оружия Арены нет", body:FindFirstChild("TrialStick") == nil and weaponAlpha(body) == 0)
 
-		-- Снова вход, и начался матч: Коридор закрывается сам, прогресс остался
+		-- Снова вход, и начался матч: Арена отпускает, прогресс остался
 		body, hum, root = newBody()
 		A.Character = body
+		A.CharacterAdded:__fire(body)
 		check("повторный вход", Trials.enter(A) == true)
 		check("прогресс сохранился между входами", last("State").reached == 2 and last("State").weapon == 2)
-		for _, d in ipairs(corridor():GetDescendants()) do
-			if d.ClassName == "ProximityPrompt" and d.ObjectText == "Уровень 2" then
-				d.Triggered:__fire(A)
-			end
-		end
+		go(2)
 		Request:__fire(A, "skip")
 		check("бой начался: эликсир потрачен, время длиннее", mine.trials.elixirs == 0 and last("State").run.elixir == Rules.ELIXIR_SECONDS
 			and math.abs(last("State").run.endsAt - clock - Rules.Levels[2].time - Rules.ELIXIR_SECONDS) < 0.01)
 		A:SetAttribute("MatchSide", 2)
-		check("начало матча закрывает Коридор", not Trials.isInside(A) and corridor() == nil)
+		check("начало матча забирает с Арены", not Trials.isInside(A))
 		A:SetAttribute("MatchSide", nil)
+		step(3)
 
-		-- Двое в Коридоре одновременно: у каждого свой
-		local B = Instance.new("Player")
-		B.Name = "Боря"
-		B.UserId = 202
-		B.Parent = PlayersService
-		table.insert(list, B)
-		local bb = Instance.new("Model")
-		local bh = Instance.new("Humanoid")
-		bh.Health, bh.MaxHealth, bh.WalkSpeed = 100, 100, 16
-		bh.Parent = bb
-		local br = Instance.new("Part")
-		br.Name = "HumanoidRootPart"
-		br.Parent = bb
-		bb.PrimaryPart = br
-		bb.Parent = workspace
-		B.Character = bb
+		-- Группа. У Бори и Веры свои профили: у Бори оружие 9 уровня, у Веры первого
+		local profiles = {}
+		local Schema = require("ProfileSchema")
+		require("Profiles").get = function(p)
+			profiles[p] = profiles[p] or Schema.defaults()
+			return profiles[p]
+		end
+		require("Profiles").update = function(p, fn)
+			return fn(profiles[p])
+		end
+		local function join(name, id, weapon, reached)
+			local p = Instance.new("Player")
+			p.Name, p.UserId = name, id
+			p.Parent = PlayersService
+			table.insert(list, p)
+			local b, h, r = newBody()
+			b.Name = name
+			p.Character = b
+			PlayersService.PlayerAdded:__fire(p)
+			local t = require("Profiles").get(p).trials
+			t.weapon, t.reached = weapon, reached
+			Trials.enter(p)
+			return p, h, r
+		end
+		local function of(p, remote, pred)
+			for i = #__FIRED, 1, -1 do
+				local f = __FIRED[i]
+				if f.remote == remote and f.player == p and (not pred or pred(f.data)) then
+					return f.data
+				end
+			end
+		end
+		local mineA = require("Profiles").get(A).trials
+		mineA.weapon, mineA.reached = 5, 6
+		body, hum, root = newBody()
+		A.Character = body
+		A.CharacterAdded:__fire(body)
 		Trials.enter(A)
-		Trials.enter(B)
-		local ca = corridor()
-		local cb = workspace:FindFirstChild("TrialCorridors"):FindFirstChild("TrialCorridor_202")
-		check("у двух игроков два коридора в разных местах", ca and cb and (ca.Floor.Position - cb.Floor.Position).Magnitude > 60)
-		local dB = cb:FindFirstChild("Манекен силы")
-		local xpA = last("State").progress
-		root.CFrame = CFrame.lookAt(dB.PrimaryPart.Position - Vector3.new(0, 0, 3), dB.PrimaryPart.Position)
+		local B, hB, rB = join("Боря", 202, 9, 9)
+		local V, hV, rV = join("Вера", 303, 3, 5)
+		local G, _, rG = join("Гена", 404, 1, 1)
+		check("у каждого бойца свой манекен", (rB.Position - root.Position).Magnitude > 10 and (rV.Position - rB.Position).Magnitude > 10)
+
+		onPad(5)
+		onPad(5, rG)
+		check("новичка к пятому боссу не взяли", of(G, "State").pad.refused == "locked" and #last("State").pad.members == 1)
+		rG.CFrame = CFrame.new(0, 43, 1410)
+		Request:__fire(A, "pad", 3, true)
+		onPad(5, rB)
+		check("не друга платформа не берёт", of(B, "State").pad.refused == "friends")
+		Request:__fire(B, "pad", 4, false)
+		check("не старший настройки не меняет", last("State").pad.size == 3 and last("State").pad.friends)
+		Request:__fire(A, "pad", nil, false)
+		step(0.2)
+		check("вход открыт всем: Боря в группе", #last("State").pad.members == 2 and of(B, "State").pad.refused == nil)
+		onPad(5, rV)
+		check("собрались трое из трёх: отсчёт пошёл сам", #last("State").pad.members == 3 and last("State").pad.startAt ~= nil)
+		step(Arena.COUNTDOWN + 0.3)
+		run = last("State").run
+		check("втроём на одной арене", run and #run.group == 3 and of(B, "State").arena == last("State").arena and of(V, "State").arena == last("State").arena)
+		check("платформа снова свободна, Гена остался внизу", of(G, "State").run == nil and Trials.isInside(G))
+		local golem = beasts()[1]
+		local gh = golem:FindFirstChildOfClass("Humanoid")
+		check("здоровье босса ×3", math.abs(gh.MaxHealth - 3 * Rules.packHp(5)[1]) < 0.01)
+		check("бьют с силой самого слабого", run.weakest == "Вера" and math.abs(run.damage - math.floor(Rules.weaponDamage(3) * Rules.levelShare(3, 5) + 0.5)) <= 0)
+		Request:__fire(A, "skip")
+		Request:__fire(B, "skip")
+		check("показ пропускают все вместе", last("State").run.intro ~= nil and last("State").run.skips == 2)
+		Request:__fire(V, "skip")
+		check("все согласны: бой", last("State").run.intro == nil)
+
+		-- удары: у каждого своя очередь, сила одна
+		local function near(r, side)
+			local p = golem.PrimaryPart.Position
+			local from = Vector3.new(p.X + side, r.Position.Y, p.Z - 4)
+			r.CFrame = CFrame.lookAt(from, Vector3.new(p.X, from.Y, p.Z))
+		end
+		near(root, -2)
+		near(rB, 0)
+		near(rV, 2)
 		clock += 1
-		Attack:__fire(A, "light", { dB }, {})
-		step(0.6)
-		check("по чужому манекену удар не засчитан", last("State").progress == xpA)
+		local before = gh.Health
+		Attack:__fire(B, "light", { golem }, {})
+		local byB = before - gh.Health
+		Attack:__fire(V, "light", { golem }, {})
+		local byV = before - byB - gh.Health
+		check("сильный и слабый бьют одинаково (" .. byB .. " и " .. byV .. ")", byB > 0 and math.abs(byB - byV) <= 1 + byB)
+		local hits = 0
+		for _, f in ipairs(__FIRED) do
+			hits += f.remote == "Hit" and f.player == A and f.data.attacker == B and 1 or 0
+		end
+		check("удары товарища видны", hits > 0)
+
+		-- удар о землю достаёт всех, кто в круге
+		for _, h in ipairs({ hum, hB, hV }) do
+			h.MaxHealth, h.Health = 1000, 1000
+		end
+		for _ = 1, 60 do
+			near(root, -2)
+			near(rB, 0)
+			near(rV, 2)
+			step(0.1)
+			if hum.Health < 1000 then
+				break
+			end
+		end
+		check("круг голема достал всех троих", hum.Health < 1000 and hB.Health < 1000 and hV.Health < 1000)
+
+		-- Вера пала: бой идёт дальше, вернулась к манекену; Аня не бьёт и награды не получит
+		hV.Health = 0
+		hV.Died:__fire()
+		check("павший узнал, что группа бьётся", string.find(of(V, "State", function(d) return d.result end).result.text, "Группа ещё бьётся") ~= nil and last("State").run ~= nil)
+		local n = 0
+		while gh.Health > 0 and n < 4000 do
+			n += 1
+			hum.Health, hB.Health = 1000, 1000
+			root.CFrame = CFrame.new(golem.PrimaryPart.Position + Vector3.new(0, 0, -30))
+			near(rB, 0)
+			clock += 0.45
+			Attack:__fire(B, "light", { golem }, {})
+		end
+		step(0.3)
+		check("босс повержен за " .. n .. " ударов (" .. math.floor(gh.Health) .. ")", gh.Health <= 0)
+		local rA, rR = last("State", function(d) return d.result end).result, of(B, "State", function(d) return d.result end).result
+		check("Боря победил с наградой", rR.win and string.find(rR.text, "Печати") ~= nil)
+		check("кто не бил, тот без награды: " .. string.gsub(rA.text, "\n", " / "), rA.win and string.find(rA.text, "Награды нет") ~= nil and mineA.best["5"] == nil)
+		step(6)
+		check("после победы все внизу", last("State").arena == nil and of(B, "State").arena == nil)
+
+		-- Две группы сразу: у каждой своя арена
+		onPad(1)
+		Request:__fire(A, "start")
+		onPad(2, rB)
+		Request:__fire(B, "start")
+		step(Arena.COUNTDOWN + 0.5)
+		check("две арены одновременно", last("State").arena and of(B, "State").arena and last("State").arena ~= of(B, "State").arena)
 		PlayersService.PlayerRemoving:__fire(B)
-		check("ушедший игрок освобождает место", workspace:FindFirstChild("TrialCorridors"):FindFirstChild("TrialCorridor_202") == nil)
+		check("вышел из игры: место свободно", not Trials.isInside(B))
+		Request:__fire(A, "leave")
+		step(3)
+		local free = 0
+		for _, m in ipairs(workspace.TrialCorridors:GetChildren()) do
+			free += string.sub(m.Name, 1, 6) == "Arena_" and 1 or 0
+		end
+		check("лишние арены убраны, одна про запас", free == 1)
 
 		for _, line in ipairs(checks) do
 			print("-- " .. line)
@@ -4824,6 +5501,53 @@ if SCENARIO == "ui" then
 		emptyPanels("матч")
 		local choice = find("BattleUI", "ChoicePanel")
 		inside(choice, "выбор бойца")
+		for i = 1, 2 do
+			finger(choice:FindFirstChild("Option" .. i), "карточка бойца", 44)
+		end
+		if shown(choice:FindFirstChild("Close")) then
+			bad("выбор бойца можно закрыть крестиком")
+		end
+		-- то же окно заранее: кнопка «Что даст N уровень» открывает просмотр, крестик закрывает
+		do
+			State:__fire({ phase = "battle", turn = 2, maxTurns = 7, side = 1, timeLeft = 30, wave = 1, waves = 4,
+				myHp = 900, myMaxHp = 1000, enemyHp = 800, enemyMaxHp = 1000, message = "",
+				myTowers = { 1, 0.5, 0 }, enemyTowers = { 1, 1, 0.2 }, enemyArmyLevel = 2, enemyPickLine = "2",
+				army = { level = 3, power = 1.1, treasury = 40, nextPrice = 56 } })
+			if shown(choice) then
+				bad("без выбора окно прокачки открыто само")
+			end
+			local tap = nil
+			for _, d in ipairs(find("BattleUI", "Header"):GetChildren()) do
+				if d.ClassName == "TextButton" and d.Text == "" then
+					tap = d
+				end
+			end
+			if compact then
+				tap.Activated:__fire()
+			end
+			local open = find("BattleUI", "ArmyNext")
+			if not shown(open) then
+				bad("нет кнопки «Что даст N уровень»")
+			end
+			inside(open, "«Что даст N уровень»")
+			if touch then
+				finger(open, "«Что даст N уровень»", 44)
+			end
+			if compact then
+				apart({ { open, "«Что даст N уровень»" }, { find("BattleUI", "Graphics"), "«Графика»" }, { find("BattleUI", "Leave"), "«Выйти из матча»" } })
+			end
+			open.MouseButton1Click:__fire()
+			if not shown(choice) then
+				bad("просмотр следующего уровня не открылся")
+			end
+			inside(choice, "просмотр следующего уровня")
+			finger(choice:FindFirstChild("Close"), "крестик окна прокачки", 36)
+			choice:FindFirstChild("Close").MouseButton1Click:__fire()
+			if shown(choice) then
+				bad("крестик не закрыл просмотр")
+			end
+			matchState()
+		end
 		local leave = find("BattleUI", "Leave")
 		local hud = {
 			{ find("BattleUI", "Header"), "плашка хода" }, { find("BattleUI", "ArmyPanel"), "панель армии" },

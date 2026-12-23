@@ -1028,6 +1028,27 @@ function HDModels.fitExact(name, frame, shape, scale)
 	return m, parts
 end
 
+-- Копия модели name без подгонки под старую: рост height (или самая большая сторона across) в студах, подошва в frame,
+-- лицом в его -Z. Точка опоры модели — frame, сдвинутый вперёд на fwd (доля роста). Нет модели — nil.
+function HDModels.actor(name, frame, size, fwd)
+	local folder = enabled() and ServerStorage:FindFirstChild("HDModels")
+	local template = folder and folder:FindFirstChild(name)
+	if not template then
+		return nil
+	end
+	local m, parts = cloneClean(template)
+	if #parts == 0 then
+		m:Destroy()
+		return nil
+	end
+	local e = extents(parts, m)
+	local now = size.across and math.max(e.X, e.Y, e.Z) or e.Y
+	scaleAndPlace(m, parts, (size.across or size.height) / math.max(now, 0.01), frame)
+	m.PrimaryPart = nil -- двигать модель будут за точку опоры, а не за середину детали
+	m.WorldPivot = frame * CFrame.new(0, 0, -(fwd or 0) * (size.height or 0))
+	return m
+end
+
 -- То же, но в точке (x, y, z) рамки k с поворотом yaw и масштабом s; box — габарит старой мелочи при s = 1
 function HDModels.propAt(k, what, x, y, z, yaw, box, s, rng)
 	if k.root or not enabled() then

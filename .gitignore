@@ -3,7 +3,7 @@
 *.rbxl.lock
 *.rbxlx.lock
 sourcemap.json
-tests/preview/_bundle.luau
+tests/preview/_bundle*.luau
 tests/preview/out/
 __pycache__/
 tools/hdcloud/out/

@@ -13,7 +13,7 @@
 --   удар героя наклоняет и отбрасывает тело (HitPunch.bend).
 -- Если на существе надета модель со скелетом (дочерняя модель «HD»), её кости называются как суставы и стоят в тех же
 -- точках: они повторяют движение суставов, а тело целиком модель повторяет сама, потому что приварена к Body.
--- Существа Коридора испытаний (Server.Trials.Monsters) двигаются здесь же: сервер помечает их меткой TrialCreep,
+-- Существа Арены (Server.Trials.Monsters) двигаются здесь же: сервер помечает их меткой TrialCreep,
 -- а высоту пола зала пишет в атрибут FloorY, лучи к земле им не нужны.
 -- Движения крупные и не быстрые: на слабом компьютере (6–9 кадров в секунду) мелкое не видно.
 --
@@ -79,7 +79,7 @@ local function track(model)
 		golem = model:FindFirstChild("EyeL") ~= nil,
 		phase = math.random() * 2,
 		seed = math.random() * 10,
-		floorY = model:GetAttribute("FloorY"), -- пол зала Коридора; у существ лагерей нет
+		floorY = model:GetAttribute("FloorY"), -- пол зала Арены; у существ лагерей нет
 		lastPos = root.Position,
 		speed = 0,
 		look = 0,
@@ -784,7 +784,7 @@ local function step()
 	end
 end
 
--- Коридор испытаний: существа лежат внутри коридоров игроков, поэтому находим их по метке (TrialBosses.TAG)
+-- Арена гладиаторов: существа лежат внутри арен, поэтому находим их по метке (TrialBosses.TAG)
 CollectionService:GetInstanceAddedSignal("TrialCreep"):Connect(track)
 CollectionService:GetInstanceRemovedSignal("TrialCreep"):Connect(untrack)
 for _, m in ipairs(CollectionService:GetTagged("TrialCreep")) do

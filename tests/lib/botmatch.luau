@@ -194,20 +194,26 @@ function BotMatch.play(opts)
 				local lv = st.choice.level
 				local pick = 1
 				if bots[side] then
-					local enemyTowers = 0
-					for l = 1, 3 do
-						for _, t in ipairs(m.towers[3 - side][l]) do
-							if t.hp > 0 then
-								enemyTowers += 1
+					local alive = { 0, 0 }
+					for s = 1, 2 do
+						for l = 1, 3 do
+							for _, t in ipairs(m.towers[s][l]) do
+								if t.hp > 0 then
+									alive[s] += 1
+								end
 							end
 						end
 					end
-					pick = Brain.pick(bots[side], lv, A.levels[lv].options, Army.wave(armies[3 - side], 1), enemyTowers)
+					pick = Brain.pick(bots[side], lv, A.levels[lv].options, alive[side], alive[3 - side])
 				else
 					pick = Army.botPick(st, rng)
 				end
 				Army.vote(st, "bot", pick)
-				Army.resolve(st, 0, {})
+				local got = Army.resolve(st, 0, {}, m.waveIndex)
+				local repair = A.levels[lv].options[got].repair
+				if repair then
+					Sim.repairTowers(m, side, repair)
+				end
 			end
 		end
 	end
@@ -224,6 +230,7 @@ function BotMatch.play(opts)
 	local turns = {}
 	local pauseAway, pauses = { 0, 0 }, 0
 	local waveIndex = 0
+	m.waveIndex = 0
 	local lastTurn = opts.lastTurn or Army.lastTurn()
 	for turn = 1, lastTurn do
 		m.turn = turn

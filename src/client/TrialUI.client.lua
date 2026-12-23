@@ -1,5 +1,6 @@
 -- LocalScript "TrialUI" -> StarterPlayerScripts.Client
--- Интерфейс Коридора испытаний: оружие и полоска прокачки, печати, таймер до ярости с подсказкой, итог боя, кнопка выхода.
+-- Интерфейс Арены: оружие и полоска прокачки, печати, окно платформы (сбор группы), таймер до ярости с подсказкой,
+-- итог боя, кнопка выхода.
 -- Всё считает сервер (Server.Trials), сюда приходит только состояние (TrialRemotes.State).
 
 local GuiService = game:GetService("GuiService")
@@ -8,7 +9,11 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
-local TrialBosses = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("TrialBosses"))
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local ArenaMap = require(Shared:WaitForChild("ArenaMap"))
+local ArenaRules = require(Shared:WaitForChild("ArenaRules"))
+local TrialBosses = require(Shared:WaitForChild("TrialBosses"))
+local TrialRules = require(Shared:WaitForChild("TrialRules"))
 local UiFit = require(script.Parent:WaitForChild("UiFit"))
 
 local remotes = ReplicatedStorage:WaitForChild("TrialRemotes")
@@ -98,7 +103,7 @@ local exitButton = make("TextButton", {
 	Font = Enum.Font.GothamBold,
 	TextSize = 14,
 	TextColor3 = Color3.fromRGB(255, 240, 220),
-	Text = "Выйти из Коридора",
+	Text = "Выйти в лобби",
 	AutoButtonColor = true,
 }, panel)
 corner(exitButton, 6)
@@ -176,13 +181,126 @@ local resultText = make("TextLabel", {
 	Text = "",
 }, resultFrame)
 
+------------------------------------------------------------------
+-- Платформа (снизу по центру): кто собрался, сколько мест, кого пускать. Кнопки только у старшего, под палец (44)
+------------------------------------------------------------------
+local PAD_W, PAD_H = 372, 172
+local padFrame = make("Frame", {
+	Name = "Platform",
+	AnchorPoint = Vector2.new(0.5, 1),
+	Position = UDim2.new(0.5, 0, 1, -10),
+	Size = UDim2.new(0, PAD_W, 0, PAD_H),
+	BackgroundColor3 = Color3.fromRGB(30, 24, 20),
+	BackgroundTransparency = 0.12,
+	Visible = false,
+}, gui)
+corner(padFrame, 12)
+make("UIStroke", { Color = Color3.fromRGB(235, 190, 90), Thickness = 2, Transparency = 0.2 }, padFrame)
+local function padLabel(name, y, h, size, color)
+	return make("TextLabel", {
+		Name = name,
+		BackgroundTransparency = 1,
+		Position = UDim2.new(0, 12, 0, y),
+		Size = UDim2.new(1, -24, 0, h),
+		Font = Enum.Font.GothamBold,
+		TextSize = size,
+		TextColor3 = color,
+		TextWrapped = true,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		Text = "",
+	}, padFrame)
+end
+local padTitle = padLabel("Title", 6, 22, 17, Color3.fromRGB(255, 225, 150))
+local padWho = padLabel("Who", 28, 18, 14, Color3.fromRGB(255, 245, 225))
+local padPower = padLabel("Power", 46, 18, 13, Color3.fromRGB(200, 188, 166))
+local padWait = padLabel("Wait", 70, 92, 17, Color3.fromRGB(255, 245, 225))
+local function padButton(name, x, y, w, text)
+	local b = make("TextButton", {
+		Name = name,
+		Position = UDim2.new(0, x, 0, y),
+		Size = UDim2.new(0, w, 0, 44),
+		BackgroundColor3 = Color3.fromRGB(70, 56, 44),
+		Font = Enum.Font.GothamBold,
+		TextSize = 16,
+		TextColor3 = Color3.fromRGB(255, 240, 220),
+		Text = text,
+		AutoButtonColor = true,
+	}, padFrame)
+	corner(b, 8)
+	return b
+end
+local CHOSEN, PLAIN = Color3.fromRGB(190, 120, 40), Color3.fromRGB(70, 56, 44)
+local padSizes = {}
+for n = 1, ArenaRules.MAX do
+	padSizes[n] = padButton("Size" .. n, 12 + (n - 1) * 50, 70, 46, tostring(n))
+	padSizes[n].Activated:Connect(function()
+		RequestEvent:FireServer("pad", n)
+	end)
+end
+local padFriends = padButton("Friends", 216, 70, PAD_W - 228, "Пускать всех")
+local padStart = padButton("Start", 12, 120, PAD_W - 24, "Начать бой")
+local pad = nil -- состояние платформы с сервера
+padFriends.Activated:Connect(function()
+	if pad then
+		RequestEvent:FireServer("pad", nil, not pad.friends)
+	end
+end)
+padStart.Activated:Connect(function()
+	if pad then
+		RequestEvent:FireServer(pad.startAt and "cancel" or "start")
+	end
+end)
+
+local REFUSED = {
+	full = "На платформе уже полная группа. Подождите, пока она уедет",
+	friends = "Сюда пускают только друзей старшего",
+	going = "Группа уже поднимается. Следующая платформа будет через миг",
+}
+local function showPad()
+	padFrame.Visible = pad ~= nil
+	if not pad then
+		return
+	end
+	padTitle.Text = string.format("Арка %s · %s", ArenaMap.roman(pad.hall), TrialRules.Levels[pad.hall].name)
+	local names, me, weak = {}, false, nil
+	for i, m in ipairs(pad.members) do
+		names[i] = i == 1 and #pad.members > 1 and m.name .. " (старший)" or m.name
+		me = me or m.id == player.UserId
+		weak = (not weak or m.damage < weak.damage) and m or weak
+	end
+	padWho.Text = #names > 0 and string.format("%d из %d: %s", #names, pad.size, table.concat(names, ", ")) or ""
+	padPower.Text = #names > 1 and string.format("Все бьют с силой %d (%s) · здоровье босса ×%d", weak.damage, weak.name, #names)
+		or "Больше бойцов — крепче босс. Сила общая, по самому слабому"
+	local boss = me and pad.members[1].id == player.UserId
+	for n, b in ipairs(padSizes) do
+		b.Visible = boss
+		b.BackgroundColor3 = n == pad.size and CHOSEN or PLAIN
+	end
+	padFriends.Visible, padStart.Visible = boss, boss
+	padFriends.Text = pad.friends and "Только друзья" or "Пускать всех"
+	padFriends.BackgroundColor3 = pad.friends and CHOSEN or PLAIN
+	padWait.Visible = not boss
+	local clock = pad.startAt or pad.autoAt
+	local left = clock and math.max(0, math.ceil(clock - workspace:GetServerTimeNow()))
+	if boss then
+		padStart.Text = pad.startAt and string.format("Подъём через %d · отменить", left) or left and string.format("Начать бой (сам через %d)", left) or "Начать бой"
+		padStart.BackgroundColor3 = pad.startAt and Color3.fromRGB(120, 50, 40) or Color3.fromRGB(60, 120, 60)
+	elseif me then
+		padWait.Text = pad.startAt and string.format("Подъём через %d", left)
+			or string.format("Ждём старшего%s\n%s", left and string.format(": подъём не позже чем через %d", left) or "", pad.friends and "Входят только его друзья" or "Войти может любой")
+	else
+		padWait.Text = pad.refused == "locked" and string.format("Эта арка ещё закрыта. Сначала победите босса арки %s", ArenaMap.roman((pad.reached or 1)))
+			or REFUSED[pad.refused] or ""
+	end
+end
+
 -- На узком экране телефона окна поуже, а панель оружия в бою не заходит под таймер
 local fighting = false
 local function fitToScreen()
 	local camera = workspace.CurrentCamera
 	local w = camera and camera.ViewportSize.X or 1000
 	local low = TrialBosses.phoneTop(camera and camera.ViewportSize, GuiService:GetGuiInset().Y)
-	if low then -- телефон боком: время и название зала в одну строку
+	if low then -- телефон боком: время и имя босса в одну строку
 		timerFrame.Position = UDim2.new(0.5, 0, 0, low.timer)
 		timerFrame.Size = UDim2.new(0, low.width, 0, 28)
 		timerText.Size, timerText.TextSize = UDim2.new(0, 70, 1, 0), 22
@@ -209,7 +327,7 @@ UiFit.onResize(gui, fitToScreen)
 ------------------------------------------------------------------
 local run = nil -- { level, name, endsAt, tip, limit, intro }
 local inside = false
--- Пока камера ведёт выход босса (атрибут BossIntro ставит TrialBoss), окна Коридора спрятаны
+-- Пока камера ведёт выход босса (атрибут BossIntro ставит TrialBoss), окна Арены спрятаны
 local function applyShown()
 	gui.Enabled = inside and not player:GetAttribute("BossIntro")
 end
@@ -256,14 +374,19 @@ StateEvent.OnClientEvent:Connect(function(state)
 	barFill.Size = UDim2.fromScale(state.maxed and 1 or math.clamp(state.progress or 0, 0, 1), 1)
 	local wasRun = run
 	run = state.run
+	pad = state.pad
+	if pad then
+		pad.reached = state.reached
+	end
+	showPad()
 	timerFrame.Visible = run ~= nil
 	fighting = run ~= nil
 	fitToScreen()
 	if run then
-		levelText.Text = run.enraged and "Ярость!" or string.format("Зал %d · %s", run.level, run.name)
+		levelText.Text = run.enraged and "Ярость!" or string.format("%s · %s", ArenaMap.roman(run.level), run.name)
 		-- подсказка появляется, когда выход босса закончился и начался бой
 		if not run.intro and (not wasRun or wasRun.intro or wasRun.level ~= run.level) then
-			showTip(run.tip)
+			showTip(run.weakest and string.format("%s\nСила группы по самому слабому: %s", run.tip, run.weakest) or run.tip)
 		end
 	end
 	if state.result then
@@ -279,7 +402,7 @@ end)
 -- Таймер тикает сам по серверному времени
 local acc = 0
 RunService.Heartbeat:Connect(function(dt)
-	if not run then
+	if not run and not pad then
 		return
 	end
 	acc += dt
@@ -287,10 +410,16 @@ RunService.Heartbeat:Connect(function(dt)
 		return
 	end
 	acc = 0
+	if pad and (pad.startAt or pad.autoAt) then
+		showPad()
+	end
+	if not run then
+		return
+	end
 	if not run.endsAt then
 		return
 	end
-	-- во время выхода босса таймер стоит на полном времени зала
+	-- во время выхода босса таймер стоит на полном времени боя
 	local left = math.clamp(run.endsAt - workspace:GetServerTimeNow(), 0, run.limit or math.huge)
 	timerText.Text = string.format("%d:%02d", math.floor(left / 60), math.floor(left % 60))
 	timerText.TextColor3 = left <= 10 and Color3.fromRGB(255, 110, 90) or Color3.fromRGB(255, 255, 255)

@@ -646,16 +646,17 @@ function BotHero.pick(m, side, level)
 		return nil
 	end
 	local A = Config.Army
-	local enemy = m.armies and m.armies[3 - side]
-	local enemyTowers = 0
-	for lane = 1, 3 do
-		for _, t in ipairs((m.towers and m.towers[3 - side] and m.towers[3 - side][lane]) or {}) do
-			if t.hp > 0 then
-				enemyTowers += 1
+	local alive = { 0, 0 }
+	for s = 1, 2 do
+		for lane = 1, 3 do
+			for _, t in ipairs((m.towers and m.towers[s] and m.towers[s][lane]) or {}) do
+				if t.hp > 0 then
+					alive[s] += 1
+				end
 			end
 		end
 	end
-	return Brain.pick(b.brain, level, A.levels[level].options, enemy and deps.Army.wave(enemy, 1) or {}, enemyTowers)
+	return Brain.pick(b.brain, level, A.levels[level].options, alive[side], alive[3 - side])
 end
 
 return BotHero

@@ -11,9 +11,9 @@ local Schema = {}
 
 Schema.VERSION = 2
 
--- Валюта одна: печати. Сила в матчах не продаётся: оружие и бусты из лавки (Shared.Economy) работают только в Коридоре.
+-- Валюта одна: печати. Сила в матчах не продаётся: оружие и бусты из лавки (Shared.Economy) работают только на Арене.
 Schema.Currencies = {
-	seals = { name = "Печати", max = 10000000 }, -- за матчи; немного за Коридор и обмен монет замков; тратятся в лавке гоблина
+	seals = { name = "Печати", max = 10000000 }, -- за матчи; немного за Арену и обмен монет замков; тратятся в лавке гоблина
 	marks = { name = "Знаки испытаний", max = 10000000 }, -- больше не выдаются: версия 2 обменяла их на печати 1 к 1
 }
 
@@ -104,9 +104,9 @@ function Schema.defaults()
 			open = false, -- замок открыт без квеста: игроки, которые были до его появления
 			visitors = "friends", -- кто может зайти в гости: "friends" | "all" | "nobody"
 		},
-		-- Коридор испытаний (В3)
+		-- Арена гладиаторов (В3)
 		trials = {
-			weapon = 1, -- уровень оружия Коридора: такой зал им можно пройти (Shared.TrialRules)
+			weapon = 1, -- уровень оружия Арены: такой зал им можно пройти (Shared.TrialRules)
 			weaponXp = 0, -- прокачка до следующего уровня
 			power2 = false, -- куплена сила ×2
 			dummy = 1, -- ступень манекена (TrialRules.DummyMults)
@@ -165,6 +165,7 @@ function Schema.defaults()
 		},
 		lastRace = nil,
 		tutorial = { done = false, step = 0 },
+		introSeen = false, -- полная заставка начала матча уже показана (Server.MatchIntro)
 		settings = settingsDefaults(),
 		purchases = { receipts = {} }, -- последние PurchaseId, уже выданные (Ж3)
 		meta = { created = 0, lastJoin = 0, joins = 0 },
