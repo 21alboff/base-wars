@@ -168,7 +168,7 @@ do
 		return { { v, v, v, v }, { v, v, v, v }, { v, v, v, v } }
 	end
 	local function front(side, dots, towers, lane)
-		return P.front(side, lane or 2, { dots = dots, towers = towers or { all(true), all(true) } }, Config.Map, Sim.laneZ)
+		return P.front(side, lane or 2, { dots = dots, towers = towers or { all(true), all(true) } }, Config.Map, Sim.laneZ, Sim.inCastle)
 	end
 	check(front(1, {}) == 0 and front(2, {}) == 0, "без бойцов и при целых башнях фронт посередине")
 	check(front(1, { { 1, 40, 0 }, { 2, 60, 0 } }) == 40 and front(2, { { 1, 40, 0 }, { 2, 60, 0 } }) == -40, "мы давим: фронт у наших передовых, у врага то же место")
@@ -190,6 +190,11 @@ do
 	check(front(2, { { 1, 250, -5 } }, open, 1) == -Config.Map.GateX[1], "враг в нашем дворе: фронт у наших ворот")
 	check(front(1, { { 1, 250, -5 } }, open, 2) == 0, "на линии с целыми башнями прорыв ничего не меняет")
 	check(front(1, { { 2, 250, -5 } }, open, 1) < Config.Map.GateX[1], "защитники в своём дворе — не прорыв")
+	local center = { all(true), all(true) }
+	center[2][2] = { false, false, false, false }
+	local side = { { 1, 200, Sim.laneZ(1, 200) } } -- идёт по верхней линии сбоку от замка, вне стен
+	check(front(1, side, center, 2) == front(1, {}, center, 2), "боец другой линии сбоку от замка не двигает фронт центра")
+	check(front(1, { { 1, 240, 0 } }, center, 2) == Config.Map.GateX[2], "боец внутри стен двигает фронт к воротам центра")
 	local a, b = P.percent(58.4, 41.6)
 	check(a == 58 and b == 42 and P.percent(0, 0) == nil, "проценты в сумме 100, пустая линия без них")
 	check(P.percent(1, 9999) == 1 and P.percent(9999, 1) == 99 and P.percent(5, 0) == 100, "живые бойцы не показывают 0%")

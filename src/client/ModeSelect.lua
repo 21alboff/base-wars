@@ -290,6 +290,9 @@ function ModeSelect:refresh(lobby, info)
 		local qmode = Modes.get(lobby.mode)
 		if lobby.mode == "tutorial" then
 			line = "Готовим учебный бой…"
+			if lobby.lessonPlace then
+				line = string.format("Учебная арена занята. Вы в очереди, место %d.", lobby.lessonPlace)
+			end
 		elseif qmode and qmode.humans > 1 then
 			local waiting = lobby.waiting and lobby.waiting[lobby.mode] or 1
 			line = string.format("Ищем игроков для «%s»: %d из %d.", qmode.name, waiting, qmode.humans)

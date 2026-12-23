@@ -100,6 +100,10 @@ SoundBank.Music = {
 	Midnight = { id = 1837417199, volume = 0.15 },
 	Temple = { id = 1837116454, volume = 0.15 },
 	Pirates = { id = 1835322563, volume = 0.15 },
+	-- заставка матча (MatchIntroRules): from — с какой секунды играть, fade — переход короче обычного
+	IntroTense = { id = 1835262508, volume = 0.2, from = 0, fade = 0.3 }, -- тревожные струнные: король над картой
+	IntroDark = { id = 1835248722, volume = 0.24, from = 0, fade = 0.25 }, -- низкие барабаны и медь: антагонист
+	IntroHero = { id = 9043169852, volume = 0.26, from = 12, fade = 0.2 }, -- вдохновляющий подъём, развязка на 61-й секунде: на неё падает Цитадель
 }
 
 SoundBank.MusicFade = 1.5 -- секунд на плавный переход между дорожками
@@ -161,13 +165,25 @@ function SoundBank.audible(pos, far)
 	local cam = workspace.CurrentCamera
 	return cam ~= nil and (cam.CFrame.Position - pos).Magnitude <= far
 end
+-- Мест нет, а звук важный: обрывает самый старый обычный звук. Петли шагов не трогает, ими управляет Audio.
+local function evict()
+	for i, rec in ipairs(busy) do -- в списке звуки идут от старых к новым
+		local s = rec.sound
+		if s and not rec.important and not s.Looped then
+			table.remove(busy, i)
+			s:Stop()
+			return true
+		end
+	end
+	return false
+end
 function SoundBank.claim(length, important)
 	local limit = SoundBank.MaxShort - (important and 0 or SoundBank.Reserve)
-	if SoundBank.busy() >= limit then
+	if SoundBank.busy() >= limit and not (important and evict()) then
 		return nil
 	end
 	local now = os.clock()
-	local rec = { t = now + math.clamp(length or 1, 0.2, 2), t0 = now }
+	local rec = { t = now + math.clamp(length or 1, 0.2, 2), t0 = now, important = important }
 	table.insert(busy, rec)
 	return rec
 end

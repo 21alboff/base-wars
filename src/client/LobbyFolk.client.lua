@@ -255,7 +255,7 @@ end
 local function stepStander(st, now, dt)
 	local x, z, yaw = Rules.stand(st.who)
 	local act, t = "talk", 0
-	if st.who == "innkeeper" and now % 16 < 2.6 then
+	if st.who == "innkeeper" and now % 16 < 2.6 then -- отпивает чай
 		act, t = "sip", now % 16
 	end
 	settle(st, Vector3.new(x, 0, z), yaw, false, { act = act, t = t, first = st.who == "innkeeper" }, now, dt)

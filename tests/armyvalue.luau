@@ -1,13 +1,13 @@
--- Какой вариант каждого уровня армии сильнее на деле: замер для Config.Army.trials (пометка «Советуем»).
---   luau --codegen -O2 tests/armyvalue.luau            — все уровни, 36 ситуаций на уровень (около 4 минут)
---   luau --codegen -O2 tests/armyvalue.luau -a 29      — только уровни 2 и 9 (уровни можно считать параллельно)
--- Ситуация: 4 состава армии врага × враг на уровень слабее, равен или сильнее × 3 своих прежних набора.
--- В каждой 7 волн без героев за обе стороны; сравниваем, насколько прочность своей базы больше вражеской.
--- Ошибка, если числа в Config.Army.trials разошлись с замером: перенесите новые.
+-- Зависит ли лучшее решение от шкал врага: пробные бои за каждое из трёх решений против трёх врагов.
+--   luau --codegen -O2 tests/armyvalue.luau           — уровни 3–8 (матчи доходят до 5–8)
+--   luau --codegen -O2 tests/armyvalue.luau -a 36     — только уровни 3 и 6 (уровни можно считать параллельно)
+-- Враг развил урон → лучше прочность, осаду → урон, прочность → осаду. В скобках — разница прочности баз в пунктах.
 local Config = require("../src/shared/Config")
 local Army = require("../src/shared/Army").new(Config)
 local Sim = require("../src/shared/BattleSim").new(Config)
 local A = Config.Army
+local WAVES = 6
+local SEEDS = 6
 
 local function seeded(s)
 	return function()
@@ -15,21 +15,14 @@ local function seeded(s)
 		return s / 2147483648
 	end
 end
--- номера вариантов на уровнях 2..9
-local ENEMIES = {
-	{ "лучницы", { 2, 1, 1, 1, 2, 1, 2, 2 } },
-	{ "всадники", { 2, 2, 2, 1, 1, 1, 1, 1 } },
-	{ "осадные", { 1, 1, 2, 2, 1, 2, 2, 1 } },
-	{ "копейщики", { 2, 1, 2, 2, 2, 1, 2, 1 } },
-}
-local MINE = { { 2, 1, 2, 1, 1, 1, 1, 1 }, { 2, 1, 1, 2, 2, 1, 2, 2 }, { 1, 2, 2, 1, 1, 2, 1, 1 } }
-local MARGIN = 3 -- разница меньше стольких пунктов прочности — ничья
+-- Во что враг вкладывался до этого уровня и какой ответ должен быть лучшим
+local FOES = { { "урон", 1, 3 }, { "здания", 2, 1 }, { "прочность", 3, 2 } }
 
-local function stateOf(picks, level)
+local function stateOf(level, pick)
 	local st = Army.newState(1)
 	st.level = level
 	for l = 2, level do
-		st.picks[l] = picks[l - 1]
+		st.picks[l] = pick(l)
 	end
 	return st
 end
@@ -41,11 +34,13 @@ local function play(mine, foe, seed, swap)
 	Sim.buildBases(m)
 	Sim.startWar(m)
 	m.turn, m.phase = 1, "battle"
+	local me = swap and 2 or 1
 	local armies = swap and { foe, mine } or { mine, foe }
+	m.scales = { Army.scales(armies[1]), Army.scales(armies[2]) }
 	for side = 1, 2 do
 		Sim.refillMilitia(m, side)
 	end
-	for w = 1, 7 do
+	for w = 1, WAVES do
 		for _, side in ipairs(((w % 2 == 1) ~= (seed % 2 == 0)) and { 1, 2 } or { 2, 1 }) do
 			local st = armies[side]
 			Sim.spawnWave(m, side, Army.wave(st, w), Army.multiplier(st), A.maxAlivePerLane, Army.siegeMult(st))
@@ -53,58 +48,39 @@ local function play(mine, foe, seed, swap)
 		for _ = 1, A.waveEvery / 0.1 do
 			Sim.step(m, 0.1)
 			if m.winner then
-				break
+				return (m.winner == me and 1 or m.winner == 0 and 0 or -1) * (100 + 5 * (WAVES - w))
 			end
 		end
 		Sim.prune(m)
-		if m.winner then
-			break
-		end
 	end
-	local me = swap and 2 or 1
 	local h, hMax = Sim.buildingHp(m, me)
 	local e, eMax = Sim.buildingHp(m, 3 - me)
 	return h / hMax * 100 - e / eMax * 100
 end
 
-local failed = 0
-for ch in string.gmatch((...) or "23456789", "%d") do
+-- Последние два решения — один и тот же ответ: одно очко тонет в разбросе боя
+local good, total = 0, 0
+for ch in string.gmatch((...) or "345678", "%d") do
 	local L = tonumber(ch)
-	local wins, ties, parts = { 0, 0 }, 0, {}
-	for _, enemy in ipairs(ENEMIES) do
-		local sum = 0
-		for _, shift in ipairs({ -1, 0, 1 }) do
-			local foe = stateOf(enemy[2], math.clamp(L + shift, 1, 9))
-			for _, prior in ipairs(MINE) do
-				local score = { 0, 0 }
-				for option = 1, 2 do
-					local picks = table.clone(prior)
-					picks[L - 1] = option
-					for s = 1, 2 do
-						score[option] += play(stateOf(picks, L), foe, s * 13 + L, s == 2) / 2
-					end
-				end
-				local diff = score[2] - score[1]
-				sum += diff / 9
-				if diff > MARGIN then
-					wins[2] += 1
-				elseif diff < -MARGIN then
-					wins[1] += 1
-				else
-					ties += 1
-				end
+	local parts = {}
+	for _, foe in ipairs(FOES) do
+		local enemy = stateOf(L, function()
+			return foe[2]
+		end)
+		local score = { 0, 0, 0 }
+		for option = 1, 3 do
+			local mine = stateOf(L, function(l)
+				return l >= L - 1 and option or l % 3 + 1
+			end)
+			for s = 1, SEEDS do
+				score[option] += play(mine, enemy, s * 13 + L, s % 2 == 0) / SEEDS
 			end
 		end
-		table.insert(parts, string.format("%s %+.1f", enemy[1], sum))
+		local best = table.find(score, math.max(score[1], score[2], score[3]))
+		total += 1
+		good += best == foe[3] and 1 or 0
+		table.insert(parts, string.format("враг %s: %s (%+.0f %+.0f %+.0f)", foe[1], best == foe[3] and "да" or "НЕТ, лучше " .. FOES[best][1], score[1], score[2], score[3]))
 	end
-	print(string.format("уровень %d: первый лучше в %d, второй в %d, ничья %d; второй минус первый: %s", L, wins[1], wins[2], ties, table.concat(parts, ", ")))
-	local t = A.trials[L]
-	if t[1] ~= wins[1] or t[2] ~= wins[2] or A.trialCount ~= wins[1] + wins[2] + ties then
-		failed += 1
-		print(string.format("ОШИБКА: уровень %d, в Config.Army.trials { %d, %d }, а по замеру { %d, %d }", L, t[1], t[2], wins[1], wins[2]))
-	end
+	print(string.format("уровень %d: %s", L, table.concat(parts, "; ")))
 end
-if failed > 0 then
-	error(failed .. " советов не совпали с замером")
-end
-print("советы совпадают с замером")
+print(string.format("ответ на шкалу врага оказался лучшим в %d случаях из %d", good, total))

@@ -41,6 +41,8 @@ MODULES = {
     "Rooms": "src/server/Rooms.lua",
     "DraftUI": "src/client/DraftUI.client.lua",
     "ArmyChoice": "src/client/ArmyChoice.lua",
+    "CardStage": "src/client/CardStage.lua",
+    "CardScenes": "src/shared/CardScenes.lua",
     "ArmyAdvice": "src/shared/ArmyAdvice.lua",
     "LevelUpRules": "src/shared/LevelUpRules.lua",
     "XpShow": "src/client/XpShow.lua",
@@ -138,6 +140,12 @@ MODULES = {
     "TrialRules": "src/shared/TrialRules.lua",
     "TrialBosses": "src/shared/TrialBosses.lua",
     "TrialBoss": "src/client/TrialBoss.client.lua",
+    "MatchIntroRules": "src/shared/MatchIntroRules.lua",
+    "MatchIntro": "src/server/MatchIntro.lua",
+    "MatchIntroClient": "src/client/MatchIntro.client.lua",
+    "MatchIntroStory": "src/client/MatchIntroStory.lua",
+    "IntroRig": "src/shared/IntroRig.lua",
+    "IntroBones": "tests/preview/introbones.luau",
     "CreepLife": "src/client/CreepLife.client.lua",
     "TrialUI": "src/client/TrialUI.client.lua",
     "Trials": "src/server/Trials/init.lua",
@@ -484,6 +492,8 @@ VIEWS = {
     "trials": [],
     # выход босса глазами игрока: trialintro@зал:секунда, например trialintro@5:4.2; камеру сообщает сам сценарий
     "trialintro": [("shot", None, None)],
+    # заставка матча глазами игрока: matchintro@раса+раса:full1:20.5 — вид заставки, сторона игрока, секунда
+    "matchintro": [("shot", None, None)],
     # постройки Арены без боя. Подземелье: центр (0, 40, 1500), сама арена: (0, 110, 1500)
     "arenaview": [("hall", (24, 53, 1434), (-12, 43, 1384)), ("ogre", (-20, 47, 1412), (-30, 46, 1436)), ("spot", (6, 46, 1396), (-7, 45, 1378)),
                   ("gallery", (91, 48, 1476), (88, 46, 1540)), ("arch", (55.6, 48.5, 1580.5), (38, 47, 1557)), ("cell", (49, 48, 1566.5), (30, 43, 1546)),
@@ -541,7 +551,7 @@ if __name__ == "__main__":
         p = os.path.join(outdir, "%s_%s%s.png" % (base, name, ("_" + race.replace(":", "_")) if race else ""))
         if base in ("lobbycastle", "lobbylife", "home"):  # солнце игры (15:18) светит с запада; угол обзора камеры Roblox 70
             render(mesh, eye, target, p, fov=70, W=1400, H=788, sun=(-0.65, 0.65, 0.3))
-        elif base == "trialintro":
+        elif base in ("trialintro", "matchintro"):
             render(mesh, eye, target, p, fov=float(next(l for l in info if l.startswith("-- fov|"))[7:]), W=960, H=540, sun=(-0.4, 0.7, -0.5))
         else:
             render(mesh, eye, target, p)

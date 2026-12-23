@@ -44,27 +44,19 @@ local function roundTable(k, x, z, rng)
 		local a = math.rad(i * 90 + 45)
 		stool(k, x + math.cos(a) * 2.3, z + math.sin(a) * 2.3)
 	end
-	-- кружки и свеча
+	-- миски и свеча
 	for i = 1, 2 do
 		local a = rng:NextNumber(0, math.pi * 2)
-		Kit.noShadow(k.tube(0.45, 0.6, x + math.cos(a) * 0.9, 3.25, z + math.sin(a) * 0.9, C.woodLight, Mat.Wood))
+		Kit.noShadow(k.tube(0.8, 0.3, x + math.cos(a) * 0.9, 3.1, z + math.sin(a) * 0.9, C.woodLight, Mat.Wood))
 	end
 	Kit.noShadow(k.tube(0.3, 0.6, x, 3.25, z, C.white, Mat.Smooth))
 	flameAt(k, x, 3.7, z, nil)
 end
 
-local function barrel(k, x, y, z, s, yawLying)
-	if yawLying then
-		k.tube(1.5 * s, 2.1 * s, x, y + 0.75 * s, z, C.wood, Mat.Planks, 0, 0, 90)
-		for _, dx in ipairs({ -0.7, 0.7 }) do
-			Kit.noShadow(k.tube(1.58 * s, 0.14 * s, x + dx * s, y + 0.75 * s, z, C.iron, Mat.Metal, 0, 0, 90))
-		end
-		Kit.noShadow(k.tube(0.2, 0.4, x - 1.15 * s, y + 0.5 * s, z, C.brass, Mat.Metal, 0, 0, 90)) -- кран
-	else
-		k.tube(1.7 * s, 2.3 * s, x, y + 1.15 * s, z, C.wood, Mat.Planks)
-		Kit.noShadow(k.tube(1.78 * s, 0.16 * s, x, y + 0.45 * s, z, C.iron, Mat.Metal))
-		Kit.noShadow(k.tube(1.78 * s, 0.16 * s, x, y + 1.85 * s, z, C.iron, Mat.Metal))
-	end
+local function barrel(k, x, y, z, s)
+	k.tube(1.7 * s, 2.3 * s, x, y + 1.15 * s, z, C.wood, Mat.Planks)
+	Kit.noShadow(k.tube(1.78 * s, 0.16 * s, x, y + 0.45 * s, z, C.iron, Mat.Metal))
+	Kit.noShadow(k.tube(1.78 * s, 0.16 * s, x, y + 1.85 * s, z, C.iron, Mat.Metal))
 end
 
 local function crate(k, x, y, z, s, color)
@@ -73,7 +65,7 @@ local function crate(k, x, y, z, s, color)
 	Kit.noShadow(k.box(s + 0.06, 0.18, s + 0.06, x, y + s * 0.15, z, C.woodDark, Mat.Wood))
 end
 
-local function shelf(k, x, z, w, h, along, rng, items)
+local function shelf(k, x, z, w, h, along, rng, items, pots)
 	-- полка у стены: along = "X" (стоит вдоль X) или "Z"
 	local sx, sz = w, 1.2
 	if along == "Z" then
@@ -90,7 +82,7 @@ local function shelf(k, x, z, w, h, along, rng, items)
 			k.box(0.25, h, 1.2, x + e * w / 2, h / 2, z, C.woodDark, Mat.Wood)
 		end
 	end
-	-- на полках бутылки, книги или банки
+	-- на полках книги и банки, а при pots — глиняные горшки (в харчевне не должно быть ничего похожего на бутылки)
 	for i = 1, 3 do
 		local y = 0.4 + i * (h - 0.4) / 3
 		for j = 1, math.floor(w / 0.9) do
@@ -102,7 +94,11 @@ local function shelf(k, x, z, w, h, along, rng, items)
 				if along == "Z" then
 					px, pz = x, z + u
 				end
-				Kit.noShadow(k.box(0.45, hgt, 0.45, px, y + hgt / 2, pz, c, (c == C.glow or c.G > 0.9) and Mat.Neon or Mat.Glass))
+				if pots then
+					Kit.noShadow(k.tube(0.65, hgt * 0.6, px, y + hgt * 0.3, pz, c, Mat.Smooth))
+				else
+					Kit.noShadow(k.box(0.45, hgt, 0.45, px, y + hgt / 2, pz, c, (c == C.glow or c.G > 0.9) and Mat.Neon or Mat.Glass))
+				end
 			end
 		end
 	end
@@ -131,7 +127,7 @@ local function fireplace(k, x, z, along)
 end
 
 ------------------------------------------------------------------
--- Таверна: стойка у задней стены, бочки за ней, полка с бутылками, столы с табуретами, очаг
+-- Таверна (для игрока «Харчевня», без алкоголя): стойка у задней стены, ящики с припасами, полка с горшками, столы, очаг
 ------------------------------------------------------------------
 function Furnish.tavern(k, W, H, D, side, rng)
 	local back = D / 2 - T
@@ -140,17 +136,16 @@ function Furnish.tavern(k, W, H, D, side, rng)
 	Kit.solid(k.box(cw, 3.4, 1.4, 0, 1.7, back - 3.2, C.wood, Mat.Planks))
 	k.box(cw + 0.4, 0.3, 1.8, 0, 3.55, back - 3.2, C.woodDark, Mat.Wood)
 	for i = 1, 3 do
-		Kit.noShadow(k.tube(0.45, 0.6, -cw / 2 + i * cw / 4, 4.0, back - 3.2, C.woodLight, Mat.Wood))
+		Kit.noShadow(k.tube(0.9, 0.3, -cw / 2 + i * cw / 4, 3.85, back - 3.2, C.woodLight, Mat.Wood))
 	end
-	-- бочки с кранами на козлах за стойкой
+	-- ящики с припасами за стойкой
 	for i, x in ipairs({ -cw / 2 + 1.2, cw / 2 - 1.2 }) do
-		k.box(2.4, 1.2, 1.2, x, 0.6, back - 1, C.woodDark, Mat.Wood)
-		barrel(k, x, 1.2, back - 1, 1, true)
+		crate(k, x, 0.3, back - 1, 1.9)
 		if i == 2 then
-			barrel(k, x, 2.7, back - 1, 0.8, true)
+			crate(k, x, 2.2, back - 1, 1.4)
 		end
 	end
-	shelf(k, 0, back - 0.7, math.min(cw - 4, 4), math.min(H - 1, 6), "X", rng, { rgb(90, 140, 70), rgb(120, 60, 40), C.glow, rgb(70, 90, 120) })
+	shelf(k, 0, back - 0.7, math.min(cw - 4, 4), math.min(H - 1, 6), "X", rng, { rgb(176, 98, 62), rgb(120, 60, 40), rgb(214, 190, 150), rgb(70, 90, 120) }, true)
 	-- столы: два или четыре, по месту
 	local free = D - 4.5 - 5 -- от двери до стойки
 	local rows = free >= 9 and 2 or 1

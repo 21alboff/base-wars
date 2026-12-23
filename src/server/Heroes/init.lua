@@ -1069,6 +1069,9 @@ function Heroes.damageHero(victim, amount, source, fromPos, opts)
 	if not hum or not root then
 		return "none"
 	end
+	if Heroes.choosing(victim) then
+		return "immune" -- идёт заставка или выбор класса: сам он бить не может, значит и его не бьют
+	end
 	local st = stateOf(victim)
 	local now = os.clock()
 	if st.invulnUntil > now or Skills.invulnerable(victim) then
@@ -1648,10 +1651,11 @@ function Heroes.openClassPick(players)
 	end
 end
 
--- Идёт фаза выбора, и игрок в матче: пока все выбирают, никто не бьёт и не колдует (отчёт dot 78),
+-- Идёт заставка или фаза выбора, и игрок в матче: пока все смотрят и выбирают, никто не бьёт и не колдует (отчёт dot 78),
 -- иначе один выбирает, а другой уже фармит
 function Heroes.choosing(player)
-	return workspace:GetAttribute("ClassPickUntil") ~= nil and player:GetAttribute("MatchSide") ~= nil
+	return (workspace:GetAttribute("ClassPickUntil") ~= nil or workspace:GetAttribute("MatchIntro") ~= nil)
+		and player:GetAttribute("MatchSide") ~= nil
 end
 
 -- Кто ещё выбирает: класс открыт или первая способность не выбрана. Вышедший из матча

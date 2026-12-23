@@ -103,7 +103,8 @@ end
 -- Без бойцов это середина между ближайшими целыми башнями сторон; бойцы, вышедшие дальше, сдвигают его.
 -- data — сводка клиента (unpack): в ней только видимые враги, поэтому фронт не выдаёт скрытых.
 local LANE_WIDTH = 18 -- дальше от дороги — не бой линии
-function ArmyPower.front(side, lane, data, map, laneZ)
+-- laneZ и inCastle — функции BattleSim: где идёт дорога и внутри ли стен замка точка.
+function ArmyPower.front(side, lane, data, map, laneZ, inCastle)
 	local gate, dir = map.GateX[lane], side == 1 and 1 or -1
 	local function held(s)
 		local t = data.towers[s][lane]
@@ -131,9 +132,9 @@ function ArmyPower.front(side, lane, data, map, laneZ)
 			else
 				theirs = math.min(theirs or math.huge, x * dir)
 			end
-		elseif math.abs(x) > gate then
-			local owner = x < 0 and 1 or 2 -- чей это двор
-			if owner ~= d[1] and yardLane(owner, z) == lane then
+		else
+			local owner = 3 - d[1] -- двор считаем по стенам: боец сбоку от замка идёт по другой линии
+			if inCastle(owner, x, z) and yardLane(owner, z) == lane then
 				if d[1] == side then
 					mine = gate
 				else

@@ -1,21 +1,18 @@
 """Превью окна прокачки армии (src/client/ArmyChoice.lua) без Studio: настоящие размеры, тексты и числа.
 
-Запуск:  python3 tests/preview/armychoice.py <phone|tablet|desktop> <выход.png> [--level 3] [--side 2] [--case hold|push|calm] [--preview] [--vote 1] [--bg картинка]
+Запуск:  python3 tests/preview/armychoice.py <phone|tablet|desktop> <выход.png> [--level 3] [--side 2] [--case damage|building|armor] [--preview] [--vote 1] [--bg картинка] [--stage папка] [--frame N]
+--stage — кадры сценок из tests/preview/cardstage.mjs, --frame — номер кадра (карточки начинают вразнобой, как в игре).
 --level — до какого уровня растёт армия. Проверяет, что окно на экране и тексты помещаются.
 Нужны luau (в PATH или LUAU=...) и Pillow. Шрифт — ARMY_FONT=путь.ttf (в игре Gotham, он же Montserrat).
 """
-import os, re, subprocess, sys
+import glob, os, re, subprocess, sys
 from PIL import Image, ImageDraw
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import battlemap as bm  # noqa: E402
 
 bm.FONT = os.environ.get("ARMY_FONT", bm.FONT)
-CASES = {
-    "hold": ("{ { 40, 84 }, { 62, 60 }, { 90, 55 } }", "{ 0.45, 1, 1 }", "{ 1, 0.9, 0.7 }"),
-    "push": ("{ { 70, 66 }, { 95, 40 }, { 60, 58 } }", "{ 1, 1, 0.9 }", "{ 0.8, 0.35, 1 }"),
-    "calm": ("{ { 0, 0 }, { 0, 0 }, { 0, 0 } }", "{ 1, 1, 1 }", "{ 1, 1, 1 }"),
-}
+CASES = {"damage": "11131211", "building": "22122322", "armor": "33233133"}  # что развивает враг
 
 
 def icons():
@@ -26,7 +23,6 @@ def icons():
 
 def bundle(mode, level, side, case, preview, vote):
     w, h, touch = bm.SCREENS[mode]
-    lanes, mine, theirs = CASES[case]
     drv = bm.read("tests/preview/battlemap_driver.luau")
     dump = "-" * 66 + "\n" + drv[drv.index("-- Выгрузка видимых элементов"):]
     dump = dump.replace("local GUI = { Frame = true,", "local GUI = { ImageLabel = true, Frame = true,")
@@ -36,25 +32,23 @@ def bundle(mode, level, side, case, preview, vote):
         bm.read("tests/preview/battlemap_shim.luau"),
         "UiFitReal = (function()\n" + bm.read("src/client/UiFit.lua") + "\nend)()",
         "ThemeReal = (function()\n" + bm.read("src/client/Theme.lua") + "\nend)()",
-        "local ArmyChoice = (function()\n" + bm.read("src/client/ArmyChoice.lua") + "\nend)()",
+        "ColorSequence = ColorSequence or { new = function(...) return { ... } end }",
+        "local RunStub = { RenderStepped = { Connect = function() end } }",
+        "local StageStub = { new = function(parent) local o = { ready = true, set = function() end } return o end }",
+        "local ArmyChoice = (function()\n" + bm.read("src/client/ArmyChoice.lua").replace('game:GetService("RunService")', "RunStub") + "\nend)()",
         'local AdviceReal = realRequire("../../src/shared/ArmyAdvice")',
         """
 local gui = Instance.new("ScreenGui")
 gui.Parent = playerGui
 local Army = ArmyReal.new(Config)
-local A = AdviceReal.new(Config, ArmyPowerReal, Army)
+local A = AdviceReal.new(Config, Army)
 local LEVEL, PREVIEW, VOTE = %d, %s, %s
-local foe = A.stateOf(LEVEL - 1, string.sub("21212112", 1, LEVEL - 2))
-local lanes = %s
-if SIDE == 2 then
-	for _, l in ipairs(lanes) do l[1], l[2] = l[2], l[1] end
-end
-local mine, theirs = %s, %s
-local list, problem = A.battle(SIDE, lanes, mine, theirs)
-local win = ArmyChoice.new(gui, { Theme = ThemeReal, onPick = function() end, onClose = function() end })
-win.show({ preview = PREVIEW, side = SIDE, level = LEVEL, options = A.options(LEVEL, foe), trialCount = Config.Army.trialCount, lanes = list, problem = problem,
-	myTowers = mine, enemyTowers = theirs, myVote = VOTE,
-	foot = PREVIEW and "Выбор откроется, когда казна наберёт нужное золото." or "Боец выйдет со следующей волной. Не выберете — возьмём первого." .. (TOUCH and "" or " Клавиши 1 и 2.") })
+local foe = A.stateOf(LEVEL - 1, string.sub("%s", 1, LEVEL - 2))
+local me = A.stateOf(LEVEL - 1, string.sub("12321312", 1, LEVEL - 2))
+local win = ArmyChoice.new(gui, { Theme = ThemeReal, Stage = StageStub, light = function() return TOUCH end, onPick = function() end, onClose = function() end })
+local v = A.view(LEVEL, me, foe, { 1, 0.6, 0.8 })
+win.show({ preview = PREVIEW, level = LEVEL, ask = Config.Army.levels[LEVEL].ask, scales = v.scales, options = v.options, focus = v.focus, myVote = VOTE,
+	foot = PREVIEW and "Выбор откроется, когда казна наберёт нужное золото." or "Не выберете — возьмём первое решение." .. (TOUCH and "" or " Клавиши 1, 2 и 3.") })
 win.setClock(PREVIEW and "В казне 20 из 56" or "Осталось 12 с")
 local compact = UiFitReal.compact(gui)
 win.layout(compact)
@@ -64,7 +58,7 @@ else
 	win.panel.AnchorPoint, win.panel.Position = Vector2.new(0.5, 0), UDim2.new(0.5, 0, 0, 122)
 end
 win.panel.Visible = true
-""" % (level, str(preview).lower(), vote or "nil", lanes, mine, theirs),
+""" % (level, str(preview).lower(), vote or "nil", CASES[case]),
         dump,
     ])
 
@@ -100,7 +94,7 @@ def main():
         return args[args.index(name) + 1] if name in args else default
     W, H, _ = bm.SCREENS[mode]
     vote = opt("--vote", None)
-    items = run(mode, int(opt("--level", 3)), int(opt("--side", 1)), opt("--case", "hold"), "--preview" in args, vote)
+    items = run(mode, int(opt("--level", 3)), int(opt("--side", 1)), opt("--case", "damage"), "--preview" in args, vote)
     SS, card, problems, names = bm.SS, items[0], [], icons()
     k = card["w"] / 600  # на телефоне окно уменьшено целиком (UIScale), вместе с буквами
     if card["x"] < 0 or card["y"] < 36 or card["x"] + card["w"] > W or card["y"] + card["h"] > H:
@@ -111,6 +105,9 @@ def main():
     else:
         back = Image.new("RGBA", (W * SS, H * SS), (70, 96, 70, 255))
     ImageDraw.Draw(back).rectangle([0, 0, W * SS, 36 * SS], fill=(0, 0, 0, 90))
+    stage, sky = opt("--stage", None), 0
+    if stage:
+        length = len(glob.glob(os.path.join(stage, "%s_1_*.jpg" % opt("--level", 3))))
     for it in items:
         it["ts"] = it["ts"] * k
         if it["text"].startswith("rbxassetid"):
@@ -125,6 +122,15 @@ def main():
             if len(lines) * it["ts"] * 1.2 > it["h"] + 1 or wide > it["w"] * SS + 1:
                 problems.append("текст не влезает (%d строк в %d px): %r" % (len(lines), it["h"], it["text"]))
         bm.draw_box(back, it)
+        if it["bg"] == "255,255,255" and it["bgt"] < 0.5 and it["h"] > 40:  # небо сценки
+            sky += 1
+            size = (round(it["w"] * SS), round(it["h"] * SS))
+            if stage:
+                n = (int(opt("--frame", 0)) + sky * 28) % length
+                pic = Image.open(os.path.join(stage, "%s_%d_%03d.jpg" % (opt("--level", 3), sky, n))).resize(size, Image.LANCZOS)
+                mask = Image.new("L", size, 0)
+                ImageDraw.Draw(mask).rounded_rectangle([0, 0, size[0] - 1, size[1] - 1], 8 * k * SS, fill=255)
+                back.paste(pic, (round(it["x"] * SS), round(it["y"] * SS)), mask)
         bm.draw_text(back, it)
     back.convert("RGB").save(out)
     print("сохранено", out, "окно %dx%d, масштаб %.2f" % (card["w"], card["h"], k))

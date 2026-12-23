@@ -698,6 +698,441 @@ if SCENARIO == "battle" then
 	end
 	print(string.format("-- бой: юнитов построено %d, руин %d, ворот открыто %d", stats.units, stats.rubble, stats.gates))
 end
+if SCENARIO == "matchintro" then
+	-- Заставка матча целиком: серверная часть и настоящий клиентский скрипт вместе. Проигрывается от начала до
+	-- конца с проверками; если задана секунда — останавливается на ней, и render.py рисует этот кадр.
+	local r1, r2, kind, side, second = string.match(RACE or "", "^(%w+)%+(%w+):(%a+)(%d):?([%d%.]*)$")
+	r1, r2, kind, side, second = r1 or "Kingdom", r2 or "Pirates", kind or "full", tonumber(side or 1), tonumber(second or "")
+	-- Полная заставка идёт на своей карте (Королевство против Детей Полуночи), расы матча ей не важны.
+	local Rules, IntroGeo, Bones = require("MatchIntroRules"), Visuals.Geo, require("IntroBones")
+	local full = kind == "full"
+	if full then
+		r1, r2 = Rules.STORY[1], Rules.STORY[2]
+	end
+	if second and not NO_WORLD then
+		Visuals.buildWorld()
+	end
+	Visuals.setRaces(r1, r2)
+	-- модели действующих лиц с их настоящими скелетами
+	-- (папку уже мог создать buildWorld: вторую с тем же именем игра бы не увидела)
+	local storage = game:GetService("ServerStorage")
+	local store = storage:FindFirstChild("HDModels") or Instance.new("Folder")
+	store.Name, store.Parent = "HDModels", storage
+	for name, spec in pairs(full and Bones or {}) do
+		local old = store:FindFirstChild(name)
+		if old then
+			old:Destroy()
+		end
+		local m = Instance.new("Model")
+		m.Name = name
+		local p = Instance.new("Part")
+		p.Size = Vector3.new(spec.size[1], spec.size[2], spec.size[3])
+		p.CFrame, p.Parent = CFrame.new(0, 0.5, 0), m
+		local made = {}
+		for _, b in ipairs(spec.bones) do
+			made[b[1]] = Instance.new("Bone")
+			made[b[1]].Name = b[1]
+		end
+		for _, b in ipairs(spec.bones) do
+			made[b[1]].Parent = made[b[2]] or p
+		end
+		m.Parent = store
+	end
+	local clock = 1000
+	os = setmetatable({ clock = function() return clock end }, { __index = os })
+	task.delay = function() end
+	local sleeping = {}
+	task.wait = function(t)
+		table.insert(sleeping, { co = coroutine.running(), at = clock + (t or 0.03) })
+		return coroutine.yield()
+	end
+	task.spawn = function(f, ...)
+		local ok, err = coroutine.resume(coroutine.create(f), ...)
+		assert(ok, err)
+	end
+	local tick = game:GetService("RunService").RenderStepped
+	getmetatable(workspace).BindToRenderStep = function(service, _, _, fn)
+		service.RenderStepped:Connect(fn)
+	end
+	Enum.RenderPriority = { Camera = { Value = 200 }, First = { Value = 0 }, Last = { Value = 2000 } }
+	local function frame(dt)
+		clock += dt
+		for i = #sleeping, 1, -1 do
+			if sleeping[i].at <= clock then
+				local s = table.remove(sleeping, i)
+				local ok, err = coroutine.resume(s.co)
+				assert(ok, err)
+			end
+		end
+		tick:__fire(dt)
+	end
+	local arena = Instance.new("Folder")
+	arena.Name, arena.Parent = "Arena", workspace
+	if second and not NO_WORLD then
+		local m = Sim.newMatch()
+		m.onSpawn = function(e)
+			if e.kind == "building" and not (full and e.btype == "Citadel") then
+				Visuals.buildBuilding(e, arena)
+			end
+		end
+		Sim.buildBases(m)
+	end
+	if second or full then
+		Visuals.buildGates(arena)
+	end
+
+	-- игрок: герой у алтаря, два открытых окна и своё окно, которое игрок открыл сам
+	local PlayersService = game:GetService("Players")
+	local me = Instance.new("Player")
+	me.Name, me.Parent = "Аня", PlayersService
+	PlayersService.LocalPlayer = me
+	local streamed = 0
+	rawset(me, "RequestStreamAroundAsync", function() streamed += 1 end)
+	local f = side == 2 and -1 or 1
+	local body = Instance.new("Model")
+	body.Name = "Аня"
+	local function limb(name, size, dx, dy, color)
+		local p = Instance.new("Part")
+		p.Name, p.Size, p.Color = name, size, color
+		p:SetAttribute("Off", Vector3.new(dx, dy, 0))
+		p.Parent = body
+		return p
+	end
+	local root = limb("HumanoidRootPart", Vector3.new(2, 2, 1), 0, 0, Color3.fromRGB(47, 95, 196))
+	limb("Head", Vector3.new(1.2, 1.2, 1.2), 0, 1.6, Color3.fromRGB(242, 199, 154))
+	limb("LeftLeg", Vector3.new(0.9, 2, 0.9), -0.5, -2, Color3.fromRGB(50, 56, 74))
+	limb("RightLeg", Vector3.new(0.9, 2, 0.9), 0.5, -2, Color3.fromRGB(50, 56, 74))
+	limb("Sword", Vector3.new(0.3, 0.4, 4), 1.4, 0, Color3.fromRGB(223, 232, 245)).Transparency = 0
+	local hum = Instance.new("Humanoid")
+	hum.HipHeight = 2
+	hum.Parent = body
+	body.PrimaryPart = root
+	local hx = -(Config.Map.CitadelX - Config.Hero.altarForward - 5) * f
+	root.CFrame = CFrame.lookAt(Vector3.new(hx, IntroGeo.walkHeight(hx, 0) + 3, 0), Vector3.new(0, IntroGeo.walkHeight(hx, 0) + 3, 0))
+	root.Anchored = false
+	body.Parent = workspace
+	me.Character = body
+	local pg = Instance.new("PlayerGui")
+	pg.Name, pg.Parent = "PlayerGui", me
+	local windows = {}
+	for _, name in ipairs({ "BattleUI", "SkillsUI", "BattleMap", "Collection" }) do
+		local g = Instance.new("ScreenGui")
+		g.Name, g.Enabled, g.Parent = name, true, pg
+		windows[name] = g
+	end
+	local cam = Instance.new("Camera")
+	cam.CameraType, cam.FieldOfView, cam.CFrame, cam.ViewportSize = Enum.CameraType.Custom, 70, CFrame.new(), Vector2.new(844, 390)
+	workspace.CurrentCamera = cam
+	local creeps = Instance.new("Folder")
+	creeps.Name, creeps.Parent = "Creeps", workspace
+	local wolf = Instance.new("Model")
+	wolf:SetAttribute("Creep", true)
+	local pelt = Instance.new("Part")
+	pelt.Size, pelt.Color = Vector3.new(2, 2.4, 4.6), Color3.fromRGB(96, 98, 110)
+	pelt.CFrame = CFrame.new(-150 * f, IntroGeo.heightAt(-150 * f, -65) + 1.4, -65)
+	pelt.LocalTransparencyModifier, pelt.Parent = 0, wolf
+	wolf.PrimaryPart, wolf.Parent = pelt, creeps
+
+	local failed = 0
+	local function check(ok, text)
+		if not ok then
+			failed += 1
+			print("-- НЕ ТАК: " .. text)
+		end
+	end
+	local warned = {}
+	warn = function(...)
+		table.insert(warned, table.concat({ tostring((...)) }, " "))
+	end
+	local bank = require("SoundBank")
+	local heard = {}
+	bank.ui = function(name) heard[name] = true end
+	__CACHE.LiteMode = { isOn = function() return false end, get = function() return 1 end, Changed = { Connect = function() end } }
+	local touch = false
+	__CACHE.UiFit = { compact = function() return touch end, isTouch = function() return touch end, onResize = function(_, fn) fn() end }
+	local battle = Instance.new("Folder")
+	battle.Name, battle.Parent = "BattleRemotes", game:GetService("ReplicatedStorage")
+	local data = { introSeen = kind == "short" }
+	local Profiles = require("Profiles")
+	Profiles.get = function() return data end
+	Profiles.update = function(_, fn) fn(data) end
+	local Intro = require("MatchIntro")
+	local remote = battle:FindFirstChild("Intro")
+	local answers = 0
+	rawset(remote, "FireServer", function()
+		answers += 1
+		remote.OnServerEvent:__fire(me)
+	end)
+	require("MatchIntroClient")
+	local film, gui = pg:FindFirstChild("MatchIntroFilm"), pg:FindFirstChild("MatchIntro")
+	check(film.Enabled == false and gui.Enabled == false, "до матча заставки нет")
+
+	-- кости в превью не едут за моделью сами: ставим их в покой там, где сервер поставил модель
+	local function restBones()
+		for _, m in ipairs(full and workspace:FindFirstChild("MatchIntroCast"):GetChildren() or {}) do
+			local role = Rules.role(m.Name)
+			local spec = role and Bones[role.model]
+			if spec and m:GetAttribute("Role") then
+				local h = role.height or 0
+				local foot = m:GetPivot() * CFrame.new(0, 0, (role.fwd or 0) * h)
+				for _, b in ipairs(spec.bones) do
+					local r = b[4]
+					m:FindFirstChild(b[1], true).WorldCFrame = foot * CFrame.new(b[3][1] * h, b[3][2] * h, b[3][3] * h)
+						* CFrame.new(0, 0, 0, r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], r[9])
+				end
+			end
+		end
+	end
+	local over = nil
+	local aborted = false
+	local function begin()
+		over = false
+		me:SetAttribute("MatchSide", side)
+		task.spawn(function()
+			if full then
+				Intro.story({ me }, function(p) return p:GetAttribute("MatchSide") end, arena, function() return aborted end)
+				over = true
+				return
+			end
+			Intro.play({ me }, function(p) return p:GetAttribute("MatchSide") end, { r1, r2 }, function(e)
+				local pos = Vector3.new(e.x, IntroGeo.walkHeight(e.x, e.z) + e.size[2] / 2, e.z)
+				return Visuals.buildUnit(e, CFrame.lookAt(pos, pos + Vector3.new(e.fx, 0, 0)), arena)
+			end, function() return aborted end)
+			over = true
+		end)
+		restBones()
+	end
+	local function castLeft()
+		local n = 0
+		for _, m in ipairs(arena:GetChildren()) do
+			n += m:GetAttribute("IntroCast") and 1 or 0
+		end
+		local roles = workspace:FindFirstChild("MatchIntroCast")
+		return n + (roles and #roles:GetChildren() or 0)
+	end
+	-- герой и окна такие, как были до заставки
+	local function restored(why)
+		-- пока сервер ждёт остальных, герой стоит; кончилось ожидание — свободен
+		local waits = workspace:GetAttribute("MatchIntro") ~= nil and me:GetAttribute("MatchSide") ~= nil
+		check(root.Anchored == waits, why .. (waits and ": герой ждёт остальных" or ": герой свободен"))
+		check(cam.CameraType == Enum.CameraType.Custom and cam.FieldOfView == 70, why .. ": камера обычная")
+		check(game:GetService("ProximityPromptService").Enabled == true, why .. ": подсказки включены")
+		check(film.Enabled == false, why .. ": полос нет")
+		check(pelt.LocalTransparencyModifier == 0, why .. ": волк снова виден")
+		check((root.LocalTransparencyModifier or 0) == 0, why .. ": герой снова виден")
+		check(#workspace:FindFirstChild("MatchIntroProps"):GetChildren() == 0, why .. ": предметы сцен убраны")
+	end
+
+	begin()
+	check(castLeft() == (full and #Rules.StoryCast[1] + #Rules.StoryCast[2] + #Rules.Roles + 3 or 2 * #Rules.Cast), "актёры построены: " .. castLeft())
+	check(not full or me.ReplicationFocus ~= nil, "карта подгружается вокруг камеры")
+	check(streamed == #Rules.scenes(kind), "места сцен запрошены заранее")
+	check(me:GetAttribute("MatchIntro") == kind, "вид заставки: " .. tostring(me:GetAttribute("MatchIntro")))
+	local said, t = {}, 0
+	local stopAt = second or 1e9
+	while not over and t < stopAt - 1e-6 do
+		local dt = math.min(1 / 30, stopAt - t)
+		frame(dt)
+		t += dt
+		if film.Enabled then
+			check(root.Anchored == true, "герой стоит")
+			for name, g in pairs(windows) do
+				check(g.Enabled == false, "окно спрятано: " .. name)
+			end
+			local words = film:FindFirstChild("Words").Text
+			if words ~= "" and said[#said] ~= words then
+				table.insert(said, words)
+				print(string.format("-- %5.1f с | %s | %s", t, film:FindFirstChild("Race").Text, (string.gsub(words, "\n", " / "))))
+			end
+			if math.abs(t - 1) < 0.01 then
+				windows.BattleUI.Enabled = true -- окно боя включило себя само
+			end
+		end
+		assert(t < 90, "заставка не кончается")
+	end
+	for _, w in ipairs(warned) do
+		print("-- НЕ ТАК: " .. w)
+		failed += 1
+	end
+	if second and full then
+		-- кадр полной: где стоит каждый и как повёрнуты его кости (детали и камеру печатает общая часть ниже)
+		local function put(cf)
+			local v = { cf:GetComponents() }
+			for i, x in ipairs(v) do
+				v[i] = string.format("%.4f", x)
+			end
+			return table.concat(v, ",")
+		end
+		for name, a in pairs(require("MatchIntroStory").actors) do
+			if a.feet.Position.Y > -100 then
+				local out = {}
+				local shape = a.model:FindFirstChildWhichIsA("BasePart", true)
+				for _, b in ipairs(a.rig and a.rig.order or {}) do
+					table.insert(out, b.name .. "=" .. put(a.feet * CFrame.new(b.at) * b.turn * b.rest))
+				end
+				print("-- role|" .. Rules.role(name).model .. "|" .. put(a.model:GetPivot()) .. "|" .. table.concat(out, ";")
+					.. "|" .. put(shape.CFrame) .. "|" .. shape.Size.X .. "," .. shape.Size.Y .. "," .. shape.Size.Z)
+			end
+		end
+		for _, m in ipairs(arena:GetChildren()) do
+			if m:GetAttribute("IntroCast") and m.PrimaryPart.Position.Y > -100 then
+				print("-- unit|" .. m:GetAttribute("Kind") .. "|" .. put(m.PrimaryPart.CFrame) .. "|" .. m.PrimaryPart.Size.Y)
+				m:Destroy()
+			end
+		end
+		for _, d in ipairs(workspace.MatchIntroProps:GetDescendants()) do
+			if d:IsA("ParticleEmitter") and d.Enabled and d.Rate > 0 then
+				print(string.format("-- smoke|%s|%s", put(d.Parent.CFrame), d.Name))
+			end
+		end
+		for _, m in ipairs(workspace:FindFirstChild("MatchIntroCast"):GetChildren()) do
+			if m:GetAttribute("Role") then
+				m:Destroy()
+			end
+		end
+	elseif second then
+		-- кадр: сварки в превью нет, поэтому детали ставим к корню сами
+		for _, m in ipairs({ body, workspace.MatchIntroProps:FindFirstChild("IntroHero") }) do
+			for _, p in ipairs(m:GetChildren()) do
+				if p:GetAttribute("Off") then
+					p.CFrame = m:FindFirstChild("HumanoidRootPart").CFrame * CFrame.new(p:GetAttribute("Off"))
+				end
+			end
+		end
+		for _, m in ipairs(arena:GetChildren()) do
+			if m:GetAttribute("IntroCast") and m.PrimaryPart.Position.Y > -100 then
+				local side_, i = m:GetAttribute("Side"), m:GetAttribute("IntroCast")
+				local size = Config.Classes[Rules.Cast[i]].size
+				local e = { class = Rules.Cast[i], rank = 1, side = side_, lane = 2, size = size }
+				Visuals.buildUnit(e, m.PrimaryPart.CFrame, arena)
+			end
+		end
+		for _, m in ipairs(arena:GetChildren()) do
+			if m:GetAttribute("IntroCast") then
+				m:Destroy()
+			end
+		end
+		for _, p in ipairs(body:GetChildren()) do
+			p.Transparency = p.LocalTransparencyModifier == 1 and 1 or p.Transparency
+		end
+		for _, p in ipairs(wolf:GetChildren()) do
+			p.Transparency = p.LocalTransparencyModifier
+		end
+	end
+	if second then
+		local e, a = cam.CFrame.Position, cam.CFrame.Position + cam.CFrame.LookVector * 20
+		print(string.format("-- spawn|%.2f,%.2f,%.2f|%.2f,%.2f,%.2f", e.X, e.Y, e.Z, a.X, a.Y, a.Z))
+		print("-- fov|" .. cam.FieldOfView)
+		print("-- up|" .. tostring(cam.CFrame.UpVector.X) .. "," .. tostring(cam.CFrame.UpVector.Y) .. "," .. tostring(cam.CFrame.UpVector.Z))
+	else
+		local scenes = Rules.scenes(kind)
+		local speaking = 0
+		for _, scene in ipairs(scenes) do
+			speaking += scene.text and 1 or 0
+		end
+		check(#said == speaking, "сказаны слова всех сцен: " .. #said)
+		check(math.abs(t - Rules.length(kind)) < 0.5, "длится сколько задумано: " .. t)
+		check(over and castLeft() == 0 and workspace:GetAttribute("MatchIntro") == nil and me:GetAttribute("MatchIntro") == nil, "сервер всё убрал")
+		check(data.introSeen == true and answers == 1, "метка в профиле, один ответ серверу")
+		restored("конец")
+		check(windows.BattleUI.Enabled and windows.SkillsUI.Enabled and windows.BattleMap.Enabled, "окна боя вернулись")
+		check(not windows.Collection.Enabled, "окно, открытое в лобби, осталось закрытым")
+		check(heard.Horn == true, "рог слышен")
+
+		-- «Пропустить» в каждой сцене: всё возвращается сразу, матч не ждёт
+		local from = 0.7
+		for _, scene in ipairs(scenes) do
+			data.introSeen = kind == "short"
+			answers = 0
+			begin()
+			t = 0
+			while t < from do
+				frame(1 / 30)
+				t += 1 / 30
+			end
+			gui:FindFirstChild("Skip").Activated:__fire()
+			restored("пропуск в сцене " .. scene.id)
+			gui:FindFirstChild("Skip").Activated:__fire()
+			check(answers == 1, "второе нажатие ничего не шлёт")
+			frame(0.2)
+			check(over == true and castLeft() == 0, "после пропуска матч идёт: " .. scene.id)
+			from += scene.time
+		end
+
+		-- вышел из матча посреди заставки: карта боя обратно не включается
+		begin()
+		frame(0.5)
+		windows.BattleMap.Enabled = true
+		frame(0.5)
+		me:SetAttribute("MatchSide", nil)
+		restored("выход из матча")
+		check(windows.BattleMap.Enabled == false and windows.BattleUI.Enabled == true, "после выхода карты боя нет, остальное на месте")
+		frame(0.2)
+		check(over == true and me:GetAttribute("MatchIntro") == nil, "вышедшего никто не ждёт")
+
+		-- герой погиб и появился заново: новый тоже стоит, потом свободен
+		begin()
+		frame(0.5)
+		local again = body:Clone()
+		again.Parent = workspace
+		me.Character = again
+		frame(0.1)
+		check(again:FindFirstChild("HumanoidRootPart").Anchored == true, "новый герой стоит")
+		gui:FindFirstChild("Skip").Activated:__fire()
+		frame(0.2)
+		check(again:FindFirstChild("HumanoidRootPart").Anchored == false, "новый герой свободен")
+		me.Character = body
+		root.Anchored = false
+
+		-- свою уже пропустил, а соперник ещё смотрит: видна плашка
+		workspace:SetAttribute("MatchIntro", "Kingdom|Pirates")
+		check(gui.Enabled and gui:FindFirstChild("Waiting").Visible, "плашка ожидания")
+		workspace:SetAttribute("MatchIntro", nil)
+		check(not gui.Enabled and not gui:FindFirstChild("Waiting").Visible, "плашка ушла")
+
+		-- матч упал: меток не осталось
+		begin()
+		frame(0.5)
+		Intro.clear()
+		restored("матч упал")
+		check(workspace:GetAttribute("MatchIntro") == nil, "метки сняты")
+		frame(0.2)
+
+		-- король доехал поздно: показ начался без него и берёт его, как только он появится
+		if full then
+			begin()
+			local king = workspace:FindFirstChild("MatchIntroCast"):FindFirstChild("King")
+			local cast = king.Parent
+			king.Parent = nil
+			for _ = 1, 40 do
+				frame(0.1)
+			end
+			check(film.Enabled and require("MatchIntroStory").actors.King == nil, "показ идёт без короля")
+			king.Parent = cast
+			for _ = 1, 7 do
+				frame(0.1)
+			end
+			check(require("MatchIntroStory").actors.King ~= nil, "опоздавший король в показе")
+			gui:FindFirstChild("Skip").Activated:__fire()
+			check(next(require("MatchIntroStory").actors) == nil, "после показа ссылок на модели нет")
+			frame(0.2)
+		end
+
+		-- клиент молчит: сервер ждёт не дольше срока
+		rawset(remote, "FireServer", function() end)
+		data.introSeen = kind == "short"
+		begin()
+		t = 0
+		while not over do
+			frame(0.1)
+			t += 0.1
+		end
+		check(t <= Rules.deadline(kind) + 0.3 and t > Rules.length(kind), "молчащего ждём до срока: " .. t)
+		print(string.format("-- заставка %s, сторона %d: ошибок %d", kind, side, failed))
+	end
+	assert(failed == 0, "заставка матча: ошибок " .. failed)
+end
+
 if SCENARIO == "anim" then
 	-- Позы анимации: по строке на класс, слева направо покой, два кадра шага, замах, удар, попадание, гибель.
 	-- В рендере сварка не двигает детали, поэтому позу применяем сами: тем же расчётом, что и клиент в игре.
@@ -1478,6 +1913,11 @@ if SCENARIO == "lobby" then
 		table.insert(list, p)
 		return p
 	end
+	-- Заставку матча здесь никто не смотрит (клиента нет), а время проверок отсчитано от начала боя: сервер ставит
+	-- её и сразу убирает. Сами сцены и ожидание проверяют matchintro и roomflow.
+	require("MatchIntroRules").deadline = function()
+		return 0
+	end
 	local A, B, C = newPlayer("Аня"), newPlayer("Боря"), newPlayer("Вика")
 	-- облики из коллекции (их ставит CosmeticsServer по профилю): знамя и парадный облик у Ани
 	A:SetAttribute("CosBanner", "Midnight")
@@ -1561,7 +2001,17 @@ if SCENARIO == "lobby" then
 		check("Аня играет не с ботом", last("State", A).vsBot == false)
 		Lobby:__fire(C, "bot")
 		local c = last("Lobby", C)
+		check("обычной заявке место на учебную арену не пишем", c.lessonPlace == nil)
 		check("Вика в очереди, арена занята", c.status == "queued" and c.position == 1 and c.arena ~= nil)
+		clock += 1
+		Lobby:__fire(C, "cancel")
+		clock += 1
+		Lobby:__fire(C, "bot", "tutorial")
+		check("в очереди на учебный бой видно место", last("Lobby", C).mode == "tutorial" and last("Lobby", C).lessonPlace == 1)
+		clock += 1
+		Lobby:__fire(C, "cancel")
+		clock += 1
+		Lobby:__fire(C, "bot")
 		check("Вике матч не начали", last("State", C) == nil)
 		local id = last("State", A).matchId
 		check("в состоянии есть номер матча", type(id) == "number")
@@ -2082,6 +2532,17 @@ if SCENARIO == "lobby" then
 	do
 		local body
 		at(76, function()
+			-- модели для живых сценок на карточках прокачки: все бойцы обеих сторон
+			local cards, missing = game:GetService("ReplicatedStorage"):FindFirstChild("CardModels"), {}
+			for side = 1, 2 do
+				for class in pairs(require("Config").Classes) do
+					local model = cards and cards:FindFirstChild(side .. "_" .. class)
+					if not (model and model.PrimaryPart and model:GetAttribute("Kind")) then
+						table.insert(missing, side .. "_" .. class)
+					end
+				end
+			end
+			check("модели для карточек прокачки: не хватает " .. #missing, #missing == 0)
 			body = Instance.new("Model")
 			local hum = Instance.new("Humanoid")
 			hum.MaxHealth, hum.Health = 100, 100
@@ -2109,7 +2570,7 @@ if SCENARIO == "lobby" then
 	at(66, function()
 		-- Аня сдала 30 золота: открылся выбор 2 уровня
 		local s = last("State", A, function(d) return d.army and d.army.choice ~= nil end)
-		check("Ане открылся выбор нового бойца", s ~= nil and s.army.choice.level == 2 and #s.army.choice.options == 2)
+		check("Ане открылся выбор решения", s ~= nil and s.army.choice.level == 2 and #s.army.choice.options == 3)
 		local id = last("State", A).matchId
 		ArmyChoice:__fire(A, 2, id + 1)
 		check("выбор с чужим номером матча не принят", (last("State", A).army.choice or {}).myVote == nil)
@@ -2269,12 +2730,15 @@ if SCENARIO == "lobby" then
 			local CreepsM = require("Creeps")
 			local camp = CreepsM.campsOf(1)[1]
 			local was, wasBot = camp.damageBy, camp.botDealt
-			camp.damageBy, camp.botDealt = { [E] = 30 }, 10
-			check("доля бота по урону: 10 против 30 — четверть", CreepsM.botShare(camp) == 0.25)
-			camp.damageBy, camp.botDealt = { [E] = 30 }, 0
-			check("игрок зачистил кэмп один: боту ничего", CreepsM.botShare(camp) == 0)
-			camp.damageBy, camp.botDealt = {}, 5
-			check("бот зачистил кэмп один: золото ему", CreepsM.botShare(camp) == 1)
+			local x, y = {}, {} -- два бота
+			camp.damageBy, camp.botDealt = { [E] = 20 }, { [x] = 10, [y] = 10 }
+			local all, parts = CreepsM.botShares(camp)
+			check("кэмп били игрок и два бота: каждому своя доля", all == 0.5 and parts[x] == 0.25 and parts[y] == 0.25)
+			camp.damageBy, camp.botDealt = { [E] = 30 }, {}
+			check("игрок зачистил кэмп один: ботам ничего", CreepsM.botShares(camp) == 0)
+			camp.damageBy, camp.botDealt = {}, { [x] = 5, [y] = 15 }
+			local all2, parts2 = CreepsM.botShares(camp)
+			check("два бота делят один кэмп, а не получают его дважды", all2 == 1 and parts2[x] + parts2[y] == 1)
 			camp.damageBy, camp.botDealt = was, wasBot
 		end
 		D:SetAttribute("HeroClass", "necro")
@@ -4171,6 +4635,8 @@ if SCENARIO == "ui" then
 							for _, c in ipairs(d:GetDescendants()) do
 								if not text and (c.ClassName == "TextLabel" or c.ClassName == "TextButton") and shown(c) and c.Text ~= "" then
 									text = c.Text
+								elseif not text and c.ClassName == "ViewportFrame" and shown(c) then
+									text = "сценка" -- окно не пустое: в нём живая картинка
 								end
 							end
 							if not text then
@@ -4438,6 +4904,28 @@ if SCENARIO == "ui" then
 			end
 			find("IntroUI", "Back").MouseButton1Click:__fire()
 			find("IntroUI", "Back").MouseButton1Click:__fire()
+			-- матч начался при открытых слайдах: они уходят, а в лобби возвращаются; после последнего не возвращаются
+			front.Enabled, back.Enabled = false, false
+			if not localPlayer:GetAttribute("IntroFinished") then
+				localPlayer:SetAttribute("IntroSeen", false)
+				assert(front.Enabled and back.Enabled, "ui: слайды не открылись")
+				find("IntroUI", "Next").MouseButton1Click:__fire()
+				for _, place in ipairs({ "MatchSide", "InHomeBase", "InTrials" }) do
+					localPlayer:SetAttribute(place, 1)
+					assert(not front.Enabled and not back.Enabled, "ui: слайды остались поверх, " .. place)
+					localPlayer:SetAttribute(place, nil)
+					assert(front.Enabled and back.Enabled, "ui: слайды не вернулись, " .. place)
+					assert(find("IntroUI", "Title").Text == Intro.Slides[2].title, "ui: слайды вернулись не с того места")
+				end
+				find("IntroUI", "Next").MouseButton1Click:__fire()
+				find("IntroUI", "Next").MouseButton1Click:__fire()
+				localPlayer:SetAttribute("MatchSide", 1)
+				localPlayer:SetAttribute("MatchSide", nil)
+				assert(not front.Enabled, "ui: досмотренные слайды показались снова")
+				print("-- слайды: уходят на время боя, замка и Коридора, возвращаются на тот же слайд")
+				find("IntroUI", "Back").MouseButton1Click:__fire()
+				find("IntroUI", "Back").MouseButton1Click:__fire()
+			end
 			front.Enabled, back.Enabled = false, false
 		end
 
@@ -5089,6 +5577,62 @@ if SCENARIO == "ui" then
 		emptyPanels("матч")
 		local choice = find("BattleUI", "ChoicePanel")
 		inside(choice, "выбор бойца")
+		-- живые сценки: без моделей на карточке крупная иконка, с моделями — бойцы, и тексты их не закрывают
+		do
+			local function sky(i)
+				return choice:FindFirstChild("Option" .. i):FindFirstChild("Sky")
+			end
+			if not shown(sky(1):FindFirstChild("SceneIcon")) then
+				bad("без моделей на карточке пусто")
+			end
+			local cards = Instance.new("Folder")
+			cards.Name = "CardModels"
+			for side = 1, 2 do
+				for class in pairs(require("Config").Classes) do
+					local model = Instance.new("Model")
+					model.Name = side .. "_" .. class
+					local root = Instance.new("Part")
+					root.Name, root.Size, root.CFrame, root.Parent = "Root", Vector3.new(2, 5, 2), CFrame.new(), model
+					model.PrimaryPart = root
+					model:SetAttribute("Kind", "Kingdom_" .. class)
+					model.Parent = cards
+				end
+			end
+			cards.Parent = RS
+			matchState()
+			for i = 1, 3 do
+				local stage = sky(i):FindFirstChild("Stage")
+				local world = stage:FindFirstChild("WorldModel")
+				local root = nil
+				for _, d in ipairs(world:GetDescendants()) do
+					root = root or d.Name == "Root" and d or nil
+				end
+				if not root or shown(sky(i):FindFirstChild("SceneIcon")) then
+					bad("сценка " .. i .. " не собралась")
+				else
+					local render, moved, was = game:GetService("RunService").RenderStepped, false, nil
+					local cam = stage.CurrentCamera
+					for _ = 1, 20 do
+						render:__fire(0.1)
+						moved = moved or was ~= nil and (cam.CFrame.Position - was).Magnitude > 0
+						was = cam.CFrame.Position
+						local till = os.clock() + 0.004
+						while os.clock() < till do end
+					end
+					if not was then
+						bad("сценка " .. i .. " стоит")
+					end
+				end
+				for _, name in ipairs({ "UnitIcon", "UnitName", "Role", "Scale", "Points", "Facts" }) do
+					local o, s = choice:FindFirstChild("Option" .. i):FindFirstChild(name), sky(i)
+					local top, low = o.Position.Y.Offset, o.Position.Y.Offset + o.Size.Y.Offset
+					if low > s.Position.Y.Offset and top < s.Position.Y.Offset + s.Size.Y.Offset then
+						bad(name .. " закрывает сценку " .. i)
+					end
+				end
+			end
+			cards:Destroy()
+		end
 		for i = 1, 2 do
 			finger(choice:FindFirstChild("Option" .. i), "карточка бойца", 44)
 		end

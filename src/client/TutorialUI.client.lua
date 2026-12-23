@@ -421,7 +421,8 @@ local UiFitTop = require(script.Parent:WaitForChild("UiFit"))
 local state = nil -- последнее состояние матча с сервера
 local lobby = { status = "idle" }
 local requested = false -- игрок сам вошёл в портал «Учебный матч»
-local portalUntil = 0 -- до какого времени новичку показывать стрелку к порталу «Учебный матч»
+local portalLeft = 0 -- сколько секунд ещё показывать новичку стрелку к порталу «Учебный матч»; идут, только пока она видна
+local portalClock = 0
 local active = false -- обучение идёт в этом матче
 local finishedShown = false
 local skipped = false
@@ -862,7 +863,7 @@ ProximityPromptService.PromptTriggered:Connect(function(prompt, who)
 	if prompt.Name == "TutorialPortal" then
 		if not inMatch() and lobby.status ~= "queued" and lobby.status ~= "moving" then
 			requested = true -- сбрасывается, если заявку отменили (см. LobbyEvent ниже)
-			portalUntil = 0
+			portalLeft = 0
 			-- Учебный бот медленнее лёгкого (Config.Bot.levels.tutorial); пока его нет в сборке — лёгкий
 			LobbyEvent:FireServer("bot", Config.Bot.levels.tutorial and "tutorial" or "easy")
 		end
@@ -1180,10 +1181,14 @@ RunService.RenderStepped:Connect(function()
 		part = lobbyZoneAnchor(T.NEXT_MODE)
 	elseif worldName and inMatch() then
 		part = worldTarget(worldName)
-	elseif now < portalUntil and mySide() == nil and lobby.status ~= "queued" and lobby.status ~= "moving"
+	elseif portalLeft > 0 and mySide() == nil and lobby.status ~= "queued" and lobby.status ~= "moving"
 		and player:GetAttribute("LobbyPanel") == nil and player:GetAttribute("InHomeBase") == nil and player:GetAttribute("InTrials") == nil then
 		part = tutorialPortalAnchor()
+		if part then
+			portalLeft -= math.min(now - portalClock, 1)
+		end
 	end
+	portalClock = now
 	pointer.Adornee = part
 	pointer.Enabled = part ~= nil
 	if part and root then
@@ -1210,11 +1215,13 @@ RunService.RenderStepped:Connect(function()
 end)
 
 -- Новичок долистал слайды первого входа (IntroUI): минуту ведём его к учебному порталу
-player:GetAttributeChangedSignal("IntroFinished"):Connect(function()
-	if not tutorialDone() then
-		portalUntil = os.clock() + T.PORTAL_TIME
+local function leadToPortal()
+	if player:GetAttribute("IntroFinished") and not tutorialDone() then
+		portalLeft = T.PORTAL_TIME
 	end
-end)
+end
+player:GetAttributeChangedSignal("IntroFinished"):Connect(leadToPortal)
+leadToPortal() -- слайды могли долистать раньше, чем загрузился этот скрипт
 
 -- Профиль пришёл позже начала матча и говорит «не пройдено»: обучение начинается сейчас
 player:GetAttributeChangedSignal("TutorialDone"):Connect(function()

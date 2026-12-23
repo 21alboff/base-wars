@@ -10,14 +10,12 @@ local RunService = game:GetService("RunService")
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 local Races = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Races"))
 local SoundBank = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("SoundBank")) -- звук выбора
-local ArmyPower = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("ArmyPower"))
 local ArmyRules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Army"))
 local ArmyAdvice = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("ArmyAdvice"))
-local Advice = ArmyAdvice.new(Config, ArmyPower, ArmyRules.new(Config)) -- картина боя и что даст каждый боец
+local Advice = ArmyAdvice.new(Config, ArmyRules.new(Config)) -- шкалы армий и карточки решений
 local remotes = ReplicatedStorage:WaitForChild("BattleRemotes")
 local StateEvent = remotes:WaitForChild("State")
 local ArmyChoiceEvent = remotes:WaitForChild("ArmyChoice")
-local IntelEvent = remotes:WaitForChild("Intel") -- сводка раз в секунду: сила армий по линиям
 local NewMatchEvent = remotes:WaitForChild("NewMatch")
 local ChooseRaceEvent = remotes:WaitForChild("ChooseRace")
 local LobbyEvent = remotes:WaitForChild("Lobby")
@@ -186,7 +184,6 @@ local placeChoice -- место окна выбора бойца, описано
 local refreshChoice -- объявлено ниже
 local foldHeader = function() end -- телефон: открыли окно прокачки — раскрытая плашка хода сворачивается
 local previewOpen = false -- окно открыто заранее, без выбора
-local lastIntel, lastIntelMatch = nil, nil
 local function sendChoice(index)
 	if state and state.army and state.army.choice then
 		ArmyChoiceEvent:FireServer(index, state.matchId, state.army.choice.level)
@@ -196,10 +193,13 @@ local function sendChoice(index)
 	end
 end
 
--- Выбор нового бойца и просмотр следующего уровня: окно рисует ArmyChoice, числа считает ArmyAdvice
+-- Выбор решения и просмотр следующего уровня: окно рисует ArmyChoice, числа считает ArmyAdvice
 local ArmyChoice = require(script.Parent:WaitForChild("ArmyChoice"))
+local LiteMode = require(script.Parent:WaitForChild("LiteMode"))
 local choiceWindow = ArmyChoice.new(gui, {
 	Theme = Theme,
+	Stage = require(script.Parent:WaitForChild("CardStage")), -- живые сценки на карточках
+	light = LiteMode.isOn,
 	onPick = sendChoice,
 	onClose = function()
 		previewOpen = false
@@ -225,19 +225,16 @@ refreshChoice = function()
 		gui.Enabled = true
 	end
 	local level = c and c.level or a.level + 1
-	local intel = lastIntel and lastIntelMatch == state.matchId and ArmyPower.unpack(lastIntel, Config.Map.HalfX, Config.Map.HalfZ) or nil
 	local enemy = state.enemyArmyLevel and state.enemyPickLine and Advice.stateOf(state.enemyArmyLevel, state.enemyPickLine) or nil
-	local lanes, problem = Advice.battle(state.side or 1, intel and intel.lanes, state.myTowers, state.enemyTowers)
+	local view = Advice.view(level, Advice.stateOf(a.level, a.pickLine), enemy, state.enemyTowers)
 	choiceWindow.show({
 		preview = c == nil,
-		side = state.side or 1,
 		level = level,
-		options = Advice.options(level, enemy),
-		trialCount = Config.Army.trialCount,
-		lanes = lanes, problem = problem,
-		myTowers = state.myTowers, enemyTowers = state.enemyTowers,
+		ask = Config.Army.levels[level].ask,
+		scales = view.scales, options = view.options, focus = view.focus,
+		side = state.side,
 		myVote = c and c.myVote,
-		foot = c and ("Боец выйдет со следующей волной. Не выберете — возьмём первого." .. (isTouch() and "" or " Клавиши 1 и 2."))
+		foot = c and ("Не выберете — возьмём первое решение." .. (isTouch() and "" or " Клавиши 1, 2 и 3."))
 			or "Выбор откроется, когда казна наберёт нужное золото.",
 	})
 	if c == nil then
@@ -259,13 +256,6 @@ end
 nextButton = button(armyPanel, "", UDim2.new(1, -16, 0, 30), UDim2.new(0, 8, 1, -6), Color3.fromRGB(70, 110, 200), togglePreview)
 nextButton.Name = "ArmyNext"
 nextButton.AnchorPoint = Vector2.new(0, 1)
-IntelEvent.OnClientEvent:Connect(function(b, id)
-	lastIntel, lastIntelMatch = b, id
-	if choicePanel.Visible then
-		refreshChoice() -- линии в открытом окне живые
-	end
-end)
-
 local function towerLine(title, towers)
 	if not towers then
 		return ""
@@ -355,7 +345,7 @@ for _, attr in ipairs({ "HeroLevel", "Shards", "Potions" }) do
 end
 refreshPocket()
 
--- Клавиши 1 и 2 выбирают вариант, пока открыт выбор; T — посмотреть следующий уровень заранее
+-- Клавиши 1, 2 и 3 выбирают решение, пока открыт выбор; T — посмотреть следующий уровень заранее
 game:GetService("UserInputService").InputBegan:Connect(function(input, processed)
 	if processed then
 		return
@@ -371,6 +361,8 @@ game:GetService("UserInputService").InputBegan:Connect(function(input, processed
 		sendChoice(1)
 	elseif input.KeyCode == Enum.KeyCode.Two then
 		sendChoice(2)
+	elseif input.KeyCode == Enum.KeyCode.Three then
+		sendChoice(3)
 	end
 end)
 
@@ -668,7 +660,6 @@ end
 -- справа сверху, на телефоне — внутри раскрытой плашки хода (касание по плашке), чтобы не задеть случайно:
 -- внизу справа на телефоне прыжок и кнопки боя
 -- «Графика» на телефоне тоже здесь (LiteMode прячет свою кнопку на маленьком экране)
-local LiteMode = require(script.Parent:WaitForChild("LiteMode"))
 local graphicsButton = button(header, "", UDim2.fromOffset(150, 44), UDim2.new(0, 8, 1, -6), Color3.fromRGB(60, 60, 75), function()
 	LiteMode.set(not LiteMode.isOn())
 end)

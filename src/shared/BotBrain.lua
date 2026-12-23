@@ -431,7 +431,7 @@ function BotBrain.new(Config, HeroLevels)
 	function M.campGone(bot, i, share)
 		local st = bot.camps[i]
 		if st and st.alive then
-			if st.hp and st.hp < 1 and (share or 0) > 0 then
+			if (share or 0) > 0 then
 				local gold = math.floor(CC.levels[bot.world.camps[i].level].gold * share + 0.5)
 				bot.pocket += gold
 				bot.stats.gold += gold
@@ -657,59 +657,24 @@ function BotBrain.new(Config, HeroLevels)
 	------------------------------------------------------------------
 	-- Выбор уровня армии
 	------------------------------------------------------------------
-	-- options — варианты уровня из Config.Army.levels[n].options; enemyWave — состав волны врага (Army.wave)
-	function M.pick(bot, level, options, enemyWave, enemyTowersAlive)
+	-- options — решения уровня из Config.Army.levels[n].options; mine и theirs — шкалы сторон (Army.scales)
+	local ANSWER = { damage = "building", building = "armor", armor = "damage" } -- наша шкала → на какую шкалу врага она отвечает
+	function M.pick(bot, level, options, mine, theirs)
 		local how = bot.D.picks
 		if how == "random" then
-			return bot.rng() < 0.5 and 1 or 2
+			return math.min(#options, math.floor(bot.rng() * #options) + 1)
 		end
-		if how == "plan" then
-			local p = B.plan[level]
-			return (p and options[p]) and p or 1
-		end
-		-- counter: кто силён против того, чего у врага больше всего
-		local count, total = {}, 0
-		for _, u in ipairs(enemyWave or {}) do
-			count[u.class] = (count[u.class] or 0) + 1
-			total += 1
-		end
-		local function share(class)
-			return total > 0 and (count[class] or 0) / total or 0
-		end
-		-- основа — проверенный план (он же у «Среднего»), от него уходим, только когда враг явно перекошен
 		local plan = B.plan[level]
-		local best, bestScore = 1, -math.huge
-		for idx, o in ipairs(options) do
-			local s = idx == plan and 1.8 or 1
-			if o.add then
-				local cls = Config.Classes[o.add.class]
-				s += 0.25 * ((o.add.rank or 1) - 1)
-				if cls and cls.strongVs then
-					s += 1.2 * share(cls.strongVs)
-				end
-				for name, other in pairs(Config.Classes) do
-					if other.strongVs == o.add.class then
-						s -= 0.8 * share(name)
-					end
-				end
-				if o.add.class == "Siege" then
-					s += 0.05 * (enemyTowersAlive or 0) -- осадные нужны, пока у врага стоят башни
-				end
-				if o.add.banner then
-					s += 0.4
-				end
-				if o.add.rotate then
-					s += 1.2
-				end
-			end
-			if o.veterans then
-				s += 1.3
-			end
-			if o.bonus then
-				s += o.bonus * 5
-			end
-			if s > bestScore then
-				best, bestScore = idx, s
+		plan = (plan and options[plan]) and plan or 1
+		if how ~= "counter" or not mine or not theirs then
+			return plan
+		end
+		-- отвечаем на то, чего у врага больше, чем у нас ответа; поровну — по плану
+		local best, need = plan, 0
+		for i, o in ipairs(options) do
+			local n = theirs[ANSWER[o.scale]] - mine[o.scale]
+			if n > need then
+				best, need = i, n
 			end
 		end
 		return best
