@@ -102,6 +102,25 @@ check(Config.Buildings.Tower.hp == Config.Buildings.GateTower.hp, "внешни�
 check(T.cannonLaneAlive(1) and T.cannonLaneAlive(0.6), "линия цела — пушка работает")
 check(not T.cannonLaneAlive(0.5) and not T.cannonLaneAlive(0.2) and not T.cannonLaneAlive(nil), "внешняя пара пала — пушки нет")
 
+-- Поворот камеры к порталу: после поворота на этот угол (CFrame.Angles(0, a, 0)) взгляд смотрит на цель
+for _, c in ipairs({ { 0, -1, 1, 0 }, { 0, -1, -0.9, 0.5 }, { 1, 0, -1, 0.1 }, { 0.3, 0.7, -0.6, -0.2 } }) do
+	local a = math.rad(T.turnTo(c[1], c[2], c[3], c[4]))
+	local x, z = c[1] * math.cos(a) + c[2] * math.sin(a), -c[1] * math.sin(a) + c[2] * math.cos(a)
+	local len = math.sqrt(x * x + z * z) * math.sqrt(c[3] ^ 2 + c[4] ^ 2)
+	check((x * c[3] + z * c[4]) / len > 0.999, "камера повернулась к порталу")
+	check(math.abs(a) <= math.pi + 1e-6, "поворот по короткой стороне")
+end
+check(T.turnTo(0, -1, 0.2, -1) == 0, "портал уже в кадре — камеру не трогаем")
+
+-- Геймпад: в текстах нет мыши и клавиш, подпись под выбором бойца тоже своя
+for id in pairs(T.STEPS) do
+	local t = T.text(id, false, nil, true, true) .. (T.caption(id, false, true) or "")
+	for _, word in ipairs({ "мыш", "клавиш", "W A S D", "Shift", " E ", " G", "Щёлкните" }) do
+		check(not string.find(t, word, 1, true), "геймпад, шаг " .. id .. ": " .. word)
+	end
+end
+check(string.find(T.pocketText("ready", false, {}, true), "зажмите Y", 1, true) ~= nil, "карман: кнопка геймпада")
+
 -- Порядок шагов
 local done, dropped = {}, {}
 local snap = { phase = "battle", level = 1, shards = 0, skillWLevel = Config.HeroClasses.unlock.W }

@@ -6614,6 +6614,32 @@ if SCENARIO == "ui" then
 				end
 				apart(controls)
 				print(string.format("-- %d×%d: полоса обучения %d,%d %d×%d", sz[1], sz[2], x, y, w, h))
+				-- касание убирает полосу, но короткая цель остаётся; касание по ней возвращает полосу
+				local function tap()
+					for _, d in ipairs(stripFrame:GetChildren()) do
+						if d.ClassName == "TextButton" and d.Text == "" then
+							d.MouseButton1Click:__fire()
+						end
+					end
+					rs.RenderStepped:__fire(1 / 30)
+				end
+				tap() -- «Понятно»
+				local full = select(4, rect(stripFrame))
+				tap()
+				local _, _, gw, gh = rect(stripFrame)
+				local label = stripFrame:FindFirstChildOfClass("TextLabel")
+				if not shown(stripFrame) or not string.find(label.Text, "Цель", 1, true) then
+					bad("после касания цель не осталась на экране: " .. label.Text)
+				end
+				if gw > w or gh < 44 then
+					bad(string.format("короткая цель %d×%d", gw, gh))
+				end
+				inside(stripFrame, "короткая цель")
+				apart(controls)
+				tap()
+				if string.find(label.Text, "Цель", 1, true) or select(4, rect(stripFrame)) ~= full then
+					bad("полоса обучения не открылась снова")
+				end
 			end
 			localPlayer:SetAttribute("TutorialDone", true)
 			lobbyState()

@@ -297,7 +297,7 @@ function Modes.checkConfig(cfg, levels, isRace, isClass)
 	end
 	if mode.vsBots then
 		local d = cfg.difficulty
-		clean.difficulty = (type(d) == "string" and levels and levels[d] and d ~= "tutorial") and d or nil
+		clean.difficulty = (type(d) == "string" and levels and levels[d]) and d or nil -- и "tutorial": учебный бой уходит в комнату, когда арена лобби занята
 	end
 	return clean
 end
