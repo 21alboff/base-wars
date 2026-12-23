@@ -1634,6 +1634,12 @@ if SCENARIO == "lobby" then
 		Heroes.addXp(A, 5000)
 		check("опыт поднял героя до 10 уровня", A:GetAttribute("HeroLevel") == 10)
 		local hpBefore = campHp()
+		-- лучей в превью нет, а рывок и скачок без пола под точкой не срабатывают: здесь пол прямо под ногами
+		local Sight = require(game:GetService("ReplicatedStorage").Shared.Sight)
+		local floorY = Sight.floorY
+		Sight.floorY = function(pos)
+			return pos.Y - 3
+		end
 		local cast, total = 0, 0
 		for _, id in ipairs(HC.order) do
 			for _, v in ipairs({ "A", "B", "C" }) do
@@ -1666,6 +1672,7 @@ if SCENARIO == "lobby" then
 				hum.Health = hum.MaxHealth
 			end
 		end
+		Sight.floorY = floorY
 		check("сработали все способности трёх классов (" .. cast .. " из " .. total .. ")", cast == total)
 		check("способности ранили мобов (" .. math.floor(hpBefore) .. " -> " .. math.floor(campHp()) .. ")", campHp() < hpBefore)
 		do
