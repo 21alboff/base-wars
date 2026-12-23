@@ -6,7 +6,7 @@
 --
 -- Show.play("mage.W.A", c). c: cf — рамка героя (взгляд по горизонтали), center — точка на земле, r — радиус зоны,
 -- from, to — концы луча или рывка, dur — сколько длится, follow() — где герой или цель сейчас, alive() — жив ли эффект.
--- Show.strike(класс, удар, cf): удар 1, 2, 3 серии или "heavy".
+-- Show.strike(класс, удар, cf): удар 1, 2, 3 серии.
 
 local Fx = require(script.Parent:WaitForChild("StrikeFx"))
 
@@ -529,10 +529,10 @@ function Show.play(tag, c)
 end
 
 ------------------------------------------------------------------
--- Удары: серия из трёх и сильный. cf — рамка героя в момент удара.
+-- Удары: серия из трёх. cf — рамка героя в момент удара.
 ------------------------------------------------------------------
 -- Третий ролик 22.12 (Geo Petra): рисованный серп с белым лезвием, с него срывается пыль и крошка, потом он рвётся
--- на полосы. Быстрые удары — один серп, конец серии и сильный удар поднимают камни, кости или кристаллы.
+-- на полосы. Быстрые удары — один серп, конец серии поднимает камни, кости или кристаллы.
 -- slash — тело серпа, dust — пыль, chips — крошка и камни класса
 PAL.mage.slash, PAL.mage.dust = rgb(120, 150, 255), rgb(188, 190, 232)
 PAL.mage.chips = { rgb(150, 215, 255), rgb(205, 165, 255), rgb(110, 140, 240), rgb(225, 245, 255) }
@@ -607,50 +607,25 @@ strike.mage = {
 	end,
 }
 
--- Сильный удар: у каждого класса свой приём ролика
-local heavy = {}
-function heavy.rogue(cf, p) -- огромный серп и каменная волна вперёд
-	crescent(cf, 7.4, -84, 84, -24, 3.6, p, 0.4, 0, 0.6)
-	crescent(cf, 7, 84, -84, 40, 2.6, p, 0.6, 0.09, 0.55)
-	Fx.wave({ cf = cf * CFrame.new(0, 0, -3), length = 9, width = 6.5, h = 2.5, time = 0.5, colors = p.chips, dust = p.dust, delay = 0.06 })
-end
-function heavy.necro(cf, p) -- костяная пасть захлопывается перед героем
-	crescent(cf, 7.8, 108, -48, 90, 3.8, p, 0.6, 0, 0.6)
-	Fx.maw({ center = ahead(cf, 7), r = 3.9, h = 5, count = 9, colors = p.chips, dust = p.dust, flash = p.core, delay = 0.04, close = 0.26, life = 1 })
-end
-function heavy.mage(cf, p) -- кристаллы вырастают дорожкой, в конце взрыв осколков
-	strike.mage[3](cf, p)
-	for i = 1, Fx.n(9) do
-		local side = (i % 2 * 2 - 1) * Fx.rand(0.3, 1.5)
-		local at = Fx.ground(cf * Vector3.new(side, 0, -2.5 - i * 0.95))
-		Fx.fang({ at = at, dir = cf.LookVector + cf.RightVector * side * 0.35, lean = -Fx.rand(12, 30), h = 2 + i * 0.28, kind = "Fx_Shard", color = p.chips[i % 4 + 1], colors = p.chips, life = 0.8, delay = 0.04 + i * 0.025, crumble = i % 3 == 0 })
-	end
-	local e = ahead(cf, 11)
-	Fx.puffs({ at = up(e, 1), color = p.dust, count = 6, size = 2.8, speed = 6 })
-end
-
 function Show.strike(class, index, cf)
 	local set = strike[class]
 	if not set then
 		return
 	end
 	local p = PAL[class]
-	if index == "heavy" then
-		heavy[class](cf, p)
-		Fx.light(cf * Vector3.new(0, 1, -4), p.main, 20, 0.4)
-	elseif set[index] then
+	if set[index] then
 		set[index](cf, p)
 	end
 end
 
--- Заряд посоха: лента спиралью вокруг пути. power — 1, 2 обычные, 3 и "heavy" крупнее
+-- Заряд посоха: лента спиралью вокруг пути. power — 1, 2 обычные, 3 крупнее
 function Show.staffShot(from, to, power)
 	local d = to - from
 	if d.Magnitude < 3 then
 		return
 	end
 	local p = PAL.mage
-	local big = power == 3 or power == "heavy"
+	local big = power == 3
 	Fx.helix({ a = from, b = to, r = big and 0.9 or 0.45, turns = math.clamp(d.Magnitude / 12, 0.7, 2.2), phase = Fx.rand(0, 6), width = big and 0.6 or 0.35, color = p.edge, life = big and 0.55 or 0.42, draw = 0.45, thin = not big })
 	local late = d.Magnitude / 120
 	-- заряд — осколки кристалла остриём вперёд, за ними пыль света

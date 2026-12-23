@@ -40,6 +40,7 @@ SKINS = {"HousesSkin": "Houses", "CastleSkin": "Castle", "TempleSkin": "Temple",
 SEE_THROUGH = {"NightGhostSkin", "LotusFrostSkin"}  # прозрачность берётся из картинки
 # у этих картинок есть третья, маска свечения (окна, фонари, нефрит): в темноте и в бурю они светятся сами
 METAL = {"ArenaStatueSkin"}  # бронза: ещё две картинки, _metal и _rough
+MATTE = {"ArenaStoneSkin", "ArenaFlagsSkin", "ArenaMarbleSkin"}  # камень арены: одна крохотная картинка ArenaMatte_rough на всех, без неё камень у факелов искрит
 GLOW = {"LotusSkin": 2.0, "LotusMoonSkin": 2.4}
 
 
@@ -101,6 +102,8 @@ def main(folder):
             maps["EmissiveStrength"] = GLOW[name]
         if name in METAL:
             maps["MetalnessMap"], maps["RoughnessMap"] = ("rbxassetid://%d" % ids[tex + e]["id"] for e in ("_metal", "_rough"))
+        if name in MATTE:
+            maps["RoughnessMap"] = "rbxassetid://%d" % ids["ArenaMatte_rough"]["id"]
         if name in SEE_THROUGH:
             maps["AlphaMode"] = "Transparency"
         json.dump({"className": "SurfaceAppearance", "properties": maps}, open(os.path.join(out, name + ".model.json"), "w"), indent=2)

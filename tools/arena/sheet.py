@@ -69,7 +69,8 @@ for n_ in ('wood', 'iron', 'red'):
 S_ = stone_[:, None].astype(np.float32)
 grain, mid = noise(6, 16), noise(1.5, 5); pits = np.clip(noise(1.2, 5, 3, 1) - 1.75, 0, 1.2)*np.clip(noise(.2, .8) + .5, 0, 1.4); chip = np.clip(np.abs(noise(.8, 3)) , 0, 3)
 crack = np.clip(1 - np.abs(noise(.25, 1.1))/.05, 0, 1)*np.clip(noise(.12, .4) - 1.25, 0, 1)*1.6
-height = S_*(.0014*grain + .0045*mid - .04*pits - .05*crack)  # круче нельзя: при боковом свете грань рябит чёрным
+height = S_*(.0005*grain + .0017*mid - .005*pits - .010*crack)  # круче нельзя: при боковом свете камень арок рябит чёрным
+if KIND == 'S': v, h = ST['vous']; height = height*np.where((zz > v) & (zz < v+h), .25, 1)[:, None]  # подпружные арки: факел светит вдоль камня снизу, видна каждая крупинка
 if KIND == 'S': wd = noise(1.5, 8, 14, 1); v, h = ST['wood']; W_ = ((zz > v) & (zz < v+h))[:, None].astype(np.float32); height = height + W_*.012*wd
 mul = 1 + S_*(.022*grain + .045*mid - .30*np.clip(pits, 0, 1) - .45*np.clip(crack, 0, 1))
 if KIND == 'S': mul = mul*(1 + W_*.13*wd)

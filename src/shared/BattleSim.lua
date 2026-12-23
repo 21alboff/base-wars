@@ -902,7 +902,7 @@ function BattleSim.new(Config)
 		return list
 	end
 
-	-- Сильный удар героя отталкивает группу солдат
+	-- Третий удар серии героя отталкивает группу солдат
 	function Sim.pushUnits(m, side, x, z, radius, dirX, dirZ, dist)
 		local len = math.sqrt(dirX * dirX + dirZ * dirZ)
 		if len < 0.001 then

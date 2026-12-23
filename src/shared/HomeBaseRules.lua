@@ -458,9 +458,9 @@ end
 Rules.LobbyGuis = { "BattleUI", "SkillsUI", "SkillsModal", "ClassPicker", "TutorialUI", "ShopUI", "FriendsUI" }
 
 -- Какие кнопки боя нужны на сенсорном экране. В лобби и на своей базе бить некого, а казны и зелий там нет;
--- на Арене нужны только «Удар» и «Сильный». name: HeroAttack, HeroHeavy, HeroPotion или HeroDeposit.
+-- на Арене нужен только «Удар». name: HeroAttack, HeroPotion или HeroDeposit.
 function Rules.showCombatButton(name, inTrials, matchSide)
-	return matchSide ~= nil or (inTrials ~= nil and (name == "HeroAttack" or name == "HeroHeavy"))
+	return matchSide ~= nil or (inTrials ~= nil and name == "HeroAttack")
 end
 
 -- Прятать ли интерфейс лобби. Значения атрибутов игрока InHomeBase, InTrials и MatchSide.

@@ -42,6 +42,10 @@
    "yaw": 180
   },
   {
+   "name": "Arena_Cell_Floor_F",
+   "yaw": 180
+  },
+  {
    "name": "Arena_Cell_Pad",
    "yaw": 180
   },
@@ -215,6 +219,14 @@
   },
   {
    "name": "Arena_Hypo_Vault_T",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Hypo_WallArch",
+   "yaw": 180
+  },
+  {
+   "name": "Arena_Hypo_WallArch_T",
    "yaw": 180
   },
   {

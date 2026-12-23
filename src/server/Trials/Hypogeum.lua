@@ -75,6 +75,9 @@ local function buildSpot(parent, cf)
 		trim(model, "PlateChain", v3(0.2, 4, 0.2), cf * CFrame.new(x, 15.9, -3.6), C.iron, M.Metal)
 	end
 	local text = Build.sign(plate, Enum.NormalId.Front, "", 44)
+	-- выбор вида оружия: кнопку включает у себя только хозяин места (ArenaGuide)
+	local choose = Build.prompt(model.RackBoard, "Выбрать вид оружия", "Оружейная стойка")
+	choose.Name, choose.Enabled, choose.MaxActivationDistance = "WeaponRack", false, 7
 	local ground = cf * CFrame.new(0, 0, -Map.DUMMY_AT)
 	local dummy = buildDummy(model, ground)
 	local rack = Instance.new("Model")
@@ -87,13 +90,14 @@ local function buildSpot(parent, cf)
 end
 
 -- Кому принадлежит место: имя, оружие и раса бойца. owner = nil — место свободно.
--- owner: { name, race, weapon, line } — line: строка о прокачке
+-- owner: { id, name, race, weapon, line, mult } — line: строка о прокачке, mult: во сколько раз лучше обычного манекен
 function Hypogeum.dressSpot(spot, owner)
-	spot.text.Text = owner and string.format("%s\n%s", owner.name, owner.line) or "Место бойца"
+	spot.text.Text = owner and string.format("%s%s\n%s", owner.name, (owner.mult or 1) > 1 and " · Манекен ×" .. owner.mult or "", owner.line) or "Место бойца"
 	spot.text.TextColor3 = owner and rgb(255, 226, 160) or rgb(170, 150, 120)
 	local race = owner and Races.List[owner.race]
 	local color = race and rgb(race.color[1], race.color[2], race.color[3])
 	spot.owner = owner
+	spot.model:SetAttribute("Owner", owner and owner.id or nil)
 	for _, name in ipairs({ "Tunic", "Shield", "Crest" }) do
 		local p = spot.dummy:FindFirstChild(name)
 		if p then
@@ -129,29 +133,33 @@ end
 local TAN = math.tan(math.rad(Map.CELL_STEP / 2))
 
 local function buildCell(parent, at, hall)
-	local deg = Map.cellAngle(hall)
 	local function polar(r, y, x)
-		return at * Map.polar(deg, r) * CFrame.new(x or 0, y or 0, 0)
+		return at * Map.at(hall, r) * CFrame.new(x or 0, y or 0, 0)
 	end
 	local model = Instance.new("Model")
 	model.Name = "Cell"
 	model:SetAttribute("Hall", hall)
 	model.Parent = parent
-	-- передняя стена с аркой 12 × 14
-	local W, H = 12, 8
+	-- передняя стена с аркой 12 × 12,2: выше начинается свод галереи
+	local W, H, OPEN = 12, 6.2, 12.2
 	local width = 2 * Map.RING_IN * TAN + 0.6
 	local side = (width - W) / 2
 	for _, s in ipairs({ -1, 1 }) do
 		part(model, "Wall", v3(side, TOP, 2), polar(Map.RING_IN, TOP / 2, s * (W + side) / 2), C.stone, M.Sandstone)
 	end
-	part(model, "Wall", v3(W, TOP - 14, 2), polar(Map.RING_IN, 14 + (TOP - 14) / 2), C.stone, M.Sandstone)
+	part(model, "Wall", v3(W, TOP - OPEN, 2), polar(Map.RING_IN, (OPEN + TOP) / 2), C.stone, M.Sandstone)
 	Build.vault(model, polar(Map.RING_IN), W, H)
-	local plaque = trim(model, "Plaque", v3(8.6, 1.9, 0.5), polar(Map.RING_IN, 16.75) * CFrame.new(0, 0, -1.24), C.dark, M.Slate)
+	local plaque = trim(model, "Plaque", v3(8.6, 1.9, 0.5), polar(Map.RING_IN, 14.95) * CFrame.new(0, 0, -1.24), C.dark, M.Slate)
 	Build.sign(plaque, Enum.NormalId.Front, Map.roman(hall) .. " · " .. Rules.Levels[hall].name, 54, C.gold)
-	-- у арки справа доска: её текст у каждого игрока свой (ArenaHub)
-	local board = trim(model, "Board", v3(7, 4.2, 0.4), polar(Map.RING_IN, 5.7, 12.4) * CFrame.new(0, 0, -1.3), C.darkWood, M.WoodPlanks)
+	-- у арки справа доска, у первой над именем: её текст у каждого игрока свой (ArenaHub)
+	local board = trim(model, "Board", hall == 1 and v3(8, 2.2, 0.4) or v3(7, 4.2, 0.4),
+		(hall == 1 and polar(Map.RING_IN, 17.7) or polar(Map.RING_IN, 5.7, 10.9)) * CFrame.new(0, 0, -1.3), C.darkWood, M.WoodPlanks)
 	Build.sign(board, Enum.NormalId.Front, "", 40)
-	Build.torch(model, polar(Map.RING_IN, 6.6, -11.4) * CFrame.new(0, 0, -1), hall % 2 == 1 and "keep" or true)
+	Build.torch(model, polar(Map.RING_IN, 6.6, hall == 1 and -8.75 or -11.4) * CFrame.new(0, 0, -1), hall % 2 == 1 and "keep" or true)
+	for _, s in ipairs(hall == 1 and { -1, 1 } or {}) do -- у арок галереи боковые стены общие, эта комната стоит отдельно
+		part(model, "Wall", v3(2, TOP, Map.RING_IN - Map.CELL_BACK + 1),
+			polar((Map.RING_IN + Map.CELL_BACK) / 2, TOP / 2, s * ((Map.RING_IN + Map.CELL_BACK) / 2 * TAN + 0.5)) * CFrame.Angles(0, -s * math.rad(Map.CELL_STEP / 2), 0), C.stone, M.Cobblestone)
+	end
 	-- задняя стена
 	part(model, "Wall", v3(2 * Map.CELL_BACK * TAN + 1, TOP, 2), polar(Map.CELL_BACK - 1, TOP / 2), C.dark, M.Cobblestone)
 	-- решётка перед спящим
@@ -218,7 +226,7 @@ local function buildStall(parent, at)
 	round(model, "Coins", 1, 0.5, cf * CFrame.new(3.9, 4.3, -5), C.gold, M.Metal)
 	Build.torch(model, cf * CFrame.new(-6.2, 8, 4.4), "keep")
 	-- кнопку слушает клиент (LobbyShopUI): та же лавка, что у гоблина в лобби
-	local pp = Build.prompt(counter, "Открыть лавку", "Огр-оружейник: оружие, манекен, зелья")
+	local pp = Build.prompt(counter, "Открыть лавку", "Огр-оружейник: манекены и зелья")
 	pp.Name = "MerchantShop"
 	pp.MaxActivationDistance = 12
 	return cf
@@ -231,6 +239,7 @@ function Hypogeum.build(origin, parent)
 	local at = CFrame.new(origin)
 	local root = Instance.new("Model")
 	root.Name = "Hypogeum"
+	root:SetAttribute("At", at) -- от неё клиент ведёт дорожку к цели (ArenaGuide)
 	root.Parent = parent
 	local hall = Map.HALL
 	local w, z0, z1 = hall.x, hall.z0, hall.z1
@@ -250,7 +259,10 @@ function Hypogeum.build(origin, parent)
 	local near, open = gap.z + gap.half, gap.z - gap.half
 	wall("Wall", v3(-w, 0, z0 - 1), v3(w, 0, z0 - 1))
 	local corner = Map.RING_IN / math.cos(math.rad(Map.CELL_STEP / 2)) * math.sin(math.rad(45))
-	wall("Wall", v3(-corner, 0, z1 + 1), v3(corner, 0, z1 + 1))
+	local first = Map.RING_IN * TAN -- посреди северной стены арка первого уровня, её стену ставит buildCell
+	for _, s in ipairs({ -1, 1 }) do
+		wall("Wall", v3(s * first, 0, z1 + 1), v3(s * corner, 0, z1 + 1))
+	end
 	local out = Map.RING_OUT / math.cos(math.rad(Map.CELL_STEP / 2)) * math.sin(math.rad(45))
 	for _, s in ipairs({ -1, 1 }) do
 		wall("Wall", v3(s * (w + 1), 0, z0), v3(s * (w + 1), 0, open))
@@ -263,7 +275,7 @@ function Hypogeum.build(origin, parent)
 		part(root, "Lintel", v3(2, TOP - 15.1, near - open), at * CFrame.new(s * (w + 1), (TOP + 15.1) / 2, gap.z), C.light, M.Limestone)
 		Build.vault(root, at * CFrame.new(s * (w + 1), 0, gap.z) * CFrame.Angles(0, math.pi / 2, 0), gap.half * 2, 7.6)
 		local way = trim(root, "WayBoard", v3(0.3, 1.8, 10), at * CFrame.new(s * (w - 0.9), 18.4, gap.z), C.darkWood, M.Wood)
-		Build.sign(way, s < 0 and Enum.NormalId.Right or Enum.NormalId.Left, s > 0 and "Арки I – V" or "Арки VI – X", 50, C.gold)
+		Build.sign(way, s < 0 and Enum.NormalId.Right or Enum.NormalId.Left, s > 0 and "Арки II – X" or "К арке X", 50, C.gold)
 	end
 	-- колонны, балки под потолком, песчаная дорожка от входа к манекенам
 	for _, x in ipairs({ -34.8, -11.6, 11.6, 34.8 }) do
@@ -285,7 +297,7 @@ function Hypogeum.build(origin, parent)
 	for _, s in ipairs({ -1, 1 }) do
 		part(root, "Pillar", v3(4, TOP, 4), at * CFrame.new(s * w, TOP / 2, -91), C.light, M.Limestone)
 	end
-	-- помост со статуей гладиатора напротив выхода и жаровни по сторонам
+	-- помост со статуей гладиатора напротив первой арки и жаровни по сторонам
 	part(root, "StatueStep", v3(14.8, 1.6, 5), at * CFrame.new(0, 0.8, z0 + 2.2), C.light, M.Limestone)
 	part(root, "Pedestal", v3(6.8, 3.1, 5), at * CFrame.new(0, 3.1, z0), C.light, M.Limestone)
 	trim(root, "StatueBody", v3(2.4, 5, 1.6), at * CFrame.new(0, 7.1, z0 + 0.2), C.bronze, M.Metal)
@@ -295,13 +307,13 @@ function Hypogeum.build(origin, parent)
 		part(root, "BrazierLeg", v3(2, 4.4, 2), at * CFrame.new(s * 9, 2.2, -116.5), C.iron, M.Metal)
 		Build.light(ball(root, "Torch", 2, at * CFrame.new(s * 9, 5.4, -116.5), C.fire, M.Neon), C.fire, 24, 1.8, true)
 	end
-	-- выход в лобби: арка в северной стене
+	-- портал в лобби: арка в левой стене, напротив лавки огра
 	local exit = at * Map.EXIT
 	Build.vault(root, exit * CFrame.new(0, 0, 0.6), 11.2, 9.4, C.light)
 	local veil = trim(root, "ExitVeil", v3(11, 14.6, 0.3), exit * CFrame.new(0, 7.3, 0.9), rgb(120, 170, 255), M.Neon)
 	veil.Transparency = 0.35
 	local exitBoard = trim(root, "ExitBoard", v3(7, 1.7, 0.3), exit * CFrame.new(0, 18.4, -0.4), C.darkWood, M.Wood)
-	Build.sign(exitBoard, Enum.NormalId.Front, "Выход", 60)
+	Build.sign(exitBoard, Enum.NormalId.Front, "Выход в лобби", 60)
 	local exitPrompt = Build.prompt(veil, "Выйти в лобби", "Арена гладиаторов")
 	exitPrompt.MaxActivationDistance = 12
 	-- слова над статуей
@@ -309,20 +321,23 @@ function Hypogeum.build(origin, parent)
 	Build.sign(motto, Enum.NormalId.Front, "Идущие на бой приветствуют тебя", 60, C.gold)
 
 	-- галерея: наружная стена, факелы напротив простенков
-	for i = 0, Map.CELLS + 1 do
-		local deg = Map.cellAngle(i)
+	for i = 0, Map.SLOTS do
+		local deg = Map.slotAngle(i)
 		local cf = at * Map.polar(deg, Map.RING_OUT + 1)
 		part(root, "Wall", v3(2 * Map.RING_OUT * TAN + 1.4, TOP, 2), cf * CFrame.new(0, TOP / 2, 0), C.stone, M.Sandstone)
 		trim(root, "Base", v3(2 * Map.RING_OUT * TAN, 1.6, 0.6), cf * CFrame.new(0, 0.8, 1.2), C.dark, M.Limestone)
 		-- у стыка сегментов полуколонна с факелом
 		local joint = at * Map.polar(deg + Map.CELL_STEP / 2, Map.RING_OUT + 1.4)
-		if i <= Map.CELLS then
+		if i < Map.SLOTS then
 			part(root, "Pillar", v3(3, TOP, 2.4), joint * CFrame.new(0, TOP / 2, 0), C.light, M.Limestone)
 			Build.torch(root, joint * CFrame.new(0, 7.4, 1.2) * CFrame.Angles(0, math.pi, 0), i % 3 == 1 and "keep" or i % 3 == 0 and true or nil)
 		end
 	end
-	for _, i in ipairs({ 0, Map.CELLS + 1 }) do -- глухие простенки у главной комнаты
-		local cf = at * Map.polar(Map.cellAngle(i), Map.RING_IN)
+	for i = 0, Map.SLOTS do -- глухие простенки у главной комнаты
+		if Map.isOpenSlot(i) then
+			continue
+		end
+		local cf = at * Map.polar(Map.slotAngle(i), Map.RING_IN)
 		part(root, "Wall", v3(2 * Map.RING_IN * TAN + 0.6, TOP, 2), cf * CFrame.new(0, TOP / 2, 0), C.stone, M.Sandstone)
 		for _, x in ipairs({ -7, 7 }) do
 			round(root, "WallShield", 4.6, 0.4, cf * CFrame.new(x, 9, -1.2) * CFrame.Angles(math.rad(90), 0, 0), x < 0 and C.red or C.bronze, M.Metal)
@@ -336,8 +351,8 @@ function Hypogeum.build(origin, parent)
 	for i = 1, Map.CELLS do
 		pads[i] = buildCell(root, at, i)
 	end
-	for i = 0, Map.CELLS do
-		local deg = Map.cellAngle(i) + Map.CELL_STEP / 2
+	for i = 0, Map.CELLS - 1 do
+		local deg = Map.slotAngle(i) + Map.CELL_STEP / 2
 		local len = Map.RING_IN - Map.CELL_BACK + 3
 		part(root, "Wall", v3(2, TOP, len), at * Map.polar(deg, (Map.RING_IN + Map.CELL_BACK) / 2) * CFrame.new(0, TOP / 2, 0), C.stone, M.Cobblestone)
 	end

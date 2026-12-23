@@ -6,7 +6,7 @@
 --      остаются силуэты и полосы скорости, камера едет следом, в конце удар о землю с осколками.
 --   3. Свет способностей и ударов: купола, серпы, ленты, осколки (просьба ilias, ролик 22.12). Постановка
 --      каждой способности лежит в SkillShow, рисует их StrikeFx.
---   3а. Удары оружием: серия из трёх разных, сильный удар и его зарядка (HeroCombat зовёт событием Strike).
+--   3а. Удары оружием: серия из трёх разных (HeroCombat зовёт событием Strike).
 --   4. Падение своего героя от сильного удара (просит CombatFeel событием Down).
 --   5. Посох мага в выстреле смотрит навершием вперёд: запястье доворачивает его вслед за рукой.
 -- Только картинка: положение героя, урон и правила считает сервер. Выключите скрипт — игра пойдёт так же.
@@ -49,7 +49,7 @@ folder.Name = "SkillAction"
 local downEvent = Instance.new("BindableEvent")
 downEvent.Name = "Down"
 downEvent.Parent = folder
--- Свой удар оружием: HeroCombat зовёт Strike с номером удара серии (1, 2, 3), "charge", "heavy" или "stop"
+-- Свой удар оружием: HeroCombat зовёт Strike с номером удара серии (1, 2, 3)
 local strikeEvent = Instance.new("BindableEvent")
 strikeEvent.Name = "Strike"
 strikeEvent.Parent = folder
@@ -370,9 +370,9 @@ local function strikeFx(a)
 		if near(root.Position) then
 			Show.strike(classOf(a), a.strike, flatFrame(root))
 		end
-		if a.mine and (a.strike == 3 or a.strike == "heavy") then
+		if a.mine and a.strike == 3 then
 			feel("Kick", 0, -1.6, -3)
-			feel("Rumble", a.strike == 3 and 0.15 or 0.3, 0.2)
+			feel("Rumble", 0.15, 0.2)
 		end
 		return
 	end
@@ -427,7 +427,7 @@ local function startStrike(a, index, late)
 	end
 	local skill = strikes[base]
 	if not skill then
-		skill = { strike = true, hold = base.hold, keys = base.keys }
+		skill = { strike = true, keys = base.keys }
 		strikes[base] = skill
 	end
 	begin(a, skill)
@@ -605,7 +605,7 @@ local function stepActor(a, now)
 		local k = (now - back.start) / 0.26
 		carry = k < 1 and Vector3.new(0, 0, back.power * math.sin(math.sqrt(k) * math.pi)) or nil
 	end
-	if not a.struck and not skill.hold and t >= skill.keys[2][1] * 0.7 then
+	if not a.struck and t >= skill.keys[2][1] * 0.7 then
 		a.struck = true
 		strikeFx(a)
 	end
@@ -674,11 +674,7 @@ strikeEvent.Event:Connect(function(index)
 	if not a then
 		return
 	end
-	if index ~= "stop" then
-		startStrike(a, index)
-	elseif a.skill and a.skill.strike then
-		stopSkill(a)
-	end
+	startStrike(a, index)
 end)
 
 freezeEvent.Event:Connect(function(seconds, back)

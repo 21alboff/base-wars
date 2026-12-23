@@ -14,6 +14,7 @@
 
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local ServerStorage = game:GetService("ServerStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -210,6 +211,10 @@ local function finishModel(model, root, spec, hipHeight, asleep)
 	hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
 	hum.RequiresNeck = false
 	hum.BreakJointsOnDeath = false
+	-- В этих состояниях Humanoid не держит существо над полом, а детали с полом не сталкиваются
+	for _, state in ipairs({ "FallingDown", "Ragdoll", "Physics", "Seated", "Climbing", "Swimming", "PlatformStanding" }) do
+		hum:SetStateEnabled((Enum.HumanoidStateType :: any)[state], false)
+	end
 	hum.Parent = model
 	model:SetAttribute("TrialMonster", true)
 	model:SetAttribute("BigBar", spec.leader == true or TrialBosses.isGiant(spec.look))
@@ -317,7 +322,54 @@ local function flat(v)
 	return Vector3.new(v.X, 0, v.Z)
 end
 
+-- Пол арены ровный, поэтому высоту корня держит опора, а не один Humanoid: сразу после снятия с якоря он ещё не
+-- нашёл пол, и существо уходило под песок. Опора отпускает только на время удара, который подбрасывает.
+local AIR_GAP = 0.3 -- корень не выше этого над стойкой: приземлился, опора включается снова
+local SUNK = 0.05
+local standing = setmetatable({}, { __mode = "k" }) -- [существо боя] = true
+
+local function holdUp(m)
+	local att = Instance.new("Attachment")
+	att.Name = "Stand"
+	att.Parent = m.root
+	local hold = Instance.new("AlignPosition")
+	hold.Name = "Stand"
+	hold.Mode = Enum.PositionAlignmentMode.OneAttachment
+	hold.Attachment0 = att
+	hold.ForceLimitMode = Enum.ForceLimitMode.PerAxis
+	hold.ForceRelativeTo = Enum.ActuatorRelativeTo.World
+	hold.MaxAxesForce = Vector3.new(0, 1e7, 0) -- только вверх и вниз, ходить не мешает
+	hold.MaxVelocity = 60
+	hold.Responsiveness = 100
+	hold.Position = Vector3.new(0, m.stand, 0)
+	hold.Parent = m.root
+	m.hold, m.airUntil = hold, 0
+	standing[m] = true
+end
+
+RunService.Heartbeat:Connect(function()
+	local now = os.clock()
+	for m in pairs(standing) do
+		local root = m.root
+		if m.dead or not root.Parent then
+			standing[m] = nil
+		elseif not root.Anchored then
+			local above = root.Position.Y - m.stand
+			if above < -SUNK then
+				local v = root.AssemblyLinearVelocity
+				root.AssemblyLinearVelocity = Vector3.new(v.X, math.max(0, v.Y), v.Z)
+				root.CFrame += Vector3.new(0, -above, 0)
+			end
+			m.hold.Enabled = now >= m.airUntil and (m.hold.Enabled or above <= AIR_GAP)
+		end
+	end
+end)
+
 local function push(m, velocity, duration)
+	if velocity.Y > 0.5 then
+		m.hold.Enabled = false
+		m.airUntil = os.clock() + duration
+	end
 	local att = Instance.new("Attachment")
 	att.Parent = m.root
 	local lv = Instance.new("LinearVelocity")
@@ -425,6 +477,8 @@ function Monsters.spawn(kind, position, floorY, folder, pack, flank, hp, wakeOrd
 		attacks = 0,
 		dead = false,
 	}
+	m.stand = floorY + model:GetAttribute("RootHeight")
+	holdUp(m)
 	hum.Died:Connect(function()
 		m.dead = true
 		clearTelegraph(m)

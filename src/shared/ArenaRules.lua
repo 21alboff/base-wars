@@ -174,4 +174,14 @@ function ArenaRules.depart(pad, now)
 	return group
 end
 
+-- Что игроку делать дальше: его ведут подсказка на экране и дорожка на полу (ArenaGuide).
+-- state — состояние с сервера: weapon, reached, best. { kind = "pad" или "dummy", hall }; nil — всё пройдено.
+function ArenaRules.goal(state)
+	local hall = math.min(state.reached or 1, #TrialRules.Levels)
+	if hall == #TrialRules.Levels and state.best and state.best[hall] then
+		return nil
+	end
+	return { kind = (state.weapon or 1) < hall and "dummy" or "pad", hall = hall }
+end
+
 return ArenaRules

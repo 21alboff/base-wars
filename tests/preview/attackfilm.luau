@@ -305,27 +305,25 @@ local function scene(name, title, length, plays, hero, beast, track, drive)
 end
 
 local HERO = CFrame.new(0, 3, 0)
--- серия из трёх ударов и сильный по существу на расстоянии d
+-- серия из трёх ударов по существу на расстоянии d
 local function combo(class, title, d)
 	local mage = class == "mage"
-	local beats = { { 0.3, 1 }, { 0.8, 2 }, { 1.3, 3 }, { 2.4, "charge" }, { 3.05, "heavy" } }
+	local beats = { { 0.3, 1 }, { 0.8, 2 }, { 1.3, 3 } }
 	local plays = {}
 	for i, b in ipairs(beats) do
-		if b[2] ~= "charge" then
-			local fly = mage and 0.1 or 0
-			table.insert(plays, { b[1] + 0.09, function()
-				Show.strike(class, b[2], HERO)
-				if mage then
-					Show.staffShot(V3(0, 4, -3), V3(0, 2.5, -d + 1.5), b[2])
-				end
-			end })
-			table.insert(plays, { b[1] + 0.12 + fly, function()
-				local power = b[2] == "heavy" and 2 or b[2] == 3 and 1.5 or 1
-				Punch.hit(model, V3(0, 2.5, -d), { dir = V3(0, 0, -1), power = power, colors = { Show.PAL[class].core, Show.PAL[class].accent } })
-				model:SetAttribute("HurtAt", __NOW)
-				return "white"
-			end })
-		end
+		local fly = mage and 0.1 or 0
+		table.insert(plays, { b[1] + 0.09, function()
+			Show.strike(class, b[2], HERO)
+			if mage then
+				Show.staffShot(V3(0, 4, -3), V3(0, 2.5, -d + 1.5), b[2])
+			end
+		end })
+		table.insert(plays, { b[1] + 0.12 + fly, function()
+			local power = b[2] == 3 and 1.5 or 1
+			Punch.hit(model, V3(0, 2.5, -d), { dir = V3(0, 0, -1), power = power, colors = { Show.PAL[class].core, Show.PAL[class].accent } })
+			model:SetAttribute("HurtAt", __NOW)
+			return "white"
+		end })
 	end
 	local now, prev, last
 	scene("hero." .. class, title, 4.6, plays, function(t)
@@ -528,7 +526,7 @@ end
 
 if KIND == "Wolf" or KIND == "WolfLeader" then
 	if KIND == "Wolf" then
-		combo("rogue", "Лиходей: серия из трёх ударов и сильный удар", 5.4)
+		combo("rogue", "Лиходей: серия из трёх ударов", 5.4)
 	end
 	local plays, d = {}, KIND == "Wolf" and 5 or 5.8
 	attack(plays, 0.2, "melee", 0.9)
@@ -537,7 +535,7 @@ if KIND == "Wolf" or KIND == "WolfLeader" then
 		return facing(0, -d, 0, 0)
 	end)
 elseif KIND == "Boar" then
-	combo("necro", "Повелитель мёртвых: серия и сильный удар", 6.6)
+	combo("necro", "Повелитель мёртвых: серия из трёх ударов", 6.6)
 	local plays = {}
 	attack(plays, 0.3, "charge", 1, { kind = "charge", center = V3(0, 0.15, -4), cf = CFrame.lookAt(V3(0, 0.15, -4), V3(0, 0.15, 5)), size = V3(6, 0.2, 25), ground = flatGround }, "charge")
 	scene("beast.Boar", "Кабан: разбег и каменная гряда за ним", 3, plays, dodge("necro", { { 0, 0, 2 }, { 0.95, 0, 2 }, { 1.35, -7, 2 } }), function(t)
@@ -549,7 +547,7 @@ elseif KIND == "Boar" then
 		return facing(0, -14 + 21 * math.clamp((t - 1.2) / 0.42, 0, 1), 0, 40)
 	end)
 elseif KIND == "Golem" then
-	combo("mage", "Маг: серия и сильный удар", 13)
+	combo("mage", "Маг: серия из трёх ударов", 13)
 	local plays = {}
 	attack(plays, 0.2, "slam", 1.1, circle(9, -8), "slam", function()
 		attrs({ ExposedUntil = __NOW + 1.4 })

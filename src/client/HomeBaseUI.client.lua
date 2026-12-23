@@ -129,49 +129,65 @@ do
 		UiFit.iconButton(enterButton, row and "castle" or nil, 16)
 	end)
 end
--- На базе: плашка вверху слева
+-- В замке слева вверху две кнопки с иконками: «Замок» открывает и закрывает плашку, «В лобби» всегда под рукой.
+-- Плашка сначала закрыта: раньше она висела всегда и на телефоне закрывала почти половину экрана (снимок ilias).
+local BLUE = Color3.fromRGB(60, 100, 190)
+local BTN_W, BTN_H = 80, 60 -- кнопка-иконка: под палец, «Статистика» помещается в строку
+local barOpen = false
+local setBar -- (открыта) описана ниже
+local barButton = button(gui, "Замок", UDim2.fromOffset(BTN_W, BTN_H), UDim2.fromOffset(8, 6), BLUE, function()
+	setBar(not barOpen)
+end)
+barButton.Name = "BarButton"
+local lobbyButton = button(gui, "В лобби", UDim2.fromOffset(BTN_W, BTN_H), UDim2.fromOffset(14 + BTN_W, 6), Color3.fromRGB(110, 80, 70), function()
+	send("leave")
+end)
+lobbyButton.Name = "LeaveHomeButton"
+-- плашка ниже карточки задания (HomeQuestUI: верх 6, высота 70), чтобы не лечь на неё
 local bar = corner(make("Frame", {
-	Size = UDim2.fromOffset(300, 92),
-	Position = UDim2.fromOffset(12, 12),
+	Name = "HomeBar",
+	Position = UDim2.fromOffset(8, 80),
 	BackgroundColor3 = Color3.fromRGB(24, 28, 40),
 	BackgroundTransparency = 0.25,
 	Visible = false,
 }, gui))
-local barTitle = label(bar, "", UDim2.new(1, -16, 0, 40), UDim2.fromOffset(8, 4), 16)
--- кнопки плашки высотой 44: их нажимают и пальцем
-local editButton = button(bar, "Жители и замок", UDim2.fromOffset(150, 44), UDim2.fromOffset(8, 46), Color3.fromRGB(70, 130, 90), function()
-	openEditor()
-end)
-local lobbyButton = button(bar, "В лобби", UDim2.fromOffset(126, 44), UDim2.fromOffset(166, 46), Color3.fromRGB(110, 80, 70), function()
-	send("leave")
-end)
--- «Коллекция» (награды между матчами, окно CollectionUI): на базе — третьей кнопкой плашки,
--- в лобби — всегда рядом с «Моя база» (на телефоне в нижнем ряду, UiFit.lobbyRow)
-local function openCollection()
-	local collection = player.PlayerGui:FindFirstChild("Collection")
-	local openEvent = collection and collection:FindFirstChild("Open")
+local barTitle = label(bar, "", UDim2.new(1, -16, 0, 34), UDim2.fromOffset(8, 4), 14)
+local function openWindow(name)
+	local w = player.PlayerGui:FindFirstChild(name)
+	local openEvent = w and w:FindFirstChild("Open")
 	if openEvent then
 		openEvent:Fire()
 	end
 end
-bar.Size = UDim2.fromOffset(300, 146)
-local barCollection = button(bar, "Коллекция", UDim2.fromOffset(150, 44), UDim2.fromOffset(8, 94), Color3.fromRGB(63, 111, 196), openCollection)
-barCollection.Name = "CollectionButton"
--- «Статистика» игрока (окно StatsUI) — рядом с «Коллекцией» на плашке своей базы
-local barStats = button(bar, "Статистика", UDim2.fromOffset(126, 44), UDim2.fromOffset(166, 94), Color3.fromRGB(92, 78, 140), function()
-	local stats = player.PlayerGui:FindFirstChild("Stats")
-	local openEvent = stats and stats:FindFirstChild("Open")
-	if openEvent then
-		openEvent:Fire()
-	end
-end)
-barStats.Name = "StatsButton"
--- «Позвать в замок»: список игроков сервера, у каждого «Позвать» (только у хозяина)
-bar.Size = UDim2.fromOffset(300, 194)
-local inviteButton = button(bar, "Позвать в замок", UDim2.fromOffset(284, 44), UDim2.fromOffset(8, 142), Color3.fromRGB(150, 110, 40), function()
-	openInvite()
-end)
-inviteButton.Name = "InviteButton"
+-- «Коллекция» (награды между матчами, окно CollectionUI): на базе в плашке,
+-- в лобби всегда рядом с «Мой замок» (на телефоне в нижнем ряду, UiFit.lobbyRow)
+local function openCollection()
+	openWindow("Collection")
+end
+-- Кнопки плашки. owner: только у хозяина замка. Нажали, открылось окно, плашка закрылась
+local barItems = {
+	{ name = "EditButton", text = "Жители", icon = "unit_spear", color = Color3.fromRGB(70, 130, 90), owner = true, open = function()
+		openEditor()
+	end },
+	{ name = "CollectionButton", text = "Коллекция", icon = "trophy", color = Color3.fromRGB(63, 111, 196), open = openCollection },
+	{ name = "StatsButton", text = "Статистика", icon = "stats", color = Color3.fromRGB(92, 78, 140), open = function()
+		openWindow("Stats")
+	end },
+	-- список игроков сервера, у каждого «Позвать»
+	{ name = "InviteButton", text = "Позвать", icon = "friends", color = Color3.fromRGB(150, 110, 40), owner = true, open = function()
+		openInvite()
+	end },
+}
+for _, item in ipairs(barItems) do
+	item.button = button(bar, item.text, UDim2.fromOffset(BTN_W, BTN_H), UDim2.new(), item.color, function()
+		setBar(false)
+		item.open()
+	end)
+	item.button.Name = item.name
+	UiFitWin.iconButton(item.button, item.icon)
+end
+UiFitWin.iconButton(barButton, "castle")
+UiFitWin.iconButton(lobbyButton, "exit")
 local lobbyCollection = button(gui, "Коллекция", UDim2.fromOffset(150, 44), UDim2.new(0, 190, 1, -60), Color3.fromRGB(63, 111, 196), openCollection)
 lobbyCollection.Name = "LobbyCollectionButton"
 do
@@ -640,13 +656,24 @@ local UiFitNote = require(script.Parent:WaitForChild("UiFit"))
 local function placeNote()
 	local w = UiFitNote.area(gui).X
 	if UiFitNote.compact(gui) then
-		local x = bar.Visible and 320 or 12
-		noteText.Position, noteText.Size = UDim2.fromOffset(x, 8), UDim2.fromOffset(w - x - 12, 40)
+		-- в замке под карточкой задания, правее плашки
+		local home = barButton.Visible
+		local x = bar.Visible and bar.Position.X.Offset + bar.Size.X.Offset + 8 or 12
+		noteText.Position, noteText.Size = UDim2.fromOffset(x, home and 80 or 8), UDim2.fromOffset(w - x - 12, 40)
 	else
 		noteText.Position, noteText.Size = UDim2.new(0.5, -260, 0, 110), UDim2.fromOffset(520, 40)
 	end
 end
 UiFitNote.onResize(gui, placeNote)
+
+setBar = function(open)
+	barOpen = open
+	bar.Visible = open and barButton.Visible
+	barButton:SetAttribute("Selected", bar.Visible or nil) -- тема закрасит кнопку целиком: плашка открыта
+	barButton.BackgroundColor3 = BLUE
+	barButton.Text = bar.Visible and "Закрыть" or "Замок"
+	placeNote()
+end
 
 local function refresh()
 	local inMatch = player:GetAttribute("MatchSide") ~= nil
@@ -655,8 +682,8 @@ local function refresh()
 	enterButton.Visible = not inside and not inMatch and player:GetAttribute("InTrials") == nil
 		and workspace:GetAttribute("MatchRoom") ~= true
 	lobbyCollection.Visible = enterButton.Visible
-	bar.Visible = inside == true and player:GetAttribute("HomeBusy") == nil -- занятие у здания (HomePlay)
-	placeNote()
+	barButton.Visible = inside == true and player:GetAttribute("HomeBusy") == nil -- занятие у здания (HomePlay)
+	lobbyButton.Visible = barButton.Visible
 	if not inside then
 		editor.Visible = false
 	end
@@ -668,11 +695,17 @@ local function refresh()
 		else
 			barTitle.Text = "В замке игрока " .. tostring(state.ownerName) .. " · " .. raceName
 		end
-		editButton.Visible = mine -- «Жители и замок» только у хозяина
-		inviteButton.Visible = mine
-		bar.Size = UDim2.fromOffset(300, mine and 194 or 146)
-		lobbyButton.Position = mine and UDim2.fromOffset(166, 50) or UDim2.fromOffset(8, 50)
+		local x = 8
+		for _, item in ipairs(barItems) do
+			item.button.Visible = mine or not item.owner
+			if item.button.Visible then
+				item.button.Position = UDim2.fromOffset(x, 40)
+				x += BTN_W + 6
+			end
+		end
+		bar.Size = UDim2.fromOffset(354, 108) -- у гостя кнопок две, но в заголовке имя хозяина
 	end
+	setBar(barOpen and barButton.Visible) -- вышел из замка или занялся делом: в следующий раз плашка закрыта
 	if editor.Visible then
 		refreshEditor()
 	end
