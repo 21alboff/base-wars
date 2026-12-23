@@ -57,11 +57,12 @@ def cross(im_d_p, c, w, r):
             d.ellipse([x - w * SS / 2, y - w * SS / 2, x + w * SS / 2, y + w * SS / 2], fill=c + (255,))
 
 
-def tower_down():
-    t = cell()
-    cross(t, INK, 18, 15)
-    cross(t, (201, 204, 214), 8, 15)
-    return t[0]
+def tower_down(turned):
+    """Разрушенная башня: пустой квадрат (у врага он стоит ромбом), внутри лёгкая тень"""
+    im, d, p = cell()
+    for r, c, a, k in ((21, INK, 255, 6), (18, WHITE, 255, 5), (13, INK, 255, 2), (11, INK, 120, 1)):
+        d.rounded_rectangle([(32 - r) * SS, (32 - r) * SS, (32 + r) * SS, (32 + r) * SS], k * SS, fill=c + (a,))
+    return im.rotate(45, resample=Image.BICUBIC) if turned else im
 
 
 def front(sign, c):
@@ -109,9 +110,9 @@ def bar():
 def main(folder):
     sheet = Image.new("RGBA", (4 * CELL, 4 * CELL), WHITE + (0,))
     rows = [
-        [tower_us(), tower_them(), tower_down(), me()],
+        [tower_us(), tower_them(), tower_down(False), me()],
         [front(1, US), front(-1, THEM), hero(US, False), hero(THEM, True)],
-        [camp(GOLD, BROWN, 6), camp((42, 46, 60), (170, 170, 187), 5), camp((150, 126, 92), (222, 208, 184), 5)],
+        [camp(GOLD, BROWN, 6), camp((42, 46, 60), (170, 170, 187), 5), camp((150, 126, 92), (222, 208, 184), 5), tower_down(True)],
         [bar()],
     ]
     for y, row in enumerate(rows):

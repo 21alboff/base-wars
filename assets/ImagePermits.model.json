@@ -79,6 +79,13 @@
    }
   },
   {
+   "name": "BattleMap_106908609142021",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://106908609142021"
+   }
+  },
+  {
    "name": "Theme_106989991897417",
    "className": "SurfaceAppearance",
    "properties": {
@@ -587,13 +594,6 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://140271845128709"
-   }
-  },
-  {
-   "name": "BattleMap_140462770497830",
-   "className": "SurfaceAppearance",
-   "properties": {
-    "ColorMap": "rbxassetid://140462770497830"
    }
   },
   {

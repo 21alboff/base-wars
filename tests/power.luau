@@ -183,6 +183,16 @@ do
 		local g = Config.Map.GateX[lane]
 		check(math.abs(front(1, { { 1, g - 1, Sim.laneZ(lane, g - 1) } }, nil, lane)) <= g, "фронт не заходит за ворота")
 	end
+	-- прорыв во двор: фронт стоит у открытых ворот, а не откатывается
+	local open = { all(true), all(true) }
+	open[2][1] = { false, false, false, false }
+	check(front(1, { { 1, 250, -5 } }, open, 1) == Config.Map.GateX[1], "наши во вражеском дворе: фронт у его ворот")
+	check(front(2, { { 1, 250, -5 } }, open, 1) == -Config.Map.GateX[1], "враг в нашем дворе: фронт у наших ворот")
+	check(front(1, { { 1, 250, -5 } }, open, 2) == 0, "на линии с целыми башнями прорыв ничего не меняет")
+	check(front(1, { { 2, 250, -5 } }, open, 1) < Config.Map.GateX[1], "защитники в своём дворе — не прорыв")
+	local a, b = P.percent(58.4, 41.6)
+	check(a == 58 and b == 42 and P.percent(0, 0) == nil, "проценты в сумме 100, пустая линия без них")
+	check(P.percent(1, 9999) == 1 and P.percent(9999, 1) == 99 and P.percent(5, 0) == 100, "живые бойцы не показывают 0%")
 	check(Config.lanePlace(1, 1) == 1 and Config.lanePlace(1, 2) == 3 and Config.lanePlace(2, 2) == 2, "у красных линия 1 внизу карты")
 end
 
