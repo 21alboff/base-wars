@@ -450,6 +450,27 @@ if SCENARIO == "grass" then
 	end
 	print(string.format("-- 10 кадров: пучков %d из %d, трава до %d стадов, покрытие %.2f против %.2f, новый мелкий пучок не ближе %.0f", slow, before, slowReach, groundCover, full0, close))
 	assert(close >= 20 and close < 60, "при 10 кадрах трава вырастает прямо перед героем: " .. close)
+	-- совсем редкие и неровные кадры: трава встаёт с запасом на путь за долгий кадр
+	last = {}
+	local gone, turn, rough = 0, 0, math.huge
+	while gone < 50 do
+		local dt = turn % 4 == 3 and 0.6 or 0.1
+		turn += 1
+		gone += 16 * dt
+		stand(X0 + gone, Z)
+		beat:__fire(dt)
+		local now = {}
+		for _, p in ipairs(shown()) do
+			local at = p.CFrame.Position
+			now[p] = at
+			if turn > 8 and p.Size.X < 7 and not (last[p] and (last[p] - at).Magnitude < 4) then
+				rough = math.min(rough, math.sqrt((at.X - root.Position.X) ^ 2 + (at.Z - root.Position.Z) ^ 2))
+			end
+		end
+		last = now
+	end
+	print(string.format("-- рваные кадры: новый мелкий пучок не ближе %.0f", rough))
+	assert(rough >= 24 and rough < 60, "при рваных кадрах трава вырастает прямо перед героем: " .. rough)
 	stand(X0 + 2, Z + 20, 12)
 	step(1, 10)
 	local outer = 0
@@ -1835,7 +1856,15 @@ if SCENARIO == "light" then
 			Lite.set(false)
 		end
 	end }
+	local beat, last, jump = RS.Heartbeat.Wait, nil, 0
+	RS.Heartbeat = { Wait = function()
+		beat()
+		local c = air.Parent and air.Color or Lighting.FogColor
+		jump = last and math.max(jump, math.abs(c.R - last.R), math.abs(c.G - last.G), math.abs(c.B - last.B)) or 0
+		last = c
+	end }
 	Director.use("Temple")
+	assert(jump < 0.02, "цвет дымки меняется скачком: " .. jump)
 	assert(veil > 60 and veil < 300, "туман стоит кадров: " .. veil)
 	assert(air.Parent == Lighting and Lighting.FogEnd == 100000, "дымка базы не вернулась")
 	assert(Lighting.EnvironmentDiffuseScale == Profiles.get("Temple").SkyLight, "свет от неба не вернулся")
@@ -3584,7 +3613,27 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 				end
 			end
 		end
-		require("ArenaHub")
+		do -- простые детали под сетками видны, пока сетки качаются, и прячутся, когда приехали
+			local wall = Instance.new("Part")
+			wall.Transparency = 1
+			wall:SetAttribute("Plain", 0)
+			wall.Parent = workspace.TrialCorridors.Hypogeum
+			game:GetService("CollectionService"):AddTag(wall, "ArenaPlain")
+			local skins = Instance.new("Folder")
+			skins.Name = "ArenaSkins"
+			local sample = Instance.new("Part")
+			sample.Parent = skins
+			skins.Parent = RS
+			local during, asked = nil, 0
+			game:GetService("ContentProvider").PreloadAsync = function(_, list)
+				during, asked = during or wall.Transparency, asked + #list
+			end
+			require("ArenaHub")
+			step(0.1)
+			check("пока сетки качаются, стены видны (" .. tostring(during) .. "), потом спрятаны (" .. wall.Transparency .. ")", during == 0 and wall.Transparency == 1 and asked == 1)
+			wall:Destroy()
+			skins:Destroy()
+		end
 		deliver()
 		do -- доски у арок и огонёк платформы у каждого игрока свои
 			data.trials.reached = 4

@@ -3,6 +3,8 @@
 -- живой огр за прилавком и свет: факелы внизу, закат наверху. Строит всё сервер (Server.Trials.Hypogeum).
 
 local Players = game:GetService("Players")
+local CollectionService = game:GetService("CollectionService")
+local ContentProvider = game:GetService("ContentProvider")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
@@ -66,14 +68,40 @@ local function dress()
 	end
 end
 
--- Картинки подземелья и арены просим заранее: иначе первую минуту стены стоят без кладки
+-- Сетки и картинки подземелья и арены просим заранее, ещё в лобби. Не успели — до их приезда игрок видит
+-- простые каменные детали, которые сервер спрятал под сетками (метка ArenaPlain, см. ArenaHD.strip).
+local loaded = { hall = false, arena = false }
+local function plain(d)
+	local base = d:GetAttribute("Plain")
+	if base then
+		local all = workspace:FindFirstChild("TrialCorridors")
+		local h = all and all:FindFirstChild("Hypogeum")
+		d.Transparency = loaded[h and d:IsDescendantOf(h) and "hall" or "arena"] and 1 or base
+	end
+end
+CollectionService:GetInstanceAddedSignal("ArenaPlain"):Connect(function(d)
+	task.defer(plain, d)
+end)
+for _, d in ipairs(CollectionService:GetTagged("ArenaPlain")) do
+	plain(d)
+end
+local function preload(where, list)
+	pcall(function()
+		ContentProvider:PreloadAsync(list)
+	end)
+	loaded[where] = true
+	for _, d in ipairs(CollectionService:GetTagged("ArenaPlain")) do
+		plain(d)
+	end
+end
 task.spawn(function()
 	local skins = ReplicatedStorage:WaitForChild("ArenaSkins", 300)
-	if skins then
-		pcall(function()
-			game:GetService("ContentProvider"):PreloadAsync(skins:GetChildren())
-		end)
+	local hall, arena = {}, {}
+	for _, p in ipairs(skins and skins:GetChildren() or {}) do
+		table.insert(p:GetAttribute("Upstairs") and arena or hall, p)
 	end
+	preload("hall", hall)
+	preload("arena", arena)
 end)
 
 -- Дальние комнаты подгружаются по мере подхода: пишем их, когда приехали
