@@ -106,41 +106,63 @@ function CardStage.new(parent, props)
 
 	local stage = { view = view, ready = false }
 	local cast, side, source, key = nil, 1, nil, nil
-	local actors, pool = {}, {}
+	local actors, pool, warned = {}, {}, false
 
 	local function clear()
 		for _, a in ipairs(actors) do
 			a.model:Destroy()
 		end
 		actors, stage.ready = {}, false
+		for _, parts in pairs(pool) do
+			for _, p in ipairs(parts) do
+				p.CFrame = HIDDEN -- снаряд прошлой сценки в воздухе не висит
+			end
+		end
 	end
+	stage.clear = clear -- матч кончился: модели больше не нужны; следующий stage.set соберёт сценку заново
 
 	local function sideOf(who)
 		return who == "us" and side or 3 - side
+	end
+
+	-- Набор приходит с сервера не мгновенно: сервер пишет, сколько в нём моделей (Models) и сколько всего внутри
+	-- каждой (Pieces). Пока доехало не всё, копию не снимаем, иначе боец остался бы без руки до конца матча.
+	local function arrived(object, attribute, count)
+		return count >= (object:GetAttribute(attribute) or 0)
 	end
 
 	local function build()
 		clear()
 		local folder = ReplicatedStorage:FindFirstChild("CardModels")
 		source = folder
-		if not folder or not cast then
+		if not folder or not cast or not arrived(folder, "Models", #folder:GetChildren()) then
 			return
 		end
 		for _, need in ipairs(Scenes.models(cast)) do
 			local template = folder:FindFirstChild(sideOf(need.side) .. "_" .. need.cls)
-			local model = template and template:Clone() or need.cls == "Tower" and plainTower(world) or nil
+			local model = nil
+			if template and arrived(template, "Pieces", #template:GetDescendants()) then
+				model = template:Clone()
+			elseif not template and need.cls == "Tower" then
+				model = plainTower(world)
+			end
 			if not model then
 				clear()
 				return
 			end
 			model.Parent = world
 			local a = { model = model, need = need }
+			table.insert(actors, a) -- сразу в список: clear уберёт и недособранную сценку
+			if need.cls ~= "Tower" and not model.PrimaryPart then
+				clear()
+				return
+			end
 			if need.cls ~= "Tower" then
 				a.root = model.PrimaryPart
 				a.lift = a.root.Size.Y / 2
 				a.st = { model = model, root = a.root }
 				a.kind = model:GetAttribute("Kind")
-				a.seed = #actors * 1.3
+				a.seed = (#actors - 1) * 1.3
 				a.args = {}
 				a.root.CFrame = CFrame.new(0, a.lift, 0)
 				Puppet.collect(a.st)
@@ -150,7 +172,6 @@ function CardStage.new(parent, props)
 					end
 				end
 			end
-			table.insert(actors, a)
 		end
 		stage.ready = true
 	end
@@ -163,7 +184,14 @@ function CardStage.new(parent, props)
 			return
 		end
 		key, side, cast = want, mySide, Scenes.cast(option, light)
-		build()
+		local ok, err = pcall(build) -- выбор армии важнее картинки: без сценки на карточке будет иконка
+		if not ok then
+			clear()
+			if not warned then
+				warned = true
+				warn("Сценка на карточке: " .. tostring(err))
+			end
+		end
 	end
 
 	local function shooter(who)

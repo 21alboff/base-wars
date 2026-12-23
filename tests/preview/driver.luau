@@ -2588,6 +2588,21 @@ if SCENARIO == "lobby" then
 		clock += 1
 		ArmyChoice:__fire(A, 2, id, 2)
 	end)
+	-- Боря выйдет при открытом выборе: решать за его армию должен бот, а не первая карточка
+	local botPicked = nil
+	at(68, function()
+		require("Heroes").onDeposit(B, B:GetAttribute("MatchSide"), 30)
+		local BotHeroM = require("BotHero")
+		local pick = BotHeroM.pick
+		BotHeroM.pick = function(m, side, level)
+			local got = pick(m, side, level)
+			botPicked = botPicked or { side = side, level = level, got = got }
+			return got
+		end
+	end)
+	at(75, function()
+		check("за вышедшего при открытом выборе решил бот", botPicked ~= nil and botPicked.side == 2 and botPicked.level == 2 and botPicked.got ~= nil)
+	end)
 	at(70, function()
 		local a = last("State", A).army
 		check("армия Ани выросла до 2 уровня с выбранным вариантом", a.level == 2 and a.picks[2] == 2 and a.choice == nil)
@@ -5777,7 +5792,56 @@ if SCENARIO == "ui" then
 					end
 				end
 			end
+			-- набор ещё не доехал: у бойца нет основной детали или не хватает частей. Окно открыто, вместо сценки иконка
+			local function rebuilt(what, spoil)
+				localPlayer:SetAttribute("MatchSide", 1)
+				State:__fire({ phase = "ended" })
+				spoil()
+				matchState()
+				if not shown(choice) or not shown(sky(1):FindFirstChild("SceneIcon")) then
+					bad(what .. ": нет окна выбора или иконки")
+				end
+				for _, d in ipairs(sky(1):FindFirstChild("Stage"):GetDescendants()) do
+					if d.Name == "Root" then
+						bad(what .. ": недособранный боец остался")
+					end
+				end
+			end
+			rebuilt("не все части", function()
+				for _, model in ipairs(cards:GetChildren()) do
+					model:SetAttribute("Pieces", 5)
+				end
+			end)
+			rebuilt("нет основной детали", function()
+				for _, model in ipairs(cards:GetChildren()) do
+					model:SetAttribute("Pieces", nil)
+					model.PrimaryPart = nil
+				end
+			end)
 			cards:Destroy()
+			-- у выбора армии идёт срок: окно умений ждёт, пока решение не принято
+			local skillPick = find("SkillsModal", "Pick")
+			local keepCards = localPlayer:GetAttribute("Cards")
+			local slots = {}
+			for _, slot in ipairs({ "Skill_Q", "Skill_W", "Skill_E" }) do
+				slots[slot] = localPlayer:GetAttribute(slot)
+				localPlayer:SetAttribute(slot, nil)
+			end
+			if shown(skillPick) then
+				bad("окно умений закрывает выбор армии")
+			end
+			State:__fire({ phase = "battle", turn = 2, maxTurns = 7, side = 1, timeLeft = 30, wave = 1, waves = 4,
+				myHp = 900, myMaxHp = 1000, enemyHp = 800, enemyMaxHp = 1000, message = "",
+				myTowers = { 1, 0.5, 0 }, enemyTowers = { 1, 1, 0.2 }, army = { level = 3, power = 1.1, treasury = 40, nextPrice = 120 } })
+			if not shown(skillPick) then
+				bad("после выбора армии окно умений не появилось")
+			end
+			for slot, v in pairs(slots) do
+				localPlayer:SetAttribute(slot, v)
+			end
+			localPlayer:SetAttribute("Cards", keepCards)
+			matchState()
+			skillPick.Visible = false
 		end
 		for i = 1, 2 do
 			finger(choice:FindFirstChild("Option" .. i), "карточка бойца", 44)

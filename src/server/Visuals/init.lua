@@ -262,6 +262,10 @@ end
 -- тогда клиент ставит простую.
 function Visuals.buildCardModels()
 	local ReplicatedStorage = game:GetService("ReplicatedStorage")
+	local old = ReplicatedStorage:FindFirstChild("CardModels")
+	if old then
+		old:Destroy() -- сначала: если сборка сорвётся, на карточках не останутся расы прошлого матча
+	end
 	local folder = Instance.new("Folder")
 	folder.Name = "CardModels"
 	for side = 1, 2 do
@@ -278,11 +282,12 @@ function Visuals.buildCardModels()
 			tower.Parent = folder
 		end
 	end
-	local old = ReplicatedStorage:FindFirstChild("CardModels")
-	if old then
-		old:Destroy()
+	-- по этим числам клиент видит, что набор доехал целиком
+	for _, model in ipairs(folder:GetChildren()) do
+		model:SetAttribute("Pieces", #model:GetDescendants())
 	end
-	folder.Parent = ReplicatedStorage -- целиком: клиент не увидит половину набора
+	folder:SetAttribute("Models", #folder:GetChildren())
+	folder.Parent = ReplicatedStorage
 end
 
 ------------------------------------------------------------------

@@ -740,9 +740,10 @@ local function processArmy(m)
 		for _ = 1, 9 do -- запасы казны могут хватить на несколько уровней подряд
 			if not wait and not ahead() and Army.tryOpenChoice(st, now) then
 				changed = true
-				if not m.players[side] then
-					Army.vote(st, "bot", BotHero.pick(m, side, st.choice.level) or Army.botPick(st))
-				end
+			end
+			-- за сторону без людей решает бот, и тогда, когда последний игрок вышел при открытом выборе
+			if st.choice and not m.players[side] and st.choice.votes.bot == nil then
+				Army.vote(st, "bot", BotHero.pick(m, side, st.choice.level) or Army.botPick(st))
 			end
 			local voters = votersOf(m, side)
 			local picked = Army.resolve(st, now, voters)
