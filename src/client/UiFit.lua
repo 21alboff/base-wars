@@ -112,6 +112,23 @@ function UiFit.iconButton(btn, key, textSize)
 	btn:SetAttribute("StackIcon", key)
 end
 
+-- Сколько строк займёт надпись с переносом по словам при ширине w и размере букв size (оценка с запасом)
+function UiFit.textLines(text, w, size)
+	local perLine, lines = math.max(1, w / (size * 0.62)), 0
+	for part in string.gmatch(text, "[^\n]+") do
+		local used = math.huge
+		for word in string.gmatch(part, "%S+") do
+			local n = utf8.len(word) or #word
+			if used + 1 + n > perLine then
+				lines, used = lines + 1, n
+			else
+				used += 1 + n
+			end
+		end
+	end
+	return lines
+end
+
 -- Верхняя полоса телефона: всё, на что смотрят, — выше зоны джойстика (Roblox ловит палец джойстика
 -- в левых 40% ширины ниже трети высоты), справа внизу кнопки боя. Слева направо: мини-карта, панель армии,
 -- под ней полоса силы армий и значок пассивного у столбика умений, однострочная плашка хода справа.
@@ -149,7 +166,7 @@ function UiFit.phoneTop(gui)
 		buff = buff,
 		strip = { x = 8, y = 6 + mapH + 2, w = mapW, h = 8 },
 		header = { x = headerX, y = 6, h = 30 }, -- ширину даёт содержимое (DraftUI)
-		notice = { w = math.min(360, a.X - headerX - 8) }, -- сообщение боя: пять секунд на месте плашки
+		notice = { w = math.min(440, a.X - headerX - 8) }, -- сообщение боя: пять секунд на месте плашки, до двух строк
 		card = card,
 	}
 end

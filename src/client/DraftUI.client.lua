@@ -776,6 +776,13 @@ local function layoutPhoneLine()
 	if not headerOpen then
 		local top = UiFit.phoneTop(gui)
 		header.Size = UDim2.fromOffset(notice and top.notice.w or w, top.header.h)
+		if notice then
+			-- сообщение целиком: в строку крупно, длинное в две строки помельче (снимок с телефона: обрывалось на полуслове)
+			local long = UiFit.textLines(noticeText, top.notice.w - 16, 14) > 1
+			headerText.TextScaled, headerText.TextWrapped = false, true
+			headerText.TextSize = long and 11 or 14
+			headerText.Size, headerText.Position = UDim2.new(1, -16, 1, -2), UDim2.fromOffset(8, 1)
+		end
 	end
 end
 
@@ -800,12 +807,14 @@ layoutHeader = function()
 		UiFit.headerBottom = 8 + h
 		header.Position = UDim2.new(0.5, -310, 0, 8)
 		local dx = headerIcons[1].Image ~= "" and HEAD_ICON or 0
+		headerText.TextScaled = true
 		headerText.Size, headerText.Position = UDim2.new(1, -16 - dx, 0, 26), UDim2.new(0, 8 + dx, 0, 4)
 		towersText.Size, towersText.Position = UDim2.new(1, -16 - dx, 0, 20), UDim2.new(0, 8 + dx, 0, 28)
 		towersText.TextWrapped = false
 		towersText.TextYAlignment = Enum.TextYAlignment.Center
 		towersText.TextSize = 13
 		messageText.Size, messageText.Position = UDim2.new(1, -16 - dx, 0, 50), UDim2.new(0, 8 + dx, 0, 52)
+		messageText.TextSize = 14
 		messageText.Visible = messageShown
 		towersText.Visible = true
 		headerTap.Visible = false
@@ -825,15 +834,23 @@ layoutHeader = function()
 	else
 		header.Position = UDim2.fromOffset(top.header.x, top.header.y)
 	end
-	layoutPhoneLine()
-	headerText.TextScaled = not open -- узкая строка: текст ужимается, а не обрезается
+	-- строка хода в раскрытой плашке; место и размер сообщения в свёрнутой ставит layoutPhoneLine
+	headerText.TextScaled, headerText.TextSize = true, 16
 	headerText.Size, headerText.Position = UDim2.new(1, -16, 0, 22), UDim2.new(0, 8, 0, 3)
+	layoutPhoneLine()
 	-- панели армии на телефоне нет: армия и башни — строками в раскрытой плашке
 	towersText.Size, towersText.Position = UDim2.new(1, -16, 0, 48), UDim2.new(0, 8, 0, 26)
 	towersText.TextWrapped = true
 	towersText.TextYAlignment = Enum.TextYAlignment.Top
 	towersText.TextSize = 12
-	messageText.Size, messageText.Position = UDim2.new(1, -16, 0, 26), UDim2.new(0, 8, 0, 74)
+	-- сообщение целиком: две строки, на самом узком экране плашка подрастает под третью
+	local mw = header.Size.X.Offset - 16
+	messageText.TextSize = UiFit.textLines(messageText.Text, mw, 12) > 2 and 11 or 12
+	local more = open and math.max(0, UiFit.textLines(messageText.Text, mw, messageText.TextSize) - 2) * 14 or 0
+	messageText.Size, messageText.Position = UDim2.new(1, -16, 0, 30 + more), UDim2.new(0, 8, 0, 74)
+	if more > 0 then
+		header.Size = UDim2.fromOffset(top.headerOpen.w, 204 + more)
+	end
 	towersText.Visible = open
 	messageText.Visible = open
 	headerTap.Visible = true

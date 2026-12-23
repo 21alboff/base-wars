@@ -6211,6 +6211,45 @@ if SCENARIO == "ui" then
 			if not string.find(find("BattleUI", "Header"):FindFirstChildOfClass("TextLabel").Text, "Башню бьют") then
 				bad("телефон: сообщение боя не видно в строке хода")
 			end
+			-- самые длинные сообщения боя видны целиком и в строке, и в раскрытой плашке (снимок: обрыв на «(зажмите»)
+			do
+				local Races, Advice, Cfg = require("Races"), require("ArmyAdvice"), require("Config")
+				local long = { "Рог протрубил! Две волны ворота центральной линии держат защитники, башни сильнее.",
+					"Враг протрубил в Рог последнего рубежа на центральной линии.", "Герой пал, знамя упало: армия 10 с бьёт на 25% слабее." }
+				for _, race in ipairs({ "Kingdom", "Midnight", "Temple", "Pirates" }) do
+					table.insert(long, "Враг: " .. Races.get(race).name .. ". Зачищайте кэмпы и несите золото в казну у алтаря.")
+				end
+				for _, level in pairs(Cfg.Army.levels) do
+					for _, opt in pairs(level.options or {}) do
+						table.insert(long, string.format("Армия получила 10 уровень: %s. %s: теперь 10.", opt.name, Advice.SCALES[opt.scale].name))
+						table.insert(long, string.format("Армия врага: 10 уровень. %s: теперь 10.", Advice.SCALES[opt.scale].name))
+					end
+				end
+				local header = find("BattleUI", "Header")
+				local line = header:FindFirstChildOfClass("TextLabel")
+				for _, text in ipairs(long) do
+					local st = { phase = "battle", turn = 2, maxTurns = 7, side = 1, timeLeft = 30, wave = 1, waves = 4,
+						myHp = 900, myMaxHp = 1000, enemyHp = 800, enemyMaxHp = 1000, message = text,
+						myTowers = { 1, 0.5, 0 }, enemyTowers = { 1, 1, 0.2 }, army = { level = 3, power = 1.1, treasury = 40, nextPrice = 120 } }
+					State:__fire(st)
+					game:GetService("RunService").Heartbeat:__fire(1 / 30)
+					if line.Text ~= text or line.TextSize < 11 then
+						bad("телефон: сообщение боя не то или мельче 11 «" .. line.Text .. "»")
+					end
+					textFits(line, "сообщение боя в строке")
+					for _, d in ipairs(header:GetChildren()) do
+						if d.ClassName == "TextButton" and d.Text == "" then
+							d.Activated:__fire()
+							for _, l in ipairs(header:GetChildren()) do
+								if l.ClassName == "TextLabel" and l ~= line and l.Text == text then
+									textFits(l, "сообщение боя в раскрытой плашке")
+								end
+							end
+							d.Activated:__fire()
+						end
+					end
+				end
+			end
 			matchState()
 		end
 		if compact and shown(leave) then
