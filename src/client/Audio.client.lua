@@ -83,7 +83,7 @@ for name, entry in pairs(Bank.Sfx) do
 	end
 end
 
-local lastPlayed = {}
+local lastPlayed = setmetatable({}, { __mode = "k" }) -- ключом бывает модель зверя: убитых не держим в памяти
 
 -- Звук в точке мира (pos) или «в ушах» (pos = nil)
 local function play(name, pos, opts)
@@ -97,6 +97,9 @@ local function play(name, pos, opts)
 	local key = opts.key or name
 	local gap = opts.gap or entry.gap or 0.05
 	if lastPlayed[key] and now - lastPlayed[key] < gap then
+		return nil
+	end
+	if pos and not Bank.audible(pos, opts.far or 300) then
 		return nil
 	end
 	-- телефон: общий микшер (Shared.SoundBank.claim), важным сигналам оставлен резерв
@@ -798,45 +801,92 @@ playerGui.DescendantAdded:Connect(function(d)
 	end
 end)
 
--- Замах зверя: сервер обводит существо красным контуром (Highlight «Windup»). Рык слышно до 55 стадов,
--- не чаще двух в секунду; волки тише
+-- Предупреждения об опасности. У крупных зверей, волков и зон лагеря свои лимиты в секунду, чтобы стая
+-- не заглушила удар голема. Дальше радиуса слышимости play вернёт nil, и лимит не тратится.
+local warned = { beast = {}, wolf = {}, zone = {} } -- когда звучали сигналы за последнюю секунду
+local WARN_MAX = { beast = 2, wolf = 1, zone = 2 }
+local function warnSound(kind, name, pos, opts)
+	local list = warned[kind]
+	local now = os.clock()
+	for i = #list, 1, -1 do
+		if now - list[i] > 1 then
+			table.remove(list, i)
+		end
+	end
+	if #list < WARN_MAX[kind] and play(name, pos, opts) then
+		table.insert(list, now)
+	end
+end
+
+local function growl(model, wolf)
+	warnSound(wolf and "wolf" or "beast", "BeastWindup", model:GetPivot().Position, {
+		key = model, near = 10, far = 55, life = 3, important = not wolf, -- опасный удар крупного зверя — важный
+		volume = wolf and 0.7 or 1, pitch = wolf and 1.25 or 0.9,
+	})
+end
+
+-- Лагеря: замах — красный контур (Highlight «Windup»), лужа и обвал — метка с атрибутом Warn
 task.spawn(function()
 	local creeps = workspace:WaitForChild("Creeps", 60)
 	if not creeps then
 		return
 	end
-	local windups = { beast = {}, wolf = {} } -- рыки за последнюю секунду: у волков свой лимит, крупным зверям не мешают
 	creeps.DescendantAdded:Connect(function(d)
-		if d.Name ~= "Windup" or not d:IsA("Highlight") then
-			return
-		end
-		local model = d.Parent
-		local pivot = model and model:IsA("Model") and model:GetPivot().Position
-		local cam = workspace.CurrentCamera
-		if not pivot or not cam or (cam.CFrame.Position - pivot).Magnitude > 55 then -- дальше рык не слышен: квоту не тратим
-			return
-		end
-		local name = string.lower(model.Name)
-		local wolf = string.find(name, "wolf", 1, true) ~= nil or string.find(model.Name, "Волк", 1, true) ~= nil
-			or string.find(model.Name, "волк", 1, true) ~= nil or string.find(model.Name, "Вожак", 1, true) ~= nil
-		local list = wolf and windups.wolf or windups.beast
-		local now = os.clock()
-		for i = #list, 1, -1 do
-			if now - list[i] > 1 then
-				table.remove(list, i)
+		if d.Name == "Windup" and d:IsA("Highlight") then
+			local model = d.Parent
+			if model and model:IsA("Model") then
+				local name = model.Name
+				growl(model, string.find(string.lower(name), "wolf", 1, true) ~= nil or string.find(name, "Волк", 1, true) ~= nil
+					or string.find(name, "волк", 1, true) ~= nil or string.find(name, "Вожак", 1, true) ~= nil)
 			end
-		end
-		if #list >= (wolf and 1 or 2) then
-			return
-		end
-		local s = play("BeastWindup", pivot, {
-			key = model, near = 10, far = 55, life = 3, important = not wolf, -- опасный удар голема или тролля — важный
-			volume = wolf and 0.7 or 1, pitch = wolf and 1.25 or 0.9,
-		})
-		if s then
-			table.insert(list, now) -- квота рыка списывается, только если звук пошёл
+		elseif d.Name == "Telegraph" and d:IsA("BasePart") then
+			task.defer(function() -- атрибут сервер ставит сразу после появления метки
+				local warn = d.Parent and d:GetAttribute("Warn")
+				if type(warn) == "string" and Bank.Sfx[warn] then
+					warnSound("zone", warn, d.Position, { near = 15, far = 60, life = 3, important = true, steady = true })
+				end
+			end)
 		end
 	end)
+end)
+
+-- Сферы лагеря: сигнал при появлении, пока они бледные и не ранят (все сферы кэмпа — один звук)
+local function watchHazards(folder)
+	folder.ChildAdded:Connect(function(d)
+		if d.Name == "Orb" and d:IsA("BasePart") then
+			warnSound("zone", "WarnOrbs", d.Position, { near = 15, far = 60, life = 3, important = true, steady = true })
+		end
+	end)
+end
+workspace.ChildAdded:Connect(function(c)
+	if c.Name == "CampHazards" then
+		watchHazards(c)
+	end
+end)
+if workspace:FindFirstChild("CampHazards") then
+	watchHazards(workspace.CampHazards)
+end
+
+-- Коридор испытаний: замах существа сервер отмечает атрибутом WindupAt
+task.spawn(function()
+	local trials = workspace:WaitForChild("TrialCorridors", 60)
+	if not trials then
+		return
+	end
+	local function watch(model)
+		if not model:IsA("Model") then
+			return
+		end
+		model:GetAttributeChangedSignal("WindupAt"):Connect(function()
+			if model:GetAttribute("WindupAt") then
+				growl(model, model:GetAttribute("Look") == "wolf")
+			end
+		end)
+	end
+	for _, d in ipairs(trials:GetDescendants()) do
+		watch(d)
+	end
+	trials.DescendantAdded:Connect(watch)
 end)
 
 -- Музыка лобби с первого кадра

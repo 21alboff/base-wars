@@ -1551,6 +1551,7 @@ local function hazardTick(camp, now, dt, list)
 				local x, z = p.X + off.X, p.Z + off.Z
 				table.insert(hz.voids, { x = x, z = z, armAt = now + V.windup, endAt = now + V.windup + V.life,
 					part = disc(x, z, V.radius, VOID, nil, V.windup) })
+				hz.voids[#hz.voids].part:SetAttribute("Warn", "WarnVoid") -- какой сигнал играет клиент (Audio)
 			end
 		end
 		for i = #hz.voids, 1, -1 do
@@ -1629,6 +1630,7 @@ local function hazardTick(camp, now, dt, list)
 				hz.safeParts = {}
 				local danger = disc(c.X, c.Z, S.area, Color3.fromRGB(230, 50, 40), nil, S.windup)
 				danger.Transparency = 0.7
+				danger:SetAttribute("Warn", "WarnCollapse")
 				table.insert(hz.safeParts, danger)
 				dangerTiles(c.X, c.Z, S.area, hz.safeParts)
 				for _, sp in ipairs(spots) do

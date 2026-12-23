@@ -87,6 +87,7 @@ for name, list in pairs(SOUNDS) do
 end
 
 -- Играет звук в точке мира. Одинаковые звуки не чаще, чем раз в gap секунд, чтобы залп не сливался в шум.
+local HEAR = 260 -- дальше звук боя не слышен
 local function playSound(name, pos, volume, pitch, gap)
 	local id = soundId[name]
 	if not SOUNDS.Enabled or not id then
@@ -94,6 +95,9 @@ local function playSound(name, pos, volume, pitch, gap)
 	end
 	local now = os.clock()
 	if lastPlayed[name] and now - lastPlayed[name] < (gap or 0.08) then
+		return
+	end
+	if not SoundBank.audible(pos, HEAR) then
 		return
 	end
 	-- общий микшер с Audio и HeroCombat (Shared.SoundBank): на телефоне не больше 8 коротких звуков сразу
@@ -111,7 +115,7 @@ local function playSound(name, pos, volume, pitch, gap)
 	s.PlaybackSpeed = (pitch or 1) * rng:NextNumber(0.92, 1.08)
 	s.RollOffMode = Enum.RollOffMode.InverseTapered
 	s.RollOffMinDistance = 18
-	s.RollOffMaxDistance = 260
+	s.RollOffMaxDistance = HEAR
 	s.Parent = holder
 	SoundBank.bind(slot, s)
 	s:Play()
