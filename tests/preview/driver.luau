@@ -450,6 +450,27 @@ if SCENARIO == "grass" then
 	end
 	print(string.format("-- 10 кадров: пучков %d из %d, трава до %d стадов, покрытие %.2f против %.2f, новый мелкий пучок не ближе %.0f", slow, before, slowReach, groundCover, full0, close))
 	assert(close >= 20 and close < 60, "при 10 кадрах трава вырастает прямо перед героем: " .. close)
+	-- совсем редкие и неровные кадры: трава встаёт с запасом на путь за долгий кадр
+	last = {}
+	local gone, turn, rough = 0, 0, math.huge
+	while gone < 50 do
+		local dt = turn % 4 == 3 and 0.6 or 0.1
+		turn += 1
+		gone += 16 * dt
+		stand(X0 + gone, Z)
+		beat:__fire(dt)
+		local now = {}
+		for _, p in ipairs(shown()) do
+			local at = p.CFrame.Position
+			now[p] = at
+			if turn > 8 and p.Size.X < 7 and not (last[p] and (last[p] - at).Magnitude < 4) then
+				rough = math.min(rough, math.sqrt((at.X - root.Position.X) ^ 2 + (at.Z - root.Position.Z) ^ 2))
+			end
+		end
+		last = now
+	end
+	print(string.format("-- рваные кадры: новый мелкий пучок не ближе %.0f", rough))
+	assert(rough >= 24 and rough < 60, "при рваных кадрах трава вырастает прямо перед героем: " .. rough)
 	stand(X0 + 2, Z + 20, 12)
 	step(1, 10)
 	local outer = 0
