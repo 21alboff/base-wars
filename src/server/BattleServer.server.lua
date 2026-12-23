@@ -625,7 +625,8 @@ end
 -- живых башен или замка (Shared.ArmyPower.forSide). Скрытые позиции до клиента не доходят.
 local campSpots = nil -- { { сторона, x, z } } в порядке Creeps.campList
 local function sendIntel(m)
-	local power = ArmyPower.compute(m.units)
+	local sc = m.scales
+	local power = ArmyPower.compute(m.units, sc and { Sim.edge(sc[1], sc[2]), Sim.edge(sc[2], sc[1]) })
 	local towers, towerSpots = { {}, {} }, { {}, {} }
 	for side = 1, 2 do
 		for lane = 1, 3 do
