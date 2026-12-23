@@ -263,9 +263,8 @@ do
 	check(two.stats.gold == math.floor(full * 0.25 + 0.5), "бот взял четверть золота (" .. two.stats.gold .. " из " .. full .. ")")
 	-- недобитый ботом кэмп добил игрок: боту его доля, а нетронутый — ничего
 	local three = Brain.create({ side = 1, difficulty = "normal", class = "mage", world = w })
-	three.camps[1].hp = 0.5
 	Brain.campGone(three, 1, 0.5)
-	Brain.campGone(three, 2, 0.5)
+	Brain.campGone(three, 2, 0)
 	check(three.pocket == math.floor(Config.Creeps.levels[w.camps[1].level].gold * 0.5 + 0.5), "доля за недобитый кэмп")
 end
 

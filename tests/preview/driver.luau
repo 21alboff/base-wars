@@ -2687,12 +2687,15 @@ if SCENARIO == "lobby" then
 			local CreepsM = require("Creeps")
 			local camp = CreepsM.campsOf(1)[1]
 			local was, wasBot = camp.damageBy, camp.botDealt
-			camp.damageBy, camp.botDealt = { [E] = 30 }, 10
-			check("доля бота по урону: 10 против 30 — четверть", CreepsM.botShare(camp) == 0.25)
-			camp.damageBy, camp.botDealt = { [E] = 30 }, 0
-			check("игрок зачистил кэмп один: боту ничего", CreepsM.botShare(camp) == 0)
-			camp.damageBy, camp.botDealt = {}, 5
-			check("бот зачистил кэмп один: золото ему", CreepsM.botShare(camp) == 1)
+			local x, y = {}, {} -- два бота
+			camp.damageBy, camp.botDealt = { [E] = 20 }, { [x] = 10, [y] = 10 }
+			local all, parts = CreepsM.botShares(camp)
+			check("кэмп били игрок и два бота: каждому своя доля", all == 0.5 and parts[x] == 0.25 and parts[y] == 0.25)
+			camp.damageBy, camp.botDealt = { [E] = 30 }, {}
+			check("игрок зачистил кэмп один: ботам ничего", CreepsM.botShares(camp) == 0)
+			camp.damageBy, camp.botDealt = {}, { [x] = 5, [y] = 15 }
+			local all2, parts2 = CreepsM.botShares(camp)
+			check("два бота делят один кэмп, а не получают его дважды", all2 == 1 and parts2[x] + parts2[y] == 1)
 			camp.damageBy, camp.botDealt = was, wasBot
 		end
 		D:SetAttribute("HeroClass", "necro")
