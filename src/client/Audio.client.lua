@@ -860,7 +860,9 @@ task.spawn(function()
 			task.defer(function() -- атрибут сервер ставит сразу после появления метки
 				local warn = d.Parent and d:GetAttribute("Warn")
 				if type(warn) == "string" and Bank.Sfx[warn] then
-					warnSound(warn == "WarnCollapse" and "collapse" or "zone", warn, d.Position, { near = 15, far = 60, life = 3, important = true, steady = true })
+					local collapse = warn == "WarnCollapse" -- самый сильный удар лагеря: его сигнал не отклоняется никогда
+					warnSound(collapse and "collapse" or "zone", warn, d.Position,
+						{ near = 15, far = 60, life = 3, important = collapse and "top" or true, steady = true })
 				end
 			end)
 		end

@@ -166,10 +166,12 @@ function SoundBank.audible(pos, far)
 	return cam ~= nil and (cam.CFrame.Position - pos).Magnitude <= far
 end
 -- Мест нет, а звук важный: обрывает самый старый обычный звук. Петли шагов не трогает, ими управляет Audio.
-local function evict()
+-- important = "top" (обвал лагеря): если обычных не осталось, обрывает и самый старый важный, кроме другого "top".
+local function evict(overImportant)
 	for i, rec in ipairs(busy) do -- в списке звуки идут от старых к новым
 		local s = rec.sound
-		if s and not rec.important and not s.Looped then
+		local weaker = not rec.important or (overImportant and rec.important ~= "top")
+		if s and weaker and not s.Looped then
 			table.remove(busy, i)
 			s:Stop()
 			return true
@@ -179,7 +181,7 @@ local function evict()
 end
 function SoundBank.claim(length, important)
 	local limit = SoundBank.MaxShort - (important and 0 or SoundBank.Reserve)
-	if SoundBank.busy() >= limit and not (important and evict()) then
+	if SoundBank.busy() >= limit and not (important and (evict() or (important == "top" and evict(true)))) then
 		return nil
 	end
 	local now = os.clock()
