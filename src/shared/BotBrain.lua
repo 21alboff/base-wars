@@ -657,18 +657,27 @@ function BotBrain.new(Config, HeroLevels)
 	------------------------------------------------------------------
 	-- Выбор уровня армии
 	------------------------------------------------------------------
-	-- options — решения уровня из Config.Army.levels[n].options; myTowers и enemyTowers — сколько башен цело
-	function M.pick(bot, level, options, myTowers, enemyTowers)
+	-- options — решения уровня из Config.Army.levels[n].options; mine и theirs — шкалы сторон (Army.scales)
+	local ANSWER = { damage = "building", building = "armor", armor = "damage" } -- наша шкала → на какую шкалу врага она отвечает
+	function M.pick(bot, level, options, mine, theirs)
 		local how = bot.D.picks
 		if how == "random" then
 			return math.min(#options, math.floor(bot.rng() * #options) + 1)
 		end
-		local plan = B.plan
-		if how == "counter" and myTowers and enemyTowers and myTowers ~= enemyTowers then
-			plan = myTowers < enemyTowers and B.planBehind or B.planAhead
+		local plan = B.plan[level]
+		plan = (plan and options[plan]) and plan or 1
+		if how ~= "counter" or not mine or not theirs then
+			return plan
 		end
-		local p = plan[level]
-		return (p and options[p]) and p or 1
+		-- отвечаем на то, чего у врага больше, чем у нас ответа; поровну — по плану
+		local best, need = plan, 0
+		for i, o in ipairs(options) do
+			local n = theirs[ANSWER[o.scale]] - mine[o.scale]
+			if n > need then
+				best, need = i, n
+			end
+		end
+		return best
 	end
 
 	return M

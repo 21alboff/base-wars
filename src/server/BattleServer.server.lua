@@ -720,8 +720,7 @@ local function income(m, side, amount)
 	return math.floor(amount * (def and def.incomeMult or 1) + 0.5)
 end
 
--- lastWave — номер последней вышедшей волны: подмога решений выходит с волны после неё
-local function processArmy(m, lastWave)
+local function processArmy(m)
 	local changed = false
 	local now = os.clock()
 	for side = 1, 2 do
@@ -745,23 +744,21 @@ local function processArmy(m, lastWave)
 				end
 			end
 			local voters = votersOf(m, side)
-			local picked = Army.resolve(st, now, voters, lastWave or m.waveIndex)
+			local picked = Army.resolve(st, now, voters)
 			if not picked then
 				break
 			end
 			changed = true
 			local opt = Config.Army.levels[st.level].options[picked]
 			local text = string.format("Армия получила %d уровень: %s.", st.level, opt.name)
-			if opt.repair then
-				Sim.repairTowers(m, side, opt.repair) -- полосы над башнями обновит обычный кадр боя
-			end
+			m.scales = { Army.scales(m.armies[1]), Army.scales(m.armies[2]) } -- очки действуют сразу на всю армию
+			local points = m.scales[side][opt.scale]
 			if m.players[side] then
-				m.messages[side] = text .. (opt.repair and " Башни починены."
-					or opt.rush and string.format(" Подмога придёт на %d волны.", opt.rush.waves) or " Решение сработает со следующей волной.")
+				m.messages[side] = string.format("%s %s: теперь %d.", text, ArmyAdvice.SCALES[opt.scale].name, points)
 			end
 			local enemy = 3 - side
 			if m.players[enemy] then
-				m.messages[enemy] = string.format("Армия врага выросла до %d уровня (%s).", st.level, opt.name)
+				m.messages[enemy] = string.format("Армия врага: %d уровень. %s: теперь %d.", st.level, ArmyAdvice.SCALES[opt.scale].name, points)
 			end
 		end
 	end
@@ -871,7 +868,7 @@ local function spawnWaves(m)
 		if not m.players[side] and not BotHero.has(side) then
 			Army.deposit(st, Config.Army.botFarmPerWave) -- запасной доход, если герой бота не встал
 		end
-		processArmy(m, m.waveIndex - 1)
+		processArmy(m)
 		Sim.spawnWave(m, side, Army.wave(st, m.waveIndex), Army.multiplier(st), Config.Army.maxAlivePerLane, Army.siegeMult(st))
 		Sim.hornWave(m, side)
 	end

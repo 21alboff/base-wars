@@ -87,18 +87,21 @@ do
 	local w = Brain.world(Geo, 1)
 	local hard = Brain.create({ side = 1, difficulty = "hard", world = w, rng = seeded(4) })
 	local B = Config.Bot
+	local function sc(d, b, a)
+		return { damage = d, building = b, armor = a }
+	end
+	local none = sc(0, 0, 0)
 	for lv = 2, Army.maxLevel() do
 		local opts = A.levels[lv].options
-		check(Brain.pick(hard, lv, opts, 8, 12) == B.planBehind[lv], "сложный бот без башен берёт решение для отстающего, уровень " .. lv)
-		check(Brain.pick(hard, lv, opts, 12, 8) == B.planAhead[lv], "сложный бот добивает, когда башен у врага меньше, уровень " .. lv)
-		check(Brain.pick(hard, lv, opts, 12, 12) == B.plan[lv], "поровну — обычный план, уровень " .. lv)
-		for _, plan in ipairs({ B.plan, B.planBehind, B.planAhead }) do
-			check(opts[plan[lv]] ~= nil, "в плане бота есть решение уровня " .. lv)
-		end
+		check(Brain.pick(hard, lv, opts, none, sc(2, 0, 0)) == 3, "на урон врага сложный бот отвечает прочностью, уровень " .. lv)
+		check(Brain.pick(hard, lv, opts, none, sc(0, 2, 0)) == 1, "на осаду врага — уроном по бойцам, уровень " .. lv)
+		check(Brain.pick(hard, lv, opts, none, sc(0, 0, 2)) == 2, "на прочность врага — уроном по зданиям, уровень " .. lv)
+		check(Brain.pick(hard, lv, opts, sc(0, 0, 2), sc(2, 0, 0)) == B.plan[lv], "ответ уже есть — обычный план, уровень " .. lv)
+		check(opts[B.plan[lv]] ~= nil, "в плане бота есть решение уровня " .. lv)
 	end
 	local normal = Brain.create({ side = 1, difficulty = "normal", world = w, rng = seeded(4) })
 	for lv = 2, Army.maxLevel() do
-		local p = Brain.pick(normal, lv, A.levels[lv].options, 12, 12)
+		local p = Brain.pick(normal, lv, A.levels[lv].options, none, none)
 		check(A.levels[lv].options[p] ~= nil, "средний бот выбирает существующий вариант на уровне " .. lv)
 	end
 end

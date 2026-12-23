@@ -585,80 +585,54 @@ Config.Army = {
 	choiceTime = 15, -- секунд на выбор нового бойца; не выбрал — берётся первый вариант
 	start = { { class = "Spear", rank = 1 }, { class = "Spear", rank = 1 }, { class = "Archer", rank = 1 } }, -- волна 1 уровня на каждую линию
 	perLevel = 0.06, -- каждый уровень: +6% HP и урона всей армии
-	-- Цена с 3 уровня поднята в 1,2 раза вместе с тремя решениями: они сильнее прежних бойцов, и матч стал короче 20 минут.
-	-- Цена перехода на уровень (индекс — новый уровень), вопрос и три решения на выбор: attack — атака,
-	-- balance — ровно, defence — оборона. Что умеет решение (можно несколько сразу):
-	--   add    — бойцы, которые добавляются в волну на каждую линию: { class, rank, count, banner — знаменосец,
-	--            rotate — один на волну, линии по очереди };
-	--   rush   — то же, но только на waves ближайших волн;
-	--   up     — прибавка к здоровью и урону одного вида бойцов; army — всей армии (building — урон по постройкам);
-	--   repair — доля прочности, которая сразу возвращается живым башням.
-	-- text — суть в одну-две строки (без мелочей вроде попутных прибавок: они видны в просмотре уровня), icon — картинка (Theme.Icons). Силу решений сравнивает tests/armyvalue.luau: поменяли
-	-- числа — запустите его и проверьте, что ни одно решение не стало лучшим почти всегда.
+	-- Три шкалы армии (решение ilias): урон по врагам, урон по зданиям, прочность. Такие же очки видны у врага.
+	-- Очко урона: +damage к урону по бойцам; очко прочности гасит его и ещё чуть-чуть, но без урона у врага не даёт
+	-- ничего (BattleSim.edge); очко урона по зданиям: +building к урону по башням и воротам. Выходит круг:
+	-- прочность сильнее урона, урон сильнее осады, осада сильнее прочности. Проверяет tests/armyvalue.luau.
+	scales = { damage = 0.12, armor = 0.25, building = 1 },
+	-- Цена перехода на уровень (индекс — новый уровень), вопрос и три решения: каждое поднимает свою шкалу на очко.
+	-- add — боец, который добавляется в волну на каждую линию вместе с решением; grow — боец, который приходит с
+	-- уровнем при любом выборе; rotate — один такой на волну, линии по очереди.
 	levels = {
 		[2] = { price = 21, ask = "Кого добавить к армии?", options = {
-			{ style = "attack", name = "Осадный натиск", icon = "unit_siege", text = "+1 осадное орудие на линию",
-				add = { { class = "Siege" } }, army = { dmg = 0.2, building = 0.8 } },
-			{ style = "balance", name = "Меткая поддержка", icon = "unit_archer", text = "+1 лучница на линию",
-				add = { { class = "Archer" } } },
-			{ style = "defence", name = "Крепкий заслон", icon = "unit_spear", text = "+1 копейщик на линию",
-				add = { { class = "Spear" } }, army = { hp = 0.08 } },
+			{ scale = "damage", name = "Меткая поддержка", icon = "unit_archer", add = { class = "Archer", rank = 1 } },
+			{ scale = "building", name = "Осадный натиск", icon = "unit_siege", add = { class = "Siege", rank = 2 } },
+			{ scale = "armor", name = "Крепкий заслон", icon = "unit_spear", add = { class = "Spear", rank = 1 } },
 		} },
-		[3] = { price = 42, ask = "Кого усилить?", options = {
-			{ style = "attack", name = "Острые копья", icon = "sword", text = "Копейщики бьют в 2,4 раза сильнее",
-				up = { class = "Spear", dmg = 1.4 } },
-			{ style = "balance", name = "Тугие луки", icon = "unit_archer", text = "Лучницы бьют почти вдвое сильнее",
-				up = { class = "Archer", dmg = 0.9, hp = 0.1 } },
-			{ style = "defence", name = "Тяжёлые щиты", icon = "sk_shield", text = "Копейщики крепче на 70%",
-				up = { class = "Spear", hp = 0.7 } },
+		[3] = { price = 42, grow = { class = "Spear", rank = 1 }, ask = "Что усилить?", options = {
+			{ scale = "damage", name = "Острые копья", icon = "sword" },
+			{ scale = "building", name = "Тараны", icon = "tower" },
+			{ scale = "armor", name = "Тяжёлые щиты", icon = "sk_shield" },
 		} },
-		[4] = { price = 67, ask = "Какой отдать приказ?", options = {
-			{ style = "attack", name = "Решительная атака", icon = "horn", text = "+1 копейщик и +1 орудие на линию",
-				rush = { waves = 3, add = { { class = "Spear" }, { class = "Siege" } } }, army = { hp = -0.04 } },
-			{ style = "balance", name = "Ровный строй", icon = "army", text = "Вся армия сильнее на 15%",
-				army = { hp = 0.15, dmg = 0.15 } },
-			{ style = "defence", name = "Умеренная оборона", icon = "castle", text = "Чинит башни на 40%, армия крепче",
-				repair = 0.4, army = { hp = 0.25, building = -0.15 } },
+		[4] = { price = 67, grow = { class = "Archer", rank = 1 }, ask = "Какой отдать приказ?", options = {
+			{ scale = "damage", name = "Решительная атака", icon = "horn" },
+			{ scale = "building", name = "Осада крепости", icon = "castle" },
+			{ scale = "armor", name = "Умеренная оборона", icon = "army" },
 		} },
 		[5] = { price = 92, ask = "Кого добавить к армии?", options = {
-			{ style = "attack", name = "Стенобойный обоз", icon = "unit_siege", text = "+2 осадных орудия на линию",
-				add = { { class = "Siege", count = 2 } }, army = { dmg = 0.15, building = 0.3 } },
-			{ style = "balance", name = "Конный рейд", icon = "unit_cavalry", text = "+1 всадник II ранга на линию",
-				add = { { class = "Cavalry", rank = 2 } }, army = { dmg = 0.2 } },
-			{ style = "defence", name = "Знамя полка", icon = "veterans", text = "+1 знаменосец на линию",
-				add = { { class = "Spear", banner = true } }, army = { hp = 0.05 } },
+			{ scale = "damage", name = "Конный рейд", icon = "unit_cavalry", add = { class = "Cavalry", rank = 1 } },
+			{ scale = "building", name = "Стенобойный обоз", icon = "unit_siege", add = { class = "Siege", rank = 2 } },
+			{ scale = "armor", name = "Стена копий", icon = "unit_spear", add = { class = "Spear", rank = 1 } },
 		} },
-		[6] = { price = 126, ask = "Кого усилить?", options = {
-			{ style = "attack", name = "Штурмовая выучка", icon = "sword", text = "Копейщики бьют в 2,5 раза сильнее",
-				up = { class = "Spear", dmg = 1.5 }, army = { building = 0.6 } },
-			{ style = "balance", name = "Зоркие лучницы", icon = "unit_archer", text = "Лучницы крепче и бьют сильнее",
-				up = { class = "Archer", hp = 0.4, dmg = 0.7 } },
-			{ style = "defence", name = "Стена щитов", icon = "sk_shield", text = "Копейщики крепче на 50%",
-				up = { class = "Spear", hp = 0.5 } },
+		[6] = { price = 126, grow = { class = "Cavalry", rank = 2 }, ask = "Что усилить?", options = {
+			{ scale = "damage", name = "Тугие луки", icon = "sk_arrow" },
+			{ scale = "building", name = "Огненные снаряды", icon = "tower" },
+			{ scale = "armor", name = "Стальные латы", icon = "sk_shield" },
 		} },
-		[7] = { price = 160, ask = "Какой отдать приказ?", options = {
-			{ style = "attack", name = "Большой штурм", icon = "horn", text = "+1 копейщик и +1 орудие на линию",
-				rush = { waves = 4, add = { { class = "Spear" }, { class = "Siege" } } } },
-			{ style = "balance", name = "Боевая муштра", icon = "army", text = "Вся армия сильнее на 20%",
-				army = { hp = 0.2, dmg = 0.2 } },
-			{ style = "defence", name = "Глухая оборона", icon = "castle", text = "Чинит башни на 60%, армия крепче",
-				repair = 0.6, army = { hp = 0.35, building = -0.15 } },
+		[7] = { price = 160, grow = { class = "Spear", rank = 2 }, ask = "Какой отдать приказ?", options = {
+			{ scale = "damage", name = "Большой штурм", icon = "horn" },
+			{ scale = "building", name = "Сломать стены", icon = "castle" },
+			{ scale = "armor", name = "Глухая оборона", icon = "army" },
 		} },
 		[8] = { price = 202, ask = "Кого добавить к армии?", options = {
-			{ style = "attack", name = "Легенда расы", icon = "unit_cavalry", text = "Всадник IV ранга, один на волну",
-				add = { { class = "Cavalry", rank = 4, rotate = true } }, army = { dmg = 0.15, building = 0.3 } },
-			{ style = "balance", name = "Старая гвардия", icon = "unit_archer", text = "+2 лучницы II ранга на линию",
-				add = { { class = "Archer", rank = 2, count = 2 } } },
-			{ style = "defence", name = "Железный кулак", icon = "unit_spear", text = "+2 копейщика II ранга на линию",
-				add = { { class = "Spear", rank = 2, count = 2 } }, army = { hp = 0.2 } },
+			{ scale = "damage", name = "Старая гвардия", icon = "unit_archer", add = { class = "Archer", rank = 2 } },
+			{ scale = "building", name = "Великая осада", icon = "unit_siege", add = { class = "Siege", rank = 3 } },
+			{ scale = "armor", name = "Железный кулак", icon = "unit_spear", add = { class = "Spear", rank = 2 } },
 		} },
-		[9] = { price = 252, ask = "Последний приказ", options = {
-			{ style = "attack", name = "Решающий удар", icon = "horn", text = "+3 бойца II ранга на линию",
-				rush = { waves = 3, add = { { class = "Spear", rank = 2 }, { class = "Archer", rank = 2 }, { class = "Siege", rank = 2 } } } },
-			{ style = "balance", name = "Королевская закалка", icon = "army", text = "Вся армия сильнее на 80%",
-				army = { hp = 0.8, dmg = 0.8 } },
-			{ style = "defence", name = "Последний рубеж", icon = "castle", text = "Чинит башни на 100%, армия крепче",
-				repair = 1, army = { hp = 1.2, building = 0.2 } },
+		[9] = { price = 252, grow = { class = "Cavalry", rank = 4, rotate = true }, ask = "Последний приказ", options = {
+			{ scale = "damage", name = "Решающий удар", icon = "battle" },
+			{ scale = "building", name = "Падение крепости", icon = "castle" },
+			{ scale = "armor", name = "Последний рубеж", icon = "army" },
 		} },
 	},
 	-- Потолок дохода с леса (правка из внешнего ревью, A8): за ход в казну идёт полностью до cap золота с кэмпов,
@@ -726,7 +700,7 @@ Config.LaneDefense = {
 --   carry   — с каким золотом в кармане идти к казне (hard ещё и сразу, как хватает на новый уровень армии)
 --   cannonAt — столько врагов у внешних башен линии, и бот бежит за пушку (nil — не садится)
 --   fortify — укрепляет башню, если её пара проседает ниже fortifyBelow; horn — покупает Рог, когда можно
---   picks   — как выбирает уровни армии: random — наугад, plan — по готовому плану, counter — по обстановке на башнях
+--   picks   — как выбирает уровни армии: random — наугад, plan — по готовому плану, counter — в ответ на шкалы врага
 Config.Bot = {
 	default = "normal",
 	order = { "easy", "normal", "hard" },
@@ -748,7 +722,7 @@ Config.Bot = {
 		-- maxLead — не уходит вперёд по уровню армии больше чем на столько (казна копится): слабый игрок не проигрывает за 10 минут
 		normal = { name = "Средний", skill = 0.85, think = 1, idle = 0.08, reach = 1, carry = 40, incomeMult = 1.7, maxLead = 3,
 			cannonAt = 6, fortify = false, fortifyBelow = 0.5, horn = true, picks = "plan", items = true },
-		hard = { name = "Сложный", skill = 1.0, think = 0.4, idle = 0, reach = 2, carry = 60, carryLevel = true, incomeMult = 2,
+		hard = { name = "Сложный", skill = 1.0, think = 0.4, idle = 0, reach = 2, carry = 60, carryLevel = true, incomeMult = 1.85,
 			cannonAt = 4, fortify = true, fortifyBelow = 0.7, horn = true, picks = "counter", items = true },
 		-- Учебный матч (кнопка «Учебный матч»): бот почти не мешает, пока новичок учится.
 		-- armyFromTurn — до этого хода бот не берёт уровни армии, казна просто копится;
@@ -758,11 +732,9 @@ Config.Bot = {
 			cannonAt = nil, fortify = false, horn = false, picks = "random", items = false,
 			armyFromTurn = 3, afterEnemy = 8, incomeMult = 0.6 },
 	},
-	-- План решений армии: номер решения на каждом уровне. «Средний» всегда идёт по plan, «Сложный» смотрит на башни:
-	-- своих цело меньше — planBehind, вражеских меньше — planAhead. Числа из замера tests/armyvalue.luau.
-	plan = { [2] = 2, [3] = 2, [4] = 1, [5] = 1, [6] = 3, [7] = 3, [8] = 2, [9] = 1 },
-	planBehind = { [2] = 2, [3] = 2, [4] = 2, [5] = 2, [6] = 2, [7] = 3, [8] = 3, [9] = 1 },
-	planAhead = { [2] = 1, [3] = 1, [4] = 2, [5] = 1, [6] = 1, [7] = 2, [8] = 1, [9] = 1 },
+	-- План решений армии для «Среднего»: 1 — урон по врагам, 2 — урон по зданиям, 3 — прочность.
+	-- «Сложный» отвечает на шкалы врага (BotBrain.pick), а план берёт, когда отвечать не на что.
+	plan = { [2] = 1, [3] = 3, [4] = 2, [5] = 1, [6] = 3, [7] = 2, [8] = 1, [9] = 2 },
 	-- Порядок покупки предметов по классу героя бота
 	builds = {
 		mage = { "sparkRing", "apprentice", "stormStaff", "starMantle", "stormEye", "eclipseCrown" },

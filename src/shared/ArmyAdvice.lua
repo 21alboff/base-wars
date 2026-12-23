@@ -1,11 +1,18 @@
 -- ModuleScript "ArmyAdvice" -> ReplicatedStorage.Shared
--- Подсказки к прокачке армии: как идёт бой на линиях, где главная проблема и что изменит каждое решение.
--- Чистая логика без Instance (проверяет tests/armyadvice.luau), рисует её Client/ArmyChoice.
---
--- Совета, какое решение лучше, нарочно нет: игрок видит последствия каждого и решает сам. Сила считается той же
--- формулой, что полоса «мы против них» и мини-карта (ArmyPower): здоровье бойцов волны и их урон в секунду.
+-- Прокачка армии: три шкалы (урон по врагам, урон по зданиям, прочность) у нас и у врага и что даст каждое из трёх
+-- решений. Чистая логика без Instance (проверяет tests/armyadvice.luau), рисует её Client/ArmyChoice.
+-- Готового совета нет: игрок видит очки врага и решает, чем ответить.
 
 local ArmyAdvice = {}
+
+ArmyAdvice.ORDER = { "damage", "building", "armor" }
+-- name — подпись шкалы, does — что она даёт
+ArmyAdvice.SCALES = {
+	damage = { name = "Урон по врагам", does = "Сильнее бьём бойцов" },
+	building = { name = "Урон по зданиям", does = "Быстрее ломаем башни" },
+	armor = { name = "Прочность", does = "Гасит урон врага" },
+}
+local UNITS = { Archer = "лучница", Spear = "копейщик", Cavalry = "всадник", Siege = "орудие" }
 
 -- Выбранные варианты одной строкой: «2121» — уровни 2, 3, 4, 5. Таблица с номерами от 2 по сети
 -- доходит не всегда (первого номера в ней нет), строка доходит как есть.
@@ -17,8 +24,8 @@ function ArmyAdvice.packPicks(picks, level)
 	return table.concat(out)
 end
 
--- ArmyPower — модуль силы армий, Army — Army.new(Config)
-function ArmyAdvice.new(Config, ArmyPower, Army)
+-- Army — Army.new(Config)
+function ArmyAdvice.new(Config, Army)
 	local A = Config.Army
 	local M = {}
 
@@ -32,118 +39,50 @@ function ArmyAdvice.new(Config, ArmyPower, Army)
 		return st
 	end
 
-	-- Волна армии в числах: power — сила как на мини-карте, hp — здоровье, dmg — урон по бойцам в секунду
-	-- (near — вблизи, far — издали), siege — урон по башням в секунду
-	function M.measure(st, waveIndex)
-		local mult, siegeMult = Army.multiplier(st), Army.siegeMult(st)
-		local r = { hp = 0, dmg = 0, near = 0, far = 0, siege = 0 }
-		for _, u in ipairs(Army.wave(st, waveIndex or 1)) do
-			local cls = Config.Classes[u.class]
-			local k = Config.Ranks[u.rank].mult * mult
-			local dps = cls.dmg * k * u.dmg / cls.cooldown
-			r.hp += cls.hp * k * u.hp
-			r.dmg += dps
-			local reach = cls.range > 6 and "far" or "near"
-			r[reach] += dps
-			r.siege += dps * cls.buildingMult * u.building * siegeMult
+	-- Окно выбора уровня level. mine и enemy — армии сторон сейчас (M.stateOf), enemyTowers — доля прочности
+	-- башен врага по линиям. Возвращает:
+	--   scales — три шкалы по порядку: { key, name, mine, theirs };
+	--   options — три карточки: { name, icon, scale, scaleName, text, from, to, facts, alarm }; facts — чему она
+	--     противостоит у врага, alarm — врагу здесь пока нечем ответить или он давит именно этим;
+	--   focus — строка о том, что враг развивает сильнее всего
+	function M.view(level, mine, enemy, enemyTowers)
+		local my, their = Army.scales(mine), Army.scales(enemy or Army.newState(1))
+		local scales, options = {}, {}
+		for i, key in ipairs(ArmyAdvice.ORDER) do
+			scales[i] = { key = key, name = ArmyAdvice.SCALES[key].name, mine = my[key], theirs = their[key] }
 		end
-		r.power = ArmyPower.of(r.hp, r.dmg)
-		return r
-	end
-
-	-- Башни стороны целиком: доля прочности сейчас и после починки. fractions — доля по линиям,
-	-- alive[линия][1..4] — какие башни целы (сводка Intel): павшие починка не поднимает.
-	local function towers(fractions, alive, repair)
-		local now, after = 0, 0
+		local towers = 0
 		for lane = 1, 3 do
-			local f = fractions and fractions[lane] or 1
-			local n = 0
-			for i = 1, 4 do
-				if f > 0 and (not alive or alive[lane][i]) then
-					n += 1
-				end
-			end
-			now += f / 3
-			after += math.max(f, math.min(n / 4, f + (repair or 0) * n / 4)) / 3
+			towers += (enemyTowers and enemyTowers[lane] or 1) / 3
 		end
-		return math.floor(now * 100 + 0.5), math.floor(after * 100 + 0.5)
-	end
-
-	-- Три карточки уровня level: что изменит каждое решение. mine и enemy — армии сторон сейчас (M.stateOf).
-	-- Карточка: name, style, icon, text, term — надолго ли; power = { сейчас, станет } — наша доля силы против волны
-	-- врага в процентах; hp, near, far, siege — прибавка к своей волне в процентах; towers = { сейчас, станет }
-	function M.options(level, mine, enemy, myTowers, myAlive)
-		local lv = A.levels[level]
-		if not lv then
-			return {}
-		end
-		local now, foe = M.measure(mine), M.measure(enemy or Army.newState(1))
-		local list = {}
-		for i, o in ipairs(lv.options) do
-			local st = Army.newState(1)
-			st.level, st.picks, st.since = level, table.clone(mine.picks), { [level] = 0 }
-			st.picks[level] = i
-			local new = M.measure(st)
-			local function gain(key)
-				return math.floor((new[key] / now[key] - 1) * 100 + 0.5)
-			end
-			local t0, t1 = towers(myTowers, myAlive, o.repair)
-			list[i] = {
-				name = o.name, style = o.style, icon = o.icon, text = o.text,
-				term = o.rush and string.format("Подмога на %d волны", o.rush.waves) or o.repair and "Починка сразу, один раз" or "Навсегда",
-				power = { (ArmyPower.percent(now.power, foe.power)), (ArmyPower.percent(new.power, foe.power)) },
-				hp = gain("hp"), near = gain("near"), far = gain("far"), siege = gain("siege"),
-				towers = { t0, t1 },
-			}
-		end
-		return list
-	end
-
-	-- Картина боя по линиям. lanes[линия] = { сила стороны 1, сила стороны 2 } (сводка Intel),
-	-- myTowers и enemyTowers — доля прочности башен линии (0 — пали все).
-	-- Возвращает линии { mine, theirs, share, leader, percent } и problem = { lane, kind, text }:
-	--   hold — враг давит; open — наши ворота открыты; stuck — мы сильнее, но стоят башни; even — ровно; calm — бойцов нет
-	function M.battle(side, lanes, myTowers, enemyTowers)
-		local out, enemy = {}, 3 - side
-		local worst, worstScore, push, pushScore, any = nil, 0, nil, 0, false
-		for lane = 1, 3 do
-			local pair = lanes and lanes[lane] or { 0, 0 }
-			local mine, theirs = pair[side] or 0, pair[enemy] or 0
-			local share, leader = ArmyPower.share(mine, theirs), ArmyPower.leader(mine, theirs)
-			out[lane] = { mine = mine, theirs = theirs, share = share, leader = leader, percent = (ArmyPower.percent(mine, theirs)) }
-			any = any or mine + theirs > 0
-			local my, their = myTowers and myTowers[lane] or 1, enemyTowers and enemyTowers[lane] or 1
-			if leader < 0 then
-				local score = (1 - share) + (1 - my) -- чем сильнее перевес врага и слабее наши башни, тем важнее линия
-				if score > worstScore then
-					worst, worstScore = lane, score
-				end
-			elseif leader > 0 and their > 0 then
-				local score = share + (1 - their)
-				if score > pushScore then
-					push, pushScore = lane, score
-				end
-			end
-		end
-		local WHERE = { "на верхней линии", "в центре", "на нижней линии" }
-		local problem
-		if worst then
-			local my = myTowers and myTowers[worst] or 1
-			if my <= 0 then
-				problem = { kind = "open", lane = worst, text = "Враг давит " .. WHERE[Config.lanePlace(worst, side)] .. ", и башен там уже нет" }
+		for i, o in ipairs(A.levels[level] and A.levels[level].options or {}) do
+			local scale, facts, alarm = ArmyAdvice.SCALES[o.scale], nil, false
+			if o.scale == "damage" then
+				facts, alarm = string.format("Прочность врага: %d", their.armor), their.armor > my.damage
+			elseif o.scale == "armor" then
+				facts, alarm = string.format("Урон врага: %d", their.damage), their.damage > my.armor
 			else
-				problem = { kind = "hold", lane = worst,
-					text = string.format("Враг давит %s, ваши башни там: %d%%", WHERE[Config.lanePlace(worst, side)], math.floor(my * 100 + 0.5)) }
+				facts = string.format("Башни врага: %d%%", math.floor(towers * 100 + 0.5))
 			end
-		elseif push then
-			problem = { kind = "stuck", lane = push, text = string.format("Вы давите %s, мешают башни врага: %d%%", WHERE[Config.lanePlace(push, side)],
-				math.floor((enemyTowers and enemyTowers[push] or 1) * 100 + 0.5)) }
-		elseif any then
-			problem = { kind = "even", text = "Силы на линиях равны: новый уровень даст перевес" }
-		else
-			problem = { kind = "calm", text = "На линиях пока нет бойцов" }
+			local text = scale.does
+			if o.add then
+				text = string.format("+1 %s%s на линию", UNITS[o.add.class], o.add.rank > 1 and " " .. Config.Ranks[o.add.rank].roman .. " ранга" or "")
+			end
+			options[i] = { name = o.name, icon = o.icon, scale = o.scale, scaleName = scale.name, text = text,
+				from = my[o.scale], to = my[o.scale] + 1, facts = facts, alarm = alarm }
 		end
-		return out, problem
+		local top, tie = nil, false
+		for _, key in ipairs(ArmyAdvice.ORDER) do
+			if not top or their[key] > their[top] then
+				top, tie = key, false
+			elseif their[key] == their[top] then
+				tie = true
+			end
+		end
+		local focus = their[top] == 0 and "Враг ещё ничего не усилил"
+			or tie and "Враг развивает армию ровно"
+			or string.format("Враг сильнее всего развил %s: %d", ({ damage = "урон по врагам", building = "урон по зданиям", armor = "прочность" })[top], their[top])
+		return { scales = scales, options = options, focus = focus }
 	end
 
 	return M
