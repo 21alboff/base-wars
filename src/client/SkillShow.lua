@@ -588,20 +588,20 @@ strike.necro = {
 	end,
 }
 
+-- Маг не рубит, а стреляет: взмах посоха — тонкие дуги, главное здесь заряд и полёт (staffCharge, staffShot)
 strike.mage = {
-	function(cf, p) -- выпад посохом: короткий серп снизу и кольцо у навершия
-		crescent(cf, 4.6, -70, 60, 58, 1.6, p, 0.6, 0, 0.4)
+	function(cf, p) -- выпад посохом: кольцо у навершия
 		local at = cf * CFrame.new(0, 0.8, -3.6) * CFrame.Angles(math.rad(90), 0, 0)
 		Fx.arc({ cf = at, r = 0.6, r1 = 2.2, from = 0, to = 345, width = 0.45, color = p.accent, life = 0.42, draw = 0.2, tail = 0.7 })
 	end,
 	function(cf, p) -- взмах слева направо
-		crescent(cf, 5, 80, -76, 14, 1.9, p, 0.8)
+		Fx.arc({ cf = cf, r = 3.9, r1 = 4.6, y = 0.8, from = 75, to = -70, tilt = 16, width = 0.6, color = p.accent, life = 0.4, draw = 0.35, thin = true })
 		Fx.sparks(cf * Vector3.new(0, 0.8, -4), p.edge, 6, 10)
 	end,
 	function(cf, p) -- посох колесом перед собой и залп
 		local wheel = cf * CFrame.new(0, 1, -3) * CFrame.Angles(math.rad(90), 0, 0)
 		for i = 0, 2 do
-			Fx.slash({ cf = wheel, r = 1.8, r1 = 3.7, from = i * 120, to = i * 120 + 112, width = 1.7, color = i == 1 and p.edge or p.slash, core = p.core, colors = p.chips, life = 0.5, delay = i * 0.03, spots = 3 })
+			Fx.arc({ cf = wheel, r = 1.6, r1 = 3.8 - i * 0.5, from = i * 120, to = i * 120 + 150, spin = 170, width = 0.7, color = i == 1 and p.edge or p.accent, life = 0.4, draw = 0.3 })
 		end
 	end,
 }
