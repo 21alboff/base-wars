@@ -889,7 +889,7 @@ local function blowHorn(m, side, lane)
 	m.hornUsed[side] = true
 	Sim.horn(m, side, lane)
 	fx({ k = "horn", side = side, lane = lane }) -- звук Рога у обоих игроков (клиент Audio)
-	local mine = "Рог протрубил: у ворот " .. LANE_NAMES[Config.lanePlace(lane, side)] .. " линии встали защитники, башни бьют сильнее две волны."
+	local mine = "Рог протрубил! Две волны ворота " .. LANE_NAMES[Config.lanePlace(lane, side)] .. " линии держат защитники, башни сильнее."
 	local theirs = "Враг протрубил в Рог последнего рубежа на " .. LANE_NAMES[Config.lanePlace(lane, 3 - side)] .. " линии."
 	m.messages[side] = mine
 	m.messages[3 - side] = theirs
@@ -1001,8 +1001,8 @@ local function playMatch(m)
 	end
 	m.messages = {}
 	for side = 1, 2 do
-		m.messages[side] = "Враг играет за расу «" .. Races.get(m.races[3 - side]).name .. "». Армия выходит волнами сама. "
-			.. "Зачищайте кэмпы, несите золото в казну у алтаря (зажмите G) и выбирайте новых бойцов."
+		-- коротко: на телефоне сообщение боя занимает две строки по 50 букв. Клавишу сдачи подскажет казна
+		m.messages[side] = "Враг: " .. Races.get(m.races[3 - side]).name .. ". Зачищайте кэмпы и несите золото в казну у алтаря."
 	end
 	m.armies = { Army.newState(m.slots[1]), Army.newState(m.slots[2]) } -- цены уровней растут с числом героев стороны (Config.Army.teamPrice)
 	m.waveIndex = 0
