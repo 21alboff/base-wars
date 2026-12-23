@@ -3970,21 +3970,13 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		Attack:__fire(A, "light", { dummy }, {})
 		step(0.6)
 		check("два удара подряд без паузы засчитаны как один", xp() == 2)
-		Action:__fire(A, "charge")
-		clock += 0.7
-		Attack:__fire(A, "heavy", { dummy }, {})
+		Attack:__fire(A, "light", { dummy }, {})
 		step(0.6)
-		check("сильный удар даёт 3 опыта", xp() == 5)
-		do -- сильные удары подряд: вторая зарядка считается только после паузы
+		check("третий удар серии даёт 2 опыта", xp() == 4)
+		do
 			local before = trialXp()
-			-- первый мимо: попадание по манекену само двигает часы проверки на 0,2 с
-			for i, wait in ipairs({ 0.7, 0.55 }) do
-				Action:__fire(A, "charge")
-				clock += wait
-				Attack:__fire(A, "heavy", i == 2 and { dummy } or {}, {})
-			end
-			local after = trialXp()
-			check("сильный удар без паузы не засчитан (" .. before .. " -> " .. after .. ")", after == before)
+			Attack:__fire(A, "heavy", { dummy }, {})
+			check("«Сильного удара» больше нет: сервер его не принимает", trialXp() == before)
 			hum.MaxHealth, hum.Health = 100, 40
 			local share = hum.Health / hum.MaxHealth
 			RS:FindFirstChild("HeroRemotes").ChooseClass.OnServerEvent:__fire(A, "rogue")
@@ -5149,7 +5141,7 @@ if SCENARIO == "ui" then
 		end
 		table.clear(casButtons)
 		local layout = UiFitRules.touchLayout(zoneGui)
-		for _, item in ipairs({ { "HeroAttack", "«Удар»" }, { "HeroPotion", "«Зелье»" }, { "HeroDeposit", "«В казну»" }, { "jump", "прыжок Roblox" }, { "HeroHeavy", "«Сильный»" } }) do
+		for _, item in ipairs({ { "HeroAttack", "«Удар»" }, { "HeroPotion", "«Зелье»" }, { "HeroDeposit", "«В казну»" }, { "jump", "прыжок Roblox" } }) do
 			local b = layout[item[1]]
 			local f = Instance.new("Frame")
 			f.Size = UDim2.fromOffset(b.size, b.size)
@@ -5805,6 +5797,59 @@ if SCENARIO == "ui" then
 			localPlayer.Character.PrimaryPart = root
 			root.CFrame = origin * CFrame.new(-84, -2, -172)
 			Request.OnClientEvent:__fire({ inside = true, owner = localPlayer.UserId, ownerName = "Игрок", race = "Kingdom", myRace = "Kingdom", residents = {}, players = {} })
+			-- в замке плашка сначала закрыта: на экране только «Замок» и «В лобби», раньше она закрывала полэкрана телефона
+			do
+				local bar, open, leave = find("HomeBaseUI", "HomeBar"), find("HomeBaseUI", "BarButton"), find("HomeBaseUI", "LeaveHomeButton")
+				local function enter(race, mine)
+					Request.OnClientEvent:__fire({ inside = true, owner = mine and localPlayer.UserId or 5, ownerName = "Очень Длинное Имя 20", race = race, myRace = race, residents = {}, players = {} })
+				end
+				for _, race in ipairs({ "Kingdom", "Midnight", "Temple", "Pirates" }) do
+					for _, mine in ipairs({ true, false }) do
+						local when = "замок " .. race .. (mine and "" or ", гость")
+						Request.OnClientEvent:__fire({ inside = false, race = race, myRace = race, residents = {}, players = {} })
+						enter(race, mine)
+						if shown(bar) or not shown(open) or not shown(leave) then
+							bad(when .. ": плашка открыта сразу или нет кнопок")
+						end
+						open.MouseButton1Click:__fire()
+						if not shown(bar) then
+							bad(when .. ": плашка не открылась")
+						end
+						inside(bar, when .. ", плашка")
+						local list = { { open, "«Замок»" }, { leave, "«В лобби»" }, { bar, "плашка" }, { find("HomeQuestCard", "Step"), "карточка задания" } }
+						apart(list)
+						for _, d in ipairs(bar:GetChildren()) do
+							if d.ClassName == "TextLabel" then
+								textFits(d, when .. ", заголовок")
+							elseif d.ClassName == "TextButton" and shown(d) then
+								inside(d, when .. ", «" .. d.Text .. "»")
+								finger(d, when .. ", «" .. d.Text .. "»", 44)
+								if not d:GetAttribute("StackIcon") or utf8.len(d.Text) * d.TextSize * 0.62 > d.Size.X.Offset then
+									bad(when .. ": кнопка без иконки или надпись не влезает «" .. d.Text .. "»")
+								end
+							end
+						end
+						finger(open, "«Замок»", 44)
+						finger(leave, "«В лобби»", 44)
+						enter(race, mine) -- обновление от сервера плашку не закрывает
+						if not shown(bar) then
+							bad(when .. ": плашка закрылась сама")
+						end
+						open.MouseButton1Click:__fire()
+						if shown(bar) then
+							bad(when .. ": плашка не закрывается")
+						end
+					end
+				end
+				enter("Kingdom", true)
+				open.MouseButton1Click:__fire()
+				find("HomeBaseUI", "EditButton").MouseButton1Click:__fire()
+				if shown(bar) then
+					bad("плашка осталась под окном «Жители и замок»")
+				end
+				Request.OnClientEvent:__fire({ inside = false, race = "Kingdom", myRace = "Kingdom", residents = {}, players = {} })
+				enter("Kingdom", true)
+			end
 			-- окна управляющего на пристани и свободных мест
 			local Prompts = game:GetService("ProximityPromptService")
 			for _, c in ipairs({ { "sail" }, { "signed" }, { "signed", 2 }, { "done", 2 } }) do
@@ -5853,8 +5898,22 @@ if SCENARIO == "ui" then
 					bad("нет карточки задания на шаге " .. c[1])
 				end
 				inside(card, "карточка задания")
-				apart({ { card, "карточка задания" }, { find("HomeBaseUI", "CollectionButton").Parent, "плашка замка" } })
+				apart({ { card, "карточка задания" }, { find("HomeBaseUI", "LeaveHomeButton"), "кнопки замка" } })
 				local head, far = find("HomeQuestCard", "StepTitle"), find("HomeQuestCard", "Distance")
+				-- касание сворачивает карточку до стрелки с расстоянием и раскрывает обратно
+				local _, _, w1, h1 = rect(card)
+				find("HomeQuestCard", "Tap").Activated:__fire()
+				local _, _, w2, h2 = rect(card)
+				if w2 * h2 > 0.3 * w1 * h1 or shown(head) or not shown(far) or not shown(find("HomeQuestCard", "Pointer")) then
+					bad("карточка задания не сворачивается")
+				end
+				inside(card, "свёрнутая карточка задания")
+				finger(card, "свёрнутая карточка задания", 44)
+				apart({ { card, "свёрнутая карточка задания" }, { find("HomeBaseUI", "LeaveHomeButton"), "«В лобби»" } })
+				find("HomeQuestCard", "Tap").Activated:__fire()
+				if not shown(head) then
+					bad("карточка задания не раскрылась")
+				end
 				if utf8.len(head.Text) * 10 * 0.6 > select(3, rect(head)) then
 					bad("карточка задания: не влезает «" .. head.Text .. "»")
 				end
@@ -5985,7 +6044,7 @@ if SCENARIO == "ui" then
 					end
 				end
 				heartbeat:__fire(1) -- карточка задания прячется на время занятия
-				apart({ { panel, "занятие " .. p.id }, { find("HomeQuestCard", "Step"), "карточка задания" }, { find("HomeBaseUI", "CollectionButton").Parent, "плашка замка" } })
+				apart({ { panel, "занятие " .. p.id }, { find("HomeQuestCard", "Step"), "карточка задания" }, { find("HomeBaseUI", "LeaveHomeButton"), "кнопки замка" } })
 				find("HomePlay", "Leave").Activated:__fire()
 				if shown(panel) or human.WalkSpeed ~= 16 or human.Sit or workspace:FindFirstChild("HomePlayGate") or workspace:FindFirstChild("HomePlayShot") or root.Anchored then
 					bad("занятие " .. p.id .. " не убрало за собой")

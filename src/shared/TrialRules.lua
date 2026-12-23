@@ -36,7 +36,7 @@ TrialRules.UNDER_LEVEL = 0.5 -- доля урона за каждый урове
 TrialRules.SIDE_SHARE = 1 / 3 -- один взмах задел нескольких: первый получает всё, остальные эту долю
 
 -- Опыт за попадание по манекену. Непрерывные удары дают около XP_PER_MINUTE в минуту.
-TrialRules.dummyHit = { light = 1, finisher = 2, heavy = 3 }
+TrialRules.dummyHit = { light = 1, finisher = 2 }
 TrialRules.XP_PER_MINUTE = 180
 TrialRules.WIN_XP = 60 -- победа в зале тоже немного качает оружие
 TrialRules.DummyMults = { 1, 2, 4, 6, 8, 10 } -- ступени манекена (trials.dummy — номер ступени)
@@ -248,11 +248,10 @@ function TrialRules.isTired(trials, now)
 	return trials.dayXp >= TrialRules.FULL_MINUTES * TrialRules.XP_PER_MINUTE
 end
 
--- Попадание по манекену: kind и номер удара серии, now — os.time(). Точильный камень из запаса
+-- Попадание по манекену: вид (у героя он один, "light") и номер удара серии, now — os.time(). Точильный камень из запаса
 -- начинает действовать с первого удара. Возвращает { ups, stone = только что включился камень }.
-function TrialRules.hitDummy(trials, kind, comboIndex, now)
-	local raw = kind == "heavy" and TrialRules.dummyHit.heavy
-		or comboIndex == 3 and TrialRules.dummyHit.finisher or TrialRules.dummyHit.light
+function TrialRules.hitDummy(trials, _kind, comboIndex, now)
+	local raw = comboIndex == 3 and TrialRules.dummyHit.finisher or TrialRules.dummyHit.light
 	local out = {}
 	if not TrialRules.weaponNeed(trials.weapon) then
 		out.ups = 0

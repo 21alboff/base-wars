@@ -259,20 +259,18 @@ do
 	end } })
 end
 
--- Серия: одиночный удар, пауза, затем три подряд и сильный. Позы сливаются так же, как в SkillAction.
+-- Серия: одиночный удар, пауза, затем три подряд. Позы сливаются так же, как в SkillAction.
 for _, class in ipairs({ "mage", "rogue", "necro" }) do
-	local beats = { { 0, 1 }, { 1.0, 1 }, { 1.45, 2 }, { 1.9, 3 }, { 3.0, "charge" }, { 3.65, "heavy" } }
+	local beats = { { 0, 1 }, { 1.0, 1 }, { 1.45, 2 }, { 1.9, 3 } }
 	local plays = {}
 	for _, b in ipairs(beats) do
-		if b[2] ~= "charge" then
-			table.insert(plays, { b[1] + 0.09, function()
-				Show.strike(class, b[2], HERO)
+		table.insert(plays, { b[1] + 0.09, function()
+			Show.strike(class, b[2], HERO)
+		end })
+		if class == "mage" then
+			table.insert(plays, { b[1] + 0.12, function()
+				Show.staffShot(V3(0, 4, -3), V3(0, 3, -18), b[2])
 			end })
-			if class == "mage" then
-				table.insert(plays, { b[1] + 0.12, function()
-					Show.staffShot(V3(0, 4, -3), V3(0, 3, -18), b[2])
-				end })
-			end
 		end
 	end
 	local now, prev, last = nil, nil, nil

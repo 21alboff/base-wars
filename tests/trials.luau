@@ -30,19 +30,18 @@ check(t.weapon == Rules.MaxWeapon and t.weaponXp == 0 and Rules.weaponNeed(t.wea
 t = Schema.defaults().trials
 Rules.hitDummy(t, "light", 1, NOW)
 Rules.hitDummy(t, "light", 3, NOW)
-Rules.hitDummy(t, "heavy", 0, NOW)
-check(t.weaponXp == 6, "обычный 1, третий удар 2, сильный 3")
+check(t.weaponXp == 3, "обычный 1, третий удар 2")
 t.dummy = 3
 Rules.hitDummy(t, "light", 1, NOW)
-check(t.weaponXp == 10, "манекен ×4")
+check(t.weaponXp == 7, "манекен ×4")
 t.stones = 1
 local hit = Rules.hitDummy(t, "light", 1, NOW)
-check(hit.stone and t.stones == 0 and t.weaponXp == 18, "камень включился с первого удара и удвоил")
+check(hit.stone and t.stones == 0 and t.weaponXp == 15, "камень включился с первого удара и удвоил")
 Rules.hitDummy(t, "light", 1, NOW + Rules.STONE_SECONDS)
-check(t.weaponXp == 22, "камень кончился")
+check(t.weaponXp == 19, "камень кончился")
 t.dayXp = Rules.FULL_MINUTES * Rules.XP_PER_MINUTE
 Rules.hitDummy(t, "light", 1, NOW + 2 * Rules.STONE_SECONDS)
-check(t.weaponXp == 23 and Rules.isTired(t, NOW), "усталый манекен качает вчетверо слабее")
+check(t.weaponXp == 20 and Rules.isTired(t, NOW), "усталый манекен качает вчетверо слабее")
 check(not Rules.isTired(t, NOW + 86400), "на следующий день манекен отдохнул")
 check(Rules.isTired((function() t.dayXp = 1e6; return t end)(), NOW - 5 * 86400), "часы назад счётчик не сбрасывают")
 t = Schema.defaults().trials

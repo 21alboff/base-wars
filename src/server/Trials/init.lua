@@ -63,7 +63,6 @@ RequestEvent.Parent = remotes
 
 local heroRemotes = ReplicatedStorage:WaitForChild("HeroRemotes")
 local AttackEvent = heroRemotes:WaitForChild("Attack")
-local ActionEvent = heroRemotes:WaitForChild("Action")
 local HitEvent = heroRemotes:WaitForChild("Hit")
 
 local folder = Instance.new("Folder")
@@ -952,7 +951,7 @@ local function onDummyHit(player, s, index, kind, combo, damage)
 	local token = {}
 	spot.token = token
 	task.spawn(function()
-		local tilt = kind == "heavy" and 14 or 7
+		local tilt = combo == 3 and 12 or 7
 		for _, a in ipairs({ tilt, -tilt * 0.5, tilt * 0.2, 0 }) do
 			if not dummy.Parent or spot.token ~= token then
 				return
@@ -962,7 +961,7 @@ local function onDummyHit(player, s, index, kind, combo, damage)
 		end
 	end)
 	local pos = ground.Position + Vector3.new(0, 5, 0)
-	broadcast({ player }, dummy, pos, damage, kind == "heavy" and "heavy" or "light", nil, player)
+	broadcast({ player }, dummy, pos, damage, "light", nil, player)
 	if hit and hit.stone then
 		broadcast({ player }, dummy, pos + Vector3.new(0, 3, 0), 0, nil, "Точильный камень: прокачка ×2")
 	end
@@ -983,7 +982,7 @@ function Trials.enter(player)
 		return false
 	end
 	buildHub()
-	local s = { player = player, attack = { lastAttack = -math.huge, lastHeavy = -math.huge, combo = 0, chargeStart = nil } }
+	local s = { player = player, attack = { lastAttack = -math.huge, combo = 0 } }
 	for i in ipairs(hub.spots) do
 		if not spotOwner[i] then
 			spotOwner[i], s.spot = player, i
@@ -1051,7 +1050,7 @@ end
 -- не солдаты и не герои), а мы пропускаем всё, кроме своих целей.
 AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 	local s = sessions[player]
-	if not s or (kind ~= "light" and kind ~= "heavy") then
+	if not s or kind ~= "light" then
 		return
 	end
 	if typeof(targets) ~= "table" or #targets > 8 then
@@ -1064,23 +1063,11 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 	end
 	local st = s.attack
 	local now = os.clock()
-	local combo
-	if kind == "light" then
-		if now - st.lastAttack < H.light.time * (player:GetAttribute("AttackSpeed") or 1) * H.latencySlack then
-			return
-		end
-		combo = Combat.nextCombo(st.combo, now - st.lastAttack)
-		st.combo = combo
-	else
-		if not st.chargeStart or now - st.chargeStart < H.heavy.charge * H.latencySlack then
-			st.chargeStart = nil
-			return
-		end
-		st.chargeStart = nil
-		st.lastHeavy = now
-		combo = 0
-		st.combo = 0
+	if now - st.lastAttack < H.light.time * (player:GetAttribute("AttackSpeed") or 1) * H.latencySlack then
+		return
 	end
+	local combo = Combat.nextCombo(st.combo, now - st.lastAttack)
+	st.combo = combo
 	st.lastAttack = now
 
 	local falling = flags.falling == true and hum.FloorMaterial == Enum.Material.Air and Heroes.fallingNow(player)
@@ -1130,14 +1117,6 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 				end
 			end
 		end
-	end
-end)
-
-ActionEvent.OnServerEvent:Connect(function(player, action)
-	local s = sessions[player]
-	if s and action == "charge" then
-		-- пауза между сильными ударами та же, что в матче (Server.Heroes): отсчёт пойдёт с разрешённого момента
-		s.attack.chargeStart = math.max(os.clock(), s.attack.lastHeavy + H.heavy.gap * H.latencySlack)
 	end
 end)
 
