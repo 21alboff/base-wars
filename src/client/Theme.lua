@@ -214,7 +214,16 @@ local ourColor = setmetatable({}, { __mode = "k" })
 local plated = setmetatable({}, { __mode = "k" }) -- кнопка со знаком: тёмная плашка — это наш цвет, его не переводим
 local function keepColor(inst, role, after)
 	local function apply()
-		if applying[inst] or (ourColor[inst] and inst.BackgroundColor3 == ourColor[inst]) then
+		if applying[inst] then
+			return
+		end
+		if ourColor[inst] and inst.BackgroundColor3 == ourColor[inst] then
+			-- скрипт повторил тот же цвет: у кнопки со знаком он уходит на плитку, как и в первый раз
+			if plated[inst] and after then
+				applying[inst] = true
+				after(ourColor[inst])
+				applying[inst] = nil
+			end
 			return
 		end
 		if plated[inst] and inst.BackgroundColor3 == C.Plate then
@@ -1086,8 +1095,9 @@ function Theme.sign(btn)
 			plated[btn] = true
 		end
 		tile.BackgroundColor3 = accent[btn]
-		if btn.BackgroundColor3 ~= C.Plate then
-			btn.BackgroundColor3 = C.Plate
+		local plate = btn:GetAttribute("Selected") and accent[btn] or C.Plate
+		if btn.BackgroundColor3 ~= plate then
+			btn.BackgroundColor3 = plate
 		end
 	end
 	local function apply()
@@ -1155,8 +1165,9 @@ function Theme.sign(btn)
 			plated[btn] = true
 		end
 		tile.BackgroundColor3 = accent[btn]
-		if btn.BackgroundColor3 ~= C.Plate then
-			btn.BackgroundColor3 = C.Plate
+		local plate = btn:GetAttribute("Selected") and accent[btn] or C.Plate
+		if btn.BackgroundColor3 ~= plate then
+			btn.BackgroundColor3 = plate
 		end
 	end
 	apply()
@@ -1168,6 +1179,7 @@ function Theme.sign(btn)
 	return apply
 end
 -- Скрипт перекрасил кнопку со знаком (выбрано, недоступно): цвет уходит на плитку, плашка остаётся тёмной
+-- Выбранной вкладке (атрибут Selected, ставить до цвета) цвет достаётся целиком: одной плитки мало, выбор не виден
 local function signRecolor(btn, c)
 	if not plated[btn] or c == C.Plate then
 		return
@@ -1181,7 +1193,7 @@ local function signRecolor(btn, c)
 	if stackTile then
 		stackTile.BackgroundColor3 = c
 	end
-	btn.BackgroundColor3 = C.Plate
+	btn.BackgroundColor3 = btn:GetAttribute("Selected") and c or C.Plate
 end
 
 -- Герб расы на карточке выбора: надпись с именем расы, а её родитель — карточка. Герб стоит у правого края

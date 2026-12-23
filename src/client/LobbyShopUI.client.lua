@@ -345,6 +345,7 @@ refresh = function()
 	testSwitch.BackgroundColor3 = ProfileClient.test and Color3.fromRGB(110, 60, 60) or GREEN
 	list.CanvasSize = UDim2.fromOffset(0, (#shown + (testRow.Visible and 1 or 0)) * (ROW_H + ROW_GAP) + ((section == "looks" or section == "base") and 48 or 0))
 	for id, tab in pairs(tabs) do
+		tab.button:SetAttribute("Selected", id == section or nil) -- тема красит выбранную вкладку целиком
 		tab.button.BackgroundColor3 = id == section and Color3.fromRGB(150, 112, 40) or GREY
 		tab.button.Text = tab.name .. (id == dealSection and "\nскидка" or "")
 	end
