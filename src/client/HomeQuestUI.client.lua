@@ -354,18 +354,56 @@ for _, label in ipairs({ cardTitle, cardText }) do -- на узком телеф
 	label.TextScaled = true
 	make("UITextSizeConstraint", { MaxTextSize = 14, MinTextSize = 10 }, label)
 end
+-- Карточку можно свернуть касанием до стрелки с расстоянием. На телефоне она сворачивается и сама: новое задание
+-- видно CARD_TIME секунд, дальше экран свободен (снимок ilias: плашки закрывали полэкрана)
+local CARD_TIME = 10
+local cardSmall, cardUntil, cardFor = false, nil, nil
+local cardSign = text(card, "Sign", UDim2.fromOffset(20, 20), UDim2.new(1, -24, 0, 3), 18, Color3.fromRGB(190, 196, 210))
+cardSign.TextXAlignment = Enum.TextXAlignment.Center
+local cardTap = make("TextButton", { Name = "Tap", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "", ZIndex = 5 }, card)
 local function placeCard()
 	local w = UiFit.area(cardGui).X
+	local small = cardSmall and distance.Visible -- без цели сворачивать не до чего
+	cardTitle.Visible, cardText.Visible, bar.Visible = not small, not small, not small
+	pointer.Position, pointer.Size = UDim2.fromOffset(small and 2 or 6, small and 4 or 5), UDim2.fromOffset(small and 36 or 44, 36)
+	distance.Position = small and UDim2.fromOffset(38, 14) or UDim2.fromOffset(2, 42)
+	cardSign.Text = small and "+" or "–"
+	if small then
+		local home = player:GetAttribute("InHomeBase")
+		card.Size = UDim2.fromOffset(116, 44)
+		card.Position = home and UDim2.fromOffset(182, 6) or UDim2.fromOffset(8, 8)
+		cardSign.Position, cardSign.Visible = UDim2.new(1, -24, 0, 11), true
+		return
+	end
+	cardSign.Position = UDim2.new(1, -24, 0, 3)
 	if not player:GetAttribute("InHomeBase") then
 		-- в лобби сверху посередине строка поиска боя: карточка у левого края
 		card.Size = UDim2.fromOffset(w < 700 and 214 or 300, 70)
 		card.Position = UDim2.fromOffset(8, UiFit.compact(cardGui) and 8 or 12)
+		cardSign.Visible = card.Size.X.Offset >= 300 -- на узкой карточке место нужно заголовку
+		cardTitle.Size = UDim2.new(1, cardSign.Visible and -84 or -62, 0, 18)
 		return
 	end
-	-- слева плашка замка (до 312), по центру на компьютере, на телефоне сразу за плашкой
-	local size = math.min(300, w - 320 - 10)
-	card.Size = UDim2.fromOffset(size, 70)
-	card.Position = UiFit.compact(cardGui) and UDim2.fromOffset(320, 48) or UDim2.fromOffset(math.max(324, w / 2 - size / 2), 12)
+	-- слева кнопки «Замок» и «В лобби» (до 174): на компьютере карточка по центру, на телефоне сразу за ними
+	card.Size = UDim2.fromOffset(300, 70)
+	card.Position = UiFit.compact(cardGui) and UDim2.fromOffset(182, 6) or UDim2.fromOffset(math.max(182, w / 2 - 150), 6)
+	cardSign.Visible = true
+	cardTitle.Size = UDim2.new(1, -84, 0, 18)
+end
+cardTap.Activated:Connect(function()
+	cardSmall, cardUntil = not cardSmall, nil -- дальше решает игрок, до нового задания
+	placeCard()
+end)
+-- title: заголовок задания на экране, nil: карточки нет
+local function foldCard(title)
+	if title and title ~= cardFor then
+		cardFor, cardSmall = title, false
+		cardUntil = os.clock() + CARD_TIME
+	elseif cardUntil and os.clock() > cardUntil then
+		cardUntil = nil
+		cardSmall = UiFit.compact(cardGui) or UiFit.isTouch()
+	end
+	placeCard()
 end
 UiFit.onResize(cardGui, placeCard)
 player:GetAttributeChangedSignal("InHomeBase"):Connect(placeCard)
@@ -606,6 +644,7 @@ local function update()
 	end
 	local model = local_ and base:FindFirstChild(job.model) or nil
 	pointer.Visible, distance.Visible = target ~= nil, target ~= nil
+	foldCard(card.Visible and job.title or nil)
 	local away = target and (Vector3.new(target.X, root.Position.Y, target.Z) - root.Position).Magnitude or 0
 	distance.Text = string.format("%d м", math.floor(away + 0.5))
 	if target and away > 9 then
