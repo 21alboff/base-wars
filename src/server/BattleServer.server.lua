@@ -320,6 +320,21 @@ local function onSpawn(e)
 	e.bar = makeHealthBar(e.part, e.size[2] / 2 + 2, labelText)
 end
 
+-- Бойцы последнего решения армии: подпись золотая, чтобы игрок видел в бою, что дал его выбор
+local FRESH = Color3.fromRGB(255, 214, 110)
+local function markFresh(m)
+	for _, u in ipairs(m.units) do
+		if u.fresh and u.part then
+			u.fresh = nil
+			local gui = u.part:FindFirstChildOfClass("BillboardGui")
+			local label = gui and gui:FindFirstChildOfClass("TextLabel")
+			if label and m.players[u.side] then -- бойцов бота не красим: золотые — всегда чьё-то решение
+				label.TextColor3 = FRESH
+			end
+		end
+	end
+end
+
 local function onKill(e)
 	if e.kind == "building" then
 		if e.part then
@@ -590,6 +605,7 @@ local function sendState(m)
 					power = Army.multiplier(army),
 					choice = choice,
 					picks = army.picks,
+					pickLine = ArmyAdvice.packPicks(army.picks, army.level),
 				} or nil,
 				enemyArmyLevel = enemyArmy and enemyArmy.level or nil,
 				-- состав армии врага: он и так объявлен сообщением при каждом его новом уровне
@@ -700,7 +716,8 @@ local function income(m, side, amount)
 	return math.floor(amount * (def and def.incomeMult or 1) + 0.5)
 end
 
-local function processArmy(m)
+-- lastWave — номер последней вышедшей волны: подмога решений выходит с волны после неё
+local function processArmy(m, lastWave)
 	local changed = false
 	local now = os.clock()
 	for side = 1, 2 do
@@ -724,15 +741,19 @@ local function processArmy(m)
 				end
 			end
 			local voters = votersOf(m, side)
-			local picked = Army.resolve(st, now, voters)
+			local picked = Army.resolve(st, now, voters, lastWave or m.waveIndex)
 			if not picked then
 				break
 			end
 			changed = true
 			local opt = Config.Army.levels[st.level].options[picked]
 			local text = string.format("Армия получила %d уровень: %s.", st.level, opt.name)
+			if opt.repair then
+				Sim.repairTowers(m, side, opt.repair) -- полосы над башнями обновит обычный кадр боя
+			end
 			if m.players[side] then
-				m.messages[side] = text .. " Новые бойцы выйдут со следующей волной."
+				m.messages[side] = text .. (opt.repair and " Башни починены."
+					or opt.rush and string.format(" Подмога придёт на %d волны.", opt.rush.waves) or " Решение сработает со следующей волной.")
 			end
 			local enemy = 3 - side
 			if m.players[enemy] then
@@ -846,10 +867,11 @@ local function spawnWaves(m)
 		if not m.players[side] and not BotHero.has(side) then
 			Army.deposit(st, Config.Army.botFarmPerWave) -- запасной доход, если герой бота не встал
 		end
-		processArmy(m)
+		processArmy(m, m.waveIndex - 1)
 		Sim.spawnWave(m, side, Army.wave(st, m.waveIndex), Army.multiplier(st), Config.Army.maxAlivePerLane, Army.siegeMult(st))
 		Sim.hornWave(m, side)
 	end
+	markFresh(m)
 end
 
 -- Рог последнего рубежа стороны side на линии lane (игрок купил у гоблина или решил бот)

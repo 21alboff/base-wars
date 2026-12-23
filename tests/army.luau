@@ -30,7 +30,7 @@ check(Army.tryOpenChoice(st, 0), (P2 + 10) .. " золота: выбор отк�
 check(not Army.tryOpenChoice(st, 0), "второй раз не открывается")
 check(Army.resolve(st, 1, { "p1" }) == nil, "без голоса и до конца таймера выбор открыт")
 check(Army.vote(st, "p1", 2), "голос принят")
-check(not Army.vote(st, "p1", 3), "несуществующий вариант отклонён")
+check(not Army.vote(st, "p1", 4), "несуществующий вариант отклонён")
 check(Army.resolve(st, 1, { "p1" }) == 2, "выбран второй вариант")
 check(st.level == 2 and st.treasury == 10, "уровень 2, в казне остаток 10")
 check(#Army.wave(st, 2) == 12, "вторая лучница: 4 бойца на линию")
@@ -65,58 +65,66 @@ check(Army.resolve(st, 1, { "a", "b" }) == nil, "ждём второго игр�
 Army.vote(st, "b", 2)
 check(Army.resolve(st, 1, { "a", "b" }) == 2, "решает тот, кто сдал больше")
 check(st.level == 4, "уровень 4")
-local banners = 0
-for _, u in ipairs(Army.wave(st, 1)) do
-	if u.banner then
-		banners += 1
+-- Что делают решения: собираем армию из одного решения уровня
+local function with(level, find)
+	local s3 = Army.newState()
+	s3.level = level
+	for i, o in ipairs(A.levels[level].options) do
+		if find(o) then
+			s3.picks[level], s3.since = i, { [level] = 5 }
+			return s3, o
+		end
 	end
+	error("на уровне " .. level .. " нет такого решения")
 end
-check(banners == 3, "знаменосец на каждой линии")
+local function count(wave, ok)
+	local n = 0
+	for _, u in ipairs(wave) do
+		n += ok(u) and 1 or 0
+	end
+	return n
+end
+do
+	local s3, o = with(4, function(o) return o.rush end)
+	local size = #o.rush.add * 3
+	check(#Army.wave(s3, 5) == 9 and #Army.wave(s3, 6) == 9 + size, "подмога выходит со следующей волны")
+	check(#Army.wave(s3, 5 + o.rush.waves) == 9 + size and #Army.wave(s3, 6 + o.rush.waves) == 9, "и ровно заявленное число волн")
+	check(count(Army.wave(s3, 6), function(u) return u.fresh end) == size, "подмога помечена как новое решение")
+	local s4, o4 = with(3, function(o) return o.up and o.style == "defence" end)
+	check(count(Army.wave(s4, 1), function(u) return u.class == o4.up.class and u.fresh and u.hp == 1 + o4.up.hp end) == 6, "усилен только выбранный вид бойцов")
+	check(count(Army.wave(s4, 1), function(u) return u.class ~= o4.up.class and u.hp == 1 and not u.fresh end) == 3, "остальные прежние")
+	local s5 = with(5, function(o) return o.add and o.add[1].banner end)
+	check(count(Army.wave(s5, 1), function(u) return u.banner end) == 3, "знаменосец на каждой линии")
+	local s8 = with(8, function(o) return o.add and o.add[1].rotate end)
+	for w = 1, 3 do
+		check(count(Army.wave(s8, w), function(u) return u.rank == 4 and u.lane == w end) == 1
+			and count(Army.wave(s8, w), function(u) return u.rank == 4 end) == 1, "легенда одна на волну, линия " .. w)
+	end
+	local m = Sim.newMatch()
+	Sim.buildBases(m)
+	local t = m.towers[1][1]
+	t[1].hp, t[2].hp = 0, t[2].maxHp * 0.5
+	check(Sim.repairTowers(m, 1, 0.4) == 1 and t[1].hp == 0 and math.abs(t[2].hp - t[2].maxHp * 0.9) < 1e-6, "починка: павшая башня не встаёт")
+	Sim.repairTowers(m, 1, 1)
+	check(t[2].hp == t[2].maxHp, "починка не выше полной прочности")
+end
 
--- До 9 уровня: легенда одна на волну, ветераны, бонус +10%
+-- На каждом уровне три решения: атака, ровно, оборона
+for lv = 2, 9 do
+	local o = A.levels[lv].options
+	check(#o == 3 and o[1].style == "attack" and o[2].style == "balance" and o[3].style == "defence" and A.levels[lv].ask ~= nil, "три решения на уровне " .. lv)
+end
 local full = Army.newState()
-local picks = { [2] = 1, [3] = 2, [4] = 1, [5] = 1, [6] = 1, [7] = 2, [8] = 1, [9] = 1 }
 for lv = 2, 9 do
 	Army.deposit(full, A.levels[lv].price, "p")
 	check(Army.tryOpenChoice(full, 0), "выбор уровня " .. lv)
-	Army.vote(full, "p", picks[lv])
+	Army.vote(full, "p", 3)
 	Army.resolve(full, 0, { "p" })
 end
-check(full.level == 9 and full.treasury == 0, "9 уровень за 1150")
+check(full.level == 9 and full.treasury == 0, "9 уровень")
 Army.deposit(full, 1000, "p")
 check(not Army.tryOpenChoice(full, 0), "выше 9 уровня не растёт")
-local wave = Army.wave(full, 1)
-local legends, lanes = 0, {}
-for _, u in ipairs(wave) do
-	if u.rank == 4 then
-		legends += 1
-		lanes[u.lane] = true
-	end
-end
-check(legends == 1 and lanes[1], "легенда одна на волну, первая волна по верхней линии")
-for _, u in ipairs(Army.wave(full, 2)) do
-	if u.rank == 4 then
-		check(u.lane == 2, "вторая волна: легенда по центру")
-	end
-end
-check((#wave - 1) / 3 == 10, "на 9 уровне 10 бойцов на линию плюс легенда")
-check(math.abs(Army.multiplier(full) - (1 + 8 * 0.06 + 0.10)) < 1e-9, "сила 9 уровня 158%")
-
--- Ветераны: рекруты становятся рангом II
-local vet = Army.newState()
-for lv = 2, 8 do
-	Army.deposit(vet, A.levels[lv].price, "p")
-	Army.tryOpenChoice(vet, 0)
-	Army.vote(vet, "p", lv == 8 and 2 or 1)
-	Army.resolve(vet, 0, { "p" })
-end
-local recruits = 0
-for _, u in ipairs(Army.wave(vet, 1)) do
-	if u.rank == 1 then
-		recruits += 1
-	end
-end
-check(recruits == 0, "ветераны: рекрутов не осталось")
+check(math.abs(Army.multiplier(full) - (1 + 8 * 0.06)) < 1e-9, "сила 9 уровня")
 
 ------------------------------------------------------------------
 -- Полный матч волнами: бот против бота

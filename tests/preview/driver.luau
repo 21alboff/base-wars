@@ -2109,7 +2109,7 @@ if SCENARIO == "lobby" then
 	at(66, function()
 		-- Аня сдала 30 золота: открылся выбор 2 уровня
 		local s = last("State", A, function(d) return d.army and d.army.choice ~= nil end)
-		check("Ане открылся выбор нового бойца", s ~= nil and s.army.choice.level == 2 and #s.army.choice.options == 2)
+		check("Ане открылся выбор решения", s ~= nil and s.army.choice.level == 2 and #s.army.choice.options == 3)
 		local id = last("State", A).matchId
 		ArmyChoice:__fire(A, 2, id + 1)
 		check("выбор с чужим номером матча не принят", (last("State", A).army.choice or {}).myVote == nil)

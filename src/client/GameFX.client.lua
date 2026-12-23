@@ -581,7 +581,7 @@ local function celebrateArmy(level, pickName)
 		table.insert(parts, string.format("+%d%% силы", math.floor(perLevel * 100 + 0.5)))
 	end
 	if pickName then
-		table.insert(parts, "новые бойцы: " .. pickName)
+		table.insert(parts, "решение: " .. pickName)
 	end
 	banner("АРМИЯ · " .. level .. " УРОВЕНЬ", table.concat(parts, " · "), GOLD, 0.3, 2.2, true)
 	playPing()
@@ -607,7 +607,7 @@ local function warnEnemyArmy(level)
 end
 
 local matchId, myLevel, enemyLevel = nil, nil, nil
-local lastVote = nil -- { level, index }: за какого бойца игрок голосовал в последнем окне выбора
+local lastVote = nil -- { level, index }: за какое решение игрок голосовал в последнем окне выбора
 StateEvent.OnClientEvent:Connect(function(s)
 	if type(s) ~= "table" then
 		return

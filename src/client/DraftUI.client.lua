@@ -196,7 +196,7 @@ local function sendChoice(index)
 	end
 end
 
--- Выбор нового бойца и просмотр следующего уровня: окно рисует ArmyChoice, числа считает ArmyAdvice
+-- Выбор решения и просмотр следующего уровня: окно рисует ArmyChoice, числа считает ArmyAdvice
 local ArmyChoice = require(script.Parent:WaitForChild("ArmyChoice"))
 local choiceWindow = ArmyChoice.new(gui, {
 	Theme = Theme,
@@ -232,12 +232,11 @@ refreshChoice = function()
 		preview = c == nil,
 		side = state.side or 1,
 		level = level,
-		options = Advice.options(level, enemy),
-		trialCount = Config.Army.trialCount,
+		ask = Config.Army.levels[level].ask,
+		options = Advice.options(level, Advice.stateOf(a.level, a.pickLine), enemy, state.myTowers, intel and intel.towers[state.side or 1]),
 		lanes = lanes, problem = problem,
-		myTowers = state.myTowers, enemyTowers = state.enemyTowers,
 		myVote = c and c.myVote,
-		foot = c and ("Боец выйдет со следующей волной. Не выберете — возьмём первого." .. (isTouch() and "" or " Клавиши 1 и 2."))
+		foot = c and ("Не выберете — возьмём первое решение." .. (isTouch() and "" or " Клавиши 1, 2 и 3."))
 			or "Выбор откроется, когда казна наберёт нужное золото.",
 	})
 	if c == nil then
@@ -355,7 +354,7 @@ for _, attr in ipairs({ "HeroLevel", "Shards", "Potions" }) do
 end
 refreshPocket()
 
--- Клавиши 1 и 2 выбирают вариант, пока открыт выбор; T — посмотреть следующий уровень заранее
+-- Клавиши 1, 2 и 3 выбирают решение, пока открыт выбор; T — посмотреть следующий уровень заранее
 game:GetService("UserInputService").InputBegan:Connect(function(input, processed)
 	if processed then
 		return
@@ -371,6 +370,8 @@ game:GetService("UserInputService").InputBegan:Connect(function(input, processed
 		sendChoice(1)
 	elseif input.KeyCode == Enum.KeyCode.Two then
 		sendChoice(2)
+	elseif input.KeyCode == Enum.KeyCode.Three then
+		sendChoice(3)
 	end
 end)
 

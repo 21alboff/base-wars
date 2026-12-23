@@ -44,7 +44,8 @@ gui.Parent = playerGui
 local Army = ArmyReal.new(Config)
 local A = AdviceReal.new(Config, ArmyPowerReal, Army)
 local LEVEL, PREVIEW, VOTE = %d, %s, %s
-local foe = A.stateOf(LEVEL - 1, string.sub("21212112", 1, LEVEL - 2))
+local foe = A.stateOf(LEVEL - 1, string.sub("21321321", 1, LEVEL - 2))
+local me = A.stateOf(LEVEL - 1, string.sub("12312312", 1, LEVEL - 2))
 local lanes = %s
 if SIDE == 2 then
 	for _, l in ipairs(lanes) do l[1], l[2] = l[2], l[1] end
@@ -52,9 +53,9 @@ end
 local mine, theirs = %s, %s
 local list, problem = A.battle(SIDE, lanes, mine, theirs)
 local win = ArmyChoice.new(gui, { Theme = ThemeReal, onPick = function() end, onClose = function() end })
-win.show({ preview = PREVIEW, side = SIDE, level = LEVEL, options = A.options(LEVEL, foe), trialCount = Config.Army.trialCount, lanes = list, problem = problem,
-	myTowers = mine, enemyTowers = theirs, myVote = VOTE,
-	foot = PREVIEW and "Выбор откроется, когда казна наберёт нужное золото." or "Боец выйдет со следующей волной. Не выберете — возьмём первого." .. (TOUCH and "" or " Клавиши 1 и 2.") })
+win.show({ preview = PREVIEW, side = SIDE, level = LEVEL, ask = Config.Army.levels[LEVEL].ask, options = A.options(LEVEL, me, foe, mine), lanes = list, problem = problem,
+	myVote = VOTE,
+	foot = PREVIEW and "Выбор откроется, когда казна наберёт нужное золото." or "Не выберете — возьмём первое решение." .. (TOUCH and "" or " Клавиши 1, 2 и 3.") })
 win.setClock(PREVIEW and "В казне 20 из 56" or "Осталось 12 с")
 local compact = UiFitReal.compact(gui)
 win.layout(compact)

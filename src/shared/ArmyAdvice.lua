@@ -1,25 +1,11 @@
 -- ModuleScript "ArmyAdvice" -> ReplicatedStorage.Shared
--- Подсказки к прокачке армии: как идёт бой на линиях, где главная проблема и что даст каждый боец.
+-- Подсказки к прокачке армии: как идёт бой на линиях, где главная проблема и что изменит каждое решение.
 -- Чистая логика без Instance (проверяет tests/armyadvice.luau), рисует её Client/ArmyChoice.
 --
--- «Советуем» — не догадка, а замер: Config.Army.trials, его считает tests/armyvalue.luau. Прибавку силы по
--- формуле ArmyPower карточка нарочно не показывает: формула не знает дальности и скорости и спорит с замером
--- (знаменосец по ней сильнее лучницы, а в боях слабее).
+-- Совета, какое решение лучше, нарочно нет: игрок видит последствия каждого и решает сам. Сила считается той же
+-- формулой, что полоса «мы против них» и мини-карта (ArmyPower): здоровье бойцов волны и их урон в секунду.
 
 local ArmyAdvice = {}
-
--- Зачем нужен боец: одна строка на карточке
-ArmyAdvice.ROLE = {
-	Spear = "Стоит впереди и держит удар, пока стреляют лучницы",
-	Archer = "Бьёт издалека из-за спин копейщиков",
-	Cavalry = "Быстрее всех, но добегает до врага первым и дерётся один",
-	Siege = "Ломает башни издалека, в бою с солдатами слабое",
-	banner = "Копейщик со знаменем: свои рядом бьют на 10% сильнее",
-	veterans = "Рекруты, которые уже выходят в волне, станут рангом II",
-	legend = "Самый сильный боец, но один на волну: линии по очереди",
-}
--- кого бьёт боец с бонусом, дательный падеж
-local AGAINST = { Spear = "копейщикам", Archer = "лучницам", Cavalry = "всадникам", Siege = "осадным орудиям" }
 
 -- Выбранные варианты одной строкой: «2121» — уровни 2, 3, 4, 5. Таблица с номерами от 2 по сети
 -- доходит не всегда (первого номера в ней нет), строка доходит как есть.
@@ -46,61 +32,76 @@ function ArmyAdvice.new(Config, ArmyPower, Army)
 		return st
 	end
 
-	-- Сколько бойцов каждого класса выходит за одну волну на все линии
-	function M.count(st)
-		local count = {}
-		for _, u in ipairs(Army.wave(st, 1)) do
-			count[u.class] = (count[u.class] or 0) + 1
+	-- Волна армии в числах: power — сила как на мини-карте, hp — здоровье, dmg — урон по бойцам в секунду
+	-- (near — вблизи, far — издали), siege — урон по башням в секунду
+	function M.measure(st, waveIndex)
+		local mult, siegeMult = Army.multiplier(st), Army.siegeMult(st)
+		local r = { hp = 0, dmg = 0, near = 0, far = 0, siege = 0 }
+		for _, u in ipairs(Army.wave(st, waveIndex or 1)) do
+			local cls = Config.Classes[u.class]
+			local k = Config.Ranks[u.rank].mult * mult
+			local dps = cls.dmg * k * u.dmg / cls.cooldown
+			r.hp += cls.hp * k * u.hp
+			r.dmg += dps
+			local reach = cls.range > 6 and "far" or "near"
+			r[reach] += dps
+			r.siege += dps * cls.buildingMult * u.building * siegeMult
 		end
-		return count
+		r.power = ArmyPower.of(r.hp, r.dmg)
+		return r
 	end
 
-	-- Карточки уровня level: { name, class, veterans, role, amount, versus, wins, best }
-	-- wins — в скольких пробных боях этот вариант лучше другого (Config.Army.trials), best — советуем его;
-	-- enemy — армия врага (M.stateOf) или nil
-	function M.options(level, enemy)
+	-- Башни стороны целиком: доля прочности сейчас и после починки. fractions — доля по линиям,
+	-- alive[линия][1..4] — какие башни целы (сводка Intel): павшие починка не поднимает.
+	local function towers(fractions, alive, repair)
+		local now, after = 0, 0
+		for lane = 1, 3 do
+			local f = fractions and fractions[lane] or 1
+			local n = 0
+			for i = 1, 4 do
+				if f > 0 and (not alive or alive[lane][i]) then
+					n += 1
+				end
+			end
+			now += f / 3
+			after += math.max(f, math.min(n / 4, f + (repair or 0) * n / 4)) / 3
+		end
+		return math.floor(now * 100 + 0.5), math.floor(after * 100 + 0.5)
+	end
+
+	-- Три карточки уровня level: что изменит каждое решение. mine и enemy — армии сторон сейчас (M.stateOf).
+	-- Карточка: name, style, icon, text, term — надолго ли; power = { сейчас, станет } — наша доля силы против волны
+	-- врага в процентах; hp, near, far, siege — прибавка к своей волне в процентах; towers = { сейчас, станет }
+	function M.options(level, mine, enemy, myTowers, myAlive)
 		local lv = A.levels[level]
 		if not lv then
 			return {}
 		end
-		local foe = enemy and M.count(enemy) or nil
-		local trials = A.trials and A.trials[level]
+		local now, foe = M.measure(mine), M.measure(enemy or Army.newState(1))
 		local list = {}
 		for i, o in ipairs(lv.options) do
-			local add = o.add
-			local card = {
-				name = o.name,
-				class = add and add.class or nil,
-				veterans = o.veterans == true,
-				wins = trials and trials[i] or nil,
-				best = trials ~= nil and trials[i] > trials[3 - i],
+			local st = Army.newState(1)
+			st.level, st.picks, st.since = level, table.clone(mine.picks), { [level] = 0 }
+			st.picks[level] = i
+			local new = M.measure(st)
+			local function gain(key)
+				return math.floor((new[key] / now[key] - 1) * 100 + 0.5)
+			end
+			local t0, t1 = towers(myTowers, myAlive, o.repair)
+			list[i] = {
+				name = o.name, style = o.style, icon = o.icon, text = o.text,
+				term = o.rush and string.format("Подмога на %d волны", o.rush.waves) or o.repair and "Починка сразу, один раз" or "Навсегда",
+				power = { (ArmyPower.percent(now.power, foe.power)), (ArmyPower.percent(new.power, foe.power)) },
+				hp = gain("hp"), near = gain("near"), far = gain("far"), siege = gain("siege"),
+				towers = { t0, t1 },
 			}
-			if o.veterans then
-				card.role = ArmyAdvice.ROLE.veterans
-				card.amount = "Вся волна"
-			elseif add.rotate then
-				card.role = ArmyAdvice.ROLE.legend
-				card.amount = "+1 на волну"
-			else
-				card.role = add.banner and ArmyAdvice.ROLE.banner or ArmyAdvice.ROLE[add.class]
-				card.amount = "+1 на каждую линию"
-			end
-			local target = add and Config.Classes[add.class].strongVs
-			if target then
-				local n = foe and foe[target] or 0
-				card.versus = string.format("Урон ×%s по %s", (string.gsub(tostring(Config.CounterMult), "%.", ",")), AGAINST[target])
-					.. (foe and (n > 0 and string.format(", у врага их %d", n) or ", у врага их нет") or "")
-			elseif add and add.class == "Siege" then
-				card.versus = string.format("Урон ×%d по башням и воротам", Config.Classes.Siege.buildingMult)
-			end
-			list[i] = card
 		end
 		return list
 	end
 
 	-- Картина боя по линиям. lanes[линия] = { сила стороны 1, сила стороны 2 } (сводка Intel),
 	-- myTowers и enemyTowers — доля прочности башен линии (0 — пали все).
-	-- Возвращает линии { mine, theirs, share, leader } и problem = { lane, kind, text }:
+	-- Возвращает линии { mine, theirs, share, leader, percent } и problem = { lane, kind, text }:
 	--   hold — враг давит; open — наши ворота открыты; stuck — мы сильнее, но стоят башни; even — ровно; calm — бойцов нет
 	function M.battle(side, lanes, myTowers, enemyTowers)
 		local out, enemy = {}, 3 - side
@@ -109,7 +110,7 @@ function ArmyAdvice.new(Config, ArmyPower, Army)
 			local pair = lanes and lanes[lane] or { 0, 0 }
 			local mine, theirs = pair[side] or 0, pair[enemy] or 0
 			local share, leader = ArmyPower.share(mine, theirs), ArmyPower.leader(mine, theirs)
-			out[lane] = { mine = mine, theirs = theirs, share = share, leader = leader }
+			out[lane] = { mine = mine, theirs = theirs, share = share, leader = leader, percent = (ArmyPower.percent(mine, theirs)) }
 			any = any or mine + theirs > 0
 			local my, their = myTowers and myTowers[lane] or 1, enemyTowers and enemyTowers[lane] or 1
 			if leader < 0 then

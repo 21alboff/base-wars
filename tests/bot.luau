@@ -86,22 +86,19 @@ end
 do
 	local w = Brain.world(Geo, 1)
 	local hard = Brain.create({ side = 1, difficulty = "hard", world = w, rng = seeded(4) })
-	-- у врага одни всадники: против них копейщик (3 уровень: копейщик или всадник)
-	local wave = {}
-	for _ = 1, 9 do
-		table.insert(wave, { class = "Cavalry", rank = 1, lane = 1 })
+	local B = Config.Bot
+	for lv = 2, Army.maxLevel() do
+		local opts = A.levels[lv].options
+		check(Brain.pick(hard, lv, opts, 8, 12) == B.planBehind[lv], "сложный бот без башен берёт решение для отстающего, уровень " .. lv)
+		check(Brain.pick(hard, lv, opts, 12, 8) == B.planAhead[lv], "сложный бот добивает, когда башен у врага меньше, уровень " .. lv)
+		check(Brain.pick(hard, lv, opts, 12, 12) == B.plan[lv], "поровну — обычный план, уровень " .. lv)
+		for _, plan in ipairs({ B.plan, B.planBehind, B.planAhead }) do
+			check(opts[plan[lv]] ~= nil, "в плане бота есть решение уровня " .. lv)
+		end
 	end
-	check(Brain.pick(hard, 3, A.levels[3].options, wave, 6) == 1, "сложный бот против всадников берёт копейщика")
-	-- у врага одни копейщики: всадник от копий проигрывает, лучница их не боится
-	local spears = {}
-	for _ = 1, 9 do
-		table.insert(spears, { class = "Spear", rank = 1, lane = 1 })
-	end
-	check(Brain.pick(hard, 3, A.levels[3].options, spears, 6) == 1, "сложный бот против копейщиков не берёт всадника")
-	check(Brain.pick(hard, 8, A.levels[8].options, spears, 6) ~= nil, "8 уровень выбирается")
 	local normal = Brain.create({ side = 1, difficulty = "normal", world = w, rng = seeded(4) })
 	for lv = 2, Army.maxLevel() do
-		local p = Brain.pick(normal, lv, A.levels[lv].options, wave, 6)
+		local p = Brain.pick(normal, lv, A.levels[lv].options, 12, 12)
 		check(A.levels[lv].options[p] ~= nil, "средний бот выбирает существующий вариант на уровне " .. lv)
 	end
 end

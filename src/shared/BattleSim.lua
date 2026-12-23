@@ -811,8 +811,23 @@ function BattleSim.new(Config)
 		return n
 	end
 
+	-- Починка решения армии: живым башням стороны возвращается доля share их полной прочности. Павшие не встают.
+	-- Возвращает, сколько башен починено.
+	function Sim.repairTowers(m, side, share)
+		local n = 0
+		for lane = 1, 3 do
+			for _, t in ipairs(m.towers[side][lane]) do
+				if t.hp > 0 and t.hp < t.maxHp then
+					t.hp = math.min(t.maxHp, t.hp + t.maxHp * share)
+					n += 1
+				end
+			end
+		end
+		return n
+	end
+
 	-- Волна выходит из своих ворот: колонна по двое, стрелки и осадные у стены, ближний бой впереди.
-	-- wave — список { class, rank, lane, banner }; mult — сила армии; cap — предел живых на линию.
+	-- wave — список { class, rank, lane, banner, fresh, hp, dmg, building } (Army.wave); mult — сила армии; cap — предел живых на линию.
 	-- Возвращает, сколько бойцов вышло.
 	function Sim.spawnWave(m, side, wave, mult, cap, siege)
 		local spawned = 0
@@ -846,6 +861,12 @@ function BattleSim.new(Config)
 				local x = baseX(side, gx - 10 - row * 4)
 				local z = Sim.laneZ(lane, x) + (col - 0.5) * 3.6
 				local u = spawnUnit(m, side, it.class, it.rank, lane, x, z, false, mult, siege)
+				-- прибавки решений армии (Army.wave)
+				u.hp *= it.hp or 1
+				u.maxHp = u.hp
+				u.dmg *= it.dmg or 1
+				u.buildingMult *= it.building or 1
+				u.fresh = it.fresh
 				if it.banner then
 					u.banner = true
 					table.insert(m.banners, u)
