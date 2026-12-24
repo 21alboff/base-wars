@@ -7160,8 +7160,16 @@ if SCENARIO == "ui" then
 		for _, p in ipairs(hud) do
 			inside(p[1], p[2])
 		end
-		-- мини-карта прячется, пока герой за пушкой: проверяем её отдельно, без пушки
 		local mapParts = { { find("BattleMap", "MiniMap"), "мини-карта" }, { find("BattleMap", "Graph"), "график силы" } }
+		-- стрелок за пушкой видит другие линии: мини-карта на месте, открывает большую карту и ничего не закрывает
+		if touch then
+			local map = mapParts[1][1]
+			if not shown(map) or not shown(map:FindFirstChildOfClass("TextButton")) then
+				bad("за пушкой нет мини-карты или касание её не открывает")
+			end
+			inside(map, "мини-карта за пушкой")
+			apart({ mapParts[1], { find("LaneDefenseUI", "Stand"), "«Встать»" }, { find("LaneDefenseUI", "CannonLabel"), "надпись пушки" }, { find("BattleUI", "Header"), "плашка хода" } })
+		end
 		-- телефон: у карты маленькая плашка с иконками (просьба ilias: строка во весь экран закрывала бой),
 		-- панель армии только в раскрытой плашке
 		if compact then
