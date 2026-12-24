@@ -60,7 +60,7 @@ local KnockEvent = makeRemote("Knock") -- сервер -> жертва: { veloci
 local ShopEvent = makeRemote("Shop") -- клиент -> сервер: id товара в лавке гоблина
 local SkillEvent = makeRemote("Skill") -- клиент -> сервер: ("use", слот, точка прицела) / ("pick", слот, "A"|"B")
 local ClassEvent = makeRemote("ChooseClass") -- клиент -> сервер: класс героя перед матчем
-local StaffEvent = makeRemote("StaffBolt") -- сервер -> все: заряд посоха мага летит (attacker, from, to, big): big — третий удар серии
+local StaffEvent = makeRemote("StaffBolt") -- сервер -> все: заряд посоха мага летит (attacker, from, to, big, forks): big — третий удар серии, forks — точки остальных задетых
 
 ------------------------------------------------------------------
 -- Состояние героев
@@ -1265,7 +1265,7 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 	end
 	local hitCount = 0
 	local struck = false -- взмах уже ранил существо
-	local boltTo = nil
+	local boltTo, forks = nil, {} -- куда летит заряд и куда идут его ответвления: остальные задетые посохом
 
 	local seen = {}
 	for _, target in ipairs(targets) do
@@ -1303,7 +1303,11 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 				if hitAt then
 					hitCount += 1
 					local dir = unitOr(offset, look)
-					boltTo = boltTo or hitAt -- заряд у наблюдателей летит в первую цель
+					if not boltTo then
+						boltTo = hitAt -- заряд у наблюдателей летит в первую цель
+					elseif weapon then
+						table.insert(forks, hitAt)
+					end
 					if Creeps.isCreep(target) then
 						local amount, lucky = Skills.modifyOutgoing(player, target, damage, root.Position)
 						local dealt, note = Creeps.damage(target, amount, player, dir, knock, sprint, { knockMult = knockMult })
@@ -1345,7 +1349,7 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 
 	if weapon then
 		-- Один летящий заряд на выстрел, как у самого стрелка (он рисует свой сразу при нажатии):
-		-- в первую цель, а при промахе — на всю дальность посоха
+		-- в первую цель, к остальным задетым от него отходят тонкие нити (forks), а при промахе — на всю дальность посоха
 		local to = boltTo
 		if not to then
 			-- промах: заряд гаснет о стену тем же лучом, что у стрелка (Shared.Sight, отчёт dot 95)
@@ -1353,7 +1357,7 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 		end
 		for _, other in ipairs(Players:GetPlayers()) do
 			if other ~= player then
-				StaffEvent:FireClient(other, player, root.Position, to, finisher)
+				StaffEvent:FireClient(other, player, root.Position, to, finisher, forks)
 			end
 		end
 	end

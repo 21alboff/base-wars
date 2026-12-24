@@ -565,15 +565,20 @@ end
 -- чтобы дальний бой было видно (замечание ilias: «у мага должна быть дальняя атака»).
 -- Свой выстрел рисуем сразу при нажатии, чужие приходят с сервера (StaffBolt).
 ------------------------------------------------------------------
+local forkLandsAt = {} -- [цель] = когда до неё долетит нить от своего последнего заряда
 local staffLandsAt = 0 -- когда свой последний заряд долетит
 local STAFF_SPEED = Show.STAFF_SPEED
 
 -- power — номер удара серии: третий крупнее и ярче; miss — цели нет, заряд гаснет в воздухе
-local function staffShot(from, to, power, miss)
+-- forks — точки остальных задетых: к ним от заряда отходят нити
+local function staffShot(from, to, power, miss, forks)
 	SoundBank.at("StaffCast", from, { near = 14, far = 140, life = 1, pitch = power == 3 and 0.85 or 1 })
 	local cam = workspace.CurrentCamera
 	if cam and (cam.CFrame.Position - from).Magnitude < 220 then
 		Show.staffShot(from, to, power, miss)
+		for _, at in ipairs(forks or {}) do
+			Show.staffFork(from, to, at)
+		end
 	end
 end
 
@@ -592,7 +597,7 @@ local function shootStaff(targets, power)
 	local reach = reachNow()
 	local from = Sight.muzzle(root.Position, staffTip(), { character }, player:GetAttribute("MatchSide"))
 	local look = root.CFrame.LookVector
-	local best, bestD, victim = nil, math.huge, nil
+	local hits = {} -- { точка попадания, расстояние, цель }
 	for _, t in ipairs(targets) do
 		local troot = t:FindFirstChild("HumanoidRootPart") or t.PrimaryPart
 		if troot then
@@ -606,18 +611,34 @@ local function shootStaff(targets, power)
 			-- стена — тем же лучом, что на сервере (Shared.Sight.shotAt: по прямой от навершия к цели)
 			-- порядок целей как у сервера (Heroes.nearestFirst): ближайшая по прямой в 3D (отчёт dot 105)
 			local d3 = (troot.Position - root.Position).Magnitude
-			if d3 < bestD and d <= reach + 2 and level and ahead then
+			if d <= reach + 2 and level and ahead then
 				local hitAt = Sight.shotAt(root.Position, troot.Position, { character, t }, player:GetAttribute("MatchSide"))
 				if hitAt then
-					best, bestD, victim = hitAt, d3, t
+					table.insert(hits, { hitAt, d3, t })
 				end
 			end
+		end
+	end
+	table.sort(hits, function(a, b)
+		return a[2] < b[2]
+	end)
+	local best, victim = hits[1] and hits[1][1], hits[1] and hits[1][3]
+	-- посох задевает нескольких: столько же, сколько на сервере
+	local w = weapon()
+	local forks = {}
+	table.clear(forkLandsAt)
+	for i = 2, math.min(#hits, w and (power == 3 and w.finisherTargets or w.targets) or 1) do
+		local at, t = hits[i][1], hits[i][3]
+		table.insert(forks, at)
+		forkLandsAt[t] = os.clock() + (at - from).Magnitude / STAFF_SPEED
+		if not Players:GetPlayerFromCharacter(t) then
+			Punch.expect(t, forkLandsAt[t])
 		end
 	end
 	local flatLook = Vector3.new(look.X, 0, look.Z).Unit
 	-- промах: заряд гаснет о стену там же, где его остановит сервер (отчёт dot 95)
 	local to = best or Sight.shotEnd(root.Position, root.Position + flatLook * reach, { character }, player:GetAttribute("MatchSide"))
-	staffShot(from, to, power, best == nil)
+	staffShot(from, to, power, best == nil, forks)
 	feel("CombatFeel", "Kick", 0, power == 3 and 2.2 or 1.2, power == 3 and -3 or -1.5) -- отдача: взгляд чуть вверх
 	local flight = (to - from).Magnitude / STAFF_SPEED
 	staffLandsAt = os.clock() + flight
@@ -631,7 +652,7 @@ local function shootStaff(targets, power)
 	end
 end
 
-StaffEvent.OnClientEvent:Connect(function(attacker, from, to, big)
+StaffEvent.OnClientEvent:Connect(function(attacker, from, to, big, forks)
 	if attacker == player or typeof(from) ~= "Vector3" or typeof(to) ~= "Vector3" then
 		return
 	end
@@ -639,7 +660,7 @@ StaffEvent.OnClientEvent:Connect(function(attacker, from, to, big)
 	local staff = c and c:FindFirstChild("HeroSword")
 	local orb = staff and staff:FindFirstChild("Orb")
 	-- от героя игрока — из навершия его посоха; от бота (attacker = nil) сервер уже прислал точку навершия
-	staffShot(orb and orb.Position or (attacker and from + Vector3.new(0, 1.5, 0) or from), to, big == true and 3 or 1)
+	staffShot(orb and orb.Position or (attacker and from + Vector3.new(0, 1.5, 0) or from), to, big == true and 3 or 1, false, type(forks) == "table" and forks or nil)
 end)
 
 ------------------------------------------------------------------
@@ -1353,7 +1374,7 @@ HitEvent.OnClientEvent:Connect(function(data)
 	local wait = 0
 	if ranged then
 		-- заряд посоха ещё летит: цифра и вспышка ждут его
-		wait = own and staffLandsAt - now or aroot and (data.position - aroot.Position).Magnitude / STAFF_SPEED or 0
+		wait = own and (data.target and forkLandsAt[data.target] or staffLandsAt) - now or aroot and (data.position - aroot.Position).Magnitude / STAFF_SPEED or 0
 		wait = math.clamp(wait, 0, 0.4)
 		Punch.expect(data.target, now + wait)
 	end
