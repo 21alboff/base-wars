@@ -9,6 +9,7 @@ local giantView = (LOOK == "Creep_Golem" or LOOK == "Creep_Troll") and 4.4 or ni
 local V3 = Vector3.new
 local KIND = ({ Creep_Wolf = "Wolf", Creep_WolfLeader = "WolfLeader", Creep_Boar = "Boar", Creep_Golem = "Golem", Creep_Troll = "Troll" })[LOOK]
 local spec = Config.Creeps[KIND]
+spec.scale = require("TrialRules").Monsters[KIND].scale -- рост как на Арене
 Fx.setGround(function()
 	return 0
 end)
@@ -285,7 +286,7 @@ local function scene(name, title, length, plays, hero, beast, track, drive)
 		Fx.step(__NOW)
 		local class, pose, blade, at = hero(t)
 		bodyFrame("x", pose, blade, class, at)
-		creature(__NOW < white)
+		creature(__NOW < white or __NOW < (WHITE or 0))
 		if track then
 			local pos, look, fov = track(t)
 			camera(pos, look)
@@ -621,3 +622,198 @@ for _, level in ipairs(LEVELS[KIND]) do
 	scene(id .. ".fight", title .. ": удар в бою", len, plays, hero, beast)
 end
 Creep.arena(nil)
+
+------------------------------------------------------------------
+-- Настоящий бой: думает Server.Trials.Monsters, герой ходит и бьёт, камера за спиной игрока
+------------------------------------------------------------------
+-- Ноги Humanoid здесь приблизительные: разгон и разворот к направлению бега, как у Roblox с AutoRotate.
+local DUEL = {
+	Wolf = { 1, "Wolf" }, WolfLeader = { 4, "WolfLeader" }, Boar = { 3, "Boar" }, Golem = { 5, "Golem" }, Troll = { 6, "Troll" },
+}
+local function duel(name, title, length, plan)
+	local Monsters = require("Monsters")
+	local level, id = DUEL[KIND][1], DUEL[KIND][2]
+	local mspec = Rules.Monsters[id]
+	Creep.arena(level)
+	local later, delayWas = {}, task.delay
+	task.delay = function(t, f)
+		table.insert(later, { __NOW + t, f })
+	end
+	local lift = require("TrialBosses").CameraLift[level] or 0
+	local x, z, yaw, vx, vz = 0, -20, math.pi, 0, 0
+	local goal
+	local hum = { Health = 1e6, MaxHealth = 1e6, WalkSpeed = mspec.speed, AutoRotate = true }
+	function hum:MoveTo(p)
+		goal = p
+	end
+	function hum:TakeDamage() end
+	local folder = Instance.new("Folder")
+	folder.Parent = workspace
+	local m = {
+		kind = id, spec = mspec, model = model, root = root, hum = hum, head = model.Head, headColor = model.Head.Color, folder = folder,
+		floorY = 0, pack = {}, flank = 0, nextAttack = 0, stunUntil = 0, exposedUntil = 0, retreatUntil = 0, backAt = 0, arcUntil = __NOW + 3, lastHurt = 0, hits = {},
+		steadyUntil = 0, attacks = 0, dead = false, stand = stand, hold = {}, airUntil = 0,
+	}
+	m.pack[1] = m
+	m.center, m.leash = V3(0, 0, -3), 40
+	local hero = { x = 0, z = 0, yaw = 0, vx = 0, vz = 0 }
+	local heroRoot = { Position = V3(0, 3, 0) }
+	local heroes = { { player = "ilias", root = heroRoot } }
+	local Players = game:GetService("Players")
+	local playersWas = rawget(Players, "GetPlayers")
+	rawset(Players, "GetPlayers", function()
+		return { { Character = { FindFirstChild = function() return heroRoot end } } }
+	end)
+	local bites, cuts, on = 0, 0, false
+	local api = {
+		damageHero = function()
+			bites += 1
+		end,
+		broadcast = function() end,
+	}
+	local swing, swungAt, combo = nil, -9, 0
+	local y, camYaw, thought, zone = 0, 0, -9, nil
+	local plays = {}
+	local base
+	local function advance(t, dt)
+		base = base or __NOW - t
+		for i = #later, 1, -1 do
+			if __NOW >= later[i][1] then
+				local f = table.remove(later, i)[2]
+				f()
+			end
+		end
+		-- герой: plan(t, расстояние, замахивается ли) -> куда идти относительно существа (вперёд, вбок), бить ли
+		local dx, dz = x - hero.x, z - hero.z
+		local dist = math.max(0.01, math.sqrt(dx * dx + dz * dz))
+		local ahead, aside, hit = plan(t, dist, m.windupUntil and m.windupUntil - __NOW, m)
+		local ux, uz = dx / dist, dz / dist
+		local wx, wz = (ux * ahead - uz * aside) * 16, (uz * ahead + ux * aside) * 16
+		hero.vx += (wx - hero.vx) * math.min(1, dt * 12)
+		hero.vz += (wz - hero.vz) * math.min(1, dt * 12)
+		hero.x, hero.z = hero.x + hero.vx * dt, hero.z + hero.vz * dt
+		local rim = math.sqrt(hero.x ^ 2 + (hero.z + 3) ^ 2)
+		if rim > 34 then -- стена арены
+			hero.x, hero.z = hero.x * 34 / rim, (hero.z + 3) * 34 / rim - 3
+		end
+		local face = math.atan2(-dx, -dz)
+		hero.yaw += ((face - hero.yaw + math.pi) % (2 * math.pi) - math.pi) * math.min(1, dt * 14)
+		camYaw += ((face - camYaw + math.pi) % (2 * math.pi) - math.pi) * math.min(1, dt * 3.2)
+		heroRoot.Position = V3(hero.x, 3, hero.z)
+		if hit and __NOW - swungAt >= 0.45 then
+			combo = __NOW - swungAt < 0.9 and combo % 3 + 1 or 1
+			swungAt, swing = __NOW, combo
+			local n = combo
+			task.delay(0.09, function()
+				Show.strike("rogue", n, CFrame.new(hero.x, 3, hero.z) * CFrame.Angles(0, hero.yaw, 0))
+			end)
+			task.delay(0.12, function()
+				local d = V3(x - hero.x, 0, z - hero.z)
+				if d.Magnitude < 9 and Monsters.damage(m, 10, d.Unit, n == 3 and "medium" or "weak", false, "ilias") > 0 then
+					cuts += 1
+					WHITE = __NOW + 0.09
+					Punch.hit(model, root.Position, { dir = d.Unit, power = n == 3 and 1.5 or 1, colors = { Show.PAL.rogue.core, Show.PAL.rogue.accent } })
+				end
+			end)
+		end
+		-- существо
+		if __NOW - thought >= 0.1 then
+			thought = __NOW
+			Monsters.think(m, __NOW, heroes, api)
+			if m.telegraph and not zone then
+				zone = m.telegraph
+				local mine = zone
+				local round = m.spec.behavior == "slam"
+				Zone.warn(round and circle(m.spec.radius, 0) and { kind = "circle", center = mine.Position, radius = m.spec.radius, cf = mine.CFrame, ground = flatGround }
+					or { kind = m.spec.behavior == "charge" and "charge" or "sweep", center = mine.Position, cf = mine.CFrame, size = mine.Size, ground = flatGround }, function()
+					return m.telegraph == mine
+				end)
+			elseif not m.telegraph then
+				zone = nil
+			end
+		end
+		local push
+		for _, c in ipairs(root:GetChildren()) do
+			if c.ClassName == "LinearVelocity" then
+				push = c.VectorVelocity
+			end
+		end
+		if push then
+			vx, vz = push.X, push.Z
+			y = math.min(1.2, y + push.Y * dt)
+		else
+			local gx, gz = 0, 0
+			if goal then
+				local ex, ez = goal.X - x, goal.Z - z
+				local far = math.sqrt(ex * ex + ez * ez)
+				if far > 0.6 then
+					gx, gz = ex / far * hum.WalkSpeed, ez / far * hum.WalkSpeed
+				end
+			end
+			vx += (gx - vx) * math.min(1, dt * 14)
+			vz += (gz - vz) * math.min(1, dt * 14)
+			if hum.AutoRotate and (gx ~= 0 or gz ~= 0) then
+				local want = math.atan2(-gx, -gz)
+				yaw += ((want - yaw + math.pi) % (2 * math.pi) - math.pi) * math.min(1, dt * 12)
+			end
+			y = math.max(0, y - 14 * dt)
+		end
+		x, z = x + vx * dt, z + vz * dt
+	end
+	local last = 0
+	local was = root.CFrame
+	TRACE = {}
+	scene(name, title, length, plays, function(t)
+		local st = swing and P.strikeOf("rogue", swing)
+		local at = __NOW - swungAt
+		HERO_AT = CFrame.new(hero.x, 3.05, hero.z) * CFrame.Angles(0, hero.yaw, 0)
+		if st and at < P.length(st) then
+			local pose, blade = P.sample(st, at)
+			return "rogue", pose, blade
+		end
+		-- бежит: ноги и руки по скорости
+		local v = math.sqrt(hero.vx ^ 2 + hero.vz ^ 2) / 16
+		local a = math.sin(t * 13) * 40 * v
+		return "rogue", { rh = { a, 0, 0 }, lh = { -a, 0, 0 }, rs = { -a * 0.7, 0, 0 }, ls = { a * 0.7, 0, 0 } }, 90
+	end, function(t)
+		if t > last then
+			root.CFrame = CFrame.new(x, stand + y, z) * CFrame.Angles(0, yaw, 0) -- startAttack сам ставит взгляд
+			local before = root.CFrame
+			advance(t, t - last)
+			if root.CFrame ~= before then
+				local l = root.CFrame.LookVector
+				yaw = math.atan2(-l.X, -l.Z)
+			end
+			last = t
+		elseif t == 0 then
+			m.nextAttack = __NOW + 1.2
+		end
+		return CFrame.new(x, stand + y, z) * CFrame.Angles(0, yaw, 0)
+	end, function(t)
+		if SIDE then -- сбоку, рядом с существом: для проверки движений
+			local mid = V3((x * 2 + hero.x) / 3, 1.6 * s, (z * 2 + hero.z) / 3)
+			return mid + V3(math.cos(camYaw), 0, -math.sin(camYaw)) * 11 * (giantView and 1.7 or 1) + V3(0, 2, 0), mid, 50
+		end
+		local back = V3(math.sin(camYaw), 0, math.cos(camYaw))
+		local at = V3(hero.x, 4.5, hero.z)
+		return at + back * 11.5 + V3(0, 4.6 + lift, 0), at + V3(0, lift, 0), 70
+	end)
+	print("PEAK " .. name .. " укусов " .. bites .. " ударов героя " .. cuts)
+	HERO_AT = nil
+	rawset(Players, "GetPlayers", playersWas)
+	task.delay = delayWas
+	folder:Destroy()
+	Creep.arena(nil)
+end
+-- игрок сначала смотрит и получает, потом бьёт серией, потом убегает и снова бьёт
+local function player(t, dist, windup)
+	if t < 4.5 then
+		return 0, 0, false
+	elseif t < 8.5 then
+		return dist > 4.5 and 1 or 0, 0, dist < 7
+	elseif t < 11.5 then
+		return -0.55, 0.8, false
+	end
+	return dist > 4.5 and 1 or 0, 0.25, dist < 7
+end
+duel("duel." .. KIND, Rules.Levels[DUEL[KIND][1]].name .. ": бой", 15, player)

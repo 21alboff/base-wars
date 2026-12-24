@@ -25,15 +25,17 @@ NumberSequenceKeypoint = { new = function(t, v) return { t, v } end }
 NumberRange = { new = function(a, b) return { a, b or a } end }
 ColorSequence = { new = function(a) return a end }
 """)
+    if os.environ.get("SIDE"):  # бой с камерой сбоку
+        head += "\nSIDE = true\n"
     if os.environ.get("LITE"):
         head = head.replace("isOn = function() return false end", "isOn = function() return true end")
-    for name, p in (("SkillShow", "src/client/SkillShow.lua"), ("SkillPoses", "src/shared/SkillPoses.lua"), ("TrialBosses", "src/shared/TrialBosses.lua"), ("TrialRules", "src/shared/TrialRules.lua")):
+    for name, p in (("SkillShow", "src/client/SkillShow.lua"), ("SkillPoses", "src/shared/SkillPoses.lua"), ("TrialBosses", "src/shared/TrialBosses.lua"), ("TrialRules", "src/shared/TrialRules.lua"), ("Monsters", "src/server/Trials/Monsters.lua")):
         code = render.REQ.sub(lambda m: '__req("%s")' % creeps.re.findall(r'"([A-Za-z_]\w*)"', m[1])[-1], open(os.path.join(ROOT, p), encoding="utf8").read())
         head += '__MODULES["%s"] = function()\nlocal script = { Parent = { Parent = {} } }\n%s\nend\n' % (name, code)
     poses = open(os.path.join(HERE, "skillposes.luau"), encoding="utf8").read()
     body = poses[poses.index("local R = math.rad"):poses.index('for _, class in ipairs({ "mage"')]
     body = body.replace("local function frame(title, pose, blade, class)", "local function bodyFrame(title, pose, blade, class, shift)\n\tshift = shift or Vector3.new(0, 0, 0)")
-    body = body.replace("CFrame.new(0, 3.05, 0)", "CFrame.new(0, 3.05, 0) + shift")
+    body = body.replace("CFrame.new(0, 3.05, 0)", "(HERO_AT or CFrame.new(0, 3.05, 0) + shift)")
     film = open(os.path.join(HERE, "attackfilm.luau"), encoding="utf8").read()
     film = render.REQ.sub(lambda m: '__req("%s")' % creeps.re.findall(r'"([A-Za-z_]\w*)"', m[1])[-1], film)
     return head + 'local LOOK = "%s"\nlocal P = __req("SkillPoses")\n%s\n%s' % (look, body, film)

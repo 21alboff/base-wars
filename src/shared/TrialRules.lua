@@ -127,11 +127,11 @@ TrialRules.Levels = {
 -- slam — удар о землю по кругу, после него существо открыто. sweep — каждый sweepEvery-й удар по дуге.
 TrialRules.Monsters = {
 	Wolf = { name = "Волк", look = "wolf", hp = 130, damage = 9, cooldown = 1.8, windup = 0.55, range = 5, speed = 17,
-		weight = 0, scale = 1, behavior = "melee", knock = "weak" },
+		weight = 0, scale = 1.2, behavior = "melee", knock = "weak" },
 	WolfLeader = { name = "Вожак", look = "wolf", leader = true, hp = 280, damage = 11, cooldown = 1.8, windup = 0.55,
-		range = 5.5, speed = 17, weight = 0.2, scale = 1.3, behavior = "melee", knock = "medium", howlMult = 1.4 },
+		range = 5.5, speed = 17, weight = 0.2, scale = 1.45, behavior = "melee", knock = "medium", howlMult = 1.4 },
 	Boar = { name = "Кабан", look = "boar", hp = 320, damage = 22, cooldown = 3.2, windup = 1.0, range = 18, speed = 13,
-		weight = 0.3, scale = 1.1, behavior = "charge", dashSpeed = 55, dashTime = 0.5, stun = 2.0, knock = "strong",
+		weight = 0.3, scale = 1.35, behavior = "charge", dashSpeed = 55, dashTime = 0.5, stun = 2.0, knock = "strong",
 		stunnedMult = 1.5 },
 	Golem = { name = "Каменный голем", look = "golem", hp = 950, damage = 34, cooldown = 4.0, windup = 1.1, range = 8,
 		speed = 9, weight = 0.9, scale = 1, behavior = "slam", radius = 10, exposed = 2.2, exposedMult = 2,

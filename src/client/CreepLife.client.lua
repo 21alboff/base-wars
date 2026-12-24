@@ -63,7 +63,7 @@ end
 local creeps = {} -- [модель] = состояние
 
 -- Что не теряется, когда существо собирают заново: иначе удар показался бы дважды, а шаг дёрнулся
-local KEEP = { "phase", "seed", "lastPos", "lastAt", "speed", "look", "popped", "seenWindup", "seenStrike", "gored", "strikes", "attacks" }
+local KEEP = { "phase", "seed", "lastPos", "lastAt", "speed", "look", "popped", "seenWindup", "seenStrike", "gored", "strikes", "attacks", "yaw", "spin", "view" }
 
 -- Состояние существа по тем деталям, что уже приехали. Приедет ещё одна — track соберёт его заново
 local function build(model)
@@ -166,7 +166,13 @@ local function findBones(st, now)
 		return
 	end
 	st.bones = {}
-	st.knees = all > 0 and more == all
+	st.knees = all > 0
+	for name in pairs(st.extra or {}) do -- без кончика хвоста или пасти лапы и спина всё равно гнутся
+		if name ~= "TailTip" and name ~= "Jaw" and not bones[name] then
+			st.knees = false
+		end
+	end
+	st.model:SetAttribute("Bones", n .. "+" .. more .. "/" .. all) -- для проверки в Studio: у волка 7+12/12
 	for name, d in pairs(bones) do
 		local r = st.body.CFrame:ToObjectSpace(d.WorldCFrame).Rotation
 		st.bones[name] = { d, r, r:Inverse() }
@@ -261,13 +267,75 @@ local function nearestCharacter(pos)
 end
 
 ------------------------------------------------------------------
+-- Куда существо развёрнуто на экране
+------------------------------------------------------------------
+-- Humanoid разворачивает корень туда, куда идёт: волк после укуса показывал игроку спину и бросок обрывался. Поэтому
+-- картинка стоит в месте корня, а смотрит сама: волк у героя держит его в поле зрения, отскакивает и кружит лицом к
+-- нему, и все поворачиваются с разгоном, а не рывком. Корень, удары и попадания остаются за сервером.
+local FACE_FAR = 17 -- дальше волк бежит туда, куда бежит
+local FACE_LOCK = 0.26 -- в самом броске не доворачивает
+local function wrapped(a)
+	return (a + math.pi) % (2 * math.pi) - math.pi
+end
+local function face(st, srv, dt)
+	local cf = st.root.CFrame
+	local look = cf.LookVector
+	local want, stiff = math.atan2(-look.X, -look.Z), st.giant and 9 or 15
+	if not st.giant and not st.boar then
+		local hero = nearestCharacter(cf.Position)
+		local d = hero and hero.Position - cf.Position
+		local far = d and Vector3.new(d.X, 0, d.Z).Magnitude or math.huge
+		st.near = far < FACE_FAR
+		if st.near and far > 1.2 then
+			local wAt, sAt = attr(st.model, "WindupAt"), attr(st.model, "StrikeAt")
+			local since = sAt and srv - sAt or 9
+			local to = math.atan2(-d.X, -d.Z)
+			if since < FACE_LOCK and st.yaw then
+				want = st.yaw
+			elseif wAt or since < 1 or st.speed < 13 * st.scale then
+				want = to
+			else -- бежит дугой: корпус по ходу, но не дальше полуоборота от героя
+				want = to + clamp(wrapped(want - to), -0.8, 0.8)
+			end
+		end
+	elseif not st.dashing and not attr(st.model, "WindupAt") and st.speed < 9 then
+		-- кабан и великан пятятся от героя, не показывая спину; замах и удар смотрят туда, куда бьёт сервер
+		local sAt, dash = attr(st.model, "StrikeAt"), attr(st.model, "DashUntil") or 0
+		local hero = srv - (sAt or 0) > 0.8 and srv - dash > 0.9 and nearestCharacter(cf.Position)
+		local d = hero and hero.Position - cf.Position
+		if d and Vector3.new(d.X, 0, d.Z).Magnitude < (st.boar and 20 or 14) then
+			local to = math.atan2(-d.X, -d.Z)
+			-- кабан трусит вокруг: корпус по ходу, рыло к герою
+			want, stiff = st.boar and st.speed > 3 and to + clamp(wrapped(want - to), -0.9, 0.9) or to, 6
+		end
+	end
+	if not st.yaw or st.dashing or dt > 0.2 then
+		st.yaw, st.spin = want, 0
+	else
+		-- пружина без перелёта, шагами не длиннее 1/60: на слабом устройстве не раскачивается
+		local n = math.ceil(dt * 60)
+		for _ = 1, n do
+			local h = dt / n
+			st.spin += (wrapped(want - st.yaw) * stiff * stiff - 2 * stiff * st.spin) * h
+			st.yaw += st.spin * h
+		end
+		st.yaw = wrapped(st.yaw)
+	end
+	if st.boar then
+		local hero = nearestCharacter(cf.Position)
+		st.near = hero ~= nil and not st.dashing and srv - (attr(st.model, "DashUntil") or 0) > 0.9
+	end
+	st.view = CFrame.new(cf.Position) * CFrame.Angles(0, st.yaw, 0)
+end
+
+------------------------------------------------------------------
 -- Звери: волк, вожак, кабан
 ------------------------------------------------------------------
 -- сами движения — в BeastPose
 local function poseBeast(st, now, srv, dt)
 	local ch, yaw = nearestCharacter(st.root.Position), nil
 	if ch then
-		local d = st.root.CFrame:VectorToObjectSpace(ch.Position - st.root.Position)
+		local d = st.view:VectorToObjectSpace(ch.Position - st.root.Position)
 		yaw = math.atan2(-d.X, -d.Z)
 	end
 	Beast.pose(st, now, srv, dt, want, yaw)
@@ -285,14 +353,36 @@ local function poseGiant(st, now, srv, dt)
 	-- шаг — в GiantPose; стоя: глубоко дышит, руки чуть покачиваются, оглядывается
 	local idle = 1 - st.gait.go
 	local breath = sin(now * 1.3 + st.seed)
+	-- герой рядом: великан не стоит истуканом, а переминается, поводит плечами и примеривается к удару
+	local busy = attr(m, "WindupAt") or srv - (attr(m, "StrikeAt") or 0) < 1 or (attr(m, "ExposedUntil") or 0) > srv or (attr(m, "StunUntil") or 0) > srv
+	st.guard = (st.guard or 0) + ((not busy and nearestCharacter(st.root.Position) and 1 or 0) - (st.guard or 0)) * min(1, dt * 5)
+	local g, sway, beat = st.guard, sin(now * 2.3 + st.seed), max(0, sin(now * 4.6 + st.seed * 2))
+	B[1] += sway * 0.22 * g * idle
+	B[2] -= (0.12 + 0.10 * beat) * g
+	B[4] -= 0.12 * g
+	B[5] += sway * 0.13 * g
+	B[6] -= sway * 0.05 * g
+	H[4] += 0.10 * g
+	H[5] -= sway * 0.10 * g
+	if st.golem then -- разминает кулаки: то один, то другой
+		AL[4] += (0.45 + 0.35 * sway) * g
+		AR[4] += (0.45 - 0.35 * sway) * g
+		AL[6] -= 0.18 * g
+		AR[6] += 0.18 * g
+	else -- покачивает занесённой дубиной
+		AR[4] += (0.75 + 0.35 * beat) * g
+		AR[6] += 0.20 * g
+		AL[4] += (0.30 - 0.25 * sway) * g
+		AL[6] -= 0.30 * g
+	end
 	B[2] += breath * 0.08 * idle
 	B[4] += breath * 0.03 * idle
 	AL[6] -= (0.08 + breath * 0.04) * idle
 	AR[6] += (0.08 + breath * 0.04) * idle
 	if idle > 0.3 then
 		local ch = nearestCharacter(st.root.Position)
-		local yaw = ch and math.atan2(-st.root.CFrame:VectorToObjectSpace(ch.Position - st.root.Position).X,
-			-st.root.CFrame:VectorToObjectSpace(ch.Position - st.root.Position).Z) or sin(now * 0.3 + st.seed) * 0.35
+		local d = ch and st.view:VectorToObjectSpace(ch.Position - st.root.Position)
+		local yaw = d and math.atan2(-d.X, -d.Z) or sin(now * 0.3 + st.seed) * 0.35
 		st.look += (clamp(yaw, -0.6, 0.6) - st.look) * min(1, dt * 2)
 		H[5] += st.look * idle
 	end
@@ -417,17 +507,22 @@ end
 ------------------------------------------------------------------
 local function poseHurt(st, srv)
 	local hAt = attr(st.model, "HurtAt")
-	if not hAt then
-		return
+	if not hAt or not st.giant then
+		return -- зверь корчится сам, см. BeastPose
 	end
 	local k = hit(srv - hAt, 0.35, 0.06)
 	if k <= 0 then
 		return
 	end
 	local B, H = want("Body"), want("Head")
-	local s = st.giant and 1 or st.scale
+	local side = st.seed % 2 < 1 and 1 or -1
 	B[4] += 0.16 * k
-	B[3] += 0.35 * s * k
+	B[3] += 0.45 * k
+	B[5] += side * 0.22 * k
+	H[5] += side * 0.35 * k
+	H[6] -= side * 0.15 * k
+	want("ArmL")[6] -= 0.35 * k
+	want("ArmR")[6] += 0.35 * k
 	B[6] += (st.seed % 2 < 1 and 1 or -1) * 0.08 * k
 	H[4] += 0.25 * k
 end
@@ -521,7 +616,7 @@ local function groundUnder(rootY, w)
 end
 
 local function readGround(st, now, far)
-	local cf = st.root.CFrame
+	local cf = st.view
 	if st.floorY then
 		st.grounded = true
 		for _, sole in ipairs(st.soles) do
@@ -639,12 +734,13 @@ local function apply(st, now, dt, dead, far)
 		body *= CFrame.Angles(st.pitch, 0, st.roll)
 	end
 	body *= CFrame.Angles(b[4], b[5], b[6])
-	local bend = Punch.bend(st.model, st.root.CFrame, st.hip + st.size.Y / 2, now)
+	local bend = Punch.bend(st.model, st.view, st.hip + st.size.Y / 2, now)
 	if bend then
 		body = bend * body
 	end
+	local turn = st.root.CFrame:ToObjectSpace(st.view).Rotation -- сустав тела считает от корня, а поза — от st.view
 	if not st.giant then
-		setJoint(st, "Body", body)
+		setJoint(st, "Body", turn * body)
 		Beast.solve(st, body, st.pitch, function(leg)
 			return st.grounded and st.under[leg]
 		end, function(name, own, whole)
@@ -691,7 +787,7 @@ local function apply(st, now, dt, dead, far)
 		end
 		setJoint(st, sole.name, move)
 	end
-	setJoint(st, "Body", body)
+	setJoint(st, "Body", turn * body)
 end
 
 -- Стопа встала: под великаном вздрагивает земля, из-под лапы бегущего зверя летит пыль. Только рядом с камерой
@@ -711,7 +807,7 @@ local function watchSteps(st)
 			st.model:SetAttribute("Footfall", os.clock()) -- звук и дрожь камеры на Арене — в TrialBoss
 			CreepShow.stomp(at, 0.45 * power, st.floorY)
 		elseif power > 0.3 then
-			CreepShow.paw(st.floorY and Vector3.new(at.X, st.floorY, at.Z) or CreepShow.ground(at), -st.root.CFrame.LookVector, st.scale, false, st.floorY ~= nil)
+			CreepShow.paw(st.floorY and Vector3.new(at.X, st.floorY, at.Z) or CreepShow.ground(at), -st.view.LookVector, st.scale, false, st.floorY ~= nil)
 		end
 	end
 end
@@ -729,7 +825,7 @@ local function showAttack(st, srv, near)
 	end
 	local kind = st.golem and "golem" or st.giant and "troll" or st.boar and "boar" or "wolf"
 	local c = { kind = kind, s = st.scale, floor = st.floorY, move = m:GetAttribute("Move"), cf = function()
-		return st.root.CFrame
+		return st.view
 	end }
 	if near and newWindup and srv - wAt < 0.3 then
 		c.len = attr(m, "WindupLen") or 1
@@ -802,6 +898,9 @@ local function step()
 			continue
 		end
 		local wait = interval(st.root.Position, camCf, tanX, tanY, view, full)
+		if not st.view then
+			face(st, srv, 0)
+		end
 		showAttack(st, srv, wait ~= nil and (camCf.Position - st.root.Position).Magnitude < SHOW_FAR)
 		local real = now - (st.lastAt or now - 1 / 60) -- сколько прошло с прошлого обновления этого существа
 		if wait and real >= wait then
@@ -823,10 +922,11 @@ local function step()
 			if not st.onStep then
 				watchSteps(st)
 			end
+			face(st, srv, dt)
 			if st.giant then
-				Giant.move(st, st.root.CFrame, dt)
+				Giant.move(st, st.view, dt)
 			else
-				Beast.move(st, st.root.CFrame, dt)
+				Beast.move(st, st.view, dt)
 			end
 
 			findBones(st, now)

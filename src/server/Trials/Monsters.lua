@@ -6,7 +6,7 @@
 -- невидимым каркасом. В бою существо двигает CreepLife: сервер ставит метку TRIAL_TAG и атрибуты замаха и удара.
 --
 -- Каждая атака видна заранее, и от каждой есть ответ:
---   волк     — приседает перед укусом; после укуса отскакивает назад; стая заходит с боков;
+--   волк     — приседает перед укусом; после укуса отскакивает назад и вбок, кружит и заходит с другой стороны;
 --   вожак    — пока жив, стая кусает больнее;
 --   кабан    — красная полоса на полу, по ней разбег; шагнул в сторону — кабан оглушён и получает больше урона;
 --   голем    — красный круг, удар о землю; после удара открыт и получает двойной урон;
@@ -471,6 +471,8 @@ function Monsters.spawn(kind, position, floorY, folder, pack, flank, hp, wakeOrd
 		stunUntil = 0,
 		exposedUntil = 0,
 		retreatUntil = 0,
+		arcUntil = os.clock() + 8, -- до этого заходит дугой
+		backAt = 0, -- до этого волк доигрывает бросок на месте
 		lastHurt = os.clock(),
 		hits = {}, -- [кто бил] = когда: удары каждого из группы считаются отдельно
 		steadyUntil = 0, -- до этого тычок не сбивает: группа не держит босса в воздухе
@@ -668,6 +670,7 @@ function Monsters.enrage(m)
 	show(m, "Rage", true)
 	show(m, "StunUntil", nil)
 	m.stunUntil = 0
+	m.raging = true
 	m.hum.WalkSpeed = m.spec.speed * 2
 end
 
@@ -697,6 +700,69 @@ local function hitHero(m, hero, damage, api)
 		kind = m.spec.knock == "strong" and "heavy" or "light",
 		knock = m.spec.knock,
 	})
+end
+
+-- Волк не лезет под ноги герою: там его закрывает от игрока сам герой. Укусил (BITE_HOLD — бросок доигрывается на
+-- месте), отскочил назад и вбок к BACK_UNTIL, обежал героя дугой и бьёт с другого бока. Время между укусами прежнее.
+local BITE_HOLD, BACK_UNTIL = 0.28, 0.7
+local BACK_SPEED, CIRCLE_SPEED = 1.55, 0.6 -- доли обычной скорости
+local NEAR, CIRCLE = 3.5, 5.5 -- на сколько подходит к герою и на сколько от него кружит
+local BACK_TURN, SIDE_TURN = math.rad(35), math.rad(50)
+
+local function pace(m, k)
+	local speed = m.spec.speed * (m.raging and 2 or k)
+	if m.hum.WalkSpeed ~= speed then
+		m.hum.WalkSpeed = speed
+	end
+end
+
+local function turned(v, a) -- поворот по земле на угол a
+	local c, s = math.cos(a), math.sin(a)
+	return Vector3.new(v.X * c - v.Z * s, 0, v.X * s + v.Z * c)
+end
+
+-- Спиной вперёд за край песка не уходит
+local function inside(m, goal)
+	local d = m.center and flat(goal - m.center)
+	if d and d.Magnitude > m.leash - 3 then
+		return m.center + d.Unit * (m.leash - 3)
+	end
+	return goal
+end
+
+-- Остальные раньше заходили прямо в героя и стояли в нём. Теперь держат расстояние: оно меньше дальности удара
+local ROOM = { boar = 5, golem = 3.6, troll = 2.6 }
+local BACK_STEP, TROT = 0.6, 0.55 -- пятится и кружит медленнее, чем идёт
+local function approach(m, hero, away, dist)
+	local room = ROOM[m.spec.look]
+	if dist > room then
+		pace(m, 1)
+		m.hum:MoveTo(hero.root.Position)
+	elseif dist < room - 1.5 then
+		pace(m, BACK_STEP)
+		m.hum:MoveTo(inside(m, m.root.Position + away * 3))
+	else
+		m.hum:MoveTo(m.root.Position)
+	end
+end
+
+-- Где волк, пока не кусает. away — от героя к волку, единичный
+local function prowl(m, now, hero, away, dist)
+	local side = m.side or 1
+	if now < m.backAt then
+		m.hum:MoveTo(m.root.Position)
+	elseif now < m.retreatUntil then
+		pace(m, BACK_SPEED)
+		m.hum:MoveTo(inside(m, m.root.Position + turned(away, side * BACK_TURN) * 8))
+	elseif now < m.nextAttack - 0.15 and dist < CIRCLE + 1 then
+		pace(m, CIRCLE_SPEED)
+		m.hum:MoveTo(hero.root.Position + turned(away, side * SIDE_TURN) * CIRCLE)
+	else
+		-- издалека бежит дугой, стая расходится: у каждого волка свой бок (flank). За убегающим гонится прямо
+		pace(m, 1)
+		local arc = m.flank ~= 0 and m.flank or side * SIDE_TURN
+		m.hum:MoveTo(hero.root.Position + turned(away, arc * math.clamp((dist - (now < m.arcUntil and 3 or 7)) / 5, 0, 1)) * NEAR)
+	end
 end
 
 local SWEEP_BACK = 1 -- удар по дуге достаёт и чуть позади великана, метка это показывает
@@ -788,7 +854,9 @@ local function finishAttack(m, now, hero, heroes, api)
 			hitHero(m, hero, spec.damage * mult, api)
 		end
 		if spec.look == "wolf" then
-			m.retreatUntil = now + 0.7 -- укусил — отскок назад, потом снова в бой
+			m.backAt, m.retreatUntil = now + BITE_HOLD, now + BACK_UNTIL
+			m.arcUntil = m.retreatUntil + 0.8
+			m.side = -(m.side or 1)
 		end
 	end
 end
@@ -890,22 +958,21 @@ function Monsters.think(m, now, heroes, api)
 
 	local toHero = flat(hero.root.Position - pos)
 	local dist = toHero.Magnitude
-	if now < m.retreatUntil and dist > 0.1 then
-		m.hum:MoveTo(pos - toHero.Unit * 6)
+	if now < m.retreatUntil then
+		prowl(m, now, hero, dist > 0.1 and -toHero.Unit or Vector3.xAxis, dist)
 		return
 	end
 	if dist <= spec.range and now >= m.nextAttack then
 		startAttack(m, now, hero)
-	elseif spec.behavior == "charge" and dist <= spec.range then
-		m.hum:MoveTo(pos) -- кабан ждёт разбега, а не бодается вплотную
-	elseif spec.look == "wolf" and dist > 3 then
-		-- стая заходит с разных сторон: каждый волк целит в свою точку вокруг героя
-		local base = dist > 0.1 and -toHero.Unit or Vector3.xAxis
-		local c, s = math.cos(m.flank), math.sin(m.flank)
-		local around = Vector3.new(base.X * c - base.Z * s, 0, base.X * s + base.Z * c)
-		m.hum:MoveTo(hero.root.Position + around * 3)
+	elseif spec.behavior == "charge" and dist <= spec.range and dist >= ROOM.boar - 1.5 then
+		-- кабан ждёт разбега, а не бодается вплотную: трусит вокруг героя и примеривается
+		local around = turned(-toHero.Unit, (m.attacks % 2 == 0 and 1 or -1) * math.rad(35))
+		pace(m, TROT)
+		m.hum:MoveTo(inside(m, hero.root.Position + around * dist))
+	elseif spec.look == "wolf" then
+		prowl(m, now, hero, dist > 0.1 and -toHero.Unit or Vector3.xAxis, dist)
 	else
-		m.hum:MoveTo(hero.root.Position)
+		approach(m, hero, dist > 0.1 and -toHero.Unit or Vector3.xAxis, dist)
 	end
 end
 
