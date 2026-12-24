@@ -27,6 +27,24 @@ check(#R.scenes("short") == 3 and R.scenes("short")[3].id == "go", "коротк
 
 check(R.LAG < R.MARGIN, "на медленном телефоне показ успевает закончиться до срока")
 
+-- Камера не ныряет под землю: рельеф в игре лежит клетками по 4 стада и бывает выше расчёта
+for _, kind in ipairs({ "full", "short" }) do
+	for side = 1, 2 do
+		for _, scene in ipairs(R.scenes(kind)) do
+			local low = math.huge
+			for i = 0, 20 do
+				local eye = R.camera(scene, scene.time * i / 20, side, Geo.heightAt)
+				for dx = -4, 4, 4 do
+					for dz = -4, 4, 4 do
+						low = math.min(low, eye[2] - Geo.heightAt(eye[1] + dx, eye[3] + dz))
+					end
+				end
+			end
+			check(low >= 1.99, string.format("камера над землёй: %s, сторона %d, %.2f", scene.id, side, low))
+		end
+	end
+end
+
 -- 2. Кому какая
 check(R.kind({ false }) == "full", "новичку полная")
 check(R.kind({ false, false }) == "full", "двум новичкам полная")

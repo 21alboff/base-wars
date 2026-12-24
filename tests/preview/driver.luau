@@ -916,6 +916,16 @@ if SCENARIO == "matchintro" then
 	local sign, cleared = Instance.new("BillboardGui"), Instance.new("BillboardGui") -- надписи живого и зачищенного лагеря
 	sign.Enabled, sign.Parent = true, pelt
 	cleared.Enabled, cleared.Parent = false, pelt
+	-- каменная рука лагеря голема в истории не видна, другие предметы лагерей на месте
+	local decor = {}
+	for _, name in ipairs({ "Camp_StoneHand", "Camp_Crystals" }) do
+		local m, p = Instance.new("Model"), Instance.new("Part")
+		m.Name, p.LocalTransparencyModifier, p.CastShadow = name, 0, true
+		p.CFrame, p.Transparency = CFrame.new(0, -400, 0), 1
+		p.Parent, m.Parent = m, workspace
+		m:AddTag("ViewBlock")
+		decor[name] = p
+	end
 
 	local failed = 0
 	local function check(ok, text)
@@ -1005,6 +1015,7 @@ if SCENARIO == "matchintro" then
 		for _, p in ipairs(wolf:GetChildren()) do
 			check(p.LocalTransparencyModifier == 0 and p.CastShadow == true, why .. ": волк снова виден")
 		end
+		check(decor.Camp_StoneHand.LocalTransparencyModifier == 0 and decor.Camp_StoneHand.CastShadow == true, why .. ": каменная рука снова видна")
 		check(sign.Enabled == true and cleared.Enabled == false, why .. ": надписи лагерей как были")
 		check((root.LocalTransparencyModifier or 0) == 0, why .. ": герой снова виден")
 		check(#workspace:FindFirstChild("MatchIntroProps"):GetChildren() == 0, why .. ": предметы сцен убраны")
@@ -1028,6 +1039,8 @@ if SCENARIO == "matchintro" then
 				check(p.LocalTransparencyModifier == (full and 1 or 0) and p.CastShadow == not full, "звери лагеря: " .. p.Name)
 			end
 			check(sign.Enabled == not full, "надпись лагеря")
+			check(decor.Camp_StoneHand.LocalTransparencyModifier == (full and 1 or 0), "каменная рука")
+			check(decor.Camp_Crystals.LocalTransparencyModifier == 0, "кристаллы лагеря на месте")
 			if not second and t > 2 and not wolf:FindFirstChild("Late") then -- зверь подгрузился посреди показа
 				local late = Instance.new("Part")
 				late.Name, late.LocalTransparencyModifier, late.CastShadow = "Late", 0, true
