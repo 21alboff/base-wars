@@ -753,7 +753,7 @@ end
 local QUICK, SLOW, SERIES = 0.68, 1.4, 3 -- доли spec.cooldown; SLOW — после каждого SERIES-го укуса
 local FAR_SPEED, FAR_TURN, FAR_UNTIL = 1.25, math.rad(75), 0.95 -- после серии разворачивается и убегает
 local SNEAK, SNEAK_FROM, SNEAK_TO = 0.32, 5.8, 26 -- доля скорости и расстояния до героя, на которых крадётся
-local RUSH, RUSH_LEAD, RUSH_TIME = 1.7, 0.3, 0.55 -- бросок: скорость, за сколько до укуса сорвётся и сколько длится
+local RUSH, RUSH_LEAD, RUSH_TIME = 1.25, 0.3, 0.55 -- бросок: скорость, за сколько до укуса сорвётся и сколько длится
 local function stalk(m, on)
 	if (m.stalking or false) ~= on then
 		m.stalking = on
