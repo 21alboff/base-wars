@@ -7538,6 +7538,38 @@ if SCENARIO == "ui" then
 						bad(cls .. ": «Отменить» не вернуло к подсвеченным способностям")
 					end
 				end
+				-- за пушкой значок пассивной спрятан: её круг светится над шаром, встал — вернулся
+				if touch then
+					localPlayer:SetAttribute("Gunner", 1)
+					local moved = find("SkillsUI", "UpHero1")
+					if not shown(moved) then
+						bad(cls .. ": за пушкой подсветка пассивной пропала")
+					end
+					localPlayer:SetAttribute("Gunner", nil)
+					if shown(moved) or not shown(passive) then
+						bad(cls .. ": встал из-за пушки, а подсветка пассивной не вернулась на значок")
+					end
+				end
+				-- новый ход сворачивает окно в шар, выбор не теряется
+				press(lit)
+				local turn0 = workspace:GetAttribute("BattleTurn")
+				workspace:SetAttribute("BattleTurn", (turn0 or 1) + 1)
+				if shown(window) or shown(lit) then
+					bad(cls .. ": новый ход не свернул окно прокачки")
+				end
+				workspace:SetAttribute("BattleTurn", turn0)
+				press(orb)
+				press(lit)
+				if not shown(window) then
+					bad(cls .. ": после сворачивания выбор пропал")
+				end
+				-- итог матча: ни окна, ни подсветки, шар не зовёт
+				workspace:SetAttribute("MatchOver", true)
+				press(orb)
+				if shown(window) or shown(lit) then
+					bad(cls .. ": окно прокачки осталось поверх празднования")
+				end
+				workspace:SetAttribute("MatchOver", nil)
 				localPlayer:SetAttribute("Skill_W", "A")
 				localPlayer:SetAttribute("Skill_E", "A")
 				skip(2)
@@ -7562,6 +7594,9 @@ if SCENARIO == "ui" then
 						if string.sub(n, 1, 6) == "UpHero" then
 							table.insert(list, { b, n })
 							inside(b, n)
+							if touch and shown(b) and rect(b) < W * 0.4 then
+								bad(cls .. ": " .. n .. " в зоне джойстика")
+							end
 						end
 						if shown(b) then
 							finger(b, n, 44)

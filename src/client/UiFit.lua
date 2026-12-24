@@ -366,4 +366,9 @@ function UiFit.fit(frame, opts)
 	return apply
 end
 
+-- Правый край зоны, где Roblox ловит палец джойстика: кнопки под левый большой палец не ставим
+function UiFit.joystickRight(gui)
+	return UiFit.area(gui).X * JOYSTICK_SHARE
+end
+
 return UiFit

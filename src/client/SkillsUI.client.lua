@@ -837,7 +837,9 @@ local reminded = 0
 refreshPick = function()
 	local classStep = refreshClassPick()
 	-- ответа сервера ещё нет: то, что только что взяли, второй раз не предлагаем
-	targets = os.clock() - sentAt < 1.5 and {} or gather()
+	-- итог матча решён: прокачивать уже нечего, на экране празднование
+	local over = workspace:GetAttribute("MatchOver") == true
+	targets = (over or os.clock() - sentAt < 1.5) and {} or gather()
 	-- сколько всего накоплено: невыбранные способности и усиления за все прошедшие уровни
 	local free = 0
 	if #targets > 0 then
@@ -857,7 +859,7 @@ refreshPick = function()
 	refreshLevel()
 	local busy = player:GetAttribute("ArmyChoosing") -- у выбора армии идёт срок: окна прокачки ждут
 	local first = targetOf("Q")
-	if classStep or busy or player:GetAttribute("MatchSide") == nil then
+	if classStep or busy or over or player:GetAttribute("MatchSide") == nil then
 		opened = nil
 		window.close()
 	elseif first and first.fresh then
@@ -1278,6 +1280,9 @@ refreshBuff = function()
 		buffStroke.Color = Color3.fromRGB(255, 220, 120)
 		buffTip.Text = "Пассивное умение: выберите вариант"
 	end
+	if lit then
+		showLit() -- сел за пушку: значок спрятался, светящийся круг переходит к шару (и обратно)
+	end
 end
 -- значок маленький, чтобы не закрывать бой, а палец попадает в прозрачное поле 44×44 вокруг него
 local buffTap = make("TextButton", {
@@ -1334,9 +1339,19 @@ local function orbPlace(sx, x, y, d)
 	orb.size(d)
 	placeUps = function(count)
 		local top = y - d - 14
+		-- на узком телефоне три кружка в ряд залезают в зону джойстика: лишние встают вторым рядом выше
+		local step, cols = UP_SIZE + 10, 3
+		if isTouch() then
+			local room = sx * UiFit.area(gui).X + x - UiFit.joystickRight(gui)
+			cols = math.clamp(math.floor((room + 10) / step), 1, 3)
+		end
 		for i, u in ipairs(heroUps) do
+			local back = math.max(count - i, 0)
 			u.button.Size = UDim2.fromOffset(UP_SIZE, UP_SIZE)
-			u.button.Position = UDim2.new(sx, x - (count - i) * (UP_SIZE + 10), 1, top)
+			u.button.Position = UDim2.new(sx, x - back % cols * step, 1, top - back // cols * step)
+		end
+		if count > 0 then
+			top -= (count - 1) // cols * step
 		end
 		orbTip.Size = UDim2.fromOffset(190, 38)
 		orbTip.Position = UDim2.new(sx, x, 1, count > 0 and top - UP_SIZE - 8 or top)
@@ -1516,6 +1531,32 @@ XpShow.on("reset", refreshPick)
 -- таймер фазы выбора: заголовок окна обновляется раз в полсекунды, пока фаза идёт
 workspace:GetAttributeChangedSignal("ClassPickUntil"):Connect(refreshPick)
 player:GetAttributeChangedSignal("ArmyChoosing"):Connect(refreshPick)
+workspace:GetAttributeChangedSignal("MatchOver"):Connect(refreshPick)
+-- Герой погиб или начался новый ход: окно сворачивается в шар и не закрывает бой, выбор остаётся за игроком.
+-- Первую способность (выбор обязателен, идёт срок) не сворачиваем.
+local function shelve()
+	if window.frame.Visible and not window.must then
+		opened = nil
+		window.close()
+		setLit(false)
+		tell("Выбор ждёт в шаре уровня", 5)
+	end
+end
+workspace:GetAttributeChangedSignal("BattleTurn"):Connect(shelve)
+local function watchDeath(character)
+	local hum = character:WaitForChild("Humanoid", 10)
+	if hum then
+		hum.HealthChanged:Connect(function(health)
+			if health <= 0 then
+				shelve()
+			end
+		end)
+	end
+end
+player.CharacterAdded:Connect(watchDeath)
+if player.Character then
+	task.spawn(watchDeath, player.Character)
+end
 task.spawn(function()
 	while true do
 		task.wait(0.25)
