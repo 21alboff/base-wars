@@ -255,6 +255,11 @@ end)
 RunService:BindToRenderStep("CombatFeelApply", Enum.RenderPriority.Last.Value, function(dt)
 	-- на 6–9 кадрах в секунду пружину считаем мелкими шагами: так она затухает за то же время, что и на 60
 	dt = math.min(dt, 0.25)
+	if steady() then
+		-- «Уменьшение движения» могли включить посреди толчка: он не доигрывает
+		roll, rollVel, pitch, pitchVel, fov, fovVel = 0, 0, 0, 0, 0, 0
+		spin, rumble.untilT = nil, 0
+	end
 	local steps = math.max(1, math.ceil(dt / 0.02))
 	local frame = dt / steps
 	for _ = 1, steps do

@@ -297,7 +297,7 @@ local function updateShake(dt)
 	if shake > 0.01 then
 		hum.CameraOffset = Vector3.new(rng:NextNumber(-1, 1), rng:NextNumber(-1, 1), rng:NextNumber(-1, 1)) * shake
 		shake *= math.max(0, 1 - dt * 5)
-		if shake <= 0.01 then
+		if shake <= 0.01 or GuiService.ReducedMotionEnabled == true then
 			shake = 0
 			hum.CameraOffset = Vector3.zero
 		end
