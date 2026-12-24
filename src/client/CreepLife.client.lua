@@ -283,6 +283,7 @@ local function face(st, srv, dt)
 	local cf = st.root.CFrame
 	local look = cf.LookVector
 	local want, stiff = math.atan2(-look.X, -look.Z), st.giant and 9 or 15
+	local turn = 40 -- предел скорости поворота, рад/с
 	if not st.giant and not st.boar then
 		local hero = nearestCharacter(cf.Position)
 		local d = hero and hero.Position - cf.Position
@@ -308,6 +309,7 @@ local function face(st, srv, dt)
 		if d and Vector3.new(d.X, 0, d.Z).Magnitude < (st.boar and 20 or 14) then
 			local to = math.atan2(-d.X, -d.Z)
 			want, stiff = to, st.boar and 11 or 6 -- кабан рыпается вбок, а рыло держит на герое
+			turn = 5 -- проскочив мимо героя, разворачивается шагами, а не волчком
 		end
 	end
 	if not st.yaw or st.dashing or dt > 0.2 then
@@ -318,6 +320,7 @@ local function face(st, srv, dt)
 		for _ = 1, n do
 			local h = dt / n
 			st.spin += (wrapped(want - st.yaw) * stiff * stiff - 2 * stiff * st.spin) * h
+			st.spin = clamp(st.spin, -turn, turn)
 			st.yaw += st.spin * h
 		end
 		st.yaw = wrapped(st.yaw)
