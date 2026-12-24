@@ -766,8 +766,8 @@ function Inst:RemoveTag(a, b)
 end
 function Inst:HasTag(a, b) return table.find(tagList(b or a), b and a or self) ~= nil end
 function Inst:GetTagged(tag) return table.clone(tagList(tag)) end
-function Inst:GetInstanceAddedSignal() return { Connect = function() end } end
-function Inst:GetInstanceRemovedSignal() return { Connect = function() end } end
+function Inst:GetInstanceAddedSignal() return { Connect = function() return { Disconnect = function() end } end } end
+function Inst:GetInstanceRemovedSignal() return { Connect = function() return { Disconnect = function() end } end } end
 
 -- Группы столкновений: ошибка на незнакомое имя, как в Roblox
 local groups = { Default = true }

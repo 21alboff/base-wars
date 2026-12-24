@@ -7,6 +7,7 @@
 --
 -- Бойцов шагать заставляет BattleFX: он видит, что модель движется. Здесь их только переставляют.
 
+local CollectionService = game:GetService("CollectionService")
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
@@ -15,6 +16,7 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local CanopyRules = require(Shared:WaitForChild("CanopyRules"))
 local Config = require(Shared:WaitForChild("Config"))
 local Rules = require(Shared:WaitForChild("MatchIntroRules"))
 local Races = require(Shared:WaitForChild("Races"))
@@ -258,19 +260,36 @@ local function hideBeast(s, d)
 	end
 end
 
+local function hideAll(s, root)
+	for _, d in ipairs(root:GetDescendants()) do
+		hideBeast(s, d)
+	end
+	-- карта подгружается вокруг камеры: деталь может приехать посреди сцены
+	table.insert(s.links, root.DescendantAdded:Connect(function(d)
+		hideBeast(s, d)
+	end))
+end
+
 local function hideBeasts(s)
 	local folder = workspace:FindFirstChild("Creeps")
 	if not folder or folder == s.camps then
 		return
 	end
 	s.camps = folder
-	for _, d in ipairs(folder:GetDescendants()) do
-		hideBeast(s, d)
+	hideAll(s, folder)
+end
+
+-- Каменная рука у лагеря голема стоит у самой камеры и читается как второй голем: в истории её тоже нет
+local function hideHands(s)
+	local function hand(m)
+		if m.Name == "Camp_StoneHand" then
+			hideAll(s, m)
+		end
 	end
-	-- карта подгружается вокруг камеры: зверь может приехать посреди сцены
-	table.insert(s.links, folder.DescendantAdded:Connect(function(d)
-		hideBeast(s, d)
-	end))
+	for _, m in ipairs(CollectionService:GetTagged(CanopyRules.BLOCK_TAG)) do
+		hand(m)
+	end
+	table.insert(s.links, CollectionService:GetInstanceAddedSignal(CanopyRules.BLOCK_TAG):Connect(hand))
 end
 
 local function showBeasts(s)
@@ -360,6 +379,9 @@ local function start(kind)
 	end
 	show = { kind = kind, side = side, f = side == 2 and -1 or 1, t = 0, clock = 0, waited = 0, hidden = {}, beasts = {}, links = {}, fov = camera.FieldOfView, cast = { {}, {} } }
 	hold(show)
+	if kind == "full" then
+		hideHands(show)
+	end
 	ProximityPromptService.Enabled = false
 	black.BackgroundTransparency = 0
 	words.Text, over.Text = "", ""
