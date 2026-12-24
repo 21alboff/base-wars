@@ -2013,6 +2013,7 @@ if SCENARIO == "lobby" then
 		local p = Instance.new("Player")
 		p.Name = name
 		p.DisplayName = name
+		p.UserId = 9000 + #list -- сервер ведёт статистику матча по UserId
 		p.Parent = PlayersService
 		table.insert(list, p)
 		return p
@@ -2526,12 +2527,15 @@ if SCENARIO == "lobby" then
 		press(myCannon)
 		local rA = A.Character:FindFirstChild("HumanoidRootPart")
 		check("Аня села за пушку центральной линии", A:GetAttribute("Gunner") == 2)
+		check("у занятой пушки всем видно «Занято», а чья она — в GunnerId",
+			myCannon.ActionText == "Занято" and A.UserId ~= nil and myCannon:GetAttribute("GunnerId") == A.UserId)
 		local blade = A.Character:FindFirstChild("HeroSword") and A.Character.HeroSword:FindFirstChild("Blade")
 		check("за пушкой меч спрятан", blade == nil or blade.Transparency == 1)
 		check("и поднялась на балкон башни (" .. math.floor(rA.Position.Y - groundY) .. " над землёй)", rA.Position.Y - groundY > 9)
 		check("балкон снаружи башни со стороны врага", cannonModel:FindFirstChild("Balcony") ~= nil)
 		press(myCannon)
 		check("и встала из-за пушки", A:GetAttribute("Gunner") == nil)
+		check("пушка снова свободна для всех", myCannon:GetAttribute("GunnerId") == nil and myCannon.ActionText == "Сесть за пушку")
 		check("встала — меч снова виден", blade == nil or blade.Transparency == 0)
 		check("и спустилась к двери башни (" .. math.floor(rA.Position.Y - groundY) .. ")", rA.Position.Y - groundY < 6)
 		-- сидела за пушкой, а её перенесли к алтарю (начало хода): якорь снят, Аня может ходить
@@ -5419,6 +5423,30 @@ if SCENARIO == "ui" then
 	require("SkillsUI")
 	require("ShopUI")
 	require("LaneDefenseUI")
+	do -- занятая пушка: «Спуститься» видит только сам стрелок, напарник видит «Занято»
+		local prompt = Instance.new("ProximityPrompt")
+		prompt.Name = "Cannon"
+		prompt.ActionText = "Подняться к пушке"
+		prompt.MaxActivationDistance = 9
+		prompt:SetAttribute("Side", 1)
+		prompt.Parent = workspace
+		local hadId, hadSide = localPlayer.UserId, localPlayer:GetAttribute("MatchSide")
+		localPlayer.UserId = hadId or 77
+		localPlayer:SetAttribute("MatchSide", 1 - (hadSide or 0)) -- смена стороны заставляет окно перечитать кнопки
+		localPlayer:SetAttribute("MatchSide", 1)
+		prompt.ActionText = "Занято"
+		prompt:SetAttribute("GunnerId", localPlayer.UserId + 1)
+		assert(prompt.ActionText == "Занято", "напарник у занятой пушки не видит «Занято»")
+		prompt:SetAttribute("GunnerId", localPlayer.UserId)
+		assert(prompt.ActionText == "Спуститься", "стрелок не видит «Спуститься»")
+		prompt.ActionText = "Сесть за пушку"
+		prompt:SetAttribute("GunnerId", nil)
+		prompt.ActionText = "Занято"
+		assert(prompt.ActionText == "Занято", "кнопка свободной пушки осталась за прежним стрелком")
+		prompt:Destroy()
+		localPlayer.UserId = hadId
+		localPlayer:SetAttribute("MatchSide", hadSide)
+	end
 	require("BattleMap")
 	require("HomeBaseUI")
 	require("TutorialUI")

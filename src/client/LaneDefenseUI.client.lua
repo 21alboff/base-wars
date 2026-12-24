@@ -14,12 +14,34 @@ local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Co
 -- и прятать нужно в обе стороны — башня могла подгрузиться раньше, чем стала известна сторона
 -- игрока, или игрок сыграл прошлый матч за другую сторону.
 local baseDistance = setmetatable({}, { __mode = "k" })
+
+-- За пушкой сидит герой: сервер пишет всем «Занято», а «Спуститься» видит только сам стрелок
+-- (кнопка у обоих напарников одна и та же, GunnerId — UserId того, кто сидит)
+local watched = setmetatable({}, { __mode = "k" })
+local function watchGunner(prompt)
+	if watched[prompt] then
+		return
+	end
+	watched[prompt] = true
+	local function name()
+		if prompt:GetAttribute("GunnerId") == player.UserId then
+			prompt.ActionText = "Спуститься"
+		end
+	end
+	prompt:GetAttributeChangedSignal("GunnerId"):Connect(name)
+	prompt:GetPropertyChangedSignal("ActionText"):Connect(name)
+	name()
+end
+
 local function apply(prompt)
 	if not prompt:IsA("ProximityPrompt") or not prompt:GetAttribute("Side") then
 		return
 	end
 	if prompt.Name ~= "Cannon" and prompt.Name ~= "Fortify" and prompt.Name ~= "GoblinShop" then
 		return
+	end
+	if prompt.Name == "Cannon" then
+		watchGunner(prompt)
 	end
 	if not baseDistance[prompt] then
 		baseDistance[prompt] = prompt.MaxActivationDistance

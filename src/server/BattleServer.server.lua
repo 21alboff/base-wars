@@ -978,8 +978,8 @@ local function recordResult(m, p)
 		difficulty = m.botDifficulty,
 		race = p:GetAttribute("Race"),
 		class = p:GetAttribute("HeroClass"),
-		gold = m.statGold[p] or 0,
-		camps = m.statCamps[p] or 0,
+		gold = m.statGold[p.UserId] or 0,
+		camps = m.statCamps[p.UserId] or 0,
 		towers = side and m.statTowers[side] or 0,
 		armyLevel = side and m.armies and m.armies[side] and m.armies[side].level or 0,
 		seconds = os.clock() - (m.startedAt or os.clock()),
@@ -994,7 +994,8 @@ end
 local function playMatch(m)
 	-- m.players уже задал runMatch: если кто-то успел выйти, его место занято ботом
 	m.phase = "battle"
-	-- статистика матча (Shared.PlayerStats): золото в казну и лагеря по игрокам, башни по сторонам
+	-- статистика матча (Shared.PlayerStats): золото в казну и лагеря по игрокам, башни по сторонам.
+	-- По UserId, а не по объекту Player: кто вышел и вернулся в тот же матч, не теряет сделанного (отчёт dot 225)
 	m.statGold, m.statCamps, m.statTowers = {}, {}, { 0, 0 }
 	m.startedAt = os.clock()
 	m.races = {}
@@ -2461,7 +2462,7 @@ Heroes.onCampCleared = function(players)
 	end
 	for _, p in ipairs(players) do
 		if teamSide(m, p) then
-			m.statCamps[p] = (m.statCamps[p] or 0) + 1
+			m.statCamps[p.UserId] = (m.statCamps[p.UserId] or 0) + 1
 		end
 	end
 end
@@ -2471,7 +2472,7 @@ Heroes.onDeposit = function(player, side, amount)
 	if m and m.armies and teamSide(m, player) == side and m.phase ~= "ended" then
 		local st = m.armies[side]
 		if m.statGold then
-			m.statGold[player] = (m.statGold[player] or 0) + amount -- статистика: сдано в казну этим игроком
+			m.statGold[player.UserId] = (m.statGold[player.UserId] or 0) + amount -- статистика: сдано в казну этим игроком
 		end
 		local before = Army.forestLeft(st, m.turn or 1)
 		Army.forestDeposit(st, amount, m.turn or 1, player)
