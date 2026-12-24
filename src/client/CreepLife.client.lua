@@ -62,34 +62,20 @@ end
 
 local creeps = {} -- [модель] = состояние
 
--- Доехало ли существо целиком. По деталям ниже узнаём, кто это, и берём суставы, второй раз их не ищем.
--- Сколько деталей у босса Арены, сервер пишет в Parts
-local function arrived(model, body)
-	local joint = body:FindFirstChild("Body")
-	if not joint or not joint:IsA("Motor6D") then
-		return false
-	end
-	local need, parts = model:GetAttribute("Parts") or 0, 0
-	if need > 0 then
-		for _, p in ipairs(model:GetDescendants()) do
-			parts += p:IsA("BasePart") and 1 or 0
-		end
-	end
-	return parts >= need
-end
+-- Что не теряется, когда существо собирают заново: иначе удар показался бы дважды, а шаг дёрнулся
+local KEEP = { "phase", "seed", "lastPos", "lastAt", "speed", "look", "popped", "seenWindup", "seenStrike", "gored", "strikes", "attacks" }
 
-local function track(model)
-	if creeps[model] or not model:IsA("Model") then
+-- Состояние существа по тем деталям, что уже приехали. Приедет ещё одна — track соберёт его заново
+local function build(model)
+	local root, body = model:FindFirstChild("HumanoidRootPart"), model:FindFirstChild("Body")
+	if not root or not body then
 		return
 	end
-	local root = model:WaitForChild("HumanoidRootPart", 10)
-	local body = model:WaitForChild("Body", 10)
-	local by = os.clock() + 10
-	while root and body and model.Parent and not arrived(model, body) and os.clock() < by do
-		task.wait(0.1)
-	end
-	if not root or not body or not model.Parent or creeps[model] then
-		return
+	-- босса Арены сервер называет сам (атрибут Look), зверя лагеря узнаём по деталям
+	local look = model:GetAttribute("Look")
+	local giant = model:FindFirstChild("ArmR") ~= nil
+	if look then
+		giant = look == "golem" or look == "troll"
 	end
 	local st = {
 		model = model,
@@ -97,9 +83,9 @@ local function track(model)
 		body = body,
 		joints = {},
 		pose = {},
-		giant = model:FindFirstChild("ArmR") ~= nil,
-		boar = model:FindFirstChild("TuskL") ~= nil and model:FindFirstChild("ArmR") == nil,
-		golem = model:FindFirstChild("EyeL") ~= nil,
+		giant = giant,
+		boar = look == "boar" or not look and not giant and model:FindFirstChild("TuskL") ~= nil,
+		golem = look == "golem" or not look and model:FindFirstChild("EyeL") ~= nil,
 		phase = math.random(),
 		seed = math.random() * 10,
 		floorY = model:GetAttribute("FloorY"), -- пол зала Арены; у существ лагерей нет
@@ -117,11 +103,12 @@ local function track(model)
 		local m = part and part:FindFirstChild(name)
 		if m and m:IsA("Motor6D") then
 			st.joints[name] = m
-			st.pose[name] = { 0, 0, 0, 0, 0, 0 } -- сдвиг x, y, z и повороты вокруг x, y, z (сглаженные)
 		end
+		-- поза нужна и тому суставу, который ещё не приехал: движения считаются для всего тела сразу
+		st.pose[name] = { 0, 0, 0, 0, 0, 0 } -- сдвиг x, y, z и повороты вокруг x, y, z (сглаженные)
 	end
 	if not st.joints.Body then
-		return -- старая модель на сварках: оживлять нечего
+		return -- сустав тела ещё в пути или это старая модель на сварках
 	end
 	if not st.giant then
 		st.extra = Beast.extra(st.boar) -- спина, колени, стопы и пасть: такие кости есть только у подробной модели
@@ -132,6 +119,15 @@ local function track(model)
 	-- цвета для хлопка: у погибшего сервер красит детали в серый
 	local head = model:FindFirstChild("Head")
 	st.colors = { body.Color, head and head.Color or body.Color, body.Color:Lerp(Color3.new(1, 1, 1), 0.25) }
+	local old = creeps[model]
+	for _, name in ipairs(old and KEEP or {}) do
+		if old[name] ~= nil then
+			st[name] = old[name]
+		end
+	end
+	if old and model:GetAttribute("DieAt") then
+		st.colors = old.colors
+	end
 	creeps[model] = st
 end
 
@@ -177,8 +173,51 @@ local function findBones(st, now)
 	end
 end
 
+-- По этим деталям видно, кто перед нами и что у него двигается
+local NEEDED = { HumanoidRootPart = true, TuskL = true, EyeL = true }
+for _, name in ipairs(JOINTS) do
+	NEEDED[name] = true
+end
+
+local arrivals = {} -- [модель] = подписка на детали, которые ещё едут с сервера
+
+-- Существо приходит на клиент по частям, на медленном интернете деталь может отстать на сколько угодно.
+-- Ждать её не нужно: оживляем то, что есть, а с каждой новой деталью или суставом собираем заново.
+local function track(model)
+	if arrivals[model] or not model:IsA("Model") then
+		return
+	end
+	local queued = false
+	arrivals[model] = model.DescendantAdded:Connect(function(d)
+		if d:IsA("Bone") then -- кость подробной модели отстала: findBones поищет ещё раз
+			local st = creeps[model]
+			if st and (st.joints[d.Name] or st.extra and st.extra[d.Name]) then
+				st.bones, st.bonesBy, st.nextLook = nil, nil, nil
+			end
+			return
+		end
+		local part = d:IsA("BasePart") and d.Parent == model and NEEDED[d.Name]
+		local joint = d:IsA("Motor6D") and d.Parent and d.Parent.Parent == model and NEEDED[d.Name]
+		if queued or not (part or joint or d:IsA("Humanoid")) then
+			return
+		end
+		queued = true -- детали приходят пачкой: собираем один раз на всю
+		task.defer(function()
+			queued = false
+			if arrivals[model] then
+				build(model)
+			end
+		end)
+	end)
+	build(model)
+end
+
 local function untrack(model)
 	creeps[model] = nil
+	if arrivals[model] then
+		arrivals[model]:Disconnect()
+		arrivals[model] = nil
+	end
 end
 
 -- Набор целей на кадр: t[имя] = { x, y, z, rx, ry, rz }
@@ -559,7 +598,9 @@ local function groundBase(st, dt)
 end
 
 local function setJoint(st, name, move)
-	st.joints[name].Transform = move
+	if st.joints[name] then -- сустав может быть ещё в пути
+		st.joints[name].Transform = move
+	end
 	local b = st.bones and st.bones[name]
 	if b then
 		b[1].Transform = b[3] * move * b[2]
