@@ -76,7 +76,9 @@ function Punch.white(model, army, color)
 		whiteAt[model] = now
 	end
 	free.model, free.untilT = model, now + WHITE_TIME
-	free.hl.FillTransparency = GuiService.ReducedMotionEnabled == true and 0.6 or 0.05
+	-- гигант занимает пол-экрана: белеет слегка, чтобы вспышка не слепила и не прятала его целиком
+	local soft = GuiService.ReducedMotionEnabled == true or (not color and model:GetAttribute("Look") == 3)
+	free.hl.FillTransparency = soft and 0.65 or 0.05
 	free.hl.FillColor = color or Color3.new(1, 1, 1)
 	free.hl.Adornee = model
 	free.hl.Enabled = true
@@ -175,12 +177,13 @@ end
 ------------------------------------------------------------------
 function Punch.hit(model, pos, o)
 	local power = o.power or 1
+	local stiff = o.stiff or (model and model:GetAttribute("Look") == 3 and 0.3) or 1 -- гиганта удар почти не сдвигает
 	local dir = o.dir and Vector3.new(o.dir.X, 0, o.dir.Z)
 	dir = dir and dir.Magnitude > 0.05 and dir.Unit or nil
 	local colors = o.colors or Punch.STEEL
 	Punch.white(model, o.army)
 	if model and dir then
-		jolts[model] = { t = os.clock(), dir = dir, power = power * (o.stiff or 1) }
+		jolts[model] = { t = os.clock(), dir = dir, power = power * stiff }
 	end
 	local from = dir and pos + dir * 0.8 or pos
 	if o.army then

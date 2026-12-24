@@ -12,6 +12,8 @@ local GuiService = game:GetService("GuiService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
+local Grounding = require(Shared:WaitForChild("Grounding"))
+local GroundRigs = require(Shared:WaitForChild("GroundRigs"))
 local SoundBank = require(Shared:WaitForChild("SoundBank"))
 local SoundLoader = require(Shared:WaitForChild("SoundLoader"))
 local Geo = require(Shared:WaitForChild("MapGeo")).new(Config)
@@ -223,6 +225,34 @@ local function dust(pos, count, spread, color, size, life)
 	end
 end
 
+-- Пыль под лапами гиганта: мягкие клубы частицами. Источников немного, их берут по кругу
+local stepClouds, nextCloud = {}, 0
+local function stepDust(pos)
+	nextCloud = nextCloud % 6 + 1
+	local p = stepClouds[nextCloud]
+	if not p then
+		local a = Instance.new("Attachment")
+		a.Name = "StepDust"
+		a.Parent = workspace.Terrain
+		p = Instance.new("ParticleEmitter")
+		p.Texture = "rbxasset://textures/particles/smoke_main.dds"
+		p.Rate = 0
+		p.Color = ColorSequence.new(Color3.fromRGB(176, 160, 134))
+		p.LightInfluence = 1
+		p.Lifetime = NumberRange.new(0.6, 1.1)
+		p.Speed = NumberRange.new(2, 5)
+		p.SpreadAngle = Vector2.new(70, 70)
+		p.Rotation = NumberRange.new(0, 360)
+		p.Drag = 3
+		p.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.2), NumberSequenceKeypoint.new(1, 4) })
+		p.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.6), NumberSequenceKeypoint.new(1, 1) })
+		p.Parent = a
+		stepClouds[nextCloud] = p
+	end
+	p.Parent.WorldPosition = pos
+	p:Emit(5)
+end
+
 -- Обломки: куски камня и дерева, которые разлетаются, падают на землю и остаются лежать, пока не растают
 local function chunks(pos, count, spread, height, power, palette, sizeMin, sizeMax)
 	for _ = 1, count do
@@ -346,6 +376,7 @@ local function collectJoints(st)
 	end
 	st.bones = bones
 	st.kind = st.model:GetAttribute("Kind")
+	st.ground = bones and Grounding.new(GroundRigs, st.kind, st.model:GetAttribute("Look"), st.model:GetAttribute("Top"))
 	st.side = st.model:GetAttribute("Side")
 	st.lane = st.model:GetAttribute("Lane")
 	st.look = st.model:GetAttribute("Look") or 1
@@ -723,6 +754,7 @@ local function updateUnits(dt, now)
 				end
 				-- боец отлетает от удара и возвращается: только на экране, на сервере он стоит где стоял
 				local bend = not st.far and Punch.bend(model, cf, root.Size.Y / 2, now)
+				st.bend = bend or nil
 				if bend or st.bent then
 					st.bent = bend ~= nil and bend ~= false
 					if not moved then
@@ -768,9 +800,8 @@ local function updateUnits(dt, now)
 				local move = dying and 0 or math.clamp(st.speed / 2.5, 0, 1)
 				local before = st.phase
 				st.phase += st.speed * dt * (Animator.Stride[cls] or 1) / (st.size or 1) -- длинные ноги шагают реже
-				-- под ногами гиганта на каждом шаге поднимается пыль
 				if st.look == 3 and move > 0.5 and dist < DETAIL_DISTANCE and math.floor(st.phase / math.pi) > math.floor(before / math.pi) then
-					dust(pos - Vector3.new(0, root.Size.Y / 2 - 0.3, 0), 2, 2.5, nil, 1.8, 0.9)
+					stepDust(pos - Vector3.new(0, root.Size.Y / 2 - 0.3, 0)) -- под ногами гиганта на каждом шаге поднимается пыль
 				end
 				local a = st.args
 				a.cls, a.phase, a.move, a.now, a.seed, a.kind = cls, st.phase, move, now, st.seed, st.kind
@@ -813,7 +844,14 @@ local function updateUnits(dt, now)
 					end
 				end
 				a.drawHeld = st.drawHeld
-				applyPose(st, Animator.pose(a, st.pose))
+				local pose = Animator.pose(a, st.pose)
+				if st.ground and pose.Body then
+					-- зверь или всадник откинулся, прыгнул или упал: лапы и туша остаются над землёй, флаг держится у спины
+					pose.Body = Grounding.fix(st.ground, pose.Body, st.bend, root.Size.Y / 2)
+					local flag = st.joints.Flag and baseC0[st.joints.Flag[1]]
+					pose.Flag = flag and Grounding.flag(st.ground, flag) or nil
+				end
+				applyPose(st, pose)
 				st.posed = true
 				-- руки и ноги со скелетом: вблизи каждый кадр, подальше через кадр, ещё дальше раз в 4 кадра
 				-- (грубее, но боец не застывает; совсем дальние — уже фигурки без костей)
@@ -829,7 +867,11 @@ local function updateUnits(dt, now)
 							st.wounded = woundOf(st)
 						end
 						a.wounded = st.wounded or 0
-						applyBones(st, Skeleton.pose(a, st.skel))
+						local skel = Skeleton.pose(a, st.skel)
+						applyBones(st, skel)
+						if st.ground then
+							Grounding.bend(st.ground, skel)
+						end
 						st.bonesPosed = true
 					end
 				elseif st.bonesPosed then
@@ -1087,7 +1129,7 @@ local function punch(st, pos, from, power, colors)
 	if st.far or st.dieT then
 		return -- фигурке вдали эти эффекты ни к чему
 	end
-	Punch.hit(st.model, pos, { dir = pos - from, power = power, colors = colors, army = true, stiff = st.cls == "Siege" and 0.3 or 1 })
+	Punch.hit(st.model, pos, { dir = pos - from, power = power, colors = colors, army = true, stiff = (st.cls == "Siege" or st.look == 3) and 0.3 or 1 })
 end
 
 local function shotPoint(s, u)

@@ -8,6 +8,8 @@
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Animator = require(Shared:WaitForChild("UnitAnimator"))
 local Skeleton = require(Shared:WaitForChild("UnitSkeleton"))
+local Grounding = require(Shared:WaitForChild("Grounding"))
+local GroundRigs = require(Shared:WaitForChild("GroundRigs"))
 
 local Puppet = {}
 
@@ -38,6 +40,7 @@ function Puppet.collect(st)
 			table.insert(st.parts, d)
 		end
 	end
+	st.ground = st.bones and Grounding.new(GroundRigs, st.model:GetAttribute("Kind"), st.model:GetAttribute("Look"), st.model:GetAttribute("Top"))
 	st.dirty = false
 end
 
@@ -67,12 +70,21 @@ end
 
 -- Поза по состоянию a (поля — в шапках UnitAnimator.pose и UnitSkeleton.pose)
 function Puppet.pose(st, a)
-	applyJoints(st, Animator.pose(a, st.pose))
+	local pose = Animator.pose(a, st.pose)
 	if st.bones then
 		a.atkTime = Animator.AttackTime[a.cls]
 		a.wounded = 0
-		applyBones(st, Skeleton.pose(a, st.skel))
+		local skel = Skeleton.pose(a, st.skel)
+		applyBones(st, skel)
+		if st.ground and pose.Body then
+			-- как в бою (BattleFX): лапы и туша не уходят под землю, флаг держится у спины
+			Grounding.bend(st.ground, skel)
+			pose.Body = Grounding.fix(st.ground, pose.Body, nil, 0)
+			local flag = st.joints.Flag and baseC0[st.joints.Flag[1]]
+			pose.Flag = flag and Grounding.flag(st.ground, flag) or nil
+		end
 	end
+	applyJoints(st, pose)
 end
 
 return Puppet

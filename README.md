@@ -43,6 +43,7 @@ src/client/Canopy.client.lua       — кроны и постройки у ла�
 src/client/LobbyPortals.client.lua — живые порталы лобби: картинка из трёх слоёв едет за взглядом, свет по краю, рябь, искры (только картинка; числа — Config.Graphics.Portals)
 src/shared/PortalRules.lua         — счёт для них (проверяет tests/portals.luau); картинки: tools/portals (scenes.py рисует в Blender, bake.py готовит, upload.py загружает и пишет PortalArt.lua)
 src/client/Water.client.lua        — вода: глубина, блики, струи и пена на реках, каскад у истока, водопады лобби, фонтан (только картинка; числа — Config.Graphics.Water). Где течёт — src/shared/WaterRules.lua (tests/water.luau, на рельефе — render.py water, картинка — tests/preview/water.mjs), картинки делает tools/textures/make_water.py
+src/shared/Grounding.lua           — звери и всадники не проваливаются в землю при ударе и гибели, флаг держится у спины. Точки лап и туши — GroundRigs.lua, их пишет tools/hdcloud/groundrigs.py после смены моделей *_Cavalry (проверка: python3 tests/grounding.py)
 src/shared/LightProfiles/          — свет, небо и цвет картинки: лобби с боем и базы четырёх рас; включает src/client/LightDirector.lua, памятка docs/lighting.md (проверяет render.py light)
 src/shared/Modes.lua               — режимы лобби (1 против бота, 1 на 1, 2 на 2, 2 против 2 ботов), подбор групп из очереди, описание матча (проверяет tests/modes.luau)
 src/server/Rooms.lua               — каждый матч на своём сервере: перенос группы из лобби в резервный сервер и обратно в лобби
