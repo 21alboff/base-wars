@@ -49,6 +49,7 @@ MODULES = {
     "SkillPoses": "src/shared/SkillPoses.lua",
     "ArmyChoice": "src/client/ArmyChoice.lua",
     "CardStage": "src/client/CardStage.lua",
+    "GateLift": "src/shared/GateLift.lua",
     "CardScenes": "src/shared/CardScenes.lua",
     "ArmyAdvice": "src/shared/ArmyAdvice.lua",
     "LevelUpRules": "src/shared/LevelUpRules.lua",

@@ -550,12 +550,21 @@ if SCENARIO == "world" or SCENARIO == "landmarks" then
 	end
 	applyRace()
 	local _, gates = buildMatch()
-	gates[1][1].root.CFrame = gates[1][1].open
+	require("GateLift").set(gates[1][1].root.Parent, true)
 elseif SCENARIO == "castle" then
 	Visuals.buildWorld({ nature = false })
 	applyRace()
 	local m, gates, folder = buildMatch()
-	gates[1][3].root.CFrame = gates[1][3].open
+	require("GateLift").set(gates[1][3].root.Parent, true)
+	-- поднятая створка не торчит над зубцами (верх зубцов над воротами — WallHeight + 5.9) и не мешает в проёме
+	local lo, hi = math.huge, -math.huge
+	for _, name in ipairs({ "Root", "Upper" }) do
+		local p = gates[1][3].root.Parent:FindFirstChild(name)
+		lo, hi = math.min(lo, p.Position.Y - p.Size.Y / 2), math.max(hi, p.Position.Y + p.Size.Y / 2)
+	end
+	lo, hi = lo - Config.Map.BaseHeight, hi - Config.Map.BaseHeight
+	print(string.format("-- ворота открыты: створка от %.1f до %.1f", lo, hi))
+	assert(lo >= Config.Map.GateHeight - 0.7 and hi < Config.Map.WallHeight + 5.4, "поднятая створка торчит над стеной или мешает в проёме")
 end
 if SCENARIO == "hdreal" then
 	local store = Instance.new("Folder")
@@ -731,7 +740,7 @@ if SCENARIO == "battle" then
 		end
 	end
 	m.onGateOpen = function(side, lane)
-		gates[side][lane].root.CFrame = gates[side][lane].open
+		require("GateLift").set(gates[side][lane].root.Parent, true)
 		stats.gates += 1
 	end
 	Sim.buildBases(m)

@@ -18,6 +18,7 @@ local Races = require(Shared:WaitForChild("Races"))
 local Army = require(Shared:WaitForChild("Army")).new(Config)
 local ArmyPower = require(Shared:WaitForChild("ArmyPower"))
 local ArmyAdvice = require(Shared:WaitForChild("ArmyAdvice"))
+local GateLift = require(Shared:WaitForChild("GateLift"))
 local Visuals = require(script.Parent:WaitForChild("Visuals"))
 local Rooms = require(script.Parent:WaitForChild("Rooms")) -- каждый матч на своём сервере
 Visuals.buildLobby(Rooms.isMatchServer()) -- до всего остального: игрок, вошедший первым, должен появиться в лобби, а не на поле боя
@@ -380,7 +381,7 @@ local function onGateOpen(side, lane)
 	if gate and gate.root and gate.root.Parent then
 		-- Ворота пали: клиенты больше не открывают и не закрывают их перед игроком
 		gate.root.Parent:SetAttribute("Broken", true)
-		TweenService:Create(gate.root, GATE_TWEEN, { CFrame = gate.open }):Play()
+		GateLift.play(gate.root.Parent, true, GATE_TWEEN)
 		fx({ k = "gate", pos = gate.closed.Position, time = GATE_TWEEN.Time })
 	end
 end
