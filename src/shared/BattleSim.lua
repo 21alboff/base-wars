@@ -814,11 +814,11 @@ function BattleSim.new(Config)
 		end
 	end
 
-	-- Сколько своих живых бойцов на линии (без ополчения)
+	-- Сколько своих живых бойцов на линии (без ополчения и защитников Рога: они стоят у ворот и волне не мешают)
 	function Sim.aliveOnLane(m, side, lane)
 		local n = 0
 		for _, u in ipairs(m.units) do
-			if u.side == side and u.lane == lane and u.hp > 0 and not u.isMilitia then
+			if u.side == side and u.lane == lane and u.hp > 0 and not u.isMilitia and not u.guard then
 				n += 1
 			end
 		end
@@ -958,11 +958,25 @@ function BattleSim.new(Config)
 		m.horn[side] = H.waves + 1
 		for lane = 1, 3 do
 			local gx = Map.GateX[lane]
-			for i = 1, H.guards do
+			-- места, где ещё стоят защитники прошлого Рога, заняты: новые встают на свободные
+			local taken = {}
+			for _, u in ipairs(m.units) do
+				if u.guard and u.side == side and u.lane == lane and u.hp > 0 then
+					taken[u.guard.i] = true
+				end
+			end
+			local left = H.guards
+			for i = 1, H.guardsMax do
+				if left == 0 then
+					break
+				elseif taken[i] then
+					continue
+				end
+				left -= 1
 				local x = baseX(side, gx - 6 - math.floor((i - 1) / 2) * 3)
 				local z = Sim.laneZ(lane, x) + (((i - 1) % 2) - 0.5) * 4
 				local u = spawnUnit(m, side, "Spear", H.guardRank, lane, x, z, false)
-				u.guard = { x = x, z = z, radius = H.guardRadius }
+				u.guard = { i = i, x = x, z = z, radius = H.guardRadius }
 			end
 		end
 	end
@@ -992,7 +1006,7 @@ function BattleSim.new(Config)
 	-- Перезарядка записана за местом, а не за игроком: вышел и вернулся (или бот встал на замену) — она та же.
 	-- now — часы вызывающего (сервер даёт серверное время, тесты — время боя).
 	function Sim.hornBlock(m, side, slot, now)
-		if m.phase == "ended" then
+		if m.phase == "ended" or m.winner ~= nil then -- winner: Цитадель пала, идёт празднование
 			return "только в матче"
 		end
 		if not Sim.hornOpen(m, side) then

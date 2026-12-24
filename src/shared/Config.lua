@@ -747,7 +747,8 @@ Config.LaneDefense = {
 	-- перезарядка cooldown секунд у каждого своя.
 	-- Усиливает сразу все три линии (решение ilias 24.12): у ворот каждой встают guards защитников ранга guardRank,
 	-- а все башни следующие waves волн бьют на towerMult сильнее.
-	horn = { cooldown = 300, guards = 4, guardRank = 2, guardRadius = 30, waves = 2, towerMult = 1.5 },
+	-- Место обычной волны защитники не занимают, их предел свой: не больше guardsMax живых у ворот линии.
+	horn = { cooldown = 300, guards = 4, guardsMax = 8, guardRank = 2, guardRadius = 30, waves = 2, towerMult = 1.5 },
 }
 
 -- Бот-соперник «Главнокомандующего». Логика в Shared/BotBrain (её гоняет tests/bot.luau), в мире бота
