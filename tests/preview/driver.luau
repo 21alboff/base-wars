@@ -4909,6 +4909,57 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			Request:__fire(A, "leave")
 			step(3)
 			Trials.enter(A)
+			do -- старший вышел из игры, пока Roblox отвечал о друзьях: список за ним не остаётся
+				local X, Y = join("Ксения", 901, 5, 5), join("Юра", 902, 5, 5)
+				local rX, rY = X.Character.HumanoidRootPart, Y.Character.HumanoidRootPart
+				rawset(X, "IsFriendsWith", function() return false end)
+				step(40) -- прежние списки устарели
+				onPad(5, rX)
+				Request:__fire(X, "pad", 2, true)
+				onPad(5, rY)
+				step(1)
+				local ask, spawn, waits = PlayersService.GetFriendsAsync, task.spawn, {}
+				task.spawn = function(f, ...) -- настоящий поток: Roblox отвечает не сразу
+					assert(coroutine.resume(coroutine.create(f), ...))
+				end
+				local function slow(answer)
+					return function(...)
+						table.insert(waits, coroutine.running())
+						coroutine.yield()
+						return answer(...)
+					end
+				end
+				local function quit()
+					PlayersService.PlayerRemoving:__fire(X)
+					X.Parent = nil
+					for _, co in ipairs(waits) do
+						assert(coroutine.resume(co))
+					end
+				end
+				PlayersService.GetFriendsAsync = slow(ask)
+				step(46)
+				local asked = #waits
+				quit()
+				check("вышел во время запроса списка: в памяти его нет (" .. asked .. ", " .. Trials.friendLists() .. ")", asked == 1 and Trials.friendLists() == 0)
+				-- то же, но не ответил ещё первый вопрос, до списка
+				X.Parent, waits = PlayersService, {}
+				Trials.enter(X)
+				onPad(5, rX)
+				Request:__fire(X, "pad", 2, true)
+				onPad(5, rY)
+				step(1) -- первый ответ «нет»
+				rawset(X, "IsFriendsWith", slow(function() return false end))
+				step(46)
+				asked = #waits
+				quit()
+				check("вышел до запроса списка: он не заводится (" .. asked .. ", " .. Trials.friendLists() .. ")", asked == 1 and Trials.friendLists() == 0)
+				PlayersService.GetFriendsAsync, task.spawn = ask, spawn
+				Trials.leave(Y)
+				for _, p in ipairs({ X, Y }) do
+					table.remove(list, table.find(list, p))
+					p.Character:Destroy()
+				end
+			end
 			-- один нажал «Пропустить», второй вышел: ждать больше некого
 			onPad(5)
 			Request:__fire(A, "pad", 2, false)
