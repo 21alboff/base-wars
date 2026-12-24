@@ -129,7 +129,7 @@ local note = nil -- ответ сервера, показывается вмес
 local pending = nil -- номер запроса, на который ждём ответ
 local requestSeq = 0
 
--- Без id это обмен монет замков на печати
+-- Без id это обмен монет замков на печати, price — сколько печатей показывает кнопка
 local function buy(id, key, price)
 	if pending then
 		return
@@ -248,7 +248,7 @@ exchangeButton.Visible = false
 local exchangeSeals = 0
 exchangeButton.Activated:Connect(function()
 	if exchangeSeals > 0 then
-		buy()
+		buy(nil, nil, exchangeSeals)
 	end
 end)
 

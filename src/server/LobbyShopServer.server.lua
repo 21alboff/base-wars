@@ -62,12 +62,16 @@ local function deal(player, exchange, id, key, requestId, price)
 		or type(price) ~= "number" or price ~= price) then
 		return
 	end
+	-- обмен: price — сколько печатей было на кнопке, больше не меняем (в полночь дневной предел обнуляется)
+	if exchange and (type(price) ~= "number" or price % 1 ~= 0 or price < 1 or price > Economy.EXCHANGE_CAP) then
+		return
+	end
 	local ok, text = Profiles.update(player, function(data)
 		if exchange then
 			if Economy.exchangeOffer(data, os.time()).locked then
 				return false, Economy.EXCHANGE_LOCKED .. "."
 			end
-			local got = Economy.exchange(data, os.time())
+			local got = Economy.exchange(data, os.time(), nil, price)
 			return got > 0, got > 0 and string.format("%d печатей за монеты", got) or "Менять пока нечего."
 		end
 		return Economy.buy(data, id, key, player:GetAttribute("Race") or data.lastRace, os.time(), price)
@@ -83,7 +87,7 @@ RequestEvent.OnServerEvent:Connect(function(player, action, id, key, requestId, 
 	elseif action == "buy" then
 		deal(player, false, id, key, requestId, price)
 	elseif action == "exchange" then
-		deal(player, true, nil, nil, requestId)
+		deal(player, true, nil, nil, requestId, price)
 	end
 end)
 Players.PlayerRemoving:Connect(function(player)
