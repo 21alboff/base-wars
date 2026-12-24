@@ -9,7 +9,7 @@
 
 local Schema = {}
 
-Schema.VERSION = 3
+Schema.VERSION = 4
 
 -- Валюта одна: печати. Сила в матчах не продаётся: оружие и бусты из лавки (Shared.Economy) работают только на Арене.
 Schema.Currencies = {
@@ -107,7 +107,8 @@ function Schema.defaults()
 		-- Арена гладиаторов (В3)
 		trials = {
 			weapon = 1, -- уровень оружия Арены: такой зал им можно пройти (Shared.TrialRules)
-			weaponXp = 0, -- сколько урона по манекену уже засчитано до следующего уровня
+			weaponWork = 0, -- сколько урона по манекену уже засчитано до следующего уровня
+			weaponXp = 0, -- прежняя прокачка в ударах, всегда 0: её читают только серверы со старой сборкой
 			look = 0, -- выбранный в оружейной вид: номер открытого оружия; 0 — вид своего уровня
 			power2 = false, -- куплена сила ×2
 			dummy = 1, -- ступень манекена (TrialRules.DummyMults)
@@ -267,6 +268,29 @@ Schema.Migrations[2] = function(data)
 	return data
 end
 
+-- 3 -> 4: урон переехал в своё поле. Сервер со старой сборкой считает weaponXp ударами и за накопленный урон
+-- выдал бы лишние уровни, а теперь прочтёт там ноль.
+Schema.Migrations[3] = function(data)
+	local t = type(data.trials) == "table" and data.trials or {}
+	data.trials = t
+	t.weaponWork = tonumber(t.weaponXp) or 0
+	t.weaponXp = 0
+	return data
+end
+
+-- Уровень оружия, ступень манекена и вид — целые числа. Испорченное значение приводим к целому, а не теряем:
+-- по дробной ступени не находится множитель манекена.
+local function cleanTrials(t)
+	for key, least in pairs({ weapon = 1, dummy = 1, look = 0 }) do
+		local n = tonumber(t[key])
+		if n and n == n and math.abs(n) < math.huge then
+			t[key] = math.max(least, math.floor(n))
+		else
+			t[key] = nil -- значение по умолчанию допишет reconcile
+		end
+	end
+end
+
 -- Квесты баз из прежних полей base.quest (один на все базы) и base.open (играл до появления квеста)
 function Schema.baseQuests(data)
 	local base, out = data.base, {}
@@ -317,6 +341,9 @@ function Schema.migrate(data)
 	if type(data.base.quests) ~= "table" then
 		data.base.quests = Schema.baseQuests(data)
 		data.base.quest, data.base.open = nil, nil
+	end
+	if type(data.trials) == "table" then
+		cleanTrials(data.trials)
 	end
 	reconcile(data, Schema.defaults())
 	return data

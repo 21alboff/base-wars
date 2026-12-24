@@ -34,7 +34,7 @@ check(v1.base.owned.Temple and v1.base.owned.Pirates and v1.base.owned.Midnight,
 v1 = Schema.migrate(v1)
 check(v1.currencies.seals == 133 and v1.trials.weapon == 5, "повторная загрузка ничего не меняет")
 
--- Версия 2 -> 3: прокачка считается уроном; уровень и доля полоски остаются
+-- Версия 2 -> 4: прокачка считается уроном; уровень и доля полоски остаются
 local Rules = require("../src/shared/TrialRules")
 for level = 1, Rules.MaxWeapon do
 	local old = ({ 540, 1440, 2700, 4500, 7200, 10800, 16200, 23400, 32400 })[level] or 0
@@ -46,6 +46,12 @@ for level = 1, Rules.MaxWeapon do
 	check(v2.shop.deal.day == 0 and v2.shop.deal.id == "", "предложение на снятый товар выберется заново")
 end
 check(Schema.migrate({ version = 2, trials = { weapon = 3, weaponXp = 99999 } }).trials.weapon == 3, "лишняя прокачка не даёт уровень сама")
+local v3 = Schema.migrate({ version = 3, trials = { weapon = 1, weaponXp = 2500 } }).trials
+check(v3.weaponWork == 2500 and v3.weaponXp == 0, "урон в своём поле, старая сборка прочтёт ноль")
+local later = Schema.migrate({ version = 4, trials = { weapon = 1, weaponWork = 2500, weaponXp = 40 } }).trials
+check(later.weaponWork == 2500 and later.weapon == 1, "удары, записанные старой сборкой, урон не портят")
+local torn = Schema.migrate({ version = 4, trials = { weapon = "5", dummy = 2.5, look = "x" } }).trials
+check(torn.weapon == 5 and torn.dummy == 2 and torn.look == 0 and Rules.dummyMult(torn) == 2, "испорченные поля приведены к целым")
 
 -- Валюты
 check(Schema.addCurrency(d, "seals", 50) == 50, "начислить печати")

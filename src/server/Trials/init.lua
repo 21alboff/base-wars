@@ -260,7 +260,7 @@ local function sendState(player, extra)
 		weaponName = Rules.weaponName(trials.weapon),
 		damage = Rules.weaponDamage(trials.weapon, trials.power2),
 		progress = Rules.progress(trials),
-		weaponXp = math.floor(trials.weaponXp), -- урона засчитано до следующего уровня
+		weaponXp = math.floor(trials.weaponWork), -- урона засчитано до следующего уровня
 		weaponNeed = Rules.weaponNeed(trials.weapon), -- сколько нужно всего; nil — уровень последний
 		look = trials.look, -- выбранный вид: номер оружия, 0 — вид своего уровня
 		maxed = Rules.weaponNeed(trials.weapon) == nil,

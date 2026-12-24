@@ -21,27 +21,27 @@ check(#Rules.Weapons == #Rules.Levels, "залов столько же, скол
 local t = Schema.defaults().trials
 local need = Rules.weaponNeed(1)
 check(Rules.addXp(t, need - 1) == 0 and t.weapon == 1, "не хватает одного опыта")
-check(Rules.addXp(t, 1) == 1 and t.weapon == 2 and t.weaponXp == 0, "второй уровень")
+check(Rules.addXp(t, 1) == 1 and t.weapon == 2 and t.weaponWork == 0, "второй уровень")
 check(Rules.addXp(t, 0 / 0) == 0 and Rules.addXp(t, math.huge) == 0 and Rules.addXp(t, -5) == 0, "плохой опыт отклонён")
 Rules.addXp(t, 1e9)
-check(t.weapon == Rules.MaxWeapon and t.weaponXp == 0 and Rules.weaponNeed(t.weapon) == nil, "последний уровень")
+check(t.weapon == Rules.MaxWeapon and t.weaponWork == 0 and Rules.weaponNeed(t.weapon) == nil, "последний уровень")
 
 -- Манекен: весь урон идёт в прокачку, ступени и точильный камень умножают его
 t = Schema.defaults().trials
 Rules.hitDummy(t, 10, NOW)
 Rules.hitDummy(t, 15, NOW)
-check(t.weaponXp == 25, "урон засчитан как есть")
+check(t.weaponWork == 25, "урон засчитан как есть")
 t.dummy = 3
-check(Rules.hitDummy(t, 10, NOW).counted == 40 and t.weaponXp == 65, "манекен ×4")
+check(Rules.hitDummy(t, 10, NOW).counted == 40 and t.weaponWork == 65, "манекен ×4")
 t.stones = 1
 local hit = Rules.hitDummy(t, 10, NOW)
-check(hit.stone and hit.counted == 80 and t.stones == 0 and t.weaponXp == 145, "камень включился с первого удара и удвоил")
+check(hit.stone and hit.counted == 80 and t.stones == 0 and t.weaponWork == 145, "камень включился с первого удара и удвоил")
 Rules.hitDummy(t, 10, NOW + Rules.STONE_SECONDS)
-check(t.weaponXp == 185, "камень кончился")
+check(t.weaponWork == 185, "камень кончился")
 t = Schema.defaults().trials
 t.weapon, t.stones = Rules.MaxWeapon, 2
 Rules.hitDummy(t, 10, NOW)
-check(t.stones == 2 and t.weaponXp == 0, "на последнем уровне камень не тратится")
+check(t.stones == 2 and t.weaponWork == 0, "на последнем уровне камень не тратится")
 
 -- Темп: сколько минут бить манекен до следующего уровня и до последнего
 print("Уровень | урон | урона до следующего | минут на ×1 | минут на ×10")
@@ -76,7 +76,7 @@ check(Rules.useElixir(t, 1) == 0 and t.elixirs == 1, "в пройденном з
 local p = Schema.defaults()
 check(Rules.canStart(p.trials, 1) and not Rules.canStart(p.trials, 2), "сначала открыт только 1 зал")
 local r = Rules.recordWin(p.trials, 1, 23.44, p.unlocks.unitSkins, "Kingdom", NOW)
-check(p.trials.weaponXp == 0 and r.ups == nil, "за босса оружие не растёт")
+check(p.trials.weaponWork == 0 and r.ups == nil, "за босса оружие не растёт")
 check(r.first and r.seals == Rules.Levels[1].seals and r.skin == "Kingdom.Spear.wolfhide", "первая победа: печати и облик")
 check(r.opened == 2 and Rules.canStart(p.trials, 2) and p.trials.best["1"] == 23.4, "открыт 2 зал, время записано")
 r = Rules.recordWin(p.trials, 1, 20, p.unlocks.unitSkins, "Midnight", NOW)

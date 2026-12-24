@@ -214,7 +214,7 @@ end
 -- Доля пути до следующего уровня, 0..1
 function TrialRules.progress(trials)
 	local need = TrialRules.weaponNeed(trials.weapon)
-	return need and math.clamp(trials.weaponXp / need, 0, 1) or 0
+	return need and math.clamp(trials.weaponWork / need, 0, 1) or 0
 end
 
 function TrialRules.dummyMult(trials)
@@ -226,18 +226,18 @@ function TrialRules.addXp(trials, xp)
 	if type(xp) ~= "number" or not (xp > 0) or xp == math.huge then
 		return 0
 	end
-	trials.weaponXp += xp
+	trials.weaponWork += xp
 	local ups = 0
 	while true do
 		local need = TrialRules.weaponNeed(trials.weapon)
 		if not need then
-			trials.weaponXp = 0
+			trials.weaponWork = 0
 			break
 		end
-		if trials.weaponXp < need then
+		if trials.weaponWork < need then
 			break
 		end
-		trials.weaponXp -= need
+		trials.weaponWork -= need
 		trials.weapon += 1
 		ups += 1
 	end
