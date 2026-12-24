@@ -62,7 +62,14 @@ local function show(text, seconds, warnColor)
 	end)
 end
 
-ProfileClient.onChanged(function(profile, status, note)
+-- Новичок ещё листает слайды первого входа (IntroUI, они во весь экран): надпись под ними никто бы не увидел
+-- (отчёт dot 246). Смотрим в профиль, а не на атрибут IntroSeen: он мог ещё не дойти.
+local function slidesAhead(profile)
+	local step = type(profile.tutorial) == "table" and tonumber(profile.tutorial.step) or 0
+	return step < 1 and player:GetAttribute("IntroFinished") ~= true and workspace:GetAttribute("MatchRoom") ~= true
+end
+
+local function onProfile(profile, status, note)
 	-- тестовый режим включили или выключили
 	if shown and ProfileClient.test ~= wasTest then
 		wasTest = ProfileClient.test
@@ -73,7 +80,8 @@ ProfileClient.onChanged(function(profile, status, note)
 		temporary = false
 		shown = false
 	end
-	if shown then
+	-- по временной копии слайды не показывают, поэтому её предупреждение не ждёт
+	if shown or (status ~= "readonly" and slidesAhead(profile)) then
 		return
 	end
 	shown = true
@@ -82,5 +90,11 @@ ProfileClient.onChanged(function(profile, status, note)
 		show(note, 10, true) -- настоящего прогресса здесь нет или он не сохранится: награды не обещаем
 	elseif workspace:GetAttribute("MatchRoom") ~= true then -- в комнате боя надпись только мешала бы
 		show(MatchRewards.goalText(profile, workspace:GetServerTimeNow()), 8, false)
+	end
+end
+ProfileClient.onChanged(onProfile)
+player:GetAttributeChangedSignal("IntroFinished"):Connect(function()
+	if ProfileClient.profile then
+		onProfile(ProfileClient.profile, ProfileClient.status, ProfileClient.note)
 	end
 end)
