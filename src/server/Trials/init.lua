@@ -154,7 +154,7 @@ local function release(fight)
 end
 
 -- Игрок сам вышел из боя. Куда его переносят (лобби, свой замок, матч), здесь не важно: ждём, пока герой уйдёт с арены.
--- Не ушёл за LEAVE_WAIT секунд (перенос отменён) — дальше не ждём.
+-- Не ушёл за LEAVE_WAIT секунд (перенос отменён) — ставим его в лобби сами и дальше не ждём.
 local LEAVE_WAIT = 20
 local function holdLeaver(player, s, fight)
 	local at = fight.arena.at.Position
@@ -173,29 +173,46 @@ local function holdLeaver(player, s, fight)
 		if onSand() and os.clock() < till then
 			task.delay(0.25, look)
 		else
+			local lobby = onSand() and workspace:FindFirstChild("LobbySpawn")
+			if lobby then
+				player.Character:PivotTo(lobby.CFrame + Vector3.new(0, 4, 0))
+			end
 			release(fight)
 		end
 	end
 	task.delay(0.25, look)
 end
 
--- Дружба спрашивается у Roblox один раз за пару: ответ идёт с задержкой, до него считаем «не друзья»
-local friends = {} -- [UserId меньшего .. ":" .. большего] = true / false
+-- Дружба спрашивается у Roblox: ответ идёт с задержкой, до первого считаем «не друзья». «Нет» помним недолго
+-- (подружиться можно прямо в игре), «да» дольше. Пока идёт новый вопрос, верен прежний ответ.
+local FRIEND_YES, FRIEND_NO, FRIEND_RETRY = 600, 45, 5
+local friends = {} -- [UserId меньшего .. ":" .. большего] = { yes, till, a, b }
 local function isFriend(a, b)
-	local key = math.min(a.UserId, b.UserId) .. ":" .. math.max(a.UserId, b.UserId)
-	if friends[key] == nil then
-		friends[key] = false
+	local low, high = math.min(a.UserId, b.UserId), math.max(a.UserId, b.UserId)
+	local key = low .. ":" .. high
+	local f = friends[key]
+	if not f then
+		f = { yes = false, till = 0, a = low, b = high }
+		friends[key] = f
+	end
+	if os.clock() >= f.till then
+		f.till = math.huge -- вопрос уже идёт
 		task.spawn(function()
 			local ok, yes = pcall(a.IsFriendsWith, a, b.UserId)
 			if ok then
-				friends[key] = yes == true
-			else
-				task.wait(5)
-				friends[key] = nil -- Roblox не ответил: спросим ещё раз
+				f.yes = yes == true
 			end
+			f.till = os.clock() + (not ok and FRIEND_RETRY or f.yes and FRIEND_YES or FRIEND_NO)
 		end)
 	end
-	return friends[key]
+	return f.yes
+end
+local function forgetFriends(userId)
+	for key, f in pairs(friends) do
+		if f.a == userId or f.b == userId then
+			friends[key] = nil
+		end
+	end
 end
 
 -- Данные Арены из профиля. Если профиль не загружен, работаем с временной таблицей до выхода из игры.
@@ -1263,6 +1280,7 @@ Players.PlayerRemoving:Connect(function(player)
 	end
 	Trials.leave(player, nil, true)
 	localData[player] = nil
+	forgetFriends(player.UserId)
 	introSeen[player] = nil
 end)
 
