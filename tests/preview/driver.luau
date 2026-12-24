@@ -2891,10 +2891,29 @@ if SCENARIO == "lobby" then
 		check("2 на 2: против людей", last("State", G).vsBot == false and last("State", I).allies[1] == "Ира")
 		local st = last("State", G)
 		check("2 на 2: состояние у всех четверых", st and last("State", H) and last("State", I) and last("State", J) ~= nil)
+		require("Heroes").onDeposit(G, 1, 10)
+		require("Heroes").onDeposit(H, 1, 30)
+	end)
+	at(31, function()
+		local c = last("State", G).army.choice
+		check("2 на 2: виден вклад обоих", c ~= nil and c.myGiven == 10 and c.mate.given == 30 and c.mate.vote == nil)
+		ArmyChoice:__fire(G, 3, last("State", G).matchId, 2)
+	end)
+	at(32, function()
+		local c = last("State", H).army.choice
+		check("2 на 2: напарнику виден чужой голос", c ~= nil and c.mate.vote == 3 and c.myVote == nil)
+		ArmyChoice:__fire(H, 2, last("State", H).matchId, 2)
+	end)
+	at(33, function()
+		local s = last("State", G)
+		check("2 на 2: сказано, почему взято решение напарника (" .. tostring(s.message) .. ")",
+			s.army.level == 2 and s.army.pickLine == "2" and string.find(s.message, "решает больший вклад: Галя, 30 против 10", 1, true) ~= nil)
+	end)
+	at(34, function()
 		leave(I)
 		leave(J)
 	end)
-	at(32, function()
+	at(36, function()
 		check("2 на 2: красные вышли, за них два бота", BotHeroM.count(2) == 2)
 		leave(G)
 		leave(H)
@@ -6571,6 +6590,57 @@ if SCENARIO == "ui" then
 					choice = { level = 3, timeLeft = 10, myVote = 1, options = { { name = "Копейщик" }, { name = "Лучник" } } } } })
 			if not shown(choice) or shown(skillPick) then
 				bad("после своего голоса окно умений закрывает выбор армии")
+			end
+			-- напарник ещё выбирает: вместо окна полоска; нажатие открывает окно, голос можно сменить
+			local strip = find("BattleUI", "ChoiceWait")
+			local function duo(myVote, mateVote, myGiven, mateGiven)
+				State:__fire({ phase = "battle", turn = 2, maxTurns = 7, side = 1, timeLeft = 30, wave = 1, waves = 4,
+					myHp = 900, myMaxHp = 1000, enemyHp = 800, enemyMaxHp = 1000, message = "", allies = { "Боря" },
+					myTowers = { 1, 0.5, 0 }, enemyTowers = { 1, 1, 0.2 }, army = { level = 3, power = 1.1, treasury = 40, nextPrice = 120,
+						choice = { level = 4, timeLeft = 10, myVote = myVote, myGiven = myGiven, mate = { vote = mateVote, given = mateGiven }, options = {} } } })
+			end
+			local function text(name, i)
+				return (i and choice:FindFirstChild("Option" .. i) or strip):FindFirstChild(name).Text
+			end
+			State:__fire({ phase = "ended" }) -- голос прошлого матча забыт
+			localPlayer:SetAttribute("MatchSide", 1)
+			duo(nil, nil, 13, 20)
+			if not shown(choice) or shown(strip) then
+				bad("никто не выбрал: окно выбора должно быть открыто")
+			end
+			duo(nil, 2, 13, 20)
+			if not shown(choice) or shown(strip) or text("Scale", 2) ~= "Выбор напарника"
+				or not string.find(choice:FindFirstChild("Focus").Text, "При споре решит напарник: вы сдали 13 золота, напарник 20", 1, true) then
+				bad("выбор напарника не виден в окне")
+			end
+			for _, given in ipairs({ { 13, 20 }, { 120.5, 13 }, { 20, 20 } }) do
+				duo(3, nil, given[1], given[2])
+				if shown(choice) or not shown(strip) or shown(skillPick) then
+					bad("после своего голоса окно не свернулось в полоску")
+				end
+				inside(strip, "полоска ожидания напарника")
+				finger(strip, "полоска ожидания напарника", 44)
+				for _, name in ipairs({ "WaitTop", "WaitLow", "WaitChange" }) do
+					local o = strip:FindFirstChild(name)
+					if utf8.len(o.Text) * o.TextSize * 0.6 > o.Size.X.Offset + 1 then
+						bad(string.format("не влезает «%s» в %d", o.Text, o.Size.X.Offset))
+					end
+				end
+				local rows = { { strip, "полоска ожидания" }, { find("BattleUI", "Header"), "верхняя плашка" }, { find("BattleMap", "Field"), "карта" },
+					{ find("SkillsUI", "Slot_Q"), "умение Q" }, { find("SkillsUI", "Slot_W"), "умение W" } }
+				apart(rows)
+			end
+			strip.MouseButton1Click:__fire()
+			if not shown(choice) or shown(strip) then
+				bad("полоска ожидания не открыла окно выбора")
+			end
+			duo(3, nil, 13, 20)
+			if not shown(choice) then
+				bad("открытое снова окно свернулось само")
+			end
+			choice:FindFirstChild("Option1").MouseButton1Click:__fire()
+			if shown(choice) or not shown(strip) then
+				bad("новый голос не свернул окно")
 			end
 			State:__fire({ phase = "battle", turn = 2, maxTurns = 7, side = 1, timeLeft = 30, wave = 1, waves = 4,
 				myHp = 900, myMaxHp = 1000, enemyHp = 800, enemyMaxHp = 1000, message = "",

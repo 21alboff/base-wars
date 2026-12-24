@@ -38,6 +38,10 @@ check(v.options[3].facts == "Урон врага: 4" and v.options[3].alarm, "п
 check(v.options[2].facts == "Башни врага: 50%", v.options[2].facts)
 check(v.focus == "Враг сильнее всего развил урон по врагам: 4", v.focus)
 check(A.view(2, A.stateOf(1, ""), nil).focus == "Враг ещё ничего не усилил", "в начале матча")
+-- 2 на 2: чьё решение возьмут при споре
+local short, long = ArmyAdvice.contest(20, 13.5)
+check(short == "Спор решаете вы" and long == "При споре решаете вы: вы сдали 20 золота, напарник 13,5", long)
+check(ArmyAdvice.contest(1, 2) == "Спор решит напарник" and ArmyAdvice.contest(0, 0) == "При споре берём левую", "напарник сдал больше или поровну")
 check(#A.view(Army.maxLevel() + 1, mine, foe).options == 0, "выше потолка карточек нет")
 
 if failed > 0 then

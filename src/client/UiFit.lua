@@ -292,9 +292,9 @@ function UiFit.underHeader(gui)
 	return UiFit.headerBottom + inset
 end
 
--- Строки под верхней плашкой боя, сверху вниз: полоса урока, подсказка про казну, вожак рядом, подсказка лагеря.
+-- Строки под верхней плашкой боя, сверху вниз: полоса урока, ожидание напарника (выбор армии), подсказка про казну, вожак рядом, подсказка лагеря.
 -- Каждый скрипт говорит высоту своей строки (nil — спрятана) и спрашивает её место: строки не ложатся друг на друга.
-local SLOTS = { "strip", "pocket", "boss", "hint" }
+local SLOTS = { "strip", "vote", "pocket", "boss", "hint" }
 local SLOT_GAP = 5
 local slotHeight = {}
 function UiFit.setSlot(name, height)

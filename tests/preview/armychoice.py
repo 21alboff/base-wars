@@ -1,7 +1,8 @@
 """Превью окна прокачки армии (src/client/ArmyChoice.lua) без Studio: настоящие размеры, тексты и числа.
 
-Запуск:  python3 tests/preview/armychoice.py <phone|tablet|desktop> <выход.png> [--level 3] [--side 2] [--case damage|building|armor] [--preview] [--vote 1] [--bg картинка] [--stage папка] [--frame N]
+Запуск:  python3 tests/preview/armychoice.py <phone|tablet|desktop> <выход.png> [--level 3] [--side 2] [--case damage|building|armor] [--preview] [--vote 1] [--mate 2] [--wait] [--bg картинка] [--stage папка] [--frame N]
 --stage — кадры сценок из tests/preview/cardstage.mjs, --frame — номер кадра (карточки начинают вразнобой, как в игре).
+--mate — что выбрал напарник (2 на 2), --wait — полоска ожидания вместо окна.
 --level — до какого уровня растёт армия. Проверяет, что окно на экране и тексты помещаются.
 Нужны luau (в PATH или LUAU=...) и Pillow. Шрифт — ARMY_FONT=путь.ttf (в игре Gotham, он же Montserrat).
 """
@@ -21,7 +22,7 @@ def icons():
     return {m[1]: m[0] for m in re.findall(r'(\w+) = "(rbxassetid://\d+)"', src)}
 
 
-def bundle(mode, level, side, case, preview, vote):
+def bundle(mode, level, side, case, preview, vote, mate, wait):
     w, h, touch = bm.SCREENS[mode]
     drv = bm.read("tests/preview/battlemap_driver.luau")
     dump = "-" * 66 + "\n" + drv[drv.index("-- Выгрузка видимых элементов"):]
@@ -42,12 +43,13 @@ local gui = Instance.new("ScreenGui")
 gui.Parent = playerGui
 local Army = ArmyReal.new(Config)
 local A = AdviceReal.new(Config, Army)
-local LEVEL, PREVIEW, VOTE = %d, %s, %s
+local LEVEL, PREVIEW, VOTE, MATE, WAIT = %d, %s, %s, %s, %s
+local short, long = AdviceReal.contest(13, 20)
 local foe = A.stateOf(LEVEL - 1, string.sub("%s", 1, LEVEL - 2))
 local me = A.stateOf(LEVEL - 1, string.sub("12321312", 1, LEVEL - 2))
 local win = ArmyChoice.new(gui, { Theme = ThemeReal, Stage = StageStub, light = function() return TOUCH end, onPick = function() end, onClose = function() end })
 local v = A.view(LEVEL, me, foe, { 1, 0.6, 0.8 })
-win.show({ preview = PREVIEW, level = LEVEL, ask = Config.Army.levels[LEVEL].ask, scales = v.scales, options = v.options, focus = v.focus, myVote = VOTE,
+win.show({ preview = PREVIEW, level = LEVEL, ask = Config.Army.levels[LEVEL].ask, scales = v.scales, options = v.options, focus = MATE and long or v.focus, myVote = VOTE, mateVote = MATE,
 	foot = PREVIEW and "Выбор откроется, когда казна наберёт нужное золото." or "Не выберете — возьмём первое решение." .. (TOUCH and "" or " Клавиши 1, 2 и 3.") })
 win.setClock(PREVIEW and "В казне 20 из 56" or "Осталось 12 с")
 local compact = UiFitReal.compact(gui)
@@ -57,8 +59,13 @@ if compact then
 else
 	win.panel.AnchorPoint, win.panel.Position = Vector2.new(0.5, 0), UDim2.new(0.5, 0, 0, 122)
 end
-win.panel.Visible = true
-""" % (level, str(preview).lower(), vote or "nil", CASES[case]),
+if WAIT then
+	local card = compact and UiFitReal.phoneTop(gui).card
+	win.wait({ icon = v.options[3].icon, name = v.options[3].name, left = 12, short = short, long = long }, card and card.w or 560, compact)
+	win.strip.Position = card and UDim2.fromOffset(card.x, card.y) or UDim2.new(0.5, -280, 0, 80)
+end
+win.panel.Visible, win.strip.Visible = not WAIT, WAIT
+""" % (level, str(preview).lower(), vote or "nil", mate or "nil", str(wait).lower(), CASES[case]),
         dump,
     ])
 
@@ -94,9 +101,9 @@ def main():
         return args[args.index(name) + 1] if name in args else default
     W, H, _ = bm.SCREENS[mode]
     vote = opt("--vote", None)
-    items = run(mode, int(opt("--level", 3)), int(opt("--side", 1)), opt("--case", "damage"), "--preview" in args, vote)
+    items = run(mode, int(opt("--level", 3)), int(opt("--side", 1)), opt("--case", "damage"), "--preview" in args, vote, opt("--mate", None), "--wait" in args)
     SS, card, problems, names = bm.SS, items[0], [], icons()
-    k = card["w"] / 600  # на телефоне окно уменьшено целиком (UIScale), вместе с буквами
+    k = 1 if "--wait" in args else card["w"] / 600  # на телефоне окно уменьшено целиком (UIScale), вместе с буквами
     if card["x"] < 0 or card["y"] < 36 or card["x"] + card["w"] > W or card["y"] + card["h"] > H:
         problems.append("окно не помещается: %r" % card)
     bg = opt("--bg", None)
