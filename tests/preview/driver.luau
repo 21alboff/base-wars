@@ -5402,12 +5402,12 @@ if SCENARIO == "ui" then
 					if (d.ClassName == "Frame" or d.ClassName == "TextLabel" or d.ClassName == "TextButton") and shown(d)
 						and (d.BackgroundTransparency or 0) < 0.5 then
 						local _, _, w, h = rect(d)
-						if w >= 80 and h >= 30 and d.Parent.Name ~= "Level" then -- жидкость в шаре уровня — не окно
+						if w >= 80 and h >= 30 and d.Parent.Name ~= "Level" and d.Name ~= "Strip" then -- жидкость в шаре уровня и полоса под названием — не окна
 							local text = (d.ClassName ~= "Frame" and d.Text ~= "") and d.Text or nil
 							for _, c in ipairs(d:GetDescendants()) do
 								if not text and (c.ClassName == "TextLabel" or c.ClassName == "TextButton") and shown(c) and c.Text ~= "" then
 									text = c.Text
-								elseif not text and c.ClassName == "ViewportFrame" and shown(c) then
+								elseif not text and (c.ClassName == "ViewportFrame" or c.Name == "Film") and shown(c) then
 									text = "сценка" -- окно не пустое: в нём живая картинка
 								end
 							end
@@ -7283,26 +7283,70 @@ if SCENARIO == "ui" then
 			local function part(n)
 				return window:FindFirstChild(n)
 			end
-			local function look(where)
+			local function card(i)
+				return part("Card" .. i)
+			end
+			-- chosen: номер нажатой карточки; nil — ещё не нажата ни одна, «Прокачать» нет
+			local function look(where, chosen)
 				inside(window, where)
-				local list = { { part("Sky"), "показ" }, { part("SkillName"), "название" }, { part("SkillNote"), "описание" }, { part("SkillMeta"), "цена" },
-					{ part("Cancel"), "«Отменить»" }, { part("Confirm"), "«Прокачать»" }, { part("Title"), "заголовок" } }
+				local list = { { part("Cancel"), "«Отменить»" }, { part("Title"), "заголовок" } }
+				finger(part("Cancel"), where .. ": Cancel", 44)
+				textFits(part("Title"), where .. " Title")
 				for i = 1, 3 do
-					table.insert(list, { part("Variant" .. i), "вариант " .. i })
-				end
-				apart(list)
-				for _, n in ipairs({ "Cancel", "Confirm", "Variant1", "Variant2", "Variant3" }) do
-					finger(part(n), where .. ": " .. n, 44)
-				end
-				for _, n in ipairs({ "Title", "SkillName", "SkillNote", "SkillMeta" }) do
-					if shown(part(n)) then
-						textFits(part(n), where .. " " .. n)
+					local c = card(i)
+					if shown(c) then
+						local at = where .. " карточка " .. i
+						table.insert(list, { c, "карточка " .. i })
+						finger(c, at, 90)
+						local _, _, sw, sh = rect(c.Sky)
+						if sw < 150 or sh < 84 then
+							bad(string.format("%s: показ мелкий %d×%d", at, sw, sh))
+						end
+						local inner = { { c.Sky, at .. ": показ" }, { c.SkillPicture, at .. ": картинка" }, { c.SkillName, at .. ": название" },
+							{ c.SkillNote, at .. ": описание" }, { i == chosen and part("Confirm") or c.SkillMeta, at .. ": низ карточки" } }
+						local _, sy0, _, sh0 = rect(c.Sky)
+						local _, ny0, _, nh0 = rect(c.SkillName)
+						if ny0 >= sy0 and ny0 + nh0 <= sy0 + sh0 + 0.5 and shown(c.Sky.Strip) then
+							table.remove(inner, 1) -- картинка и название стоят на полосе поверх показа
+						end
+						apart(inner)
+						local cx, cy, cw, ch = rect(c)
+						for _, o in ipairs(inner) do
+							local x, y, w, h = rect(o[1])
+							if x < cx - 0.5 or y < cy - 0.5 or x + w > cx + cw + 0.5 or y + h > cy + ch + 0.5 then
+								bad(o[2] .. " вылезает из карточки")
+							end
+						end
+						textFits(c.SkillName, at .. " SkillName")
+						textFits(c.SkillNote, at .. " SkillNote")
+						if i == chosen then
+							finger(part("Confirm"), at .. ": Confirm", 44)
+							textFits(part("Confirm"), at .. " Confirm")
+						else
+							textFits(c.SkillMeta, at .. " SkillMeta")
+						end
+						if (c:GetAttribute("Selected") == true) ~= (i == chosen) then
+							bad(at .. ": подсветка не у той карточки")
+						end
 					end
 				end
-				local _, _, sw, sh = rect(part("Sky"))
-				if sw < 180 or sh < 90 then
-					bad(string.format("%s: показ мелкий %d×%d", where, sw, sh))
+				apart(list)
+				if shown(part("Confirm")) ~= (chosen ~= nil) then
+					bad(where .. ": «Прокачать» " .. (chosen and "не появилась" or "видна до выбора"))
 				end
+			end
+			-- открытое окно: ничего не выбрано, потом нажимаем каждую карточку. Возвращает, сколько карточек
+			local function tour(where)
+				look(where, not shown(card(2)) and 1 or nil)
+				local n = 0
+				for i = 1, 3 do
+					if shown(card(i)) then
+						n += 1
+						press(card(i))
+						look(where, i)
+					end
+				end
+				return n
 			end
 			for _, cls in ipairs(HC.order) do
 				localPlayer:SetAttribute("MatchSide", nil)
@@ -7316,9 +7360,8 @@ if SCENARIO == "ui" then
 				if not shown(window) or shown(part("Cancel")) then
 					bad(cls .. ": в начале матча окно первой способности не открылось само")
 				end
-				for i = 1, 2 do
-					press(part("Variant" .. i))
-					look(cls .. " Q" .. i)
+				if tour(cls .. " Q") ~= 2 then
+					bad(cls .. ": первых способностей на выбор не две")
 				end
 				localPlayer:SetAttribute("Skill_Q", "A")
 				if shown(window) then
@@ -7352,9 +7395,8 @@ if SCENARIO == "ui" then
 					if not shown(window) or not shown(part("Cancel")) then
 						bad(cls .. ": нажатие на светящуюся способность не открыло окно")
 					end
-					for i = 1, 3 do
-						press(part("Variant" .. i))
-						look(cls .. " " .. b.Name .. i)
+					if tour(cls .. " " .. b.Name) ~= 3 then
+						bad(cls .. ": видны не все три способности сразу")
 					end
 					press(part("Cancel"))
 					if shown(window) or not shown(lit) then
@@ -7389,15 +7431,7 @@ if SCENARIO == "ui" then
 						if shown(b) then
 							finger(b, n, 44)
 							press(b)
-							for i = 1, 3 do
-								if shown(part("Variant" .. i)) then
-									press(part("Variant" .. i))
-									seen += 1
-								elseif i == 1 then
-									seen += 1
-								end
-								look(cls .. " усиление " .. n .. i)
-							end
+							seen += tour(cls .. " усиление " .. n)
 							press(part("Cancel"))
 						end
 					end
@@ -7412,6 +7446,12 @@ if SCENARIO == "ui" then
 							break
 						end
 					end
+					press(card(1))
+					press(part("Confirm")) -- второе нажатие подряд: ещё не подтверждает
+					if not shown(window) then
+						bad(cls .. ": двойное нажатие сразу прокачало способность")
+					end
+					skip(0.5)
 					press(part("Confirm"))
 					if shown(window) or shown(find("SkillsUI", "Up_Q")) or shown(find("SkillsUI", "UpHero1")) then
 						bad(cls .. ": после «Прокачать» окно или подсветка остались")
