@@ -418,12 +418,13 @@ local friendAsked = {} -- userId -> когда спрашивали: подру�
 local onFriendKnown = nil -- перерисовать открытый список, когда ответ пришёл
 local function friendOf(userId)
 	if not friendCache[userId] and os.clock() - (friendAsked[userId] or -math.huge) >= FRIEND_RETRY then
-		friendAsked[userId] = os.clock()
+		local asked = os.clock()
+		friendAsked[userId] = asked
 		task.spawn(function()
 			local ok, f = pcall(function()
 				return player:IsFriendsWith(userId)
 			end)
-			if ok and f == true then
+			if ok and f == true and friendAsked[userId] == asked then -- пока ждали ответ, могло прийти событие новее
 				friendCache[userId] = true
 				if onFriendKnown then
 					onFriendKnown()

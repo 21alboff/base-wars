@@ -300,7 +300,7 @@ local function deskPage()
 			send("collect")
 		end }, { offer.locked and "Обмен пока закрыт" or "Обменять на " .. offer.seals .. " печатей", function()
 			if offer.seals > 0 then
-				send("exchange")
+				send("exchange", offer.seals)
 			end
 		end } }
 end

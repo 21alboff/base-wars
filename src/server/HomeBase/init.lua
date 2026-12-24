@@ -45,7 +45,7 @@ remotes.Name = "HomeBaseRemotes"
 -- клиент -> сервер: ("enter", race?) | ("leave") | ("visit", userId) | ("setRace", race) | ("setResidents", { "Раса.Класс", ... })
 --                   | ("setVisitors", "friends" | "all" | "nobody") | ("invite", userId) | ("letIn", userId)
 --                   | ("decline", userId) | ("hello")
---                   | ("questStart", раса) | ("sign") | ("report") | ("collect") | ("exchange") — квест и стол управляющего (HomeBase.Quest)
+--                   | ("questStart", раса) | ("sign") | ("report") | ("collect") | ("exchange", сколько печатей на кнопке) — квест и стол управляющего (HomeBase.Quest)
 --                   | ("buildPlot", id места) — построить здание из окна у таблички
 -- сервер -> клиент: состояние { inside, owner, ownerName, race, residents, visitors, players = { ... }, note }
 --                   или всплывающее окно { popup = { kind = "invite" | "knock" | "picker" | "needQuest" | "contract" |

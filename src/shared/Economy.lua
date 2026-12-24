@@ -263,8 +263,13 @@ function Economy.exchangeOffer(data, now, race)
 end
 
 -- Обменять всё, что можно. Возвращает, сколько печатей прибавилось. Монеты списываются только за выданные печати.
-function Economy.exchange(data, now, race)
+-- limit — сколько печатей обещала кнопка: больше не меняем, даже если в полночь открылся новый дневной предел
+-- (отчёт dot 226). Число приходит от клиента, поэтому мусор вместо него значит «ничего». nil — без ограничения.
+function Economy.exchange(data, now, race, limit)
 	local want = Economy.exchangeOffer(data, now, race).seals
+	if limit ~= nil then
+		want = type(limit) == "number" and limit >= 1 and math.min(want, math.floor(limit)) or 0
+	end
 	local before = data.currencies.seals
 	local got = (Schema.addCurrency(data, "seals", want) or before) - before
 	if got <= 0 then

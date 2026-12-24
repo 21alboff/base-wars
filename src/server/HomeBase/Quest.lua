@@ -373,7 +373,7 @@ function Quest.request(player, action, b, api, arg)
 				return true
 			end
 			local got = Profiles.update(player, function(data)
-				return Economy.exchange(data, os.time(), b.race)
+				return Economy.exchange(data, os.time(), b.race, arg or 0) -- не больше, чем было написано на кнопке
 			end) or 0
 			Heroes.notify(player, got > 0 and ("Обмен: +" .. got .. " печатей") or "Менять пока нечего.")
 		end

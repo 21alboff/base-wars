@@ -6306,6 +6306,57 @@ if SCENARIO == "ui" then
 					bad("занятие " .. p.id .. " не убрало за собой")
 				end
 			end
+			-- занятие заканчивается само: хозяин сменил расу замка, герой погиб. Камера и герой отпущены
+			local function play(id)
+				localPlayer:SetAttribute("HomeRace", "Kingdom")
+				local prompt = Instance.new("ProximityPrompt")
+				prompt.Name = "HomePlay"
+				prompt:SetAttribute("Plot", id)
+				game:GetService("ProximityPromptService").PromptTriggered:__fire(prompt, localPlayer)
+				return find("HomePlay", "Panel")
+			end
+			local function free(why)
+				if shown(find("HomePlay", "Panel")) or root.Anchored or human.WalkSpeed ~= 16 or workspace.CurrentCamera.CameraType ~= Enum.CameraType.Custom then
+					bad("занятие не закончилось: " .. why)
+				end
+			end
+			if not shown(play("forge")) or not root.Anchored then
+				bad("осмотр оружия не держит героя")
+			end
+			localPlayer:SetAttribute("HomeRace", "Pirates")
+			free("хозяин сменил расу")
+			play("forge")
+			human.Died:__fire()
+			free("герой погиб")
+			-- скачка: над воротами не засчитывается, на земле засчитывается, после финиша скорость обычная
+			local panel, line = play("stable"), find("HomePlay", "Line")
+			local gate = workspace:FindFirstChild("HomePlayGate")
+			root.CFrame = CFrame.new(gate.Position + Vector3.new(0, 100, 0))
+			local before = gate.Position
+			render:__fire(0.1)
+			if gate.Position ~= before then
+				bad("ворота скачки засчитаны в ста стадах над ними")
+			end
+			for _ = 1, 20 do
+				if gate.Transparency < 1 then
+					root.CFrame = CFrame.new(gate.Position - Vector3.new(0, 4, 0))
+					render:__fire(0.1)
+				end
+			end
+			if gate.Transparency ~= 1 or not string.find(line.Text, "Круг за") or human.WalkSpeed ~= 16 or not shown(panel) then
+				bad("после финиша скачки скорость не вернулась: " .. line.Text)
+			end
+			find("HomePlay", "Leave").Activated:__fire()
+			free("скачка пройдена")
+			play("stable")
+			root.CFrame = CFrame.new(workspace:FindFirstChild("HomePlayGate").Position)
+			render:__fire(0.1)
+			render:__fire(500)
+			if human.WalkSpeed ~= 16 or not string.find(line.Text, "Время вышло") then
+				bad("время скачки вышло, а скорость осталась")
+			end
+			find("HomePlay", "Leave").Activated:__fire()
+			free("время скачки вышло")
 			localPlayer:SetAttribute("HomeRace", "Kingdom")
 			-- работники со скелетом: все восемь поз считаются и двигают кости, голова поворачивается к игроку
 			local holder = Instance.new("Model")
@@ -7595,6 +7646,10 @@ if SCENARIO == "homeguard" then
 	check(base.castles.Kingdom.coins == 132, "до первого здания монеты не меняются")
 	base.built["Kingdom.mill"] = true
 	send(N, "exchange")
+	check(base.castles.Kingdom.coins == 132, "без числа печатей обмена нет")
+	send(N, "exchange", 3)
+	check(base.castles.Kingdom.coins == 102, "обмен берёт не больше, чем было на кнопке")
+	send(N, "exchange", 10)
 	check(base.castles.Kingdom.coins == 2, "после первого здания обмен работает")
 	base.built["Kingdom.mill"] = nil
 	pass(5)

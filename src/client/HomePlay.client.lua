@@ -91,6 +91,9 @@ local function stop()
 	if c.stop then
 		c.stop()
 	end
+	if c.died then
+		c.died:Disconnect()
+	end
 	player:SetAttribute("HomeBusy", nil)
 	if c.held and c.held.Parent then
 		c.held.Anchored = false
@@ -130,6 +133,8 @@ local function begin(c, caption, first, actText)
 		pad.BackgroundColor3 = PAD_COLORS[i]
 	end
 	panel.Visible = true
+	local _, humanoid = body()
+	c.died = humanoid and humanoid.Died:Connect(stop) -- погиб: не ждём нового героя, камеру возвращаем сразу
 	player:SetAttribute("HomeBusy", true) -- только у себя: плашка замка и карточка задания прячутся
 	if c.camera then
 		c.fov = workspace.CurrentCamera.FieldOfView
@@ -302,6 +307,7 @@ end
 
 -- Скачка: восемь ворот по кругу, герой бежит быстрее. Лучшее время помнится до выхода из игры
 local best = {}
+local GATE_REACH = 16 -- насколько герой может быть выше или ниже ворот: прыжок и бугры земли проходят, полёт над ними нет
 function PLAY.race(w, _, land, origin)
 	local root, humanoid = body()
 	if not root or not humanoid then
@@ -328,6 +334,13 @@ function PLAY.race(w, _, land, origin)
 	place()
 	local speed = humanoid.WalkSpeed
 	humanoid.WalkSpeed = speed * 1.7
+	local function finish() -- круг пройден или время вышло: быстрый бег кончается сразу, а не по кнопке «Закончить»
+		done = true
+		gate.Transparency = 1
+		if humanoid.Parent then
+			humanoid.WalkSpeed = speed
+		end
+	end
 	local key = tostring(player:GetAttribute("HomeRace"))
 	begin({
 		step = function(dt)
@@ -338,19 +351,17 @@ function PLAY.race(w, _, land, origin)
 				t += dt
 				line.Text = string.format("Ворота %d из %d · %.1f с", passed, n + 1, t)
 				if t > w.seconds then
-					done = true
-					gate.Transparency = 1
+					finish()
 					line.Text = "Время вышло. Попробуйте ещё раз!"
 					return
 				end
 			end
 			local d = gate.Position - root.Position
-			if Vector3.new(d.X, 0, d.Z).Magnitude < 7.5 then
+			if Vector3.new(d.X, 0, d.Z).Magnitude < 7.5 and math.abs(d.Y) < GATE_REACH then
 				passed += 1
 				t = t or 0 -- время идёт с первых ворот
 				if passed > n then
-					done = true
-					gate.Transparency = 1
+					finish()
 					local record = not best[key] or t < best[key]
 					best[key] = record and t or best[key]
 					line.Text = record and string.format("Круг за %.1f с, ваш рекорд!", t) or string.format("Круг за %.1f с. Рекорд %.1f с.", t, best[key])
@@ -360,10 +371,10 @@ function PLAY.race(w, _, land, origin)
 			end
 		end,
 		stop = function()
-			gate:Destroy()
-			if humanoid.Parent then
-				humanoid.WalkSpeed = speed
+			if not done then
+				finish()
 			end
+			gate:Destroy()
 		end,
 	}, w.title, w.text or "Бегите в золотой столб. Время пойдёт с первых ворот.")
 	leave.Text = "Закончить"
@@ -530,8 +541,8 @@ ProximityPromptService.PromptTriggered:Connect(function(prompt, who)
 	end
 end)
 
--- Ушёл из замка, переродился или начался матч: занятие заканчивается, камера возвращается
-for _, name in ipairs({ "HomeOrigin", "MatchSide", "InTrials" }) do
+-- Ушёл из замка, хозяин сменил расу замка, переродился или начался матч: занятие заканчивается, камера возвращается
+for _, name in ipairs({ "HomeOrigin", "HomeRace", "MatchSide", "InTrials" }) do
 	player:GetAttributeChangedSignal(name):Connect(stop)
 end
 player.CharacterAdded:Connect(stop)

@@ -105,6 +105,18 @@ Economy.startProducer(d, "Kingdom", "sawmill", NOW)
 d.base.castles.Kingdom.coins = 100
 check(Economy.exchange(d, NOW) == 0 and d.base.castles.Kingdom.coins == 100, "у потолка печатей монеты не сгорают")
 
+-- Обмен не берёт больше, чем было на кнопке: окно обещало 1 печать, а запрос дошёл уже после полуночи (отчёт dot 226)
+d = player(0)
+d.base.built["Kingdom.p1"] = true
+Economy.startProducer(d, "Kingdom", "sawmill", NOW)
+d.base.castles.Kingdom.coins = 1000
+check(Economy.exchange(d, NOW, "Kingdom", 59) == 59 and Economy.exchangeOffer(d, NOW, "Kingdom").seals == 1, "до предела осталась одна печать")
+check(Economy.exchange(d, NOW + DAY, "Kingdom", 1) == 1 and d.base.castles.Kingdom.coins == 400, "после полуночи ушло 10 монет, а не 410")
+for _, junk in ipairs({ 0, -5, 0.5, 0 / 0, "60", true, {} }) do
+	check(Economy.exchange(d, NOW + DAY, "Kingdom", junk) == 0, "мусор вместо числа печатей")
+end
+check(d.base.castles.Kingdom.coins == 400 and Economy.exchange(d, NOW + DAY, "Kingdom", math.huge) == 40, "больше, чем есть, не выдаётся")
+
 -- Покупки
 d = player(100)
 check(select(2, buy(d, "power2")) == "Не хватает печатей." and d.currencies.seals == 100, "не хватает печатей")
