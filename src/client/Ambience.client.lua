@@ -19,15 +19,30 @@ local LiteMode = require(script.Parent:WaitForChild("LiteMode")) -- в лёгк�
 ------------------------------------------------------------------
 -- Вращение мельниц: модели "Spinner" с осью Hub, сервер задаёт скорость атрибутом SpinSpeed
 ------------------------------------------------------------------
-local spinners = {} -- [model] = { base, speed, angle, parts = { { part, offset } } }
+local spinners = {} -- [model] = { base, speed, angle, parts = { [part] = offset }, links }
 local SPIN_DISTANCE = A.SpinDistance or 420 -- дальше этого расстояния от камеры мельницы стоят
 
 -- Запоминает, где каждая деталь стоит относительно оси. Детали могут доехать с сервера не сразу,
 -- поэтому новые добавляются по мере появления (по своему положению на сервере, до вращения).
+-- Выгруженная деталь может вернуться той же самой и уже повёрнутой, поэтому её место записано на ней.
 local function addSpinnerPart(s, d)
-	if d:IsA("BasePart") and d.Name ~= "Hub" and not s.known[d] then
-		s.known[d] = true
-		table.insert(s.parts, { part = d, offset = s.base:ToObjectSpace(d.CFrame) })
+	if d:IsA("BasePart") and d.Name ~= "Hub" and not s.parts[d] then
+		local offset = d:GetAttribute("SpinOffset")
+		if not offset then
+			offset = s.base:ToObjectSpace(d.CFrame)
+			d:SetAttribute("SpinOffset", offset)
+		end
+		s.parts[d] = offset
+	end
+end
+
+local function dropSpinner(model)
+	local s = spinners[model]
+	if s then
+		spinners[model] = nil
+		for _, link in ipairs(s.links) do
+			link:Disconnect()
+		end
 	end
 end
 
@@ -37,15 +52,21 @@ local function trackSpinner(model)
 	end
 	task.spawn(function()
 		local hub = model:WaitForChild("Hub", 10)
-		if hub and hub:IsA("BasePart") and not spinners[model] then
-			local s = { base = hub.CFrame, speed = model:GetAttribute("SpinSpeed") or 0.5, angle = 0, parts = {}, known = {} }
+		-- пока ждали ось, модель могла выгрузиться
+		if hub and hub:IsA("BasePart") and not spinners[model] and model:IsDescendantOf(workspace) then
+			local s = { base = hub.CFrame, speed = model:GetAttribute("SpinSpeed") or 0.5, angle = 0, parts = {} }
 			spinners[model] = s
 			for _, d in ipairs(model:GetDescendants()) do
 				addSpinnerPart(s, d)
 			end
-			model.DescendantAdded:Connect(function(d)
-				addSpinnerPart(s, d)
-			end)
+			s.links = {
+				model.DescendantAdded:Connect(function(d)
+					addSpinnerPart(s, d)
+				end),
+				model.DescendantRemoving:Connect(function(d)
+					s.parts[d] = nil
+				end),
+			}
 		end
 	end)
 end
@@ -55,9 +76,7 @@ local function watchWorld(world)
 		trackSpinner(d)
 	end
 	world.DescendantAdded:Connect(trackSpinner)
-	world.DescendantRemoving:Connect(function(d)
-		spinners[d] = nil
-	end)
+	world.DescendantRemoving:Connect(dropSpinner)
 end
 
 task.spawn(function()
@@ -177,8 +196,8 @@ RunService.RenderStepped:Connect(function(dt)
 		s.angle += s.speed * dt
 		if (s.base.Position - camPos).Magnitude < SPIN_DISTANCE then
 			local turn = s.base * CFrame.Angles(0, 0, s.angle)
-			for _, e in ipairs(s.parts) do
-				e.part.CFrame = turn * e.offset
+			for part, offset in pairs(s.parts) do
+				part.CFrame = turn * offset
 			end
 		end
 	end
