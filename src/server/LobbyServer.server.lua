@@ -19,11 +19,24 @@ local Heroes = require(Server:WaitForChild("Heroes"))
 ------------------------------------------------------------------
 -- Таблица побед
 ------------------------------------------------------------------
-local store = nil
-if not (RunService:IsStudio() and game.PlaceId == 0) then
-	pcall(function()
-		store = DataStoreService:GetOrderedDataStore(TopRules.STORE)
-	end)
+local ONLINE = not (RunService:IsStudio() and game.PlaceId == 0) -- в неопубликованном файле хранилища нет
+local store, storeError = nil, nil
+
+-- Таблица побед. Roblox может не дать её с первого раза, поэтому просим снова перед каждой записью и чтением.
+-- Бросает ошибку, если не дал: зовите внутри pcall.
+local function getStore()
+	if not store then
+		local ok, result = pcall(DataStoreService.GetOrderedDataStore, DataStoreService, TopRules.STORE)
+		if not ok then
+			if storeError ~= tostring(result) then -- одну и ту же причину в журнал не повторяем
+				storeError = tostring(result)
+				warn("Таблица побед недоступна, попробуем снова: " .. storeError)
+			end
+			error(result, 0)
+		end
+		store, storeError = result, nil
+	end
+	return store
 end
 
 local written = {} -- [userId] = последнее записанное число
@@ -42,7 +55,7 @@ local function flush(userId)
 		while wanted[userId] and wanted[userId] > (written[userId] or 0) and afterLeave < 4 do
 			local score = wanted[userId]
 			local ok = pcall(function()
-				store:UpdateAsync(tostring(userId), function(old)
+				getStore():UpdateAsync(tostring(userId), function(old)
 					return math.max(tonumber(old) or 0, score) -- старый сервер не уменьшит число
 				end)
 			end)
@@ -74,7 +87,7 @@ end
 
 local function push(player, data)
 	-- временная копия профиля (занят другим сервером или нет связи) в таблицу не идёт
-	if not store or player.UserId <= 0 or Profiles.status(player) ~= "ok" then
+	if not ONLINE or player.UserId <= 0 or Profiles.status(player) ~= "ok" then
 		return
 	end
 	local score = TopRules.score(data)
@@ -115,10 +128,10 @@ if not castle then
 end
 
 local function readTop()
-	if store then
+	if ONLINE then
 		local list = {}
 		local ok = pcall(function()
-			for _, e in ipairs(store:GetSortedAsync(false, 10):GetCurrentPage()) do
+			for _, e in ipairs(getStore():GetSortedAsync(false, 10):GetCurrentPage()) do
 				table.insert(list, { userId = tonumber(e.key), score = e.value })
 			end
 		end)
