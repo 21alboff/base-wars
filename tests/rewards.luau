@@ -160,6 +160,32 @@ do
 	check(MatchRewards.worldLook(d).CosFrame == nil, "неоткрытая рамка не показывается")
 end
 
+-- Зачем вернуться (отчёт dot 222): надпись при входе не меняет профиль и совпадает с тем, что начислят
+do
+	local d = Schema.migrate(nil)
+	local DAY = 86400
+	local g = MatchRewards.goals(d, MONDAY)
+	check(g.firstToday and g.weekIn == 3 and g.weekBonus == 120, "новичок: первый матч дня и три до награды недели")
+	check(d.rewards.day == 0, "профиль не изменён")
+	-- шесть матчей недели, по одному в день: обещанное равно начисленному
+	for i = 0, 6 do
+		local now = MONDAY + i * DAY
+		local before = MatchRewards.goals(d, now)
+		local want = MatchRewards.SEALS.win + (before.firstToday and MatchRewards.FIRST_OF_DAY or 0) + (before.weekIn == 1 and before.weekBonus or 0)
+		local out = MatchRewards.grantMatch(d, "win", "bot", now, "goal" .. i, "Temple")
+		check(before.firstToday and out.seals == want, "день " .. i .. ": начислено обещанное, " .. out.seals)
+		check(not MatchRewards.goals(d, now).firstToday, "после матча первый матч дня взят")
+	end
+	local sunday = MONDAY + 6 * DAY
+	check(MatchRewards.goals(d, sunday).weekIn == nil, "обе награды недели взяты")
+	check(MatchRewards.goalText(d, sunday) == "Завтра: +30 печатей за первый матч.", MatchRewards.goalText(d, sunday))
+	g = MatchRewards.goals(d, MONDAY + 7 * DAY)
+	check(g.firstToday and g.weekIn == 3, "новая неделя начинается заново")
+	check(MatchRewards.canClaim(d), "печатей хватает: метка на «Коллекции»")
+	d.currencies.seals = 139
+	check(not MatchRewards.canClaim(d), "не хватает: метки нет")
+end
+
 if failed > 0 then
 	error(failed .. " проверок не прошли")
 end

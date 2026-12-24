@@ -1,11 +1,13 @@
 -- LocalScript "ProfileUI" -> StarterPlayerScripts.Client
--- Короткая надпись при входе: прогресс загружен (или почему сохранение не работает).
+-- Короткая надпись при входе: что дадут за матчи сегодня и на неделе (или почему сохранение не работает).
 -- Экраны магазина, коллекции и настроек будут читать профиль через ProfileClient.
 
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
 local ProfileClient = require(script.Parent:WaitForChild("ProfileClient"))
+local MatchRewards = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("MatchRewards"))
 
 local player = Players.LocalPlayer
 local gui = Instance.new("ScreenGui")
@@ -69,16 +71,9 @@ ProfileClient.onChanged(function(profile, status, note)
 		return
 	end
 	shown = true
-	local s = profile.stats
-	local text
-	if s.matches == 0 and s.left == 0 then
-		text = "Добро пожаловать!"
-	else
-		text = ("Прогресс загружен: матчей %d, побед %d, печатей %d."):format(s.matches, s.wins, profile.currencies.seals or 0)
-	end
 	if note then
-		show(text .. "\n" .. note, 10, true)
-	else
-		show(text, 6, false)
+		show(note, 10, true) -- настоящего прогресса здесь нет или он не сохранится: награды не обещаем
+	elseif workspace:GetAttribute("MatchRoom") ~= true then -- в комнате боя надпись только мешала бы
+		show(MatchRewards.goalText(profile, workspace:GetServerTimeNow()), 8, false)
 	end
 end)
