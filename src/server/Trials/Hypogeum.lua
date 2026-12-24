@@ -313,8 +313,8 @@ function Hypogeum.build(origin, parent)
 	local veil = trim(root, "ExitVeil", v3(11, 14.6, 0.3), exit * CFrame.new(0, 7.3, 0.9), rgb(120, 170, 255), M.Neon)
 	veil.Transparency = 0.35
 	local exitBoard = trim(root, "ExitBoard", v3(7, 1.7, 0.3), exit * CFrame.new(0, 18.4, -0.4), C.darkWood, M.Wood)
-	Build.sign(exitBoard, Enum.NormalId.Front, "Выход в лобби", 60)
-	local exitPrompt = Build.prompt(veil, "Выйти в лобби", "Арена гладиаторов")
+	Build.sign(exitBoard, Enum.NormalId.Front, "Выход с Арены", 60)
+	local exitPrompt = Build.prompt(veil, "Выйти с Арены", "Арена гладиаторов")
 	exitPrompt.MaxActivationDistance = 12
 	-- слова над статуей
 	local motto = trim(root, "Motto", v3(10, 2.6, 0.3), at * CFrame.new(0, 18.2, z0 + 0.9) * CFrame.Angles(0, math.pi, 0), C.dark, M.Slate)
