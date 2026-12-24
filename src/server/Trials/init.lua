@@ -175,7 +175,11 @@ local function holdLeaver(player, s, fight)
 		else
 			local lobby = onSand() and workspace:FindFirstChild("LobbySpawn")
 			if lobby then
-				player.Character:PivotTo(lobby.CFrame + Vector3.new(0, 4, 0))
+				local goal = lobby.CFrame + Vector3.new(0, 4, 0)
+				pcall(Heroes.teleport, player, goal) -- заодно отменяет прежний незаконченный перенос
+				if onSand() then
+					player.Character:PivotTo(goal)
+				end
 			end
 			release(fight)
 		end
@@ -187,19 +191,36 @@ end
 -- (подружиться можно прямо в игре), «да» дольше. Пока идёт новый вопрос, верен прежний ответ.
 local FRIEND_YES, FRIEND_NO, FRIEND_RETRY = 600, 45, 5
 -- IsFriendsWith сам запоминает ответ (документация Roblox), поэтому повторное «нет» сверяем со списком друзей.
+-- Список старшего один на всех, кто к нему просится.
+local LIST_FRESH = 30
+local lists = {} -- [UserId] = { ids, till, busy }
 local function inFriendList(userId, other)
-	local pages = Players:GetFriendsAsync(userId)
-	while true do
-		for _, item in ipairs(pages:GetCurrentPage()) do
-			if item.Id == other then
-				return true
-			end
-		end
-		if pages.IsFinished then
-			return false
-		end
-		pages:AdvanceToNextPageAsync()
+	local list = lists[userId]
+	while list and list.busy do
+		task.wait(0.2)
 	end
+	if not list or os.clock() >= list.till then
+		list = { ids = {}, till = 0, busy = true }
+		lists[userId] = list
+		local ok, err = pcall(function()
+			local pages = Players:GetFriendsAsync(userId)
+			while true do
+				for _, item in ipairs(pages:GetCurrentPage()) do
+					list.ids[item.Id] = true
+				end
+				if pages.IsFinished then
+					break
+				end
+				pages:AdvanceToNextPageAsync()
+			end
+			list.till = os.clock() + LIST_FRESH
+		end)
+		list.busy = false
+		if not ok then
+			error(err, 0)
+		end
+	end
+	return list.ids[other] == true
 end
 local friends = {} -- [UserId меньшего .. ":" .. большего] = { yes, till, a, b }
 local function isFriend(a, b)
@@ -227,6 +248,7 @@ local function isFriend(a, b)
 	return f.yes
 end
 local function forgetFriends(userId)
+	lists[userId] = nil
 	for key, f in pairs(friends) do
 		if f.a == userId or f.b == userId then
 			friends[key] = nil
