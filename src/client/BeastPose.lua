@@ -942,6 +942,13 @@ function Beast.solve(st, body, slope, ground, set)
 			local open = math.acos(clamp((a * a + reach * reach - b * b) / (2 * a * reach), -1, 1))
 			local thigh = to2 + leg.bend * open
 			local r1 = wrap(thigh - lean(ka.Y, ka.Z))
+			-- бедро дальше живого не проворачивается; упёрлось — остаётся на той же стороне, иначе лапа мечется
+			st.thigh = st.thigh or {}
+			if abs(r1) > 1.75 then
+				r1 = ((st.thigh[n] or r1) < 0 and -1 or 1) * 1.75
+				thigh = lean(ka.Y, ka.Z) + r1
+			end
+			st.thigh[n] = r1
 			local ky, kz = -cos(thigh) * a, -sin(thigh) * a
 			local shin = lean(-cos(to2) * reach - ky, -sin(to2) * reach - kz)
 			local r2, r3 = wrap(shin - lean(kb.Y, kb.Z)), wrap(low - lean(kc.Y, kc.Z))

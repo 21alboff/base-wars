@@ -761,6 +761,11 @@ local function stalk(m, on)
 	end
 end
 
+-- У героя сбавляет ход: раньше влетал в замах на полной скорости и вставал как вкопанный
+local function ease(dist)
+	return math.clamp((dist - 3) / 6, 0.45, 1)
+end
+
 -- Где волк, пока не кусает. away — от героя к волку, единичный
 local function prowl(m, now, hero, away, dist)
 	local side = m.side or 1
@@ -778,7 +783,7 @@ local function prowl(m, now, hero, away, dist)
 			m.hum:MoveTo(inside(m, hero.root.Position + turned(away, side * 0.7) * NEAR, true))
 		end
 	elseif now < (m.rushUntil or 0) and dist > NEAR and not m.raging then
-		pace(m, RUSH)
+		pace(m, RUSH * ease(dist))
 		m.hum:MoveTo(inside(m, hero.root.Position + away * NEAR, true))
 	elseif now < m.backAt then
 		m.hum:MoveTo(m.root.Position)
@@ -791,7 +796,7 @@ local function prowl(m, now, hero, away, dist)
 		m.hum:MoveTo(inside(m, hero.root.Position + turned(away, side * SIDE_TURN) * CIRCLE))
 	else
 		-- издалека бежит дугой, стая расходится: у каждого волка свой бок (flank). За убегающим гонится прямо
-		pace(m, 1)
+		pace(m, ease(dist))
 		local arc = m.flank ~= 0 and m.flank or side * SIDE_TURN
 		m.hum:MoveTo(inside(m, hero.root.Position + turned(away, arc * math.clamp((dist - (now < m.arcUntil and 3 or 7)) / 5, 0, 1)) * NEAR, true))
 	end
