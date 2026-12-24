@@ -4729,6 +4729,21 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			Trials.enter(B)
 			rB.CFrame = CFrame.new(0, 43, 1410)
 			Request:__fire(A, "leave")
+			step(3)
+			Trials.enter(A)
+			-- один нажал «Пропустить», второй вышел: ждать больше некого
+			onPad(5)
+			Request:__fire(A, "pad", 2, false)
+			onPad(5, rB)
+			step(Arena.COUNTDOWN + 3)
+			Request:__fire(A, "skip")
+			local waiting = last("State").run.intro ~= nil and last("State").run.skips == 1
+			Request:__fire(B, "leave")
+			check("пропустил один, второй вышел: бой начался", waiting and last("State").run.intro == nil)
+			step(1)
+			Trials.enter(B)
+			rB.CFrame = CFrame.new(0, 43, 1410)
+			Request:__fire(A, "leave")
 			step(2)
 			Trials.enter(A)
 		end
