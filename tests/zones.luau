@@ -27,7 +27,10 @@ EMITTED = 0
 I.Emit = function(_, n)
 	EMITTED += n
 end
-I.BindToRenderStep = function() end
+STEPS = {} -- шаги камеры CombatFeel по имени
+I.BindToRenderStep = function(_, name, _, f)
+	STEPS[name] = f
+end
 I.GetNetworkPing = function() return 0 end
 I.IsClient = function() return false end
 I.AddItem = function() end
@@ -62,13 +65,16 @@ local function signal()
 	end
 	return s
 end
-HIT = signal()
-local me = { Character = nil, GetNetworkPing = function() return 0 end, CharacterAdded = signal(), GetAttribute = function() end,
+HIT, KNOCK = signal(), signal()
+GUI = { MenuIsOpen = false, ReducedMotionEnabled = false }
+ME = { Character = nil, GetNetworkPing = function() return 0 end, CharacterAdded = signal(), GetAttribute = function() end,
 	WaitForChild = function() return Instance.new("Folder") end }
 local realGame = game
 game = { GetService = function(_, name)
 	if name == "Players" then
-		return { LocalPlayer = me }
+		return { LocalPlayer = ME }
+	elseif name == "GuiService" then
+		return GUI
 	elseif name == "ReplicatedStorage" then
 		return { FindFirstChild = function(_, n)
 			return n == "WeaponModels" and MESHES or nil
@@ -77,7 +83,7 @@ game = { GetService = function(_, name)
 				return item("Shared")
 			end
 			return { WaitForChild = function(_, e)
-				return { OnClientEvent = e == "Hit" and HIT or signal() }
+				return { OnClientEvent = e == "Hit" and HIT or e == "Knock" and KNOCK or signal() }
 			end }
 		end }
 	end
@@ -351,6 +357,70 @@ HIT:fire({ label = "roar", position = at, amount = 0 })
 step(0.3)
 check(Fx.count() >= 6, "рёв без серпов")
 clean("рёв")
+
+------------------------------------------------------------------
+-- Камера CombatFeel: толчок, тряска, падение и шаги; «Уменьшение движения» и замена камеры
+------------------------------------------------------------------
+do
+	local hum = { Health = 100, MoveDirection = V(0, 0, 0), FloorMaterial = Enum.Material.Grass, CameraOffset = V(0, 0, 0) }
+	local root = { AssemblyLinearVelocity = V(0, 0, 0), Position = V(0, 3, 0), CFrame = CFrame.new(0, 3, 0) }
+	ME.Character = {
+		FindFirstChildOfClass = function() return hum end,
+		FindFirstChild = function(_, n) return n == "HumanoidRootPart" and root or nil end,
+	}
+	ME.FindFirstChild = function() end
+	local HOME = CFrame.new(0, 20, 30)
+	local function camera()
+		return { CFrame = HOME, Focus = CFrame.new(0, 20, 18), FieldOfView = 70, CameraType = Enum.CameraType.Custom, CameraSubject = hum }
+	end
+	-- насколько камера ушла со своего места: сдвиг, поворот и обзор вместе
+	local function away(cam)
+		local c = cam.CFrame
+		return (c.Position - HOME.Position).Magnitude + (c.LookVector - HOME.LookVector).Magnitude
+			+ (c.RightVector - HOME.RightVector).Magnitude + math.abs(cam.FieldOfView - 70)
+	end
+	local cam = camera()
+	workspace.CurrentCamera = cam
+	local function frames(count)
+		local most = 0
+		for _ = 1, count do
+			CLOCK += 1 / 60
+			STEPS.CombatFeelUndo(1 / 60)
+			check(away(cam) < 1e-6, "сдвиг камеры снят не весь")
+			STEPS.CombatFeelApply(1 / 60)
+			most = math.max(most, away(cam))
+		end
+		return most
+	end
+	local feel = workspace:FindFirstChild("CombatFeel")
+	local moves = {
+		{ "толчок", function() feel:FindFirstChild("Kick").Event:__fire(4, 2, 5) end },
+		{ "тряска", function() feel:FindFirstChild("Rumble").Event:__fire(0.3, 1) end },
+		{ "падение", function() KNOCK:fire({ velocity = V(40, 0, 0), stun = 1 }) end },
+		{ "шаги", function() hum.MoveDirection, root.AssemblyLinearVelocity = V(0, 0, -1), V(0, 0, -16) end },
+	}
+	for _, m in ipairs(moves) do
+		local name, start = m[1], m[2]
+		start()
+		check(frames(20) > 0.01, name .. ": камера не двинулась")
+		GUI.ReducedMotionEnabled = true
+		check(frames(20) < 1e-6, name .. ": доигрывает после включения «Уменьшения движения»")
+		start()
+		check(frames(20) < 1e-6, name .. ": двигает камеру при «Уменьшении движения»")
+		GUI.ReducedMotionEnabled = false
+		hum.MoveDirection, root.AssemblyLinearVelocity = V(0, 0, 0), V(0, 0, 0)
+		check(frames(20) < 1e-6, name .. ": вернулось после выключения «Уменьшения движения»")
+	end
+	-- Roblox заменил камеру между кадрами: новую не трогаем, старая встаёт на место
+	moves[1][2]()
+	frames(5)
+	local old = cam
+	cam = camera()
+	workspace.CurrentCamera = cam
+	STEPS.CombatFeelUndo(1 / 60)
+	check(away(cam) == 0, "сдвиг старой камеры вычтен из новой")
+	check(away(old) < 1e-6, "старая камера осталась сдвинутой")
+end
 
 print(failed == 0 and "зоны: все проверки прошли" or "ошибок: " .. failed)
 if failed > 0 then
