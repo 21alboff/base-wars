@@ -246,7 +246,7 @@ local function buildPuppet(model, pup)
 end
 
 -- Пасть: откуда идёт рев и куда. У зверя голова задрана, у великана — над плечами
-local MOUTH = { wolf = { 0.55, -2.9, 14 }, boar = { 0.2, -2.6, 8 }, golem = { 3, -1.6, 0 }, troll = { 2.7, -1.8, 0 } }
+local MOUTH = { wolf = { 0.86, -3.25, 14 }, boar = { 0.2, -2.6, 8 }, golem = { 3, -1.6, 0 }, troll = { 2.7, -1.8, 0 } }
 local function mouthOf(rig)
 	local m = MOUTH[rig.look] or MOUTH.wolf
 	return rig.ground * CFrame.new(0, rig.height + m[1] * rig.scale, m[2] * rig.scale) * CFrame.Angles(math.rad(m[3]), 0, 0)

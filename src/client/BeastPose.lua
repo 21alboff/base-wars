@@ -16,30 +16,49 @@ local V3 = Vector3.new
 
 local Beast = {}
 
--- Точки сгиба: те же, что ставит tools/hdcloud/creep_sculpt.py
-local function skeleton(x, front, back)
-	local at = { Chest = V3(0, 0.2, -0.3), Hips = V3(0, 0.2, 0.5), Head = V3(0, 0.3, -1.5) }
-	local up = { Chest = "Body", Hips = "Body", Head = "Chest", Jaw = "Head" }
-	local legs = {}
+local Clips = require(script.Parent:WaitForChild("BeastClips"))
+
+-- Точки сгиба: те же, что BEASTS в tools/hdcloud/creep_sculpt.py. Лапа — четыре звена, как у живого зверя:
+-- у передней локоть назад и запястье, у задней колено вперёд и скакательный сустав назад
+local function skeleton(at, legs)
+	local up = { Chest = "Body", Hips = "Body", Neck = "Chest", Head = "Neck", Jaw = "Head" }
+	local list = {}
 	for lr, side in pairs({ L = -1, R = 1 }) do
-		for fb, leg in pairs({ F = front, B = back }) do
-			local n = fb .. lr
-			at["Leg" .. n] = V3(side * leg.hip, -0.45, fb == "F" and -1.2 or 1.2)
-			at["Shin" .. n] = V3(side * x, leg.knee[1], leg.knee[2])
-			at["Paw" .. n] = V3(side * x, leg.paw[1], leg.paw[2])
-			up["Leg" .. n], up["Shin" .. n], up["Paw" .. n] = fb == "F" and "Chest" or "Hips", "Leg" .. n, "Shin" .. n
-			-- запястье передней лапы сгибается вперёд, скакательный сустав задней — назад
-			table.insert(legs, { name = n, front = fb == "F", bend = fb == "F" and 1 or -1 })
+		for fb, leg in pairs(legs) do
+			local n, last = fb .. lr, fb == "F" and "Chest" or "Hips"
+			for i, part in ipairs({ "Leg", "Shin", "Hock", "Paw" }) do
+				at[part .. n] = V3(side * leg[i][1], leg[i][2], leg[i][3])
+				up[part .. n], last = last, part .. n
+			end
+			table.insert(list, { name = n, front = fb == "F", bend = fb == "F" and -1 or 1 })
 		end
 	end
-	return { at = at, up = up, legs = legs }
+	return { at = at, up = up, legs = list }
 end
-local WOLF = skeleton(0.6, { hip = 0.55, knee = { -1.15, -1.17 }, paw = { -1.85, -1.2 } }, { hip = 0.55, knee = { -1.3, 1.52 }, paw = { -1.85, 1.32 } })
-WOLF.at.Jaw, WOLF.at.Tail, WOLF.at.TailTip = V3(0, 0.3, -2.1), V3(0, 0.5, 1.6), V3(0, 0.55, 2.35)
-WOLF.at.EarL, WOLF.at.EarR = V3(-0.35, 1.05, -1.9), V3(0.35, 1.05, -1.9)
+local WOLF = skeleton({
+	Chest = V3(0, 0.32, -0.25), Hips = V3(0, 0.32, 0.45), Neck = V3(0, 0.42, -1.25), Head = V3(0, 0.80, -1.98), Jaw = V3(0, 0.655, -2.471),
+	Tail = V3(0, 0.40, 1.50), TailTip = V3(0, 0.02, 2.20), EarL = V3(-0.3325, 1.3675, -2.281), EarR = V3(0.3325, 1.3675, -2.281),
+}, {
+	F = { { 0.44, -0.16, -1.10 }, { 0.47, -0.74, -0.94 }, { 0.48, -1.46, -1.13 }, { 0.48, -1.95, -1.15 } },
+	B = { { 0.40, 0.20, 1.05 }, { 0.47, -0.42, 0.74 }, { 0.48, -1.16, 1.72 }, { 0.48, -1.95, 1.47 } },
+})
 WOLF.up.Tail, WOLF.up.TailTip, WOLF.up.EarL, WOLF.up.EarR = "Hips", "Tail", "Head", "Head"
-local BOAR = skeleton(0.74, { hip = 0.7, knee = { -1.15, -1.17 }, paw = { -1.62, -1.2 } }, { hip = 0.7, knee = { -1.15, 1.22 }, paw = { -1.62, 1.2 } })
-BOAR.at.Jaw = V3(0, -0.15, -2)
+local BOAR = skeleton({
+	Chest = V3(0, 0.30, -0.25), Hips = V3(0, 0.30, 0.50), Neck = V3(0, 0.35, -1.10), Head = V3(0, 0.30, -1.55), Jaw = V3(0, -0.15, -2),
+}, {
+	F = { { 0.58, -0.22, -1.02 }, { 0.63, -0.84, -0.88 }, { 0.64, -1.38, -1.06 }, { 0.64, -1.76, -1.09 } },
+	B = { { 0.52, 0.05, 1.02 }, { 0.62, -0.60, 0.76 }, { 0.64, -1.18, 1.50 }, { 0.64, -1.76, 1.32 } },
+})
+
+-- Оси суставов невидимого каркаса (Heroes/Creeps): он остался прежним, а кости стоят по анатомии. Движение у них общее.
+local FRAME = { Head = V3(0, 0.3, -1.5), Tail = V3(0, 0.5, 1.6), EarL = V3(-0.35, 1.05, -1.9), EarR = V3(0.35, 1.05, -1.9) }
+local function hinge(name, boar)
+	if FRAME[name] then
+		return FRAME[name]
+	end
+	local front, left = string.sub(name, 4, 4) == "F", string.sub(name, 5) == "L"
+	return V3((boar and 0.7 or 0.55) * (left and -1 or 1), -0.45, front and -1.2 or 1.2)
+end
 
 function Beast.skeleton(boar)
 	return boar and BOAR or WOLF
@@ -49,7 +68,7 @@ end
 function Beast.extra(boar)
 	local out = {}
 	for name in pairs(Beast.skeleton(boar).at) do
-		if name == "Chest" or name == "Hips" or name == "Jaw" or name == "TailTip" or string.find(name, "^Shin") or string.find(name, "^Paw") then
+		if name == "Chest" or name == "Hips" or name == "Neck" or name == "Jaw" or name == "TailTip" or string.find(name, "^Shin") or string.find(name, "^Hock") or string.find(name, "^Paw") then
 			out[name] = true
 		end
 	end
@@ -59,6 +78,61 @@ end
 local function smooth(x)
 	x = clamp(x, 0, 1)
 	return x * x * (3 - 2 * x)
+end
+
+------------------------------------------------------------------
+-- Клипы художника (BeastClips)
+------------------------------------------------------------------
+-- Кадр клипа — 41 число подряд; по каналам: { имя, с какого числа, сколько }
+local LAYOUT = { { "Body", 1, 6 }, { "Chest", 7, 3 }, { "Hips", 10, 3 }, { "Neck", 13, 3 }, { "Head", 16, 3 }, { "Tail", 19, 3 }, { "TailTip", 22, 3 } }
+local LEG_AT = { FL = 25, FR = 30, BL = 35, BR = 40 }
+-- u — доля клипа 0..1; два соседних кадра и доля между ними
+local function frames(clip, u)
+	local n = #clip.frames
+	local x = clip.loop and (u % 1) * n or clamp(u, 0, 1) * (n - 1)
+	local i = math.floor(x)
+	return clip.frames[i % n + 1], clip.frames[clip.loop and (i + 1) % n + 1 or min(i + 2, n)], x - i
+end
+-- Тело, спина, шея, голова и хвост прибавляются к позе с весом w
+local function spine(clip, u, w, want, s, skip)
+	local a, b, k = frames(clip, u)
+	for _, c in ipairs(LAYOUT) do
+		if not (skip and skip[c[1]]) then
+			local t = want(c[1])
+			for i = 0, c[3] - 1 do
+				local v = (a[c[2] + i] + (b[c[2] + i] - a[c[2] + i]) * k) * w
+				if c[3] == 6 and i < 3 then
+					v *= s
+				end
+				t[c[3] == 6 and i + 1 or i + 4] += v
+			end
+		end
+	end
+end
+-- Место стопы (x, y, z), её наклон и наклон голени сверх того, что даёт сам вынос лапы
+local HOCK = 0.5 -- вынесенная на стад вперёд лапа наклоняет нижнее звено на столько радиан
+local function foot(clip, u, leg)
+	local a, b, k = frames(clip, u)
+	local at = LEG_AT[leg]
+	local function v(i)
+		return a[at + i] + (b[at + i] - a[at + i]) * k
+	end
+	return v(0), v(1), v(2), v(3), v(4) + HOCK * v(2)
+end
+-- Клип целиком: удар, рывок, вздрагивание
+local function run(clip, u, w, mirror, want, s)
+	spine(clip, u, w, function(name)
+		return want(name)
+	end, s)
+	for leg in pairs(LEG_AT) do
+		local x, y, z, pitch, hock = foot(clip, u, leg)
+		local p = want("Paw" .. (mirror and (string.sub(leg, 1, 1) .. (string.sub(leg, 2) == "L" and "R" or "L")) or leg))
+		p[1] += (mirror and -x or x) * w * s
+		p[2] += y * w * s
+		p[3] += z * w * s
+		p[5] += pitch * w
+		p[6] += hock * w
+	end
 end
 
 ------------------------------------------------------------------
@@ -145,21 +219,19 @@ local POUNCE = track({
 		FL = { 0.1, 0.10, -0.95, 1, -0.3 }, FR = { -0.1, -0.05, -1.10, 1, -0.5 }, BL = { 0, 0.25, 0.95, 1, -0.9 }, BR = { 0, 0.25, 0.80, 1, -0.9 } }, "out" },
 	{ 0.16, { Body = { 0, -0.45, -2.45, -0.18 }, Chest = { -0.28 }, Hips = { -0.34 }, Head = { 0.12 }, Jaw = { 0.05 }, Ears = { -0.9 }, Tail = { -0.6 }, TailTip = { -0.5 },
 		FL = { -0.2, 0, -2.75 }, FR = { 0.2, 0, -2.95 }, BL = { -0.1, 0.75, -0.70, 0.6, -0.4 }, BR = { 0.1, 0.60, -0.55, 0.6, -0.4 } } },
-	{ 0.22, { Body = { 0.15, -0.50, -2.30, -0.12, 0.10, 0.10 }, Chest = { -0.16, 0.28, 0.24 }, Hips = { -0.16, -0.20, -0.10 }, Head = { -0.10, 0.50, 0.40 }, Jaw = { 0.05 }, Ears = { -0.9 }, Tail = { -0.4, -0.6 }, TailTip = { -0.2, -0.6 },
-		FL = { -0.2, 0, -2.75 }, FR = { 0.2, 0, -2.95 }, BL = { -0.15, 0, -2.0 }, BR = { 0.15, 0, -1.8 } } },
-	{ 0.29, { Body = { -0.15, -0.45, -2.10, -0.10, -0.10, -0.10 }, Chest = { -0.12, -0.30, -0.26 }, Hips = { -0.12, 0.22, 0.10 }, Head = { -0.05, -0.55, -0.42 }, Jaw = { 0.05 }, Ears = { -0.7 }, Tail = { -0.4, 0.6 }, TailTip = { -0.2, 0.7 },
+	{ 0.26, { Body = { 0.08, -0.45, -2.25, -0.10, 0.06, 0.06 }, Chest = { -0.14, 0.18, 0.14 }, Hips = { -0.14, -0.14 }, Head = { -0.08, 0.42, 0.34 }, Jaw = { 0.05 }, Ears = { -0.9 }, Tail = { -0.3, -0.4 }, TailTip = { -0.2, -0.4 },
 		FL = { -0.2, 0, -2.75 }, FR = { 0.2, 0, -2.95 }, BL = { -0.15, 0, -2.0 }, BR = { 0.15, 0, -1.8 } } },
 	-- отскок: сжался, оттолкнулся от героя, летит назад лицом к нему и садится юзом
 	{ 0.35, { Body = { 0, -0.70, -1.60, 0.10 }, Chest = { -0.24 }, Hips = { 0.30 }, Head = { 0.10 }, Jaw = { -0.30 }, Ears = { -0.9 }, Tail = { -0.3 }, TailTip = { -0.3 },
 		FL = { -0.2, 0, -2.2 }, FR = { 0.2, 0, -2.3 }, BL = { -0.15, 0, -1.7 }, BR = { 0.15, 0, -1.5 } } },
-	{ 0.50, { Body = { 0, 1.25, -0.50, 0.42 }, Chest = { 0.24 }, Hips = { -0.20 }, Head = { -0.22 }, Jaw = { -0.70 }, Ears = { -0.8 }, Tail = { 0.6 }, TailTip = { 0.5 },
+	{ 0.50, { Body = { 0, 0.70, -0.50, 0.26 }, Chest = { 0.24 }, Hips = { -0.20 }, Head = { -0.22 }, Jaw = { -0.70 }, Ears = { -0.8 }, Tail = { 0.6 }, TailTip = { 0.5 },
 		FL = { -0.1, 0.55, -0.80, 1, 0.5 }, FR = { 0.1, 0.80, -0.95, 1, 0.5 }, BL = { 0, 0.45, -0.55, 1, -0.6 }, BR = { 0, 0.30, -0.40, 1, -0.6 } }, "out" },
-	{ 0.66, { Body = { 0, 0.70, 0.10, 0.10 }, Chest = { -0.10 }, Hips = { 0.20 }, Head = { 0.05 }, Jaw = { -0.55 }, Ears = { -0.6 }, Tail = { 0.8 }, TailTip = { 0.6 },
+	{ 0.66, { Body = { 0, 0.40, 0.10, 0.06 }, Chest = { -0.10 }, Hips = { 0.20 }, Head = { 0.05 }, Jaw = { -0.55 }, Ears = { -0.6 }, Tail = { 0.8 }, TailTip = { 0.6 },
 		FL = { 0, 0.10, -0.45, 1, -0.3 }, FR = { 0, 0.10, -0.35, 1, -0.3 }, BL = { 0, -0.10, 0.45, 1, -0.4 }, BR = { 0, -0.10, 0.55, 1, -0.4 } }, "in" },
-	{ 0.77, { Body = { 0, -0.75, 0.45, 0.02 }, Chest = { -0.30 }, Hips = { 0.30 }, Head = { 0.28 }, Jaw = { -0.30 }, Ears = { -0.9 }, Tail = { -0.5 }, TailTip = { -0.7 },
+	{ 0.80, { Body = { 0, -0.52, 0.35, 0.02 }, Chest = { -0.30 }, Hips = { 0.30 }, Head = { 0.28 }, Jaw = { -0.30 }, Ears = { -0.9 }, Tail = { -0.5 }, TailTip = { -0.7 },
 		FL = { -0.25, 0, -0.55 }, FR = { 0.25, 0, -0.45 }, BL = { -0.2, 0, 0.35 }, BR = { 0.2, 0, 0.25 } }, "out" },
-	{ 0.92, { Body = { 0, -0.40, 0.15, -0.04 }, Chest = { -0.18 }, Hips = { 0.10 }, Head = { 0.18 }, Jaw = { -0.35 }, Ears = { -0.7 }, Tail = { -0.2 }, TailTip = { -0.2 } } },
-	{ 1.10, {} },
+	{ 1.00, { Body = { 0, -0.24, 0.12, -0.02 }, Chest = { -0.18 }, Hips = { 0.10 }, Head = { 0.18 }, Jaw = { -0.35 }, Ears = { -0.7 }, Tail = { -0.2 }, TailTip = { -0.2 } } },
+	{ 1.25, {} },
 })
 
 -- Волк, второй удар: разворачивается боком, заносит лапу, встаёт на задние, рвёт наотмашь и кусает снизу
@@ -168,12 +240,12 @@ local HOOK_WINDUP = track({
 	{ 0.30, { Body = { 0.25, -0.30, 0.35, -0.04, -0.28, 0.06 }, Chest = { -0.12, -0.18 }, Hips = { 0, 0.20 }, Head = { -0.05, 0.42, 0.10 }, Jaw = { -0.15 }, Ears = { -0.7 }, Tail = { -0.3, 0.4 }, TailTip = { 0, 0.4 }, FR = { 0.15, 0.55, -0.20, 0, -0.9 } } },
 	{ 0.55, { Body = { 0.30, -0.42, 0.55, -0.02, -0.34, 0.10 }, Chest = { -0.10, -0.24, 0.10 }, Hips = { 0.10, 0.24 }, Head = { 0, 0.52, 0.16 }, Jaw = { -0.30 }, Ears = { -0.9 }, Tail = { -0.4, -0.4 }, TailTip = { 0, -0.5 }, FR = { 0.25, 0.80, -0.45, 0, -0.5 } } },
 	{ 0.78, { Body = { 0.25, -0.75, 0.85, 0.12, -0.34, 0.12 }, Chest = { -0.14, -0.26, 0.12 }, Hips = { 0.32, 0.16 }, Head = { 0.05, 0.50, 0.12 }, Jaw = { -0.15 }, Ears = { -1 }, Tail = { 0.1, 0.2 }, TailTip = { 0.3 }, FR = { 0.30, 0.55, 0.10, 0, -1 } } },
-	{ 1.0, { Body = { 0.25, 0.75, -0.45, 0.80, -0.38, 0.10 }, Chest = { 0.24, -0.28, 0.12 }, Hips = { 0.12 }, Head = { -0.45, 0.45 }, Jaw = { -0.55 }, Ears = { -0.6 }, Tail = { 0.7 }, TailTip = { 0.5 },
-		FL = { -0.10, 0.45, -0.25, 1, -0.6 }, FR = { 0.85, 1.35, -0.55, 1, 0.9 }, BL = { -0.15, 0, -0.25 }, BR = { 0.20, 0, 0.10 } }, "in" },
+	{ 1.0, { Body = { 0.25, 0.42, -0.45, 0.55, -0.34, 0.10 }, Chest = { 0.24, -0.28, 0.12 }, Hips = { 0.12 }, Head = { -0.45, 0.45 }, Jaw = { -0.55 }, Ears = { -0.6 }, Tail = { 0.7 }, TailTip = { 0.5 },
+		FL = { -0.10, 0.45, -0.25, 1, -0.6 }, FR = { 0.60, 1.15, -0.65, 1, 0.9 }, BL = { -0.15, 0, -0.25 }, BR = { 0.20, 0, 0.10 } }, "in" },
 })
 local HOOK = track({
-	{ 0, { Body = { 0.25, 0.75, -0.45, 0.80, -0.38, 0.10 }, Chest = { 0.24, -0.28, 0.12 }, Hips = { 0.12 }, Head = { -0.45, 0.45 }, Jaw = { -0.55 }, Ears = { -0.6 }, Tail = { 0.7 }, TailTip = { 0.5 },
-		FL = { -0.10, 0.45, -0.25, 1, -0.6 }, FR = { 0.85, 1.35, -0.55, 1, 0.9 }, BL = { -0.15, 0, -0.25 }, BR = { 0.20, 0, 0.10 } } },
+	{ 0, { Body = { 0.25, 0.42, -0.45, 0.55, -0.34, 0.10 }, Chest = { 0.24, -0.28, 0.12 }, Hips = { 0.12 }, Head = { -0.45, 0.45 }, Jaw = { -0.55 }, Ears = { -0.6 }, Tail = { 0.7 }, TailTip = { 0.5 },
+		FL = { -0.10, 0.45, -0.25, 1, -0.6 }, FR = { 0.60, 1.15, -0.65, 1, 0.9 }, BL = { -0.15, 0, -0.25 }, BR = { 0.20, 0, 0.10 } } },
 	{ 0.10, { Body = { -0.20, 0.30, -1.65, 0.24, 0.36, -0.22 }, Chest = { -0.14, 0.42, -0.24 }, Hips = { 0.16, -0.20 }, Head = { -0.20, 0.10, -0.20 }, Jaw = { -0.45 }, Ears = { -0.8 }, Tail = { 0.2, -0.7 }, TailTip = { 0.2, -0.7 },
 		FL = { -0.10, 0.30, -0.50, 1, -0.4 }, FR = { -1.15, 0.15, -1.20, 1, -0.4 }, BL = { -0.15, 0, -0.45 }, BR = { 0.20, 0, -0.10, 0, -0.5 } }, "out" },
 	{ 0.17, { Body = { -0.30, -0.45, -2.00, -0.14, 0.42, -0.12 }, Chest = { -0.26, 0.30, -0.16 }, Hips = { -0.16, -0.24 }, Head = { -0.30, -0.35, -0.20 }, Jaw = { -0.65 }, Ears = { -0.9 }, Tail = { -0.4, -0.4 }, TailTip = { -0.3, -0.5 },
@@ -183,13 +255,13 @@ local HOOK = track({
 	-- отскок: сжался, оттолкнулся от героя, летит назад лицом к нему и садится юзом
 	{ 0.35, { Body = { 0, -0.70, -1.60, 0.10 }, Chest = { -0.24 }, Hips = { 0.30 }, Head = { 0.10 }, Jaw = { -0.30 }, Ears = { -0.9 }, Tail = { -0.3 }, TailTip = { -0.3 },
 		FL = { -0.2, 0, -2.2 }, FR = { 0.2, 0, -2.3 }, BL = { -0.15, 0, -1.7 }, BR = { 0.15, 0, -1.5 } } },
-	{ 0.50, { Body = { 0, 1.25, -0.50, 0.42 }, Chest = { 0.24 }, Hips = { -0.20 }, Head = { -0.22 }, Jaw = { -0.70 }, Ears = { -0.8 }, Tail = { 0.6 }, TailTip = { 0.5 },
+	{ 0.50, { Body = { 0, 0.70, -0.50, 0.26 }, Chest = { 0.24 }, Hips = { -0.20 }, Head = { -0.22 }, Jaw = { -0.70 }, Ears = { -0.8 }, Tail = { 0.6 }, TailTip = { 0.5 },
 		FL = { -0.1, 0.55, -0.80, 1, 0.5 }, FR = { 0.1, 0.80, -0.95, 1, 0.5 }, BL = { 0, 0.45, -0.55, 1, -0.6 }, BR = { 0, 0.30, -0.40, 1, -0.6 } }, "out" },
-	{ 0.66, { Body = { 0, 0.70, 0.10, 0.10 }, Chest = { -0.10 }, Hips = { 0.20 }, Head = { 0.05 }, Jaw = { -0.55 }, Ears = { -0.6 }, Tail = { 0.8 }, TailTip = { 0.6 },
+	{ 0.66, { Body = { 0, 0.40, 0.10, 0.06 }, Chest = { -0.10 }, Hips = { 0.20 }, Head = { 0.05 }, Jaw = { -0.55 }, Ears = { -0.6 }, Tail = { 0.8 }, TailTip = { 0.6 },
 		FL = { 0, 0.10, -0.45, 1, -0.3 }, FR = { 0, 0.10, -0.35, 1, -0.3 }, BL = { 0, -0.10, 0.45, 1, -0.4 }, BR = { 0, -0.10, 0.55, 1, -0.4 } }, "in" },
-	{ 0.77, { Body = { 0, -0.75, 0.45, 0.02 }, Chest = { -0.30 }, Hips = { 0.30 }, Head = { 0.28 }, Jaw = { -0.30 }, Ears = { -0.9 }, Tail = { -0.5 }, TailTip = { -0.7 },
+	{ 0.80, { Body = { 0, -0.52, 0.35, 0.02 }, Chest = { -0.30 }, Hips = { 0.30 }, Head = { 0.28 }, Jaw = { -0.30 }, Ears = { -0.9 }, Tail = { -0.5 }, TailTip = { -0.7 },
 		FL = { -0.25, 0, -0.55 }, FR = { 0.25, 0, -0.45 }, BL = { -0.2, 0, 0.35 }, BR = { 0.2, 0, 0.25 } }, "out" },
-	{ 0.92, { Body = { 0, -0.40, 0.15, -0.04 }, Chest = { -0.18 }, Hips = { 0.10 }, Head = { 0.18 }, Jaw = { -0.35 }, Ears = { -0.7 }, Tail = { -0.2 }, TailTip = { -0.2 } } },
+	{ 1.00, { Body = { 0, -0.24, 0.12, -0.02 }, Chest = { -0.18 }, Hips = { 0.10 }, Head = { 0.18 }, Jaw = { -0.35 }, Ears = { -0.7 }, Tail = { -0.2 }, TailTip = { -0.2 } } },
 	{ 1.10, {} },
 })
 
@@ -210,9 +282,9 @@ local CHARGE_WINDUP = track({
 -- Кабан добежал: тормозит всеми ногами, поддевает клыками снизу вверх, встаёт на дыбы и рушится на копыта
 local GORE = track({
 	{ 0, { Body = { 0, -0.45, -0.3, -0.20 }, Chest = { -0.22 }, Hips = { -0.18 }, Head = { -0.55 }, FL = { 0, 0, -0.65 }, FR = { 0, 0, -0.45 }, BL = { 0, 0, -0.55 }, BR = { 0, 0, -0.75 } } },
-	{ 0.12, { Body = { 0, 0.55, -0.75, 0.52, 0.10, 0.08 }, Chest = { 0.32, 0.08, 0.06 }, Hips = { 0.14 }, Head = { 0.62, 0.16, 0.14 }, Jaw = { -0.40 },
+	{ 0.12, { Body = { 0, 0.26, -0.75, 0.34, 0.10, 0.08 }, Chest = { 0.32, 0.08, 0.06 }, Hips = { 0.14 }, Head = { 0.44, 0.14, 0.12 }, Jaw = { -0.40 },
 		FL = { -0.1, 0.45, -0.35, 1, -0.4 }, FR = { 0.1, 0.65, -0.55, 1, -0.6 }, BL = { -0.1, 0, -0.55 }, BR = { 0.1, 0, -0.75 } }, "out" },
-	{ 0.27, { Body = { 0, 0.75, -0.55, 0.62, -0.12, -0.10 }, Chest = { 0.26, -0.18, -0.10 }, Hips = { 0.16 }, Head = { 0.45, -0.34, -0.26 }, Jaw = { -0.50 },
+	{ 0.27, { Body = { 0, 0.34, -0.55, 0.40, -0.12, -0.10 }, Chest = { 0.26, -0.18, -0.10 }, Hips = { 0.16 }, Head = { 0.30, -0.26, -0.20 }, Jaw = { -0.50 },
 		FL = { -0.1, 0.75, -0.55, 1, -0.6 }, FR = { 0.1, 0.40, -0.25, 1, -0.4 }, BL = { -0.1, 0, -0.55 }, BR = { 0.1, 0, -0.75 } } },
 	{ 0.42, { Body = { 0, -0.42, -0.60, -0.16 }, Chest = { -0.28 }, Hips = { -0.20 }, Head = { -0.42 }, Jaw = { 0 }, FL = { -0.1, 0, -0.85 }, FR = { 0.1, 0, -0.70 }, BL = { -0.1, 0, -0.45 }, BR = { 0.1, 0, -0.60 } }, "in" },
 	{ 0.56, { Body = { 0, 0.10, -0.35, 0.05 }, Chest = { 0.06, 0.18, 0.14 }, Hips = { 0.04, -0.12, -0.08 }, Head = { 0.05, 0.36, 0.24 }, Jaw = { -0.20 }, FL = { -0.1, 0, -0.60 }, FR = { 0.1, 0, -0.45 }, BL = { -0.1, 0, -0.30 }, BR = { 0.1, 0, -0.40 } } },
@@ -264,29 +336,11 @@ Beast.GORE_AT = 0.04 -- клыки идут вверх через столько
 -- На месте зверь переступает: разворачивается ногами, а не всем телом сразу, и иногда меняет опору.
 -- Всё это лежит в st.gait отдельно от поз: сглаживание поз не должно тянуть стопу за телом.
 local PAWS = { "BL", "FL", "BR", "FR" }
--- скорость в ростах за секунду: доля опоры, длина круга, когда какая лапа встаёт (доли круга)
-local GAITS = {
-	{ 0.6, duty = 0.70, len = 1.5, BL = 0, FL = 0.22, BR = 0.5, FR = 0.72 },
-	{ 4.0, duty = 0.62, len = 2.6, BL = 0, FL = 0.24, BR = 0.5, FR = 0.74 },
-	{ 7.5, duty = 0.50, len = 3.5, BL = 0, FL = 0.5, BR = 0.5, FR = 1.0 },
-	{ 13., duty = 0.32, len = 5.4, BL = 0, FL = 0.48, BR = 0.13, FR = 0.62 },
-	{ 26., duty = 0.24, len = 7.6, BL = 0, FL = 0.48, BR = 0.11, FR = 0.60 },
-}
 local STEP_TIME = 0.24 -- шаг на месте
-local STRIDE_MAX = 1.05 -- дальше этого от места в покое стопу не выносим
-local gaitNow = {}
-local function gaitAt(speed)
-	local i = 1
-	while i < #GAITS - 1 and speed > GAITS[i + 1][1] do
-		i += 1
-	end
-	local a, b = GAITS[i], GAITS[i + 1]
-	local k = clamp((speed - a[1]) / (b[1] - a[1]), 0, 1)
-	for name, v in pairs(a) do
-		gaitNow[name] = v + (b[name] - v) * k
-	end
-	return gaitNow
-end
+local PACE = { -- скорости (в стадах на рост): где кончается шаг и рысь и начинается галоп
+	wolf = { trot = 4.2, run = 7.5, gallop = 9.5 },
+	boar = { trot = 2.6, run = 5.5, gallop = 7.5 },
+}
 
 local function turned(rate, p) -- чем дальше стопа от середины, тем быстрее она идёт в развороте
 	return V3(rate * p.Z, 0, -rate * p.X)
@@ -298,7 +352,7 @@ function Beast.move(st, cf, dt)
 	local g = st.gait
 	if not g then
 		g = { paw = {}, v = V3(0, 0, 0), a = 0, yaw = 0, go = 0, was = cf, wait = 3 }
-		for _, name in ipairs({ "Body", "Chest", "Hips", "Head", "Jaw", "Tail", "TailTip", "EarL", "EarR", "PawFL", "PawFR", "PawBL", "PawBR" }) do
+		for _, name in ipairs({ "Body", "Chest", "Hips", "Neck", "Head", "Jaw", "Tail", "TailTip", "EarL", "EarR", "PawFL", "PawFR", "PawBL", "PawBR" }) do
 			g[name] = { 0, 0, 0, 0, 0, 0 }
 		end
 		for _, n in ipairs(PAWS) do
@@ -333,19 +387,23 @@ function Beast.move(st, cf, dt)
 	g.a += (clamp((before - g.v.Z) / dt / s, -60, 60) - g.a) * min(1, dt * 8) -- плюс — разгоняется вперёд
 	local forward = -g.v.Z / s
 	local speed = g.v.Magnitude / s + abs(g.yaw) * 0.9
-	local moving = not st.dashing and not st.leap and speed > (g.moving and 0.5 or 0.9)
+	local moving = not st.leap and speed > (g.moving and 0.5 or 0.9)
 	g.moving = moving
-	g.go += ((moving and clamp(speed / 2.5, 0.35, 1) or 0) - g.go) * min(1, dt * 9)
-	local gait = gaitAt(speed)
-	local cycle = gait.len / max(speed, 0.6) -- секунд на круг
+	g.go += ((moving and clamp(speed / 2.5, 0.35, 1) or 0) - g.go) * min(1, dt * (st.dashing and 30 or 9))
+	local lib, pace = st.boar and Clips.boar or Clips.wolf, st.boar and PACE.boar or PACE.wolf
+	local fast = smooth((speed - pace.run) / (pace.gallop - pace.run)) -- 1 — галоп
+	local trot = smooth((speed - pace.trot * 0.7) / (pace.trot * 0.6)) * (1 - fast) -- рысь: те же лапы, но парами крест-накрест
+	local walk = 1 - trot - fast
+	-- шаг короче на малой скорости и длиннее на большой; частота такая, чтобы стоящая стопа не ехала по земле
+	local base = lib.Walk.speed * lib.Walk.len * (1 + 0.25 * trot) * (1 - fast) + lib.Gallop.speed * lib.Gallop.len * fast
+	local natural = lib.Walk.speed * (1 + 0.8 * trot) * (1 - fast) + lib.Gallop.speed * fast
+	local long = clamp((speed / natural) ^ 0.5, 0.45, 1.25)
+	local rate = min(speed / (base * long), st.boar and 3.4 or 2.7) -- кругов в секунду
 	if moving then
-		st.phase = (st.phase + dt / cycle) % 1
+		st.phase = (st.phase + dt * rate) % 1
 	end
 	local ph = st.phase % 1
-	local fast = clamp((speed - 7.5) / 5.5, 0, 1) -- 1 — галоп
-	local trot = clamp((speed - 4) / 3.5, 0, 1) * (1 - fast)
-	local walk = 1 - max(trot, fast) * (speed > 7.5 and 1 or 1)
-	walk = clamp(1 - trot - fast, 0, 1)
+	local dir = g.v.Magnitude > 0.3 * s and g.v.Unit or V3(0, 0, -1) -- куда идёт: лапы шагают в эту сторону, хоть боком
 
 	local air = 0
 	for _, p in pairs(g.paw) do
@@ -360,10 +418,6 @@ function Beast.move(st, cf, dt)
 		local p, rest = g.paw[n], sk.at["Paw" .. n] * s
 		rest = V3(rest.X, 0, rest.Z)
 		local ground = g.v + turned(g.yaw, rest) -- с какой скоростью тело проходит над этой стопой
-		local reach = ground * (cycle * gait.duty / 2)
-		if reach.Magnitude > STRIDE_MAX * s then
-			reach = reach.Unit * STRIDE_MAX * s
-		end
 		local function set(at) -- стопа встала
 			p.off, p.plant, p.from, p.t = at, cf:PointToWorldSpace(rest + at), nil, nil
 		end
@@ -371,31 +425,25 @@ function Beast.move(st, cf, dt)
 			local at = cf:PointToObjectSpace(p.plant) - rest
 			p.off = V3(at.X, 0, at.Z)
 		end
-		local y, tuck = 0, 0
-		if st.dashing or st.leap then
+		local y, tuck, hock = 0, 0, 0
+		if st.leap then
 			p.plant, p.from, p.t, p.off = nil, nil, nil, p.off * (1 - min(1, dt * 20))
 		elseif moving then
-			local u = (ph - gait[n]) % 1
-			if u < gait.duty then
-				if not p.plant or p.off.Magnitude > (STRIDE_MAX + 0.45) * s then
-					set(reach * (1 - 2 * u / gait.duty))
-					if st.onStep then
-						st.onStep(n, p.plant, fast)
-					end
-				end
-				local last = clamp((u / gait.duty - 0.72) / 0.28, 0, 1)
-				tuck = -0.45 * last -- пятка уходит вверх, толкает пальцами
-			else
-				if p.plant or not p.from then
-					p.from, p.plant = p.off, nil
-				end
-				p.t = nil
-				local q = (u - gait.duty) / (1 - gait.duty)
-				p.off = p.from:Lerp(reach, smooth(q * 1.06))
-				local high = (0.26 + 0.16 * trot + 0.22 * fast) * (string.sub(n, 1, 1) == "F" and 1.15 or 1)
-				y = sin(min(1, q ^ 0.8) * pi) * high * s * min(1, speed / 1.6)
-				tuck = -1.15 * sin(clamp(q * 1.25, 0, 1) * pi) + 0.3 * smooth((q - 0.7) / 0.3)
+			local front = string.sub(n, 1, 1) == "F"
+			local late = front and 0.24 * walk + 0.5 * trot or 0
+			local x1, y1, z1, a1, h1 = foot(lib.Walk, ph - (front and late / max(0.01, 1 - fast) or 0), n)
+			local x2, y2, z2, a2, h2 = foot(lib.Gallop, ph, n)
+			local x, z = x1 + (x2 - x1) * fast, (z1 + (z2 - z1) * fast) * long
+			y, tuck, hock = (y1 + (y2 - y1) * fast) * s, a1 + (a2 - a1) * fast, (h1 + (h2 - h1) * fast) * -dir.Z
+			tuck *= 0.7 + 0.3 * abs(dir.Z)
+			local step = V3(x * s + clamp(-dir.X * z, -0.75, 0.75) * s + g.yaw * rest.Z * -z * 0.10, 0, dir.Z * -z * s)
+			p.plant, p.t = nil, nil
+			p.off = p.off:Lerp(step, min(1, dt * 26))
+			local down = y < 0.05 * s
+			if down and not p.down and st.onStep then
+				st.onStep(n, cf:PointToWorldSpace(rest + p.off), fast)
 			end
+			p.down, p.from = down, p.off
 		else
 			if not p.plant and not p.t then
 				p.from, p.t = p.off, p.from and 0.35 or 0.99 -- остановился с лапой в воздухе
@@ -426,7 +474,9 @@ function Beast.move(st, cf, dt)
 			g.next = math.floor(st.seed * 13 + os.clock()) % 4 + 1
 		end
 		local out = g["Paw" .. n]
-		out[1], out[2], out[3], out[5] = p.off.X, y, p.off.Z, tuck
+		local e = min(1, dt * 26)
+		p.y, p.tuck, p.hock = (p.y or 0) + (y - (p.y or 0)) * e, (p.tuck or 0) + (tuck - (p.tuck or 0)) * e, (p.hock or 0) + (hock - (p.hock or 0)) * e
+		out[1], out[2], out[3], out[5], out[6] = p.off.X, p.y, p.off.Z, p.tuck, p.hock
 	end
 
 	-- тело: wave(at) — единица, когда круг доходит до at
@@ -440,7 +490,12 @@ function Beast.move(st, cf, dt)
 	local B, C, U, H, J, T, E = g.Body, g.Chest, g.Hips, g.Head, g.Jaw, g.Tail, g.TailTip
 	local wild = st.boar and 0.6 or 1 -- у кабана спина короче и жёстче
 	-- чем быстрее, тем ниже и вытянутее
-	B[2] -= (0.10 + 0.06 * trot + 0.10 * fast) * s * go
+	local function into(name)
+		return g[name]
+	end
+	local ahead = clamp(-dir.Z, 0, 1) * go
+	spine(lib.Walk, ph, (1 - fast) * go, into, s, { Tail = true, TailTip = true })
+	spine(lib.Gallop, ph, fast * go * (0.4 + 0.6 * ahead), into, s)
 	-- шаг: вес переходит на ту сторону, где лапы стоят; таз и плечи опускаются за поднятой лапой
 	B[1] += 0.075 * s * walk * wave(0.93)
 	B[2] += (0.03 * walk * twice(0.1) + 0.085 * trot * twice(0)) * s
@@ -452,18 +507,7 @@ function Beast.move(st, cf, dt)
 	H[4] += 0.075 * walk * twice(0.05) - 0.03 * trot * twice(0)
 	T[5] += (0.17 * walk + 0.10 * trot) * wave(0.2)
 	E[5] += (0.20 * walk + 0.12 * trot) * wave(0.36)
-	-- рысь и галоп
-	local fold = wave(0.97) * fast
-	C[4] -= 0.30 * wild * fold
-	U[4] += 0.42 * wild * fold
-	B[4] += (st.boar and 0.12 or 0.19) * fast * wave(0.36)
-	B[2] += (0.12 + (st.boar and 0.13 or 0.22) * twice(0.46)) * fast * go * s
-	B[3] -= 0.10 * fast * wave(0.3) * s
-	H[4] += (0.05 - 0.10 * wave(0.30) + 0.13 * wave(0.97)) * fast * go
-	H[6] += 0.03 * fast * wave(0.6)
 	J[4] -= (0.16 * trot + 0.26 * fast + 0.06 * fast * wave(0.5)) * go
-	T[4] += (0.28 * fast - 0.22 * walk) * go - 0.22 * fast * wave(0.15)
-	E[4] += 0.10 * fast * go - 0.30 * fast * wave(0.30)
 	for _, ear in ipairs({ "EarL", "EarR" }) do
 		g[ear][4] -= (0.15 * trot + 0.55 * fast) * go
 	end
@@ -671,23 +715,10 @@ function Beast.pose(st, now, srv, dt, want, yaw)
 		end
 	end
 
-	-- Разбег кабана: галоп. Задние толкают вместе, передние ловят, спина складывается и распрямляется
+	-- Разбег кабана: галоп играет походка, здесь только таран — морда вниз, клыки вперёд
 	if dash then
-		local u = st.phase % 1
-		local a = u * 2 * pi
-		for name, p in pairs(paw) do
-			local front = name == "FL" or name == "FR"
-			local q = a + (front and pi or 0) + ((name == "FL" or name == "BL") and 0.35 or -0.35)
-			p[4] = 1
-			p[3] -= cos(q) * (front and 0.95 or 1.05) * s
-			p[2] += max(-0.1, sin(q)) * 0.55 * s
-			p[5] += -sin(q) * 0.6
-		end
-		B[2] += (0.18 + 0.3 * sin(a * 1 + 0.6)) * s
-		B[4] += 0.17 * sin(a) - 0.08
-		C[4] += 0.24 * sin(a + 0.5) - 0.12
-		U[4] -= 0.26 * sin(a + 0.5)
-		H[4] -= 0.38 + 0.16 * sin(a)
+		H[4] -= 0.34
+		C[4] -= 0.08
 		J[4] -= 0.22
 	elseif dashUntil > 0 and st.boar then
 		local age = srv - dashUntil
@@ -748,8 +779,35 @@ local function wrap(a)
 	return (a + pi) % (2 * pi) - pi
 end
 
+-- Тело не выше, чем достают стоящие лапы, и не ниже, чем они складываются: иначе зверь, привставший в позе, висел бы над землёй
+function Beast.settle(st, body, slope, ground)
+	if not st.knees then
+		return body
+	end
+	local sk, s, drop, lift = Beast.skeleton(st.boar), st.scale, 0, 0
+	for _, leg in ipairs(sk.legs) do
+		local n = leg.name
+		local under = ground(n)
+		local name = "Paw" .. n
+		if under and Beast.full(st, name, 4) < 0.3 and Beast.full(st, name, 2) < 0.06 * s then
+			local foot, girdle = sk.at[name] * s, leg.front and "Chest" or "Hips"
+			local x = Beast.full(st, girdle, 4)
+			local hip = body * (about(sk.at[girdle] * s, CFrame.Angles(clamp(x, -0.42, 0.42), 0, 0)) * (sk.at["Leg" .. n] * s))
+			local z = foot.Z + Beast.full(st, name, 3)
+			local d = V3(foot.X + Beast.full(st, name, 1), foot.Y + under - math.tan(slope) * (z - foot.Z), z) - hip
+			local len = ((sk.at["Shin" .. n] - sk.at["Leg" .. n]).Magnitude + (sk.at["Hock" .. n] - sk.at["Shin" .. n]).Magnitude + (sk.at[name] - sk.at["Hock" .. n]).Magnitude) * s * 0.985
+			local flat = math.sqrt(d.X * d.X + d.Z * d.Z)
+			if flat < len then
+				drop = max(drop, -d.Y - math.sqrt(len * len - flat * flat))
+				lift = max(lift, 0.56 * len + d.Y) -- и не ниже, чем складываются
+			end
+		end
+	end
+	return CFrame.new(0, drop > 0 and -min(drop, 0.6 * s) or min(lift, 0.6 * s), 0) * body
+end
+
 -- body — место тела в осях корня; ground(name) — земля под лапой относительно подошвы в покое (nil — не знаем).
--- set(name, own, whole): own — поворот от старшей кости, whole — он же от тела (для сустава и старой модели).
+-- set(имя, own, whole): own — поворот от старшей кости, whole — он же от тела (для сустава и старой модели).
 function Beast.solve(st, body, slope, ground, set)
 	local sk, s = Beast.skeleton(st.boar), st.scale
 	local function full(name, c)
@@ -758,22 +816,51 @@ function Beast.solve(st, body, slope, ground, set)
 	local function turn(name)
 		return CFrame.new(full(name, 1), full(name, 2), full(name, 3)) * CFrame.Angles(full(name, 4), full(name, 5), full(name, 6))
 	end
+	local function back(name) -- спина живого зверя дальше этого не гнётся
+		return CFrame.Angles(clamp(full(name, 4), -0.42, 0.42), clamp(full(name, 5), -0.34, 0.34), clamp(full(name, 6), -0.30, 0.30))
+	end
+	local function frameOf(name, motion) -- движение относительно тела → поворот сустава каркаса
+		local at = hinge(name, st.boar) * s
+		return CFrame.new(-at) * motion * CFrame.new(at)
+	end
 	local girdle = {}
 	for _, name in ipairs({ "Chest", "Hips" }) do
-		local r = st.knees and turn(name) or CFrame.identity
+		local r = st.knees and back(name) or CFrame.identity
 		girdle[name] = about(sk.at[name] * s, r)
 		set(name, r, r)
 	end
 	local function joint(name)
 		local r, at = turn(name), sk.at[name] * s
-		set(name, r, CFrame.new(-at) * girdle[sk.up[name]] * CFrame.new(at) * r)
+		set(name, r, frameOf(name, girdle[name == "Tail" and "Hips" or "Chest"] * about(at, r)))
 	end
-	joint("Head")
+	if st.knees then -- голову поворачивает вся шея, а не один затылок
+		local h = {}
+		for c = 4, 6 do
+			h[c] = clamp(full("Head", c), -1.1, 1.1)
+		end
+		local a, b = sk.at.Neck * s, sk.at.Head * s
+		local neck, head
+		local floor, chin = ground("FL"), (st.boar and V3(0, -0.62, -3.0) or V3(0, 0.50, -3.2)) * s
+		for _ = 1, 7 do
+			neck = CFrame.Angles(h[4] * 0.45 + full("Neck", 4), h[5] * 0.45 + full("Neck", 5), h[6] * 0.35 + full("Neck", 6))
+			head = CFrame.Angles(h[4] * 0.55, h[5] * 0.55, h[6] * 0.65)
+			-- морда не уходит в пол: если достала, шея приподнимается
+			local at = body * girdle.Chest * about(a, neck) * about(b, head) * chin
+			if not floor or at.Y > (sk.at.PawFL.Y - 0.2) * s + floor - math.tan(slope) * (at.Z - sk.at.PawFL.Z * s) then
+				break
+			end
+			h[4] += 0.09
+		end
+		set("Neck", neck, neck)
+		set("Head", head, frameOf("Head", girdle.Chest * about(a, neck) * about(b, head)))
+	else
+		joint("Head")
+	end
 	if not st.boar then
 		joint("Tail")
 		for _, name in ipairs({ "EarL", "EarR", "TailTip" }) do
 			local r = turn(name)
-			set(name, r, r)
+			set(name, r, name == "TailTip" and r or frameOf(name, about(sk.at[name] * s, r)))
 		end
 	end
 	local jaw = turn("Jaw")
@@ -785,7 +872,7 @@ function Beast.solve(st, body, slope, ground, set)
 		local frame = body * g
 		local hip, knee, foot = sk.at["Leg" .. n] * s, sk.at["Shin" .. n] * s, sk.at["Paw" .. n] * s
 		local p = {}
-		for c = 1, 5 do
+		for c = 1, 6 do
 			p[c] = full("Paw" .. n, c)
 		end
 		local shift = V3(p[1], p[2], p[3])
@@ -810,36 +897,48 @@ function Beast.solve(st, body, slope, ground, set)
 		end
 		local side = CFrame.Angles(0, 0, roll)
 		local e = side:PointToObjectSpace(d)
-		local ka, kb = knee - hip, foot - knee
-		local a, b = math.sqrt(ka.Y ^ 2 + ka.Z ^ 2), math.sqrt(kb.Y ^ 2 + kb.Z ^ 2)
-		local far = max(0.05 * s, math.sqrt(e.Y ^ 2 + e.Z ^ 2))
-		local reach = clamp(far, abs(a - b) + 0.45 * s, (a + b) * 0.995)
-		if leg.front and st.knees then -- стоячую переднюю лапу держит прямой: плечо уходит вверх, запястье почти не гнётся
-			reach += max(0, (a + b) * 0.985 - reach) * 0.65 * (1 - clamp(p[2] / (0.2 * s), 0, 1)) * (1 - air)
-		end
 		local aim = lean(e.Y, e.Z)
-		-- не дотягивается или прижата к телу: бедро немного едет вслед, верх уходит в тело
-		local slide = far - reach
-		slide = clamp(slide, -1.1 * s, 0.4 * s)
-		local move = V3(0, -cos(aim) * slide, -sin(aim) * slide)
+		local far = max(0.05 * s, math.sqrt(e.Y ^ 2 + e.Z ^ 2))
 		if st.knees then
+			local ankle = sk.at["Hock" .. n] * s
+			local ka, kb, kc = knee - hip, ankle - knee, foot - ankle
+			local a, b, c = math.sqrt(ka.Y ^ 2 + ka.Z ^ 2), math.sqrt(kb.Y ^ 2 + kb.Z ^ 2), math.sqrt(kc.Y ^ 2 + kc.Z ^ 2)
+			local pitch = math.asin(clamp(frame.LookVector.Y, -1, 1))
+			-- нижнее звено: наклон в мире от выноса лапы и приседания; не дотягивается — распрямляется к стопе
+			local away = clamp((d0.Z - d.Z) / s, -1.6, 1.6)
+			local squat = clamp((d0.Magnitude - far) / s, 0, 1)
+			local low0 = lean(kc.Y, kc.Z) + clamp(HOCK * away + p[6] + (leg.front and 0 or 0.35) * squat, -1.5, 1.5) - pitch
+			local low, hy, hz, hd
+			local full_, tight = (a + b) * 0.992, abs(a - b) + 0.12 * s
+			for i = 0, 8 do
+				low = low0 + wrap(aim - low0) * i / 8
+				hy, hz = e.Y + cos(low) * c, e.Z + sin(low) * c
+				hd = math.sqrt(hy * hy + hz * hz)
+				if hd <= full_ then
+					break
+				end
+			end
+			local reach = clamp(hd, tight, full_)
+			local to2 = lean(hy, hz)
+			-- всё ещё не дотягивается или прижата к телу: плечо немного едет вслед, верх уходит в тело
+			local slide = clamp(hd - reach, -0.5 * s, 0.22 * s)
 			local open = math.acos(clamp((a * a + reach * reach - b * b) / (2 * a * reach), -1, 1))
-			local thigh = aim + leg.bend * open
+			local thigh = to2 + leg.bend * open
 			local r1 = wrap(thigh - lean(ka.Y, ka.Z))
 			local ky, kz = -cos(thigh) * a, -sin(thigh) * a
-			local shin = lean(-cos(aim) * reach - ky, -sin(aim) * reach - kz)
-			local total = wrap(shin - lean(kb.Y, kb.Z))
-			local own = side * CFrame.new(move) * CFrame.Angles(r1, 0, 0)
-			set("Leg" .. n, own, CFrame.new(-hip) * g * CFrame.new(hip) * own)
-			set("Shin" .. n, CFrame.Angles(wrap(total - r1), 0, 0))
+			local shin = lean(-cos(to2) * reach - ky, -sin(to2) * reach - kz)
+			local r2, r3 = wrap(shin - lean(kb.Y, kb.Z)), wrap(low - lean(kc.Y, kc.Z))
+			local own = side * CFrame.new(0, -cos(to2) * slide, -sin(to2) * slide) * CFrame.Angles(r1, 0, 0)
+			set("Leg" .. n, own, frameOf("Leg" .. n, g * CFrame.new(hip) * own * CFrame.new(-hip)))
+			set("Shin" .. n, CFrame.Angles(wrap(r2 - r1), 0, 0))
+			set("Hock" .. n, CFrame.Angles(wrap(r3 - r2), 0, 0))
 			-- стопа на земле лежит по склону, в воздухе свисает и подгибается
-			local pitch = math.asin(clamp(frame.LookVector.Y, -1, 1))
-			local flat = slope - total - pitch
-			set("Paw" .. n, CFrame.Angles(clamp(flat * (1 - 0.65 * air) + p[5], -1.5, 1.5), 0, 0))
+			local flat = slope - r3 - pitch
+			set("Paw" .. n, CFrame.Angles(clamp(flat * (1 - 0.65 * air) + p[5], -1.4, 1.4), 0, 0))
 		else
 			local own = side * CFrame.new(V3(0, -cos(aim), -sin(aim)) * clamp(far - math.sqrt(d0.Y ^ 2 + d0.Z ^ 2), -1.1 * s, 0.4 * s))
 				* CFrame.Angles(wrap(aim - lean(d0.Y, d0.Z)), 0, 0)
-			set("Leg" .. n, own, CFrame.new(-hip) * g * CFrame.new(hip) * own)
+			set("Leg" .. n, own, frameOf("Leg" .. n, g * CFrame.new(hip) * own * CFrame.new(-hip)))
 		end
 	end
 end
@@ -884,6 +983,7 @@ function Beast.act(st, cf, now, dt, roar, scene)
 		return Beast.full(st, "Body", c)
 	end
 	local body = CFrame.new(b(1), b(2), b(3)) * CFrame.Angles(b(4), b(5), b(6))
+	body = Beast.settle(st, body, 0, flatFloor)
 	Beast.solve(st, body, 0, flatFloor, function(name, own)
 		local bone = st.bones[name]
 		if bone then
