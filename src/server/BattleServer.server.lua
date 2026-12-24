@@ -568,8 +568,8 @@ local function sendState(m)
 				-- 2 на 2: что выбрал напарник и кто сколько сдал — этим решается спор (Army.winningOption)
 				for _, p in ipairs(teamOf(m, side)) do
 					if p ~= player then
-						choice.myGiven = army.given[player] or 0
-						choice.mate = { vote = army.choice.votes[p], given = army.given[p] or 0 }
+						choice.myGiven = Army.givenBy(army, player)
+						choice.mate = { vote = army.choice.votes[p], given = Army.givenBy(army, p) }
 					end
 				end
 			end
@@ -1017,9 +1017,10 @@ local function adviseBehind(m)
 					table.insert(camps, { name = lv.name, gold = camp.gold or lv.gold, rec = lv.rec })
 				end
 			end
-			-- не отстаёт — прежнее сообщение остаётся как было
+			-- не отстаёт — обычная строка: иначе весь бой висело бы «Передышка»
 			m.messages[side] = ArmyAdvice.behind({ level = st.level, enemyLevel = foe.level, hp = hp[side], enemyHp = hp[3 - side],
-				treasury = st.treasury, nextPrice = Army.nextPrice(st), heroLevel = heroLevel, camps = camps }) or m.messages[side]
+				treasury = st.treasury, nextPrice = Army.nextPrice(st), heroLevel = heroLevel, camps = camps })
+				or "Ход " .. m.turn .. " начался. Зачищайте кэмпы и несите золото в казну."
 		end
 	end
 end
@@ -2527,6 +2528,21 @@ Heroes.onCampCleared = function(players)
 		if teamSide(m, p) then
 			m.statCamps[p.UserId] = (m.statCamps[p.UserId] or 0) + 1
 		end
+	end
+end
+
+-- Золота в кармане и казне впервые хватило на уровень армии: говорим один раз, пора нести (совет dot 240)
+Heroes.onPocket = function(player, amount)
+	local m = currentMatch
+	local side = m and m.armies and teamSide(m, player)
+	if not side or m.phase == "ended" or m.botDifficulty == "tutorial" then
+		return
+	end
+	local st = m.armies[side]
+	local price = Army.nextPrice(st)
+	local sum = st.treasury + Heroes.pocket(player)
+	if price and not st.choice and sum >= price and sum - amount < price then
+		Heroes.notify(player, string.format("Хватает на %d уровень армии: несите золото в казну", st.level + 1))
 	end
 end
 

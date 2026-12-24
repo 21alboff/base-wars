@@ -2843,6 +2843,26 @@ if SCENARIO == "lobby" then
 	at(150, function()
 		require("BotHero").brain(2).hooks.deposit(40) -- бот уходит вперёд по армии: Аня отстаёт к началу 2 хода
 	end)
+	at(201, function()
+		-- золота впервые хватило на уровень: одна подсказка, а не на каждую монету
+		local HeroesM = require("Heroes")
+		local notes, was, pocket = {}, HeroesM.notify, HeroesM.pocket(A)
+		HeroesM.notify = function(p, text)
+			if p == A then
+				table.insert(notes, text)
+			end
+		end
+		local army = last("State", A).army
+		local need = army.nextPrice - army.treasury - pocket
+		HeroesM.addPocket(A, need - 1)
+		local early = #notes
+		HeroesM.addPocket(A, 1)
+		HeroesM.addPocket(A, 1)
+		HeroesM.notify = was
+		check("хватило на уровень армии: сказали один раз (" .. tostring(notes[1]) .. ")",
+			early == 0 and #notes == 1 and string.find(notes[1], "3 уровень армии", 1, true) ~= nil)
+		A:SetAttribute("Pocket", pocket)
+	end)
 	at(200, function()
 		local s = last("State", A)
 		check(string.format("отставшей Ане в начале хода сказали, сколько золота до усиления (армия %d против %d: %s)",
@@ -5593,10 +5613,9 @@ if SCENARIO == "ui" then
 		assert(prompt.ActionText == "Занято", "напарник у занятой пушки не видит «Занято»")
 		prompt:SetAttribute("GunnerId", localPlayer.UserId)
 		assert(prompt.ActionText == "Спуститься", "стрелок не видит «Спуститься»")
+		prompt:SetAttribute("GunnerId", nil) -- порядок как в LaneDefense.release
 		prompt.ActionText = "Сесть за пушку"
-		prompt:SetAttribute("GunnerId", nil)
-		prompt.ActionText = "Занято"
-		assert(prompt.ActionText == "Занято", "кнопка свободной пушки осталась за прежним стрелком")
+		assert(prompt.ActionText == "Сесть за пушку", "кнопка свободной пушки осталась за прежним стрелком")
 		prompt:Destroy()
 		localPlayer.UserId = hadId
 		localPlayer:SetAttribute("MatchSide", hadSide)

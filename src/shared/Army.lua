@@ -6,7 +6,8 @@
 --   level      — уровень армии, с 1
 --   treasury   — золото в казне
 --   picks      — выбранные варианты по уровням: picks[уровень] = номер варианта
---   given      — сколько золота сдал каждый игрок за текущий уровень (решает спор в 2х2)
+--   given      — сколько золота сдал каждый игрок за текущий уровень (решает спор в 2х2). У игроков по UserId:
+--                вышел и вернулся в тот же матч — вклад цел (отчёт dot 238). Читать через givenBy
 --   choice     — открытый выбор { level, deadline, votes = { [кто] = номер } } или nil
 
 local Army = {}
@@ -41,6 +42,13 @@ function Army.new(Config)
 	end
 
 	-- Золото в казну. who — игрок (или любой ключ), чтобы в 2х2 знать, кто сколько сдал.
+	local function idOf(who)
+		return type(who) ~= "string" and who.UserId or who
+	end
+	function M.givenBy(st, who)
+		return st.given[idOf(who)] or 0
+	end
+
 	function M.deposit(st, amount, who)
 		if amount <= 0 then
 			return
@@ -48,7 +56,7 @@ function Army.new(Config)
 		st.treasury += amount
 		st.totalIncome += amount
 		if who then
-			st.given[who] = (st.given[who] or 0) + amount
+			st.given[idOf(who)] = M.givenBy(st, who) + amount
 		end
 	end
 
@@ -129,7 +137,7 @@ function Army.new(Config)
 		end
 		local best, bestGiven = nil, -1
 		for who, idx in pairs(c.votes) do
-			local g = st.given[who] or 0
+			local g = M.givenBy(st, who)
 			if allowed and not allowed[who] then
 				continue
 			end
@@ -148,7 +156,7 @@ function Army.new(Config)
 		if not c or not a or not b or not c.votes[a] or not c.votes[b] or c.votes[a] == c.votes[b] then
 			return nil
 		end
-		local ga, gb = st.given[a] or 0, st.given[b] or 0
+		local ga, gb = M.givenBy(st, a), M.givenBy(st, b)
 		if gb > ga then
 			a, ga, gb = b, gb, ga
 		end
