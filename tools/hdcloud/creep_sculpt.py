@@ -101,6 +101,7 @@ class Sculpt:
         self.cuts = []  # объёмы, которые вычитаются: пасть, ушная раковина
         self.parts = []  # [Sculpt] — отдельные оболочки: челюсть, зубы, глаза. Каждая целиком держится за одну кость
         self.rigid = None  # кость такой части
+        self.up = {}  # {кость: старшая кость}, если это не туловище
         self.paint = None
 
     def add(self, f, bone, col, k=0.12, tau=0.03):
@@ -661,6 +662,19 @@ def boar():
     return m
 
 
+# ---------------------------------------------------------------- великаны
+
+def arm_bones(m_bones, up, elbow, wrist, fingers, thumb):
+    """Локоть, кисть и пальцы обеих рук. fingers: {имя: (точка сгиба, старшая)}; точки — правой руки."""
+    for s, lr in ((-1, "L"), (1, "R")):
+        side = lambda c: (s * c[0], c[1], c[2])
+        m_bones["Fore" + lr], up["Fore" + lr] = side(elbow), "Arm" + lr
+        m_bones["Hand" + lr], up["Hand" + lr] = side(wrist), "Fore" + lr
+        for n, (at, over) in fingers.items():
+            m_bones[n + lr], up[n + lr] = side(at), over + lr
+        m_bones["Thumb" + lr], up["Thumb" + lr] = side(thumb), "Hand" + lr
+
+
 # ---------------------------------------------------------------- голем
 
 def golem():
@@ -668,7 +682,11 @@ def golem():
     for s, lr in ((-1, "L"), (1, "R")):
         bones["Arm" + lr] = (s * 3.3, 1.7, 0)
         bones["Leg" + lr] = (s * 1.25, -2.0, 0)
-    m = Sculpt(bones, -5.4, 0.066, 9000, bone_blend=0.12)
+    up = {"Jaw": "Head", "Brow": "Head"}
+    bones["Jaw"], bones["Brow"] = (0, 2.55, -0.85), (0, 3.32, -1.35)
+    arm_bones(bones, up, (3.80, -0.35, -0.05), (4.0, -2.35, -0.3), {"Fing": ((4.0, -3.30, -0.35), "Hand")}, (3.35, -2.65, -1.05))
+    m = Sculpt(bones, -5.4, 0.066, 8200, bone_blend=0.12)
+    m.up = up
     st, st2, st3 = "8b8a9c", "b0a59c", "646278"
     moss, moss2 = "5fa82e", "a2dc46"
     # торс из валунов: широкие плечи, узкий пояс
@@ -680,17 +698,23 @@ def golem():
     m.add(rbox((0.2, 1.55, 1.25), (1.9, 1.15, 0.9), 0.28, rot(14, 8, 4)), "Body", st3, 0.06)
     # голова: утоплена в плечи, тяжёлая бровь, челюсть
     m.add(rbox((0, 2.95, -0.75), (1.05, 0.85, 0.95), 0.2, rot(-4, 0, 0)), "Head", st2, 0.05)
-    m.add(rbox((0, 3.32, -1.52), (1.12, 0.27, 0.42), 0.18, rot(-10, 0, 0)), "Head", st, 0.04)
-    m.add(rbox((0, 2.35, -1.38), (0.88, 0.42, 0.55), 0.2, rot(6, 0, 0)), "Head", st, 0.04)
+    m.add(ell((0, 2.42, -1.30), (0.72, 0.16, 0.42)), "Head", "2a2734", 0.0, 0.01)  # тень рта за челюстью
     m.pair(lambda s: ell((s * 0.47, 2.90, -1.74), (0.38, 0.22, 0.20)), "Head", "7df3ff", 0.0, 0.01)
     # руки: плечо-валун, предплечье, кулачище с пальцами
     m.pair(lambda s: rbox((s * 3.45, 1.75, 0), (1.05, 1.12, 1.20), 0.40, rot(12, s * 22, s * -20)), "Arm*", st2, 0.05)
     m.pair(lambda s: rbox((s * 3.72, 0.35, -0.05), (0.66, 0.95, 0.72), 0.2, rot(0, 0, s * 6)), "Arm*", st3, 0.06)
-    m.pair(lambda s: rbox((s * 3.98, -1.35, -0.2), (0.88, 1.30, 0.98), 0.34, rot(-10, s * 24, s * 9)), "Arm*", st, 0.05)
-    m.pair(lambda s: rbox((s * 4.02, -2.95, -0.35), (0.95, 0.85, 1.0), 0.28, rot(-4, s * -10, s * -4)), "Arm*", st2, 0.05)
-    for i, z in enumerate((-1.05, -0.35, 0.35)):
-        m.pair(lambda s, z=z, i=i: rbox((s * 3.92, -3.62, z), (0.62, 0.38, 0.32), 0.2, rot(0, 0, s * (4 - 4 * i))), "Arm*", st, 0.03)
-    m.pair(lambda s: rbox((s * 3.25, -2.95, -1.15), (0.26, 0.48, 0.34), 0.2, rot(-18, 0, s * 10)), "Arm*", st, 0.03)
+    m.pair(lambda s: rbox((s * 3.98, -1.35, -0.2), (0.88, 1.12, 0.98), 0.34, rot(-10, s * 24, s * 9)), "Fore*", st, 0.05)
+    m.pair(lambda s: rbox((s * 4.02, -2.95, -0.35), (0.92, 0.68, 0.98), 0.28, rot(-4, s * -10, s * -4)), "Hand*", st2, 0.05)
+    for sd, lr in ((-1, "L"), (1, "R")):  # пальцы — отдельные камни: сжимаются в кулак и разжимаются
+        fing = m.part("Fing" + lr, 420)
+        for i, z in enumerate((-1.02, -0.35, 0.32)):
+            fing.add(rbox((sd * 3.98, -3.66, z), (0.42, 0.52, 0.29), 0.16, rot(0, 0, sd * (6 - 3 * i))), "Fing" + lr, st, 0.0)
+        big = m.part("Thumb" + lr, 170)
+        big.add(rbox((sd * 3.22, -3.05, -1.18), (0.27, 0.56, 0.33), 0.16, rot(-18, 0, sd * 10)), "Thumb" + lr, st, 0.0)
+    brow = m.part("Brow", 260)
+    brow.add(rbox((0, 3.32, -1.52), (1.14, 0.27, 0.44), 0.16, rot(-10, 0, 0)), "Brow", st, 0.0)
+    jaw = m.part("Jaw", 300)
+    jaw.add(rbox((0, 2.33, -1.40), (0.90, 0.40, 0.56), 0.18, rot(6, 0, 0)), "Jaw", st, 0.0)
     # ноги-колонны
     m.pair(lambda s: rbox((s * 1.22, -2.85, 0), (0.88, 0.95, 0.95), 0.3, rot(0, s * 20, s * 8)), "Leg*", st2, 0.06)
     m.pair(lambda s: rbox((s * 1.30, -4.35, 0), (1.0, 1.0, 1.08), 0.28, rot(0, s * -12, 0)), "Leg*", st, 0.05)
@@ -699,8 +723,8 @@ def golem():
     # осколки камня, торчащие из плеч, локтей, пояса и коленей
     m.pair(lambda s: rbox((s * 4.05, 2.1, -0.55), (0.42, 0.62, 0.5), 0.1, rot(20, s * 30, s * -38)), "Arm*", st, 0.02)
     m.pair(lambda s: rbox((s * 4.1, 1.55, 0.6), (0.36, 0.5, 0.42), 0.1, rot(-15, s * -20, s * -30)), "Arm*", st3, 0.02)
-    m.pair(lambda s: rbox((s * 4.62, -0.75, 0.2), (0.34, 0.62, 0.45), 0.1, rot(12, s * 12, s * -14)), "Arm*", st3, 0.02)
-    m.pair(lambda s: rbox((s * 3.95, -1.2, -1.1), (0.52, 0.62, 0.25), 0.1, rot(-8, s * 14, s * 12)), "Arm*", st2, 0.02)
+    m.pair(lambda s: rbox((s * 4.62, -0.75, 0.2), (0.34, 0.55, 0.45), 0.1, rot(12, s * 12, s * -14)), "Fore*", st3, 0.02)
+    m.pair(lambda s: rbox((s * 3.95, -1.2, -1.1), (0.52, 0.62, 0.25), 0.1, rot(-8, s * 14, s * 12)), "Fore*", st2, 0.02)
     m.pair(lambda s: rbox((s * 1.35, -3.65, -1.05), (0.62, 0.42, 0.28), 0.1, rot(-10, 0, s * -8)), "Leg*", st3, 0.02)
     m.pair(lambda s: rbox((s * 1.45, -1.55, -1.05), (0.42, 0.42, 0.3), 0.1, rot(8, s * -12, s * 14)), "Body", st2, 0.02)
     m.pair(lambda s: rbox((s * 0.95, -0.55, -1.2), (0.62, 0.4, 0.25), 0.1, rot(-6, s * -10, s * -8)), "Body", st, 0.02)
@@ -749,6 +773,14 @@ def golem():
         col = np.where(glow[:, None], np.clip(col * 1.25, 0, 1), col)
         return col
     m.paint = paint
+
+    def bare(q):
+        def f(P, N, col, idx):
+            q.crisp = stone(P, N, 0.95, 2)
+            return col
+        return f
+    for q in m.parts:
+        q.paint = bare(q)
     return m
 
 
@@ -759,7 +791,22 @@ def troll():
     for s, lr in ((-1, "L"), (1, "R")):
         bones["Arm" + lr] = (s * 2.6, 1.5, 0)
         bones["Leg" + lr] = (s * 1.0, -1.8, 0)
-    m = Sculpt(bones, -5.0, 0.06, 10000, bone_blend=0.35)
+    up = {"Jaw": "Head", "Club": "HandR"}
+    bones["Jaw"] = (0, 2.42, -0.55)
+    EYE = (0.46, 3.05, -1.66)
+    for s, lr in ((-1, "L"), (1, "R")):
+        for n, c in (("Eye", EYE), ("LidU", EYE), ("LidD", EYE), ("Brow", (0.46, 3.36, -1.60))):
+            bones[n + lr], up[n + lr] = (s * c[0], c[1], c[2]), "Head"
+    FZ = (-1.02, -0.47, 0.08)  # пальцы от указательного к мизинцу
+    fingers = {}
+    for i, z in enumerate(FZ):
+        fingers["F%d" % (i + 1)] = ((3.44, -2.96, z), "Hand")
+        fingers["T%d" % (i + 1)] = ((3.33, -3.46, z), "F%d" % (i + 1))
+    arm_bones(bones, up, (3.2, -0.55, -0.05), (3.45, -1.95, -0.38), fingers, (3.32, -2.36, -1.08))
+    GRIP = v(2.80, -3.06, -0.47)
+    bones["Club"] = tuple(float(x) for x in GRIP)
+    m = Sculpt(bones, -5.0, 0.06, 8200, bone_blend=0.35)
+    m.up = up
     skin, belly, dark = "78ac42", "c6cf72", "3f6a38"
     lea, lea2, cloth, metal = "8a4f2c", "5d3320", "b5542c", "e0b050"
     wood, wood2 = "9a6236", "6d4128"
@@ -778,13 +825,10 @@ def troll():
     # голова: вперёд и вниз, нос картошкой, челюсть с клыками
     m.add(cone((0, 1.75, -0.35), (0, 2.45, -0.75), 1.0, 0.85), "Head", skin, 0.4)
     m.add(ell((0, 2.95, -0.85), (1.02, 1.0, 1.0)), "Head", skin, 0.3)
-    m.add(ell((0, 2.32, -1.20), (1.02, 0.60, 0.85)), "Head", skin, 0.25)
+    m.add(ell((0, 2.56, -1.20), (1.02, 0.50, 0.86)), "Head", skin, 0.25)
     m.add(cone((0, 2.95, -1.68), (0, 2.42, -2.32), 0.26, 0.42), "Head", "a5b85e", 0.12, 0.08)
     m.add(cone((0, 2.42, -2.32), (0, 2.18, -2.40), 0.42, 0.30), "Head", "c08a5c", 0.1, 0.15)
-    m.add(cone((-0.62, 2.02, -1.82), (0.62, 2.02, -1.82), 0.19, 0.19), "Head", "94a857", 0.08, 0.05)  # губа
-    m.pair(lambda s: cone((s * 0.56, 2.05, -1.92), (s * 0.68, 2.72, -2.10), 0.17, 0.04), "Head", "fff0cc", 0.01, 0.01)
-    m.pair(lambda s: cone((s * 0.18, 3.32, -1.70), (s * 0.80, 3.46, -1.45), 0.18, 0.16), "Head", dark, 0.1, 0.06)
-    m.pair(lambda s: ell((s * 0.46, 3.05, -1.70), (0.24, 0.21, 0.17)), "Head", "fff4d8", 0.01, 0.01)
+    m.cut(ell((0, 2.02, -1.28), (0.80, 0.34, 0.66)), 0.05)  # пасть: нёбо
     m.pair(lambda s: cone((s * 0.9, 2.95, -0.75), (s * 2.0, 3.42, -0.45), 0.34, 0.05), "Head", skin, 0.12, 0.08)
     # кольцо в ухе и бородавки
     m.add(torus((1.72, 3.0, -0.52), 0.2, 0.2, 0.05, 1.0, rot(90, 0, 0)), "Head", metal, 0.0, 0.01)
@@ -797,25 +841,62 @@ def troll():
     # руки: плечо, предплечье толще плеча, наруч, кулак (руки не касаются пояса, иначе меш срастётся и потянется)
     m.pair(lambda s: ell((s * 2.35, 1.25, 0.05), (0.92, 0.98, 0.92)), "Arm*", skin, 0.4)
     m.pair(lambda s: cone((s * 2.6, 0.9, 0.0), (s * 3.2, -0.55, -0.05), 0.72, 0.62), "Arm*", skin, 0.3)
-    m.pair(lambda s: cone((s * 3.2, -0.55, -0.05), (s * 3.45, -1.85, -0.35), 0.76, 0.56), "Arm*", skin, 0.25)
-    m.pair(lambda s: cone((s * 3.4, -1.25, -0.22), (s * 3.45, -1.85, -0.36), 0.80, 0.72), "Arm*", lea, 0.02, 0.02)
-    m.pair(lambda s: ell((s * 3.45, -2.45, -0.5), (0.68, 0.66, 0.70)), "Arm*", skin, 0.12, 0.05)
-    for i, z in enumerate((-1.02, -0.70, -0.38, -0.06)):
-        m.pair(lambda s, z=z: ell((s * 3.22, -2.80 - 0.03 * i, z), (0.52, 0.27, 0.2)), "Arm*", skin, 0.06, 0.05)
+    m.pair(lambda s: cone((s * 3.2, -0.55, -0.05), (s * 3.45, -1.85, -0.35), 0.76, 0.56), "Fore*", skin, 0.25)
+    m.pair(lambda s: cone((s * 3.4, -1.25, -0.22), (s * 3.45, -1.85, -0.36), 0.80, 0.72), "Fore*", lea, 0.02, 0.02)
+    m.pair(lambda s: rbox((s * 3.46, -2.45, -0.46), (0.40, 0.62, 0.78), 0.32), "Hand*", skin, 0.12, 0.05)
     # ремешки на наручах и заклёпки на поясе
-    m.pair(lambda s: torus((s * 3.44, -1.72, -0.33), 0.74, 0.74, 0.09, 1.0, rot(-14, 0, s * 9)), "Arm*", lea2, 0.0, 0.01)
-    m.pair(lambda s: torus((s * 3.38, -1.18, -0.2), 0.80, 0.80, 0.09, 1.0, rot(-14, 0, s * 9)), "Arm*", lea2, 0.0, 0.01)
+    m.pair(lambda s: torus((s * 3.44, -1.72, -0.33), 0.74, 0.74, 0.09, 1.0, rot(-14, 0, s * 9)), "Fore*", lea2, 0.0, 0.01)
+    m.pair(lambda s: torus((s * 3.38, -1.18, -0.2), 0.80, 0.80, 0.09, 1.0, rot(-14, 0, s * 9)), "Fore*", lea2, 0.0, 0.01)
     for a in (-60, -25, 25, 60, 120, 180, 240):
         t = np.radians(a)
         m.add(ell((np.sin(t) * 2.12, -1.45 + 0.21 * np.cos(t), -0.1 - np.cos(t) * 1.78), (0.13, 0.13, 0.13)), "Body", metal, 0.0, 0.01)
-    # дубина в правой руке: вперёд и чуть вверх, как у модели из деталей
-    m.add(cone((3.4, -2.95, 0.55), (3.4, -1.45, -3.0), 0.26, 0.46), "ArmR", wood, 0.03, 0.02)
-    m.add(cone((3.4, -1.5, -2.9), (3.4, -0.72, -4.55), 0.58, 0.78), "ArmR", wood, 0.15, 0.04)
+    # дальше — отдельные части, каждая на своей кости. Пальцы: два сустава и ноготь
+    nail = "e8dcb0"
+    for sd, lr in ((-1, "L"), (1, "R")):
+        for i, z in enumerate(FZ):
+            q = 0.265 - 0.014 * i
+            f = m.part("F%d%s" % (i + 1, lr), 120)
+            f.add(cone((sd * 3.46, -2.78, z), (sd * 3.33, -3.46, z), q * 1.02, q), f.rigid, skin, 0.0)
+            f = m.part("T%d%s" % (i + 1, lr), 150)
+            f.add(cone((sd * 3.33, -3.46, z), (sd * 3.14, -3.92, z), q * 0.98, q * 0.80), f.rigid, skin, 0.0)
+            f.add(ell((sd * 3.27, -4.03, z), (0.08, 0.15, 0.15), rot(0, 0, sd * -22)), f.rigid, nail, 0.02, 0.01)
+        f = m.part("Thumb" + lr, 200)
+        f.add(cone((sd * 3.34, -2.32, -1.05), (sd * 3.12, -2.82, -1.40), 0.29, 0.26), f.rigid, skin, 0.06)
+        f.add(cone((sd * 3.12, -2.82, -1.40), (sd * 2.92, -3.20, -1.42), 0.26, 0.20), f.rigid, skin, 0.03)
+        f.add(ell((sd * 2.95, -3.25, -1.57), (0.14, 0.16, 0.08)), f.rigid, nail, 0.02, 0.01)
+        # лицо: глазное яблоко, веки, бровь
+        c = v(sd * EYE[0], EYE[1], EYE[2])
+        f = m.part("Eye" + lr, 220)
+        f.add(ell(c, (0.25, 0.25, 0.25)), f.rigid, "fff4d8", 0.0)
+        for n, keep in (("LidU", 1), ("LidD", -1)):
+            f = m.part(n + lr, 220)
+            f.add(ell(c, (0.30, 0.30, 0.30)), f.rigid, "6d9c3c", 0.0)
+            f.cut(ell(c, (0.262, 0.262, 0.262)), 0.01)
+            edge = c[1] + (0.02 if keep > 0 else -0.12)
+            f.cut(lambda P, keep=keep, edge=edge: (P[:, 1] - edge) * keep, 0.03)
+        f = m.part("Brow" + lr, 260)
+        f.add(cone((sd * 0.15, 3.35, -1.80), (sd * 0.84, 3.45, -1.46), 0.18, 0.13), f.rigid, dark, 0.05, 0.05)
+        f.add(cone((sd * 0.30, 3.44, -1.84), (sd * 0.62, 3.54, -1.70), 0.13, 0.09), f.rigid, dark, 0.08, 0.05)
+    # нижняя челюсть с губой, клыками и языком
+    jaw = m.part("Jaw", 900)
+    jaw.add(ell((0, 2.06, -1.14), (0.94, 0.44, 0.92)), "Jaw", skin, 0.0)
+    jaw.add(cone((-0.60, 2.10, -1.84), (0.60, 2.10, -1.84), 0.17, 0.17), "Jaw", "94a857", 0.10, 0.05)
+    jaw.cut(lambda P: 2.24 - P[:, 1], 0.05)
+    jaw.cut(ell((0, 2.26, -1.22), (0.66, 0.16, 0.56)), 0.04)
+    tusk = m.part("Jaw", 220)
+    tusk.pair(lambda s: cone((s * 0.58, 2.08, -1.90), (s * 0.70, 2.74, -2.08), 0.16, 0.04), "Jaw", "fff0cc", 0.0, 0.01)
+    tongue = m.part("Jaw", 160)
+    tongue.add(ell((0, 2.12, -1.28), (0.36, 0.13, 0.44)), "Jaw", "c05a5e", 0.0)
+    # дубина: вперёд и чуть вверх, как у модели из деталей; держится за ладонь
+    club = m.part("Club", 1100)
+    o = GRIP - v(3.4, -2.53, -0.45)
+    club.add(cone(v(3.4, -2.95, 0.55) + o, v(3.4, -1.45, -3.0) + o, 0.26, 0.46), "Club", wood, 0.03, 0.02)
+    club.add(cone(v(3.4, -1.5, -2.9) + o, v(3.4, -0.72, -4.55) + o, 0.58, 0.78), "Club", wood, 0.15, 0.04)
     for a, z, y in ((20, -3.25, -1.33), (150, -3.7, -1.12), (260, -4.1, -0.93), (75, -4.35, -0.82), (330, -4.5, -0.75)):
         d = v(np.cos(np.radians(a)), np.sin(np.radians(a)) * 0.9, np.sin(np.radians(a)) * 0.42)
-        c = v(3.4, y, z)
-        m.add(cone(c + d * 0.5, c + d * 1.18, 0.21, 0.04), "ArmR", "d8d2c8", 0.02, 0.02)
-    m.add(torus((3.4, -1.43, -3.05), 0.56, 0.56, 0.13, 1.4, rot(-65, 0, 0)), "ArmR", "77747e", 0.02, 0.01)
+        c = v(3.4, y, z) + o
+        club.add(cone(c + d * 0.5, c + d * 1.18, 0.21, 0.04), "Club", "d8d2c8", 0.02, 0.02)
+    club.add(torus(v(3.4, -1.43, -3.05) + o, 0.56, 0.56, 0.13, 1.4, rot(-65, 0, 0)), "Club", "77747e", 0.02, 0.01)
     # ноги короткие, стопы с пальцами
     m.pair(lambda s: ell((s * 1.02, -2.45, 0.02), (0.92, 1.25, 1.0)), "Leg*", skin, 0.35)
     m.pair(lambda s: cone((s * 1.08, -3.1, 0.05), (s * 1.12, -4.35, 0.1), 0.74, 0.60), "Leg*", skin, 0.25)
@@ -865,12 +946,8 @@ def troll():
         col = mix(col, "f2a02c", ck * sk * 0.95)
         # пупок, соски не рисуем
         col = mix(col, "6f7d3c", spot(P, (0, -0.75, -2.17), 0.16))
-        # дерево: волокна вдоль дубины
-        wd = (P[:, 0] > 1.9) & np.isin(idx, [i for i, p in enumerate(m.prims) if np.allclose(p[2], hexc(wood))])
-        gr = noise(np.c_[P[:, 0], P[:, 1] * 0.92 + P[:, 2] * 0.38, P[:, 2] * 0.92 - P[:, 1] * 0.38], (9, 9, 1.1), 7)
-        col = mix(col, wood2, step(0.18, 0.28, gr) * wd * 0.75)
-        col = mix(col, "3d2216", (np.abs(gr - 0.2) < 0.05) * wd * 0.8)
-        col = mix(col, "d09258", step(-0.5, -0.58, gr) * wd * 0.6)
+        mouth = spot(P, (0, 2.10, -1.28), 0.62, 0.2) * (N[:, 1] < -0.2) * (P[:, 1] > 1.9)
+        col = mix(col, "4a1a20", mouth)
         # ткань: полосы по краю
         cl = np.isin(idx, [i for i, p in enumerate(m.prims) if np.allclose(p[2], hexc(cloth))])
         rim = np.maximum(step(0.70, 0.76, ax[:, 0]), step(-3.32, -3.40, P[:, 1]))
@@ -878,11 +955,41 @@ def troll():
         # строчка на коже
         le = np.isin(idx, [i for i, p in enumerate(m.prims) if np.allclose(p[2], hexc(lea))])
         col = np.where(le[:, None], col * (1 + 0.10 * noise(P, (3, 9, 3), 2))[:, None], col)
-        col = mix(col, "24301a", spot(ax, (0.46, 3.05, -1.70), 0.33, 0.08) * sk * 0.85)  # обводка глаз
-        col = mix(col, "1c1408", spot(ax, (0.43, 3.03, -1.88), 0.10) * eye)
-        col = mix(col, "e8a820", (spot(ax, (0.43, 3.03, -1.86), 0.17) - spot(ax, (0.43, 3.03, -1.88), 0.10)).clip(0, 1) * eye)
+        col = mix(col, "24301a", spot(ax, (0.46, 3.05, -1.70), 0.36, 0.08) * sk * 0.85)  # обводка глаз
         return col
     m.paint = paint
+
+    def eye(P, N, col, idx):
+        q = np.c_[np.abs(P[:, 0]), P[:, 1:]]
+        at = (0.45, 3.04, -1.91)
+        col = mix(col, "e8a820", spot(q, at, 0.145, 0.02))
+        col = mix(col, "7a4408", spot(q, at, 0.145, 0.02) * (1 - spot(q, at, 0.115, 0.02)))
+        col = mix(col, "1c1408", spot(q, at, 0.075, 0.02))
+        return mix(col, "ffffff", spot(q, (0.49, 3.10, -1.90), 0.028, 0.01))
+
+    def hide(q):
+        def f(P, N, col, idx):
+            b, c1, h = cells(P, (2.1, 2.1, 2.1), 3)
+            on = q.of(idx, skin)
+            q.crisp = np.where(on, 1 + 0.10 * (h[:, 1] - 0.5) + 0.05 * (1 - step(0.1, 0.45, c1)), 1.0)
+            if q.rigid == "Jaw":
+                col = mix(col, "4a1a20", spot(P, (0, 2.24, -1.20), 0.70, 0.12) * (N[:, 1] > 0.25) * (P[:, 1] > 2.02))
+            return col
+        return f
+
+    def oak(P, N, col, idx):
+        wd = club.of(idx, wood)
+        gr = noise(np.c_[P[:, 0], P[:, 1] * 0.92 + P[:, 2] * 0.38, P[:, 2] * 0.92 - P[:, 1] * 0.38], (9, 9, 1.1), 7)
+        col = mix(col, wood2, step(0.18, 0.28, gr) * wd * 0.75)
+        col = mix(col, "3d2216", (np.abs(gr - 0.2) < 0.05) * wd * 0.8)
+        return mix(col, "d09258", step(-0.5, -0.58, gr) * wd * 0.6)
+    for q in m.parts:
+        if q.rigid.startswith("Eye"):
+            q.paint = eye
+        elif q is club:
+            q.paint = oak
+        elif q is not tusk and q is not tongue and not q.rigid.startswith("Brow"):
+            q.paint = hide(q)
     return m
 
 
@@ -979,6 +1086,7 @@ def write_glb(path, m, V, F, N, UV, J, W, img):
     names = m.names
     parent = {n: ("Head" if n.startswith("Ear") or n == "Jaw" else "Body") for n in names if n != "Body"}
     parent.update({new: old for old, new, *_ in m.limbs})
+    parent.update(m.up)
     if "Chest" in names:  # голова и передние лапы держатся за грудь, хвост и задние — за таз
         for n in names:
             if n == "Head" or n.startswith("LegF"):

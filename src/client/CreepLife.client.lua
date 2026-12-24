@@ -110,11 +110,13 @@ local function build(model)
 	if not st.joints.Body then
 		return -- сустав тела ещё в пути или это старая модель на сварках
 	end
-	if not st.giant then
-		st.extra = Beast.extra(st.boar) -- спина, колени, стопы и пасть: такие кости есть только у подробной модели
-		for name in pairs(st.extra) do
-			st.pose[name] = { 0, 0, 0, 0, 0, 0 }
-		end
+	-- спина, колени, стопы и пасть, у великана локти, пальцы и лицо: такие кости есть только у подробной модели
+	st.extra = st.giant and Giant.extra(st.kind) or Beast.extra(st.boar)
+	for _, name in ipairs(st.giant and Giant.NAMES or {}) do
+		st.pose[name] = st.pose[name] or { 0, 0, 0, 0, 0, 0 }
+	end
+	for name in pairs(st.giant and {} or st.extra) do
+		st.pose[name] = { 0, 0, 0, 0, 0, 0 }
 	end
 	-- цвета для хлопка: у погибшего сервер красит детали в серый
 	local head = model:FindFirstChild("Head")
@@ -172,7 +174,7 @@ local function findBones(st, now)
 			st.knees = false
 		end
 	end
-	st.model:SetAttribute("Bones", n .. "+" .. more .. "/" .. all) -- для проверки в Studio: у волка 7+12/12
+	st.model:SetAttribute("Bones", n .. "+" .. more .. "/" .. all) -- для проверки в Studio: у волка 7+12/12, у тролля 5+30/30
 	for name, d in pairs(bones) do
 		local r = st.body.CFrame:ToObjectSpace(d.WorldCFrame).Rotation
 		st.bones[name] = { d, r, r:Inverse() }
@@ -305,8 +307,7 @@ local function face(st, srv, dt)
 		local d = hero and hero.Position - cf.Position
 		if d and Vector3.new(d.X, 0, d.Z).Magnitude < (st.boar and 20 or 14) then
 			local to = math.atan2(-d.X, -d.Z)
-			-- кабан трусит вокруг: корпус по ходу, рыло к герою
-			want, stiff = st.boar and st.speed > 3 and to + clamp(wrapped(want - to), -0.9, 0.9) or to, 6
+			want, stiff = to, st.boar and 11 or 6 -- кабан рыпается вбок, а рыло держит на герое
 		end
 	end
 	if not st.yaw or st.dashing or dt > 0.2 then
@@ -392,10 +393,42 @@ local function poseGiant(st, now, srv, dt)
 		B[1] += sin(now * 19) * 0.05
 	end
 
+	-- локти, кулаки и лицо: рядом с героем хмурится, рычит и сжимает кулаки
+	for _, name in ipairs(Giant.NAMES) do
+		want(name)
+	end
+	Giant.grip(st.kind, target)
+	local FL, FR, KL, KR, J, F = want("ForeL"), want("ForeR"), want("CurlL"), want("CurlR"), want("Jaw"), want("Face")
+	FL[4] += (0.75 + 0.2 * sway) * g
+	FR[4] += (st.golem and 0.75 - 0.2 * sway or 0.35) * g
+	KL[1] += 0.6 * g
+	KL[2] += 0.7 * g
+	KR[1] += st.golem and 0.6 * g or 0
+	KR[2] += st.golem and 0.7 * g or 0
+	F[3] += 0.7 * g + (rage and 0.3 or 0)
+	J[4] += (0.10 + 0.08 * beat) * g + (rage and 0.12 or 0)
+	local blink = (now * 0.27 + st.seed) % 1 -- моргает
+	F[1] += max(0, 1 - abs(blink - 0.5) / 0.018)
+
 	local move = m:GetAttribute("Move")
 	local wAt, wLen = attr(m, "WindupAt"), attr(m, "WindupLen")
 	if wAt and wLen then
 		local e = smooth((srv - wAt) / max(0.25, wLen * 0.7))
+		F[3] += e
+		J[4] += (move == "roar" and 0.12 or 0.3) * e
+		KL[1] += e
+		KL[2] += e
+		KR[1] += st.golem and e or 0
+		if move == "slam" or move == "throw" then
+			FL[4] += (move == "slam" and 0.7 or 0.4) * e
+			FR[4] += 0.7 * e
+		elseif move == "sweep" then
+			FL[4] += 0.9 * e
+			FR[4] += 0.3 * e
+		elseif move ~= "roar" then -- дубина за головой: рука согнута
+			FR[4] += 0.95 * e
+			FL[4] += 0.6 * e
+		end
 		if move == "slam" then
 			-- голем: обе руки над головой, встаёт во весь рост и откидывается назад
 			AL[4] += 2.8 * e
@@ -436,6 +469,12 @@ local function poseGiant(st, now, srv, dt)
 	local sAt = attr(m, "StrikeAt")
 	if sAt then
 		local age = srv - sAt
+		local shout = hit(age, STRIKE + (move == "roar" and 0.45 or 0.1), 0.06) -- рявкает в удар, рука распрямляется хлыстом
+		J[4] += (move == "roar" and 0.68 or 0.5) * shout
+		F[3] += shout
+		KL[1] += shout
+		FL[4] -= (0.5 * g + 0.15) * shout
+		FR[4] -= (0.35 * g + 0.15) * shout
 		if move == "slam" then
 			-- кулаки бьют о землю, великан приседает
 			local k = hit(age, STRIKE + 0.2, 0.08)
@@ -490,6 +529,10 @@ local function poseGiant(st, now, srv, dt)
 		AR[4] += 0.45
 		AL[6] += 0.1
 		AR[6] -= 0.1
+		KL[1] -= 0.8 -- пальцы разжались, челюсть отвисла
+		KR[1] -= 0.8
+		J[4] += 0.3
+		F[2] += 0.6
 	end
 
 	-- Оглушён или отброшен: шатается
@@ -499,6 +542,9 @@ local function poseGiant(st, now, srv, dt)
 		H[5] += sin(srv * 2.7) * 0.35
 		AL[6] -= 0.35
 		AR[6] += 0.35
+		J[4] += 0.35
+		F[1] += 0.45
+		F[2] += 0.5
 	end
 end
 
@@ -521,6 +567,9 @@ local function poseHurt(st, srv)
 	B[5] += side * 0.22 * k
 	H[5] += side * 0.35 * k
 	H[6] -= side * 0.15 * k
+	want("Jaw")[4] += 0.45 * k -- вскрикнул и зажмурился
+	want("Face")[1] += 0.9 * k
+	want("Face")[3] += 0.6 * k
 	want("ArmL")[6] -= 0.35 * k
 	want("ArmR")[6] += 0.35 * k
 	B[6] += (st.seed % 2 < 1 and 1 or -1) * 0.08 * k
@@ -557,6 +606,8 @@ local function poseDeath(st, srv)
 	want("ArmR")[4] += 2.4 * k
 	want("ArmL")[6] -= 0.3 * k
 	want("ArmR")[6] += 0.4 * k
+	want("Face")[1] += k
+	want("Jaw")[4] += 0.4 * k
 	return true
 end
 
@@ -763,6 +814,15 @@ local function apply(st, now, dt, dead, far)
 			setJoint(st, name, CFrame.new(p[1], p[2], p[3]) * CFrame.Angles(p[4], p[5], p[6]))
 		end
 	end
+	if st.knees then
+		for _, name in ipairs({ "ForeL", "ForeR", "HandL", "HandR" }) do
+			local p = st.pose[name]
+			setJoint(st, name, CFrame.Angles(p[4], p[5], p[6]))
+		end
+		Giant.fine(st.kind, st.pose, function(name, move)
+			setJoint(st, name, move)
+		end)
+	end
 	local step = {} -- [нога] = поворот в бедре, при котором стопа стоит на своём месте
 	if not dead then
 		Giant.legs(st, body, function(name)
@@ -819,6 +879,18 @@ local function showAttack(st, srv, near)
 	local wAt, sAt = attr(m, "WindupAt"), attr(m, "StrikeAt")
 	local newWindup, newStrike = wAt and wAt ~= st.seenWindup, sAt and sAt ~= st.seenStrike
 	st.seenWindup, st.seenStrike = wAt or st.seenWindup, sAt or st.seenStrike
+	local juke = attr(m, "Juke")
+	if st.boar and juke and juke ~= st.juked then -- рывок вбок: песок летит из-под копыт в другую сторону
+		st.juked = juke
+		if near and srv - abs(juke) < 0.3 and (not LiteMode.isOn() or srv - (st.skidAt or 0) > 1) then
+			st.skidAt = srv
+			local side = juke > 0 and -1 or 1 -- знак — сторона, см. Monsters
+			for _, z in ipairs({ -1.2, 1.2 }) do
+				local at = st.view * Vector3.new(side * -0.8 * st.scale, 0, z * st.scale)
+				CreepShow.paw(st.floorY and Vector3.new(at.X, st.floorY, at.Z) or CreepShow.ground(at), st.view.RightVector * -side, st.scale * 1.1, true, st.floorY ~= nil)
+			end
+		end
+	end
 	local dash = st.boar and attr(m, "DashUntil") or 0
 	if (not near or not (newWindup or newStrike)) and (dash == 0 or st.gored == dash or srv < dash + Beast.GORE_AT) then
 		return

@@ -558,6 +558,51 @@ function Beast.pose(st, now, srv, dt, want, yaw)
 			J[4] -= 0.25 * toss * hunt
 		end
 	end
+	-- Подкрадывается (сервер ставит Stalk): брюхо у самого песка, лопатки ходят по очереди, морда не сходит с героя.
+	-- Замирая, держит на весу переднюю лапу и не шевелится, дрожит одна губа
+	local sneak = m:GetAttribute("Stalk") == true and not wAt
+	st.sneak = (st.sneak or 0) + ((sneak and 1 or 0) - (st.sneak or 0)) * min(1, dt * (sneak and 9 or 22))
+	local low = st.sneak
+	if low > 0.01 then
+		local go = st.gait and st.gait.go or 0
+		local still = 1 - min(1, go * 2.2)
+		local a = st.phase * 2 * pi
+		B[1] -= sway * 0.09 * s * idle * low + sin(now * 2.6 + st.seed) * 0.14 * s * hunt * low -- гасит переминание
+		B[2] -= 0.40 * s * low
+		B[3] += 0.18 * s * low
+		B[4] -= 0.05 * low
+		C[4] -= 0.10 * low
+		C[6] += sin(a) * 0.17 * (1 - still) * low
+		U[6] -= sin(a) * 0.12 * (1 - still) * low
+		H[4] += 0.10 * low
+		J[4] -= (0.16 + 0.05 * sin(now * 67)) * low
+		H[6] += sin(now * 58) * 0.014 * low
+		EL[4] -= 0.35 * low
+		ER[4] -= 0.35 * low
+		T[4] += 0.18 * low
+		T[5] *= 1 - 0.8 * low
+		paw.FR[2] += 0.42 * s * still * low
+		paw.FR[3] -= 0.20 * s * still * low
+		paw.FR[5] -= 0.7 * still * low
+	end
+	-- Рыпается вбок: проседает, заваливается в рывок, зад заносит, рыло смотрит на героя
+	if st.boar and not dash and st.near then
+		local side = st.gait and clamp(st.gait.v.X / (11 * s), -1, 1) or 0
+		st.juke = (st.juke or 0) + (side - (st.juke or 0)) * min(1, dt * 16)
+		local k = abs(st.juke)
+		B[2] -= (0.14 + 0.24 * k) * s
+		B[6] -= 0.24 * st.juke
+		B[5] -= 0.10 * st.juke
+		C[5] += 0.16 * st.juke
+		U[5] -= 0.22 * st.juke
+		H[5] -= 0.10 * st.juke
+		H[6] += 0.22 * st.juke
+		H[4] -= 0.10 * k
+		J[4] -= 0.16 * k
+		for name, p in pairs(paw) do
+			p[1] += ((name == "FL" or name == "BL") and -0.16 or 0.16) * s
+		end
+	end
 	if rage then
 		H[4] -= 0.15
 		J[4] -= 0.14
@@ -815,8 +860,9 @@ end
 local function flatFloor()
 	return 0
 end
--- cf — рамка корня, roar — сколько секунд идёт рев (nil — не ревёт). Возвращает место тела в осях корня
-function Beast.act(st, cf, now, dt, roar)
+-- cf — рамка корня, roar — сколько секунд идёт рев (nil — не ревёт), scene(want) — сценка перед боем (BossActs)
+-- прибавляет своё к позе. Возвращает место тела в осях корня
+function Beast.act(st, cf, now, dt, roar, scene)
 	st.roar = roar
 	Beast.move(st, cf, dt)
 	st.speed = st.gait.v.Magnitude
@@ -826,10 +872,14 @@ function Beast.act(st, cf, now, dt, roar)
 		end
 	end
 	local spare = st.goal
-	Beast.pose(st, now, now, dt, function(name)
+	local function want(name)
 		spare[name] = st.pose[name] or spare[name] or { 0, 0, 0, 0, 0, 0 } -- у кабана нет хвоста и ушей
 		return spare[name]
-	end, 0)
+	end
+	Beast.pose(st, now, now, dt, want, 0)
+	if scene then
+		scene(want)
+	end
 	local function b(c)
 		return Beast.full(st, "Body", c)
 	end

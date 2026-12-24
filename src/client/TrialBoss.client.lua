@@ -22,6 +22,7 @@ local Bosses = require(Shared:WaitForChild("TrialBosses"))
 local Map = require(Shared:WaitForChild("ArenaMap"))
 local Beast = require(script.Parent:WaitForChild("BeastPose")) -- походка и рев зверей
 local Giant = require(script.Parent:WaitForChild("GiantPose")) -- шаг и рев великанов
+local Acts = require(script.Parent:WaitForChild("BossActs")) -- своя сценка у каждого босса
 local Creep = require(script.Parent:WaitForChild("CreepShow")) -- удар о землю, рев, топот
 local Crowd = require(script.Parent:WaitForChild("ArenaCrowd"))
 local HealthJuice = require(script.Parent:WaitForChild("HealthJuice"))
@@ -121,6 +122,18 @@ local function dust(pos, count, width)
 	puff:Emit(amount(count))
 end
 
+-- пар из ноздрей, вздох великана, пыль с плеча
+local breath = ghost("Breath", Vector3.new(0.6, 0.6, 0.6), CFrame.new(0, -500, 0))
+local puffs = smoke(breath, {
+	Size = NumberSequence.new(0.3, 1.5),
+	Transparency = NumberSequence.new(0.35, 1),
+	Lifetime = NumberRange.new(0.35, 0.7),
+	Speed = NumberRange.new(4, 8),
+	SpreadAngle = Vector2.new(16, 16),
+	EmissionDirection = Enum.NormalId.Front,
+	Drag = 3,
+})
+
 ------------------------------------------------------------------
 -- Копии просыпающихся существ
 ------------------------------------------------------------------
@@ -195,7 +208,7 @@ local function buildPuppet(model, pup)
 	-- зверь с новыми костями идёт на своих лапах: колени, спина, пасть. Старая модель — как раньше
 	local hd = copy:FindFirstChild("HD")
 	if Bosses.isGiant(rig.look) then
-		pup.giant = { kind = rig.look, height = rig.height, phase = 0.1, onStep = function(at, power)
+		pup.giant = { kind = rig.look, scale = rig.scale, height = rig.height, phase = 0.1, onStep = function(at, power)
 			Creep.stomp(at, 0.75 * power, rig.ground.Y, true)
 			pup.stepped = at
 		end }
@@ -225,15 +238,29 @@ end
 local STILL = { __index = function()
 	return CFrame.identity
 end }
-local function posePuppet(pup, k, act, away, dt)
+local function posePuppet(pup, k, act, away, dt, scene, t, w)
 	local rig = pup.rig
 	rig.ground = pup.home * CFrame.new(0, 0, away or 0)
+	if scene then
+		local x, z, yaw = Acts.root(scene, t, w, pup.mirror)
+		rig.ground *= CFrame.new(x * rig.scale, 0, z * rig.scale) * CFrame.Angles(0, yaw, 0)
+	end
+	if pup.giant and not pup.fine and os.clock() >= (pup.fineAt or 0) then
+		pup.fineAt = os.clock() + 0.3 -- локти, пальцы и лицо есть только у новой модели и могут доехать позже
+		local hd = pup.model:FindFirstChild("HD")
+		pup.fine = hd and Bosses.bones(hd, rig.look, pup.model.PrimaryPart.CFrame, Giant.skeleton(rig.look).at)
+		rig.bones = pup.fine or rig.bones
+	end
 	local moves
 	if pup.beast then
 		local stand = CFrame.new(0, rig.height, 0)
-		moves = setmetatable({ Body = stand * Beast.act(pup.beast, rig.ground * stand, os.clock(), dt, act.roarAge) }, STILL)
+		moves = setmetatable({ Body = stand * Beast.act(pup.beast, rig.ground * stand, os.clock(), dt, act.roarAge, scene and function(want)
+			Acts.beast(scene, t, w, pup.mirror, rig.scale, want)
+		end) }, STILL)
 	elseif pup.giant then
-		moves = Giant.act(pup.giant, rig.ground, os.clock(), dt, act.roarAge, act.lift, act.step)
+		moves = Giant.act(pup.giant, rig.ground, os.clock(), dt, act.roarAge, act.lift, act.step, scene and pup.fine and function(pose)
+			return Acts.giant(scene, t, w, pose)
+		end)
 	else
 		moves = Bosses.pose(rig, 1, act)
 	end
@@ -643,6 +670,48 @@ local function once(s, key, t, at, fn)
 	end
 end
 
+-- Звук, пыль и толчок камеры в нужный миг сценки. t — время внутри сценки
+local SOUND = { sniff = "BossSniff", snarl = "BossSnarl", snap = "BossCrack", snort = "BossSnort", grind = "BossGrind", crack = "BossCrack",
+	thump = "BossStep", plant = "BossStep", groan = "BossGroan", sigh = "BossGroan", clink = "BossCrack" }
+local PITCH = { snap = 1.5, clink = 2.2, sigh = 0.75, groan = 0.9, snarl = 1 }
+local function actCues(s, pup, role, t, giant)
+	local rig = pup.rig
+	for i, cue in ipairs(role.cues) do
+		once(s, pup.order .. "cue" .. i, t, cue[1], function()
+			local kind, floor = cue[2], pup.home.Y
+			local at = rig.ground.Position
+			if SOUND[kind] then
+				Bank.at(SOUND[kind], at + Vector3.new(0, rig.height, 0), { near = 30, life = kind == "grind" and 1.1 or 3, fade = 0.2,
+					pitch = (PITCH[kind] or 1) / math.sqrt(rig.scale), important = true })
+			end
+			if kind == "skid" then -- рывок вбок: песок летит из-под копыт в другую сторону
+				local side = cue[3] * (pup.mirror and -1 or 1)
+				for _, z in ipairs({ -1.2, 1.2 }) do
+					local foot = rig.ground * Vector3.new(side * 0.8 * rig.scale, 0, z * rig.scale)
+					Creep.paw(Vector3.new(foot.X, floor, foot.Z), rig.ground.RightVector * -side, rig.scale * 1.2, true, true)
+				end
+			elseif kind == "dig" then
+				local foot = rig.ground * Vector3.new(0.7 * rig.scale, 0, -0.8 * rig.scale)
+				Creep.paw(Vector3.new(foot.X, floor, foot.Z), -rig.ground.LookVector, rig.scale * 1.3, true, true)
+			elseif kind == "snort" or kind == "sigh" then
+				breath.CFrame = mouthOf(rig) * CFrame.Angles(math.rad(-25), 0, 0)
+				puffs:Emit(amount(giant and 9 or 6))
+			elseif kind == "plant" then
+				dust(rig.ground * Vector3.new(3.8, 0, -3), 8, 3)
+				feel("Rumble", 0.25, 0.2)
+			elseif kind == "moss" then
+				breath.CFrame = rig.ground * CFrame.new(-3.2, rig.height + 2.6, -1) * CFrame.Angles(math.rad(-40), 0, 0)
+				puffs:Emit(amount(12))
+			elseif kind == "thump" then
+				feel("Rumble", giant and 0.4 or 0.3, 0.2)
+				if not giant then
+					dust(at, 10, 4)
+				end
+			end
+		end)
+	end
+end
+
 -- Угол обзора меняем и возвращаем только внутри кадра: CombatFeel прибавляет к нему толчки и в начале кадра вычитает
 local oldFov = nil
 local function filmCamera(s, t)
@@ -670,20 +739,26 @@ local function filmCamera(s, t)
 		eye = at + Vector3.new(-3, 2.4 + a * 0.6, 4 + a * 9)
 		look = at + Vector3.new(0, 8 - a * 2, 47)
 		fov = 58 - 8 * a
-	elseif t < T.name then
+	elseif t < T.walk[2] + 0.02 then
 		-- 4. босс идёт, камера пятится перед ним и поднимается от ног к лицу
 		local a = smooth(part(t, { T.walk[1] + 0.5, T.walk[2] + 0.05 }))
 		local far = high * 1.15 + 4.4
 		eye = boss + Vector3.new(high * 0.35, 0.8 + a * high * 0.62, -far)
 		look = boss + Vector3.new(0, 0.5 + a * (high * 0.86 - 0.5), 0)
+	elseif t < T.act[2] then
+		-- 5. сценка: у каждой свои планы (BossActs), от места босса, в его размерах
+		if not s.act or not s.xs then
+			return
+		end
+		eye, look, fov = Acts.camera(s.act, t - T.act[1], s.stage, s.model:GetAttribute("Scale") or 1, s.xs)
 	elseif t < T.roar[1] - 0.15 then
-		-- 5. снизу вверх, босс во весь рост над именем, за ним ворота
+		-- 6. снизу вверх, босс во весь рост над именем, за ним ворота
 		local a = part(t, { T.name, T.roar[1] })
 		local far = high * 1.9 + 5 + (s.wide or 0) - a * 1.2
 		eye = boss + Vector3.new(-high * 0.45, 1.3, -far)
 		look = boss + Vector3.new(0, high * 0.42, 0)
 	else
-		-- 6. рёв: герои маленькие на переднем плане, вокруг встаёт вся арена
+		-- 7. рёв: герои маленькие на переднем плане, вокруг встаёт вся арена
 		--    зверь невысок: камера низко и рядом с ним, иначе рев и удар о песок теряются вдали
 		local beast = not Bosses.isGiant(s.model:GetAttribute("Look"))
 		eye = Vector3.new(at.X, s.floor.Y, s.floor.Z) + Vector3.new(-3, 7.6, -11)
@@ -712,7 +787,12 @@ local function stepShow(s, dt)
 	end
 	local main = s.model and puppets[s.model]
 	if main and main.rig then
-		s.boss, s.high = main.rig.ground.Position, main.rig.top
+		-- в сценке босс ходит вокруг своего места, а камера за ним не бегает; здоровье у пары одинаковое, главный — первый
+		s.boss, s.high = (t < T.walk[2] and main.rig.ground or main.home).Position, main.rig.top
+		s.stage = main.home
+		for _, pup in pairs(puppets) do
+			s.stage = pup.order == 1 and pup.home or s.stage
+		end
 		if not s.wide then -- стая шире одного босса: камера дальше
 			s.wide = 0
 			for _, pup in pairs(puppets) do
@@ -816,14 +896,27 @@ local function stepShow(s, dt)
 			end
 		end)
 	end
+	s.act = Acts.Levels[s.run.level]
+	local actAt, actW = Acts.at(s.act, t - T.act[1], T.act[2] - T.act[1], s.film)
 	local shout = T.roar[1] + (T.roar[2] - T.roar[1]) * 0.36
 	for model, pup in pairs(puppets) do
 		if pup.rig then
 			local late = (pup.order - 1) * Bosses.WAKE_STAGGER
 			local a = part(t - late, T.walk)
 			local away, phase, stride = Bosses.walk(pup.rig, a)
+			local role = s.act and s.act.roles[pup.order]
+			if role and actAt and s.stage then
+				if not s.xs then -- кто где стоит вбок от первого
+					s.xs = { 0 }
+					for _, mate in pairs(puppets) do
+						s.xs[mate.order] = mate.home and s.stage:PointToObjectSpace(mate.home.Position).X or 0
+					end
+				end
+				pup.mirror = Acts.mirror(s.act, pup.order, s.xs)
+				actCues(s, pup, role, actAt, giant)
+			end
 			posePuppet(pup, a, { roar = roar > 0 and roar or nil, lift = lift > 0 and lift or nil, step = side,
-				roarAge = t - shout + Beast.SLAM_AT, walk = phase, stride = a > 0 and stride or 0 }, away, dt)
+				roarAge = t - shout + Beast.SLAM_AT, walk = phase, stride = a > 0 and stride or 0 }, away, dt, actAt and role, actAt, actW)
 			if pup.stepped then -- ступня встала
 				if model == s.model and a > 0 and a < 1 then
 					feel("Rumble", 0.35, 0.16)
@@ -1065,6 +1158,13 @@ local function stepSleepers(dt)
 			if bones then
 				Bosses.bend(bones, Bosses.pose({ look = look, scale = m:GetAttribute("Scale") or 1, height = m:GetAttribute("RootHeight") }, 0))
 				st.posed = true
+				local fine = (look == "troll" or look == "golem") and Bosses.bones(hd, look, frame, Giant.skeleton(look).at)
+				if fine then
+					Giant.asleep(look, function(name, move)
+						local b = fine[name]
+						b[1].Transform = b[3] * move * b[2]
+					end)
+				end
 			end
 		end
 		if breathe then
