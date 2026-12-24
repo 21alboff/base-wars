@@ -916,6 +916,16 @@ if SCENARIO == "matchintro" then
 	local sign, cleared = Instance.new("BillboardGui"), Instance.new("BillboardGui") -- надписи живого и зачищенного лагеря
 	sign.Enabled, sign.Parent = true, pelt
 	cleared.Enabled, cleared.Parent = false, pelt
+	-- каменная рука лагеря голема в истории не видна, другие предметы лагерей на месте
+	local decor = {}
+	for _, name in ipairs({ "Camp_StoneHand", "Camp_Crystals" }) do
+		local m, p = Instance.new("Model"), Instance.new("Part")
+		m.Name, p.LocalTransparencyModifier, p.CastShadow = name, 0, true
+		p.CFrame, p.Transparency = CFrame.new(0, -400, 0), 1
+		p.Parent, m.Parent = m, workspace
+		m:AddTag("ViewBlock")
+		decor[name] = p
+	end
 
 	local failed = 0
 	local function check(ok, text)
@@ -1005,6 +1015,7 @@ if SCENARIO == "matchintro" then
 		for _, p in ipairs(wolf:GetChildren()) do
 			check(p.LocalTransparencyModifier == 0 and p.CastShadow == true, why .. ": волк снова виден")
 		end
+		check(decor.Camp_StoneHand.LocalTransparencyModifier == 0 and decor.Camp_StoneHand.CastShadow == true, why .. ": каменная рука снова видна")
 		check(sign.Enabled == true and cleared.Enabled == false, why .. ": надписи лагерей как были")
 		check((root.LocalTransparencyModifier or 0) == 0, why .. ": герой снова виден")
 		check(#workspace:FindFirstChild("MatchIntroProps"):GetChildren() == 0, why .. ": предметы сцен убраны")
@@ -1028,6 +1039,8 @@ if SCENARIO == "matchintro" then
 				check(p.LocalTransparencyModifier == (full and 1 or 0) and p.CastShadow == not full, "звери лагеря: " .. p.Name)
 			end
 			check(sign.Enabled == not full, "надпись лагеря")
+			check(decor.Camp_StoneHand.LocalTransparencyModifier == (full and 1 or 0), "каменная рука")
+			check(decor.Camp_Crystals.LocalTransparencyModifier == 0, "кристаллы лагеря на месте")
 			if not second and t > 2 and not wolf:FindFirstChild("Late") then -- зверь подгрузился посреди показа
 				local late = Instance.new("Part")
 				late.Name, late.LocalTransparencyModifier, late.CastShadow = "Late", 0, true
@@ -7391,6 +7404,32 @@ if SCENARIO == "ui" then
 						bad("телефон: повтор той же новости не показан")
 					end
 				end
+				-- окно решения по армии закрывает строку: новость ждёт, пока его закроют
+				do
+					local function send(news, choice)
+						State:__fire({ phase = "battle", turn = 2, maxTurns = 7, side = 1, timeLeft = 30, wave = 1, waves = 4,
+							myHp = 900, myMaxHp = 1000, enemyHp = 800, enemyMaxHp = 1000, message = news[#news].text, news = news,
+							myTowers = { 1, 0.5, 0 }, enemyTowers = { 1, 1, 0.2 }, army = { level = 3, power = 1.1, treasury = 40, nextPrice = 120, choice = choice } })
+						game:GetService("RunService").Heartbeat:__fire(0)
+					end
+					ahead += 20
+					local first, second = { n = 11, text = long[2] }, { n = 12, text = "Армия врага: 3 уровень. Прочность: теперь 2." }
+					send({ first, second })
+					send({ first, second }, { level = 3, timeLeft = 15, options = { { name = "Копейщик" }, { name = "Лучник" } } })
+					if not shown(find("BattleUI", "ChoicePanel")) then
+						bad("телефон: окно решения не открылось")
+					end
+					ahead += 15
+					send({ first, second })
+					if not shown(line) or line.Text ~= first.text then
+						bad("телефон: новость прошла под окном решения, игрок её не видел")
+					end
+					ahead += 3.2
+					send({ first, second })
+					if not shown(line) or line.Text ~= second.text then
+						bad("телефон: вторая новость пропала после окна решения")
+					end
+				end
 				for _, text in ipairs(long) do
 					ahead += 20
 					local st = { phase = "battle", turn = 2, maxTurns = 7, side = 1, timeLeft = 30, wave = 1, waves = 4,
@@ -7603,6 +7642,21 @@ if SCENARIO == "ui" then
 				tap()
 				if string.find(label.Text, "Цель", 1, true) or select(4, rect(stripFrame)) ~= full then
 					bad("полоса обучения не открылась снова")
+				end
+				-- окно решения по армии: подсказки ждут под ним, а не лежат сверху, и потом возвращаются
+				local panel = find("BattleUI", "ChoicePanel")
+				local was = panel.Visible
+				panel.Visible = true
+				rs.RenderStepped:__fire(1 / 30)
+				for _, name in ipairs({ "TutorialStrip", "TutorialCard", "CampHint" }) do
+					if shown(find("TutorialUI", name)) then
+						bad("подсказка " .. name .. " лежит на окне решения по армии")
+					end
+				end
+				panel.Visible = was
+				rs.RenderStepped:__fire(1 / 30)
+				if not shown(stripFrame) then
+					bad("полоса обучения не вернулась после окна решения")
 				end
 			end
 			localPlayer:SetAttribute("TutorialDone", true)

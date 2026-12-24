@@ -761,8 +761,13 @@ local function stalk(m, on)
 	end
 end
 
--- У героя сбавляет ход: раньше влетал в замах на полной скорости и вставал как вкопанный
-local function ease(dist)
+-- У стоящего героя сбавляет ход: раньше влетал в замах на полной скорости и вставал как вкопанный.
+-- За убегающим гонится в полную силу, иначе от волка можно просто уйти
+local function ease(hero, dist)
+	local v = hero.root.AssemblyLinearVelocity
+	if v and flat(v).Magnitude > 6 then
+		return 1
+	end
 	return math.clamp((dist - 3) / 6, 0.45, 1)
 end
 
@@ -783,7 +788,7 @@ local function prowl(m, now, hero, away, dist)
 			m.hum:MoveTo(inside(m, hero.root.Position + turned(away, side * 0.7) * NEAR, true))
 		end
 	elseif now < (m.rushUntil or 0) and dist > NEAR and not m.raging then
-		pace(m, RUSH * ease(dist))
+		pace(m, RUSH * ease(hero, dist))
 		m.hum:MoveTo(inside(m, hero.root.Position + away * NEAR, true))
 	elseif now < m.backAt then
 		m.hum:MoveTo(m.root.Position)
@@ -796,7 +801,7 @@ local function prowl(m, now, hero, away, dist)
 		m.hum:MoveTo(inside(m, hero.root.Position + turned(away, side * SIDE_TURN) * CIRCLE))
 	else
 		-- издалека бежит дугой, стая расходится: у каждого волка свой бок (flank). За убегающим гонится прямо
-		pace(m, ease(dist))
+		pace(m, ease(hero, dist))
 		local arc = m.flank ~= 0 and m.flank or side * SIDE_TURN
 		m.hum:MoveTo(inside(m, hero.root.Position + turned(away, arc * math.clamp((dist - (now < m.arcUntil and 3 or 7)) / 5, 0, 1)) * NEAR, true))
 	end

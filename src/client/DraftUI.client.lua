@@ -816,13 +816,27 @@ end
 -- На телефоне сообщение стоит на месте золота и казны, время хода остаётся видно.
 local news = NewsQueue.new()
 local NOTICE_TIME = 5 -- телефон; на компьютере MESSAGE_TIME
-local noticeText, noticeUntil = "", 0
+local noticeText, noticeUntil = "", -math.huge
 -- Компьютер: сообщение боя показываем 8 с, потом плашка сжимается до двух строк и не закрывает имена
 -- и полоски существ вблизи (снимок из Studio). Мышь на плашке раскрывает сообщение снова.
 local MESSAGE_TIME = 8
-local messageUntil, messageShown = 0, false
+local messageUntil, messageShown = -math.huge, false
+-- Часы новостей. На телефоне окно решения по армии закрывает строку сообщений: пока оно открыто, часы стоят,
+-- и новость дочитывают после него (проверка в Studio, сборка 7c7a508).
+local newsPaused, pausedAt = 0, nil
+local function newsClock()
+	local now = os.clock()
+	local hidden = compact and choicePanel.Visible
+	if hidden and not pausedAt then
+		pausedAt = now
+	elseif not hidden and pausedAt then
+		newsPaused += now - pausedAt
+		pausedAt = nil
+	end
+	return (pausedAt or now) - newsPaused
+end
 local function layoutPhoneLine()
-	local notice = os.clock() < noticeUntil
+	local notice = newsClock() < noticeUntil
 	local w = layoutChips(not headerOpen, notice)
 	headerText.Visible = headerOpen or notice
 	if not headerOpen then
@@ -844,7 +858,7 @@ local function layoutPhoneLine()
 end
 
 local function messageOpen()
-	return messageText.Text ~= "" and os.clock() < messageUntil
+	return messageText.Text ~= "" and newsClock() < messageUntil
 end
 layoutHeader = function()
 	placeLeave()
@@ -923,7 +937,7 @@ end
 -- Новое сообщение боя: на компьютере плашка его показывает как обычно. На телефоне плашка сама не
 -- раскрывается: 5 с сообщение идёт на месте чисел, касание открывает подробности.
 local function stepNews()
-	local now = os.clock()
+	local now = newsClock()
 	local shown, fresh = news.step(now, compact and NOTICE_TIME or MESSAGE_TIME)
 	if fresh then
 		messageText.Text = shown.text
@@ -936,10 +950,10 @@ end
 -- того же текста, и два сообщения подряд. Без news — одна строка message, новость в ней только смена текста.
 local lastMessage, lastNumber = "", 0
 local function takeNews(s)
-	local now = os.clock()
+	local now = newsClock()
 	if s.phase == "ended" then
 		news.clear()
-		lastMessage, lastNumber, noticeUntil = "", 0, 0
+		lastMessage, lastNumber, noticeUntil = "", 0, -math.huge
 		messageText.Text = s.message or ""
 		return
 	end
@@ -957,7 +971,7 @@ local function takeNews(s)
 		lastMessage = s.message or ""
 		if lastMessage == "" then -- сообщение снято — в строке снова ход
 			news.clear()
-			noticeUntil, messageText.Text = 0, ""
+			noticeUntil, messageText.Text = -math.huge, ""
 			layoutHeader()
 		end
 		news.push(lastMessage, nil, now)
@@ -966,7 +980,7 @@ local function takeNews(s)
 end
 header.MouseEnter:Connect(function()
 	if not compact then
-		messageUntil = os.clock() + MESSAGE_TIME
+		messageUntil = newsClock() + MESSAGE_TIME
 		layoutHeader()
 	end
 end)
@@ -1319,7 +1333,7 @@ StateEvent.OnClientEvent:Connect(function(s)
 		-- короткая заметка от сервера (например, «арена занята»): состояние матча не трогаем.
 		-- В лобби плашки хода нет: заметка встаёт в строку панели режима
 		if inMatch then
-			news.push(s.notice, 2, os.clock())
+			news.push(s.notice, 2, newsClock())
 			stepNews()
 		else
 			messageText.Text = s.notice
