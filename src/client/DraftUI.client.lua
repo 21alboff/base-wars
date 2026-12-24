@@ -201,6 +201,7 @@ end
 -- Выбор решения и просмотр следующего уровня: окно рисует ArmyChoice, числа считает ArmyAdvice
 local ArmyChoice = require(script.Parent:WaitForChild("ArmyChoice"))
 local LiteMode = require(script.Parent:WaitForChild("LiteMode"))
+local NewsQueue = require(script.Parent:WaitForChild("NewsQueue"))
 local choiceWindow = ArmyChoice.new(gui, {
 	Theme = Theme,
 	Stage = require(script.Parent:WaitForChild("CardStage")), -- живые сценки на карточках
@@ -789,11 +790,12 @@ local function chipTexts()
 	}
 end
 -- Показать или спрятать числа с иконками; возвращает ширину плашки
-local function layoutChips(show)
+-- timeOnly — только время: рядом идёт сообщение боя
+local function layoutChips(show, timeOnly)
 	local texts = chipTexts()
 	local x = 6
 	for i, c in ipairs(chips) do
-		local on = show and texts[i] ~= ""
+		local on = show and texts[i] ~= "" and (i == 1 or not timeOnly)
 		c.icon.Visible = on and c.word == ""
 		c.value.Visible = on
 		if on then
@@ -810,7 +812,10 @@ local function layoutChips(show)
 	return x
 end
 
--- новое сообщение боя на телефоне пять секунд идёт на месте чисел
+-- Сообщения боя идут по очереди (NewsQueue): каждое видно хотя бы несколько секунд, важное вперёд.
+-- На телефоне сообщение стоит на месте золота и казны, время хода остаётся видно.
+local news = NewsQueue.new()
+local NOTICE_TIME = 5 -- телефон; на компьютере MESSAGE_TIME
 local noticeText, noticeUntil = "", 0
 -- Компьютер: сообщение боя показываем 8 с, потом плашка сжимается до двух строк и не закрывает имена
 -- и полоски существ вблизи (снимок из Studio). Мышь на плашке раскрывает сообщение снова.
@@ -818,17 +823,22 @@ local MESSAGE_TIME = 8
 local messageUntil, messageShown = 0, false
 local function layoutPhoneLine()
 	local notice = os.clock() < noticeUntil
-	local w = layoutChips(not headerOpen and not notice)
+	local w = layoutChips(not headerOpen, notice)
 	headerText.Visible = headerOpen or notice
 	if not headerOpen then
 		local top = UiFit.phoneTop(gui)
 		header.Size = UDim2.fromOffset(notice and top.notice.w or w, top.header.h)
 		if notice then
 			-- сообщение целиком: в строку крупно, длинное в две строки помельче (снимок с телефона: обрывалось на полуслове)
-			local long = UiFit.textLines(noticeText, top.notice.w - 16, 14) > 1
+			local room = top.notice.w - w - 8
+			local long = UiFit.textLines(noticeText, room, 14) > 1
+			if long and UiFit.textLines(noticeText, room, 11) > 2 then
+				layoutChips(false) -- самый узкий экран и длинная новость: ей нужна вся строка
+				w, room = 8, top.notice.w - 16
+			end
 			headerText.TextScaled, headerText.TextWrapped = false, true
 			headerText.TextSize = long and 11 or 14
-			headerText.Size, headerText.Position = UDim2.new(1, -16, 1, -2), UDim2.fromOffset(8, 1)
+			headerText.Size, headerText.Position = UDim2.new(0, room, 1, -2), UDim2.fromOffset(w, 1)
 		end
 	end
 end
@@ -912,16 +922,48 @@ end
 -- сворачивается сама; касание раскрывает и сворачивает её
 -- Новое сообщение боя: на компьютере плашка его показывает как обычно. На телефоне плашка сама не
 -- раскрывается: 5 с сообщение идёт на месте чисел, касание открывает подробности.
-messageText:GetPropertyChangedSignal("Text"):Connect(function()
-	local text = messageText.Text
-	if text ~= "" then
-		noticeText, noticeUntil = text, os.clock() + 5
-		messageUntil = os.clock() + MESSAGE_TIME
-	else
-		noticeUntil = 0 -- сообщение снято — в строке снова ход
+local function stepNews()
+	local now = os.clock()
+	local shown, fresh = news.step(now, compact and NOTICE_TIME or MESSAGE_TIME)
+	if fresh then
+		messageText.Text = shown.text
+		noticeText, noticeUntil = shown.text, now + NOTICE_TIME
+		messageUntil = now + MESSAGE_TIME
+		layoutHeader()
 	end
-	layoutHeader()
-end)
+end
+-- Сервер шлёт состояние каждую секунду. news — последние сообщения с номерами { n, text, rank }: по номеру виден и повтор
+-- того же текста, и два сообщения подряд. Без news — одна строка message, новость в ней только смена текста.
+local lastMessage, lastNumber = "", 0
+local function takeNews(s)
+	local now = os.clock()
+	if s.phase == "ended" then
+		news.clear()
+		lastMessage, lastNumber, noticeUntil = "", 0, 0
+		messageText.Text = s.message or ""
+		return
+	end
+	if s.news then
+		if #s.news > 0 and s.news[#s.news].n < lastNumber then
+			lastNumber = 0 -- начался другой матч, счёт заново
+		end
+		for _, item in ipairs(s.news) do
+			if item.n > lastNumber then
+				lastNumber = item.n
+				news.push(item.text, item.rank, now)
+			end
+		end
+	elseif (s.message or "") ~= lastMessage then
+		lastMessage = s.message or ""
+		if lastMessage == "" then -- сообщение снято — в строке снова ход
+			news.clear()
+			noticeUntil, messageText.Text = 0, ""
+			layoutHeader()
+		end
+		news.push(lastMessage, nil, now)
+	end
+	stepNews()
+end
 header.MouseEnter:Connect(function()
 	if not compact then
 		messageUntil = os.clock() + MESSAGE_TIME
@@ -1276,8 +1318,11 @@ StateEvent.OnClientEvent:Connect(function(s)
 	if s.notice then
 		-- короткая заметка от сервера (например, «арена занята»): состояние матча не трогаем.
 		-- В лобби плашки хода нет: заметка встаёт в строку панели режима
-		messageText.Text = s.notice
-		if not inMatch then
+		if inMatch then
+			news.push(s.notice, 2, os.clock())
+			stepNews()
+		else
+			messageText.Text = s.notice
 			modeSelect:flash(s.notice)
 			placeLobby()
 		end
@@ -1293,7 +1338,7 @@ StateEvent.OnClientEvent:Connect(function(s)
 	end
 	refreshLobby()
 	layoutHeader()
-	messageText.Text = s.message or ""
+	takeNews(s)
 	refreshTowers()
 	refreshArmy()
 	refreshChoice()
@@ -1365,6 +1410,7 @@ RunService.Heartbeat:Connect(function(dt)
 			layoutHeader()
 			refreshArmy()
 		end
+		stepNews()
 		if not headerOpen then
 			text = noticeText
 			layoutPhoneLine()
@@ -1377,6 +1423,9 @@ RunService.Heartbeat:Connect(function(dt)
 		if y > choicePanel.Position.Y.Offset then
 			choicePanel.Position = UDim2.new(0.5, 0, 0, y)
 		end
+	end
+	if not compact then
+		stepNews()
 	end
 	if not compact and messageShown ~= messageOpen() then
 		layoutHeader() -- время сообщения вышло

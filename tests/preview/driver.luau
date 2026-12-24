@@ -7172,7 +7172,49 @@ if SCENARIO == "ui" then
 				end
 				local header = find("BattleUI", "Header")
 				local line = header:FindFirstChildOfClass("TextLabel")
+				local os0, ahead = os, 0
+				os = setmetatable({ clock = function()
+					return os0.clock() + ahead
+				end }, { __index = os0 })
+				-- две новости подряд: первая не пропадает, вторая идёт следом, повтор по номеру показан снова; время хода видно
+				do
+					local GATE, FOE = long[2], "Армия врага: 3 уровень. Прочность: теперь 2."
+					local function send(news)
+						State:__fire({ phase = "pause", turn = 2, maxTurns = 7, side = 1, timeLeft = 30, wave = 1, waves = 4,
+							myHp = 900, myMaxHp = 1000, enemyHp = 800, enemyMaxHp = 1000, message = news[#news].text, news = news,
+							myTowers = { 1, 0.5, 0 }, enemyTowers = { 1, 1, 0.2 }, army = { level = 3, power = 1.1, treasury = 40, nextPrice = 120 } })
+						game:GetService("RunService").Heartbeat:__fire(0)
+					end
+					ahead += 20
+					local first, second = { n = 1, text = GATE }, { n = 2, text = FOE }
+					send({ first, second })
+					if line.Text ~= GATE then
+						bad("телефон: вторая новость вытеснила первую: «" .. line.Text .. "»")
+					end
+					local time = find("BattleUI", "ChipTime")
+					if W >= 640 and not shown(time) then
+						bad("телефон: новость закрыла время хода")
+					end
+					if shown(time) then
+						apart({ { time, "время хода" }, { line, "новость" } })
+					end
+					ahead += 3.2
+					send({ first, second })
+					if line.Text ~= FOE then
+						bad("телефон: вторая новость не показана следом")
+					end
+					ahead += 20
+					send({ first, second })
+					if shown(line) then
+						bad("телефон: новость висит дольше срока")
+					end
+					send({ first, second, { n = 3, text = FOE } })
+					if not shown(line) or line.Text ~= FOE then
+						bad("телефон: повтор той же новости не показан")
+					end
+				end
 				for _, text in ipairs(long) do
+					ahead += 20
 					local st = { phase = "battle", turn = 2, maxTurns = 7, side = 1, timeLeft = 30, wave = 1, waves = 4,
 						myHp = 900, myMaxHp = 1000, enemyHp = 800, enemyMaxHp = 1000, message = text,
 						myTowers = { 1, 0.5, 0 }, enemyTowers = { 1, 1, 0.2 }, army = { level = 3, power = 1.1, treasury = 40, nextPrice = 120 } }
@@ -7194,6 +7236,7 @@ if SCENARIO == "ui" then
 						end
 					end
 				end
+				os = os0
 			end
 			matchState()
 		end
