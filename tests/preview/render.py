@@ -161,6 +161,7 @@ MODULES = {
     "CreepLife": "src/client/CreepLife.client.lua",
     "BeastPose": "src/client/BeastPose.lua",
     "GiantPose": "src/client/GiantPose.lua",
+    "BossActs": "src/client/BossActs.lua",
     "CreepShow": "src/client/CreepShow.lua",
     "BossFx": "src/client/BossFx.lua",
     "ZoneShow": "src/client/ZoneShow.lua",

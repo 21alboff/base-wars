@@ -68,6 +68,14 @@ function setBeast(w){const k=+w[1],white=w[2]=='1',root=mat(v(w[3]),v(w[4]),v(w[
   bones[b].matrixAutoUpdate=false;bones[b].matrixWorldAutoUpdate=false;bones[b].matrixWorld.copy(root).multiply(M).multiply(F).multiply(rest[b])}
  for(let i=0;i<bones.length;i++)SK.skeleton.boneMatrices&&0;SK.skeleton.update();
  BM.emissive.set(white?0xffffff:0);BM.emissiveIntensity=white?.45:0}
+// ещё существа в кадре (bossacts.luau): A номер|модель|рост|место|кости
+const HERD={},GL={};
+window.herd=async(list)=>{for(const k in HERD){S.remove(HERD[k].m);delete HERD[k]}for(const[i,n]of list){GL[n]=1;const g=await load('/beasts/'+n+'/model.glb');let m;g.scene.traverse(o=>{if(o.isSkinnedMesh)m=o});
+ m.removeFromParent();S.add(m);Object.assign(m,{frustumCulled:false,castShadow:true,matrixAutoUpdate:false,matrixWorldAutoUpdate:false,bindMode:'detached'});m.matrix.identity();m.matrixWorld.identity();m.bindMatrix.identity();m.bindMatrixInverse.identity();m.material.roughness=.85;m.material.metalness=0;
+ HERD[i]={m,bones:m.skeleton.bones,rest:m.skeleton.boneInverses.map(x=>x.clone().invert())}}SK.visible=!list.length};
+function setHerd(w){const h=HERD[w[1]];if(!h)return;const k=+w[3],root=mat(v(w[4]),v(w[5]),v(w[6]),[k,k,k]);
+ for(const part of w[7].split(';')){const a=part.split(','),b=h.bones.findIndex(x=>x.name==a[0]);if(b<0)continue;const n=a.slice(1).map(Number);h.bones[b].matrixAutoUpdate=false;h.bones[b].matrixWorldAutoUpdate=false;h.bones[b].matrixWorld.copy(root).multiply(mat(n.slice(0,3),n.slice(3,6),n.slice(6,9))).multiply(F).multiply(h.rest[b])}
+ h.m.skeleton.update()}
 // временные объекты кадра
 let temp=[];const keep=o=>{S.add(o);temp.push(o);return o};
 const col=(c,k=1)=>new T.Color().setRGB(c[0]/255*k,c[1]/255*k,c[2]/255*k,T.SRGBColorSpace);
@@ -106,7 +114,7 @@ function mesh(w){const o=keep(new T.Mesh(GEO[w[1]],std(v(w[6]),{roughness:.82,fl
 window.view=(p,a)=>{cam.position.set(...p);cam.lookAt(...a);cam.updateMatrixWorld()};
 window.draw=(lines,cls)=>{for(const o of temp){S.remove(o);if(o.userData.own)o.geometry.dispose();if(o.userData.mat)o.userData.mat.dispose()}temp=[];
  for(const l of lines)if(l[0]=='V'){const w=l.split(' ');cam.fov=+w[3]||50;cam.updateProjectionMatrix();view(v(w[1]),v(w[2]));sun.position.set(v(w[2])[0]-14,24,v(w[2])[2]+12);sun.target.position.set(...v(w[2]));sun.target.updateMatrixWorld()}
- for(const l of lines){const w=l.split(' ');if(w[0]=='V')continue;if(w[0]=='B')beam(w);else if(w[0]=='Q')quad(w);else if(w[0]=='L')bit(w);else if(w[0]=='P')part(w);else if(w[0]=='M')mesh(w);else if(w[0]=='C')setBeast(w);else hero(w[0],w.slice(1).map(Number),cls)}
+ for(const l of lines){const w=l.split(' ');if(w[0]=='V')continue;if(w[0]=='B')beam(w);else if(w[0]=='Q')quad(w);else if(w[0]=='L')bit(w);else if(w[0]=='P')part(w);else if(w[0]=='M')mesh(w);else if(w[0]=='C')setBeast(w);else if(w[0]=='A')setHerd(w);else hero(w[0],w.slice(1).map(Number),cls)}
  comp.render();return r.domElement.toDataURL('image/jpeg',.93)};
 window.ready=true;
 </script>`;
@@ -114,7 +122,7 @@ const files = { "/beast.glb": beast };
 const server = createServer((q, s) => {
   const u = q.url.split("?")[0];
   if (u === "/") return s.setHeader("content-type", "text/html").end(page);
-  const p = files[u] || (u.startsWith("/three/") ? join(THREE_DIR, u.slice(7)) : u.startsWith("/fx/") ? join(fx, u.slice(4)) : join(tex, u.slice(5)));
+  const p = files[u] || (u.startsWith("/three/") ? join(THREE_DIR, u.slice(7)) : u.startsWith("/beasts/") ? join(beast, "../..", u.slice(8)) : u.startsWith("/fx/") ? join(fx, u.slice(4)) : join(tex, u.slice(5)));
   if (!existsSync(p)) return s.writeHead(404).end();
   s.setHeader("content-type", p.endsWith(".js") ? "text/javascript" : "application/octet-stream").end(readFileSync(p));
 }).listen(0);
@@ -140,6 +148,8 @@ for (const c of clips) {
   const cls = c.name.startsWith("hero.") ? c.name.slice(5) : c.name.startsWith("duel.") ? "rogue" : /Boar/.test(c.name) ? "necro" : /Golem/.test(c.name) ? "mage" : "rogue";
   await tab.evaluate((n) => stage(n), c.name);
   await tab.evaluate(([p, a]) => view(p, a), c.view);
+  const herd = c.frames[0].filter((l) => l.startsWith("A ")).map((l) => l.split(" ").slice(1, 3));
+  await tab.evaluate((h) => window.herd(h), herd);
   const dir = join(out, c.name);
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "title.txt"), c.title);

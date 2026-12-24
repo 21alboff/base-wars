@@ -12,7 +12,7 @@ from rigpose import ROOT, LUAU  # noqa: E402
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
-def script(look):
+def script(look, scenes=None):
     path = creeps.bundle(look)
     src = open(path, encoding="utf8").read()
     os.remove(path)
@@ -37,6 +37,8 @@ ColorSequence = { new = function(a) return a end }
     body = body.replace("local function frame(title, pose, blade, class)", "local function bodyFrame(title, pose, blade, class, shift)\n\tshift = shift or Vector3.new(0, 0, 0)")
     body = body.replace("CFrame.new(0, 3.05, 0)", "(HERO_AT or CFrame.new(0, 3.05, 0) + shift)")
     film = open(os.path.join(HERE, "attackfilm.luau"), encoding="utf8").read()
+    if scenes:  # другой сценарий на той же заглушке и той же печати кадра (bossacts.luau)
+        film = film[:film.index("-- Сцены. Герой в нуле")] + "\n" + open(os.path.join(HERE, scenes), encoding="utf8").read()
     film = render.REQ.sub(lambda m: '__req("%s")' % creeps.re.findall(r'"([A-Za-z_]\w*)"', m[1])[-1], film)
     return head + 'local LOOK = "%s"\nlocal P = __req("SkillPoses")\n%s\n%s' % (look, body, film)
 
