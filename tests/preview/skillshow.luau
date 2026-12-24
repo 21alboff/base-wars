@@ -290,7 +290,11 @@ for _, class in ipairs({ "mage", "rogue", "necro" }) do
 				charge(b[2])
 			end })
 			table.insert(plays, { b[1] + 0.12, function()
-				Show.staffShot(TIP, V3(0, 3, -18), b[2], true)
+				Show.staffShot(TIP, V3(0, 3, -18), b[2])
+				Show.staffFork(TIP, V3(0, 3, -18), V3(5, 3, -20))
+				if b[2] == 3 then
+					Show.staffFork(TIP, V3(0, 3, -18), V3(-7, 3, -21))
+				end
 			end })
 		end
 	end

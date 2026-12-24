@@ -758,6 +758,36 @@ function Show.staffShot(from, to, power, miss)
 	end)
 end
 
+-- Нить от заряда ко второму и третьему задетому: выходит вместе с зарядом и отгибается к своей цели.
+-- main — куда летит сам заряд
+function Show.staffFork(from, main, to)
+	local d = to - from
+	if d.Magnitude < 0.5 then
+		return
+	end
+	local p = PAL.mage
+	local ahead = main - from
+	-- сначала идёт рядом с зарядом, потом сворачивает к своей цели
+	local bend = from + (ahead.Magnitude > 0.1 and ahead.Unit or d.Unit) * (d.Magnitude * 0.45)
+	local flight, long = d.Magnitude / Show.STAFF_SPEED, 6 / d.Magnitude
+	local life = flight + 0.09
+	Fx.stroke({ n = Fx.isLite() and 3 or 4, hold = true, thin = true, width = 0.6, color = p.accent, core = p.core, life = life, shape = function(u)
+		return u ^ 0.8 * math.min(1, (1 - u) * 6 + 0.35)
+	end, f = curve(function(s, k)
+		local run = k * life / flight
+		local front, back = math.min(1, run), math.clamp(run - long, 0, 1)
+		local u = back + (front - back) * s
+		return from:Lerp(bend, u):Lerp(bend:Lerp(to, u), u)
+	end) })
+	Fx.after(flight, function()
+		flash(to, p, 1.1)
+		if not Fx.isLite() then
+			Fx.fountain({ center = to, r = 1.6, count = 4, width = 0.35, colors = { p.edge, p.accent }, life = 0.35, thin = true })
+			Fx.sparks(to, p.accent, 5, 11)
+		end
+	end)
+end
+
 -- Враг ещё искрит тайной силой: вокруг него гаснут две петли, вверх уходят искры. Новое попадание начинает заново.
 -- Погиб, пока искрил, — рассыпается в светлую пыль. follow() — где он (nil — исчез), dead() — погиб ли
 local embers = setmetatable({}, { __mode = "k" })
