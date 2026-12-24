@@ -4547,7 +4547,12 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			Trials.enter(A)
 			-- подружились прямо в игре: «только друзья» пускает без смены сервера
 			local yes = false
-			local function answer() return yes end
+			local function answer() return false end -- Roblox помнит прежний ответ, новое видно только в списке друзей
+			PlayersService.GetFriendsAsync = function(_, id)
+				local page = 1
+				return { IsFinished = false, GetCurrentPage = function() return page == 2 and yes and { { Id = id == A.UserId and B.UserId or A.UserId } } or {} end,
+					AdvanceToNextPageAsync = function(self) page, self.IsFinished = 2, true end }
+			end
 			rawset(A, "IsFriendsWith", answer)
 			rawset(B, "IsFriendsWith", answer)
 			step(700) -- прежний ответ забыт

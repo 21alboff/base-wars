@@ -186,6 +186,21 @@ end
 -- Дружба спрашивается у Roblox: ответ идёт с задержкой, до первого считаем «не друзья». «Нет» помним недолго
 -- (подружиться можно прямо в игре), «да» дольше. Пока идёт новый вопрос, верен прежний ответ.
 local FRIEND_YES, FRIEND_NO, FRIEND_RETRY = 600, 45, 5
+-- IsFriendsWith сам запоминает ответ (документация Roblox), поэтому повторное «нет» сверяем со списком друзей.
+local function inFriendList(userId, other)
+	local pages = Players:GetFriendsAsync(userId)
+	while true do
+		for _, item in ipairs(pages:GetCurrentPage()) do
+			if item.Id == other then
+				return true
+			end
+		end
+		if pages.IsFinished then
+			return false
+		end
+		pages:AdvanceToNextPageAsync()
+	end
+end
 local friends = {} -- [UserId меньшего .. ":" .. большего] = { yes, till, a, b }
 local function isFriend(a, b)
 	local low, high = math.min(a.UserId, b.UserId), math.max(a.UserId, b.UserId)
@@ -199,6 +214,10 @@ local function isFriend(a, b)
 		f.till = math.huge -- вопрос уже идёт
 		task.spawn(function()
 			local ok, yes = pcall(a.IsFriendsWith, a, b.UserId)
+			if ok and not yes and f.asked then
+				ok, yes = pcall(inFriendList, a.UserId, b.UserId)
+			end
+			f.asked = true
 			if ok then
 				f.yes = yes == true
 			end
