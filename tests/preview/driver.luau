@@ -7695,6 +7695,37 @@ if SCENARIO == "ui" then
 					skip(2)
 				end
 			end
+			-- ролик не загрузился из-за сети: на карточке картинка, через несколько секунд загрузка повторяется
+			do
+				local CP = game:GetService("ContentProvider")
+				local load0, tries, works = CP.PreloadAsync, 0, false
+				CP.PreloadAsync = function(_, list, cb)
+					tries += 1
+					for _, id in ipairs(list) do
+						cb(id, works and Enum.AssetFetchStatus.Success or Enum.AssetFetchStatus.Failure)
+					end
+				end
+				local film = require("SkillFilm").new(Instance.new("Folder"), {})
+				local id = "strike.retry" .. now0 .. "_" .. math.random(1e9) -- загруженное помнит модуль, он один на все размеры
+				local Films = require("SkillFilms").films
+				Films[id] = { n = 30, ids = { 1, 2 } }
+				local function visible()
+					return film.view.Page1.ImageTransparency == 0
+				end
+				film.set(id)
+				film.step(now0)
+				if tries ~= 1 or visible() then
+					bad("ролик без сети: показан пустой лист или запросы идут каждый кадр (" .. tries .. ")")
+				end
+				works = true
+				now0 += 5
+				film.step(now0)
+				film.step(now0)
+				if tries ~= 2 or not visible() then
+					bad("ролик не загрузился со второй попытки")
+				end
+				Films[id], CP.PreloadAsync = nil, load0
+			end
 			os, XpShow.busy = os0, busy
 			for _, n in ipairs(names) do
 				localPlayer:SetAttribute(n, keep[n])

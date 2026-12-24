@@ -273,14 +273,23 @@ function Window.new(gui, deps)
 	end
 
 	for i, c in ipairs(cards) do
-		c.root.Activated:Connect(function()
-			M.select(i)
+		-- палец, который ведёт «Удар» или камеру, карточку не нажимает
+		c.root.Activated:Connect(function(input)
+			if not UiFit.isGestureInput(input) then
+				M.select(i)
+			end
 		end)
 	end
-	confirm.Activated:Connect(function()
-		M.confirm()
+	confirm.Activated:Connect(function(input)
+		if not UiFit.isGestureInput(input) then
+			M.confirm()
+		end
 	end)
-	cancel.Activated:Connect(M.cancel)
+	cancel.Activated:Connect(function(input)
+		if not UiFit.isGestureInput(input) then
+			M.cancel()
+		end
+	end)
 	M.first = cards[1].root -- сюда встаёт выбор геймпада
 	UiFit.onResize(gui, layout)
 	RunService.RenderStepped:Connect(function()

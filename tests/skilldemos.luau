@@ -24,6 +24,7 @@ for _, class in ipairs(Config.HeroClasses.order) do
 		end
 	end
 end
+want["mage.W.C.orb"], want["rogue.W.A.five"] = true, true -- усиления «Четвёртый шар» и «Крепкий яд»
 for id in pairs(want) do
 	check(Demos.scenes[id] ~= nil, id .. ": нет показа")
 end
