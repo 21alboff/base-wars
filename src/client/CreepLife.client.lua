@@ -791,10 +791,14 @@ local function apply(st, now, dt, dead, far)
 	end
 	local turn = st.root.CFrame:ToObjectSpace(st.view).Rotation -- сустав тела считает от корня, а поза — от st.view
 	if not st.giant then
-		setJoint(st, "Body", turn * body)
-		Beast.solve(st, body, st.pitch, function(leg)
+		local function under(leg)
 			return st.grounded and st.under[leg]
-		end, function(name, own, whole)
+		end
+		if not dead then
+			body = Beast.settle(st, body, st.pitch, under)
+		end
+		setJoint(st, "Body", turn * body)
+		Beast.solve(st, body, st.pitch, under, function(name, own, whole)
 			local m, b = st.joints[name], st.bones and st.bones[name]
 			if m then
 				m.Transform = whole
@@ -988,9 +992,6 @@ local function step()
 			end
 			st.speed += (v - st.speed) * min(1, dt * 6)
 			st.dashing = (attr(model, "DashUntil") or 0) > srv
-			if st.dashing then
-				st.phase = (st.phase + dt * 4.4) % 1
-			end
 			if not st.onStep then
 				watchSteps(st)
 			end

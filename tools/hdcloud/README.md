@@ -64,7 +64,9 @@ python3 tools/hdcloud/hdcloud.py upload tools/hdcloud/units-rig.json --out out-r
 
 Зубы, глаза и челюсть волка — отдельные оболочки (`m.part`), каждая на одной кости: слитые с мордой они тянулись за челюстью. Модели с такими частями `--rig` не принимает, их лепят целиком. Быстрый черновик: `ROUGH=1.4 … --size 1024`.
 
-Модели лежат в `/mnt/project-files/hdcloud/creeps`, прежние гладкие — в `creeps-v1`. Вся пачка в 2K лепится 6 минут, для примерки хватает `--size 512`. После правки формы загружайте модель заново вместе с `CreepShapes.lua`.
+Волк, вожак и кабан лежат в `/mnt/project-files/hdcloud/creeps-v4`, голем и тролль — в `creeps`. Скелет зверей — таблица `BEASTS`, те же точки в `src/client/BeastPose.lua`.
+
+Шаг, галоп и удары зверей — клипы художника Quaternius (Ultimate Animated Animals, CC0), переведённые `beast_clips.py` в `src/client/BeastClips.lua`. Вся пачка в 2K лепится 6 минут, для примерки хватает `--size 512`. После правки формы загружайте модель заново вместе с `CreepShapes.lua`.
 
 ## Оружие героев: лепка кодом (weapon_sculpt.py)
 

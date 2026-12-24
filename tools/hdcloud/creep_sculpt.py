@@ -91,6 +91,29 @@ def torus(c, rx, rz, r, flat=1.0, R=None):
     return f
 
 
+HEADED = ("Head", "Ear", "Jaw")  # кости, которые стоят на голове
+
+# Скелет зверей: точки сгиба в осях существа (перед -Z), у парных костей x — для правой стороны.
+# Отсюда их берёт и src/shared/BeastRig.lua (пишет write_rig). Пропорции волка сняты с анимированного волка Quaternius.
+BEASTS = {
+    "wolf": {
+        "ground": -2.2, "head": (0.95, (0, 0.37, -0.476)),
+        "Chest": (0, 0.32, -0.25), "Hips": (0, 0.32, 0.45), "Neck": (0, 0.42, -1.25), "Head": (0, 0.80, -1.98),
+        "bend": {"Chest": (0.05, -0.75), "Hips": (0.15, 0.85), "Neck": (-1.0, -1.55)},
+        "LegF": (0.44, -0.16, -1.10), "ShinF": (0.47, -0.74, -0.94), "HockF": (0.48, -1.46, -1.13), "PawF": (0.48, -1.95, -1.15),
+        "LegB": (0.40, 0.20, 1.05), "ShinB": (0.47, -0.42, 0.74), "HockB": (0.48, -1.16, 1.72), "PawB": (0.48, -1.95, 1.47),
+        "Tail": (0, 0.40, 1.50), "TailTip": (0, 0.02, 2.20),
+    },
+    "boar": {
+        "ground": -2.05,
+        "Chest": (0, 0.30, -0.25), "Hips": (0, 0.30, 0.50), "Neck": (0, 0.35, -1.10), "Head": (0, 0.30, -1.55),
+        "bend": {"Chest": (0.05, -0.80), "Hips": (0.15, 0.95), "Neck": (-0.95, -1.45)},
+        "LegF": (0.58, -0.22, -1.02), "ShinF": (0.63, -0.84, -0.88), "HockF": (0.64, -1.38, -1.06), "PawF": (0.64, -1.76, -1.09),
+        "LegB": (0.52, 0.05, 1.02), "ShinB": (0.62, -0.60, 0.76), "HockB": (0.64, -1.18, 1.50), "PawB": (0.64, -1.76, 1.32),
+    },
+}
+
+
 class Sculpt:
     def __init__(self, bones, ground, voxel, tris, bone_blend=0.1, top_light=0.22):
         self.bones, self.ground, self.voxel, self.tris = bones, ground, voxel, tris
@@ -103,17 +126,30 @@ class Sculpt:
         self.rigid = None  # кость такой части
         self.up = {}  # {кость: старшая кость}, если это не туловище
         self.paint = None
+        self.head = None  # (масштаб, сдвиг): голова лепится в своих осях и ставится на шею целиком
+        self.soft = 0  # сколько раз вес расходится по соседним вершинам: складки у плеч и бёдер гнутся, а не рвутся
+
+    def place(self, f, bone="Head"):
+        if self.head and bone.startswith(HEADED):
+            k, at = self.head
+            return lambda P: f(((P - at) / k).astype(np.float32)) * k
+        return f
+
+    def unplace(self, P, on):
+        """Точки головы в осях, в которых она лепилась: для рисунка."""
+        k, at = self.head
+        return np.where(on[:, None], (P - at) / k, P).astype(np.float32)
 
     def add(self, f, bone, col, k=0.12, tau=0.03):
-        self.prims.append((f, self.names.index(bone), hexc(col), k, tau))
+        self.prims.append((self.place(f, bone), self.names.index(bone), hexc(col), k, tau))
 
     def cut(self, f, k=0.03):
-        self.cuts.append((f, k))
+        self.cuts.append((self.place(f), k))
 
     def part(self, bone, tris):
         """Отдельная оболочка на одной кости: не слипается с телом и не тянется за соседней костью."""
         q = Sculpt(self.bones, self.ground, self.voxel * 0.5, tris, self.bone_blend, self.top_light)
-        q.rigid = bone
+        q.rigid, q.head = bone, self.head
         self.parts.append(q)
         return q
 
@@ -224,6 +260,41 @@ class Sculpt:
         self.names.append(new)
         self.bones[new] = at
         self.limbs.append((old, new, at, axis, a, b))
+
+    def beast_skeleton(self, sk):
+        """Скелет зверя по анатомии (BEASTS): спина, шея и лапы из четырёх звеньев."""
+        self.limb("Body", "Chest", sk["Chest"], 2, *sk["bend"]["Chest"])
+        self.limb("Body", "Hips", sk["Hips"], 2, *sk["bend"]["Hips"])
+        self.limb("Chest", "Neck", sk["Neck"], 2, *sk["bend"]["Neck"])
+        for lr, s in (("L", -1), ("R", 1)):
+            for fb in "FB":
+                old = "Leg" + fb + lr
+                for part, half in (("Shin", 0.22), ("Hock", 0.14), ("Paw", 0.08)):
+                    x, y, z = sk[part + fb]
+                    self.limb(old, part + fb + lr, (s * x, y, z), 1, y + half, y - half)
+                    old = part + fb + lr
+
+    def spread(self, F, J, W, weld, ok):
+        """Вес расходится по соседям. weld — номера вершин, слитых по месту (швы развёртки не расходятся)."""
+        from scipy.sparse import coo_matrix, diags
+        n = weld.max() + 1
+        full = np.zeros((n, len(self.names)), np.float32)
+        for k in range(4):
+            full[weld, J[:, k]] = 0
+        for k in range(4):
+            full[weld, J[:, k]] = np.maximum(full[weld, J[:, k]], W[:, k])
+        T = weld[F[ok[F[:, 0]]]]
+        a, b = np.r_[T[:, 0], T[:, 1], T[:, 2]], np.r_[T[:, 1], T[:, 2], T[:, 0]]
+        A = coo_matrix((np.ones(len(a) * 2, np.float32), (np.r_[a, b], np.r_[b, a])), (n, n)).tocsr()
+        A.data[:] = 1
+        A = diags(1 / np.maximum(np.asarray(A.sum(1)).ravel(), 1)) @ A
+        for _ in range(self.soft):
+            full = 0.4 * full + 0.6 * (A @ full)
+        w = full[weld]
+        J2 = np.argsort(-w, 1)[:, :4]
+        W2 = np.take_along_axis(w, J2, 1)
+        W2 /= np.maximum(W2.sum(1, keepdims=True), 1e-6)
+        return np.where(ok[:, None], J2, J), np.where(ok[:, None], W2, W).astype(np.float32)
 
     def beast_limbs(self, x, front, back):
         """Спина из трёх частей и лапы с коленом и стопой. front, back: (колено y, z), (стопа y, z)."""
@@ -406,38 +477,43 @@ def lens(c, r1, r2, tilt):
 
 
 def wolf(leader=False):
-    lx = 0.55
-    bones = {"Body": (0, 0, 0), "Head": (0, 0.3, -1.5), "Jaw": (0, 0.3, -2.1), "Tail": (0, 0.5, 1.6)}
+    sk = BEASTS["wolf"]
+    hk, hat = sk["head"]
+    up = lambda *c: tuple(float(x) for x in np.array(c) * hk + np.array(hat))
+    bones = {"Body": (0, 0, 0), "Head": sk["Head"], "Jaw": up(0, 0.3, -2.1), "Tail": sk["Tail"]}
     for s, lr in ((-1, "L"), (1, "R")):
-        bones["Ear" + lr] = (s * 0.35, 1.05, -1.9)
-        bones["LegF" + lr] = (s * lx, -0.45, -1.2)
-        bones["LegB" + lr] = (s * lx, -0.45, 1.2)
-    m = Sculpt(bones, -2.2, 0.03, 7600)
-    m.beast_limbs(0.6, ((-1.15, -1.17), (-1.85, -1.2)), ((-1.3, 1.52), (-1.85, 1.32)))
-    m.limb("Tail", "TailTip", (0, 0.55, 2.35), 2, 2.1, 2.6)
+        bones["Ear" + lr] = up(s * 0.35, 1.05, -1.9)
+        for fb in "FB":
+            x, y, z = sk["Leg" + fb]
+            bones["Leg" + fb + lr] = (s * x, y, z)
+    m = Sculpt(bones, sk["ground"], 0.03, 8200, 0.22)
+    m.head, m.soft = (hk, v(*hat)), 7
+    m.beast_skeleton(sk)
+    m.limb("Tail", "TailTip", sk["TailTip"], 2, 1.95, 2.45)
     # fur — бока, dark — спина, light — брюхо, морда и щёки, tan — рыжина за ушами и на лапах
     fur, dark, light, tan = ("4a4654", "1f1c28", "9a919c", "5f4a48") if leader else ("7d8799", "363e54", "efe5d0", "a18c78")
     big = 1.14 if leader else 1.0
-    # корпус: глубокая грудь, подтянутый живот, покатый круп
-    m.add(ell((0, 0.04, -0.85), (0.72, 0.90, 0.85)), "Body", fur, 0.4)
-    m.add(ell((0, 0.18, 0.25), (0.52, 0.55, 1.20)), "Body", fur, 0.45)
-    m.add(ell((0, 0.12, 1.12), (0.64, 0.68, 0.72)), "Body", fur, 0.45)
-    m.add(ell((0, -0.34, -0.95), (0.50, 0.62, 0.72)), "Body", light, 0.35, 0.16)
-    m.add(ell((0, -0.20, 0.25), (0.36, 0.38, 1.0)), "Body", light, 0.4, 0.16)
+    # корпус: глубокая узкая грудь, подтянутый живот, покатый круп
+    m.add(ell((0, 0.02, -0.82), (0.56, 0.78, 0.80)), "Body", fur, 0.4)
+    m.add(ell((0, 0.22, 0.02), (0.47, 0.53, 0.95)), "Body", fur, 0.45)
+    m.add(ell((0, 0.27, 0.62), (0.40, 0.40, 0.70)), "Body", fur, 0.45)
+    m.add(ell((0, 0.24, 1.08), (0.47, 0.46, 0.58)), "Body", fur, 0.40)
+    m.add(ell((0, -0.32, -0.88), (0.40, 0.50, 0.62)), "Body", light, 0.35, 0.16)
+    m.add(ell((0, -0.10, 0.05), (0.32, 0.32, 0.80)), "Body", light, 0.4, 0.16)
     # шея и воротник: пышный, но пряди лежат, а не торчат иглами
-    m.add(cone((0, 0.28, -1.0), (0, 0.50, -1.72), 0.74 * big, 0.56 * big), "Body", fur, 0.35, 0.06)
-    m.add(ell((0, 0.02, -1.42), (0.56 * big, 0.56 * big, 0.42)), "Body", light, 0.35, 0.10)
-    for z, cy, r0, r1, L, turn, n in ((-1.58, 0.44, 0.50, 0.92, 0.58, 0, 11), (-1.16, 0.26, 0.62, 1.06, 0.72, 16, 11), (-0.66, 0.16, 0.60, 0.98, 0.72, 0, 11)):
+    m.add(cone((0, 0.30, -1.02), (0, 0.86, -2.02), 0.60 * big, 0.44 * big), "Body", fur, 0.35, 0.06)
+    m.add(cone((0, -0.05, -1.30), (0, 0.45, -1.92), 0.42 * big, 0.32 * big), "Body", light, 0.35, 0.10)
+    for z, cy, r0, r1, L, turn, n in ((-1.72, 0.66, 0.38, 0.70, 0.56, 0, 11), (-1.30, 0.42, 0.48, 0.80, 0.66, 16, 11), (-0.78, 0.22, 0.46, 0.76, 0.66, 0, 11)):
         for j in range(n):
             t = 2 * np.pi * j / n + np.radians(turn)
-            up = np.cos(t)
-            if (z > -0.8 and up < 0.0) or (z == -1.16 and -0.75 < up < 0.1):
+            top = np.cos(t)
+            if (z > -0.9 and top < 0.0) or (z == -1.30 and -0.75 < top < 0.1):
                 continue  # на боку клок торчал бы из рёбер
-            q, wig = 0.80 if up < -0.2 else 1.0, 0.88 + 0.24 * ((j * 7) % 5) / 4
-            c = dark if up > 0.7 else (light if up < -0.35 else fur)
-            m.add(cone((np.sin(t) * r0, cy + up * r0, z), (np.sin(t) * r1 * q * big, cy + up * r1 * q * big, z + L * big * wig), 0.31, 0.03), "Body", c, 0.12, 0.07)
-    for i, z in enumerate((-0.6, -0.2, 0.2, 0.6)):  # загривок
-        m.add(cone((0, 0.62, z), (0, (0.98 - 0.05 * i) * (1.10 if leader else 1), z + 0.52), 0.24, 0.03), "Body", dark, 0.14, 0.08)
+            q, wig = 0.80 if top < -0.2 else 1.0, 0.88 + 0.24 * ((j * 7) % 5) / 4
+            c = dark if top > 0.7 else (light if top < -0.35 else fur)
+            m.add(cone((np.sin(t) * r0, cy + top * r0, z), (np.sin(t) * r1 * q * big, cy - 0.10 + top * r1 * q * big, z + L * big * wig), 0.26, 0.03), "Body", c, 0.12, 0.07)
+    for i, z in enumerate((-0.5, -0.15, 0.2, 0.55)):  # загривок
+        m.add(cone((0, 0.58, z), (0, (0.90 - 0.04 * i) * (1.08 if leader else 1), z + 0.50), 0.20, 0.03), "Body", dark, 0.14, 0.08)
     # голова клином: лоб, переносица с уступом, щёки
     m.add(ell((0, 0.66, -1.92), (0.50, 0.44, 0.56)), "Head", fur, 0.2, 0.05)
     m.add(rbox((0, 0.50, -2.52), (0.225, 0.185, 0.46), 0.15, rot(6)), "Head", fur, 0.16, 0.05)
@@ -448,7 +524,7 @@ def wolf(leader=False):
     m.pair(lambda s: cone((s * 0.36, 0.30, -1.95), (s * 0.58 * big, 0.00, -1.25), 0.25, 0.03), "Head", light, 0.12, 0.08)
     m.pair(lambda s: cone((s * 0.36, 0.76, -1.88), (s * 0.80 * big, 0.72, -1.38), 0.26, 0.03), "Head", fur, 0.12, 0.08)
     m.pair(lambda s: cone((s * 0.10, 0.800, -2.43), (s * 0.40, 0.915, -2.19), 0.080, 0.085), "Head", dark, 0.13, 0.03)  # надбровье
-    m.add(cone((0, 0.10, -1.75), (0, 0.15, -2.08), 0.26, 0.17), "Head", light, 0.10, 0.05)  # горло: сюда уходит челюсть
+    m.add(cone((0, 0.18, -1.70), (0, 0.20, -2.16), 0.30, 0.20), "Head", light, 0.12, 0.05)  # горло: сюда уходит челюсть
     m.add(ell((0, 0.605, -3.00), (0.135, 0.100, 0.095)), "Head", "17151b", 0.03, 0.008)
     # пасть: полость снизу морды, чтобы челюсть открывалась по-настоящему
     m.cut(rbox((0, 0.12, -2.52), (0.135, 0.235, 0.455), 0.09), 0.03)
@@ -457,29 +533,34 @@ def wolf(leader=False):
     for s in (1, -1):
         m.cut(flat_cone((s * 0.36, 1.05, -2.02), (s * 0.475, 1.50, -1.90), 0.155, 0.02, (s * 0.35, 0, -1), 0.45), 0.03)
     # хвост: опущен, пушистый к середине
-    m.add(cone((0, 0.42, 1.55), (0, 0.50, 2.25), 0.19, 0.31), "Tail", fur, 0.2, 0.08)
-    m.add(cone((0, 0.50, 2.25), (0, 0.34, 2.85), 0.33, 0.25), "Tail", fur, 0.2, 0.08)
-    m.add(cone((0, 0.34, 2.85), (0, 0.10, 3.38), 0.24, 0.03), "Tail", dark, 0.2, 0.12)
-    for a, z in ((40, 2.0), (-40, 2.0), (120, 2.1), (-120, 2.1), (180, 2.3), (0, 2.3)):
-        t = np.radians(a)
-        m.add(cone((np.sin(t) * 0.18, 0.48 + np.cos(t) * 0.18, z), (np.sin(t) * 0.36, 0.40 + np.cos(t) * 0.36, z + 0.62), 0.17, 0.02), "Tail", fur if a else dark, 0.14, 0.08)
-    # лапы: плечо и бедро, сухие голени, собранная стопа
-    m.pair(lambda s: ell((s * 0.54, -0.28, -1.08), (0.31, 0.68, 0.42)), "LegF*", fur, 0.28)
-    m.pair(lambda s: cone((s * 0.59, -0.7, -1.12), (s * 0.60, -1.20, -1.17), 0.235, 0.165), "LegF*", fur, 0.16, 0.08)
-    m.pair(lambda s: cone((s * 0.60, -1.20, -1.17), (s * 0.60, -1.90, -1.20), 0.165, 0.15), "LegF*", light, 0.12, 0.10)
-    m.pair(lambda s: ell((s * 0.54, -0.22, 1.10), (0.33, 0.70, 0.56)), "LegB*", fur, 0.28)
-    m.pair(lambda s: cone((s * 0.58, -0.62, 1.12), (s * 0.60, -1.28, 1.50), 0.27, 0.15), "LegB*", fur, 0.16, 0.08)
-    m.pair(lambda s: cone((s * 0.60, -1.30, 1.52), (s * 0.60, -1.90, 1.32), 0.145, 0.14), "LegB*", light, 0.10, 0.10)
-    m.pair(lambda s: cone((s * 0.62, -0.62, -0.92), (s * 0.64, -0.98, -0.66), 0.16, 0.02), "LegF*", fur, 0.14, 0.06)
-    m.pair(lambda s: cone((s * 0.62, -0.52, 1.42), (s * 0.64, -0.90, 1.74), 0.20, 0.02), "LegB*", fur, 0.16, 0.06)
-    for leg, z in (("LegF*", -1.30), ("LegB*", 1.17)):
-        m.pair(lambda s, z=z: ell((s * 0.60, -2.02, z - 0.02), (0.21, 0.15, 0.24)), leg, light, 0.08, 0.06)
-        for dx in (-0.145, 0, 0.145):
-            back = abs(dx) * 0.6
-            m.pair(lambda s, dx=dx, z=z, b=back: ell((s * 0.60 + dx, -2.08, z - 0.22 + b), (0.085, 0.12, 0.19)), leg, light, 0.02, 0.05)
-            m.pair(lambda s, dx=dx, z=z, b=back: cone((s * 0.60 + dx, -2.10, z - 0.35 + b), (s * 0.60 + dx, -2.17, z - 0.45 + b), 0.042, 0.012), leg, "2a2630", 0.0, 0.008)
+    m.add(cone((0, 0.36, 1.46), (0, 0.06, 2.15), 0.15, 0.25), "Tail", fur, 0.2, 0.08)
+    m.add(cone((0, 0.06, 2.15), (0, -0.22, 2.75), 0.27, 0.22), "Tail", fur, 0.2, 0.08)
+    m.add(cone((0, -0.22, 2.75), (0, -0.40, 3.30), 0.21, 0.03), "Tail", dark, 0.2, 0.12)
+    for a, z in ((40, 1.95), (-40, 1.95), (120, 2.05), (-120, 2.05), (180, 2.25), (0, 2.25)):
+        t, y = np.radians(a), 0.12 - 0.45 * (z - 1.95)
+        m.add(cone((np.sin(t) * 0.14, y + np.cos(t) * 0.14, z), (np.sin(t) * 0.28, y - 0.27 + np.cos(t) * 0.28, z + 0.56), 0.14, 0.02), "Tail", fur if a else dark, 0.14, 0.08)
+    # лапы по звеньям скелета: лопатка и плечо, предплечье, запястье; бедро, голень с коленом вперёд, скакательный сустав назад
+    J = {n: np.array(sk[n]) for n in sk if n[:-1] in ("Leg", "Shin", "Hock", "Paw")}
+    at = lambda n, s, dx=0.0, dy=0.0, dz=0.0: (s * (J[n][0] + dx), J[n][1] + dy, J[n][2] + dz)
+    m.pair(lambda s: ell(at("LegF", s, 0.0, 0.10, 0.02), (0.24, 0.56, 0.36), rot(-12)), "LegF*", fur, 0.30)
+    m.pair(lambda s: cone(at("LegF", s, 0.01, -0.15, 0.02), at("ShinF", s), 0.27, 0.205), "LegF*", fur, 0.18, 0.08)
+    m.pair(lambda s: cone(at("ShinF", s), at("HockF", s), 0.195, 0.125), "LegF*", fur, 0.12, 0.10)
+    m.pair(lambda s: cone(at("HockF", s), at("PawF", s), 0.130, 0.125), "LegF*", light, 0.10, 0.10)
+    m.pair(lambda s: ell(at("LegB", s, 0.02, -0.22, -0.10), (0.27, 0.58, 0.46), rot(-22)), "LegB*", fur, 0.30)
+    m.pair(lambda s: cone(at("ShinB", s, -0.01, 0.12, 0.10), at("ShinB", s, 0.0, -0.06, 0.02), 0.29, 0.22), "LegB*", fur, 0.18, 0.08)
+    m.pair(lambda s: cone(at("ShinB", s, 0.0, -0.05, 0.05), at("HockB", s), 0.235, 0.115), "LegB*", fur, 0.14, 0.08)
+    m.pair(lambda s: cone(at("HockB", s, 0, 0.03, 0.02), at("PawB", s), 0.118, 0.115), "LegB*", light, 0.08, 0.10)
+    m.pair(lambda s: cone(at("ShinF", s, 0.03, 0.12, 0.08), at("ShinF", s, 0.05, -0.20, 0.30), 0.13, 0.02), "LegF*", fur, 0.14, 0.06)
+    m.pair(lambda s: cone(at("ShinB", s, 0.02, 0.10, 0.45), at("ShinB", s, 0.03, -0.22, 0.72), 0.17, 0.02), "LegB*", fur, 0.16, 0.06)
+    for leg, n in (("LegF*", "PawF"), ("LegB*", "PawB")):
+        m.pair(lambda s, n=n: ell(at(n, s, 0, -0.09, -0.12), (0.175, 0.13, 0.22)), leg, light, 0.08, 0.06)
+        for dx in (-0.115, 0, 0.115):
+            back = abs(dx) * 0.7
+            m.pair(lambda s, dx=dx, n=n, b=back: ell(at(n, s, dx, -0.145, -0.31 + b), (0.070, 0.105, 0.165)), leg, light, 0.02, 0.05)
+            m.pair(lambda s, dx=dx, n=n, b=back: cone(at(n, s, dx, -0.16, -0.43 + b), at(n, s, dx, -0.225, -0.53 + b), 0.036, 0.010), leg, "2a2630", 0.0, 0.008)
 
     def paint(P, N, col, idx):
+        real, P = P, m.unplace(P, m.on(idx, "Head", "Ear"))
         x, y, z = P.T
         ax = np.abs(x)
         solid = m.of(idx, "2a2630", "17151b")
@@ -489,8 +570,8 @@ def wolf(leader=False):
         tone, id_ = tufts(around, z + 0.5 * np.abs(around - 0.5), 26, 0.42, 1, 1.25)
         t2, i2 = tufts(np.arctan2(x, y - 0.5) / (2 * np.pi) + 0.5, z * 0.9 + 0.35 * y, 26, 0.26, 2, 1.25)
         t3, i3 = tufts(np.arctan2(x, y - 0.4) / (2 * np.pi) + 0.5, z, 15, 0.40, 3, 1.25)
-        t4, i4 = tufts(ring(P, 0.6, np.where(z < 0, -1.15, 1.25)), -y, 14, 0.34, 4, 1.25)
-        for mask, t, i in ((head, t2, i2), (tail, t3, i3), (leg & (y < -0.62 + 0.3 * (id_ - 0.5)), t4, i4)):
+        t4, i4 = tufts(ring(P, 0.48, np.where(z < 0, -1.10, 1.45)), -y, 14, 0.34, 4, 1.25)
+        for mask, t, i in ((head, t2, i2), (tail, t3, i3), (leg & (y < -0.70 + 0.3 * (id_ - 0.5)), t4, i4)):
             tone, id_ = np.where(mask, t, tone), np.where(mask, i, id_)
         smooth_ = np.maximum(step(-2.25, -2.6, z) * head, step(-1.5, -1.8, y))  # морда и стопы гладкие
         tone = np.where(solid, 1, 1 + (tone - 1) * 0.78 * (1 - 0.85 * smooth_))
@@ -511,7 +592,7 @@ def wolf(leader=False):
         rim = step(1.0, 0.72, np.sqrt((q[:, 0] / 0.185) ** 2 + ((q[:, 1] - 0.3 * q[:, 0]) / 0.120) ** 2 + (q[:, 2] / 0.26) ** 2)) * head
         col = mix(col, "15131a", rim * 0.95)
         # край губы и нёбо
-        inside = np.stack([-f(P) for f, _ in m.cuts], 1)
+        inside = np.stack([-f(real) for f, _ in m.cuts], 1)
         lip = step(-0.045, -0.02, inside[:, 0]) * head * step(-2.12, -2.25, z)
         col = mix(col, "221820", lip)
         col = mix(col, "8c3a44", step(-0.012, 0.0, inside[:, 0]) * (ax < 0.10) * (N[:, 1] < -0.3) * head * (z < -2.2))
@@ -533,6 +614,7 @@ def wolf(leader=False):
     eyes.pair(lambda s: lens((s * 0.264, 0.715, -2.375), 0.165, 0.150, s * 20), "Head", amber, 0.0, 0.005)
 
     def eye(P, N, col, idx):
+        P = m.unplace(P, np.ones(len(P), bool))
         q = np.c_[np.abs(P[:, 0]), P[:, 1:]]
         at = v(0.30, 0.715, -2.53)
         col = mix(col, "8a4408" if not leader else "8a1808", step(0.085, 0.15, np.linalg.norm(q - at, axis=1)) * 0.8)
@@ -549,13 +631,14 @@ def wolf(leader=False):
         top.pair(lambda s, x=x: cone((s * x, 0.34, -2.905), (s * x, 0.255, -2.90), 0.028, 0.014), "Head", ivory, 0.0, 0.01)
     # нижняя челюсть: своя оболочка с языком, зубы сидят в ней
     jaw = m.part("Jaw", 760)
-    jaw.add(cone((0, 0.13, -1.92), (0, 0.205, -2.80), 0.225, 0.122), "Jaw", light, 0.05, 0.03)
+    jaw.add(cone((0, 0.18, -1.92), (0, 0.245, -2.80), 0.225, 0.122), "Jaw", light, 0.05, 0.03)
     for x, z, L in ((0, -2.42, 0.20), (-0.09, -2.26, 0.22), (0.09, -2.26, 0.22), (0, -2.10, 0.22)):  # борода
         jaw.add(cone((x, 0.08, z), (x * 1.5, -0.10, z + L), 0.10, 0.015), "Jaw", light, 0.06, 0.04)
     jaw.cut(lambda P: 0.27 - P[:, 1], 0.02)
     jaw.cut(rbox((0, 0.29, -2.45), (0.075, 0.075, 0.40), 0.04), 0.02)
 
     def chin(P, N, col, idx):
+        P = m.unplace(P, np.ones(len(P), bool))
         x, y, z = P.T
         gum = step(0.225, 0.25, y)
         hair = step(0.35, 0.75, np.sin(z * 30 + 14 * np.abs(x) + 5 * np.sin(y * 17))) * step(-2.72, -2.5, z)
@@ -576,19 +659,24 @@ def wolf(leader=False):
 # ---------------------------------------------------------------- кабан
 
 def boar():
-    bones = {"Body": (0, 0, 0), "Head": (0, 0.3, -1.5), "Jaw": (0, -0.15, -2.0)}
+    sk = BEASTS["boar"]
+    bones = {"Body": (0, 0, 0), "Head": sk["Head"], "Jaw": (0, -0.15, -2.0)}
     for s, lr in ((-1, "L"), (1, "R")):
-        bones["LegF" + lr] = (s * 0.7, -0.45, -1.2)
-        bones["LegB" + lr] = (s * 0.7, -0.45, 1.2)
-    m = Sculpt(bones, -2.05, 0.034, 8000)
-    m.beast_limbs(0.74, ((-1.15, -1.17), (-1.62, -1.2)), ((-1.15, 1.22), (-1.62, 1.2)))
+        for fb in "FB":
+            x, y, z = sk["Leg" + fb]
+            bones["Leg" + fb + lr] = (s * x, y, z)
+    m = Sculpt(bones, sk["ground"], 0.034, 8000, 0.22)
+    m.soft = 7
+    m.beast_skeleton(sk)
     fur, dark, light, pink = "95552f", "38201c", "cf9560", "ee9a8c"
-    m.add(ell((0, 0.35, -0.65), (1.20, 1.25, 1.25)), "Body", fur, 0.3)
-    m.add(ell((0, 0.05, 0.55), (1.08, 1.08, 1.35)), "Body", fur, 0.5)
-    m.add(ell((0, -0.35, 0.1), (0.85, 0.72, 1.35)), "Body", light, 0.3, 0.12)
+    # горб над лопатками, грудь бочкой, зад у́же и ниже
+    m.add(ell((0, 0.32, -0.72), (0.96, 1.14, 1.05)), "Body", fur, 0.3)
+    m.add(ell((0, 0.12, 0.25), (0.86, 0.92, 1.10)), "Body", fur, 0.5)
+    m.add(ell((0, 0.08, 1.02), (0.78, 0.80, 0.80)), "Body", fur, 0.45)
+    m.add(ell((0, -0.32, -0.1), (0.66, 0.60, 1.20)), "Body", light, 0.3, 0.12)
     # гребень щетины от лба до крестца
     for i, z in enumerate(np.linspace(-1.55, 1.35, 9)):
-        y = 1.42 - 0.13 * (z + 0.6) ** 2 * (0.55 if z > 0 else 1.0)
+        y = 1.36 - 0.15 * (z + 0.7) ** 2 * (0.85 if z > 0 else 1.0)
         L = 0.85 - 0.05 * abs(i - 2)
         for s in (-1, 0, 1):
             m.add(cone((s * 0.2, y - 0.25, z), (s * 0.42, y + 0.42 * L, z + 0.62 * L), 0.24, 0.03), "Body", dark, 0.08, 0.06)
@@ -605,24 +693,30 @@ def boar():
     m.pair(lambda s: cone((s * 0.62, 0.72, -1.80), (s * 1.12, 1.12, -1.62), 0.27, 0.05), "Head", fur, 0.08, 0.05)
     for x, y in ((0.0, 0.88), (0.24, 0.84), (-0.24, 0.84)):  # чуб
         m.add(cone((x, y - 0.12, -2.0), (x * 1.7, y + 0.42, -1.75), 0.2, 0.03), "Head", dark, 0.08, 0.05)
-    # короткие мощные ноги с копытами
-    m.pair(lambda s: ell((s * 0.74, -0.35, -1.08), (0.48, 0.80, 0.58)), "LegF*", fur, 0.22)
-    m.pair(lambda s: cone((s * 0.74, -0.8, -1.15), (s * 0.74, -1.65, -1.2), 0.36, 0.25), "LegF*", fur, 0.12, 0.08)
-    m.pair(lambda s: ell((s * 0.74, -0.35, 1.10), (0.50, 0.82, 0.66)), "LegB*", fur, 0.22)
-    m.pair(lambda s: cone((s * 0.74, -0.8, 1.22), (s * 0.74, -1.65, 1.2), 0.36, 0.25), "LegB*", fur, 0.12, 0.08)
-    for leg, z in (("LegF*", -1.24), ("LegB*", 1.16)):
-        for dx in (-0.13, 0.13):
-            m.pair(lambda s, dx=dx, z=z: cone((s * 0.74 + dx, -1.70, z), (s * 0.74 + dx, -1.92, z - 0.12), 0.16, 0.17), leg, "2e2226", 0.02, 0.02)
+    # короткие мощные ноги с копытами, по звеньям скелета
+    J = {n: np.array(sk[n]) for n in sk if n[:-1] in ("Leg", "Shin", "Hock", "Paw")}
+    at = lambda n, s, dx=0.0, dy=0.0, dz=0.0: (s * (J[n][0] + dx), J[n][1] + dy, J[n][2] + dz)
+    m.pair(lambda s: ell(at("LegF", s, 0.02, 0.0, 0.0), (0.40, 0.76, 0.52), rot(-10)), "LegF*", fur, 0.28)
+    m.pair(lambda s: cone(at("LegF", s, 0.01, -0.25, 0.02), at("ShinF", s), 0.38, 0.29), "LegF*", fur, 0.18, 0.08)
+    m.pair(lambda s: cone(at("ShinF", s), at("HockF", s), 0.28, 0.185), "LegF*", fur, 0.12, 0.08)
+    m.pair(lambda s: cone(at("HockF", s), at("PawF", s), 0.185, 0.165), "LegF*", dark, 0.10, 0.10)
+    m.pair(lambda s: ell(at("LegB", s, 0.02, -0.25, -0.08), (0.40, 0.72, 0.60), rot(-18)), "LegB*", fur, 0.28)
+    m.pair(lambda s: cone(at("ShinB", s, -0.02, 0.10, 0.08), at("ShinB", s), 0.38, 0.29), "LegB*", fur, 0.18, 0.08)
+    m.pair(lambda s: cone(at("ShinB", s, 0, 0, 0.03), at("HockB", s), 0.29, 0.165), "LegB*", fur, 0.12, 0.08)
+    m.pair(lambda s: cone(at("HockB", s), at("PawB", s), 0.165, 0.155), "LegB*", dark, 0.08, 0.10)
+    for leg, n in (("LegF*", "PawF"), ("LegB*", "PawB")):
+        for dx in (-0.095, 0.095):
+            m.pair(lambda s, dx=dx, n=n: cone(at(n, s, dx, 0.02, -0.02), at(n, s, dx, -0.145, -0.16), 0.115, 0.135), leg, "2e2226", 0.02, 0.02)
     # клочья шерсти: щёки, грудь, локти, бёдра
     m.pair(lambda s: cone((s * 0.72, 0.0, -1.95), (s * 1.12, -0.32, -1.45), 0.28, 0.03), "Head", dark, 0.08, 0.05)
     m.pair(lambda s: cone((s * 0.62, -0.32, -1.95), (s * 0.88, -0.70, -1.5), 0.26, 0.03), "Head", dark, 0.08, 0.05)
     for z in (-1.35, -0.95):
         m.add(cone((0, -0.55, z), (0, -1.15, z + 0.35), 0.3, 0.03), "Body", light, 0.1, 0.06)
-    m.pair(lambda s: cone((s * 0.88, -0.75, -0.75), (s * 0.98, -1.25, -0.35), 0.24, 0.03), "LegF*", dark, 0.08, 0.05)
-    m.pair(lambda s: cone((s * 0.88, -0.65, 1.55), (s * 0.98, -1.1, 2.0), 0.26, 0.03), "LegB*", dark, 0.08, 0.05)
+    m.pair(lambda s: cone((s * 0.72, -0.78, -0.74), (s * 0.80, -1.10, -0.42), 0.18, 0.03), "LegF*", dark, 0.08, 0.05)
+    m.pair(lambda s: cone((s * 0.68, -0.50, 1.35), (s * 0.76, -0.86, 1.68), 0.20, 0.03), "LegB*", dark, 0.08, 0.05)
     # хвостик
-    m.add(cone((0, 0.45, 1.75), (0.1, 0.35, 2.2), 0.11, 0.07), "Body", fur, 0.08)
-    m.add(cone((0.1, 0.35, 2.2), (0.05, 0.05, 2.45), 0.14, 0.03), "Body", dark, 0.05)
+    m.add(cone((0, 0.42, 1.66), (0.1, 0.30, 2.1), 0.11, 0.07), "Body", fur, 0.08)
+    m.add(cone((0.1, 0.30, 2.1), (0.05, 0.0, 2.35), 0.14, 0.03), "Body", dark, 0.05)
 
     def paint(P, N, col, idx):
         ax = np.c_[np.abs(P[:, 0]), P[:, 1:]]
@@ -633,7 +727,7 @@ def boar():
         tone, id_ = tufts(np.arctan2(x, y - 0.1) / (2 * np.pi) + 0.5, z + 0.9 * np.abs(np.arctan2(x, y) / (2 * np.pi)), 26, 0.42, 1, 1.1, 4.0)
         head, leg = m.on(idx, "Head"), m.on(idx, "Leg")
         t2, i2 = tufts(np.arctan2(x, y - 0.1) / (2 * np.pi) + 0.5, z * 0.9 - 0.2 * np.abs(x), 20, 0.28, 2)
-        t3, i3 = tufts(ring(P, 0.74, np.where(z < 0, -1.15, 1.15)), -y, 13, 0.32, 3)
+        t3, i3 = tufts(ring(P, 0.64, np.where(z < 0, -1.05, 1.35)), -y, 13, 0.32, 3)
         for mask, t, i in ((head, t2, i2), (leg, t3, i3)):
             tone, id_ = np.where(mask, t, tone), np.where(mask, i, id_)
         tone = np.where(bare, 1, 1 + (tone - 1) * (1 - 0.6 * step(-2.55, -2.85, z)))
@@ -1087,7 +1181,14 @@ def write_glb(path, m, V, F, N, UV, J, W, img):
     parent = {n: ("Head" if n.startswith("Ear") or n == "Jaw" else "Body") for n in names if n != "Body"}
     parent.update({new: old for old, new, *_ in m.limbs})
     parent.update(m.up)
-    if "Chest" in names:  # голова и передние лапы держатся за грудь, хвост и задние — за таз
+    if "Neck" in names:
+        parent["Neck"], parent["Head"] = "Chest", "Neck"
+        for n in names:
+            if n.startswith("LegF"):
+                parent[n] = "Chest"
+            elif n == "Tail" or n.startswith("LegB"):
+                parent[n] = "Hips"
+    elif "Chest" in names:  # голова и передние лапы держатся за грудь, хвост и задние — за таз
         for n in names:
             if n == "Head" or n.startswith("LegF"):
                 parent[n] = "Chest"
@@ -1177,6 +1278,9 @@ def main():
             on = ids == i
             J[on], W[on] = q.weights(V[on])
             N[on] = q.grad(V[on])
+        if m.soft:
+            _, weld = np.unique(np.round(V, 4), axis=0, return_inverse=True)
+            J, W = m.spread(F, J, W, weld.ravel(), ids == 0)
         d = os.path.join(a.out, name)
         os.makedirs(d, exist_ok=True)
         write_glb(os.path.join(d, "model.glb"), m, V, F, N, UV, J, W, img)

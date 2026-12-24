@@ -92,6 +92,9 @@ if KIND ~= "Golem" and KIND ~= "Troll" then
 			b.WorldCFrame = rest[name]
 			b.Parent = part
 			bones[name] = b
+		else -- кость стоит по анатомии, сустав каркаса рядом: движение у них общее
+			rest[name] = body.CFrame * CFrame.new(at * s) * rest[name].Rotation
+			bones[name].WorldCFrame = rest[name]
 		end
 		print(string.format("SKEL %s %s %.3f %.3f %.3f", name, sk.up[name], at.X, at.Y, at.Z))
 	end

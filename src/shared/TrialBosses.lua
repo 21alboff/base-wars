@@ -171,11 +171,18 @@ local JOINTS = {
 	troll = { Head = { "Body", 0, 2, -0.5 }, ArmL = { "Body", -2.6, 1.5, 0 }, ArmR = { "Body", 2.6, 1.5, 0 },
 		LegL = { "Body", -1, -1.8, 0 }, LegR = { "Body", 1, -1.8, 0 } },
 }
-JOINTS.wolf.Head = { "Body", 0, 0.3, -1.5 }
-JOINTS.boar.Head = { "Body", 0, 0.3, -1.5 }
-JOINTS.wolf.Tail = { "Body", 0, 0.5, 1.6 }
-JOINTS.wolf.EarL = { "Head", -0.35, 1.05, -1.9 }
-JOINTS.wolf.EarR = { "Head", 0.35, 1.05, -1.9 }
+-- звери: те же точки, что в BeastPose и BEASTS (tools/hdcloud/creep_sculpt.py)
+JOINTS.wolf.Head = { "Body", 0, 0.80, -1.98 }
+JOINTS.boar.Head = { "Body", 0, 0.30, -1.55 }
+JOINTS.wolf.Tail = { "Body", 0, 0.40, 1.50 }
+JOINTS.wolf.EarL = { "Head", -0.3325, 1.3675, -2.281 }
+JOINTS.wolf.EarR = { "Head", 0.3325, 1.3675, -2.281 }
+for look, at in pairs({ wolf = { F = { 0.44, -0.16, -1.10 }, B = { 0.40, 0.20, 1.05 } }, boar = { F = { 0.58, -0.22, -1.02 }, B = { 0.52, 0.05, 1.02 } } }) do
+	for fb, p in pairs(at) do
+		JOINTS[look]["Leg" .. fb .. "L"] = { "Body", -p[1], p[2], p[3] }
+		JOINTS[look]["Leg" .. fb .. "R"] = { "Body", p[1], p[2], p[3] }
+	end
+end
 
 -- Детали без своего сустава держатся за эти; остальные — за туловище
 TrialBosses.ATTACH = {
@@ -394,8 +401,8 @@ end
 -- у копии в показе, на EYES_AT пропадают. body — место туловища стоящего; name — имя модели (TrialBosses.model).
 local rgb = Color3.fromRGB
 local LIDS = { -- глаз: в сторону, вверх, вперёд; размер века; цвет
-	Creep_Wolf = { 0.27, 0.72, -2.36, 0.4, rgb(112, 122, 140) },
-	Creep_WolfLeader = { 0.27, 0.72, -2.36, 0.4, rgb(66, 62, 74) },
+	Creep_Wolf = { 0.257, 1.054, -2.718, 0.38, rgb(112, 122, 140) },
+	Creep_WolfLeader = { 0.257, 1.054, -2.718, 0.38, rgb(66, 62, 74) },
 	Creep_Boar = { 0.5, 0.46, -2.5, 0.56, rgb(132, 70, 34) },
 	Creep_Troll = { 0.46, 3.05, -1.66, 0.66, rgb(78, 140, 38) },
 }
