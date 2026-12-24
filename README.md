@@ -80,7 +80,11 @@ src/client/HitPunch.lua            — сочное попадание: бела
 src/client/SkillShow.lua           — постановка каждой способности трёх классов и ударов серии; ролики без Studio: node tests/preview/skillshow.mjs папка
 src/shared/WalkBob.lua             — покачивание камеры в такт шагам, при беге сильнее; числа — Config.Graphics.WalkBob, прикладывает CombatFeel (проверяет tests/walkbob.luau)
 src/shared/LevelUpRules.lua        — показ опыта и нового уровня героя: наполнение полоски, пауза перед взрывом, прибавка (проверяет tests/levelup.luau)
-src/client/XpShow.lua              — опыт, каким его видит игрок: ждёт шарики и праздник; окно выбора усиления открывается после него
+src/client/XpShow.lua              — опыт, каким его видит игрок: ждёт шарики и праздник; шар уровня зовёт прокачаться после него
+src/client/LevelOrb.lua            — шар уровня слева от здоровья: жидкость поднимается с опытом, при новом уровне сияет и ждёт нажатия
+src/client/UpgradeWindow.lua       — окно уточнения: варианты, живой показ, описание (Config.SkillInfo), «Прокачать» и «Отменить»
+src/client/SkillDemo.lua           — живой показ способности в окне: свой герой, оружие, волк и скелеты в ViewportFrame
+src/shared/SkillDemos.lua          — сцены показа всех 24 способностей и ударов: кто где стоит и что летит (проверка: tests/skilldemos.luau, картинки: tests/preview/skilldemos.mjs)
 src/client/LevelUpFX.client.lua    — шарики опыта, свечение, конфетти, надпись «УРОВЕНЬ N!» и прибавка; столб света и кольца — LevelShow.lua (проверка: render.py levelup)
 src/shared/DamageJuice.lua         — счёт сочного урона: спад полоски и белый кусок, цвет по остатку, дуга, размер и свободное место цифры (проверяет tests/damagejuice.luau)
 src/client/HealthJuice.lua         — живая полоска здоровья, одна на всех: своя (SkillsUI), существа и чужие герои (CreepBars), босс Арены (TrialBoss), армия и башни (ArmyBars)

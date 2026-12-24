@@ -223,6 +223,7 @@ TweenInfo = { new = function() return {} end }
 NumberSequence = { new = function() return {} end }
 NumberSequenceKeypoint = { new = function() return {} end }
 ColorSequence = { new = function() return {} end }
+ColorSequenceKeypoint = { new = function() return {} end }
 NumberRange = { new = function() return {} end }
 local V2MT = { __typename = "Vector2" }
 V2MT.__index = V2MT
@@ -608,6 +609,9 @@ function Instance.new(className, parent)
 		t.CanCollide = true
 		t.Shape = Enum.PartType.Block
 		t.Material = Enum.Material.Plastic
+	end
+	if className == "ViewportFrame" then
+		t.AbsoluteSize = Vector2.new(320, 200)
 	end
 	if className == "Humanoid" then
 		t.HipHeight = 0 -- как в Roblox: всегда число

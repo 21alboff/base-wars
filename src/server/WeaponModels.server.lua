@@ -3,7 +3,7 @@
 -- не видит, поэтому каждая часть Weapon_* копируется в ReplicatedStorage.WeaponModels: рамка части — кулак героя
 -- в нуле, ось оружия +Y (размеры — Shared.WeaponShapes). Надевает их на оружие WeaponLook.client.lua.
 -- Так же раздаются модели скелета и костяной стены Necro_* (Shared.NecroShapes, надевает NecroLook.client.lua),
--- птицы лобби Bird_* (Shared.BirdShapes, двигает LobbyLife.client.lua)
+-- птицы лобби Bird_* (Shared.BirdShapes, двигает LobbyLife.client.lua), волк Creep_Wolf (показы способностей, SkillDemo)
 -- и камни с клыками для ударов Fx_* (Shared.FxShapes, ставит StrikeFx).
 -- Кочки луговой травы Meadow_* попадают в ReplicatedStorage.GrassModels вместо запасных шаблонов (ставит Grass.client.lua).
 -- Оружие арены Arena_Arms_* уходит в ReplicatedStorage.ArenaArms (Shared.ArenaWeapons): его видно в окне оружейной.
@@ -25,6 +25,8 @@ end
 for name, shape in pairs(require(Shared:WaitForChild("BirdShapes"))) do
 	Shapes[name] = shape
 end
+-- волк для показов способностей в окне прокачки (SkillDemo): живые существа к телефону подгружаются не всегда
+Shapes.Creep_Wolf = require(Shared:WaitForChild("CreepShapes")).Creep_Wolf
 
 local out = Instance.new("Folder")
 out.Name = "WeaponModels"
