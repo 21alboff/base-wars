@@ -89,7 +89,8 @@ end
 
 -- Следующая цель после квеста: первое непостроенное здание, оно же самое дешёвое. nil, если построено всё.
 -- castle — ответ Economy.castle, priceOf(id) — цена. kind: "build" — монет хватает, "collect" — пора собрать доход,
--- "wait" — копим; hours — через сколько часов хватит вместе с тем, что лежит в зданиях
+-- "wait" — копим; hours — через сколько часов хватит вместе с тем, что лежит в зданиях. Склад не бесконечный: если
+-- и полного склада мало, то fill — сколько монет он отдаст, hours — когда наполнится, left — сколько ещё не хватит потом
 function HomeQuest.goal(plots, built, castle, priceOf)
 	local plot, done = nil, 0
 	for _, p in ipairs(plots) do
@@ -111,7 +112,12 @@ function HomeQuest.goal(plots, built, castle, priceOf)
 		g.kind = "collect"
 	else
 		g.kind = "wait"
-		g.hours = castle.rate > 0 and math.ceil((g.missing - castle.stored) / castle.rate) or 0
+		local want = g.missing
+		if castle.cap > 0 and castle.cap < g.missing then
+			want = castle.cap
+			g.fill, g.left = castle.cap, g.missing - castle.cap
+		end
+		g.hours = castle.rate > 0 and math.ceil((want - castle.stored) / castle.rate) or 0
 	end
 	return g
 end

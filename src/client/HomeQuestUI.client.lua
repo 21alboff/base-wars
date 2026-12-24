@@ -275,9 +275,12 @@ local function donePage()
 	local first = land.plots[1]
 	local data = ProfileClient.profile
 	local offer = first and data and Economy.plotOffer(data, myRace(), land.plots, first.id)
-	local paid = offer and Economy.castle(data, myRace(), math.floor(workspace:GetServerTimeNow())).coins >= offer.price
-	return { "Замок работает", string.format("Лесопилка и каменоломня приносят по %d монеты в час, даже когда вас нет. Склад держит доход за %d часов.\n\n"
-		.. "На острове появились таблички: это места под здания.%s", Economy.Producers.sawmill.rate, Economy.StorageHours[1],
+	local c = data and Economy.castle(data, myRace(), math.floor(workspace:GetServerTimeNow()))
+	local paid = offer and c.coins >= offer.price
+	-- числа настоящие: доход и склад растут от зданий и покупок в лавке
+	return { "Замок работает", "Лесопилка и каменоломня приносят монеты, даже когда вас нет. " .. (c and c.rate > 0
+		and string.format("Доход замка: %d в час. Склад держит доход за %d ч, это %d монет.", c.rate, c.cap // c.rate, c.cap) or "Собирайте их почаще.") .. string.format("\n\n"
+		.. "На острове появились таблички: это места под здания.%s",
 		not offer and "" or paid and string.format(" В казне хватает на первое: %s, %d монет.", first.name, offer.price)
 			or string.format(" Самое дешёвое: %s, %d монет.", first.name, offer.price)), { "Отлично", close } }
 end
@@ -564,7 +567,8 @@ local function goalTask(data, base)
 	if g.kind == "build" then
 		t.text = string.format("%s: монет хватает, постройте за %d", g.plot.name, g.price)
 	else
-		t.text = string.format("%s: %d из %d монет, хватит через %d ч", g.plot.name, g.coins, g.price, g.hours)
+		t.text = g.fill and string.format("%s: %d из %d. Через %d ч соберите %d, потом ещё %d", g.plot.name, g.coins, g.price, g.hours, g.fill, g.left)
+			or string.format("%s: %d из %d монет, хватит через %d ч", g.plot.name, g.coins, g.price, g.hours)
 		t.near = g.plot.id
 	end
 	local p = g.plot

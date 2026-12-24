@@ -87,8 +87,12 @@ do
 		return Quest.goal(plots, built, { coins = coins, stored = stored, cap = 48, rate = 6 }, price)
 	end
 	local g = goal({}, 0, 0)
-	check(g.kind == "wait" and g.plot.id == "a" and g.missing == 120 and g.hours == 20 and g.done == 0 and g.all == 2, "копим на первое здание")
+	check(g.kind == "wait" and g.plot.id == "a" and g.missing == 120 and g.hours == 8 and g.fill == 48 and g.left == 72 and g.done == 0 and g.all == 2, "копим на первое здание")
 	check(goal({}, 100, 20).kind == "collect" and goal({}, 0, 24).kind == "collect" and goal({}, 100, 10).kind == "wait", "когда собирать доход")
+	g = goal({}, 80, 10)
+	check(g.kind == "wait" and g.hours == 5 and g.fill == nil, "хватит одного склада: обещан точный срок")
+	g = goal({}, 72, 0)
+	check(g.hours == 8 and g.fill == nil, "ровно полный склад")
 	check(goal({}, 120, 48).kind == "build" and goal({ a = true }, 120, 0).plot.id == "b", "монет хватает, потом следующее")
 	check(goal({ a = true, b = true }, 0, 0) == nil, "всё построено")
 end
