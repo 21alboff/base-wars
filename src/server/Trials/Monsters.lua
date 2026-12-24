@@ -761,11 +761,15 @@ local function stalk(m, on)
 	end
 end
 
+local function running(hero)
+	local v = hero.root.AssemblyLinearVelocity
+	return v ~= nil and flat(v).Magnitude > 6
+end
+
 -- У стоящего героя сбавляет ход: раньше влетал в замах на полной скорости и вставал как вкопанный.
 -- За убегающим гонится в полную силу, иначе от волка можно просто уйти
 local function ease(hero, dist)
-	local v = hero.root.AssemblyLinearVelocity
-	if v and flat(v).Magnitude > 6 then
+	if running(hero) then
 		return 1
 	end
 	return math.clamp((dist - 3) / 6, 0.45, 1)
@@ -827,15 +831,38 @@ local function juke(m, now, hero, away, dist)
 	end
 end
 
+-- Замахнувшись на бегущего, волк через раз бежит за ним и встаёт только перед самым укусом: раньше его можно было
+-- водить кругами без риска. Рывок и спринт по-прежнему уводят из-под укуса
+local CHASE, CHASE_STOP = 1.45, 0.1 -- доля скорости; за столько до укуса уже не догоняет
+local CHASE_MAX = 19 -- герой быстрее: это спринт или рывок
+local function chases(m, hero)
+	return m.spec.look == "wolf" and m.attacks % 2 == 1 and running(hero) and flat(hero.root.AssemblyLinearVelocity).Magnitude < CHASE_MAX
+end
+local function chase(m, now, hero)
+	if not m.chasing then
+		return
+	end
+	if now < m.windupUntil - CHASE_STOP and chases(m, hero) then
+		pace(m, CHASE)
+		m.hum:MoveTo(inside(m, hero.root.Position, true))
+	else
+		m.chasing = false
+		m.hum:MoveTo(m.root.Position)
+	end
+end
+
 local SWEEP_BACK = 1 -- удар по дуге достаёт и чуть позади великана, метка это показывает
 
 local function startAttack(m, now, hero)
 	local spec = m.spec
 	local pos = m.root.Position
-	m.hum:MoveTo(pos)
 	m.head.Color = Color3.fromRGB(200, 60, 50)
 	local ground = m.floorY + 0.15
 	m.attacks += 1
+	m.chasing = chases(m, hero)
+	if not m.chasing then
+		m.hum:MoveTo(pos)
+	end
 	m.bite = nil
 	m.strikePos = pos -- удар придёт туда, где нарисована метка
 	if spec.behavior == "charge" then
@@ -1020,6 +1047,8 @@ function Monsters.think(m, now, heroes, api)
 			m.bite = nil
 			stopWindup(m)
 			finishAttack(m, now, hero, heroes, api)
+		else
+			chase(m, now, hero)
 		end
 		return
 	end

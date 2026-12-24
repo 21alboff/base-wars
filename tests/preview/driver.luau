@@ -4620,6 +4620,69 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			M.think(wolf, wolf.windupUntil + 0.01, { hero("b", 2) }, api)
 			check("новый замах: укус достаётся тому, кто его видел", #hits == 1 and hits[1] == "b")
 			M.destroy(wolf)
+			-- волк и герой, который 40 с ходит кругами радиусом 20: ходока волк иногда достаёт, спринт и рывок уводят
+			local function rounds(speed, dodge)
+				local w, t0 = beast("Wolf"), os.clock() + 50
+				w.root.CFrame = CFrame.new(20, w.root.Position.Y, 1495)
+				w.leash, w.center = nil, nil
+				local a, swings, seen, vel = 0, 0, nil, Vector3.zero
+				for i = 0, 1200 do
+					local now = t0 + i / 30
+					local late = dodge and w.windupUntil and w.windupUntil - now < 0.3
+					local v = late and 45 or speed
+					a += v / 30 / 20
+					local h = { player = "a", root = { Position = Vector3.new(20 * math.cos(a), w.root.Position.Y, 1500 + 20 * math.sin(a)),
+						AssemblyLinearVelocity = Vector3.new(-math.sin(a), 0, math.cos(a)) * v } }
+					if i % 3 == 0 then
+						M.think(w, now, { h }, api)
+					end
+					if w.windupUntil and w.windupUntil ~= seen then
+						seen, swings = w.windupUntil, swings + 1
+					end
+					local goal, at = rawget(w.hum, "__moveTo"), w.root.Position
+					local d = goal and Vector3.new(goal.X - at.X, 0, goal.Z - at.Z) or Vector3.zero
+					local want = d.Magnitude > 0.3 and d.Unit * w.hum.WalkSpeed or Vector3.zero
+					vel = vel:Lerp(want, 0.35)
+					w.root.CFrame = CFrame.new(at + vel / 30)
+				end
+				M.destroy(w)
+				return #hits, swings
+			end
+			-- герой стоял рядом и на замахе побежал прочь: сколько укусов из шести его достали
+			local function leave(speed)
+				local n = 0
+				for k = 1, 6 do
+					local w, t0 = beast("Wolf"), os.clock() + 90 + k * 9
+					w.root.CFrame, w.attacks = CFrame.new(0, w.root.Position.Y, 1504), k
+					local z, vel = 1500, Vector3.zero
+					for i = 0, 45 do
+						local v = w.windupUntil and speed or 0
+						z -= v / 30
+						if i % 3 == 0 then
+							M.think(w, t0 + i / 30, { { player = "a", root = { Position = Vector3.new(0, w.root.Position.Y, z), AssemblyLinearVelocity = Vector3.new(0, 0, -v) } } }, api)
+						end
+						if #hits > 0 then
+							n += 1
+							break
+						end
+						local goal, at = rawget(w.hum, "__moveTo"), w.root.Position
+						local d = goal and Vector3.new(goal.X - at.X, 0, goal.Z - at.Z) or Vector3.zero
+						vel = vel:Lerp(d.Magnitude > 0.3 and d.Unit * w.hum.WalkSpeed or Vector3.zero, 0.35)
+						w.root.CFrame = CFrame.new(at + vel / 30)
+					end
+					M.destroy(w)
+				end
+				return n
+			end
+			local stay, off, sprint = leave(0), leave(16), leave(21.6)
+			print(string.format("-- герой уходит от замаха: стоит — %d из 6, шагом — %d, спринтом — %d", stay, off, sprint))
+			check("от замаха: стоящего кусает всегда, спринт спасает", stay == 6 and sprint == 0)
+			local walk, walkSwings = rounds(16)
+			local fast, fastSwings = rounds(21.6)
+			local dash, dashSwings = rounds(16, true)
+			print(string.format("-- волк за бегущим 40 с: шагом %d из %d, спринтом %d из %d, с рывком %d из %d", walk, walkSwings, fast, fastSwings, dash, dashSwings))
+			check("волк иногда достаёт идущего кругами", walk > 0 and walk < walkSwings)
+			check("рывок и спринт уводят от волка", dash == 0 and fast <= 1)
 		end
 
 		-- Арка 2: время вышло
