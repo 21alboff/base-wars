@@ -18,6 +18,16 @@ check(C.nextCombo(2, 0.5) == 3, "третий удар серии")
 check(C.nextCombo(3, 0.5) == 1, "после третьего снова первый")
 check(C.nextCombo(2, H.light.comboWindow + 0.01) == 1, "серия сбрасывается после паузы")
 
+-- Отменённый замах не сдвигает серию: после отмены второго удара снова идёт второй, как на сервере
+local series = C.newSeries()
+check(series.swing(10) == 1 and series.swing(10.45) == 2, "серия считает удары")
+series.cancel(10.45)
+check(series.swing(10.8) == 2, "отменённый удар не засчитан")
+series.cancel(10.45)
+check(series.swing(11.25) == 3, "поздняя отмена старого замаха новый удар не трогает")
+series.cancel(11.25)
+check(series.swing(11.25 + H.light.comboWindow) == 1, "после отмены пауза считается от прошлого настоящего удара")
+
 -- Урон: третий удар 150%, в падении +50% и признак крита
 check(C.damage(12, "light", 1, false) == 12, "обычный удар 12")
 check(C.damage(12, "light", 3, false) == 18, "третий удар 18")

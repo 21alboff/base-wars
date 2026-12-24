@@ -666,8 +666,7 @@ end)
 ------------------------------------------------------------------
 -- Удары
 ------------------------------------------------------------------
-local combo = 0
-local lastAttack = -math.huge
+local series = Rules.newSeries()
 local busyUntil = 0
 
 local function isFalling()
@@ -700,19 +699,12 @@ local function lightAttack()
 		return
 	end
 	attackQueued = false
-	local prevCombo, prevAttack = combo, lastAttack
-	if now - lastAttack <= H.light.comboWindow then
-		combo = combo % #H.light.mults + 1
-	else
-		combo = 1
-	end
-	lastAttack = now
+	local index = series.swing(now)
 	local lightTime = H.light.time * (player:GetAttribute("AttackSpeed") or 1) -- Ловкость бьёт серию быстрее
 	busyUntil = now + lightTime
-	local swing = SWINGS[combo]
+	local swing = SWINGS[index]
 	local staff = weapon() ~= nil
 	softAim()
-	local index = combo
 	local body = bodyStrike(index)
 	if body then
 		-- тело ведёт SkillAction
@@ -726,11 +718,7 @@ local function lightAttack()
 	local gen = inputGen
 	task.delay(H.light.hitDelay, function()
 		if not alive() or gen ~= inputGen then
-			-- после сброса жестов (меню, фокус, смерть) замах не бьёт. Сервер о нём не узнал, поэтому и счёт серии
-			-- возвращаем: иначе здесь был бы третий удар, а на сервере второй (отчёт dot 199)
-			if lastAttack == now then
-				combo, lastAttack = prevCombo, prevAttack
-			end
+			series.cancel(now) -- после сброса жестов (меню, фокус, смерть) замах не бьёт, и сервер о нём не узнал
 			return
 		end
 		local targets = findTargets()

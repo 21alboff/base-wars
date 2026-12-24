@@ -755,6 +755,103 @@ SCENARIOS["погиб, пока грузился мир"] = function()
 	check("прежний перенос его не тронул", math.abs(old.PrimaryPart.Position.X) > 400)
 end
 
+-- Проверки dot (отчёт 228): защита в Heroes есть, без неё сценарии падают
+SCENARIOS["два переноса закончились наоборот"] = function()
+	startServer("lobby")
+	local a = enter(1)
+	advance(5)
+	local loads = { 5, 1 } -- первый перенос грузит мир дольше второго
+	rawset(a, "RequestStreamAroundAsync", function()
+		task.wait(table.remove(loads, 1) or 0)
+	end)
+	local Heroes = require("Heroes")
+	local first, second = CFrame.new(100, 50, 0), CFrame.new(-100, 50, 0)
+	task.spawn(Heroes.teleport, a, first)
+	advance(0.5)
+	task.spawn(Heroes.teleport, a, second)
+	advance(2)
+	local root = a.Character.PrimaryPart
+	check("герой во второй точке", (root.Position - second.Position).Magnitude < 1)
+	advance(5)
+	check("первый перенос его не вернул", #loads == 0 and (root.Position - second.Position).Magnitude < 1)
+	check("отметка переноса снята", a:GetAttribute("Teleporting") == nil)
+end
+
+SCENARIOS["старый отсчёт возрождения"] = function()
+	startServer("room")
+	local data = ticket("duel", { { 1 }, { 2 } })
+	local a = enter(1, { data = data })
+	enter(2, { data = data })
+	check("матч начался", until_(playing, 60))
+	check("первый ход", workspace:GetAttribute("BattleTurn") == 1)
+	local loaded = 0
+	rawset(a, "LoadCharacter", function()
+		loaded += 1
+		giveBody(a)
+	end)
+	local function die()
+		local hum = a.Character:FindFirstChildOfClass("Humanoid")
+		hum.Health = 0
+		fire(hum.Died)
+	end
+	local rules = require("HeroCombat").new(Config)
+	die()
+	advance(2)
+	check("ещё ждёт", loaded == 0)
+	workspace:SetAttribute("BattleTurn", 2)
+	advance(0.5)
+	check("новый ход возродил", loaded == 1)
+	die()
+	advance(rules.respawnDelay(1)) -- отсчёт первой смерти за это время кончился
+	check("старый отсчёт не возродил", loaded == 1)
+	advance(rules.respawnDelay(2) - rules.respawnDelay(1) - 0.5)
+	check("раньше срока не возродился", loaded == 1)
+	advance(1)
+	check("возродился по своему отсчёту", loaded == 2)
+end
+
+SCENARIOS["Чародейский клинок считает взмахи"] = function()
+	startServer("lobby")
+	local a = enter(1)
+	advance(5)
+	local Heroes, Creeps = require("Heroes"), require("Creeps")
+	a:SetAttribute("HeroClass", "mage")
+	a:SetAttribute("Skill_E", "C")
+	local pack = nil
+	for _, m in ipairs(Creeps.inRadius(Vector3.zero, 1e4)) do
+		local near = Creeps.inRadius(Creeps.get(m).root.Position, 8)
+		if #near >= 2 then
+			pack = near
+			break
+		end
+	end
+	check("стая нашлась", pack ~= nil)
+	local at = Creeps.get(pack[1]).root.Position
+	local root = a.Character.PrimaryPart
+	local function swing() -- посох задевает двоих, третий удар до трёх
+		root.CFrame = CFrame.lookAt(at + Vector3.new(0, 0, 14), at)
+		for _, f in ipairs(remotes.Parent:FindFirstChild("HeroRemotes").Attack.OnServerEvent.handlers) do
+			task.spawn(f, a, "light", pack, {})
+		end
+		advance(0.5)
+	end
+	local function hits(label)
+		local n = 0
+		for _, f in ipairs(__FIRED) do
+			if f.remote == "Hit" and f.data.attacker == a and f.data.label == label then
+				n += 1
+			end
+		end
+		return n
+	end
+	swing()
+	swing()
+	check("посох ранил двоих за взмах", hits("light") >= 3)
+	check("за два взмаха вспышки нет", hits("skill") == 0)
+	swing()
+	check("вспышка на третьем взмахе", hits("skill") > 0)
+end
+
 SCENARIOS["двое новичков: второй не ждёт чужой учебный бой"] = function()
 	startServer("lobby")
 	local a, b, c = enter(1), enter(2), enter(3)
