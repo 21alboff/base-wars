@@ -17,6 +17,26 @@ function HeroCombat.new(Config)
 		return 1
 	end
 
+	-- Счёт серии у игрока. Замах, отменённый до попадания (меню, фокус, смерть), на сервер не уходит,
+	-- поэтому cancel возвращает счёт назад: иначе здесь был бы третий удар, а на сервере второй (отчёт dot 199).
+	function C.newSeries()
+		local index, at = 0, -math.huge
+		local prevIndex, prevAt = index, at
+		local S = {}
+		function S.swing(now)
+			prevIndex, prevAt = index, at
+			index, at = C.nextCombo(index, now - at), now
+			return index
+		end
+		-- swungAt — время отменённого замаха: если после него уже был новый, счёт не трогаем
+		function S.cancel(swungAt)
+			if at == swungAt then
+				index, at = prevIndex, prevAt
+			end
+		end
+		return S
+	end
+
 	-- Урон удара и признак крита (удар в падении). Вид удара у героя один — "light" («Сильный удар» убран, решение ilias 23.12)
 	function C.damage(base, _kind, comboIndex, falling)
 		local mult = H.light.mults[comboIndex] or 1

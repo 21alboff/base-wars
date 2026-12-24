@@ -239,7 +239,7 @@ function Skills.modifyOutgoing(player, model, amount, fromPos)
 	if s.mark == model and now() < (s.markUntil or 0) then
 		amount *= HC.rogue.W.C.mult
 	end
-	-- Кинжал теней: первый удар по новому врагу двойной
+	-- Кинжал теней: первый урон по новому врагу двойной, ударом или способностью
 	if not s.seen[model] then
 		s.seen[model] = true
 		for _, it in ipairs(itemsOf(player)) do
