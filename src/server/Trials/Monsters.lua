@@ -703,9 +703,9 @@ local function hitHero(m, hero, damage, api)
 end
 
 -- Волк не лезет под ноги герою: там его закрывает от игрока сам герой. Укусил (BITE_HOLD — бросок доигрывается на
--- месте), отскочил назад и вбок к BACK_UNTIL, обежал героя дугой и бьёт с другого бока. Время между укусами прежнее.
+-- месте), коротко отскочил к BACK_UNTIL, переступил вбок и бьёт снова. На 28 студах в секунду задом наперёд его корёжило. Время между укусами прежнее.
 local BITE_HOLD, BACK_UNTIL = 0.28, 0.7
-local BACK_SPEED, CIRCLE_SPEED = 1.55, 0.6 -- доли обычной скорости
+local BACK_SPEED, CIRCLE_SPEED = 0.45, 0.4 -- доли обычной скорости
 local NEAR, CIRCLE = 3.5, 5.5 -- на сколько подходит к герою и на сколько от него кружит
 local BACK_TURN, SIDE_TURN = math.rad(35), math.rad(50)
 
@@ -751,7 +751,7 @@ end
 -- Три быстрых укуса подряд, потом волк отскакивает подальше и вбок, припадает к песку и крадётся, замирая, — и
 -- срывается в бросок (просьба ilias 24.12). Пауза то короче, то длиннее, в среднем прежняя.
 local QUICK, SLOW, SERIES = 0.68, 1.4, 3 -- доли spec.cooldown; SLOW — после каждого SERIES-го укуса
-local FAR_SPEED, FAR_TURN = 1.75, math.rad(60) -- отскок после серии
+local FAR_SPEED, FAR_TURN, FAR_UNTIL = 1.25, math.rad(75), 0.95 -- после серии разворачивается и убегает
 local SNEAK, SNEAK_FROM, SNEAK_TO = 0.32, 5.8, 26 -- доля скорости и расстояния до героя, на которых крадётся
 local RUSH, RUSH_LEAD, RUSH_TIME = 1.7, 0.3, 0.55 -- бросок: скорость, за сколько до укуса сорвётся и сколько длится
 local function stalk(m, on)
@@ -911,7 +911,7 @@ local function finishAttack(m, now, hero, heroes, api)
 			hitHero(m, hero, spec.damage * mult, api)
 		end
 		if spec.look == "wolf" then
-			m.backAt, m.retreatUntil = now + BITE_HOLD, now + (m.attacks % SERIES == 0 and BACK_UNTIL + 0.05 or BACK_UNTIL - 0.05)
+			m.backAt, m.retreatUntil = now + BITE_HOLD, now + (m.attacks % SERIES == 0 and FAR_UNTIL or BACK_UNTIL - 0.05)
 			m.arcUntil = m.retreatUntil + 0.8
 			m.side = -(m.side or 1)
 		end

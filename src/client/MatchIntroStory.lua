@@ -13,6 +13,7 @@ local Rules = require(Shared:WaitForChild("MatchIntroRules"))
 local Rig = require(Shared:WaitForChild("IntroRig"))
 local Bank = require(Shared:WaitForChild("SoundBank"))
 local LiteMode = require(script.Parent:WaitForChild("LiteMode"))
+local Beast = require(script.Parent:WaitForChild("BeastPose"))
 
 local Story = {}
 local Scenes = {}
@@ -239,8 +240,73 @@ local function swing(t, from, hit, rest, restBlade)
 end
 
 ------------------------------------------------------------------
--- Звери: дышат, прыгают, кусают
+-- Звери. Волк и кабан двигаются так же, как в бою (BeastPose): идут своими лапами, припадают, прыгают, таранят.
+-- Голем и модель со старыми костями дышат и качают лапами
 ------------------------------------------------------------------
+-- Зверь для BeastPose; false — костей не хватает
+local function animal(a, role)
+	if a.beast ~= nil then
+		return a.beast
+	end
+	a.beast = false
+	local bones = a.rig and a.rig.bones
+	if not bones or role == "Golem" then
+		return false
+	end
+	local boar = string.find(role, "Boar") ~= nil
+	local sk, list = Beast.skeleton(boar).at, {}
+	for name in pairs(sk) do
+		local b = bones[name]
+		if not b then
+			return false
+		end
+		list[name] = { b.bone, b.rest, b.inv }
+	end
+	local s = (bones.LegBL.pos - bones.LegFL.pos).Magnitude / (sk.LegBL - sk.LegFL).Magnitude
+	local note = {} -- то, что в бою пишет в атрибуты сервер
+	a.beast = Beast.actor({ GetAttribute = function(_, name)
+		return note[name]
+	end }, boar, s, list)
+	a.beast.note, a.beast.middle, a.beast.seed = note, CFrame.new(bones.LegFL.pos - sk.LegFL * s), #role + string.byte(role, -1)
+	return a.beast
+end
+
+-- hits — секунды сцены, когда зверь бьёт: волк прыгает, кабан таранит (разбег и замах — до этой секунды)
+local WINDUP, DASH = 0.6, 0.4
+local function fight(st, t, hits)
+	local note, boar = st.note, st.boar
+	note.Move, note.WindupAt, note.WindupLen, note.StrikeAt, note.DashUntil = boar and "charge" or "bite", nil, nil, nil, nil
+	for _, at in ipairs(hits or {}) do
+		local go = boar and at - DASH or at
+		if t >= go - WINDUP and t < go then
+			note.WindupAt, note.WindupLen = go - WINDUP, WINDUP
+		elseif t >= go then
+			note.StrikeAt = not boar and at or nil
+			note.DashUntil = boar and at or nil
+		end
+	end
+end
+
+local function wild(role, x, y, z, yaw, t, hits, tilt, hurt)
+	local a = actors[role]
+	local st = a and animal(a, role)
+	if not st then
+		return false
+	end
+	local dt = t - (st.last or -1)
+	st.last = t
+	if dt < 0 or dt > 0.5 then -- новая сцена: прежний шаг и удары забыты
+		st.gait, st.windup, st.attacks, st.hurtAt, dt = nil, nil, nil, nil, 1 / 60
+	end
+	fight(st, t, hits)
+	st.note.HurtAt = hurt
+	st.near = true
+	put(role, x, y, z, yaw, tilt)
+	local body = Beast.act(st, a.feet * st.middle, t, dt)
+	a.model:PivotTo(a.feet * st.middle * body * st.middle:Inverse())
+	return true
+end
+
 local function beast(role, x, y, z, yaw, t, bite, tilt)
 	local a = put(role, x, y, z, yaw, tilt)
 	if a and a.rig then
@@ -716,10 +782,14 @@ function Scenes.struggle()
 		end
 		leap = smooth(leap)
 		local lx, lz = kx + (6.6 - 2.3 * leap) * cos(math.rad(yaw)), kz - (6.6 - 2.3 * leap) * sin(math.rad(yaw))
-		beast("Leader", lx, ctx.floorAt(lx, lz) + 1.5 * leap, lz, yaw + 180, t, leap, CFrame.Angles(0.42 * leap, 0, 0))
+		if not wild("Leader", kx + 7.6 * cos(math.rad(yaw)), nil, kz - 7.6 * sin(math.rad(yaw)), yaw + 180, t, { 1.0, 2.2, 3.5 }) then
+			beast("Leader", lx, ctx.floorAt(lx, lz) + 1.5 * leap, lz, yaw + 180, t, leap, CFrame.Angles(0.42 * leap, 0, 0))
+		end
 		for i, w in ipairs({ { 8.5, -5.5, 200 }, { 0.5, -8, 160 } }) do
 			local x, z = CX + w[1] + sin(t * 0.9 + i) * 1.2 - back * 0.6, CZ + w[2] + cos(t * 0.9 + i) * 0.8
-			beast("Wolf" .. i, x, nil, z, yawTo(x, z, kx, kz), t + i, 0.2 + 0.2 * sin(t * 5 + i))
+			if not wild("Wolf" .. i, x, nil, z, yawTo(x, z, kx, kz), t) then
+				beast("Wolf" .. i, x, nil, z, yawTo(x, z, kx, kz), t + i, 0.2 + 0.2 * sin(t * 5 + i))
+			end
 		end
 	end
 end
@@ -800,7 +870,11 @@ function Scenes.smash()
 			if u > 0 and h < -2 then
 				put(w[1], 0, -300, 0, 0)
 			else
-				beast(w[1], x, ctx.floorAt(x, z) + max(0, h), z, yawTo(x, z, kx, kz) + 260 * u, t, u > 0 and 0 or 0.4, CFrame.new(0, 2, 0) * CFrame.Angles(4.2 * u, 0, 2.6 * u * (i - 2)) * CFrame.new(0, -2, 0))
+				local y, yaw_ = ctx.floorAt(x, z) + max(0, h), yawTo(x, z, kx, kz) + 260 * u
+				local spin = CFrame.new(0, 2, 0) * CFrame.Angles(4.2 * u, 0, 2.6 * u * (i - 2)) * CFrame.new(0, -2, 0)
+				if not wild(w[1], x, y, z, yaw_, t, nil, spin, u > 0 and HIT or nil) then
+					beast(w[1], x, y, z, yaw_, t, u > 0 and 0 or 0.4, spin)
+				end
 			end
 		end
 	end, clearTrails
@@ -965,7 +1039,12 @@ function Scenes.rival()
 			local x, z = x0 + b[1], z0 + b[2]
 			local yaw = yawTo(x, z, lx, lz)
 			x, z = x + cos(math.rad(yaw)) * 1.5 * rush, z - sin(math.rad(yaw)) * 1.5 * rush
-			beast("Boar" .. i, x, nil, z, yaw, t * 1.3 + i, rush)
+			-- таран: берёт разбег в полтора шага, бьёт и отходит обратно
+			local run_ = -2.6 + 4.1 * math.clamp((t - b[3] + DASH) / DASH, 0, 1) - 1.5 * span(t, b[3] + 0.5, b[3] + 1.2)
+			local wx, wz = x0 + b[1] + cos(math.rad(yaw)) * run_, z0 + b[2] - sin(math.rad(yaw)) * run_
+			if not wild("Boar" .. i, wx, nil, wz, yaw, t, { b[3] }) then
+				beast("Boar" .. i, x, nil, z, yaw, t * 1.3 + i, rush)
+			end
 		end
 		beast("Golem", x0 - 9.5, nil, z0 - 5, yawTo(x0 - 9, z0 - 5, lx, lz) + 4 * sin(t * 2), t)
 	end

@@ -775,6 +775,16 @@ if SCENARIO == "matchintro" then
 	r1, r2, kind, side, second = r1 or "Kingdom", r2 or "Pirates", kind or "full", tonumber(side or 1), tonumber(second or "")
 	-- Полная заставка идёт на своей карте (Королевство против Детей Полуночи), расы матча ей не важны.
 	local Rules, IntroGeo, Bones = require("MatchIntroRules"), Visuals.Geo, require("IntroBones")
+	-- волки и кабан: кости и размеры — из самой игры (BeastPose, CreepShapes)
+	for _, name in ipairs({ "Creep_Wolf", "Creep_WolfLeader", "Creep_Boar" }) do
+		local sh, sk = require("CreepShapes")[name], require("BeastPose").skeleton(name == "Creep_Boar")
+		local h, c = sh.size[2], sh.center
+		local bones = { { "Body", "", { 0, 0, 0 }, { -1, 0, 0, 0, 1, 0, 0, 0, -1 } } }
+		for n, at in pairs(sk.at) do
+			table.insert(bones, { n, sk.up[n] or "Body", { (at.X - c[1]) / h, (at.Y - c[2]) / h + 0.5, (at.Z - c[3]) / h }, { -1, 0, 0, 0, 1, 0, 0, 0, -1 } })
+		end
+		Bones[name] = { size = { sh.size[1] / h, 1, sh.size[3] / h }, bones = bones }
+	end
 	local full = kind == "full"
 	if full then
 		r1, r2 = Rules.STORY[1], Rules.STORY[2]
@@ -1037,11 +1047,37 @@ if SCENARIO == "matchintro" then
 			if a.feet.Position.Y > -100 then
 				local out = {}
 				local shape = a.model:FindFirstChildWhichIsA("BasePart", true)
-				for _, b in ipairs(a.rig and a.rig.order or {}) do
+				for _, b in ipairs(a.rig and not a.beast and a.rig.order or {}) do
 					table.insert(out, b.name .. "=" .. put(a.feet * CFrame.new(b.at) * b.turn * b.rest))
 				end
 				print("-- role|" .. Rules.role(name).model .. "|" .. put(a.model:GetPivot()) .. "|" .. table.concat(out, ";")
 					.. "|" .. put(shape.CFrame) .. "|" .. shape.Size.X .. "," .. shape.Size.Y .. "," .. shape.Size.Z)
+				local model = Rules.role(name).model
+				if a.beast then -- подробная модель для render.py: движение каждой кости от покоя
+					local h, c = Rules.role(name).height, require("CreepShapes")[model].center
+					local s = h / require("CreepShapes")[model].size[2]
+					local base, up, at, list = a.model:GetPivot() * a.beast.middle, require("BeastPose").skeleton(a.beast.boar).up, {}, {}
+					local function whole(n)
+						if n == nil or n == "Body" then
+							return base
+						end
+						if not at[n] then
+							local b, pivot = a.rig.bones[n], CFrame.new(require("BeastPose").skeleton(a.beast.boar).at[n] * s)
+							at[n] = whole(up[n]) * pivot * b.rest * (b.bone.Transform or CFrame.identity) * b.inv * pivot:Inverse()
+						end
+						return at[n]
+					end
+					for _, n in ipairs({ "Body", table.unpack(a.rig.order) }) do
+						n = type(n) == "table" and n.name or n
+						local cf = whole(n)
+						local v = { cf:GetComponents() }
+						for i, x in ipairs(v) do
+							v[i] = string.format("%.5f", x)
+						end
+						table.insert(list, n .. " " .. table.concat(v, " "))
+					end
+					print(string.format("-- creep|%s|%.4f|%s", model, s, table.concat(list, ";")))
+				end
 			end
 		end
 		for _, m in ipairs(arena:GetChildren()) do
