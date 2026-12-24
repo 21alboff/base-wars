@@ -17,9 +17,11 @@ local ready = {} -- [id показа] = true, когда все листы уж�
 
 -- Загрузить листы заранее: окно откроется сразу с движением
 local loading = {}
+local RETRY = 4 -- не загрузилось (сеть): через столько секунд пробуем снова, пока показ открыт
+local retryAt = {}
 function Film.load(id)
 	local film = Films.films[id]
-	if not film or loading[id] then
+	if not film or loading[id] or os.clock() < (retryAt[id] or 0) then
 		return
 	end
 	loading[id] = true
@@ -28,8 +30,17 @@ function Film.load(id)
 		for i, n in ipairs(film.ids) do
 			list[i] = "rbxassetid://" .. n
 		end
-		pcall(ContentProvider.PreloadAsync, ContentProvider, list)
-		ready[id] = true -- не загрузилось — покажем, что есть: под листами картинка способности
+		local whole = true
+		local ok = pcall(ContentProvider.PreloadAsync, ContentProvider, list, function(_, status)
+			if status == Enum.AssetFetchStatus.Failure or status == Enum.AssetFetchStatus.TimedOut then
+				whole = false
+			end
+		end)
+		if ok and whole then
+			ready[id] = true
+		else
+			loading[id], retryAt[id] = nil, os.clock() + RETRY -- на карточке остаётся картинка способности
+		end
 	end)
 end
 
@@ -78,7 +89,11 @@ function Film.new(parent, props)
 		Film.load(id)
 	end
 	function M.step(now)
-		if not film or not ready[current] then
+		if not film then
+			return
+		end
+		if not ready[current] then
+			Film.load(current)
 			return
 		end
 		start = start or now

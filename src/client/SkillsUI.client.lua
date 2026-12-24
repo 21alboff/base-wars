@@ -643,6 +643,8 @@ end
 ------------------------------------------------------------------
 -- Что ждёт игрока: { { key, slot, options } }. key — «Q», «W», «E» или id карточки, которая усиливает самого героя:
 -- своей кнопки у неё нет, и она светится отдельным кружком над шаром.
+-- показ усиления — та способность, которую оно усиливает; у двух усилений показы свои
+local CARD_FILMS = { mageOrb = "mage.W.C.orb", roguePoison = "rogue.W.A.five" }
 local function demoOf(slot)
 	local v = slot and chosen(slot)
 	return v and string.format("%s.%s.%s", className(), slot, v) or "strike." .. className()
@@ -681,7 +683,7 @@ local function gather()
 		-- способность ещё не выбрана — сначала она, её усиления появятся следом
 		if card and not (slot and bySlot[slot] and bySlot[slot].fresh) then
 			local option = { kind = "card", id = id, icon = cardIcon(card, clsId), name = Upgrades.title(card, cls, chosen), tab = string.match(Upgrades.title(card, cls, chosen), "^([^:]+):"), note = Upgrades.note(card, cls, chosen),
-				meta = "Одно усиление за уровень", demo = demoOf(slot) }
+				meta = "Одно усиление за уровень", demo = CARD_FILMS[id] or demoOf(card.needs and card.needs.skeletons and "W" or slot) }
 			if slot and bySlot[slot] then
 				table.insert(bySlot[slot].options, option)
 			else
@@ -800,6 +802,11 @@ local function setLit(on)
 	litUntil = os.clock() + LIT_TIME
 	if lit then
 		tell("Выберите, что прокачать", LIT_TIME)
+		for _, t in ipairs(targets) do
+			for _, o in ipairs(t.options) do
+				SkillFilm.load(o.demo) -- игрок нажал на шар: показы загружаются до открытия окна, а не весь матч заранее
+			end
+		end
 	else
 		orbTip.Visible = false
 	end
@@ -845,9 +852,6 @@ refreshPick = function()
 	if #targets > 0 then
 		for _, t in ipairs(targets) do
 			free += t.fresh and 1 or 0
-			for _, o in ipairs(t.options) do
-				SkillFilm.load(o.demo) -- шар уже зовёт к прокачке: показы загружаются до открытия окна
-			end
 		end
 		if player:GetAttribute("Cards") then
 			free += math.max(1, Upgrades.earned(level()) - #Upgrades.split(player:GetAttribute("Upgrades")))

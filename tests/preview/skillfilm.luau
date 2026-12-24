@@ -84,21 +84,22 @@ local function golden(at, r)
 	end }
 end
 
-local shots = {}
-for i = 1, 3 do
+local shots = { [3] = {}, [4] = {} }
+for n, list in pairs(shots) do for i = 1, n do
 	for shot = 0, 1 do
-		table.insert(shots, { 1.2 + shot * 1.35 + i * 0.2, function()
+		table.insert(list, { 1.2 + shot * 1.35 + i * 0.2, function()
 			local a = clock * 2.6 + i * 2.1
-			Show.play("mage.W.C.shot", { from = hero().Position + V3(math.cos(a) * 4, 3.4, math.sin(a) * 4), to = foe(i) })
+			Show.play("mage.W.C.shot", { from = hero().Position + V3(math.cos(a) * 4, 3.4, math.sin(a) * 4), to = foe(1) })
 		end })
 	end
-end
+end end
 local CUES = {
 	["mage.Q.A"] = { cast(0.6, "mage.Q.A", { from = V3(-8, 3, 0), center = G(3), r = 6 }) },
 	["mage.Q.B"] = { cast(0.4, "mage.Q.B", { dur = 2.75 }) },
 	["mage.W.A"] = { cast(0.5, "mage.W.A", { from = V3(-8, 3, 0), center = G(4.5), r = 6.5 }) },
 	["mage.W.B"] = { cast(0.6, "mage.W.B", { from = V3(-9, 3, 0), to = V3(16, 3, 0) }) },
-	["mage.W.C"] = join({ cast(0.3, "mage.W.C", { dur = 3.7, r = 12, orbs = 3 }) }, shots),
+	["mage.W.C"] = join({ cast(0.3, "mage.W.C", { dur = 3.7, r = 12, orbs = 3 }) }, shots[3]),
+	["mage.W.C.orb"] = join({ cast(0.3, "mage.W.C", { dur = 3.7, r = 12, orbs = 4 }) }, shots[4]),
 	["mage.E.A"] = { cast(0.5, "mage.W.B", { from = V3(-7, 3, 0), to = V3(7, 3, 0) }), { 0.95, function()
 		for i = -1, 1 do
 			Fx.ribbon({ p0 = foe(1), p1 = V3(2, 8 + i, 3 * i), p2 = V3(-5, 8 - i, 3 * i), p3 = hero().Position, width = 0.7, color = i == 0 and Show.PAL.mage.accent or Show.PAL.mage.edge, life = 0.9, draw = 0.7 })
@@ -109,8 +110,8 @@ local CUES = {
 		Fx.helix({ a = G(h.X), b = h + V3(0, 4, 0), r = 2.4, r1 = 0.8, turns = 1.5, phase = 0, width = 0.6, color = Show.PAL.mage.accent, life = 0.9, draw = 0.6 })
 		Fx.sparks(h, Show.PAL.mage.edge, 20, 9)
 	end } },
-	["mage.E.B"] = { cast(0.4, "mage.W.B", { from = V3(-7, 3, 0), to = V3(7, 3, 0) }), cast(1.4, "mage.W.B", { from = V3(-7, 3, 0), to = V3(7, 3, 0) }),
-		cast(2.4, "mage.W.A", { from = V3(-7, 3, 0), center = G(5), r = 6 }), golden(2.75, 6) },
+	["mage.E.B"] = { cast(0.4, "mage.W.B", { from = V3(-7, 3, 0), to = V3(7, 3, 0) }), cast(1.4, "mage.Q.B", { dur = 0.9 }),
+		cast(2.4, "mage.W.B", { from = V3(-7, 3, 0), to = V3(7, 3, 0) }), golden(2.75, 6) },
 	["mage.E.C"] = join(blows("mage", { 0.4, 1, 1.6 }), { { 1.92, function()
 		Fx.dome({ center = G(4.8), r = 6, pal = Show.PAL.mage, life = 0.7 })
 		Fx.ring({ center = G(4.8), r = 1, r1 = 7, width = 0.8, color = Show.PAL.mage.edge, life = 0.6 })
@@ -123,6 +124,11 @@ local CUES = {
 	["rogue.W.A"] = join({ cast(0.2, "rogue.W.A") }, blows("rogue", { 1.05, 1.47, 1.89 }), { { 2.2, function()
 		Fx.leaves({ center = foe(1), pal = Show.PAL.rogue, count = 10, spread = 1.4, speed = 3, rise = 4 })
 	end }, { 2.8, function()
+		Fx.leaves({ center = foe(1), pal = Show.PAL.rogue, count = 10, spread = 1.4, speed = 3, rise = 4 })
+	end } }),
+	["rogue.W.A.five"] = join({ cast(0.2, "rogue.W.A") }, blows("rogue", { 1.05, 1.47, 1.89, 2.31, 2.73 }, { 1, 2, 3, 1, 2 }), { { 3, function()
+		Fx.leaves({ center = foe(1), pal = Show.PAL.rogue, count = 10, spread = 1.4, speed = 3, rise = 4 })
+	end }, { 3.6, function()
 		Fx.leaves({ center = foe(1), pal = Show.PAL.rogue, count = 10, spread = 1.4, speed = 3, rise = 4 })
 	end } }),
 	["rogue.W.B"] = { cast(0.6, "rogue.W.B", { r = 8 }) },

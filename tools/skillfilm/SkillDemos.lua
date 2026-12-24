@@ -349,14 +349,15 @@ S["mage.W.B"] = { time = 3, wide = 26, play = function(t, s)
 	end
 end }
 
-S["mage.W.C"] = { time = 4.4, wide = 22, play = function(t, s)
+-- все шары бьют ближайшего моба, как на сервере (Skills: eclipse)
+local function eclipse(t, s, orbs)
 	local p, go = PAL.mage, 0.3
 	s.hero.x = -3.5
 	cast(s, t, go, "mage", "W", "C")
-	local foes = { foe(s, 4.4, -2.6), foe(s, 5.6, 0.6), foe(s, 3.8, 3.2) }
+	local foes = { foe(s, 3, 0.4), foe(s, 5.8, -2.8), foe(s, 5.6, 3.4) }
 	local live = out(part(t, go + 0.3, go + 0.7)) * (1 - part(t, 3.9, 4.2))
-	for i = 1, 3 do
-		local a = t * 2.4 + i / 3 * 2 * pi
+	for i = 1, orbs do
+		local a = t * 2.4 + i / orbs * 2 * pi
 		local ox, oy, oz = -3.5 + cos(a) * 3.2, 4.2 + 0.4 * sin(t * 3 + i), sin(a) * 3.2
 		if live > 0 then
 			glow(s, ox, oy, oz, 2.2 * live, p.edge, 0.9 * live)
@@ -365,7 +366,7 @@ S["mage.W.C"] = { time = 4.4, wide = 22, play = function(t, s)
 		end
 		for shot = 0, 1 do
 			local at = 1.2 + shot * 1.35 + i * 0.2
-			local f = foes[i]
+			local f = foes[1]
 			local k = part(t, at, at + 0.22)
 			if t >= at and k < 1 then
 				local x, y, z = lerp(ox, f.x, k), lerp(oy, 1.8, k), lerp(oz, f.z, k)
@@ -381,6 +382,13 @@ S["mage.W.C"] = { time = 4.4, wide = 22, play = function(t, s)
 	if live > 0 then
 		ring(s, -3.5, 0.16, 0, 4, 0.16, p.main, 0.8 * live, 10, -t)
 	end
+end
+S["mage.W.C"] = { time = 4.4, wide = 22, play = function(t, s)
+	eclipse(t, s, 3)
+end }
+-- усиление «Четвёртый шар»
+S["mage.W.C.orb"] = { time = 4.4, wide = 22, play = function(t, s)
+	eclipse(t, s, 4)
 end }
 
 S["mage.E.A"] = { time = 3.2, wide = 24, play = function(t, s)
@@ -413,11 +421,15 @@ S["mage.E.B"] = { time = 4, wide = 24, play = function(t, s)
 	local f = foe(s, 5, 0)
 	for i, at in ipairs({ 0.4, 1.4, 2.4 }) do
 		local big = i == 3
-		cast(s, t, at, "mage", "W", big and "A" or "B")
-		bolt(s, t, at + 0.13, -4, 5, 0, big and { core = WHITE, main = GOLD, accent = GOLD } or p, big)
-		burst(s, t, at + 0.33, 5, 0, big and 5 or 2.4, big and { core = WHITE, main = GOLD, edge = p.edge, accent = GOLD } or p, big and 7 or 3)
-		hurt(f, t, at + 0.33, big and 2 or 0.4)
-		say(s, t, at + 0.33, 5, 3.8, 0, big and "+25%" or "урон", big and GOLD or WHITE, big and 1.5 or 1)
+		if i == 2 then -- две способности чередуются: стрела, щит, стрела
+			cast(s, t, at, "mage", "Q", "B")
+		else
+			cast(s, t, at, "mage", "W", "B")
+			bolt(s, t, at + 0.13, -4, 5, 0, big and { core = WHITE, main = GOLD, accent = GOLD } or p, big)
+			burst(s, t, at + 0.33, 5, 0, big and 5 or 2.4, big and { core = WHITE, main = GOLD, edge = p.edge, accent = GOLD } or p, big and 7 or 3)
+			hurt(f, t, at + 0.33, big and 2 or 0.4)
+			say(s, t, at + 0.33, 5, 3.8, 0, big and "+25%" or "урон", big and GOLD or WHITE, big and 1.5 or 1)
+		end
 		-- над героем копится счёт: раз, два, три
 		if t >= at and t < 3.4 then
 			ball(s, -8.2 + (i - 1) * 1.2, 6.6, 0, 0.38, big and GOLD or p.accent)
@@ -494,32 +506,39 @@ S["rogue.Q.B"] = { time = 4, wide = 20, play = function(t, s)
 	end
 end }
 
-S["rogue.W.A"] = { time = 4, wide = 18, play = function(t, s)
+local function venomous(t, s, blows)
 	local p = PAL.rogue
 	s.hero.x = -2.6
 	cast(s, t, 0.2, "rogue", "W", "A")
 	local venom = { core = p.core, main = VENOM, edge = p.edge, accent = VENOM }
-	if t > 0.3 and t < 2.2 then
+	if t > 0.3 and t < 0.94 + blows * 0.42 then
 		glow(s, -1.2, 3.4, 0, 2, VENOM, 0.55 + 0.2 * sin(t * 9))
 	end
 	local f = foe(s, 2.4, 0)
-	for i = 1, 3 do
+	for i = 1, blows do
 		local at = 1.05 + (i - 1) * 0.42
-		strike(s, t, at, "rogue", i)
-		slash(s, t, at + HIT - 0.04, -1.8, 2.6, 0, 3.6, 1, venom, i == 2 and -0.45 or 0.45)
+		strike(s, t, at, "rogue", (i - 1) % 3 + 1)
+		slash(s, t, at + HIT - 0.04, -1.8, 2.6, 0, 3.6, 1, venom, i % 2 == 0 and -0.45 or 0.45)
 		hurt(f, t, at + HIT, 0.25)
 	end
 	if t > 1.2 then
-		local live = 1 - part(t, 3.6, 3.9)
+		local live = 1 - part(t, 2.34 + blows * 0.42, 2.64 + blows * 0.42)
 		f.tint = live > 0 and VENOM or nil
 		for i = 1, 7 do
 			local k = (t * 0.9 + i / 7) % 1
 			ball(s, f.x + cos(i * 2.2) * 1.3, 1 + 3.2 * k, sin(i * 2.2) * 1.2, 0.34 * (1 - k * 0.5), VENOM, live * (1 - k) * 0.95)
 		end
 	end
-	for i = 0, 3 do
+	for i = 0, blows do
 		say(s, t, 1.5 + i * 0.6, 3.4, 3.4, (i % 2) * 1.6 - 0.8, "яд", VENOM)
 	end
+end
+S["rogue.W.A"] = { time = 4, wide = 18, play = function(t, s)
+	venomous(t, s, 3)
+end }
+-- усиление «Крепкий яд»
+S["rogue.W.A.five"] = { time = 4.8, wide = 18, play = function(t, s)
+	venomous(t, s, 5)
 end }
 
 S["rogue.W.B"] = { time = 3.2, wide = 18, play = function(t, s)
