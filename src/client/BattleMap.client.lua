@@ -12,7 +12,7 @@
 -- повёрнута на 180°, как она видна от своих ворот.
 --
 -- Где стоит (сверено с остальным интерфейсом, телефон 640×360 в ландшафте):
---   телефон  — мини-карта в левом верхнем углу 138×72, под ней полоса (UiFit.phoneTop); прячется за пушкой;
+--   телефон  — мини-карта в левом верхнем углу 138×72, под ней полоса (UiFit.phoneTop);
 --   планшет  — полоса под шапкой по центру, мини-карта (8,120) 240×126;
 --   компьютер — панель в правом нижнем углу 300 шириной: полоса, карта, график.
 
@@ -481,16 +481,8 @@ local function drawStrip(st)
 	local pm, pt = ArmyPower.percent(mine, theirs)
 	st.left.Text = pm and string.format("Мы %d%%", pm) or "Мы"
 	st.right.Text = pt and string.format("%d%% Враг", pt) or "Враг"
-	local l = ArmyPower.leader(mine, theirs)
-	if mine + theirs <= 0 then
-		st.mid.Text = "поле пусто"
-	elseif l == 1 then
-		st.mid.Text = "мы сильнее"
-	elseif l == -1 then
-		st.mid.Text = "враг сильнее"
-	else
-		st.mid.Text = "поровну"
-	end
+	-- кто сильнее, видно по процентам; слово говорит, что считаем: башни, герои и пушки сюда не входят
+	st.mid.Text = mine + theirs <= 0 and "поле пусто" or "сила бойцов"
 end
 
 ------------------------------------------------------------------
@@ -742,15 +734,22 @@ local function layout()
 end
 
 ------------------------------------------------------------------
--- Видимость: только в матче, не на своей базе и не на Арене; мини-карта телефона прячется за пушкой
+-- Видимость: только в матче, не на своей базе и не на Арене; за пушкой мини-карта остаётся
 ------------------------------------------------------------------
 local function refreshVisible()
 	local away = player:GetAttribute("InHomeBase") ~= nil or player:GetAttribute("InTrials") ~= nil
 	gui.Enabled = inMatch and not away
 	local gunner = player:GetAttribute("Gunner") ~= nil
-	miniFrame.Visible = not (gunner and layoutMode ~= "desktop")
-	-- планшет: у пушки под шапкой по центру стоят надпись и «Встать», полоса им не мешает
-	strip.button.Visible = not (gunner and layoutMode == "tablet")
+	-- планшет: у пушки под шапкой по центру стоят надпись и «Встать» (LaneDefenseUI), полоса уступает им место.
+	-- Мини-карта остаётся: стрелок видит другие линии, а касание открывает большую карту (джойстик ему не нужен)
+	local tablet = layoutMode == "tablet"
+	strip.button.Visible = not (gunner and tablet)
+	miniClick.Visible = gunner or not tablet
+	if tablet then
+		-- на узком планшете надпись пушки (360 по центру) дошла бы до карты: карта встаёт под «Встать»
+		local below = gunner and UiFit.area(gui).X / 2 - 180 < 8 + 240 + 8
+		miniFrame.Position = UDim2.fromOffset(8, below and 208 or 120)
+	end
 	if not gui.Enabled then
 		setBig(false)
 	end
