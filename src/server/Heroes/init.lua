@@ -934,6 +934,12 @@ SkillEvent.OnServerEvent:Connect(function(player, action, slot, arg)
 	if type(slot) ~= "string" then
 		return
 	end
+	-- итог матча решён: развитие героя больше не меняется, поздний запрос отклоняем (отчёт dot 247).
+	-- Первое применение тоже закрепляет вариант, поэтому без выбранного варианта не пускаем и его.
+	if workspace:GetAttribute("MatchOver") and player:GetAttribute("MatchSide") ~= nil
+		and (action ~= "use" or player:GetAttribute("Skill_" .. slot) == nil) then
+		return
+	end
 	if action == "use" then
 		-- Ни оглушённый, ни сидящий за пушкой, ни переносимый к алтарю герой умения не применяет
 		local st = stateOf(player)

@@ -2406,6 +2406,28 @@ if SCENARIO == "lobby" then
 		end
 		local taken = select(2, string.gsub(A:GetAttribute("Upgrades") or "", "[^,]+", ""))
 		check("на 10 уровне взято 7 карточек усилений (" .. taken .. ")", taken == 7 and A:GetAttribute("Cards") == nil)
+		do
+			-- после итога матча развитие не меняется: ни карточка, ни вариант, ни первое применение (отчёт dot 247)
+			A:SetAttribute("Cards", "powerQ")
+			local cards, ups, wasW = "powerQ", A:GetAttribute("Upgrades"), A:GetAttribute("Skill_W")
+			local wasClock = clock
+			clock += 1
+			A:SetAttribute("Skill_W", nil)
+			workspace:SetAttribute("MatchOver", true)
+			for _, ask in ipairs({ { "card", string.match(cards, "[^,]+") }, { "pick", "W", "B" }, { "use", "W", root.Position + Vector3.new(-10, 0, 0) } }) do
+				clock += 0.2
+				SkillEvent:__fire(A, table.unpack(ask))
+			end
+			check("после итога матча карточка не берётся", A:GetAttribute("Cards") == cards and A:GetAttribute("Upgrades") == ups)
+			check("после итога матча вариант способности не закрепляется", A:GetAttribute("Skill_W") == nil)
+			workspace:SetAttribute("MatchOver", nil)
+			clock += 0.2
+			SkillEvent:__fire(A, "pick", "W", "B")
+			check("пока матч идёт, вариант выбирается", A:GetAttribute("Skill_W") == "B")
+			A:SetAttribute("Skill_W", wasW)
+			A:SetAttribute("Cards", nil)
+			clock = wasClock -- дальше сценарий идёт по прежним часам
+		end
 		-- предмет из лавки: прибавка к здоровью доходит до героя
 		local before = hum.MaxHealth
 		A:SetAttribute("Item_boneAmulet", true)
