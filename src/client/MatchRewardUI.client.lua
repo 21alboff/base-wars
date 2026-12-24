@@ -476,6 +476,10 @@ RewardEvent.OnClientEvent:Connect(function(out)
 	if out.result == "left" then
 		return -- вышел до конца: карточки нет
 	end
+	local newest = player:GetAttribute("MatchId")
+	if out.matchId and newest and out.matchId ~= newest then
+		return -- опоздала: уже идёт следующий матч
+	end
 	current = out
 	claimed = {}
 	render()

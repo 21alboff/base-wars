@@ -1607,6 +1607,12 @@ local function resetHero(p)
 		p:SetAttribute("Item_" .. it.id, nil)
 	end
 	applyItems(p)
+	-- раны и память об ударах прошлого матча в новый не переходят (отчёт dot 241)
+	stateOf(p).hitBy = {}
+	local hum = aliveHumanoid(p.Character)
+	if hum then
+		hum.Health = hum.MaxHealth
+	end
 end
 
 -- Фаза выбора класса в начале матча (BattleServer, до первой волны). Окно выбора сначала спрашивает

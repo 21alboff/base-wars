@@ -602,8 +602,9 @@ end
 
 SCENARIOS["ещё раз: двойное нажатие и старый отсчёт"] = function()
 	local cards, starts = 0, 0
-	Profiles.sendReward = function()
+	Profiles.sendReward = function(p, out)
 		cards += 1
+		check("карточка с номером своего боя", out.matchId ~= nil and out.matchId == p:GetAttribute("MatchId"))
 	end
 	local Intro = require("MatchIntro")
 	local play = Intro.play
@@ -614,7 +615,13 @@ SCENARIOS["ещё раз: двойное нажатие и старый отсч
 	local a = botMatchDone()
 	local first = last("State", a).matchId
 	check("предложено", lobbyRoom(a).canAgain and a:GetAttribute("Rematch") ~= nil)
-	advance(Modes.BACK_TO_LOBBY_AFTER - 3) -- жмёт под самый конец отсчёта
+	local guest = enter(7) -- чужой зашёл между боями
+	advance(1)
+	check("чужому кнопку не показываем", not lobbyRoom(guest).canAgain and lobbyRoom(a).canAgain)
+	leave(guest)
+	local hum = a.Character:FindFirstChildOfClass("Humanoid")
+	hum.Health = 40 -- ранен
+	advance(Modes.BACK_TO_LOBBY_AFTER - 4) -- жмёт под самый конец отсчёта
 	for _ = 1, 2 do
 		for _, f in ipairs(remotes.Lobby.OnServerEvent.handlers) do
 			task.spawn(f, a, "again")
@@ -623,6 +630,7 @@ SCENARIOS["ещё раз: двойное нажатие и старый отсч
 	end
 	say(a, "again")
 	check("новый бой идёт", until_(playing, 20))
+	check("здоровье полное", hum.Health == hum.MaxHealth)
 	check("предложение снято", not lobbyRoom(a).canAgain and lobbyRoom(a).backIn == nil and a:GetAttribute("Rematch") == nil)
 	advance(Modes.BACK_TO_LOBBY_AFTER + 40)
 	check("старый отсчёт никого не увёз", #moves == 0 and playing())
