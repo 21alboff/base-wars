@@ -118,6 +118,10 @@ end
 for _, cid in ipairs(Upgrades.offer("necro", {}, { Q = "B", W = "B" })) do
 	check(cid ~= "necroHorde" and cid ~= "necroWall", "без скелетов и стены их карточки не выпадают")
 end
+for _, id in ipairs(Config.HeroClasses.order) do
+	local c = Config.HeroClasses[id]
+	check(c.weapon ~= nil or type(c.blade) == "string", "у класса " .. id .. " названо оружие")
+end
 local t = Upgrades.totals({ "powerQ", "cdW", "chargeQ", "necroHide", "necroDark", "mageWell", "mageReach" })
 check(t.power.Q == 0.25 and t.cd.W == 0.15 and t.charges.Q == 2 and t.hp == 50 and t.sword == 0.1 and t.mana == 30 and t.reach == 6, "карточки складываются")
 check(#Upgrades.split("powerQ,нет,necroHide") == 2, "неизвестные id отбрасываются")

@@ -679,7 +679,7 @@ local function refreshPick()
 				pickButtons[i].title.TextColor3 = rgb(c.color)
 				pickIcon(pickButtons[i], Theme.ClassIcons[id])
 				pickButtons[i].note.Text = string.format("%s\n%s: %s / %s", c.role or c.bonus,
-					w and w.ranged and "посох, бьёт издалека" or "меч, бьёт вблизи", c.Q.A.name, c.Q.B.name)
+					w and w.ranged and "посох, бьёт издалека" or (c.blade .. ", бьёт вблизи"), c.Q.A.name, c.Q.B.name)
 			end
 		end
 	elseif pickSlot then
@@ -853,7 +853,7 @@ for i, id in ipairs(HC.order) do
 	local w = c.weapon
 	local lines = {
 		c.stat .. ": " .. c.bonus,
-		w and w.ranged and ("Оружие: " .. string.lower(w.name) .. ", до " .. w.reach .. " стадов, по " .. w.targets .. " врагам, третий удар по " .. w.finisherTargets) or "Оружие: меч, бьёт вблизи",
+		w and w.ranged and ("Оружие: " .. string.lower(w.name) .. ", до " .. w.reach .. " стадов, по " .. w.targets .. " врагам, третий удар по " .. w.finisherTargets) or ("Оружие: " .. c.blade .. ", бьёт вблизи"),
 		"",
 	}
 	for _, slot in ipairs(SLOTS) do
