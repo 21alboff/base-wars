@@ -1,0 +1,200 @@
+-- Сценки боссов перед боем (BossActs) на заглушке: собирает bossacts.py, печать кадра и эффекты — из attackfilm.luau
+local Acts, Bosses, Rules = require("BossActs"), require("TrialBosses"), require("TrialRules")
+local Beast, Giant, Creep = require("BeastPose"), require("GiantPose"), require("CreepShow")
+local NAMES = { "Серый волк", "Пара волков", "Кабан", "Вожак и стая", "Каменный голем", "Мостовой тролль", "Два секача", "Совет вожаков", "Голем и его стая", "Король троллей" }
+local MOUTH = { wolf = { 0.55, -2.9, 14 }, boar = { 0.2, -2.6, 8 }, golem = { 3, -1.6, 0 }, troll = { 2.7, -1.8, 0 } }
+local STAND = { wolf = 2.2, boar = 2.05, golem = 5.4, troll = 5 } -- центр тела над подошвой при scale 1
+local T = Bosses.Full
+local shout = T.roar[1] + (T.roar[2] - T.roar[1]) * 0.36
+
+local function herdOf(level)
+	local pack, list, xs = Rules.Levels[level].pack, {}, {}
+	for order, entry in ipairs(pack) do
+		local spec = Rules.Monsters[entry[1]]
+		local look = spec.look
+		local up = Giant.skeleton(look) or Beast.skeleton(look == "boar")
+		local bones = {}
+		for name in pairs(up.at) do
+			bones[name] = { {}, CFrame.identity, CFrame.identity }
+		end
+		xs[order] = entry[2] - pack[1][2]
+		local m = { order = order, look = look, s = spec.scale, model = Bosses.model(spec), sk = up, bones = bones, stand = STAND[look] * spec.scale,
+			home = CFrame.new(xs[order], 0, entry[3] - pack[1][3]), king = entry[1] == "TrollKing" }
+		m.rig = { look = look, scale = m.s, height = m.stand }
+		if Bosses.isGiant(look) then
+			m.giant = { kind = look, scale = m.s, height = m.stand, phase = 0.1, onStep = function(at, power)
+				Creep.stomp(at, 0.75 * power, 0, true)
+			end }
+		else
+			m.beast = Beast.actor(Instance.new("Model"), look == "boar", m.s, bones)
+			m.beast.onStep = function(_, at, fast)
+				if fast > 0.3 then
+					Creep.paw(V3(at.X, 0, at.Z), V3(0, 0, 1), m.s, true, true)
+				end
+			end
+		end
+		list[order] = m
+	end
+	return list, xs
+end
+
+for _, level in ipairs(__ONLY__) do
+	local act = Acts.Levels[level]
+	local herd, xs = herdOf(level)
+	print("CLIP boss." .. level .. "|" .. NAMES[level])
+	print("VIEW 0,3,-9 0,3,0")
+	local base = __NOW + 5
+	local from, to = __ACT__ and T.act[1] or T.walk[1] + 0.5, __ACT__ and T.act[2] or T.length
+	local main = herd[1]
+	local giant = main.giant ~= nil
+	local done, jump, worst = {}, {}, 0
+	local function once(key, now, at, fn)
+		if now >= at and not done[key] then
+			done[key] = true
+			fn()
+		end
+	end
+	local show = { s = main.s, big = giant, hit = giant and V3(0, 0, -5) or nil, floor = 0, len = 0.42, time = 0.6, cf = function()
+		return CFrame.new()
+	end, mouth = function()
+		local m = MOUTH[main.look]
+		return CFrame.new(0, main.stand + m[1] * main.s, m[2] * main.s) * CFrame.Angles(math.rad(m[3]), 0, 0)
+	end }
+	for f = -30, math.floor((to - from) * FPS) do
+		local now = from + f / FPS
+		__NOW = base + f / FPS
+		if f == 0 then -- до этого кадра только разгон походки
+			table.clear(bits)
+		end
+		local lift, side = 0, 1
+		for i, at in ipairs(T.steps) do
+			if now > at - 0.4 and now <= at then
+				local a = (now - at + 0.4) / 0.4
+				lift, side = a < 0.7 and math.sin(a / 0.7 * math.pi / 2) or 1 - (a - 0.7) / 0.3, i % 2 == 0 and 1 or -1
+			end
+			if giant then
+				once("step" .. i, now, at, function()
+					Creep.stomp(V3(side * -1.2, 0, -1), 1, 0, true)
+				end)
+			end
+		end
+		local lines = {}
+		for _, m in ipairs(herd) do
+			local away = Bosses.walk(m.rig, math.clamp((now - (m.order - 1) * Bosses.WAKE_STAGGER - T.walk[1]) / (T.walk[2] - T.walk[1]), 0, 1))
+			local floor = m.home * CFrame.new(0, 0, away)
+			local role = act.roles[m.order]
+			local t, w = Acts.at(act, now - T.act[1], T.act[2] - T.act[1], true)
+			local mirror = Acts.mirror(act, m.order, xs)
+			if t then
+				local x, z, yaw = Acts.root(role, t, w, mirror)
+				floor *= CFrame.new(x * m.s, 0, z * m.s) * CFrame.Angles(0, yaw, 0)
+				for i, cue in ipairs(role.cues) do
+					once(m.order .. "cue" .. i, t, cue[1], function()
+						if cue[2] == "skid" then
+							local s = cue[3] * (mirror and -1 or 1)
+							for _, z in ipairs({ -1.2, 1.2 }) do
+								local foot = floor * V3(s * 0.8 * m.s, 0, z * m.s)
+								Creep.paw(V3(foot.X, 0, foot.Z), floor.RightVector * -s, m.s * 1.2, true, true)
+							end
+						elseif cue[2] == "dig" then
+							local foot = floor * V3(0.7 * m.s, 0, -0.8 * m.s)
+							Creep.paw(V3(foot.X, 0, foot.Z), -floor.LookVector, m.s * 1.3, true, true)
+						end
+					end)
+				end
+			end
+			local roar = now - shout
+			local moves
+			if m.giant then
+				moves = Giant.act(m.giant, floor, __NOW, 1 / FPS, roar + Giant.SLAM_AT, lift, side, t and function(pose)
+					return Acts.giant(role, t, w, pose)
+				end)
+			else
+				moves = { Body = CFrame.new(0, m.stand, 0) * Beast.act(m.beast, floor * CFrame.new(0, m.stand, 0), __NOW, 1 / FPS, roar + Beast.SLAM_AT, t and function(want)
+					Acts.beast(role, t, w, mirror, m.s, want)
+				end) }
+				for name, b in pairs(m.bones) do
+					moves[name] = b[1].Transform
+				end
+			end
+			-- места костей в осях тела стоящего существа при scale 1
+			local out = {}
+			local function moved(name)
+				if name == "Body" then
+					return CFrame.new(0, -m.stand, 0) * moves.Body
+				end
+				local at = CFrame.new(m.sk.at[name] * m.s)
+				return moved(m.sk.up[name]) * at * (moves[name] or CFrame.identity) * at:Inverse()
+			end
+			table.insert(out, { "Body", moved("Body") })
+			for name in pairs(m.sk.at) do
+				table.insert(out, { name, moved(name) })
+			end
+			for i, o in ipairs(out) do
+				local p = o[2].Position / m.s
+				-- кость не должна скакать между кадрами
+				local key, at = m.order .. o[1], floor * CFrame.new(0, m.stand, 0) * o[2]
+				local tip = at * (m.sk.at[o[1]] or V3(0, 0, 0)) + at.LookVector
+				if f > 0 and jump[key] then
+					local d = (tip - jump[key]).Magnitude / m.s
+					if d > worst then
+						worst = d
+						done.worst = string.format("%s %s %.2f на %.2f с", m.look, o[1], d, now - T.act[1])
+					end
+				end
+				jump[key] = tip
+				out[i] = o[1] .. "," .. vec(p) .. "," .. vec(o[2].RightVector) .. "," .. vec(o[2].UpVector)
+			end
+			local place = floor * CFrame.new(0, m.stand, 0)
+			table.insert(lines, "A " .. m.order .. " " .. m.model .. " " .. n3(m.s) .. " " .. frameOf(place) .. " " .. table.concat(out, ";"))
+			if m.king then -- корона, как в Monsters.decorate
+				local at = place * moved("Head") * CFrame.new(0, 3.6, -0.85)
+				local function box(size, cf)
+					table.insert(lines, "P Block Metal " .. frameOf(at * cf) .. " " .. vec(size) .. " 255,200,80 0")
+				end
+				box(V3(1.95, 0.45, 2.05), CFrame.new())
+				for _, c in ipairs({ { -1, -1 }, { 0, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 } }) do
+					box(V3(0.35, 0.8, 0.3), CFrame.new(c[1] * 0.8, 0.5, c[2] * 0.87))
+				end
+			end
+		end
+		once("gather", now, shout - 0.42, function() Creep.gather(show) end)
+		once("slam", now, shout, function() Creep.slam(show) end)
+		once("howl", now, shout + 0.12, function() Creep.howl(show) end)
+		Fx.step(__NOW)
+		if f >= 0 then
+			bodyFrame("x", {}, 90, "rogue", V3(0, 0, -17 - Rules.Levels[level].pack[1][3]))
+			for _, line in ipairs(lines) do
+				print(line)
+			end
+			local high, eye, look, fov = main.stand + (giant and 4 or 2.2 * main.s), nil, nil, 62
+			local wide = 0
+			for _, x in ipairs(xs) do
+				wide = math.max(wide, math.abs(x))
+			end
+			local boss = V3(0, 0, now < T.walk[2] and Bosses.walk(main.rig, math.clamp((now - T.walk[1]) / (T.walk[2] - T.walk[1]), 0, 1)) or 0)
+			if now < T.walk[2] + 0.02 then
+				local a = math.clamp((now - T.walk[1] - 0.5) / (T.walk[2] + 0.05 - T.walk[1] - 0.5), 0, 1)
+				a = a * a * (3 - 2 * a)
+				eye, look = boss + V3(high * 0.35, 0.8 + a * high * 0.62, -(high * 1.15 + 4.4)), boss + V3(0, 0.5 + a * (high * 0.86 - 0.5), 0)
+			elseif now < T.act[2] then
+				eye, look, fov = Acts.camera(act, now - T.act[1], CFrame.new(), main.s, xs)
+			elseif now < T.roar[1] - 0.15 then
+				local a = math.clamp((now - T.name) / (T.roar[1] - T.name), 0, 1)
+				eye, look = V3(-high * 0.45, 1.3, -(high * 1.9 + 5 + wide - a * 1.2)), V3(0, high * 0.42, 0)
+			elseif giant then
+				eye, look, fov = V3(-3, 7.6, -28), V3(0, high * 0.62 + 1, 0), 56
+			else
+				local far = high * 1.25 + 4.5 + wide
+				eye, look, fov = V3(-far * 0.5, high * 0.8, -far), V3(0.4, high * 0.5, 0), 56
+			end
+			camera(eye, look)
+			print("V " .. vec(eye) .. " " .. vec(look) .. " " .. fov)
+			dump()
+		end
+	end
+	table.clear(bits)
+	__NOW += 60
+	Fx.step(__NOW)
+	print("CHECK самый большой скачок кости за кадр: " .. tostring(done.worst))
+end

@@ -3441,6 +3441,8 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			local names = B.joints(look, 1)
 			if look == "wolf" or look == "boar" then -- спина, колени, стопы и пасть
 				names = require("BeastPose").skeleton(look == "boar").at
+			else -- локти, кисти, пальцы и лицо
+				names = require("GiantPose").skeleton(look).at
 			end
 			for bone in pairs(names) do
 				local b = Instance.new("Bone")
@@ -3463,6 +3465,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			mesh.Name = "Mesh"
 			mesh:SetAttribute("Mesh", name)
 			mesh.Size = Vector3.new(sh.size[1], sh.size[2], sh.size[3])
+			mesh.MeshId = "rbxassetid://1"
 			mesh.CFrame = CFrame.new(1, 2, 3) * CFrame.Angles(0, math.pi, 0)
 			mesh.Parent = tpl
 			tpl.Parent = store
@@ -3698,7 +3701,12 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 				end
 			end
 		end
-		do -- простые детали под сетками видны, пока сетки качаются, и прячутся, когда приехали
+		local withMeshes = string.sub(RACE or "", -1) == "h" -- сетки уже стоят: ждать нечего, эти две проверки для кадров без них
+		if withMeshes then
+			require("ArenaHub")
+			step(3)
+		end
+		if not withMeshes then -- простые детали под сетками видны, пока сетки качаются, и прячутся, когда приехали
 			local wall = Instance.new("Part")
 			wall.Transparency = 1
 			wall:SetAttribute("Plain", 0)
@@ -3737,7 +3745,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			wall:Destroy()
 			skins:Destroy()
 		end
-		do -- чего не видно за стенами, то не рисуется; в лёгкой графике горят только ближние огни
+		if not withMeshes then -- чего не видно за стенами, то не рисуется; в лёгкой графике горят только ближние огни
 			local h, cam = workspace.TrialCorridors.Hypogeum, workspace.CurrentCamera
 			local made = {}
 			local function mesh(name, x)
@@ -3945,11 +3953,10 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 				local toMesh = CFrame.new(-Sh.center[1] * s, -Sh.center[2] * s, -Sh.center[3] * s)
 				local look = ({ Creep_Boar = "boar", Creep_Golem = "golem", Creep_Troll = "troll" })[name] or "wolf"
 				local joints = Bosses.joints(look, s)
-				if look == "wolf" or look == "boar" then
-					local sk = require("BeastPose").skeleton(look == "boar")
-					for n, pivot in pairs(sk.at) do
-						joints[n] = { parent = sk.up[n], pivot = pivot * s }
-					end
+				local beast = look == "wolf" or look == "boar"
+				local sk = beast and require("BeastPose").skeleton(look == "boar") or require("GiantPose").skeleton(look)
+				for n, pivot in pairs(sk.at) do
+					joints[n] = { parent = sk.up[n], pivot = pivot * s }
 				end
 				local out, bone, at = {}, {}, { Body = d.CFrame * toMesh }
 				for _, b in ipairs(d:GetDescendants()) do
@@ -3977,9 +3984,9 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			end
 		end
 		local card, bar = pg.TrialBoss.Card, pg.TrialBoss.BossBar
-		if second > 14 then
+		if second > Bosses.Full.length + 1.8 then
 			local up = hum.CameraOffset and hum.CameraOffset.Y or 0
-			check("камера в бою поднята только у короля троллей", math.abs(up - (hall == 10 and 3 or 0)) < 0.1)
+			check("камера в бою поднята у великанов", math.abs(up - (Bosses.CameraLift[hall] or 0)) < 0.1)
 		end
 		do -- телефон 844×390: таймер и полоса целиком в верхней полоске Roblox и не ложатся друг на друга
 			local low = Bosses.phoneTop(Vector2.new(844, 390), 58)
