@@ -4549,7 +4549,9 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			-- подружились прямо в игре: «только друзья» пускает без смены сервера
 			local yes = false
 			local function answer() return false end -- Roblox помнит прежний ответ, новое видно только в списке друзей
+			local reads = 0
 			PlayersService.GetFriendsAsync = function(_, id)
+				reads += 1
 				local page = 1
 				return { IsFinished = false, GetCurrentPage = function() return page == 2 and yes and { { Id = id == A.UserId and B.UserId or A.UserId } } or {} end,
 					AdvanceToNextPageAsync = function(self) page, self.IsFinished = 2, true end }
@@ -4565,7 +4567,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			yes = true
 			step(50)
 			local run = last("State").run -- двое из двух: отсчёт пошёл сам, и бой уже идёт
-			check("подружились в игре: друг поднялся вместе (" .. before .. ")", before == 1 and run ~= nil and #run.group == 2)
+			check("подружились в игре: друг поднялся вместе (" .. before .. "), список прочитан раз: " .. reads, before == 1 and run ~= nil and #run.group == 2 and reads >= 1 and reads <= 2)
 			Request:__fire(B, "leave")
 			step(1)
 			Trials.enter(B)

@@ -101,10 +101,10 @@ function ArenaRules.sync(pad, present, isFriend, now)
 			local first = pad.members[1]
 			if first and pad.startAt then
 				refused[p] = "going"
+			elseif #pad.members >= pad.size then
+				refused[p] = "full" -- раньше вопроса о дружбе: он стоит запросов к Roblox
 			elseif first and pad.friends and not isFriend(first, p) then
 				refused[p] = "friends"
-			elseif #pad.members >= pad.size then
-				refused[p] = "full"
 			else
 				table.insert(pad.members, p)
 				changed, pad.hold = true, false
