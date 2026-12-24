@@ -114,8 +114,8 @@ function BotMatch.play(opts)
 							fortified[side] += 1
 						end
 					end,
-					horn = function(lane)
-						if Sim.blowHorn(m, side, 1, lane, clock) then
+					horn = function()
+						if Sim.blowHorn(m, side, 1, clock) then
 							return false
 						end
 						horns[side] += 1
@@ -156,6 +156,7 @@ function BotMatch.play(opts)
 			left = m.phase == "battle" and turnEnds and math.max(0, turnEnds - clock) or nil, -- как на сервере
 			treasury = st.treasury, nextPrice = Army.nextPrice(st),
 			hornAllowed = Sim.hornBlock(m, side, 1, clock) == nil,
+			hornOn = Sim.hornOn(m, side),
 		}
 	end
 	local dt = 0.1

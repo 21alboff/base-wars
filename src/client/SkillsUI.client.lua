@@ -62,6 +62,7 @@ end
 local gui = make("ScreenGui", { Name = "SkillsUI", ResetOnSpawn = false }, player:WaitForChild("PlayerGui"))
 local UiFit = require(script.Parent:WaitForChild("UiFit"))
 local Theme = require(script.Parent:WaitForChild("Theme")) -- рисованные иконки (Theme.Icons)
+local CooldownDial = require(script.Parent:WaitForChild("CooldownDial"))
 local HealthJuice = require(script.Parent:WaitForChild("HealthJuice")) -- плавный спад, белый кусок, дрожь, искры лечения
 local XpShow = require(script.Parent:WaitForChild("XpShow")) -- опыт с задержкой: ждёт шарики и праздник уровня
 -- Окна выбора (умение A/B, класс героя) — в отдельном слое поверх всего интерфейса, в том числе
@@ -72,6 +73,7 @@ local modal = make("ScreenGui", { Name = "SkillsModal", ResetOnSpawn = false, Di
 -- Полоска уровня
 ------------------------------------------------------------------
 local SLOT_W, SLOT_GAP = 96, 6
+local SLOT_ICON = 62 -- круглая иконка способности на компьютере, под ней название
 local BAR_W = #SLOTS * SLOT_W + (#SLOTS - 1) * SLOT_GAP
 -- На телефоне низ экрана по центру и справа заняты кнопками боя, поэтому панель стоит справа над ними:
 -- до умений тянется тот же большой палец, что жмёт «Удар».
@@ -323,80 +325,71 @@ local bar = make("Frame", {
 }, gui)
 
 local slotUi = {}
-for i, slot in ipairs(SLOTS) do
+for _, slot in ipairs(SLOTS) do
 	local button = make("TextButton", {
 		Name = "Slot_" .. slot, -- обучение подсвечивает кнопку способности на телефоне
-		Size = UDim2.fromOffset(SLOT_W, 96),
-		Position = UDim2.fromOffset((i - 1) * (SLOT_W + SLOT_GAP), 0),
+		Size = UDim2.fromOffset(SLOT_ICON, SLOT_ICON), -- место и размер задаёт slotShape
 		BackgroundColor3 = Color3.fromRGB(30, 30, 38),
 		BackgroundTransparency = 0.15,
 		AutoButtonColor = slot ~= "E",
 		Text = "",
 	}, bar)
-	make("UICorner", { CornerRadius = UDim.new(0, 8) }, button)
-	local stroke = make("UIStroke", { Thickness = 2, Color = Color3.fromRGB(90, 90, 110) }, button)
-	local key = make("TextLabel", {
-		BackgroundTransparency = 1,
-		Size = UDim2.new(1, -8, 0, 16),
-		Position = UDim2.fromOffset(4, 3),
-		Font = Enum.Font.GothamBold,
-		TextSize = 13,
-		TextXAlignment = Enum.TextXAlignment.Left,
+	button:SetAttribute("NoTheme", true) -- тема рисует прямоугольные кнопки, круглую иконку оформляем сами
+	make("UICorner", { CornerRadius = UDim.new(0.5, 0) }, button)
+	local stroke = make("UIStroke", { ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Thickness = 2, Color = Color3.fromRGB(90, 90, 110) }, button)
+	-- клавиша и заряды — кружки на краю иконки, цена — плашка на нижнем крае: середину занимает откат
+	local function badge(props)
+		local label = make("TextLabel", {
+			BackgroundColor3 = Color3.fromRGB(18, 18, 24),
+			BackgroundTransparency = 0.1,
+			Font = Enum.Font.GothamBold,
+			TextSize = 12,
+			Text = "",
+			ZIndex = 5,
+		}, button)
+		make("UICorner", { CornerRadius = UDim.new(0.5, 0) }, label)
+		for k, v in pairs(props) do
+			label[k] = v
+		end
+		return label
+	end
+	local key = badge({
+		Size = UDim2.fromOffset(20, 20),
+		Position = UDim2.fromOffset(-4, -4),
 		TextColor3 = Color3.fromRGB(255, 220, 120),
+		TextSize = 13,
 		Text = isTouch() and "" or (HC.keys[slot] or ""), -- на телефоне клавиш нет, жмут саму кнопку
-	}, button)
-	local rank = make("TextLabel", {
-		BackgroundTransparency = 1,
-		Size = UDim2.new(1, -8, 0, 16),
-		Position = UDim2.fromOffset(4, 3),
-		Font = Enum.Font.Gotham,
-		TextSize = 12,
-		TextXAlignment = Enum.TextXAlignment.Right,
-		TextColor3 = Color3.fromRGB(200, 200, 210),
-		Text = "",
-	}, button)
+	})
+	local rank = badge({
+		Size = UDim2.fromOffset(24, 18),
+		Position = UDim2.new(1, -20, 0, -4),
+		TextColor3 = Color3.new(1, 1, 1),
+		Visible = false,
+	})
 	local name = make("TextLabel", {
 		BackgroundTransparency = 1,
-		Size = UDim2.new(1, -8, 0, 54),
-		Position = UDim2.fromOffset(4, 20),
 		Font = Enum.Font.GothamBold,
 		TextSize = 12,
 		TextWrapped = true,
 		TextColor3 = Color3.new(1, 1, 1),
-		Text = "",
-	}, button)
-	make("UITextSizeConstraint", { MaxTextSize = 13, MinTextSize = 7 }, name) -- для иконки на телефоне
-	local sub = make("TextLabel", {
-		BackgroundTransparency = 1,
-		Size = UDim2.new(1, -8, 0, 16),
-		Position = UDim2.new(0, 4, 1, -19),
-		Font = Enum.Font.Gotham,
-		TextSize = 11,
-		TextColor3 = Color3.fromRGB(180, 180, 195),
-		Text = SLOT_TITLE[slot],
-	}, button)
-	-- картинка способности: главное на кнопке, название мелко под ней (на телефоне без названия)
-	local icon = Theme.picture(button, "SkillIcon", nil, 48)
-	local shade = make("Frame", {
-		Size = UDim2.fromScale(1, 0),
-		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.fromScale(0, 1),
-		BackgroundColor3 = Color3.new(0, 0, 0),
-		BackgroundTransparency = 0.45,
-		BorderSizePixel = 0,
-		ZIndex = 2,
-	}, button)
-	local cdText = make("TextLabel", {
-		BackgroundTransparency = 1,
-		Size = UDim2.fromScale(1, 1),
-		Font = Enum.Font.GothamBlack,
-		TextSize = 26,
-		TextColor3 = Color3.new(1, 1, 1),
 		TextStrokeTransparency = 0.3,
 		Text = "",
-		ZIndex = 3,
+		ZIndex = 2,
 	}, button)
-	slotUi[slot] = { button = button, stroke = stroke, key = key, rank = rank, name = name, sub = sub, icon = icon, shade = shade, cd = cdText }
+	make("UITextSizeConstraint", { MaxTextSize = 13, MinTextSize = 7 }, name) -- для иконки на телефоне
+	local sub = badge({
+		AnchorPoint = Vector2.new(0.5, 0),
+		Size = UDim2.fromOffset(58, 15),
+		Position = UDim2.new(0.5, 0, 1, -11),
+		Font = Enum.Font.Gotham,
+		TextSize = 11,
+		TextColor3 = Color3.fromRGB(170, 205, 255),
+		Text = SLOT_TITLE[slot],
+	})
+	-- картинка способности: главное на кнопке, название мелко под ней (на телефоне без названия)
+	local icon = Theme.picture(button, "SkillIcon", nil, 48)
+	local dial = CooldownDial.new(button, 16)
+	slotUi[slot] = { button = button, stroke = stroke, key = key, rank = rank, name = name, sub = sub, icon = icon, dial = dial }
 end
 
 -- Что сейчас в слоте: настройки навыка, ранг, выбранный вариант
@@ -408,7 +401,7 @@ local function slotInfo(slot)
 	return sk, r, v
 end
 
--- Телефон и планшет: Q и W — квадратные иконки слева от «Удара», пассивное E — значок бафа у мини-карты
+-- Телефон и планшет: Q и W — круглые иконки слева от «Удара», пассивное E — значок бафа у мини-карты
 local iconMode = false
 local refreshBuff -- задаётся ниже, у значка бафа
 
@@ -420,20 +413,20 @@ end
 -- Место картинки и надписи на кнопке. Без картинки надпись занимает всю кнопку, как раньше.
 local function layoutSlotIcon(ui, hasIcon, chosen)
 	local side = ui.button.Size.X.Offset
+	-- картинка чуть меньше круга, чтобы её углы не вылезали за край
+	local s = math.floor(side * (iconMode and not chosen and 0.6 or 0.8))
+	ui.icon.Size = UDim2.fromOffset(s, s)
 	if iconMode then
-		-- телефон: картинка почти во всю кнопку; у закрытой и невыбранной короткая надпись снизу
-		local s = chosen and side - 8 or side - 20
-		ui.icon.Size = UDim2.fromOffset(s, s)
-		ui.icon.Position = UDim2.fromOffset((side - s) / 2, chosen and 4 or 2)
+		-- телефон: у закрытой и невыбранной короткая надпись внизу круга, картинка над ней
+		ui.icon.Position = UDim2.fromOffset((side - s) / 2, chosen and (side - s) / 2 or 3)
 		ui.name.Visible = not (hasIcon and chosen)
-		ui.name.Size = hasIcon and UDim2.new(1, -4, 0, 16) or UDim2.new(1, -6, 1, -18)
-		ui.name.Position = hasIcon and UDim2.new(0, 2, 1, -18) or UDim2.fromOffset(3, 15)
+		ui.name.Size = hasIcon and UDim2.new(0.8, 0, 0, 16) or UDim2.fromScale(0.8, 0.6)
+		ui.name.Position = hasIcon and UDim2.new(0.1, 0, 1, -24) or UDim2.fromScale(0.1, 0.2)
 	else
-		ui.icon.Size = UDim2.fromOffset(50, 50)
-		ui.icon.Position = UDim2.fromOffset((side - 50) / 2, 4)
+		ui.icon.Position = UDim2.fromOffset((side - s) / 2, (side - s) / 2)
 		ui.name.Visible = true
-		ui.name.Size = hasIcon and UDim2.new(1, -6, 0, 26) or UDim2.new(1, -8, 0, 54)
-		ui.name.Position = hasIcon and UDim2.fromOffset(3, 53) or UDim2.fromOffset(4, 20)
+		ui.name.Size = UDim2.fromOffset(SLOT_W, 28)
+		ui.name.Position = UDim2.fromOffset((side - SLOT_W) / 2, side + 6)
 	end
 	ui.icon.ImageTransparency = chosen and 0 or 0.25
 end
@@ -450,9 +443,9 @@ local function refreshSlots()
 		if r <= 0 then
 			local locked = Theme.setPicture(ui.icon, "lock")
 			layoutSlotIcon(ui, locked, false)
-			ui.name.Text = locked and (iconMode and "с " .. HC.unlock[slot] .. " ур." or "откроется на " .. HC.unlock[slot] .. " уровне")
+			ui.name.Text = locked and (iconMode and "с " .. HC.unlock[slot] .. " ур." or "с " .. HC.unlock[slot] .. " уровня")
 				or iconMode and ("закрыта\nс " .. HC.unlock[slot] .. " ур.")
-				or ("закрыта: откроется на " .. HC.unlock[slot] .. " уровне героя")
+				or ("закрыта до " .. HC.unlock[slot] .. " уровня")
 			ui.name.TextColor3 = Color3.fromRGB(140, 140, 150)
 			ui.rank.Text = ""
 			ui.stroke.Color = Color3.fromRGB(70, 70, 85)
@@ -470,6 +463,7 @@ local function refreshSlots()
 			ui.rank.Text = stock and ("×" .. stock) or ""
 			ui.stroke.Color = color
 		end
+		ui.rank.Visible = ui.rank.Text ~= ""
 		local cost = sk and slot ~= "E" and (sk.mana or MANA.cost[slot]) or nil
 		-- номер способности виден по клавише в углу, под картинкой важнее цена
 		ui.sub.Text = cost and string.format("%d маны", cost) or SLOT_TITLE[slot]
@@ -495,18 +489,12 @@ RunService.RenderStepped:Connect(function()
 		local short = cost > 0 and manaNow() < cost
 		if left <= 0 and short then
 			-- перезарядка прошла, но маны не хватает: синяя тень и надпись
-			ui.shade.Size = UDim2.fromScale(1, 1)
-			ui.shade.BackgroundColor3 = Color3.fromRGB(20, 40, 120)
-			ui.cd.Text = "мана"
+			ui.dial.set(1, "мана", Color3.fromRGB(20, 40, 120))
 		elseif left > 0 then
-			ui.shade.BackgroundColor3 = Color3.new(0, 0, 0)
 			local sk, r = slotInfo(slot)
-			local total = sk and sk.cooldown and Levels.byRank(sk.cooldown, r) or left
-			ui.shade.Size = UDim2.fromScale(1, math.clamp(left / math.max(total, 0.01), 0, 1))
-			ui.cd.Text = left >= 10 and tostring(math.ceil(left)) or string.format("%.1f", left)
+			ui.dial.wait(readyAt, now, sk and sk.cooldown and Levels.byRank(sk.cooldown, r))
 		else
-			ui.shade.Size = UDim2.fromScale(1, 0)
-			ui.cd.Text = ""
+			ui.dial.set(0)
 		end
 	end
 end)
@@ -954,7 +942,7 @@ do
 	end
 end
 UiFit.fit(pickFrame, { y = 0.45 })
--- Значок пассивного умения (E) на сенсорном экране: маленький квадрат справа от мини-карты.
+-- Значок пассивного умения (E) на сенсорном экране: маленький круг справа от мини-карты.
 -- Тап — подсказка с названием на 3 секунды. Пока умение закрыто или герой за пушкой — значка нет.
 local BUFF = 32
 local buff = make("TextButton", {
@@ -970,9 +958,10 @@ local buff = make("TextButton", {
 	Text = "",
 	Visible = false,
 }, gui)
-make("UICorner", { CornerRadius = UDim.new(0, 6) }, buff)
+buff:SetAttribute("NoTheme", true)
+make("UICorner", { CornerRadius = UDim.new(0.5, 0) }, buff)
 make("UIPadding", { PaddingTop = UDim.new(0, 5), PaddingBottom = UDim.new(0, 5), PaddingLeft = UDim.new(0, 3), PaddingRight = UDim.new(0, 3) }, buff)
-local buffStroke = make("UIStroke", { Thickness = 2, Color = Color3.fromRGB(90, 90, 110) }, buff)
+local buffStroke = make("UIStroke", { ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Thickness = 2, Color = Color3.fromRGB(90, 90, 110) }, buff)
 local buffTip = make("TextLabel", {
 	Name = "PassiveTip",
 	Size = UDim2.fromOffset(190, BUFF),
@@ -1006,7 +995,7 @@ local function initials(text)
 	return table.concat(out)
 end
 
-local buffIcon = Theme.picture(buff, "BuffIcon", nil, 0, UDim2.fromScale(0.5, 0.5), { Size = UDim2.fromScale(1.3, 1.4), AnchorPoint = Vector2.new(0.5, 0.5) })
+local buffIcon = Theme.picture(buff, "BuffIcon", nil, 0, UDim2.fromScale(0.5, 0.5), { Size = UDim2.fromScale(1.05, 1.24), AnchorPoint = Vector2.new(0.5, 0.5) })
 local tipToken = 0
 refreshBuff = function()
 	local sk, r, v = slotInfo("E")
@@ -1050,17 +1039,18 @@ for _, ui in pairs(slotUi) do
 	ui.icon:GetPropertyChangedSignal("IsLoaded"):Connect(refreshSlots)
 end
 
--- Иконки Q и W столбиком (Q над W) или обычные ячейки 96 с подписью в ряд
+-- Иконки Q и W столбиком (Q над W) или круги в ряд, под каждым название
 local function slotShape(icon)
-	local side = icon and UiFit.skillColumn(gui).side or SLOT_W
-	local gap = icon and UiFit.SKILL_GAP or SLOT_GAP
+	local side = icon and UiFit.skillColumn(gui).side or SLOT_ICON
+	local gap = UiFit.SKILL_GAP
 	for i, slot in ipairs(SLOTS) do
 		local ui = slotUi[slot]
 		ui.button.Size = UDim2.fromOffset(side, side)
-		ui.button.Position = icon and UDim2.fromOffset(0, (i - 1) * (side + gap)) or UDim2.fromOffset((i - 1) * (side + gap), 0)
+		ui.button.Position = icon and UDim2.fromOffset(0, (i - 1) * (side + gap)) or UDim2.fromOffset((i - 1) * (SLOT_W + SLOT_GAP) + (SLOT_W - side) / 2, 0)
 		ui.button.Visible = not (icon and slot == "E")
 		ui.sub.Visible = not icon
 		ui.key.Text = icon and "" or (HC.keys[slot] or "") -- на телефоне клавиш нет, жмут саму кнопку
+		ui.key.Visible = ui.key.Text ~= "" -- у пассивного E клавиши нет
 		ui.name.TextScaled = icon
 	end
 	bar.Size = icon and UDim2.fromOffset(side, 2 * side + gap) or UDim2.fromOffset(BAR_W, 96)

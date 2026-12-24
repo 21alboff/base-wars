@@ -2615,22 +2615,21 @@ if SCENARIO == "lobby" then
 			os.clock = function()
 				return realClock() + later
 			end
-			local function ask(lane)
+			local function ask()
 				later += 1
-				horn:__fire(A, lane)
+				horn:__fire(A)
 				return A:GetAttribute("CD_Horn")
 			end
-			check("закрытый Рог по запросу клиента не трубит", ask(2) == nil and A:GetAttribute("HornOpen") == nil)
+			check("закрытый Рог по запросу клиента не трубит", ask() == nil and A:GetAttribute("HornOpen") == nil)
 			local keep = Sim.hornOpen
 			Sim.hornOpen = function(_, s)
 				return s == side
 			end
-			check("несуществующая линия не проходит", ask(4) == nil and ask("2") == nil and ask(nil) == nil)
-			local ready = ask(2)
+			local ready = ask()
 			check("открытый Рог протрубил, перезарядка пошла", ready ~= nil and A:GetAttribute("HornOpen") == true
 				and math.abs(ready - workspace:GetServerTimeNow() - require("Config").LaneDefense.horn.cooldown) < 5)
 			check("своей стороне пришло сообщение", string.find(last("State", A).message, "Рог протрубил", 1, true) ~= nil)
-			check("второй раз до конца перезарядки не трубит", ask(1) == ready)
+			check("второй раз до конца перезарядки не трубит", ask() == ready)
 			Sim.hornOpen = keep
 			os.clock = realClock
 		end
@@ -6736,64 +6735,63 @@ if SCENARIO == "ui" then
 			end
 			matchState()
 		end
-		-- Рог последнего рубежа: кнопка только у стороны, которой он открыт; выбор линии; перезарядка
+		-- Рог последнего рубежа: круглая иконка только у стороны, которой он открыт; трубит с одного нажатия; откат
 		local hornButton = find("HornUI", "Horn")
 		do
-			local rs, lanes = game:GetService("RunService"), find("HornUI", "Lanes")
-			local hornEvent, sent = battle.Horn, {}
+			local rs = game:GetService("RunService")
+			local hornEvent, sent = battle.Horn, 0
 			local keepFire = rawget(hornEvent, "FireServer")
-			rawset(hornEvent, "FireServer", function(_, lane)
-				table.insert(sent, lane)
+			rawset(hornEvent, "FireServer", function()
+				sent += 1
 			end)
-			local wasChoosing = localPlayer:GetAttribute("ArmyChoosing")
-			localPlayer:SetAttribute("ArmyChoosing", nil)
 			localPlayer:SetAttribute("HornOpen", nil)
 			rs.RenderStepped:__fire(1 / 30)
-			if shown(hornButton) then
-				bad("кнопка Рога видна, пока он закрыт")
+			hornButton.Activated:__fire()
+			if shown(hornButton) or sent > 0 then
+				bad("Рог закрыт, а иконка видна или нажимается")
 			end
 			localPlayer:SetAttribute("HornOpen", true)
 			rs.RenderStepped:__fire(1 / 30)
-			if not shown(hornButton) or shown(lanes) then
-				bad("Рог открыт, а кнопки нет или выбор линии открылся сам")
+			local dial = hornButton:FindFirstChild("Cooldown")
+			if not shown(hornButton) or shown(dial) then
+				bad("Рог открыт, а иконки нет или на ней откат")
 			end
-			inside(hornButton, "кнопка Рога")
-			finger(hornButton, "кнопка Рога", 48)
-			for side = 1, 2 do
-				localPlayer:SetAttribute("MatchSide", side)
-				hornButton.Activated:__fire()
-				if not shown(lanes) then
-					bad("кнопка Рога не открыла выбор линии")
-				end
-				inside(lanes, "выбор линии Рога")
-				for place = 1, 3 do
-					finger(lanes:FindFirstChild("Lane" .. place), "линия Рога", 48)
-				end
-				lanes.Lane1.Activated:__fire()
-				if shown(lanes) or sent[side] ~= require("Config").lanePlace(1, side) then
-					bad("выбор линии Рога: ушла не та линия или окно осталось")
-				end
-			end
-			localPlayer:SetAttribute("MatchSide", 1)
+			inside(hornButton, "иконка Рога")
+			finger(hornButton, "иконка Рога", 48)
 			hornButton.Activated:__fire()
-			localPlayer:SetAttribute("ArmyChoosing", true)
-			if shown(lanes) then
-				bad("открылся выбор армии, а выбор линии Рога остался: клавиши 1, 2, 3 у них общие")
+			if sent ~= 1 then
+				bad("нажатие на Рог не протрубило сразу")
 			end
-			hornButton.Activated:__fire()
-			if shown(lanes) then
-				bad("выбор линии Рога открылся поверх выбора армии")
-			end
-			localPlayer:SetAttribute("ArmyChoosing", nil)
 			localPlayer:SetAttribute("CD_Horn", workspace:GetServerTimeNow() + 125)
 			rs.RenderStepped:__fire(1 / 30)
 			hornButton.Activated:__fire()
-			if shown(lanes) or #sent ~= 2 then
-				bad("Рог на перезарядке, а выбор линии открылся")
+			if sent ~= 1 or not shown(dial) or not string.match(dial.Seconds.Text, "^2:0%d$") then
+				bad("Рог на откате: нажимается или нет цифр («" .. dial.Seconds.Text .. "»)")
+			end
+			-- затемнение снимается по часовой стрелке: сначала правая половина, потом левая
+			local function edge(half)
+				return dial[half].Disc:FindFirstChildOfClass("UIGradient").Rotation
+			end
+			localPlayer:SetAttribute("CD_Horn", workspace:GetServerTimeNow() + 225) -- прошла четверть из 300 с
+			rs.RenderStepped:__fire(1 / 30)
+			if math.abs(edge("Right") - 270) > 1 or edge("Left") ~= 0 then
+				bad("затемнение Рога через четверть отката не там")
+			end
+			localPlayer:SetAttribute("CD_Horn", workspace:GetServerTimeNow() + 75)
+			rs.RenderStepped:__fire(1 / 30)
+			if edge("Right") ~= 360 or math.abs(edge("Left") - 90) > 1 then
+				bad("затемнение Рога к концу отката не снято")
 			end
 			localPlayer:SetAttribute("CD_Horn", nil)
-			localPlayer:SetAttribute("ArmyChoosing", wasChoosing)
+			rs.RenderStepped:__fire(1 / 30)
 			rawset(hornEvent, "FireServer", keepFire)
+		end
+		-- все иконки способностей круглые
+		for _, b in ipairs({ hornButton, find("SkillsUI", "Slot_Q"), find("SkillsUI", "Slot_W"), find("SkillsUI", "Slot_E"), find("SkillsUI", "PassiveBuff") }) do
+			local c = b:FindFirstChildOfClass("UICorner")
+			if not c or c.CornerRadius.Scale < 0.5 or b.Size.X.Offset ~= b.Size.Y.Offset then
+				bad("иконка способности не круглая: " .. b.Name)
+			end
 		end
 		local leave = find("BattleUI", "Leave")
 		-- первое нажатие спрашивает: вопрос в одну строку не шире кнопки (снимок из Studio: вылезал за края)
@@ -6822,7 +6820,7 @@ if SCENARIO == "ui" then
 			{ find("SkillsUI", "Mana"), "полоса маны" },
 			{ find("SkillsUI", "Health"), "полоса здоровья" },
 			{ find("LiteModeGui", "Toggle"), "кнопка графики" }, { find("LaneDefenseUI", "Stand"), "«Встать»" },
-			{ hornButton, "кнопка Рога" },
+			{ hornButton, "иконка Рога" },
 			{ find("LaneDefenseUI", "CannonLabel"), "надпись пушки" }, { leave, "«Выйти из матча»" },
 			{ find("BattleMap", "PowerStrip"), "полоса силы армий" },
 		}
@@ -6868,9 +6866,9 @@ if SCENARIO == "ui" then
 			-- самые длинные сообщения боя видны целиком и в строке, и в раскрытой плашке (снимок: обрыв на «(зажмите»)
 			do
 				local Races, Advice, Cfg = require("Races"), require("ArmyAdvice"), require("Config")
-				local long = { "Внешние башни пали. Открылся Рог: защитите линию у ворот.",
-					"Внешние башни врага пали. У него открылся Рог последнего рубежа.", "Рог протрубил! Две волны ворота центральной линии держат защитники, башни сильнее.",
-					"Враг протрубил в Рог последнего рубежа на центральной линии.", "Герой пал, знамя упало: армия 10 с бьёт на 25% слабее." }
+				local long = { "Внешние башни пали. Открылся Рог: он усилит все три линии.",
+					"Внешние башни врага пали. У него открылся Рог последнего рубежа.", "Рог протрубил! У всех ворот защитники, башни две волны бьют сильнее.",
+					"Враг протрубил в Рог: у всех его ворот защитники, башни сильнее.", "Герой пал, знамя упало: армия 10 с бьёт на 25% слабее." }
 				for _, race in ipairs({ "Kingdom", "Midnight", "Temple", "Pirates" }) do
 					table.insert(long, "Враг: " .. Races.get(race).name .. ". Зачищайте кэмпы и несите золото в казну у алтаря.")
 				end
