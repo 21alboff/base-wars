@@ -126,6 +126,16 @@ function Modes.pickGroup(queue)
 	return bestMode, best
 end
 
+-- Самая лёгкая сложность из списка (order — от лёгкой к трудной). Нет ни одной из order — первая в списке.
+function Modes.easiest(list, order)
+	for _, id in ipairs(order) do
+		if table.find(list, id) then
+			return id
+		end
+	end
+	return list[1]
+end
+
 -- Стороны для группы людей: первая половина группы на синей стороне (1), вторая на красной (2).
 -- Против ботов все люди на синей стороне. Возвращает { [1] = {...}, [2] = {...} }.
 function Modes.split(modeId, group)
