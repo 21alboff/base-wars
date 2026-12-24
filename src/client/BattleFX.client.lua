@@ -1394,8 +1394,7 @@ FxEvent.OnClientEvent:Connect(function(list)
 	end
 end)
 
--- Победная фанфара
-local lastResult = nil
+-- Конец боя (победу и поражение озвучивает Audio)
 local lastPhase = nil
 StateEvent.OnClientEvent:Connect(function(s)
 	if type(s) ~= "table" then
@@ -1408,13 +1407,6 @@ StateEvent.OnClientEvent:Connect(function(s)
 			table.clear(motion)
 		end
 		lastPhase = s.phase
-	end
-	if s.result ~= lastResult then
-		lastResult = s.result
-		if s.result == "win" then
-			local cam = workspace.CurrentCamera
-			playSound("Victory", cam and cam.CFrame.Position or Vector3.zero, 1.2, 1, 1)
-		end
 	end
 end)
 
