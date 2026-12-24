@@ -114,6 +114,7 @@ def bundle(name, scenario="tests/preview/creeps.luau"):
     mods["BossFx"] = "src/client/BossFx.lua"
     mods["BeastPose"] = "src/client/BeastPose.lua"
     mods["GiantPose"], mods["BossActs"] = "src/client/GiantPose.lua", "src/client/BossActs.lua"
+    mods["BossSign"], mods["BossSigns"] = "src/client/BossSign.lua", "src/shared/BossSigns.lua"
     mods["CreepLife"], mods["CreepBars"] = "src/client/CreepLife.client.lua", "src/client/CreepBars.client.lua"
     mods["DamageJuice"], mods["HealthJuice"] = "src/shared/DamageJuice.lua", "src/client/HealthJuice.lua"
     mods["CampLabels"] = "src/client/CampLabels.client.lua"

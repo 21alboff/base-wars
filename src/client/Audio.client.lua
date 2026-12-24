@@ -7,6 +7,7 @@
 --   * интерфейс: покупка юнита, «армия готова» после ответа сервера, отсчёт 3-2-1, победа или поражение
 -- Удары, стрелы, обвалы и гибель играет BattleFX по списку Config.Sounds. На правила боя этот скрипт не влияет.
 
+local ContentProvider = game:GetService("ContentProvider")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -191,6 +192,19 @@ local function setMusic(name)
 		if entry.from then
 			s:Play()
 			s.TimePosition = entry.from -- музыка заставки каждый раз идёт с одного места, вместе со сценами
+			if entry.sync then
+				local function seek() -- показ идёт по часам сервера: опоздавшая дорожка догоняет картинку
+					local at = player:GetAttribute("IntroMusicAt")
+					if at and currentTrack == name then
+						s.TimePosition = math.max(0, workspace:GetServerTimeNow() - at)
+					end
+				end
+				if s.IsLoaded then
+					seek()
+				else
+					s.Loaded:Once(seek)
+				end
+			end
 		elseif not s.IsPlaying then
 			if s.IsPaused and s.TimePosition > 0 then
 				s:Resume()
@@ -315,6 +329,16 @@ player:GetAttributeChangedSignal("MatchIntro"):Connect(function()
 	if Bank.MusicEnabled and player:GetAttribute("MatchIntro") == "full" then
 		for _, name in ipairs({ "IntroTense", "IntroDark", "IntroHero" }) do
 			trackSound(name)
+		end
+	end
+end)
+
+-- на Арене заранее качается музыка сценок: она должна вступить ровно в свою долю
+player:GetAttributeChangedSignal("InTrials"):Connect(function()
+	for name, entry in pairs(Bank.MusicEnabled and player:GetAttribute("InTrials") and Bank.Music or {}) do
+		if entry.arena then
+			local s = trackSound(name)
+			task.spawn(pcall, ContentProvider.PreloadAsync, ContentProvider, { s })
 		end
 	end
 end)

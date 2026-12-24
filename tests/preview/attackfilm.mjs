@@ -54,6 +54,14 @@ for(const n of ['leaf','petal','flower','swirl','glow','puff']){TEX[n]='Fx'+n[0]
 for(let i=0;i<4;i++){TEX['slash'+(i+1)]='FxSlash'+i;TEX['edge'+(i+1)]='FxEdge'+i}
 TEX.spark='FxGlow';
 for(const k in TEX){const t=await new T.TextureLoader().loadAsync('/tex/'+TEX[k]+'_color.png');t.colorSpace=T.SRGBColorSpace;t.anisotropy=4;TEX[k]=t}
+// имя босса кистью (BossSign): N картинка место вправо вверх размер вырез видимость докуда-довели-кисть вдоль
+const SIGN={};for(const n of ['ru','en','back'])try{const t=await new T.TextureLoader().loadAsync('/sign/troll_'+n+'.png');t.colorSpace=T.SRGBColorSpace;t.anisotropy=8;SIGN[n]=t}catch(e){}
+let signs=0;function sign(w){const t=SIGN[w[1]];if(!t)return;const M=mat(v(w[2]),v(w[3]),v(w[4])),s=v(w[5]),q=v(w[6]),W0=t.image.width,H0=t.image.height;
+ const g=new T.PlaneGeometry(s[0],s[1]),uv=g.attributes.uv;for(let i=0;i<4;i++)uv.setXY(i,(q[0]+uv.getX(i)*q[2])/W0,1-(q[1]+(1-uv.getY(i))*q[3])/H0);
+ const m=new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,uniforms:{map:{value:t},a:{value:+w[7]},k:{value:+w[8]},x:{value:w[9]=='x'?1:0}},
+  vertexShader:'varying vec2 u,p;attribute vec2 cell;void main(){u=uv;p=cell;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  fragmentShader:'uniform sampler2D map;uniform float a,k,x;varying vec2 u,p;void main(){vec4 t=texture2D(map,u);float s=x>.5?p.x:1.-p.y;float e=1.-smoothstep(k*1.1-.09,k*1.1-.01,s);gl_FragColor=vec4(t.rgb*1.05,t.a*a*e);}'});
+ g.setAttribute('cell',new T.Float32BufferAttribute([0,1,1,1,0,0,1,0],2));const o=keep(new T.Mesh(g,m));o.matrixAutoUpdate=false;o.matrix.copy(M);o.frustumCulled=false;o.renderOrder=2000+signs++;o.userData.own=true;o.userData.mat=m}
 for(const n of ['Fx_Rock1','Fx_Rock2','Fx_Rock3','Fx_Fang','Fx_Shard']){const g=await load('/fx/'+n+'/model.glb');let geo;g.scene.traverse(o=>{if(o.isMesh)geo=o.geometry.clone()});geo.rotateY(Math.PI);geo.computeBoundingBox();const b=geo.boundingBox,c=b.getCenter(new T.Vector3()),s=b.getSize(new T.Vector3());geo.translate(-c.x,-c.y,-c.z);geo.scale(1/s.x,1/s.y,1/s.z);GEO[n]=geo}
 // существо: кости двигает настоящий CreepLife
 const bg=await load('/beast.glb');let SK;bg.scene.traverse(o=>{if(o.isSkinnedMesh)SK=o});
@@ -114,7 +122,7 @@ function mesh(w){const o=keep(new T.Mesh(GEO[w[1]],std(v(w[6]),{roughness:.82,fl
 window.view=(p,a)=>{cam.position.set(...p);cam.lookAt(...a);cam.updateMatrixWorld()};
 window.draw=(lines,cls)=>{for(const o of temp){S.remove(o);if(o.userData.own)o.geometry.dispose();if(o.userData.mat)o.userData.mat.dispose()}temp=[];
  for(const l of lines)if(l[0]=='V'){const w=l.split(' ');cam.fov=+w[3]||50;cam.updateProjectionMatrix();view(v(w[1]),v(w[2]));sun.position.set(v(w[2])[0]-14,24,v(w[2])[2]+12);sun.target.position.set(...v(w[2]));sun.target.updateMatrixWorld()}
- for(const l of lines){const w=l.split(' ');if(w[0]=='V')continue;if(w[0]=='B')beam(w);else if(w[0]=='Q')quad(w);else if(w[0]=='L')bit(w);else if(w[0]=='P')part(w);else if(w[0]=='M')mesh(w);else if(w[0]=='C')setBeast(w);else if(w[0]=='A')setHerd(w);else hero(w[0],w.slice(1).map(Number),cls)}
+ for(const l of lines){const w=l.split(' ');if(w[0]=='V')continue;if(w[0]=='N'){sign(w);continue}if(w[0]=='B')beam(w);else if(w[0]=='Q')quad(w);else if(w[0]=='L')bit(w);else if(w[0]=='P')part(w);else if(w[0]=='M')mesh(w);else if(w[0]=='C')setBeast(w);else if(w[0]=='A')setHerd(w);else hero(w[0],w.slice(1).map(Number),cls)}
  comp.render();return r.domElement.toDataURL('image/jpeg',.93)};
 window.ready=true;
 </script>`;
@@ -122,7 +130,7 @@ const files = { "/beast.glb": beast };
 const server = createServer((q, s) => {
   const u = q.url.split("?")[0];
   if (u === "/") return s.setHeader("content-type", "text/html").end(page);
-  const p = files[u] || (u.startsWith("/three/") ? join(THREE_DIR, u.slice(7)) : u.startsWith("/beasts/") ? join(beast, "../..", u.slice(8)) : u.startsWith("/fx/") ? join(fx, u.slice(4)) : join(tex, u.slice(5)));
+  const p = files[u] || (u.startsWith("/three/") ? join(THREE_DIR, u.slice(7)) : u.startsWith("/beasts/") ? join(beast, "../..", u.slice(8)) : u.startsWith("/sign/") ? join(process.env.SIGNS || tex, u.slice(6)) : u.startsWith("/fx/") ? join(fx, u.slice(4)) : join(tex, u.slice(5)));
   if (!existsSync(p)) return s.writeHead(404).end();
   s.setHeader("content-type", p.endsWith(".js") ? "text/javascript" : "application/octet-stream").end(readFileSync(p));
 }).listen(0);

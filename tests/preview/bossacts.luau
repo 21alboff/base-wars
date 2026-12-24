@@ -4,8 +4,8 @@ local Beast, Giant, Creep = require("BeastPose"), require("GiantPose"), require(
 local NAMES = { "Серый волк", "Пара волков", "Кабан", "Вожак и стая", "Каменный голем", "Мостовой тролль", "Два секача", "Совет вожаков", "Голем и его стая", "Король троллей" }
 local MOUTH = { wolf = { 0.55, -2.9, 14 }, boar = { 0.2, -2.6, 8 }, golem = { 3, -1.6, 0 }, troll = { 2.7, -1.8, 0 } }
 local STAND = { wolf = 2.2, boar = 2.05, golem = 5.4, troll = 5 } -- центр тела над подошвой при scale 1
+local Sign, Signs = require("BossSign"), require("BossSigns")
 local T = Bosses.Full
-local shout = T.roar[1] + (T.roar[2] - T.roar[1]) * 0.36
 
 local function herdOf(level)
 	local pack, list, xs = Rules.Levels[level].pack, {}, {}
@@ -40,6 +40,8 @@ end
 
 for _, level in ipairs(__ONLY__) do
 	local act = Acts.Levels[level]
+	T = Bosses.timing(true, level)
+	local shout = T.roar[1] + (T.roar[2] - T.roar[1]) * 0.36
 	local herd, xs = herdOf(level)
 	print("CLIP boss." .. level .. "|" .. NAMES[level])
 	print("VIEW 0,3,-9 0,3,0")
@@ -187,6 +189,24 @@ for _, level in ipairs(__ONLY__) do
 			else
 				local far = high * 1.25 + 4.5 + wide
 				eye, look, fov = V3(-far * 0.5, high * 0.8, -far), V3(0.4, high * 0.5, 0), 56
+			end
+			if act.sign and now < T.act[2] then -- имя кистью: N картинка середина вправо вверх размер вырез видимость кисть
+				local spec, art = act.sign, Signs[level][__LANG__]
+				local st = Sign.state(spec, art, now - T.act[1])
+				local h = spec.height * main.s
+				local base = Sign.place(spec, CFrame.new(), main.s)
+				local function put(image, plane, x, y, w, hh, rot, rect, alpha, wipe, along)
+					if alpha <= 0 or wipe <= 0 then
+						return
+					end
+					local flat = base * CFrame.new(0, 0, plane) * CFrame.Angles(0, math.pi, math.rad(spec.tilt)) -- лицом к камере
+					local at = flat * CFrame.new(x * h, -y * h, 0) * CFrame.Angles(0, 0, math.rad(-rot))
+					print("N " .. image .. " " .. frameOf(at) .. " " .. n3(w * h) .. "," .. n3(hh * h) .. " " .. table.concat(rect, ",") .. " " .. n3(alpha) .. " " .. n3(wipe) .. " " .. along)
+				end
+				put("back", 0.5 * main.s, 0, 0, Sign.BACK[1], Sign.BACK[2], 0, { 0, 0, 1024, 512 }, st.back.alpha, st.back.wipe, "x")
+				for n, l in ipairs(st.letters) do
+					put(__LANG__, 0, l.x, l.y, l.w * l.scale, l.h * l.scale, l.rot, art.letters[n].rect, l.alpha, l.wipe, "y")
+				end
 			end
 			camera(eye, look)
 			print("V " .. vec(eye) .. " " .. vec(look) .. " " .. fov)

@@ -15,8 +15,8 @@ TrialBosses.TAG = "TrialCreep" -- метка живых существ Арен�
 ------------------------------------------------------------------
 -- Время показа, секунды от начала (сервер держит бой ровно столько же)
 ------------------------------------------------------------------
--- full — первая встреча с боссом: камера сама ведёт показ, есть кнопка «Пропустить».
--- short — повтор: камера свободна, всё то же, но быстро, без подъёма и глашатая.
+-- full — камера сама ведёт показ, есть кнопка «Пропустить». Так при каждой встрече, пока AlwaysFull (просьба ilias 24.12).
+-- short — короткий повтор, если AlwaysFull выключить: камера свободна, всё то же, но быстро, без подъёма и глашатая.
 -- lift: платформа поднимает героев на песок; herald: глашатай объявляет бой; rumble: трибуны замерли, гул;
 -- gate: ворота распахиваются; walk: босс выходит; name: карточка; bar: полоса здоровья заполняется;
 -- act: сценка босса, у каждого своя (BossActs на клиенте); steps: удары ногой; roar: рёв, пыль во все стороны, волна по трибунам. Пара чисел — начало и конец.
@@ -30,11 +30,28 @@ TrialBosses.Short = {
 	rumble = { 0, 0.8 }, gate = { 0.1, 0.7 }, walk = { 0.2, 2.0 }, name = 1.3,
 	bar = { 1.4, 2.1 }, act = { 2.0, 4.2 }, steps = {}, roar = { 4.3, 5.4 },
 }
+TrialBosses.AlwaysFull = true
+-- Боссы со своей музыкой: сценка длиннее, а шаги, удары ногой и рёв попадают в доли. music — имя в SoundBank.Music,
+-- дорожка идёт с выхода из ворот (walk). Остальное как в Full.
+-- Мостовой тролль: 160 ударов в минуту, доля 0,375 с (tools/music/troll_jazz.py)
+TrialBosses.Own = {
+	[6] = {
+		length = 21.4, music = "TrollJazz", walk = { 6.2, 9.2 }, act = { 9.2, 18.2 }, name = 18.3, bar = { 18.3, 19.2 },
+		steps = { 18.575, 19.325 }, roar = { 20.02, 21.22 }, -- удар о песок на 20,45: последний аккорд
+	},
+}
+for _, own in pairs(TrialBosses.Own) do
+	for name, v in pairs(TrialBosses.Full) do
+		if own[name] == nil then
+			own[name] = v
+		end
+	end
+end
 TrialBosses.WAKE_STAGGER = 0.15 -- в стае каждый следующий выходит чуть позже
 TrialBosses.WALK = 46 -- столько стадов босс проходит от ворот до своего места
 
-function TrialBosses.timing(full)
-	return full and TrialBosses.Full or TrialBosses.Short
+function TrialBosses.timing(full, level)
+	return full and (TrialBosses.Own[level] or TrialBosses.Full) or TrialBosses.Short
 end
 
 -- Подпись под именем на карточке, по номеру арки
