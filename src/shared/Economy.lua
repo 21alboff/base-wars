@@ -329,7 +329,7 @@ end
 item({
 	id = "power2", section = "weapon", deal = true,
 	state = function(data)
-		return { key = "power2", name = "Сила ×2 навсегда", note = "Вдвое больше урона на Арене, и оружие растёт вдвое быстрее. В матчах не действует",
+		return { key = "power2", name = "Сила ×2 навсегда", note = "На Арене и манекене урон ×2. В группе сила по слабейшему. В матчах не действует",
 			price = 1500, robux = 399, owned = data.trials.power2 }
 	end,
 	give = function(data)
@@ -344,7 +344,7 @@ for rank = 2, #TrialRules.DummyMults do
 		state = function(data)
 			local have = data.trials.dummy
 			return { key = "dummy" .. mult, name = "Манекен ×" .. mult,
-				note = string.format("Каждый удар по нему идёт в прокачку оружия как %d", mult),
+				note = string.format("Урон по нему засчитывается в прокачку оружия ×%d", mult),
 				price = Economy.DummyPrice[rank], robux = Economy.DummyRobux[rank], owned = have >= rank,
 				locked = have < rank - 1 and "Сначала манекен ×" .. TrialRules.DummyMults[rank - 1] or nil }
 		end,

@@ -52,6 +52,10 @@ local later = Schema.migrate({ version = 4, trials = { weapon = 1, weaponWork = 
 check(later.weaponWork == 2500 and later.weapon == 1, "удары, записанные старой сборкой, урон не портят")
 local torn = Schema.migrate({ version = 4, trials = { weapon = "5", dummy = 2.5, look = "x" } }).trials
 check(torn.weapon == 5 and torn.dummy == 2 and torn.look == 0 and Rules.dummyMult(torn) == 2, "испорченные поля приведены к целым")
+check(Schema.MAX_WEAPON == Rules.MaxWeapon and Schema.MAX_DUMMY == #Rules.DummyMults, "границы те же, что в правилах")
+torn = Schema.migrate({ version = Schema.VERSION, trials = { weapon = 99, dummy = 50, look = 98, weaponWork = -5 } }).trials
+check(torn.weapon == 10 and torn.dummy == 6 and torn.look == 10 and torn.weaponWork == 0, "выше последнего уровня не бывает")
+check(Schema.migrate({ version = Schema.VERSION + 1, trials = { weapon = 12 } }).trials.weapon == 12, "профиль новой версии не урезаем")
 
 -- Валюты
 check(Schema.addCurrency(d, "seals", 50) == 50, "начислить печати")

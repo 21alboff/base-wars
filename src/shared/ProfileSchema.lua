@@ -280,7 +280,9 @@ end
 
 -- Уровень оружия, ступень манекена и вид — целые числа. Испорченное значение приводим к целому, а не теряем:
 -- по дробной ступени не находится множитель манекена.
-local function cleanTrials(t)
+-- Верхние границы (как в TrialRules, это проверяет tests/profile.luau) не трогают профиль более новой версии игры.
+Schema.MAX_WEAPON, Schema.MAX_DUMMY = 10, 6
+local function cleanTrials(t, newer)
 	for key, least in pairs({ weapon = 1, dummy = 1, look = 0 }) do
 		local n = tonumber(t[key])
 		if n and n == n and math.abs(n) < math.huge then
@@ -289,6 +291,13 @@ local function cleanTrials(t)
 			t[key] = nil -- значение по умолчанию допишет reconcile
 		end
 	end
+	if not newer then
+		t.weapon = t.weapon and math.min(t.weapon, Schema.MAX_WEAPON)
+		t.dummy = t.dummy and math.min(t.dummy, Schema.MAX_DUMMY)
+		t.look = t.look and math.min(t.look, t.weapon or 1)
+	end
+	local work = tonumber(t.weaponWork)
+	t.weaponWork = work and work >= 0 and work < math.huge and work or nil
 end
 
 -- Квесты баз из прежних полей base.quest (один на все базы) и base.open (играл до появления квеста)
@@ -343,7 +352,7 @@ function Schema.migrate(data)
 		data.base.quest, data.base.open = nil, nil
 	end
 	if type(data.trials) == "table" then
-		cleanTrials(data.trials)
+		cleanTrials(data.trials, data.version > Schema.VERSION)
 	end
 	reconcile(data, Schema.defaults())
 	return data

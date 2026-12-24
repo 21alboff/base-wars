@@ -222,7 +222,7 @@ for _, it in ipairs(Economy.Items) do
 			return
 		end
 		if profile.currencies.seals < v.price then
-			note = string.format("Не хватает печатей: ещё %d. Печати дают за матчи.", v.price - profile.currencies.seals)
+			note = string.format("Не хватает печатей: ещё %d. Их дают за матчи, Арену и обмен монет.", v.price - profile.currencies.seals)
 			refresh()
 			return
 		end
