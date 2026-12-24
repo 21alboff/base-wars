@@ -202,6 +202,35 @@ do
 	end)
 end
 
+-- Золотая метка «!» на «Коллекции»: печатей хватает на следующую награду (отчёт dot 222)
+do
+	local ProfileClient = require(script.Parent:WaitForChild("ProfileClient"))
+	local MatchRewards = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("MatchRewards"))
+	local marks = {}
+	for _, target in ipairs({ lobbyCollection, bar:FindFirstChild("CollectionButton") }) do
+		local mark = make("TextLabel", {
+			Name = "ClaimMark",
+			AnchorPoint = Vector2.new(1, 0),
+			Position = UDim2.new(1, -3, 0, 3),
+			Size = UDim2.fromOffset(18, 18),
+			BackgroundColor3 = Color3.fromRGB(255, 210, 100),
+			TextColor3 = Color3.fromRGB(40, 30, 10),
+			Font = Enum.Font.GothamBold,
+			TextSize = 14,
+			Text = "!",
+			ZIndex = 5,
+			Visible = false,
+		}, target)
+		make("UICorner", { CornerRadius = UDim.new(1, 0) }, mark)
+		table.insert(marks, mark)
+	end
+	ProfileClient.onChanged(function(profile)
+		for _, mark in ipairs(marks) do
+			mark.Visible = MatchRewards.canClaim(profile)
+		end
+	end)
+end
+
 -- Короткие сообщения сервера («во время матча на базу не попасть»)
 local noteText = label(gui, "", UDim2.fromOffset(520, 40), UDim2.new(0.5, -260, 0, 110), 16)
 noteText.TextXAlignment = Enum.TextXAlignment.Center

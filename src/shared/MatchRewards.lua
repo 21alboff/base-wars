@@ -281,6 +281,46 @@ function MatchRewards.summary(data)
 	}
 end
 
+-- Зачем играть сегодня и вернуться завтра (отчёт dot 222). Профиль не меняет.
+--   { firstToday = true — первый матч дня ещё впереди; weekIn = сколько матчей до награды недели или nil; weekBonus }
+-- Счётчики прошлого дня или недели считаются пустыми, как после Schema.rollRewards (она тоже идёт только вперёд).
+function MatchRewards.goals(data, now)
+	local r = data.rewards
+	local newWeek = Schema.weekNumber(now) > r.week
+	local played = newWeek and 0 or r.weekMatches
+	local weekIn, weekBonus = nil, nil
+	for key, bonus in pairs(MatchRewards.WEEK_BONUS) do
+		local left = tonumber(key) - played
+		if left > 0 and (not weekIn or left < weekIn) then
+			weekIn, weekBonus = left, bonus
+		end
+	end
+	return {
+		firstToday = Schema.dayNumber(now) > r.day or not r.firstMatchToday,
+		weekIn = weekIn,
+		weekBonus = weekBonus,
+	}
+end
+
+-- То же словами, для надписи при входе. Дни и недели считаются по UTC, поэтому «сегодня» и «завтра» примерные.
+function MatchRewards.goalText(data, now)
+	local g = MatchRewards.goals(data, now)
+	local text = g.firstToday and ("Сегодня: +%d печатей за первый матч."):format(MatchRewards.FIRST_OF_DAY)
+		or ("Завтра: +%d печатей за первый матч."):format(MatchRewards.FIRST_OF_DAY)
+	if g.weekIn then
+		local n = g.weekIn
+		local word = n == 1 and "матч" or n <= 4 and "матча" or "матчей"
+		text ..= ("\nНаграда недели, +%d печатей: через %d %s."):format(g.weekBonus, n, word)
+	end
+	return text
+end
+
+-- Печатей уже хватает на следующую награду пути?
+function MatchRewards.canClaim(data)
+	local item = MatchRewards.nextPaid(data)
+	return item ~= nil and (data.currencies.seals or 0) >= item.price
+end
+
 -- Этот матч уже записан (награда выдана)?
 function MatchRewards.isSeen(data, matchKey)
 	local seen = data.rewards and data.rewards.seen

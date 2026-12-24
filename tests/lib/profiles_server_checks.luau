@@ -471,6 +471,47 @@ do
 	advance(1)
 end
 
+-- Второй матч закончился, пока итог первого ещё пишется в ящик: дописываются оба (отчёт dot 221)
+do
+	local release = holdLock(71, 0)
+	local p = join(71)
+	advance(70)
+	local real = memory.UpdateAsync
+	memory.UpdateAsync = function(...) -- медленное хранилище
+		task.wait(5)
+		return real(...)
+	end
+	finish(p, "first")
+	advance(1)
+	finish(p, "second")
+	advance(20)
+	check(#(memory.data["p_71"].inbox or {}) == 2, "в ящике оба итога: " .. #(memory.data["p_71"].inbox or {}))
+	memory.UpdateAsync = real
+	leave(p)
+	advance(1)
+	release()
+end
+
+-- Закрытие сервера: отключённые им игроки не считаются вышедшими из матча (отчёт dot 221). Последним: сервер закрыт.
+do
+	local quitter, stayer = join(72), join(73)
+	advance(1)
+	Profiles.recordMatch(quitter, "left", "bot")
+	check(Profiles.get(quitter).stats.left == 1, "обычный выход записан")
+	Players.PlayerRemoving:Connect(function(who) -- как BattleServer: ушёл посреди матча
+		if who == stayer then
+			Profiles.recordMatch(who, "left", "bot")
+		end
+	end)
+	for _, fn in ipairs(closeFns) do
+		task.spawn(fn)
+	end
+	leave(stayer)
+	advance(30)
+	check(stored(73) and stored(73).stats.left == 0, "закрытие сервера не записало «вышел»")
+	check(stored(72).stats.left == 1 and select(2, stored(72)) == nil, "профили записаны, метки сняты")
+end
+
 if failed > 0 then
 	error("профили на сервере: ошибок " .. failed)
 end

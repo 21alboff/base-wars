@@ -5827,6 +5827,21 @@ if SCENARIO == "ui" then
 		end
 		inside(lobbyCollection, "«Коллекция» в лобби")
 		finger(lobbyCollection, "«Коллекция» в лобби", 44)
+		-- метка «!»: только когда печатей хватает на следующую награду
+		do
+			local mark = lobbyCollection:FindFirstChild("ClaimMark")
+			local seals = fakeProfile.currencies.seals
+			for _, c in ipairs({ { 0, false }, { 100000, true } }) do
+				fakeProfile.currencies.seals = c[1]
+				RS.ProfileRemotes.Snapshot.OnClientEvent:__fire({ profile = fakeProfile, status = "ok" })
+				if not mark or (mark.Visible == true) ~= c[2] then
+					bad("метка «!» на «Коллекции» при печатях " .. c[1])
+				end
+			end
+			inside(mark, "метка «!» на «Коллекции»")
+			fakeProfile.currencies.seals = seals
+			RS.ProfileRemotes.Snapshot.OnClientEvent:__fire({ profile = fakeProfile, status = "ok" })
+		end
 		local withCollection = table.clone(modeParts)
 		withCollection[5] = { lobbyCollection, "«Коллекция» в лобби" }
 		apart(withCollection)
