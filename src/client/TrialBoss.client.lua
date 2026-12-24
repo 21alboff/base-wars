@@ -338,10 +338,12 @@ UiFit.onResize(gui, fitBar) -- телефон повернули посреди 
 
 -- Плавный спад, белый кусок, вспышка, дрожь и цвет по остатку — HealthJuice. direct — показ перед боем сам ведёт полосу.
 local barMax = 0
+local fitPlate = HealthJuice.plate(bar, 2)
 local barJuice = HealthJuice.new({ frame = bar, fill = barFill, trail = barLag, shake = 5, sparks = bar, width = function(s)
 	return UDim2.new(s, -6 * s, 1, -6)
 end, onShow = function(s)
 	barText.Text = string.format("%d / %d", math.ceil(s * barMax - 0.01), math.ceil(barMax))
+	fitPlate(barText.Text)
 end })
 local function setBar(share, max, direct)
 	if direct or max ~= barMax then

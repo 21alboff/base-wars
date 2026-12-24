@@ -10,6 +10,7 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local GuiService = game:GetService("GuiService")
 
 local J = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("DamageJuice"))
 
@@ -36,7 +37,7 @@ local function newSpark(parent)
 	f.AnchorPoint = Vector2.new(0.5, 0.5)
 	f.BorderSizePixel = 0
 	f.Rotation = 45
-	f.ZIndex = 6
+	f.ZIndex = 2 -- под числами
 	f.Visible = false
 	f.Parent = parent
 	return { f = f, t = math.huge }
@@ -54,9 +55,33 @@ function Juice.new(o)
 	return self
 end
 
+-- Тёмная подложка под белыми числами: на светло-зелёной, жёлтой и белой части полоски их иначе не прочесть на солнце.
+-- Возвращает f(надпись) — подогнать ширину под текст.
+function Juice.plate(frame, z)
+	local f = Instance.new("Frame")
+	f.Name = "Plate"
+	f:SetAttribute("ThemeRole", "deco")
+	f.AnchorPoint = Vector2.new(0.5, 0.5)
+	f.Position = UDim2.fromScale(0.5, 0.5)
+	f.BackgroundColor3 = Color3.fromRGB(14, 16, 22)
+	f.BackgroundTransparency = 0.35
+	f.BorderSizePixel = 0
+	f.ZIndex = z
+	f.Parent = frame
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(0, 5)
+	c.Parent = f
+	return function(text)
+		f.Size = UDim2.new(0, (utf8.len(text) or #text) * 8.4 + 10, 1, -4)
+	end
+end
+
 function Juice:draw()
 	local o, b = self.o, self.bar
 	local flash, grow, sx, sy = J.punch(b)
+	if GuiService.ReducedMotionEnabled == true then
+		flash, grow, sx, sy = flash * 0.4, 0, 0, 0 -- «Уменьшение движения» в настройках Roblox
+	end
 	local r, g, bl = J.color(b.fill)
 	o.fill.Size = self.width(b.fill)
 	o.fill.Visible = b.fill > 0

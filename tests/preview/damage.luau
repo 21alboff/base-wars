@@ -295,6 +295,16 @@ do
 	check(onBar < 0.12, string.format("цифра закрыла полоску на %.0f%%", onBar * 100))
 	pass(1.5)
 end
+-- белая вспышка цели: не чаще трёх в секунду, сколько бы ни били
+do
+	local Punch, n = require("HitPunch"), 0
+	for _ = 1, 40 do
+		n += Punch.white(allyBody, false) and 1 or 0
+		pass(0.05, 0.05)
+	end
+	check(n >= 4 and n <= 6, "вспышек за 2 с: " .. n)
+	pass(1)
+end
 -- слова остаются словами
 remotes.Hit.OnClientEvent:__fire({ target = hero, position = heroRoot.Position, amount = 0, label = "dodge" })
 check(#numbers() == 0, "уклон стал цифрой")

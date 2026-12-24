@@ -155,10 +155,18 @@ J.DRIFT = 0.25
 
 -- x, y — точка над целью на экране, w, h — размер цифры, busy — занятые места { x, y, w, h } (середины): цифры и полоски,
 -- side — 1 или −1: с какой стороны начать, чтобы удары чередовались. Возвращает сдвиг в пикселях.
-function J.place(x, y, w, h, busy, side)
+-- sw, sh — размер экрана: у края цифра прижимается внутрь, вместе с запасом на крупный выскок и медленный подъём.
+J.EDGE = 6
+local function inside(at, half, far)
+	return far < half * 2 and far / 2 or math.clamp(at, half, far - half)
+end
+function J.place(x, y, w, h, busy, side, sw, sh)
 	local best, least = nil, math.huge
-	for _, lane in ipairs(LANES) do
-		local dx, dy = lane[1] * side * (w * 0.5 + 16), -(lane[2] + 0.9) * h * J.ROW
+	local function try(dx, dy)
+		if sw and sh then
+			dx = inside(x + dx, w * 0.6 + J.EDGE, sw) - x
+			dy = inside(y + dy, h * 0.75 + J.EDGE, sh) - y
+		end
 		local over = 0
 		for _, o in ipairs(busy) do
 			local ox = (w + o[3]) / 2 - math.abs(x + dx - o[1])
@@ -167,11 +175,23 @@ function J.place(x, y, w, h, busy, side)
 				over += ox * oy
 			end
 		end
-		if over <= 0 then
-			return dx, dy, true
-		end
 		if over < least then
 			best, least = { dx, dy }, over
+		end
+		return over <= 0
+	end
+	for _, lane in ipairs(LANES) do
+		if try(lane[1] * side * (w * 0.5 + 16), -(lane[2] + 0.9) * h * J.ROW) then
+			return best[1], best[2], true
+		end
+	end
+	-- цель в углу или за краем: дорожки сжались в одно место, ставим столбиком от края внутрь
+	if sw and sh then
+		local down = y < sh / 2 and 1 or -1
+		for row = 1, 6 do
+			if try(0, math.clamp(y, 0, sh) - y + down * row * h * J.ROW) then
+				return best[1], best[2], true
+			end
 		end
 	end
 	return best[1], best[2], false

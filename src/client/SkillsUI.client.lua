@@ -181,6 +181,7 @@ local levelGlow = make("Frame", { Name = "Glow", Size = UDim2.fromScale(1, 1), B
 make("UICorner", { CornerRadius = UDim.new(0, 6) }, levelGlow)
 local levelGlowStroke = make("UIStroke", { Color = Color3.fromRGB(255, 205, 90), Thickness = 2, Transparency = 1 }, levelGlow)
 
+local fitPlate = HealthJuice.plate(healthFrame, 2)
 -- числа бегут вместе с полоской
 local function writeHealth(share)
 	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
@@ -198,6 +199,7 @@ local function writeHealth(share)
 	end
 	if healthText.Text ~= text then
 		healthText.Text = text
+		fitPlate(text)
 	end
 end
 local healthJuice = HealthJuice.new({ frame = healthFrame, fill = healthFill, trail = healthTrail, sparks = healthFrame, shake = 5, onShow = writeHealth })
