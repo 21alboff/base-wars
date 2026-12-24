@@ -3775,6 +3775,12 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 				check("оружие слабее арки: цель манекен", string.find(g.Goal.Text.Text, "Бейте свой манекен") ~= nil and fxs.Goal.Label.Text.Text == "Ваш манекен")
 				tell({ weapon = 2, reached = 2, best = { 30 } })
 				check("оружие подросло: цель вторая арка", string.find(g.Goal.Text.Text, "арка II,") ~= nil and arrows() >= 10)
+				tell({ weapon = 2, reached = 2, best = { 30 }, missed = 2 })
+				local hidden = not g.Goal.Visible
+				step(5.5)
+				check("сошёл с платформы: строка цели вернулась сама", hidden and g.Goal.Visible)
+				tell({ weapon = 1, reached = 2, best = { 30 }, noSpot = true })
+				check("мест нет: строка не зовёт к своему манекену", string.find(g.Goal.Text.Text, "манекены заняты") ~= nil)
 				tell({ weapon = 2, reached = 2, best = { 30 }, pad = { hall = 2, members = {} } })
 				check("на платформе подсказки молчат", not g.Goal.Visible and arrows() == 0)
 				tell({ weapon = 10, reached = 10, best = { 30, 1, 1, 1, 1, 1, 1, 1, 1, 30 } })
@@ -3995,7 +4001,10 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 					table.insert(solid, d)
 				end
 			end
-			local ends = { Map.SPAWN.Position, (Map.Spots[1] * CFrame.new(0, 0, -15)).Position, (Map.Spots[7] * CFrame.new(0, 0, -15)).Position, Map.before(6).Position }
+			local ends = { Map.SPAWN.Position, Map.before(6).Position }
+			for _, spot in ipairs(Map.Spots) do
+				table.insert(ends, (spot * CFrame.new(0, 0, -15)).Position)
+			end
 			for hall = 1, Map.CELLS do
 				table.insert(ends, Map.pad(hall).Position)
 			end
@@ -4008,7 +4017,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 							local at = CFrame.new(0, 43, 1500) * (points[n] + (points[n + 1] - points[n]) * (s / math.max(len, 0.01)))
 							for _, d in ipairs(solid) do
 								local p = d.CFrame:PointToObjectSpace(at)
-								if math.abs(p.X) < d.Size.X / 2 + 1 and math.abs(p.Y) < d.Size.Y / 2 and math.abs(p.Z) < d.Size.Z / 2 + 1 then
+								if math.abs(p.X) < d.Size.X / 2 + 1.3 and math.abs(p.Y) < d.Size.Y / 2 and math.abs(p.Z) < d.Size.Z / 2 + 1.3 then
 									bumps += 1
 									worst = string.format("%d-%d %s %.0f,%.0f", i, k, d.Name, at.X, at.Z - 1500)
 								end
@@ -4165,6 +4174,41 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		check("таймер убран, герой ещё на арене под крики", last("State").run == nil and last("State").arena ~= nil)
 		step(5.2)
 		check("после победы герой у своей арки", last("State").arena == nil and (root.Position - (CFrame.new(0, 43.5, 1500) * Map.before(1)).Position).Magnitude < 6)
+
+		do -- метки ударов: полоса кабана лежит весь разбег, волк не кусает того, на кого не замахивался
+			local M = require("Monsters")
+			local hits = {}
+			local api = { damageHero = function(p) table.insert(hits, p) end, broadcast = function() end }
+			local function hero(name, x)
+				return { player = name, root = { Position = Vector3.new(x, 113, 1500) } }
+			end
+			local function beast(kind)
+				hits = {}
+				local m = M.spawn(kind, Vector3.new(0, 110, 1500), 110, workspace, {}, 0, 100)
+				m.nextAttack, m.asleep = 0, false
+				return m
+			end
+			local boar = beast("Boar")
+			local t = os.clock() + 5
+			M.think(boar, t, { hero("a", 6) }, api)
+			local drawn = boar.telegraph ~= nil and boar.windupUntil ~= nil
+			t = boar.windupUntil + 0.01
+			M.think(boar, t, { hero("a", 6) }, api)
+			local kept = boar.dashUntil ~= nil and boar.telegraph ~= nil
+			M.think(boar, boar.dashUntil + 0.01, { hero("a", 60) }, api)
+			check("полоса кабана лежит до конца разбега", drawn and kept and boar.dashUntil == nil and boar.telegraph == nil)
+			M.destroy(boar)
+			local wolf = beast("Wolf")
+			t = os.clock() + 5
+			M.think(wolf, t, { hero("a", 2), hero("b", 3) }, api)
+			local bite = wolf.bite
+			M.think(wolf, wolf.windupUntil + 0.01, { hero(bite == "a" and "b" or "a", 2) }, api)
+			check("цель волка вышла: другого без замаха не кусает", bite ~= nil and #hits == 0 and wolf.windupUntil == nil)
+			M.think(wolf, wolf.nextAttack + 0.01, { hero("b", 2) }, api)
+			M.think(wolf, wolf.windupUntil + 0.01, { hero("b", 2) }, api)
+			check("новый замах: укус достаётся тому, кто его видел", #hits == 1 and hits[1] == "b")
+			M.destroy(wolf)
+		end
 
 		-- Арка 2: время вышло
 		go(2)

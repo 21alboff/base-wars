@@ -90,19 +90,22 @@ player:GetAttributeChangedSignal("BossIntro"):Connect(refresh)
 UiFit.onResize(gui, function()
 	local area = UiFit.area(gui)
 	local small = area.Y < UiFit.COMPACT_HEIGHT or area.X < UiFit.COMPACT_WIDTH
-	goalFrame.Size = UDim2.new(0, small and math.clamp(area.X * 0.46, 240, 440) or 440, 0, 54) -- по бокам джойстик и прыжок
+	goalFrame.Size = UDim2.new(0, small and math.clamp(area.X * 0.46, 240, 440) or 440, 0, small and 62 or 54) -- по бокам джойстик и прыжок
 	goalText.TextSize = small and 14 or 16
 end)
 UiFit.fit(card)
 
+local MISSED_TIME = 5 -- столько же TrialUI объясняет, почему подъём отменён
 local function goalLine()
 	local name = Map.roman(goal.hall)
-	if goal.kind == "dummy" then
+	if goal.kind == "dummy" and state.noSpot then
+		return string.format("Для арки %s нужно оружие уровня %d. Все манекены заняты: место дадут, когда кто-то выйдет", name, goal.hall)
+	elseif goal.kind == "dummy" then
 		return string.format("Для арки %s нужно оружие уровня %d, у вас %d. Бейте свой манекен", name, goal.hall, state.weapon or 1)
 	elseif goal.hall == 1 then
 		return "Первый бой в арке I: станьте на платформу и нажмите «Начать бой»"
 	end
-	return string.format("Дальше арка %s, %s: станьте на платформу и нажмите «Начать бой»", name, Rules.Levels[goal.hall].name)
+	return string.format("Дальше арка %s, %s. Станьте на платформу", name, Rules.Levels[goal.hall].name)
 end
 
 ------------------------------------------------------------------
@@ -298,4 +301,10 @@ StateEvent.OnClientEvent:Connect(function(s)
 		introSeen, card.Visible = true, true
 	end
 	refresh()
+	if s.missed then
+		task.delay(MISSED_TIME, function()
+			s.missed = nil -- новой сводки может и не быть
+			refresh()
+		end)
+	end
 end)

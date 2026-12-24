@@ -708,6 +708,7 @@ local function startAttack(m, now, hero)
 	m.head.Color = Color3.fromRGB(200, 60, 50)
 	local ground = m.floorY + 0.15
 	m.attacks += 1
+	m.bite = nil
 	m.strikePos = pos -- удар придёт туда, где нарисована метка
 	if spec.behavior == "charge" then
 		-- Направление разбега выбрано сейчас и больше не меняется: от него уходят шагом в сторону
@@ -739,6 +740,7 @@ local function startAttack(m, now, hero)
 		windup(m, now, "sweep", spec.sweepWindup)
 		m.nextAttack = now + spec.cooldown + 0.6
 	else
+		m.bite = hero.player -- замах видел он: другому этот удар не достанется
 		windup(m, now, "melee", spec.windup)
 		m.nextAttack = now + spec.cooldown
 	end
@@ -749,8 +751,8 @@ local function finishAttack(m, now, hero, heroes, api)
 	local spec = m.spec
 	local pos = m.root.Position
 	local strikePos = m.strikePos or pos
-	clearTelegraph(m)
-	if spec.behavior ~= "charge" then
+	if spec.behavior ~= "charge" then -- полоса кабана лежит до конца разбега: урон идёт всё это время
+		clearTelegraph(m)
 		show(m, "StrikeAt", workspace:GetServerTimeNow())
 	end
 	if spec.behavior == "charge" then
@@ -828,6 +830,7 @@ function Monsters.think(m, now, heroes, api)
 	-- Провалился сквозь пол или вылетел за край арены: вернуть на место
 	if m.home and (pos.Y < m.floorY - 8 or m.center and flat(pos - m.center).Magnitude > m.leash + 6) then
 		m.dashUntil = nil
+		clearTelegraph(m)
 		m.root.AssemblyLinearVelocity = Vector3.zero
 		m.model:PivotTo(CFrame.new(m.home + Vector3.new(0, 4, 0)))
 		return
@@ -847,6 +850,7 @@ function Monsters.think(m, now, heroes, api)
 		m.dashDone = done
 		if now >= m.dashUntil then
 			m.dashUntil = nil
+			clearTelegraph(m)
 			-- Промахнулся — оглушён надолго; попал — встаёт быстро
 			stun(m, now, next(m.dashHit) and spec.stun * 0.4 or spec.stun)
 			api.broadcast(m.model, pos, "stun")
@@ -871,7 +875,13 @@ function Monsters.think(m, now, heroes, api)
 	end
 
 	if m.windupUntil then
-		if now >= m.windupUntil then
+		if m.bite and m.bite ~= hero.player then -- тот, на кого замахнулись, погиб или вышел: новый замах с начала
+			m.bite = nil
+			stopWindup(m)
+			clearTelegraph(m)
+			m.nextAttack = now + 0.4
+		elseif now >= m.windupUntil then
+			m.bite = nil
 			stopWindup(m)
 			finishAttack(m, now, hero, heroes, api)
 		end

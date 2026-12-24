@@ -268,6 +268,7 @@ local function sendState(player, extra)
 		stoneLeft = math.max(0, trials.stoneUntil - now),
 		elixirs = trials.elixirs,
 		reached = trials.reached or 1,
+		noSpot = s ~= nil and s.spot == nil or nil, -- все места бойцов заняты
 		seals = data.currencies.seals or 0,
 		power2 = trials.power2 == true,
 	}
@@ -575,7 +576,9 @@ local function endFight(fight, win, reason)
 		for _, p in ipairs(watchers(fight)) do
 			local weapon = trialsOf(p).weapon
 			local text = "Бой прерван"
-			if reason == "rage" then
+			if reason == "rage" and weapon >= fight.level and fight.weakest and fight.weakest ~= (p.DisplayName or p.Name) then
+				text = string.format("Босс впал в ярость. Вся группа бьёт с силой самого слабого, это %s. Его оружию сначала нужен манекен", fight.weakest)
+			elseif reason == "rage" then
 				text = weapon < fight.level and string.format("Босс впал в ярость. Для арки %s нужно оружие уровня %d, у вас %d. Бейте манекен: урон по нему растит оружие", Map.roman(fight.level), fight.level, weapon)
 					or "Босс впал в ярость. Оружия хватает, не хватило ударов: бейте чаще, пока он открыт"
 			elseif reason == "dead" then
@@ -1045,6 +1048,14 @@ function Trials.leave(player, toCFrame, silent)
 	if s.spot then
 		spotOwner[s.spot] = nil
 		Hypogeum.dressSpot(hub.spots[s.spot], nil)
+		for other, o in pairs(sessions) do -- кому места не хватило, получает освободившееся
+			if not o.spot then
+				spotOwner[s.spot], o.spot = other, s.spot
+				refreshSpot(other)
+				sendState(other)
+				break
+			end
+		end
 	end
 	player:SetAttribute("InTrials", nil)
 	removeStick(player.Character)

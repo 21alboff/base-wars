@@ -127,10 +127,12 @@ function ArenaMap.path(from, to)
 	local here, there = inHall(from), inHall(to)
 	local a, b = bearing(from), bearing(to)
 	if here and there then
-		local cross = (from.Z < BEHIND) ~= (to.Z < BEHIND) and from.X + (to.X - from.X) * (BEHIND - from.Z) / (to.Z - from.Z)
+		local line = Vector3.new(to.X - from.X, 0, to.Z - from.Z)
 		local blocked = false
-		for _, x in ipairs(cross and { -34.8, -11.6, 11.6, 34.8 } or {}) do
-			blocked = blocked or math.abs(cross - x) < 5
+		for _, x in ipairs({ -34.8, -11.6, 11.6, 34.8 }) do -- колонны 4 на 4
+			local d = Vector3.new(x - from.X, 0, BEHIND - from.Z)
+			local near = from + line * math.clamp(d:Dot(line) / math.max(line:Dot(line), 0.01), 0, 1)
+			blocked = blocked or Vector3.new(near.X - x, 0, near.Z - BEHIND).Magnitude < 4.5
 		end
 		if blocked then -- между колоннами проходим прямо, а не наискосок сквозь них
 			add(from.Z < BEHIND and from.X or to.X, AISLE)
