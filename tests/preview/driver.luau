@@ -3706,6 +3706,8 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		workspace.CurrentCamera.CameraType = Enum.CameraType.Custom
 		local inst = getmetatable(workspace)
 		inst.Emit = function() end
+		inst.IsLoaded = true -- картинки имени босса «скачались»
+		game:GetService("LocalizationService").RobloxLocaleId = "ru-ru"
 		inst.BindToRenderStep = function(service, _, _, fn)
 			service.RenderStepped:Connect(fn)
 		end
@@ -4043,7 +4045,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			end
 		end
 		local card, bar = pg.TrialBoss.Card, pg.TrialBoss.BossBar
-		if second > Bosses.Full.length + 1.8 then
+		if second > Bosses.timing(true, hall).length + 1.8 then
 			local up = hum.CameraOffset and hum.CameraOffset.Y or 0
 			check("камера в бою поднята у великанов", math.abs(up - (Bosses.CameraLift[hall] or 0)) < 0.1)
 		end
@@ -4365,7 +4367,8 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		mine.trials.elixirs = 1
 		go(2)
 		check("эликсир во время показа обещан, но не потрачен", last("State").run.limit == Rules.Levels[2].time + Rules.ELIXIR_SECONDS and mine.trials.elixirs == 1)
-		check("повторная попытка: выход короткий", last("State").run.intro and last("State").run.intro.full == false)
+		check("повторная попытка: выход снова полный", last("State").run.intro and last("State").run.intro.full == true)
+		Bosses.AlwaysFull = false -- дальше проверяем и короткий показ: он остался в запасе
 		hum.Health = 0
 		hum.Died:__fire()
 		res = last("State", function(d) return d.result end)
