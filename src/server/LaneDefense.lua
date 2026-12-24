@@ -194,6 +194,7 @@ local function release(c)
 	c.gunner = nil
 	if c.prompt then
 		c.prompt.ActionText = "Сесть за пушку"
+		c.prompt:SetAttribute("GunnerId", nil)
 	end
 	if p and isBot(p) then
 		if p.onStand then
@@ -257,6 +258,8 @@ local function onPrompt(prompt, player)
 					return
 				elseif c.gunner and isBot(c.gunner) then
 					deps.notify(player, "За пушкой уже сидит герой бота")
+				elseif c.gunner then
+					deps.notify(player, "За пушкой уже сидит напарник")
 				elseif c.gunner == nil then
 					if not outerAlive(c) then
 						deps.notify(player, "Башни этой линии пали: пушка молчит")
@@ -271,7 +274,8 @@ local function onPrompt(prompt, player)
 					if root and hum and hum.Health > 0 then
 						c.gunner = player
 						c.nextShot = os.clock() + 0.5
-						c.prompt.ActionText = "Спуститься"
+						c.prompt.ActionText = "Занято"
+						c.prompt:SetAttribute("GunnerId", player.UserId) -- самому стрелку клиент пишет «Спуститься» (LaneDefenseUI)
 						player:SetAttribute("Gunner", c.lane)
 						player.Character:PivotTo(c.seat)
 						root.Anchored = true
