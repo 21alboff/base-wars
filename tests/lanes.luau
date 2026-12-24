@@ -107,6 +107,28 @@ do
 		end
 	end
 	check(guards == 3 * LD.horn.guards and perLane[1] == perLane[2] and perLane[2] == perLane[3], "защитники стоят у всех трёх ворот")
+	-- защитники не занимают места волны, а их самих у ворот не больше предела
+	local wave = {}
+	for _ = 1, 16 do
+		table.insert(wave, { class = "Spear", rank = 1, lane = 2 })
+	end
+	Sim.horn(m, 1)
+	Sim.horn(m, 1)
+	local crowd, spots = 0, {}
+	for _, u in ipairs(m.units) do
+		if u.guard and u.lane == 2 then
+			crowd += 1
+			spots[u.guard.x .. " " .. u.guard.z] = true
+		end
+	end
+	local free = 0
+	for _ in pairs(spots) do
+		free += 1
+	end
+	check(crowd == LD.horn.guardsMax and free == crowd, "защитников не больше предела, и каждый на своём месте")
+	check(Sim.spawnWave(m, 1, wave, 1, 16) == 16, "после Рога волна выходит целиком")
+	m.units = {}
+	Sim.horn(m, 1)
 	-- защитники не уходят от ворот без врагов
 	local g
 	for _, u in ipairs(m.units) do
@@ -172,6 +194,10 @@ do
 	check(Sim.blowHorn(m, 1, 1, 100 + cd - 1) ~= nil, "до конца перезарядки второй раз нельзя")
 	check(Sim.blowHorn(m, 1, 2, 101) == nil, "у напарника своя перезарядка")
 	check(Sim.blowHorn(m, 1, 1, 100 + cd) == nil, "после перезарядки Рог снова готов")
+
+	m.winner = 2
+	check(Sim.hornBlock(m, 1, 1, 100 + 9 * cd) ~= nil, "после победы, во время празднования, Рог молчит")
+	m.winner = nil
 
 	for lane = 1, 3 do
 		fall(2, lane, 1)
