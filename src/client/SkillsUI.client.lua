@@ -201,6 +201,7 @@ local function writeHealth(share)
 	end
 end
 local healthJuice = HealthJuice.new({ frame = healthFrame, fill = healthFill, trail = healthTrail, sparks = healthFrame, shake = 5, onShow = writeHealth })
+local healthMax = nil -- предел здоровья сменился (уровень, вещь): доля другая, но это не удар и не лечение
 local healthOf = nil -- чьё здоровье на полоске: у нового героя она полная сразу, без спада и искр
 
 local healthConn = {}
@@ -214,8 +215,8 @@ local function refreshHealth()
 	healthFrame.Visible = not lobbyHides
 	local hp, max = math.max(0, hum.Health), math.max(1, hum.MaxHealth)
 	local k = math.clamp(hp / max, 0, 1)
-	if healthOf ~= hum or not healthFrame.Visible then
-		healthOf = hum
+	if healthOf ~= hum or healthMax ~= max or not healthFrame.Visible then
+		healthOf, healthMax = hum, max
 		healthJuice:snap(k)
 	else
 		healthJuice:set(k)

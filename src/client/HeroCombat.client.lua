@@ -1341,7 +1341,11 @@ HitEvent.OnClientEvent:Connect(function(data)
 		if label == "rage" then
 			Punch.white(data.target, false, Color3.fromRGB(255, 40, 40))
 		end
-		floatingText(data.position, text, color, false)
+		if isNumber then
+			damageNumber(data, text) -- удар существа по чужому герою: цифра из общего запаса, с пределом для чужих
+		else
+			floatingText(data.position, text, color, false)
+		end
 		return
 	end
 

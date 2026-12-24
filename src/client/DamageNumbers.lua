@@ -149,6 +149,14 @@ function N.show(o)
 	table.insert(living, n)
 end
 
+-- Графику переключили посреди боя: лишнее убираем сразу, сначала чужие и старые
+LiteMode.Changed:Connect(function()
+	local set = LiteMode.get("DamageNumbers", DEFAULT)
+	while #living > set.Max do
+		release(J.evict(living, true))
+	end
+end)
+
 -- Обычный удар своего героя: с ним сравниваются остальные
 function N.learn(amount)
 	J.learn(typical, amount)
