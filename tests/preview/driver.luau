@@ -3955,7 +3955,8 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			local up = hum.CameraOffset and hum.CameraOffset.Y or 0
 			check("камера в бою поднята у великанов", math.abs(up - (Bosses.CameraLift[hall] or 0)) < 0.1)
 		end
-		do -- телефон 844×390: таймер и полоса целиком в верхней полоске Roblox и не ложатся друг на друга
+		if short ~= "d" and short ~= "m" then -- сводка без боя ниже закончила бы показ
+			-- телефон 844×390: таймер и полоса целиком в верхней полоске Roblox и не ложатся друг на друга
 			local low = Bosses.phoneTop(Vector2.new(844, 390), 58)
 			check("телефон: таймер и полоса над боссом", low.timer >= -58 and low.timer + 28 <= low.bar and low.bar + 18 <= 0)
 			check("телефон: полоса поставлена по-телефонному", bar.Size.Y.Offset == 18 and bar.Position.Y.Offset == Bosses.phoneTop(Vector2.new(844, 390), 0).bar)
