@@ -1126,10 +1126,13 @@ StateEvent.OnClientEvent:Connect(function(state)
 		if m and m.PrimaryPart then -- время вышло: тот же рёв, что на выходе
 			voice(m, 1.2)
 			local floor = m.PrimaryPart.Position.Y - (m:GetAttribute("RootHeight") or 3)
-			local c = { s = m:GetAttribute("Scale") or 1, big = Bosses.isGiant(m:GetAttribute("Look")), floor = floor, time = 0.7, cf = function()
-				return m.PrimaryPart.CFrame
-			end, mouth = function()
-				return mouthOf({ look = m:GetAttribute("Look"), scale = m:GetAttribute("Scale") or 1, height = 0, ground = m.PrimaryPart.CFrame })
+			local at = m.PrimaryPart.CFrame
+			local function body() -- кольца рёва рисуются с задержкой: модели уже может не быть
+				at = m.PrimaryPart and m.PrimaryPart.CFrame or at
+				return at
+			end
+			local c = { s = m:GetAttribute("Scale") or 1, big = Bosses.isGiant(m:GetAttribute("Look")), floor = floor, time = 0.7, cf = body, mouth = function()
+				return mouthOf({ look = m:GetAttribute("Look"), scale = m:GetAttribute("Scale") or 1, height = 0, ground = body() })
 			end }
 			Creep.slam(c)
 			Creep.howl(c)
