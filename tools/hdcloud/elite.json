@@ -1,0 +1,69 @@
+{
+ "comment": "Элита и гиганты поздних волн: делает elite_units.py из обычных бойцов. height — рост с рогами и шипами, стады",
+ "items": [
+  {
+   "name": "Midnight_Spear_2",
+   "height": 7.24
+  },
+  {
+   "name": "Midnight_Archer_2",
+   "height": 7.43
+  },
+  {
+   "name": "Midnight_Cavalry_2",
+   "height": 8.0
+  },
+  {
+   "name": "Midnight_Cavalry_3",
+   "height": 9.84
+  },
+  {
+   "name": "Kingdom_Spear_2",
+   "height": 6.7
+  },
+  {
+   "name": "Kingdom_Archer_2",
+   "height": 6.66
+  },
+  {
+   "name": "Kingdom_Cavalry_2",
+   "height": 8.4
+  },
+  {
+   "name": "Kingdom_Cavalry_3",
+   "height": 12.22
+  },
+  {
+   "name": "Temple_Spear_2",
+   "height": 7.0
+  },
+  {
+   "name": "Temple_Archer_2",
+   "height": 6.84
+  },
+  {
+   "name": "Temple_Cavalry_2",
+   "height": 8.4
+  },
+  {
+   "name": "Temple_Cavalry_3",
+   "height": 12.0
+  },
+  {
+   "name": "Pirates_Spear_2",
+   "height": 6.95
+  },
+  {
+   "name": "Pirates_Archer_2",
+   "height": 7.45
+  },
+  {
+   "name": "Pirates_Cavalry_2",
+   "height": 7.8
+  },
+  {
+   "name": "Pirates_Cavalry_3",
+   "height": 12.43
+  }
+ ]
+}

@@ -16,12 +16,17 @@ for level, def in pairs(Config.Army.levels) do
 	for _, option in ipairs(def.options) do
 		for _, light in ipairs({ false, true }) do
 			local name = level .. " " .. option.name
-			local cast = Scenes.cast(option, light)
+			local cast = Scenes.cast(option, light, level, Config.Army.looks)
 			check(cast.plot == option.scale, name .. ": сюжет не по шкале")
 			check(not light or cast.count == 1, name .. ": на слабом телефоне один наш боец")
 			check(not option.add or cast.us == option.add.class, name .. ": в кадре не тот боец, которого добавляют")
 			local models = Scenes.models(cast)
 			check(#models >= 2 and #models <= 3, name .. ": моделей " .. #models)
+			-- на карточке тот же облик, что выйдет в бой на этом уровне
+			for _, m in ipairs(models) do
+				local looks = Config.Army.looks[m.cls]
+				check(m.look == (looks and (looks[level] or looks[#looks]) or 1) or m.cls == "Tower", name .. ": облик не по уровню")
+			end
 			local seen = {}
 			for f = 0, math.floor(Scenes.LENGTH * 60) do
 				local frame = Scenes.at(cast, f / 60)
@@ -30,7 +35,7 @@ for level, def in pairs(Config.Army.levels) do
 				for i, a in ipairs(frame.actors) do
 					check(a.cls == models[i].cls and a.side == models[i].side, name .. ": порядок бойцов меняется")
 					check(a.cls == "Tower" or Config.Classes[a.cls] ~= nil, name .. ": нет класса " .. a.cls)
-					check(a.x == a.x and math.abs(a.x) < 14, name .. ": боец далеко")
+					check(a.x == a.x and math.abs(a.x) < (cast.wide and 18 or 14), name .. ": боец далеко")
 					if a.die then seen.die = a.side end
 					if a.block then seen.block = true end
 				end

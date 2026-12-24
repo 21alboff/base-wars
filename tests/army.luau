@@ -16,6 +16,18 @@ end
 -- Старт: 1 уровень, волна 2 копейщика + 1 лучница на каждую линию
 local st = Army.newState()
 local w = Army.wave(st, 1)
+-- Облик растёт с уровнем армии и никогда не откатывается; гиганты выходят только под конец и только старшая конница
+for class, looks in pairs(A.looks) do
+	check(Config.Classes[class] ~= nil and looks[1] == 1, "облик " .. class .. " начинается с обычного")
+	for lv = 2, 9 do
+		check(Army.look(class, 4, lv) >= Army.look(class, 4, lv - 1), "облик " .. class .. " не откатывается")
+	end
+end
+check(Army.look("Cavalry", 2, 7) == 2 and Army.look("Cavalry", 2, 8) == 3, "гиганты с восьмого уровня армии")
+check(Army.look("Cavalry", 1, 9) == 2 and Army.look("Siege", 3, 9) == 1, "младшая конница не гигант, у осады облик один")
+for _, u in ipairs(w) do
+	check(u.look == 1, "первая волна — обычные бойцы")
+end
 check(#w == 9, "стартовая волна 3 бойца на 3 линии")
 check(Army.multiplier(st) == 1, "сила на 1 уровне 100%")
 local P2, P3 = A.levels[2].price, A.levels[3].price

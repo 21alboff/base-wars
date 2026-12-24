@@ -717,9 +717,38 @@ local function groupOf(name)
 	return "Body"
 end
 
--- Собирает HD-юнита. Возвращает невидимую корневую деталь и модель, как Units.build.
+-- Искры вокруг гиганта: видно издалека, что идёт не рядовой боец
+local EMBER = {
+	Midnight = Color3.fromRGB(110, 255, 140),
+	Kingdom = Color3.fromRGB(255, 196, 80),
+	Temple = Color3.fromRGB(90, 245, 225),
+	Pirates = Color3.fromRGB(255, 130, 50),
+}
+local function embers(model, origin, root, height, color)
+	local box = Kit.newPart(model, Vector3.new(height * 0.5, height * 0.5, height * 0.6), origin * CFrame.new(0, height * 0.45, 0), color)
+	box.Name = "Embers"
+	box.Transparency = 1
+	box.Anchored = false
+	box.Massless = true
+	local weld = Instance.new("WeldConstraint")
+	weld.Part0 = root
+	weld.Part1 = box
+	weld.Parent = box
+	local p = Instance.new("ParticleEmitter")
+	p.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	p.Color = ColorSequence.new(color)
+	p.LightEmission = 1
+	p.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.7), NumberSequenceKeypoint.new(1, 0) })
+	p.Lifetime = NumberRange.new(0.8, 1.4)
+	p.Rate = 9
+	p.Speed = NumberRange.new(1, 3)
+	p.SpreadAngle = Vector2.new(25, 25)
+	p.Parent = box
+end
+
+-- Собирает HD-юнита. look — облик (3 — гигант), race — раса модели. Возвращает невидимую корневую деталь и модель, как Units.build.
 -- Суставы (J_Body, J_LegL, J_ArmR...) те же, что у старых моделей, поэтому анимации BattleFX работают без правок.
-function HDModels.unit(e, rootCFrame, parent, ConfigTable, template)
+function HDModels.unit(e, rootCFrame, parent, ConfigTable, template, look, race)
 	local cls = ConfigTable.Classes[e.class]
 	local model = Instance.new("Model")
 	model.Name = e.class .. e.rank
@@ -783,7 +812,13 @@ function HDModels.unit(e, rootCFrame, parent, ConfigTable, template)
 
 	-- флажок команды за спиной; золотые кольца на древке — ранг
 	local back = (bodyHi.Z + 0.1) / scale
-	teamFlag(k, e.side, 0, back, height * 0.45 / scale, height * 1.25 / scale, 0.9, e.rank)
+	-- у тяжёлых и гигантов флаг крупнее вместе с ними: по нему видно, чей боец
+	local grow = math.max(1, height / (cls.size[2] * 1.12 * scale))
+	teamFlag(k, e.side, 0, back, height * 0.45 / scale, height * (1.25 - 0.1 * (math.min(grow, 2.5) - 1)) / scale, 0.9 * grow, e.rank)
+	model:SetAttribute("Top", height) -- рост с рогами и шипами: над ним сервер вешает полоску здоровья
+	if look == 3 then
+		embers(model, origin, root, height, EMBER[race] or Kit.C.glow)
+	end
 
 	model.Parent = parent
 	return root, model

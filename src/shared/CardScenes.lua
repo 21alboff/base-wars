@@ -191,18 +191,33 @@ end
 local PLOTS = { damage = damage, building = building, armor = armor }
 CardScenes.LENGTH = 4.2 -- секунд в круге
 
--- Кто в кадре у карточки: option — решение из Config.Army.levels, light — лёгкая графика (по одному бойцу)
-function CardScenes.cast(option, light)
-	local s = option.scene or {}
-	local us = s.us or (option.scale == "building" and "Siege" or "Spear")
-	return { plot = option.scale, us = us, foe = s.foe or "Spear", count = light and 1 or min(2, s.count or 1) }
+local WIDE = 1.6 -- с гигантом в кадре бойцы стоят шире, а камера дальше
+
+-- Облик бойца на карточке такой же, каким он выйдет в бой на этом уровне армии (Config.Army.looks)
+local function lookOf(looks, class, level)
+	local t = looks and looks[class]
+	return t and level and (t[level] or t[#t]) or 1
 end
 
--- Модели, которые нужны сцене: { { side = "us"|"foe", cls } }, в том же порядке, что и actors у CardScenes.at
+-- Кто в кадре у карточки: option — решение из Config.Army.levels, light — лёгкая графика (по одному бойцу),
+-- level — уровень армии, за который решение, looks — Config.Army.looks (без них облики обычные)
+function CardScenes.cast(option, light, level, looks)
+	local s = option.scene or {}
+	local us = s.us or (option.scale == "building" and "Siege" or "Spear")
+	local cast = { plot = option.scale, us = us, foe = s.foe or "Spear", count = light and 1 or min(2, s.count or 1) }
+	cast.look = { us = lookOf(looks, cast.us, level), foe = lookOf(looks, cast.foe, level) }
+	if cast.look.us >= 3 then
+		cast.count = 1 -- два гиганта рядом в кадр не помещаются
+	end
+	cast.wide = cast.plot ~= "building" and max(cast.look.us, cast.look.foe) >= 3
+	return cast
+end
+
+-- Модели, которые нужны сцене: { { side = "us"|"foe", cls, look } }, в том же порядке, что и actors у CardScenes.at
 function CardScenes.models(cast)
 	local out = {}
 	for _, a in ipairs(CardScenes.at(cast, 0).actors) do
-		table.insert(out, { side = a.side, cls = a.cls })
+		table.insert(out, { side = a.side, cls = a.cls, look = cast.look[a.side] })
 	end
 	return out
 end
@@ -215,6 +230,18 @@ function CardScenes.at(cast, time)
 	local out = { actors = {}, fx = {}, t = t }
 	out.show = clamp01(min(t, CardScenes.LENGTH - t) / CardScenes.FADE)
 	PLOTS[cast.plot](t, cast, out)
+	if cast.wide then
+		for _, list in ipairs({ out.actors, out.fx }) do
+			for _, a in ipairs(list) do
+				a.x, a.z = a.x * WIDE, a.z * WIDE
+			end
+		end
+		for _, f in ipairs(out.fx) do
+			if f.kind == "shield" or f.kind == "flash" then
+				f.y, f.size = f.y * 1.35, f.size * 1.35
+			end
+		end
+	end
 	return out
 end
 
@@ -226,6 +253,11 @@ function CardScenes.camera(cast, time)
 		return { -10 + sway, 6.4, 25 }, { 0.3, 4.6, 0 }, 24
 	end
 	local back = (cast.us == "Cavalry" or cast.foe == "Cavalry") and 1.25 or cast.count > 1 and 1.12 or 1
+	if cast.wide then
+		back *= WIDE
+	elseif max(cast.look.us, cast.look.foe) == 2 then
+		back *= 1.14 -- тяжёлые бойцы выше обычных: рога и плюмажи остаются в кадре
+	end
 	return { (-9 + sway) * back, 4.6 * back, 17 * back }, { 0.2, 2.9 * back, 0 }, 22
 end
 

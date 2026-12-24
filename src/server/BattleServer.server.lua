@@ -324,7 +324,9 @@ local function onSpawn(e)
 			unitByModel[e.model] = e
 		end
 	end
-	e.bar = makeHealthBar(e.part, e.size[2] / 2 + 2, labelText)
+	-- у тяжёлых и гигантов модель выше «коробки» бойца: полоска висит над рогами, а не на груди
+	local top = e.kind ~= "building" and e.model and e.model:GetAttribute("Top") or 0
+	e.bar = makeHealthBar(e.part, math.max(e.size[2] / 2 + 2, top - e.size[2] / 2 + 0.8), labelText)
 end
 
 -- Бойцы последнего решения армии: подпись золотая, чтобы игрок видел в бою, что дал его выбор

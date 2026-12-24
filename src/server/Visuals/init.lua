@@ -160,8 +160,8 @@ function Visuals.buildGates(parent)
 		for lane = 1, 3 do
 			local cf = gateFrames[side][lane]
 			if cf then
-				local root = Kit.withStyle(styleOf(side), Castle.buildGate, parent, cf, Map.GateWidth, side)
-				local open = root.CFrame * CFrame.new(0, 10.4, 0)
+				local root = Kit.withStyle(styleOf(side), Castle.buildGate, parent, cf, Map.GateWidth, side, Map.GateHeight)
+				local open = root.CFrame * CFrame.new(0, Map.GateHeight - 0.6, 0) -- низ решётки остаётся виден под перемычкой
 				-- По этим меткам клиент открывает свои ворота перед своим игроком (GateDoors.client.lua)
 				local model = root.Parent
 				model:SetAttribute("Side", side)
@@ -238,10 +238,21 @@ end
 function Visuals.buildUnit(e, rootCFrame, parent)
 	local race = e.race or Visuals.sideRace[e.side] -- e.race: жители своей базы игрока
 	local style = e.race and RaceStyles.get(e.race) or styleOf(e.side)
-	local hd = not e.isMilitia and HDModels.find(race, e.class)
+	-- облик по уровню армии (Army.look): модели «Раса_Класс_3» и «Раса_Класс_2»; нет такой — облик попроще
+	local hd, look = nil, 1
+	if not e.isMilitia then
+		for n = e.look or 1, 2, -1 do
+			hd = HDModels.find(race, e.class .. "_" .. n)
+			if hd then
+				look = n
+				break
+			end
+		end
+		hd = hd or HDModels.find(race, e.class)
+	end
 	local root, model
 	if hd then
-		root, model = Kit.withStyle(style, HDModels.unit, e, rootCFrame, parent, Config, hd)
+		root, model = Kit.withStyle(style, HDModels.unit, e, rootCFrame, parent, Config, hd, look, race)
 	else
 		root, model = Kit.withStyle(style, Units.build, e, rootCFrame, parent, Config, style.units)
 	end
@@ -250,7 +261,8 @@ function Visuals.buildUnit(e, rootCFrame, parent)
 	end
 	-- клиенту (BattleFX): чей боец, на какой линии и какой он модели — от этого его движения и характер
 	if model then
-		model:SetAttribute("Kind", tostring(race) .. "_" .. e.class)
+		model:SetAttribute("Kind", tostring(race) .. "_" .. e.class) -- без облика: движения у всех обликов общие
+		model:SetAttribute("Look", look)
 		model:SetAttribute("Side", e.side)
 		model:SetAttribute("Lane", e.lane)
 	end
@@ -258,7 +270,7 @@ function Visuals.buildUnit(e, rootCFrame, parent)
 end
 
 -- Модели для живых сценок на карточках прокачки (Client/CardStage): бойцы обеих сторон и башни рас матча.
--- Лежат в ReplicatedStorage.CardModels под именами «сторона_класс», клиент берёт копии. Башни из облака может не быть:
+-- Лежат в ReplicatedStorage.CardModels под именами «сторона_класс» и «сторона_класс_облик», клиент берёт копии. Башни из облака может не быть:
 -- тогда клиент ставит простую.
 function Visuals.buildCardModels()
 	local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -271,9 +283,16 @@ function Visuals.buildCardModels()
 	for side = 1, 2 do
 		for class, def in pairs(Config.Classes) do
 			local size = { def.size[1], def.size[2], def.size[3] }
-			local _, model = Visuals.buildUnit({ class = class, rank = 1, side = side, lane = 2, size = size }, CFrame.new(), folder)
-			if model then
-				model.Name = side .. "_" .. class
+			-- по модели на каждый облик класса: на карточке стоит тот же боец, что выйдет в бой на этом уровне
+			local last = 1
+			for _, look in ipairs(Config.Army.looks[class] or {}) do
+				last = math.max(last, look)
+			end
+			for look = 1, last do
+				local _, model = Visuals.buildUnit({ class = class, rank = 1, look = look, side = side, lane = 2, size = size }, CFrame.new(), folder)
+				if model then
+					model.Name = side .. "_" .. class .. (look > 1 and "_" .. look or "")
+				end
 			end
 		end
 		local tower = HDModels.actor(tostring(Visuals.sideRace[side]) .. "_Tower", CFrame.new(), { height = 10 })

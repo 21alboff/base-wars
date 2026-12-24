@@ -14,7 +14,7 @@ local FACING = { us = CFrame.Angles(0, -math.pi / 2, 0), foe = CFrame.Angles(0, 
 
 for _, level in ipairs(LEVELS) do
 	for card, option in ipairs(Config.Army.levels[level].options) do
-		local cast = Scenes.cast(option, false)
+		local cast = Scenes.cast(option, false, level, Config.Army.looks)
 		for f = 0, math.floor(Scenes.LENGTH * FPS) - 1 do
 			local time = f / FPS
 			local frame = Scenes.at(cast, time)
@@ -36,8 +36,10 @@ for _, level in ipairs(LEVELS) do
 					end
 				end
 				local def = Config.Classes[s.cls]
-				table.insert(actors, string.format('{"kind":"%s","h":%s,"at":%s,"body":%s,"bones":{%s},"fade":%s}', kind,
-					num(def and def.size[2] * 1.12 or 10), matrix(at), matrix(body), table.concat(bones, ","), num(Stage.ghost(kind, s.die))))
+				local look = s.cls ~= "Tower" and cast.look[s.side] or 1
+				local name = kind .. (look > 1 and "_" .. look or "")
+				table.insert(actors, string.format('{"kind":"%s","h":%s,"at":%s,"body":%s,"bones":{%s},"fade":%s}', name,
+					num(def and (HEIGHTS[name] or def.size[2] * 1.12) or 10), matrix(at), matrix(body), table.concat(bones, ","), num(Stage.ghost(kind, s.die))))
 			end
 			for _, e in ipairs(frame.fx) do
 				local look = ""

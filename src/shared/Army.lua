@@ -219,7 +219,14 @@ function Army.new(Config)
 		return r
 	end
 
-	-- Состав волны номер waveIndex (счёт с 1 за весь матч): список { class, rank, lane, fresh }.
+	-- Облик бойца на уровне армии level: 1 — обычный, 2 — тяжёлый, 3 — гигант (Config.Army.looks). Только вид.
+	function M.look(class, rank, level)
+		local t = A.looks and A.looks[class]
+		local look = t and (t[level] or t[#t]) or 1
+		return rank < A.giantRank and math.min(look, 2) or look
+	end
+
+	-- Состав волны номер waveIndex (счёт с 1 за весь матч): список { class, rank, lane, look, fresh }.
 	-- fresh — боец последнего решения (в бою его подпись золотая)
 	function M.wave(st, waveIndex)
 		local perLane, rotating = {}, {}
@@ -237,12 +244,13 @@ function Army.new(Config)
 		local out = {}
 		for lane = 1, 3 do
 			for _, u in ipairs(perLane) do
-				table.insert(out, { class = u.class, rank = u.rank, lane = lane, fresh = u.fresh })
+				table.insert(out, { class = u.class, rank = u.rank, lane = lane, look = M.look(u.class, u.rank, st.level), fresh = u.fresh })
 			end
 		end
 		-- Особые бойцы (легенда): один на волну, линии по очереди
 		for k, u in ipairs(rotating) do
-			table.insert(out, { class = u.class, rank = u.rank, lane = (waveIndex + k - 2) % 3 + 1, fresh = u.fresh })
+			table.insert(out, { class = u.class, rank = u.rank, lane = (waveIndex + k - 2) % 3 + 1,
+				look = M.look(u.class, u.rank, st.level), fresh = u.fresh })
 		end
 		return out
 	end

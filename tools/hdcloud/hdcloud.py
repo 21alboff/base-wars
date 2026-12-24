@@ -206,8 +206,9 @@ def upload(manifest, outdir, only):
             continue
         saved = json.load(open(rec)) if os.path.exists(rec) else {}
         if saved.get("id"):
-            if it.get("yaw") and saved.get("yaw") != it["yaw"]:  # поворот в списке могли поменять после загрузки
-                json.dump(dict(saved, yaw=it["yaw"]), open(rec, "w"))
+            fresh = {k: it[k] for k in ("yaw", "height") if it.get(k)}  # их в списке могли поменять после загрузки
+            if any(saved.get(k) != v for k, v in fresh.items()):
+                json.dump(dict(saved, **fresh), open(rec, "w"))
             print("%-20s уже загружено" % name)
             continue
         if saved.get("operation"):
@@ -235,8 +236,9 @@ def upload(manifest, outdir, only):
             print("%-20s загрузка ещё идёт или не удалась (операция %s), запустите upload ещё раз" % (name, opid))
             continue
         entry = {"id": int(asset)}
-        if it.get("yaw"):
-            entry["yaw"] = it["yaw"]
+        for k in ("yaw", "height"):
+            if it.get(k):
+                entry[k] = it[k]
         if it.get("attrs"):
             entry["attrs"] = it["attrs"]
         json.dump(entry, open(rec, "w"))

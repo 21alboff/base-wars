@@ -141,7 +141,8 @@ function CardStage.new(parent, props)
 			return
 		end
 		for _, need in ipairs(Scenes.models(cast)) do
-			local template = folder:FindFirstChild(sideOf(need.side) .. "_" .. need.cls)
+			local name = sideOf(need.side) .. "_" .. need.cls
+			local template = (need.look or 1) > 1 and folder:FindFirstChild(name .. "_" .. need.look) or folder:FindFirstChild(name)
 			local model = nil
 			if template and arrived(template, "Pieces", #template:GetDescendants()) then
 				model = template:Clone()
@@ -178,14 +179,14 @@ function CardStage.new(parent, props)
 		stage.ready = true
 	end
 
-	-- option — решение из Config.Army.levels, mySide — сторона игрока, light — лёгкая графика
-	function stage.set(option, mySide, light)
+	-- option — решение из Config.Army.levels, mySide — сторона игрока, light — лёгкая графика, level — уровень армии
+	function stage.set(option, mySide, light, level)
 		local folder = ReplicatedStorage:FindFirstChild("CardModels")
-		local want = option.name .. "|" .. mySide .. "|" .. tostring(light)
+		local want = option.name .. "|" .. mySide .. "|" .. tostring(light) .. "|" .. tostring(level)
 		if want == key and source == folder and stage.ready then
 			return
 		end
-		key, side, cast = want, mySide, Scenes.cast(option, light)
+		key, side, cast = want, mySide, Scenes.cast(option, light, level, Config.Army.looks)
 		local ok, err = pcall(build) -- выбор армии важнее картинки: без сценки на карточке будет иконка
 		if not ok then
 			clear()
