@@ -115,6 +115,18 @@ do
 	end
 end
 
+-- у краёв и в углах телефона цифры остаются на экране целиком и не ложатся друг на друга
+for _, at in ipairs({ { 538, 150 }, { 4, 150 }, { 270, 3 }, { 540, 3 }, { 2, 300 }, { 700, -80 } }) do
+	local busy = {}
+	for i = 1, 4 do
+		local dx, dy, free = J.place(at[1], at[2], 60, 32, busy, i % 2 == 1 and 1 or -1, 544, 306)
+		local x, y = at[1] + dx, at[2] + dy
+		check(x - 30 >= 0 and x + 30 <= 544 and y - 16 - 32 * J.DRIFT >= 0 and y + 16 <= 306, string.format("цифра за краем: %d, %d", x, y))
+		check(i > 2 or free, "у края нет места второй цифре")
+		table.insert(busy, { x, y, 60, 32 })
+	end
+end
+
 -- жизнь цифры
 do
 	local out0, _, s0, f0 = J.number(0, J.LIFE)

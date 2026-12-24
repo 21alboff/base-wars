@@ -8,6 +8,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local GuiService = game:GetService("GuiService")
 
 local J = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("DamageJuice"))
 local LiteMode = require(script.Parent:WaitForChild("LiteMode"))
@@ -74,9 +75,10 @@ local function release(i)
 end
 
 local function draw(n)
+	local calm = GuiService.ReducedMotionEnabled == true and 0 or 1
 	local out, up, scale, fade, shake, drift = J.number(n.t, n.life, n.crit)
-	n.label.Position = UDim2.new(0.5, n.dx * out + shake * 4, 0.5, n.dy * up - drift * n.box[4])
-	n.label.Rotation = shake * 7
+	n.label.Position = UDim2.new(0.5, n.dx * out + shake * calm * 4, 0.5, n.dy * up - drift * n.box[4])
+	n.label.Rotation = shake * calm * 7
 	n.scale.Scale = scale
 	local see = 1 - (1 - n.faint) * (1 - fade)
 	n.label.TextTransparency = see
@@ -130,6 +132,7 @@ function N.show(o)
 		sides[o.target] = -side
 	end
 	local p = camera and camera:WorldToViewportPoint(o.position) or Vector3.zero
+	local seen = camera and p.Z > 0 -- цель за спиной камеры к краю экрана не прижимаем
 	local busy = {}
 	for i, other in ipairs(living) do
 		busy[i] = other.box
@@ -142,7 +145,7 @@ function N.show(o)
 			table.insert(busy, { b.X, b.Y - bar.SizeOffset.Y * bh, bw, bh })
 		end
 	end
-	n.dx, n.dy = J.place(p.X, p.Y, w, h, busy, side)
+	n.dx, n.dy = J.place(p.X, p.Y, w, h, busy, side, seen and camera.ViewportSize.X, seen and camera.ViewportSize.Y)
 	n.box = { p.X + n.dx, p.Y + n.dy, w, h }
 	draw(n)
 	n.gui.Enabled = true

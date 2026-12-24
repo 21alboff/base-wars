@@ -27,6 +27,9 @@ folder.Parent = workspace
 ------------------------------------------------------------------
 -- 1. Белая вспышка. Highlight дорогой, поэтому их немного, а бою армий достаётся только часть.
 ------------------------------------------------------------------
+local GuiService = game:GetService("GuiService")
+local WHITE_GAP = 0.36 -- одна цель белеет не чаще трёх раз в секунду, сколько бы героев её ни били: частое мигание утомляет глаза
+local whiteAt = setmetatable({}, { __mode = "k" }) -- [модель] = когда началась последняя белая вспышка
 local glows = {} -- { hl, untilT, model }
 local function limits()
 	if LiteMode.isOn() then
@@ -40,6 +43,9 @@ function Punch.white(model, army, color)
 		return false
 	end
 	local now = os.clock()
+	if not color and now - (whiteAt[model] or -math.huge) < WHITE_GAP then
+		return false
+	end
 	local all, forArmy = limits()
 	local free, busy = nil, 0
 	for _, g in ipairs(glows) do
@@ -60,14 +66,17 @@ function Punch.white(model, army, color)
 	if not free then
 		local hl = Instance.new("Highlight")
 		hl.OutlineTransparency = 1
-		hl.FillTransparency = 0.05
 		hl.DepthMode = Enum.HighlightDepthMode.Occluded
 		hl.Enabled = false
 		hl.Parent = folder
 		free = { hl = hl }
 		table.insert(glows, free)
 	end
+	if not color then
+		whiteAt[model] = now
+	end
 	free.model, free.untilT = model, now + WHITE_TIME
+	free.hl.FillTransparency = GuiService.ReducedMotionEnabled == true and 0.6 or 0.05
 	free.hl.FillColor = color or Color3.new(1, 1, 1)
 	free.hl.Adornee = model
 	free.hl.Enabled = true
