@@ -8,6 +8,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Debris = game:GetService("Debris")
+local GuiService = game:GetService("GuiService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
@@ -277,7 +278,8 @@ local shake = 0
 
 local function addShake(pos, power, reach)
 	local cam = workspace.CurrentCamera
-	if not cam or SHAKE <= 0 then
+	-- «Уменьшение движения» в настройках Roblox: игрока укачивает, камеру не трясём
+	if not cam or SHAKE <= 0 or GuiService.ReducedMotionEnabled == true then
 		return
 	end
 	local d = (cam.CFrame.Position - pos).Magnitude
