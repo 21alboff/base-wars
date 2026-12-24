@@ -3,16 +3,17 @@
 -- в мире её водит Server/BotHero, а в симуляциях баланса (A8) её можно крутить без Roblox.
 --
 -- Бот играет так же, как игрок: у него виртуальный герой с опытом и уровнем, он ходит по своему лесу,
--- зачищает кэмпы по силам, носит золото в казну, покупает у гоблина предметы и Рог, садится за пушку
+-- зачищает кэмпы по силам, носит золото в казну, покупает у гоблина предметы, трубит в Рог, садится за пушку
 -- и укрепляет башни, когда на линию давят. Числа в Config.Bot.
 --
 -- bot = Brain.create({ side, difficulty, world, hooks, rng, class })
 --   world  — точки на карте { altar, treasury, goblin, camps = { {x,z,level,kind} }, cannons[lane], towers[lane],
 --            gates[lane] = { inside, outside }, inCastle(x,z) }. Точки — таблицы { x =, z = }.
---   hooks  — что сделать в мире: deposit(gold), campCleared(i), sit(lane), stand(), fortify(lane), horn(lane), buy(id);
+--   hooks  — что сделать в мире: deposit(gold), campCleared(i), sit(lane), stand(), fortify(lane), horn(lane) -> true, если протрубил, buy(id);
 --            taken(i) — кэмп i уже бьёт другой бот этой стороны (необязательно)
 -- Brain.update(bot, dt, view) — шаг. view = { turn, phase, treasury, nextPrice, hornAllowed,
---   lanes[lane] = { pressure = врагов у пушки, towerHp = 0..1 пары внешних башен, fortifyReady, cannonOk } }
+--   lanes[lane] = { pressure = врагов у пушки, towerHp = 0..1 пары внешних башен, fortifyReady, cannonOk,
+--     gatePressure = врагов у ворот, gateHp = 0..1 пары башен ворот, horn = на линии уже действует Рог } }
 -- Brain.pick(bot, options, myState, enemyWave, enemyTowers) — какой вариант уровня армии взять
 
 local BotBrain = {}
@@ -196,13 +197,13 @@ function BotBrain.new(Config, HeroLevels)
 		return best, bestP
 	end
 
-	-- Линия для Рога: где башни слабее всего, при равенстве — где больше врагов
+	-- Линия для Рога: где есть враги, Рог ещё не действует, а башни слабее всего. Нет такой — nil, бот ждёт
 	local function hornLane(view)
-		local best, score = 2, -math.huge
+		local best, score = nil, -math.huge
 		for lane = 1, 3 do
 			local l = view.lanes and view.lanes[lane]
-			if l then
-				local s = (1 - (l.towerHp or 1)) * 10 + (l.pressure or 0)
+			if l and l.gatePressure > 0 and not l.horn then
+				local s = (1 - l.gateHp) * 10 + l.gatePressure
 				if s > score then
 					best, score = lane, s
 				end
@@ -361,18 +362,20 @@ function BotBrain.new(Config, HeroLevels)
 
 	M.addXp = addXp
 
-	-- У гоблина: Рог, если можно и он нужен, потом следующий предмет из плана
-	local function shop(bot, view)
-		local D = bot.D
-		local horn = itemById.horn
-		if D.horn and horn and view.hornAllowed and bot.shards >= horn.price then
-			bot.shards -= horn.price
-			bot.stats.horns += 1
-			if bot.hooks.horn then
-				bot.hooks.horn(hornLane(view))
-			end
+	-- Рог: трубит, как только он готов и на линию без Рога наступают. Идти никуда не надо.
+	local function blowHorn(bot, view)
+		if not bot.D.horn or not view.hornAllowed or view.phase ~= "battle" then
 			return
 		end
+		local lane = hornLane(view)
+		if lane and bot.hooks.horn and bot.hooks.horn(lane) then
+			bot.stats.horns += 1
+		end
+	end
+
+	-- У гоблина: следующий предмет из плана
+	local function shop(bot)
+		local D = bot.D
 		if not D.items then
 			return
 		end
@@ -380,8 +383,7 @@ function BotBrain.new(Config, HeroLevels)
 		bot.bought = bot.bought or #bot.items
 		local nextId = build[bot.bought + 1]
 		local it = nextId and itemById[nextId]
-		-- пока Рог можно купить, копим на него, а не на предмет
-		if not it or (D.horn and view.hornAllowed) then
+		if not it then
 			return
 		end
 		local maxItems = Config.Goblin.maxItems or 4
@@ -451,6 +453,7 @@ function BotBrain.new(Config, HeroLevels)
 		if view.phase == "ended" then
 			return
 		end
+		blowHorn(bot, view)
 		local task = bot.task
 		if not task then
 			bot.nextThink = bot.nextThink or 0
@@ -522,7 +525,7 @@ function BotBrain.new(Config, HeroLevels)
 				if gold > 0 and bot.hooks.deposit then
 					bot.hooks.deposit(gold)
 				end
-				shop(bot, view)
+				shop(bot)
 				finish(bot)
 			end
 		elseif kind == "fortify" then
@@ -635,13 +638,17 @@ function BotBrain.new(Config, HeroLevels)
 	function M.lanes(m, side, Sim, world)
 		local lanes = {}
 		for lane = 1, 3 do
-			local c = world.cannons[lane]
+			local c, gate = world.cannons[lane], world.gates[lane].outside
 			local hp, maxHp, alive = 0, 0, false
+			local gateHp, gateMax = 0, 0
 			for i, t in ipairs((m.towers and m.towers[side] and m.towers[side][lane]) or {}) do
 				if i <= 2 then
 					hp += math.max(t.hp, 0)
 					maxHp += t.maxHp
 					alive = alive or t.hp > 0
+				else
+					gateHp += math.max(t.hp, 0)
+					gateMax += t.maxHp
 				end
 			end
 			lanes[lane] = {
@@ -649,6 +656,9 @@ function BotBrain.new(Config, HeroLevels)
 				towerHp = maxHp > 0 and hp / maxHp or 0,
 				cannonOk = alive,
 				fortifyReady = false,
+				gatePressure = #Sim.unitsNear(m, 3 - side, gate.x, gate.z, B.cannonRadius),
+				gateHp = gateMax > 0 and gateHp / gateMax or 0,
+				horn = Sim.hornOn(m, side, lane),
 			}
 		end
 		return lanes

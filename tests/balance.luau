@@ -69,8 +69,8 @@ local function batch(n, diffA, diffB, opts, flip)
 		local w = r.winner ~= 0 and r.winner or 1
 		s.lostLoser += 1 - r.final.hp[3 - w] / r.final.maxHp[3 - w]
 		s.lostWinner += 1 - r.final.hp[w] / r.final.maxHp[w]
-		-- было ли окно для Рога: кто-то трубил или мог трубить
-		if r.horns[1] + r.horns[2] > 0 or (r.m.behindStreak and math.max(r.m.behindStreak[1], r.m.behindStreak[2]) >= (Config.LaneDefense.horn.behindTurns or 99)) then
+		-- открывался ли Рог хотя бы одной стороне
+		if BotMatch.Sim.hornOpen(r.m, 1) or BotMatch.Sim.hornOpen(r.m, 2) then
 			s.hornWindow += 1
 		end
 		if r.endTurn <= 3 and r.destroyed then
@@ -118,7 +118,7 @@ local function line(title, s)
 		title, pct(s.winA, s.n), pct(s.winB, s.n), pct(s.draw, s.n), s.blue, s.red, s.endTurn / s.n, pct(s.destroyed, s.n)))
 	print(string.format("    разница уровней армии по ходам (A−B): %s; армия в конце %.1f / %.1f; герой %.1f / %.1f; золото с леса %d / %d",
 		table.concat(gaps, " "), s.armyA / s.n, s.armyB / s.n, s.heroA / s.n, s.heroB / s.n, s.forestA // s.n, s.forestB // s.n))
-	print(string.format("    потеря прочности построек: проигравший %d%%, победитель %d%%; окно для Рога было в %d%% матчей",
+	print(string.format("    потеря прочности построек: проигравший %d%%, победитель %d%%; Рог открылся в %d%% матчей",
 		pct(s.lostLoser, s.n), pct(s.lostWinner, s.n), pct(s.hornWindow, s.n)))
 	print(string.format("    после 3 хода лидер по постройкам выиграл в %d%% (%d матчей), решено сносом до 4 хода: %d%%; выстрелов пушки %d, укреплений %d, Рогов %d за матч",
 		pct(s.leaderT3, s.leaderT3n), s.leaderT3n, pct(s.byT3, s.n), s.shots // s.n, s.fort // s.n, s.horns // s.n))

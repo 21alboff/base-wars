@@ -350,8 +350,7 @@ function BattleSim.new(Config)
 			d *= weak.mult
 		end
 		-- Рог последнего рубежа: башни выбранной линии бьют сильнее
-		local horn = m.horn and m.horn[attacker.side]
-		if attacker.kind == "building" and horn and horn.waves > 0 and attacker.lane == horn.lane then
+		if attacker.kind == "building" and Sim.hornOn(m, attacker.side, attacker.lane) then
 			d *= LD and LD.horn.towerMult or 1
 		end
 		-- укреплённая героем башня получает меньше урона
@@ -953,10 +952,11 @@ function BattleSim.new(Config)
 	-- Рог последнего рубежа: защитники у ворот линии и сильные башни на несколько волн
 	function Sim.horn(m, side, lane)
 		local H = Config.LaneDefense.horn
-		m.horn = m.horn or {}
-		-- счётчик уменьшается на выходе каждой новой волны: +1, чтобы обещанные волны были полными,
+		-- у каждой линии свой счётчик: в «2 на 2» напарники могут протрубить на разных линиях.
+		-- Он уменьшается на выходе каждой новой волны: +1, чтобы обещанные волны были полными,
 		-- а не «текущая недоигранная и ещё одна» (отчёт тестера 25)
-		m.horn[side] = { lane = lane, waves = H.waves + 1 }
+		m.horn = m.horn or { {}, {} }
+		m.horn[side][lane] = H.waves + 1
 		local gx = Map.GateX[lane]
 		for i = 1, H.guards do
 			local x = baseX(side, gx - 6 - math.floor((i - 1) / 2) * 3)
@@ -966,54 +966,66 @@ function BattleSim.new(Config)
 		end
 	end
 
-	-- Почему стороне side сейчас нельзя купить Рог (nil — можно): с какого хода, раз за матч,
-	-- и только тому, чья база слабее врага на четверть
-	function Sim.hornBlock(m, side)
-		local H = Config.LaneDefense.horn
+	-- Действует ли Рог на линии lane стороны side
+	function Sim.hornOn(m, side, lane)
+		return m.horn ~= nil and (m.horn[side][lane] or 0) > 0
+	end
+
+	-- Открыт ли стороне Рог: внешние башни всех трёх линий пали. Башни не встают заново, так что это до конца матча.
+	function Sim.hornOpen(m, side)
+		for lane = 1, 3 do
+			local list = m.towers[side][lane]
+			if not list then
+				return false
+			end
+			for _, t in ipairs(list) do
+				if not t.isGateTower and t.hp > 0 then
+					return false
+				end
+			end
+		end
+		return true
+	end
+
+	-- Почему герой на месте slot стороны side сейчас не может трубить (nil — можно).
+	-- Перезарядка записана за местом, а не за игроком: вышел и вернулся (или бот встал на замену) — она та же.
+	-- now — часы вызывающего (сервер даёт серверное время, тесты — время боя).
+	function Sim.hornBlock(m, side, slot, now)
 		if m.phase == "ended" then
 			return "только в матче"
 		end
-		if m.hornUsed and m.hornUsed[side] then
-			return "Рог уже трубил в этом матче"
+		if not Sim.hornOpen(m, side) then
+			return "Рог откроется, когда падут внешние башни всех трёх линий"
 		end
-		if (m.turn or 1) < H.fromTurn then
-			return "Рог появится с " .. H.fromTurn .. " хода"
-		end
-		local far = H.farBehind and Sim.buildingHp(m, side) < Sim.buildingHp(m, 3 - side) * H.farBehind
-		if H.behindTurns and H.behindTurns > 0 and not far then
-			local streak = m.behindStreak and m.behindStreak[side] or 0
-			if streak < H.behindTurns then
-				return string.format("Рог дают тому, кто отстаёт по прочности построек %d хода подряд", H.behindTurns)
-			end
-		elseif H.weaker and Sim.buildingHp(m, side) > Sim.buildingHp(m, 3 - side) * H.weaker then
-			return "Рог дают только тому, чья база слабее на четверть"
+		if now < Sim.hornReadyAt(m, side, slot) then
+			return "Рог перезаряжается"
 		end
 		return nil
 	end
 
-	-- Конец хода: кто сколько ходов подряд отстаёт по прочности построек (для Рога)
-	function Sim.turnEnd(m)
-		local H = Config.LaneDefense.horn
-		m.behindStreak = m.behindStreak or { 0, 0 }
-		for side = 1, 2 do
-			-- отставание в долях полной прочности: 0.02 — на 2 п.п., а не на 2% от прочности соперника
-			local mine, mineMax = Sim.buildingHp(m, side)
-			local theirs, theirsMax = Sim.buildingHp(m, 3 - side)
-			local mineF = mineMax > 0 and mine / mineMax or 0
-			local theirsF = theirsMax > 0 and theirs / theirsMax or 0
-			if theirsF - mineF > (H.behindBy or 0) then
-				m.behindStreak[side] += 1
-			else
-				m.behindStreak[side] = 0
-			end
+	function Sim.hornReadyAt(m, side, slot)
+		return m.hornReady and m.hornReady[side][slot or 1] or 0
+	end
+
+	-- Герой на месте slot трубит на линии lane: действие и перезарядка. Возвращает причину отказа или nil.
+	function Sim.blowHorn(m, side, slot, lane, now)
+		local why = Sim.hornBlock(m, side, slot, now)
+		if why then
+			return why
 		end
+		m.hornReady = m.hornReady or { {}, {} }
+		m.hornReady[side][slot or 1] = now + Config.LaneDefense.horn.cooldown
+		Sim.horn(m, side, lane)
+		return nil
 	end
 
 	-- Новая волна: Рог действует ещё на одну волну меньше
 	function Sim.hornWave(m, side)
-		local h = m.horn and m.horn[side]
-		if h and h.waves > 0 then
-			h.waves -= 1
+		if not m.horn then
+			return
+		end
+		for lane, waves in pairs(m.horn[side]) do
+			m.horn[side][lane] = math.max(0, waves - 1)
 		end
 	end
 

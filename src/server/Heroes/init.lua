@@ -34,9 +34,7 @@ Heroes.onDeposit = nil
 -- onCampCleared(players) — лагерь зачищен, players — все игроки, кто бил его и получил долю (статистика)
 Heroes.onCampCleared = nil
 Heroes.onHeroDied = nil -- (player) герой погиб: BattleServer роняет знамя армии
-Heroes.hornCheck = nil -- (player) -> причина отказа или nil: можно ли купить Рог
-Heroes.onHorn = nil
-Heroes.onTeleport = nil -- (player) героя переносят: BattleServer поднимает его из-за пушки -- (player, lane) -> true, если Рог протрубил
+Heroes.onTeleport = nil -- (player) героя переносят: BattleServer поднимает его из-за пушки
 local soldiers = nil -- солдаты на линиях: { near, get, damage }, их даёт BattleServer
 
 ------------------------------------------------------------------
@@ -644,7 +642,7 @@ local function shopItem(id)
 end
 
 -- Покупка у гоблина. Возвращает причину отказа или nil.
-function Heroes.buy(player, id, lane)
+function Heroes.buy(player, id)
 	local item = shopItem(id)
 	if not item then
 		return "нет такого товара"
@@ -668,24 +666,6 @@ function Heroes.buy(player, id, lane)
 	local shards = player:GetAttribute("Shards") or 0
 	if shards < item.price then
 		return "не хватает кусков реликвии"
-	end
-	if item.horn then
-		-- Рог последнего рубежа: не носится, а сразу трубит на выбранной линии
-		if type(lane) ~= "number" or lane ~= 1 and lane ~= 2 and lane ~= 3 then
-			return "выберите линию"
-		end
-		local why = "Рог сейчас недоступен"
-		if Heroes.hornCheck then
-			why = Heroes.hornCheck(player)
-		end
-		if why then
-			return why
-		end
-		if not (Heroes.onHorn and Heroes.onHorn(player, lane)) then
-			return "Рог сейчас недоступен"
-		end
-		player:SetAttribute("Shards", shards - item.price)
-		return nil
 	end
 	if item.class and item.class ~= (player:GetAttribute("HeroClass") or Config.HeroClasses.order[1]) then
 		return "это предмет другого класса"
@@ -719,7 +699,7 @@ end
 -- Продажа гоблину за полцены (Config.Goblin.sellShare). Возвращает причину отказа или nil и выручку.
 function Heroes.sell(player, id)
 	local item = shopItem(id)
-	if not item or item.horn then
+	if not item then
 		return "это не продать"
 	end
 	local side = player:GetAttribute("MatchSide")
@@ -761,7 +741,7 @@ end
 
 local lastBuyAt = {}
 -- id — товар для покупки; "sell:<id>" — продать его гоблину за полцены
-ShopEvent.OnServerEvent:Connect(function(player, id, lane)
+ShopEvent.OnServerEvent:Connect(function(player, id)
 	local now = os.clock()
 	if now - (lastBuyAt[player] or 0) < 0.25 or type(id) ~= "string" or #id > 64 then
 		return
@@ -774,7 +754,7 @@ ShopEvent.OnServerEvent:Connect(function(player, id, lane)
 		why, refund = Heroes.sell(player, sellId)
 		note = why or string.format("продано: +%d реликв.", refund)
 	else
-		why = Heroes.buy(player, id, lane)
+		why = Heroes.buy(player, id)
 		note = why or "куплено"
 	end
 	-- гоблин радуется покупке или продаже, качает головой на отказ: клиент (GoblinLife) видит отметку и играет движение

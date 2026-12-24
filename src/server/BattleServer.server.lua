@@ -60,6 +60,7 @@ local ChooseRaceEvent = makeRemote("ChooseRace") -- клиент -> сервер
 local MoveEvent = Instance.new("UnreliableRemoteEvent")
 MoveEvent.Name = "Move"
 MoveEvent.Parent = remotes
+local HornEvent = makeRemote("Horn") -- клиент -> сервер: линия, на которой трубит Рог последнего рубежа
 local LeaveCannonEvent = makeRemote("LeaveCannon") -- клиент -> сервер: встать из-за пушки (кнопка, прыжок)
 local MatchIntro = require(script.Parent:WaitForChild("MatchIntro")) -- заставка в начале матча (событие Intro создаёт сам)
 -- сервер -> клиент: раз в секунду сила обеих армий, башни, кэмпы, герои и точки бойцов для мини-карты
@@ -532,16 +533,14 @@ local function towerState(m, side)
 	return t
 end
 
--- Состояние уходит каждому игроку со своей точки зрения: «моё» и «вражеское».
--- Можно ли этой стороне купить Рог последнего рубежа. Возвращает причину отказа или nil.
-local function hornCheck(m, player)
-	local side = teamSide(m, player)
-	if not side then
-		return "только в матче"
-	end
-	return Sim.hornBlock(m, side)
+-- Рог последнего рубежа у игрока: открыт ли и когда готов. Кнопку рисует клиент (HornUI).
+local function hornAttributes(m, player, side)
+	local ready = Sim.hornReadyAt(m, side, player:GetAttribute("MatchSlot"))
+	player:SetAttribute("HornOpen", Sim.hornOpen(m, side) or nil)
+	player:SetAttribute("CD_Horn", ready > 0 and ready or nil)
 end
 
+-- Состояние уходит каждому игроку со своей точки зрения: «моё» и «вражеское».
 local function sendState(m)
 	if not m.built then
 		return -- мир ждёт постройки или идёт заставка: ни баз, ни башен ещё нет, рассылать нечего
@@ -574,7 +573,7 @@ local function sendState(m)
 					end
 				end
 			end
-			player:SetAttribute("HornReady", hornCheck(m, player) == nil or nil)
+			hornAttributes(m, player, side)
 			StateEvent:FireClient(player, {
 				phase = m.phase,
 				matchId = m.id,
@@ -899,15 +898,14 @@ local function spawnWaves(m)
 	markFresh(m)
 end
 
--- Рог последнего рубежа стороны side на линии lane (игрок купил у гоблина или решил бот)
+-- Герой на месте slot стороны side трубит в Рог на линии lane (игрок кнопкой или бот)
 local LANE_NAMES = { "верхней", "центральной", "нижней" }
-local function blowHorn(m, side, lane)
-	if Sim.hornBlock(m, side) then
+local function blowHorn(m, side, slot, lane)
+	if Sim.blowHorn(m, side, slot, lane, workspace:GetServerTimeNow()) then
 		return false
 	end
-	m.hornUsed[side] = true
-	Sim.horn(m, side, lane)
-	fx({ k = "horn", side = side, lane = lane }) -- звук Рога у обоих игроков (клиент Audio)
+	m.hornCount = (m.hornCount or 0) + 1
+	fx({ k = "horn", side = side, lane = lane, n = m.hornCount }) -- звук Рога у обеих сторон (клиент Audio)
 	local mine = "Рог протрубил! Две волны ворота " .. LANE_NAMES[Config.lanePlace(lane, side)] .. " линии держат защитники, башни сильнее."
 	local theirs = "Враг протрубил в Рог последнего рубежа на " .. LANE_NAMES[Config.lanePlace(lane, 3 - side)] .. " линии."
 	m.messages[side] = mine
@@ -925,10 +923,8 @@ local function startBot(m, side, difficulty, slot, hero)
 		Geo = Geo,
 		LaneDefense = LaneDefense,
 		Creeps = Heroes.Creeps,
-		horn = function(s, lane)
-			if currentMatch == m then
-				blowHorn(m, s, lane)
-			end
+		horn = function(s, place, lane)
+			return currentMatch == m and blowHorn(m, s, place, lane)
 		end,
 		changed = function()
 			m.dirty = true
@@ -1055,6 +1051,10 @@ local function playMatch(m)
 			end
 			BotHero.addXp(taker, xp)
 			BotHero.addPocket(taker, gold)
+			if not e.isGateTower and Sim.hornOpen(m, e.side) then -- пала последняя внешняя башня: это бывает раз за матч
+				m.messages[e.side] = "Внешние башни пали. Открылся Рог: защитите линию у ворот."
+				m.messages[taker] = "Внешние башни врага пали. У него открылся Рог последнего рубежа."
+			end
 			m.dirty = true
 		end
 	end
@@ -1113,7 +1113,6 @@ local function playMatch(m)
 	Sim.buildBases(m)
 	Sim.startWar(m)
 	m.built = true
-	m.hornUsed = { false, false }
 	LaneDefense.setup(m, arena, {
 		Config = Config,
 		Sim = Sim,
@@ -1192,7 +1191,6 @@ local function playMatch(m)
 			sendState(m)
 			runFor(m, Config.Army.waveEvery)
 		end
-		Sim.turnEnd(m) -- кто сколько ходов подряд отстаёт (Рог)
 		if m.aborted or m.winner or turn == lastTurn then
 			break
 		end
@@ -1555,6 +1553,8 @@ local function runMatch(teams, botDifficulty, slots)
 		if p.Parent then
 			p:SetAttribute("MatchSide", nil)
 			p:SetAttribute("MatchSlot", nil)
+			p:SetAttribute("HornOpen", nil)
+			p:SetAttribute("CD_Horn", nil)
 		end
 		local party = Parties.partyOf(parties, p)
 		if party then
@@ -1884,6 +1884,8 @@ local function dropFromMatch(m, player, stillOnline)
 	if player.Parent then
 		player:SetAttribute("MatchSide", nil)
 		player:SetAttribute("MatchSlot", nil)
+		player:SetAttribute("HornOpen", nil)
+		player:SetAttribute("CD_Horn", nil)
 	end
 	if #everyone(m) == 0 then
 		m.aborted = true
@@ -2434,25 +2436,20 @@ Heroes.onHeroDied = function(player)
 	end
 end
 
--- Рог последнего рубежа: проверка и действие
-Heroes.hornCheck = function(player)
+-- Рог последнего рубежа: это приказ армии, поэтому трубить можно и за пушкой, и пока герой ждёт возрождения
+local lastHornAt = {}
+HornEvent.OnServerEvent:Connect(function(player, lane)
+	local now = os.clock()
+	if now - (lastHornAt[player] or 0) < 0.2 or lane ~= 1 and lane ~= 2 and lane ~= 3 then
+		return
+	end
+	lastHornAt[player] = now
 	local m = currentMatch
-	if not m then
-		return "только в матче"
+	local side = m and m.built and teamSide(m, player)
+	if side and blowHorn(m, side, player:GetAttribute("MatchSlot"), lane) then
+		sendState(m) -- перезарядка на кнопке сразу, а не со следующей рассылкой
 	end
-	return hornCheck(m, player)
-end
-Heroes.onHorn = function(player, lane)
-	local m = currentMatch
-	if not m or hornCheck(m, player) then
-		return false
-	end
-	local side = teamSide(m, player)
-	if side then
-		return blowHorn(m, side, lane)
-	end
-	return false
-end
+end)
 
 Heroes.onTeleport = function(player)
 	LaneDefense.leave(player)
@@ -2504,6 +2501,7 @@ Players.PlayerRemoving:Connect(function(player)
 	lastCancelAt[player] = nil
 	lastRaceAt[player] = nil
 	lastLeaveAt[player] = nil
+	lastHornAt[player] = nil
 	moving[player] = nil
 	movingAttempt[player] = nil
 	backing[player] = nil

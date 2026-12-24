@@ -41,7 +41,6 @@ function BotMatch.play(opts)
 	end
 	Sim.buildBases(m)
 	Sim.startWar(m)
-	m.hornUsed = { false, false }
 	local armies = { Army.newState(opts.heroes), Army.newState(opts.heroes) }
 	-- startGold = { a, b }: фора на старте (замер снежного кома)
 	for side = 1, 2 do
@@ -116,11 +115,11 @@ function BotMatch.play(opts)
 						end
 					end,
 					horn = function(lane)
-						if not Sim.hornBlock(m, side) then
-							m.hornUsed[side] = true
-							Sim.horn(m, side, lane)
-							horns[side] += 1
+						if Sim.blowHorn(m, side, 1, lane, clock) then
+							return false
 						end
+						horns[side] += 1
+						return true
 					end,
 				},
 			})
@@ -156,7 +155,7 @@ function BotMatch.play(opts)
 			turn = m.campTurn or m.turn, phase = m.phase, lanes = lanes,
 			left = m.phase == "battle" and turnEnds and math.max(0, turnEnds - clock) or nil, -- как на сервере
 			treasury = st.treasury, nextPrice = Army.nextPrice(st),
-			hornAllowed = Sim.hornBlock(m, side) == nil,
+			hornAllowed = Sim.hornBlock(m, side, 1, clock) == nil,
 		}
 	end
 	local dt = 0.1
@@ -260,7 +259,6 @@ function BotMatch.play(opts)
 				break
 			end
 		end
-		Sim.turnEnd(m)
 		turns[turn] = snapshot()
 		if m.winner or turn == lastTurn then
 			break

@@ -387,8 +387,8 @@ FxEvent.OnClientEvent:Connect(function(list)
 				-- единственный звук ворот: глухой удар в BattleFX выключен, чтобы ворота не звучали дважды
 				play("GateChain", e.pos, { gap = 0.5, far = 400, life = 6 })
 			elseif e.k == "horn" then
-				-- Рог: раз на сторону за матч, слышат обе стороны
-				local key = "Horn" .. tostring(state and state.matchId) .. ":" .. tostring(e.side)
+				-- Рог слышат обе стороны, каждый раз один раз (n — номер Рога в матче)
+				local key = "Horn" .. tostring(state and state.matchId) .. ":" .. tostring(e.n)
 				if not lastPlayed[key] then
 					-- у каждой стороны свой ключ: два Рога подряд звучат оба. Музыка тише и Рог считается
 					-- сыгранным, только если звук правда пошёл

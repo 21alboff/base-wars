@@ -117,13 +117,14 @@ do
 		sit = function(lane) table.insert(log, "sit" .. lane) end,
 		stand = function() table.insert(log, "stand") end,
 		fortify = function(lane) table.insert(log, "fortify" .. lane) end,
-		horn = function(lane) table.insert(log, "horn" .. lane) end,
+		horn = function(lane) table.insert(log, "horn" .. lane) return true end,
 		deposit = function(g) table.insert(log, "deposit" .. g) end,
 	}
 	local function lanes(pressure, towerHp)
 		local l = {}
 		for lane = 1, 3 do
-			l[lane] = { pressure = lane == 3 and pressure or 0, towerHp = lane == 3 and towerHp or 1, cannonOk = true, fortifyReady = true }
+			l[lane] = { pressure = lane == 3 and pressure or 0, towerHp = lane == 3 and towerHp or 1, cannonOk = true, fortifyReady = true,
+				gatePressure = 0, gateHp = 1 }
 		end
 		return l
 	end
@@ -159,15 +160,30 @@ do
 	local easy = Brain.create({ side = 1, difficulty = "easy", world = w, rng = seeded(5), hooks = hooks })
 	run(easy, 40, { turn = 2, phase = "battle", lanes = lanes(10, 0.4), treasury = 0, nextPrice = 30 })
 	check(not has("sit3"), "лёгкий бот за пушку не садится")
-	-- Рог: бот с кусками реликвии сдаёт золото и трубит на самой слабой линии
+	-- бот сдаёт золото в казну
 	log = {}
-	local horn = Brain.create({ side = 1, difficulty = "normal", world = w, rng = seeded(6), hooks = hooks })
-	horn.shards = 12
-	horn.pocket = 50
-	run(horn, 60, { turn = 3, phase = "battle", lanes = lanes(2, 0.3), treasury = 0, nextPrice = 300, hornAllowed = true })
+	local carrier = Brain.create({ side = 1, difficulty = "normal", world = w, rng = seeded(6), hooks = hooks })
+	carrier.pocket = 50
+	run(carrier, 60, { turn = 3, phase = "battle", lanes = lanes(2, 0.3), treasury = 0, nextPrice = 300 })
 	check(has("deposit50"), "бот несёт 50 золота в казну")
-	check(has("horn3"), "бот трубит в Рог на слабой линии")
-	check(horn.stats.horns == 1, "Рог трубит один раз")
+	-- Рог: трубит, когда он готов и у ворот враги, на линии с самыми слабыми башнями ворот
+	local function hornBot(difficulty, phase, gates, allowed)
+		log = {}
+		local l = lanes(0, 0)
+		for lane, g in pairs(gates) do
+			l[lane].gatePressure, l[lane].gateHp, l[lane].horn = g[1], g[2], g[3]
+		end
+		local bot = Brain.create({ side = 1, difficulty = difficulty, world = w, rng = seeded(6), hooks = hooks })
+		run(bot, 0.1, { turn = 3, phase = phase, lanes = l, treasury = 0, nextPrice = 300, hornAllowed = allowed })
+		return bot.stats.horns
+	end
+	local two = { [1] = { 3, 0.8 }, [3] = { 3, 0.3 } }
+	check(hornBot("normal", "battle", two, true) == 1 and has("horn3"), "бот трубит в Рог на слабой линии")
+	check(hornBot("normal", "battle", two, false) == 0, "Рог закрыт или перезаряжается — бот не трубит")
+	check(hornBot("normal", "pause", two, true) == 0, "в передышку бот Рог бережёт")
+	check(hornBot("normal", "battle", {}, true) == 0, "у ворот никого — бот Рог бережёт")
+	check(hornBot("normal", "battle", { [1] = { 3, 0.8 }, [3] = { 3, 0.3, true } }, true) == 1 and has("horn1"), "на линии уже действует Рог — бот берёт другую")
+	check(hornBot("easy", "battle", two, true) == 0, "лёгкий бот в Рог не трубит")
 	-- в передышку бот сдаёт даже немного золота
 	log = {}
 	local pause = Brain.create({ side = 1, difficulty = "normal", world = w, rng = seeded(7), hooks = hooks })

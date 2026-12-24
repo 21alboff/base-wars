@@ -2045,7 +2045,14 @@ if SCENARIO == "lobby" then
 	early.Parent = workspace
 	C.Character = early
 
+	local BattleSim = require("BattleSim") -- бой сервера: проверке Рога нужно открыть его без сноса башен
+	local newSim, SERVER_SIM = BattleSim.new, nil
+	BattleSim.new = function(...)
+		SERVER_SIM = newSim(...)
+		return SERVER_SIM
+	end
 	require("BattleServer")
+	BattleSim.new = newSim
 	HD.loadAssets = loadAssets
 	assert(spawnFirst, "лобби: точки появления нет до загрузки мира — игрок встанет на поле боя")
 	assert(Visuals.inLobby(earlyRoot.Position), "лобби: появившийся на поле боя не возвращён в замок-лобби")
@@ -2480,7 +2487,7 @@ if SCENARIO == "lobby" then
 			check(string.format("продажа вернула половину цены (%s, +%s из %d)", tostring(why), tostring(refund), item.price),
 				why == nil and refund == math.floor(item.price / 2) and A:GetAttribute("Shards") == refund and A:GetAttribute("Item_" .. item.id) == nil)
 			check("второй раз то же не продать", Heroes.sell(A, item.id) ~= nil and A:GetAttribute("Shards") == refund)
-			check("Рог не продаётся", Heroes.sell(A, "horn") ~= nil)
+			check("Рога в лавке больше нет", Heroes.buy(A, "horn") ~= nil)
 			A:SetAttribute("Shards", 0)
 			Heroes.applyStats(A)
 			root.CFrame = was
@@ -2600,7 +2607,33 @@ if SCENARIO == "lobby" then
 			local want = math.min(before, Lv.byRank(Cfg.HeroClasses.mage.W.B.hits, r) * base * 1.2 * Cfg.HeroLevels.soldierMult)
 			check(string.format("стрела по солдату сняла %.0f из ожидаемых %.0f (вполсилы)", before - after, want), math.abs((before - after) - want) < 1)
 		end
-		check("Рог на 1 ходу не дают", Heroes.hornCheck(A) ~= nil)
+		do
+			-- Рог: запрос клиента, пока он закрыт, ничего не делает; открыт — трубит один раз и уходит на перезарядку
+			local horn = game:GetService("ReplicatedStorage"):FindFirstChild("BattleRemotes").Horn.OnServerEvent
+			local Sim, side, realClock = SERVER_SIM, A:GetAttribute("MatchSide"), os.clock
+			local later = 0
+			os.clock = function()
+				return realClock() + later
+			end
+			local function ask(lane)
+				later += 1
+				horn:__fire(A, lane)
+				return A:GetAttribute("CD_Horn")
+			end
+			check("закрытый Рог по запросу клиента не трубит", ask(2) == nil and A:GetAttribute("HornOpen") == nil)
+			local keep = Sim.hornOpen
+			Sim.hornOpen = function(_, s)
+				return s == side
+			end
+			check("несуществующая линия не проходит", ask(4) == nil and ask("2") == nil and ask(nil) == nil)
+			local ready = ask(2)
+			check("открытый Рог протрубил, перезарядка пошла", ready ~= nil and A:GetAttribute("HornOpen") == true
+				and math.abs(ready - workspace:GetServerTimeNow() - require("Config").LaneDefense.horn.cooldown) < 5)
+			check("своей стороне пришло сообщение", string.find(last("State", A).message, "Рог протрубил", 1, true) ~= nil)
+			check("второй раз до конца перезарядки не трубит", ask(1) == ready)
+			Sim.hornOpen = keep
+			os.clock = realClock
+		end
 		do
 			-- передышка: ворота закрыты, герой вне базы возвращается к своему алтарю
 			local hb = game:GetService("RunService").Heartbeat
@@ -5244,7 +5277,7 @@ if SCENARIO == "ui" then
 		return f
 	end
 	folder("Shared", RS)
-	local battle = folder("BattleRemotes", RS, { "State", "ArmyChoice", "NewMatch", "ChooseRace", "Lobby", "LeaveCannon", "Intel" })
+	local battle = folder("BattleRemotes", RS, { "State", "ArmyChoice", "NewMatch", "ChooseRace", "Lobby", "LeaveCannon", "Intel", "Horn" })
 	folder("HeroRemotes", RS, { "Skill", "ChooseClass", "Shop" })
 	folder("HomeBaseRemotes", RS, { "Request" })
 	folder("TutorialRemotes", RS, { "Tutorial" })
@@ -5444,6 +5477,7 @@ if SCENARIO == "ui" then
 	require("SkillsUI")
 	require("ShopUI")
 	require("LaneDefenseUI")
+	require("HornUI")
 	do -- занятая пушка: «Спуститься» видит только сам стрелок, напарник видит «Занято»
 		local prompt = Instance.new("ProximityPrompt")
 		prompt.Name = "Cannon"
@@ -6702,6 +6736,65 @@ if SCENARIO == "ui" then
 			end
 			matchState()
 		end
+		-- Рог последнего рубежа: кнопка только у стороны, которой он открыт; выбор линии; перезарядка
+		local hornButton = find("HornUI", "Horn")
+		do
+			local rs, lanes = game:GetService("RunService"), find("HornUI", "Lanes")
+			local hornEvent, sent = battle.Horn, {}
+			local keepFire = rawget(hornEvent, "FireServer")
+			rawset(hornEvent, "FireServer", function(_, lane)
+				table.insert(sent, lane)
+			end)
+			local wasChoosing = localPlayer:GetAttribute("ArmyChoosing")
+			localPlayer:SetAttribute("ArmyChoosing", nil)
+			localPlayer:SetAttribute("HornOpen", nil)
+			rs.RenderStepped:__fire(1 / 30)
+			if shown(hornButton) then
+				bad("кнопка Рога видна, пока он закрыт")
+			end
+			localPlayer:SetAttribute("HornOpen", true)
+			rs.RenderStepped:__fire(1 / 30)
+			if not shown(hornButton) or shown(lanes) then
+				bad("Рог открыт, а кнопки нет или выбор линии открылся сам")
+			end
+			inside(hornButton, "кнопка Рога")
+			finger(hornButton, "кнопка Рога", 48)
+			for side = 1, 2 do
+				localPlayer:SetAttribute("MatchSide", side)
+				hornButton.Activated:__fire()
+				if not shown(lanes) then
+					bad("кнопка Рога не открыла выбор линии")
+				end
+				inside(lanes, "выбор линии Рога")
+				for place = 1, 3 do
+					finger(lanes:FindFirstChild("Lane" .. place), "линия Рога", 48)
+				end
+				lanes.Lane1.Activated:__fire()
+				if shown(lanes) or sent[side] ~= require("Config").lanePlace(1, side) then
+					bad("выбор линии Рога: ушла не та линия или окно осталось")
+				end
+			end
+			localPlayer:SetAttribute("MatchSide", 1)
+			hornButton.Activated:__fire()
+			localPlayer:SetAttribute("ArmyChoosing", true)
+			if shown(lanes) then
+				bad("открылся выбор армии, а выбор линии Рога остался: клавиши 1, 2, 3 у них общие")
+			end
+			hornButton.Activated:__fire()
+			if shown(lanes) then
+				bad("выбор линии Рога открылся поверх выбора армии")
+			end
+			localPlayer:SetAttribute("ArmyChoosing", nil)
+			localPlayer:SetAttribute("CD_Horn", workspace:GetServerTimeNow() + 125)
+			rs.RenderStepped:__fire(1 / 30)
+			hornButton.Activated:__fire()
+			if shown(lanes) or #sent ~= 2 then
+				bad("Рог на перезарядке, а выбор линии открылся")
+			end
+			localPlayer:SetAttribute("CD_Horn", nil)
+			localPlayer:SetAttribute("ArmyChoosing", wasChoosing)
+			rawset(hornEvent, "FireServer", keepFire)
+		end
 		local leave = find("BattleUI", "Leave")
 		-- первое нажатие спрашивает: вопрос в одну строку не шире кнопки (снимок из Studio: вылезал за края)
 		local function leaveFits(b)
@@ -6729,6 +6822,7 @@ if SCENARIO == "ui" then
 			{ find("SkillsUI", "Mana"), "полоса маны" },
 			{ find("SkillsUI", "Health"), "полоса здоровья" },
 			{ find("LiteModeGui", "Toggle"), "кнопка графики" }, { find("LaneDefenseUI", "Stand"), "«Встать»" },
+			{ hornButton, "кнопка Рога" },
 			{ find("LaneDefenseUI", "CannonLabel"), "надпись пушки" }, { leave, "«Выйти из матча»" },
 			{ find("BattleMap", "PowerStrip"), "полоса силы армий" },
 		}
@@ -6774,7 +6868,8 @@ if SCENARIO == "ui" then
 			-- самые длинные сообщения боя видны целиком и в строке, и в раскрытой плашке (снимок: обрыв на «(зажмите»)
 			do
 				local Races, Advice, Cfg = require("Races"), require("ArmyAdvice"), require("Config")
-				local long = { "Рог протрубил! Две волны ворота центральной линии держат защитники, башни сильнее.",
+				local long = { "Внешние башни пали. Открылся Рог: защитите линию у ворот.",
+					"Внешние башни врага пали. У него открылся Рог последнего рубежа.", "Рог протрубил! Две волны ворота центральной линии держат защитники, башни сильнее.",
 					"Враг протрубил в Рог последнего рубежа на центральной линии.", "Герой пал, знамя упало: армия 10 с бьёт на 25% слабее." }
 				for _, race in ipairs({ "Kingdom", "Midnight", "Temple", "Pirates" }) do
 					table.insert(long, "Враг: " .. Races.get(race).name .. ". Зачищайте кэмпы и несите золото в казну у алтаря.")
@@ -7150,8 +7245,7 @@ if SCENARIO == "ui" then
 		inside(pick, "выбор умения")
 		pick.Visible = false
 
-		-- Лавка гоблина со всеми товарами и Рогом
-		localPlayer:SetAttribute("HornReady", true)
+		-- Лавка гоблина со всеми товарами
 		local prompt = Instance.new("ProximityPrompt")
 		prompt.Name = "GoblinShop"
 		prompt:SetAttribute("Side", 1)
@@ -7164,9 +7258,6 @@ if SCENARIO == "ui" then
 		inside(find("ShopUI", "Close"), "закрытие лавки")
 		finger(find("ShopUI", "Close"), "закрытие лавки", 44)
 		for _, d in ipairs(shop:GetDescendants()) do
-			if d.ClassName == "TextButton" and (d.Text == "Верх" or d.Text == "Центр" or d.Text == "Низ") and shown(d) then
-				finger(d, "кнопка линии Рога", 48)
-			end
 			if d.Name == "Note" and shown(d) then
 				textFits(d, "лавка гоблина в бою")
 			end
@@ -7193,7 +7284,7 @@ if SCENARIO == "ui" then
 			finger(sellShown, "кнопка «Продать»", 44)
 			localPlayer:SetAttribute("Item_" .. first.id, nil)
 		end
-		-- порядок: Рог и доступное сверху; покупает только кнопка с ценой; строки не прыгают; каждый раз с начала списка
+		-- порядок: доступное сверху; покупает только кнопка с ценой; строки не прыгают; каждый раз с начала списка
 		do
 			local Cfg = require("Config")
 			local list, sent = find("ShopUI", "List"), {}
@@ -7239,9 +7330,6 @@ if SCENARIO == "ui" then
 						bad("лавка: доступное «" .. id .. "» ниже недоступного, реликвий " .. shards)
 					end
 				end
-				if shards >= price.horn and ids[1] ~= "horn" then
-					bad("лавка: на Рог хватает, а он не первый")
-				end
 				for _, id in ipairs(ids) do
 					local row = list:FindFirstChild("Row_" .. id)
 					if row.ClassName ~= "Frame" then
@@ -7270,24 +7358,6 @@ if SCENARIO == "ui" then
 				bad("лавка: при двух зельях на кнопке не «Полно»")
 			end
 			localPlayer:SetAttribute("Potions", 0)
-			-- Рог появился при открытой лавке: в конце, остальные на месте
-			localPlayer:SetAttribute("HornReady", nil)
-			reopen(12)
-			local before = table.concat(order(), " ")
-			localPlayer:SetAttribute("HornReady", true)
-			if table.concat(order(), " ") ~= before .. " horn" then
-				bad("лавка: появившийся Рог сдвинул строки")
-			end
-			local count = #sent
-			localPlayer:SetAttribute("HornReady", nil)
-			localPlayer:SetAttribute("HornReady", true)
-			reopen(99)
-			localPlayer:SetAttribute("HornReady", nil) -- Рог куплен, строки поднялись: второе касание не покупка
-			list.Row_potion.Buy.MouseButton1Click:__fire()
-			if #sent ~= count then
-				bad("лавка: касание сразу после сдвига строк купило товар")
-			end
-			localPlayer:SetAttribute("HornReady", true)
 			rawset(shopEvent, "FireServer", keepFire)
 			reopen(was)
 		end
@@ -7297,7 +7367,6 @@ if SCENARIO == "ui" then
 		print(string.format("-- %d×%d%s: лавка %d×%d, видно списка %d из %d (остальное прокруткой)", W, H, compact and " телефон" or "",
 			select(3, rect(shop)), select(4, rect(shop)), listH, canvas))
 		find("ShopUI", "Close").MouseButton1Click:__fire()
-		localPlayer:SetAttribute("HornReady", nil)
 	end
 
 	-- Телефон, у которого есть мышь и клавиатура (так его видит эмуляция в Studio, так бывает у планшета
