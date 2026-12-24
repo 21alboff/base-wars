@@ -239,6 +239,51 @@ local function release()
 	held = nil
 end
 
+-- Лагеря стоят на карте ещё до матча, и сцены истории снимаются прямо на них: настоящие звери закрывали бы
+-- действующих лиц. Прячем их только у себя, вместе с тенью, огнями и надписью лагеря, и помним, что как было.
+local function hideBeast(s, d)
+	if s.beasts[d] then
+		return
+	end
+	if d:IsA("BasePart") then
+		s.beasts[d] = { LocalTransparencyModifier = d.LocalTransparencyModifier, CastShadow = d.CastShadow }
+		d.LocalTransparencyModifier, d.CastShadow = 1, false
+	elseif d:IsA("Decal") then
+		s.beasts[d] = { LocalTransparencyModifier = d.LocalTransparencyModifier }
+		d.LocalTransparencyModifier = 1
+	elseif (d:IsA("Light") or d:IsA("ParticleEmitter") or d:IsA("Trail") or d:IsA("Beam") or d:IsA("Highlight") or d:IsA("BillboardGui"))
+		and d.Enabled then
+		s.beasts[d] = { Enabled = true }
+		d.Enabled = false
+	end
+end
+
+local function hideBeasts(s)
+	local folder = workspace:FindFirstChild("Creeps")
+	if not folder or folder == s.camps then
+		return
+	end
+	s.camps = folder
+	for _, d in ipairs(folder:GetDescendants()) do
+		hideBeast(s, d)
+	end
+	-- карта подгружается вокруг камеры: зверь может приехать посреди сцены
+	table.insert(s.links, folder.DescendantAdded:Connect(function(d)
+		hideBeast(s, d)
+	end))
+end
+
+local function showBeasts(s)
+	for d, was in pairs(s.beasts) do
+		if d.Parent then
+			for k, v in pairs(was) do
+				d[k] = v
+			end
+		end
+	end
+	table.clear(s.beasts)
+end
+
 local function stop()
 	local s = show
 	if not s then
@@ -250,6 +295,7 @@ local function stop()
 	for _, c in ipairs(s.links) do
 		c:Disconnect()
 	end
+	showBeasts(s)
 	film.Enabled, skip.Visible = false, false
 	player:SetAttribute("IntroMusic", nil)
 	pcall(function()
@@ -278,6 +324,9 @@ end
 
 -- Каждый кадр: окна, которые включились сами, снова прячем; герой, появившийся заново, тоже стоит
 local function hold(s)
+	if s.kind == "full" then
+		hideBeasts(s)
+	end
 	for _, g in ipairs(playerGui:GetChildren()) do
 		if g:IsA("ScreenGui") and g ~= film and g ~= gui and g.Enabled then
 			g.Enabled = false
@@ -309,7 +358,7 @@ local function start(kind)
 		IntroEvent:FireServer() -- показать негде: остальных не держим
 		return
 	end
-	show = { kind = kind, side = side, f = side == 2 and -1 or 1, t = 0, clock = 0, waited = 0, hidden = {}, links = {}, fov = camera.FieldOfView, cast = { {}, {} } }
+	show = { kind = kind, side = side, f = side == 2 and -1 or 1, t = 0, clock = 0, waited = 0, hidden = {}, beasts = {}, links = {}, fov = camera.FieldOfView, cast = { {}, {} } }
 	hold(show)
 	ProximityPromptService.Enabled = false
 	black.BackgroundTransparency = 0
