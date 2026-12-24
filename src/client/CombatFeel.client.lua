@@ -153,9 +153,16 @@ local spin = nil -- { untilT, power } — головокружение посл�
 local rumble = { untilT = 0, power = 0 }
 local applied = nil -- что добавили к камере в этом кадре, чтобы вычесть в следующем
 local appliedFov = 0
+local appliedTo = nil -- к какой камере: Roblox может заменить CurrentCamera между кадрами
+
+-- Камеру не трясём: выключено в Config или у игрока в Roblox включено «Уменьшение движения» (укачивает).
+-- Красная рамка, метки зон и звёздочки остаются: это предупреждения.
+local function steady()
+	return SHAKE <= 0 or GuiService.ReducedMotionEnabled == true
+end
 
 local function kick(r, p, f)
-	if SHAKE <= 0 then
+	if steady() then
 		return
 	end
 	rollVel += (r or 0) * 22 * SHAKE
@@ -164,7 +171,7 @@ local function kick(r, p, f)
 end
 
 local function addRumble(power, time)
-	if SHAKE <= 0 then
+	if steady() then
 		return
 	end
 	rumble.power = math.max(rumble.untilT > os.clock() and rumble.power or 0, power * SHAKE)
@@ -214,7 +221,7 @@ local function walkBob(dt, shaking)
 	local character = myCharacter()
 	local hum = character and character:FindFirstChildOfClass("Humanoid")
 	local root = myRoot()
-	if SHAKE <= 0 or GuiService.ReducedMotionEnabled or not cam or not hum or not root
+	if steady() or not cam or not hum or not root
 		or cam.CameraType ~= Enum.CameraType.Custom or cam.CameraSubject ~= hum then
 		bob.weight = 0
 		return nil
@@ -234,13 +241,14 @@ end
 
 -- до камеры Roblox: убираем прошлое добавление
 RunService:BindToRenderStep("CombatFeelUndo", Enum.RenderPriority.First.Value, function()
-	local cam = workspace.CurrentCamera
+	local cam = appliedTo
 	if cam and applied then
 		cam.CFrame = cam.CFrame * applied:Inverse()
 		cam.FieldOfView -= appliedFov
 	end
 	applied = nil
 	appliedFov = 0
+	appliedTo = nil
 end)
 
 -- после всех скриптов камеры: добавляем текущий наклон
@@ -280,6 +288,7 @@ RunService:BindToRenderStep("CombatFeelApply", Enum.RenderPriority.Last.Value, f
 	if step then
 		applied *= step
 	end
+	appliedTo = cam
 	cam.CFrame = cam.CFrame * applied
 	appliedFov = math.clamp(fov, -12, 12)
 	cam.FieldOfView += appliedFov
@@ -360,7 +369,7 @@ local function knockDown(seconds, fromDir)
 	local first = now >= downUntil
 	downUntil = math.max(downUntil, now + seconds)
 	stars(character, seconds)
-	spin = { untilT = now + seconds + 0.3, length = seconds + 0.3, power = 9 * SHAKE }
+	spin = not steady() and { untilT = now + seconds + 0.3, length = seconds + 0.3, power = 9 * SHAKE } or nil
 	kick(rng:NextNumber() < 0.5 and -6 or 6, 3, 8)
 	-- на спину, если удар спереди, иначе ничком
 	local root = character:FindFirstChild("HumanoidRootPart")
