@@ -43,6 +43,7 @@ MODULES = {
     "DraftUI": "src/client/DraftUI.client.lua",
     "LevelOrb": "src/client/LevelOrb.lua",
     "UpgradeWindow": "src/client/UpgradeWindow.lua",
+    "NewsQueue": "src/client/NewsQueue.lua",
     "SkillFilm": "src/client/SkillFilm.lua",
     "SkillFilms": "src/shared/SkillFilms.lua",
     "SkillPoses": "src/shared/SkillPoses.lua",
