@@ -61,6 +61,9 @@ local function flush(userId)
 				end
 				task.wait(TopRules.WRITE_GAP)
 			end
+			if Players:GetPlayerByUserId(userId) then
+				afterLeave = 0 -- вернулся на этот же сервер: снова пишем до конца
+			end
 		end
 		busy[userId] = nil
 		if not Players:GetPlayerByUserId(userId) then
