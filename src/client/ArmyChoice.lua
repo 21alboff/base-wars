@@ -228,7 +228,7 @@ function ArmyChoice.new(gui, deps)
 				local picked, mates = view.myVote == i, view.mateVote == i
 				Theme.setPicture(c.icon, o.icon)
 				Theme.setPicture(c.big, o.icon)
-				c.stage.set(o.option, view.side or 1, deps.light())
+				c.stage.set(o.option, view.side or 1, deps.light(), view.level)
 				c.big.Visible = not c.stage.ready
 				c.name.Text = o.name
 				c.text.Text = o.text

@@ -293,10 +293,9 @@ local function roundTower(k, d, height, side, rng)
 	end
 end
 
--- Ворота линии: проём с башенками по бокам. Возвращает ничего; сама створка строится отдельно на каждый матч.
-local function gatehouse(k, gateW, height, side, rng)
+-- Ворота линии: проём высотой gh с башенками по бокам. Возвращает ничего; сама створка строится отдельно на каждый матч.
+local function gatehouse(k, gateW, height, side, rng, gh)
 	local stone = stoneOf(rng)
-	local gh = 11 -- высота проёма
 	for _, e in ipairs({ -1, 1 }) do
 		local x = e * (gateW / 2 + 3.5)
 		Kit.solid(k.box(7.6, 3, 9.6, x, 0, 0, C.stoneDark, Mat.Stone))
@@ -343,8 +342,7 @@ local function gatehouse(k, gateW, height, side, rng)
 end
 
 -- Створка ворот (опускная решётка из дуба с железом). Создаётся закрытой; сервер поднимает её, когда пали все башни линии.
-function Castle.buildGate(parent, cf, gateW, side)
-	local gh = 11
+function Castle.buildGate(parent, cf, gateW, side, gh)
 	local model = Instance.new("Model")
 	model.Name = "Gate"
 	local root = Kit.newPart(model, Vector3.new(gateW, gh, 1.2), cf * CFrame.new(0, gh / 2, 0), C.white)
@@ -359,7 +357,7 @@ function Castle.buildGate(parent, cf, gateW, side)
 		local shade = (i % 2 == 0) and C.wood or C.woodDark:Lerp(C.wood, 0.5)
 		k.box(pw - 0.08, gh, 0.7, -gateW / 2 + (i - 0.5) * pw, gh / 2, 0, shade, Mat.Planks)
 	end
-	for _, y in ipairs({ 1.2, 4.2, 7.2, 10.2 }) do
+	for y = 1.2, gh - 0.6, 3 do
 		k.box(gateW, 0.6, 0.95, 0, y, 0, C.iron, Mat.Metal)
 		for i = 1, planks do
 			Kit.noShadow(k.ball(0.32, -gateW / 2 + (i - 0.5) * pw, y, -0.52, C.steelDark, Mat.Metal))
@@ -658,7 +656,7 @@ function Castle.buildStatic(parent, side, Geo, Config, originOverride)
 		for _, e in ipairs({ -1, 1 }) do
 			wallRun(f.sub(e * (gateW / 2 + 7 + runLen / 2), 0, 0, 0, 0, 0), runLen, H, side, rng, true)
 		end
-		gatehouse(f, gateW, H, side, rng)
+		gatehouse(f, gateW, H, side, rng, Map.GateHeight)
 		local worldZ = f.origin.Position.Z
 		local lane = (worldZ < -1 and 1) or (worldZ > 1 and 3) or 2
 		gates[lane] = f.origin

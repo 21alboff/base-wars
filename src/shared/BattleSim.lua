@@ -237,7 +237,7 @@ function BattleSim.new(Config)
 		end
 	end
 
-	local function spawnUnit(m, side, class, rank, lane, x, z, isMilitia, mult, siege)
+	local function spawnUnit(m, side, class, rank, lane, x, z, isMilitia, mult, siege, look)
 		local cls = Config.Classes[class]
 		local rk = Config.Ranks[rank]
 		local scale = 1 + Config.RankScale * (rank - 1)
@@ -260,6 +260,7 @@ function BattleSim.new(Config)
 			strongVs = cls.strongVs,
 			buildingMult = cls.buildingMult * (siege or 1),
 			isMilitia = isMilitia or false,
+			look = look, -- облик для графики (Army.look), на бой не влияет
 		}, { cls.size[1] * scale, cls.size[2] * scale, cls.size[3] * scale }, true)
 		table.insert(m.units, u)
 		return u
@@ -826,7 +827,7 @@ function BattleSim.new(Config)
 	end
 
 	-- Волна выходит из своих ворот: колонна по двое, стрелки и осадные у стены, ближний бой впереди.
-	-- wave — список { class, rank, lane, banner, fresh } (Army.wave); mult — сила армии; cap — предел живых на линию.
+	-- wave — список { class, rank, lane, look, banner, fresh } (Army.wave); mult — сила армии; cap — предел живых на линию.
 	-- Возвращает, сколько бойцов вышло.
 	function Sim.spawnWave(m, side, wave, mult, cap, siege)
 		local spawned = 0
@@ -859,7 +860,7 @@ function BattleSim.new(Config)
 				local col = (i - 1) % 2
 				local x = baseX(side, gx - 10 - row * 4)
 				local z = Sim.laneZ(lane, x) + (col - 0.5) * 3.6
-				local u = spawnUnit(m, side, it.class, it.rank, lane, x, z, false, mult, siege)
+				local u = spawnUnit(m, side, it.class, it.rank, lane, x, z, false, mult, siege, it.look)
 				u.fresh = it.fresh
 				if it.banner then
 					u.banner = true
@@ -975,7 +976,7 @@ function BattleSim.new(Config)
 				left -= 1
 				local x = baseX(side, gx - 6 - math.floor((i - 1) / 2) * 3)
 				local z = Sim.laneZ(lane, x) + (((i - 1) % 2) - 0.5) * 4
-				local u = spawnUnit(m, side, "Spear", H.guardRank, lane, x, z, false)
+				local u = spawnUnit(m, side, "Spear", H.guardRank, lane, x, z, false, nil, nil, H.guardLook)
 				u.guard = { i = i, x = x, z = z, radius = H.guardRadius }
 			end
 		end

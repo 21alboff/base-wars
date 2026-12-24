@@ -1396,6 +1396,10 @@ if SCENARIO == "hd" then
 	piece(spear, "right arm with spear", Vector3.new(1.3, 4.2, 1.4), Vector3.new(3.0, 9.6, 0), cloth)
 	piece(spear, "right arm with spear", Vector3.new(0.5, 16, 0.5), Vector3.new(3.4, 10, -1), wood)
 	spear.Parent = store
+	local giant = spear:Clone() -- облик поздних волн: выше, с крупным флагом и искрами
+	giant.Name = "Kingdom_Spear_3"
+	giant:SetAttribute("Height", 11)
+	giant.Parent = store
 	local barr = Instance.new("Model")
 	barr.Name = "Kingdom_Barracks"
 	barr:SetAttribute("Yaw", 90)
@@ -1461,9 +1465,9 @@ if SCENARIO == "hd" then
 	end
 	local cls = Config.Classes.Spear
 	local x = -40
-	local function unit(rank, side, pose, hd)
+	local function unit(rank, side, pose, hd, look)
 		local s = 1 + Config.RankScale * (rank - 1)
-		local e = { class = "Spear", rank = rank, side = side, size = { cls.size[1] * s, cls.size[2] * s, cls.size[3] * s } }
+		local e = { class = "Spear", rank = rank, side = side, look = look, size = { cls.size[1] * s, cls.size[2] * s, cls.size[3] * s } }
 		Config.Graphics.HDModels = hd
 		local cf = CFrame.lookAt(Vector3.new(x, e.size[2] / 2, 0), Vector3.new(x + 0.5, e.size[2] / 2, 1))
 		local _, model = Visuals.buildUnit(e, cf, folder)
@@ -1490,6 +1494,10 @@ if SCENARIO == "hd" then
 	table.sort(joints)
 	print(string.format("-- hd юнит: деталей %d, низ %.2f, верх %.2f, суставы %s", hdParts, bottom, top, table.concat(joints, ",")))
 	unit(4, 2, nil, true)
+	x -= 34
+	m = unit(2, 1, nil, true, 3)
+	print(string.format("-- hd гигант: облик %s, верх %.1f, искры %s", tostring(m:GetAttribute("Look")), m:GetAttribute("Top"), tostring(m:FindFirstChild("Embers") ~= nil)))
+	x += 28
 	local T = Animator.AttackTime.Spear
 	unit(2, 1, { move = 1, phase = math.pi / 2 }, true)
 	unit(2, 1, { move = 0, atk = T * 0.4 }, true)

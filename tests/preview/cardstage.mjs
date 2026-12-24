@@ -22,6 +22,7 @@ const mod = (name, src) => `local ${name} = (function()\n${src}\nend)()\n`;
 const stage = read("src/client/CardStage.lua").replace(/^local (\w+) = (game:GetService|ReplicatedStorage:Wait|require).*$/gm, "");
 const code = [read("tests/preview/shim.luau"), mod("Config", read("src/shared/Config.lua")), mod("Animator", read("src/shared/UnitAnimator.lua")),
   mod("Skeleton", read("src/shared/UnitSkeleton.lua")), mod("Scenes", read("src/shared/CardScenes.lua")), mod("Stage", stage),
+  `local HEIGHTS = { ${[...read("src/shared/HDAssets.lua").matchAll(/\["(\w+)"\] = \{[^}]*height = ([\d.]+)/g)].map((m) => `["${m[1]}"] = ${m[2]}`)} }`,
   `local LEVELS, FPS, RACES = { ${levels} }, ${fps}, { ${races.split(",").map((r) => `"${r}"`)} }`, read("tests/preview/cardstage.luau")].join("\n");
 const file = join(mkdtempSync(join(tmpdir(), "stage-")), "stage.luau");
 writeFileSync(file, code);

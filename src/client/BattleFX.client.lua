@@ -348,6 +348,8 @@ local function collectJoints(st)
 	st.kind = st.model:GetAttribute("Kind")
 	st.side = st.model:GetAttribute("Side")
 	st.lane = st.model:GetAttribute("Lane")
+	st.look = st.model:GetAttribute("Look") or 1
+	st.size = Config.Army.lookSize[st.look] or 1 -- во сколько раз облик крупнее обычного
 	st.dirty = false
 	if st.far then
 		hideDetail(st, true) -- доехали новые детали, а боец сейчас дальний: прячем и их
@@ -388,9 +390,9 @@ end
 
 -- Фигурка по классу и размеру коробки бойца (root.Size)
 local function buildProxy(st, root)
-	local s = root.Size
+	local s = root.Size * (st.size or 1) -- гигант и вдали крупнее остальных
 	local team = TEAM[st.side or 1] or TEAM[1]
-	local foot = -s.Y / 2
+	local foot = -root.Size.Y / 2
 	local list
 	if st.cls == "Cavalry" then
 		list = {
@@ -764,7 +766,12 @@ local function updateUnits(dt, now)
 			-- вдали заметен. Дальше DETAIL_DISTANCE боец становится фигуркой, и поза ему уже не нужна.
 			if not st.far then
 				local move = dying and 0 or math.clamp(st.speed / 2.5, 0, 1)
-				st.phase += st.speed * dt * (Animator.Stride[cls] or 1)
+				local before = st.phase
+				st.phase += st.speed * dt * (Animator.Stride[cls] or 1) / (st.size or 1) -- длинные ноги шагают реже
+				-- под ногами гиганта на каждом шаге поднимается пыль
+				if st.look == 3 and move > 0.5 and dist < DETAIL_DISTANCE and math.floor(st.phase / math.pi) > math.floor(before / math.pi) then
+					dust(pos - Vector3.new(0, root.Size.Y / 2 - 0.3, 0), 2, 2.5, nil, 1.8, 0.9)
+				end
 				local a = st.args
 				a.cls, a.phase, a.move, a.now, a.seed, a.kind = cls, st.phase, move, now, st.seed, st.kind
 				a.atk = st.atkT and (now - st.atkT) or nil

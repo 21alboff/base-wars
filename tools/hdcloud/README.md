@@ -88,3 +88,11 @@ python3 tools/hdcloud/hdcloud.py upload tools/hdcloud/units-rig.json --out out-r
 
 Голубь и чайка, у каждой тело и два крыла. Двигает их `src/client/LobbyLife.client.lua`, проверка без Studio:
 `luau tests/lobbylife.luau` и `python3 tests/preview/render.py lobbylife out` (`lobbylife@fly` — стая вспорхнула).
+
+## Тяжёлые бойцы и гиганты поздних волн
+Облик бойцов растёт с уровнем армии (`Config.Army.looks`, `Army.look`): `Раса_Класс` — обычный, `Раса_Класс_2` — тяжёлый, `Раса_Cavalry_3` — гигант. Модели делает `elite_units.py` из обычных бойцов: те же кости, поэтому движения общие, а сверху броня, рога, шипы и светящиеся трещины (набор деталей в `elite_kit.py`, нужны numpy, scipy, Pillow, pygltflib). Рост тела задан последним числом в `UNITS`, рост с рогами считается сам и попадает в `elite.json`.
+
+    python3 tools/hdcloud/elite_units.py --rigs ПАПКА_RIGS --units ПАПКА_UNITS --out ПАПКА
+    python3 tools/hdcloud/hdcloud.py upload tools/hdcloud/elite.json --out ПАПКА   # старый asset.json сначала удалить
+
+Поменять только рост: `height` в `elite.json` и в `HDAssets.lua`, загружать заново не нужно.
