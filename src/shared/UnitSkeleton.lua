@@ -223,23 +223,23 @@ end
 
 ATTACKS.wolfR = {
 	{ 0, WOLF_R_UP },
-	{ 0.18, { RightArm = { -0.5, 0, -0.35 }, RightForeArm = { -0.2, 0, 0 }, Spine = { -0.35, -0.45, 0 }, Head = { 0.2, -0.35, 0 },
+	{ 0.18, { RightArm = { 0.1, 0, -0.35 }, RightForeArm = { 0.25, 0, 0 }, Spine = { -0.35, -0.45, 0 }, Head = { 0.2, -0.35, 0 },
 		LeftArm = { -0.3, 0, -0.1 }, BackRightUp = { 0.3, 0, 0 }, BackLeftUp = { 0.3, 0, 0 } } },
-	{ 0.5, { RightArm = { -0.3, 0, -0.2 }, Spine = { -0.2, -0.3, 0 }, Head = { 0.1, -0.2, 0 } } },
+	{ 0.5, { RightArm = { 0.3, 0, -0.2 }, RightForeArm = { 0.3, 0, 0 }, Spine = { -0.2, -0.3, 0 }, Head = { 0.1, -0.2, 0 } } },
 	{ 1, {} },
 }
 ATTACKS.wolfL = {
 	{ 0, WOLF_L_UP },
 	{ 0.18, { LeftArm = { -0.5, 0, 0.35 }, LeftForeArm = { -0.2, 0, 0 }, Spine = { -0.35, 0.45, 0 }, Head = { 0.2, 0.35, 0 },
-		RightArm = { -0.3, 0, 0.1 }, BackRightUp = { 0.3, 0, 0 }, BackLeftUp = { 0.3, 0, 0 } } },
-	{ 0.5, { LeftArm = { -0.3, 0, 0.2 }, Spine = { -0.2, 0.3, 0 }, Head = { 0.1, 0.2, 0 } } },
+		RightArm = { 0.2, 0, 0.1 }, BackRightUp = { 0.3, 0, 0 }, BackLeftUp = { 0.3, 0, 0 } } },
+	{ 0.5, { LeftArm = { -0.3, 0, 0.2 }, RightArm = { 0.5, 0, 0.1 }, RightForeArm = { 0.5, 0, 0 }, Spine = { -0.2, 0.3, 0 }, Head = { 0.1, 0.2, 0 } } },
 	{ 1, {} },
 }
 ATTACKS.wolfBoth = {
 	{ 0, WOLF_BOTH_UP },
-	{ 0.2, { RightArm = { -0.4, 0, -0.5 }, LeftArm = { -0.4, 0, 0.5 }, RightForeArm = { -0.2, 0, 0 }, LeftForeArm = { -0.2, 0, 0 },
+	{ 0.2, { RightArm = { 0.15, 0, -0.5 }, LeftArm = { -0.4, 0, 0.5 }, RightForeArm = { 0.25, 0, 0 }, LeftForeArm = { -0.2, 0, 0 },
 		Spine = { -0.45, 0, 0 }, Head = { 0.3, 0, 0 }, BackRightUp = { 0.4, 0, 0 }, BackLeftUp = { 0.4, 0, 0 } } },
-	{ 0.55, { RightArm = { -0.2, 0, -0.2 }, LeftArm = { -0.2, 0, 0.2 }, Spine = { -0.25, 0, 0 }, Head = { 0.15, 0, 0 } } },
+	{ 0.55, { RightArm = { 0.35, 0, -0.2 }, RightForeArm = { 0.35, 0, 0 }, LeftArm = { -0.2, 0, 0.2 }, Spine = { -0.25, 0, 0 }, Head = { 0.15, 0, 0 } } },
 	{ 1, {} },
 }
 ATTACKS.tigerSpear = {
@@ -563,7 +563,7 @@ local function mountPose(style, s, acc)
 		local fall = smooth(s.die / 0.6)
 		local kick = sin(s.die * 16) * (1 - fall)
 		if kind == "wolf" then
-			add(acc, "RightArm", -0.6 * fall + kick * 0.3, 0, 0.5 * fall)
+			add(acc, "RightArm", -0.6 * fall + kick * 0.3, 0, 1.1 * fall)
 			add(acc, "LeftArm", -0.4 * fall - kick * 0.3, 0, -0.5 * fall)
 			add(acc, "Head", 0.5 * fall, 0, 0.3 * fall)
 			add(acc, "BackRightUp", 0.5 * fall, 0, 0)
@@ -612,9 +612,10 @@ local function mountPose(style, s, acc)
 		if kind == "wolf" then
 			-- галоп: передние лапы вместе, задние вместе, спина волной
 			local sw = sin(phase)
-			add(acc, "RightArm", 0.8 * sw * move, 0, 0)
+			-- правая лапа держит тесак: назад она отходит меньше и согнута, иначе клинок режет землю
+			add(acc, "RightArm", (sw > 0 and 0.8 or 0.35) * sw * move, 0, 0)
 			add(acc, "LeftArm", 0.7 * sin(phase + 0.4) * move, 0, 0)
-			add(acc, "RightForeArm", -0.5 * max(0, cos(phase)) * move, 0, 0)
+			add(acc, "RightForeArm", 0.35 * move, 0, 0)
 			add(acc, "LeftForeArm", -0.5 * max(0, cos(phase + 0.4)) * move, 0, 0)
 			add(acc, "BackRightUp", -0.7 * sw * move, 0, 0)
 			add(acc, "BackLeftUp", -0.6 * sin(phase + 0.4) * move, 0, 0)

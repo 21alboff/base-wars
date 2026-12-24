@@ -18,6 +18,9 @@
 local ServerStorage = game:GetService("ServerStorage")
 
 local Kit = require(script.Parent.Kit)
+local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local Grounding = require(Shared:WaitForChild("Grounding"))
+local GroundRigs = require(Shared:WaitForChild("GroundRigs"))
 
 local HDModels = {}
 
@@ -814,7 +817,16 @@ function HDModels.unit(e, rootCFrame, parent, ConfigTable, template, look, race)
 	local back = (bodyHi.Z + 0.1) / scale
 	-- у тяжёлых и гигантов флаг крупнее вместе с ними: по нему видно, чей боец
 	local grow = math.max(1, height / (cls.size[2] * 1.12 * scale))
-	teamFlag(k, e.side, 0, back, height * 0.45 / scale, height * (1.25 - 0.1 * (math.min(grow, 2.5) - 1)) / scale, 0.9 * grow, e.rank)
+	local top = height * (1.25 - 0.1 * (math.min(grow, 2.5) - 1)) / scale
+	-- у зверя сзади хвост, у всадника круп: древко стоит на спине и ходит вслед за ней (клиент двигает сустав Flag)
+	local spine = model:FindFirstChildWhichIsA("Bone", true) and Grounding.back(GroundRigs, tostring(race) .. "_" .. e.class, look)
+	if spine then
+		local x, y, z = spine.X * height / scale, spine.Y * height / scale, spine.Z * height / scale
+		local sink = 0.04 * height / scale -- низ древка утоплен в спину
+		teamFlag(k.joint("Flag", x, y, z), e.side, x, z, y - sink, math.max(top, y + 0.3 * height / scale), 0.9 * grow, e.rank)
+	else
+		teamFlag(k, e.side, 0, back, height * 0.45 / scale, top, 0.9 * grow, e.rank)
+	end
 	model:SetAttribute("Top", height) -- рост с рогами и шипами: над ним сервер вешает полоску здоровья
 	if look == 3 then
 		embers(model, origin, root, height, EMBER[race] or Kit.C.glow)
