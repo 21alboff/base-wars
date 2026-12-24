@@ -50,8 +50,10 @@ end
 
 local playerGui = player:WaitForChild("PlayerGui")
 local film = make("ScreenGui", { Name = "MatchIntroFilm", ResetOnSpawn = false, DisplayOrder = 40, IgnoreGuiInset = true,
-	ScreenInsets = Enum.ScreenInsets.None, -- на телефоне с вырезом полосы и темнота тоже доходят до самых краёв
 	ZIndexBehavior = Enum.ZIndexBehavior.Sibling, Enabled = false }, playerGui)
+-- На телефоне с вырезом полосы и темнота тоже доходят до самых краёв. Отдельной строкой после IgnoreGuiInset:
+-- тот меняет и это свойство, а порядок свойств в make случайный
+film.ScreenInsets = Enum.ScreenInsets.None
 film:SetAttribute("NoTheme", true)
 local gui = make("ScreenGui", { Name = "MatchIntro", ResetOnSpawn = false, DisplayOrder = 41, IgnoreGuiInset = false,
 	ZIndexBehavior = Enum.ZIndexBehavior.Sibling, Enabled = false }, playerGui)
