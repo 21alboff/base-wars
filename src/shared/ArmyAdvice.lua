@@ -40,6 +40,32 @@ function ArmyAdvice.contest(mine, mate)
 		string.format("При споре %s: вы сдали %s золота, напарник %s", me and "решаете вы" or "решит напарник", ArmyAdvice.gold(mine), ArmyAdvice.gold(mate))
 end
 
+-- Совет отстающей стороне в начале хода (отчёт dot 234): сколько золота до уровня армии и какой кэмп его даёт.
+-- o: level и enemyLevel — уровни армий, hp и enemyHp — доли прочности построек, treasury, nextPrice,
+-- heroLevel, camps = { { name, gold, rec } } — живые кэмпы своей стороны. Не отстаёт — nil.
+ArmyAdvice.BEHIND_HP = 0.15
+function ArmyAdvice.behind(o)
+	if not o.nextPrice or (o.level >= o.enemyLevel and o.enemyHp - o.hp < ArmyAdvice.BEHIND_HP) then
+		return nil
+	end
+	local need = math.ceil(o.nextPrice - o.treasury)
+	if need <= 0 then
+		return nil
+	end
+	-- самый скромный кэмп по силам, которого хватит; не хватает ни одного — самый щедрый
+	local best
+	for _, c in ipairs(o.camps) do
+		if c.rec <= o.heroLevel + 1 then
+			local enough, bestEnough = c.gold >= need, best and best.gold >= need
+			if not best or (enough and (not bestEnough or c.gold < best.gold)) or (not enough and not bestEnough and c.gold > best.gold) then
+				best = c
+			end
+		end
+	end
+	local text = string.format("Враг впереди. До %d уровня армии %d золота", o.level + 1, need)
+	return best and string.format("%s, кэмп «%s» даёт %d.", text, best.name, best.gold) or (text .. ".")
+end
+
 -- Army — Army.new(Config)
 function ArmyAdvice.new(Config, Army)
 	local A = Config.Army

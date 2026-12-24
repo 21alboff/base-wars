@@ -30,14 +30,16 @@ local written = {} -- [userId] = последнее записанное чис�
 local wanted = {} -- [userId] = число, которое ждёт записи
 local busy = {} -- [userId] = запись идёт
 
+-- Пишет, пока число не окажется в таблице. После ошибки пауза растёт (7, 14, 28... до 112 с), чтобы не упереться
+-- в лимиты Roblox. Игрок ушёл — ждать дольше обычной паузы незачем, и попыток остаётся не больше четырёх.
 local function flush(userId)
 	if busy[userId] then
 		return
 	end
 	busy[userId] = true
 	task.spawn(function()
-		local fails = 0
-		while wanted[userId] and wanted[userId] > (written[userId] or 0) and fails < 4 do
+		local fails, afterLeave = 0, 0
+		while wanted[userId] and wanted[userId] > (written[userId] or 0) and afterLeave < 4 do
 			local score = wanted[userId]
 			local ok = pcall(function()
 				store:UpdateAsync(tostring(userId), function(old)
@@ -46,10 +48,19 @@ local function flush(userId)
 			end)
 			if ok then
 				written[userId] = score
+				fails = 0
 			else
 				fails += 1
+				if not Players:GetPlayerByUserId(userId) then
+					afterLeave += 1
+				end
 			end
-			task.wait(TopRules.WRITE_GAP)
+			for i = 1, 2 ^ math.min(math.max(fails - 1, 0), 4) do
+				if i > 1 and not Players:GetPlayerByUserId(userId) then
+					break
+				end
+				task.wait(TopRules.WRITE_GAP)
+			end
 		end
 		busy[userId] = nil
 		if not Players:GetPlayerByUserId(userId) then
@@ -64,8 +75,8 @@ local function push(player, data)
 		return
 	end
 	local score = TopRules.score(data)
-	if score > (written[player.UserId] or 0) and score > (wanted[player.UserId] or 0) then
-		wanted[player.UserId] = score
+	if score > (written[player.UserId] or 0) then
+		wanted[player.UserId] = math.max(score, wanted[player.UserId] or 0)
 		flush(player.UserId)
 	end
 end

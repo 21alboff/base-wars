@@ -20,6 +20,7 @@ local Combat = require(Shared:WaitForChild("HeroCombat")).new(Config)
 local Sight = require(Shared:WaitForChild("Sight"))
 local Geo = require(Shared:WaitForChild("MapGeo")).new(Config)
 local Shapes = require(Shared:WaitForChild("CreepShapes"))
+local Rewards = require(Shared:WaitForChild("Rewards"))
 local TreeTrunks = require(script.Parent.Parent:WaitForChild("TreeTrunks"))
 
 local CC = Config.Creeps
@@ -439,6 +440,7 @@ local function spawnCamp(camp)
 	camp.spawnTurn = workspace:GetAttribute("BattleTurn") or 1 -- с какой силой кэмп появился (BotHero передаёт мозгу бота)
 	camp.damageBy = {}
 	camp.botDealt = {} -- [герой-бот] = урон: золото кэмпа делится и с ботами
+	camp.goldSplit = nil
 	setMarkerVisible(camp, true)
 	-- Кэмпы матереют с ходами матча и крепче, если на стороне двое героев (Config.Creeps.scale,
 	-- тот же расчёт в BotBrain.campScale). Вне матча — обычная сила.
@@ -530,7 +532,7 @@ local function spawnCamp(camp)
 				camp.clearedAt = os.clock()
 				camp.clearedTurn = workspace:GetAttribute("BattleTurn")
 				setMarkerVisible(camp, false)
-				camp.botPart, camp.botParts = Creeps.botShares(camp) -- до раздачи: damageBy после неё пуст
+				camp.goldSplit = camp.goldSplit or Creeps.goldSplit(camp) -- до раздачи: damageBy после неё пуст
 				if api and api.onCampCleared then
 					task.spawn(api.onCampCleared, camp)
 				end
@@ -644,10 +646,11 @@ function Creeps.botHit(model, amount, who)
 	c.hum:TakeDamage(amount)
 end
 
--- Доли золота кэмпа по урону: всем ботам вместе и { [бот] = доля } каждому, остальное игрокам.
+-- Золото кэмпа целыми монетами по урону: { people = монет всем игрокам, bots = { [бот] = монет } }.
+-- Делится одним расчётом, поэтому сумма всегда равна золоту кэмпа (отчёт dot 233: 14 раздавались как 4, 4 и 7).
 -- finisher — бот, который добивает кэмп сейчас: оставшееся здоровье зверей тоже его урон.
-function Creeps.botShares(camp, finisher)
-	local dealt, bots, people = {}, 0, 0
+function Creeps.goldSplit(camp, finisher)
+	local dealt, people = {}, 0
 	for who, d in pairs(camp.botDealt) do
 		dealt[who] = d
 	end
@@ -657,22 +660,24 @@ function Creeps.botShares(camp, finisher)
 			dealt[finisher] += c.hum.Health
 		end
 	end
-	for _, d in pairs(dealt) do
-		bots += d
-	end
 	for p, d in pairs(camp.damageBy) do
 		if typeof(p) == "Instance" and p.Parent then
 			people += d
 		end
 	end
-	local all = bots + people
-	if all <= 0 then
-		return 0, {}
-	end
+	local list = { { who = "people", dealt = people } }
 	for who, d in pairs(dealt) do
-		dealt[who] = d / all
+		table.insert(list, { who = who, dealt = d })
 	end
-	return bots / all, dealt
+	local split = { people = 0, bots = {} }
+	for _, r in ipairs(Rewards.byDamage(camp.gold or CC.levels[camp.level].gold, list)) do
+		if r.who == "people" then
+			split.people = r.got
+		else
+			split.bots[r.who] = r.got
+		end
+	end
+	return split
 end
 
 -- Кэмп сейчас бьёт игрок: кто-то из зверей гонится за ним

@@ -1,6 +1,6 @@
 -- Живые показы способностей в окне прокачки без Studio: luau tests/skilldemos.luau
 local Config = require("../src/shared/Config")
-local Demos = require("../src/shared/SkillDemos").use(require("../src/shared/SkillPoses"))
+local Demos = require("../tools/skillfilm/SkillDemos").use(require("../src/shared/SkillPoses"))
 
 local failed, scenes = 0, 0
 local seenError = {}
@@ -26,6 +26,17 @@ for _, class in ipairs(Config.HeroClasses.order) do
 end
 for id in pairs(want) do
 	check(Demos.scenes[id] ~= nil, id .. ": нет показа")
+end
+
+-- и снятый ролик: листов ровно столько, сколько нужно кадрам, и не больше, чем умеет SkillFilm.lua
+local Films = require("../src/shared/SkillFilms")
+for id in pairs(want) do
+	local film = Films.films[id]
+	check(film ~= nil, id .. ": нет ролика")
+	if film then
+		check(#film.ids == math.ceil(film.n / (Films.cols * Films.rows)) and #film.ids <= 4, id .. ": число листов")
+		check(film.n >= 2 * Films.fps, id .. ": ролик короче двух секунд")
+	end
 end
 
 local function finite(v, text)

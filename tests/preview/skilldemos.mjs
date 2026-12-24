@@ -1,4 +1,4 @@
-// Рисует показы способностей из окна прокачки без Studio: расставляет всё настоящий src/client/SkillDemo.lua, модели
+// Рисует показы способностей из окна прокачки без Studio: расставляет всё настоящий tools/skillfilm/SkillDemo.lua, модели
 // волка, скелетов и оружия настоящие, герой из деталей. Свет приблизительный, в игре его даёт ViewportFrame.
 //   THREE=путь/node_modules/three MODELS=папка1:папка2 LUAU=путь node tests/preview/skilldemos.mjs ПАПКА [показы через запятую|all] [кадров в секунду] [ШxВ]
 // MODELS — где искать Имя/model.glb. Кадры: ПАПКА/показ_кадр.jpg.
@@ -18,16 +18,17 @@ const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT || "p
 const three = process.env.THREE, dirs = (process.env.MODELS || "").split(":");
 const read = (p) => readFileSync(join(root, p), "utf8");
 const mod = (name, src) => `local ${name} = (function()\n${src}\nend)()\n`;
-const demo = read("src/client/SkillDemo.lua").replace(/^local (Shared|Poses|Demos|Config) = .*$/gm, "");
-const all = [...read("src/shared/SkillDemos.lua").matchAll(/^S\["([\w.]+)"\]/gm)].map((m) => m[1]).concat(["strike.mage", "strike.rogue", "strike.necro"]);
+const demo = read("tools/skillfilm/SkillDemo.lua").replace(/^local (Shared|Poses|Demos|Config) = .*$/gm, "");
+const all = [...read("tools/skillfilm/SkillDemos.lua").matchAll(/^S\["([\w.]+)"\]/gm)].map((m) => m[1]).concat(["strike.mage", "strike.rogue", "strike.necro"]);
 const want = ids === "all" ? all : ids.split(",");
 const code = [read("tests/preview/shim.luau"), mod("Config", read("src/shared/Config.lua")), mod("Poses", read("src/shared/SkillPoses.lua")),
-  mod("Demos", read("src/shared/SkillDemos.lua")), "Demos.use(Poses)", mod("SkillDemo", demo),
+  mod("Demos", read("tools/skillfilm/SkillDemos.lua")), "Demos.use(Poses)", mod("SkillDemo", demo),
   `local SHAPES = { ${["WeaponShapes", "NecroShapes", "CreepShapes"].map((n) => `(function()\n${read(`src/shared/${n}.lua`)}\nend)()`).join(", ")} }`,
   `local IDS, FPS, SIZE = { ${want.map((x) => `"${x}"`).join(", ")} }, ${fps}, { ${W}, ${H} }`, "local BASE = 0", read("tests/preview/skilldemos.luau")].join("\n");
 const file = join(mkdtempSync(join(tmpdir(), "demos-")), "demos.luau");
 writeFileSync(file, code);
 const frames = execFileSync(process.env.LUAU || "luau", [file], { encoding: "utf8", maxBuffer: 1 << 30 }).split("\n").filter((l) => l[0] === "{").map((l) => JSON.parse(l));
+if (process.env.DUMP) { writeFileSync(process.env.DUMP, JSON.stringify(frames)); process.exit(0); } // только расстановка: её берёт skillfilm.py
 const find = (n) => dirs.map((d) => join(d, n, "model.glb")).find(existsSync);
 
 const page0 = `<body style="margin:0"><script type="importmap">{"imports":{"three":"/three/build/three.module.js"}}</script><script type="module">

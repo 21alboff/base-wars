@@ -4,7 +4,7 @@
 Склеивает заглушку 2D-интерфейса из battlemap_shim.luau, сам скрипт карточки и итог матча, гоняет в luau,
 рисует PNG и проверяет, что карточка целиком на экране и ничего не вылезает за её края.
 
-Запуск:  python3 tests/preview/rewardcard.py <phone|tablet|desktop> <выход.png> [--case win|lose|note|done|claim|collection|stats|stats-empty]
+Запуск:  python3 tests/preview/rewardcard.py <phone|tablet|desktop> <выход.png> [--case win|lose|note|done|claim|again|collection|stats|stats-empty]
 Нужны luau (в PATH или LUAU=...) и Pillow.
 """
 import os, subprocess, sys
@@ -40,7 +40,7 @@ CASES = {
 
 def bundle(mode, case):
     w, h, touch = bm.SCREENS[mode]
-    payload = CASES["win" if case in ("claim", "collection", "stats", "stats-empty") else case]
+    payload = CASES["win" if case in ("claim", "again", "collection", "stats", "stats-empty") else case]
     head = "local SCREEN_W, SCREEN_H, TOUCH, SIDE, BIG, TOTAL_SECONDS = %d, %d, %s, 1, false, 0\n" % (
         w, h, "true" if touch else "false")
     head += "local STATS_EMPTY, STATS_CASE = %s, %s\n" % ("true" if case == "stats-empty" else "false",
@@ -125,6 +125,8 @@ local function require(x)
 end
 """
     drive = "RewardEvent.OnClientEvent:Fire(%s)\n" % payload
+    if case == "again":
+        drive = 'player:SetAttribute("Rematch", workspace:GetServerTimeNow() + 17)\n' + drive
     if case == "collection":
         drive = 'playerGui:FindFirstChild("Collection"):FindFirstChild("Open"):Fire()\n'
     if case in ("stats", "stats-empty"):

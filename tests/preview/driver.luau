@@ -2276,6 +2276,66 @@ if SCENARIO == "lobby" then
 				AttackEv:__fire(A, "light", { live }, {})
 				check(string.format("посох мага бьёт с 20 стадов (%.0f -> %.0f)", before, c.hum.Health), c.hum.Health < before)
 			end
+			local wasClock = clock -- время матча этой проверкой не сдвигаем
+			-- посох задевает двоих, третьим ударом троих: наблюдателям идёт один заряд и точки остальных задетых
+			local pack = {}
+			for _, ch in ipairs(workspace:FindFirstChild("Creeps"):GetChildren()) do
+				local cc = Creeps.get(ch)
+				if cc and #pack < 3 then
+					table.insert(pack, { model = ch, c = cc, cf = cc.root.CFrame, hp = cc.hum.Health, max = cc.hum.MaxHealth })
+				end
+			end
+			check("для веера посоха нашлись три моба", #pack == 3)
+			local base = root.Position
+			root.CFrame = CFrame.lookAt(base, base + Vector3.new(1, 0, 0))
+			root.AssemblyLinearVelocity = Vector3.zero
+			local list = {}
+			for i, w in ipairs(pack) do
+				w.c.root.CFrame = CFrame.new(base + Vector3.new(5 + 2 * i, 0, i - 2))
+				w.c.hum.MaxHealth, w.c.hum.Health = 1e6, 1e6
+				list[i] = w.model
+			end
+			A:SetAttribute("HeroClass", "mage")
+			clock += 2
+			for swing, hits in ipairs({ 2, 2, 3 }) do
+				local from, hp = #__FIRED, {}
+				for i, w in ipairs(pack) do
+					hp[i] = w.c.hum.Health
+				end
+				AttackEv:__fire(A, "light", list, {})
+				local shots, own, forks, aimed = {}, 0, nil, true
+				for i = from + 1, #__FIRED do
+					local f = __FIRED[i]
+					if f.remote == "StaffBolt" and f.player == A then
+						own += 1
+					elseif f.remote == "StaffBolt" then
+						shots[f.player] = (shots[f.player] or 0) + 1
+						forks = f.args[5]
+						aimed = aimed and f.args[1] == A and typeof(f.args[3]) == "Vector3" and (f.args[3] - pack[1].c.root.Position).Magnitude < 3
+							and f.args[4] == (swing == 3)
+					end
+				end
+				local hurt = 0
+				for i, w in ipairs(pack) do
+					hurt += w.c.hum.Health < hp[i] and 1 or 0
+				end
+				local once = next(shots) ~= nil
+				for _, n in pairs(shots) do
+					once = once and n == 1
+				end
+				check("посох, удар " .. swing .. ": задето " .. hurt .. " из " .. hits, hurt == hits)
+				check("посох, удар " .. swing .. ": наблюдателю один заряд в ближнего, стрелку ничего", once and own == 0 and aimed)
+				local near = type(forks) == "table" and #forks == hits - 1
+				for i, p in ipairs(near and forks or {}) do
+					near = near and (p - pack[i + 1].c.root.Position).Magnitude < 3
+				end
+				check("посох, удар " .. swing .. ": нити идут к остальным задетым", near)
+				clock += require("Config").Hero.light.time + 0.05
+			end
+			for _, w in ipairs(pack) do
+				w.c.root.CFrame, w.c.hum.MaxHealth, w.c.hum.Health = w.cf, w.max, w.hp
+			end
+			clock = wasClock
 		end
 		do
 			-- мана: без маны способность не срабатывает, перезарядка не начинается
@@ -2780,6 +2840,16 @@ if SCENARIO == "lobby" then
 		check("бот зачистил свои кэмпы в мире (" .. cleared .. ")", cleared >= 1)
 		check("кэмпы, зачищенные ботом, в мире пусты", match)
 	end)
+	at(150, function()
+		require("BotHero").brain(2).hooks.deposit(40) -- бот уходит вперёд по армии: Аня отстаёт к началу 2 хода
+	end)
+	at(200, function()
+		local s = last("State", A)
+		check(string.format("отставшей Ане в начале хода сказали, сколько золота до усиления (армия %d против %d: %s)",
+			s.army.level, s.enemyArmyLevel, tostring(s.message)),
+			s.turn == 2 and s.army.level < s.enemyArmyLevel and string.find(s.message, "Враг впереди. До 3 уровня армии", 1, true) ~= nil
+				and string.find(s.message, "кэмп «", 1, true) ~= nil)
+	end)
 	at(250, function()
 		local bot = workspace:FindFirstChild("BotHero2")
 		local brain = require("BotHero").brain(2)
@@ -2888,13 +2958,17 @@ if SCENARIO == "lobby" then
 			local was, wasBot = camp.damageBy, camp.botDealt
 			local x, y = {}, {} -- два бота
 			camp.damageBy, camp.botDealt = { [E] = 20 }, { [x] = 10, [y] = 10 }
-			local all, parts = CreepsM.botShares(camp)
-			check("кэмп били игрок и два бота: каждому своя доля", all == 0.5 and parts[x] == 0.25 and parts[y] == 0.25)
+			local wasGold = camp.gold
+			camp.gold = 14
+			local s = CreepsM.goldSplit(camp)
+			check(string.format("кэмп били игрок и два бота: 14 монет поделены без лишней (%d, %d, %d)", s.people, s.bots[x], s.bots[y]),
+				s.people >= 7 and s.bots[x] >= 3 and s.bots[y] >= 3 and s.people + s.bots[x] + s.bots[y] == 14)
+			camp.gold = wasGold
 			camp.damageBy, camp.botDealt = { [E] = 30 }, {}
-			check("игрок зачистил кэмп один: ботам ничего", CreepsM.botShares(camp) == 0)
+			check("игрок зачистил кэмп один: ботам ничего", next(CreepsM.goldSplit(camp).bots) == nil and CreepsM.goldSplit(camp).people == camp.gold)
 			camp.damageBy, camp.botDealt = {}, { [x] = 5, [y] = 15 }
-			local all2, parts2 = CreepsM.botShares(camp)
-			check("два бота делят один кэмп, а не получают его дважды", all2 == 1 and parts2[x] + parts2[y] == 1)
+			local s2 = CreepsM.goldSplit(camp)
+			check("два бота делят один кэмп, а не получают его дважды", s2.people == 0 and s2.bots[x] + s2.bots[y] == camp.gold)
 			camp.damageBy, camp.botDealt = was, wasBot
 		end
 		D:SetAttribute("HeroClass", "necro")
@@ -5421,12 +5495,12 @@ if SCENARIO == "ui" then
 					if (d.ClassName == "Frame" or d.ClassName == "TextLabel" or d.ClassName == "TextButton") and shown(d)
 						and (d.BackgroundTransparency or 0) < 0.5 then
 						local _, _, w, h = rect(d)
-						if w >= 80 and h >= 30 and d.Parent.Name ~= "Level" then -- жидкость в шаре уровня — не окно
+						if w >= 80 and h >= 30 and d.Parent.Name ~= "Level" and d.Name ~= "Strip" then -- жидкость в шаре уровня и полоса под названием — не окна
 							local text = (d.ClassName ~= "Frame" and d.Text ~= "") and d.Text or nil
 							for _, c in ipairs(d:GetDescendants()) do
 								if not text and (c.ClassName == "TextLabel" or c.ClassName == "TextButton") and shown(c) and c.Text ~= "" then
 									text = c.Text
-								elseif not text and c.ClassName == "ViewportFrame" and shown(c) then
+								elseif not text and (c.ClassName == "ViewportFrame" or c.Name == "Film") and shown(c) then
 									text = "сценка" -- окно не пустое: в нём живая картинка
 								end
 							end
@@ -5820,6 +5894,32 @@ if SCENARIO == "ui" then
 			leaveWhileSearching("moving", "Бой найден", "бой нашёлся раньше отмены, а строка другая")
 			leaveWhileSearching("idle", "Поиск остановлен", "после отмены нет «Поиск остановлен»")
 		end
+		-- комната после боя с ботом: «В лобби» и «Ещё раз» рядом; нажал — обе пропали; в дуэли только «В лобби»
+		do
+			local toLobby, again = find("BattleUI", "ToLobby"), find("BattleUI", "Again")
+			local function afterMatch(room)
+				room.mode, room.need, room.here, room.started = "bot", 1, 1, true
+				battle.Lobby.OnClientEvent:__fire({ status = "idle", online = 1, waiting = {}, room = room })
+			end
+			afterMatch({ backIn = 17, canAgain = true })
+			if not shown(toLobby) or not shown(again) then
+				bad("после боя с ботом нет «В лобби» или «Ещё раз»")
+			end
+			for _, b in ipairs({ { toLobby, "«В лобби»" }, { again, "«Ещё раз»" } }) do
+				inside(b[1], b[2])
+				finger(b[1], b[2], 44)
+			end
+			apart({ { toLobby, "«В лобби»" }, { again, "«Ещё раз»" }, { find("BattleUI", "Status"), "строка комнаты" } })
+			afterMatch({ again = true })
+			if shown(toLobby) or shown(again) or not string.find(find("BattleUI", "Status").Text, "новый бой", 1, true) then
+				bad("после «Ещё раз» кнопки остались или нет строки «Начинаем новый бой»")
+			end
+			afterMatch({ backIn = 17 })
+			if not shown(toLobby) or shown(again) then
+				bad("без предложения видна «Ещё раз» или нет «В лобби»")
+			end
+			lobbyState()
+		end
 		-- поиск: панель закрыта, сверху строка поиска и «Отмена»
 		standIn("duel")
 		battle.Lobby.OnClientEvent:__fire({ status = "queued", mode = "duel", waiting = { duel = 1 }, online = 2 })
@@ -5996,6 +6096,22 @@ if SCENARIO == "ui" then
 			bad("«Статистика» на карточке не открыла окно поверх карточки")
 		end
 		find("Stats", "Close").Activated:__fire()
+		-- после боя с ботом на месте «Коллекции» — «Ещё раз» с отсчётом; без предложения всё как было
+		localPlayer:SetAttribute("Rematch", workspace:GetServerTimeNow() + 15)
+		do
+			local again = find("MatchReward", "Ещё раз")
+			if not again or not again.Visible or find("MatchReward", "Коллекция").Visible then
+				bad("«Ещё раз» не встало на место «Коллекции»")
+			else
+				inside(again, "кнопка карточки «Ещё раз»")
+				finger(again, "кнопка карточки «Ещё раз»", 44)
+				apart({ { find("MatchReward", "Взять"), "«Взять»" }, { again, "«Ещё раз»" }, { find("MatchReward", "Дальше"), "«Дальше»" } })
+			end
+		end
+		localPlayer:SetAttribute("Rematch", nil)
+		if find("MatchReward", "Ещё раз").Visible or not find("MatchReward", "Коллекция").Visible then
+			bad("предложение кончилось, а «Ещё раз» осталось")
+		end
 		find("MatchReward", "Коллекция").Activated:__fire()
 		if pg.MatchReward.Enabled or not pg.Collection.Enabled then
 			bad("«Коллекция» на карточке не открыла окно коллекции")
@@ -7302,26 +7418,70 @@ if SCENARIO == "ui" then
 			local function part(n)
 				return window:FindFirstChild(n)
 			end
-			local function look(where)
+			local function card(i)
+				return part("Card" .. i)
+			end
+			-- chosen: номер нажатой карточки; nil — ещё не нажата ни одна, «Прокачать» нет
+			local function look(where, chosen)
 				inside(window, where)
-				local list = { { part("Sky"), "показ" }, { part("SkillName"), "название" }, { part("SkillNote"), "описание" }, { part("SkillMeta"), "цена" },
-					{ part("Cancel"), "«Отменить»" }, { part("Confirm"), "«Прокачать»" }, { part("Title"), "заголовок" } }
+				local list = { { part("Cancel"), "«Отменить»" }, { part("Title"), "заголовок" } }
+				finger(part("Cancel"), where .. ": Cancel", 44)
+				textFits(part("Title"), where .. " Title")
 				for i = 1, 3 do
-					table.insert(list, { part("Variant" .. i), "вариант " .. i })
-				end
-				apart(list)
-				for _, n in ipairs({ "Cancel", "Confirm", "Variant1", "Variant2", "Variant3" }) do
-					finger(part(n), where .. ": " .. n, 44)
-				end
-				for _, n in ipairs({ "Title", "SkillName", "SkillNote", "SkillMeta" }) do
-					if shown(part(n)) then
-						textFits(part(n), where .. " " .. n)
+					local c = card(i)
+					if shown(c) then
+						local at = where .. " карточка " .. i
+						table.insert(list, { c, "карточка " .. i })
+						finger(c, at, 90)
+						local _, _, sw, sh = rect(c.Sky)
+						if sw < 150 or sh < 84 then
+							bad(string.format("%s: показ мелкий %d×%d", at, sw, sh))
+						end
+						local inner = { { c.Sky, at .. ": показ" }, { c.SkillPicture, at .. ": картинка" }, { c.SkillName, at .. ": название" },
+							{ c.SkillNote, at .. ": описание" }, { i == chosen and part("Confirm") or c.SkillMeta, at .. ": низ карточки" } }
+						local _, sy0, _, sh0 = rect(c.Sky)
+						local _, ny0, _, nh0 = rect(c.SkillName)
+						if ny0 >= sy0 and ny0 + nh0 <= sy0 + sh0 + 0.5 and shown(c.Sky.Strip) then
+							table.remove(inner, 1) -- картинка и название стоят на полосе поверх показа
+						end
+						apart(inner)
+						local cx, cy, cw, ch = rect(c)
+						for _, o in ipairs(inner) do
+							local x, y, w, h = rect(o[1])
+							if x < cx - 0.5 or y < cy - 0.5 or x + w > cx + cw + 0.5 or y + h > cy + ch + 0.5 then
+								bad(o[2] .. " вылезает из карточки")
+							end
+						end
+						textFits(c.SkillName, at .. " SkillName")
+						textFits(c.SkillNote, at .. " SkillNote")
+						if i == chosen then
+							finger(part("Confirm"), at .. ": Confirm", 44)
+							textFits(part("Confirm"), at .. " Confirm")
+						else
+							textFits(c.SkillMeta, at .. " SkillMeta")
+						end
+						if (c:GetAttribute("Selected") == true) ~= (i == chosen) then
+							bad(at .. ": подсветка не у той карточки")
+						end
 					end
 				end
-				local _, _, sw, sh = rect(part("Sky"))
-				if sw < 180 or sh < 90 then
-					bad(string.format("%s: показ мелкий %d×%d", where, sw, sh))
+				apart(list)
+				if shown(part("Confirm")) ~= (chosen ~= nil) then
+					bad(where .. ": «Прокачать» " .. (chosen and "не появилась" or "видна до выбора"))
 				end
+			end
+			-- открытое окно: ничего не выбрано, потом нажимаем каждую карточку. Возвращает, сколько карточек
+			local function tour(where)
+				look(where, not shown(card(2)) and 1 or nil)
+				local n = 0
+				for i = 1, 3 do
+					if shown(card(i)) then
+						n += 1
+						press(card(i))
+						look(where, i)
+					end
+				end
+				return n
 			end
 			for _, cls in ipairs(HC.order) do
 				localPlayer:SetAttribute("MatchSide", nil)
@@ -7335,9 +7495,8 @@ if SCENARIO == "ui" then
 				if not shown(window) or shown(part("Cancel")) then
 					bad(cls .. ": в начале матча окно первой способности не открылось само")
 				end
-				for i = 1, 2 do
-					press(part("Variant" .. i))
-					look(cls .. " Q" .. i)
+				if tour(cls .. " Q") ~= 2 then
+					bad(cls .. ": первых способностей на выбор не две")
 				end
 				localPlayer:SetAttribute("Skill_Q", "A")
 				if shown(window) then
@@ -7371,9 +7530,8 @@ if SCENARIO == "ui" then
 					if not shown(window) or not shown(part("Cancel")) then
 						bad(cls .. ": нажатие на светящуюся способность не открыло окно")
 					end
-					for i = 1, 3 do
-						press(part("Variant" .. i))
-						look(cls .. " " .. b.Name .. i)
+					if tour(cls .. " " .. b.Name) ~= 3 then
+						bad(cls .. ": видны не все три способности сразу")
 					end
 					press(part("Cancel"))
 					if shown(window) or not shown(lit) then
@@ -7408,15 +7566,7 @@ if SCENARIO == "ui" then
 						if shown(b) then
 							finger(b, n, 44)
 							press(b)
-							for i = 1, 3 do
-								if shown(part("Variant" .. i)) then
-									press(part("Variant" .. i))
-									seen += 1
-								elseif i == 1 then
-									seen += 1
-								end
-								look(cls .. " усиление " .. n .. i)
-							end
+							seen += tour(cls .. " усиление " .. n)
 							press(part("Cancel"))
 						end
 					end
@@ -7431,6 +7581,12 @@ if SCENARIO == "ui" then
 							break
 						end
 					end
+					press(card(1))
+					press(part("Confirm")) -- второе нажатие подряд: ещё не подтверждает
+					if not shown(window) then
+						bad(cls .. ": двойное нажатие сразу прокачало способность")
+					end
+					skip(0.5)
 					press(part("Confirm"))
 					if shown(window) or shown(find("SkillsUI", "Up_Q")) or shown(find("SkillsUI", "UpHero1")) then
 						bad(cls .. ": после «Прокачать» окно или подсветка остались")

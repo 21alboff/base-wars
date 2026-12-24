@@ -72,7 +72,7 @@ local XpShow = require(script.Parent:WaitForChild("XpShow")) -- опыт с за
 local LiteMode = require(script.Parent:WaitForChild("LiteMode"))
 local LevelOrb = require(script.Parent:WaitForChild("LevelOrb")) -- шар уровня с жидкостью
 local UpgradeWindow = require(script.Parent:WaitForChild("UpgradeWindow")) -- окно уточнения прокачки
-local SkillDemo = require(script.Parent:WaitForChild("SkillDemo")) -- живой показ способности
+local SkillFilm = require(script.Parent:WaitForChild("SkillFilm")) -- живой показ способности
 -- Окна выбора (умение A/B, класс героя) — в отдельном слое поверх всего интерфейса, в том числе
 -- кнопок боя в лобби (BattleUI с DisplayOrder 2): иначе кнопки ложились поверх карточек
 local modal = make("ScreenGui", { Name = "SkillsModal", ResetOnSpawn = false, DisplayOrder = 3 }, player:WaitForChild("PlayerGui"))
@@ -667,7 +667,7 @@ local function gather()
 			for _, v in ipairs(VARIANTS) do
 				local sk = cls[slot][v]
 				if sk then
-					table.insert(options, { kind = "pick", slot = slot, id = v, icon = skillIcon(clsId, slot, v), name = sk.name, note = Config.SkillInfo[clsId][slot][v],
+					table.insert(options, { kind = "pick", slot = slot, id = v, icon = skillIcon(clsId, slot, v), name = sk.name, note = Config.SkillInfo[clsId][slot][v], short = sk.note,
 						meta = metaOf(slot, sk), demo = string.format("%s.%s.%s", clsId, slot, v) })
 				end
 			end
@@ -807,7 +807,7 @@ local function setLit(on)
 end
 
 window = UpgradeWindow.new(modal, {
-	Theme = Theme, UiFit = UiFit, LiteMode = LiteMode, Demo = SkillDemo,
+	Theme = Theme, UiFit = UiFit, Film = SkillFilm,
 	onConfirm = function(option)
 		if os.clock() - sentAt < 1.5 then
 			return
@@ -843,6 +843,9 @@ refreshPick = function()
 	if #targets > 0 then
 		for _, t in ipairs(targets) do
 			free += t.fresh and 1 or 0
+			for _, o in ipairs(t.options) do
+				SkillFilm.load(o.demo) -- шар уже зовёт к прокачке: показы загружаются до открытия окна
+			end
 		end
 		if player:GetAttribute("Cards") then
 			free += math.max(1, Upgrades.earned(level()) - #Upgrades.split(player:GetAttribute("Upgrades")))
@@ -928,8 +931,10 @@ for _, u in ipairs(heroUps) do
 	end)
 end
 
--- С клавиатуры: C — шар, потом Q или F — светящаяся способность, Enter — «Прокачать», C — «Отменить».
+-- С клавиатуры: C — шар, потом Q или F — светящаяся способность, в окне 1–3 или стрелки — карточка, Enter —
+-- «Прокачать», C — «Отменить».
 -- С геймпада: крестовина вправо — шар, дальше выбор стиком и A
+local DIGITS = { [Enum.KeyCode.One] = 1, [Enum.KeyCode.Two] = 2, [Enum.KeyCode.Three] = 3 }
 UserInputService.InputBegan:Connect(function(input, processed)
 	if processed then
 		return
@@ -947,11 +952,15 @@ UserInputService.InputBegan:Connect(function(input, processed)
 		end
 	elseif key == Enum.KeyCode.Return and window.frame.Visible then
 		window.confirm()
+	elseif key == Enum.KeyCode.Right or key == Enum.KeyCode.Left then
+		window.move(key == Enum.KeyCode.Right and 1 or -1)
+	elseif DIGITS[key] and window.frame.Visible then
+		window.select(DIGITS[key])
 	end
 end)
 window.frame:GetPropertyChangedSignal("Visible"):Connect(function()
 	if window.frame.Visible and GuiService.SelectedObject then
-		GuiService.SelectedObject = window.confirmButton
+		GuiService.SelectedObject = window.first
 	elseif not window.frame.Visible and GuiService.SelectedObject and GuiService.SelectedObject:IsDescendantOf(window.frame) then
 		GuiService.SelectedObject = nil
 	end
@@ -1515,9 +1524,12 @@ task.spawn(function()
 				refreshPick()
 			elseif opened == "Q" and window.must then
 				window.setTitle(PICK_TITLE.Q .. ": выберите одну до конца матча" .. pickTimer())
-				-- время вышло: берём ту способность, на которой игрок остановился, а не первую
+				-- время вышло: берём ту способность, на которую игрок нажал. Не нажал ни на одну — первую
 				if (pickLeft() or 9) < 0.6 then
-					window.confirm()
+					if not window.current() then
+						window.select(1)
+					end
+					window.confirm(true)
 				end
 			end
 		end
