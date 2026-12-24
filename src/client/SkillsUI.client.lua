@@ -850,7 +850,7 @@ for i, id in ipairs(HC.order) do
 	local w = c.weapon
 	local lines = {
 		c.stat .. ": " .. c.bonus,
-		w and w.ranged and ("Оружие: " .. string.lower(w.name) .. ", бьёт издалека (до " .. w.reach .. " стадов)") or "Оружие: меч, бьёт вблизи",
+		w and w.ranged and ("Оружие: " .. string.lower(w.name) .. ", до " .. w.reach .. " стадов, по " .. w.targets .. " врагам, третий удар по " .. w.finisherTargets) or "Оружие: меч, бьёт вблизи",
 		"",
 	}
 	for _, slot in ipairs(SLOTS) do
