@@ -237,7 +237,7 @@ local editorClose = button(editor, "X", UDim2.fromOffset(34, 28), UDim2.new(1, -
 	editor.Visible = false
 end)
 
-local editorRaceNote = label(editor, "Замок какой расы стоит на базе:", UDim2.new(1, -28, 0, 20), UDim2.fromOffset(14, 42), 14)
+local editorRaceNote = label(editor, "Выберите расу замка:", UDim2.new(1, -28, 0, 20), UDim2.fromOffset(14, 42), 14)
 local raceButtons = {}
 for i, id in ipairs(Races.Order) do
 	local info = Races.List[id]

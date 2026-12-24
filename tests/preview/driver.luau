@@ -5922,11 +5922,15 @@ if SCENARIO == "ui" then
 				find("HomeQuest", "Close").Activated:__fire()
 			end
 			local keep = fakeProfile.base
-			local function quest(q, works, open, coins, status)
+			local function quest(q, works, open, coins, status, bare)
 				fakeProfile.base = table.clone(keep)
 				fakeProfile.base.quests = { Kingdom = q ~= "" and q or open and "free" or nil }
 				fakeProfile.base.built = {}
 				fakeProfile.base.castles = works and { Kingdom = { coins = coins or 1240, bank = 40, since = 0, extra = 30, sawmill = true, quarry = works > 1 or nil } } or {}
+				if bare then -- зданий ещё нет, склад только что опустел: на первое здание одного склада мало
+					local k = fakeProfile.base.castles.Kingdom
+					k.bank, k.extra, k.since = 0, 0, math.huge
+				end
 				RS.ProfileRemotes.Snapshot.OnClientEvent:__fire({ profile = fakeProfile, status = status or "ok" })
 			end
 			for _, c in ipairs({ { "", nil, false }, { "", nil, true }, { "sail" }, { "signed", 1 }, { "done", 2 } }) do
@@ -6083,8 +6087,8 @@ if SCENARIO == "ui" then
 			page("после облёта")
 			-- шаги квеста, тот же шаг у прежнего игрока со стоящей лесопилкой, цели после квеста: копить, собрать, построить
 			for _, c in ipairs({ { "sail" }, { "signed" }, { "signed", 2 }, { "sawmill", 2 }, { "quarry", 2 },
-				{ "done", 2, coins = 3 }, { "done", 2, coins = 5000 } }) do
-				quest(c[1], c[2], nil, c.coins, c.status)
+				{ "done", 2, coins = 3 }, { "done", 2, coins = 3, bare = true }, { "done", 2, coins = 5000 } }) do
+				quest(c[1], c[2], nil, c.coins, c.status, c.bare)
 				root.CFrame = origin * (c[2] and CFrame.new(100, 3, 0) or CFrame.new(-84, -2, -172))
 				heartbeat:__fire(1)
 				local card = find("HomeQuestCard", "Step")
@@ -6119,6 +6123,19 @@ if SCENARIO == "ui" then
 				local _, _, w = rect(t)
 				if utf8.len(t.Text) * 11 * 0.56 > 2.6 * w then -- мельче 14 буквы только на узком экране, там три строки
 					bad("карточка задания: не влезает «" .. t.Text .. "»")
+				end
+				if c.bare then
+					if not string.find(t.Text, "соберите 48, потом ещё 69", 1, true) then
+						bad("карточка обещает срок без учёта склада: " .. t.Text)
+					end
+					local tail = utf8.len(string.match(t.Text, ":.*")) + 3 -- у дорогих зданий числа длиннее
+					for _, race in ipairs({ "Kingdom", "Midnight", "Temple", "Pirates" }) do
+						for _, p in ipairs(require("HomeWorlds").get(race).plots) do
+							if (utf8.len(p.name) + tail) * 11 * 0.56 > 2.6 * w then
+								bad("карточка задания: не влезет «" .. p.name .. "»")
+							end
+						end
+					end
 				end
 				-- бугристая земля, местами на семь стадов выше расчётной: ни одна стрелка не уходит под неё
 				local function hill(p)
