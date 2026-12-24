@@ -1187,7 +1187,9 @@ RunService.RenderStepped:Connect(function()
 		stop()
 	end
 	letSkill()
-	local covered = current ~= nil and skillWindowOpen()
+	-- окно решения по армии на телефоне во весь экран: карточка и полосы ждут, пока его закроют
+	local choosing = touch and screenTarget("choice") ~= nil
+	local covered = current ~= nil and (skillWindowOpen() or choosing and current ~= "choice")
 	if covered then
 		screenName, shownAt = nil, now
 		if not stripDismissed then
@@ -1214,7 +1216,7 @@ RunService.RenderStepped:Connect(function()
 	-- Напоминание про карман: в любом матче. Пока карточка обучения сама зовёт в казну, молчим.
 	local nudge = nil
 	-- Пока открыт выбор бойца, полоса не нужна: окно выбора стоит на том же месте.
-	if inMatch() and current ~= "deposit" and state and state.army and not state.army.choice
+	if inMatch() and not choosing and current ~= "deposit" and state and state.army and not state.army.choice
 		and player:GetAttribute("Depositing") == nil then
 		local a = state.army
 		nudge = T.pocketNudge(player:GetAttribute("Pocket") or 0, a.treasury, a.nextPrice, now - pocketSince)
@@ -1265,7 +1267,7 @@ RunService.RenderStepped:Connect(function()
 	pocketBanner.Visible = (nudge ~= nil or nextBanner) and textDrawn(pocketBanner, nudgeSince or now)
 		and not (UiFitTop.compact(gui) and UiFitTop.slotShown("boss"))
 	UiFitTop.setSlot("pocket", pocketBanner.Visible and inMatch() and (touch and STRIP_H or 34) or nil)
-	hintFrame(now, not inMatch() or state and state.army and state.army.choice ~= nil)
+	hintFrame(now, not inMatch() or choosing or state and state.army and state.army.choice ~= nil)
 	pocketBanner.Size = touch and UDim2.fromOffset(touchWidth(), touchWidth() < 240 and 54 or 44) or UDim2.fromOffset(460, 34)
 	pocketBanner.TextSize = touch and 13 or 15
 	if touch then
