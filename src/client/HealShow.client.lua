@@ -11,6 +11,7 @@ local Fx = require(script.Parent:WaitForChild("StrikeFx"))
 
 local player = Players.LocalPlayer
 local GATHER = 0.25 -- столько ждём следующую каплю
+local MOVED = 60 -- героя перенесли (вход на Арену, в лобби): старое лечение на новом месте не показываем
 local SHOW, BIG = 0.03, 0.12 -- доли полного здоровья: с какой есть цифра и с какой кольцо
 
 local function watch(character)
@@ -21,10 +22,11 @@ local function watch(character)
 	end
 	local last, grew = hum.Health, os.clock()
 	local sum, turn = 0, 0
+	local from = root.Position -- где началось лечение
 	local function show()
 		local amount, share = sum, sum / math.max(hum.MaxHealth, 1)
 		sum = 0
-		if share < SHOW or hum.Health <= 0 or not character.Parent then
+		if (root.Position - from).Magnitude > MOVED or share < SHOW or hum.Health <= 0 or not character.Parent then
 			return
 		end
 		Numbers.show({ position = root.Position + Vector3.new(0, 1.5, 0), text = "+" .. math.floor(amount + 0.5), color = Numbers.COLORS.heal,
@@ -42,6 +44,9 @@ local function watch(character)
 		last = now
 		if gain <= 0 or player:GetAttribute("AtBase") then
 			return
+		end
+		if sum <= 0 then
+			from = root.Position
 		end
 		sum += gain
 		turn += 1

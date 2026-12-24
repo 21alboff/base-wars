@@ -201,15 +201,16 @@ local function ratioOf(hum)
 	return math.clamp(hum.Health / math.max(hum.MaxHealth, 1), 0, 1)
 end
 
-local function refresh(b)
+-- instant: сменился предел здоровья, а не само здоровье
+local function refresh(b, instant)
 	b.ratio = ratioOf(b.hum)
 	if docked == b then
-		fillDock(b)
+		fillDock(b, instant)
 	end
 	if not b.gui then
 		return
 	end
-	if b.shown then
+	if b.shown and not instant then
 		b.juice:set(b.ratio)
 	else
 		b.juice:snap(b.ratio) -- полоски не было видно: догонять нечего
@@ -252,7 +253,7 @@ local function ready(b)
 				refresh(b)
 			end),
 			hum:GetPropertyChangedSignal("MaxHealth"):Connect(function()
-				refresh(b)
+				refresh(b, true)
 			end),
 			b.model:GetAttributeChangedSignal("Top"):Connect(function()
 				if b.gui then

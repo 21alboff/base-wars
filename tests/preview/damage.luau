@@ -328,6 +328,23 @@ heroHum.Health += 15
 heroHum.MaxHealth += 15
 pass(0.5)
 check(#numbers() == 0, "новый уровень показан как лечение")
+-- предел вырос: полоска и числа сразу верные
+do
+	local text = health:FindFirstChildOfClass("TextLabel")
+	local was = heroHum.MaxHealth
+	heroHum.MaxHealth = was * 2
+	check(string.find(text.Text, string.format("%d / %d", heroHum.Health, was * 2), 1, true) ~= nil, "новый предел здоровья: " .. text.Text)
+	heroHum.MaxHealth = was
+	pass(0.6)
+end
+-- вылечился и тут же перенесён: старая цифра на новом месте не появляется
+heroHum.Health -= 40
+pass(1.5)
+heroHum.Health += 40
+heroRoot.CFrame = CFrame.new(500, 3, 0)
+pass(0.5)
+check(#numbers() == 0, "лечение показано после переноса")
+heroRoot.CFrame = CFrame.new(0, 3, 0)
 for _ = 1, 5 do
 	heroHum.Health -= 3
 	pass(0.3)
@@ -392,6 +409,32 @@ for _, lite in ipairs({ false, true }) do
 	print(string.format("-- толпа, %s графика: цифр до %d (чужих до %d), кадр всех цифр и полосок %.3f мс", lite and "лёгкая" or "полная", most, foreign, spent / steps * 1000))
 	pass(2)
 end
+-- существа бьют чужого героя: предел чужих цифр тот же, надписей мимо запаса нет
+do
+	local function words()
+		local n = 0
+		for _, a in ipairs(workspace.Terrain:GetChildren()) do
+			n += a:FindFirstChildOfClass("BillboardGui") and 1 or 0
+		end
+		return n
+	end
+	local before = words()
+	for _ = 1, 30 do
+		remotes.Hit.OnClientEvent:__fire({ target = allyBody, position = Vector3.new(3, 3, -6), amount = 9, label = "light" })
+	end
+	check(#numbers() == LiteMode.get("DamageNumbers").Others, "удары существ по чужому герою: цифр " .. #numbers())
+	check(words() == before, "надписи мимо запаса: " .. words() - before)
+	pass(2)
+end
+-- графику облегчили посреди боя: лишние цифры уходят сразу
+LiteMode.set(false)
+for _ = 1, 16 do
+	strike(1)
+end
+check(#numbers() == LiteMode.get("DamageNumbers").Max, "полный запас: " .. #numbers())
+LiteMode.set(true)
+check(#numbers() == LiteMode.get("DamageNumbers").Max, "после смены графики цифр " .. #numbers())
+pass(2)
 check(#numbers() == 0, "цифры остались после боя")
 print("-- сочный урон на экране: ошибок " .. failed)
 assert(failed == 0, "сочный урон")
