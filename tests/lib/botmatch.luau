@@ -186,8 +186,8 @@ function BotMatch.play(opts)
 			end
 			local lane = gunner[side]
 			if lane and clock >= nextShot[side] then
-				local c = bots[side].world.cannons[lane]
-				local target = Sim.cannonTarget(m, side, c.x, c.z, LD.cannon.range, LD.cannon.radius)
+				local c = Brain.gun(m, side, lane) -- обе башни пали — стрелять неоткуда
+				local target = c and Sim.cannonTarget(m, side, c.x, c.z, LD.cannon.range, LD.cannon.radius)
 				if target then
 					nextShot[side] = clock + LD.cannon.every
 					cannonShots[side] += 1

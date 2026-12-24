@@ -652,7 +652,9 @@ end
 function Creeps.goldSplit(camp, finisher)
 	local dealt, people = {}, 0
 	for who, d in pairs(camp.botDealt) do
-		dealt[who] = d
+		if not who.gone then -- бота сменил вернувшийся игрок: его монеты иначе не достались бы никому (отчёт dot 242)
+			dealt[who] = d
+		end
 	end
 	if finisher then
 		dealt[finisher] = dealt[finisher] or 0

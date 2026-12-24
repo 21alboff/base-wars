@@ -634,11 +634,23 @@ function BotBrain.new(Config, HeroLevels)
 		return w
 	end
 
+	-- Откуда стреляет пушка линии: балкон первой живой внешней башни, на GUN_OUT стадов к врагу от её середины
+	-- (как место стрелка в Server/LaneDefense). world.cannons — точка у двери, куда бот бежит. Обе башни пали — nil.
+	local GUN_OUT = 6
+	function M.gun(m, side, lane)
+		for i, t in ipairs((m.towers and m.towers[side] and m.towers[side][lane]) or {}) do
+			if i <= 2 and t.hp > 0 then
+				return { x = t.x + (side == 1 and GUN_OUT or -GUN_OUT), z = t.z }
+			end
+		end
+		return nil
+	end
+
 	-- Линии стороны side: давление врагов у пушки, прочность внешней пары башен, может ли пушка стрелять
 	function M.lanes(m, side, Sim, world)
 		local lanes = {}
 		for lane = 1, 3 do
-			local c, gate = world.cannons[lane], world.gates[lane].outside
+			local c, gate = M.gun(m, side, lane) or world.cannons[lane], world.gates[lane].outside
 			local hp, maxHp, alive = 0, 0, false
 			for i, t in ipairs((m.towers and m.towers[side] and m.towers[side][lane]) or {}) do
 				if i <= 2 then
