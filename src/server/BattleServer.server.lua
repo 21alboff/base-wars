@@ -990,7 +990,11 @@ local function recordResult(m, p)
 		armyLevel = side and m.armies and m.armies[side] and m.armies[side].level or 0,
 		seconds = os.clock() - (m.startedAt or os.clock()),
 	}
-	return Profiles.finishMatch(p, result, m.profileMode, m.id, m.botDifficulty == "tutorial" and m.profileMode == "bot", info)
+	local out = Profiles.finishMatch(p, result, m.profileMode, m.id, m.botDifficulty == "tutorial" and m.profileMode == "bot", info)
+	if out then
+		out.matchId = m.id -- карточка прошлого матча не откроется поверх нового (метка MatchId у игрока)
+	end
+	return out
 end
 
 local function resultText(m, side)
@@ -1422,7 +1426,7 @@ local function peopleInfo(p)
 end
 
 -- Сколько людей в комнате из тех, кого ждём
-local function roomInfo()
+local function roomInfo(player)
 	local cfg = room.cfg
 	local need, here = 0, 0
 	if cfg then
@@ -1441,7 +1445,7 @@ local function roomInfo()
 		here = here,
 		started = room.started,
 		backIn = room.backAt and not room.again and math.max(0, math.ceil(room.backAt - os.clock())) or nil,
-		canAgain = room.offer ~= nil,
+		canAgain = room.offer == player, -- кнопку видит только тот, чьё нажатие примем
 		again = room.again ~= nil,
 	}
 end
@@ -1489,7 +1493,6 @@ local function sendLobby(only)
 	end
 	updateZoneSigns(waiting)
 	local arena = arenaLine()
-	local roomState = ROOM and roomInfo() or nil
 	for _, p in ipairs(only and { only } or Players:GetPlayers()) do
 		local status, mode, position, lessonPlace = "idle", nil, nil, nil
 		if currentMatch and sideOf(currentMatch, p) then
@@ -1521,7 +1524,7 @@ local function sendLobby(only)
 			waitingPvp = waiting.duel or 0,
 			arena = not Rooms.canTeleport() and arena or nil, -- с комнатами арена лобби занята только учебным боем
 			online = #Players:GetPlayers(),
-			room = roomState,
+			room = ROOM and roomInfo(p) or nil,
 			party = not ROOM and partyInfo(p) or nil,
 			invites = not ROOM and invitesInfo(p) or nil,
 			people = not ROOM and peopleInfo(p) or nil,
@@ -1549,6 +1552,7 @@ local function runMatch(teams, botDifficulty, slots)
 	for _, p in ipairs(all) do
 		local side = teamSide(m, p)
 		p:SetAttribute("Lesson", m.botDifficulty == "tutorial" or nil) -- до MatchSide: по ней SkillsUI не открывает окно сразу
+		p:SetAttribute("MatchId", m.id) -- остаётся и после матча: по ней клиент узнаёт карточку наград своего последнего боя
 		p:SetAttribute("MatchSide", side)
 		-- место на стороне: напарник встаёт рядом, а не в том же месте. В комнате матча место каждого — из
 		-- описания: место недошедшего остаётся за ним (там пока бот), отчёт dot 108
@@ -2745,6 +2749,7 @@ joinLate = function(m, player, side)
 	BotHero.remove(side, slot)
 	table.insert(m.teams[side], player)
 	syncCaptains(m)
+	player:SetAttribute("MatchId", m.id)
 	player:SetAttribute("MatchSide", side)
 	player:SetAttribute("MatchSlot", slot)
 	Heroes.resetGold({ player }, true)

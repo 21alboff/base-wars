@@ -6153,6 +6153,21 @@ if SCENARIO == "ui" then
 			bad("«Статистика» на карточке не открыла окно поверх карточки")
 		end
 		find("Stats", "Close").Activated:__fire()
+		-- карточка прошлого матча, пришедшая после начала нового, не открывается; своя — открывается
+		find("MatchReward", "Дальше").Activated:__fire()
+		localPlayer:SetAttribute("MatchId", 2)
+		local function lateCard(id)
+			profileRemotes.MatchReward.OnClientEvent:__fire({ result = "win", seals = 100, lines = {}, unlocked = {}, matchId = id,
+				summary = { balance = 250, matches = 3, owned = 2, total = 12, next = { id = "banner_1", name = "Знамя своей расы", price = 140 } } })
+			return pg.MatchReward.Enabled
+		end
+		if lateCard(1) then
+			bad("карточка прошлого матча открылась поверх нового")
+		end
+		if not lateCard(2) then
+			bad("карточка своего матча не открылась")
+		end
+		localPlayer:SetAttribute("MatchId", nil)
 		-- после боя с ботом на месте «Коллекции» — «Ещё раз» с отсчётом; без предложения всё как было
 		localPlayer:SetAttribute("Rematch", workspace:GetServerTimeNow() + 15)
 		do

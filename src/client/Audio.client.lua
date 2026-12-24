@@ -837,11 +837,15 @@ task.spawn(function()
 			end
 			return
 		end
-		if out.result == "left" then
-			return
+		if out.result == "left" or out.saveResult then
+			return -- saveResult — отметка о записи той же карточки, второй раз она не звучит
 		end
 		-- после победы или поражения, чтобы не наложиться на них
 		task.delay(2.5, function()
+			local newest = player:GetAttribute("MatchId")
+			if out.matchId and newest and out.matchId ~= newest then
+				return -- уже нажали «Ещё раз»: звук прошлой награды в заставку не лезет
+			end
 			play("RewardCard", nil, { steady = true, life = 3, important = true })
 			if type(out.seals) == "number" and out.seals > 0 then
 				task.delay(0.5, play, "Seal", nil, { steady = true, life = 3 })
