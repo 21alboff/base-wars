@@ -62,13 +62,33 @@ end
 
 local creeps = {} -- [модель] = состояние
 
+-- Доехало ли существо целиком. По деталям ниже узнаём, кто это, и берём суставы, второй раз их не ищем.
+-- Сколько деталей у босса Арены, сервер пишет в Parts
+local function arrived(model, body)
+	local joint = body:FindFirstChild("Body")
+	if not joint or not joint:IsA("Motor6D") then
+		return false
+	end
+	local need, parts = model:GetAttribute("Parts") or 0, 0
+	if need > 0 then
+		for _, p in ipairs(model:GetDescendants()) do
+			parts += p:IsA("BasePart") and 1 or 0
+		end
+	end
+	return parts >= need
+end
+
 local function track(model)
 	if creeps[model] or not model:IsA("Model") then
 		return
 	end
 	local root = model:WaitForChild("HumanoidRootPart", 10)
 	local body = model:WaitForChild("Body", 10)
-	if not root or not body or not model.Parent then
+	local by = os.clock() + 10
+	while root and body and model.Parent and not arrived(model, body) and os.clock() < by do
+		task.wait(0.1)
+	end
+	if not root or not body or not model.Parent or creeps[model] then
 		return
 	end
 	local st = {
