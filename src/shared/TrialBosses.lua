@@ -88,6 +88,20 @@ TrialBosses.Titles = {
 	"Последний хозяин Арены",
 }
 
+-- То же для тех, у кого Roblox не на русском: имя (как кистью в BossSigns) и подпись
+TrialBosses.English = {
+	{ "Grey Wolf", "Hungry guard of the first gate" },
+	{ "Two Wolves", "They only hunt together" },
+	{ "Boar", "A living battering ram" },
+	{ "Pack Leader", "The whole pack follows" },
+	{ "Stone Golem", "Slept under the rocks for a century" },
+	{ "Bridge Troll", "Master of the old bridge" },
+	{ "Two Tuskers", "Two rams instead of one" },
+	{ "Wolf Council", "Leaders who never share the kill" },
+	{ "Golem and Pack", "The stone did not wake alone" },
+	{ "Troll King", "Last master of the Arena" },
+}
+
 -- С этими боссами камера в бою выше на столько стадов: голова высокого босса вплотную пряталась под полосой здоровья
 -- Без подъёма спина героя закрывает волка целиком: игрок не видел ни замаха, ни укуса
 TrialBosses.CameraLift = { 2, 2, 2, 2, 2, 2.5, 2, 2, 2, 3 }

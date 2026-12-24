@@ -179,8 +179,9 @@ end
 local function themePlace(entry)
 	local at = player:GetAttribute("BossThemeAt")
 	local t = at and workspace:GetServerTimeNow() - at or 0
-	if player:GetAttribute("BossFight") then
-		t = math.max(t, entry.fight) -- показ пропустили или его не было
+	local began = player:GetAttribute("BossFight") and player:GetAttribute("BossFightAt")
+	if began and (not at or began - at < entry.fight - 0.6) then -- показ пропустили или его не было: бой вступает с его начала
+		t = entry.fight + workspace:GetServerTimeNow() - began
 	end
 	t = entry.from + math.max(0, t)
 	local a, b = entry.loop.Min, entry.loop.Max
@@ -192,7 +193,21 @@ local function seekTheme(s, entry)
 	end
 end
 
-local function setMusic(name)
+local setMusic, pickMusic
+local waiting = {} -- [имя] = true: тема ещё качается
+local function themeReady(name)
+	local s = trackSound(name)
+	if s and not s.IsLoaded and not waiting[name] then
+		waiting[name] = true
+		s.Loaded:Once(function()
+			waiting[name] = nil
+			setMusic(pickMusic())
+		end)
+	end
+	return s ~= nil and s.IsLoaded
+end
+
+function setMusic(name)
 	if not Bank.MusicEnabled then
 		name = nil
 	end
@@ -218,15 +233,7 @@ local function setMusic(name)
 			s:Play()
 			s.TimePosition = entry.from -- музыка заставки каждый раз идёт с одного места, вместе со сценами
 			if entry.loop then -- показ идёт по часам сервера: опоздавшая дорожка догоняет картинку
-				if s.IsLoaded then
-					seekTheme(s, entry)
-				else
-					s.Loaded:Once(function()
-						if currentTrack == name then
-							seekTheme(s, entry)
-						end
-					end)
-				end
+				seekTheme(s, entry)
 			end
 		elseif not s.IsPlaying then
 			if s.IsPaused and s.TimePosition > 0 then
@@ -284,14 +291,15 @@ local function lobbyRace()
 	return "Kingdom"
 end
 
-local function pickMusic()
+function pickMusic()
 	local intro = player:GetAttribute("IntroMusic")
 	if intro and Bank.Music[intro] then
 		return intro -- заставка матча: трек сцены ставит MatchIntro.client.lua
 	end
 	local theme = player:GetAttribute("BossTheme")
 	if theme and player:GetAttribute("InTrials") and Bank.assetId(Bank.Music[theme]) then
-		return theme -- своя музыка босса, с выхода из ворот и до конца боя: ставит TrialBoss
+		-- своя музыка босса, с выхода из ворот и до конца боя: ставит TrialBoss. Пока не скачалась — барабаны
+		return themeReady(theme) and theme or "Boss"
 	end
 	if player:GetAttribute("BossMusic") and player:GetAttribute("InTrials") then
 		return "Boss" -- бой на Арене: ставит TrialBoss с первого движения босса до конца боя

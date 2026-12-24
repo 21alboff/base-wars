@@ -721,11 +721,12 @@ local function turned(v, a) -- поворот по земле на угол a
 	return Vector3.new(v.X * c - v.Z * s, 0, v.X * s + v.Z * c)
 end
 
--- Спиной вперёд за край песка не уходит
-local function inside(m, goal)
-	local d = m.center and flat(goal - m.center)
-	if d and d.Magnitude > m.leash - 3 then
-		return m.center + d.Unit * (m.leash - 3)
+-- Спиной вперёд за край песка не уходит. К герою (near) подходит ближе к стене: иначе у неё волк не доставал бы героя,
+-- а меч доставал бы волка (отчёт dot 246)
+local function inside(m, goal, near)
+	local d, far = m.center and flat(goal - m.center), m.leash and (near and m.leash or m.leash - 3)
+	if d and d.Magnitude > far then
+		return m.center + d.Unit * far
 	end
 	return goal
 end
@@ -774,11 +775,11 @@ local function prowl(m, now, hero, away, dist)
 			m.hum:MoveTo(m.root.Position)
 		else
 			pace(m, SNEAK)
-			m.hum:MoveTo(inside(m, hero.root.Position + turned(away, side * 0.7) * NEAR))
+			m.hum:MoveTo(inside(m, hero.root.Position + turned(away, side * 0.7) * NEAR, true))
 		end
 	elseif now < (m.rushUntil or 0) and dist > NEAR and not m.raging then
 		pace(m, RUSH)
-		m.hum:MoveTo(inside(m, hero.root.Position + away * NEAR))
+		m.hum:MoveTo(inside(m, hero.root.Position + away * NEAR, true))
 	elseif now < m.backAt then
 		m.hum:MoveTo(m.root.Position)
 	elseif now < m.retreatUntil then
@@ -792,7 +793,7 @@ local function prowl(m, now, hero, away, dist)
 		-- издалека бежит дугой, стая расходится: у каждого волка свой бок (flank). За убегающим гонится прямо
 		pace(m, 1)
 		local arc = m.flank ~= 0 and m.flank or side * SIDE_TURN
-		m.hum:MoveTo(inside(m, hero.root.Position + turned(away, arc * math.clamp((dist - (now < m.arcUntil and 3 or 7)) / 5, 0, 1)) * NEAR))
+		m.hum:MoveTo(inside(m, hero.root.Position + turned(away, arc * math.clamp((dist - (now < m.arcUntil and 3 or 7)) / 5, 0, 1)) * NEAR, true))
 	end
 end
 

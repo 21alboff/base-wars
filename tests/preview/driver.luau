@@ -3731,7 +3731,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 	local Bosses = require("TrialBosses")
 	if SCENARIO == "trialintro" then
 		-- Выход босса целиком: сервер и настоящий клиентский скрипт вместе, кадр в заданную секунду
-		local hall, second, short = string.match(RACE or "5:4.2", "(%d+):([%d%.]+)([sdmglc]?)h?") -- d и m: через секунду гибель или матч, g: группа, l: второе существо доехало позже, c: «Уменьшение движения»
+		local hall, second, short = string.match(RACE or "5:4.2", "(%d+):([%d%.]+)([sdmglcnke]?)h?") -- d и m: через секунду гибель или матч, g: группа, l: второе существо доехало позже, c: «Уменьшение движения», n: музыка скачалась только на 10-й секунде, k: то же, но показ пропущен на 3-й, e: Roblox на английском и картинка имени не скачалась
 		hall, second = tonumber(hall), tonumber(second)
 		PlayersService.LocalPlayer = A
 		workspace.CurrentCamera = Instance.new("Camera")
@@ -3740,8 +3740,10 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		workspace.CurrentCamera.CameraType = Enum.CameraType.Custom
 		local inst = getmetatable(workspace)
 		inst.Emit = function() end
-		inst.IsLoaded = true -- картинки имени босса «скачались»
-		game:GetService("LocalizationService").RobloxLocaleId = "ru-ru"
+		inst.IsLoaded = short ~= "e" and short ~= "n" and short ~= "k" or nil -- картинки имени босса «скачались»
+		inst.TextBounds = Vector2.new(400, 50)
+		inst.Pause, inst.Resume = function() end, function() end
+		game:GetService("LocalizationService").RobloxLocaleId = short == "e" and "en-us" or "ru-ru"
 		game:GetService("GuiService").ReducedMotionEnabled = short == "c"
 		inst.BindToRenderStep = function(service, _, _, fn)
 			service.RenderStepped:Connect(fn)
@@ -3761,6 +3763,20 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		require("TrialUI")
 		require("ArmouryUI")
 		require("TrialBoss")
+		do -- музыка: настоящий Audio, из матча ему нужны только события
+			local battle = RS:FindFirstChild("BattleRemotes") or Instance.new("Folder")
+			battle.Name, battle.Parent = "BattleRemotes", RS
+			for _, name in ipairs({ "State", "Fx" }) do
+				if not battle:FindFirstChild(name) then
+					local e = Instance.new("RemoteEvent")
+					e.Name, e.Parent = name, battle
+				end
+			end
+			if not inst.IsLoaded then
+				require("SoundLoader").add = function() end -- его ожидание в прогоне двигает часы показа
+			end
+			require("Audio")
+		end
 		local State = RS:FindFirstChild("TrialRemotes").State
 		local sent = #__FIRED
 		local function deliver()
@@ -4001,6 +4017,24 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		end
 		while clock - started < second - 1e-6 do
 			clock += 1 / 30
+			if short == "n" or short == "k" then
+				local own = Bosses.timing(true, hall)
+				local theme = game:GetService("SoundService").GameAudio:FindFirstChild("Music_" .. own.music)
+				local entry, past = require("SoundBank").Music[own.music], clock - started
+				if past >= 10 and not theme.IsLoaded then
+					check("тема босса не играет, пока не скачалась", (theme.TimePosition or 0) == 0)
+					check(string.format("загрузки ждёт один подписчик: %d", #theme.Loaded.handlers), #theme.Loaded.handlers == 1)
+					local drums = game:GetService("SoundService").GameAudio:FindFirstChild("Music_Boss")
+					check("пока темы нет, у боя играют барабаны", drums ~= nil or short == "n")
+					theme.IsLoaded = true
+					theme.Loaded:__fire()
+					local want = entry.from + (short == "n" and past - own.walk[1] or entry.fight + past - 3)
+					check(string.format("поздняя музыка начинается с верного места: %.2f, надо %.2f", theme.TimePosition, want), math.abs(theme.TimePosition - want) < 0.1)
+				end
+				if short == "k" and past >= 3 and last("State").run.intro then
+					RS:FindFirstChild("TrialRemotes").Request.OnServerEvent:__fire(A, "skip")
+				end
+			end
 			if slow and clock - started > 11 then
 				slow.Parent = home
 				slow = nil
@@ -4011,6 +4045,10 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			RunService.RenderStepped:__fire(1 / 30)
 			RunService.PreSimulation:__fire(1 / 30)
 		end
+		if short == "e" then
+			check("английская карточка: " .. pg.TrialBoss.Card.BossName.Text .. ", " .. pg.TrialBoss.Card.BossTitle.Text, pg.TrialBoss.Card.Visible and pg.TrialBoss.Card.BossName.Text == string.upper(Bosses.English[hall][1])
+				and pg.TrialBoss.Card.BossTitle.Text == Bosses.English[hall][2] and pg.TrialBoss.Skip.Text == "Skip")
+		end
 		if short == "c" then -- камера стоит: за кадр до этого она была там же
 			local was, act = workspace.CurrentCamera.CFrame, Bosses.timing(true, hall).act
 			RunService.RenderStepped:__fire(1 / 30)
@@ -4018,7 +4056,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			RunService.RenderStepped:__fire(1 / 30)
 			check("спокойный показ: камера не едет", second < act[1] + 0.5 or second > act[2] - 0.5 or (workspace.CurrentCamera.CFrame.Position - was.Position).Magnitude < 0.001)
 		end
-		if second > (short == "s" and 4.4 or 13) and short ~= "l" and short ~= "c" then
+		if second > (short == "s" and 4.4 or 13) and short ~= "l" and short ~= "c" and short ~= "n" and short ~= "k" then
 			for _, m in ipairs(c:GetChildren()) do
 				local neck = m:GetAttribute("TrialMonster") and m:FindFirstChild("Head"):FindFirstChild("Head")
 				check("в бою существо оживает: " .. m.Name, not m:GetAttribute("TrialMonster") or (neck.Transform and neck.Transform ~= CFrame.identity))

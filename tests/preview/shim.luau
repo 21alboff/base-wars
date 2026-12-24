@@ -284,7 +284,7 @@ Enum = setmetatable({}, { __index = function(_, k) return enumNode({ k }) end })
 -- Instance
 __ALL = {}
 __TERRAIN = {}
-__SIGNALS = { Died = true, HealthChanged = true, MouseButton1Click = true, MouseEnter = true, PlayerRemoving = true, DescendantRemoving = true, RenderStepped = true, Heartbeat = true, OnClientEvent = true, OnServerEvent = true, Triggered = true, Activated = true, Event = true, InputBegan = true, PromptTriggered = true, JumpRequest = true, LastInputTypeChanged = true, InputEnded = true, InputChanged = true, TouchStarted = true, TouchEnded = true, TouchMoved = true }
+__SIGNALS = { Died = true, HealthChanged = true, MouseButton1Click = true, MouseEnter = true, PlayerRemoving = true, DescendantRemoving = true, RenderStepped = true, Heartbeat = true, OnClientEvent = true, OnServerEvent = true, Triggered = true, Activated = true, Event = true, InputBegan = true, PromptTriggered = true, JumpRequest = true, LastInputTypeChanged = true, InputEnded = true, InputChanged = true, TouchStarted = true, TouchEnded = true, TouchMoved = true, Loaded = true }
 local PART_CLASSES = { Part = true, WedgePart = true, TrussPart = true, CornerWedgePart = true, SpawnLocation = true, Seat = true }
 local Inst = {}
 Inst.__index = function(t, k)
@@ -308,6 +308,14 @@ Inst.__index = function(t, k)
 				local i = table.find(list, f)
 				if i then table.remove(list, i) end
 			end }
+		end
+		function sig:Once(f)
+			local link
+			link = self:Connect(function(...)
+				link.Disconnect()
+				f(...)
+			end)
+			return link
 		end
 		function sig:__fire(...)
 			for _, f in ipairs(table.clone(self.handlers)) do f(...) end
@@ -386,6 +394,14 @@ local function newSignal()
 			local i = table.find(list, f)
 			if i then table.remove(list, i) end
 		end }
+	end
+	function sig:Once(f)
+		local link
+		link = self:Connect(function(...)
+			link.Disconnect()
+			f(...)
+		end)
+		return link
 	end
 	function sig:__fire(...)
 		for _, f in ipairs(table.clone(self.handlers)) do f(...) end

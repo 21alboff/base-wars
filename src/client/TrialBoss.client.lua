@@ -659,14 +659,16 @@ local function startShow(state)
 			s.herald = { arm = arm, shoulder = shoulder, rest = shoulder:Inverse() * arm.CFrame }
 		end
 	end
-	cardHall.Text = "БОЙ " .. Map.roman(state.level)
-	cardName.Text = upper(state.name)
+	local ru = signLang() == "ru"
+	local bossName = not ru and Bosses.English[state.level] and Bosses.English[state.level][1] or state.name
+	cardHall.Text = (ru and "БОЙ " or "FIGHT ") .. Map.roman(state.level)
+	cardName.Text = upper(ru and bossName or string.upper(bossName))
 	local names = {}
 	for _, m in ipairs(state.group or {}) do
 		table.insert(names, m.name)
 	end
-	s.words = { "«Граждане! На песке " .. table.concat(names, ", ") .. "!»", "«А за воротами… " .. upper(state.name) .. "!»" }
-	cardTitle.Text = Bosses.Titles[state.level] or ""
+	s.words = not ru and { "“Citizens! On the sand: " .. table.concat(names, ", ") .. "!”", "“And behind the gate… " .. string.upper(bossName) .. "!”" } or { "«Граждане! На песке " .. table.concat(names, ", ") .. "!»", "«А за воротами… " .. upper(state.name) .. "!»" }
+	cardTitle.Text = (ru and Bosses.Titles[state.level] or not ru and Bosses.English[state.level] and Bosses.English[state.level][2]) or ""
 	barLagShown = 0
 	totalHp = 0
 	fitBar()
@@ -995,7 +997,10 @@ local function stepShow(s, dt)
 	local hold = s.film and 1.35 or 1.3
 	card.Visible = since >= 0 and since < hold and not s.signed
 	if card.Visible then
-		cardScale.Scale = s.calm and 1 or 1 + 1.4 * (1 - math.min(1, since / 0.14)) ^ 2
+		-- влетает крупной, но целиком в экране: на узком телефоне меньше
+		local view = workspace.CurrentCamera.ViewportSize
+		local pop = math.clamp(math.min(view.X * 0.98 / math.max(1, cardName.TextBounds.X, cardTitle.TextBounds.X), view.Y * 0.66 / card.Size.Y.Offset), 1, 2.4) - 1
+		cardScale.Scale = s.calm and 1 or 1 + pop * (1 - math.min(1, since / 0.14)) ^ 2
 		local fade = math.clamp((since - hold + 0.3) / 0.3, 0, 1)
 		cardHall.TextTransparency, cardHall.BackgroundTransparency = fade, fade
 		cardName.TextTransparency, cardTitle.TextTransparency = fade, fade
@@ -1279,7 +1284,8 @@ StateEvent.OnClientEvent:Connect(function(state)
 		for _, m in ipairs(run.group or {}) do
 			alive += m.alive and 1 or 0
 		end
-		skip.Text = (run.skips or 0) > 0 and string.format("Пропустить %d/%d", run.skips, alive) or "Пропустить"
+		local word = signLang() == "ru" and "Пропустить" or "Skip"
+		skip.Text = (run.skips or 0) > 0 and string.format("%s %d/%d", word, run.skips, alive) or word
 	else
 		finishShow() -- бой начался, показ пропущен или всё закончилось
 	end
@@ -1301,6 +1307,9 @@ StateEvent.OnClientEvent:Connect(function(state)
 	end
 	if run and not run.intro then
 		local own = Bosses.Own[run.level]
+		if not player:GetAttribute("BossFight") then
+			player:SetAttribute("BossFightAt", workspace:GetServerTimeNow())
+		end
 		player:SetAttribute("BossFight", true) -- музыка босса становится тише
 		player:SetAttribute("BossTheme", own and own.music) -- показа не было или его пропустили: Audio начнёт с места, где вступает бой
 		player:SetAttribute("BossMusic", true)
