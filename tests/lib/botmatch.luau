@@ -23,11 +23,23 @@ BotMatch.Sim = Sim
 BotMatch.Army = Army
 BotMatch.Geo = Geo
 
+-- Поток случайных чисел из зерна. Соседние зёрна обязаны давать НЕсвязанные потоки: раньше тут был простой
+-- множитель, и числа красного бота всегда отличались от чисел синего на одну и ту же добавку. Поэтому «равные»
+-- боты, например, играли некромант против мага десятки раз, а маг против некроманта ни разу.
+local function mul32(a, b) -- умножение по модулю 2^32 без потери точности
+	local ah, al = bit32.rshift(a, 16), bit32.band(a, 65535)
+	return (bit32.lshift(bit32.band(ah * b % 65536, 65535), 16) + al * b) % 4294967296
+end
+local function mix(x)
+	x = mul32(bit32.bxor(x, bit32.rshift(x, 16)), 0x85ebca6b)
+	x = mul32(bit32.bxor(x, bit32.rshift(x, 13)), 0xc2b2ae35)
+	return bit32.bxor(x, bit32.rshift(x, 16))
+end
 function BotMatch.seeded(seed)
-	local s = seed % 2147483648
+	local s = mix(seed % 4294967296)
 	return function()
-		s = (s * 1103515245 + 12345) % 2147483648
-		return s / 2147483648
+		s = (s + 0x9e3779b9) % 4294967296
+		return mix(s) / 4294967296
 	end
 end
 

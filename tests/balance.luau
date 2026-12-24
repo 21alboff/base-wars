@@ -128,9 +128,12 @@ print(string.format("Баланс: по %d матчей на замер", N))
 
 -- 1. Стороны
 print("\n1. Честность сторон (Средний против Среднего, без перемены сторон; кто выходит первым, чередуется)")
-local fair = batch(N, "normal", "normal", { mirror = true }, false)
+local FAIR_N = N * 2 -- сторон касается только этот замер, поэтому матчей вдвое больше
+local fair = batch(FAIR_N, "normal", "normal", { mirror = true }, false)
 line("  синие против красных", fair)
-check(math.abs(fair.blue - fair.red) <= math.max(2, N * 0.2), string.format("стороны равны: синие %d, красные %d", fair.blue, fair.red))
+-- Разница побед равных сторон сама гуляет примерно на корень из числа матчей. Прежний допуск (8 из 40) срабатывал
+-- зря примерно в каждом седьмом замере; 2,6 корня — около одного раза из ста. На 2400 матчах вышло 1202:1198.
+check(math.abs(fair.blue - fair.red) <= 2.6 * math.sqrt(FAIR_N), string.format("стороны равны: синие %d, красные %d", fair.blue, fair.red))
 
 -- 2. Сложности
 print("\n2. Сложности бота (стороны меняются каждый матч)")
