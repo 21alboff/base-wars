@@ -9,6 +9,8 @@
 local LevelOrb = {}
 
 local GOLD = Color3.fromRGB(255, 210, 90)
+local DARK = Color3.fromRGB(16, 18, 32)
+local READY = Color3.fromRGB(150, 104, 26) -- пустая часть шара, когда есть что прокачать
 local WHITE = Color3.new(1, 1, 1)
 local GLOW = "rbxassetid://89446272746723" -- мягкое пятно света (StrikeFx.TEX.glow)
 local Z = 5 -- у экрана боя общий порядок слоёв: шар поверх полос
@@ -37,11 +39,13 @@ function LevelOrb.new(gui, Theme)
 	local M = {}
 	local orb = round(make("TextButton", {
 		Name = "Level", -- это имя знают LevelUpFX, обучение и проверки
-		Text = "", AutoButtonColor = false, BackgroundColor3 = Color3.fromRGB(16, 18, 32), BackgroundTransparency = 0.12, ZIndex = Z,
+		Text = "", AutoButtonColor = false, BackgroundColor3 = DARK, BackgroundTransparency = 0.12, ZIndex = Z,
 	}, gui))
 	M.frame = orb
 	-- сияние за шаром и вокруг него
-	local halo = make("ImageLabel", { Name = "Halo", BackgroundTransparency = 1, Image = GLOW, ImageColor3 = GOLD, ImageTransparency = 1, Size = UDim2.fromScale(2.1, 2.1), ZIndex = Z - 1 }, orb)
+	local halo = make("ImageLabel", { Name = "Halo", BackgroundTransparency = 1, Image = GLOW, ImageColor3 = GOLD, ImageTransparency = 1, Size = UDim2.fromScale(3, 3), ZIndex = Z - 1 }, orb)
+	-- свет изнутри: поверх жидкости, под цифрами
+	local shine = make("ImageLabel", { Name = "Shine", BackgroundTransparency = 1, Image = GLOW, ImageColor3 = Color3.fromRGB(255, 236, 170), ImageTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = Z + 3 }, orb)
 
 	-- два слоя жидкости: дальняя волна темнее и качается навстречу ближней
 	local function liquid(name, z)
@@ -118,7 +122,9 @@ function LevelOrb.new(gui, Theme)
 		end
 		local ready = s.count > 0
 		local pulse = 0.5 + 0.5 * math.sin(now * 4.2)
-		halo.ImageTransparency = ready and 0.05 + 0.4 * pulse or 1 - 0.8 * s.beat
+		halo.ImageTransparency = ready and 0.35 * pulse or 1 - 0.8 * s.beat
+		shine.ImageTransparency = ready and 0.3 + 0.4 * pulse or 1 - 0.5 * s.beat
+		orb.BackgroundColor3 = ready and READY:Lerp(DARK, 0.6 * pulse) or DARK
 		halo.Rotation = now * 20 % 360
 		rim.Color = (ready or s.beat > 0) and GOLD:Lerp(WHITE, 0.5 * pulse) or Color3.fromRGB(198, 168, 104)
 		rim.Thickness = ready and 3 + 1.5 * pulse or 2.5

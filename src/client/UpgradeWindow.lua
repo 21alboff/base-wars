@@ -4,7 +4,7 @@
 -- способностям. Если вариантов несколько, сверху кнопки: нажатие меняет показ, а не выбирает.
 -- Создаёт и наполняет SkillsUI.
 --
--- options: { { icon, name, note, meta, demo, id } }
+-- options: { { icon, name, tab, note, meta, demo, id } }; tab — короткое имя на кнопке варианта
 
 local RunService = game:GetService("RunService")
 
@@ -75,12 +75,14 @@ function Window.new(gui, deps)
 		local a = UiFit.area(gui)
 		local small = UiFit.compact(gui)
 		local upright = a.X < 560 and a.Y > a.X -- телефон стоймя: показ над описанием
-		local w = math.min(a.X - 2 * UiFit.MARGIN, upright and 420 or 700)
-		local h = math.min(a.Y - 2 * UiFit.MARGIN, upright and 560 or 420)
+		local low = a.Y < 300 -- ниже любого обычного телефона: поля и картинка меньше
+		local edge = low and 4 or UiFit.MARGIN
+		local w = math.min(a.X - 2 * edge, upright and 420 or 700)
+		local h = math.min(a.Y - 2 * edge, upright and 560 or 420)
 		frame.AnchorPoint = Vector2.new(0.5, 0.5)
 		frame.Position = UDim2.fromScale(0.5, 0.5)
 		frame.Size = UDim2.fromOffset(w, h)
-		local y = 8
+		local y = low and 4 or 8
 		title.TextSize = small and 14 or 16
 		local rows = UiFit.textLines(title.Text, w - 2 * PAD, title.TextSize)
 		local th = rows * (title.TextSize + 4)
@@ -90,12 +92,12 @@ function Window.new(gui, deps)
 			local tw = (w - 2 * PAD - (#M.options - 1) * 8) / #M.options
 			for i, b in ipairs(tabs) do
 				b.TextSize = small and 12 or 14
-				place(b, PAD + (i - 1) * (tw + 8), y, tw, 46)
+				place(b, PAD + (i - 1) * (tw + 8), y, tw, 44)
 			end
-			y += 46 + 8
+			y += 44 + 8
 		end
 		local bottom = h - PAD
-		local bh = 46
+		local bh = 44
 		local dw, dh, x, tx, tw
 		if upright then
 			dw = w - 2 * PAD
@@ -105,19 +107,22 @@ function Window.new(gui, deps)
 			tx, tw = PAD, dw
 			x = PAD
 		else
-			dw = math.floor((w - 3 * PAD) * 0.56)
+			dw = math.floor((w - 3 * PAD) * (small and 0.5 or 0.56))
 			dh = bottom - y
 			place(sky, PAD, y, dw, dh)
 			x = PAD + dw + PAD
 			tx, tw = x, w - x - PAD
 		end
-		local side = small and 48 or 60
+		local side = low and 40 or small and 48 or 60
 		icon.Position, icon.Size = UDim2.fromOffset(tx, y), UDim2.fromOffset(side, side)
 		name.TextSize = small and 15 or 18
+		while name.TextSize > 11 and UiFit.textLines(name.Text, tw - side - 8, name.TextSize) * (name.TextSize + 3) > side do
+			name.TextSize -= 1
+		end
 		place(name, tx + side + 8, y, tw - side - 8, side)
 		y += side + 6
 		local by = bottom - bh
-		local hasMeta = meta.Text ~= ""
+		local hasMeta = meta.Text ~= "" and not low
 		local mh = hasMeta and 18 or 0
 		note.TextSize = small and 13 or 15
 		meta.Visible = hasMeta
@@ -148,7 +153,7 @@ function Window.new(gui, deps)
 			local t = M.options[i]
 			b.Visible = #M.options > 1 and t ~= nil
 			if t then
-				b.Text = t.name
+				b.Text = t.tab or t.name
 				b:SetAttribute("SignIcon", t.icon)
 				b:SetAttribute("Selected", i == M.selected)
 				b.BackgroundColor3 = i == M.selected and TAB_ON or TAB

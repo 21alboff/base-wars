@@ -12,7 +12,185 @@ local Giant = {}
 -- бедро: в сторону и вниз от центра тела; носок и пятка стопы
 local HIP = { golem = { 1.25, -2 }, troll = { 1, -1.8 } }
 local TOE, HEEL = 1.3, 1.0
-local NAMES = { "Body", "Head", "ArmL", "ArmR", "LegL", "LegR" }
+
+-- Точки сгиба подробной модели при scale 1: те же, что ставит tools/hdcloud/creep_sculpt.py. У старой модели
+-- из них есть только голова, руки и ноги: тогда рука ходит от плеча целиком, а лицо не двигается.
+local function skeleton(hip, at, up, elbow, wrist, fingers, thumb)
+	at.LegL, at.LegR, up.LegL, up.LegR = V3(-hip[1], hip[2], 0), V3(hip[1], hip[2], 0), "Body", "Body"
+	for lr, side in pairs({ L = -1, R = 1 }) do
+		local function put(name, over, p)
+			at[name .. lr], up[name .. lr] = V3(side * p[1], p[2], p[3]), over == "Body" and over or over .. lr
+		end
+		put("Arm", "Body", at.Arm)
+		put("Fore", "Arm", elbow)
+		put("Hand", "Fore", wrist)
+		put("Thumb", "Hand", thumb)
+		for name, f in pairs(fingers) do
+			put(name, f[2], f[1])
+		end
+		if at.Eye then
+			for _, name in ipairs({ "Eye", "LidU", "LidD" }) do
+				at[name .. lr], up[name .. lr] = V3(side * at.Eye[1], at.Eye[2], at.Eye[3]), "Head"
+			end
+			at["Brow" .. lr], up["Brow" .. lr] = V3(side * at.Eye[1], 3.36, -1.6), "Head"
+		end
+	end
+	at.Arm, at.Eye = nil, nil
+	return { at = at, up = up }
+end
+local FZ = { -1.02, -0.47, 0.08 }
+local PALM = {}
+for i, z in ipairs(FZ) do
+	PALM["F" .. i], PALM["T" .. i] = { { 3.44, -2.96, z }, "Hand" }, { { 3.33, -3.46, z }, "F" .. i }
+end
+local BONES = {
+	golem = skeleton(HIP.golem, { Head = V3(0, 2.2, -0.3), Arm = { 3.3, 1.7, 0 }, Jaw = V3(0, 2.55, -0.85), Brow = V3(0, 3.32, -1.35) },
+		{ Head = "Body", Jaw = "Head", Brow = "Head" }, { 3.8, -0.35, -0.05 }, { 4, -2.35, -0.3 },
+		{ Fing = { { 4, -3.3, -0.35 }, "Hand" } }, { 3.35, -2.65, -1.05 }),
+	troll = skeleton(HIP.troll, { Head = V3(0, 2, -0.5), Arm = { 2.6, 1.5, 0 }, Eye = { 0.46, 3.05, -1.66 }, Jaw = V3(0, 2.42, -0.55), Club = V3(2.8, -3.06, -0.47) },
+		{ Head = "Body", Jaw = "Head", Club = "HandR" }, { 3.2, -0.55, -0.05 }, { 3.45, -1.95, -0.38 }, PALM, { 3.32, -2.36, -1.08 }),
+}
+local BASE = { Head = true, ArmL = true, ArmR = true, LegL = true, LegR = true }
+
+function Giant.skeleton(kind)
+	return BONES[kind]
+end
+
+-- Кости сверх суставов: есть только у новой модели
+function Giant.extra(kind)
+	local out = {}
+	for name in pairs(BONES[kind].at) do
+		out[name] = not BASE[name] or nil
+	end
+	return out
+end
+
+-- Чем управляет поза: у каждого имени шесть чисел. Curl — кулак: сжатие пальцев и большого (0..1), разведение, волна, её фаза, указательный;
+-- Face — веки (0 как в покое, 1 закрыты), брови вверх, хмурость, разница бровей, взгляд вбок и вверх;
+-- Jaw — на сколько открыта пасть
+local NAMES = { "Body", "Head", "ArmL", "ArmR", "LegL", "LegR", "ForeL", "ForeR", "HandL", "HandR", "CurlL", "CurlR", "Jaw", "Face" }
+Giant.NAMES = NAMES
+
+-- Лицо, кулаки и дубина из позы p → повороты костей. set(имя, поворот)
+function Giant.fine(kind, p, set)
+	set("Jaw", CFrame.Angles(-p.Jaw[4], p.Jaw[5], 0))
+	local f = p.Face
+	local shut, up, frown, odd = f[1], f[2], f[3], f[4]
+	if kind == "golem" then
+		set("Brow", CFrame.new(odd * 0.1, up * 0.2 - max(shut * 0.42, frown * 0.07), -0.04 * max(shut, frown)) * CFrame.Angles(0, 0, odd * 0.2))
+	end
+	for lr, side in pairs({ L = -1, R = 1 }) do
+		local c = p["Curl" .. lr]
+		local hook, thumb, fan = clamp(c[1], -0.15, 1.15), clamp(c[2], -0.3, 1), c[3]
+		set("Thumb" .. lr, CFrame.Angles(0, 0, -side * 0.75 * thumb))
+		if kind == "golem" then
+			set("Fing" .. lr, CFrame.Angles(0, 0, -side * 1.45 * hook))
+			continue
+		end
+		for i = 1, 3 do -- пальцы сгибаются волной: мизинец раньше указательного
+			local h = clamp(hook + c[4] * sin(c[5] + i * 1.1) + (i == 1 and c[6] or 0), -0.2, 1.15)
+			set("F" .. i .. lr, CFrame.Angles((2 - i) * 0.22 * fan, 0, 0) * CFrame.Angles(0, 0, -side * 1.12 * h))
+			set("T" .. i .. lr, CFrame.Angles(0, 0, -side * 1.3 * max(0, h)))
+		end
+		local own = up + odd * side
+		set("LidU" .. lr, CFrame.Angles(max(0, own) * 0.55 * (1 - clamp(shut, 0, 1)) - clamp(shut, 0, 1) ^ 1.7 * 0.72, 0, 0))
+		set("LidD" .. lr, CFrame.Angles(clamp(shut, 0, 1) * 0.12, 0, 0))
+		set("Brow" .. lr, CFrame.new(0, own * 0.2 - frown * 0.1 - shut * 0.03, -0.03 * frown) * CFrame.Angles(0, 0, side * (own * 0.22 - frown * 0.3)))
+		set("Eye" .. lr, CFrame.Angles(f[6], f[5], 0))
+	end
+end
+
+-- Как держит кисти, когда ничем не занят: тролль сжимает дубину, у голема кулаки полусогнуты
+function Giant.grip(kind, p)
+	if kind == "troll" then
+		p.CurlR[1] += 0.95
+		p.CurlR[2] += 0.9
+		p.CurlL[1] += 0.18
+	else
+		p.CurlL[1] += 0.3
+		p.CurlR[1] += 0.3
+	end
+	p.ForeL[4] += 0.22
+	p.ForeR[4] += 0.16
+	p.ArmL[4] -= 0.08
+	p.ArmR[4] -= 0.05
+end
+
+-- Спящий: глаза закрыты, пальцы на дубине, пасть чуть открыта. set как у Giant.fine
+function Giant.asleep(kind, set)
+	local p = {}
+	for _, name in ipairs(NAMES) do
+		p[name] = { 0, 0, 0, 0, 0, 0 }
+	end
+	Giant.grip(kind, p)
+	p.Face[1], p.Jaw[4] = 1, 0.12
+	Giant.fine(kind, p, set)
+end
+
+------------------------------------------------------------------
+-- Кисть в заданном месте: плечо, локоть и запястье считаются от неё
+------------------------------------------------------------------
+local function frameOf(dir, axis) -- поворот, у которого вниз — dir, а вбок — axis
+	local y = -dir.Unit
+	local x = axis - y * axis:Dot(y)
+	x = x.Magnitude > 1e-3 and x.Unit or V3(0, 0, -1):Cross(y).Unit
+	return CFrame.fromMatrix(V3(0, 0, 0), x, y, x:Cross(y))
+end
+-- goal: x, y, z запястья в осях тела при scale 1, куда смотрят пальцы (4–6) и ладонь (7–9), вес (10).
+-- turns помнит прошлый разворот кисти: без этого предплечье, дойдя до пол-оборота, перескакивает в другую сторону
+local function reach(kind, scale, lr, goal, moves, turns)
+	local w = goal and clamp(goal[10], 0, 1) or 0
+	if w <= 0 then
+		turns[lr] = nil
+		return
+	end
+	local at, side = BONES[kind].at, lr == "L" and -1 or 1
+	local shoulder, elbow0, wrist0 = at["Arm" .. lr], at["Fore" .. lr], at["Hand" .. lr]
+	local a, b = (elbow0 - shoulder).Magnitude, (wrist0 - elbow0).Magnitude
+	local d = V3(goal[1], goal[2], goal[3]) - shoulder
+	local far = clamp(d.Magnitude, abs(a - b) + 0.35, (a + b) * 0.999)
+	local dir = d.Unit
+	local pole = V3(side * 0.75, -0.55, 0.45) -- локоть наружу, вниз и назад
+	pole -= dir * pole:Dot(dir)
+	local open = math.acos(clamp((a * a + far * far - b * b) / (2 * a * far), -1, 1))
+	local elbow = (dir * cos(open) + pole.Unit * sin(open)) * a
+	local fore = dir * far - elbow
+	local hinge = elbow:Cross(fore)
+	hinge = hinge.Magnitude > 1e-3 and hinge.Unit or V3(1, 0, 0)
+	local X = V3(1, 0, 0)
+	local arm = frameOf(elbow, hinge) * frameOf(elbow0 - shoulder, X):Inverse()
+	local low = frameOf(fore, hinge) * frameOf(wrist0 - elbow0, X):Inverse()
+	local fingers, palm = V3(goal[4], goal[5], goal[6]), V3(goal[7], goal[8], goal[9])
+	local hand = frameOf(fingers, palm * -side)
+	-- кисть повёрнута вокруг предплечья: больше половины поворота берёт на себя само предплечье
+	local own = low:Inverse() * hand
+	local bone = (wrist0 - elbow0).Unit
+	local p0 = X - bone * X:Dot(bone)
+	local p1 = own * p0
+	p1 -= bone * p1:Dot(bone)
+	local was = turns[lr]
+	local twist = p1.Magnitude > 0.2 and math.atan2(bone:Dot(p0:Cross(p1)), p0:Dot(p1)) or was or 0
+	if was then
+		twist += math.round((was - twist) / (2 * pi)) * 2 * pi
+		twist = was + clamp(twist - was, -turns.step, turns.step) -- кисть от этого не сдвинется: остаток берёт запястье
+	end
+	turns[lr] = twist
+	low = low * CFrame.fromAxisAngle(bone, twist * 0.6)
+	moves["Arm" .. lr] = moves["Arm" .. lr]:Lerp(arm, w)
+	moves["Fore" .. lr] = moves["Fore" .. lr]:Lerp(arm:Inverse() * low, w)
+	moves["Hand" .. lr] = moves["Hand" .. lr]:Lerp(low:Inverse() * hand, w)
+	return moves
+end
+
+-- Место кости в осях тела при scale 1, вместе со старшими
+local function placeOf(kind, name, moves)
+	if name == "Body" then
+		return CFrame.identity
+	end
+	local sk = BONES[kind]
+	local pivot = CFrame.new(sk.at[name])
+	return placeOf(kind, sk.up[name], moves) * pivot * (moves[name] or CFrame.identity) * pivot:Inverse()
+end
 
 local function smooth(x)
 	x = clamp(x, 0, 1)
@@ -212,9 +390,23 @@ end
 local function flat()
 	return 0
 end
+-- p — поза (NAMES) → повороты всех костей, кроме ног и тела
+function Giant.solve(kind, p, moves)
+	for _, name in ipairs({ "Head", "ArmL", "ArmR", "ForeL", "ForeR", "HandL", "HandR" }) do
+		local v = p[name]
+		moves[name] = CFrame.new(v[1], v[2], v[3]) * CFrame.Angles(v[4], v[5], v[6])
+	end
+	Giant.fine(kind, p, function(name, move)
+		moves[name] = move
+	end)
+	return moves
+end
+
 -- Копия великана в показе Арены: moves — { Body = место тела от точки на полу, [сустав] = поворот }.
--- stomp — высота ноги 0..1 в топоте на месте, side — какой ногой (−1 левая)
-function Giant.act(st, floor, now, dt, roar, stomp, side)
+-- stomp — высота ноги 0..1 в топоте на месте, side — какой ногой (−1 левая).
+-- scene(поза, st) — сценка перед боем (BossActs): добавляет своё и возвращает { L =, R = } места кистей и
+-- plant — дубину, поставленную на песок: { место от точки на полу, вес }
+function Giant.act(st, floor, now, dt, roar, stomp, side, scene)
 	Giant.move(st, floor * CFrame.new(0, st.height, 0), dt)
 	local g = st.gait
 	local idle, breath = 1 - g.go, sin(now * 1.3)
@@ -227,17 +419,53 @@ function Giant.act(st, floor, now, dt, roar, stomp, side)
 		g.Body[6] += side * stomp * 0.12
 		g.Body[4] += stomp * 0.05
 	end
+	Giant.grip(st.kind, g)
+	if roar and roar > 0 and roar < Giant.ROAR_LEN then -- ревёт: пасть настежь, брови сдвинуты, кулаки сжаты
+		local cry = smooth((roar - 0.9) / 0.12) * (1 - smooth((roar - 1.4) / 0.3))
+		local angry = smooth(roar / 0.3) * (1 - smooth((roar - 1.5) / 0.2))
+		g.Jaw[4] += (0.62 + 0.05 * sin(roar * 71)) * cry
+		g.Face[3] += angry
+		g.Face[2] += 0.3 * cry
+		g.CurlL[1] += angry
+		g.CurlL[2] += angry
+		g.CurlR[1] += (st.kind == "golem" and 1 or 0) * angry
+		g.ForeL[4] += 0.55 * angry
+		g.ForeR[4] += 0.4 * angry
+	end
+	local held = scene and scene(g, st)
 	Giant.roar(g, roar)
 	local B = g.Body
-	local body = CFrame.new(B[1], B[2], B[3]) * CFrame.Angles(B[4], B[5], B[6])
+	local s = st.scale or 1
+	local body = CFrame.new(B[1] * s, B[2] * s, B[3] * s) * CFrame.Angles(B[4], B[5], B[6])
 	local moves = { Body = CFrame.new(0, st.height, 0) * body }
-	for _, name in ipairs({ "Head", "ArmL", "ArmR" }) do
-		local p = g[name]
-		moves[name] = CFrame.Angles(p[4], p[5], p[6])
+	Giant.solve(st.kind, g, moves)
+	if st.kind == "troll" then
+		moves.Club = CFrame.identity -- дубина едет с кистью, пока сцена её не поставила
+	end
+	st.turns = st.turns or {}
+	st.turns.step = 9 * dt
+	if held then
+		reach(st.kind, s, "L", held.L, moves, st.turns)
+		reach(st.kind, s, "R", held.R, moves, st.turns)
+		local w = held.plant and held.plant[2] or 0
+		if w > 0 then -- дубина стоит на песке, пока хозяин занят
+			local grip = CFrame.new(BONES.troll.at.Club)
+			local own = placeOf("troll", "HandR", moves) * grip
+			local at = held.plant[1] -- место рукояти от точки на полу
+			local to = CFrame.new(0, st.height / s, 0) * CFrame.new(body.Position / s) * body.Rotation
+			moves.Club = CFrame.identity:Lerp(own:Inverse() * to:Inverse() * at, w)
+		end
 	end
 	Giant.legs(st, body, flat, function(name, move)
 		moves[name] = move
 	end)
+	if s ~= 1 then -- сдвиги костей считались при scale 1
+		for name, m in pairs(moves) do
+			if name ~= "Body" and string.sub(name, 1, 3) ~= "Leg" then
+				moves[name] = m.Rotation + m.Position * s
+			end
+		end
+	end
 	return moves
 end
 

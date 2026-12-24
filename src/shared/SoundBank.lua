@@ -77,6 +77,13 @@ SoundBank.Sfx = {
 	BossStep = { id = 9114362615, volume = 0.3, gap = 0.2 },
 	BossRoar = { id = 9113980319, volume = 0.6, gap = 0.8 }, -- голем и тролль
 	BossGrowl = { id = 9125470992, volume = 0.6, gap = 0.8 }, -- кабан
+	-- сценки боссов перед боем (BossActs): оскал, нюх, фырканье, хруст пальцев и шеи, камень о камень, зевок
+	BossSnarl = { id = 9120790847, volume = 0.45, gap = 0.25 },
+	BossSniff = { id = 9119308485, volume = 0.4, gap = 0.2 },
+	BossSnort = { id = 9114850608, volume = 0.5, gap = 0.3 },
+	BossCrack = { id = 9113542363, volume = 0.5, gap = 0.1 },
+	BossGrind = { id = 9113807053, volume = 0.4, gap = 0.4 },
+	BossGroan = { id = 9114628818, volume = 0.45, gap = 0.6 },
 	BossHowl = { id = 9120790529, volume = 0.5, gap = 0.8 }, -- волки
 	-- трибуны Арены: ждут, ликуют, встречают рёв, недовольны; подъёмник под песком
 	CrowdIdle = { id = 9112766166, volume = 0.16, gap = 4 },

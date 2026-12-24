@@ -60,7 +60,7 @@ local ChooseRaceEvent = makeRemote("ChooseRace") -- клиент -> сервер
 local MoveEvent = Instance.new("UnreliableRemoteEvent")
 MoveEvent.Name = "Move"
 MoveEvent.Parent = remotes
-local HornEvent = makeRemote("Horn") -- клиент -> сервер: линия, на которой трубит Рог последнего рубежа
+local HornEvent = makeRemote("Horn") -- клиент -> сервер: протрубить в Рог последнего рубежа
 local LeaveCannonEvent = makeRemote("LeaveCannon") -- клиент -> сервер: встать из-за пушки (кнопка, прыжок)
 local MatchIntro = require(script.Parent:WaitForChild("MatchIntro")) -- заставка в начале матча (событие Intro создаёт сам)
 -- сервер -> клиент: раз в секунду сила обеих армий, башни, кэмпы, герои и точки бойцов для мини-карты
@@ -898,18 +898,15 @@ local function spawnWaves(m)
 	markFresh(m)
 end
 
--- Герой на месте slot стороны side трубит в Рог на линии lane (игрок кнопкой или бот)
-local LANE_NAMES = { "верхней", "центральной", "нижней" }
-local function blowHorn(m, side, slot, lane)
-	if Sim.blowHorn(m, side, slot, lane, workspace:GetServerTimeNow()) then
+-- Герой на месте slot стороны side трубит в Рог (игрок кнопкой или бот)
+local function blowHorn(m, side, slot)
+	if Sim.blowHorn(m, side, slot, workspace:GetServerTimeNow()) then
 		return false
 	end
 	m.hornCount = (m.hornCount or 0) + 1
-	fx({ k = "horn", side = side, lane = lane, n = m.hornCount }) -- звук Рога у обеих сторон (клиент Audio)
-	local mine = "Рог протрубил! Две волны ворота " .. LANE_NAMES[Config.lanePlace(lane, side)] .. " линии держат защитники, башни сильнее."
-	local theirs = "Враг протрубил в Рог последнего рубежа на " .. LANE_NAMES[Config.lanePlace(lane, 3 - side)] .. " линии."
-	m.messages[side] = mine
-	m.messages[3 - side] = theirs
+	fx({ k = "horn", side = side, n = m.hornCount }) -- звук Рога у обеих сторон (клиент Audio)
+	m.messages[side] = "Рог протрубил! У всех ворот защитники, башни две волны бьют сильнее."
+	m.messages[3 - side] = "Враг протрубил в Рог: у всех его ворот защитники, башни сильнее."
 	m.dirty = true
 	return true
 end
@@ -923,8 +920,8 @@ local function startBot(m, side, difficulty, slot, hero)
 		Geo = Geo,
 		LaneDefense = LaneDefense,
 		Creeps = Heroes.Creeps,
-		horn = function(s, place, lane)
-			return currentMatch == m and blowHorn(m, s, place, lane)
+		horn = function(s, place)
+			return currentMatch == m and blowHorn(m, s, place)
 		end,
 		changed = function()
 			m.dirty = true
@@ -1052,7 +1049,7 @@ local function playMatch(m)
 			BotHero.addXp(taker, xp)
 			BotHero.addPocket(taker, gold)
 			if not e.isGateTower and Sim.hornOpen(m, e.side) then -- пала последняя внешняя башня: это бывает раз за матч
-				m.messages[e.side] = "Внешние башни пали. Открылся Рог: защитите линию у ворот."
+				m.messages[e.side] = "Внешние башни пали. Открылся Рог: он усилит все три линии."
 				m.messages[taker] = "Внешние башни врага пали. У него открылся Рог последнего рубежа."
 			end
 			m.dirty = true
@@ -2438,15 +2435,15 @@ end
 
 -- Рог последнего рубежа: это приказ армии, поэтому трубить можно и за пушкой, и пока герой ждёт возрождения
 local lastHornAt = {}
-HornEvent.OnServerEvent:Connect(function(player, lane)
+HornEvent.OnServerEvent:Connect(function(player)
 	local now = os.clock()
-	if now - (lastHornAt[player] or 0) < 0.2 or lane ~= 1 and lane ~= 2 and lane ~= 3 then
+	if now - (lastHornAt[player] or 0) < 0.2 then
 		return
 	end
 	lastHornAt[player] = now
 	local m = currentMatch
 	local side = m and m.built and teamSide(m, player)
-	if side and blowHorn(m, side, player:GetAttribute("MatchSlot"), lane) then
+	if side and blowHorn(m, side, player:GetAttribute("MatchSlot")) then
 		sendState(m) -- перезарядка на кнопке сразу, а не со следующей рассылкой
 	end
 end)

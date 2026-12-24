@@ -11,7 +11,7 @@
 -- BotHero.pick(m, side, level, theirs)      — какой вариант уровня армии берёт бот (nil, если на стороне нет бота)
 -- BotHero.stop(m)                          — конец матча
 --
--- deps = { Config, Sim, Army, Geo, LaneDefense, Creeps, horn(side, slot, lane) -> true, если протрубил, changed() }
+-- deps = { Config, Sim, Army, Geo, LaneDefense, Creeps, horn(side, slot) -> true, если протрубил, changed() }
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -400,8 +400,8 @@ function BotHero.start(m, side, difficulty, d, slot, hero)
 			fortify = function(lane)
 				deps.LaneDefense.botFortify(m, side, lane)
 			end,
-			horn = function(lane)
-				return deps.horn(side, slot, lane)
+			horn = function()
+				return deps.horn(side, slot)
 			end,
 			-- кэмп уже бьёт другой бот этой стороны или игрок: герои расходятся по разным кэмпам
 			taken = function(i)
@@ -600,6 +600,7 @@ function BotHero.tick(m, dt)
 			treasury = st and st.treasury or 0,
 			nextPrice = st and deps.Army.nextPrice(st) or nil,
 			hornAllowed = deps.Sim.hornBlock(m, side, b.slot, workspace:GetServerTimeNow()) == nil,
+			hornOn = deps.Sim.hornOn(m, side),
 		})
 		-- куда встать фигуре
 		local task = brain.task

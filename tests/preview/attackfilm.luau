@@ -155,10 +155,10 @@ local function dumpBits()
 	end
 end
 
--- кости зверя: спина, колени, стопы, пасть (BeastPose). У великанов кости повторяют суставы
+-- кости подробной модели: у зверя спина, колени, стопы, пасть (BeastPose), у великана локти, пальцы, лицо (GiantPose)
 local bones, above = {}, {}
-if model:FindFirstChild("ArmR") == nil then
-	local sk = require("BeastPose").skeleton(KIND == "Boar")
+do
+	local sk = require("GiantPose").skeleton(string.lower(KIND)) or require("BeastPose").skeleton(KIND == "Boar")
 	above = sk.up
 	for name, at in pairs(sk.at) do
 		local b = Instance.new("Bone")
@@ -451,7 +451,7 @@ local function entrance(name, title, start)
 				end
 			end
 			for name, move in pairs(Giant.act(actor, home(t), __NOW, dt, now - shout + Giant.SLAM_AT, lift, side)) do
-				joints[name].Transform = name == "Body" and CFrame.new(0, -stand, 0) * move or move
+				(bones[name] or joints[name]).Transform = name == "Body" and CFrame.new(0, -stand, 0) * move or move
 			end
 			return
 		end
@@ -651,7 +651,7 @@ local function duel(name, title, length, plan)
 	folder.Parent = workspace
 	local m = {
 		kind = id, spec = mspec, model = model, root = root, hum = hum, head = model.Head, headColor = model.Head.Color, folder = folder,
-		floorY = 0, pack = {}, flank = 0, nextAttack = 0, stunUntil = 0, exposedUntil = 0, retreatUntil = 0, backAt = 0, arcUntil = __NOW + 3, lastHurt = 0, hits = {},
+		floorY = 0, pack = {}, flank = 0, nextAttack = __NOW + 1.2, stunUntil = 0, exposedUntil = 0, retreatUntil = 0, backAt = 0, arcUntil = __NOW + 3, lastHurt = 0, hits = {},
 		steadyUntil = 0, attacks = 0, dead = false, stand = stand, hold = {}, airUntil = 0,
 	}
 	m.pack[1] = m

@@ -349,8 +349,8 @@ function BattleSim.new(Config)
 		if attacker.kind == "unit" and weak and now < weak.untilT then
 			d *= weak.mult
 		end
-		-- Рог последнего рубежа: башни выбранной линии бьют сильнее
-		if attacker.kind == "building" and Sim.hornOn(m, attacker.side, attacker.lane) then
+		-- Рог последнего рубежа: башни всех линий бьют сильнее
+		if attacker.btype == "Tower" and Sim.hornOn(m, attacker.side) then
 			d *= LD and LD.horn.towerMult or 1
 		end
 		-- укреплённая героем башня получает меньше урона
@@ -949,26 +949,27 @@ function BattleSim.new(Config)
 		m.weak[side] = { untilT = (m.now or 0) + duration, mult = mult }
 	end
 
-	-- Рог последнего рубежа: защитники у ворот линии и сильные башни на несколько волн
-	function Sim.horn(m, side, lane)
+	-- Рог последнего рубежа: защитники у ворот каждой линии и сильные башни на несколько волн
+	function Sim.horn(m, side)
 		local H = Config.LaneDefense.horn
-		-- у каждой линии свой счётчик: в «2 на 2» напарники могут протрубить на разных линиях.
-		-- Он уменьшается на выходе каждой новой волны: +1, чтобы обещанные волны были полными,
+		-- счётчик уменьшается на выходе каждой новой волны: +1, чтобы обещанные волны были полными,
 		-- а не «текущая недоигранная и ещё одна» (отчёт тестера 25)
-		m.horn = m.horn or { {}, {} }
-		m.horn[side][lane] = H.waves + 1
-		local gx = Map.GateX[lane]
-		for i = 1, H.guards do
-			local x = baseX(side, gx - 6 - math.floor((i - 1) / 2) * 3)
-			local z = Sim.laneZ(lane, x) + (((i - 1) % 2) - 0.5) * 4
-			local u = spawnUnit(m, side, "Spear", H.guardRank, lane, x, z, false)
-			u.guard = { x = x, z = z, radius = H.guardRadius }
+		m.horn = m.horn or { 0, 0 }
+		m.horn[side] = H.waves + 1
+		for lane = 1, 3 do
+			local gx = Map.GateX[lane]
+			for i = 1, H.guards do
+				local x = baseX(side, gx - 6 - math.floor((i - 1) / 2) * 3)
+				local z = Sim.laneZ(lane, x) + (((i - 1) % 2) - 0.5) * 4
+				local u = spawnUnit(m, side, "Spear", H.guardRank, lane, x, z, false)
+				u.guard = { x = x, z = z, radius = H.guardRadius }
+			end
 		end
 	end
 
-	-- Действует ли Рог на линии lane стороны side
-	function Sim.hornOn(m, side, lane)
-		return m.horn ~= nil and (m.horn[side][lane] or 0) > 0
+	-- Действует ли сейчас Рог стороны side
+	function Sim.hornOn(m, side)
+		return m.horn ~= nil and m.horn[side] > 0
 	end
 
 	-- Открыт ли стороне Рог: внешние башни всех трёх линий пали. Башни не встают заново, так что это до конца матча.
@@ -1007,25 +1008,22 @@ function BattleSim.new(Config)
 		return m.hornReady and m.hornReady[side][slot or 1] or 0
 	end
 
-	-- Герой на месте slot трубит на линии lane: действие и перезарядка. Возвращает причину отказа или nil.
-	function Sim.blowHorn(m, side, slot, lane, now)
+	-- Герой на месте slot трубит: действие и перезарядка. Возвращает причину отказа или nil.
+	function Sim.blowHorn(m, side, slot, now)
 		local why = Sim.hornBlock(m, side, slot, now)
 		if why then
 			return why
 		end
 		m.hornReady = m.hornReady or { {}, {} }
 		m.hornReady[side][slot or 1] = now + Config.LaneDefense.horn.cooldown
-		Sim.horn(m, side, lane)
+		Sim.horn(m, side)
 		return nil
 	end
 
 	-- Новая волна: Рог действует ещё на одну волну меньше
 	function Sim.hornWave(m, side)
-		if not m.horn then
-			return
-		end
-		for lane, waves in pairs(m.horn[side]) do
-			m.horn[side][lane] = math.max(0, waves - 1)
+		if Sim.hornOn(m, side) then
+			m.horn[side] -= 1
 		end
 	end
 
