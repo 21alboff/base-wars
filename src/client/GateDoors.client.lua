@@ -10,9 +10,9 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local TweenService = game:GetService("TweenService")
 
 local remotes = ReplicatedStorage:WaitForChild("BattleRemotes")
+local GateLift = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("GateLift"))
 local SoundBank = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("SoundBank"))
 local StateEvent = remotes:WaitForChild("State")
 
@@ -34,15 +34,10 @@ end)
 local opened = setmetatable({}, { __mode = "k" }) -- модель ворот -> true, если подняли мы
 local tweens = setmetatable({}, { __mode = "k" })
 
-local function moveGate(model, root, cf)
-	if tweens[model] then
-		tweens[model]:Cancel()
-	end
-	local t = TweenService:Create(root, TWEEN, { CFrame = cf })
-	tweens[model] = t
-	t:Play()
-	local open = model:GetAttribute("OpenCFrame")
-	SoundBank.at((open and cf == open) and "DoorOpen" or "GateClose", root.Position)
+local function moveGate(model, root, open)
+	GateLift.stop(tweens[model])
+	tweens[model] = GateLift.play(model, open, TWEEN)
+	SoundBank.at(open and "DoorOpen" or "GateClose", root.Position)
 end
 
 local function update()
@@ -61,7 +56,7 @@ local function update()
 				if model:GetAttribute("Broken") then
 					-- ворота подняли по правилам боя: дальше ими управляет сервер
 					if tweens[model] then
-						tweens[model]:Cancel()
+						GateLift.stop(tweens[model])
 						tweens[model] = nil
 					end
 					opened[model] = nil
@@ -83,7 +78,7 @@ local function update()
 					end
 					if want ~= (opened[model] == true) then
 						opened[model] = want or nil
-						moveGate(model, root, want and open or closed)
+						moveGate(model, root, want)
 					end
 				end
 			end

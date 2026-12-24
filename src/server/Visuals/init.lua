@@ -161,13 +161,18 @@ function Visuals.buildGates(parent)
 			local cf = gateFrames[side][lane]
 			if cf then
 				local root = Kit.withStyle(styleOf(side), Castle.buildGate, parent, cf, Map.GateWidth, side, Map.GateHeight)
-				local open = root.CFrame * CFrame.new(0, Map.GateHeight - 0.6, 0) -- низ решётки остаётся виден под перемычкой
+				local lift = Map.GateHeight - 0.6 -- низ поднятой решётки остаётся виден под перемычкой
+				local open = root.CFrame * CFrame.new(0, lift, 0)
 				-- По этим меткам клиент открывает свои ворота перед своим игроком (GateDoors.client.lua)
 				local model = root.Parent
 				model:SetAttribute("Side", side)
 				model:SetAttribute("Lane", lane)
 				model:SetAttribute("ClosedCFrame", root.CFrame)
 				model:SetAttribute("OpenCFrame", open)
+				-- верхняя секция поднимается меньше: в открытых воротах обе стоят друг за другом
+				local upper = model:FindFirstChild("Upper")
+				upper:SetAttribute("ClosedCFrame", upper.CFrame)
+				upper:SetAttribute("OpenCFrame", upper.CFrame * CFrame.new(0, lift - (upper.Position.Y - root.Position.Y), 0))
 				gates[side][lane] = { root = root, closed = root.CFrame, open = open }
 			end
 		end

@@ -593,7 +593,7 @@ UNITS = {
     "Kingdom_Spear_2": (KINGDOM, kingdom_spear_2, 6.7),
     "Kingdom_Archer_2": (KINGDOM, kingdom_archer_2, 6.5),
     "Kingdom_Cavalry_2": (KINGDOM, kingdom_cavalry_2, 8.4),
-    "Kingdom_Cavalry_3": (KINGDOM, kingdom_cavalry_3, 10.8),
+    "Kingdom_Cavalry_3": (KINGDOM, kingdom_cavalry_3, 10.6),
     "Temple_Spear_2": (TEMPLE, temple_spear_2, 7.0),
     "Temple_Archer_2": (TEMPLE, temple_archer_2, 6.4),
     "Temple_Cavalry_2": (TEMPLE, temple_cavalry_2, 8.4),
@@ -601,7 +601,7 @@ UNITS = {
     "Pirates_Spear_2": (PIRATES, pirates_spear_2, 6.5),
     "Pirates_Archer_2": (PIRATES, pirates_archer_2, 6.5),
     "Pirates_Cavalry_2": (PIRATES, pirates_cavalry_2, 7.8),
-    "Pirates_Cavalry_3": (PIRATES, pirates_cavalry_3, 9.6),
+    "Pirates_Cavalry_3": (PIRATES, pirates_cavalry_3, 9.2),
 }
 
 

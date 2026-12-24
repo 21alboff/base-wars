@@ -12,6 +12,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Rules = require(Shared:WaitForChild("MatchIntroRules"))
 local Rig = require(Shared:WaitForChild("IntroRig"))
 local Bank = require(Shared:WaitForChild("SoundBank"))
+local GateLift = require(Shared:WaitForChild("GateLift"))
 local LiteMode = require(script.Parent:WaitForChild("LiteMode"))
 local Beast = require(script.Parent:WaitForChild("BeastPose"))
 
@@ -708,7 +709,7 @@ end
 function Scenes.charge()
 	local door = gate(1, 2)
 	if door then
-		door.PrimaryPart.CFrame = door:GetAttribute("OpenCFrame")
+		GateLift.set(door, true)
 	end
 	Bank.ui("Horn")
 	local dust = smoke(AWAY.Position, 3.4, Color3.fromRGB(190, 165, 125), 26, { area = Vector3.new(10, 0.6, 8), clear = 0.6, life = 1.2, speed = 3 })
@@ -731,7 +732,7 @@ function Scenes.charge()
 		dust.Parent.CFrame = CFrame.new(x - 7, ctx.floorAt(x - 7, 0) + 0.6, 0)
 	end, function()
 		if door and door.Parent then
-			door.PrimaryPart.CFrame = door:GetAttribute("ClosedCFrame")
+			GateLift.set(door, false)
 		end
 	end
 end

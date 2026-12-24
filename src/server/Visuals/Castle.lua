@@ -342,32 +342,41 @@ local function gatehouse(k, gateW, height, side, rng, gh)
 end
 
 -- Створка ворот (опускная решётка из дуба с железом). Создаётся закрытой; сервер поднимает её, когда пали все башни линии.
+-- Две секции внахлёст, каждая чуть выше половины проёма gh: нижняя (Root) снаружи, верхняя (Upper) позади неё.
+-- При подъёме обе прячутся за перемычкой (GateLift, Visuals.buildGates).
 function Castle.buildGate(parent, cf, gateW, side, gh)
 	local model = Instance.new("Model")
 	model.Name = "Gate"
-	local root = Kit.newPart(model, Vector3.new(gateW, gh, 1.2), cf * CFrame.new(0, gh / 2, 0), C.white)
-	root.Name = "Root"
-	root.Transparency = 1
-	Kit.solid(root)
-	model.PrimaryPart = root
-	local k = Kit.new(model, cf, 1, root)
+	local h = gh / 2 + 0.3 -- высота секции
 	local planks = 8
 	local pw = gateW / planks
-	for i = 1, planks do
-		local shade = (i % 2 == 0) and C.wood or C.woodDark:Lerp(C.wood, 0.5)
-		k.box(pw - 0.08, gh, 0.7, -gateW / 2 + (i - 0.5) * pw, gh / 2, 0, shade, Mat.Planks)
-	end
-	for y = 1.2, gh - 0.6, 3 do
-		k.box(gateW, 0.6, 0.95, 0, y, 0, C.iron, Mat.Metal)
+	local function section(name, y0, z)
+		local at = cf * CFrame.new(0, y0, z)
+		local root = Kit.newPart(model, Vector3.new(gateW, h, 1), at * CFrame.new(0, h / 2, 0), C.white)
+		root.Name = name
+		root.Transparency = 1
+		Kit.solid(root)
+		local k = Kit.new(model, at, 1, root)
 		for i = 1, planks do
-			Kit.noShadow(k.ball(0.32, -gateW / 2 + (i - 0.5) * pw, y, -0.52, C.steelDark, Mat.Metal))
+			local shade = (i % 2 == 0) and C.wood or C.woodDark:Lerp(C.wood, 0.5)
+			k.box(pw - 0.08, h, 0.7, -gateW / 2 + (i - 0.5) * pw, h / 2, 0, shade, Mat.Planks)
 		end
+		for _, y in ipairs({ 1.2, h / 2, h - 1.2 }) do
+			k.box(gateW, 0.6, 0.95, 0, y, 0, C.iron, Mat.Metal)
+			for i = 1, planks do
+				Kit.noShadow(k.ball(0.32, -gateW / 2 + (i - 0.5) * pw, y, -0.52, C.steelDark, Mat.Metal))
+			end
+		end
+		return root, k
 	end
+	local root, k = section("Root", 0, 0)
+	model.PrimaryPart = root
+	section("Upper", gh - h, 1.1)
 	for i = 1, planks do
 		Kit.noShadow(k.box(0.3, 0.9, 0.3, -gateW / 2 + (i - 0.5) * pw, -0.2, 0, C.iron, Mat.Metal, 0, 45, 0))
 	end
-	k.tube(1.6, 0.25, 0, gh * 0.55, -0.5, C.gold, Mat.Metal, 90, 0, 0)
-	k.tube(1.2, 0.3, 0, gh * 0.55, -0.55, Kit.Team[side], Mat.Smooth, 90, 0, 0)
+	k.tube(1.6, 0.25, 0, h * 0.68, -0.5, C.gold, Mat.Metal, 90, 0, 0)
+	k.tube(1.2, 0.3, 0, h * 0.68, -0.55, Kit.Team[side], Mat.Smooth, 90, 0, 0)
 	model.Parent = parent
 	return root, model
 end
