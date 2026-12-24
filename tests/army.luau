@@ -57,6 +57,18 @@ do
 	check(Army.winningOption(s2, {}) == 1, "ушли оба: старые голоса не в счёт, первый вариант")
 end
 
+do -- вышел и вернулся: объект игрока новый, UserId тот же — вклад цел
+	local back = Army.newState(2)
+	local before, after, mate = { UserId = 7 }, { UserId = 7 }, { UserId = 8 }
+	Army.deposit(back, 500, before)
+	Army.deposit(back, 1, mate)
+	Army.tryOpenChoice(back, 0)
+	Army.vote(back, after, 2)
+	Army.vote(back, mate, 1)
+	check(Army.givenBy(back, after) == 500 and Army.dispute(back, { after, mate }).who == after, "вернувшийся не потерял вклад")
+	check(Army.resolve(back, 1, { after, mate }) == 2, "и решает спор")
+end
+
 -- 2х2: разные голоса — решает тот, кто сдал больше за этот уровень
 Army.deposit(st, 30, "a")
 Army.deposit(st, 50, "b")

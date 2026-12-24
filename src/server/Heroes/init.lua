@@ -964,6 +964,9 @@ end
 function Heroes.addPocket(player, amount)
 	if amount ~= 0 then
 		player:SetAttribute("Pocket", math.max(0, Heroes.pocket(player) + amount))
+		if amount > 0 and Heroes.onPocket then
+			pcall(Heroes.onPocket, player, amount)
+		end
 	end
 end
 

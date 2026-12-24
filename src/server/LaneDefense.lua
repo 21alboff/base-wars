@@ -193,8 +193,8 @@ local function release(c)
 	local p = c.gunner
 	c.gunner = nil
 	if c.prompt then
+		c.prompt:SetAttribute("GunnerId", nil) -- сначала номер: иначе клиент стрелка вернёт «Спуститься» (отчёт dot 238)
 		c.prompt.ActionText = "Сесть за пушку"
-		c.prompt:SetAttribute("GunnerId", nil)
 	end
 	if p and isBot(p) then
 		if p.onStand then
