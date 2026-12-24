@@ -60,6 +60,9 @@ do
 	check(say({ enemyLevel = 3 }) == nil, "равная армия и постройки — совета нет")
 	check(say({ enemyLevel = 3, hp = 0.6 }) ~= nil, "отстал по постройкам")
 	check(say({ camps = {} }) == "Враг впереди. До 4 уровня армии 14 золота.", "лес пуст — без кэмпа")
+	check(string.find(say({ pocket = 5 }), "С вашим карманом до 4 уровня армии не хватает 9 золота", 1, true) ~= nil, tostring(say({ pocket = 5 })))
+	check(string.find(say({ pocket = 14 }), "сдайте его в казну", 1, true) ~= nil and not string.find(say({ pocket = 14 }), "кэмп", 1, true), "золота в кармане хватает — в лагерь не зовём")
+	check(string.find(say({ heroLevel = 1, nextPrice = 90 }), "Кабаны", 1, true) ~= nil, "новичка к троллю не зовём")
 	check(say({ treasury = 30 }) == nil, "золота уже хватает")
 end
 

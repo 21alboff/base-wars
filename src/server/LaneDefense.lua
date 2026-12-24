@@ -403,9 +403,9 @@ function LaneDefense.tick(m)
 					c.nextShot = now + C.every
 					local damage = C.base + C.perTurn * ((m.turn or 1) - 1)
 					local hit = deps.Sim.cannonShot(m, c.side, target.x, target.z, C.radius, damage)
-					local to = target.part and target.part.Position
-						or Vector3.new(target.x, deps.Geo.walkHeight(target.x, target.z), target.z)
-					deps.fx({ k = "shot", from = c.barrel.Position, to = to, heavy = true, src = "cannon" }) -- src: звук знает источник
+					-- место из симуляции: деталь бойца на сервере стоит там, где он появился (отчёт dot 242)
+					local to = Vector3.new(target.x, deps.Geo.walkHeight(target.x, target.z), target.z)
+					deps.fx({ k = "shot", from = c.barrel.Position, to = to + Vector3.new(0, 2, 0), heavy = true, src = "cannon" }) -- src: звук знает источник
 					deps.fx({ k = "stand", pos = to, radius = C.radius, src = "cannon" }) -- круг урона пушки, не залп Цитадели
 					if hit > 0 and not isBot(p) then
 						p:SetAttribute("CannonHits", (p:GetAttribute("CannonHits") or 0) + hit)

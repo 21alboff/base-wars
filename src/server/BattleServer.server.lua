@@ -607,7 +607,7 @@ local function sendState(m)
 				wave = m.waveInTurn,
 				waves = m.wavesInTurn,
 				timeLeft = timeLeft,
-				message = m.messages[side],
+				message = m.advice and m.advice[player] and m.advice[player].instead == m.messages[side] and m.advice[player].text or m.messages[side],
 				myHp = myHp,
 				myMaxHp = myMax,
 				enemyHp = enHp,
@@ -1011,20 +1011,23 @@ local function adviseBehind(m)
 	for side = 1, 2 do
 		local st, foe = m.armies[side], m.armies[3 - side]
 		if #m.teams[side] > 0 and not st.choice then
-			local heroLevel, camps = 1, {}
-			for _, p in ipairs(m.teams[side]) do
-				heroLevel = math.max(heroLevel, p:GetAttribute("HeroLevel") or 1)
-			end
+			local camps = {}
 			for _, camp in ipairs(Heroes.Creeps.campsOf(side)) do
 				if not camp.clearedAt then
 					local lv = Config.Creeps.levels[camp.level]
 					table.insert(camps, { name = lv.name, gold = camp.gold or lv.gold, rec = lv.rec })
 				end
 			end
-			-- не отстаёт — обычная строка: иначе весь бой висело бы «Передышка»
-			m.messages[side] = ArmyAdvice.behind({ level = st.level, enemyLevel = foe.level, hp = hp[side], enemyHp = hp[3 - side],
-				treasury = st.treasury, nextPrice = Army.nextPrice(st), heroLevel = heroLevel, camps = camps })
-				or "Ход " .. m.turn .. " начался. Зачищайте кэмпы и несите золото в казну."
+			-- общая строка хода: иначе весь бой висело бы «Передышка». Совет у каждого свой: по его карману
+			-- и уровню героя (отчёт dot 242), виден, пока общую строку не сменило другое событие
+			local common = "Ход " .. m.turn .. " начался. Зачищайте кэмпы и несите золото в казну."
+			m.messages[side] = common
+			for _, p in ipairs(m.teams[side]) do
+				local text = ArmyAdvice.behind({ level = st.level, enemyLevel = foe.level, hp = hp[side], enemyHp = hp[3 - side],
+					treasury = st.treasury, nextPrice = Army.nextPrice(st), pocket = Heroes.pocket(p),
+					heroLevel = p:GetAttribute("HeroLevel") or 1, camps = camps })
+				m.advice[p] = text and { instead = common, text = text } or nil
+			end
 		end
 	end
 end
@@ -1045,6 +1048,7 @@ local function playMatch(m)
 		Visuals.sideParade[side] = p ~= nil and p:GetAttribute("CosParade") == true
 	end
 	m.messages = {}
+	m.advice = {} -- [игрок] = { instead, text }: личный совет вместо общей строки instead
 	for side = 1, 2 do
 		-- коротко: на телефоне сообщение боя занимает две строки по 50 букв. Клавишу сдачи подскажет казна
 		m.messages[side] = "Враг: " .. Races.get(m.races[3 - side]).name .. ". Зачищайте кэмпы и несите золото в казну у алтаря."

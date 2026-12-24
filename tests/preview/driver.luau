@@ -2989,6 +2989,8 @@ if SCENARIO == "lobby" then
 			camp.damageBy, camp.botDealt = {}, { [x] = 5, [y] = 15 }
 			local s2 = CreepsM.goldSplit(camp)
 			check("два бота делят один кэмп, а не получают его дважды", s2.people == 0 and s2.bots[x] + s2.bots[y] == camp.gold)
+			camp.damageBy, camp.botDealt = { [E] = 10 }, { [{ gone = true }] = 10 }
+			check("доля ушедшего бота достаётся тем, кто остался", CreepsM.goldSplit(camp).people == camp.gold)
 			camp.damageBy, camp.botDealt = was, wasBot
 		end
 		D:SetAttribute("HeroClass", "necro")

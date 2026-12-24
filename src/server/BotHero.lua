@@ -470,6 +470,7 @@ function BotHero.remove(side, slot)
 		return
 	end
 	bots[key] = nil
+	b.gone = true -- его урон по кэмпам больше не в счёт: золото делят те, кто остался (Creeps.goldSplit)
 	if deps and deps.LaneDefense then
 		deps.LaneDefense.botStand(side, b.gunner)
 	end

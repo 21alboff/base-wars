@@ -42,15 +42,16 @@ end
 
 -- Совет отстающей стороне в начале хода (отчёт dot 234): сколько золота до уровня армии и какой кэмп его даёт.
 -- o: level и enemyLevel — уровни армий, hp и enemyHp — доли прочности построек, treasury, nextPrice,
--- heroLevel, camps = { { name, gold, rec } } — живые кэмпы своей стороны. Не отстаёт — nil.
+-- pocket — золото в кармане игрока, heroLevel — его уровень, camps = { { name, gold, rec } } — живые кэмпы своей стороны. Не отстаёт — nil.
 ArmyAdvice.BEHIND_HP = 0.15
 function ArmyAdvice.behind(o)
 	if not o.nextPrice or (o.level >= o.enemyLevel and o.enemyHp - o.hp < ArmyAdvice.BEHIND_HP) then
 		return nil
 	end
-	local need = math.ceil(o.nextPrice - o.treasury)
+	local pocket = o.pocket or 0
+	local need = math.ceil(o.nextPrice - o.treasury - pocket)
 	if need <= 0 then
-		return nil
+		return pocket > 0 and string.format("Враг впереди. Золота в кармане хватит на %d уровень армии: сдайте его в казну.", o.level + 1) or nil
 	end
 	-- самый скромный кэмп по силам, которого хватит; не хватает ни одного — самый щедрый
 	local best
@@ -62,7 +63,7 @@ function ArmyAdvice.behind(o)
 			end
 		end
 	end
-	local text = string.format("Враг впереди. До %d уровня армии %d золота", o.level + 1, need)
+	local text = string.format(pocket > 0 and "Враг впереди. С вашим карманом до %d уровня армии не хватает %d золота" or "Враг впереди. До %d уровня армии %d золота", o.level + 1, need)
 	return best and string.format("%s, кэмп «%s» даёт %d.", text, best.name, best.gold) or (text .. ".")
 end
 
