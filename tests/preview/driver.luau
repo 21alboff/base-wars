@@ -2276,6 +2276,66 @@ if SCENARIO == "lobby" then
 				AttackEv:__fire(A, "light", { live }, {})
 				check(string.format("посох мага бьёт с 20 стадов (%.0f -> %.0f)", before, c.hum.Health), c.hum.Health < before)
 			end
+			local wasClock = clock -- время матча этой проверкой не сдвигаем
+			-- посох задевает двоих, третьим ударом троих: наблюдателям идёт один заряд и точки остальных задетых
+			local pack = {}
+			for _, ch in ipairs(workspace:FindFirstChild("Creeps"):GetChildren()) do
+				local cc = Creeps.get(ch)
+				if cc and #pack < 3 then
+					table.insert(pack, { model = ch, c = cc, cf = cc.root.CFrame, hp = cc.hum.Health, max = cc.hum.MaxHealth })
+				end
+			end
+			check("для веера посоха нашлись три моба", #pack == 3)
+			local base = root.Position
+			root.CFrame = CFrame.lookAt(base, base + Vector3.new(1, 0, 0))
+			root.AssemblyLinearVelocity = Vector3.zero
+			local list = {}
+			for i, w in ipairs(pack) do
+				w.c.root.CFrame = CFrame.new(base + Vector3.new(5 + 2 * i, 0, i - 2))
+				w.c.hum.MaxHealth, w.c.hum.Health = 1e6, 1e6
+				list[i] = w.model
+			end
+			A:SetAttribute("HeroClass", "mage")
+			clock += 2
+			for swing, hits in ipairs({ 2, 2, 3 }) do
+				local from, hp = #__FIRED, {}
+				for i, w in ipairs(pack) do
+					hp[i] = w.c.hum.Health
+				end
+				AttackEv:__fire(A, "light", list, {})
+				local shots, own, forks, aimed = {}, 0, nil, true
+				for i = from + 1, #__FIRED do
+					local f = __FIRED[i]
+					if f.remote == "StaffBolt" and f.player == A then
+						own += 1
+					elseif f.remote == "StaffBolt" then
+						shots[f.player] = (shots[f.player] or 0) + 1
+						forks = f.args[5]
+						aimed = aimed and f.args[1] == A and typeof(f.args[3]) == "Vector3" and (f.args[3] - pack[1].c.root.Position).Magnitude < 3
+							and f.args[4] == (swing == 3)
+					end
+				end
+				local hurt = 0
+				for i, w in ipairs(pack) do
+					hurt += w.c.hum.Health < hp[i] and 1 or 0
+				end
+				local once = next(shots) ~= nil
+				for _, n in pairs(shots) do
+					once = once and n == 1
+				end
+				check("посох, удар " .. swing .. ": задето " .. hurt .. " из " .. hits, hurt == hits)
+				check("посох, удар " .. swing .. ": наблюдателю один заряд в ближнего, стрелку ничего", once and own == 0 and aimed)
+				local near = type(forks) == "table" and #forks == hits - 1
+				for i, p in ipairs(near and forks or {}) do
+					near = near and (p - pack[i + 1].c.root.Position).Magnitude < 3
+				end
+				check("посох, удар " .. swing .. ": нити идут к остальным задетым", near)
+				clock += require("Config").Hero.light.time + 0.05
+			end
+			for _, w in ipairs(pack) do
+				w.c.root.CFrame, w.c.hum.MaxHealth, w.c.hum.Health = w.cf, w.max, w.hp
+			end
+			clock = wasClock
 		end
 		do
 			-- мана: без маны способность не срабатывает, перезарядка не начинается

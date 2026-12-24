@@ -1,0 +1,168 @@
+-- Сценарии для tests/staff.py. Начало (часы, очередь, сервисы) взято из tests/zones.luau.
+local V = Vector3.new
+local remotes = { Hit = HIT }
+local function remote(name)
+	remotes[name] = remotes[name] or signal()
+	return { OnClientEvent = remotes[name], FireServer = function() end }
+end
+-- герой-маг стоит в начале координат и смотрит на -Z
+local attrs = { HeroClass = "mage" }
+ME.GetAttribute = function(_, k)
+	return attrs[k]
+end
+ME.GetAttributeChangedSignal = function()
+	return signal()
+end
+local body = Instance.new("Model")
+local hum = Instance.new("Humanoid")
+hum.Health, hum.MaxHealth, hum.WalkSpeed, hum.Parent = 100, 100, 16, body
+local root = Instance.new("Part")
+root.Name, root.CFrame, root.Parent = "HumanoidRootPart", CFrame.new(0, 3, 0), body
+body.PrimaryPart, body.Parent = root, workspace
+ME.Character = body
+local playersService = { LocalPlayer = ME, GetPlayers = function()
+	return { ME }
+end, GetPlayerFromCharacter = function(_, c)
+	return c == body and ME or nil
+end }
+local wasService = game.GetService
+game.GetService = function(self, name)
+	if name == "Players" then
+		return playersService
+	elseif name == "ReplicatedStorage" then
+		return { WaitForChild = function(_, n)
+			return n == "Shared" and item("Shared") or { WaitForChild = function(_, e)
+				return remote(e)
+			end }
+		end }
+	end
+	return wasService(self, name)
+end
+workspace.CurrentCamera = { CFrame = CFrame.new(0, 12, 14), CameraType = Enum.CameraType.Custom, ViewportSize = Vector2.new(844, 390) }
+MODULES.DamageNumbers = function() -- цифры здесь не нужны
+	return setmetatable({ COLORS = {} }, { __index = function()
+		return function() end
+	end })
+end
+for _, name in ipairs({ "PreSimulation", "WindowFocusReleased", "MenuOpened", "Died" }) do
+	__SIGNALS[name] = true
+end
+Enum.RenderPriority = { Camera = { Value = 200 }, Last = { Value = 2000 } }
+for _, name in ipairs({ "BindAction", "UnbindAction", "SetTitle", "SetPosition", "GetButton" }) do
+	I[name] = function() end
+end
+GUI.MenuOpened = signal()
+script = Instance.new("LocalScript") -- HeroCombat кладёт в себя поворот плеча
+rawget(script, "__props").Parent = item("client")
+--@@CLIENT@@
+local Fx = require({ __module = "StrikeFx" })
+local Show = require({ __module = "SkillShow" })
+local failed = 0
+local function check(ok, text)
+	if not ok then
+		failed += 1
+		print("ОШИБКА: " .. text)
+	end
+end
+local function step(seconds)
+	local untilT = CLOCK + seconds
+	while CLOCK < untilT do
+		CLOCK += 0.02
+		local due = queue
+		queue = {}
+		for _, q in ipairs(due) do
+			if q[1] <= CLOCK then
+				q[2](unpack(q[3]))
+			else
+				table.insert(queue, q)
+			end
+		end
+		Fx.step(CLOCK)
+	end
+end
+
+local shots, forks, embers = {}, {}, {}
+local realShot, realFork, realEmber = Show.staffShot, Show.staffFork, Show.staffEmber
+Show.staffShot = function(...)
+	table.insert(shots, { ... })
+	realShot(...)
+end
+Show.staffFork = function(...)
+	table.insert(forks, { ... })
+	realFork(...)
+end
+Show.staffEmber = function(target, ...)
+	table.insert(embers, { CLOCK, target })
+	realEmber(target, ...)
+end
+local function reset()
+	table.clear(shots)
+	table.clear(forks)
+	table.clear(embers)
+end
+
+local wolves = {} -- стоят далеко друг от друга, чтобы время прилёта заметно отличалось
+for i, z in ipairs({ -7, -15, -23 }) do
+	local m, h, r = Instance.new("Model"), Instance.new("Humanoid"), Instance.new("Part")
+	h.Health, h.MaxHealth, h.Parent = 1000, 1000, m
+	r.Name, r.Size, r.CFrame, r.Parent = "HumanoidRootPart", V(2, 2, 2), CFrame.new(i - 2, 3, z), m
+	m.PrimaryPart, m.Parent = r, workspace
+	wolves[i] = m
+end
+local function at(i)
+	return wolves[i].PrimaryPart.Position
+end
+
+-- 1. Свой выстрел: один заряд в ближнего, нити к остальным задетым; ответ сервера второго заряда не рисует
+for swing, hits in ipairs({ 2, 2, 3 }) do
+	reset()
+	local began = CLOCK
+	SHOOT({ wolves[3], wolves[1], wolves[2] }, swing) -- порядок целей не важен: ближнего выбирает сам
+	check(#shots == 1 and (shots[1][2] - at(1)).Magnitude < 3, "удар " .. swing .. ": зарядов " .. #shots .. " или летит не в ближнего")
+	check(#forks == hits - 1, "удар " .. swing .. ": нитей " .. #forks .. " вместо " .. hits - 1)
+	for i, f in ipairs(forks) do
+		check((f[3] - at(i + 1)).Magnitude < 3, "удар " .. swing .. ": нить " .. i .. " не к своей цели")
+	end
+	for i = 1, hits do
+		HIT:fire({ attacker = ME, target = wolves[i], position = at(i), amount = 10, label = "light" })
+	end
+	step(0.4)
+	check(#shots == 1 and #forks == hits - 1, "удар " .. swing .. ": ответ сервера нарисовал лишний заряд")
+	check(#embers == hits, "удар " .. swing .. ": попаданий нарисовано " .. #embers .. " вместо " .. hits)
+	for _, e in ipairs(embers) do
+		local i = table.find(wolves, e[2])
+		local fly = (at(i) - shots[1][1]).Magnitude / Show.STAFF_SPEED
+		check(math.abs(e[1] - began - fly) < 0.05, string.format("удар %d: цель %d вспыхнула через %.2f с, а заряд летит %.2f", swing, i, e[1] - began, fly))
+	end
+	step(3)
+end
+
+-- 2. Промах: заряд есть, нитей нет
+reset()
+SHOOT({}, 1)
+check(#shots == 1 and #forks == 0 and shots[1][4] == true, "промах нарисован не так")
+step(3)
+
+-- 3. Чужой выстрел рисуется по точкам сервера; от бота нитей не приходит
+reset()
+remotes.StaffBolt:fire({ Character = body }, V(20, 3, 0), at(1), true, { at(2), at(3) })
+check(#shots == 1 and shots[1][3] == 3 and #forks == 2, "чужой третий удар: зарядов " .. #shots .. ", нитей " .. #forks)
+remotes.StaffBolt:fire(nil, V(20, 3, 0), at(1), false)
+check(#shots == 2 and #forks == 2, "выстрел бота нарисован не так")
+remotes.StaffBolt:fire(ME, V(0, 3, 0), at(1), false, { at(2) })
+check(#shots == 2, "свой выстрел, пришедший с сервера, нарисован второй раз")
+step(3)
+
+-- 4. Нить и правда видна в полёте и убирает за собой
+local before = Fx.count()
+realFork(V(0, 4, -3), at(1), at(3))
+step(0.05)
+check(Fx.count() > before, "нить не видна")
+step(3)
+local beams, parts, live = Fx.count()
+check(beams == 0 and parts == 0 and live == 0, "посох не убрал за собой: " .. beams .. " " .. parts .. " " .. live)
+
+print(failed == 0 and "посох: все проверки прошли" or "ошибок: " .. failed)
+if failed > 0 then
+	error("посох")
+end
