@@ -42,6 +42,7 @@ sizeLimit.Parent = label
 
 local shown = false
 local wasTest = false
+local temporary = false -- при входе была временная копия: настоящий профиль ещё догружается
 local function show(text, seconds, warnColor)
 	label.Text = text
 	label.TextColor3 = warnColor and Color3.fromRGB(255, 210, 120) or Color3.fromRGB(240, 240, 240)
@@ -67,10 +68,16 @@ ProfileClient.onChanged(function(profile, status, note)
 		wasTest = ProfileClient.test
 		show(wasTest and note or "Тестовый режим выключен, снова ваш настоящий прогресс.", 8, wasTest)
 	end
+	-- настоящий профиль догрузился: теперь можно показать и цель дня (отчёт dot 230)
+	if temporary and status ~= "readonly" then
+		temporary = false
+		shown = false
+	end
 	if shown then
 		return
 	end
 	shown = true
+	temporary = status == "readonly"
 	if note then
 		show(note, 10, true) -- настоящего прогресса здесь нет или он не сохранится: награды не обещаем
 	elseif workspace:GetAttribute("MatchRoom") ~= true then -- в комнате боя надпись только мешала бы
