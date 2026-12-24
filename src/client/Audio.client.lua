@@ -428,6 +428,7 @@ local function isCannon(e, list)
 	return false
 end
 
+local hornMatch, hornsPlayed = nil, {} -- какие Роги этого матча уже прозвучали; с новым матчем список пустеет
 FxEvent.OnClientEvent:Connect(function(list)
 	if type(list) ~= "table" then
 		return
@@ -468,12 +469,17 @@ FxEvent.OnClientEvent:Connect(function(list)
 				play("GateChain", e.pos, { gap = 0.5, far = 400, life = 6 })
 			elseif e.k == "horn" then
 				-- Рог слышат обе стороны, каждый раз один раз (n — номер Рога в матче)
-				local key = "Horn" .. tostring(state and state.matchId) .. ":" .. tostring(e.n)
-				if not lastPlayed[key] then
+				local match = state and state.matchId
+				if hornMatch ~= match then
+					hornMatch = match
+					table.clear(hornsPlayed)
+				end
+				local key = tostring(e.n)
+				if not hornsPlayed[key] then
 					-- у каждой стороны свой ключ: два Рога подряд звучат оба. Музыка тише и Рог считается
 					-- сыгранным, только если звук правда пошёл
 					if play("Horn", nil, { steady = true, life = 5, important = true, key = "HornSide" .. tostring(e.side) }) then
-						lastPlayed[key] = os.clock()
+						hornsPlayed[key] = true
 						duck(Bank.HornDuck, Bank.HornDuckTime)
 					end
 				end

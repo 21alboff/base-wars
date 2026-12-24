@@ -103,7 +103,6 @@ Config.Sounds = {
 	Collapse = { "rbxassetid://9125869108", "rbxasset://sounds/impact_explosion_03.mp3", "rbxasset://sounds/collide.wav", "rbxasset://sounds/collide.mp3" },
 	Gate = { "rbxasset://sounds/impact_explosion_03.mp3", "rbxasset://sounds/collide.wav", "rbxasset://sounds/collide.mp3" },
 	Death = { "rbxasset://sounds/splat.wav", "rbxasset://sounds/splat.mp3" },
-	Victory = {}, -- победу и поражение играет скрипт Audio (Shared.SoundBank), один раз за матч
 }
 
 
