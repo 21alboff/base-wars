@@ -5,6 +5,7 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
 local Animator = require(Shared:WaitForChild("UnitAnimator"))
 local Skeleton = require(Shared:WaitForChild("UnitSkeleton"))
 local Scenes = require(Shared:WaitForChild("CardScenes"))
