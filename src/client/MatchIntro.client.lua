@@ -75,8 +75,8 @@ make("UITextSizeConstraint", { Name = "Limit", MaxTextSize = 44, MinTextSize = 1
 local over, overLine = caption("Race", { TextColor3 = GOLD }) -- название расы над словами
 make("UITextSizeConstraint", { Name = "Limit", MaxTextSize = 34, MinTextSize = 14 }, over)
 
-local skip = make("TextButton", { Name = "Skip", Size = UDim2.fromOffset(170, 48), BackgroundColor3 = Color3.fromRGB(22, 26, 36),
-	BackgroundTransparency = 0.2, Font = Enum.Font.GothamBold, TextSize = 16, TextColor3 = Color3.new(1, 1, 1), Text = "Пропустить",
+local skip = make("TextButton", { Name = "Skip", Size = UDim2.fromOffset(260, 48), BackgroundColor3 = Color3.fromRGB(22, 26, 36),
+	BackgroundTransparency = 0.2, Font = Enum.Font.GothamBold, TextSize = 16, TextColor3 = Color3.new(1, 1, 1), Text = "Пропустить историю",
 	Visible = false }, gui)
 make("UICorner", { CornerRadius = UDim.new(0, 8) }, skip)
 
@@ -90,8 +90,8 @@ local function layout()
 	-- на телефоне снизу справа кнопка прыжка и большой палец: «Пропустить» уходит наверх
 	skip.AnchorPoint = small and Vector2.new(1, 0) or Vector2.new(1, 1)
 	skip.Position = small and UDim2.new(1, -12, 0, 8) or UDim2.new(1, -16, 1, -16)
-	skip.Size = UDim2.fromOffset(small and 130 or 170, 48)
-	skip.Text = UiFit.isTouch() and "Пропустить" or "Пропустить · Enter"
+	skip.Size = UDim2.fromOffset(UiFit.isTouch() and 200 or 260, 48)
+	skip.Text = UiFit.isTouch() and "Пропустить историю" or "Пропустить историю · Enter"
 	wait_.Position = UDim2.new(0.5, 0, 0, small and 64 or 120)
 end
 UiFit.onResize(gui, layout)
