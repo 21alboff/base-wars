@@ -1606,6 +1606,10 @@ if SCENARIO == "fx" then
 	blade.Name = "Blade"
 	blade.CFrame = CFrame.new(0, 5, 0)
 	blade.Parent = spin
+	local blade2 = Instance.new("Part")
+	blade2.Name = "Blade"
+	blade2.CFrame = CFrame.new(0, -5, 0)
+	blade2.Parent = spin
 	spin.Parent = world
 	local bladeStart = blade.CFrame
 	require("Ambience")
@@ -1811,6 +1815,43 @@ if SCENARIO == "fx" then
 	assert(ambience and #ambience:GetChildren() >= 15, "птицы не появились")
 	assert((blade.CFrame.Position - bladeStart.Position).Magnitude > 0.5, "мельница не крутится")
 	assert(math.abs(blade.CFrame.Position.Magnitude - 5) < 0.01, "лопасть ушла с окружности")
+	-- Roblox выгружает деталь или всю мельницу и возвращает ту же самую, уже повёрнутую
+	do
+		local frame = game:GetService("RunService").RenderStepped
+		local function whole(when)
+			assert((blade.CFrame.Position + blade2.CFrame.Position).Magnitude < 0.01, "крылья разъехались " .. when)
+		end
+		whole("до выгрузки")
+		blade.Parent = nil
+		spin.DescendantRemoving:__fire(blade)
+		local parked = blade.CFrame.Position
+		for _ = 1, 20 do
+			frame:__fire(0.05)
+		end
+		assert((blade.CFrame.Position - parked).Magnitude < 1e-6, "выгруженная деталь осталась в списке вращения")
+		blade.Parent = spin
+		spin.DescendantAdded:__fire(blade)
+		frame:__fire(0.05)
+		whole("после возврата детали")
+		-- новая деталь вместо выгруженной
+		spin.DescendantRemoving:__fire(blade)
+		blade:Destroy()
+		blade = Instance.new("Part")
+		blade.Name, blade.CFrame, blade.Parent = "Blade", bladeStart, spin
+		spin.DescendantAdded:__fire(blade)
+		frame:__fire(0.05)
+		whole("после замены детали")
+		for _ = 1, 3 do
+			spin.Parent = nil
+			world.DescendantRemoving:__fire(spin)
+			assert(#spin.DescendantAdded.handlers == 0 and #spin.DescendantRemoving.handlers == 0, "подписки выгруженной мельницы остались")
+			spin.Parent = world
+			world.DescendantAdded:__fire(spin)
+			frame:__fire(0.3)
+			whole("после возврата мельницы")
+		end
+		assert(#spin.DescendantAdded.handlers == 1, "мельница отслеживается не один раз")
+	end
 	assert(moved, "суставы не двигались")
 	assert(peak > 20, "эффекты не появились")
 	assert(peak <= (Config.Graphics.MaxFxParts or 180) + 30, "эффектов больше лимита")
