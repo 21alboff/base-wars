@@ -51,9 +51,9 @@ local function goOffline(reason)
 	warn("Сохранение прогресса выключено: " .. reason)
 end
 
-if RunService:IsStudio() and game.PlaceId == 0 then
-	goOffline("место не опубликовано (File → Publish to Roblox)")
-else
+-- Получить хранилище. Не вышло при запуске сервера — пробуем снова перед каждым запросом (отчёт dot 251):
+-- иначе один сбой оставил бы сервер без сохранения до закрытия.
+local function openStore()
 	local ok, result = pcall(function()
 		return DataStoreService:GetDataStore(STORE_NAME)
 	end)
@@ -63,8 +63,13 @@ else
 		goOffline("в Studio нет доступа к DataStore: " .. tostring(result))
 	else
 		warn("DataStore недоступен: " .. tostring(result))
-		store = nil
 	end
+end
+
+if RunService:IsStudio() and game.PlaceId == 0 then
+	goOffline("место не опубликовано (File → Publish to Roblox)")
+else
+	openStore()
 end
 
 local JOB_ID = game.JobId ~= "" and game.JobId or ("studio-" .. HttpService:GenerateGUID(false))
@@ -73,6 +78,9 @@ local sessions = SessionStore.new({
 	store = {
 		-- Прослойка: если в Studio запрос отклонён из-за выключенного доступа к API, переходим на память
 		UpdateAsync = function(_, key, transform)
+			if not store then
+				openStore() -- в Studio может и перейти на память
+			end
 			if mode == "offline" then
 				return store:UpdateAsync(key, transform)
 			end

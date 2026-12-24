@@ -28,6 +28,18 @@ local function finish(p, match)
 	return Profiles.finishMatch(p, "win", "bot", match, false, { mode = "bot", gold = 10 })
 end
 
+-- Хранилище не получено ни при запуске сервера, ни с первой попытки: профиль всё равно загружается (отчёт dot 251)
+do
+	check(storeFails == 1, "сервер запустился без хранилища")
+	memory.data["p_40"] = { data = Schema.migrate(nil) }
+	memory.data["p_40"].data.currencies.seals = 90
+	local p = join(40)
+	advance(5)
+	check(storeFails == 0 and Profiles.status(p) == "ok" and Profiles.get(p).currencies.seals == 90, "хранилище получено позже")
+	leave(p)
+	advance(1)
+end
+
 -- Обычный вход, матч, выход
 do
 	local p = join(1)

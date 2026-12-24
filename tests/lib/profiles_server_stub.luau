@@ -96,13 +96,20 @@ function Players:GetPlayerByUserId(id)
 end
 local Marketplace = {}
 local Enum = { CreatorType = { User = "user", Group = "group" }, ProductPurchaseDecision = { PurchaseGranted = "granted", NotProcessedYet = "notYet" } }
+local storeFails = 2 -- столько первых GetDataStore ответят ошибкой: сервер запускается без хранилища
 local memory -- хранилище в памяти, подставляется из SessionStore
 local services = {
 	Players = Players,
 	MarketplaceService = Marketplace,
 	ReplicatedStorage = named("ReplicatedStorage"),
 	RunService = { IsStudio = function() return false end },
-	DataStoreService = { GetDataStore = function() return memory end },
+	DataStoreService = { GetDataStore = function()
+		if storeFails > 0 then
+			storeFails -= 1
+			error("сбой GetDataStore")
+		end
+		return memory
+	end },
 	HttpService = { JSONEncode = function() return "{}" end, GenerateGUID = function() return "guid" end },
 }
 local closeFns = {}
