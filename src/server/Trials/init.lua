@@ -194,12 +194,21 @@ local FRIEND_YES, FRIEND_NO, FRIEND_RETRY = 600, 45, 5
 -- Список старшего один на всех, кто к нему просится.
 local LIST_FRESH = 30
 local lists = {} -- [UserId] = { ids, till, busy }
-local function inFriendList(userId, other)
+local function inFriendList(who, other)
+	local userId = who.UserId
 	local list = lists[userId]
 	while list and list.busy do
 		task.wait(0.2)
 	end
 	if not list or os.clock() >= list.till then
+		if not who.Parent then
+			return false -- вышел, пока Roblox отвечал: его записи уже удалены, новых не заводим
+		end
+		for id, old in pairs(lists) do
+			if not old.busy and os.clock() >= old.till then
+				lists[id] = nil
+			end
+		end
 		list = { ids = {}, till = 0, busy = true }
 		lists[userId] = list
 		local ok, err = pcall(function()
@@ -216,6 +225,9 @@ local function inFriendList(userId, other)
 			list.till = os.clock() + LIST_FRESH
 		end)
 		list.busy = false
+		if not who.Parent and lists[userId] == list then
+			lists[userId] = nil
+		end
 		if not ok then
 			error(err, 0)
 		end
@@ -236,7 +248,7 @@ local function isFriend(a, b)
 		task.spawn(function()
 			local ok, yes = pcall(a.IsFriendsWith, a, b.UserId)
 			if ok and not yes and f.asked then
-				ok, yes = pcall(inFriendList, a.UserId, b.UserId)
+				ok, yes = pcall(inFriendList, a, b.UserId)
 			end
 			f.asked = true
 			if ok then
@@ -1091,6 +1103,15 @@ function Trials.enter(player)
 	task.spawn(toHub, player, s, hub.spawn * CFrame.new((n % 4 - 1.5) * 3, 0, (n // 4) * 3))
 	sendState(player, { entered = true })
 	return true
+end
+
+-- Сколько списков друзей в памяти: для проверок
+function Trials.friendLists()
+	local n = 0
+	for _ in pairs(lists) do
+		n += 1
+	end
+	return n
 end
 
 -- Сколько арен занято: для проверок
