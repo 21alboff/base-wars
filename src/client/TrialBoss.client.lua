@@ -3,14 +3,17 @@
 --   платформа поднимает героев из-под песка → глашатай объявляет бой → трибуны замирают, гул → ворота распахиваются,
 --   босс выходит из темноты, камера идёт от ног к лицу → карточка с именем → полоса здоровья заполняется, барабаны →
 --   топот → рёв, волна пыли и волна по трибунам.
--- Первая встреча с боссом показывается целиком (камера ведёт, есть «Пропустить»), повторная — коротко, поверх игры.
+-- Показ идёт целиком при каждой встрече (TrialBosses.AlwaysFull): камера ведёт, есть «Пропустить».
+-- У босса со своей музыкой (TrialBosses.Own) имя пишет кисть прямо в кадре (BossSign), карточки тогда нет.
 -- Времена и позы — Shared.TrialBosses, места — Shared.ArenaMap, начало и длину показа держит сервер (Server.Trials).
 --
 -- Настоящее существо всё это время стоит на своём месте (атрибут Waking) и спрятано у этого игрока,
 -- вместо него двигается копия. Сервер снял Waking — копия убирается. Без этого скрипта бой идёт как обычно.
 
 local CollectionService = game:GetService("CollectionService")
+local ContentProvider = game:GetService("ContentProvider")
 local GuiService = game:GetService("GuiService")
+local LocalizationService = game:GetService("LocalizationService")
 local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -19,10 +22,12 @@ local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Bank = require(Shared:WaitForChild("SoundBank"))
 local Bosses = require(Shared:WaitForChild("TrialBosses"))
+local Signs = require(Shared:WaitForChild("BossSigns")) -- имена кистью
 local Map = require(Shared:WaitForChild("ArenaMap"))
 local Beast = require(script.Parent:WaitForChild("BeastPose")) -- походка и рев зверей
 local Giant = require(script.Parent:WaitForChild("GiantPose")) -- шаг и рев великанов
 local Acts = require(script.Parent:WaitForChild("BossActs")) -- своя сценка у каждого босса
+local Sign = require(script.Parent:WaitForChild("BossSign"))
 local Creep = require(script.Parent:WaitForChild("CreepShow")) -- удар о землю, рев, топот
 local Crowd = require(script.Parent:WaitForChild("ArenaCrowd"))
 local HealthJuice = require(script.Parent:WaitForChild("HealthJuice"))
@@ -548,6 +553,9 @@ local function finishShow()
 	dropLift(s)
 	drizzle.Rate = 0
 	card.Visible, speech.Visible = false, false
+	if s.sign then
+		Sign.destroy(s.sign)
+	end
 	if s.torches then
 		lightTorches(s.torches, 1)
 	end
@@ -603,11 +611,21 @@ local function upper(text)
 	end))
 end
 
+-- Имя кистью: по-русски тем, у кого Roblox на русском или соседних языках, остальным по-английски
+local function signLang()
+	local code = string.sub(LocalizationService.RobloxLocaleId, 1, 2)
+	return (code == "ru" or code == "uk" or code == "be" or code == "kk") and "ru" or "en"
+end
+
 local function startShow(state)
 	finishShow()
+	player:SetAttribute("BossTheme", nil)
+	player:SetAttribute("BossThemeAt", nil)
+	player:SetAttribute("BossFight", nil)
+	player:SetAttribute("BossNext", Bosses.Own[state.level] and Bosses.Own[state.level].music)
 	local s = {
 		run = state,
-		time = Bosses.timing(state.intro.full),
+		time = Bosses.timing(state.intro.full, state.level),
 		startAt = state.intro.startAt,
 		once = {},
 	}
@@ -677,7 +695,7 @@ local PITCH = { snap = 1.5, clink = 2.2, sigh = 0.75, groan = 0.9, snarl = 1 }
 local function actCues(s, pup, role, t, giant)
 	local rig = pup.rig
 	for i, cue in ipairs(role.cues) do
-		once(s, pup.order .. "cue" .. i, t, cue[1], function()
+		once(s, tostring(role) .. pup.order .. "cue" .. i, t, cue[1], function()
 			local kind, floor = cue[2], pup.home.Y
 			local at = rig.ground.Position
 			if SOUND[kind] then
@@ -750,11 +768,20 @@ local function filmCamera(s, t)
 		if not s.act or not s.xs then
 			return
 		end
-		eye, look, fov = Acts.camera(s.act, t - T.act[1], s.stage, s.model:GetAttribute("Scale") or 1, s.xs)
+		local wide
+		eye, look, fov, wide = Acts.camera(s.act, t - T.act[1], s.stage, s.model:GetAttribute("Scale") or 1, s.xs)
+		if wide then
+			local view = workspace.CurrentCamera.ViewportSize
+			local k = math.max(1, wide / (view.X / math.max(1, view.Y)))
+			fov = math.deg(2 * math.atan(math.tan(math.rad(fov) / 2) * k))
+		end
 	elseif t < T.roar[1] - 0.15 then
 		-- 6. снизу вверх, босс во весь рост над именем, за ним ворота
 		local a = part(t, { T.name, T.roar[1] })
 		local far = high * 1.9 + 5 + (s.wide or 0) - a * 1.2
+		if not Bosses.isGiant(s.model:GetAttribute("Look")) then
+			far = math.min(far, 15 - a * 1.2) -- дальше стоят герои: спина закрывала стаю
+		end
 		eye = boss + Vector3.new(-high * 0.45, 1.3, -far)
 		look = boss + Vector3.new(0, high * 0.42, 0)
 	else
@@ -897,14 +924,14 @@ local function stepShow(s, dt)
 		end)
 	end
 	s.act = Acts.Levels[s.run.level]
-	local actAt, actW = Acts.at(s.act, t - T.act[1], T.act[2] - T.act[1], s.film)
+	local actAt, actW, roles = Acts.at(s.act, t - T.act[1], T.act[2] - T.act[1], s.film)
 	local shout = T.roar[1] + (T.roar[2] - T.roar[1]) * 0.36
 	for model, pup in pairs(puppets) do
 		if pup.rig then
 			local late = (pup.order - 1) * Bosses.WAKE_STAGGER
 			local a = part(t - late, T.walk)
 			local away, phase, stride = Bosses.walk(pup.rig, a)
-			local role = s.act and s.act.roles[pup.order]
+			local role = roles and roles[pup.order]
 			if role and actAt and s.stage then
 				if not s.xs then -- кто где стоит вбок от первого
 					s.xs = { 0 }
@@ -926,8 +953,22 @@ local function stepShow(s, dt)
 			end
 		end
 	end
+	if s.film and T.music and s.act and s.act.sign and Signs[s.run.level] and s.stage then
+		if not s.sign then -- ставим заранее, пока идёт подъём: картинкам нужно время
+			s.sign = Sign.new(s.act.sign, Signs[s.run.level], signLang(), s.stage, s.model:GetAttribute("Scale") or 1, fx)
+			task.spawn(pcall, ContentProvider.PreloadAsync, ContentProvider, s.sign.parts)
+		end
+		local at = t - T.act[1]
+		s.signed = s.signed or at < s.act.sign.sag - 1.5 and Sign.loaded(s.sign) -- не скачалась: будет обычная карточка
+		Sign.step(s.sign, s.signed and at or -1)
+	end
 	once(s, "music", t, T.walk[1], function()
-		player:SetAttribute("BossMusic", true)
+		if s.film and T.music then -- своя музыка: после показа она же фоном играет весь бой (Audio)
+			player:SetAttribute("BossThemeAt", s.startAt + T.walk[1])
+			player:SetAttribute("BossTheme", T.music)
+		else
+			player:SetAttribute("BossMusic", true)
+		end
 		if s.model and s.model:GetAttribute("Look") == "golem" and boss then
 			Bank.at("BossRocks", boss, { near = 40, important = true })
 		end
@@ -936,7 +977,7 @@ local function stepShow(s, dt)
 	-- карточка: влетает крупной и шлёпается на место
 	local since = t - T.name
 	local hold = s.film and 1.35 or 1.3
-	card.Visible = since >= 0 and since < hold
+	card.Visible = since >= 0 and since < hold and not s.signed
 	if card.Visible then
 		cardScale.Scale = 1 + 1.4 * (1 - math.min(1, since / 0.14)) ^ 2
 		local fade = math.clamp((since - hold + 0.3) / 0.3, 0, 1)
@@ -945,6 +986,9 @@ local function stepShow(s, dt)
 		cardNameLine.Transparency, cardTitleLine.Transparency = fade, fade
 	end
 	once(s, "name", t, T.name + 0.12, function()
+		if s.signed then
+			return
+		end
 		feel("Rumble", 0.35, 0.2)
 		feel("Kick", 0, -1.5, -4)
 		if boss then
@@ -1240,10 +1284,16 @@ StateEvent.OnClientEvent:Connect(function(state)
 		end
 	end
 	if run and not run.intro then
+		local own = Bosses.Own[run.level]
+		player:SetAttribute("BossFight", true) -- музыка босса становится тише
+		player:SetAttribute("BossTheme", own and own.music) -- показа не было или его пропустили: Audio начнёт с места, где вступает бой
 		player:SetAttribute("BossMusic", true)
 		gui.Enabled = true
 	elseif not run then
 		player:SetAttribute("BossMusic", nil)
+		player:SetAttribute("BossTheme", nil)
+		player:SetAttribute("BossThemeAt", nil)
+		player:SetAttribute("BossFight", nil)
 		gui.Enabled = false
 		bar.Visible = false
 		totalHp = 0

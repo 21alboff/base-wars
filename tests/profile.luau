@@ -177,6 +177,15 @@ check(s7 == "error", "хранилище лежит: загрузка не уд�
 check(mem.data.p_4 == nil, "ничего не записано")
 mem.failNext = 0
 
+-- Версия строкой (ручная правка хранилища) не роняет загрузку, более новая не понижается (отчёт dot 232)
+for _, c in ipairs({ { tostring(Schema.VERSION), Schema.VERSION }, { tostring(Schema.VERSION + 1), Schema.VERSION + 1 }, { "мусор", Schema.VERSION } }) do
+	local p = Schema.defaults()
+	p.version = c[1]
+	p.currencies.seals = 70
+	local ok, out = pcall(Schema.migrate, p)
+	check(ok and out.version == c[2] and out.currencies.seals == 70, "версия строкой: " .. c[1] .. " " .. tostring(ok and out.version or out))
+end
+
 if failed == 0 then
 	print("сохранение прогресса работает")
 else

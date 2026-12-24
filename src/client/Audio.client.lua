@@ -7,6 +7,7 @@
 --   * интерфейс: покупка юнита, «армия готова» после ответа сервера, отсчёт 3-2-1, победа или поражение
 -- Удары, стрелы, обвалы и гибель играет BattleFX по списку Config.Sounds. На правила боя этот скрипт не влияет.
 
+local ContentProvider = game:GetService("ContentProvider")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -157,6 +158,10 @@ local function trackSound(name)
 	s.Looped = true
 	s.Volume = 0
 	s.SoundGroup = musicGroup
+	if entry.loop then
+		s.PlaybackRegionsEnabled = true
+		s.LoopRegion = entry.loop
+	end
 	s.Parent = folder
 	tracks[name] = s
 	return s
@@ -164,6 +169,27 @@ end
 
 local function fadeTo(s, volume, time)
 	TweenService:Create(s, TweenInfo.new(time, Enum.EasingStyle.Sine), { Volume = volume }):Play()
+end
+
+-- Тема босса на Арене: дорожка начинается вместе с выходом босса (BossThemeAt, часы сервера), с секунды entry.fight под неё
+-- идёт бой, круг entry.loop повторяется до его конца. В бою она тише: слышно удары и предупреждения.
+local function themeVolume(entry)
+	return player:GetAttribute("BossFight") and entry.back or entry.volume
+end
+local function themePlace(entry)
+	local at = player:GetAttribute("BossThemeAt")
+	local t = at and workspace:GetServerTimeNow() - at or 0
+	if player:GetAttribute("BossFight") then
+		t = math.max(t, entry.fight) -- показ пропустили или его не было
+	end
+	t = entry.from + math.max(0, t)
+	local a, b = entry.loop.Min, entry.loop.Max
+	return t < b and t or a + (t - a) % (b - a)
+end
+local function seekTheme(s, entry)
+	if math.abs(s.TimePosition - themePlace(entry)) > 0.12 then
+		s.TimePosition = themePlace(entry)
+	end
 end
 
 local function setMusic(name)
@@ -191,6 +217,17 @@ local function setMusic(name)
 		if entry.from then
 			s:Play()
 			s.TimePosition = entry.from -- музыка заставки каждый раз идёт с одного места, вместе со сценами
+			if entry.loop then -- показ идёт по часам сервера: опоздавшая дорожка догоняет картинку
+				if s.IsLoaded then
+					seekTheme(s, entry)
+				else
+					s.Loaded:Once(function()
+						if currentTrack == name then
+							seekTheme(s, entry)
+						end
+					end)
+				end
+			end
 		elseif not s.IsPlaying then
 			if s.IsPaused and s.TimePosition > 0 then
 				s:Resume()
@@ -198,7 +235,7 @@ local function setMusic(name)
 				s:Play()
 			end
 		end
-		fadeTo(s, Bank.Music[name].volume, fade)
+		fadeTo(s, entry.loop and themeVolume(entry) or entry.volume, fade)
 	end
 end
 
@@ -251,6 +288,10 @@ local function pickMusic()
 	local intro = player:GetAttribute("IntroMusic")
 	if intro and Bank.Music[intro] then
 		return intro -- заставка матча: трек сцены ставит MatchIntro.client.lua
+	end
+	local theme = player:GetAttribute("BossTheme")
+	if theme and player:GetAttribute("InTrials") and Bank.assetId(Bank.Music[theme]) then
+		return theme -- своя музыка босса, с выхода из ворот и до конца боя: ставит TrialBoss
 	end
 	if player:GetAttribute("BossMusic") and player:GetAttribute("InTrials") then
 		return "Boss" -- бой на Арене: ставит TrialBoss с первого движения босса до конца боя
@@ -319,11 +360,42 @@ player:GetAttributeChangedSignal("MatchIntro"):Connect(function()
 	end
 end)
 
-for _, name in ipairs({ "Race", "HomeRace", "BossMusic", "InTrials", "IntroMusic" }) do
+-- показ босса начался: его музыка качается, пока идёт подъём, она должна вступить ровно с выходом из ворот
+player:GetAttributeChangedSignal("BossNext"):Connect(function()
+	local name = player:GetAttribute("BossNext")
+	local s = Bank.MusicEnabled and name and Bank.Music[name] and trackSound(name)
+	if s then
+		task.spawn(pcall, ContentProvider.PreloadAsync, ContentProvider, { s })
+	end
+end)
+
+for _, name in ipairs({ "Race", "HomeRace", "BossMusic", "BossTheme", "InTrials", "IntroMusic" }) do
 	player:GetAttributeChangedSignal(name):Connect(function()
 		setMusic(pickMusic())
 	end)
 end
+
+-- показ кончился, начался бой: тема не прерывается, только уходит на фон
+player:GetAttributeChangedSignal("BossFight"):Connect(function()
+	local entry = currentTrack and Bank.Music[currentTrack]
+	local s = currentTrack and tracks[currentTrack]
+	if s and entry.loop and player:GetAttribute("BossFight") then
+		if s.TimePosition < entry.from + entry.fight - 0.6 then -- показ пропустили: сразу туда, где вступает бой
+			seekTheme(s, entry)
+		end
+		fadeTo(s, themeVolume(entry), 1.2)
+	end
+end)
+-- за кругом в том же файле начинается тема другого босса: если движок не вернул дорожку на круг, возвращаем сами
+task.spawn(function()
+	while task.wait(0.25) do
+		local entry = currentTrack and Bank.Music[currentTrack]
+		local s = currentTrack and tracks[currentTrack]
+		if s and entry.loop and s.IsLoaded and (s.TimePosition > entry.loop.Max + 0.05 or s.TimePosition < entry.from - 0.05) then
+			s.TimePosition = themePlace(entry)
+		end
+	end
+end)
 
 ------------------------------------------------------------------
 -- События боя: башни, ворота, залп
@@ -387,8 +459,8 @@ FxEvent.OnClientEvent:Connect(function(list)
 				-- единственный звук ворот: глухой удар в BattleFX выключен, чтобы ворота не звучали дважды
 				play("GateChain", e.pos, { gap = 0.5, far = 400, life = 6 })
 			elseif e.k == "horn" then
-				-- Рог: раз на сторону за матч, слышат обе стороны
-				local key = "Horn" .. tostring(state and state.matchId) .. ":" .. tostring(e.side)
+				-- Рог слышат обе стороны, каждый раз один раз (n — номер Рога в матче)
+				local key = "Horn" .. tostring(state and state.matchId) .. ":" .. tostring(e.n)
 				if not lastPlayed[key] then
 					-- у каждой стороны свой ключ: два Рога подряд звучат оба. Музыка тише и Рог считается
 					-- сыгранным, только если звук правда пошёл

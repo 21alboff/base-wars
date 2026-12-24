@@ -653,6 +653,17 @@ local function screenTarget(name)
 		return ContextActionService:GetButton("HeroDeposit")
 	elseif name == "skillQ" or name == "skillW" then
 		local skills = playerGui:FindFirstChild("SkillsUI")
+		-- способность ещё не выбрана: сначала шар уровня, потом светящаяся кнопка; окно открыто — указывать не на что
+		if skills and not player:GetAttribute(name == "skillQ" and "Skill_Q" or "Skill_W") then
+			local modal = playerGui:FindFirstChild("SkillsModal")
+			local window = modal and modal:FindFirstChild("Upgrade")
+			if window and window.Visible then
+				return nil
+			end
+			local slot = skills:FindFirstChild(name == "skillQ" and "Slot_Q" or "Slot_W", true)
+			local up = slot and slot:FindFirstChild(name == "skillQ" and "Up_Q" or "Up_W")
+			return up and up.Visible and slot or skills:FindFirstChild("Level")
+		end
 		return skills and skills:FindFirstChild(name == "skillQ" and "Slot_Q" or "Slot_W", true)
 	elseif name == "choice" then
 		local battle = playerGui:FindFirstChild("BattleUI")

@@ -4,8 +4,8 @@ local Beast, Giant, Creep = require("BeastPose"), require("GiantPose"), require(
 local NAMES = { "Серый волк", "Пара волков", "Кабан", "Вожак и стая", "Каменный голем", "Мостовой тролль", "Два секача", "Совет вожаков", "Голем и его стая", "Король троллей" }
 local MOUTH = { wolf = { 0.55, -2.9, 14 }, boar = { 0.2, -2.6, 8 }, golem = { 3, -1.6, 0 }, troll = { 2.7, -1.8, 0 } }
 local STAND = { wolf = 2.2, boar = 2.05, golem = 5.4, troll = 5 } -- центр тела над подошвой при scale 1
+local Sign, Signs = require("BossSign"), require("BossSigns")
 local T = Bosses.Full
-local shout = T.roar[1] + (T.roar[2] - T.roar[1]) * 0.36
 
 local function herdOf(level)
 	local pack, list, xs = Rules.Levels[level].pack, {}, {}
@@ -40,6 +40,8 @@ end
 
 for _, level in ipairs(__ONLY__) do
 	local act = Acts.Levels[level]
+	T = Bosses.timing(true, level)
+	local shout = T.roar[1] + (T.roar[2] - T.roar[1]) * 0.36
 	local herd, xs = herdOf(level)
 	print("CLIP boss." .. level .. "|" .. NAMES[level])
 	print("VIEW 0,3,-9 0,3,0")
@@ -82,14 +84,14 @@ for _, level in ipairs(__ONLY__) do
 		for _, m in ipairs(herd) do
 			local away = Bosses.walk(m.rig, math.clamp((now - (m.order - 1) * Bosses.WAKE_STAGGER - T.walk[1]) / (T.walk[2] - T.walk[1]), 0, 1))
 			local floor = m.home * CFrame.new(0, 0, away)
-			local role = act.roles[m.order]
-			local t, w = Acts.at(act, now - T.act[1], T.act[2] - T.act[1], true)
+			local t, w, roles = Acts.at(act, now - T.act[1], T.act[2] - T.act[1], true)
+			local role = roles and roles[m.order]
 			local mirror = Acts.mirror(act, m.order, xs)
 			if t then
 				local x, z, yaw = Acts.root(role, t, w, mirror)
 				floor *= CFrame.new(x * m.s, 0, z * m.s) * CFrame.Angles(0, yaw, 0)
 				for i, cue in ipairs(role.cues) do
-					once(m.order .. "cue" .. i, t, cue[1], function()
+					once(tostring(role) .. m.order .. "cue" .. i, t, cue[1], function()
 						if cue[2] == "skid" then
 							local s = cue[3] * (mirror and -1 or 1)
 							for _, z in ipairs({ -1.2, 1.2 }) do
@@ -181,12 +183,32 @@ for _, level in ipairs(__ONLY__) do
 				eye, look, fov = Acts.camera(act, now - T.act[1], CFrame.new(), main.s, xs)
 			elseif now < T.roar[1] - 0.15 then
 				local a = math.clamp((now - T.name) / (T.roar[1] - T.name), 0, 1)
-				eye, look = V3(-high * 0.45, 1.3, -(high * 1.9 + 5 + wide - a * 1.2)), V3(0, high * 0.42, 0)
+				local far = high * 1.9 + 5 + wide - a * 1.2
+				eye, look = V3(-high * 0.45, 1.3, -(giant and far or math.min(far, 15 - a * 1.2))), V3(0, high * 0.42, 0)
 			elseif giant then
 				eye, look, fov = V3(-3, 7.6, -28), V3(0, high * 0.62 + 1, 0), 56
 			else
 				local far = high * 1.25 + 4.5 + wide
 				eye, look, fov = V3(-far * 0.5, high * 0.8, -far), V3(0.4, high * 0.5, 0), 56
+			end
+			if act.sign and now < T.act[2] then -- имя кистью: N картинка середина вправо вверх размер вырез видимость кисть
+				local spec, art = act.sign, Signs[level][__LANG__]
+				local st = Sign.state(spec, art, now - T.act[1])
+				local h = spec.height * main.s
+				local base = Sign.place(spec, CFrame.new(), main.s)
+				local function put(image, plane, x, y, w, hh, rot, rect, alpha, wipe, along)
+					if alpha <= 0 or wipe <= 0 then
+						return
+					end
+					local flat = base * CFrame.new(0, 0, plane) * CFrame.Angles(0, math.pi, math.rad(spec.tilt)) -- лицом к камере
+					local at = flat * CFrame.new(x * h, -y * h, 0) * CFrame.Angles(0, 0, math.rad(-rot))
+					print("N " .. image .. " " .. frameOf(at) .. " " .. n3(w * h) .. "," .. n3(hh * h) .. " " .. table.concat(rect, ",") .. " " .. n3(alpha) .. " " .. n3(wipe) .. " " .. along)
+				end
+				local _, _, back = Sign.layout(art)
+				put(level .. "_back", 0.5 * main.s, 0, 0, back[1], back[2], 0, { 0, 0, 1024, 512 }, st.back.alpha, st.back.wipe, "x")
+				for n, l in ipairs(st.letters) do
+					put(level .. "_" .. __LANG__, 0, l.x, l.y, l.w * l.scale, l.h * l.scale, l.rot, art.letters[n].rect, l.alpha, l.wipe, "y")
+				end
 			end
 			camera(eye, look)
 			print("V " .. vec(eye) .. " " .. vec(look) .. " " .. fov)

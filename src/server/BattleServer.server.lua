@@ -60,6 +60,7 @@ local ChooseRaceEvent = makeRemote("ChooseRace") -- клиент -> сервер
 local MoveEvent = Instance.new("UnreliableRemoteEvent")
 MoveEvent.Name = "Move"
 MoveEvent.Parent = remotes
+local HornEvent = makeRemote("Horn") -- клиент -> сервер: протрубить в Рог последнего рубежа
 local LeaveCannonEvent = makeRemote("LeaveCannon") -- клиент -> сервер: встать из-за пушки (кнопка, прыжок)
 local MatchIntro = require(script.Parent:WaitForChild("MatchIntro")) -- заставка в начале матча (событие Intro создаёт сам)
 -- сервер -> клиент: раз в секунду сила обеих армий, башни, кэмпы, герои и точки бойцов для мини-карты
@@ -532,16 +533,14 @@ local function towerState(m, side)
 	return t
 end
 
--- Состояние уходит каждому игроку со своей точки зрения: «моё» и «вражеское».
--- Можно ли этой стороне купить Рог последнего рубежа. Возвращает причину отказа или nil.
-local function hornCheck(m, player)
-	local side = teamSide(m, player)
-	if not side then
-		return "только в матче"
-	end
-	return Sim.hornBlock(m, side)
+-- Рог последнего рубежа у игрока: открыт ли и когда готов. Кнопку рисует клиент (HornUI).
+local function hornAttributes(m, player, side)
+	local ready = Sim.hornReadyAt(m, side, player:GetAttribute("MatchSlot"))
+	player:SetAttribute("HornOpen", Sim.hornOpen(m, side) or nil)
+	player:SetAttribute("CD_Horn", ready > 0 and ready or nil)
 end
 
+-- Состояние уходит каждому игроку со своей точки зрения: «моё» и «вражеское».
 local function sendState(m)
 	if not m.built then
 		return -- мир ждёт постройки или идёт заставка: ни баз, ни башен ещё нет, рассылать нечего
@@ -574,7 +573,7 @@ local function sendState(m)
 					end
 				end
 			end
-			player:SetAttribute("HornReady", hornCheck(m, player) == nil or nil)
+			hornAttributes(m, player, side)
 			StateEvent:FireClient(player, {
 				phase = m.phase,
 				matchId = m.id,
@@ -899,19 +898,15 @@ local function spawnWaves(m)
 	markFresh(m)
 end
 
--- Рог последнего рубежа стороны side на линии lane (игрок купил у гоблина или решил бот)
-local LANE_NAMES = { "верхней", "центральной", "нижней" }
-local function blowHorn(m, side, lane)
-	if Sim.hornBlock(m, side) then
+-- Герой на месте slot стороны side трубит в Рог (игрок кнопкой или бот)
+local function blowHorn(m, side, slot)
+	if Sim.blowHorn(m, side, slot, workspace:GetServerTimeNow()) then
 		return false
 	end
-	m.hornUsed[side] = true
-	Sim.horn(m, side, lane)
-	fx({ k = "horn", side = side, lane = lane }) -- звук Рога у обоих игроков (клиент Audio)
-	local mine = "Рог протрубил! Две волны ворота " .. LANE_NAMES[Config.lanePlace(lane, side)] .. " линии держат защитники, башни сильнее."
-	local theirs = "Враг протрубил в Рог последнего рубежа на " .. LANE_NAMES[Config.lanePlace(lane, 3 - side)] .. " линии."
-	m.messages[side] = mine
-	m.messages[3 - side] = theirs
+	m.hornCount = (m.hornCount or 0) + 1
+	fx({ k = "horn", side = side, n = m.hornCount }) -- звук Рога у обеих сторон (клиент Audio)
+	m.messages[side] = "Рог протрубил! У всех ворот защитники, башни две волны бьют сильнее."
+	m.messages[3 - side] = "Враг протрубил в Рог: у всех его ворот защитники, башни сильнее."
 	m.dirty = true
 	return true
 end
@@ -925,10 +920,8 @@ local function startBot(m, side, difficulty, slot, hero)
 		Geo = Geo,
 		LaneDefense = LaneDefense,
 		Creeps = Heroes.Creeps,
-		horn = function(s, lane)
-			if currentMatch == m then
-				blowHorn(m, s, lane)
-			end
+		horn = function(s, place)
+			return currentMatch == m and blowHorn(m, s, place)
 		end,
 		changed = function()
 			m.dirty = true
@@ -1004,6 +997,33 @@ local function resultText(m, side)
 	return (m.winner == 0 and "Ничья.") or (m.winner == side and "Победа!") or "Поражение."
 end
 
+-- Начало хода: отстающей стороне одна строка, сколько золота до усиления и какой кэмп его даёт
+local function adviseBehind(m)
+	local hp = {}
+	for side = 1, 2 do
+		local left, full = Sim.buildingHp(m, side)
+		hp[side] = full > 0 and left / full or 0
+	end
+	for side = 1, 2 do
+		local st, foe = m.armies[side], m.armies[3 - side]
+		if #m.teams[side] > 0 and not st.choice then
+			local heroLevel, camps = 1, {}
+			for _, p in ipairs(m.teams[side]) do
+				heroLevel = math.max(heroLevel, p:GetAttribute("HeroLevel") or 1)
+			end
+			for _, camp in ipairs(Heroes.Creeps.campsOf(side)) do
+				if not camp.clearedAt then
+					local lv = Config.Creeps.levels[camp.level]
+					table.insert(camps, { name = lv.name, gold = camp.gold or lv.gold, rec = lv.rec })
+				end
+			end
+			-- не отстаёт — прежнее сообщение остаётся как было
+			m.messages[side] = ArmyAdvice.behind({ level = st.level, enemyLevel = foe.level, hp = hp[side], enemyHp = hp[3 - side],
+				treasury = st.treasury, nextPrice = Army.nextPrice(st), heroLevel = heroLevel, camps = camps }) or m.messages[side]
+		end
+	end
+end
+
 local function playMatch(m)
 	-- m.players уже задал runMatch: если кто-то успел выйти, его место занято ботом
 	m.phase = "battle"
@@ -1055,6 +1075,10 @@ local function playMatch(m)
 			end
 			BotHero.addXp(taker, xp)
 			BotHero.addPocket(taker, gold)
+			if not e.isGateTower and Sim.hornOpen(m, e.side) then -- пала последняя внешняя башня: это бывает раз за матч
+				m.messages[e.side] = "Внешние башни пали. Открылся Рог: он усилит все три линии."
+				m.messages[taker] = "Внешние башни врага пали. У него открылся Рог последнего рубежа."
+			end
 			m.dirty = true
 		end
 	end
@@ -1113,7 +1137,6 @@ local function playMatch(m)
 	Sim.buildBases(m)
 	Sim.startWar(m)
 	m.built = true
-	m.hornUsed = { false, false }
 	LaneDefense.setup(m, arena, {
 		Config = Config,
 		Sim = Sim,
@@ -1189,10 +1212,12 @@ local function playMatch(m)
 			m.waveInTurn = w
 			m.deadline = os.clock() + Config.Army.waveEvery
 			spawnWaves(m)
+			if w == 1 and turn > 1 and m.botDifficulty ~= "tutorial" then
+				adviseBehind(m)
+			end
 			sendState(m)
 			runFor(m, Config.Army.waveEvery)
 		end
-		Sim.turnEnd(m) -- кто сколько ходов подряд отстаёт (Рог)
 		if m.aborted or m.winner or turn == lastTurn then
 			break
 		end
@@ -1265,7 +1290,8 @@ local moving = {} -- [player] = режим: игрок уже переносит
 local startNext -- объявлено ниже
 local joinLate -- опоздавший в комнате матча встаёт на место бота (объявлено ниже)
 -- Комната матча (ROOM): кого ждём и когда всех вернут в лобби
-local room = { cfg = nil, started = false, firstAt = nil, backAt = nil }
+-- offer — кому предложено «Ещё раз» после матча с ботом, again — кто его нажал (новый матч вот-вот начнётся)
+local room = { cfg = nil, started = false, firstAt = nil, backAt = nil, offer = nil, again = nil }
 
 local function sideOf(m, player)
 	return teamSide(m, player)
@@ -1413,7 +1439,9 @@ local function roomInfo()
 		need = need,
 		here = here,
 		started = room.started,
-		backIn = room.backAt and math.max(0, math.ceil(room.backAt - os.clock())) or nil,
+		backIn = room.backAt and not room.again and math.max(0, math.ceil(room.backAt - os.clock())) or nil,
+		canAgain = room.offer ~= nil,
+		again = room.again ~= nil,
 	}
 end
 
@@ -1555,6 +1583,8 @@ local function runMatch(teams, botDifficulty, slots)
 		if p.Parent then
 			p:SetAttribute("MatchSide", nil)
 			p:SetAttribute("MatchSlot", nil)
+			p:SetAttribute("HornOpen", nil)
+			p:SetAttribute("CD_Horn", nil)
 		end
 		local party = Parties.partyOf(parties, p)
 		if party then
@@ -1596,6 +1626,7 @@ local function runMatch(teams, botDifficulty, slots)
 	end
 	sendLobby()
 	task.defer(startNext) -- арена свободна: запускаем следующих из очереди
+	return m
 end
 
 -- Забрать из очереди записи с номерами idx (по возрастанию): игроки по порядку очереди
@@ -1884,6 +1915,8 @@ local function dropFromMatch(m, player, stillOnline)
 	if player.Parent then
 		player:SetAttribute("MatchSide", nil)
 		player:SetAttribute("MatchSlot", nil)
+		player:SetAttribute("HornOpen", nil)
+		player:SetAttribute("CD_Horn", nil)
 	end
 	if #everyone(m) == 0 then
 		m.aborted = true
@@ -2102,6 +2135,21 @@ function sendBack(players, retried)
 	end)
 end
 
+-- Кому сейчас предложено «Ещё раз» (nil — никому). Метка Rematch у игрока — до какого времени сервера
+-- можно нажать: по ней кнопку показывает карточка наград (MatchRewardUI)
+local function setOffer(player)
+	if room.offer == player then
+		return
+	end
+	if room.offer then
+		room.offer:SetAttribute("Rematch", nil)
+	end
+	room.offer = player
+	if player then
+		player:SetAttribute("Rematch", workspace:GetServerTimeNow() + room.backAt - os.clock())
+	end
+end
+
 -- Действия группы, которые меняют её состав, режим или готовность (отчёт dot 106: раньше ветки
 -- проверяли перенос по-разному)
 local PARTY_ACTIONS = { invite = true, accept = true, leaveParty = true, ready = true, partyMode = true, partyRotate = true, start = true }
@@ -2179,6 +2227,13 @@ LobbyEvent.OnServerEvent:Connect(function(player, action, arg, extra)
 	elseif action == "toLobby" then
 		if ROOM and not (currentMatch and sideOf(currentMatch, player)) then
 			sendBack({ player })
+		end
+	elseif action == "again" then
+		-- «Ещё раз» после матча с ботом: предложение одно, второе нажатие уже ничего не найдёт
+		if room.offer == player and not backing[player] then
+			setOffer(nil)
+			room.again = player
+			sendLobby()
 		end
 	elseif action == "hello" then
 		sendLobby(player)
@@ -2434,25 +2489,20 @@ Heroes.onHeroDied = function(player)
 	end
 end
 
--- Рог последнего рубежа: проверка и действие
-Heroes.hornCheck = function(player)
+-- Рог последнего рубежа: это приказ армии, поэтому трубить можно и за пушкой, и пока герой ждёт возрождения
+local lastHornAt = {}
+HornEvent.OnServerEvent:Connect(function(player)
+	local now = os.clock()
+	if now - (lastHornAt[player] or 0) < 0.2 then
+		return
+	end
+	lastHornAt[player] = now
 	local m = currentMatch
-	if not m then
-		return "только в матче"
+	local side = m and m.built and teamSide(m, player)
+	if side and blowHorn(m, side, player:GetAttribute("MatchSlot")) then
+		sendState(m) -- перезарядка на кнопке сразу, а не со следующей рассылкой
 	end
-	return hornCheck(m, player)
-end
-Heroes.onHorn = function(player, lane)
-	local m = currentMatch
-	if not m or hornCheck(m, player) then
-		return false
-	end
-	local side = teamSide(m, player)
-	if side then
-		return blowHorn(m, side, lane)
-	end
-	return false
-end
+end)
 
 Heroes.onTeleport = function(player)
 	LaneDefense.leave(player)
@@ -2504,6 +2554,7 @@ Players.PlayerRemoving:Connect(function(player)
 	lastCancelAt[player] = nil
 	lastRaceAt[player] = nil
 	lastLeaveAt[player] = nil
+	lastHornAt[player] = nil
 	moving[player] = nil
 	movingAttempt[player] = nil
 	backing[player] = nil
@@ -2730,13 +2781,35 @@ local function startRoom()
 			end
 		end
 	end
-	runMatch(sides, cfg.difficulty, { per, per })
-	room.backAt = os.clock() + Modes.BACK_TO_LOBBY_AFTER
-	sendLobby()
-	while os.clock() < room.backAt do
-		task.wait(1)
-		sendLobby()
+	while true do
+		local m = runMatch(sides, cfg.difficulty, { per, per })
+		room.backAt = os.clock() + Modes.BACK_TO_LOBBY_AFTER
+		-- «Ещё раз» (решение ilias): только одиночный бой с ботом, не учебный, доигранный до конца.
+		-- Кто вышел из матча раньше, в составе уже не значится.
+		local solo = cfg.mode == "bot" and cfg.difficulty ~= "tutorial" and not m.aborted and teamOf(m, 1)[1] or nil
+		local function canStay()
+			return solo ~= nil and solo.Parent == Players and not backing[solo]
+		end
+		local sentAt = nil
+		while os.clock() < room.backAt and not room.again do
+			setOffer(canStay() and solo or nil) -- нажал «В лобби» или вышел: предложение снято
+			if not sentAt or os.clock() - sentAt >= 1 then
+				sentAt = os.clock()
+				sendLobby()
+			end
+			task.wait(0.25)
+		end
+		setOffer(nil)
+		local again = room.again ~= nil and canStay()
+		room.again = nil
+		if not again then
+			break
+		end
+		-- новый бой в этой же комнате: тот же замок, класс и сложность; прошлый отсчёт возврата снят
+		room.backAt = nil
+		sides = { { solo }, {} }
 	end
+	sendLobby()
 	sendBack(Players:GetPlayers())
 	return true
 end

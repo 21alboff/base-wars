@@ -44,6 +44,25 @@ check(short == "Спор решаете вы" and long == "При споре р�
 check(ArmyAdvice.contest(1, 2) == "Спор решит напарник" and ArmyAdvice.contest(0, 0) == "При споре берём левую", "напарник сдал больше или поровну")
 check(#A.view(Army.maxLevel() + 1, mine, foe).options == 0, "выше потолка карточек нет")
 
+-- Совет отстающему в начале хода
+do
+	local camps = { { name = "Волчья стая", gold = 14, rec = 1 }, { name = "Кабаны", gold = 20, rec = 2 }, { name = "Тролль", gold = 60, rec = 7 } }
+	local function say(o)
+		local base = { level = 3, enemyLevel = 4, hp = 0.9, enemyHp = 0.9, treasury = 10, nextPrice = 24, heroLevel = 3, camps = camps }
+		for k, v in pairs(o) do
+			base[k] = v
+		end
+		return ArmyAdvice.behind(base)
+	end
+	check(say({}) == "Враг впереди. До 4 уровня армии 14 золота, кэмп «Волчья стая» даёт 14.", tostring(say({})))
+	check(string.find(say({ treasury = 5 }), "19 золота, кэмп «Кабаны»", 1, true) ~= nil, "волков мало — зовём к кабанам")
+	check(string.find(say({ nextPrice = 90 }), "«Кабаны»", 1, true) ~= nil, "не хватает никого — самый щедрый по силам, а не тролль")
+	check(say({ enemyLevel = 3 }) == nil, "равная армия и постройки — совета нет")
+	check(say({ enemyLevel = 3, hp = 0.6 }) ~= nil, "отстал по постройкам")
+	check(say({ camps = {} }) == "Враг впереди. До 4 уровня армии 14 золота.", "лес пуст — без кэмпа")
+	check(say({ treasury = 30 }) == nil, "золота уже хватает")
+end
+
 if failed > 0 then
 	error(failed .. " проверок не прошли")
 end

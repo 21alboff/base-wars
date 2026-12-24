@@ -92,20 +92,21 @@ local late = towerDamage(function(m)
 end)
 check(math.abs(late - plain) < 1e-6, "знамя действует ограниченное время")
 
--- Рог: защитники у ворот выбранной линии, башни линии бьют сильнее две волны
+-- Рог: защитники у ворот каждой линии, все башни бьют сильнее две волны
 do
 	local m = newMatch()
 	local before = #m.units
-	Sim.horn(m, 1, 3)
-	check(#m.units == before + LD.horn.guards, "Рог ставит защитников")
-	local guards = 0
+	Sim.horn(m, 1)
+	check(#m.units == before + 3 * LD.horn.guards, "Рог ставит защитников")
+	local guards, perLane = 0, { 0, 0, 0 }
 	for _, u in ipairs(m.units) do
 		if u.guard then
 			guards += 1
-			check(u.lane == 3 and u.rank == LD.horn.guardRank and u.side == 1, "защитник на своей линии и нужного ранга")
+			perLane[u.lane] += 1
+			check(u.rank == LD.horn.guardRank and u.side == 1, "защитник своей стороны и нужного ранга")
 		end
 	end
-	check(guards == LD.horn.guards, "все защитники стоят у ворот")
+	check(guards == 3 * LD.horn.guards and perLane[1] == perLane[2] and perLane[2] == perLane[3], "защитники стоят у всех трёх ворот")
 	-- защитники не уходят от ворот без врагов
 	local g
 	for _, u in ipairs(m.units) do
@@ -118,19 +119,19 @@ do
 		Sim.step(m, 0.1)
 	end
 	check(math.abs(g.x - gx) < 1, "без врагов защитник стоит на месте")
-	-- Рог куплен посреди хода: текущая волна не в счёт, сила держится ещё две полные волны
+	-- Рог протрубил посреди хода: текущая волна не в счёт, сила держится ещё две полные волны
 	Sim.hornWave(m, 1) -- выходит первая полная волна
 	Sim.hornWave(m, 1) -- выходит вторая
-	check(m.horn[1].waves > 0, "Рог действует всю вторую полную волну")
+	check(Sim.hornOn(m, 1), "Рог действует всю вторую полную волну")
 	Sim.hornWave(m, 1) -- третья: Рог отыграл
-	check(m.horn[1].waves == 0, "после двух полных волн Рог отыграл")
+	check(not Sim.hornOn(m, 1), "после двух полных волн Рог отыграл")
 end
 
 -- Башня линии с Рогом бьёт сильнее
 local function towerShot(withHorn)
 	local m = newMatch()
 	if withHorn then
-		Sim.horn(m, 1, 2)
+		Sim.horn(m, 1)
 	end
 	m.units = {}
 	local tower = m.towers[1][2][1]
@@ -147,27 +148,43 @@ end
 local normal, horned = towerShot(false), towerShot(true)
 check(normal > 0 and math.abs(horned - normal * LD.horn.towerMult) < 1e-6, string.format("башня с Рогом бьёт сильнее: %.1f против %.1f", horned, normal))
 
--- Рог: только тому, кто отстаёт behindTurns ходов подряд, и не раньше fromTurn
+-- Рог: открывается стороне, когда пали внешние башни всех трёх линий; перезарядка у каждого места своя
 do
 	local m = Sim.newMatch()
-	m.buildingHpMult = Config.Army.buildingHpMult
 	Sim.buildBases(m)
 	Sim.startWar(m)
-	m.hornUsed = { false, false }
-	m.turn = 1
-	m.towers[1][1][1].hp *= 0.5 -- синие чуть слабее
-	Sim.turnEnd(m)
-	check(Sim.hornBlock(m, 1) ~= nil, "на 1 ходу Рога нет")
-	m.turn = 3
-	check(Sim.hornBlock(m, 1) ~= nil, "одного хода отставания мало")
-	Sim.turnEnd(m)
-	check(Sim.hornBlock(m, 1) == nil, "два хода отставания подряд — Рог можно купить")
-	check(Sim.hornBlock(m, 2) ~= nil, "впереди идущему Рог не дают")
-	m.towers[2][1][1].hp *= 0.2 -- красные просели сильнее: синие больше не отстают
-	Sim.turnEnd(m)
-	check(Sim.hornBlock(m, 1) ~= nil, "перестал отставать — счёт ходов сброшен")
-	m.hornUsed[1] = true
-	check(Sim.hornBlock(m, 1) ~= nil, "Рог один на матч")
+	local function fall(side, lane, i)
+		m.towers[side][lane][i].hp = 0
+	end
+	for lane = 1, 3 do
+		check(Sim.hornBlock(m, 1, 1, 0) ~= nil, "Рог закрыт, пока цела внешняя башня линии " .. lane)
+		fall(1, lane, 1)
+		check(not Sim.hornOpen(m, 1), "одной башни пары мало")
+		fall(1, lane, 2)
+	end
+	check(Sim.hornBlock(m, 1, 1, 0) == nil, "все внешние башни пали — Рог открыт")
+	check(Sim.hornBlock(m, 2, 1, 0) ~= nil, "у соперника внешние башни целы — Рога нет")
+	check(Sim.blowHorn(m, 2, 1, 0) ~= nil and not Sim.hornOn(m, 2), "закрытый Рог не трубит")
+
+	local cd = LD.horn.cooldown
+	check(Sim.blowHorn(m, 1, 1, 100) == nil and Sim.hornOn(m, 1), "Рог протрубил")
+	check(not Sim.hornOn(m, 2), "врага он не усиливает")
+	check(Sim.blowHorn(m, 1, 1, 100 + cd - 1) ~= nil, "до конца перезарядки второй раз нельзя")
+	check(Sim.blowHorn(m, 1, 2, 101) == nil, "у напарника своя перезарядка")
+	check(Sim.blowHorn(m, 1, 1, 100 + cd) == nil, "после перезарядки Рог снова готов")
+
+	for lane = 1, 3 do
+		fall(2, lane, 1)
+		fall(2, lane, 2)
+	end
+	check(Sim.hornBlock(m, 2, 1, 0) == nil, "Рог могут получить обе стороны")
+	for lane = 1, 3 do
+		fall(1, lane, 3)
+		fall(1, lane, 4)
+	end
+	check(Sim.hornOpen(m, 1), "пали и башни ворот — Рог остаётся")
+	m.phase = "ended"
+	check(Sim.hornBlock(m, 1, 2, 1e9) ~= nil, "после конца матча Рога нет")
 end
 
 -- Потолок дохода с леса за ход (сейчас выключен: лес — весь доход казны; проверяем на включённом)
@@ -206,7 +223,7 @@ do
 		b.dmg = 0 -- башни и Цитадель в этой проверке не стреляют
 	end
 	m.units = {}
-	Sim.horn(m, 1, 2)
+	Sim.horn(m, 1)
 	local g = liveUnits(m, 1, 2)[1]
 	-- враг во дворе прямо за стеной, а защитник стоит перед воротами снаружи
 	Sim.spawnWave(m, 2, { { class = "Spear", rank = 1, lane = 2 } }, 1, 16)

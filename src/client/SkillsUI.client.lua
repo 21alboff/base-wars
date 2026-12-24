@@ -1,10 +1,13 @@
 -- LocalScript "SkillsUI" -> StarterPlayerScripts.Client
 -- Уровень героя и умения класса.
---  * Полоска уровня: уровень, опыт до следующего, какой меч в руке.
+--  * Шар уровня (LevelOrb): жидкость поднимается с опытом, в центре уровень и опыт дробью.
 --  * Панель способностей: первая (клавиша Q), вторая (F) и пассивная. На телефоне по способности
 --    можно просто нажать. Пока способность перезаряжается, видны секунды.
---  * Когда открывается способность, всплывает выбор варианта (один раз до конца матча).
---  * На 2, 4, 6–10 уровне — три карточки усилений, берётся одна. Бой при выборе не останавливается.
+--  * Прокачка (просьба ilias 24.12): новый уровень окна не открывает, шар сияет и ждёт. Нажали на шар — светятся
+--    способности, которые можно прокачать; нажали на способность — окно с описанием и живым показом
+--    (UpgradeWindow), «Прокачать» или «Отменить». Новая способность — выбор варианта до конца матча,
+--    на 2, 4, 6–10 уровне — одно из трёх усилений. Опыт копится и без этого, бой не останавливается.
+--    Само окно открывается только в начале матча: там выбирают класс и первую способность.
 --  * Вне матча — кнопка «Класс»: выбор из трёх классов.
 -- Всё проверяет и применяет сервер (Server.Heroes, Server.Heroes.Skills); здесь только показ и нажатия.
 
@@ -12,6 +15,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
+local GuiService = game:GetService("GuiService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
@@ -62,16 +66,22 @@ end
 local gui = make("ScreenGui", { Name = "SkillsUI", ResetOnSpawn = false }, player:WaitForChild("PlayerGui"))
 local UiFit = require(script.Parent:WaitForChild("UiFit"))
 local Theme = require(script.Parent:WaitForChild("Theme")) -- рисованные иконки (Theme.Icons)
+local CooldownDial = require(script.Parent:WaitForChild("CooldownDial"))
 local HealthJuice = require(script.Parent:WaitForChild("HealthJuice")) -- плавный спад, белый кусок, дрожь, искры лечения
 local XpShow = require(script.Parent:WaitForChild("XpShow")) -- опыт с задержкой: ждёт шарики и праздник уровня
+local LiteMode = require(script.Parent:WaitForChild("LiteMode"))
+local LevelOrb = require(script.Parent:WaitForChild("LevelOrb")) -- шар уровня с жидкостью
+local UpgradeWindow = require(script.Parent:WaitForChild("UpgradeWindow")) -- окно уточнения прокачки
+local SkillFilm = require(script.Parent:WaitForChild("SkillFilm")) -- живой показ способности
 -- Окна выбора (умение A/B, класс героя) — в отдельном слое поверх всего интерфейса, в том числе
 -- кнопок боя в лобби (BattleUI с DisplayOrder 2): иначе кнопки ложились поверх карточек
 local modal = make("ScreenGui", { Name = "SkillsModal", ResetOnSpawn = false, DisplayOrder = 3 }, player:WaitForChild("PlayerGui"))
 
 ------------------------------------------------------------------
--- Полоска уровня
+-- Шар уровня
 ------------------------------------------------------------------
 local SLOT_W, SLOT_GAP = 96, 6
+local SLOT_ICON = 62 -- круглая иконка способности на компьютере, под ней название
 local BAR_W = #SLOTS * SLOT_W + (#SLOTS - 1) * SLOT_GAP
 -- На телефоне низ экрана по центру и справа заняты кнопками боя, поэтому панель стоит справа над ними:
 -- до умений тянется тот же большой палец, что жмёт «Удар».
@@ -85,40 +95,9 @@ local function at(y)
 	return UDim2.new(0.5, -BAR_W / 2, 1, y)
 end
 
-local levelFrame = make("Frame", {
-	Name = "Level",
-	Size = UDim2.fromOffset(BAR_W, 22),
-	Position = at(-128),
-	BackgroundColor3 = Color3.fromRGB(25, 25, 30),
-	BackgroundTransparency = 0.25,
-}, gui)
-make("UICorner", { CornerRadius = UDim.new(0, 6) }, levelFrame)
+local orb = LevelOrb.new(gui, Theme)
+local levelFrame = orb.frame
 XpShow.frame = levelFrame
--- белый край: опыт уже долетел, цвет его догоняет
-local levelLead = make("Frame", {
-	Name = "Lead",
-	Size = UDim2.fromScale(0, 1),
-	BackgroundColor3 = Color3.new(1, 1, 1),
-	BackgroundTransparency = 0.1,
-	BorderSizePixel = 0,
-}, levelFrame)
-make("UICorner", { CornerRadius = UDim.new(0, 6) }, levelLead)
-local levelFill = make("Frame", {
-	Size = UDim2.fromScale(0, 1),
-	BackgroundColor3 = Color3.fromRGB(120, 200, 255),
-	BackgroundTransparency = 0.35,
-	BorderSizePixel = 0,
-}, levelFrame)
-make("UICorner", { CornerRadius = UDim.new(0, 6) }, levelFill)
-local levelText = make("TextLabel", {
-	BackgroundTransparency = 1,
-	Size = UDim2.fromScale(1, 1),
-	Font = Enum.Font.GothamBold,
-	TextSize = 13,
-	TextColor3 = Color3.new(1, 1, 1),
-	TextStrokeTransparency = 0.5,
-	Text = "",
-}, levelFrame)
 
 -- Здоровье героя: красная полоса с числами над маной (решение ilias). На своей базе — пометка «лечение».
 local healthFrame = make("Frame", {
@@ -175,12 +154,6 @@ for i = 1, 9 do
 	healthCells[i]:SetAttribute("ThemeRole", "deco")
 end
 healthText.ZIndex = 3 -- числа поверх делений
-local levelIcon = barIcon(levelFrame, "star", 26)
--- свечение полной полоски перед новым уровнем
-local levelGlow = make("Frame", { Name = "Glow", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 }, levelFrame)
-make("UICorner", { CornerRadius = UDim.new(0, 6) }, levelGlow)
-local levelGlowStroke = make("UIStroke", { Color = Color3.fromRGB(255, 205, 90), Thickness = 2, Transparency = 1 }, levelGlow)
-
 local fitPlate = HealthJuice.plate(healthFrame, 2)
 -- числа бегут вместе с полоской
 local function writeHealth(share)
@@ -286,31 +259,18 @@ player:GetAttributeChangedSignal("Mana"):Connect(refreshMana)
 player:GetAttributeChangedSignal("MaxMana"):Connect(refreshMana)
 refreshMana()
 
--- Тонкая полоска опыта над здоровьем: телефон
-local function thinLevel()
-	return isTouch() and UiFit.smallJump(gui)
-end
-
+local pendingCount = 0 -- сколько усилений ждёт игрока (считает refreshPick)
+local lit = false -- способности подсвечены: нажатие на них открывает окно прокачки
 local function refreshLevel()
-	local lv = XpShow.level()
-	local sword = Levels.sword(lv)
-	local fill, lead, glow, cur, need = XpShow.bar()
-	levelFill.Size = UDim2.fromScale(math.clamp(fill, 0, 1), 1)
-	levelLead.Size = UDim2.fromScale(math.max(lead, fill), 1)
-	levelLead.Visible = lead > fill
-	if thinLevel() then
-		levelText.Text = cur and string.format("Ур. %d · %d/%d", lv, cur, need) or string.format("Ур. %d · наивысший", lv)
-	elseif cur then
-		levelText.Text = string.format("Уровень %d · опыт %d / %d · %s", lv, cur, need, sword.name)
-	else
-		levelText.Text = string.format("Уровень %d (наивысший) · %s", lv, sword.name)
-	end
-	-- светится толчками: чем ближе взрыв, тем ярче
-	local beat = glow > 0 and glow * (0.75 + 0.25 * math.sin(os.clock() * 22)) or 0
-	levelGlowStroke.Transparency = 1 - 0.9 * beat
-	levelGlowStroke.Thickness = 2 + 4 * beat
-	levelFill.BackgroundColor3 = rgb(HC[className()].color):Lerp(Color3.fromRGB(255, 225, 140), beat)
+	local _, _, _, cur, need = XpShow.bar()
+	orb.write(XpShow.level(), cur, need, pendingCount)
 end
+RunService.RenderStepped:Connect(function()
+	if levelFrame.Visible then
+		local fill, lead, beat = XpShow.bar()
+		orb.step(os.clock(), { fill = fill, lead = lead, beat = beat, color = rgb(HC[className()].color), count = pendingCount, lit = lit, calm = LiteMode.isOn() })
+	end
+end)
 
 ------------------------------------------------------------------
 -- Панель умений
@@ -323,80 +283,71 @@ local bar = make("Frame", {
 }, gui)
 
 local slotUi = {}
-for i, slot in ipairs(SLOTS) do
+for _, slot in ipairs(SLOTS) do
 	local button = make("TextButton", {
 		Name = "Slot_" .. slot, -- обучение подсвечивает кнопку способности на телефоне
-		Size = UDim2.fromOffset(SLOT_W, 96),
-		Position = UDim2.fromOffset((i - 1) * (SLOT_W + SLOT_GAP), 0),
+		Size = UDim2.fromOffset(SLOT_ICON, SLOT_ICON), -- место и размер задаёт slotShape
 		BackgroundColor3 = Color3.fromRGB(30, 30, 38),
 		BackgroundTransparency = 0.15,
 		AutoButtonColor = slot ~= "E",
 		Text = "",
 	}, bar)
-	make("UICorner", { CornerRadius = UDim.new(0, 8) }, button)
-	local stroke = make("UIStroke", { Thickness = 2, Color = Color3.fromRGB(90, 90, 110) }, button)
-	local key = make("TextLabel", {
-		BackgroundTransparency = 1,
-		Size = UDim2.new(1, -8, 0, 16),
-		Position = UDim2.fromOffset(4, 3),
-		Font = Enum.Font.GothamBold,
-		TextSize = 13,
-		TextXAlignment = Enum.TextXAlignment.Left,
+	button:SetAttribute("NoTheme", true) -- тема рисует прямоугольные кнопки, круглую иконку оформляем сами
+	make("UICorner", { CornerRadius = UDim.new(0.5, 0) }, button)
+	local stroke = make("UIStroke", { ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Thickness = 2, Color = Color3.fromRGB(90, 90, 110) }, button)
+	-- клавиша и заряды — кружки на краю иконки, цена — плашка на нижнем крае: середину занимает откат
+	local function badge(props)
+		local label = make("TextLabel", {
+			BackgroundColor3 = Color3.fromRGB(18, 18, 24),
+			BackgroundTransparency = 0.1,
+			Font = Enum.Font.GothamBold,
+			TextSize = 12,
+			Text = "",
+			ZIndex = 5,
+		}, button)
+		make("UICorner", { CornerRadius = UDim.new(0.5, 0) }, label)
+		for k, v in pairs(props) do
+			label[k] = v
+		end
+		return label
+	end
+	local key = badge({
+		Size = UDim2.fromOffset(20, 20),
+		Position = UDim2.fromOffset(-4, -4),
 		TextColor3 = Color3.fromRGB(255, 220, 120),
+		TextSize = 13,
 		Text = isTouch() and "" or (HC.keys[slot] or ""), -- на телефоне клавиш нет, жмут саму кнопку
-	}, button)
-	local rank = make("TextLabel", {
-		BackgroundTransparency = 1,
-		Size = UDim2.new(1, -8, 0, 16),
-		Position = UDim2.fromOffset(4, 3),
-		Font = Enum.Font.Gotham,
-		TextSize = 12,
-		TextXAlignment = Enum.TextXAlignment.Right,
-		TextColor3 = Color3.fromRGB(200, 200, 210),
-		Text = "",
-	}, button)
+	})
+	local rank = badge({
+		Size = UDim2.fromOffset(24, 18),
+		Position = UDim2.new(1, -20, 0, -4),
+		TextColor3 = Color3.new(1, 1, 1),
+		Visible = false,
+	})
 	local name = make("TextLabel", {
 		BackgroundTransparency = 1,
-		Size = UDim2.new(1, -8, 0, 54),
-		Position = UDim2.fromOffset(4, 20),
 		Font = Enum.Font.GothamBold,
 		TextSize = 12,
 		TextWrapped = true,
 		TextColor3 = Color3.new(1, 1, 1),
-		Text = "",
-	}, button)
-	make("UITextSizeConstraint", { MaxTextSize = 13, MinTextSize = 7 }, name) -- для иконки на телефоне
-	local sub = make("TextLabel", {
-		BackgroundTransparency = 1,
-		Size = UDim2.new(1, -8, 0, 16),
-		Position = UDim2.new(0, 4, 1, -19),
-		Font = Enum.Font.Gotham,
-		TextSize = 11,
-		TextColor3 = Color3.fromRGB(180, 180, 195),
-		Text = SLOT_TITLE[slot],
-	}, button)
-	-- картинка способности: главное на кнопке, название мелко под ней (на телефоне без названия)
-	local icon = Theme.picture(button, "SkillIcon", nil, 48)
-	local shade = make("Frame", {
-		Size = UDim2.fromScale(1, 0),
-		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.fromScale(0, 1),
-		BackgroundColor3 = Color3.new(0, 0, 0),
-		BackgroundTransparency = 0.45,
-		BorderSizePixel = 0,
-		ZIndex = 2,
-	}, button)
-	local cdText = make("TextLabel", {
-		BackgroundTransparency = 1,
-		Size = UDim2.fromScale(1, 1),
-		Font = Enum.Font.GothamBlack,
-		TextSize = 26,
-		TextColor3 = Color3.new(1, 1, 1),
 		TextStrokeTransparency = 0.3,
 		Text = "",
-		ZIndex = 3,
+		ZIndex = 2,
 	}, button)
-	slotUi[slot] = { button = button, stroke = stroke, key = key, rank = rank, name = name, sub = sub, icon = icon, shade = shade, cd = cdText }
+	make("UITextSizeConstraint", { MaxTextSize = 13, MinTextSize = 7 }, name) -- для иконки на телефоне
+	local sub = badge({
+		AnchorPoint = Vector2.new(0.5, 0),
+		Size = UDim2.fromOffset(58, 15),
+		Position = UDim2.new(0.5, 0, 1, -11),
+		Font = Enum.Font.Gotham,
+		TextSize = 11,
+		TextColor3 = Color3.fromRGB(170, 205, 255),
+		Text = SLOT_TITLE[slot],
+	})
+	-- картинка способности: главное на кнопке, название мелко под ней (на телефоне без названия)
+	local icon = Theme.picture(button, "SkillIcon", nil, 48)
+	local dial = CooldownDial.new(button, 16)
+	slotUi[slot] = { button = button, stroke = stroke, key = key, rank = rank, name = name, sub = sub, icon = icon, dial = dial }
 end
 
 -- Что сейчас в слоте: настройки навыка, ранг, выбранный вариант
@@ -408,7 +359,7 @@ local function slotInfo(slot)
 	return sk, r, v
 end
 
--- Телефон и планшет: Q и W — квадратные иконки слева от «Удара», пассивное E — значок бафа у мини-карты
+-- Телефон и планшет: Q и W — круглые иконки слева от «Удара», пассивное E — значок бафа у мини-карты
 local iconMode = false
 local refreshBuff -- задаётся ниже, у значка бафа
 
@@ -420,20 +371,20 @@ end
 -- Место картинки и надписи на кнопке. Без картинки надпись занимает всю кнопку, как раньше.
 local function layoutSlotIcon(ui, hasIcon, chosen)
 	local side = ui.button.Size.X.Offset
+	-- картинка чуть меньше круга, чтобы её углы не вылезали за край
+	local s = math.floor(side * (iconMode and not chosen and 0.6 or 0.8))
+	ui.icon.Size = UDim2.fromOffset(s, s)
 	if iconMode then
-		-- телефон: картинка почти во всю кнопку; у закрытой и невыбранной короткая надпись снизу
-		local s = chosen and side - 8 or side - 20
-		ui.icon.Size = UDim2.fromOffset(s, s)
-		ui.icon.Position = UDim2.fromOffset((side - s) / 2, chosen and 4 or 2)
+		-- телефон: у закрытой и невыбранной короткая надпись внизу круга, картинка над ней
+		ui.icon.Position = UDim2.fromOffset((side - s) / 2, chosen and (side - s) / 2 or 3)
 		ui.name.Visible = not (hasIcon and chosen)
-		ui.name.Size = hasIcon and UDim2.new(1, -4, 0, 16) or UDim2.new(1, -6, 1, -18)
-		ui.name.Position = hasIcon and UDim2.new(0, 2, 1, -18) or UDim2.fromOffset(3, 15)
+		ui.name.Size = hasIcon and UDim2.new(0.8, 0, 0, 16) or UDim2.fromScale(0.8, 0.6)
+		ui.name.Position = hasIcon and UDim2.new(0.1, 0, 1, -24) or UDim2.fromScale(0.1, 0.2)
 	else
-		ui.icon.Size = UDim2.fromOffset(50, 50)
-		ui.icon.Position = UDim2.fromOffset((side - 50) / 2, 4)
+		ui.icon.Position = UDim2.fromOffset((side - s) / 2, (side - s) / 2)
 		ui.name.Visible = true
-		ui.name.Size = hasIcon and UDim2.new(1, -6, 0, 26) or UDim2.new(1, -8, 0, 54)
-		ui.name.Position = hasIcon and UDim2.fromOffset(3, 53) or UDim2.fromOffset(4, 20)
+		ui.name.Size = UDim2.fromOffset(SLOT_W, 28)
+		ui.name.Position = UDim2.fromOffset((side - SLOT_W) / 2, side + 6)
 	end
 	ui.icon.ImageTransparency = chosen and 0 or 0.25
 end
@@ -450,9 +401,9 @@ local function refreshSlots()
 		if r <= 0 then
 			local locked = Theme.setPicture(ui.icon, "lock")
 			layoutSlotIcon(ui, locked, false)
-			ui.name.Text = locked and (iconMode and "с " .. HC.unlock[slot] .. " ур." or "откроется на " .. HC.unlock[slot] .. " уровне")
+			ui.name.Text = locked and (iconMode and "с " .. HC.unlock[slot] .. " ур." or "с " .. HC.unlock[slot] .. " уровня")
 				or iconMode and ("закрыта\nс " .. HC.unlock[slot] .. " ур.")
-				or ("закрыта: откроется на " .. HC.unlock[slot] .. " уровне героя")
+				or ("закрыта до " .. HC.unlock[slot] .. " уровня")
 			ui.name.TextColor3 = Color3.fromRGB(140, 140, 150)
 			ui.rank.Text = ""
 			ui.stroke.Color = Color3.fromRGB(70, 70, 85)
@@ -470,9 +421,11 @@ local function refreshSlots()
 			ui.rank.Text = stock and ("×" .. stock) or ""
 			ui.stroke.Color = color
 		end
+		ui.rank.Visible = ui.rank.Text ~= ""
 		local cost = sk and slot ~= "E" and (sk.mana or MANA.cost[slot]) or nil
 		-- номер способности виден по клавише в углу, под картинкой важнее цена
 		ui.sub.Text = cost and string.format("%d маны", cost) or SLOT_TITLE[slot]
+		ui.sub.Visible = not iconMode and sk ~= nil -- пока не выбрана, под картинкой и так «выберите вариант»
 	end
 	if refreshBuff then
 		refreshBuff()
@@ -495,18 +448,12 @@ RunService.RenderStepped:Connect(function()
 		local short = cost > 0 and manaNow() < cost
 		if left <= 0 and short then
 			-- перезарядка прошла, но маны не хватает: синяя тень и надпись
-			ui.shade.Size = UDim2.fromScale(1, 1)
-			ui.shade.BackgroundColor3 = Color3.fromRGB(20, 40, 120)
-			ui.cd.Text = "мана"
+			ui.dial.set(1, "мана", Color3.fromRGB(20, 40, 120))
 		elseif left > 0 then
-			ui.shade.BackgroundColor3 = Color3.new(0, 0, 0)
 			local sk, r = slotInfo(slot)
-			local total = sk and sk.cooldown and Levels.byRank(sk.cooldown, r) or left
-			ui.shade.Size = UDim2.fromScale(1, math.clamp(left / math.max(total, 0.01), 0, 1))
-			ui.cd.Text = left >= 10 and tostring(math.ceil(left)) or string.format("%.1f", left)
+			ui.dial.wait(readyAt, now, sk and sk.cooldown and Levels.byRank(sk.cooldown, r))
 		else
-			ui.shade.Size = UDim2.fromScale(1, 0)
-			ui.cd.Text = ""
+			ui.dial.set(0)
 		end
 	end
 end)
@@ -532,7 +479,11 @@ local function aimPoint(input)
 	return hit and hit.Position or nil
 end
 
+local openLit -- пока способности подсвечены, их клавиша открывает окно прокачки (ниже)
 local function useSlot(slot, input)
+	if openLit and openLit(slot) then
+		return
+	end
 	if slot == "E" then
 		return -- пассивное, работает само
 	end
@@ -565,7 +516,7 @@ UserInputService.InputBegan:Connect(function(input, processed)
 end)
 
 ------------------------------------------------------------------
--- Выбор варианта A/B, когда умение открылось
+-- Выбор класса в начале матча: три карточки
 ------------------------------------------------------------------
 local PICK_W = 3 * 200 + 4 * 8
 local pickFrame = make("Frame", {
@@ -637,36 +588,30 @@ local function cardIcon(card, clsId)
 		or card.stamina and "boot" or "star"
 end
 
--- Окно выбора показывает либо варианты способности, либо карточки усилений
-local pickSlot, pickIds = nil, {}
+-- Окно «Pick» — только класс; способности и усиления показывает UpgradeWindow
+local pickIds = {}
 -- Сколько осталось до начала боя в фазе выбора (атрибут ClassPickUntil — время сервера)
-local function pickTimer()
+local function pickLeft()
 	local untilT = workspace:GetAttribute("ClassPickUntil")
-	if not untilT or player:GetAttribute("MatchSide") == nil then
-		return ""
-	end
-	return string.format(" · бой через %d с", math.max(0, math.ceil(untilT - workspace:GetServerTimeNow())))
+	return untilT and player:GetAttribute("MatchSide") ~= nil and untilT - workspace:GetServerTimeNow() or nil
+end
+local function pickTimer()
+	local left = pickLeft()
+	return left and string.format(" · бой через %d с", math.max(0, math.ceil(left))) or ""
 end
 local VARIANTS = { "A", "B", "C" }
-local function refreshPick()
-	pickSlot, pickIds = nil, {}
+local function chosen(slot)
+	return player:GetAttribute("Skill_" .. slot)
+end
+
+local function refreshClassPick()
 	-- В начале матча сначала класс: оставить свой или сменить (раньше класс менялся только маленькой
 	-- кнопкой в лобби, и все играли магом по умолчанию). На обучении класс не спрашиваем.
 	-- открывает сервер (фаза выбора до первой волны; в учебном матче её нет)
-	local classStep = player:GetAttribute("ClassOpen") == true and player:GetAttribute("MatchSide") ~= nil and level() == 1
-	if classStep then
-		pickSlot = "class"
-	else
-		for _, slot in ipairs(SLOTS) do
-			if Levels.rank(slot, level()) > 0 and not player:GetAttribute("Skill_" .. slot) then
-				pickSlot = slot
-				break
-			end
-		end
-	end
-	local cls = HC[className()]
-	if pickSlot == "class" then
-		pickTitle.Text = "Класс героя на этот матч (сейчас: " .. cls.name .. ")" .. pickTimer()
+	local open = player:GetAttribute("ClassOpen") == true and player:GetAttribute("MatchSide") ~= nil and level() == 1
+	pickIds = {}
+	if open then
+		pickTitle.Text = "Класс героя на этот матч (сейчас: " .. HC[className()].name .. ")" .. pickTimer()
 		for i = 1, 3 do
 			local id = HC.order[i]
 			local c = id and HC[id]
@@ -674,72 +619,381 @@ local function refreshPick()
 			pickButtons[i].button.Visible = c ~= nil
 			if c then
 				local w = c.weapon
-				local mine = id == className()
-				pickButtons[i].title.Text = c.name .. (mine and " ✓" or "")
+				pickButtons[i].title.Text = c.name .. (id == className() and " ✓" or "")
 				pickButtons[i].title.TextColor3 = rgb(c.color)
 				pickIcon(pickButtons[i], Theme.ClassIcons[id])
 				pickButtons[i].note.Text = string.format("%s\n%s: %s / %s", c.role or c.bonus,
 					w and w.ranged and "посох, бьёт издалека" or (c.blade .. ", бьёт вблизи"), c.Q.A.name, c.Q.B.name)
 			end
 		end
-	elseif pickSlot then
-		local keyText = (HC.keys[pickSlot] and not isTouch()) and (" (клавиша " .. HC.keys[pickSlot] .. ")") or ""
-		pickTitle.Text = PICK_TITLE[pickSlot] .. keyText .. ": выберите одну до конца матча" .. pickTimer()
-		for i, v in ipairs(VARIANTS) do
-			local sk = cls[pickSlot][v]
-			pickIds[i] = sk and v or nil
-			pickButtons[i].button.Visible = sk ~= nil
-			if sk then
-				pickButtons[i].title.Text = sk.name
-				pickIcon(pickButtons[i], skillIcon(className(), pickSlot, v))
-				pickButtons[i].title.TextColor3 = Color3.fromRGB(255, 220, 120)
-				pickButtons[i].note.Text = sk.note or ""
-			end
+	end
+	pickFrame.Visible = open
+	return open
+end
+for i, ui in ipairs(pickButtons) do
+	ui.button.Activated:Connect(function()
+		if pickIds[i] then
+			ClassEvent:FireServer(pickIds[i])
 		end
-	else
-		local cards = Upgrades.split(player:GetAttribute("Cards"))
-		if #cards > 0 then
-			pickTitle.Text = string.format("Уровень %d: возьмите одно усиление", level())
-			for i = 1, 3 do
-				local card = cards[i] and Upgrades.card(cards[i])
-				pickIds[i] = cards[i]
-				pickButtons[i].button.Visible = card ~= nil
-				if card then
-					pickIcon(pickButtons[i], cardIcon(card, className()))
-					pickButtons[i].title.Text = Upgrades.title(card, cls, function(slot)
-						return player:GetAttribute("Skill_" .. slot)
-					end)
-					pickButtons[i].title.TextColor3 = Color3.fromRGB(255, 220, 120)
-					pickButtons[i].note.Text = Upgrades.note(card, cls, function(slot)
-						return player:GetAttribute("Skill_" .. slot)
-					end)
+	end)
+end
+
+------------------------------------------------------------------
+-- Прокачка: шар сияет → светятся способности → окно уточнения
+------------------------------------------------------------------
+-- Что ждёт игрока: { { key, slot, options } }. key — «Q», «W», «E» или id карточки, которая усиливает самого героя:
+-- своей кнопки у неё нет, и она светится отдельным кружком над шаром.
+local function demoOf(slot)
+	local v = slot and chosen(slot)
+	return v and string.format("%s.%s.%s", className(), slot, v) or "strike." .. className()
+end
+local function metaOf(slot, sk)
+	if slot == "E" then
+		return "Работает сама"
+	end
+	return string.format("%d маны · перезарядка %d с", sk.mana or MANA.cost[slot], Levels.byRank(sk.cooldown, math.max(1, Levels.rank(slot, level()))))
+end
+local function gather()
+	local out = {}
+	if player:GetAttribute("MatchSide") == nil then
+		return out
+	end
+	local clsId = className()
+	local cls = HC[clsId]
+	local bySlot = {}
+	for _, slot in ipairs(SLOTS) do
+		if Levels.rank(slot, level()) > 0 and not chosen(slot) then
+			local options = {}
+			for _, v in ipairs(VARIANTS) do
+				local sk = cls[slot][v]
+				if sk then
+					table.insert(options, { kind = "pick", slot = slot, id = v, icon = skillIcon(clsId, slot, v), name = sk.name, note = Config.SkillInfo[clsId][slot][v], short = sk.note,
+						meta = metaOf(slot, sk), demo = string.format("%s.%s.%s", clsId, slot, v) })
+				end
+			end
+			bySlot[slot] = { key = slot, slot = slot, fresh = true, options = options }
+			table.insert(out, bySlot[slot])
+		end
+	end
+	for _, id in ipairs(Upgrades.split(player:GetAttribute("Cards"))) do
+		local card = Upgrades.card(id)
+		local slot = card and (card.slot or card.needs and (card.needs.Q and "Q" or "W")) or nil
+		-- способность ещё не выбрана — сначала она, её усиления появятся следом
+		if card and not (slot and bySlot[slot] and bySlot[slot].fresh) then
+			local option = { kind = "card", id = id, icon = cardIcon(card, clsId), name = Upgrades.title(card, cls, chosen), tab = string.match(Upgrades.title(card, cls, chosen), "^([^:]+):"), note = Upgrades.note(card, cls, chosen),
+				meta = "Одно усиление за уровень", demo = demoOf(slot) }
+			if slot and bySlot[slot] then
+				table.insert(bySlot[slot].options, option)
+			else
+				local target = { key = slot or id, slot = slot, options = { option } }
+				table.insert(out, target)
+				if slot then
+					bySlot[slot] = target
 				end
 			end
 		end
 	end
-	-- в лобби окно выбора не всплывает само: оно закрывало выбор режима (замечание тестировщика);
-	-- выбор появится в начале матча
-	-- и ждёт, пока покажут новый уровень: иначе окно закрывало бы весь праздник
-	-- и ждёт, пока игрок выбирает решение армии: у того выбора идёт срок (ArmyChoosing ставит DraftUI)
-	pickFrame.Visible = next(pickIds) ~= nil and player:GetAttribute("MatchSide") ~= nil
-		and (pickSlot == "class" or not XpShow.busy() and not player:GetAttribute("ArmyChoosing"))
+	return out
 end
 
-for i, ui in ipairs(pickButtons) do
-	ui.button.Activated:Connect(function()
-		local id = pickIds[i]
-		if not id then
+local targets = {}
+local opened = nil -- key открытого окна
+local sentAt = -math.huge -- выбор отправлен, ждём ответа сервера
+local again = false -- взяли одно, а накоплено ещё: после ответа сервера способности загорятся снова
+local litUntil = 0
+local LIT_TIME = 12 -- столько секунд способности светятся без нажатия, потом снова работают как обычно
+
+-- Светящийся круг поверх кнопки способности: ловит нажатие вместо неё. host — кнопка или экран.
+local function beacon(nm, host)
+	local b = make("TextButton", { Name = nm, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, 8, 1, 8),
+		BackgroundColor3 = Color3.fromRGB(255, 214, 110), BackgroundTransparency = 0.75, AutoButtonColor = false, Text = "", Visible = false, ZIndex = 12 }, nil)
+	b:SetAttribute("ThemeRole", "deco")
+	make("UICorner", { CornerRadius = UDim.new(1, 0) }, b)
+	local s = make("UIStroke", { Color = Color3.fromRGB(255, 214, 110), Thickness = 4, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, b)
+	local plus = make("TextLabel", { Name = "Plus", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.86, 0.14), Size = UDim2.fromOffset(22, 22), BackgroundColor3 = Color3.fromRGB(56, 160, 80),
+		Font = Enum.Font.GothamBlack, TextSize = 18, TextColor3 = Color3.new(1, 1, 1), Text = "+", ZIndex = 13 }, b)
+	plus:SetAttribute("ThemeRole", "deco")
+	make("UICorner", { CornerRadius = UDim.new(1, 0) }, plus)
+	b.Parent = host
+	return { button = b, stroke = s }
+end
+local beacons = {}
+for _, slot in ipairs(SLOTS) do
+	beacons[slot] = beacon("Up_" .. slot, slotUi[slot].button)
+end
+-- усиления самого героя: до трёх кружков над шаром
+local heroUps = {}
+for i = 1, 3 do
+	local u = beacon("UpHero" .. i, gui)
+	u.button.AnchorPoint = Vector2.new(1, 1)
+	u.button.BackgroundColor3, u.button.BackgroundTransparency = Color3.fromRGB(30, 34, 58), 0.05
+	u.icon = Theme.picture(u.button, "UpIcon", nil, 0, UDim2.fromScale(0.5, 0.5), { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromScale(0.8, 0.8), ZIndex = 12 })
+	heroUps[i] = u
+end
+-- подсказка над шаром: что сделать или сколько осталось до уровня
+local orbTip = make("TextLabel", { Name = "OrbTip", AnchorPoint = Vector2.new(1, 1), BackgroundColor3 = Color3.fromRGB(25, 25, 30), BackgroundTransparency = 0.15, Font = Enum.Font.GothamBold,
+	TextSize = 13, TextWrapped = true, TextColor3 = Color3.new(1, 1, 1), Text = "", Visible = false, ZIndex = 12 }, gui)
+make("UICorner", { CornerRadius = UDim.new(0, 8) }, orbTip)
+local tipUntil = 0
+local function tell(text, seconds)
+	orbTip.Text, orbTip.Visible, tipUntil = text, true, os.clock() + seconds
+end
+
+local UP_SIZE = 50
+local placeUps -- место кружков и подсказки, задаёт раскладка
+local passiveUp -- светящийся круг на значке пассивной способности (телефон), создаётся вместе со значком
+local window
+local refreshPick
+
+local function targetOf(key)
+	for _, t in ipairs(targets) do
+		if t.key == key then
+			return t
+		end
+	end
+	return nil
+end
+
+local function openTarget(key)
+	local t = targetOf(key)
+	if not t then
+		return
+	end
+	opened = key
+	local first = key == "Q" and t.fresh
+	window.open(t.options, {
+		title = (t.fresh and PICK_TITLE[key] .. (#t.options > 1 and ": выберите одну до конца матча" or "") or "Усиление на уровне " .. level()) .. (first and pickTimer() or ""),
+		confirm = first and "Выбрать" or "Прокачать",
+		must = first,
+	})
+	orbTip.Visible = false
+end
+
+local function showLit()
+	local n = 0
+	for _, slot in ipairs(SLOTS) do
+		beacons[slot].button.Visible = lit and targetOf(slot) ~= nil
+	end
+	if passiveUp then
+		passiveUp.button.Visible = lit and targetOf("E") ~= nil
+	end
+	for _, t in ipairs(targets) do
+		-- на телефоне значок пассивной прячется, пока герой за пушкой: тогда и она светится кружком над шаром
+		local lost = t.slot == "E" and iconMode and passiveUp and not passiveUp.button.Parent.Visible
+		if (not t.slot or lost) and n < 3 then
+			n += 1
+			heroUps[n].key = t.key
+			Theme.setPicture(heroUps[n].icon, t.options[1].icon)
+			heroUps[n].button.Visible = lit
+		end
+	end
+	for i = n + 1, 3 do
+		heroUps[i].button.Visible = false
+	end
+	if placeUps then
+		placeUps(lit and n or 0)
+	end
+end
+
+local function setLit(on)
+	lit = on and #targets > 0
+	litUntil = os.clock() + LIT_TIME
+	if lit then
+		tell("Выберите, что прокачать", LIT_TIME)
+	else
+		orbTip.Visible = false
+	end
+	showLit()
+end
+
+window = UpgradeWindow.new(modal, {
+	Theme = Theme, UiFit = UiFit, Film = SkillFilm,
+	onConfirm = function(option)
+		if os.clock() - sentAt < 1.5 then
 			return
 		end
-		if pickSlot == "class" then
-			ClassEvent:FireServer(id)
-		elseif pickSlot then
-			SkillEvent:FireServer("pick", pickSlot, id)
+		sentAt = os.clock()
+		if option.kind == "pick" then
+			SkillEvent:FireServer("pick", option.slot, option.id)
 		else
-			SkillEvent:FireServer("card", id)
+			SkillEvent:FireServer("card", option.id)
+		end
+		opened = nil
+		window.close()
+		setLit(false)
+		again = true
+		refreshPick()
+		-- сервер молчит (сбой связи): шар снова зовёт к прокачке
+		task.delay(1.6, refreshPick)
+	end,
+	onCancel = function()
+		opened = nil
+		window.close()
+		setLit(true) -- обратно к подсвеченным способностям
+	end,
+})
+
+local reminded = 0
+refreshPick = function()
+	local classStep = refreshClassPick()
+	-- ответа сервера ещё нет: то, что только что взяли, второй раз не предлагаем
+	targets = os.clock() - sentAt < 1.5 and {} or gather()
+	-- сколько всего накоплено: невыбранные способности и усиления за все прошедшие уровни
+	local free = 0
+	if #targets > 0 then
+		for _, t in ipairs(targets) do
+			free += t.fresh and 1 or 0
+			for _, o in ipairs(t.options) do
+				SkillFilm.load(o.demo) -- шар уже зовёт к прокачке: показы загружаются до открытия окна
+			end
+		end
+		if player:GetAttribute("Cards") then
+			free += math.max(1, Upgrades.earned(level()) - #Upgrades.split(player:GetAttribute("Upgrades")))
+		end
+	end
+	local before = pendingCount
+	-- шар начинает звать после праздника нового уровня
+	pendingCount = XpShow.busy() and before or free
+	refreshLevel()
+	local busy = player:GetAttribute("ArmyChoosing") -- у выбора армии идёт срок: окна прокачки ждут
+	local first = targetOf("Q")
+	if classStep or busy or player:GetAttribute("MatchSide") == nil then
+		opened = nil
+		window.close()
+	elseif first and first.fresh then
+		-- первую способность выбирают в начале матча, это окно открывается само
+		if opened ~= "Q" and not XpShow.busy() then
+			openTarget("Q")
+		end
+	elseif opened and not targetOf(opened) then
+		opened = nil
+		window.close()
+	end
+	if busy or #targets == 0 then
+		if os.clock() - sentAt >= 1.5 then
+			again = false -- сервер ответил, брать больше нечего
+		end
+		if lit then
+			setLit(false)
+		else
+			showLit()
+		end
+	elseif again then
+		again = false
+		setLit(not (first and first.fresh))
+	else
+		showLit()
+	end
+	if pendingCount > before and not (first and first.fresh) and reminded < 3 and not lit then
+		reminded += 1
+		tell(isTouch() and "Новый уровень! Коснитесь шара" or "Новый уровень! Нажмите на шар или C", 6)
+	end
+end
+
+local function pressOrb()
+	if window.frame.Visible or player:GetAttribute("MatchSide") == nil or player:GetAttribute("ArmyChoosing") then
+		return
+	end
+	if pendingCount > 0 and #targets > 0 then
+		setLit(not lit)
+		return
+	end
+	local _, _, _, cur, need = XpShow.bar()
+	tell(Levels.sword(level()).name .. "\n" .. (cur and string.format("До уровня %d: %d опыта", level() + 1, need - cur) or "Наивысший уровень"), 3)
+end
+openLit = function(slot)
+	if lit and targetOf(slot) and not window.frame.Visible then
+		openTarget(slot)
+		return true
+	end
+	return false
+end
+levelFrame.Activated:Connect(function(input)
+	if not UiFit.isGestureInput(input) then
+		pressOrb()
+	end
+end)
+local function bindUp(u, keyOf)
+	u.button.Activated:Connect(function(input)
+		if lit and not UiFit.isGestureInput(input) then
+			openTarget(keyOf())
 		end
 	end)
 end
+for _, slot in ipairs(SLOTS) do
+	bindUp(beacons[slot], function()
+		return slot
+	end)
+end
+for _, u in ipairs(heroUps) do
+	bindUp(u, function()
+		return u.key
+	end)
+end
+
+-- С клавиатуры: C — шар, потом Q или F — светящаяся способность, в окне 1–3 или стрелки — карточка, Enter —
+-- «Прокачать», C — «Отменить».
+-- С геймпада: крестовина вправо — шар, дальше выбор стиком и A
+local DIGITS = { [Enum.KeyCode.One] = 1, [Enum.KeyCode.Two] = 2, [Enum.KeyCode.Three] = 3 }
+UserInputService.InputBegan:Connect(function(input, processed)
+	if processed then
+		return
+	end
+	local key = input.KeyCode
+	if key == Enum.KeyCode.C or key == Enum.KeyCode.DPadRight then
+		if window.frame.Visible then
+			window.cancel()
+		else
+			pressOrb()
+		end
+		if key == Enum.KeyCode.DPadRight and lit then
+			local t = targets[1]
+			GuiService.SelectedObject = t.slot and (t.slot == "E" and iconMode and passiveUp or beacons[t.slot]).button or heroUps[1].button
+		end
+	elseif key == Enum.KeyCode.Return and window.frame.Visible then
+		window.confirm()
+	elseif key == Enum.KeyCode.Right or key == Enum.KeyCode.Left then
+		window.move(key == Enum.KeyCode.Right and 1 or -1)
+	elseif DIGITS[key] and window.frame.Visible then
+		window.select(DIGITS[key])
+	end
+end)
+window.frame:GetPropertyChangedSignal("Visible"):Connect(function()
+	if window.frame.Visible and GuiService.SelectedObject then
+		GuiService.SelectedObject = window.first
+	elseif not window.frame.Visible and GuiService.SelectedObject and GuiService.SelectedObject:IsDescendantOf(window.frame) then
+		GuiService.SelectedObject = nil
+	end
+end)
+
+RunService.RenderStepped:Connect(function()
+	local now = os.clock()
+	if orbTip.Visible and now > tipUntil then
+		orbTip.Visible = false
+	end
+	if not lit then
+		return
+	end
+	if window.frame.Visible then
+		litUntil = now + LIT_TIME
+	elseif now > litUntil then
+		setLit(false)
+		return
+	end
+	local pulse = 0.5 + 0.5 * math.sin(now * 5)
+	local function shine(u)
+		u.stroke.Thickness, u.stroke.Transparency = 3 + 2 * pulse, 0.35 * (1 - pulse)
+	end
+	for _, slot in ipairs(SLOTS) do
+		shine(beacons[slot])
+	end
+	for _, u in ipairs(heroUps) do
+		shine(u)
+	end
+	if passiveUp then
+		shine(passiveUp)
+	end
+end)
 
 ------------------------------------------------------------------
 -- Выбор класса (только между матчами)
@@ -954,7 +1208,7 @@ do
 	end
 end
 UiFit.fit(pickFrame, { y = 0.45 })
--- Значок пассивного умения (E) на сенсорном экране: маленький квадрат справа от мини-карты.
+-- Значок пассивного умения (E) на сенсорном экране: маленький круг справа от мини-карты.
 -- Тап — подсказка с названием на 3 секунды. Пока умение закрыто или герой за пушкой — значка нет.
 local BUFF = 32
 local buff = make("TextButton", {
@@ -970,9 +1224,10 @@ local buff = make("TextButton", {
 	Text = "",
 	Visible = false,
 }, gui)
-make("UICorner", { CornerRadius = UDim.new(0, 6) }, buff)
+buff:SetAttribute("NoTheme", true)
+make("UICorner", { CornerRadius = UDim.new(0.5, 0) }, buff)
 make("UIPadding", { PaddingTop = UDim.new(0, 5), PaddingBottom = UDim.new(0, 5), PaddingLeft = UDim.new(0, 3), PaddingRight = UDim.new(0, 3) }, buff)
-local buffStroke = make("UIStroke", { Thickness = 2, Color = Color3.fromRGB(90, 90, 110) }, buff)
+local buffStroke = make("UIStroke", { ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Thickness = 2, Color = Color3.fromRGB(90, 90, 110) }, buff)
 local buffTip = make("TextLabel", {
 	Name = "PassiveTip",
 	Size = UDim2.fromOffset(190, BUFF),
@@ -1006,7 +1261,7 @@ local function initials(text)
 	return table.concat(out)
 end
 
-local buffIcon = Theme.picture(buff, "BuffIcon", nil, 0, UDim2.fromScale(0.5, 0.5), { Size = UDim2.fromScale(1.3, 1.4), AnchorPoint = Vector2.new(0.5, 0.5) })
+local buffIcon = Theme.picture(buff, "BuffIcon", nil, 0, UDim2.fromScale(0.5, 0.5), { Size = UDim2.fromScale(1.05, 1.24), AnchorPoint = Vector2.new(0.5, 0.5) })
 local tipToken = 0
 refreshBuff = function()
 	local sk, r, v = slotInfo("E")
@@ -1034,6 +1289,11 @@ local buffTap = make("TextButton", {
 	Text = "",
 	ZIndex = 2,
 }, buff)
+passiveUp = beacon("Up_Passive", buff)
+passiveUp.button.Size = UDim2.fromOffset(48, 48)
+bindUp(passiveUp, function()
+	return "E"
+end)
 buffTap.Activated:Connect(function()
 	tipToken += 1
 	local token = tipToken
@@ -1050,22 +1310,39 @@ for _, ui in pairs(slotUi) do
 	ui.icon:GetPropertyChangedSignal("IsLoaded"):Connect(refreshSlots)
 end
 
--- Иконки Q и W столбиком (Q над W) или обычные ячейки 96 с подписью в ряд
+-- Иконки Q и W столбиком (Q над W) или круги в ряд, под каждым название
 local function slotShape(icon)
-	local side = icon and UiFit.skillColumn(gui).side or SLOT_W
-	local gap = icon and UiFit.SKILL_GAP or SLOT_GAP
+	local side = icon and UiFit.skillColumn(gui).side or SLOT_ICON
+	local gap = UiFit.SKILL_GAP
 	for i, slot in ipairs(SLOTS) do
 		local ui = slotUi[slot]
 		ui.button.Size = UDim2.fromOffset(side, side)
-		ui.button.Position = icon and UDim2.fromOffset(0, (i - 1) * (side + gap)) or UDim2.fromOffset((i - 1) * (side + gap), 0)
+		ui.button.Position = icon and UDim2.fromOffset(0, (i - 1) * (side + gap)) or UDim2.fromOffset((i - 1) * (SLOT_W + SLOT_GAP) + (SLOT_W - side) / 2, 0)
 		ui.button.Visible = not (icon and slot == "E")
 		ui.sub.Visible = not icon
 		ui.key.Text = icon and "" or (HC.keys[slot] or "") -- на телефоне клавиш нет, жмут саму кнопку
+		ui.key.Visible = ui.key.Text ~= "" -- у пассивного E клавиши нет
 		ui.name.TextScaled = icon
 	end
 	bar.Size = icon and UDim2.fromOffset(side, 2 * side + gap) or UDim2.fromOffset(BAR_W, 96)
 end
 
+-- Место шара: правый край x (от доли sx ширины), низ y, диаметр. Над ним подсказка и кружки усилений героя.
+local function orbPlace(sx, x, y, d)
+	levelFrame.AnchorPoint = Vector2.new(1, 1)
+	levelFrame.Position = UDim2.new(sx, x, 1, y)
+	orb.size(d)
+	placeUps = function(count)
+		local top = y - d - 14
+		for i, u in ipairs(heroUps) do
+			u.button.Size = UDim2.fromOffset(UP_SIZE, UP_SIZE)
+			u.button.Position = UDim2.new(sx, x - (count - i) * (UP_SIZE + 10), 1, top)
+		end
+		orbTip.Size = UDim2.fromOffset(190, 38)
+		orbTip.Position = UDim2.new(sx, x, 1, count > 0 and top - UP_SIZE - 8 or top)
+	end
+	showLit()
+end
 UiFit.onResize(gui, function()
 	local touch = isTouch()
 	healthText.TextScaled = touch -- на телефоне числа во всю высоту полосы
@@ -1091,16 +1368,14 @@ UiFit.onResize(gui, function()
 	manaText.Visible = not touch -- на телефоне полоса узкая, без надписи
 	slotShape(touch)
 	UiFit.scaleTo(bar, 1)
-	UiFit.scaleTo(levelFrame, 1)
 	if not touch then
-		bar.AnchorPoint, levelFrame.AnchorPoint = Vector2.zero, Vector2.zero
-		levelFrame.Position, bar.Position = at(-128), at(-102)
-		levelFrame.Size, levelText.TextSize = UDim2.fromOffset(BAR_W, 22), 13
-		levelIcon.Size = UDim2.fromOffset(26, 26)
-		refreshLevel()
-		manaFrame.AnchorPoint, manaFrame.Position = Vector2.zero, at(-146)
+		bar.AnchorPoint, bar.Position = Vector2.zero, at(-102)
+		-- шар слева от полос и панели способностей; на узком окне слева лежит панель армии (до y -182): шар над ней
+		local narrow = UiFit.area(gui).X < 1100
+		orbPlace(0.5, -BAR_W / 2 - (narrow and 8 or 18), narrow and -192 or -72, narrow and 72 or 88)
+		manaFrame.AnchorPoint, manaFrame.Position = Vector2.zero, at(-122)
 		manaFrame.Size = UDim2.fromOffset(BAR_W, 14)
-		healthFrame.AnchorPoint, healthFrame.Position = Vector2.zero, at(-170)
+		healthFrame.AnchorPoint, healthFrame.Position = Vector2.zero, at(-148)
 		healthFrame.Size = UDim2.fromOffset(BAR_W, 20)
 		healthText.TextSize = 13
 		refreshSlots()
@@ -1133,20 +1408,8 @@ UiFit.onResize(gui, function()
 	healthFrame.AnchorPoint = Vector2.new(0, 1)
 	healthFrame.Size = UDim2.fromOffset(attack.x + attack.size - left, 22)
 	healthFrame.Position = UDim2.new(1, left, 1, -10)
-	-- полоска опыта: на телефоне тонкая, сразу над здоровьем и той же ширины (только в матче);
-	-- на планшете — над «Зельем»
-	local thin = thinLevel()
-	levelIcon.Size = thin and UDim2.fromOffset(20, 20) or UDim2.fromOffset(26, 26)
-	levelText.TextSize = thin and 11 or 13
-	if thin then
-		levelFrame.AnchorPoint = Vector2.new(0, 1)
-		levelFrame.Size = UDim2.fromOffset(healthFrame.Size.X.Offset, 14)
-		levelFrame.Position = UDim2.new(1, left, 1, -36)
-	else
-		levelFrame.AnchorPoint = Vector2.new(1, 1)
-		levelFrame.Size = UDim2.fromOffset(BAR_W, 22)
-		levelFrame.Position = UDim2.new(1, -12, 1, UiFit.touchLayout(gui).HeroPotion.y - 10)
-	end
+	-- шар уровня: слева от полосы здоровья, низом на одной линии с ней
+	orbPlace(1, left - 18, -8, UiFit.compact(gui) and 64 or 76)
 	refreshLevel()
 	refreshSlots()
 	refreshHealth()
@@ -1226,13 +1489,24 @@ local function refreshAll()
 	refreshClass()
 end
 
-for _, attr in ipairs({ "LobbyPanel", "XP", "HeroLevel", "HeroClass", "MatchSide", "Skill_Q", "Skill_W", "Skill_E", "Cards", "Stock_Q", "Stock_W", "ClassOpen" }) do
+for _, attr in ipairs({ "LobbyPanel", "XP", "HeroLevel", "HeroClass", "MatchSide", "Skill_Q", "Skill_W", "Skill_E", "Cards", "Upgrades", "Stock_Q", "Stock_W", "ClassOpen" }) do
 	player:GetAttributeChangedSignal(attr):Connect(refreshAll)
 end
+-- сервер ответил на выбор: можно брать следующее
+for _, attr in ipairs({ "Skill_Q", "Skill_W", "Skill_E", "Upgrades" }) do
+	player:GetAttributeChangedSignal(attr):Connect(function()
+		sentAt = -math.huge
+		refreshPick()
+	end)
+end
 refreshAll()
--- опыт есть только в матче: в лобби, на своей базе и на Арене полоски нет
+-- опыт есть только в матче: в лобби, на своей базе и на Арене шара нет
 local function showLevel()
 	levelFrame.Visible = player:GetAttribute("MatchSide") ~= nil
+	if not levelFrame.Visible then
+		reminded, sentAt, again = 0, -math.huge, false
+		setLit(false)
+	end
 end
 player:GetAttributeChangedSignal("MatchSide"):Connect(showLevel)
 showLevel()
@@ -1244,9 +1518,20 @@ workspace:GetAttributeChangedSignal("ClassPickUntil"):Connect(refreshPick)
 player:GetAttributeChangedSignal("ArmyChoosing"):Connect(refreshPick)
 task.spawn(function()
 	while true do
-		task.wait(0.5)
-		if workspace:GetAttribute("ClassPickUntil") ~= nil and pickFrame.Visible then
-			refreshPick()
+		task.wait(0.25)
+		if workspace:GetAttribute("ClassPickUntil") ~= nil then
+			if pickFrame.Visible then
+				refreshPick()
+			elseif opened == "Q" and window.must then
+				window.setTitle(PICK_TITLE.Q .. ": выберите одну до конца матча" .. pickTimer())
+				-- время вышло: берём ту способность, на которую игрок нажал. Не нажал ни на одну — первую
+				if (pickLeft() or 9) < 0.6 then
+					if not window.current() then
+						window.select(1)
+					end
+					window.confirm(true)
+				end
+			end
 		end
 	end
 end)

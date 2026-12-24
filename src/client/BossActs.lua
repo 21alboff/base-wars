@@ -4,7 +4,11 @@
 -- На бой не влияет: босс в это время ещё ждёт на сервере.
 --
 -- Сценка: роли по номеру существа в бою (TrialRules.Levels, pack) и камера.
---   роль = Acts.role(кадры, { each =, cues = })
+--   роль = Acts.role(кадры, { each =, cues =, len = }), len — длина сценки, если она не Acts.LEN
+--   sign — имя кистью в кадре (BossSign), секунды от начала сценки
+--   warp — сценка под музыку: { { секунда сценки, доля от выхода из ворот }, … }, между точками время идёт ровно. Удары
+--   музыки стоят на этих долях (TrialBosses.Own, tools/music/boss_themes.py). После последней точки — крупный план с именем:
+--   named = { from = секунда, roles =, shots = }, время там идёт с нуля.
 --   кадр = { время, { канал = { числа } }, ход } — канал пишется только там, где меняется: между своими кадрами он
 --   плавно идёт от числа к числу, после последнего держится, а к концу сценки сам возвращается в покой.
 --   ход: "out" — рывком и гаснет, "in" — разгоняется, "line" — ровно, иначе мягко.
@@ -17,10 +21,12 @@
 -- Перед −Z, правый бок +X, верх +Y, поворот вокруг X положительный — перед вверх. Стороны написаны для того, кто стоит
 -- слева от товарища: правого BossActs отражает сам.
 
+local Bosses = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("TrialBosses"))
+
 local Acts = {}
 local sin, cos, max, min, clamp, pi = math.sin, math.cos, math.max, math.min, math.clamp, math.pi
 
-Acts.LEN = 4.4 -- длина сценки при первой встрече, столько же держит сервер (TrialBosses.Full.act)
+Acts.LEN = 4.4 -- длина сценки, пока её не растянула музыка (warp)
 local RISE = 0.45 -- за столько до своего первого кадра канал выходит из покоя
 local BACK = 0.35 -- за столько до конца все каналы идут в покой
 
@@ -30,6 +36,8 @@ local function smooth(x)
 end
 
 local function role(keys, more)
+	more = more or {}
+	local LEN = more.len or Acts.LEN
 	local channels = {}
 	for _, k in ipairs(keys) do
 		for name, v in pairs(k[2]) do
@@ -69,14 +77,13 @@ local function role(keys, more)
 			end
 		end
 		local last = list[#list]
-		if last[1] < Acts.LEN - BACK then
-			table.insert(list, { Acts.LEN - BACK, last[2] })
+		if last[1] < LEN - BACK then
+			table.insert(list, { LEN - BACK, last[2] })
 		end
-		if last[1] < Acts.LEN then
-			table.insert(list, { Acts.LEN, rest(last[2]) })
+		if last[1] < LEN then
+			table.insert(list, { LEN, rest(last[2]) })
 		end
 	end
-	more = more or {}
 	return { channels = channels, each = more.each, cues = more.cues or {} }
 end
 
@@ -180,17 +187,34 @@ function Acts.giant(r, t, w, p)
 end
 
 -- Доля сценки: t0 — сколько секунд она идёт, short — какой кусок играет короткий показ ({ с, по }).
--- Возвращает время внутри сценки и вес; nil — не играет
+-- Возвращает время внутри сценки, вес и роли; nil — не играет
+local function scene(act, t0) -- время показа → время сценки, роли и планы: сама сценка или крупный план с именем
+	local named = act.named
+	if named and t0 >= named.from then
+		return t0 - named.from, named
+	end
+	local warp = act.warp
+	if not warp then
+		return t0, act
+	end
+	local i = 1
+	while i < #warp - 1 and t0 >= warp[i + 1][2] do
+		i += 1
+	end
+	local a, b = warp[i], warp[i + 1]
+	return a[1] + (b[1] - a[1]) * (t0 - a[2]) / (b[2] - a[2]), act
+end
 function Acts.at(act, t0, len, full)
 	if not act or t0 <= 0 or t0 >= len then
 		return nil
 	end
 	if full then
-		return t0, 1
+		local t, part = scene(act, t0)
+		return t, 1, part.roles
 	end
 	local from, to = act.short[1], act.short[2]
 	local t = from + t0 * (to - from) / len
-	return t, smooth(t0 / 0.3) * (1 - smooth((t0 - len + 0.3) / 0.3))
+	return t, smooth(t0 / 0.3) * (1 - smooth((t0 - len + 0.3) / 0.3)), act.roles
 end
 
 -- Кто в сценке отражён. order — номер существа, xs — где каждый стоит вбок от главного, в осях главного.
@@ -208,10 +232,12 @@ function Acts.mirror(act, order, xs)
 	return own > first
 end
 
--- Камера сценки: глаз, точка взгляда, угол. now — время внутри сценки, stage — место главного босса, k — его размер
+-- Камера сценки: глаз, точка взгляда, угол и ширина кадра, под которую он поставлен. now — секунда от начала сценки, stage — место главного босса, k — его размер
 function Acts.camera(act, now, stage, k, xs)
-	local shot = act.shots[1]
-	for _, other in ipairs(act.shots) do
+	local part
+	now, part = scene(act, now)
+	local shot = part.shots[1]
+	for _, other in ipairs(part.shots) do
 		shot = now >= other[1] and other or shot
 	end
 	local a = smooth((now - shot[1]) / (shot[2] - shot[1]))
@@ -220,7 +246,7 @@ function Acts.camera(act, now, stage, k, xs)
 	local function put(p)
 		return stage * Vector3.new(p[1] * (mid or k), p[2] * k, p[3] * k)
 	end
-	return put(shot.eye):Lerp(put(shot.to), a), put(shot.look), shot.fov
+	return put(shot.eye):Lerp(put(shot.to), a), put(shot.look), shot.fov, shot.wide
 end
 
 ------------------------------------------------------------------
@@ -466,45 +492,71 @@ local TURN_R = { 1.35, 0.02, -3.45, -0.96, 0.10, -0.15, 0, -1, 0 } -- посер
 local TURN_L = { -1.35, 0.02, -3.35, 0.96, 0.10, -0.15, 0, -1, 0 }
 local PUSH_R = { 1.35, 0.15, -3.75, -0.97, 0.20, 0, -0.10, 0.05, -1 } -- и вывернуты ладонями вперёд
 local PUSH_L = { -1.35, 0.15, -3.65, 0.97, 0.20, 0, 0.10, 0.05, -1 }
+local HOLD_R = { 3.5, -0.35, -0.85, 0.10, -0.25, -0.9, -1, 0, 0 } -- рука на рукояти воткнутой дубины
+local SIDE_L = { -3.3, -1.55, -0.95, 0.05, -1, -0.1, 1, 0, 0 }
+local BEAT = 0.375
+-- Всё в долях музыки (tools/music/boss_themes.py): сценка — такты с 3-го по 8-й, доля 0,375 с
 LEVELS[6] = {
-	short = { 1.35, 4.2 },
+	short = { 2.9, 8.9 },
+	-- имя: первая строка — такт 6, вторая — такт 7, вздох саксофона — такт 8
+	sign = { beat = BEAT, swing = true, rows = { 4.5, 6 }, sag = 8.3, out = 8.8, at = { 7.7, 7.9, 0.4 }, height = 1.5, tilt = 4, yaw = 0 },
 	roles = {
 		role({
-			{ 0.15, { Face = { 0.62 }, Plant = { 0 } } },
-			{ 0.42, { Plant = { 1 }, Body = { 0, -0.12, 0, -0.06, 0, -0.05 }, Face = { 0.62 }, Head = { -0.10 } }, "in" }, -- воткнул дубину
-			{ 0.55, { CurlR = { -0.85, -0.8 } } },
-			{ 0.62, { Jaw = { 0.05 }, Head = { -0.05 } } },
-			{ 0.95, { Jaw = { 0.66 }, Head = { 0.30, 0.10, 0.10 }, Face = { 1, 0.9 }, Body = { 0, 0.12, 0.05, 0.10 } } }, -- зевает
-			{ 1.25, { Jaw = { 0.70 }, Head = { 0.32, 0.05, 0.05 }, Face = { 1, 1 }, GrabL = KNIT_L, GrabR = KNIT_R, CurlL = { 0, 0, 0.3 }, CurlR = { -0.85, -0.8, 0.3 } } },
-			{ 1.55, { Jaw = { 0.06 }, Head = { -0.12, 0, 0 }, Face = { 0.50 }, Body = { 0, -0.05, 0, -0.04 }, CurlL = { 0.42, 0.5 }, CurlR = { -0.45, -0.4 }, GrabL = KNIT_L, GrabR = KNIT_R } }, -- чмокнул, пальцы в замок
-			{ 1.72, { Jaw = { 0.16 } } }, { 1.84, { GrabL = TURN_L, GrabR = TURN_R } }, { 1.86, { Jaw = { 0.02 } } },
-			{ 2.12, { GrabL = PUSH_L, GrabR = PUSH_R, Head = { 0.04, 0, 0.20 }, Body = { 0, 0.08, 0.1, 0.08 }, CurlL = { 0.42, 0.5 }, CurlR = { -0.45, -0.4 } }, "out" }, -- вывернул: хрусть
-			{ 2.42, { GrabL = PUSH_L, GrabR = PUSH_R, Head = { 0.04, 0, -0.18 }, CurlL = { 0.20, 0.2 }, CurlR = { -0.70, -0.6 } } },
-			{ 2.60, { Face = { 0.50, 0, 0, 0 }, Body = { 0, 0.08, 0.1, 0.08 } } },
-			-- поднял кисти перед лицом и перебирает пальцами
-			{ 2.92, { GrabR = { 2.15, 0.85, -2.75, -0.10, 0.98, -0.10, -0.35, 0, -1 }, GrabL = { -2.15, 0.60, -2.75, 0.10, 0.98, -0.10, 0.35, 0, -1 }, CurlL = { 0.10, 0, 0.6, 0.42 }, CurlR = { -0.67, -0.9, 0.6, 0.42 }, Head = { -0.06, 0, 0 },
+			{ 0.12, { Face = { 0.62 }, Plant = { 0 } } },
+			{ 0.375, { Plant = { 1 }, Body = { 0, -0.12, 0, -0.06, 0, -0.05 }, Face = { 0.62 }, Head = { -0.10 } }, "in" }, -- воткнул дубину
+			{ 0.52, { CurlR = { -0.85, -0.8 } } },
+			{ 0.68, { Jaw = { 0.05 }, Head = { -0.05 } } },
+			{ 1.00, { Jaw = { 0.66 }, Head = { 0.30, 0.10, 0.10 }, Face = { 1, 0.9 }, Body = { 0, 0.12, 0.05, 0.10 } } }, -- зевает вместе с саксофоном
+			{ 1.40, { Jaw = { 0.72 }, Head = { 0.33, -0.05, -0.05 }, Face = { 1, 1 }, Body = { 0, 0.14, 0.05, 0.11 } } },
+			{ 1.70, { Jaw = { 0.05 }, Head = { -0.12, 0, 0 }, Face = { 0.50 }, Body = { 0, -0.05, 0, -0.04 }, CurlL = { 0, 0, 0.3 } } },
+			{ 1.875, { Jaw = { 0.20 } }, "in" }, { 1.96, { Jaw = { 0.02 } } }, { 2.125, { Jaw = { 0.20 } }, "in" }, { 2.21, { Jaw = { 0.02 } } }, -- чмок-чмок
+			{ 1.90, { GrabL = KNIT_L, GrabR = KNIT_R } },
+			{ 2.25, { GrabL = KNIT_L, GrabR = KNIT_R, CurlL = { 0.42, 0.5 }, CurlR = { -0.45, -0.4 } }, "in" }, -- пальцы в замок
+			{ 2.62, { GrabL = TURN_L, GrabR = TURN_R, Head = { -0.12, 0, 0 } } },
+			{ 3.00, { GrabL = PUSH_L, GrabR = PUSH_R, Head = { 0.04, 0, 0.20 }, Body = { 0, 0.08, 0.1, 0.08 } }, "in" }, -- вывернул: хрусть
+			{ 3.375, { Head = { 0.04, 0, -0.18 }, Body = { 0, 0.02, 0.1, 0.04 }, CurlL = { 0.30, 0.3 }, CurlR = { -0.60, -0.5 } }, "in" }, -- хрусть
+			{ 3.625, { GrabL = PUSH_L, GrabR = PUSH_R, Head = { 0.10, 0, 0.12 }, Body = { 0, 0.12, 0.1, 0.10 }, CurlL = { 0.20, 0.2 }, CurlR = { -0.70, -0.6 } }, "in" }, -- хрусть
+			-- поднял кисти перед лицом и перебирает пальцами под пассаж
+			{ 3.92, { GrabR = { 2.15, 0.85, -2.75, -0.10, 0.98, -0.10, -0.35, 0, -1 }, GrabL = { -2.15, 0.60, -2.75, 0.10, 0.98, -0.10, 0.35, 0, -1 }, CurlL = { 0.10, 0, 0.6, 0.42 }, CurlR = { -0.67, -0.9, 0.6, 0.42 }, Head = { -0.06, 0, 0 },
 				Face = { 0.42, 0.2, 0, 0.75, 0, 0 }, Jaw = { 0 }, Body = { 0, 0, 0.05, 0.02 } } }, -- одна бровь вверх
-			{ 3.40, { GrabR = { 2.15, 0.85, -2.75, -0.10, 0.98, -0.10, -0.35, 0, -1 }, GrabL = { -2.15, 0.60, -2.75, 0.10, 0.98, -0.10, 0.35, 0, -1 }, CurlL = { 0.10, 0, 0.6, 0.42 }, CurlR = { -0.67, -0.9, 0.6, 0.42 }, Face = { 0.42, 0.2, 0, 0.75, 0.10, 0 } } },
-			{ 3.55, { Face = { 0.55, 0.5, 0, 0.5, 0, 0.55 }, Head = { 0.10, 0.12, 0.08 } } }, -- закатил глаза
-			{ 3.72, { Body = { 0, 0.06, 0, 0.05 }, Jaw = { 0.10 }, GrabR = { 2.9, 0.3, -2.4, -0.05, -0.05, -1, -0.8, 0, 0 }, GrabL = { -2.8, -0.2, -2.3, 0.05, -0.05, -1, 0.8, 0, 0 } } },
-			{ 4.00, { Body = { 0, -0.32, 0, -0.10 }, Jaw = { 0.20 }, Head = { -0.20, 0, 0.05 }, Face = { 0.62, 0, 0, 0.3, 0, -0.1 }, GrabL = { -3.2, -1.7, -0.9, 0.05, -1, -0.1, 1, 0, 0 },
-				GrabR = { 3.5, -0.35, -0.85, 0.10, -0.25, -0.9, -1, 0, 0 }, CurlL = { 0 }, CurlR = { -0.6, -0.6 }, Plant = { 1 } } }, -- вздохнул, взялся за рукоять
-			{ 4.12, { CurlR = { 0, 0 } } },
-			{ 4.40, { Plant = { 0 } } },
-		}, { each = function(t, w, want)
-			local roll = span(t, 2.7, 3.7, 0.15) * w
-			want("CurlL")[5] += t * 13 * roll
-			want("CurlR")[5] += (t * 13 + 1.5) * roll
-			local yawn = span(t, 0.8, 1.45, 0.2) * w
+			{ 4.55, { GrabR = { 2.15, 0.85, -2.75, -0.10, 0.98, -0.10, -0.35, 0, -1 }, GrabL = { -2.15, 0.60, -2.75, 0.10, 0.98, -0.10, 0.35, 0, -1 }, CurlL = { 0.10, 0, 0.6, 0.42 }, CurlR = { -0.67, -0.9, 0.6, 0.42 } } },
+			-- имя: взялся за рукоять, качает головой в долю и косится на буквы
+			{ 4.78, { GrabL = { -3.2, -0.45, -2.3, -0.6, 0, -0.8, 0.8, -0.2, -0.6 } } }, -- пальцами вперёд, иначе кисть перескочит
+			{ 5.00, { GrabR = HOLD_R, GrabL = SIDE_L, CurlR = { -0.6, -0.6 }, CurlL = { 0 }, Head = { 0, 0.05, 0 }, Face = { 0.42, 0.2, 0, 0.6, 0, 0 }, Body = { 0, -0.05, 0, 0 } } },
+			{ 5.12, { CurlR = { 0, 0 } } },
+			{ 5.90, { Head = { 0, 0.05, 0 }, Face = { 0.42, 0.2, 0, 0.6, 0, 0 } } },
+			{ 6.10, { Head = { 0, -0.34, -0.06 }, Face = { 0.18, 0.45, 0, 0.8, -0.42, 0 } }, "out" }, -- это ещё что такое
+			{ 7.30, { Head = { 0, -0.34, -0.06 }, Face = { 0.25, 0.3, 0, 0.8, -0.42, 0 } } },
+			{ 7.55, { Head = { 0.02, 0, 0 }, Face = { 0.50, 0, 0, 0.4, 0, 0 } } },
+			{ 7.95, { Head = { 0.12, 0.10, 0.08 }, Face = { 0.55, 0.5, 0, 0.5, 0, 0.55 }, Body = { 0, 0.05, 0, 0.05 }, Jaw = { 0 } } }, -- закатил глаза
+			{ 8.25, { Body = { 0, 0.10, 0, 0.06 }, Jaw = { 0.10 }, Head = { 0.12, 0.05, 0.08 } } },
+			{ 8.62, { GrabL = SIDE_L, GrabR = HOLD_R, Body = { 0, -0.32, 0, -0.10 }, Jaw = { 0.22 }, Head = { -0.20, 0, 0.05 }, Face = { 0.62, 0, 0, 0.3, 0, -0.1 }, Plant = { 1 } } }, -- вздохнул
+			{ 9.00, { Plant = { 0 } } },
+		}, { len = 9, each = function(t, w, want)
+			local roll = span(t, 3.75, 4.7, 0.15) * w
+			want("CurlL")[5] += (t - 3.75) * 2 * pi / BEAT / 1.5 * roll
+			want("CurlR")[5] += ((t - 3.75) * 2 * pi / BEAT / 1.5 + 1.5) * roll
+			local yawn = span(t, 0.8, 1.6, 0.2) * w
 			want("Head")[6] += sin(t * 9) * 0.03 * yawn
 			want("Jaw")[4] += sin(t * 17) * 0.02 * yawn
-		end, cues = { { 0.42, "plant" }, { 0.8, "groan" }, { 2.08, "crack" }, { 2.2, "crack" }, { 2.4, "crack" }, { 3.75, "sigh" } } }),
+			-- качается под музыку: кивок на каждую долю, плечи по очереди
+			local groove = span(t, 4.6, 8.1, 0.3) * w
+			local beat = t / BEAT
+			local kick = math.exp(-3.2 * (beat - math.floor(beat)))
+			local side = cos(beat * pi)
+			want("Head")[4] -= 0.17 * kick * groove
+			want("Body")[2] -= 0.13 * kick * groove
+			want("Body")[6] += 0.05 * side * groove
+			want("Head")[6] -= 0.06 * side * groove
+			want("CurlL")[1] += 0.55 * (math.floor(beat) % 2) * kick * groove -- пальцы щёлкают на слабую долю
+		end, cues = { { 0.375, "plant" }, { 3.0, "crack" }, { 3.375, "crack" }, { 3.625, "crack" } } }),
 	},
 	shots = {
-		{ 0, 1.6, eye = { -2.0, 7.2, -8.6 }, to = { -1.4, 7.4, -7.4 }, look = { 0, 7.6, -1.2 }, fov = 40 },
-		{ 1.6, 2.62, eye = { 1.8, 6.4, -12.4 }, to = { 1.4, 6.6, -11.0 }, look = { 0, 6.4, -1.6 }, fov = 42 },
-		{ 2.62, 3.5, eye = { -1.2, 7.0, -11.2 }, to = { -0.9, 7.1, -10.4 }, look = { 0, 6.9, -1.6 }, fov = 42 },
-		{ 3.5, 4.4, eye = { 1.5, 7.3, -8.0 }, to = { 1.2, 7.3, -7.3 }, look = { 0.1, 7.7, -1.4 }, fov = 40 },
+		{ 0, 2.1, eye = { -2.0, 7.2, -8.6 }, to = { -1.4, 7.4, -7.4 }, look = { 0, 7.6, -1.2 }, fov = 40 },
+		{ 2.1, 3.75, eye = { 1.8, 6.4, -12.4 }, to = { 1.4, 6.6, -11.0 }, look = { 0, 6.4, -1.6 }, fov = 42 },
+		{ 3.75, 4.5, eye = { -1.2, 7.0, -11.2 }, to = { -0.9, 7.1, -10.4 }, look = { 0, 6.9, -1.6 }, fov = 42 },
+		-- тролль справа, имя слева; wide — на узком экране угол шире, чтобы надпись влезла
+		{ 4.5, 9, eye = { 4.2, 6.9, -13.8 }, to = { 4.5, 7.1, -13.0 }, look = { 4.7, 7.1, 0 }, fov = 44, wide = 1.7 },
 	},
 }
 
@@ -641,6 +693,335 @@ LEVELS[10] = {
 		{ 2.9, 4.4, eye = { -0.9, 5.4, -12.8 }, to = { -0.8, 5.6, -11.8 }, look = { -0.2, 6.6, -1.4 }, fov = 44 },
 	},
 }
+
+------------------------------------------------------------------
+-- Крупный план с именем: босс справа, буквы ложатся слева по ноте на букву, а он живёт в долю своей музыки
+------------------------------------------------------------------
+-- beats — сколько долей идёт план; kick(b) — толчок в начале каждой доли, гаснет к следующей; sway(b) — влево-вправо, доля на сторону
+local function kick(b, every, sharp)
+	local x = b / (every or 1)
+	return math.exp(-(sharp or 3.4) * (x - math.floor(x)))
+end
+local function sway(b)
+	return cos(b * pi)
+end
+local function on(b, list, soft) -- только что ударило на одной из этих долей
+	local k = 0
+	for _, at in ipairs(list) do
+		if b >= at then
+			k = max(k, math.exp(-(soft or 3) * (b - at)))
+		end
+	end
+	return k
+end
+
+-- rows — на какой доле начинается каждая строка, sag — буквы оплывают, out — гаснут: доли от выхода из ворот, как в нотах.
+-- roles(beat, len) → роли; у each вместо секунд — доли от начала плана
+local function named(level, warp, spec)
+	local act, own = LEVELS[level], Bosses.Own[level]
+	local beat, from = own.beat, own.act[1] - own.walk[1]
+	local len = own.act[2] - own.act[1] - own.title
+	act.warp = {}
+	for i, w in ipairs(warp) do
+		act.warp[i] = { w[1], w[2] * beat - from }
+	end
+	local sign = { beat = beat, step = spec.step, swing = spec.swing, rows = {}, sag = spec.sag * beat - from, out = own.act[2] - own.act[1] - 0.2,
+		at = spec.at, height = spec.height, tilt = spec.tilt, yaw = 0 }
+	for i, b in ipairs(spec.rows) do
+		sign.rows[i] = b * beat - from
+	end
+	act.sign = sign
+	local roles = {}
+	for i, r in ipairs(spec.roles) do
+		local keys = {}
+		for n, k in ipairs(r[1]) do
+			keys[n] = { k[1] * beat, k[2], k[3] }
+		end
+		local cues = {}
+		for n, c in ipairs(r.cues or {}) do
+			cues[n] = { c[1] * beat, c[2], c[3] }
+		end
+		roles[i] = role(keys, { len = len, cues = cues, each = function(t, w, want, side)
+			local edge = smooth(t / 0.3) * (1 - smooth((t - len + 0.4) / 0.35))
+			r[2](t / beat, w * edge, want, side, t)
+		end })
+	end
+	local shot = spec.shot
+	act.named = { from = own.title, roles = roles, shots = { { 0, len, eye = shot[1], to = shot[2], look = shot[3], fov = shot[4], wide = 1.7 } } }
+end
+
+-- 1. Волк: дуэль. Лежит в засаде, смотрит исподлобья; уши и хвост отбивают галоп, на каждой строке щурится
+named(1, { { 0, 6 }, { 1.62, 10 }, { 2.12, 11 }, { 2.75, 13 }, { 4.4, 16 } }, {
+	rows = { 16, 19 }, sag = 22.5, at = { 3.35, 2.75, 0.8 }, height = 0.86, tilt = 5,
+	shot = { { 1.3, 1.5, -7.6 }, { 1.6, 1.35, -7.0 }, { 1.65, 2.3, 0 }, 46 },
+	roles = { { {
+		{ 0.6, { Body = { 0, -0.62, 0, 0.02 }, Chest = { -0.24 }, Head = { -0.10, 0 }, Ears = { -0.5 }, Jaw = { -0.12 }, Tail = { 0.2 }, Root = { -0.5, 0, 0.12 } } },
+		{ 2.8, { Head = { -0.06, 0 }, Jaw = { -0.12 } } },
+		{ 3.2, { Head = { 0.02, -0.42, -0.12 }, Ears = { 0.35 } }, "out" }, -- покосился на буквы
+		{ 5.2, { Head = { 0.02, -0.42, -0.12 }, Ears = { 0.35 }, Jaw = { -0.12 } } },
+		{ 5.7, { Head = { 0.04, 0.05, 0.10 }, Jaw = { -0.50 }, Ears = { -0.9 } }, "out" }, -- и оскалился в камеру
+		{ 7.2, { Head = { 0.04, 0.05, 0.10 }, Jaw = { -0.46 }, Body = { 0, -0.62, 0, 0.02 }, Chest = { -0.24 }, Tail = { 0.2 }, Root = { -0.5, 0, 0.12 } } },
+	}, function(b, w, want, _, t)
+		local k = kick(b)
+		want("Body")[2] -= 0.12 * k * w
+		want("Head")[4] -= 0.10 * k * w
+		want("Chest")[6] += 0.10 * sway(b) * w
+		want("Hips")[6] -= 0.10 * sway(b) * w
+		want("Tail")[5] += 0.42 * sin(b * pi) * w
+		want(math.floor(b) % 2 == 0 and "EarL" or "EarR")[5] += 0.45 * k * w -- уши по очереди
+		snarl(t, span(b, 5.5, 7.8) * w, want)
+	end, cues = { { 5.6, "snarl" } } } },
+})
+
+-- 2. Пара: танго. Держатся бок о бок лицом друг к другу, головы рубят вправо-влево разом, между ними имя
+local function dancer(first)
+	return { {
+		{ 0.5, { Root = { 1.6, 0, -0.55 }, Body = { 0, 0.05, 0, 0.06 }, Head = { 0.14, -0.30 }, Chest = { 0.08 }, Ears = { 0.2 }, Tail = { 0.45 } } },
+		{ 1.9, { Head = { 0.14, -0.30 } } }, { 2.0, { Head = { 0.14, 0.55 } }, "out" }, -- на вторую строку — резко к герою
+		{ 4.4, { Head = { 0.14, 0.55 } } }, { 4.55, { Head = { 0.20, -0.45, first and 0.15 or 0.15 } }, "out" }, -- и снова друг на друга
+		{ 6.3, { Head = { 0.20, -0.45, 0.15 } } }, { 6.5, { Head = { 0.05, 0.55, 0 }, Jaw = { -0.55 }, Ears = { -0.9 } }, "out" },
+		{ 7.3, { Root = { 1.6, 0, -0.55 }, Body = { 0, 0.05, 0, 0.06 }, Chest = { 0.08 }, Tail = { 0.45 }, Head = { 0.05, 0.55, 0 }, Jaw = { -0.5 }, Ears = { -0.9 } } },
+	}, function(b, w, want, side, t)
+		-- «медленно, медленно, быстро-быстро-медленно»: припадание и подъём лапы
+		local bar = b % 4
+		local k = on(bar, { 0, 1, 2, 3, 3.5 }, 4.5) * w
+		local lean = (math.floor(b) % 2 == 0 and 1 or -1) * kick(b, 1, 2) * w
+		want("Body")[2] -= 0.16 * k
+		want("Body")[6] += 0.10 * lean * side
+		want("Chest")[5] += 0.12 * lean * side
+		want("Hips")[5] -= 0.16 * lean * side
+		want("Tail")[5] += 0.5 * lean * side
+		local paw = want(side > 0 and "PawFR" or "PawFL") -- ближняя к соседу лапа отбивает такт
+		local up = span(bar, 2.4, 3.05, 0.2) * w
+		paw[2] += 0.75 * up
+		paw[3] -= 0.35 * up
+		snarl(t, span(b, 6.4, 7.8) * w, want)
+	end, cues = first and { { 6.45, "snarl" } } or nil }
+end
+named(2, { { 0, 6 }, { 1.12, 9 }, { 1.57, 10 }, { 2.45, 12 }, { 3.25, 14 }, { 4.4, 16 } }, {
+	rows = { 16, 18 }, sag = 22.5, at = { 6, 5.75, 1.2 }, height = 1.15, tilt = 3,
+	shot = { { 6, 1.9, -11.8 }, { 6, 1.8, -11.1 }, { 6, 3.75, 0 }, 47 },
+	roles = { dancer(true), dancer(false) },
+})
+
+-- 3. Кабан: трясёт башкой под гитары, копыто бьёт слабую долю
+local function headbang(b, w, want, side, power)
+	local k = kick(b, 1, 2.6)
+	want("Head")[4] += (0.18 - 0.52 * k) * power * w
+	want("Body")[2] -= 0.16 * k * power * w
+	want("Body")[4] -= 0.05 * k * power * w
+	want("Chest")[4] -= 0.10 * k * power * w
+	want("Jaw")[4] -= 0.28 * k * w
+	want("Head")[6] += 0.16 * sway(b) * side * w
+	want("Body")[6] += 0.05 * sway(b) * side * w
+end
+local function hoof(b, w, want, name)
+	local up = clamp(sin((b % 2 - 1) * pi), 0, 1) * w -- поднял на второй и четвёртой, ударил в следующую
+	local paw = want("Paw" .. name)
+	paw[2] += 0.7 * up
+	paw[3] -= 0.35 * up
+end
+named(3, { { 0, 8 }, { 0.45, 9 }, { 1.32, 11 }, { 1.74, 12 }, { 2.18, 13 }, { 2.5, 14 }, { 2.95, 15 }, { 3.32, 16 }, { 3.80, 18 }, { 4.4, 20 } }, {
+	rows = { 20 }, step = 1, sag = 29.5, at = { 3.9, 2.9, 1.0 }, height = 0.88, tilt = 4,
+	shot = { { 1.5, 1.6, -8.8 }, { 1.8, 1.5, -8.1 }, { 1.95, 2.45, 0 }, 46 },
+	roles = { { {
+		{ 0.6, { Root = { -0.5, 0, 0.18 }, Body = { 0, -0.2, 0, 0 }, Jaw = { -0.12 } } },
+		{ 5.6, { Head = { 0, 0 } } }, { 6, { Head = { 0.05, -0.35, 0.10 } }, "out" }, { 7.8, { Head = { 0.05, -0.35, 0.10 } } }, { 8.2, { Head = { 0.08, 0.10, 0 } } },
+		{ 11, { Root = { -0.5, 0, 0.18 }, Body = { 0, -0.2, 0, 0 }, Jaw = { -0.12 } } },
+	}, function(b, w, want, side)
+		headbang(b, w, want, side, 1)
+		hoof(b, w, want, "FL")
+	end, cues = { { 4, "snort" }, { 8, "snort" } } } },
+})
+
+-- 4. Вожак и стая: вожак гордо поднял голову, дышит с барабанами; волки по бокам по очереди запевают
+local function singer(at) -- на какой доле задирает морду
+	return { {
+		{ 0.5, { Root = { 1.4, -0.4, -0.35 }, Body = { 0, -0.35, 0, 0 }, Head = { 0.05, -0.2 }, Ears = { 0.2 }, Tail = { 0.1 } } },
+		{ at - 0.4, { Head = { -0.10, -0.2 }, Jaw = { -0.05 }, Chest = { -0.05 } } },
+		{ at + 0.25, { Head = { 0.75, 0, 0.05 }, Jaw = { -0.42 }, Chest = { 0.20 }, Body = { 0, -0.10, 0, 0.12 }, Ears = { -0.9 }, Tail = { 0.45 } }, "out" }, -- воет
+		{ at + 2.3, { Head = { 0.80, 0.08, 0 }, Jaw = { -0.38 }, Chest = { 0.22 }, Body = { 0, -0.08, 0, 0.13 }, Ears = { -0.9 }, Tail = { 0.45 } } },
+		{ at + 2.9, { Head = { 0.05, 0.15 }, Jaw = { -0.1 }, Chest = { 0 }, Body = { 0, -0.35, 0, 0 }, Ears = { 0 }, Root = { 1.4, -0.4, -0.35 } } },
+	}, function(b, w, want, side, t)
+		local howl = span(b, at, at + 2.6, 0.3) * w
+		want("Head")[5] += sin(t * 5) * 0.10 * howl
+		want("Jaw")[4] += sin(t * 23) * 0.03 * howl
+		want("Body")[2] -= 0.09 * kick(b) * w
+		want("Chest")[6] += 0.08 * sway(b) * side * w
+	end, cues = { { at, "snarl" } } }
+end
+named(4, { { 0, 6 }, { 0.95, 8 }, { 1.78, 10 }, { 2.7, 12 }, { 3.3, 13.5 }, { 4.4, 16 } }, {
+	rows = { 16, 19 }, sag = 22.5, at = { 0, 7.0, 1.6 }, height = 1.2, tilt = 3,
+	shot = { { -0.5, 1.7, -11.8 }, { 0.3, 1.6, -11.0 }, { 0, 4.2, 0 }, 51 },
+	roles = {
+		{ {
+			{ 0.5, { Body = { 0, 0.10, 0, 0.10 }, Chest = { 0.10 }, Head = { 0.12, 0 }, Ears = { 0.3 }, Tail = { 0.55 }, Root = { 0, -0.5, 0 } } },
+			{ 2.7, { Head = { 0.12, 0 } } }, { 3.1, { Head = { 0.02, 0, 0.12 }, Jaw = { -0.45 }, Ears = { -0.7 } }, "out" }, { 5.0, { Head = { 0.02, 0, 0.12 }, Jaw = { -0.45 } } },
+			{ 5.4, { Head = { 0.18, 0, 0 }, Jaw = { -0.1 }, Ears = { 0.3 } } },
+			{ 7.2, { Body = { 0, 0.10, 0, 0.10 }, Chest = { 0.10 }, Tail = { 0.55 }, Head = { 0.12, 0, 0 }, Root = { 0, -0.5, 0 } } },
+		}, function(b, w, want, side, t)
+			local k = on(b % 4, { 0, 1.5, 2, 3 }, 3.5) * w -- удары больших барабанов
+			want("Body")[2] -= 0.15 * k
+			want("Chest")[4] += 0.10 * k
+			want("Head")[4] -= 0.10 * k
+			want("Tail")[5] += 0.3 * sin(b * pi / 2) * w
+			snarl(t, span(b, 2.9, 5.2) * w, want)
+		end, cues = { { 3, "snarl" } } },
+		singer(1), singer(3.5),
+	},
+})
+
+-- 5. Голем: качает головой медленно и тяжело, на последних пяти ударах бьёт кулаками в такт
+local FIST_R, FIST_L = { 3.4, 0.15, -2.6, -0.15, 0.75, -0.6, -0.9, 0, 0.35 }, { -3.4, 0.15, -2.6, 0.15, 0.75, -0.6, 0.9, 0, 0.35 }
+named(5, { { 0, 4 }, { 0.62, 5 }, { 1.12, 6 }, { 2.62, 8 }, { 3.12, 9 }, { 3.70, 10.5 }, { 4.4, 12 } }, {
+	rows = { 12, 14 }, step = { 0.25, 0.5 }, sag = 17, at = { 8.6, 7.4, 0.6 }, height = 1.35, tilt = 2,
+	shot = { { 4.4, 5.2, -15.0 }, { 4.7, 5.0, -14.0 }, { 4.9, 6.4, 0 }, 47 },
+	roles = { { {
+		{ 0.35, { Face = { 0.1, 0, 0.8 }, CurlL = { 0.85, 1 }, CurlR = { 0.85, 1 }, Body = { 0, -0.1, 0, -0.04 }, Root = { -0.9, 0, 0.12 } } },
+		{ 1.5, { GrabL = FIST_L, GrabR = FIST_R } },
+		{ 4.2, { GrabL = FIST_L, GrabR = FIST_R, Head = { 0, 0, 0 } } },
+		{ 4.5, { Head = { 0.05, -0.35, 0 }, Face = { 0, 0.5, 0 } }, "out" }, -- глянул на своё имя
+		{ 5.2, { Head = { 0.05, -0.35, 0 }, Face = { 0, 0.5, 0.2 }, CurlL = { 0.85, 1 }, CurlR = { 0.85, 1 }, Root = { -0.9, 0, 0.12 }, Body = { 0, -0.1, 0, -0.04 } } },
+	}, function(b, w, want)
+		local k = kick(b, 1, 2.2) * w
+		want("Head")[4] += 0.10 * w - 0.38 * k
+		want("Body")[2] -= 0.16 * k
+		want("Body")[4] -= 0.05 * k
+		want("Body")[6] += 0.05 * sway(b) * w
+		local hit = on(b, { 2, 2.5, 3, 3.5, 4 }, 5) * w
+		want("Body")[2] -= 0.12 * hit
+		want("Body")[5] += (math.floor(b * 2) % 2 == 0 and 0.10 or -0.10) * hit
+	end, cues = { { 2, "crack" }, { 3, "crack" }, { 4, "thump" } } } },
+})
+
+-- 7. Два секача: пляшут под медь, один приседает на долю, другой между долями; имя посередине
+local function stomper(first)
+	return { {
+		{ 0.5, { Root = { 1.5, 0, -0.25 }, Body = { 0, -0.1, 0, 0 }, Jaw = { -0.12 }, Head = { 0.05, -0.15 } } },
+		{ 3.7, { Head = { 0.05, -0.15 } } }, { 4, { Head = { 0.12, 0.30 } }, "out" }, { 7.6, { Head = { 0.12, 0.30 } } }, { 8, { Head = { 0.02, -0.5, 0.1 } }, "out" }, -- косится на соперника
+		{ 11, { Root = { 1.5, 0, -0.25 }, Body = { 0, -0.1, 0, 0 }, Jaw = { -0.12 }, Head = { 0.02, -0.5, 0.1 } } },
+	}, function(b, w, want, side)
+		local at = first and b or b + 0.5
+		headbang(at, w, want, side, 0.55)
+		want("Body")[2] += 0.30 * math.abs(sin(at * pi)) * w -- подпрыгивает
+		want("Body")[6] += 0.12 * sin(at * pi / 2) * side * w
+		want("Hips")[5] += 0.20 * sin(at * pi / 2) * side * w
+		hoof(at, w, want, first and "FR" or "FL")
+	end, cues = first and { { 4, "snort" }, { 8, "snort" } } or { { 8.5, "snort" } } }
+end
+named(7, { { 0, 8 }, { 0.92, 10 }, { 1.70, 12 }, { 2.4, 14 }, { 3.45, 17 }, { 3.94, 18 }, { 4.4, 20 } }, {
+	rows = { 20, 24 }, step = { 1, 0.5 }, sag = 30, at = { 7, 6.3, 1.2 }, height = 1.3, tilt = 3,
+	shot = { { 7, 2.0, -13.6 }, { 7, 1.9, -12.8 }, { 7, 4.1, 0 }, 47 },
+	roles = { stomper(true), stomper(false) },
+})
+
+-- 8. Совет вожаков: вальс. Вожаки важно кивают на каждый такт, молодые волки по краям поворачивают головы за буквами
+local function boss8(first)
+	return { {
+		{ 0.6, { Root = { 1.0, 0, -0.45 }, Body = { 0, 0.05, 0, 0.06 }, Head = { 0.12, -0.15 }, Ears = { 0.1 }, Tail = { 0.5 }, Chest = { 0.06 } } },
+		{ 2.8, { Head = { 0.12, -0.15 } } }, { 3.2, { Head = { 0.10, 0.45 } } }, { 5.8, { Head = { 0.10, 0.45 } } }, -- на героя
+		{ 6.3, { Head = { -0.05, -0.35, 0.08 }, Jaw = { -0.05 } } }, -- кивнули друг другу: решено
+		{ 7.0, { Head = { 0.15, -0.35, 0.08 } } }, { 7.6, { Head = { 0.04, 0.45, 0 }, Jaw = { -0.45 }, Ears = { -0.8 } } },
+		{ 8.3, { Root = { 1.0, 0, -0.45 }, Body = { 0, 0.05, 0, 0.06 }, Tail = { 0.5 }, Chest = { 0.06 }, Head = { 0.04, 0.45, 0 }, Jaw = { -0.45 }, Ears = { -0.8 } } },
+	}, function(b, w, want, side, t)
+		local k = kick(b, 3, 4) * w
+		local turn = sin(b * pi / 3) * w * side -- такт влево, такт вправо
+		want("Body")[2] -= 0.16 * k
+		want("Head")[4] -= 0.14 * k
+		want("Body")[1] += 0.16 * turn
+		want("Body")[6] += 0.08 * turn
+		want("Chest")[5] += 0.10 * turn
+		want("Tail")[5] += 0.35 * turn
+		snarl(t, span(b, 7.4, 8.8) * w, want)
+	end, cues = first and { { 7.5, "snarl" } } or nil }
+end
+local function guard(late)
+	return { {
+		{ 0.5, { Body = { 0, -0.45, 0, 0 }, Head = { 0.02, -0.4 }, Ears = { -0.2 }, Root = { 0, -0.2, -0.3 } } },
+		{ 3 + late, { Head = { 0.10, -0.4 }, Ears = { 0.3 } } }, { 6 + late, { Head = { 0.10, 0.1 } } },
+		{ 8.3, { Body = { 0, -0.45, 0, 0 }, Head = { 0.10, 0.1 }, Ears = { 0.3 }, Root = { 0, -0.2, -0.3 } } },
+	}, function(b, w, want, side)
+		want("Body")[2] -= 0.10 * kick(b, 3, 4) * w
+		want("Tail")[5] += 0.5 * sin(b * pi / 1.5) * w * side
+	end }
+end
+named(8, { { 0, 6 }, { 0.70, 7.5 }, { 1.20, 9 }, { 1.75, 10.5 }, { 2.45, 12 }, { 3.2, 14.5 }, { 4.4, 18 } }, {
+	rows = { 18, 21 }, sag = 26, at = { 5, 7.0, 1.6 }, height = 1.35, tilt = 3,
+	shot = { { 5, 2.2, -15.6 }, { 5, 2.1, -14.8 }, { 5, 4.6, 0 }, 49 },
+	roles = { boss8(true), boss8(false), guard(0), guard(0.4) },
+})
+
+-- 9. Голем и его стая: хозяин на прогулке. Плечи и голова ходят под фанк, палец показывает на буквы; волки кивают в долю
+local function dog(late)
+	return { {
+		{ 0.5, { Body = { 0, -0.1, 0, 0 }, Head = { 0.15, 0 }, Ears = { 0.3 }, Tail = { 0.4 }, Root = { 0, -0.6, -0.2 } } },
+		{ 9.0, { Body = { 0, -0.1, 0, 0 }, Head = { 0.15, 0 }, Ears = { 0.3 }, Tail = { 0.4 }, Root = { 0, -0.6, -0.2 } } },
+	}, function(b, w, want, side)
+		local k = kick(b + late, 1, 3) * w
+		want("Head")[4] -= 0.26 * k
+		want("Head")[6] += 0.20 * sin((b + late) * pi / 2) * w * side
+		want("Body")[2] -= 0.12 * k
+		want("Hips")[5] += 0.24 * sway(b + late) * w * side
+		want("Tail")[5] += 0.7 * sway(b + late) * w * side
+	end }
+end
+named(9, { { 0, 6 }, { 1.2, 8 }, { 2.1, 10 }, { 3.2, 12 }, { 4.4, 14 } }, {
+	rows = { 14, 17 }, sag = 22.3, at = { 9.3, 7.9, 0.8 }, height = 1.25, tilt = 4,
+	shot = { { 4.6, 4.6, -16.8 }, { 5.0, 4.5, -15.8 }, { 5.4, 6.2, 0 }, 48 },
+	roles = {
+		{ {
+			{ 0.4, { Face = { 0.45, 0.2, 0, 0.4 }, CurlL = { 0.85, 0.9 }, CurlR = { 0.85, 0.9 }, Root = { -1.2, 0, 0.15 } } },
+			{ 1.2, { GrabL = { -3.3, -0.35, -2.2, 0, 0.35, -0.95, 1, 0, 0.1 }, GrabR = { 3.3, -0.35, -2.2, 0, 0.35, -0.95, -1, 0, 0.1 } } },
+			{ 2.7, { GrabR = { 3.3, -0.35, -2.2, 0, 0.35, -0.95, -1, 0, 0.1 }, CurlR = { 0.85, 0.9 }, Head = { 0, 0, 0 } } },
+			{ 3.2, { GrabR = { 3.9, 0.95, -2.7, 0.75, 0.35, -0.5, -0.5, 0.1, -0.8 }, CurlR = { -0.2, 0.7 }, Head = { 0.05, -0.38, 0 }, Face = { 0.2, 0.6, 0, 0.6 } }, "out" }, -- вот, читай
+			{ 6.6, { GrabR = { 3.9, 0.95, -2.7, 0.75, 0.35, -0.5, -0.5, 0.1, -0.8 }, CurlR = { -0.2, 0.7 }, Head = { 0.05, -0.38, 0 }, Face = { 0.2, 0.6, 0, 0.6 } } },
+			{ 7.6, { GrabR = { 3.3, -0.35, -2.2, 0, 0.35, -0.95, -1, 0, 0.1 }, CurlR = { 0.85, 0.9 }, Head = { 0.04, 0, 0 }, Face = { 0.45, 0.2, 0, 0.4 } } },
+			{ 9.0, { GrabL = { -3.3, -0.35, -2.2, 0, 0.35, -0.95, 1, 0, 0.1 }, GrabR = { 3.3, -0.35, -2.2, 0, 0.35, -0.95, -1, 0, 0.1 }, CurlL = { 0.85, 0.9 }, Root = { -1.2, 0, 0.15 } } },
+		}, function(b, w, want)
+			local k = kick(b, 1, 2.6) * w
+			local s = sin(b * pi / 2) * w -- бедро на такт, плечо против
+			want("Head")[4] += 0.05 * w - 0.20 * k
+			want("Head")[6] -= 0.14 * s
+			want("Body")[2] -= 0.18 * k
+			want("Body")[1] += 0.20 * s
+			want("Body")[6] += 0.09 * s
+			want("Body")[5] += 0.10 * sin(b * pi) * w
+		end },
+		dog(0), dog(0.5),
+	},
+})
+
+-- 10. Король: стоит, опершись на дубину, милостиво кивает, левой рукой дирижирует оркестром; кабан сзади скачет
+local REST_R = { 3.5, -0.35, -0.85, 0.10, -0.25, -0.9, -1, 0, 0 }
+named(10, { { 0, 6 }, { 0.45, 7 }, { 0.80, 8 }, { 1.50, 9 }, { 2.45, 11 }, { 3.05, 12 }, { 4.4, 14 } }, {
+	rows = { 14, 17 }, sag = 20.8, at = { 8.3, 8.4, 0.6 }, height = 1.5, tilt = 3,
+	shot = { { 4.4, 5.6, -14.6 }, { 4.6, 5.8, -13.8 }, { 4.7, 7.4, 0 }, 45 },
+	roles = {
+		{ {
+			{ 0.35, { Plant = { 1 }, Body = { 0, 0.06, 0, 0.05 }, Head = { 0.08, 0, 0 }, Face = { 0.40, 0.4 } }, "in" },
+			{ 0.6, { GrabR = REST_R, CurlR = { 0, 0 } } },
+			{ 1.0, { GrabL = { -2.9, 0.75, -2.9, 0.15, 0.85, -0.5, 0.2, -0.4, -0.9 }, CurlL = { 0.15, 0, 0.3 } } },
+			{ 2.8, { Head = { 0.08, 0, 0 } } }, { 3.3, { Head = { 0.06, -0.32, 0.06 }, Face = { 0.30, 0.5, 0, 0.7, -0.35, 0 } } }, { 5.6, { Head = { 0.06, -0.32, 0.06 } } },
+			{ 6.1, { Head = { 0.12, 0.05, 0 }, Face = { 0.55, 0.6 } } }, -- доволен
+			{ 6.9, { GrabL = { -2.9, 0.75, -2.9, 0.15, 0.85, -0.5, 0.2, -0.4, -0.9 }, GrabR = REST_R, CurlL = { 0.15, 0, 0.3 }, Body = { 0, 0.06, 0, 0.05 }, Head = { 0.12, 0.05, 0 }, Plant = { 1 } } },
+			{ 8.0, { Plant = { 0 } } },
+		}, function(b, w, want)
+			local k = kick(b, 1, 2.4) * w
+			want("Head")[4] -= 0.14 * k
+			want("Body")[2] -= 0.09 * k
+			want("Body")[6] += 0.04 * sway(b) * w
+			want("Head")[6] -= 0.06 * sway(b) * w
+			want("CurlL")[1] += 0.35 * k -- кисть отбивает долю
+		end, cues = { { 0.35, "plant" } } },
+		{ {
+			{ 0.5, { Body = { 0, -0.1, 0, 0 }, Jaw = { -0.15 }, Root = { 0, 0, 0 } } }, { 7, { Body = { 0, -0.1, 0, 0 }, Jaw = { -0.15 } } },
+		}, function(b, w, want, side)
+			headbang(b, w, want, side, 0.7)
+			want("Body")[2] += 0.35 * math.abs(sin(b * pi)) * w
+			hoof(b, w, want, "FR")
+		end },
+	},
+})
 
 Acts.Levels = LEVELS
 return Acts

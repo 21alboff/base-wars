@@ -11,7 +11,7 @@
 -- BotHero.pick(m, side, level, theirs)      — какой вариант уровня армии берёт бот (nil, если на стороне нет бота)
 -- BotHero.stop(m)                          — конец матча
 --
--- deps = { Config, Sim, Army, Geo, LaneDefense, Creeps, horn(side, lane), changed() }
+-- deps = { Config, Sim, Army, Geo, LaneDefense, Creeps, horn(side, slot) -> true, если протрубил, changed() }
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -379,14 +379,15 @@ function BotHero.start(m, side, difficulty, d, slot, hero)
 			campCleared = function(i)
 				killCamp(b, i)
 			end,
-			-- доля золота: кэмп мог бить и игрок
-			campShare = function(i)
+			-- золото боту за кэмп, который он добивает: кэмп мог бить и игрок. Делёж запоминаем, чтобы
+			-- остальные получили свои монеты из этого же расчёта
+			campGold = function(i)
 				local camp = realCamp(b, i)
 				if not camp then
-					return 1
+					return nil
 				end
-				local _, parts = deps.Creeps.botShares(camp, b)
-				return parts[b] or 0
+				camp.goldSplit = deps.Creeps.goldSplit(camp, b)
+				return camp.goldSplit.bots[b] or 0
 			end,
 			sit = function(lane)
 				local ok = deps.LaneDefense.botSit(side, lane, b.gunner)
@@ -400,8 +401,8 @@ function BotHero.start(m, side, difficulty, d, slot, hero)
 			fortify = function(lane)
 				deps.LaneDefense.botFortify(m, side, lane)
 			end,
-			horn = function(lane)
-				deps.horn(side, lane)
+			horn = function()
+				return deps.horn(side, slot)
 			end,
 			-- кэмп уже бьёт другой бот этой стороны или игрок: герои расходятся по разным кэмпам
 			taken = function(i)
@@ -574,7 +575,7 @@ function BotHero.tick(m, dt)
 			if cs.alive then
 				local camp = realCamp(b, i)
 				if camp and camp.clearedAt then
-					Brain.campGone(brain, i, camp.botParts and camp.botParts[b] or 0) -- своя доля, а не общая всех ботов
+					Brain.campGone(brain, i, camp.goldSplit and camp.goldSplit.bots[b] or 0) -- своя доля, а не общая всех ботов
 				elseif camp and camp.spawnTurn then
 					-- звери вернулись домой и вылечились: недобитый ботом кэмп снова целый
 					b.heals = b.heals or {}
@@ -599,7 +600,8 @@ function BotHero.tick(m, dt)
 			lanes = lanesView(m, side, b),
 			treasury = st and st.treasury or 0,
 			nextPrice = st and deps.Army.nextPrice(st) or nil,
-			hornAllowed = deps.Sim.hornBlock(m, side) == nil,
+			hornAllowed = deps.Sim.hornBlock(m, side, b.slot, workspace:GetServerTimeNow()) == nil,
+			hornOn = deps.Sim.hornOn(m, side),
 		})
 		-- куда встать фигуре
 		local task = brain.task

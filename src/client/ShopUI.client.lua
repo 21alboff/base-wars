@@ -31,11 +31,10 @@ local UiFit = require(script.Parent:WaitForChild("UiFit"))
 local Theme = require(script.Parent:WaitForChild("Theme")) -- рисованные иконки (Theme.Icons)
 local gui = make("ScreenGui", { Name = "ShopUI", ResetOnSpawn = false }, player:WaitForChild("PlayerGui"))
 local ROW = 46
-local HORN_LANES = 54 -- у Рога под описанием ряд кнопок линий высотой 48, под палец
 -- Высота строки по длине описания: оно показывается целиком, в одну-три строки (раньше обрезалось многоточием)
 local NOTE_LINE = 15
 local function refundOf(item)
-	return item.horn and 0 or math.floor(item.price * (GC.sellShare or 0.5))
+	return math.floor(item.price * (GC.sellShare or 0.5))
 end
 -- одно зелье из двух можно и продать, и докупить: справа две кнопки (сейчас зелье за 1 обратно не берут)
 local function twoButtons(item)
@@ -45,19 +44,13 @@ local function noteHeight(item)
 	local letters = twoButtons(item) and 24 or 36 -- столько букв точно влезает в строку описания
 	return NOTE_LINE * math.max(1, math.ceil(utf8.len(item.note) / letters))
 end
--- Кнопки линий у Рога видны, когда на него хватило, и остаются до закрытия лавки: строка не сжимается под пальцем
-local hornLanes = false
-local function hornOpen(item)
-	hornLanes = hornLanes or item.horn == true and (player:GetAttribute("Shards") or 0) >= item.price
-	return item.horn and hornLanes
-end
 -- Касание, которое не покупка: палец серии «Удара» проехал по лавке или строки только что сдвинулись
 local lockUntil = 0
 local function ignoreTap()
 	return UiFit.isGestureInput() or os.clock() < lockUntil
 end
 local function rowHeight(item)
-	return math.max(ROW, 24 + noteHeight(item) + 6) + (hornOpen(item) and HORN_LANES or 0)
+	return math.max(ROW, 24 + noteHeight(item) + 6)
 end
 local HEAD = 60 -- заголовок, валюта и закрытие стоят на месте, список под ними прокручивается
 -- Выше окно не растёт, дальше список прокручивается. На низком экране предел — сама высота экрана
@@ -140,7 +133,7 @@ local list = make("ScrollingFrame", {
 UiFit.fit(panel)
 
 local rows = {}
-local BUY, WAIT, LANE = Color3.fromRGB(46, 140, 80), Color3.fromRGB(60, 56, 68), Color3.fromRGB(150, 70, 50)
+local BUY, WAIT = Color3.fromRGB(46, 140, 80), Color3.fromRGB(60, 56, 68)
 for i, item in ipairs(GC.items) do
 	local b = make("Frame", {
 		Name = "Row_" .. item.id,
@@ -151,7 +144,7 @@ for i, item in ipairs(GC.items) do
 	}, list)
 	make("UICorner", { CornerRadius = UDim.new(0, 6) }, b)
 	-- картинка товара слева; нет картинки — надписи от края, как раньше
-	local pic = Theme.picture(b, "ItemIcon", item.id == "potion" and "potion" or item.horn and "horn" or "item_" .. item.id, 42, UDim2.fromOffset(4, 2))
+	local pic = Theme.picture(b, "ItemIcon", item.id == "potion" and "potion" or "item_" .. item.id, 42, UDim2.fromOffset(4, 2))
 	local tx = pic.Visible and 50 or 10
 	local name = make("TextLabel", {
 		BackgroundTransparency = 1,
@@ -176,7 +169,7 @@ for i, item in ipairs(GC.items) do
 		TextYAlignment = Enum.TextYAlignment.Top,
 		TextWrapped = true,
 	}, b)
-	-- кнопка с ценой, 84×44 под палец. У Рога покупают кнопки линий, тут только цена
+	-- кнопка с ценой, 84×44 под палец
 	local buy = make("TextButton", {
 		Name = "Buy",
 		Size = UDim2.fromOffset(84, 44),
@@ -189,37 +182,12 @@ for i, item in ipairs(GC.items) do
 		ZIndex = 3,
 	}, b)
 	make("UICorner", { CornerRadius = UDim.new(0, 4) }, buy)
-	local lanes = {}
-	if item.horn then
-		-- Рог: сначала выбрать линию. Кнопки линий отдельным рядом под описанием, высотой 48 и с зазором 8:
-		-- на телефоне в них попадает палец
-		for place, text in ipairs(Config.LaneNames) do
-			local lb = make("TextButton", {
-				Size = UDim2.new(1 / 3, -12, 0, 48),
-				Position = UDim2.new((place - 1) / 3, place == 1 and 8 or 4, 1, -HORN_LANES),
-				BackgroundColor3 = LANE,
-				Font = Enum.Font.GothamBold,
-				TextSize = 15,
-				TextColor3 = Color3.new(1, 1, 1),
-				Text = text,
-			}, b)
-			make("UICorner", { CornerRadius = UDim.new(0, 4) }, lb)
-			lanes[place] = lb
-			lb.MouseButton1Click:Connect(function()
-				if ignoreTap() then
-					return
-				end
-				ShopEvent:FireServer(item.id, Config.lanePlace(place, player:GetAttribute("MatchSide")))
-			end)
+	buy.MouseButton1Click:Connect(function()
+		if ignoreTap() then
+			return
 		end
-	else
-		buy.MouseButton1Click:Connect(function()
-			if ignoreTap() then
-				return
-			end
-			ShopEvent:FireServer(item.id)
-		end)
-	end
+		ShopEvent:FireServer(item.id)
+	end)
 	-- Продажа за полцены: кнопка на месте цены, 84×44 под палец
 	local refund = refundOf(item)
 	local sell = nil
@@ -245,7 +213,7 @@ for i, item in ipairs(GC.items) do
 			SoundBank.ui("Buy")
 		end)
 	end
-	rows[i] = { index = i, frame = b, name = name, buy = buy, lanes = lanes, item = item, sell = sell }
+	rows[i] = { index = i, frame = b, name = name, buy = buy, item = item, sell = sell }
 end
 
 local function owned(item)
@@ -255,17 +223,17 @@ local function owned(item)
 	return player:GetAttribute("Item_" .. item.id) == true
 end
 
--- Порядок строк: хватает реликвий (Рог первым), ещё не хватает, уже куплено. Внутри группы от ранних к поздним.
+-- Порядок строк: хватает реликвий, ещё не хватает, уже куплено. Внутри группы от ранних к поздним.
 local order = {}
 local function sortRows()
 	local shards = player:GetAttribute("Shards") or 0
 	local function group(r)
 		if not r.item.stack and owned(r.item) then
-			return 4
-		elseif shards < r.item.price then
 			return 3
+		elseif shards < r.item.price then
+			return 2
 		end
-		return r.item.horn and 1 or 2
+		return 1
 	end
 	order = table.clone(rows)
 	table.sort(order, function(a, b)
@@ -275,16 +243,6 @@ local function sortRows()
 		end
 		return a.index < b.index
 	end)
-end
-
--- Рог стал доступен при открытой лавке: он встаёт в конец списка, остальные строки не сдвигаются
-local function hornToEnd()
-	for i, r in ipairs(order) do
-		if r.item.horn then
-			table.insert(order, table.remove(order, i))
-			return
-		end
-	end
 end
 
 local function refresh()
@@ -299,7 +257,7 @@ local function refresh()
 	-- только зелья и предметы своего класса, по порядку от ранних к поздним
 	local y, moved = 0, false
 	for _, r in ipairs(order) do
-		local show = (not r.item.class or r.item.class == classOf()) and (not r.item.horn or player:GetAttribute("HornReady") == true)
+		local show = not r.item.class or r.item.class == classOf()
 		r.frame.Visible = show
 		if show then
 			moved = moved or r.frame.Position.Y.Offset ~= y
@@ -316,7 +274,7 @@ local function refresh()
 	for _, r in ipairs(rows) do
 		local have = owned(r.item)
 		local afford = shards >= r.item.price
-		local full = not r.item.stack and not r.item.horn and not have and carried >= GC.maxItems
+		local full = not r.item.stack and not have and carried >= GC.maxItems
 		r.frame.BackgroundColor3 = have and Color3.fromRGB(45, 70, 50)
 			or (afford and Color3.fromRGB(70, 52, 84) or Color3.fromRGB(48, 42, 52))
 		r.buy.Visible = not have or r.item.stack ~= nil
@@ -326,15 +284,10 @@ local function refresh()
 		r.buy.Text = have and "Полно"
 			or full and "Мест нет\n" .. carried .. " из " .. GC.maxItems
 			or not afford and "Не хватает\n" .. r.item.price - shards
-			or r.item.horn and "Цена\n" .. r.item.price
 			or "Купить\nза " .. r.item.price
-		local can = afford and not full and not have and not r.item.horn
+		local can = afford and not full and not have
 		r.buy.BackgroundColor3 = can and BUY or WAIT
 		r.buy.AutoButtonColor = can
-		for _, lane in ipairs(r.lanes) do
-			lane.Visible = hornLanes
-			lane.BackgroundColor3 = afford and LANE or WAIT
-		end
 		if r.sell then
 			-- продать можно то, что есть: предмет или хотя бы одно зелье
 			r.sell.Visible = r.item.stack and (player:GetAttribute("Potions") or 0) > 0 or (not r.item.stack and have)
@@ -348,12 +301,6 @@ player:GetAttributeChangedSignal("Shards"):Connect(refresh)
 gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(refresh) -- повернули телефон: окно заново по высоте экрана
 player:GetAttributeChangedSignal("Potions"):Connect(refresh)
 player:GetAttributeChangedSignal("HeroClass"):Connect(refresh)
-player:GetAttributeChangedSignal("HornReady"):Connect(function()
-	if panel.Visible then
-		hornToEnd()
-	end
-	refresh()
-end)
 for _, item in ipairs(GC.items) do
 	player:GetAttributeChangedSignal("Item_" .. item.id):Connect(refresh)
 end
@@ -396,7 +343,7 @@ ProximityPromptService.PromptTriggered:Connect(function(prompt, who)
 	end
 	openSide = prompt:GetAttribute("Side")
 	title.Text = "Лавка гоблина"
-	hornLanes, lockUntil = false, 0
+	lockUntil = 0
 	sortRows()
 	refresh()
 	list.CanvasPosition = Vector2.zero -- каждый раз с начала списка

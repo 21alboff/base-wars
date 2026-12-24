@@ -2045,7 +2045,14 @@ if SCENARIO == "lobby" then
 	early.Parent = workspace
 	C.Character = early
 
+	local BattleSim = require("BattleSim") -- бой сервера: проверке Рога нужно открыть его без сноса башен
+	local newSim, SERVER_SIM = BattleSim.new, nil
+	BattleSim.new = function(...)
+		SERVER_SIM = newSim(...)
+		return SERVER_SIM
+	end
 	require("BattleServer")
+	BattleSim.new = newSim
 	HD.loadAssets = loadAssets
 	assert(spawnFirst, "лобби: точки появления нет до загрузки мира — игрок встанет на поле боя")
 	assert(Visuals.inLobby(earlyRoot.Position), "лобби: появившийся на поле боя не возвращён в замок-лобби")
@@ -2269,6 +2276,66 @@ if SCENARIO == "lobby" then
 				AttackEv:__fire(A, "light", { live }, {})
 				check(string.format("посох мага бьёт с 20 стадов (%.0f -> %.0f)", before, c.hum.Health), c.hum.Health < before)
 			end
+			local wasClock = clock -- время матча этой проверкой не сдвигаем
+			-- посох задевает двоих, третьим ударом троих: наблюдателям идёт один заряд и точки остальных задетых
+			local pack = {}
+			for _, ch in ipairs(workspace:FindFirstChild("Creeps"):GetChildren()) do
+				local cc = Creeps.get(ch)
+				if cc and #pack < 3 then
+					table.insert(pack, { model = ch, c = cc, cf = cc.root.CFrame, hp = cc.hum.Health, max = cc.hum.MaxHealth })
+				end
+			end
+			check("для веера посоха нашлись три моба", #pack == 3)
+			local base = root.Position
+			root.CFrame = CFrame.lookAt(base, base + Vector3.new(1, 0, 0))
+			root.AssemblyLinearVelocity = Vector3.zero
+			local list = {}
+			for i, w in ipairs(pack) do
+				w.c.root.CFrame = CFrame.new(base + Vector3.new(5 + 2 * i, 0, i - 2))
+				w.c.hum.MaxHealth, w.c.hum.Health = 1e6, 1e6
+				list[i] = w.model
+			end
+			A:SetAttribute("HeroClass", "mage")
+			clock += 2
+			for swing, hits in ipairs({ 2, 2, 3 }) do
+				local from, hp = #__FIRED, {}
+				for i, w in ipairs(pack) do
+					hp[i] = w.c.hum.Health
+				end
+				AttackEv:__fire(A, "light", list, {})
+				local shots, own, forks, aimed = {}, 0, nil, true
+				for i = from + 1, #__FIRED do
+					local f = __FIRED[i]
+					if f.remote == "StaffBolt" and f.player == A then
+						own += 1
+					elseif f.remote == "StaffBolt" then
+						shots[f.player] = (shots[f.player] or 0) + 1
+						forks = f.args[5]
+						aimed = aimed and f.args[1] == A and typeof(f.args[3]) == "Vector3" and (f.args[3] - pack[1].c.root.Position).Magnitude < 3
+							and f.args[4] == (swing == 3)
+					end
+				end
+				local hurt = 0
+				for i, w in ipairs(pack) do
+					hurt += w.c.hum.Health < hp[i] and 1 or 0
+				end
+				local once = next(shots) ~= nil
+				for _, n in pairs(shots) do
+					once = once and n == 1
+				end
+				check("посох, удар " .. swing .. ": задето " .. hurt .. " из " .. hits, hurt == hits)
+				check("посох, удар " .. swing .. ": наблюдателю один заряд в ближнего, стрелку ничего", once and own == 0 and aimed)
+				local near = type(forks) == "table" and #forks == hits - 1
+				for i, p in ipairs(near and forks or {}) do
+					near = near and (p - pack[i + 1].c.root.Position).Magnitude < 3
+				end
+				check("посох, удар " .. swing .. ": нити идут к остальным задетым", near)
+				clock += require("Config").Hero.light.time + 0.05
+			end
+			for _, w in ipairs(pack) do
+				w.c.root.CFrame, w.c.hum.MaxHealth, w.c.hum.Health = w.cf, w.max, w.hp
+			end
+			clock = wasClock
 		end
 		do
 			-- мана: без маны способность не срабатывает, перезарядка не начинается
@@ -2480,7 +2547,7 @@ if SCENARIO == "lobby" then
 			check(string.format("продажа вернула половину цены (%s, +%s из %d)", tostring(why), tostring(refund), item.price),
 				why == nil and refund == math.floor(item.price / 2) and A:GetAttribute("Shards") == refund and A:GetAttribute("Item_" .. item.id) == nil)
 			check("второй раз то же не продать", Heroes.sell(A, item.id) ~= nil and A:GetAttribute("Shards") == refund)
-			check("Рог не продаётся", Heroes.sell(A, "horn") ~= nil)
+			check("Рога в лавке больше нет", Heroes.buy(A, "horn") ~= nil)
 			A:SetAttribute("Shards", 0)
 			Heroes.applyStats(A)
 			root.CFrame = was
@@ -2600,7 +2667,32 @@ if SCENARIO == "lobby" then
 			local want = math.min(before, Lv.byRank(Cfg.HeroClasses.mage.W.B.hits, r) * base * 1.2 * Cfg.HeroLevels.soldierMult)
 			check(string.format("стрела по солдату сняла %.0f из ожидаемых %.0f (вполсилы)", before - after, want), math.abs((before - after) - want) < 1)
 		end
-		check("Рог на 1 ходу не дают", Heroes.hornCheck(A) ~= nil)
+		do
+			-- Рог: запрос клиента, пока он закрыт, ничего не делает; открыт — трубит один раз и уходит на перезарядку
+			local horn = game:GetService("ReplicatedStorage"):FindFirstChild("BattleRemotes").Horn.OnServerEvent
+			local Sim, side, realClock = SERVER_SIM, A:GetAttribute("MatchSide"), os.clock
+			local later = 0
+			os.clock = function()
+				return realClock() + later
+			end
+			local function ask()
+				later += 1
+				horn:__fire(A)
+				return A:GetAttribute("CD_Horn")
+			end
+			check("закрытый Рог по запросу клиента не трубит", ask() == nil and A:GetAttribute("HornOpen") == nil)
+			local keep = Sim.hornOpen
+			Sim.hornOpen = function(_, s)
+				return s == side
+			end
+			local ready = ask()
+			check("открытый Рог протрубил, перезарядка пошла", ready ~= nil and A:GetAttribute("HornOpen") == true
+				and math.abs(ready - workspace:GetServerTimeNow() - require("Config").LaneDefense.horn.cooldown) < 5)
+			check("своей стороне пришло сообщение", string.find(last("State", A).message, "Рог протрубил", 1, true) ~= nil)
+			check("второй раз до конца перезарядки не трубит", ask() == ready)
+			Sim.hornOpen = keep
+			os.clock = realClock
+		end
 		do
 			-- передышка: ворота закрыты, герой вне базы возвращается к своему алтарю
 			local hb = game:GetService("RunService").Heartbeat
@@ -2748,6 +2840,16 @@ if SCENARIO == "lobby" then
 		check("бот зачистил свои кэмпы в мире (" .. cleared .. ")", cleared >= 1)
 		check("кэмпы, зачищенные ботом, в мире пусты", match)
 	end)
+	at(150, function()
+		require("BotHero").brain(2).hooks.deposit(40) -- бот уходит вперёд по армии: Аня отстаёт к началу 2 хода
+	end)
+	at(200, function()
+		local s = last("State", A)
+		check(string.format("отставшей Ане в начале хода сказали, сколько золота до усиления (армия %d против %d: %s)",
+			s.army.level, s.enemyArmyLevel, tostring(s.message)),
+			s.turn == 2 and s.army.level < s.enemyArmyLevel and string.find(s.message, "Враг впереди. До 3 уровня армии", 1, true) ~= nil
+				and string.find(s.message, "кэмп «", 1, true) ~= nil)
+	end)
 	at(250, function()
 		local bot = workspace:FindFirstChild("BotHero2")
 		local brain = require("BotHero").brain(2)
@@ -2856,13 +2958,17 @@ if SCENARIO == "lobby" then
 			local was, wasBot = camp.damageBy, camp.botDealt
 			local x, y = {}, {} -- два бота
 			camp.damageBy, camp.botDealt = { [E] = 20 }, { [x] = 10, [y] = 10 }
-			local all, parts = CreepsM.botShares(camp)
-			check("кэмп били игрок и два бота: каждому своя доля", all == 0.5 and parts[x] == 0.25 and parts[y] == 0.25)
+			local wasGold = camp.gold
+			camp.gold = 14
+			local s = CreepsM.goldSplit(camp)
+			check(string.format("кэмп били игрок и два бота: 14 монет поделены без лишней (%d, %d, %d)", s.people, s.bots[x], s.bots[y]),
+				s.people >= 7 and s.bots[x] >= 3 and s.bots[y] >= 3 and s.people + s.bots[x] + s.bots[y] == 14)
+			camp.gold = wasGold
 			camp.damageBy, camp.botDealt = { [E] = 30 }, {}
-			check("игрок зачистил кэмп один: ботам ничего", CreepsM.botShares(camp) == 0)
+			check("игрок зачистил кэмп один: ботам ничего", next(CreepsM.goldSplit(camp).bots) == nil and CreepsM.goldSplit(camp).people == camp.gold)
 			camp.damageBy, camp.botDealt = {}, { [x] = 5, [y] = 15 }
-			local all2, parts2 = CreepsM.botShares(camp)
-			check("два бота делят один кэмп, а не получают его дважды", all2 == 1 and parts2[x] + parts2[y] == 1)
+			local s2 = CreepsM.goldSplit(camp)
+			check("два бота делят один кэмп, а не получают его дважды", s2.people == 0 and s2.bots[x] + s2.bots[y] == camp.gold)
 			camp.damageBy, camp.botDealt = was, wasBot
 		end
 		D:SetAttribute("HeroClass", "necro")
@@ -3614,6 +3720,8 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		workspace.CurrentCamera.CameraType = Enum.CameraType.Custom
 		local inst = getmetatable(workspace)
 		inst.Emit = function() end
+		inst.IsLoaded = true -- картинки имени босса «скачались»
+		game:GetService("LocalizationService").RobloxLocaleId = "ru-ru"
 		inst.BindToRenderStep = function(service, _, _, fn)
 			service.RenderStepped:Connect(fn)
 		end
@@ -3951,7 +4059,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			end
 		end
 		local card, bar = pg.TrialBoss.Card, pg.TrialBoss.BossBar
-		if second > Bosses.Full.length + 1.8 then
+		if second > Bosses.timing(true, hall).length + 1.8 then
 			local up = hum.CameraOffset and hum.CameraOffset.Y or 0
 			check("камера в бою поднята у великанов", math.abs(up - (Bosses.CameraLift[hall] or 0)) < 0.1)
 		end
@@ -4149,8 +4257,24 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		go(1)
 		local run = last("State").run
 		check("бой начат: босс 1, таймер " .. Rules.Levels[1].time .. " с", run ~= nil and run.level == 1 and run.endsAt > 0)
+		do -- музыка, сценка и бой каждого босса сходятся по времени: доли — в TrialBosses.Own, дорожки — в SoundBank
+			local Bank = require("SoundBank")
+			for level = 1, #Rules.Levels do
+				local T, name = Bosses.Own[level], "показ " .. level .. ": "
+				check(name .. "есть своё время", T ~= nil)
+				local theme = Bank.Music[T.music]
+				check(name .. "есть своя музыка с кругом для боя", theme and theme.id > 0 and theme.loop)
+				check(name .. "музыка боя вступает ровно в конце показа", math.abs(theme.fight - (T.length - T.walk[1])) < 0.01)
+				check(name .. "круг — после начала боя и не короче 20 секунд", theme.loop.Min > theme.from + theme.fight and theme.loop.Max > theme.loop.Min + 20)
+				check(name .. "и сценка, и крупный план дольше трёх секунд", T.walk[2] == T.act[1] and T.title > 3 and T.act[1] + T.title < T.act[2] - 3)
+				check(name .. "рёв после сценки и до конца показа", T.act[2] < T.roar[1] and T.roar[2] <= T.length + 0.001)
+				for _, at in ipairs(T.steps) do
+					check(name .. "удары ногой между сценкой и рёвом", at - 0.4 >= T.act[2] - 0.2 and at < T.roar[1] + 0.1)
+				end
+			end
+		end
 		check("первая встреча: полный выход босса", run.intro and run.intro.full == true and clock - run.intro.startAt < 0.25)
-		check("таймер ждёт конца выхода", math.abs(run.endsAt - run.intro.startAt - Bosses.Full.length - Rules.Levels[1].time) < 0.01)
+		check("таймер ждёт конца выхода", math.abs(run.endsAt - run.intro.startAt - Bosses.timing(true, 1).length - Rules.Levels[1].time) < 0.01)
 		c = arena()
 		do
 			local n = 0
@@ -4170,7 +4294,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		faceTo(wolf, 3)
 		clock += 1
 		Attack:__fire(A, "light", { wolf }, {})
-		step(Bosses.Full.length - 1.7)
+		step(Bosses.timing(true, 1).length - 1.7)
 		check("во время выхода волк не кусает и не получает урона", hum.Health == hpBefore and wolf:GetAttribute("Waking") == 1
 			and wolf:FindFirstChildOfClass("Humanoid").Health == Rules.packHp(1)[1] and wolf.PrimaryPart.Anchored == true)
 		step(0.7)
@@ -4274,7 +4398,8 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		mine.trials.elixirs = 1
 		go(2)
 		check("эликсир во время показа обещан, но не потрачен", last("State").run.limit == Rules.Levels[2].time + Rules.ELIXIR_SECONDS and mine.trials.elixirs == 1)
-		check("повторная попытка: выход короткий", last("State").run.intro and last("State").run.intro.full == false)
+		check("повторная попытка: выход снова полный", last("State").run.intro and last("State").run.intro.full == true)
+		Bosses.AlwaysFull = false -- дальше проверяем и короткий показ: он остался в запасе
 		hum.Health = 0
 		hum.Died:__fire()
 		res = last("State", function(d) return d.result end)
@@ -5252,7 +5377,7 @@ if SCENARIO == "ui" then
 		return f
 	end
 	folder("Shared", RS)
-	local battle = folder("BattleRemotes", RS, { "State", "ArmyChoice", "NewMatch", "ChooseRace", "Lobby", "LeaveCannon", "Intel" })
+	local battle = folder("BattleRemotes", RS, { "State", "ArmyChoice", "NewMatch", "ChooseRace", "Lobby", "LeaveCannon", "Intel", "Horn" })
 	folder("HeroRemotes", RS, { "Skill", "ChooseClass", "Shop" })
 	folder("HomeBaseRemotes", RS, { "Request" })
 	folder("TutorialRemotes", RS, { "Tutorial" })
@@ -5371,12 +5496,12 @@ if SCENARIO == "ui" then
 					if (d.ClassName == "Frame" or d.ClassName == "TextLabel" or d.ClassName == "TextButton") and shown(d)
 						and (d.BackgroundTransparency or 0) < 0.5 then
 						local _, _, w, h = rect(d)
-						if w >= 80 and h >= 30 then
+						if w >= 80 and h >= 30 and d.Parent.Name ~= "Level" and d.Name ~= "Strip" then -- жидкость в шаре уровня и полоса под названием — не окна
 							local text = (d.ClassName ~= "Frame" and d.Text ~= "") and d.Text or nil
 							for _, c in ipairs(d:GetDescendants()) do
 								if not text and (c.ClassName == "TextLabel" or c.ClassName == "TextButton") and shown(c) and c.Text ~= "" then
 									text = c.Text
-								elseif not text and c.ClassName == "ViewportFrame" and shown(c) then
+								elseif not text and (c.ClassName == "ViewportFrame" or c.Name == "Film") and shown(c) then
 									text = "сценка" -- окно не пустое: в нём живая картинка
 								end
 							end
@@ -5452,6 +5577,7 @@ if SCENARIO == "ui" then
 	require("SkillsUI")
 	require("ShopUI")
 	require("LaneDefenseUI")
+	require("HornUI")
 	do -- занятая пушка: «Спуститься» видит только сам стрелок, напарник видит «Занято»
 		local prompt = Instance.new("ProximityPrompt")
 		prompt.Name = "Cannon"
@@ -5769,6 +5895,32 @@ if SCENARIO == "ui" then
 			leaveWhileSearching("moving", "Бой найден", "бой нашёлся раньше отмены, а строка другая")
 			leaveWhileSearching("idle", "Поиск остановлен", "после отмены нет «Поиск остановлен»")
 		end
+		-- комната после боя с ботом: «В лобби» и «Ещё раз» рядом; нажал — обе пропали; в дуэли только «В лобби»
+		do
+			local toLobby, again = find("BattleUI", "ToLobby"), find("BattleUI", "Again")
+			local function afterMatch(room)
+				room.mode, room.need, room.here, room.started = "bot", 1, 1, true
+				battle.Lobby.OnClientEvent:__fire({ status = "idle", online = 1, waiting = {}, room = room })
+			end
+			afterMatch({ backIn = 17, canAgain = true })
+			if not shown(toLobby) or not shown(again) then
+				bad("после боя с ботом нет «В лобби» или «Ещё раз»")
+			end
+			for _, b in ipairs({ { toLobby, "«В лобби»" }, { again, "«Ещё раз»" } }) do
+				inside(b[1], b[2])
+				finger(b[1], b[2], 44)
+			end
+			apart({ { toLobby, "«В лобби»" }, { again, "«Ещё раз»" }, { find("BattleUI", "Status"), "строка комнаты" } })
+			afterMatch({ again = true })
+			if shown(toLobby) or shown(again) or not string.find(find("BattleUI", "Status").Text, "новый бой", 1, true) then
+				bad("после «Ещё раз» кнопки остались или нет строки «Начинаем новый бой»")
+			end
+			afterMatch({ backIn = 17 })
+			if not shown(toLobby) or shown(again) then
+				bad("без предложения видна «Ещё раз» или нет «В лобби»")
+			end
+			lobbyState()
+		end
 		-- поиск: панель закрыта, сверху строка поиска и «Отмена»
 		standIn("duel")
 		battle.Lobby.OnClientEvent:__fire({ status = "queued", mode = "duel", waiting = { duel = 1 }, online = 2 })
@@ -5945,6 +6097,22 @@ if SCENARIO == "ui" then
 			bad("«Статистика» на карточке не открыла окно поверх карточки")
 		end
 		find("Stats", "Close").Activated:__fire()
+		-- после боя с ботом на месте «Коллекции» — «Ещё раз» с отсчётом; без предложения всё как было
+		localPlayer:SetAttribute("Rematch", workspace:GetServerTimeNow() + 15)
+		do
+			local again = find("MatchReward", "Ещё раз")
+			if not again or not again.Visible or find("MatchReward", "Коллекция").Visible then
+				bad("«Ещё раз» не встало на место «Коллекции»")
+			else
+				inside(again, "кнопка карточки «Ещё раз»")
+				finger(again, "кнопка карточки «Ещё раз»", 44)
+				apart({ { find("MatchReward", "Взять"), "«Взять»" }, { again, "«Ещё раз»" }, { find("MatchReward", "Дальше"), "«Дальше»" } })
+			end
+		end
+		localPlayer:SetAttribute("Rematch", nil)
+		if find("MatchReward", "Ещё раз").Visible or not find("MatchReward", "Коллекция").Visible then
+			bad("предложение кончилось, а «Ещё раз» осталось")
+		end
 		find("MatchReward", "Коллекция").Activated:__fire()
 		if pg.MatchReward.Enabled or not pg.Collection.Enabled then
 			bad("«Коллекция» на карточке не открыла окно коллекции")
@@ -6581,7 +6749,7 @@ if SCENARIO == "ui" then
 			end)
 			cards:Destroy()
 			-- у выбора армии идёт срок: окно умений ждёт, пока решение не принято
-			local skillPick = find("SkillsModal", "Pick")
+			local skillPick = find("SkillsModal", "Upgrade") -- первая способность: окно открывается само
 			local keepCards = localPlayer:GetAttribute("Cards")
 			local slots = {}
 			for _, slot in ipairs({ "Skill_Q", "Skill_W", "Skill_E" }) do
@@ -6661,7 +6829,9 @@ if SCENARIO == "ui" then
 			end
 			localPlayer:SetAttribute("Cards", keepCards)
 			matchState()
-			skillPick.Visible = false
+			if shown(skillPick) then
+				bad("способность выбрана, а окно прокачки осталось")
+			end
 		end
 		for i = 1, 2 do
 			finger(choice:FindFirstChild("Option" .. i), "карточка бойца", 44)
@@ -6710,6 +6880,64 @@ if SCENARIO == "ui" then
 			end
 			matchState()
 		end
+		-- Рог последнего рубежа: круглая иконка только у стороны, которой он открыт; трубит с одного нажатия; откат
+		local hornButton = find("HornUI", "Horn")
+		do
+			local rs = game:GetService("RunService")
+			local hornEvent, sent = battle.Horn, 0
+			local keepFire = rawget(hornEvent, "FireServer")
+			rawset(hornEvent, "FireServer", function()
+				sent += 1
+			end)
+			localPlayer:SetAttribute("HornOpen", nil)
+			rs.RenderStepped:__fire(1 / 30)
+			hornButton.Activated:__fire()
+			if shown(hornButton) or sent > 0 then
+				bad("Рог закрыт, а иконка видна или нажимается")
+			end
+			localPlayer:SetAttribute("HornOpen", true)
+			rs.RenderStepped:__fire(1 / 30)
+			local dial = hornButton:FindFirstChild("Cooldown")
+			if not shown(hornButton) or shown(dial) then
+				bad("Рог открыт, а иконки нет или на ней откат")
+			end
+			inside(hornButton, "иконка Рога")
+			finger(hornButton, "иконка Рога", 48)
+			hornButton.Activated:__fire()
+			if sent ~= 1 then
+				bad("нажатие на Рог не протрубило сразу")
+			end
+			localPlayer:SetAttribute("CD_Horn", workspace:GetServerTimeNow() + 125)
+			rs.RenderStepped:__fire(1 / 30)
+			hornButton.Activated:__fire()
+			if sent ~= 1 or not shown(dial) or not string.match(dial.Seconds.Text, "^2:0%d$") then
+				bad("Рог на откате: нажимается или нет цифр («" .. dial.Seconds.Text .. "»)")
+			end
+			-- затемнение снимается по часовой стрелке: сначала правая половина, потом левая
+			local function edge(half)
+				return dial[half].Disc:FindFirstChildOfClass("UIGradient").Rotation
+			end
+			localPlayer:SetAttribute("CD_Horn", workspace:GetServerTimeNow() + 225) -- прошла четверть из 300 с
+			rs.RenderStepped:__fire(1 / 30)
+			if math.abs(edge("Right") - 270) > 1 or edge("Left") ~= 0 then
+				bad("затемнение Рога через четверть отката не там")
+			end
+			localPlayer:SetAttribute("CD_Horn", workspace:GetServerTimeNow() + 75)
+			rs.RenderStepped:__fire(1 / 30)
+			if edge("Right") ~= 360 or math.abs(edge("Left") - 90) > 1 then
+				bad("затемнение Рога к концу отката не снято")
+			end
+			localPlayer:SetAttribute("CD_Horn", nil)
+			rs.RenderStepped:__fire(1 / 30)
+			rawset(hornEvent, "FireServer", keepFire)
+		end
+		-- все иконки способностей круглые
+		for _, b in ipairs({ hornButton, find("SkillsUI", "Slot_Q"), find("SkillsUI", "Slot_W"), find("SkillsUI", "Slot_E"), find("SkillsUI", "PassiveBuff") }) do
+			local c = b:FindFirstChildOfClass("UICorner")
+			if not c or c.CornerRadius.Scale < 0.5 or b.Size.X.Offset ~= b.Size.Y.Offset then
+				bad("иконка способности не круглая: " .. b.Name)
+			end
+		end
 		local leave = find("BattleUI", "Leave")
 		-- первое нажатие спрашивает: вопрос в одну строку не шире кнопки (снимок из Studio: вылезал за края)
 		local function leaveFits(b)
@@ -6733,10 +6961,11 @@ if SCENARIO == "ui" then
 		end
 		local hud = {
 			{ find("BattleUI", "Header"), "плашка хода" }, { find("BattleUI", "ArmyPanel"), "панель армии" },
-			{ find("SkillsUI", "Skills"), "умения" }, { find("SkillsUI", "Level"), "полоска опыта" },
+			{ find("SkillsUI", "Skills"), "умения" }, { find("SkillsUI", "Level"), "шар уровня" },
 			{ find("SkillsUI", "Mana"), "полоса маны" },
 			{ find("SkillsUI", "Health"), "полоса здоровья" },
 			{ find("LiteModeGui", "Toggle"), "кнопка графики" }, { find("LaneDefenseUI", "Stand"), "«Встать»" },
+			{ hornButton, "иконка Рога" },
 			{ find("LaneDefenseUI", "CannonLabel"), "надпись пушки" }, { leave, "«Выйти из матча»" },
 			{ find("BattleMap", "PowerStrip"), "полоса силы армий" },
 		}
@@ -6782,8 +7011,9 @@ if SCENARIO == "ui" then
 			-- самые длинные сообщения боя видны целиком и в строке, и в раскрытой плашке (снимок: обрыв на «(зажмите»)
 			do
 				local Races, Advice, Cfg = require("Races"), require("ArmyAdvice"), require("Config")
-				local long = { "Рог протрубил! Две волны ворота центральной линии держат защитники, башни сильнее.",
-					"Враг протрубил в Рог последнего рубежа на центральной линии.", "Герой пал, знамя упало: армия 10 с бьёт на 25% слабее." }
+				local long = { "Внешние башни пали. Открылся Рог: он усилит все три линии.",
+					"Внешние башни врага пали. У него открылся Рог последнего рубежа.", "Рог протрубил! У всех ворот защитники, башни две волны бьют сильнее.",
+					"Враг протрубил в Рог: у всех его ворот защитники, башни сильнее.", "Герой пал, знамя упало: армия 10 с бьёт на 25% слабее." }
 				for _, race in ipairs({ "Kingdom", "Midnight", "Temple", "Pirates" }) do
 					table.insert(long, "Враг: " .. Races.get(race).name .. ". Зачищайте кэмпы и несите золото в казну у алтаря.")
 				end
@@ -7158,8 +7388,230 @@ if SCENARIO == "ui" then
 		inside(pick, "выбор умения")
 		pick.Visible = false
 
-		-- Лавка гоблина со всеми товарами и Рогом
-		localPlayer:SetAttribute("HornReady", true)
+		-- прокачка: шар → подсвеченные способности → окно уточнения (просьба ilias 24.12)
+		do
+			local names = { "Skill_Q", "Skill_W", "Skill_E", "Cards", "Upgrades", "HeroLevel", "HeroClass", "MatchSide", "ClassOpen", "Gunner", "ArmyChoosing" }
+			local keep = {}
+			for _, n in ipairs(names) do
+				keep[n] = localPlayer:GetAttribute(n)
+			end
+			localPlayer:SetAttribute("ClassOpen", nil)
+			localPlayer:SetAttribute("Gunner", nil)
+			localPlayer:SetAttribute("ArmyChoosing", nil)
+			local HC = require("Config").HeroClasses
+			local XpShow = require("XpShow")
+			local busy = XpShow.busy
+			XpShow.busy = function()
+				return false
+			end
+			local os0, now0 = os, os.clock() + 100
+			os = setmetatable({ clock = function() -- между выборами проходит время: ответ сервера ждут 1,5 с
+				return now0
+			end }, { __index = os0 })
+			local function skip(t)
+				now0 += t
+				game:GetService("RunService").RenderStepped:__fire(1 / 30)
+			end
+			local orb, window = find("SkillsUI", "Level"), find("SkillsModal", "Upgrade")
+			local function press(b)
+				b.Activated:__fire()
+			end
+			local function part(n)
+				return window:FindFirstChild(n)
+			end
+			local function card(i)
+				return part("Card" .. i)
+			end
+			-- chosen: номер нажатой карточки; nil — ещё не нажата ни одна, «Прокачать» нет
+			local function look(where, chosen)
+				inside(window, where)
+				local list = { { part("Cancel"), "«Отменить»" }, { part("Title"), "заголовок" } }
+				finger(part("Cancel"), where .. ": Cancel", 44)
+				textFits(part("Title"), where .. " Title")
+				for i = 1, 3 do
+					local c = card(i)
+					if shown(c) then
+						local at = where .. " карточка " .. i
+						table.insert(list, { c, "карточка " .. i })
+						finger(c, at, 90)
+						local _, _, sw, sh = rect(c.Sky)
+						if sw < 150 or sh < 84 then
+							bad(string.format("%s: показ мелкий %d×%d", at, sw, sh))
+						end
+						local inner = { { c.Sky, at .. ": показ" }, { c.SkillPicture, at .. ": картинка" }, { c.SkillName, at .. ": название" },
+							{ c.SkillNote, at .. ": описание" }, { i == chosen and part("Confirm") or c.SkillMeta, at .. ": низ карточки" } }
+						local _, sy0, _, sh0 = rect(c.Sky)
+						local _, ny0, _, nh0 = rect(c.SkillName)
+						if ny0 >= sy0 and ny0 + nh0 <= sy0 + sh0 + 0.5 and shown(c.Sky.Strip) then
+							table.remove(inner, 1) -- картинка и название стоят на полосе поверх показа
+						end
+						apart(inner)
+						local cx, cy, cw, ch = rect(c)
+						for _, o in ipairs(inner) do
+							local x, y, w, h = rect(o[1])
+							if x < cx - 0.5 or y < cy - 0.5 or x + w > cx + cw + 0.5 or y + h > cy + ch + 0.5 then
+								bad(o[2] .. " вылезает из карточки")
+							end
+						end
+						textFits(c.SkillName, at .. " SkillName")
+						textFits(c.SkillNote, at .. " SkillNote")
+						if i == chosen then
+							finger(part("Confirm"), at .. ": Confirm", 44)
+							textFits(part("Confirm"), at .. " Confirm")
+						else
+							textFits(c.SkillMeta, at .. " SkillMeta")
+						end
+						if (c:GetAttribute("Selected") == true) ~= (i == chosen) then
+							bad(at .. ": подсветка не у той карточки")
+						end
+					end
+				end
+				apart(list)
+				if shown(part("Confirm")) ~= (chosen ~= nil) then
+					bad(where .. ": «Прокачать» " .. (chosen and "не появилась" or "видна до выбора"))
+				end
+			end
+			-- открытое окно: ничего не выбрано, потом нажимаем каждую карточку. Возвращает, сколько карточек
+			local function tour(where)
+				look(where, not shown(card(2)) and 1 or nil)
+				local n = 0
+				for i = 1, 3 do
+					if shown(card(i)) then
+						n += 1
+						press(card(i))
+						look(where, i)
+					end
+				end
+				return n
+			end
+			for _, cls in ipairs(HC.order) do
+				localPlayer:SetAttribute("MatchSide", nil)
+				localPlayer:SetAttribute("HeroClass", cls)
+				for _, n in ipairs({ "Skill_Q", "Skill_W", "Skill_E", "Cards", "Upgrades" }) do
+					localPlayer:SetAttribute(n, nil)
+				end
+				localPlayer:SetAttribute("HeroLevel", 1)
+				localPlayer:SetAttribute("MatchSide", 1)
+				skip(2)
+				if not shown(window) or shown(part("Cancel")) then
+					bad(cls .. ": в начале матча окно первой способности не открылось само")
+				end
+				if tour(cls .. " Q") ~= 2 then
+					bad(cls .. ": первых способностей на выбор не две")
+				end
+				localPlayer:SetAttribute("Skill_Q", "A")
+				if shown(window) then
+					bad(cls .. ": первая способность выбрана, а окно не закрылось")
+				end
+				-- 5 уровень: ждут вторая и пассивная, окно само не открывается
+				localPlayer:SetAttribute("HeroLevel", 5)
+				skip(2)
+				if shown(find("SkillsUI", "Up_W")) then
+					bad(cls .. ": новый уровень сам зажёг способности")
+				end
+				if shown(window) then
+					bad(cls .. ": новый уровень открыл окно сам")
+				end
+				local lit = find("SkillsUI", "Up_W")
+				local passive = touch and find("SkillsUI", "Up_Passive") or find("SkillsUI", "Up_E")
+				if shown(lit) then
+					bad("способности светятся до нажатия на шар")
+				end
+				press(orb)
+				skip(0.1)
+				if not shown(lit) or not shown(passive) or shown(find("SkillsUI", "Up_Q")) then
+					bad(cls .. ": после нажатия на шар светится не то")
+				end
+				finger(lit, "светящаяся способность", 44)
+				finger(passive, "светящаяся пассивная", 44)
+				inside(passive, "светящаяся пассивная")
+				inside(find("SkillsUI", "OrbTip"), "подсказка над шаром")
+				for _, b in ipairs({ lit, passive }) do
+					press(b)
+					if not shown(window) or not shown(part("Cancel")) then
+						bad(cls .. ": нажатие на светящуюся способность не открыло окно")
+					end
+					if tour(cls .. " " .. b.Name) ~= 3 then
+						bad(cls .. ": видны не все три способности сразу")
+					end
+					press(part("Cancel"))
+					if shown(window) or not shown(lit) then
+						bad(cls .. ": «Отменить» не вернуло к подсвеченным способностям")
+					end
+				end
+				localPlayer:SetAttribute("Skill_W", "A")
+				localPlayer:SetAttribute("Skill_E", "A")
+				skip(2)
+				if shown(lit) or shown(passive) then
+					bad(cls .. ": всё выбрано, а способности светятся")
+				end
+				-- три усиления: способности и самого героя; у карточек героя свои кружки над шаром
+				local hero = {}
+				for _, c in ipairs(require("Config").HeroUpgrades.cards) do
+					if c.class == cls and not c.needs then
+						table.insert(hero, c.id)
+					end
+				end
+				for _, cards in ipairs({ { "powerQ", "cdQ", "chargeQ" }, { hero[1], hero[2], hero[3] }, { "powerW", hero[1], "cdQ" } }) do
+					localPlayer:SetAttribute("Cards", table.concat(cards, ","))
+					skip(1)
+					press(orb)
+					skip(0.1)
+					local seen, list = 0, { { orb, "шар уровня" }, { find("SkillsUI", "Health"), "здоровье" }, { find("SkillsUI", "Skills"), "умения" }, { find("SkillsUI", "OrbTip"), "подсказка" } }
+					for _, n in ipairs({ "Up_Q", "Up_W", "UpHero1", "UpHero2", "UpHero3" }) do
+						local b = find("SkillsUI", n)
+						if string.sub(n, 1, 6) == "UpHero" then
+							table.insert(list, { b, n })
+							inside(b, n)
+						end
+						if shown(b) then
+							finger(b, n, 44)
+							press(b)
+							seen += tour(cls .. " усиление " .. n)
+							press(part("Cancel"))
+						end
+					end
+					apart(list)
+					if seen ~= 3 then
+						bad(cls .. ": из трёх усилений можно открыть " .. seen)
+					end
+					-- подтверждение: окно закрыто, шар до ответа сервера спокоен
+					for _, n in ipairs({ "Up_Q", "Up_W", "UpHero1" }) do
+						if shown(find("SkillsUI", n)) then
+							press(find("SkillsUI", n))
+							break
+						end
+					end
+					press(card(1))
+					press(part("Confirm")) -- второе нажатие подряд: ещё не подтверждает
+					if not shown(window) then
+						bad(cls .. ": двойное нажатие сразу прокачало способность")
+					end
+					skip(0.5)
+					press(part("Confirm"))
+					if shown(window) or shown(find("SkillsUI", "Up_Q")) or shown(find("SkillsUI", "UpHero1")) then
+						bad(cls .. ": после «Прокачать» окно или подсветка остались")
+					end
+					-- сервер ответил, и накоплено ещё одно усиление: способности загораются сразу
+					localPlayer:SetAttribute("Cards", "powerQ")
+					localPlayer:SetAttribute("Upgrades", cards[1])
+					skip(0.1)
+					if not shown(find("SkillsUI", "Up_Q")) then
+						bad(cls .. ": следующее накопленное усиление не загорелось")
+					end
+					press(orb)
+					localPlayer:SetAttribute("Cards", nil)
+					skip(2)
+				end
+			end
+			os, XpShow.busy = os0, busy
+			for _, n in ipairs(names) do
+				localPlayer:SetAttribute(n, keep[n])
+			end
+			matchState()
+		end
+
+		-- Лавка гоблина со всеми товарами
 		local prompt = Instance.new("ProximityPrompt")
 		prompt.Name = "GoblinShop"
 		prompt:SetAttribute("Side", 1)
@@ -7172,9 +7624,6 @@ if SCENARIO == "ui" then
 		inside(find("ShopUI", "Close"), "закрытие лавки")
 		finger(find("ShopUI", "Close"), "закрытие лавки", 44)
 		for _, d in ipairs(shop:GetDescendants()) do
-			if d.ClassName == "TextButton" and (d.Text == "Верх" or d.Text == "Центр" or d.Text == "Низ") and shown(d) then
-				finger(d, "кнопка линии Рога", 48)
-			end
 			if d.Name == "Note" and shown(d) then
 				textFits(d, "лавка гоблина в бою")
 			end
@@ -7201,7 +7650,7 @@ if SCENARIO == "ui" then
 			finger(sellShown, "кнопка «Продать»", 44)
 			localPlayer:SetAttribute("Item_" .. first.id, nil)
 		end
-		-- порядок: Рог и доступное сверху; покупает только кнопка с ценой; строки не прыгают; каждый раз с начала списка
+		-- порядок: доступное сверху; покупает только кнопка с ценой; строки не прыгают; каждый раз с начала списка
 		do
 			local Cfg = require("Config")
 			local list, sent = find("ShopUI", "List"), {}
@@ -7247,9 +7696,6 @@ if SCENARIO == "ui" then
 						bad("лавка: доступное «" .. id .. "» ниже недоступного, реликвий " .. shards)
 					end
 				end
-				if shards >= price.horn and ids[1] ~= "horn" then
-					bad("лавка: на Рог хватает, а он не первый")
-				end
 				for _, id in ipairs(ids) do
 					local row = list:FindFirstChild("Row_" .. id)
 					if row.ClassName ~= "Frame" then
@@ -7278,24 +7724,6 @@ if SCENARIO == "ui" then
 				bad("лавка: при двух зельях на кнопке не «Полно»")
 			end
 			localPlayer:SetAttribute("Potions", 0)
-			-- Рог появился при открытой лавке: в конце, остальные на месте
-			localPlayer:SetAttribute("HornReady", nil)
-			reopen(12)
-			local before = table.concat(order(), " ")
-			localPlayer:SetAttribute("HornReady", true)
-			if table.concat(order(), " ") ~= before .. " horn" then
-				bad("лавка: появившийся Рог сдвинул строки")
-			end
-			local count = #sent
-			localPlayer:SetAttribute("HornReady", nil)
-			localPlayer:SetAttribute("HornReady", true)
-			reopen(99)
-			localPlayer:SetAttribute("HornReady", nil) -- Рог куплен, строки поднялись: второе касание не покупка
-			list.Row_potion.Buy.MouseButton1Click:__fire()
-			if #sent ~= count then
-				bad("лавка: касание сразу после сдвига строк купило товар")
-			end
-			localPlayer:SetAttribute("HornReady", true)
 			rawset(shopEvent, "FireServer", keepFire)
 			reopen(was)
 		end
@@ -7305,7 +7733,6 @@ if SCENARIO == "ui" then
 		print(string.format("-- %d×%d%s: лавка %d×%d, видно списка %d из %d (остальное прокруткой)", W, H, compact and " телефон" or "",
 			select(3, rect(shop)), select(4, rect(shop)), listH, canvas))
 		find("ShopUI", "Close").MouseButton1Click:__fire()
-		localPlayer:SetAttribute("HornReady", nil)
 	end
 
 	-- Телефон, у которого есть мышь и клавиатура (так его видит эмуляция в Studio, так бывает у планшета
@@ -8178,7 +8605,7 @@ if SCENARIO == "levelup" then
 	require("SkillsUI")
 	require("LevelUpFX")
 	local fx, skills = pg.LevelUpFX, pg.SkillsUI
-	local pick = pg.SkillsModal.Pick
+	local pick, up = pg.SkillsModal.Pick, pg.SkillsModal.Upgrade
 	local bar = skills.Level
 	local function dump(t)
 		if not dumping then
@@ -8225,14 +8652,14 @@ if SCENARIO == "levelup" then
 		end
 	end
 
-	-- лобби, своя база и Коридор: полоски опыта нет, и смена размера окна её не возвращает
+	-- лобби, своя база и Коридор: шара уровня нет, и смена размера окна её не возвращает
 	for _, where in ipairs({ "Lobby", "InHomeBase", "InTrials" }) do
 		me:SetAttribute(where, "x")
 		local touch = game:GetService("UserInputService").TouchEnabled
 		for _, size in ipairs({ { 640, 340, true }, { 1024, 768, true }, { 1280, 720, false } }) do
 			screen(size[1], size[2], size[3])
 			require("UiFit").noteInput(size[3] and Enum.UserInputType.Touch or Enum.UserInputType.Keyboard)
-			check(not bar.Visible, where .. ": видна полоска опыта, экран " .. size[1])
+			check(not bar.Visible, where .. ": виден шар уровня, экран " .. size[1])
 		end
 		me:SetAttribute(where, nil)
 		screen(tonumber(pw) or 640, tonumber(ph) or 340, touch)
@@ -8241,7 +8668,7 @@ if SCENARIO == "levelup" then
 	-- начало матча
 	me:SetAttribute("MatchSide", 1)
 	me:SetAttribute("Skill_Q", "A")
-	check(bar.Visible and pick.Visible == false, "в матче полоска опыта видна, окна выбора нет")
+	check(bar.Visible and pick.Visible == false, "в матче шар уровня виден, окна выбора нет")
 	-- сервер: опыт, уровень и карточки меняются сразу, потом приходит место награды
 	local function camp(xp, level, cards)
 		me:SetAttribute("XP", (me:GetAttribute("XP") or 0) + xp)
@@ -8268,15 +8695,10 @@ if SCENARIO == "levelup" then
 		pass(2, dt, function()
 			most = math.max(most, #fx:GetChildren())
 		end)
-		local fill = bar:GetChildren()
 		check(most > 3, "за опыт летят шарики")
 		check(fx:FindFirstChild("LevelUp") == nil, "без нового уровня праздника нет")
-		local text
-		for _, d in ipairs(fill) do
-			text = d.ClassName == "TextLabel" and d.Text or text
-		end
-		check(string.find(text, "150") ~= nil, "полоска дошла до 150: " .. tostring(text))
-		-- новый уровень: праздник раньше окна выбора, окно открывается само
+		check(bar.Xp.Text == "150/200", "шар дошёл до 150: " .. tostring(bar.Xp.Text))
+		-- новый уровень: окно само не открывается, шар зовёт к прокачке после праздника
 		camp(100, 2, table.concat(cards, ","))
 		check(not pick.Visible, "окно выбора ждёт праздника")
 		local cardAt, pickAt, last = nil, nil, nil
@@ -8290,15 +8712,24 @@ if SCENARIO == "levelup" then
 				check(x >= 0 and y >= 0 and x + w <= W and y + h <= H * 0.5, "надпись на экране и выше героя")
 				seen.title, seen.damage, seen.hp = c.Title.Text, c.Damage.Text, c.Health.Text
 			end
-			if pick.Visible then
+			check(not pick.Visible and not up.Visible, "новый уровень открыл окно сам")
+			if skills.OrbTip.Visible then
 				pickAt = pickAt or t
+				check(c == nil, "шар зовёт к прокачке до конца праздника")
 			end
 		end)
 		check(cardAt ~= nil and seen.title == "УРОВЕНЬ 2!", "надпись: " .. tostring(seen.title))
 		check(seen.damage == "УРОН +3" and seen.hp == "ЗДОРОВЬЕ +25", "прибавка мага: " .. tostring(seen.damage) .. ", " .. tostring(seen.hp))
-		check(#cards < 3 or pickAt ~= nil, "после праздника окно выбора открылось")
+		check(#cards < 3 or pickAt ~= nil, "после праздника шар зовёт к прокачке")
+		check(bar.Number.Text == "2", "на шаре второй уровень: " .. bar.Number.Text)
+		bar.Activated:__fire()
+		check(skills:FindFirstChild("Up_Q", true).Visible or skills.UpHero1.Visible, "нажатие на шар зажгло способности")
+		-- опыт копится, пока прокачкой не воспользовались
+		camp(20)
+		pass(2, dt)
+		check(bar.Xp.Text == "70/180", "опыт идёт и до прокачки: " .. bar.Xp.Text)
 		check(#fx:GetChildren() == 1, "после праздника на экране ничего не осталось")
-		print(string.format("-- кадр %.3f с: надпись через %.2f с, окно выбора через %.2f с, рамок в слое до %d", dt, cardAt or -1, pickAt or -1, most))
+		print(string.format("-- кадр %.3f с: надпись через %.2f с, шар зовёт через %.2f с, рамок в слое до %d", dt, cardAt or -1, pickAt or -1, most))
 	end
 	-- 3 уровень: названа новая способность
 	camp(200, 3)

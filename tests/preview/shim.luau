@@ -223,7 +223,8 @@ TweenInfo = { new = function() return {} end }
 NumberSequence = { new = function() return {} end }
 NumberSequenceKeypoint = { new = function() return {} end }
 ColorSequence = { new = function() return {} end }
-NumberRange = { new = function() return {} end }
+ColorSequenceKeypoint = { new = function() return {} end }
+NumberRange = { new = function(a, b) return { Min = a, Max = b or a } end }
 local V2MT = { __typename = "Vector2" }
 V2MT.__index = V2MT
 V2MT.__eq = function(a, b) return a.X == b.X and a.Y == b.Y end
@@ -500,10 +501,10 @@ function Inst:Create(target, _, goals) -- TweenService: в рендере тви
 	end }
 end
 warn = function(...) print("-- warn:", ...) end
-__FIRED = {} -- всё, что сервер отправил клиентам: { remote = имя, player = игрок или nil, data = ... }
+__FIRED = {} -- всё, что сервер отправил клиентам: { remote = имя, player = игрок или nil, data = первый аргумент, args = все }
 function Inst:Emit() end -- частицы в превью не рисуем
-function Inst:FireClient(player, data) table.insert(__FIRED, { remote = self.Name, player = player, data = data }) end
-function Inst:FireAllClients(data) table.insert(__FIRED, { remote = self.Name, data = data }) end
+function Inst:FireClient(player, data, ...) table.insert(__FIRED, { remote = self.Name, player = player, data = data, args = table.pack(data, ...) }) end
+function Inst:FireAllClients(data, ...) table.insert(__FIRED, { remote = self.Name, data = data, args = table.pack(data, ...) }) end
 function Inst:GetPlayers() return table.clone(rawget(self, "__players") or {}) end
 function Inst:GetPlayerFromCharacter(ch)
 	for _, p in ipairs(rawget(self, "__players") or {}) do
@@ -608,6 +609,9 @@ function Instance.new(className, parent)
 		t.CanCollide = true
 		t.Shape = Enum.PartType.Block
 		t.Material = Enum.Material.Plastic
+	end
+	if className == "ViewportFrame" then
+		t.AbsoluteSize = Vector2.new(320, 200)
 	end
 	if className == "Humanoid" then
 		t.HipHeight = 0 -- как в Roblox: всегда число

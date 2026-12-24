@@ -23,11 +23,23 @@ BotMatch.Sim = Sim
 BotMatch.Army = Army
 BotMatch.Geo = Geo
 
+-- Поток случайных чисел из зерна. Соседние зёрна обязаны давать НЕсвязанные потоки: раньше тут был простой
+-- множитель, и числа красного бота всегда отличались от чисел синего на одну и ту же добавку. Поэтому «равные»
+-- боты, например, играли некромант против мага десятки раз, а маг против некроманта ни разу.
+local function mul32(a, b) -- умножение по модулю 2^32 без потери точности
+	local ah, al = bit32.rshift(a, 16), bit32.band(a, 65535)
+	return (bit32.lshift(bit32.band(ah * b % 65536, 65535), 16) + al * b) % 4294967296
+end
+local function mix(x)
+	x = mul32(bit32.bxor(x, bit32.rshift(x, 16)), 0x85ebca6b)
+	x = mul32(bit32.bxor(x, bit32.rshift(x, 13)), 0xc2b2ae35)
+	return bit32.bxor(x, bit32.rshift(x, 16))
+end
 function BotMatch.seeded(seed)
-	local s = seed % 2147483648
+	local s = mix(seed % 4294967296)
 	return function()
-		s = (s * 1103515245 + 12345) % 2147483648
-		return s / 2147483648
+		s = (s + 0x9e3779b9) % 4294967296
+		return mix(s) / 4294967296
 	end
 end
 
@@ -41,7 +53,6 @@ function BotMatch.play(opts)
 	end
 	Sim.buildBases(m)
 	Sim.startWar(m)
-	m.hornUsed = { false, false }
 	local armies = { Army.newState(opts.heroes), Army.newState(opts.heroes) }
 	-- startGold = { a, b }: фора на старте (замер снежного кома)
 	for side = 1, 2 do
@@ -115,12 +126,12 @@ function BotMatch.play(opts)
 							fortified[side] += 1
 						end
 					end,
-					horn = function(lane)
-						if not Sim.hornBlock(m, side) then
-							m.hornUsed[side] = true
-							Sim.horn(m, side, lane)
-							horns[side] += 1
+					horn = function()
+						if Sim.blowHorn(m, side, 1, clock) then
+							return false
 						end
+						horns[side] += 1
+						return true
 					end,
 				},
 			})
@@ -156,7 +167,8 @@ function BotMatch.play(opts)
 			turn = m.campTurn or m.turn, phase = m.phase, lanes = lanes,
 			left = m.phase == "battle" and turnEnds and math.max(0, turnEnds - clock) or nil, -- как на сервере
 			treasury = st.treasury, nextPrice = Army.nextPrice(st),
-			hornAllowed = Sim.hornBlock(m, side) == nil,
+			hornAllowed = Sim.hornBlock(m, side, 1, clock) == nil,
+			hornOn = Sim.hornOn(m, side),
 		}
 	end
 	local dt = 0.1
@@ -260,7 +272,6 @@ function BotMatch.play(opts)
 				break
 			end
 		end
-		Sim.turnEnd(m)
 		turns[turn] = snapshot()
 		if m.winner or turn == lastTurn then
 			break

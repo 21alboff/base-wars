@@ -15,8 +15,8 @@ TrialBosses.TAG = "TrialCreep" -- метка живых существ Арен�
 ------------------------------------------------------------------
 -- Время показа, секунды от начала (сервер держит бой ровно столько же)
 ------------------------------------------------------------------
--- full — первая встреча с боссом: камера сама ведёт показ, есть кнопка «Пропустить».
--- short — повтор: камера свободна, всё то же, но быстро, без подъёма и глашатая.
+-- full — камера сама ведёт показ, есть кнопка «Пропустить». Так при каждой встрече, пока AlwaysFull (просьба ilias 24.12).
+-- short — короткий повтор, если AlwaysFull выключить: камера свободна, всё то же, но быстро, без подъёма и глашатая.
 -- lift: платформа поднимает героев на песок; herald: глашатай объявляет бой; rumble: трибуны замерли, гул;
 -- gate: ворота распахиваются; walk: босс выходит; name: карточка; bar: полоса здоровья заполняется;
 -- act: сценка босса, у каждого своя (BossActs на клиенте); steps: удары ногой; roar: рёв, пыль во все стороны, волна по трибунам. Пара чисел — начало и конец.
@@ -30,11 +30,48 @@ TrialBosses.Short = {
 	rumble = { 0, 0.8 }, gate = { 0.1, 0.7 }, walk = { 0.2, 2.0 }, name = 1.3,
 	bar = { 1.4, 2.1 }, act = { 2.0, 4.2 }, steps = {}, roar = { 4.3, 5.4 },
 }
+TrialBosses.AlwaysFull = true
+-- У каждого босса своя музыка и длина сценки (просьба ilias 24.12), движения и буквы имени попадают в доли.
+-- Числа — в долях от выхода из ворот, те же, что в tools/music/boss_themes.py: bpm — ударов в минуту; walk — дошёл;
+-- title — крупный план с именем; stop — конец сценки; steps — удары ногой; shout — рёв, последний аккорд; loop — конец показа:
+-- с этой доли та же дорожка фоном играет весь бой. music — имя в SoundBank.Music, дорожка идёт с выхода из ворот.
+local START = 6.2 -- столько длится показ до выхода босса
+TrialBosses.Own = {}
+local function score(level, music, bpm, walk, title, stop, steps, shout, loop)
+	local beat = 60 / bpm
+	local function at(b)
+		return START + b * beat
+	end
+	local roar = math.min(1.2, (loop - shout) * beat / 0.64) -- удар о песок — на 0,36 рёва
+	local own = { music = music, beat = beat, length = at(loop), walk = { START, at(walk) }, act = { at(walk), at(stop) }, title = (title - walk) * beat,
+		name = at(stop) + 0.1, bar = { at(stop) + 0.1, at(stop) + 1 }, steps = {}, roar = { at(shout) - 0.36 * roar, at(shout) + 0.64 * roar } }
+	for i, b in ipairs(steps) do
+		own.steps[i] = at(b)
+	end
+	TrialBosses.Own[level] = own
+end
+score(1, "BossWolf", 120, 6, 16, 24, {}, 26, 28) -- вестерн
+score(2, "BossPair", 126, 6, 16, 24, {}, 26, 28) -- танго
+score(3, "BossBoar", 168, 8, 20, 32, {}, 36, 40) -- рок-н-ролл
+score(4, "BossPack", 110, 6, 16, 24, {}, 26, 28) -- северные барабаны и хор
+score(5, "BossGolem", 80, 4, 12, 18, { 19 }, 20, 22) -- тяжёлый металл
+score(6, "BossTroll", 160, 8, 20, 32, { 33, 35 }, 38, 40) -- нью-йоркский джаз
+score(7, "BossBoars", 150, 8, 20, 32, {}, 34, 36) -- балканская медь
+score(8, "BossCouncil", 132, 6, 18, 27, {}, 30, 33) -- вальс «семьи»
+score(9, "BossFunk", 112, 6, 14, 24, { 25 }, 26, 28) -- фанк
+score(10, "BossKing", 108, 6, 14, 22, { 23, 24.5 }, 26, 28) -- коронация: клавесин, фанфары и джаз
+for _, own in pairs(TrialBosses.Own) do
+	for name, v in pairs(TrialBosses.Full) do
+		if own[name] == nil then
+			own[name] = v
+		end
+	end
+end
 TrialBosses.WAKE_STAGGER = 0.15 -- в стае каждый следующий выходит чуть позже
 TrialBosses.WALK = 46 -- столько стадов босс проходит от ворот до своего места
 
-function TrialBosses.timing(full)
-	return full and TrialBosses.Full or TrialBosses.Short
+function TrialBosses.timing(full, level)
+	return full and (TrialBosses.Own[level] or TrialBosses.Full) or TrialBosses.Short
 end
 
 -- Подпись под именем на карточке, по номеру арки

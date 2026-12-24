@@ -3,16 +3,17 @@
 -- в мире её водит Server/BotHero, а в симуляциях баланса (A8) её можно крутить без Roblox.
 --
 -- Бот играет так же, как игрок: у него виртуальный герой с опытом и уровнем, он ходит по своему лесу,
--- зачищает кэмпы по силам, носит золото в казну, покупает у гоблина предметы и Рог, садится за пушку
+-- зачищает кэмпы по силам, носит золото в казну, покупает у гоблина предметы, трубит в Рог, садится за пушку
 -- и укрепляет башни, когда на линию давят. Числа в Config.Bot.
 --
 -- bot = Brain.create({ side, difficulty, world, hooks, rng, class })
 --   world  — точки на карте { altar, treasury, goblin, camps = { {x,z,level,kind} }, cannons[lane], towers[lane],
 --            gates[lane] = { inside, outside }, inCastle(x,z) }. Точки — таблицы { x =, z = }.
---   hooks  — что сделать в мире: deposit(gold), campCleared(i), sit(lane), stand(), fortify(lane), horn(lane), buy(id);
+--   hooks  — что сделать в мире: deposit(gold), campCleared(i), sit(lane), stand(), fortify(lane), horn() -> true, если протрубил, buy(id);
 --            taken(i) — кэмп i уже бьёт другой бот этой стороны (необязательно)
--- Brain.update(bot, dt, view) — шаг. view = { turn, phase, treasury, nextPrice, hornAllowed,
---   lanes[lane] = { pressure = врагов у пушки, towerHp = 0..1 пары внешних башен, fortifyReady, cannonOk } }
+-- Brain.update(bot, dt, view) — шаг. view = { turn, phase, treasury, nextPrice, hornAllowed, hornOn,
+--   lanes[lane] = { pressure = врагов у пушки, surplus = на сколько врагов на линии больше, чем своих, towerHp = 0..1 пары внешних башен, fortifyReady, cannonOk,
+--     gatePressure = врагов у ворот } }
 -- Brain.pick(bot, options, myState, enemyWave, enemyTowers) — какой вариант уровня армии взять
 
 local BotBrain = {}
@@ -184,31 +185,22 @@ function BotBrain.new(Config, HeroLevels)
 	end
 
 	-- Самая трудная линия: где больше всего врагов у пушки (и пушка ещё может стрелять)
-	local function hotLane(bot, view)
+	-- Линия в беде: врагов у пушки заметно больше, чем своих
+	local function losing(l)
+		return (l.surplus or l.pressure) >= B.cannonSurplus
+	end
+
+	-- need — брать только линии в беде, где врагов не меньше стольких
+	local function hotLane(bot, view, need)
 		local best, bestP = nil, 0
 		for lane = 1, 3 do
 			local l = view.lanes and view.lanes[lane]
 			local busy = bot.busyLane and bot.time < (bot.busyLane[lane] or 0)
-			if l and l.cannonOk and not busy and l.pressure > bestP then
+			if l and l.cannonOk and not busy and l.pressure > bestP and (not need or (l.pressure >= need and losing(l))) then
 				best, bestP = lane, l.pressure
 			end
 		end
 		return best, bestP
-	end
-
-	-- Линия для Рога: где башни слабее всего, при равенстве — где больше врагов
-	local function hornLane(view)
-		local best, score = 2, -math.huge
-		for lane = 1, 3 do
-			local l = view.lanes and view.lanes[lane]
-			if l then
-				local s = (1 - (l.towerHp or 1)) * 10 + (l.pressure or 0)
-				if s > score then
-					best, score = lane, s
-				end
-			end
-		end
-		return best
 	end
 
 	-- left — секунд до конца хода: в передышку героя переносит на базу, поэтому кэмп, на который времени уже
@@ -264,12 +256,17 @@ function BotBrain.new(Config, HeroLevels)
 		if not D.cannonAt then
 			return nil
 		end
-		local lane, pressure = hotLane(bot, view)
-		if not lane or pressure < D.cannonAt then
+		local lane = hotLane(bot, view, D.cannonAt)
+		if not lane then
 			return nil
 		end
 		local l = view.lanes[lane]
-		if D.fortify and l.fortifyReady and (l.towerHp or 1) < (D.fortifyBelow or 0) then
+		-- дорога до пушки съедает время леса: издалека бежим, только когда лес пуст
+		-- или башня линии вот-вот падёт
+		if (l.towerHp or 1) >= 0.5 and M.travelTime(bot, bot.world.cannons[lane]) > B.cannonTrip and bestCamp(bot, view.left) then
+			return nil
+		end
+		if D.fortify and l.fortifyReady and (l.towerHp or 1) <= (D.fortifyBelow or 0) then
 			return { kind = "fortify", lane = lane }, bot.world.towers[lane]
 		end
 		return { kind = "cannon", lane = lane }, bot.world.cannons[lane]
@@ -361,18 +358,26 @@ function BotBrain.new(Config, HeroLevels)
 
 	M.addXp = addXp
 
-	-- У гоблина: Рог, если можно и он нужен, потом следующий предмет из плана
-	local function shop(bot, view)
-		local D = bot.D
-		local horn = itemById.horn
-		if D.horn and horn and view.hornAllowed and bot.shards >= horn.price then
-			bot.shards -= horn.price
-			bot.stats.horns += 1
-			if bot.hooks.horn then
-				bot.hooks.horn(hornLane(view))
-			end
+	-- Рог: трубит, как только он готов, а к воротам подошли враги. Идти никуда не надо.
+	-- hornOn — Рог напарника ещё действует: свой бот приберегает
+	local function blowHorn(bot, view)
+		if not bot.D.horn or not view.hornAllowed or view.hornOn or view.phase ~= "battle" or not bot.hooks.horn then
 			return
 		end
+		for lane = 1, 3 do
+			local l = view.lanes and view.lanes[lane]
+			if l and l.gatePressure > 0 then
+				if bot.hooks.horn() then
+					bot.stats.horns += 1
+				end
+				return
+			end
+		end
+	end
+
+	-- У гоблина: следующий предмет из плана
+	local function shop(bot)
+		local D = bot.D
 		if not D.items then
 			return
 		end
@@ -380,8 +385,7 @@ function BotBrain.new(Config, HeroLevels)
 		bot.bought = bot.bought or #bot.items
 		local nextId = build[bot.bought + 1]
 		local it = nextId and itemById[nextId]
-		-- пока Рог можно купить, копим на него, а не на предмет
-		if not it or (D.horn and view.hornAllowed) then
+		if not it then
 			return
 		end
 		local maxItems = Config.Goblin.maxItems or 4
@@ -427,12 +431,11 @@ function BotBrain.new(Config, HeroLevels)
 		end
 	end
 
-	-- Кэмп добил кто-то другой (игрок). share — доля золота боту за его урон, если он этот кэмп бил.
-	function M.campGone(bot, i, share)
+	-- Кэмп добил кто-то другой (игрок). gold — монеты боту за его урон, если он этот кэмп бил.
+	function M.campGone(bot, i, gold)
 		local st = bot.camps[i]
 		if st and st.alive then
-			if (share or 0) > 0 then
-				local gold = math.floor(CC.levels[bot.world.camps[i].level].gold * share + 0.5)
+			if (gold or 0) > 0 then
 				bot.pocket += gold
 				bot.stats.gold += gold
 			end
@@ -451,6 +454,7 @@ function BotBrain.new(Config, HeroLevels)
 		if view.phase == "ended" then
 			return
 		end
+		blowHorn(bot, view)
 		local task = bot.task
 		if not task then
 			bot.nextThink = bot.nextThink or 0
@@ -500,8 +504,7 @@ function BotBrain.new(Config, HeroLevels)
 				local c = bot.world.camps[i]
 				local lv = CC.levels[c.level]
 				bot.camps[i].alive, bot.camps[i].clearedTurn = false, bot.turn
-				local share = bot.hooks.campShare and bot.hooks.campShare(i) or 1
-				local gold = math.floor(lv.gold * share + 0.5)
+				local gold = bot.hooks.campGold and bot.hooks.campGold(i) or lv.gold
 				bot.pocket += gold
 				bot.shards += lv.shards
 				bot.stats.camps += 1
@@ -522,7 +525,7 @@ function BotBrain.new(Config, HeroLevels)
 				if gold > 0 and bot.hooks.deposit then
 					bot.hooks.deposit(gold)
 				end
-				shop(bot, view)
+				shop(bot)
 				finish(bot)
 			end
 		elseif kind == "fortify" then
@@ -557,14 +560,14 @@ function BotBrain.new(Config, HeroLevels)
 			end
 			task.since += dt
 			bot.stats.cannonTime += dt
-			if l and l.pressure > 0 then
+			if l and l.pressure > 0 and (l.surplus or l.pressure) > 0 then
 				task.calm = 0
 			else
 				task.calm += dt
 			end
 			local leave = not l or not l.cannonOk or task.calm >= B.calmLeave or view.phase == "pause"
 			-- засиделся, а в лесу ждёт добыча и на линии уже не жарко
-			if task.since >= B.cannonStay and l and l.pressure < (bot.D.cannonAt or 0) then
+			if task.since >= B.cannonStay and l and (l.pressure < (bot.D.cannonAt or 0) or not losing(l)) then
 				leave = true
 			end
 			if leave then
@@ -635,7 +638,7 @@ function BotBrain.new(Config, HeroLevels)
 	function M.lanes(m, side, Sim, world)
 		local lanes = {}
 		for lane = 1, 3 do
-			local c = world.cannons[lane]
+			local c, gate = world.cannons[lane], world.gates[lane].outside
 			local hp, maxHp, alive = 0, 0, false
 			for i, t in ipairs((m.towers and m.towers[side] and m.towers[side][lane]) or {}) do
 				if i <= 2 then
@@ -644,11 +647,14 @@ function BotBrain.new(Config, HeroLevels)
 					alive = alive or t.hp > 0
 				end
 			end
+			local pressure = #Sim.unitsNear(m, 3 - side, c.x, c.z, B.cannonRadius)
 			lanes[lane] = {
-				pressure = #Sim.unitsNear(m, 3 - side, c.x, c.z, B.cannonRadius),
+				pressure = pressure,
+				surplus = Sim.aliveOnLane(m, 3 - side, lane) - Sim.aliveOnLane(m, side, lane), -- на сколько врагов на линии больше, чем своих
 				towerHp = maxHp > 0 and hp / maxHp or 0,
 				cannonOk = alive,
 				fortifyReady = false,
+				gatePressure = #Sim.unitsNear(m, 3 - side, gate.x, gate.z, B.gateRadius or B.cannonRadius),
 			}
 		end
 		return lanes
