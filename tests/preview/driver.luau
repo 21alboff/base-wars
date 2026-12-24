@@ -911,7 +911,11 @@ if SCENARIO == "matchintro" then
 	pelt.Size, pelt.Color = Vector3.new(2, 2.4, 4.6), Color3.fromRGB(96, 98, 110)
 	pelt.CFrame = CFrame.new(-150 * f, IntroGeo.heightAt(-150 * f, -65) + 1.4, -65)
 	pelt.LocalTransparencyModifier, pelt.Parent = 0, wolf
+	pelt.CastShadow = true
 	wolf.PrimaryPart, wolf.Parent = pelt, creeps
+	local sign, cleared = Instance.new("BillboardGui"), Instance.new("BillboardGui") -- надписи живого и зачищенного лагеря
+	sign.Enabled, sign.Parent = true, pelt
+	cleared.Enabled, cleared.Parent = false, pelt
 
 	local failed = 0
 	local function check(ok, text)
@@ -998,7 +1002,10 @@ if SCENARIO == "matchintro" then
 		check(cam.CameraType == Enum.CameraType.Custom and cam.FieldOfView == 70, why .. ": камера обычная")
 		check(game:GetService("ProximityPromptService").Enabled == true, why .. ": подсказки включены")
 		check(film.Enabled == false, why .. ": полос нет")
-		check(pelt.LocalTransparencyModifier == 0, why .. ": волк снова виден")
+		for _, p in ipairs(wolf:GetChildren()) do
+			check(p.LocalTransparencyModifier == 0 and p.CastShadow == true, why .. ": волк снова виден")
+		end
+		check(sign.Enabled == true and cleared.Enabled == false, why .. ": надписи лагерей как были")
 		check((root.LocalTransparencyModifier or 0) == 0, why .. ": герой снова виден")
 		check(#workspace:FindFirstChild("MatchIntroProps"):GetChildren() == 0, why .. ": предметы сцен убраны")
 	end
@@ -1016,6 +1023,17 @@ if SCENARIO == "matchintro" then
 		t += dt
 		if film.Enabled then
 			check(root.Anchored == true, "герой стоит")
+			-- в истории на месте лагеря играют актёры: настоящих зверей не видно, в короткой они на месте
+			for _, p in ipairs(wolf:GetChildren()) do
+				check(p.LocalTransparencyModifier == (full and 1 or 0) and p.CastShadow == not full, "звери лагеря: " .. p.Name)
+			end
+			check(sign.Enabled == not full, "надпись лагеря")
+			if not second and t > 2 and not wolf:FindFirstChild("Late") then -- зверь подгрузился посреди показа
+				local late = Instance.new("Part")
+				late.Name, late.LocalTransparencyModifier, late.CastShadow = "Late", 0, true
+				late.Parent = wolf
+				creeps.DescendantAdded:__fire(late) -- превью само это событие не шлёт
+			end
 			for name, g in pairs(windows) do
 				check(g.Enabled == false, "окно спрятано: " .. name)
 			end
