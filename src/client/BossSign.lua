@@ -49,7 +49,7 @@ end
 
 -- Как надпись выглядит на секунде t: back { wipe, alpha }, letters { x, y (середина), w, h, rot (градусы), scale, alpha, wipe }.
 -- Меры — высоты буквы, x вправо, y вниз от середины надписи. wipe: 0 ничего не нарисовано, 1 целиком
-function Sign.state(spec, data, t)
+function Sign.state(spec, data, t, calm) -- calm: буквы проявляются на месте, без прыжков и качания
 	local gone = 1 - smooth((t - spec.out) / 0.22)
 	local sag = smooth((t - spec.sag) / 0.7)
 	local start = spec.rows[1]
@@ -78,6 +78,10 @@ function Sign.state(spec, data, t)
 			alpha = (since > 0 and 1 or 0) * gone,
 			wipe = clamp(since / 0.13 + 0.12, 0, 1),
 		}
+		if calm then
+			local o = out.letters[n]
+			o.y, o.rot, o.scale = top[row] + l.at[2] * k + h / 2, 0, 1
+		end
 	end
 	return out
 end
@@ -158,8 +162,8 @@ function Sign.loaded(s)
 	return s.letters[1] ~= nil and s.letters[1][1].IsLoaded
 end
 
-function Sign.step(s, t)
-	local st = Sign.state(s.spec, s.data, t)
+function Sign.step(s, t, calm)
+	local st = Sign.state(s.spec, s.data, t, calm)
 	s.back.Visible = st.back.wipe > 0 and st.back.alpha > 0
 	s.back.ImageTransparency = 1 - st.back.alpha
 	s.backWipe.Offset = Vector2.new(st.back.wipe * 1.1 - 0.55, 0)

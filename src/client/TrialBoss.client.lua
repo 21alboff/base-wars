@@ -174,6 +174,17 @@ local function buildPuppet(model, pup)
 	if not model.PrimaryPart or parts < (model:GetAttribute("Parts") or 1) then
 		return -- части ещё едут с сервера
 	end
+	local look, body = model:GetAttribute("Look"), model.PrimaryPart.CFrame
+	local source, fine = model:FindFirstChild("HD"), nil
+	if source and Bosses.isGiant(look) then
+		-- локти, пальцы и лицо есть только у новой модели: немного ждём их, у старой они не появятся
+		local names = Giant.skeleton(look).at
+		pup.waitTill = pup.waitTill or os.clock() + 1.5
+		fine = Bosses.bones(source, look, body, names) ~= nil
+		if not fine and os.clock() < pup.waitTill then
+			return
+		end
+	end
 	local copy = model:Clone()
 	copy.Name = "BossPuppet"
 	copy:SetAttribute("Waking", nil)
@@ -188,7 +199,7 @@ local function buildPuppet(model, pup)
 		end
 	end
 	if copy:FindFirstChild("HD") then
-		Bosses.lids(copy, copy:GetAttribute("Shape"), copy.PrimaryPart.CFrame, copy:GetAttribute("Scale") or 1)
+		Bosses.lids(copy, copy:GetAttribute("Shape"), body, copy:GetAttribute("Scale") or 1)
 	end
 	local rig = Bosses.rig(copy)
 	if not rig then
@@ -197,7 +208,7 @@ local function buildPuppet(model, pup)
 	end
 	for _, p in ipairs(copy:GetChildren()) do
 		if p:IsA("BasePart") and p.Transparency == 1 then
-			p:Destroy() -- невидимый каркас копии не нужен
+			p:Destroy() -- невидимый каркас копии не нужен. С ним уходит корень: дальше у копии нет PrimaryPart, место туловища — body
 		end
 	end
 	pup.rig = rig
@@ -217,10 +228,12 @@ local function buildPuppet(model, pup)
 			Creep.stomp(at, 0.75 * power, rig.ground.Y, true)
 			pup.stepped = at
 		end }
+		pup.fine = fine and Bosses.bones(hd, rig.look, body, Giant.skeleton(rig.look).at)
+		rig.bones = pup.fine or rig.bones
 	end
 	if hd and not Bosses.isGiant(rig.look) then
 		local boar = rig.look == "boar"
-		local bones = Bosses.bones(hd, rig.look, copy.PrimaryPart.CFrame, Beast.skeleton(boar).at)
+		local bones = Bosses.bones(hd, rig.look, body, Beast.skeleton(boar).at)
 		pup.beast = bones and Beast.actor(copy, boar, rig.scale, bones)
 		if pup.beast then
 			pup.beast.onStep = function(_, at, fast)
@@ -249,12 +262,6 @@ local function posePuppet(pup, k, act, away, dt, scene, t, w)
 	if scene then
 		local x, z, yaw = Acts.root(scene, t, w, pup.mirror)
 		rig.ground *= CFrame.new(x * rig.scale, 0, z * rig.scale) * CFrame.Angles(0, yaw, 0)
-	end
-	if pup.giant and not pup.fine and os.clock() >= (pup.fineAt or 0) then
-		pup.fineAt = os.clock() + 0.3 -- локти, пальцы и лицо есть только у новой модели и могут доехать позже
-		local hd = pup.model:FindFirstChild("HD")
-		pup.fine = hd and Bosses.bones(hd, rig.look, pup.model.PrimaryPart.CFrame, Giant.skeleton(rig.look).at)
-		rig.bones = pup.fine or rig.bones
 	end
 	local moves
 	if pup.beast then
@@ -627,6 +634,7 @@ local function startShow(state)
 		run = state,
 		time = Bosses.timing(state.intro.full, state.level),
 		startAt = state.intro.startAt,
+		calm = GuiService.ReducedMotionEnabled == true, -- «Уменьшение движения»: те же планы, но камера стоит, а имя не прыгает
 		once = {},
 	}
 	show = s
@@ -738,22 +746,25 @@ local function filmCamera(s, t)
 	local eye, look
 	local fov = 62
 	local at = s.at.Position
+	local function pan(a) -- доля проезда камеры
+		return s.calm and 1 or a
+	end
 	if t < T.lift[2] then
 		-- 1. из шахты наверх: темнота, свет в проёме, потом ворота и полные трибуны
-		local a = part(t, T.lift)
+		local a = pan(part(t, T.lift))
 		local up = s.floor + Vector3.new(0, s.rise or 0, 0)
 		eye = up + Vector3.new(4.6, 3.6 + a * 2.2, -5.6)
 		look = eye + Vector3.new(-3, 7 - 6.2 * smooth(a), 12)
 		fov = 72
 	elseif t < T.herald[2] then
 		-- 2. глашатай на балконе над воротами
-		local a = part(t, T.herald)
+		local a = pan(part(t, T.herald))
 		eye = at + Vector3.new(7 - a * 4, 13 + a * 3, 12)
 		look = at + Map.HERALD + Vector3.new(0, 3.2 - a * 0.6, -1)
 		fov = 34 - 7 * a
 	elseif t < T.walk[1] + 0.5 or not boss then
 		-- 3. низко над песком к воротам: гул, створки расходятся, в темноте глаза
-		local a = part(t, { T.herald[2], T.walk[1] + 0.5 })
+		local a = pan(part(t, { T.herald[2], T.walk[1] + 0.5 }))
 		eye = at + Vector3.new(-3, 2.4 + a * 0.6, 4 + a * 9)
 		look = at + Vector3.new(0, 8 - a * 2, 47)
 		fov = 58 - 8 * a
@@ -761,6 +772,9 @@ local function filmCamera(s, t)
 		-- 4. босс идёт, камера пятится перед ним и поднимается от ног к лицу
 		local a = smooth(part(t, { T.walk[1] + 0.5, T.walk[2] + 0.05 }))
 		local far = high * 1.15 + 4.4
+		if s.calm then -- камера стоит у места босса и ждёт его там
+			a, boss = 1, (s.stage or CFrame.new(boss)).Position
+		end
 		eye = boss + Vector3.new(high * 0.35, 0.8 + a * high * 0.62, -far)
 		look = boss + Vector3.new(0, 0.5 + a * (high * 0.86 - 0.5), 0)
 	elseif t < T.act[2] then
@@ -769,7 +783,7 @@ local function filmCamera(s, t)
 			return
 		end
 		local wide
-		eye, look, fov, wide = Acts.camera(s.act, t - T.act[1], s.stage, s.model:GetAttribute("Scale") or 1, s.xs)
+		eye, look, fov, wide = Acts.camera(s.act, t - T.act[1], s.stage, s.model:GetAttribute("Scale") or 1, s.xs, s.calm)
 		if wide then
 			local view = workspace.CurrentCamera.ViewportSize
 			local k = math.max(1, wide / (view.X / math.max(1, view.Y)))
@@ -777,7 +791,7 @@ local function filmCamera(s, t)
 		end
 	elseif t < T.roar[1] - 0.15 then
 		-- 6. снизу вверх, босс во весь рост над именем, за ним ворота
-		local a = part(t, { T.name, T.roar[1] })
+		local a = pan(part(t, { T.name, T.roar[1] }))
 		local far = high * 1.9 + 5 + (s.wide or 0) - a * 1.2
 		if not Bosses.isGiant(s.model:GetAttribute("Look")) then
 			far = math.min(far, 15 - a * 1.2) -- дальше стоят герои: спина закрывала стаю
@@ -926,6 +940,14 @@ local function stepShow(s, dt)
 	s.act = Acts.Levels[s.run.level]
 	local actAt, actW, roles = Acts.at(s.act, t - T.act[1], T.act[2] - T.act[1], s.film)
 	local shout = T.roar[1] + (T.roar[2] - T.roar[1]) * 0.36
+	if s.stage then -- кто где стоит вбок от первого: каждый кадр, товарищ мог загрузиться позже
+		s.xs = { 0 }
+		for _, mate in pairs(puppets) do
+			if mate.home then
+				s.xs[mate.order] = s.stage:PointToObjectSpace(mate.home.Position).X
+			end
+		end
+	end
 	for model, pup in pairs(puppets) do
 		if pup.rig then
 			local late = (pup.order - 1) * Bosses.WAKE_STAGGER
@@ -933,12 +955,6 @@ local function stepShow(s, dt)
 			local away, phase, stride = Bosses.walk(pup.rig, a)
 			local role = roles and roles[pup.order]
 			if role and actAt and s.stage then
-				if not s.xs then -- кто где стоит вбок от первого
-					s.xs = { 0 }
-					for _, mate in pairs(puppets) do
-						s.xs[mate.order] = mate.home and s.stage:PointToObjectSpace(mate.home.Position).X or 0
-					end
-				end
 				pup.mirror = Acts.mirror(s.act, pup.order, s.xs)
 				actCues(s, pup, role, actAt, giant)
 			end
@@ -960,7 +976,7 @@ local function stepShow(s, dt)
 		end
 		local at = t - T.act[1]
 		s.signed = s.signed or at < s.act.sign.sag - 1.5 and Sign.loaded(s.sign) -- не скачалась: будет обычная карточка
-		Sign.step(s.sign, s.signed and at or -1)
+		Sign.step(s.sign, s.signed and at or -1, s.calm)
 	end
 	once(s, "music", t, T.walk[1], function()
 		if s.film and T.music then -- своя музыка: после показа она же фоном играет весь бой (Audio)
@@ -979,7 +995,7 @@ local function stepShow(s, dt)
 	local hold = s.film and 1.35 or 1.3
 	card.Visible = since >= 0 and since < hold and not s.signed
 	if card.Visible then
-		cardScale.Scale = 1 + 1.4 * (1 - math.min(1, since / 0.14)) ^ 2
+		cardScale.Scale = s.calm and 1 or 1 + 1.4 * (1 - math.min(1, since / 0.14)) ^ 2
 		local fade = math.clamp((since - hold + 0.3) / 0.3, 0, 1)
 		cardHall.TextTransparency, cardHall.BackgroundTransparency = fade, fade
 		cardName.TextTransparency, cardTitle.TextTransparency = fade, fade

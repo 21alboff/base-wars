@@ -3711,7 +3711,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 	local Bosses = require("TrialBosses")
 	if SCENARIO == "trialintro" then
 		-- Выход босса целиком: сервер и настоящий клиентский скрипт вместе, кадр в заданную секунду
-		local hall, second, short = string.match(RACE or "5:4.2", "(%d+):([%d%.]+)([sdmg]?)h?") -- d и m: через секунду гибель или матч, g: группа
+		local hall, second, short = string.match(RACE or "5:4.2", "(%d+):([%d%.]+)([sdmglc]?)h?") -- d и m: через секунду гибель или матч, g: группа, l: второе существо доехало позже, c: «Уменьшение движения»
 		hall, second = tonumber(hall), tonumber(second)
 		PlayersService.LocalPlayer = A
 		workspace.CurrentCamera = Instance.new("Camera")
@@ -3722,6 +3722,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		inst.Emit = function() end
 		inst.IsLoaded = true -- картинки имени босса «скачались»
 		game:GetService("LocalizationService").RobloxLocaleId = "ru-ru"
+		game:GetService("GuiService").ReducedMotionEnabled = short == "c"
 		inst.BindToRenderStep = function(service, _, _, fn)
 			service.RenderStepped:Connect(fn)
 		end
@@ -3971,15 +3972,33 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		require("CreepLife")
 		check("свет арены", require("LightDirector").current() == "Arena" and not pg.TrialUI.Platform.Visible)
 		local started = last("State").run.intro.startAt
+		local slow, home = nil, nil
+		for _, m in ipairs(short == "l" and beasts() or {}) do
+			if m:GetAttribute("Waking") == 2 then
+				slow, home = m, m.Parent
+				m.Parent = nil
+			end
+		end
 		while clock - started < second - 1e-6 do
 			clock += 1 / 30
+			if slow and clock - started > 11 then
+				slow.Parent = home
+				slow = nil
+			end
 			runDue()
 			RunService.Heartbeat:__fire(1 / 30)
 			deliver()
 			RunService.RenderStepped:__fire(1 / 30)
 			RunService.PreSimulation:__fire(1 / 30)
 		end
-		if second > (short == "s" and 4.4 or 13) then
+		if short == "c" then -- камера стоит: за кадр до этого она была там же
+			local was, act = workspace.CurrentCamera.CFrame, Bosses.timing(true, hall).act
+			RunService.RenderStepped:__fire(1 / 30)
+			clock += 1 / 30
+			RunService.RenderStepped:__fire(1 / 30)
+			check("спокойный показ: камера не едет", second < act[1] + 0.5 or second > act[2] - 0.5 or (workspace.CurrentCamera.CFrame.Position - was.Position).Magnitude < 0.001)
+		end
+		if second > (short == "s" and 4.4 or 13) and short ~= "l" and short ~= "c" then
 			for _, m in ipairs(c:GetChildren()) do
 				local neck = m:GetAttribute("TrialMonster") and m:FindFirstChild("Head"):FindFirstChild("Head")
 				check("в бою существо оживает: " .. m.Name, not m:GetAttribute("TrialMonster") or (neck.Transform and neck.Transform ~= CFrame.identity))
