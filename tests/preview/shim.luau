@@ -224,7 +224,7 @@ NumberSequence = { new = function() return {} end }
 NumberSequenceKeypoint = { new = function() return {} end }
 ColorSequence = { new = function() return {} end }
 ColorSequenceKeypoint = { new = function() return {} end }
-NumberRange = { new = function() return {} end }
+NumberRange = { new = function(a, b) return { Min = a, Max = b or a } end }
 local V2MT = { __typename = "Vector2" }
 V2MT.__index = V2MT
 V2MT.__eq = function(a, b) return a.X == b.X and a.Y == b.Y end

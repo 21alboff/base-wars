@@ -4182,8 +4182,24 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		go(1)
 		local run = last("State").run
 		check("бой начат: босс 1, таймер " .. Rules.Levels[1].time .. " с", run ~= nil and run.level == 1 and run.endsAt > 0)
+		do -- музыка, сценка и бой каждого босса сходятся по времени: доли — в TrialBosses.Own, дорожки — в SoundBank
+			local Bank = require("SoundBank")
+			for level = 1, #Rules.Levels do
+				local T, name = Bosses.Own[level], "показ " .. level .. ": "
+				check(name .. "есть своё время", T ~= nil)
+				local theme = Bank.Music[T.music]
+				check(name .. "есть своя музыка с кругом для боя", theme and theme.id > 0 and theme.loop)
+				check(name .. "музыка боя вступает ровно в конце показа", math.abs(theme.fight - (T.length - T.walk[1])) < 0.01)
+				check(name .. "круг — после начала боя и не короче 20 секунд", theme.loop.Min > theme.from + theme.fight and theme.loop.Max > theme.loop.Min + 20)
+				check(name .. "и сценка, и крупный план дольше трёх секунд", T.walk[2] == T.act[1] and T.title > 3 and T.act[1] + T.title < T.act[2] - 3)
+				check(name .. "рёв после сценки и до конца показа", T.act[2] < T.roar[1] and T.roar[2] <= T.length + 0.001)
+				for _, at in ipairs(T.steps) do
+					check(name .. "удары ногой между сценкой и рёвом", at - 0.4 >= T.act[2] - 0.2 and at < T.roar[1] + 0.1)
+				end
+			end
+		end
 		check("первая встреча: полный выход босса", run.intro and run.intro.full == true and clock - run.intro.startAt < 0.25)
-		check("таймер ждёт конца выхода", math.abs(run.endsAt - run.intro.startAt - Bosses.Full.length - Rules.Levels[1].time) < 0.01)
+		check("таймер ждёт конца выхода", math.abs(run.endsAt - run.intro.startAt - Bosses.timing(true, 1).length - Rules.Levels[1].time) < 0.01)
 		c = arena()
 		do
 			local n = 0
@@ -4203,7 +4219,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		faceTo(wolf, 3)
 		clock += 1
 		Attack:__fire(A, "light", { wolf }, {})
-		step(Bosses.Full.length - 1.7)
+		step(Bosses.timing(true, 1).length - 1.7)
 		check("во время выхода волк не кусает и не получает урона", hum.Health == hpBefore and wolf:GetAttribute("Waking") == 1
 			and wolf:FindFirstChildOfClass("Humanoid").Health == Rules.packHp(1)[1] and wolf.PrimaryPart.Anchored == true)
 		step(0.7)

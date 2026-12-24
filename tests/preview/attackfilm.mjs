@@ -55,7 +55,7 @@ for(let i=0;i<4;i++){TEX['slash'+(i+1)]='FxSlash'+i;TEX['edge'+(i+1)]='FxEdge'+i
 TEX.spark='FxGlow';
 for(const k in TEX){const t=await new T.TextureLoader().loadAsync('/tex/'+TEX[k]+'_color.png');t.colorSpace=T.SRGBColorSpace;t.anisotropy=4;TEX[k]=t}
 // имя босса кистью (BossSign): N картинка место вправо вверх размер вырез видимость докуда-довели-кисть вдоль
-const SIGN={};for(const n of ['ru','en','back'])try{const t=await new T.TextureLoader().loadAsync('/sign/troll_'+n+'.png');t.colorSpace=T.SRGBColorSpace;t.anisotropy=8;SIGN[n]=t}catch(e){}
+const SIGN={};const NAMED=['','wolf','pair','boar','pack','golem','troll','boars','council','funk','king'];for(const i of [1,2,3,4,5,6,7,8,9,10])for(const n of ['ru','en','back'].map(x=>i+'_'+x))try{const t=await new T.TextureLoader().loadAsync('/sign/'+NAMED[i]+'_'+n.split('_')[1]+'.png');t.colorSpace=T.SRGBColorSpace;t.anisotropy=8;SIGN[n]=t}catch(e){}
 let signs=0;function sign(w){const t=SIGN[w[1]];if(!t)return;const M=mat(v(w[2]),v(w[3]),v(w[4])),s=v(w[5]),q=v(w[6]),W0=t.image.width,H0=t.image.height;
  const g=new T.PlaneGeometry(s[0],s[1]),uv=g.attributes.uv;for(let i=0;i<4;i++)uv.setXY(i,(q[0]+uv.getX(i)*q[2])/W0,1-(q[1]+(1-uv.getY(i))*q[3])/H0);
  const m=new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,uniforms:{map:{value:t},a:{value:+w[7]},k:{value:+w[8]},x:{value:w[9]=='x'?1:0}},

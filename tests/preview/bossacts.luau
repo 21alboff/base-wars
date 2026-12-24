@@ -84,14 +84,14 @@ for _, level in ipairs(__ONLY__) do
 		for _, m in ipairs(herd) do
 			local away = Bosses.walk(m.rig, math.clamp((now - (m.order - 1) * Bosses.WAKE_STAGGER - T.walk[1]) / (T.walk[2] - T.walk[1]), 0, 1))
 			local floor = m.home * CFrame.new(0, 0, away)
-			local role = act.roles[m.order]
-			local t, w = Acts.at(act, now - T.act[1], T.act[2] - T.act[1], true)
+			local t, w, roles = Acts.at(act, now - T.act[1], T.act[2] - T.act[1], true)
+			local role = roles and roles[m.order]
 			local mirror = Acts.mirror(act, m.order, xs)
 			if t then
 				local x, z, yaw = Acts.root(role, t, w, mirror)
 				floor *= CFrame.new(x * m.s, 0, z * m.s) * CFrame.Angles(0, yaw, 0)
 				for i, cue in ipairs(role.cues) do
-					once(m.order .. "cue" .. i, t, cue[1], function()
+					once(tostring(role) .. m.order .. "cue" .. i, t, cue[1], function()
 						if cue[2] == "skid" then
 							local s = cue[3] * (mirror and -1 or 1)
 							for _, z in ipairs({ -1.2, 1.2 }) do
@@ -183,7 +183,8 @@ for _, level in ipairs(__ONLY__) do
 				eye, look, fov = Acts.camera(act, now - T.act[1], CFrame.new(), main.s, xs)
 			elseif now < T.roar[1] - 0.15 then
 				local a = math.clamp((now - T.name) / (T.roar[1] - T.name), 0, 1)
-				eye, look = V3(-high * 0.45, 1.3, -(high * 1.9 + 5 + wide - a * 1.2)), V3(0, high * 0.42, 0)
+				local far = high * 1.9 + 5 + wide - a * 1.2
+				eye, look = V3(-high * 0.45, 1.3, -(giant and far or math.min(far, 15 - a * 1.2))), V3(0, high * 0.42, 0)
 			elseif giant then
 				eye, look, fov = V3(-3, 7.6, -28), V3(0, high * 0.62 + 1, 0), 56
 			else
@@ -203,9 +204,10 @@ for _, level in ipairs(__ONLY__) do
 					local at = flat * CFrame.new(x * h, -y * h, 0) * CFrame.Angles(0, 0, math.rad(-rot))
 					print("N " .. image .. " " .. frameOf(at) .. " " .. n3(w * h) .. "," .. n3(hh * h) .. " " .. table.concat(rect, ",") .. " " .. n3(alpha) .. " " .. n3(wipe) .. " " .. along)
 				end
-				put("back", 0.5 * main.s, 0, 0, Sign.BACK[1], Sign.BACK[2], 0, { 0, 0, 1024, 512 }, st.back.alpha, st.back.wipe, "x")
+				local _, _, back = Sign.layout(art)
+				put(level .. "_back", 0.5 * main.s, 0, 0, back[1], back[2], 0, { 0, 0, 1024, 512 }, st.back.alpha, st.back.wipe, "x")
 				for n, l in ipairs(st.letters) do
-					put(__LANG__, 0, l.x, l.y, l.w * l.scale, l.h * l.scale, l.rot, art.letters[n].rect, l.alpha, l.wipe, "y")
+					put(level .. "_" .. __LANG__, 0, l.x, l.y, l.w * l.scale, l.h * l.scale, l.rot, art.letters[n].rect, l.alpha, l.wipe, "y")
 				end
 			end
 			camera(eye, look)

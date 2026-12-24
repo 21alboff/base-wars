@@ -556,9 +556,6 @@ local function finishShow()
 	if s.sign then
 		Sign.destroy(s.sign)
 	end
-	if s.time.music and player:GetAttribute("IntroMusic") == s.time.music then
-		player:SetAttribute("IntroMusic", nil)
-	end
 	if s.torches then
 		lightTorches(s.torches, 1)
 	end
@@ -622,6 +619,10 @@ end
 
 local function startShow(state)
 	finishShow()
+	player:SetAttribute("BossTheme", nil)
+	player:SetAttribute("BossThemeAt", nil)
+	player:SetAttribute("BossFight", nil)
+	player:SetAttribute("BossNext", Bosses.Own[state.level] and Bosses.Own[state.level].music)
 	local s = {
 		run = state,
 		time = Bosses.timing(state.intro.full, state.level),
@@ -694,7 +695,7 @@ local PITCH = { snap = 1.5, clink = 2.2, sigh = 0.75, groan = 0.9, snarl = 1 }
 local function actCues(s, pup, role, t, giant)
 	local rig = pup.rig
 	for i, cue in ipairs(role.cues) do
-		once(s, pup.order .. "cue" .. i, t, cue[1], function()
+		once(s, tostring(role) .. pup.order .. "cue" .. i, t, cue[1], function()
 			local kind, floor = cue[2], pup.home.Y
 			local at = rig.ground.Position
 			if SOUND[kind] then
@@ -778,6 +779,9 @@ local function filmCamera(s, t)
 		-- 6. снизу вверх, босс во весь рост над именем, за ним ворота
 		local a = part(t, { T.name, T.roar[1] })
 		local far = high * 1.9 + 5 + (s.wide or 0) - a * 1.2
+		if not Bosses.isGiant(s.model:GetAttribute("Look")) then
+			far = math.min(far, 15 - a * 1.2) -- дальше стоят герои: спина закрывала стаю
+		end
 		eye = boss + Vector3.new(-high * 0.45, 1.3, -far)
 		look = boss + Vector3.new(0, high * 0.42, 0)
 	else
@@ -920,14 +924,14 @@ local function stepShow(s, dt)
 		end)
 	end
 	s.act = Acts.Levels[s.run.level]
-	local actAt, actW = Acts.at(s.act, t - T.act[1], T.act[2] - T.act[1], s.film)
+	local actAt, actW, roles = Acts.at(s.act, t - T.act[1], T.act[2] - T.act[1], s.film)
 	local shout = T.roar[1] + (T.roar[2] - T.roar[1]) * 0.36
 	for model, pup in pairs(puppets) do
 		if pup.rig then
 			local late = (pup.order - 1) * Bosses.WAKE_STAGGER
 			local a = part(t - late, T.walk)
 			local away, phase, stride = Bosses.walk(pup.rig, a)
-			local role = s.act and s.act.roles[pup.order]
+			local role = roles and roles[pup.order]
 			if role and actAt and s.stage then
 				if not s.xs then -- кто где стоит вбок от первого
 					s.xs = { 0 }
@@ -959,9 +963,9 @@ local function stepShow(s, dt)
 		Sign.step(s.sign, s.signed and at or -1)
 	end
 	once(s, "music", t, T.walk[1], function()
-		if T.music then -- своя музыка сценки; барабаны боя вступят после показа
-			player:SetAttribute("IntroMusicAt", s.startAt + T.walk[1])
-			player:SetAttribute("IntroMusic", T.music)
+		if s.film and T.music then -- своя музыка: после показа она же фоном играет весь бой (Audio)
+			player:SetAttribute("BossThemeAt", s.startAt + T.walk[1])
+			player:SetAttribute("BossTheme", T.music)
 		else
 			player:SetAttribute("BossMusic", true)
 		end
@@ -1280,10 +1284,16 @@ StateEvent.OnClientEvent:Connect(function(state)
 		end
 	end
 	if run and not run.intro then
+		local own = Bosses.Own[run.level]
+		player:SetAttribute("BossFight", true) -- музыка босса становится тише
+		player:SetAttribute("BossTheme", own and own.music) -- показа не было или его пропустили: Audio начнёт с места, где вступает бой
 		player:SetAttribute("BossMusic", true)
 		gui.Enabled = true
 	elseif not run then
 		player:SetAttribute("BossMusic", nil)
+		player:SetAttribute("BossTheme", nil)
+		player:SetAttribute("BossThemeAt", nil)
+		player:SetAttribute("BossFight", nil)
 		gui.Enabled = false
 		bar.Visible = false
 		totalHp = 0
