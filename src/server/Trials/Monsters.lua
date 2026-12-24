@@ -774,11 +774,11 @@ local function prowl(m, now, hero, away, dist)
 			m.hum:MoveTo(m.root.Position)
 		else
 			pace(m, SNEAK)
-			m.hum:MoveTo(hero.root.Position + turned(away, side * 0.7) * NEAR)
+			m.hum:MoveTo(inside(m, hero.root.Position + turned(away, side * 0.7) * NEAR))
 		end
 	elseif now < (m.rushUntil or 0) and dist > NEAR and not m.raging then
 		pace(m, RUSH)
-		m.hum:MoveTo(hero.root.Position + away * NEAR)
+		m.hum:MoveTo(inside(m, hero.root.Position + away * NEAR))
 	elseif now < m.backAt then
 		m.hum:MoveTo(m.root.Position)
 	elseif now < m.retreatUntil then
@@ -787,12 +787,12 @@ local function prowl(m, now, hero, away, dist)
 		m.hum:MoveTo(inside(m, m.root.Position + turned(away, side * (far and FAR_TURN or BACK_TURN)) * 10))
 	elseif now < m.nextAttack - 0.15 and dist < CIRCLE + 1 then
 		pace(m, CIRCLE_SPEED)
-		m.hum:MoveTo(hero.root.Position + turned(away, side * SIDE_TURN) * CIRCLE)
+		m.hum:MoveTo(inside(m, hero.root.Position + turned(away, side * SIDE_TURN) * CIRCLE))
 	else
 		-- издалека бежит дугой, стая расходится: у каждого волка свой бок (flank). За убегающим гонится прямо
 		pace(m, 1)
 		local arc = m.flank ~= 0 and m.flank or side * SIDE_TURN
-		m.hum:MoveTo(hero.root.Position + turned(away, arc * math.clamp((dist - (now < m.arcUntil and 3 or 7)) / 5, 0, 1)) * NEAR)
+		m.hum:MoveTo(inside(m, hero.root.Position + turned(away, arc * math.clamp((dist - (now < m.arcUntil and 3 or 7)) / 5, 0, 1)) * NEAR))
 	end
 end
 

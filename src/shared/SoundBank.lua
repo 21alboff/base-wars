@@ -110,6 +110,9 @@ SoundBank.Music = {
 	Midnight = { id = 1837417199, volume = 0.15 },
 	Temple = { id = 1837116454, volume = 0.15 },
 	Pirates = { id = 1835322563, volume = 0.15 },
+	-- сценка мостового тролля: своя мелодия (tools/music/troll_jazz.py), под неё он двигается и ложатся буквы имени.
+	-- sync — с места, которое сейчас на часах показа; arena — скачать заранее, когда игрок пришёл на Арену
+	TrollJazz = { id = 129437679724296, volume = 0.5, fade = 0.25, from = 0, sync = true, arena = true },
 	-- заставка матча (MatchIntroRules): from — с какой секунды играть, fade — переход короче обычного
 	IntroTense = { id = 1835262508, volume = 0.2, from = 0, fade = 0.3 }, -- тревожные струнные: король над картой
 	IntroDark = { id = 1835248722, volume = 0.24, from = 0, fade = 0.25 }, -- низкие барабаны и медь: антагонист

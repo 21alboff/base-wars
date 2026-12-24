@@ -340,9 +340,7 @@ function Schema.migrate(data)
 		v += 1
 	end
 	-- Профиль от более новой версии игры не понижаем: только дописываем недостающее
-	if (tonumber(data.version) or 0) < Schema.VERSION then
-		data.version = Schema.VERSION
-	end
+	data.version = math.max(tonumber(data.version) or 0, Schema.VERSION)
 	-- Квест сначала был один на игрока, теперь у каждой базы свой
 	if type(data.base) ~= "table" then
 		data.base = {}

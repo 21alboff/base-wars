@@ -799,8 +799,8 @@ local function startFight(level, group)
 		fight.inside[p], fight.fought[p] = true, s
 		local seen = introSeen[p] or {}
 		introSeen[p] = seen
-		-- камера ведёт показ, если хоть кто-то в группе видит этого босса впервые
-		full = full or (list[i].best[tostring(level)] == nil and not seen[level])
+		-- камера ведёт показ всегда, а без AlwaysFull — если хоть кто-то в группе видит этого босса впервые
+		full = full or TrialBosses.AlwaysFull or (list[i].best[tostring(level)] == nil and not seen[level])
 		fight.elixir = math.max(fight.elixir, Rules.elixirBonus(list[i], level)) -- выпивается в beginFight: выход до боя его не тратит (отчёт dot 160)
 	end
 	fight.intro = { full = full }
@@ -874,7 +874,7 @@ local function startFight(level, group)
 		table.insert(fight.monsters, m)
 	end
 	-- Сначала выход босса, таймер боя пойдёт после него (beginFight)
-	local length = TrialBosses.timing(full).length
+	local length = TrialBosses.timing(full, level).length
 	fight.startedClock = os.clock()
 	fight.introUntil = fight.startedClock + length
 	fight.intro.startAt = workspace:GetServerTimeNow()

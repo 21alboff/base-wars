@@ -1260,7 +1260,8 @@ local moving = {} -- [player] = режим: игрок уже переносит
 local startNext -- объявлено ниже
 local joinLate -- опоздавший в комнате матча встаёт на место бота (объявлено ниже)
 -- Комната матча (ROOM): кого ждём и когда всех вернут в лобби
-local room = { cfg = nil, started = false, firstAt = nil, backAt = nil }
+-- offer — кому предложено «Ещё раз» после матча с ботом, again — кто его нажал (новый матч вот-вот начнётся)
+local room = { cfg = nil, started = false, firstAt = nil, backAt = nil, offer = nil, again = nil }
 
 local function sideOf(m, player)
 	return teamSide(m, player)
@@ -1408,7 +1409,9 @@ local function roomInfo()
 		need = need,
 		here = here,
 		started = room.started,
-		backIn = room.backAt and math.max(0, math.ceil(room.backAt - os.clock())) or nil,
+		backIn = room.backAt and not room.again and math.max(0, math.ceil(room.backAt - os.clock())) or nil,
+		canAgain = room.offer ~= nil,
+		again = room.again ~= nil,
 	}
 end
 
@@ -1593,6 +1596,7 @@ local function runMatch(teams, botDifficulty, slots)
 	end
 	sendLobby()
 	task.defer(startNext) -- арена свободна: запускаем следующих из очереди
+	return m
 end
 
 -- Забрать из очереди записи с номерами idx (по возрастанию): игроки по порядку очереди
@@ -2101,6 +2105,21 @@ function sendBack(players, retried)
 	end)
 end
 
+-- Кому сейчас предложено «Ещё раз» (nil — никому). Метка Rematch у игрока — до какого времени сервера
+-- можно нажать: по ней кнопку показывает карточка наград (MatchRewardUI)
+local function setOffer(player)
+	if room.offer == player then
+		return
+	end
+	if room.offer then
+		room.offer:SetAttribute("Rematch", nil)
+	end
+	room.offer = player
+	if player then
+		player:SetAttribute("Rematch", workspace:GetServerTimeNow() + room.backAt - os.clock())
+	end
+end
+
 -- Действия группы, которые меняют её состав, режим или готовность (отчёт dot 106: раньше ветки
 -- проверяли перенос по-разному)
 local PARTY_ACTIONS = { invite = true, accept = true, leaveParty = true, ready = true, partyMode = true, partyRotate = true, start = true }
@@ -2178,6 +2197,13 @@ LobbyEvent.OnServerEvent:Connect(function(player, action, arg, extra)
 	elseif action == "toLobby" then
 		if ROOM and not (currentMatch and sideOf(currentMatch, player)) then
 			sendBack({ player })
+		end
+	elseif action == "again" then
+		-- «Ещё раз» после матча с ботом: предложение одно, второе нажатие уже ничего не найдёт
+		if room.offer == player and not backing[player] then
+			setOffer(nil)
+			room.again = player
+			sendLobby()
 		end
 	elseif action == "hello" then
 		sendLobby(player)
@@ -2725,13 +2751,35 @@ local function startRoom()
 			end
 		end
 	end
-	runMatch(sides, cfg.difficulty, { per, per })
-	room.backAt = os.clock() + Modes.BACK_TO_LOBBY_AFTER
-	sendLobby()
-	while os.clock() < room.backAt do
-		task.wait(1)
-		sendLobby()
+	while true do
+		local m = runMatch(sides, cfg.difficulty, { per, per })
+		room.backAt = os.clock() + Modes.BACK_TO_LOBBY_AFTER
+		-- «Ещё раз» (решение ilias): только одиночный бой с ботом, не учебный, доигранный до конца.
+		-- Кто вышел из матча раньше, в составе уже не значится.
+		local solo = cfg.mode == "bot" and cfg.difficulty ~= "tutorial" and not m.aborted and teamOf(m, 1)[1] or nil
+		local function canStay()
+			return solo ~= nil and solo.Parent == Players and not backing[solo]
+		end
+		local sentAt = nil
+		while os.clock() < room.backAt and not room.again do
+			setOffer(canStay() and solo or nil) -- нажал «В лобби» или вышел: предложение снято
+			if not sentAt or os.clock() - sentAt >= 1 then
+				sentAt = os.clock()
+				sendLobby()
+			end
+			task.wait(0.25)
+		end
+		setOffer(nil)
+		local again = room.again ~= nil and canStay()
+		room.again = nil
+		if not again then
+			break
+		end
+		-- новый бой в этой же комнате: тот же замок, класс и сложность; прошлый отсчёт возврата снят
+		room.backAt = nil
+		sides = { { solo }, {} }
 	end
+	sendLobby()
 	sendBack(Players:GetPlayers())
 	return true
 end

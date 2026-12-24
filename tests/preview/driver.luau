@@ -2276,6 +2276,66 @@ if SCENARIO == "lobby" then
 				AttackEv:__fire(A, "light", { live }, {})
 				check(string.format("посох мага бьёт с 20 стадов (%.0f -> %.0f)", before, c.hum.Health), c.hum.Health < before)
 			end
+			local wasClock = clock -- время матча этой проверкой не сдвигаем
+			-- посох задевает двоих, третьим ударом троих: наблюдателям идёт один заряд и точки остальных задетых
+			local pack = {}
+			for _, ch in ipairs(workspace:FindFirstChild("Creeps"):GetChildren()) do
+				local cc = Creeps.get(ch)
+				if cc and #pack < 3 then
+					table.insert(pack, { model = ch, c = cc, cf = cc.root.CFrame, hp = cc.hum.Health, max = cc.hum.MaxHealth })
+				end
+			end
+			check("для веера посоха нашлись три моба", #pack == 3)
+			local base = root.Position
+			root.CFrame = CFrame.lookAt(base, base + Vector3.new(1, 0, 0))
+			root.AssemblyLinearVelocity = Vector3.zero
+			local list = {}
+			for i, w in ipairs(pack) do
+				w.c.root.CFrame = CFrame.new(base + Vector3.new(5 + 2 * i, 0, i - 2))
+				w.c.hum.MaxHealth, w.c.hum.Health = 1e6, 1e6
+				list[i] = w.model
+			end
+			A:SetAttribute("HeroClass", "mage")
+			clock += 2
+			for swing, hits in ipairs({ 2, 2, 3 }) do
+				local from, hp = #__FIRED, {}
+				for i, w in ipairs(pack) do
+					hp[i] = w.c.hum.Health
+				end
+				AttackEv:__fire(A, "light", list, {})
+				local shots, own, forks, aimed = {}, 0, nil, true
+				for i = from + 1, #__FIRED do
+					local f = __FIRED[i]
+					if f.remote == "StaffBolt" and f.player == A then
+						own += 1
+					elseif f.remote == "StaffBolt" then
+						shots[f.player] = (shots[f.player] or 0) + 1
+						forks = f.args[5]
+						aimed = aimed and f.args[1] == A and typeof(f.args[3]) == "Vector3" and (f.args[3] - pack[1].c.root.Position).Magnitude < 3
+							and f.args[4] == (swing == 3)
+					end
+				end
+				local hurt = 0
+				for i, w in ipairs(pack) do
+					hurt += w.c.hum.Health < hp[i] and 1 or 0
+				end
+				local once = next(shots) ~= nil
+				for _, n in pairs(shots) do
+					once = once and n == 1
+				end
+				check("посох, удар " .. swing .. ": задето " .. hurt .. " из " .. hits, hurt == hits)
+				check("посох, удар " .. swing .. ": наблюдателю один заряд в ближнего, стрелку ничего", once and own == 0 and aimed)
+				local near = type(forks) == "table" and #forks == hits - 1
+				for i, p in ipairs(near and forks or {}) do
+					near = near and (p - pack[i + 1].c.root.Position).Magnitude < 3
+				end
+				check("посох, удар " .. swing .. ": нити идут к остальным задетым", near)
+				clock += require("Config").Hero.light.time + 0.05
+			end
+			for _, w in ipairs(pack) do
+				w.c.root.CFrame, w.c.hum.MaxHealth, w.c.hum.Health = w.cf, w.max, w.hp
+			end
+			clock = wasClock
 		end
 		do
 			-- мана: без маны способность не срабатывает, перезарядка не начинается
@@ -3646,6 +3706,8 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		workspace.CurrentCamera.CameraType = Enum.CameraType.Custom
 		local inst = getmetatable(workspace)
 		inst.Emit = function() end
+		inst.IsLoaded = true -- картинки имени босса «скачались»
+		game:GetService("LocalizationService").RobloxLocaleId = "ru-ru"
 		inst.BindToRenderStep = function(service, _, _, fn)
 			service.RenderStepped:Connect(fn)
 		end
@@ -3983,7 +4045,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			end
 		end
 		local card, bar = pg.TrialBoss.Card, pg.TrialBoss.BossBar
-		if second > Bosses.Full.length + 1.8 then
+		if second > Bosses.timing(true, hall).length + 1.8 then
 			local up = hum.CameraOffset and hum.CameraOffset.Y or 0
 			check("камера в бою поднята у великанов", math.abs(up - (Bosses.CameraLift[hall] or 0)) < 0.1)
 		end
@@ -4305,7 +4367,8 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		mine.trials.elixirs = 1
 		go(2)
 		check("эликсир во время показа обещан, но не потрачен", last("State").run.limit == Rules.Levels[2].time + Rules.ELIXIR_SECONDS and mine.trials.elixirs == 1)
-		check("повторная попытка: выход короткий", last("State").run.intro and last("State").run.intro.full == false)
+		check("повторная попытка: выход снова полный", last("State").run.intro and last("State").run.intro.full == true)
+		Bosses.AlwaysFull = false -- дальше проверяем и короткий показ: он остался в запасе
 		hum.Health = 0
 		hum.Died:__fire()
 		res = last("State", function(d) return d.result end)
@@ -5801,6 +5864,32 @@ if SCENARIO == "ui" then
 			leaveWhileSearching("moving", "Бой найден", "бой нашёлся раньше отмены, а строка другая")
 			leaveWhileSearching("idle", "Поиск остановлен", "после отмены нет «Поиск остановлен»")
 		end
+		-- комната после боя с ботом: «В лобби» и «Ещё раз» рядом; нажал — обе пропали; в дуэли только «В лобби»
+		do
+			local toLobby, again = find("BattleUI", "ToLobby"), find("BattleUI", "Again")
+			local function afterMatch(room)
+				room.mode, room.need, room.here, room.started = "bot", 1, 1, true
+				battle.Lobby.OnClientEvent:__fire({ status = "idle", online = 1, waiting = {}, room = room })
+			end
+			afterMatch({ backIn = 17, canAgain = true })
+			if not shown(toLobby) or not shown(again) then
+				bad("после боя с ботом нет «В лобби» или «Ещё раз»")
+			end
+			for _, b in ipairs({ { toLobby, "«В лобби»" }, { again, "«Ещё раз»" } }) do
+				inside(b[1], b[2])
+				finger(b[1], b[2], 44)
+			end
+			apart({ { toLobby, "«В лобби»" }, { again, "«Ещё раз»" }, { find("BattleUI", "Status"), "строка комнаты" } })
+			afterMatch({ again = true })
+			if shown(toLobby) or shown(again) or not string.find(find("BattleUI", "Status").Text, "новый бой", 1, true) then
+				bad("после «Ещё раз» кнопки остались или нет строки «Начинаем новый бой»")
+			end
+			afterMatch({ backIn = 17 })
+			if not shown(toLobby) or shown(again) then
+				bad("без предложения видна «Ещё раз» или нет «В лобби»")
+			end
+			lobbyState()
+		end
 		-- поиск: панель закрыта, сверху строка поиска и «Отмена»
 		standIn("duel")
 		battle.Lobby.OnClientEvent:__fire({ status = "queued", mode = "duel", waiting = { duel = 1 }, online = 2 })
@@ -5977,6 +6066,22 @@ if SCENARIO == "ui" then
 			bad("«Статистика» на карточке не открыла окно поверх карточки")
 		end
 		find("Stats", "Close").Activated:__fire()
+		-- после боя с ботом на месте «Коллекции» — «Ещё раз» с отсчётом; без предложения всё как было
+		localPlayer:SetAttribute("Rematch", workspace:GetServerTimeNow() + 15)
+		do
+			local again = find("MatchReward", "Ещё раз")
+			if not again or not again.Visible or find("MatchReward", "Коллекция").Visible then
+				bad("«Ещё раз» не встало на место «Коллекции»")
+			else
+				inside(again, "кнопка карточки «Ещё раз»")
+				finger(again, "кнопка карточки «Ещё раз»", 44)
+				apart({ { find("MatchReward", "Взять"), "«Взять»" }, { again, "«Ещё раз»" }, { find("MatchReward", "Дальше"), "«Дальше»" } })
+			end
+		end
+		localPlayer:SetAttribute("Rematch", nil)
+		if find("MatchReward", "Ещё раз").Visible or not find("MatchReward", "Коллекция").Visible then
+			bad("предложение кончилось, а «Ещё раз» осталось")
+		end
 		find("MatchReward", "Коллекция").Activated:__fire()
 		if pg.MatchReward.Enabled or not pg.Collection.Enabled then
 			bad("«Коллекция» на карточке не открыла окно коллекции")

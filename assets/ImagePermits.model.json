@@ -2,6 +2,13 @@
  "className": "Folder",
  "children": [
   {
+   "name": "BossSigns_101166649219634",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://101166649219634"
+   }
+  },
+  {
    "name": "SkillFilms_101683028432702",
    "className": "SurfaceAppearance",
    "properties": {
@@ -1010,6 +1017,13 @@
    }
   },
   {
+   "name": "BossSigns_140637141328280",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://140637141328280"
+   }
+  },
+  {
    "name": "SkillFilms_70723167446465",
    "className": "SurfaceAppearance",
    "properties": {
@@ -1427,6 +1441,13 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://86556449135016"
+   }
+  },
+  {
+   "name": "BossSigns_86790594963759",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://86790594963759"
    }
   },
   {
