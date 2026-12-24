@@ -311,6 +311,7 @@ local gui = make("ScreenGui", { Name = "TrialBoss", ResetOnSpawn = false, Displa
 gui:SetAttribute("NoTheme", true)
 local film = make("ScreenGui", { Name = "TrialBossFilm", ResetOnSpawn = false, DisplayOrder = 19, IgnoreGuiInset = true,
 	Enabled = false }, player.PlayerGui)
+film.ScreenInsets = Enum.ScreenInsets.None -- полосы до краёв и под вырезом телефона; надписи и кнопка — в gui, он в безопасной зоне. После IgnoreGuiInset: тот меняет и это свойство
 film:SetAttribute("NoTheme", true)
 
 local stripes = {}
