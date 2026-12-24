@@ -180,6 +180,18 @@ end
 local claimButton = button("Взять", Color3.fromRGB(46, 140, 80))
 local collectionButton = button("Коллекция", Color3.fromRGB(63, 111, 196))
 local closeButton = button("Дальше", Color3.fromRGB(70, 76, 96))
+-- «Ещё раз» после боя с ботом: встаёт на место «Коллекции» (она есть и в лобби), пока действует метка Rematch
+local againButton = button("Ещё раз", Color3.fromRGB(196, 112, 40))
+againButton.Visible = false
+
+-- Сколько секунд ещё можно нажать «Ещё раз»; nil — не предложено
+local function againLeft()
+	local untilT = player:GetAttribute("Rematch")
+	return untilT and math.max(0, math.ceil(untilT - workspace:GetServerTimeNow())) or nil
+end
+local function againText()
+	againButton.Text = string.format("Ещё раз · %d", againLeft() or 0)
+end
 
 local current = nil -- последний итог: { result, lines, seals, unlocked, summary, note }
 local claimed = {} -- надписи наград, взятых с этой карточки
@@ -325,9 +337,13 @@ local function render()
 		claimButton.AutoButtonColor = canClaim
 	end
 	-- кнопки в ряд: [Взять] [Коллекция] [Дальше]; когда брать нечего — две
-	local row = { claimButton, collectionButton, closeButton }
+	local again = againLeft() ~= nil
+	againButton.Visible, collectionButton.Visible = again, not again
+	againText()
+	local middle = again and againButton or collectionButton
+	local row = { claimButton, middle, closeButton }
 	if not nextItem then
-		row = { collectionButton, closeButton }
+		row = { middle, closeButton }
 	end
 	local bw = (W - 2 * PAD - 10 * (#row - 1)) / #row
 	-- на уменьшенной карточке кнопки выше, чтобы на экране было не меньше 44 под палец
@@ -382,6 +398,25 @@ claimButton.Activated:Connect(function()
 	end)
 end)
 closeButton.Activated:Connect(close)
+againButton.Activated:Connect(function()
+	local battle = ReplicatedStorage:FindFirstChild("BattleRemotes")
+	local lobby = battle and battle:FindFirstChild("Lobby")
+	if lobby then
+		lobby:FireServer("again") -- сервер сам проверит, что предложение ещё в силе
+		close()
+	end
+end)
+-- предложение появилось или кончилось: меняем кнопку и отсчитываем секунды
+local function tickAgain(mine)
+	if mine and player:GetAttribute("Rematch") == mine then
+		againText()
+		task.delay(0.5, tickAgain, mine)
+	end
+end
+player:GetAttributeChangedSignal("Rematch"):Connect(function()
+	render()
+	tickAgain(player:GetAttribute("Rematch"))
+end)
 -- «Статистика»: окно поверх карточки, карточка остаётся под ним
 statsButton.Activated:Connect(function()
 	local stats = player.PlayerGui:FindFirstChild("Stats")

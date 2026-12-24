@@ -347,7 +347,7 @@ local game = {}
 function game:GetService(name)
 	return services[name]
 end
-local workspace = { CurrentCamera = { ViewportSize = SCREEN } }
+local workspace = { CurrentCamera = { ViewportSize = SCREEN }, GetServerTimeNow = function() return 0 end }
 
 local fakeClock = 0
 local os = { clock = function()

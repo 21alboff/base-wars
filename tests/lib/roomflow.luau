@@ -587,6 +587,98 @@ SCENARIOS["полный матч и возврат без записи"] = funct
 	check("кнопка «В лобби» снова работает", #moves == 2)
 end
 
+-- «Ещё раз» после матча с ботом
+local function botMatchDone(difficulty)
+	startServer("room")
+	local a = enter(1, { data = ticket("bot", { { 1 }, {} }, { difficulty = difficulty or "hard" }) })
+	check("бой начался", until_(playing, 20))
+	check("бой доигран", finishMatch())
+	advance(1)
+	return a
+end
+local function lobbyRoom(p)
+	return last("Lobby", p).room
+end
+
+SCENARIOS["ещё раз: двойное нажатие и старый отсчёт"] = function()
+	local cards, starts = 0, 0
+	Profiles.sendReward = function()
+		cards += 1
+	end
+	local Intro = require("MatchIntro")
+	local play = Intro.play
+	Intro.play = function(...)
+		starts += 1
+		return play(...)
+	end
+	local a = botMatchDone()
+	local first = last("State", a).matchId
+	check("предложено", lobbyRoom(a).canAgain and a:GetAttribute("Rematch") ~= nil)
+	advance(Modes.BACK_TO_LOBBY_AFTER - 3) -- жмёт под самый конец отсчёта
+	for _ = 1, 2 do
+		for _, f in ipairs(remotes.Lobby.OnServerEvent.handlers) do
+			task.spawn(f, a, "again")
+		end
+		advance(0.1)
+	end
+	say(a, "again")
+	check("новый бой идёт", until_(playing, 20))
+	check("предложение снято", not lobbyRoom(a).canAgain and lobbyRoom(a).backIn == nil and a:GetAttribute("Rematch") == nil)
+	advance(Modes.BACK_TO_LOBBY_AFTER + 40)
+	check("старый отсчёт никого не увёз", #moves == 0 and playing())
+	check("класс и замок те же", a:GetAttribute("HeroClass") == CLASS and a:GetAttribute("Race") == "Kingdom")
+	check("герой на своей стороне", a:GetAttribute("MatchSide") == 1)
+	check("карточка прошлого боя не повторилась", cards == 1)
+	check("второй бой доигран", finishMatch())
+	check("номер боя новый", last("State", a).matchId ~= first)
+	check("начато ровно два боя", starts == 2)
+	check("итог у каждого свой", #Profiles.matches == 2)
+	advance(1)
+	check("можно и в третий раз", lobbyRoom(a).canAgain and cards == 2)
+	advance(Modes.BACK_TO_LOBBY_AFTER + 5)
+	check("не нажал: в лобби", #moves == 1 and moves[1].data.backFromMatch == true)
+end
+
+SCENARIOS["ещё раз: нажал и сразу вышел"] = function()
+	local a = botMatchDone()
+	say(a, "again")
+	leave(a)
+	advance(60)
+	check("без игрока бой не идёт", not playing())
+	check("никого не переносили", #moves == 0)
+end
+
+SCENARIOS["ещё раз: сначала нажал «В лобби»"] = function()
+	local a = botMatchDone()
+	save.takes = 5
+	say(a, "toLobby")
+	say(a, "again")
+	advance(1)
+	check("предложение снято", not lobbyRoom(a).canAgain and a:GetAttribute("Rematch") == nil)
+	advance(40)
+	check("нового боя нет", not playing())
+	check("увезли", movesOf(a) >= 1)
+end
+
+SCENARIOS["ещё раз: вышел из второго боя"] = function()
+	local a = botMatchDone()
+	say(a, "again")
+	check("новый бой идёт", until_(playing, 20))
+	advance(60)
+	say(a, "leave", last("State", a).matchId)
+	advance(5)
+	check("после выхода не предлагаем", not lobbyRoom(a).canAgain)
+	check("увезли в лобби", movesOf(a) == 1)
+end
+
+SCENARIOS["ещё раз: после учебного не предлагаем"] = function()
+	local a = botMatchDone("tutorial")
+	check("после учебного кнопки нет", not lobbyRoom(a).canAgain and a:GetAttribute("Rematch") == nil)
+	say(a, "again")
+	advance(5)
+	check("и по запросу бой не начать", not playing())
+end
+
 SCENARIOS["четвёртый опоздал"] = function()
 	startServer("room")
 	local data = ticket("team", { { 1, 2 }, { 3, 4 } })

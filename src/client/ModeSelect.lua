@@ -158,6 +158,9 @@ function ModeSelect.new(parent, opts)
 	self.lobbyButton = button(self.frame, "ToLobby", "В лобби", COLORS.duel, function()
 		opts.onLobby()
 	end)
+	self.againButton = button(self.frame, "Again", "Ещё раз", COLORS.bot, function()
+		opts.onAgain()
+	end)
 	self:refreshDifficulty()
 	self:layout(false)
 	return self
@@ -258,7 +261,7 @@ function ModeSelect:refresh(lobby, info)
 	self.frame.Visible = not info.inMatch and not info.away
 
 	for _, el in ipairs({ self.title, self.hint, self.difficultyRow, self.searchButton, self.startButton, self.readyButton,
-		self.friendsButton, self.sidesButton, self.cancel, self.lobbyButton }) do
+		self.friendsButton, self.sidesButton, self.cancel, self.lobbyButton, self.againButton }) do
 		el.Visible = false
 	end
 	local rows = {}
@@ -279,7 +282,9 @@ function ModeSelect:refresh(lobby, info)
 	end
 
 	if room then
-		if room.backIn then
+		if room.again then
+			line = "Начинаем новый бой…"
+		elseif room.backIn then
 			line = string.format("Матч окончен. Возврат в лобби через %d с.", room.backIn)
 		elseif not room.started then
 			line = string.format("Комната матча «%s». Ждём игроков: %d из %d.", modeName(Modes, room.mode), room.here or 0, room.need or 0)
@@ -344,7 +349,7 @@ function ModeSelect:refresh(lobby, info)
 			line = string.format("Уже ждут: %d из %d.", waiting, mode.humans)
 		end
 	end
-	if self.note and os.clock() < self.noteUntil then
+	if self.note and os.clock() < self.noteUntil and not (room and room.again) then
 		line = self.note
 	end
 	self.status.Text = line
@@ -385,7 +390,12 @@ function ModeSelect:refresh(lobby, info)
 		table.insert(rows, { self.cancel, bh })
 	elseif room and room.backIn then
 		self.lobbyButton.Visible = true
-		table.insert(rows, { self.lobbyButton, bh })
+		if room.canAgain then -- после боя с ботом: сразу новый такой же, без возврата в лобби
+			self.againButton.Visible = true
+			table.insert(rows, { pair = { self.lobbyButton, self.againButton }, nil, bh, 0.5 })
+		else
+			table.insert(rows, { self.lobbyButton, bh })
+		end
 	end
 	self:stack(rows)
 end

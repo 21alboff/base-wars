@@ -5801,6 +5801,32 @@ if SCENARIO == "ui" then
 			leaveWhileSearching("moving", "Бой найден", "бой нашёлся раньше отмены, а строка другая")
 			leaveWhileSearching("idle", "Поиск остановлен", "после отмены нет «Поиск остановлен»")
 		end
+		-- комната после боя с ботом: «В лобби» и «Ещё раз» рядом; нажал — обе пропали; в дуэли только «В лобби»
+		do
+			local toLobby, again = find("BattleUI", "ToLobby"), find("BattleUI", "Again")
+			local function afterMatch(room)
+				room.mode, room.need, room.here, room.started = "bot", 1, 1, true
+				battle.Lobby.OnClientEvent:__fire({ status = "idle", online = 1, waiting = {}, room = room })
+			end
+			afterMatch({ backIn = 17, canAgain = true })
+			if not shown(toLobby) or not shown(again) then
+				bad("после боя с ботом нет «В лобби» или «Ещё раз»")
+			end
+			for _, b in ipairs({ { toLobby, "«В лобби»" }, { again, "«Ещё раз»" } }) do
+				inside(b[1], b[2])
+				finger(b[1], b[2], 44)
+			end
+			apart({ { toLobby, "«В лобби»" }, { again, "«Ещё раз»" }, { find("BattleUI", "Status"), "строка комнаты" } })
+			afterMatch({ again = true })
+			if shown(toLobby) or shown(again) or not string.find(find("BattleUI", "Status").Text, "новый бой", 1, true) then
+				bad("после «Ещё раз» кнопки остались или нет строки «Начинаем новый бой»")
+			end
+			afterMatch({ backIn = 17 })
+			if not shown(toLobby) or shown(again) then
+				bad("без предложения видна «Ещё раз» или нет «В лобби»")
+			end
+			lobbyState()
+		end
 		-- поиск: панель закрыта, сверху строка поиска и «Отмена»
 		standIn("duel")
 		battle.Lobby.OnClientEvent:__fire({ status = "queued", mode = "duel", waiting = { duel = 1 }, online = 2 })
@@ -5977,6 +6003,22 @@ if SCENARIO == "ui" then
 			bad("«Статистика» на карточке не открыла окно поверх карточки")
 		end
 		find("Stats", "Close").Activated:__fire()
+		-- после боя с ботом на месте «Коллекции» — «Ещё раз» с отсчётом; без предложения всё как было
+		localPlayer:SetAttribute("Rematch", workspace:GetServerTimeNow() + 15)
+		do
+			local again = find("MatchReward", "Ещё раз")
+			if not again or not again.Visible or find("MatchReward", "Коллекция").Visible then
+				bad("«Ещё раз» не встало на место «Коллекции»")
+			else
+				inside(again, "кнопка карточки «Ещё раз»")
+				finger(again, "кнопка карточки «Ещё раз»", 44)
+				apart({ { find("MatchReward", "Взять"), "«Взять»" }, { again, "«Ещё раз»" }, { find("MatchReward", "Дальше"), "«Дальше»" } })
+			end
+		end
+		localPlayer:SetAttribute("Rematch", nil)
+		if find("MatchReward", "Ещё раз").Visible or not find("MatchReward", "Коллекция").Visible then
+			bad("предложение кончилось, а «Ещё раз» осталось")
+		end
 		find("MatchReward", "Коллекция").Activated:__fire()
 		if pg.MatchReward.Enabled or not pg.Collection.Enabled then
 			bad("«Коллекция» на карточке не открыла окно коллекции")
