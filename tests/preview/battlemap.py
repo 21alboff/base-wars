@@ -68,6 +68,21 @@ def run(mode, side, big, seconds):
     return items
 
 
+def check(items, W, H, big):
+    """Карта на месте: поле целиком на экране, на нём стоят метки (отчёт dot 239: выключенная карта проходила молча)."""
+    ids = json.load(open(os.path.join(ROOT, "tools", "textures", "assets.json")))
+    pics = {name: [i for i in items if i.get("img", "").endswith("/%s" % ids[name]["id"]) and i["a"] > 0]
+            for name in ("MinimapField", "MinimapMarks")}
+    fields = pics["MinimapField"]
+    if len(fields) < (2 if big else 1):
+        raise SystemExit("проверка не удалась: на экране нет " + ("большой карты" if fields else "мини-карты"))
+    for f in fields:
+        if f["w"] < 100 or f["x"] < 0 or f["y"] < 0 or f["x"] + f["w"] > W or f["y"] + f["h"] > H:
+            raise SystemExit("проверка не удалась: карта мала или вылезла за экран")
+    if len(pics["MinimapMarks"]) < 50:
+        raise SystemExit("проверка не удалась: на карте только %d меток" % len(pics["MinimapMarks"]))
+
+
 def rgb(s, default=(255, 255, 255)):
     if s == "-" or not s:
         return default
@@ -268,6 +283,7 @@ def main():
     seconds = int(args[args.index("--seconds") + 1]) if "--seconds" in args else 172
     W, H, _ = SCREENS[mode]
     items = run(mode, side, big, seconds)
+    check(items, W, H, big)
     if bg:
         back = Image.open(bg).convert("RGB")
         scale = max(W * SS / back.width, H * SS / back.height)

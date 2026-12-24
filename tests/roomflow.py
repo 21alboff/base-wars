@@ -13,6 +13,7 @@ import render  # сборка модулей игры в один файл — �
 
 LUAU = os.environ.get("LUAU", "luau")
 DRIVER = os.path.join(ROOT, "tests", "lib", "roomflow.luau")
+SCENARIOS = 37  # не меньше стольких сценариев: пропавший — тоже поломка. Добавили или убрали — поправьте число
 
 
 def run(name):
@@ -31,8 +32,11 @@ def run(name):
 def main():
     with open(DRIVER, encoding="utf-8") as f:
         names = re.findall(r'^SCENARIOS\["([^"]+)"\]', f.read(), re.M)
-    names = sys.argv[1:] or names
     failed = 0
+    if len(names) < SCENARIOS:
+        failed = 1
+        print("НЕТ найдено сценариев %d, а должно быть не меньше %d" % (len(names), SCENARIOS))
+    names = sys.argv[1:] or names
     with ThreadPoolExecutor(max_workers=min(4, os.cpu_count() or 1)) as pool:
         for name, ok, text in pool.map(run, names):
             print(("да  " if ok else "НЕТ ") + name)

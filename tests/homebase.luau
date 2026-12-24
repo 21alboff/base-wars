@@ -181,5 +181,5 @@ check(#Rules.cleanResidents(junk, isRace) == 0, "хвост длинного с�
 if failed == 0 then
 	print("homebase: все проверки прошли")
 else
-	print("homebase: ошибок " .. failed)
+	error("homebase: ошибок " .. failed)
 end

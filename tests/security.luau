@@ -164,5 +164,5 @@ end
 if failed == 0 then
 	print("security: всё в порядке")
 else
-	print("security: ошибок " .. failed)
+	error("security: ошибок " .. failed)
 end

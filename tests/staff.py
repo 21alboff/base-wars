@@ -23,4 +23,4 @@ code = (read("tests/preview/shim.luau") + head + "".join(module(n, p) for n, p i
 with tempfile.TemporaryDirectory() as d:
     f = Path(d) / "staff.luau"
     f.write_text(code, encoding="utf-8")
-    sys.exit(max(subprocess.run([os.environ.get("LUAU", "luau"), str(f)], env={**os.environ}).returncode, 0))
+    sys.exit(1 if subprocess.run([os.environ.get("LUAU", "luau"), str(f)], env={**os.environ}).returncode else 0)  # luau, убитый сигналом, даёт отрицательный код: это тоже провал

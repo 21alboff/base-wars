@@ -129,5 +129,5 @@ check(C.isTap(0.12, 3) and 0.12 < C.AttackHold, "короткий тап по «
 if failed == 0 then
 	print("правила боя героя соблюдены")
 else
-	print("ошибок: " .. failed)
+	error("hero: ошибок " .. failed)
 end

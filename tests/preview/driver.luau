@@ -5409,7 +5409,10 @@ if SCENARIO == "ui" then
 	-- достаёт ли палец (кнопки от 44–48 пикселей) и не налезают ли друг на друга постоянные панели.
 	-- Раскладку считаем сами по Size, Position, AnchorPoint и UIScale, как это делает Roblox.
 	task.spawn = function(f, ...)
-		coroutine.resume(coroutine.create(f), ...) -- бесконечные циклы скриптов засыпают на первом task.wait
+		local ok, why = coroutine.resume(coroutine.create(f), ...) -- бесконечные циклы скриптов засыпают на первом task.wait
+		if not ok then
+			print("-- ui: НЕТ фоновая задача упала: " .. tostring(why))
+		end
 	end
 	task.wait = function()
 		if coroutine.isyieldable() then

@@ -3,7 +3,7 @@
 Запуск:  python3 tests/preview/render.py <сценарий> <папка для картинок>
 Сценарии описаны в tests/preview/driver.luau. Нужны luau (в PATH или LUAU=...), numpy и Pillow.
 """
-import math, os, re, subprocess, sys
+import math, os, re, subprocess, sys, tempfile
 import numpy as np
 from PIL import Image
 
@@ -251,8 +251,14 @@ def failures(scenario, out):
 
 
 def load(scenario):
-    b = bundle(scenario)
-    res = subprocess.run([LUAU, b], capture_output=True, text=True, cwd=os.path.dirname(b))
+    name = scenario.partition("@")[0]
+    with open(os.path.join(ROOT, "tests/preview/driver.luau"), encoding="utf8") as f:
+        known = set(re.findall(r'SCENARIO == "(\w+)"', f.read())) | set(VIEWS)
+    if name not in known:
+        raise SystemExit("нет такого сценария: %s. Есть: %s" % (name, ", ".join(sorted(known))))
+    with tempfile.TemporaryDirectory() as tmp:  # у каждого запуска свой файл: два сразу не портят друг друга
+        b = bundle(scenario, out=os.path.join(tmp, "bundle.luau"))
+        res = subprocess.run([LUAU, b], capture_output=True, text=True, cwd=tmp)
     bad = failures(scenario, res.stdout) if res.returncode == 0 else []
     if bad:
         sys.stderr.write("\n".join(bad) + "\n")
