@@ -296,7 +296,7 @@ local function wild(role, x, y, z, yaw, t, hits, tilt, hurt)
 	local dt = t - (st.last or -1)
 	st.last = t
 	if dt < 0 or dt > 0.5 then -- новая сцена: прежний шаг и удары забыты
-		st.gait, st.windup, st.attacks, st.hurtAt, dt = nil, nil, nil, nil, 1 / 60
+		st.gait, st.windup, st.attacks, st.hurtAt, st.ran, dt = nil, nil, nil, nil, nil, 1 / 60
 	end
 	fight(st, t, hits)
 	st.note.HurtAt = hurt

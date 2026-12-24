@@ -308,15 +308,22 @@ local function face(st, srv, dt)
 				turn = 9
 			end
 		end
-	elseif not st.dashing and not attr(st.model, "WindupAt") and st.speed < 9 then
+	elseif not st.dashing and not attr(st.model, "WindupAt") and (st.boar or st.speed < 9) then
 		-- кабан и великан пятятся от героя, не показывая спину; замах и удар смотрят туда, куда бьёт сервер
 		local sAt, dash = attr(st.model, "StrikeAt"), attr(st.model, "DashUntil") or 0
-		local hero = srv - (sAt or 0) > 0.8 and srv - dash > 0.9 and nearestCharacter(cf.Position)
+		local hero = srv - (sAt or 0) > 0.8 and srv > dash + (st.boar and 0.6 or 0.9)
+			and (attr(st.model, "StunUntil") or 0) < srv and nearestCharacter(cf.Position)
 		local d = hero and hero.Position - cf.Position
 		if d and Vector3.new(d.X, 0, d.Z).Magnitude < (st.boar and 20 or 14) then
 			local to = math.atan2(-d.X, -d.Z)
 			want, stiff = to, st.boar and 11 or 6 -- кабан рыпается вбок, а рыло держит на герое
 			turn = 5 -- проскочив мимо героя, разворачивается шагами, а не волчком
+			local go = st.boar and st.gait and st.view and st.view:VectorToWorldSpace(st.gait.v)
+			if go and go.Magnitude > 4 then -- в рывке корпус чуть по ходу
+				want = to + clamp(wrapped(math.atan2(-go.X, -go.Z) - to), -0.5, 0.5)
+			end
+		elseif st.boar and srv < dash + 3 then -- оглушён после тарана: стоит, как остановился
+			want = st.yaw or want
 		end
 	end
 	if not st.yaw or st.dashing or dt > 0.2 then
@@ -1001,7 +1008,7 @@ local function step()
 				v = 0 -- телепорт домой
 			end
 			st.speed += (v - st.speed) * min(1, dt * 6)
-			st.dashing = (attr(model, "DashUntil") or 0) > srv
+			st.dashing = not st.giant and Beast.dashing(st, srv)
 			if not st.onStep then
 				watchSteps(st)
 			end

@@ -279,15 +279,15 @@ local CHARGE_WINDUP = track({
 })
 -- Кабан добежал: тормозит всеми ногами, поддевает клыками снизу вверх, встаёт на дыбы и рушится на копыта
 local GORE = track({
-	{ 0, { Body = { 0, -0.45, -0.3, -0.20 }, Chest = { -0.22 }, Hips = { -0.18 }, Head = { -0.55 }, FL = { 0, 0, -0.65 }, FR = { 0, 0, -0.45 }, BL = { 0, 0, -0.55 }, BR = { 0, 0, -0.75 } } },
-	{ 0.12, { Body = { 0, 0.26, -0.75, 0.34, 0.10, 0.08 }, Chest = { 0.32, 0.08, 0.06 }, Hips = { 0.14 }, Head = { 0.44, 0.14, 0.12 }, Jaw = { -0.40 },
+	{ 0, { Body = { 0, -0.26, -0.3, -0.12 }, Chest = { -0.22 }, Hips = { -0.18 }, Head = { -0.55 }, FL = { 0, 0, -0.65 }, FR = { 0, 0, -0.45 }, BL = { 0, 0, -0.55 }, BR = { 0, 0, -0.75 } } },
+	{ 0.12, { Body = { 0, 0.12, -0.70, 0.20, 0.08, 0.06 }, Chest = { 0.22, 0.08, 0.06 }, Hips = { 0.14 }, Head = { 0.44, 0.14, 0.12 }, Jaw = { -0.40 },
 		FL = { -0.1, 0.45, -0.35, 1, -0.4 }, FR = { 0.1, 0.65, -0.55, 1, -0.6 }, BL = { -0.1, 0, -0.55 }, BR = { 0.1, 0, -0.75 } }, "out" },
-	{ 0.27, { Body = { 0, 0.34, -0.55, 0.40, -0.12, -0.10 }, Chest = { 0.26, -0.18, -0.10 }, Hips = { 0.16 }, Head = { 0.30, -0.26, -0.20 }, Jaw = { -0.50 },
+	{ 0.27, { Body = { 0, 0.16, -0.55, 0.22, -0.10, -0.08 }, Chest = { 0.18, -0.18, -0.10 }, Hips = { 0.16 }, Head = { 0.30, -0.26, -0.20 }, Jaw = { -0.50 },
 		FL = { -0.1, 0.75, -0.55, 1, -0.6 }, FR = { 0.1, 0.40, -0.25, 1, -0.4 }, BL = { -0.1, 0, -0.55 }, BR = { 0.1, 0, -0.75 } } },
-	{ 0.42, { Body = { 0, -0.42, -0.60, -0.16 }, Chest = { -0.28 }, Hips = { -0.20 }, Head = { -0.42 }, Jaw = { 0 }, FL = { -0.1, 0, -0.85 }, FR = { 0.1, 0, -0.70 }, BL = { -0.1, 0, -0.45 }, BR = { 0.1, 0, -0.60 } }, "in" },
-	{ 0.56, { Body = { 0, 0.10, -0.35, 0.05 }, Chest = { 0.06, 0.18, 0.14 }, Hips = { 0.04, -0.12, -0.08 }, Head = { 0.05, 0.36, 0.24 }, Jaw = { -0.20 }, FL = { -0.1, 0, -0.60 }, FR = { 0.1, 0, -0.45 }, BL = { -0.1, 0, -0.30 }, BR = { 0.1, 0, -0.40 } } },
-	{ 0.68, { Body = { 0, -0.10, -0.20 }, Chest = { 0, -0.18, -0.14 }, Hips = { 0, 0.12, 0.08 }, Head = { 0, -0.34, -0.22 }, Jaw = { -0.15 }, FL = { 0, 0, -0.30 }, FR = { 0, 0, -0.20 }, BL = { 0, 0, -0.15 }, BR = { 0, 0, -0.20 } } },
-	{ 0.90, {} },
+	{ 0.46, { Body = { 0, -0.18, -0.55, -0.07 }, Chest = { -0.16 }, Hips = { -0.20 }, Head = { -0.26 }, Jaw = { 0 }, FL = { -0.1, 0, -0.85 }, FR = { 0.1, 0, -0.70 }, BL = { -0.1, 0, -0.45 }, BR = { 0.1, 0, -0.60 } } },
+	{ 0.60, { Body = { 0, 0.10, -0.35, 0.05 }, Chest = { 0.06, 0.18, 0.14 }, Hips = { 0.04, -0.12, -0.08 }, Head = { 0.05, 0.36, 0.24 }, Jaw = { -0.20 }, FL = { -0.1, 0, -0.60 }, FR = { 0.1, 0, -0.45 }, BL = { -0.1, 0, -0.30 }, BR = { 0.1, 0, -0.40 } } },
+	{ 0.74, { Body = { 0, -0.10, -0.20 }, Chest = { 0, -0.18, -0.14 }, Hips = { 0, 0.12, 0.08 }, Head = { 0, -0.34, -0.22 }, Jaw = { -0.15 }, FL = { 0, 0, -0.30 }, FR = { 0, 0, -0.20 }, BL = { 0, 0, -0.15 }, BR = { 0, 0, -0.20 } } },
+	{ 0.98, {} },
 })
 -- Попали: голову отбрасывает, зверь взвизгивает, заваливается вбок, ловит землю лапами и отряхивается
 local HURT = track({
@@ -542,6 +542,12 @@ local function attr(model, name)
 	return type(v) == "number" and v or nil
 end
 
+-- Мчится ли кабан. На экране корень отстаёт от часов сервера: DashUntil уже прошёл, а тело ещё летит
+function Beast.dashing(st, srv)
+	local till = attr(st.model, "DashUntil") or 0
+	return till > srv or (st.boar and srv < till + 0.45 and st.gait ~= nil and st.gait.v.Magnitude > 17 * st.scale) or false
+end
+
 -- yaw — куда смотреть; nil — героя рядом нет
 function Beast.pose(st, now, srv, dt, want, yaw)
 	local m, s = st.model, st.scale
@@ -550,7 +556,10 @@ function Beast.pose(st, now, srv, dt, want, yaw)
 	local EL, ER = want("EarL"), want("EarR")
 	local paw = { FL = want("PawFL"), FR = want("PawFR"), BL = want("PawBL"), BR = want("PawBR") }
 	local dashUntil = attr(m, "DashUntil") or 0
-	local dash = dashUntil > srv
+	local dash = Beast.dashing(st, srv)
+	if dash then
+		st.ran = srv -- таран кончается, когда тело остановилось
+	end
 	local move, wAt, wLen, sAt = m:GetAttribute("Move"), attr(m, "WindupAt"), attr(m, "WindupLen"), attr(m, "StrikeAt")
 	local run = clamp(st.speed / (10 * s), 0, 1.6)
 	local idle = 1 - (st.gait and not dash and st.gait.go or min(1, run))
@@ -584,7 +593,7 @@ function Beast.pose(st, now, srv, dt, want, yaw)
 	local calm = 1 - smooth((st.speed / s - 5) / 5) -- на бегу не припадает: галопу нужны лапы во всю длину
 	local hunt = st.stalk * calm
 	if hunt > 0.01 then
-		B[2] -= (0.20 + 0.05 * sin(now * 5.2 + st.seed)) * s * hunt
+		B[2] -= ((st.boar and 0.08 or 0.20) + 0.05 * sin(now * 5.2 + st.seed)) * s * hunt
 		B[1] += sin(now * 2.6 + st.seed) * 0.14 * s * hunt
 		C[4] -= 0.20 * hunt
 		C[5] += sin(now * 2.6 + st.seed) * 0.08 * hunt
@@ -635,7 +644,7 @@ function Beast.pose(st, now, srv, dt, want, yaw)
 		local side = st.gait and clamp(st.gait.v.X / (11 * s), -1, 1) or 0
 		st.juke = (st.juke or 0) + (side - (st.juke or 0)) * min(1, dt * 16)
 		local k = abs(st.juke)
-		B[2] -= (0.14 + 0.24 * k) * s
+		B[2] -= (0.06 + 0.14 * k) * s -- глубже нельзя: короткие ноги прячутся в туловище
 		B[6] -= 0.24 * st.juke
 		B[5] -= 0.10 * st.juke
 		C[5] += 0.16 * st.juke
@@ -727,10 +736,11 @@ function Beast.pose(st, now, srv, dt, want, yaw)
 		C[4] -= 0.08
 		J[4] -= 0.22
 	elseif dashUntil > 0 and st.boar then
-		local age = srv - dashUntil
+		local age = srv - ((st.ran or 0) > dashUntil and st.ran < dashUntil + 1 and st.ran or dashUntil)
 		if age < GORE.len then
 			play(GORE, age, 1, false, want, s)
 			st.quick = age < 0.5
+			st.still = age < 0.6
 		end
 	end
 
