@@ -3771,7 +3771,8 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 				check("потом строка цели: первая арка", not g.Intro.Visible and g.Goal.Visible and string.find(g.Goal.Text.Text, "арке I:") ~= nil)
 				local n, onFloor = arrows()
 				check("дорожка лежит на полу и ведёт к арке (" .. n .. ")", n >= 10 and onFloor and fxs.Goal.Label.Enabled and string.find(fxs.Goal.Label.Text.Text, "Арка I") ~= nil)
-				tell({ weapon = 1, reached = 2, best = { 30 } })
+				tell({ weapon = 1, reached = 2, best = { 30 }, weaponXp = 260, weaponNeed = 1500 })
+				check("строка цели: сколько урона осталось", string.find(g.Goal.Text.Text, "до нового уровня 1 240 урона", 1, true) ~= nil)
 				check("оружие слабее арки: цель манекен", string.find(g.Goal.Text.Text, "Бейте свой манекен") ~= nil and fxs.Goal.Label.Text.Text == "Ваш манекен")
 				tell({ weapon = 2, reached = 2, best = { 30 } })
 				check("оружие подросло: цель вторая арка", string.find(g.Goal.Text.Text, "арка II,") ~= nil and arrows() >= 10)
@@ -3780,7 +3781,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 				step(5.5)
 				check("сошёл с платформы: строка цели вернулась сама", hidden and g.Goal.Visible)
 				tell({ weapon = 1, reached = 2, best = { 30 }, noSpot = true })
-				check("мест нет: строка не зовёт к своему манекену", string.find(g.Goal.Text.Text, "манекены заняты") ~= nil)
+				check("мест нет: строка не зовёт к своему манекену", string.find(g.Goal.Text.Text, "Манекены заняты") ~= nil)
 				tell({ weapon = 2, reached = 2, best = { 30 }, pad = { hall = 2, members = {} } })
 				check("на платформе подсказки молчат", not g.Goal.Visible and arrows() == 0)
 				tell({ weapon = 10, reached = 10, best = { 30, 1, 1, 1, 1, 1, 1, 1, 1, 30 } })
@@ -4590,6 +4591,35 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			free += string.sub(m.Name, 1, 6) == "Arena_" and 1 or 0
 		end
 		check("лишние арены убраны, одна про запас", free == 1)
+		do -- мест двенадцать: лишний ждёт и получает первое освободившееся
+			local crowd = {}
+			local function owned(p)
+				for _, m in ipairs(hub():GetChildren()) do
+					if m.Name == "Spot" and m:GetAttribute("Owner") == p.UserId then
+						return true
+					end
+				end
+				return false
+			end
+			for i = 1, 20 do
+				local p = join("Гость" .. i, 1000 + i, 1, 1)
+				table.insert(crowd, p)
+				if not owned(p) then
+					break
+				end
+			end
+			local late = crowd[#crowd]
+			local waits = not owned(late) and of(late, "State").noSpot == true
+			Trials.leave(crowd[1])
+			check("мест нет: лишний ждёт и получает освободившееся", waits and owned(late) and not owned(crowd[1]) and of(late, "State").noSpot == nil)
+			for i = 2, #crowd do
+				Trials.leave(crowd[i])
+			end
+			for _, p in ipairs(crowd) do
+				table.remove(list, table.find(list, p))
+				p.Character:Destroy()
+			end
+		end
 
 		-- Сменили графику посреди боя: зрителей сразу другое число, настроение прежнее
 		PlayersService.LocalPlayer = A

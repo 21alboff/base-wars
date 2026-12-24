@@ -115,7 +115,7 @@ local exitButton = make("TextButton", {
 	Font = Enum.Font.GothamBold,
 	TextSize = 14,
 	TextColor3 = Color3.fromRGB(255, 240, 220),
-	Text = "Выйти в лобби",
+	Text = "Выйти с Арены",
 	AutoButtonColor = true,
 }, panel)
 corner(exitButton, 6)

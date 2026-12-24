@@ -95,13 +95,21 @@ UiFit.onResize(gui, function()
 end)
 UiFit.fit(card)
 
+local function grouped(n) -- 12345 → «12 345»
+	return (string.gsub(string.reverse(tostring(math.floor(n))), "(%d%d%d)", "%1 "):reverse():gsub("^ ", ""))
+end
 local MISSED_TIME = 5 -- столько же TrialUI объясняет, почему подъём отменён
 local function goalLine()
 	local name = Map.roman(goal.hall)
-	if goal.kind == "dummy" and state.noSpot then
-		return string.format("Для арки %s нужно оружие уровня %d. Все манекены заняты: место дадут, когда кто-то выйдет", name, goal.hall)
-	elseif goal.kind == "dummy" then
-		return string.format("Для арки %s нужно оружие уровня %d, у вас %d. Бейте свой манекен", name, goal.hall, state.weapon or 1)
+	if goal.kind == "dummy" then
+		local text = string.format("Арка %s: лучше ур. %d, у вас %d. ", name, goal.hall, state.weapon or 1)
+		local left = state.weaponNeed and math.max(0, state.weaponNeed - (state.weaponXp or 0))
+		if state.noSpot then
+			return text .. "Манекены заняты, место дадут, когда кто-то выйдет"
+		elseif left then
+			return text .. "Бейте свой манекен: до нового уровня " .. grouped(left) .. " урона"
+		end
+		return text .. "Бейте свой манекен"
 	elseif goal.hall == 1 then
 		return "Первый бой в арке I: станьте на платформу и нажмите «Начать бой»"
 	end
@@ -168,7 +176,7 @@ end
 local places = {
 	{ Vector3.new(Map.HALL.x - 2, 12, Map.PASSAGE.z), label("Way", "Арки II – X") },
 	{ Map.SELLER.Position + Vector3.new(6, 15.5, 0), label("Shop", "Лавка огра") },
-	{ Map.EXIT.Position + Vector3.new(-1, 12, 0), label("Lobby", "Выход в лобби") },
+	{ Map.EXIT.Position + Vector3.new(-1, 12, 0), label("Lobby", "Выход с Арены") },
 }
 local target = label("Goal", "", GOLD)
 
