@@ -89,22 +89,7 @@ local function onProfile(profile, status, note)
 	if note then
 		show(note, 10, true) -- настоящего прогресса здесь нет или он не сохранится: награды не обещаем
 	elseif workspace:GetAttribute("MatchRoom") ~= true then -- в комнате боя надпись только мешала бы
-		-- слайды первого входа закрывают экран: цель показываем, когда игрок их долистал
-		local function goal()
-			if player:GetAttribute("IntroSeen") ~= false then
-				show(MatchRewards.goalText(profile, workspace:GetServerTimeNow()), 8, false)
-				return true
-			end
-			return false
-		end
-		if not goal() then
-			local link
-			link = player:GetAttributeChangedSignal("IntroSeen"):Connect(function()
-				if goal() then
-					link:Disconnect()
-				end
-			end)
-		end
+		show(MatchRewards.goalText(profile, workspace:GetServerTimeNow()), 8, false)
 	end
 end
 ProfileClient.onChanged(onProfile)
