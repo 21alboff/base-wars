@@ -2,6 +2,13 @@
  "className": "Folder",
  "children": [
   {
+   "name": "BossSigns_101166649219634",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://101166649219634"
+   }
+  },
+  {
    "name": "Theme_102195086530022",
    "className": "SurfaceAppearance",
    "properties": {
@@ -639,6 +646,13 @@
    }
   },
   {
+   "name": "BossSigns_140637141328280",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://140637141328280"
+   }
+  },
+  {
    "name": "PortalArt_71342846106349",
    "className": "SurfaceAppearance",
    "properties": {
@@ -898,6 +912,13 @@
    }
   },
   {
+   "name": "BossSigns_86790594963759",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://86790594963759"
+   }
+  },
+  {
    "name": "Theme_88479559928106",
    "className": "SurfaceAppearance",
    "properties": {
@@ -905,7 +926,7 @@
    }
   },
   {
-   "name": "StrikeFx_89446272746723",
+   "name": "LevelOrb_89446272746723",
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://89446272746723"
