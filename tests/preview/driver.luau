@@ -2089,6 +2089,12 @@ if SCENARIO == "lobby" then
 	end
 	require("BattleServer")
 	BattleSim.new = newSim
+	local lastMatch -- матч сервера: проверке сообщений о башнях
+	local newMatch = SERVER_SIM.newMatch
+	SERVER_SIM.newMatch = function(...)
+		lastMatch = newMatch(...)
+		return lastMatch
+	end
 	HD.loadAssets = loadAssets
 	assert(spawnFirst, "лобби: точки появления нет до загрузки мира — игрок встанет на поле боя")
 	assert(Visuals.inLobby(earlyRoot.Position), "лобби: появившийся на поле боя не возвращён в замок-лобби")
@@ -2905,6 +2911,7 @@ if SCENARIO == "lobby" then
 			s.army.level, s.enemyArmyLevel, tostring(s.message)),
 			s.turn == 2 and s.army.level < s.enemyArmyLevel and string.find(s.message, "Враг впереди. До 3 уровня армии", 1, true) ~= nil
 				and string.find(s.message, "кэмп «", 1, true) ~= nil)
+		check("в новостях боя тот же личный совет", #s.news > 0 and s.news[#s.news].text == s.message)
 	end)
 	at(250, function()
 		local bot = workspace:FindFirstChild("BotHero2")
@@ -2920,6 +2927,29 @@ if SCENARIO == "lobby" then
 			end
 		end
 		check("над героем бота подпись со сложностью и уровнем", title ~= nil and string.find(title.Text, "Средний") ~= nil)
+	end)
+	at(257, function()
+		-- башни своей линии падают: защитник узнаёт, какая линия, сколько осталось и что ворота открыты
+		local side = A:GetAttribute("MatchSide")
+		local list, seen = lastMatch.towers[side][1], {}
+		for _, t in ipairs(list) do
+			SERVER_SIM.hurt(lastMatch, t, 1e9)
+			table.insert(seen, lastMatch.messages[side])
+		end
+		check("пала своя башня: сказали линию и сколько осталось (" .. tostring(seen[1]) .. " " .. tostring(seen[3]) .. ")",
+			seen[1] == "Верх: ваша башня пала, осталось 3." and seen[3] == "Верх: ваша башня пала, осталось 1.")
+		check("ворота открылись: сказали обеим сторонам (" .. tostring(seen[4]) .. ")",
+			seen[4] == "Верх: ваши ворота открыты! Защищайте Цитадель." and string.find(lastMatch.messages[3 - side], "ворота врага открыты", 1, true) ~= nil)
+	end)
+	at(259, function()
+		-- клиенту приходят все четыре по порядку с растущими номерами, а не только последнее
+		local news = last("State", A).news
+		local grow = #news == 4
+		for i = 2, #news do
+			grow = grow and news[i].n == news[i - 1].n + 1
+		end
+		check("новости боя: четыре по порядку (" .. tostring(news[1] and news[1].text) .. ")",
+			grow and news[1].text == "Верх: ваша башня пала, осталось 3." and string.find(news[4].text, "ворота открыты", 1, true) ~= nil)
 	end)
 	at(260, function()
 		check("матч Ани продолжается против бота", last("Lobby", A).status == "playing")

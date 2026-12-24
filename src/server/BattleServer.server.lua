@@ -534,6 +534,46 @@ local function towerState(m, side)
 end
 
 -- Рог последнего рубежа у игрока: открыт ли и когда готов. Кнопку рисует клиент (HornUI).
+-- Сообщения боя. m.messages[side] — текущая строка стороны, каждая запись в неё попадает и в m.news[side]:
+-- { n = номер, text, at }. По номеру клиент видит и повтор того же текста, и два сообщения между отправками
+-- состояния (отчёт dot 248). Таблица-посредник пустая, поэтому __newindex срабатывает на каждую запись.
+local NEWS_KEEP, NEWS_AGE = 4, 10
+local function battleMessages(m)
+	local now, count = {}, { 0, 0 }
+	m.news = { {}, {} }
+	return setmetatable({}, {
+		__index = now,
+		__newindex = function(_, side, text)
+			now[side] = text
+			if text == nil then
+				return
+			end
+			count[side] += 1
+			local list = m.news[side]
+			table.insert(list, { n = count[side], text = text, at = os.clock() })
+			if #list > NEWS_KEEP then
+				table.remove(list, 1)
+			end
+		end,
+	})
+end
+
+-- Новости стороны для игрока: свежие и всегда последняя, чтобы вернувшийся в матч не получал старые пачкой.
+-- Общую строку, вместо которой у игрока личный совет, заменяет совет.
+local function newsFor(m, player, side)
+	local list = m.news and m.news[side]
+	if not list then
+		return nil
+	end
+	local own, out = m.advice and m.advice[player], {}
+	for i, item in ipairs(list) do
+		if i == #list or os.clock() - item.at <= NEWS_AGE then
+			table.insert(out, { n = item.n, text = own and own.n == item.n and own.text or item.text })
+		end
+	end
+	return out
+end
+
 local function hornAttributes(m, player, side)
 	local ready = Sim.hornReadyAt(m, side, player:GetAttribute("MatchSlot"))
 	player:SetAttribute("HornOpen", Sim.hornOpen(m, side) or nil)
@@ -608,6 +648,7 @@ local function sendState(m)
 				waves = m.wavesInTurn,
 				timeLeft = timeLeft,
 				message = m.advice and m.advice[player] and m.advice[player].instead == m.messages[side] and m.advice[player].text or m.messages[side],
+				news = newsFor(m, player, side), -- последние сообщения по порядку: message хранит только одно
 				myHp = myHp,
 				myMaxHp = myMax,
 				enemyHp = enHp,
@@ -707,7 +748,8 @@ local function sendIntel(m)
 end
 
 local function setMessage(m, text)
-	m.messages = { text, text }
+	m.messages = m.messages or battleMessages(m)
+	m.messages[1], m.messages[2] = text, text
 end
 
 -- Кто из живых игроков выбирает уровень армии этой стороны
@@ -1022,11 +1064,12 @@ local function adviseBehind(m)
 			-- и уровню героя (отчёт dot 242), виден, пока общую строку не сменило другое событие
 			local common = "Ход " .. m.turn .. " начался. Зачищайте кэмпы и несите золото в казну."
 			m.messages[side] = common
+			local n = m.news[side][#m.news[side]].n
 			for _, p in ipairs(m.teams[side]) do
 				local text = ArmyAdvice.behind({ level = st.level, enemyLevel = foe.level, hp = hp[side], enemyHp = hp[3 - side],
 					treasury = st.treasury, nextPrice = Army.nextPrice(st), pocket = Heroes.pocket(p),
 					heroLevel = p:GetAttribute("HeroLevel") or 1, camps = camps })
-				m.advice[p] = text and { instead = common, text = text } or nil
+				m.advice[p] = text and { instead = common, n = n, text = text } or nil
 			end
 		end
 	end
@@ -1047,8 +1090,8 @@ local function playMatch(m)
 		-- парадный облик бойцов игрока (только вид: флажок цвета стороны на спине)
 		Visuals.sideParade[side] = p ~= nil and p:GetAttribute("CosParade") == true
 	end
-	m.messages = {}
-	m.advice = {} -- [игрок] = { instead, text }: личный совет вместо общей строки instead
+	m.messages = battleMessages(m)
+	m.advice = {} -- [игрок] = { instead, n, text }: личный совет вместо общей строки instead (её номер в m.news — n)
 	for side = 1, 2 do
 		-- коротко: на телефоне сообщение боя занимает две строки по 50 букв. Клавишу сдачи подскажет казна
 		m.messages[side] = "Враг: " .. Races.get(m.races[3 - side]).name .. ". Зачищайте кэмпы и несите золото в казну у алтаря."
@@ -1084,6 +1127,17 @@ local function playMatch(m)
 			end
 			BotHero.addXp(taker, xp)
 			BotHero.addPocket(taker, gold)
+			-- защитник узнаёт, где потерял башню (отчёт dot 248). Число в строке обязательно: одинаковый текст
+			-- подряд клиент второй раз не показывает
+			local left = 0
+			for _, t in ipairs(m.towers[e.side][e.lane]) do
+				if t.hp > 0 then
+					left += 1
+				end
+			end
+			if left > 0 then -- пала последняя: вместо этого скажем про ворота (m.onGateOpen)
+				m.messages[e.side] = string.format("%s: ваша башня пала, осталось %d.", Config.LaneNames[Config.lanePlace(e.lane, e.side)], left)
+			end
 			if not e.isGateTower and Sim.hornOpen(m, e.side) then -- пала последняя внешняя башня: это бывает раз за матч
 				m.messages[e.side] = "Внешние башни пали. Открылся Рог: он усилит все три линии."
 				m.messages[taker] = "Внешние башни врага пали. У него открылся Рог последнего рубежа."
@@ -1094,7 +1148,13 @@ local function playMatch(m)
 	m.onShot = onShot
 	m.onHit = onHit
 	m.onLastStand = onLastStand
-	m.onGateOpen = onGateOpen
+	m.onGateOpen = function(side, lane)
+		onGateOpen(side, lane)
+		local foe = 3 - side
+		m.messages[side] = Config.LaneNames[Config.lanePlace(lane, side)] .. ": ваши ворота открыты! Защищайте Цитадель."
+		m.messages[foe] = Config.LaneNames[Config.lanePlace(lane, foe)] .. ": ворота врага открыты. Армия идёт к Цитадели."
+		m.dirty = true
+	end
 	while not worldReady do
 		if worldError then
 			error("мир не построен: " .. worldError)
