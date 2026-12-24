@@ -24,6 +24,22 @@ function ArmyAdvice.packPicks(picks, level)
 	return table.concat(out)
 end
 
+-- Золото вклада для надписи: целое без дробной части, доля — с одним знаком
+function ArmyAdvice.gold(n)
+	return (string.gsub(string.format("%g", math.floor((n or 0) * 10 + 0.5) / 10), "%.", ","))
+end
+
+-- 2 на 2: чьё решение возьмут, если голоса разойдутся (правило — Army.winningOption). mine и mate — сколько золота
+-- сдали игрок и напарник с прошлого решения. Возвращает короткую строку и строку с числами.
+function ArmyAdvice.contest(mine, mate)
+	if mine == mate then
+		return "При споре берём левую", "При споре берём карточку левее: вклад в казну равный"
+	end
+	local me = mine > mate
+	return me and "Спор решаете вы" or "Спор решит напарник",
+		string.format("При споре %s: вы сдали %s золота, напарник %s", me and "решаете вы" or "решит напарник", ArmyAdvice.gold(mine), ArmyAdvice.gold(mate))
+end
+
 -- Army — Army.new(Config)
 function ArmyAdvice.new(Config, Army)
 	local A = Config.Army

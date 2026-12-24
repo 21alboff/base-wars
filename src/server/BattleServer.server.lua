@@ -566,6 +566,13 @@ local function sendState(m)
 			local choice = army and Army.choiceInfo(army, now)
 			if choice then
 				choice.myVote = army.choice.votes[player]
+				-- 2 на 2: что выбрал напарник и кто сколько сдал — этим решается спор (Army.winningOption)
+				for _, p in ipairs(teamOf(m, side)) do
+					if p ~= player then
+						choice.myGiven = army.given[player] or 0
+						choice.mate = { vote = army.choice.votes[p], given = army.given[p] or 0 }
+					end
+				end
 			end
 			player:SetAttribute("HornReady", hornCheck(m, player) == nil or nil)
 			StateEvent:FireClient(player, {
@@ -755,6 +762,7 @@ local function processArmy(m)
 				Army.vote(st, "bot", BotHero.pick(m, side, st.choice.level, seen[3 - side]) or Army.botPick(st))
 			end
 			local voters = votersOf(m, side)
+			local dispute = Army.dispute(st, voters)
 			local picked = Army.resolve(st, now, voters)
 			if not picked then
 				break
@@ -764,7 +772,12 @@ local function processArmy(m)
 			local text = string.format("Армия получила %d уровень: %s.", st.level, opt.name)
 			m.scales = { Army.scales(m.armies[1]), Army.scales(m.armies[2]) } -- очки действуют сразу на всю армию
 			local points = m.scales[side][opt.scale]
-			if m.players[side] then
+			if m.players[side] and dispute then
+				-- напарники выбрали разное: сказать, почему взяли это решение
+				m.messages[side] = text .. (dispute.who
+					and string.format(" Голоса разошлись, решает больший вклад: %s, %s против %s.", dispute.who.DisplayName, ArmyAdvice.gold(dispute.given), ArmyAdvice.gold(dispute.other))
+					or " Голоса разошлись, вклад равный: взяли карточку левее.")
+			elseif m.players[side] then
 				m.messages[side] = string.format("%s %s: теперь %d.", text, ArmyAdvice.SCALES[opt.scale].name, points)
 			end
 			local enemy = 3 - side

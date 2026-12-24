@@ -5,6 +5,8 @@
 -- тексты снизу.
 -- Два вида: выбор (казна набрала на уровень, идёт отсчёт) и просмотр следующего уровня заранее —
 -- нажатие на панель армии или клавиша T. Считает всё Shared.ArmyAdvice, здесь только рисование.
+-- 2 на 2: выбор напарника подписан на его карточке. После своего голоса окно сворачивается в полоску ожидания (M.strip):
+-- бой виден, а нажатие на неё открывает окно снова, пока напарник не решил.
 -- Создаёт и ставит на место DraftUI.
 
 local RunService = game:GetService("RunService")
@@ -56,10 +58,10 @@ end
 
 -- Слои явные (у экрана боя общий порядок ZIndex): окно 10, плашки 11, полосы 12, надписи и картинки 13 —
 -- числа плашки хода и её кнопки под окном не просвечивают.
--- gui — экран боя; deps: Theme, Stage (CardStage), light() — включена ли лёгкая графика, onPick(номер), onClose()
+-- gui — экран боя; deps: Theme, Stage (CardStage), light() — включена ли лёгкая графика, onPick(номер), onClose(), onUnfold()
 function ArmyChoice.new(gui, deps)
 	local Theme = deps.Theme
-	local M = {}
+	local M = { STRIP_H = 44 }
 	local panel = make("Frame", {
 		Name = "ChoicePanel", -- обучение подсвечивает выбор бойца по этому имени
 		BackgroundColor3 = Color3.fromRGB(25, 25, 35),
@@ -133,6 +135,36 @@ function ArmyChoice.new(gui, deps)
 	end
 	local foot = label(panel, 12, { Name = "Foot", TextColor3 = SOFT, Font = Enum.Font.GothamMedium, TextXAlignment = Enum.TextXAlignment.Center })
 
+	local strip = make("TextButton", {
+		Name = "ChoiceWait", Text = "", BackgroundColor3 = Color3.fromRGB(25, 25, 35), BackgroundTransparency = 0.06,
+		BorderSizePixel = 0, ZIndex = 10, Visible = false,
+	}, gui)
+	make("UICorner", { CornerRadius = UDim.new(0, 10) }, strip)
+	strip.MouseButton1Click:Connect(function()
+		deps.onUnfold()
+	end)
+	M.strip = strip
+	local wait = {
+		icon = Theme.picture(strip, "WaitIcon", nil, 28, nil, { ZIndex = 13 }),
+		top = label(strip, 13, { Name = "WaitTop", TextWrapped = false }),
+		low = label(strip, 12, { Name = "WaitLow", TextWrapped = false, TextColor3 = GOLD, Font = Enum.Font.GothamMedium }),
+		change = label(strip, 12, { Name = "WaitChange", TextWrapped = false, TextColor3 = COLORS.armor, TextXAlignment = Enum.TextXAlignment.Right }),
+	}
+
+	-- Полоска ожидания: w — ширина, short — телефон. info: { icon, name, left (секунд), short, long (ArmyAdvice.contest) }
+	function M.wait(info, w, short)
+		strip.Size = UDim2.fromOffset(w, M.STRIP_H)
+		wait.icon.Position = UDim2.fromOffset(6, 8)
+		local change = short and 60 or 84
+		place(wait.top, 40, 4, w - 48 - change, 18)
+		place(wait.low, 40, 22, w - 46 - (short and 0 or change), 18) -- на телефоне «Сменить» только в первой строке
+		place(wait.change, w - change - 8, 4, change, short and 18 or 36)
+		Theme.setPicture(wait.icon, info.icon)
+		wait.top.Text = short and string.format("Ждём: %d с", info.left) or string.format("%s. Ждём напарника: %d с", info.name, info.left)
+		wait.low.Text = short and info.short or info.long
+		wait.change.Text = short and "Сменить" or "Сменить (T)"
+	end
+
 	-- compact — телефон: без подвала (срок виден в шапке)
 	function M.layout(compact)
 		local W, pad, gap = 600, 8, 8
@@ -173,7 +205,7 @@ function ArmyChoice.new(gui, deps)
 		place(foot, pad, H - 24, W - 2 * pad, 18)
 	end
 
-	-- view: { preview, level, ask, scales, options, focus (ArmyAdvice.view), side — сторона игрока, myVote, foot }
+	-- view: { preview, level, ask, scales, options, focus (ArmyAdvice.view), side — сторона игрока, myVote, mateVote, foot }
 	function M.show(view)
 		title.Text = view.preview and string.format("Впереди %d уровень армии", view.level)
 			or string.format("%d уровень. %s", view.level, view.ask or "")
@@ -193,15 +225,15 @@ function ArmyChoice.new(gui, deps)
 			local o = view.options[i]
 			c.button.Visible = o ~= nil
 			if o then
-				local picked = view.myVote == i
+				local picked, mates = view.myVote == i, view.mateVote == i
 				Theme.setPicture(c.icon, o.icon)
 				Theme.setPicture(c.big, o.icon)
 				c.stage.set(o.option, view.side or 1, deps.light())
 				c.big.Visible = not c.stage.ready
 				c.name.Text = o.name
 				c.text.Text = o.text
-				c.scale.Text = picked and "Выбрано" or o.scaleName
-				c.scale.TextColor3 = picked and Color3.new(1, 1, 1) or COLORS[o.scale]
+				c.scale.Text = picked and "Выбрано" or mates and "Выбор напарника" or o.scaleName
+				c.scale.TextColor3 = (picked or mates) and Color3.new(1, 1, 1) or COLORS[o.scale]
 				c.points.Text = string.format("%d → %d", o.from, o.to)
 				c.points.TextColor3 = GOOD
 				c.facts.Text = o.facts

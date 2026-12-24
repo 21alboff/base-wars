@@ -140,6 +140,21 @@ function Army.new(Config)
 		return best or 1
 	end
 
+	-- Голоса voters разошлись? Возвращает { who — чей голос победил (nil — вклад равный, взят меньший номер),
+	-- given — сколько он сдал, other — сколько сдал другой } или nil, если спора нет. Звать до resolve: он обнуляет вклад.
+	function M.dispute(st, voters)
+		local c = st.choice
+		local a, b = voters[1], voters[2]
+		if not c or not a or not b or not c.votes[a] or not c.votes[b] or c.votes[a] == c.votes[b] then
+			return nil
+		end
+		local ga, gb = st.given[a] or 0, st.given[b] or 0
+		if gb > ga then
+			a, ga, gb = b, gb, ga
+		end
+		return { who = ga > gb and a or nil, given = ga, other = gb }
+	end
+
 	-- Закрывает выбор, если проголосовали все voters или вышло время.
 	-- voters — список тех, кто должен выбрать (пустой — выбор бота, решается сразу через vote).
 	-- Возвращает номер выбранного варианта или nil, если выбор ещё открыт.

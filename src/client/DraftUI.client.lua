@@ -184,11 +184,16 @@ local placeChoice -- место окна выбора бойца, описано
 local refreshChoice -- объявлено ниже
 local foldHeader = function() end -- телефон: открыли окно прокачки — раскрытая плашка хода сворачивается
 local previewOpen = false -- окно открыто заранее, без выбора
+local unfolded = nil -- 2 на 2: уровень, на котором игрок после своего голоса снова открыл окно выбора
+local waitInfo = nil -- 2 на 2: свой голос отдан, ждём напарника — вместо окна полоска (ArmyChoice.wait)
+local sent = nil -- { level, index, at }: голос ушёл, а состояние с ним ещё не вернулось
 local function sendChoice(index)
 	if state and state.army and state.army.choice then
 		ArmyChoiceEvent:FireServer(index, state.matchId, state.army.choice.level)
 		SoundBank.ui("Buy")
 		state.army.choice.myVote = index
+		sent = { level = state.army.choice.level, index = index, at = os.clock() }
+		unfolded = nil
 		refreshChoice()
 	end
 end
@@ -205,8 +210,25 @@ local choiceWindow = ArmyChoice.new(gui, {
 		previewOpen = false
 		refreshChoice()
 	end,
+	onUnfold = function()
+		unfolded = state and state.army and state.army.choice and state.army.choice.level
+		refreshChoice()
+	end,
 })
 local choicePanel = choiceWindow.panel
+
+-- Полоска ожидания стоит строкой под плашкой хода; место и секунды обновляются каждый кадр
+local function placeWait()
+	choiceWindow.strip.Visible = waitInfo ~= nil
+	UiFit.setSlot("vote", waitInfo and choiceWindow.STRIP_H or nil)
+	if waitInfo then
+		local y, x, w = UiFit.slotPlace(gui, "vote")
+		waitInfo.left = math.ceil(choiceLeft)
+		choiceWindow.wait(waitInfo, w or 560, x ~= nil)
+		choiceWindow.strip.AnchorPoint = Vector2.new(x and 0 or 0.5, 0)
+		choiceWindow.strip.Position = x and UDim2.fromOffset(x, y) or UDim2.new(0.5, 0, 0, y)
+	end
+end
 
 refreshChoice = function()
 	local a = state and state.phase ~= "ended" and state.army or nil
@@ -217,8 +239,22 @@ refreshChoice = function()
 	-- у выбора армии идёт срок, а умение подождёт: пока выбор открыт, окно умений не появляется (SkillsUI).
 	-- В 2 на 2 выбор открыт и после своего голоса, пока решает напарник: голос ещё можно сменить.
 	player:SetAttribute("ArmyChoosing", c ~= nil or nil)
-	local open = c ~= nil or previewOpen
+	if c and not c.myVote and sent and sent.level == c.level and os.clock() - sent.at < 1 then
+		c.myVote = sent.index -- состояние вышло с сервера раньше, чем туда дошёл голос: окно не мигает
+	end
+	local mate = c and c.mate
+	local option = c and c.myVote and Config.Army.levels[c.level].options[c.myVote]
+	local short, long = nil, nil
+	if mate then
+		short, long = ArmyAdvice.contest(c.myGiven or 0, mate.given or 0)
+	end
+	waitInfo = option and mate and not mate.vote and unfolded ~= c.level and { icon = option.icon, name = option.name, short = short, long = long } or nil
+	placeWait()
+	local open = (c ~= nil or previewOpen) and not waitInfo
 	if not open then
+		if waitInfo then
+			gui.Enabled = true
+		end
 		choicePanel.Visible = false
 		if not a then
 			choiceWindow.clear()
@@ -237,10 +273,13 @@ refreshChoice = function()
 		preview = c == nil,
 		level = level,
 		ask = Config.Army.levels[level].ask,
-		scales = view.scales, options = view.options, focus = view.focus,
+		scales = view.scales, options = view.options,
+		-- напарник уже выбрал или ждём его: важнее, чьё решение возьмут
+		focus = mate and (mate.vote or c.myVote) and long or view.focus,
+		mateVote = mate and mate.vote,
 		side = state.side,
 		myVote = c and c.myVote,
-		foot = c and ("Не выберете — возьмём первое решение." .. (isTouch() and "" or " Клавиши 1, 2 и 3."))
+		foot = c and ((mate and "Не выберете — решит напарник, без него возьмём первое решение." or "Не выберете — возьмём первое решение.") .. (isTouch() and "" or " Клавиши 1, 2 и 3."))
 			or "Выбор откроется, когда казна наберёт нужное золото.",
 	})
 	if c == nil then
@@ -252,6 +291,11 @@ end
 
 local function togglePreview()
 	local a = state and state.army
+	if a and a.choice and a.choice.mate and a.choice.myVote and state.phase ~= "ended" then
+		unfolded = waitInfo and a.choice.level or nil -- 2 на 2: развернуть полоску ожидания или свернуть обратно
+		refreshChoice()
+		return
+	end
 	if not a or a.choice or not a.nextPrice or state.phase == "ended" then
 		return
 	end
@@ -1241,6 +1285,9 @@ StateEvent.OnClientEvent:Connect(function(s)
 	choiceLeft = s.army and s.army.choice and s.army.choice.timeLeft or 0
 	forceCharacterCamera()
 	inMatch = s.phase ~= "ended"
+	if not inMatch then
+		sent, unfolded = nil, nil
+	end
 	refreshLobby()
 	layoutHeader()
 	messageText.Text = s.message or ""
@@ -1278,6 +1325,9 @@ RunService.Heartbeat:Connect(function(dt)
 	end
 	timeLeft = math.max(0, timeLeft - dt)
 	choiceLeft = math.max(0, choiceLeft - dt)
+	if waitInfo then
+		placeWait()
+	end
 	if choicePanel.Visible and not previewOpen then
 		choiceWindow.setClock(string.format("Осталось %d с", math.ceil(choiceLeft)))
 	end
