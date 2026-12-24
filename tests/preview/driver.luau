@@ -4532,6 +4532,40 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			realTeleport(table.unpack(held[1], 1, held[1].n))
 			step(1)
 			check("ушёл с песка: арена свободна", Trials.busyArenas() == 0)
+			-- перенос отменён: через двадцать секунд героя ставят в лобби, и только потом арену отдают
+			Trials.enter(A)
+			onPad(5)
+			Request:__fire(A, "start")
+			step(Arena.COUNTDOWN + 3)
+			HeroesM.teleport = function() end
+			Request:__fire(A, "leave")
+			step(15)
+			local waits = Trials.busyArenas() == 1 and root.Position.Y > 100
+			step(7)
+			check("перенос отменён: герой в лобби, арена свободна", waits and root.Position.Y < 20 and Trials.busyArenas() == 0)
+			HeroesM.teleport = realTeleport
+			Trials.enter(A)
+			-- подружились прямо в игре: «только друзья» пускает без смены сервера
+			local yes = false
+			local function answer() return yes end
+			rawset(A, "IsFriendsWith", answer)
+			rawset(B, "IsFriendsWith", answer)
+			step(700) -- прежний ответ забыт
+			onPad(5)
+			Request:__fire(A, "pad", 2, true)
+			onPad(5, rB)
+			step(1)
+			local before = #last("State").pad.members
+			yes = true
+			step(50)
+			local run = last("State").run -- двое из двух: отсчёт пошёл сам, и бой уже идёт
+			check("подружились в игре: друг поднялся вместе (" .. before .. ")", before == 1 and run ~= nil and #run.group == 2)
+			Request:__fire(B, "leave")
+			step(1)
+			Trials.enter(B)
+			rB.CFrame = CFrame.new(0, 43, 1410)
+			Request:__fire(A, "leave")
+			step(2)
 			Trials.enter(A)
 		end
 
