@@ -231,9 +231,30 @@ TERRAIN_COLORS = {
 }
 
 
+# Сколько проверок сценарий обязан пройти: пропавшая проверка — тоже поломка. Добавили или убрали проверки — поправьте число.
+CHECKS = {"lobby": 165}
+
+
+def failures(scenario, out):
+    """Поломки, которые сценарий напечатал, но код выхода остался 0: проверка внутри матча падает под xpcall самой игры
+    (runMatch), и та принимает её за сбой матча, а все следующие проверки молча пропадают (отчёт dot 233)."""
+    bad = [l for l in out.splitlines() if l.startswith("-- ") and re.search(r": НЕТ |Матч прерван", l)]
+    need = CHECKS.get(scenario)
+    if need:
+        found = re.search(r": проверок (\d+)", out)
+        n = int(found.group(1)) if found else 0
+        if n < need:
+            bad.append("-- %s: проверок %d, а должно быть не меньше %d" % (scenario, n, need))
+    return bad
+
+
 def load(scenario):
     b = bundle(scenario)
     res = subprocess.run([LUAU, b], capture_output=True, text=True, cwd=os.path.dirname(b))
+    bad = failures(scenario, res.stdout) if res.returncode == 0 else []
+    if bad:
+        sys.stderr.write("\n".join(bad) + "\n")
+        raise SystemExit("проверка не удалась")
     if res.returncode == 0 and not VIEWS.get(scenario.partition("@")[0]):
         # сценарий-проверка без картинки (например, lobby): печатаем его отчёт и выходим
         sys.stdout.write("".join(l + "\n" for l in res.stdout.splitlines() if l.startswith("-- ")))
