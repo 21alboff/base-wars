@@ -1608,6 +1608,9 @@ end
 local movingAttempt = {} -- [player] = номер попытки переноса: старый таймер не снимет новую попытку
 local roomOfAttempt = {} -- [номер попытки] = { code = код комнаты, cfg = описание, retried = {[player]=true} }
 local attemptCounter = 0
+-- Сколько ждём, что принятый перенос увезёт игрока. Отпустим рано — медленный перенос ещё жив, а игрок уже
+-- получит второй билет в другую комнату (отчёт dot 212)
+local MOVE_WAIT = 60
 Heroes.classLocked = function(player)
 	return moving[player] ~= nil -- раса и класс уже записаны в описание матча
 end
@@ -1651,8 +1654,8 @@ local function sendGroup(modeId, group, difficulty, groups, fails)
 			roomOfAttempt[attempt] = nil
 		end)
 		-- Roblox принял перенос. Если у кого-то он всё же сорвётся (Rooms.onTeleportFailed), игрок
-		-- вернётся в лобби; а если игрок просто завис, через 30 с снимаем отметку сами.
-		task.delay(30, function()
+		-- вернётся в лобби; а если игрок просто завис, через MOVE_WAIT снимаем отметку сами.
+		task.delay(MOVE_WAIT, function()
 			for _, p in ipairs(group) do
 				if moving[p] and movingAttempt[p] == attempt and p.Parent == Players then
 					moving[p] = nil
@@ -1698,7 +1701,8 @@ local function sendGroup(modeId, group, difficulty, groups, fails)
 		end
 		if #members > 0 then
 			table.insert(queue, 1, { player = members[1], members = #members > 1 and members or nil,
-				mode = modeId, difficulty = difficulty, here = here or nil, fails = fails })
+				mode = difficulty == "tutorial" and "tutorial" or modeId, -- учебная заявка остаётся учебной (отчёт dot 212)
+				difficulty = difficulty, here = here or nil, fails = fails })
 		end
 	end
 	startNext()
@@ -2499,6 +2503,9 @@ local function tryReform(player)
 	end
 end
 if not ROOM then
+	Players.PlayerRemoving:Connect(function(player)
+		pendingParty[player.UserId] = nil -- вышел: зайдёт обычным путём — старая группа не соберётся
+	end)
 	Players.PlayerAdded:Connect(tryReform)
 	Players.PlayerAdded:Connect(function(player)
 		Heroes.setClass(player, Rooms.readBackClass(player)) -- класс из матча остаётся и в лобби
@@ -2519,6 +2526,9 @@ Rooms.onTeleportFailed(function(player, result, message, attempt, kind)
 	end
 	if kind ~= "match" or not attempt or movingAttempt[player] ~= attempt then
 		return
+	end
+	if string.find(result, "IsTeleporting", 1, true) then
+		return -- прежний перенос ещё идёт и увезёт игрока сам: нового не начинаем, отметку снимет таймер
 	end
 	-- группа уже в комнате, а у этого игрока перенос сорвался: один раз догоняем её по коду комнаты,
 	-- там он встанет на своё место вместо бота-заместителя

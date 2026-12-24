@@ -118,8 +118,8 @@ rawset(Teleport, "TeleportAsync", function(_, _place, players, options)
 	table.insert(moves, { players = table.clone(players), data = options:GetTeleportData(), code = options.ReservedServerAccessCode, options = options })
 	return { ReservedServerAccessCode = "code" .. #moves }
 end)
-local function teleportFails(player, move)
-	fire(failed, player, "Failure", "сбой", 777, move.options)
+local function teleportFails(player, move, result)
+	fire(failed, player, result or "Failure", "сбой", 777, move.options)
 end
 
 local Players = game:GetService("Players")
@@ -438,6 +438,39 @@ SCENARIOS["перенос сорвался у одного"] = function()
 	check("может искать снова", status(b) == "queued")
 end
 
+SCENARIOS["перенос долгий"] = function()
+	startServer("lobby")
+	local a, b = enter(1), enter(2)
+	advance(2)
+	say(a, "mode", "duel")
+	say(b, "mode", "duel")
+	advance(45)
+	check("через 45 с игрок ещё в переносе", status(a) == "moving")
+	say(a, "mode", "bot")
+	check("второй билет не выдан", #moves == 1)
+	advance(20)
+	check("через минуту свободен", status(a) == "idle")
+	say(a, "mode", "bot")
+	advance(1)
+	check("новый перенос", #moves == 2)
+	teleportFails(a, moves[2], "Enum.TeleportResult.IsTeleporting")
+	advance(1)
+	check("прежний перенос ещё идёт: третьего не начинаем", #moves == 2 and status(a) == "moving")
+end
+
+SCENARIOS["вернулся, вышел и зашёл заново"] = function()
+	startServer("lobby")
+	local data = { backFromMatch = true, room = "M1", parties = { { 1, 2 } } }
+	local a = enter(1, { data = data })
+	advance(5)
+	leave(a)
+	a = enter(1) -- обычный вход
+	advance(5)
+	local b = enter(2, { data = data })
+	advance(5)
+	check("старая группа не собралась сама", last("Lobby", a).party == nil and last("Lobby", b).party == nil)
+end
+
 SCENARIOS["вышел, пока записывались профили"] = function()
 	startServer("lobby")
 	save.takes = 3
@@ -690,6 +723,8 @@ SCENARIOS["двое новичков: второй не ждёт чужой уч
 	say(c, "bot", "tutorial")
 	advance(60)
 	check("третий в очереди на арену", status(c) == "queued" and movesOf(c) == 0)
+	local info = last("Lobby", c)
+	check("заявка осталась учебной", info.mode == "tutorial")
 end
 
 SCENARIOS["учебный бой в комнате"] = function()

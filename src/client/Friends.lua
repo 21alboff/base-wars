@@ -61,8 +61,31 @@ end
 local GREEN, BLUE, RED, GREY = Color3.fromRGB(60, 170, 80), Color3.fromRGB(70, 110, 200), Color3.fromRGB(150, 70, 60), Color3.fromRGB(45, 50, 60)
 local W, ROW = 380, 48
 
--- Дружба в Roblox: спрашиваем один раз на игрока (запрос ждёт ответа сервиса, поэтому в фоне)
+-- Дружба в Roblox: спрашиваем один раз на игрока (запрос ждёт ответа сервиса, поэтому в фоне). Сам Roblox
+-- ответ тоже запоминает, поэтому о новой дружбе узнаём из его событий, а не повторным вопросом (отчёт dot 214)
 local friendCache = {}
+local ASK_AGAIN = 10 -- сервис не ответил: через столько секунд можно спросить снова
+local function watchFriends(onChange)
+	for name, friends in pairs({ PlayerFriendedEvent = true, PlayerUnfriendedEvent = false }) do
+		task.spawn(function()
+			for _ = 1, 10 do -- события появляются не сразу после входа
+				local ok, event = pcall(function()
+					return StarterGui:GetCore(name)
+				end)
+				if ok and event then
+					event.Event:Connect(function(other)
+						if other then
+							friendCache[other.UserId] = friends
+							onChange()
+						end
+					end)
+					return
+				end
+				task.wait(1)
+			end
+		end)
+	end
+end
 local function isFriend(userId, onKnown)
 	local known = friendCache[userId]
 	if known ~= nil then
@@ -76,6 +99,9 @@ local function isFriend(userId, onKnown)
 		if ok and yes then
 			friendCache[userId] = true
 			onKnown()
+		elseif not ok then
+			task.wait(ASK_AGAIN)
+			friendCache[userId] = nil -- это сбой, а не «нет»
 		end
 	end)
 	return false
@@ -185,6 +211,9 @@ function Friends.new(opts)
 	end)
 	decline.Size = UDim2.fromOffset(165, 46)
 	decline.Position = UDim2.fromOffset(185, 50)
+	watchFriends(function()
+		self:refresh(self.lobby)
+	end)
 	return self
 end
 
