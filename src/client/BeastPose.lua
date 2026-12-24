@@ -948,7 +948,13 @@ function Beast.solve(st, body, slope, ground, set)
 			local own = side * CFrame.new(0, -cos(to2) * slide, -sin(to2) * slide) * CFrame.Angles(r1, 0, 0)
 			set("Leg" .. n, own, frameOf("Leg" .. n, g * CFrame.new(hip) * own * CFrame.new(-hip)))
 			set("Shin" .. n, CFrame.Angles(wrap(r2 - r1), 0, 0))
-			set("Hock" .. n, CFrame.Angles(wrap(r3 - r2), 0, 0))
+			local bend = wrap(r3 - r2) -- пясть дальше живого сустава не складывается: на стыке бега и замаха её выворачивало к плечу
+			local most = leg.front and 1.75 or 1.3
+			if abs(bend) > most then
+				bend = clamp(bend, -most, most)
+				r3 = r2 + bend
+			end
+			set("Hock" .. n, CFrame.Angles(bend, 0, 0))
 			-- стопа на земле лежит по склону, в воздухе свисает и подгибается
 			local flat = slope - r3 - pitch
 			set("Paw" .. n, CFrame.Angles(clamp(flat * (1 - 0.65 * air) + p[5], -1.4, 1.4), 0, 0))
