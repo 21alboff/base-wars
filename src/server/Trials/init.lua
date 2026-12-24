@@ -662,6 +662,22 @@ local function won(fight)
 end
 
 -- Игрок выбыл: погиб, вышел или ушёл в матч. Остальные бьются дальше.
+-- Показ пропускают все, кто ещё в бою. Считаем и после нажатия, и когда кто-то выбыл: ждать его голоса незачем
+local beginFight
+local function countSkips(fight)
+	local all, n = true, 0
+	for p in pairs(fight.inside) do
+		all = all and fight.skips[p] == true
+		n += fight.skips[p] and 1 or 0
+	end
+	fight.skipped = n
+	if all then
+		beginFight(fight)
+	else
+		sendFight(fight)
+	end
+end
+
 local function dropFighter(player, reason)
 	local s = sessions[player]
 	local fight = s and s.fight
@@ -682,7 +698,11 @@ local function dropFighter(player, reason)
 	if reason == "dead" then
 		sendState(player, { result = { win = false, text = #fight.monsters > 0 and "Герой пал. Группа ещё бьётся. Награда за победу зависит от вашего урона" or "Герой пал до начала боя. Группа бьётся без вас" } })
 	end
-	sendFight(fight)
+	if fight.introUntil then
+		countSkips(fight)
+	else
+		sendFight(fight)
+	end
 end
 
 -- Время вышло: босс краснеет, через ENRAGE_DELAY секунд группа погибает, где бы ни стояла.
@@ -883,7 +903,7 @@ local function startFight(level, group)
 end
 
 -- Показ закончился или его пропустили: существа вступают в бой, пошло время до ярости
-local function beginFight(fight)
+function beginFight(fight)
 	fight.introUntil = nil
 	fight.intro = nil
 	fight.elixir = 0
@@ -912,17 +932,7 @@ local function skipIntro(player)
 		return
 	end
 	fight.skips[player] = true
-	local all, n = true, 0
-	for p in pairs(fight.inside) do
-		all = all and fight.skips[p] == true
-		n += fight.skips[p] and 1 or 0
-	end
-	fight.skipped = n
-	if all then
-		beginFight(fight)
-	else
-		sendFight(fight)
-	end
+	countSkips(fight)
 end
 
 ------------------------------------------------------------------
