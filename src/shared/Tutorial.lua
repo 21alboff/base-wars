@@ -164,7 +164,7 @@ function M.pocketText(kind, touch, vars, pad)
 	if not s then
 		return ""
 	end
-	local t = touch and s.touch or pad and s.pad or s.pc
+	local t = pad and s.pad or touch and s.touch or s.pc
 	return (string.gsub(t, "{(%w+)}", function(k)
 		return vars and vars[k] ~= nil and tostring(vars[k]) or "{" .. k .. "}"
 	end))
@@ -258,7 +258,7 @@ end
 -- Короткая подпись под обведённым окном (для шагов compact)
 function M.caption(id, touch, pad)
 	local s = M.STEPS[id]
-	return s and s.short and (touch and s.short.touch or pad and s.short.pad or s.short.pc) or nil
+	return s and s.short and (pad and s.short.pad or touch and s.short.touch or s.short.pc) or nil
 end
 
 -- Где цели стрелки «Сюда» на карте (X и Z). Клиент считает их сам: при подгрузке мира по частям
@@ -322,10 +322,12 @@ function M.text(id, touch, vars, picked, pad)
 	-- На телефоне короткий текст: карточка там 260 пикселей и не выше ~90
 	if s.pick and picked == false then
 		t = touch and s.pickTouch or s.pick
+	elseif pad and s.pad then
+		t = s.pad -- и на телефоне, если к нему подключён геймпад
 	elseif touch then
 		t = s.touch or s.text or ""
 	else
-		t = pad and s.pad or s.pc or s.text or ""
+		t = s.pc or s.text or ""
 	end
 	if vars then
 		t = string.gsub(t, "{(%w+)}", function(k)

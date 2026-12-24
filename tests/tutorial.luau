@@ -119,6 +119,7 @@ for id in pairs(T.STEPS) do
 		check(not string.find(t, word, 1, true), "геймпад, шаг " .. id .. ": " .. word)
 	end
 end
+check(string.find(T.text("fight", true, nil, true, true), "R2", 1, true) ~= nil, "телефон с геймпадом: кнопки геймпада")
 check(string.find(T.pocketText("ready", false, {}, true), "зажмите Y", 1, true) ~= nil, "карман: кнопка геймпада")
 
 -- Порядок шагов

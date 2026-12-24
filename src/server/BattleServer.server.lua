@@ -1869,6 +1869,9 @@ local function enqueue(player, mode, difficulty)
 	-- Группа друзей встаёт в очередь целиком, по кнопке лидера и когда напарник нажал «Готов».
 	-- Учебный бой — всегда одиночный.
 	local party = mode ~= "tutorial" and Parties.partyOf(parties, player) or nil
+	if mode == "tutorial" and Parties.partyOf(parties, player) then
+		StateEvent:FireClient(player, { notice = "Учебный бой одиночный: друзья останутся в лобби." })
+	end
 	local members = nil
 	if party then
 		if party.leader ~= player then
