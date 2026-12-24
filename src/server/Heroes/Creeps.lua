@@ -1308,6 +1308,7 @@ local function think(c, now, list)
 					local o = creeps[m]
 					if o then
 						o.hurtBy = {}
+						o.hitBy = {} -- и ссылки на ушедших игроков не держим до гибели зверя
 					end
 				end
 			end

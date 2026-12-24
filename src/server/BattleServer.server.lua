@@ -1084,6 +1084,17 @@ local function playMatch(m)
 			end
 			BotHero.addXp(taker, xp)
 			BotHero.addPocket(taker, gold)
+			-- защитник узнаёт, где потерял башню (отчёт dot 248). Число в строке обязательно: одинаковый текст
+			-- подряд клиент второй раз не показывает
+			local left = 0
+			for _, t in ipairs(m.towers[e.side][e.lane]) do
+				if t.hp > 0 then
+					left += 1
+				end
+			end
+			if left > 0 then -- пала последняя: вместо этого скажем про ворота (m.onGateOpen)
+				m.messages[e.side] = string.format("%s: ваша башня пала, осталось %d.", Config.LaneNames[Config.lanePlace(e.lane, e.side)], left)
+			end
 			if not e.isGateTower and Sim.hornOpen(m, e.side) then -- пала последняя внешняя башня: это бывает раз за матч
 				m.messages[e.side] = "Внешние башни пали. Открылся Рог: он усилит все три линии."
 				m.messages[taker] = "Внешние башни врага пали. У него открылся Рог последнего рубежа."
@@ -1094,7 +1105,13 @@ local function playMatch(m)
 	m.onShot = onShot
 	m.onHit = onHit
 	m.onLastStand = onLastStand
-	m.onGateOpen = onGateOpen
+	m.onGateOpen = function(side, lane)
+		onGateOpen(side, lane)
+		local foe = 3 - side
+		m.messages[side] = Config.LaneNames[Config.lanePlace(lane, side)] .. ": ваши ворота открыты! Защищайте Цитадель."
+		m.messages[foe] = Config.LaneNames[Config.lanePlace(lane, foe)] .. ": ворота врага открыты. Армия идёт к Цитадели."
+		m.dirty = true
+	end
 	while not worldReady do
 		if worldError then
 			error("мир не построен: " .. worldError)

@@ -2089,6 +2089,12 @@ if SCENARIO == "lobby" then
 	end
 	require("BattleServer")
 	BattleSim.new = newSim
+	local lastMatch -- матч сервера: проверке сообщений о башнях
+	local newMatch = SERVER_SIM.newMatch
+	SERVER_SIM.newMatch = function(...)
+		lastMatch = newMatch(...)
+		return lastMatch
+	end
 	HD.loadAssets = loadAssets
 	assert(spawnFirst, "лобби: точки появления нет до загрузки мира — игрок встанет на поле боя")
 	assert(Visuals.inLobby(earlyRoot.Position), "лобби: появившийся на поле боя не возвращён в замок-лобби")
@@ -2920,6 +2926,19 @@ if SCENARIO == "lobby" then
 			end
 		end
 		check("над героем бота подпись со сложностью и уровнем", title ~= nil and string.find(title.Text, "Средний") ~= nil)
+	end)
+	at(257, function()
+		-- башни своей линии падают: защитник узнаёт, какая линия, сколько осталось и что ворота открыты
+		local side = A:GetAttribute("MatchSide")
+		local list, seen = lastMatch.towers[side][1], {}
+		for _, t in ipairs(list) do
+			SERVER_SIM.hurt(lastMatch, t, 1e9)
+			table.insert(seen, lastMatch.messages[side])
+		end
+		check("пала своя башня: сказали линию и сколько осталось (" .. tostring(seen[1]) .. " " .. tostring(seen[3]) .. ")",
+			seen[1] == "Верх: ваша башня пала, осталось 3." and seen[3] == "Верх: ваша башня пала, осталось 1.")
+		check("ворота открылись: сказали обеим сторонам (" .. tostring(seen[4]) .. ")",
+			seen[4] == "Верх: ваши ворота открыты! Защищайте Цитадель." and string.find(lastMatch.messages[3 - side], "ворота врага открыты", 1, true) ~= nil)
 	end)
 	at(260, function()
 		check("матч Ани продолжается против бота", last("Lobby", A).status == "playing")
