@@ -1145,6 +1145,24 @@ local function coachFrame(now, root)
 	return nil, nil
 end
 
+-- Окно первой способности в учебном бою открывается на своём шаге урока. Пропустил урок или не дошёл до казны
+-- за первый ход — открывается сразу, без способности играть не оставляем.
+local function letSkill()
+	local ready = nil
+	if mySide() ~= nil and state ~= nil and state.phase ~= "ended" then
+		ready = (not active or done.deposit or current == "skill" or (state.turn or 1) >= 2) or nil
+	end
+	if player:GetAttribute("LessonSkill") ~= ready then
+		player:SetAttribute("LessonSkill", ready)
+	end
+end
+
+-- Открыто окно способностей: подсказки урока ложились бы поверх него
+local function skillWindowOpen()
+	local modal = playerGui:FindFirstChild("SkillsModal")
+	return modal ~= nil and (shownOnScreen(modal:FindFirstChild("Upgrade")) or shownOnScreen(modal:FindFirstChild("Pick")))
+end
+
 local campCheckAt = 0
 RunService.RenderStepped:Connect(function()
 	local now = os.clock()
@@ -1168,17 +1186,25 @@ RunService.RenderStepped:Connect(function()
 	elseif current then
 		stop()
 	end
+	letSkill()
+	local covered = current ~= nil and skillWindowOpen()
+	if covered then
+		screenName, shownAt = nil, now
+		if not stripDismissed then
+			stripSince = now -- время полосы пойдёт, когда окно закроют
+		end
+	end
 
 	-- Карточка (компьютер) и полоса (телефон): только когда текст уже отрисован — иначе на слабой машине
 	-- секунды висит пустая тёмная рамка, пока грузится шрифт (живой тест: 6–9 кадров в секунду)
-	card.Visible = wantCard and current ~= nil and textDrawn(bodyText, shownAt)
+	card.Visible = wantCard and current ~= nil and not covered and textDrawn(bodyText, shownAt)
 	local s = current and T.STEPS[current]
 	local stripLife = (s and s.button) and 20 or STRIP_TIME
 	local open = not stripDismissed and now - stripSince < stripLife
 	if open ~= stripOpen then
 		drawStrip(open)
 	end
-	strip.Visible = wantStrip and current ~= nil and textDrawn(stripText, stripSince)
+	strip.Visible = wantStrip and current ~= nil and not covered and textDrawn(stripText, stripSince)
 		and not (UiFitTop.compact(gui) and now < hintUntil) -- на телефоне подсказка лагеря встаёт на место полосы
 	if strip.Visible then
 		local sx, sy = phoneStrip()
@@ -1218,6 +1244,13 @@ RunService.RenderStepped:Connect(function()
 				})
 			end
 		end
+	end
+	-- Пока зовём в бой, квест замка в лобби молчит (HomeQuestUI); после приглашения для первого боя остаётся
+	-- лёгкий бот (ModeSelect), до начала любого матча
+	local step = player:GetAttribute("LessonNext")
+	local want = nextOffer and "go" or (step ~= nil and not inMatch() and lobby.status ~= "moving") and "easy" or nil
+	if step ~= want then
+		player:SetAttribute("LessonNext", want)
 	end
 	local goNext = nextHint == "go"
 	-- в чужом круге открыта панель: полоса легла бы на неё, остаётся только стрелка

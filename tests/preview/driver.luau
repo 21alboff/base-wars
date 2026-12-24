@@ -7408,6 +7408,9 @@ if SCENARIO == "ui" then
 			if not pointer.Enabled or (pointer.Adornee.Position - zoneAt.bot).Magnitude > 6 then
 				bad("после урока стрелка не стоит над кругом «1 против бота»")
 			end
+			if localPlayer:GetAttribute("LessonNext") ~= "go" then
+				bad("приглашение в бой не остановило квест замка")
+			end
 			inside(banner, "приглашение в круг")
 			local around = { { banner, "приглашение в круг" } }
 			for _, b in ipairs(bottom) do
@@ -7416,6 +7419,9 @@ if SCENARIO == "ui" then
 			apart(around)
 			standIn("bot")
 			local row = find("BattleUI", "Difficulty")
+			if find("BattleUI", "Difficulty_easy").BackgroundColor3 ~= find("BattleUI", "SearchButton").BackgroundColor3 then
+				bad("после урока выбран не лёгкий бот")
+			end
 			local dx, dy, dw, dh = rect(row)
 			row.AbsolutePosition, row.AbsoluteSize = Vector2.new(dx, dy), Vector2.new(dw, dh) -- заглушка их не считает
 			frames()
@@ -7547,7 +7553,18 @@ if SCENARIO == "ui" then
 					localPlayer:SetAttribute(n, nil)
 				end
 				localPlayer:SetAttribute("HeroLevel", 1)
+				-- учебный бой: окно ждёт шага «Способность»
+				localPlayer:SetAttribute("LessonSkill", nil)
+				localPlayer:SetAttribute("Lesson", true)
 				localPlayer:SetAttribute("MatchSide", 1)
+				if shown(window) then
+					bad(cls .. ": в учебном бою окно способности открылось до своего шага")
+				end
+				localPlayer:SetAttribute("LessonSkill", true)
+				if not shown(window) then
+					bad(cls .. ": на шаге «Способность» окно не открылось")
+				end
+				localPlayer:SetAttribute("Lesson", nil)
 				skip(2)
 				if not shown(window) or shown(part("Cancel")) then
 					bad(cls .. ": в начале матча окно первой способности не открылось само")

@@ -94,7 +94,7 @@ function ModeSelect.new(parent, opts)
 	self.difficultyButtons = {}
 	for i, id in ipairs(Config.Bot.order) do
 		local b = button(self.difficultyRow, "Difficulty_" .. id, Config.Bot.levels[id].name, COLORS.neutral, function()
-			self.difficulty = id
+			self.difficulty, self.picked = id, true
 			self:refreshDifficulty()
 			local party = self.lastLobby and self.lastLobby.party
 			if party and party.isLeader and self.zone then
@@ -256,6 +256,12 @@ function ModeSelect:refresh(lobby, info)
 		zone = party.mode
 	end
 	self.zone = zone
+	-- первый бой после урока: лёгкий бот, пока игрок сам не выбрал другого
+	local first = game:GetService("Players").LocalPlayer:GetAttribute("LessonNext") ~= nil and self.Config.Bot.levels.easy ~= nil
+	if not self.picked and self.difficulty ~= (first and "easy" or self.Config.Bot.default) then
+		self.difficulty = first and "easy" or self.Config.Bot.default
+		self:refreshDifficulty()
+	end
 	local mode = zone and Modes.get(zone)
 	local open = info.panel and info.free and not room and not movingNow and not queued and mode ~= nil
 	self.frame.Visible = not info.inMatch and not info.away

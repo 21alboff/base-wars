@@ -1548,6 +1548,7 @@ local function runMatch(teams, botDifficulty, slots)
 	-- Герои (Server.Heroes) по этим меткам знают, чей алтарь и сколько ждать возрождения
 	for _, p in ipairs(all) do
 		local side = teamSide(m, p)
+		p:SetAttribute("Lesson", m.botDifficulty == "tutorial" or nil) -- до MatchSide: по ней SkillsUI не открывает окно сразу
 		p:SetAttribute("MatchSide", side)
 		-- место на стороне: напарник встаёт рядом, а не в том же месте. В комнате матча место каждого — из
 		-- описания: место недошедшего остаётся за ним (там пока бот), отчёт dot 108
