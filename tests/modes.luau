@@ -51,6 +51,9 @@ do
 	mode, idx = Modes.pickGroup({ q("a", "teambot", "hard"), q("b", "teambot") })
 	check(mode == "teambot" and #idx == 2, "2 против ботов собирается из двоих")
 	check(Modes.pickGroup({ q("a", "teambot") }) == nil, "2 против ботов ждёт напарника")
+	local order = { "easy", "normal", "hard" }
+	check(Modes.easiest({ "hard", "easy" }, order) == "easy" and Modes.easiest({ "tutorial" }, order) == "tutorial"
+		and Modes.easiest({}, order) == nil, "общая сложность — та, что легче")
 	Modes.byId.team.ready = false
 	mode = Modes.pickGroup({ q("a", "team"), q("b", "team"), q("c", "team"), q("d", "team") })
 	check(mode == nil, "неготовый режим не стартует")

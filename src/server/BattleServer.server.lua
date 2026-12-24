@@ -1274,10 +1274,18 @@ local function queueIndex(player)
 	return nil
 end
 
+-- Снять заявку. Она была из сборки, что ждала арену здесь: оставшимся ищем пару заново в общей очереди
+local function dropEntry(i)
+	local q = table.remove(queue, i)
+	if q and q.here then
+		task.defer(startNext)
+	end
+end
+
 local function removeFromQueue(player)
 	local i = queueIndex(player)
 	if i then
-		table.remove(queue, i)
+		dropEntry(i)
 	end
 end
 
@@ -1684,7 +1692,7 @@ local function sendGroup(modeId, group, difficulty, groups, fails)
 	if not whole then
 		fails = 0
 	end
-	local here = fails >= 2
+	local here = fails >= 2 and { size = #group } or nil
 	warn(string.format("Комната матча не открылась (попытка %d): %s", fails, tostring(err)))
 	for k = #groups, 1, -1 do
 		local members = {}
@@ -1702,7 +1710,7 @@ local function sendGroup(modeId, group, difficulty, groups, fails)
 		if #members > 0 then
 			table.insert(queue, 1, { player = members[1], members = #members > 1 and members or nil,
 				mode = difficulty == "tutorial" and "tutorial" or modeId, -- учебная заявка остаётся учебной (отчёт dot 212)
-				difficulty = difficulty, here = here or nil, fails = fails })
+				difficulty = difficulty, here = here, fails = fails })
 		end
 	end
 	startNext()
@@ -1728,16 +1736,53 @@ local function asBot(q)
 	return q.mode == "tutorial" and { player = q.player, mode = "bot" } or q
 end
 
+-- Сборка, которой Roblox отказал дважды, ждёт арену этого сервера вся вместе (here — общая метка, size —
+-- сколько в ней людей). Кто-то ушёл — остальные снова ищут пару в общей очереди: иначе новый соперник
+-- и оставшийся стояли бы в разных очередях и не встретились никогда (отчёт dot 218)
+local function unpinBroken()
+	local people = {}
+	for _, q in ipairs(queue) do
+		if q.here then
+			people[q.here] = (people[q.here] or 0) + #membersOf(q)
+		end
+	end
+	for _, q in ipairs(queue) do
+		if q.here and people[q.here] < q.here.size then
+			q.here, q.fails = nil, nil
+		end
+	end
+end
+
+-- Сложность бота для собранных записей: у двоих незнакомых она может быть разной — берём ту, что легче,
+-- и говорим об этом тому, кто выбрал другую (отчёт dot 218)
+local function commonDifficulty(idx)
+	local list = {}
+	for k, i in ipairs(idx) do
+		list[k] = queue[i].difficulty
+	end
+	local common = Modes.easiest(list, Config.Bot.order)
+	for _, i in ipairs(idx) do
+		local own = queue[i].difficulty
+		if own and own ~= common then
+			for _, p in ipairs(membersOf(queue[i])) do
+				StateEvent:FireClient(p, { notice = string.format("Напарник выбрал сложность «%s»: играем на ней.", Config.Bot.levels[common].name) })
+			end
+		end
+	end
+	return common
+end
+
 function startNext()
 	-- вышедших из игры в очереди быть не должно, но проверяем
 	for i = #queue, 1, -1 do
 		for _, p in ipairs(membersOf(queue[i])) do
 			if p.Parent ~= Players then
-				table.remove(queue, i)
+				dropEntry(i)
 				break
 			end
 		end
 	end
+	unpinBroken()
 	if ROOM then
 		sendLobby()
 		return -- в комнате матча очереди нет: матч один, его запускает startRoom
@@ -1760,7 +1805,7 @@ function startNext()
 			for k, v in ipairs(idx) do
 				real[k] = map[v]
 			end
-			local difficulty = queue[real[1]].difficulty
+			local difficulty = commonDifficulty(real)
 			local fails = 0
 			for _, i in ipairs(real) do
 				fails = math.max(fails, queue[i].fails or 0)
@@ -1787,7 +1832,7 @@ function startNext()
 		for k, v in ipairs(idx) do
 			real[k] = map[v]
 		end
-		local difficulty = queue[real[1]].difficulty
+		local difficulty = commonDifficulty(real)
 		local _, groups = takeFromQueue(real)
 		local per = Modes.get(modeId).perSide
 		task.spawn(runMatch, Modes.splitGroups(modeId, groups), difficulty, { per, per })
@@ -2200,7 +2245,7 @@ LobbyEvent.OnServerEvent:Connect(function(player, action, arg, extra)
 			local party = Parties.partyOf(parties, player)
 			local i = party and queueIndex(party.leader)
 			if i and queue[i].members then
-				table.remove(queue, i)
+				dropEntry(i)
 				StateEvent:FireClient(party.leader, { notice = player.DisplayName .. " снял «Готов». Поиск остановлен." })
 			end
 		end
@@ -2215,7 +2260,7 @@ LobbyEvent.OnServerEvent:Connect(function(player, action, arg, extra)
 			local party = Parties.partyOf(parties, player)
 			local i = party and party.leader == player and queueIndex(player)
 			if i and queue[i].members and (party.mode ~= arg or party.difficulty ~= difficulty) then
-				table.remove(queue, i) -- режим сменили во время поиска: старый поиск снимается
+				dropEntry(i) -- режим сменили во время поиска: старый поиск снимается
 			end
 			Parties.setMode(parties, player, arg, difficulty)
 		end
@@ -2225,7 +2270,7 @@ LobbyEvent.OnServerEvent:Connect(function(player, action, arg, extra)
 		local party = Parties.partyOf(parties, player)
 		local i = party and party.leader == player and queueIndex(player)
 		if i and queue[i].members then
-			table.remove(queue, i) -- стороны поменялись: прежний поиск снимается
+			dropEntry(i) -- стороны поменялись: прежний поиск снимается
 		end
 		Parties.rotate(parties, player)
 		sendLobby()
@@ -2237,7 +2282,7 @@ LobbyEvent.OnServerEvent:Connect(function(player, action, arg, extra)
 				-- напарник соглашался на другую сложность: спрашиваем его снова, а старый поиск снимаем (отчёт dot 80)
 				local i = queueIndex(player)
 				if i and queue[i].members then
-					table.remove(queue, i)
+					dropEntry(i)
 				end
 				Parties.setMode(parties, player, party.mode, arg)
 				StateEvent:FireClient(player, { notice = "Сложность сменилась: ждём, пока все в группе снова нажмут «Готов»." })
@@ -2636,7 +2681,7 @@ local function startRoom()
 	for side = 1, 2 do
 		for _, id in ipairs(cfg.sides[side]) do
 			local p = Players:GetPlayerByUserId(id)
-			if p then
+			if p and not backing[p] then
 				table.insert(sides[side], p)
 			end
 		end
@@ -2726,7 +2771,7 @@ if ROOM then
 			if cfg then
 				local present = {}
 				for _, p in ipairs(Players:GetPlayers()) do
-					present[p.UserId] = true
+					present[p.UserId] = backing[p] == nil or nil -- уже уезжает обратно: не ждём и не считаем
 				end
 				local timeUp = os.clock() - room.firstAt >= Modes.ARRIVE_TIMEOUT
 				if Modes.allArrived(cfg, present) or timeUp then

@@ -471,6 +471,57 @@ SCENARIOS["вернулся, вышел и зашёл заново"] = function(
 	check("старая группа не собралась сама", last("Lobby", a).party == nil and last("Lobby", b).party == nil)
 end
 
+SCENARIOS["ждали арену вдвоём, один ушёл"] = function()
+	startServer("lobby")
+	local z = enter(9)
+	advance(2)
+	say(z, "bot", "tutorial")
+	advance(3)
+	check("арена занята", status(z) == "playing")
+	refuse = 100 -- Roblox не открывает комнаты: пара ждёт арену здесь
+	local a, b = enter(1), enter(2)
+	advance(2)
+	say(a, "mode", "duel")
+	say(b, "mode", "duel")
+	advance(30)
+	check("оба ждут", status(a) == "queued" and status(b) == "queued")
+	refuse = 0
+	advance(20)
+	check("вместе они ждут арену, не комнату", movesOf(a) == 0)
+	say(b, "cancel")
+	local c = enter(3)
+	advance(2)
+	say(c, "mode", "duel")
+	advance(2)
+	check("новый соперник нашёлся", movesOf(a) == 1 and movesOf(c) == 1)
+end
+
+SCENARIOS["2 против ботов: разная сложность"] = function()
+	startServer("lobby")
+	local a, b = enter(1), enter(2)
+	advance(2)
+	say(a, "mode", "teambot", "hard")
+	say(b, "mode", "teambot", "easy")
+	advance(1)
+	check("играют на той, что легче", #moves == 1 and moves[1].data.difficulty == "easy")
+	check("выбравшему другую сказали", noticed(a, "Напарник выбрал") and not noticed(b, "Напарник выбрал"))
+end
+
+SCENARIOS["в комнате нажал «В лобби» до начала"] = function()
+	startServer("room")
+	local data = ticket("duel", { { 1 }, { 2 } })
+	local a = enter(1, { data = data })
+	say(a, "toLobby")
+	advance(1)
+	check("уезжает", movesOf(a) == 1)
+	local b = enter(2, { data = data })
+	advance(10)
+	check("бой с уезжающим не начался", not playing())
+	leave(a)
+	advance(Modes.ARRIVE_TIMEOUT + 10)
+	check("второму сказали и вернули", noticed(b, "Соперник не дошёл") and movesOf(b) == 1)
+end
+
 SCENARIOS["вышел, пока записывались профили"] = function()
 	startServer("lobby")
 	save.takes = 3
