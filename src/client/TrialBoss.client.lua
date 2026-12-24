@@ -1125,11 +1125,12 @@ StateEvent.OnClientEvent:Connect(function(state)
 		local m = mainMonster()
 		if m and m.PrimaryPart then -- время вышло: тот же рёв, что на выходе
 			voice(m, 1.2)
-			local floor = m.PrimaryPart.Position.Y - (m:GetAttribute("RootHeight") or 3)
+			local root = m.PrimaryPart -- рев длится дольше кадра: существо могут убрать, пока он идёт
+			local floor = root.Position.Y - (m:GetAttribute("RootHeight") or 3)
 			local c = { s = m:GetAttribute("Scale") or 1, big = Bosses.isGiant(m:GetAttribute("Look")), floor = floor, time = 0.7, cf = function()
-				return m.PrimaryPart.CFrame
+				return root.CFrame
 			end, mouth = function()
-				return mouthOf({ look = m:GetAttribute("Look"), scale = m:GetAttribute("Scale") or 1, height = 0, ground = m.PrimaryPart.CFrame })
+				return mouthOf({ look = m:GetAttribute("Look"), scale = m:GetAttribute("Scale") or 1, height = 0, ground = root.CFrame })
 			end }
 			Creep.slam(c)
 			Creep.howl(c)
