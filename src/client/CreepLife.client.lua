@@ -295,10 +295,17 @@ local function face(st, srv, dt)
 			local to = math.atan2(-d.X, -d.Z)
 			if since < FACE_LOCK and st.yaw then
 				want = st.yaw
-			elseif wAt or since < 1 or st.speed < 13 * st.scale then
+			elseif wAt or since < 0.78 then
 				want = to
-			else -- бежит дугой: корпус по ходу, но не дальше полуоборота от героя
-				want = to + clamp(wrapped(want - to), -0.8, 0.8)
+			else -- стоя и крадучись смотрит на героя; чем быстрее идёт, тем больше корпус по ходу: боком и задом не бегает
+				local go = st.gait and st.view and st.view:VectorToWorldSpace(st.gait.v) or Vector3.zero
+				local off = clamp((st.speed / st.scale - 3) / 9, 0, 1)
+				if off > 0 and go.Magnitude > 1 then
+					want = math.atan2(-go.X, -go.Z)
+				end
+				local most = off * 2.6
+				want = to + clamp(wrapped(want - to), -most, most)
+				turn = 9
 			end
 		end
 	elseif not st.dashing and not attr(st.model, "WindupAt") and st.speed < 9 then
