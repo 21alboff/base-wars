@@ -7042,6 +7042,104 @@ if SCENARIO == "ui" then
 			finger(sellShown, "кнопка «Продать»", 44)
 			localPlayer:SetAttribute("Item_" .. first.id, nil)
 		end
+		-- порядок: Рог и доступное сверху; покупает только кнопка с ценой; строки не прыгают; каждый раз с начала списка
+		do
+			local Cfg = require("Config")
+			local list, sent = find("ShopUI", "List"), {}
+			local shopEvent = RS.HeroRemotes.Shop
+			local keepFire, was = rawget(shopEvent, "FireServer"), localPlayer:GetAttribute("Shards")
+			rawset(shopEvent, "FireServer", function(_, id)
+				table.insert(sent, id)
+			end)
+			local function reopen(shards)
+				find("ShopUI", "Close").MouseButton1Click:__fire()
+				localPlayer:SetAttribute("Shards", shards)
+				list.CanvasPosition = Vector2.new(0, 120)
+				game:GetService("ProximityPromptService").PromptTriggered:__fire(prompt, localPlayer)
+			end
+			local function order()
+				local ids, at = {}, {}
+				for _, d in ipairs(list:GetChildren()) do
+					if string.sub(d.Name, 1, 4) == "Row_" and shown(d) then
+						local id = string.sub(d.Name, 5)
+						table.insert(ids, id)
+						at[id] = d.Position.Y.Offset
+					end
+				end
+				table.sort(ids, function(a, b)
+					return at[a] < at[b]
+				end)
+				return ids
+			end
+			local price = {}
+			for _, it in ipairs(Cfg.Goblin.items) do
+				price[it.id] = it.price
+			end
+			for _, shards in ipairs({ 0, 5, 8, 12, 99 }) do
+				reopen(shards)
+				local ids, poor = order(), false
+				if list.CanvasPosition.Y ~= 0 then
+					bad("лавка открылась не с начала списка")
+				end
+				for _, id in ipairs(ids) do
+					if price[id] > shards then
+						poor = true
+					elseif poor then
+						bad("лавка: доступное «" .. id .. "» ниже недоступного, реликвий " .. shards)
+					end
+				end
+				if shards >= price.horn and ids[1] ~= "horn" then
+					bad("лавка: на Рог хватает, а он не первый")
+				end
+				for _, id in ipairs(ids) do
+					local row = list:FindFirstChild("Row_" .. id)
+					if row.ClassName ~= "Frame" then
+						bad("лавка: покупает вся строка «" .. id .. "»")
+					end
+					finger(row.Buy, "лавка, купить " .. id, 44)
+					for line in string.gmatch(row.Buy.Text, "[^\n]+") do
+						if utf8.len(line) * row.Buy.TextSize * 0.62 > 92 then
+							bad("лавка: не влезает «" .. line .. "»")
+						end
+					end
+				end
+				-- купил зелье: реликвий меньше, но строки на месте
+				localPlayer:SetAttribute("Shards", math.max(0, shards - 1))
+				if table.concat(order(), " ") ~= table.concat(ids, " ") then
+					bad("лавка: строки прыгнули после покупки")
+				end
+			end
+			reopen(99)
+			list.Row_potion.Buy.MouseButton1Click:__fire()
+			if sent[#sent] ~= "potion" then
+				bad("лавка: кнопка с ценой не покупает")
+			end
+			localPlayer:SetAttribute("Potions", 2)
+			if not shown(list.Row_potion.Buy) or list.Row_potion.Buy.Text ~= "Полно" then
+				bad("лавка: при двух зельях на кнопке не «Полно»")
+			end
+			localPlayer:SetAttribute("Potions", 0)
+			-- Рог появился при открытой лавке: в конце, остальные на месте
+			localPlayer:SetAttribute("HornReady", nil)
+			reopen(12)
+			local before = table.concat(order(), " ")
+			localPlayer:SetAttribute("HornReady", true)
+			if table.concat(order(), " ") ~= before .. " horn" then
+				bad("лавка: появившийся Рог сдвинул строки")
+			end
+			local count = #sent
+			localPlayer:SetAttribute("HornReady", nil)
+			localPlayer:SetAttribute("HornReady", true)
+			reopen(99)
+			localPlayer:SetAttribute("HornReady", nil) -- Рог куплен, строки поднялись: второе касание не покупка
+			list.Row_potion.Buy.MouseButton1Click:__fire()
+			if #sent ~= count then
+				bad("лавка: касание сразу после сдвига строк купило товар")
+			end
+			localPlayer:SetAttribute("HornReady", true)
+			rawset(shopEvent, "FireServer", keepFire)
+			reopen(was)
+		end
 		local list = find("ShopUI", "List")
 		local _, _, _, listH, listScale = rect(list)
 		local canvas = list.CanvasSize.Y.Offset * listScale
