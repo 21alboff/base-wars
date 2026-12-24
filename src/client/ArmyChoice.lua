@@ -124,10 +124,10 @@ function ArmyChoice.new(gui, deps)
 			stage = deps.Stage.new(sky, { Size = UDim2.fromScale(1, 1), ZIndex = 13 }),
 			big = Theme.picture(sky, "SceneIcon", nil, 64, nil, { ZIndex = 13, Visible = false }), -- вместо сценки, пока моделей нет
 			icon = Theme.picture(b, "UnitIcon", nil, 24, nil, { ZIndex = 13 }),
-			name = label(b, 14, { Name = "UnitName" }),
+			name = label(b, 13, { Name = "UnitName" }), -- 13: «Умеренная оборона» в одну строку
 			text = label(b, 12, { Name = "Role", Font = Enum.Font.GothamMedium }),
-			scale = label(b, 12, { Name = "Scale" }),
-			points = label(b, 20, { Name = "Points", TextXAlignment = Enum.TextXAlignment.Right }),
+			scale = label(b, 12, { Name = "Scale", TextWrapped = false }),
+			points = label(b, 20, { Name = "Points", TextWrapped = false, TextXAlignment = Enum.TextXAlignment.Right }),
 			facts = label(b, 12, { Name = "Facts", TextXAlignment = Enum.TextXAlignment.Center }),
 		}
 	end
@@ -160,7 +160,7 @@ function ArmyChoice.new(gui, deps)
 		for i, c in ipairs(cards) do
 			place(c.button, pad + (i - 1) * (cw + gap), cardY, cw, cardH)
 			c.icon.Position = UDim2.fromOffset(6, 5)
-			place(c.name, 34, 4, cw - 38, 26)
+			place(c.name, 33, 4, cw - 35, 26)
 			place(c.sky, 5, 33, cw - 10, sceneH)
 			c.big.Position = UDim2.fromOffset((cw - 10 - 64) / 2, (sceneH - 64) / 2)
 			local y = 33 + sceneH
