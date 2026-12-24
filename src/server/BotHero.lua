@@ -379,14 +379,15 @@ function BotHero.start(m, side, difficulty, d, slot, hero)
 			campCleared = function(i)
 				killCamp(b, i)
 			end,
-			-- доля золота: кэмп мог бить и игрок
-			campShare = function(i)
+			-- золото боту за кэмп, который он добивает: кэмп мог бить и игрок. Делёж запоминаем, чтобы
+			-- остальные получили свои монеты из этого же расчёта
+			campGold = function(i)
 				local camp = realCamp(b, i)
 				if not camp then
-					return 1
+					return nil
 				end
-				local _, parts = deps.Creeps.botShares(camp, b)
-				return parts[b] or 0
+				camp.goldSplit = deps.Creeps.goldSplit(camp, b)
+				return camp.goldSplit.bots[b] or 0
 			end,
 			sit = function(lane)
 				local ok = deps.LaneDefense.botSit(side, lane, b.gunner)
@@ -574,7 +575,7 @@ function BotHero.tick(m, dt)
 			if cs.alive then
 				local camp = realCamp(b, i)
 				if camp and camp.clearedAt then
-					Brain.campGone(brain, i, camp.botParts and camp.botParts[b] or 0) -- своя доля, а не общая всех ботов
+					Brain.campGone(brain, i, camp.goldSplit and camp.goldSplit.bots[b] or 0) -- своя доля, а не общая всех ботов
 				elseif camp and camp.spawnTurn then
 					-- звери вернулись домой и вылечились: недобитый ботом кэмп снова целый
 					b.heals = b.heals or {}
