@@ -864,7 +864,10 @@ refreshPick = function()
 		window.close()
 	elseif first and first.fresh then
 		-- первую способность выбирают в начале матча, это окно открывается само
-		if opened ~= "Q" and not XpShow.busy() then
+		-- В учебном бою ждём шага «Способность» (LessonSkill ставит TutorialUI): сначала лес и казна, а окно
+		-- поверх первых подсказок сбивает новичка (отчёт dot 245). Через шар его можно открыть и раньше.
+		local wait_ = player:GetAttribute("Lesson") == true and player:GetAttribute("LessonSkill") ~= true
+		if opened ~= "Q" and not XpShow.busy() and not wait_ then
 			openTarget("Q")
 		end
 	elseif opened and not targetOf(opened) then
@@ -1504,7 +1507,7 @@ local function refreshAll()
 	refreshClass()
 end
 
-for _, attr in ipairs({ "LobbyPanel", "XP", "HeroLevel", "HeroClass", "MatchSide", "Skill_Q", "Skill_W", "Skill_E", "Cards", "Upgrades", "Stock_Q", "Stock_W", "ClassOpen" }) do
+for _, attr in ipairs({ "LobbyPanel", "XP", "HeroLevel", "HeroClass", "MatchSide", "Skill_Q", "Skill_W", "Skill_E", "Cards", "Upgrades", "Stock_Q", "Stock_W", "ClassOpen", "LessonSkill" }) do
 	player:GetAttributeChangedSignal(attr):Connect(refreshAll)
 end
 -- сервер ответил на выбор: можно брать следующее

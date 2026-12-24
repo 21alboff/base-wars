@@ -627,7 +627,7 @@ local function update()
 		end
 		local_ = job and job.at or nil
 		target = local_ and base:GetAttribute("Origin") * local_ or nil
-	elseif feet and root and step and (wantGoblin or player:GetAttribute("TutorialDone") == true) then
+	elseif feet and root and step and (wantGoblin or player:GetAttribute("TutorialDone") == true and player:GetAttribute("LessonNext") ~= "go") then
 		job = lobbyTask(race, step)
 		target = feet.Position + Vector3.new(0, 14, 0)
 	end
