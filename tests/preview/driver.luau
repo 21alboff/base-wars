@@ -4083,7 +4083,8 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			local up = hum.CameraOffset and hum.CameraOffset.Y or 0
 			check("камера в бою поднята у великанов", math.abs(up - (Bosses.CameraLift[hall] or 0)) < 0.1)
 		end
-		do -- телефон 844×390: таймер и полоса целиком в верхней полоске Roblox и не ложатся друг на друга
+		if short ~= "d" and short ~= "m" then -- сводка без боя ниже закончила бы показ
+			-- телефон 844×390: таймер и полоса целиком в верхней полоске Roblox и не ложатся друг на друга
 			local low = Bosses.phoneTop(Vector2.new(844, 390), 58)
 			check("телефон: таймер и полоса над боссом", low.timer >= -58 and low.timer + 28 <= low.bar and low.bar + 18 <= 0)
 			check("телефон: полоса поставлена по-телефонному", bar.Size.Y.Offset == 18 and bar.Position.Y.Offset == Bosses.phoneTop(Vector2.new(844, 390), 0).bar)
@@ -4744,6 +4745,21 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			local run = last("State").run -- двое из двух: отсчёт пошёл сам, и бой уже идёт
 			check("подружились в игре: друг поднялся вместе (" .. before .. "), список прочитан раз: " .. reads, before == 1 and run ~= nil and #run.group == 2 and reads >= 1 and reads <= 2)
 			Request:__fire(B, "leave")
+			step(1)
+			Trials.enter(B)
+			rB.CFrame = CFrame.new(0, 43, 1410)
+			Request:__fire(A, "leave")
+			step(3)
+			Trials.enter(A)
+			-- один нажал «Пропустить», второй вышел: ждать больше некого
+			onPad(5)
+			Request:__fire(A, "pad", 2, false)
+			onPad(5, rB)
+			step(Arena.COUNTDOWN + 3)
+			Request:__fire(A, "skip")
+			local waiting = last("State").run.intro ~= nil and last("State").run.skips == 1
+			Request:__fire(B, "leave")
+			check("пропустил один, второй вышел: бой начался", waiting and last("State").run.intro == nil)
 			step(1)
 			Trials.enter(B)
 			rB.CFrame = CFrame.new(0, 43, 1410)
