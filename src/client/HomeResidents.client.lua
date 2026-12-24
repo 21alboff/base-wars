@@ -147,7 +147,22 @@ end
 ------------------------------------------------------------------
 -- Учёт баз и жителей
 ------------------------------------------------------------------
+local holder = workspace:WaitForChild("HomeBases")
+
+-- Учёт отложен на конец кадра, а базу за это время могли убрать, а потом вернуть ту же модель. Поэтому перед учётом
+-- проверяем, что модель на месте, а при снятии отключаем все подписки: иначе они копились бы с каждым возвратом.
+local function dropResident(b, model)
+	local st = b.residents[model]
+	if st then
+		st.watch:Disconnect()
+		b.residents[model] = nil
+	end
+end
+
 local function trackResident(b, model)
+	if bases[b.model] ~= b or b.residents[model] or not (model.Parent and b.holders[model.Parent]) then
+		return
+	end
 	if not model:IsA("Model") or not model:GetAttribute("Resident") then
 		return
 	end
@@ -178,7 +193,7 @@ local function trackResident(b, model)
 	}
 	local look = b.origin:VectorToObjectSpace(root.CFrame.LookVector)
 	st.yaw = math.atan2(-look.X, -look.Z)
-	model.DescendantAdded:Connect(function()
+	st.watch = model.DescendantAdded:Connect(function()
 		st.dirty = true
 	end)
 	b.residents[model] = st
@@ -189,55 +204,79 @@ local function trackResident(b, model)
 	end
 end
 
+local function dropHolder(b, residents)
+	for _, c in ipairs(b.holders[residents] or {}) do
+		c:Disconnect()
+	end
+	b.holders[residents] = nil
+end
+
 local function trackBase(model)
-	if bases[model] then
+	if bases[model] or model.Parent ~= holder then
 		return
 	end
 	local origin = model:GetAttribute("Origin")
 	if typeof(origin) ~= "CFrame" then
 		return
 	end
-	local b = { model = model, origin = origin, residents = {}, land = HomeWorlds.get(model:GetAttribute("Race")) }
+	local b = { model = model, origin = origin, residents = {}, holders = {}, watch = {}, land = HomeWorlds.get(model:GetAttribute("Race")) }
 	bases[model] = b
-	local function watchHolder(holder)
-		if holder.Name ~= "Residents" then
+	local function watchHolder(residents)
+		if residents.Name ~= "Residents" or b.holders[residents] then
 			return
 		end
-		for _, m in ipairs(holder:GetChildren()) do
+		b.holders[residents] = {
+			residents.ChildAdded:Connect(function(m)
+				task.defer(trackResident, b, m) -- атрибуты и детали доезжают в том же кадре
+			end),
+			residents.ChildRemoved:Connect(function(m)
+				dropResident(b, m)
+			end),
+		}
+		for _, m in ipairs(residents:GetChildren()) do
 			trackResident(b, m)
 		end
-		holder.ChildAdded:Connect(function(m)
-			task.defer(trackResident, b, m) -- атрибуты и детали доезжают в том же кадре
-		end)
-		holder.ChildRemoved:Connect(function(m)
-			b.residents[m] = nil
-		end)
 	end
 	for _, c in ipairs(model:GetChildren()) do
 		watchHolder(c)
 	end
-	model.ChildAdded:Connect(watchHolder)
-	model.ChildRemoved:Connect(function(c)
+	table.insert(b.watch, model.ChildAdded:Connect(watchHolder))
+	table.insert(b.watch, model.ChildRemoved:Connect(function(c)
 		if c.Name == "Residents" then
+			dropHolder(b, c)
 			for m in pairs(b.residents) do
 				if m.Parent == c or m.Parent == nil then
-					b.residents[m] = nil
+					dropResident(b, m)
 				end
 			end
 		end
-	end)
+	end))
 end
 
-local holder = workspace:WaitForChild("HomeBases")
+local function dropBase(model)
+	local b = bases[model]
+	if not b then
+		return
+	end
+	bases[model] = nil
+	for _, c in ipairs(b.watch) do
+		c:Disconnect()
+	end
+	for residents in pairs(b.holders) do
+		dropHolder(b, residents)
+	end
+	for m in pairs(b.residents) do
+		dropResident(b, m)
+	end
+end
+
 for _, m in ipairs(holder:GetChildren()) do
 	task.defer(trackBase, m)
 end
 holder.ChildAdded:Connect(function(m)
 	task.defer(trackBase, m)
 end)
-holder.ChildRemoved:Connect(function(m)
-	bases[m] = nil
-end)
+holder.ChildRemoved:Connect(dropBase)
 
 ------------------------------------------------------------------
 -- Каждый кадр

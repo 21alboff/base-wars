@@ -54,6 +54,7 @@ MODULES = {
     "LaneDefenseUI": "src/client/LaneDefenseUI.client.lua",
     "BattleMap": "src/client/BattleMap.client.lua",
     "HomeWorkers": "src/client/HomeWorkers.client.lua",
+    "HomeResidents": "src/client/HomeResidents.client.lua",
     "HomePlay": "src/client/HomePlay.client.lua",
     "HomeWorld": "src/client/HomeWorld.client.lua",
     "HomeTour": "src/client/HomeTour.lua",
@@ -505,6 +506,7 @@ VIEWS = {
     "sites": [],
     "canopy": [],
     "homeguard": [],
+    "residents": [],
     # локация базы расы: home@Kingdom. Центр в (0, 12, -1800)
     "home": [("top", (0, 520, -1799), (0, 10, -1800)), ("spawn", None, None), ("high", (-190, 150, -1990), (0, 10, -1800)), ("back", (190, 150, -1610), (0, 10, -1800))],
     "cosmetics": [("banners", (-19, 9, 10), (-19, 7, -12)), ("parade", (0, 14, 36), (0, 4, 6)), ("close", (-34, 6, 18), (-34, 3.5, 6))],
