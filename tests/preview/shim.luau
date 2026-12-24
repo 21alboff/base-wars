@@ -501,10 +501,10 @@ function Inst:Create(target, _, goals) -- TweenService: в рендере тви
 	end }
 end
 warn = function(...) print("-- warn:", ...) end
-__FIRED = {} -- всё, что сервер отправил клиентам: { remote = имя, player = игрок или nil, data = ... }
+__FIRED = {} -- всё, что сервер отправил клиентам: { remote = имя, player = игрок или nil, data = первый аргумент, args = все }
 function Inst:Emit() end -- частицы в превью не рисуем
-function Inst:FireClient(player, data) table.insert(__FIRED, { remote = self.Name, player = player, data = data }) end
-function Inst:FireAllClients(data) table.insert(__FIRED, { remote = self.Name, data = data }) end
+function Inst:FireClient(player, data, ...) table.insert(__FIRED, { remote = self.Name, player = player, data = data, args = table.pack(data, ...) }) end
+function Inst:FireAllClients(data, ...) table.insert(__FIRED, { remote = self.Name, data = data, args = table.pack(data, ...) }) end
 function Inst:GetPlayers() return table.clone(rawget(self, "__players") or {}) end
 function Inst:GetPlayerFromCharacter(ch)
 	for _, p in ipairs(rawget(self, "__players") or {}) do
