@@ -560,6 +560,9 @@ local modeSelect = ModeSelect.new(gui, {
 	onLobby = function()
 		LobbyEvent:FireServer("toLobby")
 	end,
+	onAgain = function()
+		LobbyEvent:FireServer("again")
+	end,
 	onFriends = function()
 		friends:open()
 	end,
