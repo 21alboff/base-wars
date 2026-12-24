@@ -997,6 +997,33 @@ local function resultText(m, side)
 	return (m.winner == 0 and "Ничья.") or (m.winner == side and "Победа!") or "Поражение."
 end
 
+-- Начало хода: отстающей стороне одна строка, сколько золота до усиления и какой кэмп его даёт
+local function adviseBehind(m)
+	local hp = {}
+	for side = 1, 2 do
+		local left, full = Sim.buildingHp(m, side)
+		hp[side] = full > 0 and left / full or 0
+	end
+	for side = 1, 2 do
+		local st, foe = m.armies[side], m.armies[3 - side]
+		if #m.teams[side] > 0 and not st.choice then
+			local heroLevel, camps = 1, {}
+			for _, p in ipairs(m.teams[side]) do
+				heroLevel = math.max(heroLevel, p:GetAttribute("HeroLevel") or 1)
+			end
+			for _, camp in ipairs(Heroes.Creeps.campsOf(side)) do
+				if not camp.clearedAt then
+					local lv = Config.Creeps.levels[camp.level]
+					table.insert(camps, { name = lv.name, gold = camp.gold or lv.gold, rec = lv.rec })
+				end
+			end
+			-- не отстаёт — прежнее сообщение остаётся как было
+			m.messages[side] = ArmyAdvice.behind({ level = st.level, enemyLevel = foe.level, hp = hp[side], enemyHp = hp[3 - side],
+				treasury = st.treasury, nextPrice = Army.nextPrice(st), heroLevel = heroLevel, camps = camps }) or m.messages[side]
+		end
+	end
+end
+
 local function playMatch(m)
 	-- m.players уже задал runMatch: если кто-то успел выйти, его место занято ботом
 	m.phase = "battle"
@@ -1185,6 +1212,9 @@ local function playMatch(m)
 			m.waveInTurn = w
 			m.deadline = os.clock() + Config.Army.waveEvery
 			spawnWaves(m)
+			if w == 1 and turn > 1 and m.botDifficulty ~= "tutorial" then
+				adviseBehind(m)
+			end
 			sendState(m)
 			runFor(m, Config.Army.waveEvery)
 		end

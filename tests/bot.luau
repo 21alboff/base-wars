@@ -259,7 +259,7 @@ do
 	end
 	local tries = 0
 	local bot = Brain.create({ side = 1, difficulty = "normal", class = "mage", world = w, rng = function() return 0.99 end,
-		hooks = { sit = function() tries += 1 return false end, campShare = function() return 0.25 end } })
+		hooks = { sit = function() tries += 1 return false end, campGold = function() return 2 end } })
 	for _ = 1, 600 do
 		Brain.update(bot, 0.1, { turn = 1, phase = "battle", lanes = lanes(10), treasury = 0, nextPrice = 9999 })
 	end
@@ -267,7 +267,7 @@ do
 	check(bot.stats.cannonTime == 0, "за занятой пушкой бот не сидит")
 	check(bot.stats.camps >= 1, "вместо пушки бот идёт в лес")
 	local two = Brain.create({ side = 1, difficulty = "normal", class = "mage", world = w, rng = function() return 0.99 end,
-		hooks = { campShare = function() return 0.25 end } })
+		hooks = { campGold = function() return 3 end } })
 	local cleared = nil
 	for _ = 1, 900 do
 		if two.stats.camps == 0 then
@@ -275,13 +275,12 @@ do
 			Brain.update(two, 0.1, { turn = 1, phase = "battle", lanes = lanes(0), treasury = 0, nextPrice = 9999 })
 		end
 	end
-	local full = Config.Creeps.levels[w.camps[cleared].level].gold
-	check(two.stats.gold == math.floor(full * 0.25 + 0.5), "бот взял четверть золота (" .. two.stats.gold .. " из " .. full .. ")")
+	check(cleared ~= nil and two.stats.gold == 3 and two.pocket == 3, "бот взял столько монет, сколько ему насчитали (" .. two.stats.gold .. ")")
 	-- недобитый ботом кэмп добил игрок: боту его доля, а нетронутый — ничего
 	local three = Brain.create({ side = 1, difficulty = "normal", class = "mage", world = w })
-	Brain.campGone(three, 1, 0.5)
+	Brain.campGone(three, 1, 7)
 	Brain.campGone(three, 2, 0)
-	check(three.pocket == math.floor(Config.Creeps.levels[w.camps[1].level].gold * 0.5 + 0.5), "доля за недобитый кэмп")
+	check(three.pocket == 7, "доля за недобитый кэмп")
 end
 
 ------------------------------------------------------------------

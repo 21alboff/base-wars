@@ -2780,6 +2780,16 @@ if SCENARIO == "lobby" then
 		check("бот зачистил свои кэмпы в мире (" .. cleared .. ")", cleared >= 1)
 		check("кэмпы, зачищенные ботом, в мире пусты", match)
 	end)
+	at(150, function()
+		require("BotHero").brain(2).hooks.deposit(40) -- бот уходит вперёд по армии: Аня отстаёт к началу 2 хода
+	end)
+	at(200, function()
+		local s = last("State", A)
+		check(string.format("отставшей Ане в начале хода сказали, сколько золота до усиления (армия %d против %d: %s)",
+			s.army.level, s.enemyArmyLevel, tostring(s.message)),
+			s.turn == 2 and s.army.level < s.enemyArmyLevel and string.find(s.message, "Враг впереди. До 3 уровня армии", 1, true) ~= nil
+				and string.find(s.message, "кэмп «", 1, true) ~= nil)
+	end)
 	at(250, function()
 		local bot = workspace:FindFirstChild("BotHero2")
 		local brain = require("BotHero").brain(2)
@@ -2888,13 +2898,17 @@ if SCENARIO == "lobby" then
 			local was, wasBot = camp.damageBy, camp.botDealt
 			local x, y = {}, {} -- два бота
 			camp.damageBy, camp.botDealt = { [E] = 20 }, { [x] = 10, [y] = 10 }
-			local all, parts = CreepsM.botShares(camp)
-			check("кэмп били игрок и два бота: каждому своя доля", all == 0.5 and parts[x] == 0.25 and parts[y] == 0.25)
+			local wasGold = camp.gold
+			camp.gold = 14
+			local s = CreepsM.goldSplit(camp)
+			check(string.format("кэмп били игрок и два бота: 14 монет поделены без лишней (%d, %d, %d)", s.people, s.bots[x], s.bots[y]),
+				s.people >= 7 and s.bots[x] >= 3 and s.bots[y] >= 3 and s.people + s.bots[x] + s.bots[y] == 14)
+			camp.gold = wasGold
 			camp.damageBy, camp.botDealt = { [E] = 30 }, {}
-			check("игрок зачистил кэмп один: ботам ничего", CreepsM.botShares(camp) == 0)
+			check("игрок зачистил кэмп один: ботам ничего", next(CreepsM.goldSplit(camp).bots) == nil and CreepsM.goldSplit(camp).people == camp.gold)
 			camp.damageBy, camp.botDealt = {}, { [x] = 5, [y] = 15 }
-			local all2, parts2 = CreepsM.botShares(camp)
-			check("два бота делят один кэмп, а не получают его дважды", all2 == 1 and parts2[x] + parts2[y] == 1)
+			local s2 = CreepsM.goldSplit(camp)
+			check("два бота делят один кэмп, а не получают его дважды", s2.people == 0 and s2.bots[x] + s2.bots[y] == camp.gold)
 			camp.damageBy, camp.botDealt = was, wasBot
 		end
 		D:SetAttribute("HeroClass", "necro")
