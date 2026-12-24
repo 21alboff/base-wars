@@ -454,9 +454,10 @@ local state = nil -- последнее состояние матча с сер�
 local lobby = { status = "idle" }
 local requested = false -- игрок сам вошёл в портал «Учебный матч»
 local portalLeft = 0 -- сколько секунд ещё показывать новичку стрелку к порталу «Учебный матч»; идут, только пока она видна
-local portalClock = 0
+local portalClock = os.clock()
 local portalTurn = 0 -- сколько секунд ещё поворачивать камеру к порталу
 local PORTAL_TURN = 0.7
+local portalLook = nil -- куда смотрела камера после нашего последнего шага: сдвинулась сама — ею водит игрок
 local active = false -- обучение идёт в этом матче
 local finishedShown = false
 local skipped = false
@@ -620,11 +621,18 @@ local function lookAtPortal(target, from, share)
 		return
 	end
 	local look, to = camera.CFrame.LookVector, target - from
+	-- игрок пошёл или сам крутит камеру: не спорим с ним, стрелка над порталом остаётся
+	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if hum and hum.MoveDirection.Magnitude > 0.1 or portalLook and look:Dot(portalLook) < 0.9998 then
+		portalTurn = 0
+		return
+	end
 	local angle = T.turnTo(look.X, look.Z, to.X, to.Z)
 	if angle ~= 0 then
 		local pivot = CFrame.new(from)
 		camera.CFrame = pivot * CFrame.Angles(0, math.rad(angle * share), 0) * pivot:Inverse() * camera.CFrame
 	end
+	portalLook = camera.CFrame.LookVector
 end
 
 local function rewardOpen()
@@ -728,6 +736,17 @@ local wantCard, wantStrip = false, false
 local lessonPassed = false -- урок пройден в этом матче
 local nextOffer = false -- урок пройден: в лобби позовём в круг «1 против бота»
 local nextOfferUntil = nil -- до какого времени звать; считаем с возвращения в лобби
+-- Учебный бой мог идти в отдельной комнате: там этот скрипт другой. Метку переноса Roblox хранит у игрока между
+-- местами одной игры, по ней лобби узнаёт, что урок пройден.
+local TeleportService = game:GetService("TeleportService")
+local LESSON_KEY = "LessonPassed"
+if workspace:GetAttribute("MatchRoom") ~= true then
+	local ok, passed = pcall(TeleportService.GetTeleportSetting, TeleportService, LESSON_KEY)
+	if ok and passed == true then
+		nextOffer = true
+		pcall(TeleportService.SetTeleportSetting, TeleportService, LESSON_KEY, false)
+	end
+end
 local nudgeSince = nil -- с какого кадра напоминание про карман хочет показаться
 
 -- Текст уже отрисован: шрифт загрузился и строки легли (TextBounds не ноль). Превью без Roblox его не знает.
@@ -757,7 +776,7 @@ refreshCard = function()
 	layoutCard(s)
 	titleText.Text = s.title
 	bodyText.Text = T.text(id, touch, stepVars(), skillPicked(id), pad)
-	local lesson, tail = T.text(id, true, stepVars(), skillPicked(id)), s.button and "(нажмите)" or ""
+	local lesson, tail = T.text(id, true, stepVars(), skillPicked(id), pad), s.button and "(нажмите)" or ""
 	stripGoal = "<b>Цель:</b> " .. s.title
 	stripWords = "<b>" .. s.title .. ".</b> " .. lesson .. (s.button and " <i>" .. tail .. "</i>" or "")
 	local sx, sy, sw = phoneStrip()
@@ -801,6 +820,9 @@ local function finishTutorial()
 	end
 	finishedShown = true
 	lessonPassed = true
+	if workspace:GetAttribute("MatchRoom") == true then
+		pcall(TeleportService.SetTeleportSetting, TeleportService, LESSON_KEY, true)
+	end
 	finishUntil = os.clock() + T.FINISH_TIME
 	TutorialEvent:FireServer("done")
 end
@@ -1245,8 +1267,9 @@ RunService.RenderStepped:Connect(function()
 			local dt = math.min(now - portalClock, 1)
 			portalLeft -= dt
 			if portalTurn > 0 and root then
-				lookAtPortal(part.Position, root.Position, math.clamp(dt / portalTurn, 0, 1))
-				portalTurn -= dt
+				local step = math.min(dt, 0.1) -- после подвисания не поворачиваем рывком
+				lookAtPortal(part.Position, root.Position, math.clamp(step / portalTurn, 0, 1))
+				portalTurn -= step
 			end
 		end
 	end
@@ -1279,7 +1302,7 @@ end)
 -- Новичок долистал слайды первого входа (IntroUI): минуту ведём его к учебному порталу
 local function leadToPortal()
 	if player:GetAttribute("IntroFinished") and not tutorialDone() then
-		portalLeft, portalTurn = T.PORTAL_TIME, PORTAL_TURN
+		portalLeft, portalTurn, portalLook = T.PORTAL_TIME, PORTAL_TURN, nil
 	end
 end
 player:GetAttributeChangedSignal("IntroFinished"):Connect(leadToPortal)
