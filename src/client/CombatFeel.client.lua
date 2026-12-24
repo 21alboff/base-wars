@@ -211,7 +211,7 @@ end
 
 -- Открыто окно, которое игрок читает: лобби и замок, прокачка армии, выбор умения, меню Roblox
 local function reading()
-	return GuiService.MenuIsOpen or OneWindow.any() or shown("BattleUI", "ChoicePanel") or shown("SkillsModal", "Pick") or shown("HornUI", "Lanes")
+	return GuiService.MenuIsOpen or OneWindow.any() or shown("BattleUI", "ChoicePanel") or shown("SkillsModal", "Pick") or shown("SkillsModal", "Upgrade") or shown("HornUI", "Lanes")
 end
 
 -- Сдвиг камеры от шагов в этом кадре или nil. Заставка, показ босса и облёт замка ведут камеру сами

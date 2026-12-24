@@ -106,7 +106,7 @@ local function barPoint()
 		pos += GuiService:GetGuiInset()
 	end
 	local _, lead = XpShow.bar()
-	return pos + Vector2.new(size.X * math.clamp(lead, 0.03, 0.97), size.Y / 2)
+	return pos + Vector2.new(size.X / 2, size.Y * (1 - math.clamp(lead, 0.1, 0.9))) -- на поверхность жидкости в шаре
 end
 
 local function throwOrbs(xp)
