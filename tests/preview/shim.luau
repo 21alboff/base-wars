@@ -338,6 +338,17 @@ Inst.__newindex = function(t, k, v)
 			local i = table.find(ch, t)
 			if i then table.remove(ch, i) end
 		end
+		-- как в Roblox: главной детали, которой больше нет внутри модели, у модели нет
+		local up = old
+		while up do
+			local p = rawget(up, "__props")
+			if p.PrimaryPart == t then
+				local inside = v
+				while inside and inside ~= up do inside = rawget(inside, "__props").Parent end
+				if not inside then p.PrimaryPart = nil end
+			end
+			up = p.Parent
+		end
 		props.Parent = v
 		if v then table.insert(rawget(v, "__children"), t) end
 		return

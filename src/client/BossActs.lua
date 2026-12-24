@@ -233,14 +233,14 @@ function Acts.mirror(act, order, xs)
 end
 
 -- Камера сценки: глаз, точка взгляда, угол и ширина кадра, под которую он поставлен. now — секунда от начала сценки, stage — место главного босса, k — его размер
-function Acts.camera(act, now, stage, k, xs)
+function Acts.camera(act, now, stage, k, xs, calm) -- calm: камера не едет, только меняются планы
 	local part
 	now, part = scene(act, now)
 	local shot = part.shots[1]
 	for _, other in ipairs(part.shots) do
 		shot = now >= other[1] and other or shot
 	end
-	local a = smooth((now - shot[1]) / (shot[2] - shot[1]))
+	local a = calm and 1 or smooth((now - shot[1]) / (shot[2] - shot[1]))
 	-- в общих планах x — от главного к середине пары (1), иначе в размерах босса
 	local mid = act.middle and ((xs[2] or 0) - xs[1]) / 2 / act.middle
 	local function put(p)
