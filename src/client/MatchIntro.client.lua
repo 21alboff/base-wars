@@ -50,6 +50,7 @@ end
 
 local playerGui = player:WaitForChild("PlayerGui")
 local film = make("ScreenGui", { Name = "MatchIntroFilm", ResetOnSpawn = false, DisplayOrder = 40, IgnoreGuiInset = true,
+	ScreenInsets = Enum.ScreenInsets.None, -- на телефоне с вырезом полосы и темнота тоже доходят до самых краёв
 	ZIndexBehavior = Enum.ZIndexBehavior.Sibling, Enabled = false }, playerGui)
 film:SetAttribute("NoTheme", true)
 local gui = make("ScreenGui", { Name = "MatchIntro", ResetOnSpawn = false, DisplayOrder = 41, IgnoreGuiInset = false,
