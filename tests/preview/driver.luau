@@ -7967,3 +7967,63 @@ if SCENARIO == "levelup" then
 	print("-- прокачка в бою: ошибок " .. failed)
 	assert(failed == 0, "прокачка в бою")
 end
+
+-- Жители замка у игрока (HomeResidents): замок убрали раньше, чем его учли, и ту же модель несколько раз вернули.
+-- Подписок после каждого возврата должно быть столько же, а после уборки не должно оставаться ни одной.
+if SCENARIO == "residents" then
+	local folder = Instance.new("Folder")
+	folder.Name, folder.Parent = "HomeBases", workspace
+	__CACHE.Puppet = { collect = function() end, pose = function() end }
+	local later = {}
+	task.defer = function(f, ...)
+		local args = table.pack(...)
+		table.insert(later, function() f(table.unpack(args, 1, args.n)) end)
+	end
+	local function flush()
+		local now = later
+		later = {}
+		for _, f in ipairs(now) do
+			f()
+		end
+	end
+	local base, residents, unit, root = Instance.new("Model"), Instance.new("Folder"), Instance.new("Model"), Instance.new("Part")
+	base:SetAttribute("Origin", CFrame.new(0, 12, -1800))
+	base:SetAttribute("Race", "Kingdom")
+	residents.Name, residents.Parent = "Residents", base
+	unit:SetAttribute("Resident", true)
+	root.Size, root.CFrame, root.Parent = Vector3.new(1, 2, 1), CFrame.new(0, 14, -1800), unit
+	unit.PrimaryPart, unit.Parent = root, residents
+	require("HomeResidents")
+
+	local signals = { base.ChildAdded, base.ChildRemoved, residents.ChildAdded, residents.ChildRemoved, unit.DescendantAdded }
+	local function links()
+		local n = 0
+		for _, s in ipairs(signals) do
+			n += #s.handlers
+		end
+		return n
+	end
+	local function put()
+		base.Parent = folder
+		folder.ChildAdded:__fire(base)
+	end
+	local function take()
+		base.Parent = nil
+		folder.ChildRemoved:__fire(base)
+	end
+	put()
+	take()
+	flush()
+	assert(links() == 0, "жители: убранный до учёта замок остался в памяти")
+	for i = 1, 10 do
+		put()
+		flush()
+		assert(links() == 5, "жители: подписок после возврата " .. i .. ": " .. links())
+		residents.ChildAdded:__fire(unit) -- второй отложенный учёт того же жителя
+		flush()
+		assert(links() == 5, "жители: житель учтён дважды")
+		take()
+		assert(links() == 0, "жители: после уборки замка остались подписки")
+	end
+	print("-- жители замка: 10 возвратов той же модели, подписки не копятся")
+end

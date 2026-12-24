@@ -383,22 +383,49 @@ end
 ------------------------------------------------------------------
 -- Списки игроков: «Мой замок» (зайти к другим) и «Позвать в замок»
 ------------------------------------------------------------------
-local friendCache = {} -- userId -> true / false (друзья в Roblox), спрашиваем один раз
+local FRIEND_RETRY = 30 -- через сколько секунд переспрашивать, если ответ был «нет» или Roblox не ответил
+local friendCache = {} -- userId -> true / false (друзья в Roblox)
+local friendAsked = {} -- userId -> когда спрашивали: подружиться могут и посреди игры
 local onFriendKnown = nil -- перерисовать открытый список, когда ответ пришёл
 local function friendOf(userId)
-	if friendCache[userId] == nil then
-		friendCache[userId] = false
+	if not friendCache[userId] and os.clock() - (friendAsked[userId] or -math.huge) >= FRIEND_RETRY then
+		friendAsked[userId] = os.clock()
 		task.spawn(function()
 			local ok, f = pcall(function()
 				return player:IsFriendsWith(userId)
 			end)
-			friendCache[userId] = ok and f == true
-			if friendCache[userId] and onFriendKnown then
-				onFriendKnown()
+			if ok and f == true then
+				friendCache[userId] = true
+				if onFriendKnown then
+					onFriendKnown()
+				end
 			end
 		end)
 	end
-	return friendCache[userId]
+	return friendCache[userId] == true
+end
+
+-- Подружились или раздружились прямо в игре: Roblox сообщает об этом сам, ждать повторного вопроса не нужно.
+-- События появляются не сразу после входа, поэтому несколько попыток; не появились — остаётся повторный вопрос.
+for event, friends in pairs({ PlayerFriendedEvent = true, PlayerUnfriendedEvent = false }) do
+	task.spawn(function()
+		for _ = 1, 5 do
+			local ok, signal = pcall(function()
+				return game:GetService("StarterGui"):GetCore(event)
+			end)
+			if ok and signal then
+				signal.Event:Connect(function(other)
+					friendCache[other.UserId] = friends
+					friendAsked[other.UserId] = os.clock()
+					if onFriendKnown then
+						onFriendKnown()
+					end
+				end)
+				return
+			end
+			task.wait(2)
+		end
+	end)
 end
 
 local function window(title, height)
