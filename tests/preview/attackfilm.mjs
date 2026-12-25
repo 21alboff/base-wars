@@ -167,7 +167,7 @@ for (const c of clips) {
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "title.txt"), c.title);
   const t0 = Date.now();
-  for (let i = 0; i < c.frames.length; i += +every) {
+  for (let i = +(process.env.FROM || 0); i < Math.min(c.frames.length, +(process.env.TO || 1e9)); i += +every) { // FROM, TO: часть кадров, чтобы рисовать в несколько окон
     const url = await tab.evaluate(([f, k]) => draw(f, k), [c.frames[i], cls]);
     writeFileSync(join(dir, String(i).padStart(3, "0") + ".jpg"), Buffer.from(url.split(",")[1], "base64"));
   }

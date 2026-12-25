@@ -69,10 +69,10 @@ def pole(x, z, wood, gold, size):
             for k in range(sides):
                 n = (k + 1) % sides
                 q = [base + i * sides + k, base + i * sides + n, base + (i + 1) * sides + n, base + (i + 1) * sides + k]
-                F.append(q if sgn > 0 else q[::-1])
+                F.append(q[::-1] if sgn > 0 else q)
                 u = [(k / sides, half[i][0] / 9), ((k + 1) / sides, half[i][0] / 9), ((k + 1) / sides, half[i + 1][0] / 9), (k / sides, half[i + 1][0] / 9)]
                 u = [(c[0] + (s - .5) * size * .8, c[1] + (t - .5) * size * .8) for s, t in u]
-                U += u if sgn > 0 else u[::-1]
+                U += u[::-1] if sgn > 0 else u
     return V, F, U
 
 

@@ -521,5 +521,5 @@ return {
 	["Temple_Cavalry_3"] = { id = 89946444618127, height = 11.29 },
 	["Temple_Spear_2"] = { id = 81892119897430, height = 7.0 },
 	["Boss_Porter"] = { id = 131899058797702 },
-	["Boss_Throne"] = { id = 115305340984451 },
+	["Boss_Throne"] = { id = 99430667909426 },
 }
