@@ -1216,8 +1216,8 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 	local damage, crit = Combat.damage(base, kind, combo, falling)
 	local struck = 0 -- скольких существ уже задел этот взмах
 	local knock = Combat.knockKind(kind, combo)
-	local look = Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z)
-	look = look.Magnitude > 1e-3 and look.Unit or Vector3.xAxis
+	local lookX, lookZ = Combat.facing(flags.look, root.CFrame.LookVector.X, root.CFrame.LookVector.Z)
+	local look = Vector3.new(lookX, 0, lookZ)
 
 	local seen = {}
 	for _, target in ipairs(targets) do

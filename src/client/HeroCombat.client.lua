@@ -738,7 +738,8 @@ local function lightAttack()
 			end
 			drawOwnHits(targets, index == 3 and 1.5 or 1)
 		end
-		AttackEvent:FireServer("light", targets, { falling = falling or isFalling(), sprint = sprint })
+		local look = root.CFrame.LookVector
+		AttackEvent:FireServer("light", targets, { falling = falling or isFalling(), sprint = sprint, look = { look.X, look.Z } })
 		task.delay(math.max(0.05, lightTime - H.light.hitDelay), function()
 			if not body and os.clock() >= busyUntil then
 				restPose(0.15)

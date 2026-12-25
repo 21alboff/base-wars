@@ -53,6 +53,18 @@ end
 -- Блок: спереди режет 60%, сзади не работает, тяжёлый удар существа пробивает и оглушает
 check(C.inFront(0, -1, 0, -5), "атакующий прямо спереди")
 check(not C.inFront(0, -1, 0, 5), "атакующий сзади")
+
+-- Взгляд героя приходит с ударом; мусор вместо него не проходит
+local function faces(sent, x, z)
+	local a, b = C.facing(sent, 0, -1)
+	return math.abs(a - x) < 1e-6 and math.abs(b - z) < 1e-6
+end
+check(faces({ 0, 1 }, 0, 1), "взгляд из удара")
+check(faces({ 0.6, 0.6 }, math.sqrt(0.5), math.sqrt(0.5)), "взгляд всегда единичный")
+for name, bad in pairs({ ["ничего"] = false, ["строка"] = "x", ["пусто"] = {}, ["строки"] = { "0", "1" }, ["ноль"] = { 0, 0 }, ["длинный"] = { 9, 0 },
+	["NaN"] = { 0 / 0, 1 }, ["бесконечность"] = { math.huge, 0 } }) do
+	check(faces(bad, 0, -1), "вместо взгляда " .. name .. ": берём взгляд сервера")
+end
 local dmg, held, stun = C.applyBlock(10, "light", true, true)
 check(dmg == 4 and held and stun == 0, "блок держит обычный удар")
 dmg, held, stun = C.applyBlock(10, "light", true, false)

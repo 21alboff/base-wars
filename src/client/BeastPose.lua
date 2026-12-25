@@ -944,23 +944,41 @@ function Beast.solve(st, body, slope, ground, set)
 				r1 = ((st.thigh[n] or r1) < 0 and -1 or 1) * 1.75
 				thigh = lean(ka.Y, ka.Z) + r1
 			end
-			st.thigh[n] = r1
 			local ky, kz = -cos(thigh) * a, -sin(thigh) * a
 			local shin = lean(-cos(to2) * reach - ky, -sin(to2) * reach - kz)
 			local r2, r3 = wrap(shin - lean(kb.Y, kb.Z)), wrap(low - lean(kc.Y, kc.Z))
-			local bend, up = wrap(r3 - r2), 0 -- пясть дальше живого сустава не складывается: на стыке бега и замаха её выворачивало к плечу
-			local most = leg.front and 1.75 or 1.3
-			if abs(bend) > most then
-				bend = clamp(bend, -most, most)
-				r3 = r2 + bend
-				-- стопа уже не там, куда звали: чтобы не ушла в пол, верх лапы приподнимается
-				local at = lean(kc.Y, kc.Z) + r3
-				up = clamp(e.Y + cos(to2) * slide - (ky - cos(shin) * b - cos(at) * c), 0, 0.4 * s)
+			local bend, up = wrap(r3 - r2), 0
+			-- Сколько гнётся запястье или скакательный сустав. Под весом лапа ниже локтя прямая, а скакательный чуть
+			-- прямее, чем в покое: приседает зверь плечом и коленом. Поднятая лапа складывается свободно
+			local high = under and to.Y - (foot.Y + under - math.tan(slope) * (to.Z - foot.Z)) or max(0, p[2]) -- земли не знаем (заставка матча): судим по самой позе
+			local free = max(under and air or clamp(p[4], 0, 1), smooth(high / (0.7 * s)))
+			local least, most = -1.3 * free - 0.75 * (1 - free), 0.35 * free - 0.50 * (1 - free)
+			if leg.front then
+				least, most = -1.75 * free - 0.06 * (1 - free), 1.75 * free + 0.26 * (1 - free)
 			end
+			if bend < least or bend > most then
+				-- сустав упёрся: голень с пястью теперь одно звено, и лапа решается заново из двух
+				bend = clamp(bend, least, most)
+				local cy, cz = kc.Y * cos(bend) - kc.Z * sin(bend), kc.Y * sin(bend) + kc.Z * cos(bend)
+				local ly, lz = kb.Y + cy, kb.Z + cz
+				local l = math.sqrt(ly * ly + lz * lz)
+				reach = clamp(far, abs(a - l) + 0.04 * s, (a + l) * 0.995)
+				to2, slide = aim, clamp(far - reach, -0.5 * s, 0.22 * s)
+				open = math.acos(clamp((a * a + reach * reach - l * l) / (2 * a * reach), -1, 1))
+				thigh = to2 + leg.bend * open
+				r1 = wrap(thigh - lean(ka.Y, ka.Z))
+				if abs(r1) > 1.9 then
+					r1 = (r1 < 0 and -1 or 1) * 1.9
+					thigh = lean(ka.Y, ka.Z) + r1
+				end
+				ky, kz = -cos(thigh) * a, -sin(thigh) * a
+				r2 = wrap(lean(-cos(to2) * reach - ky, -sin(to2) * reach - kz) - lean(ly, lz))
+				r3 = r2 + bend
+			end
+			st.thigh[n] = r1
 			-- стопа на земле лежит по склону, в воздухе свисает и подгибается
 			local toe = clamp((slope - r3 - pitch) * (1 - 0.65 * air) + p[5], -1.4, 1.4)
 			if under then -- пальцы свисают круче, чем стопа поднята: иначе уходят в пол
-				local high = to.Y - (foot.Y + under - math.tan(slope) * (to.Z - foot.Z))
 				up = clamp(up + 0.42 * s * max(0, -sin(toe + r3 + pitch - slope)) - high, up, 0.4 * s)
 			end
 			local own = side * CFrame.new(0, up - cos(to2) * slide, -sin(to2) * slide) * CFrame.Angles(r1, 0, 0)

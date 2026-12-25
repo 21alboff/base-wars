@@ -802,7 +802,8 @@ Config.Bot = {
 		-- за волну против 30 у игрока, который чистит свой лес), поэтому без надбавки он слишком лёгкий
 		-- (замечание ilias 17.12: «боты очень слабые»). Замер в tests/balance (раздел 5).
 		-- maxLead — не уходит вперёд по уровню армии больше чем на столько (казна копится): слабый игрок не проигрывает за 10 минут
-		normal = { name = "Средний", skill = 0.85, think = 1, idle = 0.08, reach = 1, carry = 40, incomeMult = 1.7, maxLead = 3,
+		-- Средний: было 1.7, обычный игрок проигрывал ему 20 из 20, с 1.2 выигрывает около 4 из 10 (dot 266, решение ilias 25.12)
+		normal = { name = "Средний", skill = 0.85, think = 1, idle = 0.08, reach = 1, carry = 40, incomeMult = 1.2, maxLead = 3,
 			cannonAt = 3, fortify = false, fortifyBelow = 0.5, horn = true, picks = "plan", items = true },
 		hard = { name = "Сложный", skill = 1.0, think = 0.4, idle = 0, reach = 2, carry = 60, carryLevel = true, incomeMult = 1.85,
 			cannonAt = 2, fortify = true, fortifyBelow = 0.7, horn = true, picks = "counter", items = true },
