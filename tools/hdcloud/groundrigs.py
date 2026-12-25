@@ -27,10 +27,16 @@ def body_mask(rig, race, elite):
     names = [rig.g.nodes[j].name for j in rig.skin.joints]
     dom = rig.J[np.arange(len(rig.J)), rig.W.argmax(1)]
     ok = np.ones(len(rig.P), bool)
-    if elite:
+    if "Jaw" in names:  # вылепленный гигант: накладки лежат в столбце справа от рисунка тела
+        ok &= rig.UV[:, 0] < ATLAS_BODY
+    elif elite:
         ok &= rig.UV[:, 1] < ATLAS_BODY
+    giant = "RightUpLeg" in names  # сшитый исполин: руки свои, в счёт не идёт только молот
     for k, n in enumerate(names):
-        if race != "Midnight":
+        if giant:
+            if n == "RightHand":
+                ok[dom == k] = False
+        elif race != "Midnight":
             if n in RIDER_ARMS:
                 ok[dom == k] = False
         elif n == "RightHand":
@@ -73,7 +79,10 @@ def table(rig, race, elite):
     # спина: сюда крепится древко флага. У зверя без всадника — загривок, у всадника — середина спины
     S = np.array([to(p) for p in rig.P[ok & (dom == names.index("Spine"))]])
     S = S[np.abs(S[:, 0] - to(rig.rest[joints[names.index("Spine")]][:3, 3])[0]) < 0.05]
-    if race == "Midnight":
+    if "RightUpLeg" in names:
+        mid = S[S[:, 1] > np.percentile(S[:, 1], 80)]
+        back = mid[mid[:, 2].argmax()]
+    elif race == "Midnight":
         back = S[S[:, 1].argmax()] * [1, 1, 1]
         near = S[(S[:, 2] > back[2] + 0.06)]
         back = near[near[:, 1].argmax()] if len(near) else back

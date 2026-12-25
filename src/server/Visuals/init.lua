@@ -26,6 +26,7 @@ local Camps = require(script.Camps)
 local Castle = require(script.Castle)
 local Units = require(script.Units)
 local HDModels = require(script.HDModels)
+local UnitSkeleton = require(Shared:WaitForChild("UnitSkeleton"))
 local RaceStyles = require(script.RaceStyles)
 local Races = require(Shared:WaitForChild("Races"))
 local GrassRules = require(Shared:WaitForChild("GrassRules")) -- центры кэмпов
@@ -268,7 +269,7 @@ function Visuals.buildUnit(e, rootCFrame, parent)
 	end
 	-- клиенту (BattleFX): чей боец, на какой линии и какой он модели — от этого его движения и характер
 	if model then
-		model:SetAttribute("Kind", tostring(race) .. "_" .. e.class) -- без облика: движения у всех обликов общие
+		model:SetAttribute("Kind", UnitSkeleton.kind(race, e.class, look)) -- движения у обликов общие, кроме гигантов со своим телом
 		model:SetAttribute("Look", look)
 		model:SetAttribute("Side", e.side)
 		model:SetAttribute("Lane", e.lane)

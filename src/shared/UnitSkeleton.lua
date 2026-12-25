@@ -46,8 +46,21 @@ Skeleton.Styles = {
 	Temple_Cavalry = { mount = "quad", tail = false, attacks = { "tigerSpear", "tigerPaw" } },
 	Kingdom_Cavalry = { mount = "quad", attacks = { "lance", "lanceRear" } },
 	Pirates_Cavalry = { mount = "crab", attacks = { "crabSlash", "crabClaws" } },
+	-- Гиганты последних волн, у которых своё тело (tools/hdcloud/giant_sculpt.py). Имя с обликом: «Раса_Класс_Облик».
+	-- wings — у четвероногого ещё шея, пасть, кончик хвоста и крылья; bird — две ноги LegRight/LegLeft (Up, Low, Foot…),
+	-- крылья из двух звеньев, всадник сверху; giant — ходит на двух ногах, рук две, голов тоже (Head и Head2).
+	Temple_Cavalry_3 = { mount = "quad", wings = true, attacks = { "dragonSpear", "dragonBite" } },
+	Pirates_Cavalry_3 = { mount = "bird", attacks = { "birdPeck", "birdClaw" } },
+	Midnight_Cavalry_3 = { mount = "giant", attacks = { "maulDown", "clawSwipe", "maulSide" } },
 }
 local DEFAULT_STYLE = { attacks = { "thrust" }, cheer = "raise", idle = { "look", "shift" } }
+
+-- Чьи движения у модели: у гиганта с собственным телом свои, у остальных обликов общие на класс.
+function Skeleton.kind(race, class, look)
+	local kind = tostring(race) .. "_" .. class
+	local own = kind .. "_" .. (look or 1)
+	return Skeleton.Styles[own] and own or kind
+end
 
 function Skeleton.style(kind)
 	return Skeleton.Styles[kind] or DEFAULT_STYLE
@@ -206,7 +219,33 @@ local CRAB_SLASH_UP = { RightArm = { 1.3, 0.4, 0 }, RightForeArm = { 0.4, 0, 0 }
 local CRAB_CLAWS_UP = { ClawRightUp = { 1.0, 0.4, 0 }, ClawLeftUp = { 1.0, -0.4, 0 }, ClawRightLow = { 0.5, 0, 0 }, ClawLeftLow = { 0.5, 0, 0 },
 	RightArm = { 0.9, 0.3, 0 }, Spine = { 0.1, 0.3, 0 } }
 
+-- дракон: встаёт на дыбы, крылья вверх, шея отведена; удар — копьё сверху или бросок пасти
+local DRAGON_SPEAR_UP = { RightArm = { -0.4, 0, 0.3 }, RightHand = { -1.3, 0, 0 }, Spine = { 0.15, -0.3, 0 },
+	FrontRightUp = { 1.0, 0, 0 }, FrontRightLow = { -1.1, 0, 0 }, FrontLeftUp = { 0.7, 0, 0 }, FrontLeftLow = { -1.0, 0, 0 },
+	Neck = { 0.25, 0, 0 }, MountHead = { -0.2, 0, 0 }, Jaw = { -0.25, 0, 0 }, WingRight = { 0, 0, 0.3 }, WingLeft = { 0, 0, -0.3 }, Tail = { -0.2, 0, 0 } }
+local DRAGON_BITE_UP = { Neck = { 0.5, 0.25, 0 }, MountHead = { -0.35, 0.1, 0 }, Jaw = { -0.55, 0, 0 }, Chest = { 0.12, 0, 0 },
+	WingRight = { 0.1, 0, 0.35 }, WingLeft = { 0.1, 0, -0.35 }, RightArm = { 0.9, 0, 0.3 }, Spine = { 0.1, 0.15, 0 }, TailTip = { -0.4, 0, 0 } }
+-- попугай: откидывается, крылья вразлёт; удар клювом сверху вниз или лапой
+local BIRD_PECK_UP = { Neck = { 0.5, 0, 0 }, MountHead = { 0.25, 0, 0 }, Jaw = { -0.5, 0, 0 }, WingRight = { 0.2, 0, 0.25 }, WingLeft = { 0.2, 0, -0.25 },
+	WingRightTip = { 0, 0, 0.2 }, WingLeftTip = { 0, 0, -0.2 }, RightArm = { 1.2, 0.3, 0 }, RightForeArm = { 0.4, 0, 0 }, Spine = { 0.1, 0.35, 0 } }
+local BIRD_CLAW_UP = { LegRightUp = { 1.1, 0, 0.1 }, LegRightLow = { -0.6, 0, 0 }, FootRight = { 0.5, 0, 0 }, Neck = { 0.3, 0, 0 }, Jaw = { -0.45, 0, 0 },
+	Tail = { 0.35, 0, 0 }, WingRight = { 0.1, 0, 0.3 }, WingLeft = { 0.1, 0, -0.3 }, RightArm = { 0.9, 0.3, 0 }, Spine = { 0, 0.25, 0 } }
+-- исполин: молот над головой, замах когтями, молот сбоку
+local MAUL_UP = { RightArm = { 2.3, 0, 0.35 }, RightForeArm = { 0.7, 0, 0 }, LeftArm = { 0.5, 0, -0.45 }, LeftForeArm = { 0.5, 0, 0 },
+	Spine = { 0.22, 0.25, 0 }, Head = { -0.15, -0.15, 0 }, Head2 = { 0.2, 0, 0.2 }, Jaw = { -0.3, 0, 0 } }
+local CLAW_UP = { LeftArm = { 1.5, 0, -0.9 }, LeftForeArm = { 0.6, 0, 0 }, RightArm = { -0.35, 0, 0.35 }, Spine = { 0.1, -0.4, 0 },
+	Head = { 0, 0.3, 0 }, Jaw = { -0.3, 0, 0 } }
+local MAUL_SIDE = { RightArm = { 0.7, 0, 1.15 }, RightForeArm = { 0.3, 0, 0 }, LeftArm = { 0.4, 0, -0.3 }, Spine = { 0.05, -0.6, 0 },
+	Head = { 0, 0.45, 0 }, Jaw = { -0.2, 0, 0 } }
+
 local MOUNT_DRAWS = {
+	dragonSpear = { { 0, {} }, { 1, DRAGON_SPEAR_UP } },
+	dragonBite = { { 0, {} }, { 1, DRAGON_BITE_UP } },
+	birdPeck = { { 0, {} }, { 1, BIRD_PECK_UP } },
+	birdClaw = { { 0, {} }, { 1, BIRD_CLAW_UP } },
+	maulDown = { { 0, {} }, { 1, MAUL_UP } },
+	clawSwipe = { { 0, {} }, { 1, CLAW_UP } },
+	maulSide = { { 0, {} }, { 1, MAUL_SIDE } },
 	wolfR = { { 0, {} }, { 1, WOLF_R_UP } },
 	wolfL = { { 0, {} }, { 1, WOLF_L_UP } },
 	wolfBoth = { { 0, {} }, { 1, WOLF_BOTH_UP } },
@@ -256,6 +295,56 @@ ATTACKS.tigerPaw = {
 		RightArm = { -0.6, 0, -0.3 }, RightForeArm = { -0.3, 0, 0 }, Spine = { -0.3, -0.45, 0 } } },
 	{ 0.32, { FrontRightUp = { -0.2, 0, -0.3 }, FrontRightLow = { 0.1, 0, 0 }, Chest = { -0.15, 0.25, 0 }, MountHead = { -0.1, 0.3, 0 },
 		RightArm = { -0.3, 0, -0.1 }, Spine = { -0.15, -0.2, 0 } } },
+	{ 1, {} },
+}
+ATTACKS.dragonSpear = {
+	{ 0, DRAGON_SPEAR_UP },
+	{ 0.15, { RightArm = { 0.9, 0, 0.1 }, RightHand = { -1.45, 0, 0 }, RightForeArm = { -0.3, 0, 0 }, Spine = { -0.3, 0.3, 0 }, Neck = { -0.25, 0, 0 },
+		Jaw = { -0.45, 0, 0 }, FrontRightUp = { 0.3, 0, 0 }, FrontLeftUp = { 0.2, 0, 0 }, WingRight = { 0, 0, -0.35 }, WingLeft = { 0, 0, 0.35 }, Tail = { 0.1, 0, 0 } } },
+	{ 0.5, { RightArm = { 0.5, 0, 0.1 }, RightHand = { -1.0, 0, 0 }, Spine = { -0.15, 0.2, 0 }, Jaw = { -0.2, 0, 0 } } },
+	{ 1, {} },
+}
+ATTACKS.dragonBite = {
+	{ 0, DRAGON_BITE_UP },
+	{ 0.14, { Neck = { -0.6, -0.1, 0 }, MountHead = { 0.3, -0.1, 0.1 }, Jaw = { -0.5, 0, 0 }, Chest = { -0.12, 0, 0 }, RightArm = { 0.3, 0, 0.2 }, Spine = { -0.2, 0, 0 },
+		WingRight = { 0, 0, -0.4 }, WingLeft = { 0, 0, 0.4 }, TailTip = { 0.3, 0, 0 } } },
+	{ 0.24, { Neck = { -0.55, -0.25, 0 }, MountHead = { 0.25, -0.2, 0.25 }, Jaw = { 0, 0, 0 }, Chest = { -0.1, 0, 0 }, WingRight = { 0, 0, -0.2 }, WingLeft = { 0, 0, 0.2 } } },
+	{ 0.45, { Neck = { -0.35, 0.3, 0 }, MountHead = { 0.15, 0.2, -0.25 }, Jaw = { 0, 0, 0 } } }, -- треплет добычу
+	{ 1, {} },
+}
+ATTACKS.birdPeck = {
+	{ 0, BIRD_PECK_UP },
+	{ 0.13, { Neck = { -0.75, 0, 0 }, MountHead = { -0.35, 0, 0 }, Jaw = { 0, 0, 0 }, Tail = { -0.3, 0, 0 }, WingRight = { 0, 0, -0.45 }, WingLeft = { 0, 0, 0.45 },
+		WingRightTip = { 0, 0, -0.3 }, WingLeftTip = { 0, 0, 0.3 }, RightArm = { -0.5, -0.3, 0.5 }, RightForeArm = { -0.4, 0, 0 }, Spine = { -0.2, -0.4, 0 } } },
+	{ 0.3, { Neck = { 0.1, 0, 0 }, Jaw = { -0.4, 0, 0 }, WingRight = { 0, 0, 0.2 }, WingLeft = { 0, 0, -0.2 }, Spine = { 0, -0.2, 0 } } },
+	{ 0.42, { Neck = { -0.5, 0.15, 0 }, MountHead = { -0.25, 0, 0 }, Jaw = { 0, 0, 0 }, WingRight = { 0, 0, -0.25 }, WingLeft = { 0, 0, 0.25 } } }, -- второй клевок
+	{ 1, {} },
+}
+ATTACKS.birdClaw = {
+	{ 0, BIRD_CLAW_UP },
+	{ 0.15, { LegRightUp = { 0.75, 0, 0 }, LegRightLow = { 0.35, 0, 0 }, FootRight = { 0.3, 0, 0 }, Neck = { 0.1, 0, 0 }, Jaw = { -0.55, 0, 0 }, WingRight = { 0, 0, -0.45 },
+		WingLeft = { 0, 0, 0.45 }, RightArm = { -0.6, -0.3, 0.5 }, RightForeArm = { -0.4, 0, 0 }, Spine = { -0.2, -0.4, 0 } } },
+	{ 0.4, { LegRightUp = { 0.1, 0, 0 }, Neck = { -0.3, 0, 0 }, WingRight = { 0, 0, 0.15 }, WingLeft = { 0, 0, -0.15 }, Spine = { -0.1, -0.2, 0 } } },
+	{ 1, {} },
+}
+ATTACKS.maulDown = {
+	{ 0, MAUL_UP },
+	{ 0.14, { RightArm = { 0.85, 0, 0.05 }, RightForeArm = { 0.15, 0, 0 }, LeftArm = { -0.4, 0, -0.35 }, Spine = { -0.45, -0.15, 0 }, Head = { 0.3, 0.1, 0 },
+		Head2 = { -0.25, 0, -0.1 }, Jaw = { -0.45, 0, 0 }, RightUpLeg = { 0.35, 0, 0 }, LeftUpLeg = { 0.35, 0, 0 }, RightLeg = { -0.4, 0, 0 }, LeftLeg = { -0.4, 0, 0 } } },
+	{ 0.45, { RightArm = { 0.6, 0, 0.05 }, Spine = { -0.35, -0.1, 0 }, Head = { 0.2, 0, 0 }, RightUpLeg = { 0.25, 0, 0 }, LeftUpLeg = { 0.25, 0, 0 },
+		RightLeg = { -0.3, 0, 0 }, LeftLeg = { -0.3, 0, 0 } } },
+	{ 1, {} },
+}
+ATTACKS.clawSwipe = {
+	{ 0, CLAW_UP },
+	{ 0.16, { LeftArm = { 1.0, 0, 0.35 }, LeftForeArm = { 0.3, 0, 0 }, RightArm = { -0.2, 0, 0.4 }, Spine = { -0.25, 0.5, 0 }, Head = { 0.2, -0.3, 0 }, Jaw = { -0.5, 0, 0 } } },
+	{ 0.45, { LeftArm = { 0.5, 0, 0.15 }, Spine = { -0.15, 0.3, 0 }, Head = { 0.1, -0.15, 0 } } },
+	{ 1, {} },
+}
+ATTACKS.maulSide = {
+	{ 0, MAUL_SIDE },
+	{ 0.17, { RightArm = { 1.15, 0, -0.35 }, RightForeArm = { 0.2, 0, 0 }, LeftArm = { -0.3, 0, -0.5 }, Spine = { -0.2, 0.65, 0 }, Head = { 0.15, -0.4, 0 }, Jaw = { -0.45, 0, 0 } } },
+	{ 0.45, { RightArm = { 0.6, 0, -0.2 }, Spine = { -0.12, 0.4, 0 }, Head = { 0.1, -0.2, 0 } } },
 	{ 1, {} },
 }
 ATTACKS.lance = {
@@ -551,12 +640,208 @@ local function gait(acc, front, back, phase, amp, w)
 	add(acc, br .. "Low", 0.6 * amp * max(0, cos(phase)), 0, 0, w)
 end
 
+-- Крылья взмахивают вместе, lift > 0 — вверх
+local function wings(acc, lift, tips)
+	add(acc, "WingRight", 0, 0, lift)
+	add(acc, "WingLeft", 0, 0, -lift)
+	if tips then
+		add(acc, "WingRightTip", 0, 0, tips)
+		add(acc, "WingLeftTip", 0, 0, -tips)
+	end
+end
+
+-- Приём: подготовка или удар
+local function strike(style, s, acc)
+	local list = style.attacks
+	local drawKeys = s.draw and s.draw > 0 and DRAWS[list[1 + (((s.atkN or 0) + 1) % #list)]]
+	if drawKeys then
+		sampleKeys(drawKeys, s.draw, acc, 1)
+	elseif s.atk and s.atkTime and s.atk >= 0 and s.atk < s.atkTime then
+		sampleKeys(ATTACKS[list[1 + ((s.atkN or 0) % #list)]], s.atk / s.atkTime, acc, 1)
+	end
+end
+
+-- Боевой попугай с капитаном: бежит на двух лапах, крылья помогают, голова кивает
+local function birdPose(style, s, acc)
+	local move, phase, now, seed = s.move or 0, s.phase or 0, s.now or 0, s.seed or 0
+	if s.die and s.die >= 0 then
+		-- валится набок: крылья складываются, лапы поджаты, капитан вытягивается вдоль земли
+		local fall = smooth(s.die / 0.6)
+		local kick = sin(s.die * 16) * (1 - fall)
+		add(acc, "Spine", -0.5 * fall, 0, -0.1 * fall)
+		add(acc, "Head", 0.4 * fall, 0, 0)
+		add(acc, "RightArm", 0.5 * fall, 0, 0.3 * fall)
+		add(acc, "LeftArm", 0.3 * fall, 0, -0.8 * fall)
+		add(acc, "LegRightUp", 0.6 * fall + kick * 0.4, 0, 0)
+		add(acc, "LegLeftUp", 0.3 * fall - kick * 0.4, 0, 0)
+		add(acc, "LegRightLow", -0.7 * fall, 0, 0)
+		add(acc, "LegLeftLow", -0.5 * fall, 0, 0)
+		add(acc, "Neck", -0.35 * fall, 0, 0)
+		add(acc, "Jaw", -0.35 * fall, 0, 0)
+		wings(acc, 0.85 * fall + kick * 0.4) -- крылья складываются за спиной и ложатся на землю
+		return
+	end
+	local breath = sin(now * 1.8 + seed)
+	add(acc, "Spine", breath * 0.03, 0, 0)
+	add(acc, "Neck", breath * 0.03, 0, 0)
+	-- по-птичьи дёргает головой, раз в пару секунд новый поворот
+	local n = floor(now * 0.7 + seed)
+	local turn = (hash(seed, n) - 0.5) * 0.7 * (1 - move) * (1 - (s.combat or 0))
+	add(acc, "MountHead", 0, turn, turn * 0.4)
+	add(acc, "Tail", sin(now * 1.3 + seed) * 0.05, sin(now * 0.9 + seed) * 0.08, 0)
+	wings(acc, sin(now * 1.5 + seed) * 0.05 * (1 - move), breath * 0.04)
+	if move > 0.01 then
+		local sw = sin(phase)
+		for i, side in ipairs({ "Left", "Right" }) do
+			local d = i == 1 and 1 or -1
+			local up = 0.6 * d * sw * move
+			local low = -0.75 * max(0, d * cos(phase)) * move
+			add(acc, "Leg" .. side .. "Up", up, 0, 0)
+			add(acc, "Leg" .. side .. "Low", low, 0, 0)
+			add(acc, "Foot" .. side, -(up + low) * 0.6, 0, 0)
+		end
+		add(acc, "Neck", -0.12 * move + 0.10 * sin(phase * 2) * move, 0, 0)
+		add(acc, "MountHead", 0.10 * move - 0.08 * sin(phase * 2) * move, 0, 0)
+		add(acc, "Tail", -0.12 * move + 0.08 * sin(phase * 2 + 1) * move, 0, 0)
+		wings(acc, (0.20 + 0.18 * sin(phase * 2)) * move, (0.10 + 0.16 * sin(phase * 2 - 0.9)) * move)
+		add(acc, "Spine", -0.10 * move + 0.05 * sin(phase * 2) * move, 0, 0)
+		add(acc, "RightArm", 0.12 * sin(phase * 2) * move, 0, 0)
+	end
+	strike(style, s, acc)
+	if s.hit and s.hit >= 0 and s.hit < 0.3 then
+		local h = bump(s.hit, 0, 0.3)
+		add(acc, "Neck", 0.3, 0, 0, h)
+		add(acc, "Jaw", -0.5, 0, 0, h)
+		add(acc, "Spine", 0.25, 0, 0, h)
+		wings(acc, 0.3 * h, 0.2 * h)
+	end
+	if s.cheer then
+		local w = smooth(s.cheer / 0.4)
+		local flap = sin(s.cheer * 9 + seed)
+		wings(acc, 0.3 * flap * w, 0.25 * sin(s.cheer * 9 + seed - 0.9) * w)
+		add(acc, "Neck", 0.35 * w, 0, 0)
+		add(acc, "Jaw", -0.45 * w * max(0, flap), 0, 0)
+		add(acc, "RightArm", (1.4 + 0.25 * flap) * w, 0, 0.6 * w)
+	elseif s.defeat then
+		local w = smooth(s.defeat / 1.2)
+		add(acc, "Neck", -0.6 * w, 0, 0)
+		add(acc, "MountHead", -0.3 * w, 0, 0)
+		add(acc, "Spine", -0.35 * w, 0, 0)
+		add(acc, "Head", 0.4 * w, 0, 0)
+		wings(acc, -0.45 * w, -0.35 * w)
+	end
+end
+
+-- Сшитый исполин: тяжёлая поступь вразвалку, молот тянет плечо, малая голова живёт сама по себе
+local function giantPose(style, s, acc)
+	local move, phase, now, seed = s.move or 0, s.phase or 0, s.now or 0, s.seed or 0
+	if s.die and s.die >= 0 then
+		-- колени подгибаются, исполин рушится ничком, руки раскинуты
+		local fall = smooth(s.die / 0.6)
+		local shake = sin(s.die * 14) * (1 - fall)
+		add(acc, "RightArm", -0.15 * fall + shake * 0.2, 0, 0.6 * fall)
+		add(acc, "LeftArm", 2.6 * fall - shake * 0.2, 0, -0.35 * fall)
+		add(acc, "LeftForeArm", 0.3 * fall, 0, 0)
+		add(acc, "RightUpLeg", -0.15 * fall, 0, 0.12 * fall)
+		add(acc, "LeftUpLeg", 0.1 * fall, 0, -0.15 * fall)
+		add(acc, "LeftLeg", -0.35 * fall, 0, 0)
+		add(acc, "Head", 0.45 * fall, 0.3 * fall, 0)
+		add(acc, "Head2", 0.3 * fall, 0, 0.3 * fall)
+		add(acc, "Jaw", -0.35 * fall, 0, 0)
+		return
+	end
+	local breath = sin(now * 1.2 + seed)
+	add(acc, "Spine", breath * 0.03, 0, 0)
+	add(acc, "RightArm", breath * 0.03, 0, 0.04)
+	add(acc, "LeftArm", -breath * 0.04, 0, -0.04)
+	add(acc, "Head", 0, sin(now * 0.6 + seed) * 0.18 * (1 - move), 0)
+	add(acc, "Head2", sin(now * 2.3 + seed) * 0.08, sin(now * 1.1 + seed * 2) * 0.35, sin(now * 1.7 + seed) * 0.10)
+	add(acc, "Jaw", -0.10 - 0.08 * breath, 0, 0)
+	if move > 0.01 then
+		local sw = sin(phase)
+		add(acc, "LeftUpLeg", 0.5 * sw * move, 0, 0)
+		add(acc, "RightUpLeg", -0.5 * sw * move, 0, 0)
+		add(acc, "LeftLeg", -0.7 * max(0, cos(phase)) * move, 0, 0)
+		add(acc, "RightLeg", -0.7 * max(0, -cos(phase)) * move, 0, 0)
+		add(acc, "LeftArm", -0.45 * sw * move, 0, -0.08 * move)
+		add(acc, "LeftForeArm", 0.25 * move, 0, 0)
+		add(acc, "RightArm", 0.28 * sw * move, 0, -0.06 * move) -- молот ближе к ноге: иначе заденет косяк ворот
+		add(acc, "Spine", -0.16 * move, 0.14 * sw * move, 0.07 * sw * move)
+		add(acc, "Head", 0.12 * move, -0.12 * sw * move, 0)
+	end
+	strike(style, s, acc)
+	if s.hit and s.hit >= 0 and s.hit < 0.3 then
+		local h = bump(s.hit, 0, 0.3)
+		add(acc, "Spine", 0.22, 0, 0, h)
+		add(acc, "Head", 0.25, 0, 0.15, h)
+		add(acc, "Head2", 0.4, 0, -0.2, h)
+		add(acc, "LeftArm", 0, 0, -0.3, h)
+	end
+	if s.cheer then
+		-- ревёт и трясёт молотом
+		local w = smooth(s.cheer / 0.4)
+		local pump = sin(s.cheer * 6 + seed)
+		add(acc, "RightArm", (2.1 + 0.25 * pump) * w, 0, 0.4 * w)
+		add(acc, "LeftArm", (0.9 - 0.2 * pump) * w, 0, -0.7 * w)
+		add(acc, "LeftForeArm", 0.8 * w, 0, 0)
+		add(acc, "Spine", 0.2 * w, 0, 0)
+		add(acc, "Head", 0.25 * w, 0, 0)
+		add(acc, "Jaw", -0.5 * w, 0, 0)
+		add(acc, "Head2", 0.2 * w, 0, 0.25 * pump * w)
+	elseif s.defeat then
+		local w = smooth(s.defeat / 1.2)
+		add(acc, "Spine", -0.4 * w, 0, 0)
+		add(acc, "Head", -0.3 * w, 0, 0)
+		add(acc, "Head2", -0.35 * w, 0, 0)
+		add(acc, "RightArm", 0.35 * w, 0, 0)
+		add(acc, "LeftArm", 0.35 * w, 0, 0)
+	end
+end
+
+-- Дракон — четвероногий с крыльями: движения коня плюс шея волной, пасть, хвост и крылья
+local function dragonExtra(s, acc)
+	local move, phase, now, seed = s.move or 0, s.phase or 0, s.now or 0, s.seed or 0
+	if s.die and s.die >= 0 then
+		local fall = smooth(s.die / 0.6)
+		add(acc, "Neck", -0.35 * fall, 0, 0)
+		add(acc, "Jaw", -0.4 * fall, 0, 0)
+		wings(acc, 0.8 * fall) -- крылья складываются за спиной и ложатся на землю
+		return
+	end
+	local breath = sin(now * 1.6 + seed)
+	add(acc, "Neck", breath * 0.04 + 0.08 * sin(phase * 2 + 0.8) * move, sin(now * 0.6 + seed) * 0.10, 0)
+	add(acc, "Jaw", -0.05 - 0.05 * breath, 0, 0)
+	add(acc, "TailTip", sin(now * 1.4 + seed) * 0.10, sin(now * 1.9 + seed - 0.8) * 0.35, 0)
+	wings(acc, breath * 0.05 + (0.12 + 0.18 * sin(phase * 2 - 0.4)) * move)
+	if s.hit and s.hit >= 0 and s.hit < 0.3 then
+		local h = bump(s.hit, 0, 0.3)
+		add(acc, "Jaw", -0.4, 0, 0, h)
+		wings(acc, 0.3 * h)
+	end
+	if s.cheer then
+		local w = smooth(s.cheer / 0.4)
+		wings(acc, 0.28 * sin(s.cheer * 6 + seed) * w)
+		add(acc, "Neck", 0.2 * w, 0, 0)
+		add(acc, "MountHead", 0.5 * w, 0, 0) -- запрокинул голову и ревёт
+		add(acc, "Jaw", -0.5 * w, 0, 0)
+	elseif s.defeat then
+		wings(acc, -0.5 * smooth(s.defeat / 1.2))
+	end
+end
+
 local function mountPose(style, s, acc)
 	local move = s.move or 0
 	local phase = s.phase or 0
 	local now = s.now or 0
 	local seed = s.seed or 0
 	local kind = style.mount
+	if kind == "bird" then
+		return birdPose(style, s, acc)
+	elseif kind == "giant" then
+		return giantPose(style, s, acc)
+	elseif style.wings then
+		dragonExtra(s, acc)
+	end
 
 	-- гибель: всадник валится набок, лапы и ноги подламываются (само тело роняет UnitAnimator)
 	if s.die and s.die >= 0 then
@@ -642,14 +927,7 @@ local function mountPose(style, s, acc)
 	end
 
 	-- удары
-	local list = style.attacks
-	local drawKeys = s.draw and s.draw > 0 and DRAWS[list[1 + (((s.atkN or 0) + 1) % #list)]]
-	if drawKeys then
-		sampleKeys(drawKeys, s.draw, acc, 1)
-	elseif s.atk and s.atkTime and s.atk >= 0 and s.atk < s.atkTime then
-		local name = list[1 + ((s.atkN or 0) % #list)]
-		sampleKeys(ATTACKS[name], s.atk / s.atkTime, acc, 1)
-	end
+	strike(style, s, acc)
 
 	-- попадание: отшатывается
 	if s.hit and s.hit >= 0 and s.hit < 0.3 then

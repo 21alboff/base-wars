@@ -9,21 +9,30 @@ local Grounding = {}
 -- Туша павшего лежит на корпусе. Хвост, всадник, его руки и оружие её не подпирают: они могут чуть уйти в землю,
 -- иначе конь зависал на локте всадника, а оборотень на хвосте и шипах хребта.
 local SOFT = { Tail = true, Spine = true, Head = true, RightArm = true, RightForeArm = true, RightHand = true, LeftArm = true,
-	LeftForeArm = true, LeftHand = true, RiderLegR = true, RiderLegL = true, MountHead = true }
+	LeftForeArm = true, LeftHand = true, RiderLegR = true, RiderLegL = true, MountHead = true, Neck = true, Jaw = true,
+	TailTip = true, WingRight = true, WingRightTip = true, WingLeft = true, WingLeftTip = true, Head2 = true }
 -- На сколько долей роста вминается туша. Оборотень падает на спину: шипы хребта и пояс уходят в землю, у каждого облика свои.
 local SPINES = { 0.04, 0.08, 0.17 }
 
--- Запись бойца: Rigs — GroundRigs, kind — «Раса_Класс», look — облик, height — рост модели в стадах. nil — такой модели в списке нет.
+-- Точки модели. У гиганта с собственным телом облик уже в имени (UnitSkeleton.kind).
+local function find(Rigs, kind, look)
+	kind = tostring(kind)
+	return Rigs[kind .. ((look or 1) > 1 and "_" .. look or "")] or (kind:match("_%d$") and Rigs[kind]) or nil
+end
+
+-- Запись бойца: Rigs — GroundRigs, kind — «Раса_Класс» или «Раса_Класс_Облик», look — облик, height — рост модели в стадах. nil — такой модели в списке нет.
 function Grounding.new(Rigs, kind, look, height)
-	local rig = Rigs[tostring(kind) .. ((look or 1) > 1 and "_" .. look or "")]
+	local rig = find(Rigs, kind, look)
 	if not rig or not height then
 		return nil
 	end
+	local whole = kind == "Midnight_Cavalry_3" -- у исполина Spine — это и есть туша, а не всадник
 	local g = { bones = {}, height = height, sink = kind == "Midnight_Cavalry" and SPINES[look or 1] or 0.04 }
 	for i, b in ipairs(rig) do
 		local at = Vector3.new(b[3][1], b[3][2], b[3][3]) * height
 		local parent = g.bones[b[2]]
-		local bone = { name = b[1], parent = parent, at = at, offset = CFrame.new(parent and at - parent.at or at), points = {}, reach = 0, soft = SOFT[b[1]] }
+		local bone = { name = b[1], parent = parent, at = at, offset = CFrame.new(parent and at - parent.at or at), points = {}, reach = 0,
+			soft = SOFT[b[1]] and not (whole and b[1] == "Spine") }
 		for k, p in ipairs(b[4]) do
 			local point = Vector3.new(p[1], p[2], p[3]) * height
 			bone.points[k] = point
@@ -52,7 +61,7 @@ end
 
 -- Место крепления флага на спине в долях роста (сервер ставит туда древко)
 function Grounding.back(Rigs, kind, look)
-	local rig = Rigs[tostring(kind) .. ((look or 1) > 1 and "_" .. look or "")]
+	local rig = find(Rigs, kind, look)
 	return rig and Vector3.new(rig.back[1], rig.back[2], rig.back[3]) or nil
 end
 

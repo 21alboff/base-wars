@@ -133,6 +133,27 @@ function Animator.pose(s, out)
 				end
 				bodyY -= 0.25 * bump(atk, 0.55, 0.85) -- приземление с упором
 			end
+		elseif kind == "Midnight_Cavalry_3" then
+			-- исполин не прыгает: переваливается с ноги на ногу, откидывается под молот и обрушивает его шагом вперёд
+			bodyRoll += swing * 0.03 * move
+			local up = max(draw, atk and held or 0)
+			bodyPitch += 0.10 * up
+			bodyZ += 0.35 * up
+			if atk then
+				bodyPitch -= 0.14 * bump(atk, 0.02, 0.55)
+				bodyZ -= 1.6 * bump(atk, 0, 0.6)
+				bodyY -= 0.2 * bump(atk, 0.1, 0.4)
+			end
+		elseif kind == "Pirates_Cavalry_3" then
+			-- попугай приседает, подпрыгивает на крыльях и бьёт сверху
+			local crouch = max(draw, atk and held or 0)
+			bodyY -= 0.35 * crouch
+			bodyPitch += 0.14 * crouch
+			if atk then
+				bodyY += 1.7 * bump(atk, 0, 0.5)
+				bodyZ -= 2.2 * bump(atk, 0, 0.62)
+				bodyPitch -= 0.24 * bump(atk, 0.05, 0.55)
+			end
 		elseif kind == "Pirates_Cavalry" then
 			-- краб ходит боком вразвалку, задирает клешни и щёлкает дважды с разворотом
 			bodyRoll += sin(phase * 1.6) * 0.08 * move
@@ -361,6 +382,10 @@ function Animator.pose(s, out)
 			-- оборотень всегда валится на спину: головой вперёд он вставал на нос, а тесак уходил в землю
 			local fly = kind == "heavy" and sin(d * math.pi) * 1.2 or 0
 			body = CFrame.new(0, fly, (kind == "heavy" and 2.2 or 0.6) * fall) * CFrame.Angles(rad(108) * fall, 0, rad(6) * fall) -- таз на земле, шипы хребта уходят в неё, лопатки ложатся
+		elseif s.kind == "Midnight_Cavalry_3" then
+			-- исполин всегда рушится ничком: на спине баки, на них он не ляжет
+			local fly = kind == "heavy" and sin(d * math.pi) * 0.8 or 0
+			body = CFrame.new(0, fly, (kind == "heavy" and 1.6 or -0.6) * fall) * CFrame.Angles(rad(-84) * fall, rad(8) * fall * side, rad(5) * fall * side)
 		elseif s.kind == "Pirates_Cavalry" then
 			-- краб плоский: не встаёт на ребро, а оседает на подломившихся ногах и клонится к удару или от него
 			local fly = kind == "heavy" and sin(d * math.pi) * 1.2 or 0

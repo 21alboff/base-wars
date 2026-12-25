@@ -93,6 +93,19 @@ def tile(kind, col, seed):
 
 class Kit:
     def __init__(self, src, mats, seed=1):
+        if isinstance(src, dict):  # тело, вылепленное кодом (giant_sculpt.body)
+            self.P, self.N, self.UV, self.T, self.W = (src[k].copy() for k in ("P", "N", "UV", "T", "W"))
+            self.names, self.head, self.parent = list(src["names"]), dict(src["head"]), dict(src["parent"])
+            self.tex = np.asarray(Image.fromarray(src["tex"]).resize((BODY, BODY), Image.LANCZOS), float) / 255
+        else:
+            self.load(src)
+        self.old_h = np.ptp(self.P[:, 1])
+        self.mats = list(mats)
+        self.tall = min(CELL, TEX // max(len(mats), 1))  # высота клетки: материалов бывает больше восьми
+        self.cells = [tile(kind, col, seed * 31 + i * 7) for i, (kind, col) in enumerate(mats.values())]
+        self.extra = []  # (P, N, UV, T, кость)
+
+    def load(self, src):
         g = GLTF2().load(src)
         pr = g.meshes[0].primitives[0]
         A = pr.attributes
@@ -124,10 +137,30 @@ class Kit:
             for k in range(4):
                 self.W[np.arange(len(self.P)), J[:, k]] += W[:, k]
             self.W /= self.W.sum(1, keepdims=True)
-        self.old_h = np.ptp(self.P[:, 1])
-        self.mats = list(mats)
-        self.cells = [tile(kind, col, seed * 31 + i * 7) for i, (kind, col) in enumerate(mats.values())]
-        self.extra = []  # (P, N, UV, T, кость)
+
+    def adopt(self, src, bones, under, scale, move, share=0.36):
+        """Пересаживает с модели src часть бойца (всадника): вершины костей bones, их рисунок и сами кости. under — кость,
+        на которой он сидит. scale и move переводят его в размер и место этого тела. share — доля текстуры под его рисунок."""
+        o = Kit(src, {})
+        k = [o.names.index(b) for b in bones]
+        own = np.isin(o.W.argmax(1), k)
+        T = o.T[own[o.T].all(1)]
+        used, T = np.unique(T, return_inverse=True)
+        n, m = len(self.P), len(self.names)
+        W = o.W[used][:, k]
+        self.T = np.r_[self.T, T.reshape(-1, 3) + n]
+        self.P = np.r_[self.P, o.P[used] * scale + move]
+        self.N = np.r_[self.N, o.N[used]]
+        self.W = np.block([[self.W, np.zeros((n, len(k)))], [np.zeros((len(used), m)), W / W.sum(1, keepdims=True)]])
+        cut = round(BODY * (1 - share))
+        shrink = lambda t, h: np.asarray(Image.fromarray((t * 255).round().astype(np.uint8)).resize((BODY, h), Image.LANCZOS), float) / 255
+        self.tex = np.r_[shrink(self.tex, cut), shrink(o.tex, BODY - cut)]
+        self.UV = np.r_[self.UV * [1, cut / BODY], o.UV[used] * [1, 1 - cut / BODY] + [0, cut / BODY]]
+        for b in bones:
+            self.names.append(b)
+            self.head[b] = o.head[b] * scale + move
+            self.parent[b] = o.parent[b] if o.parent[b] in bones else under
+        return o
 
     # ---- тело
 
@@ -250,7 +283,7 @@ class Kit:
         N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9)
         i = self.mats.index(mat)
         pad = 8
-        U = np.stack([BODY + pad + np.clip(UV[:, 0], 0, 1) * (CELL - 2 * pad), i * CELL + pad + np.clip(UV[:, 1], 0, 1) * (CELL - 2 * pad)], 1) / TEX
+        U = np.stack([BODY + pad + np.clip(UV[:, 0], 0, 1) * (CELL - 2 * pad), i * self.tall + pad + np.clip(UV[:, 1], 0, 1) * (self.tall - 2 * pad)], 1) / TEX
         self.extra.append((P, N, U, T, bone))
 
     @staticmethod
@@ -401,7 +434,7 @@ class Kit:
         img[:BODY, :BODY] = self.tex
         img[BODY:, :BODY] = self.tex[-1:]
         for i, c in enumerate(self.cells):
-            img[i * CELL:(i + 1) * CELL, BODY:] = c
+            img[i * self.tall:(i + 1) * self.tall, BODY:] = c[np.arange(self.tall) * CELL // self.tall]
         buf = io.BytesIO()
         Image.fromarray((np.clip(img, 0, 1) * 255).round().astype(np.uint8)).save(buf, "JPEG", quality=92, subsampling=0)
 

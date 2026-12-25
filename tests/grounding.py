@@ -25,7 +25,8 @@ local function knock(power, age, dirZ) -- как Punch.bend: наклон вок
 		* CFrame.fromAxisAngle(Vector3.new(dirZ, 0, 0), push * 0.42 * power) * CFrame.new(0, HALF, 0)
 end
 for _, race in ipairs({ "Kingdom", "Midnight", "Pirates", "Temple" }) do
-	local kind = race .. "_Cavalry"
+for _, looks in ipairs({ { 1, 2 }, { 3 } }) do
+	local kind = Skeleton.kind(race, "Cavalry", looks[1]) -- у гиганта со своим телом свои движения
 	local scenes = {}
 	local function scene(name, s, k) table.insert(scenes, { name, s, k }) end
 	for i = 0, 15 do scene("бег", { move = 1, phase = i / 16 * math.pi * 2, now = i * 0.07 }) end
@@ -42,7 +43,7 @@ for _, race in ipairs({ "Kingdom", "Midnight", "Pirates", "Temple" }) do
 		for i = 0, 10 do scene("гибель", { die = i * 0.075, dieKind = d, seed = i % 2 }) end
 	end
 	for i = 0, 5 do scene("победа", { cheer = i * 0.4 }) end
-	for look = 1, 3 do
+	for _, look in ipairs(looks) do
 		local g = Grounding.new(GroundRigs, kind, look, HEIGHT[look])
 		assert(g, "нет точек для " .. kind .. " " .. look)
 		assert(Grounding.lift(g, CFrame.new()) == 0, kind .. ": в покое стоит на земле")
@@ -69,6 +70,7 @@ for _, race in ipairs({ "Kingdom", "Midnight", "Pirates", "Temple" }) do
 				comps(ground * body), comps(ground * fixed), table.concat(bones, ";") }, "|"))
 		end
 	end
+end
 end
 '''
 
@@ -107,7 +109,7 @@ def main():
         real, cache = {}, {}
         for kind, look, h, scene, _, _, before, after, bones in rows:
             if (kind, look) not in cache:
-                name = kind + ("_" + look if look != "1" else "")
+                name = kind + ("_" + look if look != "1" and not kind.endswith("_" + look) else "")
                 rig = G.Rig(os.path.join(rigs if look == "1" else elite, name, "model.glb"))
                 lo, hi = rig.P.min(0), rig.P.max(0)
                 cache[kind, look] = rig, np.array([(lo[0] + hi[0]) / 2, lo[1], (lo[2] + hi[2]) / 2]), hi[1] - lo[1], G.body_mask(rig, kind.split("_")[0], look != "1")[0]

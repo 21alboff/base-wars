@@ -12,6 +12,7 @@ import argparse, json, os
 import numpy as np
 
 from elite_kit import Kit, hexc, unit, vec
+from giant_sculpt import body as sculpt
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -117,57 +118,6 @@ def midnight_cavalry_2(k):
     for fore, hand in (("RightForeArm", "RightHand"), ("LeftForeArm", "LeftHand")):
         c = lerp(H[fore], H[hand], 0.62)
         k.band(c, H[hand] - H[fore], 0.115, 0.115, 0.13, "iron", fore, thick=0.025, n=9)
-
-
-def midnight_cavalry_3(k):
-    """Гигантский оборотень: гора мышц, костяной гребень, череп на плече, светящиеся шрамы, порванные цепи."""
-    def paint(h, s, v, c):
-        cloth = ((h > 0.68) & (h < 0.88) & (s > 0.22)).astype(float)
-        c = np.where(cloth[..., None] > 0, c, c * np.array([0.62, 0.64, 0.80]))
-        c = tint(c, cloth, "4a1680", 0.9)
-        return tint(c, ((h > 0.3) & (h < 0.5) & (s > 0.35)).astype(float), "c8ff4a", 1.0)
-    k.recolor(paint)
-    k.grow({"Spine": (1.30, 1.22, 1.16), "Head": (0.92, 0.95, 1.02), "RightArm": (1.30, 1.10, 1.30), "LeftArm": (1.30, 1.10, 1.30),
-            "RightForeArm": (1.12, 1.0, 1.12), "LeftForeArm": (1.12, 1.0, 1.12), "Hips": (1.05, 1.0, 1.0), "Tail": (1.2, 1.15, 1.2)})
-    H = k.head
-    sp = H["Spine"]
-    k.cracks("7dff5a", lambda p: np.clip(1.35 - np.linalg.norm((p - (sp + vec(0, 0.1, 0.05))) / vec(0.75, 0.62, 0.5), axis=1), 0, 1), 0.36, 0.045)
-    # костяной гребень от загривка к хвосту: два ряда
-    top = [(0.30, 0.30), (0.45, 0.15), (0.50, -0.02), (0.44, -0.20), (0.32, -0.36)]
-    for i, (y, z) in enumerate(top):
-        L = (0.30, 0.44, 0.50, 0.42, 0.28)[i]
-        for s in (-1, 1):
-            b = sp + vec(s * (0.09 + 0.03 * (i % 2)), y - 0.05, z - 0.06)
-            k.spike(b, b + vec(s * 0.12, L * 0.8, -L * 0.62), 0.072, "bone", "Spine", bend=(s * 0.02, 0.05, 0), n=5, seg=4)
-    for i in range(3):
-        b = lerp(H["Hips"], H["Tail"], 0.2 + 0.4 * i) + vec(0, 0.17 - 0.02 * i, 0)
-        k.spike(b, b + vec(0, 0.20 - 0.03 * i, -0.15), 0.05, "bone", "Hips")
-    wolf_plates(k, "copper", 1.3)
-    for s, arm in ((-1, "RightArm"), (1, "LeftArm")):
-        a = H[arm] + vec(s * 0.10, 0.22, 0)
-        for f, L in ((-0.17, 0.27), (0.0, 0.40), (0.17, 0.30)):
-            k.spike(a + vec(0, 0, f), a + vec(s * L * 0.75, L * 0.85, f * 1.6), 0.07, "steel", arm, bend=(s * 0.05, -0.02, 0), seg=4)
-    # череп врага на левом плече
-    q = H["LeftArm"] + vec(0.26, 0.03, 0.27)
-    k.ball(q, (0.095, 0.10, 0.10), "bone", "LeftArm", n=8, m=5)
-    k.box(q + vec(0, -0.10, 0.05), (0.055, 0.04, 0.05), "bone", "LeftArm")
-    for x in (-0.04, 0.04):
-        k.ball(q + vec(x, -0.005, 0.085), (0.027, 0.03, 0.02), "glow", "LeftArm", n=6, m=3)
-    # кандалы и порванные цепи
-    for fore, hand, s in (("RightForeArm", "RightHand", -1), ("LeftForeArm", "LeftHand", 1)):
-        d = H[hand] - H[fore]
-        c = lerp(H[fore], H[hand], 0.6)
-        k.band(c, d, 0.15, 0.15, 0.16, "iron", fore, thick=0.035, n=10)
-        for a in (0, 2.1, 4.2):
-            r = vec(np.cos(a), 0, np.sin(a))
-            k.spike(c + r * 0.16, c + r * 0.30, 0.035, "steel", fore, n=4, seg=2)
-        k.chain([c + vec(s * 0.16, -0.02, -0.03), c + vec(s * 0.21, -0.20, -0.05), c + vec(s * 0.19, -0.42, -0.02)], 0.032, "iron", fore)
-    # рога, обломанный левый
-    hd = H["Head"]
-    for s, L in ((-1, 0.40), (1, 0.30)):
-        b = hd + vec(s * 0.13, 0.24, 0.06)
-        k.spike(b, b + vec(s * L * 0.75, L * 0.75, -L * 0.25), 0.055, "bone", "Head", bend=(s * 0.09, -0.04, -0.02), seg=5, n=6)
-    k.band(hd + vec(0, 0.03, -0.02), (0, 0.35, 1), 0.25, 0.25, 0.10, "iron", "Head", front=(0, 1, 0), thick=0.035, n=12)
 
 
 # ================================================================ Королевство
@@ -475,36 +425,6 @@ def temple_cavalry_2(k):
     halo(k, H["Spine"] + vec(0, 0.32, -0.19), "Spine", 0.16, 12, 0.12)
 
 
-def temple_cavalry_3(k):
-    """Небесный тигр: исполинский зверь, весь в нефритовых разломах, грива-солнце, кристаллы на хребте, копьё ци."""
-    k.recolor(jade_glow(np.array([0.55, 0.60, 0.66])))
-    k.grow({"Hips": (1.22, 1.06, 1.02), "Chest": (1.30, 1.12, 1.06), "MountHead": (1.12, 1.10, 1.10), "Spine": (1.12, 1.08, 1.12),
-            "FrontLeftUp": (1.25, 1, 1.25), "FrontRightUp": (1.25, 1, 1.25), "BackLeftUp": (1.2, 1, 1.2), "BackRightUp": (1.2, 1, 1.2)})
-    H = k.head
-    k.cracks("6dffd0", lambda p: np.clip(1.2 - np.maximum(p[:, 1] - 0.12, 0) * 9, 0, 1) * np.clip((p[:, 1] + 0.95) * 4, 0, 1), 0.38, 0.045)
-    temple_mount(k, 15, 0.30)
-    pauldrons(k, (0.12, 0.11, 0.13), "lacquer", "gold", 3, 0.15, lift=0.03, out=0.03, spike="glow")
-    halo(k, H["Spine"] + vec(0, 0.42, -0.24), "Spine", 0.27, 18, 0.24)
-    for i in range(5):  # нефритовые кристаллы на крупе
-        z = -0.02 - 0.12 * i
-        for s in (-1, 1):
-            b = H["Hips"] + vec(s * (0.10 + 0.03 * (i % 2)), 0.16 - 0.03 * i, z + 0.10)
-            L = (0.20, 0.30, 0.34, 0.27, 0.18)[i]
-            k.spike(b, b + vec(s * L * 0.45, L, -L * 0.5), 0.05, "glow", "Hips", n=5, seg=2)
-    for s, side in ((-1, "Right"), (1, "Left")):
-        b = H["Front" + side + "Up"] + vec(s * 0.10, 0.03, 0.02)
-        k.dome(b, (s, 0.4, 0.2), (0.15, 0.08, 0.16), "gold", "Front" + side + "Up", rim="jade", n=10, m=3)
-        k.spike(b + vec(s * 0.05, 0.03, 0), b + vec(s * 0.22, 0.17, 0), 0.05, "gold", "Front" + side + "Up")
-        for leg in ("Front", "Back"):
-            q = H[leg + side + "Low"]
-            k.band(q + vec(0, -0.10, 0.02), (0, 1, 0), 0.115, 0.125, 0.10, "gold", leg + side + "Low", thick=0.025, n=10)
-        # сабельные клыки
-        f = H["MountHead"] + vec(s * 0.055, -0.13, 0.33)
-        k.spike(f, f + vec(s * 0.01, -0.20, 0.01), 0.026, "bone", "MountHead", bend=(0, 0, 0.03), n=5, seg=3)
-    t = k.far((0, 1, 0), "RightHand") - vec(0, 0.20, 0)
-    k.spike(t, t + vec(-0.02, 0.42, 0.0), 0.075, "glow", "RightHand", n=4, squash=0.5)
-
-
 # ================================================================ Вольное Братство
 
 def cannon(k, at, d, L, r, bone):
@@ -597,62 +517,263 @@ def pirates_cavalry_2(k):
     pauldrons(k, (0.085, 0.07, 0.09), "iron", "brass", 2, 0.09, lift=0.02, out=0.02, spike="bone")
 
 
-def pirates_cavalry_3(k):
-    """Краб-крепость: багровый исполин с двумя бортовыми пушками, мачтой, чёрным парусом и фонарями."""
-    def paint(h, s, v, c):
-        shell = ((h < 0.13) & (s > 0.55) & (v > 0.3)).astype(float)
-        return np.where(shell[..., None] > 0, tint(c, shell, "8c1420", 0.92), c * 0.85)
-    k.recolor(paint)
-    k.grow({"Hips": (1.14, 1.12, 1.10), "ClawRightUp": (1.18, 1.15, 1.15), "ClawLeftUp": (1.18, 1.15, 1.15),
-            "ClawRightLow": (1.12, 1.12, 1.12), "ClawLeftLow": (1.12, 1.12, 1.12), "Spine": (1.05, 1.02, 1.05)})
-    H = k.head
-    k.cracks("ff8a2a", lambda p: ((p[:, 1] < 0.02) & (p[:, 1] > -0.75)) * 0.9, 0.34, 0.04)
-    crab_shell(k, 5, 0.29)
-    for s in (-1, 1):
-        cannon(k, H["Hips"] + vec(s * 0.42, 0.32, 0.06), (s * 0.10, 0.06, 1), 0.68, 0.115, "Hips")
-    # мачта с чёрным рваным парусом
-    b = H["Hips"] + vec(0, 0.20, -0.10)
-    t = b + vec(0, 1.50, -0.16)
-    k.rod(b, t, 0.05, "wood", "Hips", n=7, r2=0.03)
-    y1, y2 = lerp(b, t, 0.94), lerp(b, t, 0.40)
-    k.rod(y1 - vec(0.42, 0, 0), y1 + vec(0.42, 0, 0), 0.026, "wood", "Hips")
-    k.rod(y2 - vec(0.52, 0, 0), y2 + vec(0.52, 0, 0), 0.026, "wood", "Hips")
-    G = []
-    for i in range(6):
-        q = i / 5
-        c, w = lerp(y1, y2, q), lerp(0.40, 0.50, q)
-        G.append([c + vec(x * w, -0.06 * (j % 2) * (i == 5), -0.17 * np.sin(np.pi * q) * (1 - x * x) - 0.03) for j, x in enumerate(np.linspace(-1, 1, 8))])
-    k.sheet(G, "sail", "Hips")
-    # белый череп на парусе с обеих сторон
-    c = lerp(y1, y2, 0.45) + vec(0, 0, -0.18)
-    k.ball(c, (0.12, 0.12, 0.05), "bone", "Hips", n=9, m=5)
-    k.box(c + vec(0, -0.13, 0), (0.07, 0.05, 0.035), "bone", "Hips")
-    for z in (0.045, -0.045):
-        for s in (-1, 1):
-            k.ball(c + vec(s * 0.05, -0.01, z), (0.03, 0.035, 0.014), "ember", "Hips", n=6, m=3)
-    for s in (-1, 1):
-        k.spike(c + vec(s * 0.08, -0.17, 0), c + vec(s * 0.24, -0.27, 0), 0.025, "bone", "Hips", n=4, seg=1)
-        k.spike(c + vec(s * 0.10, 0.08, 0), c + vec(s * 0.24, 0.17, 0), 0.025, "bone", "Hips", n=4, seg=1)
-        lantern(k, y2 + vec(s * 0.52, -0.13, 0), 0.06, "Hips")
-    pauldrons(k, (0.095, 0.08, 0.10), "brass", "iron", 2, 0.11, lift=0.02, out=0.02, spike="bone")
+# ================================================================ Гиганты последних волн: тела из giant_sculpt.py, размеры в стадах
 
+RIDER = ("Spine", "Head", "RightArm", "RightForeArm", "RightHand", "LeftArm", "LeftForeArm", "LeftHand", "RiderLegR", "RiderLegL")
+
+
+def seat(k, rider, scale, at, share):
+    """Сажает всадника обычного бойца на вылепленного зверя: at — место его поясницы."""
+    o = Kit(rider, {})
+    k.adopt(rider, [b for b in RIDER if b in o.names], "Hips", scale, vec(*at) - o.head["Spine"] * scale, share)
+
+
+def leaf(k, at, d, L, w, face, mat, bone, thick=0.08):
+    """Перо: лист длиной L вдоль d с выпуклым стержнем, face — куда смотрит плоскость. Виден с двух сторон."""
+    at, d, n = vec(*at), unit(d), unit(face)
+    e = np.cross(d, n)
+    P = [at + e * w * x + d * L * y + n * thick * z for x, y, z in
+         ((-0.28, 0, 0), (-0.5, 0.5, 0), (-0.32, 0.88, 0), (0.05, 1, 0), (0.42, 0.8, 0), (0.5, 0.4, 0), (0.28, 0, 0), (0, 0, 1), (0, 0.55, 1))]
+    UV = [(0, 1), (0, 0.5), (0.2, 0.12), (0.5, 0), (0.8, 0.2), (1, 0.6), (1, 1), (0.5, 1), (0.5, 0.45)]
+    T = [(0, 7, 8), (0, 8, 1), (1, 8, 2), (2, 8, 3), (3, 8, 4), (4, 8, 5), (5, 8, 6), (6, 8, 7)]
+    k.put(P, UV, T, mat, bone, both=True)
+
+
+def saddle(k, at, half, mat, rim, y0):
+    """Седло: попона, лука, задник и подпруга вокруг брюха."""
+    at = vec(*at)
+    w, h, d = half
+    G = []
+    for z in np.linspace(d, -d, 5):
+        G.append([at + vec(np.sin(a) * w, np.cos(a) * h - h, z) for a in np.radians(np.linspace(-100, 100, 11))])
+    k.sheet(G, mat, "Hips")
+    for z in (d, -d):
+        for a, b in zip(np.radians(np.linspace(-100, 80, 10)), np.radians(np.linspace(-80, 100, 10))):
+            p, q = (at + vec(np.sin(t) * w, np.cos(t) * h - h, z) for t in (a, b))
+            k.rod(p, q, 0.09, rim, "Hips", n=5)
+    k.box(at + vec(0, 0.22, d * 0.86), (0.42, 0.34, 0.16), rim, "Hips")
+    k.box(at + vec(0, 0.32, -d * 0.92), (0.72, 0.52, 0.16), rim, "Hips")
+
+
+def midnight_cavalry_3(k):
+    """Сшитый исполин: железный молот вместо кисти, баки с зелёным огнём на горбу, скобы, болты, ремни и цепи."""
+    k.recolor(lambda h, s, v, c: np.where((v > 0.9)[..., None], c, lerp(c.mean(2, keepdims=True), c, 0.80) * 0.88))  # мертвеннее; глаза и клыки не гасим
+    H = k.head
+    # молот пришит к культе: обойма, заклёпки, било с шипами
+    fore, hand = H["RightForeArm"], H["RightHand"]
+    d = unit(hand - fore)
+    for q, r in ((0.55, 0.74), (0.88, 0.64)):
+        c = lerp(fore, hand, q)
+        k.band(c, d, r, r, 0.34, "iron", "RightForeArm", thick=0.13, n=10)
+        for a in np.arange(6) * np.pi / 3:
+            k.ball(c + vec(np.cos(a) * (r + 0.12), 0, np.sin(a) * (r + 0.12)), 0.10, "copper", "RightForeArm", n=5, m=3)
+    m = hand + vec(0, -1.35, 0.15)
+    k.rod(hand + vec(0, 0.35, -0.05), m, 0.42, "iron", "RightHand", n=8)
+    k.box(m, (0.92, 0.72, 1.35), "iron", "RightHand", taper=0.9)
+    for z in (-1.05, 1.05):
+        k.box(m + vec(0, -0.05, z), (0.99, 0.80, 0.16), "copper", "RightHand", taper=0.93)
+    for x in (-0.45, 0.45):
+        for y in (-0.32, 0.30):
+            for z in (-1, 1):
+                b = m + vec(x, y, z * 1.25)
+                k.spike(b, b + vec(x * 0.3, y * 0.3, z * 0.62), 0.20, "steel", "RightHand", n=5, seg=2)
+    k.spike(m + vec(-0.8, 0, 0), m + vec(-1.3, 0.0, 0), 0.30, "steel", "RightHand", n=5, seg=2)
+    # наплечник с рогами на живом плече, скобы на шве второго
+    a = H["RightArm"] + vec(-0.35, 0.45, 0)
+    k.dome(a, (-0.75, 0.75, 0), (1.18, 0.78, 1.22), "iron", "RightArm", rim="copper", n=11)
+    for f, L in ((-0.72, 1.0), (0.0, 1.5), (0.72, 1.1)):
+        b = a + vec(-0.42, 0.55, f)
+        k.spike(b, b + vec(-L * 0.62, L * 0.85, f * 0.5), 0.27, "bone", "RightArm", bend=(-0.14, -0.05, 0), n=6, seg=4)
+    for i in range(4):
+        t = np.radians(-60 + 40 * i)
+        c = k.near(H["LeftArm"] + vec(0.25, np.cos(t) * 1.6, np.sin(t) * 1.6), "LeftArm")
+        k.rod(c + vec(-0.32, 0.06, 0), c + vec(0.32, -0.10, 0), 0.085, "steel", "LeftArm", n=5)
+    # браслет с обрывком цепи на когтистой лапе
+    c = lerp(H["LeftForeArm"], H["LeftHand"], 0.72)
+    k.band(c, H["LeftHand"] - H["LeftForeArm"], 0.66, 0.66, 0.42, "iron", "LeftForeArm", thick=0.13, n=10)
+    k.chain([c + vec(0.70, -0.05, -0.1), c + vec(0.95, -0.75, -0.2), c + vec(0.85, -1.45, -0.1)], 0.13, "iron", "LeftForeArm")
+    # баки на горбу
+    for s, L in ((-1, 2.35), (1, 1.95)):
+        b = H["Spine"] + vec(s * 0.85, 2.85, -1.45)
+        t = b + vec(s * 0.35, L, -0.45)
+        k.rod(b, t, 0.42, "glow", "Spine", n=9)
+        for q in (0.0, 0.5, 1.0):
+            k.band(lerp(b, t, q), t - b, 0.44, 0.44, 0.22, "copper", "Spine", thick=0.09, n=9)
+        k.dome(t, t - b, (0.44, 0.34, 0.44), "iron", "Spine", n=9, m=3)
+        k.spike(t + unit(t - b) * 0.25, t + unit(t - b) * 0.85, 0.12, "copper", "Spine", n=5, seg=1)
+        k.chain([b + vec(0, 0.1, 0.35), b + vec(s * 0.2, 0.1, 0.9), H["Spine"] + vec(s * 1.35, 2.35, 0.35)], 0.11, "copper", "Spine")
+    k.box(H["Spine"] + vec(0, 2.25, -1.75), (1.25, 0.55, 0.42), "iron", "Spine")
+    # перевязь через грудь, пояс с пряжкой-черепом
+    for q in np.linspace(0, 1, 9):
+        p = lerp(vec(1.75, 2.75, 0.55), vec(-1.55, -0.65, 1.05), q)
+        n = k.near((p[0], p[1], 4.0), "Spine")
+        n = k.P[(np.abs(k.P[:, 0] - p[0]) < 0.35) & (np.abs(k.P[:, 1] - p[1]) < 0.35) & (k.dom("Spine") > 0.5)]
+        z = n[:, 2].max() if len(n) else 1.5
+        k.box(vec(p[0], p[1], z + 0.02), (0.30, 0.27, 0.10), "leather", "Spine", axis=unit(vec(3.3, 3.4, 0)))
+        if round(q * 8) % 2:
+            k.ball((p[0], p[1], z + 0.12), 0.11, "steel", "Spine", n=6, m=3)
+    k.band(vec(0, -1.40, -0.05), (0, 1, 0), 1.86, 1.52, 0.46, "leather", "Hips", thick=0.14, n=14)
+    b = vec(0, -1.40, 1.62)
+    k.ball(b, (0.36, 0.38, 0.26), "bone", "Hips", n=9, m=5)
+    k.box(b + vec(0, -0.36, 0.05), (0.21, 0.15, 0.14), "bone", "Hips")
+    for x in (-0.14, 0.14):
+        k.ball(b + vec(x, 0.0, 0.21), (0.095, 0.11, 0.06), "glow", "Hips", n=6, m=3)
+    # болты в висках и железная заплата на темени
+    hd = vec(-0.35, 3.65, 1.35)
+    for s in (-1, 1):
+        k.rod(hd + vec(s * 0.80, 0.35, -0.05), hd + vec(s * 1.30, 0.45, -0.05), 0.13, "steel", "Head", n=6)
+        k.rod(hd + vec(s * 1.25, 0.44, -0.05), hd + vec(s * 1.40, 0.47, -0.05), 0.24, "copper", "Head", n=6)
+    k.dome(hd + vec(0.28, 0.62, 0.1), (0.35, 0.9, 0.2), (0.62, 0.42, 0.62), "iron", "Head", rim="copper", cover=85, n=9, m=3)
+    for s, side in ((-1, "Right"), (1, "Left")):
+        k.band(vec(s * 1.27, -3.55, 0.0), (0, 1, 0), 0.80, 0.80, 0.42, "iron", side + "Leg", thick=0.12, n=10)
+
+
+def temple_cavalry_3(k):
+    """Всадник на драконе: нефритовые крылья с золотыми костями, оленьи рога, гребень, золотые наплечники и копьё ци."""
+    seat(k, k.rider, 5.0, (0, 1.42, -0.05), 0.30)
+    H = k.head
+    saddle(k, (0, 1.42, -0.15), (1.42, 1.15, 0.95), "cloth", "gold", 0)
+    # рога и усы
+    for s in (-1, 1):
+        b = vec(s * 0.42, 3.38, 3.95)
+        t = b + vec(s * 0.95, 1.75, -1.55)
+        k.spike(b, t, 0.20, "gold", "MountHead", bend=(s * 0.30, 0.10, -0.15), n=6, seg=6)
+        for q, L in ((0.35, 0.75), (0.62, 0.60)):
+            c = lerp(b, t, q) + vec(s * 0.30, 0.10, -0.15) * 4 * q * (1 - q)
+            k.spike(c, c + vec(s * L * 0.55, L * 0.75, L * 0.45), 0.12, "gold", "MountHead", n=5, seg=3)
+        w = [vec(s * 0.45, 2.95, 5.85), vec(s * 1.15, 3.05, 5.75), vec(s * 1.75, 2.55, 5.25), vec(s * 2.05, 1.85, 4.75), vec(s * 2.35, 1.75, 4.15)]
+        for i in range(4):
+            r = 0.10 - 0.02 * i
+            k.rod(w[i], w[i + 1], r, "gold", "MountHead", n=5, r2=r - 0.02)
+    # золотой налобник с нефритом
+    k.box((0, 3.42, 4.72), (0.30, 0.08, 0.42), "gold", "MountHead", axis=(0, 1, 0.25))
+    k.ball((0, 3.52, 4.70), (0.17, 0.12, 0.25), "glow", "MountHead", n=7, m=4)
+    # гребень по крупу и хвосту
+    for i, (y, z, L, bone) in enumerate(((1.10, -1.45, 0.95, "Hips"), (1.12, -2.05, 0.85, "Hips"), (0.78, -2.75, 0.75, "Tail"), (0.42, -3.35, 0.62, "Tail"), (0.42, -4.0, 0.5, "Tail"))):
+        k.spike((0, y - 0.1, z), (0, y + L, z - L * 0.75), 0.27, "gold" if i % 2 else "glow", bone, n=4, seg=2, squash=1.3)
+    # крылья: плечо, локоть, три пальца, перепонка между ними
+    for s, side in ((-1, "Right"), (1, "Left")):
+        w = "Wing" + side
+        root, elbow = H[w], vec(s * 2.25, 3.85, -1.45)
+        tips = [vec(s * 3.45, 6.55, -1.75), vec(s * 4.30, 4.95, -2.65), vec(s * 4.10, 2.85, -3.45), vec(s * 2.65, 1.25, -3.75)]
+        k.rod(root - vec(s * 0.3, 0.3, 0), elbow, 0.30, "gold", w, n=7, r2=0.20)
+        k.ball(elbow, 0.27, "gold", w, n=7, m=4)
+        k.spike(elbow, elbow + vec(s * 0.10, 0.85, 0.55), 0.20, "bone", w, n=5, seg=3)
+        for i, t in enumerate(tips):
+            k.spike(elbow, t + unit(t - elbow) * 0.35, 0.17 - 0.02 * i, "gold", w, bend=vec(s * 0.10, 0.22, 0), n=5, seg=4)
+        edge = tips + [root + vec(s * 0.15, -0.1, -1.35)]
+        for a, b in zip(edge, edge[1:]):
+            G = []
+            for r in np.linspace(0.06, 1, 5):
+                row = []
+                for q in np.linspace(0, 1, 5):
+                    p = lerp(elbow, lerp(a, b, q), r * (1 - 0.20 * np.sin(np.pi * q) * r))
+                    row.append(p + vec(s * 0.10, 0.22, 0) * 4 * r * (1 - r) + vec(0, 0, -0.28 * np.sin(np.pi * q) * r))
+                G.append(row)
+            k.sheet(G, "membrane", w)
+        # пластины на плечах и обручи на лапах
+        b = H["Front" + side + "Up"] + vec(s * 0.42, 0.15, 0.05)
+        k.dome(b, (s, 0.45, 0.2), (0.78, 0.42, 0.82), "gold", "Front" + side + "Up", rim="jade", n=10, m=3)
+        k.spike(b + vec(s * 0.28, 0.15, 0), b + vec(s * 1.05, 0.85, 0), 0.24, "gold", "Front" + side + "Up", n=5)
+        k.band((s * 1.43, -2.85, 1.70), (0, 1, -0.2), 0.50, 0.50, 0.42, "gold", "Front" + side + "Low", thick=0.12, n=10)
+        k.band((s * 1.39, -3.05, -2.03), (0, 1, -0.4), 0.44, 0.44, 0.36, "gold", "Back" + side + "Low", thick=0.12, n=10)
+    # монах: наплечники, нимб, копьё ци
+    pauldrons(k, (0.55, 0.5, 0.6), "lacquer", "gold", 3, 0.75, lift=0.15, out=0.15, spike="glow")
+    halo(k, H["Spine"] + vec(0, 1.95, -1.10), "Spine", 1.05, 16, 0.85)
+    t = k.far((0, 1, 0), "RightHand") - vec(0, 1.0, 0)
+    k.spike(t, t + vec(-0.08, 2.0, 0.0), 0.36, "glow", "RightHand", n=4, squash=0.5)
+
+
+def pirates_cavalry_3(k):
+    """Капитан на боевом попугае: крылья вразлёт, хохолок, стальной клюв и шпоры, седло с пушками и чёрным флагом."""
+    seat(k, k.rider, 5.3, (0, 1.62, -0.75), 0.30)
+    H = k.head
+    saddle(k, (0, 1.58, -0.70), (1.60, 1.30, 0.95), "cloth", "brass", 0)
+    for s, side in ((-1, "Right"), (1, "Left")):
+        w, tip = "Wing" + side, "Wing" + side + "Tip"
+        a, b = H[w], H[tip]
+        c = b + vec(s * 0.75, 1.15, -0.1)
+        back, out = vec(s * 0.58, -0.02, -0.80), vec(s * 0.56, 1.0, -0.25)
+        face = np.cross(unit(b - a), unit(back)) * s
+        k.rod(a - (b - a) * 0.15, b, 0.42, "red", w, n=7, r2=0.30)
+        k.rod(b, c, 0.30, "red", tip, n=7, r2=0.14)
+        # маховые синие, над ними жёлтые и красные кроющие
+        for i in range(6):
+            q = i / 5
+            leaf(k, lerp(a, b, 0.12 + 0.88 * q), lerp(back, back * 0.8 + out * 0.35, q), 2.75 + 0.35 * q, 0.80, face, "blue", w)
+        for i in range(6):
+            q = i / 5
+            leaf(k, lerp(b, c, q), lerp(back * 0.75 + out * 0.45, out, q ** 0.8), 2.75 - 0.45 * q, 0.72, face, "blue" if i % 2 else "navy", tip)
+        for i in range(5):
+            q = i / 4
+            for sgn in (1, -1):
+                leaf(k, lerp(a, b, 0.08 + 0.92 * q) + unit(face) * 0.13 * sgn, lerp(back, back * 0.8 + out * 0.35, q), 1.75, 0.85, face, "yellow", w)
+                leaf(k, lerp(a, b, 0.05 + 0.92 * q) + unit(face) * 0.24 * sgn, lerp(back, back * 0.8 + out * 0.35, q), 0.98, 0.85, face, "red", w)
+        for i in range(4):
+            q = i / 3
+            for sgn in (1, -1):
+                leaf(k, lerp(b, c, q) + unit(face) * 0.12 * sgn, lerp(back * 0.75 + out * 0.45, out, q), 1.35 - 0.25 * q, 0.70, face, "yellow", tip)
+        # стальные поножи со шпорами
+        L = "Leg" + side + "Low"
+        k.band((s * 1.12, -3.15, -0.22), (0, 1, 0.2), 0.42, 0.42, 1.0, "iron", L, thick=0.10, n=9)
+        for y in (-2.85, -3.4):
+            k.spike((s * 1.12, y, 0.15), (s * 1.12, y + 0.25, 1.0), 0.17, "steel", L, n=5, seg=2)
+        k.spike((s * 1.12, -3.0, -0.6), (s * 1.12, -2.75, -1.45), 0.18, "steel", L, n=5, seg=3)
+        cannon(k, (s * 1.55, 0.55, -1.75), (s * 0.12, 0.10, 1), 1.9, 0.33, "Hips")
+        lantern(k, (s * 1.0, 1.35, -2.25), 0.24, "Hips")
+    # хвост веером
+    for i, x in enumerate((-0.62, 0.62, -0.42, 0.42, -0.2, 0.2, 0)):
+        L = 2.6 + 0.42 * i
+        leaf(k, (x * 0.55, 0.15 + 0.03 * i, -2.3), (x * 0.55, 0.12 - 0.03 * i, -1), L, 0.72, (0, 1, 0.1), ("blue", "blue", "yellow", "yellow", "red", "red", "red")[i], "Tail", thick=0.07)
+    # хохолок
+    for i in range(5):
+        for s in ((-1, 1) if i else (0,)):
+            b = vec(s * 0.16 * i, 3.32 - 0.05 * i, 2.55 - 0.18 * i)
+            leaf(k, b, (s * 0.16 * i, 1.0, -0.75 - 0.12 * i), 1.75 - 0.18 * i, 0.42, (1, 0, 0.25 * s), "yellow" if i % 2 else "red", "MountHead", thick=0.06)
+    # стальная накладка на клюв и ошейник с шипами
+    k.dome((0, 3.02, 3.52), (0, 0.75, 0.65), (0.50, 0.24, 0.66), "iron", "MountHead", rim="brass", cover=80, n=9, m=3)
+    k.spike((0, 3.12, 3.62), (0, 3.85, 4.15), 0.19, "steel", "MountHead", n=5, seg=3)
+    c, d = vec(0, 1.35, 1.62), unit((0, 0.75, 0.62))
+    k.band(c, d, 1.16, 1.16, 0.42, "leather", "Neck", thick=0.14, n=14)
+    F = np.cross(d, (1, 0, 0))
+    for i in range(9):
+        a = np.radians(-100 + 25 * i)
+        r = vec(1, 0, 0) * np.sin(a) - F * np.cos(a) * np.sign(F[2]) * -1
+        k.spike(c + r * 1.2, c + r * 1.85, 0.17, "steel", "Neck", n=5, seg=2)
+    # чёрный флаг с черепом за спиной
+    b = vec(0.0, 1.7, -1.95)
+    t = b + vec(0, 4.6, -0.55)
+    k.rod(b, t, 0.11, "wood", "Hips", n=6, r2=0.07)
+    k.spike(t, t + vec(0, 0.55, -0.05), 0.15, "brass", "Hips", n=5, seg=1)
+    G = []
+    for i in range(5):
+        q = i / 4
+        G.append([lerp(t, b, 0.03 + 0.40 * q) + vec(0.10 * np.sin(j * 1.3 + q), -0.10 * j * q - 0.18 * (j % 2) * (i == 4), -0.42 * j) for j in range(6)])
+    k.sheet(G, "sail", "Hips")
+    c = lerp(t, b, 0.21) + vec(0.05, -0.08, -1.0)
+    k.ball(c, (0.16, 0.40, 0.40), "bone", "Hips", n=8, m=5)
+    k.box(c + vec(0, -0.42, 0), (0.12, 0.17, 0.24), "bone", "Hips")
+    pauldrons(k, (0.5, 0.42, 0.53), "brass", "iron", 2, 0.6, lift=0.1, out=0.1, spike="bone")
 
 
 MIDNIGHT = {"iron": ("metal", "4b5160"), "steel": ("metal", "9aa3b2"), "copper": ("metal", "b8723a"), "bone": ("bone", "d9cdaa"),
-            "glow": ("glow", "5dff8e"), "ice": ("glow", "8ff5ea")}
+            "glow": ("glow", "5dff8e"), "ice": ("glow", "8ff5ea"), "leather": ("wood", "4a3326")}
 KINGDOM = {"steel": ("metal", "8d97a8"), "black": ("metal", "363c4a"), "gold": ("metal", "d9a032"), "feather": ("cloth", "efe9da"),
            "crest": ("cloth", "a81f2b"), "cloth": ("cloth", "8a1c26"), "bone": ("bone", "d9cdaa"), "glow": ("glow", "ffb53a")}
 TEMPLE = {"gold": ("metal", "d8a23c"), "lacquer": ("metal", "a32a26"), "jade": ("metal", "3f9c80"), "glow": ("glow", "5dffcb"),
-          "bone": ("bone", "efe6cc")}
+          "bone": ("bone", "efe6cc"), "cloth": ("cloth", "8f2a24"), "membrane": ("cloth", "2fa88c")}
 PIRATES = {"iron": ("metal", "474d58"), "steel": ("metal", "9aa3b2"), "brass": ("metal", "c9923a"), "bone": ("bone", "e0d3ae"),
            "wood": ("wood", "6e4a2c"), "sail": ("cloth", "23232b"), "crimson": ("cloth", "a3202c"), "ember": ("glow", "ff9a2e")}
+PARROT = {n: PIRATES[n] for n in ("iron", "steel", "brass", "bone", "wood", "sail", "ember")}
+PARROT.update(leather=("wood", "4a3326"), cloth=("cloth", "2b2f45"), red=("cloth", "cf2a22"), yellow=("cloth", "f0b429"), blue=("cloth", "2468cc"),
+              navy=("cloth", "18407f"))
 
-# имя: (материалы, рецепт, рост тела в игре при ранге I)
+# имя: (материалы, рецепт, рост тела в игре при ранге I или имя тела из giant_sculpt.py: оно уже в стадах)
 UNITS = {
     "Midnight_Spear_2": (MIDNIGHT, midnight_spear_2, 6.4),
     "Midnight_Archer_2": (MIDNIGHT, midnight_archer_2, 6.4),
     "Midnight_Cavalry_2": (MIDNIGHT, midnight_cavalry_2, 8.0),
-    "Midnight_Cavalry_3": (MIDNIGHT, midnight_cavalry_3, 8.3),
+    "Midnight_Cavalry_3": (MIDNIGHT, midnight_cavalry_3, "stitched"),
     "Kingdom_Spear_2": (KINGDOM, kingdom_spear_2, 6.7),
     "Kingdom_Archer_2": (KINGDOM, kingdom_archer_2, 6.5),
     "Kingdom_Cavalry": ({"plate": ("metal", "8c8b86")}, kingdom_cavalry, None),  # рост как у всех обычных бойцов, в список не пишется
@@ -661,12 +782,16 @@ UNITS = {
     "Temple_Spear_2": (TEMPLE, temple_spear_2, 7.0),
     "Temple_Archer_2": (TEMPLE, temple_archer_2, 6.4),
     "Temple_Cavalry_2": (TEMPLE, temple_cavalry_2, 8.4),
-    "Temple_Cavalry_3": (TEMPLE, temple_cavalry_3, 10.0),
+    "Temple_Cavalry_3": (TEMPLE, temple_cavalry_3, "dragon"),
     "Pirates_Spear_2": (PIRATES, pirates_spear_2, 6.5),
     "Pirates_Archer_2": (PIRATES, pirates_archer_2, 6.5),
     "Pirates_Cavalry_2": (PIRATES, pirates_cavalry_2, 7.8),
-    "Pirates_Cavalry_3": (PIRATES, pirates_cavalry_3, 8.6),
+    "Pirates_Cavalry_3": (PARROT, pirates_cavalry_3, "parrot"),
 }
+
+
+# вылепленные тела чуть крупнее, чем лепились
+GROW = {"Midnight_Cavalry_3": 1.05, "Temple_Cavalry_3": 1.04}
 
 
 def main():
@@ -675,6 +800,8 @@ def main():
     ap.add_argument("--units", required=True, help="для бойцов без скелета (банши)")
     ap.add_argument("--out", required=True)
     ap.add_argument("--only", default="")
+    ap.add_argument("--cache", default="/tmp/giant_sculpt", help="вылепленные тела гигантов: лепка идёт минуту-две, поэтому хранится")
+    ap.add_argument("--rough", type=float, default=1.0, help="крупнее воксель: быстрый черновик")
     a = ap.parse_args()
     path = os.path.join(HERE, "elite.json")
     items = {i["name"]: i for i in json.load(open(path, encoding="utf8"))["items"]} if os.path.exists(path) else {}
@@ -685,13 +812,15 @@ def main():
         src = os.path.join(a.rigs, base, "model.glb")
         if not os.path.exists(src):
             src = os.path.join(a.units, base, "model.glb")
-        k = Kit(src, mats, seed=len(name))
+        own = isinstance(size, str)
+        k = Kit(sculpt(size, a.cache, rough=a.rough) if own else src, mats, seed=len(name))
+        k.rider = src
         fn(k)
         k.save(os.path.join(a.out, name, "model.glb"))
         body = np.ptp(k.P[:, 1])
         items[name] = {"name": name}
         if size:
-            items[name]["height"] = round(size * k.height() / body, 2)
+            items[name]["height"] = round(k.height() * GROW.get(name, 1) if own else size * k.height() / body, 2)
         print("%-20s %5d треугольников, рост %s" % (name, k.tris(), items[name].get("height", "обычный")))
     with open(path, "w", encoding="utf8") as f:
         json.dump({"comment": "Элита и гиганты поздних волн: делает elite_units.py из обычных бойцов. height — рост с рогами и шипами, стады",

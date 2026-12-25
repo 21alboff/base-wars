@@ -21,6 +21,9 @@ for _, level in ipairs(LEVELS) do
 			local actors, fx = {}, {}
 			for i, s in ipairs(frame.actors) do
 				local kind = RACES[s.side == "us" and 1 or 2] .. "_" .. s.cls
+				local look = s.cls ~= "Tower" and cast.look[s.side] or 1
+				local name = kind .. (look > 1 and "_" .. look or "")
+				kind = Skeleton.Styles[name] and name or kind -- у гиганта со своим телом свои движения
 				local at = CFrame.new(s.x, 0, s.z)
 				local bones, body = {}, CFrame.new()
 				if s.cls == "Tower" then
@@ -36,8 +39,6 @@ for _, level in ipairs(LEVELS) do
 					end
 				end
 				local def = Config.Classes[s.cls]
-				local look = s.cls ~= "Tower" and cast.look[s.side] or 1
-				local name = kind .. (look > 1 and "_" .. look or "")
 				table.insert(actors, string.format('{"kind":"%s","h":%s,"at":%s,"body":%s,"bones":{%s},"fade":%s}', name,
 					num(def and (HEIGHTS[name] or def.size[2] * 1.12) or 10), matrix(at), matrix(body), table.concat(bones, ","), num(Stage.ghost(kind, s.die))))
 			end
