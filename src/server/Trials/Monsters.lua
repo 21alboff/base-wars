@@ -863,6 +863,31 @@ end
 
 local SWEEP_BACK = 1 -- удар по дуге достаёт и чуть позади великана, метка это показывает
 
+-- Очередь ударов стаи: попадания по одному герою разведены на m.spread секунд (TrialRules.Levels), иначе от двух
+-- ударов сразу не увернуться (отчёт dot 278). Кабан занимает весь разбег. Очередь не хранится: смотрим, кто замахнулся
+-- сейчас, поэтому отменённый удар и погибший волк её не держат. Возвращает, когда можно начать замах, или nil — уже сейчас.
+local function waitTurn(m, now, hero)
+	if not m.spread or m.raging then
+		return nil
+	end
+	local spec = m.spec
+	local sweep = spec.sweepEvery and (m.attacks + 1) % spec.sweepEvery == 0
+	local lead = sweep and spec.sweepWindup or spec.windup
+	local from = now + lead
+	local till = from + (spec.behavior == "charge" and spec.dashTime or 0)
+	local free = nil
+	for _, o in ipairs(m.pack) do
+		if o ~= m and o.target == hero.player and (o.windupUntil or o.dashUntil) and Monsters.alive(o) then
+			local first = o.windupUntil or now
+			local last = o.dashUntil or o.windupUntil + (o.spec.behavior == "charge" and o.spec.dashTime or 0)
+			if from < last + m.spread - 1e-6 and till > first - m.spread + 1e-6 then
+				free = math.max(free or 0, last + m.spread - lead)
+			end
+		end
+	end
+	return free
+end
+
 local function startAttack(m, now, hero)
 	local spec = m.spec
 	local pos = m.root.Position
@@ -1136,7 +1161,13 @@ function Monsters.think(m, now, heroes, api)
 		prowl(m, now, hero, dist > 0.1 and -toHero.Unit or Vector3.xAxis, dist)
 		return
 	end
-	if dist <= spec.range and now >= m.nextAttack then
+	local ready = dist <= spec.range and now >= m.nextAttack
+	local turn = ready and waitTurn(m, now, hero)
+	if turn then
+		m.nextAttack = math.max(turn, now + 0.05) -- до своей очереди кружит, а не стоит
+		ready = false
+	end
+	if ready then
 		startAttack(m, now, hero)
 	elseif spec.behavior == "charge" and dist <= spec.range and dist >= ROOM.boar - 1.5 then
 		juke(m, now, hero, -toHero.Unit, dist)

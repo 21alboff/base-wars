@@ -4663,6 +4663,47 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			M.think(boar, boar.dashUntil + 0.01, { hero("a", 60) }, api)
 			check("полоса кабана лежит до конца разбега", drawn and kept and boar.dashUntil == nil and boar.telegraph == nil)
 			M.destroy(boar)
+			do -- очередь стаи: попадания по одному герою не ближе полсекунды, разным героям очередь не мешает
+				local pack = {}
+				for i = 1, 4 do
+					hits = {}
+					local m = M.spawn(i <= 2 and "WolfLeader" or "Wolf", Vector3.new(i, 110, 1500), 110, workspace, pack, 0, 1000)
+					m.nextAttack, m.asleep, m.spread, m.arcUntil = 0, false, 0.5, 0
+					table.insert(pack, m)
+				end
+				local at, now, one = {}, os.clock() + 5, { hero("a", 2) }
+				local count = { damageHero = function() table.insert(at, now) end, broadcast = function() end }
+				for _ = 1, 300 do
+					now += 0.1
+					for _, m in ipairs(pack) do
+						M.think(m, now, one, count)
+					end
+				end
+				local gap = math.huge
+				for i = 2, #at do
+					gap = math.min(gap, at[i] - at[i - 1])
+				end
+				check(string.format("стая бьёт по очереди: %d ударов за 30 с, ближайшие через %.1f с", #at, gap), #at >= 20 and gap > 0.39)
+				local x, y = pack[1], pack[2]
+				for _, m in ipairs(pack) do
+					m.windupUntil, m.nextAttack, m.retreatUntil, m.stunUntil = nil, 0, 0, 0
+				end
+				now += 10
+				x.target, y.target = "a", "b"
+				M.think(x, now, { hero("a", 1), hero("b", 2) }, count)
+				M.think(y, now, { hero("a", 1), hero("b", 2) }, count)
+				check("разных героев кусают одновременно", x.windupUntil ~= nil and y.windupUntil ~= nil)
+				local z = pack[3]
+				z.target = "a"
+				M.think(z, now, { hero("a", 1), hero("b", 2) }, count)
+				local waited = z.windupUntil == nil and z.nextAttack > now
+				M.destroy(x)
+				M.think(z, z.nextAttack, { hero("a", 1), hero("b", 2) }, count)
+				check("погибший не держит очередь", waited and z.windupUntil ~= nil)
+				for _, m in ipairs(pack) do
+					M.destroy(m)
+				end
+			end
 			local wolf = beast("Wolf")
 			t = os.clock() + 5
 			M.think(wolf, t, { hero("a", 2), hero("b", 3) }, api)
