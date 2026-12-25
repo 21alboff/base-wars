@@ -2699,6 +2699,15 @@ if SCENARIO == "lobby" then
 				local ok2, len2, under2, touched = dash(flat[1], flat[2], 0, 1)
 				check(string.format("на ровном месте рывок полный (%.1f) и задел героя на пути", len2),
 					ok2 and len2 > 20 and under2 < 1.5 and touched)
+				local thrown = nil -- отброс героя: по ходу разбега (здесь +Z), а не навстречу кабану
+				for n = #__FIRED, 1, -1 do
+					local f = __FIRED[n]
+					if f.remote == "Knock" and f.data and f.data.velocity then
+						thrown = f.data.velocity
+						break
+					end
+				end
+				check("кабан лагеря отбрасывает по ходу разбега", thrown ~= nil and thrown.Z > math.abs(thrown.X))
 			end
 			-- пинг: кабан на сервере уже пробежал мимо, а игрок видел его рядом
 			local base = boar.root.Position
@@ -4713,7 +4722,40 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			t = boar.windupUntil + 0.01
 			M.think(boar, t, { hero("a", 6) }, api)
 			local kept = boar.dashUntil ~= nil and boar.telegraph ~= nil
-			M.think(boar, boar.dashUntil + 0.01, { hero("a", 60) }, api)
+			M.think(boar, boar.dashUntil + 0.11, { hero("a", 60) }, api)
+			do -- герой стоит в полосе: урон приходит при касании, отбрасывает вперёд по ходу разбега
+				local worst, back = 0, 0
+				for far = 6, 17, 1.5 do
+					local b = beast("Boar")
+					local at, gap = os.clock() + 5, nil
+					local one = { hero("a", far) }
+					local was = 0 -- где кабан был шаг назад: там его видит игрок
+					local reply = { broadcast = function() end, damageHero = function(_, _, _, from)
+						gap = far - 3 - was
+						back += (one[1].root.Position - from):Dot(b.dashDir) <= 0 and 1 or 0
+						return "hit"
+					end }
+					M.think(b, at, one, reply)
+					at = b.windupUntil + 0.01
+					M.think(b, at, one, reply)
+					local ran = 0
+					for _ = 1, 7 do
+						at += 0.1
+						was = ran
+						if at <= b.dashUntil + 0.001 then
+							ran += 5.5
+							b.root.CFrame = b.root.CFrame + b.dashDir * 5.5
+						end
+						M.think(b, at, one, reply)
+						if not b.dashUntil then
+							break
+						end
+					end
+					worst = math.max(worst, gap or 99)
+					M.destroy(b)
+				end
+				check(string.format("кабан: урон при касании (до морды не больше %.1f), отбрасывает вперёд", worst), worst < 1 and back == 0)
+			end
 			do -- увернулся на разбеге: кабан оглушён надолго, как при промахе
 				local function dash(answer)
 					local b = beast("Boar")
@@ -4724,8 +4766,9 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 					M.think(b, at, { hero("a", 6) }, reply)
 					b.root.CFrame = b.root.CFrame + b.dashDir * 8
 					M.think(b, at + 0.1, { hero("a", 6) }, reply)
+					M.think(b, at + 0.2, { hero("a", 6) }, reply)
 					local touched = next(b.dashHit) ~= nil
-					at = b.dashUntil + 0.01
+					at = b.dashUntil + 0.11
 					M.think(b, at, { hero("a", 6) }, reply)
 					local long = b.stunUntil - at
 					M.destroy(b)

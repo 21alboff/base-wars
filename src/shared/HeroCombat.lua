@@ -187,6 +187,23 @@ function HeroCombat.new(Config)
 		return speed * time + C.DASH_NOSE
 	end
 
+	-- Игрок видит кабана там, где тот был на сервере DASH_SEEN секунд назад: движок сглаживает чужое движение. Попадание
+	-- считаем по видимому месту, иначе урон приходит за 5–8 стадов до касания (проверка в Studio, f99a048).
+	-- Сам урон идёт к игроку столько же, сколько и картинка, поэтому пинг сюда не входит.
+	-- trail — { { t, done } } с начала разбега, done — сколько кабан уже пробежал к моменту now.
+	C.DASH_SEEN = 0.1
+	function C.dashSeen(trail, now, done)
+		table.insert(trail, { t = now, done = done })
+		local at = now - C.DASH_SEEN
+		for i = #trail - 1, 1, -1 do
+			local a, b = trail[i], trail[i + 1]
+			if a.t <= at then
+				return a.done + (b.done - a.done) * math.min(1, (at - a.t) / math.max(b.t - a.t, 1e-6))
+			end
+		end
+		return 0
+	end
+
 	-- (dx, dz) — место от начала полосы, dy — разница высоты с кабаном, (lx, lz) — направление полосы,
 	-- from..to — путь кабана вдоль неё за этот шаг (отрезок, а не точка: за 0,1 с он пробегает 5,5 стада),
 	-- len — длина полосы.

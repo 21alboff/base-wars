@@ -1004,7 +1004,7 @@ local function hitHero(c, target, damage, extra)
 		return
 	end
 	local knock = extra.knock or c.spec.knock
-	api.damageHero(target, damage, c.model, c.root.Position, {
+	api.damageHero(target, damage, c.model, extra.from or c.root.Position, { -- from: откуда пришёл удар, туда и отбросит
 		kind = knock == "strong" and "heavy" or "light",
 		knock = knock,
 		stun = extra.stun,
@@ -1172,6 +1172,7 @@ local function finishAttack(c, now, list)
 		c.dashPace = c.dashRun / time -- совсем короткий рывок медленнее, но не дальше склона
 		c.dashUntil = now + time
 		c.dashHit = {}
+		c.dashNow, c.dashSeen = 0, { { t = now, done = 0 } }
 		if c.dashRun >= 1 then
 			c.dashPush = push(c, dashVelocity(c), time)
 		end
@@ -1252,14 +1253,16 @@ local function think(c, now, list)
 	-- Разбег кабана: кого задел — того отбросило; после разбега кабан оглушён
 	if c.dashUntil then
 		local dir = c.dashDir
-		local done = math.max(c.dashDone, (pos - c.dashFrom):Dot(dir))
+		c.dashNow = math.max(c.dashNow, (pos - c.dashFrom):Dot(dir))
+		local done = math.max(c.dashDone, Combat.dashSeen(c.dashSeen, now, c.dashNow))
 		for _, h in ipairs(list) do
 			local d = h.root.Position - c.dashFrom
 			if not c.dashHit[h.player]
 				and Combat.inDash(d.X, d.Z, h.root.Position.Y - pos.Y, dir.X, dir.Z, c.dashDone, done, c.dashLen)
 				and Sight.clear(pos, h.root.Position, { c.model, h.character }, nil) then
 				c.dashHit[h.player] = true
-				hitHero(c, h.player, spec.damage)
+				-- отбрасывает по ходу разбега: сам кабан на сервере героя мог уже проскочить
+				hitHero(c, h.player, spec.damage, { from = c.dashFrom - dir * 3 })
 			end
 		end
 		c.dashDone = done
@@ -1267,9 +1270,11 @@ local function think(c, now, list)
 			c.dashPush.VectorVelocity = dashVelocity(c)
 		end
 		if now >= c.dashUntil then
-			c.dashUntil = nil
 			c.dashPush = nil
 			c.root.AssemblyLinearVelocity = Vector3.zero -- встал: разгон не подбрасывает его на склоне
+		end
+		if now >= c.dashUntil + Combat.DASH_SEEN then
+			c.dashUntil = nil
 			c.stunUntil = now + spec.stun
 			signal(c, "StunUntil", workspace:GetServerTimeNow() + spec.stun)
 			api.broadcastHit(nil, c.model, pos, 0, "stun")

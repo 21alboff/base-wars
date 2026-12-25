@@ -699,8 +699,9 @@ end
 -- api: { damageHero(player, amount, model, fromPos, opts), broadcast(model, position, label) }
 local shoved = setmetatable({}, { __mode = "k" }) -- [корень героя] = до какого времени его несёт от удара
 local SHOVED = Config.Hero.knock.duration + 0.3 -- отброс и запас на пинг: толчок живёт на клиенте
-local function hitHero(m, hero, damage, api)
-	local result = api.damageHero(hero.player, math.max(1, math.floor(damage + 0.5)), m.model, m.root.Position, {
+-- from — откуда пришёл удар: от этого места героя отбросит. Без него — от самого существа
+local function hitHero(m, hero, damage, api, from)
+	local result = api.damageHero(hero.player, math.max(1, math.floor(damage + 0.5)), m.model, from or m.root.Position, {
 		kind = m.spec.knock == "strong" and "heavy" or "light",
 		knock = m.spec.knock,
 	})
@@ -1049,6 +1050,7 @@ local function finishAttack(m, now, hero, heroes, api)
 		m.dashUntil = now + spec.dashTime
 		show(m, "DashUntil", workspace:GetServerTimeNow() + spec.dashTime)
 		m.dashHit, m.gored = {}, false
+		m.dashNow, m.dashSeen = 0, { { t = now, done = 0 } }
 		push(m, m.dashDir * spec.dashSpeed, spec.dashTime)
 	elseif spec.behavior == "slam" then
 		for _, h in ipairs(heroes) do
@@ -1148,16 +1150,18 @@ function Monsters.think(m, now, heroes, api)
 	-- Разбег кабана
 	if m.dashUntil then
 		local dir = m.dashDir
-		local done = math.max(m.dashDone, (pos - m.dashFrom):Dot(dir))
+		m.dashNow = math.max(m.dashNow, (pos - m.dashFrom):Dot(dir))
+		local done = math.max(m.dashDone, Combat.dashSeen(m.dashSeen, now, m.dashNow))
 		for _, h in ipairs(heroes) do
 			local d = h.root.Position - m.dashFrom
 			if not m.dashHit[h.player] and Combat.inDash(d.X, d.Z, h.root.Position.Y - pos.Y, dir.X, dir.Z, m.dashDone, done, m.dashLen) then
 				m.dashHit[h.player] = true
-				m.gored = hitHero(m, h, spec.damage, api) or m.gored
+				-- отбрасывает по ходу разбега: сам кабан на сервере героя мог уже проскочить
+				m.gored = hitHero(m, h, spec.damage, api, m.dashFrom - dir * 3) or m.gored
 			end
 		end
 		m.dashDone = done
-		if now >= m.dashUntil then
+		if now >= m.dashUntil + Combat.DASH_SEEN then
 			m.dashUntil = nil
 			clearTelegraph(m)
 			-- Промахнулся или герой увернулся — оглушён надолго; попал — встаёт быстро
