@@ -4,14 +4,14 @@
                                                                                       8 — высота середины каркаса (RootHeight)
     python3 tools/hdcloud/boss_clips.py clips ФАЙЛ.blend minotaur                     src/client/BossClipData/minotaur.lua
 
-Нужен Python с модулем bpy (pip install bpy). В файле одна арматура; в игру идут только кости с галочкой Deform, ручки
+Нужен Python с модулями bpy, pygltflib и Pillow (pip install bpy pygltflib Pillow). В файле одна арматура; в игру идут только кости с галочкой Deform, ручки
 и вспомогательные кости остаются в Blender. Каждое действие (Action) — отдельный клип под своим именем.
 Действие с именем Face… — лицо, второй слой поверх тела: в клип идут только кости, у которых в нём есть ключи.
 
 Поворот кости пишется в осях игры (перёд −Z, правый бок +X, верх +Y) относительно родителя, как Motor6D.Transform.
 Лишние кадры выброшены: остаются те, без которых поза ушла бы дальше TOL.
 """
-import math, os, re, sys
+import io, math, os, re, sys
 
 import bpy
 from mathutils import Matrix, Quaternion, Vector
@@ -77,6 +77,8 @@ def model(path, name, middle, out):
     os.makedirs(d, exist_ok=True)
     bpy.ops.export_scene.gltf(filepath=os.path.join(d, "model.glb"), use_selection=True, export_def_bones=True, export_animations=False,
                               export_yup=True, export_image_format="AUTO", export_influence_nb=4)
+    one_mesh(os.path.join(d, "model.glb"))
+    no_glow(os.path.join(d, "model.glb"))
     size, mid = hi - lo, (hi + lo) / 2 - Vector((0, float(middle), 0))
     row = '\t["%s"] = { size = { %.3f, %.3f, %.3f }, center = { %.3f, %.3f, %.3f } },\n' % (name, *size, *mid)
     text = open(SHAPES, encoding="utf-8").read()
@@ -84,6 +86,154 @@ def model(path, name, middle, out):
     text = old.sub(row, text) if old.search(text) else re.sub(r"\n}\s*$", "\n" + row + "}\n", text)
     open(SHAPES, "w", encoding="utf-8").write(text)
     print(row.strip(), len(bones), "костей", sum(len(p.vertices) - 2 for o in meshes for p in o.data.polygons), "треугольников")
+
+
+def one_mesh(path, share=0.78):
+    """Две детали на общем скелете → одна, с общей картинкой: Roblox не обязан сгибать вторую теми же костями.
+    Первая (тело) занимает share ширины картинки, вторая (оружие) — остальное."""
+    import numpy as np
+    import pygltflib as gl
+    from PIL import Image
+    g = gl.GLTF2().load(path)
+    if len(g.meshes) == 1:
+        return
+    prims = [m.primitives[0] for m in g.meshes]
+    prims.sort(key=lambda p: -g.accessors[p.attributes.POSITION].count)
+    assert len(prims) == 2 and len(g.skins) == 1, "one_mesh умеет ровно две детали на одном скелете"
+    blob = g.binary_blob()
+    kinds = {5126: np.float32, 5123: np.uint16, 5121: np.uint8, 5125: np.uint32}
+    wide = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}
+
+    def read(i):
+        a = g.accessors[i]
+        v = g.bufferViews[a.bufferView]
+        n = wide[a.type]
+        return np.frombuffer(blob, kinds[a.componentType], a.count * n, (v.byteOffset or 0) + (a.byteOffset or 0)).reshape(-1, n)
+
+    out, views, accs = bytearray(), [], []
+
+    def put(data, target=None):
+        while len(out) % 4:
+            out.append(0)
+        views.append(gl.BufferView(buffer=0, byteOffset=len(out), byteLength=len(data), target=target))
+        out.extend(data)
+        return len(views) - 1
+
+    def array(a, kind, target=None):
+        code = next(k for k, v in kinds.items() if v == a.dtype.type)
+        more = {"min": a.min(0).tolist(), "max": a.max(0).tolist()} if kind == "VEC3" else {}
+        accs.append(gl.Accessor(bufferView=put(a.tobytes(), target), componentType=code, count=len(a), type=kind, **more))
+        return len(accs) - 1
+
+    first = g.accessors[prims[0].attributes.POSITION].count
+    joined = {}
+    for key, kind in (("POSITION", "VEC3"), ("NORMAL", "VEC3"), ("TEXCOORD_0", "VEC2"), ("JOINTS_0", "VEC4"), ("WEIGHTS_0", "VEC4")):
+        pair = [read(getattr(p.attributes, key)).copy() for p in prims]
+        if key == "TEXCOORD_0":
+            pair = [a.clip(0, 1) for a in pair]
+            pair[0][:, 0] *= share
+            pair[1][:, 0] = share + pair[1][:, 0] * (1 - share)
+        joined[key] = array(np.concatenate(pair), kind, 34962)
+    faces = array(np.concatenate([read(prims[0].indices).astype(np.uint32), read(prims[1].indices).astype(np.uint32) + first]), "SCALAR", 34963)
+    binds = array(read(g.skins[0].inverseBindMatrices).copy(), "MAT4")
+
+    def picture(tex, blank):
+        if tex is None:
+            return Image.new("RGB", (4, 4), blank)
+        v = g.bufferViews[g.images[g.textures[tex.index].source].bufferView]
+        return Image.open(io.BytesIO(blob[(v.byteOffset or 0):(v.byteOffset or 0) + v.byteLength])).convert("RGB")
+
+    mats = [g.materials[p.material] for p in prims]
+    images = []
+    for get, blank in ((lambda m: m.pbrMetallicRoughness.baseColorTexture, (128, 128, 128)), (lambda m: m.normalTexture, (128, 128, 255)),
+                       (lambda m: m.pbrMetallicRoughness.metallicRoughnessTexture, (0, 200, 0)), (lambda m: m.emissiveTexture, (0, 0, 0))):
+        if not any(get(m) for m in mats):
+            images.append(None)
+            continue
+        two = [picture(get(m), blank) for m in mats]
+        side = max(two[0].height, two[1].height)
+        cut = round(side * share)
+        sheet = Image.new("RGB", (side, side))
+        sheet.paste(two[0].resize((cut, side), Image.LANCZOS), (0, 0))
+        sheet.paste(two[1].resize((side - cut, side), Image.LANCZOS), (cut, 0))
+        f = io.BytesIO()
+        sheet.save(f, "JPEG", quality=92)
+        images.append(put(f.getvalue()))
+    g.images, g.textures = [], []
+
+    def texture(view, kind=gl.TextureInfo):
+        if view is None:
+            return None
+        g.images.append(gl.Image(bufferView=view, mimeType="image/jpeg"))
+        g.textures.append(gl.Texture(source=len(g.images) - 1, sampler=0 if g.samplers else None))
+        return kind(index=len(g.textures) - 1)
+
+    m = mats[0]
+    m.pbrMetallicRoughness.baseColorTexture, m.normalTexture = texture(images[0]), texture(images[1], gl.NormalMaterialTexture)
+    m.pbrMetallicRoughness.metallicRoughnessTexture, m.emissiveTexture = texture(images[2]), texture(images[3])
+    g.materials = [m]
+    keep = next(i for i, x in enumerate(g.meshes) if x.primitives[0] is prims[0])
+    drop = next(i for i, n in enumerate(g.nodes) if n.mesh == 1 - keep)
+    assert not g.nodes[drop].children
+    for n in [*g.nodes, *g.scenes]:  # узел второй детали уходит, номера сдвигаются
+        field = "nodes" if isinstance(n, gl.Scene) else "children"
+        setattr(n, field, [i - (i > drop) for i in getattr(n, field) or [] if i != drop])
+    s = g.skins[0]
+    s.joints = [i - (i > drop) for i in s.joints]
+    s.skeleton = None
+    s.inverseBindMatrices = binds
+    g.nodes.pop(drop)
+    next(n for n in g.nodes if n.mesh is not None).mesh = 0
+    g.meshes = [g.meshes[keep]]
+    g.meshes[0].primitives = [gl.Primitive(attributes=gl.Attributes(**joined), indices=faces, material=0)]
+    g.bufferViews, g.accessors = views, accs
+    g.buffers = [gl.Buffer(byteLength=len(out))]
+    g.set_binary_blob(bytes(out))
+    g.save_binary(path)
+
+
+def no_glow(path):
+    """Убирает карту свечения: Roblox при загрузке GLB пишет вместо неё битую ссылку (rbxassetid://6), и модель в игре вся серая.
+    Светлое должно быть светлым уже в цветной картинке."""
+    import pygltflib as gl
+    g = gl.GLTF2().load(path)
+    blob, lost = g.binary_blob(), set()
+    for m in g.materials:
+        if m.emissiveTexture:
+            lost.add(g.textures[m.emissiveTexture.index].source)
+        m.emissiveTexture, m.emissiveFactor = None, [0.0, 0.0, 0.0]
+        (m.extensions or {}).pop("KHR_materials_emissive_strength", None)
+    for names in (g.extensionsUsed, g.extensionsRequired):
+        if names and "KHR_materials_emissive_strength" in names:
+            names.remove("KHR_materials_emissive_strength")
+    slots = []
+    for m in g.materials:
+        r = m.pbrMetallicRoughness
+        slots += [t for t in (r and r.baseColorTexture, r and r.metallicRoughnessTexture, m.normalTexture, m.occlusionTexture) if t]
+    used = sorted({t.index for t in slots})
+    for t in slots:
+        t.index = used.index(t.index)
+    g.textures = [g.textures[i] for i in used]
+    pics = sorted({t.source for t in g.textures})
+    for t in g.textures:
+        t.source = pics.index(t.source)
+    dead = {g.images[i].bufferView for i in range(len(g.images)) if i not in pics}
+    g.images = [g.images[i] for i in pics]
+    out, new, views = bytearray(), {}, []
+    for i, v in enumerate(g.bufferViews):
+        if i in dead:
+            continue
+        while len(out) % 4:
+            out.append(0)
+        data = blob[(v.byteOffset or 0):(v.byteOffset or 0) + v.byteLength]
+        new[i], v.byteOffset = len(views), len(out)
+        out.extend(data)
+        views.append(v)
+    for x in [*g.accessors, *g.images]:
+        x.bufferView = new[x.bufferView]
+    g.bufferViews, g.buffers = views, [gl.Buffer(byteLength=len(out))]
+    g.set_binary_blob(bytes(out))
+    g.save_binary(path)
 
 
 def sample(rig, bones, up, action):
