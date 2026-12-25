@@ -481,6 +481,9 @@ StateEvent.OnClientEvent:Connect(function(state)
 	timerFrame.Visible = run ~= nil
 	fighting = run ~= nil
 	fitToScreen()
+	if run and not wasRun then
+		resultFrame.Visible = false -- начался новый бой: итог прошлого больше не нужен
+	end
 	if run then
 		levelText.Text = run.enraged and "Ярость!" or string.format("%s · %s", ArenaMap.roman(run.level), run.name)
 		-- подсказка появляется, когда выход босса закончился и начался бой
