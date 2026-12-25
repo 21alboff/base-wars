@@ -4,7 +4,7 @@
 --   волки   — вожак воем усиливает стаю, его выгодно убить первым; перед укусом волк краснеет;
 --   кабаны  — разбег по прямой, перед ним на земле красная полоса: шаг в сторону, и кабан оглушён;
 --   голем   — удар о землю по красному кругу; после удара 2 с открыт и получает двойной урон;
---   тролль  — если его не бить 3 с, лечится на 4% в секунду: бой бросать нельзя.
+--   огр     — приёмы тростью, хватает и кусает того, кто не отходит (Server/OgreFight); если его не бить 3 с, лечится.
 -- Награды: опыт за каждого моба поровну между теми, кто его бил; золото за зачистку по доле урона;
 -- куски реликвии за зачистку поровну между всеми, кто бил кэмп. Раздаёт награды Heroes (api.onCampCleared).
 
@@ -22,6 +22,7 @@ local Geo = require(Shared:WaitForChild("MapGeo")).new(Config)
 local Shapes = require(Shared:WaitForChild("CreepShapes"))
 local Rewards = require(Shared:WaitForChild("Rewards"))
 local TreeTrunks = require(script.Parent.Parent:WaitForChild("TreeTrunks"))
+local OgreFight = require(script.Parent.Parent:WaitForChild("OgreFight"))
 
 local CC = Config.Creeps
 local Creeps = {}
@@ -195,6 +196,9 @@ function dress(model, look, scale, try)
 	end
 	model:SetAttribute("Top", (shape.center[2] + shape.size[2] / 2) * scale)
 	hd.Name = "HD"
+	if look == "Creep_Ogre" then
+		HDModels.ogreCane(hd, body, scale)
+	end
 	hd.Parent = model
 end
 
@@ -251,8 +255,8 @@ end
 local function buildGiant(spec, position)
 	local model = Instance.new("Model")
 	model.Name = spec.name
-	local golem = spec.behavior == "slam"
-	local skin = golem and Color3.fromRGB(120, 118, 112) or Color3.fromRGB(88, 112, 70)
+	local golem, ogre = spec.behavior == "slam", spec.look == "ogre"
+	local skin = golem and Color3.fromRGB(120, 118, 112) or ogre and Color3.fromRGB(92, 38, 88) or Color3.fromRGB(88, 112, 70)
 	local mat = golem and Enum.Material.Slate or Enum.Material.Fabric
 	local legLen = golem and 3.2 or 3.0
 	local torso = golem and Vector3.new(5, 4.4, 3.2) or Vector3.new(4, 4, 2.6)
@@ -288,7 +292,8 @@ local function buildGiant(spec, position)
 	local hum = finishModel(model, root, spec, legLen, rig, {
 		EyeL = "Head", EyeR = "Head", Nose = "Head", TuskL = "Head", TuskR = "Head", Club = "ArmR",
 	})
-	dress(model, golem and "Creep_Golem" or "Creep_Troll", 1)
+	model:SetAttribute("Look", ogre and "ogre" or nil) -- остальных клиент узнаёт по деталям
+	dress(model, golem and "Creep_Golem" or ogre and "Creep_Ogre" or "Creep_Troll", 1)
 	return model, root, hum, head
 end
 
@@ -432,6 +437,9 @@ local function enrage(c, cfg)
 	if api and api.broadcastHit then
 		api.broadcastHit(nil, c.model, c.root.Position, 0, "rage")
 	end
+	if c.ogre then
+		c.ogre:laugh(os.clock(), 1.7)
+	end
 end
 
 -- Кэмп успокоился и вылечился: ярость проходит
@@ -451,8 +459,12 @@ local function calmDown(c)
 	end
 	c.nextRoar = nil
 	c.swings = 0
+	if c.ogre then
+		c.ogre:reset(os.clock())
+	end
 end
 
+local ogreFight -- объявлена ниже, у поведения
 local function spawnCamp(camp)
 	camp.members = {}
 	camp.clearedAt = nil
@@ -514,8 +526,14 @@ local function spawnCamp(camp)
 		}
 		creeps[model] = c
 		table.insert(camp.members, model)
+		if spec.look == "ogre" then
+			c.ogre = ogreFight(c)
+		end
 		hum.Died:Connect(function()
 			creeps[model] = nil
+			if c.ogre then
+				c.ogre:stop()
+			end
 			-- кабан, у которого убили напарника, свирепеет
 			for _, m in ipairs(camp.members) do
 				local o = creeps[m]
@@ -568,6 +586,9 @@ local function clearCamp(camp)
 	end
 	for _, m in ipairs(camp.members) do
 		local c = creeps[m]
+		if c and c.ogre then
+			c.ogre:stop()
+		end
 		if c and c.telegraph then
 			c.telegraph:Destroy()
 		end
@@ -836,6 +857,9 @@ function Creeps.damage(model, amount, attacker, dir, knockKind, sprint, opts)
 	c.lastHitBy = attacker
 	c.hum:TakeDamage(amount)
 	signal(c, "HurtAt", workspace:GetServerTimeNow())
+	if c.ogre then
+		c.ogre:struck(now, attacker)
+	end
 	-- Будит весь кэмп, цель — тот, кто ударил (или призванный скелет, который бьёт за героя)
 	local aggro = opts.taunt or attacker
 	for _, m in ipairs(c.camp.members) do
@@ -855,7 +879,7 @@ function Creeps.damage(model, amount, attacker, dir, knockKind, sprint, opts)
 	local side, up = Combat.knockSpeed(knockKind, sprint, c.spec.weight, false)
 	side *= opts.knockMult or 1
 	-- Голема и тролля в замахе не сбить: от их удара надо уходить, а не перебивать его
-	if (side > 0 or up > 0) and not c.dashUntil and not (c.spec.poise and c.windupUntil) then
+	if (side > 0 or up > 0) and not c.dashUntil and not (c.spec.poise and c.windupUntil) and not (c.ogre and c.ogre:busy()) then
 		c.stunUntil = math.max(c.stunUntil, now + Config.Hero.knock.duration)
 		signal(c, "StunUntil", workspace:GetServerTimeNow() + Config.Hero.knock.duration)
 		c.windupUntil = nil
@@ -888,6 +912,9 @@ function Creeps.stun(model, seconds)
 	if c then
 		c.stunUntil = math.max(c.stunUntil, os.clock() + seconds)
 		signal(c, "StunUntil", workspace:GetServerTimeNow() + seconds)
+		if c.ogre then
+			c.ogre:stop() -- оглушили — выпустил того, кого держал
+		end
 		c.windupUntil = nil
 		clearTelegraph(c)
 		c.hum:MoveTo(c.root.Position)
@@ -1004,11 +1031,48 @@ local function hitHero(c, target, damage, extra)
 		return
 	end
 	local knock = extra.knock or c.spec.knock
-	api.damageHero(target, damage, c.model, extra.from or c.root.Position, { -- from: откуда пришёл удар, туда и отбросит
-		kind = knock == "strong" and "heavy" or "light",
+	local result = api.damageHero(target, damage, c.model, extra.from or c.root.Position, { -- from: откуда пришёл удар, туда и отбросит
+		kind = (knock == "strong" or knock == "huge") and "heavy" or "light",
 		knock = knock,
 		stun = extra.stun,
 	})
+	return result == "hit" or result == "blocked"
+end
+
+-- Бой огра (Server/OgreFight): чем он в лагере отличается от Арены
+function ogreFight(c)
+	return OgreFight.new({
+		model = c.model, root = c.root, hum = c.hum,
+		hit = function(h, mult, extra)
+			return hitHero(c, h.player, c.spec.damage * mult, extra)
+		end,
+		mark = function(at, radius, windup)
+			local y = Geo.walkHeight(at.X, at.Z) + 0.15
+			c.telegraph = telegraphPart(Vector3.new(0.2, radius * 2, radius * 2),
+				CFrame.new(at.X, y, at.Z) * CFrame.Angles(0, 0, math.rad(90)), Enum.PartType.Cylinder, windup)
+		end,
+		unmark = function()
+			clearTelegraph(c)
+		end,
+		warn = function(on)
+			if on then
+				markWindup(c)
+			elseif c.windupMark then
+				c.windupMark:Destroy()
+				c.windupMark = nil
+				c.head.Color = c.headColor
+			end
+		end,
+		onGround = function(root)
+			return Geo.onFloor(root.Position)
+		end,
+		say = function(at, label)
+			api.broadcastHit(nil, c.model, at, 0, label)
+		end,
+		rage = function()
+			return c.cdMult or 1
+		end,
+	}, os.clock())
 end
 
 -- Сколько кабан пробежит рывком в сторону dir: до склона горы, обрыва, воды, стены или дерева. Раньше он летел
@@ -1217,6 +1281,18 @@ local function finishAttack(c, now, list)
 	end
 end
 
+-- Огр ближе этого к герою не подходит: пузом его не толкает
+local OGRE_ROOM = 5
+-- Приёмы по площади достают героев и призванного скелета, за которым огр гонится
+local function inReach(list, target, targetRoot)
+	if typeof(target) == "Instance" and target:IsA("Player") then
+		return list
+	end
+	local all = table.clone(list)
+	table.insert(all, { player = target, root = targetRoot })
+	return all
+end
+
 local function think(c, now, list)
 	if c.hum.Health <= 0 then
 		return
@@ -1314,6 +1390,9 @@ local function think(c, now, list)
 			targetRoot = nil
 			c.returning = not wasSummon or (pos - camp.center).Magnitude > CC.leash
 			c.windupUntil = nil
+			if c.ogre then
+				c.ogre:stop()
+			end
 			clearTelegraph(c)
 		end
 	end
@@ -1369,13 +1448,13 @@ local function think(c, now, list)
 	local ground = Geo.walkHeight(pos.X, pos.Z) + 0.15
 
 	-- Тролль при малом здоровье свирепеет
-	if spec.enrage and not c.enraged and c.hum.Health < c.hum.MaxHealth * spec.enrage.below then
+	if spec.enrage and not c.enraged and not (c.ogre and c.ogre:busy()) and c.hum.Health < c.hum.MaxHealth * spec.enrage.below then
 		enrage(c, spec.enrage)
 	end
 
 	-- Рёв тролля логова: большой круг, оглушает и лечит стаю
 	local R = CC.levels[camp.level] and CC.levels[camp.level].roar
-	if R and spec.regen then
+	if R and spec.regen and not (c.ogre and c.ogre:busy()) then
 		c.nextRoar = c.nextRoar or (now + R.first)
 		if now >= c.nextRoar then
 			c.nextRoar = now + R.every
@@ -1389,9 +1468,20 @@ local function think(c, now, list)
 			c.strikePos = pos
 			c.windupUntil = now + R.windup
 			windupSignal(c, "roar", R.windup)
+			if c.ogre then
+				c.ogre:laugh(now, R.windup) -- хохочет на весь лагерь
+			end
 			c.nextAttack = math.max(c.nextAttack, c.windupUntil + 0.6)
 			return
 		end
+	end
+
+	if c.ogre then
+		if not c.ogre:step(now, inReach(list, c.target, targetRoot), { player = c.target, root = targetRoot }) then
+			local gap = Vector3.new(targetRoot.Position.X - pos.X, 0, targetRoot.Position.Z - pos.Z).Magnitude
+			c.hum:MoveTo(gap > OGRE_ROOM and targetRoot.Position or pos)
+		end
+		return
 	end
 
 	-- Голем: кто держится на расстоянии, в того летит валун

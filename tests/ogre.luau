@@ -1,0 +1,249 @@
+-- Бой огра-щёголя: настоящий сервер (Creeps, OgreFight) и настоящий клиент (CreepLife, OgrePose), герой — кукла.
+-- Собирает и запускает tests/ogre.py.
+local Config = require("Config")
+local Rules = require("OgreRules")
+local Fight = require("OgreFight")
+Config.Creeps.packs = { wolves = { { "Troll", 0, 0 } } }
+Config.Creeps.camps = { { kind = "wolves", level = 5, x = 150, z = -65 } }
+Config.Creeps.levels[5].hazards = nil
+local delayed = {}
+task.delay = function(t, f)
+	table.insert(delayed, { __NOW + t, f })
+end
+getmetatable(workspace).Emit = function() end
+
+local hero = Instance.new("Player")
+hero.Name, hero.UserId = "Герой", 7
+local character = Instance.new("Model")
+local root = Instance.new("Part")
+root.Name, root.Size, root.Anchored = "HumanoidRootPart", Vector3.new(2, 2, 1), false
+root.Parent = character
+local hum = Instance.new("Humanoid")
+hum.Health, hum.MaxHealth = 1e9, 1e9
+hum.Parent = character
+character.Parent = workspace
+hero.Character = character
+hero.Parent = game:GetService("Players")
+rawset(game:GetService("Players"), "__players", { hero })
+game:GetService("Players").GetPlayerByUserId = function()
+	return hero
+end
+
+local log, labels = {}, {}
+local Creeps = require("Creeps")
+Creeps.init({
+	damageHero = function(_, amount, _, from, opts)
+		table.insert(log, { t = __NOW, amount = amount, knock = opts.knock, from = from })
+		return "hit"
+	end,
+	broadcastHit = function(_, _, _, _, label)
+		labels[label or "?"] = (labels[label or "?"] or 0) + 1
+	end,
+})
+Creeps.spawnTrainingCamps()
+local model
+for _, m in ipairs(workspace:FindFirstChild("Creeps"):GetChildren()) do
+	model = model or m:GetAttribute("Creep") and m or nil
+end
+local c = Creeps.get(model)
+local ogre = assert(c.ogre, "у огра нет своего боя")
+local body = c.root
+workspace.CurrentCamera = { CFrame = body.CFrame, FieldOfView = 70, ViewportSize = Vector2.new(1280, 720) }
+require("CreepLife")
+local RunService = game:GetService("RunService")
+
+local goal = nil
+c.hum.MoveTo = function(_, p)
+	goal = p
+end
+local function flat(v)
+	return Vector3.new(v.X, 0, v.Z)
+end
+local DT = 0.05
+-- where(t) — куда ведёт себя герой: точка относительно огра или nil (стоит, где стоял)
+local function play(seconds, where)
+	local from = __NOW
+	while __NOW - from < seconds - 1e-6 do
+		__NOW += DT
+		for i = #delayed, 1, -1 do
+			if __NOW >= delayed[i][1] then
+				table.remove(delayed, i)[2]()
+			end
+		end
+		local at = not root.Anchored and where and where(__NOW - from)
+		if at then
+			root.CFrame = CFrame.new(at)
+		end
+		if goal then
+			local d = flat(goal - body.Position)
+			if d.Magnitude > 0.3 then
+				local run = math.min(d.Magnitude, c.hum.WalkSpeed * DT)
+				body.CFrame = CFrame.lookAt(body.Position, body.Position + d) + d.Unit * run
+			end
+		end
+		RunService.Heartbeat:__fire(DT)
+		workspace.CurrentCamera.CFrame = CFrame.new(body.Position)
+		RunService.PreSimulation:__fire(DT)
+	end
+end
+local home = body.Position
+local function near(gap)
+	return function()
+		local d = flat(root.Position - body.Position)
+		d = d.Magnitude > 0.1 and d.Unit or Vector3.zAxis
+		return body.Position + d * gap - Vector3.new(0, 2, 0)
+	end
+end
+root.CFrame = CFrame.new(home + Vector3.new(0, -2, 5))
+
+-- что огр сыграл и когда
+local acts = {}
+model:GetAttributeChangedSignal("ActAt"):Connect(function()
+	table.insert(acts, { t = __NOW, act = model:GetAttribute("Act") })
+end)
+local function count(name)
+	local n = 0
+	for _, a in ipairs(acts) do
+		n += a.act == name and 1 or 0
+	end
+	return n
+end
+local function clear()
+	table.clear(log)
+	table.clear(acts)
+end
+local function total()
+	local sum, most = 0, 0
+	for _, h in ipairs(log) do
+		sum += h.amount
+		most = math.max(most, h.amount)
+	end
+	return sum, most
+end
+
+-- 1. Герой стоит вплотную и не нажимает: идут все приёмы, кроме броска, сильные не подряд
+play(120, near(5))
+for _, name in ipairs({ "Hit", "Smash", "Spin", "Grab", "Bite" }) do
+	assert(count(name) > 0, "вплотную огр ни разу не сделал " .. name)
+end
+assert(count("Throw") == 0, "вплотную огр бросил трость")
+local last = nil
+for _, a in ipairs(acts) do
+	if a.act == "Smash" or a.act == "Grab" then
+		assert(not last or a.t - last > 5, "сильные приёмы подряд")
+		last = a.t
+	end
+end
+assert(count("Smash") <= count("Hit") / 2 and count("Grab") <= count("Hit") / 2, "сильные приёмы не реже автоатак")
+local mult = Config.Creeps.levels[5].dmgMult
+local stand, most = total()
+stand /= 120
+print(string.format("стоит вплотную 120 с: ударов %d, замахов сверху %d, кругом %d, захватов %d; урон %.1f/с, самый сильный удар %d",
+	count("Hit"), count("Smash"), count("Spin"), count("Grab"), stand, most))
+-- прежний тролль: 16, 16, 25,6 урона раз в 2,4 с
+local before = Config.Creeps.Troll.damage * mult * (1 + 1 + 1.6) / 3 / 2.4
+print(string.format("прежний тролль: %.1f/с", before))
+assert(stand < before * 1.5 and stand > before * 0.8, "урон огра далёк от прежнего")
+
+-- 2. Захват: частые нажатия освобождают раньше, без нажатий огр откусит положенное и отпустит
+local G = Rules.Moves.grab
+local function untilHeld()
+	for _ = 1, 100 do
+		play(0.5, near(5))
+		if hero:GetAttribute("Held") then
+			return
+		end
+	end
+	error("огр так и не схватил")
+end
+untilHeld()
+assert(root.Anchored, "схваченный герой не закреплён")
+clear()
+play(G.catch + G.bite * G.bites + 0.6)
+assert(not hero:GetAttribute("Held") and not root.Anchored, "огр не отпустил")
+local ate = total()
+print(string.format("укусы без сопротивления: %d раз, урон %d", #log, ate))
+assert(#log == G.bites, "укусов не столько: " .. #log)
+untilHeld()
+clear()
+local start = __NOW
+while hero:GetAttribute("Held") do
+	play(0.2)
+	Fight.tap(hero)
+	assert(__NOW - start < 3, "вырваться не вышло")
+end
+print(string.format("вырвался за %.1f с (5 нажатий в секунду), укусов %d", __NOW - start, #log))
+assert(#log <= 2 and labels.freed == 1 and not root.Anchored, "вырвался неправильно")
+-- оглушили огра — герой свободен
+untilHeld()
+Creeps.stun(model, 1)
+assert(not hero:GetAttribute("Held") and not root.Anchored, "оглушённый огр держит")
+play(1.5, near(5))
+-- союзник бьёт — герой свободен
+untilHeld()
+Creeps.damage(model, 1, Instance.new("Player"), Vector3.xAxis, "weak")
+__NOW += 0.4
+Creeps.damage(model, 1, Instance.new("Player"), Vector3.xAxis, "weak")
+assert(not hero:GetAttribute("Held"), "союзник не освободил")
+
+-- 3. Издалека: бросок в круг. Стоишь — попал, шагнул в сторону — мимо. Без трости только кулак, потом она возвращается
+play(12, near(16))
+clear()
+local far = home + Vector3.new(0, -2, 20)
+local cane = model:GetAttribute("CaneAt")
+for _ = 1, 80 do
+	play(0.25, near(16))
+	if model:GetAttribute("CaneAt") ~= cane then
+		break
+	end
+end
+assert(model:GetAttribute("CaneAt") ~= cane, "издалека огр не бросил трость")
+assert(not ogre.brain.cane, "трость улетела, а он ею бьёт")
+play(1, near(16))
+assert(#log > 0 and log[#log].amount == math.floor(Config.Creeps.Troll.damage * mult * Rules.Moves.throw.mult + 0.5), "стоящего трость не задела")
+clear()
+play(3, near(5))
+assert(count("PunchWindup") > 0 and count("HitWindup") + count("SmashWindup") + count("Spin") == 0, "без трости бьёт тростью")
+play(6, near(5))
+assert(ogre.brain.cane and count("Catch") == 1, "трость не вернулась")
+-- шагает в сторону, как только появился круг
+clear()
+local side, hits = 0, 0
+for _ = 1, 40 do
+	local marked = model:GetAttribute("Act") == "ThrowWindup"
+	side = marked and side + 1 or 0
+	local at = near(16)()
+	play(0.25, function(t)
+		return at + Vector3.new(marked and t * 10 or 0, 0, 0)
+	end)
+end
+for _, h in ipairs(log) do
+	hits += h.knock == "medium" and 1 or 0
+end
+assert(count("Throw") > 0 and hits == 0, "от трости не увернуться: " .. hits)
+
+-- 4. Герой не отходит от огра, но увёртывается: из красного круга замаха выходит, из захвата вырывается
+clear()
+play(60, function()
+	local act = model:GetAttribute("Act")
+	return near((act == "SmashWindup" or act == "GrabWindup") and 13 or 5)()
+end)
+local dodge = total() / 60
+print(string.format("уходит от замаха и захвата: %.1f/с", dodge))
+assert(dodge < stand * 0.75, "увёртываться невыгодно")
+
+-- 5. Ни один приём не убивает героя 1 уровня с полного здоровья даже в самом злом логове на последних ходах
+local S = Config.Creeps.scale
+local worst = Config.Creeps.Troll.damage * Config.Creeps.levels[6].dmgMult * (1 + S.dmg * (S.maxTurn - S.fromTurn))
+for name, m in pairs(Rules.Moves) do
+	local hit = worst * m.mult * (m.bites or 1) + (m.bites and worst * 0.2 or 0)
+	assert(hit < Config.Hero.hp, string.format("%s убивает с полного здоровья: %.0f", name, hit))
+end
+
+-- 6. Погиб — держать некого
+untilHeld()
+c.hum.Health = 0
+c.hum.Died:__fire()
+assert(not hero:GetAttribute("Held") and not root.Anchored, "мёртвый огр держит героя")
+play(1.2)
+print("огр: всё сошлось")

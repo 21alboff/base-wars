@@ -1083,6 +1083,37 @@ function HDModels.fitExact(name, frame, shape, scale)
 	return m, parts
 end
 
+-- Трость огра: отдельная модель в правом кулаке. body — его туловище, hd — надетая модель. Держит её Motor6D «Cane»
+-- (C0 — место в кулаке стоящего), а в бою и на Арене двигает клиент (OgrePose). Приехала позже огра — вложится сама.
+local IN_FIST = CFrame.Angles(0, 0, math.asin(0.3)) * CFrame.Angles(-math.pi / 2, 0, 0)
+function HDModels.ogreCane(hd, body, scale, try)
+	local rest = CFrame.new(Vector3.new(6.15, -1.85, 0.6) * scale) * IN_FIST
+	local m, parts = HDModels.fitExact("Creep_OgreCane", body.CFrame * rest, require(Shared:WaitForChild("CreepShapes")).Creep_OgreCane, scale)
+	if not m then
+		if enabled() and (try or 0) < 30 then
+			task.delay(2, function()
+				if hd.Parent and body.Parent then
+					HDModels.ogreCane(hd, body, scale, (try or 0) + 1)
+				end
+			end)
+		end
+		return
+	end
+	for _, p in ipairs(parts) do
+		local j = Instance.new("Motor6D")
+		j.Name = "Cane"
+		j.Part0, j.Part1 = body, p
+		j.C0 = rest
+		j.C1 = p.CFrame:Inverse() * body.CFrame * rest
+		j.Parent = p
+		p.Name = "Cane"
+		p.Massless, p.Anchored, p.CastShadow = true, false, false
+		p.CanCollide, p.CanQuery, p.CanTouch = false, false, false
+		p.Parent = hd
+	end
+	m:Destroy()
+end
+
 -- Копия модели name без подгонки под старую: рост height (или самая большая сторона across) в студах, подошва в frame,
 -- лицом в его -Z. Точка опоры модели — frame, сдвинутый вперёд на fwd (доля роста). Нет модели — nil.
 function HDModels.actor(name, frame, size, fwd)

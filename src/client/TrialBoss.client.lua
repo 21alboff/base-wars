@@ -28,6 +28,7 @@ local Beast = require(script.Parent:WaitForChild("BeastPose")) -- походка
 local Giant = require(script.Parent:WaitForChild("GiantPose")) -- шаг и рев великанов
 local Acts = require(script.Parent:WaitForChild("BossActs")) -- своя сценка у каждого босса
 local Sign = require(script.Parent:WaitForChild("BossSign"))
+local Ogre = require(script.Parent:WaitForChild("OgrePose")) -- движения Стива
 local Throne = require(script.Parent:WaitForChild("ThroneShow")) -- выход огра на троне
 local Creep = require(script.Parent:WaitForChild("CreepShow")) -- удар о землю, рев, топот
 local Crowd = require(script.Parent:WaitForChild("ArenaCrowd"))
@@ -179,7 +180,7 @@ local function buildPuppet(model, pup)
 	local source, fine = model:FindFirstChild("HD"), nil
 	if source and Bosses.isGiant(look) then
 		-- локти, пальцы и лицо есть только у новой модели: немного ждём их, у старой они не появятся
-		local names = Giant.skeleton(look).at
+		local names = look == "ogre" and Ogre.BONES or Giant.skeleton(look).at
 		pup.waitTill = pup.waitTill or os.clock() + 1.5
 		fine = Bosses.bones(source, look, body, names) ~= nil
 		if not fine and os.clock() < pup.waitTill then
@@ -224,7 +225,14 @@ local function buildPuppet(model, pup)
 	pup.model, pup.home = copy, rig.ground
 	-- зверь с новыми костями идёт на своих лапах: колени, спина, пасть. Старая модель — как раньше
 	local hd = copy:FindFirstChild("HD")
-	if Bosses.isGiant(rig.look) then
+	if rig.look == "ogre" then
+		pup.ogre = fine and Bosses.bones(hd, rig.look, body, Ogre.BONES)
+		local real, cane = source:FindFirstChild("Cane"), hd:FindFirstChild("Cane")
+		local grip = real and real:FindFirstChild("Cane") -- сустав «Cane»: C1 — как сетка трости лежит в кулаке
+		if cane and grip then
+			pup.cane = { cane, grip.C1:Inverse() }
+		end
+	elseif Bosses.isGiant(rig.look) then
 		pup.giant = { kind = rig.look, scale = rig.scale, height = rig.height, phase = 0.1, onStep = function(at, power)
 			Creep.stomp(at, 0.75 * power, rig.ground.Y, true)
 			pup.stepped = at
@@ -247,7 +255,7 @@ local function buildPuppet(model, pup)
 end
 
 -- Пасть: откуда идёт рев и куда. У зверя голова задрана, у великана — над плечами
-local MOUTH = { wolf = { 0.86, -3.25, 14 }, boar = { 0.2, -2.6, 8 }, golem = { 3, -1.6, 0 }, troll = { 2.7, -1.8, 0 } }
+local MOUTH = { wolf = { 0.86, -3.25, 14 }, boar = { 0.2, -2.6, 8 }, golem = { 3, -1.6, 0 }, troll = { 2.7, -1.8, 0 }, ogre = { 2, -2.9, 0 } }
 local function mouthOf(rig)
 	local m = MOUTH[rig.look] or MOUTH.wolf
 	return rig.ground * CFrame.new(0, rig.height + m[1] * rig.scale, m[2] * rig.scale) * CFrame.Angles(math.rad(m[3]), 0, 0)
@@ -257,7 +265,7 @@ end
 local STILL = { __index = function()
 	return CFrame.identity
 end }
-local function posePuppet(pup, k, act, away, dt, scene, t, w)
+local function posePuppet(pup, k, act, away, dt, scene, t, w, t0)
 	local rig = pup.rig
 	rig.ground = pup.home * (pup.seat or CFrame.new(0, 0, away or 0)) -- seat: едет на троне
 	if scene then
@@ -265,6 +273,19 @@ local function posePuppet(pup, k, act, away, dt, scene, t, w)
 		rig.ground *= CFrame.new(x * rig.scale, 0, z * rig.scale) * CFrame.Angles(0, yaw, 0)
 	end
 	local moves
+	if pup.ogre then
+		-- b — доля джаза; короткий показ и приход без трона: шагает и встаёт в стойку, танец тот же
+		local b, s = pup.beat, rig.scale
+		local pose = b and (pup.seat or b >= 20) and Ogre.show(math.max(b, 0)) or Ogre.clip((away or 0) > 0.1 and "Walk" or "Idle", t0 or 0)
+		local at = CFrame.new(0, rig.height, 0) * CFrame.new(pose.Body.Position * s) * pose.Body.Rotation
+		workspace:BulkMoveTo(rig.parts, Bosses.places(rig, setmetatable({ Body = at }, STILL)), Enum.BulkMoveMode.FireCFrameChanged)
+		Ogre.bend(pup.ogre, pose)
+		if pup.cane then
+			local cane = Ogre.cane(pose)
+			pup.cane[1].CFrame = rig.ground * at * CFrame.new(cane.Position * s) * cane.Rotation * pup.cane[2]
+		end
+		return
+	end
 	if pup.beast then
 		local stand = CFrame.new(0, rig.height, 0)
 		moves = setmetatable({ Body = stand * Beast.act(pup.beast, rig.ground * stand, os.clock(), dt, act.roarAge, scene and function(want)
@@ -835,15 +856,18 @@ local function stepThrone(s, t)
 	if not T.throne or not s.film or not s.stage then
 		return
 	end
+	local b = (t - T.walk[1]) / T.beat
+	local pup = puppets[s.model]
+	if pup then
+		pup.beat = b
+	end
 	if not s.throne then
 		if t < T.walk[1] then
 			s.throne = Throne.new(fx)
 		end
 		return
 	end
-	local b = (t - T.walk[1]) / T.beat
 	Throne.step(s.throne, s.stage, b)
-	local pup = puppets[s.model]
 	if pup then
 		pup.seat = Throne.boss(math.max(b, 0))
 	end
@@ -873,7 +897,13 @@ local function stepThrone(s, t)
 	once(s, "point", b, Throne.POINT, function() -- трость смотрит на игрока
 		feel("Rumble", 0.35, 0.2)
 		feel("Kick", 0, -1.5, -5)
+		Bank.at("OgreLaugh", s.stage.Position + Vector3.new(0, 7, 0), { near = 60, important = true })
 	end)
+	for i, at in ipairs({ 3, 9 }) do -- хихикает, пока его несут
+		once(s, "giggle" .. i, b, at, function()
+			Bank.at("OgreGiggle" .. i, seat + Vector3.new(0, 8, 0), { near = 40, important = true })
+		end)
+	end
 end
 
 local function stepShow(s, dt)
@@ -1019,7 +1049,7 @@ local function stepShow(s, dt)
 				actCues(s, pup, role, actAt, giant)
 			end
 			posePuppet(pup, a, { roar = roar > 0 and not s.throne and roar or nil, lift = lift > 0 and lift or nil, step = side,
-				roarAge = s.throne and -9 or t - shout + Beast.SLAM_AT, walk = phase, stride = a > 0 and stride or 0 }, away, dt, actAt and role, actAt, actW)
+				roarAge = s.throne and -9 or t - shout + Beast.SLAM_AT, walk = phase, stride = a > 0 and stride or 0 }, away, dt, actAt and role, actAt, actW, t)
 			if pup.stepped then -- ступня встала
 				if model == s.model and a > 0 and a < 1 then
 					feel("Rumble", 0.35, 0.16)
@@ -1094,7 +1124,9 @@ local function stepShow(s, dt)
 	end)
 	once(s, "roar", t, shout, function()
 		if boss then
-			voice(s.model)
+			if not s.throne then -- Стив не ревёт, а хохочет (stepThrone)
+				voice(s.model)
+			end
 			if act then
 				Creep.slam(act)
 			end

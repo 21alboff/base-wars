@@ -37,7 +37,9 @@ function Show.windup(c)
 	local cf = flat(c.cf())
 	local ground = groundOf(c)
 	local feet = ground(cf.Position)
-	if c.move == "throw" then
+	if c.kind == "ogre" then
+		return -- бросает трость, а не валун; замах виден по самому огру
+	elseif c.move == "throw" then
 		Fx.boulder({ r = c.kind == "golem" and 1.7 or 1.4, life = c.len, high = 9, colors = STONES, dust = DUST, alive = c.alive, from = function()
 			return flat(c.cf()) * Vector3.new(1.6, 7.5, 0.6)
 		end, to = function()
@@ -110,9 +112,28 @@ function strike.troll(cf, _, _, ground, look)
 	return hit, 1
 end
 
+-- Огр-щёголь: дуги трости и кулака. Удар сверху и бросок приходятся на красный круг, их рисует ZoneShow
+function strike.ogre(cf, _, _, ground, look, move)
+	local chips, dust = look and look.chips or STONES, look and look.dust or DUST
+	local color, core = look and look.slash or SLASH, look and look.core or BLADE
+	if move == "spin" then
+		for half = 0, 1 do
+			Fx.slash({ cf = cf * CFrame.new(0, -1.6, 0), r = 7.6, r1 = 9, from = half * 180, to = half * 180 + 168, width = 2.6, color = color, core = core,
+				dust = dust, colors = half == 0 and chips or false, chip = 0.4, life = 0.5, grow = 0.16, delay = half * 0.12, spots = 5 })
+		end
+	elseif move == "hit" or move == "punch" then
+		local r = move == "hit" and 7 or 5
+		Fx.slash({ cf = cf * CFrame.new(0, 0.4, 0), r = r, r1 = r + 0.6, from = -95, to = 60, tilt = -8, width = move == "hit" and 2.4 or 1.6, color = color, core = core,
+			dust = dust, colors = chips, chip = 0.35, life = 0.42, grow = 0.1, spots = 4 })
+	end
+	return ground(cf * Vector3.new(0, 0, -6)), 1
+end
+
 -- Удар. c: kind, cf, s, move, n — который по счёту
 function Show.strike(c)
-	if c.move == "melee" or c.move == nil or c.kind == "wolf" then
+	if c.kind == "ogre" then
+		strike.ogre(flat(c.cf()), 1, 1, groundOf(c), c.floor and Zone.look or nil, c.move)
+	elseif c.move == "melee" or c.move == nil or c.kind == "wolf" then
 		local f = strike[c.kind]
 		if f then
 			local look = c.floor and Zone.look or nil -- существа лагерей пола зала не знают

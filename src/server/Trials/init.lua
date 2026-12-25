@@ -1199,6 +1199,9 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 	end
 	local st = s.attack
 	local now = os.clock()
+	if player:GetAttribute("Held") then
+		return -- в лапах огра оружие не поднять
+	end
 	if now - st.lastAttack < H.light.time * (player:GetAttribute("AttackSpeed") or 1) * H.latencySlack then
 		return
 	end

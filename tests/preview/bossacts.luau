@@ -2,10 +2,10 @@
 local Acts, Bosses, Rules = require("BossActs"), require("TrialBosses"), require("TrialRules")
 local Beast, Giant, Creep = require("BeastPose"), require("GiantPose"), require("CreepShow")
 local NAMES = { "Серый волк", "Пара волков", "Кабан", "Вожак и стая", "Каменный голем", "Стив", "Два секача", "Совет вожаков", "Голем и его стая", "Король троллей" }
-local MOUTH = { wolf = { 0.55, -2.9, 14 }, boar = { 0.2, -2.6, 8 }, golem = { 3, -1.6, 0 }, troll = { 2.7, -1.8, 0 } }
-local STAND = { wolf = 2.2, boar = 2.05, golem = 5.4, troll = 5 } -- центр тела над подошвой при scale 1
+local MOUTH = { wolf = { 0.55, -2.9, 14 }, boar = { 0.2, -2.6, 8 }, golem = { 3, -1.6, 0 }, troll = { 2.7, -1.8, 0 }, ogre = { 2, -2.9, 0 } }
+local STAND = { wolf = 2.2, boar = 2.05, golem = 5.4, troll = 5, ogre = 5 } -- центр тела над подошвой при scale 1
 local Sign, Signs = require("BossSign"), require("BossSigns")
-local Throne = require("ThroneShow")
+local Throne, Ogre = require("ThroneShow"), require("OgrePose")
 local T = Bosses.Full
 
 -- Скелет крысолюда: места костей при росте 1 и старшие, пишет bossacts.py из tools/hdcloud/porter_rig.py
@@ -36,7 +36,7 @@ local function herdOf(level)
 	for order, entry in ipairs(pack) do
 		local spec = Rules.Monsters[entry[1]]
 		local look = spec.look
-		local up = Giant.skeleton(look) or Beast.skeleton(look == "boar")
+		local up = look == "ogre" and { at = {}, up = {} } or Giant.skeleton(look) or Beast.skeleton(look == "boar")
 		local bones = {}
 		for name in pairs(up.at) do
 			bones[name] = { {}, CFrame.identity, CFrame.identity }
@@ -107,6 +107,18 @@ for _, level in ipairs(__ONLY__) do
 		end
 		local lines = {}
 		for _, m in ipairs(herd) do
+			if throne then -- Стив: рамка от трона, движения свои
+				local b = (now - T.walk[1]) / T.beat
+				local pose = Ogre.show(math.max(b, 0))
+				local body, out = Throne.boss(b) * CFrame.new(0, Ogre.HEIGHT, 0), {}
+				for _, name in ipairs(Ogre.NAMES) do
+					local move = pose.Body * Ogre.place(pose, name) * CFrame.new(-Ogre.AT[name])
+					table.insert(out, name .. "," .. vec(move.Position) .. "," .. vec(move.RightVector) .. "," .. vec(move.UpVector))
+				end
+				table.insert(lines, "A " .. m.order .. " Creep_Ogre 1 " .. frameOf(body) .. " " .. table.concat(out, ";"))
+				table.insert(lines, "T Creep_OgreCane 1 " .. frameOf(body * pose.Body * Ogre.cane(pose)))
+				continue
+			end
 			local away = Bosses.walk(m.rig, math.clamp((now - (m.order - 1) * Bosses.WAKE_STAGGER - T.walk[1]) / (T.walk[2] - T.walk[1]), 0, 1))
 			local floor = m.home * CFrame.new(0, 0, away)
 			local t, w, roles = Acts.at(act, now - T.act[1], T.act[2] - T.act[1], true)
@@ -167,10 +179,6 @@ for _, level in ipairs(__ONLY__) do
 				out[i] = o[1] .. "," .. vec(p) .. "," .. vec(o[2].RightVector) .. "," .. vec(o[2].UpVector)
 			end
 			local place = floor * CFrame.new(0, m.stand, 0)
-			if throne then -- место огра держит кукла: у него свои движения
-				table.insert(lines, "T Ogre 1 " .. frameOf(Throne.boss((now - T.walk[1]) / T.beat)))
-				continue
-			end
 			table.insert(lines, "A " .. m.order .. " " .. m.model .. " " .. n3(m.s) .. " " .. frameOf(place) .. " " .. table.concat(out, ";"))
 			if m.king then -- корона, как в Monsters.decorate
 				local at = place * moved("Head") * CFrame.new(0, 3.6, -0.85)
