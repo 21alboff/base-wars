@@ -786,6 +786,7 @@ local function ease(hero, dist)
 end
 
 -- Где волк, пока не кусает. away — от героя к волку, единичный
+local LATE = 2 -- столько секунд волк пробует догнать по-своему
 local function prowl(m, now, hero, away, dist)
 	local side = m.side or 1
 	local sneaks = not m.raging and now >= m.retreatUntil and now < m.nextAttack - RUSH_LEAD and dist > SNEAK_FROM and dist < SNEAK_TO
@@ -816,6 +817,12 @@ local function prowl(m, now, hero, away, dist)
 	else
 		-- издалека бежит дугой, стая расходится: у каждого волка свой бок (flank). За убегающим гонится прямо
 		pace(m, ease(hero, dist))
+		if #m.pack > 1 and now - math.max(m.nextAttack, m.arcUntil) > LATE and dist > NEAR then
+			-- герой бегает кругами, и волк стаи бежит за ним по своему кругу, не приближаясь: срезаем наперерез
+			local ahead = flat(hero.root.AssemblyLinearVelocity) * math.min(dist / m.spec.speed, 1)
+			m.hum:MoveTo(inside(m, hero.root.Position + ahead, true))
+			return
+		end
 		local arc = m.flank ~= 0 and m.flank or side * SIDE_TURN
 		m.hum:MoveTo(inside(m, hero.root.Position + turned(away, arc * math.clamp((dist - (now < m.arcUntil and 3 or 7)) / 5, 0, 1)) * NEAR, true))
 	end
@@ -866,6 +873,7 @@ local SWEEP_BACK = 1 -- удар по дуге достаёт и чуть поз
 -- Очередь ударов стаи: попадания по одному герою разведены на m.spread секунд (TrialRules.Levels), иначе от двух
 -- ударов сразу не увернуться (отчёт dot 278). Кабан занимает весь разбег. Очередь не хранится: смотрим, кто замахнулся
 -- сейчас, поэтому отменённый удар и погибший волк её не держат. Возвращает, когда можно начать замах, или nil — уже сейчас.
+local QUEUE_KEEP, QUEUE_NEAR = 2, 2 -- очередь ждущего держим столько секунд и пока он не дальше стольких студов от удара
 local function waitTurn(m, now, hero)
 	if not m.spread or m.raging then
 		return nil
@@ -877,7 +885,15 @@ local function waitTurn(m, now, hero)
 	local till = from + (spec.behavior == "charge" and spec.dashTime or 0)
 	local free = nil
 	for _, o in ipairs(m.pack) do
-		if o ~= m and o.target == hero.player and (o.windupUntil or o.dashUntil) and Monsters.alive(o) then
+		if o == m or o.target ~= hero.player or not Monsters.alive(o) then
+			continue
+		end
+		-- кто ждёт дольше и стоит рядом, бьёт раньше: иначе за бегущим героем один волк кружил бы весь бой
+		if o.queued and now - o.queued < QUEUE_KEEP and o.queued < (m.queued or now) and now >= o.stunUntil
+			and flat(hero.root.Position - o.root.Position).Magnitude <= o.spec.range + QUEUE_NEAR then
+			free = math.max(free or 0, now + 0.1, o.nextAttack + 0.05)
+		end
+		if o.windupUntil or o.dashUntil then
 			local first = o.windupUntil or now
 			local last = o.dashUntil or o.windupUntil + (o.spec.behavior == "charge" and o.spec.dashTime or 0)
 			if from < last + m.spread - 1e-6 and till > first - m.spread + 1e-6 then
@@ -1164,10 +1180,12 @@ function Monsters.think(m, now, heroes, api)
 	local ready = dist <= spec.range and now >= m.nextAttack
 	local turn = ready and waitTurn(m, now, hero)
 	if turn then
+		m.queued = m.queued and now - m.queued < QUEUE_KEEP and m.queued or now
 		m.nextAttack = math.max(turn, now + 0.05) -- до своей очереди кружит, а не стоит
 		ready = false
 	end
 	if ready then
+		m.queued = nil
 		startAttack(m, now, hero)
 	elseif spec.behavior == "charge" and dist <= spec.range and dist >= ROOM.boar - 1.5 then
 		juke(m, now, hero, -toHero.Unit, dist)
