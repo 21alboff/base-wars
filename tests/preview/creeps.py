@@ -108,7 +108,7 @@ def bundle(name, scenario="tests/preview/creeps.luau"):
     def fix(path):
         src = open(os.path.join(ROOT, path), encoding="utf8").read()
         return render.REQ.sub(lambda m: '__req("%s")' % (re.findall(r'"([A-Za-z_]\w*)"', m[1]) or re.findall(r"\.([A-Za-z_]\w*)", m[1]))[-1], src)
-    mods = {k: render.MODULES[k] for k in ("Config", "HeroCombat", "MapGeo", "Kit", "HDModels", "Creeps", "CreepShapes", "Sight", "TreeTrunks") if k in render.MODULES}
+    mods = {k: render.MODULES[k] for k in ("Config", "HeroCombat", "MapGeo", "Kit", "HDModels", "Grounding", "GroundRigs", "Creeps", "CreepShapes", "Sight", "TreeTrunks") if k in render.MODULES}
     mods["StrikeFx"], mods["HitPunch"], mods["FxShapes"] = "src/client/StrikeFx.lua", "src/client/HitPunch.lua", "src/shared/FxShapes.lua"
     mods["ZoneShow"], mods["CreepShow"] = "src/client/ZoneShow.lua", "src/client/CreepShow.lua"
     mods["BossFx"], mods["Rewards"] = "src/client/BossFx.lua", "src/shared/Rewards.lua"

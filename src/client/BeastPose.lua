@@ -731,6 +731,16 @@ function Beast.pose(st, now, srv, dt, want, yaw)
 		end
 	end
 
+	-- Дотягивается до бегущего (reachTo ставит CreepLife): тело и лапы сдвигаются вместе
+	local reach = st.reachTo or 0
+	st.reach = (st.reach or 0) + (reach - (st.reach or 0)) * min(1, dt * (reach > (st.reach or 0) and 22 or 7))
+	if st.reach > 0.02 then
+		B[3] -= st.reach
+		for _, p in pairs(paw) do
+			p[3] -= st.reach
+		end
+	end
+
 	-- Разбег кабана: галоп играет походка, здесь только таран — морда вниз, клыки вперёд
 	if dash then
 		H[4] -= 0.34

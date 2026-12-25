@@ -275,6 +275,7 @@ end
 -- картинка стоит в месте корня, а смотрит сама: волк у героя держит его в поле зрения, отскакивает и кружит лицом к
 -- нему, и все поворачиваются с разгоном, а не рывком. Корень, удары и попадания остаются за сервером.
 local FACE_FAR = 17 -- дальше волк бежит туда, куда бежит
+local REACH, REACH_FROM = 5, 5.5 -- дотягивание укуса и расстояние до героя, с которого достаёт и так
 local FACE_LOCK = 0.26 -- в самом броске не доворачивает
 local function wrapped(a)
 	return (a + math.pi) % (2 * math.pi) - math.pi
@@ -289,10 +290,16 @@ local function face(st, srv, dt)
 		local d = hero and hero.Position - cf.Position
 		local far = d and Vector3.new(d.X, 0, d.Z).Magnitude or math.huge
 		st.near = far < FACE_FAR
+		st.reachTo = 0
 		if st.near and far > 1.2 then
 			local wAt, sAt = attr(st.model, "WindupAt"), attr(st.model, "StrikeAt")
 			local since = sAt and srv - sAt or 9
 			local to = math.atan2(-d.X, -d.Z)
+			-- На экране волк отстаёт от сервера, а свой герой чуть впереди: на бегу укус приходил бы за несколько студов до
+			-- пасти. Видимый прыжок дотягивается до героя, не дальше REACH: мимо — так и видно, что мимо
+			local len = attr(st.model, "WindupLen") or 1
+			local bites = since < 0.3 or wAt and srv - wAt > len - 0.12
+			st.reachTo = bites and clamp(far - REACH_FROM * st.scale, 0, REACH) or 0
 			if since < FACE_LOCK and st.yaw then
 				want = st.yaw
 			elseif since < 0.78 or wAt and (srv - wAt > 0.35 or st.speed < 6 * st.scale) then
