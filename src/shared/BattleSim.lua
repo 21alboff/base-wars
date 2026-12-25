@@ -406,6 +406,15 @@ function BattleSim.new(Config)
 			d *= 1 + (m.rng() * 2 - 1) * spread
 		end
 
+		-- Цитадель не падает за пару ударов: бойцы вместе снимают не больше rate её прочности в секунду,
+		-- неистраченный запас копится до burst (уровень армии, знамёна и берсерк перемножаются)
+		local F = Config.Army and Config.Army.citadelFall
+		if F and target.btype == "Citadel" and attacker.kind == "unit" then
+			local room = math.min(F.burst, (target.fallRoom or F.burst) + (now - (target.fallAt or now)) * F.rate)
+			d = math.min(d, room * target.maxHp)
+			target.fallRoom, target.fallAt = room - d / target.maxHp, now
+		end
+
 		target.hp -= d
 		if target.hp <= 0 then
 			kill(m, target)

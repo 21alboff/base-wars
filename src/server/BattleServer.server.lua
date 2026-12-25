@@ -330,7 +330,7 @@ local function onSpawn(e)
 	e.bar = makeHealthBar(e.part, math.max(e.size[2] / 2 + 2, top - e.size[2] / 2 + 0.8), labelText)
 end
 
--- Боец в берсерке: от него летят редкие красные искры. Дальше порога клиент их прячет вместе с моделью.
+-- Боец в берсерке: от него летят красные искры. Дальше порога клиент их прячет вместе с моделью.
 local function markBerserk(e)
 	local holder = e.model and e.model.PrimaryPart
 	if not holder or holder:FindFirstChild("Berserk") then
@@ -340,11 +340,11 @@ local function markBerserk(e)
 	pe.Name = "Berserk"
 	pe.Color = ColorSequence.new(Color3.fromRGB(255, 60, 40))
 	pe.LightEmission = 0.8
-	pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.45), NumberSequenceKeypoint.new(1, 0) })
+	pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.8), NumberSequenceKeypoint.new(1, 0) })
 	pe.Lifetime = NumberRange.new(0.6, 0.9)
 	pe.Speed = NumberRange.new(2, 4)
 	pe.SpreadAngle = Vector2.new(35, 35)
-	pe.Rate = 4
+	pe.Rate = 12 -- при 4 искр не видно уже с 17 стадов (проверка в Studio)
 	pe.Parent = holder
 end
 

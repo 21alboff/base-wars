@@ -309,6 +309,41 @@ do
 	end
 end
 
+-- Цитадель падает на глазах: сколько бы ни били бойцы, с целой до нуля не быстрее 1 / rate секунд
+do
+	local F = Config.Army.citadelFall
+	local m = newMatch()
+	Sim.spawnWave(m, 1, Army.wave(Army.newState(), 1), 1, 16)
+	local units, c = liveUnits(m, 1), m.citadel[2]
+	m.units = units
+	m.lastStandUsed[2] = true -- последний залп здесь не проверяем
+	for i, u in ipairs(units) do
+		u.dmg = 1e6
+		u.x, u.z = c.x - c.size[1] / 2 - 2, c.z + (i - #units / 2)
+	end
+	for lane = 1, 3 do
+		for _, t in ipairs(m.towers[2][lane]) do
+			Sim.hurt(m, t, 1e9)
+		end
+	end
+	local first, t, worst, before = nil, 0, 0, c.hp
+	while c.hp > 0 and t < 120 do
+		for _, u in ipairs(units) do
+			u.hp = u.maxHp
+		end
+		Sim.step(m, 0.1)
+		t += 0.1
+		if c.hp < before then
+			first = first or t
+			worst = math.max(worst, (before - c.hp) / c.maxHp)
+			before = c.hp
+		end
+	end
+	check(c.hp <= 0, "Цитадель всё же падает")
+	check(first and t - first >= (1 - F.burst) / F.rate - 0.5, string.format("Цитадель падает не быстрее 20 с (%.1f)", t - (first or t)))
+	check(worst <= F.burst + 0.001, "один миг не снимает больше burst")
+end
+
 if failed == 0 then
 	print("защита линий и Рог в порядке")
 else
