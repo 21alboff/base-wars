@@ -408,7 +408,7 @@ local function showResult(res)
 	resultFrame.Visible = true
 	local token = {}
 	resultToken = token
-	task.delay(res.win and 6 or 4, function()
+	task.delay(res.win and 6 or 8, function() -- после поражения надо успеть прочесть приём
 		if resultToken == token then
 			resultFrame.Visible = false
 		end
