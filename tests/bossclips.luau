@@ -254,7 +254,7 @@ end
 -- Выход робота: катится шаром, встаёт ровно, подмигивает, к бою возвращается в стойку, под пол не уходит
 do
 	local Puppet, Bosses, Acts = require("BossPuppet"), require("Bosses"), require("BossActs")
-	local rest, style, act, T = DATA.robot.rest, Styles.robot, Acts.Looks.robot, Bosses.Full
+	local rest, style, act, T = DATA.robot.rest, Styles.robot, Acts.Looks.robot, Bosses.Own[7]
 	local bones, order, seen = {}, {}, {}
 	for name in pairs(Clips.names("robot")) do
 		bones[name] = { {}, CFrame.identity, CFrame.identity }
@@ -283,7 +283,7 @@ do
 			flat = tilt.Y > 0.98
 		end
 		local lid = Clips.at("robot", "FaceWinkL", "LidLT", 0.4)
-		wink = wink or pup.shown == "Unpack" and at and at > 4 and (bones.LidLT[1].Transform.LookVector - lid.LookVector).Magnitude < 0.1
+		wink = wink or pup.shown == "Unpack" and (bones.LidLT[1].Transform.LookVector - lid.LookVector).Magnitude < 0.1
 		local function place(name)
 			local r = rest[name]
 			local p = CFrame.new(r[2], r[3], r[4])
@@ -303,7 +303,7 @@ end
 do
 	local Puppet, Bosses, Acts = require("BossPuppet"), require("Bosses"), require("BossActs")
 	local rest = DATA.minotaur.rest
-	local style, act, T = Styles.minotaur, Acts.Looks.minotaur, Bosses.Full
+	local style, act, T = Styles.minotaur, Acts.Looks.minotaur, Bosses.timing(true, 8)
 	local bones = {}
 	for name in pairs(Clips.names("minotaur")) do
 		bones[name] = { {}, CFrame.identity, CFrame.identity }

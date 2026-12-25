@@ -35,7 +35,7 @@ return {
 		colors = { rgb(150, 82, 44), rgb(74, 44, 36), rgb(150, 122, 70) },
 	},
 	robot = {
-		idle = "Idle", walk = "Walk", dash = "Walk", stuck = "Idle", roar = "Rage", sleep = "Idle",
+		idle = "Idle", walk = "Walk", dash = "Walk", stuck = "Idle", roar = "Rage", sleep = "Sleep",
 		pace = 4.2, runPace = 4.2, shout = 0.75, quick = 2.4, roll = "Roll", rollPace = 25.2,
 		moves = {
 			saw = { clip = "AttackSaw", strike = 0.92 },

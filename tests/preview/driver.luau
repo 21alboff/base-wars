@@ -3800,8 +3800,8 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			mesh.Parent = tpl
 			mesh:SetAttribute("Creep", name)
 			local names = B.joints(look, 1)
-			if B.byClips(look) then -- кости боссов с клипами проверяет tests/bossclips.py
-				names = {}
+			if B.byClips(look) then
+				names = require("BossClips").has(look) and require("BossClips").names(look) or {}
 			elseif look == "wolf" or look == "boar" then -- спина, колени, стопы и пасть
 				names = require("BeastPose").skeleton(look == "boar").at
 			else -- локти, кисти, пальцы и лицо
@@ -4348,6 +4348,17 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 				p.Transparency = 0
 			end
 		end
+		local maze = workspace.TrialBossFX:FindFirstChild("BossMaze")
+		if hall == 8 and second > 5.4 and second < 10.5 and short == "" then
+			check("минотавр: стены лабиринта на песке", maze ~= nil and #maze:GetChildren() > 50)
+		elseif second > 11 or short == "s" then
+			check("минотавр: стены ушли", maze == nil)
+		end
+		for _, q in ipairs(maze and maze:GetChildren() or {}) do -- сводка ниже закончит показ и уберёт стены: для кадра ставим такие же
+			local p = Instance.new("Part")
+			p.Size, p.CFrame, p.Color = q.Size, q.CFrame, q.Color
+			p.Parent = workspace
+		end
 		for _, p in ipairs(body.HeroSword:GetDescendants()) do -- в Коридоре меч и посох спрятаны
 			if p:IsA("BasePart") then
 				p.Transparency = 1
@@ -4377,14 +4388,22 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 				local Sh = require("CreepShapes")[name]
 				local s = d.Size.Y / Sh.size[2]
 				local toMesh = CFrame.new(-Sh.center[1] * s, -Sh.center[2] * s, -Sh.center[3] * s)
-				local look = ({ Creep_Boar = "boar", Creep_Golem = "golem", Creep_Troll = "troll" })[name] or "wolf"
+				local look = ({ Creep_Boar = "boar", Creep_Golem = "golem", Creep_Troll = "troll", Boss_Minotaur = "minotaur", Boss_Robot = "robot" })[name] or "wolf"
 				local joints = Bosses.joints(look, s)
 				local beast = look == "wolf" or look == "boar"
-				local sk = beast and require("BeastPose").skeleton(look == "boar") or require("GiantPose").skeleton(look)
+				local sk
+				if Bosses.byClips(look) then -- суставы клипов отмерены от пола
+					joints = {}
+					sk = { at = {}, up = {} }
+					for n, r in pairs(require("BossClips").rest(look)) do
+						sk.at[n], sk.up[n] = Vector3.new(r[2], r[3] - (look == "robot" and 5.6 or 8), r[4]), r[1]
+					end
+				end
+				sk = sk or beast and require("BeastPose").skeleton(look == "boar") or require("GiantPose").skeleton(look)
 				for n, pivot in pairs(sk.at) do
 					joints[n] = { parent = sk.up[n], pivot = pivot * s }
 				end
-				local out, bone, at = {}, {}, { Body = d.CFrame * toMesh }
+				local out, bone, at = {}, {}, { [Bosses.byClips(look) and "" or "Body"] = d.CFrame * toMesh } -- у клипов своя кость может зваться Body
 				for _, b in ipairs(d:GetDescendants()) do
 					if b.ClassName == "Bone" then
 						bone[b.Name] = b
@@ -4397,10 +4416,10 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 					end
 					return at[n]
 				end
-				frame("Head")
 				for n in pairs(joints) do
 					frame(n)
 				end
+				at[""] = nil
 				for n, cf in pairs(at) do
 					local r = cf.r
 					table.insert(out, string.format("%s %.4f %.4f %.4f " .. string.rep("%.5f ", 9), n, cf.X, cf.Y, cf.Z, r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], r[9]))

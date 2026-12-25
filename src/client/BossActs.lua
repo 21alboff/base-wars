@@ -1029,9 +1029,11 @@ named(13, { { 0, 6 }, { 0.45, 7 }, { 0.80, 8 }, { 1.50, 9 }, { 2.45, 11 }, { 3.0
 -- Боссы с клипами (BossClips): вместо каналов — clips = { { секунда сценки, клип, с какой его секунды, скорость, плавность } },
 -- faces — так же для клипов лица
 ------------------------------------------------------------------
+-- also(секунда) → { [кость] = поворот сверх клипа }: качание в долю на плане с именем
 -- Минотавр: опускается на колено и нюхает песок, как след в лабиринте; поднимает голову, встаёт на секире и роет копытом
 Acts.Looks = {
 	minotaur = {
+		maze = true, -- из ворот он проламывает стену лабиринта (BossMaze)
 		short = { 1.9, 4.4 },
 		roles = { { channels = {}, clips = {
 			{ 0, "Rise", 2.0, -1.6, 0.3 }, -- вставание задом наперёд
@@ -1046,21 +1048,70 @@ Acts.Looks = {
 		},
 	},
 	-- Робот (просьба ilias 26.12 о своём выходе): выкатывается из ворот шаром (BossStyles.robot.roll), качается, как неваляшка, из шара
-	-- выскакивают ноги и руки, он копит пар, просыпается, крупно подмигивает и пританцовывает. Всё движение — клип Unpack
-	-- под свою музыку (TrialBosses.Own[7], доля — полсекунды), пар и искры сценки — RobotFx
+	-- выскакивают ноги и руки, он копит пар и просыпается. Дальше под именем подмигивает и пританцовывает. Всё движение —
+	-- клип Unpack под свою музыку (доля — полсекунды), пар и искры сценки — RobotFx
 	robot = {
-		short = { 1.0, 5.0 },
+		short = { 1.0, 3.9 },
 		roles = { { channels = {}, clips = { { 0, "Unpack", 0, 1, 0.05 } },
-			cues = { { 1.0, "thump" }, { 1.5, "clink" }, { 1.75, "clink" }, { 2.0, "clink" }, { 2.25, "clink" }, { 2.6, "sigh" }, { 3.5, "crack" }, { 3.52, "snort" }, { 4.4, "clink" } } } },
+			cues = { { 1.0, "thump" }, { 1.5, "clink" }, { 1.75, "clink" }, { 2.0, "clink" }, { 2.25, "clink" }, { 2.6, "sigh" }, { 3.5, "crack" }, { 3.52, "snort" } } } },
 		shots = {
 			{ 0, 1.0, eye = { 3.6, 2.4, -14 }, to = { 3, 2.4, -13 }, look = { 0, 4.6, 0 }, fov = 54 },
 			{ 1.0, 2.75, eye = { -5, 3.4, -16 }, to = { -4, 3.4, -15 }, look = { 0, 5.4, 0 }, fov = 58 },
 			{ 2.75, 4.0, eye = { 3, 1.5, -13 }, to = { 2, 1.7, -11.6 }, look = { 0, 6.4, 0 }, fov = 60 },
-			{ 4.0, 5.0, eye = { 0.9, 6.6, -11.5 }, to = { 0.3, 6.8, -9.6 }, look = { 0, 6.5, -2 }, fov = 42 },
-			{ 5.0, 8.0, eye = { 6.5, 4, -16 }, to = { -2.5, 4.4, -16.5 }, look = { 0, 5.4, 0 }, fov = 54 },
 		},
 	},
 }
+
+-- Имя кистью и доли музыки для сценки из клипов. warp: { секунда сценки, доля }; rows, sag — доли, как у named;
+-- sway(доля, вес) → { [кость] = поворот }
+local function namedClips(look, level, warp, spec)
+	local act, own = Acts.Looks[look], Bosses.Own[level]
+	local beat, from = own.beat, own.act[1] - own.walk[1]
+	local len = own.act[2] - own.act[1] - own.title
+	act.warp = {}
+	for i, w in ipairs(warp) do
+		act.warp[i] = { w[1], w[2] * beat - from }
+	end
+	act.sign = { beat = beat, step = spec.step, rows = {}, sag = spec.sag * beat - from, out = own.act[2] - own.act[1] - 0.2,
+		at = spec.at, height = spec.height, tilt = spec.tilt, yaw = 0 }
+	for i, b in ipairs(spec.rows) do
+		act.sign.rows[i] = b * beat - from
+	end
+	local shot = spec.shot
+	act.named = { from = own.title, shots = { { 0, len, eye = shot[1], to = shot[2], look = shot[3], fov = shot[4], wide = 1.7 } },
+		roles = { { channels = {}, clips = spec.clips, cues = {}, also = function(t)
+			return spec.sway(t / beat, smooth(t / 0.3) * (1 - smooth((t - len + 0.4) / 0.35)))
+		end } } }
+end
+
+-- Греческий танец: плечи ходят из стороны в сторону, на каждую долю кивок, к концу поднимает морду
+namedClips("minotaur", 8, { { 0, 6 }, { 0.95, 8 }, { 1.8, 10 }, { 2.75, 12 }, { 3.52, 14 }, { 3.95, 15 }, { 4.4, 16 } }, {
+	rows = { 16 }, step = 0.5, sag = 22.5, at = { 14.2, 10.2, 1.5 }, height = 1.5, tilt = 3,
+	shot = { { 6.6, 5.4, -27 }, { 6.9, 5.2, -25.6 }, { 7, 8.4, 0 }, 46 },
+	clips = { { 0, "Idle", 0, 1, 0.35 } },
+	sway = function(b, w)
+		local k, s = kick(b, 1, 2.6) * w, sin(b * pi / 2) * w
+		local up = span(b, 5.6, 8, 0.5) * w
+		return {
+			Spine = CFrame.Angles(0, 0.06 * s, 0.06 * s),
+			Chest = CFrame.Angles(-0.05 * k, 0.08 * s, 0.08 * s),
+			Neck = CFrame.Angles(-0.06 * k + 0.10 * up, 0, -0.08 * s),
+			Head = CFrame.Angles(-0.14 * k + 0.16 * up, -0.10 * s, -0.10 * s),
+		}
+	end,
+})
+
+-- Крупно подмигивает под музыкальную шкатулку, потом камера отъезжает и открывает имя. Пританцовывает сам клип
+namedClips("robot", 7, { { 0, 8 }, { 3.5, 15 }, { 4, 16 } }, {
+	rows = { 18, 20 }, step = 0.25, sag = 22.5, at = { 15, 10.6, 1.5 }, height = 1.35, tilt = 3,
+	shot = { { 5.4, 4.4, -24 }, { 5.8, 4.2, -22.8 }, { 5.8, 7, 0 }, 46 },
+	clips = { { 0, "Unpack", 4, 1, 0.05 } },
+	sway = function()
+		return {}
+	end,
+})
+table.insert(Acts.Looks.robot.named.shots, 1, { 0, 1, eye = { 0.9, 6.6, -11.5 }, to = { 0.3, 6.8, -9.6 }, look = { 0, 6.5, -2 }, fov = 42 })
+Acts.Looks.robot.named.shots[2][1] = 1
 
 Acts.Levels = LEVELS
 return Acts

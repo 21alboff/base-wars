@@ -65,6 +65,10 @@ function Clips.names(look)
 	return load(look).names
 end
 
+function Clips.rest(look) -- { [кость] = { родитель, точка сустава от пола } }
+	return load(look).rest
+end
+
 -- Копыта, вставшие между секундами before и t клипа: fn(шаг). steps — BossStyles[облик].steps
 function Clips.falls(look, steps, name, before, t, fn)
 	local clip = load(look).clips[name]

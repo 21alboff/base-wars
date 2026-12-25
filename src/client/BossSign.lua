@@ -10,6 +10,7 @@ local Sign = {}
 local sin, exp, abs, max, clamp = math.sin, math.exp, math.abs, math.max, math.clamp
 
 local ROW = { { 1.7 }, { 1, 1.2 } } -- размер строк: одна крупная или две, вторая крупнее (так же в tools/lettering/brush.py)
+local LONG = 10 -- одна строка не шире, в высотах буквы: длинное имя мельче, иначе не влезает в холст
 local GAP = 0.3 -- между строками, в высотах буквы
 local POP = 0.17 -- за столько буква шлёпается на место
 
@@ -33,7 +34,7 @@ end
 
 -- Строки: размер, верх от середины; размер подложки
 function Sign.layout(data)
-	local size = ROW[#data.widths]
+	local size = #data.widths == 1 and { math.min(ROW[1][1], LONG / data.widths[1]) } or ROW[#data.widths]
 	local high, wide = GAP * (#size - 1), 0
 	for i, k in ipairs(size) do
 		high += k
