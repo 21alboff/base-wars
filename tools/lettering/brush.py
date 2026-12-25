@@ -85,7 +85,7 @@ SIGNS = {
              "back": (26, 42, 78), "mark": "moon", "ink": (236, 240, 226), "trick": "claws", "slant": 0.05, "dry": 0.95, "drip": 0.6, "width": 1.02, "seed": 4},
     "golem": {"level": 5, "ru": ["КАМЕННЫЙ", "ГОЛЕМ"], "en": ["STONE", "GOLEM"], "face": [(206, 206, 196), (112, 108, 116)], "edge": (58, 54, 66), "rim": (20, 18, 26),
               "back": (62, 98, 44), "mark": "rune", "ink": (92, 240, 250), "trick": "cracks", "slant": 0, "dry": 0.2, "drip": 0, "width": 1.26, "deep": 1.7, "seed": 5},
-    "troll": {"level": 6, "ru": ["МОСТОВОЙ", "ТРОЛЛЬ"], "en": ["BRIDGE", "TROLL"],
+    "troll": {"level": 6, "ru": ["СТИВ"], "en": ["STEVE"],  # огр-щёголь, имя дал ilias
               "face": [(255, 226, 92), (255, 108, 34)], "edge": (62, 18, 74), "rim": (22, 8, 34), "back": (20, 92, 104), "seed": 6},
     "boars": {"level": 7, "ru": ["ДВА", "СЕКАЧА"], "en": ["TWO", "TUSKERS"], "face": [(255, 240, 120), (250, 160, 24)], "face2": [(255, 112, 88), (206, 20, 34)], "edge": (24, 22, 72), "rim": (10, 8, 34),
               "back": (32, 96, 190), "mark": "tusks", "ink": (255, 250, 232), "trick": "mud", "slant": -0.06, "dry": 0.8, "drip": 0.4, "width": 1.12, "seed": 7},

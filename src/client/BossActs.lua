@@ -500,8 +500,8 @@ local BEAT = 0.375
 -- Всё в долях музыки (tools/music/boss_themes.py): сценка — такты с 3-го по 8-й, доля 0,375 с
 LEVELS[6] = {
 	short = { 2.9, 8.9 },
-	-- имя: строки на 20-й и 24-й доле от выхода, вместе с темой танца
-	sign = { beat = BEAT, swing = true, rows = { 3, 4.5 }, sag = 5.6, out = 6, at = { 10.2, 7.9, 0.4 }, height = 1.5, tilt = 4, yaw = 0 },
+	-- имя: с 20-й доли от выхода, по букве на долю, вместе с темой танца
+	sign = { beat = BEAT, swing = true, rows = { 3 }, step = 1, sag = 5.6, out = 6, at = { 10.2, 7.9, 0.4 }, height = 1.5, tilt = 4, yaw = 0 },
 	roles = {
 		role({
 			{ 0.12, { Face = { 0.62 }, Plant = { 0 } } },

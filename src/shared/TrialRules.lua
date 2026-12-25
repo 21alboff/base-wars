@@ -101,7 +101,7 @@ TrialRules.Levels = {
 		slow = "Бейте голема сразу после удара о землю.",
 	},
 	{
-		name = "Мостовой тролль", time = 80, work = 1.0, seals = 45, repeatSeals = 7, boss = true,
+		name = "Стив", time = 80, work = 1.0, seals = 45, repeatSeals = 7, boss = true,
 		pack = { { "Troll", 0, 8 } },
 		skin = { class = "Cavalry", variant = "troll", name = "Гроза мостов" },
 		tip = "Тролль лечится, если его не бить. Каждый третий удар дубиной по дуге впереди: зайдите ему за спину.",
@@ -157,7 +157,7 @@ TrialRules.Monsters = {
 	Golem = { name = "Каменный голем", look = "golem", hp = 950, damage = 34, cooldown = 4.0, windup = 1.1, range = 8,
 		speed = 9, weight = 0.9, scale = 1, behavior = "slam", radius = 10, exposed = 2.2, exposedMult = 2,
 		knock = "medium" },
-	Troll = { name = "Мостовой тролль", look = "troll", hp = 1500, damage = 16, cooldown = 2.2, windup = 0.7, range = 7,
+	Troll = { name = "Стив", look = "troll", hp = 1500, damage = 16, cooldown = 2.2, windup = 0.7, range = 7,
 		speed = 13, weight = 0.7, scale = 1, behavior = "melee", knock = "medium", regen = 0.03, regenDelay = 3,
 		sweepEvery = 3, sweepDamage = 30, sweepRadius = 13, sweepWindup = 1.1, sweepArc = 150 },
 	TrollKing = { name = "Король троллей", look = "troll", hp = 2000, damage = 20, cooldown = 2.1, windup = 0.7, range = 7,
