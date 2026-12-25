@@ -4393,6 +4393,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 				local beast = look == "wolf" or look == "boar"
 				local sk
 				if Bosses.byClips(look) then -- суставы клипов отмерены от пола
+					joints = {}
 					sk = { at = {}, up = {} }
 					for n, r in pairs(require("BossClips").rest(look)) do
 						sk.at[n], sk.up[n] = Vector3.new(r[2], r[3] - 8, r[4]), r[1] ~= "" and r[1] or "Body"
@@ -4415,7 +4416,6 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 					end
 					return at[n]
 				end
-				frame("Head")
 				for n in pairs(joints) do
 					frame(n)
 				end
