@@ -4774,7 +4774,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		hum.Died:__fire()
 		res = last("State", function(d) return d.result end)
 		check("погиб во время показа: эликсир остался", mine.trials.elixirs == 1)
-		check("гибель героя заканчивает бой", res and res.result.win == false and string.find(res.result.text, "Герой пал. " .. Rules.Levels[2].tip, 1, true) ~= nil and last("State").run == nil)
+		check("гибель героя заканчивает бой", res and res.result.win == false and string.find(res.result.text, "Герой пал. " .. Rules.Levels[2].fell, 1, true) ~= nil and last("State").run == nil)
 		check("после гибели игрок всё ещё на Арене", Trials.isInside(A))
 
 		-- Выход по кнопке: место свободно, меч вернулся
