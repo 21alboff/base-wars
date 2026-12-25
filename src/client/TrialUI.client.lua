@@ -275,8 +275,8 @@ local function padLabel(name, y, h, size, color)
 		Font = Enum.Font.GothamBold,
 		TextSize = size,
 		TextColor3 = color,
-		TextWrapped = h > 30, -- в низкой строке перенос прячет длинное имя целиком, без него оно кончается многоточием
-		TextTruncate = Enum.TextTruncate.AtEnd,
+		TextWrapped = h > 30,
+		TextTruncate = h > 30 and Enum.TextTruncate.AtEnd or Enum.TextTruncate.SplitWord, -- AtEnd режет по словам: длинное имя пропадало целиком (Studio, 01be51c)
 		Text = "",
 	}, padFrame)
 end
