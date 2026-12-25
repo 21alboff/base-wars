@@ -7414,6 +7414,19 @@ if SCENARIO == "ui" then
 		emptyPanels("матч")
 		local choice = find("BattleUI", "ChoicePanel")
 		inside(choice, "выбор бойца")
+		-- что выберется само, если не успеть: на телефоне в строке срока, на компьютере в подвале (отчёт dot 285)
+		do
+			game:GetService("RunService").Heartbeat:__fire(1 / 30)
+			local clock, foot, title = choice:FindFirstChild("Clock"), choice:FindFirstChild("Foot"), choice:FindFirstChild("Title")
+			if not string.find((shown(foot) and foot.Text or "") .. clock.Text, "левую", 1, true) then
+				bad("выбор армии: не сказано, что возьмётся само: «" .. clock.Text .. "»")
+			end
+			for _, t in ipairs({ clock, title }) do
+				if require("UiFit").textLines(t.Text, t.Size.X.Offset, t.TextSize) > 1 then
+					bad("выбор армии: не в одну строку «" .. t.Text .. "»")
+				end
+			end
+		end
 		-- живые сценки: без моделей на карточке крупная иконка, с моделями — бойцы, и тексты их не закрывают
 		do
 			local function sky(i)
@@ -7756,6 +7769,23 @@ if SCENARIO == "ui" then
 				local cx, _, cw = rect(find("BattleUI", name))
 				if cx < hx or cx + cw > hx + hw + 0.5 then
 					bad("телефон: число " .. name .. " вышло за плашку")
+				end
+			end
+			-- соперника заменил бот: метка в свёрнутой плашке, и без замены её нет
+			for _, stand in ipairs({ true, false }) do
+				State:__fire({ phase = "pause", turn = 12, side = 1, timeLeft = 30, enemyStandIn = stand or nil,
+					myHp = 900, myMaxHp = 1000, enemyHp = 800, enemyMaxHp = 1000, message = "",
+					myTowers = { 1, 0.5, 0 }, enemyTowers = { 1, 1, 0.2 }, army = { level = 8, power = 1.1, treasury = 140, nextPrice = 252 } })
+				game:GetService("RunService").Heartbeat:__fire(1 / 30)
+				local bot = find("BattleUI", "ChipBot")
+				if shown(bot) ~= stand then
+					bad("телефон: метка бота " .. (stand and "не видна" or "осталась без бота"))
+				elseif stand then
+					local bx, _, bw = rect(bot)
+					local px, _, pw = rect(find("BattleUI", "Header"))
+					if bx + bw > px + pw + 0.5 or pw > require("UiFit").phoneTop(bot:FindFirstAncestorOfClass("ScreenGui")).notice.w then
+						bad("телефон: метка бота не поместилась")
+					end
 				end
 			end
 			-- сообщение боя на телефоне не раскрывает плашку поверх кнопок боя, а идёт в тонкой строке
