@@ -25,15 +25,15 @@ for hall = 1, #Trials.Levels do
 	local both, who = Rules.groupPower({ strong, weak }, hall)
 	check(both <= alone + 1e-9, "зал " .. hall .. ": с сильным другом удар не сильнее своего")
 	check(hall == 10 or who == 2, "зал " .. hall .. ": слабый найден")
-	-- время боя: здоровье ×n, бьют n человек с одной силой — столько же ударов на каждого
+	-- время боя: здоровье растёт медленнее группы, на каждого приходится чуть меньше ударов
 	for n = 1, Rules.MAX do
 		local s = Rules.bossScale(n)
-		check(s.hp == n, "здоровье босса ×" .. n)
-		check(s.hp / (n * both) >= 1 / alone - 1e-9, "вчетвером бой не короче, чем одному")
+		check(math.abs(s.hp - ({ 1, 1.6, 2.2, 2.8 })[n]) < 1e-9, "здоровье босса против " .. n)
+		check(s.hp / (n * both) >= 0.7 / alone - 1e-9, "вчетвером бой короче, чем одному, не больше чем на треть")
 		check(s.damage >= 1 and s.damage <= 1.35 and s.tempo <= 1 and s.tempo >= 0.7, "урон и темп растут, но немного")
 	end
 end
-check(Rules.bossScale(9).hp == Rules.MAX, "больше четырёх не считаем")
+check(Rules.bossScale(9).hp == Rules.bossScale(Rules.MAX).hp, "больше четырёх не считаем")
 check(Rules.power(fighter(3), 5) < Rules.power(fighter(5), 5), "оружие ниже уровня арки слабее")
 
 -- Награда: стоявший в стороне её не получает
