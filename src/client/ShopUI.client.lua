@@ -29,7 +29,15 @@ end
 
 local UiFit = require(script.Parent:WaitForChild("UiFit"))
 local Theme = require(script.Parent:WaitForChild("Theme")) -- рисованные иконки (Theme.Icons)
-local gui = make("ScreenGui", { Name = "ShopUI", ResetOnSpawn = false }, player:WaitForChild("PlayerGui"))
+-- Открытая лавка лежит поверх кнопок боя («Удар», зелье, умения, Рог, плашка хода): в Studio на телефоне они стояли
+-- на ней и мешали покупать. Только выбор армии (BattleUI 2) выше лавки: у него идёт срок.
+local ABOVE_BATTLE, UNDER_CHOICE = 6, 1
+local gui = make("ScreenGui", { Name = "ShopUI", ResetOnSpawn = false, DisplayOrder = ABOVE_BATTLE }, player:WaitForChild("PlayerGui"))
+local function placeLayer()
+	gui.DisplayOrder = player:GetAttribute("ArmyChoosing") and UNDER_CHOICE or ABOVE_BATTLE
+end
+player:GetAttributeChangedSignal("ArmyChoosing"):Connect(placeLayer)
+placeLayer()
 local ROW = 46
 -- Высота строки по длине описания: оно показывается целиком, в одну-три строки (раньше обрезалось многоточием)
 local NOTE_LINE = 15
@@ -355,6 +363,11 @@ end)
 -- Отошёл от прилавка или матч кончился: лавка закрывается сама
 RunService.Heartbeat:Connect(function()
 	if not panel.Visible then
+		return
+	end
+	local reward = gui.Parent and gui.Parent:FindFirstChild("MatchReward")
+	if reward and reward.Enabled then
+		close() -- итог матча уже на экране, лавка его не закрывает
 		return
 	end
 	local character = player.Character

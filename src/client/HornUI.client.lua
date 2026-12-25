@@ -27,7 +27,7 @@ local function make(className, props, parent)
 	return inst
 end
 
-local gui = make("ScreenGui", { Name = "HornUI", ResetOnSpawn = false, DisplayOrder = 1 }, player:WaitForChild("PlayerGui"))
+local gui = make("ScreenGui", { Name = "HornUI", ResetOnSpawn = false }, player:WaitForChild("PlayerGui"))
 local button = make("TextButton", {
 	Name = "Horn",
 	BackgroundColor3 = Color3.fromRGB(30, 30, 38),

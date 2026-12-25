@@ -8893,6 +8893,22 @@ if SCENARIO == "ui" then
 		end
 		assert(shop.Visible, "лавка не открылась")
 		inside(shop, "лавка")
+		-- кнопки боя под лавкой, а выбор армии, у которого идёт срок, над ней
+		do
+			local was = localPlayer:GetAttribute("ArmyChoosing")
+			for _, choosing in ipairs({ true, false }) do
+				localPlayer:SetAttribute("ArmyChoosing", choosing or nil)
+				for _, name in ipairs({ "SkillsUI", "HornUI", "BattleMap", "BattleUI" }) do
+					local under = (pg[name].DisplayOrder or 0) < pg.ShopUI.DisplayOrder
+					if not choosing and not under then
+						bad("кнопки боя (" .. name .. ") лежат поверх лавки")
+					elseif choosing and name ~= "BattleMap" and under ~= (name ~= "BattleUI") then
+						bad("выбор армии открыт: слой " .. name .. " и лавка перепутаны")
+					end
+				end
+			end
+			localPlayer:SetAttribute("ArmyChoosing", was)
+		end
 		inside(find("ShopUI", "Close"), "закрытие лавки")
 		finger(find("ShopUI", "Close"), "закрытие лавки", 44)
 		for _, d in ipairs(shop:GetDescendants()) do
