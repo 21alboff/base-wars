@@ -876,7 +876,25 @@ local SWEEP_BACK = 1 -- удар по дуге достаёт и чуть поз
 -- ударов сразу не увернуться (отчёт dot 278). Кабан занимает весь разбег. Очередь не хранится: смотрим, кто замахнулся
 -- сейчас, поэтому отменённый удар и погибший волк её не держат. Возвращает, когда можно начать замах, или nil — уже сейчас.
 local QUEUE_KEEP, QUEUE_NEAR = 2, 2 -- очередь ждущего держим столько секунд и пока он не дальше стольких студов от удара
-local function waitTurn(m, now, hero)
+-- Удар по площади достаёт и чужого героя: стоит ли он в зоне удара o (или встал бы, если o ударит сейчас)
+local function inArea(o, hero, sweep)
+	local spec = o.spec
+	local far = spec.behavior == "charge" and Combat.dashLength(spec.dashSpeed, spec.dashTime)
+		or spec.behavior == "slam" and spec.radius
+		or sweep and spec.sweepRadius
+	if not far then
+		return false
+	end
+	local from = o.dashUntil and o.dashFrom or o.windupUntil and o.strikePos or o.root.Position
+	local d = flat(hero.root.Position - from)
+	if spec.behavior == "charge" and (o.windupUntil or o.dashUntil) then
+		local along = d:Dot(o.dashDir)
+		return along > -3 and along < far + 3 and (d - o.dashDir * along).Magnitude < Combat.DASH_WIDTH / 2 + 1
+	end
+	return d.Magnitude <= far + 1
+end
+
+local function waitTurn(m, now, hero, heroes)
 	if not m.spread or m.raging then
 		return nil
 	end
@@ -887,11 +905,20 @@ local function waitTurn(m, now, hero)
 	local till = from + (spec.behavior == "charge" and spec.dashTime or 0)
 	local free = nil
 	for _, o in ipairs(m.pack) do
-		if o == m or o.target ~= hero.player or not Monsters.alive(o) then
+		local same = o.target == hero.player
+		if o == m or not Monsters.alive(o) then
+			continue
+		elseif not same and (o.windupUntil or o.dashUntil) then
+			same = inArea(o, hero, o.sweep)
+			for _, h in ipairs(same and {} or heroes) do -- или наш удар по площади заденет того, кого бьёт o
+				same = same or h.player == o.target and inArea(m, h, sweep)
+			end
+		end
+		if not same then
 			continue
 		end
 		-- кто ждёт дольше и стоит рядом, бьёт раньше: иначе за бегущим героем один волк кружил бы весь бой
-		if o.queued and now - o.queued < QUEUE_KEEP and o.queued < (m.queued or now) and now >= o.stunUntil
+		if o.queued and o.target == hero.player and now - o.queued < QUEUE_KEEP and o.queued < (m.queued or now) and now >= o.stunUntil
 			and flat(hero.root.Position - o.root.Position).Magnitude <= o.spec.range + QUEUE_NEAR then
 			free = math.max(free or 0, now + 0.1, o.nextAttack + 0.05)
 		end
@@ -1180,7 +1207,7 @@ function Monsters.think(m, now, heroes, api)
 		return
 	end
 	local ready = dist <= spec.range and now >= m.nextAttack
-	local turn = ready and waitTurn(m, now, hero)
+	local turn = ready and waitTurn(m, now, hero, heroes)
 	if turn then
 		m.queued = m.queued and now - m.queued < QUEUE_KEEP and m.queued or now
 		m.nextAttack = math.max(turn, now + 0.05) -- до своей очереди кружит, а не стоит

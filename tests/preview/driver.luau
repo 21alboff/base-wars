@@ -4393,6 +4393,19 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			check("закрытое не выбирается", asked == nil and string.find(arms.Window.Weapon_4.WeaponName.Text, "уровне 4") ~= nil)
 			arms.Window.Weapon_2.Activated:__fire()
 			check("открытое выбирается", asked == 2)
+			do -- бой вдвоём: урон группы, гибель товарища видна, итог прошлого боя убран
+				local run = table.clone(last("State").run)
+				run.damage, run.group = 25, { { id = A.UserId, name = "Аня", alive = true }, { id = 7, name = "Боря", alive = true } }
+				local ui = pg.TrialUI
+				State.OnClientEvent:__fire({ inside = true, weapon = 5, damage = 45, result = { win = false, text = "Герой пал" } })
+				check("Арена: итог боя ниже кнопок панели", ui.Result.Visible and ui.Result.Position.Y.Offset - ui.Result.Size.Y.Offset / 2 >= box.Position.Y.Offset + box.Size.Y.Offset)
+				State.OnClientEvent:__fire({ inside = true, weapon = 5, damage = 45, run = run })
+				check("новый бой: прошлый итог убран, урон группы: " .. box.Sub.Text, not ui.Result.Visible and box.Sub.Text == "Урон 25 · В строю 2 из 2")
+				run = table.clone(run)
+				run.group = { run.group[1], { id = 7, name = "Боря", alive = false } }
+				State.OnClientEvent:__fire({ inside = true, weapon = 5, damage = 45, run = run })
+				check("товарищ пал: " .. ui.Tip.Text, ui.Tip.Visible and ui.Tip.Text == "Боря выбывает из боя" and box.Sub.Text == "Урон 25 · В строю 1 из 2")
+			end
 			State.OnClientEvent:__fire(last("State"))
 			check("в бою оружейная закрыта", not arms.Enabled and not box.Armoury.Visible)
 			rawset(RS:FindFirstChild("TrialRemotes").Request, "FireServer", nil)
@@ -4765,6 +4778,27 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 				z.target = "a"
 				M.think(z, now, { hero("a", 1), hero("b", 2) }, count)
 				local waited = z.windupUntil == nil and z.nextAttack > now
+				do -- круг голема заденет и чужого героя: волк того героя ждёт; кто вне круга, того кусают сразу
+					local team = {}
+					local g = M.spawn("Golem", Vector3.new(0, 110, 1500), 110, workspace, team, 0, 1000)
+					local w = M.spawn("Wolf", Vector3.new(3, 110, 1500), 110, workspace, team, 0, 1000)
+					for _, m in ipairs({ g, w }) do
+						m.nextAttack, m.asleep, m.spread = 0, false, 0.5
+						table.insert(team, m)
+					end
+					g.target, w.target = "a", "b"
+					local near = { hero("a", 1), hero("b", 3) }
+					M.think(g, now, near, count)
+					local later = g.windupUntil - 0.6 -- укус пришёлся бы почти вместе с ударом о землю
+					M.think(w, later, near, count)
+					check("круг голема и укус по соседу разведены", w.windupUntil == nil and w.nextAttack > later)
+					w.nextAttack = 0
+					w.root.CFrame = CFrame.new(40, w.root.Position.Y, 1500)
+					M.think(w, later, { hero("a", 1), hero("b", 41) }, count)
+					check("сосед вне круга: волк не ждёт", w.windupUntil ~= nil)
+					M.destroy(g)
+					M.destroy(w)
+				end
 				M.destroy(x)
 				M.think(z, z.nextAttack, { hero("a", 1), hero("b", 2) }, count)
 				check("погибший не держит очередь", waited and z.windupUntil ~= nil)
