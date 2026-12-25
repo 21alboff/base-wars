@@ -5,7 +5,7 @@
 --   лапе задаётся место стопы, а не поворот бедра: тело приседает и бросается, а стопы стоят на земле,
 --   колено (Shin) и стопа (Paw) подгибаются сами.
 -- Атаки — дорожки поз ниже: волк бросается с двух лап или бьёт одной с подъёмом на задние, кабан роет землю,
--- скачет и поддевает клыками. К приходу удара (конец замаха) зверь уже в прыжке, урон и время считает сервер.
+-- скачет и поддевает клыками (кабан целиком и бросок волка поставлены в Blender, клипы — в BeastClips). К приходу удара (конец замаха) зверь уже в прыжке, урон и время считает сервер.
 -- У старой модели без этих костей спина не гнётся, а лапа поворачивается целиком.
 --
 -- Оси как в CreepLife: перед -Z, правый бок +X, верх +Y; поворот вокруг X положительный — перед вверх.
@@ -42,13 +42,16 @@ local WOLF = skeleton({
 	F = { { 0.59, -0.41, -0.88 }, { 0.53, -1.17, -0.63 }, { 0.52, -1.61, -0.83 }, { 0.55, -1.92, -0.91 } },
 	B = { { 0.40, -0.48, 0.78 }, { 0.50, -1.10, 0.71 }, { 0.46, -1.51, 1.26 }, { 0.55, -1.92, 1.19 } },
 })
-WOLF.up.Tail, WOLF.up.TailTip, WOLF.up.EarL, WOLF.up.EarR = "Hips", "Tail", "Head", "Head"
 local BOAR = skeleton({
-	Chest = V3(0, 0.30, -0.25), Hips = V3(0, 0.30, 0.50), Neck = V3(0, 0.35, -1.10), Head = V3(0, 0.30, -1.55), Jaw = V3(0, -0.15, -2),
+	Chest = V3(0, 0.14, -0.23), Hips = V3(0, -0.09, 0.46), Neck = V3(0, 0.14, -1.35), Head = V3(0, 0.08, -1.80), Jaw = V3(0, -0.40, -2.14),
+	Tail = V3(0.03, -0.06, 1.47), TailTip = V3(0.07, -0.29, 1.76), EarL = V3(-0.47, 0.51, -1.96), EarR = V3(0.47, 0.51, -1.96),
 }, {
-	F = { { 0.58, -0.22, -1.02 }, { 0.63, -0.84, -0.88 }, { 0.64, -1.38, -1.06 }, { 0.64, -1.76, -1.09 } },
-	B = { { 0.52, 0.05, 1.02 }, { 0.62, -0.60, 0.76 }, { 0.64, -1.18, 1.50 }, { 0.64, -1.76, 1.32 } },
+	F = { { 0.60, -0.21, -1.07 }, { 0.65, -0.93, -0.89 }, { 0.65, -1.47, -1.11 }, { 0.65, -1.76, -1.21 } },
+	B = { { 0.51, -0.32, 0.89 }, { 0.58, -0.93, 0.72 }, { 0.58, -1.30, 1.35 }, { 0.65, -1.76, 1.22 } },
 })
+for _, sk in ipairs({ WOLF, BOAR }) do
+	sk.up.Tail, sk.up.TailTip, sk.up.EarL, sk.up.EarR = "Hips", "Tail", "Head", "Head"
+end
 
 -- Оси суставов невидимого каркаса (Heroes/Creeps): он остался прежним, а кости стоят по анатомии. Движение у них общее.
 local FRAME = { Head = V3(0, 0.3, -1.5), Tail = V3(0, 0.5, 1.6), EarL = V3(-0.35, 1.05, -1.9), EarR = V3(0.35, 1.05, -1.9) }
@@ -68,7 +71,7 @@ end
 function Beast.extra(boar)
 	local out = {}
 	for name in pairs(Beast.skeleton(boar).at) do
-		if name == "Chest" or name == "Hips" or name == "Neck" or name == "Jaw" or name == "TailTip" or string.find(name, "^Shin") or string.find(name, "^Hock") or string.find(name, "^Paw") then
+		if name == "Chest" or name == "Hips" or name == "Neck" or name == "Jaw" or name == "TailTip" or boar and (name == "Tail" or name == "EarL" or name == "EarR") or string.find(name, "^Shin") or string.find(name, "^Hock") or string.find(name, "^Paw") then
 			out[name] = true
 		end
 	end
@@ -252,32 +255,9 @@ local HOOK = track({
 	{ 1.05, {} },
 })
 
--- Кабан: опускает голову, трижды скребёт землю (PAW_AT), оседает назад и срывается
-Beast.PAW_AT = { 0.16, 0.36, 0.56 } -- начало гребка, доли замаха; длится PAW_LEN
-local PAW_LEN = 0.20
-Beast.DIG_AT = {} -- когда копыто цепляет землю
-for i, at in ipairs(Beast.PAW_AT) do
-	Beast.DIG_AT[i] = at + PAW_LEN * 0.55
-end
-local CHARGE_WINDUP = track({
-	{ 0, {} },
-	{ 0.14, { Body = { 0, -0.10, 0.25, -0.10 }, Chest = { -0.16 }, Hips = { -0.08 }, Head = { -0.30 }, Jaw = { -0.10 } } },
-	{ 0.76, { Body = { 0, -0.20, 0.45, -0.12 }, Chest = { -0.20 }, Hips = { -0.10 }, Head = { -0.36 }, Jaw = { -0.10 } } },
-	{ 0.92, { Body = { 0, -0.55, 1.00, 0.10 }, Chest = { -0.14 }, Hips = { 0.26 }, Head = { -0.34 }, Jaw = { -0.30 } } },
-	{ 1.0, { Body = { 0, -0.20, 0.10, 0.12 }, Chest = { 0.06 }, Hips = { 0.10 }, Head = { -0.42 }, FL = { 0, 0.5, -0.5, 1, 0 }, FR = { 0, 0.4, -0.3, 1, 0 } }, "in" },
-})
--- Кабан добежал: тормозит всеми ногами, поддевает клыками снизу вверх, встаёт на дыбы и рушится на копыта
-local GORE = track({
-	{ 0, { Body = { 0, -0.26, -0.3, -0.12 }, Chest = { -0.22 }, Hips = { -0.18 }, Head = { -0.55 }, FL = { 0, 0, -0.65 }, FR = { 0, 0, -0.45 }, BL = { 0, 0, -0.55 }, BR = { 0, 0, -0.75 } } },
-	{ 0.12, { Body = { 0, 0.12, -0.70, 0.20, 0.08, 0.06 }, Chest = { 0.22, 0.08, 0.06 }, Hips = { 0.14 }, Head = { 0.44, 0.14, 0.12 }, Jaw = { -0.40 },
-		FL = { -0.1, 0.45, -0.35, 1, -0.4 }, FR = { 0.1, 0.65, -0.55, 1, -0.6 }, BL = { -0.1, 0, -0.55 }, BR = { 0.1, 0, -0.75 } }, "out" },
-	{ 0.27, { Body = { 0, 0.16, -0.55, 0.22, -0.10, -0.08 }, Chest = { 0.18, -0.18, -0.10 }, Hips = { 0.16 }, Head = { 0.30, -0.26, -0.20 }, Jaw = { -0.50 },
-		FL = { -0.1, 0.75, -0.55, 1, -0.6 }, FR = { 0.1, 0.40, -0.25, 1, -0.4 }, BL = { -0.1, 0, -0.55 }, BR = { 0.1, 0, -0.75 } } },
-	{ 0.46, { Body = { 0, -0.18, -0.55, -0.07 }, Chest = { -0.16 }, Hips = { -0.20 }, Head = { -0.26 }, Jaw = { 0 }, FL = { -0.1, 0, -0.85 }, FR = { 0.1, 0, -0.70 }, BL = { -0.1, 0, -0.45 }, BR = { 0.1, 0, -0.60 } } },
-	{ 0.60, { Body = { 0, 0.10, -0.35, 0.05 }, Chest = { 0.06, 0.18, 0.14 }, Hips = { 0.04, -0.12, -0.08 }, Head = { 0.05, 0.36, 0.24 }, Jaw = { -0.20 }, FL = { -0.1, 0, -0.60 }, FR = { 0.1, 0, -0.45 }, BL = { -0.1, 0, -0.30 }, BR = { 0.1, 0, -0.40 } } },
-	{ 0.74, { Body = { 0, -0.10, -0.20 }, Chest = { 0, -0.18, -0.14 }, Hips = { 0, 0.12, 0.08 }, Head = { 0, -0.34, -0.22 }, Jaw = { -0.15 }, FL = { 0, 0, -0.30 }, FR = { 0, 0, -0.20 }, BL = { 0, 0, -0.15 }, BR = { 0, 0, -0.20 } } },
-	{ 0.98, {} },
-})
+-- Замах кабана (клип ChargeWindup из Blender): трижды скребёт землю, оседает назад и срывается. Копыто цепляет землю в эти доли
+-- замаха: те же числа в tools/hdcloud/boar_motion.py
+Beast.DIG_AT = { 0.27, 0.47, 0.67 }
 -- Попали: голову отбрасывает, зверь взвизгивает, заваливается вбок, ловит землю лапами и отряхивается
 local HURT = track({
 	{ 0, {} },
@@ -379,7 +359,7 @@ function Beast.move(st, cf, dt)
 	g.moving = moving
 	g.go += ((moving and clamp(speed / 2.5, 0.35, 1) or 0) - g.go) * min(1, dt * (st.dashing and 30 or st.still and 16 or 9))
 	local lib, pace = st.boar and Clips.boar or Clips.wolf, st.boar and PACE.boar or PACE.wolf
-	local run = lib.Run or lib.Gallop -- у волка бег из Blender: своя пасть, лапы без запаздывания
+	local run = lib.Run -- бег из Blender: своя пасть, лапы без запаздывания
 	local fast = smooth((speed - pace.run) / (pace.gallop - pace.run)) -- 1 — галоп
 	local trot = smooth((speed - pace.trot * 0.7) / (pace.trot * 0.6)) * (1 - fast) -- рысь: те же лапы, но парами крест-накрест
 	local walk = 1 - trot - fast
@@ -392,7 +372,7 @@ function Beast.move(st, cf, dt)
 		st.phase = (st.phase + dt * rate) % 1
 	end
 	local ph = st.phase % 1
-	local own = lib.Run and fast or 0 -- сколько в походке бега из Blender
+	local own = fast -- сколько в походке бега из Blender
 	local catch = 26 + 64 * own -- за сколько лапа догоняет клип: на бегу отставание смазывало опору
 	local dir = g.v.Magnitude > 0.3 * s and g.v.Unit or V3(0, 0, -1) -- куда идёт: лапы шагают в эту сторону, хоть боком
 
@@ -500,10 +480,8 @@ function Beast.move(st, cf, dt)
 	H[4] += 0.075 * walk * twice(0.05) - 0.03 * trot * twice(0)
 	T[5] += (0.17 * walk + 0.10 * trot) * wave(0.2)
 	E[5] += (0.20 * walk + 0.12 * trot) * wave(0.36)
-	if st.boar then
-		J[4] -= (0.16 * trot + 0.26 * fast + 0.06 * fast * wave(0.5)) * go
-	else -- волк дышит пастью в такт бегу
-		J[4] -= 0.09 * trot * go + 0.07 * trot * twice(0.1)
+	J[4] -= 0.09 * trot * go + 0.07 * trot * twice(0.1) -- дышит пастью в такт бегу
+	do
 		local a, b, m = frames(run, ph)
 		J[4] += (a[JAW_AT] + (b[JAW_AT] - a[JAW_AT]) * m) * fast * go
 	end
@@ -680,32 +658,8 @@ function Beast.pose(st, now, srv, dt, want, yaw)
 		st.calm += (max(1 - smooth((st.speed / s - 3) / 6), smooth((u - 0.68) / 0.18)) - st.calm) * min(1, dt * 14)
 		st.still = st.calm > 0.35
 		if move == "charge" then
-			play(CHARGE_WINDUP, u, st.calm, false, want, s)
-			for i, at in ipairs(Beast.PAW_AT) do
-				local k = (u - at) / PAW_LEN
-				if k > 0 and k < 1 then
-					-- нога выносится вперёд и с силой гребёт назад; тело и голова идут вместе с ней
-					local side = i % 2 == 1 and 1 or -1
-					local p = side > 0 and paw.FR or paw.FL
-					local reach = k < 0.4 and smooth(k / 0.4) or 1 - smooth((k - 0.4) / 0.45) * 1.9
-					reach *= st.calm
-					local lift = (k < 0.5 and sin(k / 0.5 * pi) or 0) * st.calm
-					p[2] += (0.95 * lift + (k > 0.85 and sin((k - 0.85) / 0.15 * pi) * 0.25 or 0)) * s
-					p[3] -= 1.0 * reach * s * (k > 0.85 and (1 - k) / 0.15 or 1)
-					p[5] -= 0.8 * lift
-					local swing = sin(k * pi) * st.calm
-					B[1] -= 0.24 * side * swing * s
-					B[3] += (0.25 - 0.45 * reach) * swing * s -- кланяется вперёд за ногой и откатывается с гребком
-					B[4] += 0.16 * lift
-					B[6] += 0.15 * side * swing
-					C[5] += 0.16 * side * reach * swing
-					U[5] -= 0.18 * side * swing
-					H[4] += 0.36 * lift - 0.24 * swing * (k > 0.5 and 1 or 0)
-					H[5] += 0.32 * side * swing
-					H[6] += 0.22 * side * swing
-					J[4] -= 0.25 * swing
-				end
-			end
+			st.quick = true -- ключи из Blender играют как поставлены, без сглаживания
+			act(Clips.boar.ChargeWindup, u, st.calm, false, want, s)
 		else
 			if st.attacks % 2 == 1 then
 				st.quick = true -- ключи из Blender играют как поставлены, без сглаживания
@@ -763,11 +717,12 @@ function Beast.pose(st, now, srv, dt, want, yaw)
 		H[4] -= 0.34
 		C[4] -= 0.08
 		J[4] -= 0.22
-	elseif dashUntil > 0 and st.boar then
+	elseif dashUntil > 0 and st.boar then -- добежал: тормозит, поддевает клыками снизу вверх и рушится на копыта
 		local age = srv - ((st.ran or 0) > dashUntil and st.ran < dashUntil + 1 and st.ran or dashUntil)
-		if age < GORE.len then
-			play(GORE, age, 1, false, want, s)
-			st.quick = age < 0.5
+		local gore = Clips.boar.Gore
+		if age < gore.len then
+			act(gore, age / gore.len, 1, (st.attacks or 0) % 2 == 0, want, s)
+			st.quick = age < 0.85
 			st.still = age < 0.6
 		end
 	end
@@ -824,7 +779,7 @@ local function wrap(a)
 end
 
 -- Нижние точки груди и брюха в покое
-local BELLY = { boar = { V3(0, -1.16, -0.6), V3(0, -0.90, 0.9) }, wolf = { V3(0, -1.13, -0.9), V3(0, -0.92, 0.5) } }
+local BELLY = { boar = { V3(0, -1.23, -0.75), V3(0, -1.04, 0.58) }, wolf = { V3(0, -1.13, -0.9), V3(0, -0.92, 0.5) } }
 -- Тело не выше, чем достают стоящие лапы, и не ниже, чем они складываются: иначе зверь, привставший в позе, висел бы над землёй
 function Beast.settle(st, body, slope, ground)
 	if not st.knees then
@@ -902,7 +857,7 @@ function Beast.solve(st, body, slope, ground, set)
 		end
 		local a, b = sk.at.Neck * s, sk.at.Head * s
 		local neck, head
-		local floor, chin = ground("FL"), (st.boar and V3(0, -0.62, -3.0) or V3(0, 0.50, -3.2)) * s
+		local floor, chin = ground("FL"), (st.boar and V3(0, -1.07, -2.7) or V3(0, 0.50, -3.2)) * s
 		for _ = 1, 12 do
 			neck = CFrame.Angles(h[4] * 0.45 + full("Neck", 4), h[5] * 0.45 + full("Neck", 5), h[6] * 0.35 + full("Neck", 6))
 			head = CFrame.Angles(h[4] * 0.55, h[5] * 0.55, h[6] * 0.65)
@@ -918,11 +873,16 @@ function Beast.solve(st, body, slope, ground, set)
 	else
 		joint("Head")
 	end
-	if not st.boar then
-		for _, name in ipairs({ "EarL", "EarR" }) do
-			local r = turn(name)
-			set(name, r, frameOf(name, about(sk.at[name] * s, r)))
+	for _, name in ipairs({ "EarL", "EarR" }) do
+		local r = turn(name)
+		set(name, r, frameOf(name, about(sk.at[name] * s, r)))
+	end
+	if st.boar then -- хвостик короткий: до земли не достаёт
+		for _, name in ipairs({ "Tail", "TailTip" }) do
+			local r = CFrame.Angles(clamp(full(name, 4), -0.8, 1), clamp(full(name, 5), -0.8, 0.8), 0)
+			set(name, r, r)
 		end
+	else
 		-- хвост длинный: в прыжке и на задних лапах уходил бы в пол, поэтому приподнимается ровно настолько, чтобы лечь на него
 		local tail, tip = turn("Tail"), turn("TailTip")
 		local a, b, floor = sk.at.Tail * s, sk.at.TailTip * s, st.knees and (ground("BL") or ground("BR"))
@@ -953,10 +913,8 @@ function Beast.solve(st, body, slope, ground, set)
 		set("Tail", tail, frameOf("Tail", girdle.Hips * about(a, tail)))
 		set("TailTip", tip, tip)
 	end
-	local jaw = turn("Jaw")
-	if not st.boar then -- в покое волк скалится сжатыми зубами: дальше челюсти вверх некуда
-		jaw = CFrame.Angles(min(0, full("Jaw", 4)), 0, 0)
-	end
+	-- в покое зубы сжаты: дальше челюсти вверх некуда. У кабана пасть короче, шире этого не раскрывается
+	local jaw = CFrame.Angles(clamp(full("Jaw", 4), st.boar and -0.62 or -pi, 0), 0, 0)
 	set("Jaw", jaw, jaw)
 
 	for _, leg in ipairs(sk.legs) do
@@ -1103,7 +1061,7 @@ function Beast.act(st, cf, now, dt, roar, scene)
 	end
 	local spare = st.goal
 	local function want(name)
-		spare[name] = st.pose[name] or spare[name] or { 0, 0, 0, 0, 0, 0 } -- у кабана нет хвоста и ушей
+		spare[name] = st.pose[name] or spare[name] or { 0, 0, 0, 0, 0, 0 }
 		return spare[name]
 	end
 	Beast.pose(st, now, now, dt, want, 0)

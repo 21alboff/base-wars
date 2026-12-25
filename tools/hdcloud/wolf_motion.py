@@ -19,6 +19,8 @@ from mathutils import Matrix, Vector
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 CLIPS = os.path.join(ROOT, "src", "client", "BeastClips.lua")
 FPS = 60
+KIND, TITLE, GROUND = "wolf", "Волк", -2.2  # раздел в BeastClips.lua, имя модели в файле, земля. Кабан (boar_motion.py) подставляет своё
+SECONDS, SHARES = {"Pounce"}, {"PounceWindup"}  # ключи в секундах; замах: доли, которые игра растягивает
 M = Matrix(((-1, 0, 0), (0, 0, 1), (0, 1, 0)))  # оси игры → оси Blender
 LEGS = ("FL", "FR", "BL", "BR")
 
@@ -163,7 +165,7 @@ def build(glb, out):
     for o in list(bpy.data.objects):
         if o != mesh:
             bpy.data.objects.remove(o)
-    mesh.name = "Волк"
+    mesh.name = TITLE
     data = bpy.data.armatures.new("Скелет")
     rig = bpy.data.objects.new("Скелет", data)
     bpy.context.scene.collection.objects.link(rig)
@@ -224,7 +226,7 @@ def build(glb, out):
     rig.animation_data_create()
     for name, make in ACTIONS.items():
         K, length, loop = make()
-        frames = (WINDUP_LEN if name == "PounceWindup" else length) * FPS
+        frames = (WINDUP_LEN if name in SHARES else length) * FPS
         act = bpy.data.actions.new(name)
         act.use_fake_user = True
         act["loop"], act["len"] = loop, length
@@ -238,7 +240,7 @@ def build(glb, out):
             last = None
             rows = sorted(rows, key=lambda r: r[0])
             for row in rows:
-                f = row[0] * FPS if name == "Pounce" else row[0] * frames  # у броска секунды, у остальных доли
+                f = row[0] * FPS if name in SECONDS else row[0] * frames  # у броска секунды, у остальных доли
                 r = row[-1]
                 q = (rest.transposed() @ turn(r) @ rest).to_quaternion()
                 if last and last.dot(q) < 0:
@@ -265,7 +267,7 @@ def build(glb, out):
     light = bpy.data.objects.new("Солнце", bpy.data.lights.new("Солнце", "SUN"))
     light.data.energy, light.rotation_euler = 3, (.7, .2, .5)
     scene.collection.objects.link(light)
-    bpy.ops.mesh.primitive_plane_add(size=40, location=(0, 0, -2.2))
+    bpy.ops.mesh.primitive_plane_add(size=40, location=(0, 0, GROUND))
     bpy.context.object.name = "Земля"
     bpy.context.object.hide_select = True
     bpy.ops.file.pack_all()
@@ -312,7 +314,7 @@ def export(path):
     bpy.ops.wm.open_mainfile(filepath=os.path.abspath(path))
     rig = next(o for o in bpy.data.objects if o.type == "ARMATURE" and "FootFL" in o.pose.bones)
     scene, src = bpy.context.scene, open(CLIPS, encoding="utf8").read()
-    head, rest = src.split("\twolf = {\n", 1)
+    head, rest = src.split("\t%s = {\n" % KIND, 1)
     wolf, tail = rest.split("\n\t},\n", 1)
     wolf += "\n"
     for name in ACTIONS:
@@ -326,14 +328,14 @@ def export(path):
             f = first + (last - first) * i / n
             scene.frame_set(int(f), subframe=f - int(f))
             rows.append("\t\t\t{ " + ", ".join(number(x) for x in sample(rig)) + " }")
-        length = 1 if name == "PounceWindup" else (last - first) / scene.render.fps
+        length = 1 if name in SHARES else (last - first) / scene.render.fps
         text = "\t\t%s = { len = %.3f, loop = %s, speed = %.2f, frames = {\n%s,\n\t\t} },\n" % (name, length, "true" if loop else "false", RUN_SPEED if loop else 0, ",\n".join(rows))
         wolf = re.sub(r"\t\t%s = \{ len.*?\n\t\t\} \},\n" % name, "", wolf, flags=re.S) + text
         print("%-13s %.3f с, кадров %d" % (name, length, len(rows)))
     note = "-- Run, PounceWindup и Pounce волка сделаны в Blender, их пишет tools/hdcloud/wolf_motion.py; после лап ещё пасть и уши.\n"
-    if note not in head:
+    if KIND == "wolf" and note not in head:
         head = head.replace("return {\n", note + "return {\n")
-    open(CLIPS, "w", encoding="utf8").write(head + "\twolf = {\n" + wolf + "\t},\n" + tail)
+    open(CLIPS, "w", encoding="utf8").write(head + "\t%s = {\n" % KIND + wolf + "\t},\n" + tail)
 
 
 if __name__ == "__main__":
