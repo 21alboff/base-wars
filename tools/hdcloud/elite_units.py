@@ -274,6 +274,15 @@ def barding(k, mat, rim, n, L):
     k.spike(b, b + vec(0, L * 1.3, L * 1.5), L * 0.2, rim, "MountHead", n=6, seg=4)
 
 
+def on_cloth(k, p, s, bones):
+    """Точка попоны, ближайшая к p, и наружу от неё (s — сторона): щиток лежит по ткани, а не на сапоге
+    всадника (носки сапог шире 0.3 и привязаны к ногам коня)."""
+    i = np.where((k.dom(*bones) > 0.5) & (abs(k.P[:, 0]) < 0.3), np.linalg.norm(k.P - vec(*p), axis=1), 9).argmin()
+    near = np.linalg.norm(k.P - k.P[i], axis=1) < 0.09
+    d = (k.N[near] * np.sign(k.N[near][:, :1] * s + 1e-6)).sum(0) + vec(s * 0.5, 0, 0)
+    return k.P[i].copy(), unit(d)
+
+
 def helm(k):
     """Где на самом деле шлем всадника (сустав головы ниже него): центр, полуоси."""
     Q = k.P[k.dom("Head") > 0.5]
@@ -310,6 +319,9 @@ def rider_plate(k, mat, rim, g=1.0, body=1.0, arms=(-1, 1)):
         if s in arms:
             rags |= k.dom(fore)[k.T].mean(1) > 0.35
             rags |= (k.dom(arm)[k.T].mean(1) > 0.5) & (k.P[k.T][:, :, 1].mean(1) < H[fore][1] - 0.008)
+    # и клочья рукавов, что висят у кистей: они привязаны к ногам всадника, хотя висят над бёдрами
+    mid = k.P[k.T].mean(1)
+    rags |= (k.dom("RiderLegL", "RiderLegR")[k.T].mean(1) > 0.7) & (mid[:, 1] > waist[1] - 0.068 * g[1]) & (abs(mid[:, 0]) > 0.15 * g[0])
     k.T = k.T[~rags]
 
 
@@ -353,12 +365,14 @@ def kingdom_cavalry_3(k):
     for s in (-1, 1):
         k.ball(m + vec(s * 0.075, 0.12, 0.13), 0.022, "glow", "MountHead", n=6, m=3)
         for z, L in ((0.10, 0.20), (-0.02, 0.24), (-0.14, 0.18)):  # шипы на груди коня
-            b = k.near(H["Chest"] + vec(s * 0.5, -0.14 + z * 0.3, z))
-            k.dome(b, (s, 0.1, 0.3), (0.075, 0.035, 0.075), "black", "Chest", rim="gold", n=8, m=2)
+            b, d = on_cloth(k, H["Chest"] + vec(s * 0.5, -0.14 + z * 0.3, z), s, ("Chest", "FrontLeftUp", "FrontRightUp"))
+            k.dome(b, d, (0.075, 0.035, 0.075), "black", "Chest", rim="gold", n=8, m=2)
+            k.rod(b - d * 0.05, b + d * 0.01, 0.068, "black", "Chest", n=8)  # подложка: за ободом не видно просвета
             k.spike(b, b + vec(s * L, 0.03, L * 0.5), 0.036, "gold", "Chest", n=5)
         for z in (-0.10, 0.06):
-            b = k.near(H["Hips"] + vec(s * 0.5, 0.02, z))
-            k.dome(b, (s, 0.4, 0), (0.10, 0.045, 0.10), "black", "Hips", rim="gold", n=8, m=2)
+            b, d = on_cloth(k, H["Hips"] + vec(s * 0.5, 0.02, z), s, ("Hips", "BackLeftUp", "BackRightUp"))
+            k.dome(b, d, (0.10, 0.045, 0.10), "black", "Hips", rim="gold", n=8, m=2)
+            k.rod(b - d * 0.06, b + d * 0.01, 0.09, "black", "Hips", n=8)
         for leg in ("Front", "Back"):
             b = H[leg + ("Right" if s < 0 else "Left") + "Low"]
             k.band(b + vec(0, -0.06, 0.0), (0, 1, 0), 0.066, 0.075, 0.14, "black", leg + ("Right" if s < 0 else "Left") + "Low", thick=0.02, n=8)
