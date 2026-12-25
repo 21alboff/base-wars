@@ -1,0 +1,7 @@
+{
+ "comment": "Выход огра на троне (ThroneShow). Модели сделаны в Tripo и доведены porter_rig.py и throne_fix.py, поэтому здесь только имена для загрузки: hdcloud.py upload tools/hdcloud/bosses.json --out ПАПКА",
+ "items": [
+  {"name": "Boss_Porter"},
+  {"name": "Boss_Throne"}
+ ]
+}

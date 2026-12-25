@@ -5,7 +5,31 @@ local NAMES = { "Серый волк", "Пара волков", "Кабан", "�
 local MOUTH = { wolf = { 0.55, -2.9, 14 }, boar = { 0.2, -2.6, 8 }, golem = { 3, -1.6, 0 }, troll = { 2.7, -1.8, 0 } }
 local STAND = { wolf = 2.2, boar = 2.05, golem = 5.4, troll = 5 } -- центр тела над подошвой при scale 1
 local Sign, Signs = require("BossSign"), require("BossSigns")
+local Throne = require("ThroneShow")
 local T = Bosses.Full
+
+-- Скелет крысолюда: места костей при росте 1 и старшие, пишет bossacts.py из tools/hdcloud/porter_rig.py
+local PORTER = { HEIGHT = require("PorterClips").HEIGHT, sk = __PORTER__ }
+function PORTER.bones(moves)
+	local done, out = {}, {}
+	local function moved(name)
+		if not done[name] then
+			local b = PORTER.sk[name]
+			local move = moves[name] or CFrame.identity
+			if name == "Hips" then
+				move = CFrame.new(move.Position / PORTER.HEIGHT) * move.Rotation
+			end
+			local at = CFrame.new(b[1], b[2], b[3])
+			done[name] = (b[4] and moved(b[4]) or CFrame.identity) * at * move * at:Inverse()
+		end
+		return done[name]
+	end
+	for name in pairs(PORTER.sk) do
+		local m = moved(name)
+		table.insert(out, name .. "," .. vec(m.Position) .. "," .. vec(m.RightVector) .. "," .. vec(m.UpVector))
+	end
+	return table.concat(out, ";")
+end
 
 local function herdOf(level)
 	local pack, list, xs = Rules.Levels[level].pack, {}, {}
@@ -43,6 +67,7 @@ for _, level in ipairs(__ONLY__) do
 	T = Bosses.timing(true, level)
 	local shout = T.roar[1] + (T.roar[2] - T.roar[1]) * 0.36
 	local herd, xs = herdOf(level)
+	local throne = T.throne and Throne or nil
 	print("CLIP boss." .. level .. "|" .. NAMES[level])
 	print("VIEW 0,3,-9 0,3,0")
 	local base = __NOW + 5
@@ -142,6 +167,10 @@ for _, level in ipairs(__ONLY__) do
 				out[i] = o[1] .. "," .. vec(p) .. "," .. vec(o[2].RightVector) .. "," .. vec(o[2].UpVector)
 			end
 			local place = floor * CFrame.new(0, m.stand, 0)
+			if throne then -- место огра держит кукла: у него свои движения
+				table.insert(lines, "T Ogre 1 " .. frameOf(Throne.boss((now - T.walk[1]) / T.beat)))
+				continue
+			end
 			table.insert(lines, "A " .. m.order .. " " .. m.model .. " " .. n3(m.s) .. " " .. frameOf(place) .. " " .. table.concat(out, ";"))
 			if m.king then -- корона, как в Monsters.decorate
 				local at = place * moved("Head") * CFrame.new(0, 3.6, -0.85)
@@ -154,9 +183,13 @@ for _, level in ipairs(__ONLY__) do
 				end
 			end
 		end
-		once("gather", now, shout - 0.42, function() Creep.gather(show) end)
-		once("slam", now, shout, function() Creep.slam(show) end)
-		once("howl", now, shout + 0.12, function() Creep.howl(show) end)
+		if throne then
+			once("landed", now, T.walk[1] + throne.LAND * T.beat, function() Creep.stomp(V3(0, 0, 0), 1.2, 0, true) end)
+		else
+			once("gather", now, shout - 0.42, function() Creep.gather(show) end)
+			once("slam", now, shout, function() Creep.slam(show) end)
+			once("howl", now, shout + 0.12, function() Creep.howl(show) end)
+		end
 		Fx.step(__NOW)
 		if f >= 0 then
 			bodyFrame("x", {}, 90, "rogue", V3(0, 0, -17 - Rules.Levels[level].pack[1][3]))
@@ -202,6 +235,17 @@ for _, level in ipairs(__ONLY__) do
 				put(level .. "_back", 0.5 * main.s, 0, 0, back[1], back[2], 0, { 0, 0, 1024, 512 }, st.back.alpha, st.back.wipe, "x")
 				for n, l in ipairs(st.letters) do
 					put(level .. "_" .. __LANG__, 0, l.x, l.y, l.w * l.scale, l.h * l.scale, l.rot, art.letters[n].rect, l.alpha, l.wipe, "y")
+				end
+			end
+			if throne then
+				local b = (now - T.walk[1]) / T.beat
+				eye, look, fov = throne.camera(b)
+				if b < throne.POINT + 0.5 then
+					print("T Boss_Throne 1 " .. frameOf(throne.throne(b)))
+				end
+				for i = 1, 4 do
+					local place, moves = throne.porter(i, b)
+					print("A " .. i + 10 .. " Boss_Porter " .. n3(PORTER.HEIGHT) .. " " .. frameOf(place) .. " " .. PORTER.bones(moves))
 				end
 			end
 			camera(eye, look)

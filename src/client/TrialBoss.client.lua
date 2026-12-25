@@ -28,6 +28,7 @@ local Beast = require(script.Parent:WaitForChild("BeastPose")) -- походка
 local Giant = require(script.Parent:WaitForChild("GiantPose")) -- шаг и рев великанов
 local Acts = require(script.Parent:WaitForChild("BossActs")) -- своя сценка у каждого босса
 local Sign = require(script.Parent:WaitForChild("BossSign"))
+local Throne = require(script.Parent:WaitForChild("ThroneShow")) -- выход огра на троне
 local Creep = require(script.Parent:WaitForChild("CreepShow")) -- удар о землю, рев, топот
 local Crowd = require(script.Parent:WaitForChild("ArenaCrowd"))
 local HealthJuice = require(script.Parent:WaitForChild("HealthJuice"))
@@ -258,7 +259,7 @@ local STILL = { __index = function()
 end }
 local function posePuppet(pup, k, act, away, dt, scene, t, w)
 	local rig = pup.rig
-	rig.ground = pup.home * CFrame.new(0, 0, away or 0)
+	rig.ground = pup.home * (pup.seat or CFrame.new(0, 0, away or 0)) -- seat: едет на троне
 	if scene then
 		local x, z, yaw = Acts.root(scene, t, w, pup.mirror)
 		rig.ground *= CFrame.new(x * rig.scale, 0, z * rig.scale) * CFrame.Angles(0, yaw, 0)
@@ -564,6 +565,9 @@ local function finishShow()
 	if s.sign then
 		Sign.destroy(s.sign)
 	end
+	if s.throne then
+		Throne.destroy(s.throne)
+	end
 	if s.torches then
 		lightTorches(s.torches, 1)
 	end
@@ -737,6 +741,15 @@ end
 
 -- Угол обзора меняем и возвращаем только внутри кадра: CombatFeel прибавляет к нему толчки и в начале кадра вычитает
 local oldFov = nil
+-- wide — на экране уже такого отношения сторон угол шире: в кадр должна влезть надпись
+local function widen(fov, wide)
+	if not wide then
+		return fov
+	end
+	local view = workspace.CurrentCamera.ViewportSize
+	local k = math.max(1, wide / (view.X / math.max(1, view.Y)))
+	return math.deg(2 * math.atan(math.tan(math.rad(fov) / 2) * k))
+end
 local function filmCamera(s, t)
 	local T = s.time
 	local boss, high = s.boss, s.high
@@ -765,6 +778,12 @@ local function filmCamera(s, t)
 		eye = at + Vector3.new(-3, 2.4 + a * 0.6, 4 + a * 9)
 		look = at + Vector3.new(0, 8 - a * 2, 47)
 		fov = 58 - 8 * a
+	elseif s.throne and s.stage then
+		-- у огра на троне свои планы от ворот до боя
+		local wide
+		eye, look, fov, wide = Throne.camera((t - T.walk[1]) / T.beat, s.calm)
+		eye, look = s.stage * eye, s.stage * look
+		fov = widen(fov, wide)
 	elseif t < T.walk[2] + 0.02 then
 		-- 4. босс идёт, камера пятится перед ним и поднимается от ног к лицу
 		local a = smooth(part(t, { T.walk[1] + 0.5, T.walk[2] + 0.05 }))
@@ -781,11 +800,7 @@ local function filmCamera(s, t)
 		end
 		local wide
 		eye, look, fov, wide = Acts.camera(s.act, t - T.act[1], s.stage, s.model:GetAttribute("Scale") or 1, s.xs, s.calm)
-		if wide then
-			local view = workspace.CurrentCamera.ViewportSize
-			local k = math.max(1, wide / (view.X / math.max(1, view.Y)))
-			fov = math.deg(2 * math.atan(math.tan(math.rad(fov) / 2) * k))
-		end
+		fov = widen(fov, wide)
 	elseif t < T.roar[1] - 0.15 then
 		-- 6. снизу вверх, босс во весь рост над именем, за ним ворота
 		local a = pan(part(t, { T.name, T.roar[1] }))
@@ -812,6 +827,53 @@ local function filmCamera(s, t)
 	camera.CFrame = CFrame.lookAt(eye, look)
 	oldFov = oldFov or camera.FieldOfView
 	camera.FieldOfView = fov
+end
+
+-- Трон огра: носилки, пыль и удары под музыку. Модели ещё не приехали к выходу — босс идёт пешком
+local function stepThrone(s, t)
+	local T = s.time
+	if not T.throne or not s.film or not s.stage then
+		return
+	end
+	if not s.throne then
+		if t < T.walk[1] then
+			s.throne = Throne.new(fx)
+		end
+		return
+	end
+	local b = (t - T.walk[1]) / T.beat
+	Throne.step(s.throne, s.stage, b)
+	local pup = puppets[s.model]
+	if pup then
+		pup.seat = Throne.boss(math.max(b, 0))
+	end
+	local seat = (s.stage * Throne.throne(math.max(b, 0))).Position
+	local floor = Vector3.new(seat.X, s.stage.Y, seat.Z)
+	for i = 1, Throne.DOWN - 1 do -- лапы носильщиков: облачко на каждую долю
+		once(s, "scurry" .. i, b, i, function()
+			dust(floor, 3, 8)
+		end)
+	end
+	once(s, "throne", b, Throne.DOWN, function()
+		dust(floor, 22, 11)
+		feel("Rumble", 0.55, 0.3)
+		Bank.at("BossStep", floor, { near = 40, pitch = 0.8, important = true })
+	end)
+	for i, at in ipairs(Throne.KNOCKS) do
+		once(s, "knock" .. i, b, at, function()
+			feel("Rumble", 0.3, 0.15)
+			Bank.at("BossCrack", seat + Vector3.new(0, 5, 0), { near = 40, pitch = 0.7, important = true })
+		end)
+	end
+	once(s, "landed", b, Throne.LAND, function()
+		Creep.stomp(s.stage.Position, 1.2, s.stage.Y, true)
+		feel("Rumble", 0.9, 0.45)
+		Bank.at("BossStep", s.stage.Position, { near = 40, pitch = 0.65, important = true })
+	end)
+	once(s, "point", b, Throne.POINT, function() -- трость смотрит на игрока
+		feel("Rumble", 0.35, 0.2)
+		feel("Kick", 0, -1.5, -5)
+	end)
 end
 
 local function stepShow(s, dt)
@@ -945,6 +1007,7 @@ local function stepShow(s, dt)
 			end
 		end
 	end
+	stepThrone(s, t)
 	for model, pup in pairs(puppets) do
 		if pup.rig then
 			local late = (pup.order - 1) * Bosses.WAKE_STAGGER
@@ -955,8 +1018,8 @@ local function stepShow(s, dt)
 				pup.mirror = Acts.mirror(s.act, pup.order, s.xs)
 				actCues(s, pup, role, actAt, giant)
 			end
-			posePuppet(pup, a, { roar = roar > 0 and roar or nil, lift = lift > 0 and lift or nil, step = side,
-				roarAge = t - shout + Beast.SLAM_AT, walk = phase, stride = a > 0 and stride or 0 }, away, dt, actAt and role, actAt, actW)
+			posePuppet(pup, a, { roar = roar > 0 and not s.throne and roar or nil, lift = lift > 0 and lift or nil, step = side,
+				roarAge = s.throne and -9 or t - shout + Beast.SLAM_AT, walk = phase, stride = a > 0 and stride or 0 }, away, dt, actAt and role, actAt, actW)
 			if pup.stepped then -- ступня встала
 				if model == s.model and a > 0 and a < 1 then
 					feel("Rumble", 0.35, 0.16)
@@ -1014,7 +1077,7 @@ local function stepShow(s, dt)
 
 	-- рёв: зверь встаёт на дыбы и бьёт лапами о песок, великан топает; волна пыли, факелы вспыхивают
 	local pup = puppets[s.model]
-	local act = pup and pup.rig and { s = pup.rig.scale, big = giant, floor = pup.home.Y, len = 0.42, time = 0.6, cf = function()
+	local act = pup and pup.rig and not s.throne and { s = pup.rig.scale, big = giant, floor = pup.home.Y, len = 0.42, time = 0.6, cf = function()
 		return pup.rig.ground
 	end, hit = giant and (pup.home * CFrame.new(0, 0, -5)).Position or nil, mouth = function()
 		return mouthOf(pup.rig)
@@ -1038,8 +1101,10 @@ local function stepShow(s, dt)
 			Crowd.mood("cheer")
 			Crowd.wave()
 			Bank.at("CrowdRoar", s.center, { near = 90, far = 400, life = 5, fade = 1.5, important = true })
-			feel("Rumble", giant and 0.9 or 0.65, 0.8)
-			feel("Kick", 0, 2, giant and 10 or 7)
+			if not s.throne then
+				feel("Rumble", giant and 0.9 or 0.65, 0.8)
+				feel("Kick", 0, 2, giant and 10 or 7)
+			end
 		end
 	end)
 	if s.torches then

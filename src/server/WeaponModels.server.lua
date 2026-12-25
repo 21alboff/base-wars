@@ -7,6 +7,7 @@
 -- и камни с клыками для ударов Fx_* (Shared.FxShapes, ставит StrikeFx).
 -- Кочки луговой травы Meadow_* попадают в ReplicatedStorage.GrassModels вместо запасных шаблонов (ставит Grass.client.lua).
 -- Оружие арены Arena_Arms_* уходит в ReplicatedStorage.ArenaArms (Shared.ArenaWeapons): его видно в окне оружейной.
+-- Трон огра и крысолюд-носильщик Boss_* уходят в ReplicatedStorage.BossProps (ставит ThroneShow): ростом в HEIGHT, подошва в нуле.
 -- Часть не загрузилась — папка останется без неё, и клиент покажет оружие, собранное из простых деталей.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -77,6 +78,22 @@ local function shareArms(child)
 	end
 end
 
+-- Действующие лица выхода босса: показывает их только клиент
+local PROPS = { Boss_Porter = 5, Boss_Throne = 8.09 }
+local props = Instance.new("Folder")
+props.Name = "BossProps"
+props.Parent = ReplicatedStorage
+local function shareProp(name)
+	if not PROPS[name] or props:FindFirstChild(name) then
+		return
+	end
+	local m = HDModels.actor(name, CFrame.new(), { height = PROPS[name] })
+	if m then
+		m.Name = name
+		m.Parent = props
+	end
+end
+
 -- модели из облака подъезжают по одной уже после старта
 local folder = ServerStorage:WaitForChild("HDModels", 60)
 if folder then
@@ -84,12 +101,16 @@ if folder then
 		share(child.Name)
 		shareGrass(child.Name)
 		shareArms(child)
+		shareProp(child.Name)
 	end)
 	for _, child in ipairs(folder:GetChildren()) do
 		shareArms(child)
 	end
 	for name in pairs(Shapes) do
 		share(name)
+	end
+	for name in pairs(PROPS) do
+		shareProp(name)
 	end
 	for _, spare in ipairs(grass and grass:GetChildren() or {}) do
 		shareGrass(spare.Name)
