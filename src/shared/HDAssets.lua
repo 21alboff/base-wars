@@ -522,4 +522,8 @@ return {
 	["Temple_Spear_2"] = { id = 81892119897430, height = 7.0 },
 	["Boss_Minotaur"] = { id = 77992416778721 },
 	["Boss_Robot"] = { id = 97824658519780 },
+	["Boss_City"] = { id = 78189948811510 },
+	["City_Drone"] = { id = 124594309786450 },
+	["City_Rocket"] = { id = 133676786245309 },
+	["City_Windows"] = { id = 91480804975927 },
 }

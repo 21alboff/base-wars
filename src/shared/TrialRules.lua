@@ -127,7 +127,7 @@ TrialRules.Levels = {
 		slow = "Бейте минотавра, пока рог застрял в стене.",
 	},
 	{
-		name = "Ходячий город", weapon = 7, time = 95, work = 1.15, seals = 60, repeatSeals = 10, boss = true, soon = true,
+		name = "Ходячий город", weapon = 7, time = 120, work = 1.15, seals = 60, repeatSeals = 10, boss = true,
 		pack = { { "City", 0, 8 } },
 		skin = { class = "Cavalry", variant = "city", name = "Дозор города" },
 		tip = "Город взлетел: бить его бесполезно, уходите из красных кругов, туда падают ракеты. Бейте, когда он опустится.",
@@ -193,6 +193,10 @@ TrialRules.Monsters = {
 	Minotaur = { name = "Минотавр", look = "minotaur", hp = 1800, damage = 28, cooldown = 1.6, speed = 12, weight = 0.9, scale = 1,
 		behavior = "minotaur", knock = "strong", dashSpeed = 46, chargeMult = 1.25, slamMult = 1.1,
 		windups = { charge = 1.5, sweep = 1.1, slam = 1.33 } },
+	-- Server.Trials.City, числа зон в CityRules
+	City = { name = "Ходячий город", look = "city", hp = 1900, damage = 28, cooldown = 1.4, speed = 8, weight = 0.95, scale = 1,
+		behavior = "city", knock = "medium", stunnedMult = 1.5, punchMult = 1.2, waveMult = 0.7, beamMult = 0.9, rocketMult = 0.75, landMult = 1.2,
+		windups = { punch = 1.1, stomp = 1.2, beam = 1.3 } },
 	TrollKing = { name = "Король троллей", look = "troll", hp = 2000, damage = 20, cooldown = 2.1, windup = 0.7, range = 7,
 		speed = 14, weight = 0.8, scale = 1, behavior = "melee", knock = "medium", regen = 0.015, regenDelay = 3,
 		sweepEvery = 3, sweepDamage = 36, sweepRadius = 13, sweepWindup = 1.1, sweepArc = 150 },

@@ -23,7 +23,7 @@ local Combat = require(Shared:WaitForChild("HeroCombat")).new(Config)
 local Rules = require(Shared:WaitForChild("TrialRules"))
 local TrialBosses = require(Shared:WaitForChild("TrialBosses"))
 local Shapes = require(Shared:WaitForChild("CreepShapes"))
-local Minds = { minotaur = require(script.Parent:WaitForChild("Minotaur")), robot = require(script.Parent:WaitForChild("Robot")) } -- боссы, которые думают сами: свой модуль на облик
+local Minds = { minotaur = require(script.Parent:WaitForChild("Minotaur")), robot = require(script.Parent:WaitForChild("Robot")), city = require(script.Parent:WaitForChild("City")) } -- боссы, которые думают сами: свой модуль на облик
 
 local Monsters = {}
 
@@ -267,6 +267,7 @@ end
 local FRAMES = {
 	minotaur = { legs = 5.6, torso = Vector3.new(5, 4.8, 3.4), head = Vector3.new(2.4, 2.4, 3), neck = Vector3.new(0, 5.3, -1.6), color = Color3.fromRGB(150, 82, 44) },
 	robot = { legs = 3, torso = Vector3.new(6, 5.2, 5), head = Vector3.new(3, 1.4, 3), neck = Vector3.new(0, 3, -0.3), color = Color3.fromRGB(184, 104, 58) },
+	city = { legs = 6, torso = Vector3.new(7, 6, 5), head = Vector3.new(4, 4, 4), neck = Vector3.new(0, 6.5, 0), color = Color3.fromRGB(128, 104, 88) },
 }
 local function buildClipBoss(spec, position, asleep)
 	local f = FRAMES[spec.look]
@@ -634,7 +635,7 @@ end
 
 -- Удар оружием Арены. dir — направление удара по земле. Возвращает нанесённый урон и подпись ("light"/"crit"/…) не меняет.
 function Monsters.damage(m, amount, dir, knockKind, sprint, who)
-	if not Monsters.alive(m) or m.asleep then
+	if not Monsters.alive(m) or m.asleep or m.immune then -- immune: ходячий город в воздухе
 		return 0
 	end
 	local now = os.clock()

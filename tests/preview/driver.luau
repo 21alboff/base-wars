@@ -3789,7 +3789,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		store.Parent = game:GetService("ServerStorage")
 		PART_CLASSES.MeshPart = true
 		local rng = Random.new(3)
-		for name, look in pairs({ Creep_Wolf = "wolf", Creep_WolfLeader = "wolf", Creep_Boar = "boar", Creep_Golem = "golem", Creep_Troll = "troll", Boss_Minotaur = "minotaur", Boss_Robot = "robot" }) do
+		for name, look in pairs({ Creep_Wolf = "wolf", Creep_WolfLeader = "wolf", Creep_Boar = "boar", Creep_Golem = "golem", Creep_Troll = "troll", Boss_Minotaur = "minotaur", Boss_Robot = "robot", Boss_City = "city" }) do
 			local sh, K = Shapes[name] or { size = { 1, 1, 1 } }, 0.37
 			local tpl = Instance.new("Model")
 			tpl.Name = name

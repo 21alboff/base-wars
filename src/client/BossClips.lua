@@ -69,6 +69,25 @@ function Clips.rest(look) -- { [кость] = { родитель, точка с�
 	return load(look).rest
 end
 
+-- Как сдвинуты кости от покоя: { [кость] = место } в осях босса, начало — на полу под ним. Точка p на кости стоит в место * p.
+-- Для того, что надето на босса поверх модели (окна и купол ходячего города)
+function Clips.places(actor)
+	local rest, out = actor.data.rest, {}
+	local function place(bone)
+		if not out[bone] then
+			local r = rest[bone]
+			local pivot, also = CFrame.new(r[2], r[3], r[4]), actor.also[bone]
+			local turn = actor.now[bone] or CFrame.identity
+			out[bone] = (rest[r[1]] and place(r[1]) or CFrame.identity) * pivot * (also and turn * also or turn) * pivot:Inverse()
+		end
+		return out[bone]
+	end
+	for bone in pairs(rest) do
+		place(bone)
+	end
+	return out
+end
+
 -- Копыта, вставшие между секундами before и t клипа: fn(шаг). steps — BossStyles[облик].steps
 function Clips.falls(look, steps, name, before, t, fn)
 	local clip = load(look).clips[name]
