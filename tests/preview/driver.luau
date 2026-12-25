@@ -4248,6 +4248,8 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			deliver()
 			check("окно платформы: " .. (short == "g" and "не старший ждёт, видна общая сила" or "без группы силы не сравнивает"),
 				(string.find(w.Power.Text, "Здоровье босса ×2,8") ~= nil) == (short == "g") and w.Wait.Visible == (short == "g"))
+			check("окно платформы: длинное имя кончается многоточием, а не пропадает", not w.Power.TextWrapped and not w.Who.TextWrapped
+				and w.Power.TextTruncate == Enum.TextTruncate.AtEnd and w.Wait.TextWrapped)
 			check("окно платформы: старший видит кнопки под палец", short == "g" or w.Visible and w.Start.Visible and w.Size4.Visible and w.Friends.Visible
 				and w.Start.Size.Y.Offset >= 44 and w.Size1.Size.X.Offset >= 44 and w.Size.Y.Offset <= 180 and not w.Wait.Visible)
 			for _, o in ipairs(w:GetChildren()) do
