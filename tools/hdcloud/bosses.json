@@ -1,0 +1,7 @@
+{
+ "comment": "Боссы Арены с клипами из Blender. Модель и движения выгружает boss_clips.py, загрузка: hdcloud.py upload tools/hdcloud/bosses.json --out ПАПКА",
+ "items": [
+  {"name": "Boss_Minotaur"},
+  {"name": "Boss_Robot"}
+ ]
+}

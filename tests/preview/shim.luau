@@ -123,6 +123,11 @@ end
 CFrame = {}
 CFrame.identity = mk(V.new(0, 0, 0), ID)
 function CFrame.new(a, b, c, r00, r01, r02, r10, r11, r12, r20, r21, r22)
+	if r10 ~= nil and r11 == nil then -- место и кватернион x, y, z, w
+		local x, y, z, w = r00, r01, r02, r10
+		return CFrame.new(a, b, c, 1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w), 2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w),
+			2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y))
+	end
 	if a == nil then return mk(V.new(0, 0, 0), ID) end
 	if r22 ~= nil then return mk(V.new(a, b, c), { r00, r01, r02, r10, r11, r12, r20, r21, r22 }) end
 	if isV(a) then

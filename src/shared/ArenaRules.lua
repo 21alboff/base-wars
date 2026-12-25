@@ -182,7 +182,7 @@ function ArenaRules.goal(state)
 	if hall == #TrialRules.Levels and state.best and state.best[hall] then
 		return nil
 	end
-	return { kind = (state.weapon or 1) < hall and "dummy" or "pad", hall = hall }
+	return { kind = (state.weapon or 1) < TrialRules.hallWeapon(hall) and "dummy" or "pad", hall = hall }
 end
 
 return ArenaRules

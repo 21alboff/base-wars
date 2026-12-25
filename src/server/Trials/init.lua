@@ -1,5 +1,5 @@
 -- ModuleScript "Trials" -> ServerScriptService.Server
--- Арена гладиаторов (бывший Арена гладиаторов): вход из лобби, оружие Арены вместо меча, манекен, бои с десятью
+-- Арена гладиаторов (бывший Арена гладиаторов): вход из лобби, оружие Арены вместо меча, манекен, бои с тринадцатью
 -- боссами в одиночку или группой до четырёх, таймер до ярости, награды в профиль.
 -- Числа и правила — Shared.TrialRules, группа и платформы — Shared.ArenaRules, размеры построек — Shared.ArenaMap.
 --
@@ -88,7 +88,7 @@ local function buildHub()
 	hub = Hypogeum.build(HUB, folder)
 	for hall, def in ipairs(Rules.Levels) do
 		pads[hall] = ArenaRules.newPad()
-		for _, entry in ipairs(def.pack) do
+		for _, entry in ipairs(def.soon and {} or def.pack) do -- клетка ещё не готового босса пуста
 			Monsters.sleeper(entry[1], hub.at * Map.bed(hall, entry[2], entry[3]), hub.sleepers)
 		end
 	end
@@ -644,12 +644,12 @@ local function endFight(fight, win, reason)
 		end
 	else
 		for _, p in ipairs(watchers(fight)) do
-			local weapon = trialsOf(p).weapon
+			local weapon, wanted = trialsOf(p).weapon, Rules.hallWeapon(fight.level)
 			local text = "Бой прерван"
-			if reason == "rage" and weapon >= fight.level and fight.weakest and fight.weakest ~= (p.DisplayName or p.Name) then
+			if reason == "rage" and weapon >= wanted and fight.weakest and fight.weakest ~= (p.DisplayName or p.Name) then
 				text = string.format("Босс впал в ярость. Вся группа бьёт с силой самого слабого, это %s. Его оружию сначала нужен манекен", fight.weakest)
 			elseif reason == "rage" then
-				text = weapon < fight.level and string.format("Босс впал в ярость. Для арки %s лучше оружие уровня %d, у вас %d. Бейте манекен: урон по нему растит оружие", Map.roman(fight.level), fight.level, weapon)
+				text = weapon < wanted and string.format("Босс впал в ярость. Для арки %s лучше оружие уровня %d, у вас %d. Бейте манекен: урон по нему растит оружие", Map.roman(fight.level), wanted, weapon)
 					or "Время вышло, босс впал в ярость. " .. Rules.Levels[fight.level].slow
 			elseif reason == "dead" then
 				-- приём спасает чаще, чем оружие (отчёт dot 268): называем его сразу
@@ -985,8 +985,8 @@ local function stepPads(now)
 			if Rules.canStart(trialsOf(player), hall) then
 				present[hall] = present[hall] or {}
 				table.insert(present[hall], player)
-			elseif s.refused ~= "locked" then
-				s.refused = "locked"
+			elseif not s.refused then
+				s.refused = Rules.Levels[hall].soon and "soon" or "locked"
 				dirty[player] = true
 			end
 		end

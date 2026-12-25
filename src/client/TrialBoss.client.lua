@@ -22,10 +22,14 @@ local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Bank = require(Shared:WaitForChild("SoundBank"))
 local Bosses = require(Shared:WaitForChild("TrialBosses"))
+local Rules = require(Shared:WaitForChild("TrialRules"))
 local Signs = require(Shared:WaitForChild("BossSigns")) -- имена кистью
 local Map = require(Shared:WaitForChild("ArenaMap"))
 local Beast = require(script.Parent:WaitForChild("BeastPose")) -- походка и рев зверей
 local Giant = require(script.Parent:WaitForChild("GiantPose")) -- шаг и рев великанов
+local Clips = require(script.Parent:WaitForChild("BossClips")) -- движения из Blender: минотавр
+local Styles = require(script.Parent:WaitForChild("BossStyles"))
+local Puppet = require(script.Parent:WaitForChild("BossPuppet"))
 local Acts = require(script.Parent:WaitForChild("BossActs")) -- своя сценка у каждого босса
 local Sign = require(script.Parent:WaitForChild("BossSign"))
 local Creep = require(script.Parent:WaitForChild("CreepShow")) -- удар о землю, рев, топот
@@ -176,7 +180,10 @@ local function buildPuppet(model, pup)
 	end
 	local look, body = model:GetAttribute("Look"), model.PrimaryPart.CFrame
 	local source, fine = model:FindFirstChild("HD"), nil
-	if source and Bosses.isGiant(look) then
+	local byClips = Bosses.byClips(look) and source
+	if byClips and not Bosses.bones(source, look, body, Clips.names(look)) then
+		return -- кости ещё едут
+	elseif source and not byClips and Giant.skeleton(look) then
 		-- локти, пальцы и лицо есть только у новой модели: немного ждём их, у старой они не появятся
 		local names = Giant.skeleton(look).at
 		pup.waitTill = pup.waitTill or os.clock() + 1.5
@@ -223,7 +230,9 @@ local function buildPuppet(model, pup)
 	pup.model, pup.home = copy, rig.ground
 	-- зверь с новыми костями идёт на своих лапах: колени, спина, пасть. Старая модель — как раньше
 	local hd = copy:FindFirstChild("HD")
-	if Bosses.isGiant(rig.look) then
+	if byClips then
+		pup.clips = { actor = Clips.actor(look, Bosses.bones(hd, look, body, Clips.names(look))), height = rig.height }
+	elseif Giant.skeleton(rig.look) then
 		pup.giant = { kind = rig.look, scale = rig.scale, height = rig.height, phase = 0.1, onStep = function(at, power)
 			Creep.stomp(at, 0.75 * power, rig.ground.Y, true)
 			pup.stepped = at
@@ -246,7 +255,7 @@ local function buildPuppet(model, pup)
 end
 
 -- Пасть: откуда идёт рев и куда. У зверя голова задрана, у великана — над плечами
-local MOUTH = { wolf = { 0.86, -3.25, 14 }, boar = { 0.2, -2.6, 8 }, golem = { 3, -1.6, 0 }, troll = { 2.7, -1.8, 0 } }
+local MOUTH = { wolf = { 0.86, -3.25, 14 }, boar = { 0.2, -2.6, 8 }, golem = { 3, -1.6, 0 }, troll = { 2.7, -1.8, 0 }, minotaur = { 4.4, -4.6, 0 }, robot = { 0.2, -2.9, 0 } }
 local function mouthOf(rig)
 	local m = MOUTH[rig.look] or MOUTH.wolf
 	return rig.ground * CFrame.new(0, rig.height + m[1] * rig.scale, m[2] * rig.scale) * CFrame.Angles(math.rad(m[3]), 0, 0)
@@ -256,7 +265,7 @@ end
 local STILL = { __index = function()
 	return CFrame.identity
 end }
-local function posePuppet(pup, k, act, away, dt, scene, t, w)
+local function posePuppet(pup, k, act, away, dt, scene, t, w, info)
 	local rig = pup.rig
 	rig.ground = pup.home * CFrame.new(0, 0, away or 0)
 	if scene then
@@ -264,7 +273,14 @@ local function posePuppet(pup, k, act, away, dt, scene, t, w)
 		rig.ground *= CFrame.new(x * rig.scale, 0, z * rig.scale) * CFrame.Angles(0, yaw, 0)
 	end
 	local moves
-	if pup.beast then
+	if pup.clips then
+		Puppet.step(pup.clips, Styles[rig.look], info, function(x, z, power)
+			local at = rig.ground * Vector3.new(x, 0, -z)
+			Creep.stomp(at, power, rig.ground.Y, true)
+			pup.stepped = at
+		end)
+		moves = Bosses.pose(rig, 1, act)
+	elseif pup.beast then
 		local stand = CFrame.new(0, rig.height, 0)
 		moves = setmetatable({ Body = stand * Beast.act(pup.beast, rig.ground * stand, os.clock(), dt, act.roarAge, scene and function(want)
 			Acts.beast(scene, t, w, pup.mirror, rig.scale, want)
@@ -927,14 +943,14 @@ local function stepShow(s, dt)
 			lift, side = a < 0.7 and smooth(a / 0.7) or 1 - (a - 0.7) / 0.3, i % 2 == 0 and 1 or -1
 		end
 		once(s, "step" .. i, t, at, function()
-			if giant and boss then
+			if giant and boss and not (main and main.clips) then -- у босса с клипами копыта стучат по клипу
 				Creep.stomp(boss + Vector3.new(side * -1.2, 0, -1), 1, boss.Y, true)
 				feel("Rumble", 0.55, 0.25)
 				Bank.at("BossStep", boss, { near = 30, pitch = 0.8, important = true })
 			end
 		end)
 	end
-	s.act = Acts.Levels[s.run.level]
+	s.act = s.model and Acts.Looks[s.model:GetAttribute("Look")] or Acts.Levels[s.run.level]
 	local actAt, actW, roles = Acts.at(s.act, t - T.act[1], T.act[2] - T.act[1], s.film)
 	local shout = T.roar[1] + (T.roar[2] - T.roar[1]) * 0.36
 	if s.stage then -- кто где стоит вбок от первого: каждый кадр, товарищ мог загрузиться позже
@@ -950,13 +966,16 @@ local function stepShow(s, dt)
 			local late = (pup.order - 1) * Bosses.WAKE_STAGGER
 			local a = part(t - late, T.walk)
 			local away, phase, stride = Bosses.walk(pup.rig, a)
+			local speed = math.abs(away - (pup.away or away)) / math.max(dt, 1e-3)
+			pup.away = away
 			local role = roles and roles[pup.order]
 			if role and actAt and s.stage then
 				pup.mirror = Acts.mirror(s.act, pup.order, s.xs)
 				actCues(s, pup, role, actAt, giant)
 			end
 			posePuppet(pup, a, { roar = roar > 0 and roar or nil, lift = lift > 0 and lift or nil, step = side,
-				roarAge = t - shout + Beast.SLAM_AT, walk = phase, stride = a > 0 and stride or 0 }, away, dt, actAt and role, actAt, actW)
+				roarAge = t - shout + Beast.SLAM_AT, walk = phase, stride = a > 0 and stride or 0 }, away, dt, actAt and role, actAt, actW,
+				{ a = a, speed = speed, role = actAt and role, t = actAt, shout = t - shout, left = T.length - t, now = workspace:GetServerTimeNow() % 1000, dt = dt })
 			if pup.stepped then -- ступня встала
 				if model == s.model and a > 0 and a < 1 then
 					feel("Rumble", 0.35, 0.16)
@@ -1213,7 +1232,15 @@ local function stepSleepers(dt)
 			st = { hd = hd, rest = {} }
 			sleepers[m] = st
 		end
-		if hd and not st.posed then
+		if hd and Bosses.byClips(look) then -- спит по клипу: первый кадр ставим всегда, дышит только вблизи
+			st.clips = st.clips or Bosses.bones(hd, look, frame, Clips.names(look))
+			if st.clips and (not st.posed or breathe and (frame.Position - cam.CFrame.Position).Magnitude < 75) then
+				st.actor = st.actor or Clips.actor(look, st.clips)
+				st.actor:play(1, Styles[look].sleep, os.clock() * 0.6 % 1000)
+				st.actor:step(1 / 20)
+				st.posed = true
+			end
+		elseif hd and not st.posed then
 			local bones = Bosses.bones(hd, look, frame)
 			if bones then
 				Bosses.bend(bones, Bosses.pose({ look = look, scale = m:GetAttribute("Scale") or 1, height = m:GetAttribute("RootHeight") }, 0))
@@ -1234,7 +1261,7 @@ local function stepSleepers(dt)
 				st.hidden = hidden
 				hideReal(m, hidden)
 			end
-			if look ~= "golem" and away < 75 then
+			if look ~= "golem" and not Bosses.byClips(look) and away < 75 then
 				local up = Vector3.new(0, 0.07 * (m:GetAttribute("Scale") or 1) * math.sin(os.clock() * 1.9 + frame.X), 0)
 				for _, p in ipairs(m:GetDescendants()) do
 					if p:IsA("BasePart") and string.sub(p.Name, 1, 3) ~= "Leg" and p.Name ~= "Club" then
@@ -1256,7 +1283,8 @@ StateEvent.OnClientEvent:Connect(function(state)
 	end
 	local before = run
 	run = state.run
-	Creep.arena(run and run.level) -- у каждого босса свои эффекты
+	local rule = run and Rules.Levels[run.level]
+	Creep.arena(run and run.level, rule and Rules.Monsters[rule.pack[1][1]].look) -- у каждого босса свои эффекты
 	arenaName = state.inside and state.arena or nil
 	stepSeats() -- зрители сидят уже к первому кадру показа
 	if state.result and not state.result.late and arena() then

@@ -20,11 +20,11 @@ end
 
 -- Сила группы: по самому слабому, сильный бой не ускоряет
 for hall = 1, #Trials.Levels do
-	local weak, strong = fighter(hall), fighter(10, true)
+	local weak, strong = fighter(Trials.hallWeapon(hall)), fighter(10, true)
 	local alone = Rules.groupPower({ weak }, hall)
 	local both, who = Rules.groupPower({ strong, weak }, hall)
 	check(both <= alone + 1e-9, "зал " .. hall .. ": с сильным другом удар не сильнее своего")
-	check(hall == 10 or who == 2, "зал " .. hall .. ": слабый найден")
+	check(Trials.hallWeapon(hall) == 10 or who == 2, "зал " .. hall .. ": слабый найден")
 	-- время боя: здоровье растёт медленнее группы, на каждого приходится чуть меньше ударов
 	for n = 1, Rules.MAX do
 		local s = Rules.bossScale(n)

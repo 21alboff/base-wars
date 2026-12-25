@@ -36,13 +36,16 @@ local function dressCell(cell)
 	if not state or not hall then
 		return
 	end
-	local open = hall <= (state.reached or 1)
+	local soon = Rules.Levels[hall].soon
+	local open = not soon and hall <= (state.reached or 1)
 	if label then
 		local def = Rules.Levels[hall]
 		local best = state.best and state.best[hall]
-		local lines = string.format("Оружие уровня %d · %d с", hall, def.time)
-		if not open then
-			lines ..= "\nЗакрыто: победите в арке " .. Map.roman(hall - 1)
+		local lines = string.format("Оружие уровня %d · %d с", def.weapon, def.time)
+		if soon then
+			lines = "Скоро: босс ещё в пути"
+		elseif not open then
+			lines ..= "\nЗакрыто: победите в арке " .. Map.roman(Rules.prevHall(hall))
 		elseif best then
 			lines ..= string.format("\nЛучшее время %d:%02d", math.floor(best / 60), math.floor(best % 60))
 		else

@@ -48,6 +48,12 @@ end
 check(Schema.migrate({ version = 2, trials = { weapon = 3, weaponXp = 99999 } }).trials.weapon == 3, "лишняя прокачка не даёт уровень сама")
 local v3 = Schema.migrate({ version = 3, trials = { weapon = 1, weaponXp = 2500 } }).trials
 check(v3.weaponWork == 2500 and v3.weaponXp == 0, "урон в своём поле, старая сборка прочтёт ноль")
+local moved = Schema.migrate({ version = 4, trials = { reached = 9, best = { ["6"] = 60, ["7"] = 70, ["8"] = 80 } } }).trials
+check(moved.reached == 12 and moved.best["6"] == 60 and moved.best["10"] == 70 and moved.best["11"] == 80 and moved.best["7"] == nil and moved.best["8"] == nil,
+	"рекорды переехали вместе с боссами: VII–X стали X–XIII")
+moved = Schema.migrate({ version = 4, trials = { reached = 10, best = { ["10"] = 99 } } }).trials
+check(moved.reached == 13 and moved.best["13"] == 99, "король остался последним")
+check(Schema.migrate({ version = 4, trials = { reached = 7, best = { ["6"] = 60 } } }).trials.reached == 7, "после тролля дальше идёт робот")
 local later = Schema.migrate({ version = 4, trials = { weapon = 1, weaponWork = 2500, weaponXp = 40 } }).trials
 check(later.weaponWork == 2500 and later.weapon == 1, "удары, записанные старой сборкой, урон не портят")
 local torn = Schema.migrate({ version = 4, trials = { weapon = "5", dummy = 2.5, look = "x" } }).trials

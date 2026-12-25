@@ -1,0 +1,55 @@
+-- ModuleScript "BossStyles" -> StarterPlayerScripts.Client
+-- Какой клип (BossClips) на какое действие босса. Ключ — облик (атрибут Look).
+--   idle, walk, dash, stuck, roar, sleep — имена клипов; pace — скорость шага в клипе walk, стадов в секунду;
+--   runPace — скорость бега в клипе dash; shout — секунда клипа roar, на которой босс бьёт о песок и ревёт (показ);
+--   moves[Move] = { clip, strike } — strike: секунда клипа, на которой приходит удар;
+--   steps[клип] = { { доля клипа, вбок, вперёд, сила } } — когда копыто бьёт о землю;
+--   popAt — на какой секунде гибели босс лопается; colors — цвета кубиков;
+--   face(состояние, время, клип, секунда) → имя, секунда, плавность — клип лица поверх тела; also(состояние, время, dt) — повороты сверх клипов.
+--   quick — во сколько раз быстрее клипа walk может перебирать ногами, не больше (иначе 1.8); hurry — то же на выходе из ворот
+
+local Robot = require(script.Parent:WaitForChild("RobotFx"))
+
+local rgb = Color3.fromRGB
+
+return {
+	minotaur = {
+		idle = "Idle", walk = "Walk", dash = "ChargeRun", stuck = "ChargeStuck", roar = "RageRoar", sleep = "Kneel",
+		pace = 7.3, runPace = 22, shout = 0.98,
+		moves = {
+			charge = { clip = "ChargeWindup", strike = 1.5 },
+			sweep = { clip = "AxeSweep", strike = 1.1 },
+			slam = { clip = "AxeSlam", strike = 1.33 },
+		},
+		steps = {
+			Walk = { { 0.03, -2.4, 2, 0.5 }, { 0.53, 2.4, 2, 0.5 } },
+			ChargeRun = { { 0.03, -2.2, 2, 0.6 }, { 0.53, 2.2, 2, 0.6 } },
+			ChargeWindup = { { 0.36, -2.4, 0, 0.35 }, { 0.65, -2.4, 0, 0.35 } },
+			AxeSweep = { { 0.4, 2.6, -1, 0.5 } },
+			AxeSlam = { { 0.48, -2.8, 2.4, 0.7 } },
+			RageRoar = { { 0.32, 0, 0, 0.9 } },
+			Death = { { 0.38, 0, 1, 0.8 }, { 0.71, 0, 5, 1 } },
+		},
+		popAt = 1.35,
+		colors = { rgb(150, 82, 44), rgb(74, 44, 36), rgb(150, 122, 70) },
+	},
+	robot = {
+		idle = "Idle", walk = "Walk", dash = "Walk", stuck = "Idle", roar = "Rage", sleep = "Idle",
+		pace = 4.2, runPace = 4.2, shout = 0.75, quick = 2.4, hurry = 3.4,
+		moves = {
+			saw = { clip = "AttackSaw", strike = 0.92 },
+			steam = { clip = "AttackSteam", strike = 0.92 },
+			hammer = { clip = "AttackHammer", strike = 1.29 },
+			ladle = { clip = "AttackLadle", strike = 1.13 },
+		},
+		steps = {
+			Walk = { { 0.05, 2.6, 2.4, 0.35 }, { 0.55, -2.6, 2.4, 0.35 } },
+			AttackHammer = { { 0.565, -3.9, 5.3, 1 } },
+			Death = { { 0.6, 0, 0, 0.8 } },
+		},
+		popAt = 1.35,
+		colors = { rgb(184, 104, 58), rgb(92, 62, 48), rgb(255, 150, 50) },
+		face = Robot.face,
+		also = Robot.also,
+	},
+}

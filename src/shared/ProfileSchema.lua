@@ -9,7 +9,7 @@
 
 local Schema = {}
 
-Schema.VERSION = 4
+Schema.VERSION = 5
 
 -- Валюта одна: печати. Сила в матчах не продаётся: оружие и бусты из лавки (Shared.Economy) работают только на Арене.
 Schema.Currencies = {
@@ -275,6 +275,23 @@ Schema.Migrations[3] = function(data)
 	data.trials = t
 	t.weaponWork = tonumber(t.weaponXp) or 0
 	t.weaponXp = 0
+	return data
+end
+
+-- 4 -> 5: после тролля встали три новые арки, робот, минотавр и ходячий город (VII–IX), прежние VII–X стали X–XIII.
+-- Рекорды переезжают вместе с боссами, всё открытое остаётся открытым.
+Schema.Migrations[4] = function(data)
+	local t = type(data.trials) == "table" and data.trials or {}
+	data.trials = t
+	if type(t.best) == "table" then
+		for hall = 10, 7, -1 do
+			t.best[tostring(hall + 3)], t.best[tostring(hall)] = t.best[tostring(hall)], nil
+		end
+	end
+	local reached = tonumber(t.reached)
+	if reached and reached >= 8 then
+		t.reached = reached + 3
+	end
 	return data
 end
 

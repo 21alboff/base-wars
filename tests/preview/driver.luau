@@ -3582,7 +3582,7 @@ if SCENARIO == "arenaview" or SCENARIO == "arenatop" then
 		require("Hypogeum").dressSpot(hub.spots[i], owner)
 	end
 	for hall, def in ipairs(Rules.Levels) do
-		for _, e in ipairs(def.pack) do
+		for _, e in ipairs(def.soon and {} or def.pack) do
 			Monsters.sleeper(e[1], hub.at * Map.bed(hall, e[2], e[3]), hub.sleepers)
 		end
 	end
@@ -3789,8 +3789,8 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		store.Parent = game:GetService("ServerStorage")
 		PART_CLASSES.MeshPart = true
 		local rng = Random.new(3)
-		for name, look in pairs({ Creep_Wolf = "wolf", Creep_WolfLeader = "wolf", Creep_Boar = "boar", Creep_Golem = "golem", Creep_Troll = "troll" }) do
-			local sh, K = Shapes[name], 0.37
+		for name, look in pairs({ Creep_Wolf = "wolf", Creep_WolfLeader = "wolf", Creep_Boar = "boar", Creep_Golem = "golem", Creep_Troll = "troll", Boss_Minotaur = "minotaur", Boss_Robot = "robot" }) do
+			local sh, K = Shapes[name] or { size = { 1, 1, 1 } }, 0.37
 			local tpl = Instance.new("Model")
 			tpl.Name = name
 			local mesh = Instance.new("MeshPart")
@@ -3800,7 +3800,9 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			mesh.Parent = tpl
 			mesh:SetAttribute("Creep", name)
 			local names = B.joints(look, 1)
-			if look == "wolf" or look == "boar" then -- спина, колени, стопы и пасть
+			if B.byClips(look) then -- кости боссов с клипами проверяет tests/bossclips.py
+				names = {}
+			elseif look == "wolf" or look == "boar" then -- спина, колени, стопы и пасть
 				names = require("BeastPose").skeleton(look == "boar").at
 			else -- локти, кисти, пальцы и лицо
 				names = require("GiantPose").skeleton(look).at
@@ -3929,13 +3931,13 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			lights += 1
 		end
 	end
-	check("в подземелье не больше 1000 деталей (" .. nParts .. ")", nParts <= 1000)
+	check("в подземелье не больше 1100 деталей (" .. nParts .. ")", nParts <= 1100) -- было 1000, когда арок было десять
 	check("спящие боссы не больше 280 деталей (" .. nSleep .. ")", nSleep <= 280)
 	check("источников света не больше 60 (" .. lights .. ")", lights <= 60)
 	do -- спящие стоят во всех клетках, по одному на каждое существо
 		local want = 0
 		for _, def in ipairs(Rules.Levels) do
-			want += #def.pack
+			want += def.soon and 0 or #def.pack
 		end
 		check("боссы уже за решётками (" .. #beds:GetChildren() .. ")", #beds:GetChildren() == want)
 		for _, m in ipairs(beds:GetChildren()) do
@@ -3963,14 +3965,14 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		for _, m in ipairs(c:GetChildren()) do
 			spots += m.Name == "Spot" and 1 or 0
 		end
-		check("мест бойцов 12, арок 10", spots == 12 and #Map.Spots == 12 and Map.CELLS == #Rules.Levels)
+		check("мест бойцов 12, арок 13", spots == 12 and #Map.Spots == 12 and Map.CELLS == #Rules.Levels)
 		check("первая арка прямо в главной комнате, остальные по порядку налево", (Map.at(1, Map.RING_IN).Position - Vector3.new(0, 0, Map.HALL.z1)).Magnitude < 0.01
-			and Map.pad(2).Position.X > 60 and Map.pad(10).Position.X < -60)
+			and Map.pad(2).Position.X > 60 and Map.pad(Map.CELLS).Position.X < -60)
 		check("портал в лобби напротив лавки огра", Map.EXIT.Position.X > 55 and Map.SELLER.Position.X < -45 and math.abs(Map.EXIT.Position.Z - Map.SELLER.Position.Z) < 8
 			and Map.EXIT.LookVector.X < -0.99)
-		for i = 1, 10 do
+		for i = 1, Map.CELLS do
 			local m = Map.pad(i).Position
-			for k = i + 1, 10 do
+			for k = i + 1, Map.CELLS do
 				if (m - Map.pad(k).Position).Magnitude < Map.PAD_REACH * 2 + 6 then
 					error("платформы " .. i .. " и " .. k .. " слишком близко")
 				end
@@ -4059,7 +4061,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		require("Profiles").get = function()
 			return data
 		end
-		data.trials.reached = 10
+		data.trials.reached = #Rules.Levels
 		if short == "s" then
 			data.trials.best[tostring(hall)] = 30
 		end
@@ -4184,7 +4186,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			check("свет подземелья", require("LightDirector").current() == "Hypogeum")
 			local w = pg.TrialUI.Platform
 			check("закрытая арка: окно объясняет, кнопок нет", w.Visible and not w.Start.Visible and string.find(w.Wait.Text, "арки IV") ~= nil)
-			data.trials.reached = 10
+			data.trials.reached = #Rules.Levels
 			root.CFrame = CFrame.new(0, 43, 1410)
 			step(0.2)
 			deliver()
@@ -4229,7 +4231,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 				check("мест нет: строка не зовёт к своему манекену", string.find(g.Goal.Text.Text, "Манекены заняты") ~= nil)
 				tell({ weapon = 2, reached = 2, best = { 30 }, pad = { hall = 2, members = {} } })
 				check("на платформе подсказки молчат", not g.Goal.Visible and arrows() == 0)
-				tell({ weapon = 10, reached = 10, best = { 30, 1, 1, 1, 1, 1, 1, 1, 1, 30 } })
+				tell({ weapon = 10, reached = 13, best = { 30, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 30 } })
 				check("всё пройдено: цели нет", not g.Goal.Visible and arrows() == 0)
 				root.CFrame = was_
 			end
