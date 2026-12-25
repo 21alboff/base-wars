@@ -63,7 +63,7 @@ TrialRules.Levels = {
 		name = "Серый волк", time = 45, work = 0.65, seals = 10, repeatSeals = 2,
 		pack = { { "Wolf", 0, 6 } },
 		skin = { class = "Spear", variant = "wolfhide", name = "Волчья шкура" },
-		tip = "Голова волка краснеет перед укусом. Отойди и бей, пока он промахнулся.",
+		tip = "Не бегай кругами: волк догонит. Замер и присел, значит, сейчас укусит. Отскочи и сразу бей.",
 	},
 	{
 		name = "Пара волков", time = 50, work = 1.15, seals = 15, repeatSeals = 3,
