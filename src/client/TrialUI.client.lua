@@ -240,11 +240,12 @@ local late = false
 local function placeResult()
 	local camera = workspace.CurrentCamera
 	local w = camera and camera.ViewportSize.X or 1000
+	local phone = TrialBosses.phoneTop(camera and camera.ViewportSize, GuiService:GetGuiInset().Y) ~= nil -- справа кнопка «Удар»
 	local _, breaks = string.gsub(resultText.Text, "\n", "")
 	resultFrame.AnchorPoint = Vector2.new(late and 1 or 0.5, 0.5)
 	resultFrame.Position = late and UDim2.new(1, -12, 0.38, 0) or UDim2.fromScale(0.5, 0.38)
-	resultFrame.Size = late and UDim2.new(0, math.min(230, w * 0.28), 0, 34 + breaks * 24) or UDim2.new(0, math.min(420, w - 40), 0, 150)
-	resultText.TextSize = late and 13 or 20
+	resultFrame.Size = late and UDim2.new(0, math.min(230, w * 0.28), 0, 34 + breaks * 24) or UDim2.new(0, math.min(420, phone and w * 0.5 or w - 40), 0, phone and 130 or 150)
+	resultText.TextSize = late and 13 or phone and 16 or 20
 end
 
 ------------------------------------------------------------------
