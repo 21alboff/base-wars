@@ -79,7 +79,8 @@ function Puppet.pose(st, a)
 		if st.ground and pose.Body then
 			-- как в бою (BattleFX): лапы и туша не уходят под землю, флаг держится у спины
 			Grounding.bend(st.ground, skel)
-			pose.Body = Grounding.fix(st.ground, pose.Body, nil, 0)
+			pose.Body = Grounding.fix(st.ground, pose.Body, nil, 0,
+				a.die and math.clamp(a.die / Animator.DeathTime, 0, 1) or nil)
 			local flag = st.joints.Flag and baseC0[st.joints.Flag[1]]
 			pose.Flag = flag and Grounding.flag(st.ground, flag) or nil
 		end

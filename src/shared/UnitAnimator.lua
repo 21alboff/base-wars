@@ -360,7 +360,7 @@ function Animator.pose(s, out)
 		if s.kind == "Midnight_Cavalry" then
 			-- оборотень всегда валится на спину: головой вперёд он вставал на нос, а тесак уходил в землю
 			local fly = kind == "heavy" and sin(d * math.pi) * 1.2 or 0
-			body = CFrame.new(0, fly, (kind == "heavy" and 2.2 or 0.6) * fall) * CFrame.Angles(rad(84) * fall, 0, rad(10) * fall)
+			body = CFrame.new(0, fly, (kind == "heavy" and 2.2 or 0.6) * fall) * CFrame.Angles(rad(122) * fall, 0, rad(10) * fall) -- он сутулый: на 84° только присел бы
 		elseif s.kind == "Pirates_Cavalry" then
 			-- краб плоский: не встаёт на ребро, а оседает на подломившихся ногах и клонится к удару или от него
 			local fly = kind == "heavy" and sin(d * math.pi) * 1.2 or 0

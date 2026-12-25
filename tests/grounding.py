@@ -52,13 +52,15 @@ for _, race in ipairs({ "Kingdom", "Midnight", "Pirates", "Temple" }) do
 			local pose = Skeleton.pose(s, {})
 			Grounding.bend(g, pose)
 			local body = Animator.pose(s, {}).Body
-			local fixed = Grounding.fix(g, body, sc[3], HALF)
+			local fixed = Grounding.fix(g, body, sc[3], HALF, s.die and math.min(s.die / Animator.DeathTime, 1) or nil)
 			local ground = CFrame.new(0, HALF, 0) * (sc[3] or CFrame.new()) * CFrame.new(0, -HALF, 0)
 			local before, after = math.huge, math.huge
 			for _, b in ipairs(g.bones) do
 				for _, p in ipairs(b.points) do
 					before = math.min(before, (ground * body * b.cf * p).Y)
-					after = math.min(after, (ground * fixed * b.cf * p).Y)
+					if not (s.die and b.soft) then -- павший лежит на корпусе, хвост и всадник могут уйти в землю
+						after = math.min(after, (ground * fixed * b.cf * p).Y)
+					end
 				end
 			end
 			local bones = {}
@@ -90,7 +92,7 @@ def main():
         k = (kind, look, scene)
         w = worst.get(k, (0, 0))
         worst[k] = (min(w[0], float(before)), min(w[1], float(after)))
-        if float(after) < -0.011 * float(h) - 0.02:
+        if float(after) < -(0.041 if scene == "гибель" else 0.011) * float(h) - 0.02:  # туша вминается глубже
             bad += 1
     if "--meshes" in sys.argv:
         import numpy as np

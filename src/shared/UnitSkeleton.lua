@@ -568,9 +568,9 @@ local function mountPose(style, s, acc)
 			add(acc, "Head", 0.5 * fall, 0, 0.3 * fall)
 			add(acc, "BackRightUp", 0.5 * fall, 0, 0)
 		else
-			add(acc, "Spine", -0.5 * fall, 0, 0.7 * fall)
+			add(acc, "Spine", -0.5 * fall, 0, (kind == "quad" and -0.1 or 0.7) * fall) -- на боку всадник вытягивается вдоль земли
 			add(acc, "Head", 0.4 * fall, 0, 0)
-			add(acc, "RightArm", 0.5 * fall, 0, 1.0 * fall)
+			add(acc, "RightArm", 0.5 * fall, 0, (kind == "quad" and 0.3 or 1.0) * fall)
 			add(acc, "LeftArm", 0.3 * fall, 0, -0.8 * fall)
 			if kind == "quad" then
 				add(acc, "FrontLeftUp", 0.9 * fall + kick * 0.3, 0, 0)

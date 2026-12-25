@@ -847,7 +847,8 @@ local function updateUnits(dt, now)
 				local pose = Animator.pose(a, st.pose)
 				if st.ground and pose.Body then
 					-- зверь или всадник откинулся, прыгнул или упал: лапы и туша остаются над землёй, флаг держится у спины
-					pose.Body = Grounding.fix(st.ground, pose.Body, st.bend, root.Size.Y / 2)
+					pose.Body = Grounding.fix(st.ground, pose.Body, st.bend, root.Size.Y / 2,
+						a.die and math.clamp(a.die / Animator.DeathTime, 0, 1) or nil)
 					local flag = st.joints.Flag and baseC0[st.joints.Flag[1]]
 					pose.Flag = flag and Grounding.flag(st.ground, flag) or nil
 				end
