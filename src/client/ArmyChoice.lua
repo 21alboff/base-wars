@@ -174,8 +174,8 @@ function ArmyChoice.new(gui, deps)
 		local cardY, cardH = focusY + 22, 100 + sceneH
 		local H = cardY + cardH + (compact and 6 or 28)
 		panel.Size = UDim2.fromOffset(W, H)
-		place(title, pad + 2, 5, W - 210, 26)
-		place(clock, W - 184 - (close.Visible and 56 or 0), 5, 172, 26)
+		place(title, pad + 2, 5, W - 236, 26)
+		place(clock, W - 218 - (close.Visible and 56 or 0), 5, 206, 26) -- «Через 12 с берём левую» в строку
 		place(close, W - 58, 0, 58, 53)
 		local cw = (W - 2 * pad - 2 * gap) / 3
 		for i, s in ipairs(scales) do
