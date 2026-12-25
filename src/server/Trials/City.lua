@@ -120,7 +120,7 @@ local function finish(m, now, heroes, api, tools)
 	end
 	local landed = slam(m, heroes, api, tools, m.slamAt, R.FOOT_R, 1)
 	local turn = math.random() * 360 / R.GAPS
-	m.ring = { at = m.slamAt, from = now, seen = 0, hit = landed, turn = turn }
+	m.ring = { at = m.slamAt, from = now, seen = 0, hit = landed, due = {}, turn = turn }
 	tools.show(m, "WaveSpot", m.slamAt)
 	tools.show(m, "WaveGap", turn)
 	tools.show(m, "WaveAt", srv)
@@ -151,12 +151,21 @@ local function ring(m, now, heroes, api, tools)
 	local t = now - w.from
 	for _, h in ipairs(heroes) do
 		local d = h.root.Position - w.at
-		if not w.hit[h.player] and R.onWave(d.X, d.Z, h.root.Position.Y - 3 - m.floorY, w.turn, w.seen, t) then -- корень героя в 3 стадах над ногами
+		local up = h.root.Position.Y - 3 - m.floorY -- корень героя в 3 стадах над ногами
+		local due = w.due[h.player]
+		if due == nil then
+			if not w.hit[h.player] and R.onWave(d.X, d.Z, up, w.turn, w.seen, t) then
+				w.due[h.player] = t + R.jumpLate(h.player:GetNetworkPing()) -- на экране игрока герой мог уже прыгнуть или добежать до разрыва
+			end
+		elseif due and (up > R.WAVE_JUMP or R.inGap(d.X, d.Z, w.turn)) then
+			w.due[h.player] = false -- дошло до сервера: кольцо героя миновало
+		elseif due and t >= due then
+			w.due[h.player] = false
 			w.hit[h.player] = tools.hit(m, h, m.spec.damage * m.spec.waveMult, api, w.at) or nil
 		end
 	end
 	w.seen = t
-	if R.wave(t) >= R.WAVE_R then
+	if R.wave(t - R.JUMP_LATE_MAX) >= R.WAVE_R then -- и последний прыжок уже дошёл
 		m.ring = nil
 	end
 end

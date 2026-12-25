@@ -21,6 +21,8 @@ R.FIST_TURN = math.deg(math.atan2(R.FIST_X, -R.FIST_Z)) -- на столько �
 R.FOOT_X, R.FOOT_Z, R.FOOT_R = -2.9, -1.6, 6
 R.WAVE_SPEED, R.WAVE_R, R.WAVE_HALF = 16, 30, 0.7
 R.WAVE_JUMP = 1.2 -- ноги выше — волна прошла под героем
+-- Сервер видит прыжок позже игрока: пинг, сглаживание чужого движения и свой шаг 0,1 с. Столько ждём, прежде чем ударить кольцом
+R.JUMP_LATE, R.JUMP_LATE_MAX = 0.35, 0.6
 R.GAPS, R.GAP_HALF = 3, 16
 
 R.BEAM_R, R.BEAM_HALF = 36, 3.5
@@ -73,6 +75,11 @@ function R.onWave(dx, dz, up, turn, t0, t1)
 		return false
 	end
 	return dist >= R.wave(t0) - R.WAVE_HALF and dist <= R.wave(t1) + R.WAVE_HALF
+end
+
+-- Сколько ждать прыжка героя с таким пингом
+function R.jumpLate(ping)
+	return math.min(R.JUMP_LATE_MAX, R.JUMP_LATE + ping)
 end
 
 -- Куда светит луч через t секунд после начала. nil — луча уже нет
