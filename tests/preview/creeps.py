@@ -120,6 +120,7 @@ def bundle(name, scenario="tests/preview/creeps.luau"):
     mods["OgreFight"], mods["OgreRules"], mods["SoundBank"] = "src/server/OgreFight.lua", "src/shared/OgreRules.lua", "src/shared/SoundBank.lua"
     mods["CreepLife"], mods["CreepBars"] = "src/client/CreepLife.client.lua", "src/client/CreepBars.client.lua"
     mods["DamageJuice"], mods["HealthJuice"] = "src/shared/DamageJuice.lua", "src/client/HealthJuice.lua"
+    mods["Monsters"], mods["TrialRules"], mods["TrialBosses"] = "src/server/Trials/Monsters.lua", "src/shared/TrialRules.lua", "src/shared/TrialBosses.lua"
     mods["CampLabels"] = "src/client/CampLabels.client.lua"
     out = [fix("tests/preview/shim.luau"), """
 __NOW = 100

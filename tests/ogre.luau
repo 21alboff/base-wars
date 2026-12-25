@@ -246,4 +246,37 @@ c.hum.Health = 0
 c.hum.Died:__fire()
 assert(not hero:GetAttribute("Held") and not root.Anchored, "мёртвый огр держит героя")
 play(1.2)
+
+-- 7. То же на Арене: свои числа, тот же бой. Герой стоит вплотную, потом далеко
+local Monsters = require("Monsters")
+local pack = {}
+local floor = body.Position.Y - 5
+local place = Vector3.new(body.Position.X, floor, body.Position.Z)
+local m = Monsters.spawn("Troll", place, floor, workspace, pack, 0, 1500)
+pack[1] = m
+assert(m.ogre and m.model:GetAttribute("Look") == "ogre", "на Арене вышел не огр")
+m.hum.MoveTo = function(_, p)
+	goal = p
+end
+local seen, hurt = {}, 0
+m.model:GetAttributeChangedSignal("ActAt"):Connect(function()
+	seen[m.model:GetAttribute("Act")] = (seen[m.model:GetAttribute("Act")] or 0) + 1
+end)
+local arena = { damageHero = function(_, amount)
+	hurt += amount
+	return "hit"
+end, broadcast = function() end }
+body, goal = m.root, nil
+root.Anchored = false
+for i = 1, 900 do
+	local gap = i <= 700 and 5 or 18
+	play(0.1, near(gap))
+	Monsters.think(m, __NOW, { { player = hero, root = root } }, arena)
+end
+for _, name in ipairs({ "Hit", "Smash", "Spin", "Bite", "Throw" }) do
+	assert(seen[name], "на Арене огр ни разу не сделал " .. name)
+end
+print(string.format("Арена: урон %.1f/с, прежний тролль %.1f/с", hurt / 90, (16 + 16 + 30) / 7.2))
+Monsters.destroy(m)
+assert(not hero:GetAttribute("Held") and not root.Anchored, "бой кончился, а герой в лапах")
 print("огр: всё сошлось")
