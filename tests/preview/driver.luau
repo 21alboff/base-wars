@@ -4388,7 +4388,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 				local Sh = require("CreepShapes")[name]
 				local s = d.Size.Y / Sh.size[2]
 				local toMesh = CFrame.new(-Sh.center[1] * s, -Sh.center[2] * s, -Sh.center[3] * s)
-				local look = ({ Creep_Boar = "boar", Creep_Golem = "golem", Creep_Troll = "troll", Boss_Minotaur = "minotaur", Boss_Robot = "robot" })[name] or "wolf"
+				local look = ({ Creep_Boar = "boar", Creep_Golem = "golem", Creep_Troll = "troll", Boss_Minotaur = "minotaur", Boss_Robot = "robot", Boss_City = "city" })[name] or "wolf"
 				local joints = Bosses.joints(look, s)
 				local beast = look == "wolf" or look == "boar"
 				local sk
@@ -4396,7 +4396,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 					joints = {}
 					sk = { at = {}, up = {} }
 					for n, r in pairs(require("BossClips").rest(look)) do
-						sk.at[n], sk.up[n] = Vector3.new(r[2], r[3] - (look == "robot" and 5.6 or 8), r[4]), r[1]
+						sk.at[n], sk.up[n] = Vector3.new(r[2], r[3] - ({ robot = 5.6, minotaur = 8, city = 9 })[look], r[4]), r[1]
 					end
 				end
 				sk = sk or beast and require("BeastPose").skeleton(look == "boar") or require("GiantPose").skeleton(look)
