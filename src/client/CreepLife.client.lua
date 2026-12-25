@@ -285,6 +285,8 @@ end
 local FACE_FAR = 17 -- дальше волк бежит туда, куда бежит
 local REACH, REACH_FROM = 5, 5.5 -- дотягивание укуса и расстояние до героя, с которого достаёт и так
 local REACH_CAMP = 2 -- в лагере волк за бегущим в замахе не гонится, а меч сервер меряет до корня: далеко от него не отходит
+local AWAY = 10 -- быстрее этого после укуса уже убегает, а не пятится
+local AIM_AT, AIM_IN = 0.12, 0.25 -- за столько до укуса уже смотрит на героя и столько к нему доворачивает
 local FACE_LOCK = 0.26 -- в самом броске не доворачивает
 local function wrapped(a)
 	return (a + math.pi) % (2 * math.pi) - math.pi
@@ -349,7 +351,7 @@ local function face(st, srv, dt)
 			st.reachTo = bites and clamp(far - REACH_FROM * st.scale, 0, st.floorY and REACH or REACH_CAMP) or 0
 			if since < FACE_LOCK and st.yaw then
 				want = st.yaw
-			elseif since < 0.78 or wAt and (srv - wAt > 0.35 or st.speed < 6 * st.scale) then
+			elseif since < 0.78 and not (st.gait and st.gait.v.Magnitude > AWAY * st.scale) or wAt and st.speed < 6 * st.scale then
 				want, turn = to, 11 -- доворачивается перебором лап, а не рывком
 			else -- стоя и крадучись смотрит на героя; чем быстрее идёт, тем больше корпус по ходу: боком и задом не бегает
 				local go = st.gait and st.view and st.view:VectorToWorldSpace(st.gait.v) or Vector3.zero
@@ -358,8 +360,11 @@ local function face(st, srv, dt)
 					want = math.atan2(-go.X, -go.Z)
 				end
 				local most = off * 2.6
+				if wAt then -- гонится в замахе: корпус по ходу, к самому укусу — на героя
+					most *= clamp((len - AIM_AT - (srv - wAt)) / AIM_IN, 0, 1)
+				end
 				want = to + clamp(wrapped(want - to), -most, most)
-				turn = 8
+				turn, stiff = 8 + 5 * off, 15 + 5 * off -- на бегу разворачивается вместе с ходом, иначе полсекунды скользит боком
 			end
 		end
 	elseif not st.dashing and not attr(st.model, "WindupAt") and (st.boar or st.speed < 9) then
