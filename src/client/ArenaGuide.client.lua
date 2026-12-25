@@ -60,7 +60,7 @@ make("TextLabel", { Name = "Title", BackgroundTransparency = 1, Position = UDim2
 for i, line in ipairs({
 	"Станьте на платформу в арке I и победите волка",
 	"Бейте свой манекен: оружие растёт и бьёт сильнее",
-	"Победа открывает следующую арку. Их десять",
+	"Победа открывает следующую арку. Всего их тринадцать",
 }) do
 	local y = 42 + (i - 1) * 38
 	local dot = make("TextLabel", { Name = "Number" .. i, Position = UDim2.new(0, 14, 0, y + 3), Size = UDim2.new(0, 28, 0, 28), BackgroundColor3 = rgb(190, 120, 40),
@@ -103,7 +103,7 @@ local MISSED_TIME = 5 -- столько же TrialUI объясняет, поч�
 local function goalLine()
 	local name = Map.roman(goal.hall)
 	if goal.kind == "dummy" then
-		local text = string.format("Арка %s: лучше ур. %d, у вас %d. ", name, goal.hall, state.weapon or 1)
+		local text = string.format("Арка %s: лучше ур. %d, у вас %d. ", name, Rules.hallWeapon(goal.hall), state.weapon or 1)
 		local left = state.weaponNeed and math.max(0, state.weaponNeed - (state.weaponXp or 0))
 		if state.noSpot then
 			return text .. "Манекены заняты, место дадут, когда кто-то выйдет"

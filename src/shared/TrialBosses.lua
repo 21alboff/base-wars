@@ -56,10 +56,13 @@ score(3, "BossBoar", 168, 8, 20, 32, {}, 36, 40) -- рок-н-ролл
 score(4, "BossPack", 110, 6, 16, 24, {}, 26, 28) -- северные барабаны и хор
 score(5, "BossGolem", 80, 4, 12, 18, { 19 }, 20, 22) -- тяжёлый металл
 score(6, "BossTroll", 160, 8, 20, 32, { 33, 35 }, 38, 40) -- нью-йоркский джаз
-score(7, "BossBoars", 150, 8, 20, 32, {}, 34, 36) -- балканская медь
-score(8, "BossCouncil", 132, 6, 18, 27, {}, 30, 33) -- вальс «семьи»
-score(9, "BossFunk", 112, 6, 14, 24, { 25 }, 26, 28) -- фанк
-score(10, "BossKing", 108, 6, 14, 22, { 23, 24.5 }, 26, 28) -- коронация: клавесин, фанфары и джаз
+score(7, "BossGolem", 80, 4, 12, 18, { 19 }, 20, 22) -- робот: пока металл голема
+score(8, "BossPack", 110, 6, 16, 24, {}, 26, 28) -- минотавр: пока барабаны стаи
+score(9, "BossGolem", 80, 4, 12, 18, { 19 }, 20, 22) -- ходячий город: пока металл голема
+score(10, "BossBoars", 150, 8, 20, 32, {}, 34, 36) -- балканская медь
+score(11, "BossCouncil", 132, 6, 18, 27, {}, 30, 33) -- вальс «семьи»
+score(12, "BossFunk", 112, 6, 14, 24, { 25 }, 26, 28) -- фанк
+score(13, "BossKing", 108, 6, 14, 22, { 23, 24.5 }, 26, 28) -- коронация: клавесин, фанфары и джаз
 for _, own in pairs(TrialBosses.Own) do
 	for name, v in pairs(TrialBosses.Full) do
 		if own[name] == nil then
@@ -82,6 +85,9 @@ TrialBosses.Titles = {
 	"За ним идёт вся стая",
 	"Спал под камнями сто лет",
 	"Хозяин старого моста",
+	"Четыре руки и ни одной доброй",
+	"Хозяин лабиринта",
+	"Под его куполом живёт целый город",
 	"Два тарана вместо одного",
 	"Вожаки, которые не делят добычу",
 	"Камень проснулся не один",
@@ -96,6 +102,9 @@ TrialBosses.English = {
 	{ "Pack Leader", "The whole pack follows" },
 	{ "Stone Golem", "Slept under the rocks for a century" },
 	{ "Bridge Troll", "Master of the old bridge" },
+	{ "Steam Bruiser", "Four arms, none of them kind" },
+	{ "Minotaur", "Master of the Labyrinth" },
+	{ "Walking City", "A whole town lives under its dome" },
 	{ "Two Tuskers", "Two rams instead of one" },
 	{ "Wolf Council", "Leaders who never share the kill" },
 	{ "Golem and Pack", "The stone did not wake alone" },
@@ -104,7 +113,7 @@ TrialBosses.English = {
 
 -- С этими боссами камера в бою выше на столько стадов: голова высокого босса вплотную пряталась под полосой здоровья
 -- Без подъёма спина героя закрывает волка целиком: игрок не видел ни замаха, ни укуса
-TrialBosses.CameraLift = { 2, 2, 2, 2, 2, 2.5, 2, 2, 2, 3 }
+TrialBosses.CameraLift = { 2, 2, 2, 2, 2, 2.5, 2.5, 3, 3, 2, 2, 2, 3 }
 
 -- Голос: имя звука в SoundBank и высота
 TrialBosses.Voice = {
@@ -113,6 +122,7 @@ TrialBosses.Voice = {
 	golem = { "BossRoar", 0.7 },
 	troll = { "BossRoar", 0.9 },
 	minotaur = { "BossRoar", 0.6 },
+	robot = { "BossRoar", 1.15 },
 }
 
 -- Телефон боком: таймер и полоса босса поднимаются в верхнюю полоску экрана, где стоят кнопки Roblox. Середина
@@ -130,6 +140,7 @@ end
 -- сгибает клиент. model — подробная модель (HDAssets, CreepShapes); runs — из ворот вылетает бегом, как зверь
 local CLIPS = {
 	minotaur = { model = "Boss_Minotaur", runs = true },
+	robot = { model = "Boss_Robot" },
 }
 function TrialBosses.byClips(look)
 	return CLIPS[look] ~= nil

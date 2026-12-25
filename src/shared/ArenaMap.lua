@@ -5,12 +5,13 @@
 -- Оси обеих построек: +Z — к воротам чудовищ, +X — влево, если смотреть вдоль +Z. Ноль — центр арены.
 --
 --   Подземелье, вид сверху:            Арена, вид сверху:
---      арки II…X дугой вокруг арены       ворота чудовищ (+Z), над ними глашатай
---      6  7                               песок, радиус FLOOR
---    5      8                             решётка подъёмника, отсюда выходят герои
---    4      9                             трибуны кругом
---    3      10
---    2   1
+--      арки II…XIII дугой вокруг арены    ворота чудовищ (+Z), над ними глашатай
+--      7  8                               песок, радиус FLOOR
+--    6      9                             решётка подъёмника, отсюда выходят герои
+--    5      10                            трибуны кругом
+--    4      11
+--    3      12
+--    2   1  13
 --  портал  главная комната (−Z)  огр
 --
 --   Арка I прямо в главной комнате, посреди северной стены: её новичок видит сразу. Остальные по порядку налево от неё.
@@ -32,8 +33,8 @@ ArenaMap.PAD_REACH = 7.5 -- платформа с запасом в полтор
 ArenaMap.PAD_SUNK = 0.12 -- на столько ниже плит светится рамка платформы
 ArenaMap.CELL_STEP = 22.5 -- градусов на арку
 ArenaMap.CELL_FIRST = 78.75 -- середина первого пролёта галереи
-ArenaMap.SLOTS = 11 -- пролёты галереи 0…11: в 1…9 арки II…X, остальные глухие
-ArenaMap.CELLS = 10
+ArenaMap.SLOTS = 11 -- пролёты галереи 0…11, в них арки II…XIII
+ArenaMap.CELLS = 13
 ArenaMap.HALL = { x = 58, z0 = -122, z1 = -60 } -- главная комната: половина ширины, южная и северная стена
 
 -- Рамка на полу по углу: лицом (−Z рамки) от центра наружу. Угол 0 — в главную комнату.
@@ -49,14 +50,14 @@ function ArenaMap.slotAngle(slot)
 end
 
 function ArenaMap.isOpenSlot(slot)
-	return slot >= 1 and slot < ArenaMap.CELLS
+	return slot >= 0 and slot < ArenaMap.CELLS - 1
 end
 
 -- Рамка комнаты уровня: стена с аркой, решётка и платформа стоят в ней на расстояниях RING_IN, BARS и PAD_AT по −Z.
 -- У арок галереи это центр арены, а комната первой арки сдвинута к главной комнате: её арка в северной стене.
 local FIRST = CFrame.new(0, 0, ArenaMap.HALL.z1 + ArenaMap.RING_IN)
 function ArenaMap.cell(hall)
-	return hall == 1 and FIRST or ArenaMap.polar(ArenaMap.slotAngle(hall - 1), 0)
+	return hall == 1 and FIRST or ArenaMap.polar(ArenaMap.slotAngle(hall - 2), 0)
 end
 
 function ArenaMap.at(hall, r)
@@ -236,7 +237,7 @@ function ArenaMap.seats(share)
 	return out
 end
 
-local ROMAN = { "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X" }
+local ROMAN = { "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII" }
 function ArenaMap.roman(n)
 	return ROMAN[n] or tostring(n)
 end

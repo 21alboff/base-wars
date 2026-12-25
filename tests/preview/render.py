@@ -173,6 +173,9 @@ MODULES = {
     "BeastClips": "src/client/BeastClips.lua",
     "GiantPose": "src/client/GiantPose.lua",
     "BossActs": "src/client/BossActs.lua",
+    "BossClips": None,  # клипы из Blender рисует tests/bossclips.py, здесь босс с клипами стоит неподвижно
+    "BossStyles": "src/client/BossStyles.lua",
+    "BossPuppet": "src/client/BossPuppet.lua",
     "Audio": "src/client/Audio.client.lua",
     "BossSign": "src/client/BossSign.lua",
     "BossSigns": "src/shared/BossSigns.lua",
@@ -192,6 +195,8 @@ MODULES = {
     "ArenaMap": "src/shared/ArenaMap.lua",
     "ArenaRules": "src/shared/ArenaRules.lua",
     "ArenaCrowd": "src/client/ArenaCrowd.lua",
+    "MinotaurRules": "src/shared/MinotaurRules.lua",
+    "Minotaur": "src/server/Trials/Minotaur.lua",
     "Monsters": "src/server/Trials/Monsters.lua",
 }
 if os.path.exists(os.path.join(ROOT, "tests/preview/hdreal.luau")):
@@ -218,6 +223,9 @@ def bundle(scenario, driver="tests/preview/driver.luau", out="tests/preview/_bun
         return REQ.sub(sub, src)
 
     for name, path in MODULES.items():
+        if path is None:
+            parts.append("__MODULES[%r] = function()\nreturn { has = function() return false end, names = function() return {} end, actor = function() return setmetatable({ also = {} }, { __index = function() return function() end end }) end, length = function() return 1 end }\nend\n" % name)
+            continue
         if path.endswith("LightProfiles/init.lua"):  # эти два имени заняты постройками Арены
             alias = dict(Hypogeum="HypogeumLight", Arena="ArenaLight")
         else:
