@@ -95,4 +95,6 @@ python3 tools/hdcloud/hdcloud.py upload tools/hdcloud/units-rig.json --out out-r
     python3 tools/hdcloud/elite_units.py --rigs ПАПКА_RIGS --units ПАПКА_UNITS --out ПАПКА
     python3 tools/hdcloud/hdcloud.py upload tools/hdcloud/elite.json --out ПАПКА   # старый asset.json сначала удалить
 
+Обычный `Kingdom_Cavalry` тоже берётся отсюда: у исходной модели рваный бок и левая рука, `rider_plate` закрывает их латами. Прежний ассет — 124810291798617, вернуть его можно одной строкой в `HDAssets.lua`.
+
 Поменять только рост: `height` в `elite.json` и в `HDAssets.lua`, загружать заново не нужно. Выше `Config.Army.giantTop` гигант не вырастет ни на каком ранге: иначе он не пройдёт в ворота (`Config.Map.GateHeight`).

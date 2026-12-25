@@ -281,19 +281,23 @@ def helm(k):
     return (lo + hi) / 2, (hi - lo) / 2
 
 
-def rider_plate(k, mat, rim, g=1.0):
-    """Кираса, набрюшник и наручи: у исходного всадника бок и левое предплечье рваные, латы закрывают дыры."""
+def rider_plate(k, mat, rim, g=1.0, body=1.0, arms=(-1, 1)):
+    """Кираса, набрюшник и наручи: у исходного всадника бок и левое предплечье рваные, латы закрывают дыры.
+    body < 1 — кираса чуть утоплена и видна только в дырах; arms — какие руки одеть (1 — левая)."""
     H = k.head
     g = vec(1, 1, 1) * g
+    b = g * body
     waist, neck = H["Spine"], H["Head"]
     mid = waist * 0.45 + neck * 0.55
-    k.ball(mid + vec(0, -0.015, 0.005) * g, vec(0.112, 0.125, 0.112) * g, mat, "Spine", n=10, m=6, flat=True)
-    k.ball(waist + vec(0, 0.03, -0.015) * g, vec(0.105, 0.09, 0.105) * g, mat, "Spine", n=10, m=5, flat=True)
-    k.band(waist + vec(0, 0.075, -0.012) * g, (0, 1, 0), 0.098 * g[0], 0.10 * g[2], 0.028 * g[1], rim, "Spine", thick=0.012)
+    k.ball(mid + vec(0, -0.015, 0.005) * g, vec(0.112, 0.125, 0.112) * b, mat, "Spine", n=10, m=6, flat=True)
+    k.ball(waist + vec(0, 0.03, -0.015) * g, vec(0.105, 0.09, 0.105) * b, mat, "Spine", n=10, m=5, flat=True)
+    k.band(waist + vec(0, 0.075, -0.012) * g, (0, 1, 0), 0.098 * b[0], 0.10 * b[2], 0.028 * g[1], rim, "Spine", thick=0.012)
     k.band(neck + vec(0, 0.025, 0) * g, (0, 1, 0), 0.066 * g[0], 0.066 * g[2], 0.05 * g[1], mat, "Head", thick=0.014)  # горжет
     left = k.P[k.dom("LeftForeArm") > 0.5]
     hand = left[left[:, 2] > np.quantile(left[:, 2], 0.7)].mean(0)
     for s, arm, fore, end in ((-1, "RightArm", "RightForeArm", H["RightHand"]), (1, "LeftArm", "LeftForeArm", hand)):
+        if s not in arms:
+            continue
         elbow = H[fore]
         k.rod(H[arm] + vec(s * 0.02, -0.03, 0) * g, elbow, 0.04 * g[0], mat, arm, n=8, r2=0.036 * g[0])
         k.ball(elbow, 0.044 * g[0], mat, fore, n=8, m=4, flat=True)
@@ -301,10 +305,20 @@ def rider_plate(k, mat, rim, g=1.0):
         k.band(elbow * 0.3 + end * 0.7, end - elbow, 0.034 * g[0], 0.034 * g[0], 0.022 * g[1], rim, fore, thick=0.01, n=8)
     k.ball(hand, 0.034 * g[0], mat, "LeftForeArm", n=7, m=4, flat=True)  # латная перчатка на поводьях
     # рваные обрывки предплечий и рукавов ниже локтя теперь лишние
-    rags = k.dom("LeftForeArm", "RightForeArm")[k.T].mean(1) > 0.35
-    for arm, fore in (("LeftArm", "LeftForeArm"), ("RightArm", "RightForeArm")):
-        rags |= (k.dom(arm)[k.T].mean(1) > 0.5) & (k.P[k.T][:, :, 1].mean(1) < H[fore][1] - 0.008)
+    rags = np.zeros(len(k.T), bool)
+    for s, arm, fore in ((1, "LeftArm", "LeftForeArm"), (-1, "RightArm", "RightForeArm")):
+        if s in arms:
+            rags |= k.dom(fore)[k.T].mean(1) > 0.35
+            rags |= (k.dom(arm)[k.T].mean(1) > 0.5) & (k.P[k.T][:, :, 1].mean(1) < H[fore][1] - 0.008)
     k.T = k.T[~rags]
+
+
+def kingdom_cavalry(k):
+    """Обычный рыцарь: только закрытые дыры, без украшений. Рост и вид прежние."""
+    rider_plate(k, "plate", "plate", body=0.93, arms=(1,))
+    a = k.head["LeftArm"] + vec(0.022, 0.0, 0)
+    k.dome(a, (0.7, 0.75, 0), (0.066, 0.058, 0.074), "plate", "LeftArm", rim="plate", n=10)  # наплечник вместо рваного
+    k.dome(a + vec(0.03, -0.03, 0), (0.95, 0.3, 0), (0.058, 0.05, 0.066), "plate", "LeftArm", rim="plate", n=10, m=3)
 
 
 def kingdom_cavalry_2(k):
@@ -627,6 +641,7 @@ UNITS = {
     "Midnight_Cavalry_3": (MIDNIGHT, midnight_cavalry_3, 8.3),
     "Kingdom_Spear_2": (KINGDOM, kingdom_spear_2, 6.7),
     "Kingdom_Archer_2": (KINGDOM, kingdom_archer_2, 6.5),
+    "Kingdom_Cavalry": ({"plate": ("metal", "8c8b86")}, kingdom_cavalry, None),  # рост как у всех обычных бойцов, в список не пишется
     "Kingdom_Cavalry_2": (KINGDOM, kingdom_cavalry_2, 8.4),
     "Kingdom_Cavalry_3": (KINGDOM, kingdom_cavalry_3, 9.8),
     "Temple_Spear_2": (TEMPLE, temple_spear_2, 7.0),
@@ -652,7 +667,7 @@ def main():
     for name, (mats, fn, size) in UNITS.items():
         if a.only and not any(name.startswith(o) for o in a.only.split(",")):
             continue
-        base = name[:-2]
+        base = "_".join(name.split("_")[:2])
         src = os.path.join(a.rigs, base, "model.glb")
         if not os.path.exists(src):
             src = os.path.join(a.units, base, "model.glb")
@@ -660,8 +675,10 @@ def main():
         fn(k)
         k.save(os.path.join(a.out, name, "model.glb"))
         body = np.ptp(k.P[:, 1])
-        items[name] = {"name": name, "height": round(size * k.height() / body, 2)}
-        print("%-20s %5d треугольников, рост %.2f" % (name, k.tris(), items[name]["height"]))
+        items[name] = {"name": name}
+        if size:
+            items[name]["height"] = round(size * k.height() / body, 2)
+        print("%-20s %5d треугольников, рост %s" % (name, k.tris(), items[name].get("height", "обычный")))
     with open(path, "w", encoding="utf8") as f:
         json.dump({"comment": "Элита и гиганты поздних волн: делает elite_units.py из обычных бойцов. height — рост с рогами и шипами, стады",
                    "items": [items[n] for n in UNITS if n in items]}, f, ensure_ascii=False, indent=1)
