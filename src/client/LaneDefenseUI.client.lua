@@ -33,12 +33,20 @@ local function watchGunner(prompt)
 	name()
 end
 
+local sideWatched = setmetatable({}, { __mode = "k" })
 local function apply(prompt)
-	if not prompt:IsA("ProximityPrompt") or not prompt:GetAttribute("Side") then
+	if not prompt:IsA("ProximityPrompt") then
 		return
 	end
 	if prompt.Name ~= "Cannon" and prompt.Name ~= "Fortify" and prompt.Name ~= "GoblinShop" then
 		return
+	end
+	-- сторона кнопки могла приехать позже неё самой: до тех пор кнопка спрятана
+	if not sideWatched[prompt] then
+		sideWatched[prompt] = true
+		prompt:GetAttributeChangedSignal("Side"):Connect(function()
+			apply(prompt)
+		end)
 	end
 	if prompt.Name == "Cannon" then
 		watchGunner(prompt)
