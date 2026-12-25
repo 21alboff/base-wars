@@ -280,6 +280,19 @@ local function posePuppet(pup, k, act, away, dt, scene, t, w, t0)
 		local at = CFrame.new(0, rig.height, 0) * CFrame.new(pose.Body.Position * s) * pose.Body.Rotation
 		workspace:BulkMoveTo(rig.parts, Bosses.places(rig, setmetatable({ Body = at }, STILL)), Enum.BulkMoveMode.FireCFrameChanged)
 		Ogre.bend(pup.ogre, pose)
+		-- на троне вместо стоящей модели сидит отдельная, трость у них одна
+		local seated = pose.Seat and pup.throne ~= nil
+		if pup.throne then
+			Throne.sit(pup.throne, rig.ground * at, seated and pose or nil)
+		end
+		if seated ~= (pup.seated or false) then
+			pup.seated = seated
+			for _, p in ipairs(pup.model:GetDescendants()) do
+				if p:IsA("BasePart") and p ~= (pup.cane and pup.cane[1]) then
+					p.LocalTransparencyModifier = seated and 1 or 0
+				end
+			end
+		end
 		if pup.cane then
 			local cane = Ogre.cane(pose)
 			pup.cane[1].CFrame = rig.ground * at * CFrame.new(cane.Position * s) * cane.Rotation * pup.cane[2]
@@ -869,7 +882,7 @@ local function stepThrone(s, t)
 	end
 	Throne.step(s.throne, s.stage, b)
 	if pup then
-		pup.seat = Throne.boss(math.max(b, 0))
+		pup.seat, pup.throne = Throne.boss(math.max(b, 0)), s.throne
 	end
 	local seat = (s.stage * Throne.throne(math.max(b, 0))).Position
 	local floor = Vector3.new(seat.X, s.stage.Y, seat.Z)

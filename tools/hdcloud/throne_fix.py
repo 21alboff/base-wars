@@ -11,7 +11,10 @@ import bpy
 import numpy as np
 from mathutils import Vector
 
-WIDTH = 10.5  # ширина по подлокотникам; между ними 6,9
+WIDTH = 10.5  # размер исходника: по нему высота
+SPREAD = 1.143  # шире под сидящего Стива: 12 по подлокотникам, между ними около 8
+FRONT, BACK = 1.1, .84  # подлокотники вперёд, под конец трости; спинка ближе к его спине
+ARMS = .8
 TEXTURE = 2048
 POLE_X, POLE_Z = .262, .112  # ось муфт в исходнике (ширина 1)
 POLE_R, POLE_END = .36, 8.6  # стады
@@ -93,7 +96,11 @@ def main(src, blend, folder):
     k = WIDTH / (hi[0] - lo[0])
     mid = Vector(((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, lo[2]))
     for v in body.data.vertices:
-        v.co = (v.co - mid) * k
+        x, y, z = (v.co - mid) * k
+        x, y = x * SPREAD, y * (FRONT if y < 0 else BACK)
+        # подлокотник над рамой вытянут вперёд, чтобы свободная ладонь легла на него
+        arm = min(1, max(0, (abs(x) - 3.3) / .6)) * min(1, max(0, (z - 2.2) / .8)) * min(1, max(0, (1 - y) / 2))
+        v.co = (x, y - ARMS * arm, z)
 
     mat = body.data.materials[0]
     tree = mat.node_tree
@@ -112,11 +119,11 @@ def main(src, blend, folder):
             bpy.data.images.remove(i)
 
     size = .022
-    wood = patch(body, tex, lambda p: p.normal.y > .8 and 3 < p.center.z < 6 and abs(p.center.x) < 3, (.42, .2, .12), size)
+    wood = patch(body, tex, lambda p: p.normal.y > .8 and 3 < p.center.z < 6 and abs(p.center.x) < 3.4, (.42, .2, .12), size)
     gold = patch(body, tex, lambda p: p.center.z < 6.5, (.9, .66, .25), size)
     V, F, U = [], [], []
     for x in (-POLE_X, POLE_X):
-        v, f, u = pole(x * WIDTH, POLE_Z * WIDTH, wood, gold, size)
+        v, f, u = pole(x * WIDTH * SPREAD, POLE_Z * WIDTH, wood, gold, size)
         F += [[i + len(V) for i in q] for q in f]
         V += v
         U += u

@@ -7,15 +7,16 @@
 --   20–36 танец;
 --   24–38 крысы уносят пустой трон обратно в ворота; 38–43 трость смотрит в камеру; 44 бой.
 -- Место — рамка stage: где босс стоит в бою, перёд −Z, к героям. Движения крыс — PorterClips (tools/hdcloud/porter_motion.py),
--- модели Boss_Porter и Boss_Throne раздаёт сервер (WeaponModels).
+-- модели Boss_Porter, Boss_Throne и Creep_OgreSit раздаёт сервер (WeaponModels).
 --
 --   ThroneShow.throne(b)           — место трона
 --   ThroneShow.porter(i, b)        — место крысолюда и повороты его костей
 --   ThroneShow.camera(b, calm)     — куда смотрит камера
---   ThroneShow.new(parent), .step(show, stage, b), .destroy(show) — то же на моделях в мире
+--   ThroneShow.new(parent), .step(show, stage, b), .sit(show, body, pose), .destroy(show) — то же на моделях в мире
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Clips = require(script.Parent:WaitForChild("PorterClips"))
+local Ogre = require(script.Parent:WaitForChild("OgrePose"))
 
 local Throne = {}
 local clamp, sin, cos, exp, pi, max = math.clamp, math.sin, math.cos, math.exp, math.pi, math.max
@@ -26,7 +27,7 @@ Throne.DOWN, Throne.KNOCKS, Throne.LAND, Throne.POINT = 12, { 13, 15 }, 18, 38 -
 local GO, TURN = 26, 23.7 -- доли: пошли обратно; к этой крысы уже развернулись
 local SPEED = (Throne.FAR - Throne.SEAT) / 11.5 -- стадов за долю
 local STRIDE = 3.5 -- столько проходит крыса за круг походки, как в porter_motion.py
-local POLE_X, POLE_LOW, POLE_HIGH = 2.75, 1.176, 4 -- жердь: в сторону от середины трона; высота на песке и на плечах
+local POLE_X, POLE_LOW, POLE_HIGH = 3.144, 1.176, 4 -- жердь: в сторону от середины трона; высота на песке и на плечах
 local ASIDE, ALONG = 0.95, 6.4 -- крыса снаружи жерди, у её конца
 local PORTERS = { -- сторона, спереди или сзади, сдвиг круга походки, опоздание в сценке (доли)
 	{ -1, -1, 0, 0 }, { 1, -1, 2.5, -0.12 }, { -1, 1, 1.5, -0.22 }, { 1, 1, 3, -0.07 },
@@ -171,9 +172,9 @@ end
 ------------------------------------------------------------------
 -- { доля, доля, eye =, to = (куда приедет), look =, lookTo =, fov =, with = едет вместе с троном }
 local SHOTS = {
-	{ 0, 6.2, eye = { 6, 3, -24 }, to = { 7, 5.4, -21.5 }, look = { 0, 7.8, -2 }, lookTo = { 0, 8.6, 0 }, fov = 56, with = true }, -- пятится перед носилками
-	{ 6.2, 10.9, eye = { -20, 3.4, 13 }, to = { -18.5, 4.4, 8 }, look = { 0, 7.2, -1 }, lookTo = { 0, 7.4, 0 }, fov = 58, with = "look" }, -- лапы семенят, Стив качается
-	{ 10.9, 16, eye = { 12.5, 8, -10 }, to = { 11, 7.4, -8.5 }, look = { 0, 7, 9.5 }, fov = 56 }, -- трон встал, стук, крысы подпрыгивают
+	{ 0, 6.2, eye = { 6, 5, -23 }, to = { 7, 9.5, -21 }, look = { 0, 7.8, -2 }, lookTo = { 0, 7.8, 0 }, fov = 56, with = true }, -- пятится перед носилками
+	{ 6.2, 10.9, eye = { -14.5, 5, 3 }, to = { -12.5, 8, -6 }, look = { 0, 7.2, -1 }, lookTo = { 0, 7.4, 0 }, fov = 58, with = "look" }, -- лапы семенят, Стив качается
+	{ 10.9, 16, eye = { 10, 9.6, -10.5 }, to = { 8.5, 9, -8.5 }, look = { 0, 6.3, 9.5 }, fov = 56 }, -- трон встал, стук, крысы подпрыгивают
 	{ 16, 20, eye = { -7, 2.2, -14 }, to = { -5.5, 2.8, -17 }, look = { 0, 8.4, 10 }, lookTo = { 0, 5.6, 0 }, fov = 58, ease = "out" }, -- прыгает на песок
 	{ 20, 28, eye = { 4.6, 5.8, -22 }, to = { 5.2, 6.0, -20.5 }, look = { 5.4, 6.0, 0 }, fov = 50, wide = 1.7 }, -- танец; огр справа, имя слева
 	{ 28, 32, eye = { -8.5, 3, -13.5 }, to = { -11, 4, -11.5 }, look = { 0, 5, 1.5 }, fov = 56 }, -- сбоку: за спиной уносят трон
@@ -223,10 +224,10 @@ local function dress(name, parent)
 end
 
 -- Кости рассчитаны на рост Clips.HEIGHT; повороты в покое считаем один раз, пока модель стоит как загрузилась
-local function bonesOf(model)
+local function bonesOf(model, names)
 	local list, frame = {}, model:GetPivot()
 	for _, d in ipairs(model:GetDescendants()) do
-		if d:IsA("Bone") and Throne.BONES[d.Name] then
+		if d:IsA("Bone") and names[d.Name] then
 			local cf, host = d.CFrame, d.Parent
 			while host:IsA("Bone") do
 				cf = host.CFrame * cf
@@ -243,7 +244,7 @@ end
 function Throne.new(parent)
 	local folder = Instance.new("Folder")
 	folder.Name = "ThroneShow"
-	local show = { folder = folder, porters = {}, throne = dress("Boss_Throne", folder) }
+	local show = { folder = folder, porters = {}, throne = dress("Boss_Throne", folder), sitter = dress("Creep_OgreSit", folder) }
 	for i = 1, #PORTERS do
 		local model = dress("Boss_Porter", folder)
 		if not model then
@@ -254,12 +255,13 @@ function Throne.new(parent)
 				d.Color = TINT[i]
 			end
 		end
-		show.porters[i] = { model = model, bones = bonesOf(model), moves = {} }
+		show.porters[i] = { model = model, bones = bonesOf(model, Throne.BONES), moves = {} }
 	end
-	if not show.throne or #show.porters < #PORTERS then
+	if not show.throne or not show.sitter or #show.porters < #PORTERS then
 		folder:Destroy()
 		return nil
 	end
+	show.sitting = bonesOf(show.sitter, Ogre.BONES)
 	folder.Parent = parent
 	return show
 end
@@ -288,7 +290,18 @@ function Throne.step(show, stage, b)
 	end
 end
 
+-- Сидящий Стив: body — рамка его туловища. nil вместо позы — встал, модель убрана (на 16-й доле, вместе со сменой кадра)
+function Throne.sit(show, body, pose)
+	if pose then
+		show.sitter:PivotTo(body * CFrame.new(0, -Ogre.HEIGHT, 0))
+		Ogre.bend(show.sitting, pose)
+	elseif show.sitter.Parent then
+		show.sitter.Parent = nil
+	end
+end
+
 function Throne.destroy(show)
+	show.sitter:Destroy()
 	show.folder:Destroy()
 end
 

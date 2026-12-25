@@ -7,7 +7,8 @@
 -- и камни с клыками для ударов Fx_* (Shared.FxShapes, ставит StrikeFx).
 -- Кочки луговой травы Meadow_* попадают в ReplicatedStorage.GrassModels вместо запасных шаблонов (ставит Grass.client.lua).
 -- Оружие арены Arena_Arms_* уходит в ReplicatedStorage.ArenaArms (Shared.ArenaWeapons): его видно в окне оружейной.
--- Трон огра и крысолюд-носильщик Boss_* уходят в ReplicatedStorage.BossProps (ставит ThroneShow): ростом в HEIGHT, подошва в нуле.
+-- Трон огра, крысолюд-носильщик Boss_* и сидящий огр уходят в ReplicatedStorage.BossProps (ставит ThroneShow): рост из PROPS, подошва в нуле;
+-- у сидящего в нуле земля под серединой сиденья (размер — Shared.CreepShapes).
 -- Часть не загрузилась — папка останется без неё, и клиент покажет оружие, собранное из простых деталей.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -79,7 +80,8 @@ local function shareArms(child)
 end
 
 -- Действующие лица выхода босса: показывает их только клиент
-local PROPS = { Boss_Porter = 5, Boss_Throne = 8.09 }
+local SITTER = "Creep_OgreSit"
+local PROPS = { Boss_Porter = 5, Boss_Throne = 8.09, [SITTER] = 0 }
 local props = Instance.new("Folder")
 props.Name = "BossProps"
 props.Parent = ReplicatedStorage
@@ -87,7 +89,15 @@ local function shareProp(name)
 	if not PROPS[name] or props:FindFirstChild(name) then
 		return
 	end
-	local m = HDModels.actor(name, CFrame.new(), { height = PROPS[name] })
+	local m
+	if name == SITTER then
+		m = HDModels.fitExact(name, CFrame.new(0, 5, 0), require(Shared:WaitForChild("CreepShapes"))[name], 1)
+		if m then
+			m.PrimaryPart, m.WorldPivot = nil, CFrame.new()
+		end
+	else
+		m = HDModels.actor(name, CFrame.new(), { height = PROPS[name] })
+	end
 	if m then
 		m.Name = name
 		m.Parent = props

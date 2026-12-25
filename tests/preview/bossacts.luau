@@ -6,6 +6,18 @@ local MOUTH = { wolf = { 0.55, -2.9, 14 }, boar = { 0.2, -2.6, 8 }, golem = { 3,
 local STAND = { wolf = 2.2, boar = 2.05, golem = 5.4, troll = 5, ogre = 5 } -- центр тела над подошвой при scale 1
 local Sign, Signs = require("BossSign"), require("BossSigns")
 local Throne, Ogre = require("ThroneShow"), require("OgrePose")
+-- в игре кости сидящего висят в самой модели; здесь места всех костей нужны числами (ogre_rig.py, Seated)
+for name, p in pairs({
+	Belly = { 0, 1.686, -2.465 }, Head = { 0, 4.93, -0.98 }, Jaw = { 0, 4.99, -2.1 }, Chin = { 0, 4.09, -3 },
+	Arm = { 2.26, 3.72, -0.431 }, Fore = { 4.181, 2.477, -0.544 }, Hand = { 4.802, 3.946, -1.109 }, Fing = { 4.746, 4.85, -1.674 },
+	Thumb = { 4.407, 4.737, -1.448 }, Leg = { 1.921, 0.104, -0.77 }, Shin = { 3.164, 0.556, -4.16 }, Foot = { 3.277, -2.156, -4.16 },
+}) do
+	if Ogre.AT[name] then
+		Ogre.SEAT[name] = Vector3.new(p[1], p[2], p[3])
+	else
+		Ogre.SEAT[name .. "R"], Ogre.SEAT[name .. "L"] = Vector3.new(p[1], p[2], p[3]), Vector3.new(-p[1], p[2], p[3])
+	end
+end
 local T = Bosses.Full
 
 -- Скелет крысолюда: места костей при росте 1 и старшие, пишет bossacts.py из tools/hdcloud/porter_rig.py
@@ -109,13 +121,22 @@ for _, level in ipairs(__ONLY__) do
 		for _, m in ipairs(herd) do
 			if throne then -- Стив: рамка от трона, движения свои
 				local b = (now - T.walk[1]) / T.beat
-				local pose = Ogre.show(math.max(b, 0))
+				local pose, _, model = Ogre.show(math.max(b, 0))
 				local body, out = Throne.boss(b) * CFrame.new(0, Ogre.HEIGHT, 0), {}
+				local at = pose.Seat and Ogre.SEAT or Ogre.AT
+				local still = {}
 				for _, name in ipairs(Ogre.NAMES) do
-					local move = pose.Body * Ogre.place(pose, name) * CFrame.new(-Ogre.AT[name])
-					table.insert(out, name .. "," .. vec(move.Position) .. "," .. vec(move.RightVector) .. "," .. vec(move.UpVector))
+					if at[name] then
+						local move = pose.Body * Ogre.place(pose, name) * CFrame.new(-at[name])
+						table.insert(still, name .. ",0,0,0,1,0,0,0,1,0")
+						table.insert(out, name .. "," .. vec(move.Position) .. "," .. vec(move.RightVector) .. "," .. vec(move.UpVector))
+					end
 				end
-				table.insert(lines, "A " .. m.order .. " Creep_Ogre 1 " .. frameOf(body) .. " " .. table.concat(out, ";"))
+				-- сидящий и стоящий — две модели, лишняя ждёт под песком
+				for i, name in ipairs({ "Creep_Ogre", "Creep_OgreSit" }) do
+					local here = name == model
+					table.insert(lines, "A " .. (90 + i) .. " " .. name .. " 1 " .. frameOf(here and body or CFrame.new(0, -60, 0)) .. " " .. table.concat(here and out or still, ";"))
+				end
 				table.insert(lines, "T Creep_OgreCane 1 " .. frameOf(body * pose.Body * Ogre.cane(pose)))
 				continue
 			end

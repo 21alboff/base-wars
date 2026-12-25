@@ -116,7 +116,8 @@ function Ogre.show(b)
 		pose.Seat = true
 		return pose, "Sit", "Creep_OgreSit"
 	elseif b < DANCE then
-		return sample(Show.Stand, (b - STAND) * BEAT), "Stand", "Creep_Ogre"
+		-- в начале клипа он ещё сидит по-старому: сразу берём миг, когда ноги уже на подушке, и догоняем к 17-й доле
+		return sample(Show.Stand, math.max(0.4 + 0.6 * (b - STAND), b - STAND) * BEAT), "Stand", "Creep_Ogre"
 	end
 	return sample(Show.Dance, (b - DANCE) * BEAT), "Dance", "Creep_Ogre"
 end
