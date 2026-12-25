@@ -23,7 +23,9 @@ local Combat = require(Shared:WaitForChild("HeroCombat")).new(Config)
 local Rules = require(Shared:WaitForChild("TrialRules"))
 local TrialBosses = require(Shared:WaitForChild("TrialBosses"))
 local Shapes = require(Shared:WaitForChild("CreepShapes"))
-local Minds = { minotaur = require(script.Parent:WaitForChild("Minotaur")), robot = require(script.Parent:WaitForChild("Robot")) } -- боссы, которые думают сами: свой модуль на облик
+local Gravedigger = require(script.Parent:WaitForChild("Gravedigger"))
+local Minds = { minotaur = require(script.Parent:WaitForChild("Minotaur")), robot = require(script.Parent:WaitForChild("Robot")),
+	gravedigger = Gravedigger, bones = Gravedigger.Bones } -- боссы, которые думают сами: свой модуль на облик
 
 local Monsters = {}
 
@@ -162,6 +164,26 @@ local function dress(model, spec, try)
 	hd.Parent = model
 end
 
+local function addHumanoid(model, spec, hipHeight)
+	local hum = Instance.new("Humanoid")
+	hum.HipHeight = hipHeight
+	hum.MaxHealth = spec.hp
+	hum.Health = spec.hp
+	hum.WalkSpeed = spec.speed
+	hum.DisplayName = spec.name
+	-- полоску рисует CreepBars: стандартная пропадает, когда деталь Head невидима под моделью
+	hum.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
+	hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+	hum.RequiresNeck = false
+	hum.BreakJointsOnDeath = false
+	-- В этих состояниях Humanoid не держит существо над полом, а детали с полом не сталкиваются
+	for _, state in ipairs({ "FallingDown", "Ragdoll", "Physics", "Seated", "Climbing", "Swimming", "PlatformStanding" }) do
+		hum:SetStateEnabled((Enum.HumanoidStateType :: any)[state], false)
+	end
+	hum.Parent = model
+	return hum
+end
+
 -- Каркас из деталей: невидимый корень, на нём туловище Body, остальное на суставах TrialBosses.joints
 local function finishModel(model, root, spec, hipHeight, asleep)
 	model.PrimaryPart = root
@@ -201,22 +223,7 @@ local function finishModel(model, root, spec, hipHeight, asleep)
 		end
 	end
 	dress(model, spec, 1)
-	local hum = Instance.new("Humanoid")
-	hum.HipHeight = hipHeight
-	hum.MaxHealth = spec.hp
-	hum.Health = spec.hp
-	hum.WalkSpeed = spec.speed
-	hum.DisplayName = spec.name
-	-- полоску рисует CreepBars: стандартная пропадает, когда деталь Head невидима под моделью
-	hum.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
-	hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
-	hum.RequiresNeck = false
-	hum.BreakJointsOnDeath = false
-	-- В этих состояниях Humanoid не держит существо над полом, а детали с полом не сталкиваются
-	for _, state in ipairs({ "FallingDown", "Ragdoll", "Physics", "Seated", "Climbing", "Swimming", "PlatformStanding" }) do
-		hum:SetStateEnabled((Enum.HumanoidStateType :: any)[state], false)
-	end
-	hum.Parent = model
+	local hum = addHumanoid(model, spec, hipHeight)
 	model:SetAttribute("TrialMonster", true)
 	model:SetAttribute("BigBar", spec.leader == true or TrialBosses.isGiant(spec.look))
 	CollectionService:AddTag(model, TrialBosses.TAG)
@@ -267,6 +274,7 @@ end
 local FRAMES = {
 	minotaur = { legs = 5.6, torso = Vector3.new(5, 4.8, 3.4), head = Vector3.new(2.4, 2.4, 3), neck = Vector3.new(0, 5.3, -1.6), color = Color3.fromRGB(150, 82, 44) },
 	robot = { legs = 3, torso = Vector3.new(6, 5.2, 5), head = Vector3.new(3, 1.4, 3), neck = Vector3.new(0, 3, -0.3), color = Color3.fromRGB(184, 104, 58) },
+	gravedigger = { legs = 3.8, torso = Vector3.new(3.4, 3.4, 2.6), head = Vector3.new(1.6, 1.8, 1.6), neck = Vector3.new(0, 3.1, -0.5), color = Color3.fromRGB(40, 40, 48) },
 }
 local function buildClipBoss(spec, position, asleep)
 	local f = FRAMES[spec.look]
@@ -278,6 +286,28 @@ local function buildClipBoss(spec, position, asleep)
 	local head = piece(model, "Head", f.head, bodyCf * CFrame.new(f.neck), f.color)
 	local hum = finishModel(model, root, spec, f.legs, asleep)
 	return model, root, hum, head
+end
+
+-- Скелет могильщика: простые детали, как у скелетов Повелителя мёртвых (Heroes/Skills). Подробный вид надевает NecroLook по метке
+local function buildBones(spec, position)
+	local model = Instance.new("Model")
+	model.Name = "Skeleton"
+	local bone = Color3.fromRGB(225, 220, 200)
+	local bodyCf = CFrame.new(position + Vector3.new(0, 3, 0))
+	local root = piece(model, "HumanoidRootPart", Vector3.new(1.4, 2, 1), bodyCf, bone)
+	root.Massless = false
+	local head = piece(model, "Head", Vector3.new(1, 1, 1), bodyCf * CFrame.new(0, 1.5, 0), bone)
+	piece(model, "LegL", Vector3.new(0.4, 1.8, 0.4), bodyCf * CFrame.new(-0.35, -1.9, 0), bone)
+	piece(model, "LegR", Vector3.new(0.4, 1.8, 0.4), bodyCf * CFrame.new(0.35, -1.9, 0), bone)
+	piece(model, "Blade", Vector3.new(0.2, 0.2, 2.2), bodyCf * CFrame.new(0.9, 0, -1), bone)
+	for _, p in ipairs(model:GetChildren()) do
+		if p ~= root then
+			weld(root, p)
+		end
+	end
+	model.PrimaryPart = root
+	model:SetAttribute("RootHeight", 3)
+	return model, root, addHumanoid(model, spec, 2), head
 end
 
 local function buildGiant(spec, position, asleep)
@@ -452,7 +482,9 @@ function Monsters.spawn(kind, position, floorY, folder, pack, flank, hp, wakeOrd
 	assert(spec, "нет существа " .. tostring(kind))
 	local model, root, hum, head
 	local lift = Vector3.new(0, wakeOrder and 0 or 1, 0)
-	if TrialBosses.isGiant(spec.look) then
+	if spec.look == "bones" then
+		model, root, hum, head = buildBones(spec, position)
+	elseif TrialBosses.isGiant(spec.look) then
 		model, root, hum, head = buildGiant(spec, position + lift)
 	else
 		model, root, hum, head = buildBeast(spec, position + lift)
@@ -471,6 +503,9 @@ function Monsters.spawn(kind, position, floorY, folder, pack, flank, hp, wakeOrd
 	end
 	model:SetAttribute("FloorY", floorY) -- CreepLife ставит ступни на пол зала
 	model.Parent = folder
+	if spec.look == "bones" then
+		CollectionService:AddTag(model, "BoneServant") -- NecroLook надевает подробный вид
+	end
 	if not wakeOrder then
 		pcall(function()
 			root:SetNetworkOwner(nil)

@@ -1410,6 +1410,16 @@ RunService.Heartbeat:Connect(function(dt)
 			api.broadcast = function(model, position, label)
 				broadcast(list, model, position, 0, label)
 			end
+			api.summon = function(boss, kind, position, hp) -- слуга босса: бьётся, пока жив сам босс
+				local m = Monsters.spawn(kind, position, boss.floorY, boss.folder, boss.pack, 0, hp)
+				m.home, m.center, m.leash = position, boss.center, boss.leash
+				if fight.size > 1 then
+					Monsters.scale(m, fight.scale)
+				end
+				owners[m.model] = { fight = fight, monster = m }
+				table.insert(fight.monsters, m)
+				return m
+			end
 			local alive = 0
 			for _, m in ipairs(fight.monsters) do
 				if Monsters.alive(m) then

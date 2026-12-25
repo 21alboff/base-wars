@@ -281,15 +281,38 @@ UserInputService.TouchEnded:Connect(function(input)
 	end
 end)
 
+-- Яма могильщика: герой проседает в неё по пояс, не прыгает, потом выбирается. Рост ног берём у своего героя, другим
+-- это видно само: положение корня пересылает физика
+local pit = { sunk = 0 } -- { who, hip, sunk 0..1, held }
+local function sinkInPit(held, dt)
+	if pit.who ~= humanoid then
+		pit = { sunk = 0, who = humanoid }
+	end
+	if held ~= (pit.held or false) then
+		pit.held = held
+		pit.hip = pit.sunk == 0 and humanoid.HipHeight or pit.hip
+		humanoid:SetStateEnabled(Enum.HumanoidStateType.Jumping, not held)
+	end
+	if held or pit.sunk > 0 then
+		pit.sunk = math.clamp(pit.sunk + (held and dt / 0.15 or -dt / 0.3), 0, 1)
+		humanoid.HipHeight = pit.hip * (1 - 0.65 * pit.sunk)
+	end
+end
+
 RunService.RenderStepped:Connect(function(dt)
 	if not alive() then
 		return
 	end
 	local now = os.clock()
 	local mult = 1
-	if now < stunUntil or now < hitStopUntil then
+	local srv = workspace:GetServerTimeNow()
+	local held = srv < (player:GetAttribute("PitUntil") or 0) -- провалился в яму могильщика (Server.Trials.Gravedigger)
+	if now < stunUntil or now < hitStopUntil or held then
 		mult = 0
+	elseif srv < (player:GetAttribute("SlowUntil") or 0) then
+		mult = player:GetAttribute("SlowMult") or 1
 	end
+	sinkInPit(held, dt)
 	-- Спринт: пока зажат Shift (или палец на джойстике уведён за его край) и есть выносливость
 	local moving = humanoid.MoveDirection.Magnitude > 0.1
 	local full = maxStamina()
@@ -319,7 +342,7 @@ RunService.RenderStepped:Connect(function(dt)
 
 	-- Предметы и класс: сервер пишет множитель скорости в атрибут игрока; «Охота» и амулет ученика ускоряют на время
 	local haste = 1
-	if workspace:GetServerTimeNow() < (player:GetAttribute("HasteUntil") or 0) then
+	if srv < (player:GetAttribute("HasteUntil") or 0) then
 		haste = player:GetAttribute("HasteMult") or 1
 	end
 	humanoid.WalkSpeed = baseWalkSpeed * mult * (player:GetAttribute("SpeedMult") or 1) * haste * (sprinting and SP.speed or 1)

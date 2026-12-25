@@ -53,6 +53,11 @@ check(moved.reached == 12 and moved.best["6"] == 60 and moved.best["10"] == 70 a
 	"рекорды переехали вместе с боссами: VII–X стали X–XIII")
 moved = Schema.migrate({ version = 4, trials = { reached = 10, best = { ["10"] = 99 } } }).trials
 check(moved.reached == 13 and moved.best["13"] == 99, "король остался последним")
+moved = Schema.migrate({ version = 5, trials = { reached = 5, best = { ["1"] = 10, ["2"] = 20, ["3"] = 30, ["4"] = 40 } } }).trials
+check(moved.reached == 5 and moved.best["1"] == 10 and moved.best["2"] == nil and moved.best["3"] == 20 and moved.best["4"] == 40,
+	"рекорд пары волков переехал в арку III, у могильщика рекорда ещё нет")
+moved = Schema.migrate({ version = 5, trials = { reached = 3, best = { ["1"] = 10 } } }).trials
+check(moved.reached == 3 and Rules.canStart(moved, 2) and moved.best["3"] == nil, "кто прошёл дальше, может вернуться к могильщику")
 check(Schema.migrate({ version = 4, trials = { reached = 7, best = { ["6"] = 60 } } }).trials.reached == 7, "после тролля дальше идёт робот")
 local later = Schema.migrate({ version = 4, trials = { weapon = 1, weaponWork = 2500, weaponXp = 40 } }).trials
 check(later.weaponWork == 2500 and later.weapon == 1, "удары, записанные старой сборкой, урон не портят")

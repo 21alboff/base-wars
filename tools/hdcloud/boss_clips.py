@@ -89,8 +89,8 @@ def model(path, name, middle, out):
 
 
 def one_mesh(path, share=0.78):
-    """Две детали на общем скелете → одна, с общей картинкой: Roblox не обязан сгибать вторую теми же костями.
-    Первая (тело) занимает share ширины картинки, вторая (оружие) — остальное."""
+    """Несколько деталей на общем скелете → одна, с общей картинкой: Roblox не обязан сгибать остальные теми же костями.
+    Первая (тело) занимает share ширины картинки, предметы в руках — остальное, друг под другом."""
     import numpy as np
     import pygltflib as gl
     from PIL import Image
@@ -99,7 +99,7 @@ def one_mesh(path, share=0.78):
         return
     prims = [m.primitives[0] for m in g.meshes]
     prims.sort(key=lambda p: -g.accessors[p.attributes.POSITION].count)
-    assert len(prims) == 2 and len(g.skins) == 1, "one_mesh умеет ровно две детали на одном скелете"
+    assert len(g.skins) == 1, "у деталей должен быть один скелет"
     blob = g.binary_blob()
     kinds = {5126: np.float32, 5123: np.uint16, 5121: np.uint8, 5125: np.uint32}
     wide = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}
@@ -121,20 +121,22 @@ def one_mesh(path, share=0.78):
 
     def array(a, kind, target=None):
         code = next(k for k, v in kinds.items() if v == a.dtype.type)
-        more = {"min": a.min(0).tolist(), "max": a.max(0).tolist()} if kind == "VEC3" else {}
-        accs.append(gl.Accessor(bufferView=put(a.tobytes(), target), componentType=code, count=len(a), type=kind, **more))
+        ends = {"min": a.min(0).tolist(), "max": a.max(0).tolist()} if kind == "VEC3" else {}
+        accs.append(gl.Accessor(bufferView=put(a.tobytes(), target), componentType=code, count=len(a), type=kind, **ends))
         return len(accs) - 1
 
-    first = g.accessors[prims[0].attributes.POSITION].count
+    first = np.cumsum([0] + [g.accessors[p.attributes.POSITION].count for p in prims])  # номер первой вершины каждой детали
+    more = len(prims) - 1
     joined = {}
     for key, kind in (("POSITION", "VEC3"), ("NORMAL", "VEC3"), ("TEXCOORD_0", "VEC2"), ("JOINTS_0", "VEC4"), ("WEIGHTS_0", "VEC4")):
         pair = [read(getattr(p.attributes, key)).copy() for p in prims]
         if key == "TEXCOORD_0":
             pair = [a.clip(0, 1) for a in pair]
             pair[0][:, 0] *= share
-            pair[1][:, 0] = share + pair[1][:, 0] * (1 - share)
+            for i, a in enumerate(pair[1:]):
+                a[:, 0], a[:, 1] = share + a[:, 0] * (1 - share), (i + a[:, 1]) / more
         joined[key] = array(np.concatenate(pair), kind, 34962)
-    faces = array(np.concatenate([read(prims[0].indices).astype(np.uint32), read(prims[1].indices).astype(np.uint32) + first]), "SCALAR", 34963)
+    faces = array(np.concatenate([read(p.indices).astype(np.uint32) + np.uint32(n) for p, n in zip(prims, first)]), "SCALAR", 34963)
     binds = array(read(g.skins[0].inverseBindMatrices).copy(), "MAT4")
 
     def picture(tex, blank):
@@ -150,12 +152,14 @@ def one_mesh(path, share=0.78):
         if not any(get(m) for m in mats):
             images.append(None)
             continue
-        two = [picture(get(m), blank) for m in mats]
-        side = max(two[0].height, two[1].height)
+        pics = [picture(get(m), blank) for m in mats]
+        side = max(p.height for p in pics)
         cut = round(side * share)
         sheet = Image.new("RGB", (side, side))
-        sheet.paste(two[0].resize((cut, side), Image.LANCZOS), (0, 0))
-        sheet.paste(two[1].resize((side - cut, side), Image.LANCZOS), (cut, 0))
+        sheet.paste(pics[0].resize((cut, side), Image.LANCZOS), (0, 0))
+        for i, p in enumerate(pics[1:]):
+            y0, y1 = side * i // more, side * (i + 1) // more
+            sheet.paste(p.resize((side - cut, y1 - y0), Image.LANCZOS), (cut, y0))
         f = io.BytesIO()
         sheet.save(f, "JPEG", quality=92)
         images.append(put(f.getvalue()))
@@ -173,16 +177,19 @@ def one_mesh(path, share=0.78):
     m.pbrMetallicRoughness.metallicRoughnessTexture, m.emissiveTexture = texture(images[2]), texture(images[3])
     g.materials = [m]
     keep = next(i for i, x in enumerate(g.meshes) if x.primitives[0] is prims[0])
-    drop = next(i for i, n in enumerate(g.nodes) if n.mesh == 1 - keep)
-    assert not g.nodes[drop].children
-    for n in [*g.nodes, *g.scenes]:  # узел второй детали уходит, номера сдвигаются
+    drop = [i for i, n in enumerate(g.nodes) if n.mesh is not None and n.mesh != keep]
+    assert not any(g.nodes[i].children for i in drop)
+
+    def left(nodes):  # узлы остальных деталей уходят, номера сдвигаются
+        return [i - sum(d < i for d in drop) for i in nodes or [] if i not in drop]
+    for n in [*g.nodes, *g.scenes]:
         field = "nodes" if isinstance(n, gl.Scene) else "children"
-        setattr(n, field, [i - (i > drop) for i in getattr(n, field) or [] if i != drop])
+        setattr(n, field, left(getattr(n, field)))
     s = g.skins[0]
-    s.joints = [i - (i > drop) for i in s.joints]
+    s.joints = left(s.joints)
     s.skeleton = None
     s.inverseBindMatrices = binds
-    g.nodes.pop(drop)
+    g.nodes = [n for i, n in enumerate(g.nodes) if i not in drop]
     next(n for n in g.nodes if n.mesh is not None).mesh = 0
     g.meshes = [g.meshes[keep]]
     g.meshes[0].primitives = [gl.Primitive(attributes=gl.Attributes(**joined), indices=faces, material=0)]

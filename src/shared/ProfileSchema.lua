@@ -9,7 +9,7 @@
 
 local Schema = {}
 
-Schema.VERSION = 5
+Schema.VERSION = 6
 
 -- Валюта одна: печати. Сила в матчах не продаётся: оружие и бусты из лавки (Shared.Economy) работают только на Арене.
 Schema.Currencies = {
@@ -291,6 +291,17 @@ Schema.Migrations[4] = function(data)
 	local reached = tonumber(t.reached)
 	if reached and reached >= 8 then
 		t.reached = reached + 3
+	end
+	return data
+end
+
+-- 5 -> 6: вторым боссом Арены стал могильщик, пара волков ушла в арку III на место кабана. Рекорд волков переезжает вместе
+-- с ними, рекорд кабана уходит, у могильщика рекорда ещё нет. Всё открытое остаётся открытым.
+Schema.Migrations[5] = function(data)
+	local t = type(data.trials) == "table" and data.trials or {}
+	data.trials = t
+	if type(t.best) == "table" then
+		t.best["3"], t.best["2"] = t.best["2"], nil
 	end
 	return data
 end
