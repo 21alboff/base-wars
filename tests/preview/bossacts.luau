@@ -92,13 +92,7 @@ for _, level in ipairs(__ONLY__) do
 				floor *= CFrame.new(x * m.s, 0, z * m.s) * CFrame.Angles(0, yaw, 0)
 				for i, cue in ipairs(role.cues) do
 					once(tostring(role) .. m.order .. "cue" .. i, t, cue[1], function()
-						if cue[2] == "skid" then
-							local s = cue[3] * (mirror and -1 or 1)
-							for _, z in ipairs({ -1.2, 1.2 }) do
-								local foot = floor * V3(s * 0.8 * m.s, 0, z * m.s)
-								Creep.paw(V3(foot.X, 0, foot.Z), floor.RightVector * -s, m.s * 1.2, true, true)
-							end
-						elseif cue[2] == "dig" then
+						if cue[2] == "dig" then
 							local foot = floor * V3(0.7 * m.s, 0, -0.8 * m.s)
 							Creep.paw(V3(foot.X, 0, foot.Z), -floor.LookVector, m.s * 1.3, true, true)
 						end

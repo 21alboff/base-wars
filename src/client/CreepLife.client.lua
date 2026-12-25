@@ -391,13 +391,15 @@ local function face(st, srv, dt)
 		local hero = srv - (sAt or 0) > 0.8 and srv > dash + (st.boar and 0.6 or 0.9)
 			and (attr(st.model, "StunUntil") or 0) < srv and heroNear(st)
 		local d = hero and hero.Position - cf.Position
-		if d and Vector3.new(d.X, 0, d.Z).Magnitude < (st.boar and 20 or 14) then
+		if st.boar and st.floorY then -- на арене сервер сам водит его по дуге рылом вперёд (trot в Monsters)
+			stiff, turn = 24, 6
+		elseif d and Vector3.new(d.X, 0, d.Z).Magnitude < (st.boar and 20 or 14) then
 			local to = math.atan2(-d.X, -d.Z)
-			want, stiff = to, st.boar and 11 or 6 -- кабан рыпается вбок, а рыло держит на герое
+			want, stiff = to, st.boar and 14 or 6
 			turn = 5 -- проскочив мимо героя, разворачивается шагами, а не волчком
 			local go = st.boar and st.gait and st.view and st.view:VectorToWorldSpace(st.gait.v)
-			if go and go.Magnitude > 4 then -- в рывке корпус чуть по ходу
-				want = to + clamp(wrapped(math.atan2(-go.X, -go.Z) - to), -0.5, 0.5)
+			if go and go.Magnitude > 2.5 then -- кабан идёт только вперёд, на героя косится одной головой
+				want = math.atan2(-go.X, -go.Z)
 			end
 		elseif st.boar then
 			if st.speed < 4 and srv < dash + 3 then -- оглушён после тарана: стоит, как остановился
@@ -998,18 +1000,6 @@ local function showAttack(st, srv, near)
 	local wAt, sAt = attr(m, "WindupAt"), attr(m, "StrikeAt")
 	local newWindup, newStrike = wAt and wAt ~= st.seenWindup, sAt and sAt ~= st.seenStrike
 	st.seenWindup, st.seenStrike = wAt or st.seenWindup, sAt or st.seenStrike
-	local juke = attr(m, "Juke")
-	if st.boar and juke and juke ~= st.juked then -- рывок вбок: песок летит из-под копыт в другую сторону
-		st.juked = juke
-		if near and srv - abs(juke) < 0.3 and (not LiteMode.isOn() or srv - (st.skidAt or 0) > 1) then
-			st.skidAt = srv
-			local side = juke > 0 and -1 or 1 -- знак — сторона, см. Monsters
-			for _, z in ipairs({ -1.2, 1.2 }) do
-				local at = st.view * Vector3.new(side * -0.8 * st.scale, 0, z * st.scale)
-				CreepShow.paw(st.floorY and Vector3.new(at.X, st.floorY, at.Z) or CreepShow.ground(at), st.view.RightVector * -side, st.scale * 1.1, true, st.floorY ~= nil)
-			end
-		end
-	end
 	local dash = st.boar and attr(m, "DashUntil") or 0
 	if (not near or not (newWindup or newStrike)) and (dash == 0 or st.gored == dash or srv < dash + Beast.GORE_AT) then
 		return

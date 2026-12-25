@@ -636,22 +636,12 @@ function Beast.pose(st, now, srv, dt, want, yaw)
 		paw.FR[3] -= 0.20 * s * still * low
 		paw.FR[5] -= 0.7 * still * low
 	end
-	-- Рыпается вбок: проседает, заваливается в рывок, зад заносит, рыло смотрит на героя
+	-- Рядом с героем приземист: ноги шире, рыло у земли
 	if st.boar and not dash and st.near then
-		local side = st.gait and clamp(st.gait.v.X / (11 * s), -1, 1) or 0
-		st.juke = (st.juke or 0) + (side - (st.juke or 0)) * min(1, dt * 16)
-		local k = abs(st.juke)
-		B[2] -= (0.06 + 0.14 * k) * s -- глубже нельзя: короткие ноги прячутся в туловище
-		B[6] -= 0.24 * st.juke
-		B[5] -= 0.10 * st.juke
-		C[5] += 0.16 * st.juke
-		U[5] -= 0.22 * st.juke
-		H[5] -= 0.10 * st.juke
-		H[6] += 0.22 * st.juke
-		H[4] -= 0.10 * k
-		J[4] -= 0.16 * k
+		B[2] -= 0.08 * s -- глубже нельзя: короткие ноги прячутся в туловище
+		H[4] -= 0.06
 		for name, p in pairs(paw) do
-			p[1] += ((name == "FL" or name == "BL") and -0.16 or 0.16) * s
+			p[1] += ((name == "FL" or name == "BL") and -0.10 or 0.10) * s
 		end
 	end
 	if rage then
