@@ -1225,7 +1225,8 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 			seen[target] = true
 			local troot = target.PrimaryPart
 			if troot then
-				local offset = Vector3.new(troot.Position.X - root.Position.X, 0, troot.Position.Z - root.Position.Z)
+				local at = own.monster and Monsters.hitPoint(own.monster, root.Position, now) or troot.Position
+				local offset = Vector3.new(at.X - root.Position.X, 0, at.Z - root.Position.Z)
 				local inReach = offset.Magnitude <= H.reach + H.reachSlack
 				local ahead = offset.Magnitude < 2 or look:Dot(offset.Unit) > -0.2
 				local level = math.abs(troot.Position.Y - root.Position.Y) <= (H.reachHeight or 8) + 2
