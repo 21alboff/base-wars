@@ -212,6 +212,13 @@
    }
   },
   {
+   "name": "BossSigns_107541787737077",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://107541787737077"
+   }
+  },
+  {
    "name": "BossSigns_107604327169292",
    "className": "SurfaceAppearance",
    "properties": {
@@ -286,6 +293,13 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://111022009873505"
+   }
+  },
+  {
+   "name": "BossSigns_111796805247565",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://111796805247565"
    }
   },
   {
@@ -954,6 +968,13 @@
    }
   },
   {
+   "name": "BossSigns_134267614254596",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://134267614254596"
+   }
+  },
+  {
    "name": "SkillFilms_134442777347232",
    "className": "SurfaceAppearance",
    "properties": {
@@ -1157,6 +1178,13 @@
    }
   },
   {
+   "name": "BossSigns_140078898135890",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://140078898135890"
+   }
+  },
+  {
    "name": "PortalArt_140271845128709",
    "className": "SurfaceAppearance",
    "properties": {
@@ -1343,6 +1371,13 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://76862972868486"
+   }
+  },
+  {
+   "name": "BossSigns_76988743772275",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://76988743772275"
    }
   },
   {
@@ -1623,6 +1658,13 @@
    "className": "SurfaceAppearance",
    "properties": {
     "ColorMap": "rbxassetid://84682020988228"
+   }
+  },
+  {
+   "name": "BossSigns_84752014281836",
+   "className": "SurfaceAppearance",
+   "properties": {
+    "ColorMap": "rbxassetid://84752014281836"
    }
   },
   {
