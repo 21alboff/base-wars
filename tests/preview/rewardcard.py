@@ -108,6 +108,12 @@ local mrModule = new("ModuleScript", "MatchRewards")
 mrModule.Parent = sharedFolder
 local pcModule = new("ModuleScript", "ProfileClient")
 pcModule.Parent = clientFolder
+local lmModule = new("ModuleScript", "LiteMode")
+lmModule.Parent = clientFolder
+local LiteModeStub = { bind = function(b, separator)
+	b.Text = "Графика" .. (separator or ": ") .. "авто (лёгкая)" -- самая длинная подпись
+	b.BackgroundColor3 = Color3.fromRGB(46, 110, 64)
+end }
 local shimRequire = require
 local function require(x)
 	if x == mrModule then
@@ -120,6 +126,8 @@ local function require(x)
 		return Config
 	elseif x == pcModule then
 		return ProfileClientStub
+	elseif x == lmModule then
+		return LiteModeStub
 	end
 	return shimRequire(x)
 end
