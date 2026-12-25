@@ -309,7 +309,7 @@ do
 	end
 end
 
--- Цитадель падает на глазах: сколько бы ни били бойцы, с целой до нуля не быстрее 1 / rate секунд
+-- Цитадель падает на глазах: сколько бы ни били бойцы, с целой до нуля не быстрее (1 - burst) / rate секунд
 do
 	local F = Config.Army.citadelFall
 	local m = newMatch()
@@ -340,7 +340,7 @@ do
 		end
 	end
 	check(c.hp <= 0, "Цитадель всё же падает")
-	check(first and t - first >= (1 - F.burst) / F.rate - 0.5, string.format("Цитадель падает не быстрее 20 с (%.1f)", t - (first or t)))
+	check(first and t - first >= (1 - F.burst) / F.rate - 0.5, string.format("Цитадель падает не быстрее 19 с (%.1f)", t - (first or t)))
 	check(worst <= F.burst + 0.001, "один миг не снимает больше burst")
 end
 
