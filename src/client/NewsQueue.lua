@@ -27,6 +27,17 @@ function M.rankOf(text)
 	return 1
 end
 
+-- Новости об одном и том же: свежая заменяет прежнюю («Армия получила 5 уровень» вместо 3 уровня)
+local TOPICS = { "Армия получила ", "Армия врага: " }
+local function topicOf(text)
+	for _, topic in ipairs(TOPICS) do
+		if string.sub(text, 1, #topic) == topic then
+			return topic
+		end
+	end
+	return nil
+end
+
 function M.new()
 	local Q = { shown = nil }
 	local waiting, order = {}, 0
@@ -38,6 +49,17 @@ function M.new()
 		for _, w in ipairs(waiting) do
 			if w.text == text then
 				return -- такое уже ждёт
+			end
+		end
+		local topic = topicOf(text)
+		if topic then
+			for i = #waiting, 1, -1 do
+				if topicOf(waiting[i].text) == topic then
+					table.remove(waiting, i)
+				end
+			end
+			if Q.shown and topicOf(Q.shown.text) == topic then
+				Q.shown = nil -- на экране устаревшее: место освобождаем, свежее встанет по важности
 			end
 		end
 		order += 1

@@ -9206,7 +9206,7 @@ if SCENARIO == "levelup" then
 			end
 		end
 	end
-	local seen = {}
+	local seen, sideChecked = {}, false
 	local function pass(seconds, dt, each)
 		local t = 0
 		while t < seconds do
@@ -9220,6 +9220,9 @@ if SCENARIO == "levelup" then
 			end
 			local x, y, w, h = rect(bar)
 			bar.AbsolutePosition, bar.AbsoluteSize = Vector2.new(x, y), Vector2.new(w, h)
+			local slot = skills:FindFirstChild("Slot_Q", true)
+			x, y, w, h = rect(slot)
+			slot.AbsolutePosition, slot.AbsoluteSize = Vector2.new(x, y), Vector2.new(w, h)
 			Run.Heartbeat:__fire(dt)
 			Run.RenderStepped:__fire(dt)
 			dump(t)
@@ -9287,6 +9290,11 @@ if SCENARIO == "levelup" then
 				last = c
 				local x, y, w, h = rect(c)
 				check(x >= 0 and y >= 0 and x + w <= W and y + h <= H * 0.5, "надпись на экране и выше героя")
+				local q = skills:FindFirstChild("Slot_Q", true)
+				if require("UiFit").compact(fx) and q then
+					sideChecked = true
+					check(x + w <= (rect(q)) - 8, "надпись о новом уровне задевает кнопку способности")
+				end
 				seen.title, seen.damage, seen.hp = c.Title.Text, c.Damage.Text, c.Health.Text
 			end
 			check(not pick.Visible and not up.Visible, "новый уровень открыл окно сам")
@@ -9334,6 +9342,7 @@ if SCENARIO == "levelup" then
 		check(#fx:GetChildren() == 1, "шарики старого боя после сброса")
 	end)
 	check(failed == 0 and fx:FindFirstChild("LevelUp") == nil, "после матча праздника нет")
+	check(sideChecked or dumping, "надпись и кнопка способности на телефоне не сверены")
 	print("-- прокачка в бою: ошибок " .. failed)
 	assert(failed == 0, "прокачка в бою")
 end

@@ -31,6 +31,16 @@ check("важное ждёт недолго", q.step(1, 5).text == FOE and q.ste
 check("затем остальное", q.step(4.7, 5).text == ARMY)
 
 q = News.new()
+q.push("Армия получила 3 уровень: А.", nil, 0)
+q.step(0, 5)
+q.push("Армия врага: 2 уровень.", nil, 0.5)
+q.push("Армия врага: 3 уровень.", nil, 1)
+q.push("Армия получила 5 уровень: Б.", nil, 1)
+s, fresh = q.step(1, 5)
+check("свежий уровень заменяет показанный", s.text == "Армия получила 5 уровень: Б." and fresh and not select(2, q.step(1.1, 5)))
+check("и ждущий", q.step(4.1, 5).text == "Армия врага: 3 уровень." and q.step(9.2, 5) == nil)
+
+q = News.new()
 q.push("показано", 3, 0)
 q.step(0, 5)
 for i = 1, 5 do

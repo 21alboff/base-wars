@@ -267,6 +267,16 @@ local function clearCard()
 	end
 end
 
+-- Левый край столбика способностей на экране надписи. Берём сами кнопки: у телефона с вырезом их экран уже этого
+local function skillsLeft()
+	local skills = player:FindFirstChild("PlayerGui") and player.PlayerGui:FindFirstChild("SkillsUI")
+	local slot = skills and skills:FindFirstChild("Slot_Q", true)
+	if slot and slot.AbsoluteSize.X > 0 then
+		return slot.AbsolutePosition.X + (skills.IgnoreGuiInset and 0 or GuiService:GetGuiInset().X)
+	end
+	return UiFit.area(gui).X + UiFit.skillColumn(gui).right - UiFit.skillColumn(gui).side
+end
+
 local function showCard(old, new)
 	clearCard()
 	local small = UiFit.compact(gui)
@@ -277,8 +287,15 @@ local function showCard(old, new)
 	local under = UiFit.underHeader(gui)
 	local top = small and math.max(math.floor(UiFit.area(gui).Y * 0.17), under + 4) or under + 46
 	top = math.max(top, (UiFit.slotPlace(gui))) -- и под строками вожака и подсказок
+	-- на телефоне надпись левее столбика способностей: «ЗДОРОВЬЕ +23» задевало кнопку (снимок из Studio)
+	local middle = UiFit.area(gui).X / 2
+	if small then
+		local right = skillsLeft() - 10
+		w = math.min(w, right - 4)
+		middle = math.min(middle, right - w / 2)
+	end
 	local holder = make("Frame", {
-		Name = "LevelUp", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, top),
+		Name = "LevelUp", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromOffset(middle, top),
 		Size = UDim2.fromOffset(w, titleH + rowH * 2 + 6),
 	}, gui)
 	local parts = {}
