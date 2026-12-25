@@ -95,7 +95,7 @@ python3 tools/hdcloud/hdcloud.py upload tools/hdcloud/units-rig.json --out out-r
     python3 tools/hdcloud/hdcloud.py upload tools/hdcloud/creeps.json --out ПАПКА --only Creep_Boar
     python3 tools/hdcloud/boar_motion.py export kaban.blend       # пишет Run, ChargeWindup и Gore кабана в src/client/BeastClips.lua
 
-**Модель ещё не загружена в Roblox:** в `HDAssets.lua` стоит прежний кабан (125988212703519), а точки суставов уже от нового. Без загрузки ветку не вливать.
+Вернуть прежнего кабана — отменить коммиты ветки `feat/tripo-boar` целиком: точки суставов подходят только к своей модели. Прежний ассет — 125988212703519, файл в `creeps-v4`.
 `creep_sculpt.py` и `beast_clips.py` перезаписывают размеры и клипы: после них запускайте `boar_rig.py` и `export` ещё раз.
 
 ## Оружие героев: лепка кодом (weapon_sculpt.py)
