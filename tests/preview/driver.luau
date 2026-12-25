@@ -3042,15 +3042,15 @@ if SCENARIO == "lobby" then
 	at(257, function()
 		-- башни своей линии падают: защитник узнаёт, какая линия, сколько осталось и что ворота открыты
 		local side = A:GetAttribute("MatchSide")
-		local list, seen = lastMatch.towers[side][1], {}
-		for _, t in ipairs(list) do
-			SERVER_SIM.hurt(lastMatch, t, 1e9)
-			table.insert(seen, lastMatch.messages[side])
+		local seen = {}
+		for lane = 1, 2 do
+			for _, t in ipairs(lastMatch.towers[side][lane]) do
+				SERVER_SIM.hurt(lastMatch, t, 1e9)
+				table.insert(seen, lastMatch.messages[side])
+			end
 		end
 		check("пала своя башня: сказали линию и сколько осталось (" .. tostring(seen[1]) .. " " .. tostring(seen[3]) .. ")",
 			seen[1] == "Верх: ваша башня пала, осталось 3." and seen[3] == "Верх: ваша башня пала, осталось 1.")
-		check("ворота открылись: сказали обеим сторонам (" .. tostring(seen[4]) .. ")",
-			seen[4] == "Верх: ваши ворота открыты! Защищайте Цитадель." and string.find(lastMatch.messages[3 - side], "ворота врага открыты", 1, true) ~= nil)
 	end)
 	at(259, function()
 		-- клиенту приходят все четыре по порядку с растущими номерами, а не только последнее
@@ -3060,7 +3060,10 @@ if SCENARIO == "lobby" then
 			grow = grow and news[i].n == news[i - 1].n + 1
 		end
 		check("новости боя: четыре по порядку (" .. tostring(news[1] and news[1].text) .. ")",
-			grow and news[1].text == "Верх: ваша башня пала, осталось 3." and string.find(news[4].text, "ворота открыты", 1, true) ~= nil)
+			grow and news[1].text == "Центр: ваша башня пала, осталось 3.")
+		local foe = lastMatch.messages[3 - A:GetAttribute("MatchSide")]
+		check("двое ворот открылись разом: одно сообщение обеим сторонам (" .. tostring(news[4].text) .. " " .. tostring(foe) .. ")",
+			news[4].text == "Верх, Центр: ваши ворота открыты! Защищайте Цитадель." and string.find(foe, "ворота врага открыты", 1, true) ~= nil)
 	end)
 	at(260, function()
 		check("матч Ани продолжается против бота", last("Lobby", A).status == "playing")
