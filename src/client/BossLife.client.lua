@@ -129,7 +129,7 @@ local function step(dt)
 		st.last = pos
 		local v = d.Magnitude / math.max(dt, 1 / 240)
 		st.speed += ((v > 90 and 0 or v) - st.speed) * math.min(1, dt * 7)
-		st.walk += dt * math.clamp(st.speed / st.style.pace, 0.5, 1.8) -- копыта шагают с той же скоростью, с какой едет корень
+		st.walk += dt * math.clamp(st.speed / st.style.pace, 0.5, st.style.quick or 1.8) -- копыта шагают с той же скоростью, с какой едет корень
 		local name, t, fade = choose(st, srv)
 		if name == "Death" and t > st.style.popAt then
 			st.popped = true

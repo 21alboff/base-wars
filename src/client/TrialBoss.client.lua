@@ -30,6 +30,7 @@ local Giant = require(script.Parent:WaitForChild("GiantPose")) -- шаг и ре
 local Clips = require(script.Parent:WaitForChild("BossClips")) -- движения из Blender: минотавр
 local Styles = require(script.Parent:WaitForChild("BossStyles"))
 local Puppet = require(script.Parent:WaitForChild("BossPuppet"))
+local Maze = require(script.Parent:WaitForChild("BossMaze")) -- стены лабиринта на выходе минотавра
 local Acts = require(script.Parent:WaitForChild("BossActs")) -- своя сценка у каждого босса
 local Sign = require(script.Parent:WaitForChild("BossSign"))
 local Creep = require(script.Parent:WaitForChild("CreepShow")) -- удар о землю, рев, топот
@@ -255,7 +256,7 @@ local function buildPuppet(model, pup)
 end
 
 -- Пасть: откуда идёт рев и куда. У зверя голова задрана, у великана — над плечами
-local MOUTH = { wolf = { 0.86, -3.25, 14 }, boar = { 0.2, -2.6, 8 }, golem = { 3, -1.6, 0 }, troll = { 2.7, -1.8, 0 }, minotaur = { 4.4, -4.6, 0 } }
+local MOUTH = { wolf = { 0.86, -3.25, 14 }, boar = { 0.2, -2.6, 8 }, golem = { 3, -1.6, 0 }, troll = { 2.7, -1.8, 0 }, minotaur = { 4.4, -4.6, 0 }, robot = { 0.2, -2.9, 0 } }
 local function mouthOf(rig)
 	local m = MOUTH[rig.look] or MOUTH.wolf
 	return rig.ground * CFrame.new(0, rig.height + m[1] * rig.scale, m[2] * rig.scale) * CFrame.Angles(math.rad(m[3]), 0, 0)
@@ -579,6 +580,10 @@ local function finishShow()
 	card.Visible, speech.Visible = false, false
 	if s.sign then
 		Sign.destroy(s.sign)
+	end
+	if s.maze then
+		Maze.destroy(s.maze)
+		s.maze = nil
 	end
 	if s.torches then
 		lightTorches(s.torches, 1)
@@ -951,6 +956,30 @@ local function stepShow(s, dt)
 		end)
 	end
 	s.act = s.model and Acts.Looks[s.model:GetAttribute("Look")] or Acts.Levels[s.run.level]
+	if s.film and s.act and s.act.maze and s.stage and not s.mazeDone then
+		local since = t - T.walk[1]
+		s.maze = s.maze or Maze.new(s.stage, fx, T.walk[2] - T.walk[1])
+		Maze.step(s.maze, since)
+		local gap = s.stage * Vector3.new(0, 0, Maze.WALL)
+		once(s, "mazeUp", since, Maze.RISE[1], function()
+			Bank.at("BossGrind", gap, { near = 50, life = 1.3, fade = 0.3, important = true })
+			dust(gap, 26, 30)
+		end)
+		once(s, "mazeBreak", since, s.maze.breakAt, function()
+			for i = -1, 1 do
+				dust(gap + Vector3.new(i * 6, 4 + 3 * (i % 2), -2), 14, 10)
+			end
+			Bank.at("BossRocks", gap, { near = 50, important = true, volume = 1.3 })
+			Bank.at("BossGate", gap, { near = 50, important = true })
+			Crowd.mood("cheer")
+			feel("Rumble", 0.9, 0.5)
+			feel("Kick", 0, 1.5, 6)
+		end)
+		if since > Maze.SINK[2] then
+			Maze.destroy(s.maze)
+			s.maze, s.mazeDone = nil, true
+		end
+	end
 	local actAt, actW, roles = Acts.at(s.act, t - T.act[1], T.act[2] - T.act[1], s.film)
 	local shout = T.roar[1] + (T.roar[2] - T.roar[1]) * 0.36
 	if s.stage then -- кто где стоит вбок от первого: каждый кадр, товарищ мог загрузиться позже

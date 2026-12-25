@@ -139,6 +139,160 @@ do
 	check(POPPED[model], "не лопнул")
 end
 
+-- Робот в бою: удары на своих кадрах, лицо меняется от того, что случилось, волна, пар и брызги нарисованы там, где бьёт сервер
+do
+	local R, style = require("RobotRules"), Styles.robot
+	local drawn = { puffs = 0, stroke = 0, blade = 0, ribbon = 0 }
+	local function fine(p)
+		check(p.X == p.X and p.Magnitude < 60, "эффект робота далеко от него")
+	end
+	FX = setmetatable({ n = function(n)
+		return n
+	end, isLite = function()
+		return false
+	end, rand = function(a, b)
+		return (a + b) / 2
+	end, after = function(_, f)
+		f()
+	end, puffs = function(o)
+		fine(o.at)
+		drawn.puffs += 1
+	end, stroke = function(o)
+		fine((o.f(0.3, 0.5)))
+		drawn.stroke += 1
+	end, blade = function(o)
+		fine(o.a)
+		fine(o.b)
+		check(o.a.Y > 2 and o.b.Y > 0, "пар под песком")
+		drawn.blade += 1
+	end, ribbon = function(o)
+		fine(o.p3)
+		drawn.ribbon += 1
+	end, sparks = fine, light = fine }, { __index = function(_, k)
+		error("нет такой кисти: " .. tostring(k))
+	end })
+	table.clear(BONES)
+	local model = Instance.new("Model")
+	local root, body, hd, joint = Instance.new("Part"), Instance.new("Part"), Instance.new("Model"), Instance.new("Motor6D")
+	root.Name, body.Name, hd.Name, joint.Name = "HumanoidRootPart", "Body", "HD", "Body"
+	root.CFrame, body.CFrame = CFrame.new(0, 5.6, 0), CFrame.new(0, 5.6, 0)
+	joint.Parent, body.Parent, root.Parent, hd.Parent, model.Parent = body, model, model, model, workspace
+	for name in pairs(Clips.names("robot")) do
+		BONES[name] = { {}, CFrame.identity, CFrame.identity }
+	end
+	for k, v in pairs({ Look = "robot", RootHeight = 5.6, FloorY = 0 }) do
+		model:SetAttribute(k, v)
+	end
+	game:GetService("CollectionService"):AddTag(model, "TrialCreep")
+	__C.BossLife = nil -- заглушка не сообщает о новых метках: BossLife заводится заново
+	require("BossLife")
+	local function run(seconds)
+		for _ = 1, math.floor(seconds * 60 + 0.5) do
+			__NOW += 1 / 60
+			game:GetService("RunService").PreSimulation:__fire(1 / 60)
+		end
+	end
+	local function like(name, t, bones, text)
+		for _, bone in ipairs(bones) do
+			local want, got = Clips.at("robot", name, bone, t), BONES[bone][1].Transform
+			check(not want or (want.LookVector - got.LookVector).Magnitude < 0.12 and (want.Position - got.Position).Magnitude < 0.12, text .. ": " .. bone)
+		end
+	end
+	local ARMS, FACE = { "ArmSaw", "Hammer", "Piston", "Ladle", "Nozzle", "Body" }, { "Jaw", "LidRT", "LidLT", "BrowR", "LipL" }
+	__NOW = math.ceil(__NOW / 29.6) * 29.6
+	run(1)
+	like("Idle", __NOW, ARMS, "стойка робота")
+	run(3.7 * 3 + 0.4 - 1)
+	like("FaceWinkL", 0.4, FACE, "не подмигнул")
+	run(3.7 * 4)
+	like("FaceWinkR", 0.4, FACE, "не подмигнул другим глазом")
+	local before = BONES.Saw[1].Transform
+	run(0.1)
+	check((before.UpVector - BONES.Saw[1].Transform.UpVector).Magnitude > 0.2, "пила стоит")
+	for move, m in pairs(style.moves) do
+		model:SetAttribute("Move", move)
+		model:SetAttribute("WindupLen", 1)
+		model:SetAttribute("WindupAt", __NOW)
+		run(1)
+		like(m.clip, m.strike, ARMS, "удар " .. move .. " не на своём кадре")
+		like("FaceNarrow", 0.6, FACE, "не прищурился перед " .. move)
+		model:SetAttribute("WindupAt", nil)
+		model:SetAttribute("StrikeAt", __NOW)
+		if move == "hammer" then
+			model:SetAttribute("WaveSpot", Vector3.new(-3.9, 0, -5.3))
+			model:SetAttribute("WaveCount", 2)
+			model:SetAttribute("WaveAt", __NOW)
+		elseif move == "ladle" then
+			model:SetAttribute("LavaSpots", "0.0,0.2,-14.0;11.0,0.2,-11.0")
+			model:SetAttribute("LavaAt", __NOW)
+		end
+		run(1.2)
+		local key = move == "saw" and "LandAt" or "MissAt"
+		model:SetAttribute(key, __NOW)
+		run(0.4)
+		like(move == "saw" and "FaceSmirk" or "FaceSurprise", 0.4, FACE, "лицо после " .. move)
+		run(3)
+	end
+	check(drawn.stroke == 4 and drawn.ribbon == 2 and drawn.blade > 12, "волна, брызги или пар не нарисованы")
+	drawn.puffs = 0
+	model:SetAttribute("OverheatAt", __NOW)
+	run(1)
+	like("FaceSurprise", 0.5, FACE, "лицо перегрева")
+	check(drawn.puffs > 15, "перегрелся без пара")
+	run(3)
+	model:SetAttribute("RoarAt", __NOW)
+	run(1)
+	like("FaceRage", 1, FACE, "лицо ярости")
+	like("Rage", 1, ARMS, "ярость")
+	run(2)
+	like("FaceAngry", __NOW, FACE, "после ярости лицо не злое")
+	model:SetAttribute("DieAt", __NOW)
+	run(1.7)
+	check(POPPED[model], "робот не лопнул")
+end
+
+-- Выход робота: сценка с подмигиванием, к бою возвращается в стойку, под пол не уходит
+do
+	local Puppet, Bosses, Acts = require("BossPuppet"), require("Bosses"), require("BossActs")
+	local rest, style, act, T = DATA.robot.rest, Styles.robot, Acts.Looks.robot, Bosses.Full
+	local bones, order, seen = {}, {}, {}
+	for name in pairs(Clips.names("robot")) do
+		bones[name] = { {}, CFrame.identity, CFrame.identity }
+	end
+	local rig, pup = { look = "robot", scale = 1, height = 5.6 }, { actor = Clips.actor("robot", bones), height = 5.6 }
+	local shout = T.roar[1] + (T.roar[2] - T.roar[1]) * 0.36
+	local last, slide, wink = nil, 0, false
+	for f = 0, math.floor((T.length - T.walk[1]) * 60) do
+		local t = T.walk[1] + f / 60
+		local a = math.clamp((t - T.walk[1]) / (T.walk[2] - T.walk[1]), 0, 1)
+		local away = Bosses.walk(rig, a)
+		local at, _, roles = Acts.at(act, t - T.act[1], T.act[2] - T.act[1], true)
+		local info = { a = a, speed = math.abs(away - (last or away)) * 60, role = roles and roles[1], t = at, shout = t - shout, left = T.length - t, now = t, dt = 1 / 60 }
+		last = away
+		Puppet.step(pup, style, info, function() end)
+		if not seen[pup.shown] then
+			seen[pup.shown] = true
+			table.insert(order, pup.shown)
+		end
+		if a > 0.05 and a < 0.85 then
+			slide = math.max(slide, info.speed / style.pace)
+		end
+		local lid = Clips.at("robot", "FaceWinkL", "LidLT", 0.4)
+		wink = wink or (bones.LidLT[1].Transform.LookVector - lid.LookVector).Magnitude < 0.1
+		local function place(name)
+			local r = rest[name]
+			local p = CFrame.new(r[2], r[3], r[4])
+			return (r[1] ~= "" and place(r[1]) or CFrame.identity) * p * bones[name][1].Transform * p:Inverse()
+		end
+		for name, r in pairs(rest) do
+			check((place(name) * Vector3.new(r[2], r[3], r[4])).Y > -0.3, name .. " под полом, " .. pup.shown)
+		end
+	end
+	check(wink, "в сценке не подмигнул")
+	check(pup.shown == style.idle, "робот к бою не вернулся в стойку")
+	print("показ робота: " .. table.concat(order, " ") .. string.format(", ноги отстают до %.1f раза", slide / style.hurry))
+end
+
 -- Выход из ворот: бежит, переходит на шаг, сценка, рёв. Ноги идут с той же скоростью, что и тело, позы не скачут
 do
 	local Puppet, Bosses, Acts = require("BossPuppet"), require("Bosses"), require("BossActs")
@@ -206,6 +360,7 @@ do
 		check(p.X == p.X and p.Magnitude < 25, "эффект далеко от босса")
 		drawn += 1
 	end
+	table.clear(FX)
 	FX = setmetatable({ TEX = {}, n = function(n)
 		return n
 	end, isLite = function()
@@ -232,9 +387,9 @@ do
 	local c = { at = Vector3.new(0, 0, -5), cf = CFrame.new(), size = 1.35, ground = ground, mouth = function()
 		return CFrame.new(0, 12, -4)
 	end }
-	fx.gather(c)
-	fx.slam(c)
-	fx.howl(c)
+	for _, name in ipairs({ "gather", "slam", "howl" }) do
+		fx[name](c)
+	end
 	fx.step(c.at, 0.5)
 	fx.hit(c.at, 1.3, c.cf)
 	for _, kind in ipairs({ "charge", "slam", "sweep" }) do

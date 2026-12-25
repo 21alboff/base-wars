@@ -4250,6 +4250,8 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			deliver()
 			check("окно платформы: " .. (short == "g" and "не старший ждёт, видна общая сила" or "без группы силы не сравнивает"),
 				(string.find(w.Power.Text, "Здоровье босса ×2,8") ~= nil) == (short == "g") and w.Wait.Visible == (short == "g"))
+			check("окно платформы: длинное имя кончается многоточием, а не пропадает", not w.Power.TextWrapped and not w.Who.TextWrapped
+				and w.Power.TextTruncate == Enum.TextTruncate.AtEnd and w.Wait.TextWrapped)
 			check("окно платформы: старший видит кнопки под палец", short == "g" or w.Visible and w.Start.Visible and w.Size4.Visible and w.Friends.Visible
 				and w.Start.Size.Y.Offset >= 44 and w.Size1.Size.X.Offset >= 44 and w.Size.Y.Offset <= 180 and not w.Wait.Visible)
 			for _, o in ipairs(w:GetChildren()) do
@@ -4344,6 +4346,17 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			if p:IsA("BasePart") and p.Name == "Ring" and p.Transparency < 1 then
 				p.Transparency = 0
 			end
+		end
+		local maze = workspace.TrialBossFX:FindFirstChild("BossMaze")
+		if hall == 8 and second > 5.4 and second < 10.5 and short == "" then
+			check("минотавр: стены лабиринта на песке", maze ~= nil and #maze:GetChildren() > 50)
+		elseif second > 11 or short == "s" then
+			check("минотавр: стены ушли", maze == nil)
+		end
+		for _, q in ipairs(maze and maze:GetChildren() or {}) do -- сводка ниже закончит показ и уберёт стены: для кадра ставим такие же
+			local p = Instance.new("Part")
+			p.Size, p.CFrame, p.Color = q.Size, q.CFrame, q.Color
+			p.Parent = workspace
 		end
 		for _, p in ipairs(body.HeroSword:GetDescendants()) do -- в Коридоре меч и посох спрятаны
 			if p:IsA("BasePart") then

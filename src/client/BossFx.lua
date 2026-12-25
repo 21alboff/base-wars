@@ -616,8 +616,49 @@ function maze.zone(kind, info)
 	Fx.sparks(up(info.center, 1), maze.pal.edge, 12, 20)
 end
 
+------------------------------------------------------------------
+-- Медный робот: котёл. Пар клубами, искры, медные обручи
+------------------------------------------------------------------
+local boiler = style({
+	pal = { main = rgb(224, 120, 58), edge = rgb(255, 176, 96), accent = rgb(255, 224, 160), core = rgb(255, 246, 226), dark = rgb(74, 40, 28) },
+	dust = rgb(232, 226, 216), chips = { rgb(184, 104, 58), rgb(112, 74, 54), rgb(232, 160, 96) },
+})
+function boiler.gather(c)
+	round(Fx.n(6), function(d) -- пар выбивается из-под ног
+		Fx.puffs({ at = up(c.at + d * 3 * c.size, 0.6), color = boiler.dust, count = 2, size = 2.6 * c.size, speed = 5, alpha = 0.75 })
+	end)
+end
+function boiler.slam(c)
+	flash(c, boiler, 1.8)
+	for i = 0, 1 do
+		Fx.ring({ center = c.ground(c.at), r = 1, r1 = (7 + 4 * i) * c.size, width = 1.1 * c.size, color = boiler.pal.main, core = boiler.core, life = 0.6, delay = i * 0.12 })
+	end
+	Fx.sparks(up(c.at, 1), boiler.pal.edge, 24, 28)
+	dustWall(c, boiler, 3, 3.6, 9)
+end
+function boiler.howl(c)
+	rings(c, Fx.isLite() and 2 or 4, 0.5, boiler.pal.edge, boiler.core, 1.2)
+	for side = -1, 1, 2 do -- свистит из труб
+		for i = 0, Fx.n(4) do
+			Fx.after(i * 0.1, function()
+				Fx.puffs({ at = c.cf * Vector3.new(side * 1.9 * c.size, 7.8 * c.size, 1.4 * c.size), color = boiler.dust, count = 2, size = 2 * c.size, speed = 4, rise = 14, alpha = 0.8, life = 1 })
+			end)
+		end
+	end
+end
+function boiler.step(at, power)
+	Fx.puffs({ at = up(at, 0.4), color = boiler.dust, count = 1 + math.floor(2 * power), size = 1.4 + power, speed = 4, alpha = 0.6, life = 0.6 })
+end
+function boiler.hit(at, s)
+	Fx.sparks(up(at, 0.8), boiler.pal.edge, 16, 24)
+	Fx.puffs({ at = up(at, 0.8), color = boiler.dust, count = 3, size = 2.2 * s, speed = 6, alpha = 0.7 })
+end
+function boiler.zone(_, info)
+	Fx.sparks(up(info.center, 1), boiler.pal.edge, 14, 22)
+end
+
 BossFx.List = { moon, mist, earth, blood, rune, swamp, rune, blood, storm, fire, storm, frost, gold }
-BossFx.Looks = { minotaur = maze } -- кому облик положен по существу, а не по номеру арки
+BossFx.Looks = { minotaur = maze, robot = boiler } -- кому облик положен по существу, а не по номеру арки
 
 -- Облик босса по номеру арки; у существ лагерей его нет
 function BossFx.of(level, look)

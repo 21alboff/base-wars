@@ -175,7 +175,9 @@ MODULES = {
     "GiantPose": "src/client/GiantPose.lua",
     "BossActs": "src/client/BossActs.lua",
     "BossClips": "src/client/BossClips.lua",
+    "RobotFx": "src/client/RobotFx.lua",
     "BossStyles": "src/client/BossStyles.lua",
+    "BossMaze": "src/client/BossMaze.lua",
     "BossPuppet": "src/client/BossPuppet.lua",
     "Audio": "src/client/Audio.client.lua",
     "BossSign": "src/client/BossSign.lua",
@@ -198,6 +200,8 @@ MODULES = {
     "ArenaCrowd": "src/client/ArenaCrowd.lua",
     "MinotaurRules": "src/shared/MinotaurRules.lua",
     "Minotaur": "src/server/Trials/Minotaur.lua",
+    "RobotRules": "src/shared/RobotRules.lua",
+    "Robot": "src/server/Trials/Robot.lua",
     "Monsters": "src/server/Trials/Monsters.lua",
 }
 if os.path.exists(os.path.join(ROOT, "tests/preview/hdreal.luau")):
@@ -311,6 +315,8 @@ def creep_mesh(line, src):
     from rigpose import Rig
     _, name, scale, rest = line.split("|")
     rig = Rig(os.path.join(src, name, "model.glb"))
+    if name.startswith("Boss_"):  # у боссов с клипами ноль модели на полу, а не в середине туловища
+        rig.P[:, 1] -= 8
     rig.P = rig.P * float(scale)
     mats = {}
     for part in rest.split(";"):
