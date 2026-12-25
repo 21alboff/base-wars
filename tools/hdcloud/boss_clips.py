@@ -6,6 +6,7 @@
 
 Нужен Python с модулем bpy (pip install bpy). В файле одна арматура; в игру идут только кости с галочкой Deform, ручки
 и вспомогательные кости остаются в Blender. Каждое действие (Action) — отдельный клип под своим именем.
+Действие с именем Face… — лицо, второй слой поверх тела: в клип идут только кости, у которых в нём есть ключи.
 
 Поворот кости пишется в осях игры (перёд −Z, правый бок +X, верх +Y) относительно родителя, как Motor6D.Transform.
 Лишние кадры выброшены: остаются те, без которых поза ушла бы дальше TOL.
@@ -126,6 +127,12 @@ def thin(track):
     return sorted(keep)
 
 
+def keyed(action):
+    """Кости, у которых в действии есть ключи"""
+    curves = [c for l in action.layers for s in l.strips for bag in s.channelbags for c in bag.fcurves]
+    return {m[1] for c in curves if (m := re.match(r'pose\.bones\["(.+?)"\]', c.data_path))}
+
+
 def clips(path, look):
     rig, bones, up = open_file(path)
     out = ["-- Движения босса «%s». Файл пишет tools/hdcloud/boss_clips.py из Blender, руками не править." % look,
@@ -139,12 +146,16 @@ def clips(path, look):
     data, moved, count = {}, set(), 0
     for a in sorted(bpy.data.actions, key=lambda a: a.name):
         data[a.name] = (*sample(rig, bones, up, a), a.use_cyclic)
-        moved |= {b for row in data[a.name][0] for b in bones if row[b][1].length > TOL_POS}
+        own = [b for b in bones if not a.name.startswith("Face") or b in keyed(a)]
+        if not own:
+            sys.exit("%s: ключи только у ручек, а клипу лица нужны ключи у самих костей" % a.name)
+        data[a.name] += (own,)
+        moved |= {b for row in data[a.name][0] for b in own if row[b][1].length > TOL_POS}
     out.append("\tmoves = { %s }," % ", ".join("%s = true" % b for b in bones if b in moved))
     out.append("\tclips = {")
-    for name, (rows, length, loop) in data.items():
+    for name, (rows, length, loop, own) in data.items():
         out.append("\t\t%s = { len = %.3f, loop = %s, keys = {" % (name, length, "true" if loop else "false"))
-        for b in bones:
+        for b in own:
             track = [r[b] for r in rows]
             line = []
             for i in thin(track):
