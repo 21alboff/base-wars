@@ -704,7 +704,8 @@ function Beast.pose(st, now, srv, dt, want, yaw)
 			-- на Арене сервер ведёт его назад, и картинка прыгает вместе с ним. В лагере волк сразу идёт на героя:
 			-- остаток движения гаснет
 			local forth = st.gait and max(0, -st.gait.v.Z) / (8 * s) or 0
-			play(tr, age, (age > 0.3 and 1 - min(1, forth) or 1) * (1 - pain), n % 4 >= 2, want, s)
+			st.forth = age > 0.3 and (st.forth or 0) + (min(1, forth) - (st.forth or 0)) * min(1, dt * 4) or 0 -- гаснет, а не обрывается
+			play(tr, age, (1 - st.forth) * (1 - pain), n % 4 >= 2, want, s)
 			if s > 1 then -- крупному волку до героя ближе: бросок короче, чтобы не пролетал насквозь
 				B[3] /= s * s
 				for _, p in pairs(paw) do
