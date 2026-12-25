@@ -1,0 +1,153 @@
+-- ModuleScript "BossClips" -> StarterPlayerScripts.Client
+-- Боссы Арены, чьи движения сняты клипами из Blender (tools/hdcloud/boss_clips.py), а не считаются позами, как у тролля.
+-- Клипы лежат в BossClipData/<облик>.lua. Существо в бою ведёт BossLife, на выходе из ворот — TrialBoss.
+--
+--   actor = Clips.actor(look, bones)               bones — TrialBosses.bones(hd, look, туловище, Clips.names(look))
+--   actor:play(слой, имя, секунда, плавность)      звать каждый кадр; сменилось имя — прежняя поза перетекает в новую
+--   actor:play(слой, nil)                          слой отпускает свои кости
+--   actor:step(dt)                                 ставит кости
+--
+-- Слоёв сколько угодно, старший номер важнее: слой 1 — тело, слой 2 — лицо. Клип меняет только те кости, что в нём есть,
+-- поэтому эмоция играет поверх любого удара. actor.also[кость] = CFrame — поворот сверх клипа (голова за героем, пила).
+
+local Clips = {}
+
+local FADE = 0.16 -- за столько секунд одна поза перетекает в другую, если не сказано иначе
+local folder = script.Parent:WaitForChild("BossClipData")
+
+------------------------------------------------------------------
+-- Данные
+------------------------------------------------------------------
+local loaded = {} -- [облик] = { rest, names, order, clips = { [имя] = { len, loop, bones = { [кость] = { at = {}, cf = {} } } } } }
+
+local function unpackTrack(list, moves, fps)
+	local at, cf, step = {}, {}, moves and 7 or 4
+	for i = 1, #list, step do
+		local x, y, z = list[i + 1] / 1000, list[i + 2] / 1000, list[i + 3] / 1000
+		local w = math.sqrt(math.max(0, 1 - x * x - y * y - z * z))
+		local px, py, pz = 0, 0, 0
+		if moves then
+			px, py, pz = list[i + 4] / 1000, list[i + 5] / 1000, list[i + 6] / 1000
+		end
+		table.insert(at, list[i] / fps)
+		table.insert(cf, CFrame.new(px, py, pz, x, y, z, w))
+	end
+	return { at = at, cf = cf }
+end
+
+function Clips.has(look)
+	return type(look) == "string" and folder:FindFirstChild(look) ~= nil
+end
+
+local function load(look)
+	local d = loaded[look]
+	if d then
+		return d
+	end
+	local raw = require(folder:WaitForChild(look))
+	d = { rest = raw.rest, names = {}, clips = {} }
+	for bone in pairs(raw.rest) do
+		d.names[bone] = true
+	end
+	for name, c in pairs(raw.clips) do
+		local bones = {}
+		for bone, list in pairs(c.keys) do
+			bones[bone] = unpackTrack(list, raw.moves[bone], raw.fps)
+		end
+		d.clips[name] = { len = c.len, loop = c.loop, bones = bones }
+	end
+	loaded[look] = d
+	return d
+end
+
+-- Все кости облика: { [имя] = true }
+function Clips.names(look)
+	return load(look).names
+end
+
+function Clips.length(look, name)
+	return load(look).clips[name].len
+end
+
+-- Поворот кости в клипе на секунде t. nil — этой кости в клипе нет
+function Clips.at(look, name, bone, t)
+	local clip = load(look).clips[name]
+	local track = clip.bones[bone]
+	if not track then
+		return nil
+	end
+	t = clip.loop and t % clip.len or math.clamp(t, 0, clip.len)
+	local at, cf = track.at, track.cf
+	local lo, hi = 1, #at
+	if t >= at[hi] then
+		return cf[hi]
+	end
+	while hi - lo > 1 do
+		local mid = (lo + hi) // 2
+		if at[mid] <= t then
+			lo = mid
+		else
+			hi = mid
+		end
+	end
+	return cf[lo]:Lerp(cf[hi], (t - at[lo]) / (at[hi] - at[lo]))
+end
+
+------------------------------------------------------------------
+-- Проигрыватель
+------------------------------------------------------------------
+local Actor = {}
+Actor.__index = Actor
+
+function Clips.actor(look, bones)
+	return setmetatable({ look = look, data = load(look), bones = bones, layers = {}, now = {}, also = {} }, Actor)
+end
+
+function Actor:play(layer, name, t, fade)
+	local l = self.layers[layer]
+	if not l then
+		if not name then
+			return
+		end
+		l = { from = {}, k = 1 }
+		self.layers[layer] = l
+		self.top = math.max(self.top or 0, layer)
+	end
+	if l.name ~= name then
+		local first = l.name == nil and next(self.now) == nil -- только что появился: перетекать не из чего
+		l.name = name
+		l.from = first and {} or table.clone(self.now)
+		l.k, l.fade = first and 1 or 0, fade or FADE
+	end
+	l.t = t
+end
+
+function Actor:step(dt)
+	local pose = {}
+	for i = 1, self.top or 0 do
+		local l = self.layers[i]
+		if l then
+			l.k = l.fade and l.fade > 0 and math.min(1, l.k + dt / l.fade) or 1
+			local k = l.k * l.k * (3 - 2 * l.k)
+			for bone in pairs(self.data.names) do
+				local want = l.name and Clips.at(self.look, l.name, bone, l.t)
+				if want then
+					pose[bone] = k < 1 and l.from[bone] and l.from[bone]:Lerp(want, k) or want
+				elseif k < 1 and i > 1 and l.from[bone] and l.last and l.last[bone] then -- слой отпускает кость
+					pose[bone] = l.from[bone]:Lerp(pose[bone] or CFrame.identity, k)
+				end
+			end
+			if k >= 1 then
+				l.last = l.name and self.data.clips[l.name].bones or nil
+			end
+		end
+	end
+	self.now = pose
+	for bone, b in pairs(self.bones) do
+		local cf = pose[bone] or CFrame.identity
+		local also = self.also[bone]
+		b[1].Transform = b[3] * (also and cf * also or cf) * b[2]
+	end
+end
+
+return Clips

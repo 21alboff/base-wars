@@ -34,6 +34,7 @@ local LiteMode = require(script.Parent:WaitForChild("LiteMode"))
 local Punch = require(script.Parent:WaitForChild("HitPunch"))
 local Beast = require(script.Parent:WaitForChild("BeastPose")) -- движения волков и кабанов
 local Giant = require(script.Parent:WaitForChild("GiantPose")) -- шаг великанов
+local Clips = require(script.Parent:WaitForChild("BossClips")) -- кого ведёт BossLife
 local CreepShow = require(script.Parent:WaitForChild("CreepShow")) -- когти, валуны, камни вокруг удара
 local MID_STEP = 1 / 15 -- дальше CreepFull
 local FAR_STEP = 1 / 8 -- последняя треть до CreepView
@@ -194,7 +195,7 @@ local arrivals = {} -- [модель] = подписка на детали, ко
 -- Существо приходит на клиент по частям, на медленном интернете деталь может отстать на сколько угодно.
 -- Ждать её не нужно: оживляем то, что есть, а с каждой новой деталью или суставом собираем заново.
 local function track(model)
-	if arrivals[model] or not model:IsA("Model") then
+	if arrivals[model] or not model:IsA("Model") or Clips.has(model:GetAttribute("Look")) then -- босса с клипами ведёт BossLife
 		return
 	end
 	local queued = false
