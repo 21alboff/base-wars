@@ -92,7 +92,7 @@ def main():
         k = (kind, look, scene)
         w = worst.get(k, (0, 0))
         worst[k] = (min(w[0], float(before)), min(w[1], float(after)))
-        if float(after) < -(0.041 if scene == "гибель" else 0.011) * float(h) - 0.02:  # туша вминается глубже
+        if float(after) < -(0.171 if scene == "гибель" and kind == "Midnight_Cavalry" else 0.041 if scene == "гибель" else 0.011) * float(h) - 0.02:  # туша вминается глубже
             bad += 1
     if "--meshes" in sys.argv:
         import numpy as np

@@ -7,9 +7,11 @@
 local Grounding = {}
 
 -- Туша павшего лежит на корпусе. Хвост, всадник, его руки и оружие её не подпирают: они могут чуть уйти в землю,
--- иначе конь зависал на локте всадника, а оборотень на хвосте.
+-- иначе конь зависал на локте всадника, а оборотень на хвосте и шипах хребта.
 local SOFT = { Tail = true, Spine = true, Head = true, RightArm = true, RightForeArm = true, RightHand = true, LeftArm = true,
 	LeftForeArm = true, LeftHand = true, RiderLegR = true, RiderLegL = true, MountHead = true }
+-- На сколько долей роста вминается туша. Оборотень падает на спину: шипы хребта и пояс уходят в землю, у каждого облика свои.
+local SPINES = { 0.04, 0.08, 0.17 }
 
 -- Запись бойца: Rigs — GroundRigs, kind — «Раса_Класс», look — облик, height — рост модели в стадах. nil — такой модели в списке нет.
 function Grounding.new(Rigs, kind, look, height)
@@ -17,7 +19,7 @@ function Grounding.new(Rigs, kind, look, height)
 	if not rig or not height then
 		return nil
 	end
-	local g = { bones = {}, height = height }
+	local g = { bones = {}, height = height, sink = kind == "Midnight_Cavalry" and SPINES[look or 1] or 0.04 }
 	for i, b in ipairs(rig) do
 		local at = Vector3.new(b[3][1], b[3][2], b[3][3]) * height
 		local parent = g.bones[b[2]]
@@ -30,12 +32,7 @@ function Grounding.new(Rigs, kind, look, height)
 		g.bones[i] = bone
 		if b[1] == "Spine" then
 			g.spine = bone
-		elseif b[1] == "RiderLegR" then
-			g.rider = true
 		end
-	end
-	if not g.rider and g.spine then
-		g.spine.soft = nil -- всадника нет: спина и есть корпус
 	end
 	Grounding.bend(g, {})
 	return g
@@ -65,7 +62,7 @@ end
 -- trunk — считать опорой только корпус и ноги.
 function Grounding.lift(g, frame, trunk)
 	local up = frame:VectorToObjectSpace(Vector3.yAxis)
-	local floor = -frame.Position.Y - (trunk and 0.04 or 0.01) * g.height -- тяжёлая туша чуть вминается
+	local floor = -frame.Position.Y - (trunk and g.sink or 0.01) * g.height -- тяжёлая туша чуть вминается
 	local low = floor
 	for _, b in ipairs(g.bones) do
 		local y = up:Dot(b.cf.Position)
