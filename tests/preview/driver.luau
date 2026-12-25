@@ -556,15 +556,15 @@ elseif SCENARIO == "castle" then
 	applyRace()
 	local m, gates, folder = buildMatch()
 	require("GateLift").set(gates[1][3].root.Parent, true)
-	-- поднятая створка не торчит над зубцами (верх зубцов над воротами — WallHeight + 5.9) и не мешает в проёме
+	-- поднятая створка не торчит над перемычкой (её верх — WallHeight + 6) и не мешает в проёме
 	local lo, hi = math.huge, -math.huge
-	for _, name in ipairs({ "Root", "Upper" }) do
+	for _, name in ipairs({ "Root", "Middle", "Upper" }) do
 		local p = gates[1][3].root.Parent:FindFirstChild(name)
 		lo, hi = math.min(lo, p.Position.Y - p.Size.Y / 2), math.max(hi, p.Position.Y + p.Size.Y / 2)
 	end
 	lo, hi = lo - Config.Map.BaseHeight, hi - Config.Map.BaseHeight
 	print(string.format("-- ворота открыты: створка от %.1f до %.1f", lo, hi))
-	assert(lo >= Config.Map.GateHeight - 0.7 and hi < Config.Map.WallHeight + 5.4, "поднятая створка торчит над стеной или мешает в проёме")
+	assert(lo >= Config.Map.GateHeight - 0.7 and hi < Config.Map.WallHeight + 6, "поднятая створка торчит над стеной или мешает в проёме")
 end
 if SCENARIO == "hdreal" then
 	local store = Instance.new("Folder")

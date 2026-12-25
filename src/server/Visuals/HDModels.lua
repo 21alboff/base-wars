@@ -768,6 +768,10 @@ function HDModels.unit(e, rootCFrame, parent, ConfigTable, template, look, race)
 	-- рост: как у старых моделей (у пехоты шлем выше «коробки» юнита примерно на десятую часть)
 	local m, parts = cloneClean(template)
 	local height = (tonumber(m:GetAttribute("Height")) or cls.size[2] * 1.12) * scale
+	local giantTop = look == 3 and ConfigTable.Army.giantTop
+	if giantTop then
+		height = math.min(height, giantTop)
+	end
 	local e0 = extents(parts, m)
 	scaleAndPlace(m, parts, height / math.max(e0.Y, 0.1), origin)
 
@@ -823,7 +827,11 @@ function HDModels.unit(e, rootCFrame, parent, ConfigTable, template, look, race)
 	if spine then
 		local x, y, z = spine.X * height / scale, spine.Y * height / scale, spine.Z * height / scale
 		local sink = 0.04 * height / scale -- низ древка утоплен в спину
-		teamFlag(k.joint("Flag", x, y, z), e.side, x, z, y - sink, math.max(top, y + 0.3 * height / scale), 0.9 * grow, e.rank)
+		top = math.max(top, y + 0.3 * height / scale)
+		if giantTop then
+			top = math.min(top, (giantTop + 0.5) / scale) -- и флаг гиганта проходит под перемычкой ворот
+		end
+		teamFlag(k.joint("Flag", x, y, z), e.side, x, z, y - sink, top, 0.9 * grow, e.rank)
 	else
 		teamFlag(k, e.side, 0, back, height * 0.45 / scale, top, 0.9 * grow, e.rank)
 	end

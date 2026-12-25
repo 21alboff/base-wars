@@ -245,20 +245,63 @@ function CardScenes.at(cast, time)
 	return out
 end
 
--- Камера: место, цель и угол. Стоит сбоку за спиной наших, со зверем или конём в кадре отходит дальше.
+-- Габариты бойца по классу и облику для кадра: { полширины, рост, верх флага }, стады. Точность не нужна, нужен запас.
+local BOX = {
+	Spear = { { 1.5, 5.7, 7 }, { 2.1, 8.4, 10.4 } },
+	Archer = { { 1.6, 5.7, 7 }, { 2.4, 8, 10 } },
+	Cavalry = { { 2.8, 7.3, 9.1 }, { 3.4, 8.6, 10.7 }, { 5, 11.1, 13.9 } },
+}
+local EYE = { -9.2, 1.7, 17 } -- камера сбоку за спиной наших: смещение от цели при back = 1
+local FOV, ASPECT = 22, 1.65 -- карточка чуть шире, кадр берём с запасом
+local FILL = 0.94 -- какую долю кадра занимают бойцы с флагами
+
+-- Кадр под бойцов: { x, y, back } — куда смотрит камера и насколько далеко стоит. Все помещаются с флагами,
+-- когда стоят на своих местах (в секунду SETTLED); вбегают наши по-прежнему из-за края.
+local SETTLED = 2
+local function fit(cast)
+	local eye = math.sqrt(EYE[1] ^ 2 + EYE[2] ^ 2 + EYE[3] ^ 2)
+	local fx, fy, fz = -EYE[1] / eye, -EYE[2] / eye, -EYE[3] / eye -- взгляд
+	local flat = math.sqrt(fx * fx + fz * fz)
+	local rx, rz = -fz / flat, fx / flat -- вправо
+	local ux, uy, uz = -rz * fy, rz * fx - rx * fz, rx * fy -- вверх
+	local half = math.tan(math.rad(FOV / 2))
+	local actors = CardScenes.at(cast, SETTLED).actors
+	local x, y, back = 0.2, 3, 1.2
+	for _ = 1, 12 do
+		local left, right, low, high = math.huge, -math.huge, math.huge, -math.huge
+		local function see(px, py, pz)
+			local dx, dy, dz = px - x - EYE[1] * back, py - y - EYE[2] * back, pz - EYE[3] * back
+			local far = (dx * fx + dy * fy + dz * fz) * half
+			local h, v = (dx * rx + dz * rz) / far / ASPECT, (dx * ux + dy * uy + dz * uz) / far
+			left, right, low, high = min(left, h), max(right, h), min(low, v), max(high, v)
+		end
+		for _, a in ipairs(actors) do
+			local boxes = BOX[a.cls]
+			local box = boxes[min(cast.look[a.side], #boxes)]
+			for _, e in ipairs({ -1, 1 }) do
+				see(a.x + e * box[1], 0, a.z + 1.2) -- ступни ближе к камере
+				see(a.x + e * box[1], box[2] * 0.8, a.z)
+			end
+			see(a.x, box[3], a.z)
+		end
+		local reach = eye * back * half
+		x += (left + right) / 2 * reach * ASPECT / rx
+		y += (low + high) / 2 * reach / uy
+		back *= max(right - left, high - low) / 2 / FILL
+	end
+	return { x = x, y = y, back = back }
+end
+
+-- Камера: место, цель и угол. Стоит сбоку за спиной наших и отходит так, чтобы все бойцы сценки были в кадре.
 -- Чуть плывёт: кадр ViewportFrame обновляется, только когда что-то сдвинулось.
 function CardScenes.camera(cast, time)
 	local sway = sin(time * 0.6)
 	if cast.plot == "building" then
 		return { -10 + sway, 6.4, 25 }, { 0.3, 4.6, 0 }, 24
 	end
-	local back = (cast.us == "Cavalry" or cast.foe == "Cavalry") and 1.25 or cast.count > 1 and 1.12 or 1
-	if cast.wide then
-		back *= WIDE
-	elseif max(cast.look.us, cast.look.foe) == 2 then
-		back *= 1.14 -- тяжёлые бойцы выше обычных: рога и плюмажи остаются в кадре
-	end
-	return { (-9 + sway) * back, 4.6 * back, 17 * back }, { 0.2, 2.9 * back, 0 }, 22
+	cast.frame = cast.frame or fit(cast)
+	local f = cast.frame
+	return { f.x + (EYE[1] + sway * 0.6) * f.back, f.y + EYE[2] * f.back, EYE[3] * f.back }, { f.x, f.y, 0 }, FOV
 end
 
 return CardScenes

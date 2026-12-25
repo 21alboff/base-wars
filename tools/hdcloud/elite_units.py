@@ -274,15 +274,49 @@ def barding(k, mat, rim, n, L):
     k.spike(b, b + vec(0, L * 1.3, L * 1.5), L * 0.2, rim, "MountHead", n=6, seg=4)
 
 
+def helm(k):
+    """Где на самом деле шлем всадника (сустав головы ниже него): центр, полуоси."""
+    Q = k.P[k.dom("Head") > 0.5]
+    lo, hi = Q.min(0), Q.max(0)
+    return (lo + hi) / 2, (hi - lo) / 2
+
+
+def rider_plate(k, mat, rim, g=1.0):
+    """Кираса, набрюшник и наручи: у исходного всадника бок и левое предплечье рваные, латы закрывают дыры."""
+    H = k.head
+    g = vec(1, 1, 1) * g
+    waist, neck = H["Spine"], H["Head"]
+    mid = waist * 0.45 + neck * 0.55
+    k.ball(mid + vec(0, -0.015, 0.005) * g, vec(0.112, 0.125, 0.112) * g, mat, "Spine", n=10, m=6, flat=True)
+    k.ball(waist + vec(0, 0.03, -0.015) * g, vec(0.105, 0.09, 0.105) * g, mat, "Spine", n=10, m=5, flat=True)
+    k.band(waist + vec(0, 0.075, -0.012) * g, (0, 1, 0), 0.098 * g[0], 0.10 * g[2], 0.028 * g[1], rim, "Spine", thick=0.012)
+    k.band(neck + vec(0, 0.025, 0) * g, (0, 1, 0), 0.066 * g[0], 0.066 * g[2], 0.05 * g[1], mat, "Head", thick=0.014)  # горжет
+    left = k.P[k.dom("LeftForeArm") > 0.5]
+    hand = left[left[:, 2] > np.quantile(left[:, 2], 0.7)].mean(0)
+    for s, arm, fore, end in ((-1, "RightArm", "RightForeArm", H["RightHand"]), (1, "LeftArm", "LeftForeArm", hand)):
+        elbow = H[fore]
+        k.rod(H[arm] + vec(s * 0.02, -0.03, 0) * g, elbow, 0.04 * g[0], mat, arm, n=8, r2=0.036 * g[0])
+        k.ball(elbow, 0.044 * g[0], mat, fore, n=8, m=4, flat=True)
+        k.rod(elbow, end, 0.038 * g[0], mat, fore, n=8, r2=0.031 * g[0])
+        k.band(elbow * 0.3 + end * 0.7, end - elbow, 0.034 * g[0], 0.034 * g[0], 0.022 * g[1], rim, fore, thick=0.01, n=8)
+    k.ball(hand, 0.034 * g[0], mat, "LeftForeArm", n=7, m=4, flat=True)  # латная перчатка на поводьях
+    # рваные обрывки предплечий и рукавов ниже локтя теперь лишние
+    rags = k.dom("LeftForeArm", "RightForeArm")[k.T].mean(1) > 0.35
+    for arm, fore in (("LeftArm", "LeftForeArm"), ("RightArm", "RightForeArm")):
+        rags |= (k.dom(arm)[k.T].mean(1) > 0.5) & (k.P[k.T][:, :, 1].mean(1) < H[fore][1] - 0.008)
+    k.T = k.T[~rags]
+
+
 def kingdom_cavalry_2(k):
     """Рыцарь-баннерет: конь в латах с рогом, гребень на шлеме, наплечники, малые крылья за спиной."""
     k.recolor(kingdom_metal(0.88, 1))
     H = k.head
     pauldrons(k, (0.085, 0.075, 0.09), "steel", "gold", 2, 0.09, lift=0.02, out=0.02)
     barding(k, "steel", "gold", 5, 0.13)
-    hd = H["Head"]
-    for z in np.linspace(0.06, -0.09, 5):
-        b = hd + vec(0, 0.24 - 1.2 * z * z, z)
+    rider_plate(k, "steel", "gold")
+    hd, hr = helm(k)
+    for z in np.linspace(0.07, -0.08, 5):
+        b = hd + vec(0, hr[1] - 0.008 - 1.2 * z * z, z)
         k.spike(b, b + vec(0, 0.12, -0.08), 0.03, "crest", "Head", n=4, seg=2)
     for s in (-1, 1):
         feather_wing(k, H["Spine"] + vec(s * 0.07, 0.08, -0.12), s, "Spine", 6, 0.42, 0.35)
@@ -316,11 +350,12 @@ def kingdom_cavalry_3(k):
             k.band(b + vec(0, -0.06, 0.0), (0, 1, 0), 0.066, 0.075, 0.14, "black", leg + ("Right" if s < 0 else "Left") + "Low", thick=0.02, n=8)
             k.spike(b + vec(0, 0.0, 0.06), b + vec(0, 0.10, 0.17), 0.03, "gold", leg + ("Right" if s < 0 else "Left") + "Low", n=4)
         feather_wing(k, H["Spine"] + vec(s * 0.13, 0.10, -0.17), s, "Spine", 9, 0.86, 0.42)
-    hd = H["Head"]
+    rider_plate(k, "black", "gold", (1.25, 1.12, 1.22))
+    hd, hr = helm(k)
     for s in (-1, 1):
-        b = hd + vec(s * 0.115, 0.20, 0.0)
+        b = hd + vec(s * hr[0] * 0.80, hr[1] * 0.45, 0.0)
         k.spike(b, b + vec(s * 0.20, 0.32, 0.03), 0.042, "bone", "Head", bend=(s * 0.10, -0.05, 0), n=6, seg=5)
-        k.ball(hd + vec(s * 0.045, 0.165, 0.135), (0.028, 0.012, 0.02), "glow", "Head", n=6, m=3)
+        k.ball(hd + vec(s * hr[0] * 0.42, hr[1] * -0.12, hr[2] * 0.93), (0.028, 0.012, 0.02), "glow", "Head", n=6, m=3)
     # пылающий наконечник копья
     t = k.far((0, 1, 0), "RightHand") - vec(0, 0.10, 0)
     k.spike(t, t + vec(0, 0.36, 0), 0.06, "glow", "RightHand", n=4, seg=3, squash=0.5)
@@ -593,15 +628,15 @@ UNITS = {
     "Kingdom_Spear_2": (KINGDOM, kingdom_spear_2, 6.7),
     "Kingdom_Archer_2": (KINGDOM, kingdom_archer_2, 6.5),
     "Kingdom_Cavalry_2": (KINGDOM, kingdom_cavalry_2, 8.4),
-    "Kingdom_Cavalry_3": (KINGDOM, kingdom_cavalry_3, 10.6),
+    "Kingdom_Cavalry_3": (KINGDOM, kingdom_cavalry_3, 9.8),
     "Temple_Spear_2": (TEMPLE, temple_spear_2, 7.0),
     "Temple_Archer_2": (TEMPLE, temple_archer_2, 6.4),
     "Temple_Cavalry_2": (TEMPLE, temple_cavalry_2, 8.4),
-    "Temple_Cavalry_3": (TEMPLE, temple_cavalry_3, 10.8),
+    "Temple_Cavalry_3": (TEMPLE, temple_cavalry_3, 10.0),
     "Pirates_Spear_2": (PIRATES, pirates_spear_2, 6.5),
     "Pirates_Archer_2": (PIRATES, pirates_archer_2, 6.5),
     "Pirates_Cavalry_2": (PIRATES, pirates_cavalry_2, 7.8),
-    "Pirates_Cavalry_3": (PIRATES, pirates_cavalry_3, 9.2),
+    "Pirates_Cavalry_3": (PIRATES, pirates_cavalry_3, 8.6),
 }
 
 

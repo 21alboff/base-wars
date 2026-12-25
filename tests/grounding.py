@@ -55,9 +55,11 @@ for _, race in ipairs({ "Kingdom", "Midnight", "Pirates", "Temple" }) do
 			local fixed = Grounding.fix(g, body, sc[3], HALF)
 			local ground = CFrame.new(0, HALF, 0) * (sc[3] or CFrame.new()) * CFrame.new(0, -HALF, 0)
 			local before, after = math.huge, math.huge
-			for _, p in ipairs(g.points) do
-				before = math.min(before, (ground * body * p).Y)
-				after = math.min(after, (ground * fixed * p).Y)
+			for _, b in ipairs(g.bones) do
+				for _, p in ipairs(b.points) do
+					before = math.min(before, (ground * body * b.cf * p).Y)
+					after = math.min(after, (ground * fixed * b.cf * p).Y)
+				end
 			end
 			local bones = {}
 			for n, r in pairs(pose) do table.insert(bones, string.format("%s %.4f %.4f %.4f", n, r[1], r[2], r[3])) end

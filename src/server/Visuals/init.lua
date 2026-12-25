@@ -169,10 +169,12 @@ function Visuals.buildGates(parent)
 				model:SetAttribute("Lane", lane)
 				model:SetAttribute("ClosedCFrame", root.CFrame)
 				model:SetAttribute("OpenCFrame", open)
-				-- верхняя секция поднимается меньше: в открытых воротах обе стоят друг за другом
-				local upper = model:FindFirstChild("Upper")
-				upper:SetAttribute("ClosedCFrame", upper.CFrame)
-				upper:SetAttribute("OpenCFrame", upper.CFrame * CFrame.new(0, lift - (upper.Position.Y - root.Position.Y), 0))
+				-- секции выше нижней поднимаются меньше: в открытых воротах все стоят друг за другом
+				for _, name in ipairs({ "Middle", "Upper" }) do
+					local part = model:FindFirstChild(name)
+					part:SetAttribute("ClosedCFrame", part.CFrame)
+					part:SetAttribute("OpenCFrame", part.CFrame * CFrame.new(0, lift - (part.Position.Y - root.Position.Y), 0))
+				end
 				gates[side][lane] = { root = root, closed = root.CFrame, open = open }
 			end
 		end

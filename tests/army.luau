@@ -250,6 +250,18 @@ end
 print(string.format("Сильный фарм против пустого леса: побед %d из %d", farmWins, N))
 check(farmWins >= N * 0.6, "фарм должен давать заметное преимущество")
 
+-- Гиганты с флагом проходят в ворота (мостовая в проёме на 2 стада выше основания стены), легенда выше обычного гиганта
+do
+	local HDAssets = require("../src/shared/HDAssets")
+	local clear = Config.Map.GateHeight - 2
+	check(A.giantTop + 0.5 <= clear, "гигант с флагом не проходит под перемычкой ворот")
+	for _, race in ipairs({ "Kingdom", "Midnight", "Pirates", "Temple" }) do
+		local h = HDAssets[race .. "_Cavalry_3"].height
+		local plain, legend = h * (1 + Config.RankScale), math.min(h * (1 + Config.RankScale * 3), A.giantTop)
+		check(plain < A.giantTop and legend > plain * 1.05, race .. ": легенда не выше обычного гиганта")
+	end
+end
+
 if failed == 0 then
 	print("казна и уровни армии работают")
 else

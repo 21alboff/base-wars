@@ -1,6 +1,6 @@
 -- ModuleScript "GateLift" -> ReplicatedStorage.Shared
--- Движение створки ворот. Она из двух секций внахлёст: нижняя (корень модели) при подъёме заезжает за верхнюю (Upper),
--- поэтому над зубцами стены ничего не торчит, хотя проём высокий. Места каждой секции — её атрибуты ClosedCFrame и
+-- Движение створки ворот. Она из трёх секций внахлёст: нижняя (корень модели) при подъёме заезжает за Middle и Upper,
+-- поэтому над стеной ничего не торчит, хотя проём высокий. Места каждой секции — её атрибуты ClosedCFrame и
 -- OpenCFrame (у нижней они на самой модели), ставит их Visuals.buildGates.
 local TweenService = game:GetService("TweenService")
 
@@ -8,9 +8,11 @@ local GateLift = {}
 
 local function sections(model)
 	local list = { { part = model.PrimaryPart, at = model } }
-	local upper = model:FindFirstChild("Upper")
-	if upper then
-		table.insert(list, { part = upper, at = upper })
+	for _, name in ipairs({ "Middle", "Upper" }) do
+		local part = model:FindFirstChild(name)
+		if part then
+			table.insert(list, { part = part, at = part })
+		end
 	end
 	return list
 end

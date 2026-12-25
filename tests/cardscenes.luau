@@ -27,6 +27,9 @@ for level, def in pairs(Config.Army.levels) do
 				local looks = Config.Army.looks[m.cls]
 				check(m.look == (looks and (looks[level] or looks[#looks]) or 1) or m.cls == "Tower", name .. ": облик не по уровню")
 			end
+			-- камера целится между бойцами и не упирается в них
+			local eye, look = Scenes.camera(cast, 0)
+			check(eye[3] > 12 and eye[3] < 60 and math.abs(look[1]) < 6 and look[2] > 1.5 and look[2] < 9, name .. ": камера не там")
 			local seen = {}
 			for f = 0, math.floor(Scenes.LENGTH * 60) do
 				local frame = Scenes.at(cast, f / 60)

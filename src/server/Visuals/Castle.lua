@@ -317,18 +317,19 @@ local function gatehouse(k, gateW, height, side, rng, gh)
 		banner(k, x, height + 4.5, -4.55, 2.4, 8, side)
 	end
 	-- перемычка над проёмом и «арка» из ступенчатых камней
-	local lintelH = height + 3 - gh
+	local top = height + 6 -- вровень с башенками: за перемычкой целиком прячется поднятая створка
+	local lintelH = top - gh
 	Kit.solid(k.box(gateW, lintelH, 6.5, 0, gh + lintelH / 2, 0, stone, Mat.Stone))
 	for _, e in ipairs({ -1, 1 }) do
 		k.box(1.6, 1.6, 6.7, e * (gateW / 2 - 0.8), gh - 0.8, 0, C.stoneDark, Mat.Stone)
 		k.box(1.4, 1.2, 6.7, e * (gateW / 2 - 2.2), gh - 0.3, 0, C.stoneDark, Mat.Stone)
 	end
 	k.box(1.6, 1.8, 6.9, 0, gh + 0.5, 0, C.stoneLight, Mat.Stone) -- замковый камень
-	Kit.solid(k.box(gateW, 0.9, 7.8, 0, height + 3.45, 0, C.stoneDark, Mat.Pavement))
+	Kit.solid(k.box(gateW, 0.9, 7.8, 0, top + 0.45, 0, C.stoneDark, Mat.Pavement))
 	local n = math.floor(gateW / 3.2)
 	for i = 1, n do
 		local x = -gateW / 2 + (i - 0.5) * gateW / n
-		k.box(1.8, 2.0, 1.0, x, height + 4.9, -3.4, stone, Mat.Stone)
+		k.box(1.8, 2.0, 1.0, x, top + 1.9, -3.4, stone, Mat.Stone)
 	end
 	-- герб над воротами
 	k.tube(3.4, 0.4, 0, gh + lintelH * 0.55, -3.35, C.gold, Mat.Metal, 90, 0, 0)
@@ -337,17 +338,17 @@ local function gatehouse(k, gateW, height, side, rng, gh)
 	-- мощёный порог
 	k.box(gateW, 0.3, 12, 0, 0.1, 0, C.stoneDark, Mat.Pavement)
 	if Kit.Shape.gateDecor then
-		Kit.Shape.gateDecor(k, gateW, height, gh, side, rng)
+		Kit.Shape.gateDecor(k, gateW, top - 3, gh, side, rng) -- украшения считают верх перемычки как height + 3
 	end
 end
 
 -- Створка ворот (опускная решётка из дуба с железом). Создаётся закрытой; сервер поднимает её, когда пали все башни линии.
--- Две секции внахлёст, каждая чуть выше половины проёма gh: нижняя (Root) снаружи, верхняя (Upper) позади неё.
--- При подъёме обе прячутся за перемычкой (GateLift, Visuals.buildGates).
+-- Три секции внахлёст, каждая чуть выше трети проёма gh: нижняя (Root) снаружи, за ней Middle и Upper.
+-- При подъёме все прячутся за перемычкой (GateLift, Visuals.buildGates).
 function Castle.buildGate(parent, cf, gateW, side, gh)
 	local model = Instance.new("Model")
 	model.Name = "Gate"
-	local h = gh / 2 + 0.3 -- высота секции
+	local h = gh / 3 + 0.3 -- высота секции
 	local planks = 8
 	local pw = gateW / planks
 	local function section(name, y0, z)
@@ -371,7 +372,8 @@ function Castle.buildGate(parent, cf, gateW, side, gh)
 	end
 	local root, k = section("Root", 0, 0)
 	model.PrimaryPart = root
-	section("Upper", gh - h, 1.1)
+	section("Middle", (gh - h) / 2, 1.1)
+	section("Upper", gh - h, 2.2)
 	for i = 1, planks do
 		Kit.noShadow(k.box(0.3, 0.9, 0.3, -gateW / 2 + (i - 0.5) * pw, -0.2, 0, C.iron, Mat.Metal, 0, 45, 0))
 	end

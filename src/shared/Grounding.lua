@@ -12,13 +12,15 @@ function Grounding.new(Rigs, kind, look, height)
 	if not rig or not height then
 		return nil
 	end
-	local g = { bones = {}, points = {}, height = height }
+	local g = { bones = {}, height = height }
 	for i, b in ipairs(rig) do
 		local at = Vector3.new(b[3][1], b[3][2], b[3][3]) * height
 		local parent = g.bones[b[2]]
-		local bone = { name = b[1], parent = parent, at = at, offset = CFrame.new(parent and at - parent.at or at), points = {} }
+		local bone = { name = b[1], parent = parent, at = at, offset = CFrame.new(parent and at - parent.at or at), points = {}, reach = 0 }
 		for k, p in ipairs(b[4]) do
-			bone.points[k] = Vector3.new(p[1], p[2], p[3]) * height
+			local point = Vector3.new(p[1], p[2], p[3]) * height
+			bone.points[k] = point
+			bone.reach = math.max(bone.reach, point.Magnitude)
 		end
 		g.bones[i] = bone
 		if b[1] == "Spine" then
@@ -35,9 +37,8 @@ function Grounding.back(Rigs, kind, look)
 	return rig and Vector3.new(rig.back[1], rig.back[2], rig.back[3]) or nil
 end
 
--- Запомнить позу костей (UnitSkeleton.pose): где теперь каждая опорная точка относительно земли под бойцом
+-- Запомнить позу костей (UnitSkeleton.pose)
 function Grounding.bend(g, pose)
-	local n = 0
 	for _, b in ipairs(g.bones) do
 		local r = pose[b.name]
 		local cf = b.parent and b.parent.cf * b.offset or b.offset
@@ -45,22 +46,26 @@ function Grounding.bend(g, pose)
 			cf *= CFrame.Angles(r[1], r[2], r[3])
 		end
 		b.cf = cf
-		for _, p in ipairs(b.points) do
-			n += 1
-			g.points[n] = cf * p
-		end
 	end
 end
 
 -- На сколько стадов приподнять тело, повёрнутое как frame (в осях бойца от земли под ним), чтобы ничего не ушло
 -- под землю. Лапа может вдавиться на сотую долю роста: так шаг не выглядит парящим.
+-- Считается каждый кадр, поэтому кость, которая до земли заведомо не достаёт, пропускаем целиком: обычно остаются одни ноги.
 function Grounding.lift(g, frame)
 	local up = frame:VectorToObjectSpace(Vector3.yAxis)
-	local low = math.huge
-	for _, p in ipairs(g.points) do
-		low = math.min(low, up:Dot(p))
+	local floor = -frame.Position.Y - 0.01 * g.height
+	local low = floor
+	for _, b in ipairs(g.bones) do
+		local y = up:Dot(b.cf.Position)
+		if y - b.reach < low then
+			local dir = b.cf:VectorToObjectSpace(up)
+			for _, p in ipairs(b.points) do
+				low = math.min(low, y + dir:Dot(p))
+			end
+		end
 	end
-	return math.max(0, -(low + frame.Position.Y) - 0.01 * g.height)
+	return floor - low
 end
 
 -- Поза тела body (UnitAnimator.pose) с поправкой. knock — отлёт от удара в осях корня (Punch.bend) или nil,
