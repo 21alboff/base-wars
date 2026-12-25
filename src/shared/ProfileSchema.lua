@@ -36,7 +36,7 @@ Schema.UnlockKinds = {
 Schema.Settings = {
 	music = { kind = "number", min = 0, max = 1, default = 0.6 },
 	sfx = { kind = "number", min = 0, max = 1, default = 0.8 },
-	lowGraphics = { kind = "boolean", default = false }, -- режим «слабый телефон» (Е2)
+	graphics = { kind = "choice", options = { auto = true, light = true, full = true }, default = "auto" }, -- графика: client LiteMode
 	cameraShake = { kind = "boolean", default = true },
 	showDamage = { kind = "boolean", default = true },
 }
@@ -364,6 +364,12 @@ function Schema.cleanSetting(key, value)
 	end
 	if rule.kind == "boolean" then
 		if type(value) == "boolean" then
+			return value
+		end
+		return nil
+	end
+	if rule.kind == "choice" then
+		if type(value) == "string" and rule.options[value] then
 			return value
 		end
 		return nil

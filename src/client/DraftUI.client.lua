@@ -719,19 +719,14 @@ end
 -- справа сверху, на телефоне — внутри раскрытой плашки хода (касание по плашке), чтобы не задеть случайно:
 -- внизу справа на телефоне прыжок и кнопки боя
 -- «Графика» на телефоне тоже здесь (LiteMode прячет свою кнопку на маленьком экране)
-local graphicsButton = button(header, "", UDim2.fromOffset(150, 44), UDim2.new(0, 8, 1, -6), Color3.fromRGB(60, 60, 75), function()
-	LiteMode.set(not LiteMode.isOn())
-end)
+local graphicsButton = button(header, "", UDim2.fromOffset(150, 44), UDim2.new(0, 8, 1, -6), Color3.fromRGB(60, 60, 75), function() end)
 graphicsButton.Name = "Graphics"
 graphicsButton.AnchorPoint = Vector2.new(0, 1)
 graphicsButton.TextSize = 13
 graphicsButton.ZIndex = 6
 graphicsButton.Visible = false
-local function refreshGraphics()
-	graphicsButton.Text = LiteMode.isOn() and "Графика: лёгкая" or "Графика: полная"
-end
-refreshGraphics()
-LiteMode.Changed:Connect(refreshGraphics)
+graphicsButton.TextWrapped = true
+LiteMode.bind(graphicsButton, "\n")
 
 local ARMY_H = 172 -- панель армии: казна, карман, подсказка и кнопка «Что даст N уровень»
 local function placeLeave()

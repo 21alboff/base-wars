@@ -17,6 +17,7 @@ local UiFit = require(script.Parent:WaitForChild("UiFit"))
 local OneWindow = require(script.Parent:WaitForChild("OneWindow"))
 local Theme = require(script.Parent:WaitForChild("Theme")) -- рисованные иконки (Theme.Icons)
 local ProfileClient = require(script.Parent:WaitForChild("ProfileClient"))
+local LiteMode = require(script.Parent:WaitForChild("LiteMode"))
 
 local player = Players.LocalPlayer
 
@@ -71,7 +72,7 @@ end
 
 text(window, { Name = "Title", Text = "Статистика", Size = UDim2.fromOffset(300, 28), Position = UDim2.fromOffset(PAD + 52, 8), TextSize = 20, TextColor3 = GOLD })
 Theme.picture(window, "TitleIcon", "stats", 46, UDim2.fromOffset(PAD - 2, 9))
-local subtitle = text(window, { Name = "Total", Size = UDim2.fromOffset(W - 2 * PAD - 102, 18), Position = UDim2.fromOffset(PAD + 52, 38),
+local subtitle = text(window, { Name = "Total", Size = UDim2.fromOffset(W - 2 * PAD - 102 - 140, 18), Position = UDim2.fromOffset(PAD + 52, 38), TextScaled = true,
 	Font = Enum.Font.GothamMedium, TextSize = 13, TextColor3 = MUTED })
 local closeButton = make("TextButton", {
 	Name = "Close",
@@ -85,6 +86,19 @@ local closeButton = make("TextButton", {
 }, window)
 make("UICorner", { CornerRadius = UDim.new(0, 8) }, closeButton)
 UiFit.keepCorner(closeButton, window, 44) -- закрытие под палец при любом масштабе окна
+
+-- «Графика»: на телефоне это единственное место для неё в лобби и в своём замке
+local graphicsButton = make("TextButton", {
+	Name = "Graphics",
+	Size = UDim2.fromOffset(134, 46),
+	Position = UDim2.fromOffset(W - PAD - 52 - 134, 8),
+	TextColor3 = Color3.new(1, 1, 1),
+	Font = Enum.Font.GothamBold,
+	TextSize = 13,
+	TextWrapped = true,
+}, window)
+make("UICorner", { CornerRadius = UDim.new(0, 8) }, graphicsButton)
+LiteMode.bind(graphicsButton, "\n")
 
 local function panel(name, x, w)
 	local p = make("Frame", { Name = name, Position = UDim2.fromOffset(x, TOP), Size = UDim2.fromOffset(w, 100),

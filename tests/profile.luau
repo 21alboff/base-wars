@@ -75,7 +75,9 @@ check(Schema.isUnlocked(d, "banners", "lion") and not Schema.isUnlocked(d, "bann
 -- Настройки от клиента
 check(Schema.cleanSetting("music", 5) == 1 and Schema.cleanSetting("music", -1) == 0, "громкость в пределах")
 check(Schema.cleanSetting("music", "громко") == nil and Schema.cleanSetting("music", 0 / 0) == nil, "плохие значения")
-check(Schema.cleanSetting("lowGraphics", true) == true and Schema.cleanSetting("lowGraphics", 1) == nil, "флажки")
+check(Schema.cleanSetting("cameraShake", true) == true and Schema.cleanSetting("cameraShake", 1) == nil, "флажки")
+check(Schema.defaults().settings.graphics == "auto" and Schema.cleanSetting("graphics", "light") == "light"
+	and Schema.cleanSetting("graphics", "ultra") == nil and Schema.cleanSetting("graphics", true) == nil, "выбор графики")
 check(Schema.cleanSetting("admin", true) == nil, "неизвестная настройка")
 
 -- Матчи, день и неделя. 2026-12-14 (понедельник) 10:00 UTC

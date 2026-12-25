@@ -2,8 +2,10 @@
 -- Режим «Лёгкая графика» для слабых телефонов. Всё меняется только у этого игрока, на бой и на других не влияет:
 -- меньше бойцов полной моделью (дальние становятся простыми фигурками), короче дальность анимаций,
 -- меньше обломков и искр, без теней, без мелкой травы и падающих листьев.
--- На телефоне и планшете включается сам; кнопка «Графика» у правого края экрана (на компьютере ещё клавиша L)
--- переключает режим.
+-- Выбор игрока: «Авто», «Лёгкая» или «Полная», хранится в профиле (settings.graphics) и действует во всех местах.
+-- «Авто»: на телефоне и планшете лёгкая сразу, на компьютере — если кадров долго мало (Config.Graphics.Lite.AutoFps).
+-- Кнопка «Графика» у правого края экрана (на компьютере ещё клавиша L) листает выбор. На телефоне такая же кнопка
+-- в плашке хода (DraftUI), в окне «Статистика» (лобби и замок, StatsUI) и на Арене (TrialUI): LiteMode.bind.
 --
 -- Другие скрипты читают LiteMode.get("DetailUnits") и подписываются на LiteMode.Changed.
 
@@ -22,11 +24,11 @@ local LiteMode = {}
 local changed = Instance.new("BindableEvent")
 LiteMode.Changed = changed.Event
 
-local on = false
-if L.AutoOnTouch ~= false then
-	-- сенсорный экран — телефон или планшет, даже если к нему подключены мышь и клавиатура
-	on = UserInputService.TouchEnabled == true
-end
+local NEXT = { auto = "light", light = "full", full = "auto" }
+local choice = "auto"
+-- «Авто» решает лёгкая: сенсорный экран — телефон или планшет, даже если к нему подключены мышь и клавиатура
+local autoLight = L.AutoOnTouch ~= false and UserInputService.TouchEnabled == true
+local on = autoLight
 
 function LiteMode.isOn()
 	return on
@@ -321,28 +323,129 @@ end
 ------------------------------------------------------------------
 -- Кнопка
 ------------------------------------------------------------------
-local button = nil
+local bound = {} -- [кнопка] = чем разделены «Графика» и выбор
 
-local function refreshButton()
-	if button then
-		local key = UserInputService.KeyboardEnabled and " (L)" or ""
-		button.Text = (on and "Графика: лёгкая" or "Графика: полная") .. key
-		button.BackgroundColor3 = on and Color3.fromRGB(46, 110, 64) or Color3.fromRGB(40, 44, 56)
+local function refreshButtons()
+	local text = choice == "light" and "лёгкая" or choice == "full" and "полная" or on and "авто (лёгкая)" or "авто (полная)"
+	for b, separator in pairs(bound) do
+		b.Text = "Графика" .. separator .. text
+		b.BackgroundColor3 = on and Color3.fromRGB(46, 110, 64) or Color3.fromRGB(40, 44, 56)
 	end
 end
 
-function LiteMode.set(value)
-	value = value and true or false
-	if value == on then
+-- Включает то, что следует из выбора и решения «Авто»
+local function apply()
+	local value = choice == "light" or (choice == "auto" and autoLight)
+	local same = value == on
+	on = value
+	refreshButtons()
+	if same then
 		return
 	end
-	on = value
 	applyShadows()
 	applyNature()
 	applyLobby()
 	applyEffects()
-	refreshButton()
 	changed:Fire(on)
+end
+
+-- "auto" | "light" | "full"
+function LiteMode.choice()
+	return choice
+end
+
+-- Выбор без записи в профиль (проверки): LiteMode.set(true) — лёгкая, false — полная
+function LiteMode.set(value)
+	choice = value and "light" or "full"
+	apply()
+end
+
+-- Выбор игрока. В профиль пишем, когда он перестал листать: сервер берёт не больше 20 настроек за 10 секунд
+local ProfileClient = nil
+local chosenHere = false -- выбрал сам на этом сервере: профиль, пришедший позже, выбор не отменяет
+local saveSeq = 0
+local function save()
+	saveSeq += 1
+	local seq = saveSeq
+	task.delay(0.6, function()
+		if seq == saveSeq and ProfileClient then
+			ProfileClient.setSetting("graphics", choice)
+		end
+	end)
+end
+local function chooseNext()
+	choice = NEXT[choice]
+	chosenHere = true
+	apply()
+	save()
+end
+
+-- Кнопка другого окна: подпись, цвет и нажатие ведёт этот модуль. separator — между «Графика» и выбором
+function LiteMode.bind(b, separator)
+	bound[b] = separator or ": "
+	b.Activated:Connect(chooseNext)
+	refreshButtons()
+end
+
+task.spawn(function()
+	if not ReplicatedStorage:WaitForChild("ProfileRemotes", 120) then
+		return -- профилей на этом сервере нет: выбор живёт до выхода
+	end
+	ProfileClient = require(script.Parent:WaitForChild("ProfileClient"))
+	ProfileClient.onChanged(function(profile, status)
+		local saved = type(profile.settings) == "table" and profile.settings.graphics
+		if chosenHere then
+			-- выбрал раньше, чем загрузился профиль, или снимок ушёл до записи: повторяем
+			if saved ~= choice and status ~= "readonly" then
+				save()
+			end
+		elseif NEXT[saved] and saved ~= choice then
+			choice = saved
+			apply()
+		end
+	end)
+end)
+
+------------------------------------------------------------------
+-- «Авто» на устройстве без сенсорного экрана: долго мало кадров — лёгкая до выхода с сервера
+------------------------------------------------------------------
+if not autoLight and L.AutoFps then
+	local warmup, frames, seconds, slow = L.AutoWait or 20, 0, 0, 0
+	local focused = true
+	local conn
+	-- свёрнутому окну Roblox сам режет частоту кадров: это не слабый компьютер
+	UserInputService.WindowFocusReleased:Connect(function()
+		focused = false
+	end)
+	UserInputService.WindowFocused:Connect(function()
+		focused, frames, seconds, slow = true, 0, 0, 0
+	end)
+	conn = RunService.Heartbeat:Connect(function(dt)
+		if warmup > 0 then
+			warmup -= dt
+			return
+		end
+		if not focused or on then
+			frames, seconds, slow = 0, 0, 0
+			return
+		end
+		if dt > 1 then
+			return -- разовый рывок (перенос, подгрузка места)
+		end
+		frames += 1
+		seconds += dt
+		if seconds < 5 then
+			return
+		end
+		-- отрезки по 5 секунд: один быстрый отрезок начинает счёт заново
+		slow = frames / seconds < L.AutoFps and slow + seconds or 0
+		frames, seconds = 0, 0
+		if slow >= (L.AutoSeconds or 20) then
+			conn:Disconnect()
+			autoLight = true
+			apply()
+		end
+	end)
 end
 
 local function makeButton()
@@ -358,8 +461,8 @@ local function makeButton()
 	b.ZIndex = 10
 	local UiFit = require(script.Parent:WaitForChild("UiFit"))
 	local function place()
-		-- на телефоне своей кнопки нет: в лобби место занято карточками рас, в матче «Графика» лежит
-		-- в раскрытой плашке хода (DraftUI); лёгкий режим на телефоне и так включается сам
+		-- на телефоне своей кнопки нет, свободного места под неё нет: «Графика» лежит в плашке хода (DraftUI),
+		-- в «Статистике» (StatsUI) и на Арене (TrialUI)
 		b.Visible = not UiFit.compact(gui)
 		if UiFit.compact(gui) then
 			b.AnchorPoint = Vector2.zero
@@ -368,7 +471,7 @@ local function makeButton()
 		else
 			b.AnchorPoint = Vector2.new(1, 0.5)
 			b.Position = UDim2.new(1, -8, 0.4, 0)
-			b.Size = UDim2.fromOffset(204, 32) -- с иконкой темы слева надпись «Графика: полная (L)» помещается целиком
+			b.Size = UDim2.fromOffset(204, 32) -- с иконкой темы слева надпись «Графика: авто (полная)» помещается целиком
 		end
 	end
 	b.Font = Enum.Font.GothamBold
@@ -380,17 +483,13 @@ local function makeButton()
 	corner.CornerRadius = UDim.new(0, 8)
 	corner.Parent = b
 	b.Parent = gui
-	b.Activated:Connect(function()
-		LiteMode.set(not on)
-	end)
+	LiteMode.bind(b, ": ")
 	-- на компьютере то же самое делает клавиша L
 	UserInputService.InputBegan:Connect(function(input, processed)
 		if not processed and input.KeyCode == Enum.KeyCode.L then
-			LiteMode.set(not on)
+			chooseNext()
 		end
 	end)
-	button = b
-	refreshButton()
 	gui.Parent = player:WaitForChild("PlayerGui")
 	UiFit.onResize(gui, place)
 	player:GetAttributeChangedSignal("MatchSide"):Connect(place)

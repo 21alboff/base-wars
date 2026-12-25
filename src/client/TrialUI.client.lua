@@ -15,6 +15,7 @@ local ArenaRules = require(Shared:WaitForChild("ArenaRules"))
 local TrialBosses = require(Shared:WaitForChild("TrialBosses"))
 local TrialRules = require(Shared:WaitForChild("TrialRules"))
 local UiFit = require(script.Parent:WaitForChild("UiFit"))
+local LiteMode = require(script.Parent:WaitForChild("LiteMode"))
 
 local remotes = ReplicatedStorage:WaitForChild("TrialRemotes")
 local StateEvent = remotes:WaitForChild("State")
@@ -142,6 +143,21 @@ armouryButton.Activated:Connect(function()
 		window.Enabled = not window.Enabled
 	end
 end)
+
+-- «Графика» на телефоне: справа от панели оружия, пока нет боя (на большом экране своя кнопка у LiteMode)
+local graphicsButton = make("TextButton", {
+	Name = "Graphics",
+	Position = UDim2.new(0, 310, 0, 6),
+	Size = UDim2.fromOffset(120, 44),
+	Font = Enum.Font.GothamBold,
+	TextSize = 13,
+	TextWrapped = true,
+	TextColor3 = Color3.fromRGB(255, 240, 220),
+	AutoButtonColor = true,
+	Visible = false,
+}, gui)
+corner(graphicsButton, 6)
+LiteMode.bind(graphicsButton, "\n")
 
 -- 1234567 -> «1 234 567»
 local function grouped(n)
@@ -380,6 +396,7 @@ local function fitToScreen()
 	-- по ширине окна, а не экрана: на телефоне с вырезом окно уже, и панель заходила бы под полосу босса
 	panel.Size = UDim2.new(0, fighting and math.clamp(UiFit.area(gui).X / 2 - (low and low.width / 2 or 130) - 24, 150, 290) or 290, 0, PANEL_H)
 	armouryButton.Visible = not fighting -- в бою не до переодеваний
+	graphicsButton.Visible = not fighting and UiFit.compact(gui)
 	exitButton.Size = fighting and UDim2.new(1, -20, 0, 44) or UDim2.new(0.5, -13, 0, 44)
 end
 if workspace.CurrentCamera then
