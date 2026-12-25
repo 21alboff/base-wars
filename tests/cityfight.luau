@@ -64,7 +64,7 @@ local function fight(seconds, how, hp)
 		goal = p
 	end
 	local m = { spec = SPEC, root = root, hum = hum, folder = folder, model = folder, floorY = 0, center = Vector3.zero, leash = LEASH, stunUntil = 0, attacks = 0, nextAttack = __NOW + 1 }
-	local hero = { player = {}, root = { Position = Vector3.new(0, 3, -8) } }
+	local hero = { player = { GetNetworkPing = function() return 0.03 end }, root = { Position = Vector3.new(0, 3, -8) } }
 	local log = { hits = {}, moves = {}, hot = 0, far = 0, flights = 0, volleys = 0, air = 0, m = m, folder = folder, drones = {} }
 	local tools = {}
 	function tools.show(_, name, value)
@@ -220,5 +220,37 @@ City.clear(dead.m)
 dead.m.telegraph = dead.m.telegraph and dead.m.telegraph:Destroy()
 for _, c in ipairs(dead.folder:GetChildren()) do
 	check(c.Name ~= "BossMarks" and c.Name ~= "CityDrone", "после гибели осталось " .. c.Name)
+end
+
+-- 6. Кольцо и прыжок по картинке. lag — на сколько сервер отстаёт от экрана игрока, before — за сколько до кольца на экране прыгнул
+local function jump(lag, before, dist)
+	local l = fight(60, function(hero, m)
+		local up = 0
+		local w = m.ring
+		if w then
+			local a = math.rad(w.turn + 180 / R.GAPS) -- посередине между разрывами
+			hero.at = w.at + Vector3.new(math.sin(a), 0, -math.cos(a)) * dist
+			local s = __NOW - (w.from + (dist - R.FOOT_R) / R.WAVE_SPEED + lag - before) -- столько герой в прыжке, как видит сервер
+			up = math.max(0, 50 * s - 98.1 * s * s)
+		else
+			hero.at = m.root.Position + Vector3.new(0, 0, -20)
+		end
+		hero.root.Position = hero.at * Vector3.new(1, 0, 1) + Vector3.new(0, 3 + up, 0)
+	end)
+	local struck = 0
+	for _, x in ipairs(l.hits) do
+		struck += x.move == "stomp" and x.damage < SPEC.damage and 1 or 0
+	end
+	return struck, count(l.moves, "stomp")
+end
+for _, dist in ipairs({ 10, 14, 20, 27 }) do
+	for _, lag in ipairs({ 0.05, 0.2, 0.35 }) do
+		for before = 0.1, 0.41, 0.05 do
+			local struck, blows = jump(lag, before, dist)
+			check(blows >= 2 and struck == 0, string.format("прыжок за %.2f с до кольца не спас: отставание %.2f, до удара %d", before, lag, dist))
+		end
+		local late, blows = jump(lag, -0.5, dist)
+		check(late >= blows - 1, string.format("прыжок после кольца спас: отставание %.2f, до удара %d", lag, dist))
+	end
 end
 print("бой ходячего города: всё верно")
