@@ -871,7 +871,8 @@ refreshPick = function()
 		-- В учебном бою ждём шага «Способность» (LessonSkill ставит TutorialUI): сначала лес и казна, а окно
 		-- поверх первых подсказок сбивает новичка (отчёт dot 245). Через шар его можно открыть и раньше.
 		local wait_ = player:GetAttribute("Lesson") == true and player:GetAttribute("LessonSkill") ~= true
-		if opened ~= "Q" and not XpShow.busy() and not wait_ then
+		-- лавка гоблина лежит выше этого окна: откроется, когда её закроют
+		if opened ~= "Q" and not XpShow.busy() and not wait_ and not player:GetAttribute("ShopOpen") then
 			openTarget("Q")
 		end
 	elseif opened and not targetOf(opened) then
@@ -900,7 +901,7 @@ refreshPick = function()
 end
 
 local function pressOrb()
-	if window.frame.Visible or player:GetAttribute("MatchSide") == nil or player:GetAttribute("ArmyChoosing") then
+	if window.frame.Visible or player:GetAttribute("MatchSide") == nil or player:GetAttribute("ArmyChoosing") or player:GetAttribute("ShopOpen") then
 		return
 	end
 	if pendingCount > 0 and #targets > 0 then
@@ -1538,6 +1539,7 @@ XpShow.on("reset", refreshPick)
 -- таймер фазы выбора: заголовок окна обновляется раз в полсекунды, пока фаза идёт
 workspace:GetAttributeChangedSignal("ClassPickUntil"):Connect(refreshPick)
 player:GetAttributeChangedSignal("ArmyChoosing"):Connect(refreshPick)
+player:GetAttributeChangedSignal("ShopOpen"):Connect(refreshPick)
 workspace:GetAttributeChangedSignal("MatchOver"):Connect(refreshPick)
 -- Герой погиб или начался новый ход: окно сворачивается в шар и не закрывает бой, выбор остаётся за игроком.
 -- Первую способность (выбор обязателен, идёт срок) не сворачиваем.
