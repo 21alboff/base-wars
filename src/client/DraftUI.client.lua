@@ -549,11 +549,13 @@ local friends = Friends.new({
 	end,
 })
 local playBots -- объявлено ниже
+local askedAt = -math.huge -- когда нажали «Найти бой», «Начать» или «Играть с ботом»: ответ сервера ещё в пути
 local modeSelect = ModeSelect.new(gui, {
 	Config = Config,
 	Modes = Modes,
 	onPick = function(modeId, difficulty)
 		sendRace()
+		askedAt = os.clock()
 		LobbyEvent:FireServer("mode", modeId, difficulty)
 	end,
 	onCancel = function()
@@ -576,6 +578,7 @@ local modeSelect = ModeSelect.new(gui, {
 	end,
 	onStart = function(difficulty)
 		sendRace()
+		askedAt = os.clock()
 		LobbyEvent:FireServer("start", difficulty)
 	end,
 	onReady = function(ready)
@@ -1239,7 +1242,11 @@ local function onZoneChanged(old, new)
 		end
 		-- вышел из круга: начатый там поиск отменяется (группу снимает только лидер)
 		local q = lobby.status == "queued" and lobby.mode
-		if lead and q and (q == old or (old == "bot" and q == "teambot")) then
+		-- только что нажал и сразу вышел: ответа ещё нет, о заявке клиент не знает, а на сервере она уже
+		-- есть — отменяем и её, иначе игрока вдруг унесёт в матч (отчёт dot 287)
+		local justAsked = os.clock() - askedAt < 5
+		askedAt = -math.huge
+		if lead and (justAsked or q and (q == old or (old == "bot" and q == "teambot"))) then
 			LobbyEvent:FireServer("cancel")
 			cancelling = true -- «остановлен» пишем только после ответа сервера: матч мог уже найтись (отчёт dot 124)
 			modeSelect:flash("Вы вышли из круга. Отменяем поиск…")
@@ -1273,6 +1280,7 @@ playBots = function(modeId, difficulty)
 		zoneMode = modeId
 	end
 	closedFor = nil
+	askedAt = os.clock()
 	if lobby.party then
 		LobbyEvent:FireServer("partyMode", modeId, difficulty)
 	else

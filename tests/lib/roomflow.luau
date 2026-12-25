@@ -523,6 +523,22 @@ SCENARIOS["искал соперника, сыграл с ботом"] = functio
 	check("старая заявка снята", status(b) == "queued")
 end
 
+SCENARIOS["нажал «Найти бой» и сразу вышел из круга"] = function()
+	startServer("lobby")
+	local a, b = enter(1), enter(2)
+	advance(2)
+	for _, args in ipairs({ { "mode", "duel" }, { "cancel" } }) do -- одно за другим, без паузы
+		for _, f in ipairs(remotes.Lobby.OnServerEvent.handlers) do
+			task.spawn(f, a, table.unpack(args))
+		end
+	end
+	advance(1)
+	check("заявка снята", status(a) == "idle")
+	say(b, "mode", "duel")
+	advance(3)
+	check("в матч не унесло", #moves == 0)
+end
+
 SCENARIOS["двое искали пару, сыграли против ботов"] = function()
 	startServer("lobby")
 	local a, b = enter(1), enter(2)
