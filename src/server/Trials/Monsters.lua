@@ -914,6 +914,29 @@ local function startAttack(m, now, hero)
 end
 
 -- hero — цель удара; heroes — все живые: удар по площади достаёт каждого, кто в ней стоит
+-- Прыжком волк на экране дотягивается до бегущего и секунду стоит впереди корня (CreepLife: REACH, SLIP_*). Меч касается
+-- волка, а до корня дальше предела, и удар пропадал. Поэтому место для удара по нему — ближнее из двух: корень или где
+-- волк виден. Урон и попадания самого волка считаются по-прежнему от корня
+local LEAP, LEAP_FROM, LEAP_LAG = 5, 5.5, 2 -- дальше не дотягивается; с какого расстояния; на экране волк отстаёт
+local LEAP_STAY, LEAP_BACK = 0.8, 8 -- стоит (с запасом на пинг), потом отходит к корню
+local function leapt(m, now, hero)
+	local d = flat(hero.root.Position - m.root.Position)
+	local len = math.clamp(d.Magnitude + (running(hero) and LEAP_LAG or 0) - LEAP_FROM * m.spec.scale, 0, LEAP)
+	m.leap = len > 0.1 and { at = now, from = m.root.Position, dir = d.Unit, len = len } or nil
+end
+function Monsters.hitPoint(m, from, now)
+	local pos, leap = m.root.Position, m.leap
+	if not leap then
+		return pos
+	end
+	local len = leap.len - math.max(0, now - leap.at - LEAP_STAY) * LEAP_BACK - math.max(0, flat(pos - leap.from):Dot(leap.dir))
+	if len <= 0 then
+		return pos
+	end
+	local seen = pos + leap.dir * len
+	return flat(seen - from).Magnitude < flat(pos - from).Magnitude and seen or pos
+end
+
 local function finishAttack(m, now, hero, heroes, api)
 	local spec = m.spec
 	local pos = m.root.Position
@@ -949,6 +972,9 @@ local function finishAttack(m, now, hero, heroes, api)
 		end
 		api.broadcast(m.model, strikePos, "slam")
 	else
+		if spec.look == "wolf" then
+			leapt(m, now, hero)
+		end
 		if (hero.root.Position - pos).Magnitude <= spec.range + 1.5 then
 			local leader = not spec.leader and leaderAlive(m)
 			local mult = leader and leader.spec.howlMult or 1

@@ -4626,6 +4626,21 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			M.think(wolf, wolf.windupUntil + 0.01, { hero("b", 2) }, api)
 			check("новый замах: укус достаётся тому, кто его видел", #hits == 1 and hits[1] == "b")
 			M.destroy(wolf)
+			do -- прыжком волк на экране вышел вперёд корня: меч достаёт туда, где он виден, а потом снова только до корня
+				local w = beast("Wolf")
+				t = os.clock() + 5
+				M.think(w, t, { hero("a", 2) }, api)
+				t = w.windupUntil + 0.01
+				M.think(w, t, { hero("a", 13) }, api)
+				local from, back = Vector3.new(13, 113, 1500), Vector3.new(-9, 113, 1500)
+				local function far(at, now)
+					return (at - M.hitPoint(w, at, now)) * Vector3.new(1, 0, 1)
+				end
+				local reach = require("Config").Hero.reach + require("Config").Hero.reachSlack
+				check("меч достаёт волка, который приземлился впереди корня", #hits == 0 and far(from, t + 0.3).Magnitude < 9 and far(from, t + 0.3).Magnitude > 7)
+				check("запас от прыжка проходит и сзади не мешает", far(from, t + 1.6).Magnitude > reach and math.abs(far(back, t + 0.3).Magnitude - 9) < 0.5)
+				M.destroy(w)
+			end
 			-- волк и герой, который 40 с ходит кругами радиусом 20: ходока волк иногда достаёт, спринт и рывок уводят
 			local function rounds(speed, dodge)
 				local w, t0 = beast("Wolf"), os.clock() + 50
