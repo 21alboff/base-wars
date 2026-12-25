@@ -378,6 +378,7 @@ local function push(m, velocity, duration)
 	lv.MaxForce = 1e6
 	lv.VectorVelocity = velocity
 	lv.Parent = m.root
+	m.shove = lv
 	task.delay(duration, function()
 		lv:Destroy()
 		att:Destroy()
@@ -799,7 +800,7 @@ local function prowl(m, now, hero, away, dist)
 	elseif now < m.retreatUntil then
 		local far = m.attacks % SERIES == 0
 		pace(m, far and FAR_SPEED or BACK_SPEED)
-		m.hum:MoveTo(inside(m, m.root.Position + turned(away, side * (far and FAR_TURN or BACK_TURN)) * 10))
+		m.hum:MoveTo(inside(m, m.root.Position + turned(m.retreat or away, side * (far and FAR_TURN or BACK_TURN)) * 10))
 	elseif now < m.nextAttack - 0.15 and dist < CIRCLE + 1 then
 		pace(m, CIRCLE_SPEED)
 		m.hum:MoveTo(inside(m, hero.root.Position + turned(away, side * SIDE_TURN) * CIRCLE))
@@ -951,6 +952,8 @@ local function finishAttack(m, now, hero, heroes, api)
 			m.backAt, m.retreatUntil = now + BITE_HOLD, now + (m.attacks % SERIES == 0 and FAR_UNTIL or BACK_UNTIL - 0.05)
 			m.arcUntil = m.retreatUntil + 0.8
 			m.side = -(m.side or 1)
+			local off = flat(pos - hero.root.Position)
+			m.retreat = off.Magnitude > 0.1 and off.Unit or nil -- отходит от того, кого кусал, даже если тот погиб или вышел
 		end
 	end
 end
@@ -992,6 +995,11 @@ function Monsters.think(m, now, heroes, api)
 	-- Провалился сквозь пол или вылетел за край арены: вернуть на место
 	if m.home and (pos.Y < m.floorY - 8 or m.center and flat(pos - m.center).Magnitude > m.leash + 6) then
 		m.dashUntil = nil
+		show(m, "DashUntil", nil)
+		if m.shove then -- толчок разбега живёт до своего срока и бросал кабана ещё раз, уже из дома
+			m.shove:Destroy()
+			m.shove = nil
+		end
 		clearTelegraph(m)
 		m.root.AssemblyLinearVelocity = Vector3.zero
 		m.model:PivotTo(CFrame.new(m.home + Vector3.new(0, 4, 0)))

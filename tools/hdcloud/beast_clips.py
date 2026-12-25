@@ -98,8 +98,8 @@ def frame(rig, clip, t, ref, scale, origin):
 
 
 CLIPS = {
-    "wolf": ("Wolf", 1.4, (0, 1.571, -0.143), {"Walk": 1, "Gallop": 1, "Attack": 0, "Idle_2_HeadLow": 1, "Idle_HitReact1": 0, "Idle_HitReact2": 0, "Gallop_Jump": 0, "Death": 0}),
-    "boar": ("Bull", 0.58, (0, 3.0, 0.0), {"Walk": 1, "Gallop": 1, "Attack_Headbutt": 0, "Idle_Headlow": 1, "Idle_HitReact1": 0, "Idle_HitReact2": 0, "Gallop_Jump": 0, "Death": 0}),
+    "wolf": ("Wolf", 1.4, (0, 1.571, -0.143), {"Walk": 1, "Gallop": 1}),
+    "boar": ("Bull", 0.58, (0, 3.0, 0.0), {"Walk": 1, "Gallop": 1}),
 }
 ORDER = ["Body", "Chest", "Hips", "Neck", "Head", "Tail", "TailTip", "FL", "FR", "BL", "BR"]
 

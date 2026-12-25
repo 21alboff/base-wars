@@ -63,7 +63,7 @@ end
 local creeps = {} -- [модель] = состояние
 
 -- Что не теряется, когда существо собирают заново: иначе удар показался бы дважды, а шаг дёрнулся
-local KEEP = { "phase", "seed", "lastPos", "lastAt", "speed", "look", "popped", "seenWindup", "seenStrike", "gored", "strikes", "attacks", "yaw", "spin", "view" }
+local KEEP = { "phase", "seed", "lastPos", "lastAt", "speed", "look", "popped", "seenWindup", "seenStrike", "gored", "strikes", "attacks", "yaw", "spin", "view", "slip" }
 
 -- Состояние существа по тем деталям, что уже приехали. Приедет ещё одна — track соберёт его заново
 local function build(model)
@@ -268,6 +268,14 @@ local function nearestCharacter(pos)
 	return best
 end
 
+-- То же раз за обновление существа: поворот, поза и шея спрашивают об одном
+local function heroNear(st)
+	if st.heroAt == nil or st.heroAt ~= st.lastAt then
+		st.heroAt, st.hero = st.lastAt or 0, nearestCharacter(st.root.Position)
+	end
+	return st.hero
+end
+
 ------------------------------------------------------------------
 -- Куда существо развёрнуто на экране
 ------------------------------------------------------------------
@@ -275,9 +283,45 @@ end
 -- картинка стоит в месте корня, а смотрит сама: волк у героя держит его в поле зрения, отскакивает и кружит лицом к
 -- нему, и все поворачиваются с разгоном, а не рывком. Корень, удары и попадания остаются за сервером.
 local FACE_FAR = 17 -- дальше волк бежит туда, куда бежит
+local REACH, REACH_FROM = 5, 5.5 -- дотягивание укуса и расстояние до героя, с которого достаёт и так
 local FACE_LOCK = 0.26 -- в самом броске не доворачивает
 local function wrapped(a)
 	return (a + math.pi) % (2 * math.pi) - math.pi
+end
+-- Дотянулся прыжком — там и приземлился. Картинка остаётся впереди корня (slip) и возвращается к нему шагом: раньше
+-- дотягивание гасло само, и волка за кадр утаскивало назад на 4 студа
+local SLIP_BACK, SLIP_STAY = 8, 0.5 -- скорость, с которой отходит, и сколько после укуса стоит на месте
+local function land(st)
+	local by = CFrame.Angles(0, st.yaw, 0) * Vector3.new(0, 0, -st.reach)
+	st.slip = (st.slip or Vector3.zero) + by
+	for name, p in pairs(st.pose) do
+		if name == "Body" or string.sub(name, 1, 3) == "Paw" then
+			p[3] += st.reach
+		end
+	end
+	st.reach = 0
+	local g = st.gait
+	if g then
+		g.was += by
+		for _, p in pairs(g.paw) do
+			p.plant = p.plant and p.plant + by
+		end
+	end
+end
+local function slide(st, since, dt)
+	local far = st.slip.Magnitude
+	local pos = st.root.Position
+	local ran = st.slipAt and (pos - st.slipAt) / max(dt, 1e-3) or Vector3.zero
+	st.slipAt = pos
+	if far < 0.03 or far > 14 or ran.Magnitude > 60 then
+		st.slip, st.slipAt, st.slipV = nil, nil, nil
+		return
+	end
+	local v = ran:Dot(st.slip.Unit) -- плюс — корень сам догоняет картинку
+	st.slipV = (st.slipV or 0) + (v - (st.slipV or 0)) * min(1, dt * 10)
+	v = min(v, st.slipV) -- корень встал — догонять нечем
+	local back = v > 0 and max(since > SLIP_STAY and SLIP_BACK or 0, v * 0.8) or since > SLIP_STAY and max(1.5, SLIP_BACK + v) or 0
+	st.slip *= 1 - min(1, min(back, far * 6) * dt / far)
 end
 local function face(st, srv, dt)
 	local cf = st.root.CFrame
@@ -285,14 +329,23 @@ local function face(st, srv, dt)
 	local want, stiff = math.atan2(-look.X, -look.Z), st.giant and 9 or 15
 	local turn = 40 -- предел скорости поворота, рад/с
 	if not st.giant and not st.boar then
-		local hero = nearestCharacter(cf.Position)
-		local d = hero and hero.Position - cf.Position
+		local hero = heroNear(st)
+		if st.slip then
+			slide(st, srv - (attr(st.model, "StrikeAt") or 0), dt)
+		end
+		local d = hero and hero.Position - cf.Position - (st.slip or Vector3.zero)
 		local far = d and Vector3.new(d.X, 0, d.Z).Magnitude or math.huge
 		st.near = far < FACE_FAR
+		st.reachTo = 0
 		if st.near and far > 1.2 then
 			local wAt, sAt = attr(st.model, "WindupAt"), attr(st.model, "StrikeAt")
 			local since = sAt and srv - sAt or 9
 			local to = math.atan2(-d.X, -d.Z)
+			-- На экране волк отстаёт от сервера, а свой герой чуть впереди: на бегу укус приходил бы за несколько студов до
+			-- пасти. Видимый прыжок дотягивается до героя, не дальше REACH: мимо — так и видно, что мимо
+			local len = attr(st.model, "WindupLen") or 1
+			local bites = since < 0.3 or wAt and srv - wAt > len - 0.12
+			st.reachTo = bites and clamp(far - REACH_FROM * st.scale, 0, REACH) or 0
 			if since < FACE_LOCK and st.yaw then
 				want = st.yaw
 			elseif since < 0.78 or wAt and (srv - wAt > 0.35 or st.speed < 6 * st.scale) then
@@ -312,7 +365,7 @@ local function face(st, srv, dt)
 		-- кабан и великан пятятся от героя, не показывая спину; замах и удар смотрят туда, куда бьёт сервер
 		local sAt, dash = attr(st.model, "StrikeAt"), attr(st.model, "DashUntil") or 0
 		local hero = srv - (sAt or 0) > 0.8 and srv > dash + (st.boar and 0.6 or 0.9)
-			and (attr(st.model, "StunUntil") or 0) < srv and nearestCharacter(cf.Position)
+			and (attr(st.model, "StunUntil") or 0) < srv and heroNear(st)
 		local d = hero and hero.Position - cf.Position
 		if d and Vector3.new(d.X, 0, d.Z).Magnitude < (st.boar and 20 or 14) then
 			local to = math.atan2(-d.X, -d.Z)
@@ -332,6 +385,9 @@ local function face(st, srv, dt)
 	if st.boar and attr(st.model, "WindupAt") then
 		turn = 8
 	end
+	if st.reachTo == 0 and (st.reach or 0) > 0.05 and st.yaw then
+		land(st)
+	end
 	if not st.yaw or st.dashing or dt > 0.2 then
 		st.yaw, st.spin = want, 0
 	else
@@ -346,10 +402,10 @@ local function face(st, srv, dt)
 		st.yaw = wrapped(st.yaw)
 	end
 	if st.boar then
-		local hero = nearestCharacter(cf.Position)
+		local hero = heroNear(st)
 		st.near = hero ~= nil and not st.dashing and srv - (attr(st.model, "DashUntil") or 0) > 0.9
 	end
-	st.view = CFrame.new(cf.Position) * CFrame.Angles(0, st.yaw, 0)
+	st.view = CFrame.new(cf.Position + (st.slip or Vector3.zero)) * CFrame.Angles(0, st.yaw, 0)
 end
 
 ------------------------------------------------------------------
@@ -357,7 +413,7 @@ end
 ------------------------------------------------------------------
 -- сами движения — в BeastPose
 local function poseBeast(st, now, srv, dt)
-	local ch, yaw = nearestCharacter(st.root.Position), nil
+	local ch, yaw = heroNear(st), nil
 	if ch then
 		local d = st.view:VectorToObjectSpace(ch.Position - st.root.Position)
 		yaw = math.atan2(-d.X, -d.Z)
@@ -379,7 +435,7 @@ local function poseGiant(st, now, srv, dt)
 	local breath = sin(now * 1.3 + st.seed)
 	-- герой рядом: великан не стоит истуканом, а переминается, поводит плечами и примеривается к удару
 	local busy = attr(m, "WindupAt") or srv - (attr(m, "StrikeAt") or 0) < 1 or (attr(m, "ExposedUntil") or 0) > srv or (attr(m, "StunUntil") or 0) > srv
-	st.guard = (st.guard or 0) + ((not busy and nearestCharacter(st.root.Position) and 1 or 0) - (st.guard or 0)) * min(1, dt * 5)
+	st.guard = (st.guard or 0) + ((not busy and heroNear(st) and 1 or 0) - (st.guard or 0)) * min(1, dt * 5)
 	local g, sway, beat = st.guard, sin(now * 2.3 + st.seed), max(0, sin(now * 4.6 + st.seed * 2))
 	B[1] += sway * 0.22 * g * idle
 	B[2] -= (0.12 + 0.10 * beat) * g
@@ -404,7 +460,7 @@ local function poseGiant(st, now, srv, dt)
 	AL[6] -= (0.08 + breath * 0.04) * idle
 	AR[6] += (0.08 + breath * 0.04) * idle
 	if idle > 0.3 then
-		local ch = nearestCharacter(st.root.Position)
+		local ch = heroNear(st)
 		local d = ch and st.view:VectorToObjectSpace(ch.Position - st.root.Position)
 		local yaw = d and math.atan2(-d.X, -d.Z) or sin(now * 0.3 + st.seed) * 0.35
 		st.look += (clamp(yaw, -0.6, 0.6) - st.look) * min(1, dt * 2)
@@ -812,7 +868,10 @@ local function apply(st, now, dt, dead, far)
 	if bend then
 		body = bend * body
 	end
-	local turn = st.root.CFrame:ToObjectSpace(st.view).Rotation -- сустав тела считает от корня, а поза — от st.view
+	local turn = st.root.CFrame:ToObjectSpace(st.view) -- сустав тела считает от корня, а поза — от st.view
+	if not st.slip then
+		turn = turn.Rotation
+	end
 	if not st.giant then
 		local function under(leg)
 			return st.grounded and st.under[leg]

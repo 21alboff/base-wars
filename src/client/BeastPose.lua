@@ -119,21 +119,6 @@ local function foot(clip, u, leg)
 	end
 	return v(0), v(1), v(2), v(3), v(4) + HOCK * v(2)
 end
--- Клип целиком: удар, рывок, вздрагивание
-local function run(clip, u, w, mirror, want, s)
-	spine(clip, u, w, function(name)
-		return want(name)
-	end, s)
-	for leg in pairs(LEG_AT) do
-		local x, y, z, pitch, hock = foot(clip, u, leg)
-		local p = want("Paw" .. (mirror and (string.sub(leg, 1, 1) .. (string.sub(leg, 2) == "L" and "R" or "L")) or leg))
-		p[1] += (mirror and -x or x) * w * s
-		p[2] += y * w * s
-		p[3] += z * w * s
-		p[5] += pitch * w
-		p[6] += hock * w
-	end
-end
 
 ------------------------------------------------------------------
 -- Дорожки поз
@@ -719,7 +704,8 @@ function Beast.pose(st, now, srv, dt, want, yaw)
 			-- на Арене сервер ведёт его назад, и картинка прыгает вместе с ним. В лагере волк сразу идёт на героя:
 			-- остаток движения гаснет
 			local forth = st.gait and max(0, -st.gait.v.Z) / (8 * s) or 0
-			play(tr, age, (age > 0.3 and 1 - min(1, forth) or 1) * (1 - pain), n % 4 >= 2, want, s)
+			st.forth = age > 0.3 and (st.forth or 0) + (min(1, forth) - (st.forth or 0)) * min(1, dt * 4) or 0 -- гаснет, а не обрывается
+			play(tr, age, (1 - st.forth) * (1 - pain), n % 4 >= 2, want, s)
 			if s > 1 then -- крупному волку до героя ближе: бросок короче, чтобы не пролетал насквозь
 				B[3] /= s * s
 				for _, p in pairs(paw) do
@@ -728,6 +714,16 @@ function Beast.pose(st, now, srv, dt, want, yaw)
 			end
 			st.still = age < 0.78 and st.speed < 7 * s
 			st.quick = age < 0.8
+		end
+	end
+
+	-- Дотягивается до бегущего (reachTo ставит CreepLife): тело и лапы сдвигаются вместе
+	local reach = st.reachTo or 0
+	st.reach = (st.reach or 0) + (reach - (st.reach or 0)) * min(1, dt * (reach > (st.reach or 0) and 22 or 7))
+	if st.reach > 0.02 then
+		B[3] -= st.reach
+		for _, p in pairs(paw) do
+			p[3] -= st.reach
 		end
 	end
 
@@ -952,19 +948,26 @@ function Beast.solve(st, body, slope, ground, set)
 			local ky, kz = -cos(thigh) * a, -sin(thigh) * a
 			local shin = lean(-cos(to2) * reach - ky, -sin(to2) * reach - kz)
 			local r2, r3 = wrap(shin - lean(kb.Y, kb.Z)), wrap(low - lean(kc.Y, kc.Z))
-			local own = side * CFrame.new(0, -cos(to2) * slide, -sin(to2) * slide) * CFrame.Angles(r1, 0, 0)
-			set("Leg" .. n, own, frameOf("Leg" .. n, g * CFrame.new(hip) * own * CFrame.new(-hip)))
-			set("Shin" .. n, CFrame.Angles(wrap(r2 - r1), 0, 0))
-			local bend = wrap(r3 - r2) -- пясть дальше живого сустава не складывается: на стыке бега и замаха её выворачивало к плечу
+			local bend, up = wrap(r3 - r2), 0 -- пясть дальше живого сустава не складывается: на стыке бега и замаха её выворачивало к плечу
 			local most = leg.front and 1.75 or 1.3
 			if abs(bend) > most then
 				bend = clamp(bend, -most, most)
 				r3 = r2 + bend
+				-- стопа уже не там, куда звали: чтобы не ушла в пол, верх лапы приподнимается
+				local at = lean(kc.Y, kc.Z) + r3
+				up = clamp(e.Y + cos(to2) * slide - (ky - cos(shin) * b - cos(at) * c), 0, 0.4 * s)
 			end
-			set("Hock" .. n, CFrame.Angles(bend, 0, 0))
 			-- стопа на земле лежит по склону, в воздухе свисает и подгибается
-			local flat = slope - r3 - pitch
-			set("Paw" .. n, CFrame.Angles(clamp(flat * (1 - 0.65 * air) + p[5], -1.4, 1.4), 0, 0))
+			local toe = clamp((slope - r3 - pitch) * (1 - 0.65 * air) + p[5], -1.4, 1.4)
+			if under then -- пальцы свисают круче, чем стопа поднята: иначе уходят в пол
+				local high = to.Y - (foot.Y + under - math.tan(slope) * (to.Z - foot.Z))
+				up = clamp(up + 0.42 * s * max(0, -sin(toe + r3 + pitch - slope)) - high, up, 0.4 * s)
+			end
+			local own = side * CFrame.new(0, up - cos(to2) * slide, -sin(to2) * slide) * CFrame.Angles(r1, 0, 0)
+			set("Leg" .. n, own, frameOf("Leg" .. n, g * CFrame.new(hip) * own * CFrame.new(-hip)))
+			set("Shin" .. n, CFrame.Angles(wrap(r2 - r1), 0, 0))
+			set("Hock" .. n, CFrame.Angles(bend, 0, 0))
+			set("Paw" .. n, CFrame.Angles(toe, 0, 0))
 		else
 			local own = side * CFrame.new(V3(0, -cos(aim), -sin(aim)) * clamp(far - math.sqrt(d0.Y ^ 2 + d0.Z ^ 2), -1.1 * s, 0.4 * s))
 				* CFrame.Angles(wrap(aim - lean(d0.Y, d0.Z)), 0, 0)
