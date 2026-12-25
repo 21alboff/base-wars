@@ -73,6 +73,7 @@ local title = make("TextLabel", {
 }, panel)
 
 local sub = make("TextLabel", {
+	Name = "Sub",
 	BackgroundTransparency = 1,
 	Position = UDim2.new(0, 10, 0, 26),
 	Size = UDim2.new(1, -20, 0, 17),
@@ -196,6 +197,7 @@ local levelText = make("TextLabel", {
 }, timerFrame)
 
 local tipText = make("TextLabel", {
+	Name = "Tip",
 	AnchorPoint = Vector2.new(0.5, 1),
 	Position = UDim2.new(0.5, 0, 1, -24), -- внизу, под героем: вверху стоит босс, и подсказка ложилась прямо на него
 	TextYAlignment = Enum.TextYAlignment.Bottom,
@@ -214,6 +216,7 @@ local tipText = make("TextLabel", {
 -- Итог боя (по центру экрана)
 ------------------------------------------------------------------
 local resultFrame = make("Frame", {
+	Name = "Result",
 	AnchorPoint = Vector2.new(0.5, 0.5),
 	Position = UDim2.fromScale(0.5, 0.38),
 	Size = UDim2.new(0, 420, 0, 150),
@@ -243,7 +246,7 @@ local function placeResult()
 	local phone = TrialBosses.phoneTop(camera and camera.ViewportSize, GuiService:GetGuiInset().Y) ~= nil -- справа кнопка «Удар»
 	local _, breaks = string.gsub(resultText.Text, "\n", "")
 	resultFrame.AnchorPoint = Vector2.new(late and 1 or 0.5, 0.5)
-	resultFrame.Position = late and UDim2.new(1, -12, 0.38, 0) or UDim2.fromScale(0.5, 0.38)
+	resultFrame.Position = late and UDim2.new(1, -12, 0.38, 0) or phone and UDim2.new(0.5, 0, 0, 6 + PANEL_H + 8 + 65) or UDim2.fromScale(0.5, 0.38) -- ниже кнопок панели
 	resultFrame.Size = late and UDim2.new(0, math.min(230, w * 0.28), 0, 34 + breaks * 24) or UDim2.new(0, math.min(420, phone and w * 0.5 or w - 40), 0, phone and 130 or 150)
 	resultText.TextSize = late and 13 or phone and 16 or 20
 end
@@ -446,6 +449,7 @@ local function showTip(text)
 	end)
 end
 
+local fallen = nil -- товарищ, который только что выбыл
 StateEvent.OnClientEvent:Connect(function(state)
 	if typeof(state) ~= "table" then
 		return
@@ -461,6 +465,19 @@ StateEvent.OnClientEvent:Connect(function(state)
 	barFill.Size = UDim2.fromScale(state.maxed and 1 or math.clamp(state.progress or 0, 0, 1), 1)
 	local wasRun = run
 	run = state.run
+	if run then -- в бою бьём силой группы, а не своей
+		local up, was = 0, {}
+		for _, m in ipairs(wasRun and wasRun.level == run.level and wasRun.group or {}) do
+			was[m.id] = m.alive
+		end
+		for _, m in ipairs(run.group or {}) do
+			up += m.alive and 1 or 0
+			if was[m.id] and not m.alive and m.id ~= player.UserId then
+				fallen = m.name
+			end
+		end
+		sub.Text = string.format("Урон %d", run.damage or state.damage or 0) .. (#(run.group or {}) > 1 and string.format(" · В строю %d из %d", up, #run.group) or "")
+	end
 	pad = state.pad
 	if pad then
 		pad.reached = state.reached
@@ -491,6 +508,10 @@ StateEvent.OnClientEvent:Connect(function(state)
 			showTip(run.weakest and string.format("%s\nСила группы по самому слабому: %s", run.tip, run.weakest) or run.tip)
 		end
 	end
+	if fallen and run then
+		showTip(fallen .. " выбывает из боя")
+	end
+	fallen = nil
 	if state.result then
 		tipText.Visible = tipText.Visible and state.result.late == true
 		showResult(state.result)
