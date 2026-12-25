@@ -48,7 +48,8 @@ end
 
 -- Картинка и затемнение идут под вырез экрана, буквы и кнопки остаются в безопасной части
 local back = make("ScreenGui", { Name = "IntroBack", ResetOnSpawn = false, DisplayOrder = 60, Enabled = false,
-	IgnoreGuiInset = true, ScreenInsets = Enum.ScreenInsets.None }, playerGui)
+	IgnoreGuiInset = true }, playerGui)
+back.ScreenInsets = Enum.ScreenInsets.None -- после IgnoreGuiInset: тот меняет и это свойство, а порядок в make случайный
 local front = make("ScreenGui", { Name = "IntroUI", ResetOnSpawn = false, DisplayOrder = 61, Enabled = false,
 	IgnoreGuiInset = true, ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets }, playerGui)
 
