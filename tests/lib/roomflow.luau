@@ -539,6 +539,34 @@ SCENARIOS["нажал «Найти бой» и сразу вышел из кру
 	check("в матч не унесло", #moves == 0)
 end
 
+SCENARIOS["вышел, снова начал и снова вышел за миг"] = function()
+	startServer("lobby")
+	local a, b = enter(1), enter(2)
+	advance(2)
+	local function send(...)
+		for _, f in ipairs(remotes.Lobby.OnServerEvent.handlers) do
+			task.spawn(f, a, ...)
+		end
+	end
+	send("mode", "duel")
+	advance(0.2)
+	send("cancel")
+	advance(0.15)
+	send("mode", "duel")
+	check("вторая заявка принята", status(a) == "queued")
+	advance(0.05)
+	send("cancel") -- через 0,2 с после первой отмены
+	check("вторая отмена снимает заявку сразу", status(a) == "idle")
+	local before = #__FIRED
+	for _ = 1, 10 do
+		send("cancel")
+	end
+	check("пустые отмены подряд остаются без ответа", #__FIRED == before)
+	say(b, "mode", "duel")
+	advance(3)
+	check("в матч не унесло", #moves == 0)
+end
+
 SCENARIOS["двое искали пару, сыграли против ботов"] = function()
 	startServer("lobby")
 	local a, b = enter(1), enter(2)
