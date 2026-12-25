@@ -862,8 +862,8 @@ function Beast.settle(st, body, slope, ground)
 	return CFrame.new(0, min(rise, 1.6 * s), 0) * body
 end
 
--- Нижние точки волчьего хвоста в покое: первая на самом хвосте, остальные на кончике
-local TAIL = { V3(0, -1.45, 2.4), V3(0, -1.55, 3.0), V3(0, -1.15, 3.7) }
+-- Нижние точки волчьего хвоста в покое: первые две на самом хвосте, остальные на кончике
+local TAIL = { V3(0, -1.38, 2.2), V3(0, -1.56, 2.6), V3(0, -1.54, 2.8), V3(0, -1.55, 3.19), V3(0, -1.27, 3.6), V3(0, -0.86, 3.75) }
 
 -- body — место тела в осях корня; ground(name) — земля под лапой относительно подошвы в покое (nil — не знаем).
 -- set(имя, own, whole): own — поворот от старшей кости, whole — он же от тела (для сустава и старой модели).
@@ -925,7 +925,7 @@ function Beast.solve(st, body, slope, ground, set)
 		local a, b, floor = sk.at.Tail * s, sk.at.TailTip * s, st.knees and (ground("BL") or ground("BR"))
 		if floor then
 			local rear = body * girdle.Hips
-			local base = (sk.at.PawBL.Y - 0.25) * s + floor
+			local base = (sk.at.PawBL.Y - 0.20) * s + floor -- подошва на 0.28 ниже сустава, остальное запас
 			-- свисающий отвесно сначала отводится назад: иначе он поднимался бы под брюхо
 			local hang = rear * about(a, tail) * b - rear * a
 			local up = clamp(math.atan2(-hang.Y, hang.Z) - 0.9, 0, 1.4)
@@ -934,7 +934,7 @@ function Beast.solve(st, body, slope, ground, set)
 				local deep, far = 0, 1
 				local last = whole * about(b, CFrame.Angles(-up * 0.4, 0, 0) * tip)
 				for i, low in ipairs(TAIL) do
-					local at = (i == 1 and whole or last) * (low * s)
+					local at = (i <= 2 and whole or last) * (low * s)
 					local d = base - math.tan(slope) * (at.Z - sk.at.PawBL.Z * s) - at.Y
 					if d > deep then
 						deep, far = d, max(1.2 * s, abs(at.Z - (rear * a).Z))
