@@ -1,4 +1,4 @@
-"""Десять тем боссов Арены. Мелодии свои, у каждого босса свой жанр; удары стоят на тех же долях, что движения сценки.
+"""Темы боссов Арены. Мелодии свои, у каждого босса свой жанр; удары стоят на тех же долях, что движения сценки.
 
 Запуск: python3 tools/music/boss_themes.py ПАПКА [wolf king …]
 Доли считаются от выхода из ворот. Числа темпа и долей — те же, что в TrialBosses.Own (walk, title, stop, steps, shout, loop)
@@ -864,7 +864,79 @@ def king():
     return s
 
 
-THEMES = {"wolf": wolf, "pair": pair, "boar": boar, "pack": pack, "golem": golem, "troll": troll, "boars": boars, "council": council, "funk": funk, "king": king}
+# --- Медный робот: заводная ярмарка. Шарманка и туба, поверх лязг железа и тяжёлая гитара ------------------------------
+def robot():
+    s = Song(120, 28, 64, hall=1.3, seed=7)
+    d = s.part("drums", 0, drums=True, level=0.75, room=0.18)
+    clank = s.part("clank", 113, level=0.6, pan=84, room=0.45)  # железо о железо
+    tick = s.part("tick", 115, level=0.4, pan=44, room=0.2)  # шестерёнки
+    tuba = s.part("tuba", 58, level=0.7, room=0.12)
+    gt = s.part("guitar", 30, level=0.55, pan=30, room=0.1, fx="amp")
+    org = s.part("barrel", 20, level=0.95, pan=70, room=0.35)
+    pic = s.part("piccolo", 72, level=0.6, pan=52, room=0.4)
+    box = s.part("box", 10, level=0.6, pan=90, room=0.5)
+    bone = s.part("bone", 57, level=0.75, pan=50, room=0.3)
+    ch = s.part("choir", 52, level=0.4, room=0.45)
+    bell = s.part("bell", 14, level=0.55, room=0.6)
+
+    def low(b, text, v=108):
+        tuba.line(b, text, v); gt.line(b, text, v)
+
+    # выход: катится шаром, железо громыхает на каждом обороте (оборот — две доли), шарманка раскручивается
+    d.roll(0, 7.5, TOMS[3], 0.25, 104, 56)
+    for b in range(0, 8, 2):
+        tuba.note(b, "G1", 0.7, 112); tuba.note(b + 1, "D2", 0.7, 100); d.note(b, KICK, 0.1, 116); clank.note(b + 1, "G4", 0.5, 104)
+    org.line(0, "G4:.5. Bb4:.5. D5:.5. Bb4:.5. G4:.5. Bb4:.5. D5:.5. F#5:.5.", 80)
+    org.line(4, "G4:.25 Bb4:.25 D5:.25 Bb4:.25 G4:.25 Bb4:.25 D5:.25 F#5:.25 G5:.25 F#5:.25 F5:.25 E5:.25 Eb5:.25 D5:.25 C#5:.25 C5:.25", 94)
+    # качается, как неваляшка, и на 10 выскакивают ноги
+    org.line(8, "Bb4:.5~ A4:.5~ Bb4:.25 A4:.25", 84); box.line(8, "D6:.5 C#6:.5 D6:.5", 80)
+    accent(d, 10, 116); low(10, "G1:.8>", 118); clank.note(10, "G5", 1, 118, exact=True)
+    # руки: пила 11, молот 11,5, шланг 12, ковш 12,5 — лязг и нота выше прежней
+    for b, n, c in ((11, "D4", "C6"), (11.5, "F#4", "D6"), (12, "A4", "E6"), (12.5, "C5", "F#6")):
+        d.note(b, SNARE, 0.1, 112, exact=True); d.note(b, KICK, 0.1, 108, exact=True); clank.note(b, c, 0.4, 118, exact=True)
+        bone.line(b, n + ":.35.", 108); org.line(b, n + ":.4.", 104, 12)
+    # копит пар с 13 и на 15 просыпается
+    d.roll(13, 2, SHAKER, 0.125, 40, 122); d.roll(13.5, 1.5, SNARE, 0.125, 34, 120); pic.line(13, "D6:.5 Eb6:.5 F6:.5 F#6:.5", 92); low(13, "D2:.5 Eb2:.5 E2:.5 F#2:.5", 104)
+    accent(d, 15, 127); low(15, "G1:.9!", 126); clank.note(15, "G5", 1, 124, exact=True); bell.note(15, "G2", 4, 122, exact=True); org.hit(15, "Gm", 0.8, 112, 4); bone.hit(15, "Gm", 0.8, 116, 3)
+    # имя на 16: музыкальная шкатулка подмигивает, с 18 он пританцовывает
+    box.line(16, "G5:.5 Bb5:.5 D6:.5 G6:.5", 100); clank.note(17, "E6", 0.4, 92, exact=True); org.line(17.5, "D5:.5~", 84)
+    hook = "G5:.5. G5:.25 F#5:.25 G5:.5. Bb5:.5. A5:.5. F#5:.5. D5:1~"
+    org.line(18, hook, 104); pic.line(18, hook, 84, 12); bone.line(18, "G3:1. D4:1. D4:1. F#4:1>", 100)
+    d.beatbox(18, 1, 0.5, KICK="x.x.x.x.", SNARE=".x.x.x.x"); low(18, "G1:.5. G2:.5. D2:.5. G2:.5. A1:.5. F#2:.5. D2:1", 108)
+    # с 22 до 24 щурится: свист и дрожь
+    d.roll(22, 2, OPEN, 0.125, 116, 60); accent(d, 22, 118); pic.line(22, "D6:1.9~>", 104); low(22, "Eb2:1 D2:1>", 116); ch.hit(22, "Eb", 1.8, 92, 3)
+    d.roll(24, 2, SNARE, 0.125, 40, 122); org.line(24, "D5:.25 Eb5:.25 E5:.25 F5:.25 F#5:.25 G5:.25 G#5:.25 A5:.25", 104); low(24, "D2:.5 D2:.5 F#2:.5 A2:.5", 114)
+    accent(d, 26, 127); low(26, "G1:1.8!", 126); org.hit(26, "Gm", 1.8, 112, 4); bone.hit(26, "Gm", 1.8, 118, 3); bell.note(26, "G2", 4, 126); clank.note(26, "G5", 1, 124, exact=True)
+
+    def fight(o):
+        prog = "Gm Gm D7 Gm Cm Gm D7 D7 Gm Gm D7 Gm Eb Cm D7 Gm".split()
+        lo = {"Gm": ("G1", "D2"), "D7": ("D2", "A1"), "Cm": ("C2", "G1"), "Eb": ("Eb2", "Bb1")}
+        for i, c in enumerate(prog):  # ум-па: туба на раз, гитара и малый на два
+            b = o + i * 4
+            r, f = lo[c]
+            tuba.line(b, "%s:1. %s:1. %s:1. %s:1." % (r, f, r, f), 104)
+            gt.line(b, "%s:.5. %s:.25 %s:.25 %s:.5. %s:.5. %s:.5. %s:.25 %s:.25 %s:1." % (r, r, r, f, r, r, r, r, f), 96)
+            for k in (0.5, 1.5, 2.5, 3.5):
+                bone.hit(b + k, c, 0.22, 74, 3)
+            d.beatbox(b, 1, 0.25, KICK="x...x..ox...x.o.", SNARE="..x...x...x...xo" if i % 4 != 3 else "..x...x.ooxoxxxx", HH="o.x.o.x.o.x.o.x.")
+            tick.line(b, "C5:.25 G5:.25 C5:.25 C5:.25 " * 4, 58)
+            clank.note(b + 3, "C6" if i % 2 else "G5", 0.4, 88)
+        d.note(o, CRASH, 0.1, 104); d.note(o + 32, CRASH2, 0.1, 104)
+        tune = "G5:.5. G5:.25 F#5:.25 G5:.5. Bb5:.5. A5:.5. F#5:.5. D5:1 G5:.5. A5:.5. Bb5:.5. D6:.5. C6:1~ Bb5:.5. G5:.5. F#5:.75 G5:.25 A5:.5. C6:.5. Bb5:.5. A5:.5. G5:.5. F#5:.5. G5:2~ D5:1 -:1"
+        org.line(o, tune, 100)
+        org.line(o + 16, "C5:.5. Eb5:.5. G5:.5. C6:.5. Bb5:1 G5:1 Bb5:.5. A5:.5. G5:.5. D5:.5. G5:2~ F#5:.5. A5:.5. C6:.5. A5:.5. D6:1 C6:1 Bb5:.25 A5:.25 G5:.25 F#5:.25 E5:.25 D5:.25 C5:.25 A4:.25 D5:1. -:1", 98)
+        org.line(o + 32, tune, 92); pic.line(o + 32, tune, 84, 12)
+        for p, up, v in ((org, 0, 100), (pic, 12, 74)):
+            p.line(o + 48, "Eb5:1 G5:1 Bb5:1 G5:1 C6:1 Bb5:.5 Ab5:.5 G5:1 Eb5:1 D5:.5. F#5:.5. A5:.5. C6:.5. Eb6:1 D6:1 G5:.5. D5:.5. Bb4:.5. D5:.5. G5:1.5 -:.5", v, up)
+        bone.line(o + 32, "G3:1.5~ D4:.5 Bb3:1 A3:1 G3:1.5~ Bb3:.5 D4:2>", 92)
+        box.line(o + 14, "G6:.25 D6:.25 Bb5:.25 D6:.25 G6:.5 -:.5", 84); box.line(o + 30, "D6:.25 F#6:.25 A6:.25 F#6:.25 D6:.5 -:.5", 84)
+        for b, c in ((48, "Eb"), (52, "Cm"), (56, "D7"), (60, "Gm")):
+            ch.hit(o + b, c, 3.8, 78, 3)
+    s.fight(fight)
+    return s
+
+
+THEMES = {"wolf": wolf, "pair": pair, "boar": boar, "pack": pack, "golem": golem, "troll": troll, "boars": boars, "council": council, "funk": funk, "king": king, "robot": robot}
 
 if __name__ == "__main__":
     out = sys.argv[1]

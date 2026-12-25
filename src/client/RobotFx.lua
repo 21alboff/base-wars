@@ -12,6 +12,9 @@ local RobotFx = {}
 local rgb = Color3.fromRGB
 local STEAM, HOT, LAVA, SPARK = rgb(236, 232, 224), rgb(255, 236, 190), rgb(255, 104, 20), rgb(255, 190, 90)
 local FAR = 110 -- дальше этого от камеры мелочь не рисуем
+-- Сценка выхода, клип Unpack: { секунда, откуда вылетают искры } — ноги, пила, молот, шланг, ковш
+local POPS = { { 1.0, Vector3.new(0, 1.6, -1.5) }, { 1.5, Vector3.new(4.2, 7.6, 0) }, { 1.75, Vector3.new(-4.2, 7.6, 0) }, { 2.0, Vector3.new(4.2, 4.8, 0) }, { 2.25, Vector3.new(-4.2, 4.8, 0) } }
+local BUILD, WAKE = 2.6, 3.5 -- копит пар и просыпается
 local PIPES = { Vector3.new(-2.6, 10.8, 1.9), Vector3.new(2.6, 10.8, 1.9) }
 
 ------------------------------------------------------------------
@@ -27,7 +30,9 @@ function RobotFx.face(st, srv, name, t)
 		local ago = type(at) == "number" and srv - at
 		return ago and ago >= 0 and ago < len and ago or nil
 	end
-	if name == "Death" then
+	if name == "Roll" or name == "Unpack" then
+		return nil -- на выходе лицо в самом клипе
+	elseif name == "Death" then
 		return "FaceDeath", t, 0.05
 	elseif name == "Rage" then
 		return "FaceRage", t, 0.1
@@ -126,7 +131,46 @@ local function sound(name, p, pitch)
 	Bank.at(name, p, { near = 30, life = 1.6, fade = 0.2, pitch = pitch, important = true })
 end
 
--- Каждый кадр: пила, пар и всё, что началось с прошлого кадра. На выходе из ворот (нет st.model) крутится только пила
+-- Выход из ворот: шар катится в пыли и искрах, потом из него с лязгом выскакивают ноги и руки, пар копится и вырывается
+local function stage(st, srv)
+	local at, t = st.ground, st.shownAt
+	if st.shown == "Roll" then
+		if srv >= (st.puffAt or 0) then
+			st.puffAt = srv + 0.06
+			Fx.puffs({ at = at * Vector3.new(Fx.rand(-2, 2), 0.6, 2.5), color = rgb(206, 176, 132), count = 2, size = 3, speed = 5, alpha = 0.7 })
+			Fx.sparks(at * Vector3.new(Fx.rand(-1.5, 1.5), 0.3, 1), SPARK, 2, 12)
+		end
+		return
+	elseif st.shown ~= "Unpack" then
+		return
+	end
+	local before = st.stageAt or -1
+	st.stageAt = t
+	for _, p in ipairs(POPS) do
+		if before < p[1] and t >= p[1] then
+			Fx.sparks(at * p[2], SPARK, 14, 20)
+			Fx.puffs({ at = at * p[2], color = STEAM, count = 3, size = 2, speed = 7, alpha = 0.7, life = 0.6 })
+		end
+	end
+	if before < WAKE and t >= WAKE then
+		Fx.light(at * Vector3.new(0, 7, -5), HOT, 30, 0.6)
+		for _, p in ipairs(PIPES) do
+			for i = 0, 5 do
+				Fx.after(i * 0.07, function()
+					Fx.puffs({ at = at * p, color = STEAM, count = 3, size = 3.4, speed = 5, rise = 16, alpha = 0.85, life = 1 })
+				end)
+			end
+		end
+	end
+	if t >= BUILD and srv >= (st.puffAt or 0) then
+		st.puffAt = srv + (t < WAKE and 0.09 or 0.35)
+		for _, p in ipairs(PIPES) do
+			Fx.puffs({ at = at * p, color = STEAM, count = 1, size = t < WAKE and 1 + 1.6 * (t - BUILD) or 1.6, speed = 2.5, rise = 8, alpha = 0.7, life = 0.8 })
+		end
+	end
+end
+
+-- Каждый кадр: пила, пар и всё, что началось с прошлого кадра. На выходе из ворот (нет st.model) крутится пила и идёт сценка (stage)
 function RobotFx.also(st, srv, dt)
 	local model = st.model
 	local function attr(key)
@@ -143,6 +187,9 @@ function RobotFx.also(st, srv, dt)
 	st.turn = ((st.turn or 0) + st.spin * dt) % (2 * math.pi)
 	st.actor.also.Saw = CFrame.Angles(0, 0, st.turn)
 	st.actor.also.Body = hot and CFrame.Angles(math.rad(-7), 0, math.rad(2.5) * math.sin(srv * 9)) or nil -- обмяк и дрожит
+	if not model and st.ground then
+		return stage(st, srv)
+	end
 	if not model or not st.root or dead then
 		return
 	end

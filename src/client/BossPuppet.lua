@@ -18,9 +18,11 @@ function Puppet.scene(clips, t)
 end
 
 function Puppet.choose(st, style, info)
-	if info.a < 1 and info.speed > 0.5 then
+	if style.roll and (info.a < 1 or st.shown == style.roll and not info.role) then -- катится: поворот — по пройденному пути, у места он снова стоит ровно
+		return style.roll, (-st.away / style.rollPace) % 1 * Clips.length(st.actor.look, style.roll), 0.05
+	elseif info.a < 1 and info.speed > 0.5 then
 		local dash = info.speed > RUN
-		st.walk = (st.walk or 0) + info.dt * math.clamp(info.speed / (dash and style.runPace or style.pace), 0.4, style.hurry or 1.8)
+		st.walk = (st.walk or 0) + info.dt * math.clamp(info.speed / (dash and style.runPace or style.pace), 0.4, 1.8)
 		return dash and style.dash or style.walk, st.walk, 0.22
 	elseif info.role and info.role.clips then
 		return Puppet.scene(info.role.clips, info.t)
@@ -30,7 +32,7 @@ function Puppet.choose(st, style, info)
 	return style.idle, info.now, 0.35 -- к концу показа босс уже в боевой стойке: с неё начинает BossLife
 end
 
--- Ставит кости. onStep(вбок, вперёд, сила) — копыто встало
+-- Ставит кости; st.ground — где босс стоит (рамка на песке), st.away — сколько стадов ему до места. onStep(вбок, вперёд, сила) — копыто встало
 function Puppet.step(st, style, info, onStep)
 	local name, t, fade = Puppet.choose(st, style, info)
 	if st.shown == name and st.shownAt <= t then

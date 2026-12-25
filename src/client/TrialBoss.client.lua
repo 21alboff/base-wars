@@ -274,6 +274,7 @@ local function posePuppet(pup, k, act, away, dt, scene, t, w, info)
 	end
 	local moves
 	if pup.clips then
+		pup.clips.ground, pup.clips.away = rig.ground, away or 0
 		Puppet.step(pup.clips, Styles[rig.look], info, function(x, z, power)
 			local at = rig.ground * Vector3.new(x, 0, -z)
 			Creep.stomp(at, power, rig.ground.Y, true)
