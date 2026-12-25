@@ -219,7 +219,7 @@ def main():
                 or it["y"] + it["h"] > card["y"] + card["h"] + 0.5:
             problems.append("вылезает за карточку: %r" % it["text"])
         if it["text"]:
-            f = bm.font(it["ts"])
+            f = bm.font(min(it["ts"], 9) if it["scaled"] else it["ts"])  # TextScaled сжимается сам, мельче 9 уже не прочесть
             lines = bm.layout_lines(bm.rich(it["text"], (0, 0, 0)), f, it["w"] * bm.SS)
             lh = (f.getbbox("Ay")[3] + 2 * bm.SS) / bm.SS
             if len(lines) * lh > it["h"] + 2:
