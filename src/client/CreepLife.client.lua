@@ -878,7 +878,8 @@ local function apply(st, now, dt, dead, far)
 		local function under(leg)
 			-- лучи падают у сустава каркаса, а стопа стоит чуть в стороне: на склоне это другая высота
 			local foot, joint = Beast.skeleton(st.boar).at["Paw" .. leg].Z, string.sub(leg, 1, 1) == "F" and -1.325 or 1.075
-			return st.grounded and st.under[leg] - math.tan(st.pitch) * (foot - joint) * st.scale
+			local g = st.grounded and st.under[leg]
+			return g and g - math.tan(st.pitch) * (foot - joint) * st.scale -- нет ноги у модели — нет и поправки
 		end
 		if not dead then
 			body = Beast.settle(st, body, st.pitch, under)
