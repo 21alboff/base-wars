@@ -713,13 +713,7 @@ local function actCues(s, pup, role, t, giant)
 				Bank.at(SOUND[kind], at + Vector3.new(0, rig.height, 0), { near = 30, life = kind == "grind" and 1.1 or 3, fade = 0.2,
 					pitch = (PITCH[kind] or 1) / math.sqrt(rig.scale), important = true })
 			end
-			if kind == "skid" then -- рывок вбок: песок летит из-под копыт в другую сторону
-				local side = cue[3] * (pup.mirror and -1 or 1)
-				for _, z in ipairs({ -1.2, 1.2 }) do
-					local foot = rig.ground * Vector3.new(side * 0.8 * rig.scale, 0, z * rig.scale)
-					Creep.paw(Vector3.new(foot.X, floor, foot.Z), rig.ground.RightVector * -side, rig.scale * 1.2, true, true)
-				end
-			elseif kind == "dig" then
+			if kind == "dig" then
 				local foot = rig.ground * Vector3.new(0.7 * rig.scale, 0, -0.8 * rig.scale)
 				Creep.paw(Vector3.new(foot.X, floor, foot.Z), -rig.ground.LookVector, rig.scale * 1.3, true, true)
 			elseif kind == "snort" or kind == "sigh" then

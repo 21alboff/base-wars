@@ -549,6 +549,17 @@ elseif KIND == "Boar" then
 	scene("beast.Boar.dig", "Кабан вблизи: роет землю и срывается с места", 1.4, plays, dodge("necro", { { 0, 0, 60 } }), function(t)
 		return facing(0, -14 + 21 * math.clamp((t - 1.2) / 0.42, 0, 1), 0, 40)
 	end)
+	-- сбоку, камера едет следом: видно замах, скок и удар клыками целиком
+	plays = {}
+	attack(plays, 0.4, "charge", 1)
+	local function ran(t)
+		return -14 + 21 * math.clamp((t - 1.4) / 0.42, 0, 1)
+	end
+	scene("beast.Boar.side", "Кабан сбоку: замах, таран, удар клыками", 3.2, plays, dodge("necro", { { 0, 0, 60 } }), function(t)
+		return facing(0, ran(t), 0, 80)
+	end, function(t)
+		return V3(-12.5, 3.4, ran(t) + 1.5), V3(0, 2.3, ran(t) + 0.6)
+	end)
 elseif KIND == "Golem" then
 	combo("mage", "Маг: серия из трёх ударов", 13)
 	local plays = {}
@@ -652,7 +663,7 @@ local function duel(name, title, length, plan)
 	local m = {
 		kind = id, spec = mspec, model = model, root = root, hum = hum, head = model.Head, headColor = model.Head.Color, folder = folder,
 		floorY = 0, pack = {}, flank = 0, nextAttack = __NOW + 1.2, stunUntil = 0, exposedUntil = 0, retreatUntil = 0, backAt = 0, arcUntil = __NOW + 3, lastHurt = 0, hits = {},
-		steadyUntil = 0, attacks = 0, dead = false, stand = stand, hold = {}, airUntil = 0,
+		steadyUntil = 0, attacks = 0, dead = false, stand = stand, hold = {}, trail = {}, airUntil = 0,
 	}
 	m.pack[1] = m
 	m.center, m.leash = V3(0, 0, -3), 40

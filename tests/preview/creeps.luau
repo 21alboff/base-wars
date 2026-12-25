@@ -333,17 +333,22 @@ count(CFrame.new(at + Vector3.new(0, 0, -40)), 0, 0, "за спиной каме
 count(CFrame.new(at + Vector3.new(90, 0, 40)), 0, 0, "сбоку за краем экрана")
 count(CFrame.new(at + Vector3.new(0, 0, 20)), 58, 60, "снова рядом")
 
--- гибель: великан сначала падает, зверь сразу лопается; после хлопка модель спрятана
+-- гибель: великан и волк сначала падают, кабан сразу лопается; после хлопка модель спрятана
 do
 	local giant = KIND == "Golem" or KIND == "Troll"
+	local wolf = not giant and KIND ~= "Boar"
 	clear()
 	model:SetAttribute("DieAt", __NOW)
-	if giant then
+	if giant or wolf then
 		run(0.3)
 		frame("death")
-		assert(model.Body.LocalTransparencyModifier ~= 1, "великан лопнул, не упав")
+		if wolf then
+			run(0.6)
+			frame("dead")
+		end
+		assert(model.Body.LocalTransparencyModifier ~= 1, "существо лопнуло, не упав")
 	end
-	run(0.4)
+	run(0.5)
 	assert(model.Body.LocalTransparencyModifier == 1, "погибшее существо не лопнуло")
 end
 

@@ -717,7 +717,7 @@ end
 local BITE_HOLD, BACK_UNTIL = 0.28, 0.7
 local BACK_SPEED, CIRCLE_SPEED = 0.45, 0.4 -- доли обычной скорости
 local NEAR, CIRCLE = 3.5, 5.5 -- на сколько подходит к герою и на сколько от него кружит
-local BACK_TURN, SIDE_TURN = math.rad(35), math.rad(50)
+local BACK_TURN, SIDE_TURN = math.rad(12), math.rad(50) -- отходит почти прямо назад: под большим углом он ехал боком
 
 local function pace(m, k)
 	local speed = m.spec.speed * (m.raging and 2 or k)
@@ -742,7 +742,7 @@ local function inside(m, goal, near)
 end
 
 -- Остальные раньше заходили прямо в героя и стояли в нём. Теперь держат расстояние: оно меньше дальности удара
-local ROOM = { boar = 5, golem = 3.6, troll = 2.6 }
+local ROOM = { golem = 3.6, troll = 2.6 }
 local BACK_STEP = 0.6 -- пятится медленнее, чем идёт
 local rng = Random.new()
 local function approach(m, hero, away, dist)
@@ -813,6 +813,9 @@ local function prowl(m, now, hero, away, dist)
 	elseif now < m.retreatUntil then
 		local far = m.attacks % SERIES == 0
 		pace(m, far and FAR_SPEED or BACK_SPEED)
+		if not far and hero.player == m.bitten then
+			m.retreat = away -- герой бежит — волк пятится от него самого, а не от места укуса
+		end
 		m.hum:MoveTo(inside(m, m.root.Position + turned(m.retreat or away, side * (far and FAR_TURN or BACK_TURN)) * 10))
 	elseif now < m.nextAttack - 0.15 and dist < CIRCLE + 1 then
 		pace(m, CIRCLE_SPEED)
@@ -831,24 +834,39 @@ local function prowl(m, now, hero, away, dist)
 	end
 end
 
--- Кабан ждёт разбега, а не бодается вплотную: приземисто рыпается из стороны в сторону короткими рывками
-local JUKE, JUKE_TIME = 1.5, 0.26 -- доля скорости и длина рывка
-local JUKE_REST = { 0.16, 0.42 } -- стоит между рывками
-local JUKE_ROOM = 14 -- ближе этого рывок уводит и чуть назад: до разбега герою его просто так не достать
-local function juke(m, now, hero, away, dist)
-	if now >= (m.jukeNext or 0) then
-		-- чаще в другую сторону, иногда дважды в ту же: не угадаешь
-		m.jukeSide = (m.jukeSide or 1) * (rng:NextNumber() < 0.75 and -1 or 1)
-		m.jukeUntil = now + JUKE_TIME
-		m.jukeNext = m.jukeUntil + rng:NextNumber(JUKE_REST[1], JUKE_REST[2])
-		show(m, "Juke", m.jukeSide * workspace:GetServerTimeNow()) -- знак — сторона, CreepLife поднимает песок
+-- Кабан ждёт разбега, а не бодается вплотную: тяжело рысит вокруг героя, всегда рылом вперёд. Вбок не ходит, а
+-- заворачивает по дуге; перед разбегом сбавляет ход и доворачивается на героя (просьба ilias 25.12)
+local TROT = 0.8 -- доля скорости: в среднем та же, что была у рывков вбок с остановками
+local TROT_TURN = 2.6 -- быстрее не поворачивает, рад/с
+local TROT_ROOM = 14 -- ближе этого дуга уводит прочь: до разбега герою его просто так не достать
+local AIM, AIM_PACE = 0.4, 0.6 -- за столько секунд до разбега доворачивается на героя, доля скорости
+local FLIP = { 2.4, 4 } -- раз в столько секунд заходит с другого бока
+local function trot(m, now, hero, away, dist)
+	local look = flat(m.root.CFrame.LookVector)
+	if not m.trotAt or now - m.trotAt > 0.4 then -- начал дугу: бок тот, к которому уже повёрнут
+		m.heading = look.Magnitude > 0.1 and look.Unit or -away
+		m.trotSide = away:Cross(m.heading).Y > 0 and -1 or 1
+		m.trotFlip = now + rng:NextNumber(FLIP[1], FLIP[2])
+		m.trotAt = now
 	end
-	if now < m.jukeUntil then
-		pace(m, JUKE)
-		m.hum:MoveTo(inside(m, hero.root.Position + turned(away, m.jukeSide * math.min(0.9, 7 / dist)) * (dist + math.clamp(JUKE_ROOM - dist, 0, 4))))
-	else
-		m.hum:MoveTo(m.root.Position)
+	if now >= m.trotFlip then
+		m.trotSide = -m.trotSide
+		m.trotFlip = now + rng:NextNumber(FLIP[1], FLIP[2])
 	end
+	local far = dist > m.spec.range -- далеко: бежит к герою, но и тут заворачивает, а не крутится на месте
+	local pos, aims = m.root.Position, far or now > m.nextAttack - AIM
+	local want = -away
+	if not aims then
+		want = turned(away, m.trotSide * math.rad(90 - 35 * math.clamp((TROT_ROOM - dist) / 6, -0.5, 1)))
+		local goal = flat(inside(m, pos + want * 6) - pos) -- у стены заворачивает вдоль неё
+		want = goal.Magnitude > 0.5 and goal.Unit or -away
+	end
+	local most = TROT_TURN * math.clamp(now - m.trotAt, 0, 0.2)
+	local off = math.atan2(m.heading.X * want.Z - m.heading.Z * want.X, m.heading:Dot(want))
+	m.heading = turned(m.heading, math.clamp(off, -most, most))
+	m.trotAt = now
+	pace(m, far and 1 or aims and (dist < 8 and 0.15 or AIM_PACE) or TROT)
+	m.hum:MoveTo(pos + m.heading * 5)
 end
 
 -- Замахнувшись на бегущего, волк через раз бежит за ним и встаёт только перед самым укусом: раньше его можно было
@@ -1087,6 +1105,7 @@ local function finishAttack(m, now, hero, heroes, api)
 			m.arcUntil = m.retreatUntil + 0.8
 			m.side = -(m.side or 1)
 			local off = flat(pos - hero.root.Position)
+			m.bitten = hero.player
 			m.retreat = off.Magnitude > 0.1 and off.Unit or nil -- отходит от того, кого кусал, даже если тот погиб или вышел
 		end
 	end
@@ -1220,8 +1239,8 @@ function Monsters.think(m, now, heroes, api)
 	if ready then
 		m.queued = nil
 		startAttack(m, now, hero)
-	elseif spec.behavior == "charge" and dist <= spec.range and dist >= ROOM.boar - 1.5 then
-		juke(m, now, hero, -toHero.Unit, dist)
+	elseif spec.behavior == "charge" then
+		trot(m, now, hero, dist > 0.1 and -toHero.Unit or Vector3.xAxis, dist)
 	elseif spec.look == "wolf" then
 		prowl(m, now, hero, dist > 0.1 and -toHero.Unit or Vector3.xAxis, dist)
 	else

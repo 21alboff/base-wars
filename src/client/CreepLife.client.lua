@@ -9,7 +9,8 @@
 --     размах дубиной по кругу, рёв с раскинутыми руками;
 --   ранен (HurtAt): вздрагивает; оглушён (StunUntil): шатается, голова болтается; голем раскрылся (ExposedUntil):
 --     стоит согнувшись и тяжело дышит; ярость (Rage): движения быстрее и резче;
---   гибель (DieAt): зверь лопается на кубики своего цвета (HitPunch.pop), великан падает ничком и лопается на земле;
+--   гибель (DieAt): волк валится на бок и лопается на кубики своего цвета (HitPunch.pop), кабан лопается сразу, великан
+--     падает ничком и лопается на земле;
 --   удар героя наклоняет и отбрасывает тело (HitPunch.bend).
 -- Если на существе надета модель со скелетом (дочерняя модель «HD»), её кости называются как суставы и стоят в тех же
 -- точках: они повторяют движение суставов, а тело целиком модель повторяет сама, потому что приварена к Body.
@@ -39,7 +40,8 @@ local FAR_STEP = 1 / 8 -- последняя треть до CreepView
 local MARGIN = 12 -- запас по краям экрана: великан и его дубина крупнее точки корня
 local STRIKE = 0.55 -- сколько длится удар после StrikeAt
 local DEATH_FALL = 0.5
-local POP_AT = 0.1 -- зверь лопается сразу после белой вспышки, великан — когда упал
+local POP_AT = 0.1 -- кабан лопается сразу после белой вспышки, великан — когда упал
+local LIE, LIE_MAX = 1.15, 1.3 -- волк падает на бок, лежит и лопается через столько; сервер убирает его через 1,5 с после гибели
 
 local JOINTS = { "Body", "Head", "Tail", "EarL", "EarR", "LegFL", "LegFR", "LegBL", "LegBR", "ArmL", "ArmR", "LegL", "LegR" }
 
@@ -63,7 +65,7 @@ end
 local creeps = {} -- [модель] = состояние
 
 -- Что не теряется, когда существо собирают заново: иначе удар показался бы дважды, а шаг дёрнулся
-local KEEP = { "phase", "seed", "lastPos", "lastAt", "speed", "look", "popped", "seenWindup", "seenStrike", "gored", "strikes", "attacks", "yaw", "spin", "view", "slip" }
+local KEEP = { "phase", "seed", "lastPos", "lastAt", "speed", "look", "popped", "seenWindup", "seenStrike", "gored", "strikes", "attacks", "yaw", "spin", "view", "slip", "fallAt" }
 
 -- Состояние существа по тем деталям, что уже приехали. Приедет ещё одна — track соберёт его заново
 local function build(model)
@@ -170,7 +172,7 @@ local function findBones(st, now)
 	st.bones = {}
 	st.knees = all > 0
 	for name in pairs(st.extra or {}) do -- без кончика хвоста или пасти лапы и спина всё равно гнутся
-		if name ~= "TailTip" and name ~= "Jaw" and not bones[name] then
+		if name ~= "TailTip" and name ~= "Tail" and name ~= "EarL" and name ~= "EarR" and name ~= "Jaw" and not bones[name] then
 			st.knees = false
 		end
 	end
@@ -285,6 +287,7 @@ end
 local FACE_FAR = 17 -- дальше волк бежит туда, куда бежит
 local REACH, REACH_FROM = 5, 5.5 -- дотягивание укуса и расстояние до героя, с которого достаёт и так
 local REACH_CAMP = 2 -- в лагере волк за бегущим в замахе не гонится, а меч сервер меряет до корня: далеко от него не отходит
+local LEASH = 3 -- и вместе с самим броском тело там не дальше этого от корня
 local AWAY = 10 -- быстрее этого после укуса уже убегает, а не пятится
 local AIM_AT, AIM_IN = 0.12, 0.25 -- за столько до укуса уже смотрит на героя и столько к нему доворачивает
 local FACE_LOCK = 0.26 -- в самом броске не доворачивает
@@ -326,6 +329,21 @@ local function slide(st, since, dt)
 	local back = v > 0 and max(since > SLIP_STAY and SLIP_BACK or 0, v * 0.8) or since > SLIP_STAY and max(1.5, SLIP_BACK + v) or 0
 	st.slip *= 1 - min(1, min(back, far * 6) * dt / far)
 end
+-- Волк идёт только вперёд или прямо назад. Отходит от героя — становится вдоль своего хода задом и держит героя
+-- взглядом (голову поворачивает BeastPose), а не едет боком. to — где герой; nil — не пятится
+local BACK_ALONG = 1.15 -- уходит ещё круче вбок — разворачивается и бежит вперёд мордой
+local function backward(st, to)
+	local go = st.gait and st.view and st.view:VectorToWorldSpace(st.gait.v)
+	local v = go and go.Magnitude / st.scale or 0
+	if v < 1 then
+		return nil
+	end
+	local off = wrapped(math.atan2(go.X, go.Z) - to)
+	if math.abs(off) > BACK_ALONG then
+		return v > 3 and math.atan2(-go.X, -go.Z) or nil
+	end
+	return to + off * clamp((v - 1) / 2, 0, 1)
+end
 local function face(st, srv, dt)
 	local cf = st.root.CFrame
 	local look = cf.LookVector
@@ -339,7 +357,7 @@ local function face(st, srv, dt)
 		local d = hero and hero.Position - cf.Position - (st.slip or Vector3.zero)
 		local far = d and Vector3.new(d.X, 0, d.Z).Magnitude or math.huge
 		st.near = far < FACE_FAR
-		st.reachTo = 0
+		st.reachTo, st.leash = 0, not st.floorY and LEASH or nil
 		if st.near and far > 1.2 then
 			local wAt, sAt = attr(st.model, "WindupAt"), attr(st.model, "StrikeAt")
 			local since = sAt and srv - sAt or 9
@@ -352,7 +370,7 @@ local function face(st, srv, dt)
 			if since < FACE_LOCK and st.yaw then
 				want = st.yaw
 			elseif since < 0.78 and not (st.gait and st.gait.v.Magnitude > AWAY * st.scale) or wAt and st.speed < 6 * st.scale then
-				want, turn = to, 11 -- доворачивается перебором лап, а не рывком
+				want, turn = backward(st, to) or to, 13 -- доворачивается перебором лап, а не рывком
 			else -- стоя и крадучись смотрит на героя; чем быстрее идёт, тем больше корпус по ходу: боком и задом не бегает
 				local go = st.gait and st.view and st.view:VectorToWorldSpace(st.gait.v) or Vector3.zero
 				local off = clamp((st.speed / st.scale - 2) / 5, 0, 1)
@@ -363,8 +381,8 @@ local function face(st, srv, dt)
 				if wAt then -- гонится в замахе: корпус по ходу, к самому укусу — на героя
 					most *= clamp((len - AIM_AT - (srv - wAt)) / AIM_IN, 0, 1)
 				end
-				want = to + clamp(wrapped(want - to), -most, most)
-				turn, stiff = 8 + 5 * off, 15 + 5 * off -- на бегу разворачивается вместе с ходом, иначе полсекунды скользит боком
+				want = not wAt and st.speed < AWAY * st.scale and backward(st, to) or to + clamp(wrapped(want - to), -most, most)
+				turn, stiff = 8 + (since < 1.1 and 11 or 5) * off, 15 + (since < 1.1 and 11 or 5) * off -- убегая после серии, разворачивается резче; на бегу разворачивается вместе с ходом, иначе полсекунды скользит боком
 			end
 		end
 	elseif not st.dashing and not attr(st.model, "WindupAt") and (st.boar or st.speed < 9) then
@@ -373,13 +391,15 @@ local function face(st, srv, dt)
 		local hero = srv - (sAt or 0) > 0.8 and srv > dash + (st.boar and 0.6 or 0.9)
 			and (attr(st.model, "StunUntil") or 0) < srv and heroNear(st)
 		local d = hero and hero.Position - cf.Position
-		if d and Vector3.new(d.X, 0, d.Z).Magnitude < (st.boar and 20 or 14) then
+		if st.boar and st.floorY then -- на арене сервер сам водит его по дуге рылом вперёд (trot в Monsters)
+			stiff, turn = 24, 6
+		elseif d and Vector3.new(d.X, 0, d.Z).Magnitude < (st.boar and 20 or 14) then
 			local to = math.atan2(-d.X, -d.Z)
-			want, stiff = to, st.boar and 11 or 6 -- кабан рыпается вбок, а рыло держит на герое
+			want, stiff = to, st.boar and 14 or 6
 			turn = 5 -- проскочив мимо героя, разворачивается шагами, а не волчком
 			local go = st.boar and st.gait and st.view and st.view:VectorToWorldSpace(st.gait.v)
-			if go and go.Magnitude > 4 then -- в рывке корпус чуть по ходу
-				want = to + clamp(wrapped(math.atan2(-go.X, -go.Z) - to), -0.5, 0.5)
+			if go and go.Magnitude > 2.5 then -- кабан идёт только вперёд, на героя косится одной головой
+				want = math.atan2(-go.X, -go.Z)
 			end
 		elseif st.boar then
 			if st.speed < 4 and srv < dash + 3 then -- оглушён после тарана: стоит, как остановился
@@ -666,6 +686,10 @@ local function popNow(st, srv, now)
 	local dAt = attr(st.model, "DieAt")
 	if not dAt or not Punch.arrived(st.model, now) then
 		return false
+	end
+	if not st.giant and st.knees and Beast.falls(st.boar) then
+		st.fallAt = st.fallAt or srv
+		return srv - st.fallAt >= LIE or srv - dAt >= LIE_MAX
 	end
 	return srv - dAt >= (st.giant and DEATH_FALL or POP_AT)
 end
@@ -976,18 +1000,6 @@ local function showAttack(st, srv, near)
 	local wAt, sAt = attr(m, "WindupAt"), attr(m, "StrikeAt")
 	local newWindup, newStrike = wAt and wAt ~= st.seenWindup, sAt and sAt ~= st.seenStrike
 	st.seenWindup, st.seenStrike = wAt or st.seenWindup, sAt or st.seenStrike
-	local juke = attr(m, "Juke")
-	if st.boar and juke and juke ~= st.juked then -- рывок вбок: песок летит из-под копыт в другую сторону
-		st.juked = juke
-		if near and srv - abs(juke) < 0.3 and (not LiteMode.isOn() or srv - (st.skidAt or 0) > 1) then
-			st.skidAt = srv
-			local side = juke > 0 and -1 or 1 -- знак — сторона, см. Monsters
-			for _, z in ipairs({ -1.2, 1.2 }) do
-				local at = st.view * Vector3.new(side * -0.8 * st.scale, 0, z * st.scale)
-				CreepShow.paw(st.floorY and Vector3.new(at.X, st.floorY, at.Z) or CreepShow.ground(at), st.view.RightVector * -side, st.scale * 1.1, true, st.floorY ~= nil)
-			end
-		end
-	end
 	local dash = st.boar and attr(m, "DashUntil") or 0
 	if (not near or not (newWindup or newStrike)) and (dash == 0 or st.gored == dash or srv < dash + Beast.GORE_AT) then
 		return
@@ -1060,6 +1072,9 @@ local function step()
 			if (camCf.Position - st.root.Position).Magnitude <= view then
 				local size = st.size
 				local at = st.giant and st.body.Position or st.root.Position
+				if st.fallAt then -- лежит на боку: тело у самой земли, а не там, где был корень
+					at = (st.view * CFrame.new(0, -1.3 * st.scale, 0)).Position
+				end
 				Punch.pop(model, at, max(size.X, size.Y, size.Z) / 2, st.colors)
 			else
 				Punch.hide(model)
@@ -1088,11 +1103,13 @@ local function step()
 			if not st.onStep then
 				watchSteps(st)
 			end
-			face(st, srv, dt)
-			if st.giant then
-				Giant.move(st, st.view, dt)
-			else
-				Beast.move(st, st.view, dt)
+			if not st.fallAt then -- мёртвый волк падает там, где стоял
+				face(st, srv, dt)
+				if st.giant then
+					Giant.move(st, st.view, dt)
+				else
+					Beast.move(st, st.view, dt)
+				end
 			end
 
 			findBones(st, now)
@@ -1101,6 +1118,8 @@ local function step()
 			if not dead then
 				if st.giant then
 					poseGiant(st, now, srv, dt)
+				elseif st.fallAt then
+					Beast.die(st, srv - st.fallAt, want)
 				else
 					poseBeast(st, now, srv, dt)
 				end
