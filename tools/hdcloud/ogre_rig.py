@@ -202,13 +202,43 @@ def shut(V, W):
     return V + (R - V) * W[:, None]
 
 
+TWIN = np.array(((.057, .735), (.112, .708), (.158, .617), (.175, .533), (.172, .45), (.112, .435), (.062, .458), (.056, .533)))  # второе ухо с серьгой, (z, y)
+
+
+def twin(V, F, dust):
+    """Tripo поставил за каждым ухом ещё одно: его вершины ложатся ровной заплаткой на волосы, краска берётся с прядей сзади."""
+    import scipy.sparse as sp
+    from scipy.sparse.linalg import spsolve
+    from scipy.spatial import cKDTree
+
+    def spot(P):  # контур выпуклый: точка внутри, когда она с одной стороны от всех его сторон
+        q, d = P[:, [2, 1]], np.roll(TWIN, -1, 0) - TWIN
+        return np.all([dx * (q[:, 1] - y) - dy * (q[:, 0] - x) < 0 for (x, y), (dx, dy) in zip(TWIN, d)], 0) & (np.abs(P[:, 0]) > .15)
+    _, ix, w = np.unique(np.round(V, 6), axis=0, return_index=True, return_inverse=True)
+    w, P = w.ravel(), V[ix].copy()
+    f = w[F]
+    e = np.r_[f[:, :2], f[:, 1:], f[:, [2, 0]]]
+    e = e[e[:, 0] != e[:, 1]]
+    A = sp.coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), (len(ix),) * 2).tocsr()
+    A = A + A.T
+    L = (sp.diags(np.asarray(A.sum(1)).ravel()) - A).tocsr()
+    m = spot(P)
+    P[m] = spsolve(L[m][:, m].tocsc(), -(L[m][:, ~m] @ P[~m]))
+    box = dust(P[w])
+    Q, _, C = box
+    m, c = spot(Q), C.astype(int)
+    hair = ~m & (c[:, 0] - c[:, 1] < 42) & (c[:, 1] - c[:, 2] > 15) & (Q[:, 1] < .7) & (np.abs(Q[:, 0]) > .15) & (Q[:, 2] > .1)
+    C[m] = C[hair][cKDTree(Q[hair]).query(Q[m] + [0, -.02, .11])[1]]
+    return P[w], box
+
+
 def head(path, faces=11500):
     """Голова в своих размерах: открытая форма, грани, доля челюсти, россыпь краски (тоже по открытой форме)."""
     V, F, UV, img = load(path)
     a, y, z = np.abs(V[:, 0]), V[:, 1], V[:, 2]
     fine = smooth(.05, -.12, z) * smooth(.30, .20, a) * smooth(.86, .76, y) * smooth(.12, .30, y)  # лицо и рот
     ring = (np.abs(a - .295) < .05) & (np.abs(y - .505) < .07) & (np.abs(z + .06) < .07)  # серьга
-    P, n, C = dust(V, F, UV, img)
+    V, (P, n, C) = twin(V, F, lambda V: dust(V, F, UV, img))
     # поля шляпы снизу Tripo оставил светлыми
     pale = (P[:, 1] > .68) & (n[:, 1] < -.2) & (C.min(1) > 120) & (np.hypot(P[:, 0], P[:, 2] * .9) > .25) & (np.abs(P[:, 0]) > .17)
     C[pale] = (62, 8, 48)
@@ -440,7 +470,7 @@ def sit(src, H, out, faces=10000):
     top = closed * HEAD_SIZE + SIT_HEAD
     c = V[F].mean(1)
     a, y, z = np.abs(c[:, 0]), c[:, 1], c[:, 2]
-    face = (y > .795) & (a < .16) & (z < .13) | (y > .60) & (a < .145) & (z < .03) | (y > .66) & (a < .19) & (z < .05)
+    face = (y > .795) & (a < .16) & (z < .13) | (y > .60) & (a < .145) & (z < .03) | (y > .66) & (a < .19) & (z < np.where((a < .165) & (y < .77), .11, .05))  # лицо, подбородок, уши с серьгами
     V, F, paintbox = collar(V, F, face | inside(c * SIT_SIZE + SIT_AT, top, hf), np.array([0, .72, .05]), paintbox, .62)
     W = soften(Seated, V, F, seat_weights(V), 3)
     assemble(out, "Creep_OgreSit", Seated, [(V * SIT_SIZE + SIT_AT, F, W, paintbox, V, 1.0),
