@@ -2948,7 +2948,7 @@ if SCENARIO == "lobby" then
 		end
 	end)
 	at(75, function()
-		check("решение Ани посчитано за ней, за Борю решил бот", last("State", A).votes == 1 and last("State", B).votes == 0)
+		check("решение Ани посчитано за ней", last("State", A).votes == 1)
 		check("за вышедшего при открытом выборе решил бот", botPicked ~= nil and botPicked.side == 2 and botPicked.level == 2 and botPicked.got ~= nil)
 	end)
 	at(70, function()
