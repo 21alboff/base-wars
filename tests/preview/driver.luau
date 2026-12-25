@@ -9429,6 +9429,8 @@ if SCENARIO == "levelup" then
 				last = c
 				local x, y, w, h = rect(c)
 				check(x >= 0 and y >= 0 and x + w <= W and y + h <= H * 0.5, "надпись на экране и выше героя")
+				local tx, _, tw = rect(c.Title)
+				check(tx >= 0 and tx + tw <= W, "заголовок нового уровня вылетает за край экрана")
 				local q = skills:FindFirstChild("Slot_Q", true)
 				if require("UiFit").compact(fx) and q then
 					sideChecked = true
