@@ -68,6 +68,77 @@ for look, style in pairs(Styles) do
 	end
 end
 
+-- BossLife на модели-заглушке: на каждый атрибут сервера свой клип, удар на своём кадре, гибель лопает один раз
+do
+	local style = Styles.minotaur
+	local model = Instance.new("Model")
+	local root, body, hd, joint = Instance.new("Part"), Instance.new("Part"), Instance.new("Model"), Instance.new("Motor6D")
+	root.Name, body.Name, hd.Name, joint.Name = "HumanoidRootPart", "Body", "HD", "Body"
+	root.CFrame, body.CFrame = CFrame.new(0, 8, 0), CFrame.new(0, 8, 0)
+	joint.Parent, body.Parent, root.Parent, hd.Parent, model.Parent = body, model, model, model, workspace
+	for name in pairs(Clips.names("minotaur")) do
+		BONES[name] = { {}, CFrame.identity, CFrame.identity }
+	end
+	for k, v in pairs({ Look = "minotaur", RootHeight = 8, FloorY = 0 }) do
+		model:SetAttribute(k, v)
+	end
+	game:GetService("CollectionService"):AddTag(model, "TrialCreep")
+	workspace.CurrentCamera = { CFrame = CFrame.new(0, 10, 30) }
+	require("BossLife")
+	local function run(seconds, move)
+		for _ = 1, math.floor(seconds * 60 + 0.5) do
+			__NOW += 1 / 60
+			if move then
+				root.CFrame += Vector3.new(0, 0, -move / 60)
+			end
+			game:GetService("RunService").PreSimulation:__fire(1 / 60)
+		end
+	end
+	local function like(name, t, text) -- рука и таз стоят как в клипе
+		for _, bone in ipairs({ "Hips", "ArmR", "HandR" }) do
+			local want, got = Clips.at("minotaur", name, bone, t), BONES[bone][1].Transform
+			check((want.LookVector - got.LookVector).Magnitude < 0.12, text .. ": " .. bone)
+		end
+	end
+	run(1)
+	like(style.idle, __NOW, "стойка")
+	STOMPS = 0
+	run(3, 7.3)
+	check(STOMPS >= 4 and STOMPS <= 7, "за 3 секунды шага копыта стукнули " .. STOMPS .. " раз")
+	for move, m in pairs(style.moves) do
+		model:SetAttribute("Move", move)
+		model:SetAttribute("WindupLen", 1)
+		model:SetAttribute("WindupAt", __NOW)
+		run(1)
+		like(m.clip, m.strike, "удар " .. move .. " не на своём кадре")
+		model:SetAttribute("WindupAt", nil)
+		if move == "charge" then
+			model:SetAttribute("DashUntil", __NOW + 1)
+			run(1, 46)
+			like(style.dash, __NOW, "бег тарана")
+			model:SetAttribute("StunLen", 3)
+			model:SetAttribute("StunUntil", __NOW + 3)
+			run(1.5)
+			like(style.stuck, 1.5, "застрял")
+			run(1.6)
+		else
+			model:SetAttribute("StrikeAt", __NOW)
+			run(0.3)
+			like(m.clip, m.strike + 0.3, "после удара " .. move)
+			run(3)
+		end
+		like(style.idle, __NOW, "вернулся в стойку после " .. move)
+	end
+	model:SetAttribute("RoarAt", __NOW)
+	run(1.5)
+	like(style.roar, 1.5, "рёв")
+	model:SetAttribute("DieAt", __NOW)
+	run(1.2)
+	check(not POPPED[model], "лопнул раньше времени")
+	run(0.4)
+	check(POPPED[model], "не лопнул")
+end
+
 local rest = DATA.minotaur.rest
 for _, q in ipairs(DUMP) do
 	local at = {}

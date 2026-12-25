@@ -54,7 +54,7 @@ end
 for _, dist in ipairs({ 4, 10, 16, 30 }) do
 	local last, same, charges = nil, 0, 0
 	for n = 1, 12 do
-		local move = R.pick(dist, n, last)
+		local move = R.pick(dist, n, last) or "charge"
 		same = move == last and same + 1 or 1
 		charges += move == "charge" and 1 or 0
 		check(same < 3 or dist > R.FAR, "приём " .. move .. " три раза подряд на " .. dist)

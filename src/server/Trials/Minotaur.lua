@@ -10,8 +10,9 @@ local Minotaur = {}
 
 local ROOM = 7 -- ближе к герою не подходит: секира длинная
 local ROAR = 2.9 -- клип рёва
-local SERIES_GAP, SERIES_REST = 0.35, 2.4 -- пауза внутри серии и после неё
+local SERIES_GAP, SERIES_REST = 0.15, 1.9 -- пауза внутри серии и после неё
 local FURY_WINDUP = 0.8 -- в ярости замах короче
+local FURY_AFTER = 0.6 -- в ярости после удара стоит меньше, следующий замах его перебивает
 local AFTER = { sweep = 1.3, slam = 1.4 } -- столько после удара доигрывает движение и стоит на месте
 local RED, HOT = Color3.fromRGB(230, 50, 40), Color3.fromRGB(255, 130, 30)
 
@@ -66,9 +67,8 @@ local function crackMarks(m, at, list)
 	return holder
 end
 
-local function start(m, now, hero, dir, tools)
+local function start(m, now, dir, move, tools)
 	local spec, pos = m.spec, m.root.Position
-	local move = R.pick(flat(hero.root.Position - pos).Magnitude, m.attacks + 1, m.lastMove)
 	m.attacks += 1
 	m.lastMove, m.move = move, move
 	m.hum:MoveTo(pos)
@@ -116,7 +116,7 @@ local function finish(m, now, heroes, api, tools)
 		return
 	end
 	tools.show(m, "StrikeAt", workspace:GetServerTimeNow())
-	m.holdUntil = now + AFTER[move]
+	m.holdUntil = now + AFTER[move] * (m.fury and FURY_AFTER or 1)
 	m.nextAttack = math.max(m.holdUntil, rest(m, now))
 	if move == "sweep" then
 		tools.clear(m)
@@ -215,7 +215,10 @@ function Minotaur.think(m, now, heroes, hero, api, tools)
 	local to = flat(hero.root.Position - m.root.Position)
 	local dir = to.Magnitude > 0.1 and to.Unit or flat(m.root.CFrame.LookVector).Unit
 	if now >= m.nextAttack then
-		return start(m, now, hero, dir, tools)
+		local move = R.pick(to.Magnitude, m.attacks + 1, now < m.nextAttack + R.CHASE and m.lastMove or nil)
+		if move then
+			return start(m, now, dir, move, tools)
+		end
 	end
 	m.hum.WalkSpeed = m.spec.speed * (m.raging and 2 or 1)
 	if to.Magnitude > ROOM then
