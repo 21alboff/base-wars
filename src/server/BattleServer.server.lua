@@ -364,7 +364,7 @@ local function onKill(e)
 		if gui then
 			gui:Destroy()
 		end
-		Debris:AddItem(e.model, 1.1)
+		Debris:AddItem(e.model, e.look == 3 and 1.9 or 1.1) -- туша гиганта лежит дольше, чтобы падение успели увидеть
 	end
 	e.model = nil
 	e.part = nil

@@ -357,6 +357,23 @@ function Animator.pose(s, out)
 		else
 			body = CFrame.new(0, 0.25 * fall, 0.6 * fall) * CFrame.Angles(rad(84) * fall, 0, rad(14) * fall * side)
 		end
+		if s.kind == "Midnight_Cavalry" then
+			-- оборотень всегда валится на спину: головой вперёд он вставал на нос, а тесак уходил в землю
+			local fly = kind == "heavy" and sin(d * math.pi) * 1.2 or 0
+			body = CFrame.new(0, fly, (kind == "heavy" and 2.2 or 0.6) * fall) * CFrame.Angles(rad(84) * fall, 0, rad(10) * fall)
+		elseif s.kind == "Pirates_Cavalry" then
+			-- краб плоский: не встаёт на ребро, а оседает на подломившихся ногах и клонится к удару или от него
+			local fly = kind == "heavy" and sin(d * math.pi) * 1.2 or 0
+			body = CFrame.new(0, fly - 4 * fall, (kind == "heavy" and 2.2 or 0) * fall)
+				* CFrame.Angles(rad(kind == "melee" and -8 or 14) * fall, rad(12) * fall * side, rad(20) * fall * side)
+		elseif cls == "Cavalry" then
+			-- конь и тигр валятся набок, на левый: головой вперёд или на спину они встали бы свечкой,
+			-- а оружие в правой руке ушло бы в землю
+			local fly = kind == "heavy" and sin(d * math.pi) * 1.2 or 0
+			local back = kind == "heavy" and 2.2 * smooth(d) or (kind == "melee" and -0.5 or 0.5) * fall
+			body = CFrame.new(0, fly, back)
+				* CFrame.Angles(rad(kind == "melee" and -12 or 12) * fall, rad(kind == "heavy" and 40 or 14) * fall * side, rad(82) * fall)
+		end
 		if s.kind == "Midnight_Archer" then
 			-- призрак не падает, а уносится вверх и тает (прозрачность ставит BattleFX)
 			body = CFrame.new(0, 0.45 + 3 * smooth(d), 0) * CFrame.Angles(0, d * 6, 0)
