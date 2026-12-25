@@ -69,7 +69,7 @@ src/client/ArmyChoice.lua          — окно прокачки армии: т�
 src/shared/CardScenes.lua          — живые сценки на карточках прокачки: кто где стоит, бьёт и что летит; кто в кадре — scene у решений в Config.Army (проверяет tests/cardscenes.luau)
 src/client/CardStage.lua           — ставит эти сценки моделями из игры в ViewportFrame (модели кладёт Visuals.buildCardModels); кадры без Studio: node tests/preview/cardstage.mjs папка
 src/shared/ArmyPower.lua           — сила армии (корень из здоровья × урона в секунду живых бойцов) и пачка сводки для мини-карты (проверяет tests/power.luau)
-src/shared/CreepShapes.lua         — размеры моделей существ лагерей (пишет tools/hdcloud/creep_sculpt.py)
+src/shared/CreepShapes.lua         — размеры моделей существ лагерей (пишут tools/hdcloud/creep_sculpt.py и wolf_rig.py)
 src/client/CreepLife.client.lua    — существа кэмпов двигаются: шаг, замах, удар, способности, вздрагивание, падение при гибели (только картинка)
 src/client/GameFX.client.lua       — эффекты: монеты из рук героя в полосу казны, вспышка нового уровня армии, искры попаданий в бою армий, частицы способностей героя (только картинка)
 src/client/CombatFeel.client.lua   — ощущение удара: поворот камеры при ударе, касте и выстреле посоха, красная рамка и падение героя от сильного удара, обводка и удары способностей существ (только картинка)
@@ -94,7 +94,7 @@ src/client/HealthJuice.lua         — живая полоска здоровь�
 src/client/DamageNumbers.lua       — цифры урона и лечения из запаса; сколько их в толпе — Config.Graphics.DamageNumbers (проверка и ролик: tests/preview/damage.py)
 src/client/ArmyBars.client.lua     — живые полоски бойцов, башен и ворот поверх серверных
 src/client/HealShow.client.lua     — лечение своего героя: цифра «+N», отсвет и кольцо
-src/client/BeastPose.lua          — движения волка, вожака и кабана: лапы ставятся на место и не скользят (шаг, рысь, бег, повороты), дорожки поз атак и рева; зовут CreepLife и TrialBoss. Кости ставит tools/hdcloud/creep_sculpt.py, проверка: python3 tests/preview/creeps.py ПАПКА out.png --poses Creep_Wolf
+src/client/BeastPose.lua          — движения волка, вожака и кабана: лапы ставятся на место и не скользят (шаг, рысь, бег, повороты), дорожки поз атак и рева; зовут CreepLife и TrialBoss. Кости ставят tools/hdcloud/wolf_rig.py (волк и вожак) и creep_sculpt.py (кабан), проверка: python3 tests/preview/creeps.py ПАПКА out.png --poses Creep_Wolf
 src/client/GiantPose.lua          — то же для голема и тролля: тяжелый шаг, топот, рев с ударом о землю
 src/client/CreepShow.lua          — удары существ лагерей и арены: замах, удар, топот, рев; в показе перед боем камни не летят, только волна и пыль; зовут CreepLife и TrialBoss. Ролик без Studio: python3 tests/preview/attackfilm.py
 src/shared/FxShapes.lua           — запасные формы камней, клыка и кристалла для эффектов; лепит tools/hdcloud/fx_sculpt.py, сам файл не править. Рисунок серпов и пыли: tools/textures/make_slash.py

@@ -64,9 +64,21 @@ python3 tools/hdcloud/hdcloud.py upload tools/hdcloud/units-rig.json --out out-r
 
 Зубы, глаза и челюсть волка — отдельные оболочки (`m.part`), каждая на одной кости: слитые с мордой они тянулись за челюстью. Модели с такими частями `--rig` не принимает, их лепят целиком. Быстрый черновик: `ROUGH=1.4 … --size 1024`.
 
-Волк, вожак и кабан лежат в `/mnt/project-files/hdcloud/creeps-v4`, голем и тролль — в `creeps`. Скелет зверей — таблица `BEASTS`, те же точки в `src/client/BeastPose.lua`.
+Кабан лежит в `/mnt/project-files/hdcloud/creeps-v4`, голем и тролль — в `creeps`. Скелет зверей — таблица `BEASTS`, те же точки в `src/client/BeastPose.lua`.
 
 Шаг, галоп и удары зверей — клипы художника Quaternius (Ultimate Animated Animals, CC0), переведённые `beast_clips.py` в `src/client/BeastClips.lua`. Вся пачка в 2K лепится 6 минут, для примерки хватает `--size 512`. После правки формы загружайте модель заново вместе с `CreepShapes.lua`.
+
+### Волк и вожак: модель Tripo (wolf_rig.py)
+
+В игре стоят не лепные волки, а модель из Tripo: `wolf_rig.py` ровняет ей стойку, ставит скелет и веса, красит вожака и
+обновляет `CreepShapes.lua`. Исходник и готовые модели — в `/mnt/project-files/hdcloud/creeps-tripo`.
+
+    python3 tools/hdcloud/wolf_rig.py wolf-source.glb --out ПАПКА
+    python3 tools/hdcloud/hdcloud.py upload tools/hdcloud/creeps.json --out ПАПКА --only Creep_Wolf,Creep_WolfLeader
+
+`creep_sculpt.py` без `--only` перезапишет размеры волка в `CreepShapes.lua` лепными: после него запускайте `wolf_rig.py` ещё раз.
+Вернуть прежних волков — отменить коммит целиком: точки суставов в `BeastPose.lua` и `TrialBosses.lua` подходят только к своей
+модели. Прежние ассеты: волк 97478377144976, вожак 87974204291390, их файлы в `creeps-v4`.
 
 ## Оружие героев: лепка кодом (weapon_sculpt.py)
 
