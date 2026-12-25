@@ -1268,7 +1268,14 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 				troot = info and info.root or nil
 			end
 			if troot then
-				local offset = flat(troot.Position - root.Position)
+				local at = troot.Position
+				if not weapon then -- кабан в разбеге: игрок бил по тому месту, где видел его
+					local was = Creeps.wasAt(target, now, player:GetNetworkPing() + 0.1)
+					if was and flat(was - root.Position).Magnitude < flat(at - root.Position).Magnitude then
+						at = was
+					end
+				end
+				local offset = flat(at - root.Position)
 				-- запас на пинг: мечу 5 стадов, посоху 2 (иначе посох бил на 31 вместо 26, отчёт dot 65)
 				local inReach = offset.Magnitude <= reach + (weapon and 2 or H.reachSlack)
 				-- в счёт попаданий идут только враги: свой солдат, союзник или скелет не «съедает» заряд
@@ -1280,13 +1287,13 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 				-- заряд летит туда, куда смотрит маг (конус ±60°), меч задевает и вбок
 				local ahead = offset.Magnitude < 2 or look:Dot(offset.Unit) > (weapon and 0.5 or -0.2)
 				-- не по тем, кто сильно выше или ниже (на стене, под мостом), и не сквозь стену или ворота
-				local level = math.abs(troot.Position.Y - root.Position.Y) <= (H.reachHeight or 8)
+				local level = math.abs(at.Y - root.Position.Y) <= (H.reachHeight or 8)
 				local hitAt = nil
 				if enemy and inReach and ahead and level and hitCount < hitLimit then
 					if weapon then
 						hitAt = Sight.shotAt(root.Position, troot.Position, { character, target }, mySide)
-					elseif Sight.clear(root.Position, troot.Position, { character, target }, mySide) then
-						hitAt = troot.Position
+					elseif Sight.clear(root.Position, at, { character, target }, mySide) then
+						hitAt = at
 					end
 				end
 				if hitAt then

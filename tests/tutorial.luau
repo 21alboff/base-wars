@@ -173,7 +173,30 @@ check(T.pocketNudge(20, 0, 30, 100) == nil, "мало золота и не хв�
 check(T.pocketNudge(40, 0, 100, 10) == nil, "полный карман, но сдавали недавно — ждём")
 check(T.pocketNudge(40, 0, 100, 30) == "heavy", "полный карман давно не сдавали — напоминаем")
 check(T.pocketNudge(40, 50, nil, 30) == "heavy", "армия на потолке — только напоминание про карман")
-for _, kind in ipairs({ "ready", "heavy" }) do
+-- Советы первых боёв
+do
+	local function snapOf(t)
+		local s = { matches = 0, pocket = 0, gave = 0, pocketIdle = 0, lootIdle = 0, camp = true }
+		for k, v in pairs(t) do
+			s[k] = v
+		end
+		return s
+	end
+	check(T.tip(snapOf({ lootIdle = 44 }), {}) == nil, "совет: 44 секунды без добычи — рано")
+	check(T.tip(snapOf({ lootIdle = 45 }), {}) == "forest", "совет: 45 секунд без добычи — в лес")
+	check(T.tip(snapOf({ lootIdle = 90 }), { forest = true }) == nil, "совет про лес один раз за матч")
+	check(T.tip(snapOf({ lootIdle = 90, camp = false }), {}) == nil, "лагеря зачищены — в лес не зовём")
+	check(T.tip(snapOf({ lootIdle = 90, matches = T.TIP_MATCHES }), {}) == nil, "опытному игроку советов нет")
+	local s = snapOf({ lootIdle = 90 })
+	s.matches = nil
+	check(T.tip(s, {}) == nil, "профиль не пришёл — советов нет")
+	check(T.tip(snapOf({ pocket = 5, pocketIdle = 20, lootIdle = 90 }), {}) == "small", "мало золота — всё равно сдать")
+	check(T.tip(snapOf({ pocket = 5, pocketIdle = 20, gave = 3 }), {}) == nil, "уже сдавал — про взнос молчим")
+	check(T.tip(snapOf({ pocket = 5, pocketIdle = 20, horn = true }), {}) == "horn", "Рог важнее")
+	check(not T.tipHolds("small", snapOf({})) and not T.tipHolds("forest", snapOf({ pocket = 1 })) and not T.tipHolds("horn", snapOf({})),
+		"сделал — совет гаснет")
+end
+for _, kind in ipairs({ "ready", "heavy", "forest", "small", "horn" }) do
 	for _, touchMode in ipairs({ false, true }) do
 		local t = T.pocketText(kind, touchMode, { gold = 45, level = 3 })
 		check(not string.find(t, "{", 1, true), "в напоминании подставлены числа")

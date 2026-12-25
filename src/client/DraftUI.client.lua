@@ -280,7 +280,7 @@ refreshChoice = function()
 		mateVote = mate and mate.vote,
 		side = state.side,
 		myVote = c and c.myVote,
-		foot = c and ((mate and "Не выберете — решит напарник, без него возьмём первое решение." or "Не выберете — возьмём первое решение.") .. (isTouch() and "" or " Клавиши 1, 2 и 3."))
+		foot = c and ((mate and "Не выберете — решит напарник, без него возьмём левую карточку." or "Не выберете — возьмём левую карточку.") .. (isTouch() and "" or " Клавиши 1, 2 и 3."))
 			or "Выбор откроется, когда казна наберёт нужное золото.",
 	})
 	if c == nil then
@@ -779,6 +779,11 @@ for i, c in ipairs({ { "Time", "hourglass", "Время" }, { "Pocket", "pouch",
 	value.Visible = false
 	chips[i] = { icon = icon, value = value, word = Theme.icon(c[2]) == nil and c[3] .. " " or "" } -- без картинки — словом
 end
+-- соперник вышел, за него играет бот: метка стоит, пока это так, а не только пока идёт новость (отчёт dot 285)
+local botChip = label(header, "бот", UDim2.fromOffset(30, 30), UDim2.fromOffset(0, 0))
+botChip.Name, botChip.TextSize, botChip.ZIndex, botChip.Visible = "ChipBot", 14, 2, false
+botChip.TextXAlignment = Enum.TextXAlignment.Left
+botChip.TextColor3 = Color3.fromRGB(255, 130, 115)
 local function chipTexts()
 	local a = state and state.army
 	local pause = state and state.phase == "pause"
@@ -807,6 +812,11 @@ local function layoutChips(show, timeOnly)
 			c.value.Position, c.value.Size = UDim2.fromOffset(x, 0), UDim2.fromOffset(w, 30)
 			x += w + 6
 		end
+	end
+	botChip.Visible = show and not timeOnly and state ~= nil and state.enemyStandIn == true
+	if botChip.Visible then
+		botChip.Position = UDim2.fromOffset(x, 0)
+		x += 36
 	end
 	return x
 end
@@ -1419,7 +1429,10 @@ RunService.Heartbeat:Connect(function(dt)
 		placeWait()
 	end
 	if choicePanel.Visible and not previewOpen then
-		choiceWindow.setClock(string.format("Осталось %d с", math.ceil(choiceLeft)))
+		-- на телефоне подвала у окна нет: что выберется само, говорит строка срока (пока никто из своих не решил)
+		local c = state.army and state.army.choice
+		local undecided = compact and c and not c.myVote and not (c.mate and c.mate.vote)
+		choiceWindow.setClock(string.format(undecided and "Через %d с берём левую" or "Осталось %d с", math.ceil(choiceLeft)))
 	end
 	local my = state.myMaxHp and state.myMaxHp > 0 and math.floor(state.myHp / state.myMaxHp * 100) or 0
 	local en = state.enemyMaxHp and state.enemyMaxHp > 0 and math.floor(state.enemyHp / state.enemyMaxHp * 100) or 0

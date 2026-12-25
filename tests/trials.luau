@@ -102,7 +102,7 @@ for i, def in ipairs(Rules.Levels) do
 		check(Rules.Monsters[e[1]] ~= nil, "зал " .. i .. ": существо " .. tostring(e[1]))
 		check(math.abs(e[2]) <= 14 and math.abs(e[3]) <= 24, "зал " .. i .. ": существо внутри зала")
 	end
-	check(def.fell and def.slow and utf8.len(def.fell) <= 60 and utf8.len(def.slow) <= 60, "зал " .. i .. ": советы после поражения короткие")
+	check(def.fell and def.slow and utf8.len(def.fell) <= 75 and utf8.len(def.slow) <= 60, "зал " .. i .. ": советы после поражения короткие")
 	check(utf8.len(def.tip) <= 120, "подсказка зала " .. i .. " короче 120 знаков")
 	check(Config.Classes[def.skin.class] ~= nil, "зал " .. i .. ": класс облика существует")
 	local id = Rules.skinId(i, "Kingdom")

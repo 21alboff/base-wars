@@ -2700,6 +2700,19 @@ if SCENARIO == "lobby" then
 				check(string.format("на ровном месте рывок полный (%.1f) и задел героя на пути", len2),
 					ok2 and len2 > 20 and under2 < 1.5 and touched)
 			end
+			-- пинг: кабан на сервере уже пробежал мимо, а игрок видел его рядом
+			local base = boar.root.Position
+			boar.trail = {}
+			for i = 0, 5 do
+				table.insert(boar.trail, { t = clock - 0.5 + i * 0.1, pos = base - Vector3.new(5.5 * (5 - i), 0, 0) })
+			end
+			local function was(ago)
+				local p = CreepsM.wasAt(boar.model, clock, ago)
+				return p and base.X - p.X
+			end
+			check("удар по кабану помнит, где он был для игрока", math.abs(was(0.25) - 13.75) < 0.1 and math.abs(was(9) - 22) < 0.1 and math.abs(was(0)) < 0.1)
+			boar.trail = nil
+			check("прошлого не помним: место одно, нынешнее", was(0.25) == nil)
 			root.CFrame, boar.root.CFrame, boar.home, boar.camp.center = wasHero, wasBoar, wasHome, wasCenter
 			boar.target, boar.windupUntil, boar.dashUntil, boar.dashPush, boar.blockedAt = nil, nil, nil, nil, nil
 			boar.stunUntil, boar.nextAttack = 0, 0
@@ -4687,6 +4700,26 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			M.think(boar, t, { hero("a", 6) }, api)
 			local kept = boar.dashUntil ~= nil and boar.telegraph ~= nil
 			M.think(boar, boar.dashUntil + 0.01, { hero("a", 60) }, api)
+			do -- увернулся на разбеге: кабан оглушён надолго, как при промахе
+				local function dash(answer)
+					local b = beast("Boar")
+					local at = os.clock() + 5
+					local reply = { damageHero = function() return answer end, broadcast = function() end }
+					M.think(b, at, { hero("a", 6) }, reply)
+					at = b.windupUntil + 0.01
+					M.think(b, at, { hero("a", 6) }, reply)
+					b.root.CFrame = b.root.CFrame + b.dashDir * 8
+					M.think(b, at + 0.1, { hero("a", 6) }, reply)
+					local touched = next(b.dashHit) ~= nil
+					at = b.dashUntil + 0.01
+					M.think(b, at, { hero("a", 6) }, reply)
+					local long = b.stunUntil - at
+					M.destroy(b)
+					return touched and long or -1
+				end
+				local miss, hit = dash("dodged"), dash("hit")
+				check(string.format("увернулся от кабана: оглушён %.1f с, попал: %.1f с", miss, hit), hit > 0 and miss > hit * 2)
+			end
 			check("полоса кабана лежит до конца разбега", drawn and kept and boar.dashUntil == nil and boar.telegraph == nil)
 			M.destroy(boar)
 			do -- очередь стаи: попадания по одному герою не ближе полсекунды, разным героям очередь не мешает
@@ -6791,6 +6824,7 @@ if SCENARIO == "ui" then
 				snapshot("full")
 				assert(Lite.choice() == "full" and not Lite.isOn(), "ui: выбор графики из профиля не применился")
 				b.Activated:__fire()
+				assert(fakeProfile.settings.graphics == "auto", "ui: первое нажатие «Графики» не ушло в профиль сразу")
 				b.Activated:__fire()
 				assert(Lite.choice() == "light" and Lite.isOn() and string.find(b.Text, "лёгкая"), "ui: кнопка «Графика» не листает выбор")
 				snapshot("full")
@@ -7406,6 +7440,19 @@ if SCENARIO == "ui" then
 		emptyPanels("матч")
 		local choice = find("BattleUI", "ChoicePanel")
 		inside(choice, "выбор бойца")
+		-- что выберется само, если не успеть: на телефоне в строке срока, на компьютере в подвале (отчёт dot 285)
+		do
+			game:GetService("RunService").Heartbeat:__fire(1 / 30)
+			local clock, foot, title = choice:FindFirstChild("Clock"), choice:FindFirstChild("Foot"), choice:FindFirstChild("Title")
+			if not string.find((shown(foot) and foot.Text or "") .. clock.Text, "левую", 1, true) then
+				bad("выбор армии: не сказано, что возьмётся само: «" .. clock.Text .. "»")
+			end
+			for _, t in ipairs({ clock, title }) do
+				if require("UiFit").textLines(t.Text, t.Size.X.Offset, t.TextSize) > 1 then
+					bad("выбор армии: не в одну строку «" .. t.Text .. "»")
+				end
+			end
+		end
 		-- живые сценки: без моделей на карточке крупная иконка, с моделями — бойцы, и тексты их не закрывают
 		do
 			local function sky(i)
@@ -7748,6 +7795,23 @@ if SCENARIO == "ui" then
 				local cx, _, cw = rect(find("BattleUI", name))
 				if cx < hx or cx + cw > hx + hw + 0.5 then
 					bad("телефон: число " .. name .. " вышло за плашку")
+				end
+			end
+			-- соперника заменил бот: метка в свёрнутой плашке, и без замены её нет
+			for _, stand in ipairs({ true, false }) do
+				State:__fire({ phase = "pause", turn = 12, side = 1, timeLeft = 30, enemyStandIn = stand or nil,
+					myHp = 900, myMaxHp = 1000, enemyHp = 800, enemyMaxHp = 1000, message = "",
+					myTowers = { 1, 0.5, 0 }, enemyTowers = { 1, 1, 0.2 }, army = { level = 8, power = 1.1, treasury = 140, nextPrice = 252 } })
+				game:GetService("RunService").Heartbeat:__fire(1 / 30)
+				local bot = find("BattleUI", "ChipBot")
+				if shown(bot) ~= stand then
+					bad("телефон: метка бота " .. (stand and "не видна" or "осталась без бота"))
+				elseif stand then
+					local bx, _, bw = rect(bot)
+					local px, _, pw = rect(find("BattleUI", "Header"))
+					if bx + bw > px + pw + 0.5 or pw > require("UiFit").phoneTop(bot:FindFirstAncestorOfClass("ScreenGui")).notice.w then
+						bad("телефон: метка бота не поместилась")
+					end
 				end
 			end
 			-- сообщение боя на телефоне не раскрывает плашку поверх кнопок боя, а идёт в тонкой строке
@@ -8286,6 +8350,103 @@ if SCENARIO == "ui" then
 			end
 			rawset(cas, "GetButton", button0)
 			localPlayer.Character = was
+			rs.RenderStepped:__fire(1 / 30)
+		end
+
+		-- Советы первых боёв против живого соперника: лес через 45 с без добычи, малый взнос, Рог. Каждый раз один
+		do
+			local rs = game:GetService("RunService")
+			local real, shift = os, 0
+			os = setmetatable({ clock = function() return real.clock() + shift end }, { __index = real })
+			local function pass(sec) -- прошло sec секунд, кадры раз в полсекунды
+				for _ = 1, sec * 2 do
+					shift += 0.5
+					rs.RenderStepped:__fire(0.5)
+				end
+			end
+			local keep = {}
+			for _, n in ipairs({ "TutorialDone", "MatchSide", "Pocket", "HornOpen", "CD_Horn", "Depositing" }) do
+				keep[n] = localPlayer:GetAttribute(n)
+				localPlayer:SetAttribute(n, nil)
+			end
+			local matches = fakeProfile.stats.matches
+			local banner, pointer = find("TutorialUI", "TutorialPocketBanner"), localPlayer.PlayerGui:FindFirstChild("TutorialPointer")
+			local ring, horn = find("TutorialUI", "TutorialRing"), find("HornUI", "Horn")
+			local function begin(played)
+				lobbyState()
+				fakeProfile.stats.matches = played
+				RS.ProfileRemotes.Snapshot.OnClientEvent:__fire({ profile = fakeProfile, status = "ok" })
+				for n, v in pairs({ TutorialDone = true, MatchSide = 1, Pocket = 0 }) do
+					localPlayer:SetAttribute(n, v)
+				end
+				State:__fire({ phase = "battle", vsBot = false, gave = 0, votes = 0, turn = 1, side = 1, timeLeft = 30, wave = 1, waves = 4,
+					myHp = 1000, myMaxHp = 1000, enemyHp = 1000, enemyMaxHp = 1000, message = "",
+					myTowers = { 1, 1, 1 }, enemyTowers = { 1, 1, 1 }, army = { level = 1, power = 1, treasury = 0, nextPrice = 200 } })
+			end
+			local function says(words, at)
+				if not shown(banner) or not string.find(banner.Text, words, 1, true) then
+					bad("первый бой: нет совета «" .. words .. "»")
+					return
+				end
+				inside(banner, "совет первого боя")
+				textFits(banner, "совет первого боя")
+				local rows = { { banner, "совет первого боя" }, { find("BattleUI", "Header"), "верхняя плашка" },
+					{ find("SkillsUI", "Slot_Q"), "умение Q" }, { find("SkillsUI", "Slot_W"), "умение W" } }
+				if shown(horn) then
+					table.insert(rows, { horn, "иконка Рога" })
+				end
+				apart(rows)
+				if at then
+					local x, z = require("Tutorial").place(require("Config"), 1, at)
+					if not pointer.Enabled or math.abs(pointer.Adornee.Position.X - x) > 1 or math.abs(pointer.Adornee.Position.Z - z) > 1 then
+						bad("первый бой: стрелка не над целью «" .. at .. "»")
+					end
+				end
+			end
+			begin(0)
+			pass(40)
+			if shown(banner) then
+				bad("первый бой: совет раньше 45 секунд")
+			end
+			pass(7)
+			says("зверей в лесу", "camp1")
+			pass(14)
+			if shown(banner) or pointer.Enabled then
+				bad("первый бой: совет про лес не погас")
+			end
+			pass(60)
+			if shown(banner) then
+				bad("первый бой: совет про лес второй раз")
+			end
+			localPlayer:SetAttribute("Pocket", 5)
+			pass(22)
+			says("даже если его мало", "treasury")
+			local hx, hy, hw, hh = rect(horn)
+			horn.AbsolutePosition, horn.AbsoluteSize = Vector2.new(hx, hy), Vector2.new(hw, hh) -- заглушка их не считает
+			localPlayer:SetAttribute("HornOpen", true)
+			pass(1)
+			says("все три линии")
+			local rx, ry = rect(ring)
+			if not shown(ring) or math.abs(rx + 6 - hx) > 1 or math.abs(ry + 6 - hy) > 1 then
+				bad("первый бой: Рог не обведён")
+			end
+			localPlayer:SetAttribute("CD_Horn", workspace:GetServerTimeNow() + 300)
+			pass(1)
+			if shown(banner) or shown(ring) then
+				bad("первый бой: в Рог протрубили, а совет остался")
+			end
+			localPlayer:SetAttribute("HornOpen", nil)
+			begin(3)
+			pass(60)
+			if shown(banner) then
+				bad("четвёртый бой: советы новичка остались")
+			end
+			lobbyState()
+			for n in pairs({ TutorialDone = 1, MatchSide = 1, Pocket = 1, HornOpen = 1, CD_Horn = 1, Depositing = 1 }) do
+				localPlayer:SetAttribute(n, keep[n])
+			end
+			fakeProfile.stats.matches = matches
+			RS.ProfileRemotes.Snapshot.OnClientEvent:__fire({ profile = fakeProfile, status = "ok" })
 			rs.RenderStepped:__fire(1 / 30)
 		end
 

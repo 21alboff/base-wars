@@ -360,17 +360,29 @@ function LiteMode.set(value)
 	apply()
 end
 
--- Выбор игрока. В профиль пишем, когда он перестал листать: сервер берёт не больше 20 настроек за 10 секунд
+-- Выбор игрока. Первое нажатие уходит в профиль сразу (игрок может тут же выйти или перенестись), при быстром
+-- перелистывании — не чаще раза в SAVE_GAP: сервер берёт не больше 20 настроек за 10 секунд
 local ProfileClient = nil
 local chosenHere = false -- выбрал сам на этом сервере: профиль, пришедший позже, выбор не отменяет
-local saveSeq = 0
+local SAVE_GAP = 0.6
+local savedAt, savePending = -math.huge, false
+local function send()
+	savedAt = os.clock()
+	ProfileClient.setSetting("graphics", choice)
+end
 local function save()
-	saveSeq += 1
-	local seq = saveSeq
-	task.delay(0.6, function()
-		if seq == saveSeq and ProfileClient then
-			ProfileClient.setSetting("graphics", choice)
-		end
+	if not ProfileClient or savePending then
+		return -- профиля ещё нет: отправим, когда придёт; отложенная отправка возьмёт последний выбор
+	end
+	local left = savedAt + SAVE_GAP - os.clock()
+	if left <= 0 then
+		send()
+		return
+	end
+	savePending = true
+	task.delay(left, function()
+		savePending = false
+		send()
 	end)
 end
 local function chooseNext()
