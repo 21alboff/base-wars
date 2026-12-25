@@ -34,6 +34,18 @@ function Grounding.new(Rigs, kind, look, height)
 			g.spine = bone
 		end
 	end
+	-- кости без опорных точек, от которых ничего не зависит, в каждом кадре не считаем
+	local need = {}
+	for i = #g.bones, 1, -1 do
+		local bone = g.bones[i]
+		if #bone.points > 0 or bone == g.spine or need[bone] then
+			if bone.parent then
+				need[bone.parent] = true
+			end
+		else
+			table.remove(g.bones, i)
+		end
+	end
 	Grounding.bend(g, {})
 	return g
 end
@@ -97,8 +109,10 @@ end
 
 -- Поворот древка флага вслед за спиной: base — исходное место сустава J_Flag относительно тела
 function Grounding.flag(g, base)
-	local spine = g.spine
-	return base:Inverse() * spine.cf * CFrame.new(-spine.at) * base
+	if g.flagBase ~= base then
+		g.flagBase, g.flagLeft, g.flagRight = base, base:Inverse(), CFrame.new(-g.spine.at) * base
+	end
+	return g.flagLeft * g.spine.cf * g.flagRight
 end
 
 return Grounding
