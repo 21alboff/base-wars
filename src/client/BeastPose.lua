@@ -83,8 +83,8 @@ end
 ------------------------------------------------------------------
 -- Клипы художника (BeastClips)
 ------------------------------------------------------------------
--- Кадр клипа — 44 числа подряд; по каналам: { имя, с какого числа, сколько }. У клипов волка из Blender (Run, Pounce…)
--- следом ещё пасть и уши
+-- Кадр клипа — 44 числа подряд; по каналам: { имя, с какого числа, сколько }. У клипов волка из Blender следом ещё
+-- пасть и уши
 local LAYOUT = { { "Body", 1, 6 }, { "Chest", 7, 3 }, { "Hips", 10, 3 }, { "Neck", 13, 3 }, { "Head", 16, 3 }, { "Tail", 19, 3 }, { "TailTip", 22, 3 } }
 local LEG_AT = { FL = 25, FR = 30, BL = 35, BR = 40 }
 local JAW_AT, EARS_AT = 45, 46
@@ -122,7 +122,7 @@ local function foot(clip, u, leg)
 	return v(0), v(1), v(2), v(3), v(4) + HOCK * v(2)
 end
 
--- Весь клип сразу, вместе с лапами: замах и бросок волка. mirror — левая и правая стороны меняются
+-- Весь клип сразу, вместе с лапами: удары, боль и гибель волка. mirror — левая и правая стороны меняются
 local SWAP = { FL = "FR", FR = "FL", BL = "BR", BR = "BL" }
 local function act(clip, u, w, mirror, want, s)
 	local a, b, k = frames(clip, u)
@@ -221,36 +221,6 @@ local function play(tr, t, weight, mirror, want, s)
 		end
 	end
 end
-
--- Волк, второй удар: разворачивается боком, заносит лапу, встаёт на задние, рвёт наотмашь и кусает снизу
-local HOOK_WINDUP = track({
-	{ 0, {} },
-	{ 0.30, { Body = { 0.25, -0.30, 0.35, -0.04, -0.28, 0.06 }, Chest = { -0.12, -0.18 }, Hips = { 0, 0.20 }, Head = { -0.05, 0.42, 0.10 }, Jaw = { -0.10 }, Ears = { -0.7 }, Tail = { -0.3, 0.4 }, TailTip = { 0, 0.4 }, FR = { 0.15, 0.55, -0.20, 0, -0.9 } } },
-	{ 0.55, { Body = { 0.24, -0.36, 0.45, -0.02, -0.28, 0.08 }, Chest = { -0.10, -0.24, 0.10 }, Hips = { 0.10, 0.24 }, Head = { 0, 0.52, 0.16 }, Jaw = { -0.40 }, Ears = { -0.9 }, Tail = { -0.4, -0.4 }, TailTip = { 0, -0.5 }, FR = { 0.25, 0.80, -0.45, 0, -0.5 } } },
-	{ 0.78, { Body = { 0.20, -0.48, 0.62, 0.10, -0.26, 0.10 }, Chest = { -0.14, -0.26, 0.12 }, Hips = { 0.32, 0.16 }, Head = { 0.05, 0.50, 0.12 }, Jaw = { -0.70 }, Ears = { -1 }, Tail = { 0.1, 0.2 }, TailTip = { 0.3 }, FR = { 0.30, 0.55, 0.10, 0, -1 } } },
-	{ 1.0, { Body = { 0.22, 0.24, -0.45, 0.36, -0.18, 0.08 }, Chest = { 0.24, -0.28, 0.12 }, Hips = { 0.12 }, Head = { -0.45, 0.45 }, Jaw = { -1.00 }, Ears = { -0.6 }, Tail = { 0.7 }, TailTip = { 0.5 },
-		FL = { -0.10, 0.45, -0.25, 1, -0.6 }, FR = { 0.60, 1.15, -0.65, 1, 0.9 }, BL = { -0.15, 0, -0.25 }, BR = { 0.20, 0, 0.10 } }, "in" },
-})
-local HOOK = track({
-	{ 0, { Body = { 0.22, 0.24, -0.45, 0.36, -0.18, 0.08 }, Chest = { 0.24, -0.28, 0.12 }, Hips = { 0.12 }, Head = { -0.45, 0.45 }, Jaw = { -1.00 }, Ears = { -0.6 }, Tail = { 0.7 }, TailTip = { 0.5 },
-		FL = { -0.10, 0.45, -0.25, 1, -0.6 }, FR = { 0.60, 1.15, -0.65, 1, 0.9 }, BL = { -0.15, 0, -0.25 }, BR = { 0.20, 0, 0.10 } } },
-	{ 0.10, { Body = { -0.20, 0.30, -1.65, 0.20, 0.18, -0.18 }, Chest = { -0.14, 0.42, -0.24 }, Hips = { 0.16, -0.20 }, Head = { -0.20, 0.10, -0.20 }, Jaw = { -0.75 }, Ears = { -0.8 }, Tail = { 0.2, -0.7 }, TailTip = { 0.2, -0.7 },
-		FL = { -0.10, 0.30, -0.50, 1, -0.4 }, FR = { -1.15, 0.15, -1.20, 1, -0.4 }, BL = { -0.15, 0, -0.45 }, BR = { 0.20, 0, -0.10, 0, -0.5 } }, "out" },
-	{ 0.17, { Body = { -0.30, -0.45, -2.00, -0.14, 0.24, -0.12 }, Chest = { -0.26, 0.30, -0.16 }, Hips = { -0.16, -0.24 }, Head = { -0.30, -0.35, -0.20 }, Jaw = { -1.05 }, Ears = { -0.9 }, Tail = { -0.4, -0.4 }, TailTip = { -0.3, -0.5 },
-		FL = { -0.30, 0, -2.40 }, FR = { -0.55, 0, -2.80 }, BL = { -0.15, 0, -0.90, 0, -0.4 }, BR = { 0.20, 0.45, -1.20, 0.3, -0.5 } } },
-	{ 0.26, { Body = { -0.05, -0.10, -2.30, 0.12, 0.05, 0.14 }, Chest = { 0.14, -0.12, 0.18 }, Hips = { 0.06 }, Head = { 0.24, 0.10, 0.34 }, Jaw = { 0 }, Ears = { -0.9 }, Tail = { 0.2, 0.4 }, TailTip = { 0.2, 0.4 },
-		FL = { -0.30, 0, -2.40 }, FR = { -0.40, 0.35, -2.80, 0, -0.5 }, BL = { -0.15, 0, -1.60 }, BR = { 0.20, 0, -1.80 } }, "out" },
-	-- упёрся передними и осаживает назад к своему месту: переступает парами крест-накрест, морда на герое. Без прыжка:
-	-- корень отъезжает на экране позже, и волк отпрыгивал дважды
-	{ 0.40, { Body = { 0, -0.36, -1.70, -0.02 }, Chest = { -0.14, 0.06 }, Hips = { 0.14, -0.06 }, Head = { 0.10 }, Jaw = { -0.55 }, Ears = { -0.9 }, Tail = { -0.3, 0.2 }, TailTip = { -0.3 },
-		FL = { -0.15, 0, -2.10 }, FR = { 0.15, 0.32, -1.80, 0, -0.5 }, BL = { -0.12, 0.28, -1.20, 0, -0.4 }, BR = { 0.12, 0, -1.55 } } },
-	{ 0.52, { Body = { 0, -0.30, -1.05, 0 }, Chest = { -0.14, -0.06 }, Hips = { 0.12, 0.06 }, Head = { 0.10 }, Jaw = { 0 }, Ears = { -0.9 }, Tail = { -0.3, -0.2 }, TailTip = { -0.3 },
-		FL = { -0.12, 0.32, -1.25, 0, -0.5 }, FR = { 0.12, 0, -1.20 }, BL = { -0.10, 0, -0.70 }, BR = { 0.10, 0.28, -0.90, 0, -0.4 } } },
-	{ 0.66, { Body = { 0, -0.26, -0.40, 0 }, Chest = { -0.12, 0.05 }, Hips = { 0.10, -0.05 }, Head = { 0.12 }, Jaw = { -0.32 }, Ears = { -0.9 }, Tail = { -0.2, 0.2 }, TailTip = { -0.3 },
-		FL = { -0.1, 0, -0.50 }, FR = { 0.1, 0.26, -0.60, 0, -0.5 }, BL = { -0.05, 0.22, -0.35, 0, -0.4 }, BR = { 0.05, 0, -0.35 } } },
-	{ 0.80, { Body = { 0, -0.20, 0, 0 }, Chest = { -0.10 }, Hips = { 0.06 }, Head = { 0.10 }, Jaw = { -0.08 }, Ears = { -0.8 }, Tail = { -0.1 } } },
-	{ 1.05, {} },
-})
 
 -- Кабан: опускает голову, трижды скребёт землю (PAW_AT), оседает назад и срывается
 Beast.PAW_AT = { 0.16, 0.36, 0.56 } -- начало гребка, доли замаха; длится PAW_LEN
@@ -379,20 +349,29 @@ function Beast.move(st, cf, dt)
 	g.moving = moving
 	g.go += ((moving and clamp(speed / 2.5, 0.35, 1) or 0) - g.go) * min(1, dt * (st.dashing and 30 or st.still and 16 or 9))
 	local lib, pace = st.boar and Clips.boar or Clips.wolf, st.boar and PACE.boar or PACE.wolf
-	local run = lib.Run or lib.Gallop -- у волка бег из Blender: своя пасть, лапы без запаздывания
+	local run = lib.Run or lib.Gallop
+	local keyed = lib.Trot ~= nil -- все ходы волка поставлены в Blender вместе со спиной, пастью и хвостом
 	local fast = smooth((speed - pace.run) / (pace.gallop - pace.run)) -- 1 — галоп
-	local trot = smooth((speed - pace.trot * 0.7) / (pace.trot * 0.6)) * (1 - fast) -- рысь: те же лапы, но парами крест-накрест
+	local trot = smooth((speed - pace.trot * 0.7) / (pace.trot * 0.6)) * (1 - fast) -- рысь: лапы парами крест-накрест
+	trot *= 1 - (keyed and st.sneak or 0) -- крадётся шагом
 	local walk = 1 - trot - fast
 	-- шаг короче на малой скорости и длиннее на большой; частота такая, чтобы стоящая стопа не ехала по земле
 	local base = lib.Walk.speed * lib.Walk.len * (1 + 0.25 * trot) * (1 - fast) + run.speed * run.len * fast
 	local natural = lib.Walk.speed * (1 + 0.8 * trot) * (1 - fast) + run.speed * fast
+	if keyed then
+		base = lib.Walk.speed * lib.Walk.len * walk + lib.Trot.speed * lib.Trot.len * trot + run.speed * run.len * fast
+		natural = lib.Walk.speed * walk + lib.Trot.speed * trot + run.speed * fast
+	end
 	local long = clamp((speed / natural) ^ 0.5, 0.45, 1.25)
+	if keyed then -- разворачиваясь на месте, семенит: шаги вбок короткие и частые
+		long *= 1 - 0.5 * min(1, abs(g.yaw) * 0.9 / max(0.01, speed)) * (1 - fast)
+	end
 	local rate = min(speed / (base * long), st.boar and 3.4 or 2.7) -- кругов в секунду
 	if moving then
 		st.phase = (st.phase + dt * rate) % 1
 	end
 	local ph = st.phase % 1
-	local own = lib.Run and fast or 0 -- сколько в походке бега из Blender
+	local own = keyed and 1 or 0 -- клипы из Blender: лапа идёт точно по ключам
 	local catch = 26 + 64 * own -- за сколько лапа догоняет клип: на бегу отставание смазывало опору
 	local dir = g.v.Magnitude > 0.3 * s and g.v.Unit or V3(0, 0, -1) -- куда идёт: лапы шагают в эту сторону, хоть боком
 
@@ -423,13 +402,30 @@ function Beast.move(st, cf, dt)
 		elseif moving then
 			local front = string.sub(n, 1, 1) == "F"
 			local late = front and 0.24 * walk + 0.5 * trot or 0
-			local x1, y1, z1, a1, h1 = foot(lib.Walk, ph - (front and late / max(0.01, 1 - fast) or 0), n)
+			local x1, y1, z1, a1, h1
+			if keyed then
+				-- передняя встаёт через четверть круга на шаге и через половину на рыси; между ними оба клипа сдвинуты к общему времени
+				local part = trot / max(0.01, walk + trot)
+				local a = { foot(lib.Walk, ph - (front and 0.25 * part or 0), n) }
+				local b = { foot(lib.Trot, ph + (front and 0.25 * (1 - part) or 0), n) }
+				for c = 1, 5 do
+					a[c] += (b[c] - a[c]) * part
+				end
+				x1, y1, z1, a1, h1 = a[1], a[2], a[3], a[4], a[5]
+			else
+				x1, y1, z1, a1, h1 = foot(lib.Walk, ph - (front and late / max(0.01, 1 - fast) or 0), n)
+			end
 			local x2, y2, z2, a2, h2 = foot(run, ph, n)
 			local x, z = x1 + (x2 - x1) * fast, (z1 + (z2 - z1) * fast) * long
 			y, tuck, hock = (y1 + (y2 - y1) * fast) * s, a1 + (a2 - a1) * fast, (h1 + (h2 - h1) * fast) * -dir.Z
 			tuck *= 0.7 + 0.3 * abs(dir.Z)
 			y = min(y, (front and 0.75 or 0.55 + 0.1 * own) * s) -- пятка не задирается выше крупа
 			local step = V3(x * s + clamp(-dir.X * z, -0.75, 0.75) * s + g.yaw * rest.Z * -z * 0.10, 0, dir.Z * -z * s)
+			if keyed then -- в повороте каждая лапа шагает навстречу своей земле: наружные дальше, задние вбок
+				local over = V3(ground.X, 0, ground.Z) / (speed * s)
+				step = V3(x * s + clamp(-over.X * z, -0.8, 0.8) * s, 0, over.Z * -z * s)
+				hock = (h1 + (h2 - h1) * fast) * clamp(-over.Z, -1, 1)
+			end
 			p.plant, p.t = nil, nil
 			p.off = p.off:Lerp(step, min(1, dt * catch))
 			local down = y < 0.05 * s
@@ -487,8 +483,23 @@ function Beast.move(st, cf, dt)
 		return g[name]
 	end
 	local ahead = clamp(-dir.Z, 0, 1) * go
-	spine(lib.Walk, ph, (1 - fast) * go, into, s, { Tail = true, TailTip = true })
-	spine(run, ph, fast * go * (0.4 + 0.6 * ahead), into, s)
+	if keyed then
+		for _, gait in ipairs({ { lib.Walk, walk }, { lib.Trot, trot }, { run, fast } }) do
+			local w = gait[2] * go
+			if w > 0.005 then
+				spine(gait[1], ph, w * (1 - 0.6 * fast * (1 - ahead)), into, s)
+				local a, b, m = frames(gait[1], ph)
+				J[4] += (a[JAW_AT] + (b[JAW_AT] - a[JAW_AT]) * m) * w
+				local ear = (a[EARS_AT] + (b[EARS_AT] - a[EARS_AT]) * m) * w
+				g.EarL[4] += ear
+				g.EarR[4] += ear
+			end
+		end
+		walk, trot, fast = 0, 0, 0 -- дальше покачивания для клипов без них
+	else
+		spine(lib.Walk, ph, (1 - fast) * go, into, s, { Tail = true, TailTip = true })
+		spine(run, ph, fast * go * (0.4 + 0.6 * ahead), into, s)
+	end
 	-- шаг: вес переходит на ту сторону, где лапы стоят; таз и плечи опускаются за поднятой лапой
 	B[1] += 0.075 * s * walk * wave(0.93)
 	B[2] += (0.03 * walk * twice(0.1) + 0.085 * trot * twice(0)) * s
@@ -502,10 +513,6 @@ function Beast.move(st, cf, dt)
 	E[5] += (0.20 * walk + 0.12 * trot) * wave(0.36)
 	if st.boar then
 		J[4] -= (0.16 * trot + 0.26 * fast + 0.06 * fast * wave(0.5)) * go
-	else -- волк дышит пастью в такт бегу
-		J[4] -= 0.09 * trot * go + 0.07 * trot * twice(0.1)
-		local a, b, m = frames(run, ph)
-		J[4] += (a[JAW_AT] + (b[JAW_AT] - a[JAW_AT]) * m) * fast * go
 	end
 	for _, ear in ipairs({ "EarL", "EarR" }) do
 		g[ear][4] -= (0.15 * trot + 0.55 * fast) * go
@@ -568,7 +575,11 @@ function Beast.pose(st, now, srv, dt, want, yaw)
 		st.hurtAt, st.hurts = hAt, (st.hurts or 0) + 1
 	end
 	local sore = hAt and srv - hAt or 9
-	local pain = not dash and sore >= 0 and sore < HURT.len and 1 - smooth((sore - 0.3) / 0.28) or 0
+	local pain = not dash and sore >= 0 and sore < HURT.len and st.boar and 1 - smooth((sore - 0.3) / 0.28) or 0
+	local hurt = not st.boar and Clips.wolf.Hurt
+	if hurt and sore >= 0 and sore < hurt.len then -- клип сам приходит к покою; гаснет к концу только помеха удару
+		pain = 1 - smooth((sore - 0.4) / 0.2)
+	end
 	st.leap, st.still = false, false
 
 	-- Стоя: дышит грудью, переносит вес с лапы на лапу, виляет хвостом, подёргивает ушами
@@ -601,7 +612,7 @@ function Beast.pose(st, now, srv, dt, want, yaw)
 		H[4] += (0.10 + 0.05 * sin(now * 5.2 + st.seed + 1)) * hunt
 		if st.boar then
 			J[4] -= (0.30 + 0.05 * sin(now * 31)) * hunt
-		elseif not (sAt and srv - sAt < HOOK.len) then -- рычит: скалится волнами и смыкает пасть; в укусе челюсть ведёт дорожка
+		elseif not (sAt and srv - sAt < Clips.wolf.Swipe.len) then -- рычит: скалится волнами и смыкает пасть; в укусе челюсть ведёт дорожка
 			local snarl = max(0, sin(now * 2.3 + st.seed))
 			J[4] -= snarl * (0.32 + 0.04 * sin(now * 31)) * hunt
 		end
@@ -707,12 +718,8 @@ function Beast.pose(st, now, srv, dt, want, yaw)
 				end
 			end
 		else
-			if st.attacks % 2 == 1 then
-				st.quick = true -- ключи из Blender играют как поставлены, без сглаживания
-				act(Clips.wolf.PounceWindup, u, st.calm, st.attacks % 4 >= 2, want, s)
-			else
-				play(HOOK_WINDUP, u, st.calm, st.attacks % 4 >= 2, want, s)
-			end
+			st.quick = true -- ключи из Blender играют как поставлены, без сглаживания
+			act(st.attacks % 2 == 1 and Clips.wolf.PounceWindup or Clips.wolf.SwipeWindup, u, st.calm, st.attacks % 4 >= 2, want, s)
 			B[6] += sin(srv * 34) * 0.012 * u -- рычит: мелкая дрожь
 			J[4] += sin(srv * 34) * 0.03 * u
 		end
@@ -722,18 +729,14 @@ function Beast.pose(st, now, srv, dt, want, yaw)
 	if sAt and move ~= "charge" then
 		local age = srv - sAt
 		local n = st.attacks or 1
-		local leap = n % 2 == 1 and Clips.wolf.Pounce
-		if age >= 0 and age < (leap or HOOK).len then
+		local clip = n % 2 == 1 and Clips.wolf.Pounce or Clips.wolf.Swipe
+		if age >= 0 and age < clip.len then
 			-- на Арене сервер ведёт его назад, и картинка прыгает вместе с ним. В лагере волк сразу идёт на героя:
 			-- остаток движения гаснет
 			local forth = st.gait and max(0, -st.gait.v.Z) / (8 * s) or 0
 			st.forth = age > 0.3 and (st.forth or 0) + (min(1, forth) - (st.forth or 0)) * min(1, dt * 4) or 0 -- гаснет, а не обрывается
 			local w = (1 - st.forth) * (1 - pain)
-			if leap then
-				act(leap, age / leap.len, w, n % 4 >= 2, want, s)
-			else
-				play(HOOK, age, w, n % 4 >= 2, want, s)
-			end
+			act(clip, age / clip.len, w, n % 4 >= 2, want, s)
 			if s > 1 then -- крупному волку до героя ближе: бросок короче, чтобы не пролетал насквозь
 				B[3] /= s * s
 				for _, p in pairs(paw) do
@@ -772,8 +775,11 @@ function Beast.pose(st, now, srv, dt, want, yaw)
 		end
 	end
 
-	if pain > 0 then
-		play(HURT, sore, pain * (st.boar and 0.8 or 1), st.hurts % 2 == 0, want, s)
+	if hurt and sore >= 0 and sore < hurt.len then
+		act(hurt, sore / hurt.len, 1 - 0.5 * min(1, run), st.hurts % 2 == 0, want, s) -- на бегу только сбивается с шага
+		st.quick = true
+	elseif pain > 0 then
+		play(HURT, sore, pain * 0.8, st.hurts % 2 == 0, want, s)
 		st.quick = sore < 0.3
 	end
 
@@ -807,6 +813,38 @@ function Beast.pose(st, now, srv, dt, want, yaw)
 			p[1] += ((name == "FL" or name == "BL") and -0.22 or 0.22) * s * k
 		end
 	end
+end
+
+-- Гибель волка: подламываются передние, следом задние, и он валится на бок. У кабана такого клипа нет: он лопается сразу.
+-- age — сколько секунд падает. Поза идёт от той, в которой его застал последний удар
+function Beast.falls(boar)
+	return not boar
+end
+function Beast.die(st, age, want)
+	local clip = Clips.wolf.Death
+	if not st.last then
+		st.last = {}
+		for name in pairs(st.pose) do
+			local at = {}
+			for c = 1, 6 do
+				at[c] = Beast.full(st, name, c)
+			end
+			st.last[name] = at
+		end
+		st.gait = nil
+	end
+	local k = smooth(age / 0.12)
+	for name, at in pairs(st.last) do
+		local t = want(name)
+		for c = 1, 6 do
+			t[c] += at[c] * (1 - k)
+		end
+	end
+	act(clip, age / clip.len, k, (st.hurts or 0) % 2 == 0, want, st.scale)
+	for _, n in ipairs(PAWS) do
+		want("Paw" .. n)[4] += k -- лапы держатся за тело, а не за землю
+	end
+	st.quick = true
 end
 
 ------------------------------------------------------------------
