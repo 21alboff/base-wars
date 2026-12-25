@@ -4575,6 +4575,18 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		step(3) -- волк кусает героя
 		check("клиент видит замах и укус волка", wolf:GetAttribute("Move") == "melee" and wolf:GetAttribute("StrikeAt") ~= nil and wolf:GetAttribute("FloorY") ~= nil)
 		check("волк кусает героя (" .. hpBefore .. " -> " .. hum.Health .. ")", hum.Health < hpBefore)
+		do -- сервер ещё видит героя спиной к волку: удар с разворота проходит, если взгляд пришёл с ударом
+			local whp = wolf:FindFirstChildOfClass("Humanoid")
+			clock += 1
+			faceTo(wolf, 3)
+			root.CFrame = root.CFrame * CFrame.Angles(0, math.pi, 0)
+			local back, was = root.CFrame.LookVector, whp.Health
+			Attack:__fire(A, "light", { wolf }, {})
+			local blind = whp.Health == was
+			clock += 1
+			Attack:__fire(A, "light", { wolf }, { look = { -back.X, -back.Z } })
+			check("удар с разворота проходит, спиной без взгляда нет", blind and whp.Health < was)
+		end
 		local swings = 0
 		while wolf:FindFirstChildOfClass("Humanoid").Health > 0 and swings < 200 do
 			clock += 0.5

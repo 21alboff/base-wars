@@ -65,6 +65,27 @@ function HeroCombat.new(Config)
 		return side * keep, up * keep
 	end
 
+	-- Куда смотрит герой в миг удара, единичный вектор по земле. Поворот приходит на сервер позже самого удара, и удар
+	-- с разворота пропадал, поэтому клиент шлёт взгляд вместе с ударом. Поворотом героя и так владеет клиент, лишнего это
+	-- не даёт: взгляд один на все цели, а дальность, высоту и частоту по-прежнему считает сервер.
+	-- sent — что прислали (что угодно), lookX, lookZ — взгляд героя на сервере: он в ходу, если прислали не взгляд
+	function C.facing(sent, lookX, lookZ)
+		if type(sent) == "table" then
+			local x, z = sent[1], sent[2]
+			if type(x) == "number" and type(z) == "number" then
+				local l = math.sqrt(x * x + z * z)
+				if l > 0.5 and l < 2 then -- NaN и бесконечность сюда не проходят
+					return x / l, z / l
+				end
+			end
+		end
+		local l = math.sqrt(lookX * lookX + lookZ * lookZ)
+		if l > 1e-3 then
+			return lookX / l, lookZ / l
+		end
+		return 1, 0
+	end
+
 	-- Стоит ли атакующий перед лицом цели (блок держит только удары спереди)
 	function C.inFront(lookX, lookZ, toAttackerX, toAttackerZ)
 		local l = math.sqrt(lookX * lookX + lookZ * lookZ)

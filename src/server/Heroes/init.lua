@@ -51,7 +51,7 @@ local function makeRemote(name)
 	return r
 end
 
-local AttackEvent = makeRemote("Attack") -- клиент -> сервер: kind, цели, { falling, sprint }
+local AttackEvent = makeRemote("Attack") -- клиент -> сервер: kind, цели, { falling, sprint, look = { x, z } }
 local ActionEvent = makeRemote("Action") -- клиент -> сервер: "charge" / "dodge" / "blockOn" / "blockOff" / "depositOn" / "depositOff"
 local HitEvent = makeRemote("Hit") -- сервер -> все: попадание для эффектов
 local KnockEvent = makeRemote("Knock") -- сервер -> жертва: { velocity, duration, stun } или { cancel = true }: снять толчок после переноса
@@ -1239,8 +1239,8 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 		st.sprintHitUsed = nil
 	end
 	local knock = Combat.knockKind(kind, combo)
-	local look = flat(root.CFrame.LookVector)
-	look = unitOr(look, Vector3.xAxis)
+	local lookX, lookZ = Combat.facing(flags.look, root.CFrame.LookVector.X, root.CFrame.LookVector.Z)
+	local look = Vector3.new(lookX, 0, lookZ)
 
 	-- Оружие класса: у мага посох бьёт зарядом издалека, у остальных меч вплотную
 	local weapon = Heroes.weapon(player)
