@@ -304,8 +304,8 @@ local function showCard(old, new)
 		Position = UDim2.new(0.5, 0, 0, titleH / 2), Size = UDim2.fromOffset(w, titleH), Rotation = -7,
 	})
 	table.insert(parts, { title, titleEdge })
-	-- вылетает крупной, но не шире экрана
-	local scale = make("UIScale", { Scale = math.min(2.4, UiFit.area(gui).X * 0.95 / w) }, title)
+	-- вылетает крупной, но не за край экрана: на телефоне надпись стоит левее середины
+	local scale = make("UIScale", { Scale = math.clamp(2 * (math.min(middle, UiFit.area(gui).X - middle) - 4) / w, 1, 2.4) }, title)
 	TweenService:Create(scale, TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
 	TweenService:Create(title, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Rotation = 0, TextColor3 = GOLD }):Play()
 
