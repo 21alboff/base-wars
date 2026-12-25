@@ -42,16 +42,22 @@ end
 
 -- Совет отстающей стороне в начале хода (отчёт dot 234): сколько золота до уровня армии и какой кэмп его даёт.
 -- o: level и enemyLevel — уровни армий, hp и enemyHp — доли прочности построек, treasury, nextPrice,
--- pocket — золото в кармане игрока, heroLevel — его уровень, camps = { { name, gold, rec } } — живые кэмпы своей стороны. Не отстаёт — nil.
+-- pocket — золото в кармане игрока, matePocket — в карманах напарников (отчёт dot 288), heroLevel — его уровень, camps = { { name, gold, rec } } — живые кэмпы своей стороны. Не отстаёт — nil.
 ArmyAdvice.BEHIND_HP = 0.15
 function ArmyAdvice.behind(o)
 	if not o.nextPrice or (o.level >= o.enemyLevel and o.enemyHp - o.hp < ArmyAdvice.BEHIND_HP) then
 		return nil
 	end
-	local pocket = o.pocket or 0
-	local need = math.ceil(o.nextPrice - o.treasury - pocket)
-	if need <= 0 then
-		return pocket > 0 and string.format("Враг впереди. Золота в кармане хватит на %d уровень армии: сдайте его в казну.", o.level + 1) or nil
+	local pocket, mate = o.pocket or 0, o.matePocket or 0
+	local left = o.nextPrice - o.treasury -- не хватает в казне
+	local need = math.ceil(left - pocket - mate)
+	if left <= 0 then
+		return nil
+	elseif pocket >= left then
+		return string.format("Враг впереди. Золота в кармане хватит на %d уровень армии: сдайте его в казну.", o.level + 1)
+	elseif need <= 0 then
+		return string.format(pocket > 0 and "Враг впереди. Вдвоём золота уже хватит на %d уровень армии: сдайте его в казну."
+			or "Враг впереди. У напарника уже есть золото на %d уровень армии.", o.level + 1)
 	end
 	-- самый скромный кэмп по силам, которого хватит; не хватает ни одного — самый щедрый
 	local best
@@ -63,7 +69,8 @@ function ArmyAdvice.behind(o)
 			end
 		end
 	end
-	local text = string.format(pocket > 0 and "Враг впереди. До %d уровня армии ещё %d золота сверх кармана" or "Враг впереди. До %d уровня армии %d золота", o.level + 1, need)
+	local text = string.format(mate > 0 and "Враг впереди. До %d уровня армии вам вдвоём ещё %d золота"
+		or pocket > 0 and "Враг впереди. До %d уровня армии ещё %d золота сверх кармана" or "Враг впереди. До %d уровня армии %d золота", o.level + 1, need)
 	return best and string.format("%s, кэмп «%s» даёт %d.", text, best.name, best.gold) or (text .. ".")
 end
 

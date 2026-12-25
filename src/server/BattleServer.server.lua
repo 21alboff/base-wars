@@ -1099,9 +1099,13 @@ local function adviseBehind(m)
 			local common = "Ход " .. m.turn .. " начался. Зачищайте кэмпы и несите золото в казну."
 			m.messages[side] = common
 			local n = m.news[side][#m.news[side]].n
+			local pockets = 0
+			for _, p in ipairs(m.teams[side]) do
+				pockets += Heroes.pocket(p)
+			end
 			for _, p in ipairs(m.teams[side]) do
 				local text = ArmyAdvice.behind({ level = st.level, enemyLevel = foe.level, hp = hp[side], enemyHp = hp[3 - side],
-					treasury = st.treasury, nextPrice = Army.nextPrice(st), pocket = Heroes.pocket(p),
+					treasury = st.treasury, nextPrice = Army.nextPrice(st), pocket = Heroes.pocket(p), matePocket = pockets - Heroes.pocket(p),
 					heroLevel = p:GetAttribute("HeroLevel") or 1, camps = camps })
 				m.advice[p] = text and { instead = common, n = n, text = text } or nil
 			end
