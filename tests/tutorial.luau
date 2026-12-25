@@ -146,6 +146,11 @@ done.deposit = true
 check(T.pick(snap, done) == "skill", "потом способность")
 done.skill = true
 check(T.pick(snap, done) == "grow", "потом ещё лагерь, пока казна не наберёт на уровень")
+snap.carry = true
+check(T.pick(snap, done) == "carry", "золота в кармане хватает на уровень: к казне, а не в лишний лагерь")
+snap.choiceOpen = true
+check(T.pick(snap, { intro = true, move = true, fight = true, deposit = true, skill = true }) == "choice", "решение армии важнее")
+snap.choiceOpen, snap.carry = false, nil
 done.grow = true
 -- Реликвии появились — лавка; подсказку убрали по времени — больше не всплывает
 snap.shards = 2

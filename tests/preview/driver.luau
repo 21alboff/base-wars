@@ -7912,6 +7912,15 @@ if SCENARIO == "ui" then
 			step("shop", "goblin")
 			pressPrompt("GoblinShop")
 			step("grow", "camp2")
+			say("battle", nil, { level = 1, power = 1, treasury = 28, nextPrice = 30 })
+			localPlayer:SetAttribute("Pocket", 1)
+			step("grow", "camp2")
+			localPlayer:SetAttribute("Pocket", 2) -- 28 в казне и 2 в кармане: хватает на 30
+			step("carry", "treasury")
+			if shown(find("TutorialUI", "TutorialPocketBanner")) then
+				bad("урок, шаг carry: то же самое повторяет плашка про карман")
+			end
+			localPlayer:SetAttribute("Pocket", 0)
 			local choice = { level = 2, timeLeft = 10, options = { { name = "Копейщик" }, { name = "Лучник" } } }
 			say("battle", nil, { level = 1, power = 1, treasury = 30, nextPrice = 30, choice = choice })
 			step("choice", false)

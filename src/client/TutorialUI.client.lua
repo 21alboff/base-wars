@@ -494,8 +494,12 @@ local function snapshot()
 			end
 		end
 	end
+	local a = state and state.army
 	return {
 		phase = state and state.phase,
+		-- сдал золото, а новая казна ещё не пришла с сервера: не дёргаем обратно к лагерю
+		carry = a ~= nil and (T.pocketNudge(player:GetAttribute("Pocket") or 0, a.treasury, a.nextPrice, 0) == "ready"
+			or current == "carry" and os.clock() - depositSeenAt < 2),
 		choiceOpen = state ~= nil and state.army ~= nil and state.army.choice ~= nil,
 		towerHurt = towerHurt,
 		level = player:GetAttribute("HeroLevel") or 1,
@@ -539,7 +543,8 @@ anchor.CanQuery = false
 anchor.CanTouch = false
 anchor.Transparency = 1
 anchor.Size = Vector3.new(1, 1, 1)
-local ANCHOR_HEIGHT = { camp1 = 10, camp2 = 10, treasury = 3, goblin = 3, cannon = 4 }
+local CAMP_LIFT = (74 / 2 + 64 / 2 + 6) / 64 -- половина надписи лагеря, половина стрелки и зазор, в высотах стрелки
+local ANCHOR_HEIGHT = { camp1 = 16, camp2 = 16, treasury = 3, goblin = 3, cannon = 4 }
 
 local function placedAnchor(name)
 	-- у пушки — ближняя к герою из двух башен линии
@@ -988,7 +993,7 @@ StateEvent.OnClientEvent:Connect(function(s)
 		-- нажатия и шлёт состояние уже без голоса, поэтому смотрим, когда окно закрылось: раньше срока —
 		-- выбрал игрок, в срок — бойца назначили сами, и подсказка всплывёт на следующем уровне армии.
 		-- Казны может хватить на два уровня подряд: тогда вместо закрытия сразу приходит выбор следующего уровня.
-		if current == "grow" then
+		if current == "grow" or current == "carry" then
 			refreshCard() -- в тексте живые числа казны
 		end
 		-- «Ещё лагерь» сделан, когда казна набрала на уровень: открылся выбор или уровень уже вырос
@@ -1216,7 +1221,7 @@ RunService.RenderStepped:Connect(function()
 	-- Напоминание про карман: в любом матче. Пока карточка обучения сама зовёт в казну, молчим.
 	local nudge = nil
 	-- Пока открыт выбор бойца, полоса не нужна: окно выбора стоит на том же месте.
-	if inMatch() and not choosing and current ~= "deposit" and state and state.army and not state.army.choice
+	if inMatch() and not choosing and current ~= "deposit" and current ~= "carry" and state and state.army and not state.army.choice
 		and player:GetAttribute("Depositing") == nil then
 		local a = state.army
 		nudge = T.pocketNudge(player:GetAttribute("Pocket") or 0, a.treasury, a.nextPrice, now - pocketSince)
@@ -1302,10 +1307,12 @@ RunService.RenderStepped:Connect(function()
 
 	-- Стрелка в мире и обводка на экране
 	local part = nil
+	local overCamp = false
 	if goNext then
 		part = lobbyZoneAnchor(T.NEXT_MODE)
 	elseif worldName and inMatch() then
 		part = worldTarget(worldName)
+		overCamp = string.sub(worldName, 1, 4) == "camp"
 	elseif portalLeft > 0 and mySide() == nil and lobby.status ~= "queued" and lobby.status ~= "moving"
 		and player:GetAttribute("LobbyPanel") == nil and player:GetAttribute("InHomeBase") == nil and player:GetAttribute("InTrials") == nil then
 		part = tutorialPortalAnchor()
@@ -1322,6 +1329,9 @@ RunService.RenderStepped:Connect(function()
 	portalClock = now
 	pointer.Adornee = part
 	pointer.Enabled = part ~= nil
+	-- над лагерем висит его цифра с названием (150×74 точки, Heroes/Creeps): стрелка встаёт над надписью, а не на ней
+	pointer.StudsOffset = Vector3.new(0, overCamp and 0 or 7, 0)
+	pointer.SizeOffset = Vector2.new(0, overCamp and CAMP_LIFT or 0)
 	if part and root then
 		local dist = (part.Position - root.Position).Magnitude
 		pointerText.Text = dist > 25 and string.format("Сюда · %d", math.floor(dist)) or "Сюда"

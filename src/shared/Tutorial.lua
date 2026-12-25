@@ -75,6 +75,15 @@ M.STEPS = {
 		touch = "В казне {treasury} из {price}. Бейте лагерь {camp} и несите золото.",
 		target = "campNext",
 	},
+	-- вместо «Ещё лагерь», пока в кармане хватает на уровень: второй лагерь уже не нужен, пора к сундуку
+	carry = {
+		title = "Хватает на уровень",
+		pc = "Золота в кармане хватает на новый уровень армии. Бегите к сундуку у алтаря и зажмите G.",
+		pad = "Золота в кармане хватает на новый уровень армии. Бегите к сундуку у алтаря и зажмите Y.",
+		touch = "Золота хватает на новый уровень армии. У сундука у алтаря держите «В казну».",
+		target = "treasury",
+		touchTarget = "deposit",
+	},
 	choice = {
 		title = "Решение для армии",
 		compact = true, -- карточку не показываем: окно выбора само крупное, под ним только подпись
@@ -215,7 +224,7 @@ local function isIn(list, id)
 end
 
 -- Какие шаги-события сейчас уместны. snap — снимок матча у клиента:
---   choiceOpen, towerHurt, phase ("battle"/"pause"), level, shards, skillWReady
+--   carry (золота в кармане хватает на уровень армии), choiceOpen, towerHurt, phase ("battle"/"pause"), level, shards, skillWReady
 function M.triggered(id, snap)
 	if id == "choice" then
 		return snap.choiceOpen == true
@@ -249,6 +258,9 @@ function M.pick(snap, done, dropped)
 	end
 	for _, id in ipairs(M.CORE) do
 		if not done[id] then
+			if id == "grow" and snap.carry then
+				return "carry"
+			end
 			return id
 		end
 	end
