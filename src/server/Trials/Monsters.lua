@@ -717,7 +717,7 @@ end
 local BITE_HOLD, BACK_UNTIL = 0.28, 0.7
 local BACK_SPEED, CIRCLE_SPEED = 0.45, 0.4 -- доли обычной скорости
 local NEAR, CIRCLE = 3.5, 5.5 -- на сколько подходит к герою и на сколько от него кружит
-local BACK_TURN, SIDE_TURN = math.rad(35), math.rad(50)
+local BACK_TURN, SIDE_TURN = math.rad(12), math.rad(50) -- отходит почти прямо назад: под большим углом он ехал боком
 
 local function pace(m, k)
 	local speed = m.spec.speed * (m.raging and 2 or k)
@@ -813,6 +813,9 @@ local function prowl(m, now, hero, away, dist)
 	elseif now < m.retreatUntil then
 		local far = m.attacks % SERIES == 0
 		pace(m, far and FAR_SPEED or BACK_SPEED)
+		if not far and hero.player == m.bitten then
+			m.retreat = away -- герой бежит — волк пятится от него самого, а не от места укуса
+		end
 		m.hum:MoveTo(inside(m, m.root.Position + turned(m.retreat or away, side * (far and FAR_TURN or BACK_TURN)) * 10))
 	elseif now < m.nextAttack - 0.15 and dist < CIRCLE + 1 then
 		pace(m, CIRCLE_SPEED)
@@ -1087,6 +1090,7 @@ local function finishAttack(m, now, hero, heroes, api)
 			m.arcUntil = m.retreatUntil + 0.8
 			m.side = -(m.side or 1)
 			local off = flat(pos - hero.root.Position)
+			m.bitten = hero.player
 			m.retreat = off.Magnitude > 0.1 and off.Unit or nil -- отходит от того, кого кусал, даже если тот погиб или вышел
 		end
 	end
