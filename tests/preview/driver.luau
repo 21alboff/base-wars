@@ -4661,6 +4661,26 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			M.think(boar, t, { hero("a", 6) }, api)
 			local kept = boar.dashUntil ~= nil and boar.telegraph ~= nil
 			M.think(boar, boar.dashUntil + 0.01, { hero("a", 60) }, api)
+			do -- увернулся на разбеге: кабан оглушён надолго, как при промахе
+				local function dash(answer)
+					local b = beast("Boar")
+					local at = os.clock() + 5
+					local reply = { damageHero = function() return answer end, broadcast = function() end }
+					M.think(b, at, { hero("a", 6) }, reply)
+					at = b.windupUntil + 0.01
+					M.think(b, at, { hero("a", 6) }, reply)
+					b.root.CFrame = b.root.CFrame + b.dashDir * 8
+					M.think(b, at + 0.1, { hero("a", 6) }, reply)
+					local touched = next(b.dashHit) ~= nil
+					at = b.dashUntil + 0.01
+					M.think(b, at, { hero("a", 6) }, reply)
+					local long = b.stunUntil - at
+					M.destroy(b)
+					return touched and long or -1
+				end
+				local miss, hit = dash("dodged"), dash("hit")
+				check(string.format("увернулся от кабана: оглушён %.1f с, попал: %.1f с", miss, hit), hit > 0 and miss > hit * 2)
+			end
 			check("полоса кабана лежит до конца разбега", drawn and kept and boar.dashUntil == nil and boar.telegraph == nil)
 			M.destroy(boar)
 			do -- очередь стаи: попадания по одному герою не ближе полсекунды, разным героям очередь не мешает

@@ -704,9 +704,11 @@ local function hitHero(m, hero, damage, api)
 		kind = m.spec.knock == "strong" and "heavy" or "light",
 		knock = m.spec.knock,
 	})
-	if result == "hit" or result == "blocked" then -- увернулся или неуязвим: его не толкнуло
+	local landed = result == "hit" or result == "blocked"
+	if landed then -- увернулся или неуязвим: его не толкнуло
 		shoved[hero.root] = os.clock() + SHOVED
 	end
+	return landed
 end
 
 -- Волк не лезет под ноги герою: там его закрывает от игрока сам герой. Укусил (BITE_HOLD — бросок доигрывается на
@@ -1019,7 +1021,7 @@ local function finishAttack(m, now, hero, heroes, api)
 	if spec.behavior == "charge" then
 		m.dashUntil = now + spec.dashTime
 		show(m, "DashUntil", workspace:GetServerTimeNow() + spec.dashTime)
-		m.dashHit = {}
+		m.dashHit, m.gored = {}, false
 		push(m, m.dashDir * spec.dashSpeed, spec.dashTime)
 	elseif spec.behavior == "slam" then
 		for _, h in ipairs(heroes) do
@@ -1124,15 +1126,15 @@ function Monsters.think(m, now, heroes, api)
 			local d = h.root.Position - m.dashFrom
 			if not m.dashHit[h.player] and Combat.inDash(d.X, d.Z, h.root.Position.Y - pos.Y, dir.X, dir.Z, m.dashDone, done, m.dashLen) then
 				m.dashHit[h.player] = true
-				hitHero(m, h, spec.damage, api)
+				m.gored = hitHero(m, h, spec.damage, api) or m.gored
 			end
 		end
 		m.dashDone = done
 		if now >= m.dashUntil then
 			m.dashUntil = nil
 			clearTelegraph(m)
-			-- Промахнулся — оглушён надолго; попал — встаёт быстро
-			stun(m, now, next(m.dashHit) and spec.stun * 0.4 or spec.stun)
+			-- Промахнулся или герой увернулся — оглушён надолго; попал — встаёт быстро
+			stun(m, now, m.gored and spec.stun * 0.4 or spec.stun)
 			api.broadcast(m.model, pos, "stun")
 		end
 		return
