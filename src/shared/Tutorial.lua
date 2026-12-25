@@ -149,6 +149,21 @@ M.POCKET = {
 		pad = "В кармане {gold} золота — армия его не получит, пока вы не сдадите его в казну (Y у алтаря)",
 		touch = "В кармане {gold} золота — армия его не видит. Сдайте в казну",
 	},
+	-- советы первых боёв (M.tip), каждый один раз за матч
+	forest = {
+		pc = "Армия ждёт усиления. Победите зверей в лесу: за них дают золото",
+		touch = "Армия ждёт усиления. Победите зверей в лесу",
+	},
+	small = {
+		pc = "Сдайте золото в казну, даже если его мало: у алтаря зажмите G",
+		pad = "Сдайте золото в казну, даже если его мало: у алтаря зажмите Y",
+		touch = "Сдайте золото в казну, даже если его мало",
+	},
+	horn = {
+		pc = "Рог готов. Нажмите R, чтобы защитить все три линии",
+		pad = "Рог готов. Нажмите крестовину вверх, чтобы защитить все три линии",
+		touch = "Рог готов. Нажмите, чтобы защитить все три линии",
+	},
 }
 M.POCKET_HEAVY = 30 -- с такого золота в кармане напоминаем, даже если на уровень ещё не хватает
 M.POCKET_HEAVY_AFTER = 25 -- секунд без сдачи, прежде чем напомнить про полный карман
@@ -166,6 +181,41 @@ function M.pocketNudge(pocket, treasury, nextPrice, idle)
 		return "heavy"
 	end
 	return nil
+end
+
+-- Советы первых боёв (отчёт dot 285: против живого соперника новичок не знал про лес, взнос и Рог).
+M.TIP_MATCHES = 3 -- столько первых законченных матчей показываем советы
+M.TIP_TIME = 12 -- секунд на экране
+M.TIP_FOREST_AFTER = 45 -- секунд без добычи при пустом кармане
+M.TIP_SMALL_AFTER = 20 -- секунд золото лежит в кармане, а игрок в этом матче ещё ничего не сдал
+
+-- Какой совет пора начать: "horn", "small", "forest" или nil. shown[вид] = true — в этом матче уже был.
+-- snap: matches (законченных матчей; nil — профиль не пришёл), horn (Рог открыт и готов), pocket, gave (сдал за матч),
+--   pocketIdle (секунд золото лежит в кармане), lootIdle (секунд без добычи), camp (есть незачищенный лагерь рядом с базой)
+function M.tip(snap, shown)
+	if not snap.matches or snap.matches >= M.TIP_MATCHES then
+		return nil
+	end
+	if snap.horn and not shown.horn then
+		return "horn"
+	end
+	local pocket = snap.pocket or 0
+	if pocket > 0 then
+		-- от POCKET_HEAVY о том же говорит обычное напоминание
+		local small = pocket < M.POCKET_HEAVY and (snap.gave or 0) <= 0 and (snap.pocketIdle or 0) >= M.TIP_SMALL_AFTER
+		return small and not shown.small and "small" or nil
+	end
+	return snap.camp and (snap.lootIdle or 0) >= M.TIP_FOREST_AFTER and not shown.forest and "forest" or nil
+end
+
+-- Совет ещё нужен: игрок его пока не выполнил
+function M.tipHolds(kind, snap)
+	if kind == "horn" then
+		return snap.horn == true
+	elseif kind == "small" then
+		return (snap.pocket or 0) > 0
+	end
+	return (snap.pocket or 0) <= 0 and snap.camp == true
 end
 
 function M.pocketText(kind, touch, vars, pad)

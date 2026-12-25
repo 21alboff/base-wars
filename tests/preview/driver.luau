@@ -8263,6 +8263,103 @@ if SCENARIO == "ui" then
 			rs.RenderStepped:__fire(1 / 30)
 		end
 
+		-- Советы первых боёв против живого соперника: лес через 45 с без добычи, малый взнос, Рог. Каждый раз один
+		do
+			local rs = game:GetService("RunService")
+			local real, shift = os, 0
+			os = setmetatable({ clock = function() return real.clock() + shift end }, { __index = real })
+			local function pass(sec) -- прошло sec секунд, кадры раз в полсекунды
+				for _ = 1, sec * 2 do
+					shift += 0.5
+					rs.RenderStepped:__fire(0.5)
+				end
+			end
+			local keep = {}
+			for _, n in ipairs({ "TutorialDone", "MatchSide", "Pocket", "HornOpen", "CD_Horn", "Depositing" }) do
+				keep[n] = localPlayer:GetAttribute(n)
+				localPlayer:SetAttribute(n, nil)
+			end
+			local matches = fakeProfile.stats.matches
+			local banner, pointer = find("TutorialUI", "TutorialPocketBanner"), localPlayer.PlayerGui:FindFirstChild("TutorialPointer")
+			local ring, horn = find("TutorialUI", "TutorialRing"), find("HornUI", "Horn")
+			local function begin(played)
+				lobbyState()
+				fakeProfile.stats.matches = played
+				RS.ProfileRemotes.Snapshot.OnClientEvent:__fire({ profile = fakeProfile, status = "ok" })
+				for n, v in pairs({ TutorialDone = true, MatchSide = 1, Pocket = 0 }) do
+					localPlayer:SetAttribute(n, v)
+				end
+				State:__fire({ phase = "battle", vsBot = false, gave = 0, votes = 0, turn = 1, side = 1, timeLeft = 30, wave = 1, waves = 4,
+					myHp = 1000, myMaxHp = 1000, enemyHp = 1000, enemyMaxHp = 1000, message = "",
+					myTowers = { 1, 1, 1 }, enemyTowers = { 1, 1, 1 }, army = { level = 1, power = 1, treasury = 0, nextPrice = 200 } })
+			end
+			local function says(words, at)
+				if not shown(banner) or not string.find(banner.Text, words, 1, true) then
+					bad("первый бой: нет совета «" .. words .. "»")
+					return
+				end
+				inside(banner, "совет первого боя")
+				textFits(banner, "совет первого боя")
+				local rows = { { banner, "совет первого боя" }, { find("BattleUI", "Header"), "верхняя плашка" },
+					{ find("SkillsUI", "Slot_Q"), "умение Q" }, { find("SkillsUI", "Slot_W"), "умение W" } }
+				if shown(horn) then
+					table.insert(rows, { horn, "иконка Рога" })
+				end
+				apart(rows)
+				if at then
+					local x, z = require("Tutorial").place(require("Config"), 1, at)
+					if not pointer.Enabled or math.abs(pointer.Adornee.Position.X - x) > 1 or math.abs(pointer.Adornee.Position.Z - z) > 1 then
+						bad("первый бой: стрелка не над целью «" .. at .. "»")
+					end
+				end
+			end
+			begin(0)
+			pass(40)
+			if shown(banner) then
+				bad("первый бой: совет раньше 45 секунд")
+			end
+			pass(7)
+			says("зверей в лесу", "camp1")
+			pass(14)
+			if shown(banner) or pointer.Enabled then
+				bad("первый бой: совет про лес не погас")
+			end
+			pass(60)
+			if shown(banner) then
+				bad("первый бой: совет про лес второй раз")
+			end
+			localPlayer:SetAttribute("Pocket", 5)
+			pass(22)
+			says("даже если его мало", "treasury")
+			local hx, hy, hw, hh = rect(horn)
+			horn.AbsolutePosition, horn.AbsoluteSize = Vector2.new(hx, hy), Vector2.new(hw, hh) -- заглушка их не считает
+			localPlayer:SetAttribute("HornOpen", true)
+			pass(1)
+			says("все три линии")
+			local rx, ry = rect(ring)
+			if not shown(ring) or math.abs(rx + 6 - hx) > 1 or math.abs(ry + 6 - hy) > 1 then
+				bad("первый бой: Рог не обведён")
+			end
+			localPlayer:SetAttribute("CD_Horn", workspace:GetServerTimeNow() + 300)
+			pass(1)
+			if shown(banner) or shown(ring) then
+				bad("первый бой: в Рог протрубили, а совет остался")
+			end
+			localPlayer:SetAttribute("HornOpen", nil)
+			begin(3)
+			pass(60)
+			if shown(banner) then
+				bad("четвёртый бой: советы новичка остались")
+			end
+			lobbyState()
+			for n in pairs({ TutorialDone = 1, MatchSide = 1, Pocket = 1, HornOpen = 1, CD_Horn = 1, Depositing = 1 }) do
+				localPlayer:SetAttribute(n, keep[n])
+			end
+			fakeProfile.stats.matches = matches
+			RS.ProfileRemotes.Snapshot.OnClientEvent:__fire({ profile = fakeProfile, status = "ok" })
+			rs.RenderStepped:__fire(1 / 30)
+		end
+
 		-- Урок пройден: в лобби полоса зовёт в круг «1 против бота», в круге обведена сложность бота
 		do
 			local rs = game:GetService("RunService")

@@ -30,6 +30,7 @@ local TutorialEvent = ReplicatedStorage:WaitForChild("TutorialRemotes"):WaitForC
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 
+local ProfileClient = require(script.Parent:WaitForChild("ProfileClient"))
 local YELLOW = Color3.fromRGB(255, 214, 80)
 local CAMP_HINT_RADIUS = 45 -- с такого расстояния до лагеря всплывает подсказка над ним
 local CAMP_HINT_TIME = 12
@@ -468,6 +469,8 @@ local shownAt = 0
 local finishUntil = 0
 local depositSeenAt = -math.huge -- когда карман опустел у сундука
 local pocketSince = os.clock() -- с какого момента золото лежит в кармане несданным
+local lootAt = os.clock() -- когда в карман последний раз пришла добыча (или начался бой)
+local tip, tipLeft, tipsShown = nil, 0, {} -- совет первых боёв на экране, сколько ему осталось, что уже было за матч
 local campHintsShown = {} -- [вид лагеря] = true: подсказка уже была в этой сессии
 
 local function mySide()
@@ -599,6 +602,8 @@ end
 local function worldTarget(name)
 	if name == "campNext" then
 		name = "camp" .. nextCamp()
+	elseif name == "campEasy" then -- совет «Победите зверей»: волки, а если они зачищены — кабаны
+		name = campCleared(1) and "camp2" or "camp1"
 	end
 	return placedAnchor(name)
 end
@@ -687,6 +692,9 @@ local function screenTarget(name)
 			return up and up.Visible and slot or skills:FindFirstChild("Level")
 		end
 		return skills and skills:FindFirstChild(name == "skillQ" and "Slot_Q" or "Slot_W", true)
+	elseif name == "horn" then
+		local horn = playerGui:FindFirstChild("HornUI")
+		return horn and horn:FindFirstChild("Horn")
 	elseif name == "choice" then
 		local battle = playerGui:FindFirstChild("BattleUI")
 		local panel = battle and battle:FindFirstChild("ChoicePanel")
@@ -905,6 +913,7 @@ local lastPocket = player:GetAttribute("Pocket") or 0
 player:GetAttributeChangedSignal("Pocket"):Connect(function()
 	local pocket = player:GetAttribute("Pocket") or 0
 	if pocket > lastPocket then
+		lootAt = os.clock()
 		-- удар засчитывает опыт за зверя (ниже): золото в карман дают и башни, это не зачистка лагеря
 		if lastPocket <= 0 then
 			pocketSince = os.clock() -- карман начал наполняться: отсюда считаем, как давно не сдавали
@@ -971,6 +980,7 @@ StateEvent.OnClientEvent:Connect(function(s)
 	state = s
 	local nowIn = s.phase ~= "ended"
 	if nowIn and not wasIn then
+		lootAt, tip, tipsShown = os.clock(), nil, {}
 		-- начался матч: обучение, если игрок просил или ещё не проходил
 		-- Урок только против бота: в первом бою с живым игроком новичку остаются подсказки над лагерями
 		if s.vsBot and (requested or s.lesson or player:GetAttribute("TutorialDone") == false) then
@@ -1152,6 +1162,38 @@ local function headerOpen()
 	return header ~= nil and header:GetAttribute("Open") == true
 end
 
+-- Совет первых боёв на этот кадр (T.tip). Время идёт, только пока совет на экране; закрыло окном — ждёт.
+local tipClock = 0
+local function tipFrame(now, free)
+	local dt = math.min(now - tipClock, 1)
+	tipClock = now
+	if not free then
+		return nil
+	end
+	local profile = ProfileClient.profile
+	local snap = {
+		matches = profile and profile.stats and profile.stats.matches,
+		horn = player:GetAttribute("HornOpen") == true and (player:GetAttribute("CD_Horn") or 0) <= workspace:GetServerTimeNow(),
+		pocket = player:GetAttribute("Pocket") or 0,
+		gave = state.gave,
+		pocketIdle = now - pocketSince,
+		lootIdle = now - lootAt,
+		camp = not (campCleared(1) and campCleared(2)),
+	}
+	if tip then
+		tipLeft -= dt
+		if tipLeft <= 0 or not T.tipHolds(tip, snap) then
+			tip = nil
+		end
+	end
+	local new = T.tip(snap, tipsShown)
+	if new and (not tip or new == "horn") then -- Рог важнее: он открывается, когда пали внешние башни
+		tip, tipLeft = new, T.TIP_TIME
+		tipsShown[new] = true
+	end
+	return tip
+end
+
 local campCheckAt = 0
 RunService.RenderStepped:Connect(function()
 	local now = os.clock()
@@ -1210,6 +1252,13 @@ RunService.RenderStepped:Connect(function()
 		and player:GetAttribute("Depositing") == nil then
 		local a = state.army
 		nudge = T.pocketNudge(player:GetAttribute("Pocket") or 0, a.treasury, a.nextPrice, now - pocketSince)
+	end
+	-- Советы первых боёв: урок уже молчит, окон поверх нет, строка вожака не занимает место полосы
+	local advice = tipFrame(now, inMatch() and not active and not choosing and not skillWindowOpen() and state ~= nil
+		and state.phase ~= "ended" and state.army ~= nil and not state.army.choice and player:GetAttribute("Depositing") == nil
+		and not (UiFitTop.compact(gui) and UiFitTop.slotShown("boss")))
+	if advice and (nudge == nil or advice == "horn") then
+		nudge = advice
 	end
 	if nudge and not nudgeSince then
 		nudgeSince = now
@@ -1283,6 +1332,13 @@ RunService.RenderStepped:Connect(function()
 			level = (state.army.level or 1) + 1,
 		}, pad)
 		pocketStroke.Transparency = nudge == "ready" and (0.1 + 0.5 * math.abs(math.sin(now * 3))) or 0.4
+		if nudge == "forest" then
+			worldName = worldName or "campEasy"
+		elseif nudge == "horn" then
+			screenName = screenName or "horn"
+		elseif nudge == "small" then
+			worldName = worldName or "treasury"
+		end
 		-- хватает на уровень: стрелка к казне и обводка кнопки, если обучение сейчас ни на что не указывает
 		if nudge == "ready" and not worldName and not screenName then
 			worldName = "treasury"
