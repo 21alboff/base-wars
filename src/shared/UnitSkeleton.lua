@@ -579,10 +579,11 @@ local function mountPose(style, s, acc)
 				add(acc, "FrontRightLow", -1.1 * fall, 0, 0)
 				add(acc, "MountHead", -0.4 * fall, 0, 0)
 			else
-				add(acc, "ClawRightUp", -0.4 * fall, 0, 0)
-				add(acc, "ClawLeftUp", -0.4 * fall, 0, 0)
-				add(acc, "LegsRight", 0, 0, (0.5 + kick * 0.4) * fall)
-				add(acc, "LegsLeft", 0, 0, -(0.5 - kick * 0.4) * fall)
+				-- краб ложится на брюхо: ноги разъезжаются вверх, клешни вытягиваются вперёд
+				add(acc, "ClawRightUp", 0.35 * fall, 0, 0)
+				add(acc, "ClawLeftUp", 0.35 * fall, 0, 0)
+				add(acc, "LegsRight", 0, 0, (1.1 + kick * 0.4) * fall)
+				add(acc, "LegsLeft", 0, 0, -(1.1 - kick * 0.4) * fall)
 			end
 		end
 		return
