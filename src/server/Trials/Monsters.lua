@@ -700,11 +700,13 @@ end
 local shoved = setmetatable({}, { __mode = "k" }) -- [корень героя] = до какого времени его несёт от удара
 local SHOVED = Config.Hero.knock.duration + 0.3 -- отброс и запас на пинг: толчок живёт на клиенте
 local function hitHero(m, hero, damage, api)
-	shoved[hero.root] = os.clock() + SHOVED
-	api.damageHero(hero.player, math.max(1, math.floor(damage + 0.5)), m.model, m.root.Position, {
+	local result = api.damageHero(hero.player, math.max(1, math.floor(damage + 0.5)), m.model, m.root.Position, {
 		kind = m.spec.knock == "strong" and "heavy" or "light",
 		knock = m.spec.knock,
 	})
+	if result == "hit" or result == "blocked" then -- увернулся или неуязвим: его не толкнуло
+		shoved[hero.root] = os.clock() + SHOVED
+	end
 end
 
 -- Волк не лезет под ноги герою: там его закрывает от игрока сам герой. Укусил (BITE_HOLD — бросок доигрывается на
