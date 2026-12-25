@@ -4201,6 +4201,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 				local was_ = root.CFrame
 				root.CFrame = CFrame.new(0, 43.5, 1500) * Map.SPAWN
 				tell({ entered = true, weapon = 1, reached = 1 })
+				check("памятка поверх панели оружия", g.DisplayOrder > (pg.TrialUI.DisplayOrder or 0) and g.Intro.BackgroundTransparency == 0)
 				check("новичку при входе памятка", g.Enabled and g.Intro.Visible and not g.Goal.Visible and g.Intro.Ok.Size.Y.Offset >= 44)
 				g.Intro.Ok.Activated:__fire()
 				check("потом строка цели: первая арка", not g.Intro.Visible and g.Goal.Visible and string.find(g.Goal.Text.Text, "арке I:") ~= nil)

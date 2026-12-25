@@ -39,7 +39,8 @@ end
 ------------------------------------------------------------------
 -- Экран: строка цели и памятка новичка
 ------------------------------------------------------------------
-local gui = make("ScreenGui", { Name = "ArenaGuide", ResetOnSpawn = false, IgnoreGuiInset = false,
+-- DisplayOrder 6: на телефоне памятка лежит поверх панели оружия (TrialUI 0) и кнопки «Графика» (LiteMode 5)
+local gui = make("ScreenGui", { Name = "ArenaGuide", ResetOnSpawn = false, DisplayOrder = 6, IgnoreGuiInset = false,
 	ZIndexBehavior = Enum.ZIndexBehavior.Sibling, Enabled = false }, player:WaitForChild("PlayerGui"))
 
 local goalFrame = make("Frame", { Name = "Goal", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -12),
@@ -51,7 +52,7 @@ local goalText = make("TextLabel", { Name = "Text", BackgroundTransparency = 1, 
 
 local INTRO_W, INTRO_H = 430, 218
 local card = make("Frame", { Name = "Intro", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.45),
-	Size = UDim2.new(0, INTRO_W, 0, INTRO_H), BackgroundColor3 = DARK, BackgroundTransparency = 0.08, Visible = false }, gui)
+	Size = UDim2.new(0, INTRO_W, 0, INTRO_H), BackgroundColor3 = DARK, BackgroundTransparency = 0, Visible = false }, gui)
 make("UICorner", { CornerRadius = UDim.new(0, 14) }, card)
 make("UIStroke", { Color = rgb(235, 190, 90), Thickness = 2 }, card)
 make("TextLabel", { Name = "Title", BackgroundTransparency = 1, Position = UDim2.new(0, 14, 0, 10), Size = UDim2.new(1, -28, 0, 24),
