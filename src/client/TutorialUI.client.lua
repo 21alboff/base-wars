@@ -1162,6 +1162,14 @@ local function headerOpen()
 	return header ~= nil and header:GetAttribute("Open") == true
 end
 
+-- Открыта лавка гоблина: этот слой выше неё, поэтому подсказки ждут и на телефоне, и на компьютере.
+-- Выбор армии открывается поверх лавки, его урок показывает как обычно.
+local function shopOpen()
+	local shop = playerGui:FindFirstChild("ShopUI")
+	local window = shop and shop.Enabled and shop:FindFirstChild("Shop")
+	return window and window.Visible and screenTarget("choice") == nil or false
+end
+
 -- Совет первых боёв на этот кадр (T.tip). Время идёт, только пока совет на экране; закрыло окном — ждёт.
 local tipClock = 0
 local function tipFrame(now, free)
@@ -1220,8 +1228,9 @@ RunService.RenderStepped:Connect(function()
 	letSkill()
 	-- окно решения по армии на телефоне во весь экран, раскрытая плашка хода — на пол-экрана: карточка, полосы и
 	-- обводки ждут, пока их закроют
-	local choosing = touch and (screenTarget("choice") ~= nil or headerOpen())
-	local covered = current ~= nil and (skillWindowOpen() or headerOpen() or choosing and current ~= "choice")
+	local shopping = shopOpen()
+	local choosing = shopping or touch and (screenTarget("choice") ~= nil or headerOpen())
+	local covered = current ~= nil and (shopping or skillWindowOpen() or headerOpen() or choosing and current ~= "choice")
 	if covered then
 		screenName, shownAt = nil, now
 		if not stripDismissed then

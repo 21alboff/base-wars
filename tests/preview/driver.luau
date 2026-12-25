@@ -8210,6 +8210,20 @@ if SCENARIO == "ui" then
 				if not shown(stripFrame) then
 					bad("полоса обучения не вернулась после окна решения")
 				end
+				-- лавка гоблина: подсказки урока ждут, пока её закроют (Studio, сборка f99a048)
+				local shopWindow = find("ShopUI", "Shop")
+				shopWindow.Visible, panel.Visible = true, false
+				rs.RenderStepped:__fire(1 / 30)
+				for _, name in ipairs({ "TutorialStrip", "TutorialCard", "CampHint", "TutorialPocketBanner", "TutorialRing" }) do
+					if shown(find("TutorialUI", name)) then
+						bad("подсказка " .. name .. " лежит на лавке гоблина")
+					end
+				end
+				shopWindow.Visible, panel.Visible = false, was
+				rs.RenderStepped:__fire(1 / 30)
+				if not shown(stripFrame) then
+					bad("полоса обучения не вернулась после лавки")
+				end
 			end
 			localPlayer:SetAttribute("TutorialDone", true)
 			lobbyState()
