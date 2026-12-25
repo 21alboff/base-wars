@@ -44,6 +44,7 @@ MODULES = {
     "LevelOrb": "src/client/LevelOrb.lua",
     "UpgradeWindow": "src/client/UpgradeWindow.lua",
     "NewsQueue": "src/client/NewsQueue.lua",
+    "GoblinLife": "src/client/GoblinLife.client.lua",
     "SkillFilm": "src/client/SkillFilm.lua",
     "SkillFilms": "src/shared/SkillFilms.lua",
     "SkillPoses": "src/shared/SkillPoses.lua",

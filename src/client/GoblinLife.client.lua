@@ -87,7 +87,7 @@ local function track(model)
 		local p, sz = body.base.Position, body.part.Size
 		st.hip = Vector3.new(p.X, p.Y - sz.Y / 2, p.Z)
 		st.neck = Vector3.new(p.X, p.Y + sz.Y / 2, p.Z)
-	elseif seller then
+	elseif seller and seller:FindFirstChildWhichIsA("BasePart", true) then
 		local cf, size = seller:GetBoundingBox()
 		local p = frame:PointToObjectSpace(cf.Position)
 		st.hip = Vector3.new(p.X, p.Y - size.Y / 2, p.Z)
@@ -499,17 +499,33 @@ local function each(visit)
 	end
 end
 
+-- Модель приходит игроку по частям: лавка раньше продавца, продавец раньше костей. Берём её, когда за секунду ничего
+-- нового не пришло, а если тела ещё нет, смотрим снова через секунду (отчёт dot 269: гоблин стоял весь матч)
+local RETRY = 1
+local waiting = {} -- [модель] = { деталей было, когда смотреть снова }
+local function awake(model, now)
+	local w = waiting[model]
+	if w and now < w[2] then
+		return nil
+	end
+	local count = #model:GetDescendants()
+	if not w or w[1] ~= count then
+		waiting[model] = { count, now + RETRY }
+		return nil
+	end
+	local st = track(model)
+	waiting[model] = st == nil and { count, now + RETRY } or nil
+	return st
+end
+
 RunService.RenderStepped:Connect(function(dt)
 	updateCoins(dt)
 	local cam = workspace.CurrentCamera
 	local camPos = cam and cam.CFrame.Position
 	local now = os.clock()
 	each(function(m)
-		local st = shops[m]
-		if st == nil then
-			st = track(m) or false
-			shops[m] = st
-		end
+		local st = shops[m] or awake(m, now)
+		shops[m] = st
 		if st and camPos and (st.frame.Position - camPos).Magnitude < VIEW then
 			animate(st, now, dt)
 		end
@@ -517,6 +533,11 @@ RunService.RenderStepped:Connect(function(dt)
 	for m in pairs(shops) do
 		if not m.Parent then
 			shops[m] = nil
+		end
+	end
+	for m in pairs(waiting) do
+		if not m.Parent then
+			waiting[m] = nil
 		end
 	end
 end)
