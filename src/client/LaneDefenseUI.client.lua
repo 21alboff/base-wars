@@ -91,8 +91,7 @@ corner.Parent = label
 -- Встать из-за пушки: кнопка на экране (для телефона), E у пушки или прыжок
 local leaveRemote = nil
 task.spawn(function()
-	local remotes = ReplicatedStorage:WaitForChild("BattleRemotes", 30)
-	leaveRemote = remotes and remotes:WaitForChild("LeaveCannon", 30)
+	leaveRemote = ReplicatedStorage:WaitForChild("BattleRemotes"):WaitForChild("LeaveCannon") -- без срока: иначе кнопка молчит всю игру
 end)
 local function leave()
 	if player:GetAttribute("Gunner") ~= nil and leaveRemote then

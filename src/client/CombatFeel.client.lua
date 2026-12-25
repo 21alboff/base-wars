@@ -863,10 +863,7 @@ local function onLane(t)
 end
 
 task.spawn(function()
-	local creeps = workspace:WaitForChild("Creeps", 120)
-	if not creeps then
-		return
-	end
+	local creeps = workspace:WaitForChild("Creeps")
 	creeps.ChildAdded:Connect(onTelegraph)
 	creeps.ChildAdded:Connect(onLane)
 	for _, c in ipairs(creeps:GetChildren()) do
@@ -876,10 +873,7 @@ end)
 
 -- На Арене метки лежат внутри зала
 task.spawn(function()
-	local trials = workspace:WaitForChild("TrialCorridors", 120)
-	if trials then
-		trials.DescendantAdded:Connect(onTelegraph)
-	end
+	workspace:WaitForChild("TrialCorridors").DescendantAdded:Connect(onTelegraph)
 end)
 
 -- Лужа первые мгновения не жжёт (grace в Config.Creeps). Берём самое короткое из значений.

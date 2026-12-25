@@ -28,7 +28,6 @@ local StateEvent = remotes:WaitForChild("State")
 local G = Config.Graphics or {}
 local LiteMode = require(script.Parent:WaitForChild("LiteMode"))
 local Punch = require(script.Parent:WaitForChild("HitPunch")) -- белая вспышка, искры по ходу удара, отлёт, хлопок
-local MoveEvent = remotes:WaitForChild("Move", 10)
 -- Дальности и пределы зависят от режима «Лёгкая графика» и меняются, когда игрок его переключает
 local BONE_DISTANCE, BONE_HALF_RATE, MAX_FX, DETAIL_UNITS, DETAIL_DISTANCE, HEALTH_BARS, HEALTH_BAR_DISTANCE
 local function readGraphics()
@@ -625,7 +624,9 @@ local function motionCF(m, now)
 	return m.from:Lerp(m.to, a)
 end
 
-if MoveEvent then
+-- ждём без срока: опоздай событие, армия стояла бы на месте до конца игры
+task.spawn(function()
+	local MoveEvent = remotes:WaitForChild("Move")
 	MoveEvent.OnClientEvent:Connect(function(b)
 		if typeof(b) ~= "buffer" then
 			return
@@ -650,7 +651,7 @@ if MoveEvent then
 			end
 		end
 	end)
-end
+end)
 
 local RELOAD = { Archer = 0.45, Siege = 1.2 }
 

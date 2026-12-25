@@ -290,10 +290,7 @@ end
 
 ------------------------------------------------------------------
 task.spawn(function()
-	local fx = workspace:WaitForChild("SkillFx", 60)
-	if not fx then
-		return
-	end
+	local fx = workspace:WaitForChild("SkillFx")
 	local function check(obj)
 		if obj.Name == "Skeleton" and obj:IsA("Model") then
 			task.spawn(dressSkeleton, obj)
