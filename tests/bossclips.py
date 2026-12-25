@@ -17,7 +17,7 @@ local function __req(n) if __C[n] == nil then __C[n] = __M[n]() end return __C[n
 local __folder = { FindFirstChild = function(_, n) return DATA[n] end, WaitForChild = function(_, n) return DATA[n] end }
 local script = { Parent = { WaitForChild = function() return __folder end } }
 local function require(x) return x end"""]
-src += ["__M.%s = function()\n%s\nend" % (n, fix(read("src/client/%s.lua" % n))) for n in ("BossClips", "BossStyles")]
+src += ["__M.%s = function()\n%s\nend" % (n, fix(read("src/client/%s.lua" % n))) for n in ("BossClips", "BossStyles", "BossPuppet")]
 src += ["""__NOW = 100
 local os = { clock = function() return __NOW end }
 rawset(workspace, "GetServerTimeNow", function() return __NOW end)
@@ -26,8 +26,11 @@ local POPPED, STOMPS, BONES = {}, 0, {}
 __M.HitPunch = function() return { bend = function() return nil end, pop = function(m) POPPED[m] = true end } end
 __M.CreepShow = function() return { stomp = function(p) assert(p.X == p.X) STOMPS += 1 end } end
 __M.TrialBosses = function() return { TAG = "TrialCreep", bones = function() return BONES end } end"""]
+trial = read("src/shared/TrialBosses.lua")
+src += ["__M.Bosses = function()\n%s\nend" % trial, "__M.BossActs = function()\n%s\nend" % re.sub(r'require\(game:GetService.*?"TrialBosses"\)\)', '__req("Bosses")', read("src/client/BossActs.lua"))]
 life = re.sub(r'require\(ReplicatedStorage.*?"TrialBosses"\)\)', '__req("TrialBosses")', fix(read("src/client/BossLife.client.lua")))
 src += ["__M.BossLife = function()\n%s\nreturn true\nend" % life]
+src += ["local FX\n__M.StrikeFx = function() return FX end\n__M.BossFx = function()\n%s\nend" % fix(read("src/client/BossFx.lua"))]
 src += ["local DUMP = { %s }" % ", ".join('{ "%s", %s }' % q for q in times if dump), fix(read("tests/bossclips.luau"))]
 with tempfile.NamedTemporaryFile("w", suffix=".luau", delete=False, encoding="utf8") as f:
     f.write("\n".join(src))

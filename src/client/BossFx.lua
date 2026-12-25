@@ -567,11 +567,61 @@ function gold.zone(_, info)
 	Fx.sparks(up(info.center, 2), gold.pal.edge, 18, 26)
 end
 
+------------------------------------------------------------------
+-- Минотавр: лабиринт. По песку от копыт расходятся ходы лабиринта, как узор на его доспехе, голос гудит бронзой
+------------------------------------------------------------------
+local maze = style({
+	pal = { main = rgb(214, 138, 62), edge = rgb(240, 190, 112), accent = rgb(255, 226, 168), core = rgb(255, 244, 214), dark = rgb(74, 34, 28) },
+	dust = rgb(206, 176, 132), chips = { rgb(190, 146, 92), rgb(140, 100, 66), rgb(226, 190, 132) },
+})
+-- завиток меандра: { вбок, вперёд } от угла, длина стороны 1
+local KEY = { { 0, 0 }, { 0, 1 }, { 1, 1 }, { 1, 0.25 }, { 0.36, 0.25 }, { 0.36, 0.64 }, { 0.68, 0.64 } }
+-- at, right и ahead — угол и стороны завитка на песке; линии рисуются одна за другой
+local function meander(ground, at, right, ahead, r, width, life, delay)
+	for i = 1, #KEY - 1 do
+		local p, q = KEY[i], KEY[i + 1]
+		Fx.blade({ a = up(ground(at + (right * p[1] + ahead * p[2]) * r), 0.4), b = up(ground(at + (right * q[1] + ahead * q[2]) * r), 0.4), width = width,
+			color = maze.pal.main, core = maze.core, life = life, draw = 0.08, tail = 0.7, delay = delay + (i - 1) * 0.05, thin = true })
+	end
+end
+function maze.gather(c)
+	round(Fx.n(5), function(d)
+		Fx.puffs({ at = up(c.at + d * 3.4 * c.size, 0.5), color = maze.dust, count = 2, size = 2.4 * c.size, speed = 3, alpha = 0.7 })
+	end)
+end
+function maze.slam(c)
+	flash(c, maze, 1.8)
+	for i = 0, 3 do -- четыре завитка, каждый повёрнут на четверть
+		local cf = c.cf * CFrame.Angles(0, math.rad(45 + i * 90), 0)
+		meander(c.ground, c.at + cf.LookVector * 1.6 * c.size, cf.RightVector, cf.LookVector, 6.4 * c.size, 0.9 * c.size, 0.95, 0.02 + i * 0.03)
+	end
+	dustWall(c, maze, 3)
+end
+function maze.howl(c)
+	rings(c, Fx.isLite() and 2 or 5, 0.5, maze.pal.edge, maze.core, 1.2)
+	for side = -1, 1, 2 do -- пар из ноздрей
+		Fx.puffs({ at = c.mouth() * Vector3.new(side * 0.5 * c.size, 0, -0.8 * c.size), color = maze.pal.accent, count = 4, size = 1.2 * c.size, speed = 7, alpha = 0.7, life = 0.6 })
+	end
+end
+function maze.step(at, power)
+	Fx.sparks(up(at, 0.3), maze.pal.edge, 3 + 4 * power, 8 + 5 * power)
+end
+function maze.hit(at, s)
+	Fx.sparks(up(at, 0.8), maze.pal.edge, 12, 20)
+end
+function maze.zone(kind, info)
+	if kind ~= "charge" then
+		meander(info.ground, info.center, Vector3.xAxis, Vector3.zAxis, 3, 0.6, 0.6, 0)
+	end
+	Fx.sparks(up(info.center, 1), maze.pal.edge, 12, 20)
+end
+
 BossFx.List = { moon, mist, earth, blood, rune, swamp, fire, storm, frost, gold }
+BossFx.Looks = { minotaur = maze } -- кому облик положен по существу, а не по номеру арки
 
 -- Облик босса по номеру арки; у существ лагерей его нет
-function BossFx.of(level)
-	return level and BossFx.List[level] or nil
+function BossFx.of(level, look)
+	return level and (BossFx.Looks[look] or BossFx.List[level]) or nil
 end
 
 return BossFx

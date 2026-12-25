@@ -23,7 +23,7 @@ local Combat = require(Shared:WaitForChild("HeroCombat")).new(Config)
 local Rules = require(Shared:WaitForChild("TrialRules"))
 local TrialBosses = require(Shared:WaitForChild("TrialBosses"))
 local Shapes = require(Shared:WaitForChild("CreepShapes"))
-local Minds = { minotaur = require(script.Parent.Minotaur) } -- боссы, которые думают сами: свой модуль на облик
+local Minds = { minotaur = require(script.Parent:WaitForChild("Minotaur")) } -- боссы, которые думают сами: свой модуль на облик
 
 local Monsters = {}
 

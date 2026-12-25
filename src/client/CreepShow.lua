@@ -12,9 +12,9 @@ local Show = {}
 local STONES, DUST, SLASH, BLADE = Zone.STONES, Zone.DUST, Zone.SLASH, Zone.BLADE
 local BLOOD = Color3.fromRGB(226, 70, 52)
 
--- Бой на Арене: номер арки, nil — боя нет. Удары, шаги и зоны берут почерк этого босса (BossFx)
-function Show.arena(level)
-	Zone.look = BossFx.of(level)
+-- Бой на Арене: номер арки и облик главного босса, nil — боя нет. Удары, шаги и зоны берут почерк этого босса (BossFx)
+function Show.arena(level, boss)
+	Zone.look = BossFx.of(level, boss)
 end
 
 local function flat(cf)

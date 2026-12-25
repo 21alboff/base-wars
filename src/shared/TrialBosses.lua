@@ -112,6 +112,7 @@ TrialBosses.Voice = {
 	boar = { "BossGrowl", 1.05 },
 	golem = { "BossRoar", 0.7 },
 	troll = { "BossRoar", 0.9 },
+	minotaur = { "BossRoar", 0.6 },
 }
 
 -- Телефон боком: таймер и полоса босса поднимаются в верхнюю полоску экрана, где стоят кнопки Roblox. Середина
@@ -123,6 +124,15 @@ function TrialBosses.phoneTop(viewport, inset)
 	end
 	local top = 2 - inset
 	return { timer = top, bar = top + 31, width = math.clamp(viewport.X - 490, 220, 420) }
+end
+
+-- Боссы, чьи движения сняты клипами (BossClips на клиенте), а не считаются позами: тело здесь всегда стоит прямо, кости
+-- сгибает клиент. model — подробная модель (HDAssets, CreepShapes); runs — из ворот вылетает бегом, как зверь
+local CLIPS = {
+	minotaur = { model = "Boss_Minotaur", runs = true },
+}
+function TrialBosses.byClips(look)
+	return CLIPS[look] ~= nil
 end
 
 -- Доля пути зверя за долю времени a: бег, торможение, шаг, остановка. Кадр: { время, скорость }
@@ -142,8 +152,9 @@ end
 
 -- Выход из ворот, доля пути a от 0 до 1: сколько стадов осталось до места, фаза и размах шага
 function TrialBosses.walk(rig, a)
+	local clips = CLIPS[rig.look]
 	local done = TrialBosses.WALK * (a < 0.8 and a * 1.111 or 0.8889 + 0.1111 * (1 - (1 - (a - 0.8) / 0.2) ^ 2))
-	if not TrialBosses.isGiant(rig.look) then -- зверь вылетает из темноты бегом, сбавляет до шага и встаёт
+	if not TrialBosses.isGiant(rig.look) or clips and clips.runs then -- зверь вылетает из темноты бегом, сбавляет до шага и встаёт
 		done = TrialBosses.WALK * TrialBosses.rush(a)
 	end
 	local step = (rig.height * 0.9 + 1) * (TrialBosses.isGiant(rig.look) and 1 or 1.7) -- длина шага от роста
@@ -151,7 +162,7 @@ function TrialBosses.walk(rig, a)
 end
 
 function TrialBosses.isGiant(look)
-	return look == "golem" or look == "troll"
+	return look == "golem" or look == "troll" or CLIPS[look] ~= nil
 end
 
 ------------------------------------------------------------------
@@ -194,7 +205,7 @@ TrialBosses.ATTACH = {
 -- { [сустав] = { к чему крепится, точка в осях туловища } }
 function TrialBosses.joints(look, scale)
 	local out = {}
-	for name, j in pairs(JOINTS[look]) do
+	for name, j in pairs(JOINTS[look] or {}) do
 		out[name] = { parent = j[1], pivot = Vector3.new(j[2], j[3], j[4]) * scale }
 	end
 	return out
@@ -202,6 +213,9 @@ end
 
 -- Подробная модель существа (HDAssets, CreepShapes)
 function TrialBosses.model(spec)
+	if CLIPS[spec.look] then
+		return CLIPS[spec.look].model
+	end
 	return ({ boar = "Creep_Boar", golem = "Creep_Golem", troll = "Creep_Troll" })[spec.look]
 		or spec.leader and "Creep_WolfLeader" or "Creep_Wolf"
 end
@@ -256,6 +270,9 @@ end
 -- walk — фаза шага в радианах (π на шаг) и stride — размах шага 0..1.
 -- Высота туловища считается от ног: ступни не проваливаются и не висят, как бы оно ни вставало.
 function TrialBosses.pose(rig, k, act)
+	if CLIPS[rig.look] then
+		return { Body = CFrame.new(0, rig.height, 0) }
+	end
 	act = act or {}
 	local look, s, sleep, windows = rig.look, rig.scale, SLEEP[rig.look], WINDOWS[rig.look]
 	local giant = TrialBosses.isGiant(look)
@@ -333,7 +350,7 @@ end
 -- Поворот костей подробной модели в покое, в осях туловища frame. nil — кости ещё не доехали с сервера.
 -- names — какие кости нужны ({ [имя] = что угодно }), без него — кости суставов.
 function TrialBosses.bones(hd, look, frame, names)
-	names = names or JOINTS[look]
+	names = names or JOINTS[look] or {}
 	local list, n, need = {}, 0, 0
 	for _ in pairs(names) do
 		need += 1

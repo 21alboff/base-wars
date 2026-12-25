@@ -65,6 +65,21 @@ function Clips.names(look)
 	return load(look).names
 end
 
+-- Копыта, вставшие между секундами before и t клипа: fn(шаг). steps — BossStyles[облик].steps
+function Clips.falls(look, steps, name, before, t, fn)
+	local clip = load(look).clips[name]
+	local a, b = before, t
+	if clip.loop then
+		a, b = before % clip.len, t % clip.len
+	end
+	for _, s in ipairs(steps[name] or {}) do
+		local at = s[1] * clip.len
+		if a <= b and at > a and at <= b or a > b and (at > a or at <= b) and clip.loop then
+			fn(s)
+		end
+	end
+end
+
 function Clips.length(look, name)
 	return load(look).clips[name].len
 end

@@ -1,6 +1,7 @@
 -- ModuleScript "BossStyles" -> StarterPlayerScripts.Client
 -- Какой клип (BossClips) на какое действие босса. Ключ — облик (атрибут Look).
 --   idle, walk, dash, stuck, roar, sleep — имена клипов; pace — скорость шага в клипе walk, стадов в секунду;
+--   runPace — скорость бега в клипе dash; shout — секунда клипа roar, на которой босс бьёт о песок и ревёт (показ);
 --   moves[Move] = { clip, strike } — strike: секунда клипа, на которой приходит удар;
 --   steps[клип] = { { доля клипа, вбок, вперёд, сила } } — когда копыто бьёт о землю;
 --   popAt — на какой секунде гибели босс лопается; colors — цвета кубиков;
@@ -11,7 +12,7 @@ local rgb = Color3.fromRGB
 return {
 	minotaur = {
 		idle = "Idle", walk = "Walk", dash = "ChargeRun", stuck = "ChargeStuck", roar = "RageRoar", sleep = "Kneel",
-		pace = 7.3,
+		pace = 7.3, runPace = 22, shout = 0.98,
 		moves = {
 			charge = { clip = "ChargeWindup", strike = 1.5 },
 			sweep = { clip = "AxeSweep", strike = 1.1 },

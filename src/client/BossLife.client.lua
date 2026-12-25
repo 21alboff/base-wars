@@ -103,23 +103,15 @@ local function shows(st, name, t, view)
 	local style, floor = st.style, attr(st.model, "FloorY") or (st.root.Position.Y - st.height)
 	local before = st.shown == name and st.shownAt or -1
 	st.shown, st.shownAt = name, t
-	local len = Clips.length(st.look, name)
 	local cam = workspace.CurrentCamera
-	if not cam or (cam.CFrame.Position - view.Position).Magnitude > STEP_FAR then
+	if before < 0 or not cam or (cam.CFrame.Position - view.Position).Magnitude > STEP_FAR then
 		return
 	end
-	for _, s in ipairs(style.steps[name] or {}) do -- копыто встало: { доля клипа, вбок, вперёд, сила }
-		local at = s[1] * len
-		local a, b = before, t
-		if name == style.walk or name == style.dash then
-			a, b = before % len, t % len
-		end
-		if before >= 0 and (a <= b and at > a and at <= b or a > b and (at > a or at <= b)) then
-			local p = view * Vector3.new(s[2], 0, -s[3])
-			st.model:SetAttribute("Footfall", os.clock()) -- звук и дрожь камеры — в TrialBoss
-			Creep.stomp(Vector3.new(p.X, floor, p.Z), s[4], floor)
-		end
-	end
+	Clips.falls(st.look, style.steps, name, before, t, function(s) -- { доля клипа, вбок, вперёд, сила }
+		local p = view * Vector3.new(s[2], 0, -s[3])
+		st.model:SetAttribute("Footfall", os.clock()) -- звук и дрожь камеры — в TrialBoss
+		Creep.stomp(Vector3.new(p.X, floor, p.Z), s[4], floor)
+	end)
 end
 
 local function step(dt)
