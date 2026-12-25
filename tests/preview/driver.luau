@@ -6765,6 +6765,7 @@ if SCENARIO == "ui" then
 				snapshot("full")
 				assert(Lite.choice() == "full" and not Lite.isOn(), "ui: выбор графики из профиля не применился")
 				b.Activated:__fire()
+				assert(fakeProfile.settings.graphics == "auto", "ui: первое нажатие «Графики» не ушло в профиль сразу")
 				b.Activated:__fire()
 				assert(Lite.choice() == "light" and Lite.isOn() and string.find(b.Text, "лёгкая"), "ui: кнопка «Графика» не листает выбор")
 				snapshot("full")
