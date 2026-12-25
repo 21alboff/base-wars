@@ -4,9 +4,10 @@
 --
 --   pose = Ogre.clip("Smash", t)      — поза клипа в момент t секунд
 --   pose = Ogre.show(b)               — поза на троне и в танце, b — доля джаза от выхода из ворот; вторым — номер части:
---                                       "Sit" и "Stand" — начало на земле под серединой сиденья, "Dance" — на месте боя
+--                                       "Sit" и "Stand" — начало на земле под серединой сиденья, "Dance" — на месте боя;
+--                                       третьим — модель: до 16-й доли Creep_OgreSit, потом Creep_Ogre
 --   Ogre.mix(a, b, k)                 — перевести позу a к b на долю k
---   Ogre.cane(pose)                   — где трость в осях туловища стоящего (её деталь приварена к Body)
+--   Ogre.cane(pose)                   — где трость в осях туловища стоящего (её деталь приварена к Body); у сидящего (pose.Seat) точки сгиба свои
 -- Поза: pose[имя] = CFrame. Body — сдвиг и поворот тела от его места у стоящего, остальные — поворот кости относительно
 -- старшей, оси как в CreepLife. Transform кости = R⁻¹ · поворот · R. pose.Cane — трость в осях кисти.
 
@@ -20,7 +21,7 @@ local FPS = 30
 -- Точки сгиба, те же, что в ogre_rig.py и ogre_motion.py: порядок имён — порядок каналов в клипах
 local MID = {
 	{ "Body", V3(0, 0, 0) }, { "Chest", V3(0, -1.2, 0.8), "Body" }, { "Belly", V3(0, -0.8, -0.4), "Body" }, { "Head", V3(0, 2.3, -1.1), "Chest" },
-	{ "Jaw", V3(0, 2.55, -1.95), "Head" }, { "Chin", V3(0, 1.75, -2.7), "Jaw" },
+	{ "Jaw", V3(0, 2.36, -2.2), "Head" }, { "Chin", V3(0, 1.45, -3.1), "Jaw" },
 }
 local SIDE = {
 	{ "Arm", V3(2.8, 2.4, 0.6), "Chest" }, { "Fore", V3(4.35, 0.95, 0.65), "Arm" }, { "Hand", V3(5.75, -0.55, 0.65), "Fore" },
@@ -40,6 +41,14 @@ for lr, side in pairs({ L = -1, R = 1 }) do
 	end
 end
 Ogre.NAMES, Ogre.AT, Ogre.UP = NAMES, AT, UP
+-- Сидящая модель: кости те же, места другие. Качается туловище, голова и рука с тростью, для трости хватает этой цепочки
+local SEAT = {}
+for name, at in pairs({
+	Body = V3(0, 0, 0), Chest = V3(0, 0.35, 0.12), ArmR = V3(0.20, 0.60, 0.13), ForeR = V3(0.37, 0.49, 0.12), HandR = V3(0.425, 0.62, 0.07),
+}) do
+	SEAT[name] = name == "Body" and at or at * 11.3 - V3(0, 3.06, 1.9)
+end
+Ogre.SEAT = SEAT
 Ogre.HEIGHT = 5 -- середина туловища стоящего над землёй
 Ogre.BONES = {} -- кости модели: туловище двигает сустав Body
 for _, name in ipairs(NAMES) do
@@ -98,15 +107,18 @@ function Ogre.clip(name, t, only)
 end
 
 -- Выход на Арену. Доли те же, что в TrialBosses.score(6): до 12-й едет на троне, 13 и 15 стучит тростью, 16–18 прыжок
--- (он весь внутри движения: рамка до 20-й доли — стоящий трон), 20–36 танец, 38 трость в камеру, 44 бой
-local BEAT, STAND, DANCE = 0.375, 12, 20
+-- (он весь внутри движения: рамка до 20-й доли — стоящий трон), 20–36 танец, 38 трость в камеру, 44 бой.
+-- Сидит отдельная модель, на 16-й доле, где меняется кадр, вместо неё встаёт обычная
+local BEAT, TAP, STAND, DANCE = 0.375, 12, 16, 20
 function Ogre.show(b)
 	if b < STAND then
-		return sample(Show.Sit, (b % 4) * BEAT), "Sit"
+		local pose = b < TAP and sample(Show.Sit, b * BEAT) or sample(Show.Tap, (b - TAP) * BEAT)
+		pose.Seat = true
+		return pose, "Sit", "Creep_OgreSit"
 	elseif b < DANCE then
-		return sample(Show.Stand, (b - STAND) * BEAT), "Stand"
+		return sample(Show.Stand, (b - STAND) * BEAT), "Stand", "Creep_Ogre"
 	end
-	return sample(Show.Dance, (b - DANCE) * BEAT), "Dance"
+	return sample(Show.Dance, (b - DANCE) * BEAT), "Dance", "Creep_Ogre"
 end
 
 function Ogre.mix(a, b, k)
@@ -129,12 +141,16 @@ function Ogre.place(pose, name)
 		return CFrame.identity
 	end
 	local up = UP[name]
-	return Ogre.place(pose, up) * CFrame.new(AT[name] - AT[up]) * pose[name]
+	local at = pose.Seat and SEAT or AT
+	return Ogre.place(pose, up) * CFrame.new(at[name] - at[up]) * pose[name]
 end
 
 -- в модели трость стоит черепом вверх, в кулаке лежит черепом к большому пальцу, мордой туда же, куда костяшки
 local SKULL_UP = CFrame.Angles(0, 0, math.asin(0.3)) * CFrame.Angles(-math.pi / 2, 0, 0)
 function Ogre.cane(pose)
+	if pose.Seat then -- кулак сидящего поднят: трость уже стоит черепом вверх
+		return Ogre.place(pose, "HandR") * CFrame.new(pose.Cane.Position - SEAT.HandR) * pose.Cane.Rotation
+	end
 	return Ogre.place(pose, "HandR") * CFrame.new(pose.Cane.Position - AT.HandR) * pose.Cane.Rotation * SKULL_UP
 end
 

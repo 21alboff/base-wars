@@ -21,27 +21,51 @@ import ogre_keys as keys  # noqa: E402
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 FPS, GROUND = 30, -5.0
 M = Matrix(((-1, 0, 0), (0, 0, 1), (0, 1, 0)))  # оси игры → оси Blender
-MID = {"Body": (0, 0, 0), "Chest": (0, -1.2, .8), "Belly": (0, -.8, -.4), "Head": (0, 2.3, -1.1), "Jaw": (0, 2.55, -1.95), "Chin": (0, 1.75, -2.7)}
-SIDE = {"Arm": (2.8, 2.4, .6), "Fore": (4.35, .95, .65), "Hand": (5.75, -.55, .65), "Fing": (6.62, -1.5, .7), "Thumb": (5.8, -1.2, -.1),
-        "Leg": (1.75, -2.9, .5), "Shin": (1.85, -3.65, .35), "Foot": (1.9, -4.35, .5)}  # те же, что в ogre_rig.py
 UP = {"Chest": "Body", "Belly": "Body", "Head": "Chest", "Jaw": "Head", "Chin": "Jaw", "Arm": "Chest", "Fore": "Arm", "Hand": "Fore",
       "Fing": "Hand", "Thumb": "Hand", "Leg": "Body", "Shin": "Leg", "Foot": "Shin"}
-TAIL = {"Body": (0, 1.5, 0), "Chest": (0, 2.2, .3), "Belly": (0, -1.6, -3), "Head": (0, 4.2, -1.6), "Jaw": (0, 2.2, -3.3), "Chin": (0, 1.3, -3.6),
-        "Hand": (6.4, -1.4, .7), "Fing": (6.5, -2.5, .7), "Thumb": (5.55, -1.9, -.45), "Foot": (1.9, -4.8, -1.3)}
-AT, PARENT, END = dict(MID), {k: UP[k] for k in MID if k in UP}, {}
-FIST, THUMBWARD, KNUCKLES = Vector((6.15, -1.85, .60)), Vector((0, 0, -1)), Vector((.3, -.954, 0))  # правый кулак в покое: середина, ось, вперёд
-for lr, s in (("L", -1), ("R", 1)):
-    for k, p in SIDE.items():
-        AT[k + lr] = (s * p[0], p[1], p[2])
-        PARENT[k + lr] = UP[k] + (lr if UP[k] in SIDE else "")
-        if k in TAIL:
-            END[k + lr] = (s * TAIL[k][0], *TAIL[k][1:])
-        else:
-            q = SIDE[{"Arm": "Fore", "Fore": "Hand", "Leg": "Shin", "Shin": "Foot"}[k]]
-            END[k + lr] = (s * q[0], q[1], q[2])
-END.update({k: v for k, v in TAIL.items() if k in MID})
-NAMES = list(AT)
-AT["Cane"], PARENT["Cane"] = tuple(FIST), "HandR"
+
+
+class Kit:
+    """Скелет одной модели: точки сгиба те же, что в ogre_rig.py, кулак с тростью и грузы, которые трясутся сами."""
+    def __init__(self, model, title, mid, side, tail, fist, thumbward, knuckles, spots, legs):
+        self.model, self.title, self.side, self.legs, self.spots = model, title, side, legs, spots
+        self.at, self.parent, self.end = dict(mid), {k: UP[k] for k in mid if k in UP}, {}
+        self.fist, self.thumbward, self.knuckles = Vector(fist), Vector(thumbward), Vector(knuckles)  # правый кулак в покое: середина, ось, вперёд
+        for lr, s in (("L", -1), ("R", 1)):
+            for k, p in side.items():
+                self.at[k + lr] = (s * p[0], p[1], p[2])
+                self.parent[k + lr] = UP[k] + (lr if UP[k] in side else "")
+                q = tail.get(k) or side[{"Arm": "Fore", "Fore": "Hand", "Leg": "Shin", "Shin": "Foot"}[k]]
+                self.end[k + lr] = (s * q[0], q[1], q[2])
+        self.end.update({k: v for k, v in tail.items() if k in mid})
+        self.at["Cane"], self.parent["Cane"] = tuple(fist), "HandR"
+
+    def grip(self, lr, axis, ahead):  # поворот кисти от покоя: большой палец по axis, костяшки к ahead
+        k = self.knuckles
+        return frame(axis, ahead) @ frame(self.thumbward, (k.x if lr == "R" else -k.x, k.y, k.z)).transposed()
+
+
+STAND = Kit(
+    "Creep_Ogre", "Огр",
+    {"Body": (0, 0, 0), "Chest": (0, -1.2, .8), "Belly": (0, -.8, -.4), "Head": (0, 2.3, -1.1), "Jaw": (0, 2.36, -2.2), "Chin": (0, 1.45, -3.1)},
+    {"Arm": (2.8, 2.4, .6), "Fore": (4.35, .95, .65), "Hand": (5.75, -.55, .65), "Fing": (6.62, -1.5, .7), "Thumb": (5.8, -1.2, -.1),
+     "Leg": (1.75, -2.9, .5), "Shin": (1.85, -3.65, .35), "Foot": (1.9, -4.35, .5)},
+    {"Body": (0, 1.5, 0), "Chest": (0, 2.2, .3), "Belly": (0, -1.6, -3), "Head": (0, 4.2, -1.6), "Jaw": (0, 2.0, -3.9), "Chin": (0, 1.0, -4.0),
+     "Hand": (6.4, -1.4, .7), "Fing": (6.5, -2.5, .7), "Thumb": (5.55, -1.9, -.45), "Foot": (1.9, -4.8, -1.3)},
+    (6.15, -1.85, .60), (0, 0, -1), (.3, -.954, 0),
+    {"Belly": ((0, -1.6, -3), 11.0, .20, .30, .034, "Body"), "Chin": ((0, 1.1, -3.9), 15.0, .18, .34, .030, "Jaw")}, True)
+SEAT = lambda x, y, z: (x * 11.3, y * 11.3 - 3.06, z * 11.3 - 1.9)  # как в ogre_rig.py
+SEATED = Kit(
+    "Creep_OgreSit", "Огр сидит",
+    {"Body": (0, 0, 0), "Chest": SEAT(0, .35, .12), "Belly": SEAT(0, .42, -.05), "Head": (0, 4.93, -.98), "Jaw": (0, 4.99, -2.1), "Chin": (0, 4.09, -3.0)},
+    {"Arm": SEAT(.20, .60, .13), "Fore": SEAT(.37, .49, .12), "Hand": SEAT(.425, .62, .07), "Fing": SEAT(.42, .70, .02), "Thumb": SEAT(.39, .69, .04),
+     "Leg": SEAT(.17, .28, .1), "Shin": SEAT(.28, .32, -.2), "Foot": SEAT(.29, .08, -.2)},
+    {"Body": (0, 1.5, 0), "Chest": (0, 4.0, -.3), "Belly": (0, .9, -4), "Head": (0, 7.0, -1.4), "Jaw": (0, 4.6, -3.8), "Chin": (0, 3.6, -3.9),
+     "Hand": SEAT(.42, .71, .05), "Fing": SEAT(.42, .70, -.05), "Thumb": SEAT(.38, .72, -.02), "Foot": SEAT(.29, .04, -.35)},
+    SEAT(.415, .70, .045), (0, 1, 0), (0, 0, -1),
+    {"Belly": ((0, .9, -4), 11.0, .20, .22, .034, "Body"), "Chin": ((0, 3.7, -3.8), 15.0, .18, .34, .030, "Jaw")}, False)
+KITS = {k.title: k for k in (STAND, SEATED)}
+NAMES = [n for n in STAND.at if n != "Cane"]
 
 
 def vec(p):
@@ -61,11 +85,6 @@ def frame(axis, ahead):  # поворот, у которого Y — вдоль 
     z = -Vector(ahead)
     z = (z - y * z.dot(y)).normalized()
     return Matrix((y.cross(z), y, z)).transposed()
-
-
-def grip(lr, axis, ahead):  # поворот кисти от покоя: большой палец по axis, костяшки к ahead
-    k = Vector((KNUCKLES.x if lr == "R" else -KNUCKLES.x, KNUCKLES.y, KNUCKLES.z))
-    return frame(axis, ahead) @ frame(THUMBWARD, k).transposed()
 
 
 # ---------------------------------------------------------------- сборка
@@ -90,12 +109,31 @@ def build(folder, out):
                 bpy.data.objects.remove(o)
         mesh.name = title
         return mesh
-    body, stick = load("Creep_Ogre", "Огр"), load("Creep_OgreCane", "Трость")
-    for o in list(bpy.data.objects):
-        if o not in (body, stick):
-            bpy.data.objects.remove(o)
-    data = bpy.data.armatures.new("Скелет")
-    rig = bpy.data.objects.new("Скелет", data)
+    for x, (title, kit) in enumerate(KITS.items()):
+        rig = skeleton(kit, load(kit.model, title), load("Creep_OgreCane", "Трость " + title))
+        rig.location.x = -16 * x
+        rig.animation_data_create()
+        clips = {n: c for n, c in keys.CLIPS.items() if c["who"] == title}
+        for name, clip in clips.items():
+            action(rig, kit, name, clip)
+        act = bpy.data.actions[next(iter(clips))]
+        rig.animation_data.action = act
+        scene.frame_start, scene.frame_end = 0, int(act.frame_end) - 1
+    light = bpy.data.objects.new("Солнце", bpy.data.lights.new("Солнце", "SUN"))
+    light.data.energy, light.rotation_euler = 3, (.7, .2, .5)
+    scene.collection.objects.link(light)
+    bpy.ops.mesh.primitive_plane_add(size=60, location=(0, 0, GROUND))
+    bpy.context.object.name = "Земля"
+    bpy.context.object.hide_select = True
+    bpy.ops.file.pack_all()
+    bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(out), compress=True)
+    print("собран", out)
+
+
+def skeleton(kit, body, stick):
+    scene = bpy.context.scene
+    data = bpy.data.armatures.new("Скелет " + kit.title)
+    rig = bpy.data.objects.new("Скелет " + kit.title, data)
     scene.collection.objects.link(rig)
     bpy.context.view_layer.objects.active = rig
     bpy.ops.object.mode_set(mode="EDIT")
@@ -108,27 +146,33 @@ def build(folder, out):
         if up:
             b.parent = E[up]
     for n in NAMES:
-        bone(n, AT[n], END[n], PARENT.get(n))
+        bone(n, kit.at[n], kit.end[n], kit.parent.get(n))
     for lr, s in (("L", -1), ("R", 1)):
-        f = Vector((s * FIST.x, FIST.y, FIST.z))
-        bone("Grip" + lr, f, f + THUMBWARD * 1.4, None, False)
-        h = Vector(AT["Hand" + lr])
+        f = Vector((s * kit.fist.x, kit.fist.y, kit.fist.z))
+        bone("Grip" + lr, f, f + kit.thumbward * 1.4, None, False)
+        h = Vector(kit.at["Hand" + lr])
         bone("Wrist" + lr, h, h + Vector((0, 0, -.4)), "Grip" + lr, False)
-        bone("Palm" + lr, h, END["Hand" + lr], "Grip" + lr, False)
-        e = Vector((s * 7.5, -2.5, 6))
+        bone("Palm" + lr, h, kit.end["Hand" + lr], "Grip" + lr, False)
+        if kit.legs:
+            e = Vector((s * 7.5, -2.5, 6))
+        else:  # локоть остаётся там, где он у модели в покое
+            a, m, h = (Vector(kit.at[n + lr]) for n in ("Arm", "Fore", "Hand"))
+            e = m + (m - (a + h) / 2).normalized() * 4
         bone("Elbow" + lr, e, e + Vector((0, .8, 0)), "Chest", False)
-        f = Vector(AT["Foot" + lr])
+        if not kit.legs:
+            continue
+        f = Vector(kit.at["Foot" + lr])
         bone("Step" + lr, f, f + Vector((0, 0, -2)), None, False)
-        bone("Heel" + lr, f, END["Foot" + lr], "Step" + lr, False)
+        bone("Heel" + lr, f, kit.end["Foot" + lr], "Step" + lr, False)
         k = Vector((s * 2.6, -3.0, -7))
         bone("Knee" + lr, k, k + Vector((0, .8, 0)), "Body", False)
-    bone("Cane", FIST, FIST + THUMBWARD * 1.2, "HandR", True, -KNUCKLES)
+    bone("Cane", kit.fist, kit.fist + kit.thumbward * 1.2, "HandR", True, -kit.knuckles)
     bpy.ops.object.mode_set(mode="OBJECT")
     mod = body.modifiers.new("Скелет", "ARMATURE")
     mod.object = rig
     # трость: в покое лежит в кулаке, череп по большому пальцу, лицом по костяшкам
-    R = M @ frame(THUMBWARD, KNUCKLES) @ M.transposed()
-    stick.data.transform(Matrix.Translation(vec(FIST)) @ R.to_4x4())
+    R = M @ frame(kit.thumbward, kit.knuckles) @ M.transposed()
+    stick.data.transform(Matrix.Translation(vec(kit.fist)) @ R.to_4x4())
     stick.vertex_groups.clear()
     stick.vertex_groups.new(name="Cane").add(range(len(stick.data.vertices)), 1, "REPLACE")
     mod = stick.modifiers.new("Скелет", "ARMATURE")
@@ -139,41 +183,27 @@ def build(folder, out):
     for b in data.bones:
         part = b.name[:-1]
         hand = part in ("Grip", "Step", "Elbow", "Knee", "Wrist", "Palm", "Heel")
-        limb = part in SIDE and part not in ("Fing", "Thumb")
+        limb = part in kit.side and part not in ("Fing", "Thumb")
         data.collections["Ручки" if hand else "Конечности" if limb else "Кости"].assign(b)
         b.color.palette = "THEME09" if hand else "THEME04" if not limb else "THEME08"
-    data.collections["Конечности"].is_visible = False
+    data.collections["Конечности"].is_visible = not kit.legs
     data.display_type = "STICK"
     rig.show_in_front = True
     P = rig.pose.bones
     for lr in "LR":
-        for low, goal, pole in (("Fore", "Wrist", "Elbow"), ("Shin", "Step", "Knee")):
+        for low, goal, pole in (("Fore", "Wrist", "Elbow"), ("Shin", "Step", "Knee"))[:2 if kit.legs else 1]:
             c = P[low + lr].constraints.new("IK")
             c.target, c.subtarget, c.chain_count, c.pole_target, c.pole_subtarget = rig, goal + lr, 2, rig, pole + lr
             c.use_stretch = False
             aim(rig, c, "Arm" + lr if low == "Fore" else "Leg" + lr, low + lr, pole + lr, goal + lr)
-        for end, goal in (("Hand", "Palm"), ("Foot", "Heel")):
+        for end, goal in (("Hand", "Palm"), ("Foot", "Heel"))[:2 if kit.legs else 1]:
             c = P[end + lr].constraints.new("COPY_ROTATION")
             c.target, c.subtarget = rig, goal + lr
-        for n in ("Wrist", "Palm", "Heel"):
+        for n in ("Wrist", "Palm", "Heel")[:3 if kit.legs else 2]:
             data.bones[n + lr].hide = True
     for b in P:
         b.rotation_mode = "QUATERNION"
-    rig.animation_data_create()
-    for name, clip in keys.CLIPS.items():
-        action(rig, name, clip)
-    act = bpy.data.actions["Idle"]
-    rig.animation_data.action = act
-    scene.frame_start, scene.frame_end = 0, int(act.frame_end) - 1
-    light = bpy.data.objects.new("Солнце", bpy.data.lights.new("Солнце", "SUN"))
-    light.data.energy, light.rotation_euler = 3, (.7, .2, .5)
-    scene.collection.objects.link(light)
-    bpy.ops.mesh.primitive_plane_add(size=60, location=(0, 0, GROUND))
-    bpy.context.object.name = "Земля"
-    bpy.context.object.hide_select = True
-    bpy.ops.file.pack_all()
-    bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(out), compress=True)
-    print("собран", out)
+    return rig
 
 
 def aim(rig, c, top, low, pole, goal):
@@ -228,13 +258,14 @@ def follow(rig, rows, loop):
     return out
 
 
-def action(rig, name, clip):
+def action(rig, kit, name, clip):
     """clip: len (с), loop, и дорожки ключей; время — секунды. Кисти: (t, точка, ось, вперёд, рамка), рамка C грудь, B тело, W земля."""
     scene, P = bpy.context.scene, rig.pose.bones
     act = bpy.data.actions.new(name)
     act.use_fake_user = True
     frames = clip["len"] * FPS
     act["loop"], act["shares"], act["file"] = clip.get("loop", False), clip.get("shares", False), clip.get("file", "Clips")
+    act["who"] = kit.title
     rig.animation_data.action = act
     for b in P:
         b.matrix_basis = Matrix()
@@ -258,19 +289,23 @@ def action(rig, name, clip):
     for n in ("Chest", "Head", "Belly", "Chin"):
         for r in T.get(n, [(0, 0, 0, 0)] if n in ("Chest", "Head") else []):
             put(P[n], r[0] * FPS, euler(r[1:4]))
+    for n in ("Leg", "Shin", "Foot"):  # у сидящего ноги качают сами кости
+        for lr in "LR" if not kit.legs else "":
+            for r in T.get(n + lr, []):
+                put(P[n + lr], r[0] * FPS, euler(r[1:4]))
     for r in T.get("Jaw", [(0, 0)]):
         put(P["Jaw"], r[0] * FPS, euler((-r[1], 0, 0)))
     tidy(act, frames)  # кисти в рамке груди читают уже готовое тело
     for lr, s in (("L", -1), ("R", 1)):
-        for t, at, axis, ahead, where in follow(rig, T["Grip" + lr], act["loop"]):
+        for t, at, axis, ahead, where in follow(rig, T.get("Grip" + lr, []), act["loop"]):
             f = t * FPS
             G = carrier(rig, where, f)
-            R = G.to_3x3() @ grip(lr, axis, ahead)
-            put(P["Grip" + lr], f, R, G @ Vector(at) - Vector((s * FIST.x, FIST.y, FIST.z)))
-        for t, curl, thumb in T.get("Curl" + lr, [(0, .75, .5) if lr == "R" else (0, .1, .1)]):
+            R = G.to_3x3() @ kit.grip(lr, axis, ahead)
+            put(P["Grip" + lr], f, R, G @ Vector(at) - Vector((s * kit.fist.x, kit.fist.y, kit.fist.z)))
+        for t, curl, thumb in T.get("Curl" + lr, [(0, .75, .5) if lr == "R" else (0, .1, .1)] if kit.legs else []):
             put(P["Fing" + lr], t * FPS, euler((0, 0, -s * curl)))
             put(P["Thumb" + lr], t * FPS, euler((0, 0, -s * thumb * .3)) @ euler((-.5 * thumb, 0, 0)))
-        for r in T.get("Step" + lr, [(0, 0, 0, 0, 0, 0, 0)]):
+        for r in T.get("Step" + lr, [(0, 0, 0, 0, 0, 0, 0)] if kit.legs else []):
             put(P["Step" + lr], r[0] * FPS, euler(r[4:7]), r[1:4])
         for r in T.get("Elbow" + lr, []):
             put(P["Elbow" + lr], r[0] * FPS, None, r[1:4])
@@ -289,7 +324,7 @@ def action(rig, name, clip):
     act.use_frame_range = True
     act.frame_start, act.frame_end, act.use_cyclic = 0, frames, act["loop"]
     if clip.get("wobble", 1):
-        wobble(rig, act, frames, T)
+        wobble(rig, kit, act, frames, T)
 
 
 def curves(act):
@@ -313,11 +348,11 @@ def tidy(act, frames):
         fc.update()
 
 
-def wobble(rig, act, frames, T):
+def wobble(rig, kit, act, frames, T):
     """Живот и подбородок — грузы на пружинах: отстают от тела и докачиваются после него."""
     scene, P = bpy.context.scene, rig.pose.bones
     n = max(2, round(frames))
-    spots = {"Belly": (Vector((0, -1.6, -3)), 11.0, .20, .30, .034, "Body"), "Chin": (Vector((0, 1.4, -3.5)), 15.0, .18, .34, .030, "Jaw")}
+    spots = {k: (Vector(p), *rest) for k, (p, *rest) in kit.spots.items()}
     track = {k: [] for k in spots}
     for i in range(n + 1):
         scene.frame_set(i)
@@ -355,7 +390,7 @@ def wobble(rig, act, frames, T):
 ORDER = NAMES + ["Cane"]
 
 
-def sample(rig):
+def sample(rig, kit):
     """Числа кадра: сдвиг тела, повороты всех костей относительно старших, трость относительно кисти."""
     D, A = {}, {}
     for n in ORDER:
@@ -365,20 +400,20 @@ def sample(rig):
         A[n] = M.transposed() @ b.matrix.translation
     row = list(A["Body"])
     for n in NAMES:
-        row += angles(D[PARENT[n]].transposed() @ D[n]) if n in PARENT else angles(D[n])
+        row += angles(D[kit.parent[n]].transposed() @ D[n]) if n in kit.parent else angles(D[n])
     h = D["HandR"]
-    at = h.transposed() @ (A["Cane"] - A["HandR"]) + Vector(AT["HandR"])
+    at = h.transposed() @ (A["Cane"] - A["HandR"]) + Vector(kit.at["HandR"])
     return row + list(at) + angles(h.transposed() @ D["Cane"])
 
 
-def frames_of(rig, act):
+def frames_of(rig, kit, act):
     scene = bpy.context.scene
     rig.animation_data.action = act
     n = round(act.frame_end)
     rows = []
     for i in range(n + 1):
         scene.frame_set(i)
-        rows.append(sample(rig))
+        rows.append(sample(rig, kit))
     for c in range(3, len(rows[0])):  # углы без скачков через пол-оборота
         if 3 + 3 * len(NAMES) <= c < 6 + 3 * len(NAMES):
             continue
@@ -403,12 +438,12 @@ def thin(v, eps):
 
 def export(path, out=None):
     bpy.ops.wm.open_mainfile(filepath=os.path.abspath(path))
-    rig = next(o for o in bpy.data.objects if o.type == "ARMATURE" and "GripR" in o.pose.bones)
+    rigs = {title: next(o for o in bpy.data.objects if o.type == "ARMATURE" and o.name == "Скелет " + title) for title in KITS}
     files = {}
     for act in bpy.data.actions:
         if "file" not in act:
             continue
-        rows = frames_of(rig, act)
+        rows = frames_of(rigs[act["who"]], KITS[act["who"]], act)
         lines = []
         for c in range(len(rows[0])):
             v = [round(r[c] * 1000) for r in rows]
