@@ -284,6 +284,7 @@ end
 -- нему, и все поворачиваются с разгоном, а не рывком. Корень, удары и попадания остаются за сервером.
 local FACE_FAR = 17 -- дальше волк бежит туда, куда бежит
 local REACH, REACH_FROM = 5, 5.5 -- дотягивание укуса и расстояние до героя, с которого достаёт и так
+local REACH_CAMP = 2 -- в лагере волк за бегущим в замахе не гонится, а меч сервер меряет до корня: далеко от него не отходит
 local FACE_LOCK = 0.26 -- в самом броске не доворачивает
 local function wrapped(a)
 	return (a + math.pi) % (2 * math.pi) - math.pi
@@ -345,7 +346,7 @@ local function face(st, srv, dt)
 			-- пасти. Видимый прыжок дотягивается до героя, не дальше REACH: мимо — так и видно, что мимо
 			local len = attr(st.model, "WindupLen") or 1
 			local bites = since < 0.3 or wAt and srv - wAt > len - 0.12
-			st.reachTo = bites and clamp(far - REACH_FROM * st.scale, 0, REACH) or 0
+			st.reachTo = bites and clamp(far - REACH_FROM * st.scale, 0, st.floorY and REACH or REACH_CAMP) or 0
 			if since < FACE_LOCK and st.yaw then
 				want = st.yaw
 			elseif since < 0.78 or wAt and (srv - wAt > 0.35 or st.speed < 6 * st.scale) then

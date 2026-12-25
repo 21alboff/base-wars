@@ -2700,6 +2700,19 @@ if SCENARIO == "lobby" then
 				check(string.format("на ровном месте рывок полный (%.1f) и задел героя на пути", len2),
 					ok2 and len2 > 20 and under2 < 1.5 and touched)
 			end
+			-- пинг: кабан на сервере уже пробежал мимо, а игрок видел его рядом
+			local base = boar.root.Position
+			boar.trail = {}
+			for i = 0, 5 do
+				table.insert(boar.trail, { t = clock - 0.5 + i * 0.1, pos = base - Vector3.new(5.5 * (5 - i), 0, 0) })
+			end
+			local function was(ago)
+				local p = CreepsM.wasAt(boar.model, clock, ago)
+				return p and base.X - p.X
+			end
+			check("удар по кабану помнит, где он был для игрока", math.abs(was(0.25) - 13.75) < 0.1 and math.abs(was(9) - 22) < 0.1 and math.abs(was(0)) < 0.1)
+			boar.trail = nil
+			check("прошлого не помним: место одно, нынешнее", was(0.25) == nil)
 			root.CFrame, boar.root.CFrame, boar.home, boar.camp.center = wasHero, wasBoar, wasHome, wasCenter
 			boar.target, boar.windupUntil, boar.dashUntil, boar.dashPush, boar.blockedAt = nil, nil, nil, nil, nil
 			boar.stunUntil, boar.nextAttack = 0, 0

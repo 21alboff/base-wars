@@ -40,6 +40,26 @@ function Creeps.isCreep(model)
 	return c ~= nil and c.hum.Health > 0
 end
 
+-- Где кабан был ago секунд назад, не дальше PAST: за время пинга он в разбеге пробегает полтора десятка стадов, и честный
+-- удар по видимому кабану пропадал. nil — не кабан, мёртв или прошлого не помним. ago считает сервер
+local PAST = 0.4
+function Creeps.wasAt(model, now, ago)
+	local c = creeps[model]
+	if not c or not c.trail then
+		return nil
+	end
+	local at = now - math.clamp(ago, 0, PAST)
+	local a, b = nil, { t = now, pos = c.root.Position }
+	for i = #c.trail, 1, -1 do
+		if c.trail[i].t <= at then
+			a = c.trail[i]
+			break
+		end
+		b = c.trail[i]
+	end
+	return a and a.pos:Lerp(b.pos, (at - a.t) / math.max(b.t - a.t, 1e-3))
+end
+
 ------------------------------------------------------------------
 -- Модели из деталей
 ------------------------------------------------------------------
@@ -1211,6 +1231,7 @@ local function think(c, now, list)
 		c.returning = false
 		c.windupUntil = nil
 		c.dashUntil = nil
+		c.trail = nil
 		clearTelegraph(c)
 		c.root.AssemblyLinearVelocity = Vector3.zero
 		c.model:PivotTo(CFrame.new(c.home + Vector3.new(0, 2, 0)) * c.root.CFrame.Rotation)
@@ -1220,6 +1241,13 @@ local function think(c, now, list)
 	local spec = c.spec
 	local camp = c.camp
 	local pos = c.root.Position
+	if spec.behavior == "charge" then
+		c.trail = c.trail or {}
+		table.insert(c.trail, { t = now, pos = pos })
+		if #c.trail > 6 then
+			table.remove(c.trail, 1)
+		end
+	end
 
 	-- Разбег кабана: кого задел — того отбросило; после разбега кабан оглушён
 	if c.dashUntil then
