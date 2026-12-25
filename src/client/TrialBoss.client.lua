@@ -11,7 +11,6 @@
 -- вместо него двигается копия. Сервер снял Waking — копия убирается. Без этого скрипта бой идёт как обычно.
 
 local CollectionService = game:GetService("CollectionService")
-local ContentProvider = game:GetService("ContentProvider")
 local GuiService = game:GetService("GuiService")
 local LocalizationService = game:GetService("LocalizationService")
 local Players = game:GetService("Players")
@@ -1027,7 +1026,7 @@ local function stepShow(s, dt)
 	if s.film and T.music and s.act and s.act.sign and Signs[s.run.level] and s.stage then
 		if not s.sign then -- ставим заранее, пока идёт подъём: картинкам нужно время
 			s.sign = Sign.new(s.act.sign, Signs[s.run.level], signLang(), s.stage, s.model:GetAttribute("Scale") or 1, fx)
-			task.spawn(pcall, ContentProvider.PreloadAsync, ContentProvider, s.sign.parts)
+			task.spawn(Sign.load, s.sign)
 		end
 		local at = t - T.act[1]
 		s.signed = s.signed or at < s.act.sign.sag - 1.5 and Sign.loaded(s.sign) -- не скачалась: будет обычная карточка

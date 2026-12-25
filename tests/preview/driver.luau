@@ -4010,7 +4010,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		workspace.CurrentCamera.CameraType = Enum.CameraType.Custom
 		local inst = getmetatable(workspace)
 		inst.Emit = function() end
-		inst.IsLoaded = short ~= "e" and short ~= "n" and short ~= "k" or nil -- картинки имени босса «скачались»
+		inst.IsLoaded = short ~= "e" and short ~= "n" and short ~= "k" or nil -- музыка «скачалась»
 		inst.TextBounds = Vector2.new(400, 50)
 		inst.Pause, inst.Resume = function() end, function() end
 		game:GetService("LocalizationService").RobloxLocaleId = short == "e" and "en-us" or "ru-ru"
@@ -4126,6 +4126,25 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			check("пока сетки качаются, стены видны (" .. tostring(during) .. "), потом спрятаны (" .. wall.Transparency .. ")", during == 0 and wall.Transparency == 1 and asked == 4)
 			wall:Destroy()
 			skins:Destroy()
+		end
+		do -- картинки имени босса: как в Roblox, у спрятанной картинки IsLoaded остаётся false, верить можно только ответу загрузчика
+			local CP, got = game:GetService("ContentProvider"), inst.IsLoaded and Enum.AssetFetchStatus.Success or Enum.AssetFetchStatus.Failure
+			local make = Instance.new
+			Instance.new = function(class, ...)
+				local d = make(class, ...)
+				if class == "ImageLabel" then
+					rawset(d, "IsLoaded", false)
+				end
+				return d
+			end
+			CP.GetAssetFetchStatus = function() return got end
+			CP.PreloadAsync = function(_, list, cb)
+				for _, d in ipairs(list) do
+					if cb and d.ClassName == "ImageLabel" then
+						cb(d.Image, got)
+					end
+				end
+			end
 		end
 		if not withMeshes then -- чего не видно за стенами, то не рисуется; в лёгкой графике горят только ближние огни
 			local h, cam = workspace.TrialCorridors.Hypogeum, workspace.CurrentCamera
@@ -4317,6 +4336,14 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			deliver()
 			RunService.RenderStepped:__fire(1 / 30)
 			RunService.PreSimulation:__fire(1 / 30)
+		end
+		local sign, title = workspace.TrialBossFX:FindFirstChild("BossSign"), Bosses.timing(true, hall)
+		if sign and short == "" and second > title.act[1] + title.title + 2 and second < title.act[2] - 0.6 then
+			local n = 0
+			for _, l in ipairs(sign:GetDescendants()) do
+				n += l.ClassName == "ImageLabel" and l.Visible and l.ImageTransparency < 0.5 and 1 or 0
+			end
+			check("имя кистью видно, букв " .. n, n >= 3 and not pg.TrialBoss.Card.Visible)
 		end
 		if short == "e" then
 			check("английская карточка: " .. pg.TrialBoss.Card.BossName.Text .. ", " .. pg.TrialBoss.Card.BossTitle.Text, pg.TrialBoss.Card.Visible and pg.TrialBoss.Card.BossName.Text == string.upper(Bosses.English[hall][1])
