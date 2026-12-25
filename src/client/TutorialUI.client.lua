@@ -573,6 +573,25 @@ local function placedAnchor(name)
 	return anchor
 end
 
+-- Следующий лагерь для шага «Ещё лагерь»: кабаны (2), а если они уже зачищены — снова волки (1)
+local function campCleared(level)
+	local folder = workspace:FindFirstChild("Creeps")
+	if not folder then
+		return false
+	end
+	for _, m in ipairs(folder:GetChildren()) do
+		if m.Name == "CampMarker" and m:GetAttribute("CampSide") == mySide() and m:GetAttribute("CampLevel") == level then
+			local bill = m:FindFirstChildOfClass("BillboardGui")
+			return bill ~= nil and not bill.Enabled -- метка лагеря гаснет, пока он зачищен
+		end
+	end
+	return false -- метка не подгружена: считаем, что лагерь на месте
+end
+
+local function nextCamp()
+	return campCleared(2) and 1 or 2
+end
+
 -- Все цели считаются по карте: на телефоне дальняя часть мира может быть ещё не подгружена
 local function worldTarget(name)
 	if name == "campNext" then
@@ -702,25 +721,6 @@ local function requiredDone()
 		end
 	end
 	return n
-end
-
--- Следующий лагерь для шага «Ещё лагерь»: кабаны (2), а если они уже зачищены — снова волки (1)
-local function campCleared(level)
-	local folder = workspace:FindFirstChild("Creeps")
-	if not folder then
-		return false
-	end
-	for _, m in ipairs(folder:GetChildren()) do
-		if m.Name == "CampMarker" and m:GetAttribute("CampSide") == mySide() and m:GetAttribute("CampLevel") == level then
-			local bill = m:FindFirstChildOfClass("BillboardGui")
-			return bill ~= nil and not bill.Enabled -- метка лагеря гаснет, пока он зачищен
-		end
-	end
-	return false -- метка не подгружена: считаем, что лагерь на месте
-end
-
-local function nextCamp()
-	return campCleared(2) and 1 or 2
 end
 
 local function stepVars()
