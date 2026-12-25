@@ -212,6 +212,21 @@ check(n30 >= 70, "игрок, который чистит свой лес (30 з
 check(h30 <= 40, "Сложный обыгрывает и того, кто сдаёт 30 за волну")
 check(h45 >= 60, "Сложный проходим для сильного игрока (45 за волну)")
 
+-- 6. Одинаковые армии без обычного разброса урона, как на сервере: худший случай для тупика на середине линии
+print("\n6. Одинаковые армии не застревают (берсерк)")
+do
+	local botPick, longest, fell = BotMatch.Army.botPick, 0, true
+	for _, c in ipairs({ { 1, 1, 20 }, { 1, 1, 30 }, { 1, 3, 20 }, { 3, 3, 20 } }) do
+		BotMatch.Army.botPick = function(st)
+			return st.choice.level % 2 == 0 and c[1] or c[2]
+		end
+		local r = BotMatch.play({ seed = c[1] * 31 + c[2] * 7 + c[3], farmPerWave = { c[3], c[3] }, noSpread = true })
+		longest, fell = math.max(longest, r.endTurn), fell and r.destroyed
+	end
+	BotMatch.Army.botPick = botPick
+	check(fell and longest <= 14, "матч одинаковых армий кончается падением Цитадели не позже 14 хода (" .. longest .. ")")
+end
+
 print(string.format("\nвремя: %.0f с", os.clock() - t0))
 if failed == 0 then
 	print("balance: все цели выполнены")

@@ -330,6 +330,24 @@ local function onSpawn(e)
 	e.bar = makeHealthBar(e.part, math.max(e.size[2] / 2 + 2, top - e.size[2] / 2 + 0.8), labelText)
 end
 
+-- Боец в берсерке: от него летят редкие красные искры. Дальше порога клиент их прячет вместе с моделью.
+local function markBerserk(e)
+	local holder = e.model and e.model.PrimaryPart
+	if not holder or holder:FindFirstChild("Berserk") then
+		return
+	end
+	local pe = Instance.new("ParticleEmitter")
+	pe.Name = "Berserk"
+	pe.Color = ColorSequence.new(Color3.fromRGB(255, 60, 40))
+	pe.LightEmission = 0.8
+	pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.45), NumberSequenceKeypoint.new(1, 0) })
+	pe.Lifetime = NumberRange.new(0.6, 0.9)
+	pe.Speed = NumberRange.new(2, 4)
+	pe.SpreadAngle = Vector2.new(35, 35)
+	pe.Rate = 4
+	pe.Parent = holder
+end
+
 -- Бойцы последнего решения армии: подпись золотая, чтобы игрок видел в бою, что дал его выбор
 local FRESH = Color3.fromRGB(255, 214, 110)
 local function markFresh(m)
@@ -972,6 +990,11 @@ local function spawnWaves(m)
 		Sim.hornWave(m, side)
 	end
 	markFresh(m)
+	if Sim.berserk(m.turn) then
+		for _, u in ipairs(m.units) do
+			markBerserk(u)
+		end
+	end
 end
 
 -- Герой на месте slot стороны side трубит в Рог (игрок кнопкой или бот)
@@ -1316,6 +1339,9 @@ local function playMatch(m)
 			spawnWaves(m)
 			if w == 1 and turn > 1 and m.botDifficulty ~= "tutorial" then
 				adviseBehind(m)
+			end
+			if w == 1 and Sim.berserk(turn) then -- после совета отстающим: это важнее. Число нужно и клиенту: одинаковый текст он не повторяет
+				setMessage(m, string.format("Берсерк! Войска обеих сторон бьют сильнее, по постройкам ×%d.", math.floor(Sim.berserk(turn, true))))
 			end
 			sendState(m)
 			runFor(m, Config.Army.waveEvery)

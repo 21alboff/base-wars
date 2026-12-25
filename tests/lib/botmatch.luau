@@ -51,6 +51,7 @@ function BotMatch.play(opts)
 	if not opts.noSpread then
 		m.rng = BotMatch.seeded((opts.seed or 1) * 31 + 7)
 	end
+	m.berserkRng = BotMatch.seeded((opts.seed or 1) * 31 + 11) -- разброс ударов в берсерке есть и на сервере
 	Sim.buildBases(m)
 	Sim.startWar(m)
 	local armies = { Army.newState(opts.heroes), Army.newState(opts.heroes) }

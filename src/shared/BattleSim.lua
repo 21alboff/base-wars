@@ -335,6 +335,15 @@ function BattleSim.new(Config)
 		end
 	end
 
+	-- Во сколько раз сильнее бьют бойцы на этом ходу (Config.Army.berserk); nil — берсерк ещё не начался
+	function Sim.berserk(turn, vsBuilding)
+		local B = Config.Army and Config.Army.berserk
+		if not B or not turn or turn < B.from then
+			return nil
+		end
+		return 1 + (turn - B.from + 1) * (vsBuilding and B.building or B.unit)
+	end
+
 	local function applyDamage(m, attacker, target, hooked)
 		if target.hp <= 0 then
 			return
@@ -349,6 +358,11 @@ function BattleSim.new(Config)
 		local weak = m.weak and m.weak[attacker.side]
 		if attacker.kind == "unit" and weak and now < weak.untilT then
 			d *= weak.mult
+		end
+		-- затянувшийся матч: войска обеих сторон впадают в берсерк
+		if attacker.kind == "unit" and Sim.berserk(m.turn) then
+			local spread = Config.Army.berserk.spread or 0
+			d *= Sim.berserk(m.turn, target.kind == "building") * (1 + ((m.berserkRng or math.random)() * 2 - 1) * spread)
 		end
 		-- Рог последнего рубежа: башни всех линий бьют сильнее
 		if attacker.btype == "Tower" and Sim.hornOn(m, attacker.side) then

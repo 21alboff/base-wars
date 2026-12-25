@@ -279,6 +279,36 @@ do
 	check(e.x == before and Sim.inCastle(1, e.x, e.z), "толчок не переносит бойца через стену")
 end
 
+-- Берсерк: с хода from бойцы обеих сторон бьют сильнее, по постройкам особенно
+do
+	local B = Config.Army.berserk
+	check(Sim.berserk(B.from - 1) == nil and Sim.berserk(nil) == nil, "до хода from берсерка нет")
+	check(Sim.berserk(B.from) == 1 + B.unit and Sim.berserk(B.from + 1, true) == 1 + 2 * B.building, "урон растёт с каждым ходом")
+	for side = 1, 2 do
+		local function loss(turn)
+			local m = newMatch()
+			m.berserkRng = function()
+				return 0.5 -- без разброса
+			end
+			m.turn = turn
+			Sim.spawnWave(m, side, Army.wave(Army.newState(), 1), 1, 16)
+			local u, t = liveUnits(m, side, 2)[1], m.towers[3 - side][2][1]
+			m.units = { u }
+			u.x, u.z = t.x, t.z + (side == 1 and -1 or 1) * (t.size[3] / 2 + 2)
+			local before = t.hp
+			for _ = 1, 200 do
+				u.hp = u.maxHp
+				Sim.step(m, 0.1)
+				if t.hp < before then
+					break
+				end
+			end
+			return before - t.hp
+		end
+		check(math.abs(loss(B.from) / loss(B.from - 1) - (1 + B.building)) < 0.01, "берсерк сильнее бьёт по башне, сторона " .. side)
+	end
+end
+
 if failed == 0 then
 	print("защита линий и Рог в порядке")
 else

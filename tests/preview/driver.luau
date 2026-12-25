@@ -3110,10 +3110,36 @@ if SCENARIO == "lobby" then
 		A.Parent = nil
 		PlayersService.PlayerRemoving:__fire(A)
 	end)
+	-- матч Вики с ботом «затянулся» уже к 3 ходу: берсерк приходит раньше, чем в игре
+	local berserk, sparks = require("Config").Army.berserk, { 0, 0 }
+	local berserkFrom = berserk.from
+	at(262, function()
+		berserk.from = 3
+	end)
+	for t = 270, 900, 10 do
+		at(t, function()
+			-- искры появляются только с хода берсерка: до него мир не перебираем
+			if (workspace:GetAttribute("BattleTurn") or 0) < 3 or (sparks[1] > 0 and sparks[2] > 0) then
+				return
+			end
+			for _, d in ipairs(workspace:GetDescendants()) do
+				local model = d.Name == "Berserk" and d:FindFirstAncestorOfClass("Model")
+				local side = model and model:GetAttribute("Side")
+				if side then
+					sparks[side] += 1
+				end
+			end
+		end)
+	end
 	Lobby:__fire(B, "pvp")
 	-- сюда управление возвращается, когда доиграны оба матча: Ани с Борей (прерван) и Вики с ботом
 	local cEnd = last("State", C, function(d) return d.phase == "ended" end)
 	check("после ухода Ани арена освободилась и Вика сыграла с ботом", cEnd ~= nil and cEnd.result ~= nil)
+	berserk.from = berserkFrom
+	local rage = last("State", C, function(d) return d.turn == 3 and string.find(d.message or "", "Берсерк", 1, true) ~= nil end)
+	check("затянувшийся матч: игроку сказали про берсерк (" .. tostring(rage and rage.message) .. ")",
+		rage ~= nil and string.find(rage.message, "×2", 1, true) ~= nil and utf8.len(rage.message) <= 95)
+	check("искры берсерка у бойцов обеих сторон (" .. sparks[1] .. " и " .. sparks[2] .. ")", sparks[1] > 0 and sparks[2] > 0)
 	check("Вика играла против бота", last("State", C).vsBot == true)
 	check("Вика выбрала сложного бота", last("State", C, function(d) return d.botLevel ~= nil end) ~= nil
 		and last("State", C, function(d) return d.botLevel ~= nil end).botLevel == "Сложный")
