@@ -155,6 +155,13 @@ function ModeSelect.new(parent, opts)
 	self.cancel = button(self.frame, "Cancel", "Отменить поиск", COLORS.danger, function()
 		opts.onCancel()
 	end)
+	-- никто не находится: бой с ботами прямо отсюда, без похода в другой круг (отчёт dot 279)
+	self.botsButton = button(self.frame, "PlayBots", "Играть с ботом", COLORS.bot, function()
+		if self.botsMode then
+			opts.onBots(self.botsMode, self.difficulty)
+		end
+	end)
+	self.botsButton.TextSize = 16
 	self.lobbyButton = button(self.frame, "ToLobby", "В лобби", COLORS.duel, function()
 		opts.onLobby()
 	end)
@@ -235,6 +242,17 @@ local function modeName(Modes, id)
 	return mode and mode.name or "бой"
 end
 
+-- Кто ждёт в других кругах: «В круге «2 на 2» ждёт 1 игрок.» или nil
+local function waitingElsewhere(Modes, lobby, mine)
+	for _, mode in ipairs(Modes.list) do
+		local n = lobby.waiting and lobby.waiting[mode.id] or 0
+		if mode.id ~= mine and mode.humans > 1 and n > 0 then
+			return string.format("В круге «%s» %s.", mode.name, n == 1 and "ждёт 1 игрок" or string.format("ждут %d игрока", n))
+		end
+	end
+	return nil
+end
+
 -- Что видно и что написано. lobby — последнее состояние лобби с сервера.
 function ModeSelect:refresh(lobby, info)
 	self.lastLobby, self.lastInfo = lobby, info
@@ -263,11 +281,15 @@ function ModeSelect:refresh(lobby, info)
 		self:refreshDifficulty()
 	end
 	local mode = zone and Modes.get(zone)
+	-- группа больше, чем помещается в режим («1 против бота» группе сервер меняет на «2 против 2 ботов»)
+	local fits = zone == "bot" and Modes.get("teambot") or mode
+	local tooMany = party ~= nil and fits ~= nil and #party.members > fits.humans
+	self.botsMode = nil
 	local open = info.panel and info.free and not room and not movingNow and not queued and mode ~= nil
 	self.frame.Visible = not info.inMatch and not info.away
 
 	for _, el in ipairs({ self.title, self.hint, self.difficultyRow, self.searchButton, self.startButton, self.readyButton,
-		self.friendsButton, self.sidesButton, self.cancel, self.lobbyButton, self.againButton }) do
+		self.friendsButton, self.sidesButton, self.cancel, self.botsButton, self.lobbyButton, self.againButton }) do
 		el.Visible = false
 	end
 	local rows = {}
@@ -306,9 +328,27 @@ function ModeSelect:refresh(lobby, info)
 			end
 		elseif qmode and qmode.humans > 1 then
 			local waiting = lobby.waiting and lobby.waiting[lobby.mode] or 1
-			line = string.format("Ищем игроков для «%s»: %d из %d.", qmode.name, waiting, qmode.humans)
-			if info.offerAgain then
-				line = "Соперник пока не найден. Можно ждать дальше или встать в круг «1 против бота»."
+			local who = qmode.vsBots and "напарника" or (qmode.humans > 2 and "игроков" or "соперника")
+			line = string.format("Ищем %s: %d из %d.", who, waiting, qmode.humans)
+			local people = party and #party.members or 1
+			local lead = party == nil or party.isLeader
+			if people == 3 and waiting <= 3 then
+				line = "Вас трое, нужен четвёртый: позовите друга."
+			elseif info.offerAgain then
+				line = qmode.vsBots and "Напарник пока не нашёлся." or (qmode.humans > 2 and "Игроков пока не хватает." or "Соперник пока не нашёлся.")
+				if not lead then
+					line ..= " Лидер может выбрать бой вдвоём против ботов."
+				elseif people <= 2 then
+					self.botsMode = people == 2 and "teambot" or "bot"
+				end
+			end
+			-- выход из круга снимает поиск: говорим заранее, а не после
+			if lead then
+				line ..= " Не выходите из круга."
+			end
+			local elsewhere = party == nil and waitingElsewhere(Modes, lobby, lobby.mode)
+			if elsewhere then
+				line ..= " " .. elsewhere
 			end
 		elseif lobby.arena then
 			line = string.format("Вы в очереди, место %d. Матч начнётся, когда арена освободится.", lobby.position or 1)
@@ -332,7 +372,9 @@ function ModeSelect:refresh(lobby, info)
 			sidesLine = " Вы играете друг против друга."
 		end
 		if party.isLeader then
-			if not party.mode or (zone and party.mode ~= zone) then
+			if tooMany and zone then
+				line = string.format("Вас %d, а в этом круге место для %d. Вам в круг «2 на 2».", #party.members, fits.humans)
+			elseif not party.mode or (zone and party.mode ~= zone) then
 				line = "Вы лидер группы: встаньте в круг режима."
 			elseif #waitingFor > 0 then
 				line = string.format("Готовы %d из %d. Ждём: %s.%s", #party.members - #waitingFor, #party.members, table.concat(waitingFor, ", "), sidesLine)
@@ -349,7 +391,11 @@ function ModeSelect:refresh(lobby, info)
 			end
 		end
 	elseif open then
-		line = mode.humans > 1 and "Против случайных игроков или позовите друзей." or ""
+		line = ""
+		if mode.humans > 1 then
+			line = waitingElsewhere(Modes, lobby, zone)
+				or (mode.vsBots and "Напарника подберём сами или позовите друга." or "Против случайных игроков или позовите друзей.")
+		end
 		local waiting = lobby.waiting and lobby.waiting[zone] or 0
 		if mode.humans > 1 and waiting > 0 then
 			line = string.format("Уже ждут: %d из %d.", waiting, mode.humans)
@@ -361,13 +407,15 @@ function ModeSelect:refresh(lobby, info)
 	self.status.Text = line
 	self.status.Visible = line ~= ""
 	if line ~= "" then
-		table.insert(rows, { self.status, self.compact and 62 or 40 })
+		-- в поиске строка длиннее: сколько ждём, про круг и кто ждёт в других кругах
+		local searching = queued and not room
+		table.insert(rows, { self.status, searching and (self.compact and 70 or 58) or (self.compact and 62 or 40) })
 	end
 
 	if open then
 		if party and party.isLeader then
 			self.startButton.Visible = true
-			local canStart = party.mode == zone and party.allReady
+			local canStart = party.mode == zone and party.allReady and not tooMany
 			self.startButton.BackgroundColor3 = canStart and COLORS.bot or COLORS.neutral
 			self.friendsButton.Visible = true
 			self.friendsButton.Text = "Друзья"
@@ -392,6 +440,12 @@ function ModeSelect:refresh(lobby, info)
 			end
 		end
 	elseif queued and not info.inMatch and not room then
+		if self.botsMode then
+			self.botsButton.Visible = true
+			self.botsButton.Text = self.botsMode == "teambot" and "Вдвоём против ботов" or "Играть с ботом"
+			bh = 48 -- две кнопки столбиком: на самом низком телефоне не достают до нижнего ряда
+			table.insert(rows, { self.botsButton, bh })
+		end
 		self.cancel.Visible = true
 		table.insert(rows, { self.cancel, bh })
 	elseif room and room.backIn then

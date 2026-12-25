@@ -2097,7 +2097,7 @@ local function enqueue(player, mode, difficulty)
 		-- в режим помещается не больше mode.humans людей: вчетвером — только «2 на 2» между собой
 		local def = Modes.get(mode)
 		if def and #members > def.humans then
-			StateEvent:FireClient(player, { notice = string.format("В «%s» группа до %d человек. Вчетвером — зона «2 на 2».", def.name, def.humans) })
+			StateEvent:FireClient(player, { notice = string.format("В «%s» группа до %d человек. Втроём и вчетвером — круг «2 на 2».", def.name, def.humans) })
 			sendLobby(player)
 			return
 		end

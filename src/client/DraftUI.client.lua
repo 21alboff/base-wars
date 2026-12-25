@@ -548,6 +548,7 @@ local friends = Friends.new({
 		LobbyEvent:FireServer(...)
 	end,
 })
+local playBots -- объявлено ниже
 local modeSelect = ModeSelect.new(gui, {
 	Config = Config,
 	Modes = Modes,
@@ -560,6 +561,9 @@ local modeSelect = ModeSelect.new(gui, {
 	end,
 	onLobby = function()
 		LobbyEvent:FireServer("toLobby")
+	end,
+	onBots = function(modeId, difficulty)
+		playBots(modeId, difficulty)
 	end,
 	onAgain = function()
 		LobbyEvent:FireServer("again")
@@ -1246,6 +1250,25 @@ local function syncPartyMode(dt)
 		LobbyEvent:FireServer("partyMode", zoneMode, modeSelect.difficulty)
 	end
 end
+-- «Играть с ботом» из затянувшегося поиска: круг, в котором стоит герой, до выхода считается кругом боя
+-- с ботами. Одиночка сразу в бою; в группе напарник соглашался на другой режим, поэтому снова жмёт «Готов».
+local swapped = nil -- { from = настоящий круг, to = режим вместо него }
+playBots = function(modeId, difficulty)
+	if lobby.status ~= "queued" then
+		return
+	end
+	if zoneMode then
+		swapped = { from = swapped and swapped.from or zoneMode, to = modeId }
+		zoneMode = modeId
+	end
+	closedFor = nil
+	if lobby.party then
+		LobbyEvent:FireServer("partyMode", modeId, difficulty)
+	else
+		sendRace()
+		LobbyEvent:FireServer("mode", modeId, difficulty)
+	end
+end
 local zoneWait = 0
 local zonesAt = 0
 local function checkZone()
@@ -1262,6 +1285,11 @@ local function checkZone()
 	local now = nil
 	if root and not inMatch then
 		now = zoneAt(root.Position)
+	end
+	if swapped and now ~= swapped.from then
+		swapped = nil
+	elseif swapped then
+		now = swapped.to
 	end
 	if now ~= zoneMode then
 		local old = zoneMode

@@ -6457,6 +6457,107 @@ if SCENARIO == "ui" then
 		lobbyCard("поиск боя", { { cancel, "«Отменить поиск»" }, { status, "строка поиска" }, bottom[1], bottom[2], bottom[3], bottom[4] })
 		lobbyState()
 
+		-- никто не нашёлся за 30 с: бой с ботом прямо отсюда (отчёт dot 279)
+		do
+			local realOs, ahead = os, 0
+			os = setmetatable({ clock = function() return realOs.clock() + ahead end }, { __index = realOs })
+			local sent = {}
+			local oldFire = rawget(battle.Lobby, "FireServer")
+			rawset(battle.Lobby, "FireServer", function(_, ...)
+				table.insert(sent, table.concat({ ... }, " "))
+			end)
+			local bots, line = find("BattleUI", "PlayBots"), find("BattleUI", "Status")
+			local function says(want, what)
+				if not string.find(line.Text, want, 1, true) then
+					bad(what .. ": «" .. line.Text .. "»")
+				end
+			end
+			local function party(n, mode, lead)
+				local members = {}
+				for i = 1, n do
+					members[i] = { name = "Игрок" .. i, leader = i == 1, ready = true, me = i == (lead and 1 or 2) }
+				end
+				return { isLeader = lead, mode = mode, allReady = true, members = members }
+			end
+			local function search(mode, group, waiting)
+				battle.Lobby.OnClientEvent:__fire({ status = "queued", mode = mode, waiting = waiting, online = 3, party = group })
+			end
+			local function longWait(mode, group, waiting)
+				battle.Lobby.OnClientEvent:__fire({ status = "idle", waiting = {}, online = 3, party = group })
+				standIn(nil)
+				standIn(mode)
+				search(mode, group, waiting)
+				if shown(bots) then
+					bad("бой с ботом предложен сразу, без ожидания")
+				end
+				ahead += 31
+				heartbeat:__fire(0.01)
+				search(mode, group, waiting)
+				sent = {}
+			end
+			local function button(name)
+				if not shown(bots) or bots.Text ~= name then
+					bad("нет кнопки «" .. name .. "»")
+				end
+				inside(bots, "«" .. name .. "»")
+				finger(bots, "«" .. name .. "»", 44)
+				inside(line, "строка поиска")
+				apart({ { bots, "«" .. name .. "»" }, { cancel, "«Отменить поиск»" }, { line, "строка поиска" }, bottom[1], bottom[2], bottom[3], bottom[4] })
+			end
+			longWait("duel", nil, { duel = 1, team = 1 })
+			button("Играть с ботом")
+			says("Соперник пока", "один в «1 на 1»")
+			says("Не выходите из круга", "нет предупреждения про круг")
+			says("В круге «2 на 2» ждёт 1 игрок", "не видно, кто ждёт в другом круге")
+			bots.Activated:__fire()
+			if #sent ~= 1 or not string.find(sent[1], "mode bot", 1, true) then
+				bad("«Играть с ботом» не начала бой: " .. table.concat(sent, "; "))
+			end
+			-- круг теперь считается кругом боя с ботом: стоим — поиск не снят, вышли — снят
+			search("bot", nil, { bot = 1 })
+			heartbeat:__fire(1)
+			if #sent ~= 1 then
+				bad("игрок стоит на месте, а поиск снят: " .. table.concat(sent, "; "))
+			end
+			standIn(nil)
+			if sent[2] ~= "cancel" then
+				bad("вышел из круга, а бой с ботом не отменён")
+			end
+			longWait("teambot", nil, { teambot = 1 })
+			button("Играть с ботом")
+			says("Напарник пока", "в бою с ботами ждут напарника")
+			longWait("team", party(2, "team", true), { team = 2 })
+			button("Вдвоём против ботов")
+			bots.Activated:__fire()
+			if #sent ~= 1 or not string.find(sent[1], "partyMode teambot", 1, true) then
+				bad("«Вдвоём против ботов» не сменила режим группы: " .. table.concat(sent, "; "))
+			end
+			battle.Lobby.OnClientEvent:__fire({ status = "idle", waiting = {}, online = 3, party = party(2, "teambot", true) })
+			ahead += 2
+			heartbeat:__fire(1)
+			if #sent ~= 1 or not shown(find("BattleUI", "PartyStart")) then
+				bad("режим группы вернулся к кругу, или нет «Начать»: " .. table.concat(sent, "; "))
+			end
+			longWait("team", party(3, "team", true), { team = 3 })
+			says("нужен четвёртый", "группе из трёх")
+			if shown(bots) then
+				bad("группе из трёх предложен бой с ботами")
+			end
+			longWait("team", party(2, "team", false), { team = 2 })
+			says("Лидер может", "напарнику лидера")
+			if shown(bots) then
+				bad("кнопка боя с ботами видна не лидеру")
+			end
+			-- трое в круге боя с ботами: сразу видно, что не поместятся
+			battle.Lobby.OnClientEvent:__fire({ status = "idle", waiting = {}, online = 3, party = party(3, "bot", true) })
+			standIn("bot")
+			says("Вас 3", "трое в круге на двоих")
+			standIn(nil)
+			rawset(battle.Lobby, "FireServer", oldFire)
+			os = realOs
+			lobbyState()
+		end
+
 		-- друзья: «Друзья» в лобби открывает окно; лидер группы из четырёх в круге «2 на 2» — «Начать» и «Стороны»
 		do
 			local other = Instance.new("Player")
