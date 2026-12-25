@@ -23,7 +23,7 @@ local Combat = require(Shared:WaitForChild("HeroCombat")).new(Config)
 local Rules = require(Shared:WaitForChild("TrialRules"))
 local TrialBosses = require(Shared:WaitForChild("TrialBosses"))
 local Shapes = require(Shared:WaitForChild("CreepShapes"))
-local Minds = { minotaur = require(script.Parent:WaitForChild("Minotaur")) } -- боссы, которые думают сами: свой модуль на облик
+local Minds = { minotaur = require(script.Parent:WaitForChild("Minotaur")), robot = require(script.Parent:WaitForChild("Robot")) } -- боссы, которые думают сами: свой модуль на облик
 
 local Monsters = {}
 
@@ -266,6 +266,7 @@ end
 -- frame: legs — от пола до туловища, torso и head — размеры, neck — середина головы над серединой туловища
 local FRAMES = {
 	minotaur = { legs = 5.6, torso = Vector3.new(5, 4.8, 3.4), head = Vector3.new(2.4, 2.4, 3), neck = Vector3.new(0, 5.3, -1.6), color = Color3.fromRGB(150, 82, 44) },
+	robot = { legs = 3, torso = Vector3.new(6, 5.2, 5), head = Vector3.new(3, 1.4, 3), neck = Vector3.new(0, 3, -0.3), color = Color3.fromRGB(184, 104, 58) },
 }
 local function buildClipBoss(spec, position, asleep)
 	local f = FRAMES[spec.look]
@@ -507,6 +508,9 @@ function Monsters.spawn(kind, position, floorY, folder, pack, flank, hp, wakeOrd
 	hum.Died:Connect(function()
 		m.dead = true
 		clearTelegraph(m)
+		if Minds[spec.look] and Minds[spec.look].clear then
+			Minds[spec.look].clear(m)
+		end
 		-- корень замирает, а тело роняет и лопает клиент (CreepLife)
 		root.Anchored = true
 		model:SetAttribute("WindupAt", nil)
@@ -699,6 +703,9 @@ end
 
 function Monsters.destroy(m)
 	clearTelegraph(m)
+	if Minds[m.spec.look] and Minds[m.spec.look].clear then
+		Minds[m.spec.look].clear(m)
+	end
 	if m.model.Parent then
 		m.model:Destroy()
 	end

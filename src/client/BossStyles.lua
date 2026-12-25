@@ -6,6 +6,9 @@
 --   steps[клип] = { { доля клипа, вбок, вперёд, сила } } — когда копыто бьёт о землю;
 --   popAt — на какой секунде гибели босс лопается; colors — цвета кубиков;
 --   face(состояние, время, клип, секунда) → имя, секунда, плавность — клип лица поверх тела; also(состояние, время, dt) — повороты сверх клипов.
+--   quick — во сколько раз быстрее клипа walk может перебирать ногами, не больше (иначе 1.8); hurry — то же на выходе из ворот
+
+local Robot = require(script.Parent:WaitForChild("RobotFx"))
 
 local rgb = Color3.fromRGB
 
@@ -29,5 +32,24 @@ return {
 		},
 		popAt = 1.35,
 		colors = { rgb(150, 82, 44), rgb(74, 44, 36), rgb(150, 122, 70) },
+	},
+	robot = {
+		idle = "Idle", walk = "Walk", dash = "Walk", stuck = "Idle", roar = "Rage", sleep = "Idle",
+		pace = 4.2, runPace = 4.2, shout = 0.75, quick = 2.4, hurry = 3.4,
+		moves = {
+			saw = { clip = "AttackSaw", strike = 0.92 },
+			steam = { clip = "AttackSteam", strike = 0.92 },
+			hammer = { clip = "AttackHammer", strike = 1.29 },
+			ladle = { clip = "AttackLadle", strike = 1.13 },
+		},
+		steps = {
+			Walk = { { 0.05, 2.6, 2.4, 0.35 }, { 0.55, -2.6, 2.4, 0.35 } },
+			AttackHammer = { { 0.565, -3.9, 5.3, 1 } },
+			Death = { { 0.6, 0, 0, 0.8 } },
+		},
+		popAt = 1.35,
+		colors = { rgb(184, 104, 58), rgb(92, 62, 48), rgb(255, 150, 50) },
+		face = Robot.face,
+		also = Robot.also,
 	},
 }

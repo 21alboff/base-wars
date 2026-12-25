@@ -20,7 +20,7 @@ end
 function Puppet.choose(st, style, info)
 	if info.a < 1 and info.speed > 0.5 then
 		local dash = info.speed > RUN
-		st.walk = (st.walk or 0) + info.dt * math.clamp(info.speed / (dash and style.runPace or style.pace), 0.4, 1.8)
+		st.walk = (st.walk or 0) + info.dt * math.clamp(info.speed / (dash and style.runPace or style.pace), 0.4, style.hurry or 1.8)
 		return dash and style.dash or style.walk, st.walk, 0.22
 	elseif info.role and info.role.clips then
 		return Puppet.scene(info.role.clips, info.t)
@@ -40,7 +40,9 @@ function Puppet.step(st, style, info, onStep)
 	end
 	st.shown, st.shownAt = name, t
 	st.actor:play(1, name, t, fade)
-	if style.face then
+	if info.role and info.role.faces and info.a >= 1 and name ~= style.roar then -- лицо сценки: role.faces, как role.clips
+		st.actor:play(2, Puppet.scene(info.role.faces, info.t))
+	elseif style.face then
 		st.actor:play(2, style.face(st, info.now, name, t))
 	end
 	if style.also then

@@ -174,6 +174,7 @@ MODULES = {
     "GiantPose": "src/client/GiantPose.lua",
     "BossActs": "src/client/BossActs.lua",
     "BossClips": None,  # клипы из Blender рисует tests/bossclips.py, здесь босс с клипами стоит неподвижно
+    "RobotFx": "src/client/RobotFx.lua",
     "BossStyles": "src/client/BossStyles.lua",
     "BossPuppet": "src/client/BossPuppet.lua",
     "Audio": "src/client/Audio.client.lua",
@@ -197,6 +198,8 @@ MODULES = {
     "ArenaCrowd": "src/client/ArenaCrowd.lua",
     "MinotaurRules": "src/shared/MinotaurRules.lua",
     "Minotaur": "src/server/Trials/Minotaur.lua",
+    "RobotRules": "src/shared/RobotRules.lua",
+    "Robot": "src/server/Trials/Robot.lua",
     "Monsters": "src/server/Trials/Monsters.lua",
 }
 if os.path.exists(os.path.join(ROOT, "tests/preview/hdreal.luau")):

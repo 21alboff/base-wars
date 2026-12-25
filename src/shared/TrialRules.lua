@@ -111,12 +111,12 @@ TrialRules.Levels = {
 		slow = "Бейте тролля без долгих пауз.",
 	},
 	{
-		name = "Паровой громила", weapon = 6, time = 85, work = 1.05, seals = 50, repeatSeals = 8, boss = true, soon = true,
+		name = "Паровой громила", weapon = 6, time = 85, work = 1.05, seals = 50, repeatSeals = 8, boss = true,
 		pack = { { "Robot", 0, 8 } },
 		skin = { class = "Siege", variant = "copper", name = "Медный котёл" },
-		tip = "Глаза сузились: сейчас ударит. От пилы и пара уходите за спину, волну молота перепрыгивайте, не стойте в лужах.",
+		tip = "Глаза сузились: сейчас ударит. От пилы и пара уходите за спину, волну молота перепрыгивайте. Перегрелся: бейте!",
 		fell = "Волну от молота перепрыгните, от пилы и пара уходите за спину.",
-		slow = "Бейте робота, пока он хохочет или удивляется.",
+		slow = "После трёх ударов робот перегревается: бейте его тогда.",
 	},
 	{
 		name = "Минотавр", weapon = 7, time = 90, work = 1.1, seals = 55, repeatSeals = 9, boss = true,
@@ -187,8 +187,9 @@ TrialRules.Monsters = {
 		speed = 13, weight = 0.7, scale = 1, behavior = "melee", knock = "medium", regen = 0.03, regenDelay = 3,
 		sweepEvery = 3, sweepDamage = 30, sweepRadius = 13, sweepWindup = 1.1, sweepArc = 150 },
 	-- робот и минотавр дерутся по-своему: Server.Trials.Robot (числа зон в RobotRules) и Server.Trials.Minotaur (MinotaurRules)
-	Robot = { name = "Паровой громила", look = "robot", hp = 1700, damage = 26, cooldown = 1.8, speed = 11, weight = 0.9,
-		scale = 1, behavior = "robot", knock = "medium" },
+	Robot = { name = "Паровой громила", look = "robot", hp = 1700, damage = 26, cooldown = 1.5, speed = 9, weight = 0.9,
+		scale = 1, behavior = "robot", knock = "medium", stunnedMult = 1.4, slamMult = 1.2, waveMult = 0.7, jetMult = 0.85, splashMult = 0.7, poolMult = 0.2,
+		windups = { saw = 0.92, steam = 0.92, hammer = 1.29, ladle = 1.13 } },
 	Minotaur = { name = "Минотавр", look = "minotaur", hp = 1800, damage = 28, cooldown = 1.6, speed = 12, weight = 0.9, scale = 1,
 		behavior = "minotaur", knock = "strong", dashSpeed = 46, chargeMult = 1.25, slamMult = 1.1,
 		windups = { charge = 1.5, sweep = 1.1, slam = 1.33 } },
