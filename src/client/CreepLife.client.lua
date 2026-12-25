@@ -393,7 +393,7 @@ local function face(st, srv, dt)
 			and (attr(st.model, "StunUntil") or 0) < srv and heroNear(st)
 		local d = hero and hero.Position - cf.Position
 		if st.boar and st.floorY then -- на арене сервер сам водит его по дуге рылом вперёд (trot в Monsters)
-			stiff, turn = 24, 6
+			stiff, turn = 24, 5
 		elseif d and Vector3.new(d.X, 0, d.Z).Magnitude < (st.boar and 20 or 14) then
 			local to = math.atan2(-d.X, -d.Z)
 			want, stiff = to, st.boar and 14 or 6
@@ -410,7 +410,7 @@ local function face(st, srv, dt)
 		end
 	end
 	if st.boar and attr(st.model, "WindupAt") then
-		turn = 8
+		turn = 5.5 -- тяжёлый: полный разворот укладывается в замах
 	end
 	if st.reachTo == 0 and (st.reach or 0) > 0.05 and st.yaw then
 		land(st)
