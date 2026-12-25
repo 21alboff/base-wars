@@ -9484,6 +9484,26 @@ if SCENARIO == "levelup" then
 		check(#fx:GetChildren() == 1, "шарики старого боя после сброса")
 	end)
 	check(failed == 0 and fx:FindFirstChild("LevelUp") == nil, "после матча праздника нет")
+	-- гоблин в лавке: модель пришла без тела, тело позже — всё равно оживает (отчёт dot 269)
+	do
+		require("GoblinLife")
+		local altars = workspace:FindFirstChild("HeroAltars") or Instance.new("Folder")
+		altars.Name, altars.Parent = "HeroAltars", workspace
+		local shop, counter = Instance.new("Model"), Instance.new("Part")
+		shop.Name, counter.Name = "Goblin1", "Counter"
+		counter.Size, counter.CFrame, counter.Parent = Vector3.new(8, 3, 2), CFrame.new(0, 1.5, 0), shop
+		shop.Parent = altars
+		pass(3, 0.05)
+		local body = Instance.new("Part")
+		body.Name, body.Size, body.CFrame, body.Parent = "Body", Vector3.new(2, 3, 2), CFrame.new(0, 4, 3), shop
+		local from = body.CFrame.Position
+		local moved = 0
+		pass(4, 0.05, function()
+			moved = math.max(moved, (body.CFrame.Position - from).Magnitude)
+		end)
+		check(moved > 0.02, "гоблин, чьё тело пришло позже лавки, стоит неподвижно")
+		shop:Destroy()
+	end
 	check(sideChecked or dumping, "надпись и кнопка способности на телефоне не сверены")
 	print("-- прокачка в бою: ошибок " .. failed)
 	assert(failed == 0, "прокачка в бою")
