@@ -130,7 +130,7 @@ local function finish(m, now, heroes, api, tools)
 		m.waves = m.waves or {}
 		for i = 1, m.fury and 2 or 1 do
 			local from = now + (i - 1) * R.WAVE_NEXT
-			table.insert(m.waves, { at = m.slamAt, from = from, seen = 0, hit = i == 1 and landed or {}, last = i == (m.fury and 2 or 1) })
+			table.insert(m.waves, { at = m.slamAt, from = from, seen = 0, hit = i == 1 and landed or {}, due = {}, last = i == (m.fury and 2 or 1) })
 		end
 		tools.show(m, "WaveSpot", m.slamAt)
 		tools.show(m, "WaveCount", m.fury and 2 or 1)
@@ -175,13 +175,21 @@ local function waves(m, now, heroes, api, tools)
 		local t = now - w.from
 		if t >= 0 then
 			for _, h in ipairs(heroes) do
-				local d = flat(h.root.Position - w.at).Magnitude
-				if not w.hit[h.player] and R.onWave(d, h.root.Position.Y - 3 - m.floorY, w.seen, t) then -- корень героя в 3 стадах над ногами
+				local up = h.root.Position.Y - 3 - m.floorY -- корень героя в 3 стадах над ногами
+				local due = w.due[h.player]
+				if due == nil then
+					if not w.hit[h.player] and R.onWave(flat(h.root.Position - w.at).Magnitude, up, w.seen, t) then
+						w.due[h.player] = t + R.jumpLate(h.player:GetNetworkPing()) -- на экране игрока герой мог уже прыгнуть
+					end
+				elseif due and up > R.WAVE_JUMP then
+					w.due[h.player] = false -- прыжок дошёл до сервера: волна прошла под героем
+				elseif due and t >= due then
+					w.due[h.player] = false
 					w.hit[h.player] = tools.hit(m, h, m.spec.damage * m.spec.waveMult, api, w.at) or nil
 				end
 			end
 			w.seen = t
-			if R.wave(t) >= R.WAVE_R then
+			if R.wave(t - R.JUMP_LATE_MAX) >= R.WAVE_R then -- и последний прыжок уже дошёл
 				table.remove(m.waves, i)
 				if w.last then
 					judge(m, tools, next(w.hit) ~= nil)
