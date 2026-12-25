@@ -4645,7 +4645,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			local hits = {}
 			local api = { damageHero = function(p) table.insert(hits, p) end, broadcast = function() end }
 			local function hero(name, x)
-				return { player = name, root = { Position = Vector3.new(x, 113, 1500) } }
+				return { player = name, root = { Position = Vector3.new(x, 113, 1500), AssemblyLinearVelocity = Vector3.zero } }
 			end
 			local function beast(kind)
 				hits = {}
@@ -4680,13 +4680,48 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 					end
 				end
 				local gap = math.huge
+				local least, most = math.huge, 0 -- никто не остаётся без укусов
+				for _, m in ipairs(pack) do
+					least, most = math.min(least, m.attacks), math.max(most, m.attacks)
+				end
 				for i = 2, #at do
 					gap = math.min(gap, at[i] - at[i - 1])
 				end
-				check(string.format("стая бьёт по очереди: %d ударов за 30 с, ближайшие через %.1f с", #at, gap), #at >= 20 and gap > 0.39)
+				check(string.format("стая бьёт по очереди: %d ударов за 30 с, ближайшие через %.1f с, у каждого %d–%d", #at, gap, least, most), #at >= 20 and gap > 0.39 and least * 2 >= most)
+				-- то же за героем, который бегает кругами: звери идут туда, куда их послали, со своей скоростью
+				local start, runner = now + 10, hero("a", 0)
+				now = start
+				for i, m in ipairs(pack) do
+					m.attacks, m.nextAttack, m.queued, m.windupUntil = 0, now, nil, nil
+					m.flank, m.center, m.leash = (i - 1) * math.rad(70) * (i % 2 == 0 and 1 or -1), Vector3.new(0, 110, 1500), 45
+					m.root.CFrame = CFrame.new(i * 4 - 10, m.root.Position.Y, 1512)
+					rawset(m.hum, "MoveTo", function(_, p) m.goalTest = p end)
+				end
+				for k = 1, 500 do
+					now = start + k * 0.1
+					local a = k * 0.1 * 16 / 18
+					runner.root.Position = Vector3.new(18 * math.cos(a), 113, 1500 + 18 * math.sin(a))
+					runner.root.AssemblyLinearVelocity = Vector3.new(-math.sin(a), 0, math.cos(a)) * 16
+					for _, m in ipairs(pack) do
+						M.think(m, now, { runner }, count)
+						local p = m.root.Position
+						local d = m.goalTest and Vector3.new(m.goalTest.X - p.X, 0, m.goalTest.Z - p.Z) or Vector3.zero
+						if d.Magnitude > 0.1 then
+							m.root.CFrame = m.root.CFrame + d.Unit * math.min(d.Magnitude, m.hum.WalkSpeed * 0.1)
+						end
+					end
+				end
+				local each = {}
+				least, most = math.huge, 0
+				for _, m in ipairs(pack) do
+					table.insert(each, m.attacks)
+					least, most = math.min(least, m.attacks), math.max(most, m.attacks)
+				end
+				check("за бегущим героем кусают все: " .. table.concat(each, ", "), least * 2 >= most)
 				local x, y = pack[1], pack[2]
 				for _, m in ipairs(pack) do
-					m.windupUntil, m.nextAttack, m.retreatUntil, m.stunUntil = nil, 0, 0, 0
+					m.windupUntil, m.nextAttack, m.retreatUntil, m.stunUntil, m.queued = nil, 0, 0, 0, nil
+					m.root.CFrame = CFrame.new(1, m.root.Position.Y, 1500)
 				end
 				now += 10
 				x.target, y.target = "a", "b"
