@@ -2062,8 +2062,16 @@ if SCENARIO == "light" then
 		hero:SetAttribute("HomeRace", race)
 		hero:SetAttribute("HomeOrigin", origin)
 	end
+	local far, early = Instance.new("Folder"), Instance.new("Part") -- деталь пришла раньше скрипта, графика уже лёгкая
+	far.Name, far.Parent, early.Parent = "FarDetail", folder, far
+	Lite.set(true)
 	local frames = {
-		{ "до переноса на базу", function() mark("Temple", a) end, "Lobby" },
+		{ "до переноса на базу", function()
+			assert(early.LocalTransparencyModifier == 1, "мелочь вдали, пришедшая раньше скрипта, видна в лёгкой графике")
+			Lite.set(false)
+			assert(early.LocalTransparencyModifier == 0, "мелочь вдали не вернулась в обычной графике")
+			mark("Temple", a)
+		end, "Lobby" },
 		{ "прибытие", function() goto(a) end, "Temple" },
 		{ "выход: герой ещё на базе", function() mark(nil, nil) end, "Temple" },
 		{ "герой в лобби", function() goto(plaza) end, "Lobby" },

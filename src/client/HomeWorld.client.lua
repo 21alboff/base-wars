@@ -71,11 +71,15 @@ bases.DescendantAdded:Connect(function(d)
 		thin(d)
 	end
 end)
-LiteMode.Changed:Connect(function()
+local function thinAll()
 	for _, d in ipairs(bases:GetDescendants()) do
 		thin(d)
 	end
-end)
+end
+LiteMode.Changed:Connect(thinAll)
+if LiteMode.isOn() then
+	thinAll() -- на телефоне лёгкая графика включена сразу, а часть деталей могла прийти раньше этого скрипта
+end
 
 -- Проверяем место героя, а не только атрибут: пока идёт перенос (до 5 секунд), игрок ещё стоит на старом месте.
 -- Поэтому свет базы включается в кадре прибытия, а свет лобби — в кадре, когда герой базу покинул.
