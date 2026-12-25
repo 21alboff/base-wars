@@ -584,10 +584,38 @@ local function hornAttributes(m, player, side)
 end
 
 -- Состояние уходит каждому игроку со своей точки зрения: «моё» и «вражеское».
+-- Ворота, открывшиеся с прошлой отправки, — одним сообщением на сторону: по сообщению на линию
+-- не помещалось бы в очередь клиента, и одно пропадало (отчёт dot 263)
+local function gateNews(m)
+	local fell = m.gatesFell
+	m.gatesFell = nil
+	if not fell or m.phase == "ended" then
+		return
+	end
+	local function names(lanes, viewer) -- названия линий так, как их видит сторона viewer, сверху вниз
+		local places, out = {}, {}
+		for _, lane in ipairs(lanes) do
+			table.insert(places, Config.lanePlace(lane, viewer))
+		end
+		table.sort(places)
+		for i, place in ipairs(places) do
+			out[i] = Config.LaneNames[place]
+		end
+		return table.concat(out, ", ")
+	end
+	for side = 1, 2 do
+		if #fell[side] > 0 then
+			m.messages[side] = names(fell[side], side) .. ": ваши ворота открыты! Защищайте Цитадель."
+			m.messages[3 - side] = names(fell[side], 3 - side) .. ": ворота врага открыты. Армия идёт к Цитадели."
+		end
+	end
+end
+
 local function sendState(m)
 	if not m.built then
 		return -- мир ждёт постройки или идёт заставка: ни баз, ни башен ещё нет, рассылать нечего
 	end
+	gateNews(m)
 	local now = os.clock()
 	local timeLeft = 0
 	if m.deadline then
@@ -1153,9 +1181,8 @@ local function playMatch(m)
 	m.onLastStand = onLastStand
 	m.onGateOpen = function(side, lane)
 		onGateOpen(side, lane)
-		local foe = 3 - side
-		m.messages[side] = Config.LaneNames[Config.lanePlace(lane, side)] .. ": ваши ворота открыты! Защищайте Цитадель."
-		m.messages[foe] = Config.LaneNames[Config.lanePlace(lane, foe)] .. ": ворота врага открыты. Армия идёт к Цитадели."
+		m.gatesFell = m.gatesFell or { {}, {} }
+		table.insert(m.gatesFell[side], lane) -- скажет gateNews перед отправкой состояния
 		m.dirty = true
 	end
 	while not worldReady do
