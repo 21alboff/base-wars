@@ -1219,6 +1219,7 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 	local lookX, lookZ = Combat.facing(flags.look, root.CFrame.LookVector.X, root.CFrame.LookVector.Z)
 	local look = Vector3.new(lookX, 0, lookZ)
 
+	local ago = player:GetNetworkPing() + 0.1 -- удар шёл до сервера, а картинка до игрока; 0,1 — сглаживание чужого движения
 	local seen = {}
 	for _, target in ipairs(targets) do
 		local own = typeof(target) == "Instance" and owners[target]
@@ -1226,7 +1227,7 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 			seen[target] = true
 			local troot = target.PrimaryPart
 			if troot then
-				local at = own.monster and Monsters.hitPoint(own.monster, root.Position, now) or troot.Position
+				local at = own.monster and Monsters.hitPoint(own.monster, root.Position, now, ago) or troot.Position
 				local offset = Vector3.new(at.X - root.Position.X, 0, at.Z - root.Position.Z)
 				local inReach = offset.Magnitude <= H.reach + H.reachSlack
 				local ahead = offset.Magnitude < 2 or look:Dot(offset.Unit) > -0.2

@@ -831,7 +831,7 @@ function Beast.settle(st, body, slope, ground)
 			rise = max(rise, (foot.Y - 0.16) * s + (a + b) / 2 - math.tan(slope) * (p.Z - foot.Z * s) - p.Y)
 		end
 	end
-	return CFrame.new(0, min(rise, 0.9 * s), 0) * body
+	return CFrame.new(0, min(rise, 1.6 * s), 0) * body
 end
 
 -- body — место тела в осях корня; ground(name) — земля под лапой относительно подошвы в покое (nil — не знаем).

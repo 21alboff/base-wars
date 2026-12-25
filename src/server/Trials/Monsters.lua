@@ -475,6 +475,7 @@ function Monsters.spawn(kind, position, floorY, folder, pack, flank, hp, wakeOrd
 		arcUntil = os.clock() + 8, -- до этого заходит дугой
 		backAt = 0, -- до этого волк доигрывает бросок на месте
 		lastHurt = os.clock(),
+		trail = {}, -- где был в последние полсекунды: { t, pos }, для hitPoint
 		hits = {}, -- [кто бил] = когда: удары каждого из группы считаются отдельно
 		steadyUntil = 0, -- до этого тычок не сбивает: группа не держит босса в воздухе
 		attacks = 0,
@@ -918,23 +919,50 @@ end
 -- волка, а до корня дальше предела, и удар пропадал. Поэтому место для удара по нему — ближнее из двух: корень или где
 -- волк виден. Урон и попадания самого волка считаются по-прежнему от корня
 local LEAP, LEAP_FROM, LEAP_LAG = 5, 5.5, 2 -- дальше не дотягивается; с какого расстояния; на экране волк отстаёт
+local LEAP_POSE = 2 -- и ещё на столько тело впереди корня в самой позе прыжка (BeastPose, POUNCE и HOOK)
 local LEAP_STAY, LEAP_BACK = 0.8, 8 -- стоит (с запасом на пинг), потом отходит к корню
 local function leapt(m, now, hero)
 	local d = flat(hero.root.Position - m.root.Position)
 	local len = math.clamp(d.Magnitude + (running(hero) and LEAP_LAG or 0) - LEAP_FROM * m.spec.scale, 0, LEAP)
+	len = len > 0.1 and len + LEAP_POSE or 0
 	m.leap = len > 0.1 and { at = now, from = m.root.Position, dir = d.Unit, len = len } or nil
 end
-function Monsters.hitPoint(m, from, now)
-	local pos, leap = m.root.Position, m.leap
-	if not leap then
+local function seenAt(m, pos, now)
+	local leap = m.leap
+	if not leap or now < leap.at then
 		return pos
 	end
 	local len = leap.len - math.max(0, now - leap.at - LEAP_STAY) * LEAP_BACK - math.max(0, flat(pos - leap.from):Dot(leap.dir))
 	if len <= 0 then
 		return pos
 	end
-	local seen = pos + leap.dir * len
-	return flat(seen - from).Magnitude < flat(pos - from).Magnitude and seen or pos
+	return pos + leap.dir * len
+end
+-- Игрок бьёт по тому, что видит, а видит он прошлое: пока картинка дошла и удар вернулся, волк на сервере уже отошёл.
+-- Поэтому смотрим и на то место, где существо было ago секунд назад. ago считает сервер, не дальше PAST
+local PAST = 0.35
+function Monsters.hitPoint(m, from, now, ago)
+	local best = m.root.Position
+	local function try(pos)
+		if flat(pos - from).Magnitude < flat(best - from).Magnitude then
+			best = pos
+		end
+	end
+	try(seenAt(m, best, now))
+	local at = now - math.clamp(ago or 0, 0, PAST)
+	local a, b = nil, nil -- соседние отметки вокруг нужного мига
+	for _, p in ipairs(m.trail) do
+		if p.t <= at then
+			a = p
+		elseif not b then
+			b = p
+		end
+	end
+	if a then
+		local pos = b and a.pos:Lerp(b.pos, (at - a.t) / (b.t - a.t)) or a.pos
+		try(seenAt(m, pos, at))
+	end
+	return best
 end
 
 local function finishAttack(m, now, hero, heroes, api)
@@ -1024,6 +1052,11 @@ function Monsters.think(m, now, heroes, api)
 	local spec = m.spec
 	local pos = m.root.Position
 
+	table.insert(m.trail, { t = now, pos = pos })
+	if #m.trail > 6 then
+		table.remove(m.trail, 1)
+	end
+
 	-- Провалился сквозь пол или вылетел за край арены: вернуть на место
 	if m.home and (pos.Y < m.floorY - 8 or m.center and flat(pos - m.center).Magnitude > m.leash + 6) then
 		m.dashUntil = nil
@@ -1033,6 +1066,8 @@ function Monsters.think(m, now, heroes, api)
 			m.shove = nil
 		end
 		clearTelegraph(m)
+		table.clear(m.trail) -- прошлое место осталось за краем
+		m.leap = nil
 		m.root.AssemblyLinearVelocity = Vector3.zero
 		m.model:PivotTo(CFrame.new(m.home + Vector3.new(0, 4, 0)))
 		return

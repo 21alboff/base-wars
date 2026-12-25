@@ -4649,8 +4649,18 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 					return (at - M.hitPoint(w, at, now)) * Vector3.new(1, 0, 1)
 				end
 				local reach = require("Config").Hero.reach + require("Config").Hero.reachSlack
-				check("меч достаёт волка, который приземлился впереди корня", #hits == 0 and far(from, t + 0.3).Magnitude < 9 and far(from, t + 0.3).Magnitude > 7)
+				check("меч достаёт волка, который приземлился впереди корня", #hits == 0 and far(from, t + 0.3).Magnitude < 7 and far(from, t + 0.3).Magnitude > 5)
 				check("запас от прыжка проходит и сзади не мешает", far(from, t + 1.6).Magnitude > reach and math.abs(far(back, t + 0.3).Magnitude - 9) < 0.5)
+				-- пинг: волк на сервере уже отошёл, а игрок видит его на прежнем месте; дальше 0,35 с назад не верим
+				w.leap, w.trail = nil, {}
+				for i = 0, 5 do
+					table.insert(w.trail, { t = t + i * 0.1, pos = w.root.Position - Vector3.new(20 * i * 0.1 - 10, 0, 0) })
+				end
+				local base = w.root.Position.X
+				local function seenX(ago)
+					return M.hitPoint(w, Vector3.new(base + 30, 113, 1500), t + 0.5, ago).X - base
+				end
+				check("удар с задержкой меряется по тому, что видел игрок", math.abs(seenX(0.25) - 5) < 0.1 and math.abs(seenX(9) - 7) < 0.1 and seenX(0) < 0.1)
 				M.destroy(w)
 			end
 			-- волк и герой, который 40 с ходит кругами радиусом 20: ходока волк иногда достаёт, спринт и рывок уводят

@@ -809,8 +809,8 @@ local function groundBase(st, dt)
 			lift = lo + (hi - lo) * 0.3 -- великан стоит прямо, верхняя по склону нога согнута
 		else
 			lift = sum / #st.soles
-			pitch = clamp(math.atan2((front - back) / 2, spanZ), -0.6, 0.6)
-			roll = clamp(math.atan2((right - left) / 2, spanX), -0.35, 0.35)
+			pitch = clamp(math.atan2((front - back) / 2, spanZ), -1, 1)
+			roll = clamp(math.atan2((right - left) / 2, spanX), -0.55, 0.55)
 		end
 		if lift < -AIRBORNE then
 			lift, pitch, roll = 0, 0, 0
