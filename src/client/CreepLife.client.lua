@@ -285,6 +285,7 @@ end
 local FACE_FAR = 17 -- дальше волк бежит туда, куда бежит
 local REACH, REACH_FROM = 5, 5.5 -- дотягивание укуса и расстояние до героя, с которого достаёт и так
 local REACH_CAMP = 2 -- в лагере волк за бегущим в замахе не гонится, а меч сервер меряет до корня: далеко от него не отходит
+local LEASH = 3 -- и вместе с самим броском тело там не дальше этого от корня
 local AWAY = 10 -- быстрее этого после укуса уже убегает, а не пятится
 local AIM_AT, AIM_IN = 0.12, 0.25 -- за столько до укуса уже смотрит на героя и столько к нему доворачивает
 local FACE_LOCK = 0.26 -- в самом броске не доворачивает
@@ -326,6 +327,21 @@ local function slide(st, since, dt)
 	local back = v > 0 and max(since > SLIP_STAY and SLIP_BACK or 0, v * 0.8) or since > SLIP_STAY and max(1.5, SLIP_BACK + v) or 0
 	st.slip *= 1 - min(1, min(back, far * 6) * dt / far)
 end
+-- Волк идёт только вперёд или прямо назад. Отходит от героя — становится вдоль своего хода задом и держит героя
+-- взглядом (голову поворачивает BeastPose), а не едет боком. to — где герой; nil — не пятится
+local BACK_ALONG = 1.15 -- уходит ещё круче вбок — разворачивается и бежит вперёд мордой
+local function backward(st, to)
+	local go = st.gait and st.view and st.view:VectorToWorldSpace(st.gait.v)
+	local v = go and go.Magnitude / st.scale or 0
+	if v < 1 then
+		return nil
+	end
+	local off = wrapped(math.atan2(go.X, go.Z) - to)
+	if math.abs(off) > BACK_ALONG then
+		return v > 3 and math.atan2(-go.X, -go.Z) or nil
+	end
+	return to + off * clamp((v - 1) / 2, 0, 1)
+end
 local function face(st, srv, dt)
 	local cf = st.root.CFrame
 	local look = cf.LookVector
@@ -339,7 +355,7 @@ local function face(st, srv, dt)
 		local d = hero and hero.Position - cf.Position - (st.slip or Vector3.zero)
 		local far = d and Vector3.new(d.X, 0, d.Z).Magnitude or math.huge
 		st.near = far < FACE_FAR
-		st.reachTo = 0
+		st.reachTo, st.leash = 0, not st.floorY and LEASH or nil
 		if st.near and far > 1.2 then
 			local wAt, sAt = attr(st.model, "WindupAt"), attr(st.model, "StrikeAt")
 			local since = sAt and srv - sAt or 9
@@ -352,7 +368,7 @@ local function face(st, srv, dt)
 			if since < FACE_LOCK and st.yaw then
 				want = st.yaw
 			elseif since < 0.78 and not (st.gait and st.gait.v.Magnitude > AWAY * st.scale) or wAt and st.speed < 6 * st.scale then
-				want, turn = to, 11 -- доворачивается перебором лап, а не рывком
+				want, turn = backward(st, to) or to, 13 -- доворачивается перебором лап, а не рывком
 			else -- стоя и крадучись смотрит на героя; чем быстрее идёт, тем больше корпус по ходу: боком и задом не бегает
 				local go = st.gait and st.view and st.view:VectorToWorldSpace(st.gait.v) or Vector3.zero
 				local off = clamp((st.speed / st.scale - 2) / 5, 0, 1)
@@ -363,8 +379,8 @@ local function face(st, srv, dt)
 				if wAt then -- гонится в замахе: корпус по ходу, к самому укусу — на героя
 					most *= clamp((len - AIM_AT - (srv - wAt)) / AIM_IN, 0, 1)
 				end
-				want = to + clamp(wrapped(want - to), -most, most)
-				turn, stiff = 8 + 5 * off, 15 + 5 * off -- на бегу разворачивается вместе с ходом, иначе полсекунды скользит боком
+				want = not wAt and st.speed < AWAY * st.scale and backward(st, to) or to + clamp(wrapped(want - to), -most, most)
+				turn, stiff = 8 + (since < 1.1 and 11 or 5) * off, 15 + (since < 1.1 and 11 or 5) * off -- убегая после серии, разворачивается резче; на бегу разворачивается вместе с ходом, иначе полсекунды скользит боком
 			end
 		end
 	elseif not st.dashing and not attr(st.model, "WindupAt") and (st.boar or st.speed < 9) then

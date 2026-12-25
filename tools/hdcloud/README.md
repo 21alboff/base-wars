@@ -80,6 +80,12 @@ python3 tools/hdcloud/hdcloud.py upload tools/hdcloud/units-rig.json --out out-r
 Вернуть прежних волков — отменить коммит целиком: точки суставов в `BeastPose.lua` и `TrialBosses.lua` подходят только к своей
 модели. Прежние ассеты: волк 97478377144976, вожак 87974204291390, их файлы в `creeps-v4`.
 
+Бег и бросок волка поставлены в Blender: `/mnt/project-files/hdcloud/creeps-tripo/volk.blend`. Подвинули ключи и сохранили файл — перенесите в игру:
+
+    python3 tools/hdcloud/wolf_motion.py export volk.blend        # пишет Run, PounceWindup и Pounce в src/client/BeastClips.lua
+
+`build` собирает файл заново из таблиц скрипта и стирает правки. После `beast_clips.py` запускайте `export` ещё раз: он переписывает `BeastClips.lua` целиком.
+
 ## Оружие героев: лепка кодом (weapon_sculpt.py)
 
 Посох, длинный меч и кинжал, без Meshy и кредитов. Рукоять, гарда и посох с текстурой, клинок без неё: его цвет меняется
