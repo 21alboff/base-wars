@@ -852,15 +852,7 @@ local function updateUnits(dt, now)
 				end
 				a.drawHeld = st.drawHeld
 				local pose = Animator.pose(a, st.pose)
-				if st.ground and pose.Body then
-					-- зверь или всадник откинулся, прыгнул или упал: лапы и туша остаются над землёй, флаг держится у спины
-					pose.Body = Grounding.fix(st.ground, pose.Body, st.bend, root.Size.Y / 2,
-						a.die and math.clamp(a.die / Animator.DeathTime, 0, 1) or nil)
-					local flag = st.joints.Flag and baseC0[st.joints.Flag[1]]
-					pose.Flag = flag and Grounding.flag(st.ground, flag) or nil
-				end
-				applyPose(st, pose)
-				st.posed = true
+				-- сначала кости: от спины зависят место туши и наклон флага, иначе флаг отстаёт на кадр
 				-- руки и ноги со скелетом: вблизи каждый кадр, подальше через кадр, ещё дальше раз в 4 кадра
 				-- (грубее, но боец не застывает; совсем дальние — уже фигурки без костей)
 				if st.bones then
@@ -884,8 +876,20 @@ local function updateUnits(dt, now)
 					end
 				elseif st.bonesPosed then
 					applyBones(st, {})
+					if st.ground then
+						Grounding.bend(st.ground, {})
+					end
 					st.bonesPosed = false
 				end
+				if st.ground and pose.Body then
+					-- зверь или всадник откинулся, прыгнул или упал: лапы и туша остаются над землёй, флаг держится у спины
+					pose.Body = Grounding.fix(st.ground, pose.Body, st.bend, root.Size.Y / 2,
+						a.die and math.clamp(a.die / Animator.DeathTime, 0, 1) or nil)
+					local flag = st.joints.Flag and baseC0[st.joints.Flag[1]]
+					pose.Flag = flag and Grounding.flag(st.ground, flag) or nil
+				end
+				applyPose(st, pose)
+				st.posed = true
 				-- призрак при гибели тает
 				if dying and not st.popped and st.kind == "Midnight_Archer" then
 					local k = math.clamp(a.die / Animator.DeathTime, 0, 1)

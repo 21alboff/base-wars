@@ -82,6 +82,7 @@ def table(rig, race, elite):
     if "RightUpLeg" in names:
         mid = S[S[:, 1] > np.percentile(S[:, 1], 80)]
         back = mid[mid[:, 2].argmax()]
+        back[0] = to(rig.rest[joints[names.index("Spine")]][:3, 3])[0]  # ровно посередине: по бокам баки
     elif race == "Midnight":
         back = S[S[:, 1].argmax()] * [1, 1, 1]
         near = S[(S[:, 2] > back[2] + 0.06)]

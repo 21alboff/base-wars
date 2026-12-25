@@ -510,7 +510,7 @@ return {
 	["Kingdom_Spear_2"] = { id = 88040731146801, height = 6.7 },
 	["Midnight_Archer_2"] = { id = 113568203250680, height = 7.43 },
 	["Midnight_Cavalry_2"] = { id = 103675062149783, height = 8.0 },
-	["Midnight_Cavalry_3"] = { id = 131650308057620, height = 11.2 },
+	["Midnight_Cavalry_3"] = { id = 139103908228129, height = 11.2 },
 	["Midnight_Spear_2"] = { id = 102328767952214, height = 7.24 },
 	["Pirates_Archer_2"] = { id = 90079935549070, height = 7.45 },
 	["Pirates_Cavalry_2"] = { id = 102404665441314, height = 7.8 },

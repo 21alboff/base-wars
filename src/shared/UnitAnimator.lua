@@ -383,9 +383,10 @@ function Animator.pose(s, out)
 			local fly = kind == "heavy" and sin(d * math.pi) * 1.2 or 0
 			body = CFrame.new(0, fly, (kind == "heavy" and 2.2 or 0.6) * fall) * CFrame.Angles(rad(108) * fall, 0, rad(6) * fall) -- таз на земле, шипы хребта уходят в неё, лопатки ложатся
 		elseif s.kind == "Midnight_Cavalry_3" then
-			-- исполин всегда рушится ничком: на спине баки, на них он не ляжет
+			-- исполин всегда рушится ничком: на спине баки, на них он не ляжет. Крен один и тот же, на сторону молота:
+			-- от другого крена рука с молотом повисала над землёй. От бойца к бойцу меняется только разворот.
 			local fly = kind == "heavy" and sin(d * math.pi) * 0.8 or 0
-			body = CFrame.new(0, fly, (kind == "heavy" and 1.6 or -0.6) * fall) * CFrame.Angles(rad(-84) * fall, rad(8) * fall * side, rad(5) * fall * side)
+			body = CFrame.new(0, fly, (kind == "heavy" and 1.6 or -0.6) * fall) * CFrame.Angles(0, rad(10) * fall * side, 0) * CFrame.Angles(rad(-84) * fall, rad(4) * fall, rad(2.5) * fall)
 		elseif s.kind == "Pirates_Cavalry" then
 			-- краб плоский: не встаёт на ребро, а оседает на подломившихся ногах и клонится к удару или от него
 			local fly = kind == "heavy" and sin(d * math.pi) * 1.2 or 0

@@ -227,8 +227,9 @@ local DRAGON_BITE_UP = { Neck = { 0.5, 0.25, 0 }, MountHead = { -0.35, 0.1, 0 },
 	WingRight = { 0.1, 0, 0.35 }, WingLeft = { 0.1, 0, -0.35 }, RightArm = { 0.9, 0, 0.3 }, Spine = { 0.1, 0.15, 0 }, TailTip = { -0.4, 0, 0 } }
 -- попугай: откидывается, крылья вразлёт; удар клювом сверху вниз или лапой
 local BIRD_PECK_UP = { Neck = { 0.5, 0, 0 }, MountHead = { 0.25, 0, 0 }, Jaw = { -0.5, 0, 0 }, WingRight = { 0.2, 0, 0.25 }, WingLeft = { 0.2, 0, -0.25 },
-	WingRightTip = { 0, 0, 0.2 }, WingLeftTip = { 0, 0, -0.2 }, RightArm = { 1.2, 0.3, 0 }, RightForeArm = { 0.4, 0, 0 }, Spine = { 0.1, 0.35, 0 } }
-local BIRD_CLAW_UP = { LegRightUp = { 1.1, 0, 0.1 }, LegRightLow = { -0.6, 0, 0 }, FootRight = { 0.5, 0, 0 }, Neck = { 0.3, 0, 0 }, Jaw = { -0.45, 0, 0 },
+	WingRightTip = { 0, 0, 0.2 }, WingLeftTip = { 0, 0, -0.2 }, RightArm = { 1.2, 0.3, 0 }, RightForeArm = { 0.4, 0, 0 }, Spine = { 0.1, 0.35, 0 },
+	FootRight = { -0.14, 0, 0 }, FootLeft = { -0.14, 0, 0 } } -- корпус откинут на 0.14, ступни остаются на земле
+local BIRD_CLAW_UP = { LegRightUp = { 1.1, 0, 0.1 }, LegRightLow = { -0.6, 0, 0 }, FootRight = { 0.5, 0, 0 }, FootLeft = { -0.14, 0, 0 }, Neck = { 0.3, 0, 0 }, Jaw = { -0.45, 0, 0 },
 	Tail = { 0.35, 0, 0 }, WingRight = { 0.1, 0, 0.3 }, WingLeft = { 0.1, 0, -0.3 }, RightArm = { 0.9, 0.3, 0 }, Spine = { 0, 0.25, 0 } }
 -- исполин: молот над головой, замах когтями, молот сбоку
 local MAUL_UP = { RightArm = { 2.3, 0, 0.35 }, RightForeArm = { 0.7, 0, 0 }, LeftArm = { 0.5, 0, -0.45 }, LeftForeArm = { 0.5, 0, 0 },
@@ -740,7 +741,7 @@ local function giantPose(style, s, acc)
 		local fall = smooth(s.die / 0.6)
 		local shake = sin(s.die * 14) * (1 - fall)
 		add(acc, "RightArm", -0.15 * fall + shake * 0.2, 0, 0.6 * fall)
-		add(acc, "LeftArm", 2.6 * fall - shake * 0.2, 0, -0.35 * fall)
+		add(acc, "LeftArm", 2.35 * fall - shake * 0.2, 0, -0.35 * fall)
 		add(acc, "LeftForeArm", 0.3 * fall, 0, 0)
 		add(acc, "RightUpLeg", -0.15 * fall, 0, 0.12 * fall)
 		add(acc, "LeftUpLeg", 0.1 * fall, 0, -0.15 * fall)

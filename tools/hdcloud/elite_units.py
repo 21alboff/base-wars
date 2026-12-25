@@ -593,7 +593,7 @@ def midnight_cavalry_3(k):
     k.band(c, H["LeftHand"] - H["LeftForeArm"], 0.66, 0.66, 0.42, "iron", "LeftForeArm", thick=0.13, n=10)
     k.chain([c + vec(0.70, -0.05, -0.1), c + vec(0.95, -0.75, -0.2), c + vec(0.85, -1.45, -0.1)], 0.13, "iron", "LeftForeArm")
     # баки на горбу
-    for s, L in ((-1, 2.35), (1, 1.95)):
+    for s, L in ((-1, 1.65), (1, 2.35)):  # справа ниже: над этим баком висит полотнище флага
         b = H["Spine"] + vec(s * 0.85, 2.85, -1.45)
         t = b + vec(s * 0.35, L, -0.45)
         k.rod(b, t, 0.42, "glow", "Spine", n=9)
@@ -602,7 +602,6 @@ def midnight_cavalry_3(k):
         k.dome(t, t - b, (0.44, 0.34, 0.44), "iron", "Spine", n=9, m=3)
         k.spike(t + unit(t - b) * 0.25, t + unit(t - b) * 0.85, 0.12, "copper", "Spine", n=5, seg=1)
         k.chain([b + vec(0, 0.1, 0.35), b + vec(s * 0.2, 0.1, 0.9), H["Spine"] + vec(s * 1.35, 2.35, 0.35)], 0.11, "copper", "Spine")
-    k.box(H["Spine"] + vec(0, 2.25, -1.75), (1.25, 0.55, 0.42), "iron", "Spine")
     # перевязь через грудь, пояс с пряжкой-черепом
     for q in np.linspace(0, 1, 9):
         p = lerp(vec(1.75, 2.75, 0.55), vec(-1.55, -0.65, 1.05), q)
