@@ -1838,10 +1838,37 @@ if SCENARIO == "fx" then
 	Config.Graphics.Lite.DetailUnits = liteLimit
 	-- клавиша L переключает режим туда и обратно
 	local uis = game:GetService("UserInputService")
-	uis.InputBegan:__fire({ KeyCode = Enum.KeyCode.L }, false)
-	assert(LiteMode.isOn(), "клавиша L не включила лёгкий режим")
-	uis.InputBegan:__fire({ KeyCode = Enum.KeyCode.L }, false)
-	assert(not LiteMode.isOn(), "клавиша L не выключила лёгкий режим")
+	local function pressL()
+		uis.InputBegan:__fire({ KeyCode = Enum.KeyCode.L }, false)
+		return LiteMode.choice()
+	end
+	assert(pressL() == "auto" and not LiteMode.isOn(), "после «Полной» клавиша L не дала «Авто»")
+	assert(pressL() == "light" and LiteMode.isOn(), "клавиша L не включила лёгкий режим")
+	assert(pressL() == "full" and not LiteMode.isOn(), "клавиша L не выключила лёгкий режим")
+	-- «Авто» на компьютере: короткий провал кадров не в счёт, долгий включает лёгкую; выбор «Полная» не трогается
+	do
+		local hb = game:GetService("RunService").Heartbeat
+		local function run(seconds, dt)
+			for _ = 1, math.ceil(seconds / dt) do
+				hb:__fire(dt)
+			end
+		end
+		run(Config.Graphics.Lite.AutoWait, 0.5)
+		pressL()
+		run(12, 0.1)
+		run(6, 1 / 60)
+		run(12, 0.1)
+		assert(LiteMode.choice() == "auto" and not LiteMode.isOn(), "«Авто»: короткий провал кадров включил лёгкую")
+		uis.WindowFocusReleased:__fire()
+		run(40, 0.1)
+		uis.WindowFocused:__fire()
+		assert(not LiteMode.isOn(), "«Авто»: свёрнутое окно приняли за слабый компьютер")
+		run(Config.Graphics.Lite.AutoSeconds + 6, 0.1)
+		assert(LiteMode.choice() == "auto" and LiteMode.isOn(), "«Авто»: при 10 кадрах в секунду лёгкая не включилась")
+		LiteMode.set(false)
+		run(30, 0.1)
+		assert(not LiteMode.isOn(), "«Полная» сама сменилась на лёгкую")
+	end
 	step(10)
 	print(string.format("-- дальние бойцы: камера далеко — фигурок %d, спрятано моделей %d; рядом — фигурок %d, спрятано %d; лёгкий режим (3 полных) — спрятано %d",
 		farProxies, farHidden, nearProxies, nearHidden, liteHidden))
@@ -5824,6 +5851,7 @@ if SCENARIO == "ui" then
 	game:GetService("Players").LocalPlayer = localPlayer
 
 	local W, H = 640, 300
+	local graphicsPicked = false
 	local function setScreen(w, h, touch)
 		W, H = w, h
 		UIS.TouchEnabled = touch
@@ -6515,6 +6543,30 @@ if SCENARIO == "ui" then
 		inside(find("Stats", "Window"), "окно статистики")
 		inside(find("Stats", "Close"), "закрытие статистики")
 		finger(find("Stats", "Close"), "закрытие статистики", compact and 26 or 30)
+		inside(find("Stats", "Graphics"), "«Графика» в статистике")
+		finger(find("Stats", "Graphics"), "«Графика» в статистике", compact and 40 or 30)
+		apart({ { find("Stats", "Graphics"), "«Графика» в статистике" }, { find("Stats", "Close"), "закрытие статистики" },
+			{ find("Stats", "Total"), "строка «всего»" } })
+		do -- выбор графики: из профиля, потом сам игрок, и старый снимок профиля его не отменяет
+			local Lite, b = require("LiteMode"), find("Stats", "Graphics")
+			local function snapshot(value)
+				fakeProfile.settings.graphics = value
+				profileRemotes.Snapshot.OnClientEvent:__fire({ profile = fakeProfile, status = "ok" })
+			end
+			if not graphicsPicked then
+				graphicsPicked = true
+				snapshot("full")
+				assert(Lite.choice() == "full" and not Lite.isOn(), "ui: выбор графики из профиля не применился")
+				b.Activated:__fire()
+				b.Activated:__fire()
+				assert(Lite.choice() == "light" and Lite.isOn() and string.find(b.Text, "лёгкая"), "ui: кнопка «Графика» не листает выбор")
+				snapshot("full")
+				assert(Lite.choice() == "light", "ui: старый профиль отменил выбор игрока")
+				b.Activated:__fire()
+				b.Activated:__fire()
+				assert(Lite.choice() == "auto", "ui: «Графика» не вернулась на «Авто»")
+			end
+		end
 		do
 			local _, _, sw, sh, ss = rect(find("Stats", "Window"))
 			print(string.format("-- %d×%d: окно статистики %d×%d (масштаб %.2f)", sz[1], sz[2], sw, sh, ss))
