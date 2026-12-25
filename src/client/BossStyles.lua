@@ -7,9 +7,13 @@
 --   popAt — на какой секунде гибели босс лопается; colors — цвета кубиков;
 --   face(состояние, время, клип, секунда) → имя, секунда, плавность — клип лица поверх тела; also(состояние, время, dt) — повороты сверх клипов.
 --   quick — во сколько раз быстрее клипа walk может перебирать ногами, не больше (иначе 1.8)
+--   choose(состояние, время) → имя, секунда, плавность — свои действия босса (взлёт), раньше общих; after(состояние, время, dt) — когда кости
+--   уже стоят: одежда поверх модели; leave() — показ выхода кончился; dieRate — во сколько раз быстрее играть гибель
 --   roll — из ворот не идёт, а катится: клип на один оборот; rollPace — сколько стадов за оборот
 
 local Robot = require(script.Parent:WaitForChild("RobotFx"))
+
+local City = require(script.Parent:WaitForChild("CityFx"))
 
 local rgb = Color3.fromRGB
 
@@ -53,5 +57,24 @@ return {
 		colors = { rgb(184, 104, 58), rgb(92, 62, 48), rgb(255, 150, 50) },
 		face = Robot.face,
 		also = Robot.also,
+	},
+	city = { -- на выходе бьёт ногой (Stomp), а клип ярости с трещиной купола ставит City.choose
+		idle = "Idle", walk = "Walk", dash = "Walk", stuck = "Overheat", roar = "Stomp", sleep = "Sleep",
+		pace = 5.9, runPace = 5.9, shout = 1.2, quick = 2.4,
+		moves = {
+			punch = { clip = "Punch", strike = 1.1 },
+			stomp = { clip = "Stomp", strike = 1.2 },
+			beam = { clip = "Beam", strike = 1.3 },
+		},
+		steps = {
+			Walk = { { 0.03, 2.4, 1.5, 0.7 }, { 0.53, -2.4, 1.5, 0.7 } },
+			Punch = { { 0.345, 2.7, 7.8, 1 } },
+			Stomp = { { 0.501, -2.9, 1.6, 1 } },
+			Land = { { 0.394, 0, 0, 1 } },
+			Death = { { 0.345, 0, 0, 0.9 }, { 0.712, 0, 6, 1 } },
+		},
+		popAt = 2.32, dieRate = 1.75,
+		colors = { rgb(128, 104, 88), rgb(84, 74, 78), rgb(255, 206, 110) },
+		choose = City.choose, also = City.also, after = City.after, leave = City.leave,
 	},
 }

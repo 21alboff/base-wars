@@ -162,6 +162,10 @@ local function dropPuppet(model)
 		return
 	end
 	puppets[model] = nil
+	local style = pup.clips and Styles[pup.rig.look]
+	if style and style.leave then
+		style.leave()
+	end
 	if pup.model then
 		pup.model:Destroy()
 	end
@@ -231,7 +235,7 @@ local function buildPuppet(model, pup)
 	-- зверь с новыми костями идёт на своих лапах: колени, спина, пасть. Старая модель — как раньше
 	local hd = copy:FindFirstChild("HD")
 	if byClips then
-		pup.clips = { actor = Clips.actor(look, Bosses.bones(hd, look, body, Clips.names(look))), height = rig.height }
+		pup.clips = { actor = Clips.actor(look, Bosses.bones(hd, look, body, Clips.names(look))), height = rig.height, hd = hd }
 	elseif Giant.skeleton(rig.look) then
 		pup.giant = { kind = rig.look, scale = rig.scale, height = rig.height, phase = 0.1, onStep = function(at, power)
 			Creep.stomp(at, 0.75 * power, rig.ground.Y, true)
@@ -255,7 +259,7 @@ local function buildPuppet(model, pup)
 end
 
 -- Пасть: откуда идёт рев и куда. У зверя голова задрана, у великана — над плечами
-local MOUTH = { wolf = { 0.86, -3.25, 14 }, boar = { 0.2, -2.6, 8 }, golem = { 3, -1.6, 0 }, troll = { 2.7, -1.8, 0 }, minotaur = { 4.4, -4.6, 0 }, robot = { 0.2, -2.9, 0 } }
+local MOUTH = { wolf = { 0.86, -3.25, 14 }, boar = { 0.2, -2.6, 8 }, golem = { 3, -1.6, 0 }, troll = { 2.7, -1.8, 0 }, minotaur = { 4.4, -4.6, 0 }, robot = { 0.2, -2.9, 0 }, city = { 7, -2.5, 0 } }
 local function mouthOf(rig)
 	local m = MOUTH[rig.look] or MOUTH.wolf
 	return rig.ground * CFrame.new(0, rig.height + m[1] * rig.scale, m[2] * rig.scale) * CFrame.Angles(math.rad(m[3]), 0, 0)
@@ -376,6 +380,10 @@ make("UIGradient", { Rotation = 90, Color = ColorSequence.new(Color3.new(1, 1, 1
 local barText = make("TextLabel", { Name = "Numbers", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 3,
 	Font = Enum.Font.GothamBlack, TextSize = 14, TextColor3 = Color3.new(1, 1, 1), Text = "" }, bar)
 make("UIStroke", { Color = Color3.fromRGB(30, 10, 10), Thickness = 1.5 }, barText)
+-- пока босса нельзя ранить (город в воздухе, атрибут Immune): серая полоса поверх с надписью
+local barShield = make("TextLabel", { Name = "Shield", Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(104, 112, 128), BackgroundTransparency = 0.1,
+	ZIndex = 4, Font = Enum.Font.GothamBlack, TextSize = 14, TextColor3 = Color3.new(1, 1, 1), Text = "Неуязвим: уходите из кругов", Visible = false }, bar)
+make("UICorner", { CornerRadius = UDim.new(0, 6) }, barShield)
 
 local skip = make("TextButton", { Name = "Skip", AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -14, 1, -14),
 	Size = UDim2.fromOffset(150, 48), BackgroundColor3 = Color3.fromRGB(22, 26, 36), BackgroundTransparency = 0.2,
@@ -389,6 +397,7 @@ local function fitBar()
 	bar.Position = UDim2.new(0.5, 0, 0, low and low.bar or 114)
 	bar.Size = UDim2.new(0, low and low.width or math.min(460, w - 48), 0, low and 18 or 24)
 	barText.TextSize = low and 12 or 14
+	barShield.TextSize = barText.TextSize
 	speech.TextSize = low and 17 or 24
 end
 UiFit.onResize(gui, fitBar) -- телефон повернули посреди боя
@@ -1097,13 +1106,16 @@ local function stepBar()
 		return
 	end
 	local now, max = 0, 0
+	local immune = false
 	for _, m in ipairs(monsters()) do
+		immune = immune or m:GetAttribute("Immune") == true
 		local hum = m:FindFirstChildOfClass("Humanoid")
 		if hum then
 			now += math.max(0, hum.Health)
 			max += hum.MaxHealth
 		end
 	end
+	barShield.Visible = immune
 	totalHp = math.max(totalHp, max) -- погибшего сервер убирает, общее число остаётся
 	if totalHp <= 0 then
 		return

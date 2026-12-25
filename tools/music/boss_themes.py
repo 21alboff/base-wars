@@ -936,7 +936,77 @@ def robot():
     return s
 
 
-THEMES = {"wolf": wolf, "pair": pair, "boar": boar, "pack": pack, "golem": golem, "troll": troll, "boars": boars, "council": council, "funk": funk, "king": king, "robot": robot}
+# --- Ходячий город: марш огромных шагов. Часы на башне, орган, туманный горн маяка и колокола ---------------------------
+def city():
+    s = Song(90, 28, 64, hall=2.0, wet=1.25, seed=9)
+    d = s.part("drums", 0, drums=True, level=0.75, room=0.22)
+    toms = s.part("steps", 116, level=0.9, room=0.35)
+    tick = s.part("tick", 115, level=0.35, pan=84, room=0.3)  # часы на башне
+    clank = s.part("clank", 113, level=0.4, pan=40, room=0.4)
+    box = s.part("box", 10, level=0.7, pan=78, room=0.6)  # огни городка
+    org = s.part("organ", 19, level=0.6, room=0.45)
+    tuba = s.part("tuba", 58, level=0.8, room=0.2)
+    horn = s.part("horn", 60, level=0.8, pan=50, room=0.45)
+    brass = s.part("brass", 61, level=0.65, pan=76, room=0.35)
+    bass = s.part("bass", 43, level=0.7, room=0.12)
+    st = s.part("strings", 48, level=0.5, pan=44, room=0.35)
+    ch = s.part("choir", 52, level=0.45, room=0.5)
+    bell = s.part("bell", 14, level=0.7, room=0.7)
+
+    # выход, доли 0–11: темнота, шаг на каждую долю, над шагами музыкальная шкатулка спящего городка
+    for b in range(11):
+        toms.note(b, "D2" if b % 2 == 0 else "A1", 0.9, 84 + 3 * b, exact=True)
+        d.note(b, KICK, 0.1, 78 + 3 * b, exact=True)
+        tick.line(b + 0.5, "C5:.25 -:.25", 50 + b)
+    box.line(0, "D5:.5 A5:.5 F5:.5 A5:.5 D6:.5 A5:.5 F5:.5 E5:.5 Bb4:.5 F5:.5 D5:.5 F5:.5 Bb5:.5 A5:.5 G5:.5 F5:.5 "
+                "G4:.5 D5:.5 Bb4:.5 D5:.5 C#5:.5 E5:.5", 76)
+    tuba.line(4, "D2:4~ G1:2~ A1:1~", 84)
+    st.hit(8, "Gm", 2, 56, 3); st.hit(10, "A7", 1, 64, 3)
+    # 12: вспыхивает маяк, туманный горн; луч ищет игрока, на 16 находит
+    bell.note(12, "D5", 4, 112, exact=True); tuba.line(12, "D2:3.5~", 118); horn.line(12, "D3:3.5~", 104); ch.hit(12, "Dm", 3.5, 66, 3)
+    tick.line(12, "C5:.5 G5:.5 " * 4, 70); st.line(13, "D4:.5 E4:.5 F4:.5 G4:.5 G#4:.5 A4:.5", 78)
+    accent(d, 16, 108); st.line(16, "A4:.25 A4:.25 A4:.25 A4:.25", 104); d.roll(16, 1, SNARE, 0.125, 40, 118)
+    # 17: кулак о кулак; 18–22: имя, орган во весь голос
+    accent(d, 17, 126); clank.note(17, "D5", 1, 126, exact=True); bell.note(17, "D4", 4, 118, exact=True)
+    for p, up, v in ((org, 0, 108), (brass, -12, 96)):
+        p.line(18, "D5:1 F5:.5 E5:.5 D5:1 A4:1~", v, up)
+    org.hit(18, "Dm", 2, 84, 3); org.hit(20, "Bb", 1, 84, 3); org.hit(21, "A7", 1, 88, 3)
+    tuba.line(18, "D2:1. D2:1. Bb1:1. A1:1.", 112); d.beatbox(18, 1, 0.5, KICK="x.x.x.x.", SNARE="..x...xo", TAMB=".x.x.x.x")
+    d.roll(22, 2, SNARE, 0.125, 36, 122); tuba.line(22, "A1:.5 Bb1:.5 C#2:.5 E2:.5", 112); org.line(22, "A4:.25 Bb4:.25 C#5:.25 D5:.25 E5:.25 F5:.25 G5:.25 G#5:.25", 102)
+    accent(d, 24, 127); org.hit(24, "Dm", 3, 118, 3); brass.hit(24, "Dm", 2.6, 116, 3); tuba.line(24, "D1:3~", 122); bell.note(24, "D4", 4, 124); ch.hit(24, "Dm", 3, 90, 3)
+    d.roll(27, 1, TOMS[2], 0.125, 70, 120)
+
+    def fight(o):
+        prog = "Dm Dm Bb A7 Dm Gm A7 Dm Dm Bb Gm A7 Bb Gm A7 Dm".split()
+        lo = {"Dm": ("D2", "A1"), "Bb": ("Bb1", "F1"), "A7": ("A1", "E2"), "Gm": ("G1", "D2")}
+        for i, c in enumerate(prog):
+            b = o + i * 4
+            r, f = lo[c]
+            tuba.line(b, "%s:1. %s:1. %s:1. %s:1." % (r, r, f, r), 106)  # шаги
+            bass.line(b, "%s:.25. %s:.25. %s:.5. " % (r, r, f) * 4, 96)
+            st.line(b, " ".join("%s:.25." % n for n in {"Dm": "D4 F4 A4 F4", "Bb": "D4 F4 Bb4 F4", "A7": "C#4 E4 A4 E4", "Gm": "D4 G4 Bb4 G4"}[c].split() * 4), 74)
+            d.beatbox(b, 1, 0.25, KICK="x..ox...x..ox.o.", SNARE="....x.......x..o" if i % 4 != 3 else "....x...x.xoxxxx", HH="x.o.x.o.x.o.x.o.")
+            tick.line(b, "C5:.5 G5:.5 " * 4, 52); clank.note(b + 2, "A4" if i % 2 else "D5", 0.5, 84)
+            toms.note(b, "D2", 0.9, 108); toms.note(b + 2, "A1", 0.9, 96)
+        for k in (0, 32):
+            d.note(o + k, CRASH, 0.1, 106); bell.note(o + k, "D4", 4, 104)
+        a = "D5:1. F5:.5 E5:.5 D5:1. A4:1 D5:.5 E5:.5 F5:1 G5:.5 F5:.5 E5:1 F5:.5 E5:.5 D5:1 Bb4:1 C#5:1.5 E5:.5 A4:1~ -:1"
+        z = "D5:1. F5:.5 E5:.5 D5:1. A5:1 G5:1 F5:.5 E5:.5 G5:1 Bb5:1 A5:.5 G5:.5 F5:.5 E5:.5 C#5:1 E5:1 D5:2~ -:2"
+        org.line(o, a, 102); org.line(o + 16, z, 104); brass.line(o + 16, z, 84, -12)
+        # середина: городок под куполом, шкатулка и хор, потом снова марш
+        box.line(o + 32, "D6:.5 A5:.5 F5:.5 A5:.5 D6:.5 A5:.5 F5:.5 E5:.5 F5:.5 D5:.5 Bb4:.5 D5:.5 F5:.5 Bb5:.5 A5:.5 F5:.5 "
+                         "G5:.5 D5:.5 Bb4:.5 D5:.5 G5:.5 Bb5:.5 A5:.5 G5:.5 E5:.5 C#5:.5 A4:.5 C#5:.5 E5:.5 G5:.5 F5:.5 E5:.5", 88)
+        horn.line(o + 32, "D4:3~ A3:1 Bb3:3~ F3:1 G3:3~ Bb3:1 A3:4~", 92)
+        for b, c in ((32, "Dm"), (36, "Bb"), (40, "Gm"), (44, "A7")):
+            ch.hit(o + b, c, 3.8, 74, 3)
+        end = "F5:1 D5:.5 F5:.5 Bb5:1.5 A5:.5 G5:1 D5:.5 G5:.5 Bb5:1.5 G5:.5 A5:.5 G5:.5 F5:.5 E5:.5 C#5:1 E5:1 D5:2~ A4:1 -:1"
+        for p, up, v in ((org, 0, 106), (brass, -12, 92)):
+            p.line(o + 48, end, v, up)
+    s.fight(fight)
+    return s
+
+
+THEMES = {"wolf": wolf, "pair": pair, "boar": boar, "pack": pack, "golem": golem, "troll": troll, "boars": boars, "council": council, "funk": funk, "king": king, "robot": robot, "city": city}
 
 if __name__ == "__main__":
     out = sys.argv[1]

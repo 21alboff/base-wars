@@ -41,7 +41,7 @@ local function ready(st)
 	if not bones then
 		return false
 	end
-	st.root, st.body, st.joint = root, body, joint
+	st.root, st.body, st.joint, st.hd = root, body, joint, hd
 	st.actor = Clips.actor(st.look, bones)
 	st.last, st.speed, st.walk = root.Position, 0, 0
 	st.colors = st.style.colors
@@ -53,7 +53,13 @@ local function choose(st, srv)
 	local model, style = st.model, st.style
 	local die = attr(model, "DieAt")
 	if die then
-		return "Death", srv - die, 0.08
+		return "Death", (srv - die) * (style.dieRate or 1), 0.08
+	end
+	if style.choose then -- действия, которые есть только у этого босса
+		local name, t, fade = style.choose(st, srv)
+		if name then
+			return name, t, fade
+		end
 	end
 	local wAt, sAt = attr(model, "WindupAt"), attr(model, "StrikeAt")
 	local move = style.moves[model:GetAttribute("Move")]
@@ -148,6 +154,9 @@ local function step(dt)
 			st.style.also(st, srv, dt)
 		end
 		st.actor:step(dt)
+		if st.style.after then
+			st.style.after(st, srv, dt)
+		end
 		shows(st, name, t, view)
 	end
 end
