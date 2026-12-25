@@ -859,7 +859,9 @@ local function apply(st, now, dt, dead, far)
 			b[i] = Beast.full(st, "Body", i)
 		end
 	end
-	local body = CFrame.new(b[1], b[2] + st.lift, b[3])
+	-- тело, поданное вперёд, назад или вбок, едет вдоль склона, а не по горизонтали: иначе зверь, оседая, уходил в гору
+	local along = (dead or st.giant) and 0 or math.tan(st.roll) * b[1] - math.tan(st.pitch) * b[3]
+	local body = CFrame.new(b[1], b[2] + st.lift + along, b[3])
 	if not dead then
 		body *= CFrame.Angles(st.pitch, 0, st.roll)
 	end
@@ -874,7 +876,9 @@ local function apply(st, now, dt, dead, far)
 	end
 	if not st.giant then
 		local function under(leg)
-			return st.grounded and st.under[leg]
+			-- лучи падают у сустава каркаса, а стопа стоит чуть в стороне: на склоне это другая высота
+			local foot, joint = Beast.skeleton(st.boar).at["Paw" .. leg].Z, string.sub(leg, 1, 1) == "F" and -1.325 or 1.075
+			return st.grounded and st.under[leg] - math.tan(st.pitch) * (foot - joint) * st.scale
 		end
 		if not dead then
 			body = Beast.settle(st, body, st.pitch, under)
