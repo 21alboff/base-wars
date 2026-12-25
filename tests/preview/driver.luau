@@ -8533,14 +8533,14 @@ if SCENARIO == "ui" then
 			local matches = fakeProfile.stats.matches
 			local banner, pointer = find("TutorialUI", "TutorialPocketBanner"), localPlayer.PlayerGui:FindFirstChild("TutorialPointer")
 			local ring, horn = find("TutorialUI", "TutorialRing"), find("HornUI", "Horn")
-			local function begin(played)
+			local function begin(played, id)
 				lobbyState()
 				fakeProfile.stats.matches = played
 				RS.ProfileRemotes.Snapshot.OnClientEvent:__fire({ profile = fakeProfile, status = "ok" })
 				for n, v in pairs({ TutorialDone = true, MatchSide = 1, Pocket = 0 }) do
 					localPlayer:SetAttribute(n, v)
 				end
-				State:__fire({ phase = "battle", vsBot = false, gave = 0, votes = 0, turn = 1, side = 1, timeLeft = 30, wave = 1, waves = 4,
+				State:__fire({ phase = "battle", matchId = id, vsBot = false, gave = 0, votes = 0, turn = 1, side = 1, timeLeft = 30, wave = 1, waves = 4,
 					myHp = 1000, myMaxHp = 1000, enemyHp = 1000, enemyMaxHp = 1000, message = "",
 					myTowers = { 1, 1, 1 }, enemyTowers = { 1, 1, 1 }, army = { level = 1, power = 1, treasury = 0, nextPrice = 200 } })
 			end
@@ -8597,6 +8597,44 @@ if SCENARIO == "ui" then
 				bad("первый бой: в Рог протрубили, а совет остался")
 			end
 			localPlayer:SetAttribute("HornOpen", nil)
+			-- большая карта и обычное напоминание про карман не тратят совет: он приходит после них, один раз за матч
+			local map = localPlayer.PlayerGui:FindFirstChild("BattleMapBig")
+			begin(0, 901)
+			pass(47)
+			says("зверей в лесу", "camp1")
+			map.Enabled = true
+			pass(1)
+			if shown(banner) then
+				bad("первый бой: совет поверх большой карты")
+			end
+			pass(19)
+			map.Enabled = false
+			pass(1)
+			says("зверей в лесу", "camp1")
+			begin(0, 901)
+			pass(47)
+			if shown(banner) then
+				bad("первый бой: вернулся в тот же матч, а совет повторился")
+			end
+			begin(0, 902)
+			local function treasury(gold)
+				State:__fire({ phase = "battle", matchId = 902, vsBot = false, gave = 0, votes = 0, turn = 1, side = 1, timeLeft = 30, wave = 1, waves = 4,
+					myHp = 1000, myMaxHp = 1000, enemyHp = 1000, enemyMaxHp = 1000, message = "",
+					myTowers = { 1, 1, 1 }, enemyTowers = { 1, 1, 1 }, army = { level = 1, power = 1, treasury = gold, nextPrice = 200 } })
+			end
+			local cas = game:GetService("ContextActionService")
+			local button0 = rawget(cas, "GetButton")
+			rawset(cas, "GetButton", function() -- кнопок боя Roblox в превью нет
+				return nil
+			end)
+			treasury(196)
+			localPlayer:SetAttribute("Pocket", 5)
+			pass(40)
+			says("уровень армии", "treasury")
+			treasury(0) -- уровень купил напарник: золота снова мало
+			pass(1)
+			says("даже если его мало", "treasury")
+			rawset(cas, "GetButton", button0)
 			begin(3)
 			pass(60)
 			if shown(banner) then

@@ -471,6 +471,7 @@ local depositSeenAt = -math.huge -- когда карман опустел у с
 local pocketSince = os.clock() -- с какого момента золото лежит в кармане несданным
 local lootAt = os.clock() -- когда в карман последний раз пришла добыча (или начался бой)
 local tip, tipLeft, tipsShown = nil, 0, {} -- совет первых боёв на экране, сколько ему осталось, что уже было за матч
+local tipMatch = nil -- номер матча, к которому относится tipsShown
 local campHintsShown = {} -- [вид лагеря] = true: подсказка уже была в этой сессии
 
 local function mySide()
@@ -980,7 +981,10 @@ StateEvent.OnClientEvent:Connect(function(s)
 	state = s
 	local nowIn = s.phase ~= "ended"
 	if nowIn and not wasIn then
-		lootAt, tip, tipsShown = os.clock(), nil, {}
+		lootAt, tip = os.clock(), nil
+		if s.matchId == nil or s.matchId ~= tipMatch then -- вернулся в тот же матч: советы не повторяем
+			tipMatch, tipsShown = s.matchId, {}
+		end
 		-- начался матч: обучение, если игрок просил или ещё не проходил
 		-- Урок только против бота: в первом бою с живым игроком новичку остаются подсказки над лагерями
 		if s.vsBot and (requested or s.lesson or player:GetAttribute("TutorialDone") == false) then
@@ -1162,17 +1166,22 @@ local function headerOpen()
 	return header ~= nil and header:GetAttribute("Open") == true
 end
 
--- Открыта лавка гоблина: этот слой выше неё, поэтому подсказки ждут и на телефоне, и на компьютере.
--- Выбор армии открывается поверх лавки, его урок показывает как обычно.
+-- Открыта лавка гоблина или большая карта: этот слой выше неё, поэтому подсказки ждут и на телефоне, и на компьютере.
+-- Выбор армии важнее их, его урок показывает как обычно.
 local function shopOpen()
+	local map = playerGui:FindFirstChild("BattleMapBig")
+	if map and map.Enabled then
+		return screenTarget("choice") == nil
+	end
 	local shop = playerGui:FindFirstChild("ShopUI")
 	local window = shop and shop.Enabled and shop:FindFirstChild("Shop")
 	return window and window.Visible and screenTarget("choice") == nil or false
 end
 
 -- Совет первых боёв на этот кадр (T.tip). Время идёт, только пока совет на экране; закрыло окном — ждёт.
+-- busy — место полосы занято напоминанием про карман: важнее него только Рог, остальные советы ждут
 local tipClock = 0
-local function tipFrame(now, free)
+local function tipFrame(now, free, busy)
 	local dt = math.min(now - tipClock, 1)
 	tipClock = now
 	if not free then
@@ -1189,15 +1198,20 @@ local function tipFrame(now, free)
 		camp = not (campCleared(1) and campCleared(2)),
 	}
 	if tip then
-		tipLeft -= dt
+		if not busy or tip == "horn" then
+			tipLeft -= dt
+		end
 		if tipLeft <= 0 or not T.tipHolds(tip, snap) then
 			tip = nil
 		end
 	end
 	local new = T.tip(snap, tipsShown)
-	if new and (not tip or new == "horn") then -- Рог важнее: он открывается, когда пали внешние башни
+	if new == "horn" or new and not tip and not busy then -- Рог важнее: он открывается, когда пали внешние башни
 		tip, tipLeft = new, T.TIP_TIME
 		tipsShown[new] = true
+	end
+	if busy and tip ~= "horn" then
+		return nil
 	end
 	return tip
 end
@@ -1265,10 +1279,8 @@ RunService.RenderStepped:Connect(function()
 	-- Советы первых боёв: урок уже молчит, окон поверх нет, строка вожака не занимает место полосы
 	local advice = tipFrame(now, inMatch() and not active and not choosing and not skillWindowOpen() and state ~= nil
 		and state.phase ~= "ended" and state.army ~= nil and not state.army.choice and player:GetAttribute("Depositing") == nil
-		and not (UiFitTop.compact(gui) and UiFitTop.slotShown("boss")))
-	if advice and (nudge == nil or advice == "horn") then
-		nudge = advice
-	end
+		and not (UiFitTop.compact(gui) and UiFitTop.slotShown("boss")), nudge ~= nil)
+	nudge = advice or nudge
 	if nudge and not nudgeSince then
 		nudgeSince = now
 	elseif not nudge and not nextOffer then
