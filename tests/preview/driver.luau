@@ -6072,6 +6072,22 @@ if SCENARIO == "ui" then
 				choice = { level = 3, timeLeft = 10, options = { { name = "Копейщик", note = "крепкий" }, { name = "Лучник" } } } } })
 	end
 
+	-- вошли в матч, а первого состояния боя ещё нет (идёт заставка): кнопок лобби на экране уже нет
+	do
+		lobbyState()
+		local friends = find("BattleUI", "LobbyFriendsButton")
+		if not shown(friends) then
+			bad("«Друзья» не видна в лобби")
+		end
+		localPlayer:SetAttribute("MatchSide", 1)
+		if shown(friends) then
+			bad("«Друзья» из лобби лежит на экране боя до первого состояния матча")
+		end
+		localPlayer:SetAttribute("MatchSide", nil)
+		if not shown(friends) then
+			bad("«Друзья» не вернулась после матча")
+		end
+	end
 	-- последний размер снова телефон: раскладка должна перестроиться, если телефон включили уже в игре
 	-- (эмуляция в Studio): после компьютера всё встаёт по-телефонному без перезапуска
 	-- 544×280 — телефон 640×360 в эмуляции Studio после полосы Roblox и вырезов экрана по бокам

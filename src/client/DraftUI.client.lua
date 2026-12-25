@@ -1134,6 +1134,9 @@ local function myParty()
 end
 
 local function refreshLobby()
+	-- в матч игрок входит с метки стороны, а первое состояние боя приходит через заставку: меню лобби прячем сразу
+	-- (снимок из Studio: «Друзья» 14 с лежала на шаре уровня)
+	local inMatch = inMatch or player:GetAttribute("MatchSide") ~= nil
 	local queued = lobby.status == "queued"
 	-- на своей базе или на Арене меню лобби не мешает: туда вернутся кнопкой «В лобби»
 	local away = player:GetAttribute("InHomeBase") ~= nil or player:GetAttribute("InTrials") ~= nil
@@ -1308,6 +1311,7 @@ end)
 refreshLobby()
 player:GetAttributeChangedSignal("InHomeBase"):Connect(refreshLobby)
 player:GetAttributeChangedSignal("InTrials"):Connect(refreshLobby)
+player:GetAttributeChangedSignal("MatchSide"):Connect(refreshLobby)
 LobbyEvent:FireServer("hello") -- просим у сервера состояние лобби
 
 ------------------------------------------------------------------
