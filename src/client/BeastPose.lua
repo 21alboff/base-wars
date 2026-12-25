@@ -792,6 +792,8 @@ local function wrap(a)
 	return (a + pi) % (2 * pi) - pi
 end
 
+-- Нижние точки груди и брюха в покое
+local BELLY = { boar = { V3(0, -1.16, -0.6), V3(0, -0.90, 0.9) }, wolf = { V3(0, -0.88, -0.9), V3(0, -0.55, 0.7) } }
 -- Тело не выше, чем достают стоящие лапы, и не ниже, чем они складываются: иначе зверь, привставший в позе, висел бы над землёй
 function Beast.settle(st, body, slope, ground)
 	if not st.knees then
@@ -816,7 +818,20 @@ function Beast.settle(st, body, slope, ground)
 			end
 		end
 	end
-	return CFrame.new(0, drop > 0 and -min(drop, 0.6 * s) or min(lift, 0.6 * s), 0) * body
+	body = CFrame.new(0, drop > 0 and -min(drop, 0.6 * s) or min(lift, 0.6 * s), 0) * body
+	-- брюхо и грудь не ложатся на склон: припадающий зверь держится над землёй
+	local rise = 0
+	for _, at in ipairs(st.boar and BELLY.boar or BELLY.wolf) do
+		local front = at.Z < 0
+		local a, b = ground(front and "FL" or "BL"), ground(front and "FR" or "BR")
+		if a and b then
+			local girdle = front and "Chest" or "Hips"
+			local p = body * (about(sk.at[girdle] * s, CFrame.Angles(clamp(Beast.full(st, girdle, 4), -0.42, 0.42), 0, 0)) * (at * s))
+			local foot = sk.at[front and "PawFL" or "PawBL"]
+			rise = max(rise, (foot.Y - 0.16) * s + (a + b) / 2 - math.tan(slope) * (p.Z - foot.Z * s) - p.Y)
+		end
+	end
+	return CFrame.new(0, min(rise, 0.9 * s), 0) * body
 end
 
 -- body — место тела в осях корня; ground(name) — земля под лапой относительно подошвы в покое (nil — не знаем).
@@ -854,7 +869,7 @@ function Beast.solve(st, body, slope, ground, set)
 		local a, b = sk.at.Neck * s, sk.at.Head * s
 		local neck, head
 		local floor, chin = ground("FL"), (st.boar and V3(0, -0.62, -3.0) or V3(0, 0.50, -3.2)) * s
-		for _ = 1, 7 do
+		for _ = 1, 12 do
 			neck = CFrame.Angles(h[4] * 0.45 + full("Neck", 4), h[5] * 0.45 + full("Neck", 5), h[6] * 0.35 + full("Neck", 6))
 			head = CFrame.Angles(h[4] * 0.55, h[5] * 0.55, h[6] * 0.65)
 			-- морда не уходит в пол: если достала, шея приподнимается
