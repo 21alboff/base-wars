@@ -6600,6 +6600,22 @@ if SCENARIO == "ui" then
 				inside(find("FriendsUI", n), n)
 				finger(find("FriendsUI", n), n, 40)
 			end
+			-- Roblox не дал позвать в игру: кнопка говорит об этом, а не молчит
+			do
+				local social, invite = game:GetService("SocialService"), find("FriendsUI", "InviteGame")
+				local was = invite.Text
+				local keep = rawget(social, "CanSendGameInviteAsync")
+				for _, answer in ipairs({ function() return false end, function() error("нет связи") end }) do
+					invite.Text = was
+					rawset(social, "CanSendGameInviteAsync", answer)
+					invite.Activated:__fire()
+					if invite.Text ~= "Сейчас позвать нельзя" then
+						bad("приглашение в игру не удалось, а кнопка молчит")
+					end
+				end
+				rawset(social, "CanSendGameInviteAsync", keep)
+				invite.Text = was
+			end
 			find("FriendsUI", "Close").Activated:__fire()
 			-- не лидер: лидер выбрал режим — панель «Готов» открывается сама
 			battle.Lobby.OnClientEvent:__fire({ status = "idle", online = 2, waiting = {},
