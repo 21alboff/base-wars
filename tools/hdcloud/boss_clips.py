@@ -78,6 +78,7 @@ def model(path, name, middle, out):
     bpy.ops.export_scene.gltf(filepath=os.path.join(d, "model.glb"), use_selection=True, export_def_bones=True, export_animations=False,
                               export_yup=True, export_image_format="AUTO", export_influence_nb=4)
     one_mesh(os.path.join(d, "model.glb"))
+    no_glow(os.path.join(d, "model.glb"))
     size, mid = hi - lo, (hi + lo) / 2 - Vector((0, float(middle), 0))
     row = '\t["%s"] = { size = { %.3f, %.3f, %.3f }, center = { %.3f, %.3f, %.3f } },\n' % (name, *size, *mid)
     text = open(SHAPES, encoding="utf-8").read()
@@ -187,6 +188,50 @@ def one_mesh(path, share=0.78):
     g.meshes[0].primitives = [gl.Primitive(attributes=gl.Attributes(**joined), indices=faces, material=0)]
     g.bufferViews, g.accessors = views, accs
     g.buffers = [gl.Buffer(byteLength=len(out))]
+    g.set_binary_blob(bytes(out))
+    g.save_binary(path)
+
+
+def no_glow(path):
+    """Убирает карту свечения: Roblox при загрузке GLB пишет вместо неё битую ссылку (rbxassetid://6), и модель в игре вся серая.
+    Светлое должно быть светлым уже в цветной картинке."""
+    import pygltflib as gl
+    g = gl.GLTF2().load(path)
+    blob, lost = g.binary_blob(), set()
+    for m in g.materials:
+        if m.emissiveTexture:
+            lost.add(g.textures[m.emissiveTexture.index].source)
+        m.emissiveTexture, m.emissiveFactor = None, [0.0, 0.0, 0.0]
+        (m.extensions or {}).pop("KHR_materials_emissive_strength", None)
+    for names in (g.extensionsUsed, g.extensionsRequired):
+        if names and "KHR_materials_emissive_strength" in names:
+            names.remove("KHR_materials_emissive_strength")
+    slots = []
+    for m in g.materials:
+        r = m.pbrMetallicRoughness
+        slots += [t for t in (r and r.baseColorTexture, r and r.metallicRoughnessTexture, m.normalTexture, m.occlusionTexture) if t]
+    used = sorted({t.index for t in slots})
+    for t in slots:
+        t.index = used.index(t.index)
+    g.textures = [g.textures[i] for i in used]
+    pics = sorted({t.source for t in g.textures})
+    for t in g.textures:
+        t.source = pics.index(t.source)
+    dead = {g.images[i].bufferView for i in range(len(g.images)) if i not in pics}
+    g.images = [g.images[i] for i in pics]
+    out, new, views = bytearray(), {}, []
+    for i, v in enumerate(g.bufferViews):
+        if i in dead:
+            continue
+        while len(out) % 4:
+            out.append(0)
+        data = blob[(v.byteOffset or 0):(v.byteOffset or 0) + v.byteLength]
+        new[i], v.byteOffset = len(views), len(out)
+        out.extend(data)
+        views.append(v)
+    for x in [*g.accessors, *g.images]:
+        x.bufferView = new[x.bufferView]
+    g.bufferViews, g.buffers = views, [gl.Buffer(byteLength=len(out))]
     g.set_binary_blob(bytes(out))
     g.save_binary(path)
 
