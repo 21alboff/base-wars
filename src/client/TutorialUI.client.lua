@@ -366,6 +366,7 @@ corner(ringCaption, 6)
 
 -- Подсказка к джойстику: призрачный круг слева внизу и стрелка вверх до края
 local stickGhost = make("Frame", {
+	Name = "StickGhost",
 	Size = UDim2.fromOffset(130, 130),
 	AnchorPoint = Vector2.new(0.5, 0.5),
 	Position = UDim2.new(0, 120, 1, -110),
@@ -1144,6 +1145,13 @@ local function skillWindowOpen()
 	return modal ~= nil and (shownOnScreen(modal:FindFirstChild("Upgrade")) or shownOnScreen(modal:FindFirstChild("Pick")))
 end
 
+-- Раскрыта плашка хода на телефоне (DraftUI)
+local function headerOpen()
+	local battle = playerGui:FindFirstChild("BattleUI")
+	local header = battle and battle:FindFirstChild("Header")
+	return header ~= nil and header:GetAttribute("Open") == true
+end
+
 local campCheckAt = 0
 RunService.RenderStepped:Connect(function()
 	local now = os.clock()
@@ -1168,9 +1176,10 @@ RunService.RenderStepped:Connect(function()
 		stop()
 	end
 	letSkill()
-	-- окно решения по армии на телефоне во весь экран: карточка и полосы ждут, пока его закроют
-	local choosing = touch and screenTarget("choice") ~= nil
-	local covered = current ~= nil and (skillWindowOpen() or choosing and current ~= "choice")
+	-- окно решения по армии на телефоне во весь экран, раскрытая плашка хода — на пол-экрана: карточка, полосы и
+	-- обводки ждут, пока их закроют
+	local choosing = touch and (screenTarget("choice") ~= nil or headerOpen())
+	local covered = current ~= nil and (skillWindowOpen() or headerOpen() or choosing and current ~= "choice")
 	if covered then
 		screenName, shownAt = nil, now
 		if not stripDismissed then

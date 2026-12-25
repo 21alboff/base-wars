@@ -8145,6 +8145,28 @@ if SCENARIO == "ui" then
 				end
 			end
 			step("move", "camp1")
+			-- телефон: раскрыли плашку хода — полоса и круг джойстика не лежат на ней, свернули — вернулись
+			if touch and require("UiFit").compact(localPlayer.PlayerGui.BattleUI) then
+				local header, tap = find("BattleUI", "Header"), nil
+				for _, d in ipairs(header:GetChildren()) do
+					if d.ClassName == "TextButton" and d.Text == "" then
+						tap = d
+					end
+				end
+				local hints = { find("TutorialUI", "TutorialStrip"), find("TutorialUI", "StickGhost") }
+				for _, open in ipairs({ true, false }) do
+					tap.Activated:__fire()
+					rs.RenderStepped:__fire(1 / 30)
+					for _, h in ipairs(hints) do
+						if shown(h) == open then
+							bad("плашка хода " .. (open and "раскрыта, а поверх неё " or "свёрнута, а не вернулась ") .. h.Name)
+						end
+					end
+					if open and shown(find("TutorialUI", "TutorialPocketBanner")) then
+						bad("напоминание про карман поверх раскрытой плашки хода")
+					end
+				end
+			end
 			local cx, cz = T.place(Cfg, 1, "camp1")
 			hrp.Position = Vector3.new(cx, 3, cz)
 			step("fight", "camp1")
