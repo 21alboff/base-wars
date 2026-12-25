@@ -709,7 +709,7 @@ local function dropFighter(player, reason)
 		return endFight(fight, false, reason)
 	end
 	if reason == "dead" then
-		sendState(player, { result = { win = false, text = #fight.monsters > 0 and "Герой пал. Группа ещё бьётся. Награда за победу зависит от вашего урона" or "Герой пал до начала боя. Группа бьётся без вас" } })
+		sendState(player, { result = { win = false, text = #fight.monsters > 0 and "Герой пал. " .. Rules.Levels[fight.level].fell .. " Группа ещё бьётся, награда зависит от вашего урона" or "Герой пал до начала боя. Группа бьётся без вас" } })
 	end
 	if fight.introUntil then
 		countSkips(fight)
@@ -898,6 +898,7 @@ local function startFight(level, group)
 		local flank = (idx - 1) * math.rad(70) * (idx % 2 == 0 and 1 or -1)
 		local m = Monsters.spawn(entry[1], pos, fight.arena.floorY, fight.arena.model, fight.monsters, flank, hp[idx] * fight.scale.hp, idx)
 		m.home = pos
+		m.spread = def.spread
 		m.center, m.leash = fight.arena.at.Position, Map.LEASH
 		if fight.size > 1 then
 			Monsters.scale(m, fight.scale)

@@ -57,6 +57,7 @@ TrialRules.ENRAGE_DELAY = 1.5
 -- Здоровье существ считается из времени и урона оружия нужного уровня: hallHp.
 -- skin: облик, который открывает первая победа: класс бойца и вариант; id в профиле "<раса>.<класс>.<вариант>".
 -- seals: печати за первую победу; repeatSeals — за повторную.
+-- spread: на сколько секунд разведены удары стаи по одному герою; без него каждый бьёт сам по себе.
 -- tip: подсказка на экране в начале боя. fell и slow — совет после поражения: герой погиб или вышло время.
 TrialRules.Levels = {
 	{
@@ -84,7 +85,7 @@ TrialRules.Levels = {
 		slow = "Бейте кабана сразу после его промаха.",
 	},
 	{
-		name = "Вожак и стая", time = 60, work = 1.25, seals = 25, repeatSeals = 5,
+		name = "Вожак и стая", spread = 0.5, time = 60, work = 1.25, seals = 25, repeatSeals = 5,
 		pack = { { "WolfLeader", 0, 8 }, { "Wolf", -7, 4 }, { "Wolf", 7, 4 } },
 		skin = { class = "Spear", variant = "packleader", name = "Вожак стаи" },
 		tip = "Пока вожак жив, стая кусает больнее. Пробейтесь к вожаку первым.",
@@ -116,7 +117,7 @@ TrialRules.Levels = {
 		slow = "Бейте кабана, который только что промахнулся.",
 	},
 	{
-		name = "Совет вожаков", time = 90, work = 1.32, seals = 65, repeatSeals = 9,
+		name = "Совет вожаков", spread = 0.5, time = 90, work = 1.32, seals = 65, repeatSeals = 9,
 		pack = { { "WolfLeader", -5, 8 }, { "WolfLeader", 5, 8 }, { "Wolf", -9, 4 }, { "Wolf", 9, 4 } },
 		skin = { class = "Cavalry", variant = "packleader", name = "Вожак стаи" },
 		tip = "Держите всю стаю с одной стороны и сначала уберите вожаков.",
