@@ -143,7 +143,7 @@ end
 do
 	local Puppet, Bosses, Acts = require("BossPuppet"), require("Bosses"), require("BossActs")
 	local rest = DATA.minotaur.rest
-	local style, act, T = Styles.minotaur, Acts.Looks.minotaur, Bosses.Full
+	local style, act, T = Styles.minotaur, Acts.Looks.minotaur, Bosses.timing(true, 8)
 	local bones = {}
 	for name in pairs(Clips.names("minotaur")) do
 		bones[name] = { {}, CFrame.identity, CFrame.identity }

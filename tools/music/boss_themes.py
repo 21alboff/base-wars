@@ -1,4 +1,4 @@
-"""Десять тем боссов Арены. Мелодии свои, у каждого босса свой жанр; удары стоят на тех же долях, что движения сценки.
+"""Темы боссов Арены. Мелодии свои, у каждого босса свой жанр; удары стоят на тех же долях, что движения сценки.
 
 Запуск: python3 tools/music/boss_themes.py ПАПКА [wolf king …]
 Доли считаются от выхода из ворот. Числа темпа и долей — те же, что в TrialBosses.Own (walk, title, stop, steps, shout, loop)
@@ -864,7 +864,98 @@ def king():
     return s
 
 
-THEMES = {"wolf": wolf, "pair": pair, "boar": boar, "pack": pack, "golem": golem, "troll": troll, "boars": boars, "council": council, "funk": funk, "king": king}
+# --- 8. Минотавр: греческий танец. Бузуки, бубен и тяжёлая медь ------------------------------------------------------
+def maze():
+    s = Song(120, 28, 64, hall=1.4, wet=1.1, seed=11)
+    d = s.part("drums", 0, drums=True, level=0.5, room=0.2)
+    war = s.part("taiko", 116, level=0.75, room=0.3, loose=0.006)
+    bass = s.part("bass", 32, level=0.6, room=0.05)
+    bz = s.part("bouzouki", 15, level=1.0, pan=74, room=0.22, loose=0.008)
+    bz2 = s.part("bouzouki2", 25, level=0.75, pan=90, room=0.22)
+    gt = s.part("guitar", 24, level=0.5, pan=40, room=0.15)
+    cl = s.part("clarinet", 71, level=0.85, pan=54, room=0.35)
+    low = s.part("tuba", 58, level=0.7, room=0.2)
+    br = s.part("brass", 61, level=0.7, room=0.35)
+    men = s.part("voices", 53, level=0.6, room=0.4)
+
+    def both(b, text, v=100):  # два бузуки в терцию по ладу хиджаз: ре, ми-бемоль, фа-диез, соль, ля, си-бемоль, до
+        scale = [N0 + 12 * o for o in range(1, 8) for N0 in (2, 3, 6, 7, 9, 10, 12)]
+        bz.line(b, text, v)
+        for word in text.split():
+            name, tail = word.split(":")
+            size = float(tail.rstrip(".~<>!?"))
+            if name != "-":
+                k = key(name)
+                if k in scale:
+                    bz2.note(b, scale[scale.index(k) - 2], size * (0.42 if tail.endswith(".") else 0.94), v - 14)
+            b += size
+
+    def tremolo(b, name, beats, lo=70, hi=104):
+        n = int(beats * 8)
+        for i in range(n):
+            bz.note(b + i / 8, name, 0.11, lo + (hi - lo) * i / n)
+
+    def dance(b, c, r, f, v=86):  # бас на раз, аккорд на слабую
+        for i in range(4):
+            bass.note(b + i, r if i % 2 == 0 else f, 0.45, v + 16)
+            gt.hit(b + i + 0.5, c, 0.2, v, 3, strum=0.01)
+
+    # выход: топот, рога из глубины лабиринта
+    for b in range(6):
+        war.note(b, "D2" if b % 2 == 0 else "A1", 0.8, 118 if b % 2 == 0 else 92)
+        d.note(b + 0.5, TAMB, 0.1, 60)
+    low.line(0, "D2:1.5 Eb2:.5 D2:2~ C2:1 D2:.9>", 112)
+    # колено на 8, нюхает; на 10 поднимает голову, на 12 встал
+    bz.line(6, "A4:.5 G4:.5 F#4:.5 Eb4:.5", 84)
+    war.note(8, "D1", 1.5, 122, exact=True); low.note(8, "D2", 1.8, 104); bz.hit(8, "D", 1.4, 96, 3, strum=0.05)
+    for b in (8.75, 9.25):
+        d.note(b, SHAKER, 0.1, 74); cl.line(b, "Eb4:.2 D4:.2", 66)
+    cl.line(10, "D4:.5 Eb4:.5 F#4:.5 G4:.5 A4:1.6~", 90); men.hit(10, "D5", 1.9, 70, 3)
+    accent(d, 12, 112); war.note(12, "D1", 1, 124, exact=True); br.hit(12, "D", 0.8, 108, 3)
+    tremolo(12.5, "A4", 1.4)
+    # роет копытом на 14 и 15
+    for b in (14, 15):
+        war.note(b, "D2", 0.5, 120, exact=True); d.note(b, CLAP, 0.1, 96, exact=True); low.note(b, "D2" if b == 14 else "Eb2", 0.6, 116)
+    bz.line(14, "D5:.25 C5:.25 Bb4:.25 A4:.25 G4:.25 F#4:.25 Eb4:.25 D4:.25 D4:.25 Eb4:.25 F#4:.25 G4:.25 A4:.25 Bb4:.25 C5:.25 C#5:.25", 100)
+    # имя: по ноте на букву
+    accent(d, 16)
+    both(16, "D5:.5 A4:.5 Bb4:.5 A4:.5 G4:.5 F#4:.5 G4:.5 A4:.5", 114)
+    br.line(16, "D4:.5. A3:.5. Bb3:.5. A3:.5. G3:.5. F#3:.5. G3:.5. A3:.5.", 104)
+    both(20, "Bb4:.5 A4:.5 G4:.25 F#4:.25 Eb4:.5 D4:1.5", 114); br.line(20, "Bb3:.5. A3:.5. Eb3:1 D3:1.4~", 104)
+    dance(16, "D", "D2", "A1", 92); dance(20, "Cm", "C2", "G1", 92)
+    d.beatbox(16, 2, 0.5, KICK="x.o.x.o.", CLAP="..x...x.", TAMB="xoxoxoxo")
+    cl.line(22.5, "D5:.25 Eb5:.25 D5:.8>", 92)
+    d.roll(24, 2, SNARE, 0.25, 40, 118); tremolo(24, "A4", 2, 80, 118); bass.line(24, "A1:.5 A1:.5 Bb1:.5 C2:.5", 112); br.hit(24, "Cm", 1.8, 104, 3)
+    accent(d, 26, 126); war.note(26, "D1", 2, 127, exact=True)
+    for p, o in ((br, 3), (men, 4), (low, 1), (gt, 3)):
+        p.hit(26, "D", 1.8, 122, o)
+    both(26, "D5:1.8~", 120)
+
+    def fight(o):
+        prog = "D D Cm D D Gm Cm D Gm Gm D D Cm Cm Eb D".split()
+        lo = {"D": ("D2", "A1"), "Cm": ("C2", "G1"), "Gm": ("G1", "D2"), "Eb": ("Eb2", "Bb1")}
+        for i, c in enumerate(prog):
+            b = o + i * 4
+            dance(b, c, *lo[c], 80)
+            d.beatbox(b, 1, 0.5, KICK="x.o.x.o.", CLAP="..o...o.", TAMB="oxoxoxox" if i >= 8 else "-o-o-o-o")
+            war.note(b, "D2", 0.6, 104); war.note(b + 3, "A1", 0.4, 78); war.note(b + 3.5, "A1", 0.4, 88)
+            if i % 4 == 3:
+                d.roll(b + 3, 1, SNARE, 0.25, 40, 92)
+        d.note(o, CRASH, 0.1, 80); d.note(o + 32, CRASH, 0.1, 88)
+        both(o, "D4:1 F#4:.5 G4:.5 A4:1.5 Bb4:.5 A4:.5 G4:.5 F#4:.5 G4:.5 A4:2 G4:.5 Eb4:.5 G4:.5 F#4:.5 Eb4:1 C4:1 D4:3 -:1", 92)
+        both(o + 16, "D5:1 C5:.5 Bb4:.5 A4:1.5 G4:.5 Bb4:.5 A4:.5 G4:.5 A4:.5 Bb4:2 C5:.5 Bb4:.5 A4:.5 G4:.5 F#4:.5 G4:.5 Eb4:1 D4:3 -:1", 94)
+        cl.line(o + 32, "G4:1.5 A4:.5 Bb4:1 D5:1 C5:.5 Bb4:.5 A4:.5 Bb4:.5 G4:2~ F#4:1.5 G4:.5 A4:2~ Bb4:.5 A4:.5 G4:.5 F#4:.5 A4:2~", 92)
+        run = "D4:.25 Eb4:.25 F#4:.25 G4:.25 A4:.25 G4:.25 F#4:.25 Eb4:.25"
+        for b in (32, 36, 40, 44):
+            bz.line(o + b + 2, run, 74)
+        both(o + 48, "Eb5:.5 D5:.5 C5:.5 Bb4:.5 C5:1 G4:1 C5:.5 Bb4:.5 A4:.5 G4:.5 A4:1 Eb4:1 G4:.5 F#4:.5 Eb4:.5 F#4:.5 G4:.5 A4:.5 Bb4:.5 C5:.5 D5:1 A4:1 D4:1 -:1", 100)
+        low.line(o + 48, "C2:2 G2:2 C2:2 Eb2:2 Eb2:2 G2:2 D2:1 A2:1 D2:1.5 -:.5", 98)
+        men.hit(o + 48, "Cm", 7.6, 70, 3); men.hit(o + 56, "Eb", 3.8, 74, 3); men.hit(o + 60, "D", 3, 78, 3)
+    s.fight(fight)
+    return s
+
+
+THEMES = {"wolf": wolf, "pair": pair, "boar": boar, "pack": pack, "golem": golem, "troll": troll, "boars": boars, "council": council, "funk": funk, "king": king, "maze": maze}
 
 if __name__ == "__main__":
     out = sys.argv[1]

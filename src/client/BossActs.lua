@@ -1028,6 +1028,7 @@ named(13, { { 0, 6 }, { 0.45, 7 }, { 0.80, 8 }, { 1.50, 9 }, { 2.45, 11 }, { 3.0
 ------------------------------------------------------------------
 -- Боссы с клипами (BossClips): вместо каналов — clips = { { секунда сценки, клип, с какой его секунды, скорость, плавность } }
 ------------------------------------------------------------------
+-- also(секунда) → { [кость] = поворот сверх клипа }: качание в долю на плане с именем
 -- Минотавр: опускается на колено и нюхает песок, как след в лабиринте; поднимает голову, встаёт на секире и роет копытом
 Acts.Looks = {
 	minotaur = {
@@ -1045,6 +1046,45 @@ Acts.Looks = {
 		},
 	},
 }
+
+-- Имя кистью и доли музыки для сценки из клипов. warp: { секунда сценки, доля }; rows, sag — доли, как у named;
+-- sway(доля, вес) → { [кость] = поворот }
+local function namedClips(look, level, warp, spec)
+	local act, own = Acts.Looks[look], Bosses.Own[level]
+	local beat, from = own.beat, own.act[1] - own.walk[1]
+	local len = own.act[2] - own.act[1] - own.title
+	act.warp = {}
+	for i, w in ipairs(warp) do
+		act.warp[i] = { w[1], w[2] * beat - from }
+	end
+	act.sign = { beat = beat, step = spec.step, rows = {}, sag = spec.sag * beat - from, out = own.act[2] - own.act[1] - 0.2,
+		at = spec.at, height = spec.height, tilt = spec.tilt, yaw = 0 }
+	for i, b in ipairs(spec.rows) do
+		act.sign.rows[i] = b * beat - from
+	end
+	local shot = spec.shot
+	act.named = { from = own.title, shots = { { 0, len, eye = shot[1], to = shot[2], look = shot[3], fov = shot[4], wide = 1.7 } },
+		roles = { { channels = {}, clips = spec.clips, cues = {}, also = function(t)
+			return spec.sway(t / beat, smooth(t / 0.3) * (1 - smooth((t - len + 0.4) / 0.35)))
+		end } } }
+end
+
+-- Греческий танец: плечи ходят из стороны в сторону, на каждую долю кивок, к концу поднимает морду
+namedClips("minotaur", 8, { { 0, 6 }, { 0.95, 8 }, { 1.8, 10 }, { 2.75, 12 }, { 3.52, 14 }, { 3.95, 15 }, { 4.4, 16 } }, {
+	rows = { 16 }, step = 0.5, sag = 22.5, at = { 14.2, 10.2, 1.5 }, height = 1.5, tilt = 3,
+	shot = { { 6.6, 5.4, -27 }, { 6.9, 5.2, -25.6 }, { 7, 8.4, 0 }, 46 },
+	clips = { { 0, "Idle", 0, 1, 0.35 } },
+	sway = function(b, w)
+		local k, s = kick(b, 1, 2.6) * w, sin(b * pi / 2) * w
+		local up = span(b, 5.6, 8, 0.5) * w
+		return {
+			Spine = CFrame.Angles(0, 0.06 * s, 0.06 * s),
+			Chest = CFrame.Angles(-0.05 * k, 0.08 * s, 0.08 * s),
+			Neck = CFrame.Angles(-0.06 * k + 0.10 * up, 0, -0.08 * s),
+			Head = CFrame.Angles(-0.14 * k + 0.16 * up, -0.10 * s, -0.10 * s),
+		}
+	end,
+})
 
 Acts.Levels = LEVELS
 return Acts

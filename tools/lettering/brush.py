@@ -87,13 +87,15 @@ SIGNS = {
               "back": (62, 98, 44), "mark": "rune", "ink": (92, 240, 250), "trick": "cracks", "slant": 0, "dry": 0.2, "drip": 0, "width": 1.26, "deep": 1.7, "seed": 5},
     "troll": {"level": 6, "ru": ["МОСТОВОЙ", "ТРОЛЛЬ"], "en": ["BRIDGE", "TROLL"],
               "face": [(255, 226, 92), (255, 108, 34)], "edge": (62, 18, 74), "rim": (22, 8, 34), "back": (20, 92, 104), "seed": 6},
-    "boars": {"level": 7, "ru": ["ДВА", "СЕКАЧА"], "en": ["TWO", "TUSKERS"], "face": [(255, 240, 120), (250, 160, 24)], "face2": [(255, 112, 88), (206, 20, 34)], "edge": (24, 22, 72), "rim": (10, 8, 34),
+    "maze": {"level": 8, "ru": ["МИНОТАВР"], "en": ["MINOTAUR"], "face": [(255, 214, 138), (186, 96, 34)], "edge": (62, 26, 16), "rim": (22, 8, 6),
+             "back": (128, 18, 26), "slant": 0.04, "dry": 0.55, "drip": 0.2, "width": 1.06, "seed": 11},
+    "boars": {"level": 10, "ru": ["ДВА", "СЕКАЧА"], "en": ["TWO", "TUSKERS"], "face": [(255, 240, 120), (250, 160, 24)], "face2": [(255, 112, 88), (206, 20, 34)], "edge": (24, 22, 72), "rim": (10, 8, 34),
               "back": (32, 96, 190), "mark": "tusks", "ink": (255, 250, 232), "trick": "mud", "slant": -0.06, "dry": 0.8, "drip": 0.4, "width": 1.12, "seed": 7},
-    "council": {"level": 8, "ru": ["СОВЕТ", "ВОЖАКОВ"], "en": ["WOLF", "COUNCIL"], "face": [(255, 232, 158), (196, 126, 30)], "edge": (54, 26, 8), "rim": (14, 6, 4),
+    "council": {"level": 11, "ru": ["СОВЕТ", "ВОЖАКОВ"], "en": ["WOLF", "COUNCIL"], "face": [(255, 232, 158), (196, 126, 30)], "edge": (54, 26, 8), "rim": (14, 6, 4),
                 "back": (92, 10, 26), "mark": "claws", "ink": (24, 6, 12), "slant": 0.12, "dry": 0.35, "drip": 0.2, "width": 0.74, "seed": 8},
-    "funk": {"level": 9, "ru": ["ГОЛЕМ", "И ЕГО СТАЯ"], "en": ["GOLEM", "AND PACK"], "face": [(255, 214, 72), (255, 214, 72)], "stripes": [(255, 214, 72), (255, 128, 28), (232, 40, 92), (120, 30, 140)],
+    "funk": {"level": 12, "ru": ["ГОЛЕМ", "И ЕГО СТАЯ"], "en": ["GOLEM", "AND PACK"], "face": [(255, 214, 72), (255, 214, 72)], "stripes": [(255, 214, 72), (255, 128, 28), (232, 40, 92), (120, 30, 140)],
              "edge": (40, 14, 66), "rim": (20, 6, 40), "back": (18, 150, 146), "mark": "rays", "ink": (255, 226, 160), "slant": 0.08, "dry": 0.1, "drip": 0.1, "width": 1.16, "seed": 9},
-    "king": {"level": 10, "ru": ["КОРОЛЬ", "ТРОЛЛЕЙ"], "en": ["TROLL", "KING"], "face": [(255, 246, 170), (238, 150, 16)], "edge": (110, 14, 40), "rim": (36, 4, 26),
+    "king": {"level": 13, "ru": ["КОРОЛЬ", "ТРОЛЛЕЙ"], "en": ["TROLL", "KING"], "face": [(255, 246, 170), (238, 150, 16)], "edge": (110, 14, 40), "rim": (36, 4, 26),
              "back": (78, 30, 140), "mark": "crown", "ink": (255, 206, 62), "slant": 0, "dry": 0.25, "drip": 0.85, "width": 1.05, "seed": 10},
 }
 
@@ -391,7 +393,7 @@ def make(name, out):
 def preview(rec, lang, out):
     """Как надпись соберёт BossSign.lua."""
     s, widths = 130, rec[lang]["widths"]
-    size = ROW[len(widths)]
+    size = [min(ROW[1][0], 10 / widths[0])] if len(widths) == 1 else ROW[len(widths)]
     total = sum(size) + 0.3 * (len(size) - 1)
     bw, bh = max(w * k for w, k in zip(widths, size)) + 2.3, total + 1.2
     im = Image.new("RGBA", (int(s * 11.5), int(s * 4)), (128, 112, 100, 255))

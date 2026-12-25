@@ -46,6 +46,13 @@ function Puppet.step(st, style, info, onStep)
 	if style.also then
 		style.also(st, info.now, info.dt)
 	end
+	for bone in pairs(st.swayed or {}) do
+		st.actor.also[bone] = nil
+	end
+	st.swayed = info.role and info.role.also and info.role.also(info.t) or nil
+	for bone, cf in pairs(st.swayed or {}) do
+		st.actor.also[bone] = cf
+	end
 	st.actor:step(info.dt)
 end
 

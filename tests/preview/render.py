@@ -3,6 +3,7 @@
 Запуск:  python3 tests/preview/render.py <сценарий> <папка для картинок>
 Сценарии описаны в tests/preview/driver.luau. Нужны luau (в PATH или LUAU=...), numpy и Pillow.
 """
+import glob
 import math, os, re, subprocess, sys, tempfile
 import numpy as np
 from PIL import Image
@@ -173,7 +174,7 @@ MODULES = {
     "BeastClips": "src/client/BeastClips.lua",
     "GiantPose": "src/client/GiantPose.lua",
     "BossActs": "src/client/BossActs.lua",
-    "BossClips": None,  # клипы из Blender рисует tests/bossclips.py, здесь босс с клипами стоит неподвижно
+    "BossClips": "src/client/BossClips.lua",
     "BossStyles": "src/client/BossStyles.lua",
     "BossPuppet": "src/client/BossPuppet.lua",
     "Audio": "src/client/Audio.client.lua",
@@ -223,14 +224,18 @@ def bundle(scenario, driver="tests/preview/driver.luau", out="tests/preview/_bun
         return REQ.sub(sub, src)
 
     for name, path in MODULES.items():
-        if path is None:
-            parts.append("__MODULES[%r] = function()\nreturn { has = function() return false end, names = function() return {} end, actor = function() return setmetatable({ also = {} }, { __index = function() return function() end end }) end, length = function() return 1 end }\nend\n" % name)
-            continue
         if path.endswith("LightProfiles/init.lua"):  # эти два имени заняты постройками Арены
             alias = dict(Hypogeum="HypogeumLight", Arena="ArenaLight")
         else:
             alias = {}
-        src = fix(open(os.path.join(ROOT, path), encoding="utf8").read())
+        src = open(os.path.join(ROOT, path), encoding="utf8").read()
+        if name == "BossClips":  # клипы лежат папкой модулей: здесь это таблица
+            data = "\n".join("folder.%s = (function()\n%s\nend)()" % (os.path.basename(p)[:-4], open(p, encoding="utf8").read()) for p in sorted(glob.glob(os.path.join(ROOT, "src/client/BossClipData/*.lua"))))
+            for a, b in (('local folder = script.Parent:WaitForChild("BossClipData")', "local folder = {}\n" + data),
+                         ("folder:FindFirstChild(look)", "folder[look]"), ("require(folder:WaitForChild(look))", "folder[look]")):
+                assert a in src, a
+                src = src.replace(a, b)
+        src = fix(src)
         parts.append("__MODULES[%r] = function()\nlocal script = {}\n%s\nend\n" % (name, src))
     drv = fix(open(os.path.join(ROOT, driver), encoding="utf8").read())
     scenario, _, race = scenario.partition("@")
@@ -612,6 +617,8 @@ if __name__ == "__main__":
     mesh = build_mesh(parts, terrain)
     if os.environ.get("CREEP_GLB"):  # папка моделей tools/hdcloud/creep_sculpt.py: существа сцены рисуются ими
         for line in [l for l in info if l.startswith("-- creep|")]:
+            if not os.path.exists(os.path.join(os.environ["CREEP_GLB"], line.split("|")[1], "model.glb")):
+                continue
             v, t, c = creep_mesh(line, os.environ["CREEP_GLB"])
             mesh = (np.vstack([mesh[0], v]), np.vstack([mesh[1], t + len(mesh[0])]), np.vstack([mesh[2], c]))
     print("треугольников: %d" % len(mesh[1]))
