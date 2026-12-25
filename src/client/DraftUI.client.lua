@@ -1244,7 +1244,7 @@ local function onZoneChanged(old, new)
 		local q = lobby.status == "queued" and lobby.mode
 		-- только что нажал и сразу вышел: ответа ещё нет, о заявке клиент не знает, а на сервере она уже
 		-- есть — отменяем и её, иначе игрока вдруг унесёт в матч (отчёт dot 287)
-		local justAsked = os.clock() - askedAt < 5
+		local justAsked = not inMatch and player:GetAttribute("MatchSide") == nil and os.clock() - askedAt < 5 -- начался матч: отменять уже нечего
 		askedAt = -math.huge
 		if lead and (justAsked or q and (q == old or (old == "bot" and q == "teambot"))) then
 			LobbyEvent:FireServer("cancel")
