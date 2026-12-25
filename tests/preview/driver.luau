@@ -9529,6 +9529,7 @@ if SCENARIO == "levelup" then
 				check(x >= 0 and y >= 0 and x + w <= W and y + h <= H * 0.5, "надпись на экране и выше героя")
 				local tx, _, tw = rect(c.Title)
 				check(tx >= 0 and tx + tw <= W, "заголовок нового уровня вылетает за край экрана")
+				check(select(2, rect(c.Title)) >= y - 0.5, "заголовок нового уровня вырастает на верхнюю плашку")
 				local q = skills:FindFirstChild("Slot_Q", true)
 				if require("UiFit").compact(fx) and q then
 					sideChecked = true
@@ -9599,6 +9600,17 @@ if SCENARIO == "levelup" then
 			moved = math.max(moved, (body.CFrame.Position - from).Magnitude)
 		end)
 		check(moved > 0.02, "гоблин, чьё тело пришло позже лавки, стоит неподвижно")
+		-- голова пришла ещё позже: двигается и она, а тело не уплыло с места
+		local head = Instance.new("Part")
+		head.Name, head.Size, head.CFrame, head.Parent = "Head", Vector3.new(1, 1, 1), CFrame.new(0, 6, 3), shop
+		shop.DescendantAdded:__fire(head) -- заглушка сама это событие не шлёт
+		local headFrom, headMoved, drift = head.CFrame.Position, 0, 0
+		pass(5, 0.05, function()
+			headMoved = math.max(headMoved, (head.CFrame.Position - headFrom).Magnitude)
+			drift = math.max(drift, (body.CFrame.Position - from).Magnitude)
+		end)
+		check(headMoved > 0.02, "голова гоблина, пришедшая позже тела, стоит неподвижно")
+		check(drift <= 0.6, "тело гоблина уплыло после пересборки: " .. drift)
 		shop:Destroy()
 	end
 	check(sideChecked or dumping, "надпись и кнопка способности на телефоне не сверены")

@@ -300,11 +300,11 @@ local function showCard(old, new)
 	}, gui)
 	local parts = {}
 	local title, titleEdge = word(holder, {
-		Name = "Title", Text = "УРОВЕНЬ " .. new .. "!", AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.new(0.5, 0, 0, titleH / 2), Size = UDim2.fromOffset(w, titleH), Rotation = -7,
+		Name = "Title", Text = "УРОВЕНЬ " .. new .. "!", AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, 0), Size = UDim2.fromOffset(w, titleH), Rotation = -7,
 	})
 	table.insert(parts, { title, titleEdge })
-	-- вылетает крупной, но не за край экрана: на телефоне надпись стоит левее середины
+	-- вылетает крупной и растёт вниз, не на верхнюю плашку; и не за край экрана: на телефоне надпись стоит левее середины
 	local scale = make("UIScale", { Scale = math.clamp(2 * (math.min(middle, UiFit.area(gui).X - middle) - 4) / w, 1, 2.4) }, title)
 	TweenService:Create(scale, TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
 	TweenService:Create(title, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Rotation = 0, TextColor3 = GOLD }):Play()

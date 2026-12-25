@@ -503,6 +503,10 @@ end
 -- нового не пришло, а если тела ещё нет, смотрим снова через секунду (отчёт dot 269: гоблин стоял весь матч)
 local RETRY = 1
 local waiting = {} -- [модель] = { деталей было, когда смотреть снова }
+local function forget(model, st)
+	st.added:Disconnect()
+	shops[model] = nil
+end
 local function awake(model, now)
 	local w = waiting[model]
 	if w and now < w[2] then
@@ -514,6 +518,23 @@ local function awake(model, now)
 		return nil
 	end
 	local st = track(model)
+	if st then
+		-- деталь или кость пришла ещё позже (голова после тела): ставим всё в покой и собираем заново
+		st.added = model.DescendantAdded:Connect(function(d)
+			if d.Name ~= "GoblinCoin" and (d:IsA("BasePart") or d:IsA("Bone")) and shops[model] == st then
+				forget(model, st)
+				for _, e in pairs(st.parts) do
+					e.part.CFrame = st.frame * e.base
+				end
+				for _, e in ipairs(st.others) do
+					e.part.CFrame = st.frame * e.base
+				end
+				for _, b in pairs(st.bones or {}) do
+					b.bone.Transform = CFrame.identity
+				end
+			end
+		end)
+	end
 	waiting[model] = st == nil and { count, now + RETRY } or nil
 	return st
 end
@@ -530,9 +551,9 @@ RunService.RenderStepped:Connect(function(dt)
 			animate(st, now, dt)
 		end
 	end)
-	for m in pairs(shops) do
+	for m, st in pairs(shops) do
 		if not m.Parent then
-			shops[m] = nil
+			forget(m, st)
 		end
 	end
 	for m in pairs(waiting) do
