@@ -6597,6 +6597,21 @@ if SCENARIO == "ui" then
 			if sent[2] ~= "cancel" then
 				bad("вышел из круга, а бой с ботом не отменён")
 			end
+			-- нажал и вышел раньше, чем ответил сервер: отмена всё равно уходит
+			longWait("duel", nil, { duel = 1 })
+			bots.Activated:__fire()
+			standIn(nil)
+			if sent[#sent] ~= "cancel" then
+				bad("«Играть с ботом» и сразу из круга: поиск не отменён")
+			end
+			battle.Lobby.OnClientEvent:__fire({ status = "idle", waiting = {}, online = 1 })
+			standIn("duel")
+			sent = {}
+			find("BattleUI", "SearchButton").Activated:__fire()
+			standIn(nil)
+			if sent[#sent] ~= "cancel" then
+				bad("«Найти бой» и сразу из круга: поиск не отменён")
+			end
 			longWait("teambot", nil, { teambot = 1 })
 			button("Играть с ботом")
 			says("Напарник пока", "в бою с ботами ждут напарника")
