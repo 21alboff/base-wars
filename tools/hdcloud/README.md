@@ -64,7 +64,7 @@ python3 tools/hdcloud/hdcloud.py upload tools/hdcloud/units-rig.json --out out-r
 
 Зубы, глаза и челюсть волка — отдельные оболочки (`m.part`), каждая на одной кости: слитые с мордой они тянулись за челюстью. Модели с такими частями `--rig` не принимает, их лепят целиком. Быстрый черновик: `ROUGH=1.4 … --size 1024`.
 
-Кабан лежит в `/mnt/project-files/hdcloud/creeps-v4`, голем и тролль — в `creeps`. Скелет зверей — таблица `BEASTS`, те же точки в `src/client/BeastPose.lua`.
+Прежний кабан лежит в `/mnt/project-files/hdcloud/creeps-v4`, голем и тролль — в `creeps`. Скелет зверей — таблица `BEASTS`, те же точки в `src/client/BeastPose.lua`.
 
 Шаг, галоп и удары зверей — клипы художника Quaternius (Ultimate Animated Animals, CC0), переведённые `beast_clips.py` в `src/client/BeastClips.lua`. Вся пачка в 2K лепится 6 минут, для примерки хватает `--size 512`. После правки формы загружайте модель заново вместе с `CreepShapes.lua`.
 
@@ -85,6 +85,18 @@ python3 tools/hdcloud/hdcloud.py upload tools/hdcloud/units-rig.json --out out-r
     python3 tools/hdcloud/wolf_motion.py export volk.blend        # пишет Run, PounceWindup и Pounce в src/client/BeastClips.lua
 
 `build` собирает файл заново из таблиц скрипта и стирает правки. После `beast_clips.py` запускайте `export` ещё раз: он переписывает `BeastClips.lua` целиком.
+
+### Кабан: модель Tripo (boar_rig.py, boar_motion.py)
+
+`boar_rig.py` прорезает модели из Tripo пасть, ставит скелет и веса и обновляет `CreepShapes.lua`. Бег, замах и удар клыками поставлены в Blender
+(`kaban.blend`), файл устроен как `volk.blend`. Исходник, модель и файл Blender — в `/mnt/project-files/hdcloud/creeps-tripo`.
+
+    python3 tools/hdcloud/boar_rig.py boar-source.glb --out ПАПКА
+    python3 tools/hdcloud/hdcloud.py upload tools/hdcloud/creeps.json --out ПАПКА --only Creep_Boar
+    python3 tools/hdcloud/boar_motion.py export kaban.blend       # пишет Run, ChargeWindup и Gore кабана в src/client/BeastClips.lua
+
+**Модель ещё не загружена в Roblox:** в `HDAssets.lua` стоит прежний кабан (125988212703519), а точки суставов уже от нового. Без загрузки ветку не вливать.
+`creep_sculpt.py` и `beast_clips.py` перезаписывают размеры и клипы: после них запускайте `boar_rig.py` и `export` ещё раз.
 
 ## Оружие героев: лепка кодом (weapon_sculpt.py)
 
