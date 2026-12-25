@@ -428,11 +428,13 @@ def seat_weights(V):
     return np.stack([W.get(k, zero) for k in NAMES], 1).astype(np.float32)
 
 
-def sit(src, H, out, faces=8800):
+def sit(src, H, out, faces=10000):
     V, F, UV, img = load(src)
     V[:, 1] -= V[:, 1].min()
     paintbox = dust(V, F, UV, img)
-    V, F = lighter(V, F, faces, np.where((np.abs(V[:, 0]) < .045) & (V[:, 2] < -.05) & (V[:, 1] > .3), .15, .5 + .5 * (V[:, 1] < .5)))
+    x, y, z = V.T
+    hands = (x < -.35) & (y > .18) & (y < .47) & (z > -.18) | (x > .35) & (y > .6)
+    V, F = lighter(V, F, faces, np.where((np.abs(x) < .045) & (z < -.05) & (y > .3), .15, np.where(hands, .1, .5 + .5 * (y < .5))))
     h, hf, share, colors = H
     closed = shut(h, share)
     top = closed * HEAD_SIZE + SIT_HEAD
