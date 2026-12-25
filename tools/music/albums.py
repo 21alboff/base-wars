@@ -11,15 +11,16 @@ from boss_themes import THEMES
 HERE = os.path.dirname(os.path.abspath(__file__))
 SR, PAUSE = 44100, 3
 NAMES = {"wolf": "BossWolf", "pair": "BossPair", "boar": "BossBoar", "pack": "BossPack", "golem": "BossGolem", "troll": "BossTroll",
-         "boars": "BossBoars", "council": "BossCouncil", "funk": "BossFunk", "king": "BossKing", "robot": "BossRobot"}
+         "boars": "BossBoars", "council": "BossCouncil", "funk": "BossFunk", "king": "BossKing",
+         "robot": "BossRobot", "maze": "BossMaze"}
 
 
 def main(folder, send):
     memory = os.path.join(HERE, "albums.json")
     known = json.load(open(memory)) if os.path.exists(memory) else {}
     names, lines = list(NAMES), []
-    for i in range(0, len(names), 2):
-        parts, at, pair = [], 0.0, names[i:i + 2]
+    for i, pair in enumerate([names[i:i + 2] for i in range(0, 10, 2)] + [[n] for n in names[10:]]):  # новые боссы — по одной теме в файле
+        parts, at = [], 0.0
         for name in pair:
             raw = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", os.path.join(folder, name + ".ogg"), "-f", "s16le", "-ar", str(SR), "-ac", "2", "-"], capture_output=True, check=True).stdout
             a = np.frombuffer(raw, np.int16).reshape(-1, 2)
@@ -28,7 +29,7 @@ def main(folder, send):
             lines.append([NAMES[name], None, at, s.loop * s.beat, at + lo, at + hi])
             parts += [a, np.zeros((PAUSE * SR, 2), np.int16)]
             at += len(a) / SR + PAUSE
-        out = os.path.join(folder, "album%d.ogg" % (i // 2 + 1))
+        out = os.path.join(folder, "album%d.ogg" % (i + 1))
         pcm = np.concatenate(parts[:-1])
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "s16le", "-ar", str(SR), "-ac", "2", "-i", "-", "-c:a", "libvorbis", "-q:a", "6", out], input=pcm.tobytes(), check=True)
         mark = hashlib.sha1(pcm.tobytes()).hexdigest()
