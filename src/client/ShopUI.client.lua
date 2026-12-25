@@ -337,6 +337,7 @@ local shade = make("TextButton", {
 shade.MouseButton1Click:Connect(close)
 panel:GetPropertyChangedSignal("Visible"):Connect(function()
 	shade.Visible = panel.Visible
+	player:SetAttribute("ShopOpen", panel.Visible or nil) -- окно способности ждёт, пока лавка открыта (SkillsUI)
 end)
 
 ProximityPromptService.PromptTriggered:Connect(function(prompt, who)

@@ -172,7 +172,7 @@ local function findBones(st, now)
 	st.bones = {}
 	st.knees = all > 0
 	for name in pairs(st.extra or {}) do -- без кончика хвоста или пасти лапы и спина всё равно гнутся
-		if name ~= "TailTip" and name ~= "Jaw" and not bones[name] then
+		if name ~= "TailTip" and name ~= "Tail" and name ~= "EarL" and name ~= "EarR" and name ~= "Jaw" and not bones[name] then
 			st.knees = false
 		end
 	end

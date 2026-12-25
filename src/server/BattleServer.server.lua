@@ -2156,12 +2156,13 @@ end
 local lastLobbyAt = {}
 
 -- «Отмена» (в том числе выход из круга) считается отдельно: сразу за ней приходит выбор нового круга,
--- и общий лимит глотал бы одно из двух (отчёт dot 108)
+-- и общий лимит глотал бы одно из двух (отчёт dot 108). Заявку она снимает всегда, как бы часто ни шла:
+-- иначе вышедшего из круга унесло бы в матч (отчёт dot 296). Лимит только на ответ, когда снимать нечего
 local lastCancelAt = {}
 local function lobbyTooOften(player, action)
 	local now = os.clock()
 	if action == "cancel" then
-		if now - (lastCancelAt[player] or 0) < 0.3 then
+		if now - (lastCancelAt[player] or 0) < 0.3 and not queueIndex(player) then
 			return true
 		end
 		lastCancelAt[player] = now

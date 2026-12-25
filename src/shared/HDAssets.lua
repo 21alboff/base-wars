@@ -498,7 +498,7 @@ return {
 	["Arena_Arms_7"] = { id = 88943648748768, yaw = 180 },
 	["Arena_Arms_8"] = { id = 86649106151283, yaw = 180 },
 	["Arena_Arms_9"] = { id = 86935140074358, yaw = 180 },
-	["Creep_Boar"] = { id = 125988212703519 },
+	["Creep_Boar"] = { id = 131213244304562 },
 	["Creep_Golem"] = { id = 109628064725041 },
 	["Creep_Troll"] = { id = 108204915590280 },
 	["Creep_Wolf"] = { id = 136645147548009 },

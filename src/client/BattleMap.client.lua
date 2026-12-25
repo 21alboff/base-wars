@@ -621,12 +621,17 @@ local function drawBig()
 end
 
 local function setBig(open)
-	bigOpen = open and inMatch
+	bigOpen = open and inMatch and not player:GetAttribute("ArmyCards") -- карта закрыла бы выбор армии, а у него идёт срок
 	bigGui.Enabled = bigOpen
 	if bigOpen then
 		drawBig()
 	end
 end
+player:GetAttributeChangedSignal("ArmyCards"):Connect(function()
+	if bigOpen and player:GetAttribute("ArmyCards") then
+		setBig(false)
+	end
+end)
 strip.button.Activated:Connect(function()
 	setBig(not bigOpen)
 end)
