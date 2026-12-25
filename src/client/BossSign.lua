@@ -6,6 +6,8 @@
 -- step — сколько долей на букву (число или по строкам, обычно 0.5), swing — слабые восьмые свингуют, sag — с какой секунды буквы оплывают, out — когда гаснут, at { x, y, z } — середина надписи от места босса,
 -- height — высота буквы первой строки в стадах, tilt — наклон в градусах.
 
+local ContentProvider = game:GetService("ContentProvider")
+
 local Sign = {}
 local sin, exp, abs, max, clamp = math.sin, math.exp, math.abs, math.max, math.clamp
 
@@ -159,8 +161,31 @@ function Sign.new(spec, art, lang, stage, k, parent)
 	return s
 end
 
+-- Качает обе картинки: буквы (она одна на все) и подложку. Ждёт, вызывать через task.spawn.
+-- По ответу PreloadAsync, а не по IsLoaded: у спрятанной картинки IsLoaded остаётся false (проверка в Studio 26.12)
+function Sign.load(s, try)
+	try = try or 1
+	local images, good = { s.back, s.letters[1][1] }, {}
+	pcall(function()
+		ContentProvider:PreloadAsync(images, function(content, status)
+			good[string.match(tostring(content), "(%d+)%D*$") or ""] = status == Enum.AssetFetchStatus.Success
+		end)
+	end)
+	local all = true
+	for _, l in ipairs(images) do
+		if not good[string.match(l.Image, "(%d+)%D*$") or "-"] then -- движок порой сообщает о неудаче, которой не было
+			local asked, status = pcall(ContentProvider.GetAssetFetchStatus, ContentProvider, l.Image)
+			all = all and asked and status == Enum.AssetFetchStatus.Success
+		end
+	end
+	s.ready = all
+	if not all and not s.gone and try < 4 then
+		task.delay(try, Sign.load, s, try + 1)
+	end
+end
+
 function Sign.loaded(s)
-	return s.letters[1] ~= nil and s.letters[1][1].IsLoaded
+	return s.ready == true
 end
 
 function Sign.step(s, t, calm)
@@ -182,6 +207,7 @@ function Sign.step(s, t, calm)
 end
 
 function Sign.destroy(s)
+	s.gone = true
 	for _, p in ipairs(s.parts) do
 		p:Destroy()
 	end
