@@ -268,6 +268,14 @@ local function nearestCharacter(pos)
 	return best
 end
 
+-- То же раз за обновление существа: поворот, поза и шея спрашивают об одном
+local function heroNear(st)
+	if st.heroAt == nil or st.heroAt ~= st.lastAt then
+		st.heroAt, st.hero = st.lastAt or 0, nearestCharacter(st.root.Position)
+	end
+	return st.hero
+end
+
 ------------------------------------------------------------------
 -- Куда существо развёрнуто на экране
 ------------------------------------------------------------------
@@ -286,7 +294,7 @@ local function face(st, srv, dt)
 	local want, stiff = math.atan2(-look.X, -look.Z), st.giant and 9 or 15
 	local turn = 40 -- предел скорости поворота, рад/с
 	if not st.giant and not st.boar then
-		local hero = nearestCharacter(cf.Position)
+		local hero = heroNear(st)
 		local d = hero and hero.Position - cf.Position
 		local far = d and Vector3.new(d.X, 0, d.Z).Magnitude or math.huge
 		st.near = far < FACE_FAR
@@ -319,7 +327,7 @@ local function face(st, srv, dt)
 		-- кабан и великан пятятся от героя, не показывая спину; замах и удар смотрят туда, куда бьёт сервер
 		local sAt, dash = attr(st.model, "StrikeAt"), attr(st.model, "DashUntil") or 0
 		local hero = srv - (sAt or 0) > 0.8 and srv > dash + (st.boar and 0.6 or 0.9)
-			and (attr(st.model, "StunUntil") or 0) < srv and nearestCharacter(cf.Position)
+			and (attr(st.model, "StunUntil") or 0) < srv and heroNear(st)
 		local d = hero and hero.Position - cf.Position
 		if d and Vector3.new(d.X, 0, d.Z).Magnitude < (st.boar and 20 or 14) then
 			local to = math.atan2(-d.X, -d.Z)
@@ -353,7 +361,7 @@ local function face(st, srv, dt)
 		st.yaw = wrapped(st.yaw)
 	end
 	if st.boar then
-		local hero = nearestCharacter(cf.Position)
+		local hero = heroNear(st)
 		st.near = hero ~= nil and not st.dashing and srv - (attr(st.model, "DashUntil") or 0) > 0.9
 	end
 	st.view = CFrame.new(cf.Position) * CFrame.Angles(0, st.yaw, 0)
@@ -364,7 +372,7 @@ end
 ------------------------------------------------------------------
 -- сами движения — в BeastPose
 local function poseBeast(st, now, srv, dt)
-	local ch, yaw = nearestCharacter(st.root.Position), nil
+	local ch, yaw = heroNear(st), nil
 	if ch then
 		local d = st.view:VectorToObjectSpace(ch.Position - st.root.Position)
 		yaw = math.atan2(-d.X, -d.Z)
@@ -386,7 +394,7 @@ local function poseGiant(st, now, srv, dt)
 	local breath = sin(now * 1.3 + st.seed)
 	-- герой рядом: великан не стоит истуканом, а переминается, поводит плечами и примеривается к удару
 	local busy = attr(m, "WindupAt") or srv - (attr(m, "StrikeAt") or 0) < 1 or (attr(m, "ExposedUntil") or 0) > srv or (attr(m, "StunUntil") or 0) > srv
-	st.guard = (st.guard or 0) + ((not busy and nearestCharacter(st.root.Position) and 1 or 0) - (st.guard or 0)) * min(1, dt * 5)
+	st.guard = (st.guard or 0) + ((not busy and heroNear(st) and 1 or 0) - (st.guard or 0)) * min(1, dt * 5)
 	local g, sway, beat = st.guard, sin(now * 2.3 + st.seed), max(0, sin(now * 4.6 + st.seed * 2))
 	B[1] += sway * 0.22 * g * idle
 	B[2] -= (0.12 + 0.10 * beat) * g
@@ -411,7 +419,7 @@ local function poseGiant(st, now, srv, dt)
 	AL[6] -= (0.08 + breath * 0.04) * idle
 	AR[6] += (0.08 + breath * 0.04) * idle
 	if idle > 0.3 then
-		local ch = nearestCharacter(st.root.Position)
+		local ch = heroNear(st)
 		local d = ch and st.view:VectorToObjectSpace(ch.Position - st.root.Position)
 		local yaw = d and math.atan2(-d.X, -d.Z) or sin(now * 0.3 + st.seed) * 0.35
 		st.look += (clamp(yaw, -0.6, 0.6) - st.look) * min(1, dt * 2)
