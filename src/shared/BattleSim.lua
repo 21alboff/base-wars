@@ -406,24 +406,14 @@ function BattleSim.new(Config)
 			d *= 1 + (m.rng() * 2 - 1) * spread
 		end
 
-		-- Цитадель не падает за пару ударов (уровень армии, знамёна и берсерк перемножаются): первые seconds секунд штурма
-		-- бойцы вместе снимают не больше растущей доли прочности, дальше бьют в полную силу. Не били rest секунд — штурм новый.
+		-- Цитадель не падает за пару ударов (уровень армии, знамёна и берсерк перемножаются): общий запас урона бойцов
+		-- не больше burst её прочности, пополняется так, что с целой до нуля проходит не меньше seconds секунд
 		local F = Config.Army and Config.Army.citadelFall
 		if F and target.btype == "Citadel" and attacker.kind == "unit" then
-			if not target.siegeAt or now - target.siegeHit > F.rest then
-				target.siegeAt, target.siegeTaken = now, 0
-			end
-			target.siegeHit = now
-			local part = (now - target.siegeAt) / F.seconds
-			if part < 1 then
-				d = math.clamp((F.burst + (1 - F.burst) * part) * target.maxHp - target.siegeTaken, 0, d)
-			end
-			target.siegeTaken += d
-			-- удар, который добил бы её с прочности выше половины, сначала вызывает Последний рубеж
-			local half = target.maxHp * Config.LastStandThreshold
-			if not m.lastStandUsed[target.side] and target.hp >= half and d >= target.hp then
-				d = target.hp - half + 1
-			end
+			local since = now - (target.siegeAt or now)
+			local room = math.min(F.burst, (target.siegeRoom or F.burst) + since * (1 - F.burst) / F.seconds)
+			d = math.min(d, room * target.maxHp)
+			target.siegeRoom, target.siegeAt = room - d / target.maxHp, now
 		end
 
 		target.hp -= d

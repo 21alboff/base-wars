@@ -341,10 +341,9 @@ do
 	end
 	check(c.hp <= 0, "Цитадель всё же падает")
 	check(first and t - first >= F.seconds - 0.3, string.format("Цитадель падает не быстрее %d с (%.1f)", F.seconds, t - (first or t)))
-	check(worst <= 0.2, -- запас копится между ударами
-		 string.format("один миг не сносит Цитадель (%.2f)", worst))
+	check(worst <= F.burst + 0.001, string.format("один миг не сносит Цитадель (%.2f)", worst))
 
-	-- поцарапали и ушли: через rest секунд предел действует заново
+	-- слабый отряд царапал Цитадель, потом подошла сильная волна: защита действует и тогда
 	local m2 = newMatch()
 	local c2 = m2.citadel[2]
 	Sim.spawnWave(m2, 1, Army.wave(Army.newState(), 1), 1, 16)
@@ -374,16 +373,22 @@ do
 		end
 	end
 	check(hitOnce(1) > 0, "царапина прошла")
-	m2.now += F.seconds + F.rest + 5
-	check(hitOnce(1e6) <= F.burst + 0.001, "новый штурм снова под пределом")
-	-- предел снят, а Цитадель ещё цела: добивающий удар сначала вызывает Последний рубеж
-	c2.siegeAt, c2.siegeHit = m2.now - F.seconds - 1, m2.now
-	local stands = 0
-	m2.onLastStand = function()
-		stands += 1
+	for _ = 1, 10 do
+		hitOnce(1)
+		m2.now += 1
 	end
-	hitOnce(1e6)
-	check(stands == 1 and c2.hp > 0 and c2.hp < c2.maxHp / 2, "смертельный удар сначала вызывает Последний рубеж")
+	local stands, from, blow = 0, m2.now, 0
+	m2.onLastStand = function()
+		stands += c2.hp > 0 and 1 or 0
+	end
+	for _ = 1, 60 do
+		if c2.hp > 0 then
+			blow = math.max(blow, hitOnce(1e6))
+		end
+	end
+	check(c2.hp <= 0 and m2.now - from >= F.seconds - 1.5, string.format("после царапин Цитадель падает не быстрее (%.1f с)", m2.now - from))
+	check(blow <= F.burst + 0.001, "после царапин удар не снимает больше burst")
+	check(stands == 1, "Последний рубеж срабатывает до падения")
 end
 
 if failed == 0 then
