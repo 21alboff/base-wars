@@ -1317,6 +1317,13 @@ local function playMatch(m)
 			if w == 1 and turn > 1 and m.botDifficulty ~= "tutorial" then
 				adviseBehind(m)
 			end
+			if Sim.crumbles(turn) then
+				if w == 1 then
+					setMessage(m, "Цитадели рушатся! Первой падёт та, у которой разрушено больше башен.")
+				end
+				Sim.crumble(m, turn)
+				m.dirty = true
+			end
 			sendState(m)
 			runFor(m, Config.Army.waveEvery)
 		end

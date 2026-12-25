@@ -261,6 +261,7 @@ function BotMatch.play(opts)
 				Sim.spawnWave(m, side, Army.wave(armies[side], waveIndex), Army.multiplier(armies[side]), A.maxAlivePerLane, Army.siegeMult(armies[side]))
 				Sim.hornWave(m, side)
 			end
+			Sim.crumble(m, turn)
 			for _ = 1, A.waveEvery / dt do
 				tick()
 				if m.winner then

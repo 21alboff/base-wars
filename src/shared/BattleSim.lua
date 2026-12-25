@@ -1073,6 +1073,32 @@ function BattleSim.new(Config)
 		return hp, maxHp
 	end
 
+	-- Идёт ли ход, в котором Цитадели рушатся сами (Config.Army.crumbleTurn)
+	function Sim.crumbles(turn)
+		local from = Config.Army and Config.Army.crumbleTurn
+		return from ~= nil and turn >= from
+	end
+
+	-- С каждой волной поздних ходов обе Цитадели теряют прочность, быстрее у той стороны, у которой разрушено больше.
+	-- Потери считаются до ударов, поэтому стороны равны: пали обе разом — ничья.
+	function Sim.crumble(m, turn)
+		if m.winner or not Sim.crumbles(turn) then
+			return
+		end
+		local A = Config.Army
+		local loss = {}
+		for side = 1, 2 do
+			local c = m.citadel[side]
+			local hp, maxHp = Sim.buildingHp(m, side)
+			local rest = maxHp - c.maxHp -- всё, кроме Цитадели
+			local broken = rest > 0 and 1 - (hp - math.max(c.hp, 0)) / rest or 0
+			loss[side] = c.maxHp * A.crumble * (1 + A.crumbleWorst * broken)
+		end
+		for side = 1, 2 do
+			Sim.hurt(m, m.citadel[side], loss[side])
+		end
+	end
+
 	-- Если Цитадели устояли до последнего хода (предел или страховка), побеждает тот, у кого осталось больше прочности построек.
 	function Sim.decideWinner(m)
 		if not m.winner then

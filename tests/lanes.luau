@@ -279,6 +279,27 @@ do
 	check(e.x == before and Sim.inCastle(1, e.x, e.z), "толчок не переносит бойца через стену")
 end
 
+-- Поздние ходы: Цитадели рушатся сами, быстрее у того, у кого разрушено больше
+do
+	local A = Config.Army
+	local m = Sim.newMatch()
+	Sim.buildBases(m)
+	local c1, c2 = m.citadel[1], m.citadel[2]
+	Sim.crumble(m, A.crumbleTurn - 1)
+	check(c1.hp == c1.maxHp, "до хода crumbleTurn Цитадели стоят")
+	Sim.crumble(m, A.crumbleTurn)
+	check(math.abs(c1.hp - c1.maxHp * (1 - A.crumble)) < 0.01 and c1.hp == c2.hp, "равные стороны теряют поровну")
+	for _, t in ipairs(m.towers[2][1]) do
+		Sim.hurt(m, t, 1e9)
+	end
+	local a, b = c1.hp, c2.hp
+	Sim.crumble(m, A.crumbleTurn)
+	check(b - c2.hp > (a - c1.hp) * 1.2, "без башен Цитадель рушится быстрее")
+	c1.hp, c2.hp = 1, 1
+	Sim.crumble(m, A.crumbleTurn)
+	check(m.winner == 0, "пали обе разом — ничья")
+end
+
 if failed == 0 then
 	print("защита линий и Рог в порядке")
 else
