@@ -4,7 +4,7 @@
 у всех зверей и всадников трёх обликов. Без --meshes проверяет опорные точки. С --meshes ставит в те же позы сами
 модели и меряет их вершины (тело без оружия и накладок). Нужен luau (в PATH или LUAU=...).
 """
-import os, subprocess, sys, tempfile
+import os, re, subprocess, sys, tempfile
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 LUAU = os.environ.get("LUAU", "luau")
@@ -87,6 +87,11 @@ def frames():
 
 def main():
     rows, bad = frames(), 0
+    # туша конницы лежит не меньше полсекунды, даже когда падение ждёт прилёта стрелы (до 0.35 с)
+    corpse = float(re.search(r"corpseTime = \{ Cavalry = ([\d.]+)", read("src/shared/Config.lua"))[1])
+    fall = float(re.search(r"Animator\.DeathTime = ([\d.]+)", read("src/shared/UnitAnimator.lua"))[1])
+    if corpse < 0.35 + fall + 0.5:
+        sys.exit("ОШИБКА: туша конницы исчезает раньше, чем успевает полежать")
     worst = {}
     for kind, look, h, scene, before, after, *_ in rows:
         k = (kind, look, scene)
