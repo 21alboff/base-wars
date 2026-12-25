@@ -309,7 +309,7 @@ do
 	end
 end
 
--- Цитадель падает на глазах: сколько бы ни били бойцы, с целой до нуля не быстрее 1 / rate секунд
+-- Цитадель падает на глазах: сколько бы ни били бойцы, с целой до нуля не быстрее citadelFall.seconds
 do
 	local F = Config.Army.citadelFall
 	local m = newMatch()
@@ -340,8 +340,50 @@ do
 		end
 	end
 	check(c.hp <= 0, "Цитадель всё же падает")
-	check(first and t - first >= (1 - F.burst) / F.rate - 0.5, string.format("Цитадель падает не быстрее 20 с (%.1f)", t - (first or t)))
-	check(worst <= F.burst + 0.001, "один миг не снимает больше burst")
+	check(first and t - first >= F.seconds - 0.3, string.format("Цитадель падает не быстрее %d с (%.1f)", F.seconds, t - (first or t)))
+	check(worst <= 0.2, -- запас копится между ударами
+		 string.format("один миг не сносит Цитадель (%.2f)", worst))
+
+	-- поцарапали и ушли: через rest секунд предел действует заново
+	local m2 = newMatch()
+	local c2 = m2.citadel[2]
+	Sim.spawnWave(m2, 1, Army.wave(Army.newState(), 1), 1, 16)
+	local u = liveUnits(m2, 1, 2)[1]
+	m2.units = { u }
+	for lane = 1, 3 do
+		for _, tw in ipairs(m2.towers[2][lane]) do
+			Sim.hurt(m2, tw, 1e9)
+		end
+	end
+	u.x, u.z = c2.x - c2.size[1] / 2 - 2, c2.z
+	local function hitOnce(dmg)
+		local was = c2.hp
+		u.dmg = dmg
+		for _ = 1, 100 do
+			u.hp = u.maxHp
+			Sim.step(m2, 0.1)
+			if c2.hp < was then
+				break
+			end
+		end
+		return (was - c2.hp) / c2.maxHp
+	end
+	for _, b in ipairs(m2.buildings) do
+		if b.side == 2 and b ~= c2 and b.hp > 0 then
+			Sim.hurt(m2, b, 1e9)
+		end
+	end
+	check(hitOnce(1) > 0, "царапина прошла")
+	m2.now += F.seconds + F.rest + 5
+	check(hitOnce(1e6) <= F.burst + 0.001, "новый штурм снова под пределом")
+	-- предел снят, а Цитадель ещё цела: добивающий удар сначала вызывает Последний рубеж
+	c2.siegeAt, c2.siegeHit = m2.now - F.seconds - 1, m2.now
+	local stands = 0
+	m2.onLastStand = function()
+		stands += 1
+	end
+	hitOnce(1e6)
+	check(stands == 1 and c2.hp > 0 and c2.hp < c2.maxHp / 2, "смертельный удар сначала вызывает Последний рубеж")
 end
 
 if failed == 0 then
