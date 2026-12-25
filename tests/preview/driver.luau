@@ -4332,7 +4332,8 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		if second > (short == "s" and 4.4 or 13) and short ~= "l" and short ~= "c" and short ~= "n" and short ~= "k" then
 			for _, m in ipairs(c:GetChildren()) do
 				local neck = m:GetAttribute("TrialMonster") and m:FindFirstChild("Head"):FindFirstChild("Head")
-				check("в бою существо оживает: " .. m.Name, not m:GetAttribute("TrialMonster") or not neck or (neck.Transform and neck.Transform ~= CFrame.identity))
+				check("в бою существо оживает: " .. m.Name, not m:GetAttribute("TrialMonster") or Bosses.byClips(m:GetAttribute("Look")) -- боссов с клипами ведёт BossLife, их проверяет tests/bossclips.py
+					or neck.Transform and neck.Transform ~= CFrame.identity)
 				table.remove(checks)
 			end
 		end
@@ -4387,7 +4388,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 				local Sh = require("CreepShapes")[name]
 				local s = d.Size.Y / Sh.size[2]
 				local toMesh = CFrame.new(-Sh.center[1] * s, -Sh.center[2] * s, -Sh.center[3] * s)
-				local look = ({ Creep_Boar = "boar", Creep_Golem = "golem", Creep_Troll = "troll", Boss_Minotaur = "minotaur" })[name] or "wolf"
+				local look = ({ Creep_Boar = "boar", Creep_Golem = "golem", Creep_Troll = "troll", Boss_Minotaur = "minotaur", Boss_Robot = "robot" })[name] or "wolf"
 				local joints = Bosses.joints(look, s)
 				local beast = look == "wolf" or look == "boar"
 				local sk
@@ -4744,7 +4745,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			t = boar.windupUntil + 0.01
 			M.think(boar, t, { hero("a", 6) }, api)
 			local kept = boar.dashUntil ~= nil and boar.telegraph ~= nil
-			M.think(boar, boar.dashUntil + 0.11, { hero("a", 60) }, api)
+			M.think(boar, boar.dashUntil + 0.2, { hero("a", 60) }, api)
 			do -- герой стоит в полосе: урон приходит при касании, отбрасывает вперёд по ходу разбега
 				local worst, back = 0, 0
 				for far = 6, 17, 1.5 do
@@ -4790,7 +4791,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 					M.think(b, at + 0.1, { hero("a", 6) }, reply)
 					M.think(b, at + 0.2, { hero("a", 6) }, reply)
 					local touched = next(b.dashHit) ~= nil
-					at = b.dashUntil + 0.11
+					at = b.dashUntil + 0.2 -- разбег кончается позже на HeroCombat.DASH_SEEN
 					M.think(b, at, { hero("a", 6) }, reply)
 					local long = b.stunUntil - at
 					M.destroy(b)
