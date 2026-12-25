@@ -114,19 +114,25 @@ local function askFriend(other)
 	end)
 end
 
--- Штатное окно Roblox «Пригласить друзей в игру»: придут прямо на этот сервер
-local function inviteToGame()
+-- Штатное окно Roblox «Пригласить друзей в игру»: придут прямо на этот сервер.
+-- onFail — Roblox не разрешил или не ответил: иначе кнопка молчит (отчёт dot 279)
+local function inviteToGame(onFail)
 	task.spawn(function()
 		local ok, can = pcall(function()
 			return SocialService:CanSendGameInviteAsync(player)
 		end)
 		if ok and can then
-			pcall(function()
+			ok = pcall(function()
 				SocialService:PromptGameInvite(player)
 			end)
 		end
+		if not (ok and can) then
+			onFail()
+		end
 	end)
 end
+
+local INVITE_GAME = "Позвать друга в игру"
 
 function Friends.new(opts)
 	local self = setmetatable({}, Friends)
@@ -164,7 +170,14 @@ function Friends.new(opts)
 	self.leaveParty = button(panel, "LeaveParty", "Выйти из группы", RED, function()
 		self.fire("leaveParty")
 	end)
-	self.inviteGame = button(panel, "InviteGame", "Позвать друга в игру", BLUE, inviteToGame)
+	self.inviteGame = button(panel, "InviteGame", INVITE_GAME, BLUE, function()
+		inviteToGame(function()
+			self.inviteGame.Text = "Сейчас позвать нельзя"
+			task.delay(4, function()
+				self.inviteGame.Text = INVITE_GAME
+			end)
+		end)
+	end)
 	self.list = make("ScrollingFrame", {
 		Name = "People",
 		BackgroundTransparency = 1,
