@@ -251,7 +251,7 @@ do
 	check(POPPED[model], "робот не лопнул")
 end
 
--- Выход робота: сценка с подмигиванием, к бою возвращается в стойку, под пол не уходит
+-- Выход робота: катится шаром, встаёт ровно, подмигивает, к бою возвращается в стойку, под пол не уходит
 do
 	local Puppet, Bosses, Acts = require("BossPuppet"), require("Bosses"), require("BossActs")
 	local rest, style, act, T = DATA.robot.rest, Styles.robot, Acts.Looks.robot, Bosses.Full
@@ -261,7 +261,8 @@ do
 	end
 	local rig, pup = { look = "robot", scale = 1, height = 5.6 }, { actor = Clips.actor("robot", bones), height = 5.6 }
 	local shout = T.roar[1] + (T.roar[2] - T.roar[1]) * 0.36
-	local last, slide, wink = nil, 0, false
+	local last, wink, rolled, flat = nil, false, 0, false
+	pup.ground, pup.away = CFrame.new(), 0
 	for f = 0, math.floor((T.length - T.walk[1]) * 60) do
 		local t = T.walk[1] + f / 60
 		local a = math.clamp((t - T.walk[1]) / (T.walk[2] - T.walk[1]), 0, 1)
@@ -269,16 +270,20 @@ do
 		local at, _, roles = Acts.at(act, t - T.act[1], T.act[2] - T.act[1], true)
 		local info = { a = a, speed = math.abs(away - (last or away)) * 60, role = roles and roles[1], t = at, shout = t - shout, left = T.length - t, now = t, dt = 1 / 60 }
 		last = away
+		pup.away, pup.ground = away, CFrame.new(0, 0, away)
+		local was = (bones.Body[1].Transform or CFrame.identity).UpVector
 		Puppet.step(pup, style, info, function() end)
 		if not seen[pup.shown] then
 			seen[pup.shown] = true
 			table.insert(order, pup.shown)
 		end
-		if a > 0.05 and a < 0.85 then
-			slide = math.max(slide, info.speed / style.pace)
+		local tilt = bones.Body[1].Transform.UpVector
+		if pup.shown == "Roll" then
+			rolled += math.deg(math.acos(math.clamp(was:Dot(tilt), -1, 1)))
+			flat = tilt.Y > 0.98
 		end
 		local lid = Clips.at("robot", "FaceWinkL", "LidLT", 0.4)
-		wink = wink or (bones.LidLT[1].Transform.LookVector - lid.LookVector).Magnitude < 0.1
+		wink = wink or pup.shown == "Unpack" and at and at > 4 and (bones.LidLT[1].Transform.LookVector - lid.LookVector).Magnitude < 0.1
 		local function place(name)
 			local r = rest[name]
 			local p = CFrame.new(r[2], r[3], r[4])
@@ -288,9 +293,10 @@ do
 			check((place(name) * Vector3.new(r[2], r[3], r[4])).Y > -0.3, name .. " под полом, " .. pup.shown)
 		end
 	end
+	check(flat and rolled > 540, "не докатился ровно")
 	check(wink, "в сценке не подмигнул")
 	check(pup.shown == style.idle, "робот к бою не вернулся в стойку")
-	print("показ робота: " .. table.concat(order, " ") .. string.format(", ноги отстают до %.1f раза", slide / style.hurry))
+	print("показ робота: " .. table.concat(order, " ") .. string.format(", прокатился на %.1f оборота", rolled / 360))
 end
 
 -- Выход из ворот: бежит, переходит на шаг, сценка, рёв. Ноги идут с той же скоростью, что и тело, позы не скачут
