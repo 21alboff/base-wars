@@ -861,6 +861,7 @@ local function messageOpen()
 end
 layoutHeader = function()
 	placeLeave()
+	header:SetAttribute("Open", compact and headerOpen and inMatch or nil) -- телефон: подсказки урока ждут, пока её свернут
 	for i, icon in ipairs(headerIcons) do
 		icon.Visible = not compact and icon.Image ~= "" and (i < 3 or messageOpen())
 	end
