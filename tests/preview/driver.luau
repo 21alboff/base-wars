@@ -4247,7 +4247,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			onPad(hall)
 			deliver()
 			check("окно платформы: " .. (short == "g" and "не старший ждёт, видна общая сила" or "без группы силы не сравнивает"),
-				(string.find(w.Power.Text, "Здоровье босса ×4") ~= nil) == (short == "g") and w.Wait.Visible == (short == "g"))
+				(string.find(w.Power.Text, "Здоровье босса ×2,8") ~= nil) == (short == "g") and w.Wait.Visible == (short == "g"))
 			check("окно платформы: старший видит кнопки под палец", short == "g" or w.Visible and w.Start.Visible and w.Size4.Visible and w.Friends.Visible
 				and w.Start.Size.Y.Offset >= 44 and w.Size1.Size.X.Offset >= 44 and w.Size.Y.Offset <= 180 and not w.Wait.Visible)
 			for _, o in ipairs(w:GetChildren()) do
@@ -5113,7 +5113,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		check("платформа снова свободна, Гена остался внизу", of(G, "State").run == nil and Trials.isInside(G))
 		local golem = beasts()[1]
 		local gh = golem:FindFirstChildOfClass("Humanoid")
-		check("здоровье босса ×3", math.abs(gh.MaxHealth - 3 * Rules.packHp(5)[1]) < 0.01)
+		check("здоровье босса на троих ×2,2", math.abs(gh.MaxHealth - 2.2 * Rules.packHp(5)[1]) < 0.01)
 		check("бьют с силой самого слабого", run.weakest == "Вера" and math.abs(run.damage - math.floor(Rules.weaponDamage(3) * Rules.levelShare(3, 5) + 0.5)) <= 0)
 		Request:__fire(A, "skip")
 		Request:__fire(B, "skip")
