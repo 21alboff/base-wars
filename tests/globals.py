@@ -25,6 +25,8 @@ def main():
     r = subprocess.run([ANALYZE, *files], capture_output=True, text=True, errors="replace")
     out = r.stdout + r.stderr
     names = re.findall(r"^(.*?)\((\d+),\d+\): \w+: Unknown global '([^']+)'", out, re.M)
+    if r.returncode != 0 and not re.search(r"^.*?\(\d+,\d+\): \w+: ", out, re.M):  # упал сам анализатор, а не нашёл замечания
+        sys.exit("ОШИБКА: luau-analyze завершился с кодом %d и ничего не сообщил:\n%s" % (r.returncode, out[-800:]))
     if len(files) > 20 and sum(n in ROBLOX for _, _, n in names) < 1000:  # сменился вид отчёта — молчать нельзя
         sys.exit("ОШИБКА: luau-analyze ответил не так, как ожидали:\n" + out[-800:])
     bad = sorted({(os.path.relpath(f, ROOT), int(line), n) for f, line, n in names if n not in ROBLOX})
