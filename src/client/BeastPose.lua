@@ -702,6 +702,9 @@ function Beast.pose(st, now, srv, dt, want, yaw)
 	-- Дотягивается до бегущего (reachTo ставит CreepLife): тело и лапы сдвигаются вместе
 	local reach = st.reachTo or 0
 	st.reach = (st.reach or 0) + (reach - (st.reach or 0)) * min(1, dt * (reach > (st.reach or 0) and 22 or 7))
+	if st.leash then -- в лагере бросок и дотягивание вместе не уносят тело дальше этого от корня: меч меряют до него
+		st.reach = clamp(st.leash + B[3], 0, st.reach)
+	end
 	if st.reach > 0.02 then
 		B[3] -= st.reach
 		for _, p in pairs(paw) do

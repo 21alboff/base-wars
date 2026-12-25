@@ -285,6 +285,7 @@ end
 local FACE_FAR = 17 -- дальше волк бежит туда, куда бежит
 local REACH, REACH_FROM = 5, 5.5 -- дотягивание укуса и расстояние до героя, с которого достаёт и так
 local REACH_CAMP = 2 -- в лагере волк за бегущим в замахе не гонится, а меч сервер меряет до корня: далеко от него не отходит
+local LEASH = 3 -- и вместе с самим броском тело там не дальше этого от корня
 local AWAY = 10 -- быстрее этого после укуса уже убегает, а не пятится
 local AIM_AT, AIM_IN = 0.12, 0.25 -- за столько до укуса уже смотрит на героя и столько к нему доворачивает
 local FACE_LOCK = 0.26 -- в самом броске не доворачивает
@@ -354,7 +355,7 @@ local function face(st, srv, dt)
 		local d = hero and hero.Position - cf.Position - (st.slip or Vector3.zero)
 		local far = d and Vector3.new(d.X, 0, d.Z).Magnitude or math.huge
 		st.near = far < FACE_FAR
-		st.reachTo = 0
+		st.reachTo, st.leash = 0, not st.floorY and LEASH or nil
 		if st.near and far > 1.2 then
 			local wAt, sAt = attr(st.model, "WindupAt"), attr(st.model, "StrikeAt")
 			local since = sAt and srv - sAt or 9
