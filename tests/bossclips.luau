@@ -299,6 +299,114 @@ do
 	print("показ робота: " .. table.concat(order, " ") .. string.format(", прокатился на %.1f оборота", rolled / 360))
 end
 
+-- Выход могильщика: под песком, пока «идёт», сценка 1:1 со временем, свет держится за кости и не вылезает раньше рук
+do
+	local Puppet, Bosses, Acts = require("BossPuppet"), require("Bosses"), require("BossActs")
+	local style, act, T = Styles.gravedigger, Acts.Looks.gravedigger, Bosses.Own[2]
+	local drawn = { puffs = 0, chunks = 0 }
+	FX = setmetatable({ TEX = {}, n = function(n)
+		return n
+	end, isLite = function()
+		return false
+	end, rand = function(a, b)
+		return (a + b) / 2
+	end, after = function(_, f)
+		f()
+	end, puffs = function(o)
+		check(o.at.X == o.at.X and o.at.Magnitude < 40, "пыль далеко")
+		drawn.puffs += 1
+	end, chunks = function(o)
+		check(o.center.X == o.center.X and o.center.Magnitude < 40, "комья далеко")
+		drawn.chunks += 1
+	end, light = function() end }, { __index = function(_, k)
+		error("нет такой кисти: " .. tostring(k))
+	end })
+	local bones, order, seen = {}, {}, {}
+	for name in pairs(Clips.names("gravedigger")) do
+		bones[name] = { {}, CFrame.identity, CFrame.identity }
+	end
+	local rig = { look = "gravedigger", scale = 1, height = 5.5 }
+	local holder = Instance.new("Model")
+	local pup = { actor = Clips.actor("gravedigger", bones), height = 5.5, holder = holder, ground = CFrame.new(), away = 0 }
+	local shout = T.roar[1] + (T.roar[2] - T.roar[1]) * 0.36
+	local taped, high = 0, 0
+	for f = 0, math.floor((T.length - T.walk[1]) * 60) do
+		local t = T.walk[1] + f / 60
+		__NOW = t
+		local a = math.clamp((t - T.walk[1]) / (T.walk[2] - T.walk[1]), 0, 1)
+		check(Bosses.walk(rig, a) == 0, "могильщик не ходит от ворот")
+		local at, _, roles = Acts.at(act, t - T.act[1], T.act[2] - T.act[1], true)
+		Puppet.step(pup, style, { a = a, speed = 0, role = roles and roles[1], t = at, shout = t - shout, left = T.length - t, now = t, dt = 1 / 60 }, function() end)
+		if not seen[pup.shown] then
+			seen[pup.shown] = true
+			table.insert(order, pup.shown)
+		end
+		local kit, clip = pup.kit, t - T.act[1]
+		if clip > 0.05 and clip < 11.1 then
+			check(math.abs(pup.shownAt - clip) < 0.03, string.format("клип сбился на %.2f с: %.2f", clip, pup.shownAt))
+		end
+		if not kit then
+			check(f == 0, "нет света")
+			continue
+		elseif clip < 0 then
+			check(kit.lamp.CFrame.Y < 0 and kit.light.Brightness == 0 and kit.eyes[1].Transparency == 1, "свет до выхода")
+		end
+		if clip > 3 then
+			check(kit.lamp.CFrame.Y > 0 and kit.light.Brightness > 0.5, string.format("фонарь не горит на %.2f с", clip))
+			check(kit.lamp.CFrame.Position.Magnitude < 12, "фонарь улетел")
+		end
+		taped += kit.tape.Transparency == 0 and 1 / 60 or 0
+		if kit.tape.Transparency == 0 then
+			check(kit.tape.Size.Z < 6 and kit.tape.CFrame.Y > 3, "лента не в руках")
+		end
+		high = math.max(high, kit.flame.CFrame.Y)
+	end
+	check(table.concat(order, " ") == "GraveRise Idle RaiseBones", "порядок показа: " .. table.concat(order, " "))
+	check(math.abs(taped - 1.36) < 0.1 and high > 9 and high < 10.5, string.format("лента %.2f с, свеча на %.1f", taped, high))
+	check(drawn.chunks >= 12 and drawn.puffs > 20, "земля не летит")
+	check(pup.shown == style.idle, "к бою не вернулся в стойку")
+	print("показ могильщика: " .. table.concat(order, " "))
+
+	-- бой: на каждый приём свой клип, земля и яма рисуются, гибель гасит фонарь
+	local folder = Instance.new("Model")
+	local root = Instance.new("Part")
+	root.CFrame = CFrame.new(0, 5.5, 0)
+	local st = { model = folder, root = root, yaw = 0, height = 5.5, actor = Clips.actor("gravedigger", bones) }
+	folder:SetAttribute("Waking", 1)
+	style.also(st, __NOW, 1 / 60)
+	check(st.kit == nil, "свет на спрятанной модели")
+	folder:SetAttribute("Waking", nil)
+	local function run(name, from, seconds)
+		for i = 1, seconds * 60 do
+			__NOW += 1 / 60
+			st.actor:play(1, name, from + i / 60, 0.1)
+			style.also(st, __NOW, 1 / 60)
+			st.actor:step(1 / 60)
+		end
+	end
+	run("Idle", 0, 1)
+	check(st.kit.light.Brightness > 2 and st.kit.eyes[1].Transparency == 0, "в бою темно")
+	folder:SetAttribute("PitSpot", Vector3.new(0, 0.15, -12))
+	for move, m in pairs(style.moves) do
+		drawn.chunks = 0
+		folder:SetAttribute("Move", move)
+		folder:SetAttribute("WindupAt", __NOW)
+		run(m.clip, 0, m.strike)
+		folder:SetAttribute("WindupAt", nil)
+		folder:SetAttribute("StrikeAt", __NOW)
+		if move == "pit" then
+			folder:SetAttribute("PitAt", __NOW)
+		end
+		run(m.clip, m.strike, 0.5)
+		check(move == "slap" or drawn.chunks >= 5, "земля не летит: " .. move)
+	end
+	folder:SetAttribute("RoarAt", __NOW)
+	run("RaiseBones", 0, 2)
+	folder:SetAttribute("DieAt", __NOW)
+	run("Death", 0, 1.35)
+	check(st.kit.light.Brightness < 0.1 and st.kit.flame.Transparency == 1, "после гибели фонарь горит")
+end
+
 -- Выход из ворот: бежит, переходит на шаг, сценка, рёв. Ноги идут с той же скоростью, что и тело, позы не скачут
 do
 	local Puppet, Bosses, Acts = require("BossPuppet"), require("Bosses"), require("BossActs")

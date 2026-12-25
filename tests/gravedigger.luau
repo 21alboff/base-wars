@@ -1,0 +1,184 @@
+-- Полный бой могильщика и его скелетов шагами по 0,1 с. Собирает и запускает tests/gravedigger.py
+local Gravedigger, R, Rules = require("Gravedigger"), require("GravediggerRules"), require("TrialRules")
+local SPEC, BONES = Rules.Monsters.Gravedigger, Rules.Monsters.Bones
+local LEASH, STEP, MOVES = 45, 0.1, { "slap", "throw", "pit" }
+local FLAT = Vector3.new(1, 0, 1)
+
+local function check(ok, text)
+	if not ok then
+		error("ОШИБКА: " .. text, 0)
+	end
+end
+
+-- Формы зон и выбор приёма
+check(R.inSlap(-0.9, -8) and R.inSlap(1.9, -4) and not R.inSlap(2.5, -8) and not R.inSlap(-4.2, -8) and not R.inSlap(0, 3) and not R.inSlap(0, -13), "форма полосы")
+check(R.inThrow(0, -15) and R.inThrow(8, -13) and not R.inThrow(12, -8) and not R.inThrow(0, 5) and not R.inThrow(0, -17.5), "форма веера")
+check(R.inPit(2, 2, 0) and not R.inPit(3, 3, 0) and not R.inPit(0, 0, 2), "форма ямы")
+for _, dist in ipairs({ 4, 12, 16, 22 }) do
+	local last
+	for n = 1, 40 do
+		local move = R.pick(dist, n, last)
+		check(move ~= last or move == nil, "приём подряд на " .. dist)
+		last = move
+	end
+end
+check(R.pick(40, 1) == nil, "копает яму через всю арену")
+
+local function body(spec, folder, at, hp)
+	local root = Instance.new("Part")
+	root.CFrame = CFrame.new(at)
+	root.Parent = folder
+	local hum = { Health = hp, MaxHealth = hp, WalkSpeed = spec.speed }
+	local m = { spec = spec, root = root, hum = hum, folder = folder, floorY = 0, center = Vector3.zero, leash = LEASH, stunUntil = 0, attacks = 0, nextAttack = __NOW + 1, goal = at, log = {} }
+	m.model = { Parent = folder }
+	function hum:MoveTo(p)
+		m.goal = p
+	end
+	return m
+end
+local function walk(m)
+	if not m.windupUntil then
+		local d = (m.goal - m.root.Position) * FLAT
+		if d.Magnitude > 0.1 then
+			m.root.CFrame += d.Unit * math.min(d.Magnitude, m.hum.WalkSpeed * STEP)
+		end
+	end
+end
+
+-- how(hero, m, t) двигает героя; возвращает журнал боя
+local function fight(seconds, how, health)
+	local folder = Instance.new("Folder")
+	local m = body(SPEC, folder, Vector3.new(0, 5.5, 10), 1000)
+	m.hum.Health *= health or 1
+	local hero = { player = Instance.new("Folder"), root = { Position = Vector3.new(0, 3, -8) } }
+	local log = { hits = {}, moves = {}, falls = 0, far = 0, servants = {}, m = m, folder = folder, hero = hero }
+	local tools = {}
+	function tools.show(mm, name, value)
+		mm.log[name] = value
+	end
+	function tools.windup(mm, now, move, s)
+		mm.windupUntil = now + s
+		table.insert(log.moves, { move = move, at = now })
+	end
+	function tools.stopWindup(mm)
+		mm.windupUntil = nil
+	end
+	function tools.clear(mm)
+		if mm.telegraph then
+			mm.telegraph:Destroy()
+			mm.telegraph = nil
+		end
+	end
+	function tools.hit(mm, _, damage)
+		check(damage > 0 and damage < 40, "странный урон " .. damage)
+		table.insert(log.hits, { move = mm == m and mm.move or "bones", damage = damage })
+		return true
+	end
+	local api = { broadcast = function() end, damageHero = function(_, damage)
+		check(damage > 0 and damage < 20, "странный урон ямы")
+		log.falls += 1
+	end, summon = function(_, kind, at, hp)
+		check(kind == "Bones" and hp >= 1 and hp <= 60, "скелет не тот")
+		local s = body(BONES, folder, at + Vector3.new(0, 3, 0), hp)
+		table.insert(log.servants, s)
+		return s
+	end }
+	local t = 0
+	while t < seconds do
+		t += STEP
+		__NOW += STEP
+		how(hero, m, t, log)
+		walk(m)
+		log.far = math.max(log.far, (m.root.Position * FLAT).Magnitude)
+		local heroes = hero.gone and {} or { hero }
+		Gravedigger.think(m, __NOW, heroes, heroes[1], api, tools)
+		for _, s in ipairs(log.servants) do
+			walk(s)
+			if s.hum.Health > 0 then
+				Gravedigger.Bones.think(s, __NOW, heroes, heroes[1], api, tools)
+			end
+		end
+	end
+	return log
+end
+local function count(list, move)
+	local n = 0
+	for _, x in ipairs(list) do
+		n += x.move == move and 1 or 0
+	end
+	return n
+end
+
+-- 1. Стоит столбом: достают все приёмы, земля замедляет, яма держит
+local log = fight(60, function() end)
+for _, move in ipairs(MOVES) do
+	check(count(log.moves, move) >= 3, "мало приёмов " .. move)
+end
+check(count(log.hits, "slap") > 0 and count(log.hits, "throw") > 0 and log.falls > 0, "стоящего не достал")
+check(log.hero.player:GetAttribute("SlowMult") == R.SLOW and log.hero.player:GetAttribute("PitUntil") > 0 and log.m.log.FellAt, "нет замедления или ямы")
+print(string.format("стоит на месте: приёмов %d, попаданий %d, провалился %d", #log.moves, #log.hits, log.falls))
+
+-- 2. Уходит, как велит подсказка: шаг вбок от лопаты, из круга и от веера. Урона нет
+local function clever(hero, m)
+	local p = hero.root.Position
+	if m.windupUntil and m.windupUntil - __NOW < 0.7 then -- думает полсекунды и дольше, потом шаг
+		if m.move == "pit" then
+			local d = (p - m.pitAt) * FLAT
+			p = d.Magnitude < R.PIT_R + 1 and p + (d.Magnitude > 0.1 and d.Unit or Vector3.xAxis) * 16 * STEP or p
+		else
+			local side = (m.strikeAt.RightVector * FLAT).Unit
+			for _, pit in ipairs(m.pits or {}) do -- в сторону от открытой ямы
+				if side:Dot(pit.at - p) > 0 then
+					side = -side
+				end
+			end
+			p += side * 16 * STEP
+		end
+	elseif not m.windupUntil and ((p - m.root.Position) * FLAT).Magnitude > 9 then
+		local step = ((m.root.Position - p) * FLAT).Unit * 16 * STEP
+		for _, pit in ipairs(m.pits or {}) do
+			if ((p + step - pit.at) * FLAT).Magnitude < R.PIT_R + 0.8 then
+				step = Vector3.zero -- ждёт у края
+			end
+		end
+		p += step
+	end
+	hero.root.Position = p
+end
+local good = fight(90, clever)
+local wide = count(good.hits, "throw") -- вплотную от веера за 0,7 с не уйти: туда успевает только тот, кто шагнул сразу
+check(count(good.hits, "slap") == 0 and good.falls == 0, string.format("умелый герой получил: лопата %d, яма %d", count(good.hits, "slap"), good.falls))
+check(wide <= count(good.moves, "throw"), "веер попал дважды")
+check(good.far <= LEASH and #good.servants == 0 and not good.m.log.RoarAt, "вышел за край или скелеты раньше времени")
+print(string.format("уходит от ударов: приёмов %d, веером задело %d из %d", #good.moves, wide, count(good.moves, "throw")))
+
+-- 3. Половина здоровья: один раз встают два скелета, сперва вылезают, потом бьют; в арене
+local half = fight(40, function(hero, _, t)
+	hero.root.Position = t < 1 and Vector3.new(0, 3, 40) or hero.root.Position
+end, 0.45)
+check(#half.servants == R.BONES and half.m.log.RoarAt, "скелетов " .. #half.servants)
+check(count(half.hits, "bones") >= 3, "скелеты не бьют")
+for _, s in ipairs(half.servants) do
+	check((s.root.Position * FLAT).Magnitude <= LEASH + 1, "скелет за стеной")
+end
+
+-- 4. Герой пропал или могильщик пал: ни меток, ни ям, ни скелетов
+local gone = fight(60, function(hero, m, t)
+	hero.gone = hero.gone or t > 20 and m.windupUntil ~= nil
+end)
+check(gone.m.telegraph == nil and #(gone.m.pits or {}) == 0, "после ухода героя осталась опасность")
+local dead = fight(12, function() end, 0.4)
+if dead.m.telegraph then
+	dead.m.telegraph:Destroy()
+end
+Gravedigger.clear(dead.m)
+for _, s in ipairs(dead.servants) do
+	check(s.hum.Health == 0, "скелет пережил могильщика")
+	if s.telegraph then
+		s.telegraph:Destroy()
+	end
+end
+for _, c in ipairs(dead.folder:GetChildren()) do
+	check(c.Name ~= "BossMarks", "после гибели остались ямы")
+end
+print("бой могильщика: всё верно")

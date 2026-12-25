@@ -31,6 +31,7 @@ MODULES = {
     "Pirates": "src/shared/LightProfiles/Pirates.lua",
     "HypogeumLight": "src/shared/LightProfiles/Hypogeum.lua",
     "ArenaLight": "src/shared/LightProfiles/Arena.lua",
+    "ArenaNight": "src/shared/LightProfiles/ArenaNight.lua",
     "ArenaHub": "src/client/ArenaHub.client.lua",
     "ArenaGuide": "src/client/ArenaGuide.client.lua",
     "UiFit": "src/client/UiFit.lua",
@@ -176,6 +177,7 @@ MODULES = {
     "BossActs": "src/client/BossActs.lua",
     "BossClips": "src/client/BossClips.lua",
     "RobotFx": "src/client/RobotFx.lua",
+    "GravediggerFx": "src/client/GravediggerFx.lua",
     "BossStyles": "src/client/BossStyles.lua",
     "BossMaze": "src/client/BossMaze.lua",
     "BossPuppet": "src/client/BossPuppet.lua",
@@ -202,6 +204,8 @@ MODULES = {
     "Minotaur": "src/server/Trials/Minotaur.lua",
     "RobotRules": "src/shared/RobotRules.lua",
     "Robot": "src/server/Trials/Robot.lua",
+    "GravediggerRules": "src/shared/GravediggerRules.lua",
+    "Gravedigger": "src/server/Trials/Gravedigger.lua",
     "Monsters": "src/server/Trials/Monsters.lua",
 }
 if os.path.exists(os.path.join(ROOT, "tests/preview/hdreal.luau")):
@@ -316,7 +320,7 @@ def creep_mesh(line, src):
     _, name, scale, rest = line.split("|")
     rig = Rig(os.path.join(src, name, "model.glb"))
     if name.startswith("Boss_"):  # у боссов с клипами ноль модели на полу, а не в середине туловища
-        rig.P[:, 1] -= 5.6 if name == "Boss_Robot" else 8
+        rig.P[:, 1] -= {"Boss_Robot": 5.6, "Boss_Gravedigger": 5.5}.get(name, 8)
     rig.P = rig.P * float(scale)
     mats = {}
     for part in rest.split(";"):
@@ -533,7 +537,7 @@ def render(mesh, eye, target, path, fov=55, W=1500, H=950, sun=(0.45, 0.8, 0.35)
         inside = (w0 >= -1e-4) & (w1 >= -1e-4) & (w2 >= -1e-4)
         if not inside.any():
             continue
-        z = w0 * Z[i, 0] + w1 * Z[i, 1] + w2 * Z[i, 2]
+        z = 1 / np.maximum(w0 / Z[i, 0] + w1 / Z[i, 1] + w2 / Z[i, 2], 1e-6)  # глубина по экрану идёт не ровно: у большого пола иначе врёт
         zb = zbuf[y0:y1 + 1, x0:x1 + 1]
         m = inside & (z < zb)
         zb[m] = z[m]

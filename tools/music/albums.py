@@ -12,7 +12,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SR, PAUSE = 44100, 3
 NAMES = {"wolf": "BossWolf", "pair": "BossPair", "boar": "BossBoar", "pack": "BossPack", "golem": "BossGolem", "troll": "BossTroll",
          "boars": "BossBoars", "council": "BossCouncil", "funk": "BossFunk", "king": "BossKing",
-         "robot": "BossRobot", "maze": "BossMaze"}
+         "robot": "BossRobot", "maze": "BossMaze", "grave": "BossGrave"}
 
 
 def main(folder, send):
