@@ -34,7 +34,10 @@ end)
 local opened = setmetatable({}, { __mode = "k" }) -- модель ворот -> true, если подняли мы
 local tweens = setmetatable({}, { __mode = "k" })
 
+local movedAt = setmetatable({}, { __mode = "k" }) -- когда створка поехала в последний раз
+
 local function moveGate(model, root, open)
+	movedAt[model] = os.clock()
 	GateLift.stop(tweens[model])
 	tweens[model] = GateLift.play(model, open, TWEEN)
 	SoundBank.at(open and "DoorOpen" or "GateClose", root.Position)
@@ -60,6 +63,7 @@ local function update()
 						tweens[model] = nil
 					end
 					opened[model] = nil
+					movedAt[model] = nil
 				else
 					local want = opened[model] == true
 					if workspace:GetAttribute("GatesLocked") then
@@ -79,6 +83,8 @@ local function update()
 					if want ~= (opened[model] == true) then
 						opened[model] = want or nil
 						moveGate(model, root, want)
+					elseif movedAt[model] and os.clock() - movedAt[model] > TWEEN.Time + 0.2 then
+						GateLift.keep(model, want) -- секция подгрузилась позже остальных: иначе игрок упёрся бы в неё
 					end
 				end
 			end

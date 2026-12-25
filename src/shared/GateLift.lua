@@ -27,6 +27,16 @@ function GateLift.set(model, open)
 	end
 end
 
+-- Довести до места секции, которые стоят не там: часть створки могла подгрузиться уже после движения
+function GateLift.keep(model, open)
+	for _, s in ipairs(sections(model)) do
+		local cf = s.at:GetAttribute(open and "OpenCFrame" or "ClosedCFrame")
+		if s.part and cf and (s.part.Position - cf.Position).Magnitude > 0.05 then
+			s.part.CFrame = cf
+		end
+	end
+end
+
 -- Плавно открыть или закрыть. Возвращает список движений: их можно остановить через GateLift.stop.
 function GateLift.play(model, open, info)
 	local tweens = {}
