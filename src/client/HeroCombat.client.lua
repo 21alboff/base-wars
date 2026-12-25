@@ -41,10 +41,15 @@ local character, humanoid, root = nil, nil, nil
 local baseWalkSpeed = 16
 
 local function bindCharacter(c)
-	character = c
-	humanoid = c:WaitForChild("Humanoid")
-	root = c:WaitForChild("HumanoidRootPart")
-	baseWalkSpeed = humanoid.WalkSpeed
+	-- ждём части в стороне и пишем все ссылки разом: пока ждали, герой мог возродиться,
+	-- и опоздавший старый вызов перезаписал бы нового — тот не смог бы бить до следующей жизни
+	local hum = c:WaitForChild("Humanoid")
+	local body = c:WaitForChild("HumanoidRootPart")
+	if player.Character ~= c then
+		return
+	end
+	character, humanoid, root = c, hum, body
+	baseWalkSpeed = hum.WalkSpeed
 end
 
 player.CharacterAdded:Connect(bindCharacter)

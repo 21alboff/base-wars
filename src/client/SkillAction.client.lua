@@ -870,12 +870,9 @@ local function onSkillPart(obj)
 	end
 end
 task.spawn(function()
-	local fx = workspace:WaitForChild("SkillFx", 60)
-	if fx then
-		fx.ChildAdded:Connect(function(obj)
-			task.defer(onSkillPart, obj)
-		end)
-	end
+	workspace:WaitForChild("SkillFx").ChildAdded:Connect(function(obj)
+		task.defer(onSkillPart, obj)
+	end)
 end)
 
 -- Чёрная метка: на кого упала, узнаём из события попаданий (она же перескакивает после убийства)

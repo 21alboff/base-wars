@@ -1107,11 +1107,6 @@ for _, m in ipairs(CollectionService:GetTagged("TrialCreep")) do
 	task.spawn(track, m)
 end
 
-local folder = workspace:WaitForChild("Creeps", 120)
-if not folder then
-	return
-end
--- папку кэмпов сервер пересоздаёт редко, но на всякий случай следим и за заменой
 local function watch(f)
 	for _, m in ipairs(f:GetChildren()) do
 		task.spawn(track, m)
@@ -1121,12 +1116,18 @@ local function watch(f)
 	end)
 	f.ChildRemoved:Connect(untrack)
 end
-watch(folder)
-workspace.ChildAdded:Connect(function(c)
+-- Папку кэмпов не ждём: она может приехать поздно, а Арена должна жить и без неё. Следим и за заменой
+local folder = nil
+local function onFolder(c)
 	if c.Name == "Creeps" and c:IsA("Folder") and c ~= folder then
 		folder = c
 		watch(c)
 	end
-end)
+end
+workspace.ChildAdded:Connect(onFolder)
+local ready = workspace:FindFirstChild("Creeps")
+if ready then
+	onFolder(ready)
+end
 
 RunService.PreSimulation:Connect(step)
