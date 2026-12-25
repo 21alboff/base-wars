@@ -9,7 +9,8 @@
 --     размах дубиной по кругу, рёв с раскинутыми руками;
 --   ранен (HurtAt): вздрагивает; оглушён (StunUntil): шатается, голова болтается; голем раскрылся (ExposedUntil):
 --     стоит согнувшись и тяжело дышит; ярость (Rage): движения быстрее и резче;
---   гибель (DieAt): зверь лопается на кубики своего цвета (HitPunch.pop), великан падает ничком и лопается на земле;
+--   гибель (DieAt): волк валится на бок и лопается на кубики своего цвета (HitPunch.pop), кабан лопается сразу, великан
+--     падает ничком и лопается на земле;
 --   удар героя наклоняет и отбрасывает тело (HitPunch.bend).
 -- Если на существе надета модель со скелетом (дочерняя модель «HD»), её кости называются как суставы и стоят в тех же
 -- точках: они повторяют движение суставов, а тело целиком модель повторяет сама, потому что приварена к Body.
@@ -39,7 +40,8 @@ local FAR_STEP = 1 / 8 -- последняя треть до CreepView
 local MARGIN = 12 -- запас по краям экрана: великан и его дубина крупнее точки корня
 local STRIKE = 0.55 -- сколько длится удар после StrikeAt
 local DEATH_FALL = 0.5
-local POP_AT = 0.1 -- зверь лопается сразу после белой вспышки, великан — когда упал
+local POP_AT = 0.1 -- кабан лопается сразу после белой вспышки, великан — когда упал
+local LIE, LIE_MAX = 1.15, 1.3 -- волк падает на бок, лежит и лопается через столько; сервер убирает его через 1,5 с после гибели
 
 local JOINTS = { "Body", "Head", "Tail", "EarL", "EarR", "LegFL", "LegFR", "LegBL", "LegBR", "ArmL", "ArmR", "LegL", "LegR" }
 
@@ -63,7 +65,7 @@ end
 local creeps = {} -- [модель] = состояние
 
 -- Что не теряется, когда существо собирают заново: иначе удар показался бы дважды, а шаг дёрнулся
-local KEEP = { "phase", "seed", "lastPos", "lastAt", "speed", "look", "popped", "seenWindup", "seenStrike", "gored", "strikes", "attacks", "yaw", "spin", "view", "slip" }
+local KEEP = { "phase", "seed", "lastPos", "lastAt", "speed", "look", "popped", "seenWindup", "seenStrike", "gored", "strikes", "attacks", "yaw", "spin", "view", "slip", "fallAt" }
 
 -- Состояние существа по тем деталям, что уже приехали. Приедет ещё одна — track соберёт его заново
 local function build(model)
@@ -683,6 +685,10 @@ local function popNow(st, srv, now)
 	if not dAt or not Punch.arrived(st.model, now) then
 		return false
 	end
+	if not st.giant and st.knees and Beast.falls(st.boar) then
+		st.fallAt = st.fallAt or srv
+		return srv - st.fallAt >= LIE or srv - dAt >= LIE_MAX
+	end
 	return srv - dAt >= (st.giant and DEATH_FALL or POP_AT)
 end
 
@@ -1076,6 +1082,9 @@ local function step()
 			if (camCf.Position - st.root.Position).Magnitude <= view then
 				local size = st.size
 				local at = st.giant and st.body.Position or st.root.Position
+				if st.fallAt then -- лежит на боку: тело у самой земли, а не там, где был корень
+					at = (st.view * CFrame.new(0, -1.3 * st.scale, 0)).Position
+				end
 				Punch.pop(model, at, max(size.X, size.Y, size.Z) / 2, st.colors)
 			else
 				Punch.hide(model)
@@ -1104,11 +1113,13 @@ local function step()
 			if not st.onStep then
 				watchSteps(st)
 			end
-			face(st, srv, dt)
-			if st.giant then
-				Giant.move(st, st.view, dt)
-			else
-				Beast.move(st, st.view, dt)
+			if not st.fallAt then -- мёртвый волк падает там, где стоял
+				face(st, srv, dt)
+				if st.giant then
+					Giant.move(st, st.view, dt)
+				else
+					Beast.move(st, st.view, dt)
+				end
 			end
 
 			findBones(st, now)
@@ -1117,6 +1128,8 @@ local function step()
 			if not dead then
 				if st.giant then
 					poseGiant(st, now, srv, dt)
+				elseif st.fallAt then
+					Beast.die(st, srv - st.fallAt, want)
 				else
 					poseBeast(st, now, srv, dt)
 				end

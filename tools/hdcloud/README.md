@@ -66,7 +66,7 @@ python3 tools/hdcloud/hdcloud.py upload tools/hdcloud/units-rig.json --out out-r
 
 Прежний кабан лежит в `/mnt/project-files/hdcloud/creeps-v4`, голем и тролль — в `creeps`. Скелет зверей — таблица `BEASTS`, те же точки в `src/client/BeastPose.lua`.
 
-Шаг, галоп и удары зверей — клипы художника Quaternius (Ultimate Animated Animals, CC0), переведённые `beast_clips.py` в `src/client/BeastClips.lua`. Вся пачка в 2K лепится 6 минут, для примерки хватает `--size 512`. После правки формы загружайте модель заново вместе с `CreepShapes.lua`.
+Шаг и галоп кабана — клипы художника Quaternius (Ultimate Animated Animals, CC0), переведённые `beast_clips.py` в `src/client/BeastClips.lua`. Вся пачка в 2K лепится 6 минут, для примерки хватает `--size 512`. После правки формы загружайте модель заново вместе с `CreepShapes.lua`.
 
 ### Волк и вожак: модель Tripo (wolf_rig.py)
 
@@ -80,9 +80,9 @@ python3 tools/hdcloud/hdcloud.py upload tools/hdcloud/units-rig.json --out out-r
 Вернуть прежних волков — отменить коммит целиком: точки суставов в `BeastPose.lua` и `TrialBosses.lua` подходят только к своей
 модели. Прежние ассеты: волк 97478377144976, вожак 87974204291390, их файлы в `creeps-v4`.
 
-Бег и бросок волка поставлены в Blender: `/mnt/project-files/hdcloud/creeps-tripo/volk.blend`. Подвинули ключи и сохранили файл — перенесите в игру:
+Все движения волка (шаг, рысь, бег, удары, боль, гибель) поставлены в Blender: `/mnt/project-files/hdcloud/creeps-tripo/volk.blend`. Подвинули ключи и сохранили файл — перенесите в игру:
 
-    python3 tools/hdcloud/wolf_motion.py export volk.blend        # пишет Run, PounceWindup и Pounce в src/client/BeastClips.lua
+    python3 tools/hdcloud/wolf_motion.py export volk.blend        # пишет все движения волка в src/client/BeastClips.lua
 
 `build` собирает файл заново из таблиц скрипта и стирает правки. После `beast_clips.py` запускайте `export` ещё раз: он переписывает `BeastClips.lua` целиком.
 
