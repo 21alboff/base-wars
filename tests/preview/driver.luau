@@ -7817,6 +7817,117 @@ if SCENARIO == "ui" then
 			matchState()
 		end
 
+		-- Весь урок по шагам настоящим обработчиком кадра: на каждом шаге свой текст, а стрелка стоит над своей целью
+		do
+			local rs, prompts = game:GetService("RunService"), game:GetService("ProximityPromptService")
+			local T, Cfg = require("Tutorial"), require("Config")
+			local cas = game:GetService("ContextActionService")
+			local button0 = rawget(cas, "GetButton")
+			rawset(cas, "GetButton", function() -- кнопок боя Roblox в превью нет, как на компьютере
+				return nil
+			end)
+			local names = { "TutorialDone", "MatchSide", "Pocket", "CD_Q", "CD_W", "XP", "HeroLevel", "Shards", "Depositing", "Skill_Q", "Skill_W", "Gunner" }
+			local keep = {}
+			for _, n in ipairs(names) do
+				keep[n] = localPlayer:GetAttribute(n)
+			end
+			local was = localPlayer.Character
+			local hero, hrp = Instance.new("Model"), Instance.new("Part")
+			hrp.Name, hrp.Position, hrp.Parent = "HumanoidRootPart", Vector3.new(0, 3, 0), hero
+			localPlayer.Character = hero
+			lobbyState()
+			for n, v in pairs({ TutorialDone = false, Pocket = 0, XP = 0, HeroLevel = 1, Shards = 0, Skill_Q = "A", Skill_W = "A" }) do
+				localPlayer:SetAttribute(n, v)
+			end
+			localPlayer:SetAttribute("CD_Q", nil)
+			localPlayer:SetAttribute("CD_W", nil)
+			localPlayer:SetAttribute("MatchSide", 1)
+			local function say(phase, towers, army)
+				State:__fire({ phase = phase, vsBot = true, lesson = true, turn = 1, side = 1, timeLeft = 30, wave = 1, waves = 4,
+					myHp = 1000, myMaxHp = 1000, enemyHp = 1000, enemyMaxHp = 1000, message = "",
+					myTowers = towers or { 1, 1, 1 }, enemyTowers = { 1, 1, 1 }, army = army or { level = 1, power = 1, treasury = 14, nextPrice = 30 } })
+			end
+			local function pressPrompt(name)
+				local p = Instance.new("ProximityPrompt")
+				p.Name = name
+				prompts.PromptTriggered:__fire(p, localPlayer)
+			end
+			local pointer, seen = localPlayer.PlayerGui:FindFirstChild("TutorialPointer"), {}
+			-- at — цель стрелки: имя для Tutorial.place, false — стрелки нет, nil — всё равно
+			local function step(id, at)
+				rs.RenderStepped:__fire(1 / 30)
+				rs.RenderStepped:__fire(1 / 30)
+				seen[id] = true
+				local s, box = T.STEPS[id], find("TutorialUI", touch and "TutorialStrip" or "TutorialCard")
+				local found = false
+				for _, d in ipairs(box:GetDescendants()) do
+					found = found or d.ClassName == "TextLabel" and string.find(d.Text, s.title, 1, true) ~= nil
+				end
+				if not s.compact and not (shown(box) and found) then
+					bad("урок, шаг " .. id .. ": подсказки нет на экране")
+				end
+				if at then
+					local x, z = T.place(Cfg, 1, at)
+					if not pointer.Enabled or math.abs(pointer.Adornee.Position.X - x) > 1 or math.abs(pointer.Adornee.Position.Z - z) > 1 then
+						bad("урок, шаг " .. id .. ": стрелка не над целью «" .. at .. "»")
+					end
+				elseif at == false and pointer.Enabled then
+					bad("урок, шаг " .. id .. ": лишняя стрелка")
+				end
+			end
+			say("battle")
+			step("intro", false)
+			for _, d in ipairs(find("TutorialUI", touch and "TutorialStrip" or "TutorialCard"):GetDescendants()) do
+				if d.ClassName == "TextButton" and d.Text == (touch and "" or "Понятно") then
+					d.MouseButton1Click:__fire()
+				end
+			end
+			step("move", "camp1")
+			local cx, cz = T.place(Cfg, 1, "camp1")
+			hrp.Position = Vector3.new(cx, 3, cz)
+			step("fight", "camp1")
+			localPlayer:SetAttribute("XP", 5)
+			step("deposit", "treasury")
+			localPlayer:SetAttribute("Pocket", 14)
+			localPlayer:SetAttribute("Depositing", 1)
+			localPlayer:SetAttribute("Pocket", 0)
+			localPlayer:SetAttribute("Depositing", nil)
+			say("battle", nil, { level = 1, power = 1, treasury = 28, nextPrice = 30 })
+			step("skill", false)
+			localPlayer:SetAttribute("CD_Q", 1)
+			step("grow", "camp2")
+			say("battle", { 0.8, 1, 1 })
+			step("defense")
+			pressPrompt("Cannon")
+			say("pause")
+			step("pause", false)
+			say("battle")
+			localPlayer:SetAttribute("HeroLevel", Cfg.HeroClasses.unlock.W)
+			step("skillF", false)
+			localPlayer:SetAttribute("CD_W", 1)
+			localPlayer:SetAttribute("Shards", 1)
+			step("shop", "goblin")
+			pressPrompt("GoblinShop")
+			step("grow", "camp2")
+			local choice = { level = 2, timeLeft = 10, options = { { name = "Копейщик" }, { name = "Лучник" } } }
+			say("battle", nil, { level = 1, power = 1, treasury = 30, nextPrice = 30, choice = choice })
+			step("choice", false)
+			choice.myVote = 1
+			say("battle", nil, { level = 1, power = 1, treasury = 30, nextPrice = 30, choice = choice })
+			say("battle", nil, { level = 2, power = 1, treasury = 0, nextPrice = 60 })
+			step("finish", false)
+			for id in pairs(T.STEPS) do
+				assert(seen[id], "ui: шаг урока «" .. id .. "» не проверен")
+			end
+			lobbyState()
+			for _, n in ipairs(names) do
+				localPlayer:SetAttribute(n, keep[n])
+			end
+			rawset(cas, "GetButton", button0)
+			localPlayer.Character = was
+			rs.RenderStepped:__fire(1 / 30)
+		end
+
 		-- Урок пройден: в лобби полоса зовёт в круг «1 против бота», в круге обведена сложность бота
 		do
 			local rs = game:GetService("RunService")
