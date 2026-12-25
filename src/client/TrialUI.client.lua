@@ -275,7 +275,7 @@ local function padLabel(name, y, h, size, color)
 		Font = Enum.Font.GothamBold,
 		TextSize = size,
 		TextColor3 = color,
-		TextWrapped = true,
+		TextWrapped = h > 30, -- в низкой строке перенос прячет длинное имя целиком, без него оно кончается многоточием
 		TextTruncate = Enum.TextTruncate.AtEnd,
 		Text = "",
 	}, padFrame)
