@@ -2924,6 +2924,7 @@ if SCENARIO == "lobby" then
 	at(66, function()
 		-- Аня сдала 30 золота: открылся выбор 2 уровня
 		local s = last("State", A, function(d) return d.army and d.army.choice ~= nil end)
+		check("взнос Ани посчитан за ней, решений ещё нет", s ~= nil and s.gave == 30 and s.votes == 0)
 		check("Ане открылся выбор решения", s ~= nil and s.army.choice.level == 2 and #s.army.choice.options == 3)
 		local id = last("State", A).matchId
 		ArmyChoice:__fire(A, 2, id + 1)
@@ -2931,6 +2932,7 @@ if SCENARIO == "lobby" then
 		ArmyChoice:__fire(A, 2, id, 3)
 		check("голос за другой уровень армии не принят", (last("State", A).army.choice or {}).myVote == nil)
 		clock += 1
+		check("непринятые голоса решением не считаются", last("State", A).votes == 0)
 		ArmyChoice:__fire(A, 2, id, 2)
 	end)
 	-- Боря выйдет при открытом выборе: решать за его армию должен бот, а не первая карточка
@@ -2946,6 +2948,7 @@ if SCENARIO == "lobby" then
 		end
 	end)
 	at(75, function()
+		check("решение Ани посчитано за ней, за Борю решил бот", last("State", A).votes == 1 and last("State", B).votes == 0)
 		check("за вышедшего при открытом выборе решил бот", botPicked ~= nil and botPicked.side == 2 and botPicked.level == 2 and botPicked.got ~= nil)
 	end)
 	at(70, function()
@@ -7845,8 +7848,9 @@ if SCENARIO == "ui" then
 			localPlayer:SetAttribute("CD_Q", nil)
 			localPlayer:SetAttribute("CD_W", nil)
 			localPlayer:SetAttribute("MatchSide", 1)
+			local gave, votes = 0, 0 -- личный взнос и решения считает сервер
 			local function say(phase, towers, army)
-				State:__fire({ phase = phase, vsBot = true, lesson = true, turn = 1, side = 1, timeLeft = 30, wave = 1, waves = 4,
+				State:__fire({ phase = phase, vsBot = true, lesson = true, gave = gave, votes = votes, turn = 1, side = 1, timeLeft = 30, wave = 1, waves = 4,
 					myHp = 1000, myMaxHp = 1000, enemyHp = 1000, enemyMaxHp = 1000, message = "",
 					myTowers = towers or { 1, 1, 1 }, enemyTowers = { 1, 1, 1 }, army = army or { level = 1, power = 1, treasury = 14, nextPrice = 30 } })
 			end
@@ -7891,11 +7895,13 @@ if SCENARIO == "ui" then
 			step("fight", "camp1")
 			localPlayer:SetAttribute("XP", 5)
 			step("deposit", "treasury")
-			localPlayer:SetAttribute("Pocket", 14)
-			localPlayer:SetAttribute("Depositing", 1)
-			localPlayer:SetAttribute("Pocket", 0)
-			localPlayer:SetAttribute("Depositing", nil)
+			-- казна выросла, а карман у клиента ещё полный (сообщения пришли в другом порядке): шаг всё равно засчитан
+			localPlayer:SetAttribute("Pocket", 1)
+			say("battle", nil, { level = 1, power = 1, treasury = 20, nextPrice = 30 })
+			step("deposit", "treasury") -- это доход башни, а не взнос игрока
+			gave = 14
 			say("battle", nil, { level = 1, power = 1, treasury = 28, nextPrice = 30 })
+			localPlayer:SetAttribute("Pocket", 0)
 			step("skill", false)
 			localPlayer:SetAttribute("CD_Q", 1)
 			step("grow", "camp2")
@@ -7924,8 +7930,7 @@ if SCENARIO == "ui" then
 			local choice = { level = 2, timeLeft = 10, options = { { name = "Копейщик" }, { name = "Лучник" } } }
 			say("battle", nil, { level = 1, power = 1, treasury = 30, nextPrice = 30, choice = choice })
 			step("choice", false)
-			choice.myVote = 1
-			say("battle", nil, { level = 1, power = 1, treasury = 30, nextPrice = 30, choice = choice })
+			votes = 1 -- карточку нажали в последний миг: окно уже закрылось, но решение принял игрок
 			say("battle", nil, { level = 2, power = 1, treasury = 0, nextPrice = 60 })
 			step("finish", false)
 			for id in pairs(T.STEPS) do
@@ -7948,7 +7953,7 @@ if SCENARIO == "ui" then
 				rs.RenderStepped:__fire(1 / 30)
 			end
 			local function lesson(army)
-				State:__fire({ phase = "battle", vsBot = true, turn = 1, maxTurns = 7, side = 1, timeLeft = 30, wave = 1, waves = 4,
+				State:__fire({ phase = "battle", vsBot = true, gave = army.treasury, votes = army.choice and 1 or 0, turn = 1, maxTurns = 7, side = 1, timeLeft = 30, wave = 1, waves = 4,
 					myHp = 1000, myMaxHp = 1000, enemyHp = 1000, enemyMaxHp = 1000, message = "",
 					myTowers = { 1, 1, 1 }, enemyTowers = { 1, 1, 1 }, army = army })
 			end
@@ -7967,10 +7972,6 @@ if SCENARIO == "ui" then
 			end
 			localPlayer:SetAttribute("XP", (localPlayer:GetAttribute("XP") or 0) + 5)
 			localPlayer:SetAttribute("CD_Q", 1)
-			localPlayer:SetAttribute("Pocket", 14)
-			localPlayer:SetAttribute("Depositing", 1)
-			localPlayer:SetAttribute("Pocket", 0)
-			localPlayer:SetAttribute("Depositing", nil)
 			lesson({ level = 1, power = 1, treasury = 14, nextPrice = 30 })
 			lesson({ level = 2, power = 1, treasury = 0, nextPrice = 60,
 				choice = { level = 2, timeLeft = 10, myVote = 1, options = { { name = "Копейщик" }, { name = "Лучник" } } } })
