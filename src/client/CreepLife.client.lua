@@ -34,12 +34,15 @@ local LiteMode = require(script.Parent:WaitForChild("LiteMode"))
 local Punch = require(script.Parent:WaitForChild("HitPunch"))
 local Beast = require(script.Parent:WaitForChild("BeastPose")) -- движения волков и кабанов
 local Giant = require(script.Parent:WaitForChild("GiantPose")) -- шаг великанов
+local Ogre = require(script.Parent:WaitForChild("OgrePose")) -- движения огра-щёголя
+local Bank = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("SoundBank"))
 local CreepShow = require(script.Parent:WaitForChild("CreepShow")) -- когти, валуны, камни вокруг удара
 local MID_STEP = 1 / 15 -- дальше CreepFull
 local FAR_STEP = 1 / 8 -- последняя треть до CreepView
 local MARGIN = 12 -- запас по краям экрана: великан и его дубина крупнее точки корня
 local STRIKE = 0.55 -- сколько длится удар после StrikeAt
 local DEATH_FALL = 0.5
+local OGRE_FALL = 1.3 -- огр валится на спину и лежит; сервер убирает его через 1,5 с после гибели
 local POP_AT = 0.1 -- кабан лопается сразу после белой вспышки, великан — когда упал
 local LIE, LIE_MAX = 1.15, 1.3 -- волк падает на бок, лежит и лопается через столько; сервер убирает его через 1,5 с после гибели
 
@@ -65,7 +68,7 @@ end
 local creeps = {} -- [модель] = состояние
 
 -- Что не теряется, когда существо собирают заново: иначе удар показался бы дважды, а шаг дёрнулся
-local KEEP = { "phase", "seed", "lastPos", "lastAt", "speed", "look", "popped", "seenWindup", "seenStrike", "gored", "strikes", "attacks", "yaw", "spin", "view", "slip", "fallAt" }
+local KEEP = { "shown", "act", "actKey", "fadeFrom", "fadeAt", "fadeLen", "cycle", "giggleAt", "nextGiggle", "phase", "seed", "lastPos", "lastAt", "speed", "look", "popped", "seenWindup", "seenStrike", "gored", "strikes", "attacks", "yaw", "spin", "view", "slip", "fallAt" }
 
 -- Состояние существа по тем деталям, что уже приехали. Приедет ещё одна — track соберёт его заново
 local function build(model)
@@ -77,7 +80,7 @@ local function build(model)
 	local look = model:GetAttribute("Look")
 	local giant = model:FindFirstChild("ArmR") ~= nil
 	if look then
-		giant = look == "golem" or look == "troll"
+		giant = look == "golem" or look == "troll" or look == "ogre"
 	end
 	local st = {
 		model = model,
@@ -98,6 +101,7 @@ local function build(model)
 	local hum = model:FindFirstChildOfClass("Humanoid")
 	st.hip = hum and hum.HipHeight or 1
 	st.size = body.Size
+	st.ogre = look == "ogre"
 	st.kind, st.height = st.golem and "golem" or "troll", st.hip + st.size.Y / 2 -- для GiantPose
 	st.scale = st.giant and 1 or body.Size.Y / (st.boar and 1.9 or 1.6) -- высота тела из деталей при scale 1
 	for _, name in ipairs(JOINTS) do
@@ -113,7 +117,7 @@ local function build(model)
 		return -- сустав тела ещё в пути или это старая модель на сварках
 	end
 	-- спина, колени, стопы и пасть, у великана локти, пальцы и лицо: такие кости есть только у подробной модели
-	st.extra = st.giant and Giant.extra(st.kind) or Beast.extra(st.boar)
+	st.extra = st.ogre and Ogre.BONES or st.giant and Giant.extra(st.kind) or Beast.extra(st.boar)
 	for _, name in ipairs(st.giant and Giant.NAMES or {}) do
 		st.pose[name] = st.pose[name] or { 0, 0, 0, 0, 0, 0 }
 	end
@@ -144,6 +148,10 @@ local function findBones(st, now)
 	st.nextLook = now + 0.5
 	local hd = st.model:FindFirstChild("HD")
 	if not hd then
+		return
+	end
+	if st.ogre then
+		st.bones = Ogre.bones(hd, st.body) -- отставшие кости соберут список заново (track)
 		return
 	end
 	local bones, n, more, all = {}, 0, 0, 0
@@ -385,7 +393,7 @@ local function face(st, srv, dt)
 				turn, stiff = 8 + (since < 1.1 and 11 or 5) * off, 15 + (since < 1.1 and 11 or 5) * off -- убегая после серии, разворачивается резче; на бегу разворачивается вместе с ходом, иначе полсекунды скользит боком
 			end
 		end
-	elseif not st.dashing and not attr(st.model, "WindupAt") and (st.boar or st.speed < 9) then
+	elseif not st.dashing and not attr(st.model, "WindupAt") and not st.acting and (st.boar or st.speed < 9) then
 		-- кабан и великан пятятся от героя, не показывая спину; замах и удар смотрят туда, куда бьёт сервер
 		local sAt, dash = attr(st.model, "StrikeAt"), attr(st.model, "DashUntil") or 0
 		local hero = srv - (sAt or 0) > 0.8 and srv > dash + (st.boar and 0.6 or 0.9)
@@ -691,7 +699,7 @@ local function popNow(st, srv, now)
 		st.fallAt = st.fallAt or srv
 		return srv - st.fallAt >= LIE or srv - dAt >= LIE_MAX
 	end
-	return srv - dAt >= (st.giant and DEATH_FALL or POP_AT)
+	return srv - dAt >= (st.ogre and OGRE_FALL or st.giant and DEATH_FALL or POP_AT)
 end
 
 -- true — великан мёртв, поза целиком задана здесь. Зверь до хлопка остаётся в прежней позе.
@@ -852,6 +860,7 @@ local function groundBase(st, dt)
 	st.roll = (st.roll or 0) + (roll - (st.roll or 0)) * k
 end
 
+local poseOgre -- объявлена ниже
 local function setJoint(st, name, move)
 	if st.joints[name] then -- сустав может быть ещё в пути
 		st.joints[name].Transform = move
@@ -971,6 +980,176 @@ local function apply(st, now, dt, dead, far)
 	setJoint(st, "Body", turn * body)
 end
 
+------------------------------------------------------------------
+-- Огр-щёголь: клипы из Blender (OgrePose). Приём называет сервер атрибутами Act, ActAt, ActLen (OgreFight), а стойку, шаг,
+-- бег и хихиканье выбираем здесь
+------------------------------------------------------------------
+local WALK_SPEED, RUN_SPEED, RUN_FROM = 3.4, 13, 6.5 -- с какой скоростью сняты шаг и бег; быстрее RUN_FROM бежит
+local SHARP = { Hit = 0.03, Smash = 0.03, Spin = 0.05, Grab = 0.03, Throw = 0.03, Punch = 0.03, Miss = 0.05, Drop = 0.08, Bite = 0.06 }
+local FADE = 0.16
+local FLESH = { Chest = true, Head = true, Jaw = true, Belly = true, Chin = true } -- хихикает и вздрагивает только верх, приём не сбивается
+local GIGGLES, GIGGLE_GAP = { "OgreGiggle1", "OgreGiggle2", "OgreGiggle3", "OgreGiggle4" }, { 2.2, 5.5 }
+local QUIET = { Bite = true, Laugh = true, Stun = true, Death = true } -- тут рот занят
+local HOLD_AT = CFrame.new(0, 0.1, -4.95) * CFrame.Angles(0, math.pi, 0) -- как в OgreFight
+
+-- Что играть: имя клипа, время в нём, с какого мига (новый миг — новый клип)
+local function ogreClip(st, srv, dt)
+	local m = st.model
+	local dAt = attr(m, "DieAt")
+	if dAt then
+		return "Death", srv - dAt, dAt
+	end
+	if (attr(m, "StunUntil") or 0) > srv then
+		return "Stun", srv, 0
+	end
+	local act, at = m:GetAttribute("Act"), attr(m, "ActAt")
+	local len = act and at and Ogre.length(act)
+	if len then
+		local t, slow = max(0, srv - at), attr(m, "ActLen")
+		if act == "Bite" then
+			return act, t, at
+		elseif slow then -- замах растянут на своё время и ждёт удара, даже если тот задержался в пути
+			if t < slow + 0.5 then
+				return act, min(t / slow, 1) * len, at
+			end
+		elseif t < len then
+			return act, t, at
+		end
+	end
+	local bare = st.caneAway
+	if st.speed > 1.2 then
+		local run = st.speed > RUN_FROM
+		st.cycle = ((st.cycle or 0) + dt * st.speed / (run and RUN_SPEED or WALK_SPEED)) % 1000
+		return run and "Run" or "Walk", st.cycle, 0
+	end
+	return bare and "Bare" or heroNear(st) and "Guard" or "Idle", srv, 0
+end
+
+-- Трость: в кулаке, летит, лежит на песке или возвращается
+local function moveCane(st, pose, body, srv)
+	local hd = st.model:FindFirstChild("HD")
+	local part = hd and hd:FindFirstChild("Cane")
+	local j = part and part:FindFirstChild("Cane")
+	if not j then
+		return
+	end
+	local m = st.model
+	local hand = Ogre.cane(pose)
+	local at, back, to, len = attr(m, "CaneAt"), attr(m, "CaneBack"), m:GetAttribute("CaneTo"), attr(m, "CaneLen")
+	st.caneAway = at ~= nil and to ~= nil and srv >= at and not (back and srv >= back)
+	if not st.caneAway then
+		st.caneFrom = nil
+		j.Transform = j.C0:Inverse() * hand
+		return
+	end
+	local world = st.root.CFrame * body
+	st.caneFrom = st.caneFrom or world * hand
+	local from, u = st.caneFrom, (srv - at) / (len or 0.5)
+	local dir = Vector3.new(to.X - from.X, 0, to.Z - from.Z)
+	local look = CFrame.lookAt(Vector3.zero, dir.Magnitude > 0.1 and dir or Vector3.zAxis)
+	local floor = st.floorY or CreepShow.ground(to).Y
+	local rest = CFrame.new(to.X, floor + 0.55, to.Z) * look * CFrame.Angles(-math.pi / 2, 0, 0) -- лежит черепом от огра
+	local cf
+	if back and srv > back - 0.3 then
+		local k = clamp((srv - back + 0.3) / 0.3, 0, 1)
+		local goal = world * hand
+		cf = CFrame.new(rest.Position:Lerp(goal.Position, k) + Vector3.new(0, 10 * k * (1 - k), 0)) * look * CFrame.Angles((1 - k) * 8 - math.pi / 2, 0, 0)
+	elseif u >= 1 then
+		cf = rest
+	else
+		cf = CFrame.new(from.Position:Lerp(rest.Position, u) + Vector3.new(0, 6 * u * (1 - u), 0)) * look
+			* CFrame.Angles(-math.pi / 2 - (1 - u) * 6 * math.pi, 0, 0)
+	end
+	j.Transform = j.C0:Inverse() * world:ToObjectSpace(cf)
+end
+
+local function giggle(st, name, now)
+	if QUIET[name] or not heroNear(st) then
+		st.nextGiggle = max(st.nextGiggle or 0, now + 0.8)
+	elseif now >= (st.nextGiggle or 0) then
+		local pick = math.random(1, #GIGGLES - 1)
+		pick = pick >= (st.lastGiggle or #GIGGLES) and pick + 1 or pick -- не тот же, что в прошлый раз
+		st.lastGiggle, st.giggleAt = pick, now
+		st.nextGiggle = now + Ogre.length("Giggle") + GIGGLE_GAP[1] + math.random() * (GIGGLE_GAP[2] - GIGGLE_GAP[1])
+		Bank.at(GIGGLES[pick], st.body.Position, { pitch = Bank.Sfx[GIGGLES[pick]].pitch, far = 90, life = 5 })
+	end
+	return st.giggleAt and now - st.giggleAt or 9
+end
+
+-- Кто в лапах: на экране герой качается вместе с грудью огра. Место и якорь на сервере, здесь только картинка
+local function carryHero(st, pose, body)
+	local id = attr(st.model, "HeldId")
+	local p = id and Players:GetPlayerByUserId(id)
+	local root = p and p.Character and p.Character:FindFirstChild("HumanoidRootPart")
+	if root and root.Anchored then
+		root.CFrame = st.root.CFrame * body * Ogre.place(pose, "Chest") * CFrame.new(-Ogre.AT.Chest) * HOLD_AT
+	end
+end
+
+function poseOgre(st, now, srv, dt, far)
+	local name, t, key = ogreClip(st, srv, dt)
+	st.acting = key ~= 0
+	local pose = Ogre.clip(name, t)
+	if st.act ~= name or st.actKey ~= key then
+		if st.shown then
+			st.fadeFrom, st.fadeAt, st.fadeLen = st.shown, now, SHARP[name] or FADE
+		end
+		st.act, st.actKey = name, key
+		if name == "Laugh" and srv - key < 0.5 then
+			Bank.at("OgreLaugh", st.body.Position, { pitch = Bank.Sfx.OgreLaugh.pitch, life = 6 })
+		end
+	end
+	if st.fadeFrom then
+		local k = (now - st.fadeAt) / st.fadeLen
+		if k < 1 then
+			local from = {}
+			for bone, cf in pairs(st.fadeFrom) do
+				from[bone] = cf
+			end
+			pose = Ogre.mix(from, pose, smooth(k))
+		else
+			st.fadeFrom = nil
+		end
+	end
+	st.shown = pose
+	local top = {}
+	for bone, cf in pairs(pose) do
+		top[bone] = cf
+	end
+	local g = giggle(st, name, now)
+	if g < Ogre.length("Giggle") then
+		Ogre.add(top, Ogre.clip("Giggle", g, FLESH), 1)
+	end
+	local hurt = srv - (attr(st.model, "HurtAt") or 0)
+	if hurt >= 0 and hurt < Ogre.length("Hurt") and name ~= "Death" then
+		Ogre.add(top, Ogre.clip("Hurt", hurt, FLESH), 0.8)
+	end
+
+	if not st.soles then
+		buildSoles(st)
+	end
+	readGround(st, now, far)
+	groundBase(st, dt)
+	local body = CFrame.new(0, st.lift, 0) * top.Body
+	local bend = Punch.bend(st.model, st.view, st.hip + st.size.Y / 2, now)
+	if bend then
+		body = bend * body
+	end
+	body = st.root.CFrame:ToObjectSpace(st.view).Rotation * body
+	st.joints.Body.Transform = body
+	if st.bones then
+		Ogre.bend(st.bones, top)
+	else -- модель ещё едет: двигаются хотя бы детали
+		for name, j in pairs(st.joints) do
+			if name ~= "Body" then
+				j.Transform = Ogre.place(top, name).Rotation
+			end
+		end
+	end
+	moveCane(st, top, body, srv)
+	carryHero(st, top, body)
+end
+
 -- Стопа встала: под великаном вздрагивает земля, из-под лапы бегущего зверя летит пыль. Только рядом с камерой
 local PAW_FAR, STOMP_FAR = 45, 80
 local function watchSteps(st)
@@ -1004,7 +1183,7 @@ local function showAttack(st, srv, near)
 	if (not near or not (newWindup or newStrike)) and (dash == 0 or st.gored == dash or srv < dash + Beast.GORE_AT) then
 		return
 	end
-	local kind = st.golem and "golem" or st.giant and "troll" or st.boar and "boar" or "wolf"
+	local kind = st.golem and "golem" or st.ogre and "ogre" or st.giant and "troll" or st.boar and "boar" or "wolf"
 	local c = { kind = kind, s = st.scale, floor = st.floorY, move = m:GetAttribute("Move"), cf = function()
 		return st.view
 	end }
@@ -1105,7 +1284,9 @@ local function step()
 			end
 			if not st.fallAt then -- мёртвый волк падает там, где стоял
 				face(st, srv, dt)
-				if st.giant then
+				if st.ogre then
+					st.gait = nil -- шаги — в клипах
+				elseif st.giant then
 					Giant.move(st, st.view, dt)
 				else
 					Beast.move(st, st.view, dt)
@@ -1113,6 +1294,10 @@ local function step()
 			end
 
 			findBones(st, now)
+			if st.ogre then
+				poseOgre(st, now, srv, dt, wait > 0)
+				continue
+			end
 			resetTargets()
 			local dead = poseDeath(st, srv)
 			if not dead then

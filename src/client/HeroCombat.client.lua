@@ -700,7 +700,7 @@ local function lightAttack()
 		end
 		return
 	end
-	if not alive() or now < busyUntil or now < stunUntil or depositingNow() or choosing() then
+	if not alive() or now < busyUntil or now < stunUntil or depositingNow() or choosing() or player:GetAttribute("Held") then
 		return
 	end
 	attackQueued = false
@@ -1221,9 +1221,9 @@ end)
 ------------------------------------------------------------------
 -- Ответ сервера: цифра урона и чужие попадания (свои уже нарисованы, см. drawOwnHits)
 ------------------------------------------------------------------
-local NOT_A_HIT = { dodge = true, block = true, slam = true, stun = true, mark = true, poison = true, rage = true, roar = true, opened = true }
+local NOT_A_HIT = { dodge = true, block = true, slam = true, stun = true, mark = true, poison = true, rage = true, roar = true, opened = true, freed = true }
 local LABEL_TEXT = { push = "толчок", block = "блок", dodge = "уклон", slam = "БУМ!", stun = "оглушён", mark = "МЕТКА", poison = "яд",
-	rage = "ЯРОСТЬ!", roar = "РЁВ!", opened = "РАСКРЫТ!" }
+	rage = "ЯРОСТЬ!", roar = "РЁВ!", opened = "РАСКРЫТ!", freed = "ВЫРВАЛСЯ!" }
 local LABEL_COLOR = {
 	light = Color3.fromRGB(255, 255, 255),
 	push = Color3.fromRGB(170, 210, 255),
@@ -1235,6 +1235,7 @@ local LABEL_COLOR = {
 	poison = Color3.fromRGB(140, 230, 90),
 	rage = Color3.fromRGB(255, 70, 50),
 	opened = Color3.fromRGB(255, 220, 90),
+	freed = Color3.fromRGB(180, 255, 180),
 	roar = Color3.fromRGB(255, 150, 60),
 }
 

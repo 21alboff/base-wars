@@ -1,7 +1,10 @@
 -- Существо доехало до клиента по частям (отчёты dot 208 и 217): CreepLife обязан оживить деталь, когда бы она ни пришла.
 -- Собирает и запускает tests/latecreeps.py: LOOK — какое существо проверяем.
 local Config = require("Config")
-local KIND = ({ Creep_Wolf = "Wolf", Creep_WolfLeader = "WolfLeader", Creep_Boar = "Boar", Creep_Golem = "Golem", Creep_Troll = "Troll" })[LOOK]
+local KIND = ({ Creep_Wolf = "Wolf", Creep_WolfLeader = "WolfLeader", Creep_Boar = "Boar", Creep_Golem = "Golem", Creep_Troll = "Troll", Creep_Ogre = "Troll" })[LOOK]
+if LOOK == "Creep_Troll" then -- прежний облик: в лагерях его сменил огр, тролль остался королём Арены
+	Config.Creeps.Troll.look = nil
+end
 Config.Creeps.packs = { wolves = { { KIND, 0, 0 } } }
 Config.Creeps.camps = { { kind = "wolves", level = 1, x = 150, z = -65 } }
 task.delay = function() end
@@ -68,13 +71,13 @@ play(1)
 assert(bodyJoint.Transform == nil or bodyJoint.Transform.Position.Magnitude == 0, "сустава тела ещё нет, а он уже движется")
 play(12) -- дольше любого разумного ожидания
 arrive(bodyJoint, body)
-assert(moves(bodyJoint) > 1e-3, KIND .. ": сустав тела приехал через 13 секунд и остался неподвижным")
+assert(moves(bodyJoint) > 1e-3, LOOK .. ": сустав тела приехал через 13 секунд и остался неподвижным")
 for _, name in ipairs(LATE) do
 	play(11)
 	arrive(away[name], model)
 	local joint = away[name]:FindFirstChild(name)
 	if joint then
-		assert(moves(joint) > 1e-3, KIND .. ": деталь " .. name .. " приехала поздно и осталась неподвижной")
+		assert(moves(joint) > 1e-3, LOOK .. ": деталь " .. name .. " приехала поздно и осталась неподвижной")
 	end
 end
 
@@ -95,7 +98,7 @@ end
 arrive(hd, model)
 play(8)
 arrive(late, hd)
-assert(moves(late) > 1e-3, KIND .. ": кость " .. late.Name .. " приехала поздно и осталась неподвижной")
+assert(moves(late) > 1e-3, LOOK .. ": кость " .. late.Name .. " приехала поздно и осталась неподвижной")
 
 -- поздняя деталь не повторяет уже показанный удар
 local Show, shown = require("CreepShow"), 0
@@ -109,5 +112,5 @@ model:SetAttribute("StrikeAt", __NOW)
 play(0.1)
 arrive(away[LATE[1]], model)
 play(0.3)
-assert(shown == 1, KIND .. ": удар показан " .. shown .. " раз вместо одного")
-print(KIND .. ": поздние детали оживают")
+assert(shown == 1, LOOK .. ": удар показан " .. shown .. " раз вместо одного")
+print(LOOK .. ": поздние детали оживают")

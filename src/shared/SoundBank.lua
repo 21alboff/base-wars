@@ -76,6 +76,12 @@ SoundBank.Sfx = {
 	BossName = { id = 1837830084, volume = 0.6, gap = 1 },
 	BossStep = { id = 9114362615, volume = 0.3, gap = 0.2 },
 	BossRoar = { id = 9113980319, volume = 0.6, gap = 0.8 }, -- голем и тролль
+	-- огр-щёголь хихикает весь бой: четыре разных смешка с закрытым ртом, pitch опускает их до баса (CreepLife)
+	OgreGiggle1 = { id = 9116452741, volume = 0.55, gap = 1, pitch = 0.66 },
+	OgreGiggle2 = { id = 9116452733, volume = 0.55, gap = 1, pitch = 0.6 },
+	OgreGiggle3 = { id = 9116452853, volume = 0.55, gap = 1, pitch = 0.63 },
+	OgreGiggle4 = { id = 9116452494, volume = 0.5, gap = 1, pitch = 0.62 },
+	OgreLaugh = { id = 9116239118, volume = 0.6, gap = 2, pitch = 0.74 }, -- рассвирепел: хохочет в голос
 	BossGrowl = { id = 9125470992, volume = 0.6, gap = 0.8 }, -- кабан
 	-- сценки боссов перед боем (BossActs): оскал, нюх, фырканье, хруст пальцев и шеи, камень о камень, зевок
 	BossSnarl = { id = 9120790847, volume = 0.45, gap = 0.25 },

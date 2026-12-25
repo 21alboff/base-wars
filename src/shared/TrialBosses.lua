@@ -81,7 +81,7 @@ TrialBosses.Titles = {
 	"Живой таран",
 	"За ним идёт вся стая",
 	"Спал под камнями сто лет",
-	"Хозяин старого моста",
+	"Щёголь со старого моста",
 	"Два тарана вместо одного",
 	"Вожаки, которые не делят добычу",
 	"Камень проснулся не один",
@@ -95,7 +95,7 @@ TrialBosses.English = {
 	{ "Boar", "A living battering ram" },
 	{ "Pack Leader", "The whole pack follows" },
 	{ "Stone Golem", "Slept under the rocks for a century" },
-	{ "Bridge Troll", "Master of the old bridge" },
+	{ "Steve", "Dandy of the old bridge" },
 	{ "Two Tuskers", "Two rams instead of one" },
 	{ "Wolf Council", "Leaders who never share the kill" },
 	{ "Golem and Pack", "The stone did not wake alone" },
@@ -112,6 +112,7 @@ TrialBosses.Voice = {
 	boar = { "BossGrowl", 1.05 },
 	golem = { "BossRoar", 0.7 },
 	troll = { "BossRoar", 0.9 },
+	ogre = { "BossRoar", 0.8 },
 }
 
 -- Телефон боком: таймер и полоса босса поднимаются в верхнюю полоску экрана, где стоят кнопки Roblox. Середина
@@ -151,7 +152,7 @@ function TrialBosses.walk(rig, a)
 end
 
 function TrialBosses.isGiant(look)
-	return look == "golem" or look == "troll"
+	return look == "golem" or look == "troll" or look == "ogre"
 end
 
 ------------------------------------------------------------------
@@ -171,6 +172,9 @@ local JOINTS = {
 	troll = { Head = { "Body", 0, 2, -0.5 }, ArmL = { "Body", -2.6, 1.5, 0 }, ArmR = { "Body", 2.6, 1.5, 0 },
 		LegL = { "Body", -1, -1.8, 0 }, LegR = { "Body", 1, -1.8, 0 } },
 }
+-- огр: точки костей из tools/hdcloud/ogre_rig.py; трость держится за правую руку
+JOINTS.ogre = { Head = { "Body", 0, 2.3, -1.1 }, ArmL = { "Body", -2.8, 2.4, 0.6 }, ArmR = { "Body", 2.8, 2.4, 0.6 },
+	LegL = { "Body", -1.75, -2.9, 0.5 }, LegR = { "Body", 1.75, -2.9, 0.5 } }
 -- звери: те же точки, что в BeastPose и BEASTS (tools/hdcloud/creep_sculpt.py), WOLF (wolf_rig.py) и BOAR (boar_rig.py)
 JOINTS.wolf.Head = { "Body", 0, 0.56, -1.65 }
 JOINTS.boar.Head = { "Body", 0, 0.08, -1.80 }
@@ -188,7 +192,7 @@ end
 TrialBosses.ATTACH = {
 	EyeL = "Head", EyeR = "Head", Nose = "Head", Snout = "Head", TuskL = "Head", TuskR = "Head", Crown = "Head",
 	LidL = "Head", LidR = "Head",
-	Club = "ArmR",
+	Club = "ArmR", Cane = "ArmR",
 }
 
 -- { [сустав] = { к чему крепится, точка в осях туловища } }
@@ -202,7 +206,7 @@ end
 
 -- Подробная модель существа (HDAssets, CreepShapes)
 function TrialBosses.model(spec)
-	return ({ boar = "Creep_Boar", golem = "Creep_Golem", troll = "Creep_Troll" })[spec.look]
+	return ({ boar = "Creep_Boar", golem = "Creep_Golem", troll = "Creep_Troll", ogre = "Creep_Ogre" })[spec.look]
 		or spec.leader and "Creep_WolfLeader" or "Creep_Wolf"
 end
 
@@ -226,6 +230,7 @@ local WINDOWS = {
 	wolf = { body = { 0, 0.65 }, arm = { 0, 1 }, head = { 0.35, 0.95 } },
 }
 WINDOWS.boar = WINDOWS.wolf
+SLEEP.ogre, WINDOWS.ogre = SLEEP.troll, WINDOWS.troll
 TrialBosses.EYES_AT = 0.9 -- глаза голема загораются в этот момент пробуждения
 
 local rad, sin, cos = math.rad, math.sin, math.cos
@@ -391,7 +396,7 @@ function TrialBosses.rig(model, still)
 		if p:IsA("BasePart") and p ~= root and p.Transparency < 1 then
 			table.insert(rig.parts, p)
 			table.insert(rig.rel, toBody * p.CFrame)
-			table.insert(rig.joint, p.Parent == model and (rig.joints[p.Name] and p.Name or TrialBosses.ATTACH[p.Name]) or "Body")
+			table.insert(rig.joint, (p.Parent == model or p.Name == "Cane") and (rig.joints[p.Name] and p.Name or TrialBosses.ATTACH[p.Name]) or "Body")
 		end
 	end
 	return rig
