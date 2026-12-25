@@ -306,12 +306,13 @@ for _, item in ipairs(GC.items) do
 end
 
 local openSide = nil
+local openPrompt = nil -- кнопка прилавка, у которого открыли лавку: от неё меряем расстояние
 local function close()
 	if panel.Visible then
 		SoundBank.ui("ShopClose")
 	end
 	panel.Visible = false
-	openSide = nil
+	openSide, openPrompt = nil, nil
 end
 closeButton.MouseButton1Click:Connect(close)
 -- Затемнение под лавкой: касание мимо окна тоже закрывает её
@@ -341,7 +342,7 @@ ProximityPromptService.PromptTriggered:Connect(function(prompt, who)
 		close()
 		return
 	end
-	openSide = prompt:GetAttribute("Side")
+	openSide, openPrompt = prompt:GetAttribute("Side"), prompt
 	title.Text = "Лавка гоблина"
 	lockUntil = 0
 	sortRows()
@@ -358,10 +359,10 @@ RunService.Heartbeat:Connect(function()
 	end
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
-	local altars = workspace:FindFirstChild("HeroAltars")
-	local goblin = altars and openSide and altars:FindFirstChild("Goblin" .. openSide)
-	if not root or not goblin or not goblin.PrimaryPart or player:GetAttribute("MatchSide") ~= openSide
-		or (root.Position - goblin.PrimaryPart.Position).Magnitude > GC.radius + 6 then
+	-- по самой кнопке, а не по модели гоблина: её основная деталь могла ещё не доехать, и лавка сразу закрывалась
+	local counter = openPrompt and openPrompt:IsDescendantOf(workspace) and openPrompt.Parent
+	if not root or not counter or not counter:IsA("BasePart") or player:GetAttribute("MatchSide") ~= openSide
+		or (root.Position - counter.Position).Magnitude > GC.radius + 6 then
 		close()
 	end
 end)

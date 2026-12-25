@@ -652,7 +652,8 @@ local function endFight(fight, win, reason)
 				text = weapon < fight.level and string.format("Босс впал в ярость. Для арки %s лучше оружие уровня %d, у вас %d. Бейте манекен: урон по нему растит оружие", Map.roman(fight.level), fight.level, weapon)
 					or "Босс впал в ярость. Оружия хватает, не хватило ударов: бейте чаще, пока он открыт"
 			elseif reason == "dead" then
-				text = #fight.members > 1 and "Группа пала. Возвращайтесь к манекену и попробуйте снова" or "Герой пал. Возвращайтесь к манекену и попробуйте снова"
+				-- приём спасает чаще, чем оружие (отчёт dot 268): называем его сразу
+				text = (#fight.members > 1 and "Группа пала. " or "Герой пал. ") .. Rules.Levels[fight.level].tip
 			end
 			sendState(p, { result = { win = false, text = text } })
 		end

@@ -465,11 +465,8 @@ local done, dropped = {}, {}
 local current = nil -- id шага на экране
 local shownAt = 0
 local finishUntil = 0
-local choiceDeadline = nil -- когда открытый выбор бойца закроется сам
-local choiceLevel = nil -- уровень армии в открытом выборе
 local depositSeenAt = -math.huge -- когда карман опустел у сундука
 local pocketSince = os.clock() -- с какого момента золото лежит в кармане несданным
-local lastTreasury, lastArmyLevel = nil, nil -- казна и уровень армии из прошлого состояния матча
 local campHintsShown = {} -- [вид лагеря] = true: подсказка уже была в этой сессии
 
 local function mySide()
@@ -867,8 +864,6 @@ local function startCoach()
 	active = true
 	done, dropped = {}, {}
 	finishedShown, skipped = false, false
-	lastTreasury, lastArmyLevel = nil, nil
-	choiceDeadline, choiceLevel = nil, nil
 	campHintsShown = {}
 	current = nil
 end
@@ -914,7 +909,7 @@ player:GetAttributeChangedSignal("Pocket"):Connect(function()
 			pocketSince = os.clock() -- карман начал наполняться: отсюда считаем, как давно не сдавали
 		end
 	elseif pocket < lastPocket and player:GetAttribute("Depositing") ~= nil then
-		depositSeenAt = os.clock() -- подтвердит рост казны в состоянии матча
+		depositSeenAt = os.clock()
 		pocketSince = os.clock()
 	end
 	lastPocket = pocket
@@ -989,10 +984,6 @@ StateEvent.OnClientEvent:Connect(function(s)
 		stop()
 	end
 	if active then
-		-- Выбор засчитан, только если игрок сам нажал карточку. В 1×1 сервер закрывает окно сразу после
-		-- нажатия и шлёт состояние уже без голоса, поэтому смотрим, когда окно закрылось: раньше срока —
-		-- выбрал игрок, в срок — бойца назначили сами, и подсказка всплывёт на следующем уровне армии.
-		-- Казны может хватить на два уровня подряд: тогда вместо закрытия сразу приходит выбор следующего уровня.
 		if current == "grow" or current == "carry" then
 			refreshCard() -- в тексте живые числа казны
 		end
@@ -1000,30 +991,15 @@ StateEvent.OnClientEvent:Connect(function(s)
 		if s.army and (s.army.choice or (s.army.level or 1) >= 2) then
 			markDone("grow")
 		end
-		local choice = s.army and s.army.choice
-		local closedEarly = choiceDeadline ~= nil and os.clock() < choiceDeadline - 1
-		if choice then
-			if choice.myVote or (closedEarly and choice.level ~= choiceLevel) then
-				markDone("choice")
-			end
-			if choice.level ~= choiceLevel or not choiceDeadline then
-				choiceLevel = choice.level
-				choiceDeadline = os.clock() + (choice.timeLeft or Config.Army.choiceTime)
-			end
-		elseif choiceDeadline then
-			if closedEarly then
-				markDone("choice")
-			end
-			choiceDeadline, choiceLevel = nil, nil
-		end
-		-- Сдача золота засчитана, когда казна на сервере выросла сразу после того, как карман опустел у сундука
-		local treasury = s.army and s.army.treasury
-		local level = s.army and s.army.level
-		if treasury and lastTreasury and (treasury > lastTreasury or (level or 0) > (lastArmyLevel or 0))
-			and os.clock() - depositSeenAt < 5 then
+		-- Взнос и решение армии считает сервер (gave, votes): порядок, в котором дошли карман, казна и закрытие окна,
+		-- значения не имеет (отчёт dot 265). Решение, принятое за игрока по сроку, не засчитано: подсказка
+		-- всплывёт на следующем уровне армии.
+		if (s.gave or 0) > 0 then
 			markDone("deposit")
 		end
-		lastTreasury, lastArmyLevel = treasury, level
+		if (s.votes or 0) > 0 then
+			markDone("choice")
+		end
 		if s.phase ~= "pause" and current == "pause" then
 			markDone("pause")
 		end

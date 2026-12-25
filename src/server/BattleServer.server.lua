@@ -653,6 +653,9 @@ local function sendState(m)
 				enemyRace = m.races[enemy],
 				vsBot = m.players[enemy] == nil,
 				lesson = m.botDifficulty == "tutorial" or nil, -- учебный бой: в комнате клиент не помнит, что вошёл в портал
+				-- что сделал сам игрок за матч: золото в казну и принятые решения армии. По ним урок засчитывает шаги
+				gave = m.statGold and m.statGold[player.UserId] or 0,
+				votes = m.votes and m.votes[player.UserId] or 0,
 				allies = (function()
 					-- напарники по стороне (в «2 на 2» и «2 против 2 ботов»)
 					local names = {}
@@ -2515,6 +2518,8 @@ ArmyChoiceEvent.OnServerEvent:Connect(function(player, index, matchId, level)
 		return
 	end
 	if Army.vote(m.armies[side], player, index, level, os.clock()) then
+		m.votes = m.votes or {}
+		m.votes[player.UserId] = (m.votes[player.UserId] or 0) + 1
 		m.dirty = true
 	end
 end)

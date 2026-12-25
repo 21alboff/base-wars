@@ -44,6 +44,7 @@ MODULES = {
     "LevelOrb": "src/client/LevelOrb.lua",
     "UpgradeWindow": "src/client/UpgradeWindow.lua",
     "NewsQueue": "src/client/NewsQueue.lua",
+    "GoblinLife": "src/client/GoblinLife.client.lua",
     "SkillFilm": "src/client/SkillFilm.lua",
     "SkillFilms": "src/shared/SkillFilms.lua",
     "SkillPoses": "src/shared/SkillPoses.lua",
@@ -240,7 +241,7 @@ TERRAIN_COLORS = {
 
 
 # Сколько проверок сценарий обязан пройти: пропавшая проверка — тоже поломка. Добавили или убрали проверки — поправьте число.
-CHECKS = {"lobby": 185}
+CHECKS = {"lobby": 188}
 
 
 def failures(scenario, out):

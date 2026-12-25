@@ -926,13 +926,26 @@ local function growl(model, wolf)
 	})
 end
 
+-- Лужа или обвал. Метка с Warn стоит, только пока опасность впереди: перед ударом сервер её убирает,
+-- поэтому сигнал уместен всё время, пока метка в мире.
+local function warnZone(d)
+	local warn = d:IsDescendantOf(workspace) and d:GetAttribute("Warn")
+	if type(warn) ~= "string" or not Bank.Sfx[warn] then
+		return false
+	end
+	local collapse = warn == "WarnCollapse" -- самый сильный удар лагеря: его сигнал не отклоняется никогда
+	warnSound(collapse and "collapse" or "zone", warn, d.Position,
+		{ near = 15, far = 60, life = 3, important = collapse and "top" or true, steady = true })
+	return true
+end
+
 -- Лагеря: замах — красный контур (Highlight «Windup»), лужа и обвал — метка с атрибутом Warn
 task.spawn(function()
 	local creeps = workspace:WaitForChild("Creeps", 60)
 	if not creeps then
 		return
 	end
-	creeps.DescendantAdded:Connect(function(d)
+	local function onAdded(d)
 		if d.Name == "Windup" and d:IsA("Highlight") then
 			local model = d.Parent
 			if model and model:IsA("Model") then
@@ -942,24 +955,37 @@ task.spawn(function()
 			end
 		elseif d.Name == "Telegraph" and d:IsA("BasePart") then
 			task.defer(function() -- атрибут сервер ставит сразу после появления метки
-				local warn = d.Parent and d:GetAttribute("Warn")
-				if type(warn) == "string" and Bank.Sfx[warn] then
-					local collapse = warn == "WarnCollapse" -- самый сильный удар лагеря: его сигнал не отклоняется никогда
-					warnSound(collapse and "collapse" or "zone", warn, d.Position,
-						{ near = 15, far = 60, life = 3, important = collapse and "top" or true, steady = true })
+				if warnZone(d) or not d.Parent then
+					return
 				end
+				-- атрибут может прийти позже самой метки; у обычных ударов его нет совсем, поэтому ждём недолго
+				local conn
+				conn = d:GetAttributeChangedSignal("Warn"):Connect(function()
+					if warnZone(d) then
+						conn:Disconnect()
+					end
+				end)
+				task.delay(3, conn.Disconnect, conn)
 			end)
 		end
-	end)
+	end
+	creeps.DescendantAdded:Connect(onAdded)
+	for _, d in ipairs(creeps:GetDescendants()) do -- что появилось раньше, чем скрипт начал слушать
+		onAdded(d)
+	end
 end)
 
 -- Сферы лагеря: сигнал при появлении, пока они бледные и не ранят (все сферы кэмпа — один звук)
 local function watchHazards(folder)
-	folder.ChildAdded:Connect(function(d)
-		if d.Name == "Orb" and d:IsA("BasePart") then
+	local function onAdded(d)
+		if d.Name == "Orb" and d:IsA("BasePart") and d.Transparency > 0.5 then -- яркая сфера уже ранит: предупреждать поздно
 			warnSound("zone", "WarnOrbs", d.Position, { near = 15, far = 60, life = 3, important = true, steady = true })
 		end
-	end)
+	end
+	folder.ChildAdded:Connect(onAdded)
+	for _, d in ipairs(folder:GetChildren()) do -- папка могла прийти уже со сферами
+		onAdded(d)
+	end
 end
 workspace.ChildAdded:Connect(function(c)
 	if c.Name == "CampHazards" then

@@ -2924,6 +2924,7 @@ if SCENARIO == "lobby" then
 	at(66, function()
 		-- Аня сдала 30 золота: открылся выбор 2 уровня
 		local s = last("State", A, function(d) return d.army and d.army.choice ~= nil end)
+		check("взнос Ани посчитан за ней, решений ещё нет", s ~= nil and s.gave == 30 and s.votes == 0)
 		check("Ане открылся выбор решения", s ~= nil and s.army.choice.level == 2 and #s.army.choice.options == 3)
 		local id = last("State", A).matchId
 		ArmyChoice:__fire(A, 2, id + 1)
@@ -2931,6 +2932,7 @@ if SCENARIO == "lobby" then
 		ArmyChoice:__fire(A, 2, id, 3)
 		check("голос за другой уровень армии не принят", (last("State", A).army.choice or {}).myVote == nil)
 		clock += 1
+		check("непринятые голоса решением не считаются", last("State", A).votes == 0)
 		ArmyChoice:__fire(A, 2, id, 2)
 	end)
 	-- Боря выйдет при открытом выборе: решать за его армию должен бот, а не первая карточка
@@ -2946,6 +2948,7 @@ if SCENARIO == "lobby" then
 		end
 	end)
 	at(75, function()
+		check("решение Ани посчитано за ней", last("State", A).votes == 1)
 		check("за вышедшего при открытом выборе решил бот", botPicked ~= nil and botPicked.side == 2 and botPicked.level == 2 and botPicked.got ~= nil)
 	end)
 	at(70, function()
@@ -4741,7 +4744,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		hum.Died:__fire()
 		res = last("State", function(d) return d.result end)
 		check("погиб во время показа: эликсир остался", mine.trials.elixirs == 1)
-		check("гибель героя заканчивает бой", res and res.result.win == false and string.find(res.result.text, "Герой пал") ~= nil and last("State").run == nil)
+		check("гибель героя заканчивает бой", res and res.result.win == false and string.find(res.result.text, "Герой пал. " .. Rules.Levels[2].tip, 1, true) ~= nil and last("State").run == nil)
 		check("после гибели игрок всё ещё на Арене", Trials.isInside(A))
 
 		-- Выход по кнопке: место свободно, меч вернулся
@@ -7860,8 +7863,9 @@ if SCENARIO == "ui" then
 			localPlayer:SetAttribute("CD_Q", nil)
 			localPlayer:SetAttribute("CD_W", nil)
 			localPlayer:SetAttribute("MatchSide", 1)
+			local gave, votes = 0, 0 -- личный взнос и решения считает сервер
 			local function say(phase, towers, army)
-				State:__fire({ phase = phase, vsBot = true, lesson = true, turn = 1, side = 1, timeLeft = 30, wave = 1, waves = 4,
+				State:__fire({ phase = phase, vsBot = true, lesson = true, gave = gave, votes = votes, turn = 1, side = 1, timeLeft = 30, wave = 1, waves = 4,
 					myHp = 1000, myMaxHp = 1000, enemyHp = 1000, enemyMaxHp = 1000, message = "",
 					myTowers = towers or { 1, 1, 1 }, enemyTowers = { 1, 1, 1 }, army = army or { level = 1, power = 1, treasury = 14, nextPrice = 30 } })
 			end
@@ -7906,11 +7910,13 @@ if SCENARIO == "ui" then
 			step("fight", "camp1")
 			localPlayer:SetAttribute("XP", 5)
 			step("deposit", "treasury")
-			localPlayer:SetAttribute("Pocket", 14)
-			localPlayer:SetAttribute("Depositing", 1)
-			localPlayer:SetAttribute("Pocket", 0)
-			localPlayer:SetAttribute("Depositing", nil)
+			-- казна выросла, а карман у клиента ещё полный (сообщения пришли в другом порядке): шаг всё равно засчитан
+			localPlayer:SetAttribute("Pocket", 1)
+			say("battle", nil, { level = 1, power = 1, treasury = 20, nextPrice = 30 })
+			step("deposit", "treasury") -- это доход башни, а не взнос игрока
+			gave = 14
 			say("battle", nil, { level = 1, power = 1, treasury = 28, nextPrice = 30 })
+			localPlayer:SetAttribute("Pocket", 0)
 			step("skill", false)
 			localPlayer:SetAttribute("CD_Q", 1)
 			step("grow", "camp2")
@@ -7939,8 +7945,7 @@ if SCENARIO == "ui" then
 			local choice = { level = 2, timeLeft = 10, options = { { name = "Копейщик" }, { name = "Лучник" } } }
 			say("battle", nil, { level = 1, power = 1, treasury = 30, nextPrice = 30, choice = choice })
 			step("choice", false)
-			choice.myVote = 1
-			say("battle", nil, { level = 1, power = 1, treasury = 30, nextPrice = 30, choice = choice })
+			votes = 1 -- карточку нажали в последний миг: окно уже закрылось, но решение принял игрок
 			say("battle", nil, { level = 2, power = 1, treasury = 0, nextPrice = 60 })
 			step("finish", false)
 			for id in pairs(T.STEPS) do
@@ -7963,7 +7968,7 @@ if SCENARIO == "ui" then
 				rs.RenderStepped:__fire(1 / 30)
 			end
 			local function lesson(army)
-				State:__fire({ phase = "battle", vsBot = true, turn = 1, maxTurns = 7, side = 1, timeLeft = 30, wave = 1, waves = 4,
+				State:__fire({ phase = "battle", vsBot = true, gave = army.treasury, votes = army.choice and 1 or 0, turn = 1, maxTurns = 7, side = 1, timeLeft = 30, wave = 1, waves = 4,
 					myHp = 1000, myMaxHp = 1000, enemyHp = 1000, enemyMaxHp = 1000, message = "",
 					myTowers = { 1, 1, 1 }, enemyTowers = { 1, 1, 1 }, army = army })
 			end
@@ -7982,10 +7987,6 @@ if SCENARIO == "ui" then
 			end
 			localPlayer:SetAttribute("XP", (localPlayer:GetAttribute("XP") or 0) + 5)
 			localPlayer:SetAttribute("CD_Q", 1)
-			localPlayer:SetAttribute("Pocket", 14)
-			localPlayer:SetAttribute("Depositing", 1)
-			localPlayer:SetAttribute("Pocket", 0)
-			localPlayer:SetAttribute("Depositing", nil)
 			lesson({ level = 1, power = 1, treasury = 14, nextPrice = 30 })
 			lesson({ level = 2, power = 1, treasury = 0, nextPrice = 60,
 				choice = { level = 2, timeLeft = 10, myVote = 1, options = { { name = "Копейщик" }, { name = "Лучник" } } } })
@@ -9444,6 +9445,8 @@ if SCENARIO == "levelup" then
 				last = c
 				local x, y, w, h = rect(c)
 				check(x >= 0 and y >= 0 and x + w <= W and y + h <= H * 0.5, "надпись на экране и выше героя")
+				local tx, _, tw = rect(c.Title)
+				check(tx >= 0 and tx + tw <= W, "заголовок нового уровня вылетает за край экрана")
 				local q = skills:FindFirstChild("Slot_Q", true)
 				if require("UiFit").compact(fx) and q then
 					sideChecked = true
@@ -9496,6 +9499,26 @@ if SCENARIO == "levelup" then
 		check(#fx:GetChildren() == 1, "шарики старого боя после сброса")
 	end)
 	check(failed == 0 and fx:FindFirstChild("LevelUp") == nil, "после матча праздника нет")
+	-- гоблин в лавке: модель пришла без тела, тело позже — всё равно оживает (отчёт dot 269)
+	do
+		require("GoblinLife")
+		local altars = workspace:FindFirstChild("HeroAltars") or Instance.new("Folder")
+		altars.Name, altars.Parent = "HeroAltars", workspace
+		local shop, counter = Instance.new("Model"), Instance.new("Part")
+		shop.Name, counter.Name = "Goblin1", "Counter"
+		counter.Size, counter.CFrame, counter.Parent = Vector3.new(8, 3, 2), CFrame.new(0, 1.5, 0), shop
+		shop.Parent = altars
+		pass(3, 0.05)
+		local body = Instance.new("Part")
+		body.Name, body.Size, body.CFrame, body.Parent = "Body", Vector3.new(2, 3, 2), CFrame.new(0, 4, 3), shop
+		local from = body.CFrame.Position
+		local moved = 0
+		pass(4, 0.05, function()
+			moved = math.max(moved, (body.CFrame.Position - from).Magnitude)
+		end)
+		check(moved > 0.02, "гоблин, чьё тело пришло позже лавки, стоит неподвижно")
+		shop:Destroy()
+	end
 	check(sideChecked or dumping, "надпись и кнопка способности на телефоне не сверены")
 	print("-- прокачка в бою: ошибок " .. failed)
 	assert(failed == 0, "прокачка в бою")
