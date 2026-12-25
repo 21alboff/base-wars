@@ -843,6 +843,9 @@ function Beast.settle(st, body, slope, ground)
 	return CFrame.new(0, min(rise, 1.6 * s), 0) * body
 end
 
+-- Нижние точки волчьего хвоста в покое: первая на самом хвосте, остальные на кончике
+local TAIL = { V3(0, -1.45, 2.4), V3(0, -1.55, 3.0), V3(0, -1.15, 3.7) }
+
 -- body — место тела в осях корня; ground(name) — земля под лапой относительно подошвы в покое (nil — не знаем).
 -- set(имя, own, whole): own — поворот от старшей кости, whole — он же от тела (для сустава и старой модели).
 function Beast.solve(st, body, slope, ground, set)
@@ -894,11 +897,39 @@ function Beast.solve(st, body, slope, ground, set)
 		joint("Head")
 	end
 	if not st.boar then
-		joint("Tail")
-		for _, name in ipairs({ "EarL", "EarR", "TailTip" }) do
+		for _, name in ipairs({ "EarL", "EarR" }) do
 			local r = turn(name)
-			set(name, r, name == "TailTip" and r or frameOf(name, about(sk.at[name] * s, r)))
+			set(name, r, frameOf(name, about(sk.at[name] * s, r)))
 		end
+		-- хвост длинный: в прыжке и на задних лапах уходил бы в пол, поэтому приподнимается ровно настолько, чтобы лечь на него
+		local tail, tip = turn("Tail"), turn("TailTip")
+		local a, b, floor = sk.at.Tail * s, sk.at.TailTip * s, st.knees and (ground("BL") or ground("BR"))
+		if floor then
+			local rear = body * girdle.Hips
+			local base = (sk.at.PawBL.Y - 0.25) * s + floor
+			-- свисающий отвесно сначала отводится назад: иначе он поднимался бы под брюхо
+			local hang = rear * about(a, tail) * b - rear * a
+			local up = clamp(math.atan2(-hang.Y, hang.Z) - 0.9, 0, 1.4)
+			for _ = 1, 8 do
+				local whole = rear * about(a, CFrame.Angles(-up, 0, 0) * tail)
+				local deep, far = 0, 1
+				local last = whole * about(b, CFrame.Angles(-up * 0.4, 0, 0) * tip)
+				for i, low in ipairs(TAIL) do
+					local at = (i == 1 and whole or last) * (low * s)
+					local d = base - math.tan(slope) * (at.Z - sk.at.PawBL.Z * s) - at.Y
+					if d > deep then
+						deep, far = d, max(1.2 * s, abs(at.Z - (rear * a).Z))
+					end
+				end
+				if deep < 0.02 * s then
+					break
+				end
+				up = min(up + deep / far, 2.2)
+			end
+			tail, tip = CFrame.Angles(-up, 0, 0) * tail, CFrame.Angles(-up * 0.4, 0, 0) * tip
+		end
+		set("Tail", tail, frameOf("Tail", girdle.Hips * about(a, tail)))
+		set("TailTip", tip, tip)
 	end
 	local jaw = turn("Jaw")
 	if not st.boar then -- в покое волк скалится сжатыми зубами: дальше челюсти вверх некуда
