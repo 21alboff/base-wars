@@ -3151,7 +3151,7 @@ if SCENARIO == "lobby" then
 	berserk.from = berserkFrom
 	local rage = last("State", C, function(d) return d.turn == 3 and string.find(d.message or "", "Берсерк", 1, true) ~= nil end)
 	check("затянувшийся матч: игроку сказали про берсерк (" .. tostring(rage and rage.message) .. ")",
-		rage ~= nil and string.find(rage.message, "×2", 1, true) ~= nil and utf8.len(rage.message) <= 95)
+		rage ~= nil and string.find(rage.message, "по бойцам ×1,5, по зданиям ×2.", 1, true) ~= nil and rage.berserk == true and utf8.len(rage.message) <= 95)
 	check("искры берсерка у бойцов обеих сторон (" .. sparks[1] .. " и " .. sparks[2] .. ")", sparks[1] > 0 and sparks[2] > 0)
 	check("Вика играла против бота", last("State", C).vsBot == true)
 	check("Вика выбрала сложного бота", last("State", C, function(d) return d.botLevel ~= nil end) ~= nil
@@ -7601,6 +7601,28 @@ if SCENARIO == "ui" then
 			end
 			if shown(skillPick) then
 				bad("окно умений закрывает выбор армии")
+			end
+			-- берсерк отмечен весь ход: словом у номера хода, на телефоне в свёрнутой плашке красным временем
+			do
+				local header = find("BattleUI", "Header")
+				local function berserk(on)
+					State:__fire({ phase = "battle", turn = 10, side = 1, timeLeft = 30, wave = 2, waves = 4, berserk = on,
+						myHp = 900, myMaxHp = 1000, enemyHp = 800, enemyMaxHp = 1000, message = "",
+						myTowers = { 1, 0.5, 0 }, enemyTowers = { 1, 1, 0.2 }, army = { level = 3, power = 1.1, treasury = 40, nextPrice = 120 } })
+					game:GetService("RunService").Heartbeat:__fire(1 / 30)
+					local time = header:FindFirstChild("ChipTime")
+					if shown(time) then
+						local c = time.TextColor3
+						return c.R > 0.95 and math.abs(c.G - 130 / 255) < 0.01
+					end
+					return string.find(header:FindFirstChildOfClass("TextLabel").Text, "Ход 10 · берсерк · волна 2/4", 1, true) ~= nil
+				end
+				if not berserk(true) then
+					bad("берсерк не отмечен в плашке хода")
+				end
+				if berserk(nil) then
+					bad("метка берсерка осталась без берсерка")
+				end
 			end
 			-- 2 на 2: свой голос отдан, напарник ещё думает, окно армии открыто
 			State:__fire({ phase = "battle", turn = 2, maxTurns = 7, side = 1, timeLeft = 30, wave = 1, waves = 4,

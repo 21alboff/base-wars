@@ -780,7 +780,7 @@ for i, c in ipairs({ { "Time", "hourglass", "Время" }, { "Pocket", "pouch",
 	value.ZIndex = 2
 	value.TextXAlignment = Enum.TextXAlignment.Left
 	value.Visible = false
-	chips[i] = { icon = icon, value = value, word = Theme.icon(c[2]) == nil and c[3] .. " " or "" } -- без картинки — словом
+	chips[i] = { icon = icon, value = value, color = value.TextColor3, word = Theme.icon(c[2]) == nil and c[3] .. " " or "" } -- без картинки — словом
 end
 -- соперник вышел, за него играет бот: метка стоит, пока это так, а не только пока идёт новость (отчёт dot 285)
 local botChip = label(header, "бот", UDim2.fromOffset(30, 30), UDim2.fromOffset(0, 0))
@@ -816,6 +816,8 @@ local function layoutChips(show, timeOnly)
 			x += w + 6
 		end
 	end
+	-- берсерк: на телефоне слова у хода не видно, пока плашка свёрнута, поэтому время красное
+	chips[1].value.TextColor3 = state and state.berserk and Color3.fromRGB(255, 130, 115) or chips[1].color
 	botChip.Visible = show and not timeOnly and state ~= nil and state.enemyStandIn == true
 	if botChip.Visible then
 		botChip.Position = UDim2.fromOffset(x, 0)
@@ -1444,12 +1446,15 @@ RunService.Heartbeat:Connect(function(dt)
 	end
 	local my = state.myMaxHp and state.myMaxHp > 0 and math.floor(state.myHp / state.myMaxHp * 100) or 0
 	local en = state.enemyMaxHp and state.enemyMaxHp > 0 and math.floor(state.enemyHp / state.enemyMaxHp * 100) or 0
-	local text = state.maxTurns and string.format("Ход %d/%d", state.turn, state.maxTurns) or string.format("Ход %d", state.turn)
+	local turnText = state.maxTurns and string.format("Ход %d/%d", state.turn, state.maxTurns) or string.format("Ход %d", state.turn)
+	if state.berserk then
+		turnText ..= " · берсерк"
+	end
+	local text = turnText
 	if state.phase == "battle" and state.wave then
 		text ..= string.format(" · волна %d/%d, новая через %d с", state.wave, state.waves or 4, math.ceil(timeLeft))
 		if state.wave == state.waves then
-			text = (state.maxTurns and string.format("Ход %d/%d", state.turn, state.maxTurns) or string.format("Ход %d", state.turn))
-				.. string.format(" · последняя волна хода, %d с", math.ceil(timeLeft))
+			text = turnText .. string.format(" · последняя волна хода, %d с", math.ceil(timeLeft))
 		end
 	elseif state.phase == "pause" then
 		text ..= string.format(" · передышка %d с", math.ceil(timeLeft))

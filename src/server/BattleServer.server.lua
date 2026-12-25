@@ -348,6 +348,14 @@ local function markBerserk(e)
 	pe.Parent = holder
 end
 
+local function berserkSparks(m)
+	if Sim.berserk(m.turn) then
+		for _, u in ipairs(m.units) do
+			markBerserk(u)
+		end
+	end
+end
+
 -- Бойцы последнего решения армии: подпись золотая, чтобы игрок видел в бою, что дал его выбор
 local FRESH = Color3.fromRGB(255, 214, 110)
 local function markFresh(m)
@@ -696,6 +704,7 @@ local function sendState(m)
 					and Config.Bot.levels[m.botSides[enemy]].name or nil,
 				turn = m.turn,
 				maxTurns = Config.Army.turns,
+				berserk = Sim.berserk(m.turn) ~= nil or nil, -- метка у номера хода: её видит и тот, кто вернулся позже сообщения
 				wave = m.waveInTurn,
 				waves = m.wavesInTurn,
 				timeLeft = timeLeft,
@@ -990,11 +999,7 @@ local function spawnWaves(m)
 		Sim.hornWave(m, side)
 	end
 	markFresh(m)
-	if Sim.berserk(m.turn) then
-		for _, u in ipairs(m.units) do
-			markBerserk(u)
-		end
-	end
+	berserkSparks(m)
 end
 
 -- Герой на месте slot стороны side трубит в Рог (игрок кнопкой или бот)
@@ -1002,6 +1007,7 @@ local function blowHorn(m, side, slot)
 	if Sim.blowHorn(m, side, slot, workspace:GetServerTimeNow()) then
 		return false
 	end
+	berserkSparks(m) -- защитники Рога выходят между волнами
 	m.hornCount = (m.hornCount or 0) + 1
 	fx({ k = "horn", side = side, n = m.hornCount }) -- звук Рога у обеих сторон (клиент Audio)
 	m.messages[side] = "Рог протрубил! У всех ворот защитники, башни две волны бьют сильнее."
@@ -1345,7 +1351,8 @@ local function playMatch(m)
 				adviseBehind(m)
 			end
 			if w == 1 and Sim.berserk(turn) then -- после совета отстающим: это важнее. Число нужно и клиенту: одинаковый текст он не повторяет
-				setMessage(m, string.format("Берсерк! Войска обеих сторон бьют сильнее, по постройкам ×%d.", math.floor(Sim.berserk(turn, true))))
+				setMessage(m, (string.gsub(string.format("Берсерк! Обе армии сильнее: по бойцам ×%g, по зданиям ×%g.",
+					Sim.berserk(turn), Sim.berserk(turn, true)), "(%d)%.(%d)", "%1,%2")))
 			end
 			sendState(m)
 			runFor(m, Config.Army.waveEvery)
