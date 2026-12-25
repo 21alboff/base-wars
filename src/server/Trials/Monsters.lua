@@ -696,7 +696,10 @@ local function leaderAlive(m)
 end
 
 -- api: { damageHero(player, amount, model, fromPos, opts), broadcast(model, position, label) }
+local shoved = setmetatable({}, { __mode = "k" }) -- [корень героя] = до какого времени его несёт от удара
+local SHOVED = Config.Hero.knock.duration + 0.3 -- отброс и запас на пинг: толчок живёт на клиенте
 local function hitHero(m, hero, damage, api)
+	shoved[hero.root] = os.clock() + SHOVED
 	api.damageHero(hero.player, math.max(1, math.floor(damage + 0.5)), m.model, m.root.Position, {
 		kind = m.spec.knock == "strong" and "heavy" or "light",
 		knock = m.spec.knock,
@@ -763,6 +766,9 @@ local function stalk(m, on)
 end
 
 local function running(hero)
+	if os.clock() < (shoved[hero.root] or 0) then -- его отбросило, а не он бежит
+		return false
+	end
 	local v = hero.root.AssemblyLinearVelocity
 	return v ~= nil and flat(v).Magnitude > 6
 end
