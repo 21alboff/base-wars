@@ -19,6 +19,9 @@ def main():
     files = sys.argv[1:] or [os.path.join(d, f) for d, _, fs in os.walk(os.path.join(ROOT, "src")) for f in fs if f.endswith((".lua", ".luau"))]
     if not files:
         sys.exit("ОШИБКА: скрипты не найдены")
+    lost = [f for f in files if not os.path.isfile(f)]  # опечатка в пути не должна выглядеть как пройденная проверка
+    if lost:
+        sys.exit("ОШИБКА: нет такого файла: " + ", ".join(lost))
     r = subprocess.run([ANALYZE, *files], capture_output=True, text=True, errors="replace")
     out = r.stdout + r.stderr
     names = re.findall(r"^(.*?)\((\d+),\d+\): \w+: Unknown global '([^']+)'", out, re.M)
