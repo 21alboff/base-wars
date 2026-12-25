@@ -678,7 +678,13 @@ local function updateLod(dt, camPos)
 	end
 	lodTimer = 0.25
 	table.clear(lodList)
+	-- Падающие с полной моделью тоже занимают место в пределе. Иначе после гибели целого ряда живые сразу
+	-- встали бы на их места, и полных моделей на пару секунд стало бы больше предела (отчёт dot 267).
+	local detail = DETAIL_UNITS
 	for model, st in pairs(units) do
+		if st.dieT and not st.far then
+			detail -= 1
+		end
 		local root = model.PrimaryPart
 		if root and st.id and st.cls and not st.dieT then
 			local d = (root.Position - camPos).Magnitude
@@ -694,7 +700,7 @@ local function updateLod(dt, camPos)
 	end)
 	local bars = 0
 	for i, st in ipairs(lodList) do
-		setFar(st, i > DETAIL_UNITS or st.lodDist > DETAIL_DISTANCE)
+		setFar(st, i > detail or st.lodDist > DETAIL_DISTANCE)
 		-- полоса здоровья: только у ближайших раненых
 		local bar = healthBarOf(st)
 		if bar then
