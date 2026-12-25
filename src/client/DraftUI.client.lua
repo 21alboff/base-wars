@@ -252,6 +252,8 @@ refreshChoice = function()
 	waitInfo = option and mate and not mate.vote and unfolded ~= c.level and { icon = option.icon, name = option.name, short = short, long = long } or nil
 	placeWait()
 	local open = (c ~= nil or previewOpen) and not waitInfo
+	-- карточки решения на экране, срок идёт: большая карта закрывается и ждёт (BattleMap)
+	player:SetAttribute("ArmyCards", c ~= nil and open or nil)
 	if not open then
 		if waitInfo then
 			gui.Enabled = true
@@ -797,7 +799,7 @@ local function chipTexts()
 	}
 end
 -- Показать или спрятать числа с иконками; возвращает ширину плашки
--- timeOnly — только время: рядом идёт сообщение боя
+-- timeOnly — только время и метка бота: рядом идёт сообщение боя
 local function layoutChips(show, timeOnly)
 	local texts = chipTexts()
 	local x = 6
@@ -818,7 +820,7 @@ local function layoutChips(show, timeOnly)
 	end
 	-- берсерк: на телефоне слова у хода не видно, пока плашка свёрнута, поэтому время красное
 	chips[1].value.TextColor3 = state and state.berserk and Color3.fromRGB(255, 130, 115) or chips[1].color
-	botChip.Visible = show and not timeOnly and state ~= nil and state.enemyStandIn == true
+	botChip.Visible = show and state ~= nil and state.enemyStandIn == true
 	if botChip.Visible then
 		botChip.Position = UDim2.fromOffset(x, 0)
 		x += 36

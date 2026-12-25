@@ -7533,6 +7533,32 @@ if SCENARIO == "ui" then
 		emptyPanels("матч")
 		local choice = find("BattleUI", "ChoicePanel")
 		inside(choice, "выбор бойца")
+		-- большая карта уступает место карточкам решения и не открывается, пока они на экране (отчёт dot 297)
+		do
+			local mini = find("BattleMap", "MiniMap")
+			local tap = nil
+			for _, d in ipairs(mini:GetDescendants()) do
+				tap = tap or d.ClassName == "TextButton" and d or nil
+			end
+			local function noChoice()
+				State:__fire({ phase = "battle", turn = 2, maxTurns = 7, side = 1, timeLeft = 30, wave = 1, waves = 4,
+					myHp = 900, myMaxHp = 1000, enemyHp = 800, enemyMaxHp = 1000, message = "",
+					myTowers = { 1, 0.5, 0 }, enemyTowers = { 1, 1, 0.2 }, army = { level = 3, power = 1.1, treasury = 40, nextPrice = 120 } })
+			end
+			noChoice()
+			tap.Activated:__fire()
+			if not pg.BattleMapBig.Enabled then
+				bad("большая карта не открылась")
+			end
+			matchState()
+			if pg.BattleMapBig.Enabled then
+				bad("большая карта закрывает выбор армии")
+			end
+			tap.Activated:__fire()
+			if pg.BattleMapBig.Enabled then
+				bad("большая карта открылась поверх выбора армии")
+			end
+		end
 		-- что выберется само, если не успеть: на телефоне в строке срока, на компьютере в подвале (отчёт dot 285)
 		do
 			game:GetService("RunService").Heartbeat:__fire(1 / 30)
@@ -7930,7 +7956,7 @@ if SCENARIO == "ui" then
 				end
 			end
 			-- сообщение боя на телефоне не раскрывает плашку поверх кнопок боя, а идёт в тонкой строке
-			State:__fire({ phase = "battle", turn = 2, maxTurns = 7, side = 1, timeLeft = 30, wave = 1, waves = 4,
+			State:__fire({ phase = "battle", turn = 2, maxTurns = 7, side = 1, timeLeft = 30, wave = 1, waves = 4, enemyStandIn = true,
 				myHp = 900, myMaxHp = 1000, enemyHp = 800, enemyMaxHp = 1000, message = "Башню бьют на верхней линии!",
 				myTowers = { 1, 0.5, 0 }, enemyTowers = { 1, 1, 0.2 }, army = { level = 3, power = 1.1, treasury = 40, nextPrice = 120 } })
 			game:GetService("RunService").Heartbeat:__fire(1 / 30)
@@ -7941,6 +7967,12 @@ if SCENARIO == "ui" then
 			if not string.find(find("BattleUI", "Header"):FindFirstChildOfClass("TextLabel").Text, "Башню бьют") then
 				bad("телефон: сообщение боя не видно в строке хода")
 			end
+			-- и метка бота при новости остаётся (отчёт dot 296)
+			if not shown(find("BattleUI", "ChipBot")) then
+				bad("телефон: новость закрыла метку бота")
+			end
+			apart({ { find("BattleUI", "ChipBot"), "метка бота" }, { find("BattleUI", "ChipTime"), "время хода" },
+				{ find("BattleUI", "Header"):FindFirstChildOfClass("TextLabel"), "новость" } })
 			-- самые длинные сообщения боя видны целиком и в строке, и в раскрытой плашке (снимок: обрыв на «(зажмите»)
 			do
 				local Races, Advice, Cfg = require("Races"), require("ArmyAdvice"), require("Config")
@@ -8987,6 +9019,26 @@ if SCENARIO == "ui" then
 				end
 			end
 			localPlayer:SetAttribute("ArmyChoosing", was)
+		end
+		-- окно первой способности не открывается под лавкой, а ждёт её закрытия (отчёт dot 297)
+		do
+			local keep = {}
+			for _, n in ipairs({ "ArmyChoosing", "Cards", "Skill_Q", "Skill_W", "Skill_E" }) do
+				keep[n] = localPlayer:GetAttribute(n)
+				localPlayer:SetAttribute(n, nil)
+			end
+			local pick = find("SkillsModal", "Upgrade")
+			if shown(pick) then
+				bad("окно первой способности открылось под лавкой")
+			end
+			find("ShopUI", "Close").MouseButton1Click:__fire()
+			if not shown(pick) then
+				bad("лавку закрыли, а окно первой способности не открылось")
+			end
+			for n, v in pairs(keep) do
+				localPlayer:SetAttribute(n, v)
+			end
+			game:GetService("ProximityPromptService").PromptTriggered:__fire(prompt, localPlayer)
 		end
 		inside(find("ShopUI", "Close"), "закрытие лавки")
 		finger(find("ShopUI", "Close"), "закрытие лавки", 44)
