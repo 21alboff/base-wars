@@ -31,6 +31,8 @@ local COLORS = {
 	gold = Color3.fromRGB(255, 220, 110),
 }
 
+local SEARCH_W = 400 -- ширина полосы поиска на телефоне
+
 local function make(className, props, parent)
 	local inst = Instance.new(className)
 	for k, v in pairs(props) do
@@ -161,7 +163,8 @@ function ModeSelect.new(parent, opts)
 			opts.onBots(self.botsMode, self.difficulty)
 		end
 	end)
-	self.botsButton.TextSize = 16
+	self.botsButton.TextSize = 14
+	self.botsButton.TextWrapped = true
 	self.lobbyButton = button(self.frame, "ToLobby", "В лобби", COLORS.duel, function()
 		opts.onLobby()
 	end)
@@ -218,8 +221,8 @@ function ModeSelect:layout(compact)
 end
 
 -- Кладёт видимое столбиком сверху вниз; rows — список { элемент, высота } или { pair = {левый, правый}, высота, доля левого }
-function ModeSelect:stack(rows)
-	local W, y, gap = self.W or 220, 0, 6
+function ModeSelect:stack(rows, width)
+	local W, y, gap = width or self.W or 220, 0, 6
 	for _, row in ipairs(rows) do
 		local item, h, share = row.pair or row[1], row[2], row[3]
 		if row.pair then
@@ -409,7 +412,7 @@ function ModeSelect:refresh(lobby, info)
 	if line ~= "" then
 		-- в поиске строка длиннее: сколько ждём, про круг и кто ждёт в других кругах
 		local searching = queued and not room
-		table.insert(rows, { self.status, searching and (self.compact and 70 or 58) or (self.compact and 62 or 40) })
+		table.insert(rows, { self.status, searching and (self.compact and 40 or 58) or (self.compact and 62 or 40) })
 	end
 
 	if open then
@@ -440,14 +443,14 @@ function ModeSelect:refresh(lobby, info)
 			end
 		end
 	elseif queued and not info.inMatch and not room then
+		self.cancel.Visible = true
 		if self.botsMode then
 			self.botsButton.Visible = true
 			self.botsButton.Text = self.botsMode == "teambot" and "Вдвоём против ботов" or "Играть с ботом"
-			bh = 48 -- две кнопки столбиком: на самом низком телефоне не достают до нижнего ряда
-			table.insert(rows, { self.botsButton, bh })
+			table.insert(rows, { pair = { self.cancel, self.botsButton }, nil, bh, 0.42 })
+		else
+			table.insert(rows, { self.cancel, bh })
 		end
-		self.cancel.Visible = true
-		table.insert(rows, { self.cancel, bh })
 	elseif room and room.backIn then
 		self.lobbyButton.Visible = true
 		if room.canAgain then -- после боя с ботом: сразу новый такой же, без возврата в лобби
@@ -457,7 +460,13 @@ function ModeSelect:refresh(lobby, info)
 			table.insert(rows, { self.lobbyButton, bh })
 		end
 	end
-	self:stack(rows)
+	-- поиск на телефоне — низкая широкая полоса сверху: столбик посередине закрывал бы самого героя
+	local strip = self.compact and queued and not room
+	self:stack(rows, strip and SEARCH_W or nil)
+	if strip and self.cancel.Visible and not self.botsMode then
+		self.cancel.Size = UDim2.fromOffset(220, bh)
+		self.cancel.Position = UDim2.fromOffset((SEARCH_W - 220) / 2, self.cancel.Position.Y.Offset)
+	end
 end
 
 return ModeSelect

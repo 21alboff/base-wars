@@ -6502,6 +6502,12 @@ if SCENARIO == "ui" then
 				inside(bots, "«" .. name .. "»")
 				finger(bots, "«" .. name .. "»", 44)
 				inside(line, "строка поиска")
+				if compact then -- герой стоит посередине экрана: полоса поиска остаётся в верхней части
+					local _, by, _, bh = rect(bots)
+					if by + bh > 125 then
+						bad(string.format("поиск закрывает героя: низ кнопки на %d", by + bh))
+					end
+				end
 				apart({ { bots, "«" .. name .. "»" }, { cancel, "«Отменить поиск»" }, { line, "строка поиска" }, bottom[1], bottom[2], bottom[3], bottom[4] })
 			end
 			longWait("duel", nil, { duel = 1, team = 1 })
