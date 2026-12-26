@@ -2892,6 +2892,41 @@ if SCENARIO == "lobby" then
 			hum.Health = hum.MaxHealth
 		end
 		do
+			-- голем раскрылся после удара о землю: 2,5 с стоит и не бьёт, даже если герой отошёл; потом снова в бою
+			local CreepsM = require("Creeps")
+			local g = nil
+			for _, camp in ipairs(CreepsM.campList()) do
+				for _, m in ipairs(camp.members) do
+					local c = CreepsM.get(m)
+					g = g or c and c.spec.behavior == "slam" and c or nil
+				end
+			end
+			check("голем для проверки найден", g ~= nil)
+			local wasHero, wasGolem, wasNote = root.CFrame, g.root.CFrame, g.model:GetAttribute("WindupAt")
+			local at = g.root.Position
+			g.target, g.returning, g.stunUntil, g.nextAttack, g.nextThrow = A, false, 0, 0, 0
+			g.windupUntil, g.special = nil, nil
+			root.CFrame = CFrame.new(at + Vector3.new(0, 0, 12)) -- дальше 8: раньше сразу летел валун
+			local list, walked, hit = { { player = A, root = root, character = body } }, false, nil
+			g.exposedUntil = clock + 2.5
+			for i = 1, 30 do
+				local t = clock + i / 10
+				CreepsM.think(g, t, list)
+				local goal = rawget(g.hum, "__moveTo")
+				walked = walked or t < g.exposedUntil and goal ~= nil and (goal - at).Magnitude > 1
+				hit = hit or g.windupUntil and i / 10
+			end
+			check("раскрытый голем стоит на месте", not walked)
+			check("отдохнул и снова бьёт: замах через " .. tostring(hit), hit and hit >= 2.45 and hit < 2.8)
+			g.model:SetAttribute("WindupAt", wasNote)
+			g.target, g.windupUntil, g.special, g.nextAttack, g.nextThrow, g.exposedUntil = nil, nil, nil, 0, nil, 0
+			if g.telegraph then
+				g.telegraph:Destroy()
+				g.telegraph = nil
+			end
+			root.CFrame, g.root.CFrame, hum.Health = wasHero, wasGolem, hum.MaxHealth
+		end
+		do
 			-- куски реликвии при смерти остаются у героя (решение ilias 21.12)
 			A:SetAttribute("Shards", 5)
 			Heroes.dropPocket(A, root.Position)
