@@ -146,16 +146,18 @@ local function ground(land, origin)
 end
 
 ------------------------------------------------------------------
--- Невидимый край: многоугольник land.border, за него не выйти
+-- Невидимый край: многоугольник land.border, за него не выйти. Верх стены land.borderTop, если горы у края выше обычного
 ------------------------------------------------------------------
 local function border(land, origin, parent)
 	local f = Instance.new("Folder")
 	f.Name = "Edge"
 	local list = land.border
+	local low, top = -40, land.borderTop or 120
+	local up = Vector3.new(0, (low + top) / 2, 0)
 	for i, a in ipairs(list) do
 		local b = list[i % #list + 1]
 		local pa, pb = Vector3.new(a[1], 0, a[2]), Vector3.new(b[1], 0, b[2])
-		local p = Kit.newPart(f, Vector3.new(2, 160, (pb - pa).Magnitude + 2), origin * CFrame.lookAt((pa + pb) / 2 + Vector3.new(0, 40, 0), pb + Vector3.new(0, 40, 0)),
+		local p = Kit.newPart(f, Vector3.new(2, top - low, (pb - pa).Magnitude + 2), origin * CFrame.lookAt((pa + pb) / 2 + up, pb + up),
 			Color3.new(1, 1, 1))
 		p.Transparency = 1
 		p.CanCollide = true
