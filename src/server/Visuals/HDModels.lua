@@ -671,7 +671,9 @@ function HDModels.room(model, origin, template, shell, parts, lo, hi)
 				Kit.solid(k.box(0.3, dy1, len, x, dy1 / 2, zm, fc, fm)).Name = "DoorLining"
 			end
 			Kit.solid(k.box(du1 - du0 + 0.6, 0.3, len, mid, dy1 + 0.15, zm, fc, fm)).Name = "DoorLining"
-			Kit.solid(k.box(du1 - du0, 0.3, len + 0.3, mid, 0.15, zm, fc, fm)).Name = "DoorLining"
+			-- порог не твёрдый: пол комнаты тоже, и бортик в 0,3 стада посреди ровной дороги останавливал героя
+			-- с короткими ногами (тронный зал Королевства)
+			Kit.noShadow(k.box(du1 - du0, 0.3, len + 0.3, mid, 0.15, zm, fc, fm)).Name = "DoorSill"
 		end
 	end
 	-- камера Roblox считает преградой твёрдые непрозрачные детали, которые видны запросам: стены, пол,
@@ -1338,6 +1340,18 @@ end
 -- Атрибут Yaw у шаблона (из HDAssets) главнее.
 HDModels.CloudYaw = 0
 
+-- Невидимый пологий въезд: верхняя грань идёт от (z0, y0) до (z1, y1). На ступеньках герой с короткими ногами
+-- (HipHeight 0,86) застревает
+local function ramp(k, w, x, z0, y0, z1, y1)
+	local run, rise = z1 - z0, y1 - y0
+	local angle = math.atan2(rise, run)
+	local p = Kit.solid(k.box(w, 0.2, math.sqrt(run * run + rise * rise), x, (y0 + y1) / 2 - 0.1 * math.cos(angle), (z0 + z1) / 2 + 0.1 * math.sin(angle),
+		Kit.C.white, Kit.Mat.Smooth, -math.deg(angle), 0, 0))
+	p.Name = "DoorRamp"
+	p.Transparency = 1
+	p.CastShadow = false
+end
+
 -- Ставит облачное здание «Раса_Что» на площадку двора. k — набор площадки: (0, 0, 0) в центре плиты,
 -- вход смотрит в -Z (во двор). w, d — ширина и глубина площадки. spec:
 --   height  — высота всей модели в стадах (так здание выходит в масштабе игрока, а не втиснутым в коробку);
@@ -1346,6 +1360,7 @@ HDModels.CloudYaw = 0
 --             roomHeight (RoomHeight), door (DoorArch), furnish (функция мебели из Visuals/Furnish), walls ({ цвет, материал });
 --   body    — { ширина, высота, глубина } невидимой коробки, сквозь которую нельзя пройти (у зданий без комнаты);
 --   solids  — вместо body: список коробок { ширина, высота, глубина, x, z } от середины стен (здание с открытым въездом);
+--   ramps   — невидимые пологие въезды { ширина, x, z низа, y низа, z верха, y верха } в тех же осях, вместо ступеней;
 --   fill    — функция (набор Kit от середины стен, сторона): что стоит внутри здания без комнаты.
 -- Возвращает true, если поставила; иначе площадка строит старое здание из деталей.
 function HDModels.house(k, race, what, spec, w, d, side, rng)
@@ -1404,12 +1419,8 @@ function HDModels.house(k, race, what, spec, w, d, side, rng)
 		-- ступень, и герой с короткими ногами на ней застревал (часовня)
 		local rect, arch = string.split(room.rect, ","), string.split(room.door, ",")
 		local front = lo.Z + tonumber(rect[3]) * (hi.Z - lo.Z)
-		local run, rise = 3.6, 0.8 -- от -0,5 (низ плиты) до 0,3 (верх пола)
-		local ramp = Kit.solid(Kit.new(house, origin, 1, nil).box(tonumber(arch[2]) - tonumber(arch[1]), 0.2, math.sqrt(run * run + rise * rise),
-			(lo.X + hi.X) / 2 - shift[1], -0.2, front + 0.4 - run / 2, Kit.C.white, Kit.Mat.Smooth, -math.deg(math.atan2(rise, run)), 0, 0))
-		ramp.Name = "DoorRamp"
-		ramp.Transparency = 1
-		ramp.CastShadow = false
+		-- от -0,5 (низ плиты) до 0,3 (верх пола)
+		ramp(Kit.new(house, origin, 1, nil), tonumber(arch[2]) - tonumber(arch[1]), (lo.X + hi.X) / 2 - shift[1], front - 3.6, -0.5, front, 0.3)
 	elseif spec.solids then
 		-- середина стен: центр габарита плюс сдвиг (shift как раз и возвращает стены на середину плиты)
 		local hk = Kit.new(house, origin * CFrame.new(-shift[1], 0, -shift[2]), 1, nil)
@@ -1418,6 +1429,9 @@ function HDModels.house(k, race, what, spec, w, d, side, rng)
 			body.Transparency = 1
 			body.CastShadow = false
 			body.Name = "Body"
+		end
+		for _, r in ipairs(spec.ramps or {}) do
+			ramp(hk, r[1], r[2], r[3], r[4], r[5], r[6])
 		end
 		if spec.fill then
 			spec.fill(hk, side)
