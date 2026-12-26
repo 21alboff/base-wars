@@ -7,6 +7,7 @@ local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local R = require(Shared:WaitForChild("RobotRules"))
 local Bank = require(Shared:WaitForChild("SoundBank"))
 local Fx = require(script.Parent:WaitForChild("StrikeFx"))
+local Players = game:GetService("Players")
 
 local RobotFx = {}
 local rgb = Color3.fromRGB
@@ -101,9 +102,17 @@ local function jet(at, t)
 	local from = at * Vector3.new(7.4 - 4.8 * k, 3.9, -2.3 - 3.3 * math.min(1, k * 1.4))
 	local to = at * Vector3.new(math.sin(a) * R.JET_R, 1.6, -math.cos(a) * R.JET_R)
 	Fx.blade({ a = from, b = to, width = 2.6, color = STEAM, core = rgb(255, 255, 255), life = 0.16, draw = 0.02, tail = 1 })
-	for i = 1, Fx.n(5) do
-		local s = (i - 0.5 + Fx.rand(-0.4, 0.4)) / Fx.n(5)
-		Fx.puffs({ at = from:Lerp(to, s), color = STEAM, count = 1, size = 1.4 + 4.2 * s, speed = 4, alpha = 0.75, life = 0.55 })
+	-- края у песка: сюда струя достаёт на самом деле
+	for _, side in ipairs({ -1, 1 }) do
+		local e = a + side * math.rad(R.JET_HALF)
+		local dir = Vector3.new(math.sin(e), 0, -math.cos(e))
+		Fx.blade({ a = at * (dir * 5 + Vector3.new(0, 0.5, 0)), b = at * (dir * R.JET_R + Vector3.new(0, 0.5, 0)), width = 0.9, color = STEAM, life = 0.16, draw = 0.02, tail = 1 })
+	end
+	local across = at:VectorToWorldSpace(Vector3.new(math.cos(a), 0, math.sin(a)))
+	for i = 1, Fx.n(8) do
+		local s = (i - 0.5 + Fx.rand(-0.4, 0.4)) / Fx.n(8)
+		local wide = s * R.JET_R * math.tan(math.rad(R.JET_HALF)) * 0.8
+		Fx.puffs({ at = from:Lerp(to, s) + across * Fx.rand(-wide, wide), color = STEAM, count = 1, size = 1.4 + 4.2 * s, speed = 4, alpha = 0.75, life = 0.55 })
 	end
 end
 
@@ -123,6 +132,52 @@ local function lava(at, spots)
 				local a, r = Fx.rand(0, 6.28), Fx.rand(0, R.POOL_R * 0.8)
 				Fx.sparks(p + Vector3.new(math.cos(a) * r, 0.3, math.sin(a) * r), LAVA, 3, 9)
 			end)
+		end
+	end
+end
+
+-- Кольцо вот-вот дойдёт до героя: над ним на полсекунды знак прыжка. Гаснет сам, даже если бой кончился
+local WARN = 0.55
+local function jumpSign(hero)
+	local gui = Instance.new("BillboardGui")
+	gui.Name = "JumpSign"
+	gui.Size = UDim2.fromOffset(150, 74)
+	gui.StudsOffsetWorldSpace = Vector3.new(0, 5, 0)
+	gui.AlwaysOnTop = true
+	gui.Adornee = hero
+	for i, row in ipairs({ { "▲", 0, 0.58 }, { "ПРЫГАЙ!", 0.56, 0.44 } }) do
+		local label = Instance.new("TextLabel")
+		label.Name = i == 1 and "Arrow" or "Word"
+		label.BackgroundTransparency = 1
+		label.Position, label.Size = UDim2.fromScale(0, row[2]), UDim2.fromScale(1, row[3])
+		label.Font = Enum.Font.GothamBlack
+		label.TextScaled = true
+		label.Text = row[1]
+		label.TextColor3 = HOT
+		label.TextStrokeColor3 = rgb(60, 26, 8)
+		label.TextStrokeTransparency = 0
+		label.Parent = gui
+	end
+	gui.Parent = hero
+	task.delay(WARN, function()
+		gui:Destroy()
+	end)
+end
+
+-- center — место удара, from — когда он будет или был по часам сервера
+local function warn(st, srv, center, from, n)
+	local player = Players.LocalPlayer
+	local hero = player and player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	if not hero then
+		return
+	end
+	for i = 1, n do
+		local start = from + (i - 1) * R.WAVE_NEXT
+		local d = hero.Position - center
+		local left = R.waveIn(Vector3.new(d.X, 0, d.Z).Magnitude, srv - start)
+		if left and left <= WARN and start > (st.warned or 0) + 0.3 then
+			st.warned = start
+			jumpSign(hero)
 		end
 	end
 end
@@ -227,6 +282,12 @@ function RobotFx.also(st, srv, dt)
 				end)
 			end
 		end
+	end
+	local waveAt, spot = attr("WaveAt"), model:GetAttribute("WaveSpot")
+	if move == "hammer" and windup then
+		warn(st, srv, at * Vector3.new(R.HIT_X, 0, R.HIT_Z), windup + (attr("WindupLen") or 1), 1)
+	elseif waveAt and typeof(spot) == "Vector3" then
+		warn(st, srv, spot, waveAt, attr("WaveCount") or 1)
 	end
 	if first("WaveAt") then
 		local center = model:GetAttribute("WaveSpot")

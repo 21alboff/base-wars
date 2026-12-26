@@ -189,7 +189,7 @@ TrialRules.Monsters = {
 	-- робот и минотавр дерутся по-своему: Server.Trials.Robot (числа зон в RobotRules) и Server.Trials.Minotaur (MinotaurRules)
 	Robot = { name = "Паровой громила", look = "robot", hp = 1700, damage = 26, cooldown = 1.5, speed = 9, weight = 0.9,
 		scale = 1, behavior = "robot", knock = "medium", stunnedMult = 1.4, slamMult = 1.2, waveMult = 0.7, jetMult = 0.85, splashMult = 0.7, poolMult = 0.2,
-		windups = { saw = 0.92, steam = 0.92, hammer = 1.29, ladle = 1.13 } },
+		windups = { saw = 1.5, steam = 1.65, hammer = 1.3, ladle = 1.13 } },
 	Minotaur = { name = "Минотавр", look = "minotaur", hp = 1800, damage = 28, cooldown = 1.6, speed = 12, weight = 0.9, scale = 1,
 		behavior = "minotaur", knock = "strong", dashSpeed = 46, chargeMult = 1.25, slamMult = 1.1,
 		windups = { charge = 1.5, sweep = 1.1, slam = 1.33 } },
