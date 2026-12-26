@@ -375,12 +375,19 @@ local function put(k, name, x, z, yaw, s, solid, y)
 	return HDModels.decor(k, name, x, y or FLOOR, z, yaw, s, solid)
 end
 
+-- Помост у задней стены: от z0 до back, верх на высоте y. Перед ним невидимый пологий въезд от from (верх нижней ступени):
+-- герой с короткими ногами на ступеньку не поднимается
+local function dais(k, w, z0, back, y, from, color, material)
+	Kit.solid(k.box(w, 0.6, back - z0, 0, y - 0.3, (back + z0) / 2, color, material))
+	HDModels.ramp(k, w, 0, z0 - (y - from) * 3, from, z0, y)
+end
+
 local function tableWithStools(k, x, z)
-	put(k, "Kingdom_RoundTable", x, z, 20, 0.85, true)
+	put(k, "Kingdom_RoundTable", x, z, 0, 0.74, true)
 	for i = 0, 3 do
 		local a = 45 + i * 90 -- по диагонали: ни в стене, ни в проходе от двери
 		local r = math.rad(a)
-		put(k, "Kingdom_Stool", x + 2.3 * math.sin(r), z + 2.3 * math.cos(r), a * 1.3, 0.9)
+		put(k, "Kingdom_Stool", x + 2.22 * math.sin(r), z + 2.22 * math.cos(r), a * 1.3, 0.85)
 	end
 end
 
@@ -389,11 +396,11 @@ function Furnish.kingdomTavern(k, W, H, D, side, rng)
 		return Furnish.tavern(k, W, H, D, side, rng)
 	end
 	put(k, "Kingdom_Shelf", -2.6, 4.7, 0, 0.95, true)
-	put(k, "Kingdom_Counter", -2.3, 1.7, 0, 0.82, true)
+	put(k, "Kingdom_Counter", -2.5, 1.7, 0, 0.82, true)
 	put(k, "Kingdom_Fireplace", 4.75, 2.6, 90, 0.92, true)
 	lightAt(k, 3, 1.9, 2.6, FIRELIGHT, 14, 1.4)
-	tableWithStools(k, -3.85, -3.0)
-	tableWithStools(k, 3.85, -3.2)
+	tableWithStools(k, -4.0, -3.4)
+	tableWithStools(k, 4.0, -3.4)
 	rug(k, 3, 4.6, 0, -3.2, rgb(140, 50, 40), rgb(200, 160, 70))
 end
 
@@ -402,7 +409,7 @@ function Furnish.kingdomChapel(k, W, H, D, side, rng)
 		return Furnish.chapel(k, W, H, D, side, rng)
 	end
 	local back = D / 2 - T
-	Kit.solid(k.box(W - 2 * T, 0.6, back - 4.3, 0, FLOOR + 0.3, (back + 4.3) / 2, C.stoneLight, Mat.Marble)) -- ступень алтаря
+	dais(k, W - 2 * T, 4.3, back, FLOOR + 0.6, FLOOR, C.stoneLight, Mat.Marble) -- ступень алтаря
 	rug(k, 1.9, 13, 0, -2.3, PURPLE, C.gold)
 	put(k, "Kingdom_Altar", 0, 6.2, 0, 1, true, FLOOR + 0.6)
 	for _, x in ipairs({ -4.1, 4.1 }) do
@@ -410,8 +417,8 @@ function Furnish.kingdomChapel(k, W, H, D, side, rng)
 		lightAt(k, x, 7, 6, CANDLE, 11, 1)
 	end
 	for _, z in ipairs({ 2.2, -0.7, -3.6 }) do
-		for _, x in ipairs({ -3.15, 3.15 }) do
-			put(k, "Kingdom_Pew", x, z, 180, 1, true)
+		for _, x in ipairs({ -3.25, 3.25 }) do
+			put(k, "Kingdom_Pew", x, z, 180, 0.86, true) -- проход между рядами 3,2
 		end
 	end
 end
@@ -437,17 +444,17 @@ end
 -- Тронный зал Цитадели: трон на помосте, светильники, колонны, стол с картой у стены
 local function kingdomThrone(k, W, H, D, side)
 	local back = D / 2 - T
-	Kit.solid(k.box(10, 0.6, back - 4.2, 0, FLOOR + 0.3, (back + 4.2) / 2, C.stoneLight, Mat.Stone))
-	Kit.solid(k.box(7.2, 0.6, back - 5.2, 0, FLOOR + 0.9, (back + 5.2) / 2, C.stoneLight, Mat.Stone))
+	dais(k, 10, 4.2, back, FLOOR + 0.6, FLOOR, C.stoneLight, Mat.Stone)
+	dais(k, 7.2, 5.2, back, FLOOR + 1.2, FLOOR, C.stoneLight, Mat.Stone) -- въезд сразу на вторую ступень: первая узкая
 	rug(k, 3, 13, 0, -2.6, PURPLE, C.gold)
 	put(k, "Kingdom_Throne", 0, 7.0, 0, 1.05, true, FLOOR + 1.2)
 	for _, e in ipairs({ -1, 1 }) do
-		put(k, "Kingdom_Candelabrum", e * 4.3, 6.0, 0, 1.15, true, FLOOR + 0.6)
-		lightAt(k, e * 4.3, 7.8, 5.4, CANDLE, 14, 1.1)
+		put(k, "Kingdom_Candelabrum", e * 3.55, 6.0, 0, 1.15, true, FLOOR + 0.6)
+		lightAt(k, e * 3.55, 7.8, 5.4, CANDLE, 14, 1.1)
 		for _, z in ipairs({ -4, 3 }) do
-			Kit.solid(k.box(1.6, H - FLOOR, 1.6, e * 7.5, (H + FLOOR) / 2, z, C.stone, Mat.Stone))
-			k.box(2.2, 0.9, 2.2, e * 7.5, FLOOR + 0.45, z, C.stoneLight, Mat.Stone)
-			k.box(2.2, 0.8, 2.2, e * 7.5, H - 0.4, z, C.stoneLight, Mat.Stone)
+			Kit.solid(k.box(1.6, H - FLOOR, 1.6, e * 7.8, (H + FLOOR) / 2, z, C.stone, Mat.Stone))
+			k.box(2.2, 0.9, 2.2, e * 7.8, FLOOR + 0.45, z, C.stoneLight, Mat.Stone)
+			k.box(2.2, 0.8, 2.2, e * 7.8, H - 0.4, z, C.stoneLight, Mat.Stone)
 		end
 		put(k, "Prop_Chest", e * 9.6, back - 1.6, 0, 0.9, true)
 		-- полотнища цвета команды на задней стене, над сундуками: ближе к трону окна
@@ -466,13 +473,13 @@ function Furnish.midnightLab(k, W, H, D, side, rng)
 	if not HDModels.hasDecor({ "Midnight_Alchemy", "Midnight_Shelf", "Midnight_Coil", "Midnight_Fireplace", "Midnight_Candelabrum" }) then
 		return Furnish.lab(k, W, H, D, side, rng)
 	end
-	put(k, "Midnight_Alchemy", -1.4, 5.0, 0, 0.85, true)
-	lightAt(k, -2.6, 4.4, 4.4, GREENFIRE, 12, 1.1)
-	put(k, "Midnight_Coil", 4.3, 4.2, 0, 0.85, true)
+	put(k, "Midnight_Alchemy", -0.9, 5.0, 0, 0.85, true)
+	lightAt(k, -2.1, 4.4, 4.4, GREENFIRE, 12, 1.1)
+	put(k, "Midnight_Coil", 4.9, 4.6, 0, 0.74, true)
 	put(k, "Midnight_Shelf", -5.6, -3.4, 270, 0.85, true)
 	put(k, "Midnight_Fireplace", 5.3, -4.3, 90, 0.75, true) -- ближе к двери: посередине стены окно
 	lightAt(k, 3.4, 1.8, -4.3, GREENFIRE, 14, 1.3)
-	put(k, "Midnight_Candelabrum", -5.6, 0.6, 0, 0.8, true)
+	put(k, "Midnight_Candelabrum", -5.6, 5.2, 0, 0.74, true) -- стол, катушка и канделябр одним рядом: кармана за ними нет
 	rug(k, 3.4, 5, 0, -2.4, rgb(76, 50, 104), COPPER)
 end
 
@@ -494,7 +501,7 @@ end
 -- Тронный зал (16,8 на 16, ворота шириной 8,8): трон с крыльями на помосте, горгульи у ворот, столы у боковых стен
 local function midnightThrone(k, W, H, D, side)
 	local back = D / 2 - T
-	Kit.solid(k.box(W - 2 * T, 0.6, back - 2.6, 0, FLOOR + 0.3, (back + 2.6) / 2, C.stoneLight, Mat.Stone))
+	dais(k, W - 2 * T, 2.6, back, FLOOR + 0.6, FLOOR, C.stoneLight, Mat.Stone)
 	rug(k, 3, 9.4, 0, -2.4, PURPLE, COPPER)
 	put(k, "Midnight_Throne", 0, 5.0, 0, 0.95, true, FLOOR + 0.6)
 	for _, e in ipairs({ -1, 1 }) do
@@ -550,7 +557,7 @@ end
 -- Тронный зал (19,2 на 18,9, ворота шириной 10,6): трон на помосте, курильницы у ворот, гонг и стол у боковых стен
 local function templeThrone(k, W, H, D, side)
 	local back = D / 2 - T
-	Kit.solid(k.box(W - 2 * T, 0.6, back - 2.6, 0, FLOOR + 0.3, (back + 2.6) / 2, C.stoneLight, Mat.Stone))
+	dais(k, W - 2 * T, 2.6, back, FLOOR + 0.6, FLOOR, C.stoneLight, Mat.Stone)
 	rug(k, 3, 9.4, 0, -2.4, JADE, rgb(196, 158, 70))
 	put(k, "Temple_Throne", 0, 5.3, 0, 0.95, true, FLOOR + 0.6)
 	for _, e in ipairs({ -1, 1 }) do
@@ -630,7 +637,7 @@ end
 -- Тронный зал (20,8 на 18,4, ворота шириной 8,6): трон со штурвалом на помосте, морские коньки у ворот
 local function pirateThrone(k, W, H, D, side)
 	local back = D / 2 - T
-	Kit.solid(k.box(W - 2 * T, 0.6, back - 2.4, 0, FLOOR + 0.3, (back + 2.4) / 2, C.wood, Mat.Planks))
+	dais(k, W - 2 * T, 2.4, back, FLOOR + 0.6, FLOOR, C.wood, Mat.Planks)
 	rug(k, 3, 9.4, 0, -2.6, SEA, BRASS)
 	put(k, "Pirates_Throne", 0, 5.0, 0, 0.95, true, FLOOR + 0.6)
 	for _, e in ipairs({ -1, 1 }) do

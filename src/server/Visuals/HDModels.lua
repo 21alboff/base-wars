@@ -359,6 +359,18 @@ local DOOR_STYLES = {
 }
 local RACE_DOOR = { Kingdom = "oak", Midnight = "lab", Temple = "lacquer", Pirates = "plank" }
 
+-- Невидимый пологий въезд: верхняя грань идёт от (z0, y0) до (z1, y1). На ступеньках герой с короткими ногами
+-- (HipHeight 0,86) застревает
+function HDModels.ramp(k, w, x, z0, y0, z1, y1)
+	local run, rise = z1 - z0, y1 - y0
+	local angle = math.atan2(rise, run)
+	local p = Kit.solid(k.box(w, 0.2, math.sqrt(run * run + rise * rise), x, (y0 + y1) / 2 - 0.1 * math.cos(angle), (z0 + z1) / 2 + 0.1 * math.sin(angle),
+		Kit.C.white, Kit.Mat.Smooth, -math.deg(angle), 0, 0))
+	p.Name = "DoorRamp"
+	p.Transparency = 1
+	p.CastShadow = false
+end
+
 local Interior = {
 	Wall = 0.5, -- толщина стен
 	Inset = 0.72, -- стены сгенерированного дома от его габарита (крыша и цоколь шире стен)
@@ -423,7 +435,8 @@ function HDModels.room(model, origin, template, shell, parts, lo, hi)
 	folder.Name = "Interior"
 	folder.Parent = model
 	local k = Kit.new(folder, frame, 1, nil)
-	k.box(W, 0.3, D, 0, 0.15, 0, C.wood, Mat.Planks).Name = "Floor"
+	-- пол твёрдый, иначе ноги утопали бы в нём; к нему от земли ведёт пологий въезд (ниже, у двери)
+	Kit.solid(k.box(W, 0.3, D, 0, 0.15, 0, C.wood, Mat.Planks)).Name = "Floor"
 
 	-- проёмы на каждой из четырёх стен: «front» (-Z), «back» (+Z), «left» (-X), «right» (+X)
 	local holes = { front = {}, back = {}, left = {}, right = {} }
@@ -628,6 +641,7 @@ function HDModels.room(model, origin, template, shell, parts, lo, hi)
 	-- Если створки вынесены вперёд (depth > 0.5), значит у оболочки нет сквозного проёма: ставим раму в стиле
 	-- здания (закрывает края нарисованной двери) и облицовку прохода от створок до стены комнаты. Сквозь
 	-- открытую дверь видно проход и комнату, а не глухую стену оболочки.
+	local sill = -D / 2 -- передний край пола или порога
 	if depth > 0.5 then
 		local fc, fm = st.frame, st.frameMat
 		local fw = st.frameW
@@ -671,11 +685,12 @@ function HDModels.room(model, origin, template, shell, parts, lo, hi)
 				Kit.solid(k.box(0.3, dy1, len, x, dy1 / 2, zm, fc, fm)).Name = "DoorLining"
 			end
 			Kit.solid(k.box(du1 - du0 + 0.6, 0.3, len, mid, dy1 + 0.15, zm, fc, fm)).Name = "DoorLining"
-			-- порог не твёрдый: пол комнаты тоже, и бортик в 0,3 стада посреди ровной дороги останавливал героя
-			-- с короткими ногами (тронный зал Королевства)
-			Kit.noShadow(k.box(du1 - du0, 0.3, len + 0.3, mid, 0.15, zm, fc, fm)).Name = "DoorSill"
+			Kit.solid(k.box(du1 - du0, 0.3, len + 0.3, mid, 0.15, zm, fc, fm)).Name = "DoorSill"
+			sill = zl0 - 0.15
 		end
 	end
+	-- въезд от -0,5 (низ плиты площадки) до 0,3 (верх пола и порога): на ступеньке герой с короткими ногами застревал
+	HDModels.ramp(k, du1 - du0, mid, sill - 3.6, -0.5, sill, 0.3)
 	-- камера Roblox считает преградой твёрдые непрозрачные детали, которые видны запросам: стены, пол,
 	-- потолок, рама и облицовка. Так камера внутри упирается в потолок и не вылетает сквозь крышу.
 	for _, d in ipairs(folder:GetDescendants()) do
@@ -1262,18 +1277,20 @@ HDModels.Decor = {
 	Temple_YardLamp = { 3.9, 9, 3.9 },
 }
 
--- Все ли модели из списка уже загружены: набор мебели ставим целиком или не ставим вовсе
+-- Загружено ли больше половины моделей из списка. Если какой-то одной нет, комната остаётся новой, просто без этого
+-- предмета (HDModels.decor его пропустит); если нет почти ничего, вызывающий ставит старую мебель
 function HDModels.hasDecor(names)
 	local folder = enabled() and ServerStorage:FindFirstChild("HDModels")
 	if not folder then
 		return false
 	end
+	local n = 0
 	for _, name in ipairs(names) do
-		if not folder:FindFirstChild(name) then
-			return false
+		if folder:FindFirstChild(name) then
+			n += 1
 		end
 	end
-	return true
+	return n * 2 > #names
 end
 
 -- Ставит предмет декора серединой подошвы в точку (x, y, z) рамки k, повёрнутым на yaw, в s раз больше обычного.
@@ -1340,18 +1357,6 @@ end
 -- Атрибут Yaw у шаблона (из HDAssets) главнее.
 HDModels.CloudYaw = 0
 
--- Невидимый пологий въезд: верхняя грань идёт от (z0, y0) до (z1, y1). На ступеньках герой с короткими ногами
--- (HipHeight 0,86) застревает
-local function ramp(k, w, x, z0, y0, z1, y1)
-	local run, rise = z1 - z0, y1 - y0
-	local angle = math.atan2(rise, run)
-	local p = Kit.solid(k.box(w, 0.2, math.sqrt(run * run + rise * rise), x, (y0 + y1) / 2 - 0.1 * math.cos(angle), (z0 + z1) / 2 + 0.1 * math.sin(angle),
-		Kit.C.white, Kit.Mat.Smooth, -math.deg(angle), 0, 0))
-	p.Name = "DoorRamp"
-	p.Transparency = 1
-	p.CastShadow = false
-end
-
 -- Ставит облачное здание «Раса_Что» на площадку двора. k — набор площадки: (0, 0, 0) в центре плиты,
 -- вход смотрит в -Z (во двор). w, d — ширина и глубина площадки. spec:
 --   height  — высота всей модели в стадах (так здание выходит в масштабе игрока, а не втиснутым в коробку);
@@ -1405,22 +1410,11 @@ function HDModels.house(k, race, what, spec, w, d, side, rng)
 			m:SetAttribute("WallMaterial", room.walls[2])
 		end
 		local furnish = room.furnish
-		local folder = HDModels.room(house, origin, function(fk, W, H, D)
+		HDModels.room(house, origin, function(fk, W, H, D)
 			if furnish then
 				furnish(fk, W, H, D, side, rng or Random.new(7))
 			end
 		end, m, parts, lo, hi)
-		-- пол твёрдый: дом стоит на плите выше мостовой, без этого ноги игрока утопали бы в полу
-		local floor = folder:FindFirstChild("Floor")
-		if floor then
-			Kit.solid(floor)
-		end
-		-- невидимый пологий въезд от мостовой до пола: у глубокого дома край плиты и порог сходятся в одну высокую
-		-- ступень, и герой с короткими ногами на ней застревал (часовня)
-		local rect, arch = string.split(room.rect, ","), string.split(room.door, ",")
-		local front = lo.Z + tonumber(rect[3]) * (hi.Z - lo.Z)
-		-- от -0,5 (низ плиты) до 0,3 (верх пола)
-		ramp(Kit.new(house, origin, 1, nil), tonumber(arch[2]) - tonumber(arch[1]), (lo.X + hi.X) / 2 - shift[1], front - 3.6, -0.5, front, 0.3)
 	elseif spec.solids then
 		-- середина стен: центр габарита плюс сдвиг (shift как раз и возвращает стены на середину плиты)
 		local hk = Kit.new(house, origin * CFrame.new(-shift[1], 0, -shift[2]), 1, nil)
@@ -1431,7 +1425,7 @@ function HDModels.house(k, race, what, spec, w, d, side, rng)
 			body.Name = "Body"
 		end
 		for _, r in ipairs(spec.ramps or {}) do
-			ramp(hk, r[1], r[2], r[3], r[4], r[5], r[6])
+			HDModels.ramp(hk, r[1], r[2], r[3], r[4], r[5], r[6])
 		end
 		if spec.fill then
 			spec.fill(hk, side)

@@ -36,7 +36,7 @@ local HOUSES = {
 		{ 19, 3.4, 0.8, 0, -6.1 } } },
 	Kingdom_SiegeWorkshop = { height = 19.39, shift = { 0, -1.35 }, solids = { { 4.1, 10, 15, -7.45, 0 }, { 4.1, 10, 15, 7.45, 0 },
 		{ 19, 10, 0.9, 0, 7.05 } }, fill = function(k)
-			HDModels.decor(k, "Kingdom_Catapult", 0, 0.3, 0.6, 0, 1, true)
+			HDModels.decor(k, "Kingdom_Catapult", 0.8, 0.3, 0.6, 0, 1, true) -- сдвинута: слева проход 2,65
 		end },
 	Kingdom_Chapel = { height = 33.64, shift = { 0, -0.08 }, room = { rect = "0.1368,0.8632,0.0879,0.9197", roomHeight = 0.3121,
 		door = "-2,2,7,0.5,5", style = "chapel", furnish = Furnish.kingdomChapel, walls = { Color3.fromRGB(226, 220, 204), "Plaster" } } },
