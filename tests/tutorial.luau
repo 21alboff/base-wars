@@ -159,6 +159,10 @@ snap.choiceOpen, snap.carry = false, nil
 done.grow = true
 -- Реликвии появились — лавка; подсказку убрали по времени — больше не всплывает
 snap.shards = 2
+check(T.pick(snap, { intro = true, move = true }) == "fight", "осколки пришли раньше зачистки — лавка не мелькает")
+snap.pocket = 5
+check(T.pick(snap, done) ~= "shop", "золото на руках — сначала казна")
+snap.pocket = 0
 check(T.pick(snap, done) == "shop", "куски реликвии — лавка")
 dropped.shop = true
 check(T.pick(snap, done, dropped) == nil, "убранная подсказка не возвращается")

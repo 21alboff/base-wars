@@ -280,7 +280,7 @@ local function isIn(list, id)
 end
 
 -- Какие шаги-события сейчас уместны. snap — снимок матча у клиента:
---   carry (золота в кармане хватает на уровень армии), campsEmpty (волки и кабаны побеждены и ещё не вернулись), choiceOpen, towerHurt, phase ("battle"/"pause"), level, shards, skillWReady
+--   pocket (золото в кармане), carry (золота в кармане хватает на уровень армии), campsEmpty (волки и кабаны побеждены и ещё не вернулись), choiceOpen, towerHurt, phase ("battle"/"pause"), level, shards, skillWReady
 function M.triggered(id, snap)
 	if id == "choice" then
 		return snap.choiceOpen == true
@@ -307,7 +307,10 @@ function M.pick(snap, done, dropped)
 	-- способность уводят новичка, и сдача теряется (живой тест)
 	local holdDeposit = done.fight and not done.deposit
 	for _, id in ipairs(M.EVENTS) do
-		if not done[id] and not dropped[id] and M.triggered(id, snap)
+		-- Лавка — после первого взноса и с пустым карманом: гоблин стоит у того же алтаря, а с золотом сначала казна.
+		-- Осколки приходят раньше, чем сервер засчитает лагерь, поэтому holdDeposit тут мало (мелькала на 2 секунды)
+		local early = id == "shop" and (not done.deposit or (snap.pocket or 0) > 0)
+		if not done[id] and not dropped[id] and not early and M.triggered(id, snap)
 			and (not holdDeposit or M.URGENT[id]) then
 			return id
 		end
