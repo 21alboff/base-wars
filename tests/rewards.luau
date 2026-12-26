@@ -178,9 +178,22 @@ do
 	end
 	local sunday = MONDAY + 6 * DAY
 	check(MatchRewards.goals(d, sunday).weekIn == nil, "обе награды недели взяты")
+	for _, item in ipairs(MatchRewards.Track) do -- всё собрано: про следующую награду не говорим
+		if item.price then
+			d.rewards.track[item.id] = true
+		end
+	end
 	check(MatchRewards.goalText(d, sunday) == "Завтра: +30 печатей за первый матч.", MatchRewards.goalText(d, sunday))
 	g = MatchRewards.goals(d, MONDAY + 7 * DAY)
 	check(g.firstToday and g.weekIn == 3, "новая неделя начинается заново")
+	d = Schema.migrate(nil)
+	d.currencies.seals = 250
+	check(string.find(MatchRewards.goalText(d, MONDAY), "^Можно взять в «Коллекции»: Знамя своей расы%.\nСегодня"), "первой строкой — что можно взять")
+	for _, c in ipairs({ { 130, "10 печатей" }, { 138, "2 печати" }, { 139, "1 печать" }, { 129, "11 печатей" }, { 119, "21 печать" } }) do
+		d.currencies.seals = c[1]
+		check(string.find(MatchRewards.goalText(d, MONDAY), "До награды " .. c[2] .. ": Знамя своей расы.\n", 1, true) == 1, c[2])
+	end
+	d.currencies.seals = 250
 	check(MatchRewards.canClaim(d), "печатей хватает: метка на «Коллекции»")
 	d.currencies.seals = 139
 	check(not MatchRewards.canClaim(d), "не хватает: метки нет")

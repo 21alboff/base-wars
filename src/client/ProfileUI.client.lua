@@ -49,6 +49,7 @@ local function show(text, seconds, warnColor)
 	label.TextTransparency = 0
 	label.BackgroundTransparency = 0.25
 	label.Visible = true
+	player:SetAttribute("EntryNote", true) -- надпись на экране: карточка квеста замка ждёт, чтобы не лечь под неё
 	task.delay(seconds, function()
 		if label.Text ~= text then
 			return
@@ -58,6 +59,7 @@ local function show(text, seconds, warnColor)
 		task.wait(0.6)
 		if label.Text == text then
 			label.Visible = false
+			player:SetAttribute("EntryNote", nil)
 		end
 	end)
 end
