@@ -12,6 +12,7 @@ local TrialBosses = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChil
 
 local GRACE = 0.3 -- столько ждём, прежде чем показать детали: на обычной сети модель успевает и ничего не мелькает
 local RETRY, RETRY_MAX = 3, 60
+local LOOK = 0.25 -- так часто смотрим, не приехала ли сетка
 
 local ready = {} -- [сетка] = true: у игрока уже есть, следующие такие звери приходят сразу готовыми
 local seen = setmetatable({}, { __mode = "k" })
@@ -64,9 +65,9 @@ local function stand(model, hd)
 			end
 		end
 	end)
-	task.spawn(function()
+	task.spawn(function() -- просит скачать; не вышло — просит ещё, всё реже
 		local pause = RETRY
-		while model.Parent and hd.Parent do
+		while not done do
 			local meshes = meshesOf(hd)
 			if #meshes > 0 then
 				local good = {}
@@ -77,13 +78,19 @@ local function stand(model, hd)
 					ready[p.MeshId] = ready[p.MeshId] or good[p.MeshId]
 				end
 				if here(meshes) then
-					break
+					return
 				end
-				task.wait(pause) -- не скачалась: детали остаются, пробуем ещё, всё реже
+				task.wait(pause)
 				pause = math.min(pause * 2, RETRY_MAX)
 			else
 				task.wait(0.1) -- сама модель ещё в пути
 			end
+		end
+	end)
+	task.spawn(function()
+		-- сетка могла приехать и сама, между просьбами: смотрим часто, иначе зверь стоял бы двойным (Studio, 2994941)
+		while model.Parent and hd.Parent and not here(meshesOf(hd)) do
+			task.wait(LOOK)
 		end
 		done = true
 		for _, p in ipairs(shown) do
