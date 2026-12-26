@@ -4579,6 +4579,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		require("TrialUI")
 		require("ArmouryUI")
 		require("TrialBoss")
+		require("NightHero")
 		do -- музыка: настоящий Audio, из матча ему нужны только события
 			local battle = RS:FindFirstChild("BattleRemotes") or Instance.new("Folder")
 			battle.Name, battle.Parent = "BattleRemotes", RS
@@ -5121,6 +5122,26 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			check("на половине здоровья встали скелеты: " .. n, n == 2 and #beasts() == 1)
 			deliver()
 			check("в бою ночь", require("LightDirector").current() == "ArenaNight")
+			do -- герой в темноте подсвечен, в яме ещё и обведён
+				local body = A.Character
+				local function frames(n)
+					for _ = 1, n do
+						RunService.RenderStepped:__fire(1 / 30)
+					end
+				end
+				A:SetAttribute("PitUntil", nil)
+				frames(30)
+				local spot = body.HumanoidRootPart:FindFirstChild("NightHero")
+				local light = spot and spot:FindFirstChildOfClass("PointLight")
+				check("герой в темноте подсвечен", light and light.Brightness > 1 and light.Range < 12 and not body:FindFirstChild("NightHeroLine"))
+				local before = light.Brightness
+				A:SetAttribute("PitUntil", workspace:GetServerTimeNow() + 1e3)
+				frames(1)
+				check("в яме герой ярче и обведён", light.Brightness > before and body:FindFirstChild("NightHeroLine"))
+				A:SetAttribute("PitUntil", nil)
+				frames(1)
+				check("вылез из ямы: контура нет", not body:FindFirstChild("NightHeroLine"))
+			end
 			bossHum.Health = 0
 			bossHum.Died:__fire()
 			for _, m in ipairs(arena():GetChildren()) do -- заглушка сама Died при нулевом здоровье не шлёт
@@ -5139,6 +5160,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 				RunService.RenderStepped:__fire(1 / 30)
 			end
 			check("после боя светло: " .. require("LightDirector").current(), require("LightDirector").current() == "Hypogeum" and A:GetAttribute("ArenaDark") == nil)
+			check("после боя подсветки героя нет", not A.Character.HumanoidRootPart:FindFirstChild("NightHero"))
 		end
 		do -- экран повернули: полоса встаёт заново, без нового показа
 			workspace.CurrentCamera.ViewportSize = Vector2.new(1280, 720)
