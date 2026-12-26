@@ -1340,7 +1340,13 @@ if SCENARIO == "matchintro" then
 			if a.feet.Position.Y > -100 then
 				local out = {}
 				local shape = a.model:FindFirstChildWhichIsA("BasePart", true)
-				for _, b in ipairs(a.rig and not a.beast and a.rig.order or {}) do
+				local O = require("OgrePose")
+				for _, name in ipairs(a.ogre and O.NAMES or {}) do -- место и поворот каждой кости огра в мире
+					local at = O.place(a.ogre.pose, name)
+					table.insert(out, name .. "=" .. put(a.model:GetPivot() * a.ogre.middle * CFrame.new(at.Position * a.ogre.scale) * at.Rotation
+						* a.rig.bones[name].rest))
+				end
+				for _, b in ipairs(a.rig and not a.beast and not a.ogre and a.rig.order or {}) do
 					table.insert(out, b.name .. "=" .. put(a.feet * CFrame.new(b.at) * b.turn * b.rest))
 				end
 				print("-- role|" .. Rules.role(name).model .. "|" .. put(a.model:GetPivot()) .. "|" .. table.concat(out, ";")

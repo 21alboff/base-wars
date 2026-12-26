@@ -113,7 +113,7 @@ local citadel = Config.Map.CitadelX
 near("map", -citadel, 0, 8) -- совет на крыше Цитадели
 near("struggle", -camp("wolves").x, camp("wolves").z, 8)
 near("smash", -camp("wolves").x, camp("wolves").z, 8)
-near("troll", -camp("troll").x, camp("troll").z, 8)
+near("ogre", -camp("troll").x, camp("troll").z, 8)
 near("siege", citadel, 0, 16)
 near("own", -citadel, 0, 25)
 near("foe", citadel, 0, 25)

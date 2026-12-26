@@ -15,6 +15,7 @@ local Bank = require(Shared:WaitForChild("SoundBank"))
 local GateLift = require(Shared:WaitForChild("GateLift"))
 local LiteMode = require(script.Parent:WaitForChild("LiteMode"))
 local Beast = require(script.Parent:WaitForChild("BeastPose"))
+local Ogre = require(script.Parent:WaitForChild("OgrePose"))
 
 local Story = {}
 local Scenes = {}
@@ -319,6 +320,56 @@ local function beast(role, x, y, z, yaw, t, bite, tilt)
 		act(a, pose)
 	end
 	return a
+end
+
+-- Огр: те же клипы, что в бою (OgrePose). plan — что играть и когда, hits — секунды, когда его бьют
+local SMALL = CFrame.new(0, -3.1, -0.095) -- середина нижнего края трости от её места в кулаке
+local FLESH = { Chest = true, Head = true, Jaw = true, Belly = true, Chin = true }
+local function dandy(x, y, z, yaw, t, plan, hits)
+	local a = put("Ogre", x, y, z, yaw)
+	if not (a and a.rig) then
+		return
+	end
+	if not a.ogre then
+		local b = a.rig.bones
+		for name in pairs(Ogre.BONES) do
+			if not b[name] then
+				return -- костей не хватает: стоит как есть
+			end
+		end
+		local list, s = {}, (b.ArmR.pos - b.ArmL.pos).Magnitude / (Ogre.AT.ArmR - Ogre.AT.ArmL).Magnitude
+		for name in pairs(Ogre.BONES) do
+			list[name] = { b[name].bone, b[name].rest, b[name].inv }
+		end
+		a.ogre = { bones = list, scale = s, middle = CFrame.new(b.Chest.pos - Ogre.AT.Chest * s) }
+	end
+	local pose
+	for i, p in ipairs(plan) do
+		if t >= p[1] or i == 1 then
+			local now = Ogre.clip(p[2], p[3] + (t - p[1]) * p[4])
+			local k = p[5] > 0 and smooth((t - p[1]) / p[5]) or 1
+			pose = pose and Ogre.mix(pose, now, k) or now
+		end
+	end
+	for _, at in ipairs(hits) do
+		local u = t - at
+		if u >= 0 and u < Ogre.length("Hurt") and plan[#plan][1] > t then
+			Ogre.add(pose, Ogre.clip("Hurt", u, FLESH), 1)
+		end
+	end
+	local st = a.ogre
+	st.pose = pose
+	local function sized(cf)
+		return CFrame.new(cf.Position * st.scale) * cf.Rotation
+	end
+	local body = a.feet * st.middle * sized(pose.Body)
+	a.model:PivotTo(body * st.middle:Inverse())
+	Ogre.bend(st.bones, pose)
+	local cane = actors.OgreCane
+	if cane then
+		cane.feet = body * sized(Ogre.cane(pose)) * sized(SMALL)
+		cane.model:PivotTo(cane.feet)
+	end
 end
 
 ------------------------------------------------------------------
@@ -977,15 +1028,19 @@ end
 ------------------------------------------------------------------
 -- Соперничество
 ------------------------------------------------------------------
-function Scenes.troll()
+-- Стив, огр-щёголь: король бьёт раньше, чем тот успевает ударить тростью
+function Scenes.ogre()
 	local x0, z0 = -55, -62
 	local y = ctx.floorAt(x0, z0)
-	Bank.ui("BossRoar")
+	Bank.ui("OgreLaugh")
 	local hits = { 0.75, 1.55, 2.3 }
-	local green = { Color3.fromRGB(110, 146, 96), Color3.fromRGB(80, 104, 74), GOLD }
+	-- { с какой секунды, клип, с какого места клипа, во сколько раз быстрее, за сколько перейти }
+	local plan = { { 0, "HitWindup", 0, 0.9, 0 }, { hits[1], "Guard", 0, 1, 0.15 }, { 0.98, "SmashWindup", 0, 1.6, 0.15 }, { hits[2], "Stun", 0, 1, 0.12 },
+		{ hits[3], "Death", 0.05, 1.7, 0.08 } }
+	local cloth = { Color3.fromRGB(112, 58, 150), Color3.fromRGB(78, 40, 110), GOLD }
 	local chips = {}
 	for i, at in ipairs(hits) do
-		chips[i] = burst(i == 3 and 34 or 12, at, Vector3.new(x0 + 0.4, y + 5 + i * 0.6, z0 + 0.4), green, { size = 0.34, power = i == 3 and 20 or 12, floor = y, seed = i, life = 1.2 })
+		chips[i] = burst(i == 3 and 34 or 12, at, Vector3.new(x0 + 0.4, y + 5 + i * 0.6, z0 + 0.4), cloth, { size = 0.34, power = i == 3 and 20 or 12, floor = y, seed = i, life = 1.2 })
 	end
 	local cue = cues({ { hits[1], sound("StaffHit") }, { hits[2], sound("StaffHit") }, { hits[3], sound("BossRocks") } })
 	local slash = trail("Sword", STEEL)
@@ -1004,14 +1059,7 @@ function Scenes.troll()
 		hold("Sword", a, "Right", blade)
 		guard(a, V(-0.55, 0.1, 0.9))
 		slash(t > hits[n] - 0.25 and t < hits[n] + 0.12)
-		-- тролль шатается от каждого и заваливается
-		local reel = 0
-		for _, at in ipairs(hits) do
-			reel = max(reel, 1 - math.abs(t - at - 0.15) / 0.3)
-		end
-		local fall = span(t, 2.35, 3.1)
-		local b = put("Troll", x0 + 0.8, y, z0 - 0.6, yawTo(x0, z0, kx, kz), CFrame.Angles(0.16 * max(0, reel) + 1.25 * fall, 0, 0))
-		act(b, { Head = { 0.3 * reel, 0, 0 }, ArmR = { 1.9 - 0.8 * reel + 0.3 * sin(t * 4), 0, 0.25 }, ArmL = { 0.5 + 0.4 * reel, 0, -0.35 } })
+		dandy(x0 + 0.8, y, z0 - 0.6, yawTo(x0, z0, kx, kz), t, plan, hits)
 	end, clearTrails
 end
 
