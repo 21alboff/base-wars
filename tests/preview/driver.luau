@@ -10141,6 +10141,18 @@ if SCENARIO == "ui" then
 				if not shown(window) or shown(part("Cancel")) then
 					bad(cls .. ": в начале матча окно первой способности не открылось само")
 				end
+				-- срок способности — свой, а не остаток от выбора класса
+				localPlayer:SetAttribute("MatchSide", nil)
+				localPlayer:SetAttribute("SkillPickUntil", workspace:GetServerTimeNow() + 10)
+				localPlayer:SetAttribute("MatchSide", 1)
+				local timed = false
+				for _, d in ipairs(window:GetDescendants()) do
+					timed = timed or d.ClassName == "TextLabel" and string.find(d.Text, "осталось 10 с", 1, true) ~= nil
+				end
+				if not timed then
+					bad(cls .. ": в окне первой способности нет её срока")
+				end
+				localPlayer:SetAttribute("SkillPickUntil", nil)
 				if tour(cls .. " Q") ~= 2 then
 					bad(cls .. ": первых способностей на выбор не две")
 				end
