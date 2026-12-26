@@ -52,6 +52,24 @@ for n = 1, 4 do
 	end
 end
 
+-- Куда отлетает: остаётся над песком и дальше от героя, чем стоял
+do
+	local sum, short, n = 0, 0, 0
+	for _ = 1, 3000 do
+		local a, d, b = math.random() * 6.28, math.random() * 34, math.random() * 6.28
+		local bx, bz = math.cos(a) * d, math.sin(a) * d
+		local hx, hz = bx + math.cos(b) * 9, bz + math.sin(b) * 9
+		if hx * hx + hz * hz < 40 * 40 then
+			local x, z = R.away(bx, bz, hx, hz)
+			local gap = math.sqrt((x - hx) ^ 2 + (z - hz) ^ 2)
+			check(x * x + z * z <= R.AWAY_EDGE ^ 2 + 0.1 and math.sqrt((x - bx) ^ 2 + (z - bz) ^ 2) <= R.AWAY + 0.1, "улетел за край")
+			sum, short, n = sum + gap, short + (gap < 24 and 1 or 0), n + 1
+		end
+	end
+	print(string.format("в полёте до героя в среднем %.0f стадов, ближе 24 — %.0f%%", sum / n, short / n * 100))
+	check(sum / n > 28, "висит слишком близко к герою")
+end
+
 -- how(hero, m, t, log) двигает героя; hp(t) — доля здоровья
 local function fight(seconds, how, hp)
 	local folder = Instance.new("Folder")
@@ -103,13 +121,18 @@ local function fight(seconds, how, hp)
 		__NOW += STEP
 		hum.Health = 1000 * (hp and hp(t) or 1)
 		how(hero, m, t, log)
-		if not m.windupUntil and __NOW >= m.stunUntil and not m.fly then
+		if not m.windupUntil and __NOW >= m.stunUntil then
 			local d = Vector3.new(goal.X - root.Position.X, 0, goal.Z - root.Position.Z)
 			if d.Magnitude > 0.1 then
 				root.CFrame += d.Unit * math.min(d.Magnitude, hum.WalkSpeed * STEP)
 			end
 		end
 		log.air += m.immune and STEP or 0
+		if m.fly and m.fly.shot > 0 and not m.fly.back then -- в полёте город впереди, а не над головой
+			log.gap = math.max(log.gap or 0, m.fly.shot > 1 and Vector3.new(root.Position.X - m.fly.away.X, 0, root.Position.Z - m.fly.away.Z).Magnitude or 0)
+		elseif m.fly and m.fly.down then
+			log.home = math.max(log.home or 0, Vector3.new(root.Position.X - m.fly.home.X, 0, root.Position.Z - m.fly.home.Z).Magnitude)
+		end
 		log.far = math.max(log.far, Vector3.new(root.Position.X, 0, root.Position.Z).Magnitude)
 		City.think(m, __NOW, hero.gone and {} or { hero }, not hero.gone and hero or nil, api, tools)
 	end
@@ -133,6 +156,7 @@ for _, move in ipairs({ "punch", "stomp", "beam", "rocket" }) do
 	check(count(log.hits, move) > 0, "стоящего не достал " .. move)
 end
 check(log.flights == 2, "взлетал раз: " .. log.flights)
+check(log.gap < 1 and log.home < 1.6, "не долетел до края или сел не там: " .. log.gap .. ", " .. log.home)
 check(log.volleys == 2 * R.VOLLEYS, "залпов " .. log.volleys)
 check(log.RoarAt and not log.m.immune and log.Immune == nil, "остался неуязвимым или не разозлился")
 print(string.format("стоит на месте: приёмов %d, попаданий %d, в воздухе %.0f с, перегрет %.0f с", #log.moves, #log.hits, log.air, log.hot))

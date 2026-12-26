@@ -1,7 +1,7 @@
 -- ModuleScript "City" -> ServerScriptService.Server.Trials
 -- Как дерётся ходячий город (TrialRules.Monsters.City). Monsters.think отдаёт ему шаг мысли целиком, tools — общие приёмы
 -- Monsters. Формы зон, залпы и выбор приёма — Shared.CityRules, картинка — CityFx.
--- Летает только картинка: корень на сервере стоит на песке, поэтому m.immune не даёт его бить, пока город в воздухе.
+-- Вверх летает только картинка: корень на сервере ходит по песку, поэтому m.immune не даёт его бить, пока город в воздухе.
 -- Атрибуты для клиента: TakeOffAt, DownAt — взлёт и начало посадки; Immune; WaveAt, WaveSpot, WaveGap — кольцо топота;
 -- VolleyAt, VolleySpots — залп ракет; RoarAt — ярость, купол треснул. Наводчики — модели CityDrone рядом с боссом.
 
@@ -236,10 +236,13 @@ local function blind(m) -- оба наводчика сбиты
 	return m.drones ~= nil
 end
 
-local function takeOff(m, now, api, tools)
+local function takeOff(m, now, hero, api, tools)
 	m.flights = (m.flights or 0) + 1
 	m.hum:MoveTo(m.root.Position)
-	m.fly = { at = now, shot = 0, volleys = R.VOLLEYS }
+	local pos, c, at = m.root.Position, centerOf(m), hero.root.Position
+	local x, z = R.away(pos.X - c.X, pos.Z - c.Z, at.X - c.X, at.Z - c.Z)
+	m.fly = { at = now, shot = 0, home = pos, away = Vector3.new(c.X + x, pos.Y, c.Z + z) }
+	m.hum.AutoRotate = false -- отлетает спиной вперёд, лицом к герою
 	m.immune = true
 	tools.show(m, "Immune", true)
 	tools.show(m, "DownAt", nil)
@@ -282,6 +285,14 @@ local function rockets(m, heroes, api, tools)
 	end
 end
 
+-- Летит к точке так, чтобы оказаться там к сроку. Возвращает, сколько осталось стадов
+local function glide(m, to, now, due)
+	local left = flat(to - m.root.Position).Magnitude
+	m.hum.WalkSpeed = left < 0.5 and 0 or math.clamp(left / math.max(due - now, 0.1), 6, 24)
+	m.hum:MoveTo(to)
+	return left
+end
+
 local function fly(m, now, heroes, api, tools)
 	local f = m.fly
 	local t = now - f.at
@@ -306,6 +317,7 @@ local function fly(m, now, heroes, api, tools)
 			api.broadcast(m.model, pos, "stun")
 		elseif now >= f.down + R.LAND + R.OVERHEAT + R.GETUP then
 			m.fly = nil
+			m.hum.AutoRotate = true
 			m.nextAttack = now + 0.3
 		end
 		return
@@ -316,13 +328,21 @@ local function fly(m, now, heroes, api, tools)
 		f.shot += 1
 		volley(m, now, heroes, tools)
 	end
+	local left = 0
+	if t >= finish_ - R.BACK_TIME then
+		f.back = f.back or now + R.BACK_TIME
+		left = glide(m, f.home, now, f.back)
+	elseif t >= R.AWAY_FROM then
+		glide(m, f.away, now, f.at + R.AWAY_FROM + R.AWAY_TIME)
+	end
 	if not m.telegraph and t >= finish_ - R.LAND_WARN then
-		local pos = m.root.Position
+		local pos = f.home
 		m.telegraph = marks(m)
 		disc(m.telegraph, Vector3.new(pos.X, m.floorY + 0.1, pos.Z), R.LAND_R)
 	end
-	if t >= finish_ and f.shot >= volleys then
+	if t >= finish_ and f.shot >= volleys and (left < 1.5 or now >= f.back + 1.5) then
 		f.down = now
+		m.hum:MoveTo(m.root.Position)
 		dropDrones(m)
 		tools.show(m, "DownAt", workspace:GetServerTimeNow())
 	end
@@ -368,7 +388,7 @@ function City.think(m, now, heroes, hero, api, tools)
 			m.nextAttack = now + ROAR
 			return
 		elseif flights == 0 and share <= R.FLY_AT[1] or flights == 1 and m.fury then
-			return takeOff(m, now, api, tools)
+			return takeOff(m, now, hero, api, tools)
 		end
 	end
 	local to = flat(hero.root.Position - m.root.Position)
