@@ -3066,6 +3066,30 @@ if SCENARIO == "lobby" then
 			end
 			check("отдохнул и снова бьёт: замах через " .. tostring(hit), hit and hit >= 2.45 and hit < 2.8)
 			local aim = g.model:GetAttribute("ThrowAt")
+			do -- удар по кругу: шаги, дошедшие до сервера чуть позже удара, засчитываются
+				local special, windup, spot, was = g.special, g.windupUntil, root.CFrame, clock
+				-- z — где сервер видит героя в миг удара и через столько-то секунд
+				local function slam(z, after, wait)
+					clock += 2 -- прошлый удар уже не защищает
+					g.special, g.strikePos, g.exposedUntil, g.late = nil, at, 0, nil
+					g.windupUntil = clock
+					local function struck() -- здоровье не показатель: удар мог принять щит. После удара голема второй сразу не проходит
+						return Heroes.damageHero(A, 0, g.model, at, { knock = "none" }) == "immune"
+					end
+					root.CFrame = CFrame.new(at + Vector3.new(0, 0, z))
+					CreepsM.think(g, clock, list)
+					assert(#(g.late or {}) == (z <= 9 and 1 or 0), "в круге не тот герой")
+					CreepsM.think(g, clock + 0.1, list) -- шаги ещё в пути
+					root.CFrame = CFrame.new(at + Vector3.new(0, 0, after))
+					CreepsM.think(g, clock + wait, list)
+					return struck()
+				end
+				check("голем: вышел из круга, а сервер узнал через 0,2 с — цел", not slam(7, 10.2, 0.21))
+				check("голем: остался в круге — удар прошёл", slam(7, 8, 0.21))
+				check("голем: вбежал после удара — цел", not slam(10, 7, 0.21))
+				check("голем: ждёт не дольше положенного", g.late == nil or #g.late == 0)
+				g.special, g.windupUntil, root.CFrame, hum.Health, clock = special, windup, spot, hum.MaxHealth, was
+			end
 			check("голем бросает валун в свой круг", g.special == "throw" and aim and Vector3.new(aim.X - root.Position.X, 0, aim.Z - root.Position.Z).Magnitude < 0.1)
 			g.model:SetAttribute("WindupAt", wasNote)
 			g.target, g.windupUntil, g.special, g.nextAttack, g.nextThrow, g.exposedUntil = nil, nil, nil, 0, nil, 0

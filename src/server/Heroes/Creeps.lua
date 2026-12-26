@@ -1155,6 +1155,38 @@ local function startAttack(c, now, targetRoot)
 	end
 end
 
+-- Удар по кругу: задет тот, кто стоял в нём и в миг удара, и чуть позже, когда до сервера дошли шаги, сделанные
+-- на экране игрока до удара (Config.Creeps.late). Кто вбежал в круг после удара, тот цел.
+local function inCircle(root, center, radius)
+	local d = root.Position - center
+	return Vector3.new(d.X, 0, d.Z).Magnitude <= radius and Geo.onFloor(root.Position)
+end
+
+local function strikeCircle(c, now, list, center, radius, damage, extra)
+	c.late = c.late or {}
+	for _, h in ipairs(list) do
+		if inCircle(h.root, center, radius) then
+			local wait = math.min(CC.lateMax, CC.late + h.player:GetNetworkPing())
+			table.insert(c.late, { at = now + wait, player = h.player, root = h.root, center = center, radius = radius, damage = damage, extra = extra })
+		end
+	end
+end
+
+local function landLate(c, now, list)
+	for i = #c.late, 1, -1 do
+		local s = c.late[i]
+		if now >= s.at then
+			table.remove(c.late, i)
+			for _, h in ipairs(list) do
+				-- тот же корень: погибший и возродившийся за это время не в счёт
+				if h.player == s.player and h.root == s.root and inCircle(h.root, s.center, s.radius) then
+					hitHero(c, h.player, s.damage, s.extra)
+				end
+			end
+		end
+	end
+end
+
 -- Конец замаха: удар
 local function finishAttack(c, now, list)
 	local spec = c.spec
@@ -1189,12 +1221,7 @@ local function finishAttack(c, now, list)
 		return
 	elseif special == "throw" then
 		local T = spec.throw
-		for _, h in ipairs(list) do
-			local d = h.root.Position - c.throwPos
-			if Vector3.new(d.X, 0, d.Z).Magnitude <= T.radius and Geo.onFloor(h.root.Position) then
-				hitHero(c, h.player, T.damage, { knock = "medium" })
-			end
-		end
+		strikeCircle(c, now, list, c.throwPos, T.radius, T.damage, { knock = "medium" })
 		api.broadcastHit(nil, c.model, c.throwPos, 0, "slam")
 		return
 	elseif special == "roar" then
@@ -1227,12 +1254,7 @@ local function finishAttack(c, now, list)
 		end
 		signal(c, "DashUntil", workspace:GetServerTimeNow() + time)
 	elseif spec.behavior == "slam" then
-		for _, h in ipairs(list) do
-			local d = h.root.Position - strikePos
-			if Vector3.new(d.X, 0, d.Z).Magnitude <= spec.radius and Geo.onFloor(h.root.Position) then
-				hitHero(c, h.player, spec.damage)
-			end
-		end
+		strikeCircle(c, now, list, strikePos, spec.radius, spec.damage)
 		c.exposedUntil = now + spec.exposed -- после удара голем открыт
 		signal(c, "ExposedUntil", workspace:GetServerTimeNow() + spec.exposed)
 		api.broadcastHit(nil, c.model, strikePos, 0, "slam")
@@ -1300,6 +1322,9 @@ local function think(c, now, list)
 		return
 	end
 	liftSunk(c, now)
+	if c.late then
+		landLate(c, now, list)
+	end
 	local spec = c.spec
 	local camp = c.camp
 	local pos = c.root.Position
