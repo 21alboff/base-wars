@@ -8897,8 +8897,35 @@ if SCENARIO == "ui" then
 				if shown(plate) then
 					bad("надпись про стройку видна в лобби")
 				end
+				local realDelay, due = task.delay, {}
+				task.delay = function(_, f)
+					table.insert(due, f)
+				end
 				localPlayer:SetAttribute("ArenaWait", true)
 				localPlayer:SetAttribute("MatchSide", 1)
+				if shown(plate) then
+					bad("надпись про стройку мелькает: появилась без паузы")
+				end
+				for _, f in ipairs(due) do
+					f()
+				end
+				-- заставка снялась, а следом ArenaWait: надпись не успевает мелькнуть
+				workspace:SetAttribute("MatchIntro", "short")
+				due = {}
+				workspace:SetAttribute("MatchIntro", nil)
+				localPlayer:SetAttribute("ArenaWait", nil)
+				for _, f in ipairs(due) do
+					f()
+				end
+				if shown(plate) then
+					bad("надпись про стройку осталась после заставки")
+				end
+				due = {}
+				localPlayer:SetAttribute("ArenaWait", true)
+				for _, f in ipairs(due) do
+					f()
+				end
+				task.delay = realDelay
 				if not shown(plate) then
 					bad("карта строится, а надписи нет")
 				end

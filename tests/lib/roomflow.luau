@@ -704,6 +704,34 @@ SCENARIOS["полный матч и возврат без записи"] = funct
 	check("кнопка «В лобби» снова работает", #moves == 2)
 end
 
+SCENARIOS["ещё раз: способность прошлого матча не переносится"] = function()
+	startServer("room")
+	local a = enter(1, { data = ticket("bot", { { 1 }, {} }, { difficulty = "hard" }) })
+	check("бой начался", until_(playing, 20))
+	check("игра выбрала за игрока", until_(function() return a:GetAttribute("Skill_Q") ~= nil end, 60))
+	check("бой доигран", finishMatch())
+	advance(1)
+	for _, f in ipairs(remotes.Lobby.OnServerEvent.handlers) do
+		task.spawn(f, a, "again")
+	end
+	check("второй бой: способность снова на выбор", until_(function() return playing() and workspace:GetAttribute("ClassPickUntil") ~= nil end, 60)
+		and a:GetAttribute("Skill_Q") == nil)
+end
+
+SCENARIOS["ещё раз: способность из лобби остаётся"] = function()
+	startServer("room")
+	local a = enter(1, { data = ticket("bot", { { 1 }, {} }, { difficulty = "hard" }) })
+	require("Skills").pick(a, "Q", "B")
+	check("бой начался", until_(playing, 20))
+	check("бой доигран", finishMatch())
+	advance(1)
+	for _, f in ipairs(remotes.Lobby.OnServerEvent.handlers) do
+		task.spawn(f, a, "again")
+	end
+	check("второй бой: выбор из лобби на месте", until_(function() return playing() and workspace:GetAttribute("ClassPickUntil") ~= nil end, 60)
+		and a:GetAttribute("Skill_Q") == "B")
+end
+
 -- «Ещё раз» после матча с ботом
 local function botMatchDone(difficulty)
 	startServer("room")

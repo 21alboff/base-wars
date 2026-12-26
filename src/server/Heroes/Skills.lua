@@ -766,6 +766,9 @@ function Skills.pickCard(player, id)
 	return true
 end
 
+-- [игрок] = номер матча, в котором взята первая способность (сам или игра за него); nil — выбрана в лобби
+local firstMatch = setmetatable({}, { __mode = "k" })
+
 function Skills.pick(player, slot, variant)
 	if slot ~= "Q" and slot ~= "W" and slot ~= "E" then
 		return
@@ -781,6 +784,9 @@ function Skills.pick(player, slot, variant)
 		return
 	end
 	player:SetAttribute("Skill_" .. slot, variant)
+	if slot == "Q" then
+		firstMatch[player] = player:GetAttribute("MatchSide") and player:GetAttribute("MatchId") or nil
+	end
 	Skills.offerCards(player)
 end
 
@@ -1034,8 +1040,10 @@ end
 
 -- Начало матча: всё с чистого листа. keepFirst — первая способность (Q), выбранная в лобби, остаётся:
 -- игрок уже выбрал её и потренировался, второй раз окно выбора в матче не всплывает.
+-- Взятая в прошлом матче («Ещё раз» на том же сервере) не переносится: выбор живёт до конца матча.
 function Skills.reset(player, keepFirst)
 	state[player] = nil
+	keepFirst = keepFirst and (firstMatch[player] == nil or firstMatch[player] == player:GetAttribute("MatchId"))
 	for _, slot in ipairs({ "Q", "W", "E" }) do
 		if not (keepFirst and slot == "Q") then
 			player:SetAttribute("Skill_" .. slot, nil)
