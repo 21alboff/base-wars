@@ -175,6 +175,24 @@ local function roleOf(name)
 	return "body"
 end
 
+-- Дверь шаблона (деталь с ролью door) после поворота на Yaw смотрит назад, в +Z?
+local function doorBehind(m, parts)
+	local yaw = tonumber(m:GetAttribute("Yaw")) or 0
+	local frame = CFrame.new(m:GetPivot().Position) * CFrame.Angles(0, -math.rad(yaw), 0)
+	local doors = {}
+	for _, p in ipairs(parts) do
+		if roleOf(p.Name) == "door" then
+			table.insert(doors, p)
+		end
+	end
+	if #doors == 0 then
+		return false -- у моделей из облака дверь нарисована на самой оболочке, она всегда в -Z
+	end
+	local lo, hi = bounds(parts, frame)
+	local dlo, dhi = bounds(doors, frame)
+	return (dlo.Z + dhi.Z) / 2 - (lo.Z + hi.Z) / 2 > (hi.Z - lo.Z) * 0.1
+end
+
 -- Ставит HD-постройку в model. origin — точка на земле под центром, перед смотрит в -Z (к врагу).
 -- size — габарит постройки из Config (ширина, высота, глубина). interior — шаблон мебели или nil.
 -- Атрибуты шаблона: Yaw (поворот), Fit (во сколько раз оболочка шире габарита из Config), Tall (предел высоты
@@ -209,6 +227,9 @@ function HDModels.building(template, model, origin, size, side, interior, opts)
 	end
 	-- казарма стоит за Цитаделью: перед origin (к врагу) — это и есть двор. Дверь смотрит туда, а не на заднюю стену,
 	-- и к ней ведёт дорожка жителей (HomeBaseRules.Homes)
+	if interior and not roof and doorBehind(m, parts) then
+		origin = origin * CFrame.Angles(0, math.pi, 0) -- у шаблонов из файла Studio дверь после Yaw оказывается сзади
+	end
 	scaleAndPlace(m, parts, s, origin)
 	m.Name = "HD"
 	m.Parent = model
@@ -1184,6 +1205,22 @@ HDModels.Decor = {
 	Kingdom_Throne = { 5.1, 8, 4.8 },
 	Kingdom_WarTable = { 8.2, 4.2, 5.7 },
 	Kingdom_YardLamp = { 5, 9, 2.1 },
+	Midnight_Alchemy = { 7.4, 5, 3.9 },
+	Midnight_Campfire = { 7.3, 5.4, 4.8 },
+	Midnight_Candelabrum = { 4.1, 6.2, 2.8 },
+	Midnight_Coil = { 5.9, 7.6, 5.7 },
+	Midnight_Cot = { 4.1, 4.9, 7 },
+	Midnight_Dummy = { 5.3, 7, 3.3 },
+	Midnight_Fireplace = { 6.8, 8.4, 4.4 },
+	Midnight_Forge = { 8.2, 9, 6.2 },
+	Midnight_Gargoyle = { 4, 7.6, 4.9 },
+	Midnight_Shelf = { 4.6, 7.4, 3.3 },
+	Midnight_Supplies = { 6.1, 4.6, 5.2 },
+	Midnight_Target = { 4.1, 6.6, 4.5 },
+	Midnight_Tent = { 10.3, 8.6, 7.8 },
+	Midnight_Throne = { 6, 9, 4.9 },
+	Midnight_WarTable = { 7.1, 3.7, 5.3 },
+	Midnight_YardLamp = { 6.2, 9, 2.4 },
 	Prop_Chest = { 3, 2.2, 2 },
 	Prop_WeaponRack = { 5.4, 6.8, 1.2 },
 }

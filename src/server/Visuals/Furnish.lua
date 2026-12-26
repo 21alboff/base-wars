@@ -457,11 +457,68 @@ local function kingdomThrone(k, W, H, D, side)
 	put(k, "Kingdom_WarTable", -9.4, -0.5, 90, 0.75, true)
 end
 
+------------------------------------------------------------------
+-- Замок Детей Полуночи: колбы, катушка, зелёный огонь
+------------------------------------------------------------------
+local GREENFIRE = rgb(140, 255, 120)
+
+function Furnish.midnightLab(k, W, H, D, side, rng)
+	if not HDModels.hasDecor({ "Midnight_Alchemy", "Midnight_Shelf", "Midnight_Coil", "Midnight_Fireplace", "Midnight_Candelabrum" }) then
+		return Furnish.lab(k, W, H, D, side, rng)
+	end
+	put(k, "Midnight_Alchemy", -1.4, 5.0, 0, 0.85, true)
+	lightAt(k, -2.6, 4.4, 4.4, GREENFIRE, 12, 1.1)
+	put(k, "Midnight_Coil", 4.3, 4.2, 0, 0.85, true)
+	put(k, "Midnight_Shelf", -5.6, -3.4, 270, 0.85, true)
+	put(k, "Midnight_Fireplace", 5.3, -1.6, 90, 0.75, true)
+	lightAt(k, 3.4, 1.8, -1.6, GREENFIRE, 14, 1.3)
+	put(k, "Midnight_Candelabrum", -5.6, 0.6, 0, 0.8, true)
+	rug(k, 3.4, 5, 0, -2.4, rgb(76, 50, 104), COPPER)
+end
+
+-- Казарма: шесть кроватей у боковых стен, камин напротив двери, стол с картой посередине
+local function midnightBarracks(k, W, H, D, side)
+	put(k, "Midnight_Fireplace", 0, 6.4, 0, 0.95, true)
+	lightAt(k, 0, 2.1, 4, GREENFIRE, 18, 1.5)
+	for _, e in ipairs({ -1, 1 }) do
+		for _, z in ipairs({ -1.2, 2.9, 7.0 }) do
+			put(k, "Midnight_Cot", e * 8.7, z, e * 90, 0.85, true)
+		end
+		put(k, "Midnight_Candelabrum", e * 4.5, 7.7, 0, 0.6)
+	end
+	put(k, "Midnight_WarTable", 0, -0.4, 0, 0.85, true)
+	put(k, "Midnight_Dummy", -8.7, -6.3, 200, 0.9)
+	put(k, "Midnight_Supplies", 9.0, -6.1, 0, 0.7, true)
+end
+
+-- Тронный зал (16,8 на 16, ворота шириной 8,8): трон с крыльями на помосте, горгульи у ворот, столы у боковых стен
+local function midnightThrone(k, W, H, D, side)
+	local back = D / 2 - T
+	Kit.solid(k.box(W - 2 * T, 0.6, back - 2.6, 0, FLOOR + 0.3, (back + 2.6) / 2, C.stoneLight, Mat.Stone))
+	rug(k, 3, 9.4, 0, -2.4, PURPLE, COPPER)
+	put(k, "Midnight_Throne", 0, 5.0, 0, 0.95, true, FLOOR + 0.6)
+	for _, e in ipairs({ -1, 1 }) do
+		put(k, "Midnight_Candelabrum", e * 4.9, 5.4, 0, 0.9, true, FLOOR + 0.6)
+		lightAt(k, e * 4.9, 7, 4.6, GREENFIRE, 14, 1.1)
+		put(k, "Midnight_Gargoyle", e * 6.2, -5.2, 0, 0.6, true)
+		-- полотнища цвета команды на задней стене
+		Kit.noShadow(k.box(2, 5.4, 0.1, e * 5.6, H - 4, back - 0.1, Kit.Team[side], Mat.Fabric))
+		Kit.noShadow(k.box(2.2, 0.2, 0.2, e * 5.6, H - 1.3, back - 0.15, COPPER, Mat.Metal))
+	end
+	put(k, "Midnight_WarTable", -6.0, -0.7, 270, 0.6, true)
+	put(k, "Midnight_Alchemy", 6.4, -0.7, 90, 0.65, true)
+	lightAt(k, 5.4, 3.6, -0.7, GREENFIRE, 9, 0.8)
+end
+
 -- Комнаты построек боя («Раса_Постройка»): что нужно загрузить и чем обставить. Нет моделей — работает шаблон из Studio
 local HALLS = {
 	Kingdom_Barracks = { fill = kingdomBarracks, need = { "Kingdom_Fireplace", "Kingdom_Bunk", "Kingdom_WarTable", "Kingdom_Stool",
 		"Kingdom_Dummy", "Kingdom_Supplies" } },
 	Kingdom_Citadel = { fill = kingdomThrone, need = { "Kingdom_Throne", "Kingdom_Candelabrum", "Kingdom_WarTable" } },
+	Midnight_Barracks = { fill = midnightBarracks, need = { "Midnight_Fireplace", "Midnight_Cot", "Midnight_WarTable",
+		"Midnight_Candelabrum", "Midnight_Dummy", "Midnight_Supplies" } },
+	Midnight_Citadel = { fill = midnightThrone, need = { "Midnight_Throne", "Midnight_Candelabrum", "Midnight_Gargoyle",
+		"Midnight_WarTable", "Midnight_Alchemy" } },
 }
 function Furnish.hall(race, btype, side)
 	local hall = HALLS[tostring(race) .. "_" .. btype]

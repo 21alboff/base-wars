@@ -3762,6 +3762,67 @@ if SCENARIO == "houses" or SCENARIO == "housesin" then
 	end
 end
 
+-- barracks: казармы всех рас в замках 1 и 2 смотрят дверью на Цитадель, а не на заднюю стену. Шаблоны повторяют файл
+-- Studio (assets/HDModels.rbxmx): стены, крыша и дверь отдельными деталями, дверь в -Z, Yaw = 180
+if SCENARIO == "barracks" then
+	local HDModels, Visuals = require("HDModels"), require("Visuals")
+	local Map = Config.Map
+	local store = Instance.new("Folder")
+	store.Name = "HDModels"
+	store.Parent = game:GetService("ServerStorage")
+	local T = { -- размеры деталей и сдвиг двери от середины стен; Yaw меняем, чтобы поймать любой разворот
+		Midnight = { walls = { 19.3, 13.6, 15.4 }, door = { 12.6, 9.6, 2.6 }, z = -5, arch = "-7.6,7.6,12.5,0.5", rect = "0.0816,0.9217,0.2088,0.7407" },
+		Temple = { walls = { 25.7, 11.8, 18.9 }, door = { 8.7, 8.8, 7.4 }, z = -8.6, arch = "-3.6,3.6,8.6,0.5", rect = "0.1684,0.8346,0.2351,0.7384" },
+		Pirates = { walls = { 29.3, 18.6, 23.8 }, door = { 12.2, 8.9, 1.2 }, z = -8, arch = "-4.4,4.4,7.8,0.5", rect = "0.1596,0.8396,0.2571,0.7435" },
+	}
+	local doors = 0
+	for race, t in pairs(T) do
+		local room = Instance.new("Model")
+		room.Name = race .. "_Barracks_Interior"
+		Instance.new("Part").Parent = room
+		room.Parent = store
+		for _, yaw in ipairs({ 180, 0 }) do
+			local m = Instance.new("Model")
+			m.Name = race .. "_Barracks"
+			local function part(name, size, y, z)
+				local p = Instance.new("Part")
+				p.Name = name
+				p.Size = Vector3.new(size[1], size[2], size[3])
+				p.CFrame = CFrame.new(500, 40 + y, 500 + z)
+				p.Parent = m
+			end
+			part("walls_geom", t.walls, t.walls[2] / 2, 0)
+			part("roof_geom", { t.walls[1], 6, t.walls[3] }, t.walls[2] + 3, 0)
+			part("door_geom", t.door, t.door[2] / 2, t.z)
+			m:SetAttribute("Yaw", yaw)
+			m:SetAttribute("Fit", 1.25)
+			m:SetAttribute("DoorArch", t.arch)
+			m:SetAttribute("RoomRect", t.rect)
+			m.Parent = store
+			for side = 1, 2 do
+				local x = (side == 1 and -1 or 1) * Map.BarracksX
+				local _, model = Visuals.buildBuilding({ btype = "Barracks", side = side, race = race, x = x, z = 0,
+					size = Config.Buildings.Barracks.size }, workspace)
+				local where = race .. ", замок " .. side .. ", Yaw " .. yaw
+				local frame = assert(model:GetAttribute("InteriorFrame"), "нет комнаты: " .. where)
+				local toCitadel = side == 1 and 1 or -1
+				assert(frame.LookVector.X * toCitadel > 0.9, "казарма дверью не к Цитадели: " .. where)
+				for _, d in ipairs(model:GetDescendants()) do
+					local at = d:GetAttribute("Center")
+					if at then
+						assert((at.X - x) * toCitadel > 0, "створки с другой стороны: " .. where)
+						doors += 1
+					end
+				end
+				model:Destroy()
+			end
+			m:Destroy()
+		end
+	end
+	assert(doors == 12, "створок проверено " .. doors .. ", должно быть 12")
+	print("-- казармы: двери всех рас смотрят на Цитадель")
+end
+
 -- castledecor: замок расы RACE (по умолчанию Королевство) с домами и декором из Tripo. Вместо моделей коробки их
 -- настоящих размеров. Проверяет, что двор и комнаты обставлены новыми моделями, вещи не вылезают из комнат,
 -- не стоят друг в друге, у дверей и посередине прохода свободно, а во дворе ничего не ушло в стену.
@@ -3772,6 +3833,8 @@ if SCENARIO == "castledecor" then
 	local SHELLS = {
 		Kingdom = { Tavern = { 20.68, 27, 18.8 }, Chapel = { 15.42, 33.64, 21.16 }, Stable = { 21.4, 14.94, 18.48 },
 			SiegeWorkshop = { 22.06, 19.39, 20.1 }, Garrison = { 28.8, 23, 22 } },
+		Midnight = { Lab = { 18.5, 27.72, 16.62 }, GeneratorTower = { 18, 29.72, 12.43 }, WolfDen = { 20.14, 25.24, 17.24 },
+			Crypt = { 11.5, 16.01, 12.75 }, Garrison = { 30.36, 30.06, 23.15 } },
 	}
 	local store = Instance.new("Folder")
 	store.Name = "HDModels"
@@ -3801,7 +3864,12 @@ if SCENARIO == "castledecor" then
 	for name, size in pairs(HDModels.Decor) do
 		standin(name, size)
 	end
-	standin(race .. "_Citadel", { 33.06, require("Castle").RoofY - 2, 27.1 }) -- комната 23,8 на 19,5
+	-- Цитадель: у Королевства из облака (комната 23,8 на 19,5), у других рас шаблон из файла Studio, атрибуты оттуда
+	local keep = ({ Midnight = { size = { 28, 32.8, 27.7 }, attrs = { DoorArch = "-4.4,4.4,13.5,0.5", RoofAt = 1, RoomRect = "0.2104,0.7875,0.2380,0.7942", Yaw = 0 } } })[race]
+	if keep then
+		assets[race .. "_Citadel"] = keep
+	end
+	standin(race .. "_Citadel", keep and keep.size or { 33.06, require("Castle").RoofY - 2, 27.1 })
 	local holder = Instance.new("Folder")
 	holder.Name = "CastleDecor"
 	holder.Parent = workspace
@@ -3868,7 +3936,8 @@ if SCENARIO == "castledecor" then
 			print(string.format("-- комната %.1f x %.1f, высота %.1f, вещей %d, дверь x %.1f z %.1f", size.X, size.Z, size.Y, #list, at.X, at.Z))
 		end
 	end
-	assert(rooms == 4, "комнат должно быть 4 (два дома, казарма, Цитадель), а их " .. rooms)
+	local expect = ({ Kingdom = 4, Midnight = 3 })[race] -- дома с комнатой, казарма и Цитадель
+	assert(rooms == expect, string.format("комнат должно быть %d, а их %d", expect, rooms))
 
 	local yard, seen = {}, {}
 	local a = Map.CastleApothem - 2.5 -- внутренняя грань стены
@@ -3891,7 +3960,7 @@ if SCENARIO == "castledecor" then
 				-- дома на площадках и казарма
 				for i, q in ipairs(Map.BuildPlots) do
 					local plot = { Vector3.new(q[1] - 11, 0, q[2] - 10), Vector3.new(q[1] + 11, 0, q[2] + 10) }
-					assert(kind:match("Catapult") or deep({ lo, hi }, plot) < 1, string.format("%s стоит на площадке %d", d.Name, i))
+					assert(kind:match("Catapult") or kind:match("Gargoyle") or deep({ lo, hi }, plot) < 1, string.format("%s стоит на площадке %d", d.Name, i))
 				end
 				table.insert(yard, { lo, hi, kind })
 			end
@@ -3903,9 +3972,11 @@ if SCENARIO == "castledecor" then
 	end
 	table.sort(names)
 	print("-- во дворе: " .. table.concat(names, ", "))
-	for _, what in ipairs({ "Tent", "Campfire", "Forge", "Anvil", "Dummy", "Target", "Supplies", "YardLamp", "Catapult" }) do
+	local own = ({ Kingdom = "Catapult", Midnight = "Gargoyle" })[race] -- что ставится прямо на площадках домов
+	for _, what in ipairs({ "Tent", "Campfire", "Forge", "Dummy", "Target", "Supplies", "YardLamp", own }) do
 		assert(seen[race .. "_" .. what], "во дворе не нашлось: " .. what)
 	end
+	assert(seen.Kingdom_Anvil, "у горна нет наковальни")
 	for _, d in ipairs(holder:GetDescendants()) do -- для картинки с настоящими моделями (Blender)
 		if d.Name == "Shell" or d.Name == "HDPart" then
 			local m = d.Parent
