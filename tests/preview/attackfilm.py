@@ -51,7 +51,7 @@ def main():
     beasts, fx, out = a[:3]
     only = a[3] if len(a) > 3 else ""
     os.makedirs(out, exist_ok=True)
-    for look in ("Creep_Wolf", "Creep_WolfLeader", "Creep_Boar", "Creep_Golem", "Creep_Troll"):
+    for look in ("Creep_Wolf", "Creep_WolfLeader", "Creep_Boar", "Creep_ForestGolem", "Creep_Troll"):
         f = tempfile.NamedTemporaryFile("w", suffix=".luau", delete=False, encoding="utf8")
         f.write(script(look))
         f.close()

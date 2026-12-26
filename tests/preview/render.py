@@ -173,6 +173,8 @@ MODULES = {
     "BeastPose": "src/client/BeastPose.lua",
     "BeastClips": "src/client/BeastClips.lua",
     "GiantPose": "src/client/GiantPose.lua",
+    "ForestPose": "src/client/ForestPose.lua",
+    "ForestClips": "src/client/ForestClips.lua",
     "BossActs": "src/client/BossActs.lua",
     "BossClips": "src/client/BossClips.lua",
     "RobotFx": "src/client/RobotFx.lua",

@@ -5,6 +5,7 @@
   {"name": "Creep_WolfLeader"},
   {"name": "Creep_Boar"},
   {"name": "Creep_Golem"},
+  {"name": "Creep_ForestGolem"},
   {"name": "Creep_Troll"}
  ]
 }

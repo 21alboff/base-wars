@@ -6,7 +6,7 @@ local Shapes = require("CreepShapes")
 local HDModels = require("HDModels")
 local Config = require("Config")
 
-local KIND = ({ Creep_Wolf = "Wolf", Creep_WolfLeader = "WolfLeader", Creep_Boar = "Boar", Creep_Golem = "Golem", Creep_Troll = "Troll" })[LOOK]
+local KIND = ({ Creep_Wolf = "Wolf", Creep_WolfLeader = "WolfLeader", Creep_Boar = "Boar", Creep_ForestGolem = "Golem", Creep_Troll = "Troll" })[LOOK]
 local spec = Config.Creeps[KIND]
 
 -- заготовка, как её отдаёт загрузчик: другой масштаб, центр в стороне, кости повёрнуты как попало
@@ -80,9 +80,8 @@ end
 
 -- у зверей ещё спина, колени, стопы и пасть: старшая кость и точка сгиба — из BeastPose, creeps.py сверяет их с моделью
 local above = {}
-if KIND ~= "Golem" and KIND ~= "Troll" then
-	local Beast = require("BeastPose")
-	local sk = Beast.skeleton(KIND == "Boar")
+if KIND ~= "Troll" then -- у лагерного голема поясница, локти и колени: точки из GiantPose
+	local sk = KIND == "Golem" and require("GiantPose").skeleton("forest") or require("BeastPose").skeleton(KIND == "Boar")
 	above = sk.up
 	for name, at in pairs(sk.at) do
 		if not bones[name] then
