@@ -196,7 +196,7 @@ TrialRules.Monsters = {
 	Gravedigger = { name = "Могильщик", look = "gravedigger", hp = 330, damage = 15, cooldown = 1.1, speed = 9.5, weight = 0.8,
 		scale = 1, behavior = "gravedigger", knock = "medium", slapMult = 1.3, throwMult = 0.6, pitMult = 0.5,
 		windups = { slap = 1.3, throw = 1.6, pit = 1.75 } },
-	Bones = { name = "Скелет", look = "bones", hp = 20, damage = 6, cooldown = 1.6, windup = 1.2, range = 4.5, speed = 12,
+	Bones = { name = "Скелет", look = "bones", hp = 20, damage = 6, cooldown = 1.6, windup = 1.35, range = 4.5, speed = 12,
 		weight = 0, scale = 1, behavior = "bones", knock = "weak" },
 	Robot = { name = "Паровой громила", look = "robot", hp = 1700, damage = 26, cooldown = 1.5, speed = 9, weight = 0.9,
 		scale = 1, behavior = "robot", knock = "medium", stunnedMult = 1.4, slamMult = 1.2, waveMult = 0.7, jetMult = 0.85, splashMult = 0.7, poolMult = 0.2,
