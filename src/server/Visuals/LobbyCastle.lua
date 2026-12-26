@@ -302,7 +302,7 @@ local BANK = {
 	sign = { w = 14, h = 2.3, y = 15.3, z = -7.9 }, -- поле под название
 	seller = CFrame.new(0, 0.6, -1.6), sellerH = 9.5, -- где стоит гоблин и его рост вместе с цилиндром
 	-- огры-охранники: место вбок от середины (между колоннами и порталом помещается 9 в ширину), рост, цвет смокинга
-	guards = { { name = "Ogre_Guard", x = 21, h = 13.1, suit = rgb(46, 48, 58) }, { name = "Ogre_Guard_2", x = -21, h = 12.65, suit = rgb(120, 32, 48) } },
+	guards = { { name = "Folk_Guard", spare = "Ogre_Guard", x = 21, h = 13.1, suit = rgb(46, 48, 58) }, { name = "Folk_Guard_2", spare = "Ogre_Guard_2", x = -21, h = 12.65, suit = rgb(120, 32, 48) } },
 	guardZ = -3.5,
 }
 LobbyCastle.BANK = BANK
@@ -411,6 +411,7 @@ local function bank(model)
 		local ogre = Instance.new("Model")
 		ogre.Name = "BankGuard"
 		ogre:SetAttribute("HDName", g.name)
+		ogre:SetAttribute("Spare", g.spare)
 		ogre:SetAttribute("Height", g.h)
 		ogre:SetAttribute("Frame", all.origin * CFrame.new(g.x, 0, BANK.guardZ))
 		local o = Kit.new(ogre, ogre:GetAttribute("Frame"))

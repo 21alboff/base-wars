@@ -12,19 +12,29 @@ local Rules = {}
 -- Кто выходит на площадь. Порядок важен: Config.Graphics.LobbyLife.Folk — сколько первых ролей показывать.
 Rules.Order = { "laundress", "innkeeper", "smith", "waterer", "cat", "ringer", "dog", "miller", "sailor" }
 Rules.Cast = {
-	laundress = { models = { "Worker_Market" }, height = 5.45, balcony = 1 },
-	sailor = { models = { "Worker_Lighthouse" }, height = 5.48, balcony = -1 },
-	innkeeper = { models = { "Worker_Tavern" }, height = 5.41 },
-	smith = { models = { "Worker_Forge" }, height = 5.35 },
-	waterer = { models = { "Worker_Winery" }, height = 5.41, swing = 11 }, -- длинная юбка: шаг короче
-	ringer = { models = { "Worker_Chapel" }, height = 5.48, swing = 11 },
-	miller = { models = { "Worker_Mill" }, height = 5.53, swing = 24 },
-	cat = { models = { "Pet_Cat" }, height = 2.03 },
-	dog = { models = { "Pet_Dog" }, height = 2.69, swing = 26 },
+	laundress = { models = { "Folk_Laundress", "Worker_Market" }, height = 5.45, balcony = 1 },
+	sailor = { models = { "Folk_Sailor", "Worker_Lighthouse" }, height = 5.48, balcony = -1 },
+	innkeeper = { models = { "Folk_Innkeeper", "Worker_Tavern" }, height = 5.41 },
+	smith = { models = { "Folk_Smith", "Worker_Forge" }, height = 5.35 },
+	waterer = { models = { "Folk_Waterer", "Worker_Winery" }, height = 5.41, swing = 11 }, -- длинная юбка: шаг короче
+	ringer = { models = { "Folk_Ringer", "Worker_Chapel" }, height = 5.48, swing = 11 },
+	miller = { models = { "Folk_Miller", "Worker_Mill" }, height = 5.53, swing = 24 },
+	cat = { models = { "Folk_Cat", "Pet_Cat" }, height = 2.03 },
+	dog = { models = { "Folk_Dog", "Pet_Dog" }, height = 2.69, swing = 26 },
 }
 -- Габарит модели и его середина в её осях (подошва в нуле): так предмет в руке не сдвигает фигуру вбок.
 -- Нет записи — модель вписывается по росту из Cast.
 Rules.Shapes = {
+	-- новые жители из Tripo; прежние Worker_* и Pet_* остаются запасными
+	Folk_Laundress = { size = { 2.82, 5.449, 2.133 }, center = { -0.183, 2.724, -0.007 } },
+	Folk_Sailor = { size = { 2.955, 5.481, 1.543 }, center = { -0.123, 2.739, 0.132 } },
+	Folk_Innkeeper = { size = { 2.728, 5.396, 1.486 }, center = { 0, 2.712, 0.01 } },
+	Folk_Smith = { size = { 3.19, 5.351, 2.118 }, center = { 0.026, 2.674, -0.344 } },
+	Folk_Waterer = { size = { 2.137, 5.406, 1.761 }, center = { 0.036, 2.707, 0.003 } },
+	Folk_Ringer = { size = { 3.385, 5.48, 1.848 }, center = { 0, 2.74, -0.005 } },
+	Folk_Miller = { size = { 3.159, 5.537, 1.667 }, center = { -0.087, 2.762, -0.003 } },
+	Folk_Cat = { size = { 1.672, 2.032, 1.5 }, center = { -0.202, 1.014, 0 } },
+	Folk_Dog = { size = { 1.119, 2.692, 2.851 }, center = { 0.008, 1.344, -0.037 } },
 	Worker_Market = { size = { 2.62, 5.449, 1.693 }, center = { -0.145, 2.731, -0.064 } },
 	Worker_Lighthouse = { size = { 2.451, 5.482, 1.487 }, center = { -0.011, 2.745, -0.157 } },
 	Worker_Tavern = { size = { 2.393, 5.406, 1.398 }, center = { -0.002, 2.708, -0.101 } },
@@ -42,6 +52,13 @@ Rules.Shapes = {
 }
 -- Как модель держит свои предметы: градусы X Y Z плеча (Arm) и предплечья (ForeArm)
 Rules.Hold = {
+	Folk_Innkeeper = { LeftArm = { 12, 0, -8 }, LeftForeArm = { 80, 0, 0 } },
+	Folk_Smith = { RightArm = { 12, 0, 8 }, RightForeArm = { 45, 0, 0 } },
+	Folk_Ringer = { RightArm = { 25, 0, 10 }, RightForeArm = { 75, 0, 0 } },
+	Folk_Miller = { LeftArm = { 60, 0, -20 }, LeftForeArm = { 110, 0, 20 } },
+	Folk_Sailor = { LeftArm = { 28, 0, 6 }, LeftForeArm = { 12, 0, 10 } },
+	Folk_Waterer = { RightArm = { 0, 0, 0 }, RightForeArm = { 0, 0, 0 } },
+	Folk_Laundress = { LeftArm = { 10, 0, -6 }, LeftForeArm = { 70, 0, 20 } },
 	Worker_Tavern = { LeftArm = { 12, 0, -8 }, LeftForeArm = { 80, 0, 0 } },
 	Worker_Forge = { RightArm = { 12, 0, 8 }, RightForeArm = { 45, 0, 0 } },
 	Worker_Chapel = { RightArm = { 25, 0, 10 }, RightForeArm = { 75, 0, 0 } },
@@ -50,6 +67,10 @@ Rules.Hold = {
 	Worker_Winery = { RightArm = { 0, 0, 0 }, RightForeArm = { 0, 0, 0 } },
 	Worker_Market = { LeftArm = { 0, 0, 0 }, LeftForeArm = { 0, 0, 0 } },
 }
+-- Глоток чая: добавка к Hold левой руки в верхней точке (плечо, предплечье). У новой модели кружка идёт ко рту, у прежней вверх
+Rules.Sip = { Folk_Innkeeper = { { 48, -30, 28 }, { 32, 0, 20 } }, Worker_Tavern = { { 30, 0, 0 }, { 32, 0, 0 } } }
+-- Насколько кот поднимает лапу, когда умывается: у новой модели лапа короче и растёт из груди
+Rules.Lick = { Folk_Cat = 70, Pet_Cat = 146 }
 
 ------------------------------------------------------------------
 -- Места

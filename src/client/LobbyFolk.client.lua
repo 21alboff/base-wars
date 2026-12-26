@@ -171,8 +171,11 @@ local function humanPose(f, o, now)
 		end
 	elseif act == "sip" then
 		local k = bump(o.t, 0, 2.6)
-		pose.LeftArm = { 12 + 30 * k, 0, -8 }
-		pose.LeftForeArm = { 80 + 32 * k, 0, 0 }
+		local add = Rules.Sip[f.name] or Rules.Sip.Worker_Tavern
+		for i = 1, 3 do
+			pose.LeftArm[i] += add[1][i] * k
+			pose.LeftForeArm[i] += add[2][i] * k
+		end
 		pose.Head[1] += 14 * k
 	elseif act == "fill" or act == "pour" then
 		local k = clamp(o.t / 0.9, 0, 1) * clamp((o.wait - 0.6 - o.t) / 0.9, 0, 1)
@@ -193,7 +196,7 @@ local function humanPose(f, o, now)
 	-- приветствие: машет свободной рукой, моряк поднимает фонарь
 	local hail = o.met and bump(o.met, 0.3, 3) or 0
 	if hail > 0 and act ~= "hang" and act ~= "take" and act ~= "sip" then
-		if f.name == "Worker_Lighthouse" then
+		if f.name == "Folk_Sailor" or f.name == "Worker_Lighthouse" then
 			pose.LeftArm = { 28 + 50 * hail, 0, -6 }
 			pose.LeftForeArm = { 12 + 20 * hail, 0, 10 + 8 * sin(now * 5) }
 		else
@@ -381,7 +384,7 @@ local function catPose(f, o, now)
 	end
 	return {
 		Body = { 0.8 * sin(now * 2.2), 0, 0 },
-		RightPaw = { 146 * k + 9 * k * sin(now * 7), 0, 0 },
+		RightPaw = { (Rules.Lick[f.name] or 146) * k + 9 * k * sin(now * 7), 0, 0 },
 		Head = { o.up * 0.6 - 16 * k + 7 * k * sin(now * 7), o.look - 14 * k, 6 * sin(now * 0.5) },
 		Tail = { 0, 5 * sin(now * 1.3) + 9 * bump(now % 4.7, 0, 0.7), 0 },
 	}

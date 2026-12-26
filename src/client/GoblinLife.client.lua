@@ -41,7 +41,21 @@ local function hold(t, a, b, e)
 	return smooth((t - a) / e) * smooth((b - t) / e)
 end
 
-local PALM = Vector3.new(-0.2, -2.05, -0.75) -- от локтя до пальцев левой руки ростовщика, руки опущены
+-- Руки ростовщика. palm — от локтя до пальцев левой руки, когда руки опущены. Позы, градусы: плечо вперёд, плечо вбок,
+-- предплечье вперёд, предплечье вбок. У модели из Tripo (Folk_Banker) плечи выше, а руки длиннее: углы другие, а кисти
+-- приходят в те же точки над прилавком.
+local HANDS = {
+	Goblin_Banker = {
+		palm = Vector3.new(-0.2, -2.05, -0.75),
+		left = { rest = { 40, 17, 35, 15 }, take = { 66, 16, 11, 1 }, lift = { 73, 8, 29, 3 }, place = { 73, -1, 14, -3 } },
+		right = { rest = { 40, -17, 35, -15 }, toss = { 48, 4, 52, 0 } },
+	},
+	Folk_Banker = {
+		palm = Vector3.new(-0.45, -2.69, -0.38),
+		left = { rest = { 48, 18, 0, 14 }, take = { 51, 17, 0, 7 }, lift = { 24, 11, 58, 14 }, place = { 51, 7, 0, 2 } },
+		right = { rest = { 43, -18, 6, -14 }, toss = { 12, -5, 63, -7 } },
+	},
+}
 
 local shops = {} -- [модель] = состояние
 
@@ -104,10 +118,11 @@ local function track(model)
 	end
 	st.side = model:GetAttribute("Side")
 	-- монета в руке ростовщика: точка у пальцев в осях кости предплечья
+	st.hands = HANDS[seller and seller:GetAttribute("HDName")] or HANDS.Goblin_Banker
 	local fore = st.banker and st.bones and st.bones.LeftForeArm
 	local coin = model:FindFirstChild("Prop_BankCoin")
 	if fore and coin then
-		st.palm = fore.at:PointToObjectSpace(fore.at.Position + PALM)
+		st.palm = fore.at:PointToObjectSpace(fore.at.Position + st.hands.palm)
 		st.coin = coin
 	end
 	return st
@@ -187,9 +202,6 @@ local function chores(t)
 	return hold(at, 0, 6.2, 0.6), hold(at, 6.6, 9, 0.5)
 end
 
--- Позы рук ростовщика, градусы: плечо вперёд, плечо вбок, предплечье вперёд, предплечье вбок
-local LEFT = { rest = { 40, 17, 35, 15 }, take = { 66, 16, 11, 1 }, lift = { 73, 8, 29, 3 }, place = { 73, -1, 14, -3 } }
-local RIGHT = { rest = { 40, -17, 35, -15 }, wave = { 70, 28, 110, 8 }, toss = { 48, 4, 52, 0 } }
 local function mix(a, b, k)
 	return { a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k, a[3] + (b[3] - a[3]) * k, a[4] + (b[4] - a[4]) * k }
 end
@@ -202,7 +214,8 @@ end
 local function handOf(st)
 	local fore = st.bones and st.bones.RightForeArm
 	if fore then
-		local rest = fore.at:PointToObjectSpace(fore.at.Position + Vector3.new(-PALM.X, PALM.Y, PALM.Z))
+		local palm = st.hands.palm
+		local rest = fore.at:PointToObjectSpace(fore.at.Position + Vector3.new(-palm.X, palm.Y, palm.Z))
 		return fore.bone.TransformedWorldCFrame * rest + Vector3.new(0, 0.4, 0)
 	end
 	return st.frame * Vector3.new(1.2, 5, -1)
@@ -210,6 +223,7 @@ end
 
 local COIN = 2.2 -- секунд на одну монету: взял из кучки, поднял, положил на столбик, вернулся
 local function poseBanker(st, now, t, joy, sinceSale, wave, hero)
+	local LEFT, RIGHT = st.hands.left, st.hands.right
 	local left, right = LEFT.rest, RIGHT.rest
 	local carry = false
 	if joy > 0 then
@@ -221,7 +235,7 @@ local function poseBanker(st, now, t, joy, sinceSale, wave, hero)
 	elseif hero then
 		-- покупатель у окна: обе руки на прилавке, пальцы нетерпеливо постукивают, левая иногда приглашает
 		local tap = max(0, sin(now * 8)) * 5
-		right = { 40, -17, 35 + tap, -15 }
+		right = { right[1], right[2], right[3] + tap, right[4] }
 		left = mix(left, LEFT.lift, bump(t % 6, 1, 3.4))
 	else
 		local count, toss = chores(t)

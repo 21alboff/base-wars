@@ -22,8 +22,25 @@ local POSES = {
 	fists = { right = { 82, 18, -8, -15, -2, -53 } },
 	back = { right = { -41, 0, -2, -8, 17, -51 } },
 }
+-- У моделей из Tripo своё сложение, поэтому и углы свои
+local BY_MODEL = {
+	Folk_Guard = {
+		belly = { right = { 39, 16, -8, 13, 5, -44 }, left = { 40, 11, -10, 15, 4, -32 } },
+		fold = { right = { 51, 5, -17, 21, 4, -52 }, left = { 44, 4, -17, -6, -8, -42 } },
+		fists = { right = { 35, -4, -9, 21, -12, -52 }, left = { 39, 11, -4, 28, -13, -48 } },
+		back = { right = { -43, -2, -12, 2, 3, -26 }, left = { -55, -12, -14, 4, -1, -28 } },
+	},
+	Folk_Guard_2 = {
+		belly = { right = { 38, -4, -11, 5, 11, -36 }, left = { 46, 19, -12, 10, 6, -29 } },
+		fold = { right = { 82, 31, -18, 9, 2, -47 }, left = { 55, 19, -19, -10, -30, -36 } },
+		fists = { right = { 62, 26, -6, 12, -1, -43 }, left = { 55, 22, -4, 16, -3, -43 } },
+		back = { right = { -38, 13, -6, -4, 0, -36 }, left = { -41, 43, -6, 13, 9, -31 } },
+	},
+}
 -- кто как стоит: по очереди в покое и когда рядом игрок
 local HABITS = {
+	Folk_Guard = { idle = { "fold", "back", "fold", "belly" }, near = "fold", nods = true },
+	Folk_Guard_2 = { idle = { "belly", "fists", "belly", "back" }, near = "fists" },
 	Ogre_Guard = { idle = { "fold", "back", "fold", "belly" }, near = "fold", nods = true },
 	Ogre_Guard_2 = { idle = { "belly", "fists", "belly", "back" }, near = "fists" },
 }
@@ -47,8 +64,9 @@ local function track(model)
 	if not (ogre and frame and ogre:FindFirstChildWhichIsA("Bone", true)) then
 		return nil -- модель ещё не пришла
 	end
-	local st = { frame = frame, bones = {}, habit = HABITS[model:GetAttribute("HDName")] or HABITS.Ogre_Guard,
-		seed = model:GetAttribute("HDName") == "Ogre_Guard_2" and 6.7 or 0, yaw = 0 }
+	local name = model:GetAttribute("HDName") or ""
+	local st = { frame = frame, bones = {}, habit = HABITS[name] or HABITS.Ogre_Guard, poses = BY_MODEL[name] or POSES,
+		seed = name:sub(-2) == "_2" and 6.7 or 0, yaw = 0 }
 	for _, d in ipairs(ogre:GetDescendants()) do
 		if d:IsA("Bone") then
 			st.bones[d.Name] = { bone = d, rest = frame:ToObjectSpace(d.WorldCFrame).Rotation }
@@ -86,7 +104,7 @@ local function setPose(st, name, now)
 		st.from = st.arms -- меняем позу с того места, где руки сейчас
 		st.pose, st.since = name, now
 	end
-	local pose = POSES[name]
+	local pose = st.poses[name]
 	local k = st.from and smooth((now - st.since) / CHANGE) or 1
 	local arms = {}
 	for i = 1, 12 do

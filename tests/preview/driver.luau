@@ -6049,7 +6049,7 @@ if SCENARIO == "lobbyfolk" then
 	local out = Instance.new("Folder")
 	out.Name = "FolkModels"
 	out.Parent = game:GetService("ReplicatedStorage")
-	local BONES = { Pet_Cat = { "Body", "Head", "Tail", "RightPaw" }, Pet_Dog = { "Body", "Head", "Jaw", "Tail", "RightFront", "LeftFront", "RightBack", "LeftBack" } }
+	local BONES = { Folk_Cat = { "Body", "Head", "Tail", "RightPaw" }, Folk_Dog = { "Body", "Head", "Jaw", "Tail", "RightFront", "LeftFront", "RightBack", "LeftBack" } }
 	for name, shape in pairs(Rules.Shapes) do
 		local m = Instance.new("Model")
 		m.Name = name
@@ -6113,10 +6113,10 @@ if SCENARIO == "lobbyfolk" then
 	end
 	if not RACE then
 		-- игрок встал на пути мельника: тот ждёт, потом идёт дальше
-		local before = find("Worker_Mill")
+		local before = find("Folk_Miller")
 		for _ = 1, 40 do
 			step(1)
-			local at = find("Worker_Mill")
+			local at = find("Folk_Miller")
 			local moved = at - before
 			before = at
 			if moved.Magnitude > 3 then
@@ -6124,16 +6124,72 @@ if SCENARIO == "lobbyfolk" then
 				break
 			end
 		end
-		local stop = find("Worker_Mill")
+		local stop = find("Folk_Miller")
 		step(3)
-		assert((find("Worker_Mill") - stop).Magnitude < 1.5, "мельник идёт сквозь игрока")
+		assert((find("Folk_Miller") - stop).Magnitude < 1.5, "мельник идёт сквозь игрока")
 		step(6)
-		assert((find("Worker_Mill") - stop).Magnitude > 2, "мельник застрял")
+		assert((find("Folk_Miller") - stop).Magnitude > 2, "мельник застрял")
 		-- собака подбегает к гостю
-		root.CFrame = CFrame.new(C + find("Pet_Dog") + Vector3.new(5, 3, 0))
+		root.CFrame = CFrame.new(C + find("Folk_Dog") + Vector3.new(5, 3, 0))
 		step(1.5)
-		assert((find("Pet_Dog") + C - root.CFrame.Position).Magnitude < 6.5, "собака не подошла")
+		assert((find("Folk_Dog") + C - root.CFrame.Position).Magnitude < 6.5, "собака не подошла")
 		step(200) -- полный круг стирки и маршрутов без ошибок
+	end
+	-- кассир и охрана: у каждой модели свои углы рук, у прежних (запасных) прежние
+	if not RACE then
+		local castle = workspace:FindFirstChild("LobbyCastle")
+		local ARMS = { "RightArm", "RightForeArm", "LeftArm", "LeftForeArm" }
+		local function dress(holder, name, inner)
+			local m, p = Instance.new("Model"), Instance.new("Part")
+			m.Name, p.Name, p.Size = inner, "Mesh", Vector3.new(4, 9, 3)
+			m:SetAttribute("HDName", name)
+			rawset(m, "GetBoundingBox", function() return p.CFrame, p.Size end) -- в заглушке его нет
+			p.CFrame = (holder:GetAttribute("SellerFrame") or holder:GetAttribute("Frame")) * CFrame.new(0, 4.5, 0)
+			p.Parent = m
+			for _, b in ipairs({ "Head", "Jaw", "Spine", table.unpack(ARMS) }) do
+				local bone = Instance.new("Bone")
+				bone.Name, bone.WorldCFrame, bone.Parent = b, p.CFrame, p
+				bone.TransformedWorldCFrame = p.CFrame
+			end
+			m.Parent = holder
+			return p
+		end
+		local frames = game:GetService("RunService").RenderStepped
+		local function arms(life, kind, holder, name, inner)
+			local p = dress(holder, name, inner)
+			root.CFrame = CFrame.new(C + Vector3.new(-42, 3, 26))
+			cam.CFrame = CFrame.new(p.CFrame.Position + Vector3.new(-10, 5, 0))
+			life()
+			for _ = 1, 150 do
+				clock += 1 / 30
+				frames:__fire(1 / 30)
+			end
+			local key = {}
+			for _, b in ipairs(ARMS) do
+				local _, _, _, r0, _, _, _, r4, _, _, _, r8 = p:FindFirstChild(b).Transform:GetComponents()
+				local turned = math.acos(math.clamp((r0 + r4 + r8 - 1) / 2, -1, 1)) -- на сколько повёрнута кость
+				assert(turned == turned, kind .. " " .. name .. ": поворот не число")
+				table.insert(key, turned)
+			end
+			assert(key[1] > 0.1 and key[3] > 0.1, kind .. " " .. name .. " не держит руки")
+			p.Parent:Destroy()
+			return key
+		end
+		local shop = castle:FindFirstChild("GoblinBank")
+		for _, name in ipairs({ "Folk_Banker", "Goblin_Banker" }) do
+			arms(function() require("GoblinLife") end, "кассир", shop, name, "Seller")
+		end
+		for _, guard in ipairs(castle:GetChildren()) do
+			if guard.Name == "BankGuard" then
+				local new, old = guard:GetAttribute("HDName"), guard:GetAttribute("Spare")
+				local a = arms(function() require("OgreLife") end, "охранник", guard, new, "Ogre")
+				guard:SetAttribute("HDName", old)
+				local b = arms(function() require("OgreLife") end, "охранник", guard, old, "Ogre")
+				guard:SetAttribute("HDName", new)
+				assert(math.abs(a[1] - b[1]) + math.abs(a[3] - b[3]) > 0.05, new .. " стоит в позе прежней модели")
+			end
+		end
+		print("-- кассир и охрана живут")
 	end
 	print("-- жители площади живут")
 end
