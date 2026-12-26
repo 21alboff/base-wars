@@ -48,6 +48,9 @@ local function doorState(door)
 			for _, d in ipairs(leafModel:GetDescendants()) do
 				if d:IsA("BasePart") and leaf.parts[d] == nil then
 					leaf.parts[d] = leaf.hinge:ToObjectSpace(d.CFrame)
+					-- дверь сама открывается задолго до героя, поэтому упираться в створку незачем: тяжёлые створки зала
+					-- распахиваются наружу на 5 стадов и на бегу сталкивали героя с дороги
+					d.CanCollide = false
 					st.dirty = true
 				end
 			end

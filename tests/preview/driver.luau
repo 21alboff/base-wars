@@ -3946,6 +3946,56 @@ if SCENARIO == "castledecor" then
 		return math.min(math.min(a[2].X, b[2].X) - math.max(a[1].X, b[1].X), math.min(a[2].Z, b[2].Z) - math.max(a[1].Z, b[1].Z))
 	end
 
+	-- Дорога героя к двери: где вертикаль над точкой (x, z) входит в твёрдую деталь и выходит из неё, в осях frame.
+	-- Герой с короткими ногами (HipHeight 0,86) застревает на ступеньке, поэтому подъём должен быть пологим
+	local function column(p, frame, x, z)
+		local a, b = p.CFrame:PointToObjectSpace(frame:PointToWorldSpace(Vector3.new(x, 0, z))), p.CFrame:PointToObjectSpace(frame:PointToWorldSpace(Vector3.new(x, 1, z)))
+		local d, h, t0, t1 = b - a, p.Size / 2, -math.huge, math.huge
+		for _, i in ipairs({ "X", "Y", "Z" }) do
+			if math.abs(d[i]) < 1e-6 then
+				if math.abs(a[i]) > h[i] then
+					return nil
+				end
+			else
+				local u, v = (-h[i] - a[i]) / d[i], (h[i] - a[i]) / d[i]
+				t0, t1 = math.max(t0, math.min(u, v)), math.min(t1, math.max(u, v))
+			end
+		end
+		if t0 < t1 then
+			return t0, t1
+		end
+		return nil
+	end
+	local solidParts = {}
+	for _, d in ipairs(holder:GetDescendants()) do
+		if d:IsA("BasePart") and d.CanCollide then
+			table.insert(solidParts, d)
+		end
+	end
+	-- путь от z0 до z1 (в осях frame) на трёх линиях по ширине; возвращает самый крутой подъём и что на нём стоит
+	local function climb(frame, x, z0, z1, start)
+		local worst, what = 0, "ничего"
+		for _, dx in ipairs({ -1, 0, 1 }) do
+			local y = start
+			for z = z0, z1, 0.1 do
+				local top, who = start, nil
+				for _, p in ipairs(solidParts) do
+					if not (p.Parent and p.Parent.Name:match("^Leaf")) then
+						local lo, hi = column(p, frame, x + dx, z)
+						if lo and lo < y + 4.5 and hi > top then -- выше головы не мешает
+							top, who = hi, p
+						end
+					end
+				end
+				if top - y > worst then
+					worst, what = top - y, string.format("%s < %s, z %.1f", who.Name, who.Parent.Name, z)
+				end
+				y = top
+			end
+		end
+		return worst, what
+	end
+
 	local rooms, inRooms = 0, {}
 	for _, m in ipairs(holder:GetDescendants()) do
 		local frame = m:IsA("Model") and m:GetAttribute("InteriorFrame")
@@ -3974,7 +4024,17 @@ if SCENARIO == "castledecor" then
 			if size.X > 23 and size.Z < 18 then -- казарма: дверь к Цитадели, а не к задней стене
 				assert(origin:PointToObjectSpace(door:GetAttribute("Center")).Z < Map.BarracksX - Map.CitadelX - 5, "дверь казармы смотрит на стену замка")
 			end
+			local rise, what = climb(frame, at.X, at.Z - 9, -size.Z / 2 + 2.5, math.min(0, Map.BaseHeight - frame.Position.Y))
+			assert(rise < 0.08, string.format("у двери ступенька %.2f (%s): герой с короткими ногами застрянет", rise, what))
 			print(string.format("-- комната %.1f x %.1f, высота %.1f, вещей %d, дверь x %.1f z %.1f", size.X, size.Z, size.Y, #list, at.X, at.Z))
+		end
+	end
+	for _, p in ipairs(solidParts) do -- въезды, в том числе без комнаты (колокольня Лотоса): от земли до верха без ступенек
+		if p.Name == "DoorRamp" then
+			local right, up = p.CFrame.RightVector, p.Size.Z / 2
+			local frame = CFrame.new(p.Position) * CFrame.Angles(0, math.atan2(-right.Z, right.X), 0)
+			local rise, what = climb(frame, 0, -up - 1, up + 0.4, Map.BaseHeight - p.Position.Y)
+			assert(rise < 0.08, string.format("на въезде %s ступенька %.2f (%s)", p.Parent.Name, rise, what))
 		end
 	end
 	local expect = ({ Kingdom = 4, Midnight = 3, Temple = 3, Pirates = 4 })[race] -- дома с комнатой, казарма и Цитадель
