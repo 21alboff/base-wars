@@ -122,6 +122,8 @@ def bundle(name, scenario="tests/preview/creeps.luau"):
     mods["CreepLife"], mods["CreepBars"] = "src/client/CreepLife.client.lua", "src/client/CreepBars.client.lua"
     mods["DamageJuice"], mods["HealthJuice"] = "src/shared/DamageJuice.lua", "src/client/HealthJuice.lua"
     mods["Monsters"], mods["TrialRules"], mods["TrialBosses"] = "src/server/Trials/Monsters.lua", "src/shared/TrialRules.lua", "src/shared/TrialBosses.lua"
+    for mind in ("Minotaur", "Robot", "City"):  # их зовёт Monsters
+        mods[mind], mods[mind + "Rules"] = "src/server/Trials/%s.lua" % mind, "src/shared/%sRules.lua" % mind
     mods["CampLabels"] = "src/client/CampLabels.client.lua"
     out = [fix("tests/preview/shim.luau"), """
 __NOW = 100
