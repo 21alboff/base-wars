@@ -5210,6 +5210,16 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		Attack:__fire(A, "light", { dummy }, {})
 		step(0.6)
 		check("два удара подряд без паузы засчитаны как один", xp() >= 2 * one and xp() <= 5 * one)
+		do -- профиль новее сервера: манекен не растит оружие (отчёт dot 334)
+			local Schema = require("ProfileSchema")
+			local was, before = Schema.VERSION, trialXp()
+			Schema.VERSION = 0
+			clock += 1
+			Attack:__fire(A, "light", { dummy }, {})
+			check("старый сервер: удар по манекену ничего не меняет", trialXp() == before
+				and last("Hit", function(d) return d.note and string.find(d.note, "зайдите в игру заново") ~= nil end) ~= nil)
+			Schema.VERSION = was
+		end
 		do
 			local before = trialXp()
 			Attack:__fire(A, "heavy", { dummy }, {})

@@ -1070,9 +1070,10 @@ function Trials.isInside(player)
 end
 
 local function onDummyHit(player, s, index, kind, combo, damage)
-	local hit = updateTrials(player, function(trials)
+	local old = outdated(player) -- старый сервер: ни камня не тратим, ни оружие не растим, пока игрок не перезайдёт
+	local hit = not old and updateTrials(player, function(trials)
 		return Rules.hitDummy(trials, damage, os.time())
-	end)
+	end) or nil
 	-- Манекен качается от удара вокруг основания
 	local spot = hub.spots[index]
 	local dummy, ground, pivot0 = spot.dummy, spot.ground, spot.pivot
@@ -1090,6 +1091,10 @@ local function onDummyHit(player, s, index, kind, combo, damage)
 	end)
 	local pos = ground.Position + Vector3.new(0, 5, 0)
 	broadcast({ player }, dummy, pos, hit and hit.counted or damage, "light", nil, player)
+	if old and os.clock() - (s.oldNote or -math.huge) > 5 then
+		s.oldNote = os.clock()
+		broadcast({ player }, dummy, pos + Vector3.new(0, 3, 0), 0, nil, "Вышло обновление: зайдите в игру заново")
+	end
 	if hit and hit.stone then
 		broadcast({ player }, dummy, pos + Vector3.new(0, 3, 0), 0, nil, "Точильный камень: прокачка ×2")
 	end

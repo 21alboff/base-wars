@@ -53,6 +53,8 @@ check(moved.reached == 12 and moved.best["6"] == 60 and moved.best["10"] == 70 a
 	"рекорды переехали вместе с боссами: VII–X стали X–XIII")
 moved = Schema.migrate({ version = 4, trials = { reached = 10, best = { ["10"] = 99 } } }).trials
 check(moved.reached == 13 and moved.best["13"] == 99, "король остался последним")
+moved = Schema.migrate({ version = 4, trials = { reached = 9, best = { [7] = 70, ["8"] = 80, [8] = 75 } } }).trials
+check(moved.best["10"] == 70 and moved.best["11"] == 75 and moved.best["7"] == nil and moved.best[7] == nil, "рекорд с числовым ключом едет вместе с боссом")
 moved = Schema.migrate({ version = 5, trials = { reached = 5, best = { ["1"] = 10, ["2"] = 20, ["3"] = 30, ["4"] = 40 } } }).trials
 check(moved.reached == 5 and moved.best["1"] == 10 and moved.best["2"] == nil and moved.best["3"] == 20 and moved.best["4"] == 40,
 	"рекорд пары волков переехал в арку III, у могильщика рекорда ещё нет")
