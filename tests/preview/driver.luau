@@ -6706,7 +6706,41 @@ if SCENARIO == "lobbyfolk" then
 		root.CFrame = CFrame.new(C + find("Folk_Dog") + Vector3.new(5, 3, 0))
 		step(1.5)
 		assert((find("Folk_Dog") + C - root.CFrame.Position).Magnitude < 6.5, "собака не подошла")
-		step(200) -- полный круг стирки и маршрутов без ошибок
+		-- полный круг стирки и маршрутов без ошибок; собака обходит звонаря, а не идёт сквозь него
+		root.CFrame = CFrame.new(C + Vector3.new(0, 3, 300))
+		local close, dogWalked, was = math.huge, 0, find("Folk_Dog")
+		for _ = 1, 2000 do
+			step(0.1)
+			local dog, boss = find("Folk_Dog"), find("Folk_Ringer")
+			local way = dog - boss
+			close = math.min(close, Vector3.new(way.X, 0, way.Z).Magnitude)
+			dogWalked += (dog - was).Magnitude
+			was = dog
+		end
+		assert(close > 2.1, "собака проходит сквозь звонаря: " .. close)
+		assert(dogWalked > 60, "собака застряла: " .. dogWalked)
+		-- шаблон кота пришёл без сетки: пустого кота на площади нет, а когда сетка доехала, он появляется
+		local cat = out:FindFirstChild("Folk_Cat")
+		local mesh = cat:FindFirstChild("Mesh")
+		local spare = out:FindFirstChild("Pet_Cat")
+		cat:SetAttribute("Pieces", 5)
+		mesh.Parent, spare.Parent = nil, nil
+		out.DescendantAdded:__fire(cat)
+		step(3)
+		assert(not folder:FindFirstChild("Folk_Cat"), "на площади пустая копия кота")
+		mesh.Parent, spare.Parent = cat, out
+		out.DescendantAdded:__fire(mesh)
+		step(3)
+		local _, back = find("Folk_Cat")
+		assert(back:FindFirstChild("Mesh"), "кот не появился, когда доехала сетка")
+		-- нет простыни: стирка идёт дальше без ошибок
+		local sheet = out:FindFirstChild("Prop_LaundrySheet")
+		sheet.Parent = nil
+		out.DescendantAdded:__fire(cat)
+		step(60)
+		sheet.Parent = out
+		out.DescendantAdded:__fire(sheet)
+		step(3)
 	end
 	-- кассир и охрана: у каждой модели свои углы рук, у прежних (запасных) прежние
 	if not RACE then
