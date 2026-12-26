@@ -719,15 +719,48 @@ if SCENARIO == "world" or SCENARIO == "landmarks" then
 			end
 			coroutine.yield()
 		end
-		local co = coroutine.create(Visuals.buildWorld)
-		repeat
-			local ok, err = coroutine.resume(co)
-			assert(ok, err)
-		until coroutine.status(co) == "dead"
-		worst = math.max(worst, now - last)
-		os, task.wait, Kit.new = realOs, wait, new
+		local function run(fn, each)
+			now, last, pauses, worst = 0, 0, 0, 0
+			local co = coroutine.create(fn)
+			repeat
+				local ok, err = coroutine.resume(co)
+				assert(ok, err)
+				if each then
+					each()
+				end
+			until coroutine.status(co) == "dead"
+			worst = math.max(worst, now - last)
+		end
+		run(Visuals.buildWorld)
 		print(string.format("-- карта построена за %.1f с, пауз %d, без паузы не дольше %.2f с", now, pauses, worst))
 		assert(now > 2 and worst < 0.3, "карта строится без пауз")
+		-- смена рас между матчами: тоже с паузами, и прежний замок стоит, пока новый не готов (dot 330)
+		local world, was = workspace:FindFirstChild("World"), table.clone(Visuals.sideRace)
+		run(function()
+			Visuals.setRaces("Midnight", "Pirates")
+		end, function()
+			assert(world:FindFirstChild("Castle1") and world:FindFirstChild("Castle2"), "замок пропал на время перестройки")
+		end)
+		print(string.format("-- замки перестроены за %.1f с, пауз %d, без паузы не дольше %.2f с", now, pauses, worst))
+		assert(pauses > 3 and worst < 0.3, "замки перестраиваются без пауз")
+		-- своя палитра внутри постройки с паузами: внутри неё не ждём, цвета не теряются
+		local red, green = Color3.new(1, 0, 0), Color3.new(0, 1, 0)
+		run(function()
+			Kit.slowly(Kit.withStyleSlowly, { palette = { stone = red } }, function()
+				Kit.withStyle({ palette = { stone = green } }, function()
+					for _ = 1, 40 do
+						Kit.new(nil, CFrame.new(), 1, nil)
+						assert(Kit.C.stone == green, "вложенная палитра потерялась на паузе")
+					end
+				end)
+				for _ = 1, 40 do
+					Kit.new(nil, CFrame.new(), 1, nil)
+					assert(Kit.C.stone == red, "палитра постройки потерялась на паузе")
+				end
+			end)
+		end)
+		os, task.wait, Kit.new = realOs, wait, new
+		Visuals.setRaces(was[1], was[2])
 	end
 	-- фонари, знамёна и указатели: не в кроне и не внутри чужих вещей (Studio, b9335ef)
 	do

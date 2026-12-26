@@ -151,7 +151,7 @@ local styled = 0 -- палитра подменена: в этот момент 
 local function rest()
 	if os.clock() - rested <= REST then
 		return
-	elseif inside and coroutine.running() == inside then
+	elseif inside and styled == 1 and coroutine.running() == inside then -- styled 2: внутри своя палитра, её пауза не вернёт
 		coroutine.yield()
 	elseif builder and styled == 0 and coroutine.running() == builder then
 		task.wait()

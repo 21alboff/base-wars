@@ -128,6 +128,7 @@ end
 -- Мир (рельеф, природа, замки) строится один раз при запуске сервера
 local worldReady = false
 local worldError = nil
+local WORLD_FAILED = "Не удалось построить мир. Перезайдите в игру."
 task.spawn(function()
 	local ok, err = pcall(Visuals.buildWorld)
 	if ok then
@@ -1707,7 +1708,7 @@ local function runMatch(teams, botDifficulty, slots)
 		warn("Матч прерван из-за ошибки: " .. tostring(err))
 		m.aborted = true
 		for _, player in ipairs(everyone(m)) do
-			StateEvent:FireClient(player, { phase = "ended", message = "Матч прерван из-за ошибки на сервере. Начните новый." })
+			StateEvent:FireClient(player, { phase = "ended", message = worldError and WORLD_FAILED or "Матч прерван из-за ошибки на сервере. Начните новый." })
 		end
 	end
 	-- после учебного или местного боя герои уходят с арены обратно во двор замка-лобби
@@ -1878,7 +1879,7 @@ end
 local function playsHere(q)
 	if q.here or not Rooms.canTeleport() then
 		return true
-	elseif q.mode ~= "tutorial" or currentMatch then
+	elseif q.mode ~= "tutorial" or currentMatch or worldError then -- карты здесь нет: в комнате построится своя
 		return false
 	end
 	for _, other in ipairs(queue) do
@@ -2072,6 +2073,11 @@ local function enqueue(player, mode, difficulty)
 	end
 	if ROOM or moving[player] then
 		sendLobby(player) -- в комнате матча и во время переноса новых заявок нет
+		return
+	end
+	if worldError and not Rooms.canTeleport() then
+		StateEvent:FireClient(player, { notice = WORLD_FAILED })
+		sendLobby(player)
 		return
 	end
 	-- Группа друзей встаёт в очередь целиком, по кнопке лидера и когда напарник нажал «Готов».

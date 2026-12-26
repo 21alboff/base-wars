@@ -228,9 +228,7 @@ end)
 -- HD-модели города, замка и площади, гоблин в кассе
 ------------------------------------------------------------------
 task.spawn(function()
-	while not Visuals.worldBuilt do -- HD-модели загружаются вместе с миром
-		task.wait(0.5)
-	end
+	Visuals.waitWorld() -- HD-модели загружаются вместе с миром
 	local LobbyHD = require(Server.Visuals:WaitForChild("LobbyHD"))
 	local done, all = LobbyHD.apply(castle)
 	task.spawn(function() -- при медленной загрузке часть шаблонов приезжает позже мира: доставляем их следом
@@ -294,9 +292,7 @@ end)
 -- Караул у ворот замка: две пары копейщиков Королевства. Ставим их по местам, а сменяет клиент (LobbyLife)
 ------------------------------------------------------------------
 task.spawn(function()
-	while not Visuals.worldBuilt do
-		task.wait(0.5)
-	end
+	Visuals.waitWorld()
 	local far = castle:FindFirstChild("FarCastle")
 	local frame = far and far:GetAttribute("GateFrame")
 	if not frame then

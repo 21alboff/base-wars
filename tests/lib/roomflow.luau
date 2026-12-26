@@ -1063,6 +1063,34 @@ SCENARIOS["учебный бой в комнате"] = function()
 	check("игрок знает, что бой учебный", s ~= nil and s.lesson == true and s.vsBot == true)
 end
 
+-- Стройка карты упала (dot 330): игрок узнаёт об этом, а не ждёт вечно
+SCENARIOS["мир не построился: лобби"] = function()
+	local Visuals = require("Visuals")
+	Visuals.buildWorldNow = function()
+		error("сбой")
+	end
+	startServer("lobby")
+	local waited = nil
+	task.spawn(function()
+		waited = Visuals.waitWorld()
+	end)
+	check("ожидание мира кончилось отказом", waited == false)
+	local a = enter(1)
+	advance(5)
+	say(a, "bot", "tutorial")
+	check("учебный бой ушёл в свою комнату", until_(function() return movesOf(a) == 1 end, 30))
+end
+
+SCENARIOS["мир не построился: комната"] = function()
+	require("Visuals").buildWorldNow = function()
+		error("сбой")
+	end
+	startServer("room")
+	local a = enter(1, { data = ticket("bot", { { 1 }, {} }) })
+	check("игроку сказали перезайти", until_(function() return noticed(a, "Не удалось построить мир") end, 60))
+	check("и вернули в лобби", until_(function() return movesOf(a) == 1 end, 60))
+end
+
 SCENARIOS["чужой билет"] = function()
 	startServer("room")
 	local a = enter(1, { data = { v = 999, mode = "duel", sides = { { 1 }, { 2 } } } })

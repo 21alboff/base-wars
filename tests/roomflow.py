@@ -13,7 +13,7 @@ import render  # сборка модулей игры в один файл — �
 
 LUAU = os.environ.get("LUAU", "luau")
 DRIVER = os.path.join(ROOT, "tests", "lib", "roomflow.luau")
-SCENARIOS = 37  # не меньше стольких сценариев: пропавший — тоже поломка. Добавили или убрали — поправьте число
+SCENARIOS = 43  # не меньше стольких сценариев: пропавший — тоже поломка. Добавили или убрали — поправьте число
 
 
 def run(name):

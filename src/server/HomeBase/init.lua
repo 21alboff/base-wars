@@ -691,7 +691,7 @@ local function canEnter(player)
 		match = player:GetAttribute("MatchSide") ~= nil,
 		trials = player:GetAttribute("InTrials") ~= nil,
 		room = workspace:GetAttribute("MatchRoom"),
-		world = Visuals.worldBuilt,
+		world = Visuals.worldBuilt or Visuals.worldFailed ~= nil, -- база стоит за краем карты и без неё обходится
 		body = player.Character ~= nil and player.Character.PrimaryPart ~= nil,
 	})
 	if why and BLOCK_TEXT[why] then

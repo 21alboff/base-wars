@@ -5,9 +5,7 @@
 local Server = script.Parent
 local Visuals = require(Server:WaitForChild("Visuals"))
 
-while not Visuals.worldBuilt do
-	task.wait(0.5)
-end
+Visuals.waitWorld()
 -- в комнате матча (отдельный сервер одного боя) учебного боя нет
 if require(Server:WaitForChild("Rooms")).isMatchServer() then
 	return

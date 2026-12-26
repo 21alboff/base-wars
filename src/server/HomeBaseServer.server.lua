@@ -29,9 +29,7 @@ local function wirePortal()
 end
 
 task.spawn(function()
-	while not Visuals.worldBuilt do
-		task.wait(0.5)
-	end
+	Visuals.waitWorld()
 	-- в комнате матча (отдельный сервер одного боя) портал «Мой замок» не работает: на базу ходят из лобби
 	if not require(script.Parent:WaitForChild("Rooms")).isMatchServer() then
 		wirePortal()

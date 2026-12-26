@@ -75,7 +75,20 @@ Visuals.lobbyStatueFrame = LobbyCastle.statueFrame
 -- options.nature = false пропускает растительность (для быстрых проверок).
 -- Строит с паузами (Kit.slowly): на слабом сервере всё сразу не укладывается в срок, после которого Roblox обрывает скрипт
 function Visuals.buildWorld(options)
-	return Kit.slowly(Visuals.buildWorldNow, options)
+	local ok, result = pcall(Kit.slowly, Visuals.buildWorldNow, options)
+	if not ok then
+		Visuals.worldFailed = tostring(result)
+		error(result, 0)
+	end
+	return result
+end
+
+-- Ждёт, пока мир построится. false — стройка упала: лобби, своя база и Арена работают и без карты боя
+function Visuals.waitWorld()
+	while not Visuals.worldBuilt and not Visuals.worldFailed do
+		task.wait(0.5)
+	end
+	return Visuals.worldBuilt == true
 end
 
 function Visuals.buildWorldNow(options)
@@ -120,12 +133,11 @@ function Visuals.buildCastle(side)
 	if not worldFolder or (castleModels[side] and castleRace[side] == race) then
 		return
 	end
+	local holder = Instance.new("Folder") -- прежний замок стоит, пока новый не готов: стройка идёт с паузами
+	gateFrames[side] = Kit.withStyleSlowly(styleOf(side), Castle.buildStatic, holder, side, Geo, Config)
 	if castleModels[side] then
 		castleModels[side]:Destroy()
-		castleModels[side] = nil
 	end
-	local holder = Instance.new("Folder")
-	gateFrames[side] = Kit.withStyleSlowly(styleOf(side), Castle.buildStatic, holder, side, Geo, Config)
 	local model = holder:GetChildren()[1]
 	if model then
 		Kit.trimShadows(model, Config.Graphics and Config.Graphics.ShadowMinSize or 3)
@@ -140,7 +152,7 @@ end
 function Visuals.setRaces(race1, race2)
 	for side, race in ipairs({ race1, race2 }) do
 		Visuals.sideRace[side] = Races.List[race] and race or Races.Default -- кандидатов тоже можно построить (для рендеров)
-		Visuals.buildCastle(side)
+		Kit.slowly(Visuals.buildCastle, side)
 	end
 end
 
