@@ -147,6 +147,8 @@ RaceStyles.List = {
 			Rock = M.Wood,
 		},
 		units = RacePirates.builders,
+		-- двор обставлен моделями «Pirates_Что»; фонарь висит на перекладине столба
+		shapes = { decor = "Pirates", decorLamp = { 1.55, 4.6 } },
 	},
 
 	-- Лесной народ: стены из коры и живого дерева, кровли из листвы, бронза и зелень

@@ -470,8 +470,8 @@ function Furnish.midnightLab(k, W, H, D, side, rng)
 	lightAt(k, -2.6, 4.4, 4.4, GREENFIRE, 12, 1.1)
 	put(k, "Midnight_Coil", 4.3, 4.2, 0, 0.85, true)
 	put(k, "Midnight_Shelf", -5.6, -3.4, 270, 0.85, true)
-	put(k, "Midnight_Fireplace", 5.3, -1.6, 90, 0.75, true)
-	lightAt(k, 3.4, 1.8, -1.6, GREENFIRE, 14, 1.3)
+	put(k, "Midnight_Fireplace", 5.3, -4.3, 90, 0.75, true) -- ближе к двери: посередине стены окно
+	lightAt(k, 3.4, 1.8, -4.3, GREENFIRE, 14, 1.3)
 	put(k, "Midnight_Candelabrum", -5.6, 0.6, 0, 0.8, true)
 	rug(k, 3.4, 5, 0, -2.4, rgb(76, 50, 104), COPPER)
 end
@@ -565,6 +565,86 @@ local function templeThrone(k, W, H, D, side)
 	put(k, "Temple_Gong", 7.6, -0.6, 90, 0.75, true)
 end
 
+------------------------------------------------------------------
+-- Вольное Братство: харчевня, сокровищница, казарма-кубрик, тронный зал с мебелью из Tripo
+------------------------------------------------------------------
+local SEA = rgb(40, 116, 120)
+local BRASS = rgb(204, 158, 76)
+
+-- Стол-катушка и бочонки вокруг: углы по диагонали, чтобы не закрыть проход от двери
+local function spoolTable(k, x, z, angles)
+	put(k, "Pirates_Table", x, z, 15, 0.75, true)
+	for _, a in ipairs(angles) do
+		local r = math.rad(a)
+		put(k, "Pirates_Stool", x + 2.4 * math.sin(r), z + 2.4 * math.cos(r), a, 0.7)
+	end
+end
+
+-- Харчевня (15,4 на 14,4): прилавок-лодка и полка у задней стены, печь в углу, два стола у входа
+function Furnish.pirateTavern(k, W, H, D, side, rng)
+	if not HDModels.hasDecor({ "Pirates_Shelf", "Pirates_Counter", "Pirates_Stove", "Pirates_Table", "Pirates_Stool" }) then
+		return Furnish.tavern(k, W, H, D, side, rng)
+	end
+	put(k, "Pirates_Shelf", -4.2, 6.0, 0, 0.9, true)
+	put(k, "Pirates_Counter", -2.2, 2.5, 0, 0.8, true)
+	put(k, "Pirates_Stove", 5.0, 4.2, 90, 0.62, true)
+	lightAt(k, 2.6, 1.9, 4.2, FIRELIGHT, 14, 1.4)
+	spoolTable(k, -4.3, -3.0, { 45, 135, 225, 315 })
+	spoolTable(k, 4.4, -4.3, { 135, 225 })
+	rug(k, 3, 4.6, 0, -3.4, SEA, BRASS)
+end
+
+-- Сокровищница (16 на 13,4): горы золота у задней стены, сундуки по бокам, морской конёк на страже
+function Furnish.pirateTreasury(k, W, H, D, side, rng)
+	if not HDModels.hasDecor({ "Plaza_Treasure", "Prop_Chest", "Pirates_Candelabrum", "Pirates_Figurehead" }) then
+		return Furnish.treasury(k, W, H, D, side, rng)
+	end
+	put(k, "Plaza_Treasure", 0, 3.6, 0, 0.85, true)
+	lightAt(k, 0, 3.6, 0.4, rgb(255, 200, 90), 14, 1.4)
+	for _, e in ipairs({ -1, 1 }) do
+		put(k, "Pirates_Candelabrum", e * 5.6, 4.6, 0, 0.8, true)
+		put(k, "Prop_Chest", e * 6.6, 1.0, e * 90, 0.9, true)
+		put(k, "Prop_Chest", e * 6.6, -1.8, e * 90, 0.8, true)
+	end
+	put(k, "Pirates_Figurehead", -5.0, -4.6, 0, 0.55, true)
+	rug(k, 3, 6, 0, -2.6, SEA, BRASS)
+end
+
+-- Казарма: кубрик под корпусом корабля. Гамаки у боковых стен, печь напротив двери, стол с картой посередине
+local function pirateBarracks(k, W, H, D, side)
+	put(k, "Pirates_Stove", 0, 5.7, 0, 0.9, true)
+	lightAt(k, 0, 2.3, 2.2, FIRELIGHT, 18, 1.5)
+	for _, e in ipairs({ -1, 1 }) do
+		for _, z in ipairs({ -1.7, 5.4 }) do
+			put(k, "Pirates_Bunk", e * 10.2, z, e * 90, 0.84, true)
+		end
+		put(k, "Pirates_Candelabrum", e * 5.9, 7.4, 0, 0.9)
+		lightAt(k, e * 5.9, 5.6, 6.6, CANDLE, 13, 1)
+		put(k, "Pirates_Stool", e * 4.4, -0.8, e * 40, 0.8)
+	end
+	put(k, "Pirates_WarTable", 0, -0.8, 0, 0.75, true)
+	put(k, "Pirates_Dummy", -9.6, -7.1, 180, 0.78)
+	put(k, "Pirates_Supplies", 9.6, -7.1, 0, 0.53, true)
+end
+
+-- Тронный зал (20,8 на 18,4, ворота шириной 8,6): трон со штурвалом на помосте, морские коньки у ворот
+local function pirateThrone(k, W, H, D, side)
+	local back = D / 2 - T
+	Kit.solid(k.box(W - 2 * T, 0.6, back - 2.4, 0, FLOOR + 0.3, (back + 2.4) / 2, C.wood, Mat.Planks))
+	rug(k, 3, 9.4, 0, -2.6, SEA, BRASS)
+	put(k, "Pirates_Throne", 0, 5.0, 0, 0.95, true, FLOOR + 0.6)
+	for _, e in ipairs({ -1, 1 }) do
+		put(k, "Pirates_Candelabrum", e * 6.2, 5.8, 0, 1, true, FLOOR + 0.6)
+		lightAt(k, e * 6.2, 7, 5, CANDLE, 14, 1.1)
+		put(k, "Pirates_Figurehead", e * 7.4, -6.4, 0, 0.7, true)
+		-- полотнища цвета команды на задней стене
+		Kit.noShadow(k.box(2, 5.4, 0.1, e * 7.6, H - 4, back - 0.1, Kit.Team[side], Mat.Fabric))
+		Kit.noShadow(k.box(2.2, 0.2, 0.2, e * 7.6, H - 1.3, back - 0.15, BRASS, Mat.Metal))
+	end
+	put(k, "Pirates_WarTable", -7.4, -0.8, 270, 0.7, true)
+	put(k, "Plaza_Treasure", 8.0, -0.6, 90, 0.75, true)
+end
+
 -- Комнаты построек боя («Раса_Постройка»): что нужно загрузить и чем обставить. Нет моделей — работает шаблон из Studio
 local HALLS = {
 	Kingdom_Barracks = { fill = kingdomBarracks, need = { "Kingdom_Fireplace", "Kingdom_Bunk", "Kingdom_WarTable", "Kingdom_Stool",
@@ -578,6 +658,10 @@ local HALLS = {
 		"Temple_Dummy", "Temple_Supplies" } },
 	Temple_Citadel = { fill = templeThrone, need = { "Temple_Throne", "Temple_Candelabrum", "Temple_WarTable", "Temple_Gong",
 		"Temple_Censer" } },
+	Pirates_Barracks = { fill = pirateBarracks, need = { "Pirates_Stove", "Pirates_Bunk", "Pirates_WarTable", "Pirates_Candelabrum",
+		"Pirates_Stool", "Pirates_Dummy", "Pirates_Supplies" } },
+	Pirates_Citadel = { fill = pirateThrone, need = { "Pirates_Throne", "Pirates_Candelabrum", "Pirates_WarTable",
+		"Pirates_Figurehead", "Plaza_Treasure" } },
 }
 function Furnish.hall(race, btype, side)
 	local hall = HALLS[tostring(race) .. "_" .. btype]
