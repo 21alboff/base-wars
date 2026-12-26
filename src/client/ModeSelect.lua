@@ -411,7 +411,11 @@ function ModeSelect:refresh(lobby, info)
 			line = string.format("Уже ждут: %d из %d.", waiting, mode.humans)
 		end
 	end
-	if self.note and os.clock() < self.noteUntil and not (room and room.again) then
+	if self.trouble and not queued and not movingNow and not (room and room.again) then
+		-- матч сорвался по нашей вине (например, не построилась карта): причина стоит, пока не начнётся новый
+		line = self.trouble .. (room and room.backIn and string.format(" Возврат в лобби через %d с.", room.backIn) or "")
+	end
+	if self.note and os.clock() < self.noteUntil and not (room and (room.again or self.trouble)) then
 		line = self.note
 	end
 	self.status.Text = line
@@ -419,7 +423,7 @@ function ModeSelect:refresh(lobby, info)
 	if line ~= "" then
 		-- в поиске строка длиннее: сколько ждём, про круг и кто ждёт в других кругах
 		local searching = queued and not room
-		table.insert(rows, { self.status, searching and (self.compact and 40 or 58) or (self.compact and 62 or 40) })
+		table.insert(rows, { self.status, searching and (self.compact and 40 or 58) or (self.compact and (self.trouble and 82 or 62) or 40) })
 	end
 
 	if open then

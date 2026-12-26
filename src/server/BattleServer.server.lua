@@ -1115,8 +1115,8 @@ local function adviseBehind(m)
 	end
 end
 
--- Метка игрока ArenaWait: матч начат, а боя ещё нет. "build" — карта строится (плашка в DraftUI), "intro" — вот-вот или
--- уже идёт заставка, nil — начался бой. Пока она стоит, SkillsUI не открывает окно способности.
+-- Метка игрока ArenaWait: матч начат, а боя ещё нет: строится карта или замки рас, идёт заставка. Пока она стоит,
+-- SkillsUI не открывает окно способности, а вне заставки DraftUI показывает плашку «Строится поле боя» с кнопкой «Выйти».
 local function setArenaWait(m, wait_)
 	m.arenaWait = wait_
 	for _, p in ipairs(everyone(m)) do
@@ -1214,7 +1214,6 @@ local function playMatch(m)
 		end
 		task.wait(0.2)
 	end
-	setArenaWait(m, "intro")
 	m.startedAt = os.clock() -- стройка карты в длительность матча не входит
 	-- Кто остался гулять у замков после прошлого матча, уходит на площадку лобби:
 	-- при смене расы замок перестраивается, и пол под ним на миг исчезает.
@@ -1249,7 +1248,15 @@ local function playMatch(m)
 		end
 		m.startedAt += os.clock() - storyFrom -- заставка не портит «самую быструю победу»
 	end
+	if m.aborted then
+		return -- все вышли за время истории: строить не для кого (отчёт dot 344)
+	end
+	local racesFrom = os.clock()
 	Visuals.setRaces(m.races[1], m.races[2]) -- замки перестраиваются, только если раса сменилась
+	m.startedAt += os.clock() - racesFrom
+	if m.aborted then
+		return
+	end
 	resetArena()
 	local cardsOk, cardsErr = pcall(Visuals.buildCardModels) -- без них карточки прокачки показывают иконки
 	if not cardsOk then
@@ -1673,14 +1680,14 @@ local function runMatch(teams, botDifficulty, slots)
 	-- на каких сторонах начинали люди: там бот — только заместитель (метки в шапке)
 	m.humanSides = { #m.teams[1] > 0, #m.teams[2] > 0 }
 	local all = everyone(m)
-	m.arenaWait = worldReady and "intro" or "build"
+	m.arenaWait = true
 	m.profileMode = (#teamOf(m, 1) > 0 and #teamOf(m, 2) > 0) and "pvp" or "bot"
 	-- Герои (Server.Heroes) по этим меткам знают, чей алтарь и сколько ждать возрождения
 	for _, p in ipairs(all) do
 		local side = teamSide(m, p)
 		p:SetAttribute("Lesson", m.botDifficulty == "tutorial" or nil) -- до MatchSide: по ней SkillsUI не открывает окно сразу
 		p:SetAttribute("MatchId", m.id) -- остаётся и после матча: по ней клиент узнаёт карточку наград своего последнего боя
-		p:SetAttribute("ArenaWait", m.arenaWait) -- тоже до MatchSide: пока карта строится, окон боя нет
+		p:SetAttribute("ArenaWait", m.arenaWait) -- тоже до MatchSide: до боя его окон нет
 		p:SetAttribute("MatchSide", side)
 		-- место на стороне: напарник встаёт рядом, а не в том же месте. В комнате матча место каждого — из
 		-- описания: место недошедшего остаётся за ним (там пока бот), отчёт dot 108
@@ -1730,7 +1737,7 @@ local function runMatch(teams, botDifficulty, slots)
 		warn("Матч прерван из-за ошибки: " .. tostring(err))
 		m.aborted = true
 		for _, player in ipairs(everyone(m)) do
-			StateEvent:FireClient(player, { phase = "ended", message = worldError and WORLD_FAILED or "Матч прерван из-за ошибки на сервере. Начните новый." })
+			StateEvent:FireClient(player, { phase = "ended", trouble = true, message = worldError and WORLD_FAILED or "Матч прерван из-за ошибки на сервере. Начните новый." })
 		end
 	end
 	-- после учебного или местного боя герои уходят с арены обратно во двор замка-лобби
@@ -2854,7 +2861,7 @@ end)
 joinLate = function(m, player, side)
 	local per = m.slots and m.slots[side] or 1
 	-- после того как итог записан, в матч уже не входят (отчёт dot 83)
-	if m.resultRecorded or m.phase == "ended" or #teamOf(m, side) >= per then
+	if m.aborted or m.resultRecorded or m.phase == "ended" or #teamOf(m, side) >= per then
 		return false
 	end
 	-- место: то, где стоит бот-заместитель, а если его нет — любое, не занятое человеком.
@@ -3001,7 +3008,7 @@ if ROOM then
 				local character = player.Character or player.CharacterAdded:Wait()
 				if character and currentMatch == m and m.phase ~= "ended" and not teamSide(m, player) then
 					if not joinLate(m, player, side) then
-						StateEvent:FireClient(player, { notice = "Свободного места в матче нет. Возвращаем в лобби." })
+						StateEvent:FireClient(player, { notice = m.aborted and "Матч уже закончился: все вышли. Возвращаем в лобби." or "Свободного места в матче нет. Возвращаем в лобби." })
 						task.delay(3, sendBack, { player })
 					end
 				end

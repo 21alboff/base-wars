@@ -110,21 +110,25 @@ messageText.TextYAlignment = Enum.TextYAlignment.Top
 local buildWait = make("Frame", {
 	Name = "BuildWait",
 	AnchorPoint = Vector2.new(0.5, 0),
-	Size = UDim2.new(1, -24, 0, 44),
+	Size = UDim2.new(1, -24, 0, 52),
 	Position = UDim2.new(0.5, 0, 0, 8),
 	BackgroundColor3 = Color3.fromRGB(25, 25, 35),
 	BackgroundTransparency = 0.2,
 	Visible = false,
 }, gui)
 corner(buildWait)
-make("UISizeConstraint", { MaxSize = Vector2.new(400, 44) }, buildWait)
-Theme.picture(buildWait, "WaitIcon", "hourglass", 28, UDim2.fromOffset(8, 8))
-local buildWaitText = label(buildWait, "Строится поле боя. Бой скоро начнётся.", UDim2.new(1, -50, 1, -8), UDim2.fromOffset(42, 4))
+make("UISizeConstraint", { MaxSize = Vector2.new(500, 52) }, buildWait)
+Theme.picture(buildWait, "WaitIcon", "hourglass", 28, UDim2.fromOffset(8, 12))
+local buildWaitText = label(buildWait, "Строится поле боя. Бой скоро начнётся.", UDim2.new(1, -152, 1, -8), UDim2.fromOffset(42, 4))
 buildWaitText.TextSize = 16
 buildWaitText.TextWrapped = true
+-- «Выйти из матча» появляется с первым состоянием боя, а его ещё нет: здесь своя кнопка, номер матча из метки (отчёт dot 344)
+button(buildWait, "Выйти", UDim2.fromOffset(100, 44), UDim2.new(1, -104, 0, 4), Color3.fromRGB(120, 60, 60), function()
+	LobbyEvent:FireServer("leave", player:GetAttribute("MatchId"))
+end).Name = "WaitLeave"
 local function showBuildWait()
 	-- в заставке матча ту же роль играет «Ждём остальных игроков»
-	buildWait.Visible = player:GetAttribute("ArenaWait") == "build" and workspace:GetAttribute("MatchIntro") == nil
+	buildWait.Visible = player:GetAttribute("ArenaWait") == true and workspace:GetAttribute("MatchIntro") == nil
 end
 player:GetAttributeChangedSignal("ArenaWait"):Connect(showBuildWait)
 workspace:GetAttributeChangedSignal("MatchIntro"):Connect(showBuildWait)
@@ -1437,6 +1441,7 @@ StateEvent.OnClientEvent:Connect(function(s)
 	choiceLeft = s.army and s.army.choice and s.army.choice.timeLeft or 0
 	forceCharacterCamera()
 	inMatch = s.phase ~= "ended"
+	modeSelect.trouble = s.trouble and s.message or nil -- плашка хода после матча скрыта: об ошибке говорит строка панели
 	if not inMatch then
 		sent, unfolded = nil, nil
 	end

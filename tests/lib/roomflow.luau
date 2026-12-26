@@ -402,7 +402,7 @@ SCENARIOS["заставка: видевший не ждёт новичка"] = f
 	local a, b = enter(1, { data = cfg }), enter(2, { data = cfg })
 	check("матч начался", until_(playing, 20))
 	advance(1)
-	check("окно способности ждёт конца заставки", a:GetAttribute("ArenaWait") == "intro" and b:GetAttribute("ArenaWait") == "intro")
+	check("окно способности ждёт конца заставки", a:GetAttribute("ArenaWait") == true and b:GetAttribute("ArenaWait") == true)
 	check("обоим короткая", a:GetAttribute("MatchIntro") == "short" and b:GetAttribute("MatchIntro") == "short")
 	introDone(a)
 	introDone(b)
@@ -831,16 +831,15 @@ SCENARIOS["вошёл, пока строится карта"] = function()
 	end
 	advance(Modes.ARRIVE_TIMEOUT + 5)
 	check("матч ждёт карту", not playing() and a:GetAttribute("MatchSide") ~= nil)
-	check("игроку сказали, чего ждём", a:GetAttribute("ArenaWait") == "build")
+	check("игроку сказали, чего ждём", a:GetAttribute("ArenaWait") == true)
 	local d = enter(4, { data = data })
 	advance(5)
 	check("место за ним", d:GetAttribute("MatchSide") == 2 and d:GetAttribute("MatchSlot") == 2)
 	check("на недостроенную карту не перенесли", math.abs(d.Character.PrimaryPart.Position.X) > 400)
-	check("и ему сказали, чего ждём", d:GetAttribute("ArenaWait") == "build")
+	check("и ему сказали, чего ждём", d:GetAttribute("ArenaWait") == true)
 	check("карта готова, бой начался", until_(playing, 120))
 	advance(3)
-	check("плашка ожидания снята у всех", a:GetAttribute("ArenaWait") ~= "build" and d:GetAttribute("ArenaWait") ~= "build")
-	check("после заставки открыты и окна", until_(function()
+	check("после заставки плашка снята и окна открыты", until_(function()
 		return a:GetAttribute("ArenaWait") == nil and d:GetAttribute("ArenaWait") == nil
 	end, 60))
 	check("стоит на поле вместе со всеми", math.abs(d.Character.PrimaryPart.Position.X) < 400)
@@ -861,6 +860,46 @@ SCENARIOS["все вышли, пока строится карта"] = function(
 	leave(c)
 	advance(90)
 	check("брошенный матч не начался", not playing())
+end
+
+SCENARIOS["вышел кнопкой, пока строится карта"] = function()
+	startServer("room", 90)
+	local a = enter(1, { data = ticket("bot", { { 1 }, {} }) })
+	check("матч ждёт карту", until_(function() return a:GetAttribute("MatchSide") ~= nil end, 30) and not playing())
+	say(a, "leave", a:GetAttribute("MatchId"))
+	advance(2)
+	check("вышел и едет в лобби", a:GetAttribute("MatchSide") == nil and a:GetAttribute("ArenaWait") == nil and movesOf(a) == 1)
+	advance(120)
+	check("бой без него не начался", not playing())
+end
+
+SCENARIOS["все вышли, пока строятся замки"] = function()
+	local Visuals = require("Visuals")
+	local real, building, gates = Visuals.setRaces, false, 0
+	startServer("room")
+	Visuals.setRaces = function(...)
+		building = true
+		task.wait(10)
+		return real(...)
+	end
+	local realGates = Visuals.buildGates
+	Visuals.buildGates = function(...)
+		gates += building and 1 or 0
+		return realGates(...)
+	end
+	introProfiles({ [1] = true, [2] = true })
+	local data = ticket("duel", { { 1 }, { 2 } })
+	local a, b = enter(1, { data = data }), enter(2, { data = data })
+	check("замки строятся", until_(function() return building end, 60))
+	check("видно, чего ждём", a:GetAttribute("ArenaWait") == true)
+	leave(a)
+	leave(b)
+	advance(1)
+	local c = enter(1, { data = data })
+	advance(1)
+	check("в брошенный матч не поставили", c:GetAttribute("MatchSide") == nil and noticed(c, "Матч уже закончился"))
+	advance(20)
+	check("бой не начался, ворота зря не строили", not playing() and gates == 0)
 end
 
 SCENARIOS["соперник не приехал"] = function()
@@ -1169,6 +1208,7 @@ SCENARIOS["мир не построился: комната"] = function()
 	startServer("room")
 	local a = enter(1, { data = ticket("bot", { { 1 }, {} }) })
 	check("игроку сказали перезайти", until_(function() return noticed(a, "Не удалось построить мир") end, 60))
+	check("это ошибка, а не итог: причина стоит в строке панели", last("State", a).trouble == true)
 	check("и вернули в лобби", until_(function() return movesOf(a) == 1 end, 60))
 end
 
