@@ -523,4 +523,8 @@ return {
 	["Boss_Minotaur"] = { id = 77992416778721 },
 	["Boss_Robot"] = { id = 97824658519780 },
 	["Boss_Gravedigger"] = { id = 139411250873860 },
+	["Boss_City"] = { id = 78189948811510 },
+	["City_Drone"] = { id = 124594309786450 },
+	["City_Rocket"] = { id = 133676786245309 },
+	["City_Windows"] = { id = 91480804975927 },
 }

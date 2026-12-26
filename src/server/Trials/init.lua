@@ -1248,6 +1248,15 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 							end
 							broadcast(watchers(s.fight), target, troot.Position, shown or dealt, label, nil, player)
 						end
+					elseif own.decoy and struck == 0 then -- мишень считает удары, а не урон
+						local left = own.decoy()
+						if left then
+							struck = 1
+							broadcast(watchers(s.fight), target, troot.Position, 1, "light", nil, player)
+							if left == 0 then
+								broadcast(watchers(s.fight), target, troot.Position, 0, nil, "Сбит!")
+							end
+						end
 					elseif own.spot and struck == 0 then -- за взмах засчитывается один манекен
 						struck = 1
 						onDummyHit(player, s, own.spot, kind, combo, damage)
@@ -1419,6 +1428,12 @@ RunService.Heartbeat:Connect(function(dt)
 				owners[m.model] = { fight = fight, monster = m }
 				table.insert(fight.monsters, m)
 				return m
+			end
+			api.own = function(model, m, onHit) -- мишень, по которой можно бить кроме босса (наводчики города)
+				owners[model] = { fight = fight, decoy = onHit }
+				model.Destroying:Connect(function()
+					owners[model] = nil
+				end)
 			end
 			local alive = 0
 			for _, m in ipairs(fight.monsters) do

@@ -59,7 +59,7 @@ score(5, "BossGolem", 80, 4, 12, 18, { 19 }, 20, 22) -- тяжёлый мета�
 score(6, "BossTroll", 160, 8, 20, 32, { 33, 35 }, 38, 40) -- нью-йоркский джаз
 score(7, "BossRobot", 120, 8, 16, 24, {}, 26, 28) -- заводная ярмарка: шарманка, туба и лязг железа
 score(8, "BossMaze", 120, 6, 16, 24, {}, 26, 28) -- минотавр: греческий танец
-score(9, "BossGolem", 80, 4, 12, 18, { 19 }, 20, 22) -- ходячий город: пока металл голема
+score(9, "BossCity", 90, 11, 17, 22, {}, 24, 28) -- ходячий город: марш шагов, часы на башне, орган
 score(10, "BossBoars", 150, 8, 20, 32, {}, 34, 36) -- балканская медь
 score(11, "BossCouncil", 132, 6, 18, 27, {}, 30, 33) -- вальс «семьи»
 score(12, "BossFunk", 112, 6, 14, 24, { 25 }, 26, 28) -- фанк
@@ -125,6 +125,7 @@ TrialBosses.Voice = {
 	minotaur = { "BossRoar", 0.6 },
 	robot = { "BossRoar", 1.15 },
 	gravedigger = { "BossGroan", 0.6 },
+	city = { "BossRoar", 0.5 },
 }
 
 -- Телефон боком: таймер и полоса босса поднимаются в верхнюю полоску экрана, где стоят кнопки Roblox. Середина
@@ -145,6 +146,7 @@ local CLIPS = {
 	minotaur = { model = "Boss_Minotaur", runs = true },
 	robot = { model = "Boss_Robot" },
 	gravedigger = { model = "Boss_Gravedigger", digs = true },
+	city = { model = "Boss_City" },
 }
 function TrialBosses.digs(look)
 	return CLIPS[look] ~= nil and CLIPS[look].digs == true

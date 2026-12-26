@@ -691,8 +691,41 @@ function grave.zone(_, info)
 	Fx.sparks(up(info.center, 1), grave.pal.edge, 8, 16)
 end
 
+------------------------------------------------------------------
+-- Ходячий город: пыль улиц, синий огонь маяка и тёплые искры окон
+------------------------------------------------------------------
+local town = style({
+	pal = { main = rgb(86, 176, 255), edge = rgb(255, 206, 110), accent = rgb(255, 236, 190), core = rgb(236, 248, 255), dark = rgb(44, 40, 58) },
+	dust = rgb(190, 170, 150), chips = { rgb(150, 120, 100), rgb(96, 84, 90), rgb(200, 160, 120) },
+})
+function town.gather(c)
+	round(Fx.n(6), function(d)
+		Fx.puffs({ at = up(c.at + d * 4 * c.size, 0.5), color = town.dust, count = 2, size = 2.8 * c.size, speed = 4, alpha = 0.7 })
+	end)
+end
+function town.slam(c)
+	flash(c, town, 2)
+	for i = 0, 1 do
+		Fx.ring({ center = c.ground(c.at), r = 1, r1 = (9 + 5 * i) * c.size, width = 1.2 * c.size, color = i == 0 and town.pal.main or town.pal.edge, core = town.core, life = 0.7, delay = i * 0.14 })
+	end
+	dustWall(c, town, 4, 3.8, 9)
+end
+function town.howl(c)
+	rings(c, Fx.isLite() and 2 or 4, 0.5, town.pal.main, town.core, 1.3)
+end
+function town.step(at, power)
+	Fx.puffs({ at = up(at, 0.4), color = town.dust, count = 2 + math.floor(3 * power), size = 1.8 + power, speed = 6, alpha = 0.7, life = 0.8 })
+end
+function town.hit(at, s)
+	Fx.sparks(up(at, 0.8), town.pal.edge, 14, 22)
+	Fx.puffs({ at = up(at, 0.8), color = town.dust, count = 3, size = 2.2 * s, speed = 6, alpha = 0.7 })
+end
+function town.zone(_, info)
+	Fx.sparks(up(info.center, 1), town.pal.edge, 12, 20)
+end
+
 BossFx.List = { moon, grave, mist, blood, rune, swamp, rune, blood, storm, fire, storm, frost, gold }
-BossFx.Looks = { minotaur = maze, robot = boiler, gravedigger = grave } -- кому облик положен по существу, а не по номеру арки
+BossFx.Looks = { minotaur = maze, robot = boiler, city = town, gravedigger = grave } -- кому облик положен по существу, а не по номеру арки
 
 -- Облик босса по номеру арки; у существ лагерей его нет
 function BossFx.of(level, look)

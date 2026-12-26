@@ -26,6 +26,8 @@ R.JET_FROM, R.JET_TO, R.JET_TIME = 46, -38, 1.1 -- как в клипе AttackSt
 R.HIT_X, R.HIT_Z, R.HIT_R = -3.9, -5.3, 4.5 -- куда приходит молот, в осях робота
 R.WAVE_SPEED, R.WAVE_R, R.WAVE_HALF = 18, 26, 0.7
 R.WAVE_JUMP = 1.2 -- ноги выше — волна прошла под героем
+-- Сервер видит прыжок позже игрока: пинг, сглаживание чужого движения и свой шаг 0,1 с. Столько ждём прыжка, прежде чем ударить волной
+R.JUMP_LATE, R.JUMP_LATE_MAX = 0.35, 0.6
 R.WAVE_NEXT = 0.75 -- в ярости вторая волна через столько
 
 R.POOL_R, R.POOL_LIFE, R.POOL_TICK = 4.5, 5, 0.5
@@ -83,6 +85,11 @@ function R.onWave(dist, up, t0, t1)
 		return false
 	end
 	return dist >= R.wave(t0) - R.WAVE_HALF and dist <= R.wave(t1) + R.WAVE_HALF
+end
+
+-- Сколько ждать прыжка героя с таким пингом
+function R.jumpLate(ping)
+	return math.min(R.JUMP_LATE_MAX, R.JUMP_LATE + ping)
 end
 
 -- Куда лить: { x, z } в осях робота. dist — до героя прямо спереди. Первая лужа под ним, остальные рядом: между ними можно уйти

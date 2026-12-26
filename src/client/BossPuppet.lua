@@ -60,6 +60,9 @@ function Puppet.step(st, style, info, onStep)
 		st.actor.also[bone] = cf
 	end
 	st.actor:step(info.dt)
+	if style.after then
+		style.after(st, info.now, info.dt)
+	end
 end
 
 return Puppet

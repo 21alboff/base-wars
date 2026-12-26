@@ -17,13 +17,17 @@ local function __req(n) if __C[n] == nil then __C[n] = __M[n]() end return __C[n
 local __folder = { FindFirstChild = function(_, n) return DATA[n] end, WaitForChild = function(_, n) return DATA[n] end }
 local script = { Parent = { WaitForChild = function() return __folder end } }
 local function require(x) return x end"""]
-src += ["__M.%s = function()\n%s\nend" % (n, fix(read("src/client/%s.lua" % n))) for n in ("BossClips", "BossStyles", "BossPuppet")]
+src += ["__M.%s = function()\n%s\nend" % (n, fix(read("src/client/%s.lua" % n))) for n in ("BossClips", "BossStyles", "BossPuppet", "BossFeet")]
 robot = read("src/client/RobotFx.lua").replace('local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")', "")
 src += ["__M.RobotRules = function()\n%s\nend" % read("src/shared/RobotRules.lua"),
         "__M.RobotFx = function()\n%s\nend" % fix(re.sub(r'require\(Shared:WaitForChild\("(\w+)"\)\)', r'__req("\1")', robot))]
 grave = read("src/client/GravediggerFx.lua").replace('local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")', "")
 src += ["__M.GravediggerRules = function()\n%s\nend" % read("src/shared/GravediggerRules.lua"),
         "__M.GravediggerFx = function()\n%s\nend" % fix(re.sub(r'require\(Shared:WaitForChild\("(\w+)"\)\)', r'__req("\1")', grave))]
+city = read("src/client/CityFx.lua").replace('local Shared = ReplicatedStorage:WaitForChild("Shared")', "")
+src += ["__M.CityRules = function()\n%s\nend" % read("src/shared/CityRules.lua"),
+        "__M.CityFx = function()\n%s\nend" % fix(re.sub(r'require\(Shared:WaitForChild\("(\w+)"\)\)', r'__req("\1")', city)),
+        "local DUSK = 0", "__M.LightDirector = function() return { dusk = function(k) DUSK = k end } end"]
 src += ["""local FX = {} -- что рисует StrikeFx, подставляет сама проверка
 __M.StrikeFx = function() return setmetatable({}, { __index = function(_, k) return FX[k] end }) end
 __NOW = 100

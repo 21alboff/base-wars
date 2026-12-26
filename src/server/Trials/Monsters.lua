@@ -24,7 +24,7 @@ local Rules = require(Shared:WaitForChild("TrialRules"))
 local TrialBosses = require(Shared:WaitForChild("TrialBosses"))
 local Shapes = require(Shared:WaitForChild("CreepShapes"))
 local Gravedigger = require(script.Parent:WaitForChild("Gravedigger"))
-local Minds = { minotaur = require(script.Parent:WaitForChild("Minotaur")), robot = require(script.Parent:WaitForChild("Robot")),
+local Minds = { minotaur = require(script.Parent:WaitForChild("Minotaur")), robot = require(script.Parent:WaitForChild("Robot")), city = require(script.Parent:WaitForChild("City")),
 	gravedigger = Gravedigger, bones = Gravedigger.Bones } -- боссы, которые думают сами: свой модуль на облик
 
 local Monsters = {}
@@ -275,6 +275,7 @@ local FRAMES = {
 	minotaur = { legs = 5.6, torso = Vector3.new(5, 4.8, 3.4), head = Vector3.new(2.4, 2.4, 3), neck = Vector3.new(0, 5.3, -1.6), color = Color3.fromRGB(150, 82, 44) },
 	robot = { legs = 3, torso = Vector3.new(6, 5.2, 5), head = Vector3.new(3, 1.4, 3), neck = Vector3.new(0, 3, -0.3), color = Color3.fromRGB(184, 104, 58) },
 	gravedigger = { legs = 3.8, torso = Vector3.new(3.4, 3.4, 2.6), head = Vector3.new(1.6, 1.8, 1.6), neck = Vector3.new(0, 3.1, -0.5), color = Color3.fromRGB(40, 40, 48) },
+	city = { legs = 6, torso = Vector3.new(7, 6, 5), head = Vector3.new(4, 4, 4), neck = Vector3.new(0, 6.5, 0), color = Color3.fromRGB(128, 104, 88) },
 }
 local function buildClipBoss(spec, position, asleep)
 	local f = FRAMES[spec.look]
@@ -669,7 +670,7 @@ end
 
 -- Удар оружием Арены. dir — направление удара по земле. Возвращает нанесённый урон и подпись ("light"/"crit"/…) не меняет.
 function Monsters.damage(m, amount, dir, knockKind, sprint, who)
-	if not Monsters.alive(m) or m.asleep then
+	if not Monsters.alive(m) or m.asleep or m.immune then -- immune: ходячий город в воздухе
 		return 0
 	end
 	local now = os.clock()
@@ -1217,7 +1218,17 @@ function Monsters.think(m, now, heroes, api)
 	end
 
 	-- Провалился сквозь пол или вылетел за край арены: вернуть на место
-	if m.home and (pos.Y < m.floorY - 8 or m.center and flat(pos - m.center).Magnitude > m.leash + 6) then
+	local sunk = pos.Y < m.floorY - 8
+	local out = sunk or m.center and flat(pos - m.center).Magnitude > m.leash + 6
+	if out and not sunk and m.dashUntil and m.dashFrom then
+		-- кабан вылетел на разбеге: встаёт, но сначала досчитываем, кого задел (отчёт dot 301), домой вернётся после
+		if m.shove then
+			m.shove:Destroy()
+			m.shove = nil
+		end
+		m.root.AssemblyLinearVelocity = Vector3.zero
+		m.dashUntil = math.min(m.dashUntil, now)
+	elseif m.home and out then
 		m.dashUntil = nil
 		show(m, "DashUntil", nil)
 		if m.shove then -- толчок разбега живёт до своего срока и бросал кабана ещё раз, уже из дома
@@ -1246,8 +1257,8 @@ function Monsters.think(m, now, heroes, api)
 			local d = h.root.Position - m.dashFrom
 			if not m.dashHit[h.player] and Combat.inDash(d.X, d.Z, h.root.Position.Y - pos.Y, dir.X, dir.Z, m.dashDone, done, m.dashLen) then
 				m.dashHit[h.player] = true
-				-- отбрасывает по ходу разбега: сам кабан на сервере героя мог уже проскочить
-				m.gored = hitHero(m, h, spec.damage, api, m.dashFrom - dir * 3) or m.gored
+				-- отбрасывает ровно по ходу разбега, где бы на полосе герой ни стоял
+				m.gored = hitHero(m, h, spec.damage, api, h.root.Position - dir * 6) or m.gored
 			end
 		end
 		m.dashDone = done

@@ -3,6 +3,10 @@
  "items": [
   {"name": "Boss_Minotaur"},
   {"name": "Boss_Robot"},
-  {"name": "Boss_Gravedigger"}
+  {"name": "Boss_Gravedigger"},
+  {"name": "Boss_City"},
+  {"name": "City_Windows"},
+  {"name": "City_Drone"},
+  {"name": "City_Rocket"}
  ]
 }

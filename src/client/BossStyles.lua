@@ -8,10 +8,15 @@
 --   face(состояние, время, клип, секунда) → имя, секунда, плавность — клип лица поверх тела; also(состояние, время, dt) — повороты сверх клипов.
 --   quick — во сколько раз быстрее клипа walk может перебирать ногами, не больше (иначе 1.8)
 --   rise — из ворот не идёт вовсе, ждёт под песком: клип сценки, на первой секунде которого его ещё не видно (TrialBosses, digs)
+--   choose(состояние, время) → имя, секунда, плавность — свои действия босса (взлёт), раньше общих; after(состояние, время, dt) — когда кости
+--   уже стоят: одежда поверх модели; leave() — показ выхода кончился; dieRate — во сколько раз быстрее играть гибель
+--   feet — ступни, которые держит на песке BossFeet: { [кость] = с какой доли клипа walk стоит }
 --   roll — из ворот не идёт, а катится: клип на один оборот; rollPace — сколько стадов за оборот
 
 local Robot = require(script.Parent:WaitForChild("RobotFx"))
 local Grave = require(script.Parent:WaitForChild("GravediggerFx"))
+
+local City = require(script.Parent:WaitForChild("CityFx"))
 
 local rgb = Color3.fromRGB
 
@@ -39,6 +44,7 @@ return {
 	robot = {
 		idle = "Idle", walk = "Walk", dash = "Walk", stuck = "Idle", roar = "Rage", sleep = "Sleep",
 		pace = 4.2, runPace = 4.2, shout = 0.75, quick = 2.4, roll = "Roll", rollPace = 25.2,
+		feet = { FootR = 0, FootL = 0.5 },
 		moves = {
 			saw = { clip = "AttackSaw", strike = 0.92 },
 			steam = { clip = "AttackSteam", strike = 0.92 },
@@ -74,5 +80,24 @@ return {
 		popAt = 1.4,
 		colors = { rgb(34, 32, 38), rgb(58, 48, 42), rgb(120, 170, 210) },
 		also = Grave.also,
+	},
+	city = { -- на выходе бьёт ногой (Stomp), а клип ярости с трещиной купола ставит City.choose
+		idle = "Idle", walk = "Walk", dash = "Walk", stuck = "Overheat", roar = "Stomp", sleep = "Sleep",
+		pace = 5.9, runPace = 5.9, shout = 1.2, quick = 2.4,
+		moves = {
+			punch = { clip = "Punch", strike = 1.1 },
+			stomp = { clip = "Stomp", strike = 1.2 },
+			beam = { clip = "Beam", strike = 1.3 },
+		},
+		steps = {
+			Walk = { { 0.03, 2.4, 1.5, 0.7 }, { 0.53, -2.4, 1.5, 0.7 } },
+			Punch = { { 0.345, 2.7, 7.8, 1 } },
+			Stomp = { { 0.501, -2.9, 1.6, 1 } },
+			Land = { { 0.394, 0, 0, 1 } },
+			Death = { { 0.345, 0, 0, 0.9 }, { 0.712, 0, 6, 1 } },
+		},
+		popAt = 2.32, dieRate = 1.75,
+		colors = { rgb(128, 104, 88), rgb(84, 74, 78), rgb(255, 206, 110) },
+		choose = City.choose, also = City.also, after = City.after, leave = City.leave,
 	},
 }

@@ -5,7 +5,7 @@
 --   actor = Clips.actor(look, bones)               bones — TrialBosses.bones(hd, look, туловище, Clips.names(look))
 --   actor:play(слой, имя, секунда, плавность)      звать каждый кадр; сменилось имя — прежняя поза перетекает в новую
 --   actor:play(слой, nil)                          слой отпускает свои кости
---   actor:step(dt)                                 ставит кости
+--   actor:step(dt, правка)                         ставит кости; правка(поза) — необязательная
 --
 -- Слоёв сколько угодно, старший номер важнее: слой 1 — тело, слой 2 — лицо. Клип меняет только те кости, что в нём есть,
 -- поэтому эмоция играет поверх любого удара. actor.also[кость] = CFrame — поворот сверх клипа (голова за героем, пила).
@@ -67,6 +67,25 @@ end
 
 function Clips.rest(look) -- { [кость] = { родитель, точка сустава от пола } }
 	return load(look).rest
+end
+
+-- Как сдвинуты кости от покоя: { [кость] = место } в осях босса, начало — на полу под ним. Точка p на кости стоит в место * p.
+-- Для того, что надето на босса поверх модели (окна и купол ходячего города)
+function Clips.places(actor)
+	local rest, out = actor.data.rest, {}
+	local function place(bone)
+		if not out[bone] then
+			local r = rest[bone]
+			local pivot, also = CFrame.new(r[2], r[3], r[4]), actor.also[bone]
+			local turn = actor.now[bone] or CFrame.identity
+			out[bone] = (rest[r[1]] and place(r[1]) or CFrame.identity) * pivot * (also and turn * also or turn) * pivot:Inverse()
+		end
+		return out[bone]
+	end
+	for bone in pairs(rest) do
+		place(bone)
+	end
+	return out
 end
 
 -- Копыта, вставшие между секундами before и t клипа: fn(шаг). steps — BossStyles[облик].steps
@@ -141,7 +160,7 @@ function Actor:play(layer, name, t, fade)
 	l.t = t
 end
 
-function Actor:step(dt)
+function Actor:step(dt, fix) -- fix(поза) — последняя правка костей перед показом
 	local pose = {}
 	for i = 1, self.top or 0 do
 		local l = self.layers[i]
@@ -160,6 +179,9 @@ function Actor:step(dt)
 				l.last = l.name and self.data.clips[l.name].bones or nil
 			end
 		end
+	end
+	if fix then
+		fix(pose)
 	end
 	self.now = pose
 	for bone, b in pairs(self.bones) do

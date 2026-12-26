@@ -1261,8 +1261,8 @@ local function think(c, now, list)
 				and Combat.inDash(d.X, d.Z, h.root.Position.Y - pos.Y, dir.X, dir.Z, c.dashDone, done, c.dashLen)
 				and Sight.clear(pos, h.root.Position, { c.model, h.character }, nil) then
 				c.dashHit[h.player] = true
-				-- отбрасывает по ходу разбега: сам кабан на сервере героя мог уже проскочить
-				hitHero(c, h.player, spec.damage, { from = c.dashFrom - dir * 3 })
+				-- отбрасывает ровно по ходу разбега, где бы на полосе герой ни стоял
+				hitHero(c, h.player, spec.damage, { from = h.root.Position - dir * 6 })
 			end
 		end
 		c.dashDone = done

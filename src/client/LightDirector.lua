@@ -33,6 +33,23 @@ local VEIL_SECONDS = 30 -- дольше не держим ни при какой
 -- Туман темнее дымки, поэтому дымка встаёт в его цвете и за это время доходит до своего; вместе с ней прибывает свет неба
 local EASE_FRAMES, EASE_SECONDS = 90, 1.5
 local shownProfile = nil -- профиль, который стоит сейчас
+local dusk = 0 -- насколько стемнело (LightDirector.dusk)
+
+local DARK, DARK_OUT = Color3.fromRGB(20, 24, 44), Color3.fromRGB(14, 18, 36)
+local function shade()
+	local p, k = shownProfile, dusk
+	if not p then
+		return
+	end
+	Lighting.Brightness = p.Brightness * (1 - 0.93 * k)
+	Lighting.ExposureCompensation = (p.Exposure or 0) - 0.7 * k
+	Lighting.Ambient = LightProfiles.value("Ambient", p.Ambient):Lerp(DARK, k)
+	Lighting.OutdoorAmbient = LightProfiles.value("OutdoorAmbient", p.OutdoorAmbient):Lerp(DARK_OUT, k)
+	if not veiled then
+		Lighting.EnvironmentDiffuseScale = p.SkyLight * (1 - 0.9 * k)
+		Lighting.EnvironmentSpecularScale = p.SkyReflect * (1 - 0.9 * k)
+	end
+end
 
 local function restoreAir()
 	if air then
@@ -95,6 +112,9 @@ local function show()
 	end
 	if veiled then
 		hideAir(profile)
+	end
+	if dusk > 0 then
+		shade()
 	end
 	if fresh and veiled then
 		local mine, started = veil, os.clock()
@@ -183,6 +203,15 @@ function LightDirector.use(name)
 	end
 	current = name
 	show()
+end
+
+-- Ненадолго стемнело поверх профиля: k от 0 (как в профиле) до 1. Выход ходячего города, потом обязательно вернуть 0
+function LightDirector.dusk(k)
+	k = math.clamp(k, 0, 1)
+	if k ~= dusk then
+		dusk = k
+		shade()
+	end
 end
 
 function LightDirector.current()

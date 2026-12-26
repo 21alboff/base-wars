@@ -209,6 +209,29 @@ do
 	local before = BONES.Saw[1].Transform
 	run(0.1)
 	check((before.UpVector - BONES.Saw[1].Transform.UpVector).Magnitude > 0.2, "пила стоит")
+	do -- идёт за героем по кругу: опорная ступня стоит на песке
+		local home, rest, prev = root.CFrame, Clips.rest("robot"), {}
+		local sum, n = 0, 0
+		for i = 1, 240 do
+			root.CFrame = root.CFrame * CFrame.Angles(0, 9.5 / 10 / 60, 0) * CFrame.new(0, 0, -9.5 / 60)
+			run(1 / 60)
+			local look = root.CFrame.LookVector
+			local yaw = math.atan2(-look.X, -look.Z) -- на ходу тело повёрнуто как корень
+			for _, bone in ipairs({ "FootR", "FootL" }) do
+				local r = rest[bone]
+				local p = (CFrame.new(root.Position.X, 0, root.Position.Z) * CFrame.Angles(0, yaw, 0) * CFrame.new(r[2], 0, r[4]) * BONES[bone][1].Transform).Position
+				if i > 60 and p.Y < 0.001 and prev[bone] and prev[bone].Y < 0.001 then
+					sum += (p - prev[bone]).Magnitude * 60
+					n += 1
+				end
+				prev[bone] = p
+			end
+		end
+		print(string.format("робот в бою идёт по кругу: занос ступни %.2f студа в секунду, кадров %d", sum / n, n))
+		check(n > 100 and sum / n < 0.6, "ступни робота скользят в бою")
+		root.CFrame = home
+		run(1)
+	end
 	for move, m in pairs(style.moves) do
 		model:SetAttribute("Move", move)
 		model:SetAttribute("WindupLen", 1)
@@ -467,6 +490,229 @@ do
 	print(string.format("показ минотавра: копыта %d раз, быстрее всего %.2f стада за кадр (%s)", falls, worst, seen.worst))
 end
 
+-- Ходячий город: полёт, посадка и ярость на своих клипах; окна и купол сидят на костях; ракеты долетают до кругов; лишних деталей не остаётся
+do
+	local R, City = require("CityRules"), require("CityFx")
+	local count = {}
+	local function fine(p)
+		check(p.X == p.X and p.Magnitude < 90, "эффект города далеко от него")
+	end
+	table.clear(FX)
+	FX = setmetatable({ n = function(n)
+		return n
+	end, isLite = function()
+		return false
+	end, rand = function(a, b)
+		return (a + b) / 2
+	end, after = function(_, f)
+		f()
+	end, puffs = function(o)
+		fine(o.at)
+		count.puffs = (count.puffs or 0) + 1
+	end, stroke = function(o)
+		fine((o.f(0.3, 0.5)))
+		count.stroke = (count.stroke or 0) + 1
+	end, ring = function(o)
+		fine(o.center)
+		count.ring = (count.ring or 0) + 1
+	end, sparks = fine, light = fine }, { __index = function(_, k)
+		error("нет такой кисти: " .. tostring(k))
+	end })
+	-- готовые модели: девять кусков окон без имён, как бывает после загрузки
+	local store = Instance.new("Folder")
+	store.Name = "WeaponModels"
+	store.Parent = game:GetService("ReplicatedStorage")
+	local function template(name, list)
+		local m = Instance.new("Model")
+		m.Name = name
+		for _, at in ipairs(list) do
+			local p = Instance.new("Part")
+			p.CFrame, p.Parent = CFrame.new(at), m
+		end
+		m.Parent = store
+	end
+	template("City_Windows", { Vector3.new(2.7, 2.5, 0.2), Vector3.new(-2.7, 2.5, 0.2), Vector3.new(2, 5, 0), Vector3.new(-2, 5, 0), Vector3.new(8.4, 7.5, 0),
+		Vector3.new(-8.4, 7.5, 0), Vector3.new(-1, 10.6, 0.4), Vector3.new(4.8, 10.8, 0), Vector3.new(-4.8, 10.8, 0) })
+	template("City_Drone", { Vector3.zero })
+	template("City_Rocket", { Vector3.zero })
+
+	table.clear(BONES)
+	local arena, model = Instance.new("Folder"), Instance.new("Model")
+	arena.Parent = workspace
+	local root, body, hd, joint, mesh = Instance.new("Part"), Instance.new("Part"), Instance.new("Model"), Instance.new("Motor6D"), Instance.new("Part")
+	root.Name, body.Name, hd.Name, joint.Name, mesh.Name = "HumanoidRootPart", "Body", "HD", "Body", "Mesh"
+	root.CFrame, body.CFrame, mesh.CFrame = CFrame.new(0, 9, 0), CFrame.new(0, 9, 0), CFrame.new(0.04, 8.5, 0)
+	joint.Parent, mesh.Parent, body.Parent, root.Parent, hd.Parent, model.Parent = body, hd, model, model, model, arena
+	for name in pairs(Clips.names("city")) do
+		BONES[name] = { {}, CFrame.identity, CFrame.identity }
+	end
+	for k, v in pairs({ Look = "city", RootHeight = 9, FloorY = 0, Waking = 1 }) do
+		model:SetAttribute(k, v)
+	end
+	game:GetService("CollectionService"):AddTag(model, "TrialCreep")
+	__C.BossLife = nil
+	require("BossLife")
+	local function run(seconds)
+		for _ = 1, math.floor(seconds * 60 + 0.5) do
+			__NOW += 1 / 60
+			game:GetService("RunService").PreSimulation:__fire(1 / 60)
+		end
+	end
+	local function like(name, t, text)
+		for _, bone in ipairs({ "Body", "ArmR", "ForeR", "ThighL", "Root" }) do
+			local want, got = Clips.at("city", name, bone, t), BONES[bone][1].Transform
+			if want and bone == "Root" then -- высоту полёта CityFx убавляет
+				want = CFrame.new(0, want.Position.Y * (R.UP / R.CLIP_UP - 1), 0) * want
+			end
+			check(not want or (want.LookVector - got.LookVector).Magnitude < 0.1 and (want.Position - got.Position).Magnitude < 0.3, text .. ": " .. bone)
+		end
+	end
+	run(0.2)
+	check(not hd:FindFirstChild("CityWear"), "окна надеты, пока модель спрятана")
+	model:SetAttribute("Waking", nil)
+	run(0.5)
+	local wear = hd:FindFirstChild("CityWear")
+	check(wear and #wear:GetChildren() == 12, "окна или купол не надеты")
+	local lit = 0
+	for _, p in ipairs(wear:GetChildren()) do
+		local w = p:FindFirstChildWhichIsA("Weld")
+		check(w and w.Part0 == mesh, "деталь города не приварена")
+		lit += p.Material == Enum.Material.Neon and p.Color.R > 0.9 and 1 or 0
+	end
+	check(lit >= 9, "окна не горят: " .. lit)
+	for move, m in pairs(Styles.city.moves) do
+		model:SetAttribute("Move", move)
+		model:SetAttribute("WindupLen", 1)
+		model:SetAttribute("WindupAt", __NOW)
+		run(1)
+		like(m.clip, m.strike, "удар " .. move .. " не на своём кадре")
+		model:SetAttribute("WindupAt", nil)
+		model:SetAttribute("StrikeAt", __NOW)
+		if move == "stomp" then
+			model:SetAttribute("WaveSpot", Vector3.new(-2.9, 0, -1.6))
+			model:SetAttribute("WaveGap", 30)
+			model:SetAttribute("WaveAt", __NOW)
+		end
+		run(5)
+		like("Idle", __NOW, "не вернулся в стойку после " .. move)
+	end
+	check(count.stroke == R.GAPS * 2, "кольцо топота не нарисовано")
+	local quiet = #wear:GetChildren()
+
+	model:SetAttribute("RoarAt", __NOW)
+	run(1)
+	like("RageCrack", 1, "купол трескается")
+	check(#wear:GetChildren() > quiet + 8, "трещин на куполе нет")
+	run(2)
+	quiet = #wear:GetChildren()
+
+	-- взлёт: два наводчика, залп, одного сбили
+	local drones = {}
+	for i = 1, 2 do
+		local d = Instance.new("Model")
+		d.Name = "CityDrone"
+		d:SetAttribute("Center", Vector3.zero)
+		d:SetAttribute("From", __NOW)
+		d:SetAttribute("Index", i)
+		d.Parent = arena
+		drones[i] = d
+	end
+	model:SetAttribute("Immune", true)
+	model:SetAttribute("TakeOffAt", __NOW)
+	run(1.9)
+	like("TakeOff", 1.9, "взлёт")
+	check(math.abs(BONES.Root[1].Transform.Position.Y - R.UP) < 1, "высота полёта " .. BONES.Root[1].Transform.Position.Y)
+	check(#wear:GetChildren() == quiet + 4, "наводчики не видны")
+	run(0.1)
+	model:SetAttribute("VolleySpots", "0.0,-20.0;12.0,-14.0;-12.0,-14.0;8.0,10.0;-9.0,12.0;20.0,4.0;-20.0,2.0;3.0,24.0")
+	model:SetAttribute("VolleyAt", __NOW)
+	run(0.4)
+	like("FlyVolley", 0.4, "залп")
+	check(#wear:GetChildren() == quiet + 12, "ракет в залпе " .. #wear:GetChildren() - quiet - 4)
+	count.ring = 0
+	run(1.3)
+	check(#wear:GetChildren() == quiet + 4 and count.ring == 8, "ракеты не долетели: взрывов " .. count.ring)
+	drones[1]:Destroy()
+	run(0.4)
+	check(#wear:GetChildren() == quiet + 2, "сбитый наводчик ещё виден")
+	drones[2]:Destroy()
+	model:SetAttribute("DownAt", __NOW)
+	run(1)
+	like("Land", 1, "посадка")
+	check(#wear:GetChildren() == quiet, "после посадки остались лишние детали: " .. #wear:GetChildren() - quiet)
+	run(2)
+	like("Overheat", 1.6, "перегрев")
+	run(3.2)
+	like("GetUp", 0.8, "встаёт")
+	run(2)
+	like("Idle", __NOW, "после полёта не в стойке")
+	model:SetAttribute("DieAt", __NOW)
+	run(1.2)
+	like("Death", 1.2 * Styles.city.dieRate, "гибель")
+	check(not POPPED[model], "город лопнул раньше времени")
+	run(0.2)
+	check(POPPED[model], "город не лопнул до того, как сервер его убрал")
+	model.Parent = nil
+
+	-- выход: темно, окна загораются от шагов, маяк и удар возвращают свет; к бою он в стойке
+	local Puppet, Bosses, Acts = require("BossPuppet"), require("Bosses"), require("BossActs")
+	local T, act = Bosses.Own[9], Acts.Looks.city
+	local bones = {}
+	for name in pairs(Clips.names("city")) do
+		bones[name] = { {}, CFrame.identity, CFrame.identity }
+	end
+	local hd2 = Instance.new("Model")
+	local skin = Instance.new("Part")
+	skin.Parent = hd2
+	local rig, pup = { look = "city", scale = 1, height = 9 }, { actor = Clips.actor("city", bones), height = 9, hd = hd2 }
+	local shout = T.roar[1] + (T.roar[2] - T.roar[1]) * 0.36
+	local seen, order, last, darkest, falls, half, beams = {}, {}, nil, 0, 0, nil, 0
+	for f = 0, math.floor((T.length - T.walk[1]) * 60) do
+		local t = T.walk[1] + f / 60
+		local a = math.clamp((t - T.walk[1]) / (T.walk[2] - T.walk[1]), 0, 1)
+		local away = Bosses.walk(rig, a)
+		local at, _, roles = Acts.at(act, t - T.act[1], T.act[2] - T.act[1], true)
+		pup.away, pup.ground = away, CFrame.new(0, 0, away)
+		Puppet.step(pup, Styles.city, { a = a, speed = math.abs(away - (last or away)) * 60, role = roles and roles[1], t = at, shout = t - shout, left = T.length - t, now = t, dt = 1 / 60 }, function()
+			falls += 1
+		end)
+		last = away
+		darkest = math.max(darkest, DUSK)
+		if not seen[pup.shown] then
+			seen[pup.shown] = true
+			table.insert(order, pup.shown)
+		end
+		if not half and a > 0.45 then
+			half = 0
+			for _, w in ipairs(pup.windows) do
+				half += w.level > 0.5 and 1 or 0
+			end
+		end
+		if pup.beam and pup.beam[2].Transparency < 0.7 then -- за стеклом купола прозрачное не видно: там луч сплошной, от самой лампы
+			local neck, lamp = pup.beam[4], pup.lamp.Position
+			local tip = neck.CFrame * Vector3.new(0, 0, -neck.Size.Z / 2)
+			check(neck.Transparency == 0 and (neck.CFrame * Vector3.new(0, 0, neck.Size.Z / 2) - lamp).Magnitude < 0.05, "луч оторван от лампы")
+			check((tip - pup.glass.Position).Magnitude > 2.49, "сплошной кусок луча кончается под стеклом")
+		end
+		beams += pup.beam and pup.beam[1].Transparency < 0.7 and 1 or 0
+		local place = Clips.places(pup.actor)
+		for name, r in pairs(DATA.city.rest) do
+			check((place[name] * Vector3.new(r[2], r[3], r[4])).Y > -0.5, name .. " под полом, " .. pup.shown)
+		end
+		check((pup.lamp.Position - pup.ground * place.Dome * Vector3.new(0, 16.66, 0.74)).Magnitude < 0.01, "маяк не на куполе")
+	end
+	check(table.concat(order, " ") == "Idle Walk Awake Stomp", "порядок выхода города: " .. table.concat(order, " "))
+	check(darkest > 0.99 and DUSK == 0, "свет: темнее всего " .. darkest .. ", в конце " .. DUSK)
+	check(half >= 2 and half <= 7, "на полпути горит окон: " .. tostring(half))
+	check(beams > 120, "луч маяка на выходе не виден")
+	check(falls >= 9 and falls <= 14 and pup.shown == "Idle", "шагов " .. falls)
+	DUSK = 1
+	City.leave()
+	check(DUSK == 0, "после показа осталось темно")
+	print(string.format("город: выход %s, шагов %d, на полпути окон %d", table.concat(order, " "), falls, half))
+	store:Destroy()
+end
+
 -- Почерк «Лабиринт»: все виды показа рисуются, линии лежат рядом с боссом и на песке
 do
 	local drawn = 0
@@ -529,4 +775,43 @@ for _, q in ipairs(DUMP) do
 		print("@", q[1], q[2], name, p.X, p.Y, p.Z, l.X, l.Y, l.Z)
 	end
 end
+-- Ступни робота на песке: прямо и по кругу. Возвращает средний занос опорной ступни, стадов в секунду
+do
+	local Feet, style = require("BossFeet"), require("BossStyles").robot
+	local rest, len, DT = Clips.rest("robot"), Clips.length("robot", "Walk"), 1 / 60
+	local function slip(speed, radius, plant)
+		local actor, state = Clips.actor("robot", {}), {}
+		local at, phase, last = CFrame.identity, 0, {}
+		local sum, n, most = 0, 0, 0
+		for i = 1, 600 do
+			at = at * CFrame.Angles(0, speed / radius * DT, 0) * CFrame.new(0, 0, -speed * DT)
+			phase = (phase + DT * speed / style.pace / len) % 1
+			actor:play(1, "Walk", phase * len, 0.2)
+			actor:step(DT, plant and function(pose)
+				Feet.plant(state, style.feet, rest, pose, at, phase)
+			end)
+			for bone, from in pairs(style.feet) do
+				local r, u = rest[bone], (phase - from) % 1
+				local p = (at * CFrame.new(r[2], 0, r[4]) * actor.now[bone]).Position
+				local q = last[bone]
+				if i > 60 and q and u < 0.5 and q[2] < u then
+					sum += (Vector3.new(p.X, 0, p.Z) - Vector3.new(q[1].X, 0, q[1].Z)).Magnitude / DT
+					n += 1
+				end
+				if state[bone] then
+					most = math.max(most, state[bone].off.Magnitude)
+				end
+				assert(p.X == p.X and p.Y > -0.3, "ступня пропала или ушла в песок")
+				last[bone] = { p, u }
+			end
+		end
+		return sum / n, most
+	end
+	for _, r in ipairs({ 1e6, 20, 10, 6 }) do
+		local was, now = slip(9.5, r, false), { slip(9.5, r, true) }
+		print(string.format("ступни робота, радиус %g: занос %.2f, с опорой %.2f, отставание до %.2f", r, was, now[1], now[2]))
+		assert(now[1] < 0.3, "ступни робота скользят")
+	end
+end
+
 print("клипы боссов: всё верно")

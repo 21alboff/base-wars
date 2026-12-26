@@ -2647,7 +2647,7 @@ if SCENARIO == "lobby" then
 			check("кабан для проверки рывка найден", boar ~= nil)
 			local wasHero, wasBoar, wasHome, wasCenter = root.CFrame, boar.root.CFrame, boar.home, boar.camp.center
 			-- (dx, dz) рывок из точки (x, z) к герою в 11 стадах; возвращает: был ли рывок, путь, насколько ушёл под землю, задел ли героя
-			local function dash(x, z, dx, dz)
+			local function dash(x, z, dx, dz, aside) -- aside: на столько герой сошёл вбок после замаха
 				local t = clock
 				local lift = 3
 				local at = Vector3.new(x, Geo.walkHeight(x, z) + lift, z)
@@ -2663,6 +2663,9 @@ if SCENARIO == "lobby" then
 				for _ = 1, 60 do
 					t += 0.1
 					CreepsM.think(boar, t, list)
+					if aside and boar.windupUntil then
+						root.CFrame = CFrame.new(hx + aside, root.Position.Y, hz)
+					end
 					if boar.dashUntil then
 						dashed = true
 						local lv = boar.dashPush
@@ -2696,18 +2699,23 @@ if SCENARIO == "lobby" then
 				local ok, len, under = dash(steep[1], steep[2], 0, 1)
 				check(string.format("у горы кабан упёрся в склон: пробежал %.1f из 24, под землю ушёл на %.1f", len, under),
 					ok and len <= steep[3] + 0.5 and under < 1.5)
-				local ok2, len2, under2, touched = dash(flat[1], flat[2], 0, 1)
+				clock += 2 -- прошлый рывок уже ударил: повторный удар того же кабана сразу не считается
+				local fired = #__FIRED
+				local ok2, len2, under2, touched = dash(flat[1], flat[2], 0, 1, 2)
+				clock -= 2
 				check(string.format("на ровном месте рывок полный (%.1f) и задел героя на пути", len2),
 					ok2 and len2 > 20 and under2 < 1.5 and touched)
 				local thrown = nil -- отброс героя: по ходу разбега (здесь +Z), а не навстречу кабану
-				for n = #__FIRED, 1, -1 do
+				for n = #__FIRED, fired + 1, -1 do
 					local f = __FIRED[n]
 					if f.remote == "Knock" and f.data and f.data.velocity then
 						thrown = f.data.velocity
 						break
 					end
 				end
-				check("кабан лагеря отбрасывает по ходу разбега", thrown ~= nil and thrown.Z > math.abs(thrown.X))
+				local along = boar.dashDir
+				check(string.format("кабан лагеря отбрасывает ровно по ходу разбега (%.2f, %.2f)", along.X, along.Z),
+					thrown ~= nil and thrown.Z > 0 and math.abs(thrown.X * along.Z - thrown.Z * along.X) < 0.01)
 			end
 			-- пинг: кабан на сервере уже пробежал мимо, а игрок видел его рядом
 			local base = boar.root.Position
@@ -3789,7 +3797,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		store.Parent = game:GetService("ServerStorage")
 		PART_CLASSES.MeshPart = true
 		local rng = Random.new(3)
-		for name, look in pairs({ Creep_Wolf = "wolf", Creep_WolfLeader = "wolf", Creep_Boar = "boar", Creep_Golem = "golem", Creep_Troll = "troll", Boss_Minotaur = "minotaur", Boss_Robot = "robot", Boss_Gravedigger = "gravedigger" }) do
+		for name, look in pairs({ Creep_Wolf = "wolf", Creep_WolfLeader = "wolf", Creep_Boar = "boar", Creep_Golem = "golem", Creep_Troll = "troll", Boss_Minotaur = "minotaur", Boss_Robot = "robot", Boss_City = "city", Boss_Gravedigger = "gravedigger" }) do
 			local sh, K = Shapes[name] or { size = { 1, 1, 1 } }, 0.37
 			local tpl = Instance.new("Model")
 			tpl.Name = name
@@ -4010,7 +4018,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		workspace.CurrentCamera.CameraType = Enum.CameraType.Custom
 		local inst = getmetatable(workspace)
 		inst.Emit = function() end
-		inst.IsLoaded = short ~= "e" and short ~= "n" and short ~= "k" or nil -- картинки имени босса «скачались»
+		inst.IsLoaded = short ~= "e" and short ~= "n" and short ~= "k" or nil -- музыка «скачалась»
 		inst.TextBounds = Vector2.new(400, 50)
 		inst.Pause, inst.Resume = function() end, function() end
 		game:GetService("LocalizationService").RobloxLocaleId = short == "e" and "en-us" or "ru-ru"
@@ -4127,6 +4135,25 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			wall:Destroy()
 			skins:Destroy()
 		end
+		do -- картинки имени босса: как в Roblox, у спрятанной картинки IsLoaded остаётся false, верить можно только ответу загрузчика
+			local CP, got = game:GetService("ContentProvider"), inst.IsLoaded and Enum.AssetFetchStatus.Success or Enum.AssetFetchStatus.Failure
+			local make = Instance.new
+			Instance.new = function(class, ...)
+				local d = make(class, ...)
+				if class == "ImageLabel" then
+					rawset(d, "IsLoaded", false)
+				end
+				return d
+			end
+			CP.GetAssetFetchStatus = function() return got end
+			CP.PreloadAsync = function(_, list, cb)
+				for _, d in ipairs(list) do
+					if cb and d.ClassName == "ImageLabel" then
+						cb(d.Image, got)
+					end
+				end
+			end
+		end
 		if not withMeshes then -- чего не видно за стенами, то не рисуется; в лёгкой графике горят только ближние огни
 			local h, cam = workspace.TrialCorridors.Hypogeum, workspace.CurrentCamera
 			local made = {}
@@ -4186,11 +4213,13 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			check("свет подземелья", require("LightDirector").current() == "Hypogeum")
 			local w = pg.TrialUI.Platform
 			check("закрытая арка: окно объясняет, кнопок нет", w.Visible and not w.Start.Visible and string.find(w.Wait.Text, "арки IV") ~= nil)
+			check("платформа отмечена: лавка огра закроется", A:GetAttribute("TrialBusy") == "pad")
 			data.trials.reached = #Rules.Levels
 			root.CFrame = CFrame.new(0, 43, 1410)
 			step(0.2)
 			deliver()
 			check("сошёл с платформы: окна нет", not w.Visible)
+			check("сошёл с платформы: отметка снята", A:GetAttribute("TrialBusy") == nil)
 			do -- новичок: памятка, строка цели, дорожка и табличка ведут к первой арке, потом к манекену
 				require("ArenaGuide")
 				local g, fxs = pg.ArenaGuide, workspace:FindFirstChild("ArenaGuide")
@@ -4251,7 +4280,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			check("окно платформы: " .. (short == "g" and "не старший ждёт, видна общая сила" or "без группы силы не сравнивает"),
 				(string.find(w.Power.Text, "Здоровье босса ×2,8") ~= nil) == (short == "g") and w.Wait.Visible == (short == "g"))
 			check("окно платформы: длинное имя кончается многоточием, а не пропадает", not w.Power.TextWrapped and not w.Who.TextWrapped
-				and w.Power.TextTruncate == Enum.TextTruncate.AtEnd and w.Wait.TextWrapped)
+				and w.Power.TextTruncate == Enum.TextTruncate.SplitWord and w.Wait.TextWrapped)
 			check("окно платформы: старший видит кнопки под палец", short == "g" or w.Visible and w.Start.Visible and w.Size4.Visible and w.Friends.Visible
 				and w.Start.Size.Y.Offset >= 44 and w.Size1.Size.X.Offset >= 44 and w.Size.Y.Offset <= 180 and not w.Wait.Visible)
 			for _, o in ipairs(w:GetChildren()) do
@@ -4318,6 +4347,14 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			deliver()
 			RunService.RenderStepped:__fire(1 / 30)
 			RunService.PreSimulation:__fire(1 / 30)
+		end
+		local sign, title = workspace.TrialBossFX:FindFirstChild("BossSign"), Bosses.timing(true, hall)
+		if sign and short == "" and second > title.act[1] + title.title + 2 and second < title.act[2] - 0.6 then
+			local n = 0
+			for _, l in ipairs(sign:GetDescendants()) do
+				n += l.ClassName == "ImageLabel" and l.Visible and l.ImageTransparency < 0.5 and 1 or 0
+			end
+			check("имя кистью видно, букв " .. n, n >= 3 and not pg.TrialBoss.Card.Visible)
 		end
 		if short == "e" then
 			check("английская карточка: " .. pg.TrialBoss.Card.BossName.Text .. ", " .. pg.TrialBoss.Card.BossTitle.Text, pg.TrialBoss.Card.Visible and pg.TrialBoss.Card.BossName.Text == string.upper(Bosses.English[hall][1])
@@ -4397,7 +4434,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 				local Sh = require("CreepShapes")[name]
 				local s = d.Size.Y / Sh.size[2]
 				local toMesh = CFrame.new(-Sh.center[1] * s, -Sh.center[2] * s, -Sh.center[3] * s)
-				local look = ({ Creep_Boar = "boar", Creep_Golem = "golem", Creep_Troll = "troll", Boss_Minotaur = "minotaur", Boss_Robot = "robot", Boss_Gravedigger = "gravedigger" })[name] or "wolf"
+				local look = ({ Creep_Boar = "boar", Creep_Golem = "golem", Creep_Troll = "troll", Boss_Minotaur = "minotaur", Boss_Robot = "robot", Boss_City = "city", Boss_Gravedigger = "gravedigger" })[name] or "wolf"
 				local joints = Bosses.joints(look, s)
 				local beast = look == "wolf" or look == "boar"
 				local sk
@@ -4405,7 +4442,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 					joints = {}
 					sk = { at = {}, up = {} }
 					for n, r in pairs(require("BossClips").rest(look)) do
-						sk.at[n], sk.up[n] = Vector3.new(r[2], r[3] - (({ robot = 5.6, gravedigger = 5.5 })[look] or 8), r[4]), r[1]
+						sk.at[n], sk.up[n] = Vector3.new(r[2], r[3] - ({ robot = 5.6, minotaur = 8, city = 9, gravedigger = 5.5 })[look], r[4]), r[1]
 					end
 				end
 				sk = sk or beast and require("BeastPose").skeleton(look == "boar") or require("GiantPose").skeleton(look)
@@ -4832,6 +4869,35 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 					M.destroy(b)
 				end
 				check(string.format("кабан: урон при касании (до морды не больше %.1f), отбрасывает вперёд", worst), worst < 1 and back == 0)
+			end
+			do -- вылетел за край на разбеге: задетый у самого края получает урон, потом кабан возвращается домой
+				local b = beast("Boar")
+				local at, count, side = os.clock() + 5, 0, 0
+				local start = b.root.Position
+				local edge = { { player = "a", root = { Position = Vector3.new(13, 113, 1502), AssemblyLinearVelocity = Vector3.zero } } }
+				local reply = { broadcast = function() end, damageHero = function(_, _, _, from)
+					count += 1
+					local d = edge[1].root.Position - from
+					side = math.abs(d.X * b.dashDir.Z - d.Z * b.dashDir.X)
+					return "hit"
+				end }
+				M.think(b, at, { hero("a", 13) }, reply)
+				b.home, b.center, b.leash = start, start, 4
+				at = b.windupUntil + 0.01
+				M.think(b, at, edge, reply)
+				for _ = 1, 2 do
+					at += 0.1
+					b.root.CFrame = b.root.CFrame + b.dashDir * 5.5
+					M.think(b, at, edge, reply)
+				end
+				local stopped = b.shove == nil
+				for _ = 1, 4 do
+					at += 0.1
+					M.think(b, at, edge, reply)
+				end
+				check("кабан у края Арены: задел один раз, отбросил ровно вперёд, вернулся домой",
+					count == 1 and side < 0.01 and stopped and b.dashUntil == nil and ((b.root.Position - start) * Vector3.new(1, 0, 1)).Magnitude < 0.1)
+				M.destroy(b)
 			end
 			do -- увернулся на разбеге: кабан оглушён надолго, как при промахе
 				local function dash(answer)
@@ -6886,6 +6952,27 @@ if SCENARIO == "ui" then
 				rawset(social, "CanSendGameInviteAsync", keep)
 				invite.Text = was
 			end
+			-- «Мой замок» закрывает «Друзей», а начало матча — и окно, и приглашение (отчёт dot 304)
+			do
+				RS.HomeBaseRemotes.Request.OnClientEvent:__fire({ popup = { kind = "picker" } })
+				if shown(panel) then
+					bad("«Друзья» остались поверх «Моего замка»")
+				end
+				find("BattleUI", "LobbyFriendsButton").MouseButton1Click:__fire()
+				if not shown(panel) then
+					bad("«Друзья» не открылись поверх «Моего замка»")
+				end
+				battle.Lobby.OnClientEvent:__fire({ status = "idle", online = 2, waiting = {}, invites = { { player = other, name = "Вика", userId = 3 } } })
+				local side = localPlayer:GetAttribute("MatchSide")
+				localPlayer:SetAttribute("MatchSide", 1)
+				if shown(panel) or shown(popup) then
+					bad("«Друзья» или приглашение в группу остались в матче")
+				end
+				localPlayer:SetAttribute("MatchSide", side)
+				if not shown(popup) then
+					bad("приглашение в группу не вернулось")
+				end
+			end
 			find("FriendsUI", "Close").Activated:__fire()
 			-- не лидер: лидер выбрал режим — панель «Готов» открывается сама
 			battle.Lobby.OnClientEvent:__fire({ status = "idle", online = 2, waiting = {},
@@ -7089,6 +7176,27 @@ if SCENARIO == "ui" then
 		game:GetService("ProximityPromptService").PromptTriggered:__fire({ Name = "MerchantShop" }, localPlayer)
 		if not pg.LobbyShop.Enabled then
 			bad("кнопка у прилавка не открыла лавку")
+		end
+		-- Арена: лавка огра закрывается на платформе, в бою и при выходе; зов в замок виден над лавкой и ждёт конца боя
+		do
+			RS.HomeBaseRemotes.Request.OnClientEvent:__fire({ popup = { kind = "invite", from = 7, name = "Вика" } })
+			local ask = find("HomeAsk", "Ask")
+			if not shown(ask) or pg.HomeAsk.DisplayOrder <= pg.LobbyShop.DisplayOrder then
+				bad("приглашение в замок скрыто под лавкой")
+			end
+			inside(ask, "приглашение в замок")
+			for _, busy in ipairs({ "pad", "run" }) do
+				localPlayer:SetAttribute("TrialBusy", busy)
+				if pg.LobbyShop.Enabled then
+					bad("лавка огра осталась открытой: " .. busy)
+				end
+				if pg.HomeAsk.Enabled ~= (busy == "pad") then
+					bad("приглашение в замок на Арене: " .. busy)
+				end
+				localPlayer:SetAttribute("TrialBusy", nil)
+				game:GetService("ProximityPromptService").PromptTriggered:__fire({ Name = "MerchantShop" }, localPlayer)
+			end
+			ask.Visible = false
 		end
 		inside(find("LobbyShop", "Window"), "окно лавки гоблина")
 		inside(find("LobbyShop", "Close"), "закрытие лавки гоблина")
@@ -8410,13 +8518,32 @@ if SCENARIO == "ui" then
 			local boss = Instance.new("Frame") -- место строки вожака (CreepBars): рисует её creeps.luau
 			boss.Name, boss.Parent = "BossPlace", pg.BattleMap
 			Fit.setSlot("boss", 41)
-			local from = os.clock()
-			while os.clock() - from < 0.5 do -- лагеря подсказка проверяет раз в полсекунды
-			end
-			for _ = 1, 3 do
-				rs.RenderStepped:__fire(1 / 30)
-			end
 			local hint = find("TutorialUI", "CampHint")
+			local real, shift = os, 0
+			os = setmetatable({ clock = function() return real.clock() + shift end }, { __index = real })
+			local function pass(sec) -- прошло sec секунд
+				for _ = 1, sec * 2 do
+					shift += 0.5
+					rs.RenderStepped:__fire(0.5)
+				end
+			end
+			-- окно поверх (большая карта): подсказка его ждёт и время не тратит, ни до показа, ни во время
+			local map = pg.BattleMapBig
+			local function window(sec)
+				map.Enabled = true
+				pass(sec)
+				if shown(hint) then
+					bad("подсказка лагеря поверх открытого окна")
+				end
+				map.Enabled = false
+				pass(1)
+			end
+			window(20)
+			if not shown(hint) then
+				bad("подсказка лагеря пропала, пока было открыто окно")
+			end
+			pass(3)
+			window(20)
 			if not shown(hint) then
 				bad("подсказка лагеря не появилась")
 			else
@@ -8579,6 +8706,25 @@ if SCENARIO == "ui" then
 			votes = 1 -- карточку нажали в последний миг: окно уже закрылось, но решение принял игрок
 			say("battle", nil, { level = 2, power = 1, treasury = 0, nextPrice = 60 })
 			step("finish", false)
+			do -- «Подсказки закончены» ждёт закрытия окна и потом гаснет сама
+				local real, shift = os, 0
+				os = setmetatable({ clock = function() return real.clock() + shift end }, { __index = real })
+				local map = localPlayer.PlayerGui.BattleMapBig
+				map.Enabled = true
+				for _ = 1, 40 do
+					shift += 0.5
+					rs.RenderStepped:__fire(0.5)
+				end
+				map.Enabled = false
+				step("finish", false)
+				for _ = 1, 2 * T.FINISH_TIME + 2 do
+					shift += 0.5
+					rs.RenderStepped:__fire(0.5)
+				end
+				if shown(find("TutorialUI", touch and "TutorialStrip" or "TutorialCard")) then
+					bad("«Подсказки закончены» не погасла")
+				end
+			end
 			for id in pairs(T.STEPS) do
 				assert(seen[id], "ui: шаг урока «" .. id .. "» не проверен")
 			end
@@ -9149,6 +9295,10 @@ if SCENARIO == "ui" then
 			find("ShopUI", "Close").MouseButton1Click:__fire()
 			if not shown(pick) then
 				bad("лавку закрыли, а окно первой способности не открылось")
+			end
+			game:GetService("ProximityPromptService").PromptTriggered:__fire(prompt, localPlayer)
+			if shown(shop) then
+				bad("лавка открылась поверх выбора способности")
 			end
 			for n, v in pairs(keep) do
 				localPlayer:SetAttribute(n, v)

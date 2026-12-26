@@ -351,6 +351,12 @@ ProximityPromptService.PromptTriggered:Connect(function(prompt, who)
 		close()
 		return
 	end
+	-- открыт выбор способности: сначала он, лавка легла бы поверх карточек (отчёт dot 303)
+	local modal = gui.Parent and gui.Parent:FindFirstChild("SkillsModal")
+	local pick = modal and modal:FindFirstChild("Upgrade")
+	if pick and pick.Visible then
+		return
+	end
 	openSide, openPrompt = prompt:GetAttribute("Side"), prompt
 	title.Text = "Лавка гоблина"
 	lockUntil = 0
