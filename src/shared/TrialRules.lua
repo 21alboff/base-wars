@@ -192,7 +192,7 @@ TrialRules.Monsters = {
 		windups = { saw = 0.92, steam = 0.92, hammer = 1.29, ladle = 1.13 } },
 	Minotaur = { name = "Минотавр", look = "minotaur", hp = 1800, damage = 28, cooldown = 1.6, speed = 12, weight = 0.9, scale = 1,
 		behavior = "minotaur", knock = "strong", dashSpeed = 46, chargeMult = 1.25, slamMult = 1.1,
-		windups = { charge = 1.5, sweep = 1.1, slam = 1.33 } },
+		windups = { charge = 1.5, sweep = 1.5, slam = 1.33 } },
 	-- Server.Trials.City, числа зон в CityRules
 	City = { name = "Ходячий город", look = "city", hp = 1900, damage = 28, cooldown = 1.4, speed = 8, weight = 0.95, scale = 1,
 		behavior = "city", knock = "medium", stunnedMult = 1.5, punchMult = 1.2, waveMult = 0.7, beamMult = 0.9, rocketMult = 0.75, landMult = 1.2,

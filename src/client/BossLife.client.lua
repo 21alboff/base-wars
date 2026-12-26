@@ -72,7 +72,7 @@ local function choose(st, srv)
 	local move = style.moves[model:GetAttribute("Move")]
 	if move and wAt then
 		-- замах сервера может быть короче клипа (ярость): клип подгоняется, удар всегда приходится на свой кадр
-		return move.clip, math.min(1, (srv - wAt) / (attr(model, "WindupLen") or 1)) * move.strike, 0.14
+		return move.clip, Clips.windup(srv - wAt, attr(model, "WindupLen") or 1, move.strike), 0.14
 	end
 	local dash = attr(model, "DashUntil") or 0
 	if srv < dash then
