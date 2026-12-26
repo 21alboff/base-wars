@@ -5,9 +5,9 @@
 local Shapes, HDModels, Config = require("CreepShapes"), require("HDModels"), require("Config")
 local Fx, Show, Zone, P, Punch = require("StrikeFx"), require("SkillShow"), require("ZoneShow"), require("SkillPoses"), require("HitPunch")
 local FPS = 30
-local giantView = (LOOK == "Creep_Golem" or LOOK == "Creep_Troll") and 4.4 or nil
+local giantView = (LOOK == "Creep_ForestGolem" or LOOK == "Creep_Troll") and 4.4 or nil
 local V3 = Vector3.new
-local KIND = ({ Creep_Wolf = "Wolf", Creep_WolfLeader = "WolfLeader", Creep_Boar = "Boar", Creep_Golem = "Golem", Creep_Troll = "Troll" })[LOOK]
+local KIND = ({ Creep_Wolf = "Wolf", Creep_WolfLeader = "WolfLeader", Creep_Boar = "Boar", Creep_ForestGolem = "Golem", Creep_Troll = "Troll" })[LOOK]
 local spec = Config.Creeps[KIND]
 spec.scale = require("TrialRules").Monsters[KIND].scale -- рост как на Арене
 Fx.setGround(function()
@@ -158,7 +158,7 @@ end
 -- кости подробной модели: у зверя спина, колени, стопы, пасть (BeastPose), у великана локти, пальцы, лицо (GiantPose)
 local bones, above = {}, {}
 do
-	local sk = require("GiantPose").skeleton(string.lower(KIND)) or require("BeastPose").skeleton(KIND == "Boar")
+	local sk = require("GiantPose").skeleton(KIND == "Golem" and "forest" or string.lower(KIND)) or require("BeastPose").skeleton(KIND == "Boar")
 	above = sk.up
 	for name, at in pairs(sk.at) do
 		local b = Instance.new("Bone")

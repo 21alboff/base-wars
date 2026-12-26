@@ -528,4 +528,5 @@ return {
 	["Weapon_Staff"] = { id = 126405473482178 },
 	["Weapon_Staff_Facet"] = { id = 110720720116315 },
 	["Weapon_Staff_Gem"] = { id = 87102567504844 },
+	["Creep_ForestGolem"] = { id = 122341845936684 },
 }

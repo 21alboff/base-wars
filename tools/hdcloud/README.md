@@ -80,6 +80,19 @@ python3 tools/hdcloud/hdcloud.py upload tools/hdcloud/units-rig.json --out out-r
 
 Шаг и галоп кабана — клипы художника Quaternius (Ultimate Animated Animals, CC0), переведённые `beast_clips.py` в `src/client/BeastClips.lua`. Вся пачка в 2K лепится 6 минут, для примерки хватает `--size 512`. После правки формы загружайте модель заново вместе с `CreepShapes.lua`.
 
+### Голем лагерей: модель Tripo (golem_rig.py, golem_motion.py)
+
+В лагерях и заставке матча стоит `Creep_ForestGolem` (лесной страж из Tripo). Босс Арены остаётся с лепной моделью `Creep_Golem`.
+Файлы — в `/mnt/project-files/tripo/golem-lagerya`, исходник — `/mnt/project-files/tripo/ishodniki/tripo_camp_golem.glb`.
+
+    python3 tools/hdcloud/golem_rig.py tripo_camp_golem.glb --out ПАПКА                       # рот, скелет, веса, строка в CreepShapes.lua
+    python3 tools/hdcloud/hdcloud.py upload tools/hdcloud/creeps.json --out ПАПКА --only Creep_ForestGolem
+    python3 tools/hdcloud/golem_motion.py export golem.blend                                  # движения из Blender в ForestClips.lua
+
+Сервер помечает голема лагеря атрибутом `Forest`, по нему `CreepLife` отдаёт движения в `ForestPose.lua`. Замах броска подогнан под
+полёт валуна (`StrikeFx.boulder`: последние 0,38 с). Вернуть прежнего: в `buildGiant` (`Heroes/Creeps.lua`) убрать атрибут и
+поставить `Creep_Golem`, то же имя — в `MatchIntroRules.lua`.
+
 ### Волк и вожак: модель Tripo (wolf_rig.py)
 
 В игре стоят не лепные волки, а модель из Tripo: `wolf_rig.py` ровняет ей стойку, ставит скелет и веса, красит вожака и
