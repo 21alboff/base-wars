@@ -2,7 +2,7 @@
 -- Бой огра-щёголя (решение ilias 25.12.2026): числа приёмов и выбор следующего, без графики и без Roblox.
 -- Ведёт бой Server/OgreFight, один и тот же в лагерях и на Арене; тест и баланс — tests/ogre.luau.
 --
---   hit    — автоатака тростью наотмашь между приёмами;
+--   hit    — автоатака тростью наотмашь между приёмами: бьёт только перед собой, замах 1 с, от него успевают отойти;
 --   smash  — замах тростью сверху по тому, кто совсем близко: самый сильный, отбрасывает от середины удара. Редкий;
 --   spin   — мах тростью вокруг себя: сразу, без замаха, слабее. Предупреждение — ритм: он бывает не чаще cooldown
 --            и только если герой уже постоял рядом;
@@ -15,13 +15,13 @@
 local Ogre = {}
 
 Ogre.Moves = {
-	hit = { mult = 1, windup = 0.7, reach = 7.5, rest = 0.95 }, -- rest — столько доигрывает удар, потом снова ходит
-	punch = { mult = 0.7, windup = 0.7, reach = 7, rest = 0.85 },
-	smash = { mult = 2.2, windup = 1.15, rest = 1.35, cooldown = 11, first = 4, from = 6.5, ahead = 6, radius = 5, heavy = true },
-	spin = { mult = 0.75, radius = 9, rest = 1.05, cooldown = 8, first = 3.5, near = 1.2 },
-	grab = { mult = 0.55, windup = 0.85, reach = 7, cos = 0.35, rest = 0.85, cooldown = 16, first = 7, near = 2.5, heavy = true,
-		catch = 0.4, bite = 0.8, teeth = 0.4, bites = 4, taps = 8, tapGap = 0.07, allies = 2, drop = 1.15 },
-	throw = { mult = 1.1, windup = 0.95, rest = 0.95, cooldown = 9, first = 2, from = 12, far = 36, radius = 4, leave = 0.06, speed = 45,
+	hit = { mult = 1, windup = 1, reach = 7.5, cos = 0.35, rest = 0.95 }, -- rest — столько доигрывает удар, потом снова ходит; cos — насколько в стороне от взгляда ещё достаёт
+	punch = { mult = 0.7, windup = 1.1, reach = 7, cos = 0.35, rest = 0.85 },
+	smash = { mult = 2.1, windup = 1.15, rest = 1.35, cooldown = 11, first = 4, from = 6.5, ahead = 6, radius = 5, heavy = true },
+	spin = { mult = 0.6, radius = 9, rest = 1.05, cooldown = 10, first = 3.5, near = 1.2 },
+	grab = { mult = 0.5, windup = 1.25, reach = 7, cos = 0.35, rest = 0.85, cooldown = 16, first = 7, near = 2.5, heavy = true,
+		catch = 0.4, bite = 0.8, teeth = 0.4, bites = 4, taps = 5, tapGap = 0.07, allies = 2, drop = 1.15 },
+	throw = { mult = 1, windup = 1.15, rest = 0.95, cooldown = 9, first = 2, from = 12, far = 36, radius = 4, leave = 0.06, speed = 45,
 		lead = 0.35, stay = 4, catch = 0.8, back = 0.3 },
 }
 Ogre.HEAVY_GAP, Ogre.LIGHT = 5, 2

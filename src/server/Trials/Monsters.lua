@@ -1145,6 +1145,11 @@ function ogreFight(m)
 			telegraphPart(m, Vector3.new(0.2, radius * 2, radius * 2),
 				CFrame.new(at.X, m.floorY + 0.15, at.Z) * CFrame.Angles(0, 0, math.rad(90)), Enum.PartType.Cylinder)
 		end,
+		take = function()
+			local circle = m.telegraph
+			m.telegraph = nil
+			return circle
+		end,
 		unmark = function()
 			clearTelegraph(m)
 		end,

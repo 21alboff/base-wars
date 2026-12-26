@@ -46,10 +46,29 @@ make("UICorner", { CornerRadius = UDim.new(0.5, 0) }, track)
 local fill = make("Frame", { Name = "Fill", Size = UDim2.fromScale(0, 1), BackgroundColor3 = GOLD }, track)
 make("UICorner", { CornerRadius = UDim.new(0.5, 0) }, fill)
 
+-- полоска поделена на столько частей, сколько нужно нажатий: видно, что каждое засчитано
+local function divide(parts)
+	for _, d in ipairs(track:GetChildren()) do
+		if d.Name == "Split" then
+			d:Destroy()
+		end
+	end
+	for i = 1, parts - 1 do
+		make("Frame", {
+			Name = "Split", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(i / parts, 0), Size = UDim2.new(0, 3, 1, 0),
+			BackgroundColor3 = PURPLE, BorderSizePixel = 0, ZIndex = 3,
+		}, track)
+	end
+end
+
 local need, sent, bump = nil, 0, 0
 
 local function refresh()
-	need = player:GetAttribute("Held")
+	local now = player:GetAttribute("Held")
+	if now and now ~= need then
+		divide(now)
+	end
+	need = now
 	gui.Enabled = need ~= nil
 	if not need then
 		sent = 0

@@ -158,7 +158,7 @@ TrialRules.Monsters = {
 		speed = 9, weight = 0.9, scale = 1, behavior = "slam", radius = 10, exposed = 2.2, exposedMult = 2,
 		knock = "medium" },
 	-- огр-щёголь (решение ilias 25.12.2026): приёмы и их урон в долях damage — Shared/OgreRules
-	Troll = { name = "Стив", look = "ogre", hp = 1500, damage = 16, cooldown = 2.2, windup = 0.7, range = 7,
+	Troll = { name = "Стив", look = "ogre", hp = 1500, damage = 16, cooldown = 2.2, windup = 1, range = 7,
 		speed = 13, weight = 0.7, scale = 1, behavior = "melee", knock = "medium", regen = 0.03, regenDelay = 3 },
 	TrollKing = { name = "Король троллей", look = "troll", hp = 2000, damage = 20, cooldown = 2.1, windup = 0.7, range = 7,
 		speed = 14, weight = 0.8, scale = 1, behavior = "melee", knock = "medium", regen = 0.015, regenDelay = 3,
