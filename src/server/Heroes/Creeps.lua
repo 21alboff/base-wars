@@ -1051,6 +1051,11 @@ function ogreFight(c)
 			c.telegraph = telegraphPart(Vector3.new(0.2, radius * 2, radius * 2),
 				CFrame.new(at.X, y, at.Z) * CFrame.Angles(0, 0, math.rad(90)), Enum.PartType.Cylinder, windup)
 		end,
+		take = function()
+			local circle = c.telegraph
+			c.telegraph = nil
+			return circle
+		end,
 		unmark = function()
 			clearTelegraph(c)
 		end,
@@ -1454,7 +1459,7 @@ local function think(c, now, list)
 
 	-- Рёв тролля логова: большой круг, оглушает и лечит стаю
 	local R = CC.levels[camp.level] and CC.levels[camp.level].roar
-	if R and spec.regen and not (c.ogre and c.ogre:busy()) then
+	if R and spec.regen and not (c.ogre and (c.ogre:busy() or c.ogre:throwing())) then
 		c.nextRoar = c.nextRoar or (now + R.first)
 		if now >= c.nextRoar then
 			c.nextRoar = now + R.every

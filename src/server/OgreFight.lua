@@ -6,13 +6,15 @@
 -- host — чем существо отличается в лагере и на Арене:
 --   model, root, hum
 --   hit(герой, доля урона, { knock, from, stun }) → попал ли
---   mark(центр, радиус, секунд) — красный круг на земле; unmark() — убрать его и подсветку замаха; warn(да) — подсветка замаха
+--   mark(центр, радиус, секунд) — красный круг на земле; unmark() — убрать его и подсветку замаха;
+--   take() — отдать круг: дальше он живёт сам по себе, круг хохота или оглушение его не сотрут; warn(да) — подсветка замаха
 --   onGround(root) → стоит ли герой на земле, а не на стене; say(место, подпись) — удар видят и слышат игроки
 --   rage() → множитель пауз
 -- Клиенту (CreepLife, OgrePose) приём называют атрибуты: Act — движение, ActAt — когда началось (время сервера),
 -- ActLen — за сколько его сыграть (у замаха). CaneAt, CaneLen, CaneTo — трость летит; CaneBack — вернулась в руку.
 -- HeldId — кого держит.
 
+local Debris = game:GetService("Debris")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Rules = require(Shared:WaitForChild("OgreRules"))
@@ -176,11 +178,27 @@ function Ogre:hurl(now)
 	local t, act = Moves.throw, self.act
 	local len = math.max(0.3, flat(act.to - self.host.root.Position).Magnitude / t.speed)
 	self.brain.cane = false
-	self.cane = { to = act.to, landAt = now + t.leave + len }
+	self.cane = { to = act.to, landAt = now + t.leave + len, mark = self.host.take() }
+	if self.cane.mark then
+		Debris:AddItem(self.cane.mark, t.leave + len + 0.5) -- даже если бой оборвётся, круг не останется на земле
+	end
 	self:show("CaneBack", nil)
 	self:show("CaneTo", act.to)
 	self:show("CaneLen", len)
 	self:show("CaneAt", workspace:GetServerTimeNow() + t.leave)
+end
+
+-- Трость в воздухе: новый круг (хохот на стаю) подождёт, пока она упадёт
+function Ogre:throwing()
+	return self.cane ~= nil and not self.cane.landed
+end
+
+function Ogre:unmarkCane()
+	local mark = self.cane and self.cane.mark
+	if mark then
+		mark:Destroy()
+		self.cane.mark = nil
+	end
 end
 
 function Ogre:flyingCane(now, heroes)
@@ -190,7 +208,7 @@ function Ogre:flyingCane(now, heroes)
 	elseif not c.landed then
 		if now >= c.landAt then
 			c.landed = true
-			self.host.unmark()
+			self:unmarkCane()
 			local late = now > c.landAt + 0.5 -- огр терял цель: круг давно погас, никого не бьём
 			for _, h in ipairs(late and {} or heroes) do
 				if flat(h.root.Position - c.to).Magnitude <= t.radius and self.host.onGround(h.root) then
@@ -258,7 +276,7 @@ function Ogre:strike(now, heroes)
 		host.warn(false)
 		self.act = nil
 		self:show("StrikeAt", workspace:GetServerTimeNow())
-		return -- круг лежит, пока трость не долетит
+		return -- круг лежит, пока трость не долетит (hurl)
 	end
 	self.act = nil
 	host.unmark()
@@ -311,7 +329,7 @@ end
 function Ogre:reset(now)
 	self:stop()
 	if self.cane then
-		self.host.unmark()
+		self:unmarkCane()
 		self.cane = nil
 	end
 	self:show("CaneAt", nil)

@@ -15,13 +15,13 @@
 local Ogre = {}
 
 Ogre.Moves = {
-	hit = { mult = 0.9, windup = 1, reach = 7.5, cos = 0.35, rest = 0.95 }, -- rest — столько доигрывает удар, потом снова ходит; cos — насколько в стороне от взгляда ещё достаёт
-	punch = { mult = 0.65, windup = 0.95, reach = 7, cos = 0.35, rest = 0.85 },
-	smash = { mult = 1.9, windup = 1.15, rest = 1.35, cooldown = 11, first = 4, from = 6.5, ahead = 6, radius = 5, heavy = true },
-	spin = { mult = 0.55, radius = 9, rest = 1.05, cooldown = 10, first = 3.5, near = 1.2 },
-	grab = { mult = 0.45, windup = 1.1, reach = 7, cos = 0.35, rest = 0.85, cooldown = 16, first = 7, near = 2.5, heavy = true,
+	hit = { mult = 1, windup = 1, reach = 7.5, cos = 0.35, rest = 0.95 }, -- rest — столько доигрывает удар, потом снова ходит; cos — насколько в стороне от взгляда ещё достаёт
+	punch = { mult = 0.7, windup = 1.1, reach = 7, cos = 0.35, rest = 0.85 },
+	smash = { mult = 2.1, windup = 1.15, rest = 1.35, cooldown = 11, first = 4, from = 6.5, ahead = 6, radius = 5, heavy = true },
+	spin = { mult = 0.6, radius = 9, rest = 1.05, cooldown = 10, first = 3.5, near = 1.2 },
+	grab = { mult = 0.5, windup = 1.25, reach = 7, cos = 0.35, rest = 0.85, cooldown = 16, first = 7, near = 2.5, heavy = true,
 		catch = 0.4, bite = 0.8, teeth = 0.4, bites = 4, taps = 5, tapGap = 0.07, allies = 2, drop = 1.15 },
-	throw = { mult = 0.95, windup = 0.95, rest = 0.95, cooldown = 9, first = 2, from = 12, far = 36, radius = 4, leave = 0.06, speed = 45,
+	throw = { mult = 1, windup = 1.15, rest = 0.95, cooldown = 9, first = 2, from = 12, far = 36, radius = 4, leave = 0.06, speed = 45,
 		lead = 0.35, stay = 4, catch = 0.8, back = 0.3 },
 }
 Ogre.HEAVY_GAP, Ogre.LIGHT = 5, 2

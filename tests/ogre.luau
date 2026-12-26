@@ -237,6 +237,20 @@ play(3, near(5))
 assert(count("PunchWindup") > 0 and count("HitWindup") + count("SmashWindup") + count("Spin") == 0, "без трости бьёт тростью")
 play(6, near(5))
 assert(ogre.brain.cane and count("Catch") == 1, "трость не вернулась")
+-- пока трость летит, оглушение не стирает её круг, а упала — круга нет
+for _ = 1, 400 do
+	play(0.05, near(16))
+	if ogre:throwing() then
+		break
+	end
+end
+assert(ogre:throwing() and ogre.cane.mark, "трость летит без круга")
+local circle = ogre.cane.mark
+Creeps.stun(model, 0.1)
+assert(circle.Parent, "оглушение стёрло круг летящей трости")
+play(1.5, near(16))
+assert(not ogre:throwing() and not circle.Parent, "трость упала, а круг остался")
+play(8, near(5))
 -- шагает в сторону, как только появился круг
 clear()
 local side, hits = 0, 0
