@@ -102,6 +102,7 @@ src/shared/MinotaurRules.lua      — бой с минотавром: выбор
 src/shared/RobotRules.lua         — бой с медным роботом: выбор приёма, зоны пилы, пара, волны и луж; поведение — src/server/Trials/Robot.lua, лицо, пар и волна у игрока — src/client/RobotFx.lua (проверяет tests/robotfight.py)
 src/shared/GravediggerRules.lua   — бой с могильщиком: выбор приёма, полоса лопаты, веер земли, яма, скелеты; поведение — src/server/Trials/Gravedigger.lua
 src/client/GravediggerFx.lua      — холодный фонарь, свеча, глаза и земля могильщика; ночь на его арене — LightProfiles/ArenaNight
+src/client/NightHero.client.lua     — слабая подсветка бойцов, пока на арене могильщика ночь: свет со стороны камеры, в яме ещё контур
 src/shared/CityRules.lua          — бой с ходячим городом: выбор приёма, круги, кольцо с разрывами, луч маяка, залпы ракет со свободным местом для каждого героя, наводчики; поведение — src/server/Trials/City.lua, окна, купол, ракеты и темнота на выходе — src/client/CityFx.lua, габариты окон, наводчика и ракеты — src/shared/CityShapes.lua (проверяет tests/cityfight.py, движения — tests/bossclips.py)
 src/client/CreepShow.lua          — удары существ лагерей и арены: замах, удар, топот, рев; в показе перед боем камни не летят, только волна и пыль; зовут CreepLife и TrialBoss. Ролик без Studio: python3 tests/preview/attackfilm.py
 src/shared/FxShapes.lua           — запасные формы камней, клыка и кристалла для эффектов; лепит tools/hdcloud/fx_sculpt.py, сам файл не править. Рисунок серпов и пыли: tools/textures/make_slash.py

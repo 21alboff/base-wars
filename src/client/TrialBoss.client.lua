@@ -1300,7 +1300,8 @@ end
 local function stepDark()
 	local rule = run and Rules.Levels[run.level]
 	local dark = rule ~= nil and Bosses.digs(Rules.Monsters[rule.pack[1][1]].look)
-		and (not run.intro or show == nil or (show.t or 0) >= show.time.rumble[1]) or nil
+		and (not run.intro or show == nil or (show.t or 0) >= show.time.rumble[1])
+	dark = dark and (run.intro and "show" or "fight") or nil -- в бою NightHero подсвечивает бойцов, в показе светит только фонарь
 	if player:GetAttribute("ArenaDark") ~= dark then
 		player:SetAttribute("ArenaDark", dark)
 	end

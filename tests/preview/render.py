@@ -171,6 +171,7 @@ MODULES = {
     "TrialRules": "src/shared/TrialRules.lua",
     "TrialBosses": "src/shared/TrialBosses.lua",
     "TrialBoss": "src/client/TrialBoss.client.lua",
+    "NightHero": "src/client/NightHero.client.lua",
     "MatchIntroRules": "src/shared/MatchIntroRules.lua",
     "MatchIntro": "src/server/MatchIntro.lua",
     "MatchIntroClient": "src/client/MatchIntro.client.lua",
