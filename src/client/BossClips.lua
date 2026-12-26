@@ -5,7 +5,7 @@
 --   actor = Clips.actor(look, bones)               bones — TrialBosses.bones(hd, look, туловище, Clips.names(look))
 --   actor:play(слой, имя, секунда, плавность)      звать каждый кадр; сменилось имя — прежняя поза перетекает в новую
 --   actor:play(слой, nil)                          слой отпускает свои кости
---   actor:step(dt)                                 ставит кости
+--   actor:step(dt, правка)                         ставит кости; правка(поза) — необязательная
 --
 -- Слоёв сколько угодно, старший номер важнее: слой 1 — тело, слой 2 — лицо. Клип меняет только те кости, что в нём есть,
 -- поэтому эмоция играет поверх любого удара. actor.also[кость] = CFrame — поворот сверх клипа (голова за героем, пила).
@@ -160,7 +160,7 @@ function Actor:play(layer, name, t, fade)
 	l.t = t
 end
 
-function Actor:step(dt)
+function Actor:step(dt, fix) -- fix(поза) — последняя правка костей перед показом
 	local pose = {}
 	for i = 1, self.top or 0 do
 		local l = self.layers[i]
@@ -179,6 +179,9 @@ function Actor:step(dt)
 				l.last = l.name and self.data.clips[l.name].bones or nil
 			end
 		end
+	end
+	if fix then
+		fix(pose)
 	end
 	self.now = pose
 	for bone, b in pairs(self.bones) do

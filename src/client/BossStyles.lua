@@ -9,6 +9,7 @@
 --   quick — во сколько раз быстрее клипа walk может перебирать ногами, не больше (иначе 1.8)
 --   choose(состояние, время) → имя, секунда, плавность — свои действия босса (взлёт), раньше общих; after(состояние, время, dt) — когда кости
 --   уже стоят: одежда поверх модели; leave() — показ выхода кончился; dieRate — во сколько раз быстрее играть гибель
+--   feet — ступни, которые держит на песке BossFeet: { [кость] = с какой доли клипа walk стоит }
 --   roll — из ворот не идёт, а катится: клип на один оборот; rollPace — сколько стадов за оборот
 
 local Robot = require(script.Parent:WaitForChild("RobotFx"))
@@ -41,6 +42,7 @@ return {
 	robot = {
 		idle = "Idle", walk = "Walk", dash = "Walk", stuck = "Idle", roar = "Rage", sleep = "Sleep",
 		pace = 4.2, runPace = 4.2, shout = 0.75, quick = 2.4, roll = "Roll", rollPace = 25.2,
+		feet = { FootR = 0, FootL = 0.5 },
 		moves = {
 			saw = { clip = "AttackSaw", strike = 0.92 },
 			steam = { clip = "AttackSteam", strike = 0.92 },
