@@ -7,7 +7,7 @@
 --   луч      — маяк ведёт лучом справа налево: бежать по ходу луча или за спину;
 --   взлёт    — на FLY_AT здоровья: в воздухе неуязвим, VOLLEYS залпов ракет по красным кругам. У каждого героя рядом есть
 --              место без кругов. Сбили обоих наводчиков — последнего залпа нет. Потом посадка и перегрев: урон по нему выше;
---   ярость   — с последнего взлёта: купол треснул, замах короче, ракет больше, после топота сразу кулак.
+--   ярость   — с последнего взлёта: купол треснул, отдых короче, ракет больше, после топота сразу кулак.
 -- Углы в градусах от взгляда города, вправо от него — плюс. Секунды клипов — те же, что в BossClipData/city.
 
 local R = {}
@@ -25,7 +25,7 @@ R.WAVE_JUMP = 1.2 -- ноги выше — волна прошла под гер
 R.JUMP_LATE, R.JUMP_LATE_MAX = 0.35, 0.6
 R.GAPS, R.GAP_HALF = 3, 16
 
-R.BEAM_R, R.BEAM_HALF = 36, 3.5
+R.BEAM_R, R.BEAM_W = 36, 2.4 -- длина и ширина полосы на песке: бьёт ровно там, где светит
 R.BEAM_FROM, R.BEAM_TO, R.BEAM_TIME = 70, -70, 2.5
 
 R.TAKEOFF, R.LEAVE = 2, 0.75 -- клип взлёта и когда ноги оторвались
@@ -34,7 +34,7 @@ R.ROCKET_R, R.ROCKET_WARN = 5, 1.6
 R.ROCKETS, R.ROCKETS_FURY, R.ROCKETS_MAX = 8, 11, 15
 R.SAFE_NEAR, R.SAFE_FAR, R.SAFE_R = 7, 12, 2.5 -- свободное место: не дальше и какого радиуса
 R.SHOTS = { 0.32, 0.48, 0.63, 0.78 } -- когда в клипе залпа стреляет каждая труба
-R.LAND, R.LAND_HIT, R.LAND_WARN, R.LAND_R = 1.4, 0.55, 0.9, 9 -- круг посадки виден ещё за LAND_WARN до неё
+R.LAND, R.LAND_HIT, R.LAND_WARN, R.LAND_R = 1.4, 0.55, 1.05, 9 -- круг посадки виден ещё за LAND_WARN до неё, всего 1,6 с
 R.OVERHEAT, R.GETUP = 4, 1.2
 R.UP, R.CLIP_UP = 8, 14 -- на столько стадов взлетает; в клипах из Blender выше, лишнее снимает CityFx
 -- В воздухе отлетает от героя к краю арены: прямо над головой его не видно. К посадке возвращается туда, откуда взлетел
@@ -98,7 +98,7 @@ function R.inBeam(x, z, t0, t1)
 	if t1 < 0 or t0 > R.BEAM_TIME or d > R.BEAM_R + R.TOUCH then
 		return false
 	end
-	local half = R.BEAM_HALF + math.deg(math.atan2(R.TOUCH, math.max(d, 1)))
+	local half = math.deg(math.atan2(R.BEAM_W / 2 + R.TOUCH * 0.3, math.max(d, 1)))
 	local a = angle(x, z)
 	return a <= R.beamAngle(math.clamp(t0, 0, R.BEAM_TIME)) + half and a >= R.beamAngle(math.clamp(t1, 0, R.BEAM_TIME)) - half
 end
@@ -133,7 +133,7 @@ function R.volley(heroes, fury, limit, rand)
 	local count = math.min(R.ROCKETS_MAX, (fury and R.ROCKETS_FURY or R.ROCKETS) + 2 * math.max(0, #heroes - 1))
 	local clear = R.ROCKET_R + R.SAFE_R
 	for _, h in ipairs(heroes) do
-		if away(h[1], h[2], safe, clear - 0.6) and #spots < count then
+		if away(h[1], h[2], safe, clear - 0.6) and away(h[1], h[2], spots, R.ROCKET_R * 0.8) and #spots < count then
 			table.insert(spots, { h[1], h[2] })
 		end
 	end
