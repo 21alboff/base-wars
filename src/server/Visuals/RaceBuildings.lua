@@ -11,6 +11,19 @@ local C, Mat = Kit.C, Kit.Mat
 
 local RaceBuildings = {}
 
+local function rgb(r, g, b)
+	return Color3.fromRGB(r, g, b)
+end
+
+local function glow(part, color, range, brightness)
+	local light = Instance.new("PointLight")
+	light.Color = color
+	light.Range = range
+	light.Brightness = brightness or 1.0
+	light.Parent = part
+	return light
+end
+
 -- HD-здания двора из облака (HDModels.house). height — высота всей модели в стадах: дома в масштабе игрока
 -- (рост около 5, дверь 7–8, этаж 8–10). Если у здания есть room, внутри комната с дверью и мебелью.
 -- Числа rect, door и shift сняты с самих моделей (лучами по мешу, tools/hdcloud/measure.py): где стены, где нарисована
@@ -29,10 +42,21 @@ local HOUSES = {
 		door = "-2,2,7,0.5,5", style = "chapel", furnish = Furnish.kingdomChapel, walls = { Color3.fromRGB(226, 220, 204), "Plaster" } } },
 	Kingdom_Tavern = { height = 27, shift = { 0, -0.4 }, room = { rect = "0.1712,0.8288,0.1862,0.8564", roomHeight = 0.3185,
 		door = "-2,2,7,0.5,5", style = "oakStone", furnish = Furnish.kingdomTavern, walls = { Color3.fromRGB(150, 146, 136), "Stone" } } },
-	Midnight_Lab = { height = 21, shift = { 0, -0.16 }, room = { rect = "0.097,0.906,0.133,0.887", roomHeight = 0.419,
-		door = "-2.1,3.6,8.0,1.07,6.4", style = "lab", furnish = Furnish.lab, walls = { Color3.fromRGB(84, 80, 92), "Stone" } } },
-	Midnight_GeneratorTower = { height = 30 },
-	Midnight_WolfDen = { height = 21 },
+	-- Дети Полуночи: тоже из Blender, tripo/zamki/zdaniya/night.py. Склеп стоит в глубине кладбища, поэтому сдвинут назад
+	Midnight_Lab = { height = 27.72, shift = { -0.11, -0.26 }, room = { rect = "0.0897,0.9222,0.0824,0.9489", roomHeight = 0.3102,
+		door = "-2,2,7,0.5,5", style = "lab", furnish = Furnish.midnightLab, walls = { Color3.fromRGB(104, 98, 114), "Stone" } } },
+	Midnight_GeneratorTower = { height = 29.72, shift = { 0, -0.56 }, solids = { { 9.4, 9.6, 9.4, 0, 0 }, { 2.4, 8, 2.4, -7.6, 3 },
+		{ 2.4, 8, 2.4, 7.6, 3 } }, fill = function(k)
+			glow(HDModels.lightPoint(k, 0, 27.5, 0), rgb(170, 120, 255), 24, 1.4)
+		end },
+	Midnight_WolfDen = { height = 25.24, shift = { 0.29, 0 }, solids = { { 16.4, 8.4, 9.2, 0, 1.6 }, { 5.6, 8.4, 3.2, -5.4, -4.6 },
+		{ 5.6, 8.4, 3.2, 5.4, -4.6 } } },
+	Midnight_Crypt = { height = 16.01, shift = { 0, 4.47 }, solids = { { 9.6, 7.6, 8.6, 0, 5.6 } }, fill = function(k)
+			for _, e in ipairs({ -1, 1 }) do
+				HDModels.decor(k, "Midnight_Gargoyle", e * 4.6, 0, -1.4, 0, 0.7, true)
+			end
+			glow(HDModels.lightPoint(k, 0, 4, 0.2), rgb(140, 255, 120), 10, 0.8)
+		end },
 	Temple_RobotWorkshop = { height = 16 },
 	Temple_StupaBell = { height = 21 },
 	Temple_TeaHouse = { height = 19, shift = { 0, -0.38 }, room = { rect = "0.157,0.845,0.185,0.855", roomHeight = 0.421,
@@ -50,10 +74,6 @@ local HOUSES = {
 -- Строка окна: { x, y, z, ширина, высота, ось стены[, круглое] } в стадах от середины подошвы здания; сняты с моделей.
 local WARM = Color3.fromRGB(255, 186, 96)
 local WINDOWS = {
-	Midnight_Lab = { clear = 0.45, color = Color3.fromRGB(150, 255, 150),
-		{ 0.77, 12.71, -5.10, 1.89, 2.45, "z" }, { 6.35, 4.30, -6.14, 1.16, 2.87, "z" }, { -5.46, 4.30, -6.13, 1.19, 2.87, "z" },
-		{ -8.71, 4.46, 0.23, 1.43, 2.97, "x" }, { 8.76, 4.46, 0.16, 1.43, 2.97, "x" },
-	},
 	Temple_TeaHouse = { clear = 0.5, color = WARM,
 		{ -5.21, 5.13, -6.45, 2.92, 3.71, "z" }, { 6.07, 5.13, -6.46, 1.41, 3.71, "z" }, { -4.92, 5.13, 7.17, 3.35, 3.71, "z" },
 		{ 0.27, 5.13, 7.15, 3.42, 3.71, "z" }, { 5.13, 5.13, 7.16, 3.28, 3.71, "z" }, { -7.85, 5.12, -2.76, 3.93, 3.60, "x" },
@@ -75,19 +95,6 @@ end
 local function hdHouse(k, race, what, w, d, side, rng)
 	local spec = HOUSES[race .. "_" .. what]
 	return spec ~= nil and HDModels.house(k, race, what, spec, w, d, side, rng)
-end
-
-local function rgb(r, g, b)
-	return Color3.fromRGB(r, g, b)
-end
-
-local function glow(part, color, range, brightness)
-	local light = Instance.new("PointLight")
-	light.Color = color
-	light.Range = range
-	light.Brightness = brightness or 1.0
-	light.Parent = part
-	return light
 end
 
 local function smoke(part, color)
@@ -383,19 +390,22 @@ local function graveyard(k, w, d, side, rng)
 		Kit.noShadow(k.box(0.12, 2.2, 0.12, x, G + 1.1, -d / 2 + 1, C.iron, Mat.Metal))
 	end
 	Kit.noShadow(k.box(w - 2, 0.15, 0.15, 0, G + 1.9, -d / 2 + 1, C.iron, Mat.Metal))
-	-- склеп в глубине
-	Kit.solid(k.box(7, 5, 6, 0, G + 2.5, 5.5, C.stone, Mat.Stone))
-	gable(k, 0, G + 5, 5.5, 7.6, 6.6, 2.2, C.roofDark, Mat.Slate, C.stone)
-	for _, x in ipairs({ -2.6, 2.6 }) do
-		k.tube(0.8, 4.6, x, G + 2.3, 2.3, C.stoneLight, Mat.Marble)
+	-- склеп в глубине: из Blender, а пока модель не загрузилась, из деталей
+	local hd = hdHouse(k, "Midnight", "Crypt", w, d, side, rng)
+	if not hd then
+		Kit.solid(k.box(7, 5, 6, 0, G + 2.5, 5.5, C.stone, Mat.Stone))
+		gable(k, 0, G + 5, 5.5, 7.6, 6.6, 2.2, C.roofDark, Mat.Slate, C.stone)
+		for _, x in ipairs({ -2.6, 2.6 }) do
+			k.tube(0.8, 4.6, x, G + 2.3, 2.3, C.stoneLight, Mat.Marble)
+		end
+		k.box(2.6, 3.4, 0.3, 0, G + 1.7, 2.45, C.dark, Mat.Smooth)
+		local eye = Kit.noShadow(k.box(1.2, 0.3, 0.1, 0, G + 4.2, 2.35, C.glow, Mat.Neon))
+		glow(eye, C.glow, 8, 0.7)
 	end
-	k.box(2.6, 3.4, 0.3, 0, G + 1.7, 2.45, C.dark, Mat.Smooth)
-	local eye = Kit.noShadow(k.box(1.2, 0.3, 0.1, 0, G + 4.2, 2.35, C.glow, Mat.Neon))
-	glow(eye, C.glow, 8, 0.7)
 	-- надгробия рядами
 	for row = 0, 2 do
 		for i = -3, 3 do
-			if not (row == 0 and math.abs(i) < 1) then
+			if not (row == 0 and math.abs(i) < 1) and not (hd and row > 0 and math.abs(i) < 3) then
 				grave(k, i * 2.5 + rng:NextNumber(-0.4, 0.4), G, -6 + row * 3.4, rng)
 			end
 		end

@@ -69,6 +69,8 @@ RaceStyles.List = {
 			Rock = Mat.Basalt,
 		},
 		units = RaceMidnight.builders,
+		-- двор обставлен моделями «Midnight_Что», огни зелёные; decorLamp — где у фонарного столба висит фонарь (x, y)
+		shapes = { decor = "Midnight", decorLight = rgb(150, 255, 130), decorLamp = { -1.7, 4.9 } },
 	},
 
 	-- Орден Нефритового Лотоса: светлый камень и красный лак храма, нефритовая черепица, золото, бронза роботов

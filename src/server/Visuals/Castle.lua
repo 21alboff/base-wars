@@ -394,7 +394,7 @@ end
 
 local function decorLight(k, x, y, z, range)
 	local light = Instance.new("PointLight")
-	light.Color = Color3.fromRGB(255, 190, 110)
+	light.Color = Kit.Shape.decorLight or Color3.fromRGB(255, 190, 110)
 	light.Range = range
 	light.Brightness = 1.2
 	light.Parent = HDModels.lightPoint(k, x, y, z)
@@ -402,7 +402,7 @@ local function decorLight(k, x, y, z, range)
 end
 
 local function tent(k, side, rng)
-	if raceDecor(k, side == 2 and "TentRed" or "Tent", 0, 0, 0, 0, 0.8, true) then
+	if side == 2 and raceDecor(k, "TentRed", 0, 0, 0, 0, 0.8, true) or raceDecor(k, "Tent", 0, 0, 0, 0, 0.8, true) then
 		return
 	end
 	local cloth = (rng:NextNumber() < 0.5) and C.cloth or Kit.Team[side]:Lerp(C.cloth, 0.55)
@@ -503,7 +503,7 @@ local function smithy(k)
 	local yard = k.sub(0, 0, 0, 0, 180, 0)
 	if raceDecor(yard, "Forge", 0, 0, 1, 0, 1, true) then
 		decorLight(yard, 0, 3.2, -2.4, 14)
-		raceDecor(yard, "Anvil", 1.6, 0, -4.4, 25, 0.8, true)
+		HDModels.decor(yard, "Kingdom_Anvil", 1.6, 0, -4.4, 25, 0.8, true) -- наковальня у всех рас одна
 		return
 	end
 	for _, p in ipairs({ { -4, -3 }, { 4, -3 }, { -4, 3 }, { 4, 3 } }) do
@@ -551,6 +551,9 @@ local function campfire(k)
 		local fire = Instance.new("Fire")
 		fire.Size = 4
 		fire.Heat = 6
+		if Kit.Shape.decorLight then
+			fire.Color, fire.SecondaryColor = Kit.Shape.decorLight, C.dark
+		end
 		fire.Parent = decorLight(k, 0, 1.4, 0, 18).Parent
 		return
 	end
@@ -790,7 +793,8 @@ function Castle.buildStatic(parent, side, Geo, Config, originOverride)
 	for _, p in ipairs(lamps) do
 		local lamp = yard(p[1], p[2], 0)
 		if raceDecor(lamp, "YardLamp", 0, 0, 0, 0, 0.95) then
-			decorLight(lamp, -1.1, 4.6, 0, 12) -- фонарь висит сбоку от столба
+			local at = Kit.Shape.decorLamp or { -1.1, 4.6 }
+			decorLight(lamp, at[1], at[2], 0, 12) -- фонарь висит сбоку от столба
 			continue
 		end
 		lamp.box(1.2, 0.5, 1.2, 0, 0.25, 0, C.stoneDark, Mat.Stone)

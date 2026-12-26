@@ -3772,6 +3772,8 @@ if SCENARIO == "castledecor" then
 	local SHELLS = {
 		Kingdom = { Tavern = { 20.68, 27, 18.8 }, Chapel = { 15.42, 33.64, 21.16 }, Stable = { 21.4, 14.94, 18.48 },
 			SiegeWorkshop = { 22.06, 19.39, 20.1 }, Garrison = { 28.8, 23, 22 } },
+		Midnight = { Lab = { 18.5, 27.72, 16.62 }, GeneratorTower = { 18, 29.72, 12.43 }, WolfDen = { 20.14, 25.24, 17.24 },
+			Crypt = { 11.5, 16.01, 12.75 }, Garrison = { 30.36, 30.06, 23.15 } },
 	}
 	local store = Instance.new("Folder")
 	store.Name = "HDModels"
@@ -3801,7 +3803,12 @@ if SCENARIO == "castledecor" then
 	for name, size in pairs(HDModels.Decor) do
 		standin(name, size)
 	end
-	standin(race .. "_Citadel", { 33.06, require("Castle").RoofY - 2, 27.1 }) -- комната 23,8 на 19,5
+	-- Цитадель: у Королевства из облака (комната 23,8 на 19,5), у других рас шаблон из файла Studio, атрибуты оттуда
+	local keep = ({ Midnight = { size = { 28, 32.8, 27.7 }, attrs = { DoorArch = "-4.4,4.4,13.5,0.5", RoofAt = 1, RoomRect = "0.2104,0.7875,0.2380,0.7942", Yaw = 0 } } })[race]
+	if keep then
+		assets[race .. "_Citadel"] = keep
+	end
+	standin(race .. "_Citadel", keep and keep.size or { 33.06, require("Castle").RoofY - 2, 27.1 })
 	local holder = Instance.new("Folder")
 	holder.Name = "CastleDecor"
 	holder.Parent = workspace
@@ -3868,7 +3875,8 @@ if SCENARIO == "castledecor" then
 			print(string.format("-- комната %.1f x %.1f, высота %.1f, вещей %d, дверь x %.1f z %.1f", size.X, size.Z, size.Y, #list, at.X, at.Z))
 		end
 	end
-	assert(rooms == 4, "комнат должно быть 4 (два дома, казарма, Цитадель), а их " .. rooms)
+	local expect = ({ Kingdom = 4, Midnight = 3 })[race] -- дома с комнатой, казарма и Цитадель
+	assert(rooms == expect, string.format("комнат должно быть %d, а их %d", expect, rooms))
 
 	local yard, seen = {}, {}
 	local a = Map.CastleApothem - 2.5 -- внутренняя грань стены
@@ -3891,7 +3899,7 @@ if SCENARIO == "castledecor" then
 				-- дома на площадках и казарма
 				for i, q in ipairs(Map.BuildPlots) do
 					local plot = { Vector3.new(q[1] - 11, 0, q[2] - 10), Vector3.new(q[1] + 11, 0, q[2] + 10) }
-					assert(kind:match("Catapult") or deep({ lo, hi }, plot) < 1, string.format("%s стоит на площадке %d", d.Name, i))
+					assert(kind:match("Catapult") or kind:match("Gargoyle") or deep({ lo, hi }, plot) < 1, string.format("%s стоит на площадке %d", d.Name, i))
 				end
 				table.insert(yard, { lo, hi, kind })
 			end
@@ -3903,9 +3911,11 @@ if SCENARIO == "castledecor" then
 	end
 	table.sort(names)
 	print("-- во дворе: " .. table.concat(names, ", "))
-	for _, what in ipairs({ "Tent", "Campfire", "Forge", "Anvil", "Dummy", "Target", "Supplies", "YardLamp", "Catapult" }) do
+	local own = ({ Kingdom = "Catapult", Midnight = "Gargoyle" })[race] -- что ставится прямо на площадках домов
+	for _, what in ipairs({ "Tent", "Campfire", "Forge", "Dummy", "Target", "Supplies", "YardLamp", own }) do
 		assert(seen[race .. "_" .. what], "во дворе не нашлось: " .. what)
 	end
+	assert(seen.Kingdom_Anvil, "у горна нет наковальни")
 	for _, d in ipairs(holder:GetDescendants()) do -- для картинки с настоящими моделями (Blender)
 		if d.Name == "Shell" or d.Name == "HDPart" then
 			local m = d.Parent
