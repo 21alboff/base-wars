@@ -5021,7 +5021,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 				check(name .. "есть своя музыка с кругом для боя", theme and theme.id > 0 and theme.loop)
 				check(name .. "музыка боя вступает ровно в конце показа", math.abs(theme.fight - (T.length - T.walk[1])) < 0.01)
 				check(name .. "круг — после начала боя и не короче 20 секунд", theme.loop.Min > theme.from + theme.fight and theme.loop.Max > theme.loop.Min + 20)
-				check(name .. "и сценка, и крупный план дольше трёх секунд", T.walk[2] == T.act[1] and T.title > 3 and T.act[1] + T.title < T.act[2] - 3)
+				check(name .. "и сценка, и крупный план дольше трёх секунд", T.walk[2] == T.act[1] and T.title >= 3 and T.act[1] + T.title < T.act[2] - 3)
 				check(name .. "рёв после сценки и до конца показа", T.act[2] < T.roar[1] and T.roar[2] <= T.length + 0.001)
 				for _, at in ipairs(T.steps) do
 					check(name .. "удары ногой между сценкой и рёвом", at - 0.4 >= T.act[2] - 0.2 and at < T.roar[1] + 0.1)

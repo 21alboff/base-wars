@@ -188,6 +188,8 @@ MODULES = {
     "CityFx": "src/client/CityFx.lua",
     "BossStyles": "src/client/BossStyles.lua",
     "BossMaze": "src/client/BossMaze.lua",
+    "ThroneShow": "src/client/ThroneShow.lua",
+    "PorterClips": "src/client/PorterClips.lua",
     "BossPuppet": "src/client/BossPuppet.lua",
     "Audio": "src/client/Audio.client.lua",
     "BossSign": "src/client/BossSign.lua",
