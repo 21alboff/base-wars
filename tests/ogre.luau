@@ -143,7 +143,7 @@ print(string.format("стоит вплотную 120 с: ударов %d, зам
 -- прежний тролль: 16, 16, 25,6 урона раз в 2,4 с
 local before = Config.Creeps.Troll.damage * mult * (1 + 1 + 1.6) / 3 / 2.4
 print(string.format("прежний тролль: %.1f/с", before))
-assert(stand < before * 1.5 and stand > before * 0.8, "урон огра далёк от прежнего")
+assert(stand < before * 1.1 and stand > before * 0.55, "урон огра далёк от прежнего")
 
 -- 2. Захват: частые нажатия освобождают раньше, без нажатий огр откусит положенное и отпустит
 local G = Rules.Moves.grab
@@ -173,7 +173,38 @@ while hero:GetAttribute("Held") do
 	assert(__NOW - start < 3, "вырваться не вышло")
 end
 print(string.format("вырвался за %.1f с (5 нажатий в секунду), укусов %d", __NOW - start, #log))
-assert(#log <= 2 and labels.freed == 1 and not root.Anchored, "вырвался неправильно")
+assert(#log <= 1 and labels.freed == 1 and not root.Anchored, "вырвался неправильно")
+-- два нажатия в секунду спасают хотя бы от последнего укуса
+untilHeld()
+clear()
+while hero:GetAttribute("Held") do
+	play(0.5)
+	Fight.tap(hero)
+end
+assert(#log < G.bites, "редкие нажатия ничего не дают: укусов " .. #log)
+-- героя переносят — огр разжимает руки сразу; унесло без спроса — на следующем шаге
+untilHeld()
+Fight.letGo(hero)
+assert(not hero:GetAttribute("Held") and not root.Anchored, "перенос: герой остался в лапах")
+play(2, near(5))
+untilHeld()
+root.CFrame = CFrame.new(home + Vector3.new(0, 0, 300))
+ogre:chew(__NOW) -- прямо шаг сервера: на общей с клиентом заглушке CreepLife вернул бы героя в лапы
+assert(not hero:GetAttribute("Held") and not root.Anchored, "героя унесло, а он закреплён")
+root.CFrame = CFrame.new(body.Position + Vector3.new(0, -2, 5))
+play(4, near(5))
+-- обычный удар: зашёл за спину во время замаха — мимо
+clear()
+play(60, function()
+	local windup = model:GetAttribute("Act") == "HitWindup"
+	return windup and body.Position - body.CFrame.LookVector * 5 - Vector3.new(0, 2, 0) or near(5)()
+end)
+assert(count("Hit") > 3, "огр не бил")
+for _, h in ipairs(log) do
+	for _, a in ipairs(acts) do
+		assert(a.act ~= "Hit" or math.abs(a.t - h.t) > 0.01, "обычный удар достал за спиной")
+	end
+end
 -- оглушили огра — герой свободен
 untilHeld()
 Creeps.stun(model, 1)

@@ -38,6 +38,7 @@ local Monsters = require(script.Monsters)
 
 local Server = script.Parent
 local Heroes = require(Server:WaitForChild("Heroes"))
+local OgreFight = require(Server:WaitForChild("OgreFight"))
 local Profiles = require(Server:WaitForChild("Profiles")) -- сохранение прогресса (этап В1)
 
 local H = Config.Hero
@@ -702,6 +703,7 @@ local function dropFighter(player, reason)
 		return endFight(fight, true)
 	end
 	fight.inside[player] = nil
+	OgreFight.letGo(player) -- Стив не держит выбывшего, даже когда товарищ бьётся дальше
 	if reason ~= "dead" then
 		fight.fought[player] = nil -- ушёл сам: победа группы ему не засчитывается
 	end

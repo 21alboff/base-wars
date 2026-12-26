@@ -993,6 +993,7 @@ function Heroes.teleport(player, cf, stillValid)
 	end
 	local seq = (teleportSeq[player] or 0) + 1
 	teleportSeq[player] = seq
+	OgreFight.letGo(player)
 	if Heroes.onTeleport then
 		Heroes.onTeleport(player) -- сидел за пушкой: сначала встаёт (снимается якорь)
 	end
@@ -1012,6 +1013,7 @@ function Heroes.teleport(player, cf, stillValid)
 		return -- погиб, пока грузился мир: тело остаётся на месте, новый герой появится сам (отчёт dot 158)
 	end
 	if character.Parent and player.Character == character then
+		OgreFight.letGo(player)
 		if Heroes.onTeleport then
 			Heroes.onTeleport(player) -- на случай, если якорь успели поставить за время ожидания
 		end

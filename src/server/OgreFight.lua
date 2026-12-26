@@ -23,6 +23,7 @@ Ogre.__index = Ogre
 
 local held = {} -- [игрок] = бой, в котором его держат
 local HOLD_AT = CFrame.new(0, 0.1, -4.95) * CFrame.Angles(0, math.pi, 0) -- середина героя в осях туловища, лицом к огру
+local AWAY = 15
 
 local function flat(v)
 	return Vector3.new(v.X, 0, v.Z)
@@ -122,6 +123,14 @@ function Ogre.tap(player)
 	end
 end
 
+-- Героя переносят (вышел с Арены, лобби, новый ход) или он выбыл: сначала огр разжимает руки
+function Ogre.letGo(player)
+	local fight = held[player]
+	if fight then
+		fight:release(os.clock(), "done")
+	end
+end
+
 function Ogre.holds(player)
 	return held[player] ~= nil
 end
@@ -140,7 +149,8 @@ end
 function Ogre:chew(now)
 	local g, hold = Moves.grab, self.hold
 	local hum = hold.root.Parent and hold.root.Parent:FindFirstChildOfClass("Humanoid")
-	if not hold.player.Parent or not hum or hum.Health <= 0 then
+	-- героя унесло из рук (перенос): держать некого
+	if not hold.player.Parent or not hum or hum.Health <= 0 or (hold.root.Position - self.host.root.Position).Magnitude > AWAY then
 		self:release(now, "done")
 		return
 	end
@@ -271,10 +281,11 @@ function Ogre:strike(now, heroes)
 	else
 		for _, h in ipairs(heroes) do
 			local d = flat(h.root.Position - pos)
-			if h.player == act.target and d.Magnitude <= m.reach + 1 and host.onGround(h.root) then
+			local ahead = d.Magnitude < 1 or d.Unit:Dot(act.look) >= m.cos -- зашёл за спину — мимо
+			if h.player == act.target and ahead and d.Magnitude <= m.reach + 1 and host.onGround(h.root) then
 				if move ~= "grab" then
 					host.hit(h, m.mult, { knock = "medium" })
-				elseif not held[h.player] and (d.Magnitude < 1 or d.Unit:Dot(act.look) >= m.cos) and host.hit(h, 0.2, { knock = "none" }) then
+				elseif not held[h.player] and not h.player:GetAttribute("Teleporting") and host.hit(h, 0.2, { knock = "none" }) then
 					self:catch(now, h)
 					return
 				end
