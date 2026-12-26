@@ -69,30 +69,21 @@ local HOUSES = {
 	Temple_Pagoda = { height = 29, shift = { 0, 5.4 }, solids = { { 8, 9, 8, 0, 5.4 } } },
 	Temple_TeaHouse = { height = 27.7, room = { rect = "0.1643,0.8357,0.1703,0.8297", roomHeight = 0.3105,
 		door = "-2,2,7,0.5", style = "lacquer", furnish = Furnish.templeTea, walls = { Color3.fromRGB(236, 222, 190), "Plaster" } } },
-	Pirates_Shipyard = { height = 15 },
-	Pirates_Tavern = { height = 22, shift = { 0, -1.2 }, room = { rect = "0.257,0.745,0.294,0.839", roomHeight = 0.373,
-		door = "-4.75,-1.15,6.8,1.48", style = "plank", furnish = Furnish.tavern, walls = { Color3.fromRGB(150, 110, 70), "Planks" } } },
-	Pirates_Treasury = { height = 18, shift = { 0, 0.05 }, room = { rect = "0.279,0.721,0.250,0.742", roomHeight = 0.444,
-		door = "-3.6,3.6,7.5,1.65,4.2", style = "grate", furnish = Furnish.treasury, walls = { Color3.fromRGB(120, 118, 116), "Stone" } } },
-	Pirates_Lighthouse = { height = 28 },
+	-- Вольное Братство: tripo/zamki/zdaniya/brig.py. Верфь открытая: корабль на стапеле, столбы навеса и мачта крана
+	Pirates_Shipyard = { height = 20.75, shift = { 0, -0.64 }, solids = { { 7.4, 8, 12.6, 0, 3.2 }, { 4.4, 8, 8.6, 0, -7.4 },
+		{ 1.2, 12, 1.2, -7.2, 9.4 }, { 1.2, 12, 1.2, 7.2, 9.4 }, { 1.2, 12, 1.2, -7.2, 3.6 }, { 1.2, 12, 1.2, 7.2, 3.6 },
+		{ 1.2, 12, 1.2, -7.2, -2 }, { 1.2, 12, 1.2, 7.2, -2 }, { 0.6, 5, 5.4, -7.2, 6.5 }, { 0.6, 5, 5.4, 7.2, 6.5 },
+		{ 1.2, 12, 1.2, -7.2, -7.4 }, { 2.4, 3, 4.6, 7.1, -7.6 } } },
+	Pirates_Tavern = { height = 34.1, shift = { -0.54, -0.99 }, room = { rect = "0.1797,0.8690,0.2092,0.8830", roomHeight = 0.2639,
+		door = "-2,2,7,0.5,5", style = "plank", furnish = Furnish.pirateTavern, walls = { Color3.fromRGB(176, 158, 128), "Stone" } } },
+	Pirates_Treasury = { height = 27.5, shift = { 0, -1.71 }, room = { rect = "0.1262,0.8738,0.2200,0.9719", roomHeight = 0.3345,
+		door = "-2,2,7,0.5,5", style = "grate", furnish = Furnish.pirateTreasury, walls = { Color3.fromRGB(176, 158, 128), "Stone" } } },
+	Pirates_Lighthouse = { height = 33.8, shift = { -0.47, 0.79 }, solids = { { 8.6, 24, 8.6, 3.2, 2.4 }, { 10.4, 2.4, 10.4, 3.2, 2.4 },
+		{ 7.4, 9, 8.4, -4.6, -1.4 }, { 3.6, 2.4, 2, 2.2, -5.7 }, { 2.4, 2, 2.4, 6.4, -5.2 } }, fill = function(k)
+			HDModels.decor(k, "Pirates_Figurehead", 7.4, 0, -8.6, 0, 0.5, true)
+			glow(HDModels.lightPoint(k, 3.2, 25.8, 2.4), rgb(255, 220, 140), 30, 1.6)
+		end },
 }
-
--- Свет в окнах HD-зданий: окна у них нарисованы на текстуре, поэтому поверх каждого стоит тонкая светящаяся
--- пластинка (Neon, без источников света, телефонам не тяжело). clear — её прозрачность: сквозь неё виден переплёт.
--- Строка окна: { x, y, z, ширина, высота, ось стены[, круглое] } в стадах от середины подошвы здания; сняты с моделей.
-local WARM = Color3.fromRGB(255, 186, 96)
-local WINDOWS = {
-	Pirates_Tavern = { clear = 0.25, color = WARM,
-		{ 0.02, 14.22, -4.97, 1.92, 1.74, "z" }, { 2.45, 10.75, -4.42, 1.13, 1.21, "z" }, { 6.00, 3.28, -4.74, 1.89, 1.96, "z" },
-		{ -8.55, 3.66, 3.41, 1.40, 2.04, "x" },
-	},
-	Pirates_Lighthouse = { clear = 0.15, color = WARM,
-		{ -2.85, 17.71, -2.49, 0.75, 1.45, "z" }, { -2.85, 11.83, -3.01, 0.84, 1.54, "z" }, { 1.75, 9.61, -1.95, 0.98, 1.12, "z" },
-	},
-}
-for name, windows in pairs(WINDOWS) do
-	HOUSES[name].windows = windows
-end
 
 -- Ставит HD-здание «race_what» на площадку; false — шаблона нет, площадка строит старое здание
 local function hdHouse(k, race, what, w, d, side, rng)

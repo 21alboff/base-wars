@@ -1221,6 +1221,24 @@ HDModels.Decor = {
 	Midnight_Throne = { 6, 9, 4.9 },
 	Midnight_WarTable = { 7.1, 3.7, 5.3 },
 	Midnight_YardLamp = { 6.2, 9, 2.4 },
+	Pirates_Bunk = { 8.2, 7.4, 4 },
+	Pirates_Campfire = { 8.1, 3.7, 8.1 },
+	Pirates_Candelabrum = { 4.6, 6.4, 3.5 },
+	Pirates_Counter = { 7.7, 5, 3.9 },
+	Pirates_Dummy = { 4.5, 6.2, 4.5 },
+	Pirates_Figurehead = { 5.9, 8.4, 3.8 },
+	Pirates_Forge = { 8, 8.6, 8.7 },
+	Pirates_Shelf = { 5.3, 6.4, 1.8 },
+	Pirates_Stool = { 2.3, 2.6, 2.4 },
+	Pirates_Stove = { 7.8, 7.4, 7 },
+	Pirates_Supplies = { 6.7, 2.6, 6.6 },
+	Pirates_Table = { 4.4, 3.6, 4.5 },
+	Pirates_Target = { 5.4, 5.9, 5.2 },
+	Pirates_Tent = { 10.5, 8.6, 9.1 },
+	Pirates_Throne = { 7.6, 9, 7.4 },
+	Pirates_WarTable = { 6.9, 4.4, 7.8 },
+	Pirates_YardLamp = { 5.5, 9, 5.1 },
+	Plaza_Treasure = { 7.2, 5.4, 5.4 },
 	Prop_Chest = { 3, 2.2, 2 },
 	Prop_WeaponRack = { 5.4, 6.8, 1.2 },
 	Temple_Bed = { 4.9, 3.5, 5.9 },
@@ -1326,7 +1344,6 @@ HDModels.CloudYaw = 0
 --   shift   — { x, z }: сдвиг габарита модели, чтобы середина стен (а не крыши с навесами) пришлась на центр плиты;
 --   room    — если есть, внутри делается комната с настоящей дверью (HDModels.room). Поля: rect (RoomRect),
 --             roomHeight (RoomHeight), door (DoorArch), furnish (функция мебели из Visuals/Furnish), walls ({ цвет, материал });
---   windows — светящиеся пластинки поверх нарисованных окон (WINDOWS в RaceBuildings);
 --   body    — { ширина, высота, глубина } невидимой коробки, сквозь которую нельзя пройти (у зданий без комнаты);
 --   solids  — вместо body: список коробок { ширина, высота, глубина, x, z } от середины стен (здание с открытым въездом);
 --   fill    — функция (набор Kit от середины стен, сторона): что стоит внутри здания без комнаты.
@@ -1383,6 +1400,16 @@ function HDModels.house(k, race, what, spec, w, d, side, rng)
 		if floor then
 			Kit.solid(floor)
 		end
+		-- невидимый пологий въезд от мостовой до пола: у глубокого дома край плиты и порог сходятся в одну высокую
+		-- ступень, и герой с короткими ногами на ней застревал (часовня)
+		local rect, arch = string.split(room.rect, ","), string.split(room.door, ",")
+		local front = lo.Z + tonumber(rect[3]) * (hi.Z - lo.Z)
+		local run, rise = 3.6, 0.8 -- от -0,5 (низ плиты) до 0,3 (верх пола)
+		local ramp = Kit.solid(Kit.new(house, origin, 1, nil).box(tonumber(arch[2]) - tonumber(arch[1]), 0.2, math.sqrt(run * run + rise * rise),
+			(lo.X + hi.X) / 2 - shift[1], -0.2, front + 0.4 - run / 2, Kit.C.white, Kit.Mat.Smooth, -math.deg(math.atan2(rise, run)), 0, 0))
+		ramp.Name = "DoorRamp"
+		ramp.Transparency = 1
+		ramp.CastShadow = false
 	elseif spec.solids then
 		-- середина стен: центр габарита плюс сдвиг (shift как раз и возвращает стены на середину плиты)
 		local hk = Kit.new(house, origin * CFrame.new(-shift[1], 0, -shift[2]), 1, nil)
@@ -1402,28 +1429,6 @@ function HDModels.house(k, race, what, spec, w, d, side, rng)
 		body.Transparency = 1
 		body.CastShadow = false
 		body.Name = "Body"
-	end
-	-- свет в окнах; лежит внутри HD, чтобы прятаться вместе с оболочкой, когда игрок в доме (Interiors)
-	if spec.windows then
-		local wk = Kit.new(m, origin, 1, nil)
-		local cx, cz = (lo.X + hi.X) / 2, (lo.Z + hi.Z) / 2
-		for _, q in ipairs(spec.windows) do
-			local x, y, z, ww, wh = cx + q[1], lo.Y + q[2], cz + q[3], q[4], q[5]
-			local pane
-			if q[7] then
-				pane = wk.tube(ww, 0.06, x, y, z, spec.windows.color, Kit.Mat.Neon, q[6] == "z" and 90 or 0, 0, q[6] == "x" and 90 or 0)
-			elseif q[6] == "z" then
-				pane = wk.box(ww, wh, 0.06, x, y, z, spec.windows.color, Kit.Mat.Neon)
-			else
-				pane = wk.box(0.06, wh, ww, x, y, z, spec.windows.color, Kit.Mat.Neon)
-			end
-			Kit.noShadow(pane)
-			pane.Name = "WindowGlow"
-			pane.Transparency = spec.windows.clear
-			pane.CanCollide = false
-			pane.CanQuery = false
-			pane.CanTouch = false
-		end
 	end
 	-- флаг команды на углу плиты, слева от входа
 	teamFlag(Kit.new(house, k.origin * CFrame.new(0, 0.5, 0), 1, nil), side, -w / 2 + 1, -d / 2 + 1, 0,
