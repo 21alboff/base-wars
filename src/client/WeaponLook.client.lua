@@ -125,9 +125,8 @@ local function staff()
 end
 
 ------------------------------------------------------------------
--- Модели: части оружия, краска и светящаяся жила на клинке цвета класса. Рукоять, гарда и посох приходят
--- с текстурой, кромка клинка без неё: её цвет меняется с уровнем меча. У кинжала полотно тоже с рисунком
--- (жила на нём нарисована). Кристалл посоха — две сетки: светящиеся и тёмные грани цвета шара.
+-- Модели: части оружия и краска. Рукоять, гарда, посох и полотно клинка приходят с текстурой (жила цвета класса
+-- на полотне нарисована), кромка клинка без неё: её цвет меняется с уровнем меча. Кристалл посоха — две сетки: светящиеся и тёмные грани цвета шара.
 ------------------------------------------------------------------
 local MESHES = {
 	staff = {
@@ -140,9 +139,8 @@ local MESHES = {
 		{ name = "Weapon_Longsword_Guard", paint = { from = "Guard", texture = true } },
 		{ name = "Weapon_Longsword_Grip", paint = { from = "Grip", texture = true } },
 		{ name = "Weapon_Longsword_Edge", paint = { from = "Blade", light = 0.4, bladeMaterial = true, trail = true } },
-		{ name = "Weapon_Longsword_Core", paint = { from = "Blade", dark = 0.4 } },
-		span = { 1.2, 5.2 },
-		vein = { size = Vector3.new(0.05, 2.7, 0.19), offset = CFrame.new(0, 2.75, 0), color = Color3.fromRGB(200, 90, 255) },
+		{ name = "Weapon_Longsword_Core", paint = { from = "Core", texture = true } },
+		span = { 1.6, 5.25 },
 	},
 	dagger = {
 		{ name = "Weapon_Dagger_Guard", paint = { from = "Guard", texture = true } },
@@ -178,9 +176,6 @@ local function meshRecipe(kind)
 		if not found then
 			return nil -- модель пришла раньше своих деталей
 		end
-	end
-	if set.vein then
-		table.insert(list, { shape = B, size = set.vein.size, offset = set.vein.offset, paint = { color = set.vein.color }, material = Enum.Material.Neon })
 	end
 	return list, set.span
 end

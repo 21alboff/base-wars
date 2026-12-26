@@ -222,7 +222,7 @@ function PLAY.craft(w)
 end
 
 -- Осмотреть оружие: модели героев висят перед стойкой и медленно поворачиваются
-local STEEL, DARK_STEEL = Color3.fromRGB(196, 204, 216), Color3.fromRGB(90, 98, 116)
+local STEEL = Color3.fromRGB(196, 204, 216)
 local CRYSTAL = Color3.fromRGB(80, 150, 255)
 local ARMS = {
 	{ name = "Длинный меч", text = "Оружие Повелителя мёртвых. Клинок меняет цвет с уровнем.", middle = 2, parts = { "Longsword_Guard", "Longsword_Grip", "Longsword_Edge", "Longsword_Core" } },
@@ -252,8 +252,6 @@ function PLAY.inspect(w, frame)
 							p.Color, p.Material = STEEL, Enum.Material.Metal
 						elseif string.match(name, "^Staff_") then
 							p.Color, p.Material = CRYSTAL, name == "Staff_Gem" and Enum.Material.Neon or Enum.Material.Glass
-						elseif name == "Longsword_Core" then -- у кинжала полотно с рисунком
-							p.Color, p.Material = DARK_STEEL, Enum.Material.Metal
 						end
 						p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch = true, false, false, false
 						table.insert(shown, { p, p.CFrame })
