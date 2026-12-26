@@ -266,8 +266,18 @@ function Roads.build(parent, Geo, Config)
 			signpost(frame(p.x, p.z, p.yaw), { "a", "b", "c" })
 		end
 	end
+	-- На косогоре подножие фонаря уходило в землю целиком (Studio, ff5cd15): там под ним каменная тумба
 	for _, l in ipairs(Geo.lamps()) do
-		lampPost(frame(l.x, l.z, l.yaw))
+		local low = frame(l.x, l.z, l.yaw)
+		local at = low.point(0, 0, 0)
+		local flat = Kit.new(decor, low.origin + Vector3.new(0, Geo.heightAt(l.x, l.z) - at.Y, 0), 1, nil)
+		local drop = Geo.heightAt(l.x, l.z) + Kit.rise(flat, 0, 0) - at.Y -- на сколько середина выше нижнего края
+		if drop > 0.4 then
+			local foot = Kit.solid(low.box(2.6, drop * 1.5 + 0.6, 2.6, 0, drop * 0.75 - 0.3, 0, C.stoneDark, Mat.Stone))
+			foot.Name = "LampFoot"
+			low = low.sub(0, drop * 1.5, 0)
+		end
+		lampPost(low)
 	end
 
 	-- Походный костёр у точки появления и брошенная телега на центральной дороге

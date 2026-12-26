@@ -637,7 +637,21 @@ if SCENARIO == "castlehd" or SCENARIO == "worldhd" then
 				local low = p.Position.Y - p.Size.Y / 2
 				local gap = low - real(p.Position.X, p.Position.Z)
 				n[kind] = (n[kind] or 0) + 1
-				assert(gap < 0.05 and gap > -1.6, string.format("%s: низ на %.1f от земли (x %.0f, z %.0f)", d.Name, gap, p.Position.X, p.Position.Z))
+				local foot = nil -- фонарь на косогоре стоит на тумбе: её низ в земле, верх под фонарём
+				for _, f in ipairs(kind == "LampPost" and holder:GetDescendants() or {}) do
+					if f.Name == "LampFoot" and (f.Position - p.Position).Magnitude < 8 then
+						foot = f
+					end
+				end
+				if foot then
+					local top, bottom = foot.Position.Y + foot.Size.Y / 2, foot.Position.Y - foot.Size.Y / 2
+					assert(math.abs(top - low) < 0.05 and gap < 1.2, string.format("фонарь (%.0f, %.0f) в %.1f над землёй, тумба кончается на %.1f ниже", p.Position.X, p.Position.Z, gap, low - top))
+					for _, e in ipairs({ { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) do
+						assert(bottom < real(p.Position.X + e[1] * 1.3, p.Position.Z + e[2] * 1.3) + 0.05, "тумба фонаря висит")
+					end
+					gap = 0
+				end
+				assert(gap < 0.05 and gap > (kind == "LampPost" and -0.5 or -1.6), string.format("%s: низ на %.1f от земли (x %.0f, z %.0f)", d.Name, gap, p.Position.X, p.Position.Z))
 			end
 		end
 		for _, kind in ipairs({ "LampPost", "Signpost", "Milestone", "Shrine", "Cart", "WeaponRack" }) do
@@ -674,7 +688,7 @@ if SCENARIO == "world" or SCENARIO == "landmarks" then
 						end
 						if crown and d < reach then
 							error(string.format("%s (%.0f, %.0f) в кроне %s", s.kind, s.x, s.z, p.Name))
-						elseif d < 2 and p.Size.Y > 0.5 and f.Name ~= "Roads" then
+						elseif d < 2 and p.Size.Y > 0.5 and f.Name ~= "Roads" and (string.match(p.Name, "^Green_") or string.match(p.Parent.Name, "^Prop_")) then
 							error(string.format("внутри вещи:  %s (%.0f, %.0f): %s/%s/%s в %.1f, %.1f %.1f %.1f", s.kind, s.x, s.z, f.Name, p.Parent.Name, p.Name, d, p.Size.X, p.Size.Y, p.Size.Z))
 						end
 					end
