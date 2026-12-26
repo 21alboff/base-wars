@@ -524,6 +524,12 @@ local function decor(model)
 		local k = Kit.new(site(model, "Plaza_Bench", at, { 8.5, 5.3, 4.2 }, { shadow = true }), at)
 		Kit.solid(k.box(8.2, 2.4, 2.8, 0, 1.2, -0.4, WOOD, M.Planks))
 		Kit.solid(k.box(8.2, 5, 0.8, 0, 2.5, 1.5, WOOD, M.Planks))
+		if math.abs(e[1]) == 42 then -- между спинкой и стеной узкая щель: прыжком туда попадали и застревали
+			local gap = Kit.solid(k.box(8.2, 16, 3.2, 0, 8, 3.5, WOOD, M.Smooth))
+			gap.Name = "BenchGap"
+			gap.Transparency = 1
+			gap.CastShadow = false
+		end
 	end
 	local at = ring(-70, 60)
 	local k = Kit.new(site(model, "Plaza_Trophy", at, { 6.3, 11, 3.8 }, { shadow = true }), at)

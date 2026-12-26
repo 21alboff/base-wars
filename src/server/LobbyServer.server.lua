@@ -231,7 +231,17 @@ task.spawn(function()
 	while not Visuals.worldBuilt do -- HD-модели загружаются вместе с миром
 		task.wait(0.5)
 	end
-	require(Server.Visuals:WaitForChild("LobbyHD")).apply(castle)
+	local LobbyHD = require(Server.Visuals:WaitForChild("LobbyHD"))
+	local done, all = LobbyHD.apply(castle)
+	task.spawn(function() -- при медленной загрузке часть шаблонов приезжает позже мира: доставляем их следом
+		for _ = 1, 10 do
+			if done >= all then
+				return
+			end
+			task.wait(20)
+			done, all = LobbyHD.apply(castle)
+		end
+	end)
 	pcall(require(Server.Visuals:WaitForChild("LobbyFolk")).share) -- модели жителей площади для клиентов
 	local shop = castle:FindFirstChild("GoblinBank")
 	if not shop then
