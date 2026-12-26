@@ -1073,6 +1073,9 @@ local function showAttack(st, srv, near)
 			return m.Parent ~= nil and (m:GetAttribute("WindupAt") == wAt or (attr(m, "StrikeAt") or 0) > wAt)
 		end
 		c.digs = kind == "boar" and c.move == "charge" and Beast.DIG_AT or nil
+		c.hold = st.forest and function()
+			return Forest.hold(st)
+		end or nil
 		CreepShow.windup(c)
 	end
 	if st.gored ~= dash and dash > 0 and srv >= dash + Beast.GORE_AT then -- кабан добежал и поддевает клыками

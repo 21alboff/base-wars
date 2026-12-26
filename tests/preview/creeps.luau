@@ -191,6 +191,26 @@ end
 run(1)
 if KIND == "Golem" then
 	attack("slam", "slam")
+	do -- валун до самого броска лежит в правом кулаке
+		local Show, hold = require("CreepShow"), nil
+		local windup = Show.windup
+		Show.windup = function(c)
+			hold = c.hold
+			return windup(c)
+		end
+		model:SetAttribute("Move", "throw")
+		model:SetAttribute("WindupLen", 1.3)
+		model:SetAttribute("WindupAt", __NOW)
+		for i = 1, 9 do
+			run(0.1)
+			local fist = moved("HandR") * (B0 * Vector3.new(4.06, -4.4, 0)) -- низ кулака
+			local ball = B0 * model.HumanoidRootPart.CFrame:ToObjectSpace(CFrame.new(hold())).Position
+			assert((ball - fist).Magnitude < 1.8, "валун не в руке: " .. (ball - fist).Magnitude .. " в " .. i / 10 .. " с")
+			assert(i < 5 or ball.Y - B0.Position.Y > 6, "валун не над головой")
+		end
+		Show.windup = windup
+		clear()
+	end
 	attack("throw", "throw")
 	model:SetAttribute("ExposedUntil", __NOW + 1)
 	run(0.8)

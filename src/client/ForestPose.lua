@@ -17,6 +17,8 @@ local FLOOR = -5.4 -- подошва в покое от центра тела
 local SOLE, TOE, HEEL = AT.FootL.Y - FLOOR, 1.15, -1.0 -- высота щиколотки, носок и пятка перед ней: те же, что в golem_motion.py
 local MOVES = { slam = { "SlamWindup", "Slam" }, throw = { "ThrowWindup", "Throw" } }
 local HURT = 0.35
+local RISE = 0.45 -- за столько до конца усталости начинает вставать: к первому шагу кулаки уже подняты
+local PALM = V3(AT.HandR.X, AT.HandR.Y - 3, AT.HandR.Z) -- середина валуна: за концом правого кулака
 
 local Forest = {}
 
@@ -76,7 +78,7 @@ function Forest.pose(st, now, srv, dt, look)
 	end
 	local since = blow.at and srv - blow.at or math.huge
 	local striking = blow.clip ~= nil and since < Clips[blow.clip].len
-	local tired = (time("ExposedUntil") or 0) > srv
+	local tired = (time("ExposedUntil") or 0) - RISE > srv
 	local stunned = (time("StunUntil") or 0) > srv
 
 	-- стойка и шаг
@@ -215,7 +217,13 @@ function Forest.solve(st, body, ground, set)
 		put("Shin" .. lr, a:Inverse() * b)
 		put("Foot" .. lr, b:Inverse() * ankle.Rotation)
 	end
+	st.palm = body * whole.HandR * PALM
 	return body
+end
+
+-- Где в мире валун, который голем держит в правой руке; nil — позы ещё не было
+function Forest.hold(st)
+	return st.palm and st.view * st.palm
 end
 
 return Forest

@@ -1291,6 +1291,11 @@ local function think(c, now, list)
 	if now < c.stunUntil then
 		return
 	end
+	-- Голем раскрылся после удара о землю: опирается на кулаки, не идёт и не бьёт
+	if now < c.exposedUntil then
+		c.hum:MoveTo(pos)
+		return
+	end
 
 	-- Проснуться: герой подошёл к кэмпу
 	if not c.target and not c.returning then
