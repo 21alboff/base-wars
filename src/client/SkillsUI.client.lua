@@ -655,7 +655,7 @@ local function metaOf(slot, sk)
 	end
 	return string.format("%d маны · перезарядка %d с", sk.mana or MANA.cost[slot], Levels.byRank(sk.cooldown, math.max(1, Levels.rank(slot, level()))))
 end
--- Матч для окон прокачки: пока карта строится (ArenaWait), герой ещё на площади и выбирать рано
+-- Матч для окон прокачки: пока карта строится или идёт заставка (ArenaWait), выбирать рано
 local function fighting()
 	return player:GetAttribute("MatchSide") ~= nil and not player:GetAttribute("ArenaWait")
 end

@@ -124,7 +124,7 @@ buildWaitText.TextSize = 16
 buildWaitText.TextWrapped = true
 local function showBuildWait()
 	-- в заставке матча ту же роль играет «Ждём остальных игроков»
-	buildWait.Visible = player:GetAttribute("ArenaWait") == true and workspace:GetAttribute("MatchIntro") == nil
+	buildWait.Visible = player:GetAttribute("ArenaWait") == "build" and workspace:GetAttribute("MatchIntro") == nil
 end
 player:GetAttributeChangedSignal("ArenaWait"):Connect(showBuildWait)
 workspace:GetAttributeChangedSignal("MatchIntro"):Connect(showBuildWait)
