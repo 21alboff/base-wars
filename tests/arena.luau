@@ -108,6 +108,27 @@ Rules.sync(pad, { "Аня", "Боря" }, nobody, 100)
 Rules.sync(pad, { "Аня", "Боря" }, nobody, 100 + Rules.WAIT - Rules.COUNTDOWN)
 check(pad.startAt == 100 + Rules.WAIT and #(Rules.depart(pad, 100 + Rules.WAIT) or {}) == 2, "поехали сами")
 
+-- к кому ведёт подсказка
+do
+	local last = #Trials.Levels
+	local function to(reached, skip, weapon)
+		local best = {}
+		for i = 1, last do
+			best[i] = i <= reached and not skip[i] and 30 or false
+		end
+		return Rules.goal({ weapon = weapon or 10, reached = reached, best = best })
+	end
+	check(to(last, {}) == nil, "всё пройдено: цели нет")
+	local new = to(last, { [7] = true, [8] = true })
+	check(new ~= nil and new.hall == 7 and new.kind == "pad", "король побеждён, новые боссы нет: ведём к ближайшему")
+	check(to(last, { [8] = true }, 1).kind == "dummy", "к новому боссу со слабым оружием: сначала манекен")
+	check(to(last, { [last] = true, [7] = true }).hall == last, "последний открытый ещё не пройден: ведём к нему")
+	check(to(1, { true }).hall == 1, "новичок: первая арка")
+	Trials.Levels[7].soon = true
+	check(to(last, { [7] = true }) == nil, "к ещё не готовому боссу не зовём")
+	Trials.Levels[7].soon = nil
+end
+
 if failed == 0 then
 	print("Арена: все проверки группы пройдены")
 else
