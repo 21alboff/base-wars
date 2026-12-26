@@ -22,6 +22,8 @@ R.TOUCH = 0.9 -- насколько тело героя шире точки
 R.JUMP = 3 -- подпрыгнул выше этого над полом — трещина не задела
 R.FURY_AT = 0.35
 R.SERIES = 3
+R.FURY_WINDUP = 0.8 -- в ярости замах короче, но не короче, чем нужно, чтобы уйти шагом
+R.SHORTEST = { sweep = 1.4, slam = 1.15, charge = 1.2 }
 R.REACH = 27 -- дальше трещины не достают
 R.CHASE = 3 -- столько секунд идёт к далёкому герою, потом снова таран
 R.NEAR, R.FAR = 13, 20 -- ближе — взмах, дальше — таран, между ними удар в пол
@@ -72,6 +74,11 @@ function R.doorSide(i, turn)
 	return (i + turn) % 4
 end
 
+-- Сколько длится замах: seconds — из TrialRules
+function R.windup(move, seconds, fury)
+	return fury and math.min(seconds, math.max(seconds * R.FURY_WINDUP, R.SHORTEST[move])) or seconds
+end
+
 -- Прямоугольники трещин: { середина x, середина z, размер x, размер z } от точки удара
 function R.cracks(turn)
 	local out = {}
@@ -94,6 +101,11 @@ function R.cracks(turn)
 		end
 	end
 	return out
+end
+
+-- Каким рисовать прямоугольник трещины: ровно там, где он бьёт
+function R.shown(c)
+	return c[3] + R.TOUCH, c[4] + R.TOUCH
 end
 
 -- Герой на трещине или под самой секирой; (x, z) — от точки удара, up — высота ног над полом

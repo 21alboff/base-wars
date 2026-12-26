@@ -1,6 +1,6 @@
 -- Полный бой минотавра шагами по 0,1 с. Собирает и запускает tests/minotaurfight.py
 local Minotaur, R = require("Minotaur"), require("MinotaurRules")
-local SPEC = { damage = 30, cooldown = 1.6, speed = 12, dashSpeed = 46, chargeMult = 1.25, slamMult = 1.1, windups = { charge = 1.5, sweep = 1.1, slam = 1.33 } }
+local SPEC = { damage = 30, cooldown = 1.6, speed = 12, dashSpeed = 46, chargeMult = 1.25, slamMult = 1.1, windups = { charge = 1.5, sweep = 1.5, slam = 1.33 } }
 local LEASH, STEP = 45, 0.1
 
 local function check(ok, text)
