@@ -8384,13 +8384,32 @@ if SCENARIO == "ui" then
 			local boss = Instance.new("Frame") -- место строки вожака (CreepBars): рисует её creeps.luau
 			boss.Name, boss.Parent = "BossPlace", pg.BattleMap
 			Fit.setSlot("boss", 41)
-			local from = os.clock()
-			while os.clock() - from < 0.5 do -- лагеря подсказка проверяет раз в полсекунды
-			end
-			for _ = 1, 3 do
-				rs.RenderStepped:__fire(1 / 30)
-			end
 			local hint = find("TutorialUI", "CampHint")
+			local real, shift = os, 0
+			os = setmetatable({ clock = function() return real.clock() + shift end }, { __index = real })
+			local function pass(sec) -- прошло sec секунд
+				for _ = 1, sec * 2 do
+					shift += 0.5
+					rs.RenderStepped:__fire(0.5)
+				end
+			end
+			-- окно поверх (большая карта): подсказка его ждёт и время не тратит, ни до показа, ни во время
+			local map = pg.BattleMapBig
+			local function window(sec)
+				map.Enabled = true
+				pass(sec)
+				if shown(hint) then
+					bad("подсказка лагеря поверх открытого окна")
+				end
+				map.Enabled = false
+				pass(1)
+			end
+			window(20)
+			if not shown(hint) then
+				bad("подсказка лагеря пропала, пока было открыто окно")
+			end
+			pass(3)
+			window(20)
 			if not shown(hint) then
 				bad("подсказка лагеря не появилась")
 			else
@@ -8553,6 +8572,25 @@ if SCENARIO == "ui" then
 			votes = 1 -- карточку нажали в последний миг: окно уже закрылось, но решение принял игрок
 			say("battle", nil, { level = 2, power = 1, treasury = 0, nextPrice = 60 })
 			step("finish", false)
+			do -- «Подсказки закончены» ждёт закрытия окна и потом гаснет сама
+				local real, shift = os, 0
+				os = setmetatable({ clock = function() return real.clock() + shift end }, { __index = real })
+				local map = localPlayer.PlayerGui.BattleMapBig
+				map.Enabled = true
+				for _ = 1, 40 do
+					shift += 0.5
+					rs.RenderStepped:__fire(0.5)
+				end
+				map.Enabled = false
+				step("finish", false)
+				for _ = 1, 2 * T.FINISH_TIME + 2 do
+					shift += 0.5
+					rs.RenderStepped:__fire(0.5)
+				end
+				if shown(find("TutorialUI", touch and "TutorialStrip" or "TutorialCard")) then
+					bad("«Подсказки закончены» не погасла")
+				end
+			end
 			for id in pairs(T.STEPS) do
 				assert(seen[id], "ui: шаг урока «" .. id .. "» не проверен")
 			end
