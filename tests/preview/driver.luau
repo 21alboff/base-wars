@@ -9327,8 +9327,45 @@ if SCENARIO == "ui" then
 			local cx, cz = T.place(Cfg, 1, "camp1")
 			hrp.Position = Vector3.new(cx, 3, cz)
 			step("fight", "camp1")
+			local real, shift = os, 0
+			os = setmetatable({ clock = function() return real.clock() + shift end }, { __index = real })
+			local function pass(sec) -- прошло sec секунд
+				for _ = 1, sec * 2 do
+					shift += 0.5
+					rs.RenderStepped:__fire(0.5)
+				end
+			end
+			if touch and require("UiFit").compact(localPlayer.PlayerGui.BattleUI) then
+				-- подсказка лагеря на 12 секунд встаёт на место полосы: полный текст про удар приходит после неё
+				local creeps = workspace:FindFirstChild("Creeps")
+				if creeps then
+					creeps.Name = "CreepsOld"
+				end
+				local folder, marker = Instance.new("Folder"), Instance.new("Part")
+				folder.Name, folder.Parent = "Creeps", workspace
+				marker.Name, marker.Position = "CampMarker", Vector3.new(cx, 3, cz)
+				marker:SetAttribute("CampKind", "wolves")
+				marker.Parent = folder
+				pass(1)
+				if not shown(find("TutorialUI", "CampHint")) then
+					bad("урок, шаг fight: нет подсказки лагеря")
+				end
+				pass(12)
+				step("fight", "camp1")
+				local _, _, _, high = rect(find("TutorialUI", "TutorialStrip"))
+				if high <= 44 then
+					bad("урок, шаг fight: текст про удар истёк под подсказкой лагеря")
+				end
+				folder:Destroy()
+				if creeps then
+					creeps.Name = "Creeps"
+				end
+			end
 			localPlayer:SetAttribute("XP", 5)
+			step("fight", "camp1") -- убит один волк, золота за лагерь ещё нет
+			localPlayer:SetAttribute("Pocket", 1)
 			step("deposit", "treasury")
+			localPlayer:SetAttribute("Pocket", 0)
 			-- казна выросла, а карман у клиента ещё полный (сообщения пришли в другом порядке): шаг всё равно засчитан
 			localPlayer:SetAttribute("Pocket", 1)
 			say("battle", nil, { level = 1, power = 1, treasury = 20, nextPrice = 30 })
@@ -9364,6 +9401,27 @@ if SCENARIO == "ui" then
 			local choice = { level = 2, timeLeft = 10, options = { { name = "Копейщик" }, { name = "Лучник" } } }
 			say("battle", nil, { level = 1, power = 1, treasury = 30, nextPrice = 30, choice = choice })
 			step("choice", false)
+			-- решение приняли за игрока: урок ждёт следующего, а совет про лес в это время приходит
+			do
+				local matches = fakeProfile.stats.matches
+				fakeProfile.stats.matches = 0
+				RS.ProfileRemotes.Snapshot.OnClientEvent:__fire({ profile = fakeProfile, status = "ok" })
+				say("battle", nil, { level = 2, power = 1, treasury = 0, nextPrice = 60 })
+				local x, z = T.place(Cfg, 1, "camp1")
+				local came = false
+				for _ = 1, 50 do
+					pass(1)
+					came = came or shown(find("TutorialUI", "TutorialPocketBanner")) and pointer.Enabled
+						and math.abs(pointer.Adornee.Position.X - x) < 1 and math.abs(pointer.Adornee.Position.Z - z) < 1
+				end
+				if not came then
+					bad("урок: решение армии пропущено, и ни совета, ни стрелки")
+				end
+				fakeProfile.stats.matches = matches
+				RS.ProfileRemotes.Snapshot.OnClientEvent:__fire({ profile = fakeProfile, status = "ok" })
+				say("battle", nil, { level = 1, power = 1, treasury = 30, nextPrice = 30, choice = choice })
+				step("choice", false)
+			end
 			votes = 1 -- карточку нажали в последний миг: окно уже закрылось, но решение принял игрок
 			say("battle", nil, { level = 2, power = 1, treasury = 0, nextPrice = 60 })
 			step("finish", false)
@@ -9559,6 +9617,8 @@ if SCENARIO == "ui" then
 				end
 			end
 			localPlayer:SetAttribute("XP", (localPlayer:GetAttribute("XP") or 0) + 5)
+			localPlayer:SetAttribute("Pocket", 14)
+			localPlayer:SetAttribute("Pocket", 0)
 			localPlayer:SetAttribute("CD_Q", 1)
 			lesson({ level = 1, power = 1, treasury = 14, nextPrice = 30 })
 			lesson({ level = 2, power = 1, treasury = 0, nextPrice = 60,

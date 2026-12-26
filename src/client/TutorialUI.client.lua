@@ -870,8 +870,10 @@ local function stop()
 	pointer.Adornee = nil
 end
 
+local fought = false -- в этом уроке уже убит хотя бы один зверь
 local function startCoach()
 	active = true
+	fought = false
 	done, dropped = {}, {}
 	finishedShown, skipped = false, false
 	campHintsShown = {}
@@ -915,6 +917,9 @@ player:GetAttributeChangedSignal("Pocket"):Connect(function()
 	local pocket = player:GetAttribute("Pocket") or 0
 	if pocket > lastPocket then
 		lootAt = os.clock()
+		if fought then
+			markDone("fight")
+		end
 		-- удар засчитывает опыт за зверя (ниже): золото в карман дают и башни, это не зачистка лагеря
 		if lastPocket <= 0 then
 			pocketSince = os.clock() -- карман начал наполняться: отсюда считаем, как давно не сдавали
@@ -925,13 +930,17 @@ player:GetAttributeChangedSignal("Pocket"):Connect(function()
 	end
 	lastPocket = pocket
 end)
--- Опыт приходит за каждого убитого зверя: удар засчитан и без полной зачистки лагеря
+-- Опыт приходит за каждого убитого зверя, а золото — только за весь лагерь. «Бейте волков» засчитан, когда после
+-- драки карман пополнился: с пустым карманом к казне не ведём (отчёт dot 335). Порядок двух сообщений любой.
 local lastXp = player:GetAttribute("XP") or 0
 player:GetAttributeChangedSignal("XP"):Connect(function()
 	local xp = player:GetAttribute("XP") or 0
 	if xp > lastXp then
 		markDone("move")
-		markDone("fight")
+		fought = true
+		if (player:GetAttribute("Pocket") or 0) > 0 and os.clock() - lootAt < 1 then
+			markDone("fight")
+		end
 	end
 	lastXp = xp
 end)
@@ -1269,12 +1278,16 @@ RunService.RenderStepped:Connect(function()
 	card.Visible = wantCard and current ~= nil and not covered and textDrawn(bodyText, shownAt)
 	local s = current and T.STEPS[current]
 	local stripLife = (s and s.button) and 20 or STRIP_TIME
+	-- на телефоне подсказка лагеря встаёт на место полосы: срок полосы в это время стоит
+	local yields = UiFitTop.compact(gui) and now < hintUntil and not hintHidden
+	if yields and not stripDismissed then
+		stripSince = math.min(stripSince + dt, now)
+	end
 	local open = not stripDismissed and now - stripSince < stripLife
 	if open ~= stripOpen then
 		drawStrip(open)
 	end
-	strip.Visible = wantStrip and current ~= nil and not covered and textDrawn(stripText, stripSince)
-		and not (UiFitTop.compact(gui) and now < hintUntil and not hintHidden) -- на телефоне подсказка лагеря встаёт на место полосы
+	strip.Visible = wantStrip and current ~= nil and not covered and textDrawn(stripText, stripSince) and not yields
 	if strip.Visible then
 		local sx, sy = phoneStrip()
 		strip.Position = UDim2.fromOffset(sx, sy)
@@ -1288,8 +1301,8 @@ RunService.RenderStepped:Connect(function()
 		local a = state.army
 		nudge = T.pocketNudge(player:GetAttribute("Pocket") or 0, a.treasury, a.nextPrice, now - pocketSince)
 	end
-	-- Советы первых боёв: урок уже молчит, окон поверх нет, строка вожака не занимает место полосы
-	local advice = tipFrame(now, inMatch() and not active and not choosing and not skillWindowOpen() and state ~= nil
+	-- Советы первых боёв: уроку нечего показать (закончен или ждёт следующего решения армии), окон поверх нет, строка вожака не занимает место полосы
+	local advice = tipFrame(now, inMatch() and current == nil and not choosing and not skillWindowOpen() and state ~= nil
 		and state.phase ~= "ended" and state.army ~= nil and not state.army.choice and player:GetAttribute("Depositing") == nil
 		and not (UiFitTop.compact(gui) and UiFitTop.slotShown("boss")), nudge ~= nil)
 	nudge = advice or nudge
