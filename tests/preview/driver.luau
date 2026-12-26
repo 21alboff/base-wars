@@ -6700,7 +6700,7 @@ if SCENARIO == "lobbyfolk" then
 		local stop = find("Folk_Miller")
 		step(3)
 		assert((find("Folk_Miller") - stop).Magnitude < 1.5, "мельник идёт сквозь игрока")
-		step(6)
+		step(18) -- с запасом: рядом может быть остановка, где он стоит до 9 секунд
 		assert((find("Folk_Miller") - stop).Magnitude > 2, "мельник застрял")
 		-- собака подбегает к гостю
 		root.CFrame = CFrame.new(C + find("Folk_Dog") + Vector3.new(5, 3, 0))
