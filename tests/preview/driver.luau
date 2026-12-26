@@ -8839,7 +8839,7 @@ if SCENARIO == "ui" then
 				if shown(plate) then
 					bad("надпись про стройку видна в лобби")
 				end
-				localPlayer:SetAttribute("ArenaWait", "build")
+				localPlayer:SetAttribute("ArenaWait", true)
 				localPlayer:SetAttribute("MatchSide", 1)
 				if not shown(plate) then
 					bad("карта строится, а надписи нет")
@@ -8852,14 +8852,37 @@ if SCENARIO == "ui" then
 				for _, name in ipairs({ "Header", "LobbyFriendsButton" }) do
 					apart({ { plate, "надпись про стройку" }, { find("BattleUI", name), name } })
 				end
-				localPlayer:SetAttribute("ArenaWait", "intro")
+				local quit = find("BattleUI", "WaitLeave")
+				finger(quit, "«Выйти» во время стройки", 44)
+				inside(quit, "«Выйти» во время стройки")
+				apart({ { quit, "«Выйти» во время стройки" }, { plate:FindFirstChildOfClass("TextLabel"), "надпись про стройку" } })
+				local hadIntro = workspace:GetAttribute("MatchIntro")
+				workspace:SetAttribute("MatchIntro", "short")
 				if shown(plate) or shown(skillPick) or shown(orbFrame) then
-					bad("перед заставкой мелькает надпись про стройку, окно способности или шар")
+					bad("в заставке видны надпись про стройку, окно способности или шар")
 				end
+				workspace:SetAttribute("MatchIntro", hadIntro)
 				localPlayer:SetAttribute("ArenaWait", nil)
 				if shown(plate) or not shown(orbFrame) or not shown(skillPick) then
 					bad("карта готова, а надпись осталась или окно способности не открылось")
 				end
+				-- матч сорвался: причина видна в комнате и стоит, пока идёт отсчёт
+				localPlayer:SetAttribute("MatchSide", nil)
+				State:__fire({ phase = "ended", trouble = true, message = "Не удалось построить мир. Перезайдите в игру." })
+				battle.Lobby.OnClientEvent:__fire({ status = "idle", online = 1, room = { mode = "bot", started = true, backIn = 12 } })
+				local why = nil
+				for _, d in ipairs(find("BattleUI", "ModeSelect"):GetDescendants()) do
+					if d.ClassName == "TextLabel" and shown(d) and string.find(d.Text, "Не удалось построить мир. Перезайдите в игру. Возврат в лобби через 12 с.", 1, true) then
+						why = d
+					end
+				end
+				if why then
+					textFits(why, "причина срыва матча")
+					inside(why, "причина срыва матча")
+				else
+					bad("матч сорвался, а почему, не видно")
+				end
+				lobbyState()
 				localPlayer:SetAttribute("Skill_Q", hadQ)
 				localPlayer:SetAttribute("MatchSide", hadSide)
 			end
