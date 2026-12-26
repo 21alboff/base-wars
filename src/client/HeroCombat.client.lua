@@ -1361,7 +1361,7 @@ HitEvent.OnClientEvent:Connect(function(data)
 	elseif label == "stone" then
 		text ..= " · камень" -- каменная кожа голема: урон вдвое меньше
 	elseif label == "exposed" then
-		text ..= "!!" -- раскрытый голем: урон вдвое больше
+		text ..= "!!" -- раскрытый голем: урон вдвое или втрое больше
 	end
 	local color = LABEL_COLOR[label] or LABEL_COLOR.light
 	local attacker = data.attacker

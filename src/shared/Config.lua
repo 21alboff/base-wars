@@ -482,6 +482,7 @@ Config.Creeps = {
 		behavior = "charge", dashSpeed = 55, dashTime = 0.45, stun = 1.6, knock = "strong",
 		avenge = { speed = 1.35, damage = 1.4, cooldown = 0.7 } },
 	-- poise — замах не сбить ударом. stoneSkin — каменная кожа: урон ×0,5, пока голем не раскрылся после удара о землю.
+	-- exposedMult — во сколько раз больнее раскрытому; у лагерей со стаей своё число (levels[].exposedMult).
 	-- throw — кто отходит дальше range (например, увернувшись от удара о землю), в того летит валун: красный круг на земле, через windup удар по кругу.
 	-- windup 1.6: из любой точки круга радиусом 9 успевает выйти и тот, кто заметил замах через 0,65 с при задержке 200 мс (отчёт dot 332).
 	Golem = { name = "Каменный голем", hp = 700, damage = 20, cooldown = 4.5, windup = 1.6, range = 7, speed = 9, weight = 0.9, scale = 1,
@@ -502,6 +503,8 @@ Config.Creeps = {
 	-- hpMult, dmgMult — множители здоровья и урона существ этого уровня поверх их базовых чисел.
 	-- Награда: опыт делится поровну между теми, кто бил моба (за каждого моба своя доля),
 	-- золото — по доле урона за весь кэмп, куски реликвии — поровну между всеми, кто бил кэмп.
+	-- exposedMult — урон по раскрытому голему этого уровня. В 4 и 7 он среди зверей и луж: с замахом 1,6 с и ×2
+	-- бой затягивался, новичок брал 7-й лагерь на 3 ходу 9 раз из 20 вместо 18 (отчёт dot 336).
 	-- respawnTurns: в матче зачищенный кэмп возвращается в начале хода через столько ходов.
 	-- Кэмпы матереют с ходами (замечание ilias: на последних ходах кэмпы зачищались слишком быстро).
 	-- Множитель при появлении кэмпа: (1 + hp × t) по здоровью и (1 + dmg × t) по урону, где
@@ -525,7 +528,7 @@ Config.Creeps = {
 			hazards = { void = { every = 9, first = 4, count = 1, radius = 4, windup = 1.7, grace = 0.25, life = 5, damage = 9, tick = 0.6 } } },
 		[3] = { name = "Каменный голем", rec = 3, hpMult = 1, dmgMult = 1.1, xp = 100, gold = 22, shards = 2, respawnTurns = 1, color = { 240, 210, 80 },
 			hazards = { orbs = { count = 2, size = 4.5, warn = 1.5, inner = 5, orbit = 13, speed = 0.9, breathe = 0.5, damage = 16, hitCooldown = 1.2 } } },
-		[4] = { name = "Голем и кабаны", rec = 5, hpMult = 1.2, dmgMult = 1.2, xp = 140, gold = 30, shards = 2, respawnTurns = 1, color = { 245, 160, 70 },
+		[4] = { name = "Голем и кабаны", rec = 5, hpMult = 1.2, dmgMult = 1.2, exposedMult = 3, xp = 140, gold = 30, shards = 2, respawnTurns = 1, color = { 245, 160, 70 },
 			hazards = { void = { every = 7, first = 3, count = 2, radius = 4.5, windup = 1.6, grace = 0.25, life = 6, damage = 11, tick = 0.6 } } },
 		[5] = { name = "Стив", rec = 7, hpMult = 1.4, dmgMult = 1.35, xp = 190, gold = 40, shards = 3, respawnTurns = 2, color = { 240, 110, 80 },
 			hazards = {
@@ -542,7 +545,7 @@ Config.Creeps = {
 			} },
 		-- Горное святилище (просьба ilias: ещё по кэмпу в горах на каждой стороне): высоко у края карты,
 		-- долгий подъём. Каменный страж со стаей, сферы и обвал с безопасными кругами вместе.
-		[7] = { name = "Горное святилище", rec = 9, hpMult = 2.2, dmgMult = 1.5, xp = 280, gold = 60, shards = 5, respawnTurns = 2, color = { 120, 200, 255 },
+		[7] = { name = "Горное святилище", rec = 9, hpMult = 2.2, dmgMult = 1.5, exposedMult = 3, xp = 280, gold = 60, shards = 5, respawnTurns = 2, color = { 120, 200, 255 },
 			hazards = {
 				orbs = { count = 2, size = 4.5, warn = 1.5, inner = 6, orbit = 15, speed = 1.1, breathe = 0.7, damage = 18, hitCooldown = 1.2 },
 				safe = { every = 16, first = 8, windup = 2.8, area = 22, count = 3, safeRadius = 3.2, damage = 50, stun = 1 },

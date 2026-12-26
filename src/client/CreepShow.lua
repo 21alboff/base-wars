@@ -31,7 +31,7 @@ end
 
 -- Замах. c: kind (wolf, boar, golem, troll), cf() — рамка корня сейчас, s — масштаб, move, len — сколько длится, alive(), floor,
 -- digs — доли замаха, когда кабан скребёт землю; hold() — где сейчас валун в руке, без неё он висит над плечом;
--- at — куда он летит, без него в последний показанный круг
+-- at() — куда он летит (nil — ещё не пришло, пока целит перед собой); без at — в последний показанный круг
 function Show.windup(c)
 	local look = c.floor and Zone.look
 	local STONES, DUST = look and look.chips or STONES, look and look.dust or DUST
@@ -45,7 +45,8 @@ function Show.windup(c)
 			return c.hold and c.hold() or flat(c.cf()) * Vector3.new(1.6, 7.5, 0.6)
 		end, to = function()
 			if c.at then
-				return c.at + Vector3.new(0, 1, 0)
+				local at = c.at()
+				return at and at + Vector3.new(0, 1, 0) or flat(c.cf()) * Vector3.new(0, -2, -14)
 			end
 			local z = Zone.thrown
 			return z and os.clock() - z.at < c.len + 1 and z.center + Vector3.new(0, 1, 0) or flat(c.cf()) * Vector3.new(0, -2, -14)

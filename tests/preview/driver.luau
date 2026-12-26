@@ -3048,6 +3048,16 @@ if SCENARIO == "lobby" then
 				hit = hit or g.windupUntil and i / 10
 			end
 			check("раскрытый голем стоит на месте", not walked)
+			do -- раскрытый голем: ×2 один на один, ×3 среди стаи
+				local wasLevel, hp = g.camp.level, g.hum.Health
+				local function open(level)
+					g.camp.level, g.exposedUntil, g.hum.Health = level, clock + 1, g.hum.MaxHealth
+					return CreepsM.damage(g.model, 10, A, Vector3.new(0, 0, 1), nil, nil, { skill = true })
+				end
+				local alone, boars, peak = open(3), open(4), open(7)
+				check("урон по раскрытому голему ×2 / ×3 / ×3: " .. alone .. " " .. boars .. " " .. peak, alone == 20 and boars == 30 and peak == 30)
+				g.camp.level, g.hum.Health, g.exposedUntil = wasLevel, hp, 0
+			end
 			check("отдохнул и снова бьёт: замах через " .. tostring(hit), hit and hit >= 2.45 and hit < 2.8)
 			local aim = g.model:GetAttribute("ThrowAt")
 			check("голем бросает валун в свой круг", g.special == "throw" and aim and Vector3.new(aim.X - root.Position.X, 0, aim.Z - root.Position.Z).Magnitude < 0.1)

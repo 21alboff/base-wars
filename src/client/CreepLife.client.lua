@@ -1252,7 +1252,9 @@ local function showAttack(st, srv, near)
 			return m.Parent ~= nil and (m:GetAttribute("WindupAt") == wAt or (attr(m, "StrikeAt") or 0) > wAt)
 		end
 		c.digs = kind == "boar" and c.move == "charge" and Beast.DIG_AT or nil
-		c.at = not st.floorY and m:GetAttribute("ThrowAt") or nil
+		c.at = not st.floorY and function() -- поле может прийти позже замаха
+			return m:GetAttribute("ThrowAt")
+		end or nil
 		c.hold = st.forest and function()
 			return Forest.hold(st)
 		end or nil
