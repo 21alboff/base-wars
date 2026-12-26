@@ -26,6 +26,7 @@ local Camps = require(script.Camps)
 local Castle = require(script.Castle)
 local Units = require(script.Units)
 local HDModels = require(script.HDModels)
+local Furnish = require(script.Furnish)
 local UnitSkeleton = require(Shared:WaitForChild("UnitSkeleton"))
 local RaceStyles = require(script.RaceStyles)
 local Races = require(Shared:WaitForChild("Races"))
@@ -215,8 +216,9 @@ function Visuals.buildBuilding(e, parent)
 	end
 	local rng = Random.new(math.floor(e.x * 13 + e.z * 7) + 500)
 	local race = e.race or Visuals.sideRace[e.side] -- e.race: своя база игрока строит постройку своей расы
-	local hd = HDModels.find(race, e.btype)
-	local interior = hd and HDModels.find(race, e.btype .. "_Interior")
+	-- новая казарма расы зовётся Garrison: шаблон Barracks из файла Studio остаётся запасным
+	local hd = e.btype == "Barracks" and HDModels.find(race, "Garrison") or HDModels.find(race, e.btype)
+	local interior = hd and (Furnish.hall(race, e.btype, e.side) or HDModels.find(race, e.btype .. "_Interior"))
 	Kit.withStyle(e.race and RaceStyles.get(e.race) or styleOf(e.side), function()
 		if e.btype == "Citadel" then
 			-- у Цитадели HD-модель заменяет только корпус: крыша-штаб со столом, парапетом и лестницей остаётся общей

@@ -30,6 +30,7 @@ RaceStyles.List = {
 	Kingdom = {
 		palette = {},
 		materials = {},
+		shapes = { decor = "Kingdom" }, -- двор замка обставлен своими моделями «Kingdom_Что» (HDModels.Decor)
 	},
 
 	-- Дети Полуночи: замок-лаборатория из тёмного камня, фиолетовые кровли, зелёный свет колб

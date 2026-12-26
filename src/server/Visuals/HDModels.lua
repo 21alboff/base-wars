@@ -207,9 +207,8 @@ function HDModels.building(template, model, origin, size, side, interior, opts)
 	else
 		origin = groundAt(origin, model)
 	end
-	if interior and not roof then
-		origin = origin * CFrame.Angles(0, math.pi, 0) -- дом с комнатой смотрит дверью во двор, а не на стену замка
-	end
+	-- казарма стоит за Цитаделью: перед origin (к врагу) — это и есть двор. Дверь смотрит туда, а не на заднюю стену,
+	-- и к ней ведёт дорожка жителей (HomeBaseRules.Homes)
 	scaleAndPlace(m, parts, s, origin)
 	m.Name = "HD"
 	m.Parent = model
@@ -502,6 +501,10 @@ function HDModels.room(model, origin, template, shell, parts, lo, hi)
 
 	-- цвет и материал стен изнутри: атрибуты оболочки WallColor (Color3) и WallMaterial (имя), иначе штукатурка
 	local wallC = shell:GetAttribute("WallColor")
+	if type(wallC) == "string" then -- из HDAssets цвет приходит строкой "r,g,b"
+		local r, g, b = string.match(wallC, "(%d+),(%d+),(%d+)")
+		wallC = r and Color3.fromRGB(tonumber(r), tonumber(g), tonumber(b))
+	end
 	wallC = typeof(wallC) == "Color3" and wallC or C.plaster
 	local wallM = Mat[tostring(shell:GetAttribute("WallMaterial"))] or Mat.Plaster
 	wallWithHoles(k, true, -D / 2 + t / 2, W, H, t, holes.front, wallC, wallM)
@@ -587,6 +590,20 @@ function HDModels.room(model, origin, template, shell, parts, lo, hi)
 		leaf:SetAttribute("Dir", dir)
 	end
 	door:SetAttribute("Center", (frame * CFrame.new(mid, 3, zc)).Position)
+	-- У оболочки настоящий арочный проём (depth до 0.5): рамы нет, а стену комнаты вырезали прямоугольником,
+	-- поэтому углы над аркой закрываем цветом стены
+	if depth <= 0.5 and spring and spring < dy1 - 0.2 then
+		local n = 16
+		for i = 0, n - 1 do
+			local x0 = du0 + (du1 - du0) * i / n
+			local x1 = du0 + (du1 - du0) * (i + 1) / n
+			local y = math.min(topAt(x0), topAt(x1))
+			local h = dy1 - y
+			if h > 0.05 then
+				Kit.solid(k.box(x1 - x0, h, t, (x0 + x1) / 2, y + h / 2, -D / 2 + t / 2, wallC, wallM)).Name = "Wall"
+			end
+		end
+	end
 	-- Если створки вынесены вперёд (depth > 0.5), значит у оболочки нет сквозного проёма: ставим раму в стиле
 	-- здания (закрывает края нарисованной двери) и облицовку прохода от створок до стены комнаты. Сквозь
 	-- открытую дверь видно проход и комнату, а не глухую стену оболочки.
@@ -1143,6 +1160,71 @@ function HDModels.actor(name, frame, size, fwd)
 	return m
 end
 
+-- Декор замков рас из Tripo («Раса_Что»): { ширина, высота, глубина } в стадах при s = 1, лицом в -Z.
+-- Высота задаёт размер модели, ширина и глубина нужны невидимой коробке, о которую можно споткнуться.
+HDModels.Decor = {
+	Kingdom_Altar = { 5.9, 4.7, 3.9 },
+	Kingdom_Anvil = { 3, 4, 2.4 },
+	Kingdom_Bunk = { 6.7, 6.4, 4 },
+	Kingdom_Campfire = { 8.2, 4.6, 7.6 },
+	Kingdom_Candelabrum = { 1.6, 6, 1.6 },
+	Kingdom_Catapult = { 7.9, 8.6, 7.6 },
+	Kingdom_Counter = { 8.3, 4, 2.7 },
+	Kingdom_Dummy = { 4.5, 6.6, 3.4 },
+	Kingdom_Fireplace = { 5.6, 8, 3.5 },
+	Kingdom_Forge = { 8.4, 8.6, 5.5 },
+	Kingdom_Pew = { 4.2, 2.9, 1.8 },
+	Kingdom_RoundTable = { 4.4, 3.6, 4.4 },
+	Kingdom_Shelf = { 5.1, 6.6, 2.3 },
+	Kingdom_Stool = { 1.7, 1.9, 1.7 },
+	Kingdom_Supplies = { 6.8, 4, 6.2 },
+	Kingdom_Target = { 4.4, 6.4, 5.7 },
+	Kingdom_Tent = { 11.8, 8.4, 11.1 },
+	Kingdom_TentRed = { 11.8, 8.4, 11.1 },
+	Kingdom_Throne = { 5.1, 8, 4.8 },
+	Kingdom_WarTable = { 8.2, 4.2, 5.7 },
+	Kingdom_YardLamp = { 5, 9, 2.1 },
+	Prop_Chest = { 3, 2.2, 2 },
+	Prop_WeaponRack = { 5.4, 6.8, 1.2 },
+}
+
+-- Все ли модели из списка уже загружены: набор мебели ставим целиком или не ставим вовсе
+function HDModels.hasDecor(names)
+	local folder = enabled() and ServerStorage:FindFirstChild("HDModels")
+	if not folder then
+		return false
+	end
+	for _, name in ipairs(names) do
+		if not folder:FindFirstChild(name) then
+			return false
+		end
+	end
+	return true
+end
+
+-- Ставит предмет декора серединой подошвы в точку (x, y, z) рамки k, повёрнутым на yaw, в s раз больше обычного.
+-- solid — невидимая коробка по габариту, сквозь которую не пройти. Нет модели — nil.
+function HDModels.decor(k, name, x, y, z, yaw, s, solid)
+	local size = HDModels.Decor[name]
+	if k.root or not size then
+		return nil
+	end
+	local at = k.sub(x, y, z, 0, yaw or 0, 0, s or 1)
+	local m = HDModels.actor(name, at.origin, { height = size[2] * at.scale })
+	if not m then
+		return nil
+	end
+	m.Parent = k.parent
+	if solid then
+		local body = Kit.solid(at.box(size[1] * 0.9, size[2], size[3] * 0.9, 0, size[2] / 2, 0, Kit.C.white, Kit.Mat.Smooth))
+		body.Transparency = 1
+		body.CastShadow = false
+		body.CanQuery = false -- невидимое не должно упирать в себя камеру
+		body.Name = "Body"
+	end
+	return m
+end
+
 -- То же, но в точке (x, y, z) рамки k с поворотом yaw и масштабом s; box — габарит старой мелочи при s = 1
 function HDModels.propAt(k, what, x, y, z, yaw, box, s, rng)
 	if k.root or not enabled() then
@@ -1191,7 +1273,9 @@ HDModels.CloudYaw = 0
 --   room    — если есть, внутри делается комната с настоящей дверью (HDModels.room). Поля: rect (RoomRect),
 --             roomHeight (RoomHeight), door (DoorArch), furnish (функция мебели из Visuals/Furnish), walls ({ цвет, материал });
 --   windows — светящиеся пластинки поверх нарисованных окон (WINDOWS в RaceBuildings);
---   body    — { ширина, высота, глубина } невидимой коробки, сквозь которую нельзя пройти (у зданий без комнаты).
+--   body    — { ширина, высота, глубина } невидимой коробки, сквозь которую нельзя пройти (у зданий без комнаты);
+--   solids  — вместо body: список коробок { ширина, высота, глубина, x, z } от середины стен (здание с открытым въездом);
+--   fill    — функция (набор Kit от середины стен, сторона): что стоит внутри здания без комнаты.
 -- Возвращает true, если поставила; иначе площадка строит старое здание из деталей.
 function HDModels.house(k, race, what, spec, w, d, side, rng)
 	if k.root then
@@ -1244,6 +1328,18 @@ function HDModels.house(k, race, what, spec, w, d, side, rng)
 		local floor = folder:FindFirstChild("Floor")
 		if floor then
 			Kit.solid(floor)
+		end
+	elseif spec.solids then
+		-- середина стен: центр габарита плюс сдвиг (shift как раз и возвращает стены на середину плиты)
+		local hk = Kit.new(house, origin * CFrame.new(-shift[1], 0, -shift[2]), 1, nil)
+		for _, b in ipairs(spec.solids) do
+			local body = Kit.solid(hk.box(b[1], b[2], b[3], b[4], b[2] / 2, b[5], Kit.C.white, Kit.Mat.Smooth))
+			body.Transparency = 1
+			body.CastShadow = false
+			body.Name = "Body"
+		end
+		if spec.fill then
+			spec.fill(hk, side)
 		end
 	else
 		local b = spec.body or { (hi.X - lo.X) * 0.7, (hi.Y - lo.Y) * 0.6, (hi.Z - lo.Z) * 0.7 }

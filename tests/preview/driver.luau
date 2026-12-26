@@ -563,7 +563,7 @@ if SCENARIO == "castlehd" or SCENARIO == "worldhd" then
 			__YARD = holder
 			local props, houses, solid = {}, {}, {}
 			for _, d in ipairs(holder:GetDescendants()) do
-				if d:IsA("Model") and string.match(d.Name, "^Prop_") then
+				if d:IsA("Model") and (string.match(d.Name, "^Prop_") or require("HDModels").Decor[d.Name]) and not d:FindFirstAncestor("House") then
 					table.insert(props, { d.Name, low(d) })
 				elseif d:IsA("Model") and d.Name == "House" then
 					table.insert(houses, low(d:FindFirstChild("HD")))
@@ -3758,6 +3758,159 @@ if SCENARIO == "houses" or SCENARIO == "housesin" then
 					end
 				end
 			end
+		end
+	end
+end
+
+-- castledecor: замок расы RACE (по умолчанию Королевство) с домами и декором из Tripo. Вместо моделей коробки их
+-- настоящих размеров. Проверяет, что двор и комнаты обставлены новыми моделями, вещи не вылезают из комнат,
+-- не стоят друг в друге, у дверей и посередине прохода свободно, а во дворе ничего не ушло в стену.
+if SCENARIO == "castledecor" then
+	local HDModels = require("HDModels")
+	local race = RACE or "Kingdom"
+	-- дома: ширина, высота, глубина моделей (перед в +Z: в HDAssets у них yaw 180)
+	local SHELLS = {
+		Kingdom = { Tavern = { 20.68, 27, 18.8 }, Chapel = { 15.42, 33.64, 21.16 }, Stable = { 21.4, 14.94, 18.48 },
+			SiegeWorkshop = { 22.06, 19.39, 20.1 }, Garrison = { 28.8, 23, 22 } },
+	}
+	local store = Instance.new("Folder")
+	store.Name = "HDModels"
+	store.Parent = game:GetService("ServerStorage")
+	local assets = require("HDAssets")
+	local function standin(name, size)
+		local entry = assets[name]
+		assert(entry, "нет в HDAssets: " .. name)
+		local m = Instance.new("Model")
+		m.Name = name
+		local p = Instance.new("Part")
+		p.Name = "HDPart"
+		p.Size = Vector3.new(size[1], size[2], size[3])
+		p.CFrame = CFrame.new(500, 40, 500)
+		p.Parent = m
+		for key, v in pairs(entry.attrs or {}) do
+			m:SetAttribute(key, v)
+		end
+		if entry.yaw then
+			m:SetAttribute("Yaw", entry.yaw)
+		end
+		m.Parent = store
+	end
+	for what, size in pairs(assert(SHELLS[race], "нет размеров домов: " .. race)) do
+		standin(race .. "_" .. what, size)
+	end
+	for name, size in pairs(HDModels.Decor) do
+		standin(name, size)
+	end
+	standin(race .. "_Citadel", { 33.06, require("Castle").RoofY - 2, 27.1 }) -- комната 23,8 на 19,5
+	local holder = Instance.new("Folder")
+	holder.Name = "CastleDecor"
+	holder.Parent = workspace
+	local Map = Config.Map
+	local origin = CFrame.new(0, Map.BaseHeight, 0)
+	Visuals.buildHomeCastle(race, origin, holder)
+
+	local function boxOf(m, frame)
+		local lo, hi = Vector3.new(math.huge, math.huge, math.huge), Vector3.new(-math.huge, -math.huge, -math.huge)
+		local p = m:FindFirstChild("HDPart", true)
+		local h = p.Size / 2
+		for _, x in ipairs({ -1, 1 }) do
+			for _, y in ipairs({ -1, 1 }) do
+				for _, z in ipairs({ -1, 1 }) do
+					local q = frame:PointToObjectSpace(p.CFrame:PointToWorldSpace(Vector3.new(h.X * x, h.Y * y, h.Z * z)))
+					lo, hi = lo:Min(q), hi:Max(q)
+				end
+			end
+		end
+		return lo, hi
+	end
+	local function decorOf(root)
+		local out = {}
+		for _, d in ipairs(root:GetDescendants()) do
+			if d:IsA("Model") and HDModels.Decor[d.Name] then
+				table.insert(out, d)
+			end
+		end
+		return out
+	end
+	-- насколько две коробки (на полу) заходят друг в друга
+	local function deep(a, b)
+		return math.min(math.min(a[2].X, b[2].X) - math.max(a[1].X, b[1].X), math.min(a[2].Z, b[2].Z) - math.max(a[1].Z, b[1].Z))
+	end
+
+	local rooms, inRooms = 0, {}
+	for _, m in ipairs(holder:GetDescendants()) do
+		local frame = m:IsA("Model") and m:GetAttribute("InteriorFrame")
+		if frame then
+			rooms += 1
+			local size = m:GetAttribute("InteriorSize")
+			local list = decorOf(m:FindFirstChild("Interior"))
+			assert(#list >= 5, "комната без новой мебели: " .. #list)
+			local boxes = {}
+			for _, d in ipairs(list) do
+				inRooms[d] = true
+				local lo, hi = boxOf(d, frame)
+				assert(lo.X > -size.X / 2 + 0.2 and hi.X < size.X / 2 - 0.2 and hi.Z < size.Z / 2 - 0.2 and lo.Y > 0.25 and hi.Y < size.Y,
+					string.format("%s вылезает из комнаты: x %.1f..%.1f, z до %.1f, верх %.1f (комната %.1f x %.1f x %.1f)", d.Name, lo.X, hi.X, hi.Z, hi.Y, size.X, size.Y, size.Z))
+				assert(lo.X > 1.1 or hi.X < -1.1 or lo.Z > -size.Z / 2 + 3.5, d.Name .. " загораживает дверь")
+				for _, o in ipairs(boxes) do
+					-- табурет стоит краем под круглой столешницей, поэтому для него считаем расстояние между серединами
+					local small = d.Name:match("Stool") or o[3]:match("Stool")
+					local apart = ((lo + hi) / 2 - (o[1] + o[2]) / 2) * Vector3.new(1, 0, 1)
+					assert(deep({ lo, hi }, o) < 0.45 or small and apart.Magnitude > 2.2, string.format("%s стоит в %s", d.Name, o[3]))
+				end
+				table.insert(boxes, { lo, hi, d.Name })
+			end
+			local door = m:FindFirstChild("Door")
+			local at = frame:PointToObjectSpace(door:GetAttribute("Center"))
+			if size.X > 23 and size.Z < 18 then -- казарма: дверь к Цитадели, а не к задней стене
+				assert(origin:PointToObjectSpace(door:GetAttribute("Center")).Z < Map.BarracksX - Map.CitadelX - 5, "дверь казармы смотрит на стену замка")
+			end
+			print(string.format("-- комната %.1f x %.1f, высота %.1f, вещей %d, дверь x %.1f z %.1f", size.X, size.Z, size.Y, #list, at.X, at.Z))
+		end
+	end
+	assert(rooms == 4, "комнат должно быть 4 (два дома, казарма, Цитадель), а их " .. rooms)
+
+	local yard, seen = {}, {}
+	local a = Map.CastleApothem - 2.5 -- внутренняя грань стены
+	for _, d in ipairs(decorOf(holder)) do
+		if not inRooms[d] then
+			local lo, hi = boxOf(d, origin)
+			local p = d:FindFirstChild("HDPart", true)
+			local kind = d.Name:gsub("Red$", "")
+			seen[kind] = (seen[kind] or 0) + 1
+			if kind ~= "Prop_WeaponRack" then
+				for _, x in ipairs({ lo.X, hi.X }) do
+					for _, z in ipairs({ lo.Z, hi.Z }) do
+						local out = math.max(math.abs(z), math.abs(x) * 0.8660254 + math.abs(z) * 0.5) - a
+						assert(out < 1.6, string.format("%s ушёл в стену на %.1f (x %.0f, z %.0f)", d.Name, out, p.Position.X, p.Position.Z))
+					end
+				end
+				for _, o in ipairs(yard) do
+					assert(deep({ lo, hi }, o) < 0.6 or kind == o[3] and kind:match("Dummy"), string.format("%s стоит в %s (x %.0f, z %.0f)", d.Name, o[3], p.Position.X, p.Position.Z))
+				end
+				-- дома на площадках и казарма
+				for i, q in ipairs(Map.BuildPlots) do
+					local plot = { Vector3.new(q[1] - 11, 0, q[2] - 10), Vector3.new(q[1] + 11, 0, q[2] + 10) }
+					assert(kind:match("Catapult") or deep({ lo, hi }, plot) < 1, string.format("%s стоит на площадке %d", d.Name, i))
+				end
+				table.insert(yard, { lo, hi, kind })
+			end
+		end
+	end
+	local names = {}
+	for kind, n in pairs(seen) do
+		table.insert(names, kind .. " " .. n)
+	end
+	table.sort(names)
+	print("-- во дворе: " .. table.concat(names, ", "))
+	for _, what in ipairs({ "Tent", "Campfire", "Forge", "Anvil", "Dummy", "Target", "Supplies", "YardLamp", "Catapult" }) do
+		assert(seen[race .. "_" .. what], "во дворе не нашлось: " .. what)
+	end
+	for _, d in ipairs(holder:GetDescendants()) do -- для картинки с настоящими моделями (Blender)
+		if d.Name == "Shell" or d.Name == "HDPart" then
+			local m = d.Parent
+			local cf = d.CFrame
+			print(string.format("-- hd|%s|%.3f,%.3f,%.3f|%s", m.Name, d.Size.X, d.Size.Y, d.Size.Z, table.concat({ cf:GetComponents() }, ",")))
 		end
 	end
 end
