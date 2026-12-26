@@ -326,7 +326,8 @@ local DOOR_STYLES = {
 	oakStone = { leaf = rgb(110, 74, 44), leafMat = M.WoodPlanks, strap = rgb(46, 43, 40), strapMat = M.CorrodedMetal, strapW = 0.3,
 		edge = rgb(74, 50, 32), ring = rgb(60, 58, 60), frame = rgb(176, 171, 158), frameMat = M.Cobblestone, frameW = 1.2 },
 	chapel = { leaf = rgb(120, 72, 40), leafMat = M.WoodPlanks, strap = rgb(40, 38, 40), strapMat = M.Metal, strapW = 0.22,
-		edge = rgb(84, 52, 30), ring = rgb(214, 172, 62), frame = rgb(226, 222, 210), frameMat = Kit.Mat.Limestone, frameW = 1.0 },
+		edge = rgb(84, 52, 30), ring = rgb(214, 172, 62), frame = rgb(226, 222, 210), frameMat = Kit.Mat.Limestone, frameW = 1.0,
+		inside = true }, -- у часовни вокруг двери свой резной портал: рама прячется за ним, а не ложится сверху светлой плитой
 	lab = { leaf = rgb(92, 66, 50), leafMat = M.WoodPlanks, strap = rgb(56, 54, 62), strapMat = M.Metal, strapW = 0.34,
 		edge = rgb(60, 44, 36), ring = rgb(56, 54, 62), frame = rgb(110, 104, 120), frameMat = M.Cobblestone, frameW = 1.2 },
 	lacquer = { leaf = rgb(150, 44, 36), leafMat = M.Wood, strap = rgb(190, 150, 70), strapMat = M.Metal, strapW = 0.16,
@@ -590,7 +591,7 @@ function HDModels.room(model, origin, template, shell, parts, lo, hi)
 	if depth > 0.5 then
 		local fc, fm = st.frame, st.frameMat
 		local fw = st.frameW
-		local zf = zc - 0.2
+		local zf = st.inside and zc + 0.55 or zc - 0.2 -- inside: лицо рамы за мешем фасада
 		for _, x in ipairs({ du0 - fw / 2, du1 + fw / 2 }) do
 			Kit.solid(k.box(fw, sp + 0.1, 0.9, x, (sp + 0.1) / 2, zf, fc, fm)).Name = "DoorFrame"
 		end

@@ -267,7 +267,7 @@ local function pier(parent, Geo, Config, site, rng)
 	rowboat(k.sub(-6, Geo.heightAt((base * CFrame.new(-6, 0, 4)).X, (base * CFrame.new(-6, 0, 4)).Z) + 0.3, 4, 6, -64, -14), rgb(70, 96, 110))
 	-- сушилка с сетью и рыбой, бочки, корзина, удочка
 	local gy = Geo.heightAt((base * CFrame.new(5, 0, 5)).X, (base * CFrame.new(5, 0, 5)).Z)
-	local d = k.sub(5, gy, 5, 0, 30, 0)
+	local d = Kit.seat(k.sub(5, gy, 5, 0, 30, 0), 2)
 	d.box(0.3, 4.4, 0.3, -2.6, 2.2, 0, C.woodDark, Mat.Wood)
 	d.box(0.3, 4.4, 0.3, 2.6, 2.2, 0, C.woodDark, Mat.Wood)
 	d.box(5.8, 0.25, 0.25, 0, 4.3, 0, C.woodDark, Mat.Wood)
@@ -294,7 +294,7 @@ local function camp(parent, Geo, site, side, rng)
 	local P = Castle.props
 	local function at(dx, dz, yaw)
 		local x, z = site.x + dx, site.z + dz
-		return Kit.new(parent, CFrame.new(x, Geo.heightAt(x, z), z) * CFrame.Angles(0, math.rad(yaw), 0), 1, nil)
+		return Kit.seat(Kit.new(parent, CFrame.new(x, Geo.heightAt(x, z), z) * CFrame.Angles(0, math.rad(yaw), 0), 1, nil), 2)
 	end
 	local world = parent
 	Castle.campfire(at(0, 0, 20))
@@ -386,7 +386,7 @@ local function field(parent, Geo, site, rng)
 	local yawCF = CFrame.Angles(0, math.rad(site.yaw), 0)
 	local function at(dx, dz, yaw)
 		local p = CFrame.new(site.x, 0, site.z) * yawCF * CFrame.new(dx, 0, dz)
-		return Kit.new(parent, CFrame.new(p.X, Geo.heightAt(p.X, p.Z), p.Z) * yawCF * CFrame.Angles(0, math.rad(yaw or 0), 0), 1, nil)
+		return Kit.seat(Kit.new(parent, CFrame.new(p.X, Geo.heightAt(p.X, p.Z), p.Z) * yawCF * CFrame.Angles(0, math.rad(yaw or 0), 0), 1, nil), 1.5)
 	end
 	-- грядки пшеницы повторяют рельеф: каждая из трёх кусков
 	for row = -5, 5 do
@@ -444,7 +444,7 @@ local function roadside(parent, Geo, Config, rng)
 			if math.abs(x - rx) > Map.RiverHalf + 16 and math.abs(math.abs(x) - Map.OuterTowerX) > 12 then
 				local e = (i % 2 == 0) and -1 or 1
 				local z = Geo.laneZ(lane, x) + e * (side + 3.4)
-				local k = Kit.new(parent, CFrame.new(x, Geo.heightAt(x, z) - 0.3, z) * CFrame.Angles(0, math.rad(rng:NextNumber(-12, 12)), 0), 1, nil)
+				local k = Kit.seat(Kit.new(parent, CFrame.new(x, Geo.heightAt(x, z), z) * CFrame.Angles(0, math.rad(rng:NextNumber(-12, 12)), 0), 1, nil), 0.8).sub(0, -0.3, 0)
 				if HDModels.prop(k, "Milestone", rng) then
 					continue
 				end
@@ -457,7 +457,7 @@ local function roadside(parent, Geo, Config, rng)
 	-- святилища у средней дороги, по одному на сторону
 	for _, f in ipairs({ -1, 1 }) do
 		local x, z = f * 42, (side + 6) * f
-		local k = Kit.new(parent, CFrame.new(x, Geo.heightAt(x, z) - 0.3, z) * CFrame.Angles(0, math.rad(f == 1 and 180 or 0), 0), 1, nil)
+		local k = Kit.seat(Kit.new(parent, CFrame.new(x, Geo.heightAt(x, z), z) * CFrame.Angles(0, math.rad(f == 1 and 180 or 0), 0), 1, nil), 1.5).sub(0, -0.3, 0)
 		if HDModels.prop(k, "Shrine", nil) then
 			continue
 		end

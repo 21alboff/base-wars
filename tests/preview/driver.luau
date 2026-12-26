@@ -560,6 +560,7 @@ if SCENARIO == "castlehd" or SCENARIO == "worldhd" then
 			local holder = Instance.new("Folder")
 			require("Kit").withStyle(require("RaceStyles").get(race), require("Castle").buildStatic, holder, 1, Visuals.Geo, Config)
 			rawset(workspace, "Raycast", nil)
+			__YARD = holder
 			local props, houses, solid = {}, {}, {}
 			for _, d in ipairs(holder:GetDescendants()) do
 				if d:IsA("Model") and string.match(d.Name, "^Prop_") then
@@ -592,7 +593,56 @@ if SCENARIO == "castlehd" or SCENARIO == "worldhd" then
 			for i, y in ipairs(s1) do
 				assert(math.abs(y - s0[i]) < 0.01, race .. ": сдвинулась стена")
 			end
+			if race == "Pirates" then -- сундук и бочка у ворот не внутри башни (HD-башня шире своей коробки на четверть) и не в проходе
+				local M = Config.Map
+				local n, half = 0, Config.Buildings.GateTower.size[1] * 1.25 / 2
+				for _, d in ipairs(__YARD:GetDescendants()) do
+					if d:IsA("Model") and (string.match(d.Name, "^Prop_Chest") or string.match(d.Name, "^Prop_Barrel")) then
+						local at = d:FindFirstChildWhichIsA("BasePart").Position - Vector3.new(-M.CitadelX, 0, 0)
+						for _, phi in ipairs({ -60, 0, 60 }) do
+							local face = CFrame.Angles(0, math.rad(-90 - phi), 0) * CFrame.new(0, 0, -M.CastleApothem)
+							local q = face:PointToObjectSpace(at)
+							if q.Z < -8 and q.Z > -16 and math.abs(q.X) < 20 then
+								n += 1
+								assert(q.Z < -M.GateTowerOut - half and math.abs(q.X) > M.GateWidth / 2 + 2, string.format("Pirates: %s у ворот в башне или в проходе: x %.1f z %.1f", d.Name, q.X, q.Z))
+							end
+						end
+					end
+				end
+				assert(n == 12, "Pirates: у ворот должно быть 12 сундуков и бочек, а их " .. n)
+			end
 			print(string.format("-- двор %s: на землю поднято %d, на месте %d, домов %d, стен %d", race, up, same, #h1, #s1))
+		end
+	end
+	if SCENARIO == "worldhd" then
+		-- То же вдоль дорог и у построек карты: рельеф на 2 стада выше расчётного. Предмет стоит на нём, а на склоне
+		-- утоплен не больше перепада под своей подошвой, но не висит
+		local Geo = Visuals.Geo
+		local function real(x, z)
+			return Geo.heightAt(x, z) + 2
+		end
+		rawset(workspace, "Raycast", function(_, from, way)
+			local y = real(from.X, from.Z)
+			return from.Y >= y and from.Y + way.Y <= y and { Instance = workspace.Terrain, Position = Vector3.new(from.X, y, from.Z) } or nil
+		end)
+		local holder = Instance.new("Folder")
+		require("Roads").build(holder, Geo, Config)
+		require("Landmarks").build(holder, Geo, Config, Visuals.Landmarks.sites(Geo, Config))
+		rawset(workspace, "Raycast", nil)
+		local n = {}
+		for _, d in ipairs(holder:GetDescendants()) do
+			local kind = d:IsA("Model") and string.match(d.Name, "^Prop_(%a+)")
+			if kind == "LampPost" or kind == "Fence" or kind == "Signpost" or kind == "Milestone" or kind == "Shrine" or kind == "Cart" or kind == "WeaponRack" then
+				local p = d:FindFirstChildWhichIsA("BasePart")
+				local low = p.Position.Y - p.Size.Y / 2
+				local gap = low - real(p.Position.X, p.Position.Z)
+				n[kind] = (n[kind] or 0) + 1
+				assert(gap < 0.05 and gap > -1.6, string.format("%s: низ на %.1f от земли (x %.0f, z %.0f)", d.Name, gap, p.Position.X, p.Position.Z))
+			end
+		end
+		for _, kind in ipairs({ "LampPost", "Signpost", "Milestone", "Shrine", "Cart", "WeaponRack" }) do
+			assert(n[kind], "на карте не нашлось: " .. kind)
+			print("-- на земле " .. kind .. ": " .. n[kind])
 		end
 	end
 	SCENARIO = (SCENARIO == "castlehd") and "castle" or "world"

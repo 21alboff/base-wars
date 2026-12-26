@@ -213,13 +213,14 @@ function S.gateDecor(k, gateW, height, gh, side, rng)
 		local sw = k.sub(e * (gateW / 2 - 0.6), gh - 2.5, -4.0, 0, 0, e * 35)
 		Kit.noShadow(sw.box(0.5, 4.0, 0.12, 0, 0, 0, C.steel, Mat.Metal))
 		Kit.noShadow(sw.box(1.2, 0.3, 0.3, 0, -2.0, 0, C.gold, Mat.Metal))
-		-- сундук с золотом и бочка у ворот
-		local lift = Kit.lift(k, e * (gateW / 2 + 4.4), -8.5)
-		local gold = chest(k, e * (gateW / 2 + 3.4), lift, -9.0, 1.2, e * 20)
+		-- сундук с золотом и бочка перед башней ворот: она (Map.GateTowerOut) занимает место до z = -11.3
+		local z = -12.6
+		local lift = Kit.lift(k, e * (gateW / 2 + 5.9), z)
+		local gold = chest(k, e * (gateW / 2 + 5), lift, z, 1.2, e * 20)
 		if e == 1 then
 			glow(gold, rgb(255, 210, 90), 8, 0.8)
 		end
-		barrel(k, e * (gateW / 2 + 5.4), lift, -8.0, 1.2, nil)
+		barrel(k, e * (gateW / 2 + 6.9), lift, z, 1.2, nil)
 	end
 end
 
