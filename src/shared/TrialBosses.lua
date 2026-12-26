@@ -379,7 +379,8 @@ end
 ------------------------------------------------------------------
 -- Поворот костей подробной модели в покое, в осях туловища frame. nil — кости ещё не доехали с сервера.
 -- names — какие кости нужны ({ [имя] = что угодно }), без него — кости суставов.
-function TrialBosses.bones(hd, look, frame, names)
+-- some — отдать и неполный набор: одна кость не приехала, а показывать босса уже пора
+function TrialBosses.bones(hd, look, frame, names, some)
 	names = names or JOINTS[look] or {}
 	local list, n, need = {}, 0, 0
 	for _ in pairs(names) do
@@ -397,7 +398,7 @@ function TrialBosses.bones(hd, look, frame, names)
 			n += 1
 		end
 	end
-	return n >= need and list or nil
+	return (some or n >= need) and list or nil
 end
 
 function TrialBosses.bend(bones, moves)

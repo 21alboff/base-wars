@@ -64,6 +64,7 @@ local function build(holder)
 	kit.lampHalo = halo(kit.lamp, 5.5, COLD)
 	kit.light = Instance.new("PointLight")
 	kit.light.Color, kit.light.Range, kit.light.Brightness, kit.light.Shadows = COLD, RANGE, 0, false
+	kit.light:SetAttribute("KeepInLite", true) -- лёгкая графика гасит факелы, а этот фонарь ведёт весь бой
 	kit.light.Parent = kit.lamp
 	kit.flame = piece(kit.folder, ball, Vector3.one * 0.26, WARM, true)
 	kit.flameHalo = halo(kit.flame, 1.5, WARM)

@@ -188,7 +188,11 @@ local function buildPuppet(model, pup)
 	local source, fine = model:FindFirstChild("HD"), nil
 	local byClips = Bosses.byClips(look) and source
 	if byClips and not Bosses.bones(source, look, body, Clips.names(look)) then
-		return -- кости ещё едут
+		pup.waitTill = pup.waitTill or os.clock() + 1.5
+		if os.clock() < pup.waitTill then
+			return -- кости ещё едут
+		end
+		pup.partial = true -- настоящий босс спрятан, пустой кадр хуже: играем теми костями, что есть
 	elseif source and not byClips and (look == "ogre" or Giant.skeleton(look)) then
 		-- локти, пальцы и лицо есть только у новой модели: немного ждём их, у старой они не появятся
 		local names = look == "ogre" and Ogre.BONES or Giant.skeleton(look).at
@@ -248,7 +252,7 @@ local function buildPuppet(model, pup)
 			pup.cane = { cane, grip.C1:Inverse() }
 		end
 	elseif byClips then
-		pup.clips = { actor = Clips.actor(look, Bosses.bones(hd, look, body, Clips.names(look))), height = rig.height, hd = hd, holder = copy }
+		pup.clips = { actor = Clips.actor(look, Bosses.bones(hd, look, body, Clips.names(look), true)), height = rig.height, hd = hd, holder = copy }
 	elseif Giant.skeleton(rig.look) then
 		pup.giant = { kind = rig.look, scale = rig.scale, height = rig.height, phase = 0.1, onStep = function(at, power)
 			Creep.stomp(at, 0.75 * power, rig.ground.Y, true)
@@ -1567,6 +1571,12 @@ RunService:BindToRenderStep("TrialBoss", Enum.RenderPriority.Camera.Value + 1, f
 				local pup = puppets[m]
 				if show and not pup then
 					pup = { order = m:GetAttribute("Waking") }
+					puppets[m] = pup
+				end
+				if pup and pup.partial and m.PrimaryPart and m:FindFirstChild("HD")
+					and Bosses.bones(m.HD, m:GetAttribute("Look"), m.PrimaryPart.CFrame, Clips.names(m:GetAttribute("Look"))) then
+					dropPuppet(m) -- последние кости доехали: в тот же кадр собираем целого
+					pup = { order = pup.order }
 					puppets[m] = pup
 				end
 				if pup then

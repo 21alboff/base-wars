@@ -4611,7 +4611,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 	local Bosses = require("TrialBosses")
 	if SCENARIO == "trialintro" then
 		-- Выход босса целиком: сервер и настоящий клиентский скрипт вместе, кадр в заданную секунду
-		local hall, second, short = string.match(RACE or "5:4.2", "(%d+):([%d%.]+)([sdmglcnkeo]?)h?") -- o: в миг начала показа у игрока нет героя, d и m: через секунду гибель или матч, g: группа, l: второе существо доехало позже, c: «Уменьшение движения», n: музыка скачалась только на 10-й секунде, k: то же, но показ пропущен на 3-й, e: Roblox на английском и картинка имени не скачалась
+		local hall, second, short = string.match(RACE or "5:4.2", "(%d+):([%d%.]+)([sdmglcnkeob]?)h?") -- o: в миг начала показа у игрока нет героя, d и m: через секунду гибель или матч, g: группа, l: второе существо доехало позже, c: «Уменьшение движения», n: музыка скачалась только на 10-й секунде, k: то же, но показ пропущен на 3-й, e: Roblox на английском и картинка имени не скачалась, b: одна кость босса приехала только к 11-й секунде (снимать позже, с «h»)
 		hall, second = tonumber(hall), tonumber(second)
 		PlayersService.LocalPlayer = A
 		workspace.CurrentCamera = Instance.new("Camera")
@@ -4931,8 +4931,18 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 				m.Parent = nil
 			end
 		end
+		local lost, socket, stump = nil, nil, nil -- «b»: одна кость босса с клипами приезжает только к 11-й секунде
+		if short == "b" then
+			lost = beasts()[1]:FindFirstChild("HD"):FindFirstChildWhichIsA("Bone", true)
+			socket, lost.Parent = lost.Parent, nil
+		end
 		while clock - started < second - 1e-6 do
 			clock += 1 / 30
+			if lost and clock - started > 11 then
+				stump = workspace.TrialBossFX:FindFirstChild("BossPuppet")
+				check("без одной кости босс всё равно на выходе", stump ~= nil)
+				lost.Parent, lost = socket, nil
+			end
 			if short == "n" or short == "k" then
 				local own = Bosses.timing(true, hall)
 				local theme = game:GetService("SoundService").GameAudio:FindFirstChild("Music_" .. own.music)
@@ -4960,6 +4970,15 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			deliver()
 			RunService.RenderStepped:__fire(1 / 30)
 			RunService.PreSimulation:__fire(1 / 30)
+		end
+		if stump then
+			local whole, n = nil, 0
+			for _, m in ipairs(workspace.TrialBossFX:GetChildren()) do
+				if m.Name == "BossPuppet" then
+					whole, n = m, n + 1
+				end
+			end
+			check("кость доехала: босс собран заново, один", n == 1 and whole ~= stump)
 		end
 		if short == "o" then
 			check("герой появился: показ забрал камеру, кнопка «Пропустить» есть", A:GetAttribute("BossIntro") == true and pg.TrialBoss.Skip.Visible
@@ -4997,6 +5016,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			check("ночь только у могильщика и только после глашатая", (require("LightDirector").current() == "ArenaNight") == (second > night + 0.05))
 			local lights = workspace.TrialBossFX:FindFirstChild("GraveLights", true)
 			check("на выходе у могильщика фонарь", second < 11 or second > Bosses.timing(true, 2).length or lights ~= nil)
+			check("лёгкая графика не гасит фонарь", not lights or lights:FindFirstChildWhichIsA("PointLight", true):GetAttribute("KeepInLite"))
 		elseif short == "" then
 			check("днём на арене светло", require("LightDirector").current() == "Arena")
 		end
@@ -5197,7 +5217,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 				frames(30)
 				local spot = body.HumanoidRootPart:FindFirstChild("NightHero")
 				local light = spot and spot:FindFirstChildOfClass("PointLight")
-				check("герой в темноте подсвечен", light and light.Brightness > 1 and light.Range < 12 and not body:FindFirstChild("NightHeroLine"))
+				check("герой в темноте подсвечен", light and light:GetAttribute("KeepInLite") and light.Brightness > 1 and light.Range < 12 and not body:FindFirstChild("NightHeroLine"))
 				local before = light.Brightness
 				A:SetAttribute("PitUntil", workspace:GetServerTimeNow() + 1e3)
 				frames(1)
