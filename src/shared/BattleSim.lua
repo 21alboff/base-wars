@@ -85,6 +85,29 @@ function BattleSim.new(Config)
 		return gx + nx * 9, gz + nz * 9, gx - nx * 9, gz - nz * 9
 	end
 
+	-- Где бойца видно. В бою он — точка и может пройти ворота у самого косяка, а крупный всадник при этом шёл телом
+	-- сквозь стену (отчёт dot 325). Поэтому в проёме показываем его ближе к середине: гиганта точно по центру, он шире
+	-- проёма. От стены в 14 стадов к 5 сдвиг плавно нарастает. На сам бой не влияет
+	local GIANT_HALF = 6.2
+	function Sim.viewPoint(u)
+		if not u.throughGate then
+			return u.x, u.z
+		end
+		local side = 3 - u.side
+		local phi = math.rad((u.lane - 2) * 60)
+		local nx, nz = fwd(side) * math.cos(phi), math.sin(phi)
+		local dx, dz = u.x + fwd(side) * Map.GateX[u.lane], u.z - Map.GateZ[u.lane]
+		local n = math.abs(dx * nx + dz * nz)
+		if n >= 14 then
+			return u.x, u.z
+		end
+		local t = dz * nx - dx * nz -- вдоль стены от середины проёма
+		local half = (u.class == "Cavalry" and u.look == 3) and GIANT_HALF or u.size[1] / 2 + 0.5
+		local limit = math.max(0, Map.GateWidth / 2 - half) + math.max(0, n - 5) / 9 * 12
+		local shift = math.clamp(t, -limit, limit) - t
+		return u.x - nz * shift, u.z + nx * shift
+	end
+
 	-- Стоит ли между точками закрытая стена замка: одна точка во дворе, другая снаружи, ворота линии закрыты.
 	-- Так нельзя ни ударить, ни вытолкнуть сквозь стену (отчёт тестера 25: защитник Рога бил через стену).
 	-- Открытые ворота пропускают только через сам проём (GateWidth), а не сквозь соседний сплошной участок

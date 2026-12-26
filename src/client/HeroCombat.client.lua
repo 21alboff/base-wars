@@ -475,6 +475,7 @@ local function softAim()
 end
 
 local Show = require(script.Parent:WaitForChild("SkillShow"))
+local StaffTip = require(script.Parent:WaitForChild("StaffTip"))
 
 ------------------------------------------------------------------
 -- Попадание (приёмы из ролика ilias): белая вспышка, искры по ходу удара, отлёт цели — HitPunch; у своего удара ещё
@@ -612,12 +613,7 @@ end
 
 -- Откуда вылетает заряд: из навершия посоха, если он в руке
 local function staffTip()
-	local staff = character and character:FindFirstChild("HeroSword")
-	local orb = staff and staff:FindFirstChild("Orb")
-	if orb then
-		return orb.Position
-	end
-	return root.Position + Vector3.new(0, 1.5, 0) + root.CFrame.LookVector * 2
+	return StaffTip.of(character) or root.Position + Vector3.new(0, 1.5, 0) + root.CFrame.LookVector * 2
 end
 
 -- Свой выстрел: в ближнюю цель впереди, а без цели — по прямой на всю дальность посоха
@@ -684,11 +680,9 @@ StaffEvent.OnClientEvent:Connect(function(attacker, from, to, big, forks)
 	if attacker == player or typeof(from) ~= "Vector3" or typeof(to) ~= "Vector3" then
 		return
 	end
-	local c = attacker and attacker.Character
-	local staff = c and c:FindFirstChild("HeroSword")
-	local orb = staff and staff:FindFirstChild("Orb")
+	local tip = StaffTip.of(attacker and attacker.Character)
 	-- от героя игрока — из навершия его посоха; от бота (attacker = nil) сервер уже прислал точку навершия
-	staffShot(orb and orb.Position or (attacker and from + Vector3.new(0, 1.5, 0) or from), to, big == true and 3 or 1, false, type(forks) == "table" and forks or nil)
+	staffShot(tip or (attacker and from + Vector3.new(0, 1.5, 0) or from), to, big == true and 3 or 1, false, type(forks) == "table" and forks or nil)
 end)
 
 ------------------------------------------------------------------

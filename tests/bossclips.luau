@@ -232,7 +232,7 @@ do
 		root.CFrame = home
 		run(1)
 	end
-	local hero, signs = Instance.new("Part"), 0
+	local hero = Instance.new("Part")
 	hero.Name = "HumanoidRootPart"
 	hero.Position = Vector3.new(root.Position.X - 3.9, 3, root.Position.Z - 5.3 - 8)
 	local char = Instance.new("Model")
@@ -250,7 +250,8 @@ do
 		model:SetAttribute("WindupAt", nil)
 		model:SetAttribute("StrikeAt", __NOW)
 		if move == "hammer" then
-			signs = signs + #hero:GetChildren() -- вблизи знак прыжка виден ещё до удара
+			local sign = hero:FindFirstChild("JumpSign") -- вблизи знак прыжка виден ещё до удара
+			check(sign and sign.Arrow.TextTransparency == 0, "нет яркого знака до удара")
 			model:SetAttribute("WaveSpot", Vector3.new(-3.9, 0, -5.3))
 			model:SetAttribute("WaveCount", 2)
 			model:SetAttribute("WaveAt", __NOW)
@@ -258,15 +259,40 @@ do
 			model:SetAttribute("LavaSpots", "0.0,0.2,-14.0;11.0,0.2,-11.0")
 			model:SetAttribute("LavaAt", __NOW)
 		end
-		run(1.2)
+		if move == "hammer" then -- две волны: перед каждой знак становится ярким, после них его нет
+			local bright, was = 0, false
+			for _ = 1, 72 do
+				run(1 / 60)
+				local sign = hero:FindFirstChild("JumpSign")
+				local now = sign ~= nil and sign.Arrow.TextTransparency == 0
+				bright += now and not was and 1 or 0
+				was = now
+				check(#hero:GetChildren() <= 1, "знаков больше одного")
+			end
+			check(bright == 2 and #hero:GetChildren() == 0, "знак прыжка загорался " .. bright .. " раз, а волн две, или остался висеть")
+		else
+			run(1.2)
+		end
 		local key = move == "saw" and "LandAt" or "MissAt"
 		model:SetAttribute(key, __NOW)
 		run(0.4)
 		like(move == "saw" and "FaceSmirk" or "FaceSurprise", 0.4, FACE, "лицо после " .. move)
 		run(3)
 	end
+	do -- ушёл с Арены посреди замаха: робота убрали, знак гаснет сразу
+		model:SetAttribute("Move", "hammer")
+		model:SetAttribute("WindupAt", __NOW)
+		run(0.4)
+		check(#hero:GetChildren() == 1 and hero.JumpSign.Arrow.TextTransparency > 0.3, "знак не появился бледным заранее")
+		local home = model.Parent
+		model.Parent = nil
+		model.AncestryChanged:__fire()
+		check(#hero:GetChildren() == 0, "ушёл с Арены, а знак висит")
+		model.Parent = home
+		model:SetAttribute("WindupAt", nil)
+		run(3)
+	end
 	rawset(players, "LocalPlayer", was)
-	check(signs == 1 and #hero:GetChildren() == 2, "знаков прыжка " .. signs .. " и " .. #hero:GetChildren() .. ", а волн две")
 	check(drawn.stroke == 4 and drawn.ribbon == 2 and drawn.blade > 12, "волна, брызги или пар не нарисованы")
 	drawn.puffs = 0
 	model:SetAttribute("OverheatAt", __NOW)

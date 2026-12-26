@@ -14,7 +14,7 @@ local ROOM = 8 -- ближе к герою не подходит
 local ROAR = 2.6 -- клип ярости
 local FURY_REST = 0.65
 local AFTER = { punch = 2.05, stomp = 1.1, beam = R.BEAM_TIME + 0.8 } -- столько после удара доигрывает движение: кулак вязнет
-local RED, SAFE = Color3.fromRGB(230, 50, 40), Color3.fromRGB(110, 205, 255)
+local RED = Color3.fromRGB(230, 50, 40)
 local BODY = 12 -- до края арены ракеты и герои не доходят на столько
 
 local function flat(v)
@@ -47,12 +47,17 @@ local function marks(m)
 	return holder
 end
 
--- Клин на песке: от точки at вперёд, half — половина угла в радианах
-local function slice(holder, at, radius, half)
-	local tall, wide = radius * math.cos(half), radius * math.sin(half)
+-- Клин на песке: от точки at вперёд, half — половина угла в радианах, from — с какого расстояния он начинается
+local function slice(holder, at, radius, half, from)
+	from = from or 0
+	local inner = from * math.tan(half)
+	local tall, wide = radius * math.cos(half) - from, radius * math.sin(half) - inner
 	local list = {}
+	if from > 0 then
+		list[3] = mark(holder, Vector3.new(inner * 2, 0.2, tall), at * CFrame.new(0, 0, -from - tall / 2))
+	end
 	for i, s in ipairs({ -1, 1 }) do
-		local cf = at * CFrame.fromMatrix(Vector3.new(s * wide / 2, 0, -tall / 2), Vector3.new(0, -s, 0), Vector3.new(0, 0, 1), Vector3.new(-s, 0, 0))
+		local cf = at * CFrame.fromMatrix(Vector3.new(s * (inner + wide / 2), 0, -from - tall / 2), Vector3.new(0, -s, 0), Vector3.new(0, 0, 1), Vector3.new(-s, 0, 0))
 		list[i] = mark(holder, Vector3.new(0.2, tall, wide), cf, "WedgePart")
 		list[i].Transparency = 0.82
 	end
@@ -69,7 +74,10 @@ local function fan(holder, at)
 	mark(holder, Vector3.new(R.BEAM_W, 0.24, R.BEAM_R), at * CFrame.Angles(0, -math.rad(R.BEAM_FROM), 0) * CFrame.new(0, 0.05, -R.BEAM_R / 2)).Transparency = 0.25
 end
 
--- Разрывы кольца: видны с начала замаха и пока кольцо не пройдёт
+-- Разрывы кольца: видны с начала замаха и пока кольцо не пройдёт. Начинаются за кругом топота: внутри него бьёт и в разрыве.
+-- Стрелки наружу — чтобы проход отличался не только цветом; тёмные: белые на светлом песке терялись (Studio, телефон)
+local LANE_FROM, ARROWS = R.FOOT_R + 0.4, { 14, 22 }
+local LANE, ARROW = Color3.fromRGB(40, 150, 255), Color3.fromRGB(12, 30, 84)
 local function dropLanes(m)
 	if m.lanes then
 		m.lanes:Destroy()
@@ -82,8 +90,15 @@ local function lanes(m, at, turn)
 	m.lanes = marks(m)
 	for g = 0, R.GAPS - 1 do
 		local a = math.rad(turn + g * 360 / R.GAPS)
-		for _, p in ipairs(slice(m.lanes, CFrame.new(at + Vector3.new(0, 0.05, 0)) * CFrame.Angles(0, -a, 0), R.WAVE_R, math.rad(R.GAP_HALF))) do
-			p.Color, p.Transparency = SAFE, 0.6
+		local lane = CFrame.new(at + Vector3.new(0, 0.05, 0)) * CFrame.Angles(0, -a, 0)
+		for _, p in pairs(slice(m.lanes, lane, R.WAVE_R, math.rad(R.GAP_HALF), LANE_FROM)) do
+			p.Color, p.Transparency = LANE, 0.5
+		end
+		for _, r in ipairs(ARROWS) do
+			for _, s in ipairs({ -1, 1 }) do
+				local p = mark(m.lanes, Vector3.new(1.1, 0.2, 4.2), lane * CFrame.new(s * 1.35, 0.06, -r) * CFrame.Angles(0, s * math.rad(45), 0))
+				p.Name, p.Color, p.Transparency, p.Material = "LaneArrow", ARROW, 0, Enum.Material.SmoothPlastic
+			end
 		end
 	end
 end

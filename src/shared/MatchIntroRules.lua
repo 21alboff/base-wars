@@ -121,7 +121,7 @@ Rules.Roles = {
 	{ role = "Wolf2", model = "Creep_Wolf", height = 4 },
 	{ role = "Boar1", model = "Creep_Boar", height = 4.4 },
 	{ role = "Boar2", model = "Creep_Boar", height = 4.4 },
-	{ role = "Golem", model = "Creep_Golem", height = 10.5 },
+	{ role = "Golem", model = "Creep_ForestGolem", height = 10.5 },
 	{ role = "Troll", model = "Creep_Troll", height = 10.5 },
 }
 

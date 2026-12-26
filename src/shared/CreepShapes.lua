@@ -3,6 +3,7 @@
 -- По ним Heroes/Creeps.lua ставит модель ровно на суставы. Файл пишет tools/hdcloud/creep_sculpt.py.
 return {
 	["Creep_Boar"] = { size = { 2.034, 3.778, 5.270 }, center = { 0.000, -0.161, -0.533 } },
+	["Creep_ForestGolem"] = { size = { 10.400, 10.100, 4.461 }, center = { 0.104, -0.350, 0.468 } },
 	["Creep_Golem"] = { size = { 10.362, 9.655, 5.053 }, center = { -0.005, -0.552, 0.242 } },
 	["Creep_Troll"] = { size = { 8.522, 9.923, 7.163 }, center = { 0.005, -0.067, -1.771 } },
 	["Creep_Wolf"] = { size = { 1.901, 3.819, 7.107 }, center = { -0.032, -0.290, 0.262 } },

@@ -177,7 +177,11 @@ end
 
 -- Что игроку делать дальше: его ведут подсказка на экране и дорожка на полу (ArenaGuide).
 -- state — состояние с сервера: weapon, reached, best. { kind = "pad" или "dummy", hall }; nil — всё пройдено.
+-- kind = "outdated": профиль новее сервера, на Арену не пустят — говорим сразу, а не у платформы.
 function ArenaRules.goal(state)
+	if state.outdated then
+		return { kind = "outdated" }
+	end
 	local hall = math.min(state.reached or 1, #TrialRules.Levels)
 	local best = state.best
 	if best and best[hall] then -- последняя открытая пройдена: зовём к новым боссам, что встали в очередь раньше неё

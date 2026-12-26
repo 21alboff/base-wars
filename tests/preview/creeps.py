@@ -13,7 +13,7 @@ import render  # noqa: E402
 from rigpose import ROOT, LUAU, Rig  # noqa: E402
 
 FLIP = np.diag([-1.0, 1.0, -1.0])
-ORDER = ["Creep_Wolf", "Creep_WolfLeader", "Creep_Boar", "Creep_Golem", "Creep_Troll"]
+ORDER = ["Creep_Wolf", "Creep_WolfLeader", "Creep_Boar", "Creep_ForestGolem", "Creep_Troll"]
 
 
 def skin(rig, mats=None):
@@ -114,6 +114,7 @@ def bundle(name, scenario="tests/preview/creeps.luau"):
     mods["BossFx"], mods["Rewards"] = "src/client/BossFx.lua", "src/shared/Rewards.lua"
     mods["BeastPose"], mods["BeastClips"] = "src/client/BeastPose.lua", "src/client/BeastClips.lua"
     mods["GiantPose"], mods["BossActs"] = "src/client/GiantPose.lua", "src/client/BossActs.lua"
+    mods["ForestPose"], mods["ForestClips"] = "src/client/ForestPose.lua", "src/client/ForestClips.lua"
     mods["BossSign"], mods["BossSigns"] = "src/client/BossSign.lua", "src/shared/BossSigns.lua"
     mods["CreepLife"], mods["CreepBars"] = "src/client/CreepLife.client.lua", "src/client/CreepBars.client.lua"
     mods["DamageJuice"], mods["HealthJuice"] = "src/shared/DamageJuice.lua", "src/client/HealthJuice.lua"
@@ -160,7 +161,7 @@ def poses(src, out, size, name):
             if not node:
                 sys.exit("%s: в модели нет кости %s" % (name, n))
             if np.abs(at[n] - np.array(p, float)).max() > 0.002 or rig.g.nodes[rig.parent[node[0]]].name != up:
-                sys.exit("%s: кость %s в модели и в BeastPose стоит по-разному" % (name, n))
+                sys.exit("%s: кость %s в модели и в BeastPose (GiantPose) стоит по-разному" % (name, n))
         if "|" not in line:
             continue
         label, rest = line.split("|", 1)
@@ -176,7 +177,7 @@ def poses(src, out, size, name):
         if ground:
             h, sx, sz = map(float, ground.split())
             V = skin(rig, mats)
-            feet = np.char.startswith(np.array([rig.g.nodes[j].name for j in rig.skin.joints])[rig.J[np.arange(len(V)), rig.W.argmax(1)].astype(int)], "Paw" if any(m.get("PawFL") is not None for _, m in frames) else "Leg")
+            feet = np.char.startswith(np.array([rig.g.nodes[j].name for j in rig.skin.joints])[rig.J[np.arange(len(V)), rig.W.argmax(1)].astype(int)], next((f for f in ("Paw", "Foot") if any(k.startswith(f) for _, m in frames for k in m)), "Leg"))
             over = (V[:, 1] - h - sx * V[:, 0] - sz * V[:, 2])[feet]
             low.append((over.min(), label))
     V0 = skin(rig)

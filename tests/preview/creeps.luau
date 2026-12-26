@@ -6,7 +6,7 @@ local Shapes = require("CreepShapes")
 local HDModels = require("HDModels")
 local Config = require("Config")
 
-local KIND = ({ Creep_Wolf = "Wolf", Creep_WolfLeader = "WolfLeader", Creep_Boar = "Boar", Creep_Golem = "Golem", Creep_Troll = "Troll" })[LOOK]
+local KIND = ({ Creep_Wolf = "Wolf", Creep_WolfLeader = "WolfLeader", Creep_Boar = "Boar", Creep_ForestGolem = "Golem", Creep_Troll = "Troll" })[LOOK]
 local spec = Config.Creeps[KIND]
 
 -- заготовка, как её отдаёт загрузчик: другой масштаб, центр в стороне, кости повёрнуты как попало
@@ -80,9 +80,8 @@ end
 
 -- у зверей ещё спина, колени, стопы и пасть: старшая кость и точка сгиба — из BeastPose, creeps.py сверяет их с моделью
 local above = {}
-if KIND ~= "Golem" and KIND ~= "Troll" then
-	local Beast = require("BeastPose")
-	local sk = Beast.skeleton(KIND == "Boar")
+if KIND ~= "Troll" then -- у лагерного голема поясница, локти и колени: точки из GiantPose
+	local sk = KIND == "Golem" and require("GiantPose").skeleton("forest") or require("BeastPose").skeleton(KIND == "Boar")
 	above = sk.up
 	for name, at in pairs(sk.at) do
 		if not bones[name] then
@@ -192,6 +191,26 @@ end
 run(1)
 if KIND == "Golem" then
 	attack("slam", "slam")
+	do -- валун до самого броска лежит в правом кулаке
+		local Show, hold = require("CreepShow"), nil
+		local windup = Show.windup
+		Show.windup = function(c)
+			hold = c.hold
+			return windup(c)
+		end
+		model:SetAttribute("Move", "throw")
+		model:SetAttribute("WindupLen", 1.3)
+		model:SetAttribute("WindupAt", __NOW)
+		for i = 1, 9 do
+			run(0.1)
+			local fist = moved("HandR") * (B0 * Vector3.new(4.06, -4.4, 0)) -- низ кулака
+			local ball = B0 * model.HumanoidRootPart.CFrame:ToObjectSpace(CFrame.new(hold())).Position
+			assert((ball - fist).Magnitude < 1.8, "валун не в руке: " .. (ball - fist).Magnitude .. " в " .. i / 10 .. " с")
+			assert(i < 5 or ball.Y - B0.Position.Y > 6, "валун не над головой")
+		end
+		Show.windup = windup
+		clear()
+	end
 	attack("throw", "throw")
 	model:SetAttribute("ExposedUntil", __NOW + 1)
 	run(0.8)

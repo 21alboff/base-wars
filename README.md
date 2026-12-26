@@ -96,6 +96,7 @@ src/client/ArmyBars.client.lua     — живые полоски бойцов, �
 src/client/HealShow.client.lua     — лечение своего героя: цифра «+N», отсвет и кольцо
 src/client/BeastPose.lua          — движения волка, вожака и кабана: лапы ставятся на место и не скользят (шаг, рысь, бег, повороты), дорожки поз атак и рева; зовут CreepLife и TrialBoss. Кости ставят tools/hdcloud/wolf_rig.py (волк и вожак) и creep_sculpt.py (кабан), проверка: python3 tests/preview/creeps.py ПАПКА out.png --poses Creep_Wolf
 src/client/GiantPose.lua          — то же для голема и тролля: тяжелый шаг, топот, рев с ударом о землю
+src/client/ForestPose.lua         — движения голема лагерей: складывает клипы ForestClips.lua из Blender (tools/hdcloud/golem_motion.py), колени и стопы ставит на землю; босса Арены по-прежнему ведёт GiantPose. Проверка: creeps.py --poses Creep_ForestGolem
 src/client/BossClips.lua          — движения боссов клипами из Blender: слои (тело, лицо), перетекание поз; клипы — BossClipData, какой клип на какой приём — BossStyles.lua, в бою ведёт BossLife.client.lua, на выходе из ворот — BossPuppet.lua. Выгрузка: tools/hdcloud/boss_clips.py (проверка: python3 tests/bossclips.py)
 src/shared/MinotaurRules.lua      — бой с минотавром: выбор приёма, зоны ударов, трещины-лабиринт; поведение — src/server/Trials/Minotaur.lua (проверяют tests/minotaur.luau и tests/minotaurfight.py)
 src/shared/RobotRules.lua         — бой с медным роботом: выбор приёма, зоны пилы, пара, волны и луж; поведение — src/server/Trials/Robot.lua, лицо, пар и волна у игрока — src/client/RobotFx.lua (проверяет tests/robotfight.py)
@@ -107,7 +108,7 @@ src/shared/FxShapes.lua           — запасные формы камней, 
 src/client/BossFx.lua             — свой почерк у каждого из десяти боссов Арены: цвета, рев перед боем, шаги, удары (по номеру арки); красные зоны у всех одинаковые. Зовут CreepShow и ZoneShow, ролик: attackfilm.py … boss.
 src/client/ZoneShow.lua            — опасные зоны: вихрь и листья в замахе, шипы, огненный тесак и смерч в ударе, лужа тьмы, безопасный купол; зовёт CombatFeel (проверяет tests/zones.py, ролики — skillshow.mjs папка zone.)
 tests/staff.py                      — выстрел посоха у клиента: один заряд, нити к остальным задетым, время прилёта (пакет сервера проверяет render.py lobby)
-src/shared/WeaponShapes.lua        — размеры частей оружия (пишет tools/hdcloud/weapon_sculpt.py)
+src/shared/WeaponShapes.lua        — размеры частей оружия (пишет tools/hdcloud/tripo_weapons.py)
 src/shared/HandGrip.lua             — где у аватара ладонь: по точке хвата кисти, а не по её размеру
 src/client/NecroLook.client.lua    — вид скелетов и костяной стены Повелителя мёртвых поверх серверных деталей (только картинка)
 src/shared/NecroShapes.lua         — размеры их частей (пишет tools/hdcloud/bones_sculpt.py)
@@ -256,6 +257,8 @@ tests/preview/              — рендер карты в картинки бе
 
 **Правила.** `luau tests/rules.luau` проверяет, что двойной снос Цитаделей даёт ничью, что никто не бьёт сквозь стену замка и что ворота не открываются при живых башнях. `luau tests/lanes.luau` проверяет защиту линий и Рог последнего рубежа. `luau tests/bot.luau` гоняет бота-соперника: куда он идёт, когда садится за пушку и как играют матчи «Сложный» против «Лёгкого».
 **Стены и выстрелы.** `python3 tests/sight.py` проверяет, что заряд посоха не пролетает сквозь стену, склон и закрытые ворота, а кочка ему не мешает.
+**Ворота.** `luau tests/gateview.luau` проводит бойцов через ворота и проверяет, что на экране они не задевают косяки и не прыгают.
+
 **Мосты.** `luau tests/bridges.luau` для каждого конца каждого моста проверяет, что съезд доходит до сухой земли выше воды, нигде не опускается к воде и уходит концом в землю.
 
 **Правила.** `luau tests/rules.luau` проверяет, что двойной снос Цитаделей даёт ничью, что никто не бьёт сквозь стену замка и что ворота не открываются при живых башнях. `luau tests/onelane.luau -a 3 2` показывает, насколько выгодно бросить всю армию в одну линию при заданных бонусах камбэка.

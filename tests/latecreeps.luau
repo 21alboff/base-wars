@@ -1,7 +1,7 @@
 -- Существо доехало до клиента по частям (отчёты dot 208 и 217): CreepLife обязан оживить деталь, когда бы она ни пришла.
 -- Собирает и запускает tests/latecreeps.py: LOOK — какое существо проверяем.
 local Config = require("Config")
-local KIND = ({ Creep_Wolf = "Wolf", Creep_WolfLeader = "WolfLeader", Creep_Boar = "Boar", Creep_Golem = "Golem", Creep_Troll = "Troll" })[LOOK]
+local KIND = ({ Creep_Wolf = "Wolf", Creep_WolfLeader = "WolfLeader", Creep_Boar = "Boar", Creep_ForestGolem = "Golem", Creep_Troll = "Troll" })[LOOK]
 Config.Creeps.packs = { wolves = { { KIND, 0, 0 } } }
 Config.Creeps.camps = { { kind = "wolves", level = 1, x = 150, z = -65 } }
 task.delay = function() end

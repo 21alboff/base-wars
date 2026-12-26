@@ -288,7 +288,8 @@ local function buildGiant(spec, position)
 	local hum = finishModel(model, root, spec, legLen, rig, {
 		EyeL = "Head", EyeR = "Head", Nose = "Head", TuskL = "Head", TuskR = "Head", Club = "ArmR",
 	})
-	dress(model, golem and "Creep_Golem" or "Creep_Troll", 1)
+	model:SetAttribute("Forest", golem or nil) -- движения лесного стража (ForestPose); босс Арены — прежний Creep_Golem
+	dress(model, golem and "Creep_ForestGolem" or "Creep_Troll", 1)
 	return model, root, hum, head
 end
 
@@ -1288,6 +1289,11 @@ local function think(c, now, list)
 	end
 
 	if now < c.stunUntil then
+		return
+	end
+	-- Голем раскрылся после удара о землю: опирается на кулаки, не идёт и не бьёт
+	if now < c.exposedUntil then
+		c.hum:MoveTo(pos)
 		return
 	end
 

@@ -153,6 +153,7 @@ end
 
 -- Бронзовый лев-страж: робот на постаменте у ворот
 local function guardian(k, x, z, s)
+	k = k.sub(0, Kit.lift(k, x, z), 0, 0, 0, 0)
 	if HDModels.propAt(k, "GuardianLion", x, 0, z, 0, { 2.6, 4.6, 2.6 }, s) then
 		return
 	end

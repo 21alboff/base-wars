@@ -34,6 +34,7 @@ __NOW = 100
 local os = { clock = function() return __NOW end }
 rawset(workspace, "GetServerTimeNow", function() return __NOW end)
 __SIGNALS.PreSimulation = true
+__SIGNALS.AncestryChanged = true
 local SOUNDS = {}
 __M.SoundBank = function() return { at = function(name) SOUNDS[name] = (SOUNDS[name] or 0) + 1 end } end
 local POPPED, STOMPS, BONES = {}, 0, {}

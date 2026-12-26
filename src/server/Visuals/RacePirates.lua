@@ -68,7 +68,7 @@ local function chest(k, x, y, z, s, yaw)
 end
 
 local function cannon(k, x, y, z, s, yaw)
-	if HDModels.propAt(k, "Cannon", x, y, z, yaw, { 1.5, 1.6, 3.0 }, s) then
+	if HDModels.propAt(k, "Cannon", x, y, z, yaw, { 1.5, 2.0, 3.0 }, s) then
 		return
 	end
 	local c = k.sub(x, y, z, 0, yaw or 0, 0, s)
@@ -178,7 +178,8 @@ function S.wallDecor(k, len, height, wallT, side, rng)
 	end
 	-- у подножия бочки с порохом и сундук
 	if rng:NextNumber() < 0.6 then
-		barrel(k, rng:NextNumber(-len / 3, len / 3), 0, f - 1.6, 1.0, rgb(70, 50, 36))
+		local x = rng:NextNumber(-len / 3, len / 3)
+		barrel(k, x, Kit.lift(k, x, f - 1.6), f - 1.6, 1.0, rgb(70, 50, 36))
 	end
 end
 
@@ -212,12 +213,14 @@ function S.gateDecor(k, gateW, height, gh, side, rng)
 		local sw = k.sub(e * (gateW / 2 - 0.6), gh - 2.5, -4.0, 0, 0, e * 35)
 		Kit.noShadow(sw.box(0.5, 4.0, 0.12, 0, 0, 0, C.steel, Mat.Metal))
 		Kit.noShadow(sw.box(1.2, 0.3, 0.3, 0, -2.0, 0, C.gold, Mat.Metal))
-		-- сундук с золотом и бочка у ворот
-		local gold = chest(k, e * (gateW / 2 + 3.4), 0, -9.0, 1.2, e * 20)
+		-- сундук с золотом и бочка перед башней ворот: она (Map.GateTowerOut) занимает место до z = -11.3
+		local z = -12.6
+		local lift = Kit.lift(k, e * (gateW / 2 + 5.9), z)
+		local gold = chest(k, e * (gateW / 2 + 5), lift, z, 1.2, e * 20)
 		if e == 1 then
 			glow(gold, rgb(255, 210, 90), 8, 0.8)
 		end
-		barrel(k, e * (gateW / 2 + 5.4), 0, -8.0, 1.2, nil)
+		barrel(k, e * (gateW / 2 + 6.9), lift, z, 1.2, nil)
 	end
 end
 

@@ -30,7 +30,7 @@ local function groundOf(c)
 end
 
 -- Замах. c: kind (wolf, boar, golem, troll), cf() — рамка корня сейчас, s — масштаб, move, len — сколько длится, alive(), floor,
--- digs — доли замаха, когда кабан скребёт землю
+-- digs — доли замаха, когда кабан скребёт землю; hold() — где сейчас валун в руке, без неё он висит над плечом
 function Show.windup(c)
 	local look = c.floor and Zone.look
 	local STONES, DUST = look and look.chips or STONES, look and look.dust or DUST
@@ -39,7 +39,7 @@ function Show.windup(c)
 	local feet = ground(cf.Position)
 	if c.move == "throw" then
 		Fx.boulder({ r = c.kind == "golem" and 1.7 or 1.4, life = c.len, high = 9, colors = STONES, dust = DUST, alive = c.alive, from = function()
-			return flat(c.cf()) * Vector3.new(1.6, 7.5, 0.6)
+			return c.hold and c.hold() or flat(c.cf()) * Vector3.new(1.6, 7.5, 0.6)
 		end, to = function()
 			local z = Zone.thrown
 			return z and os.clock() - z.at < c.len + 1 and z.center + Vector3.new(0, 1, 0) or flat(c.cf()) * Vector3.new(0, -2, -14)
