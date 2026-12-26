@@ -389,10 +389,26 @@ function Schema.isNewer(data)
 	return type(data) == "table" and (tonumber(data.version) or 0) > Schema.VERSION
 end
 
+-- Номера арок в рекордах — строки. Числовой ключ при сдвиге арок остался бы на старом месте, и рекорд достался бы
+-- другому боссу (отчёт dot 334). Если есть оба ключа, берём лучшее время.
+local function stringHalls(best)
+	for key, value in pairs(table.clone(best)) do
+		if type(key) == "number" then
+			local name = string.format("%.14g", key)
+			local old, new = tonumber(best[name]), tonumber(value)
+			best[key] = nil
+			best[name] = old and new and math.min(old, new) or old or value
+		end
+	end
+end
+
 -- Приводит сохранённые данные к текущему виду. Возвращает таблицу (ту же или новую).
 function Schema.migrate(data)
 	if type(data) ~= "table" then
 		return Schema.defaults()
+	end
+	if not Schema.isNewer(data) and type(data.trials) == "table" and type(data.trials.best) == "table" then
+		stringHalls(data.trials.best)
 	end
 	local v = tonumber(data.version) or 1
 	while v < Schema.VERSION do
