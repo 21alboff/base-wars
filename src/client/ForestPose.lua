@@ -105,7 +105,9 @@ function Forest.pose(st, now, srv, dt, look)
 
 	-- поверх: устал, оглушён, замах, удар
 	local kTired = toward(st, "tired", tired and (striking or blow.clip ~= nil or since > 1), dt, striking and 1.4 or 4, 2.2)
-	lay(row, "Tired", max(0, since - Clips.Slam.len), kTired, 1)
+	-- герой подошёл уже после удара: своего удара (blow) нет, а дышать голем должен
+	local rest = blow.at and since or sAt and srv - sAt or 0
+	lay(row, "Tired", max(0, rest - Clips.Slam.len), kTired, 1)
 	local kStun = toward(st, "stun", stunned, dt, 7, 4)
 	lay(row, "Stun", now, kStun, 1)
 	local kSwing = toward(st, "swing", wAt ~= nil and move ~= nil, dt, 9, 5)

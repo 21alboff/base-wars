@@ -221,6 +221,22 @@ if KIND == "Golem" then
 	model:SetAttribute("ExposedUntil", __NOW + 1)
 	run(0.8)
 	frame("exposed")
+	-- герой подошёл, когда голем уже устал: самого удара клиент не видел (Studio, b6f8a7a)
+	for _, ago in ipairs({ 1.5, false }) do
+		local note = { Move = "slam", ExposedUntil = __NOW + 1.5, StrikeAt = ago and __NOW - ago or nil }
+		local st = { seed = 1, look = 0, phase = 0, gait = { go = 0, v = Vector3.new(0, 0, 0), foot = { { y = 0 }, { y = 0 } } }, model = {
+			GetAttribute = function(_, name)
+				return note[name]
+			end,
+		} }
+		for i = 1, 40 do
+			require("ForestPose").pose(st, __NOW + i / 30, __NOW + i / 30, 1 / 30)
+			for _, v in ipairs(st.row) do
+				assert(v == v and math.abs(v) < 100, "поза уставшего голема сломана")
+			end
+			assert(i ~= 25 or st.row[2] < -0.8, "голем раскрыт, а стоит как ни в чём не бывало")
+		end
+	end
 elseif KIND == "Troll" then
 	attack("melee", "club")
 	attack("sweep", "sweep")
