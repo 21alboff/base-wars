@@ -14,7 +14,8 @@
 --   obj.frame                  — корневой Frame "ModeSelect"
 --   obj:layout(compact)        — телефон: столбик 220 в ширину; компьютер: 420 по центру
 --   obj:refresh(lobby, info)   — info.zone (режим зоны, где стоит герой), info.panel (панель открыта),
---                                info.free, info.inMatch, info.away (своя база, Арена), info.offerAgain
+--                                info.free, info.inMatch, info.away (своя база, Арена), info.offerAgain,
+--                                info.wins — победы вне урока (nil — профиль ещё не пришёл)
 
 local ModeSelect = {}
 ModeSelect.__index = ModeSelect
@@ -277,8 +278,14 @@ function ModeSelect:refresh(lobby, info)
 		zone = party.mode
 	end
 	self.zone = zone
-	-- первый бой после урока: лёгкий бот, пока игрок сам не выбрал другого
-	local first = game:GetService("Players").LocalPlayer:GetAttribute("LessonNext") ~= nil and self.Config.Bot.levels.easy ~= nil
+	-- новичок: лёгкий бот, пока нет ни одной победы вне урока, — если игрок сам не выбрал другого. Урок можно обойти
+	-- или пропустить (отчёт dot 335), поэтому судим по победам; пока профиль не пришёл (wins = nil) — по уроку
+	local user = game:GetService("Players").LocalPlayer
+	local green = user:GetAttribute("TutorialDone") ~= true
+	if info.wins then
+		green = info.wins == 0
+	end
+	local first = (green or user:GetAttribute("LessonNext") ~= nil) and self.Config.Bot.levels.easy ~= nil
 	if not self.picked and self.difficulty ~= (first and "easy" or self.Config.Bot.default) then
 		self.difficulty = first and "easy" or self.Config.Bot.default
 		self:refreshDifficulty()

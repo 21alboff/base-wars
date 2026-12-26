@@ -93,6 +93,9 @@ do
 	check(d.stats.best.fastestWin == 0 and d.stats.best.armyLevel == 2, "учебный матч не в рекордах")
 	check(d.stats.byMode.tutorial.wins == 1 and d.stats.byBot.normal.matches == 1, "учебный в своей строке, не в сложности бота")
 	check(#PlayerStats.view(d).modes == 5, "сыгранный учебный виден в окне")
+	check(PlayerStats.realWins(d) == 0, "победа в учебном — ещё не победа")
+	finish(d, "win", "s:3", { mode = "teambot", difficulty = "easy", seconds = 100, armyLevel = 2, gold = 50 })
+	check(PlayerStats.realWins(d) == 1 and PlayerStats.realWins(nil) == 0 and PlayerStats.realWins({ stats = {} }) == 0, "победы вне урока")
 end
 
 -- Плохие данные: отрицательные, нечисла, огромные, чужие ключи

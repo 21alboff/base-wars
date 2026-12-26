@@ -7345,6 +7345,35 @@ if SCENARIO == "ui" then
 			bad("в круге «1 против бота» нет сложности")
 		end
 		inside(diff, "сложность")
+		-- урок не пройден — предложен лёгкий бот, пройден — обычный; свой выбор игрока не трогаем
+		do
+			local was = localPlayer:GetAttribute("TutorialDone")
+			local function chosen(id, what)
+				if find("BattleUI", "Difficulty_" .. id).BackgroundColor3 ~= find("BattleUI", "SearchButton").BackgroundColor3 then
+					bad(what)
+				end
+			end
+			local normal, stats = require("Config").Bot.default, fakeProfile.stats
+			local function profile(wins, lessons, status)
+				fakeProfile.stats = table.clone(stats)
+				fakeProfile.stats.byMode = { bot = { wins = wins }, tutorial = { wins = lessons } }
+				profileRemotes.Snapshot.OnClientEvent:__fire({ profile = fakeProfile, status = status or "ok" })
+			end
+			localPlayer:SetAttribute("TutorialDone", true)
+			profile(0, 1)
+			chosen("easy", "урок пропущен или пройден, побед нет, а бот не лёгкий")
+			profile(1, 0)
+			chosen(normal, "победа уже есть, а бот всё ещё лёгкий")
+			localPlayer:SetAttribute("TutorialDone", false)
+			chosen(normal, "победа есть, урок обойдён, а бот всё ещё лёгкий")
+			profile(0, 0, "readonly") -- настоящий профиль не загрузился: судим по уроку
+			chosen("easy", "без профиля новичку мимо урока предложен не лёгкий бот")
+			localPlayer:SetAttribute("TutorialDone", true)
+			chosen(normal, "без профиля прошедшему урок предложен не обычный бот")
+			localPlayer:SetAttribute("TutorialDone", was)
+			fakeProfile.stats = stats
+			profileRemotes.Snapshot.OnClientEvent:__fire({ profile = fakeProfile, status = "ok" })
+		end
 		local botParts = { { diff, "сложность" }, { find("BattleUI", "SearchButton"), "«В бой»" }, modeParts[1], modeParts[4], modeParts[5], modeParts[6] }
 		apart(botParts)
 		-- вышел из круга во время поиска: «остановлен» только после ответа сервера, а если бой уже найден — так и пишем
