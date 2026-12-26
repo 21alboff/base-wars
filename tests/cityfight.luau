@@ -260,6 +260,27 @@ for _, c in ipairs(dead.folder:GetChildren()) do
 	check(c.Name ~= "BossMarks" and c.Name ~= "CityDrone", "после гибели осталось " .. c.Name)
 end
 
+-- Проходы видны в замахе топота, лежат в разрывах и начинаются за красным кругом
+local seen = 0
+fight(40, function(_, m)
+	if m.lanes and m.windupUntil and m.move == "stomp" then
+		seen += 1
+		for _, p in ipairs(m.lanes:GetChildren()) do
+			for _, x in ipairs({ -0.5, 0.5 }) do
+				for _, y in ipairs({ -0.5, 0.5 }) do
+					for _, z in ipairs({ -0.5, 0.5 }) do
+						local d = p.CFrame * Vector3.new(x * p.Size.X, y * p.Size.Y, z * p.Size.Z) - m.slamAt
+						local r = math.sqrt(d.X * d.X + d.Z * d.Z)
+						check(r > R.FOOT_R + 0.3 and r <= R.WAVE_R + 0.3, "проход внутри круга топота: " .. r)
+						check(p.Name ~= "LaneArrow" or R.inGap(d.X, d.Z, m.gapTurn), "стрелка мимо разрыва")
+					end
+				end
+			end
+		end
+	end
+end)
+check(seen > 5, "проходов в замахе не видно")
+
 -- Время вышло в полёте: залпы кончаются, он садится, и его снова можно бить
 local late, aloft = nil, nil
 fight(40, function(_, m, t)
