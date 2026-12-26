@@ -599,6 +599,15 @@ local function pickTimer()
 	local left = pickLeft()
 	return left and string.format(" · бой через %d с", math.max(0, math.ceil(left))) or ""
 end
+-- Первая способность: свой срок, с открытия её окна (SkillPickUntil). Бой за это время может уже начаться
+local function skillLeft()
+	local untilT = player:GetAttribute("SkillPickUntil")
+	return untilT and player:GetAttribute("MatchSide") ~= nil and untilT - workspace:GetServerTimeNow() or pickLeft()
+end
+local function skillTimer()
+	local left = skillLeft()
+	return left and string.format(" · осталось %d с", math.max(0, math.ceil(left))) or ""
+end
 local VARIANTS = { "A", "B", "C" }
 local function chosen(slot)
 	return player:GetAttribute("Skill_" .. slot)
@@ -768,7 +777,7 @@ local function openTarget(key)
 	opened = key
 	local first = key == "Q" and t.fresh
 	window.open(t.options, {
-		title = (t.fresh and PICK_TITLE[key] .. (#t.options > 1 and ": выберите одну до конца матча" or "") or "Усиление на уровне " .. level()) .. (first and pickTimer() or ""),
+		title = (t.fresh and PICK_TITLE[key] .. (#t.options > 1 and ": выберите одну до конца матча" or "") or "Усиление на уровне " .. level()) .. (first and skillTimer() or ""),
 		confirm = first and "Выбрать" or "Прокачать",
 		must = first,
 	})
@@ -1574,13 +1583,13 @@ end
 task.spawn(function()
 	while true do
 		task.wait(0.25)
-		if workspace:GetAttribute("ClassPickUntil") ~= nil then
+		if workspace:GetAttribute("ClassPickUntil") ~= nil or player:GetAttribute("SkillPickUntil") ~= nil then
 			if pickFrame.Visible then
 				refreshPick()
 			elseif opened == "Q" and window.must then
-				window.setTitle(PICK_TITLE.Q .. ": выберите одну до конца матча" .. pickTimer())
+				window.setTitle(PICK_TITLE.Q .. ": выберите одну до конца матча" .. skillTimer())
 				-- время вышло: берём ту способность, на которую игрок нажал. Не нажал ни на одну — первую
-				if (pickLeft() or 9) < 0.6 then
+				if (skillLeft() or 9) < 0.6 then
 					if not window.current() then
 						window.select(1)
 					end

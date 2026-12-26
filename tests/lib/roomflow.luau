@@ -367,6 +367,34 @@ SCENARIOS["заставка: двое новичков, один пропуст�
 	check("выбор позади, бить можно", not require("Heroes").choosing(a))
 end
 
+SCENARIOS["время на первую способность идёт с её окна"] = function()
+	startServer("room")
+	introProfiles({ [1] = true, [2] = true })
+	local cfg = ticket("duel", { { 1 }, { 2 } })
+	local a, b = enter(1, { data = cfg }), enter(2, { data = cfg })
+	check("матч начался", until_(playing, 20))
+	advance(1)
+	introDone(a)
+	introDone(b)
+	local HC = Config.HeroClasses
+	check("идёт выбор класса", until_(function() return workspace:GetAttribute("ClassPickUntil") ~= nil end, 5))
+	local started = clock
+	advance(6)
+	local other = a:GetAttribute("HeroClass") == "rogue" and "mage" or "rogue"
+	fire(game:GetService("ReplicatedStorage"):FindFirstChild("ChooseClass", true).OnServerEvent, a, other)
+	advance(0.5)
+	check("класс выбран, способность ещё нет", a:GetAttribute("ClassOpen") == nil and a:GetAttribute("Skill_Q") == nil)
+	check("бой начался в свой срок", until_(function() return workspace:GetAttribute("ClassPickUntil") == nil end, 20) and clock - started <= HC.pickTime + 1)
+	advance(1)
+	check("за игрока ещё не выбрали", a:GetAttribute("Skill_Q") == nil)
+	advance(started + 6 + HC.skillTime - 1 - clock)
+	check("срок идёт с открытия окна", a:GetAttribute("Skill_Q") == nil)
+	advance(3)
+	check("срок вышел: первый вариант", a:GetAttribute("Skill_Q") == "A")
+	advance(10)
+	check("кто ничего не нажал, тоже со способностью", b:GetAttribute("Skill_Q") ~= nil)
+end
+
 SCENARIOS["заставка: видевший не ждёт новичка"] = function()
 	startServer("room")
 	local data = introProfiles({ [1] = true })

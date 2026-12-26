@@ -895,6 +895,14 @@ function Heroes.setClass(player, class)
 	changeClass(player, class)
 end
 
+-- Срок первой способности идёт с открытия её окна (класс выбран), а не с начала выбора класса: иначе тому, кто думал
+-- над классом, на способность оставалось 4 с (проверка в Studio, e243f88). SkillPickUntil — время сервера, его видит SkillsUI
+local function startSkillClock(player)
+	if player:GetAttribute("MatchSide") and not player:GetAttribute("Skill_Q") and not player:GetAttribute("SkillPickUntil") then
+		player:SetAttribute("SkillPickUntil", workspace:GetServerTimeNow() + Config.HeroClasses.skillTime)
+	end
+end
+
 -- BattleServer: пока игрок переносится в комнату, класс уже записан в описании матча и не меняется
 Heroes.classLocked = nil
 
@@ -914,6 +922,7 @@ ClassEvent.OnServerEvent:Connect(function(player, class)
 		end
 		if class == player:GetAttribute("HeroClass") then
 			player:SetAttribute("ClassOpen", nil) -- оставил свой класс: способность из лобби сохраняется
+			startSkillClock(player)
 			return
 		end
 	end
@@ -923,6 +932,7 @@ ClassEvent.OnServerEvent:Connect(function(player, class)
 	end
 	lastClassAt[player] = now
 	changeClass(player, class)
+	startSkillClock(player)
 end)
 
 local lastSkillAt = {}
@@ -1621,6 +1631,7 @@ local function resetHero(p)
 	p:SetAttribute("XP", 0)
 	p:SetAttribute("HeroLevel", 1)
 	Skills.reset(p, true) -- выбор первой способности из лобби переносится в матч
+	p:SetAttribute("SkillPickUntil", nil)
 	p:SetAttribute("ClassOpen", nil) -- окно класса открывает только фаза выбора (Heroes.openClassPick)
 	p:SetAttribute("Upgrades", nil)
 	p:SetAttribute("Cards", nil)
@@ -1673,7 +1684,16 @@ function Heroes.closeClassPick(players, autoPick)
 			p:SetAttribute("ClassOpen", nil)
 			-- вышедшему в лобби способность не назначаем: выберет сам в следующем матче (отчёт dot 88)
 			if autoPick and p:GetAttribute("MatchSide") ~= nil and not p:GetAttribute("Skill_Q") then
-				Skills.pick(p, "Q", "A") -- не успел — первый вариант своего класса
+				-- бой уже идёт, а у него ещё есть время. Полсекунды сверху: клиент сам шлёт отмеченную способность к концу срока
+				startSkillClock(p)
+				local until_, match = p:GetAttribute("SkillPickUntil"), p:GetAttribute("MatchId")
+				task.delay(math.max(0, until_ - workspace:GetServerTimeNow()) + 0.5, function()
+					if p.Parent == Players and p:GetAttribute("SkillPickUntil") == until_ and p:GetAttribute("MatchId") == match
+						and p:GetAttribute("MatchSide") ~= nil and not p:GetAttribute("Skill_Q") then
+						Skills.pick(p, "Q", "A") -- не успел — первый вариант своего класса
+						applyItems(p)
+					end
+				end)
 			end
 		end
 	end
