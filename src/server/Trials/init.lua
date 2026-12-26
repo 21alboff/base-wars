@@ -335,6 +335,7 @@ local function sendState(player, extra)
 	local now = os.time()
 	local payload = {
 		inside = s ~= nil,
+		outdated = outdated(player) or nil,
 		weapon = trials.weapon,
 		weaponName = Rules.weaponName(trials.weapon),
 		damage = Rules.weaponDamage(trials.weapon, trials.power2),

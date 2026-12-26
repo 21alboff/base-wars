@@ -101,6 +101,9 @@ local function grouped(n) -- 12345 → «12 345»
 end
 local MISSED_TIME = 5 -- столько же TrialUI объясняет, почему подъём отменён
 local function goalLine()
+	if goal.kind == "outdated" then
+		return "Вышло обновление игры. Зайдите в игру заново, чтобы биться на Арене"
+	end
 	local name = Map.roman(goal.hall)
 	if goal.kind == "dummy" then
 		local text = string.format("Арка %s: лучше ур. %d, у вас %d. ", name, Rules.hallWeapon(goal.hall), state.weapon or 1)
@@ -153,7 +156,9 @@ local function rackPrompts(h)
 end
 
 local function goalPoint(h, at) -- в осях подземелья
-	if goal.kind == "pad" then
+	if goal.kind == "outdated" then
+		return nil
+	elseif goal.kind == "pad" then
 		return Map.pad(goal.hall).Position
 	end
 	local spot = findSpot(h)

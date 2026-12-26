@@ -123,6 +123,7 @@ do
 	check(new ~= nil and new.hall == 7 and new.kind == "pad", "король побеждён, новые боссы нет: ведём к ближайшему")
 	check(to(last, { [8] = true }, 1).kind == "dummy", "к новому боссу со слабым оружием: сначала манекен")
 	check(to(last, { [last] = true, [7] = true }).hall == last, "последний открытый ещё не пройден: ведём к нему")
+	check(Rules.goal({ outdated = true, weapon = 1, reached = 1, best = {} }).kind == "outdated", "профиль новее сервера: зовём перезайти")
 	check(to(1, { true }).hall == 1, "новичок: первая арка")
 	Trials.Levels[7].soon = true
 	check(to(last, { [7] = true }) == nil, "к ещё не готовому боссу не зовём")
