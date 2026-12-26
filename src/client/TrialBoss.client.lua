@@ -1466,6 +1466,9 @@ RunService:BindToRenderStep("TrialBoss", Enum.RenderPriority.Camera.Value + 1, f
 	if show and not show.at and arena() and arena():GetAttribute("At") then
 		startShow(show.run) -- арена доехала с сервера позже команды: показ идёт с того же места
 	end
+	if show and show.at and show.run.intro.full and not show.film then
+		startFilm(show) -- в миг начала не было героя или камеры: показ забирает камеру, как только они есть
+	end
 	if show then
 		stepShow(show, dt)
 	end

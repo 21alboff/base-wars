@@ -11,7 +11,6 @@ local Minotaur = {}
 local ROOM = 7 -- ближе к герою не подходит: секира длинная
 local ROAR = 2.9 -- клип рёва
 local SERIES_GAP, SERIES_REST = 0.15, 1.9 -- пауза внутри серии и после неё
-local FURY_WINDUP = 0.8 -- в ярости замах короче
 local FURY_AFTER = 0.6 -- в ярости после удара стоит меньше, следующий замах его перебивает
 local AFTER = { sweep = 1.3, slam = 1.4 } -- столько после удара доигрывает движение и стоит на месте
 local RED, HOT = Color3.fromRGB(230, 50, 40), Color3.fromRGB(255, 130, 30)
@@ -46,7 +45,8 @@ local SLICES = 10
 local function sectorMarks(m, at)
 	local holder = marks(m)
 	local half = math.rad(R.SWEEP_HALF) / SLICES
-	local tall, wide = R.SWEEP_R * math.cos(half), R.SWEEP_R * math.sin(half)
+	local reach = R.SWEEP_R + R.TOUCH -- метка кончается там же, где удар
+	local tall, wide = reach * math.cos(half), reach * math.sin(half)
 	for i = 1, SLICES do
 		local slice = at * CFrame.Angles(0, -math.rad(R.SWEEP_HALF) + (2 * i - 1) * half, 0)
 		for _, s in ipairs({ -1, 1 }) do
@@ -60,7 +60,8 @@ end
 local function crackMarks(m, at, list)
 	local holder = marks(m)
 	for _, c in ipairs(list) do
-		mark(holder, Vector3.new(c[3], 0.2, c[4]), at * CFrame.new(c[1], 0, c[2]))
+		local w, l = R.shown(c)
+		mark(holder, Vector3.new(w, 0.2, l), at * CFrame.new(c[1], 0, c[2]))
 	end
 	local core = mark(holder, Vector3.new(0.2, R.CORE * 2, R.CORE * 2), at * CFrame.Angles(0, 0, math.rad(90)))
 	core.Shape = Enum.PartType.Cylinder
@@ -85,7 +86,7 @@ local function start(m, now, dir, move, tools)
 			sectorMarks(m, ground)
 		else
 			local len = m.dashLen + R.NOSE
-			tools.telegraph(m, Vector3.new(R.LANE, 0.2, len), ground * CFrame.new(0, 0, -len / 2))
+			tools.telegraph(m, Vector3.new(R.LANE + R.TOUCH, 0.2, len), ground * CFrame.new(0, 0, -len / 2))
 		end
 	elseif move == "sweep" then
 		sectorMarks(m, ground)
@@ -94,7 +95,7 @@ local function start(m, now, dir, move, tools)
 		m.cracks = R.cracks(m.attacks)
 		crackMarks(m, m.slamAt, m.cracks)
 	end
-	tools.windup(m, now, m.move, spec.windups[m.move] * (m.fury and FURY_WINDUP or 1))
+	tools.windup(m, now, m.move, R.windup(m.move, spec.windups[m.move], m.fury))
 end
 
 local function rest(m, now)

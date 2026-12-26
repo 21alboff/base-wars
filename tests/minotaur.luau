@@ -28,6 +28,71 @@ check(R.inSweep(0, -8) and R.inSweep(7, -7) and R.inSweep(-7, -7), "взмах �
 check(not R.inSweep(0, 8) and not R.inSweep(0, 2) and not R.inSweep(8, 3), "за спиной безопасно")
 check(not R.inSweep(0, -16), "дальше радиуса безопасно")
 
+-- Замах: из любой точки зоны можно уйти шагом (16 стадов/с) при реакции 0,65 с и задержке сети 0,2 с, не проходя сквозь босса (по прямой или вокруг него)
+local W = require("../src/shared/TrialRules").Monsters.Minotaur.windups
+local function escape(inside, x, z, body)
+	local best = 99
+	for a = 0, 350, 10 do
+		local c, s, d = math.cos(math.rad(a)), math.sin(math.rad(a)), 0
+		while d < best and inside(x + c * d, z + s * d) do
+			d += 0.25
+			if body and (x + c * d) ^ 2 + (z + s * d) ^ 2 < body * body then
+				d = 99
+			end
+		end
+		best = math.min(best, d)
+	end
+	local r = math.sqrt(x * x + z * z)
+	for _, turn in ipairs(body and { 1, -1 } or {}) do -- или в обход босса по кругу
+		local way = 0
+		while way < best do
+			local a = math.atan2(z, x) + turn * way / r
+			if not inside(r * math.cos(a), r * math.sin(a)) then
+				best = way
+			end
+			way += 0.25
+		end
+	end
+	return best
+end
+local far = { sweep = 0, slam = 0 }
+for x = -20, 20 do
+	for z = -20, 20 do
+		if R.inSweep(x, z) and x * x + z * z >= 9 then
+			far.sweep = math.max(far.sweep, escape(R.inSweep, x, z, 3))
+		end
+		for turn = 0, 3 do
+			local list = R.cracks(turn)
+			if R.onCrack(list, x, z, 0) then
+				far.slam = math.max(far.slam, escape(function(a, b) return R.onCrack(list, a, b, 0) end, x, z))
+			end
+		end
+	end
+end
+for move, way in pairs(far) do
+	for _, fury in ipairs({ false, true }) do
+		local time = R.windup(move, W[move], fury)
+		check(way <= 16 * (time - 0.85), string.format("%s, ярость %s: уйти %.1f стада за %.2f с не успеть", move, tostring(fury), way, time))
+	end
+end
+print(string.format("уйти шагом: взмах %.2f стада, трещины %.2f", far.sweep, far.slam))
+check(R.windup("sweep", W.sweep, true) < W.sweep, "в ярости взмах быстрее")
+
+-- Метка трещины и удар: одно и то же место
+for turn = 0, 3 do
+	local list = R.cracks(turn)
+	for x = -21, 21, 0.37 do
+		for z = -21, 21, 0.41 do
+			local drawn = x * x + z * z <= R.CORE ^ 2
+			for _, c in ipairs(list) do
+				local w, l = R.shown(c)
+				drawn = drawn or math.abs(x - c[1]) <= w / 2 and math.abs(z - c[2]) <= l / 2
+			end
+			check(drawn == R.onCrack(list, x, z, 0), "трещина бьёт не там, где нарисована: " .. x .. " " .. z)
+		end
+	end
+end
+
 -- Трещины: при любом повороте рисунка есть где стоять между кольцами, и из каждого кольца есть проход
 for turn = 0, 3 do
 	local list = R.cracks(turn)

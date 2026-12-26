@@ -67,6 +67,25 @@ check(Schema.MAX_WEAPON == Rules.MaxWeapon and Schema.MAX_DUMMY == #Rules.DummyM
 torn = Schema.migrate({ version = Schema.VERSION, trials = { weapon = 99, dummy = 50, look = 98, weaponWork = -5 } }).trials
 check(torn.weapon == 10 and torn.dummy == 6 and torn.look == 10 and torn.weaponWork == 0, "выше последнего уровня не бывает")
 check(Schema.migrate({ version = Schema.VERSION + 1, trials = { weapon = 12 } }).trials.weapon == 12, "профиль новой версии не урезаем")
+-- рекорды и дальняя арка (отчёт dot 310)
+check(Schema.MAX_ARENA == #Rules.Levels, "арок столько же, сколько в правилах")
+do
+	local function arena(reached, best, version)
+		return Schema.migrate({ version = version or Schema.VERSION, trials = { reached = reached, best = best } }).trials
+	end
+	local t = arena(4, { ["1"] = 12.5, ["2"] = "мусор", ["3"] = -1, ["4"] = 0 / 0, ["99"] = 5, ["1.5"] = 5, x = 5 })
+	check(t.reached == 4 and t.best["1"] == 12.5 and next(t.best, "1") == nil, "негодные рекорды убраны, годный остался")
+	check(Rules.recordWin(t, 2, 30, {}, "Kingdom", 1797242400).first and t.best["2"] == 30, "после чистки награда выдаётся")
+	for _, bad in ipairs({ 0, -2, 99, 0 / 0, math.huge, "мусор", false }) do
+		check(arena(bad, { ["1"] = 9, ["5"] = 20 }).reached == 6, "номер арки по рекордам вместо " .. tostring(bad))
+		check(arena(bad, {}).reached == 1, "без рекордов открыта первая вместо " .. tostring(bad))
+	end
+	check(arena(3.5, {}).reached == 3 and arena("5", {}).reached == 5, "дробный и строковый номер приведены к целому")
+	check(arena(Schema.MAX_ARENA, {}).reached == Schema.MAX_ARENA and arena(nil, nil).reached == 1, "последняя арка и пустой профиль")
+	t = arena(20, { ["18"] = 40, wolves = { 1 } }, Schema.VERSION + 1)
+	check(t.reached == 20 and t.best["18"] == 40 and t.best.wolves ~= nil, "Арену из новой версии не режем")
+	check(Schema.isNewer({ version = Schema.VERSION + 1 }) and not Schema.isNewer({ version = Schema.VERSION }) and not Schema.isNewer({}), "профиль новее сервера")
+end
 
 -- Валюты
 check(Schema.addCurrency(d, "seals", 50) == 50, "начислить печати")

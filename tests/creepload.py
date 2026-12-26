@@ -26,6 +26,7 @@ end
 local function signal() local fs = {} return { Connect = function(_, f) table.insert(fs, f) end, fire = function(...) for _, f in ipairs(fs) do f(...) end end } end
 local function inst(class, name, props)
 	local o = props or {}
+	o.LocalTransparencyModifier = 0
 	o.ClassName, o.Name, o.kids, o.ChildAdded = class, name, {}, signal()
 	function o:IsA(c) return c == class or c == "BasePart" and (class == "Part" or class == "MeshPart") end
 	function o:GetChildren() return table.clone(self.kids) end
@@ -111,11 +112,31 @@ folder:add(m5) m5:add(hd5)
 run(35) seen(m5, true, "сетка ещё не доехала с сервера")
 hd5:add(mesh5)
 run(38) seen(m5, false, "поздняя сетка приехала")
+-- две сетки: первая готова раньше, вместе с деталями она не стоит; поздняя деталь тоже видна
+SPEED.g, SPEED.h = { time = 0.1, fails = 0 }, { time = 3, fails = 0 }
+local m8, hd8, mesh8 = zver("g")
+local other = hd8:add(inst("MeshPart", "Mesh2", { MeshId = "h", Transparency = 0 }))
+tagged.fire(m8) m8:add(hd8)
+run(39) seen(m8, true, "вторая сетка качается")
+assert(mesh8.LocalTransparencyModifier == 1, "первая сетка стоит вместе с деталями")
+mesh8.LocalTransparencyModifier = 0 -- показ выхода кончился и открыл всю модель
+run(39.3) assert(mesh8.LocalTransparencyModifier == 1, "после показа первая сетка осталась видна вместе с деталями")
+local tail = m8:add(inst("Part", "Tail", { Transparency = 1 }))
+run(39.5) assert(tail.Transparency == 0, "поздняя деталь осталась прозрачной")
+run(42) seen(m8, false, "обе сетки приехали")
+assert(tail.Transparency == 1 and mesh8.LocalTransparencyModifier == 0 and other.LocalTransparencyModifier == 0, "после загрузки видны не те")
+-- зверь лопнул, пока сетка качалась: приехавшая сетка его не воскрешает
+SPEED.k = { time = 2, fails = 0 }
+local m9, hd9, mesh9 = zver("k")
+tagged.fire(m9) m9:add(hd9)
+run(43)
+for _, d in ipairs(m9:GetDescendants()) do d.LocalTransparencyModifier = 1 end
+run(46) assert(mesh9.LocalTransparencyModifier == 1, "лопнувший зверь появился снова")
 -- зверь погиб, пока сетка качалась: ожидание не висит вечно
 SPEED.e = { time = 1, fails = 99 }
 local m6, hd6 = zver("e")
 tagged.fire(m6) m6:add(hd6)
-run(40) m6.Parent = nil
+run(47) m6.Parent = nil
 run(300) assert(#queue == 0, "после гибели осталось ожидание")
 print("загрузка моделей существ: все проверки пройдены")
 '''

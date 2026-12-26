@@ -1,7 +1,7 @@
 -- Полный бой ходячего города шагами по 0,1 с. Собирает и запускает tests/cityfight.py
 local City, R = require("City"), require("CityRules")
 local SPEC = { damage = 28, cooldown = 1.4, speed = 8, stunnedMult = 1.5, punchMult = 1.2, waveMult = 0.7, beamMult = 0.9, rocketMult = 0.75, landMult = 1.2,
-	windups = { punch = 1.1, stomp = 1.2, beam = 1.3 } }
+	windups = { punch = 1.35, stomp = 1.4, beam = 1.65 } }
 local LEASH, STEP, RUN = 45, 0.1, 14 -- RUN: герой бежит чуть медленнее, чем может
 
 local function check(ok, text)
@@ -50,6 +50,20 @@ for n = 1, 4 do
 			end
 		end
 	end
+end
+
+-- Герои стоят вместе: круги под ними не ложатся друг на друга. Полоса луча одной ширины вблизи и вдали
+for _ = 1, 300 do
+	local spots = R.volley({ { 0, 0 }, { 0.5, 0 }, { 0, 0.5 }, { 1, 1 } }, true, limit, math.random)
+	for i, a in ipairs(spots) do
+		for k = i + 1, #spots do
+			check((a[1] - spots[k][1]) ^ 2 + (a[2] - spots[k][2]) ^ 2 >= (R.ROCKET_R * 0.79) ^ 2, "круги ракет друг на друге")
+		end
+	end
+end
+for _, d in ipairs({ 8, 20, 35 }) do
+	local mid = R.BEAM_TIME / 2 -- смотрит прямо вперёд
+	check(R.inBeam(1.3, -d, mid, mid) and not R.inBeam(1.7, -d, mid, mid), "луч шире своей полосы на " .. d)
 end
 
 -- Куда отлетает: остаётся над песком и дальше от героя, чем стоял
@@ -245,6 +259,33 @@ dead.m.telegraph = dead.m.telegraph and dead.m.telegraph:Destroy()
 for _, c in ipairs(dead.folder:GetChildren()) do
 	check(c.Name ~= "BossMarks" and c.Name ~= "CityDrone", "после гибели осталось " .. c.Name)
 end
+
+-- Время вышло в полёте: залпы кончаются, он садится, и его снова можно бить
+local late, aloft = nil, nil
+fight(40, function(_, m, t)
+	if m.fly and m.fly.shot == 2 and not m.raging then
+		m.raging, late = true, t
+	end
+	if late and not aloft and not m.immune then
+		aloft = t - late
+	end
+end, function(t)
+	return t > 3 and 0.6 or 1
+end)
+check(aloft and aloft < 4, "время вышло, а город висит " .. tostring(aloft))
+
+-- Город застрял на обратном пути: удар посадки приходит туда, где был круг
+local stuck = fight(28, function(hero, m)
+	if m.fly and m.fly.back and not m.fly.landed then
+		if not m.fly.down then
+			m.root.CFrame = CFrame.new(m.fly.away)
+		end
+		hero.root.Position = Vector3.new(m.fly.home.X, 3, m.fly.home.Z)
+	end
+end, function(t)
+	return t > 3 and 0.6 or 1
+end)
+check(count(stuck.hits, "land") == 1, "посадка не задела героя в круге")
 
 -- 6. Кольцо и прыжок по картинке. lag — на сколько сервер отстаёт от экрана игрока, before — за сколько до кольца на экране прыгнул
 local function jump(lag, before, dist)

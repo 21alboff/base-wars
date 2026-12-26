@@ -294,6 +294,15 @@ local function updateTrials(player, fn)
 	return fn(trials, data)
 end
 
+-- Профиль уже побывал на сервере с новой версией игры: здесь на Арене не бьются, пока игрок не перезайдёт
+local function outdated(player)
+	local _, data = trialsOf(player)
+	return Schema.isNewer(data)
+end
+local function canEnter(player, level)
+	return not outdated(player) and Rules.canStart(trialsOf(player), level)
+end
+
 local function raceOf(player)
 	local race = player:GetAttribute("Race")
 	if not Races.isValid(race) then
@@ -344,7 +353,7 @@ local function sendState(player, extra)
 	}
 	payload.best = {}
 	for hall in ipairs(Rules.Levels) do
-		payload.best[hall] = trials.best and trials.best[tostring(hall)] or false
+		payload.best[hall] = trials.best and tonumber(trials.best[tostring(hall)]) or false
 	end
 	local fight = s and s.fight
 	if fight then
@@ -594,6 +603,10 @@ local function giveReward(player, fight, seconds)
 		table.insert(lines, "Награды нет: вы почти не били босса. Нужна хотя бы четверть своей доли урона")
 		return lines
 	end
+	if outdated(player) then -- настоящий профиль догрузился посреди боя
+		table.insert(lines, "Вышло обновление игры, эта победа не записана. Зайдите в игру заново")
+		return lines
+	end
 	local raceId = raceOf(player)
 	local result = updateTrials(player, function(trials, data)
 		local unlocks = data and data.unlocks and data.unlocks.unitSkins
@@ -809,7 +822,7 @@ local function startFight(level, group)
 	local members, list, full = {}, {}, false
 	for _, p in ipairs(group) do
 		local s = sessions[p]
-		if s and not s.fight and Rules.canStart(trialsOf(p), level) and aliveRoot(p) then
+		if s and not s.fight and canEnter(p, level) and aliveRoot(p) then
 			table.insert(members, p)
 			table.insert(list, (trialsOf(p)))
 		end
@@ -982,11 +995,11 @@ local function stepPads(now)
 			dirty[player] = true
 		end
 		if hall then
-			if Rules.canStart(trialsOf(player), hall) then
+			if canEnter(player, hall) then
 				present[hall] = present[hall] or {}
 				table.insert(present[hall], player)
 			elseif not s.refused then
-				s.refused = Rules.Levels[hall].soon and "soon" or "locked"
+				s.refused = outdated(player) and "outdated" or Rules.Levels[hall].soon and "soon" or "locked"
 				dirty[player] = true
 			end
 		end

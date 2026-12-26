@@ -191,4 +191,18 @@ function Actor:step(dt, fix) -- fix(поза) — последняя правк�
 	end
 end
 
+-- Секунда клипа посреди замаха: passed прошло, len длится весь замах, strike — кадр удара. Короткий замах ускоряет клип
+-- целиком, длинный растягивает только занос: сам удар последние SNAP секунд идёт в полную силу
+local SNAP = 0.4
+function Clips.windup(passed, len, strike)
+	passed = math.clamp(passed, 0, len)
+	if len <= strike or strike <= SNAP then
+		return passed / len * strike
+	end
+	if passed > len - SNAP then
+		return strike - (len - passed)
+	end
+	return passed / (len - SNAP) * (strike - SNAP)
+end
+
 return Clips
