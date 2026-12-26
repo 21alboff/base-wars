@@ -1,0 +1,129 @@
+-- LocalScript "CreepLoad" -> StarterPlayerScripts
+-- Пока телефон качает подробную модель существа (дочерняя «HD»), игрок видит существо из деталей.
+-- Сервер прячет детали, как только модель есть у него самого, а у игрока сетка в это время может ещё ехать: зверь или
+-- босс бил бы невидимым. Поэтому здесь детали возвращаются на экран и прячутся, когда сетка точно приехала.
+-- Работает для лагерей (workspace.Creeps) и для Арены (метка TrialBosses.TAG). Меняется только картинка у этого игрока.
+
+local CollectionService = game:GetService("CollectionService")
+local ContentProvider = game:GetService("ContentProvider")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local TrialBosses = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("TrialBosses"))
+
+local GRACE = 0.3 -- столько ждём, прежде чем показать детали: на обычной сети модель успевает и ничего не мелькает
+local RETRY, RETRY_MAX = 3, 60
+
+local ready = {} -- [сетка] = true: у игрока уже есть, следующие такие звери приходят сразу готовыми
+local seen = setmetatable({}, { __mode = "k" })
+
+local function status(id)
+	local ok, s = pcall(ContentProvider.GetAssetFetchStatus, ContentProvider, id)
+	return ok and s == Enum.AssetFetchStatus.Success
+end
+
+-- Все сетки модели уже здесь? Без картинки зверь хотя бы виден, поэтому судим по сеткам
+local function here(meshes)
+	for _, p in ipairs(meshes) do
+		if not ready[p.MeshId] then
+			if not status(p.MeshId) then
+				return false
+			end
+			ready[p.MeshId] = true
+		end
+	end
+	return #meshes > 0
+end
+
+local function meshesOf(hd)
+	local list = {}
+	for _, d in ipairs(hd:GetDescendants()) do
+		if d:IsA("MeshPart") then
+			table.insert(list, d)
+		end
+	end
+	if hd:IsA("MeshPart") then
+		table.insert(list, hd)
+	end
+	return list
+end
+
+local function stand(model, hd)
+	if seen[hd] or here(meshesOf(hd)) then
+		return
+	end
+	seen[hd] = true
+	local shown, done = {}, false
+	task.delay(GRACE, function()
+		if done or not model.Parent then
+			return
+		end
+		for _, p in ipairs(model:GetChildren()) do
+			if p:IsA("BasePart") and p.Name ~= "HumanoidRootPart" and p.Transparency >= 1 then
+				p.Transparency = 0
+				table.insert(shown, p)
+			end
+		end
+	end)
+	task.spawn(function()
+		local pause = RETRY
+		while model.Parent and hd.Parent do
+			local meshes = meshesOf(hd)
+			if #meshes > 0 then
+				local good = {}
+				pcall(ContentProvider.PreloadAsync, ContentProvider, meshes, function(id, s)
+					good[id] = s == Enum.AssetFetchStatus.Success
+				end)
+				for _, p in ipairs(meshes) do
+					ready[p.MeshId] = ready[p.MeshId] or good[p.MeshId]
+				end
+				if here(meshes) then
+					break
+				end
+				task.wait(pause) -- не скачалась: детали остаются, пробуем ещё, всё реже
+				pause = math.min(pause * 2, RETRY_MAX)
+			else
+				task.wait(0.1) -- сама модель ещё в пути
+			end
+		end
+		done = true
+		for _, p in ipairs(shown) do
+			p.Transparency = 1
+		end
+	end)
+end
+
+local watched = setmetatable({}, { __mode = "k" })
+local function watch(model)
+	if watched[model] or not model:IsA("Model") then
+		return
+	end
+	watched[model] = true
+	model.ChildAdded:Connect(function(d)
+		if d.Name == "HD" then
+			stand(model, d)
+		end
+	end)
+	local hd = model:FindFirstChild("HD")
+	if hd then
+		stand(model, hd)
+	end
+end
+
+CollectionService:GetInstanceAddedSignal(TrialBosses.TAG):Connect(watch)
+for _, m in ipairs(CollectionService:GetTagged(TrialBosses.TAG)) do
+	watch(m)
+end
+
+local function onFolder(c)
+	if c.Name == "Creeps" and c:IsA("Folder") then
+		c.ChildAdded:Connect(watch)
+		for _, m in ipairs(c:GetChildren()) do
+			watch(m)
+		end
+	end
+end
+workspace.ChildAdded:Connect(onFolder)
+local folder = workspace:FindFirstChild("Creeps")
+if folder then
+	onFolder(folder)
+end

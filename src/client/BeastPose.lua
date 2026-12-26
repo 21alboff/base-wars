@@ -53,7 +53,8 @@ for _, sk in ipairs({ WOLF, BOAR }) do
 	sk.up.Tail, sk.up.TailTip, sk.up.EarL, sk.up.EarR = "Hips", "Tail", "Head", "Head"
 end
 
--- Оси суставов невидимого каркаса (Heroes/Creeps): он остался прежним, а кости стоят по анатомии. Движение у них общее.
+-- Оси суставов каркаса у зверей лагерей (Heroes/Creeps): он остался прежним, а кости стоят по анатомии. Движение у них
+-- общее. У зверей Арены каркас другой: настоящие оси CreepLife кладёт в st.hinge
 local FRAME = { Head = V3(0, 0.3, -1.5), Tail = V3(0, 0.5, 1.6), EarL = V3(-0.35, 1.05, -1.9), EarR = V3(0.35, 1.05, -1.9) }
 local function hinge(name, boar)
 	if FRAME[name] then
@@ -869,7 +870,7 @@ function Beast.solve(st, body, slope, ground, set)
 		return CFrame.Angles(clamp(full(name, 4), -0.42, 0.42), clamp(full(name, 5), -0.34, 0.34), clamp(full(name, 6), -0.30, 0.30))
 	end
 	local function frameOf(name, motion) -- движение относительно тела → поворот сустава каркаса
-		local at = hinge(name, st.boar) * s
+		local at = st.hinge and st.hinge[name] or hinge(name, st.boar) * s
 		return CFrame.new(-at) * motion * CFrame.new(at)
 	end
 	local girdle = {}
