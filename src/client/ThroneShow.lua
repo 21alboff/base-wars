@@ -262,13 +262,26 @@ end
 -- Картинки модели игра качает, только когда её видно: при первом выходе Стив около секунды сидел белым (Studio, 5c46201).
 -- Поэтому просим всё заранее, а пока не приехало, трон не выносим
 local MODELS = { "Creep_OgreSit", "Boss_Throne", "Boss_Porter" }
+local WHOLE = { Creep_OgreSit = Ogre.BONES, Boss_Porter = Throne.BONES } -- эти кости двигает показ: нужны все до одной
+local function whole(model, names)
+	local have = {}
+	for _, d in ipairs(model:GetDescendants()) do
+		have[d.Name] = have[d.Name] or d:IsA("Bone")
+	end
+	for name in pairs(names or {}) do
+		if not have[name] then
+			return false
+		end
+	end
+	return true
+end
 local PAUSE, PAUSE_MAX = 3, 60
 local asked, loaded = false, false
 local function try(pause)
 	local store, list = ReplicatedStorage:FindFirstChild("BossProps"), {}
 	for _, name in ipairs(MODELS) do
 		local model = store and store:FindFirstChild(name)
-		if model and model:FindFirstChildWhichIsA("MeshPart", true) then
+		if model and model:FindFirstChildWhichIsA("MeshPart", true) and whole(model, WHOLE[name]) then
 			table.insert(list, model)
 		end
 	end
