@@ -4019,14 +4019,14 @@ if SCENARIO == "castledecor" then
 		end
 	end
 	-- путь от z0 до z1 (в осях frame) на трёх линиях по ширине; возвращает самый крутой подъём и что на нём стоит
-	local function climb(frame, x, z0, z1, start)
+	local function climb(frame, x, z0, z1, start, noDecor)
 		local worst, what = 0, "ничего"
 		for _, dx in ipairs({ -1, 0, 1 }) do
 			local y = start
 			for z = z0, z1, 0.1 do
 				local top, who = start, nil
 				for _, p in ipairs(solidParts) do
-					if not (p.Parent and p.Parent.Name:match("^Leaf")) then
+					if not (p.Parent and p.Parent.Name:match("^Leaf")) and not (noDecor and p.Name == "Body") then
 						local lo, hi = column(p, frame, x + dx, z)
 						if lo and lo < y + 4.5 and hi > top then -- выше головы не мешает
 							top, who = hi, p
@@ -4040,6 +4040,71 @@ if SCENARIO == "castledecor" then
 			end
 		end
 		return worst, what
+	end
+
+	-- Куда герой может дойти внутри комнаты: заливка от двери кругом радиуса r (в осях frame, шаг 0,25). Место, где
+	-- стоять можно, но куда не пройти, видно игроку и раздражает (задняя часть лаборатории за столом с колбами)
+	local function walk(interior, frame, size, door, r)
+		local boxes, step = {}, 0.25
+		for _, p in ipairs(solidParts) do
+			if p:IsDescendantOf(interior) and p.Name ~= "Floor" and p.Name ~= "DoorRamp" then
+				local lo, hi = Vector3.one * math.huge, Vector3.one * -math.huge
+				for i = 0, 7 do
+					local c = frame:PointToObjectSpace(p.CFrame:PointToWorldSpace(p.Size / 2 * Vector3.new(i % 2 * 2 - 1, (i // 2) % 2 * 2 - 1, i // 4 * 2 - 1)))
+					lo, hi = lo:Min(c), hi:Max(c)
+				end
+				if lo.Y < 5 and hi.Y > 1 and hi.X > -size.X / 2 - 1 and lo.X < size.X / 2 + 1 and hi.Z > -size.Z / 2 - 1 and lo.Z < size.Z / 2 + 1 then
+					table.insert(boxes, { lo, hi })
+				end
+			end
+		end
+		local nx, nz = math.floor(size.X / 2 / step), math.floor(size.Z / 2 / step)
+		local function free(i, j)
+			local x, z = i * step, j * step
+			if math.abs(x) > size.X / 2 - 0.5 - r or z > size.Z / 2 - 0.5 - r then
+				return false
+			end
+			for _, b in ipairs(boxes) do
+				local dx, dz = math.max(b[1].X - x, x - b[2].X, 0), math.max(b[1].Z - z, z - b[2].Z, 0)
+				if dx * dx + dz * dz < r * r then
+					return false
+				end
+			end
+			return true
+		end
+		local mark = {}
+		for i = -nx, nx do
+			mark[i] = {}
+			for j = -nz, nz do
+				mark[i][j] = free(i, j) and 1 or 0
+			end
+		end
+		local queue = {}
+		local function visit(i, j)
+			if mark[i] and mark[i][j] == 1 then
+				mark[i][j] = 2
+				table.insert(queue, { i, j })
+			end
+		end
+		for j = -nz, -nz + 12 do
+			visit(math.round(door.X / step), j)
+		end
+		local n = 0
+		while n < #queue do
+			n += 1
+			local q = queue[n]
+			visit(q[1] + 1, q[2]); visit(q[1] - 1, q[2]); visit(q[1], q[2] + 1); visit(q[1], q[2] - 1)
+		end
+		local lost, where = 0, ""
+		for i = -nx, nx do
+			for j = -nz, nz do
+				if mark[i][j] == 1 then
+					lost += step * step
+					where = string.format("x %.1f z %.1f", i * step, j * step)
+				end
+			end
+		end
+		return n * step * step, lost, where
 	end
 
 	local rooms, inRooms = 0, {}
@@ -4072,6 +4137,9 @@ if SCENARIO == "castledecor" then
 			end
 			local rise, what = climb(frame, at.X, at.Z - 9, -size.Z / 2 + 2.5, math.min(0, Map.BaseHeight - frame.Position.Y))
 			assert(rise < 0.08, string.format("у двери ступенька %.2f (%s): герой с короткими ногами застрянет", rise, what))
+			local area, lost, where = walk(m:FindFirstChild("Interior"), frame, size, at, 1.3)
+			print(string.format("-- герой шириной 2,6 ходит по %.0f кв. стадов, отрезано %.1f", area, lost))
+			assert(area > 8 and lost < 1.5, string.format("герой не дойдёт до части комнаты: %.1f кв. стадов у %s", lost, where))
 			print(string.format("-- комната %.1f x %.1f, высота %.1f, вещей %d, дверь x %.1f z %.1f", size.X, size.Z, size.Y, #list, at.X, at.Z))
 		end
 	end
@@ -4079,7 +4147,9 @@ if SCENARIO == "castledecor" then
 		if p.Name == "DoorRamp" then
 			local right, up = p.CFrame.RightVector, p.Size.Z / 2
 			local frame = CFrame.new(p.Position) * CFrame.Angles(0, math.atan2(-right.Z, right.X), 0)
-			local rise, what = climb(frame, 0, -up - 1, up + 0.4, Map.BaseHeight - p.Position.Y)
+			local inside = p.Parent.Name == "Furniture" -- помост в комнате: трон на нём не ступенька
+			local rise, what = climb(frame, 0, -up - 1, up + 0.4,
+				inside and -p.Size.Z * 0.5 * math.abs(p.CFrame.LookVector.Y) + 0.1 or Map.BaseHeight - p.Position.Y, inside)
 			assert(rise < 0.08, string.format("на въезде %s ступенька %.2f (%s)", p.Parent.Name, rise, what))
 		end
 	end
