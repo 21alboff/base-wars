@@ -11,17 +11,19 @@ HEAD = """
 local failed = 0
 local function run(room, scenario)
 	local texts, changed, finishedFn = {}, nil, nil
-	local any
+	local any, lastText
 	any = setmetatable({}, { __index = function() return any end, __call = function() return any end })
 	local Instance = { new = function()
-		return setmetatable({}, { __index = function() return any end, __newindex = function(_, k, v)
+		return setmetatable({}, { __index = function(_, k) return k == "Text" and lastText or any end, __newindex = function(_, k, v)
 			if k == "Text" then
 				table.insert(texts, v)
+				lastText = v
 			end
 		end })
 	end }
 	local Vector2, UDim, UDim2, Color3, Enum, TweenInfo, script = any, any, any, any, any, any, any
-	local task = { delay = function() end }
+	local hide
+	local task = { delay = function(_, fn) hide = fn end, wait = function() end }
 	local ProfileClient = { test = false, onChanged = function(fn) changed = fn end }
 	local loaded = 0
 	local function require() -- первым подключается ProfileClient, вторым MatchRewards
@@ -32,6 +34,7 @@ local function run(room, scenario)
 	local player = {
 		WaitForChild = function() return any end,
 		GetAttribute = function(_, k) return attrs[k] end,
+		SetAttribute = function(_, k, v) attrs[k] = v end,
 		GetAttributeChangedSignal = function(_, k)
 			assert(k == "IntroFinished")
 			return { Connect = function(_, fn) finishedFn = fn end }
@@ -53,6 +56,11 @@ TAIL = """
 		finishedFn()
 	end
 	scenario(send, closeSlides, texts)
+	assert((attrs.EntryNote == true) == (#texts > 0), "метка «надпись на экране»")
+	if hide then
+		hide()
+		assert(attrs.EntryNote == nil, "надпись погасла, метка снята")
+	end
 	return table.concat(texts, " | ")
 end
 local function check(name, got, want)

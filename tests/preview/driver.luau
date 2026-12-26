@@ -8061,7 +8061,7 @@ if SCENARIO == "ui" then
 		-- карточка наград после матча и окно коллекции: целиком на экране, кнопки под палец
 		profileRemotes.MatchReward.OnClientEvent:__fire({ result = "draw", seals = 330,
 			match = { result = "draw", gold = 12400, camps = 14, towers = 4, armyLevel = 12, seconds = 3725, records = { gold = true } },
-			lines = { { text = "За ничью", amount = 90 }, { text = "Обучение пройдено", amount = 120 },
+			lines = { { text = "За ничью", amount = 90 }, { text = "Учебный матч", amount = 120 },
 				{ text = "Первый матч дня", amount = 30 }, { text = "3-й матч недели", amount = 120 } },
 			unlocked = { "Нашивка новичка", "Жест «Приветствие»" },
 			summary = { balance = 250, matches = 3, owned = 2, total = 12, next = { id = "banner_1", name = "Знамя своей расы", price = 140 } } })

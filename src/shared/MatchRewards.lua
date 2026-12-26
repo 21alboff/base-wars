@@ -302,15 +302,25 @@ function MatchRewards.goals(data, now)
 	}
 end
 
--- То же словами, для надписи при входе. Дни и недели считаются по UTC, поэтому «сегодня» и «завтра» примерные.
+local function plural(n, one, few, many)
+	local d, h = n % 10, n % 100
+	return d == 1 and h ~= 11 and one or d >= 2 and d <= 4 and (h < 12 or h > 14) and few or many
+end
+
+-- То же словами, для надписи при входе. Первой строкой — ближайшая награда за печати (отчёт dot 348). Дни и недели считаются по UTC, поэтому «сегодня» и «завтра» примерные.
 function MatchRewards.goalText(data, now)
 	local g = MatchRewards.goals(data, now)
-	local text = g.firstToday and ("Сегодня: +%d печатей за первый матч."):format(MatchRewards.FIRST_OF_DAY)
+	local text = ""
+	local item = MatchRewards.nextPaid(data)
+	if item then
+		local lack = item.price - (data.currencies.seals or 0)
+		text = lack <= 0 and ("Можно взять в «Коллекции»: %s.\n"):format(item.name)
+			or ("До награды %d %s: %s.\n"):format(lack, plural(lack, "печать", "печати", "печатей"), item.name)
+	end
+	text ..= g.firstToday and ("Сегодня: +%d печатей за первый матч."):format(MatchRewards.FIRST_OF_DAY)
 		or ("Завтра: +%d печатей за первый матч."):format(MatchRewards.FIRST_OF_DAY)
 	if g.weekIn then
-		local n = g.weekIn
-		local word = n == 1 and "матч" or n <= 4 and "матча" or "матчей"
-		text ..= ("\nНаграда недели, +%d печатей: через %d %s."):format(g.weekBonus, n, word)
+		text ..= ("\nНаграда недели, +%d печатей: через %d %s."):format(g.weekBonus, g.weekIn, plural(g.weekIn, "матч", "матча", "матчей"))
 	end
 	return text
 end
@@ -370,7 +380,7 @@ function MatchRewards.grantMatch(data, result, mode, now, matchKey, race, tutori
 	add(words[result] or "За матч", MatchRewards.SEALS[result] or MatchRewards.SEALS.lose)
 	if tutorial and not r.tutorialPaid then
 		r.tutorialPaid = true
-		add("Обучение пройдено", MatchRewards.TUTORIAL)
+		add("Учебный матч", MatchRewards.TUTORIAL) -- и тому, кто закрыл подсказки, но доиграл бой
 	end
 	if counted.firstOfDay then
 		add("Первый матч дня", MatchRewards.FIRST_OF_DAY)

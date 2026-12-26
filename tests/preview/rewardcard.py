@@ -17,7 +17,7 @@ ROOT = bm.ROOT
 
 CASES = {
     "win": """{ result = "win", seals = 250, lines = {
-        { text = "За победу", amount = 100 }, { text = "Обучение пройдено", amount = 120 }, { text = "Первый матч дня", amount = 30 } },
+        { text = "За победу", amount = 100 }, { text = "Учебный матч", amount = 120 }, { text = "Первый матч дня", amount = 30 } },
         unlocked = { "Нашивка новичка" },
         match = { result = "win", gold = 1240, camps = 6, towers = 3, armyLevel = 5, seconds = 872, records = { gold = true, fastestWin = true } },
         summary = { balance = 250, matches = 1, owned = 1, total = 12, next = { id = "banner_1", name = "Знамя своей расы", price = 140 },
@@ -28,7 +28,7 @@ CASES = {
         summary = { balance = 240, matches = 3, owned = 3, total = 12, next = { id = "sword_matte", name = "Меч «Матовая сталь»", price = 180 },
             nextFree = { name = "Рамка караульного", inMatches = 2 } } }""",
     "note": """{ result = "draw", seals = 330, lines = {
-        { text = "За ничью", amount = 90 }, { text = "Обучение пройдено", amount = 120 }, { text = "Первый матч дня", amount = 30 }, { text = "3-й матч недели", amount = 120 } },
+        { text = "За ничью", amount = 90 }, { text = "Учебный матч", amount = 120 }, { text = "Первый матч дня", amount = 30 }, { text = "3-й матч недели", amount = 120 } },
         unlocked = { "Нашивка новичка", "Жест «Приветствие»" },
         match = { result = "draw", gold = 860, camps = 4, towers = 2, armyLevel = 4, seconds = 1500, records = { armyLevel = true } },
         note = "Сохранение выключено: место не опубликовано. Прогресс держится до конца запуска.",
