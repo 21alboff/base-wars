@@ -36,10 +36,13 @@ R.SAFE_NEAR, R.SAFE_FAR, R.SAFE_R = 7, 12, 2.5 -- свободное место:
 R.SHOTS = { 0.32, 0.48, 0.63, 0.78 } -- когда в клипе залпа стреляет каждая труба
 R.LAND, R.LAND_HIT, R.LAND_WARN, R.LAND_R = 1.4, 0.55, 0.9, 9 -- круг посадки виден ещё за LAND_WARN до неё
 R.OVERHEAT, R.GETUP = 4, 1.2
-R.UP = 14 -- на столько стадов взлетает
+R.UP, R.CLIP_UP = 8, 14 -- на столько стадов взлетает; в клипах из Blender выше, лишнее снимает CityFx
+-- В воздухе отлетает от героя к краю арены: прямо над головой его не видно. К посадке возвращается туда, откуда взлетел
+R.AWAY, R.AWAY_EDGE = 28, 37 -- не дальше от места взлёта и от середины арены
+R.AWAY_FROM, R.AWAY_TIME, R.BACK_TIME = 0.75, 2, 1.7
 
-R.DRONES, R.DRONE_HITS = 2, 3
-R.DRONE_Y, R.DRONE_R, R.DRONE_TURN = 4, 15, 0.45 -- высота, радиус круга и рад/с: пешком догнать легко
+R.DRONES, R.DRONE_HITS = 2, 2
+R.DRONE_Y, R.DRONE_R, R.DRONE_TURN = 4, 12, 0.45 -- высота, радиус круга и рад/с: пешком догнать легко
 
 R.NEAR, R.FAR = 13, 30
 
@@ -146,6 +149,25 @@ function R.volley(heroes, fury, limit, rand)
 		end
 	end
 	return spots, safe
+end
+
+-- Куда отлететь: bx, bz — место взлёта, hx, hz — герой, от середины арены. Прочь от героя, у стены — вдоль неё
+function R.away(bx, bz, hx, hz)
+	local dx, dz = bx - hx, bz - hz
+	local turn = dx * dx + dz * dz > 0.01 and math.atan2(dz, dx) or math.atan2(-bz, -bx)
+	local best, x1, z1 = -math.huge, bx, bz
+	for i = -5, 5 do
+		local ux, uz = math.cos(turn + i * math.rad(15)), math.sin(turn + i * math.rad(15))
+		local along = bx * ux + bz * uz
+		local room = along * along - bx * bx - bz * bz + R.AWAY_EDGE ^ 2 -- сколько до края по этому лучу
+		local len = room > 0 and math.clamp(math.sqrt(room) - along, 0, R.AWAY) or 0
+		local x, z = bx + ux * len, bz + uz * len
+		local score = math.sqrt((x - hx) ^ 2 + (z - hz) ^ 2) - math.abs(i) * 0.8
+		if score > best then
+			best, x1, z1 = score, x, z
+		end
+	end
+	return x1, z1
 end
 
 -- Место наводчика от середины арены через t секунд после взлёта: вбок, высота, вглубь

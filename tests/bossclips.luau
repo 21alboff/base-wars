@@ -430,6 +430,9 @@ do
 	local function like(name, t, text)
 		for _, bone in ipairs({ "Body", "ArmR", "ForeR", "ThighL", "Root" }) do
 			local want, got = Clips.at("city", name, bone, t), BONES[bone][1].Transform
+			if want and bone == "Root" then -- высоту полёта CityFx убавляет
+				want = CFrame.new(0, want.Position.Y * (R.UP / R.CLIP_UP - 1), 0) * want
+			end
 			check(not want or (want.LookVector - got.LookVector).Magnitude < 0.1 and (want.Position - got.Position).Magnitude < 0.3, text .. ": " .. bone)
 		end
 	end
@@ -487,7 +490,7 @@ do
 	model:SetAttribute("TakeOffAt", __NOW)
 	run(1.9)
 	like("TakeOff", 1.9, "взлёт")
-	check(BONES.Root[1].Transform.Position.Y > 12, "не поднялся")
+	check(math.abs(BONES.Root[1].Transform.Position.Y - R.UP) < 1, "высота полёта " .. BONES.Root[1].Transform.Position.Y)
 	check(#wear:GetChildren() == quiet + 4, "наводчики не видны")
 	run(0.1)
 	model:SetAttribute("VolleySpots", "0.0,-20.0;12.0,-14.0;-12.0,-14.0;8.0,10.0;-9.0,12.0;20.0,4.0;-20.0,2.0;3.0,24.0")
@@ -553,6 +556,12 @@ do
 			for _, w in ipairs(pup.windows) do
 				half += w.level > 0.5 and 1 or 0
 			end
+		end
+		if pup.beam and pup.beam[2].Transparency < 0.7 then -- за стеклом купола прозрачное не видно: там луч сплошной, от самой лампы
+			local neck, lamp = pup.beam[4], pup.lamp.Position
+			local tip = neck.CFrame * Vector3.new(0, 0, -neck.Size.Z / 2)
+			check(neck.Transparency == 0 and (neck.CFrame * Vector3.new(0, 0, neck.Size.Z / 2) - lamp).Magnitude < 0.05, "луч оторван от лампы")
+			check((tip - pup.glass.Position).Magnitude > 2.49, "сплошной кусок луча кончается под стеклом")
 		end
 		beams += pup.beam and pup.beam[1].Transparency < 0.7 and 1 or 0
 		local place = Clips.places(pup.actor)

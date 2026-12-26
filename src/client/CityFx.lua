@@ -106,6 +106,7 @@ local function dress(st)
 	st.wearing = hold
 	local glass = wear(st, part(Enum.PartType.Ball, Vector3.one * DOME_R * 2, rgb(150, 214, 230), Enum.Material.Glass, hold), "Dome", CFrame.new(DOME))
 	glass.Transparency, glass.Reflectance = 0.72, 0.08
+	st.glass = glass
 	st.lamp = wear(st, part(Enum.PartType.Ball, Vector3.one * 0.8, UNLIT, Enum.Material.Neon, hold), "Dome", CFrame.new(TOP))
 	local glow = wear(st, part(Enum.PartType.Ball, Vector3.one * 0.2, WINDOW, Enum.Material.Neon, hold), "Dome", CFrame.new(DOME - V(0, 0.6, 0)))
 	glow.Transparency = 1
@@ -166,7 +167,7 @@ end
 local function drawBeam(st, to, power, color)
 	if not st.beam then
 		st.beam = {}
-		for i = 1, 3 do -- столб света, яркая середина, пятно на песке
+		for i = 1, 4 do -- столб света, яркая середина, пятно на песке, начало под куполом
 			local p = part(i == 3 and Enum.PartType.Cylinder or Enum.PartType.Block, Vector3.one, color, Enum.Material.Neon, st.wearing)
 			p.Anchored = true
 			st.beam[i] = p
@@ -181,6 +182,16 @@ local function drawBeam(st, to, power, color)
 		p.Color = i == 1 and color or rgb(240, 250, 255)
 		p.Transparency = i == 1 and 1 - 0.45 * power or 1 - 0.8 * power
 	end
+	-- Лампа стоит внутри стеклянного купола, а за материалом Glass движок не рисует прозрачное: начало луча пропадало,
+	-- и луч висел отдельно от лампы. Кусок под стеклом поэтому непрозрачный, слабый луч — тоньше
+	local dir = (to - from).Unit
+	local off = from - st.glass.Position
+	local along = off:Dot(dir)
+	local out = math.sqrt(math.max(0, DOME_R * DOME_R - off:Dot(off) + along * along)) - along + 0.3
+	local neck = st.beam[4]
+	neck.Size = V(0.8 * power, 0.8 * power, out)
+	neck.CFrame = CFrame.lookAt(from + dir * out / 2, to)
+	neck.Color, neck.Transparency = color:Lerp(rgb(240, 250, 255), 0.5), power > 0.03 and 0 or 1
 	local spot = st.beam[3]
 	spot.Size, spot.CFrame, spot.Color, spot.Transparency = V(0.12, 4, 4), CFrame.new(to) * CFrame.Angles(0, 0, math.rad(90)), color, 1 - 0.6 * power
 end
@@ -414,6 +425,9 @@ end
 
 function CityFx.also(st, _, dt)
 	st.dt = dt
+	-- клипы поднимают выше, чем нужно: на такой высоте город не помещается в кадр
+	local root = st.actor.now and st.actor.now.Root
+	st.actor.also.Root = root and root.Position.Y > 0.01 and CFrame.new(0, -root.Position.Y * (1 - R.UP / R.CLIP_UP), 0) or nil
 end
 
 function CityFx.after(st, srv, _)
