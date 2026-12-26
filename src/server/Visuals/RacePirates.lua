@@ -68,7 +68,7 @@ local function chest(k, x, y, z, s, yaw)
 end
 
 local function cannon(k, x, y, z, s, yaw)
-	if HDModels.propAt(k, "Cannon", x, y, z, yaw, { 1.5, 1.6, 3.0 }, s) then
+	if HDModels.propAt(k, "Cannon", x, y, z, yaw, { 1.5, 2.0, 3.0 }, s) then
 		return
 	end
 	local c = k.sub(x, y, z, 0, yaw or 0, 0, s)

@@ -126,11 +126,15 @@ end
 
 ------------------------------------------------------------------
 -- Модели: части оружия, краска и светящаяся жила на клинке цвета класса. Рукоять, гарда и посох приходят
--- с текстурой, клинок без неё: его цвет меняется с уровнем меча.
+-- с текстурой, кромка клинка без неё: её цвет меняется с уровнем меча. У кинжала полотно тоже с рисунком
+-- (жила на нём нарисована). Кристалл посоха — две сетки: светящиеся и тёмные грани цвета шара.
 ------------------------------------------------------------------
 local MESHES = {
 	staff = {
 		{ name = "Weapon_Staff", paint = { from = "Shaft", texture = true } },
+		-- из кристалла вылетает заряд
+		{ name = "Weapon_Staff_Gem", paint = { from = "Orb", gem = true, core = true }, material = Enum.Material.Neon },
+		{ name = "Weapon_Staff_Facet", paint = { from = "Orb", dark = 0.2 }, material = Enum.Material.Glass },
 	},
 	longsword = {
 		{ name = "Weapon_Longsword_Guard", paint = { from = "Guard", texture = true } },
@@ -144,9 +148,8 @@ local MESHES = {
 		{ name = "Weapon_Dagger_Guard", paint = { from = "Guard", texture = true } },
 		{ name = "Weapon_Dagger_Grip", paint = { from = "Grip", texture = true } },
 		{ name = "Weapon_Dagger_Edge", paint = { from = "Blade", light = 0.4, bladeMaterial = true, trail = true } },
-		{ name = "Weapon_Dagger_Core", paint = { from = "Blade", dark = 0.4 } },
-		span = { 0.8, 2.9 },
-		vein = { size = Vector3.new(0.045, 1.0, 0.18), offset = CFrame.new(0.02, 1.35, 0), color = Color3.fromRGB(90, 255, 130) },
+		{ name = "Weapon_Dagger_Core", paint = { from = "Core", texture = true } },
+		span = { 0.9, 2.95 },
 	},
 }
 -- Цвета рукояти и гарды без облика (Heroes.giveSword): с ними видна своя текстура модели, а купленный
@@ -169,17 +172,14 @@ local function meshRecipe(kind)
 		for _, p in ipairs(template:GetDescendants()) do
 			if p:IsA("BasePart") then
 				found = true
-				table.insert(list, { mesh = p, offset = p.CFrame, paint = piece.paint })
+				table.insert(list, { mesh = p, offset = p.CFrame, paint = piece.paint, material = piece.material })
 			end
 		end
 		if not found then
 			return nil -- модель пришла раньше своих деталей
 		end
 	end
-	if kind == "staff" then
-		-- шар остаётся светящейся деталью: из него вылетает заряд
-		table.insert(list, { shape = BALL, size = Vector3.new(0.84, 0.84, 0.84), offset = CFrame.new(0, 4.4, 0), paint = { from = "Orb", gem = true, core = true }, material = Enum.Material.Neon })
-	else
+	if set.vein then
 		table.insert(list, { shape = B, size = set.vein.size, offset = set.vein.offset, paint = { color = set.vein.color }, material = Enum.Material.Neon })
 	end
 	return list, set.span
