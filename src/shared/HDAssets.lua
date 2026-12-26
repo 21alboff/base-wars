@@ -520,4 +520,7 @@ return {
 	["Temple_Cavalry_2"] = { id = 100073641417865, height = 8.4 },
 	["Temple_Cavalry_3"] = { id = 89946444618127, height = 11.29 },
 	["Temple_Spear_2"] = { id = 81892119897430, height = 7.0 },
+	["Creep_Ogre"] = { id = 106058849876568 },
+	["Creep_OgreCane"] = { id = 104798731787132 },
+	["Creep_OgreSit"] = { id = 133747196155810 },
 }
