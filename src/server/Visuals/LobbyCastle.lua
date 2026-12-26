@@ -554,7 +554,7 @@ local function folk(model)
 	end
 	local t = FolkRules.TABLE
 	local at = CFrame.lookAt(LobbyCastle.CENTER + Vector3.new(t.x, 0, t.z), LobbyCastle.CENTER)
-	local k = Kit.new(site(model, "Plaza_Table", at, { 3.7, 4.3, 3.7 }, { shadow = true }), at)
+	local k = Kit.new(site(model, "Plaza_Table", at, { 3.6, 4.3, 3.6 }, { shadow = true }), at)
 	Kit.solid(k.tube(2.3, 2.7, 0, 1.35, 0, WOOD, M.Wood))
 	k.tube(3.6, 0.3, 0, 2.85, 0, WOOD, M.Planks)
 end
