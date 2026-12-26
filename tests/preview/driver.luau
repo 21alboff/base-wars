@@ -4840,6 +4840,19 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 				end
 				check(string.format("кабан: урон при касании (до морды не больше %.1f), отбрасывает вперёд", worst), worst < 1 and back == 0)
 			end
+			do -- против группы: у голема растёт темп, но не урон, у остальных и то и другое
+				local four = require("ArenaRules").bossScale(4)
+				local function grown(kind)
+					local b = beast(kind)
+					local was = b.spec
+					M.scale(b, four)
+					M.destroy(b)
+					return b.spec.damage / was.damage, b.spec.cooldown / was.cooldown
+				end
+				local gd, gt = grown("Golem")
+				local wd = grown("Wolf")
+				check("группа: удар голема не крепнет, у волка крепнет", gd == 1 and gt < 1 and math.abs(wd - four.damage) < 1e-9)
+			end
 			do -- вылетел за край на разбеге: задетый у самого края получает урон, потом кабан возвращается домой
 				local b = beast("Boar")
 				local at, count, side = os.clock() + 5, 0, 0
