@@ -277,8 +277,10 @@ function ModeSelect:refresh(lobby, info)
 		zone = party.mode
 	end
 	self.zone = zone
-	-- первый бой после урока: лёгкий бот, пока игрок сам не выбрал другого
-	local first = game:GetService("Players").LocalPlayer:GetAttribute("LessonNext") ~= nil and self.Config.Bot.levels.easy ~= nil
+	-- новичок: лёгкий бот, пока урок не пройден (мимо учебного портала можно сразу встать в круг, отчёт dot 335)
+	-- и в первом бою после урока — если игрок сам не выбрал другого
+	local user = game:GetService("Players").LocalPlayer
+	local first = (user:GetAttribute("TutorialDone") ~= true or user:GetAttribute("LessonNext") ~= nil) and self.Config.Bot.levels.easy ~= nil
 	if not self.picked and self.difficulty ~= (first and "easy" or self.Config.Bot.default) then
 		self.difficulty = first and "easy" or self.Config.Bot.default
 		self:refreshDifficulty()

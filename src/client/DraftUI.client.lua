@@ -1357,6 +1357,7 @@ end)
 refreshLobby()
 player:GetAttributeChangedSignal("InHomeBase"):Connect(refreshLobby)
 player:GetAttributeChangedSignal("InTrials"):Connect(refreshLobby)
+player:GetAttributeChangedSignal("TutorialDone"):Connect(refreshLobby) -- от него зависит, какой бот предложен сначала
 player:GetAttributeChangedSignal("MatchSide"):Connect(refreshLobby)
 LobbyEvent:FireServer("hello") -- просим у сервера состояние лобби
 

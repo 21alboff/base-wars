@@ -7312,6 +7312,20 @@ if SCENARIO == "ui" then
 			bad("в круге «1 против бота» нет сложности")
 		end
 		inside(diff, "сложность")
+		-- урок не пройден — предложен лёгкий бот, пройден — обычный; свой выбор игрока не трогаем
+		do
+			local was = localPlayer:GetAttribute("TutorialDone")
+			local function chosen(id, what)
+				if find("BattleUI", "Difficulty_" .. id).BackgroundColor3 ~= find("BattleUI", "SearchButton").BackgroundColor3 then
+					bad(what)
+				end
+			end
+			localPlayer:SetAttribute("TutorialDone", false)
+			chosen("easy", "новичку мимо урока предложен не лёгкий бот")
+			localPlayer:SetAttribute("TutorialDone", true)
+			chosen(require("Config").Bot.default, "прошедшему урок предложен не обычный бот")
+			localPlayer:SetAttribute("TutorialDone", was)
+		end
 		local botParts = { { diff, "сложность" }, { find("BattleUI", "SearchButton"), "«В бой»" }, modeParts[1], modeParts[4], modeParts[5], modeParts[6] }
 		apart(botParts)
 		-- вышел из круга во время поиска: «остановлен» только после ответа сервера, а если бой уже найден — так и пишем
