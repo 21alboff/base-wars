@@ -515,7 +515,7 @@ return {
 	["Prop_Chest"] = { id = 127070721178453 },
 	["Prop_GuardianLion"] = { id = 91258282890872 },
 	["Prop_WeaponRack"] = { id = 95630232936566 },
-	["Prop_Well"] = { id = 140580407392729 },
+	["Prop_Well"] = { id = 79417440783973 },
 	["Temple_Cavalry_3"] = { id = 72149044917152, height = 10.9 },
 	["Weapon_Dagger_Core"] = { id = 107391110745660 },
 	["Weapon_Dagger_Edge"] = { id = 114908087579710 },
