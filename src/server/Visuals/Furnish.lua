@@ -376,10 +376,14 @@ local function put(k, name, x, z, yaw, s, solid, y)
 end
 
 -- Помост у задней стены: от z0 до back, верх на высоте y. Перед ним невидимый пологий въезд от from (верх нижней ступени):
--- герой с короткими ногами на ступеньку не поднимается
+-- герой с короткими ногами на ступеньку не поднимается. Под въездом видимые ступеньки по 0,3, чтобы ступни не висели
 local function dais(k, w, z0, back, y, from, color, material)
 	Kit.solid(k.box(w, 0.6, back - z0, 0, y - 0.3, (back + z0) / 2, color, material))
 	HDModels.ramp(k, w, 0, z0 - (y - from) * 3, from, z0, y)
+	for i = 1, math.floor((y - from) / 0.3 + 0.5) - 1 do
+		local h = 0.3 * i
+		Kit.noShadow(k.box(w, h, 0.9, 0, from + h / 2, z0 - (y - from - h) * 3 + 0.45, color, material))
+	end
 end
 
 local function tableWithStools(k, x, z)

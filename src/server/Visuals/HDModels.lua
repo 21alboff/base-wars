@@ -359,16 +359,28 @@ local DOOR_STYLES = {
 }
 local RACE_DOOR = { Kingdom = "oak", Midnight = "lab", Temple = "lacquer", Pirates = "plank" }
 
--- Невидимый пологий въезд: верхняя грань идёт от (z0, y0) до (z1, y1). На ступеньках герой с короткими ногами
--- (HipHeight 0,86) застревает
-function HDModels.ramp(k, w, x, z0, y0, z1, y1)
+-- Пологий въезд: верхняя грань идёт от (z0, y0) до (z1, y1). На ступеньках герой с короткими ногами (HipHeight 0,86)
+-- застревает, а на тонкой плите круче 1 к 3 его подбрасывало (колокол Лотоса, Studio, f5706a8): длина не меньше трёх
+-- подъёмов. stone = { цвет, материал }: видимый каменный пандус толщиной 1,2; без него въезд невидимый
+function HDModels.ramp(k, w, x, z0, y0, z1, y1, stone)
 	local run, rise = z1 - z0, y1 - y0
 	local angle = math.atan2(rise, run)
-	local p = Kit.solid(k.box(w, 0.2, math.sqrt(run * run + rise * rise), x, (y0 + y1) / 2 - 0.1 * math.cos(angle), (z0 + z1) / 2 + 0.1 * math.sin(angle),
-		Kit.C.white, Kit.Mat.Smooth, -math.deg(angle), 0, 0))
+	local t = stone and 1.2 or 0.2
+	local len = math.sqrt(run * run + rise * rise)
+	local function plate(pw, px, up, thick, color, material)
+		local d = up - thick / 2 -- середина плиты вдоль нормали к верхней грани
+		return k.box(pw, thick, len, px, (y0 + y1) / 2 + d * math.cos(angle), (z0 + z1) / 2 - d * math.sin(angle), color, material, -math.deg(angle), 0, 0)
+	end
+	local p = Kit.solid(plate(w, x, 0, t, stone and stone[1] or Kit.C.white, stone and stone[2] or Kit.Mat.Smooth))
 	p.Name = "DoorRamp"
-	p.Transparency = 1
-	p.CastShadow = false
+	if stone then
+		for _, e in ipairs({ -1, 1 }) do -- бортики
+			Kit.noShadow(plate(0.4, x + e * (w / 2 + 0.15), 0.25, t + 0.25, stone[1]:Lerp(Color3.new(0, 0, 0), 0.12), stone[2]))
+		end
+	else
+		p.Transparency = 1
+		p.CastShadow = false
+	end
 end
 
 local Interior = {
@@ -1378,7 +1390,7 @@ HDModels.CloudYaw = 0
 --             roomHeight (RoomHeight), door (DoorArch), furnish (функция мебели из Visuals/Furnish), walls ({ цвет, материал });
 --   body    — { ширина, высота, глубина } невидимой коробки, сквозь которую нельзя пройти (у зданий без комнаты);
 --   solids  — вместо body: список коробок { ширина, высота, глубина, x, z } от середины стен (здание с открытым въездом);
---   ramps   — невидимые пологие въезды { ширина, x, z низа, y низа, z верха, y верха } в тех же осях, вместо ступеней;
+--   ramps   — пологие въезды { ширина, x, z низа, y низа, z верха, y верха, stone = } в тех же осях, вместо ступеней;
 --   fill    — функция (набор Kit от середины стен, сторона): что стоит внутри здания без комнаты.
 -- Возвращает true, если поставила; иначе площадка строит старое здание из деталей.
 function HDModels.house(k, race, what, spec, w, d, side, rng)
@@ -1438,7 +1450,7 @@ function HDModels.house(k, race, what, spec, w, d, side, rng)
 			body.Name = "Body"
 		end
 		for _, r in ipairs(spec.ramps or {}) do
-			HDModels.ramp(hk, r[1], r[2], r[3], r[4], r[5], r[6])
+			HDModels.ramp(hk, r[1], r[2], r[3], r[4], r[5], r[6], r.stone)
 		end
 		if spec.fill then
 			spec.fill(hk, side)

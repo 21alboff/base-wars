@@ -815,6 +815,24 @@ end
 ------------------------------------------------------------------
 Castle.RoofY = 36 -- высота пола крыши над основанием Цитадели
 
+-- Верхний ярус между зубцами HD-корпуса и крышей-штабом: у Цитадели Полуночи зубцы кончаются на 29, а крыша лежит
+-- с 34 на одних шпилях, и под ней была сквозная щель. Начинается заметно ниже зубцов (21), внутри них, и расширяется к крыше
+function Castle.neck(k)
+	local top = Castle.RoofY - 2
+	local wall, dark = Color3.fromRGB(112, 114, 126), Color3.fromRGB(84, 85, 97)
+	Kit.solid(k.box(17.6, top - 21, 17.6, 0, (top + 21) / 2, 0, wall, Mat.Brick)).Name = "RoofNeck"
+	k.box(19.6, 1, 19.6, 0, top - 2.1, 0, dark, Mat.Stone)
+	k.box(22, 0.9, 22, 0, top - 1.2, 0, wall, Mat.Stone)
+	k.box(24.6, 0.8, 24.6, 0, top - 0.4, 0, dark, Mat.Stone)
+	for f = 0, 3 do
+		local s = k.sub(0, 0, 0, 0, f * 90, 0)
+		for _, x in ipairs({ -5, 0, 5 }) do -- узкие светящиеся окна над зубцами
+			Kit.noShadow(s.box(2, 2.9, 0.3, x, top - 4.3, -8.85, dark, Mat.Stone))
+			Kit.noShadow(s.box(1.2, 2.1, 0.3, x, top - 4.3, -8.95, C.glow, Mat.Neon))
+		end
+	end
+end
+
 -- body (необязательно) — функция, которая сама строит корпус под крышей (HD-модель из Studio) и возвращает true
 function Castle.citadel(k, side, rng, body)
 	local stone = stoneOf(rng)

@@ -235,8 +235,12 @@ function Visuals.buildBuilding(e, parent)
 		if e.btype == "Citadel" then
 			-- у Цитадели HD-модель заменяет только корпус: крыша-штаб со столом, парапетом и лестницей остаётся общей
 			local body = hd and function()
-				return HDModels.building(hd, model, origin, { e.size[1], Castle.RoofY - 2, e.size[3] }, e.side, interior,
+				local ok = HDModels.building(hd, model, origin, { e.size[1], Castle.RoofY - 2, e.size[3] }, e.side, interior,
 					{ roof = Castle.RoofY - 2 })
+				if ok and hd.Name == "Midnight_Citadel" then
+					Castle.neck(Kit.new(model, origin, 1, nil)) -- у этой модели до крыши достают только шпили
+				end
+				return ok
 			end
 			Castle.citadel(Kit.new(model, origin, 1, nil), e.side, rng, body)
 		elseif hd and HDModels.building(hd, model, origin, e.size, e.side, interior) then
