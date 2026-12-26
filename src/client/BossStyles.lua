@@ -7,12 +7,14 @@
 --   popAt — на какой секунде гибели босс лопается; colors — цвета кубиков;
 --   face(состояние, время, клип, секунда) → имя, секунда, плавность — клип лица поверх тела; also(состояние, время, dt) — повороты сверх клипов.
 --   quick — во сколько раз быстрее клипа walk может перебирать ногами, не больше (иначе 1.8)
+--   rise — из ворот не идёт вовсе, ждёт под песком: клип сценки, на первой секунде которого его ещё не видно (TrialBosses, digs)
 --   choose(состояние, время) → имя, секунда, плавность — свои действия босса (взлёт), раньше общих; after(состояние, время, dt) — когда кости
 --   уже стоят: одежда поверх модели; leave() — показ выхода кончился; dieRate — во сколько раз быстрее играть гибель
 --   feet — ступни, которые держит на песке BossFeet: { [кость] = с какой доли клипа walk стоит }
 --   roll — из ворот не идёт, а катится: клип на один оборот; rollPace — сколько стадов за оборот
 
 local Robot = require(script.Parent:WaitForChild("RobotFx"))
+local Grave = require(script.Parent:WaitForChild("GravediggerFx"))
 
 local City = require(script.Parent:WaitForChild("CityFx"))
 
@@ -59,6 +61,25 @@ return {
 		colors = { rgb(184, 104, 58), rgb(92, 62, 48), rgb(255, 150, 50) },
 		face = Robot.face,
 		also = Robot.also,
+	},
+	gravedigger = {
+		idle = "Idle", walk = "Walk", dash = "Walk", stuck = "Idle", roar = "RaiseBones", sleep = "Idle",
+		pace = 5.6, runPace = 5.6, shout = 1.12, quick = 2, rise = "GraveRise",
+		moves = {
+			slap = { clip = "ShovelSlap", strike = 1.3 },
+			throw = { clip = "DirtThrow", strike = 1.14 },
+			pit = { clip = "DigPit", strike = 1.75 },
+		},
+		steps = {
+			Walk = { { 0.03, -0.7, 1.4, 0.3 }, { 0.53, 0.7, 1.4, 0.3 } },
+			ShovelSlap = { { 0.542, -0.9, 7.5, 1 } },
+			RaiseBones = { { 0.4, 1.3, 2, 0.6 }, { 0.571, 1.3, 2, 0.6 } },
+			GraveRise = { { 0.21, 1.2, 2.6, 0.3 }, { 0.645, 2.05, 2.35, 0.4 } },
+			Death = { { 0.3, 0, 0, 0.5 } },
+		},
+		popAt = 1.4,
+		colors = { rgb(34, 32, 38), rgb(58, 48, 42), rgb(120, 170, 210) },
+		also = Grave.also,
 	},
 	city = { -- на выходе бьёт ногой (Stomp), а клип ярости с трещиной купола ставит City.choose
 		idle = "Idle", walk = "Walk", dash = "Walk", stuck = "Overheat", roar = "Stomp", sleep = "Sleep",

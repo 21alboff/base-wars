@@ -35,6 +35,7 @@ local Hypogeum = require(script.Hypogeum)
 local Arena = require(script.Arena)
 local ArenaHD = require(script.ArenaHD)
 local Monsters = require(script.Monsters)
+local Gravedigger = require(script.Gravedigger)
 
 local Server = script.Parent
 local Heroes = require(Server:WaitForChild("Heroes"))
@@ -642,6 +643,9 @@ local function endFight(fight, win, reason)
 	end
 	fight.over = true
 	fight.introUntil = nil
+	for p in pairs(fight.inside) do
+		Gravedigger.release(p)
+	end
 	if win then
 		local seconds = os.clock() - fight.startedClock
 		for _, p in ipairs(fight.members) do -- павший, который успел побить босса, тоже победитель
@@ -718,6 +722,7 @@ local function dropFighter(player, reason)
 	end
 	fight.inside[player] = nil
 	OgreFight.letGo(player) -- Стив не держит выбывшего, даже когда товарищ бьётся дальше
+	Gravedigger.release(player)
 	if reason ~= "dead" then
 		fight.fought[player] = nil -- ушёл сам: победа группы ему не засчитывается
 	end
@@ -1437,6 +1442,16 @@ RunService.Heartbeat:Connect(function(dt)
 			local list = watchers(fight)
 			api.broadcast = function(model, position, label)
 				broadcast(list, model, position, 0, label)
+			end
+			api.summon = function(boss, kind, position, hp) -- слуга босса: бьётся, пока жив сам босс
+				local m = Monsters.spawn(kind, position, boss.floorY, boss.folder, boss.pack, 0, hp)
+				m.home, m.center, m.leash = position, boss.center, boss.leash
+				if fight.size > 1 then
+					Monsters.scale(m, fight.scale)
+				end
+				owners[m.model] = { fight = fight, monster = m }
+				table.insert(fight.monsters, m)
+				return m
 			end
 			api.own = function(model, m, onHit) -- мишень, по которой можно бить кроме босса (наводчики города)
 				owners[model] = { fight = fight, decoy = onHit }

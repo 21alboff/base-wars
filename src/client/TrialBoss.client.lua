@@ -245,7 +245,7 @@ local function buildPuppet(model, pup)
 			pup.cane = { cane, grip.C1:Inverse() }
 		end
 	elseif byClips then
-		pup.clips = { actor = Clips.actor(look, Bosses.bones(hd, look, body, Clips.names(look))), height = rig.height, hd = hd }
+		pup.clips = { actor = Clips.actor(look, Bosses.bones(hd, look, body, Clips.names(look))), height = rig.height, hd = hd, holder = copy }
 	elseif Giant.skeleton(rig.look) then
 		pup.giant = { kind = rig.look, scale = rig.scale, height = rig.height, phase = 0.1, onStep = function(at, power)
 			Creep.stomp(at, 0.75 * power, rig.ground.Y, true)
@@ -269,7 +269,7 @@ local function buildPuppet(model, pup)
 end
 
 -- Пасть: откуда идёт рев и куда. У зверя голова задрана, у великана — над плечами
-local MOUTH = { wolf = { 0.86, -3.25, 14 }, boar = { 0.2, -2.6, 8 }, golem = { 3, -1.6, 0 }, troll = { 2.7, -1.8, 0 }, minotaur = { 4.4, -4.6, 0 }, robot = { 0.2, -2.9, 0 }, ogre = { 2, -2.9, 0 }, city = { 7, -2.5, 0 } }
+local MOUTH = { wolf = { 0.86, -3.25, 14 }, boar = { 0.2, -2.6, 8 }, golem = { 3, -1.6, 0 }, troll = { 2.7, -1.8, 0 }, minotaur = { 4.4, -4.6, 0 }, robot = { 0.2, -2.9, 0 }, ogre = { 2, -2.9, 0 }, gravedigger = { 3, -1.4, 0 }, city = { 7, -2.5, 0 } }
 local function mouthOf(rig)
 	local m = MOUTH[rig.look] or MOUTH.wolf
 	return rig.ground * CFrame.new(0, rig.height + m[1] * rig.scale, m[2] * rig.scale) * CFrame.Angles(math.rad(m[3]), 0, 0)
@@ -511,13 +511,17 @@ local function torchesOf(model)
 	local list = {}
 	for _, p in ipairs(model:GetChildren()) do
 		if p.Name == "Torch" then
-			table.insert(list, { part = p, color = p.Color, size = p.Size, cf = p.CFrame })
+			local light = p:FindFirstChildOfClass("PointLight")
+			table.insert(list, { part = p, color = p.Color, size = p.Size, cf = p.CFrame, light = light, shine = light and light.Brightness })
 		end
 	end
 	return list
 end
-local function lightTorches(list, glow)
+local function lightTorches(list, glow, dark) -- dark: вместе с огнём гаснет и его свет на песке
 	for _, t in ipairs(list) do
+		if t.light then
+			t.light.Brightness = t.shine * (dark and math.min(1, glow) or 1)
+		end
 		t.part.Color = Color3.fromRGB(60, 34, 22):Lerp(t.color, math.min(1, glow))
 		local grow = math.max(0, glow - 1)
 		t.part.Size = t.size * (1 + grow)
@@ -738,6 +742,10 @@ local function startShow(state)
 		table.insert(names, m.name)
 	end
 	s.words = not ru and { "“Citizens! On the sand: " .. table.concat(names, ", ") .. "!”", "“And behind the gate… " .. string.upper(bossName) .. "!”" } or { "«Граждане! На песке " .. table.concat(names, ", ") .. "!»", "«А за воротами… " .. upper(state.name) .. "!»" }
+	local rule = Rules.Levels[state.level]
+	if rule and Bosses.digs(Rules.Monsters[rule.pack[1][1]].look) then
+		s.words[2] = ru and "«Огни погасить! Кто там… копает?»" or "“Put out the torches! Who is that… digging?”"
+	end
 	cardTitle.Text = (ru and Bosses.Titles[state.level] or not ru and Bosses.English[state.level] and Bosses.English[state.level][2]) or ""
 	barLagShown = 0
 	totalHp = 0
@@ -837,6 +845,13 @@ local function filmCamera(s, t)
 		eye = at + Vector3.new(7 - a * 4, 13 + a * 3, 12)
 		look = at + Map.HERALD + Vector3.new(0, 3.2 - a * 0.6, -1)
 		fov = 34 - 7 * a
+	elseif s.digs and boss and t < T.act[1] then
+		-- 3а. могильщик: ночь, камера низко над пустым песком, где он сейчас полезет. Отсюда же начинается его сценка
+		local a = pan(part(t, { T.herald[2], T.act[1] }))
+		local from = Acts.camera(s.act, 0, s.stage, 1, s.xs or { 0 }, false)
+		look = s.stage * Vector3.new(0, 0.8 + 1.4 * (1 - a), -2)
+		eye = from + (from - look).Unit * 7 * (1 - a)
+		fov = s.act.shots[1].fov
 	elseif t < T.walk[1] + 0.5 or not boss then
 		-- 3. низко над песком к воротам: гул, створки расходятся, в темноте глаза
 		local a = pan(part(t, { T.herald[2], T.walk[1] + 0.5 }))
@@ -978,6 +993,7 @@ local function stepShow(s, dt)
 	end
 	local boss = s.boss
 	local giant = s.model and Bosses.isGiant(s.model:GetAttribute("Look"))
+	s.digs = s.model ~= nil and Bosses.digs(s.model:GetAttribute("Look"))
 
 	-- подъём: герой, товарищи и платформа едут из шахты. Только у этого игрока: на сервере все уже стоят на песке
 	if s.film and T.lift then
@@ -1041,7 +1057,11 @@ local function stepShow(s, dt)
 	end
 
 	-- ворота: распахиваются с разгоном и бьют о стены хода
-	if s.leaves then
+	if s.digs then -- ворота закрыты: он уже под песком. Бьёт глухой колокол
+		once(s, "bell", t, T.rumble[1] + 0.1, function()
+			Bank.at("BossName", boss or s.center, { near = 60, pitch = 0.45, volume = 1.2, life = 5, fade = 1, important = true })
+		end)
+	elseif s.leaves then
 		local a = part(t, T.gate)
 		swingGate(s, a * a * (1 + 0.06 * math.sin(a * math.pi)))
 		once(s, "chain", t, T.gate[1], function()
@@ -1217,7 +1237,10 @@ local function stepShow(s, dt)
 		elseif t >= T.walk[2] then
 			glow = 0.25 + 0.75 * part(t, { T.walk[2], T.walk[2] + 0.4 })
 		end
-		lightTorches(s.torches, glow)
+		if s.digs and t >= T.rumble[1] then -- до самого рёва огни едва тлеют: светит только его фонарь
+			glow = t < shout and 0.12 or 0.5
+		end
+		lightTorches(s.torches, glow, s.digs)
 	end
 
 	if s.film then
@@ -1267,6 +1290,16 @@ local function stepBar()
 	else
 		bar.Visible = true
 		setBar(math.clamp(now / totalHp, 0, 1), totalHp)
+	end
+end
+
+-- Ночь на арене могильщика: темнеет на склейке планов после глашатая и держится весь бой. Профиль света ставит ArenaHub
+local function stepDark()
+	local rule = run and Rules.Levels[run.level]
+	local dark = rule ~= nil and Bosses.digs(Rules.Monsters[rule.pack[1][1]].look)
+		and (not run.intro or show == nil or (show.t or 0) >= show.time.rumble[1]) or nil
+	if player:GetAttribute("ArenaDark") ~= dark then
+		player:SetAttribute("ArenaDark", dark)
 	end
 end
 
@@ -1550,6 +1583,7 @@ RunService:BindToRenderStep("TrialBoss", Enum.RenderPriority.Camera.Value + 1, f
 	if show then
 		stepShow(show, dt)
 	end
+	stepDark()
 	stepCrowd(dt)
 	stepSleepers(dt)
 end)

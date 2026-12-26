@@ -163,6 +163,15 @@ task.spawn(function()
 	end
 end)
 
+-- Ночь на арене могильщика: когда темнеть, решает TrialBoss (атрибут игрока ArenaDark)
+local LIGHTS = { Arena = true, ArenaNight = true, Hypogeum = true }
+local function useLight()
+	if state and state.inside then
+		LightDirector.use(not state.arena and "Hypogeum" or player:GetAttribute("ArenaDark") and "ArenaNight" or "Arena")
+	end
+end
+player:GetAttributeChangedSignal("ArenaDark"):Connect(useLight)
+
 StateEvent.OnClientEvent:Connect(function(s)
 	if typeof(s) ~= "table" then
 		return
@@ -170,8 +179,8 @@ StateEvent.OnClientEvent:Connect(function(s)
 	state = s
 	-- дома свет ведёт HomeWorld: возвращаем лобби, только если сами его меняли
 	if s.inside then
-		LightDirector.use(s.arena and "Arena" or "Hypogeum")
-	elseif LightDirector.current() == "Arena" or LightDirector.current() == "Hypogeum" then
+		useLight()
+	elseif LIGHTS[LightDirector.current()] then
 		LightDirector.use(nil)
 	end
 	if s.inside then

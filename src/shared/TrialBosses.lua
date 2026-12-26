@@ -51,8 +51,9 @@ local function score(level, music, bpm, walk, title, stop, steps, shout, loop)
 	TrialBosses.Own[level] = own
 end
 score(1, "BossWolf", 120, 6, 16, 24, {}, 26, 28) -- вестерн
-score(2, "BossPair", 126, 6, 16, 24, {}, 26, 28) -- танго
-score(3, "BossBoar", 168, 8, 20, 32, {}, 36, 40) -- рок-н-ролл
+score(2, "BossGrave", 75, 1, 12, 16, {}, 18, 20) -- могильщик: похоронный марш, первая доля он ещё под песком
+score(3, "BossPair", 126, 6, 16, 24, {}, 26, 28) -- танго
+-- кабан (прежний третий): score(3, "BossBoar", 168, 8, 20, 32, {}, 36, 40), рок-н-ролл; сценка — BossActs в коммите 236e73f
 score(4, "BossPack", 110, 6, 16, 24, {}, 26, 28) -- северные барабаны и хор
 score(5, "BossGolem", 80, 4, 12, 18, { 19 }, 20, 22) -- тяжёлый металл
 score(6, "BossTroll", 160, 12, 20, 36, {}, 38, 44) -- нью-йоркский джаз: выносят на троне, танец, трость в камеру (ThroneShow)
@@ -82,8 +83,8 @@ end
 -- Подпись под именем на карточке, по номеру арки
 TrialBosses.Titles = {
 	"Голодный сторож первых ворот",
+	"Копает быстро. Мерку уже снял",
 	"Охотятся только вдвоём",
-	"Живой таран",
 	"За ним идёт вся стая",
 	"Спал под камнями сто лет",
 	"Щёголь со старого моста",
@@ -99,8 +100,8 @@ TrialBosses.Titles = {
 -- То же для тех, у кого Roblox не на русском: имя (как кистью в BossSigns) и подпись
 TrialBosses.English = {
 	{ "Grey Wolf", "Hungry guard of the first gate" },
+	{ "Gravedigger", "Digs fast. Already took your measure" },
 	{ "Two Wolves", "They only hunt together" },
-	{ "Boar", "A living battering ram" },
 	{ "Pack Leader", "The whole pack follows" },
 	{ "Stone Golem", "Slept under the rocks for a century" },
 	{ "Steve", "Dandy of the old bridge" },
@@ -115,7 +116,7 @@ TrialBosses.English = {
 
 -- С этими боссами камера в бою выше на столько стадов: голова высокого босса вплотную пряталась под полосой здоровья
 -- Без подъёма спина героя закрывает волка целиком: игрок не видел ни замаха, ни укуса
-TrialBosses.CameraLift = { 2, 2, 2, 2, 2, 2.5, 2.5, 3, 3, 2, 2, 2, 3 }
+TrialBosses.CameraLift = { 2, 2.5, 2, 2, 2, 2.5, 2.5, 3, 3, 2, 2, 2, 3 }
 
 -- Голос: имя звука в SoundBank и высота
 TrialBosses.Voice = {
@@ -126,6 +127,7 @@ TrialBosses.Voice = {
 	ogre = { "BossRoar", 0.8 },
 	minotaur = { "BossRoar", 0.6 },
 	robot = { "BossRoar", 1.15 },
+	gravedigger = { "BossGroan", 0.6 },
 	city = { "BossRoar", 0.5 },
 }
 
@@ -141,12 +143,17 @@ function TrialBosses.phoneTop(viewport, inset)
 end
 
 -- Боссы, чьи движения сняты клипами (BossClips на клиенте), а не считаются позами: тело здесь всегда стоит прямо, кости
--- сгибает клиент. model — подробная модель (HDAssets, CreepShapes); runs — из ворот вылетает бегом, как зверь
+-- сгибает клиент. model — подробная модель (HDAssets, CreepShapes); runs — из ворот вылетает бегом, как зверь;
+-- digs — выходит не из ворот, а из-под песка на своём месте: ворота закрыты, на арене ночь (атрибут игрока ArenaDark)
 local CLIPS = {
 	minotaur = { model = "Boss_Minotaur", runs = true },
 	robot = { model = "Boss_Robot" },
+	gravedigger = { model = "Boss_Gravedigger", digs = true },
 	city = { model = "Boss_City" },
 }
+function TrialBosses.digs(look)
+	return CLIPS[look] ~= nil and CLIPS[look].digs == true
+end
 function TrialBosses.byClips(look)
 	return CLIPS[look] ~= nil
 end
@@ -169,6 +176,9 @@ end
 -- Выход из ворот, доля пути a от 0 до 1: сколько стадов осталось до места, фаза и размах шага
 function TrialBosses.walk(rig, a)
 	local clips = CLIPS[rig.look]
+	if clips and clips.digs then
+		return 0, 0, 0, 0
+	end
 	local done = TrialBosses.WALK * (a < 0.8 and a * 1.111 or 0.8889 + 0.1111 * (1 - (1 - (a - 0.8) / 0.2) ^ 2))
 	if not TrialBosses.isGiant(rig.look) or clips and clips.runs then -- зверь вылетает из темноты бегом, сбавляет до шага и встаёт
 		done = TrialBosses.WALK * TrialBosses.rush(a)

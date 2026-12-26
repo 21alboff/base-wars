@@ -71,21 +71,27 @@ TrialRules.Levels = {
 		slow = "Бейте волка, пока он стоит после укуса.",
 	},
 	{
-		name = "Пара волков", weapon = 2, time = 50, work = 1.15, seals = 15, repeatSeals = 3,
+		name = "Могильщик", weapon = 2, time = 55, work = 1.1, seals = 15, repeatSeals = 3, boss = true,
+		pack = { { "Gravedigger", 0, 8 } },
+		skin = { class = "Cavalry", variant = "graveyard", name = "Ночной дозор" },
+		tip = "Поднял лопату: шаг вбок. Роет под вами: выйдите из круга, пока яма не открылась. После удара бейте.",
+		fell = "Выходите из красного круга сразу, от лопаты шагайте вбок.",
+		slow = "Бейте могильщика, пока он поднимает лопату с песка.",
+	},
+	{
+		name = "Пара волков", weapon = 3, time = 55, work = 1.2, seals = 20, repeatSeals = 4,
 		pack = { { "Wolf", -6, 6 }, { "Wolf", 6, 6 } },
 		skin = { class = "Archer", variant = "wolfhide", name = "Волчья шкура" },
 		tip = "Не стойте между волками. Держите обоих с одной стороны.",
 		fell = "Держите обоих волков перед собой.",
 		slow = "Бейте обоих волков одним взмахом.",
 	},
-	{
-		name = "Кабан", weapon = 3, time = 55, work = 1.2, seals = 20, repeatSeals = 4,
-		pack = { { "Boar", 0, 8 } },
-		skin = { class = "Cavalry", variant = "tusk", name = "Кабаний клык" },
-		tip = "Красная полоса на полу: кабан побежит по ней. Шаг в сторону, и он оглушён. Бейте тогда.",
-		fell = "Отойдите вбок за край красной полосы.",
-		slow = "Бейте кабана сразу после его промаха.",
-	},
+	-- Прежний босс арки III (до 25.12.2026, решение ilias: могильщик вместо кабана). Вернуть его: поставить эту запись третьей,
+	-- волкам вернуть weapon = 2, time = 50, work = 1.15, seals = 15, repeatSeals = 3 и место после волка
+	-- { name = "Кабан", weapon = 3, time = 55, work = 1.2, seals = 20, repeatSeals = 4, pack = { { "Boar", 0, 8 } },
+	--   skin = { class = "Cavalry", variant = "tusk", name = "Кабаний клык" },
+	--   tip = "Красная полоса на полу: кабан побежит по ней. Шаг в сторону, и он оглушён. Бейте тогда.",
+	--   fell = "Отойдите вбок за край красной полосы.", slow = "Бейте кабана сразу после его промаха." },
 	{
 		name = "Вожак и стая", weapon = 4, spread = 0.5, time = 60, work = 1.25, seals = 25, repeatSeals = 5,
 		pack = { { "WolfLeader", 0, 8 }, { "Wolf", -7, 4 }, { "Wolf", 7, 4 } },
@@ -186,7 +192,12 @@ TrialRules.Monsters = {
 	-- огр-щёголь (решение ilias 25.12.2026): приёмы и их урон в долях damage — Shared/OgreRules
 	Troll = { name = "Стив", look = "ogre", hp = 1500, damage = 16, cooldown = 2.2, windup = 1, range = 7,
 		speed = 13, weight = 0.7, scale = 1, behavior = "melee", knock = "medium", regen = 0.03, regenDelay = 3 },
-	-- робот и минотавр дерутся по-своему: Server.Trials.Robot (числа зон в RobotRules) и Server.Trials.Minotaur (MinotaurRules)
+	-- могильщик, робот и минотавр дерутся по-своему: Server.Trials.Gravedigger (зоны в GravediggerRules), Server.Trials.Robot (числа зон в RobotRules) и Server.Trials.Minotaur (MinotaurRules)
+	Gravedigger = { name = "Могильщик", look = "gravedigger", hp = 330, damage = 15, cooldown = 1.1, speed = 9.5, weight = 0.8,
+		scale = 1, behavior = "gravedigger", knock = "medium", slapMult = 1.3, throwMult = 0.6, pitMult = 0.5,
+		windups = { slap = 1.3, throw = 1.6, pit = 1.75 } },
+	Bones = { name = "Скелет", look = "bones", hp = 20, damage = 6, cooldown = 1.6, windup = 1.35, range = 4.5, speed = 12,
+		weight = 0, scale = 1, behavior = "bones", knock = "weak" },
 	Robot = { name = "Паровой громила", look = "robot", hp = 1700, damage = 26, cooldown = 1.5, speed = 9, weight = 0.9,
 		scale = 1, behavior = "robot", knock = "medium", stunnedMult = 1.4, slamMult = 1.2, waveMult = 0.7, jetMult = 0.85, splashMult = 0.7, poolMult = 0.2,
 		windups = { saw = 1.5, steam = 1.65, hammer = 1.3, ladle = 1.13 } },

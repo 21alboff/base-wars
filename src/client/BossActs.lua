@@ -246,7 +246,7 @@ function Acts.camera(act, now, stage, k, xs, calm) -- calm: камера не е
 	local function put(p)
 		return stage * Vector3.new(p[1] * (mid or k), p[2] * k, p[3] * k)
 	end
-	return put(shot.eye):Lerp(put(shot.to), a), put(shot.look), shot.fov, shot.wide
+	return put(shot.eye):Lerp(put(shot.to), a), put(shot.look):Lerp(put(shot.lookTo or shot.look), a), shot.fov, shot.wide
 end
 
 ------------------------------------------------------------------
@@ -338,7 +338,7 @@ local function rival(first)
 		creep(t, span(t, 3.1, 4.2) * w, want)
 	end, cues = { { 1.05 + d, "snarl" }, { 1.2 + d, "snap" } } })
 end
-LEVELS[2] = {
+LEVELS[3] = {
 	short = { 2.0, 4.1 },
 	roles = { rival(true), rival(false) },
 	shots = {
@@ -385,23 +385,7 @@ local function grunt(t, w, want)
 	want("Jaw")[4] += sin(t * 37) * 0.05 * a * w
 	want("Body")[2] += sin(t * 12) * 0.03 * a * w
 end
-LEVELS[3] = {
-	short = { 1.05, 3.9 },
-	roles = {
-		role(joined(snorter(0), boarStamp(1.42, 1), boarStamp(1.78, -1), boarStamp(2.12, 1), boarStamp(2.46, -1), {
-			{ 2.95, { Body = { 0, -0.55, 0.45, -0.10 }, Chest = { -0.16 }, Hips = { 0 }, Head = { -0.20 }, Jaw = { -0.22 }, Root = { 0, 0.3, 0 }, FL = { 0, 0, 0 }, FR = { 0, 0, 0 }, BL = { 0, 0, 0 }, BR = { 0, 0, 0 } }, "out" },
-			-- роет копытом
-			{ 3.12, { FR = { 0, 0.55, -0.85, 0, -0.6 } } }, { 3.32, { FR = { 0, -0.05, 0.75, 0, 0.3 }, Body = { 0, -0.55, 0.25, -0.12 } }, "in" }, { 3.46, { FR = { 0, 0, 0 } } },
-			{ 3.60, { FR = { 0, 0.55, -0.85, 0, -0.6 }, Body = { 0, -0.55, 0.45, -0.10 } } }, { 3.80, { FR = { 0, -0.05, 0.75, 0, 0.3 }, Body = { 0, -0.6, 0.2, -0.14 } }, "in" }, { 3.96, { FR = { 0, 0, 0 } } },
-			{ 4.05, { Root = { 0, 0.3, 0 }, Head = { -0.20 }, Chest = { -0.16 } } }, { 4.40, { Root = { 0, 0, 0 } } },
-		}), { each = grunt, cues = { { 0.42, "snort" }, { 1.55, "thump" }, { 1.7, "snort" }, { 1.91, "thump" }, { 2.25, "thump" }, { 2.59, "thump" }, { 3.24, "dig" }, { 3.72, "dig" }, { 3.5, "snort" } } }),
-	},
-	shots = {
-		{ 0, 1.1, eye = { 1.5, 1.7, -7.2 }, to = { 1.1, 1.5, -6.2 }, look = { 0, 2.2, -2 }, fov = 44 },
-		{ 1.1, 2.85, eye = { 0, 1.2, -9.6 }, to = { 0, 1.1, -9.0 }, look = { 0, 1.9, 0 }, fov = 50 },
-		{ 2.85, 4.4, eye = { 3.9, 0.9, -7.4 }, to = { 3.3, 0.8, -7.0 }, look = { 0.2, 1.5, -1 }, fov = 46 },
-	},
-}
+-- Сценка самого кабана (был третьей аркой до 25.12.2026) — в коммите 236e73f; эти движения берут «Два секача»
 
 ------------------------------------------------------------------
 -- 4. Вожак и стая: оглянулся на одного, рыкнул, и волки прижались к песку; потом медленно поднял глаза на героя
@@ -738,13 +722,13 @@ local function dancer(first)
 		snarl(t, span(b, 6.4, 7.8) * w, want)
 	end, cues = first and { { 6.45, "snarl" } } or nil }
 end
-named(2, { { 0, 6 }, { 1.12, 9 }, { 1.57, 10 }, { 2.45, 12 }, { 3.25, 14 }, { 4.4, 16 } }, {
+named(3, { { 0, 6 }, { 1.12, 9 }, { 1.57, 10 }, { 2.45, 12 }, { 3.25, 14 }, { 4.4, 16 } }, {
 	rows = { 16, 18 }, sag = 22.5, at = { 6, 5.75, 1.2 }, height = 1.15, tilt = 3,
 	shot = { { 6, 1.9, -11.8 }, { 6, 1.8, -11.1 }, { 6, 3.75, 0 }, 47 },
 	roles = { dancer(true), dancer(false) },
 })
 
--- 3. Кабан: трясёт башкой под гитары, копыто бьёт слабую долю
+-- Секачи трясут башкой под музыку, копыто бьёт слабую долю
 local function headbang(b, w, want, side, power)
 	local k = kick(b, 1, 2.6)
 	want("Head")[4] += (0.18 - 0.52 * k) * power * w
@@ -761,19 +745,6 @@ local function hoof(b, w, want, name)
 	paw[2] += 0.7 * up
 	paw[3] -= 0.35 * up
 end
-named(3, { { 0, 8 }, { 0.45, 9 }, { 1.32, 11 }, { 1.74, 12 }, { 2.18, 13 }, { 2.5, 14 }, { 2.95, 15 }, { 3.32, 16 }, { 3.80, 18 }, { 4.4, 20 } }, {
-	rows = { 20 }, step = 1, sag = 29.5, at = { 3.9, 2.9, 1.0 }, height = 0.88, tilt = 4,
-	shot = { { 1.5, 1.6, -8.8 }, { 1.8, 1.5, -8.1 }, { 1.95, 2.45, 0 }, 46 },
-	roles = { { {
-		{ 0.6, { Root = { -0.5, 0, 0.18 }, Body = { 0, -0.2, 0, 0 }, Jaw = { -0.12 } } },
-		{ 5.6, { Head = { 0, 0 } } }, { 6, { Head = { 0.05, -0.35, 0.10 } }, "out" }, { 7.8, { Head = { 0.05, -0.35, 0.10 } } }, { 8.2, { Head = { 0.08, 0.10, 0 } } },
-		{ 11, { Root = { -0.5, 0, 0.18 }, Body = { 0, -0.2, 0, 0 }, Jaw = { -0.12 } } },
-	}, function(b, w, want, side)
-		headbang(b, w, want, side, 1)
-		hoof(b, w, want, "FL")
-	end, cues = { { 4, "snort" }, { 8, "snort" } } } },
-})
-
 -- 4. Вожак и стая: вожак гордо поднял голову, дышит с барабанами; волки по бокам по очереди запевают
 local function singer(at) -- на какой доле задирает морду
 	return { {
@@ -1010,6 +981,25 @@ Acts.Looks = {
 			{ 2.75, 4.0, eye = { 3, 1.5, -13 }, to = { 2, 1.7, -11.6 }, look = { 0, 6.4, 0 }, fov = 60 },
 		},
 	},
+	-- Могильщик (просьба ilias 25.12: выход в темноте, свет только от фонаря): из-под песка сочится холодный свет, вылезает
+	-- лопата, рука, фонарь; он выбирается, озирается, отряхивает плащ, втыкает лопату и зажигает свечу на цилиндре. Под именем
+	-- снимает мерку с героя. Всё движение — клип GraveRise, 1:1 со временем, свет и комья — GravediggerFx. Планы — как в ролике
+	-- (tripo/skripty/mog_film.py)
+	gravedigger = {
+		short = { 5.0, 7.3 },
+		roles = { { channels = {}, clips = { { 0, "GraveRise", 0, 1, 0 } },
+			cues = { { 1.12, "crack" }, { 2.3, "thump" }, { 4.15, "sigh" }, { 5.4, "groan" }, { 7.22, "thump" }, { 7.85, "clink" }, { 8.42, "snap" } } } },
+		shots = {
+			{ 0, 2.4, eye = { -6.91, 3.2, -17.53 }, to = { -4.93, 3.6, -16.1 }, look = { 0, 0.8, -2 }, lookTo = { 0.2, 1.4, -2 }, fov = 36, wide = 1.7 },
+			{ 2.4, 3.6, eye = { -4.93, 3.6, -16.1 }, to = { -1.73, 3.2, -13.09 }, look = { 0.2, 1.4, -2 }, lookTo = { -0.2, 1.6, -2.2 }, fov = 36, wide = 1.7 },
+			{ 3.6, 5, eye = { -1.73, 3.2, -13.09 }, to = { -0.55, 4.2, -11.99 }, look = { -0.2, 1.6, -2.2 }, lookTo = { -0.2, 2.6, -2 }, fov = 36, wide = 1.7 },
+			{ 5, 5.7, eye = { -0.55, 4.2, -11.99 }, to = { 1.37, 5, -16.52 }, look = { -0.2, 2.6, -2 }, lookTo = { -0.2, 3.2, -1.6 }, fov = 36, wide = 1.7 },
+			{ 5.7, 6.4, eye = { 1.37, 5, -16.52 }, to = { 3.47, 6.5, -20.9 }, look = { -0.2, 3.2, -1.6 }, lookTo = { 0, 4.3, -1.2 }, fov = 36, wide = 1.7 },
+			{ 6.4, 7.6, eye = { 3.47, 6.5, -20.9 }, to = { -1.2, 7.2, -21.15 }, look = { 0, 4.3, -1.2 }, lookTo = { 0.2, 4.6, -1.2 }, fov = 36, wide = 1.7 },
+			{ 7.6, 8.1, eye = { -1.2, 7.2, -21.15 }, to = { -1.61, 8.4, -12.03 }, look = { 0.2, 4.6, -1.2 }, lookTo = { 0.3, 7.4, -1.2 }, fov = 36, wide = 1.7 },
+			{ 8.1, 8.8, eye = { -1.61, 8.4, -12.03 }, to = { -1.43, 8, -12.09 }, look = { 0.3, 7.4, -1.2 }, lookTo = { 0.1, 7.2, -1.2 }, fov = 36, wide = 1.7 },
+		},
+	},
 }
 
 -- Имя кистью и доли музыки для сценки из клипов. warp: { секунда сценки, доля }; rows, sag — доли, как у named;
@@ -1029,7 +1019,7 @@ local function namedClips(look, level, warp, spec)
 	end
 	local shot = spec.shot
 	act.named = { from = own.title, shots = { { 0, len, eye = shot[1], to = shot[2], look = shot[3], fov = shot[4], wide = 1.7 } },
-		roles = { { channels = {}, clips = spec.clips, cues = {}, also = function(t)
+		roles = { { channels = {}, clips = spec.clips, cues = spec.cues or {}, also = function(t)
 			return spec.sway(t / beat, smooth(t / 0.3) * (1 - smooth((t - len + 0.4) / 0.35)))
 		end } } }
 end
@@ -1062,6 +1052,17 @@ namedClips("robot", 7, { { 0, 8 }, { 3.5, 15 }, { 4, 16 } }, {
 })
 table.insert(Acts.Looks.robot.named.shots, 1, { 0, 1, eye = { 0.9, 6.6, -11.5 }, to = { 0.3, 6.8, -9.6 }, look = { 0, 6.5, -2 }, fov = 42 })
 Acts.Looks.robot.named.shots[2][1] = 1
+
+-- Меряет героя лентой под похоронный марш: мерка снята, лента щёлкает, забирает лопату и фонарь
+namedClips("gravedigger", 2, { { 0, 1 }, { 8.8, 12 } }, {
+	rows = { 12.5 }, step = 0.25, sag = 15.2, at = { 12.6, 8.4, 1.5 }, height = 1.5, tilt = 3,
+	shot = { { 4.9, 4.6, -22 }, { 5.2, 4.4, -20.8 }, { 5.2, 6.2, 0 }, 44 },
+	clips = { { 0, "GraveRise", 8.8, 1, 0 }, { 2.4, "Idle", 0, 1, 0.35 } },
+	cues = { { 0.05, "snap" }, { 1.34, "clink" }, { 1.75, "thump" } },
+	sway = function()
+		return {}
+	end,
+})
 
 -- Удар кулаков возвращает свет, и под орган рядом с городом пишут имя
 namedClips("city", 9, { { 0, 11 }, { 4, 17 } }, {
