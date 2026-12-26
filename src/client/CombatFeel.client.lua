@@ -451,11 +451,13 @@ end)
 -- 3. Удары существ
 ------------------------------------------------------------------
 -- Высота того, что игрок видит под ногами: луч по настоящему рельефу (расчётная высота отличается от него
--- до полустада, и метка тонула), а на мосту и у воды — настил и поверхность воды
+-- до полустада, и метка тонула), на мосту и съездах — настоящий настил, у воды — её поверхность.
+-- Настил съезда местами выше расчётного: его ставят по измеренному берегу (Roads). Сервер мерит так же (Ground.y).
 local terrainOnly = RaycastParams.new()
 terrainOnly.FilterType = Enum.RaycastFilterType.Include
 terrainOnly.FilterDescendantsInstances = { workspace.Terrain }
 terrainOnly.IgnoreWater = true
+local roads
 
 local function onMap(x, z)
 	return math.abs(x) <= Config.Map.HalfX and math.abs(z) <= Config.Map.HalfZ
@@ -464,6 +466,15 @@ end
 -- Рельеф не меняется, а углы соседних плиток и край зоны спрашивают одни и те же точки: высоту помним
 local heights, known = {}, 0
 local function surface(x, z)
+	if not (roads and roads.Parent) then
+		local world = workspace:FindFirstChild("World")
+		roads = world and world:FindFirstChild("Roads")
+		if roads then -- дороги построены или перестроены: прежние высоты без настила забываем
+			terrainOnly.FilterDescendantsInstances = { workspace.Terrain, roads }
+			table.clear(heights)
+			known = 0
+		end
+	end
 	local key = math.round(x * 20) * 100000 + math.round(z * 20)
 	if heights[key] then
 		return heights[key]
@@ -472,7 +483,7 @@ local function surface(x, z)
 	local hit = workspace:Raycast(Vector3.new(x, walk + 12, z), Vector3.new(0, -30, 0), terrainOnly)
 	local y = walk
 	if hit and hit.Position.Y > walk - 1.5 then
-		y = hit.Position.Y
+		y = math.min(hit.Position.Y, walk + 8)
 	end
 	if walk > Geo.heightAt(x, z) + 0.05 then
 		y = math.max(y, walk) -- настил моста: рельеф под ним ниже
@@ -533,8 +544,10 @@ local function outlineCircle(disc, radius, holder, color)
 end
 
 -- Плитка по четырём углам: наклонена по ним и поднята, чтобы ни угол, ни середина не ушли под землю
+-- clip(f) — от какого до какого места вправо можно красить на расстоянии f вперёд (обе меры от начала мира, по осям
+-- right и forward): за этот край плитка не выходит, даже если на косом склоне она скошена
 local COVER_LIFT = 0.22
-local function tile(corner, right, forward, w, l, holder, color, transparency)
+local function tile(corner, right, forward, w, l, holder, color, transparency, clip)
 	local p00, p10 = corner, corner + right * w
 	local p01, p11 = corner + forward * l, corner + right * w + forward * l
 	local mid = (p00 + p11) / 2
@@ -550,7 +563,22 @@ local function tile(corner, right, forward, w, l, holder, color, transparency)
 	local cf = CFrame.fromMatrix(Vector3.new(mid.X, y + bump + COVER_LIFT, mid.Z), a.Unit, up)
 	-- на косом склоне плитка скашивается в ромб: берём прямоугольник вокруг него, чтобы между плитками не было щелей
 	local across, along = b:Dot(cf.RightVector), b:Dot(cf.LookVector)
-	local p = fxPart(Enum.PartType.Block, Vector3.new(a.Magnitude + math.abs(across) + 0.04, 0.2, math.abs(along) + 0.04), cf, color)
+	local reach = (a.Magnitude + math.abs(across)) / 2 + 0.02
+	local from, to = -reach, reach
+	if clip then
+		local c = w / a.Magnitude -- стад по карте на стад вдоль плитки
+		local x0, f0 = mid:Dot(right), mid:Dot(forward)
+		for _, s in ipairs({ -1, 1 }) do
+			local lo, hi = clip(f0 + s * l / 2)
+			local shift = s * across / 2 -- угол плитки на этом конце сдвинут скосом
+			from = math.max(from, (lo - x0) / c + shift)
+			to = math.min(to, (hi - x0) / c + shift)
+		end
+		if to - from < 0.05 then
+			return nil
+		end
+	end
+	local p = fxPart(Enum.PartType.Block, Vector3.new(to - from, 0.2, math.abs(along) + 0.04), cf + cf.RightVector * ((from + to) / 2), color)
 	p.Transparency = transparency
 	p.Parent = holder
 	return p, mid
@@ -567,10 +595,16 @@ local function groundRect(cf, width, length, holder, color, transparency)
 	local w, l = width / nx, length / nz
 	local from = cf.Position - right * (width / 2) - forward * (length / 2)
 	local out = {}
+	local left = from:Dot(right)
+	local function clip()
+		return left, left + width
+	end
 	for i = 0, nx - 1 do
 		for j = 0, nz - 1 do
-			local p = tile(from + right * (i * w) + forward * (j * l), right, forward, w, l, holder, color, transparency)
-			table.insert(out, { part = p, at = math.abs((j + 0.5) / nz - 0.5) * 2 })
+			local p = tile(from + right * (i * w) + forward * (j * l), right, forward, w, l, holder, color, transparency, clip)
+			if p then
+				table.insert(out, { part = p, at = math.abs((j + 0.5) / nz - 0.5) * 2 })
+			end
 		end
 	end
 	return out
@@ -585,6 +619,26 @@ local function groundDisc(center, radius, holder, color, transparency, inner)
 	local thin = math.ceil(l / (lite and 1 or 0.75)) -- на сколько полос делим ряд у края
 	local right, forward = Vector3.new(1, 0, 0), Vector3.new(0, 0, 1)
 	local out = {}
+	local limit = radius + (inner and 0.1 or 0.25) -- остаток прячется под линией края
+	local function clip(f)
+		local half = math.sqrt(math.max(0, limit * limit - (f - center.Z) ^ 2))
+		return center.X - half, center.X + half
+	end
+	local function put(x, z, w, h)
+		local from = center + Vector3.new(x, 0, z)
+		local p = tile(from, right, forward, w, h, holder, color, transparency, clip)
+		if p then
+			local mx, mz = x + w / 2, z + h / 2
+			table.insert(out, { part = p, at = math.min(1, math.sqrt(mx * mx + mz * mz) / radius), from = from, w = w, l = h, clip = clip })
+		end
+	end
+	-- насколько косой склон скашивает плитку: крайнюю такую делим поперёк, иначе у края круга останется щель
+	local function skew(x, z, w, h)
+		local x0, z0 = center.X + x, center.Z + z
+		local h00, h10 = surface(x0, z0), surface(x0 + w, z0)
+		local h01, h11 = surface(x0, z0 + h), surface(x0 + w, z0 + h)
+		return math.abs((h10 + h11 - h00 - h01) * (h01 + h11 - h00 - h10)) / 4 / w
+	end
 	-- полоса от x0 до x1 шириной h; режем по общей сетке: у соседних рядов углы совпадают, и высоту узнаём один раз
 	local function strip(x0, x1, z, h)
 		local cuts = { x0 }
@@ -597,10 +651,13 @@ local function groundDisc(center, radius, holder, color, transparency, inner)
 		table.insert(cuts, x1)
 		for i = 1, #cuts - 1 do
 			local x, w = cuts[i], cuts[i + 1] - cuts[i]
-			local from = center + Vector3.new(x, 0, z)
-			local p = tile(from, right, forward, w, h, holder, color, transparency)
-			local mx, mz = x + w / 2, z + h / 2
-			table.insert(out, { part = p, at = math.min(1, math.sqrt(mx * mx + mz * mz) / radius), from = from, w = w, l = h })
+			local n = 1
+			if h > l * 0.9 and (i == 1 or i == #cuts - 1) then
+				n = math.clamp(math.ceil(skew(x, z, w, h) / 0.3), 1, thin)
+			end
+			for k = 0, n - 1 do
+				put(x, z + k * h / n, w, h / n)
+			end
 		end
 	end
 	local function halfAt(z)
@@ -633,28 +690,53 @@ local function groundDisc(center, radius, holder, color, transparency, inner)
 	return out
 end
 
--- Вырезает в красной заливке безопасный круг: плитки, которые его задевают, меняем на мелкие и без тех, что внутри.
--- Иначе зелёное лежит под красным: крупная плитка на бугре поднята выше мелкой.
+-- Вырезает в красной заливке безопасный круг: от плиток, которые его задевают, остаются полосы ровно до его края.
+-- Внутри круга красного быть не должно: игрок стоит там в безопасности.
 local function carve(tiles, holder, center, radius)
 	local right, forward = Vector3.new(1, 0, 0), Vector3.new(0, 0, 1)
-	local cell = LiteMode.isOn() and 1.5 or 1.2
+	local cell = LiteMode.isOn() and 1 or 0.75
+	local function halfAt(z)
+		return math.sqrt(math.max(0, radius * radius - (z - center.Z) ^ 2))
+	end
 	for i = #tiles, 1, -1 do
 		local g = tiles[i]
-		local dx = center.X - math.clamp(center.X, g.from.X, g.from.X + g.w)
-		local dz = center.Z - math.clamp(center.Z, g.from.Z, g.from.Z + g.l)
+		local x0, x1, z0, z1 = g.from.X, g.from.X + g.w, g.from.Z, g.from.Z + g.l
+		local dx, dz = center.X - math.clamp(center.X, x0, x1), center.Z - math.clamp(center.Z, z0, z1)
+		-- на косом склоне плитка шире своего места: такая соседка тоже накрывает край круга
+		local wider = (g.part.Size.X * math.sqrt(1 - g.part.CFrame.RightVector.Y ^ 2) - g.w) / 2
+		dx = math.max(0, math.abs(dx) - math.max(0, wider))
 		if dx * dx + dz * dz < radius * radius then
 			table.remove(tiles, i)
-			local nx, nz = math.ceil(g.w / cell), math.ceil(g.l / cell)
-			local w, l = g.w / nx, g.l / nz
-			for a = 0, nx - 1 do
-				for b = 0, nz - 1 do
-					local from = g.from + Vector3.new(a * w, 0, b * l)
-					local x, z = from.X + w / 2 - center.X, from.Z + l / 2 - center.Z
-					if x * x + z * z >= radius * radius then
-						local p = tile(from, right, forward, w, l, holder, g.part.Color, g.part.Transparency)
-						table.insert(tiles, { part = p, at = g.at, lit = g.lit, from = from, w = w, l = l })
-					end
+			-- side: с какой стороны от круга лежит кусок (-1 слева, 1 справа, 0 выше или ниже круга), edge — где начинается круг
+			local function piece(xa, xb, za, zb, side, edge)
+				if xb - xa < 0.05 or zb - za < 0.05 then
+					return
 				end
+				local function clip(f)
+					local lo, hi = g.clip(f)
+					if side < 0 then
+						hi = math.min(hi, edge)
+					elseif side > 0 then
+						lo = math.max(lo, edge)
+					end
+					return lo, hi
+				end
+				local from = Vector3.new(xa, g.from.Y, za)
+				local p = tile(from, right, forward, xb - xa, zb - za, holder, g.part.Color, g.part.Transparency, clip)
+				if p then
+					table.insert(tiles, { part = p, at = g.at, lit = g.lit, from = from, w = xb - xa, l = zb - za, clip = clip })
+				end
+			end
+			local top, bottom = math.max(z0, center.Z - radius), math.min(z1, center.Z + radius)
+			piece(x0, x1, z0, top, 0)
+			piece(x0, x1, bottom, z1, 0)
+			local rows = math.max(1, math.ceil((bottom - top) / cell - 0.01))
+			local h = (bottom - top) / rows
+			for k = 0, rows - 1 do
+				local za = top + k * h
+				local half = halfAt(math.clamp(center.Z, za, za + h)) -- самое широкое место круга в этой полосе
+				piece(x0, math.min(x1, center.X - half), za, za + h, -1, center.X - half)
+				piece(math.max(x0, center.X + half), x1, za, za + h, 1, center.X + half)
 			end
 			g.part:Destroy()
 		end

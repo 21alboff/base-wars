@@ -387,7 +387,24 @@ do
 		return best
 	end
 	local Config = require({ __module = "Config" })
+	-- на сколько стадов углы плиток выходят за круг; заодно считаем плитки
+	local function overhang(holderName, x, z, radius)
+		local far, n = 0, 0
+		for _, holder in ipairs(workspace:FindFirstChild("CombatFeel"):GetChildren()) do
+			for _, p in ipairs(holder.Name == holderName and holder:GetChildren() or {}) do
+				if p.Size.Y < 0.3 and p.Transparency < 1 then
+					n += 1
+					for _, s in ipairs({ { -1, -1 }, { -1, 1 }, { 1, -1 }, { 1, 1 } }) do
+						local c = p.CFrame * V(s[1] * p.Size.X / 2, 0, s[2] * p.Size.Z / 2)
+						far = math.max(far, math.sqrt((c.X - x) ^ 2 + (c.Z - z) ^ 2) - radius)
+					end
+				end
+			end
+		end
+		return far, n
+	end
 	local circles, worst, mostRed, edgeGaps, edgeOver = 0, math.huge, 0, 0, 0
+	local redFar, redIn, mostTiles = 0, 0, { 0, 0 }
 	for _, camp in ipairs(Config.Creeps.camps) do
 		local S = (Config.Creeps.levels[camp.level].hazards or {}).safe
 		for _, side in ipairs(S and { -1, 1 } or {}) do
@@ -415,8 +432,15 @@ do
 				for _, p in ipairs(all) do
 					check(p.LocalTransparencyModifier == 1, p.Name .. " сервера видна вместе с нашей заливкой")
 				end
+				local far, n = overhang("Danger", cx, cz, S.area)
+				redFar = math.max(redFar, far)
+				mostTiles[LITE and 2 or 1] = math.max(mostTiles[LITE and 2 or 1], n)
 				for _, sp in ipairs(spots) do
 					circles += 1
+					for i = 0, 71 do -- у самого края безопасного круга красного нет даже под зелёным
+						local a = i / 72 * math.pi * 2
+						redIn += top("Danger", sp.x + math.cos(a) * (S.safeRadius - 0.2), sp.z + math.sin(a) * (S.safeRadius - 0.2)) and 1 or 0
+					end
 					local holes, reds = 0, 0
 					for i = 0, 200 do
 						local r, a = S.safeRadius * 1.4 * math.sqrt(i / 200), i * 2.4
@@ -471,9 +495,38 @@ do
 	check(circles >= 8, "безопасных кругов проверено мало: " .. circles)
 	check(worst > 0, string.format("зелёный круг под землёй: %.2f", worst))
 	LITE = false
-	check(edgeOver <= 20, "красное торчит за границу на стад в точках: " .. edgeOver .. " из 1920") -- на крутом склоне полоса чуть шире
+	check(edgeOver == 0, "красное торчит за границу на стад в точках: " .. edgeOver .. " из 1920")
+	check(redFar <= 0.3, string.format("красное торчит за границу на %.2f стада", redFar)) -- столько прячет линия края
+	check(redIn == 0, "красное заходит в безопасный круг в точках: " .. redIn .. " из " .. circles * 72)
 	check(edgeGaps <= 10, "дыр у края красного " .. edgeGaps)
+	print(string.format("обвал: красное за краем до %.2f, дыр у края %d, плиток до %d (в лёгкой графике %d)", redFar, edgeGaps, mostTiles[1], mostTiles[2]))
 	print(string.format("обвал: кругов %d, зелёный над землёй не меньше чем на %.2f, красного сверху точек до %d из 115", circles, worst, mostRed))
+	-- съезд моста выше расчётного на полтора стада (Roads ставит его по измеренному берегу): метка лежит на настиле.
+	-- Луч видит настил, только если папка Roads есть в его списке
+	local Map = Config.Map
+	local bx, bz = Geo.riverX(Map.LaneOffset[2]) + Map.RiverHalf + 8, Map.LaneOffset[2]
+	local deck = Geo.walkHeight(bx, bz) + 1.5
+	local ROADS = Instance.new("Folder")
+	ROADS.Name = "Roads"
+	rawset(workspace, "Raycast", function(_, from, _, params)
+		local y = table.find(params.FilterDescendantsInstances, ROADS) and deck or deck - 3
+		return { Position = V(from.X, y, from.Z) }
+	end)
+	workspace.CurrentCamera = { CFrame = CFrame.new(bx, deck + 20, bz + 30), CameraType = Enum.CameraType.Custom }
+	for pass = 1, 2 do
+		if pass == 2 then -- дороги пришли к игроку позже: прежние высоты забыты
+			ROADS.Parent = folder("World")
+		end
+		local m = circle(bx, bz, 4)
+		show(CREEPS, m)
+		step(0.2)
+		local y = top("Danger", bx, bz)
+		check(y ~= nil, "на мосту нет метки")
+		check(pass == 1 or y and y > deck and y < deck + 1, "метка ушла под настил моста")
+		remove(m)
+		step(1)
+	end
+	workspace:FindFirstChild("World"):Destroy()
 	rawset(workspace, "Raycast", flat)
 	step(9)
 	workspace.CurrentCamera = { CFrame = CFrame.new(0, 20, 30), CameraType = Enum.CameraType.Custom }
