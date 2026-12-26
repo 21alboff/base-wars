@@ -4009,7 +4009,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 	local Bosses = require("TrialBosses")
 	if SCENARIO == "trialintro" then
 		-- Выход босса целиком: сервер и настоящий клиентский скрипт вместе, кадр в заданную секунду
-		local hall, second, short = string.match(RACE or "5:4.2", "(%d+):([%d%.]+)([sdmglcnke]?)h?") -- d и m: через секунду гибель или матч, g: группа, l: второе существо доехало позже, c: «Уменьшение движения», n: музыка скачалась только на 10-й секунде, k: то же, но показ пропущен на 3-й, e: Roblox на английском и картинка имени не скачалась
+		local hall, second, short = string.match(RACE or "5:4.2", "(%d+):([%d%.]+)([sdmglcnkeo]?)h?") -- o: в миг начала показа у игрока нет героя, d и m: через секунду гибель или матч, g: группа, l: второе существо доехало позже, c: «Уменьшение движения», n: музыка скачалась только на 10-й секунде, k: то же, но показ пропущен на 3-й, e: Roblox на английском и картинка имени не скачалась
 		hall, second = tonumber(hall), tonumber(second)
 		PlayersService.LocalPlayer = A
 		workspace.CurrentCamera = Instance.new("Camera")
@@ -4299,6 +4299,13 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		for _, m in ipairs(beasts()) do
 			m.PrimaryPart.AssemblyLinearVelocity = Vector3.zero
 		end
+		if short == "o" then
+			local body = A.Character
+			A.Character = nil
+			deliver()
+			check("героя ещё нет: камеру показ не берёт", A:GetAttribute("BossIntro") == nil and not pg.TrialBoss.Skip.Visible)
+			A.Character = body
+		end
 		deliver()
 		-- в бою существ двигает CreepLife лагерей: находит их по метке TrialCreep
 		__SIGNALS.PreSimulation = true
@@ -4346,6 +4353,10 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			deliver()
 			RunService.RenderStepped:__fire(1 / 30)
 			RunService.PreSimulation:__fire(1 / 30)
+		end
+		if short == "o" then
+			check("герой появился: показ забрал камеру, кнопка «Пропустить» есть", A:GetAttribute("BossIntro") == true and pg.TrialBoss.Skip.Visible
+				and workspace.CurrentCamera.CameraType == Enum.CameraType.Scriptable)
 		end
 		local sign, title = workspace.TrialBossFX:FindFirstChild("BossSign"), Bosses.timing(true, hall)
 		if sign and short == "" and second > title.act[1] + title.title + 2 and second < title.act[2] - 0.6 then
