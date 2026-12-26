@@ -62,9 +62,9 @@ local HOUSES = {
 			HDModels.decor(k, "Temple_Forge", 0, 0.2, -2.2, 0, 0.6, true)
 			glow(HDModels.lightPoint(k, 0, 6.5, -4), rgb(120, 255, 200), 14, 1)
 		end },
-	-- на площадку под колоколом ведут ступени, поверх них пологий въезд
+	-- на площадку под колоколом ведёт каменный пандус поверх нарисованных ступеней
 	Temple_StupaBell = { height = 29.4, shift = { 0, -0.83 }, solids = { { 11, 3, 11, 0, 0 }, { 4.4, 12, 4.4, 0, 0 }, { 1.2, 13, 1.2, -4, -4 },
-		{ 1.2, 13, 1.2, 4, -4 }, { 1.2, 13, 1.2, -4, 4 }, { 1.2, 13, 1.2, 4, 4 } }, ramps = { { 3.1, 0, -12.3, -0.5, -5.5, 3 } } },
+		{ 1.2, 13, 1.2, 4, -4 }, { 1.2, 13, 1.2, -4, 4 }, { 1.2, 13, 1.2, 4, 4 } }, ramps = { { 3.4, 0, -16, -0.5, -5.5, 3, stone = { rgb(216, 204, 184), Mat.Stone } } } },
 	Temple_Pagoda = { height = 29, shift = { 0, 5.4 }, solids = { { 8, 9, 8, 0, 5.4 } } },
 	Temple_TeaHouse = { height = 27.7, room = { rect = "0.1643,0.8357,0.1703,0.8297", roomHeight = 0.3105,
 		door = "-2,2,7,0.5", style = "lacquer", furnish = Furnish.templeTea, walls = { Color3.fromRGB(236, 222, 190), "Plaster" } } },
