@@ -113,6 +113,17 @@ local function build(model)
 	if not st.joints.Body then
 		return -- сустав тела ещё в пути или это старая модель на сварках
 	end
+	if not st.giant then -- где на самом деле стоят суставы каркаса, в осях туловища
+		st.hinge = {}
+		local head = st.joints.Head
+		for name, m in pairs(st.joints) do
+			if m.Part0 == body then
+				st.hinge[name] = m.C0.Position
+			elseif head and m.Part0 == head.Part1 then
+				st.hinge[name] = (head.C0 * head.C1:Inverse() * m.C0).Position
+			end
+		end
+	end
 	-- спина, колени, стопы и пасть, у великана локти, пальцы и лицо: такие кости есть только у подробной модели
 	st.extra = st.giant and Giant.extra(st.kind) or Beast.extra(st.boar)
 	for _, name in ipairs(st.giant and Giant.NAMES or {}) do
