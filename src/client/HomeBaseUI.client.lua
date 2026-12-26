@@ -662,13 +662,23 @@ onFriendKnown = function()
 end
 
 -- Всплывающее окно: приглашение в чужой замок или просьба пустить в свой
+-- Свой слой: поверх открытой лавки и других окон лобби, иначе приглашения не видно (отчёт dot 304)
+local askGui = make("ScreenGui", { Name = "HomeAsk", ResetOnSpawn = false, DisplayOrder = 21 }, player:WaitForChild("PlayerGui"))
 local ask = corner(make("Frame", {
+	Name = "Ask",
 	Size = UDim2.fromOffset(360, 120),
-	Position = UDim2.new(0.5, -180, 0, 150),
+	Position = UDim2.new(0.5, -180, 0, 118), -- под приглашением в группу (Friends), и на самом низком экране целиком
 	BackgroundColor3 = Color3.fromRGB(30, 34, 50),
 	BackgroundTransparency = 0.02,
 	Visible = false,
-}, gui))
+}, askGui))
+-- бой на Арене и матч приглашение не закрывает: ждёт конца боя, пока живо
+local function placeAsk()
+	askGui.Enabled = player:GetAttribute("MatchSide") == nil and player:GetAttribute("TrialBusy") ~= "run"
+end
+player:GetAttributeChangedSignal("MatchSide"):Connect(placeAsk)
+player:GetAttributeChangedSignal("TrialBusy"):Connect(placeAsk)
+placeAsk()
 local askText = label(ask, "", UDim2.new(1, -24, 0, 54), UDim2.fromOffset(12, 8), 16)
 askText.TextXAlignment = Enum.TextXAlignment.Center
 local askFrom, askKind = nil, nil

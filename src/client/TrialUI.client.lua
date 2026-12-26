@@ -480,6 +480,8 @@ StateEvent.OnClientEvent:Connect(function(state)
 		sub.Text = string.format("Урон %d", run.damage or state.damage or 0) .. (#(run.group or {}) > 1 and string.format(" · В строю %d из %d", up, #run.group) or "")
 	end
 	pad = state.pad
+	-- на платформе или в бою: лавка огра закрывается, зов в замок ждёт (LobbyShopUI, HomeBaseUI)
+	player:SetAttribute("TrialBusy", inside and (run and "run" or pad and "pad") or nil)
 	if pad then
 		pad.reached = state.reached
 	end

@@ -80,6 +80,7 @@ local function close()
 	window.Visible = false
 end
 closeButton.Activated:Connect(close)
+player:GetAttributeChangedSignal("MatchSide"):Connect(close) -- матч начался на этом же сервере: разговор окончен
 main.Activated:Connect(function()
 	if onMain then
 		onMain()
