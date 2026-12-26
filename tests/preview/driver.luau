@@ -3362,6 +3362,25 @@ if SCENARIO == "lobby" then
 		end
 		check("над героем бота подпись со сложностью и уровнем", title ~= nil and string.find(title.Text, "Средний") ~= nil)
 	end)
+	-- настоящая земля выше расчётной: герой бота стоит подошвами на ней, а не по пояс в ней (Studio, 905a91c)
+	do
+		local GroundM = require("Ground")
+		local plain = GroundM.y
+		at(251, function()
+			GroundM.y = function(x, z)
+				return plain(x, z) + 2.1
+			end
+		end)
+		at(252, function()
+			game:GetService("RunService").Heartbeat:__fire(0.2) -- фигура доходит туда, куда её поставил шаг матча
+			local bot = workspace:FindFirstChild("BotHero2")
+			local root = bot and bot:FindFirstChild("HumanoidRootPart")
+			local hip = bot and bot:GetAttribute("Hip") or 0
+			local gap = root and root.Position.Y - hip - GroundM.y(root.Position.X, root.Position.Z) or -99
+			check(string.format("герой бота стоит на настоящей земле (зазор %.2f, рост до корня %.2f)", gap, hip), hip > 1 and math.abs(gap) < 0.1)
+			GroundM.y = plain
+		end)
+	end
 	at(257, function()
 		-- башни своей линии падают: защитник узнаёт, какая линия, сколько осталось и что ворота открыты
 		local side = A:GetAttribute("MatchSide")

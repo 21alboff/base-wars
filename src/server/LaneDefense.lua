@@ -12,6 +12,7 @@
 local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
 local Debris = game:GetService("Debris")
+local Ground = require(script.Parent:WaitForChild("Ground")) -- настоящая высота земли
 
 local LaneDefense = {}
 
@@ -404,7 +405,7 @@ function LaneDefense.tick(m)
 					local damage = C.base + C.perTurn * ((m.turn or 1) - 1)
 					local hit = deps.Sim.cannonShot(m, c.side, target.x, target.z, C.radius, damage)
 					-- место из симуляции: деталь бойца на сервере стоит там, где он появился (отчёт dot 242)
-					local to = Vector3.new(target.x, deps.Geo.walkHeight(target.x, target.z), target.z)
+					local to = Vector3.new(target.x, Ground.y(target.x, target.z), target.z)
 					deps.fx({ k = "shot", from = c.barrel.Position, to = to + Vector3.new(0, 2, 0), heavy = true, src = "cannon" }) -- src: звук знает источник
 					deps.fx({ k = "stand", pos = to, radius = C.radius, src = "cannon" }) -- круг урона пушки, не залп Цитадели
 					if hit > 0 and not isBot(p) then

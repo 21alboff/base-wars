@@ -26,6 +26,7 @@ local Profiles = require(script.Parent:WaitForChild("Profiles")) -- сохран
 local Heroes = require(script.Parent:WaitForChild("Heroes"))
 local LaneDefense = require(script.Parent:WaitForChild("LaneDefense"))
 local BotHero = require(script.Parent:WaitForChild("BotHero"))
+local Ground = require(script.Parent:WaitForChild("Ground")) -- настоящая высота земли
 local Modes = require(Shared:WaitForChild("Modes"))
 local PlayerStats = require(Shared:WaitForChild("PlayerStats")) -- статистика игрока: цифры матча в профиль
 local Parties = require(Shared:WaitForChild("Parties")) -- группы друзей в лобби
@@ -131,6 +132,7 @@ task.spawn(function()
 	local ok, err = pcall(Visuals.buildWorld)
 	if ok then
 		worldReady = true
+		Ground.worldBuilt()
 	else
 		worldError = tostring(err)
 		warn("Не удалось построить мир: " .. worldError)
@@ -228,47 +230,13 @@ local function makeHealthBar(part, height, labelText)
 	return fill
 end
 
--- Высота земли под точкой. Рельеф Roblox сглаживает воксели по сетке 4×4 стада, и на склонах у мостов он
--- выше расчётной высоты дороги: бойцы стояли по пояс в земле. Поэтому спрашиваем сам рельеф и настил дорог
--- и мостов (луч сверху вниз), а расчётная высота остаётся нижней границей. Ответы кешируются по клеткам в полстада:
--- рельеф во время боя не меняется.
-local groundParams = RaycastParams.new()
-groundParams.FilterType = Enum.RaycastFilterType.Include
-groundParams.IgnoreWater = true
-local groundCache = {}
-local groundReady = false
-
-local function groundY(x, z)
-	local base = Geo.walkHeight(x, z)
-	if not groundReady then
-		if not worldReady then
-			return base -- мир ещё строится: рельеф и мосты не готовы, в кеш не пишем
-		end
-		local world = workspace:FindFirstChild("World")
-		local roads = world and world:FindFirstChild("Roads")
-		if not roads then
-			return base -- мир ещё строится
-		end
-		groundParams.FilterDescendantsInstances = { workspace.Terrain, roads }
-		groundReady = true
-	end
-	local key = math.floor(x * 2) * 100000 + math.floor(z * 2)
-	local y = groundCache[key]
-	if y == nil then
-		local hit = workspace:Raycast(Vector3.new(x, base + 30, z), Vector3.new(0, -60, 0), groundParams)
-		y = hit and math.max(base, math.min(hit.Position.Y, base + 8)) or base
-		groundCache[key] = y
-	end
-	return y
-end
-
 local function partCFrame(e)
 	-- покачивание на ходу, шаг и удары рисует клиент (BattleFX), сервер двигает только корень модели
 	local x, z = e.x, e.z
 	if e.kind == "unit" then
 		x, z = Sim.viewPoint(e)
 	end
-	local pos = Vector3.new(x, groundY(x, z) + e.size[2] / 2, z)
+	local pos = Vector3.new(x, Ground.y(x, z) + e.size[2] / 2, z)
 	return CFrame.lookAt(pos, pos + Vector3.new(e.fx, 0, e.fz))
 end
 
@@ -514,7 +482,7 @@ local function sendMoves(m)
 	for _, u in ipairs(m.units) do
 		if u.hp > 0 and u.part and u.unitId then
 			local x, z = Sim.viewPoint(u)
-			local y = groundY(x, z) + u.size[2] / 2
+			local y = Ground.y(x, z) + u.size[2] / 2
 			local yaw = math.atan2(-u.fx, -u.fz) -- перед модели смотрит в -Z
 			local key = q16(x) .. ":" .. q16(y) .. ":" .. q16(z) .. ":" .. math.floor(yaw * 1000)
 			if keyframe or key ~= u.sentKey then
@@ -1271,7 +1239,7 @@ local function playMatch(m)
 		warn("Модели для карточек: " .. tostring(cardsErr))
 	end
 	fxQueue = {}
-	table.clear(groundCache) -- мир могли перестроить между матчами: высоты земли меряются заново
+	Ground.forget()
 	m.buildingHpMult = Config.Army.buildingHpMult
 	Sim.buildBases(m)
 	Sim.startWar(m)
@@ -2586,7 +2554,7 @@ Heroes.setSoldiers({
 		if e and e.hp > 0 and e.part then
 			-- позиция бойца в бою, а не его серверной модели: модель двигает клиент, на сервере она стоит у ворот
 			-- (отчёт dot 26: меч и умения проверяли дальность и стену до места спавна)
-			local pos = Vector3.new(e.x, Geo.walkHeight(e.x, e.z) + 2, e.z)
+			local pos = Vector3.new(e.x, Ground.y(e.x, e.z) + 2, e.z)
 			local look = Vector3.new(e.fx or 1, 0, e.fz or 0)
 			if look.Magnitude < 0.01 then
 				look = Vector3.xAxis

@@ -22,6 +22,7 @@ local Geo = require(Shared:WaitForChild("MapGeo")).new(Config)
 local Shapes = require(Shared:WaitForChild("CreepShapes"))
 local Rewards = require(Shared:WaitForChild("Rewards"))
 local TreeTrunks = require(script.Parent.Parent:WaitForChild("TreeTrunks"))
+local Ground = require(script.Parent.Parent:WaitForChild("Ground")) -- настоящая высота земли
 
 local CC = Config.Creeps
 local Creeps = {}
@@ -384,28 +385,6 @@ local function aliveCount(camp)
 	return alive
 end
 
--- Настоящая земля под точкой: луч вниз по ландшафту и постройкам мимо зверей и героев.
--- MapGeo.walkHeight бывает на 1–3 шипа ниже Terrain, и мелкие звери проваливались под землю (живой тест в Studio).
-local function groundAt(x, z)
-	local walk = Geo.walkHeight(x, z)
-	local skip = { folder }
-	for _, p in ipairs(Players:GetPlayers()) do
-		if p.Character then
-			table.insert(skip, p.Character)
-		end
-	end
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.FilterDescendantsInstances = skip
-	TreeTrunks.skip(params)
-	local hit = workspace:Raycast(Vector3.new(x, walk + 60, z), Vector3.new(0, -160, 0), params)
-	-- только сама земля под ногами: не вода и не верх камня или дерева (гиганты вставали на 5 стадов выше дома)
-	if hit and hit.Material ~= Enum.Material.Water and hit.Position.Y > walk - 4 and hit.Position.Y <= walk + 2 then
-		return math.max(hit.Position.Y, walk)
-	end
-	return walk
-end
-
 -- Ярость: кабан без напарника, тролль при малом здоровье. Быстрее, чаще, больнее; голова наливается красным.
 local function enrage(c, cfg)
 	if c.enraged then
@@ -477,7 +456,7 @@ local function spawnCamp(camp)
 		local spec = CC[entry[1]]
 		local f = facingOf(camp.side)
 		local pos = camp.center + Vector3.new(entry[2] * f, 0, entry[3])
-		pos = Vector3.new(pos.X, groundAt(pos.X, pos.Z) + 1, pos.Z) -- с запасом: зверь встаёт на землю, а не в неё
+		pos = Vector3.new(pos.X, Ground.y(pos.X, pos.Z) + 1, pos.Z) -- с запасом: зверь встаёт на землю, а не в неё
 		local model, root, hum, head
 		if spec.behavior == "slam" or entry[1] == "Troll" then
 			model, root, hum, head = buildGiant(spec, pos)
@@ -593,7 +572,7 @@ local function ensureCamps()
 				side = side,
 				kind = def.kind,
 				level = def.level,
-				center = Vector3.new(x, Geo.walkHeight(x, z), z),
+				center = Vector3.new(x, Ground.y(x, z), z),
 				members = {},
 				damageBy = {},
 				gold = CC.levels[def.level].gold,
@@ -1018,12 +997,12 @@ local function dashRun(c, dir)
 	local pos = c.root.Position
 	local run = Geo.dashRun(pos.X, pos.Z, dir.X, dir.Z, c.spec.dashSpeed * c.spec.dashTime)
 	-- стены и деревья: короткими отрезками вдоль земли, чтобы луч не упирался в сам склон
-	local lift = math.clamp(pos.Y - Geo.walkHeight(pos.X, pos.Z), 1, 5)
+	local lift = math.clamp(pos.Y - Ground.y(pos.X, pos.Z), 1, 5)
 	local from, done = pos, 0
 	while done < run do
 		local step = math.min(6, run - done)
 		local x, z = from.X + dir.X * step, from.Z + dir.Z * step
-		local to = Vector3.new(x, Geo.walkHeight(x, z) + lift, z)
+		local to = Vector3.new(x, Ground.y(x, z) + lift, z)
 		if not Sight.clear(from, to, { c.model }, nil, true) then
 			local stop = Sight.reach(from, to, { c.model }, nil, 2)
 			return done + Vector3.new(stop.X - from.X, 0, stop.Z - from.Z).Magnitude
@@ -1038,7 +1017,7 @@ local function dashVelocity(c)
 	local pos, dir, speed = c.root.Position, c.dashDir, c.dashPace
 	local up = -math.huge
 	for _, t in ipairs({ 0.05, 0.1 }) do
-		local y = Geo.walkHeight(pos.X + dir.X * speed * t, pos.Z + dir.Z * speed * t) + c.dashLift
+		local y = Ground.y(pos.X + dir.X * speed * t, pos.Z + dir.Z * speed * t) + c.dashLift
 		up = math.max(up, (y - pos.Y) / t)
 	end
 	return dir * speed + Vector3.new(0, math.clamp(up, -40, 60), 0)
@@ -1054,7 +1033,7 @@ local function startAttack(c, now, targetRoot)
 	c.nextAttack = now + spec.cooldown * (c.cdMult or 1)
 	c.hum:MoveTo(pos)
 	markWindup(c)
-	local ground = Geo.walkHeight(pos.X, pos.Z) + 0.15
+	local ground = Ground.y(pos.X, pos.Z) + 0.15
 	c.strikePos = pos -- удар придёт туда, где нарисована метка, даже если существо потом сдвинули (отчёт dot 118)
 	c.biteTarget = c.target
 	c.swings = (c.swings or 0) + 1
@@ -1080,7 +1059,7 @@ local function startAttack(c, now, targetRoot)
 		d = Vector3.new(d.X, 0, d.Z)
 		c.dashDir = d.Magnitude > 0.1 and d.Unit or c.root.CFrame.LookVector
 		c.dashRun = dashRun(c, c.dashDir)
-		c.dashLift = math.clamp(pos.Y - Geo.walkHeight(pos.X, pos.Z), 1, 5) -- корень над землёй
+		c.dashLift = math.clamp(pos.Y - Ground.y(pos.X, pos.Z), 1, 5) -- корень над землёй
 		-- путь короче полного — впереди склон или стена: удар не достаёт за препятствие (отчёт dot 126)
 		local blocked = c.dashRun < spec.dashSpeed * spec.dashTime - 0.1
 		local len = c.dashRun + (blocked and 1 or Combat.DASH_NOSE)
@@ -1088,12 +1067,12 @@ local function startAttack(c, now, targetRoot)
 		-- полоса наклонена по склону: от начала до конца разбега
 		local a = Vector3.new(pos.X, ground, pos.Z)
 		local b = a + c.dashDir * len
-		b = Vector3.new(b.X, Geo.walkHeight(b.X, b.Z) + 0.15, b.Z)
+		b = Vector3.new(b.X, Ground.y(b.X, b.Z) + 0.15, b.Z)
 		-- бугор посреди пути не прячет полосу
 		local bump = 0
 		for k = 1, 7 do
 			local p = a:Lerp(b, k / 8)
-			bump = math.max(bump, Geo.walkHeight(p.X, p.Z) + 0.15 - p.Y)
+			bump = math.max(bump, Ground.y(p.X, p.Z) + 0.15 - p.Y)
 		end
 		bump = Vector3.new(0, math.min(bump, 2), 0)
 		a, b = a + bump, b + bump
@@ -1372,7 +1351,7 @@ local function think(c, now, list)
 	end
 
 	local dist = (targetRoot.Position - pos).Magnitude
-	local ground = Geo.walkHeight(pos.X, pos.Z) + 0.15
+	local ground = Ground.y(pos.X, pos.Z) + 0.15
 
 	-- Тролль при малом здоровье свирепеет
 	if spec.enrage and not c.enraged and c.hum.Health < c.hum.MaxHealth * spec.enrage.below then
@@ -1408,7 +1387,7 @@ local function think(c, now, list)
 		c.throwPos = Vector3.new(tp.X, 0, tp.Z)
 		c.hum:MoveTo(pos)
 		markWindup(c)
-		local gy = Geo.walkHeight(tp.X, tp.Z) + 0.15
+		local gy = Ground.y(tp.X, tp.Z) + 0.15
 		c.telegraph = telegraphPart(Vector3.new(0.2, T.radius * 2, T.radius * 2),
 			CFrame.new(tp.X, gy, tp.Z) * CFrame.Angles(0, 0, math.rad(90)), Enum.PartType.Cylinder, T.windup)
 		c.special = "throw"
@@ -1664,7 +1643,7 @@ local function hazardTick(camp, now, dt, list)
 			local a = o.phase + hz.t * O.speed
 			local r = O.inner + (O.orbit - O.inner) * (0.5 + 0.5 * math.sin(hz.t * O.breathe + o.phase))
 			local x, z = camp.center.X + math.cos(a) * r, camp.center.Z + math.sin(a) * r
-			local pos = Vector3.new(x, Geo.walkHeight(x, z) + 2.2, z)
+			local pos = Vector3.new(x, Ground.y(x, z) + 2.2, z)
 			o.part.CFrame = CFrame.new(pos)
 			for _, h in ipairs(near) do
 				if live and (h.root.Position - pos).Magnitude <= O.size / 2 + ORB_BODY and now >= (o.nextHit[h.player] or 0) then

@@ -21,6 +21,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local HeroLevels = require(Shared:WaitForChild("HeroLevels"))
 local Brain = require(Shared:WaitForChild("BotBrain")).new(Config, HeroLevels)
+local Ground = require(script.Parent:WaitForChild("Ground")) -- настоящая высота земли
 local BotSkills = require(Shared:WaitForChild("BotSkills")).new(Config, HeroLevels)
 local Debris = game:GetService("Debris")
 local TweenService = game:GetService("TweenService")
@@ -49,12 +50,25 @@ local function botsOf(side)
 end
 local heartbeat = nil
 
-local HIP = 3 -- от земли до середины HumanoidRootPart
+local HIP = 3 -- от земли до середины HumanoidRootPart, если фигуру не удалось измерить
 local CLASS_NAMES = { mage = "Маг", rogue = "Лиходей", necro = "Повелитель мёртвых" }
 local ANIMS = { walk = "rbxassetid://507777826" }
 
-local function v3(p, y)
-	return Vector3.new(p.x, y or deps.Geo.walkHeight(p.x, p.z) + HIP, p.z)
+-- Где корень фигуры, когда она стоит в точке карты. Расчётная высота ниже настоящей земли на 2: бот стоял в ней по пояс
+local function stand(model, x, z)
+	return Vector3.new(x, Ground.y(x, z) + (model and model:GetAttribute("Hip") or HIP), z)
+end
+
+-- От подошвы до середины корня: у R15 это около 3,2, у запасной фигуры из блоков 1,5
+local function hipOf(model, root)
+	local low = math.huge
+	for _, p in ipairs(model:GetDescendants()) do
+		if p:IsA("BasePart") and (p.Name == "LeftFoot" or p.Name == "RightFoot" or p.Name == "Torso") then
+			low = math.min(low, p.Position.Y - p.Size.Y / 2)
+		end
+	end
+	local hip = root.Position.Y - low
+	return hip > 1 and hip < 5 and hip or HIP
 end
 
 ------------------------------------------------------------------
@@ -100,6 +114,7 @@ local function buildModel(side, brain)
 		end
 	end
 	root.Anchored = true
+	model:SetAttribute("Hip", hipOf(model, root))
 	local hum = model:FindFirstChildOfClass("Humanoid")
 	if hum then
 		hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
@@ -179,7 +194,7 @@ local function buildModel(side, brain)
 	model:SetAttribute("BotHero", true)
 	model:SetAttribute("Side", side)
 	model:SetAttribute("HeroClass", brain.class) -- по классу WeaponLook рисует боту посох, меч или кинжал
-	model:PivotTo(CFrame.new(v3(brain.pos)))
+	model:PivotTo(CFrame.new(stand(model, brain.pos.x, brain.pos.z)))
 	model.Parent = workspace
 	-- анимации: шаг и взмах меча (если сервер их не загрузит, фигура просто скользит)
 	local tracks = {}
@@ -269,7 +284,7 @@ end
 
 -- Бот применяет способность у кэмпа: вид по слоту и варианту, подпись над головой на 1,5 с
 local function castFx(b, slot, sk, at)
-	local ground = Vector3.new(at.X, deps.Geo.walkHeight(at.X, at.Z) + 0.2, at.Z)
+	local ground = Vector3.new(at.X, Ground.y(at.X, at.Z) + 0.2, at.Z)
 	if sk.count or sk.window then
 		-- скелеты: кости встают вокруг кэмпа
 		for i = 1, (type(sk.count) == "table" and sk.count[1] or 3) do
@@ -425,7 +440,7 @@ function BotHero.start(m, side, difficulty, d, slot, hero)
 		b.brain.shards = hero.shards or 0
 	end
 	b.model, b.root, b.title, b.doing, b.tracks = buildModel(side, b.brain)
-	b.from = v3(b.brain.pos)
+	b.from = stand(b.model, b.brain.pos.x, b.brain.pos.z)
 	b.to = b.from
 	b.alpha = 1
 	b.nextSwing = 0
@@ -509,7 +524,7 @@ end
 function BotHero.sendHome(side)
 	for _, b in ipairs(botsOf(side)) do
 		Brain.sendHome(b.brain)
-		local p = v3(b.brain.pos)
+		local p = stand(b.model, b.brain.pos.x, b.brain.pos.z)
 		b.from, b.to, b.alpha = p, p, 1
 		if b.model then
 			b.model:PivotTo(CFrame.new(p))
@@ -606,7 +621,7 @@ function BotHero.tick(m, dt)
 		})
 		-- куда встать фигуре
 		local task = brain.task
-		local target = v3(brain.pos)
+		local target = stand(b.model, brain.pos.x, brain.pos.z)
 		b.face = nil
 		local swinging = false
 		if task and not brain.path then
@@ -617,7 +632,7 @@ function BotHero.tick(m, dt)
 					local keep = b.model:FindFirstChild("Orb") and 16 or 5 -- маг с посохом бьёт издалека
 					if dir.Magnitude > keep + 1 then
 						target += dir.Unit * (dir.Magnitude - keep)
-						target = Vector3.new(target.X, deps.Geo.walkHeight(target.X, target.Z) + HIP, target.Z)
+						target = stand(b.model, target.X, target.Z)
 					end
 					b.face = dir
 					swinging = true

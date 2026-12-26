@@ -210,7 +210,7 @@ local function eruption(center, radius, color, bones)
 		local r = radius * (i % 2 == 0 and rng:NextNumber(0.65, 0.9) or rng:NextNumber(0.2, 0.55))
 		local x, z = center.X + math.cos(a) * r, center.Z + math.sin(a) * r
 		local h = rng:NextNumber(2.2, 4) * (bones and 0.85 or 1.15)
-		local lean = CFrame.new(x, ground(x, z, center.Y), z) * CFrame.Angles(0, -a, 0) * CFrame.Angles(0, 0, math.rad(bones and 16 or -16))
+		local lean = CFrame.new(Fx.ground(Vector3.new(x, center.Y, z))) * CFrame.Angles(0, -a, 0) * CFrame.Angles(0, 0, math.rad(bones and 16 or -16))
 		local size = bones and Vector3.new(0.45, h, 0.45) or Vector3.new(0.8, h, 0.8)
 		local low, high = lean * CFrame.new(0, -h * 0.6, 0), lean * CFrame.new(0, h * 0.42, 0)
 		local pieces = { { fxPart(Enum.PartType.Block, size, low, bones and BONE or color, bones and Enum.Material.Slate or nil, bones and 0 or 0.1), CFrame.new() } }
