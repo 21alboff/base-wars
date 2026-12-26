@@ -3762,6 +3762,67 @@ if SCENARIO == "houses" or SCENARIO == "housesin" then
 	end
 end
 
+-- barracks: казармы всех рас в замках 1 и 2 смотрят дверью на Цитадель, а не на заднюю стену. Шаблоны повторяют файл
+-- Studio (assets/HDModels.rbxmx): стены, крыша и дверь отдельными деталями, дверь в -Z, Yaw = 180
+if SCENARIO == "barracks" then
+	local HDModels, Visuals = require("HDModels"), require("Visuals")
+	local Map = Config.Map
+	local store = Instance.new("Folder")
+	store.Name = "HDModels"
+	store.Parent = game:GetService("ServerStorage")
+	local T = { -- размеры деталей и сдвиг двери от середины стен; Yaw меняем, чтобы поймать любой разворот
+		Midnight = { walls = { 19.3, 13.6, 15.4 }, door = { 12.6, 9.6, 2.6 }, z = -5, arch = "-7.6,7.6,12.5,0.5", rect = "0.0816,0.9217,0.2088,0.7407" },
+		Temple = { walls = { 25.7, 11.8, 18.9 }, door = { 8.7, 8.8, 7.4 }, z = -8.6, arch = "-3.6,3.6,8.6,0.5", rect = "0.1684,0.8346,0.2351,0.7384" },
+		Pirates = { walls = { 29.3, 18.6, 23.8 }, door = { 12.2, 8.9, 1.2 }, z = -8, arch = "-4.4,4.4,7.8,0.5", rect = "0.1596,0.8396,0.2571,0.7435" },
+	}
+	local doors = 0
+	for race, t in pairs(T) do
+		local room = Instance.new("Model")
+		room.Name = race .. "_Barracks_Interior"
+		Instance.new("Part").Parent = room
+		room.Parent = store
+		for _, yaw in ipairs({ 180, 0 }) do
+			local m = Instance.new("Model")
+			m.Name = race .. "_Barracks"
+			local function part(name, size, y, z)
+				local p = Instance.new("Part")
+				p.Name = name
+				p.Size = Vector3.new(size[1], size[2], size[3])
+				p.CFrame = CFrame.new(500, 40 + y, 500 + z)
+				p.Parent = m
+			end
+			part("walls_geom", t.walls, t.walls[2] / 2, 0)
+			part("roof_geom", { t.walls[1], 6, t.walls[3] }, t.walls[2] + 3, 0)
+			part("door_geom", t.door, t.door[2] / 2, t.z)
+			m:SetAttribute("Yaw", yaw)
+			m:SetAttribute("Fit", 1.25)
+			m:SetAttribute("DoorArch", t.arch)
+			m:SetAttribute("RoomRect", t.rect)
+			m.Parent = store
+			for side = 1, 2 do
+				local x = (side == 1 and -1 or 1) * Map.BarracksX
+				local _, model = Visuals.buildBuilding({ btype = "Barracks", side = side, race = race, x = x, z = 0,
+					size = Config.Buildings.Barracks.size }, workspace)
+				local where = race .. ", замок " .. side .. ", Yaw " .. yaw
+				local frame = assert(model:GetAttribute("InteriorFrame"), "нет комнаты: " .. where)
+				local toCitadel = side == 1 and 1 or -1
+				assert(frame.LookVector.X * toCitadel > 0.9, "казарма дверью не к Цитадели: " .. where)
+				for _, d in ipairs(model:GetDescendants()) do
+					local at = d:GetAttribute("Center")
+					if at then
+						assert((at.X - x) * toCitadel > 0, "створки с другой стороны: " .. where)
+						doors += 1
+					end
+				end
+				model:Destroy()
+			end
+			m:Destroy()
+		end
+	end
+	assert(doors == 12, "створок проверено " .. doors .. ", должно быть 12")
+	print("-- казармы: двери всех рас смотрят на Цитадель")
+end
+
 -- castledecor: замок расы RACE (по умолчанию Королевство) с домами и декором из Tripo. Вместо моделей коробки их
 -- настоящих размеров. Проверяет, что двор и комнаты обставлены новыми моделями, вещи не вылезают из комнат,
 -- не стоят друг в друге, у дверей и посередине прохода свободно, а во дворе ничего не ушло в стену.
