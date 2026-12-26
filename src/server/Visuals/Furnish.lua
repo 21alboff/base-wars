@@ -510,6 +510,61 @@ local function midnightThrone(k, W, H, D, side)
 	lightAt(k, 5.4, 3.6, -0.7, GREENFIRE, 9, 0.8)
 end
 
+------------------------------------------------------------------
+-- Орден Нефритового Лотоса: чайный дом, казарма, тронный зал с мебелью из Tripo
+------------------------------------------------------------------
+local LANTERN = rgb(255, 196, 120)
+
+-- Чайный дом (15,4 на 14,4): прилавок и шкаф у задней стены, чайный стол посередине, бонсай и курильница у входа
+function Furnish.templeTea(k, W, H, D, side, rng)
+	if not HDModels.hasDecor({ "Temple_TeaTable", "Temple_Counter", "Temple_Shelf", "Temple_Bonsai", "Temple_Censer" }) then
+		return Furnish.teahouse(k, W, H, D, side, rng)
+	end
+	rug(k, W - 2.4, D - 3.4, 0, 0.4, rgb(206, 190, 140), JADE) -- татами
+	put(k, "Temple_Counter", 3.2, 4.4, 0, 0.8, true)
+	put(k, "Temple_Shelf", -4.0, 5.3, 0, 0.8, true)
+	put(k, "Temple_TeaTable", 0, -0.2, 180, 0.62) -- низкий стол с подушками вокруг, через подушки можно пройти
+	for _, e in ipairs({ -1, 1 }) do
+		lightAt(k, e * 4.4, 6.5, -0.6, LANTERN, 13, 1)
+	end
+	put(k, "Temple_Bonsai", -6.0, -4.6, 270, 0.8, true)
+	put(k, "Temple_Censer", 5.5, -5.3, 0, 0.55, true)
+end
+
+-- Казарма: зал воинов. Гонг напротив двери, стол с картой посередине, кровати у боковых стен, манекен и припасы у входа
+local function templeBarracks(k, W, H, D, side)
+	rug(k, 5, 13, 0, -1.6, JADE, rgb(196, 158, 70))
+	put(k, "Temple_Gong", 0, 7.4, 0, 0.9, true)
+	for _, e in ipairs({ -1, 1 }) do
+		for _, z in ipairs({ 1.6, 6.8 }) do
+			put(k, "Temple_Bed", e * 9.1, z, e * 90, 1, true)
+		end
+		put(k, "Temple_Candelabrum", e * 5.4, 7.4, 0, 0.9)
+		lightAt(k, e * 5.4, 5.6, 6.6, LANTERN, 14, 1.1)
+	end
+	put(k, "Temple_WarTable", 0, 0.6, 0, 0.9, true)
+	put(k, "Temple_Dummy", -9.4, -5.4, 210, 0.9)
+	put(k, "Temple_Supplies", 9.0, -5.6, 0, 0.7, true)
+end
+
+-- Тронный зал (19,2 на 18,9, ворота шириной 10,6): трон на помосте, курильницы у ворот, гонг и стол у боковых стен
+local function templeThrone(k, W, H, D, side)
+	local back = D / 2 - T
+	Kit.solid(k.box(W - 2 * T, 0.6, back - 2.6, 0, FLOOR + 0.3, (back + 2.6) / 2, C.stoneLight, Mat.Stone))
+	rug(k, 3, 9.4, 0, -2.4, JADE, rgb(196, 158, 70))
+	put(k, "Temple_Throne", 0, 5.3, 0, 0.95, true, FLOOR + 0.6)
+	for _, e in ipairs({ -1, 1 }) do
+		put(k, "Temple_Candelabrum", e * 5.8, 5.6, 0, 1, true, FLOOR + 0.6)
+		lightAt(k, e * 5.8, 7, 4.8, LANTERN, 14, 1.1)
+		put(k, "Temple_Censer", e * 7.4, -6.6, 0, 0.6, true)
+		-- полотнища цвета команды на задней стене
+		Kit.noShadow(k.box(2, 5.4, 0.1, e * 6.9, H - 4, back - 0.1, Kit.Team[side], Mat.Fabric))
+		Kit.noShadow(k.box(2.2, 0.2, 0.2, e * 6.9, H - 1.3, back - 0.15, rgb(196, 158, 70), Mat.Metal))
+	end
+	put(k, "Temple_WarTable", -7.0, -0.6, 270, 0.8, true)
+	put(k, "Temple_Gong", 7.6, -0.6, 90, 0.75, true)
+end
+
 -- Комнаты построек боя («Раса_Постройка»): что нужно загрузить и чем обставить. Нет моделей — работает шаблон из Studio
 local HALLS = {
 	Kingdom_Barracks = { fill = kingdomBarracks, need = { "Kingdom_Fireplace", "Kingdom_Bunk", "Kingdom_WarTable", "Kingdom_Stool",
@@ -519,6 +574,10 @@ local HALLS = {
 		"Midnight_Candelabrum", "Midnight_Dummy", "Midnight_Supplies" } },
 	Midnight_Citadel = { fill = midnightThrone, need = { "Midnight_Throne", "Midnight_Candelabrum", "Midnight_Gargoyle",
 		"Midnight_WarTable", "Midnight_Alchemy" } },
+	Temple_Barracks = { fill = templeBarracks, need = { "Temple_Gong", "Temple_Bed", "Temple_WarTable", "Temple_Candelabrum",
+		"Temple_Dummy", "Temple_Supplies" } },
+	Temple_Citadel = { fill = templeThrone, need = { "Temple_Throne", "Temple_Candelabrum", "Temple_WarTable", "Temple_Gong",
+		"Temple_Censer" } },
 }
 function Furnish.hall(race, btype, side)
 	local hall = HALLS[tostring(race) .. "_" .. btype]

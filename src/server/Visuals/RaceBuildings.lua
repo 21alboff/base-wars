@@ -57,10 +57,18 @@ local HOUSES = {
 			end
 			glow(HDModels.lightPoint(k, 0, 4, 0.2), rgb(140, 255, 120), 10, 0.8)
 		end },
-	Temple_RobotWorkshop = { height = 16 },
-	Temple_StupaBell = { height = 21 },
-	Temple_TeaHouse = { height = 19, shift = { 0, -0.38 }, room = { rect = "0.157,0.845,0.185,0.855", roomHeight = 0.421,
-		door = "0.1,4.6,7.5,0.90", style = "lacquer", furnish = Furnish.teahouse, walls = { Color3.fromRGB(236, 222, 190), "Plaster" } } },
+	Temple_RobotWorkshop = { height = 20.3, solids = { { 17.6, 9, 6.8, 0, 3.1 }, { 3.8, 9, 6.2, -6.9, -3.4 }, { 3.8, 9, 6.2, 6.9, -3.4 } },
+		fill = function(k)
+			HDModels.decor(k, "Temple_Forge", 0, 0.2, -2.2, 0, 0.6, true)
+			glow(HDModels.lightPoint(k, 0, 6.5, -4), rgb(120, 255, 200), 14, 1)
+		end },
+	-- на площадку под колоколом ведут ступени: каждая по полстада, персонаж всходит сам
+	Temple_StupaBell = { height = 29.4, shift = { 0, -0.83 }, solids = { { 11, 3, 11, 0, 0 }, { 4.4, 12, 4.4, 0, 0 }, { 1.2, 13, 1.2, -4, -4 },
+		{ 1.2, 13, 1.2, 4, -4 }, { 1.2, 13, 1.2, -4, 4 }, { 1.2, 13, 1.2, 4, 4 }, { 3.1, 0.55, 1.2, 0, -9.9 }, { 3.1, 1.1, 1.2, 0, -8.95 },
+		{ 3.1, 1.65, 1.2, 0, -8 }, { 3.1, 2.2, 1.2, 0, -7.05 }, { 3.1, 2.75, 1.2, 0, -6.1 } } },
+	Temple_Pagoda = { height = 29, shift = { 0, 5.4 }, solids = { { 8, 9, 8, 0, 5.4 } } },
+	Temple_TeaHouse = { height = 27.7, room = { rect = "0.1643,0.8357,0.1703,0.8297", roomHeight = 0.3105,
+		door = "-2,2,7,0.5", style = "lacquer", furnish = Furnish.templeTea, walls = { Color3.fromRGB(236, 222, 190), "Plaster" } } },
 	Pirates_Shipyard = { height = 15 },
 	Pirates_Tavern = { height = 22, shift = { 0, -1.2 }, room = { rect = "0.257,0.745,0.294,0.839", roomHeight = 0.373,
 		door = "-4.75,-1.15,6.8,1.48", style = "plank", furnish = Furnish.tavern, walls = { Color3.fromRGB(150, 110, 70), "Planks" } } },
@@ -74,11 +82,6 @@ local HOUSES = {
 -- Строка окна: { x, y, z, ширина, высота, ось стены[, круглое] } в стадах от середины подошвы здания; сняты с моделей.
 local WARM = Color3.fromRGB(255, 186, 96)
 local WINDOWS = {
-	Temple_TeaHouse = { clear = 0.5, color = WARM,
-		{ -5.21, 5.13, -6.45, 2.92, 3.71, "z" }, { 6.07, 5.13, -6.46, 1.41, 3.71, "z" }, { -4.92, 5.13, 7.17, 3.35, 3.71, "z" },
-		{ 0.27, 5.13, 7.15, 3.42, 3.71, "z" }, { 5.13, 5.13, 7.16, 3.28, 3.71, "z" }, { -7.85, 5.12, -2.76, 3.93, 3.60, "x" },
-		{ -7.85, 5.12, 3.78, 3.53, 3.60, "x" }, { 7.88, 5.12, 3.77, 3.50, 3.60, "x" }, { 7.89, 5.12, -2.79, 3.93, 3.60, "x" },
-	},
 	Pirates_Tavern = { clear = 0.25, color = WARM,
 		{ 0.02, 14.22, -4.97, 1.92, 1.74, "z" }, { 2.45, 10.75, -4.42, 1.13, 1.21, "z" }, { 6.00, 3.28, -4.74, 1.89, 1.96, "z" },
 		{ -8.55, 3.66, 3.41, 1.40, 2.04, "x" },
@@ -603,23 +606,29 @@ local function zenGarden(k, w, d, side, rng)
 	for i = 0, 6 do
 		Kit.noShadow(k.box(w - 2.4, 0.05, 0.12, 0, G + 0.12, -8 + i * 1.0, rgb(200, 194, 176), Mat.Sand)) -- борозды грабель
 	end
-	for _, p in ipairs({ { -5, -6, 2.2 }, { -3.6, -5, 1.2 }, { 5.6, -7, 1.6 } }) do
+	-- в глубине сада пагода из Blender; тогда пруд, вишня и фонарь стоят перед ней
+	local hd = hdHouse(k, "Temple", "Pagoda", w, d, side, rng)
+	local px, pz = 2, 3
+	if hd then
+		px, pz = 3.2, -4.4
+	end
+	for _, p in ipairs(hd and { { -2.6, -8, 1.2 }, { -7.6, 0.4, 1.6 } } or { { -5, -6, 2.2 }, { -3.6, -5, 1.2 }, { 5.6, -7, 1.6 } }) do
 		k.ball(p[3], p[1], G + p[3] * 0.3, p[2], C.stoneDark, Mat.Slate)
 	end
 	-- пруд с карпами
-	local pond = k.tube(9, 0.2, 2, G + 0.1, 3, rgb(60, 120, 140), Mat.Glass)
+	local pond = k.tube(9, 0.2, px, G + 0.1, pz, rgb(60, 120, 140), Mat.Glass)
 	pond.Transparency = 0.2
-	Kit.noShadow(k.tube(9.6, 0.3, 2, G + 0.05, 3, C.stoneDark, Mat.Slate))
+	Kit.noShadow(k.tube(9.6, 0.3, px, G + 0.05, pz, C.stoneDark, Mat.Slate))
 	for i = 0, 3 do
-		Kit.noShadow(k.box(0.5, 0.15, 1.0, 2 + math.cos(i * 1.7) * 2.5, G + 0.25, 3 + math.sin(i * 1.7) * 2.5, (i % 2 == 0) and PAPER or rgb(240, 120, 40), Mat.Smooth, 0, i * 50, 0))
+		Kit.noShadow(k.box(0.5, 0.15, 1.0, px + math.cos(i * 1.7) * 2.5, G + 0.25, pz + math.sin(i * 1.7) * 2.5, (i % 2 == 0) and PAPER or rgb(240, 120, 40), Mat.Smooth, 0, i * 50, 0))
 	end
 	-- арочный мостик
 	for i = 0, 6 do
 		local t = (i - 3) / 3
-		k.box(1.4, 0.3, 2.2, 2 - 4.5 + i * 1.5, G + 1.4 - t * t * 1.2, 3, LACQUER, Mat.Wood, 0, 0, -t * 25)
+		k.box(1.4, 0.3, 2.2, px - 4.5 + i * 1.5, G + 1.4 - t * t * 1.2, pz, LACQUER, Mat.Wood, 0, 0, -t * 25)
 	end
 	-- вишня в цвету
-	local tr = k.sub(-6, G, 6, 0, 0, 0)
+	local tr = k.sub(-6, G, hd and -5 or 6, 0, 0, 0)
 	if not HDModels.prop(tr, "CherryTree", nil, { 7, 8, 7 }) then
 		tr.tube(0.8, 4, 0, 2, 0, C.barkDark, Mat.Wood)
 		tr.box(0.5, 3, 0.5, 0.8, 4.4, 0, C.barkDark, Mat.Wood, 0, 0, -35)
@@ -628,7 +637,7 @@ local function zenGarden(k, w, d, side, rng)
 		end
 	end
 	-- каменный фонарь
-	local l = k.sub(6, G, 6, 0, 0, 0)
+	local l = k.sub(hd and 7.4 or 6, G, hd and 2.6 or 6, 0, 0, 0)
 	l.box(1.2, 2.2, 1.2, 0, 1.1, 0, C.stoneLight, Mat.Stone)
 	l.box(2.0, 0.4, 2.0, 0, 2.4, 0, C.stoneLight, Mat.Stone)
 	local lit = Kit.noShadow(l.box(1.1, 1.0, 1.1, 0, 3.1, 0, PAPER, Mat.Neon))

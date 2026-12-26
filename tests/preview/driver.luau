@@ -3835,6 +3835,8 @@ if SCENARIO == "castledecor" then
 			SiegeWorkshop = { 22.06, 19.39, 20.1 }, Garrison = { 28.8, 23, 22 } },
 		Midnight = { Lab = { 18.5, 27.72, 16.62 }, GeneratorTower = { 18, 29.72, 12.43 }, WolfDen = { 20.14, 25.24, 17.24 },
 			Crypt = { 11.5, 16.01, 12.75 }, Garrison = { 30.36, 30.06, 23.15 } },
+		Temple = { TeaHouse = { 22.94, 27.7, 21.84 }, RobotWorkshop = { 24.22, 20.3, 20.64 }, StupaBell = { 17.7, 29.4, 19.35 },
+			Pagoda = { 14.94, 29, 14.94 }, Garrison = { 33.28, 31, 30.22 } },
 	}
 	local store = Instance.new("Folder")
 	store.Name = "HDModels"
@@ -3865,7 +3867,8 @@ if SCENARIO == "castledecor" then
 		standin(name, size)
 	end
 	-- Цитадель: у Королевства из облака (комната 23,8 на 19,5), у других рас шаблон из файла Studio, атрибуты оттуда
-	local keep = ({ Midnight = { size = { 28, 32.8, 27.7 }, attrs = { DoorArch = "-4.4,4.4,13.5,0.5", RoofAt = 1, RoomRect = "0.2104,0.7875,0.2380,0.7942", Yaw = 0 } } })[race]
+	local keep = ({ Midnight = { size = { 28, 32.8, 27.7 }, attrs = { DoorArch = "-4.4,4.4,13.5,0.5", RoofAt = 1, RoomRect = "0.2104,0.7875,0.2380,0.7942", Yaw = 0 } },
+		Temple = { size = { 28, 35.6, 28 }, attrs = { DoorArch = "-5.3,5.3,15,0.5", RoofAt = 0.923, RoomRect = "0.1671,0.8304,0.1803,0.8325", Yaw = 0 } } })[race]
 	if keep then
 		assets[race .. "_Citadel"] = keep
 	end
@@ -3936,7 +3939,7 @@ if SCENARIO == "castledecor" then
 			print(string.format("-- комната %.1f x %.1f, высота %.1f, вещей %d, дверь x %.1f z %.1f", size.X, size.Z, size.Y, #list, at.X, at.Z))
 		end
 	end
-	local expect = ({ Kingdom = 4, Midnight = 3 })[race] -- дома с комнатой, казарма и Цитадель
+	local expect = ({ Kingdom = 4, Midnight = 3, Temple = 3 })[race] -- дома с комнатой, казарма и Цитадель
 	assert(rooms == expect, string.format("комнат должно быть %d, а их %d", expect, rooms))
 
 	local yard, seen = {}, {}
@@ -3960,7 +3963,7 @@ if SCENARIO == "castledecor" then
 				-- дома на площадках и казарма
 				for i, q in ipairs(Map.BuildPlots) do
 					local plot = { Vector3.new(q[1] - 11, 0, q[2] - 10), Vector3.new(q[1] + 11, 0, q[2] + 10) }
-					assert(kind:match("Catapult") or kind:match("Gargoyle") or deep({ lo, hi }, plot) < 1, string.format("%s стоит на площадке %d", d.Name, i))
+					assert(kind:match("Catapult") or kind:match("Gargoyle") or kind == "Temple_Forge" or deep({ lo, hi }, plot) < 1, string.format("%s стоит на площадке %d", d.Name, i))
 				end
 				table.insert(yard, { lo, hi, kind })
 			end
@@ -3972,7 +3975,7 @@ if SCENARIO == "castledecor" then
 	end
 	table.sort(names)
 	print("-- во дворе: " .. table.concat(names, ", "))
-	local own = ({ Kingdom = "Catapult", Midnight = "Gargoyle" })[race] -- что ставится прямо на площадках домов
+	local own = ({ Kingdom = "Catapult", Midnight = "Gargoyle", Temple = "Forge" })[race] -- что ставится прямо на площадках домов
 	for _, what in ipairs({ "Tent", "Campfire", "Forge", "Dummy", "Target", "Supplies", "YardLamp", own }) do
 		assert(seen[race .. "_" .. what], "во дворе не нашлось: " .. what)
 	end
