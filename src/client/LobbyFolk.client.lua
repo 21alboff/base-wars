@@ -52,10 +52,23 @@ end
 ------------------------------------------------------------------
 local REACH = 9 -- скорость, с которой кости догоняют позу
 
+-- Пришла ли модель целиком: сетки и кости доезжают до клиента по одной, пустую копию потом не починить
+local function whole(template)
+	local parts, pieces = 0, 0
+	for _, d in ipairs(template:GetDescendants()) do
+		if d:IsA("BasePart") then
+			parts, pieces = parts + 1, pieces + 1
+		elseif d:IsA("Bone") then
+			pieces += 1
+		end
+	end
+	return parts > 0 and pieces >= (template:GetAttribute("Pieces") or 0)
+end
+
 local function newFigure(names)
 	for _, name in ipairs(names) do
 		local template = models:FindFirstChild(name)
-		if template then
+		if template and whole(template) then
 			local m = template:Clone()
 			local f = { model = m, name = name, bones = {}, seed = (#name * 1.7) % 5, yaw = nil, gait = 0, phase = 0, look = 0, nod = 0 }
 			for _, d in ipairs(m:GetDescendants()) do
@@ -301,7 +314,7 @@ local B = Rules.BALCONY
 local FLOOR = B.floor * B.scale
 local function newCloth(name, x, base)
 	local template = models:FindFirstChild(name)
-	local part = template and template:FindFirstChildWhichIsA("BasePart", true)
+	local part = template and whole(template) and template:FindFirstChildWhichIsA("BasePart", true)
 	if not part then
 		return nil
 	end
@@ -361,8 +374,10 @@ local function stepLaundress(st, now, dt, time)
 	local o = { act = act, reach = reach, up = act == "rest" and -14 or 0, look = act == "rest" and 24 * sin(now * 0.4) or 0 }
 	onBalcony(st, x, -way * 1.1, way ~= 0, o, now, dt)
 	local hand = Vector3.new(x, FLOOR + 2.4, Rules.STEP_Z - 0.5)
-	for i, c in ipairs(st.cloths) do
-		poseCloth(c, shown[i], hand, now)
+	for i = 1, #Rules.Laundry do
+		if st.cloths[i] then
+			poseCloth(st.cloths[i], shown[i], hand, now)
+		end
 	end
 end
 
@@ -410,6 +425,7 @@ local function stepCat(st, now, dt)
 end
 
 local HEEL = CFrame.new(-2.3, 0, 0.6) -- место у ноги звонаря
+local ROOM = 2.2 -- ближе к хозяину собака не подходит: обходит его по кругу
 local function stepDog(st, now, dt)
 	local boss = folk.ringer
 	if not (boss and boss.pos and boss.fig.yaw) then
@@ -437,6 +453,19 @@ local function stepDog(st, now, dt)
 	local yaw = st.fig.yaw or 0
 	if far > 0.05 and st.speed > 0.1 then
 		st.pos += way.Unit * math.min(far, st.speed * dt)
+	end
+	local gap = st.pos - boss.pos
+	if gap.Magnitude < ROOM then
+		local out = gap.Magnitude > 0.01 and gap.Unit or Vector3.new(-math.cos(boss.fig.yaw), 0, math.sin(boss.fig.yaw))
+		local round = Vector3.new(-out.Z, 0, out.X) -- вбок вокруг хозяина, в сторону цели
+		if round:Dot(way) < 0 then
+			round = -round
+		end
+		if far > 0.4 then
+			out = (out * ROOM + round * st.speed * dt).Unit
+			way = round
+		end
+		st.pos = boss.pos + out * ROOM
 	end
 	if st.speed > 0.8 then
 		yaw = math.atan2(-way.X, -way.Z)
@@ -479,8 +508,8 @@ local function add(who)
 	local st = { who = who, fig = fig, height = role.height, swing = role.swing or 11, base = base, greet = GREET,
 		pose = POSES[who] or humanPose, step = STEPS[who], cloths = {}, waits = 6 }
 	if who == "laundress" then
-		for _, c in ipairs(Rules.Laundry) do
-			table.insert(st.cloths, newCloth(c[1], c[2], base))
+		for i, c in ipairs(Rules.Laundry) do -- место в списке — очередь вещи, даже если какой-то ещё нет
+			st.cloths[i] = newCloth(c[1], c[2], base) or false
 		end
 	elseif who == "sailor" then
 		st.greet = 26
@@ -507,8 +536,8 @@ local wanted = true
 LiteMode.Changed:Connect(function()
 	wanted = true
 end)
--- модель или балкон могли приехать позже: пересобираем, когда догрузились
-models.ChildAdded:Connect(function()
+-- модель, её сетка или балкон могли приехать позже: пересобираем, когда догрузились
+models.DescendantAdded:Connect(function()
 	wanted = true
 end)
 castle.ChildAdded:Connect(function(m)

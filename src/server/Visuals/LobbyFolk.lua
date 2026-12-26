@@ -45,6 +45,11 @@ function LobbyFolk.share()
 			m.Name = name
 			m.PrimaryPart = nil
 			m.WorldPivot = CFrame.new()
+			local pieces = 0 -- сетки и кости приходят на клиент по одной: он сверяет, все ли на месте
+			for _, d in ipairs(m:GetDescendants()) do
+				pieces += (d:IsA("BasePart") or d:IsA("Bone")) and 1 or 0
+			end
+			m:SetAttribute("Pieces", pieces)
 			m.Parent = out
 		end
 	end
