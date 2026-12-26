@@ -12,9 +12,9 @@ local City = {}
 
 local ROOM = 8 -- ближе к герою не подходит
 local ROAR = 2.6 -- клип ярости
-local FURY_WINDUP, FURY_REST = 0.8, 0.65
+local FURY_REST = 0.65
 local AFTER = { punch = 2.05, stomp = 1.1, beam = R.BEAM_TIME + 0.8 } -- столько после удара доигрывает движение: кулак вязнет
-local RED = Color3.fromRGB(230, 50, 40)
+local RED, SAFE = Color3.fromRGB(230, 50, 40), Color3.fromRGB(110, 205, 255)
 local BODY = 12 -- до края арены ракеты и герои не доходят на столько
 
 local function flat(v)
@@ -47,19 +47,45 @@ local function marks(m)
 	return holder
 end
 
+-- Клин на песке: от точки at вперёд, half — половина угла в радианах
+local function slice(holder, at, radius, half)
+	local tall, wide = radius * math.cos(half), radius * math.sin(half)
+	local list = {}
+	for i, s in ipairs({ -1, 1 }) do
+		local cf = at * CFrame.fromMatrix(Vector3.new(s * wide / 2, 0, -tall / 2), Vector3.new(0, -s, 0), Vector3.new(0, 0, 1), Vector3.new(-s, 0, 0))
+		list[i] = mark(holder, Vector3.new(0.2, tall, wide), cf, "WedgePart")
+		list[i].Transparency = 0.82
+	end
+	return list
+end
+
 -- Сектор луча из клиньев, бледный, и яркая полоса там, где луч начнёт
 local SLICES = 10
 local function fan(holder, at)
 	local half = math.rad(R.BEAM_FROM - R.BEAM_TO) / SLICES / 2
-	local tall, wide = R.BEAM_R * math.cos(half), R.BEAM_R * math.sin(half)
 	for i = 1, SLICES do
-		local slice = at * CFrame.Angles(0, -math.rad(R.BEAM_TO) - (2 * i - 1) * half, 0)
-		for _, s in ipairs({ -1, 1 }) do
-			local cf = slice * CFrame.fromMatrix(Vector3.new(s * wide / 2, 0, -tall / 2), Vector3.new(0, -s, 0), Vector3.new(0, 0, 1), Vector3.new(-s, 0, 0))
-			mark(holder, Vector3.new(0.2, tall, wide), cf, "WedgePart").Transparency = 0.82
+		slice(holder, at * CFrame.Angles(0, -math.rad(R.BEAM_TO) - (2 * i - 1) * half, 0), R.BEAM_R, half)
+	end
+	mark(holder, Vector3.new(R.BEAM_W, 0.24, R.BEAM_R), at * CFrame.Angles(0, -math.rad(R.BEAM_FROM), 0) * CFrame.new(0, 0.05, -R.BEAM_R / 2)).Transparency = 0.25
+end
+
+-- Разрывы кольца: видны с начала замаха и пока кольцо не пройдёт
+local function dropLanes(m)
+	if m.lanes then
+		m.lanes:Destroy()
+		m.lanes = nil
+	end
+end
+
+local function lanes(m, at, turn)
+	dropLanes(m)
+	m.lanes = marks(m)
+	for g = 0, R.GAPS - 1 do
+		local a = math.rad(turn + g * 360 / R.GAPS)
+		for _, p in ipairs(slice(m.lanes, CFrame.new(at + Vector3.new(0, 0.05, 0)) * CFrame.Angles(0, -a, 0), R.WAVE_R, math.rad(R.GAP_HALF))) do
+			p.Color, p.Transparency = SAFE, 0.6
 		end
 	end
-	mark(holder, Vector3.new(2.6, 0.24, R.BEAM_R), at * CFrame.Angles(0, -math.rad(R.BEAM_FROM), 0) * CFrame.new(0, 0.05, -R.BEAM_R / 2)).Transparency = 0.25
 end
 
 ------------------------------------------------------------------
@@ -85,10 +111,12 @@ local function start(m, now, dir, move, tools)
 	elseif move == "stomp" then
 		m.slamAt = ground * Vector3.new(R.FOOT_X, 0, R.FOOT_Z)
 		disc(holder, m.slamAt, R.FOOT_R)
+		m.gapTurn = math.random() * 360 / R.GAPS
+		lanes(m, m.slamAt, m.gapTurn)
 	else
 		fan(holder, ground)
 	end
-	tools.windup(m, now, move, spec.windups[move] * (m.fury and FURY_WINDUP or 1))
+	tools.windup(m, now, move, spec.windups[move])
 end
 
 local function slam(m, heroes, api, tools, at, radius, mult)
@@ -119,7 +147,7 @@ local function finish(m, now, heroes, api, tools)
 		return
 	end
 	local landed = slam(m, heroes, api, tools, m.slamAt, R.FOOT_R, 1)
-	local turn = math.random() * 360 / R.GAPS
+	local turn = m.gapTurn
 	m.ring = { at = m.slamAt, from = now, seen = 0, hit = landed, due = {}, turn = turn }
 	tools.show(m, "WaveSpot", m.slamAt)
 	tools.show(m, "WaveGap", turn)
@@ -167,6 +195,7 @@ local function ring(m, now, heroes, api, tools)
 	w.seen = t
 	if R.wave(t - R.JUMP_LATE_MAX) >= R.WAVE_R then -- и последний прыжок уже дошёл
 		m.ring = nil
+		dropLanes(m)
 	end
 end
 
@@ -309,7 +338,7 @@ local function fly(m, now, heroes, api, tools)
 		if not f.landed and now >= f.down + R.LAND_HIT then
 			f.landed = true
 			tools.clear(m)
-			local pos = m.root.Position
+			local pos = f.home -- там же, где стоял круг
 			slam(m, heroes, api, tools, Vector3.new(pos.X, m.floorY, pos.Z), R.LAND_R, m.spec.landMult)
 			m.immune = false
 			tools.show(m, "Immune", nil)
@@ -324,6 +353,10 @@ local function fly(m, now, heroes, api, tools)
 	end
 	local volleys = blind(m) and f.shot < R.VOLLEYS and math.max(f.shot, R.VOLLEYS - 1) or R.VOLLEYS
 	local finish_ = R.TAKEOFF + volleys * R.VOLLEY
+	if m.raging then -- время вышло: новых залпов нет, сразу на посадку, иначе его нельзя добить
+		f.quit = f.quit or math.max(t, R.TAKEOFF)
+		volleys, finish_ = f.shot, math.min(finish_, f.quit + R.BACK_TIME)
+	end
 	if f.shot < volleys and t >= R.TAKEOFF + f.shot * R.VOLLEY then
 		f.shot += 1
 		volley(m, now, heroes, tools)
@@ -342,6 +375,7 @@ local function fly(m, now, heroes, api, tools)
 	end
 	if t >= finish_ and f.shot >= volleys and (left < 1.5 or now >= f.back + 1.5) then
 		f.down = now
+		m.root.CFrame = m.root.CFrame.Rotation + Vector3.new(f.home.X, m.root.Position.Y, f.home.Z) -- не долетел: садится всё равно в круг
 		m.hum:MoveTo(m.root.Position)
 		dropDrones(m)
 		tools.show(m, "DownAt", workspace:GetServerTimeNow())
@@ -365,6 +399,9 @@ function City.think(m, now, heroes, hero, api, tools)
 		m.hum:MoveTo(m.root.Position)
 		tools.stopWindup(m)
 		tools.clear(m)
+		if not m.ring then
+			dropLanes(m)
+		end
 		return
 	end
 	if m.windupUntil then
@@ -414,6 +451,7 @@ function City.clear(m)
 		m.volley.holder:Destroy()
 	end
 	dropDrones(m)
+	dropLanes(m)
 	m.volley, m.ring, m.beam, m.fly = nil, nil, nil, nil
 end
 

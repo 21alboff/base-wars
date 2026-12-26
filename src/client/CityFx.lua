@@ -33,6 +33,17 @@ local WINDOWS = {
 }
 local LAMP_AT, FOUND, CLASH = 0.6, 2.9, 3.7 -- клип Awake: вспыхнул маяк, нашёл игрока, кулак о кулак
 
+-- Отложенная вспышка. Вышли с Арены или показ пропустили — она уже не нужна
+local round = 0
+local function later(model, delay, fn)
+	local own = round
+	Fx.after(delay, function()
+		if own == round and (not model or model.Parent) then
+			fn()
+		end
+	end)
+end
+
 local function smooth(x)
 	x = math.clamp(x, 0, 1)
 	return x * x * (3 - 2 * x)
@@ -316,7 +327,7 @@ end
 ------------------------------------------------------------------
 -- Кольцо топота: три разрыва, через них проходят
 ------------------------------------------------------------------
-local function wave(center, turn)
+local function wave(model, center, turn)
 	local life = (R.WAVE_R - R.FOOT_R) / R.WAVE_SPEED
 	local step = 2 * math.pi / R.GAPS
 	local open = math.rad(R.GAP_HALF)
@@ -330,7 +341,7 @@ local function wave(center, turn)
 				end })
 		end
 		for i = 0, 5 do
-			Fx.after(i / 6 * life, function()
+			later(model, i / 6 * life, function()
 				local r = R.wave(i / 6 * life)
 				for j = 1, Fx.n(3) do
 					local a = a0 + span * (j - 0.5) / Fx.n(3)
@@ -414,7 +425,7 @@ local function stage(st, srv, place)
 		Fx.light(hit, HOT, 50, 0.6)
 		for i, p in ipairs(CHIMNEYS) do
 			for k = 0, Fx.n(4) do
-				Fx.after(i * 0.03 + k * 0.08, function()
+				later(nil, i * 0.03 + k * 0.08, function()
 					steam(st.ground * place.Body * p, 2, 3.4, 15)
 				end)
 			end
@@ -494,7 +505,18 @@ function CityFx.after(st, srv, _)
 		local at = CFrame.lookAt(V(pos.X, floor + 0.2, pos.Z), V(pos.X, floor + 0.2, pos.Z) + V(look.X, 0, look.Z))
 		local a = math.rad(windup and R.BEAM_FROM or R.beamAngle(strike))
 		local len = model:GetAttribute("WindupLen") or 1.3
-		drawBeam(st, at * V(math.sin(a) * R.BEAM_R, 0, -math.cos(a) * R.BEAM_R), windup and 0.12 + 0.25 * math.clamp(windup / len, 0, 1) or 1, color)
+		local tip = at * V(math.sin(a) * R.BEAM_R, 0, -math.cos(a) * R.BEAM_R)
+		local trail = st.beam and st.beam[5]
+		if st.beam and not trail then -- полоса на песке под лучом: ровно она и жжёт
+			trail = part(Enum.PartType.Block, Vector3.one, color, Enum.Material.Neon, st.wearing)
+			trail.Anchored = true
+			st.beam[5] = trail
+		end
+		if trail then
+			trail.Size, trail.CFrame = V(R.BEAM_W, 0.12, R.BEAM_R), CFrame.lookAt((at.Position + tip) / 2, tip)
+			trail.Color, trail.Transparency = color, windup and 1 or 0.45
+		end
+		drawBeam(st, tip, windup and 0.12 + 0.25 * math.clamp(windup / len, 0, 1) or 1, color)
 		if not windup and near and srv >= (st.burnAt or 0) then
 			st.burnAt = srv + 0.05
 			for i = 1, Fx.n(3) do
@@ -518,7 +540,7 @@ function CityFx.after(st, srv, _)
 	if first("WaveAt") then
 		local center = model:GetAttribute("WaveSpot")
 		if typeof(center) == "Vector3" then
-			wave(center, model:GetAttribute("WaveGap") or 0)
+			wave(model, center, model:GetAttribute("WaveGap") or 0)
 		end
 	end
 	if first("VolleyAt", 1) then
@@ -533,7 +555,7 @@ function CityFx.after(st, srv, _)
 		flyDrones(st, srv, near)
 	end
 	if first("RoarAt", 1) then -- купол треснул
-		Fx.after(0.6, function()
+		later(model, 0.6, function()
 			Fx.sparks(st.lamp.Position, HOT, 26, 30)
 			Bank.at("BossCrack", st.lamp.Position, { near = 60, life = 2, pitch = 0.7, important = true })
 			Bank.at("BossRoar", pos, { near = 60, life = 4, pitch = 0.5, important = true })
@@ -543,7 +565,7 @@ function CityFx.after(st, srv, _)
 		Bank.at("CitySteam", pos, { near = 60, life = 2.5, pitch = 0.5, important = true })
 	end
 	if first("DownAt") then
-		Fx.after(R.LAND_HIT, function()
+		later(model, R.LAND_HIT, function()
 			local at = V(pos.X, floor + 0.2, pos.Z)
 			Fx.ring({ center = at, r = 2, r1 = R.LAND_R + 3, width = 1.6, color = FIRE, core = HOT, life = 0.5 })
 			Bank.at("CityBlast", at, { near = 60, life = 2, pitch = 0.7, important = true })
@@ -578,6 +600,7 @@ end
 
 -- Показ выхода кончился или его пропустили: свет арены возвращается
 function CityFx.leave()
+	round += 1
 	Light.dusk(0)
 end
 
