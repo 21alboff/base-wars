@@ -238,6 +238,9 @@ local function buildPuppet(model, pup)
 	local hd = copy:FindFirstChild("HD")
 	if rig.look == "ogre" then
 		pup.ogre = fine and Bosses.bones(hd, rig.look, body, Ogre.BONES)
+		if source then
+			task.spawn(Throne.fetch, { source }) -- до прыжка с трона стоящий спрятан, картинку надо попросить самим
+		end
 		-- подробной модели может не быть вовсе: тогда стоит запасная, без костей и трости
 		local real, cane = source and source:FindFirstChild("Cane"), hd and hd:FindFirstChild("Cane")
 		local grip = real and real:FindFirstChild("Cane") -- сустав «Cane»: C1 — как сетка трости лежит в кулаке
@@ -1462,6 +1465,10 @@ end
 ------------------------------------------------------------------
 -- Сервер и кадры
 ------------------------------------------------------------------
+local THRONE_LEVEL = 1
+for level, own in pairs(Bosses.Own) do
+	THRONE_LEVEL = own.throne and level or THRONE_LEVEL
+end
 StateEvent.OnClientEvent:Connect(function(state)
 	if typeof(state) ~= "table" then
 		return
@@ -1469,6 +1476,10 @@ StateEvent.OnClientEvent:Connect(function(state)
 	local before = run
 	run = state.run
 	local rule = run and Rules.Levels[run.level]
+	-- трон Стива качаем заранее, как только он может понадобиться: в арку рядом или уже в показе (гость в чужой группе)
+	if state.inside and (state.reached or 1) >= THRONE_LEVEL - 1 or run and Bosses.Own[run.level] and Bosses.Own[run.level].throne then
+		Throne.load()
+	end
 	Creep.arena(run and run.level, rule and Rules.Monsters[rule.pack[1][1]].look) -- у каждого босса свои эффекты
 	arenaName = state.inside and state.arena or nil
 	stepSeats() -- зрители сидят уже к первому кадру показа
