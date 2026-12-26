@@ -5,6 +5,7 @@
 -- Крупные вещи твёрдые (о стол можно споткнуться, сквозь стойку не пройти), мелочь — нет.
 
 local Kit = require(script.Parent.Kit)
+local HDModels = require(script.Parent.HDModels)
 local C, Mat = Kit.C, Kit.Mat
 
 local Furnish = {}
@@ -351,6 +352,125 @@ function Furnish.lab(k, W, H, D, side, rng)
 		Kit.noShadow(k.ball(1.3, p[1], 0.9, p[2], rgb(236, 120, 30), Mat.Smooth))
 	end
 	rug(k, 4, 3, W / 6, -D / 2 + 4.6, rgb(76, 50, 104), COPPER)
+end
+
+------------------------------------------------------------------
+-- Замок Королевства: мебель из Tripo (HDModels.Decor). Пока модели не загрузились, комнату обставляет старая мебель.
+-- Места (x вправо, z назад) подобраны под размеры новых домов: см. HOUSES в RaceBuildings
+------------------------------------------------------------------
+local FLOOR = 0.3 -- верх пола комнаты
+local PURPLE = rgb(92, 48, 128) -- у обеих сторон одинаковый: синий и красный остаются флагам
+local FIRELIGHT = rgb(255, 150, 70)
+local CANDLE = rgb(255, 190, 110)
+
+local function lightAt(k, x, y, z, color, range, brightness)
+	local l = Instance.new("PointLight")
+	l.Color = color
+	l.Range = range
+	l.Brightness = brightness
+	l.Parent = HDModels.lightPoint(k, x, y, z)
+end
+
+local function put(k, name, x, z, yaw, s, solid, y)
+	return HDModels.decor(k, name, x, y or FLOOR, z, yaw, s, solid)
+end
+
+local function tableWithStools(k, x, z)
+	put(k, "Kingdom_RoundTable", x, z, 20, 0.85, true)
+	for i = 0, 3 do
+		local a = 45 + i * 90 -- по диагонали: ни в стене, ни в проходе от двери
+		local r = math.rad(a)
+		put(k, "Kingdom_Stool", x + 2.3 * math.sin(r), z + 2.3 * math.cos(r), a * 1.3, 0.9)
+	end
+end
+
+function Furnish.kingdomTavern(k, W, H, D, side, rng)
+	if not HDModels.hasDecor({ "Kingdom_Shelf", "Kingdom_Counter", "Kingdom_Fireplace", "Kingdom_RoundTable", "Kingdom_Stool" }) then
+		return Furnish.tavern(k, W, H, D, side, rng)
+	end
+	put(k, "Kingdom_Shelf", -2.6, 4.7, 0, 0.95, true)
+	put(k, "Kingdom_Counter", -2.3, 1.7, 0, 0.82, true)
+	put(k, "Kingdom_Fireplace", 4.75, 2.6, 90, 0.92, true)
+	lightAt(k, 3, 1.9, 2.6, FIRELIGHT, 14, 1.4)
+	tableWithStools(k, -3.85, -3.0)
+	tableWithStools(k, 3.85, -3.2)
+	rug(k, 3, 4.6, 0, -3.2, rgb(140, 50, 40), rgb(200, 160, 70))
+end
+
+function Furnish.kingdomChapel(k, W, H, D, side, rng)
+	if not HDModels.hasDecor({ "Kingdom_Altar", "Kingdom_Candelabrum", "Kingdom_Pew" }) then
+		return Furnish.chapel(k, W, H, D, side, rng)
+	end
+	local back = D / 2 - T
+	Kit.solid(k.box(W - 2 * T, 0.6, back - 4.3, 0, FLOOR + 0.3, (back + 4.3) / 2, C.stoneLight, Mat.Marble)) -- ступень алтаря
+	rug(k, 1.9, 13, 0, -2.3, PURPLE, C.gold)
+	put(k, "Kingdom_Altar", 0, 6.2, 0, 1, true, FLOOR + 0.6)
+	for _, x in ipairs({ -4.1, 4.1 }) do
+		put(k, "Kingdom_Candelabrum", x, 6.6, 0, 1, true, FLOOR + 0.6)
+		lightAt(k, x, 7, 6, CANDLE, 11, 1)
+	end
+	for _, z in ipairs({ 2.2, -0.7, -3.6 }) do
+		for _, x in ipairs({ -3.15, 3.15 }) do
+			put(k, "Kingdom_Pew", x, z, 180, 1, true)
+		end
+	end
+end
+
+-- Казарма: койки у боковых стен, очаг напротив двери, стол с картой посередине
+local function kingdomBarracks(k, W, H, D, side)
+	put(k, "Kingdom_Fireplace", 0, 6.3, 0, 1.05, true)
+	lightAt(k, 0, 2.1, 4.4, FIRELIGHT, 18, 1.5)
+	for _, z in ipairs({ -0.95, 5.1 }) do
+		put(k, "Kingdom_Bunk", -8.9, z, 270, 0.9, true)
+		put(k, "Kingdom_Bunk", 8.9, z, 90, 0.9, true)
+	end
+	put(k, "Kingdom_WarTable", 0, -0.4, 0, 0.82, true)
+	for _, p in ipairs({ { -2.2, 2.4, 10 }, { 2.0, 2.5, 50 }, { 4.6, -0.2, 80 }, { -4.6, -0.9, 20 } }) do
+		put(k, "Kingdom_Stool", p[1], p[2], p[3], 1)
+	end
+	put(k, "Prop_WeaponRack", -5.02, 7.6, 0, 0.78)
+	put(k, "Prop_Chest", 5.0, 7.0, 0, 1, true)
+	put(k, "Kingdom_Dummy", -8.7, -6.3, 200, 0.9)
+	put(k, "Kingdom_Supplies", 9.0, -6.1, 0, 0.62, true)
+end
+
+-- Тронный зал Цитадели: трон на помосте, светильники, колонны, стол с картой у стены
+local function kingdomThrone(k, W, H, D, side)
+	local back = D / 2 - T
+	Kit.solid(k.box(10, 0.6, back - 4.2, 0, FLOOR + 0.3, (back + 4.2) / 2, C.stoneLight, Mat.Stone))
+	Kit.solid(k.box(7.2, 0.6, back - 5.2, 0, FLOOR + 0.9, (back + 5.2) / 2, C.stoneLight, Mat.Stone))
+	rug(k, 3, 13, 0, -2.6, PURPLE, C.gold)
+	put(k, "Kingdom_Throne", 0, 7.0, 0, 1.05, true, FLOOR + 1.2)
+	for _, e in ipairs({ -1, 1 }) do
+		put(k, "Kingdom_Candelabrum", e * 4.3, 6.0, 0, 1.15, true, FLOOR + 0.6)
+		lightAt(k, e * 4.3, 7.8, 5.4, CANDLE, 14, 1.1)
+		for _, z in ipairs({ -4, 3 }) do
+			Kit.solid(k.box(1.6, H - FLOOR, 1.6, e * 7.5, (H + FLOOR) / 2, z, C.stone, Mat.Stone))
+			k.box(2.2, 0.9, 2.2, e * 7.5, FLOOR + 0.45, z, C.stoneLight, Mat.Stone)
+			k.box(2.2, 0.8, 2.2, e * 7.5, H - 0.4, z, C.stoneLight, Mat.Stone)
+		end
+		put(k, "Prop_Chest", e * 9.6, back - 1.6, 0, 0.9, true)
+		-- полотнища цвета команды на задней стене, над сундуками: ближе к трону окна
+		Kit.noShadow(k.box(2.4, 6.4, 0.1, e * 9.8, H - 4.4, back - 0.1, Kit.Team[side], Mat.Fabric))
+		Kit.noShadow(k.box(2.6, 0.2, 0.2, e * 9.8, H - 1.2, back - 0.15, C.gold, Mat.Metal))
+	end
+	put(k, "Kingdom_WarTable", -9.4, -0.5, 90, 0.75, true)
+end
+
+-- Комнаты построек боя («Раса_Постройка»): что нужно загрузить и чем обставить. Нет моделей — работает шаблон из Studio
+local HALLS = {
+	Kingdom_Barracks = { fill = kingdomBarracks, need = { "Kingdom_Fireplace", "Kingdom_Bunk", "Kingdom_WarTable", "Kingdom_Stool",
+		"Kingdom_Dummy", "Kingdom_Supplies" } },
+	Kingdom_Citadel = { fill = kingdomThrone, need = { "Kingdom_Throne", "Kingdom_Candelabrum", "Kingdom_WarTable" } },
+}
+function Furnish.hall(race, btype, side)
+	local hall = HALLS[tostring(race) .. "_" .. btype]
+	if not hall or not HDModels.hasDecor(hall.need) then
+		return nil
+	end
+	return function(k, W, H, D)
+		hall.fill(k, W, H, D, side)
+	end
 end
 
 return Furnish

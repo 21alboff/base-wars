@@ -17,12 +17,18 @@ local RaceBuildings = {}
 -- дверь. door = "x0,x1,верх,вынос[,начало арки]" повторяет нарисованную дверь (не уже 3,6 и не ниже 6,8, чтобы игрок
 -- проходил); style — стиль створок и рамы (HDModels, DOOR_STYLES) под вход здания.
 local HOUSES = {
-	Kingdom_Stable = { height = 10 },
-	Kingdom_SiegeWorkshop = { height = 15 },
-	Kingdom_Chapel = { height = 32, shift = { 0, -0.77 }, room = { rect = "0.145,0.853,0.115,0.945", roomHeight = 0.276,
-		door = "-1.9,1.9,6.9,1.1,4.6", style = "chapel", furnish = Furnish.chapel, walls = { Color3.fromRGB(226, 220, 204), "Plaster" } } },
-	Kingdom_Tavern = { height = 27, shift = { 0, -2.05 }, room = { rect = "0.175,0.823,0.353,0.821", roomHeight = 0.319,
-		door = "-2.0,2.0,7.0,0.95,4.8", style = "oakStone", furnish = Furnish.tavern, walls = { Color3.fromRGB(150, 146, 136), "Stone" } } },
+	-- Королевство: дома из Blender с настоящими проёмами (арка 4 на 7), створки стоят в глубине проёма, рамы не нужно.
+	-- Габариты и стены: tripo/zamki/zdaniya/yard.py в файлах проекта. Окна светятся сами, на картинке
+	Kingdom_Stable = { height = 14.94, shift = { 0, -0.66 }, solids = { { 19, 9, 9.6, 0, 1.7 }, { 1, 7, 13, -9, 0 }, { 1, 7, 13, 9, 0 },
+		{ 19, 3.4, 0.8, 0, -6.1 } } },
+	Kingdom_SiegeWorkshop = { height = 19.39, shift = { 0, -1.35 }, solids = { { 4.1, 10, 15, -7.45, 0 }, { 4.1, 10, 15, 7.45, 0 },
+		{ 19, 10, 0.9, 0, 7.05 } }, fill = function(k)
+			HDModels.decor(k, "Kingdom_Catapult", 0, 0.3, 0.6, 0, 1, true)
+		end },
+	Kingdom_Chapel = { height = 33.64, shift = { 0, -0.08 }, room = { rect = "0.1368,0.8632,0.0879,0.9197", roomHeight = 0.3121,
+		door = "-2,2,7,0.5,5", style = "chapel", furnish = Furnish.kingdomChapel, walls = { Color3.fromRGB(226, 220, 204), "Plaster" } } },
+	Kingdom_Tavern = { height = 27, shift = { 0, -0.4 }, room = { rect = "0.1712,0.8288,0.1862,0.8564", roomHeight = 0.3185,
+		door = "-2,2,7,0.5,5", style = "oakStone", furnish = Furnish.kingdomTavern, walls = { Color3.fromRGB(150, 146, 136), "Stone" } } },
 	Midnight_Lab = { height = 21, shift = { 0, -0.16 }, room = { rect = "0.097,0.906,0.133,0.887", roomHeight = 0.419,
 		door = "-2.1,3.6,8.0,1.07,6.4", style = "lab", furnish = Furnish.lab, walls = { Color3.fromRGB(84, 80, 92), "Stone" } } },
 	Midnight_GeneratorTower = { height = 30 },
@@ -44,17 +50,6 @@ local HOUSES = {
 -- Строка окна: { x, y, z, ширина, высота, ось стены[, круглое] } в стадах от середины подошвы здания; сняты с моделей.
 local WARM = Color3.fromRGB(255, 186, 96)
 local WINDOWS = {
-	Kingdom_Chapel = { clear = 0.5, color = WARM,
-		{ -0.03, 9.76, -10.80, 3.57, 3.52, "z", true }, { 0.03, 9.76, 11.91, 3.57, 3.52, "z", true }, { 0.03, 4.80, 11.90, 2.93, 3.84, "z" },
-		{ -4.69, 4.53, -7.12, 1.33, 3.09, "x" }, { -4.70, 4.53, -0.08, 1.33, 3.09, "x" }, { -4.70, 4.53, 7.68, 1.39, 3.09, "x" },
-		{ 4.67, 4.53, 7.52, 1.39, 3.09, "x" }, { 4.66, 4.53, -0.19, 1.33, 3.09, "x" }, { 4.68, 4.53, -7.23, 1.33, 3.09, "x" },
-	},
-	Kingdom_Tavern = { clear = 0.25, color = WARM,
-		{ 1.78, 13.16, -6.26, 1.84, 2.75, "z" }, { -1.80, 13.16, -6.26, 1.80, 2.75, "z" }, { -1.78, 13.16, 10.05, 1.84, 2.75, "z" },
-		{ 1.80, 13.16, 10.08, 1.80, 2.75, "z" }, { 0.00, 4.86, 7.96, 2.43, 3.06, "z" }, { -6.21, 12.87, -1.71, 1.89, 2.25, "x" },
-		{ -6.19, 12.87, 5.13, 1.89, 2.25, "x" }, { -5.60, 4.68, 1.78, 2.48, 3.06, "x" }, { 6.18, 12.87, 5.11, 1.94, 2.25, "x" },
-		{ 6.19, 12.87, -1.71, 1.89, 2.25, "x" }, { 5.57, 4.68, 1.78, 2.56, 3.06, "x" },
-	},
 	Midnight_Lab = { clear = 0.45, color = Color3.fromRGB(150, 255, 150),
 		{ 0.77, 12.71, -5.10, 1.89, 2.45, "z" }, { 6.35, 4.30, -6.14, 1.16, 2.87, "z" }, { -5.46, 4.30, -6.13, 1.19, 2.87, "z" },
 		{ -8.71, 4.46, 0.23, 1.43, 2.97, "x" }, { 8.76, 4.46, 0.16, 1.43, 2.97, "x" },

@@ -386,7 +386,25 @@ end
 ------------------------------------------------------------------
 -- Двор: лагерь и хозяйство
 ------------------------------------------------------------------
+-- Модель двора в стиле расы: «Kingdom_Dummy» и другие (HDModels.Decor). Нет своей — nil, строим из деталей
+local function raceDecor(k, what, x, y, z, yaw, s, solid)
+	local race = Kit.Shape.decor
+	return race and HDModels.decor(k, race .. "_" .. what, x, y, z, yaw, s, solid)
+end
+
+local function decorLight(k, x, y, z, range)
+	local light = Instance.new("PointLight")
+	light.Color = Color3.fromRGB(255, 190, 110)
+	light.Range = range
+	light.Brightness = 1.2
+	light.Parent = HDModels.lightPoint(k, x, y, z)
+	return light
+end
+
 local function tent(k, side, rng)
+	if raceDecor(k, side == 2 and "TentRed" or "Tent", 0, 0, 0, 0, 0.8, true) then
+		return
+	end
 	local cloth = (rng:NextNumber() < 0.5) and C.cloth or Kit.Team[side]:Lerp(C.cloth, 0.55)
 	k.box(0.3, 6, 0.3, 0, 3, -3.4, C.woodDark, Mat.Wood)
 	k.box(0.3, 6, 0.3, 0, 3, 3.4, C.woodDark, Mat.Wood)
@@ -451,6 +469,9 @@ local function cart(k)
 end
 
 local function trainingDummy(k)
+	if raceDecor(k, "Dummy", 0, 0, 0) then
+		return
+	end
 	k.tube(0.45, 5.4, 0, 2.7, 0, C.woodDark, Mat.Wood)
 	k.box(4, 0.4, 0.4, 0, 4.2, 0, C.woodDark, Mat.Wood)
 	k.box(1.8, 2.4, 1.2, 0, 3.6, 0, C.hay, Mat.Fabric)
@@ -460,6 +481,9 @@ local function trainingDummy(k)
 end
 
 local function archeryTarget(k)
+	if raceDecor(k, "Target", 0, 0, 0) then
+		return
+	end
 	k.tube(4, 0.8, 0, 3.4, 0, C.hay, Mat.Fabric, 78, 0, 0)
 	Kit.noShadow(k.tube(2.8, 0.82, 0, 3.4, -0.02, C.white, Mat.Smooth, 78, 0, 0))
 	Kit.noShadow(k.tube(1.7, 0.84, 0, 3.4, -0.04, Color3.fromRGB(60, 80, 160), Mat.Smooth, 78, 0, 0))
@@ -475,6 +499,13 @@ Castle.trainingDummy = trainingDummy
 Castle.archeryTarget = archeryTarget
 
 local function smithy(k)
+	-- горн под навесом спиной к стене, наковальня перед ним, лицом во двор
+	local yard = k.sub(0, 0, 0, 0, 180, 0)
+	if raceDecor(yard, "Forge", 0, 0, 1, 0, 1, true) then
+		decorLight(yard, 0, 3.2, -2.4, 14)
+		raceDecor(yard, "Anvil", 1.6, 0, -4.4, 25, 0.8, true)
+		return
+	end
 	for _, p in ipairs({ { -4, -3 }, { 4, -3 }, { -4, 3 }, { 4, 3 } }) do
 		k.box(0.6, 7, 0.6, p[1], 3.5, p[2], C.woodDark, Mat.Wood)
 	end
@@ -516,6 +547,13 @@ local function weaponRack(k, side)
 end
 
 local function campfire(k)
+	if raceDecor(k, "Campfire", 0, 0, 0, 0, 0.85) then
+		local fire = Instance.new("Fire")
+		fire.Size = 4
+		fire.Heat = 6
+		fire.Parent = decorLight(k, 0, 1.4, 0, 18).Parent
+		return
+	end
 	for i = 0, 7 do
 		local s = k.sub(0, 0, 0, 0, i * 45, 0)
 		Kit.noShadow(s.ball(0.9, 0, 0.3, -1.6, C.stoneDark, Mat.Slate))
@@ -704,10 +742,17 @@ function Castle.buildStatic(parent, side, Geo, Config, originOverride)
 		return k.sub(x, Kit.lift(k, x, z), z, 0, yaw, 0)
 	end
 	-- За Цитаделью стоит казарма (Map.BarracksX): большая, с комнатой внутри. Её место (x от -19 до 19,
-	-- z от 22 до 60, вместе с площадкой перед дверью) держим пустым. Палатки лагеря ушли к задним углам двора.
-	tent(yard(-44, 62, 60), side, rng)
-	tent(yard(44, 62, -60), side, rng)
-	campfire(yard(-36, 66, 0))
+	-- z от 22 до 60, вместе с площадкой перед дверью) держим пустым.
+	if Kit.Shape.decor then
+		-- палатки по бокам от Цитадели входом к ней, костёр у левой стены плаца: в задних углах их закрывали бастионы
+		tent(yard(-36, 25, -70), side, rng)
+		tent(yard(36, 25, 70), side, rng)
+		campfire(yard(-40, -47, 0))
+	else
+		tent(yard(-44, 62, 60), side, rng)
+		tent(yard(44, 62, -60), side, rng)
+		campfire(yard(-36, 66, 0))
+	end
 	-- хозяйство у боковых углов
 	well(yard(-58, -12, 0))
 	smithy(yard(60, -12, -90))
@@ -725,18 +770,29 @@ function Castle.buildStatic(parent, side, Geo, Config, originOverride)
 	local stacks = { { s * 24, -46 }, { 66, 6 }, { -66, 6 }, { 24, 64 }, { -24, 64 }, { 46, 27 }, { -46, 27 },
 		{ s * 20, -60 }, { -34, -56 } } -- не там, где через двор идут гиганты: от боковых ворот к Цитадели и у средних ворот
 	for _, p in ipairs(stacks) do
-		local st = yard(p[1], p[2], rng:NextNumber(0, 90))
-		barrel(st, 0, 0, 0)
-		barrel(st, 1.9, 0, 0.4)
-		crate(st, -2.2, 0, 0.3, 2.2, rng:NextNumber(-20, 20))
-		crate(st, -2.0, 2.2, 0.2, 1.6, rng:NextNumber(-30, 30))
-		st.box(2.4, 0.9, 1.5, 0.6, 0.45, -1.9, C.cloth, Mat.Fabric, 0, rng:NextNumber(0, 60), 0)
+		-- у заднего вала новая куча припасов шире старой: ставим её на 4 ближе, чтобы не уходила в стену
+		local z = (Kit.Shape.decor and p[2] > 60) and p[2] - 4 or p[2]
+		local st = yard(p[1], z, rng:NextNumber(0, 90))
+		if not raceDecor(st, "Supplies", 0, 0, 0, 0, 0.7) then
+			barrel(st, 0, 0, 0)
+			barrel(st, 1.9, 0, 0.4)
+			crate(st, -2.2, 0, 0.3, 2.2, rng:NextNumber(-20, 20))
+			crate(st, -2.0, 2.2, 0.2, 1.6, rng:NextNumber(-30, 30))
+			st.box(2.4, 0.9, 1.5, 0.6, 0.45, -1.9, C.cloth, Mat.Fabric, 0, rng:NextNumber(0, 60), 0)
+		end
 	end
 	-- фонарные столбы вдоль проходов
 	local lamps = { { -14, -54 }, { 14, -54 }, { -24, -28 }, { 24, -28 }, { -46, -42 }, { 46, -42 }, { -34, -36 }, { 34, -36 },
 		{ -27, 4 }, { 27, 4 }, { -24, 26 }, { 24, 26 }, { -13, 24 }, { 13, 24 } }
+	if Kit.Shape.decor then -- передняя пара стояла в чучелах: новые шире, отводим её к Цитадели
+		lamps[1], lamps[2] = { -11, -46 }, { 11, -46 }
+	end
 	for _, p in ipairs(lamps) do
 		local lamp = yard(p[1], p[2], 0)
+		if raceDecor(lamp, "YardLamp", 0, 0, 0, 0, 0.95) then
+			decorLight(lamp, -1.1, 4.6, 0, 12) -- фонарь висит сбоку от столба
+			continue
+		end
 		lamp.box(1.2, 0.5, 1.2, 0, 0.25, 0, C.stoneDark, Mat.Stone)
 		lamp.tube(0.45, 8, 0, 4, 0, C.woodDark, Mat.Wood)
 		lamp.box(0.3, 0.3, 1.8, 0, 7.6, -0.8, C.woodDark, Mat.Wood)
