@@ -493,6 +493,9 @@ Config.Creeps = {
 	Troll = { name = "Стив", look = "ogre", hp = 1200, damage = 16, cooldown = 2.4, windup = 0.9, range = 7, speed = 13, weight = 0.7, scale = 1,
 		behavior = "melee", knock = "medium", regen = 0.025, regenDelay = 3, poise = true,
 		enrage = { below = 0.35, cooldown = 0.65 } },
+	-- Удар о землю и валун судят по месту героя через столько секунд после удара (плюс пинг, но не больше lateMax):
+	-- на экране игрока герой уже вышел из круга, а до сервера его шаги ещё идут (Studio, f5706a8).
+	late = 0.2, lateMax = 0.45,
 	howlMult = 1.3, -- пока вожак жив, стая бьёт сильнее
 	aggro = 22, -- герой ближе этого к центру кэмпа будит кэмп
 	leash = 45, -- дальше этого от центра кэмп бросает погоню, возвращается и лечится
