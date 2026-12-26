@@ -8255,6 +8255,64 @@ if SCENARIO == "ui" then
 					bad("карточка квеста: не влезает «" .. t.Text .. "»")
 				end
 			end
+			-- квесты сданы: карточка в лобби зовёт в замок, только когда там есть что сделать
+			do
+				local t, head = find("HomeQuestCard", "StepText"), find("HomeQuestCard", "StepTitle")
+				for _, c in ipairs({ { coins = 3, want = " монет, доход +" }, { coins = 5000, want = "монет хватает, постройте" } }) do
+					quest("done", 2, nil, c.coins)
+					fakeProfile.base.owned = {}
+					fakeProfile.base.castles.Kingdom.bank = 200
+					RS.ProfileRemotes.Snapshot.OnClientEvent:__fire({ profile = fakeProfile, status = "ok" })
+					lobbyCard("дела в замке", {})
+					local _, _, w = rect(t)
+					local tail = utf8.len(string.match(t.Text, ":.*")) + 2 -- у дорогих зданий числа длиннее
+					for _, race in ipairs({ "Kingdom", "Midnight", "Temple", "Pirates" }) do
+						for _, p in ipairs(require("HomeWorlds").get(race).plots) do
+							if (utf8.len(p.name) + tail) * 11 * 0.56 > 2.6 * w then
+								bad("карточка дел в замке: не влезет «" .. p.name .. "»")
+							end
+						end
+					end
+					if not string.find(t.Text, c.want, 1, true) or utf8.len(head.Text) * 10 * 0.6 > select(3, rect(head)) then
+						bad("карточка дел в замке: «" .. head.Text .. "» / «" .. t.Text .. "»")
+					end
+				end
+				-- те же условия, что в lobbyCard, но карточки быть не должно: монеты ещё копятся или на экране надпись дня
+				local castle = workspace:FindFirstChild("LobbyCastle")
+				local holder = castle or Instance.new("Model")
+				local g, feet = Instance.new("Model"), Instance.new("Part")
+				holder.Name, holder.Parent = "LobbyCastle", workspace
+				g.Name, feet.Name, feet.CFrame = "QuestGoblin", "Counter", CFrame.new(1500, 60, 0)
+				feet.Parent, g.Parent = g, holder
+				local was = localPlayer:GetAttribute("TutorialDone")
+				localPlayer:SetAttribute("TutorialDone", true)
+				local card = find("HomeQuestCard", "Step")
+				quest("done", 2, nil, 3, nil, true)
+				fakeProfile.base.owned = {}
+				RS.ProfileRemotes.Snapshot.OnClientEvent:__fire({ profile = fakeProfile, status = "ok" })
+				heartbeat:__fire(1)
+				if shown(card) then
+					bad("карточка дел в замке видна, хотя делать там нечего")
+				end
+				quest("sail")
+				localPlayer:SetAttribute("EntryNote", true)
+				heartbeat:__fire(1)
+				if shown(card) then
+					bad("карточка квеста лежит под надписью дня")
+				end
+				localPlayer:SetAttribute("EntryNote", nil)
+				heartbeat:__fire(1)
+				if not shown(find("BattleUI", "Status")) and not shown(card) then
+					bad("карточка квеста не вернулась после надписи дня")
+				end
+				g:Destroy()
+				if not castle then
+					holder:Destroy()
+				end
+				localPlayer:SetAttribute("TutorialDone", was)
+				quest("done", 2)
+				heartbeat:__fire(1)
+			end
 			for _, kind in ipairs({ "contract", "keys", "desk", "questDone" }) do
 				Request.OnClientEvent:__fire({ popup = { kind = kind } })
 				page("окно " .. kind)

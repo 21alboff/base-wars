@@ -48,6 +48,23 @@ for race, land in pairs(LANDS) do
 		local height = land.height or function() return 0 end
 		say(type(land.radius) == "number" and land.radius <= 340, "radius не больше 340")
 		say(((land.bottom or -40) % 4 == 0) and ((land.top or 60) % 4 == 0), "bottom и top кратны 4")
+		-- невидимая стена выше земли у края: по гребню скалы за неё не перешагнуть (отчёт dot 346)
+		local ridge = -math.huge
+		for i, a in ipairs(land.border) do
+			local b = land.border[i % #land.border + 1]
+			for n = 0, 20 do
+				local x, z = a[1] + (b[1] - a[1]) * n / 20, a[2] + (b[2] - a[2]) * n / 20
+				local h = height(x, z)
+				ridge = math.max(ridge, h)
+				for y = land.cell and 60 or math.huge, 240, 2 do
+					local m, fill = land.cell(x, y, z, h)
+					if m ~= "Air" and m ~= "Water" and fill > 0 then
+						ridge = math.max(ridge, y + 1)
+					end
+				end
+			end
+		end
+		say(ridge + 20 < (land.borderTop or 120), string.format("невидимая стена ниже скалы у края: земля до %.0f", ridge))
 		local spots = {}
 		local function spot(x, z, what)
 			say(type(x) == "number" and type(z) == "number", what .. ": нет координат")

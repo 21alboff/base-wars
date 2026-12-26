@@ -400,6 +400,9 @@ cardTap.Activated:Connect(function()
 end)
 -- title: заголовок задания на экране, nil: карточки нет
 local function foldCard(title)
+	if cardUntil and player:GetAttribute("EntryNote") == true then
+		cardUntil = os.clock() + CARD_TIME -- под надписью дня карточку не видно: это время не считается
+	end
 	if title and title ~= cardFor then
 		cardFor, cardSmall = title, false
 		cardUntil = os.clock() + CARD_TIME
@@ -550,32 +553,61 @@ local function questTask(data, base, step)
 	}
 end
 
+local function goalOf(data, race, land)
+	return HomeQuest.goal(land.plots, Rules.builtOf(data.base, race, land), Economy.castle(data, race, math.floor(workspace:GetServerTimeNow())), function(id)
+		return Economy.plotOffer(data, race, land.plots, id).price
+	end)
+end
+
+local function goalText(g)
+	if g.kind == "collect" then
+		return string.format("%s: %d из %d монет. Соберите доход +%d", g.plot.name, g.coins, g.price, g.stored)
+	elseif g.kind == "build" then
+		return string.format("%s: монет хватает, постройте за %d", g.plot.name, g.price)
+	elseif g.fill then
+		return string.format("%s: %d из %d. Через %d ч соберите %d, потом ещё %d", g.plot.name, g.coins, g.price, g.hours, g.fill, g.left)
+	end
+	return string.format("%s: %d из %d монет, хватит через %d ч", g.plot.name, g.coins, g.price, g.hours)
+end
+
 local function goalTask(data, base)
 	local race = myRace()
 	local land = HomeWorlds.get(race)
-	local g = HomeQuest.goal(land.plots, Rules.builtOf(data.base, race, land), Economy.castle(data, race, math.floor(workspace:GetServerTimeNow())), function(id)
-		return Economy.plotOffer(data, race, land.plots, id).price
-	end)
+	local g = goalOf(data, race, land)
 	if not g then
 		return nil
 	end
-	local t = { title = string.format("Построено зданий: %d из %d", g.done, g.all), done = math.min(1, g.coins / g.price) }
+	local t = { title = string.format("Построено зданий: %d из %d", g.done, g.all), done = math.min(1, g.coins / g.price), text = goalText(g) }
 	if g.kind == "collect" then
-		t.text = string.format("%s: %d из %d монет. Соберите доход +%d", g.plot.name, g.coins, g.price, g.stored)
 		t.mark, t.at, t.model = "Соберите доход", base:GetAttribute("SawmillAt"), "Work_sawmill"
 		return t
 	end
-	if g.kind == "build" then
-		t.text = string.format("%s: монет хватает, постройте за %d", g.plot.name, g.price)
-	else
-		t.text = g.fill and string.format("%s: %d из %d. Через %d ч соберите %d, потом ещё %d", g.plot.name, g.coins, g.price, g.hours, g.fill, g.left)
-			or string.format("%s: %d из %d монет, хватит через %d ч", g.plot.name, g.coins, g.price, g.hours)
+	if g.kind == "wait" then
 		t.near = g.plot.id
 	end
 	local p = g.plot
 	local at = CFrame.new(p.x, p.y or land.height(p.x, p.z), p.z) * CFrame.Angles(0, math.rad(p.yaw or 0), 0) * CFrame.new(0, 3.5, -p.d / 2 - 5)
 	t.mark, t.at, t.model = p.name, at.Position, "Plot_" .. p.id
 	return t
+end
+
+-- Карточка в лобби, когда квесты сданы: в замке пора собрать доход или уже хватает на здание (отчёт dot 348).
+-- Пока только копится, карточки нет: идти в замок незачем, а место на экране нужно.
+local function lobbyGoal(data)
+	-- тот замок, в который отвезёт гоблин: он стоит у игрока сейчас; пустая запись значит последнюю выбранную расу
+	local race = Rules.baseRace(data.base, data.lastRace or player:GetAttribute("Race"), function(r)
+		return Races.isValid(r) and Economy.ownsBase(data, r)
+	end, Races.Default)
+	local land = HomeQuest.state(data, race) == "done" and HomeWorlds.get(race)
+	local g = land and goalOf(data, race, land)
+	if not g or g.kind == "wait" then
+		return nil
+	end
+	return {
+		title = g.kind == "collect" and "Замок: соберите доход" or "Замок: можно строить", done = math.min(1, g.coins / g.price),
+		-- карточка в лобби уже, чем в замке, а «соберите доход» сказано в заголовке
+		text = g.kind == "collect" and string.format("%s: %d из %d монет, доход +%d", g.plot.name, g.coins, g.price, g.stored) or goalText(g),
+	}
 end
 
 -- Карточка в лобби: замок ещё не открыт или задание в нём не закончено
@@ -628,14 +660,19 @@ local function update()
 		end
 		local_ = job and job.at or nil
 		target = local_ and base:GetAttribute("Origin") * local_ or nil
-	elseif feet and root and step and (wantGoblin or player:GetAttribute("TutorialDone") == true and player:GetAttribute("LessonNext") ~= "go") then
-		job = lobbyTask(race, step)
-		target = feet.Position + Vector3.new(0, 14, 0)
+	elseif feet and root and data and (wantGoblin or player:GetAttribute("TutorialDone") == true and player:GetAttribute("LessonNext") ~= "go") then
+		if step then
+			job = lobbyTask(race, step)
+		elseif not temporary then
+			job = lobbyGoal(data)
+		end
+		target = job and feet.Position + Vector3.new(0, 14, 0) or nil
 	end
 	if job and temporary then
 		job.title = "Без сохранения · " .. (string.match(job.title, "%d+ из %d+") or job.title)
 	end
 	card.Visible = job ~= nil and player:GetAttribute("HomeBusy") == nil and (base ~= nil or lobbyFree())
+		and player:GetAttribute("EntryNote") ~= true -- надпись дня (ProfileUI) лежит поверх карточки: сначала она
 		and not (UiFit.compact(cardGui) and OneWindow.any()) -- на телефоне из-под окна торчал бы её край
 	if job then
 		cardTitle.Text, cardText.Text = job.title, job.text
