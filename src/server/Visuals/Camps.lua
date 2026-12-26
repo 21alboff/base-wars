@@ -209,8 +209,8 @@ function Camps.build(parent, Geo, sites)
 				name = menhirs % 2 == 1 and "Menhir_2" or "Menhir"
 			end
 			local k = put(folder, name, s.what, frameAt(Geo, s.x, s.z, s.yaw, s.r, item.lean), s.scale)
-			if item.orb then -- шар магии над чашей алтаря
-				local orb = Kit.noShadow(k.ball(1.1, 0, 3.75, 0, Color3.fromRGB(150, 230, 245), Mat.Neon))
+			if item.orb then -- шар магии парит над плитой алтаря
+				local orb = Kit.noShadow(k.ball(1.1, 0, 4.15, 0, Color3.fromRGB(150, 230, 245), Mat.Neon))
 				orb.Transparency = 0.15
 				lamp(orb, 150, 225, 245, 22, 1.1)
 			end

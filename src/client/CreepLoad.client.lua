@@ -22,19 +22,6 @@ local function status(id)
 	return ok and s == Enum.AssetFetchStatus.Success
 end
 
--- Все сетки модели уже здесь? Без картинки зверь хотя бы виден, поэтому судим по сеткам
-local function here(meshes)
-	for _, p in ipairs(meshes) do
-		if not ready[p.MeshId] then
-			if not status(p.MeshId) then
-				return false
-			end
-			ready[p.MeshId] = true
-		end
-	end
-	return #meshes > 0
-end
-
 local function meshesOf(hd)
 	local list = {}
 	for _, d in ipairs(hd:GetDescendants()) do
@@ -48,8 +35,23 @@ local function meshesOf(hd)
 	return list
 end
 
+-- Все сетки модели уже здесь? Без картинки зверь хотя бы виден, поэтому судим по сеткам.
+-- Сетки одной модели доходят с сервера не разом: сколько их всего, сервер пишет в Meshes (HDModels.fitExact)
+local function here(hd)
+	local meshes = meshesOf(hd)
+	for _, p in ipairs(meshes) do
+		if not ready[p.MeshId] then
+			if not status(p.MeshId) then
+				return false
+			end
+			ready[p.MeshId] = true
+		end
+	end
+	return #meshes >= math.max(1, hd:GetAttribute("Meshes") or 1)
+end
+
 local function stand(model, hd)
-	if seen[hd] or here(meshesOf(hd)) then
+	if seen[hd] or here(hd) then
 		return
 	end
 	seen[hd] = true
@@ -79,18 +81,27 @@ local function stand(model, hd)
 		while not done do
 			local meshes = meshesOf(hd)
 			if #meshes > 0 then
-				local good = {}
-				pcall(ContentProvider.PreloadAsync, ContentProvider, meshes, function(id, s)
+				local good, ask = {}, {}
+				for _, p in ipairs(meshes) do
+					if not ready[p.MeshId] then
+						table.insert(ask, p)
+					end
+				end
+				pcall(ContentProvider.PreloadAsync, ContentProvider, ask, function(id, s)
 					good[id] = s == Enum.AssetFetchStatus.Success
 				end)
 				for _, p in ipairs(meshes) do
 					ready[p.MeshId] = ready[p.MeshId] or good[p.MeshId]
 				end
-				if here(meshes) then
+				if here(hd) then
 					return
 				end
-				task.wait(pause)
-				pause = math.min(pause * 2, RETRY_MAX)
+				local bad = false
+				for _, p in ipairs(meshes) do
+					bad = bad or not ready[p.MeshId]
+				end
+				task.wait(bad and pause or 0.1) -- все пришедшие скачаны, но это ещё не вся модель: ждём остальных
+				pause = bad and math.min(pause * 2, RETRY_MAX) or pause
 			else
 				task.wait(0.1) -- сама модель ещё в пути
 			end
@@ -98,7 +109,7 @@ local function stand(model, hd)
 	end)
 	task.spawn(function()
 		-- сетка могла приехать и сама, между просьбами: смотрим часто, иначе зверь стоял бы двойным (Studio, 2994941)
-		while model.Parent and hd.Parent and not here(meshesOf(hd)) do
+		while model.Parent and hd.Parent and not here(hd) do
 			if swapped then
 				swap()
 			end

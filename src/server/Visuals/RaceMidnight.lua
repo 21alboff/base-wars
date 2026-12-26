@@ -134,11 +134,11 @@ function S.wallDecor(k, len, height, wallT, side, rng)
 		glow(vat, C.glow, 12, 0.9)
 		Kit.noShadow(k.tube(0.3, len * 0.4, len * 0.2 + 0.8, height * 0.35 + 1.4, f - 0.5, C.steel, Mat.Metal, 0, 0, 90))
 	end
-	-- тыквы на уступе и швы-скобы на кладке
+	-- тыквы у подножия и швы-скобы на кладке
 	local n = math.max(1, math.floor(len / 8))
 	for i = 1, n do
 		local x = -len / 2 + (i - 0.5) * len / n
-		jackLantern(k, x + 2, 1.0, f - 1.2, 1.0, i == 1)
+		jackLantern(k, x + 2, 0.55 + Kit.lift(k, x + 2, f - 1.2), f - 1.2, 1.0, i == 1) -- y — середина тыквы
 		for j = 0, 3 do
 			Kit.noShadow(k.box(0.12, 0.7, 0.1, x - 1 + j * 0.5, height * 0.6, f, C.iron, Mat.Metal))
 		end

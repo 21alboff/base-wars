@@ -627,7 +627,9 @@ end
 local GROUP_STEADY = 0.9
 function Monsters.scale(m, scale)
 	local spec = table.clone(m.spec)
-	spec.damage *= scale.damage
+	if spec.behavior ~= "slam" then -- круг голема и так бьёт всех разом: с ростом урона вчетвером было труднее, чем одному (отчёт dot 315)
+		spec.damage *= scale.damage
+	end
 	spec.sweepDamage = spec.sweepDamage and spec.sweepDamage * scale.damage
 	spec.cooldown *= scale.tempo
 	m.spec, m.grouped = spec, true

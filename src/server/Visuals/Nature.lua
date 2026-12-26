@@ -303,6 +303,21 @@ function Nature.scatter(parent, Geo, Config, clearings)
 		return not nearTower(x, z)
 	end
 
+	-- Растение или камень на месте фонаря, знамени или указателя строим и сразу убираем, как и дерево, чья крона его
+	-- накрыла бы: каждое тратит случайные числа, и так остальной лес остаётся прежним
+	local signs = Geo.roadSigns()
+	local lamps = Geo.lamps()
+	table.move(lamps, 1, #lamps, #signs + 1, signs)
+	local removed = Instance.new("Folder")
+	local function overSign(x, z, radius)
+		for _, s in ipairs(signs) do
+			if (s.x - x) ^ 2 + (s.z - z) ^ 2 < (radius + 1.5) ^ 2 then
+				return true
+			end
+		end
+		return false
+	end
+
 	-- foot — радиус основания: растение садится по нижнему краю склона, чтобы корни не висели над землёй
 	local function place(x, z, yaw, scale, tilt, foot)
 		local h = Geo.heightAt(x, z)
@@ -318,7 +333,7 @@ function Nature.scatter(parent, Geo, Config, clearings)
 		if tilt then
 			cf = cf * CFrame.Angles(math.rad(rng:NextNumber(-tilt, tilt)), 0, math.rad(rng:NextNumber(-tilt, tilt)))
 		end
-		return Kit.new(folder, cf, scale, nil), h
+		return Kit.new(overSign(x, z, (foot or 0.5) * scale) and removed or folder, cf, scale, nil), h
 	end
 
 	-- Подробные растения там, где ходит герой и идёт бой; на горах и в глубине леса — упрощённые
@@ -371,14 +386,23 @@ function Nature.scatter(parent, Geo, Config, clearings)
 				local roll = rng:NextNumber()
 				local far = isFar(x, z, h)
 				local riverD = math.abs(x - Geo.riverX(z))
+				local kind
 				if tight then
-					Nature.birch(k, rng, far)
+					kind = "birch"
 				elseif h > 24 then
-					if roll < 0.78 then Nature.pine(k, rng, far) elseif roll < 0.93 then Nature.oak(k, rng, far) else Nature.deadTree(k, rng) end
+					kind = roll < 0.78 and "pine" or roll < 0.93 and "oak" or "deadTree"
 				elseif riverD < Map.RiverHalf + 30 then
-					if roll < 0.5 then Nature.birch(k, rng, far) elseif roll < 0.85 then Nature.oak(k, rng, far) else Nature.pine(k, rng, far) end
+					kind = roll < 0.5 and "birch" or roll < 0.85 and "oak" or "pine"
 				else
-					if roll < 0.5 then Nature.oak(k, rng, far) elseif roll < 0.74 then Nature.pine(k, rng, far) elseif roll < 0.95 then Nature.birch(k, rng, far) else Nature.deadTree(k, rng) end
+					kind = roll < 0.5 and "oak" or roll < 0.74 and "pine" or roll < 0.95 and "birch" or "deadTree"
+				end
+				if overSign(x, z, (CanopyRules.Radius[kind] or 4) * k.scale) then
+					k = Kit.new(removed, k.origin, k.scale, nil)
+				end
+				if kind == "deadTree" then
+					Nature.deadTree(k, rng)
+				else
+					Nature[kind](k, rng, far)
 				end
 				if rng:NextNumber() < 0.14 then
 					local mk = place(x + rng:NextNumber(-3, 3), z + rng:NextNumber(-3, 3), 0, 1)
@@ -482,6 +506,7 @@ function Nature.scatter(parent, Geo, Config, clearings)
 			end
 		end
 	end
+	removed:Destroy()
 end
 
 return Nature

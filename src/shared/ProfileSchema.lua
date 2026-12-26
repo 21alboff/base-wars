@@ -317,11 +317,13 @@ local function cleanArena(t, newer)
 		end
 		t.best = best
 	end
+	-- победил босса — следующая арка открыта, даже если номер сохранился меньше (отчёт dot 321)
+	local opened = newer and 1 or math.min(farthest + 1, Schema.MAX_ARENA)
 	local reached = tonumber(t.reached)
 	if reached and reached >= 1 and reached < math.huge and (newer or reached <= Schema.MAX_ARENA) then
-		t.reached = math.max(math.floor(reached), farthest)
+		t.reached = math.max(math.floor(reached), opened)
 	else
-		t.reached = math.min(farthest + 1, Schema.MAX_ARENA)
+		t.reached = opened
 	end
 end
 

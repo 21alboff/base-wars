@@ -75,6 +75,8 @@ do
 		check(arena(bad, { ["1"] = 9, ["5"] = 20 }).reached == 6, "номер арки по рекордам вместо " .. tostring(bad))
 		check(arena(bad, {}).reached == 1, "без рекордов открыта первая вместо " .. tostring(bad))
 	end
+	check(arena(1, { ["1"] = 9, ["5"] = 20 }).reached == 6, "номер меньше рекордов: открыта следующая после дальней победы")
+	check(arena(1, { [tostring(Schema.MAX_ARENA)] = 20 }).reached == Schema.MAX_ARENA, "дальше последней арки не открываем")
 	check(arena(3.5, {}).reached == 3 and arena("5", {}).reached == 5, "дробный и строковый номер приведены к целому")
 	check(arena(Schema.MAX_ARENA, {}).reached == Schema.MAX_ARENA and arena(nil, nil).reached == 1, "последняя арка и пустой профиль")
 	t = arena(20, { ["18"] = 40, wolves = { 1 } }, Schema.VERSION + 1)

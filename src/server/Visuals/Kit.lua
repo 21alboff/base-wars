@@ -223,6 +223,41 @@ function Kit.new(parent, origin, scale, root)
 	return k
 end
 
+-- На сколько настоящая земля выше расчётной в точке (x, z) набора k. Рельеф заливается клетками по 4 стада и выходит
+-- примерно на 2 стада выше Geo.heightAt и Map.BaseHeight: мелочь, поставленная на y = 0, тонула в земле (Studio, c55d350).
+-- Смотрим только на рельеф: стены, дома и мосты не мешают. nil — рельефа рядом нет.
+local function rise(k, x, z)
+	local ok, hit = pcall(function()
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Include
+		params.FilterDescendantsInstances = { workspace.Terrain }
+		params.IgnoreWater = true
+		return workspace:Raycast(k.point(x, 0, z) + Vector3.new(0, 6, 0), Vector3.new(0, -8, 0), params)
+	end)
+	return ok and hit and hit.Position.Y - k.point(x, 0, z).Y or nil
+end
+
+-- То же для мелочи на склоне: может быть и ниже набора. Нет рельефа — 0
+function Kit.rise(k, x, z)
+	return math.clamp(rise(k, x, z) or 0, -2, 3)
+end
+
+-- Подъём для предмета во дворе замка: двор ровный. Рельеф ниже — 0, больше 3 стадов не поднимаем
+function Kit.lift(k, x, z)
+	return math.clamp(rise(k, x, z) or 0, 0, 3)
+end
+
+-- Тот же набор, поставленный на настоящую землю на склоне: берём самую низкую точку под подошвой радиуса r,
+-- чтобы нижний край не висел. Нет рельефа — набор остаётся на расчётной высоте.
+function Kit.seat(k, r)
+	local low = nil
+	for _, p in ipairs({ { 0, 0 }, { r, 0 }, { -r, 0 }, { 0, r }, { 0, -r } }) do
+		local y = rise(k, p[1], p[2])
+		low = y and math.min(low or y, y) or low
+	end
+	return k.sub(0, math.clamp(low or 0, -2, 3), 0, 0, 0, 0)
+end
+
 -- Детали, по которым можно ходить и сквозь которые нельзя пройти
 function Kit.solid(part)
 	part.CanCollide = true

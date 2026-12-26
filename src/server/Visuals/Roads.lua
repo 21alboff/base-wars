@@ -202,8 +202,9 @@ function Roads.build(parent, Geo, Config)
 	decor.Name = "RoadsDecor"
 	decor.Parent = parent
 
-	local function frame(x, z, yaw)
-		return Kit.new(decor, CFrame.new(x, Geo.heightAt(x, z), z) * CFrame.Angles(0, math.rad(yaw), 0), 1, nil)
+	-- r — радиус подошвы: на склоне предмет встаёт на самую низкую точку под ней
+	local function frame(x, z, yaw, r)
+		return Kit.seat(Kit.new(decor, CFrame.new(x, Geo.heightAt(x, z), z) * CFrame.Angles(0, math.rad(yaw), 0), 1, nil), r or 1)
 	end
 
 	local side = Map.RoadWidth / 2
@@ -241,44 +242,47 @@ function Roads.build(parent, Geo, Config)
 				local nearRiver = math.abs(x - rx) < Map.RiverHalf + 20
 				local nearSpawn = math.abs(math.abs(x) - Map.SpawnFrontX) < 14
 				if not nearRiver and not nearSpawn and rng:NextNumber() < 0.5 then
-					fence(frame(x, z0 + e * (side + 2.6), 0), rng)
+					fence(frame(x, z0 + e * (side + 2.6), 0, 3), rng)
 				end
 				x += 6.6
 			end
 		end
 
-		-- Фонари через равные промежутки, по очереди с разных сторон
-		local i = 0
-		local lampEnd = Map.WallX - 14
-		for x = -lampEnd, lampEnd, 34.4 do
-			i += 1
-			if math.abs(x - rx) > Map.RiverHalf + 14 then
-				local e = (i % 2 == 0) and 1 or -1
-				local z = Geo.laneZ(lane, x) + e * (side + 1.8)
-				lampPost(frame(x, z, e == 1 and 0 or 180))
-			end
-		end
-
-		-- Знамёна сбора, частокол и указатели для каждой стороны
+		-- Частокол каждой стороны
 		for s = 1, 2 do
 			local f = (s == 1) and 1 or -1 -- направление на врага
-			local xr = -f * (Map.SpawnFrontX - 7)
-			for _, e in ipairs({ -1, 1 }) do
-				rallyBanner(frame(xr, z0 + e * (side + 2.2), e == 1 and 0 or 180), s)
-			end
 			local xs = -f * (Map.OuterTowerX - 13)
 			for _, e in ipairs({ -1, 1 }) do
 				local z = Geo.laneZ(lane, xs) + e * (side + 5)
-				stakes(frame(xs, z, f == 1 and -90 or 90), rng)
+				stakes(frame(xs, z, f == 1 and -90 or 90, 2), rng)
 			end
-			local xp = -f * (Map.FlatHalf + 2)
-			signpost(frame(xp, Geo.laneZ(lane, xp) - (side + 2.4), f == 1 and 0 or 180), { "a", "b", "c" })
 		end
 	end
 
+	for _, p in ipairs(Geo.roadSigns()) do
+		if p.kind == "banner" then
+			rallyBanner(frame(p.x, p.z, p.yaw), p.side)
+		else
+			signpost(frame(p.x, p.z, p.yaw), { "a", "b", "c" })
+		end
+	end
+	-- На косогоре подножие фонаря уходило в землю целиком (Studio, ff5cd15): там под ним каменная тумба
+	for _, l in ipairs(Geo.lamps()) do
+		local low = frame(l.x, l.z, l.yaw)
+		local at = low.point(0, 0, 0)
+		local flat = Kit.new(decor, low.origin + Vector3.new(0, Geo.heightAt(l.x, l.z) - at.Y, 0), 1, nil)
+		local drop = Geo.heightAt(l.x, l.z) + Kit.rise(flat, 0, 0) - at.Y -- на сколько середина выше нижнего края
+		if drop > 0.4 then
+			local foot = Kit.solid(low.box(2.6, drop * 1.5 + 0.6, 2.6, 0, drop * 0.75 - 0.3, 0, C.stoneDark, Mat.Stone))
+			foot.Name = "LampFoot"
+			low = low.sub(0, drop * 1.5, 0)
+		end
+		lampPost(low)
+	end
+
 	-- Походный костёр у точки появления и брошенная телега на центральной дороге
-	Castle.campfire(frame(-52, 14, 30))
-	local wreck = frame(40, -12, 70)
+	Castle.campfire(frame(-52, 14, 30, 2))
+	local wreck = frame(40, -12, 70, 3)
 	wreck.box(4.6, 0.4, 7.5, 0, 1.3, 0, C.wood, Mat.Planks, 0, 0, 14)
 	wreck.box(0.3, 1.4, 7.5, 2.2, 2.3, 0, C.woodDark, Mat.Planks, 0, 0, 14)
 	wreck.tube(3.4, 0.4, -2.6, 1.6, 1.2, C.woodDark, Mat.Wood, 0, 0, 90)
