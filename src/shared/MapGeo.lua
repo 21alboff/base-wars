@@ -31,10 +31,17 @@ function MapGeo.new(Config)
 	end
 
 	-- Фонари вдоль линий: { x, z, yaw, lane }, по очереди с разных сторон, лицом к дороге. Стоят в LAMP_OFF от оси дороги
-	-- (по перпендикуляру: у ворот боковые линии идут наискось): самый широкий гигант, попугай, 6,2 в каждую сторону,
-	-- идёт в 1,8 от оси, и фонарь занимает ещё 1. У ворот средней линии бойцы идут прямо на привратную башню,
-	-- поэтому последний фонарь там дальше (LAMP_GATE)
-	local LAMP_OFF, LAMP_GATE = 11, 20
+	-- (по перпендикуляру: у ворот боковые линии идут наискось). Гигант, попугай, занимает 6,2 в каждую сторону и сходит
+	-- с дороги к врагам и башням. У внешних башен он отходит дальше всего (LAMP_TOWER), а у ворот средней линии
+	-- бойцы идут прямо на привратную башню (LAMP_GATE). Расчёт отходов: tests/bridges.luau
+	local LAMP_OFF, LAMP_TOWER, LAMP_GATE = 14, 16, 20
+
+	-- Сторона дороги e, а если там косогор (на 2 стада круче, чем напротив), то другая: столб не торчит высоко над дорогой
+	local function gentle(lane, x, e, off)
+		local z = Geo.laneZ(lane, x)
+		return Geo.heightAt(x, z + e * off) > Geo.heightAt(x, z - e * off) + 2 and -e or e
+	end
+
 	function Geo.lamps()
 		local list = {}
 		local last = Map.WallX - 18
@@ -43,13 +50,34 @@ function MapGeo.new(Config)
 			for i = 1, 11 do
 				local x = -last + (i - 1) * last / 5
 				if math.abs(x - rx) > Map.RiverHalf + 14 then
-					local e = (i % 2 == 0) and 1 or -1
+					local off = (lane == 2 and (i == 1 or i == 11)) and LAMP_GATE
+						or (math.abs(math.abs(x) - Map.OuterTowerX) < 20 and LAMP_TOWER or LAMP_OFF)
+					local e = gentle(lane, x, (i % 2 == 0) and 1 or -1, off)
 					local tilt = Geo.laneZ(lane, x + 0.5) - Geo.laneZ(lane, x - 0.5)
 					local len = math.sqrt(1 + tilt * tilt)
 					local nx, nz = -e * tilt / len, e / len
-					local off = (lane == 2 and (i == 1 or i == 11)) and LAMP_GATE or LAMP_OFF
 					table.insert(list, { x = x + nx * off, z = Geo.laneZ(lane, x) + nz * off, yaw = math.deg(math.atan2(nx, nz)), lane = lane })
 				end
+			end
+		end
+		return list
+	end
+
+	-- Знамёна сбора и указатели у дорог: { kind, x, z, yaw, side }. Стоят там, куда гигант в бою не доходит:
+	-- полотнище знамени висит в сторону от дороги, а указатель не у самой башни, а за ней, ближе к своему замку
+	local SIGN_OFF = 14
+	function Geo.roadSigns()
+		local list = {}
+		for lane = 1, 3 do
+			for s = 1, 2 do
+				local f = (s == 1) and 1 or -1 -- направление на врага
+				local xb = -f * (Map.SpawnFrontX - 7)
+				for _, e in ipairs({ -1, 1 }) do
+					table.insert(list, { kind = "banner", x = xb, z = Geo.laneZ(lane, xb) + e * SIGN_OFF, yaw = e == 1 and 180 or 0, side = s })
+				end
+				local xs = -f * (Map.OuterTowerX + 26)
+				local e = gentle(lane, xs, -1, SIGN_OFF)
+				table.insert(list, { kind = "sign", x = xs, z = Geo.laneZ(lane, xs) + e * SIGN_OFF, yaw = f == 1 and 0 or 180, side = s })
 			end
 		end
 		return list

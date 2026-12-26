@@ -248,23 +248,24 @@ function Roads.build(parent, Geo, Config)
 			end
 		end
 
-		-- Знамёна сбора, частокол и указатели для каждой стороны
+		-- Частокол каждой стороны
 		for s = 1, 2 do
 			local f = (s == 1) and 1 or -1 -- направление на врага
-			local xr = -f * (Map.SpawnFrontX - 7)
-			for _, e in ipairs({ -1, 1 }) do
-				rallyBanner(frame(xr, z0 + e * (side + 5.7), e == 1 and 0 or 180), s) -- полотнище висит к дороге: гигант его не задевает
-			end
 			local xs = -f * (Map.OuterTowerX - 13)
 			for _, e in ipairs({ -1, 1 }) do
 				local z = Geo.laneZ(lane, xs) + e * (side + 5)
 				stakes(frame(xs, z, f == 1 and -90 or 90, 2), rng)
 			end
-			local xp = -f * (Map.FlatHalf + 2)
-			signpost(frame(xp, Geo.laneZ(lane, xp) - (side + 2.4), f == 1 and 0 or 180), { "a", "b", "c" })
 		end
 	end
 
+	for _, p in ipairs(Geo.roadSigns()) do
+		if p.kind == "banner" then
+			rallyBanner(frame(p.x, p.z, p.yaw), p.side)
+		else
+			signpost(frame(p.x, p.z, p.yaw), { "a", "b", "c" })
+		end
+	end
 	for _, l in ipairs(Geo.lamps()) do
 		lampPost(frame(l.x, l.z, l.yaw))
 	end

@@ -650,6 +650,39 @@ end
 
 if SCENARIO == "world" or SCENARIO == "landmarks" then
 	Visuals.buildWorld()
+	-- фонари, знамёна и указатели: не в кроне и не внутри чужих вещей (Studio, b9335ef)
+	do
+		local posts = Visuals.Geo.roadSigns()
+		for _, l in ipairs(Visuals.Geo.lamps()) do
+			table.insert(posts, { kind = "lamp", x = l.x, z = l.z })
+		end
+		local Rules = require("CanopyRules")
+		local crowns, nearest = 0, math.huge
+		for _, f in ipairs(workspace:FindFirstChild("World"):GetChildren()) do
+			for _, p in ipairs((f.Name == "RoadsDecor") and {} or f:GetDescendants()) do
+				if p:IsA("BasePart") then
+					-- радиус кроны по CanopyRules: у заглушек в превью ширина не настоящая
+					local tree = p.Size.Y > 7 and string.match(p.Name, "^Green_(%a-)Far$") or p.Size.Y > 7 and string.match(p.Name, "^Green_(%a+)")
+					local size = ({ Olive = { Rules.Radius.oak, 14 }, Pine = { Rules.Radius.pine, 21 }, Cypress = { Rules.Radius.birch, 20 } })[tree or ""]
+					local crown = size ~= nil
+					crowns += crown and 1 or 0
+					local reach = crown and size[1] * p.Size.Y / size[2] or 0
+					for _, s in ipairs(posts) do
+						local d = math.sqrt((p.Position.X - s.x) ^ 2 + (p.Position.Z - s.z) ^ 2)
+						if crown then
+							nearest = math.min(nearest, d - reach)
+						end
+						if crown and d < reach then
+							error(string.format("%s (%.0f, %.0f) в кроне %s", s.kind, s.x, s.z, p.Name))
+						elseif d < 2 and p.Size.Y > 0.5 and f.Name ~= "Roads" then
+							error(string.format("внутри вещи:  %s (%.0f, %.0f): %s/%s/%s в %.1f, %.1f %.1f %.1f", s.kind, s.x, s.z, f.Name, p.Parent.Name, p.Name, d, p.Size.X, p.Size.Y, p.Size.Z))
+						end
+					end
+				end
+			end
+		end
+		print(string.format("-- крон на карте: %d, до ближайшего столба %.1f", crowns, nearest))
+	end
 	for _, site in ipairs(Visuals.Landmarks.sites(Visuals.Geo, Config)) do
 		print(string.format("-- место %s: x=%.0f z=%.0f h=%.1f", site.kind, site.x, site.z, site.h))
 	end

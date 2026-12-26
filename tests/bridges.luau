@@ -76,9 +76,11 @@ for lane = 1, 3 do
 	end
 end
 
--- 4. гигант на дороге не задевает фонари: попугай 6,2 в сторону, идёт в 1,8 от оси, фонарь занимает 1. На подходе
--- к привратной башне бойцы идут на неё прямо с дистанции Map.Sight (BattleSim), а не по дороге
-local NEED = 6.2 + 1.8 + 1
+-- 4. гигант не задевает фонари, знамёна и указатели. Попугай занимает 6,2 в каждую сторону, столб ещё 1.
+-- Прогон 40 боёв (гигант в каждой волне) показал: к врагам и башням он сходит с дороги до 6 стадов, а рядом с внешней
+-- башней до 8. Вплотную к самой башне (75..97) дальше, поэтому там столбов нет совсем
+local POST = 6.2 + 1
+local NEED = POST + 6
 local lamps = Geo.lamps()
 check(#lamps == 29, "фонарей должно быть 29, а их " .. #lamps)
 local function near(l, x0, z0, x1, z1, need, text)
@@ -90,9 +92,11 @@ end
 for _, l in ipairs(lamps) do
 	for lane = 1, 3 do
 		local gx, gz = Map.GateX[lane], Map.GateZ[lane]
+		local tower = math.abs(math.abs(l.x) - Map.OuterTowerX) < 20
 		for x = -gx, gx - 2, 2 do
-			near(l, x, Geo.laneZ(lane, x), x + 2, Geo.laneZ(lane, x + 2), NEED, "дороги")
+			near(l, x, Geo.laneZ(lane, x), x + 2, Geo.laneZ(lane, x + 2), tower and POST + 8 or NEED, "дороги")
 		end
+		check(math.abs(math.abs(l.x) - Map.OuterTowerX) >= 11, string.format("фонарь (%.0f, %.0f) у самой башни", l.x, l.z))
 		-- нормаль грани ворот наружу и две башни по сторонам, как в BattleSim
 		for _, f in ipairs({ -1, 1 }) do
 			local nx, nz = -0.5, lane == 1 and -math.sin(math.rad(60)) or math.sin(math.rad(60))
@@ -111,10 +115,16 @@ for _, l in ipairs(lamps) do
 				-- останавливается у стены башни: последние 9 стадов не проходит
 				local dx, dz = tx - x, tz - z
 				local k = 1 - 9 / math.sqrt(dx * dx + dz * dz)
-				near(l, x, z, x + dx * k, z + dz * k, NEED - 1.8, "пути к привратной башне")
+				near(l, x, z, x + dx * k, z + dz * k, POST, "пути к привратной башне")
 			end
 		end
 	end
+end
+
+for _, l in ipairs(Geo.roadSigns()) do
+	local d, lane = Geo.laneDist(l.x, l.z)
+	check(d >= NEED, string.format("%s (%.0f, %.0f) в %.1f от дороги %d, нужно %.1f", l.kind, l.x, l.z, d, lane, NEED))
+	check(math.abs(math.abs(l.x) - Map.OuterTowerX) >= 11, string.format("%s (%.0f, %.0f) у самой башни", l.kind, l.x, l.z))
 end
 
 if failed == 0 then
