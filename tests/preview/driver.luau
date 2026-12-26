@@ -2647,7 +2647,7 @@ if SCENARIO == "lobby" then
 			check("кабан для проверки рывка найден", boar ~= nil)
 			local wasHero, wasBoar, wasHome, wasCenter = root.CFrame, boar.root.CFrame, boar.home, boar.camp.center
 			-- (dx, dz) рывок из точки (x, z) к герою в 11 стадах; возвращает: был ли рывок, путь, насколько ушёл под землю, задел ли героя
-			local function dash(x, z, dx, dz)
+			local function dash(x, z, dx, dz, aside) -- aside: на столько герой сошёл вбок после замаха
 				local t = clock
 				local lift = 3
 				local at = Vector3.new(x, Geo.walkHeight(x, z) + lift, z)
@@ -2663,6 +2663,9 @@ if SCENARIO == "lobby" then
 				for _ = 1, 60 do
 					t += 0.1
 					CreepsM.think(boar, t, list)
+					if aside and boar.windupUntil then
+						root.CFrame = CFrame.new(hx + aside, root.Position.Y, hz)
+					end
 					if boar.dashUntil then
 						dashed = true
 						local lv = boar.dashPush
@@ -2696,18 +2699,23 @@ if SCENARIO == "lobby" then
 				local ok, len, under = dash(steep[1], steep[2], 0, 1)
 				check(string.format("у горы кабан упёрся в склон: пробежал %.1f из 24, под землю ушёл на %.1f", len, under),
 					ok and len <= steep[3] + 0.5 and under < 1.5)
-				local ok2, len2, under2, touched = dash(flat[1], flat[2], 0, 1)
+				clock += 2 -- прошлый рывок уже ударил: повторный удар того же кабана сразу не считается
+				local fired = #__FIRED
+				local ok2, len2, under2, touched = dash(flat[1], flat[2], 0, 1, 2)
+				clock -= 2
 				check(string.format("на ровном месте рывок полный (%.1f) и задел героя на пути", len2),
 					ok2 and len2 > 20 and under2 < 1.5 and touched)
 				local thrown = nil -- отброс героя: по ходу разбега (здесь +Z), а не навстречу кабану
-				for n = #__FIRED, 1, -1 do
+				for n = #__FIRED, fired + 1, -1 do
 					local f = __FIRED[n]
 					if f.remote == "Knock" and f.data and f.data.velocity then
 						thrown = f.data.velocity
 						break
 					end
 				end
-				check("кабан лагеря отбрасывает по ходу разбега", thrown ~= nil and thrown.Z > math.abs(thrown.X))
+				local along = boar.dashDir
+				check(string.format("кабан лагеря отбрасывает ровно по ходу разбега (%.2f, %.2f)", along.X, along.Z),
+					thrown ~= nil and thrown.Z > 0 and math.abs(thrown.X * along.Z - thrown.Z * along.X) < 0.01)
 			end
 			-- пинг: кабан на сервере уже пробежал мимо, а игрок видел его рядом
 			local base = boar.root.Position
@@ -4806,6 +4814,35 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 					M.destroy(b)
 				end
 				check(string.format("кабан: урон при касании (до морды не больше %.1f), отбрасывает вперёд", worst), worst < 1 and back == 0)
+			end
+			do -- вылетел за край на разбеге: задетый у самого края получает урон, потом кабан возвращается домой
+				local b = beast("Boar")
+				local at, count, side = os.clock() + 5, 0, 0
+				local start = b.root.Position
+				local edge = { { player = "a", root = { Position = Vector3.new(13, 113, 1502), AssemblyLinearVelocity = Vector3.zero } } }
+				local reply = { broadcast = function() end, damageHero = function(_, _, _, from)
+					count += 1
+					local d = edge[1].root.Position - from
+					side = math.abs(d.X * b.dashDir.Z - d.Z * b.dashDir.X)
+					return "hit"
+				end }
+				M.think(b, at, { hero("a", 13) }, reply)
+				b.home, b.center, b.leash = start, start, 4
+				at = b.windupUntil + 0.01
+				M.think(b, at, edge, reply)
+				for _ = 1, 2 do
+					at += 0.1
+					b.root.CFrame = b.root.CFrame + b.dashDir * 5.5
+					M.think(b, at, edge, reply)
+				end
+				local stopped = b.shove == nil
+				for _ = 1, 4 do
+					at += 0.1
+					M.think(b, at, edge, reply)
+				end
+				check("кабан у края Арены: задел один раз, отбросил ровно вперёд, вернулся домой",
+					count == 1 and side < 0.01 and stopped and b.dashUntil == nil and ((b.root.Position - start) * Vector3.new(1, 0, 1)).Magnitude < 0.1)
+				M.destroy(b)
 			end
 			do -- увернулся на разбеге: кабан оглушён надолго, как при промахе
 				local function dash(answer)
