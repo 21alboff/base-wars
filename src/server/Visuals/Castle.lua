@@ -579,6 +579,8 @@ function Castle.buildPlot(k, w, d, side, index, rng)
 			Kit.noShadow(k.box(0.8, 0.5, d / nz - 0.15, e * (w / 2 - 0.4), 0.45, z, Kit.vary(C.stoneLight, rng, 0.08), Mat.Stone))
 		end
 	end
+	-- мостовая двора закрывает плиту: всё, что стоит на плите (y = 0.5), поднимаем до мостовой. Дома встают на неё сами
+	k = k.sub(0, math.max(0, Kit.lift(k, 0, 0) - 0.5), 0, 0, 0, 0)
 	-- у расы может быть своё здание на этой площадке (вход смотрит в -Z, во двор)
 	if Kit.Shape.plotBuilding then
 		Kit.Shape.plotBuilding(k, w, d, side, index, rng)
@@ -693,29 +695,33 @@ function Castle.buildStatic(parent, side, Geo, Config, originOverride)
 		local yaw = (p[1] < 0) and -90 or 90
 		Castle.buildPlot(k.sub(p[1], 0, p[2], 0, yaw, 0), Map.BuildPlotSize[2], Map.BuildPlotSize[1], side, i, rng)
 	end
+	-- всё во дворе стоит на настоящей мостовой, а не на расчётной высоте
+	local function yard(x, z, yaw)
+		return k.sub(x, Kit.lift(k, x, z), z, 0, yaw, 0)
+	end
 	-- За Цитаделью стоит казарма (Map.BarracksX): большая, с комнатой внутри. Её место (x от -19 до 19,
 	-- z от 22 до 60, вместе с площадкой перед дверью) держим пустым. Палатки лагеря ушли к задним углам двора.
-	tent(k.sub(-44, 0, 62, 0, 60, 0), side, rng)
-	tent(k.sub(44, 0, 62, 0, -60, 0), side, rng)
-	campfire(k.sub(-36, 0, 66, 0, 0, 0))
+	tent(yard(-44, 62, 60), side, rng)
+	tent(yard(44, 62, -60), side, rng)
+	campfire(yard(-36, 66, 0))
 	-- хозяйство у боковых углов
-	well(k.sub(-58, 0, -12, 0, 0, 0))
-	smithy(k.sub(60, 0, -12, 0, -90, 0))
-	haystack(k.sub(60, 0, 26, 0, 0, 0), rng)
-	haystack(k.sub(55, 0, 30, 0, 0, 0.8), rng)
-	cart(k.sub(-58, 0, 27, 0, 110, 0))
+	well(yard(-58, -12, 0))
+	smithy(yard(60, -12, -90))
+	haystack(yard(60, 26, 0), rng)
+	haystack(yard(55, 30, 0), rng)
+	cart(yard(-58, 27, 110))
 	-- плац перед Цитаделью, со стороны, свободной от казармы
 	for i = 0, 2 do
-		trainingDummy(k.sub(-s * 24 + i * 5, 0, -55, 0, 180, 0))
+		trainingDummy(yard(-s * 24 + i * 5, -55, 180))
 	end
-	archeryTarget(k.sub(-s * 33, 0, -44, 0, 180, 0))
-	archeryTarget(k.sub(-s * 27, 0, -45, 0, 190, 0))
-	weaponRack(k.sub(-s * 12, 0, -60, 0, 0, 0), side)
-	weaponRack(k.sub(s * 30, 0, -58, 0, 0, 0), side)
+	archeryTarget(yard(-s * 33, -44, 180))
+	archeryTarget(yard(-s * 27, -45, 190))
+	weaponRack(yard(-s * 12, -60, 0), side)
+	weaponRack(yard(s * 30, -58, 0), side)
 	local stacks = { { -40, -18 }, { 40, -18 }, { 66, 6 }, { -66, 6 }, { 24, 64 }, { -24, 64 }, { 46, 27 }, { -46, 27 },
 		{ s * 8, -60 }, { -34, -56 } }
 	for _, p in ipairs(stacks) do
-		local st = k.sub(p[1], 0, p[2], 0, rng:NextNumber(0, 90), 0)
+		local st = yard(p[1], p[2], rng:NextNumber(0, 90))
 		barrel(st, 0, 0, 0)
 		barrel(st, 1.9, 0, 0.4)
 		crate(st, -2.2, 0, 0.3, 2.2, rng:NextNumber(-20, 20))
@@ -726,7 +732,7 @@ function Castle.buildStatic(parent, side, Geo, Config, originOverride)
 	local lamps = { { -8, -56 }, { 8, -56 }, { -24, -28 }, { 24, -28 }, { -46, -42 }, { 46, -42 }, { -52, -20 }, { 52, -20 },
 		{ -27, 4 }, { 27, 4 }, { -24, 26 }, { 24, 26 }, { -13, 24 }, { 13, 24 } }
 	for _, p in ipairs(lamps) do
-		local lamp = k.sub(p[1], 0, p[2], 0, 0, 0)
+		local lamp = yard(p[1], p[2], 0)
 		lamp.box(1.2, 0.5, 1.2, 0, 0.25, 0, C.stoneDark, Mat.Stone)
 		lamp.tube(0.45, 8, 0, 4, 0, C.woodDark, Mat.Wood)
 		lamp.box(0.3, 0.3, 1.8, 0, 7.6, -0.8, C.woodDark, Mat.Wood)

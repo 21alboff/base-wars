@@ -223,6 +223,20 @@ function Kit.new(parent, origin, scale, root)
 	return k
 end
 
+-- На сколько настоящая земля выше расчётной в точке (x, z) набора k. Рельеф заливается клетками по 4 стада, и двор
+-- замка выходит на 2 стада выше Map.BaseHeight: мелочь, поставленная на y = 0, тонула в мостовой (Studio, c55d350).
+-- Смотрим только на рельеф: стены, дома и мосты не мешают. Нет рельефа или он ниже — 0, больше 3 стадов не поднимаем.
+function Kit.lift(k, x, z)
+	local ok, hit = pcall(function()
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Include
+		params.FilterDescendantsInstances = { workspace.Terrain }
+		params.IgnoreWater = true
+		return workspace:Raycast(k.point(x, 0, z) + Vector3.new(0, 6, 0), Vector3.new(0, -8, 0), params)
+	end)
+	return ok and hit and math.clamp(hit.Position.Y - k.point(x, 0, z).Y, 0, 3) or 0
+end
+
 -- Детали, по которым можно ходить и сквозь которые нельзя пройти
 function Kit.solid(part)
 	part.CanCollide = true

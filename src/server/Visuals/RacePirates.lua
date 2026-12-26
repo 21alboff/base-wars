@@ -178,7 +178,8 @@ function S.wallDecor(k, len, height, wallT, side, rng)
 	end
 	-- у подножия бочки с порохом и сундук
 	if rng:NextNumber() < 0.6 then
-		barrel(k, rng:NextNumber(-len / 3, len / 3), 0, f - 1.6, 1.0, rgb(70, 50, 36))
+		local x = rng:NextNumber(-len / 3, len / 3)
+		barrel(k, x, Kit.lift(k, x, f - 1.6), f - 1.6, 1.0, rgb(70, 50, 36))
 	end
 end
 
@@ -213,11 +214,12 @@ function S.gateDecor(k, gateW, height, gh, side, rng)
 		Kit.noShadow(sw.box(0.5, 4.0, 0.12, 0, 0, 0, C.steel, Mat.Metal))
 		Kit.noShadow(sw.box(1.2, 0.3, 0.3, 0, -2.0, 0, C.gold, Mat.Metal))
 		-- сундук с золотом и бочка у ворот
-		local gold = chest(k, e * (gateW / 2 + 3.4), 0, -9.0, 1.2, e * 20)
+		local lift = Kit.lift(k, e * (gateW / 2 + 4.4), -8.5)
+		local gold = chest(k, e * (gateW / 2 + 3.4), lift, -9.0, 1.2, e * 20)
 		if e == 1 then
 			glow(gold, rgb(255, 210, 90), 8, 0.8)
 		end
-		barrel(k, e * (gateW / 2 + 5.4), 0, -8.0, 1.2, nil)
+		barrel(k, e * (gateW / 2 + 5.4), lift, -8.0, 1.2, nil)
 	end
 end
 

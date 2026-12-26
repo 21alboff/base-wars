@@ -540,6 +540,61 @@ if SCENARIO == "castlehd" or SCENARIO == "worldhd" then
 		n += 1
 	end
 	print("-- заготовок HD: " .. n)
+	if SCENARIO == "castlehd" then
+		-- Мостовая двора на 2 стада выше расчётной (замер в Studio, c55d350): мелочь на земле стоит на ней,
+		-- дома, стены и то, что на стенах, не сдвигаются
+		local BASE, REAL = Config.Map.BaseHeight, Config.Map.BaseHeight + 2
+		local function low(m)
+			local y = math.huge
+			for _, p in ipairs(m:GetDescendants()) do
+				if p:IsA("BasePart") then
+					y = math.min(y, p.Position.Y - p.Size.Y / 2)
+				end
+			end
+			return y
+		end
+		local function castle(race, ground)
+			rawset(workspace, "Raycast", ground and function(_, from, way)
+				return from.Y >= ground and from.Y + way.Y <= ground and { Instance = workspace.Terrain, Position = Vector3.new(from.X, ground, from.Z) } or nil
+			end or nil)
+			local holder = Instance.new("Folder")
+			require("Kit").withStyle(require("RaceStyles").get(race), require("Castle").buildStatic, holder, 1, Visuals.Geo, Config)
+			rawset(workspace, "Raycast", nil)
+			local props, houses, solid = {}, {}, {}
+			for _, d in ipairs(holder:GetDescendants()) do
+				if d:IsA("Model") and string.match(d.Name, "^Prop_") then
+					table.insert(props, { d.Name, low(d) })
+				elseif d:IsA("Model") and d.Name == "House" then
+					table.insert(houses, low(d:FindFirstChild("HD")))
+				elseif d:IsA("BasePart") and d.CanCollide and d.Size.Y >= Config.Map.WallHeight and not d:FindFirstAncestor("House") then
+					table.insert(solid, d.Position.Y)
+				end
+			end
+			return props, houses, solid
+		end
+		for _, race in ipairs({ "Kingdom", "Midnight", "Temple", "Pirates" }) do
+			local p0, h0, s0 = castle(race, BASE)
+			local p1, h1, s1 = castle(race, REAL)
+			assert(#p0 == #p1 and #p0 > 20 and #h0 == #h1 and #s0 == #s1 and #s0 > 6, "замок " .. race .. " собран по-разному")
+			local up, same = 0, 0
+			for i, p in ipairs(p1) do
+				local was = p0[i][2] - BASE
+				if was < 1.0 then
+					up += 1
+					assert(p[2] > REAL - 0.6 and p[2] < REAL + 1.0, string.format("%s: %s утоплен или висит: низ %.1f, земля %.1f", race, p[1], p[2], REAL))
+				elseif p[2] == p0[i][2] then
+					same += 1
+				end
+			end
+			for i, y in ipairs(h1) do
+				assert(math.abs(y - REAL) < 0.06, string.format("%s: дом стоит на %.2f, а земля на %.1f", race, y, REAL))
+			end
+			for i, y in ipairs(s1) do
+				assert(math.abs(y - s0[i]) < 0.01, race .. ": сдвинулась стена")
+			end
+			print(string.format("-- двор %s: на землю поднято %d, на месте %d, домов %d, стен %d", race, up, same, #h1, #s1))
+		end
+	end
 	SCENARIO = (SCENARIO == "castlehd") and "castle" or "world"
 end
 
