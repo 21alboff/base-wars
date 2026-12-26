@@ -389,7 +389,7 @@ local function fitToScreen()
 		timerFrame.Position = UDim2.new(0.5, 0, 0, low.timer)
 		timerFrame.Size = UDim2.new(0, low.width, 0, 28)
 		timerText.Size, timerText.TextSize = UDim2.new(0, 70, 1, 0), 22
-		levelText.Position, levelText.Size, levelText.TextSize = UDim2.new(0, 70, 0, 0), UDim2.new(1, -80, 1, 0), 14
+		levelText.Position, levelText.Size, levelText.TextSize = UDim2.new(0, 70, 0, 0), UDim2.new(1, -74, 1, 0), low.width < 260 and 13 or 14
 	else
 		timerFrame.Position = UDim2.new(0.5, 0, 0, 10)
 		timerFrame.Size = UDim2.new(0, 260, 0, 70)
@@ -506,7 +506,8 @@ StateEvent.OnClientEvent:Connect(function(state)
 		resultFrame.Visible = false -- начался новый бой: итог прошлого больше не нужен
 	end
 	if run then
-		levelText.Text = run.enraged and "Ярость!" or string.format("%s · %s", ArenaMap.roman(run.level), run.name)
+		levelText.Text = run.enraged and "Ярость!" or timerFrame.Size.X.Offset < 260 and run.name -- узкий телефон: номер арки не влезает рядом с длинным именем
+			or string.format("%s · %s", ArenaMap.roman(run.level), run.name)
 		-- подсказка появляется, когда выход босса закончился и начался бой
 		if not run.intro and (not wasRun or wasRun.intro or wasRun.level ~= run.level) then
 			showTip(run.weakest and string.format("%s\nСила группы по самому слабому: %s", run.tip, run.weakest) or run.tip)

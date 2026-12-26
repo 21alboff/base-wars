@@ -920,8 +920,21 @@ function HDModels.loadAssets()
 	-- Что не успело, строится старым способом из деталей, а подъехавшие позже шаблоны пригодятся
 	-- юнитам, которые появляются уже во время матча.
 	local loaded, pending = 0, 0
+	local ARENA_RETRY = { 5, 15, 40, 90 } -- через сколько секунд пробовать снова
 	local function loadOne(name, entry, id)
 		local ok, container = pcall(InsertService.LoadAsset, InsertService, id)
+		if not (ok and container) and string.sub(name, 1, 6) == "Arena_" then
+			-- залы Арены ждут все свои модели: одна неудача оставляла их простыми до перезапуска (отчёт dot 339). Мир повторов не ждёт
+			pending -= 1
+			for _, wait in ipairs(ARENA_RETRY) do
+				task.wait(wait)
+				ok, container = pcall(InsertService.LoadAsset, InsertService, id)
+				if ok and container then
+					break
+				end
+			end
+			pending += 1
+		end
 		if ok and container then
 			local kids = container:GetChildren()
 			local m = #kids == 1 and kids[1] or container

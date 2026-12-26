@@ -682,6 +682,10 @@ local function startFilm(s)
 		table.insert(s.links, player:GetAttributeChangedSignal(name):Connect(finishShow))
 	end
 	table.insert(s.links, player.CharacterAdded:Connect(finishShow))
+	local hum = character:FindFirstChildOfClass("Humanoid")
+	if hum then
+		table.insert(s.links, hum.Died:Connect(finishShow))
+	end
 end
 
 -- string.upper не знает кириллицы: поднимаем буквы сами
@@ -1162,17 +1166,18 @@ local function stepShow(s, dt)
 		s.signed = s.signed or at < s.act.sign.sag - 1.5 and Sign.loaded(s.sign) -- не скачалась: будет обычная карточка
 		Sign.step(s.sign, s.signed and at or -1, s.calm)
 	end
-	once(s, "music", t, T.walk[1], function()
+	if t >= T.walk[1] and not s.once.music then -- музыка вступает и у опоздавшего: место в ней считается по часам
+		s.once.music = true
 		if s.film and T.music then -- своя музыка: после показа она же фоном играет весь бой (Audio)
 			player:SetAttribute("BossThemeAt", s.startAt + T.walk[1])
 			player:SetAttribute("BossTheme", T.music)
 		else
 			player:SetAttribute("BossMusic", true)
 		end
-		if s.model and s.model:GetAttribute("Look") == "golem" and boss then
+		if s.model and s.model:GetAttribute("Look") == "golem" and boss and t - T.walk[1] < 0.6 then
 			Bank.at("BossRocks", boss, { near = 40, important = true })
 		end
-	end)
+	end
 
 	-- карточка: влетает крупной и шлёпается на место
 	local since = t - T.name
@@ -1257,8 +1262,8 @@ local function stepShow(s, dt)
 		filmCamera(s, t)
 	end
 
-	-- сервер почему-то молчит дольше положенного: игру не держим
-	if t > T.length + 1.5 then
+	-- бой начинается по общим часам: сообщение сервера могло опоздать, а босс уже бьёт
+	if t > T.length + 0.2 then
 		finishShow()
 	end
 end
