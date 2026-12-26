@@ -567,9 +567,11 @@ function HDModels.room(model, origin, template, shell, parts, lo, hi)
 			for _, y in ipairs({ sp * 0.2, sp * 0.62 }) do
 				Kit.noShadow(dk.box(lw - 0.2, st.strapW, 0.42, (a + b) / 2, y, zc, st.strap, st.strapMat))
 			end
-			-- кромка у середины, где сходятся створки
-			local ex = (dir == 1) and (b - 0.17) or (a + 0.17)
-			Kit.noShadow(dk.box(0.3, topAt(ex) - 0.2, 0.4, ex, (topAt(ex) - 0.2) / 2, zc, st.edge, st.leafMat))
+			-- кромка у середины, где сходятся створки: заходит за середину на 0,02 и на всю высоту, иначе между
+			-- створками видна сквозная щель (Studio, eb7dfaf)
+			local ex = (dir == 1) and (b - 0.13) or (a + 0.13)
+			local eh = topAt(ex) - 0.05
+			Kit.noShadow(dk.box(0.3, eh, 0.4, ex, eh / 2, zc, st.edge, st.leafMat))
 		end
 		-- кольцо-ручка с обеих сторон
 		local hx = (dir == 1) and (b - 0.8) or (a + 0.8)

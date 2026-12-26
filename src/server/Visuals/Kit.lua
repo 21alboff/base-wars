@@ -237,6 +237,11 @@ local function rise(k, x, z)
 	return ok and hit and hit.Position.Y - k.point(x, 0, z).Y or nil
 end
 
+-- То же для мелочи на склоне: может быть и ниже набора. Нет рельефа — 0
+function Kit.rise(k, x, z)
+	return math.clamp(rise(k, x, z) or 0, -2, 3)
+end
+
 -- Подъём для предмета во дворе замка: двор ровный. Рельеф ниже — 0, больше 3 стадов не поднимаем
 function Kit.lift(k, x, z)
 	return math.clamp(rise(k, x, z) or 0, 0, 3)

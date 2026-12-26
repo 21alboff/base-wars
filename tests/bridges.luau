@@ -76,6 +76,47 @@ for lane = 1, 3 do
 	end
 end
 
+-- 4. гигант на дороге не задевает фонари: попугай 6,2 в сторону, идёт в 1,8 от оси, фонарь занимает 1. На подходе
+-- к привратной башне бойцы идут на неё прямо с дистанции Map.Sight (BattleSim), а не по дороге
+local NEED = 6.2 + 1.8 + 1
+local lamps = Geo.lamps()
+check(#lamps == 29, "фонарей должно быть 29, а их " .. #lamps)
+local function near(l, x0, z0, x1, z1, need, text)
+	local dx, dz = x1 - x0, z1 - z0
+	local t = math.clamp(((l.x - x0) * dx + (l.z - z0) * dz) / (dx * dx + dz * dz), 0, 1)
+	local d = math.sqrt((l.x - x0 - dx * t) ^ 2 + (l.z - z0 - dz * t) ^ 2)
+	check(d >= need, string.format("фонарь (%.0f, %.0f) в %.1f от %s, нужно %.1f", l.x, l.z, d, text, need))
+end
+for _, l in ipairs(lamps) do
+	for lane = 1, 3 do
+		local gx, gz = Map.GateX[lane], Map.GateZ[lane]
+		for x = -gx, gx - 2, 2 do
+			near(l, x, Geo.laneZ(lane, x), x + 2, Geo.laneZ(lane, x + 2), NEED, "дороги")
+		end
+		-- нормаль грани ворот наружу и две башни по сторонам, как в BattleSim
+		for _, f in ipairs({ -1, 1 }) do
+			local nx, nz = -0.5, lane == 1 and -math.sin(math.rad(60)) or math.sin(math.rad(60))
+			if lane == 2 then
+				nx, nz = -1, 0
+			end
+			nx *= f
+			for _, e in ipairs({ -1, 1 }) do
+				local tx = f * gx + nx * Map.GateTowerOut - nz * e * Map.GateTowerSide
+				local tz = gz + nz * Map.GateTowerOut + nx * e * Map.GateTowerSide
+				local x = f * gx
+				while (x - tx) ^ 2 + (Geo.laneZ(lane, x) - tz) ^ 2 < Map.Sight ^ 2 do
+					x -= f
+				end
+				local z = Geo.laneZ(lane, x)
+				-- останавливается у стены башни: последние 9 стадов не проходит
+				local dx, dz = tx - x, tz - z
+				local k = 1 - 9 / math.sqrt(dx * dx + dz * dz)
+				near(l, x, z, x + dx * k, z + dz * k, NEED - 1.8, "пути к привратной башне")
+			end
+		end
+	end
+end
+
 if failed == 0 then
 	print("мосты: всё в порядке")
 else

@@ -30,6 +30,31 @@ function MapGeo.new(Config)
 		return off + (gz - off) * t * t -- диагональ, которая становится круче у ворот
 	end
 
+	-- Фонари вдоль линий: { x, z, yaw, lane }, по очереди с разных сторон, лицом к дороге. Стоят в LAMP_OFF от оси дороги
+	-- (по перпендикуляру: у ворот боковые линии идут наискось): самый широкий гигант, попугай, 6,2 в каждую сторону,
+	-- идёт в 1,8 от оси, и фонарь занимает ещё 1. У ворот средней линии бойцы идут прямо на привратную башню,
+	-- поэтому последний фонарь там дальше (LAMP_GATE)
+	local LAMP_OFF, LAMP_GATE = 11, 20
+	function Geo.lamps()
+		local list = {}
+		local last = Map.WallX - 18
+		for lane = 1, 3 do
+			local rx = Geo.riverX(Map.LaneOffset[lane])
+			for i = 1, 11 do
+				local x = -last + (i - 1) * last / 5
+				if math.abs(x - rx) > Map.RiverHalf + 14 then
+					local e = (i % 2 == 0) and 1 or -1
+					local tilt = Geo.laneZ(lane, x + 0.5) - Geo.laneZ(lane, x - 0.5)
+					local len = math.sqrt(1 + tilt * tilt)
+					local nx, nz = -e * tilt / len, e / len
+					local off = (lane == 2 and (i == 1 or i == 11)) and LAMP_GATE or LAMP_OFF
+					table.insert(list, { x = x + nx * off, z = Geo.laneZ(lane, x) + nz * off, yaw = math.deg(math.atan2(nx, nz)), lane = lane })
+				end
+			end
+		end
+		return list
+	end
+
 	-- Расстояние по Z до ближайшей дороги и номер этой линии
 	function Geo.laneDist(x, z)
 		local best, bestLane = math.huge, 1

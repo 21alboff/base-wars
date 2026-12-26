@@ -396,8 +396,9 @@ local function tent(k, side, rng)
 	k.box(3.4, 4.6, 0.12, 0, 2.3, 3.5, cloth:Lerp(C.dark, 0.15), Mat.Fabric)
 	Kit.noShadow(k.box(0.5, 0.5, 7.3, 0, 6.2, 0, Kit.Team[side], Mat.Fabric))
 	for _, e in ipairs({ -1, 1 }) do
-		Kit.noShadow(k.tube(0.2, 0.9, e * 4.2, 0.3, -3, C.woodDark, Mat.Wood, 0, 0, e * 20))
-		Kit.noShadow(k.tube(0.2, 0.9, e * 4.2, 0.3, 3, C.woodDark, Mat.Wood, 0, 0, e * 20))
+		for _, z in ipairs({ -3, 3 }) do -- колышки: каждый в своей точке склона
+			Kit.noShadow(k.tube(0.2, 0.9, e * 4.2, 0.3 + Kit.rise(k, e * 4.2, z), z, C.woodDark, Mat.Wood, 0, 0, e * 20))
+		end
 	end
 	k.box(2.2, 0.5, 5, 0, 0.25, 0, C.hay, Mat.Fabric) -- лежанка
 end

@@ -248,24 +248,12 @@ function Roads.build(parent, Geo, Config)
 			end
 		end
 
-		-- Фонари через равные промежутки, по очереди с разных сторон
-		local i = 0
-		local lampEnd = Map.WallX - 14
-		for x = -lampEnd, lampEnd, 34.4 do
-			i += 1
-			if math.abs(x - rx) > Map.RiverHalf + 14 then
-				local e = (i % 2 == 0) and 1 or -1
-				local z = Geo.laneZ(lane, x) + e * (side + 1.8)
-				lampPost(frame(x, z, e == 1 and 0 or 180))
-			end
-		end
-
 		-- Знамёна сбора, частокол и указатели для каждой стороны
 		for s = 1, 2 do
 			local f = (s == 1) and 1 or -1 -- направление на врага
 			local xr = -f * (Map.SpawnFrontX - 7)
 			for _, e in ipairs({ -1, 1 }) do
-				rallyBanner(frame(xr, z0 + e * (side + 2.2), e == 1 and 0 or 180), s)
+				rallyBanner(frame(xr, z0 + e * (side + 5.7), e == 1 and 0 or 180), s) -- полотнище висит к дороге: гигант его не задевает
 			end
 			local xs = -f * (Map.OuterTowerX - 13)
 			for _, e in ipairs({ -1, 1 }) do
@@ -275,6 +263,10 @@ function Roads.build(parent, Geo, Config)
 			local xp = -f * (Map.FlatHalf + 2)
 			signpost(frame(xp, Geo.laneZ(lane, xp) - (side + 2.4), f == 1 and 0 or 180), { "a", "b", "c" })
 		end
+	end
+
+	for _, l in ipairs(Geo.lamps()) do
+		lampPost(frame(l.x, l.z, l.yaw))
 	end
 
 	-- Походный костёр у точки появления и брошенная телега на центральной дороге
