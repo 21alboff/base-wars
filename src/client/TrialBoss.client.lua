@@ -227,7 +227,8 @@ local function buildPuppet(model, pup)
 	local hd = copy:FindFirstChild("HD")
 	if rig.look == "ogre" then
 		pup.ogre = fine and Bosses.bones(hd, rig.look, body, Ogre.BONES)
-		local real, cane = source:FindFirstChild("Cane"), hd:FindFirstChild("Cane")
+		-- подробной модели может не быть вовсе: тогда стоит запасная, без костей и трости
+		local real, cane = source and source:FindFirstChild("Cane"), hd and hd:FindFirstChild("Cane")
 		local grip = real and real:FindFirstChild("Cane") -- сустав «Cane»: C1 — как сетка трости лежит в кулаке
 		if cane and grip then
 			pup.cane = { cane, grip.C1:Inverse() }
@@ -875,7 +876,7 @@ local function stepThrone(s, t)
 		pup.beat = b
 	end
 	if not s.throne then
-		if t < T.walk[1] then
+		if t < T.walk[1] and pup and pup.ogre then -- стоящий с костями готов: ему с трона вставать. Иначе выйдет пешком
 			s.throne = Throne.new(fx)
 		end
 		return
