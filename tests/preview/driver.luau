@@ -4661,6 +4661,18 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		Request:__fire(A, "start")
 		step(5)
 		check("с закрытой платформы не уехать", last("State").run == nil)
+		do -- профиль из более новой версии игры: на старом сервере бой не начать (отчёт dot 310)
+			local Schema = require("ProfileSchema")
+			local was = Schema.VERSION
+			Schema.VERSION = 0
+			onPad(1)
+			check("старый сервер: просим перезайти", last("State").pad.refused == "outdated" and #last("State").pad.members == 0)
+			Request:__fire(A, "start")
+			step(5)
+			check("старый сервер: бой не начался", last("State").run == nil)
+			Schema.VERSION = was
+			onPad(2)
+		end
 
 		-- Арка 1: волк, победа
 		onPad(1)
