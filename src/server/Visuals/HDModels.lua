@@ -1223,6 +1223,23 @@ HDModels.Decor = {
 	Midnight_YardLamp = { 6.2, 9, 2.4 },
 	Prop_Chest = { 3, 2.2, 2 },
 	Prop_WeaponRack = { 5.4, 6.8, 1.2 },
+	Temple_Bed = { 4.9, 3.5, 5.9 },
+	Temple_Bonsai = { 5.2, 5.4, 2.5 },
+	Temple_Campfire = { 7.9, 6.6, 6.2 },
+	Temple_Candelabrum = { 2.5, 6.4, 3.4 },
+	Temple_Censer = { 5.5, 7, 4.4 },
+	Temple_Counter = { 8.5, 4.4, 2.5 },
+	Temple_Dummy = { 3.7, 7, 3.8 },
+	Temple_Forge = { 9.4, 8, 4.9 },
+	Temple_Gong = { 8.9, 8, 3.4 },
+	Temple_Shelf = { 7.5, 7.6, 3.1 },
+	Temple_Supplies = { 7.4, 4.6, 5.1 },
+	Temple_Target = { 5.7, 6, 4.4 },
+	Temple_TeaTable = { 9.4, 2.6, 9.4 },
+	Temple_Tent = { 8.3, 9, 7.7 },
+	Temple_Throne = { 7, 9, 7.7 },
+	Temple_WarTable = { 7.5, 4.8, 5.7 },
+	Temple_YardLamp = { 3.9, 9, 3.9 },
 }
 
 -- Все ли модели из списка уже загружены: набор мебели ставим целиком или не ставим вовсе

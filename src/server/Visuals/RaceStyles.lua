@@ -108,6 +108,8 @@ RaceStyles.List = {
 			Shingles = Mat.RoofTiles,
 		},
 		units = RaceTemple.builders,
+		-- двор обставлен моделями «Temple_Что»; огонь фонаря горит внутри каменного столба
+		shapes = { decor = "Temple", decorLamp = { 0, 5.6 } },
 	},
 
 	-- Вольное Братство: просоленное корабельное дерево, песок, латунь, яркие паруса
