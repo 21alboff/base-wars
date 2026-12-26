@@ -9795,8 +9795,12 @@ if SCENARIO == "ui" then
 			localPlayer:SetAttribute("XP", 9)
 			say("battle")
 			step("fight", "camp1")
+			localPlayer:SetAttribute("Shards", 1) -- осколки за лагерь пришли раньше, чем сервер его засчитал
+			step("fight", "camp1")
 			camps = 1
 			say("battle")
+			step("deposit", "treasury")
+			localPlayer:SetAttribute("Shards", 0)
 			step("deposit", "treasury")
 			localPlayer:SetAttribute("Pocket", 0)
 			-- казна выросла, а карман у клиента ещё полный (сообщения пришли в другом порядке): шаг всё равно засчитан
@@ -9845,6 +9849,9 @@ if SCENARIO == "ui" then
 			step("skillF", false)
 			localPlayer:SetAttribute("CD_W", 1)
 			localPlayer:SetAttribute("Shards", 1)
+			localPlayer:SetAttribute("Pocket", 1)
+			step("grow", "camp2") -- золото на руках: в лавку не зовём
+			localPlayer:SetAttribute("Pocket", 0)
 			step("shop", "goblin")
 			pressPrompt("GoblinShop")
 			step("grow", "camp2")

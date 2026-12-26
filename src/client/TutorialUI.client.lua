@@ -517,6 +517,7 @@ local function snapshot()
 		-- сдал золото, а новая казна ещё не пришла с сервера: не дёргаем обратно к лагерю
 		carry = a ~= nil and (T.pocketNudge(player:GetAttribute("Pocket") or 0, a.treasury, a.nextPrice, 0) == "ready"
 			or current == "carry" and os.clock() - depositSeenAt < 2),
+		pocket = player:GetAttribute("Pocket") or 0,
 		campsEmpty = campCleared(1) and campCleared(2),
 		choiceOpen = state ~= nil and state.army ~= nil and state.army.choice ~= nil,
 		towerHurt = towerHurt,
