@@ -75,6 +75,12 @@ M.STEPS = {
 		touch = "В казне {treasury} из {price}. Бейте лагерь {camp} и несите золото.",
 		target = "campNext",
 	},
+	-- вместо «Ещё лагерь», пока волки и кабаны побеждены, а на уровень не хватает: идти некуда, стрелки нет
+	regrow = {
+		title = "Звери вернутся",
+		text = "Волки и кабаны вернутся на следующем ходу. Пока защитите свою башню.",
+		touch = "Волки и кабаны вернутся на следующем ходу. Защитите башню.",
+	},
 	-- вместо «Ещё лагерь», пока в кармане хватает на уровень: второй лагерь уже не нужен, пора к сундуку
 	carry = {
 		title = "Хватает на уровень",
@@ -233,7 +239,7 @@ end
 -- Название в кавычках — то же, что на щите круга (Modes.get(NEXT_MODE).name), это сверяет тест
 M.NEXT_MODE = "bot"
 M.NEXT = {
-	pc = "Обучение пройдено! Встаньте в круг «1 против бота» и выберите сложность",
+	pc = "Дальше: встаньте в круг «1 против бота» и выберите сложность",
 	touch = "Дальше: встаньте в круг «1 против бота», выберите сложность",
 }
 M.PORTAL_TIME = 60 -- столько секунд после слайдов первого входа стрелка ведёт к порталу «Учебный матч»
@@ -274,7 +280,7 @@ local function isIn(list, id)
 end
 
 -- Какие шаги-события сейчас уместны. snap — снимок матча у клиента:
---   carry (золота в кармане хватает на уровень армии), choiceOpen, towerHurt, phase ("battle"/"pause"), level, shards, skillWReady
+--   carry (золота в кармане хватает на уровень армии), campsEmpty (волки и кабаны побеждены и ещё не вернулись), choiceOpen, towerHurt, phase ("battle"/"pause"), level, shards, skillWReady
 function M.triggered(id, snap)
 	if id == "choice" then
 		return snap.choiceOpen == true
@@ -310,6 +316,8 @@ function M.pick(snap, done, dropped)
 		if not done[id] then
 			if id == "grow" and snap.carry then
 				return "carry"
+			elseif id == "grow" and snap.campsEmpty then
+				return "regrow"
 			end
 			return id
 		end

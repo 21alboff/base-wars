@@ -9629,9 +9629,10 @@ if SCENARIO == "ui" then
 			localPlayer:SetAttribute("CD_Q", nil)
 			localPlayer:SetAttribute("CD_W", nil)
 			localPlayer:SetAttribute("MatchSide", 1)
+			local camps = 0 -- зачищенные лагеря, тоже считает сервер
 			local gave, votes = 0, 0 -- личный взнос и решения считает сервер
 			local function say(phase, towers, army)
-				State:__fire({ phase = phase, vsBot = true, lesson = true, gave = gave, votes = votes, turn = 1, side = 1, timeLeft = 30, wave = 1, waves = 4,
+				State:__fire({ phase = phase, vsBot = true, lesson = true, gave = gave, votes = votes, camps = camps, turn = 1, side = 1, timeLeft = 30, wave = 1, waves = 4,
 					myHp = 1000, myMaxHp = 1000, enemyHp = 1000, enemyMaxHp = 1000, message = "",
 					myTowers = towers or { 1, 1, 1 }, enemyTowers = { 1, 1, 1 }, army = army or { level = 1, power = 1, treasury = 14, nextPrice = 30 } })
 			end
@@ -9731,8 +9732,13 @@ if SCENARIO == "ui" then
 				end
 			end
 			localPlayer:SetAttribute("XP", 5)
-			step("fight", "camp1") -- убит один волк, золота за лагерь ещё нет
-			localPlayer:SetAttribute("Pocket", 1)
+			step("fight", "camp1") -- убит один волк
+			localPlayer:SetAttribute("Pocket", 1) -- а золото и опыт дала башня
+			localPlayer:SetAttribute("XP", 9)
+			say("battle")
+			step("fight", "camp1")
+			camps = 1
+			say("battle")
 			step("deposit", "treasury")
 			localPlayer:SetAttribute("Pocket", 0)
 			-- казна выросла, а карман у клиента ещё полный (сообщения пришли в другом порядке): шаг всё равно засчитан
@@ -9745,6 +9751,32 @@ if SCENARIO == "ui" then
 			step("skill", false)
 			localPlayer:SetAttribute("CD_Q", 1)
 			step("grow", "camp2")
+			do -- оба лагеря побеждены: стрелки на пустую поляну нет, звери вернулись — ведём снова
+				local creeps = workspace:FindFirstChild("Creeps")
+				if creeps then
+					creeps.Name = "CreepsOld"
+				end
+				local folder, bills = Instance.new("Folder"), {}
+				folder.Name, folder.Parent = "Creeps", workspace
+				for level = 1, 2 do
+					local marker = Instance.new("Part")
+					marker.Name, marker.Position = "CampMarker", Vector3.new(0, 3, 900)
+					marker:SetAttribute("CampSide", 1)
+					marker:SetAttribute("CampLevel", level)
+					marker.Parent = folder
+					bills[level] = Instance.new("BillboardGui")
+					bills[level].Enabled = false
+					bills[level].Parent = marker
+				end
+				step("regrow", false)
+				bills[1].Enabled = true
+				step("grow", "camp1")
+				folder:Destroy()
+				if creeps then
+					creeps.Name = "Creeps"
+				end
+				step("grow", "camp2")
+			end
 			say("battle", { 0.8, 1, 1 })
 			step("defense")
 			pressPrompt("Cannon")
@@ -9960,6 +9992,75 @@ if SCENARIO == "ui" then
 			rs.RenderStepped:__fire(1 / 30)
 		end
 
+		-- Подсказки пропущены крестиком: доигранный учебный бой зовёт в круг, брошенный нет; стрелка к порталу погасла
+		do
+			local rs = game:GetService("RunService")
+			local keep = { TutorialDone = localPlayer:GetAttribute("TutorialDone"), IntroFinished = localPlayer:GetAttribute("IntroFinished") }
+			local banner, pointer = find("TutorialUI", "TutorialPocketBanner"), localPlayer.PlayerGui:FindFirstChild("TutorialPointer")
+			local castle, made = workspace:FindFirstChild("LobbyCastle"), nil
+			if not castle then
+				made = Instance.new("Model")
+				made.Name, made.Parent = "LobbyCastle", workspace
+				castle = made
+			end
+			local veil = Instance.new("Part")
+			veil.Name, veil.Position = "PortalVeil", Vector3.new(1500, 20, 0)
+			veil:SetAttribute("Portal", "tutorial")
+			veil.Parent = castle
+			local hum = localPlayer.Character and localPlayer.Character:FindFirstChildOfClass("Humanoid")
+			if hum and not hum.MoveDirection then
+				hum.MoveDirection = Vector3.zero -- заглушка его не знает
+			end
+			for _, result in ipairs({ false, "lose" }) do
+				standIn(nil)
+				lobbyState()
+				localPlayer:SetAttribute("TutorialDone", false)
+				localPlayer:SetAttribute("IntroFinished", nil)
+				localPlayer:SetAttribute("IntroFinished", true) -- минута стрелки к порталу пошла
+				rs.RenderStepped:__fire(1 / 30)
+				if not pointer.Enabled then
+					bad("новичка не ведёт стрелка к учебному порталу")
+				end
+				localPlayer:SetAttribute("MatchSide", 1)
+				local function say(phase, res)
+					State:__fire({ phase = phase, result = res or nil, vsBot = true, lesson = true, gave = 0, votes = 0, camps = 0, turn = 1, side = 1,
+						timeLeft = 30, wave = 1, waves = 4, myHp = 1000, myMaxHp = 1000, enemyHp = 1000, enemyMaxHp = 1000, message = "",
+						myTowers = { 1, 1, 1 }, enemyTowers = { 1, 1, 1 }, army = { level = 1, power = 1, treasury = 0, nextPrice = 30 } })
+				end
+				say("battle")
+				rs.RenderStepped:__fire(1 / 30)
+				for _, d in ipairs(localPlayer.PlayerGui.TutorialUI:GetDescendants()) do
+					if d.ClassName == "TextButton" and (d.Text == "Пропустить обучение" or d.Text == "Пропустить" or d.Name == "Skip") then
+						d.MouseButton1Click:__fire()
+					end
+				end
+				localPlayer:SetAttribute("TutorialDone", true) -- так отвечает сервер
+				if result then
+					say("ended", result)
+				end
+				lobbyState()
+				rs.RenderStepped:__fire(1 / 30)
+				rs.RenderStepped:__fire(1 / 30)
+				if shown(banner) ~= (result ~= false) then
+					bad(result and "учебный бой доигран без подсказок, а в круг не зовут" or "учебный бой брошен, а в круг зовут")
+				end
+				if not result and pointer.Enabled then
+					bad("урок пропущен, а стрелка к порталу горит")
+				end
+				localPlayer:SetAttribute("MatchSide", 1) -- следующий бой гасит приглашение
+				rs.RenderStepped:__fire(1 / 30)
+				lobbyState()
+			end
+			veil:Destroy()
+			if made then
+				made:Destroy()
+			end
+			for _, n in ipairs({ "TutorialDone", "IntroFinished" }) do
+				localPlayer:SetAttribute(n, keep[n])
+			end
+			rs.RenderStepped:__fire(1 / 30)
+		end
+
 		-- Урок пройден: в лобби полоса зовёт в круг «1 против бота», в круге обведена сложность бота
 		do
 			local rs = game:GetService("RunService")
@@ -9968,7 +10069,7 @@ if SCENARIO == "ui" then
 				rs.RenderStepped:__fire(1 / 30)
 			end
 			local function lesson(army)
-				State:__fire({ phase = "battle", vsBot = true, gave = army.treasury, votes = army.choice and 1 or 0, turn = 1, maxTurns = 7, side = 1, timeLeft = 30, wave = 1, waves = 4,
+				State:__fire({ phase = "battle", vsBot = true, camps = army.treasury > 0 and 1 or 0, gave = army.treasury, votes = army.choice and 1 or 0, turn = 1, maxTurns = 7, side = 1, timeLeft = 30, wave = 1, waves = 4,
 					myHp = 1000, myMaxHp = 1000, enemyHp = 1000, enemyMaxHp = 1000, message = "",
 					myTowers = { 1, 1, 1 }, enemyTowers = { 1, 1, 1 }, army = army })
 			end
@@ -9986,8 +10087,6 @@ if SCENARIO == "ui" then
 				end
 			end
 			localPlayer:SetAttribute("XP", (localPlayer:GetAttribute("XP") or 0) + 5)
-			localPlayer:SetAttribute("Pocket", 14)
-			localPlayer:SetAttribute("Pocket", 0)
 			localPlayer:SetAttribute("CD_Q", 1)
 			lesson({ level = 1, power = 1, treasury = 14, nextPrice = 30 })
 			lesson({ level = 2, power = 1, treasury = 0, nextPrice = 60,
