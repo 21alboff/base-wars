@@ -1,4 +1,4 @@
-"""Оружие героев из Tripo по частям: кинжал и посох.
+"""Оружие героев из Tripo по частям: кинжал, меч и посох.
 
     python3 tools/hdcloud/tripo_weapons.py ПАПКА_ГОТОВЫХ --out ПАПКА     # части и строки в src/shared/WeaponShapes.lua
     python3 tools/hdcloud/hdcloud.py upload tools/hdcloud/tripo.json --out ПАПКА
@@ -18,8 +18,10 @@ from mathutils import Matrix, Vector
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 # fist — высота кулака в исходной модели, scale — во сколько раз крупнее
 # grip — рукоять по высоте; blade — где начинается клинок у оси и у краёв; rim — ширина кромки (в исходной модели)
+# horns — рога гарды рядом с клинком: дальше от оси и ниже этой высоты уже не клинок
 BLADES = {
     "Weapon_Dagger": {"fist": 0.84, "scale": 1.08, "grip": (0.5, 1.2), "blade": (1.86, 1.62, 0.2), "rim": 0.05},
+    "Weapon_Longsword": {"fist": 1.28, "scale": 1.06, "grip": (0.85, 1.72), "blade": (2.75, 2.5, 0.25), "rim": 0.075, "horns": (0.47, 3.4)},
 }
 STAFF = {"fist": 2.07, "crystal": (5.62, 0.44, 7.5)}  # низ, радиус и верх кристалла
 rows = {}
@@ -122,11 +124,13 @@ def blade(name, conf, src, out):
     peak, side, half = conf["blade"]
     start = lambda x: side + (peak - side) * max(0, 1 - abs(x) / half)
     centre = lambda f: f.calc_center_median()
-    long = [f for f in bm.faces if centre(f).z > side]
+    wide, top = conf.get("horns", (0, 0))
+    horn = lambda p: abs(p.x) > wide and p.z < top
+    long = [f for f in bm.faces if centre(f).z > side and not horn(centre(f))]
     bmesh.ops.subdivide_edges(bm, edges=list({e for f in long for e in f.edges}), cuts=1, use_grid_fill=True)
     bmesh.ops.triangulate(bm, faces=bm.faces)
-    steel = [f for f in bm.faces if centre(f).z > start(centre(f).x)]
-    far = silhouette(bm, [f for f in bm.faces if centre(f).z > side - 0.3])
+    steel = [f for f in bm.faces if centre(f).z > start(centre(f).x) and not horn(centre(f))]
+    far = silhouette(bm, [f for f in bm.faces if centre(f).z > side - 0.3 and not horn(centre(f))])
     steel, inside = cut(bm, steel, lambda p: far(p.x, p.z) - conf["rim"])
     edge = [f for f in steel if inside(f) < 0]
     bm.faces.index_update()

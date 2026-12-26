@@ -105,7 +105,7 @@ src/shared/FxShapes.lua           — запасные формы камней, 
 src/client/BossFx.lua             — свой почерк у каждого из десяти боссов Арены: цвета, рев перед боем, шаги, удары (по номеру арки); красные зоны у всех одинаковые. Зовут CreepShow и ZoneShow, ролик: attackfilm.py … boss.
 src/client/ZoneShow.lua            — опасные зоны: вихрь и листья в замахе, шипы, огненный тесак и смерч в ударе, лужа тьмы, безопасный купол; зовёт CombatFeel (проверяет tests/zones.py, ролики — skillshow.mjs папка zone.)
 tests/staff.py                      — выстрел посоха у клиента: один заряд, нити к остальным задетым, время прилёта (пакет сервера проверяет render.py lobby)
-src/shared/WeaponShapes.lua        — размеры частей оружия (пишет tools/hdcloud/weapon_sculpt.py)
+src/shared/WeaponShapes.lua        — размеры частей оружия (пишет tools/hdcloud/tripo_weapons.py)
 src/shared/HandGrip.lua             — где у аватара ладонь: по точке хвата кисти, а не по её размеру
 src/client/NecroLook.client.lua    — вид скелетов и костяной стены Повелителя мёртвых поверх серверных деталей (только картинка)
 src/shared/NecroShapes.lua         — размеры их частей (пишет tools/hdcloud/bones_sculpt.py)

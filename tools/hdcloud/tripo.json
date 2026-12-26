@@ -15,5 +15,14 @@
   {"name": "Weapon_Dagger_Grip"},
   {"name": "Weapon_Dagger_Edge"},
   {"name": "Weapon_Dagger_Core"},
-  {"name": "Kingdom_Cavalry_3", "height": 11.1}
+  {"name": "Prop_GuardianLion"},
+  {"name": "Camp_Crystals"},
+  {"name": "Weapon_Longsword_Guard"},
+  {"name": "Weapon_Longsword_Grip"},
+  {"name": "Weapon_Longsword_Edge"},
+  {"name": "Weapon_Longsword_Core"},
+  {"name": "Kingdom_Cavalry_3", "height": 11.1},
+  {"name": "Midnight_Cavalry_3", "height": 10.7},
+  {"name": "Temple_Cavalry_3", "height": 10.9},
+  {"name": "Pirates_Cavalry_3", "height": 11.5}
  ]}
