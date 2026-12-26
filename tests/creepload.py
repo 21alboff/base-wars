@@ -119,6 +119,8 @@ local other = hd8:add(inst("MeshPart", "Mesh2", { MeshId = "h", Transparency = 0
 tagged.fire(m8) m8:add(hd8)
 run(39) seen(m8, true, "вторая сетка качается")
 assert(mesh8.LocalTransparencyModifier == 1, "первая сетка стоит вместе с деталями")
+mesh8.LocalTransparencyModifier = 0 -- показ выхода кончился и открыл всю модель
+run(39.3) assert(mesh8.LocalTransparencyModifier == 1, "после показа первая сетка осталась видна вместе с деталями")
 local tail = m8:add(inst("Part", "Tail", { Transparency = 1 }))
 run(39.5) assert(tail.Transparency == 0, "поздняя деталь осталась прозрачной")
 run(42) seen(m8, false, "обе сетки приехали")

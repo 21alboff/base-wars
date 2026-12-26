@@ -64,10 +64,8 @@ local function stand(model, hd)
 			end
 		end
 		for _, p in ipairs(meshesOf(hd)) do
-			if not veiled[p] then
-				veiled[p] = true
-				p.LocalTransparencyModifier = 1
-			end
+			veiled[p] = true
+			p.LocalTransparencyModifier = 1 -- каждый раз заново: конец показа (TrialBoss.hideReal) открывает всю модель
 		end
 	end
 	task.delay(GRACE, function()
