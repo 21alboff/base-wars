@@ -97,9 +97,10 @@ end
 -- Фонарный столб: тёсаный брус на каменном основании, кованый кронштейн с завитком,
 -- фонарь на цепи висит над дорогой (в сторону -Z)
 local function lampPost(k)
-	if HDModels.prop(k, "LampPost", nil) then
+	-- у HD-модели столб стоит в 1,22 от середины габарита, а фонарь висит с другого края: ставим столбом в точку k
+	if HDModels.prop(k.sub(1.22, 0, 0, 0, 0, 0), "LampPost", nil) then
 		-- у HD-фонаря свой огонёк в текстуре, свет даёт невидимый шар на месте фонаря
-		local core = Kit.noShadow(k.ball(0.3, 0, 7, 0, C.glow, Mat.Neon))
+		local core = Kit.noShadow(k.ball(0.3, 2.9, 6.4, 0, C.glow, Mat.Neon))
 		core.Transparency = 1
 		core.CanCollide = false
 		local light = Instance.new("PointLight")
@@ -266,18 +267,17 @@ function Roads.build(parent, Geo, Config)
 			signpost(frame(p.x, p.z, p.yaw), { "a", "b", "c" })
 		end
 	end
-	-- На косогоре подножие фонаря уходило в землю целиком (Studio, ff5cd15): там под ним каменная тумба
+	-- На косогоре подножие фонаря уходило в землю (Studio, ff5cd15): там под столбом каменная тумба
 	for _, l in ipairs(Geo.lamps()) do
-		local low = frame(l.x, l.z, l.yaw)
-		local at = low.point(0, 0, 0)
-		local flat = Kit.new(decor, low.origin + Vector3.new(0, Geo.heightAt(l.x, l.z) - at.Y, 0), 1, nil)
-		local drop = Geo.heightAt(l.x, l.z) + Kit.rise(flat, 0, 0) - at.Y -- на сколько середина выше нижнего края
-		if drop > 0.4 then
-			local foot = Kit.solid(low.box(2.6, drop * 1.5 + 0.6, 2.6, 0, drop * 0.75 - 0.3, 0, C.stoneDark, Mat.Stone))
+		local k = Kit.new(decor, CFrame.new(l.x, Geo.heightAt(l.x, l.z), l.z) * CFrame.Angles(0, math.rad(l.yaw), 0), 1, nil)
+		local low, high = Kit.slope(k, 1.1)
+		local y = low
+		if high - low > 0.8 then
+			y = (low + high) / 2 + 0.3
+			local foot = Kit.solid(k.box(2.6, y - low + 0.6, 2.6, 0, (y + low - 0.6) / 2, 0, C.stoneDark, Mat.Stone))
 			foot.Name = "LampFoot"
-			low = low.sub(0, drop * 1.5, 0)
 		end
-		lampPost(low)
+		lampPost(k.sub(0, y, 0, 0, 0, 0))
 	end
 
 	-- Походный костёр у точки появления и брошенная телега на центральной дороге

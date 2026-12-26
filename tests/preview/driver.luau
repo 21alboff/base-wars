@@ -618,52 +618,103 @@ if SCENARIO == "castlehd" or SCENARIO == "worldhd" then
 		-- То же вдоль дорог и у построек карты: рельеф на 2 стада выше расчётного. Предмет стоит на нём, а на склоне
 		-- утоплен не больше перепада под своей подошвой, но не висит
 		local Geo = Visuals.Geo
-		local function real(x, z)
-			return Geo.heightAt(x, z) + 2
-		end
-		rawset(workspace, "Raycast", function(_, from, way)
-			local y = real(from.X, from.Z)
-			return from.Y >= y and from.Y + way.Y <= y and { Instance = workspace.Terrain, Position = Vector3.new(from.X, y, from.Z) } or nil
-		end)
-		local holder = Instance.new("Folder")
-		require("Roads").build(holder, Geo, Config)
-		require("Landmarks").build(holder, Geo, Config, Visuals.Landmarks.sites(Geo, Config))
-		rawset(workspace, "Raycast", nil)
-		local n = {}
-		for _, d in ipairs(holder:GetDescendants()) do
-			local kind = d:IsA("Model") and string.match(d.Name, "^Prop_(%a+)")
-			if kind == "LampPost" or kind == "Fence" or kind == "Signpost" or kind == "Milestone" or kind == "Shrine" or kind == "Cart" or kind == "WeaponRack" then
-				local p = d:FindFirstChildWhichIsA("BasePart")
-				local low = p.Position.Y - p.Size.Y / 2
-				local gap = low - real(p.Position.X, p.Position.Z)
-				n[kind] = (n[kind] or 0) + 1
-				local foot = nil -- фонарь на косогоре стоит на тумбе: её низ в земле, верх под фонарём
-				for _, f in ipairs(kind == "LampPost" and holder:GetDescendants() or {}) do
-					if f.Name == "LampFoot" and (f.Position - p.Position).Magnitude < 8 then
-						foot = f
-					end
-				end
-				if foot then
-					local top, bottom = foot.Position.Y + foot.Size.Y / 2, foot.Position.Y - foot.Size.Y / 2
-					assert(math.abs(top - low) < 0.05 and gap < 1.2, string.format("фонарь (%.0f, %.0f) в %.1f над землёй, тумба кончается на %.1f ниже", p.Position.X, p.Position.Z, gap, low - top))
-					for _, e in ipairs({ { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) do
-						assert(bottom < real(p.Position.X + e[1] * 1.3, p.Position.Z + e[2] * 1.3) + 0.05, "тумба фонаря висит")
-					end
-					gap = 0
-				end
-				assert(gap < 0.05 and gap > (kind == "LampPost" and -0.5 or -1.6), string.format("%s: низ на %.1f от земли (x %.0f, z %.0f)", d.Name, gap, p.Position.X, p.Position.Z))
+		for _, above in ipairs({ 2, 4.5 }) do -- на крутых косогорах рельеф бывает выше расчётного и на 4 с лишним
+			local function real(x, z)
+				return Geo.heightAt(x, z) + above
 			end
-		end
-		for _, kind in ipairs({ "LampPost", "Signpost", "Milestone", "Shrine", "Cart", "WeaponRack" }) do
-			assert(n[kind], "на карте не нашлось: " .. kind)
-			print("-- на земле " .. kind .. ": " .. n[kind])
+			rawset(workspace, "Raycast", function(_, from, way)
+				local y = real(from.X, from.Z)
+				return from.Y >= y and from.Y + way.Y <= y and { Instance = workspace.Terrain, Position = Vector3.new(from.X, y, from.Z) } or nil
+			end)
+			local holder = Instance.new("Folder")
+			require("Roads").build(holder, Geo, Config)
+			require("Landmarks").build(holder, Geo, Config, Visuals.Landmarks.sites(Geo, Config))
+			rawset(workspace, "Raycast", nil)
+			local n, feet = {}, {}
+			for _, d in ipairs(holder:GetDescendants()) do
+				if d.Name == "LampFoot" then
+					table.insert(feet, d)
+				end
+			end
+			for _, d in ipairs(holder:GetDescendants()) do
+				local kind = d:IsA("Model") and string.match(d.Name, "^Prop_(%a+)")
+				local p = d:IsA("Model") and d:FindFirstChildWhichIsA("BasePart")
+				local low = p and p.Position.Y - p.Size.Y / 2
+				if kind == "LampPost" then
+					-- столб стоит точно в точке фонаря (габарит с кронштейном сдвинут на 1,22), под ним тумба, если склон крутой
+					local best, l = math.huge, nil
+					for _, o in ipairs(Geo.lamps()) do
+						local dist = math.sqrt((o.x - p.Position.X) ^ 2 + (o.z - p.Position.Z) ^ 2)
+						if dist < best then
+							best, l = dist, o
+						end
+					end
+					assert(math.abs(best - 1.22) < 0.02, string.format("столб фонаря (%.0f, %.0f) сдвинут: %.2f", l.x, l.z, best))
+					local lo, hi = math.huge, -math.huge
+					for _, e in ipairs({ { 1, 1 }, { -1, 1 }, { 1, -1 }, { -1, -1 }, { 0, 0 } }) do
+						local y = real(l.x + e[1], l.z + e[2])
+						lo, hi = math.min(lo, y), math.max(hi, y)
+					end
+					local foot = nil
+					for _, f in ipairs(feet) do
+						if math.abs(f.Position.X - l.x) < 0.02 and math.abs(f.Position.Z - l.z) < 0.02 then
+							foot = f
+						end
+					end
+					assert(low > hi - 1.2, string.format("фонарь (%.0f, %.0f) утоплен на %.1f", l.x, l.z, hi - low))
+					assert(low < lo + 0.05 or foot, string.format("фонарь (%.0f, %.0f) висит в %.1f без тумбы", l.x, l.z, low - lo))
+					if foot then
+						n.LampFoot = (n.LampFoot or 0) + 1
+						assert(math.abs(foot.Position.Y + foot.Size.Y / 2 - low) < 0.05 and foot.Position.Y - foot.Size.Y / 2 < lo, "тумба фонаря не под столбом или висит")
+					end
+				elseif kind == "Fence" or kind == "Signpost" or kind == "Milestone" or kind == "Shrine" or kind == "Cart" or kind == "WeaponRack" then
+					local gap = low - real(p.Position.X, p.Position.Z)
+					assert(gap < 0.05 and gap > -1.6, string.format("%s: низ на %.1f от земли (x %.0f, z %.0f)", d.Name, gap, p.Position.X, p.Position.Z))
+				end
+				if kind then
+					n[kind] = (n[kind] or 0) + 1
+				end
+			end
+			for _, kind in ipairs({ "LampPost", "LampFoot", "Signpost", "Milestone", "Shrine", "Cart", "WeaponRack" }) do
+				assert(n[kind], "на карте не нашлось: " .. kind)
+				print("-- на земле " .. kind .. ": " .. n[kind])
+			end
 		end
 	end
 	SCENARIO = (SCENARIO == "castlehd") and "castle" or "world"
 end
 
 if SCENARIO == "world" or SCENARIO == "landmarks" then
-	Visuals.buildWorld()
+	-- Карта строится по частям: на медленном сервере (здесь часы бегут на 5 мс с каждым новым набором деталей) пауза
+	-- наступает раньше, чем Roblox оборвёт скрипт, и на паузе палитра обычная, а не расы (Studio, f615692)
+	do
+		local Kit = require("Kit")
+		local realOs, wait, new, C = os, task.wait, Kit.new, table.clone(Kit.C)
+		local now, last, pauses, worst = 0, 0, 0, 0
+		os = setmetatable({ clock = function()
+			return now
+		end }, { __index = realOs })
+		Kit.new = function(...)
+			now += 0.005
+			return new(...)
+		end
+		task.wait = function()
+			worst, last, pauses = math.max(worst, now - last), now, pauses + 1
+			for name, color in pairs(C) do
+				assert(Kit.C[name] == color, "пауза с чужой палитрой: " .. name)
+			end
+			coroutine.yield()
+		end
+		local co = coroutine.create(Visuals.buildWorld)
+		repeat
+			local ok, err = coroutine.resume(co)
+			assert(ok, err)
+		until coroutine.status(co) == "dead"
+		worst = math.max(worst, now - last)
+		os, task.wait, Kit.new = realOs, wait, new
+		print(string.format("-- карта построена за %.1f с, пауз %d, без паузы не дольше %.2f с", now, pauses, worst))
+		assert(now > 2 and worst < 0.3, "карта строится без пауз")
+	end
 	-- фонари, знамёна и указатели: не в кроне и не внутри чужих вещей (Studio, b9335ef)
 	do
 		local posts = Visuals.Geo.roadSigns()

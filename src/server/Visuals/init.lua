@@ -72,7 +72,12 @@ Visuals.lobbyStatueFrame = LobbyCastle.statueFrame
 
 -- Строит мир один раз на запуск сервера: рельеф, вода, свет, природа, дороги и стены замков.
 -- options.nature = false пропускает растительность (для быстрых проверок).
+-- Строит с паузами (Kit.slowly): на слабом сервере всё сразу не укладывается в срок, после которого Roblox обрывает скрипт
 function Visuals.buildWorld(options)
+	return Kit.slowly(Visuals.buildWorldNow, options)
+end
+
+function Visuals.buildWorldNow(options)
 	options = options or {}
 	Visuals.buildLobby() -- если ещё не построено
 	HDModels.loadAssets() -- модели из облака (Shared.HDAssets) → ServerStorage.HDModels
@@ -81,7 +86,9 @@ function Visuals.buildWorld(options)
 	world.Parent = workspace
 	TerrainGen.build(Geo, Config)
 	local sites = Landmarks.sites(Geo, Config)
+	Kit.rest()
 	local campSites = Camps.sites(Geo, Config, sites)
+	Kit.rest()
 	if options.nature ~= false then
 		local clearings = table.clone(sites)
 		table.move(campSites, 1, #campSites, #clearings + 1, clearings)
@@ -117,7 +124,7 @@ function Visuals.buildCastle(side)
 		castleModels[side] = nil
 	end
 	local holder = Instance.new("Folder")
-	gateFrames[side] = Kit.withStyle(styleOf(side), Castle.buildStatic, holder, side, Geo, Config)
+	gateFrames[side] = Kit.withStyleSlowly(styleOf(side), Castle.buildStatic, holder, side, Geo, Config)
 	local model = holder:GetChildren()[1]
 	if model then
 		Kit.trimShadows(model, Config.Graphics and Config.Graphics.ShadowMinSize or 3)
