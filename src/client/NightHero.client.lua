@@ -31,6 +31,7 @@ local function kitOf(character, root)
 		kit = { spot = Instance.new("Attachment"), light = Instance.new("PointLight") }
 		kit.spot.Name = "NightHero"
 		kit.light.Color, kit.light.Range, kit.light.Brightness, kit.light.Shadows = COLOR, RANGE, 0, false
+		kit.light:SetAttribute("KeepInLite", true) -- нужнее всего как раз на телефоне, где графика лёгкая
 		kit.light.Parent = kit.spot
 		kit.spot.Parent = root
 		kits[character] = kit
