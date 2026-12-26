@@ -53,16 +53,27 @@ local function stand(model, hd)
 		return
 	end
 	seen[hd] = true
-	local shown, done = {}, false
-	task.delay(GRACE, function()
-		if done or not model.Parent then
-			return
-		end
+	local shown, veiled, swapped, done = {}, {}, false, false
+	-- Детали на экран, а сетки, которые приехали раньше остальных, пока прячем. Зовётся не раз: деталь или сетка
+	-- может дойти до телефона и позже
+	local function swap()
 		for _, p in ipairs(model:GetChildren()) do
 			if p:IsA("BasePart") and p.Name ~= "HumanoidRootPart" and p.Transparency >= 1 then
 				p.Transparency = 0
 				table.insert(shown, p)
 			end
+		end
+		for _, p in ipairs(meshesOf(hd)) do
+			if not veiled[p] then
+				veiled[p] = true
+				p.LocalTransparencyModifier = 1
+			end
+		end
+	end
+	task.delay(GRACE, function()
+		if not done and model.Parent then
+			swapped = true
+			swap()
 		end
 	end)
 	task.spawn(function() -- просит скачать; не вышло — просит ещё, всё реже
@@ -90,9 +101,18 @@ local function stand(model, hd)
 	task.spawn(function()
 		-- сетка могла приехать и сама, между просьбами: смотрим часто, иначе зверь стоял бы двойным (Studio, 2994941)
 		while model.Parent and hd.Parent and not here(meshesOf(hd)) do
+			if swapped then
+				swap()
+			end
 			task.wait(LOOK)
 		end
 		done = true
+		local body = model:FindFirstChild("Body")
+		if not (body and body.LocalTransparencyModifier >= 1) then -- лопнувшего зверя HitPunch.hide спрятал насовсем
+			for p in pairs(veiled) do
+				p.LocalTransparencyModifier = 0
+			end
+		end
 		for _, p in ipairs(shown) do
 			p.Transparency = 1
 		end
