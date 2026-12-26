@@ -1150,6 +1150,8 @@ local function myParty()
 	return lobby.party
 end
 
+local realWins = nil -- победы вне урока из профиля; nil — профиль ещё не пришёл
+
 local function refreshLobby()
 	-- в матч игрок входит с метки стороны, а первое состояние боя приходит через заставку: меню лобби прячем сразу
 	-- (снимок из Studio: «Друзья» 14 с лежала на шаре уровня)
@@ -1188,7 +1190,7 @@ local function refreshLobby()
 		player:SetAttribute("LobbyPanel", kind) -- своя метка: SkillsUI показывает «Класс», HomeBaseUI — «Войти в замок»
 	end
 	racePanel.Visible = kind ~= nil
-	modeSelect:refresh(lobby, { zone = zoneMode, panel = kind == "zone" or kind == "party", free = free, inMatch = inMatch, away = away, offerAgain = offerBot })
+	modeSelect:refresh(lobby, { zone = zoneMode, panel = kind == "zone" or kind == "party", free = free, inMatch = inMatch, away = away, offerAgain = offerBot, wins = realWins })
 	placeLobby()
 	-- рамка лобби ловит касания: она есть, только пока панель открыта
 	lobbyBox.Visible = compact and kind ~= nil
@@ -1358,6 +1360,17 @@ refreshLobby()
 player:GetAttributeChangedSignal("InHomeBase"):Connect(refreshLobby)
 player:GetAttributeChangedSignal("InTrials"):Connect(refreshLobby)
 player:GetAttributeChangedSignal("TutorialDone"):Connect(refreshLobby) -- от него зависит, какой бот предложен сначала
+task.spawn(function() -- отдельно: лобби не ждёт, пока появится профиль
+	local PlayerStats = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("PlayerStats"))
+	require(script.Parent:WaitForChild("ProfileClient")).onChanged(function(profile, status)
+		-- "readonly": настоящий прогресс не загрузился, нули в копии ничего не значат
+		local wins = status ~= "readonly" and PlayerStats.realWins(profile) or nil
+		if wins ~= realWins then
+			realWins = wins
+			refreshLobby()
+		end
+	end)
+end)
 player:GetAttributeChangedSignal("MatchSide"):Connect(refreshLobby)
 LobbyEvent:FireServer("hello") -- просим у сервера состояние лобби
 

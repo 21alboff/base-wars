@@ -195,6 +195,18 @@ local function percent(wins, matches)
 	return math.floor(wins / matches * 100 + 0.5)
 end
 
+-- Сколько побед вне учебного боя, во всех режимах вместе
+function PlayerStats.realWins(data)
+	local byMode = type(data) == "table" and type(data.stats) == "table" and data.stats.byMode
+	local n = 0
+	for key, l in pairs(type(byMode) == "table" and byMode or {}) do
+		if key ~= "tutorial" and type(l) == "table" then
+			n += tonumber(l.wins) or 0
+		end
+	end
+	return n
+end
+
 -- Всё для окна «Статистика». Строки режимов с нулём матчей тоже есть (кроме учебного) — видно, что ещё не пробовал.
 function PlayerStats.view(data)
 	local s = statsOf(data)
