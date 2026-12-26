@@ -20,6 +20,7 @@ local HandGrip = require(Shared:WaitForChild("HandGrip"))
 local Motion = HeroMotion.new(Config)
 local Creeps = require(script.Creeps)
 local Skills = require(script.Skills)
+local OgreFight = require(script.Parent:WaitForChild("OgreFight"))
 local Sight = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Sight")) -- общая с клиентом: посох видит укрытие одинаково
 
 local H = Config.Hero
@@ -943,7 +944,7 @@ SkillEvent.OnServerEvent:Connect(function(player, action, slot, arg)
 	if action == "use" then
 		-- Ни оглушённый, ни сидящий за пушкой, ни переносимый к алтарю герой умения не применяет
 		local st = stateOf(player)
-		if st.stunUntil > now or player:GetAttribute("Gunner") ~= nil or player:GetAttribute("Teleporting")
+		if st.stunUntil > now or player:GetAttribute("Gunner") ~= nil or player:GetAttribute("Teleporting") or player:GetAttribute("Held")
 			or Heroes.choosing(player) then
 			return
 		end
@@ -992,6 +993,7 @@ function Heroes.teleport(player, cf, stillValid)
 	end
 	local seq = (teleportSeq[player] or 0) + 1
 	teleportSeq[player] = seq
+	OgreFight.letGo(player)
 	if Heroes.onTeleport then
 		Heroes.onTeleport(player) -- сидел за пушкой: сначала встаёт (снимается якорь)
 	end
@@ -1011,6 +1013,7 @@ function Heroes.teleport(player, cf, stillValid)
 		return -- погиб, пока грузился мир: тело остаётся на месте, новый герой появится сам (отчёт dot 158)
 	end
 	if character.Parent and player.Character == character then
+		OgreFight.letGo(player)
 		if Heroes.onTeleport then
 			Heroes.onTeleport(player) -- на случай, если якорь успели поставить за время ожидания
 		end
@@ -1049,7 +1052,7 @@ local function broadcastHit(attacker, target, position, amount, label, crit)
 end
 
 -- source: кто бьёт (Player или модель существа), fromPos: откуда пришёл удар
--- opts: { kind = "light"|"heavy", knock = "weak"|"medium"|"strong", sprint = bool, attackerPlayer = Player? }
+-- opts: { kind = "light"|"heavy", knock = "weak"|"medium"|"strong"|"huge", sprint = bool, attackerPlayer = Player? }
 function Heroes.damageHero(victim, amount, source, fromPos, opts)
 	opts = opts or {}
 	local character = victim.Character
@@ -1113,7 +1116,7 @@ function Heroes.damageHero(victim, amount, source, fromPos, opts)
 			duration = H.knock.duration,
 			stun = stun,
 		})
-		if opts.knock == "strong" then
+		if opts.knock == "strong" or opts.knock == "huge" then
 			st.knockImmuneUntil = now + H.knock.immunity
 		end
 	end
@@ -1187,8 +1190,8 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 	end
 	flags = typeof(flags) == "table" and flags or {}
 	-- за пушкой и во время переноса к алтарю не бьют
-	if player:GetAttribute("Gunner") ~= nil or player:GetAttribute("Teleporting") then
-		return
+	if player:GetAttribute("Gunner") ~= nil or player:GetAttribute("Teleporting") or player:GetAttribute("Held") then
+		return -- в лапах огра меч не поднять
 	end
 	local character = player.Character
 	local hum = aliveHumanoid(character)
@@ -1398,6 +1401,12 @@ end)
 
 local ACTIONS = { potion = true, depositOn = true, depositOff = true }
 ActionEvent.OnServerEvent:Connect(function(player, action)
+	if action == "breakFree" then -- частые нажатия в лапах огра: свой счёт, мелкие дребезги отсеет OgreRules.tap
+		if allow("breakFree", player, 16, 16) then
+			OgreFight.tap(player)
+		end
+		return
+	end
 	if not ACTIONS[action] or (action ~= "depositOff" and not allow("action", player, 10, 10)) then
 		return -- неизвестное действие или поток запросов
 	end

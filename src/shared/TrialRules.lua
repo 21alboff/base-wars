@@ -103,12 +103,12 @@ TrialRules.Levels = {
 		slow = "Бейте голема сразу после удара о землю.",
 	},
 	{
-		name = "Мостовой тролль", weapon = 6, time = 80, work = 1.0, seals = 45, repeatSeals = 7, boss = true,
+		name = "Стив", weapon = 6, time = 80, work = 1.0, seals = 45, repeatSeals = 7, boss = true,
 		pack = { { "Troll", 0, 8 } },
 		skin = { class = "Cavalry", variant = "troll", name = "Гроза мостов" },
-		tip = "Тролль лечится, если его не бить. Каждый третий удар дубиной по дуге впереди: зайдите ему за спину.",
-		fell = "При широком замахе зайдите троллю за спину.",
-		slow = "Бейте тролля без долгих пауз.",
+		tip = "Не стойте вплотную: Стив схватит. Поймал — жмите часто, чтобы вырваться. Бросил трость — самое время бить.",
+		fell = "Выходите из красного круга, в захвате жмите часто.",
+		slow = "Бейте Стива без долгих пауз.",
 	},
 	{
 		name = "Паровой громила", weapon = 6, time = 85, work = 1.05, seals = 50, repeatSeals = 8, boss = true,
@@ -183,9 +183,9 @@ TrialRules.Monsters = {
 	Golem = { name = "Каменный голем", look = "golem", hp = 950, damage = 34, cooldown = 4.0, windup = 1.1, range = 8,
 		speed = 9, weight = 0.9, scale = 1, behavior = "slam", radius = 10, exposed = 2.2, exposedMult = 2,
 		knock = "medium" },
-	Troll = { name = "Мостовой тролль", look = "troll", hp = 1500, damage = 16, cooldown = 2.2, windup = 0.7, range = 7,
-		speed = 13, weight = 0.7, scale = 1, behavior = "melee", knock = "medium", regen = 0.03, regenDelay = 3,
-		sweepEvery = 3, sweepDamage = 30, sweepRadius = 13, sweepWindup = 1.1, sweepArc = 150 },
+	-- огр-щёголь (решение ilias 25.12.2026): приёмы и их урон в долях damage — Shared/OgreRules
+	Troll = { name = "Стив", look = "ogre", hp = 1500, damage = 16, cooldown = 2.2, windup = 1, range = 7,
+		speed = 13, weight = 0.7, scale = 1, behavior = "melee", knock = "medium", regen = 0.03, regenDelay = 3 },
 	-- робот и минотавр дерутся по-своему: Server.Trials.Robot (числа зон в RobotRules) и Server.Trials.Minotaur (MinotaurRules)
 	Robot = { name = "Паровой громила", look = "robot", hp = 1700, damage = 26, cooldown = 1.5, speed = 9, weight = 0.9,
 		scale = 1, behavior = "robot", knock = "medium", stunnedMult = 1.4, slamMult = 1.2, waveMult = 0.7, jetMult = 0.85, splashMult = 0.7, poolMult = 0.2,

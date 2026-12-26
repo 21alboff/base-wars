@@ -12,6 +12,18 @@ import attackfilm  # noqa: E402
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
+def porter():
+    """Скелет крысолюда таблицей Luau: { вправо, вверх, вперёд со знаком игры, старшая }."""
+    sys.path.insert(0, os.path.join(attackfilm.ROOT, "tools/hdcloud"))
+    import ast
+    src = open(os.path.join(attackfilm.ROOT, "tools/hdcloud/porter_rig.py"), encoding="utf8").read()
+    tree = ast.parse(src)  # сам файл требует bpy, нужны только таблицы и bones()
+    keep = [n for n in tree.body if isinstance(n, ast.Assign) or isinstance(n, ast.FunctionDef) and n.name == "bones"]
+    space = {}
+    exec(compile(ast.Module(keep, []), "porter_rig", "exec"), space)
+    return "{ %s }" % ", ".join('%s = { %g, %g, %g%s }' % (n, -h[0], h[2], h[1], ', "%s"' % up if up else "") for n, (h, _, up) in space["bones"]().items())
+
+
 def main():
     a = [x for x in sys.argv[1:] if not x.startswith("--")]
     every = sys.argv[sys.argv.index("--every") + 1] if "--every" in sys.argv else "1"
@@ -21,6 +33,7 @@ def main():
     levels = a[3] if len(a) > 3 else "1,2,3,4,5,6,7,8,9,10"
     os.makedirs(out, exist_ok=True)
     code = attackfilm.script("Creep_Wolf", "bossacts.luau").replace("__ONLY__", "{ %s }" % levels).replace("__LANG__", '"%s"' % ("en" if "--en" in sys.argv else "ru")).replace("__ACT__", str("--act" in sys.argv).lower())
+    code = code.replace("__PORTER__", porter())
     f = tempfile.NamedTemporaryFile("w", suffix=".luau", delete=False, encoding="utf8")
     f.write(code)
     f.close()

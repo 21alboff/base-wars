@@ -363,9 +363,10 @@ def golem():
 
 # --- 6. Мостовой тролль: нью-йоркский свинг, ведёт саксофон ------------------------------------------------------------
 def troll():
-    """Такты 1–2 идёт; 3 воткнул дубину и зевнул; 4 чмокнул, сцепил пальцы; 5 хруст, перебор пальцев; 6–7 имя, по ноте на букву;
-    8 закатил глаза и вздохнул; 9 два удара ногой; 10 рёв на третьей доле."""
-    s = Song(160, 40, 96, hall=0.9, seed=6)
+    """Доли от выхода из ворот. 0–12 крысы несут трон; 12 трон встал; 13 и 15 трость стучит, крысы пищат;
+    16 огр встаёт и прыгает, 18 приземлился; 20–36 танец: на 20 и 24 имя, по ноте на букву, на 28 и 32 ответы меди; 36 замах, 38 трость в камеру;
+    43 затакт, с 44 бой."""
+    s = Song(160, 44, 96, hall=0.9, seed=6)
     P = {
         "bass": s.part("bass", 32, level=0.55, room=0.03), "drums": s.part("drums", 32, drums=True, level=0.5, room=0.14),
         "piano": s.part("piano", 0, pan=44, level=0.4, room=0.16), "tenor": s.part("tenor", 66, pan=66, level=1.35, room=0.2, fx="growl"),
@@ -374,26 +375,29 @@ def troll():
     }
     for p in P.values():
         p.loose = 0  # оттяжку расставляет hum ниже
+    P["xylo"] = s.part("xylo", 13, level=0.42, pan=90, room=0.2)
     hum = lambda: s.hum(0.012)
     d = lambda b, k, v: P["drums"].note(b + hum() * 0.6, k, 0.1, v)
 
-    # --- контрабас: шагает четвертями всю тему, в ударах вместе со всеми
-    walk = ["C2", "G1", "Bb1", "B1", "C2", "Eb2", "D2", "Db2",  # выход: тяжело, с полутонами
-            "C2", None, None, None, "C2", None, "Ab1", "G1", "G1", "G1", None, None,
-            "C2", "Eb2", "F2", "Gb2", "G2", "F2", "Eb2", "D2", "Ab1", "C2", "G1", "B1"]
+    # --- контрабас: тяжёлый шаг носильщиков, потом шагает четвертями весь танец
+    walk = ["C2", "G1", "Bb1", "B1", "C2", "Eb2", "D2", "Db2", "C2", "G1", "Ab1", "B1",
+            "C2", None, None, None, "G1", None, None, "B1",
+            "C2", "Eb2", "F2", "Gb2", "G2", "F2", "Eb2", "D2", "F2", "Ab2", "C3", "B2", "Bb2", "A2", "Ab2", "G2"]
     for i, n in enumerate(walk):
         if n:
-            P["bass"].note(i + (0 if i in (8, 16) else hum()), n, 0.86, 116 if i % 4 in (1, 3) else 108)
-    P["bass"].note(sw(7.5), "D2", 0.3, 96)
-    P["bass"].note(sw(23.5), "G2", 0.3, 96)
+            P["bass"].note(i + (0 if i in (12, 16) else hum()), n, 0.86, 116 if i % 4 in (1, 3) else 108)
+    for b, n in ((7.5, "D2"), (11.5, "Db2"), (23.5, "G2"), (31.5, "A2")):
+        P["bass"].note(sw(b), n, 0.3, 96)
 
-    # --- выход: щелчки на 2 и 4, баритон ворчит
-    for b in range(8):
+    # --- такты 1–3: щелчки на 2 и 4, баритон пыхтит за носильщиков
+    for b in range(12):
         if b % 2:
             d(b, SIDE, 78); d(b + 0.01, CLAP, 46); d(b, PED, 70)
-        elif b:
-            d(b, KICK, 58)
-    for b, n, l, v in ((3.5, "G2", 0.35, 88), (4, "Bb2", 0.6, 104), (5.5, "C3", 0.3, 88), (6, "Eb3", 0.45, 104), (6.5, "D3", 0.3, 88), (7, "C3", 0.8, 108)):
+        else:
+            d(b, KICK, 64)
+    grunt = ((3.5, "G2", 0.35, 88), (4, "Bb2", 0.6, 104), (5.5, "C3", 0.3, 88), (6, "Eb3", 0.45, 104), (6.5, "D3", 0.3, 88), (7, "C3", 0.8, 108),
+             (8.5, "C3", 0.3, 90), (9, "Eb3", 0.3, 100), (9.5, "F3", 0.3, 96), (10, "Gb3", 0.6, 110), (11, "G3", 0.7, 114))
+    for b, n, l, v in grunt:
         P["bari"].note(sw(b), n, l, v, scoop=1.2 if l > 0.5 else 0)
 
     def stab(b, tpt, tbn, bari, length=0.32, vel=118, fall=0.0):
@@ -407,35 +411,41 @@ def troll():
     G7 = (("B4", "Eb5", "Ab5"), ("F3", "B3", "Db4"), "G2")
     AB7 = (("Gb4", "C5", "F5"), ("C3", "Gb3", "Bb3"), "Ab2")
 
-    # --- такт 3: дубина в песок, зевок
-    d(9, KICK, 120); d(9, TOMS[3], 112); d(9, CRASH, 60)
-    P["bari"].note(9, "C2", 0.7, 118, fall=3); P["tbn"].note(9, "C2", 0.7, 104, fall=3)
-    P["tenor"].note(10, "G4", 2.1, 104, scoop=7, fall=9, vib=0.5)
-    # --- такт 4: чмок-чмок, сцепил пальцы
-    P["alto"].note(13, "Eb5", 0.14, 98, scoop=2); d(13, SIDE, 80)
-    P["alto"].note(13 + 2 / 3, "Bb4", 0.14, 92, scoop=2); d(13 + 2 / 3, SIDE, 74)
-    for i in range(6):
-        d(14 + i / 3, SNARE, 44 + i * 11)
-    for i, n in enumerate(("G3", "B3", "Db4", "F4", "Ab4", "B4")):
-        P["tenor"].note(14 + i / 3, n, 0.3, 78 + i * 6)
-    # --- такт 5: хруст, хруст-хруст
-    for b, c, v in ((16, G7, 124), (17, G7, 112), (17 + 2 / 3, C7, 122)):
-        stab(b, *c, vel=v, fall=2 if b > 17.5 else 0)
-        d(b, SNARE, v); d(b, KICK, v); d(b, CRASH if b == 16 else SIDE, 96)
-    run = ["C5", "Eb5", "F5", "Gb5", "G5", "Gb5", "F5", "Eb5", "Gb5", "F5", "Eb5", "C5"]  # пальцы: триоли, по одной на палец
-    for i, n in enumerate(run[:7]):
-        P["tenor"].note(18 - 1 / 3 + 2 / 3 + i / 4, n, 0.24, 92 + (i % 4 == 0) * 16)
+    # --- такт 4: трон ударил о песок, трость стучит, крысы пискнули
+    for k, v in ((KICK, 124), (TOMS[3], 118), (CRASH, 84)):
+        d(12, k, v)
+    P["bari"].note(12, "C2", 0.7, 118, fall=3); P["tbn"].note(12, "C2", 0.7, 104, fall=3)
+    for b, c in ((13, G7), (15, C7)):
+        stab(b, *c, length=0.22, vel=116)
+        for k, v in ((SIDE, 124), (KICK, 112), (TOMS[1], 96)):
+            d(b, k, v)
+    for b, n in ((13.5, "Eb6"), (14, "F6"), (14.5, "Gb6"), (15.5, "G6")):
+        P["alto"].note(sw(b), key(n) - 12, 0.14, 92, scoop=2)
+    # --- такт 5: огр встаёт на подушку вместе с тенором, прыжок, удар о песок на 18, крысы подскакивают
+    P["tenor"].note(16, "G3", 0.6, 104, scoop=5)
+    for i, n in enumerate(("G3", "B3", "Db4", "F4", "Ab4")):
+        P["tenor"].note(16 + (i + 1) / 3, n, 0.3, 78 + i * 8)
+    stab(18, *AB7, length=0.5, vel=124)
+    for k, v in ((KICK, 126), (TOMS[3], 122), (TOMS[1], 100), (CRASH, 104)):
+        d(18, k, v)
+    P["bass"].note(18, "Ab1", 0.7, 120)
+    for i in range(5):
+        P["xylo"].note(18 + 1 / 3 + i / 3, 91 - i * 2 + (i % 2) * 5, 0.16, 96 - i * 3)
+    for i in range(3):
+        d(19 + i / 3, SNARE, 70 + i * 18)
+    stab(19, *G7, length=0.3, vel=108)
 
-    # --- такты 6–8: полный свинг
-    for b in range(20, 32):
-        d(b, RIDE, 96 if b % 2 else 82); d(sw(b + 0.5), RIDE, 70 if b % 2 else 0) if b % 2 else None
-        d(b, PED, 84) if b % 2 else d(b, KICK, 70)
+    # --- такты 6–9: танец, полный свинг
+    for b in range(20, 36):
+        d(b, RIDE, 96 if b % 2 else 82)
+        d(b, PED, 84) if b % 2 else d(b, KICK, 78)
         if b % 2:
-            d(b, SNARE, 74)
+            d(sw(b + 0.5), RIDE, 70); d(b, SNARE, 78)
         if b % 4 == 2:
             d(sw(b + 0.5), SNARE, 52)
-    d(20, CRASH, 100); d(20, KICK, 112); d(24, CRASH, 84)
-    comp = {20.5: ("Bb3", "Eb4", "G4"), 22: ("A3", "Eb4", "G4"), 23.5: ("Bb3", "E4", "A4"), 25.5: ("Ab3", "C4", "Eb4"), 27: ("F3", "B3", "Eb4"), 28.5: ("Gb3", "C4", "F4"), 30.5: ("F3", "B3", "Eb4")}
+    d(20, CRASH, 100); d(20, KICK, 112); d(24, CRASH, 84); d(28, CRASH, 96); d(32, CRASH, 84)
+    comp = {20.5: ("Bb3", "Eb4", "G4"), 22: ("A3", "Eb4", "G4"), 23.5: ("Bb3", "E4", "A4"), 25.5: ("Ab3", "C4", "Eb4"), 27: ("F3", "B3", "Eb4"),
+            28.5: ("A3", "Eb4", "G4"), 30: ("A3", "D4", "G4"), 31.5: ("Ab3", "D4", "F4"), 33.5: ("Bb3", "E4", "A4"), 35: ("F3", "B3", "Eb4")}
     for b, ch in comp.items():
         for n in ch:
             P["piano"].note(sw(b) + hum(), n, 0.3, 90)
@@ -454,20 +464,17 @@ def troll():
     for b, c, v in ((sw(22.5), AB7, 88), (sw(26.5), G7, 104), (27, C7, 120)):
         stab(b, *c, length=0.28, vel=v)
     d(27, CRASH, 90)
-    # --- такт 8: фраза и вздох
-    for b, n, l, v in ((28, "Eb4", 0.3, 104), (28.5, "F4", 0.3, 110), (29, "Gb4", 0.3, 108), (29.5, "G4", 0.3, 114)):
-        P["tenor"].note(sw(b), n, l, v)
-        P["alto"].note(sw(b), key(n) + 12, l, v - 20)
-    P["tenor"].note(30, "Bb4", 1.7, 116, scoop=1, fall=12, vib=0.7)
-    # --- такт 9: два удара ногой
-    for b, c in ((33, AB7), (35, G7)):
-        stab(b, *c, length=0.5, vel=124, fall=1.5)
-        for k, v in ((KICK, 126), (TOMS[3], 120), (CRASH, 104), (SNARE, 108)):
+    # второй круг танца: фраза, медь отвечает, каблук на 31 и 35
+    for at, phrase in ((28, ((0, "F5", 0.3), (0.5, "Ab5", 0.3), (1, "C6", 0.9), (2, "Bb5", 0.3), (2.5, "Ab5", 0.3))),
+                       (32, ((0, "Bb5", 0.3), (0.5, "G5", 0.3), (1, "Eb5", 0.6), (1.5, "E5", 0.3), (2, "G5", 0.3), (2.5, "Bb5", 0.3)))):
+        for o4, n, l in phrase:
+            for p, dv in (("tenor", 0), ("alto", -16)):
+                P[p].note(sw(at + o4), key(n) - (12 if p == "tenor" else 0), l, 112 + dv, scoop=2 if l > 0.5 else 0, vib=0.4 if l > 0.8 else 0)
+    for b, c in ((31, AB7), (35, G7)):
+        stab(b, *c, length=0.4, vel=120, fall=1.5)
+        for k, v in ((KICK, 122), (TOMS[3], 110), (SNARE, 100)):
             d(b, k, v)
-        P["bass"].note(b, "Ab1" if b == 33 else "G1", 0.7, 124)
-    for b, n in ((33.5, "C5"), (34, "Eb5"), (34.5, "Gb5")):
-        P["tenor"].note(sw(b), key(n) - 12, 0.3, 108); P["alto"].note(sw(b), n, 0.3, 96)
-    # --- такт 10: разгон и последний аккорд на ударе о песок
+    # --- такт 10: замах, на 38 трость в камеру
     for i in range(8):
         d(36 + i / 4, TOMS[i // 2], 74 + i * 7)
         P["tenor"].note(36 + i / 4, ("G4", "Ab4")[i % 2], 0.24, 88 + i * 4)
@@ -478,6 +485,9 @@ def troll():
     P["bass"].note(38, "C2", 1.7, 124)
     for k, v in ((KICK, 127), (SNARE, 120), (CRASH, 122), (57, 116), (TOMS[3], 118)):
         d(38, k, v)
+    P["bass"].note(43, "G1", 0.4, 104); P["bass"].note(sw(43.5), "B1", 0.4, 104)
+    for i in range(3):
+        d(43 + i / 3, SNARE, 66 + i * 14)
 
     def fight(o):
         blues = "C7 F7 C7 C7 F7 F7 C7 A7 D7 G7 C7 G7".split()

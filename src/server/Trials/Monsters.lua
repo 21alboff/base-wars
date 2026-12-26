@@ -10,7 +10,8 @@
 --   вожак    — пока жив, стая кусает больнее;
 --   кабан    — красная полоса на полу, по ней разбег; шагнул в сторону — кабан оглушён и получает больше урона;
 --   голем    — красный круг, удар о землю; после удара открыт и получает двойной урон;
---   тролль   — лечится, если его не бить; каждый третий удар дубиной по широкой дуге впереди (красный прямоугольник).
+--   король троллей — лечится, если его не бить; каждый третий удар дубиной по широкой дуге впереди (красный прямоугольник);
+--   огр      — приёмы тростью, хватает и кусает того, кто не отходит, издалека бросает трость (Server/OgreFight).
 
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -23,6 +24,7 @@ local Combat = require(Shared:WaitForChild("HeroCombat")).new(Config)
 local Rules = require(Shared:WaitForChild("TrialRules"))
 local TrialBosses = require(Shared:WaitForChild("TrialBosses"))
 local Shapes = require(Shared:WaitForChild("CreepShapes"))
+local OgreFight = require(script.Parent.Parent:WaitForChild("OgreFight"))
 local Minds = { minotaur = require(script.Parent:WaitForChild("Minotaur")), robot = require(script.Parent:WaitForChild("Robot")), city = require(script.Parent:WaitForChild("City")) } -- боссы, которые думают сами: свой модуль на облик
 
 local Monsters = {}
@@ -159,6 +161,9 @@ local function dress(model, spec, try)
 	end
 	decor(true)
 	model:SetAttribute("Top", (Shapes[name].center[2] + Shapes[name].size[2] / 2) * spec.scale)
+	if spec.look == "ogre" then
+		HDModels.ogreCane(hd, body, spec.scale)
+	end
 	hd.Parent = model
 end
 
@@ -288,7 +293,7 @@ local function buildGiant(spec, position, asleep)
 	local model = Instance.new("Model")
 	model.Name = spec.name
 	local golem = spec.look == "golem"
-	local skin = golem and Color3.fromRGB(120, 118, 112) or Color3.fromRGB(88, 112, 70)
+	local skin = golem and Color3.fromRGB(120, 118, 112) or spec.look == "ogre" and Color3.fromRGB(92, 38, 88) or Color3.fromRGB(88, 112, 70)
 	local mat = golem and Enum.Material.Slate or Enum.Material.Fabric
 	local legLen = golem and 3.2 or 3.0
 	local torso = golem and Vector3.new(5, 4.4, 3.2) or Vector3.new(4, 4, 2.6)
@@ -442,6 +447,7 @@ end
 ------------------------------------------------------------------
 -- Появление и урон
 ------------------------------------------------------------------
+local ogreFight -- объявлена ниже, у поведения
 -- kind: ключ TrialRules.Monsters, position: точка на полу, floorY: высота пола зала,
 -- folder: куда положить модель, pack: список всех существ этого боя (для воя вожака),
 -- flank: сдвиг по кругу вокруг героя в радианах — стая заходит с разных сторон.
@@ -504,10 +510,16 @@ function Monsters.spawn(kind, position, floorY, folder, pack, flank, hp, wakeOrd
 		attacks = 0,
 		dead = false,
 	}
+	if spec.look == "ogre" then
+		m.ogre = ogreFight(m)
+	end
 	m.stand = floorY + model:GetAttribute("RootHeight")
 	holdUp(m)
 	hum.Died:Connect(function()
 		m.dead = true
+		if m.ogre then
+			m.ogre:stop()
+		end
 		clearTelegraph(m)
 		if Minds[spec.look] and Minds[spec.look].clear then
 			Minds[spec.look].clear(m)
@@ -541,6 +553,9 @@ function Monsters.wake(m)
 	end)
 	m.nextAttack = os.clock() + 1.2
 	m.lastHurt = os.clock()
+	if m.ogre then
+		m.ogre:reset(os.clock())
+	end
 end
 
 -- Спящая фигура в клетке за аркой: голем сидит, свесив голову, волк лежит на брюхе. Только картинка: без Humanoid
@@ -609,13 +624,14 @@ function Monsters.sleeper(kind, at, folder)
 	return model
 end
 
--- Огр-оружейник за прилавком: тело мостового тролля, поверх кожаный фартук и перевязь. Дышит и поднимает голову
+local SELLER = table.clone(Rules.Monsters.TrollKing) -- без короны: её носит только сам король (decorate)
+-- Огр-оружейник за прилавком: тело прежнего мостового тролля, поверх кожаный фартук и перевязь. Дышит и поднимает голову
 -- у клиента (ArenaHub).
 function Monsters.seller(at, folder)
 	local model = Instance.new("Model")
 	model.Name = "OgreSeller"
 	model.Parent = folder
-	fillSleeper(model, Rules.Monsters.Troll, at, 1, true)
+	fillSleeper(model, SELLER, at, 1, true)
 	return model
 end
 
@@ -657,6 +673,9 @@ function Monsters.damage(m, amount, dir, knockKind, sprint, who)
 	m.lastHurt = now
 	m.hum:TakeDamage(amount)
 	show(m, "HurtAt", workspace:GetServerTimeNow())
+	if m.ogre then
+		m.ogre:struck(now, who)
+	end
 
 	-- Тычок: на миг скорость задаёт удар. Разбег кабана и замах великана тычок не сбивает.
 	local side, up = Combat.knockSpeed(knockKind, sprint, spec.weight, false)
@@ -667,7 +686,7 @@ function Monsters.damage(m, amount, dir, knockKind, sprint, who)
 			m.steadyUntil = now + GROUP_STEADY
 		end
 	end
-	if (side > 0.5 or up > 0.5) and not m.dashUntil and not (m.windupUntil and spec.weight >= 0.7) then
+	if (side > 0.5 or up > 0.5) and not m.dashUntil and not (m.windupUntil and spec.weight >= 0.7) and not (m.ogre and m.ogre:busy()) then
 		m.stunUntil = math.max(m.stunUntil, now + Config.Hero.knock.duration)
 		stopWindup(m)
 		clearTelegraph(m)
@@ -705,6 +724,9 @@ function Monsters.enrage(m)
 end
 
 function Monsters.destroy(m)
+	if m.ogre then
+		m.ogre:stop()
+	end
 	clearTelegraph(m)
 	if Minds[m.spec.look] and Minds[m.spec.look].clear then
 		Minds[m.spec.look].clear(m)
@@ -732,10 +754,11 @@ end
 local shoved = setmetatable({}, { __mode = "k" }) -- [корень героя] = до какого времени его несёт от удара
 local SHOVED = Config.Hero.knock.duration + 0.3 -- отброс и запас на пинг: толчок живёт на клиенте
 -- from — откуда пришёл удар: от этого места героя отбросит. Без него — от самого существа
-local function hitHero(m, hero, damage, api, from)
+local function hitHero(m, hero, damage, api, from, knock)
+	knock = knock or m.spec.knock
 	local result = api.damageHero(hero.player, math.max(1, math.floor(damage + 0.5)), m.model, from or m.root.Position, {
-		kind = m.spec.knock == "strong" and "heavy" or "light",
-		knock = m.spec.knock,
+		kind = (knock == "strong" or knock == "huge") and "heavy" or "light",
+		knock = knock,
 	})
 	local landed = result == "hit" or result == "blocked"
 	if landed then -- увернулся или неуязвим: его не толкнуло
@@ -774,7 +797,7 @@ local function inside(m, goal, near)
 end
 
 -- Остальные раньше заходили прямо в героя и стояли в нём. Теперь держат расстояние: оно меньше дальности удара
-local ROOM = { golem = 3.6, troll = 2.6 }
+local ROOM = { golem = 3.6, troll = 2.6, ogre = 5 }
 local BACK_STEP = 0.6 -- пятится медленнее, чем идёт
 local rng = Random.new()
 local function approach(m, hero, away, dist)
@@ -1143,6 +1166,40 @@ local function finishAttack(m, now, hero, heroes, api)
 	end
 end
 
+-- Бой огра (Server/OgreFight): чем он на Арене отличается от лагеря
+function ogreFight(m)
+	return OgreFight.new({
+		model = m.model, root = m.root, hum = m.hum,
+		hit = function(h, mult, extra)
+			return hitHero(m, h, m.spec.damage * mult, m.api, extra.from, extra.knock)
+		end,
+		mark = function(at, radius)
+			telegraphPart(m, Vector3.new(0.2, radius * 2, radius * 2),
+				CFrame.new(at.X, m.floorY + 0.15, at.Z) * CFrame.Angles(0, 0, math.rad(90)), Enum.PartType.Cylinder)
+		end,
+		take = function()
+			local circle = m.telegraph
+			m.telegraph = nil
+			return circle
+		end,
+		unmark = function()
+			clearTelegraph(m)
+		end,
+		warn = function(on)
+			m.head.Color = on and Color3.fromRGB(200, 60, 50) or m.headColor
+		end,
+		onGround = function(root)
+			return math.abs(root.Position.Y - m.root.Position.Y) < 10
+		end,
+		say = function(at, label)
+			m.api.broadcast(m.model, at, label)
+		end,
+		rage = function()
+			return m.spec.cooldown / Rules.Monsters[m.kind].cooldown -- против группы бьёт чаще (Monsters.scale)
+		end,
+	}, os.clock())
+end
+
 -- За кем идёт существо: ближний герой. Уже выбранного меняет, только когда другой заметно ближе, иначе вертелось бы
 -- между двумя. Начатый удар цель не меняет. Стая расходится: номер волка сдвигает, кого он берёт первым.
 local KEEP_TARGET = 7
@@ -1252,7 +1309,18 @@ function Monsters.think(m, now, heroes, api)
 	if not hero then
 		m.hum:MoveTo(pos)
 		stopWindup(m)
+		if m.ogre then
+			m.ogre:stop()
+		end
 		clearTelegraph(m)
+		return
+	end
+	if m.ogre then
+		m.api = api
+		if not m.ogre:step(now, heroes, { player = hero.player, root = hero.root }) then
+			local off = flat(pos - hero.root.Position)
+			approach(m, hero, off.Magnitude > 0.1 and off.Unit or Vector3.xAxis, off.Magnitude)
+		end
 		return
 	end
 

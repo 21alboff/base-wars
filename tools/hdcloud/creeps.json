@@ -6,6 +6,9 @@
   {"name": "Creep_Boar"},
   {"name": "Creep_Golem"},
   {"name": "Creep_ForestGolem"},
-  {"name": "Creep_Troll"}
+  {"name": "Creep_Troll"},
+  {"name": "Creep_Ogre"},
+  {"name": "Creep_OgreSit"},
+  {"name": "Creep_OgreCane"}
  ]
 }

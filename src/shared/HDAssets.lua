@@ -551,4 +551,9 @@ return {
 	["Weapon_Staff_Facet"] = { id = 110720720116315 },
 	["Weapon_Staff_Gem"] = { id = 87102567504844 },
 	["Creep_ForestGolem"] = { id = 122341845936684 },
+	["Boss_Porter"] = { id = 131899058797702 },
+	["Creep_Ogre"] = { id = 106058849876568 },
+	["Creep_OgreCane"] = { id = 104798731787132 },
+	["Creep_OgreSit"] = { id = 133747196155810 },
+	["Boss_Throne"] = { id = 115262136515785 },
 }

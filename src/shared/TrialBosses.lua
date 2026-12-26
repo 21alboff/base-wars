@@ -55,7 +55,9 @@ score(2, "BossPair", 126, 6, 16, 24, {}, 26, 28) -- танго
 score(3, "BossBoar", 168, 8, 20, 32, {}, 36, 40) -- рок-н-ролл
 score(4, "BossPack", 110, 6, 16, 24, {}, 26, 28) -- северные барабаны и хор
 score(5, "BossGolem", 80, 4, 12, 18, { 19 }, 20, 22) -- тяжёлый металл
-score(6, "BossTroll", 160, 8, 20, 32, { 33, 35 }, 38, 40) -- нью-йоркский джаз
+score(6, "BossTroll", 160, 12, 20, 36, {}, 38, 44) -- нью-йоркский джаз: выносят на троне, танец, трость в камеру (ThroneShow)
+TrialBosses.Own[6].gate = { 5.0, 6.15 } -- носилки длинные: створки открыты до того, как крысы побежали
+TrialBosses.Own[6].throne = true
 score(7, "BossRobot", 120, 8, 16, 24, {}, 26, 28) -- заводная ярмарка: шарманка, туба и лязг железа
 score(8, "BossMaze", 120, 6, 16, 24, {}, 26, 28) -- минотавр: греческий танец
 score(9, "BossCity", 90, 11, 17, 22, {}, 24, 28) -- ходячий город: марш шагов, часы на башне, орган
@@ -84,7 +86,7 @@ TrialBosses.Titles = {
 	"Живой таран",
 	"За ним идёт вся стая",
 	"Спал под камнями сто лет",
-	"Хозяин старого моста",
+	"Щёголь со старого моста",
 	"Четыре руки и ни одной доброй",
 	"Хозяин лабиринта",
 	"Под его куполом живёт целый город",
@@ -101,7 +103,7 @@ TrialBosses.English = {
 	{ "Boar", "A living battering ram" },
 	{ "Pack Leader", "The whole pack follows" },
 	{ "Stone Golem", "Slept under the rocks for a century" },
-	{ "Bridge Troll", "Master of the old bridge" },
+	{ "Steve", "Dandy of the old bridge" },
 	{ "Steam Bruiser", "Four arms, none of them kind" },
 	{ "Minotaur", "Master of the Labyrinth" },
 	{ "Walking City", "A whole town lives under its dome" },
@@ -121,6 +123,7 @@ TrialBosses.Voice = {
 	boar = { "BossGrowl", 1.05 },
 	golem = { "BossRoar", 0.7 },
 	troll = { "BossRoar", 0.9 },
+	ogre = { "BossRoar", 0.8 },
 	minotaur = { "BossRoar", 0.6 },
 	robot = { "BossRoar", 1.15 },
 	city = { "BossRoar", 0.5 },
@@ -175,7 +178,7 @@ function TrialBosses.walk(rig, a)
 end
 
 function TrialBosses.isGiant(look)
-	return look == "golem" or look == "troll" or CLIPS[look] ~= nil
+	return look == "golem" or look == "troll" or look == "ogre" or CLIPS[look] ~= nil
 end
 
 ------------------------------------------------------------------
@@ -195,6 +198,9 @@ local JOINTS = {
 	troll = { Head = { "Body", 0, 2, -0.5 }, ArmL = { "Body", -2.6, 1.5, 0 }, ArmR = { "Body", 2.6, 1.5, 0 },
 		LegL = { "Body", -1, -1.8, 0 }, LegR = { "Body", 1, -1.8, 0 } },
 }
+-- огр: точки костей из tools/hdcloud/ogre_rig.py; трость держится за правую руку
+JOINTS.ogre = { Head = { "Body", 0, 2.3, -1.1 }, ArmL = { "Body", -2.8, 2.4, 0.6 }, ArmR = { "Body", 2.8, 2.4, 0.6 },
+	LegL = { "Body", -1.75, -2.9, 0.5 }, LegR = { "Body", 1.75, -2.9, 0.5 } }
 -- звери: те же точки, что в BeastPose и BEASTS (tools/hdcloud/creep_sculpt.py), WOLF (wolf_rig.py) и BOAR (boar_rig.py)
 JOINTS.wolf.Head = { "Body", 0, 0.56, -1.65 }
 JOINTS.boar.Head = { "Body", 0, 0.08, -1.80 }
@@ -212,7 +218,7 @@ end
 TrialBosses.ATTACH = {
 	EyeL = "Head", EyeR = "Head", Nose = "Head", Snout = "Head", TuskL = "Head", TuskR = "Head", Crown = "Head",
 	LidL = "Head", LidR = "Head",
-	Club = "ArmR",
+	Club = "ArmR", Cane = "ArmR",
 }
 
 -- { [сустав] = { к чему крепится, точка в осях туловища } }
@@ -229,7 +235,7 @@ function TrialBosses.model(spec)
 	if CLIPS[spec.look] then
 		return CLIPS[spec.look].model
 	end
-	return ({ boar = "Creep_Boar", golem = "Creep_Golem", troll = "Creep_Troll" })[spec.look]
+	return ({ boar = "Creep_Boar", golem = "Creep_Golem", troll = "Creep_Troll", ogre = "Creep_Ogre" })[spec.look]
 		or spec.leader and "Creep_WolfLeader" or "Creep_Wolf"
 end
 
@@ -253,6 +259,7 @@ local WINDOWS = {
 	wolf = { body = { 0, 0.65 }, arm = { 0, 1 }, head = { 0.35, 0.95 } },
 }
 WINDOWS.boar = WINDOWS.wolf
+SLEEP.ogre, WINDOWS.ogre = SLEEP.troll, WINDOWS.troll
 TrialBosses.EYES_AT = 0.9 -- глаза голема загораются в этот момент пробуждения
 
 local rad, sin, cos = math.rad, math.sin, math.cos
@@ -421,7 +428,7 @@ function TrialBosses.rig(model, still)
 		if p:IsA("BasePart") and p ~= root and p.Transparency < 1 then
 			table.insert(rig.parts, p)
 			table.insert(rig.rel, toBody * p.CFrame)
-			table.insert(rig.joint, p.Parent == model and (rig.joints[p.Name] and p.Name or TrialBosses.ATTACH[p.Name]) or "Body")
+			table.insert(rig.joint, (p.Parent == model or p.Name == "Cane") and (rig.joints[p.Name] and p.Name or TrialBosses.ATTACH[p.Name]) or "Body")
 		end
 	end
 	return rig

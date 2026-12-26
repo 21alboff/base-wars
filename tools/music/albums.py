@@ -19,7 +19,9 @@ def main(folder, send):
     memory = os.path.join(HERE, "albums.json")
     known = json.load(open(memory)) if os.path.exists(memory) else {}
     names, lines = list(NAMES), []
-    for i, pair in enumerate([names[i:i + 2] for i in range(0, 10, 2)] + [[n] for n in names[10:]]):  # новые боссы — по одной теме в файле
+    pairs = [names[i:i + 2] for i in range(0, 10, 2)]
+    pairs[2:3] = [["golem"], ["troll"]]  # джаз переписан под выход на троне и лежит отдельно
+    for i, pair in enumerate(pairs + [[n] for n in names[10:]]):  # новые боссы — по одной теме в файле
         parts, at = [], 0.0
         for name in pair:
             raw = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", os.path.join(folder, name + ".ogg"), "-f", "s16le", "-ar", str(SR), "-ac", "2", "-"], capture_output=True, check=True).stdout
@@ -33,12 +35,14 @@ def main(folder, send):
         pcm = np.concatenate(parts[:-1])
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "s16le", "-ar", str(SR), "-ac", "2", "-i", "-", "-c:a", "libvorbis", "-q:a", "6", out], input=pcm.tobytes(), check=True)
         mark = hashlib.sha1(pcm.tobytes()).hexdigest()
+        if pair == ["golem"]:
+            known.setdefault(mark, 81254437672414)  # первая половина прежнего файла, вторая (старый джаз) больше не играет
         if send and mark not in known:
             from upload_music import upload
             known[mark], state = upload(out, "BossMusic" + "And".join(p.title() for p in pair))
             json.dump(known, open(memory, "w"), indent=1)
             print(out, known[mark], state)
-        for line in lines[-2:]:
+        for line in lines[-len(pair):]:
             line[1] = known.get(mark, 0)
     for name, asset, at, fight, lo, hi in lines:
         print("\t%s = theme(%d, %.3f, %.3f, %.3f, %.3f)," % (name, asset, at, fight, lo, hi))

@@ -7,8 +7,8 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "preview"))
 import creeps  # noqa: E402
 
-bad = len(creeps.ORDER) < 5  # волк, вожак, кабан, голем, тролль
-for look in creeps.ORDER:
+bad = len(creeps.ORDER) < 5  # волк, вожак, кабан, голем, тролль; огр — ниже
+for look in creeps.ORDER + ["Creep_Ogre"]:
     path = creeps.bundle(look, "tests/latecreeps.luau")
     r = subprocess.run([creeps.LUAU, path], capture_output=True, text=True)
     os.remove(path)

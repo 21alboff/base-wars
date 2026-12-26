@@ -8,6 +8,9 @@ local Config = require("Config")
 
 local KIND = ({ Creep_Wolf = "Wolf", Creep_WolfLeader = "WolfLeader", Creep_Boar = "Boar", Creep_ForestGolem = "Golem", Creep_Troll = "Troll" })[LOOK]
 local spec = Config.Creeps[KIND]
+if KIND == "Troll" then
+	spec.look = nil -- в лагерях его сменил огр (tests/ogre.py), тролль остался королём Арены
+end
 
 -- заготовка, как её отдаёт загрузчик: другой масштаб, центр в стороне, кости повёрнуты как попало
 local store = Instance.new("Folder")

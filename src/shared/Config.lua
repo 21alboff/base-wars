@@ -274,7 +274,7 @@ Config.Hero = {
 	dodge = { time = 0.35, speed = 45, cooldown = 1.5, invuln = 0.25 },
 	block = { reduce = 0.6, knockReduce = 0.7, speedMult = 0.4, frontCos = 0.34, breakStun = 0.5 },
 	-- Тычок: { скорость вбок, скорость вверх } в стадах в секунду, действует duration секунд
-	knock = { weak = { 10, 4 }, medium = { 18, 8 }, strong = { 32, 14 }, duration = 0.18, immunity = 0.6 },
+	knock = { weak = { 10, 4 }, medium = { 18, 8 }, strong = { 32, 14 }, huge = { 58, 22 }, duration = 0.18, immunity = 0.6 },
 	hitImmunity = 0.3, -- после попадания цель столько не получает урон от того же бойца (меньше самого быстрого взмаха: 0,45×0,85)
 	hitStop = { light = 0.06, heavy = 0.12 },
 	pvpDamage = false, -- «Главнокомандующий»: чужого героя можно только толкнуть, урона нет
@@ -486,14 +486,11 @@ Config.Creeps = {
 	Golem = { name = "Каменный голем", hp = 700, damage = 20, cooldown = 4.5, windup = 1.1, range = 7, speed = 9, weight = 0.9, scale = 1,
 		behavior = "slam", radius = 9, exposed = 2.5, exposedMult = 2, knock = "medium", poise = true, stoneSkin = 0.5,
 		throw = { range = 8, radius = 4.5, windup = 1.3, damage = 12, cooldown = 6 } },
-	-- sweep — каждый 3-й удар размах дубиной: широкая полоса перед собой (прямоугольник 2R×R): уйдите за спину. enrage — ниже 35% здоровья бьёт чаще.
-	-- regen — лечится на 2,5% в секунду, если 3 с не получал урона: бейте без перерыва.
-	Troll = { name = "Мостовой тролль", hp = 1200, damage = 16, cooldown = 2.4, windup = 0.9, range = 7, speed = 13, weight = 0.7, scale = 1,
+	-- Стив, огр-щёголь (решение ilias 25.12.2026, раньше на этом месте был мостовой тролль): приёмы в Shared/OgreRules, их урон — доли damage.
+	-- enrage — ниже 35% здоровья бьёт чаще. regen — лечится на 2,5% в секунду, если 3 с не получал урона: бейте без перерыва.
+	Troll = { name = "Стив", look = "ogre", hp = 1200, damage = 16, cooldown = 2.4, windup = 0.9, range = 7, speed = 13, weight = 0.7, scale = 1,
 		behavior = "melee", knock = "medium", regen = 0.025, regenDelay = 3, poise = true,
-		sweep = { every = 3, radius = 10, windup = 1.2, mult = 1.6 },
-		enrage = { below = 0.35, cooldown = 0.65 },
-		-- кто отходит от тролля дальше 9 (увернулся от размаха или убегает, чтобы он отрос), в того летит бревно
-		throw = { range = 9, radius = 4, windup = 1.3, damage = 14, cooldown = 7 } },
+		enrage = { below = 0.35, cooldown = 0.65 } },
 	howlMult = 1.3, -- пока вожак жив, стая бьёт сильнее
 	aggro = 22, -- герой ближе этого к центру кэмпа будит кэмп
 	leash = 45, -- дальше этого от центра кэмп бросает погоню, возвращается и лечится
@@ -529,13 +526,13 @@ Config.Creeps = {
 			hazards = { orbs = { count = 2, size = 4.5, warn = 1.5, inner = 5, orbit = 13, speed = 0.9, breathe = 0.5, damage = 16, hitCooldown = 1.2 } } },
 		[4] = { name = "Голем и кабаны", rec = 5, hpMult = 1.2, dmgMult = 1.2, xp = 140, gold = 30, shards = 2, respawnTurns = 1, color = { 245, 160, 70 },
 			hazards = { void = { every = 7, first = 3, count = 2, radius = 4.5, windup = 1.6, grace = 0.25, life = 6, damage = 11, tick = 0.6 } } },
-		[5] = { name = "Мостовой тролль", rec = 7, hpMult = 1.4, dmgMult = 1.35, xp = 190, gold = 40, shards = 3, respawnTurns = 2, color = { 240, 110, 80 },
+		[5] = { name = "Стив", rec = 7, hpMult = 1.4, dmgMult = 1.35, xp = 190, gold = 40, shards = 3, respawnTurns = 2, color = { 240, 110, 80 },
 			hazards = {
 				orbs = { count = 2, size = 4.5, warn = 1.5, inner = 4, orbit = 14, speed = 1.0, breathe = 0.6, damage = 16, hitCooldown = 1.2 },
 				void = { every = 9, first = 5, count = 1, radius = 4.5, windup = 1.6, grace = 0.25, life = 6, damage = 12, tick = 0.6 },
 			} },
-		[6] = { name = "Логово тролля", rec = 8, hpMult = 1.7, dmgMult = 1.5, xp = 250, gold = 52, shards = 4, respawnTurns = 2, color = { 220, 70, 200 },
-			-- рёв тролля логова: большой круг, кто внутри — урон и оглушение, а стая подлечивается. Выбегите из круга
+		[6] = { name = "Логово Стива", rec = 8, hpMult = 1.7, dmgMult = 1.5, xp = 250, gold = 52, shards = 4, respawnTurns = 2, color = { 220, 70, 200 },
+			-- хохот огра логова: большой круг, кто внутри — урон и оглушение, а стая подлечивается. Выбегите из круга
 			-- или сначала убейте волков.
 			roar = { every = 14, first = 6, windup = 1.6, radius = 14, damage = 6, stun = 1.5, healPack = 0.25 },
 			hazards = {
