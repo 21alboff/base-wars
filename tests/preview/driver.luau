@@ -5131,7 +5131,9 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			local night = Bosses.timing(true, 2).rumble[1]
 			check("ночь только у могильщика и только после глашатая", (require("LightDirector").current() == "ArenaNight") == (second > night + 0.05))
 			local lights = workspace.TrialBossFX:FindFirstChild("GraveLights", true)
-			check("на выходе у могильщика фонарь", second < 11 or second > Bosses.timing(true, 2).length or lights ~= nil)
+			local boss = beasts()[1]
+			local plain = not (boss and boss:FindFirstChild("HD")) -- запуск без «h»: подробной модели нет, фонаря тоже
+			check("на выходе у могильщика фонарь", plain or second < 11 or second > Bosses.timing(true, 2).length or lights ~= nil)
 			check("лёгкая графика не гасит фонарь", not lights or lights:FindFirstChildWhichIsA("PointLight", true):GetAttribute("KeepInLite"))
 		elseif short == "" then
 			check("днём на арене светло", require("LightDirector").current() == "Arena")
