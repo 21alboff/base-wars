@@ -766,8 +766,13 @@ function Skills.pickCard(player, id)
 	return true
 end
 
--- [игрок] = номер матча, в котором взята первая способность (сам или игра за него); nil — выбрана в лобби
+-- [игрок] = номер матча, в котором взята первая способность (сам или игра за него); nil — вне матча
 local firstMatch = setmetatable({}, { __mode = "k" })
+local function noteFirst(player, slot)
+	if slot == "Q" then
+		firstMatch[player] = player:GetAttribute("MatchSide") and player:GetAttribute("MatchId") or nil
+	end
+end
 
 function Skills.pick(player, slot, variant)
 	if slot ~= "Q" and slot ~= "W" and slot ~= "E" then
@@ -784,9 +789,7 @@ function Skills.pick(player, slot, variant)
 		return
 	end
 	player:SetAttribute("Skill_" .. slot, variant)
-	if slot == "Q" then
-		firstMatch[player] = player:GetAttribute("MatchSide") and player:GetAttribute("MatchId") or nil
-	end
+	noteFirst(player, slot)
 	Skills.offerCards(player)
 end
 
@@ -889,6 +892,7 @@ function Skills.use(player, slot, aim)
 	end
 	if not chosen then
 		player:SetAttribute("Skill_" .. slot, "A") -- на время применения; закрепится, только если оно удалось
+		noteFirst(player, slot)
 	end
 	-- прицел: точка рядом с героем и без NaN/бесконечности (NaN проходит любое сравнение «больше»)
 	local finite = typeof(aim) == "Vector3" and aim.X == aim.X and aim.Y == aim.Y and aim.Z == aim.Z
@@ -1038,12 +1042,12 @@ function Skills.onCreepKilled(killer, model, position)
 	end
 end
 
--- Начало матча: всё с чистого листа. keepFirst — первая способность (Q), выбранная в лобби, остаётся:
--- игрок уже выбрал её и потренировался, второй раз окно выбора в матче не всплывает.
--- Взятая в прошлом матче («Ещё раз» на том же сервере) не переносится: выбор живёт до конца матча.
+-- Начало и конец матча: всё с чистого листа. keepFirst — первая способность (Q), взятая в этом же матче, остаётся: выбор
+-- живёт до конца матча. Из лобби и прошлого матча она не переносится: окна выбора там нет, а нажатие Q в лобби или на
+-- Арене молча закрепляло первый вариант, и окно в матче уже не открывалось. Поэтому её нет и в описании комнаты (Modes).
 function Skills.reset(player, keepFirst)
 	state[player] = nil
-	keepFirst = keepFirst and (firstMatch[player] == nil or firstMatch[player] == player:GetAttribute("MatchId"))
+	keepFirst = keepFirst and firstMatch[player] ~= nil and firstMatch[player] == player:GetAttribute("MatchId")
 	for _, slot in ipairs({ "Q", "W", "E" }) do
 		if not (keepFirst and slot == "Q") then
 			player:SetAttribute("Skill_" .. slot, nil)

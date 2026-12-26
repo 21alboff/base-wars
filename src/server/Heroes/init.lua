@@ -921,7 +921,7 @@ ClassEvent.OnServerEvent:Connect(function(player, class)
 			return
 		end
 		if class == player:GetAttribute("HeroClass") then
-			player:SetAttribute("ClassOpen", nil) -- оставил свой класс: способность из лобби сохраняется
+			player:SetAttribute("ClassOpen", nil) -- оставил свой класс
 			startSkillClock(player)
 			return
 		end
@@ -1630,7 +1630,7 @@ local function resetHero(p)
 	p:SetAttribute("Shards", 0)
 	p:SetAttribute("XP", 0)
 	p:SetAttribute("HeroLevel", 1)
-	Skills.reset(p, true) -- выбор первой способности из лобби переносится в матч
+	Skills.reset(p, true) -- первая способность, взятая в этом матче, остаётся
 	p:SetAttribute("SkillPickUntil", nil)
 	p:SetAttribute("ClassOpen", nil) -- окно класса открывает только фаза выбора (Heroes.openClassPick)
 	p:SetAttribute("Upgrades", nil)
