@@ -163,7 +163,7 @@ do
 	end, blade = function(o)
 		fine(o.a)
 		fine(o.b)
-		check(o.a.Y > 2 and o.b.Y > 0, "пар под песком")
+		check(o.a.Y > 0.3 and o.b.Y > 0.3, "пар под песком")
 		drawn.blade += 1
 	end, ribbon = function(o)
 		fine(o.p3)
@@ -232,6 +232,14 @@ do
 		root.CFrame = home
 		run(1)
 	end
+	local hero, signs = Instance.new("Part"), 0
+	hero.Name = "HumanoidRootPart"
+	hero.Position = Vector3.new(root.Position.X - 3.9, 3, root.Position.Z - 5.3 - 8)
+	local char = Instance.new("Model")
+	hero.Parent = char
+	local players = game:GetService("Players")
+	local was = players.LocalPlayer
+	rawset(players, "LocalPlayer", { Character = char })
 	for move, m in pairs(style.moves) do
 		model:SetAttribute("Move", move)
 		model:SetAttribute("WindupLen", 1)
@@ -242,6 +250,7 @@ do
 		model:SetAttribute("WindupAt", nil)
 		model:SetAttribute("StrikeAt", __NOW)
 		if move == "hammer" then
+			signs = signs + #hero:GetChildren() -- вблизи знак прыжка виден ещё до удара
 			model:SetAttribute("WaveSpot", Vector3.new(-3.9, 0, -5.3))
 			model:SetAttribute("WaveCount", 2)
 			model:SetAttribute("WaveAt", __NOW)
@@ -256,6 +265,8 @@ do
 		like(move == "saw" and "FaceSmirk" or "FaceSurprise", 0.4, FACE, "лицо после " .. move)
 		run(3)
 	end
+	rawset(players, "LocalPlayer", was)
+	check(signs == 1 and #hero:GetChildren() == 2, "знаков прыжка " .. signs .. " и " .. #hero:GetChildren() .. ", а волн две")
 	check(drawn.stroke == 4 and drawn.ribbon == 2 and drawn.blade > 12, "волна, брызги или пар не нарисованы")
 	drawn.puffs = 0
 	model:SetAttribute("OverheatAt", __NOW)

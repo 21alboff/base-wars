@@ -1,7 +1,7 @@
 -- Полный бой робота шагами по 0,1 с. Собирает и запускает tests/robotfight.py
 local Robot, R = require("Robot"), require("RobotRules")
 local SPEC = { damage = 26, cooldown = 1.5, speed = 9, slamMult = 1.2, waveMult = 0.7, jetMult = 0.85, splashMult = 0.7, poolMult = 0.2,
-	windups = { saw = 0.92, steam = 0.92, hammer = 1.29, ladle = 1.13 } }
+	windups = { saw = 1.5, steam = 1.65, hammer = 1.3, ladle = 1.13 } }
 local LEASH, STEP = 45, 0.1
 local MOVES = { "saw", "steam", "hammer", "ladle" }
 
@@ -15,6 +15,28 @@ end
 check(R.inSaw(0, -10) and R.inSaw(9, -4) and not R.inSaw(0, 6) and not R.inSaw(-10, 0) and not R.inSaw(0, -15), "форма пилы")
 check(R.inJet(12, -14, 0, 0.1) and not R.inJet(-8, -14, 0, 0.1) and R.inJet(-8, -14, 0.8, 1.1) and not R.inJet(0, 12, 0, 1.1), "форма струи")
 check(R.onWave(R.wave(0.5), 0, 0.45, 0.55) and not R.onWave(R.wave(0.5), 2, 0.45, 0.55) and not R.onWave(R.wave(0.5) + 5, 0, 0.45, 0.55), "форма волны")
+check(math.abs(R.waveIn(R.wave(0.5), 0.2) - 0.3) < 1e-6 and R.waveIn(R.wave(0.5), -0.2) > 0.6 and not R.waveIn(R.wave(0.5), 0.6) and not R.waveIn(4, 0) and not R.waveIn(40, 0), "когда придёт волна")
+
+-- От пилы и пара можно уйти шагом: реакция 0,65 с, задержка 0,12, запас 0,1
+for move, inside in pairs({ saw = R.inSaw, steam = function(x, z)
+	return R.inJet(x, z, 0, R.JET_TIME)
+end }) do
+	local reach, stuck, all = 16 * (SPEC.windups[move] - 0.87), 0, 0
+	for x = -24, 24 do
+		for z = -24, 24 do
+			if inside(x, z) and x * x + z * z > 25 then
+				all += 1
+				local out = false
+				for a = 0, 355, 5 do
+					out = out or not inside(x + math.cos(math.rad(a)) * reach, z + math.sin(math.rad(a)) * reach)
+				end
+				stuck += out and 0 or 1
+			end
+		end
+	end
+	print(string.format("%s: мест без выхода %d из %d", move, stuck, all))
+	check(stuck <= all * 0.02, "шагом не уйти: " .. move)
+end
 for _, dist in ipairs({ 4, 12, 18, 30, 60 }) do
 	local last
 	for n = 1, 40 do

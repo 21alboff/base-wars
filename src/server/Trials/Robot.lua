@@ -10,7 +10,8 @@ local Robot = {}
 
 local ROOM = 8 -- ближе к герою не подходит: сам широкий
 local ROAR = 2 -- клип ярости
-local FURY_WINDUP, FURY_REST = 0.8, 0.65 -- в ярости замах и пауза короче
+local FURY_REST = 0.65 -- в ярости паузы между приёмами короче
+local FURY_WINDUP = { ladle = 0.8 } -- и ковш быстрее. От пилы, пара и молота с коротким замахом шагом не уйти (отчёт dot 308)
 local AFTER = { saw = 0.9, steam = R.JET_TIME + 0.4, hammer = 0.95, ladle = 1.1 } -- столько после удара доигрывает движение
 local RED, LAVA = Color3.fromRGB(230, 50, 40), Color3.fromRGB(255, 104, 20)
 
@@ -94,7 +95,7 @@ local function start(m, now, dir, dist, move, tools)
 			end
 		end
 	end
-	tools.windup(m, now, move, spec.windups[move] * (m.fury and FURY_WINDUP or 1))
+	tools.windup(m, now, move, spec.windups[move] * (m.fury and FURY_WINDUP[move] or 1))
 end
 
 local function finish(m, now, heroes, api, tools)
