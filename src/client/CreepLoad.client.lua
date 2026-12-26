@@ -13,6 +13,7 @@ local TrialBosses = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChil
 local GRACE = 0.3 -- столько ждём, прежде чем показать детали: на обычной сети модель успевает и ничего не мелькает
 local RETRY, RETRY_MAX = 3, 60
 local LOOK = 0.25 -- так часто смотрим, не приехала ли сетка
+local LONG, SLOW = 60, 2 -- не приехала за минуту: смотрим реже, она может не прийти совсем
 
 local ready = {} -- [сетка] = true: у игрока уже есть, следующие такие звери приходят сразу готовыми
 local seen = setmetatable({}, { __mode = "k" })
@@ -56,6 +57,10 @@ local function stand(model, hd)
 	end
 	seen[hd] = true
 	local shown, veiled, swapped, done = {}, {}, false, false
+	local since = os.clock()
+	local function pace(t)
+		return os.clock() - since > LONG and SLOW or t
+	end
 	-- Детали на экран, а сетки, которые приехали раньше остальных, пока прячем. Зовётся не раз: деталь или сетка
 	-- может дойти до телефона и позже
 	local function swap()
@@ -100,10 +105,10 @@ local function stand(model, hd)
 				for _, p in ipairs(meshes) do
 					bad = bad or not ready[p.MeshId]
 				end
-				task.wait(bad and pause or 0.1) -- все пришедшие скачаны, но это ещё не вся модель: ждём остальных
+				task.wait(bad and pause or pace(0.1)) -- все пришедшие скачаны, но это ещё не вся модель: ждём остальных
 				pause = bad and math.min(pause * 2, RETRY_MAX) or pause
 			else
-				task.wait(0.1) -- сама модель ещё в пути
+				task.wait(pace(0.1)) -- сама модель ещё в пути
 			end
 		end
 	end)
@@ -113,9 +118,10 @@ local function stand(model, hd)
 			if swapped then
 				swap()
 			end
-			task.wait(LOOK)
+			task.wait(pace(LOOK))
 		end
 		done = true
+		seen[hd] = nil -- может дойти ещё одна сетка: тогда ждём заново
 		local body = model:FindFirstChild("Body")
 		if not (body and body.LocalTransparencyModifier >= 1) then -- лопнувшего зверя HitPunch.hide спрятал насовсем
 			for p in pairs(veiled) do
@@ -129,6 +135,16 @@ local function stand(model, hd)
 end
 
 local watched = setmetatable({}, { __mode = "k" })
+local function attend(model, hd)
+	local function again()
+		stand(model, hd)
+	end
+	-- сетка или их число могли дойти, когда модель уже сочли готовой
+	hd.DescendantAdded:Connect(again)
+	hd:GetAttributeChangedSignal("Meshes"):Connect(again)
+	again()
+end
+
 local function watch(model)
 	if watched[model] or not model:IsA("Model") then
 		return
@@ -136,12 +152,12 @@ local function watch(model)
 	watched[model] = true
 	model.ChildAdded:Connect(function(d)
 		if d.Name == "HD" then
-			stand(model, d)
+			attend(model, d)
 		end
 	end)
 	local hd = model:FindFirstChild("HD")
 	if hd then
-		stand(model, hd)
+		attend(model, hd)
 	end
 end
 
