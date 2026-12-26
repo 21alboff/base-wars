@@ -136,12 +136,15 @@ local function lava(at, spots)
 	end
 end
 
--- Кольцо вот-вот дойдёт до героя: над ним на полсекунды знак прыжка. Гаснет сам, даже если бой кончился
-local WARN = 0.55
-local function jumpSign(hero)
+-- Кольцо вот-вот дойдёт до героя: над ним знак прыжка. Сначала бледный, чтобы успеть заметить, в миг прыжка яркий
+local WARN, JUMP = 0.95, 0.42 -- за сколько секунд до кольца появиться и стать ярким
+local PALE = 0.55
+local function jumpSign(model, hero)
+	local cam = workspace.CurrentCamera
+	local view = cam and cam.ViewportSize
 	local gui = Instance.new("BillboardGui")
 	gui.Name = "JumpSign"
-	gui.Size = UDim2.fromOffset(150, 74)
+	gui.Size = view and math.min(view.X, view.Y) <= 500 and UDim2.fromOffset(105, 52) or UDim2.fromOffset(150, 74) -- на телефоне не закрывает робота
 	gui.StudsOffsetWorldSpace = Vector3.new(0, 5, 0)
 	gui.AlwaysOnTop = true
 	gui.Adornee = hero
@@ -155,29 +158,48 @@ local function jumpSign(hero)
 		label.Text = row[1]
 		label.TextColor3 = HOT
 		label.TextStrokeColor3 = rgb(60, 26, 8)
-		label.TextStrokeTransparency = 0
 		label.Parent = gui
 	end
 	gui.Parent = hero
-	task.delay(WARN, function()
-		gui:Destroy()
+	-- робота убрали (бой кончился, ушли с Арены): дальше его никто не ведёт, знак гаснет вместе с ним
+	model.AncestryChanged:Connect(function()
+		if not model:IsDescendantOf(workspace) then
+			gui:Destroy()
+		end
 	end)
+	return gui
 end
 
--- center — место удара, from — когда он будет или был по часам сервера
+local function hideSign(st)
+	if st.sign then
+		st.sign:Destroy()
+		st.sign = nil
+	end
+end
+
+-- Каждый кадр. center — место удара, from — когда он будет или был по часам сервера, n — сколько волн
 local function warn(st, srv, center, from, n)
 	local player = Players.LocalPlayer
 	local hero = player and player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-	if not hero then
-		return
-	end
-	for i = 1, n do
-		local start = from + (i - 1) * R.WAVE_NEXT
+	local soon = nil
+	for i = 1, hero and n or 0 do
 		local d = hero.Position - center
-		local left = R.waveIn(Vector3.new(d.X, 0, d.Z).Magnitude, srv - start)
-		if left and left <= WARN and start > (st.warned or 0) + 0.3 then
-			st.warned = start
-			jumpSign(hero)
+		local left = R.waveIn(Vector3.new(d.X, 0, d.Z).Magnitude, srv - from - (i - 1) * R.WAVE_NEXT)
+		if left and left <= WARN then
+			soon = math.min(soon or left, left)
+		end
+	end
+	if not soon or st.sign and st.sign.Parent ~= hero then
+		hideSign(st)
+	end
+	if soon then
+		st.sign = st.sign or jumpSign(st.model, hero)
+		local pale = soon > JUMP and PALE or 0
+		if st.signPale ~= pale or st.signOf ~= st.sign then
+			st.signPale, st.signOf = pale, st.sign
+			for _, label in ipairs(st.sign:GetChildren()) do
+				label.TextTransparency, label.TextStrokeTransparency = pale, pale
+			end
 		end
 	end
 end
@@ -246,6 +268,7 @@ function RobotFx.also(st, srv, dt)
 		return stage(st, srv)
 	end
 	if not model or not st.root or dead then
+		hideSign(st)
 		return
 	end
 
@@ -288,6 +311,8 @@ function RobotFx.also(st, srv, dt)
 		warn(st, srv, at * Vector3.new(R.HIT_X, 0, R.HIT_Z), windup + (attr("WindupLen") or 1), 1)
 	elseif waveAt and typeof(spot) == "Vector3" then
 		warn(st, srv, spot, waveAt, attr("WaveCount") or 1)
+	else
+		hideSign(st)
 	end
 	if first("WaveAt") then
 		local center = model:GetAttribute("WaveSpot")
