@@ -245,15 +245,24 @@ local function movesOf(p)
 	end
 	return n
 end
-local function startServer(kind)
+-- buildTime: столько секунд строится карта (без него она готова сразу); сервер при этом не ждём
+local function startServer(kind, buildTime)
 	if kind == "room" then
 		game.PrivateServerId = "ROOM1"
 	end
 	task.spawn(function()
+		if buildTime then
+			local Visuals = require("Visuals")
+			local build = Visuals.buildWorld
+			Visuals.buildWorld = function(...)
+				task.wait(buildTime)
+				return build(...)
+			end
+		end
 		require("BattleServer")
 	end)
 	remotes = game:GetService("ReplicatedStorage"):FindFirstChild("BattleRemotes")
-	advance(20) -- мир построен
+	advance(buildTime and 1 or 20) -- мир построен
 end
 local function ticket(mode, sides, extra)
 	local cfg = Modes.makeConfig(mode, { {} }, "easy", { [1] = "Kingdom" }, true, { [1] = CLASS })
@@ -780,6 +789,44 @@ SCENARIOS["четвёртый опоздал"] = function()
 	check("занял своё место", d:GetAttribute("MatchSide") == 2 and d:GetAttribute("MatchSlot") == 2)
 	check("бот ушёл", not BotHero.has(2, 2))
 	check("стоит на поле", math.abs(d.Character.PrimaryPart.Position.X) < 400)
+end
+
+SCENARIOS["вошёл, пока строится карта"] = function()
+	local build = Modes.ARRIVE_TIMEOUT + 30
+	startServer("room", build)
+	local data = ticket("team", { { 1, 2 }, { 3, 4 } })
+	local a
+	for _, id in ipairs({ 1, 2, 3 }) do
+		a = enter(id, { data = data })
+	end
+	advance(Modes.ARRIVE_TIMEOUT + 5)
+	check("матч ждёт карту", not playing() and a:GetAttribute("MatchSide") ~= nil)
+	check("игроку сказали, чего ждём", noticed(a, "Строится поле боя"))
+	local d = enter(4, { data = data })
+	advance(5)
+	check("место за ним", d:GetAttribute("MatchSide") == 2 and d:GetAttribute("MatchSlot") == 2)
+	check("на недостроенную карту не перенесли", math.abs(d.Character.PrimaryPart.Position.X) > 400)
+	check("и ему сказали, чего ждём", noticed(d, "Строится поле боя"))
+	check("карта готова, бой начался", until_(playing, 120))
+	advance(3)
+	check("стоит на поле вместе со всеми", math.abs(d.Character.PrimaryPart.Position.X) < 400)
+	check("бота на его месте нет", not BotHero.has(2, 2))
+end
+
+SCENARIOS["все вышли, пока строится карта"] = function()
+	startServer("lobby", 60)
+	local a = enter(1)
+	say(a, "bot", "tutorial")
+	check("матч ждёт карту", until_(function() return a:GetAttribute("MatchSide") ~= nil end, 10) and not playing())
+	leave(a)
+	advance(2)
+	local c = enter(3)
+	say(c, "bot", "tutorial")
+	advance(3)
+	check("следующий сразу встал в матч", c:GetAttribute("MatchSide") ~= nil and not playing())
+	leave(c)
+	advance(90)
+	check("брошенный матч не начался", not playing())
 end
 
 SCENARIOS["соперник не приехал"] = function()
