@@ -718,18 +718,15 @@ SCENARIOS["ещё раз: способность прошлого матча н�
 		and a:GetAttribute("Skill_Q") == nil)
 end
 
-SCENARIOS["ещё раз: способность из лобби остаётся"] = function()
+SCENARIOS["нажал Q до матча: способность всё равно на выбор"] = function()
 	startServer("room")
 	local a = enter(1, { data = ticket("bot", { { 1 }, {} }, { difficulty = "hard" }) })
+	a:SetAttribute("Skill_Q", "A") -- так закрепляет вариант Skills.use, если нажать Q до матча
+	check("идёт выбор", until_(function() return playing() and workspace:GetAttribute("ClassPickUntil") ~= nil end, 60))
+	check("в матче способность на выбор", a:GetAttribute("Skill_Q") == nil)
 	require("Skills").pick(a, "Q", "B")
-	check("бой начался", until_(playing, 20))
 	check("бой доигран", finishMatch())
-	advance(1)
-	for _, f in ipairs(remotes.Lobby.OnServerEvent.handlers) do
-		task.spawn(f, a, "again")
-	end
-	check("второй бой: выбор из лобби на месте", until_(function() return playing() and workspace:GetAttribute("ClassPickUntil") ~= nil end, 60)
-		and a:GetAttribute("Skill_Q") == "B")
+	check("выбор прожил до конца матча", a:GetAttribute("Skill_Q") == "B")
 end
 
 -- «Ещё раз» после матча с ботом
