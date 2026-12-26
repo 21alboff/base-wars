@@ -486,6 +486,21 @@ local function tutorialDone()
 	return player:GetAttribute("TutorialDone") == true
 end
 
+-- Лагерь своей стороны побеждён и ещё не вернулся
+local function campCleared(level)
+	local folder = workspace:FindFirstChild("Creeps")
+	if not folder then
+		return false
+	end
+	for _, m in ipairs(folder:GetChildren()) do
+		if m.Name == "CampMarker" and m:GetAttribute("CampSide") == mySide() and m:GetAttribute("CampLevel") == level then
+			local bill = m:FindFirstChildOfClass("BillboardGui")
+			return bill ~= nil and not bill.Enabled -- метка лагеря гаснет, пока он зачищен
+		end
+	end
+	return false -- метка не подгружена: считаем, что лагерь на месте
+end
+
 local function snapshot()
 	local towerHurt = false
 	if state and state.myTowers then
@@ -502,6 +517,7 @@ local function snapshot()
 		-- сдал золото, а новая казна ещё не пришла с сервера: не дёргаем обратно к лагерю
 		carry = a ~= nil and (T.pocketNudge(player:GetAttribute("Pocket") or 0, a.treasury, a.nextPrice, 0) == "ready"
 			or current == "carry" and os.clock() - depositSeenAt < 2),
+		campsEmpty = campCleared(1) and campCleared(2),
 		choiceOpen = state ~= nil and state.army ~= nil and state.army.choice ~= nil,
 		towerHurt = towerHurt,
 		level = player:GetAttribute("HeroLevel") or 1,
@@ -581,20 +597,6 @@ local function placedAnchor(name)
 end
 
 -- Следующий лагерь для шага «Ещё лагерь»: кабаны (2), а если они уже зачищены — снова волки (1)
-local function campCleared(level)
-	local folder = workspace:FindFirstChild("Creeps")
-	if not folder then
-		return false
-	end
-	for _, m in ipairs(folder:GetChildren()) do
-		if m.Name == "CampMarker" and m:GetAttribute("CampSide") == mySide() and m:GetAttribute("CampLevel") == level then
-			local bill = m:FindFirstChildOfClass("BillboardGui")
-			return bill ~= nil and not bill.Enabled -- метка лагеря гаснет, пока он зачищен
-		end
-	end
-	return false -- метка не подгружена: считаем, что лагерь на месте
-end
-
 local function nextCamp()
 	return campCleared(2) and 1 or 2
 end
@@ -756,8 +758,8 @@ local function skillPicked(id)
 end
 
 local wantCard, wantStrip = false, false
-local lessonPassed = false -- урок пройден в этом матче
-local nextOffer = false -- урок пройден: в лобби позовём в круг «1 против бота»
+local lessonPassed = false -- в этом матче урок пройден или учебный бой доигран
+local nextOffer = false -- после урока: в лобби позовём в круг «1 против бота»
 local nextOfferUntil = nil -- до какого времени звать; считаем с возвращения в лобби
 -- Учебный бой мог идти в отдельной комнате: там этот скрипт другой. Метку переноса Roblox хранит у игрока между
 -- местами одной игры, по ней лобби узнаёт, что урок пройден.
@@ -837,15 +839,23 @@ local function setCurrent(id)
 	refreshCard()
 end
 
+-- После этого матча лобби позовёт в круг «1 против бота»
+local function offerNext()
+	if lessonPassed then
+		return
+	end
+	lessonPassed = true
+	if workspace:GetAttribute("MatchRoom") == true then
+		pcall(TeleportService.SetTeleportSetting, TeleportService, LESSON_KEY, true)
+	end
+end
+
 local function finishTutorial()
 	if finishedShown then
 		return
 	end
 	finishedShown = true
-	lessonPassed = true
-	if workspace:GetAttribute("MatchRoom") == true then
-		pcall(TeleportService.SetTeleportSetting, TeleportService, LESSON_KEY, true)
-	end
+	offerNext()
 	finishUntil = os.clock() + T.FINISH_TIME
 	TutorialEvent:FireServer("done")
 end
@@ -870,10 +880,8 @@ local function stop()
 	pointer.Adornee = nil
 end
 
-local fought = false -- в этом уроке уже убит хотя бы один зверь
 local function startCoach()
 	active = true
-	fought = false
 	done, dropped = {}, {}
 	finishedShown, skipped = false, false
 	campHintsShown = {}
@@ -917,10 +925,6 @@ player:GetAttributeChangedSignal("Pocket"):Connect(function()
 	local pocket = player:GetAttribute("Pocket") or 0
 	if pocket > lastPocket then
 		lootAt = os.clock()
-		if fought then
-			markDone("fight")
-		end
-		-- удар засчитывает опыт за зверя (ниже): золото в карман дают и башни, это не зачистка лагеря
 		if lastPocket <= 0 then
 			pocketSince = os.clock() -- карман начал наполняться: отсюда считаем, как давно не сдавали
 		end
@@ -930,17 +934,12 @@ player:GetAttributeChangedSignal("Pocket"):Connect(function()
 	end
 	lastPocket = pocket
 end)
--- Опыт приходит за каждого убитого зверя, а золото — только за весь лагерь. «Бейте волков» засчитан, когда после
--- драки карман пополнился: с пустым карманом к казне не ведём (отчёт dot 335). Порядок двух сообщений любой.
+-- «Бейте волков» закрывает не опыт и не золото (их дают и башни), а зачищенный лагерь: его считает сервер (camps)
 local lastXp = player:GetAttribute("XP") or 0
 player:GetAttributeChangedSignal("XP"):Connect(function()
 	local xp = player:GetAttribute("XP") or 0
 	if xp > lastXp then
 		markDone("move")
-		fought = true
-		if (player:GetAttribute("Pocket") or 0) > 0 and os.clock() - lootAt < 1 then
-			markDone("fight")
-		end
 	end
 	lastXp = xp
 end)
@@ -989,6 +988,9 @@ StateEvent.OnClientEvent:Connect(function(s)
 	local wasIn = state ~= nil and state.phase ~= "ended"
 	state = s
 	local nowIn = s.phase ~= "ended"
+	if s.lesson and s.result ~= nil then
+		offerNext() -- учебный бой доигран, даже если подсказки пропустили крестиком (отчёт dot 347)
+	end
 	if nowIn and not wasIn then
 		lootAt, tip = os.clock(), nil
 		if s.matchId == nil or s.matchId ~= tipMatch then -- вернулся в тот же матч: советы не повторяем
@@ -1014,6 +1016,10 @@ StateEvent.OnClientEvent:Connect(function(s)
 		-- «Ещё лагерь» сделан, когда казна набрала на уровень: открылся выбор или уровень уже вырос
 		if s.army and (s.army.choice or (s.army.level or 1) >= 2) then
 			markDone("grow")
+		end
+		if (s.camps or 0) > 0 then
+			markDone("move")
+			markDone("fight")
 		end
 		-- Взнос и решение армии считает сервер (gave, votes): порядок, в котором дошли карман, казна и закрытие окна,
 		-- значения не имеет (отчёт dot 265). Решение, принятое за игрока по сроку, не засчитано: подсказка
@@ -1400,7 +1406,7 @@ RunService.RenderStepped:Connect(function()
 	elseif worldName and inMatch() then
 		part = worldTarget(worldName)
 		overCamp = string.sub(worldName, 1, 4) == "camp"
-	elseif portalLeft > 0 and mySide() == nil and lobby.status ~= "queued" and lobby.status ~= "moving"
+	elseif portalLeft > 0 and not tutorialDone() and mySide() == nil and lobby.status ~= "queued" and lobby.status ~= "moving"
 		and player:GetAttribute("LobbyPanel") == nil and player:GetAttribute("InHomeBase") == nil and player:GetAttribute("InTrials") == nil then
 		part = tutorialPortalAnchor()
 		if part then

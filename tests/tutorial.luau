@@ -146,6 +146,11 @@ done.deposit = true
 check(T.pick(snap, done) == "skill", "потом способность")
 done.skill = true
 check(T.pick(snap, done) == "grow", "потом ещё лагерь, пока казна не наберёт на уровень")
+snap.campsEmpty = true
+check(T.pick(snap, done) == "regrow", "оба лагеря пусты — ждём следующего хода")
+snap.carry = true
+check(T.pick(snap, done) == "carry", "лагеря пусты, но золота хватает — в казну")
+snap.campsEmpty, snap.carry = nil, nil
 snap.carry = true
 check(T.pick(snap, done) == "carry", "золота в кармане хватает на уровень: к казне, а не в лишний лагерь")
 snap.choiceOpen = true

@@ -655,6 +655,7 @@ local function sendState(m)
 				-- что сделал сам игрок за матч: золото в казну и принятые решения армии. По ним урок засчитывает шаги
 				gave = m.statGold and m.statGold[player.UserId] or 0,
 				votes = m.votes and m.votes[player.UserId] or 0,
+				camps = m.statCamps and m.statCamps[player.UserId] or 0, -- лагеря, за которые он получил долю
 				allies = (function()
 					-- напарники по стороне (в «2 на 2» и «2 против 2 ботов»)
 					local names = {}
