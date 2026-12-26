@@ -389,11 +389,13 @@ UserInputService.InputBegan:Connect(function(input, processed)
 		close()
 	end
 end)
--- начался матч или игрок встал в круг боя: лавка не закрывает выбор замка
-for _, name in ipairs({ "MatchSide", "LobbyPanel" }) do
+-- начался матч или игрок встал в круг боя: лавка не закрывает выбор замка.
+-- На Арене — встал на платформу или начался бой: «Начать бой» остаётся на виду
+for _, name in ipairs({ "MatchSide", "LobbyPanel", "TrialBusy" }) do
 	player:GetAttributeChangedSignal(name):Connect(function()
 		if player:GetAttribute(name) ~= nil then
 			close()
 		end
 	end)
 end
+player:GetAttributeChangedSignal("InTrials"):Connect(close) -- вошёл на Арену или вышел: прилавок остался там

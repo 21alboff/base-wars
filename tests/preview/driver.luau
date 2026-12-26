@@ -4205,11 +4205,13 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			check("свет подземелья", require("LightDirector").current() == "Hypogeum")
 			local w = pg.TrialUI.Platform
 			check("закрытая арка: окно объясняет, кнопок нет", w.Visible and not w.Start.Visible and string.find(w.Wait.Text, "арки IV") ~= nil)
+			check("платформа отмечена: лавка огра закроется", A:GetAttribute("TrialBusy") == "pad")
 			data.trials.reached = #Rules.Levels
 			root.CFrame = CFrame.new(0, 43, 1410)
 			step(0.2)
 			deliver()
 			check("сошёл с платформы: окна нет", not w.Visible)
+			check("сошёл с платформы: отметка снята", A:GetAttribute("TrialBusy") == nil)
 			do -- новичок: памятка, строка цели, дорожка и табличка ведут к первой арке, потом к манекену
 				require("ArenaGuide")
 				local g, fxs = pg.ArenaGuide, workspace:FindFirstChild("ArenaGuide")
@@ -6860,6 +6862,27 @@ if SCENARIO == "ui" then
 				rawset(social, "CanSendGameInviteAsync", keep)
 				invite.Text = was
 			end
+			-- «Мой замок» закрывает «Друзей», а начало матча — и окно, и приглашение (отчёт dot 304)
+			do
+				RS.HomeBaseRemotes.Request.OnClientEvent:__fire({ popup = { kind = "picker" } })
+				if shown(panel) then
+					bad("«Друзья» остались поверх «Моего замка»")
+				end
+				find("BattleUI", "LobbyFriendsButton").MouseButton1Click:__fire()
+				if not shown(panel) then
+					bad("«Друзья» не открылись поверх «Моего замка»")
+				end
+				battle.Lobby.OnClientEvent:__fire({ status = "idle", online = 2, waiting = {}, invites = { { player = other, name = "Вика", userId = 3 } } })
+				local side = localPlayer:GetAttribute("MatchSide")
+				localPlayer:SetAttribute("MatchSide", 1)
+				if shown(panel) or shown(popup) then
+					bad("«Друзья» или приглашение в группу остались в матче")
+				end
+				localPlayer:SetAttribute("MatchSide", side)
+				if not shown(popup) then
+					bad("приглашение в группу не вернулось")
+				end
+			end
 			find("FriendsUI", "Close").Activated:__fire()
 			-- не лидер: лидер выбрал режим — панель «Готов» открывается сама
 			battle.Lobby.OnClientEvent:__fire({ status = "idle", online = 2, waiting = {},
@@ -7063,6 +7086,27 @@ if SCENARIO == "ui" then
 		game:GetService("ProximityPromptService").PromptTriggered:__fire({ Name = "MerchantShop" }, localPlayer)
 		if not pg.LobbyShop.Enabled then
 			bad("кнопка у прилавка не открыла лавку")
+		end
+		-- Арена: лавка огра закрывается на платформе, в бою и при выходе; зов в замок виден над лавкой и ждёт конца боя
+		do
+			RS.HomeBaseRemotes.Request.OnClientEvent:__fire({ popup = { kind = "invite", from = 7, name = "Вика" } })
+			local ask = find("HomeAsk", "Ask")
+			if not shown(ask) or pg.HomeAsk.DisplayOrder <= pg.LobbyShop.DisplayOrder then
+				bad("приглашение в замок скрыто под лавкой")
+			end
+			inside(ask, "приглашение в замок")
+			for _, busy in ipairs({ "pad", "run" }) do
+				localPlayer:SetAttribute("TrialBusy", busy)
+				if pg.LobbyShop.Enabled then
+					bad("лавка огра осталась открытой: " .. busy)
+				end
+				if pg.HomeAsk.Enabled ~= (busy == "pad") then
+					bad("приглашение в замок на Арене: " .. busy)
+				end
+				localPlayer:SetAttribute("TrialBusy", nil)
+				game:GetService("ProximityPromptService").PromptTriggered:__fire({ Name = "MerchantShop" }, localPlayer)
+			end
+			ask.Visible = false
 		end
 		inside(find("LobbyShop", "Window"), "окно лавки гоблина")
 		inside(find("LobbyShop", "Close"), "закрытие лавки гоблина")
@@ -9123,6 +9167,10 @@ if SCENARIO == "ui" then
 			find("ShopUI", "Close").MouseButton1Click:__fire()
 			if not shown(pick) then
 				bad("лавку закрыли, а окно первой способности не открылось")
+			end
+			game:GetService("ProximityPromptService").PromptTriggered:__fire(prompt, localPlayer)
+			if shown(shop) then
+				bad("лавка открылась поверх выбора способности")
 			end
 			for n, v in pairs(keep) do
 				localPlayer:SetAttribute(n, v)

@@ -1060,7 +1060,12 @@ local function campHint(text)
 	hintLabel.Text = text
 	hintUntil = os.clock() + CAMP_HINT_TIME
 end
+local hintClock = 0
 local function hintFrame(now, hidden)
+	if hidden and hintClock < hintUntil then
+		hintUntil += now - hintClock -- закрыло окном: время подсказки стоит (отчёт dot 303)
+	end
+	hintClock = now
 	hintLabel.Visible = now < hintUntil and not hidden
 	UiFitTop.setSlot("hint", hintLabel.Visible and HINT_H or nil)
 	if hintLabel.Visible then
@@ -1247,6 +1252,9 @@ RunService.RenderStepped:Connect(function()
 	local covered = current ~= nil and (shopping or skillWindowOpen() or headerOpen() or choosing and current ~= "choice")
 	if covered then
 		screenName, shownAt = nil, now
+		if current == "finish" then
+			finishUntil = now + T.FINISH_TIME -- «Подсказки закончены» тоже ждёт
+		end
 		if not stripDismissed then
 			stripSince = now -- время полосы пойдёт, когда окно закроют
 		end
