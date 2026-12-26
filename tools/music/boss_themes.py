@@ -1037,6 +1037,71 @@ def maze():
     return s
 
 
+# --- Могильщик: похоронный марш. Глухой колокол, низкие струнные, фагот крадётся, челеста капает холодом ----------------
+def grave():
+    s = Song(75, 20, 64, hall=1.8, wet=1.3, seed=13)
+    d = s.part("drums", 0, drums=True, level=0.5, room=0.3)
+    drum = s.part("drum", 116, level=0.7, room=0.4)
+    bell = s.part("bell", 14, level=0.95, room=0.6)
+    low = s.part("low", 43, level=0.8, room=0.3)
+    strs = s.part("strings", 48, level=0.5, room=0.4)
+    trem = s.part("trem", 44, level=0.45, room=0.4)
+    fag = s.part("fagott", 70, level=1.0, pan=54, room=0.3)
+    vla = s.part("viola", 42, level=0.95, pan=74, room=0.4)
+    cel = s.part("celesta", 8, level=0.6, pan=90, room=0.5)
+    piz = s.part("pizz", 45, level=0.7, pan=42, room=0.3)
+    ch = s.part("choir", 52, level=0.5, room=0.5)
+
+    def toll(b, v=112, p="D3"):
+        bell.note(b, p, 4, v, exact=True); drum.note(b, "D1", 1.5, v - 6)
+
+    def march(b, c, root, fifth, v=84):  # тяжёлый шаг за гробом: раз, три и две коротких
+        low.line(b, "%s:1.6 -:.4 %s:1. %s:.5. %s:.5." % (root, fifth, fifth, root), v + 18)
+        piz.hit(b + 1, c, 0.3, v, 3); piz.hit(b + 3, c, 0.3, v - 8, 3)
+        drum.note(b, "D2", 0.6, v + 12); drum.note(b + 2, "D2", 0.5, v - 6); drum.note(b + 2.75, "D2", 0.3, v - 22); drum.note(b + 3, "D2", 0.5, v)
+
+    # темнота, колокол; лопата режет песок, рука, фонарь
+    toll(0); low.line(0, "D1:3.5~", 84); trem.hit(1.2, "Dm", 3, 46, 4)
+    drum.note(2.27, "A1", 0.4, 116); drum.note(2.42, "D1", 0.6, 124); drum.note(3.55, "A1", 0.5, 100); drum.note(3.87, "D1", 1, 120)
+    toll(4, 104); cel.line(4.4, "D6:.25 F6:.25 A6:.25 C#7:.25 E7:1.2", 92); strs.hit(4.4, "Dm", 1.6, 52, 3)
+    fag.line(5, "D3:.5. Eb3:.5. D3:.5. C#3:.5.", 92)
+    ch.hit(6.2, "Bb", 1.6, 70, 3); trem.hit(6.2, "Dm", 1.6, 60, 4)  # лицо
+    fag.line(6.5, "F3:.5. E3:.5.", 90); low.line(7.5, "A1:.5 Bb1:.5 C#2:.5 D2:.7", 108)  # встаёт
+    toll(8.75, 112); strs.hit(8.75, "Dm", 1, 84, 3)
+    for b in (9.0, 9.25, 9.5):  # отряхивается
+        d.note(b, SHAKER, 0.1, 78); piz.note(b, "A3", 0.2, 86)
+    drum.note(10.02, "D1", 1, 124, exact=True); piz.hit(10.02, "Dm", 0.4, 112, 3); cel.note(10.8, "A6", 0.8, 82)
+    cel.line(11.5, "D7:.25 F7:.6", 88)  # свеча
+    # имя: меряет лентой, мелодия по слогам
+    toll(12, 116); march(12, "Dm", "D2", "A1"); low.line(16, "A1:1. A1:.5. C#2:.5.", 110)
+    vla.line(12, "D4:.75 E4:.25 F4:.5 E4:.5 D4:.5 A3:.5 Bb3:.5 C#4:.5", 106); fag.line(12, "D3:.75 E3:.25 F3:.5 E3:.5 D3:.5 A2:.5 Bb2:.5 C#3:.5", 98)
+    vla.line(16, "D4:.5 F4:.5 A4:1~", 108); cel.line(14, "A6:.5 -:.5 G6:.5 -:.5 C#7:.5 -:.5 D7:.5", 74)
+    d.roll(16.5, 1.5, SNARE, 0.125, 24, 108); trem.hit(16, "A", 2, 78, 4)
+    toll(18, 126); accent(d, 18, 118); low.note(18, "D1", 1.6, 124); strs.hit(18, "Dm", 1.5, 116, 3); ch.hit(18, "Dm", 1.5, 112, 4)
+
+    def fight(o):
+        prog = [("Dm", "D2", "A1"), ("Dm", "D2", "A1"), ("Gm", "G1", "D2"), ("A", "A1", "E2"), ("Dm", "D2", "A1"), ("Bb", "Bb1", "F2"), ("Gm", "G1", "D2"), ("A", "A1", "E2"),
+                ("F", "F1", "C2"), ("C", "C2", "G1"), ("Bb", "Bb1", "F2"), ("Dm", "D2", "A1"), ("Gm", "G1", "D2"), ("Dm", "D2", "A1"), ("A", "A1", "E2"), ("Dm", "D2", "A1")]
+        for i, (c, r, f) in enumerate(prog):
+            b = o + i * 4
+            march(b, c, r, f, 80)
+            d.beatbox(b, 1, 0.5, SHAKER="o-o-o-ox", SIDE="..x...x.")
+            strs.hit(b, c, 3.8, 48, 3)
+            if i % 4 == 0:
+                bell.note(b, "D3", 4, 92)
+            if i % 4 == 3:
+                d.roll(b + 3, 1, SNARE, 0.25, 24, 70)
+        fag.line(o, "D3:.75. E3:.25 F3:.5. E3:.5. D3:1 A2:1 F3:.75. G3:.25 A3:.5. G3:.5. F3:1 D3:1 G3:.5. Bb3:.5. A3:.5. G3:.5. F3:1 D3:1 E3:.5. F3:.5. E3:.5. C#3:.5. A2:2~", 96)
+        vla.line(o + 16, "D4:1.5 E4:.5 F4:1 A4:1 Bb4:2~ A4:.5 G4:.5 F4:1 G4:1.5 A4:.5 Bb4:1 G4:1 A4:1.5 E4:.5 C#4:2~", 96)
+        cel.line(o + 32, "A6:.5 C7:.5 F6:1 A6:.5 G6:.5 F6:1 G6:.5 E6:.5 C6:1 E6:1 G6:1 F6:.5 D6:.5 Bb5:1 D6:1 F6:1 E6:.5 D6:.5 C#6:.5 D6:.5 A5:2", 84)
+        vla.line(o + 32, "C4:3~ D4:1 E4:3~ C4:1 D4:3~ F4:1 D4:2 A3:2~", 78)
+        vla.line(o + 48, "Bb4:1 A4:.5 G4:.5 D4:2~ F4:1 E4:.5 D4:.5 A3:2~ C#4:.5 D4:.5 E4:.5 G4:.5 F4:1 E4:1 D4:3~ -:1", 100)
+        fag.line(o + 48, "G3:.5. D3:.5. Bb2:.5. D3:.5. G3:1. G2:1. F3:.5. D3:.5. A2:.5. D3:.5. F3:1. D3:1. E3:.5. C#3:.5. A2:.5. C#3:.5. E3:1. A2:1. D3:3~ -:1", 90)
+        ch.hit(o + 48, "Gm", 3.8, 60, 3); ch.hit(o + 52, "Dm", 3.8, 60, 3); ch.hit(o + 56, "A", 3.8, 64, 3); ch.hit(o + 60, "Dm", 3, 60, 3)
+    s.fight(fight)
+    return s
+
+
 # --- Ходячий город: марш огромных шагов. Часы на башне, орган, туманный горн маяка и колокола ---------------------------
 def city():
     s = Song(90, 28, 64, hall=2.0, wet=1.25, seed=9)
@@ -1107,7 +1172,7 @@ def city():
     return s
 
 
-THEMES = {"wolf": wolf, "pair": pair, "boar": boar, "pack": pack, "golem": golem, "troll": troll, "boars": boars, "council": council, "funk": funk, "king": king, "robot": robot, "maze": maze, "city": city}
+THEMES = {"wolf": wolf, "pair": pair, "boar": boar, "pack": pack, "golem": golem, "troll": troll, "boars": boars, "council": council, "funk": funk, "king": king, "robot": robot, "maze": maze, "city": city, "grave": grave}
 
 if __name__ == "__main__":
     out = sys.argv[1]

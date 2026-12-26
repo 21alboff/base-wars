@@ -5,11 +5,13 @@
 -- Скелет шагает, замахивается мечом и вылезает из земли; звенья стены вырастают одно за другим.
 -- Модели не загрузились — остаётся старый вид. Выключите скрипт — правила не изменятся.
 
+local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
 local LiteMode = require(script.Parent:WaitForChild("LiteMode"))
+local Punch = require(script.Parent:WaitForChild("HitPunch"))
 
 -- Подробной моделью рисуем ближайших скелетов, остальных — простыми серверными блоками: в 2 на 2 их бывает 36.
 -- Числа для лёгкой графики — Config.Graphics.Lite, для обычной — Config.Graphics.
@@ -23,6 +25,8 @@ local SEGMENT = 3 -- ширина звена стены
 local STRIKE = 5 -- замахивается по врагу ближе этого (сервер бьёт с 4,5)
 local LOOK = 0.2 -- с, как часто скелет ищет врага рядом: обход лагеря каждый кадр дорог
 local RISE = 0.35 -- столько секунд скелет вылезает из земли
+
+local RISE_SERVANT = 0.9 -- скелет могильщика вылезает из могилы дольше: игрок успевает его заметить
 
 local folder = Instance.new("Folder")
 folder.Name = "NecroLook"
@@ -74,15 +78,16 @@ local SKELETON = { "Necro_Skull", "Necro_Torso", "Necro_Arm", "Necro_ArmSword", 
 
 local skeletons = {} -- [Model] = { root, pieces, originals, born, phase, last, swingAt }
 
-local function eyeGlow(part, offset)
-	-- два фиолетовых огонька в глазницах: точки в осях черепа
+local PURPLE, COLD = Color3.fromRGB(200, 110, 255), Color3.fromRGB(130, 205, 255)
+local function eyeGlow(part, offset, color)
+	-- два огонька в глазницах: точки в осях черепа
 	for _, x in ipairs({ -0.24, 0.24 }) do
 		local a = Instance.new("Attachment")
 		a.Position = offset:PointToObjectSpace(Vector3.new(x, 1.78, -0.6))
 		a.Parent = part
 		local pe = Instance.new("ParticleEmitter")
 		pe.Texture = "rbxasset://textures/particles/sparkles_main.dds"
-		pe.Color = ColorSequence.new(Color3.fromRGB(200, 110, 255))
+		pe.Color = ColorSequence.new(color)
 		pe.LightEmission = 1
 		pe.LightInfluence = 0
 		pe.Size = NumberSequence.new(0.42, 0.15)
@@ -95,7 +100,8 @@ local function eyeGlow(part, offset)
 	end
 end
 
-local function dressSkeleton(model)
+-- servant — слуга могильщика на Арене (Server.Trials.Gravedigger, метка BoneServant): бьёт по атрибутам сервера
+local function dressSkeleton(model, servant)
 	local root = model:WaitForChild("HumanoidRootPart", 5)
 	if not root or skeletons[model] or not model.Parent or not ready(SKELETON) then
 		return
@@ -108,10 +114,10 @@ local function dressSkeleton(model)
 		p.part.CFrame = root.CFrame * p.limb[3] * p.offset
 		p.part.Parent = folder
 		if p.limb[2] == "head" then
-			eyeGlow(p.part, p.offset)
+			eyeGlow(p.part, p.offset, servant and COLD or PURPLE)
 		end
 	end
-	skeletons[model] = { root = root, pieces = pieces, born = os.clock(), shown = true, phase = 0, last = root.Position, speed = 0, swingAt = 0, lookAt = 0 }
+	skeletons[model] = { root = root, pieces = pieces, born = os.clock(), shown = true, phase = 0, last = root.Position, speed = 0, swingAt = 0, lookAt = 0, servant = servant }
 end
 
 local function dropSkeleton(model)
@@ -138,6 +144,9 @@ end
 
 -- Подробная модель или серверные блоки
 local function setShown(model, s, on)
+	if s.popped then
+		return
+	end
 	if s.shown ~= on then
 		s.shown = on
 		for _, p in ipairs(s.pieces) do
@@ -181,6 +190,16 @@ LiteMode.Changed:Connect(function()
 	end
 end)
 
+-- Удар слуги, секунда от начала взмаха: замах тянется, сколько тянется на сервере, удар приходится на его миг
+local function servantSwing(model, srv)
+	local windup, strike = model:GetAttribute("WindupAt"), model:GetAttribute("StrikeAt")
+	if windup then
+		return 0.18 * math.clamp((srv - windup) / (model:GetAttribute("WindupLen") or 0.7), 0, 0.99)
+	end
+	return strike and math.max(0, srv - strike) + 0.18 or 9
+end
+
+local BONES = { Color3.fromRGB(225, 220, 200), Color3.fromRGB(190, 182, 160) }
 local parts, frames = {}, {}
 RunService:BindToRenderStep("NecroLook", Enum.RenderPriority.Last.Value, function(dt)
 	if next(skeletons) == nil then
@@ -192,16 +211,26 @@ RunService:BindToRenderStep("NecroLook", Enum.RenderPriority.Last.Value, functio
 	choose(eye)
 	table.clear(parts)
 	table.clear(frames)
+	local srv = workspace:GetServerTimeNow()
 	for model, s in pairs(skeletons) do
 		local root = s.root
-		if model.Parent and root.Parent and s.shown then
+		if s.servant and model:GetAttribute("DieAt") and not s.popped then -- рассыпался
+			s.popped = true
+			for _, p in ipairs(s.pieces) do
+				p.part.LocalTransparencyModifier = 1
+			end
+			if root.Parent then
+				Punch.pop(model, root.Position, 2.4, BONES)
+			end
+		end
+		if model.Parent and root.Parent and s.shown and not s.popped then
 			local moved = root.Position - s.last
 			s.last = root.Position
 			local speed = Vector3.new(moved.X, 0, moved.Z).Magnitude / math.max(dt, 1e-3)
 			s.speed += (math.min(speed, 24) - s.speed) * math.min(1, dt * 8)
 			local run = math.clamp(s.speed / 12, 0, 1)
 			s.phase += dt * (3 + s.speed * 0.55)
-			if now - s.swingAt > 1 and now >= s.lookAt then
+			if not s.servant and now - s.swingAt > 1 and now >= s.lookAt then
 				s.lookAt = now + LOOK
 				if foeNear(root.Position) then
 					s.swingAt = now
@@ -209,7 +238,7 @@ RunService:BindToRenderStep("NecroLook", Enum.RenderPriority.Last.Value, functio
 			end
 			local step = math.sin(s.phase)
 			-- удар: замах вверх, резко вниз, возврат за 0,5 с
-			local t = now - s.swingAt
+			local t = s.servant and servantSwing(model, srv) or now - s.swingAt
 			local swing = 0
 			if t < 0.18 then
 				swing = 150 * (t / 0.18)
@@ -218,7 +247,7 @@ RunService:BindToRenderStep("NecroLook", Enum.RenderPriority.Last.Value, functio
 			elseif t < 0.55 then
 				swing = 30 * (1 - (t - 0.32) / 0.23)
 			end
-			local up = math.clamp((now - s.born) / RISE, 0, 1)
+			local up = math.clamp((now - s.born) / (s.servant and RISE_SERVANT or RISE), 0, 1)
 			local base = root.CFrame * CFrame.new(0, -5 * (1 - up) * (1 - up) + math.abs(step) * 0.14 * run, 0)
 				* CFrame.Angles(math.rad(-9 * run - (t < 0.55 and swing * 0.08 or 0)), math.rad(step * 5), 0)
 			local pose = {
@@ -289,6 +318,13 @@ local function dropWall(wall)
 end
 
 ------------------------------------------------------------------
+-- Слуги могильщика
+local SERVANT = "BoneServant"
+CollectionService:GetInstanceAddedSignal(SERVANT):Connect(function(model)
+	dressSkeleton(model, true)
+end)
+CollectionService:GetInstanceRemovedSignal(SERVANT):Connect(dropSkeleton)
+
 task.spawn(function()
 	local fx = workspace:WaitForChild("SkillFx")
 	local function check(obj)

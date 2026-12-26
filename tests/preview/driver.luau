@@ -4071,7 +4071,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		store.Parent = game:GetService("ServerStorage")
 		PART_CLASSES.MeshPart = true
 		local rng = Random.new(3)
-		for name, look in pairs({ Creep_Wolf = "wolf", Creep_WolfLeader = "wolf", Creep_Boar = "boar", Creep_Golem = "golem", Creep_Troll = "troll", Boss_Minotaur = "minotaur", Boss_Robot = "robot", Boss_City = "city" }) do
+		for name, look in pairs({ Creep_Wolf = "wolf", Creep_WolfLeader = "wolf", Creep_Boar = "boar", Creep_Golem = "golem", Creep_Troll = "troll", Boss_Minotaur = "minotaur", Boss_Robot = "robot", Boss_City = "city", Boss_Gravedigger = "gravedigger" }) do
 			local sh, K = Shapes[name] or { size = { 1, 1, 1 } }, 0.37
 			local tpl = Instance.new("Model")
 			tpl.Name = name
@@ -4591,6 +4591,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 				d.WorldCFrame = d.Parent.CFrame * d.CFrame
 			end
 		end
+		game:GetService("RunService").Heartbeat.Wait = function() end -- LightDirector пережидает смену неба
 		require("CreepLife")
 		check("свет арены", require("LightDirector").current() == "Arena" and not pg.TrialUI.Platform.Visible)
 		local started = last("State").run.intro.startAt
@@ -4662,6 +4663,14 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 				table.remove(checks)
 			end
 		end
+		if short == "" and hall == 2 then
+			local night = Bosses.timing(true, 2).rumble[1]
+			check("ночь только у могильщика и только после глашатая", (require("LightDirector").current() == "ArenaNight") == (second > night + 0.05))
+			local lights = workspace.TrialBossFX:FindFirstChild("GraveLights", true)
+			check("на выходе у могильщика фонарь", second < 11 or second > Bosses.timing(true, 2).length or lights ~= nil)
+		elseif short == "" then
+			check("днём на арене светло", require("LightDirector").current() == "Arena")
+		end
 		-- как видит игрок: спрятанные детали не рисуем
 		for _, p in ipairs(c:GetDescendants()) do
 			if p:IsA("BasePart") and p.LocalTransparencyModifier == 1 then
@@ -4713,7 +4722,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 				local Sh = require("CreepShapes")[name]
 				local s = d.Size.Y / Sh.size[2]
 				local toMesh = CFrame.new(-Sh.center[1] * s, -Sh.center[2] * s, -Sh.center[3] * s)
-				local look = ({ Creep_Boar = "boar", Creep_Golem = "golem", Creep_Troll = "troll", Boss_Minotaur = "minotaur", Boss_Robot = "robot", Boss_City = "city" })[name] or "wolf"
+				local look = ({ Creep_Boar = "boar", Creep_Golem = "golem", Creep_Troll = "troll", Boss_Minotaur = "minotaur", Boss_Robot = "robot", Boss_City = "city", Boss_Gravedigger = "gravedigger" })[name] or "wolf"
 				local joints = Bosses.joints(look, s)
 				local beast = look == "wolf" or look == "boar"
 				local sk
@@ -4721,7 +4730,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 					joints = {}
 					sk = { at = {}, up = {} }
 					for n, r in pairs(require("BossClips").rest(look)) do
-						sk.at[n], sk.up[n] = Vector3.new(r[2], r[3] - ({ robot = 5.6, minotaur = 8, city = 9 })[look], r[4]), r[1]
+						sk.at[n], sk.up[n] = Vector3.new(r[2], r[3] - ({ robot = 5.6, minotaur = 8, city = 9, gravedigger = 5.5 })[look], r[4]), r[1]
 					end
 				end
 				sk = sk or beast and require("BeastPose").skeleton(look == "boar") or require("GiantPose").skeleton(look)
@@ -4819,6 +4828,50 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 				check("матч во время показа: окно героя вернулось, открытое игроком закрыто", pg.HeroCombat.Enabled and not pg.Stats.Enabled)
 				check("матч во время показа: камера свободна", workspace.CurrentCamera.CameraType == Enum.CameraType.Custom and A:GetAttribute("BossIntro") == nil)
 			end
+		end
+		if hall == 2 and short == "" and second > Bosses.timing(true, 2).length + 1.8 then -- бой с могильщиком: скелеты, гибель, победа, свет
+			local bossModel = beasts()[1]
+			local bossHum = bossModel:FindFirstChildOfClass("Humanoid")
+			local CS = game:GetService("CollectionService")
+			local function servants()
+				local n = 0
+				for _, m in ipairs(arena() and arena():GetChildren() or {}) do
+					n += m.Name == "Skeleton" and CS:HasTag(m, "BoneServant") and 1 or 0
+				end
+				return n
+			end
+			hum.MaxHealth, hum.Health = 1e6, 1e6
+			step(2)
+			check("скелетов ещё нет", servants() == 0)
+			bossHum.Health = bossHum.MaxHealth * 0.45
+			for _ = 1, 12 do
+				step(1)
+				if servants() > 0 then
+					break
+				end
+			end
+			local n = servants()
+			check("на половине здоровья встали скелеты: " .. n, n == 2 and #beasts() == 1)
+			deliver()
+			check("в бою ночь", require("LightDirector").current() == "ArenaNight")
+			bossHum.Health = 0
+			bossHum.Died:__fire()
+			for _, m in ipairs(arena():GetChildren()) do -- заглушка сама Died при нулевом здоровье не шлёт
+				local h = m.Name == "Skeleton" and m:FindFirstChildOfClass("Humanoid")
+				if h then
+					check("у скелета не осталось здоровья", h.Health <= 0)
+					h.Died:__fire()
+				end
+			end
+			step(1)
+			deliver()
+			check("победа, когда пал могильщик", last("State").result and last("State").result.win)
+			for _ = 1, 20 do
+				step(1)
+				deliver()
+				RunService.RenderStepped:__fire(1 / 30)
+			end
+			check("после боя светло: " .. require("LightDirector").current(), require("LightDirector").current() == "Hypogeum" and A:GetAttribute("ArenaDark") == nil)
 		end
 		do -- экран повернули: полоса встаёт заново, без нового показа
 			workspace.CurrentCamera.ViewportSize = Vector2.new(1280, 720)

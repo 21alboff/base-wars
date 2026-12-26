@@ -658,6 +658,40 @@ function boiler.zone(_, info)
 end
 
 ------------------------------------------------------------------
+-- Могильщик: холодный свет фонаря и сырая земля
+------------------------------------------------------------------
+local grave = style({
+	pal = { main = rgb(120, 180, 226), edge = rgb(170, 214, 246), accent = rgb(214, 236, 255), core = rgb(240, 250, 255), dark = rgb(24, 28, 40) },
+	dust = rgb(86, 70, 58), chips = { rgb(58, 42, 32), rgb(40, 29, 23), rgb(82, 60, 44) },
+})
+function grave.gather(c)
+	round(Fx.n(6), function(d) -- земля шевелится вокруг
+		Fx.puffs({ at = up(c.at + d * 3 * c.size, 0.5), color = grave.dust, count = 2, size = 2.2 * c.size, speed = 3, alpha = 0.7 })
+	end)
+end
+function grave.slam(c)
+	flash(c, grave, 1.4)
+	for i = 0, 2 do -- волны света расходятся по песку, как от колокола
+		Fx.ring({ center = c.ground(c.at), r = 1, r1 = (6 + 4 * i) * c.size, width = (1 - 0.2 * i) * c.size, color = grave.pal.main, core = grave.core, life = 0.75, delay = i * 0.16 })
+	end
+	dustWall(c, grave, 3)
+end
+function grave.howl(c)
+	rings(c, Fx.isLite() and 2 or 3, 0.5, grave.pal.edge, grave.core, 1)
+end
+function grave.step(at, power)
+	Fx.puffs({ at = up(at, 0.3), color = grave.dust, count = 1 + math.floor(2 * power), size = 1.2 + power, speed = 3, alpha = 0.6, life = 0.6 })
+end
+function grave.hit(at, s)
+	Fx.sparks(up(at, 0.8), grave.pal.edge, 8, 16)
+	Fx.puffs({ at = up(at, 0.8), color = grave.dust, count = 4, size = 2 * s, speed = 6, alpha = 0.7 })
+end
+function grave.zone(_, info)
+	Fx.puffs({ at = up(info.center, 0.8), color = grave.dust, count = 6, size = 3, speed = 8, alpha = 0.75 })
+	Fx.sparks(up(info.center, 1), grave.pal.edge, 8, 16)
+end
+
+------------------------------------------------------------------
 -- Ходячий город: пыль улиц, синий огонь маяка и тёплые искры окон
 ------------------------------------------------------------------
 local town = style({
@@ -690,8 +724,8 @@ function town.zone(_, info)
 	Fx.sparks(up(info.center, 1), town.pal.edge, 12, 20)
 end
 
-BossFx.List = { moon, mist, earth, blood, rune, swamp, rune, blood, storm, fire, storm, frost, gold }
-BossFx.Looks = { minotaur = maze, robot = boiler, city = town } -- кому облик положен по существу, а не по номеру арки
+BossFx.List = { moon, grave, mist, blood, rune, swamp, rune, blood, storm, fire, storm, frost, gold }
+BossFx.Looks = { minotaur = maze, robot = boiler, city = town, gravedigger = grave } -- кому облик положен по существу, а не по номеру арки
 
 -- Облик босса по номеру арки; у существ лагерей его нет
 function BossFx.of(level, look)

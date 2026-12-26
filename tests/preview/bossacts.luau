@@ -1,7 +1,7 @@
 -- Сценки боссов перед боем (BossActs) на заглушке: собирает bossacts.py, печать кадра и эффекты — из attackfilm.luau
 local Acts, Bosses, Rules = require("BossActs"), require("TrialBosses"), require("TrialRules")
 local Beast, Giant, Creep = require("BeastPose"), require("GiantPose"), require("CreepShow")
-local NAMES = { "Серый волк", "Пара волков", "Кабан", "Вожак и стая", "Каменный голем", "Стив", "Два секача", "Совет вожаков", "Голем и его стая", "Король троллей" }
+local NAMES = { "Серый волк", "Могильщик", "Пара волков", "Вожак и стая", "Каменный голем", "Стив", "Два секача", "Совет вожаков", "Голем и его стая", "Король троллей" }
 local MOUTH = { wolf = { 0.55, -2.9, 14 }, boar = { 0.2, -2.6, 8 }, golem = { 3, -1.6, 0 }, troll = { 2.7, -1.8, 0 }, ogre = { 2, -2.9, 0 } }
 local STAND = { wolf = 2.2, boar = 2.05, golem = 5.4, troll = 5, ogre = 5 } -- центр тела над подошвой при scale 1
 local Sign, Signs = require("BossSign"), require("BossSigns")
