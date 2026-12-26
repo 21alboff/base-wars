@@ -1183,7 +1183,17 @@ function Monsters.think(m, now, heroes, api)
 	end
 
 	-- Провалился сквозь пол или вылетел за край арены: вернуть на место
-	if m.home and (pos.Y < m.floorY - 8 or m.center and flat(pos - m.center).Magnitude > m.leash + 6) then
+	local sunk = pos.Y < m.floorY - 8
+	local out = sunk or m.center and flat(pos - m.center).Magnitude > m.leash + 6
+	if out and not sunk and m.dashUntil and m.dashFrom then
+		-- кабан вылетел на разбеге: встаёт, но сначала досчитываем, кого задел (отчёт dot 301), домой вернётся после
+		if m.shove then
+			m.shove:Destroy()
+			m.shove = nil
+		end
+		m.root.AssemblyLinearVelocity = Vector3.zero
+		m.dashUntil = math.min(m.dashUntil, now)
+	elseif m.home and out then
 		m.dashUntil = nil
 		show(m, "DashUntil", nil)
 		if m.shove then -- толчок разбега живёт до своего срока и бросал кабана ещё раз, уже из дома
@@ -1212,8 +1222,8 @@ function Monsters.think(m, now, heroes, api)
 			local d = h.root.Position - m.dashFrom
 			if not m.dashHit[h.player] and Combat.inDash(d.X, d.Z, h.root.Position.Y - pos.Y, dir.X, dir.Z, m.dashDone, done, m.dashLen) then
 				m.dashHit[h.player] = true
-				-- отбрасывает по ходу разбега: сам кабан на сервере героя мог уже проскочить
-				m.gored = hitHero(m, h, spec.damage, api, m.dashFrom - dir * 3) or m.gored
+				-- отбрасывает ровно по ходу разбега, где бы на полосе герой ни стоял
+				m.gored = hitHero(m, h, spec.damage, api, h.root.Position - dir * 6) or m.gored
 			end
 		end
 		m.dashDone = done
