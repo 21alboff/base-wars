@@ -430,47 +430,42 @@ local function field(parent, Geo, site, rng)
 	end
 end
 
+-- Святилище у средней дороги
+local function shrine(k)
+	if HDModels.prop(k, "Shrine", nil) then
+		return
+	end
+	Kit.solid(k.box(3.4, 1.0, 3.0, 0, 0.5, 0, C.stoneDark, Mat.Stone))
+	Kit.solid(k.box(2.4, 3.6, 2.0, 0, 2.8, 0.2, C.stone, Mat.Stone))
+	k.box(1.4, 1.8, 0.6, 0, 3.1, -0.75, C.dark, Mat.Slate) -- ниша
+	local candle = Kit.noShadow(k.tube(0.25, 0.7, 0, 2.7, -0.8, C.white, Mat.Smooth))
+	Castle.flame(k, 0, 3.2, -0.8, 0.28)
+	candle.CastShadow = false
+	k.box(3.4, 0.3, 3.0, -0.9, 5.2, 0.1, C.roofDark, Mat.Shingles, 0, 0, 30)
+	k.box(3.4, 0.3, 3.0, 0.9, 5.2, 0.1, C.roofDark, Mat.Shingles, 0, 0, -30)
+	for i = -1, 1 do
+		Kit.noShadow(k.ball(0.5, i * 0.9, 1.25, -1.2, (i == 0) and rgb(230, 200, 90) or rgb(214, 96, 96), Mat.Smooth)) -- подношения
+	end
+end
+
 ------------------------------------------------------------------
 -- Верстовые камни, придорожные святилища, камни с пеной в реке
 ------------------------------------------------------------------
 local function roadside(parent, Geo, Config, rng)
 	local Map = Config.Map
-	local side = Map.RoadWidth / 2
-	for lane = 1, 3 do
-		local rx = Geo.riverX(Map.LaneOffset[lane])
-		local i = 0
-		for x = -150, 150, 50 do
-			i += 1
-			if math.abs(x - rx) > Map.RiverHalf + 16 and math.abs(math.abs(x) - Map.OuterTowerX) > 12 then
-				local e = (i % 2 == 0) and -1 or 1
-				local z = Geo.laneZ(lane, x) + e * (side + 3.4)
-				local k = Kit.seat(Kit.new(parent, CFrame.new(x, Geo.heightAt(x, z), z) * CFrame.Angles(0, math.rad(rng:NextNumber(-12, 12)), 0), 1, nil), 0.8).sub(0, -0.3, 0)
-				if HDModels.prop(k, "Milestone", rng) then
-					continue
-				end
-				Kit.solid(k.box(1.5, 2.6, 0.9, 0, 1.3, 0, C.stoneLight, Mat.Stone, rng:NextNumber(-4, 4), 0, rng:NextNumber(-4, 4)))
-				Kit.noShadow(k.tube(1.5, 0.9, 0, 2.6, 0, C.stoneLight, Mat.Stone, 90, 0, 0))
-				Kit.noShadow(k.box(0.8, 0.5, 0.1, 0, 1.9, -e * 0.48, C.stoneDark, Mat.Slate))
+	for _, p in ipairs(Geo.roadSigns()) do -- места в MapGeo: там, куда не доходит гигант
+		local frame = Kit.new(parent, CFrame.new(p.x, Geo.heightAt(p.x, p.z), p.z), 1, nil)
+		if p.kind == "milestone" then
+			local e = p.z > Geo.laneZ(p.lane, p.x) and 1 or -1
+			local k = Kit.seat(frame.sub(0, 0, 0, 0, rng:NextNumber(-12, 12), 0), 0.8).sub(0, -0.3, 0)
+			if HDModels.prop(k, "Milestone", rng) then
+				continue
 			end
-		end
-	end
-	-- святилища у средней дороги, по одному на сторону
-	for _, f in ipairs({ -1, 1 }) do
-		local x, z = f * 42, (side + 6) * f
-		local k = Kit.seat(Kit.new(parent, CFrame.new(x, Geo.heightAt(x, z), z) * CFrame.Angles(0, math.rad(f == 1 and 180 or 0), 0), 1, nil), 1.5).sub(0, -0.3, 0)
-		if HDModels.prop(k, "Shrine", nil) then
-			continue
-		end
-		Kit.solid(k.box(3.4, 1.0, 3.0, 0, 0.5, 0, C.stoneDark, Mat.Stone))
-		Kit.solid(k.box(2.4, 3.6, 2.0, 0, 2.8, 0.2, C.stone, Mat.Stone))
-		k.box(1.4, 1.8, 0.6, 0, 3.1, -0.75, C.dark, Mat.Slate) -- ниша
-		local candle = Kit.noShadow(k.tube(0.25, 0.7, 0, 2.7, -0.8, C.white, Mat.Smooth))
-		Castle.flame(k, 0, 3.2, -0.8, 0.28)
-		candle.CastShadow = false
-		k.box(3.4, 0.3, 3.0, -0.9, 5.2, 0.1, C.roofDark, Mat.Shingles, 0, 0, 30)
-		k.box(3.4, 0.3, 3.0, 0.9, 5.2, 0.1, C.roofDark, Mat.Shingles, 0, 0, -30)
-		for i = -1, 1 do
-			Kit.noShadow(k.ball(0.5, i * 0.9, 1.25, -1.2, (i == 0) and rgb(230, 200, 90) or rgb(214, 96, 96), Mat.Smooth)) -- подношения
+			Kit.solid(k.box(1.5, 2.6, 0.9, 0, 1.3, 0, C.stoneLight, Mat.Stone, rng:NextNumber(-4, 4), 0, rng:NextNumber(-4, 4)))
+			Kit.noShadow(k.tube(1.5, 0.9, 0, 2.6, 0, C.stoneLight, Mat.Stone, 90, 0, 0))
+			Kit.noShadow(k.box(0.8, 0.5, 0.1, 0, 1.9, -e * 0.48, C.stoneDark, Mat.Slate))
+		elseif p.kind == "shrine" then
+			shrine(Kit.seat(frame.sub(0, 0, 0, 0, p.yaw, 0), 1.5).sub(0, -0.3, 0))
 		end
 	end
 	-- валуны в русле, вокруг них пена

@@ -132,6 +132,7 @@ local function frameAt(Geo, x, z, yaw, r, lean)
 	local a = math.rad(yaw)
 	local back = Vector3.new(math.sin(a), 0, math.cos(a))
 	local right = up:Cross(back).Unit
+	h += Kit.rise(Kit.new(nil, CFrame.new(x, h, z), 1, nil), 0, 0) -- настоящий рельеф выше расчётного: логово тонуло (отчёт dot 325)
 	return CFrame.fromMatrix(Vector3.new(x, h - math.min(slope * (1 - lean) * r * 0.7, 1.6), z), right, up, right:Cross(up))
 end
 
@@ -176,7 +177,8 @@ local function trilith(folder, Geo, s)
 	local y = math.huge
 	for _, e in ipairs({ -1, 1 }) do
 		local p = (base * CFrame.new(e * gap, 0, 0)).Position
-		y = math.min(y, Geo.heightAt(p.X, p.Z))
+		local h = Geo.heightAt(p.X, p.Z)
+		y = math.min(y, h + Kit.rise(Kit.new(nil, CFrame.new(p.X, h, p.Z), 1, nil), 0, 0))
 	end
 	base = CFrame.new(0, y + 0.3 - base.Position.Y, 0) * base
 	for _, e in ipairs({ -1, 1 }) do

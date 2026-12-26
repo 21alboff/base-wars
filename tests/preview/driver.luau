@@ -629,7 +629,21 @@ if SCENARIO == "castlehd" or SCENARIO == "worldhd" then
 			local holder = Instance.new("Folder")
 			require("Roads").build(holder, Geo, Config)
 			require("Landmarks").build(holder, Geo, Config, Visuals.Landmarks.sites(Geo, Config))
+			local camps = Instance.new("Folder")
+			Visuals.Camps.build(camps, Geo, Visuals.Camps.sites(Geo, Config, Visuals.Landmarks.sites(Geo, Config)))
 			rawset(workspace, "Raycast", nil)
+			local dens = 0
+			for _, d in ipairs(camps:GetDescendants()) do
+				local p = d:IsA("Model") and string.match(d.Name, "^Camp_") and d.Name ~= "Camp_Lintel" and d:FindFirstChildWhichIsA("BasePart")
+				if p then -- середина основания у земли: на косогоре не глубже 1,6 с наклоном (отчёт dot 325)
+					local foot = (p.CFrame * CFrame.new(0, -p.Size.Y / 2, 0)).Position
+					local gap = foot.Y - real(foot.X, foot.Z)
+					dens += 1
+					assert(gap < 0.8 and gap > -2.2, string.format("%s (%.0f, %.0f) в %.1f от земли", d.Name, foot.X, foot.Z, gap))
+				end
+			end
+			assert(dens > 20, "предметов лагерей: " .. dens)
+			print("-- в лагерях на земле: " .. dens)
 			local n, feet = {}, {}
 			for _, d in ipairs(holder:GetDescendants()) do
 				if d.Name == "LampFoot" then
@@ -734,7 +748,10 @@ if SCENARIO == "world" or SCENARIO == "landmarks" then
 					local reach = crown and size[1] * p.Size.Y / size[2] or 0
 					for _, s in ipairs(posts) do
 						local d = math.sqrt((p.Position.X - s.x) ^ 2 + (p.Position.Z - s.z) ^ 2)
-						if crown then
+						local own = string.match(p.Parent.Name, "^Prop_(%a+)") -- камень и святилище не мешают сами себе и могут быть под кроной
+						if s.low and (crown or own == "Milestone" or own == "Shrine") then
+							continue
+						elseif crown then
 							nearest = math.min(nearest, d - reach)
 						end
 						if crown and d < reach then

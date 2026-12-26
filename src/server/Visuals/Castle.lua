@@ -405,6 +405,9 @@ end
 
 local function well(k)
 	if HDModels.prop(k, "Well", nil) then
+		local body = Kit.solid(k.tube(5, 2.4, 0, 1.2, 0, C.stone, Mat.Stone)) -- HD-модель без столкновений: сквозь неё проходили
+		body.Transparency = 1
+		body.CastShadow = false
 		return
 	end
 	Kit.solid(k.tube(5, 2.4, 0, 1.2, 0, C.stone, Mat.Stone))
@@ -719,8 +722,8 @@ function Castle.buildStatic(parent, side, Geo, Config, originOverride)
 	archeryTarget(yard(-s * 27, -45, 190))
 	weaponRack(yard(-s * 12, -60, 0), side)
 	weaponRack(yard(s * 30, -58, 0), side)
-	local stacks = { { -40, -18 }, { 40, -18 }, { 66, 6 }, { -66, 6 }, { 24, 64 }, { -24, 64 }, { 46, 27 }, { -46, 27 },
-		{ s * 8, -60 }, { -34, -56 } }
+	local stacks = { { s * 24, -46 }, { 66, 6 }, { -66, 6 }, { 24, 64 }, { -24, 64 }, { 46, 27 }, { -46, 27 },
+		{ s * 20, -60 }, { -34, -56 } } -- не там, где через двор идут гиганты: от боковых ворот к Цитадели и у средних ворот
 	for _, p in ipairs(stacks) do
 		local st = yard(p[1], p[2], rng:NextNumber(0, 90))
 		barrel(st, 0, 0, 0)
@@ -730,7 +733,7 @@ function Castle.buildStatic(parent, side, Geo, Config, originOverride)
 		st.box(2.4, 0.9, 1.5, 0.6, 0.45, -1.9, C.cloth, Mat.Fabric, 0, rng:NextNumber(0, 60), 0)
 	end
 	-- фонарные столбы вдоль проходов
-	local lamps = { { -8, -56 }, { 8, -56 }, { -24, -28 }, { 24, -28 }, { -46, -42 }, { 46, -42 }, { -52, -20 }, { 52, -20 },
+	local lamps = { { -14, -54 }, { 14, -54 }, { -24, -28 }, { 24, -28 }, { -46, -42 }, { 46, -42 }, { -34, -36 }, { 34, -36 },
 		{ -27, 4 }, { 27, 4 }, { -24, 26 }, { 24, 26 }, { -13, 24 }, { 13, 24 } }
 	for _, p in ipairs(lamps) do
 		local lamp = yard(p[1], p[2], 0)

@@ -311,7 +311,8 @@ function Nature.scatter(parent, Geo, Config, clearings)
 	local removed = Instance.new("Folder")
 	local function overSign(x, z, radius)
 		for _, s in ipairs(signs) do
-			if (s.x - x) ^ 2 + (s.z - z) ^ 2 < (radius + 1.5) ^ 2 then
+			local r = s.low and math.min(radius, 2) or radius -- камень и святилище могут стоять под кроной, но не в стволе
+			if (s.x - x) ^ 2 + (s.z - z) ^ 2 < (r + 1.5) ^ 2 then
 				return true
 			end
 		end

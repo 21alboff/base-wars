@@ -263,7 +263,7 @@ function Roads.build(parent, Geo, Config)
 	for _, p in ipairs(Geo.roadSigns()) do
 		if p.kind == "banner" then
 			rallyBanner(frame(p.x, p.z, p.yaw), p.side)
-		else
+		elseif p.kind == "sign" then
 			signpost(frame(p.x, p.z, p.yaw), { "a", "b", "c" })
 		end
 	end
