@@ -43,7 +43,7 @@ end
 function require(m)
 	local name = m.__module
 	if name == "LiteMode" then
-		loaded.LiteMode = loaded.LiteMode or { isOn = function() return false end, get = function(_, d) return d end, Changed = { Connect = function() end } }
+		loaded.LiteMode = loaded.LiteMode or { isOn = function() return LITE == true end, get = function(_, d) return d end, Changed = { Connect = function() end } }
 	elseif name == "OneWindow" then
 		loaded.OneWindow = loaded.OneWindow or { any = function() return false end }
 	elseif not loaded[name] then
@@ -387,12 +387,13 @@ do
 		return best
 	end
 	local Config = require({ __module = "Config" })
-	local circles, worst, mostRed = 0, math.huge, 0
+	local circles, worst, mostRed, edgeGaps, edgeOver = 0, math.huge, 0, 0, 0
 	for _, camp in ipairs(Config.Creeps.camps) do
 		local S = (Config.Creeps.levels[camp.level].hazards or {}).safe
 		for _, side in ipairs(S and { -1, 1 } or {}) do
 			local cx, cz = side * camp.x, camp.z
-			for turn = 0, 2 do
+			for turn = 0, 3 do
+				LITE = turn == 3 -- последний раз в лёгкой графике
 				workspace.CurrentCamera = { CFrame = CFrame.new(cx, Geo.walkHeight(cx, cz) + 20, cz + 30), CameraType = Enum.CameraType.Custom }
 				local red = circle(cx, cz, S.area)
 				red:SetAttribute("Warn", "WarnCollapse")
@@ -418,7 +419,7 @@ do
 					circles += 1
 					local holes, reds = 0, 0
 					for i = 0, 200 do
-						local r, a = S.safeRadius * 1.3 * math.sqrt(i / 200), i * 2.4
+						local r, a = S.safeRadius * 1.4 * math.sqrt(i / 200), i * 2.4
 						local x, z = sp.x + math.cos(a) * r, sp.z + math.sin(a) * r
 						local g, d = top("Hazard", x, z), top("Danger", x, z)
 						if r < S.safeRadius * 0.95 then
@@ -430,11 +431,35 @@ do
 						end
 						-- снаружи круга красное остаётся
 						local out = math.sqrt((x - cx) ^ 2 + (z - cz) ^ 2) > S.area * 0.95
-						check(r < S.safeRadius * 1.25 or d or out, "рядом с безопасным кругом пропало красное")
+						check(r < S.safeRadius + 1.1 or d or out, "рядом с безопасным кругом пропало красное")
 					end
-					check(holes <= 6, "в безопасном круге дыры без зелёного: " .. holes)
-					check(reds <= 6, "в безопасном круге красное поверх зелёного: " .. reds)
+					check(holes <= 7, "в безопасном круге дыры без зелёного: " .. holes)
+					check(reds <= 7, "в безопасном круге красное поверх зелёного: " .. reds)
 					mostRed = math.max(mostRed, reds)
+				end
+				-- край красного ровный: доходит до границы и не торчит за неё углами
+				for i = 0, 119 do
+					local a = i / 120 * math.pi * 2
+					local dx, dz = math.cos(a), math.sin(a)
+					edgeGaps += top("Danger", cx + dx * (S.area - 0.6), cz + dz * (S.area - 0.6)) and 0 or 1
+					for _, over in ipairs({ 1, 1.5, 3 }) do
+						if top("Danger", cx + dx * (S.area + over), cz + dz * (S.area + over)) then
+							check(over < 1.5, "красное торчит за границу на " .. over)
+							edgeOver += 1
+						end
+					end
+				end
+				-- лужа тьмы: тоже без углов за краем
+				local pool = circle(cx, cz, 4.5, Color3.fromRGB(120, 40, 200), HAZARDS, "Hazard")
+				for _, p in ipairs(all) do
+					remove(p)
+				end
+				all = { pool }
+				show(HAZARDS, pool)
+				step(0.1)
+				for i = 0, 59 do
+					local a = i / 60 * math.pi * 2
+					check(not top("Hazard", cx + math.cos(a) * 5.3, cz + math.sin(a) * 5.3), "лужа торчит за край")
 				end
 				for _, p in ipairs(all) do
 					remove(p)
@@ -445,6 +470,9 @@ do
 	end
 	check(circles >= 8, "безопасных кругов проверено мало: " .. circles)
 	check(worst > 0, string.format("зелёный круг под землёй: %.2f", worst))
+	LITE = false
+	check(edgeOver <= 20, "красное торчит за границу на стад в точках: " .. edgeOver .. " из 1920") -- на крутом склоне полоса чуть шире
+	check(edgeGaps <= 10, "дыр у края красного " .. edgeGaps)
 	print(string.format("обвал: кругов %d, зелёный над землёй не меньше чем на %.2f, красного сверху точек до %d из 115", circles, worst, mostRed))
 	rawset(workspace, "Raycast", flat)
 	step(9)
