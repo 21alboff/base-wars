@@ -576,31 +576,66 @@ local function groundRect(cf, width, length, holder, color, transparency)
 	return out
 end
 
-local function groundDisc(center, radius, holder, color, transparency)
+-- inner — заливка не выходит за круг: так рисуем безопасные места, они не должны обещать лишнего
+local function groundDisc(center, radius, holder, color, transparency, inner)
 	local lite = LiteMode.isOn()
 	local rows = math.clamp(math.ceil(radius * 2 / (lite and 5 or 3)), 3, lite and 5 or 9)
+	if inner then
+		rows = lite and 6 or 9
+	end
 	local l = radius * 2 / rows
+	local step = inner and math.max(l, 2) or l
 	local right, forward = Vector3.new(1, 0, 0), Vector3.new(0, 0, 1)
 	local out = {}
 	for j = 0, rows - 1 do
 		local z = -radius + l * (j + 0.5)
-		local half = math.sqrt(radius * radius - z * z)
+		local reach = inner and math.min(math.abs(z) + l / 2, radius - l * 0.15) or z -- по внешнему краю ряда; крайний короткий, но есть
+		local half = math.sqrt(radius * radius - reach * reach)
 		-- режем ряд по общей сетке: у соседних рядов углы совпадают, и высоту на них узнаём один раз
 		local cuts = { -half }
 		for k = -rows, rows do
-			local x = (k + 0.5) * l
-			if math.abs(x) < half - l * 0.35 then
+			local x = (k + 0.5) * step
+			if math.abs(x) < half - step * 0.35 then
 				table.insert(cuts, x)
 			end
 		end
 		table.insert(cuts, half)
 		for i = 1, #cuts - 1 do
 			local x, w = cuts[i], cuts[i + 1] - cuts[i]
-			local p = tile(center + Vector3.new(x, 0, z - l / 2), right, forward, w, l, holder, color, transparency)
-			table.insert(out, { part = p, at = math.min(1, math.sqrt((x + w / 2) ^ 2 + z * z) / radius) })
+			local from = center + Vector3.new(x, 0, z - l / 2)
+			local p = tile(from, right, forward, w, l, holder, color, transparency)
+			table.insert(out, { part = p, at = math.min(1, math.sqrt((x + w / 2) ^ 2 + z * z) / radius), from = from, w = w, l = l })
 		end
 	end
 	return out
+end
+
+-- Вырезает в красной заливке безопасный круг: плитки, которые его задевают, меняем на мелкие и без тех, что внутри.
+-- Иначе зелёное лежит под красным: крупная плитка на бугре поднята выше мелкой.
+local function carve(tiles, holder, center, radius)
+	local right, forward = Vector3.new(1, 0, 0), Vector3.new(0, 0, 1)
+	local cell = LiteMode.isOn() and 2.5 or 1.2
+	for i = #tiles, 1, -1 do
+		local g = tiles[i]
+		local dx = center.X - math.clamp(center.X, g.from.X, g.from.X + g.w)
+		local dz = center.Z - math.clamp(center.Z, g.from.Z, g.from.Z + g.l)
+		if dx * dx + dz * dz < radius * radius then
+			table.remove(tiles, i)
+			local nx, nz = math.ceil(g.w / cell), math.ceil(g.l / cell)
+			local w, l = g.w / nx, g.l / nz
+			for a = 0, nx - 1 do
+				for b = 0, nz - 1 do
+					local from = g.from + Vector3.new(a * w, 0, b * l)
+					local x, z = from.X + w / 2 - center.X, from.Z + l / 2 - center.Z
+					if x * x + z * z >= radius * radius then
+						local p = tile(from, right, forward, w, l, holder, g.part.Color, g.part.Transparency)
+						table.insert(tiles, { part = p, at = g.at, lit = g.lit, from = from, w = w, l = l })
+					end
+				end
+			end
+			g.part:Destroy()
+		end
+	end
 end
 
 -- Плоскую деталь сервера прячем только у себя: её размеры ещё нужны заливке
@@ -661,6 +696,7 @@ local function dashThorns(zone)
 	end
 end
 
+local greens = {} -- [деталь сервера] = радиус: безопасные круги, что лежат сейчас
 local marks = {} -- метки ударов: и лежащие, и недавно исчезнувшие (t — когда). { kind, center, radius, cf, size, t }
 
 -- Удар приходит ровно в ту точку, от которой сервер рисовал метку: у круга это середина, у размаха —
@@ -691,6 +727,21 @@ local function takeMark(pos)
 		end
 	end
 	return nil
+end
+
+-- Плитки обвала (HazardTile) сервер кладёт для тех, кто далеко. Вблизи ту же зону рисуем по рельефу и с ровным
+-- краем, а их прячем: они торчали из-под границы и просвечивали в безопасных кругах.
+local function coversTile(m, part)
+	local p = part.Position
+	return m.tiles and not m.t and Vector3.new(m.center.X - p.X, 0, m.center.Z - p.Z).Magnitude <= m.radius
+end
+local function hideTiles(m)
+	local folder = workspace:FindFirstChild("CampHazards")
+	for _, c in ipairs(folder and folder:GetChildren() or {}) do
+		if c.Name == "HazardTile" and coversTile(m, c) then
+			hideLocal(c)
+		end
+	end
 end
 
 local function onTelegraph(t)
@@ -737,6 +788,13 @@ local function onTelegraph(t)
 					tiles = groundRect(cf, size.X, flatLength(cf, size), holder, t.Color, t.Transparency)
 				end
 				hideLocal(t)
+				if t:GetAttribute("Warn") == "WarnCollapse" then -- у обычных ударов ничего не вырезаем: они бьют и в зелёном круге
+					info.tiles, info.holder = tiles, holder
+					hideTiles(info)
+					for g, r in pairs(greens) do -- зелёный круг мог прийти раньше красной зоны
+						carve(tiles, holder, g.Position, r)
+					end
+				end
 				-- яркая заливка сервера растёт от середины: плитки загораются вслед за ней, к удару горят все
 				task.spawn(function()
 					while t.Parent and holder.Parent do
@@ -897,11 +955,24 @@ local function hazardCircle(part)
 	local holder = Instance.new("Folder")
 	holder.Name = "Hazard"
 	holder.Parent = fxFolder
-	local edgeColor = color:Lerp(Color3.new(1, 1, 1), safe and 0.35 or 0.1)
+	local edgeColor = color:Lerp(Color3.new(1, 1, 1), 0.1) -- белее нельзя: Neon и так светится, зелёный край выглядел белым
 	-- пока лужа не жжёт, край почти белый и дыма нет; с началом урона край темнеет и поднимается дым.
 	-- Деталь дошла до нас с задержкой сети, вычитаем её: показать урон раньше можно, позже нельзя.
 	local calm = safe and 0 or math.max(0, GRACE - player:GetNetworkPing())
 	local edge = outlineCircle(part.CFrame, radius, holder, calm > 0 and color:Lerp(Color3.new(1, 1, 1), 0.8) or edgeColor)
+	if onMap(part.Position.X, part.Position.Z) then
+		-- плоский круг сервера на склоне уходит под землю: заливаем по рельефу, как красную зону
+		groundDisc(part.Position, radius, holder, color, part.Transparency, safe)
+		hideLocal(part)
+		if safe then
+			greens[part] = radius
+			for _, m in ipairs(marks) do
+				if m.tiles and not m.t then
+					carve(m.tiles, m.holder, part.Position, radius)
+				end
+			end
+		end
+	end
 	local base = fxPart(Enum.PartType.Block, Vector3.new(0.2, radius * 1.6, radius * 1.6), part.CFrame, color)
 	base.Transparency = 1
 	base.Parent = holder
@@ -955,6 +1026,7 @@ local function hazardCircle(part)
 	end
 	part.AncestryChanged:Connect(function()
 		if not part.Parent then
+			greens[part] = nil
 			holder:Destroy()
 			done()
 		end
@@ -1010,6 +1082,12 @@ local function onHazard(part)
 		-- сфера живёт весь бой, к ней могут подойти издалека, поэтому украшаем её на любом расстоянии
 		if part.Name == "Hazard" and nearCamera(part.Position) and part.Shape == Enum.PartType.Cylinder then
 			hazardCircle(part)
+		elseif part.Name == "HazardTile" then
+			for _, m in ipairs(marks) do
+				if m.kind == "circle" and coversTile(m, part) then
+					hideLocal(part)
+				end
+			end
 		elseif part.Name == "Orb" then
 			hazardOrb(part)
 		end
