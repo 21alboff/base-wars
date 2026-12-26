@@ -61,6 +61,13 @@ local function fan(m, at)
 	end
 end
 
+-- Герой ещё жив: павшему ни яму, ни землю в глаза не пишем, иначе они достанутся ему после возрождения
+local function standing(h)
+	local body = h.root.Parent
+	local hum = body and body:FindFirstChildOfClass("Humanoid")
+	return not hum or hum.Health > 0
+end
+
 local function start(m, now, dir, hero, move, tools)
 	local pos = m.root.Position
 	m.attacks += 1
@@ -71,8 +78,8 @@ local function start(m, now, dir, hero, move, tools)
 	local ground = CFrame.lookAt(floor, floor + dir)
 	m.strikeAt = ground
 	if move == "slap" then
-		local len = R.SLAP_FAR - R.SLAP_NEAR
-		mark(marks(m), Vector3.new(R.SLAP_HALF * 2, 0.2, len), ground * CFrame.new(R.SLAP_X, 0, -R.SLAP_NEAR - len / 2))
+		local len = R.SLAP_FAR - R.SLAP_NEAR + 2 * R.TOUCH -- рисуем там, где бьёт
+		mark(marks(m), Vector3.new((R.SLAP_HALF + R.TOUCH) * 2, 0.2, len), ground * CFrame.new(R.SLAP_X, 0, R.TOUCH - R.SLAP_NEAR - len / 2))
 	elseif move == "throw" then
 		fan(m, ground)
 	else
@@ -83,13 +90,21 @@ local function start(m, now, dir, hero, move, tools)
 	tools.windup(m, now, move, m.spec.windups[move])
 end
 
--- Герой провалился: стоит PIT_HOLD секунд, и могильщик его в это время не добивает
+-- Герой провалился: стоит PIT_HOLD секунд, и могильщик его в это время не добивает. Урон не прошёл — яма не держит.
+-- Возвращает, считать ли эту яму пройденной: только что битого другим ударом она поймает мигом позже
 local function trap(m, now, h, api, tools)
+	local result = api.damageHero(h.player, math.max(1, math.floor(m.spec.damage * m.spec.pitMult + 0.5)), m.model, m.root.Position, { kind = "light", knock = "none" }) -- не толкает: иначе вылетел бы из ямы
+	if result ~= "hit" and result ~= "blocked" then
+		return result == "dodged"
+	end
+	if not standing(h) then
+		return true
+	end
 	local srv = workspace:GetServerTimeNow()
 	h.player:SetAttribute("PitUntil", srv + R.PIT_HOLD)
 	tools.show(m, "FellAt", srv)
-	api.damageHero(h.player, math.max(1, math.floor(m.spec.damage * m.spec.pitMult + 0.5)), m.model, m.root.Position, { kind = "light" }) -- не толкает: иначе вылетел бы из ямы
 	m.nextAttack = math.max(m.nextAttack, now + R.PIT_HOLD + 0.3)
+	return true
 end
 
 local function finish(m, now, heroes, api, tools)
@@ -110,7 +125,7 @@ local function finish(m, now, heroes, api, tools)
 		tools.clear(m)
 		for _, h in ipairs(heroes) do
 			local p = m.strikeAt:PointToObjectSpace(h.root.Position)
-			if R.inThrow(p.X, p.Z) and tools.hit(m, h, spec.damage * spec.throwMult, api) then
+			if R.inThrow(p.X, p.Z) and tools.hit(m, h, spec.damage * spec.throwMult, api) and standing(h) then
 				h.player:SetAttribute("SlowMult", R.SLOW)
 				h.player:SetAttribute("SlowUntil", workspace:GetServerTimeNow() + R.SLOW_TIME)
 			end
@@ -135,8 +150,7 @@ local function pits(m, now, heroes, api, tools)
 		for _, h in ipairs(heroes) do
 			local d = h.root.Position - pit.at
 			if not pit.hit[h.player] and R.inPit(d.X, d.Z, h.root.Position.Y - 3 - m.floorY) then -- корень героя в 3 стадах над ногами
-				pit.hit[h.player] = true
-				trap(m, now, h, api, tools)
+				pit.hit[h.player] = trap(m, now, h, api, tools) or nil
 			end
 		end
 		if now >= pit.till then
@@ -218,6 +232,13 @@ function Gravedigger.think(m, now, heroes, hero, api, tools)
 	end
 end
 
+-- Бой для героя кончился (вышел, пал, победил): яма и земля в глазах не идут за ним в другое место
+function Gravedigger.release(player)
+	for _, name in ipairs({ "PitUntil", "SlowUntil", "SlowMult" }) do
+		player:SetAttribute(name, nil)
+	end
+end
+
 -- Могильщик пал или бой кончился: ямы закрываются, скелеты рассыпаются
 function Gravedigger.clear(m)
 	for _, pit in ipairs(m.pits or {}) do
@@ -277,7 +298,7 @@ function Bones.think(m, now, heroes, hero, api, tools)
 		if now >= m.nextAttack then
 			m.root.CFrame = CFrame.lookAt(pos, pos + dir)
 			m.biteAt = Vector3.new(pos.X, m.floorY + 0.15, pos.Z) + dir * R.BITE_AHEAD
-			disc(marks(m), m.biteAt, R.BITE_R)
+			disc(marks(m), m.biteAt, R.BITE_R + R.TOUCH)
 			tools.windup(m, now, "bones", m.spec.windup)
 		end
 	else

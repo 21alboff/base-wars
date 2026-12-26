@@ -547,6 +547,9 @@ do
 	template("City_Drone", { Vector3.zero })
 	template("City_Rocket", { Vector3.zero })
 
+	for _, m in ipairs(game:GetService("CollectionService"):GetTagged("TrialCreep")) do
+		m.Parent = nil -- боссы прежних проверок: новый BossLife взял бы и их, а кости тут на всех одни
+	end
 	table.clear(BONES)
 	local arena, model = Instance.new("Folder"), Instance.new("Model")
 	arena.Parent = workspace

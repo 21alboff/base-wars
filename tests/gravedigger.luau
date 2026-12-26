@@ -76,7 +76,11 @@ local function fight(seconds, how, health)
 	end
 	local api = { broadcast = function() end, damageHero = function(_, damage)
 		check(damage > 0 and damage < 20, "странный урон ямы")
+		if hero.safe then
+			return hero.safe
+		end
 		log.falls += 1
+		return "hit"
 	end, summon = function(_, kind, at, hp)
 		check(kind == "Bones" and hp >= 1 and hp <= 60, "скелет не тот")
 		local s = body(BONES, folder, at + Vector3.new(0, 3, 0), hp)
@@ -161,6 +165,51 @@ check(count(half.hits, "bones") >= 3, "скелеты не бьют")
 for _, s in ipairs(half.servants) do
 	check((s.root.Position * FLAT).Magnitude <= LEASH + 1, "скелет за стеной")
 end
+
+-- 3а. Урон не прошёл: яма не держит. Бой кончился: ни ямы, ни земли в глазах
+for _, result in ipairs({ "dodged", "immune" }) do
+	local safe = fight(30, function(hero)
+		hero.safe = result
+	end)
+	check(safe.falls == 0 and safe.hero.player:GetAttribute("PitUntil") == nil, "яма держит без урона: " .. result)
+end
+Gravedigger.release(log.hero.player)
+for _, name in ipairs({ "PitUntil", "SlowUntil", "SlowMult" }) do
+	check(log.hero.player:GetAttribute(name) == nil, name .. " остался после боя")
+end
+
+-- 3б. Уйти шагом (16 стадов/с) после раздумья 0,65 с и задержки сети 0,2 с: из скольких мест зоны успевает герой
+local function escapes(windup, inside, points)
+	local free, reach = 0, 16 * (windup - 0.65 - 0.2)
+	for _, p in ipairs(points) do
+		for i = 0, 35 do
+			local a = math.rad(i * 10)
+			if not inside(p[1] + math.cos(a) * reach, p[2] + math.sin(a) * reach) then
+				free += 1
+				break
+			end
+		end
+	end
+	return free / #points
+end
+local fanAt, biteAt = {}, {}
+for i = -3, 3 do
+	for r = 4, 16, 2 do
+		local a = math.rad(i * 10)
+		table.insert(fanAt, { math.sin(a) * r, -math.cos(a) * r })
+	end
+	for z = -3, 3 do
+		if i * i + z * z <= 9 then
+			table.insert(biteAt, { i, z })
+		end
+	end
+end
+local fan = escapes(SPEC.windups.throw, R.inThrow, fanAt)
+local bite = escapes(BONES.windup, function(x, z)
+	return math.sqrt(x * x + z * z) <= R.BITE_R + R.TOUCH
+end, biteAt)
+print(string.format("уйти шагом при задержке 0,2 с: веер %.0f%%, скелет %.0f%% мест", fan * 100, bite * 100))
+check(fan >= 0.95 and bite >= 0.6, "от удара не уйти шагом")
 
 -- 4. Герой пропал или могильщик пал: ни меток, ни ям, ни скелетов
 local gone = fight(60, function(hero, m, t)

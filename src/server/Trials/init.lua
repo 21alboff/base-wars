@@ -35,6 +35,7 @@ local Hypogeum = require(script.Hypogeum)
 local Arena = require(script.Arena)
 local ArenaHD = require(script.ArenaHD)
 local Monsters = require(script.Monsters)
+local Gravedigger = require(script.Gravedigger)
 
 local Server = script.Parent
 local Heroes = require(Server:WaitForChild("Heroes"))
@@ -640,6 +641,9 @@ local function endFight(fight, win, reason)
 	end
 	fight.over = true
 	fight.introUntil = nil
+	for p in pairs(fight.inside) do
+		Gravedigger.release(p)
+	end
 	if win then
 		local seconds = os.clock() - fight.startedClock
 		for _, p in ipairs(fight.members) do -- павший, который успел побить босса, тоже победитель
@@ -715,6 +719,7 @@ local function dropFighter(player, reason)
 		return endFight(fight, true)
 	end
 	fight.inside[player] = nil
+	Gravedigger.release(player)
 	if reason ~= "dead" then
 		fight.fought[player] = nil -- ушёл сам: победа группы ему не засчитывается
 	end

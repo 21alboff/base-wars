@@ -49,7 +49,7 @@ end
 
 function G.inThrow(x, z)
 	local d = math.sqrt(x * x + z * z)
-	return d <= G.THROW_R + G.TOUCH and d > 0.5 and math.abs(math.deg(math.atan2(x, -z))) <= G.THROW_HALF + 2
+	return d <= G.THROW_R and d > 0.5 and math.abs(math.deg(math.atan2(x, -z))) <= G.THROW_HALF -- ровно нарисованный веер
 end
 
 -- dx, dz — от середины ямы, up — высота ног над полом
