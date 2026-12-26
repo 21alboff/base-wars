@@ -1115,6 +1115,10 @@ local function adviseBehind(m)
 	end
 end
 
+local function tellWait(player)
+	StateEvent:FireClient(player, { notice = "Строится поле боя. Бой скоро начнётся." })
+end
+
 local function playMatch(m)
 	-- m.players уже задал runMatch: если кто-то успел выйти, его место занято ботом
 	m.phase = "battle"
@@ -1194,12 +1198,24 @@ local function playMatch(m)
 		table.insert(m.gatesFell[side], lane) -- скажет gateNews перед отправкой состояния
 		m.dirty = true
 	end
+	-- карта ещё строится (в Studio до 17 с, отчёт dot 330): говорим, чего ждём, и ждём, только пока в матче кто-то есть
+	local tellAt = 0
 	while not worldReady do
 		if worldError then
 			error("мир не построен: " .. worldError)
 		end
+		if m.aborted then
+			return
+		end
+		if os.clock() >= tellAt then -- заметка у клиента живёт 4 с: повторяем, пока ждём
+			tellAt = os.clock() + 3.5
+			for _, p in ipairs(everyone(m)) do
+				tellWait(p)
+			end
+		end
 		task.wait(0.2)
 	end
+	m.startedAt = os.clock() -- стройка карты в длительность матча не входит
 	-- Кто остался гулять у замков после прошлого матча, уходит на площадку лобби:
 	-- при смене расы замок перестраивается, и пол под ним на миг исчезает.
 	local lobbySpawn = workspace:FindFirstChild("LobbySpawn")
@@ -2868,7 +2884,11 @@ joinLate = function(m, player, side)
 	player:SetAttribute("MatchSide", side)
 	player:SetAttribute("MatchSlot", slot)
 	Heroes.resetGold({ player }, true)
-	Heroes.sendToAltar(player)
+	if m.built then
+		Heroes.sendToAltar(player)
+	else
+		tellWait(player) -- земли у алтаря может ещё не быть: к алтарю перенесут вместе со всеми на первом ходу
+	end
 	if m.messages then
 		m.messages[side] = player.DisplayName .. " дошёл до матча и сменил бота."
 	end
