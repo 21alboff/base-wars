@@ -1,0 +1,746 @@
+-- Клипы боссов (BossClips): слои, перетекание поз и длина. Собирает и запускает tests/bossclips.py.
+-- С аргументом DUMP печатает места суставов: их tests/bossclips.py сверяет с Blender.
+local Clips = require("BossClips")
+local Styles = require("BossStyles")
+
+local function check(ok, text)
+	if not ok then
+		error("ОШИБКА: " .. text, 0)
+	end
+end
+
+for look, style in pairs(Styles) do
+	local bones = {}
+	for name in pairs(Clips.names(look)) do
+		bones[name] = { {}, CFrame.identity, CFrame.identity }
+	end
+	local function clip(name, strike)
+		check(Clips.length(look, name) >= (strike or 0.1), look .. ": клип " .. name .. " короче удара")
+	end
+	for _, key in ipairs({ "idle", "walk", "dash", "stuck", "roar", "sleep" }) do
+		clip(style[key])
+	end
+	for _, m in pairs(style.moves) do
+		clip(m.clip, m.strike)
+	end
+	clip("Death", style.popAt)
+	for name in pairs(style.steps) do
+		clip(name)
+	end
+
+	-- смена клипа не дёргает: за шаг 1/60 с сустав не поворачивается рывком
+	local actor = Clips.actor(look, bones)
+	actor:play(1, style.idle, 0)
+	actor:step(1 / 60)
+	local before = {}
+	for name, b in pairs(bones) do
+		before[name] = b[1].Transform
+	end
+	actor:play(1, style.roar, 1.2)
+	actor:step(1 / 60)
+	for name, b in pairs(bones) do
+		local dot = b[1].Transform.LookVector:Dot(before[name].LookVector)
+		check(dot > math.cos(math.rad(12)), look .. ": " .. name .. " дёрнулась при смене клипа")
+	end
+	for _ = 1, 30 do
+		actor:play(1, style.roar, 1.2)
+		actor:step(1 / 60)
+	end
+	local far = 0
+	for name, b in pairs(bones) do
+		local want = Clips.at(look, style.roar, name, 1.2)
+		far = math.max(far, (b[1].Transform.Position - want.Position).Magnitude, 1 - b[1].Transform.LookVector:Dot(want.LookVector))
+	end
+	check(far < 1e-3, look .. ": клип не дошёл до своей позы")
+
+	-- второй слой меняет только свои кости и отпускает их
+	actor:play(2, style.idle, 0)
+	for _ = 1, 30 do
+		actor:step(1 / 60)
+	end
+	actor:play(2, nil)
+	for _ = 1, 30 do
+		actor:step(1 / 60)
+	end
+	for name, b in pairs(bones) do
+		local want = Clips.at(look, style.roar, name, 1.2)
+		check((b[1].Transform.LookVector - want.LookVector).Magnitude < 1e-3, look .. ": слой не отпустил " .. name)
+	end
+end
+
+-- BossLife на модели-заглушке: на каждый атрибут сервера свой клип, удар на своём кадре, гибель лопает один раз
+do
+	local style = Styles.minotaur
+	local model = Instance.new("Model")
+	local root, body, hd, joint = Instance.new("Part"), Instance.new("Part"), Instance.new("Model"), Instance.new("Motor6D")
+	root.Name, body.Name, hd.Name, joint.Name = "HumanoidRootPart", "Body", "HD", "Body"
+	root.CFrame, body.CFrame = CFrame.new(0, 8, 0), CFrame.new(0, 8, 0)
+	joint.Parent, body.Parent, root.Parent, hd.Parent, model.Parent = body, model, model, model, workspace
+	for name in pairs(Clips.names("minotaur")) do
+		BONES[name] = { {}, CFrame.identity, CFrame.identity }
+	end
+	for k, v in pairs({ Look = "minotaur", RootHeight = 8, FloorY = 0 }) do
+		model:SetAttribute(k, v)
+	end
+	game:GetService("CollectionService"):AddTag(model, "TrialCreep")
+	workspace.CurrentCamera = { CFrame = CFrame.new(0, 10, 30) }
+	require("BossLife")
+	local function run(seconds, move)
+		for _ = 1, math.floor(seconds * 60 + 0.5) do
+			__NOW += 1 / 60
+			if move then
+				root.CFrame += Vector3.new(0, 0, -move / 60)
+			end
+			game:GetService("RunService").PreSimulation:__fire(1 / 60)
+		end
+	end
+	local function like(name, t, text) -- рука и таз стоят как в клипе
+		for _, bone in ipairs({ "Hips", "ArmR", "HandR" }) do
+			local want, got = Clips.at("minotaur", name, bone, t), BONES[bone][1].Transform
+			check((want.LookVector - got.LookVector).Magnitude < 0.12, text .. ": " .. bone)
+		end
+	end
+	run(1)
+	like(style.idle, __NOW, "стойка")
+	STOMPS = 0
+	run(3, 7.3)
+	check(STOMPS >= 4 and STOMPS <= 7, "за 3 секунды шага копыта стукнули " .. STOMPS .. " раз")
+	for move, m in pairs(style.moves) do
+		model:SetAttribute("Move", move)
+		model:SetAttribute("WindupLen", 1)
+		model:SetAttribute("WindupAt", __NOW)
+		run(1)
+		like(m.clip, m.strike, "удар " .. move .. " не на своём кадре")
+		model:SetAttribute("WindupAt", nil)
+		if move == "charge" then
+			model:SetAttribute("DashUntil", __NOW + 1)
+			run(1, 46)
+			like(style.dash, __NOW, "бег тарана")
+			model:SetAttribute("StunLen", 3)
+			model:SetAttribute("StunUntil", __NOW + 3)
+			run(1.5)
+			like(style.stuck, 1.5, "застрял")
+			run(1.6)
+		else
+			model:SetAttribute("StrikeAt", __NOW)
+			run(0.3)
+			like(m.clip, m.strike + 0.3, "после удара " .. move)
+			run(3)
+		end
+		like(style.idle, __NOW, "вернулся в стойку после " .. move)
+	end
+	model:SetAttribute("RoarAt", __NOW)
+	run(1.5)
+	like(style.roar, 1.5, "рёв")
+	model:SetAttribute("DieAt", __NOW)
+	run(1.2)
+	check(not POPPED[model], "лопнул раньше времени")
+	run(0.4)
+	check(POPPED[model], "не лопнул")
+end
+
+-- Робот в бою: удары на своих кадрах, лицо меняется от того, что случилось, волна, пар и брызги нарисованы там, где бьёт сервер
+do
+	local R, style = require("RobotRules"), Styles.robot
+	local drawn = { puffs = 0, stroke = 0, blade = 0, ribbon = 0 }
+	local function fine(p)
+		check(p.X == p.X and p.Magnitude < 60, "эффект робота далеко от него")
+	end
+	FX = setmetatable({ n = function(n)
+		return n
+	end, isLite = function()
+		return false
+	end, rand = function(a, b)
+		return (a + b) / 2
+	end, after = function(_, f)
+		f()
+	end, puffs = function(o)
+		fine(o.at)
+		drawn.puffs += 1
+	end, stroke = function(o)
+		fine((o.f(0.3, 0.5)))
+		drawn.stroke += 1
+	end, blade = function(o)
+		fine(o.a)
+		fine(o.b)
+		check(o.a.Y > 0.3 and o.b.Y > 0.3, "пар под песком")
+		drawn.blade += 1
+	end, ribbon = function(o)
+		fine(o.p3)
+		drawn.ribbon += 1
+	end, sparks = fine, light = fine }, { __index = function(_, k)
+		error("нет такой кисти: " .. tostring(k))
+	end })
+	table.clear(BONES)
+	local model = Instance.new("Model")
+	local root, body, hd, joint = Instance.new("Part"), Instance.new("Part"), Instance.new("Model"), Instance.new("Motor6D")
+	root.Name, body.Name, hd.Name, joint.Name = "HumanoidRootPart", "Body", "HD", "Body"
+	root.CFrame, body.CFrame = CFrame.new(0, 5.6, 0), CFrame.new(0, 5.6, 0)
+	joint.Parent, body.Parent, root.Parent, hd.Parent, model.Parent = body, model, model, model, workspace
+	for name in pairs(Clips.names("robot")) do
+		BONES[name] = { {}, CFrame.identity, CFrame.identity }
+	end
+	for k, v in pairs({ Look = "robot", RootHeight = 5.6, FloorY = 0 }) do
+		model:SetAttribute(k, v)
+	end
+	game:GetService("CollectionService"):AddTag(model, "TrialCreep")
+	__C.BossLife = nil -- заглушка не сообщает о новых метках: BossLife заводится заново
+	require("BossLife")
+	local function run(seconds)
+		for _ = 1, math.floor(seconds * 60 + 0.5) do
+			__NOW += 1 / 60
+			game:GetService("RunService").PreSimulation:__fire(1 / 60)
+		end
+	end
+	local function like(name, t, bones, text)
+		for _, bone in ipairs(bones) do
+			local want, got = Clips.at("robot", name, bone, t), BONES[bone][1].Transform
+			check(not want or (want.LookVector - got.LookVector).Magnitude < 0.12 and (want.Position - got.Position).Magnitude < 0.12, text .. ": " .. bone)
+		end
+	end
+	local ARMS, FACE = { "ArmSaw", "Hammer", "Piston", "Ladle", "Nozzle", "Body" }, { "Jaw", "LidRT", "LidLT", "BrowR", "LipL" }
+	__NOW = math.ceil(__NOW / 29.6) * 29.6
+	run(1)
+	like("Idle", __NOW, ARMS, "стойка робота")
+	run(3.7 * 3 + 0.4 - 1)
+	like("FaceWinkL", 0.4, FACE, "не подмигнул")
+	run(3.7 * 4)
+	like("FaceWinkR", 0.4, FACE, "не подмигнул другим глазом")
+	local before = BONES.Saw[1].Transform
+	run(0.1)
+	check((before.UpVector - BONES.Saw[1].Transform.UpVector).Magnitude > 0.2, "пила стоит")
+	do -- идёт за героем по кругу: опорная ступня стоит на песке
+		local home, rest, prev = root.CFrame, Clips.rest("robot"), {}
+		local sum, n = 0, 0
+		for i = 1, 240 do
+			root.CFrame = root.CFrame * CFrame.Angles(0, 9.5 / 10 / 60, 0) * CFrame.new(0, 0, -9.5 / 60)
+			run(1 / 60)
+			local look = root.CFrame.LookVector
+			local yaw = math.atan2(-look.X, -look.Z) -- на ходу тело повёрнуто как корень
+			for _, bone in ipairs({ "FootR", "FootL" }) do
+				local r = rest[bone]
+				local p = (CFrame.new(root.Position.X, 0, root.Position.Z) * CFrame.Angles(0, yaw, 0) * CFrame.new(r[2], 0, r[4]) * BONES[bone][1].Transform).Position
+				if i > 60 and p.Y < 0.001 and prev[bone] and prev[bone].Y < 0.001 then
+					sum += (p - prev[bone]).Magnitude * 60
+					n += 1
+				end
+				prev[bone] = p
+			end
+		end
+		print(string.format("робот в бою идёт по кругу: занос ступни %.2f студа в секунду, кадров %d", sum / n, n))
+		check(n > 100 and sum / n < 0.6, "ступни робота скользят в бою")
+		root.CFrame = home
+		run(1)
+	end
+	local hero = Instance.new("Part")
+	hero.Name = "HumanoidRootPart"
+	hero.Position = Vector3.new(root.Position.X - 3.9, 3, root.Position.Z - 5.3 - 8)
+	local char = Instance.new("Model")
+	hero.Parent = char
+	local players = game:GetService("Players")
+	local was = players.LocalPlayer
+	rawset(players, "LocalPlayer", { Character = char })
+	for move, m in pairs(style.moves) do
+		model:SetAttribute("Move", move)
+		model:SetAttribute("WindupLen", 1)
+		model:SetAttribute("WindupAt", __NOW)
+		run(1)
+		like(m.clip, m.strike, ARMS, "удар " .. move .. " не на своём кадре")
+		like("FaceNarrow", 0.6, FACE, "не прищурился перед " .. move)
+		model:SetAttribute("WindupAt", nil)
+		model:SetAttribute("StrikeAt", __NOW)
+		if move == "hammer" then
+			local sign = hero:FindFirstChild("JumpSign") -- вблизи знак прыжка виден ещё до удара
+			check(sign and sign.Arrow.TextTransparency == 0, "нет яркого знака до удара")
+			model:SetAttribute("WaveSpot", Vector3.new(-3.9, 0, -5.3))
+			model:SetAttribute("WaveCount", 2)
+			model:SetAttribute("WaveAt", __NOW)
+		elseif move == "ladle" then
+			model:SetAttribute("LavaSpots", "0.0,0.2,-14.0;11.0,0.2,-11.0")
+			model:SetAttribute("LavaAt", __NOW)
+		end
+		if move == "hammer" then -- две волны: перед каждой знак становится ярким, после них его нет
+			local bright, was = 0, false
+			for _ = 1, 72 do
+				run(1 / 60)
+				local sign = hero:FindFirstChild("JumpSign")
+				local now = sign ~= nil and sign.Arrow.TextTransparency == 0
+				bright += now and not was and 1 or 0
+				was = now
+				check(#hero:GetChildren() <= 1, "знаков больше одного")
+			end
+			check(bright == 2 and #hero:GetChildren() == 0, "знак прыжка загорался " .. bright .. " раз, а волн две, или остался висеть")
+		else
+			run(1.2)
+		end
+		local key = move == "saw" and "LandAt" or "MissAt"
+		model:SetAttribute(key, __NOW)
+		run(0.4)
+		like(move == "saw" and "FaceSmirk" or "FaceSurprise", 0.4, FACE, "лицо после " .. move)
+		run(3)
+	end
+	do -- ушёл с Арены посреди замаха: робота убрали, знак гаснет сразу
+		model:SetAttribute("Move", "hammer")
+		model:SetAttribute("WindupAt", __NOW)
+		run(0.4)
+		check(#hero:GetChildren() == 1 and hero.JumpSign.Arrow.TextTransparency > 0.3, "знак не появился бледным заранее")
+		local home = model.Parent
+		model.Parent = nil
+		model.AncestryChanged:__fire()
+		check(#hero:GetChildren() == 0, "ушёл с Арены, а знак висит")
+		model.Parent = home
+		model:SetAttribute("WindupAt", nil)
+		run(3)
+	end
+	rawset(players, "LocalPlayer", was)
+	check(drawn.stroke == 4 and drawn.ribbon == 2 and drawn.blade > 12, "волна, брызги или пар не нарисованы")
+	drawn.puffs = 0
+	model:SetAttribute("OverheatAt", __NOW)
+	run(1)
+	like("FaceSurprise", 0.5, FACE, "лицо перегрева")
+	check(drawn.puffs > 15, "перегрелся без пара")
+	run(3)
+	model:SetAttribute("RoarAt", __NOW)
+	run(1)
+	like("FaceRage", 1, FACE, "лицо ярости")
+	like("Rage", 1, ARMS, "ярость")
+	run(2)
+	like("FaceAngry", __NOW, FACE, "после ярости лицо не злое")
+	model:SetAttribute("DieAt", __NOW)
+	run(1.7)
+	check(POPPED[model], "робот не лопнул")
+end
+
+-- Выход робота: катится шаром, встаёт ровно, подмигивает, к бою возвращается в стойку, под пол не уходит
+do
+	local Puppet, Bosses, Acts = require("BossPuppet"), require("Bosses"), require("BossActs")
+	local rest, style, act, T = DATA.robot.rest, Styles.robot, Acts.Looks.robot, Bosses.Own[7]
+	local bones, order, seen = {}, {}, {}
+	for name in pairs(Clips.names("robot")) do
+		bones[name] = { {}, CFrame.identity, CFrame.identity }
+	end
+	local rig, pup = { look = "robot", scale = 1, height = 5.6 }, { actor = Clips.actor("robot", bones), height = 5.6 }
+	local shout = T.roar[1] + (T.roar[2] - T.roar[1]) * 0.36
+	local last, wink, rolled, flat = nil, false, 0, false
+	pup.ground, pup.away = CFrame.new(), 0
+	for f = 0, math.floor((T.length - T.walk[1]) * 60) do
+		local t = T.walk[1] + f / 60
+		local a = math.clamp((t - T.walk[1]) / (T.walk[2] - T.walk[1]), 0, 1)
+		local away = Bosses.walk(rig, a)
+		local at, _, roles = Acts.at(act, t - T.act[1], T.act[2] - T.act[1], true)
+		local info = { a = a, speed = math.abs(away - (last or away)) * 60, role = roles and roles[1], t = at, shout = t - shout, left = T.length - t, now = t, dt = 1 / 60 }
+		last = away
+		pup.away, pup.ground = away, CFrame.new(0, 0, away)
+		local was = (bones.Body[1].Transform or CFrame.identity).UpVector
+		Puppet.step(pup, style, info, function() end)
+		if not seen[pup.shown] then
+			seen[pup.shown] = true
+			table.insert(order, pup.shown)
+		end
+		local tilt = bones.Body[1].Transform.UpVector
+		if pup.shown == "Roll" then
+			rolled += math.deg(math.acos(math.clamp(was:Dot(tilt), -1, 1)))
+			flat = tilt.Y > 0.98
+		end
+		local lid = Clips.at("robot", "FaceWinkL", "LidLT", 0.4)
+		wink = wink or pup.shown == "Unpack" and (bones.LidLT[1].Transform.LookVector - lid.LookVector).Magnitude < 0.1
+		local function place(name)
+			local r = rest[name]
+			local p = CFrame.new(r[2], r[3], r[4])
+			return (r[1] ~= "" and place(r[1]) or CFrame.identity) * p * bones[name][1].Transform * p:Inverse()
+		end
+		for name, r in pairs(rest) do
+			check((place(name) * Vector3.new(r[2], r[3], r[4])).Y > -0.3, name .. " под полом, " .. pup.shown)
+		end
+	end
+	check(flat and rolled > 540, "не докатился ровно")
+	check(wink, "в сценке не подмигнул")
+	check(pup.shown == style.idle, "робот к бою не вернулся в стойку")
+	print("показ робота: " .. table.concat(order, " ") .. string.format(", прокатился на %.1f оборота", rolled / 360))
+end
+
+-- Выход из ворот: бежит, переходит на шаг, сценка, рёв. Ноги идут с той же скоростью, что и тело, позы не скачут
+do
+	local Puppet, Bosses, Acts = require("BossPuppet"), require("Bosses"), require("BossActs")
+	local rest = DATA.minotaur.rest
+	local style, act, T = Styles.minotaur, Acts.Looks.minotaur, Bosses.timing(true, 8)
+	local bones = {}
+	for name in pairs(Clips.names("minotaur")) do
+		bones[name] = { {}, CFrame.identity, CFrame.identity }
+	end
+	local rig = { look = "minotaur", scale = 1, height = 8 }
+	local pup = { actor = Clips.actor("minotaur", bones), height = 8 }
+	local shout = T.roar[1] + (T.roar[2] - T.roar[1]) * 0.36
+	local seen, order, falls, last, before, worst, slide = {}, {}, 0, nil, nil, 0, 0
+	for f = 0, math.floor((T.length - T.walk[1]) * 60) do
+		local t = T.walk[1] + f / 60
+		local a = math.clamp((t - T.walk[1]) / (T.walk[2] - T.walk[1]), 0, 1)
+		local away = Bosses.walk(rig, a)
+		local at, _, roles = Acts.at(act, t - T.act[1], T.act[2] - T.act[1], true)
+		local info = { a = a, speed = math.abs(away - (last or away)) * 60, role = roles and roles[1], t = at, shout = t - shout, left = T.length - t, now = t, dt = 1 / 60 }
+		last = away
+		Puppet.step(pup, style, info, function()
+			falls += 1
+		end)
+		if not seen[pup.shown] then
+			seen[pup.shown] = true
+			table.insert(order, pup.shown)
+		end
+		if a > 0.05 and a < 0.85 then -- скорость ног против скорости тела
+			local pace = pup.shown == style.dash and style.runPace or style.pace
+			slide = math.max(slide, math.abs(info.speed / pace - math.clamp(info.speed / pace, 0.4, 1.8)))
+		end
+		local places = {}
+		local function place(name)
+			if not places[name] then
+				local r = rest[name]
+				local p = CFrame.new(r[2], r[3], r[4])
+				places[name] = (r[1] ~= "" and place(r[1]) or CFrame.identity) * p * bones[name][1].Transform * p:Inverse()
+			end
+			return places[name]
+		end
+		local tips = {}
+		for name, r in pairs(rest) do
+			tips[name] = place(name) * Vector3.new(r[2], r[3], r[4])
+			check(tips[name].Y > -0.6, string.format("%s под полом на %.2f с (%s)", name, t, pup.shown))
+			-- первые 0,3 с он ещё в темноте за воротами. Колено и копыто в беге и правда летят до 2,5 стада за кадр
+			if before and t > T.walk[1] + 0.3 and (tips[name] - before[name]).Magnitude > worst then
+				worst = (tips[name] - before[name]).Magnitude
+				seen.worst = string.format("%s на %.2f с, %s", name, t, pup.shown)
+			end
+		end
+		before = tips
+	end
+	check(table.concat(order, " ") == "Idle ChargeRun Walk Rise Kneel ChargeWindup RageRoar", "порядок показа: " .. table.concat(order, " "))
+	check(worst < 3, "рывок за кадр " .. worst .. ": " .. tostring(seen.worst))
+	check(slide < 0.01, "ноги не успевают за телом: " .. slide)
+	check(falls >= 8 and falls <= 24, "стук копыт за показ: " .. falls)
+	check(pup.shown == style.idle, "к бою не вернулся в стойку")
+	print(string.format("показ минотавра: копыта %d раз, быстрее всего %.2f стада за кадр (%s)", falls, worst, seen.worst))
+end
+
+-- Ходячий город: полёт, посадка и ярость на своих клипах; окна и купол сидят на костях; ракеты долетают до кругов; лишних деталей не остаётся
+do
+	local R, City = require("CityRules"), require("CityFx")
+	local count = {}
+	local function fine(p)
+		check(p.X == p.X and p.Magnitude < 90, "эффект города далеко от него")
+	end
+	table.clear(FX)
+	FX = setmetatable({ n = function(n)
+		return n
+	end, isLite = function()
+		return false
+	end, rand = function(a, b)
+		return (a + b) / 2
+	end, after = function(_, f)
+		f()
+	end, puffs = function(o)
+		fine(o.at)
+		count.puffs = (count.puffs or 0) + 1
+	end, stroke = function(o)
+		fine((o.f(0.3, 0.5)))
+		count.stroke = (count.stroke or 0) + 1
+	end, ring = function(o)
+		fine(o.center)
+		count.ring = (count.ring or 0) + 1
+	end, sparks = fine, light = fine }, { __index = function(_, k)
+		error("нет такой кисти: " .. tostring(k))
+	end })
+	-- готовые модели: девять кусков окон без имён, как бывает после загрузки
+	local store = Instance.new("Folder")
+	store.Name = "WeaponModels"
+	store.Parent = game:GetService("ReplicatedStorage")
+	local function template(name, list)
+		local m = Instance.new("Model")
+		m.Name = name
+		for _, at in ipairs(list) do
+			local p = Instance.new("Part")
+			p.CFrame, p.Parent = CFrame.new(at), m
+		end
+		m.Parent = store
+	end
+	template("City_Windows", { Vector3.new(2.7, 2.5, 0.2), Vector3.new(-2.7, 2.5, 0.2), Vector3.new(2, 5, 0), Vector3.new(-2, 5, 0), Vector3.new(8.4, 7.5, 0),
+		Vector3.new(-8.4, 7.5, 0), Vector3.new(-1, 10.6, 0.4), Vector3.new(4.8, 10.8, 0), Vector3.new(-4.8, 10.8, 0) })
+	template("City_Drone", { Vector3.zero })
+	template("City_Rocket", { Vector3.zero })
+
+	table.clear(BONES)
+	local arena, model = Instance.new("Folder"), Instance.new("Model")
+	arena.Parent = workspace
+	local root, body, hd, joint, mesh = Instance.new("Part"), Instance.new("Part"), Instance.new("Model"), Instance.new("Motor6D"), Instance.new("Part")
+	root.Name, body.Name, hd.Name, joint.Name, mesh.Name = "HumanoidRootPart", "Body", "HD", "Body", "Mesh"
+	root.CFrame, body.CFrame, mesh.CFrame = CFrame.new(0, 9, 0), CFrame.new(0, 9, 0), CFrame.new(0.04, 8.5, 0)
+	joint.Parent, mesh.Parent, body.Parent, root.Parent, hd.Parent, model.Parent = body, hd, model, model, model, arena
+	for name in pairs(Clips.names("city")) do
+		BONES[name] = { {}, CFrame.identity, CFrame.identity }
+	end
+	for k, v in pairs({ Look = "city", RootHeight = 9, FloorY = 0, Waking = 1 }) do
+		model:SetAttribute(k, v)
+	end
+	game:GetService("CollectionService"):AddTag(model, "TrialCreep")
+	__C.BossLife = nil
+	require("BossLife")
+	local function run(seconds)
+		for _ = 1, math.floor(seconds * 60 + 0.5) do
+			__NOW += 1 / 60
+			game:GetService("RunService").PreSimulation:__fire(1 / 60)
+		end
+	end
+	local function like(name, t, text)
+		for _, bone in ipairs({ "Body", "ArmR", "ForeR", "ThighL", "Root" }) do
+			local want, got = Clips.at("city", name, bone, t), BONES[bone][1].Transform
+			if want and bone == "Root" then -- высоту полёта CityFx убавляет
+				want = CFrame.new(0, want.Position.Y * (R.UP / R.CLIP_UP - 1), 0) * want
+			end
+			check(not want or (want.LookVector - got.LookVector).Magnitude < 0.1 and (want.Position - got.Position).Magnitude < 0.3, text .. ": " .. bone)
+		end
+	end
+	run(0.2)
+	check(not hd:FindFirstChild("CityWear"), "окна надеты, пока модель спрятана")
+	model:SetAttribute("Waking", nil)
+	run(0.5)
+	local wear = hd:FindFirstChild("CityWear")
+	check(wear and #wear:GetChildren() == 12, "окна или купол не надеты")
+	local lit = 0
+	for _, p in ipairs(wear:GetChildren()) do
+		local w = p:FindFirstChildWhichIsA("Weld")
+		check(w and w.Part0 == mesh, "деталь города не приварена")
+		lit += p.Material == Enum.Material.Neon and p.Color.R > 0.9 and 1 or 0
+	end
+	check(lit >= 9, "окна не горят: " .. lit)
+	for move, m in pairs(Styles.city.moves) do
+		model:SetAttribute("Move", move)
+		model:SetAttribute("WindupLen", 1)
+		model:SetAttribute("WindupAt", __NOW)
+		run(1)
+		like(m.clip, m.strike, "удар " .. move .. " не на своём кадре")
+		model:SetAttribute("WindupAt", nil)
+		model:SetAttribute("StrikeAt", __NOW)
+		if move == "stomp" then
+			model:SetAttribute("WaveSpot", Vector3.new(-2.9, 0, -1.6))
+			model:SetAttribute("WaveGap", 30)
+			model:SetAttribute("WaveAt", __NOW)
+		end
+		run(5)
+		like("Idle", __NOW, "не вернулся в стойку после " .. move)
+	end
+	check(count.stroke == R.GAPS * 2, "кольцо топота не нарисовано")
+	local quiet = #wear:GetChildren()
+
+	model:SetAttribute("RoarAt", __NOW)
+	run(1)
+	like("RageCrack", 1, "купол трескается")
+	check(#wear:GetChildren() > quiet + 8, "трещин на куполе нет")
+	run(2)
+	quiet = #wear:GetChildren()
+
+	-- взлёт: два наводчика, залп, одного сбили
+	local drones = {}
+	for i = 1, 2 do
+		local d = Instance.new("Model")
+		d.Name = "CityDrone"
+		d:SetAttribute("Center", Vector3.zero)
+		d:SetAttribute("From", __NOW)
+		d:SetAttribute("Index", i)
+		d.Parent = arena
+		drones[i] = d
+	end
+	model:SetAttribute("Immune", true)
+	model:SetAttribute("TakeOffAt", __NOW)
+	run(1.9)
+	like("TakeOff", 1.9, "взлёт")
+	check(math.abs(BONES.Root[1].Transform.Position.Y - R.UP) < 1, "высота полёта " .. BONES.Root[1].Transform.Position.Y)
+	check(#wear:GetChildren() == quiet + 4, "наводчики не видны")
+	run(0.1)
+	model:SetAttribute("VolleySpots", "0.0,-20.0;12.0,-14.0;-12.0,-14.0;8.0,10.0;-9.0,12.0;20.0,4.0;-20.0,2.0;3.0,24.0")
+	model:SetAttribute("VolleyAt", __NOW)
+	run(0.4)
+	like("FlyVolley", 0.4, "залп")
+	check(#wear:GetChildren() == quiet + 12, "ракет в залпе " .. #wear:GetChildren() - quiet - 4)
+	count.ring = 0
+	run(1.3)
+	check(#wear:GetChildren() == quiet + 4 and count.ring == 8, "ракеты не долетели: взрывов " .. count.ring)
+	drones[1]:Destroy()
+	run(0.4)
+	check(#wear:GetChildren() == quiet + 2, "сбитый наводчик ещё виден")
+	drones[2]:Destroy()
+	model:SetAttribute("DownAt", __NOW)
+	run(1)
+	like("Land", 1, "посадка")
+	check(#wear:GetChildren() == quiet, "после посадки остались лишние детали: " .. #wear:GetChildren() - quiet)
+	run(2)
+	like("Overheat", 1.6, "перегрев")
+	run(3.2)
+	like("GetUp", 0.8, "встаёт")
+	run(2)
+	like("Idle", __NOW, "после полёта не в стойке")
+	model:SetAttribute("DieAt", __NOW)
+	run(1.2)
+	like("Death", 1.2 * Styles.city.dieRate, "гибель")
+	check(not POPPED[model], "город лопнул раньше времени")
+	run(0.2)
+	check(POPPED[model], "город не лопнул до того, как сервер его убрал")
+	model.Parent = nil
+
+	-- выход: темно, окна загораются от шагов, маяк и удар возвращают свет; к бою он в стойке
+	local Puppet, Bosses, Acts = require("BossPuppet"), require("Bosses"), require("BossActs")
+	local T, act = Bosses.Own[9], Acts.Looks.city
+	local bones = {}
+	for name in pairs(Clips.names("city")) do
+		bones[name] = { {}, CFrame.identity, CFrame.identity }
+	end
+	local hd2 = Instance.new("Model")
+	local skin = Instance.new("Part")
+	skin.Parent = hd2
+	local rig, pup = { look = "city", scale = 1, height = 9 }, { actor = Clips.actor("city", bones), height = 9, hd = hd2 }
+	local shout = T.roar[1] + (T.roar[2] - T.roar[1]) * 0.36
+	local seen, order, last, darkest, falls, half, beams = {}, {}, nil, 0, 0, nil, 0
+	for f = 0, math.floor((T.length - T.walk[1]) * 60) do
+		local t = T.walk[1] + f / 60
+		local a = math.clamp((t - T.walk[1]) / (T.walk[2] - T.walk[1]), 0, 1)
+		local away = Bosses.walk(rig, a)
+		local at, _, roles = Acts.at(act, t - T.act[1], T.act[2] - T.act[1], true)
+		pup.away, pup.ground = away, CFrame.new(0, 0, away)
+		Puppet.step(pup, Styles.city, { a = a, speed = math.abs(away - (last or away)) * 60, role = roles and roles[1], t = at, shout = t - shout, left = T.length - t, now = t, dt = 1 / 60 }, function()
+			falls += 1
+		end)
+		last = away
+		darkest = math.max(darkest, DUSK)
+		if not seen[pup.shown] then
+			seen[pup.shown] = true
+			table.insert(order, pup.shown)
+		end
+		if not half and a > 0.45 then
+			half = 0
+			for _, w in ipairs(pup.windows) do
+				half += w.level > 0.5 and 1 or 0
+			end
+		end
+		if pup.beam and pup.beam[2].Transparency < 0.7 then -- за стеклом купола прозрачное не видно: там луч сплошной, от самой лампы
+			local neck, lamp = pup.beam[4], pup.lamp.Position
+			local tip = neck.CFrame * Vector3.new(0, 0, -neck.Size.Z / 2)
+			check(neck.Transparency == 0 and (neck.CFrame * Vector3.new(0, 0, neck.Size.Z / 2) - lamp).Magnitude < 0.05, "луч оторван от лампы")
+			check((tip - pup.glass.Position).Magnitude > 2.49, "сплошной кусок луча кончается под стеклом")
+		end
+		beams += pup.beam and pup.beam[1].Transparency < 0.7 and 1 or 0
+		local place = Clips.places(pup.actor)
+		for name, r in pairs(DATA.city.rest) do
+			check((place[name] * Vector3.new(r[2], r[3], r[4])).Y > -0.5, name .. " под полом, " .. pup.shown)
+		end
+		check((pup.lamp.Position - pup.ground * place.Dome * Vector3.new(0, 16.66, 0.74)).Magnitude < 0.01, "маяк не на куполе")
+	end
+	check(table.concat(order, " ") == "Idle Walk Awake Stomp", "порядок выхода города: " .. table.concat(order, " "))
+	check(darkest > 0.99 and DUSK == 0, "свет: темнее всего " .. darkest .. ", в конце " .. DUSK)
+	check(half >= 2 and half <= 7, "на полпути горит окон: " .. tostring(half))
+	check(beams > 120, "луч маяка на выходе не виден")
+	check(falls >= 9 and falls <= 14 and pup.shown == "Idle", "шагов " .. falls)
+	DUSK = 1
+	City.leave()
+	check(DUSK == 0, "после показа осталось темно")
+	print(string.format("город: выход %s, шагов %d, на полпути окон %d", table.concat(order, " "), falls, half))
+	store:Destroy()
+end
+
+-- Почерк «Лабиринт»: все виды показа рисуются, линии лежат рядом с боссом и на песке
+do
+	local drawn = 0
+	local function near(p)
+		check(p.X == p.X and p.Magnitude < 25, "эффект далеко от босса")
+		drawn += 1
+	end
+	table.clear(FX)
+	FX = setmetatable({ TEX = {}, n = function(n)
+		return n
+	end, isLite = function()
+		return false
+	end, after = function(_, f)
+		f()
+	end, blade = function(o)
+		near(o.a)
+		near(o.b)
+		check(o.a.Y < 1 and o.b.Y < 1, "ход лабиринта не на песке")
+	end, sparks = near, puffs = function(o)
+		near(o.at)
+	end }, { __index = function()
+		return function()
+			drawn += 1
+		end
+	end })
+	local BossFx = require("BossFx")
+	local fx = BossFx.of(8, "minotaur")
+	check(fx ~= BossFx.of(8) and BossFx.of(nil, "minotaur") == nil, "почерк выбран не тот")
+	local function ground(p)
+		return Vector3.new(p.X, 0, p.Z)
+	end
+	local c = { at = Vector3.new(0, 0, -5), cf = CFrame.new(), size = 1.35, ground = ground, mouth = function()
+		return CFrame.new(0, 12, -4)
+	end }
+	for _, name in ipairs({ "gather", "slam", "howl" }) do
+		fx[name](c)
+	end
+	fx.step(c.at, 0.5)
+	fx.hit(c.at, 1.3, c.cf)
+	for _, kind in ipairs({ "charge", "slam", "sweep" }) do
+		fx.zone(kind, { center = c.at, cf = c.cf, ground = ground, radius = 8, size = Vector3.new(4, 1, 20) })
+	end
+	check(drawn > 60, "лабиринт не нарисован")
+end
+
+local rest = DATA.minotaur.rest
+for _, q in ipairs(DUMP) do
+	local at = {}
+	local function place(name)
+		if not at[name] then
+			local r = rest[name]
+			local p = CFrame.new(r[2], r[3], r[4])
+			at[name] = (r[1] ~= "" and place(r[1]) or CFrame.identity) * p * Clips.at("minotaur", q[1], name, q[2]) * p:Inverse()
+		end
+		return at[name]
+	end
+	for name, r in pairs(rest) do
+		local cf = place(name)
+		local p, l = cf * Vector3.new(r[2], r[3], r[4]), cf.LookVector
+		print("@", q[1], q[2], name, p.X, p.Y, p.Z, l.X, l.Y, l.Z)
+	end
+end
+-- Ступни робота на песке: прямо и по кругу. Возвращает средний занос опорной ступни, стадов в секунду
+do
+	local Feet, style = require("BossFeet"), require("BossStyles").robot
+	local rest, len, DT = Clips.rest("robot"), Clips.length("robot", "Walk"), 1 / 60
+	local function slip(speed, radius, plant)
+		local actor, state = Clips.actor("robot", {}), {}
+		local at, phase, last = CFrame.identity, 0, {}
+		local sum, n, most = 0, 0, 0
+		for i = 1, 600 do
+			at = at * CFrame.Angles(0, speed / radius * DT, 0) * CFrame.new(0, 0, -speed * DT)
+			phase = (phase + DT * speed / style.pace / len) % 1
+			actor:play(1, "Walk", phase * len, 0.2)
+			actor:step(DT, plant and function(pose)
+				Feet.plant(state, style.feet, rest, pose, at, phase)
+			end)
+			for bone, from in pairs(style.feet) do
+				local r, u = rest[bone], (phase - from) % 1
+				local p = (at * CFrame.new(r[2], 0, r[4]) * actor.now[bone]).Position
+				local q = last[bone]
+				if i > 60 and q and u < 0.5 and q[2] < u then
+					sum += (Vector3.new(p.X, 0, p.Z) - Vector3.new(q[1].X, 0, q[1].Z)).Magnitude / DT
+					n += 1
+				end
+				if state[bone] then
+					most = math.max(most, state[bone].off.Magnitude)
+				end
+				assert(p.X == p.X and p.Y > -0.3, "ступня пропала или ушла в песок")
+				last[bone] = { p, u }
+			end
+		end
+		return sum / n, most
+	end
+	for _, r in ipairs({ 1e6, 20, 10, 6 }) do
+		local was, now = slip(9.5, r, false), { slip(9.5, r, true) }
+		print(string.format("ступни робота, радиус %g: занос %.2f, с опорой %.2f, отставание до %.2f", r, was, now[1], now[2]))
+		assert(now[1] < 0.3, "ступни робота скользят")
+	end
+end
+
+print("клипы боссов: всё верно")

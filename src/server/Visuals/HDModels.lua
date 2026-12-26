@@ -326,7 +326,8 @@ local DOOR_STYLES = {
 	oakStone = { leaf = rgb(110, 74, 44), leafMat = M.WoodPlanks, strap = rgb(46, 43, 40), strapMat = M.CorrodedMetal, strapW = 0.3,
 		edge = rgb(74, 50, 32), ring = rgb(60, 58, 60), frame = rgb(176, 171, 158), frameMat = M.Cobblestone, frameW = 1.2 },
 	chapel = { leaf = rgb(120, 72, 40), leafMat = M.WoodPlanks, strap = rgb(40, 38, 40), strapMat = M.Metal, strapW = 0.22,
-		edge = rgb(84, 52, 30), ring = rgb(214, 172, 62), frame = rgb(226, 222, 210), frameMat = Kit.Mat.Limestone, frameW = 1.0 },
+		edge = rgb(84, 52, 30), ring = rgb(214, 172, 62), frame = rgb(226, 222, 210), frameMat = Kit.Mat.Limestone, frameW = 1.0,
+		inside = true }, -- у часовни вокруг двери свой резной портал: рама прячется за ним, а не ложится сверху светлой плитой
 	lab = { leaf = rgb(92, 66, 50), leafMat = M.WoodPlanks, strap = rgb(56, 54, 62), strapMat = M.Metal, strapW = 0.34,
 		edge = rgb(60, 44, 36), ring = rgb(56, 54, 62), frame = rgb(110, 104, 120), frameMat = M.Cobblestone, frameW = 1.2 },
 	lacquer = { leaf = rgb(150, 44, 36), leafMat = M.Wood, strap = rgb(190, 150, 70), strapMat = M.Metal, strapW = 0.16,
@@ -566,9 +567,11 @@ function HDModels.room(model, origin, template, shell, parts, lo, hi)
 			for _, y in ipairs({ sp * 0.2, sp * 0.62 }) do
 				Kit.noShadow(dk.box(lw - 0.2, st.strapW, 0.42, (a + b) / 2, y, zc, st.strap, st.strapMat))
 			end
-			-- кромка у середины, где сходятся створки
-			local ex = (dir == 1) and (b - 0.17) or (a + 0.17)
-			Kit.noShadow(dk.box(0.3, topAt(ex) - 0.2, 0.4, ex, (topAt(ex) - 0.2) / 2, zc, st.edge, st.leafMat))
+			-- кромка у середины, где сходятся створки: заходит за середину на 0,02 и на всю высоту, иначе между
+			-- створками видна сквозная щель (Studio, eb7dfaf)
+			local ex = (dir == 1) and (b - 0.13) or (a + 0.13)
+			local eh = topAt(ex) - 0.05
+			Kit.noShadow(dk.box(0.3, eh, 0.4, ex, eh / 2, zc, st.edge, st.leafMat))
 		end
 		-- кольцо-ручка с обеих сторон
 		local hx = (dir == 1) and (b - 0.8) or (a + 0.8)
@@ -590,7 +593,7 @@ function HDModels.room(model, origin, template, shell, parts, lo, hi)
 	if depth > 0.5 then
 		local fc, fm = st.frame, st.frameMat
 		local fw = st.frameW
-		local zf = zc - 0.2
+		local zf = st.inside and zc + 0.55 or zc - 0.2 -- inside: лицо рамы за мешем фасада
 		for _, x in ipairs({ du0 - fw / 2, du1 + fw / 2 }) do
 			Kit.solid(k.box(fw, sp + 0.1, 0.9, x, (sp + 0.1) / 2, zf, fc, fm)).Name = "DoorFrame"
 		end
@@ -1080,6 +1083,11 @@ function HDModels.fitExact(name, frame, shape, scale)
 	local size, c = shape.size, shape.center
 	local s = size[2] * scale / math.max(extents(parts, m).Y, 0.05)
 	scaleAndPlace(m, parts, s, frame * CFrame.new(c[1] * scale, (c[2] - size[2] / 2) * scale, c[3] * scale))
+	local meshes = 0
+	for _, p in ipairs(parts) do
+		meshes += p:IsA("MeshPart") and 1 or 0
+	end
+	m:SetAttribute("Meshes", meshes) -- игрок ждёт их все, прежде чем спрятать запасной вид (CreepLoad)
 	return m, parts
 end
 

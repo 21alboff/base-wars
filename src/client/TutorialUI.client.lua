@@ -1217,6 +1217,7 @@ local function tipFrame(now, free, busy)
 end
 
 local campCheckAt = 0
+local frameAt = os.clock() -- время прошлого кадра
 RunService.RenderStepped:Connect(function()
 	local now = os.clock()
 	local bounce = math.abs(math.sin(now * 4)) * 8
@@ -1227,8 +1228,20 @@ RunService.RenderStepped:Connect(function()
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 
+	-- окно решения по армии на телефоне во весь экран, раскрытая плашка хода — на пол-экрана: карточка, полосы и
+	-- обводки ждут, пока их закроют
+	local shopping = shopOpen()
+	local choosing = shopping or touch and (screenTarget("choice") ~= nil or headerOpen())
+	-- строка лагеря под окном не видна: её время стоит, а новый лагерь не отмечаем показанным
+	local hintHidden = not inMatch() or choosing or skillWindowOpen() or state ~= nil and state.army ~= nil and state.army.choice ~= nil
+	local dt = now - frameAt
+	if hintHidden and hintUntil > frameAt then
+		hintUntil += dt
+	end
+	frameAt = now
+
 	-- Подсказки над лагерями: пока идёт обучение или игрок его ещё не прошёл
-	if root and inMatch() and (active or not tutorialDone()) and not skipped and now >= campCheckAt then
+	if root and not hintHidden and (active or not tutorialDone()) and not skipped and now >= campCheckAt then
 		campCheckAt = now + 0.5
 		checkCamps(root)
 	end
@@ -1240,13 +1253,12 @@ RunService.RenderStepped:Connect(function()
 		stop()
 	end
 	letSkill()
-	-- окно решения по армии на телефоне во весь экран, раскрытая плашка хода — на пол-экрана: карточка, полосы и
-	-- обводки ждут, пока их закроют
-	local shopping = shopOpen()
-	local choosing = shopping or touch and (screenTarget("choice") ~= nil or headerOpen())
 	local covered = current ~= nil and (shopping or skillWindowOpen() or headerOpen() or choosing and current ~= "choice")
 	if covered then
 		screenName, shownAt = nil, now
+		if current == "finish" then
+			finishUntil += dt
+		end
 		if not stripDismissed then
 			stripSince = now -- время полосы пойдёт, когда окно закроют
 		end
@@ -1262,7 +1274,7 @@ RunService.RenderStepped:Connect(function()
 		drawStrip(open)
 	end
 	strip.Visible = wantStrip and current ~= nil and not covered and textDrawn(stripText, stripSince)
-		and not (UiFitTop.compact(gui) and now < hintUntil) -- на телефоне подсказка лагеря встаёт на место полосы
+		and not (UiFitTop.compact(gui) and now < hintUntil and not hintHidden) -- на телефоне подсказка лагеря встаёт на место полосы
 	if strip.Visible then
 		local sx, sy = phoneStrip()
 		strip.Position = UDim2.fromOffset(sx, sy)
@@ -1327,7 +1339,7 @@ RunService.RenderStepped:Connect(function()
 	pocketBanner.Visible = (nudge ~= nil or nextBanner) and textDrawn(pocketBanner, nudgeSince or now)
 		and not (UiFitTop.compact(gui) and UiFitTop.slotShown("boss"))
 	UiFitTop.setSlot("pocket", pocketBanner.Visible and inMatch() and (touch and STRIP_H or 34) or nil)
-	hintFrame(now, not inMatch() or choosing or state and state.army and state.army.choice ~= nil)
+	hintFrame(now, hintHidden)
 	pocketBanner.Size = touch and UDim2.fromOffset(touchWidth(), touchWidth() < 240 and 54 or 44) or UDim2.fromOffset(460, 34)
 	pocketBanner.TextSize = touch and 13 or 15
 	if touch then

@@ -275,8 +275,8 @@ local function padLabel(name, y, h, size, color)
 		Font = Enum.Font.GothamBold,
 		TextSize = size,
 		TextColor3 = color,
-		TextWrapped = true,
-		TextTruncate = Enum.TextTruncate.AtEnd,
+		TextWrapped = h > 30,
+		TextTruncate = h > 30 and Enum.TextTruncate.AtEnd or Enum.TextTruncate.SplitWord, -- AtEnd режет по словам: длинное имя пропадало целиком (Studio, 01be51c)
 		Text = "",
 	}, padFrame)
 end
@@ -325,6 +325,8 @@ local REFUSED = {
 	full = "На платформе уже полная группа. Подождите, пока она уедет",
 	friends = "Сюда пускают только друзей старшего.\nНовая дружба видна через минуту или после перезахода",
 	going = "Группа уже поднимается. Следующая платформа будет через миг",
+	outdated = "Вышло обновление игры.\nЗайдите в игру заново, чтобы биться",
+	soon = "Этот босс ещё в пути. Идите к следующей арке",
 }
 local missed = nil -- { hall, untilClock }: герой сошёл во время отсчёта, окно несколько секунд говорит почему боя нет
 local MISSED_TIME = 5
@@ -352,7 +354,7 @@ local function showPad()
 		weak = (not weak or m.damage < weak.damage) and m or weak
 	end
 	padWho.Text = #names > 0 and string.format("%d из %d: %s", #names, pad.size, table.concat(names, ", ")) or ""
-	padPower.Text = #names > 1 and string.format("Здоровье босса ×%d · сила %d, как у %s", #names, weak.damage, weak.name) -- длинное имя обрежется последним
+	padPower.Text = #names > 1 and string.format("Здоровье босса ×%s · сила %d, как у %s", (string.gsub(tostring(math.round(ArenaRules.bossScale(#names).hp * 10) / 10), "%.", ",")), weak.damage, weak.name) -- длинное имя обрежется последним
 		or "Босс крепнет с группой, сила по слабейшему"
 	local boss = me and pad.members[1].id == player.UserId
 	for n, b in ipairs(padSizes) do
@@ -479,6 +481,8 @@ StateEvent.OnClientEvent:Connect(function(state)
 		sub.Text = string.format("Урон %d", run.damage or state.damage or 0) .. (#(run.group or {}) > 1 and string.format(" · В строю %d из %d", up, #run.group) or "")
 	end
 	pad = state.pad
+	-- на платформе или в бою: лавка огра закрывается, зов в замок ждёт (LobbyShopUI, HomeBaseUI)
+	player:SetAttribute("TrialBusy", inside and (run and "run" or pad and "pad") or nil)
 	if pad then
 		pad.reached = state.reached
 	end

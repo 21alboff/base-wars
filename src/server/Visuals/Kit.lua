@@ -141,7 +141,37 @@ Kit.newPart = newPart
 
 -- Набор «кистей». origin — точка на земле под центром модели, перед модели смотрит в -Z, y считается от земли.
 -- Углы поворота задаются в градусах. Если передан root, детали привариваются к нему и двигаются вместе.
+-- Карта строится по частям: пока идёт Kit.slowly, каждый новый набор деталей может сделать паузу в один кадр, если
+-- с прошлой прошло больше REST секунд. Без пауз слабый сервер не успевал, Roblox обрывал скрипт, и карта оставалась
+-- недостроенной (Studio, f615692). Остальные потоки (бойцы, базы) строят как раньше, без пауз.
+local REST = 0.04
+local builder, rested = nil, 0
+local inside = nil -- постройка со своей палитрой (Kit.withStyleSlowly): её паузу держит тот, кто её ведёт
+local styled = 0 -- палитра подменена: в этот момент ждать нельзя, другой поток построил бы своё в чужих цветах
+local function rest()
+	if os.clock() - rested <= REST then
+		return
+	elseif inside and coroutine.running() == inside then
+		coroutine.yield()
+	elseif builder and styled == 0 and coroutine.running() == builder then
+		task.wait()
+		rested = os.clock()
+	end
+end
+Kit.rest = rest
+
+function Kit.slowly(fn, ...)
+	builder, rested = coroutine.running(), os.clock()
+	local result = table.pack(pcall(fn, ...))
+	builder = nil
+	if not result[1] then
+		error(result[2], 0)
+	end
+	return table.unpack(result, 2, result.n)
+end
+
 function Kit.new(parent, origin, scale, root)
+	rest()
 	scale = scale or 1
 	local k = {}
 	k.origin = origin
@@ -223,6 +253,56 @@ function Kit.new(parent, origin, scale, root)
 	return k
 end
 
+-- На сколько настоящая земля выше расчётной в точке (x, z) набора k. Рельеф заливается клетками по 4 стада и выходит
+-- примерно на 2 стада выше Geo.heightAt и Map.BaseHeight: мелочь, поставленная на y = 0, тонула в земле (Studio, c55d350).
+-- Смотрим только на рельеф: стены, дома и мосты не мешают. nil — рельефа рядом нет.
+local function rise(k, x, z)
+	local ok, hit = pcall(function()
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Include
+		params.FilterDescendantsInstances = { workspace.Terrain }
+		params.IgnoreWater = true
+		return workspace:Raycast(k.point(x, 0, z) + Vector3.new(0, 8, 0), Vector3.new(0, -10, 0), params)
+	end)
+	return ok and hit and hit.Position.Y - k.point(x, 0, z).Y or nil
+end
+
+-- То же для мелочи на склоне: может быть и ниже набора. Нет рельефа — 0
+function Kit.rise(k, x, z)
+	return math.clamp(rise(k, x, z) or 0, -2, 6)
+end
+
+-- Подъём для предмета во дворе замка: двор ровный. Рельеф ниже — 0, больше 3 стадов не поднимаем
+function Kit.lift(k, x, z)
+	return math.clamp(rise(k, x, z) or 0, 0, 3)
+end
+
+-- Тот же набор, поставленный на настоящую землю на склоне: берём самую низкую точку под подошвой радиуса r,
+-- чтобы нижний край не висел. Нет рельефа — набор остаётся на расчётной высоте.
+function Kit.seat(k, r)
+	local low = nil
+	for _, p in ipairs({ { 0, 0 }, { r, 0 }, { -r, 0 }, { 0, r }, { 0, -r } }) do
+		local y = rise(k, p[1], p[2])
+		low = y and math.min(low or y, y) or low
+	end
+	return k.sub(0, math.clamp(low or 0, -2, 6), 0, 0, 0, 0)
+end
+
+-- Самая низкая и самая высокая точка земли под квадратной подошвой с половиной стороны r. На крутом косогоре настоящий
+-- рельеф бывает выше расчётного и на 5 стадов. Нет рельефа — 0, 0
+function Kit.slope(k, r)
+	local low, high = nil, nil
+	for x = -r, r, r do
+		for z = -r, r, r do
+			local y = rise(k, x, z)
+			if y then
+				low, high = math.min(low or y, y), math.max(high or y, y)
+			end
+		end
+	end
+	return low or 0, high or 0
+end
+
 -- Детали, по которым можно ходить и сквозь которые нельзя пройти
 function Kit.solid(part)
 	part.CanCollide = true
@@ -282,7 +362,9 @@ function Kit.withStyle(style, fn, ...)
 	swap(Kit.C, style.palette or {}, savedC)
 	swap(Kit.Mat, style.materials or {}, savedMat)
 	swap(Kit.Shape, style.shapes or {}, savedShape)
+	styled += 1
 	local result = table.pack(pcall(fn, ...))
+	styled -= 1
 	restore(Kit.C, savedC)
 	restore(Kit.Mat, savedMat)
 	restore(Kit.Shape, savedShape)
@@ -290,6 +372,33 @@ function Kit.withStyle(style, fn, ...)
 		error(result[2], 0)
 	end
 	return table.unpack(result, 2, result.n)
+end
+
+-- То же для большой постройки внутри Kit.slowly (замок): на время паузы палитра возвращается прежняя
+function Kit.withStyleSlowly(style, fn, ...)
+	if not builder or coroutine.running() ~= builder then
+		return Kit.withStyle(style, fn, ...)
+	end
+	local outer = builder
+	local co = coroutine.create(fn)
+	local args = table.pack(...)
+	while true do
+		builder = nil
+		local result = Kit.withStyle(style, function()
+			inside = co
+			local r = table.pack(coroutine.resume(co, table.unpack(args, 1, args.n)))
+			inside = nil
+			return r
+		end)
+		builder = outer
+		if not result[1] then
+			error(result[2], 0)
+		elseif coroutine.status(co) == "dead" then
+			return table.unpack(result, 2, result.n)
+		end
+		task.wait()
+		rested = os.clock()
+	end
 end
 
 return Kit

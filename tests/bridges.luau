@@ -76,6 +76,57 @@ for lane = 1, 3 do
 	end
 end
 
+-- 4. гигант не задевает фонари, знамёна и указатели. Попугай занимает 6,2 в каждую сторону, столб ещё 1.
+-- Прогон 40 боёв (гигант в каждой волне) показал: к врагам и башням он сходит с дороги до 6 стадов, а рядом с внешней
+-- башней до 8. Вплотную к самой башне (75..97) дальше, поэтому там столбов нет совсем
+local POST = 6.2 + 1
+local NEED = POST + 6
+local lamps = Geo.lamps()
+check(#lamps == 29, "фонарей должно быть 29, а их " .. #lamps)
+local function near(l, x0, z0, x1, z1, need, text)
+	local dx, dz = x1 - x0, z1 - z0
+	local t = math.clamp(((l.x - x0) * dx + (l.z - z0) * dz) / (dx * dx + dz * dz), 0, 1)
+	local d = math.sqrt((l.x - x0 - dx * t) ^ 2 + (l.z - z0 - dz * t) ^ 2)
+	check(d >= need, string.format("фонарь (%.0f, %.0f) в %.1f от %s, нужно %.1f", l.x, l.z, d, text, need))
+end
+for _, l in ipairs(lamps) do
+	for lane = 1, 3 do
+		local gx, gz = Map.GateX[lane], Map.GateZ[lane]
+		local tower = math.abs(math.abs(l.x) - Map.OuterTowerX) < 20
+		for x = -gx, gx - 2, 2 do
+			near(l, x, Geo.laneZ(lane, x), x + 2, Geo.laneZ(lane, x + 2), tower and POST + 8 or NEED, "дороги")
+		end
+		check(math.abs(math.abs(l.x) - Map.OuterTowerX) >= 11, string.format("фонарь (%.0f, %.0f) у самой башни", l.x, l.z))
+		-- нормаль грани ворот наружу и две башни по сторонам, как в BattleSim
+		for _, f in ipairs({ -1, 1 }) do
+			local nx, nz = -0.5, lane == 1 and -math.sin(math.rad(60)) or math.sin(math.rad(60))
+			if lane == 2 then
+				nx, nz = -1, 0
+			end
+			nx *= f
+			for _, e in ipairs({ -1, 1 }) do
+				local tx = f * gx + nx * Map.GateTowerOut - nz * e * Map.GateTowerSide
+				local tz = gz + nz * Map.GateTowerOut + nx * e * Map.GateTowerSide
+				local x = f * gx
+				while (x - tx) ^ 2 + (Geo.laneZ(lane, x) - tz) ^ 2 < Map.Sight ^ 2 do
+					x -= f
+				end
+				local z = Geo.laneZ(lane, x)
+				-- останавливается у стены башни: последние 9 стадов не проходит
+				local dx, dz = tx - x, tz - z
+				local k = 1 - 9 / math.sqrt(dx * dx + dz * dz)
+				near(l, x, z, x + dx * k, z + dz * k, POST, "пути к привратной башне")
+			end
+		end
+	end
+end
+
+for _, l in ipairs(Geo.roadSigns()) do
+	local d, lane = Geo.laneDist(l.x, l.z)
+	check(d >= NEED, string.format("%s (%.0f, %.0f) в %.1f от дороги %d, нужно %.1f", l.kind, l.x, l.z, d, lane, NEED))
+	check(math.abs(math.abs(l.x) - Map.OuterTowerX) >= 11, string.format("%s (%.0f, %.0f) у самой башни", l.kind, l.x, l.z))
+end
+
 if failed == 0 then
 	print("мосты: всё в порядке")
 else

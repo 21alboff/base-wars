@@ -3,6 +3,7 @@
 Запуск:  python3 tests/preview/render.py <сценарий> <папка для картинок>
 Сценарии описаны в tests/preview/driver.luau. Нужны luau (в PATH или LUAU=...), numpy и Pillow.
 """
+import glob
 import math, os, re, subprocess, sys, tempfile
 import numpy as np
 from PIL import Image
@@ -177,7 +178,15 @@ MODULES = {
     "BeastPose": "src/client/BeastPose.lua",
     "BeastClips": "src/client/BeastClips.lua",
     "GiantPose": "src/client/GiantPose.lua",
+    "ForestPose": "src/client/ForestPose.lua",
+    "ForestClips": "src/client/ForestClips.lua",
     "BossActs": "src/client/BossActs.lua",
+    "BossClips": "src/client/BossClips.lua",
+    "RobotFx": "src/client/RobotFx.lua",
+    "CityFx": "src/client/CityFx.lua",
+    "BossStyles": "src/client/BossStyles.lua",
+    "BossMaze": "src/client/BossMaze.lua",
+    "BossPuppet": "src/client/BossPuppet.lua",
     "Audio": "src/client/Audio.client.lua",
     "BossSign": "src/client/BossSign.lua",
     "BossSigns": "src/shared/BossSigns.lua",
@@ -197,6 +206,12 @@ MODULES = {
     "ArenaMap": "src/shared/ArenaMap.lua",
     "ArenaRules": "src/shared/ArenaRules.lua",
     "ArenaCrowd": "src/client/ArenaCrowd.lua",
+    "MinotaurRules": "src/shared/MinotaurRules.lua",
+    "Minotaur": "src/server/Trials/Minotaur.lua",
+    "RobotRules": "src/shared/RobotRules.lua",
+    "CityRules": "src/shared/CityRules.lua",
+    "City": "src/server/Trials/City.lua",
+    "Robot": "src/server/Trials/Robot.lua",
     "Monsters": "src/server/Trials/Monsters.lua",
 }
 if os.path.exists(os.path.join(ROOT, "tests/preview/hdreal.luau")):
@@ -227,7 +242,14 @@ def bundle(scenario, driver="tests/preview/driver.luau", out="tests/preview/_bun
             alias = dict(Hypogeum="HypogeumLight", Arena="ArenaLight")
         else:
             alias = {}
-        src = fix(open(os.path.join(ROOT, path), encoding="utf8").read())
+        src = open(os.path.join(ROOT, path), encoding="utf8").read()
+        if name == "BossClips":  # клипы лежат папкой модулей: здесь это таблица
+            data = "\n".join("folder.%s = (function()\n%s\nend)()" % (os.path.basename(p)[:-4], open(p, encoding="utf8").read()) for p in sorted(glob.glob(os.path.join(ROOT, "src/client/BossClipData/*.lua"))))
+            for a, b in (('local folder = script.Parent:WaitForChild("BossClipData")', "local folder = {}\n" + data),
+                         ("folder:FindFirstChild(look)", "folder[look]"), ("require(folder:WaitForChild(look))", "folder[look]")):
+                assert a in src, a
+                src = src.replace(a, b)
+        src = fix(src)
         parts.append("__MODULES[%r] = function()\nlocal script = {}\n%s\nend\n" % (name, src))
     drv = fix(open(os.path.join(ROOT, driver), encoding="utf8").read())
     scenario, _, race = scenario.partition("@")
@@ -303,6 +325,8 @@ def creep_mesh(line, src):
     from rigpose import Rig
     _, name, scale, rest = line.split("|")
     rig = Rig(os.path.join(src, name, "model.glb"))
+    if name.startswith("Boss_"):  # у боссов с клипами ноль модели на полу, а не в середине туловища
+        rig.P[:, 1] -= 5.6 if name == "Boss_Robot" else 8
     rig.P = rig.P * float(scale)
     mats = {}
     for part in rest.split(";"):
@@ -609,6 +633,8 @@ if __name__ == "__main__":
     mesh = build_mesh(parts, terrain)
     if os.environ.get("CREEP_GLB"):  # папка моделей tools/hdcloud/creep_sculpt.py: существа сцены рисуются ими
         for line in [l for l in info if l.startswith("-- creep|")]:
+            if not os.path.exists(os.path.join(os.environ["CREEP_GLB"], line.split("|")[1], "model.glb")):
+                continue
             v, t, c = creep_mesh(line, os.environ["CREEP_GLB"])
             mesh = (np.vstack([mesh[0], v]), np.vstack([mesh[1], t + len(mesh[0])]), np.vstack([mesh[2], c]))
     print("треугольников: %d" % len(mesh[1]))

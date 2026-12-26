@@ -9,7 +9,7 @@
 
 local Schema = {}
 
-Schema.VERSION = 4
+Schema.VERSION = 5
 
 -- Валюта одна: печати. Сила в матчах не продаётся: оружие и бусты из лавки (Shared.Economy) работают только на Арене.
 Schema.Currencies = {
@@ -278,10 +278,55 @@ Schema.Migrations[3] = function(data)
 	return data
 end
 
+-- 4 -> 5: после тролля встали три новые арки, робот, минотавр и ходячий город (VII–IX), прежние VII–X стали X–XIII.
+-- Рекорды переезжают вместе с боссами, всё открытое остаётся открытым.
+Schema.Migrations[4] = function(data)
+	local t = type(data.trials) == "table" and data.trials or {}
+	data.trials = t
+	if type(t.best) == "table" then
+		for hall = 10, 7, -1 do
+			t.best[tostring(hall + 3)], t.best[tostring(hall)] = t.best[tostring(hall)], nil
+		end
+	end
+	local reached = tonumber(t.reached)
+	if reached and reached >= 8 then
+		t.reached = reached + 3
+	end
+	return data
+end
+
 -- Уровень оружия, ступень манекена и вид — целые числа. Испорченное значение приводим к целому, а не теряем:
 -- по дробной ступени не находится множитель манекена.
 -- Верхние границы (как в TrialRules, это проверяет tests/profile.luau) не трогают профиль более новой версии игры.
 Schema.MAX_WEAPON, Schema.MAX_DUMMY = 10, 6
+Schema.MAX_ARENA = 13 -- арок на Арене
+
+-- Рекорды и дальняя открытая арка (отчёт dot 310): строка вместо времени роняла табличку и выдачу награды.
+-- Негодный рекорд убираем. Негодный номер арки восстанавливаем по самому дальнему рекорду.
+-- Рекорды профиля более новой версии не трогаем вовсе: там они могут храниться иначе.
+local function cleanArena(t, newer)
+	local farthest = 0
+	if not newer and type(t.best) == "table" then
+		local best = {}
+		for key, value in pairs(t.best) do
+			local hall, seconds = tonumber(key), tonumber(value)
+			if hall and hall % 1 == 0 and hall >= 1 and hall <= Schema.MAX_ARENA and seconds and seconds >= 0 and seconds < math.huge then
+				best[tostring(hall)] = seconds
+				farthest = math.max(farthest, hall)
+			end
+		end
+		t.best = best
+	end
+	-- победил босса — следующая арка открыта, даже если номер сохранился меньше (отчёт dot 321)
+	local opened = newer and 1 or math.min(farthest + 1, Schema.MAX_ARENA)
+	local reached = tonumber(t.reached)
+	if reached and reached >= 1 and reached < math.huge and (newer or reached <= Schema.MAX_ARENA) then
+		t.reached = math.max(math.floor(reached), opened)
+	else
+		t.reached = opened
+	end
+end
+
 local function cleanTrials(t, newer)
 	for key, least in pairs({ weapon = 1, dummy = 1, look = 0 }) do
 		local n = tonumber(t[key])
@@ -298,6 +343,7 @@ local function cleanTrials(t, newer)
 	end
 	local work = tonumber(t.weaponWork)
 	t.weaponWork = work and work >= 0 and work < math.huge and work or nil
+	cleanArena(t, newer)
 end
 
 -- Квесты баз из прежних полей base.quest (один на все базы) и base.open (играл до появления квеста)
@@ -326,6 +372,12 @@ function Schema.baseQuests(data)
 	return out
 end
 
+-- Профиль записан более новой версией игры, а этот сервер старый. Номера арок в нём могли сдвинуться, поэтому победы на
+-- Арене на таком сервере не записываем: рекорд достался бы другому боссу, а печати выдались бы дважды (отчёт dot 310).
+function Schema.isNewer(data)
+	return type(data) == "table" and (tonumber(data.version) or 0) > Schema.VERSION
+end
+
 -- Приводит сохранённые данные к текущему виду. Возвращает таблицу (ту же или новую).
 function Schema.migrate(data)
 	if type(data) ~= "table" then
@@ -350,7 +402,7 @@ function Schema.migrate(data)
 		data.base.quest, data.base.open = nil, nil
 	end
 	if type(data.trials) == "table" then
-		cleanTrials(data.trials, data.version > Schema.VERSION)
+		cleanTrials(data.trials, Schema.isNewer(data))
 	end
 	reconcile(data, Schema.defaults())
 	return data

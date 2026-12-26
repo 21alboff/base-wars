@@ -11,6 +11,9 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local LiteMode = require(script.Parent:WaitForChild("LiteMode"))
+local StaffTip = require(script.Parent:WaitForChild("StaffTip"))
+
 local DRESS_DISTANCE = 220 -- дальше от камеры оружие не переодеваем: его всё равно не разглядеть
 local TRAIL_DISTANCE = 90 -- след взмаха только у близких героев
 
@@ -125,28 +128,29 @@ local function staff()
 end
 
 ------------------------------------------------------------------
--- Модели: части оружия, краска и светящаяся жила на клинке цвета класса. Рукоять, гарда и посох приходят
--- с текстурой, клинок без неё: его цвет меняется с уровнем меча.
+-- Модели: части оружия и краска. Рукоять, гарда, посох и полотно клинка приходят с текстурой (жила цвета класса
+-- на полотне нарисована), кромка клинка без неё: её цвет меняется с уровнем меча. Кристалл посоха — две сетки: светящиеся и тёмные грани цвета шара.
 ------------------------------------------------------------------
 local MESHES = {
 	staff = {
 		{ name = "Weapon_Staff", paint = { from = "Shaft", texture = true } },
+		-- из кристалла вылетает заряд
+		{ name = "Weapon_Staff_Gem", paint = { from = "Orb", gem = true, core = true }, material = Enum.Material.Neon },
+		{ name = "Weapon_Staff_Facet", paint = { from = "Orb", dark = 0.2 }, material = Enum.Material.Glass },
 	},
 	longsword = {
 		{ name = "Weapon_Longsword_Guard", paint = { from = "Guard", texture = true } },
 		{ name = "Weapon_Longsword_Grip", paint = { from = "Grip", texture = true } },
 		{ name = "Weapon_Longsword_Edge", paint = { from = "Blade", light = 0.4, bladeMaterial = true, trail = true } },
-		{ name = "Weapon_Longsword_Core", paint = { from = "Blade", dark = 0.4 } },
-		span = { 1.2, 5.2 },
-		vein = { size = Vector3.new(0.05, 2.7, 0.19), offset = CFrame.new(0, 2.75, 0), color = Color3.fromRGB(200, 90, 255) },
+		{ name = "Weapon_Longsword_Core", paint = { from = "Core", texture = true } },
+		span = { 1.6, 5.25 },
 	},
 	dagger = {
 		{ name = "Weapon_Dagger_Guard", paint = { from = "Guard", texture = true } },
 		{ name = "Weapon_Dagger_Grip", paint = { from = "Grip", texture = true } },
 		{ name = "Weapon_Dagger_Edge", paint = { from = "Blade", light = 0.4, bladeMaterial = true, trail = true } },
-		{ name = "Weapon_Dagger_Core", paint = { from = "Blade", dark = 0.4 } },
-		span = { 0.8, 2.9 },
-		vein = { size = Vector3.new(0.045, 1.0, 0.18), offset = CFrame.new(0.02, 1.35, 0), color = Color3.fromRGB(90, 255, 130) },
+		{ name = "Weapon_Dagger_Core", paint = { from = "Core", texture = true } },
+		span = { 0.9, 2.95 },
 	},
 }
 -- Цвета рукояти и гарды без облика (Heroes.giveSword): с ними видна своя текстура модели, а купленный
@@ -169,18 +173,12 @@ local function meshRecipe(kind)
 		for _, p in ipairs(template:GetDescendants()) do
 			if p:IsA("BasePart") then
 				found = true
-				table.insert(list, { mesh = p, offset = p.CFrame, paint = piece.paint })
+				table.insert(list, { mesh = p, offset = p.CFrame, paint = piece.paint, material = piece.material })
 			end
 		end
 		if not found then
 			return nil -- модель пришла раньше своих деталей
 		end
-	end
-	if kind == "staff" then
-		-- шар остаётся светящейся деталью: из него вылетает заряд
-		table.insert(list, { shape = BALL, size = Vector3.new(0.84, 0.84, 0.84), offset = CFrame.new(0, 4.4, 0), paint = { from = "Orb", gem = true, core = true }, material = Enum.Material.Neon })
-	else
-		table.insert(list, { shape = B, size = set.vein.size, offset = set.vein.offset, paint = { color = set.vein.color }, material = Enum.Material.Neon })
 	end
 	return list, set.span
 end
@@ -255,6 +253,23 @@ local function repaint(d)
 	end
 end
 
+-- Свет и искры посоха: видны вместе с ним, а в лёгкой графике погашены, как остальной свет
+local function glow(d)
+	local lit = d.shown and LiteMode.get("Lights", true) ~= false
+	if d.sparkle then
+		d.sparkle.Enabled = lit
+	end
+	if d.light then
+		d.light.Enabled = lit
+		StaffTip.set(d.model, d.shown and d.parts[d.index.core] or nil)
+	end
+end
+LiteMode.Changed:Connect(function()
+	for _, d in pairs(dressed) do
+		glow(d)
+	end
+end)
+
 local function sourceKey(source)
 	local parts = {}
 	for name, p in pairs(source) do
@@ -270,6 +285,7 @@ local function undress(model)
 		return
 	end
 	dressed[model] = nil
+	StaffTip.set(model, nil)
 	for _, p in ipairs(d.parts) do
 		p:Destroy()
 	end
@@ -394,6 +410,7 @@ local function dress(model)
 	d.key = sourceKey(source)
 	repaint(d)
 	dressed[model] = d
+	glow(d)
 end
 
 local function redress(model)
@@ -482,12 +499,7 @@ local function setShown(d, on)
 	if d.trail and not on then
 		d.trail.Enabled = false -- включает след только удар
 	end
-	if d.sparkle then
-		d.sparkle.Enabled = on
-	end
-	if d.light then
-		d.light.Enabled = on
-	end
+	glow(d)
 end
 
 ------------------------------------------------------------------

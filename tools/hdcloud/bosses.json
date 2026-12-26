@@ -1,6 +1,12 @@
 {
- "comment": "Выход огра на троне (ThroneShow). Модели сделаны в Tripo и доведены porter_rig.py и throne_fix.py, поэтому здесь только имена для загрузки: hdcloud.py upload tools/hdcloud/bosses.json --out ПАПКА",
+ "comment": "Боссы Арены с клипами из Blender. Модель и движения выгружает boss_clips.py; Boss_Porter и Boss_Throne (выход Стива) — porter_rig.py и throne_fix.py, загрузка: hdcloud.py upload tools/hdcloud/bosses.json --out ПАПКА",
  "items": [
+  {"name": "Boss_Minotaur"},
+  {"name": "Boss_Robot"},
+  {"name": "Boss_City"},
+  {"name": "City_Windows"},
+  {"name": "City_Drone"},
+  {"name": "City_Rocket"},
   {"name": "Boss_Porter"},
   {"name": "Boss_Throne"}
  ]

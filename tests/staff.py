@@ -15,7 +15,7 @@ module = lambda name, path: 'MODULES["%s"] = (function()\n%s\nend)\n' % (name, r
 head = read("tests/zones.luau").split("--@@CLIENT@@")[0]
 setup, scenes = read("tests/staff.luau").split("--@@CLIENT@@")
 shared = ["Config", "SoundBank", "Sight", "HeroCombat", "HomeBaseRules", "DamageJuice"]
-client = ["StrikeFx", "FxShapes", "SkillShow", "HitPunch", "UiFit"]
+client = ["StrikeFx", "FxShapes", "SkillShow", "HitPunch", "UiFit", "StaffTip"]
 paths = {n: "src/shared/%s.lua" % n for n in shared} | {n: "src/client/%s.lua" % n for n in client}
 paths["FxShapes"] = "src/shared/FxShapes.lua"
 code = (read("tests/preview/shim.luau") + head + "".join(module(n, p) for n, p in paths.items()) + setup

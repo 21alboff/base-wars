@@ -264,8 +264,11 @@ end
 
 local function partCFrame(e)
 	-- покачивание на ходу, шаг и удары рисует клиент (BattleFX), сервер двигает только корень модели
-	local y = groundY(e.x, e.z) + e.size[2] / 2
-	local pos = Vector3.new(e.x, y, e.z)
+	local x, z = e.x, e.z
+	if e.kind == "unit" then
+		x, z = Sim.viewPoint(e)
+	end
+	local pos = Vector3.new(x, groundY(x, z) + e.size[2] / 2, z)
 	return CFrame.lookAt(pos, pos + Vector3.new(e.fx, 0, e.fz))
 end
 
@@ -510,12 +513,13 @@ local function sendMoves(m)
 	local list = {}
 	for _, u in ipairs(m.units) do
 		if u.hp > 0 and u.part and u.unitId then
-			local y = groundY(u.x, u.z) + u.size[2] / 2
+			local x, z = Sim.viewPoint(u)
+			local y = groundY(x, z) + u.size[2] / 2
 			local yaw = math.atan2(-u.fx, -u.fz) -- перед модели смотрит в -Z
-			local key = q16(u.x) .. ":" .. q16(y) .. ":" .. q16(u.z) .. ":" .. math.floor(yaw * 1000)
+			local key = q16(x) .. ":" .. q16(y) .. ":" .. q16(z) .. ":" .. math.floor(yaw * 1000)
 			if keyframe or key ~= u.sentKey then
 				u.sentKey = key
-				table.insert(list, { u.unitId, u.x, y, u.z, yaw })
+				table.insert(list, { u.unitId, x, y, z, yaw })
 			end
 		end
 	end

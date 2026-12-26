@@ -1,5 +1,5 @@
 -- ModuleScript "Trials" -> ServerScriptService.Server
--- Арена гладиаторов (бывший Арена гладиаторов): вход из лобби, оружие Арены вместо меча, манекен, бои с десятью
+-- Арена гладиаторов (бывший Арена гладиаторов): вход из лобби, оружие Арены вместо меча, манекен, бои с тринадцатью
 -- боссами в одиночку или группой до четырёх, таймер до ярости, награды в профиль.
 -- Числа и правила — Shared.TrialRules, группа и платформы — Shared.ArenaRules, размеры построек — Shared.ArenaMap.
 --
@@ -89,7 +89,7 @@ local function buildHub()
 	hub = Hypogeum.build(HUB, folder)
 	for hall, def in ipairs(Rules.Levels) do
 		pads[hall] = ArenaRules.newPad()
-		for _, entry in ipairs(def.pack) do
+		for _, entry in ipairs(def.soon and {} or def.pack) do -- клетка ещё не готового босса пуста
 			Monsters.sleeper(entry[1], hub.at * Map.bed(hall, entry[2], entry[3]), hub.sleepers)
 		end
 	end
@@ -295,6 +295,15 @@ local function updateTrials(player, fn)
 	return fn(trials, data)
 end
 
+-- Профиль уже побывал на сервере с новой версией игры: здесь на Арене не бьются, пока игрок не перезайдёт
+local function outdated(player)
+	local _, data = trialsOf(player)
+	return Schema.isNewer(data)
+end
+local function canEnter(player, level)
+	return not outdated(player) and Rules.canStart(trialsOf(player), level)
+end
+
 local function raceOf(player)
 	local race = player:GetAttribute("Race")
 	if not Races.isValid(race) then
@@ -327,6 +336,7 @@ local function sendState(player, extra)
 	local now = os.time()
 	local payload = {
 		inside = s ~= nil,
+		outdated = outdated(player) or nil,
 		weapon = trials.weapon,
 		weaponName = Rules.weaponName(trials.weapon),
 		damage = Rules.weaponDamage(trials.weapon, trials.power2),
@@ -345,7 +355,7 @@ local function sendState(player, extra)
 	}
 	payload.best = {}
 	for hall in ipairs(Rules.Levels) do
-		payload.best[hall] = trials.best and trials.best[tostring(hall)] or false
+		payload.best[hall] = trials.best and tonumber(trials.best[tostring(hall)]) or false
 	end
 	local fight = s and s.fight
 	if fight then
@@ -595,6 +605,10 @@ local function giveReward(player, fight, seconds)
 		table.insert(lines, "Награды нет: вы почти не били босса. Нужна хотя бы четверть своей доли урона")
 		return lines
 	end
+	if outdated(player) then -- настоящий профиль догрузился посреди боя
+		table.insert(lines, "Вышло обновление игры, эта победа не записана. Зайдите в игру заново")
+		return lines
+	end
 	local raceId = raceOf(player)
 	local result = updateTrials(player, function(trials, data)
 		local unlocks = data and data.unlocks and data.unlocks.unitSkins
@@ -645,12 +659,12 @@ local function endFight(fight, win, reason)
 		end
 	else
 		for _, p in ipairs(watchers(fight)) do
-			local weapon = trialsOf(p).weapon
+			local weapon, wanted = trialsOf(p).weapon, Rules.hallWeapon(fight.level)
 			local text = "Бой прерван"
-			if reason == "rage" and weapon >= fight.level and fight.weakest and fight.weakest ~= (p.DisplayName or p.Name) then
+			if reason == "rage" and weapon >= wanted and fight.weakest and fight.weakest ~= (p.DisplayName or p.Name) then
 				text = string.format("Босс впал в ярость. Вся группа бьёт с силой самого слабого, это %s. Его оружию сначала нужен манекен", fight.weakest)
 			elseif reason == "rage" then
-				text = weapon < fight.level and string.format("Босс впал в ярость. Для арки %s лучше оружие уровня %d, у вас %d. Бейте манекен: урон по нему растит оружие", Map.roman(fight.level), fight.level, weapon)
+				text = weapon < wanted and string.format("Босс впал в ярость. Для арки %s лучше оружие уровня %d, у вас %d. Бейте манекен: урон по нему растит оружие", Map.roman(fight.level), wanted, weapon)
 					or "Время вышло, босс впал в ярость. " .. Rules.Levels[fight.level].slow
 			elseif reason == "dead" then
 				-- приём спасает чаще, чем оружие (отчёт dot 268): называем его сразу
@@ -811,7 +825,7 @@ local function startFight(level, group)
 	local members, list, full = {}, {}, false
 	for _, p in ipairs(group) do
 		local s = sessions[p]
-		if s and not s.fight and Rules.canStart(trialsOf(p), level) and aliveRoot(p) then
+		if s and not s.fight and canEnter(p, level) and aliveRoot(p) then
 			table.insert(members, p)
 			table.insert(list, (trialsOf(p)))
 		end
@@ -984,11 +998,11 @@ local function stepPads(now)
 			dirty[player] = true
 		end
 		if hall then
-			if Rules.canStart(trialsOf(player), hall) then
+			if canEnter(player, hall) then
 				present[hall] = present[hall] or {}
 				table.insert(present[hall], player)
-			elseif s.refused ~= "locked" then
-				s.refused = "locked"
+			elseif not s.refused then
+				s.refused = outdated(player) and "outdated" or Rules.Levels[hall].soon and "soon" or "locked"
 				dirty[player] = true
 			end
 		end
@@ -1253,6 +1267,15 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 							end
 							broadcast(watchers(s.fight), target, troot.Position, shown or dealt, label, nil, player)
 						end
+					elseif own.decoy and struck == 0 then -- мишень считает удары, а не урон
+						local left = own.decoy()
+						if left then
+							struck = 1
+							broadcast(watchers(s.fight), target, troot.Position, 1, "light", nil, player)
+							if left == 0 then
+								broadcast(watchers(s.fight), target, troot.Position, 0, nil, "Сбит!")
+							end
+						end
 					elseif own.spot and struck == 0 then -- за взмах засчитывается один манекен
 						struck = 1
 						onDummyHit(player, s, own.spot, kind, combo, damage)
@@ -1414,6 +1437,12 @@ RunService.Heartbeat:Connect(function(dt)
 			local list = watchers(fight)
 			api.broadcast = function(model, position, label)
 				broadcast(list, model, position, 0, label)
+			end
+			api.own = function(model, m, onHit) -- мишень, по которой можно бить кроме босса (наводчики города)
+				owners[model] = { fight = fight, decoy = onHit }
+				model.Destroying:Connect(function()
+					owners[model] = nil
+				end)
 			end
 			local alive = 0
 			for _, m in ipairs(fight.monsters) do

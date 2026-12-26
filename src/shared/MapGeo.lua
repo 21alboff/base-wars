@@ -30,6 +30,80 @@ function MapGeo.new(Config)
 		return off + (gz - off) * t * t -- диагональ, которая становится круче у ворот
 	end
 
+	-- Фонари вдоль линий: { x, z, yaw, lane }, по очереди с разных сторон, лицом к дороге. Стоят в LAMP_OFF от оси дороги
+	-- (по перпендикуляру: у ворот боковые линии идут наискось). Гигант, попугай, занимает 6,2 в каждую сторону и сходит
+	-- с дороги к врагам и башням. У внешних башен он отходит дальше всего (LAMP_TOWER), а у ворот средней линии
+	-- бойцы идут прямо на привратную башню (LAMP_GATE). Расчёт отходов: tests/bridges.luau
+	local LAMP_OFF, LAMP_TOWER, LAMP_GATE = 14, 16, 24
+
+	-- Сторона дороги e, а если там косогор (на 2 стада круче, чем напротив), то другая: столб не торчит высоко над дорогой
+	local function gentle(lane, x, e, off)
+		local z = Geo.laneZ(lane, x)
+		return Geo.heightAt(x, z + e * off) > Geo.heightAt(x, z - e * off) + 2 and -e or e
+	end
+
+	function Geo.lamps()
+		local list = {}
+		local last = Map.WallX - 18
+		for lane = 1, 3 do
+			local rx = Geo.riverX(Map.LaneOffset[lane])
+			for i = 1, 11 do
+				local x = -last + (i - 1) * last / 5
+				if math.abs(x - rx) > Map.RiverHalf + 14 then
+					local off = (lane == 2 and (i == 1 or i == 11)) and LAMP_GATE
+						or (math.abs(math.abs(x) - Map.OuterTowerX) < 20 and LAMP_TOWER or LAMP_OFF)
+					local e = gentle(lane, x, (i % 2 == 0) and 1 or -1, off)
+					local tilt = Geo.laneZ(lane, x + 0.5) - Geo.laneZ(lane, x - 0.5)
+					local len = math.sqrt(1 + tilt * tilt)
+					local nx, nz = -e * tilt / len, e / len
+					table.insert(list, { x = x + nx * off, z = Geo.laneZ(lane, x) + nz * off, yaw = math.deg(math.atan2(nx, nz)), lane = lane })
+				end
+			end
+		end
+		return list
+	end
+
+	-- Знамёна сбора, указатели, верстовые камни и святилища у дорог: { kind, x, z, yaw, side }. Стоят там, куда гигант в бою не доходит:
+	-- полотнище знамени висит в сторону от дороги, а указатель не у самой башни, а за ней, ближе к своему замку
+	local SIGN_OFF = 14
+	function Geo.roadSigns()
+		local list = {}
+		for lane = 1, 3 do
+			for s = 1, 2 do
+				local f = (s == 1) and 1 or -1 -- направление на врага
+				local xb = -f * (Map.SpawnFrontX - 7)
+				for _, e in ipairs({ -1, 1 }) do
+					table.insert(list, { kind = "banner", x = xb, z = Geo.laneZ(lane, xb) + e * SIGN_OFF, yaw = e == 1 and 180 or 0, side = s })
+				end
+				local xs = -f * (Map.OuterTowerX + 26)
+				local e = gentle(lane, xs, -1, SIGN_OFF)
+				table.insert(list, { kind = "sign", x = xs, z = Geo.laneZ(lane, xs) + e * SIGN_OFF, yaw = f == 1 and 0 or 180, side = s })
+			end
+		end
+		local lamps = Geo.lamps()
+		for lane = 1, 3 do
+			local rx = Geo.riverX(Map.LaneOffset[lane])
+			for i = 1, 7 do
+				local x = -200 + i * 50
+				if math.abs(x - rx) > Map.RiverHalf + 16 then
+					local e = gentle(lane, x, (i % 2 == 0) and -1 or 1, SIGN_OFF)
+					for _, l in ipairs(lamps) do -- не вплотную к фонарю: тогда по другую сторону дороги
+						if (l.x - x) ^ 2 + (l.z - Geo.laneZ(lane, x) - e * SIGN_OFF) ^ 2 < 36 then
+							e = -e
+							break
+						end
+					end
+					table.insert(list, { kind = "milestone", x = x, z = Geo.laneZ(lane, x) + e * SIGN_OFF, yaw = 0, lane = lane, low = true })
+				end
+			end
+		end
+		for s = 1, 2 do -- святилища у средней дороги, по одному на сторону
+			local f = (s == 1) and -1 or 1
+			table.insert(list, { kind = "shrine", x = f * 42, z = f * 15, yaw = f == 1 and 180 or 0, side = s, low = true })
+		end
+		return list
+	end
+
 	-- Расстояние по Z до ближайшей дороги и номер этой линии
 	function Geo.laneDist(x, z)
 		local best, bestLane = math.huge, 1

@@ -25,6 +25,7 @@ local Rules = require(Shared:WaitForChild("TrialRules"))
 local TrialBosses = require(Shared:WaitForChild("TrialBosses"))
 local Shapes = require(Shared:WaitForChild("CreepShapes"))
 local OgreFight = require(script.Parent.Parent:WaitForChild("OgreFight"))
+local Minds = { minotaur = require(script.Parent:WaitForChild("Minotaur")), robot = require(script.Parent:WaitForChild("Robot")), city = require(script.Parent:WaitForChild("City")) } -- боссы, которые думают сами: свой модуль на облик
 
 local Monsters = {}
 
@@ -266,7 +267,29 @@ local function buildBeast(spec, position, asleep)
 	return model, root, hum, head
 end
 
+-- Босс с клипами (BossClips): каркас — невидимые туловище и голова, всё остальное делают кости подробной модели.
+-- frame: legs — от пола до туловища, torso и head — размеры, neck — середина головы над серединой туловища
+local FRAMES = {
+	minotaur = { legs = 5.6, torso = Vector3.new(5, 4.8, 3.4), head = Vector3.new(2.4, 2.4, 3), neck = Vector3.new(0, 5.3, -1.6), color = Color3.fromRGB(150, 82, 44) },
+	robot = { legs = 3, torso = Vector3.new(6, 5.2, 5), head = Vector3.new(3, 1.4, 3), neck = Vector3.new(0, 3, -0.3), color = Color3.fromRGB(184, 104, 58) },
+	city = { legs = 6, torso = Vector3.new(7, 6, 5), head = Vector3.new(4, 4, 4), neck = Vector3.new(0, 6.5, 0), color = Color3.fromRGB(128, 104, 88) },
+}
+local function buildClipBoss(spec, position, asleep)
+	local f = FRAMES[spec.look]
+	local model = Instance.new("Model")
+	model.Name = spec.name
+	local bodyCf = CFrame.new(position + Vector3.new(0, f.legs + f.torso.Y / 2, 0))
+	local root = piece(model, "HumanoidRootPart", f.torso, bodyCf, f.color)
+	root.Massless = false
+	local head = piece(model, "Head", f.head, bodyCf * CFrame.new(f.neck), f.color)
+	local hum = finishModel(model, root, spec, f.legs, asleep)
+	return model, root, hum, head
+end
+
 local function buildGiant(spec, position, asleep)
+	if FRAMES[spec.look] then
+		return buildClipBoss(spec, position, asleep)
+	end
 	local model = Instance.new("Model")
 	model.Name = spec.name
 	local golem = spec.look == "golem"
@@ -498,6 +521,9 @@ function Monsters.spawn(kind, position, floorY, folder, pack, flank, hp, wakeOrd
 			m.ogre:stop()
 		end
 		clearTelegraph(m)
+		if Minds[spec.look] and Minds[spec.look].clear then
+			Minds[spec.look].clear(m)
+		end
 		-- корень замирает, а тело роняет и лопает клиент (CreepLife)
 		root.Anchored = true
 		model:SetAttribute("WindupAt", nil)
@@ -617,7 +643,9 @@ end
 local GROUP_STEADY = 0.9
 function Monsters.scale(m, scale)
 	local spec = table.clone(m.spec)
-	spec.damage *= scale.damage
+	if spec.behavior ~= "slam" then -- круг голема и так бьёт всех разом: с ростом урона вчетвером было труднее, чем одному (отчёт dot 315)
+		spec.damage *= scale.damage
+	end
 	spec.sweepDamage = spec.sweepDamage and spec.sweepDamage * scale.damage
 	spec.cooldown *= scale.tempo
 	m.spec, m.grouped = spec, true
@@ -625,7 +653,7 @@ end
 
 -- Удар оружием Арены. dir — направление удара по земле. Возвращает нанесённый урон и подпись ("light"/"crit"/…) не меняет.
 function Monsters.damage(m, amount, dir, knockKind, sprint, who)
-	if not Monsters.alive(m) or m.asleep then
+	if not Monsters.alive(m) or m.asleep or m.immune then -- immune: ходячий город в воздухе
 		return 0
 	end
 	local now = os.clock()
@@ -700,6 +728,9 @@ function Monsters.destroy(m)
 		m.ogre:stop()
 	end
 	clearTelegraph(m)
+	if Minds[m.spec.look] and Minds[m.spec.look].clear then
+		Minds[m.spec.look].clear(m)
+	end
 	if m.model.Parent then
 		m.model:Destroy()
 	end
@@ -709,6 +740,7 @@ end
 ------------------------------------------------------------------
 -- Поведение
 ------------------------------------------------------------------
+local tools -- приёмы, общие для боссов со своим модулем (Minds): заполняются ниже
 local function leaderAlive(m)
 	for _, o in ipairs(m.pack) do
 		if o ~= m and o.spec.leader and Monsters.alive(o) then
@@ -1190,6 +1222,8 @@ local function pickHero(m, heroes)
 	return best
 end
 
+tools = { show = show, stun = stun, windup = windup, stopWindup = stopWindup, push = push, telegraph = telegraphPart, clear = clearTelegraph, hit = hitHero }
+
 -- Один шаг мысли существа (раз в 0.1 с). heroes: живые герои боя { player, root }.
 function Monsters.think(m, now, heroes, api)
 	if not Monsters.alive(m) or m.asleep then
@@ -1208,7 +1242,17 @@ function Monsters.think(m, now, heroes, api)
 	end
 
 	-- Провалился сквозь пол или вылетел за край арены: вернуть на место
-	if m.home and (pos.Y < m.floorY - 8 or m.center and flat(pos - m.center).Magnitude > m.leash + 6) then
+	local sunk = pos.Y < m.floorY - 8
+	local out = sunk or m.center and flat(pos - m.center).Magnitude > m.leash + 6
+	if out and not sunk and m.dashUntil and m.dashFrom then
+		-- кабан вылетел на разбеге: встаёт, но сначала досчитываем, кого задел (отчёт dot 301), домой вернётся после
+		if m.shove then
+			m.shove:Destroy()
+			m.shove = nil
+		end
+		m.root.AssemblyLinearVelocity = Vector3.zero
+		m.dashUntil = math.min(m.dashUntil, now)
+	elseif m.home and out then
 		m.dashUntil = nil
 		show(m, "DashUntil", nil)
 		if m.shove then -- толчок разбега живёт до своего срока и бросал кабана ещё раз, уже из дома
@@ -1223,6 +1267,11 @@ function Monsters.think(m, now, heroes, api)
 		return
 	end
 
+	local mind = Minds[spec.look]
+	if mind then
+		return mind.think(m, now, heroes, pickHero(m, heroes), api, tools)
+	end
+
 	-- Разбег кабана
 	if m.dashUntil then
 		local dir = m.dashDir
@@ -1232,8 +1281,8 @@ function Monsters.think(m, now, heroes, api)
 			local d = h.root.Position - m.dashFrom
 			if not m.dashHit[h.player] and Combat.inDash(d.X, d.Z, h.root.Position.Y - pos.Y, dir.X, dir.Z, m.dashDone, done, m.dashLen) then
 				m.dashHit[h.player] = true
-				-- отбрасывает по ходу разбега: сам кабан на сервере героя мог уже проскочить
-				m.gored = hitHero(m, h, spec.damage, api, m.dashFrom - dir * 3) or m.gored
+				-- отбрасывает ровно по ходу разбега, где бы на полосе герой ни стоял
+				m.gored = hitHero(m, h, spec.damage, api, h.root.Position - dir * 6) or m.gored
 			end
 		end
 		m.dashDone = done

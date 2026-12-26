@@ -42,11 +42,12 @@ function ArenaRules.groupPower(list, hall)
 	return best, who
 end
 
--- Во сколько раз сильнее существа против n бойцов. Здоровье ровно ×n. Урон и темп растут немного: целей больше,
+-- Во сколько раз сильнее существа против n бойцов. Здоровье ×1,6 на двоих, ×2,2 на троих, ×2,8
+-- на четверых: при ×n новичкам вместе было труднее, чем одному (решил ilias 25.12, отчёт dot 293). Урон и темп растут немного: целей больше,
 -- и каждому достаётся меньше ударов.
 function ArenaRules.bossScale(n)
 	n = math.clamp(n, 1, ArenaRules.MAX)
-	return { hp = n, damage = 1 + 0.1 * (n - 1), tempo = 1 / (1 + 0.12 * (n - 1)) }
+	return { hp = 1 + 0.6 * (n - 1), damage = 1 + 0.1 * (n - 1), tempo = 1 / (1 + 0.12 * (n - 1)) }
 end
 
 -- Заслужил ли награду: dealt — его урон, total — урон всей группы из n бойцов
@@ -176,12 +177,26 @@ end
 
 -- Что игроку делать дальше: его ведут подсказка на экране и дорожка на полу (ArenaGuide).
 -- state — состояние с сервера: weapon, reached, best. { kind = "pad" или "dummy", hall }; nil — всё пройдено.
+-- kind = "outdated": профиль новее сервера, на Арену не пустят — говорим сразу, а не у платформы.
 function ArenaRules.goal(state)
-	local hall = math.min(state.reached or 1, #TrialRules.Levels)
-	if hall == #TrialRules.Levels and state.best and state.best[hall] then
-		return nil
+	if state.outdated then
+		return { kind = "outdated" }
 	end
-	return { kind = (state.weapon or 1) < hall and "dummy" or "pad", hall = hall }
+	local hall = math.min(state.reached or 1, #TrialRules.Levels)
+	local best = state.best
+	if best and best[hall] then -- последняя открытая пройдена: зовём к новым боссам, что встали в очередь раньше неё
+		hall = nil
+		for i, def in ipairs(TrialRules.Levels) do
+			if not best[i] and not def.soon and i <= (state.reached or 1) then
+				hall = i
+				break
+			end
+		end
+		if not hall then
+			return nil
+		end
+	end
+	return { kind = (state.weapon or 1) < TrialRules.hallWeapon(hall) and "dummy" or "pad", hall = hall }
 end
 
 return ArenaRules

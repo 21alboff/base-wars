@@ -293,7 +293,8 @@ local function buildGiant(spec, position)
 		EyeL = "Head", EyeR = "Head", Nose = "Head", TuskL = "Head", TuskR = "Head", Club = "ArmR",
 	})
 	model:SetAttribute("Look", ogre and "ogre" or nil) -- остальных клиент узнаёт по деталям
-	dress(model, golem and "Creep_Golem" or ogre and "Creep_Ogre" or "Creep_Troll", 1)
+	model:SetAttribute("Forest", golem or nil) -- движения лесного стража (ForestPose); босс Арены — прежний Creep_Golem
+	dress(model, golem and "Creep_ForestGolem" or ogre and "Creep_Ogre" or "Creep_Troll", 1)
 	return model, root, hum, head
 end
 
@@ -1342,8 +1343,8 @@ local function think(c, now, list)
 				and Combat.inDash(d.X, d.Z, h.root.Position.Y - pos.Y, dir.X, dir.Z, c.dashDone, done, c.dashLen)
 				and Sight.clear(pos, h.root.Position, { c.model, h.character }, nil) then
 				c.dashHit[h.player] = true
-				-- отбрасывает по ходу разбега: сам кабан на сервере героя мог уже проскочить
-				hitHero(c, h.player, spec.damage, { from = c.dashFrom - dir * 3 })
+				-- отбрасывает ровно по ходу разбега, где бы на полосе герой ни стоял
+				hitHero(c, h.player, spec.damage, { from = h.root.Position - dir * 6 })
 			end
 		end
 		c.dashDone = done
@@ -1369,6 +1370,11 @@ local function think(c, now, list)
 	end
 
 	if now < c.stunUntil then
+		return
+	end
+	-- Голем раскрылся после удара о землю: опирается на кулаки, не идёт и не бьёт
+	if now < c.exposedUntil then
+		c.hum:MoveTo(pos)
 		return
 	end
 

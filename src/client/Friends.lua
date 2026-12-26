@@ -12,6 +12,7 @@ local StarterGui = game:GetService("StarterGui")
 local SocialService = game:GetService("SocialService")
 
 local UiFit = require(script.Parent:WaitForChild("UiFit"))
+local OneWindow = require(script.Parent:WaitForChild("OneWindow"))
 
 local Friends = {}
 Friends.__index = Friends
@@ -153,6 +154,7 @@ function Friends.new(opts)
 	corner(panel)
 	panel.Active = true -- под окном нажатия не проходят
 	self.panel = panel
+	OneWindow.add(panel, "Visible") -- открыли «Мой замок» или лавку: «Друзья» закрываются, и наоборот
 	local title = text(panel, "Title", 18, "Друзья и группа")
 	title.Size = UDim2.fromOffset(W - 120, 30)
 	title.Position = UDim2.fromOffset(12, 8)
@@ -227,6 +229,9 @@ function Friends.new(opts)
 	watchFriends(function()
 		self:refresh(self.lobby)
 	end)
+	player:GetAttributeChangedSignal("MatchSide"):Connect(function()
+		self:refresh(self.lobby)
+	end)
 	return self
 end
 
@@ -276,7 +281,8 @@ end
 function Friends:refresh(lobby)
 	self.lobby = lobby or {}
 	lobby = self.lobby
-	local inRoom = lobby.room ~= nil or workspace:GetAttribute("MatchRoom") == true
+	-- в матче, в том числе на этом же сервере, окна и приглашения нет
+	local inRoom = lobby.room ~= nil or workspace:GetAttribute("MatchRoom") == true or player:GetAttribute("MatchSide") ~= nil
 
 	-- приглашение в группу: первое из пришедших
 	local inv = (not inRoom) and lobby.invites and lobby.invites[1] or nil

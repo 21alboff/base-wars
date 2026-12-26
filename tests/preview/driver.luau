@@ -540,11 +540,231 @@ if SCENARIO == "castlehd" or SCENARIO == "worldhd" then
 		n += 1
 	end
 	print("-- заготовок HD: " .. n)
+	if SCENARIO == "castlehd" then
+		-- Мостовая двора на 2 стада выше расчётной (замер в Studio, c55d350): мелочь на земле стоит на ней,
+		-- дома, стены и то, что на стенах, не сдвигаются
+		local BASE, REAL = Config.Map.BaseHeight, Config.Map.BaseHeight + 2
+		local function low(m)
+			local y = math.huge
+			for _, p in ipairs(m:GetDescendants()) do
+				if p:IsA("BasePart") then
+					y = math.min(y, p.Position.Y - p.Size.Y / 2)
+				end
+			end
+			return y
+		end
+		local function castle(race, ground)
+			rawset(workspace, "Raycast", ground and function(_, from, way)
+				return from.Y >= ground and from.Y + way.Y <= ground and { Instance = workspace.Terrain, Position = Vector3.new(from.X, ground, from.Z) } or nil
+			end or nil)
+			local holder = Instance.new("Folder")
+			require("Kit").withStyle(require("RaceStyles").get(race), require("Castle").buildStatic, holder, 1, Visuals.Geo, Config)
+			rawset(workspace, "Raycast", nil)
+			__YARD = holder
+			local props, houses, solid = {}, {}, {}
+			for _, d in ipairs(holder:GetDescendants()) do
+				if d:IsA("Model") and string.match(d.Name, "^Prop_") then
+					table.insert(props, { d.Name, low(d) })
+				elseif d:IsA("Model") and d.Name == "House" then
+					table.insert(houses, low(d:FindFirstChild("HD")))
+				elseif d:IsA("BasePart") and d.CanCollide and d.Size.Y >= Config.Map.WallHeight and not d:FindFirstAncestor("House") then
+					table.insert(solid, d.Position.Y)
+				end
+			end
+			return props, houses, solid
+		end
+		for _, race in ipairs({ "Kingdom", "Midnight", "Temple", "Pirates" }) do
+			local p0, h0, s0 = castle(race, BASE)
+			local p1, h1, s1 = castle(race, REAL)
+			assert(#p0 == #p1 and #p0 > 20 and #h0 == #h1 and #s0 == #s1 and #s0 > 6, "замок " .. race .. " собран по-разному")
+			local up, same = 0, 0
+			for i, p in ipairs(p1) do
+				local was = p0[i][2] - BASE
+				if was < 1.0 then
+					up += 1
+					assert(p[2] > REAL - 0.6 and p[2] < REAL + 1.0, string.format("%s: %s утоплен или висит: низ %.1f, земля %.1f", race, p[1], p[2], REAL))
+				elseif p[2] == p0[i][2] then
+					same += 1
+				end
+			end
+			for i, y in ipairs(h1) do
+				assert(math.abs(y - REAL) < 0.06, string.format("%s: дом стоит на %.2f, а земля на %.1f", race, y, REAL))
+			end
+			for i, y in ipairs(s1) do
+				assert(math.abs(y - s0[i]) < 0.01, race .. ": сдвинулась стена")
+			end
+			if race == "Pirates" then -- сундук и бочка у ворот не внутри башни (HD-башня шире своей коробки на четверть) и не в проходе
+				local M = Config.Map
+				local n, half = 0, Config.Buildings.GateTower.size[1] * 1.25 / 2
+				for _, d in ipairs(__YARD:GetDescendants()) do
+					if d:IsA("Model") and (string.match(d.Name, "^Prop_Chest") or string.match(d.Name, "^Prop_Barrel")) then
+						local at = d:FindFirstChildWhichIsA("BasePart").Position - Vector3.new(-M.CitadelX, 0, 0)
+						for _, phi in ipairs({ -60, 0, 60 }) do
+							local face = CFrame.Angles(0, math.rad(-90 - phi), 0) * CFrame.new(0, 0, -M.CastleApothem)
+							local q = face:PointToObjectSpace(at)
+							if q.Z < -8 and q.Z > -16 and math.abs(q.X) < 20 then
+								n += 1
+								assert(q.Z < -M.GateTowerOut - half and math.abs(q.X) > M.GateWidth / 2 + 2, string.format("Pirates: %s у ворот в башне или в проходе: x %.1f z %.1f", d.Name, q.X, q.Z))
+							end
+						end
+					end
+				end
+				assert(n == 12, "Pirates: у ворот должно быть 12 сундуков и бочек, а их " .. n)
+			end
+			print(string.format("-- двор %s: на землю поднято %d, на месте %d, домов %d, стен %d", race, up, same, #h1, #s1))
+		end
+	end
+	if SCENARIO == "worldhd" then
+		-- То же вдоль дорог и у построек карты: рельеф на 2 стада выше расчётного. Предмет стоит на нём, а на склоне
+		-- утоплен не больше перепада под своей подошвой, но не висит
+		local Geo = Visuals.Geo
+		for _, above in ipairs({ 2, 4.5 }) do -- на крутых косогорах рельеф бывает выше расчётного и на 4 с лишним
+			local function real(x, z)
+				return Geo.heightAt(x, z) + above
+			end
+			rawset(workspace, "Raycast", function(_, from, way)
+				local y = real(from.X, from.Z)
+				return from.Y >= y and from.Y + way.Y <= y and { Instance = workspace.Terrain, Position = Vector3.new(from.X, y, from.Z) } or nil
+			end)
+			local holder = Instance.new("Folder")
+			require("Roads").build(holder, Geo, Config)
+			require("Landmarks").build(holder, Geo, Config, Visuals.Landmarks.sites(Geo, Config))
+			local camps = Instance.new("Folder")
+			Visuals.Camps.build(camps, Geo, Visuals.Camps.sites(Geo, Config, Visuals.Landmarks.sites(Geo, Config)))
+			rawset(workspace, "Raycast", nil)
+			local dens = 0
+			for _, d in ipairs(camps:GetDescendants()) do
+				local p = d:IsA("Model") and string.match(d.Name, "^Camp_") and d.Name ~= "Camp_Lintel" and d:FindFirstChildWhichIsA("BasePart")
+				if p then -- середина основания у земли: на косогоре не глубже 1,6 с наклоном (отчёт dot 325)
+					local foot = (p.CFrame * CFrame.new(0, -p.Size.Y / 2, 0)).Position
+					local gap = foot.Y - real(foot.X, foot.Z)
+					dens += 1
+					assert(gap < 0.8 and gap > -2.2, string.format("%s (%.0f, %.0f) в %.1f от земли", d.Name, foot.X, foot.Z, gap))
+				end
+			end
+			assert(dens > 20, "предметов лагерей: " .. dens)
+			print("-- в лагерях на земле: " .. dens)
+			local n, feet = {}, {}
+			for _, d in ipairs(holder:GetDescendants()) do
+				if d.Name == "LampFoot" then
+					table.insert(feet, d)
+				end
+			end
+			for _, d in ipairs(holder:GetDescendants()) do
+				local kind = d:IsA("Model") and string.match(d.Name, "^Prop_(%a+)")
+				local p = d:IsA("Model") and d:FindFirstChildWhichIsA("BasePart")
+				local low = p and p.Position.Y - p.Size.Y / 2
+				if kind == "LampPost" then
+					-- столб стоит точно в точке фонаря (габарит с кронштейном сдвинут на 1,22), под ним тумба, если склон крутой
+					local best, l = math.huge, nil
+					for _, o in ipairs(Geo.lamps()) do
+						local dist = math.sqrt((o.x - p.Position.X) ^ 2 + (o.z - p.Position.Z) ^ 2)
+						if dist < best then
+							best, l = dist, o
+						end
+					end
+					assert(math.abs(best - 1.22) < 0.02, string.format("столб фонаря (%.0f, %.0f) сдвинут: %.2f", l.x, l.z, best))
+					local lo, hi = math.huge, -math.huge
+					for _, e in ipairs({ { 1, 1 }, { -1, 1 }, { 1, -1 }, { -1, -1 }, { 0, 0 } }) do
+						local y = real(l.x + e[1], l.z + e[2])
+						lo, hi = math.min(lo, y), math.max(hi, y)
+					end
+					local foot = nil
+					for _, f in ipairs(feet) do
+						if math.abs(f.Position.X - l.x) < 0.02 and math.abs(f.Position.Z - l.z) < 0.02 then
+							foot = f
+						end
+					end
+					assert(low > hi - 1.2, string.format("фонарь (%.0f, %.0f) утоплен на %.1f", l.x, l.z, hi - low))
+					assert(low < lo + 0.05 or foot, string.format("фонарь (%.0f, %.0f) висит в %.1f без тумбы", l.x, l.z, low - lo))
+					if foot then
+						n.LampFoot = (n.LampFoot or 0) + 1
+						assert(math.abs(foot.Position.Y + foot.Size.Y / 2 - low) < 0.05 and foot.Position.Y - foot.Size.Y / 2 < lo, "тумба фонаря не под столбом или висит")
+					end
+				elseif kind == "Fence" or kind == "Signpost" or kind == "Milestone" or kind == "Shrine" or kind == "Cart" or kind == "WeaponRack" then
+					local gap = low - real(p.Position.X, p.Position.Z)
+					assert(gap < 0.05 and gap > -1.6, string.format("%s: низ на %.1f от земли (x %.0f, z %.0f)", d.Name, gap, p.Position.X, p.Position.Z))
+				end
+				if kind then
+					n[kind] = (n[kind] or 0) + 1
+				end
+			end
+			for _, kind in ipairs({ "LampPost", "LampFoot", "Signpost", "Milestone", "Shrine", "Cart", "WeaponRack" }) do
+				assert(n[kind], "на карте не нашлось: " .. kind)
+				print("-- на земле " .. kind .. ": " .. n[kind])
+			end
+		end
+	end
 	SCENARIO = (SCENARIO == "castlehd") and "castle" or "world"
 end
 
 if SCENARIO == "world" or SCENARIO == "landmarks" then
-	Visuals.buildWorld()
+	-- Карта строится по частям: на медленном сервере (здесь часы бегут на 5 мс с каждым новым набором деталей) пауза
+	-- наступает раньше, чем Roblox оборвёт скрипт, и на паузе палитра обычная, а не расы (Studio, f615692)
+	do
+		local Kit = require("Kit")
+		local realOs, wait, new, C = os, task.wait, Kit.new, table.clone(Kit.C)
+		local now, last, pauses, worst = 0, 0, 0, 0
+		os = setmetatable({ clock = function()
+			return now
+		end }, { __index = realOs })
+		Kit.new = function(...)
+			now += 0.005
+			return new(...)
+		end
+		task.wait = function()
+			worst, last, pauses = math.max(worst, now - last), now, pauses + 1
+			for name, color in pairs(C) do
+				assert(Kit.C[name] == color, "пауза с чужой палитрой: " .. name)
+			end
+			coroutine.yield()
+		end
+		local co = coroutine.create(Visuals.buildWorld)
+		repeat
+			local ok, err = coroutine.resume(co)
+			assert(ok, err)
+		until coroutine.status(co) == "dead"
+		worst = math.max(worst, now - last)
+		os, task.wait, Kit.new = realOs, wait, new
+		print(string.format("-- карта построена за %.1f с, пауз %d, без паузы не дольше %.2f с", now, pauses, worst))
+		assert(now > 2 and worst < 0.3, "карта строится без пауз")
+	end
+	-- фонари, знамёна и указатели: не в кроне и не внутри чужих вещей (Studio, b9335ef)
+	do
+		local posts = Visuals.Geo.roadSigns()
+		for _, l in ipairs(Visuals.Geo.lamps()) do
+			table.insert(posts, { kind = "lamp", x = l.x, z = l.z })
+		end
+		local Rules = require("CanopyRules")
+		local crowns, nearest = 0, math.huge
+		for _, f in ipairs(workspace:FindFirstChild("World"):GetChildren()) do
+			for _, p in ipairs((f.Name == "RoadsDecor") and {} or f:GetDescendants()) do
+				if p:IsA("BasePart") then
+					-- радиус кроны по CanopyRules: у заглушек в превью ширина не настоящая
+					local tree = p.Size.Y > 7 and string.match(p.Name, "^Green_(%a-)Far$") or p.Size.Y > 7 and string.match(p.Name, "^Green_(%a+)")
+					local size = ({ Olive = { Rules.Radius.oak, 14 }, Pine = { Rules.Radius.pine, 21 }, Cypress = { Rules.Radius.birch, 20 } })[tree or ""]
+					local crown = size ~= nil
+					crowns += crown and 1 or 0
+					local reach = crown and size[1] * p.Size.Y / size[2] or 0
+					for _, s in ipairs(posts) do
+						local d = math.sqrt((p.Position.X - s.x) ^ 2 + (p.Position.Z - s.z) ^ 2)
+						local own = string.match(p.Parent.Name, "^Prop_(%a+)") -- камень и святилище не мешают сами себе и могут быть под кроной
+						if s.low and (crown or own == "Milestone" or own == "Shrine") then
+							continue
+						elseif crown then
+							nearest = math.min(nearest, d - reach)
+						end
+						if crown and d < reach then
+							error(string.format("%s (%.0f, %.0f) в кроне %s", s.kind, s.x, s.z, p.Name))
+						elseif d < 2 and p.Size.Y > 0.5 and f.Name ~= "Roads" and (string.match(p.Name, "^Green_") or string.match(p.Parent.Name, "^Prop_")) then
+							error(string.format("внутри вещи:  %s (%.0f, %.0f): %s/%s/%s в %.1f, %.1f %.1f %.1f", s.kind, s.x, s.z, f.Name, p.Parent.Name, p.Name, d, p.Size.X, p.Size.Y, p.Size.Z))
+						end
+					end
+				end
+			end
+		end
+		print(string.format("-- крон на карте: %d, до ближайшего столба %.1f", crowns, nearest))
+	end
 	for _, site in ipairs(Visuals.Landmarks.sites(Visuals.Geo, Config)) do
 		print(string.format("-- место %s: x=%.0f z=%.0f h=%.1f", site.kind, site.x, site.z, site.h))
 	end
@@ -2647,7 +2867,7 @@ if SCENARIO == "lobby" then
 			check("кабан для проверки рывка найден", boar ~= nil)
 			local wasHero, wasBoar, wasHome, wasCenter = root.CFrame, boar.root.CFrame, boar.home, boar.camp.center
 			-- (dx, dz) рывок из точки (x, z) к герою в 11 стадах; возвращает: был ли рывок, путь, насколько ушёл под землю, задел ли героя
-			local function dash(x, z, dx, dz)
+			local function dash(x, z, dx, dz, aside) -- aside: на столько герой сошёл вбок после замаха
 				local t = clock
 				local lift = 3
 				local at = Vector3.new(x, Geo.walkHeight(x, z) + lift, z)
@@ -2663,6 +2883,9 @@ if SCENARIO == "lobby" then
 				for _ = 1, 60 do
 					t += 0.1
 					CreepsM.think(boar, t, list)
+					if aside and boar.windupUntil then
+						root.CFrame = CFrame.new(hx + aside, root.Position.Y, hz)
+					end
 					if boar.dashUntil then
 						dashed = true
 						local lv = boar.dashPush
@@ -2696,18 +2919,23 @@ if SCENARIO == "lobby" then
 				local ok, len, under = dash(steep[1], steep[2], 0, 1)
 				check(string.format("у горы кабан упёрся в склон: пробежал %.1f из 24, под землю ушёл на %.1f", len, under),
 					ok and len <= steep[3] + 0.5 and under < 1.5)
-				local ok2, len2, under2, touched = dash(flat[1], flat[2], 0, 1)
+				clock += 2 -- прошлый рывок уже ударил: повторный удар того же кабана сразу не считается
+				local fired = #__FIRED
+				local ok2, len2, under2, touched = dash(flat[1], flat[2], 0, 1, 2)
+				clock -= 2
 				check(string.format("на ровном месте рывок полный (%.1f) и задел героя на пути", len2),
 					ok2 and len2 > 20 and under2 < 1.5 and touched)
 				local thrown = nil -- отброс героя: по ходу разбега (здесь +Z), а не навстречу кабану
-				for n = #__FIRED, 1, -1 do
+				for n = #__FIRED, fired + 1, -1 do
 					local f = __FIRED[n]
 					if f.remote == "Knock" and f.data and f.data.velocity then
 						thrown = f.data.velocity
 						break
 					end
 				end
-				check("кабан лагеря отбрасывает по ходу разбега", thrown ~= nil and thrown.Z > math.abs(thrown.X))
+				local along = boar.dashDir
+				check(string.format("кабан лагеря отбрасывает ровно по ходу разбега (%.2f, %.2f)", along.X, along.Z),
+					thrown ~= nil and thrown.Z > 0 and math.abs(thrown.X * along.Z - thrown.Z * along.X) < 0.01)
 			end
 			-- пинг: кабан на сервере уже пробежал мимо, а игрок видел его рядом
 			local base = boar.root.Position
@@ -2730,6 +2958,41 @@ if SCENARIO == "lobby" then
 				boar.telegraph = nil
 			end
 			hum.Health = hum.MaxHealth
+		end
+		do
+			-- голем раскрылся после удара о землю: 2,5 с стоит и не бьёт, даже если герой отошёл; потом снова в бою
+			local CreepsM = require("Creeps")
+			local g = nil
+			for _, camp in ipairs(CreepsM.campList()) do
+				for _, m in ipairs(camp.members) do
+					local c = CreepsM.get(m)
+					g = g or c and c.spec.behavior == "slam" and c or nil
+				end
+			end
+			check("голем для проверки найден", g ~= nil)
+			local wasHero, wasGolem, wasNote = root.CFrame, g.root.CFrame, g.model:GetAttribute("WindupAt")
+			local at = g.root.Position
+			g.target, g.returning, g.stunUntil, g.nextAttack, g.nextThrow = A, false, 0, 0, 0
+			g.windupUntil, g.special = nil, nil
+			root.CFrame = CFrame.new(at + Vector3.new(0, 0, 12)) -- дальше 8: раньше сразу летел валун
+			local list, walked, hit = { { player = A, root = root, character = body } }, false, nil
+			g.exposedUntil = clock + 2.5
+			for i = 1, 30 do
+				local t = clock + i / 10
+				CreepsM.think(g, t, list)
+				local goal = rawget(g.hum, "__moveTo")
+				walked = walked or t < g.exposedUntil and goal ~= nil and (goal - at).Magnitude > 1
+				hit = hit or g.windupUntil and i / 10
+			end
+			check("раскрытый голем стоит на месте", not walked)
+			check("отдохнул и снова бьёт: замах через " .. tostring(hit), hit and hit >= 2.45 and hit < 2.8)
+			g.model:SetAttribute("WindupAt", wasNote)
+			g.target, g.windupUntil, g.special, g.nextAttack, g.nextThrow, g.exposedUntil = nil, nil, nil, 0, nil, 0
+			if g.telegraph then
+				g.telegraph:Destroy()
+				g.telegraph = nil
+			end
+			root.CFrame, g.root.CFrame, hum.Health = wasHero, wasGolem, hum.MaxHealth
 		end
 		do
 			-- куски реликвии при смерти остаются у героя (решение ilias 21.12)
@@ -3582,7 +3845,7 @@ if SCENARIO == "arenaview" or SCENARIO == "arenatop" then
 		require("Hypogeum").dressSpot(hub.spots[i], owner)
 	end
 	for hall, def in ipairs(Rules.Levels) do
-		for _, e in ipairs(def.pack) do
+		for _, e in ipairs(def.soon and {} or def.pack) do
 			Monsters.sleeper(e[1], hub.at * Map.bed(hall, e[2], e[3]), hub.sleepers)
 		end
 	end
@@ -3789,8 +4052,8 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		store.Parent = game:GetService("ServerStorage")
 		PART_CLASSES.MeshPart = true
 		local rng = Random.new(3)
-		for name, look in pairs({ Creep_Wolf = "wolf", Creep_WolfLeader = "wolf", Creep_Boar = "boar", Creep_Golem = "golem", Creep_Troll = "troll" }) do
-			local sh, K = Shapes[name], 0.37
+		for name, look in pairs({ Creep_Wolf = "wolf", Creep_WolfLeader = "wolf", Creep_Boar = "boar", Creep_Golem = "golem", Creep_Troll = "troll", Boss_Minotaur = "minotaur", Boss_Robot = "robot", Boss_City = "city" }) do
+			local sh, K = Shapes[name] or { size = { 1, 1, 1 } }, 0.37
 			local tpl = Instance.new("Model")
 			tpl.Name = name
 			local mesh = Instance.new("MeshPart")
@@ -3800,7 +4063,9 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			mesh.Parent = tpl
 			mesh:SetAttribute("Creep", name)
 			local names = B.joints(look, 1)
-			if look == "wolf" or look == "boar" then -- спина, колени, стопы и пасть
+			if B.byClips(look) then
+				names = require("BossClips").has(look) and require("BossClips").names(look) or {}
+			elseif look == "wolf" or look == "boar" then -- спина, колени, стопы и пасть
 				names = require("BeastPose").skeleton(look == "boar").at
 			else -- локти, кисти, пальцы и лицо
 				names = require("GiantPose").skeleton(look).at
@@ -3929,13 +4194,13 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			lights += 1
 		end
 	end
-	check("в подземелье не больше 1000 деталей (" .. nParts .. ")", nParts <= 1000)
+	check("в подземелье не больше 1100 деталей (" .. nParts .. ")", nParts <= 1100) -- было 1000, когда арок было десять
 	check("спящие боссы не больше 280 деталей (" .. nSleep .. ")", nSleep <= 280)
 	check("источников света не больше 60 (" .. lights .. ")", lights <= 60)
 	do -- спящие стоят во всех клетках, по одному на каждое существо
 		local want = 0
 		for _, def in ipairs(Rules.Levels) do
-			want += #def.pack
+			want += def.soon and 0 or #def.pack
 		end
 		check("боссы уже за решётками (" .. #beds:GetChildren() .. ")", #beds:GetChildren() == want)
 		for _, m in ipairs(beds:GetChildren()) do
@@ -3963,14 +4228,14 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		for _, m in ipairs(c:GetChildren()) do
 			spots += m.Name == "Spot" and 1 or 0
 		end
-		check("мест бойцов 12, арок 10", spots == 12 and #Map.Spots == 12 and Map.CELLS == #Rules.Levels)
+		check("мест бойцов 12, арок 13", spots == 12 and #Map.Spots == 12 and Map.CELLS == #Rules.Levels)
 		check("первая арка прямо в главной комнате, остальные по порядку налево", (Map.at(1, Map.RING_IN).Position - Vector3.new(0, 0, Map.HALL.z1)).Magnitude < 0.01
-			and Map.pad(2).Position.X > 60 and Map.pad(10).Position.X < -60)
+			and Map.pad(2).Position.X > 60 and Map.pad(Map.CELLS).Position.X < -60)
 		check("портал в лобби напротив лавки огра", Map.EXIT.Position.X > 55 and Map.SELLER.Position.X < -45 and math.abs(Map.EXIT.Position.Z - Map.SELLER.Position.Z) < 8
 			and Map.EXIT.LookVector.X < -0.99)
-		for i = 1, 10 do
+		for i = 1, Map.CELLS do
 			local m = Map.pad(i).Position
-			for k = i + 1, 10 do
+			for k = i + 1, Map.CELLS do
 				if (m - Map.pad(k).Position).Magnitude < Map.PAD_REACH * 2 + 6 then
 					error("платформы " .. i .. " и " .. k .. " слишком близко")
 				end
@@ -3999,7 +4264,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 	local Bosses = require("TrialBosses")
 	if SCENARIO == "trialintro" then
 		-- Выход босса целиком: сервер и настоящий клиентский скрипт вместе, кадр в заданную секунду
-		local hall, second, short = string.match(RACE or "5:4.2", "(%d+):([%d%.]+)([sdmglcnke]?)h?") -- d и m: через секунду гибель или матч, g: группа, l: второе существо доехало позже, c: «Уменьшение движения», n: музыка скачалась только на 10-й секунде, k: то же, но показ пропущен на 3-й, e: Roblox на английском и картинка имени не скачалась
+		local hall, second, short = string.match(RACE or "5:4.2", "(%d+):([%d%.]+)([sdmglcnkeo]?)h?") -- o: в миг начала показа у игрока нет героя, d и m: через секунду гибель или матч, g: группа, l: второе существо доехало позже, c: «Уменьшение движения», n: музыка скачалась только на 10-й секунде, k: то же, но показ пропущен на 3-й, e: Roblox на английском и картинка имени не скачалась
 		hall, second = tonumber(hall), tonumber(second)
 		PlayersService.LocalPlayer = A
 		workspace.CurrentCamera = Instance.new("Camera")
@@ -4008,7 +4273,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		workspace.CurrentCamera.CameraType = Enum.CameraType.Custom
 		local inst = getmetatable(workspace)
 		inst.Emit = function() end
-		inst.IsLoaded = short ~= "e" and short ~= "n" and short ~= "k" or nil -- картинки имени босса «скачались»
+		inst.IsLoaded = short ~= "e" and short ~= "n" and short ~= "k" or nil -- музыка «скачалась»
 		inst.TextBounds = Vector2.new(400, 50)
 		inst.Pause, inst.Resume = function() end, function() end
 		game:GetService("LocalizationService").RobloxLocaleId = short == "e" and "en-us" or "ru-ru"
@@ -4059,7 +4324,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		require("Profiles").get = function()
 			return data
 		end
-		data.trials.reached = 10
+		data.trials.reached = #Rules.Levels
 		if short == "s" then
 			data.trials.best[tostring(hall)] = 30
 		end
@@ -4125,6 +4390,25 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			wall:Destroy()
 			skins:Destroy()
 		end
+		do -- картинки имени босса: как в Roblox, у спрятанной картинки IsLoaded остаётся false, верить можно только ответу загрузчика
+			local CP, got = game:GetService("ContentProvider"), inst.IsLoaded and Enum.AssetFetchStatus.Success or Enum.AssetFetchStatus.Failure
+			local make = Instance.new
+			Instance.new = function(class, ...)
+				local d = make(class, ...)
+				if class == "ImageLabel" then
+					rawset(d, "IsLoaded", false)
+				end
+				return d
+			end
+			CP.GetAssetFetchStatus = function() return got end
+			CP.PreloadAsync = function(_, list, cb)
+				for _, d in ipairs(list) do
+					if cb and d.ClassName == "ImageLabel" then
+						cb(d.Image, got)
+					end
+				end
+			end
+		end
 		if not withMeshes then -- чего не видно за стенами, то не рисуется; в лёгкой графике горят только ближние огни
 			local h, cam = workspace.TrialCorridors.Hypogeum, workspace.CurrentCamera
 			local made = {}
@@ -4184,11 +4468,13 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			check("свет подземелья", require("LightDirector").current() == "Hypogeum")
 			local w = pg.TrialUI.Platform
 			check("закрытая арка: окно объясняет, кнопок нет", w.Visible and not w.Start.Visible and string.find(w.Wait.Text, "арки IV") ~= nil)
-			data.trials.reached = 10
+			check("платформа отмечена: лавка огра закроется", A:GetAttribute("TrialBusy") == "pad")
+			data.trials.reached = #Rules.Levels
 			root.CFrame = CFrame.new(0, 43, 1410)
 			step(0.2)
 			deliver()
 			check("сошёл с платформы: окна нет", not w.Visible)
+			check("сошёл с платформы: отметка снята", A:GetAttribute("TrialBusy") == nil)
 			do -- новичок: памятка, строка цели, дорожка и табличка ведут к первой арке, потом к манекену
 				require("ArenaGuide")
 				local g, fxs = pg.ArenaGuide, workspace:FindFirstChild("ArenaGuide")
@@ -4229,8 +4515,11 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 				check("мест нет: строка не зовёт к своему манекену", string.find(g.Goal.Text.Text, "Манекены заняты") ~= nil)
 				tell({ weapon = 2, reached = 2, best = { 30 }, pad = { hall = 2, members = {} } })
 				check("на платформе подсказки молчат", not g.Goal.Visible and arrows() == 0)
-				tell({ weapon = 10, reached = 10, best = { 30, 1, 1, 1, 1, 1, 1, 1, 1, 30 } })
+				tell({ weapon = 10, reached = 13, best = { 30, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 30 } })
 				check("всё пройдено: цели нет", not g.Goal.Visible and arrows() == 0)
+				tell({ weapon = 2, reached = 2, best = { 30 }, outdated = true })
+				check("профиль новее сервера: просим перезайти сразу, дорожки нет", g.Goal.Visible and string.find(g.Goal.Text.Text, "Зайдите в игру заново") ~= nil
+					and arrows() == 0 and not fxs.Goal.Label.Enabled)
 				root.CFrame = was_
 			end
 			if short ~= "g" then
@@ -4247,7 +4536,9 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			onPad(hall)
 			deliver()
 			check("окно платформы: " .. (short == "g" and "не старший ждёт, видна общая сила" or "без группы силы не сравнивает"),
-				(string.find(w.Power.Text, "Здоровье босса ×4") ~= nil) == (short == "g") and w.Wait.Visible == (short == "g"))
+				(string.find(w.Power.Text, "Здоровье босса ×2,8") ~= nil) == (short == "g") and w.Wait.Visible == (short == "g"))
+			check("окно платформы: длинное имя кончается многоточием, а не пропадает", not w.Power.TextWrapped and not w.Who.TextWrapped
+				and w.Power.TextTruncate == Enum.TextTruncate.SplitWord and w.Wait.TextWrapped)
 			check("окно платформы: старший видит кнопки под палец", short == "g" or w.Visible and w.Start.Visible and w.Size4.Visible and w.Friends.Visible
 				and w.Start.Size.Y.Offset >= 44 and w.Size1.Size.X.Offset >= 44 and w.Size.Y.Offset <= 180 and not w.Wait.Visible)
 			for _, o in ipairs(w:GetChildren()) do
@@ -4265,6 +4556,13 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		check("бой начат", c ~= nil and #beasts() == #Rules.Levels[hall].pack)
 		for _, m in ipairs(beasts()) do
 			m.PrimaryPart.AssemblyLinearVelocity = Vector3.zero
+		end
+		if short == "o" then
+			local body = A.Character
+			A.Character = nil
+			deliver()
+			check("героя ещё нет: камеру показ не берёт", A:GetAttribute("BossIntro") == nil and not pg.TrialBoss.Skip.Visible)
+			A.Character = body
 		end
 		deliver()
 		-- в бою существ двигает CreepLife лагерей: находит их по метке TrialCreep
@@ -4314,6 +4612,18 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			RunService.RenderStepped:__fire(1 / 30)
 			RunService.PreSimulation:__fire(1 / 30)
 		end
+		if short == "o" then
+			check("герой появился: показ забрал камеру, кнопка «Пропустить» есть", A:GetAttribute("BossIntro") == true and pg.TrialBoss.Skip.Visible
+				and workspace.CurrentCamera.CameraType == Enum.CameraType.Scriptable)
+		end
+		local sign, title = workspace.TrialBossFX:FindFirstChild("BossSign"), Bosses.timing(true, hall)
+		if sign and short == "" and second > title.act[1] + title.title + 2 and second < title.act[2] - 0.6 then
+			local n = 0
+			for _, l in ipairs(sign:GetDescendants()) do
+				n += l.ClassName == "ImageLabel" and l.Visible and l.ImageTransparency < 0.5 and 1 or 0
+			end
+			check("имя кистью видно, букв " .. n, n >= 3 and not pg.TrialBoss.Card.Visible)
+		end
 		if short == "e" then
 			check("английская карточка: " .. pg.TrialBoss.Card.BossName.Text .. ", " .. pg.TrialBoss.Card.BossTitle.Text, pg.TrialBoss.Card.Visible and pg.TrialBoss.Card.BossName.Text == string.upper(Bosses.English[hall][1])
 				and pg.TrialBoss.Card.BossTitle.Text == Bosses.English[hall][2] and pg.TrialBoss.Skip.Text == "Skip")
@@ -4328,7 +4638,8 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		if second > (short == "s" and 4.4 or 13) and short ~= "l" and short ~= "c" and short ~= "n" and short ~= "k" then
 			for _, m in ipairs(c:GetChildren()) do
 				local neck = m:GetAttribute("TrialMonster") and m:FindFirstChild("Head"):FindFirstChild("Head")
-				check("в бою существо оживает: " .. m.Name, not m:GetAttribute("TrialMonster") or (neck.Transform and neck.Transform ~= CFrame.identity))
+				check("в бою существо оживает: " .. m.Name, not m:GetAttribute("TrialMonster") or Bosses.byClips(m:GetAttribute("Look")) -- боссов с клипами ведёт BossLife, их проверяет tests/bossclips.py
+					or neck.Transform and neck.Transform ~= CFrame.identity)
 				table.remove(checks)
 			end
 		end
@@ -4342,6 +4653,17 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			if p:IsA("BasePart") and p.Name == "Ring" and p.Transparency < 1 then
 				p.Transparency = 0
 			end
+		end
+		local maze = workspace.TrialBossFX:FindFirstChild("BossMaze")
+		if hall == 8 and second > 5.4 and second < 10.5 and short == "" then
+			check("минотавр: стены лабиринта на песке", maze ~= nil and #maze:GetChildren() > 50)
+		elseif second > 11 or short == "s" then
+			check("минотавр: стены ушли", maze == nil)
+		end
+		for _, q in ipairs(maze and maze:GetChildren() or {}) do -- сводка ниже закончит показ и уберёт стены: для кадра ставим такие же
+			local p = Instance.new("Part")
+			p.Size, p.CFrame, p.Color = q.Size, q.CFrame, q.Color
+			p.Parent = workspace
 		end
 		for _, p in ipairs(body.HeroSword:GetDescendants()) do -- в Коридоре меч и посох спрятаны
 			if p:IsA("BasePart") then
@@ -4372,14 +4694,22 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 				local Sh = require("CreepShapes")[name]
 				local s = d.Size.Y / Sh.size[2]
 				local toMesh = CFrame.new(-Sh.center[1] * s, -Sh.center[2] * s, -Sh.center[3] * s)
-				local look = ({ Creep_Boar = "boar", Creep_Golem = "golem", Creep_Troll = "troll" })[name] or "wolf"
+				local look = ({ Creep_Boar = "boar", Creep_Golem = "golem", Creep_Troll = "troll", Boss_Minotaur = "minotaur", Boss_Robot = "robot", Boss_City = "city" })[name] or "wolf"
 				local joints = Bosses.joints(look, s)
 				local beast = look == "wolf" or look == "boar"
-				local sk = beast and require("BeastPose").skeleton(look == "boar") or require("GiantPose").skeleton(look)
+				local sk
+				if Bosses.byClips(look) then -- суставы клипов отмерены от пола
+					joints = {}
+					sk = { at = {}, up = {} }
+					for n, r in pairs(require("BossClips").rest(look)) do
+						sk.at[n], sk.up[n] = Vector3.new(r[2], r[3] - ({ robot = 5.6, minotaur = 8, city = 9 })[look], r[4]), r[1]
+					end
+				end
+				sk = sk or beast and require("BeastPose").skeleton(look == "boar") or require("GiantPose").skeleton(look)
 				for n, pivot in pairs(sk.at) do
 					joints[n] = { parent = sk.up[n], pivot = pivot * s }
 				end
-				local out, bone, at = {}, {}, { Body = d.CFrame * toMesh }
+				local out, bone, at = {}, {}, { [Bosses.byClips(look) and "" or "Body"] = d.CFrame * toMesh } -- у клипов своя кость может зваться Body
 				for _, b in ipairs(d:GetDescendants()) do
 					if b.ClassName == "Bone" then
 						bone[b.Name] = b
@@ -4392,10 +4722,10 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 					end
 					return at[n]
 				end
-				frame("Head")
 				for n in pairs(joints) do
 					frame(n)
 				end
+				at[""] = nil
 				for n, cf in pairs(at) do
 					local r = cf.r
 					table.insert(out, string.format("%s %.4f %.4f %.4f " .. string.rep("%.5f ", 9), n, cf.X, cf.Y, cf.Z, r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], r[9]))
@@ -4600,6 +4930,19 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		Request:__fire(A, "start")
 		step(5)
 		check("с закрытой платформы не уехать", last("State").run == nil)
+		do -- профиль из более новой версии игры: на старом сервере бой не начать (отчёт dot 310)
+			local Schema = require("ProfileSchema")
+			local was = Schema.VERSION
+			Schema.VERSION = 0
+			onPad(1)
+			check("старый сервер: об этом знает и строка цели", last("State").outdated == true)
+			check("старый сервер: просим перезайти", last("State").pad.refused == "outdated" and #last("State").pad.members == 0)
+			Request:__fire(A, "start")
+			step(5)
+			check("старый сервер: бой не начался", last("State").run == nil)
+			Schema.VERSION = was
+			onPad(2)
+		end
 
 		-- Арка 1: волк, победа
 		onPad(1)
@@ -4722,7 +5065,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			t = boar.windupUntil + 0.01
 			M.think(boar, t, { hero("a", 6) }, api)
 			local kept = boar.dashUntil ~= nil and boar.telegraph ~= nil
-			M.think(boar, boar.dashUntil + 0.11, { hero("a", 60) }, api)
+			M.think(boar, boar.dashUntil + 0.2, { hero("a", 60) }, api)
 			do -- герой стоит в полосе: урон приходит при касании, отбрасывает вперёд по ходу разбега
 				local worst, back = 0, 0
 				for far = 6, 17, 1.5 do
@@ -4756,6 +5099,48 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 				end
 				check(string.format("кабан: урон при касании (до морды не больше %.1f), отбрасывает вперёд", worst), worst < 1 and back == 0)
 			end
+			do -- против группы: у голема растёт темп, но не урон, у остальных и то и другое
+				local four = require("ArenaRules").bossScale(4)
+				local function grown(kind)
+					local b = beast(kind)
+					local was = b.spec
+					M.scale(b, four)
+					M.destroy(b)
+					return b.spec.damage / was.damage, b.spec.cooldown / was.cooldown
+				end
+				local gd, gt = grown("Golem")
+				local wd = grown("Wolf")
+				check("группа: удар голема не крепнет, у волка крепнет", gd == 1 and gt < 1 and math.abs(wd - four.damage) < 1e-9)
+			end
+			do -- вылетел за край на разбеге: задетый у самого края получает урон, потом кабан возвращается домой
+				local b = beast("Boar")
+				local at, count, side = os.clock() + 5, 0, 0
+				local start = b.root.Position
+				local edge = { { player = "a", root = { Position = Vector3.new(13, 113, 1502), AssemblyLinearVelocity = Vector3.zero } } }
+				local reply = { broadcast = function() end, damageHero = function(_, _, _, from)
+					count += 1
+					local d = edge[1].root.Position - from
+					side = math.abs(d.X * b.dashDir.Z - d.Z * b.dashDir.X)
+					return "hit"
+				end }
+				M.think(b, at, { hero("a", 13) }, reply)
+				b.home, b.center, b.leash = start, start, 4
+				at = b.windupUntil + 0.01
+				M.think(b, at, edge, reply)
+				for _ = 1, 2 do
+					at += 0.1
+					b.root.CFrame = b.root.CFrame + b.dashDir * 5.5
+					M.think(b, at, edge, reply)
+				end
+				local stopped = b.shove == nil
+				for _ = 1, 4 do
+					at += 0.1
+					M.think(b, at, edge, reply)
+				end
+				check("кабан у края Арены: задел один раз, отбросил ровно вперёд, вернулся домой",
+					count == 1 and side < 0.01 and stopped and b.dashUntil == nil and ((b.root.Position - start) * Vector3.new(1, 0, 1)).Magnitude < 0.1)
+				M.destroy(b)
+			end
 			do -- увернулся на разбеге: кабан оглушён надолго, как при промахе
 				local function dash(answer)
 					local b = beast("Boar")
@@ -4768,7 +5153,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 					M.think(b, at + 0.1, { hero("a", 6) }, reply)
 					M.think(b, at + 0.2, { hero("a", 6) }, reply)
 					local touched = next(b.dashHit) ~= nil
-					at = b.dashUntil + 0.11
+					at = b.dashUntil + 0.2 -- разбег кончается позже на HeroCombat.DASH_SEEN
 					M.think(b, at, { hero("a", 6) }, reply)
 					local long = b.stunUntil - at
 					M.destroy(b)
@@ -5113,7 +5498,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		check("платформа снова свободна, Гена остался внизу", of(G, "State").run == nil and Trials.isInside(G))
 		local golem = beasts()[1]
 		local gh = golem:FindFirstChildOfClass("Humanoid")
-		check("здоровье босса ×3", math.abs(gh.MaxHealth - 3 * Rules.packHp(5)[1]) < 0.01)
+		check("здоровье босса на троих ×2,2", math.abs(gh.MaxHealth - 2.2 * Rules.packHp(5)[1]) < 0.01)
 		check("бьют с силой самого слабого", run.weakest == "Вера" and math.abs(run.damage - math.floor(Rules.weaponDamage(3) * Rules.levelShare(3, 5) + 0.5)) <= 0)
 		Request:__fire(A, "skip")
 		Request:__fire(B, "skip")
@@ -6809,6 +7194,27 @@ if SCENARIO == "ui" then
 				rawset(social, "CanSendGameInviteAsync", keep)
 				invite.Text = was
 			end
+			-- «Мой замок» закрывает «Друзей», а начало матча — и окно, и приглашение (отчёт dot 304)
+			do
+				RS.HomeBaseRemotes.Request.OnClientEvent:__fire({ popup = { kind = "picker" } })
+				if shown(panel) then
+					bad("«Друзья» остались поверх «Моего замка»")
+				end
+				find("BattleUI", "LobbyFriendsButton").MouseButton1Click:__fire()
+				if not shown(panel) then
+					bad("«Друзья» не открылись поверх «Моего замка»")
+				end
+				battle.Lobby.OnClientEvent:__fire({ status = "idle", online = 2, waiting = {}, invites = { { player = other, name = "Вика", userId = 3 } } })
+				local side = localPlayer:GetAttribute("MatchSide")
+				localPlayer:SetAttribute("MatchSide", 1)
+				if shown(panel) or shown(popup) then
+					bad("«Друзья» или приглашение в группу остались в матче")
+				end
+				localPlayer:SetAttribute("MatchSide", side)
+				if not shown(popup) then
+					bad("приглашение в группу не вернулось")
+				end
+			end
 			find("FriendsUI", "Close").Activated:__fire()
 			-- не лидер: лидер выбрал режим — панель «Готов» открывается сама
 			battle.Lobby.OnClientEvent:__fire({ status = "idle", online = 2, waiting = {},
@@ -7012,6 +7418,27 @@ if SCENARIO == "ui" then
 		game:GetService("ProximityPromptService").PromptTriggered:__fire({ Name = "MerchantShop" }, localPlayer)
 		if not pg.LobbyShop.Enabled then
 			bad("кнопка у прилавка не открыла лавку")
+		end
+		-- Арена: лавка огра закрывается на платформе, в бою и при выходе; зов в замок виден над лавкой и ждёт конца боя
+		do
+			RS.HomeBaseRemotes.Request.OnClientEvent:__fire({ popup = { kind = "invite", from = 7, name = "Вика" } })
+			local ask = find("HomeAsk", "Ask")
+			if not shown(ask) or pg.HomeAsk.DisplayOrder <= pg.LobbyShop.DisplayOrder then
+				bad("приглашение в замок скрыто под лавкой")
+			end
+			inside(ask, "приглашение в замок")
+			for _, busy in ipairs({ "pad", "run" }) do
+				localPlayer:SetAttribute("TrialBusy", busy)
+				if pg.LobbyShop.Enabled then
+					bad("лавка огра осталась открытой: " .. busy)
+				end
+				if pg.HomeAsk.Enabled ~= (busy == "pad") then
+					bad("приглашение в замок на Арене: " .. busy)
+				end
+				localPlayer:SetAttribute("TrialBusy", nil)
+				game:GetService("ProximityPromptService").PromptTriggered:__fire({ Name = "MerchantShop" }, localPlayer)
+			end
+			ask.Visible = false
 		end
 		inside(find("LobbyShop", "Window"), "окно лавки гоблина")
 		inside(find("LobbyShop", "Close"), "закрытие лавки гоблина")
@@ -8333,13 +8760,32 @@ if SCENARIO == "ui" then
 			local boss = Instance.new("Frame") -- место строки вожака (CreepBars): рисует её creeps.luau
 			boss.Name, boss.Parent = "BossPlace", pg.BattleMap
 			Fit.setSlot("boss", 41)
-			local from = os.clock()
-			while os.clock() - from < 0.5 do -- лагеря подсказка проверяет раз в полсекунды
-			end
-			for _ = 1, 3 do
-				rs.RenderStepped:__fire(1 / 30)
-			end
 			local hint = find("TutorialUI", "CampHint")
+			local real, shift = os, 0
+			os = setmetatable({ clock = function() return real.clock() + shift end }, { __index = real })
+			local function pass(sec) -- прошло sec секунд
+				for _ = 1, sec * 2 do
+					shift += 0.5
+					rs.RenderStepped:__fire(0.5)
+				end
+			end
+			-- окно поверх (большая карта): подсказка его ждёт и время не тратит, ни до показа, ни во время
+			local map = pg.BattleMapBig
+			local function window(sec)
+				map.Enabled = true
+				pass(sec)
+				if shown(hint) then
+					bad("подсказка лагеря поверх открытого окна")
+				end
+				map.Enabled = false
+				pass(1)
+			end
+			window(20)
+			if not shown(hint) then
+				bad("подсказка лагеря пропала, пока было открыто окно")
+			end
+			pass(3)
+			window(20)
 			if not shown(hint) then
 				bad("подсказка лагеря не появилась")
 			else
@@ -8502,6 +8948,25 @@ if SCENARIO == "ui" then
 			votes = 1 -- карточку нажали в последний миг: окно уже закрылось, но решение принял игрок
 			say("battle", nil, { level = 2, power = 1, treasury = 0, nextPrice = 60 })
 			step("finish", false)
+			do -- «Подсказки закончены» ждёт закрытия окна и потом гаснет сама
+				local real, shift = os, 0
+				os = setmetatable({ clock = function() return real.clock() + shift end }, { __index = real })
+				local map = localPlayer.PlayerGui.BattleMapBig
+				map.Enabled = true
+				for _ = 1, 40 do
+					shift += 0.5
+					rs.RenderStepped:__fire(0.5)
+				end
+				map.Enabled = false
+				step("finish", false)
+				for _ = 1, 2 * T.FINISH_TIME + 2 do
+					shift += 0.5
+					rs.RenderStepped:__fire(0.5)
+				end
+				if shown(find("TutorialUI", touch and "TutorialStrip" or "TutorialCard")) then
+					bad("«Подсказки закончены» не погасла")
+				end
+			end
 			for id in pairs(T.STEPS) do
 				assert(seen[id], "ui: шаг урока «" .. id .. "» не проверен")
 			end
@@ -9072,6 +9537,10 @@ if SCENARIO == "ui" then
 			find("ShopUI", "Close").MouseButton1Click:__fire()
 			if not shown(pick) then
 				bad("лавку закрыли, а окно первой способности не открылось")
+			end
+			game:GetService("ProximityPromptService").PromptTriggered:__fire(prompt, localPlayer)
+			if shown(shop) then
+				bad("лавка открылась поверх выбора способности")
 			end
 			for n, v in pairs(keep) do
 				localPlayer:SetAttribute(n, v)

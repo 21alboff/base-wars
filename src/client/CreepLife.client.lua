@@ -36,6 +36,8 @@ local Beast = require(script.Parent:WaitForChild("BeastPose")) -- движени
 local Giant = require(script.Parent:WaitForChild("GiantPose")) -- шаг великанов
 local Ogre = require(script.Parent:WaitForChild("OgrePose")) -- движения огра-щёголя
 local Bank = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("SoundBank"))
+local Forest = require(script.Parent:WaitForChild("ForestPose")) -- лагерный голем: клипы из Blender
+local Clips = require(script.Parent:WaitForChild("BossClips")) -- кого ведёт BossLife
 local CreepShow = require(script.Parent:WaitForChild("CreepShow")) -- когти, валуны, камни вокруг удара
 local MID_STEP = 1 / 15 -- дальше CreepFull
 local FAR_STEP = 1 / 8 -- последняя треть до CreepView
@@ -68,7 +70,7 @@ end
 local creeps = {} -- [модель] = состояние
 
 -- Что не теряется, когда существо собирают заново: иначе удар показался бы дважды, а шаг дёрнулся
-local KEEP = { "shown", "act", "actKey", "fadeFrom", "fadeAt", "fadeLen", "cycle", "giggleAt", "nextGiggle", "phase", "seed", "lastPos", "lastAt", "speed", "look", "popped", "seenWindup", "seenStrike", "gored", "strikes", "attacks", "yaw", "spin", "view", "slip", "fallAt" }
+local KEEP = { "shown", "act", "actKey", "fadeFrom", "fadeAt", "fadeLen", "cycle", "giggleAt", "nextGiggle", "phase", "seed", "lastPos", "lastAt", "speed", "look", "popped", "seenWindup", "seenStrike", "gored", "strikes", "attacks", "yaw", "spin", "view", "slip", "fallAt", "row", "weights", "swing", "blow", "deadFrom" }
 
 -- Состояние существа по тем деталям, что уже приехали. Приедет ещё одна — track соберёт его заново
 local function build(model)
@@ -102,7 +104,8 @@ local function build(model)
 	st.hip = hum and hum.HipHeight or 1
 	st.size = body.Size
 	st.ogre = look == "ogre"
-	st.kind, st.height = st.golem and "golem" or "troll", st.hip + st.size.Y / 2 -- для GiantPose
+	st.forest = st.giant and model:GetAttribute("Forest") == true -- голем лагеря; босс Арены остаётся прежним
+	st.kind, st.height = st.forest and "forest" or st.golem and "golem" or "troll", st.hip + st.size.Y / 2 -- для GiantPose
 	st.scale = st.giant and 1 or body.Size.Y / (st.boar and 1.9 or 1.6) -- высота тела из деталей при scale 1
 	for _, name in ipairs(JOINTS) do
 		local part = model:FindFirstChild(name)
@@ -115,6 +118,17 @@ local function build(model)
 	end
 	if not st.joints.Body then
 		return -- сустав тела ещё в пути или это старая модель на сварках
+	end
+	if not st.giant then -- где на самом деле стоят суставы каркаса, в осях туловища
+		st.hinge = {}
+		local head = st.joints.Head
+		for name, m in pairs(st.joints) do
+			if m.Part0 == body then
+				st.hinge[name] = m.C0.Position
+			elseif head and m.Part0 == head.Part1 then
+				st.hinge[name] = (head.C0 * head.C1:Inverse() * m.C0).Position
+			end
+		end
 	end
 	-- спина, колени, стопы и пасть, у великана локти, пальцы и лицо: такие кости есть только у подробной модели
 	st.extra = st.ogre and Ogre.BONES or st.giant and Giant.extra(st.kind) or Beast.extra(st.boar)
@@ -202,7 +216,7 @@ local arrivals = {} -- [модель] = подписка на детали, ко
 -- Существо приходит на клиент по частям, на медленном интернете деталь может отстать на сколько угодно.
 -- Ждать её не нужно: оживляем то, что есть, а с каждой новой деталью или суставом собираем заново.
 local function track(model)
-	if arrivals[model] or not model:IsA("Model") then
+	if arrivals[model] or not model:IsA("Model") or Clips.has(model:GetAttribute("Look")) then -- босса с клипами ведёт BossLife
 		return
 	end
 	local queued = false
@@ -400,7 +414,7 @@ local function face(st, srv, dt)
 			and (attr(st.model, "StunUntil") or 0) < srv and heroNear(st)
 		local d = hero and hero.Position - cf.Position
 		if st.boar and st.floorY then -- на арене сервер сам водит его по дуге рылом вперёд (trot в Monsters)
-			stiff, turn = 24, 6
+			stiff, turn = 24, 5
 		elseif d and Vector3.new(d.X, 0, d.Z).Magnitude < (st.boar and 20 or 14) then
 			local to = math.atan2(-d.X, -d.Z)
 			want, stiff = to, st.boar and 14 or 6
@@ -417,7 +431,7 @@ local function face(st, srv, dt)
 		end
 	end
 	if st.boar and attr(st.model, "WindupAt") then
-		turn = 8
+		turn = 5.5 -- тяжёлый: полный разворот укладывается в замах
 	end
 	if st.reachTo == 0 and (st.reach or 0) > 0.05 and st.yaw then
 		land(st)
@@ -661,6 +675,13 @@ local function poseGiant(st, now, srv, dt)
 	end
 end
 
+-- Лагерный голем: сами движения — в ForestPose
+local function poseForest(st, now, srv, dt)
+	local hero = heroNear(st)
+	local d = hero and st.view:VectorToObjectSpace(hero.Position - st.root.Position)
+	Forest.pose(st, now, srv, dt, d and math.atan2(-d.X, -d.Z))
+end
+
 ------------------------------------------------------------------
 -- Ранение и гибель (поверх всего)
 ------------------------------------------------------------------
@@ -871,6 +892,40 @@ local function setJoint(st, name, move)
 	end
 end
 
+-- Лагерный голем: тело на земле, стопы лежат по склону
+local function applyForest(st, now, dt)
+	groundBase(st, dt)
+	local body = CFrame.new(0, st.lift, 0) * Forest.body(st)
+	local bend = Punch.bend(st.model, st.view, st.height, now)
+	if bend then
+		body = bend * body
+	end
+	local tilt = {}
+	for _, sole in ipairs(st.grounded and st.soles or {}) do -- точки подошвы: слева носок и пятка, справа носок и пятка
+		local p = sole.points
+		local long, wide = p[2].at.Z - p[1].at.Z, p[3].at.X - p[1].at.X
+		tilt[sole.name] = { (p[1].g + p[2].g + p[3].g + p[4].g) / 4, math.atan2((p[1].g + p[3].g - p[2].g - p[4].g) / 2, long),
+			math.atan2((p[3].g + p[4].g - p[1].g - p[2].g) / 2, wide) }
+	end
+	body = Forest.solve(st, body, function(leg)
+		local g = tilt[leg]
+		if g then
+			return g[1], clamp(g[2], -0.6, 0.6), clamp(g[3], -0.5, 0.5)
+		end
+		return 0, 0, 0
+	end, function(name, own, whole)
+		local m, b = st.joints[name], st.bones and st.bones[name]
+		if m then
+			local pivot = CFrame.new(m.C0.Position)
+			m.Transform = pivot:Inverse() * whole * pivot
+		end
+		if b then
+			b[1].Transform = b[3] * own * b[2]
+		end
+	end)
+	setJoint(st, "Body", st.root.CFrame:ToObjectSpace(st.view).Rotation * body)
+end
+
 local function apply(st, now, dt, dead, far)
 	-- Сглаживание: резкие смены (отмена замаха тычком) не дёргают, удары всё равно видны
 	-- в самом ударе догоняем позу быстрее: он должен хлестнуть, а не проплыть
@@ -889,6 +944,10 @@ local function apply(st, now, dt, dead, far)
 		buildSoles(st)
 	end
 	readGround(st, now, far)
+	if st.forest then
+		applyForest(st, now, dt)
+		return
+	end
 	groundBase(st, dt)
 
 	local b = st.pose.Body
@@ -1193,6 +1252,9 @@ local function showAttack(st, srv, near)
 			return m.Parent ~= nil and (m:GetAttribute("WindupAt") == wAt or (attr(m, "StrikeAt") or 0) > wAt)
 		end
 		c.digs = kind == "boar" and c.move == "charge" and Beast.DIG_AT or nil
+		c.hold = st.forest and function()
+			return Forest.hold(st)
+		end or nil
 		CreepShow.windup(c)
 	end
 	if st.gored ~= dash and dash > 0 and srv >= dash + Beast.GORE_AT then -- кабан добежал и поддевает клыками
@@ -1300,7 +1362,13 @@ local function step()
 			end
 			resetTargets()
 			local dead = poseDeath(st, srv)
-			if not dead then
+			if st.forest then
+				if dead then
+					Forest.die(st, srv - attr(st.model, "DieAt"))
+				else
+					poseForest(st, now, srv, dt)
+				end
+			elseif not dead then
 				if st.giant then
 					poseGiant(st, now, srv, dt)
 				elseif st.fallAt then

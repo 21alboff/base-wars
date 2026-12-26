@@ -1,6 +1,6 @@
 -- ModuleScript "Hypogeum" -> ServerScriptService.Server.Trials
 -- Подземелье под ареной, одно на сервер: главная комната с местами бойцов, лавка огра и галерея, которая дугой
--- обходит арену. В галерее десять арок, за каждой каменная комната: платформа, а за решёткой спит босс.
+-- обходит арену. Всего тринадцать арок, за каждой каменная комната: платформа, а за решёткой спит босс.
 -- Числа и схема — Shared.ArenaMap. Уровни, доступ и лучшее время над арками у каждого игрока свои: их пишет клиент (ArenaHub).
 
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
@@ -351,7 +351,7 @@ function Hypogeum.build(origin, parent)
 	for i = 1, Map.CELLS do
 		pads[i] = buildCell(root, at, i)
 	end
-	for i = 0, Map.CELLS - 1 do
+	for i = -1, Map.CELLS - 2 do
 		local deg = Map.slotAngle(i) + Map.CELL_STEP / 2
 		local len = Map.RING_IN - Map.CELL_BACK + 3
 		part(root, "Wall", v3(2, TOP, len), at * Map.polar(deg, (Map.RING_IN + Map.CELL_BACK) / 2) * CFrame.new(0, TOP / 2, 0), C.stone, M.Cobblestone)

@@ -10,7 +10,7 @@ local V3 = Vector3.new
 local Giant = {}
 
 -- бедро: в сторону и вниз от центра тела; носок и пятка стопы
-local HIP = { golem = { 1.25, -2 }, troll = { 1, -1.8 } }
+local HIP = { golem = { 1.25, -2 }, troll = { 1, -1.8 }, forest = { 1.66, -2.07 } }
 local TOE, HEEL = 1.3, 1.0
 
 -- Точки сгиба подробной модели при scale 1: те же, что ставит tools/hdcloud/creep_sculpt.py. У старой модели
@@ -50,6 +50,19 @@ local BONES = {
 	troll = skeleton(HIP.troll, { Head = V3(0, 2, -0.5), Arm = { 2.6, 1.5, 0 }, Eye = { 0.46, 3.05, -1.66 }, Jaw = V3(0, 2.42, -0.55), Club = V3(2.8, -3.06, -0.47) },
 		{ Head = "Body", Jaw = "Head", Club = "HandR" }, { 3.2, -0.55, -0.05 }, { 3.45, -1.95, -0.38 }, PALM, { 3.32, -2.36, -1.08 }),
 }
+-- Лагерный голем: точки из tools/hdcloud/golem_rig.py. Есть поясница и колени, движения ведёт ForestPose
+do
+	local at, up = { Chest = V3(0, -0.82, 0), Head = V3(0, 1.78, -0.68), Jaw = V3(0, 2, -0.86) }, { Chest = "Body", Head = "Chest", Jaw = "Head" }
+	for name, b in pairs({
+		Arm = { "Chest", 2.91, 1.72, 0.36 }, Fore = { "Arm", 3.28, -0.2, 0.16 }, Hand = { "Fore", 4.06, -2.57, 0 },
+		Leg = { "Body", 1.25, -2.07, 0 }, Shin = { "Leg", 1.56, -3.42, 0 }, Foot = { "Shin", 1.66, -4.76, 0.1 },
+	}) do
+		for lr, side in pairs({ L = -1, R = 1 }) do
+			at[name .. lr], up[name .. lr] = V3(side * b[2], b[3], b[4]), (b[1] == "Chest" or b[1] == "Body") and b[1] or b[1] .. lr
+		end
+	end
+	BONES.forest = { at = at, up = up }
+end
 local BASE = { Head = true, ArmL = true, ArmR = true, LegL = true, LegR = true }
 
 function Giant.skeleton(kind)
@@ -136,6 +149,7 @@ local function frameOf(dir, axis) -- поворот, у которого вни�
 	x = x.Magnitude > 1e-3 and x.Unit or V3(0, 0, -1):Cross(y).Unit
 	return CFrame.fromMatrix(V3(0, 0, 0), x, y, x:Cross(y))
 end
+Giant.frameOf = frameOf
 -- goal: x, y, z запястья в осях тела при scale 1, куда смотрят пальцы (4–6) и ладонь (7–9), вес (10).
 -- turns помнит прошлый разворот кисти: без этого предплечье, дойдя до пол-оборота, перескакивает в другую сторону
 local function reach(kind, scale, lr, goal, moves, turns)
@@ -206,7 +220,7 @@ local function zero(t)
 	end
 end
 
--- st: kind (golem или troll), height (центр тела над подошвой), phase, onStep(место, сила). cf — рамка корня.
+-- st: kind (golem, troll или forest), height (центр тела над подошвой), phase, onStep(место, сила). cf — рамка корня.
 -- Возвращает позу походки; живёт отдельно от сглаживания поз, чтобы стопа не ехала
 function Giant.move(st, cf, dt)
 	local g = st.gait

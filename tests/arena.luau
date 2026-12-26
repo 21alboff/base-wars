@@ -20,20 +20,20 @@ end
 
 -- Сила группы: по самому слабому, сильный бой не ускоряет
 for hall = 1, #Trials.Levels do
-	local weak, strong = fighter(hall), fighter(10, true)
+	local weak, strong = fighter(Trials.hallWeapon(hall)), fighter(10, true)
 	local alone = Rules.groupPower({ weak }, hall)
 	local both, who = Rules.groupPower({ strong, weak }, hall)
 	check(both <= alone + 1e-9, "зал " .. hall .. ": с сильным другом удар не сильнее своего")
-	check(hall == 10 or who == 2, "зал " .. hall .. ": слабый найден")
-	-- время боя: здоровье ×n, бьют n человек с одной силой — столько же ударов на каждого
+	check(Trials.hallWeapon(hall) == 10 or who == 2, "зал " .. hall .. ": слабый найден")
+	-- время боя: здоровье растёт медленнее группы, на каждого приходится чуть меньше ударов
 	for n = 1, Rules.MAX do
 		local s = Rules.bossScale(n)
-		check(s.hp == n, "здоровье босса ×" .. n)
-		check(s.hp / (n * both) >= 1 / alone - 1e-9, "вчетвером бой не короче, чем одному")
+		check(math.abs(s.hp - ({ 1, 1.6, 2.2, 2.8 })[n]) < 1e-9, "здоровье босса против " .. n)
+		check(s.hp / (n * both) >= 0.7 / alone - 1e-9, "вчетвером бой короче, чем одному, не больше чем на треть")
 		check(s.damage >= 1 and s.damage <= 1.35 and s.tempo <= 1 and s.tempo >= 0.7, "урон и темп растут, но немного")
 	end
 end
-check(Rules.bossScale(9).hp == Rules.MAX, "больше четырёх не считаем")
+check(Rules.bossScale(9).hp == Rules.bossScale(Rules.MAX).hp, "больше четырёх не считаем")
 check(Rules.power(fighter(3), 5) < Rules.power(fighter(5), 5), "оружие ниже уровня арки слабее")
 
 -- Награда: стоявший в стороне её не получает
@@ -107,6 +107,28 @@ end
 Rules.sync(pad, { "Аня", "Боря" }, nobody, 100)
 Rules.sync(pad, { "Аня", "Боря" }, nobody, 100 + Rules.WAIT - Rules.COUNTDOWN)
 check(pad.startAt == 100 + Rules.WAIT and #(Rules.depart(pad, 100 + Rules.WAIT) or {}) == 2, "поехали сами")
+
+-- к кому ведёт подсказка
+do
+	local last = #Trials.Levels
+	local function to(reached, skip, weapon)
+		local best = {}
+		for i = 1, last do
+			best[i] = i <= reached and not skip[i] and 30 or false
+		end
+		return Rules.goal({ weapon = weapon or 10, reached = reached, best = best })
+	end
+	check(to(last, {}) == nil, "всё пройдено: цели нет")
+	local new = to(last, { [7] = true, [8] = true })
+	check(new ~= nil and new.hall == 7 and new.kind == "pad", "король побеждён, новые боссы нет: ведём к ближайшему")
+	check(to(last, { [8] = true }, 1).kind == "dummy", "к новому боссу со слабым оружием: сначала манекен")
+	check(to(last, { [last] = true, [7] = true }).hall == last, "последний открытый ещё не пройден: ведём к нему")
+	check(Rules.goal({ outdated = true, weapon = 1, reached = 1, best = {} }).kind == "outdated", "профиль новее сервера: зовём перезайти")
+	check(to(1, { true }).hall == 1, "новичок: первая арка")
+	Trials.Levels[7].soon = true
+	check(to(last, { [7] = true }) == nil, "к ещё не готовому боссу не зовём")
+	Trials.Levels[7].soon = nil
+end
 
 if failed == 0 then
 	print("Арена: все проверки группы пройдены")

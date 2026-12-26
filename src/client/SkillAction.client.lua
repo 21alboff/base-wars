@@ -29,6 +29,7 @@ local Geo = require(Shared:WaitForChild("MapGeo")).new(Config)
 local LiteMode = require(script.Parent:WaitForChild("LiteMode"))
 local Fx = require(script.Parent:WaitForChild("StrikeFx"))
 local Show = require(script.Parent:WaitForChild("SkillShow"))
+local StaffTip = require(script.Parent:WaitForChild("StaffTip"))
 
 local player = Players.LocalPlayer
 local rng = Random.new()
@@ -441,7 +442,7 @@ local function startStrike(a, index, late)
 				if index == 3 then -- посох идёт колесом: сила собирается впереди, откуда уйдёт залп
 					return a.root.Position + a.root.CFrame.LookVector * 3.8 + Vector3.new(0, 1, 0)
 				end
-				return orb.Position
+				return StaffTip.of(a.character) or orb.Position
 			end, look = function()
 				return a.root.CFrame.LookVector
 			end, alive = function() -- сбили, погиб или убрал посох: заряд гаснет

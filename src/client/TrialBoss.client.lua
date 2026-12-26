@@ -11,7 +11,6 @@
 -- вместо него двигается копия. Сервер снял Waking — копия убирается. Без этого скрипта бой идёт как обычно.
 
 local CollectionService = game:GetService("CollectionService")
-local ContentProvider = game:GetService("ContentProvider")
 local GuiService = game:GetService("GuiService")
 local LocalizationService = game:GetService("LocalizationService")
 local Players = game:GetService("Players")
@@ -22,10 +21,15 @@ local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Bank = require(Shared:WaitForChild("SoundBank"))
 local Bosses = require(Shared:WaitForChild("TrialBosses"))
+local Rules = require(Shared:WaitForChild("TrialRules"))
 local Signs = require(Shared:WaitForChild("BossSigns")) -- имена кистью
 local Map = require(Shared:WaitForChild("ArenaMap"))
 local Beast = require(script.Parent:WaitForChild("BeastPose")) -- походка и рев зверей
 local Giant = require(script.Parent:WaitForChild("GiantPose")) -- шаг и рев великанов
+local Clips = require(script.Parent:WaitForChild("BossClips")) -- движения из Blender: минотавр
+local Styles = require(script.Parent:WaitForChild("BossStyles"))
+local Puppet = require(script.Parent:WaitForChild("BossPuppet"))
+local Maze = require(script.Parent:WaitForChild("BossMaze")) -- стены лабиринта на выходе минотавра
 local Acts = require(script.Parent:WaitForChild("BossActs")) -- своя сценка у каждого босса
 local Sign = require(script.Parent:WaitForChild("BossSign"))
 local Ogre = require(script.Parent:WaitForChild("OgrePose")) -- движения Стива
@@ -160,6 +164,10 @@ local function dropPuppet(model)
 		return
 	end
 	puppets[model] = nil
+	local style = pup.clips and Styles[pup.rig.look]
+	if style and style.leave then
+		style.leave()
+	end
 	if pup.model then
 		pup.model:Destroy()
 	end
@@ -178,7 +186,10 @@ local function buildPuppet(model, pup)
 	end
 	local look, body = model:GetAttribute("Look"), model.PrimaryPart.CFrame
 	local source, fine = model:FindFirstChild("HD"), nil
-	if source and Bosses.isGiant(look) then
+	local byClips = Bosses.byClips(look) and source
+	if byClips and not Bosses.bones(source, look, body, Clips.names(look)) then
+		return -- кости ещё едут
+	elseif source and not byClips and (look == "ogre" or Giant.skeleton(look)) then
 		-- локти, пальцы и лицо есть только у новой модели: немного ждём их, у старой они не появятся
 		local names = look == "ogre" and Ogre.BONES or Giant.skeleton(look).at
 		pup.waitTill = pup.waitTill or os.clock() + 1.5
@@ -233,7 +244,9 @@ local function buildPuppet(model, pup)
 		if cane and grip then
 			pup.cane = { cane, grip.C1:Inverse() }
 		end
-	elseif Bosses.isGiant(rig.look) then
+	elseif byClips then
+		pup.clips = { actor = Clips.actor(look, Bosses.bones(hd, look, body, Clips.names(look))), height = rig.height, hd = hd }
+	elseif Giant.skeleton(rig.look) then
 		pup.giant = { kind = rig.look, scale = rig.scale, height = rig.height, phase = 0.1, onStep = function(at, power)
 			Creep.stomp(at, 0.75 * power, rig.ground.Y, true)
 			pup.stepped = at
@@ -256,7 +269,7 @@ local function buildPuppet(model, pup)
 end
 
 -- Пасть: откуда идёт рев и куда. У зверя голова задрана, у великана — над плечами
-local MOUTH = { wolf = { 0.86, -3.25, 14 }, boar = { 0.2, -2.6, 8 }, golem = { 3, -1.6, 0 }, troll = { 2.7, -1.8, 0 }, ogre = { 2, -2.9, 0 } }
+local MOUTH = { wolf = { 0.86, -3.25, 14 }, boar = { 0.2, -2.6, 8 }, golem = { 3, -1.6, 0 }, troll = { 2.7, -1.8, 0 }, minotaur = { 4.4, -4.6, 0 }, robot = { 0.2, -2.9, 0 }, ogre = { 2, -2.9, 0 }, city = { 7, -2.5, 0 } }
 local function mouthOf(rig)
 	local m = MOUTH[rig.look] or MOUTH.wolf
 	return rig.ground * CFrame.new(0, rig.height + m[1] * rig.scale, m[2] * rig.scale) * CFrame.Angles(math.rad(m[3]), 0, 0)
@@ -266,7 +279,7 @@ end
 local STILL = { __index = function()
 	return CFrame.identity
 end }
-local function posePuppet(pup, k, act, away, dt, scene, t, w, t0)
+local function posePuppet(pup, k, act, away, dt, scene, t, w, info)
 	local rig = pup.rig
 	rig.ground = pup.home * (pup.seat or CFrame.new(0, 0, away or 0)) -- seat: едет на троне
 	if scene then
@@ -277,7 +290,7 @@ local function posePuppet(pup, k, act, away, dt, scene, t, w, t0)
 	if pup.ogre then
 		-- b — доля джаза; короткий показ и приход без трона: шагает и встаёт в стойку, танец тот же
 		local b, s = pup.beat, rig.scale
-		local pose = b and (pup.seat or b >= 20) and Ogre.show(math.max(b, 0)) or Ogre.clip((away or 0) > 0.1 and "Walk" or "Idle", t0 or 0)
+		local pose = b and (pup.seat or b >= 20) and Ogre.show(math.max(b, 0)) or Ogre.clip((away or 0) > 0.1 and "Walk" or "Idle", info and info.now or 0)
 		local at = CFrame.new(0, rig.height, 0) * CFrame.new(pose.Body.Position * s) * pose.Body.Rotation
 		workspace:BulkMoveTo(rig.parts, Bosses.places(rig, setmetatable({ Body = at }, STILL)), Enum.BulkMoveMode.FireCFrameChanged)
 		Ogre.bend(pup.ogre, pose)
@@ -300,7 +313,15 @@ local function posePuppet(pup, k, act, away, dt, scene, t, w, t0)
 		end
 		return
 	end
-	if pup.beast then
+	if pup.clips then
+		pup.clips.ground, pup.clips.away = rig.ground, away or 0
+		Puppet.step(pup.clips, Styles[rig.look], info, function(x, z, power)
+			local at = rig.ground * Vector3.new(x, 0, -z)
+			Creep.stomp(at, power, rig.ground.Y, true)
+			pup.stepped = at
+		end)
+		moves = Bosses.pose(rig, 1, act)
+	elseif pup.beast then
 		local stand = CFrame.new(0, rig.height, 0)
 		moves = setmetatable({ Body = stand * Beast.act(pup.beast, rig.ground * stand, os.clock(), dt, act.roarAge, scene and function(want)
 			Acts.beast(scene, t, w, pup.mirror, rig.scale, want)
@@ -395,6 +416,10 @@ make("UIGradient", { Rotation = 90, Color = ColorSequence.new(Color3.new(1, 1, 1
 local barText = make("TextLabel", { Name = "Numbers", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 3,
 	Font = Enum.Font.GothamBlack, TextSize = 14, TextColor3 = Color3.new(1, 1, 1), Text = "" }, bar)
 make("UIStroke", { Color = Color3.fromRGB(30, 10, 10), Thickness = 1.5 }, barText)
+-- пока босса нельзя ранить (город в воздухе, атрибут Immune): серая полоса поверх с надписью
+local barShield = make("TextLabel", { Name = "Shield", Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(104, 112, 128), BackgroundTransparency = 0.1,
+	ZIndex = 4, Font = Enum.Font.GothamBlack, TextSize = 14, TextColor3 = Color3.new(1, 1, 1), Text = "Неуязвим: уходите из кругов", Visible = false }, bar)
+make("UICorner", { CornerRadius = UDim.new(0, 6) }, barShield)
 
 local skip = make("TextButton", { Name = "Skip", AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -14, 1, -14),
 	Size = UDim2.fromOffset(150, 48), BackgroundColor3 = Color3.fromRGB(22, 26, 36), BackgroundTransparency = 0.2,
@@ -408,6 +433,7 @@ local function fitBar()
 	bar.Position = UDim2.new(0.5, 0, 0, low and low.bar or 114)
 	bar.Size = UDim2.new(0, low and low.width or math.min(460, w - 48), 0, low and 18 or 24)
 	barText.TextSize = low and 12 or 14
+	barShield.TextSize = barText.TextSize
 	speech.TextSize = low and 17 or 24
 end
 UiFit.onResize(gui, fitBar) -- телефон повернули посреди боя
@@ -602,6 +628,10 @@ local function finishShow()
 	end
 	if s.throne then
 		Throne.destroy(s.throne)
+	end
+	if s.maze then
+		Maze.destroy(s.maze)
+		s.maze = nil
 	end
 	if s.torches then
 		lightTorches(s.torches, 1)
@@ -1033,14 +1063,38 @@ local function stepShow(s, dt)
 			lift, side = a < 0.7 and smooth(a / 0.7) or 1 - (a - 0.7) / 0.3, i % 2 == 0 and 1 or -1
 		end
 		once(s, "step" .. i, t, at, function()
-			if giant and boss then
+			if giant and boss and not (main and main.clips) then -- у босса с клипами копыта стучат по клипу
 				Creep.stomp(boss + Vector3.new(side * -1.2, 0, -1), 1, boss.Y, true)
 				feel("Rumble", 0.55, 0.25)
 				Bank.at("BossStep", boss, { near = 30, pitch = 0.8, important = true })
 			end
 		end)
 	end
-	s.act = Acts.Levels[s.run.level]
+	s.act = s.model and Acts.Looks[s.model:GetAttribute("Look")] or Acts.Levels[s.run.level]
+	if s.film and s.act and s.act.maze and s.stage and not s.mazeDone then
+		local since = t - T.walk[1]
+		s.maze = s.maze or Maze.new(s.stage, fx, T.walk[2] - T.walk[1])
+		Maze.step(s.maze, since)
+		local gap = s.stage * Vector3.new(0, 0, Maze.WALL)
+		once(s, "mazeUp", since, Maze.RISE[1], function()
+			Bank.at("BossGrind", gap, { near = 50, life = 1.3, fade = 0.3, important = true })
+			dust(gap, 26, 30)
+		end)
+		once(s, "mazeBreak", since, s.maze.breakAt, function()
+			for i = -1, 1 do
+				dust(gap + Vector3.new(i * 6, 4 + 3 * (i % 2), -2), 14, 10)
+			end
+			Bank.at("BossRocks", gap, { near = 50, important = true, volume = 1.3 })
+			Bank.at("BossGate", gap, { near = 50, important = true })
+			Crowd.mood("cheer")
+			feel("Rumble", 0.9, 0.5)
+			feel("Kick", 0, 1.5, 6)
+		end)
+		if since > Maze.SINK[2] then
+			Maze.destroy(s.maze)
+			s.maze, s.mazeDone = nil, true
+		end
+	end
 	local actAt, actW, roles = Acts.at(s.act, t - T.act[1], T.act[2] - T.act[1], s.film)
 	local shout = T.roar[1] + (T.roar[2] - T.roar[1]) * 0.36
 	if s.stage then -- кто где стоит вбок от первого: каждый кадр, товарищ мог загрузиться позже
@@ -1057,13 +1111,16 @@ local function stepShow(s, dt)
 			local late = (pup.order - 1) * Bosses.WAKE_STAGGER
 			local a = part(t - late, T.walk)
 			local away, phase, stride = Bosses.walk(pup.rig, a)
+			local speed = math.abs(away - (pup.away or away)) / math.max(dt, 1e-3)
+			pup.away = away
 			local role = roles and roles[pup.order]
 			if role and actAt and s.stage then
 				pup.mirror = Acts.mirror(s.act, pup.order, s.xs)
 				actCues(s, pup, role, actAt, giant)
 			end
 			posePuppet(pup, a, { roar = roar > 0 and not s.throne and roar or nil, lift = lift > 0 and lift or nil, step = side,
-				roarAge = s.throne and -9 or t - shout + Beast.SLAM_AT, walk = phase, stride = a > 0 and stride or 0 }, away, dt, actAt and role, actAt, actW, t)
+				roarAge = s.throne and -9 or t - shout + Beast.SLAM_AT, walk = phase, stride = a > 0 and stride or 0 }, away, dt, actAt and role, actAt, actW,
+				{ a = a, speed = speed, role = actAt and role, t = actAt, shout = t - shout, left = T.length - t, now = workspace:GetServerTimeNow() % 1000, dt = dt })
 			if pup.stepped then -- ступня встала
 				if model == s.model and a > 0 and a < 1 then
 					feel("Rumble", 0.35, 0.16)
@@ -1076,7 +1133,7 @@ local function stepShow(s, dt)
 	if s.film and T.music and s.act and s.act.sign and Signs[s.run.level] and s.stage then
 		if not s.sign then -- ставим заранее, пока идёт подъём: картинкам нужно время
 			s.sign = Sign.new(s.act.sign, Signs[s.run.level], signLang(), s.stage, s.model:GetAttribute("Scale") or 1, fx)
-			task.spawn(pcall, ContentProvider.PreloadAsync, ContentProvider, s.sign.parts)
+			task.spawn(Sign.load, s.sign)
 		end
 		local at = t - T.act[1]
 		s.signed = s.signed or at < s.act.sign.sag - 1.5 and Sign.loaded(s.sign) -- не скачалась: будет обычная карточка
@@ -1188,13 +1245,16 @@ local function stepBar()
 		return
 	end
 	local now, max = 0, 0
+	local immune = false
 	for _, m in ipairs(monsters()) do
+		immune = immune or m:GetAttribute("Immune") == true
 		local hum = m:FindFirstChildOfClass("Humanoid")
 		if hum then
 			now += math.max(0, hum.Health)
 			max += hum.MaxHealth
 		end
 	end
+	barShield.Visible = immune
 	totalHp = math.max(totalHp, max) -- погибшего сервер убирает, общее число остаётся
 	if totalHp <= 0 then
 		return
@@ -1324,7 +1384,15 @@ local function stepSleepers(dt)
 			st = { hd = hd, rest = {} }
 			sleepers[m] = st
 		end
-		if hd and not st.posed then
+		if hd and Bosses.byClips(look) then -- спит по клипу: первый кадр ставим всегда, дышит только вблизи
+			st.clips = st.clips or Bosses.bones(hd, look, frame, Clips.names(look))
+			if st.clips and (not st.posed or breathe and (frame.Position - cam.CFrame.Position).Magnitude < 75) then
+				st.actor = st.actor or Clips.actor(look, st.clips)
+				st.actor:play(1, Styles[look].sleep, os.clock() * 0.6 % 1000)
+				st.actor:step(1 / 20)
+				st.posed = true
+			end
+		elseif hd and not st.posed then
 			local bones = Bosses.bones(hd, look, frame)
 			if bones then
 				Bosses.bend(bones, Bosses.pose({ look = look, scale = m:GetAttribute("Scale") or 1, height = m:GetAttribute("RootHeight") }, 0))
@@ -1345,7 +1413,7 @@ local function stepSleepers(dt)
 				st.hidden = hidden
 				hideReal(m, hidden)
 			end
-			if look ~= "golem" and away < 75 then
+			if look ~= "golem" and not Bosses.byClips(look) and away < 75 then
 				local up = Vector3.new(0, 0.07 * (m:GetAttribute("Scale") or 1) * math.sin(os.clock() * 1.9 + frame.X), 0)
 				for _, p in ipairs(m:GetDescendants()) do
 					if p:IsA("BasePart") and string.sub(p.Name, 1, 3) ~= "Leg" and p.Name ~= "Club" then
@@ -1367,7 +1435,8 @@ StateEvent.OnClientEvent:Connect(function(state)
 	end
 	local before = run
 	run = state.run
-	Creep.arena(run and run.level) -- у каждого босса свои эффекты
+	local rule = run and Rules.Levels[run.level]
+	Creep.arena(run and run.level, rule and Rules.Monsters[rule.pack[1][1]].look) -- у каждого босса свои эффекты
 	arenaName = state.inside and state.arena or nil
 	stepSeats() -- зрители сидят уже к первому кадру показа
 	if state.result and not state.result.late and arena() then
@@ -1474,6 +1543,9 @@ RunService:BindToRenderStep("TrialBoss", Enum.RenderPriority.Camera.Value + 1, f
 	stepLift(dt)
 	if show and not show.at and arena() and arena():GetAttribute("At") then
 		startShow(show.run) -- арена доехала с сервера позже команды: показ идёт с того же места
+	end
+	if show and show.at and show.run.intro.full and not show.film then
+		startFilm(show) -- в миг начала не было героя или камеры: показ забирает камеру, как только они есть
 	end
 	if show then
 		stepShow(show, dt)

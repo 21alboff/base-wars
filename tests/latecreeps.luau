@@ -1,7 +1,7 @@
 -- Существо доехало до клиента по частям (отчёты dot 208 и 217): CreepLife обязан оживить деталь, когда бы она ни пришла.
 -- Собирает и запускает tests/latecreeps.py: LOOK — какое существо проверяем.
 local Config = require("Config")
-local KIND = ({ Creep_Wolf = "Wolf", Creep_WolfLeader = "WolfLeader", Creep_Boar = "Boar", Creep_Golem = "Golem", Creep_Troll = "Troll", Creep_Ogre = "Troll" })[LOOK]
+local KIND = ({ Creep_Wolf = "Wolf", Creep_WolfLeader = "WolfLeader", Creep_Boar = "Boar", Creep_ForestGolem = "Golem", Creep_Troll = "Troll", Creep_Ogre = "Troll" })[LOOK]
 if LOOK == "Creep_Troll" then -- прежний облик: в лагерях его сменил огр, тролль остался королём Арены
 	Config.Creeps.Troll.look = nil
 end
