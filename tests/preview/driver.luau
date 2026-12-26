@@ -8815,7 +8815,7 @@ if SCENARIO == "ui" then
 				if shown(plate) then
 					bad("надпись про стройку видна в лобби")
 				end
-				localPlayer:SetAttribute("ArenaWait", true)
+				localPlayer:SetAttribute("ArenaWait", "build")
 				localPlayer:SetAttribute("MatchSide", 1)
 				if not shown(plate) then
 					bad("карта строится, а надписи нет")
@@ -8827,6 +8827,10 @@ if SCENARIO == "ui" then
 				end
 				for _, name in ipairs({ "Header", "LobbyFriendsButton" }) do
 					apart({ { plate, "надпись про стройку" }, { find("BattleUI", name), name } })
+				end
+				localPlayer:SetAttribute("ArenaWait", "intro")
+				if shown(plate) or shown(skillPick) or shown(orbFrame) then
+					bad("перед заставкой мелькает надпись про стройку, окно способности или шар")
 				end
 				localPlayer:SetAttribute("ArenaWait", nil)
 				if shown(plate) or not shown(orbFrame) or not shown(skillPick) then

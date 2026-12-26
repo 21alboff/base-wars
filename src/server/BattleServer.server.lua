@@ -1115,9 +1115,12 @@ local function adviseBehind(m)
 	end
 end
 
-local function arenaWaitOver(m)
+-- Метка игрока ArenaWait: матч начат, а боя ещё нет. "build" — карта строится (плашка в DraftUI), "intro" — вот-вот или
+-- уже идёт заставка, nil — начался бой. Пока она стоит, SkillsUI не открывает окно способности.
+local function setArenaWait(m, wait_)
+	m.arenaWait = wait_
 	for _, p in ipairs(everyone(m)) do
-		p:SetAttribute("ArenaWait", nil)
+		p:SetAttribute("ArenaWait", wait_)
 	end
 end
 
@@ -1211,7 +1214,7 @@ local function playMatch(m)
 		end
 		task.wait(0.2)
 	end
-	arenaWaitOver(m)
+	setArenaWait(m, "intro")
 	m.startedAt = os.clock() -- стройка карты в длительность матча не входит
 	-- Кто остался гулять у замков после прошлого матча, уходит на площадку лобби:
 	-- при смене расы замок перестраивается, и пол под ним на миг исчезает.
@@ -1258,7 +1261,6 @@ local function playMatch(m)
 	Sim.buildBases(m)
 	Sim.startWar(m)
 	m.built = true
-	arenaWaitOver(m) -- и для тех, кто вошёл во время заставки
 	LaneDefense.setup(m, arena, {
 		Config = Config,
 		Sim = Sim,
@@ -1310,6 +1312,9 @@ local function playMatch(m)
 			local heroes = matchHeroes(m)
 			if m.botDifficulty ~= "tutorial" then
 				Heroes.openClassPick(heroes)
+			end
+			setArenaWait(m, nil) -- после ClassOpen: сначала окно класса, способность за ним. И для вошедших во время заставки
+			if m.botDifficulty ~= "tutorial" then
 				local until_ = workspace:GetServerTimeNow() + Config.HeroClasses.pickTime
 				workspace:SetAttribute("ClassPickUntil", until_)
 				local deadline = os.clock() + Config.HeroClasses.pickTime
@@ -1668,13 +1673,14 @@ local function runMatch(teams, botDifficulty, slots)
 	-- на каких сторонах начинали люди: там бот — только заместитель (метки в шапке)
 	m.humanSides = { #m.teams[1] > 0, #m.teams[2] > 0 }
 	local all = everyone(m)
+	m.arenaWait = worldReady and "intro" or "build"
 	m.profileMode = (#teamOf(m, 1) > 0 and #teamOf(m, 2) > 0) and "pvp" or "bot"
 	-- Герои (Server.Heroes) по этим меткам знают, чей алтарь и сколько ждать возрождения
 	for _, p in ipairs(all) do
 		local side = teamSide(m, p)
 		p:SetAttribute("Lesson", m.botDifficulty == "tutorial" or nil) -- до MatchSide: по ней SkillsUI не открывает окно сразу
 		p:SetAttribute("MatchId", m.id) -- остаётся и после матча: по ней клиент узнаёт карточку наград своего последнего боя
-		p:SetAttribute("ArenaWait", not worldReady or nil) -- тоже до MatchSide: пока карта строится, окон боя нет
+		p:SetAttribute("ArenaWait", m.arenaWait) -- тоже до MatchSide: пока карта строится, окон боя нет
 		p:SetAttribute("MatchSide", side)
 		-- место на стороне: напарник встаёт рядом, а не в том же месте. В комнате матча место каждого — из
 		-- описания: место недошедшего остаётся за ним (там пока бот), отчёт dot 108
@@ -2884,7 +2890,7 @@ joinLate = function(m, player, side)
 	table.insert(m.teams[side], player)
 	syncCaptains(m)
 	player:SetAttribute("MatchId", m.id)
-	player:SetAttribute("ArenaWait", not m.built or nil) -- земли у алтаря может ещё не быть: ждёт и встаёт на поле вместе со всеми
+	player:SetAttribute("ArenaWait", m.arenaWait) -- земли у алтаря может ещё не быть: ждёт и встаёт на поле вместе со всеми
 	player:SetAttribute("MatchSide", side)
 	player:SetAttribute("MatchSlot", slot)
 	Heroes.resetGold({ player }, true)
