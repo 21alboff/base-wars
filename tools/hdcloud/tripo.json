@@ -1,0 +1,19 @@
+{"comment": "Модели из Tripo: готовят tripo_props.py, tripo_weapons.py и beast_rig.py, здесь имена для загрузки",
+ "items": [
+  {"name": "Prop_Chest"},
+  {"name": "Prop_Cannon"},
+  {"name": "Prop_WeaponRack"},
+  {"name": "Prop_Cart"},
+  {"name": "Prop_Well"},
+  {"name": "Camp_Altar"},
+  {"name": "Camp_Cauldron"},
+  {"name": "Camp_StoneHand"},
+  {"name": "Weapon_Staff"},
+  {"name": "Weapon_Staff_Gem"},
+  {"name": "Weapon_Staff_Facet"},
+  {"name": "Weapon_Dagger_Guard"},
+  {"name": "Weapon_Dagger_Grip"},
+  {"name": "Weapon_Dagger_Edge"},
+  {"name": "Weapon_Dagger_Core"},
+  {"name": "Kingdom_Cavalry_3", "height": 11.1}
+ ]}

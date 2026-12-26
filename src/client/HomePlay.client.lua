@@ -223,10 +223,11 @@ end
 
 -- Осмотреть оружие: модели героев висят перед стойкой и медленно поворачиваются
 local STEEL, DARK_STEEL = Color3.fromRGB(196, 204, 216), Color3.fromRGB(90, 98, 116)
+local CRYSTAL = Color3.fromRGB(80, 150, 255)
 local ARMS = {
 	{ name = "Длинный меч", text = "Оружие Повелителя мёртвых. Клинок меняет цвет с уровнем.", middle = 2, parts = { "Longsword_Guard", "Longsword_Grip", "Longsword_Edge", "Longsword_Core" } },
 	{ name = "Кинжал", text = "Оружие Лиходея: короткий, зато быстрый.", middle = 1, parts = { "Dagger_Guard", "Dagger_Grip", "Dagger_Edge", "Dagger_Core" } },
-	{ name = "Посох", text = "Оружие мага. Удар посохом слабее, сила в умениях.", middle = 1.7, parts = { "Staff" } },
+	{ name = "Посох", text = "Оружие мага. Удар посохом слабее, сила в умениях.", middle = 1.7, parts = { "Staff", "Staff_Gem", "Staff_Facet" } },
 }
 function PLAY.inspect(w, frame)
 	local folder = ReplicatedStorage:FindFirstChild("WeaponModels")
@@ -249,7 +250,9 @@ function PLAY.inspect(w, frame)
 					if p:IsA("BasePart") then
 						if string.match(name, "_Edge$") then
 							p.Color, p.Material = STEEL, Enum.Material.Metal
-						elseif string.match(name, "_Core$") then
+						elseif string.match(name, "^Staff_") then
+							p.Color, p.Material = CRYSTAL, name == "Staff_Gem" and Enum.Material.Neon or Enum.Material.Glass
+						elseif name == "Longsword_Core" then -- у кинжала полотно с рисунком
 							p.Color, p.Material = DARK_STEEL, Enum.Material.Metal
 						end
 						p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch = true, false, false, false

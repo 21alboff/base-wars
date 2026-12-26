@@ -1,0 +1,30 @@
+{"comment": "Гиганты армий из Tripo: точки костей в долях роста, height — рост модели. beast_rig.py tripo-rig.json --src ПАПКА --out ПАПКА",
+ "items": [
+  {"name": "Kingdom_Cavalry_3", "height": 11.1, "bones": {
+    "Hips": {"head": [0, 0.42, -0.16], "tail": [0, 0.42, 0.03], "parent": null},
+    "Chest": {"head": [0, 0.42, 0.03], "tail": [0, 0.45, 0.15], "parent": "Hips"},
+    "MountHead": {"head": [0, 0.47, 0.15], "tail": [0, 0.55, 0.36], "parent": "Chest"},
+    "Tail": {"head": [0, 0.42, -0.29], "tail": [0, 0.2, -0.4], "parent": "Hips"},
+    "Spine": {"head": [0, 0.5, -0.03], "tail": [0, 0.69, -0.03], "parent": "Hips"},
+    "Head": {"head": [0, 0.7, 0], "tail": [0, 0.79, 0], "parent": "Spine"},
+    "RightArm": {"head": [-0.085, 0.67, -0.04], "tail": [-0.13, 0.585, -0.04], "parent": "Spine"},
+    "RightForeArm": {"head": [-0.13, 0.585, -0.04], "tail": [-0.165, 0.57, 0.015], "parent": "RightArm"},
+    "RightHand": {"head": [-0.165, 0.57, 0.015], "tail": [-0.165, 0.6, 0.02], "parent": "RightForeArm"},
+    "LeftArm": {"head": [0.085, 0.67, -0.04], "tail": [0.13, 0.57, 0], "parent": "Spine"},
+    "LeftForeArm": {"head": [0.13, 0.57, 0], "tail": [0.1, 0.55, 0.09], "parent": "LeftArm"},
+    "RiderLegR": {"head": [-0.06, 0.49, 0], "tail": [-0.11, 0.33, 0.05], "parent": "Hips", "radius": 0.06},
+    "RiderLegL": {"head": [0.06, 0.49, 0], "tail": [0.11, 0.33, 0.05], "parent": "Hips", "radius": 0.06},
+    "FrontLeftUp": {"head": [0.058, 0.31, 0.15], "tail": [0.058, 0.12, 0.15], "parent": "Chest", "radius": 0.058},
+    "FrontLeftLow": {"head": [0.058, 0.12, 0.15], "tail": [0.058, 0.02, 0.187], "parent": "FrontLeftUp", "radius": 0.085},
+    "BackLeftUp": {"head": [0.087, 0.31, -0.192], "tail": [0.087, 0.12, -0.222], "parent": "Hips", "radius": 0.058},
+    "BackLeftLow": {"head": [0.087, 0.12, -0.222], "tail": [0.087, 0.02, -0.205], "parent": "BackLeftUp", "radius": 0.085},
+    "FrontRightUp": {"head": [-0.05, 0.31, 0.138], "tail": [-0.05, 0.12, 0.138], "parent": "Chest", "radius": 0.058},
+    "FrontRightLow": {"head": [-0.05, 0.12, 0.138], "tail": [-0.05, 0.02, 0.17], "parent": "FrontRightUp", "radius": 0.085},
+    "BackRightUp": {"head": [-0.056, 0.31, -0.22], "tail": [-0.056, 0.12, -0.25], "parent": "Hips", "radius": 0.058},
+    "BackRightLow": {"head": [-0.056, 0.12, -0.25], "tail": [-0.056, 0.02, -0.234], "parent": "BackRightUp", "radius": 0.085}
+   }, "items": [
+    {"type": "capsule", "a": [-0.168, 0.27, 0.02], "b": [-0.165, 0.7, 0.025], "r": 0.026, "bone": "RightHand", "comment": "древко трезубца"},
+    {"type": "capsule", "a": [-0.165, 0.735, 0.025], "b": [-0.165, 0.89, 0.027], "r": 0.065, "bone": "RightHand", "comment": "зубцы"},
+    {"type": "box", "lo": [-0.17, 0.62, -0.26], "hi": [0.17, 1.01, -0.078], "bone": "Spine", "comment": "крылья"}
+   ]}
+ ]}

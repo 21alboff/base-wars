@@ -52,6 +52,18 @@ python3 tools/hdcloud/hdcloud.py upload tools/hdcloud/units-rig.json --out out-r
 
 Позы считает `src/shared/UnitSkeleton.lua` (стили с `mount`), проверка без Studio: `tests/preview/skeleton.luau -a <модель> strike`.
 
+## Модели из Tripo (декор, оружие, гиганты)
+
+Правка сырых моделей лежит в файлах проекта (`tripo/skripty`), готовые модели в `tripo/gotovo`. Дальше:
+
+    python3 tools/hdcloud/tripo_props.py ГОТОВЫЕ --out ПАПКА                 # разворот и размер, строки в CampShapes.lua
+    python3 tools/hdcloud/tripo_weapons.py ГОТОВЫЕ --out ПАПКА               # оружие по частям, строки в WeaponShapes.lua
+    python3 tools/hdcloud/beast_rig.py tools/hdcloud/tripo-rig.json --src ПАПКА/bez-kostey --out ПАПКА
+    python3 tools/hdcloud/hdcloud.py upload tools/hdcloud/tripo.json --out ПАПКА
+    python3 tools/hdcloud/groundrigs.py --rigs ПАПКА_RIGS --elite ПАПКА_ELITE --tripo ПАПКА
+
+Вернуть прежние модели: отменить слияние ветки `feat/tripo-models` (прежние номера ассетов вернутся вместе с `HDAssets.lua`).
+
 ## Существа лагерей: лепка кодом (creep_sculpt.py)
 
 Волк, вожак, кабан, голем и тролль собраны из гладко слитых объёмов прямо в скрипте, без Meshy и кредитов. Кости стоят

@@ -98,7 +98,20 @@ def weights(V, T, bones, items, blend=0.08):
     return names, J, Wt, adj
 
 
+def scaled(spec):
+    """Точки манифеста с полем height заданы в долях роста: умножаем на рост модели (модели из Tripo)."""
+    k = spec.get("height")
+    if not k:
+        return spec
+    up = lambda v: (np.array(v) * k).tolist()
+    bones = {n: dict(b, head=up(b["head"]), tail=up(b["tail"]), **({"radius": b["radius"] * k} if b.get("radius") else {}))
+             for n, b in spec["bones"].items()}
+    items = [{f: up(v) if f in ("a", "b", "r", "lo", "hi") else v for f, v in i.items()} for i in spec.get("items", [])]
+    return dict(spec, bones=bones, items=items, blend=spec.get("blend", 0.04) * k)
+
+
 def build(src, dst, spec):
+    spec = scaled(spec)
     g = GLTF2().load(src)
     prim = g.meshes[0].primitives[0]
     V = acc(g, prim.attributes.POSITION)
