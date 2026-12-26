@@ -220,13 +220,13 @@ local function portals(model)
 	for _, p in ipairs(LobbyCastle.PORTALS) do
 		local k = Kit.new(model, ring(p.deg, p.r or LobbyCastle.R - 1.6))
 		local all = k
-		k = Kit.new(site(model, "Lobby_Portal", k.origin * CFrame.new(0, 0, -0.1), { 17.8, 21, 4.8 }, { exact = true, shadow = true }), k.origin)
+		k = Kit.new(site(model, "Plaza_Arch", k.origin * CFrame.new(0, 0, -0.1), { 17.9, 21, 4.8 }, { exact = true, shadow = true }), k.origin)
 		-- арка: ступень, столбы, полукруглый верх из клиновых камней
 		k.box(17, 0.5, 5, 0, 0.25, -0.5, SAND_DARK, M.Limestone)
 		for _, s in ipairs({ -1, 1 }) do
 			Kit.solid(k.box(3, 12, 3.6, s * 6.6, 6, 0, SAND_DARK, M.Limestone))
 			k.box(3.8, 1.2, 4.4, s * 6.6, 12, 0, SAND, M.Limestone)
-			Kit.noShadow(all.box(0.7, 8.4, 0.4, s * 6.85, 6.3, -1.75, p.color, M.Neon)) -- полоса в нише столба, остаётся и с HD-моделью
+			Kit.noShadow(all.box(0.3, 8.6, 0.5, s * 5.25, 6.6, -1.2, p.color, M.Neon)) -- светлая кромка проёма, остаётся и с HD-моделью
 		end
 		for i = 0, 4 do
 			local a = math.rad(i * 45)
@@ -432,15 +432,16 @@ local function bank(model)
 	end
 end
 
+LobbyCastle.PEDESTAL = 17 -- высота фонтана с постаментом: на ней стоит статуя
 local function monument(model, c)
 	local k = Kit.new(model, CFrame.new(c))
 	-- чаша с водой вокруг постамента
-	Kit.noShadow(k.tube(38, 0.6, 0, 0.6, 0, rgb(70, 150, 178), M.Smooth)).Name = "FountainWater"
-	k = Kit.new(site(model, "Lobby_Fountain", k.origin, { 41.9, 13, 41.9 }, { exact = true, shadow = true }), k.origin)
+	Kit.noShadow(k.tube(35.6, 0.6, 0, 1.2, 0, rgb(70, 150, 178), M.Smooth)).Name = "FountainWater"
+	k = Kit.new(site(model, "Plaza_Fountain", k.origin, { 41.9, LobbyCastle.PEDESTAL, 41.9 }, { exact = true, shadow = true }), k.origin)
 	-- струи по кругу чаши и плеск (струи в лёгкой графике гаснут сами)
 	for i = 0, 5 do
 		local a = math.rad(i * 60 + 30)
-		local nozzle = Kit.noShadow(k.tube(0.8, 1.2, math.cos(a) * 16.2, 1.1, math.sin(a) * 16.2, GOLD, M.Metal))
+		local nozzle = Kit.noShadow(k.tube(0.8, 1.2, math.cos(a) * 15.4, 1.5, math.sin(a) * 15.4, GOLD, M.Metal))
 		local jet = Instance.new("ParticleEmitter")
 		jet.EmissionDirection = Enum.NormalId.Right -- труба лежит на боку (Kit.tube): вверх у неё смотрит ось X
 		jet.Rate = 16
@@ -467,21 +468,20 @@ local function monument(model, c)
 	end
 	for i = 0, 11 do
 		local s = k.sub(0, 0, 0, 0, i * 30, 0)
-		Kit.solid(s.box(11, 2.6, 1.8, 0, 1.3, 19.9, SAND, M.Limestone))
+		Kit.solid(s.box(11, 3.4, 2.6, 0, 1.7, 19.4, SAND, M.Limestone))
 	end
-	-- постамент ступенями; верх на высоте 13
-	Kit.solid(k.box(24, 2.4, 24, 0, 1.2, 0, SAND_DARK, M.Limestone))
-	Kit.solid(k.box(20, 1.6, 20, 0, 3.2, 0, SAND, M.Limestone))
-	Kit.solid(k.box(16, 8, 16, 0, 8, 0, SAND, M.Limestone))
-	k.box(18, 1.2, 18, 0, 12.4, 0, SAND_DARK, M.Limestone)
+	-- постамент: цоколь, тело с колоннами и карниз
+	Kit.solid(k.box(18, 5.6, 18, 0, 2.8, 0, SAND_DARK, M.Limestone))
+	Kit.solid(k.box(14.6, 9, 14.6, 0, 10.1, 0, SAND, M.Limestone))
+	k.box(17, 2.4, 17, 0, LobbyCastle.PEDESTAL - 1.2, 0, SAND_DARK, M.Limestone)
 	for _, sx in ipairs({ -1, 1 }) do
 		for _, sz in ipairs({ -1, 1 }) do
-			k.tube(1.8, 8, sx * 8, 8, sz * 8, GOLD, M.Metal)
+			k.tube(1.8, 9, sx * 6.6, 10.1, sz * 6.6, GOLD, M.Metal)
 			-- фонари по углам площади вокруг статуи
 			local l = Kit.new(model, CFrame.new(c) * CFrame.new(sx * 10, 0, sz * 30))
-			local post = Kit.new(site(model, "Lobby_Lamp", l.origin, { 3.5, 14.2, 3.04 }, { exact = true, shadow = true }), l.origin)
+			local post = Kit.new(site(model, "Plaza_Lamp", l.origin, { 3.86, 14.2, 3.45 }, { exact = true, shadow = true }), l.origin)
 			Kit.solid(post.tube(1, 9, 0, 4.5, 0, IRON, M.Metal))
-			local lamp = Kit.noShadow(l.ball(2.2, 0, 10, 0, rgb(255, 206, 130), M.Neon))
+			local lamp = Kit.noShadow(l.ball(1.4, 0, 9.7, 0, rgb(255, 206, 130), M.Neon))
 			local light = Instance.new("PointLight")
 			light.Color = rgb(255, 200, 130)
 			light.Range = 18
@@ -491,7 +491,7 @@ local function monument(model, c)
 	end
 	-- таблички с именем: к точке появления (запад) и к кассе (восток)
 	for _, s in ipairs({ -1, 1 }) do
-		local p = Kit.new(model, CFrame.lookAt(c + Vector3.new(s * 8.3, 8, 0), c + Vector3.new(s * 40, 8, 0)))
+		local p = Kit.new(model, CFrame.lookAt(c + Vector3.new(s * 8.3, 10.1, 0), c + Vector3.new(s * 40, 10.1, 0)))
 		p.box(13.6, 6.8, 0.4, 0, 0, 0.1, GOLD, M.Metal)
 		site(model, "Lobby_PlateFrame", p.origin * CFrame.new(0, -3.9, -0.1), { 13.7, 7.2, 0.9 }, { exact = true })
 		local plate = p.box(12.8, 6, 0.6, 0, 0, 0, rgb(52, 40, 34), M.Smooth)
@@ -501,13 +501,36 @@ local function monument(model, c)
 		label(gui, "PlayerName", 0.31, 0.36, LobbyCastle.EMPTY_PLATE.name, Enum.Font.GothamBlack, rgb(255, 255, 255))
 		label(gui, "Score", 0.7, 0.23, LobbyCastle.EMPTY_PLATE.score, Enum.Font.GothamBold, rgb(225, 215, 195))
 	end
+	-- гербы на двух других досках постамента
+	for _, s in ipairs({ -1, 1 }) do
+		local at = CFrame.lookAt(c + Vector3.new(0, 7.4, s * 6.5), c + Vector3.new(0, 7.4, s * 40))
+		Kit.noShadow(Kit.new(site(model, "Lobby_Crest", at, { 4.6, 5.6, 0.8 }), at).box(3.4, 4.6, 0.3, 0, 2.8, 0, GOLD, M.Metal))
+	end
 	LobbyStatue.knight(model, LobbyCastle.statueFrame())
 end
 
 -- Верх постамента, лицом к точке появления
 function LobbyCastle.statueFrame()
-	local top = LobbyCastle.CENTER + Vector3.new(0, 13, 0)
+	local top = LobbyCastle.CENTER + Vector3.new(0, LobbyCastle.PEDESTAL, 0)
 	return CFrame.lookAt(top, top + Vector3.new(-42, 0, 26))
+end
+
+-- Предметы у стен: скамьи, трофей у арки Арены и сокровища у кассы. Места в стороне от дорожек жителей (LobbyFolkRules).
+local function decor(model)
+	-- две скамьи под балконами, две в тени деревьев у башен; все лицом к фонтану
+	for _, e in ipairs({ { -42, LobbyCastle.R - 4.6 }, { 42, LobbyCastle.R - 4.6 }, { -104, 60 }, { 104, 60 } }) do
+		local at = ring(e[1], e[2])
+		local k = Kit.new(site(model, "Plaza_Bench", at, { 8.5, 5.3, 4.2 }, { shadow = true }), at)
+		Kit.solid(k.box(8.2, 2.4, 2.8, 0, 1.2, -0.4, WOOD, M.Planks))
+		Kit.solid(k.box(8.2, 5, 0.8, 0, 2.5, 1.5, WOOD, M.Planks))
+	end
+	local at = ring(-70, 60)
+	local k = Kit.new(site(model, "Plaza_Trophy", at, { 6.3, 11, 3.8 }, { shadow = true }), at)
+	Kit.solid(k.tube(3.4, 4.2, 0, 2.1, 0, SAND, M.Limestone))
+	k.box(2.8, 5, 2.4, 0, 7.4, 0, GOLD, M.Metal)
+	at = ring(0, LobbyCastle.BANK.r) * CFrame.new(11.8, 0, -12.2)
+	k = Kit.new(site(model, "Plaza_Treasure", at, { 7.2, 5.4, 5.4 }, { shadow = true }), at)
+	Kit.solid(k.box(5.4, 4, 4.4, 0, 2, 0, IRON, M.Metal))
 end
 
 -- Балконы жителей на стене между порталами и бочка трактирщика на площади. Самих жителей рисует клиент (LobbyFolk),
@@ -531,7 +554,7 @@ local function folk(model)
 	end
 	local t = FolkRules.TABLE
 	local at = CFrame.lookAt(LobbyCastle.CENTER + Vector3.new(t.x, 0, t.z), LobbyCastle.CENTER)
-	local k = Kit.new(site(model, "Prop_BarrelTable", at, { 3.6, 4.3, 3.6 }, { shadow = true }), at)
+	local k = Kit.new(site(model, "Plaza_Table", at, { 3.7, 4.3, 3.7 }, { shadow = true }), at)
 	Kit.solid(k.tube(2.3, 2.7, 0, 1.35, 0, WOOD, M.Wood))
 	k.tube(3.6, 0.3, 0, 2.85, 0, WOOD, M.Planks)
 end
@@ -547,6 +570,7 @@ function LobbyCastle.build(parent, room)
 	bank(model)
 	monument(model, c)
 	folk(model)
+	decor(model)
 	Kit.trimShadows(model, 7) -- тень дают только крупные детали площади: статуя, стена, арки, навес
 	for _, name in ipairs({ "Floor", "Rock" }) do
 		Kit.noShadow(model:FindFirstChild(name))

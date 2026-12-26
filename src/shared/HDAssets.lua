@@ -526,4 +526,13 @@ return {
 	["City_Drone"] = { id = 124594309786450 },
 	["City_Rocket"] = { id = 133676786245309 },
 	["City_Windows"] = { id = 91480804975927 },
+	["Plaza_Arch"] = { id = 86313712923744 },
+	["Plaza_Bench"] = { id = 107627250298360 },
+	["Plaza_Fountain"] = { id = 110133433722128 },
+	["Plaza_Lamp"] = { id = 94026276115188 },
+	["Plaza_Planter"] = { id = 122491321991734 },
+	["Plaza_Statue"] = { id = 88921725256139 },
+	["Plaza_Table"] = { id = 79024690938960 },
+	["Plaza_Treasure"] = { id = 137523515165538 },
+	["Plaza_Trophy"] = { id = 88508810589816 },
 }

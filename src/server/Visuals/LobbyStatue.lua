@@ -27,7 +27,7 @@ function Statue.knight(parent, cf)
 	local model = Instance.new("Model")
 	model.Name = "TopStatue"
 	-- детали потом сменит HD-модель; её габарит с мечом и плащом не симметричен, отсюда сдвиг подошвы
-	local k = Kit.new(LobbyHD.site(model, "Lobby_Knight", cf * CFrame.new(0.33, -0.08, -1.67), { 22.57, 46.1, 13.77 }, { exact = true, shadow = true }), cf)
+	local k = Kit.new(LobbyHD.site(model, "Plaza_Statue", cf * CFrame.new(3.64, -0.08, 0.19), { 24.12, 38, 15.01 }, { exact = true, shadow = true }), cf)
 	for _, s in ipairs({ -1, 1 }) do
 		k.box(3.6, 1.8, 5, s * 2.5, 0.9, -0.5, GOLD_DARK, M.Metal)
 		k.box(3, 9, 3.2, s * 2.5, 6, 0, GOLD, M.Metal)

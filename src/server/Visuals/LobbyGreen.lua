@@ -69,16 +69,21 @@ local function climb(parent, name, cf, w, h)
 	card(s, PLANT[name][1], cf * CFrame.new(0, 0, -0.3), w, h)
 end
 
+-- Каменный вазон d в поперечнике, земля в нём чуть ниже края
+local function planter(parent, cf, d, h)
+	local k = Kit.new(site(parent, "Plaza_Planter", cf, { d, h, d }, { exact = true, shadow = true }), cf)
+	Kit.solid(k.tube(d * 0.94, h, 0, h / 2, 0, STONE, M.Limestone))
+	Kit.noShadow(k.tube(d * 0.8, 0.2, 0, h, 0, SOIL, M.Ground))
+end
+
 -- Дерево на площади в каменной кадке, под ним цветы
 local function tub(parent, cf, name, h, turn)
-	local k = Kit.new(parent, cf)
-	Kit.solid(k.tube(9, 1.8, 0, 0.9, 0, STONE, M.Limestone))
-	Kit.noShadow(k.tube(7.6, 0.2, 0, 1.85, 0, SOIL, M.Ground))
+	planter(parent, cf, 8.4, 3.8)
 	for i = 0, 3 do
-		local around = cf * CFrame.Angles(0, math.rad(i * 90 + 45), 0) * CFrame.new(0, 1.8, -2.6)
+		local around = cf * CFrame.Angles(0, math.rad(i * 90 + 45), 0) * CFrame.new(0, 3, -2.3)
 		plant(parent, i % 2 == 0 and "Lavender" or "Flowers", around, i % 2 == 0 and 2.2 or 1.6)
 	end
-	local s = plant(parent, name, cf * CFrame.new(0, 1.8, 0), h, turn, { shadow = true })
+	local s = plant(parent, name, cf * CFrame.new(0, 3, 0), h, turn, { shadow = true })
 	Kit.solid(Kit.new(s, cf).tube(1.5, 8, 0, 5.8, 0, BARK, M.Wood))
 end
 
@@ -124,11 +129,12 @@ local function plaza(parent, c, R, model)
 		if m:IsA("Model") and m:GetAttribute("HD") == "Lobby_Cypress" then
 			for _, p in ipairs(m:GetChildren()) do
 				if p:IsA("BasePart") and p.CanCollide then
-					p.Parent = parent
+					p:Destroy()
 				end
 			end
+			planter(parent, m:GetAttribute("Frame"), 5.6, 3.3)
 			m:SetAttribute("HD", "Green_Cypress")
-			m:SetAttribute("Frame", m:GetAttribute("Frame") * CFrame.new(0, 2.2, 0))
+			m:SetAttribute("Frame", m:GetAttribute("Frame") * CFrame.new(0, 2.6, 0))
 			m:SetAttribute("Box", Vector3.new(30, 14.5, 30))
 		end
 	end
