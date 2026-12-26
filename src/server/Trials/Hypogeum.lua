@@ -275,7 +275,7 @@ function Hypogeum.build(origin, parent)
 		part(root, "Lintel", v3(2, TOP - 15.1, near - open), at * CFrame.new(s * (w + 1), (TOP + 15.1) / 2, gap.z), C.light, M.Limestone)
 		Build.vault(root, at * CFrame.new(s * (w + 1), 0, gap.z) * CFrame.Angles(0, math.pi / 2, 0), gap.half * 2, 7.6)
 		local way = trim(root, "WayBoard", v3(0.3, 1.8, 10), at * CFrame.new(s * (w - 0.9), 18.4, gap.z), C.darkWood, M.Wood)
-		Build.sign(way, s < 0 and Enum.NormalId.Right or Enum.NormalId.Left, s > 0 and "Арки II – X" or "К арке X", 50, C.gold)
+		Build.sign(way, s < 0 and Enum.NormalId.Right or Enum.NormalId.Left, s > 0 and "Арки II – " .. Map.roman(Map.CELLS) or "К арке " .. Map.roman(Map.CELLS), 50, C.gold)
 	end
 	-- колонны, балки под потолком, песчаная дорожка от входа к манекенам
 	for _, x in ipairs({ -34.8, -11.6, 11.6, 34.8 }) do

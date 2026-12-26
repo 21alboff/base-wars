@@ -5144,6 +5144,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			if short == "d" then
 				hum.Health = 0
 				hum.Died:__fire()
+				check("погиб во время показа: камера свободна сразу", A:GetAttribute("BossIntro") == nil and not pg.TrialBoss.Skip.Visible)
 				deliver()
 				check("погиб во время показа: ворота закрыты и на вид", (function()
 					for _, m in ipairs(c:GetChildren()) do

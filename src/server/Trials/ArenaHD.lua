@@ -135,14 +135,14 @@ function ArenaHD.ready()
 	return true
 end
 
--- Модели ещё едут: зовёт fn, когда приехали все (ждёт не дольше двух минут)
+-- Модели ещё едут: зовёт fn, когда приехали все (ждёт до десяти минут: HDModels повторяет неудачные загрузки)
 function ArenaHD.whenReady(fn)
 	if ArenaHD.ready() then
 		fn()
 		return
 	end
 	task.spawn(function()
-		for _ = 1, 60 do
+		for _ = 1, 300 do
 			task.wait(2)
 			if ArenaHD.ready() then
 				fn()

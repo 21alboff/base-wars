@@ -180,7 +180,7 @@ local function label(name, text, color)
 	return { part = spot, gui = board, text = text_ }
 end
 local places = {
-	{ Vector3.new(Map.HALL.x - 2, 12, Map.PASSAGE.z), label("Way", "Арки II – X") },
+	{ Vector3.new(Map.HALL.x - 2, 12, Map.PASSAGE.z), label("Way", "Арки II – " .. Map.roman(Map.CELLS)) },
 	{ Map.SELLER.Position + Vector3.new(6, 15.5, 0), label("Shop", "Лавка огра") },
 	{ Map.EXIT.Position + Vector3.new(-1, 12, 0), label("Lobby", "Выход с Арены") },
 }
