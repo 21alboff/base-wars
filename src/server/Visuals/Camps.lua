@@ -18,19 +18,19 @@ local MAX_SLOPE = 0.8 -- круче предмет не ставим
 local LINTEL_Y = 7.4 -- на этой высоте лежит перекладина двух рунных камней
 
 -- r — радиус в плане; lean — насколько предмет наклоняется вместе со склоном (0 — стоит прямо);
--- solid — непроходимые коробки { ширина, высота, глубина, x, z }; old — вид из деталей, если модель не загрузилась
+-- solid — непроходимые коробки { ширина, высота, глубина, x, z } по видимой модели; smoke — высота дыма; old — вид из деталей, если модель не загрузилась
 local ITEMS = {
 	Haystack = { r = 3.4, lean = 0.5, solid = { { 4.6, 5, 4.6, 0, 0 } }, old = { 4.6, 4.6, 4.6, C.hay, Mat.Fabric } },
 	HayPile = { r = 2.3, lean = 1, old = { 3.4, 1, 3, C.hay, Mat.Fabric } },
 	Trough = { r = 2.4, lean = 1, solid = { { 4.4, 1.6, 1.6, 0, 0 } }, old = { 4.4, 1.4, 1.6, C.wood, Mat.Wood } },
 	Den = { r = 5, lean = 0.6, solid = { { 8.4, 5, 3.6, 0, 1 } }, old = { 8.4, 4.4, 4, C.stone, Mat.Rock } },
 	Bones = { r = 3, lean = 1 },
-	Crystals = { r = 2.5, lean = 0.7, solid = { { 2.6, 4, 2.4, 0, 0 } }, light = { 86, 216, 240, 2.5, 12, 0.7 }, old = { 1.2, 4, 1.2, C.stone, Mat.Rock } },
-	StoneHand = { r = 2.9, lean = 0.3, solid = { { 4, 6, 1.8, 0, 0 } }, old = { 3.4, 5.4, 1.8, C.stone, Mat.Rock } },
+	Crystals = { r = 2.5, lean = 0.7, solid = { { 4.2, 4.6, 2.8, 0, 0 } }, light = { 86, 216, 240, 2.5, 12, 0.7 }, old = { 1.2, 4, 1.2, C.stone, Mat.Rock } },
+	StoneHand = { r = 2.9, lean = 0.3, solid = { { 4.4, 7, 3, 0, 0 } }, old = { 3.4, 5.4, 1.8, C.stone, Mat.Rock } },
 	Menhir = { r = 1.9, lean = 0.15, solid = { { 2.8, 7.2, 2, 0, 0 } }, old = { 2.7, 7.2, 1.9, C.stone, Mat.Rock } },
 	Trilith = { r = 4.6, lean = 0, maxSlope = 0.4 }, -- два рунных камня с перекладиной: нужна ровная земля
-	Altar = { r = 3.2, lean = 0.5, solid = { { 5.6, 2.8, 3.6, 0, 0 } }, orb = true, old = { 5.4, 2.6, 3.4, C.stone, Mat.Rock } },
-	Cauldron = { r = 2.8, lean = 0.4, solid = { { 3, 3, 3, 0, 0 } }, light = { 255, 150, 70, 1.6, 16, 1.0 }, smoke = true, old = { 2.6, 2.6, 2.6, C.iron, Mat.Metal } },
+	Altar = { r = 3.2, lean = 0.5, solid = { { 4.8, 3.9, 4.4, 0, 0 } }, orb = true, old = { 5.4, 2.6, 3.4, C.stone, Mat.Rock } },
+	Cauldron = { r = 2.8, lean = 0.4, solid = { { 5.2, 1.8, 5.2, 0, 0 }, { 4.4, 5, 4.4, 0, 0 } }, light = { 255, 150, 70, 1.6, 16, 1.0 }, smoke = 4.4, old = { 2.6, 2.6, 2.6, C.iron, Mat.Metal } },
 }
 
 -- Что стоит в лагере: { предмет, угол, расстояние от центра, масштаб }. Угол 0 — к своему замку, 180 — к реке,
@@ -225,7 +225,9 @@ function Camps.build(parent, Geo, sites)
 					smoke.Opacity = 0.12
 					smoke.RiseVelocity = 3
 					smoke.Size = 0.8
-					smoke.Parent = at
+					local top = Kit.noShadow(k.box(0.2, 0.2, 0.2, 0, item.smoke, 0, C.stone, Mat.Smooth))
+					top.Transparency = 1
+					smoke.Parent = top
 				end
 			end
 		end

@@ -11,6 +11,9 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local LiteMode = require(script.Parent:WaitForChild("LiteMode"))
+local StaffTip = require(script.Parent:WaitForChild("StaffTip"))
+
 local DRESS_DISTANCE = 220 -- дальше от камеры оружие не переодеваем: его всё равно не разглядеть
 local TRAIL_DISTANCE = 90 -- след взмаха только у близких героев
 
@@ -250,6 +253,23 @@ local function repaint(d)
 	end
 end
 
+-- Свет и искры посоха: видны вместе с ним, а в лёгкой графике погашены, как остальной свет
+local function glow(d)
+	local lit = d.shown and LiteMode.get("Lights", true) ~= false
+	if d.sparkle then
+		d.sparkle.Enabled = lit
+	end
+	if d.light then
+		d.light.Enabled = lit
+		StaffTip.set(d.model, d.shown and d.parts[d.index.core] or nil)
+	end
+end
+LiteMode.Changed:Connect(function()
+	for _, d in pairs(dressed) do
+		glow(d)
+	end
+end)
+
 local function sourceKey(source)
 	local parts = {}
 	for name, p in pairs(source) do
@@ -265,6 +285,7 @@ local function undress(model)
 		return
 	end
 	dressed[model] = nil
+	StaffTip.set(model, nil)
 	for _, p in ipairs(d.parts) do
 		p:Destroy()
 	end
@@ -389,6 +410,7 @@ local function dress(model)
 	d.key = sourceKey(source)
 	repaint(d)
 	dressed[model] = d
+	glow(d)
 end
 
 local function redress(model)
@@ -477,12 +499,7 @@ local function setShown(d, on)
 	if d.trail and not on then
 		d.trail.Enabled = false -- включает след только удар
 	end
-	if d.sparkle then
-		d.sparkle.Enabled = on
-	end
-	if d.light then
-		d.light.Enabled = on
-	end
+	glow(d)
 end
 
 ------------------------------------------------------------------
