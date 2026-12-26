@@ -14,7 +14,7 @@ local rgb = Color3.fromRGB
 -- Место между кассой и кругом «2 на 2»: занято не больше 5 стадов от середины, дальше начинается круг режима
 local DEG, R = 20, 50
 local TALL = 9.5 -- как у ростовщика в кассе
-local MODELS = { "Goblin_Steward", "Goblin_Banker", "Goblin_Merchant" } -- первая, которая загрузилась
+local MODELS = { "Folk_Steward", "Goblin_Steward", "Goblin_Banker", "Goblin_Merchant" } -- первая, которая загрузилась
 
 function QuestGoblin.frame()
 	local c = LobbyCastle.CENTER

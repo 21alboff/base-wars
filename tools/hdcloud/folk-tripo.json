@@ -1,0 +1,18 @@
+{
+ "comment": "Персонажи лобби из Tripo со скелетом: кассир, управляющий, охрана, жители, кот и собака. Правка и кости в Blender: /mnt/project-files/tripo/skripty/lobbi-personazhi. Картинки свои, скины LobbyHD не нужны. Перед уже в +Z glTF, поэтому без yaw. Загрузка: hdcloud.py upload tools/hdcloud/folk-tripo.json --out ПАПКА",
+ "items": [
+  {"name": "Folk_Banker"},
+  {"name": "Folk_Steward"},
+  {"name": "Folk_Guard"},
+  {"name": "Folk_Guard_2"},
+  {"name": "Folk_Innkeeper"},
+  {"name": "Folk_Smith"},
+  {"name": "Folk_Waterer"},
+  {"name": "Folk_Laundress"},
+  {"name": "Folk_Ringer"},
+  {"name": "Folk_Miller"},
+  {"name": "Folk_Sailor"},
+  {"name": "Folk_Cat"},
+  {"name": "Folk_Dog"}
+ ]
+}

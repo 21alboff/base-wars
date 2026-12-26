@@ -231,7 +231,17 @@ task.spawn(function()
 	while not Visuals.worldBuilt do -- HD-модели загружаются вместе с миром
 		task.wait(0.5)
 	end
-	require(Server.Visuals:WaitForChild("LobbyHD")).apply(castle)
+	local LobbyHD = require(Server.Visuals:WaitForChild("LobbyHD"))
+	local done, all = LobbyHD.apply(castle)
+	task.spawn(function() -- при медленной загрузке часть шаблонов приезжает позже мира: доставляем их следом
+		for _ = 1, 10 do
+			if done >= all then
+				return
+			end
+			task.wait(20)
+			done, all = LobbyHD.apply(castle)
+		end
+	end)
 	pcall(require(Server.Visuals:WaitForChild("LobbyFolk")).share) -- модели жителей площади для клиентов
 	local shop = castle:FindFirstChild("GoblinBank")
 	if not shop then
@@ -239,7 +249,7 @@ task.spawn(function()
 	end
 	local HDModels = require(Server.Visuals:WaitForChild("HDModels"))
 	local at, tall = shop:GetAttribute("SellerFrame"), LobbyCastle.BANK.sellerH
-	for _, name in ipairs({ "Goblin_Banker", "Goblin_Merchant" }) do -- нет ростовщика — стоит продавец из лавки героев
+	for _, name in ipairs({ "Folk_Banker", "Goblin_Banker", "Goblin_Merchant" }) do -- нет ростовщика — стоит продавец из лавки героев
 		local ok, seller = pcall(HDModels.fitNamed, name, at, { tall, tall, tall }, shop)
 		if ok and seller then
 			for _, d in ipairs(shop:GetChildren()) do
@@ -248,6 +258,7 @@ task.spawn(function()
 				end
 			end
 			pcall(HDModels.fitNamed, "Prop_BankCoin", at, { 0.8, 0.8, 0.8 }, shop) -- монета в руке, её носит клиент
+			seller:SetAttribute("HDName", name) -- от модели зависят позы рук (GoblinLife)
 			seller.Name = "Seller" -- по этому имени его находит и оживляет клиент (GoblinLife)
 			break
 		end
@@ -259,7 +270,14 @@ task.spawn(function()
 	for _, guard in ipairs(castle:GetChildren()) do -- огры-охранники
 		if guard.Name == "BankGuard" then
 			local h = guard:GetAttribute("Height")
-			local placed, ogre = pcall(HDModels.fitNamed, guard:GetAttribute("HDName"), guard:GetAttribute("Frame") * CFrame.new(0, 0, -0.8), { h, h, h }, guard)
+			local placed, ogre
+			for _, name in ipairs({ guard:GetAttribute("HDName"), guard:GetAttribute("Spare") }) do -- нет новой модели — стоит прежняя
+				placed, ogre = pcall(HDModels.fitNamed, name, guard:GetAttribute("Frame") * CFrame.new(0, 0, -0.8), { h, h, h }, guard)
+				if placed and ogre then
+					guard:SetAttribute("HDName", name) -- от модели зависят позы (OgreLife)
+					break
+				end
+			end
 			if placed and ogre then
 				ogre.Name = "Ogre" -- по этому имени его оживляет клиент (OgreLife)
 				for _, d in ipairs(guard:GetChildren()) do

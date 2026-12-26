@@ -212,7 +212,8 @@ function LobbyHD.place(name, frame, box, parent)
 	return HDModels.fitNamed(name, frame, box, parent)
 end
 
--- Ставит HD-модели во все заготовки. Возвращает, сколько поставил и сколько заготовок всего
+-- Ставит HD-модели в заготовки, где их ещё нет: можно звать снова, когда шаблоны доехали. Возвращает, сколько поставил
+-- сейчас и сколько заготовок ждало
 function LobbyHD.apply(castle)
 	local folder = game:GetService("ServerStorage"):FindFirstChild("HDModels")
 	if not folder then
@@ -221,7 +222,7 @@ function LobbyHD.apply(castle)
 	skin(folder)
 	local sites = {}
 	for _, d in ipairs(castle:GetDescendants()) do
-		if d:IsA("Model") and d:GetAttribute("HD") then
+		if d:IsA("Model") and d:GetAttribute("HD") and not d:GetAttribute("Dressed") then
 			table.insert(sites, d)
 		end
 	end
@@ -231,6 +232,7 @@ function LobbyHD.apply(castle)
 		if not ok then
 			warn("HD лобби, " .. tostring(site:GetAttribute("HD")) .. ": " .. tostring(placed))
 		elseif placed then
+			site:SetAttribute("Dressed", true)
 			done += 1
 		end
 		if i % 12 == 0 then

@@ -1,0 +1,14 @@
+{
+ "comment": "Предметы площади лобби из Tripo, правка в Blender: /mnt/project-files/tripo/skripty/pravka_lobbi.py. Картинки свои, скины LobbyHD не нужны. Перед уже в +Z glTF, поэтому без yaw. Загрузка: hdcloud.py upload tools/hdcloud/plaza-tripo.json --out ПАПКА",
+ "items": [
+  {"name": "Plaza_Statue"},
+  {"name": "Plaza_Fountain"},
+  {"name": "Plaza_Arch"},
+  {"name": "Plaza_Lamp"},
+  {"name": "Plaza_Bench"},
+  {"name": "Plaza_Planter"},
+  {"name": "Plaza_Table"},
+  {"name": "Plaza_Treasure"},
+  {"name": "Plaza_Trophy"}
+ ]
+}

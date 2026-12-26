@@ -5,6 +5,7 @@ local function dist(x, z, a, b)
 end
 -- места, где житель мешал бы: круги боя, чаша фонтана, кадки, гоблин с заданиями, стол, огры у кассы
 local keep = { { 0, 0, 23.5, "фонтан" }, { R.TABLE.x, R.TABLE.z, R.TABLE.r + 1, "стол" }, { 59.5, 21, 4, "огр" }, { 59.5, -21, 4, "огр" } }
+table.insert(keep, { 50.8, -11.8, 5.6, "сокровища у кассы" }) -- габарит 7,2 на 5,4 и плечи мельника
 for _, deg in ipairs({ -54, -30, 30, 54 }) do
 	local a = math.rad(deg)
 	table.insert(keep, { math.cos(a) * 58, math.sin(a) * 58, 8, "круг боя" })
