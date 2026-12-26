@@ -1311,7 +1311,7 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 						local amount, lucky = Skills.modifyOutgoing(player, target, damage, root.Position)
 						local dealt, note = Creeps.damage(target, amount, player, dir, knock, sprint, { knockMult = knockMult })
 						if dealt > 0 then
-							-- показываем, сколько прошло на самом деле: каменная кожа голема режет, раскрытый получает вдвое
+							-- показываем, сколько прошло на самом деле: каменная кожа голема режет, раскрытый получает вдвое или втрое
 							broadcastHit(player, target, troot.Position, math.floor(dealt + 0.5), note or ((crit or lucky) and "crit" or kind))
 							Skills.afterSwordHit(player, target, dealt, not struck)
 							struck = true

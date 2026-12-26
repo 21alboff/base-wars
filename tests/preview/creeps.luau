@@ -198,10 +198,11 @@ if KIND == "Golem" then
 		local Show, hold = require("CreepShow"), nil
 		local windup = Show.windup
 		local aim = Vector3.new(7, 1, -11)
-		model:SetAttribute("ThrowAt", aim)
 		Show.windup = function(c)
 			hold = c.hold
-			assert(c.at == aim, "валун летит не в круг этого голема")
+			assert(c.at() == nil, "валун взял чужой круг")
+			model:SetAttribute("ThrowAt", aim) -- круг пришёл позже замаха
+			assert(c.at() == aim, "валун летит не в круг этого голема")
 			return windup(c)
 		end
 		model:SetAttribute("Move", "throw")
