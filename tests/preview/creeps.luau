@@ -197,8 +197,11 @@ if KIND == "Golem" then
 	do -- валун до самого броска лежит в правом кулаке
 		local Show, hold = require("CreepShow"), nil
 		local windup = Show.windup
+		local aim = Vector3.new(7, 1, -11)
+		model:SetAttribute("ThrowAt", aim)
 		Show.windup = function(c)
 			hold = c.hold
+			assert(c.at == aim, "валун летит не в круг этого голема")
 			return windup(c)
 		end
 		model:SetAttribute("Move", "throw")

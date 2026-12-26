@@ -2986,6 +2986,8 @@ if SCENARIO == "lobby" then
 			end
 			check("раскрытый голем стоит на месте", not walked)
 			check("отдохнул и снова бьёт: замах через " .. tostring(hit), hit and hit >= 2.45 and hit < 2.8)
+			local aim = g.model:GetAttribute("ThrowAt")
+			check("голем бросает валун в свой круг", g.special == "throw" and aim and Vector3.new(aim.X - root.Position.X, 0, aim.Z - root.Position.Z).Magnitude < 0.1)
 			g.model:SetAttribute("WindupAt", wasNote)
 			g.target, g.windupUntil, g.special, g.nextAttack, g.nextThrow, g.exposedUntil = nil, nil, nil, 0, nil, 0
 			if g.telegraph then
