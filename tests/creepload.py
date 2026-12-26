@@ -7,12 +7,12 @@ import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 STUBS = r'''
-local NOW, queue = 0, {}
+local NOW, queue, waits = 0, {}, 0
 local function push(t, co, ...) table.insert(queue, { t, co, ... }) end
 local function resume(co) local ok, e = coroutine.resume(co) if not ok then error(e, 0) end end
 local task = { spawn = function(f, ...) local a = { ... } local co = coroutine.create(function() f(table.unpack(a)) end) resume(co) end,
 	delay = function(t, f) push(NOW + t, coroutine.create(f)) end,
-	wait = function(t) push(NOW + (t or 0.03), coroutine.running()) coroutine.yield() end }
+	wait = function(t) waits += 1 push(NOW + (t or 0.03), coroutine.running()) coroutine.yield() end }
 local function run(till)
 	while true do
 		table.sort(queue, function(a, b) return a[1] < b[1] end)
@@ -23,18 +23,21 @@ local function run(till)
 	end
 	NOW = till
 end
+local os = { clock = function() return NOW end }
 local function signal() local fs = {} return { Connect = function(_, f) table.insert(fs, f) end, fire = function(...) for _, f in ipairs(fs) do f(...) end end } end
 local function inst(class, name, props)
 	local o = props or {}
 	o.LocalTransparencyModifier = 0
-	o.ClassName, o.Name, o.kids, o.ChildAdded = class, name, {}, signal()
+	o.ClassName, o.Name, o.kids, o.ChildAdded, o.DescendantAdded, o.changed = class, name, {}, signal(), signal(), signal()
 	function o:IsA(c) return c == class or c == "BasePart" and (class == "Part" or class == "MeshPart") end
 	function o:GetAttribute(n) return self["@" .. n] end
+	function o:SetAttribute(n, v) self["@" .. n] = v self.changed.fire() end
+	function o:GetAttributeChangedSignal() return self.changed end
 	function o:GetChildren() return table.clone(self.kids) end
 	function o:GetDescendants() local l = {} for _, k in ipairs(self.kids) do table.insert(l, k) for _, d in ipairs(k:GetDescendants()) do table.insert(l, d) end end return l end
 	function o:FindFirstChild(n) for _, k in ipairs(self.kids) do if k.Name == n then return k end end return nil end
 	function o:WaitForChild(n) return self:FindFirstChild(n) or n end
-	function o:add(k) table.insert(self.kids, k) k.Parent = self self.ChildAdded.fire(k) return k end
+	function o:add(k) table.insert(self.kids, k) k.Parent = self self.ChildAdded.fire(k) self.DescendantAdded.fire(k) return k end
 	return o
 end
 local Enum = { AssetFetchStatus = { Success = 1, Failure = 2, None = 3 } }
@@ -134,19 +137,41 @@ tagged.fire(m10) m10:add(hd10)
 run(NOW + 1) seen(m10, true, "вторую сетку никто не ждёт")
 hd10:add(inst("MeshPart", "Mesh2", { MeshId = "n", Transparency = 0 }))
 run(NOW + 2) seen(m10, false, "вторая сетка приехала, а детали остались")
+-- число сеток дошло после готовой первой; у другого вторая сетка пришла без всякого числа
+SPEED.p, SPEED.q = { time = 1, fails = 0 }, { time = 1, fails = 0 }
+for _, case in ipairs({ { "p", true }, { "q", false } }) do
+	local mm, hh = zver("a")
+	tagged.fire(mm) mm:add(hh)
+	run(NOW + 1) seen(mm, false, "первая сетка готова")
+	if case[2] then
+		hh:SetAttribute("Meshes", 2)
+		run(NOW + 0.5) seen(mm, true, "число сеток пришло поздно, а вторую не ждут")
+	end
+	hh:add(inst("MeshPart", "Mesh2", { MeshId = case[1], Transparency = 0 }))
+	run(NOW + 0.6) seen(mm, true, "вторая сетка качается, а детали спрятаны")
+	run(NOW + 2) seen(mm, false, "вторая сетка приехала, а детали остались")
+end
+-- часть не придёт никогда: детали стоят, а проверки через минуту редкие
+local m11, hd11 = zver("a")
+hd11["@Meshes"] = 2
+tagged.fire(m11) m11:add(hd11)
+run(NOW + 70) waits = 0
+run(NOW + 60) seen(m11, true, "без части тела запасной вид должен стоять")
+assert(waits <= 62, "через минуту проверки всё ещё частые: " .. waits)
+m11.Parent = nil
 -- зверь лопнул, пока сетка качалась: приехавшая сетка его не воскрешает
 SPEED.k = { time = 2, fails = 0 }
 local m9, hd9, mesh9 = zver("k")
 tagged.fire(m9) m9:add(hd9)
 run(NOW + 1)
 for _, d in ipairs(m9:GetDescendants()) do d.LocalTransparencyModifier = 1 end
-run(50) assert(mesh9.LocalTransparencyModifier == 1, "лопнувший зверь появился снова")
+run(NOW + 5) assert(mesh9.LocalTransparencyModifier == 1, "лопнувший зверь появился снова")
 -- зверь погиб, пока сетка качалась: ожидание не висит вечно
 SPEED.e = { time = 1, fails = 99 }
 local m6, hd6 = zver("e")
 tagged.fire(m6) m6:add(hd6)
-run(52) m6.Parent = nil
-run(300) assert(#queue == 0, "после гибели осталось ожидание")
+run(NOW + 5) m6.Parent = nil
+run(NOW + 250) assert(#queue == 0, "после гибели осталось ожидание")
 print("загрузка моделей существ: все проверки пройдены")
 '''
 src = open(os.path.join(ROOT, "src/client/CreepLoad.client.lua"), encoding="utf8").read()
