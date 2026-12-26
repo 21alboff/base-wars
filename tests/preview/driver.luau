@@ -8455,7 +8455,7 @@ if SCENARIO == "ui" then
 		do
 			game:GetService("RunService").Heartbeat:__fire(1 / 30)
 			local clock, foot, title = choice:FindFirstChild("Clock"), choice:FindFirstChild("Foot"), choice:FindFirstChild("Title")
-			if not string.find((shown(foot) and foot.Text or "") .. clock.Text, "левую", 1, true) then
+			if not string.find((shown(foot) and foot.Text or "") .. clock.Text, shown(foot) and "слабое место" or "левую", 1, true) then
 				bad("выбор армии: не сказано, что возьмётся само: «" .. clock.Text .. "»")
 			end
 			for _, t in ipairs({ clock, title }) do
@@ -8463,6 +8463,21 @@ if SCENARIO == "ui" then
 					bad("выбор армии: не в одну строку «" .. t.Text .. "»")
 				end
 			end
+			-- урон по врагам уже развит дважды: сама возьмётся осада, средняя карточка
+			State:__fire({ phase = "battle", turn = 2, maxTurns = 7, side = 1, timeLeft = 30, wave = 1, waves = 4,
+				myHp = 900, myMaxHp = 1000, enemyHp = 800, enemyMaxHp = 1000, message = "",
+				myTowers = { 1, 0.5, 0 }, enemyTowers = { 1, 1, 0.2 }, army = { level = 3, pickLine = "11", power = 1.1, treasury = 80, nextPrice = 67,
+					choice = { level = 4, timeLeft = 15, options = {} } } })
+			game:GetService("RunService").Heartbeat:__fire(1 / 30)
+			if not shown(foot) and not string.find(clock.Text, "среднюю", 1, true) then
+				bad("выбор армии: сама возьмётся средняя карточка, а сказано «" .. clock.Text .. "»")
+			end
+			for _, t in ipairs({ clock, title }) do
+				if require("UiFit").textLines(t.Text, t.Size.X.Offset, t.TextSize) > 1 then
+					bad("выбор армии: не в одну строку «" .. t.Text .. "»")
+				end
+			end
+			matchState()
 		end
 		-- живые сценки: без моделей на карточке крупная иконка, с моделями — бойцы, и тексты их не закрывают
 		do

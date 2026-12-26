@@ -121,10 +121,23 @@ function Army.new(Config)
 		return true
 	end
 
+	-- Никто не выбрал: растёт самая слабая шкала, при равенстве — карточка левее. Раньше брали всегда левую, и молчащий
+	-- новичок все уровни получал один урон по врагам: 9 побед из 40 над Лёгким ботом против 18 (отчёт dot 331).
+	function M.weakest(st, level)
+		local points, best = M.scales(st), 1
+		local opts = A.levels[level].options
+		for i, o in ipairs(opts) do
+			if points[o.scale] < points[opts[best].scale] then
+				best = i
+			end
+		end
+		return best
+	end
+
 	-- Какой вариант побеждает: если все выбрали одно — оно; если разное — того, кто сдал больше
-	-- за этот уровень; если никто не выбрал — первый.
+	-- за этот уровень; если никто не выбрал — M.weakest.
 	-- voters (необязательно) — кто сейчас решает: голос вышедшего напарника не считается (отчёт dot 63).
-	-- Голос бота ("bot") считается всегда. Пустой список — решает бот, а если его голоса нет, первый вариант
+	-- Голос бота ("bot") считается всегда. Пустой список — решает бот, а если его голоса нет, M.weakest
 	-- (оба человека ушли: их старые голоса не в счёт, отчёт dot 72).
 	function M.winningOption(st, voters)
 		local c = st.choice
@@ -145,7 +158,7 @@ function Army.new(Config)
 				best, bestGiven = idx, g
 			end
 		end
-		return best or 1
+		return best or M.weakest(st, c.level)
 	end
 
 	-- Голоса voters разошлись? Возвращает { who — чей голос победил (nil — вклад равный, взят меньший номер),

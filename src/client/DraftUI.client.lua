@@ -12,7 +12,8 @@ local Races = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Rac
 local SoundBank = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("SoundBank")) -- звук выбора
 local ArmyRules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Army"))
 local ArmyAdvice = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("ArmyAdvice"))
-local Advice = ArmyAdvice.new(Config, ArmyRules.new(Config)) -- шкалы армий и карточки решений
+local Army = ArmyRules.new(Config)
+local Advice = ArmyAdvice.new(Config, Army) -- шкалы армий и карточки решений
 local remotes = ReplicatedStorage:WaitForChild("BattleRemotes")
 local StateEvent = remotes:WaitForChild("State")
 local ArmyChoiceEvent = remotes:WaitForChild("ArmyChoice")
@@ -183,6 +184,7 @@ local choiceLeft = 0
 local placeChoice -- место окна выбора бойца, описано ниже
 local refreshChoice -- объявлено ниже
 local foldHeader = function() end -- телефон: открыли окно прокачки — раскрытая плашка хода сворачивается
+local AUTO_CARD = { "левую", "среднюю", "правую" } -- какая карточка возьмётся сама (Army.weakest)
 local previewOpen = false -- окно открыто заранее, без выбора
 local unfolded = nil -- 2 на 2: уровень, на котором игрок после своего голоса снова открыл окно выбора
 local waitInfo = nil -- 2 на 2: свой голос отдан, ждём напарника — вместо окна полоска (ArmyChoice.wait)
@@ -282,7 +284,7 @@ refreshChoice = function()
 		mateVote = mate and mate.vote,
 		side = state.side,
 		myVote = c and c.myVote,
-		foot = c and ((mate and "Не выберете — решит напарник, без него возьмём левую карточку." or "Не выберете — возьмём левую карточку.") .. (isTouch() and "" or " Клавиши 1, 2 и 3."))
+		foot = c and ((mate and "Не выберете — решит напарник, без него усилим слабое место." or "Не выберете — усилим ваше слабое место.") .. (isTouch() and "" or " Клавиши 1, 2 и 3."))
 			or "Выбор откроется, когда казна наберёт нужное золото.",
 	})
 	if c == nil then
@@ -1458,7 +1460,8 @@ RunService.Heartbeat:Connect(function(dt)
 		-- на телефоне подвала у окна нет: что выберется само, говорит строка срока (пока никто из своих не решил)
 		local c = state.army and state.army.choice
 		local undecided = compact and c and not c.myVote and not (c.mate and c.mate.vote)
-		choiceWindow.setClock(string.format(undecided and "Через %d с берём левую" or "Осталось %d с", math.ceil(choiceLeft)))
+		local own = undecided and AUTO_CARD[Army.weakest(Advice.stateOf(state.army.level, state.army.pickLine), c.level)]
+		choiceWindow.setClock(string.format(own and "Через %d с берём " .. own or "Осталось %d с", math.ceil(choiceLeft)))
 	end
 	local my = state.myMaxHp and state.myMaxHp > 0 and math.floor(state.myHp / state.myMaxHp * 100) or 0
 	local en = state.enemyMaxHp and state.enemyMaxHp > 0 and math.floor(state.enemyHp / state.enemyMaxHp * 100) or 0
