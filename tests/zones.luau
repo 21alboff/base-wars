@@ -369,11 +369,11 @@ do
 		return { Position = V(from.X, visible(from.X, from.Z), from.Z) }
 	end)
 	-- верх деталей папки над точкой: самая высокая из накрывающих её
-	local function top(holderName, x, z)
+	local function top(holderName, x, z, mark)
 		local best
 		for _, holder in ipairs(workspace:FindFirstChild("CombatFeel"):GetChildren()) do
 			for _, p in ipairs(holder.Name == holderName and holder:GetChildren() or {}) do
-				if p.Size.Y < 0.3 and p.Transparency < 1 then -- плитка заливки, не край
+				if p.Size.Y < 0.3 and p.Transparency < 1 and (p.Name == "SafeMark") == (mark == true) then -- плитка заливки, не край
 					local n = p.CFrame.UpVector
 					local c = p.Position + n * (p.Size.Y / 2)
 					local y = c.Y - ((x - c.X) * n.X + (z - c.Z) * n.Z) / n.Y
@@ -404,6 +404,7 @@ do
 		return far, n
 	end
 	local circles, worst, mostRed, edgeGaps, edgeOver = 0, math.huge, 0, 0, 0
+	local markLow = math.huge
 	local redFar, redIn, mostTiles = 0, 0, { 0, 0 }
 	for _, camp in ipairs(Config.Creeps.camps) do
 		local S = (Config.Creeps.levels[camp.level].hazards or {}).safe
@@ -437,6 +438,19 @@ do
 				mostTiles[LITE and 2 or 1] = math.max(mostTiles[LITE and 2 or 1], n)
 				for _, sp in ipairs(spots) do
 					circles += 1
+					-- белая галочка лежит внутри круга и поверх зелёного
+					local seen = 0
+					for i = 0, 150 do
+						local r, a = S.safeRadius * 1.1 * math.sqrt(i / 150), i * 2.4
+						local x, z = sp.x + math.cos(a) * r, sp.z + math.sin(a) * r
+						local m, g = top("Hazard", x, z, true), top("Hazard", x, z)
+						if m then
+							seen += 1
+							check(r < S.safeRadius * 0.8, "знак выходит к краю круга")
+							markLow = math.min(markLow, m - (g or m))
+						end
+					end
+					check(seen >= 8, "на безопасном круге нет знака: " .. seen)
 					for i = 0, 71 do -- у самого края безопасного круга красного нет даже под зелёным
 						local a = i / 72 * math.pi * 2
 						redIn += top("Danger", sp.x + math.cos(a) * (S.safeRadius - 0.2), sp.z + math.sin(a) * (S.safeRadius - 0.2)) and 1 or 0
@@ -497,6 +511,7 @@ do
 	LITE = false
 	check(edgeOver == 0, "красное торчит за границу на стад в точках: " .. edgeOver .. " из 1920")
 	check(redFar <= 0.3, string.format("красное торчит за границу на %.2f стада", redFar)) -- столько прячет линия края
+	check(markLow > 0, string.format("белый знак ушёл под зелёное на %.2f", -markLow))
 	check(redIn == 0, "красное заходит в безопасный круг в точках: " .. redIn .. " из " .. circles * 72)
 	check(edgeGaps <= 10, "дыр у края красного " .. edgeGaps)
 	print(string.format("обвал: красное за краем до %.2f, дыр у края %d, плиток до %d (в лёгкой графике %d)", redFar, edgeGaps, mostTiles[1], mostTiles[2]))

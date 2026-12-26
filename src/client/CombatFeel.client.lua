@@ -743,6 +743,38 @@ local function carve(tiles, holder, center, radius)
 	end
 end
 
+-- Белая галочка на безопасном круге: его узнают и те, кто плохо различает красный и зелёный (отчёт dot 345).
+-- ilias её ещё не видел: чтобы убрать, поставьте SAFE_MARK = false, больше ничего менять не нужно.
+local SAFE_MARK = true
+local MARK_LINES = { { -0.46, 0.02, -0.14, -0.32 }, { -0.14, -0.32, 0.48, 0.4 } } -- откуда и куда, в долях радиуса
+local function safeMark(center, radius, holder)
+	if not SAFE_MARK then
+		return
+	end
+	-- лежит на земле и повёрнута к камере, поэтому с любой стороны выглядит галочкой
+	local cam = workspace.CurrentCamera
+	local ahead = cam and cam.CFrame.LookVector or Vector3.new(0, 0, -1)
+	ahead = Vector3.new(ahead.X, 0, ahead.Z)
+	ahead = ahead.Magnitude > 0.05 and ahead.Unit or Vector3.new(0, 0, -1)
+	local side = Vector3.new(-ahead.Z, 0, ahead.X)
+	local wide = radius * 0.2
+	for _, m in ipairs(MARK_LINES) do
+		local a = center + (side * m[1] + ahead * m[2]) * radius
+		local b = center + (side * m[3] + ahead * m[4]) * radius
+		local forward = (b - a).Unit
+		local right = Vector3.new(-forward.Z, 0, forward.X)
+		a -= forward * (wide / 2) -- концы заходят друг на друга, угол галочки без щели
+		local length = (b - a).Magnitude
+		local n = math.ceil(length / 1.2) -- короткими кусками, чтобы линия шла по буграм
+		for i = 0, n - 1 do
+			local p = tile(a + forward * (i * length / n) - right * (wide / 2), right, forward, wide, length / n, holder,
+				Color3.fromRGB(245, 255, 248), 0.05)
+			p.Name = "SafeMark"
+			p.CFrame += Vector3.new(0, 0.3, 0) -- поверх зелёных плиток: на буграх те подняты выше
+		end
+	end
+end
+
 -- Плоскую деталь сервера прячем только у себя: её размеры ещё нужны заливке
 local function hideLocal(part)
 	part.LocalTransparencyModifier = 1
@@ -1070,6 +1102,7 @@ local function hazardCircle(part)
 		groundDisc(part.Position, radius, holder, color, part.Transparency, safe)
 		hideLocal(part)
 		if safe then
+			safeMark(part.Position, radius, holder)
 			greens[part] = radius
 			for _, m in ipairs(marks) do
 				if m.tiles and not m.t then
