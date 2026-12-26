@@ -245,6 +245,12 @@ do
 	check(not Geo.onFloor(at(deck + 20)), "высоко над землёй безопасно")
 end
 
+-- Из круга удара о землю успевает выйти и тот, кто стоял в центре: заметил через 0,65 с, задержка 200 мс, шаг 16 (отчёт dot 332)
+do
+	local g = Config.Creeps.Golem
+	check((g.windup - 0.65 - 0.2) * 16 >= g.radius, "от удара голема не уйти: замах " .. g.windup)
+end
+
 -- Кэмпы матереют с ходами и крепче в 2 на 2 (замечание ilias 17.12: поздние кэмпы зачищались слишком быстро)
 do
 	local Brain = require("../src/shared/BotBrain").new(Config, require("../src/shared/HeroLevels"))

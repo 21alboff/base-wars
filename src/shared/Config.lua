@@ -483,7 +483,8 @@ Config.Creeps = {
 		avenge = { speed = 1.35, damage = 1.4, cooldown = 0.7 } },
 	-- poise — замах не сбить ударом. stoneSkin — каменная кожа: урон ×0,5, пока голем не раскрылся после удара о землю.
 	-- throw — кто отходит дальше range (например, увернувшись от удара о землю), в того летит валун: красный круг на земле, через windup удар по кругу.
-	Golem = { name = "Каменный голем", hp = 700, damage = 20, cooldown = 4.5, windup = 1.1, range = 7, speed = 9, weight = 0.9, scale = 1,
+	-- windup 1.6: из любой точки круга радиусом 9 успевает выйти и тот, кто заметил замах через 0,65 с при задержке 200 мс (отчёт dot 332).
+	Golem = { name = "Каменный голем", hp = 700, damage = 20, cooldown = 4.5, windup = 1.6, range = 7, speed = 9, weight = 0.9, scale = 1,
 		behavior = "slam", radius = 9, exposed = 2.5, exposedMult = 2, knock = "medium", poise = true, stoneSkin = 0.5,
 		throw = { range = 8, radius = 4.5, windup = 1.3, damage = 12, cooldown = 6 } },
 	-- Стив, огр-щёголь (решение ilias 25.12.2026, раньше на этом месте был мостовой тролль): приёмы в Shared/OgreRules, их урон — доли damage.

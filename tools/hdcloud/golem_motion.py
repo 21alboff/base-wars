@@ -257,7 +257,7 @@ def death():
 
 
 ACTIONS = {"Idle": idle, "Guard": guard, "Walk": walk, "SlamWindup": slam_windup, "Slam": slam, "Tired": tired, "ThrowWindup": throw_windup, "Throw": throw, "Stun": stun, "Death": death}
-SHARES = {"SlamWindup": 1.1, "ThrowWindup": 1.3}  # с такой длиной замах виден в Blender, игра растягивает его на время сервера
+SHARES = {"SlamWindup": 1.6, "ThrowWindup": 1.3}  # с такой длиной замах виден в Blender, игра растягивает его на время сервера
 
 
 # ---------------------------------------------------------------- сборка файла

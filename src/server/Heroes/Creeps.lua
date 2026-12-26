@@ -1246,7 +1246,7 @@ local function finishAttack(c, now, list)
 			h.Parent = c.model
 			Debris:AddItem(h, spec.exposed)
 			task.delay(0.35, function()
-				if c.hum.Health > 0 then
+				if creeps[c.model] == c and c.hum.Health > 0 then -- лагерь могли сбросить
 					api.broadcastHit(nil, c.model, c.root.Position + Vector3.new(0, 3, 0), 0, "opened")
 				end
 			end)
@@ -1487,6 +1487,7 @@ local function think(c, now, list)
 			CFrame.new(tp.X, gy, tp.Z) * CFrame.Angles(0, 0, math.rad(90)), Enum.PartType.Cylinder, T.windup)
 		c.special = "throw"
 		c.windupUntil = now + T.windup
+		signal(c, "ThrowAt", Vector3.new(tp.X, gy, tp.Z)) -- у каждого броска свой круг: двое могут бросать разом
 		windupSignal(c, "throw", T.windup)
 		c.root.CFrame = CFrame.lookAt(pos, Vector3.new(tp.X, pos.Y, tp.Z))
 		return
