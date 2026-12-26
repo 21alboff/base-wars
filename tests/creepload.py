@@ -29,6 +29,7 @@ local function inst(class, name, props)
 	o.LocalTransparencyModifier = 0
 	o.ClassName, o.Name, o.kids, o.ChildAdded = class, name, {}, signal()
 	function o:IsA(c) return c == class or c == "BasePart" and (class == "Part" or class == "MeshPart") end
+	function o:GetAttribute(n) return self["@" .. n] end
 	function o:GetChildren() return table.clone(self.kids) end
 	function o:GetDescendants() local l = {} for _, k in ipairs(self.kids) do table.insert(l, k) for _, d in ipairs(k:GetDescendants()) do table.insert(l, d) end end return l end
 	function o:FindFirstChild(n) for _, k in ipairs(self.kids) do if k.Name == n then return k end end return nil end
@@ -125,18 +126,26 @@ local tail = m8:add(inst("Part", "Tail", { Transparency = 1 }))
 run(39.5) assert(tail.Transparency == 0, "поздняя деталь осталась прозрачной")
 run(42) seen(m8, false, "обе сетки приехали")
 assert(tail.Transparency == 1 and mesh8.LocalTransparencyModifier == 0 and other.LocalTransparencyModifier == 0, "после загрузки видны не те")
+-- первая сетка уже есть у игрока, вторая ещё не дошла с сервера: модель не готова
+SPEED.n = { time = 1, fails = 0 }
+local m10, hd10 = zver("a")
+hd10["@Meshes"] = 2
+tagged.fire(m10) m10:add(hd10)
+run(NOW + 1) seen(m10, true, "вторую сетку никто не ждёт")
+hd10:add(inst("MeshPart", "Mesh2", { MeshId = "n", Transparency = 0 }))
+run(NOW + 2) seen(m10, false, "вторая сетка приехала, а детали остались")
 -- зверь лопнул, пока сетка качалась: приехавшая сетка его не воскрешает
 SPEED.k = { time = 2, fails = 0 }
 local m9, hd9, mesh9 = zver("k")
 tagged.fire(m9) m9:add(hd9)
-run(43)
+run(NOW + 1)
 for _, d in ipairs(m9:GetDescendants()) do d.LocalTransparencyModifier = 1 end
-run(46) assert(mesh9.LocalTransparencyModifier == 1, "лопнувший зверь появился снова")
+run(50) assert(mesh9.LocalTransparencyModifier == 1, "лопнувший зверь появился снова")
 -- зверь погиб, пока сетка качалась: ожидание не висит вечно
 SPEED.e = { time = 1, fails = 99 }
 local m6, hd6 = zver("e")
 tagged.fire(m6) m6:add(hd6)
-run(47) m6.Parent = nil
+run(52) m6.Parent = nil
 run(300) assert(#queue == 0, "после гибели осталось ожидание")
 print("загрузка моделей существ: все проверки пройдены")
 '''

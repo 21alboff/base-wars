@@ -1083,6 +1083,11 @@ function HDModels.fitExact(name, frame, shape, scale)
 	local size, c = shape.size, shape.center
 	local s = size[2] * scale / math.max(extents(parts, m).Y, 0.05)
 	scaleAndPlace(m, parts, s, frame * CFrame.new(c[1] * scale, (c[2] - size[2] / 2) * scale, c[3] * scale))
+	local meshes = 0
+	for _, p in ipairs(parts) do
+		meshes += p:IsA("MeshPart") and 1 or 0
+	end
+	m:SetAttribute("Meshes", meshes) -- игрок ждёт их все, прежде чем спрятать запасной вид (CreepLoad)
 	return m, parts
 end
 
