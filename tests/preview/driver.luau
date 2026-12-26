@@ -4400,6 +4400,9 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 				check("на платформе подсказки молчат", not g.Goal.Visible and arrows() == 0)
 				tell({ weapon = 10, reached = 13, best = { 30, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 30 } })
 				check("всё пройдено: цели нет", not g.Goal.Visible and arrows() == 0)
+				tell({ weapon = 2, reached = 2, best = { 30 }, outdated = true })
+				check("профиль новее сервера: просим перезайти сразу, дорожки нет", g.Goal.Visible and string.find(g.Goal.Text.Text, "Зайдите в игру заново") ~= nil
+					and arrows() == 0 and not fxs.Goal.Label.Enabled)
 				root.CFrame = was_
 			end
 			if short ~= "g" then
@@ -4815,6 +4818,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			local was = Schema.VERSION
 			Schema.VERSION = 0
 			onPad(1)
+			check("старый сервер: об этом знает и строка цели", last("State").outdated == true)
 			check("старый сервер: просим перезайти", last("State").pad.refused == "outdated" and #last("State").pad.members == 0)
 			Request:__fire(A, "start")
 			step(5)
