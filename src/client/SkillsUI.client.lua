@@ -655,9 +655,13 @@ local function metaOf(slot, sk)
 	end
 	return string.format("%d маны · перезарядка %d с", sk.mana or MANA.cost[slot], Levels.byRank(sk.cooldown, math.max(1, Levels.rank(slot, level()))))
 end
+-- Матч для окон прокачки: пока карта строится (ArenaWait), герой ещё на площади и выбирать рано
+local function fighting()
+	return player:GetAttribute("MatchSide") ~= nil and not player:GetAttribute("ArenaWait")
+end
 local function gather()
 	local out = {}
-	if player:GetAttribute("MatchSide") == nil then
+	if not fighting() then
 		return out
 	end
 	local clsId = className()
@@ -863,7 +867,7 @@ refreshPick = function()
 	refreshLevel()
 	local busy = player:GetAttribute("ArmyChoosing") -- у выбора армии идёт срок: окна прокачки ждут
 	local first = targetOf("Q")
-	if classStep or busy or over or player:GetAttribute("MatchSide") == nil then
+	if classStep or busy or over or not fighting() then
 		opened = nil
 		window.close()
 	elseif first and first.fresh then
@@ -901,7 +905,7 @@ refreshPick = function()
 end
 
 local function pressOrb()
-	if window.frame.Visible or player:GetAttribute("MatchSide") == nil or player:GetAttribute("ArmyChoosing") or player:GetAttribute("ShopOpen") then
+	if window.frame.Visible or not fighting() or player:GetAttribute("ArmyChoosing") or player:GetAttribute("ShopOpen") then
 		return
 	end
 	if pendingCount > 0 and #targets > 0 then
@@ -1512,7 +1516,7 @@ local function refreshAll()
 	refreshClass()
 end
 
-for _, attr in ipairs({ "LobbyPanel", "XP", "HeroLevel", "HeroClass", "MatchSide", "Skill_Q", "Skill_W", "Skill_E", "Cards", "Upgrades", "Stock_Q", "Stock_W", "ClassOpen", "LessonSkill" }) do
+for _, attr in ipairs({ "LobbyPanel", "XP", "HeroLevel", "HeroClass", "MatchSide", "ArenaWait", "Skill_Q", "Skill_W", "Skill_E", "Cards", "Upgrades", "Stock_Q", "Stock_W", "ClassOpen", "LessonSkill" }) do
 	player:GetAttributeChangedSignal(attr):Connect(refreshAll)
 end
 -- сервер ответил на выбор: можно брать следующее
@@ -1525,13 +1529,14 @@ end
 refreshAll()
 -- опыт есть только в матче: в лобби, на своей базе и на Арене шара нет
 local function showLevel()
-	levelFrame.Visible = player:GetAttribute("MatchSide") ~= nil
+	levelFrame.Visible = fighting()
 	if not levelFrame.Visible then
 		reminded, sentAt, again = 0, -math.huge, false
 		setLit(false)
 	end
 end
 player:GetAttributeChangedSignal("MatchSide"):Connect(showLevel)
+player:GetAttributeChangedSignal("ArenaWait"):Connect(showLevel)
 showLevel()
 XpShow.on("bar", refreshLevel)
 XpShow.on("free", refreshPick)

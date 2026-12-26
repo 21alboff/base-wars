@@ -1115,8 +1115,10 @@ local function adviseBehind(m)
 	end
 end
 
-local function tellWait(player)
-	StateEvent:FireClient(player, { notice = "Строится поле боя. Бой скоро начнётся." })
+local function arenaWaitOver(m)
+	for _, p in ipairs(everyone(m)) do
+		p:SetAttribute("ArenaWait", nil)
+	end
 end
 
 local function playMatch(m)
@@ -1198,8 +1200,8 @@ local function playMatch(m)
 		table.insert(m.gatesFell[side], lane) -- скажет gateNews перед отправкой состояния
 		m.dirty = true
 	end
-	-- карта ещё строится (в Studio до 17 с, отчёт dot 330): говорим, чего ждём, и ждём, только пока в матче кто-то есть
-	local tellAt = 0
+	-- карта ещё строится (в Studio до 17 с, отчёт dot 330): ждём, только пока в матче кто-то есть.
+	-- Игроку это говорит метка ArenaWait (плашка в DraftUI)
 	while not worldReady do
 		if worldError then
 			error("мир не построен: " .. worldError)
@@ -1207,14 +1209,9 @@ local function playMatch(m)
 		if m.aborted then
 			return
 		end
-		if os.clock() >= tellAt then -- заметка у клиента живёт 4 с: повторяем, пока ждём
-			tellAt = os.clock() + 3.5
-			for _, p in ipairs(everyone(m)) do
-				tellWait(p)
-			end
-		end
 		task.wait(0.2)
 	end
+	arenaWaitOver(m)
 	m.startedAt = os.clock() -- стройка карты в длительность матча не входит
 	-- Кто остался гулять у замков после прошлого матча, уходит на площадку лобби:
 	-- при смене расы замок перестраивается, и пол под ним на миг исчезает.
@@ -1261,6 +1258,7 @@ local function playMatch(m)
 	Sim.buildBases(m)
 	Sim.startWar(m)
 	m.built = true
+	arenaWaitOver(m) -- и для тех, кто вошёл во время заставки
 	LaneDefense.setup(m, arena, {
 		Config = Config,
 		Sim = Sim,
@@ -1676,6 +1674,7 @@ local function runMatch(teams, botDifficulty, slots)
 		local side = teamSide(m, p)
 		p:SetAttribute("Lesson", m.botDifficulty == "tutorial" or nil) -- до MatchSide: по ней SkillsUI не открывает окно сразу
 		p:SetAttribute("MatchId", m.id) -- остаётся и после матча: по ней клиент узнаёт карточку наград своего последнего боя
+		p:SetAttribute("ArenaWait", not worldReady or nil) -- тоже до MatchSide: пока карта строится, окон боя нет
 		p:SetAttribute("MatchSide", side)
 		-- место на стороне: напарник встаёт рядом, а не в том же месте. В комнате матча место каждого — из
 		-- описания: место недошедшего остаётся за ним (там пока бот), отчёт dot 108
@@ -1711,6 +1710,7 @@ local function runMatch(teams, botDifficulty, slots)
 	for _, p in ipairs(all) do
 		if p.Parent then
 			p:SetAttribute("MatchSide", nil)
+			p:SetAttribute("ArenaWait", nil)
 			p:SetAttribute("MatchSlot", nil)
 			p:SetAttribute("HornOpen", nil)
 			p:SetAttribute("CD_Horn", nil)
@@ -2043,6 +2043,7 @@ local function dropFromMatch(m, player, stillOnline)
 	end
 	if player.Parent then
 		player:SetAttribute("MatchSide", nil)
+		player:SetAttribute("ArenaWait", nil)
 		player:SetAttribute("MatchSlot", nil)
 		player:SetAttribute("HornOpen", nil)
 		player:SetAttribute("CD_Horn", nil)
@@ -2881,13 +2882,12 @@ joinLate = function(m, player, side)
 	table.insert(m.teams[side], player)
 	syncCaptains(m)
 	player:SetAttribute("MatchId", m.id)
+	player:SetAttribute("ArenaWait", not m.built or nil) -- земли у алтаря может ещё не быть: ждёт и встаёт на поле вместе со всеми
 	player:SetAttribute("MatchSide", side)
 	player:SetAttribute("MatchSlot", slot)
 	Heroes.resetGold({ player }, true)
 	if m.built then
 		Heroes.sendToAltar(player)
-	else
-		tellWait(player) -- земли у алтаря может ещё не быть: к алтарю перенесут вместе со всеми на первом ходу
 	end
 	if m.messages then
 		m.messages[side] = player.DisplayName .. " дошёл до матча и сменил бота."

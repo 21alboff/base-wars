@@ -106,6 +106,30 @@ messageText.Font = Enum.Font.Gotham
 messageText.TextSize = 14
 messageText.TextYAlignment = Enum.TextYAlignment.Top
 
+-- Карта ещё строится, а матч уже начат: плашки хода пока нет, меню лобби спрятано (проверка в Studio, e0536b4)
+local buildWait = make("Frame", {
+	Name = "BuildWait",
+	AnchorPoint = Vector2.new(0.5, 0),
+	Size = UDim2.new(1, -24, 0, 44),
+	Position = UDim2.new(0.5, 0, 0, 8),
+	BackgroundColor3 = Color3.fromRGB(25, 25, 35),
+	BackgroundTransparency = 0.2,
+	Visible = false,
+}, gui)
+corner(buildWait)
+make("UISizeConstraint", { MaxSize = Vector2.new(400, 44) }, buildWait)
+Theme.picture(buildWait, "WaitIcon", "hourglass", 28, UDim2.fromOffset(8, 8))
+local buildWaitText = label(buildWait, "Строится поле боя. Бой скоро начнётся.", UDim2.new(1, -50, 1, -8), UDim2.fromOffset(42, 4))
+buildWaitText.TextSize = 16
+buildWaitText.TextWrapped = true
+local function showBuildWait()
+	-- в заставке матча ту же роль играет «Ждём остальных игроков»
+	buildWait.Visible = player:GetAttribute("ArenaWait") == true and workspace:GetAttribute("MatchIntro") == nil
+end
+player:GetAttributeChangedSignal("ArenaWait"):Connect(showBuildWait)
+workspace:GetAttributeChangedSignal("MatchIntro"):Connect(showBuildWait)
+showBuildWait()
+
 -- Иконки у строк плашки (компьютер и планшет): время, башни, сообщение боя
 local HEAD_ICON = 26 -- на столько строки сдвинуты вправо
 local headerIcons = {

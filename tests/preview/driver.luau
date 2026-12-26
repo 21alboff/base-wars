@@ -8607,6 +8607,35 @@ if SCENARIO == "ui" then
 			if shown(skillPick) then
 				bad("окно умений закрывает выбор армии")
 			end
+			-- матч начат, а карта ещё строится: видно, чего ждём, окна способности и шара поверх лобби нет
+			do
+				local plate, orbFrame = find("BattleUI", "BuildWait"), find("SkillsUI", "Level")
+				local hadQ, hadSide = localPlayer:GetAttribute("Skill_Q"), localPlayer:GetAttribute("MatchSide")
+				lobbyState()
+				localPlayer:SetAttribute("Skill_Q", nil)
+				if shown(plate) then
+					bad("надпись про стройку видна в лобби")
+				end
+				localPlayer:SetAttribute("ArenaWait", true)
+				localPlayer:SetAttribute("MatchSide", 1)
+				if not shown(plate) then
+					bad("карта строится, а надписи нет")
+				end
+				inside(plate, "надпись про стройку")
+				textFits(plate:FindFirstChildOfClass("TextLabel"), "надпись про стройку")
+				if shown(skillPick) or shown(orbFrame) then
+					bad("карта строится, а окно способности или шар уровня уже на экране")
+				end
+				for _, name in ipairs({ "Header", "LobbyFriendsButton" }) do
+					apart({ { plate, "надпись про стройку" }, { find("BattleUI", name), name } })
+				end
+				localPlayer:SetAttribute("ArenaWait", nil)
+				if shown(plate) or not shown(orbFrame) or not shown(skillPick) then
+					bad("карта готова, а надпись осталась или окно способности не открылось")
+				end
+				localPlayer:SetAttribute("Skill_Q", hadQ)
+				localPlayer:SetAttribute("MatchSide", hadSide)
+			end
 			-- берсерк отмечен весь ход: словом у номера хода, на телефоне в свёрнутой плашке красным временем
 			do
 				local header = find("BattleUI", "Header")
