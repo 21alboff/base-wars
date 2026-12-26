@@ -576,35 +576,58 @@ local function groundRect(cf, width, length, holder, color, transparency)
 	return out
 end
 
--- inner — заливка не выходит за круг: так рисуем безопасные места, они не должны обещать лишнего
+-- Середина круга из крупных плиток, край из узких полос: крупные торчали углами за границу на несколько стадов
+-- (проверка сборки b6f8a7a). inner — заливка не шире круга: безопасное место не должно обещать лишнего.
 local function groundDisc(center, radius, holder, color, transparency, inner)
 	local lite = LiteMode.isOn()
 	local rows = math.clamp(math.ceil(radius * 2 / (lite and 5 or 3)), 3, lite and 5 or 9)
-	if inner then
-		rows = lite and 6 or 9
-	end
 	local l = radius * 2 / rows
-	local step = inner and math.max(l, 2) or l
+	local thin = math.ceil(l / (lite and 1 or 0.75)) -- на сколько полос делим ряд у края
 	local right, forward = Vector3.new(1, 0, 0), Vector3.new(0, 0, 1)
 	local out = {}
-	for j = 0, rows - 1 do
-		local z = -radius + l * (j + 0.5)
-		local reach = inner and math.min(math.abs(z) + l / 2, radius - l * 0.15) or z -- по внешнему краю ряда; крайний короткий, но есть
-		local half = math.sqrt(radius * radius - reach * reach)
-		-- режем ряд по общей сетке: у соседних рядов углы совпадают, и высоту на них узнаём один раз
-		local cuts = { -half }
+	-- полоса от x0 до x1 шириной h; режем по общей сетке: у соседних рядов углы совпадают, и высоту узнаём один раз
+	local function strip(x0, x1, z, h)
+		local cuts = { x0 }
 		for k = -rows, rows do
-			local x = (k + 0.5) * step
-			if math.abs(x) < half - step * 0.35 then
+			local x = (k + 0.5) * l
+			if x > x0 + l * 0.2 and x < x1 - l * 0.2 then
 				table.insert(cuts, x)
 			end
 		end
-		table.insert(cuts, half)
+		table.insert(cuts, x1)
 		for i = 1, #cuts - 1 do
 			local x, w = cuts[i], cuts[i + 1] - cuts[i]
-			local from = center + Vector3.new(x, 0, z - l / 2)
-			local p = tile(from, right, forward, w, l, holder, color, transparency)
-			table.insert(out, { part = p, at = math.min(1, math.sqrt((x + w / 2) ^ 2 + z * z) / radius), from = from, w = w, l = l })
+			local from = center + Vector3.new(x, 0, z)
+			local p = tile(from, right, forward, w, h, holder, color, transparency)
+			local mx, mz = x + w / 2, z + h / 2
+			table.insert(out, { part = p, at = math.min(1, math.sqrt(mx * mx + mz * mz) / radius), from = from, w = w, l = h })
+		end
+	end
+	local function halfAt(z)
+		return math.sqrt(math.max(0, radius * radius - z * z))
+	end
+	for j = 0, rows - 1 do
+		local z = -radius + l * j
+		local core = halfAt(math.max(math.abs(z), math.abs(z + l))) -- прямоугольник ряда, целиком лежащий в круге
+		if core < 0.5 then
+			core = 0
+		else
+			strip(-core, core, z, l)
+		end
+		local h = l / thin
+		for i = 0, thin - 1 do
+			local z0 = z + i * h
+			local reach = math.abs(z0 + h / 2)
+			if inner then
+				reach = math.min(reach + h / 2, radius - h * 0.15) -- по внешнему краю; крайняя полоса короткая, но есть
+			end
+			local half = halfAt(reach)
+			if core == 0 then
+				strip(-half, half, z0, h)
+			elseif half - core > 0.05 then
+				strip(-half, -core, z0, h)
+				strip(core, half, z0, h)
+			end
 		end
 	end
 	return out
@@ -614,7 +637,7 @@ end
 -- Иначе зелёное лежит под красным: крупная плитка на бугре поднята выше мелкой.
 local function carve(tiles, holder, center, radius)
 	local right, forward = Vector3.new(1, 0, 0), Vector3.new(0, 0, 1)
-	local cell = LiteMode.isOn() and 2.5 or 1.2
+	local cell = LiteMode.isOn() and 1.5 or 1.2
 	for i = #tiles, 1, -1 do
 		local g = tiles[i]
 		local dx = center.X - math.clamp(center.X, g.from.X, g.from.X + g.w)
