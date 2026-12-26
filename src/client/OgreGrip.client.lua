@@ -13,6 +13,7 @@ local UiFit = require(script.Parent:WaitForChild("UiFit"))
 local player = Players.LocalPlayer
 
 local GOLD, PURPLE = Color3.fromRGB(255, 200, 80), Color3.fromRGB(84, 30, 92)
+local PRESSED = Color3.fromRGB(170, 70, 180)
 
 local function make(className, props, parent)
 	local inst = Instance.new(className)
@@ -61,7 +62,8 @@ local function divide(parts)
 	end
 end
 
-local need, sent, bump = nil, 0, 0
+-- counted — сколько нажатий засчитал сервер: полоса показывает только их. На само нажатие кнопка отвечает сразу, дрожью и вспышкой
+local need, counted, bump, gain = nil, 0, 0, 0
 
 local function refresh()
 	local now = player:GetAttribute("Held")
@@ -71,12 +73,16 @@ local function refresh()
 	need = now
 	gui.Enabled = need ~= nil
 	if not need then
-		sent = 0
+		counted, bump, gain = 0, 0, 0
 		return
 	end
-	sent = math.max(sent, player:GetAttribute("HeldTaps") or 0)
+	local taps = player:GetAttribute("HeldTaps") or 0
+	if taps > counted then
+		gain = 1
+	end
+	counted = taps
 	hint.Text = UiFit.isTouch() and "Часто нажимайте на экран" or "Часто нажимайте мышь или пробел"
-	fill.Size = UDim2.fromScale(math.clamp(sent / need, 0, 1), 1)
+	fill.Size = UDim2.fromScale(math.clamp(counted / need, 0, 1), 1)
 end
 player:GetAttributeChangedSignal("Held"):Connect(refresh)
 player:GetAttributeChangedSignal("HeldTaps"):Connect(refresh)
@@ -87,15 +93,17 @@ UserInputService.InputBegan:Connect(function(input)
 	local kind = input.UserInputType
 	if need and (kind == Enum.UserInputType.Touch or kind == Enum.UserInputType.MouseButton1 or KEYS[input.KeyCode]) then
 		ActionEvent:FireServer("breakFree")
-		sent = math.min(sent + 1, need) -- полоска отвечает сразу, не дожидаясь сервера
 		bump = 1
-		refresh()
 	end
 end)
 
 RunService.RenderStepped:Connect(function(dt)
 	if need then
 		bump = math.max(0, bump - dt * 7)
+		gain = math.max(0, gain - dt * 5)
+		plate.BackgroundColor3 = PURPLE:Lerp(PRESSED, bump)
+		plate.Rotation = 3 * bump * math.sin(os.clock() * 60)
+		fill.BackgroundColor3 = GOLD:Lerp(Color3.new(1, 1, 1), gain) -- засчитано: полоса вспыхнула и выросла
 		scale.Scale = 1 + 0.05 * math.sin(os.clock() * 9) + 0.12 * bump
 	end
 end)
