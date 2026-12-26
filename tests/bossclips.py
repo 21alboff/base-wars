@@ -17,7 +17,7 @@ local function __req(n) if __C[n] == nil then __C[n] = __M[n]() end return __C[n
 local __folder = { FindFirstChild = function(_, n) return DATA[n] end, WaitForChild = function(_, n) return DATA[n] end }
 local script = { Parent = { WaitForChild = function() return __folder end } }
 local function require(x) return x end"""]
-src += ["__M.%s = function()\n%s\nend" % (n, fix(read("src/client/%s.lua" % n))) for n in ("BossClips", "BossStyles", "BossPuppet")]
+src += ["__M.%s = function()\n%s\nend" % (n, fix(read("src/client/%s.lua" % n))) for n in ("BossClips", "BossStyles", "BossPuppet", "BossFeet")]
 robot = read("src/client/RobotFx.lua").replace('local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")', "")
 src += ["__M.RobotRules = function()\n%s\nend" % read("src/shared/RobotRules.lua"),
         "__M.RobotFx = function()\n%s\nend" % fix(re.sub(r'require\(Shared:WaitForChild\("(\w+)"\)\)', r'__req("\1")', robot))]

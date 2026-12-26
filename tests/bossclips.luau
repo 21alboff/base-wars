@@ -209,6 +209,29 @@ do
 	local before = BONES.Saw[1].Transform
 	run(0.1)
 	check((before.UpVector - BONES.Saw[1].Transform.UpVector).Magnitude > 0.2, "пила стоит")
+	do -- идёт за героем по кругу: опорная ступня стоит на песке
+		local home, rest, prev = root.CFrame, Clips.rest("robot"), {}
+		local sum, n = 0, 0
+		for i = 1, 240 do
+			root.CFrame = root.CFrame * CFrame.Angles(0, 9.5 / 10 / 60, 0) * CFrame.new(0, 0, -9.5 / 60)
+			run(1 / 60)
+			local look = root.CFrame.LookVector
+			local yaw = math.atan2(-look.X, -look.Z) -- на ходу тело повёрнуто как корень
+			for _, bone in ipairs({ "FootR", "FootL" }) do
+				local r = rest[bone]
+				local p = (CFrame.new(root.Position.X, 0, root.Position.Z) * CFrame.Angles(0, yaw, 0) * CFrame.new(r[2], 0, r[4]) * BONES[bone][1].Transform).Position
+				if i > 60 and p.Y < 0.001 and prev[bone] and prev[bone].Y < 0.001 then
+					sum += (p - prev[bone]).Magnitude * 60
+					n += 1
+				end
+				prev[bone] = p
+			end
+		end
+		print(string.format("робот в бою идёт по кругу: занос ступни %.2f студа в секунду, кадров %d", sum / n, n))
+		check(n > 100 and sum / n < 0.6, "ступни робота скользят в бою")
+		root.CFrame = home
+		run(1)
+	end
 	for move, m in pairs(style.moves) do
 		model:SetAttribute("Move", move)
 		model:SetAttribute("WindupLen", 1)
@@ -644,4 +667,43 @@ for _, q in ipairs(DUMP) do
 		print("@", q[1], q[2], name, p.X, p.Y, p.Z, l.X, l.Y, l.Z)
 	end
 end
+-- Ступни робота на песке: прямо и по кругу. Возвращает средний занос опорной ступни, стадов в секунду
+do
+	local Feet, style = require("BossFeet"), require("BossStyles").robot
+	local rest, len, DT = Clips.rest("robot"), Clips.length("robot", "Walk"), 1 / 60
+	local function slip(speed, radius, plant)
+		local actor, state = Clips.actor("robot", {}), {}
+		local at, phase, last = CFrame.identity, 0, {}
+		local sum, n, most = 0, 0, 0
+		for i = 1, 600 do
+			at = at * CFrame.Angles(0, speed / radius * DT, 0) * CFrame.new(0, 0, -speed * DT)
+			phase = (phase + DT * speed / style.pace / len) % 1
+			actor:play(1, "Walk", phase * len, 0.2)
+			actor:step(DT, plant and function(pose)
+				Feet.plant(state, style.feet, rest, pose, at, phase)
+			end)
+			for bone, from in pairs(style.feet) do
+				local r, u = rest[bone], (phase - from) % 1
+				local p = (at * CFrame.new(r[2], 0, r[4]) * actor.now[bone]).Position
+				local q = last[bone]
+				if i > 60 and q and u < 0.5 and q[2] < u then
+					sum += (Vector3.new(p.X, 0, p.Z) - Vector3.new(q[1].X, 0, q[1].Z)).Magnitude / DT
+					n += 1
+				end
+				if state[bone] then
+					most = math.max(most, state[bone].off.Magnitude)
+				end
+				assert(p.X == p.X and p.Y > -0.3, "ступня пропала или ушла в песок")
+				last[bone] = { p, u }
+			end
+		end
+		return sum / n, most
+	end
+	for _, r in ipairs({ 1e6, 20, 10, 6 }) do
+		local was, now = slip(9.5, r, false), { slip(9.5, r, true) }
+		print(string.format("ступни робота, радиус %g: занос %.2f, с опорой %.2f, отставание до %.2f", r, was, now[1], now[2]))
+		assert(now[1] < 0.3, "ступни робота скользят")
+	end
+end
+
 print("клипы боссов: всё верно")

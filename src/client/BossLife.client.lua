@@ -9,6 +9,7 @@ local RunService = game:GetService("RunService")
 
 local Bosses = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("TrialBosses"))
 local Clips = require(script.Parent:WaitForChild("BossClips"))
+local Feet = require(script.Parent:WaitForChild("BossFeet"))
 local Styles = require(script.Parent:WaitForChild("BossStyles"))
 local Punch = require(script.Parent:WaitForChild("HitPunch"))
 local Creep = require(script.Parent:WaitForChild("CreepShow"))
@@ -45,6 +46,12 @@ local function ready(st)
 	st.actor = Clips.actor(st.look, bones)
 	st.last, st.speed, st.walk = root.Position, 0, 0
 	st.colors = st.style.colors
+	if st.style.feet then
+		local feet, rest = {}, Clips.rest(st.look)
+		st.fix = function(pose)
+			Feet.plant(feet, st.style.feet, rest, pose, st.view, st.phase)
+		end
+	end
 	return true
 end
 
@@ -153,7 +160,10 @@ local function step(dt)
 		if st.style.also then
 			st.style.also(st, srv, dt)
 		end
-		st.actor:step(dt)
+		if st.style.feet then
+			st.view, st.phase = view, name == st.style.walk and t / Clips.length(st.look, name) % 1 or nil
+		end
+		st.actor:step(dt, st.fix)
 		if st.style.after then
 			st.style.after(st, srv, dt)
 		end
