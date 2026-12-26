@@ -7,6 +7,7 @@
 local Kit = require(script.Parent.Kit)
 local ViewBlock = require(script.Parent.ViewBlock)
 local HDModels = require(script.Parent.HDModels)
+local TreeTrunks = require(script.Parent.Parent.TreeTrunks)
 local Castle = require(script.Parent.Castle)
 local GrassRules = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("GrassRules")) -- центры кэмпов
 local C, Mat = Kit.C, Kit.Mat
@@ -432,11 +433,12 @@ end
 
 -- Святилище у средней дороги
 local function shrine(k)
+	TreeTrunks.ghost(k.box(3, 4.8, 2.6, 0, 2.4, 0.1, C.stone, Mat.Stone))
 	if HDModels.prop(k, "Shrine", nil) then
 		return
 	end
-	Kit.solid(k.box(3.4, 1.0, 3.0, 0, 0.5, 0, C.stoneDark, Mat.Stone))
-	Kit.solid(k.box(2.4, 3.6, 2.0, 0, 2.8, 0.2, C.stone, Mat.Stone))
+	k.box(3.4, 1.0, 3.0, 0, 0.5, 0, C.stoneDark, Mat.Stone)
+	k.box(2.4, 3.6, 2.0, 0, 2.8, 0.2, C.stone, Mat.Stone)
 	k.box(1.4, 1.8, 0.6, 0, 3.1, -0.75, C.dark, Mat.Slate) -- ниша
 	local candle = Kit.noShadow(k.tube(0.25, 0.7, 0, 2.7, -0.8, C.white, Mat.Smooth))
 	Castle.flame(k, 0, 3.2, -0.8, 0.28)
@@ -458,10 +460,11 @@ local function roadside(parent, Geo, Config, rng)
 		if p.kind == "milestone" then
 			local e = p.z > Geo.laneZ(p.lane, p.x) and 1 or -1
 			local k = Kit.seat(frame.sub(0, 0, 0, 0, rng:NextNumber(-12, 12), 0), 0.8).sub(0, -0.3, 0)
+			TreeTrunks.ghost(k.box(1.4, 2.8, 0.9, 0, 1.4, 0, C.stone, Mat.Stone))
 			if HDModels.prop(k, "Milestone", rng) then
 				continue
 			end
-			Kit.solid(k.box(1.5, 2.6, 0.9, 0, 1.3, 0, C.stoneLight, Mat.Stone, rng:NextNumber(-4, 4), 0, rng:NextNumber(-4, 4)))
+			k.box(1.5, 2.6, 0.9, 0, 1.3, 0, C.stoneLight, Mat.Stone, rng:NextNumber(-4, 4), 0, rng:NextNumber(-4, 4))
 			Kit.noShadow(k.tube(1.5, 0.9, 0, 2.6, 0, C.stoneLight, Mat.Stone, 90, 0, 0))
 			Kit.noShadow(k.box(0.8, 0.5, 0.1, 0, 1.9, -e * 0.48, C.stoneDark, Mat.Slate))
 		elseif p.kind == "shrine" then

@@ -4,6 +4,7 @@
 
 local Kit = require(script.Parent.Kit)
 local HDModels = require(script.Parent.HDModels)
+local TreeTrunks = require(script.Parent.Parent.TreeTrunks)
 local Castle = require(script.Parent.Castle)
 local C, Mat = Kit.C, Kit.Mat
 
@@ -97,6 +98,7 @@ end
 -- Фонарный столб: тёсаный брус на каменном основании, кованый кронштейн с завитком,
 -- фонарь на цепи висит над дорогой (в сторону -Z)
 local function lampPost(k)
+	TreeTrunks.ghost(k.box(0.7, 9.5, 0.7, 0, 4.75, 0, C.woodDark, Mat.Wood))
 	-- у HD-модели столб стоит в 1,22 от середины габарита, а фонарь висит с другого края: ставим столбом в точку k
 	if HDModels.prop(k.sub(1.22, 0, 0, 0, 0, 0), "LampPost", nil) then
 		-- у HD-фонаря свой огонёк в текстуре, свет даёт невидимый шар на месте фонаря
@@ -115,7 +117,7 @@ local function lampPost(k)
 	k.box(1.3, 0.5, 1.3, 0, 0.75, 0, C.stone, Mat.Stone)
 	Kit.noShadow(k.ball(1.0, 0.9, 0.15, 0.7, C.stoneDark, Mat.Slate))
 	-- столб с железными обручами и навершием
-	Kit.solid(k.box(0.55, 8.6, 0.55, 0, 5.2, 0, C.woodDark, Mat.Wood))
+	k.box(0.55, 8.6, 0.55, 0, 5.2, 0, C.woodDark, Mat.Wood)
 	Kit.noShadow(k.box(0.66, 0.22, 0.66, 0, 1.3, 0, C.iron, Mat.Metal))
 	Kit.noShadow(k.box(0.66, 0.22, 0.66, 0, 8.3, 0, C.iron, Mat.Metal))
 	Kit.noShadow(k.box(0.8, 0.2, 0.8, 0, 9.55, 0, C.woodDark, Mat.Wood))
@@ -156,10 +158,11 @@ local function lampPost(k)
 end
 
 local function signpost(k, names)
+	TreeTrunks.ghost(k.box(0.6, 7, 0.6, 0, 3.5, 0, C.woodDark, Mat.Wood))
 	if HDModels.prop(k, "Signpost", nil) then
 		return
 	end
-	Kit.solid(k.tube(0.5, 7, 0, 3.5, 0, C.woodDark, Mat.Wood))
+	k.tube(0.5, 7, 0, 3.5, 0, C.woodDark, Mat.Wood)
 	for i, _ in ipairs(names) do
 		local y = 6.4 - (i - 1) * 1.1
 		local yaw = (i - 2) * 28

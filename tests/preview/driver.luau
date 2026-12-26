@@ -762,6 +762,36 @@ if SCENARIO == "world" or SCENARIO == "landmarks" then
 		os, task.wait, Kit.new = realOs, wait, new
 		Visuals.setRaces(was[1], was[2])
 	end
+	-- преграды у дорог и в лесу одни и те же, простая стоит модель или подробная (отчёт dot 339): видимое не твёрдое
+	do
+		local function check(what, build)
+			local solids = {}
+			for i, detailed in ipairs({ false, true }) do
+				local HD, holder = require("HDModels"), Instance.new("Folder")
+				local prop = HD.prop
+				HD.prop = function()
+					return detailed
+				end
+				build(holder)
+				HD.prop = prop
+				local n = {}
+				for _, p in ipairs(holder:GetDescendants()) do
+					if p:IsA("BasePart") and p.CanCollide then
+						assert(p.Transparency == 1 and p.CollisionGroup == "TreeTrunks", what .. ": твёрдая видимая деталь")
+						table.insert(n, string.format("%.1f %.1f %.1f", p.Size.X, p.Size.Y, p.Size.Z))
+					end
+				end
+				solids[i] = table.concat(n, "; ")
+			end
+			assert(solids[1] == solids[2], what .. ": у простой и подробной модели разные преграды: " .. solids[1] .. " / " .. solids[2])
+		end
+		local Nature, Kit = require("Nature"), require("Kit")
+		for _, what in ipairs({ "oak", "pine", "birch", "deadTree", "rocks", "log", "stump" }) do
+			check(what, function(holder)
+				Nature[what](Kit.new(holder, CFrame.new(0, 0, 0), 1, nil), Random.new(5), what == "rocks")
+			end)
+		end
+	end
 	-- фонари, знамёна и указатели: не в кроне и не внутри чужих вещей (Studio, b9335ef)
 	do
 		local posts = Visuals.Geo.roadSigns()

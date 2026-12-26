@@ -65,6 +65,40 @@ for side = 1, 2 do
 		end
 	end
 end
+-- Толчки героя в проёме: точка боя не уходит за косяк, а герой находит бойца там, где его видно (отчёт dot 337)
+local pushed, found = 0, 0
+for side = 1, 2 do
+	for lane = 1, 3 do
+		for look = 1, 3 do
+			local m = Sim.newMatch()
+			Sim.buildBases(m)
+			Sim.startWar(m)
+			m.units = {}
+			m.gateOpen[3 - side][lane] = true
+			Sim.spawnWave(m, side, { { lane = lane, class = "Cavalry", rank = 3, look = look } }, 1, 99, 1)
+			local u = m.units[1]
+			local f = side == 1 and 1 or -1
+			local phi = math.rad((lane - 2) * 60)
+			local nx, nz = -f * math.cos(phi), math.sin(phi)
+			for _, way in ipairs({ -1, 1 }) do
+				u.x, u.z, u.throughGate = f * Map.GateX[lane], Map.GateZ[lane], true
+				for _ = 1, 6 do
+					Sim.pushUnits(m, side, u.x, u.z, 1, -nz * way, nx * way, 4)
+					local dx, dz = u.x - f * Map.GateX[lane], u.z - Map.GateZ[lane]
+					local t = math.abs(dz * nx - dx * nz)
+					pushed = math.max(pushed, t)
+					check(t <= Map.GateWidth / 2, string.format("линия %d: толчок вынес бойца на %.1f от середины проёма", lane, t))
+					local vx, vz = Sim.viewPoint(u)
+					local near = Sim.unitsNear(m, side, vx, vz, 0, true)
+					check(#near == 1, "герой не нашёл бойца там, где его видно")
+					found += #near
+				end
+			end
+		end
+	end
+end
+check(pushed > 1 and found > 0, "толчок в проёме не сдвинул никого")
+
 check(passed > 500, "в проёме почти никого не было: " .. passed)
 if failed == 0 then
 	print(string.format("ворота: всё в порядке, точек в проёме %d, лишний шаг не больше %.2f", passed, worst))

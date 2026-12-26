@@ -22,6 +22,15 @@ function TreeTrunks.trunk(part)
 	return part
 end
 
+-- Невидимая преграда на месте столба или камня. Одна и та же, простая стоит модель или подробная: иначе на сервере, куда
+-- модели опоздали, камень твёрдый, а на соседнем сквозь него проходят (отчёт dot 339)
+function TreeTrunks.ghost(part)
+	part.Transparency = 1
+	part.CastShadow = false
+	part.CanCollide, part.CanQuery = true, true
+	return TreeTrunks.trunk(part)
+end
+
 -- Модель ходит сквозь стволы. Звать, когда все её детали уже на месте
 function TreeTrunks.walker(model)
 	for _, d in ipairs(model:GetDescendants()) do

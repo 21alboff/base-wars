@@ -2564,7 +2564,7 @@ Heroes.setSoldiers({
 		local m = currentMatch
 		local list = {}
 		if m and m.units and m.phase ~= "ended" then
-			for _, u in ipairs(Sim.unitsNear(m, side, pos.X, pos.Z, radius)) do
+			for _, u in ipairs(Sim.unitsNear(m, side, pos.X, pos.Z, radius, true)) do
 				if u.model and u.part then
 					table.insert(list, u.model)
 				end
@@ -2576,8 +2576,10 @@ Heroes.setSoldiers({
 		local e = unitByModel[model]
 		if e and e.hp > 0 and e.part then
 			-- позиция бойца в бою, а не его серверной модели: модель двигает клиент, на сервере она стоит у ворот
-			-- (отчёт dot 26: меч и умения проверяли дальность и стену до места спавна)
-			local pos = Vector3.new(e.x, Ground.y(e.x, e.z) + 2, e.z)
+			-- (отчёт dot 26: меч и умения проверяли дальность и стену до места спавна). Именно там, где его видит игрок:
+			-- в проёме ворот гигант нарисован по центру, и удар по видимому обязан попасть (отчёт dot 337)
+			local x, z = Sim.viewPoint(e)
+			local pos = Vector3.new(x, Ground.y(x, z) + 2, z)
 			local look = Vector3.new(e.fx or 1, 0, e.fz or 0)
 			if look.Magnitude < 0.01 then
 				look = Vector3.xAxis

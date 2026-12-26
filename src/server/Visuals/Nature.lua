@@ -53,10 +53,7 @@ end
 -- Невидимый ствол внутри HD-дерева: сами модели без столкновений, и сквозь них проходили и стреляли.
 -- d, len — толщина и высота ствола; низ уходит в землю на глубину d: на склоне под ним нет щели
 local function hardTrunk(k, d, len)
-	local p = Kit.solid(k.tube(d, len + d, 0, (len - d) / 2, 0, C.bark, Mat.Wood))
-	p.Transparency = 1
-	p.CastShadow = false
-	TreeTrunks.trunk(p)
+	TreeTrunks.ghost(k.tube(d, len + d, 0, (len - d) / 2, 0, C.bark, Mat.Wood))
 end
 
 -- Дуб (в файле места с шаблонами — олива): толстый ствол с корнями, ветви и пышная крона из многих шаров
@@ -65,8 +62,8 @@ function Nature.oak(k, rng, far)
 		hardTrunk(k, 3.2, 8)
 		return
 	end
-	local trunk = Kit.solid(k.tube(2.3, 7.5, 0, 3.6, 0, C.bark, Mat.Wood))
-	TreeTrunks.trunk(trunk)
+	hardTrunk(k, 3.2, 8)
+	k.tube(2.3, 7.5, 0, 3.6, 0, C.bark, Mat.Wood)
 	k.tube(1.7, 5, 0.3, 9.4, 0.2, C.bark, Mat.Wood, 4, 0, -5)
 	for i = 0, 3 do
 		local a = i * 90 + rng:NextNumber(-20, 20)
@@ -93,8 +90,8 @@ function Nature.pine(k, rng, far)
 		hardTrunk(k, 1.5, 11)
 		return
 	end
-	local trunk = Kit.solid(k.tube(1.5, 9, 0, 4.5, 0, C.barkDark, Mat.Wood))
-	TreeTrunks.trunk(trunk)
+	hardTrunk(k, 1.5, 11)
+	k.tube(1.5, 9, 0, 4.5, 0, C.barkDark, Mat.Wood)
 	local leaf = pick(PINE_LEAVES, rng)
 	local y, d = 5.5, 10.5
 	for i = 1, 8 do
@@ -115,8 +112,8 @@ function Nature.birch(k, rng, far)
 		hardTrunk(k, 2, 13)
 		return
 	end
-	local trunk = Kit.solid(k.tube(0.95, 13, 0, 6.5, 0, C.birch, Mat.Wood))
-	TreeTrunks.trunk(trunk)
+	hardTrunk(k, 2, 13)
+	k.tube(0.95, 13, 0, 6.5, 0, C.birch, Mat.Wood)
 	for _ = 1, 5 do
 		Kit.noShadow(k.tube(1.0, rng:NextNumber(0.15, 0.4), 0, rng:NextNumber(1, 11), 0, C.dark, Mat.Wood))
 	end
@@ -135,7 +132,8 @@ function Nature.deadTree(k, rng)
 		return
 	end
 	local grey = rgb(96, 86, 76)
-	TreeTrunks.trunk(Kit.solid(k.tube(1.6, 8, 0, 4, 0, grey, Mat.Wood)))
+	hardTrunk(k, 1.6, 8)
+	k.tube(1.6, 8, 0, 4, 0, grey, Mat.Wood)
 	k.tube(1.0, 4, 0.5, 9.5, 0, grey, Mat.Wood, 0, 0, -14)
 	for i = 0, 3 do
 		local b = k.sub(0, rng:NextNumber(5, 9), 0, 0, i * 90 + rng:NextNumber(-30, 30), 0)
@@ -160,7 +158,7 @@ function Nature.bush(k, rng, far)
 	end
 end
 
--- Группа валунов, наполовину ушедших в землю; на некоторых мох
+-- Группа валунов, наполовину ушедших в землю; на некоторых мох. Не твёрдые, как и подробные: форма у тех другая
 function Nature.rocks(k, rng, big)
 	if HDModels.prop(k, "Rocks", rng, big and { 12, 6, 12 } or nil) then
 		return
@@ -171,15 +169,11 @@ function Nature.rocks(k, rng, big)
 		local x, z = rng:NextNumber(-s, s) * 0.7, rng:NextNumber(-s, s) * 0.7
 		local color = pick(ROCKS, rng)
 		local material = rng:NextNumber() < 0.5 and Mat.Slate or Mat.Rock
-		local rock
 		if rng:NextNumber() < 0.35 then
-			rock = k.ball(s, x, s * 0.15, z, color, material)
+			k.ball(s, x, s * 0.15, z, color, material)
 		else
-			rock = k.box(s, s * rng:NextNumber(0.6, 0.9), s * rng:NextNumber(0.7, 1.1), x, s * 0.2, z, color, material,
+			k.box(s, s * rng:NextNumber(0.6, 0.9), s * rng:NextNumber(0.7, 1.1), x, s * 0.2, z, color, material,
 				rng:NextNumber(-18, 18), rng:NextNumber(0, 180), rng:NextNumber(-18, 18))
-		end
-		if s > 3 then
-			Kit.solid(rock)
 		end
 		if rng:NextNumber() < 0.3 and s > 2 then
 			Kit.noShadow(k.box(s * 0.7, 0.25, s * 0.6, x, s * 0.58, z, C.moss, Mat.Grass, rng:NextNumber(-8, 8), rng:NextNumber(0, 180), 0))
@@ -225,7 +219,7 @@ function Nature.log(k, rng)
 		return
 	end
 	local len = rng:NextNumber(6, 10)
-	Kit.solid(k.tube(1.5, len, 0, 0.6, 0, C.bark, Mat.Wood, 90, 0, 0))
+	k.tube(1.5, len, 0, 0.6, 0, C.bark, Mat.Wood, 90, 0, 0)
 	Kit.noShadow(k.tube(1.3, 0.1, 0, 0.6, -len / 2 - 0.03, C.woodLight, Mat.Wood, 90, 0, 0))
 	Kit.noShadow(k.tube(1.3, 0.1, 0, 0.6, len / 2 + 0.03, C.woodLight, Mat.Wood, 90, 0, 0))
 	Kit.noShadow(k.box(1.0, 0.2, len * 0.5, 0, 1.32, 0, C.moss, Mat.Grass))
@@ -236,7 +230,7 @@ function Nature.stump(k, rng)
 	if HDModels.prop(k, "Stump", rng) then
 		return
 	end
-	Kit.solid(k.tube(2.0, 1.4, 0, 0.7, 0, C.bark, Mat.Wood))
+	k.tube(2.0, 1.4, 0, 0.7, 0, C.bark, Mat.Wood)
 	Kit.noShadow(k.tube(1.75, 0.1, 0, 1.43, 0, C.woodLight, Mat.Wood))
 	for i = 0, 2 do
 		local r = k.sub(0, 0, 0, 0, i * 120 + rng:NextNumber(-20, 20), 0)

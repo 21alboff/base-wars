@@ -89,19 +89,22 @@ function BattleSim.new(Config)
 	-- сквозь стену (отчёт dot 325). Поэтому в проёме показываем его ближе к середине: гиганта точно по центру, он шире
 	-- проёма. От стены в 14 стадов к 5 сдвиг плавно нарастает. На сам бой не влияет
 	local GIANT_HALF = 6.2
+	-- Точка (x, z) в осях ворот, через которые идёт боец: t — вдоль стены от середины проёма, n — от стены, и сама нормаль
+	local function atGate(u, x, z)
+		local side = 3 - u.side
+		local phi = math.rad((u.lane - 2) * 60)
+		local nx, nz = fwd(side) * math.cos(phi), math.sin(phi)
+		local dx, dz = x + fwd(side) * Map.GateX[u.lane], z - Map.GateZ[u.lane]
+		return dz * nx - dx * nz, math.abs(dx * nx + dz * nz), nx, nz
+	end
 	function Sim.viewPoint(u)
 		if not u.throughGate then
 			return u.x, u.z
 		end
-		local side = 3 - u.side
-		local phi = math.rad((u.lane - 2) * 60)
-		local nx, nz = fwd(side) * math.cos(phi), math.sin(phi)
-		local dx, dz = u.x + fwd(side) * Map.GateX[u.lane], u.z - Map.GateZ[u.lane]
-		local n = math.abs(dx * nx + dz * nz)
+		local t, n, nx, nz = atGate(u, u.x, u.z)
 		if n >= 14 then
 			return u.x, u.z
 		end
-		local t = dz * nx - dx * nz -- вдоль стены от середины проёма
 		local half = (u.class == "Cavalry" and u.look == 3) and GIANT_HALF or u.size[1] / 2 + 0.5
 		local limit = math.max(0, Map.GateWidth / 2 - half) + math.max(0, n - 5) / 9 * 12
 		local shift = math.clamp(t, -limit, limit) - t
@@ -936,11 +939,16 @@ function BattleSim.new(Config)
 	end
 
 	-- Живые солдаты стороны side в круге (по полю боя, высота не важна)
-	function Sim.unitsNear(m, side, x, z, radius)
+	-- seen — мерить до места, где бойца видно (удары героя), а не до точки боя
+	function Sim.unitsNear(m, side, x, z, radius, seen)
 		local list = {}
 		for _, u in ipairs(m.units) do
 			if u.side == side and u.hp > 0 then
-				local dx, dz = u.x - x, u.z - z
+				local ux, uz = u.x, u.z
+				if seen then
+					ux, uz = Sim.viewPoint(u)
+				end
+				local dx, dz = ux - x, uz - z
 				if math.sqrt(dx * dx + dz * dz) <= radius + u.size[1] * 0.5 then
 					table.insert(list, u)
 				end
@@ -958,6 +966,15 @@ function BattleSim.new(Config)
 		for _, u in ipairs(Sim.unitsNear(m, side, x, z, radius)) do
 			-- толчок упирается в стену: если по пути закрытая стена, боец остаётся на своей стороне
 			local nx, nz = u.x + dirX / len * dist, u.z + dirZ / len * dist
+			if u.throughGate then -- в проёме толчок не вбивает бойца в косяк: вбок не дальше края проёма (отчёт dot 337)
+				local t, n, ax, az = atGate(u, nx, nz)
+				if n < 14 then
+					local was = math.abs((atGate(u, u.x, u.z)))
+					local limit = math.max(was, Map.GateWidth / 2 - u.size[1] / 2 + math.max(0, n - 5) / 9 * 12)
+					local shift = math.clamp(t, -limit, limit) - t
+					nx, nz = nx - az * shift, nz + ax * shift
+				end
+			end
 			if not Sim.walled(m, u.lane, u.x, u.z, nx, nz) then
 				u.x, u.z = nx, nz
 				Sim.clampToBridge(u) -- толчок не выносит за край моста даже на один шаг
