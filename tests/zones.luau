@@ -358,6 +358,99 @@ step(0.3)
 check(Fx.count() >= 6, "рёв без серпов")
 clean("рёв")
 
+-- 9. Обвал на настоящих местах лагерей: видимая земля выше расчётной и в буграх (снимок сборки 2479c2e).
+-- Безопасный круг залит зелёным над землёй, не шире настоящего, а красное в нём вырезано, детали сервера у игрока спрятаны
+do
+	local function visible(x, z)
+		return Geo.walkHeight(x, z) + 1.5 + 0.35 * math.sin(x * 0.9) + 0.35 * math.cos(z * 0.8)
+	end
+	local flat = workspace.Raycast
+	rawset(workspace, "Raycast", function(_, from)
+		return { Position = V(from.X, visible(from.X, from.Z), from.Z) }
+	end)
+	-- верх деталей папки над точкой: самая высокая из накрывающих её
+	local function top(holderName, x, z)
+		local best
+		for _, holder in ipairs(workspace:FindFirstChild("CombatFeel"):GetChildren()) do
+			for _, p in ipairs(holder.Name == holderName and holder:GetChildren() or {}) do
+				if p.Size.Y < 0.3 and p.Transparency < 1 then -- плитка заливки, не край
+					local n = p.CFrame.UpVector
+					local c = p.Position + n * (p.Size.Y / 2)
+					local y = c.Y - ((x - c.X) * n.X + (z - c.Z) * n.Z) / n.Y
+					local l = p.CFrame:PointToObjectSpace(V(x, y, z))
+					if math.abs(l.X) <= p.Size.X / 2 and math.abs(l.Z) <= p.Size.Z / 2 then
+						best = math.max(best or -math.huge, y)
+					end
+				end
+			end
+		end
+		return best
+	end
+	local Config = require({ __module = "Config" })
+	local circles, worst, mostRed = 0, math.huge, 0
+	for _, camp in ipairs(Config.Creeps.camps) do
+		local S = (Config.Creeps.levels[camp.level].hazards or {}).safe
+		for _, side in ipairs(S and { -1, 1 } or {}) do
+			local cx, cz = side * camp.x, camp.z
+			for turn = 0, 2 do
+				workspace.CurrentCamera = { CFrame = CFrame.new(cx, Geo.walkHeight(cx, cz) + 20, cz + 30), CameraType = Enum.CameraType.Custom }
+				local red = circle(cx, cz, S.area)
+				red:SetAttribute("Warn", "WarnCollapse")
+				local early = part(HAZARDS, "HazardTile", V(5, 0.15, 5), CFrame.new(cx, 0, cz))
+				show(CREEPS, red)
+				show(HAZARDS, early)
+				local all = { red, early }
+				local spots = Geo.safeSpots(cx, cz, S.area, S.safeRadius, S.count, turn * 2)
+				for _, sp in ipairs(spots) do
+					local g = circle(sp.x, sp.z, S.safeRadius, green, HAZARDS, "Hazard")
+					show(HAZARDS, g)
+					table.insert(all, g)
+				end
+				step(0.2)
+				local late = part(HAZARDS, "HazardTile", V(5, 0.15, 5), CFrame.new(cx + 5, 0, cz))
+				show(HAZARDS, late)
+				table.insert(all, late)
+				step(0.1)
+				for _, p in ipairs(all) do
+					check(p.LocalTransparencyModifier == 1, p.Name .. " сервера видна вместе с нашей заливкой")
+				end
+				for _, sp in ipairs(spots) do
+					circles += 1
+					local holes, reds = 0, 0
+					for i = 0, 200 do
+						local r, a = S.safeRadius * 1.3 * math.sqrt(i / 200), i * 2.4
+						local x, z = sp.x + math.cos(a) * r, sp.z + math.sin(a) * r
+						local g, d = top("Hazard", x, z), top("Danger", x, z)
+						if r < S.safeRadius * 0.95 then
+							holes += g and 0 or 1
+							reds += d and (not g or d > g) and 1 or 0
+							worst = math.min(worst, g and g - visible(x, z) or worst)
+						elseif r > S.safeRadius + 0.3 then -- половина толщины края
+							check(not g, "зелёное обещает лишнее за краем круга")
+						end
+						-- снаружи круга красное остаётся
+						local out = math.sqrt((x - cx) ^ 2 + (z - cz) ^ 2) > S.area * 0.95
+						check(r < S.safeRadius * 1.25 or d or out, "рядом с безопасным кругом пропало красное")
+					end
+					check(holes <= 6, "в безопасном круге дыры без зелёного: " .. holes)
+					check(reds <= 6, "в безопасном круге красное поверх зелёного: " .. reds)
+					mostRed = math.max(mostRed, reds)
+				end
+				for _, p in ipairs(all) do
+					remove(p)
+				end
+				step(1)
+			end
+		end
+	end
+	check(circles >= 8, "безопасных кругов проверено мало: " .. circles)
+	check(worst > 0, string.format("зелёный круг под землёй: %.2f", worst))
+	print(string.format("обвал: кругов %d, зелёный над землёй не меньше чем на %.2f, красного сверху точек до %d из 115", circles, worst, mostRed))
+	rawset(workspace, "Raycast", flat)
+	step(9)
+	workspace.CurrentCamera = { CFrame = CFrame.new(0, 20, 30), CameraType = Enum.CameraType.Custom }
+end
+
 ------------------------------------------------------------------
 -- Камера CombatFeel: толчок, тряска, падение и шаги; «Уменьшение движения» и замена камеры
 ------------------------------------------------------------------

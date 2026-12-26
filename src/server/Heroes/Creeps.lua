@@ -1560,7 +1560,7 @@ local SAFE = Color3.fromRGB(80, 230, 110)
 
 local function disc(x, z, r, color, transparency, windup)
 	-- круг лежит по склону: на ровном месте он плоский, на холме край не уходит под землю
-	local h, sx, sz, bump = Geo.groundTilt(x, z, r)
+	local h, sx, sz, bump = Geo.groundTilt(x, z, r, Ground.y)
 	local up = Vector3.new(-sx, 1, -sz).Unit
 	local right = up:Cross(Vector3.zAxis).Unit
 	local cf = CFrame.fromMatrix(Vector3.new(x, h + 0.2 + math.min(bump, 1.5), z), up, -right)
@@ -1583,7 +1583,7 @@ local function dangerTiles(cx, cz, area, parts)
 		for j = -n, n do
 			local x, z = cx + i * TILE, cz + j * TILE
 			if math.sqrt((x - cx) ^ 2 + (z - cz) ^ 2) <= area - TILE * 0.3 and not Geo.isWet(x, z) then
-				local h, sx, sz, bump = Geo.groundTilt(x, z, TILE / 2)
+				local h, sx, sz, bump = Geo.groundTilt(x, z, TILE / 2, Ground.y)
 				local up = Vector3.new(-sx, 1, -sz).Unit
 				local right = up:Cross(Vector3.zAxis).Unit
 				local cf = CFrame.fromMatrix(Vector3.new(x, h + 0.12 + math.min(bump, 1), z), -right, up)

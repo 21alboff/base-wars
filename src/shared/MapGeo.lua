@@ -272,16 +272,17 @@ function MapGeo.new(Config)
 	end
 
 	-- Наклон земли под кругом радиуса r: высота в центре, подъём по X и по Z на стад и насколько
-	-- земля у края круга выступает над наклонной плоскостью
-	function Geo.groundTilt(x, z, r)
-		local h = Geo.walkHeight(x, z)
-		local sx = (Geo.walkHeight(x + r, z) - Geo.walkHeight(x - r, z)) / (2 * r)
-		local sz = (Geo.walkHeight(x, z + r) - Geo.walkHeight(x, z - r)) / (2 * r)
+	-- земля у края круга выступает над наклонной плоскостью. heightAt — чем мерить высоту, если нужна видимая земля (сервер: Ground.y)
+	function Geo.groundTilt(x, z, r, heightAt)
+		local height = heightAt or Geo.walkHeight
+		local h = height(x, z)
+		local sx = (height(x + r, z) - height(x - r, z)) / (2 * r)
+		local sz = (height(x, z + r) - height(x, z - r)) / (2 * r)
 		local bump = 0
 		for i = 0, 7 do
 			local a = i / 8 * math.pi * 2
 			local dx, dz = math.cos(a) * r, math.sin(a) * r
-			bump = math.max(bump, Geo.walkHeight(x + dx, z + dz) - (h + sx * dx + sz * dz))
+			bump = math.max(bump, height(x + dx, z + dz) - (h + sx * dx + sz * dz))
 		end
 		return h, sx, sz, bump
 	end
