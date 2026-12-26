@@ -50,7 +50,7 @@ local me = A.stateOf(LEVEL - 1, string.sub("12321312", 1, LEVEL - 2))
 local win = ArmyChoice.new(gui, { Theme = ThemeReal, Stage = StageStub, light = function() return TOUCH end, onPick = function() end, onClose = function() end })
 local v = A.view(LEVEL, me, foe, { 1, 0.6, 0.8 })
 win.show({ preview = PREVIEW, level = LEVEL, ask = Config.Army.levels[LEVEL].ask, scales = v.scales, options = v.options, focus = MATE and long or v.focus, myVote = VOTE, mateVote = MATE,
-	foot = PREVIEW and "Выбор откроется, когда казна наберёт нужное золото." or "Не выберете — возьмём левую карточку." .. (TOUCH and "" or " Клавиши 1, 2 и 3.") })
+	foot = PREVIEW and "Выбор откроется, когда казна наберёт нужное золото." or (MATE and "Не выберете — решит напарник, без него усилим слабое место." or "Не выберете — усилим ваше слабое место.") .. (TOUCH and "" or " Клавиши 1, 2 и 3.") })
 win.setClock(PREVIEW and "В казне 20 из 56" or TOUCH and "Через 12 с берём левую" or "Осталось 12 с")
 local compact = UiFitReal.compact(gui)
 win.layout(compact)

@@ -49,11 +49,22 @@ check(#Army.wave(st, 2) == 12, "вторая лучница: 4 бойца на �
 check(math.abs(Army.multiplier(st) - 1.06) < 1e-9, "+6% за уровень")
 check(Army.scales(st).building == 1 and Army.scales(st).damage == 0 and Army.scales(st).armor == 0, "второе решение подняло урон по зданиям")
 
--- Время вышло, никто не выбрал: первый вариант
+-- Время вышло, никто не выбрал: самая слабая шкала, при равенстве карточка левее
 Army.deposit(st, P3 - 10, "p1")
 Army.tryOpenChoice(st, 0)
 check(Army.resolve(st, A.choiceTime - 0.1, { "p1" }) == nil, "таймер ещё идёт")
-check(Army.resolve(st, A.choiceTime, { "p1" }) == 1, "по таймеру первый вариант")
+check(Army.resolve(st, A.choiceTime, { "p1" }) == 1, "по таймеру левая из самых слабых")
+do
+	local idle = Army.newState()
+	local got = {}
+	for _ = 1, 6 do
+		Army.deposit(idle, 1000, "p")
+		Army.tryOpenChoice(idle, 0)
+		table.insert(got, Army.resolve(idle, A.choiceTime, { "p" }))
+	end
+	local s = Army.scales(idle)
+	check(s.damage == 2 and s.building == 2 and s.armor == 2, "молчащий игрок растёт ровно: " .. table.concat(got))
+end
 check(st.level == 3 and st.treasury == 0, "уровень 3")
 
 -- 2х2: голос вышедшего напарника не решает выбор (отчёт dot 63)
@@ -66,7 +77,7 @@ do
 	Army.vote(s2, "stay", 1)
 	check(Army.winningOption(s2, { "stay" }) == 1, "голос вышедшего напарника не считается")
 	Army.vote(s2, "stay", 2)
-	check(Army.winningOption(s2, {}) == 1, "ушли оба: старые голоса не в счёт, первый вариант")
+	check(Army.winningOption(s2, {}) == 1, "ушли оба: старые голоса не в счёт, самая слабая шкала")
 end
 
 do -- вышел и вернулся: объект игрока новый, UserId тот же — вклад цел
