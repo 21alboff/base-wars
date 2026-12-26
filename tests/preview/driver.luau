@@ -776,7 +776,7 @@ if SCENARIO == "world" or SCENARIO == "landmarks" then
 				HD.prop = prop
 				local n = {}
 				for _, p in ipairs(holder:GetDescendants()) do
-					if p:IsA("BasePart") and p.CanCollide then
+					if p:IsA("BasePart") and p.CanCollide and string.sub(p.Name, 1, 6) ~= "Green_" then -- у зелени в файле места твёрдость снята (assets/green), у заглушек нет
 						assert(p.Transparency == 1 and p.CollisionGroup == "TreeTrunks", what .. ": твёрдая видимая деталь")
 						table.insert(n, string.format("%.1f %.1f %.1f", p.Size.X, p.Size.Y, p.Size.Z))
 					end
