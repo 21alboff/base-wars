@@ -602,7 +602,7 @@ end
 -- Первая способность: свой срок, с открытия её окна (SkillPickUntil). Бой за это время может уже начаться
 local function skillLeft()
 	local untilT = player:GetAttribute("SkillPickUntil")
-	return untilT and player:GetAttribute("MatchSide") ~= nil and untilT - workspace:GetServerTimeNow() or pickLeft()
+	return untilT and player:GetAttribute("MatchSide") ~= nil and untilT - workspace:GetServerTimeNow() or nil
 end
 local function skillTimer()
 	local left = skillLeft()
@@ -1550,6 +1550,12 @@ showLevel()
 XpShow.on("bar", refreshLevel)
 XpShow.on("free", refreshPick)
 XpShow.on("reset", refreshPick)
+-- срок способности приходит следом за закрытием окна класса: отсчёт в заголовке сразу верный
+player:GetAttributeChangedSignal("SkillPickUntil"):Connect(function()
+	if opened == "Q" and window.must then
+		window.setTitle(PICK_TITLE.Q .. ": выберите одну до конца матча" .. skillTimer())
+	end
+end)
 -- таймер фазы выбора: заголовок окна обновляется раз в полсекунды, пока фаза идёт
 workspace:GetAttributeChangedSignal("ClassPickUntil"):Connect(refreshPick)
 player:GetAttributeChangedSignal("ArmyChoosing"):Connect(refreshPick)

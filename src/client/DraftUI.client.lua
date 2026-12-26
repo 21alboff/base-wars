@@ -126,9 +126,24 @@ buildWaitText.TextWrapped = true
 button(buildWait, "Выйти", UDim2.fromOffset(100, 44), UDim2.new(1, -104, 0, 4), Color3.fromRGB(120, 60, 60), function()
 	LobbyEvent:FireServer("leave", player:GetAttribute("MatchId"))
 end).Name = "WaitLeave"
+local BUILD_WAIT_DELAY = 0.4 -- заставка снимается чуть раньше ArenaWait: без паузы плашка мелькала перед окном класса
+local buildWaitAsk = 0
 local function showBuildWait()
+	buildWaitAsk += 1
+	local ask = buildWaitAsk
 	-- в заставке матча ту же роль играет «Ждём остальных игроков»
-	buildWait.Visible = player:GetAttribute("ArenaWait") == true and workspace:GetAttribute("MatchIntro") == nil
+	local function due()
+		return player:GetAttribute("ArenaWait") == true and workspace:GetAttribute("MatchIntro") == nil
+	end
+	if not due() then
+		buildWait.Visible = false
+	elseif not buildWait.Visible then
+		task.delay(BUILD_WAIT_DELAY, function()
+			if ask == buildWaitAsk and due() then
+				buildWait.Visible = true
+			end
+		end)
+	end
 end
 player:GetAttributeChangedSignal("ArenaWait"):Connect(showBuildWait)
 workspace:GetAttributeChangedSignal("MatchIntro"):Connect(showBuildWait)
