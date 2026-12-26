@@ -14,7 +14,7 @@ local ROOM = 8 -- ближе к герою не подходит
 local ROAR = 2.6 -- клип ярости
 local FURY_REST = 0.65
 local AFTER = { punch = 2.05, stomp = 1.1, beam = R.BEAM_TIME + 0.8 } -- столько после удара доигрывает движение: кулак вязнет
-local RED, SAFE = Color3.fromRGB(230, 50, 40), Color3.fromRGB(110, 205, 255)
+local RED = Color3.fromRGB(230, 50, 40)
 local BODY = 12 -- до края арены ракеты и герои не доходят на столько
 
 local function flat(v)
@@ -75,8 +75,9 @@ local function fan(holder, at)
 end
 
 -- Разрывы кольца: видны с начала замаха и пока кольцо не пройдёт. Начинаются за кругом топота: внутри него бьёт и в разрыве.
--- Стрелки наружу — чтобы проход отличался не только цветом
-local LANE_FROM, ARROWS = R.FOOT_R + 0.4, { 12, 19 }
+-- Стрелки наружу — чтобы проход отличался не только цветом; тёмные: белые на светлом песке терялись (Studio, телефон)
+local LANE_FROM, ARROWS = R.FOOT_R + 0.4, { 14, 22 }
+local LANE, ARROW = Color3.fromRGB(40, 150, 255), Color3.fromRGB(12, 30, 84)
 local function dropLanes(m)
 	if m.lanes then
 		m.lanes:Destroy()
@@ -91,12 +92,12 @@ local function lanes(m, at, turn)
 		local a = math.rad(turn + g * 360 / R.GAPS)
 		local lane = CFrame.new(at + Vector3.new(0, 0.05, 0)) * CFrame.Angles(0, -a, 0)
 		for _, p in pairs(slice(m.lanes, lane, R.WAVE_R, math.rad(R.GAP_HALF), LANE_FROM)) do
-			p.Color, p.Transparency = SAFE, 0.6
+			p.Color, p.Transparency = LANE, 0.5
 		end
 		for _, r in ipairs(ARROWS) do
 			for _, s in ipairs({ -1, 1 }) do
-				local p = mark(m.lanes, Vector3.new(0.5, 0.2, 2.6), lane * CFrame.new(s * 0.8, 0.06, -r) * CFrame.Angles(0, s * math.rad(45), 0))
-				p.Name, p.Color, p.Transparency = "LaneArrow", Color3.new(1, 1, 1), 0.15
+				local p = mark(m.lanes, Vector3.new(1.1, 0.2, 4.2), lane * CFrame.new(s * 1.35, 0.06, -r) * CFrame.Angles(0, s * math.rad(45), 0))
+				p.Name, p.Color, p.Transparency, p.Material = "LaneArrow", ARROW, 0, Enum.Material.SmoothPlastic
 			end
 		end
 	end
