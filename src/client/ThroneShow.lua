@@ -12,8 +12,10 @@
 --   ThroneShow.throne(b)           — место трона
 --   ThroneShow.porter(i, b)        — место крысолюда и повороты его костей
 --   ThroneShow.camera(b, calm)     — куда смотрит камера
+--   ThroneShow.load()              — скачать модели заранее: игрок вошёл на Арену
 --   ThroneShow.new(parent), .step(show, stage, b), .sit(show, body, pose), .destroy(show) — то же на моделях в мире
 
+local ContentProvider = game:GetService("ContentProvider")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Clips = require(script.Parent:WaitForChild("PorterClips"))
 local Ogre = require(script.Parent:WaitForChild("OgrePose"))
@@ -240,8 +242,53 @@ local function bonesOf(model, names)
 	return list
 end
 
+-- Скачивает list вместе с картинками и ждёт. true — всё здесь
+function Throne.fetch(list)
+	local failed = {}
+	local ok = pcall(function()
+		ContentProvider:PreloadAsync(list, function(content, status)
+			if status ~= Enum.AssetFetchStatus.Success then
+				table.insert(failed, content)
+			end
+		end)
+	end)
+	for _, content in ipairs(failed) do -- движок порой сообщает о неудаче, которой не было
+		local asked, status = pcall(ContentProvider.GetAssetFetchStatus, ContentProvider, content)
+		ok = ok and asked and status == Enum.AssetFetchStatus.Success
+	end
+	return ok
+end
+
+-- Картинки модели игра качает, только когда её видно: при первом выходе Стив около секунды сидел белым (Studio, 5c46201).
+-- Поэтому просим всё заранее, а пока не приехало, трон не выносим
+local MODELS = { "Creep_OgreSit", "Boss_Throne", "Boss_Porter" }
+local PAUSE, PAUSE_MAX = 3, 60
+local asked, loaded = false, false
+local function try(pause)
+	local store, list = ReplicatedStorage:FindFirstChild("BossProps"), {}
+	for _, name in ipairs(MODELS) do
+		local model = store and store:FindFirstChild(name)
+		if model and model:FindFirstChildWhichIsA("MeshPart", true) then
+			table.insert(list, model)
+		end
+	end
+	loaded = #list == #MODELS and Throne.fetch(list)
+	if not loaded then
+		task.delay(pause, try, math.min(pause * 2, PAUSE_MAX))
+	end
+end
+function Throne.load()
+	if not asked then
+		asked = true
+		task.spawn(try, PAUSE)
+	end
+end
+
 -- nil — модели ещё не приехали: босс выйдет пешком
 function Throne.new(parent)
+	if not loaded then
+		return nil
+	end
 	local folder = Instance.new("Folder")
 	folder.Name = "ThroneShow"
 	local show = { folder = folder, porters = {}, throne = dress("Boss_Throne", folder), sitter = dress("Creep_OgreSit", folder) }
