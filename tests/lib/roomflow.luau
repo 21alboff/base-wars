@@ -811,7 +811,10 @@ SCENARIOS["вошёл, пока строится карта"] = function()
 	check("и ему сказали, чего ждём", d:GetAttribute("ArenaWait") == "build")
 	check("карта готова, бой начался", until_(playing, 120))
 	advance(3)
-	check("плашка ожидания снята у всех", a:GetAttribute("ArenaWait") == nil and d:GetAttribute("ArenaWait") == nil)
+	check("плашка ожидания снята у всех", a:GetAttribute("ArenaWait") ~= "build" and d:GetAttribute("ArenaWait") ~= "build")
+	check("после заставки открыты и окна", until_(function()
+		return a:GetAttribute("ArenaWait") == nil and d:GetAttribute("ArenaWait") == nil
+	end, 60))
 	check("стоит на поле вместе со всеми", math.abs(d.Character.PrimaryPart.Position.X) < 400)
 	check("бота на его месте нет", not BotHero.has(2, 2))
 end
