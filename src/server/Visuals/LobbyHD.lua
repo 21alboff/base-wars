@@ -10,6 +10,7 @@
 
 local HDModels = require(script.Parent:WaitForChild("HDModels"))
 local Kit = require(script.Parent:WaitForChild("Kit"))
+local Solids = require(script.Parent:WaitForChild("Solids"))
 
 local LobbyHD = {}
 
@@ -77,7 +78,8 @@ local function dress(site, folder)
 	local p = frame.Position
 	local pick = math.floor(math.abs(p.X * 7.31 + p.Z * 3.17)) % n + 1
 	local old = site:GetDescendants()
-	local model = HDModels.fitNamed(pick == 1 and name or name .. "_" .. pick, frame, { box.X, box.Y, box.Z }, site)
+	local chosen = pick == 1 and name or name .. "_" .. pick
+	local model = HDModels.fitNamed(chosen, frame, { box.X, box.Y, box.Z }, site)
 	if not model then
 		return false
 	end
@@ -101,6 +103,7 @@ local function dress(site, folder)
 			end
 		end
 	end
+	Solids.add(site, chosen, frame, box.Y)
 	local base = site:GetAttribute("base")
 	if base then
 		Kit.noShadow(Kit.new(site, frame).box(box.X * 0.9, base, box.Z * 0.9, 0, -base / 2 + 0.6, 0,

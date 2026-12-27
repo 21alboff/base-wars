@@ -382,36 +382,34 @@ local function buildAltar(side)
 	pillar.Material = Enum.Material.Slate
 	pillar.Color = stone
 	pillar.Parent = model
-	local crystal = Instance.new("Part")
-	crystal.Name = "Crystal"
-	crystal.Anchored = true
-	crystal.CanCollide = false
-	crystal.Size = Vector3.new(1.2, 2, 1.2)
-	crystal.CFrame = CFrame.new(x, y + 5.2, z) * CFrame.Angles(0, math.rad(45), 0)
-	crystal.Material = Enum.Material.Neon
-	crystal.Color = side == 1 and Color3.fromRGB(90, 150, 255) or Color3.fromRGB(255, 90, 80)
-	crystal.Parent = model
+	-- свет цвета стороны из невидимой точки; кристаллов над алтарями нет (ilias, 27.12.2026: «не нужны»)
+	local glow = Instance.new("Part")
+	glow.Name = "Glow"
+	glow.Anchored = true
+	glow.CanCollide = false
+	glow.CanTouch = false
+	glow.CanQuery = false
+	glow.CastShadow = false
+	glow.Transparency = 1
+	glow.Size = Vector3.new(0.5, 0.5, 0.5)
+	glow.CFrame = CFrame.new(x, y + 6.4, z)
+	glow.Parent = model
 	local light = Instance.new("PointLight")
-	light.Color = crystal.Color
-	light.Range = 14
+	light.Color = side == 1 and Color3.fromRGB(90, 150, 255) or Color3.fromRGB(255, 90, 80)
+	light.Range = 16
 	light.Brightness = 1.5
-	light.Parent = crystal
+	light.Parent = glow
 	model.PrimaryPart = base
 	local race = sideRace(side)
 	if race then
 		local f = facingOf(side)
 		local at = Vector3.new(x, y, z)
-		-- алтарь расы лицом к воротам, как сундук казны; кристалл стороны (цвет команды) светится над ним
+		-- алтарь расы лицом к воротам, как сундук казны
 		if dressHD(model, "Altar_" .. race, CFrame.lookAt(at, at + Vector3.new(f, 0, 0)), { 7, 6, 7 }) then
-			crystal.Transparency = 0.15
-			crystal.CFrame = CFrame.new(x, y + 7.4, z) * CFrame.Angles(0, math.rad(45), 0)
-			crystal.Size = Vector3.new(0.8, 1.3, 0.8)
+			-- твёрдым остаётся весь стол, а не столбик посередине: иначе герой входит в него
+			pillar.Size = Vector3.new(2.2, 1.6, 4.4)
+			pillar.CFrame = CFrame.new(x + f * 0.3, y + 1.7, z)
 		end
-	end
-	-- огранённый камень в золотой оправе вместо неонового блока; блок остаётся невидимым, в нём свет
-	local bottom = CFrame.new(x, crystal.Position.Y - 1, z)
-	if dressHD(model, side == 1 and "Altar_CrystalBlue" or "Altar_CrystalRed", bottom, { 2.4, 2.4, 2.4 }, { Crystal = true }) then
-		light.Range = 16
 	end
 	model.Parent = altarFolder
 	Heroes.buildTreasury(side)

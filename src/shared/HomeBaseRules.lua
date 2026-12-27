@@ -208,7 +208,10 @@ Rules.Homes = {
 ------------------------------------------------------------------
 Rules.CASTLE_FLAT = 84 -- до этого расстояния от центра земля ровная на высоте 0
 Rules.CASTLE_BLEND = 100 -- дальше этого рельеф целиком расы; ближе она ничего не строит
-Rules.CASTLE_YARD = 68 -- от центра до грани двора-соты: внутри вместо земли каменный пол
+-- От центра до грани двора-соты: внутри вместо земли каменный пол. Он шире (70): рельеф сглажен на целую клетку, и когда
+-- земля кончалась на 68, у боковых ворот перед краем пола была канава, а край стоял ступенькой, в которую упирался герой
+Rules.CASTLE_YARD = 62
+Rules.CASTLE_PAVED = 71 -- до этой грани земля вымощена: полоса у края пола
 Rules.CASTLE_GATE = { x = 0, z = -76 } -- за передними воротами, сюда приходит дорога
 
 -- Точка внутри двора-соты (грани смотрят вперёд, назад и под 60° к ним)
@@ -280,7 +283,7 @@ function Rules.withCastle(land)
 	end
 	if material then
 		function land.material(x, z, h)
-			return Rules.inYard(x, z, Rules.CASTLE_YARD + 3) and "Cobblestone" or material(x, z, h)
+			return Rules.inYard(x, z, Rules.CASTLE_PAVED) and "Cobblestone" or material(x, z, h)
 		end
 	end
 	land.dummies, land.targets, land.siege = Rules.Dummies, Rules.Targets, Rules.SiegeSpots

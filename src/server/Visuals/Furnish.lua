@@ -386,10 +386,10 @@ local function dais(k, w, z0, back, y, from, color, material)
 	end
 end
 
-local function tableWithStools(k, x, z)
+-- табуреты по диагонали: ни в стене, ни в проходе. Сторону к двери не занимаем, там распахивается створка
+local function tableWithStools(k, x, z, angles)
 	put(k, "Kingdom_RoundTable", x, z, 0, 0.74, true)
-	for i = 0, 3 do
-		local a = 45 + i * 90 -- по диагонали: ни в стене, ни в проходе от двери
+	for _, a in ipairs(angles) do
 		local r = math.rad(a)
 		put(k, "Kingdom_Stool", x + 2.22 * math.sin(r), z + 2.22 * math.cos(r), a * 1.3, 0.85)
 	end
@@ -403,8 +403,8 @@ function Furnish.kingdomTavern(k, W, H, D, side, rng)
 	put(k, "Kingdom_Counter", -2.5, 1.7, 0, 0.82, true)
 	put(k, "Kingdom_Fireplace", 4.75, 2.6, 90, 0.92, true)
 	lightAt(k, 3, 1.9, 2.6, FIRELIGHT, 14, 1.4)
-	tableWithStools(k, -4.0, -3.4)
-	tableWithStools(k, 4.0, -3.4)
+	tableWithStools(k, -4.0, -3.4, { 45, 225, 315 })
+	tableWithStools(k, 4.0, -3.4, { 45, 135, 315 })
 	rug(k, 3, 4.6, 0, -3.2, rgb(140, 50, 40), rgb(200, 160, 70))
 end
 
@@ -582,7 +582,7 @@ end
 local SEA = rgb(40, 116, 120)
 local BRASS = rgb(204, 158, 76)
 
--- Стол-катушка и бочонки вокруг: углы по диагонали, чтобы не закрыть проход от двери
+-- Стол-катушка и бочонки вокруг: углы по диагонали, чтобы не закрыть проход от двери и её створки
 local function spoolTable(k, x, z, angles)
 	put(k, "Pirates_Table", x, z, 15, 0.75, true)
 	for _, a in ipairs(angles) do
@@ -600,8 +600,8 @@ function Furnish.pirateTavern(k, W, H, D, side, rng)
 	put(k, "Pirates_Counter", -2.2, 2.5, 0, 0.8, true)
 	put(k, "Pirates_Stove", 5.0, 4.2, 90, 0.62, true)
 	lightAt(k, 2.6, 1.9, 4.2, FIRELIGHT, 14, 1.4)
-	spoolTable(k, -4.3, -3.0, { 45, 135, 225, 315 })
-	spoolTable(k, 4.4, -4.3, { 135, 225 })
+	spoolTable(k, -4.3, -3.0, { 45, 225, 315 })
+	spoolTable(k, 4.4, -4.3, { 135 })
 	rug(k, 3, 4.6, 0, -3.4, SEA, BRASS)
 end
 
