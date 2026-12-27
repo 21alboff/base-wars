@@ -9461,7 +9461,7 @@ if SCENARIO == "ui" then
 					game:GetService("RunService").Heartbeat:__fire(1 / 30)
 					local time = header:FindFirstChild("ChipTime")
 					local number = find("BattleUI", compact and "ChipTurn" or "TurnCircle"):FindFirstChild("Number")
-					if not shown(number) or number.Text ~= "10" then
+					if not shown(number) or number.Text ~= (compact and "Ход 10" or "10") then
 						bad("в кружке не номер хода: «" .. number.Text .. "»")
 					end
 					local function red(o)
@@ -9988,6 +9988,9 @@ if SCENARIO == "ui" then
 			inside(armyOrb, "уровень армии")
 			finger(armyOrb, "уровень армии", 44)
 			apart({ { armyOrb, "уровень армии" }, { need, "казна у круга армии" }, { find("SkillsUI", "Slot_Q"), "умение Q" }, { find("SkillsUI", "Slot_W"), "умение W" }, mapParts[1], { find("ShopRow", "OpenShop"), "кнопка магазина" }, { find("BattleUI", "ScoreRow"), "очки армий" } })
+			if not string.find(find("BattleUI", "ChipTurn").Number.Text, "^Ход %d") then
+				bad("телефон: у числа хода нет слова «Ход»")
+			end
 			if hw > 100 or find("BattleUI", "Header").BackgroundTransparency < 1 then
 				bad("телефон: у карты снова плашка, а не один кружок хода (" .. hw .. ")")
 			end
