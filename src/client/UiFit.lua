@@ -34,7 +34,7 @@ UiFit.area = areaOf
 -- Отдельно от способностей (просьба ilias): зелье у правого края; «В казну» внизу по центру экрана, только у казны (UiFit.depositButton). x, y — левый верхний угол кнопки от правого нижнего угла экрана.
 -- Прыжок ставит сам Roblox: на экране, у которого меньшая сторона до 500 пикселей, 70 в точке (-95, -90),
 -- на большом (планшет) 120 в точке (-170, -140). Ставят кнопки HeroCombat, SkillsUI и HornUI, проверяет раскладку тест ui.
--- ring — диаметр дуги здоровья вокруг «Удара».
+-- ring — диаметр дуги здоровья вокруг «Удара». Кнопки небольшие и прижаты к углу: крупные закрывали правую часть экрана (ilias 27.12.2026).
 local function wheel(o)
 	local t = { jump = o.jump, ring = o.ring, HeroAttack = { x = o.x - o.size / 2, y = o.y - o.size / 2, size = o.size } }
 	for name, b in pairs(o.around) do -- угол от правой стороны против часовой стрелки, сторона кнопки, сдвиг от круга
@@ -44,12 +44,12 @@ local function wheel(o)
 	t.HeroPotion = o.potion
 	return t
 end
-local SMALL = wheel({ x = -134, y = -114, size = 72, r = 90, ring = 90, jump = { x = -95, y = -90, size = 70 }, around = {
-	Level = { 225, 56 }, Q = { 183, 54 }, W = { 143, 54 }, HeroUlt = { 103, 54 }, HeroHorn = { 63, 54 },
-}, potion = { x = -60, y = -206, size = 48 } })
-local LARGE = wheel({ x = -222, y = -130, size = 84, r = 104, ring = 104, jump = { x = -170, y = -140, size = 120 }, around = {
-	Level = { 222, 72 }, Q = { 181, 60 }, W = { 144, 60 }, HeroUlt = { 107, 60 }, HeroHorn = { 70, 60 },
-}, potion = { x = -80, y = -276, size = 60 } })
+local SMALL = wheel({ x = -118, y = -108, size = 58, r = 66, ring = 74, jump = { x = -95, y = -90, size = 70 }, around = {
+	Level = { 230, 44 }, Q = { 186, 48 }, W = { 142, 48 }, HeroUlt = { 98, 48 }, HeroHorn = { 54, 48 },
+}, potion = { x = -52, y = -210, size = 44 } })
+local LARGE = wheel({ x = -204, y = -140, size = 70, r = 78, ring = 88, jump = { x = -170, y = -140, size = 120 }, around = {
+	Level = { 230, 54 }, Q = { 186, 54 }, W = { 142, 54 }, HeroUlt = { 98, 54 }, HeroHorn = { 54, 54 },
+}, potion = { x = -76, y = -262, size = 52 } })
 function UiFit.smallJump(gui) -- маленькая кнопка прыжка Roblox: телефон, а не планшет
 	local a = areaOf(gui)
 	return math.min(a.X, a.Y) <= 500
@@ -419,16 +419,16 @@ function UiFit.bannerPlace(gui, big, skillsLeft)
 	local scores = UiFit.phoneTop(gui).scores
 	local inset = gui.IgnoreGuiInset and game:GetService("GuiService"):GetGuiInset().Y or 0
 	local right = (skillsLeft or a.X + UiFit.wheelLeft(gui)) - 10
-	-- справа от карты и очков, под кружком хода и значком пассивного: там небо, а не герой
+	-- одна мелкая строка под кружком хода, рядом со значком пассивного: крупная закрывала пол-экрана (ilias 27.12.2026)
 	local top = UiFit.phoneTop(gui)
-	local left = scores.x + scores.w + 8
-	if right - left >= 180 then
-		local w, h = math.min(big and 320 or 240, right - left), big and 52 or 28
-		return (left + right) / 2, math.max(under, top.buff.y + top.buff.size + inset) + 4, w, h, 1
+	local left = top.buff.x + top.buff.size + 8
+	if top.card.x > left - 8 and right - left >= 150 then
+		local w = math.min(260, right - left)
+		return left + w / 2, math.max(under, top.buff.y + inset) + 4, w, 22, 1
 	end
-	local w, h = math.min(big and 320 or 240, right - 4), big and 52 or 28
+	local w, h = math.min(big and 320 or 240, right - 4), 22
 	local x = math.min(a.X / 2, right - w / 2)
-	return x, math.max(under, scores.y + scores.h + inset) + 4, w, h, math.clamp(2 * (math.min(x, right - x) - 2) / w, 1, 1.5)
+	return x, math.max(under, scores.y + scores.h + inset) + 4, w, h, 1
 end
 
 function UiFit.scaleTo(frame, value)

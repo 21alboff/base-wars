@@ -10430,7 +10430,8 @@ if SCENARIO == "ui" then
 			for _, l in ipairs(kids[1] and kids[1]:GetChildren() or {}) do
 				said ..= l.ClassName == "TextLabel" and l.Text .. "|" or ""
 			end
-			if #kids ~= 1 or not string.find(said, "9 УРОВЕНЬ", 1, true) or not string.find(said, "Решение: Последний рубеж", 1, true) or string.find(said, "%", 1, true) then
+			if #kids ~= 1 or not string.find(said, Fit.compact(pg.GameFX) and "Армия: 9 уровень · Последний рубеж" or "9 УРОВЕНЬ", 1, true)
+				or not string.find(said, Fit.compact(pg.GameFX) and "Последний рубеж" or "Решение: Последний рубеж", 1, true) or string.find(said, "%", 1, true) then
 				bad("два уровня армии подряд: надписей " .. #kids .. ", " .. said)
 			end
 			for _, old in ipairs(kids) do
