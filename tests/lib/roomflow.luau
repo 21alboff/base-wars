@@ -1710,6 +1710,33 @@ SCENARIOS["анигмус"] = function()
 	local health = hum().Health
 	check("урон вдвое меньше (" .. health .. ")", math.abs(health - (1000 - 100 * (1 - R.reduce))) < 1)
 	check("оглушить нельзя", loss(strike) > 0)
+	wait_(5)
+	-- солдаты по разные стороны от мага: волна толкает каждого, и от себя
+	local pushed, hero = {}, a.Character.PrimaryPart.Position
+	local function soldierAt(name, x)
+		return { Name = name, root = { Position = hero + Vector3.new(x, 0, 0), CFrame = CFrame.new(hero + Vector3.new(x, 0, 0)) }, hum = { Health = 100, MaxHealth = 100 } }
+	end
+	local men = { soldierAt("слева", -6), soldierAt("справа", 6), soldierAt("далеко справа", 10) }
+	local troops = Heroes.soldierProvider and Heroes.soldierProvider()
+	a:SetAttribute("MatchSide", 1)
+	Heroes.setSoldiers({
+		near = function()
+			return men
+		end,
+		get = function(model)
+			return table.find(men, model) and model or nil
+		end,
+		damage = function(model, amount, _, dir, push)
+			if push == "each" then
+				pushed[model.Name] = dir.X
+			end
+			return amount
+		end,
+	})
+	use("Q")(hero)
+	check("волна толкает каждого солдата от мага", (pushed["слева"] or 0) < 0 and (pushed["справа"] or 0) > 0 and (pushed["далеко справа"] or 0) > 0)
+	Heroes.setSoldiers(troops)
+	a:SetAttribute("MatchSide", nil)
 	wait_(0.3)
 	local boom = loss(use("R"), 0.9)
 	check("Коллапс взрывается и кончает облик", boom > nova * 0.9 and not Skills.inForm(a) and a:GetAttribute("FormUntil") == nil and a:GetAttribute("HasteUntil") == nil)
@@ -1725,6 +1752,78 @@ SCENARIOS["анигмус"] = function()
 	hum().Health = 0
 	wait_(0.3)
 	check("погиб: облик погас без взрыва", not Skills.inForm(a) and a:GetAttribute("FormUntil") == nil)
+end
+
+-- Ультимейты мага глазами другого игрока: он вошёл посреди срока, а тело чужого героя приехало ещё позже
+SCENARIOS["ультимейты мага видят другие"] = function()
+	startServer("lobby")
+	local a = enter(1)
+	advance(1)
+	local Run = game:GetService("RunService")
+	local frames, played, copies = {}, {}, 0
+	rawset(Run, "BindToRenderStep", function(_, name, _, f)
+		frames[name] = f
+	end)
+	rawset(Enum, "RenderPriority", { Last = { Value = 2000 } })
+	__CACHE.SkillShow = { play = function(tag, c)
+		played[tag] = (played[tag] or 0) + 1
+		played.last = c
+	end }
+	rawset(game:GetService("CollectionService"), "GetTags", function()
+		return {}
+	end)
+	rawset(workspace, "BulkMoveTo", function() end)
+	__CACHE.LiteMode = { isOn = function()
+		return true
+	end }
+	__CACHE.StrikeFx = { ground = function(p)
+		return p
+	end }
+	local function live(seconds)
+		for _ = 1, seconds * 10 do
+			advance(0.1)
+			for _, f in pairs(frames) do
+				f(0.1)
+			end
+		end
+	end
+	local body = a.Character
+	if not body:FindFirstChild("Head") then
+		local head = Instance.new("Part")
+		head.Name, head.Parent = "Head", body
+	end
+	local jacket = Instance.new("MeshPart") -- слоёная одежда: у копии её быть не должно
+	jacket.Name, jacket.Parent = "Jacket", body
+	Instance.new("WrapLayer").Parent = jacket
+	local clone = body.Clone
+	rawset(body, "Clone", function(self)
+		copies += 1
+		return clone(self)
+	end)
+	workspace.CurrentCamera = Instance.new("Camera")
+	workspace.CurrentCamera.CFrame = CFrame.new(body.PrimaryPart.Position + Vector3.new(0, 5, 10))
+	a:SetAttribute("FormUntil", workspace:GetServerTimeNow() + 8)
+	a:SetAttribute("ClonesUntil", workspace:GetServerTimeNow() + 8)
+	a.Character = nil
+	require("FormShow")
+	require("CloneShow")
+	live(1)
+	check("тела ещё нет: рисовать нечего", played["mage.R.B"] == nil and copies == 0)
+	a.Character = body
+	live(1.5)
+	check("тело приехало: облик виден, тело спрятано, копии вышли", played["mage.R.B"] == 1 and played.last.late == true and body:GetAttribute("FormHidden") == true and copies == 3)
+	local clean = 0
+	for _, m in ipairs(workspace:FindFirstChild("SkillClones"):GetChildren()) do
+		clean += m:FindFirstChild("Head") and not m:FindFirstChild("Jacket") and 1 or 0
+	end
+	check("слоёной одежды на копиях нет, тело на месте", clean == 3)
+	a:SetAttribute("BeamUntil", workspace:GetServerTimeNow() + 0.6)
+	live(0.3)
+	check("чужой луч виден", played["mage.R.B.beam"] == 1)
+	a:SetAttribute("FormUntil", nil)
+	a:SetAttribute("ClonesUntil", nil)
+	live(0.5)
+	check("срок вышел: тело вернулось", body:GetAttribute("FormHidden") == nil and body.PrimaryPart.LocalTransparencyModifier == 0)
 end
 
 SCENARIOS["двое новичков: второй не ждёт чужой учебный бой"] = function()

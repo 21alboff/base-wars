@@ -47,6 +47,9 @@ do
 	local x0 = a.x
 	Sim.pushUnits(m, 2, a.x, a.z, LD.push.radius, 1, 0, LD.push.dist)
 	check(math.abs(a.x - (x0 + LD.push.dist)) < 1e-6, "третий удар отталкивает солдата")
+	x0 = a.x
+	Sim.pushUnit(m, a, -1, 0, LD.push.dist)
+	check(math.abs(a.x - (x0 - LD.push.dist)) < 1e-6, "волна толкает одного бойца своим направлением")
 
 	-- Пушка: бьёт по самой плотной группе, урон по кругу
 	local c = group[1]

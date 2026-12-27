@@ -2649,6 +2649,12 @@ Heroes.setSoldiers({
 			return 0
 		end
 		local dealt = Sim.hurt(m, e, amount)
+		if push == "each" then -- волна во все стороны («Анигмус»): каждого толкает своим направлением
+			if dir and e.hp > 0 then
+				Sim.pushUnit(m, e, dir.X, dir.Z, LDC.push.dist)
+			end
+			return dealt
+		end
 		-- один взмах толкает группу один раз, даже если задел нескольких (было: три толчка, 12 стадов вместо 4)
 		m.lastPush = m.lastPush or {}
 		if push and dir and os.clock() - (m.lastPush[player] or -1) > 0.2 then
