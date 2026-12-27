@@ -177,6 +177,11 @@ function HomeQuest.dashes(length, time)
 	return step, step - time * 7 % step
 end
 
+-- Блеск полоски от 0 до 1: мягкая волна бежит от героя к цели, раз в две секунды. ahead — сколько от героя до полоски
+function HomeQuest.shine(ahead, time)
+	return 0.5 + 0.5 * math.sin(math.pi * time - ahead * 0.09)
+end
+
 -- Пеший путь к цели по узлам локации: по нему проверки смотрят, что до цели можно дойти (homequest, home@Раса-quest)
 ------------------------------------------------------------------
 -- Высота, по которой ходят: настил причала или моста (land.floor), иначе земля
