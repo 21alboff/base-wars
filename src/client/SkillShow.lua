@@ -796,6 +796,83 @@ cast["necro.W.C"] = function(c)
 	end
 end
 
+-- Костяной исполин: печать на земле, в ней бьют столбы душ. c.center — где он встаёт, c.r — печать, c.dur — сколько вылезает
+cast["necro.R.A"] = function(c)
+	local p = PAL.necro
+	local center, r = c.center, c.r
+	Fx.swirl({ cf = Fx.plane(center, r), r = r, color = p.main, life = c.dur, speed = -150, alpha = 0.95 })
+	Fx.ring({ center = center, r = 1, r1 = r, width = 1.3, color = p.main, core = p.core, life = 0.6 })
+	Fx.ring({ center = center, r = r, r1 = r, width = 0.6, color = p.edge, life = c.dur, hold = true })
+	for i = 0, 5 do
+		local a, b = i / 6 * 2 * math.pi, (i + 2) / 6 * 2 * math.pi
+		Fx.blade({ a = up(Fx.ground(around(center, a, r * 0.92)), 0.3), b = up(Fx.ground(around(center, b, r * 0.92)), 0.3), width = 0.6, color = p.edge, life = c.dur, delay = i * 0.04, thin = true, draw = 0.12, tail = 0.85 })
+	end
+	column(center, 18, 3.2, p.main, 0.1, 1)
+	for i = 1, Fx.n(6) do
+		local at = Fx.ground(around(center, i * 1.05, r * 0.85))
+		column(at, Fx.rand(6, 10), 0.9, i % 2 == 0 and p.edge or p.main, 0.2 + i * 0.12, 0.9)
+		Fx.ribbon({ p0 = at, p1 = up(around(center, i * 1.05 + 0.5, r), 4), p2 = up(around(center, i * 1.05 + 1.2, r * 0.6), 9), p3 = up(center, 11), width = 0.6, color = p.edge, life = 1.2, delay = 0.3 + i * 0.12, draw = 0.5 })
+	end
+end
+
+-- Земля лопается, когда из неё лезет кулак или нога бьёт в пол
+cast["necro.R.A.crack"] = function(c)
+	local at = Fx.ground(c.center)
+	Fx.debris({ center = at, r = c.r, count = c.n or 8, color = rgb(84, 70, 58), up = 1 })
+	Fx.smoke(up(at, 0.6), rgb(150, 136, 112), c.n or 5, c.r * 1.5, 6)
+	Fx.ring({ center = at, r = 0.6, r1 = c.r * 1.6, width = 0.6, color = rgb(190, 176, 150), life = 0.5 })
+end
+
+-- Рёв: волна от груди исполина, души разлетаются
+cast["necro.R.A.roar"] = function(c)
+	local p = PAL.necro
+	flash(c.at, p, 2.6)
+	Fx.ring({ center = Fx.ground(c.at), r = 2, r1 = 13, width = 1.2, color = p.main, core = p.core, life = 0.8 })
+	Fx.ring({ center = Fx.ground(c.at), r = 2, r1 = 9, width = 0.6, color = p.edge, life = 0.9, delay = 0.12 })
+	Fx.fountain({ center = c.at, r = 6, count = 9, width = 0.6, colors = { p.edge, p.main, p.core }, life = 0.8 })
+	Fx.after(0, function()
+		Fx.light(c.at, p.main, 36, 0.9)
+	end)
+end
+
+-- Удар двумя кулаками: волна по земле и костяные клыки кругом
+cast["necro.R.A.slam"] = function(c)
+	local p = PAL.necro
+	local center, r = c.center, c.r
+	impact(center, r * 0.7, p)
+	burst(center, r * 0.6, p, 0, 0.7)
+	Fx.ring({ center = center, r = 1, r1 = r * 1.15, width = 1.6, color = p.main, core = p.core, life = 0.6 })
+	Fx.ring({ center = center, r = 1, r1 = r * 1.35, width = 0.8, color = rgb(200, 186, 160), life = 0.75, delay = 0.06 })
+	for i = 1, Fx.n(9) do
+		local a = i / Fx.n(9) * 2 * math.pi
+		local at = Fx.ground(around(center, a, r * (i % 2 == 0 and 0.55 or 0.85)))
+		Fx.blade({ a = up(at, -0.4), b = up(around(center, a, r * 1.05), 3.4), width = 1.1, color = BONE, core = p.core, life = 0.6, delay = 0.05 + (i % 3) * 0.04, draw = 0.15, tail = 0.7 })
+	end
+	Fx.debris({ center = center, r = r, count = 16, color = rgb(84, 70, 58), up = 1.2 })
+	Fx.debris({ center = center, r = r, count = 8, color = BONE, up = 1.1 })
+	Fx.smoke(up(center, 0.8), rgb(168, 152, 124), 9, 7, 11)
+end
+
+-- Взмах кулаком: широкий серп перед исполином. c.cf — его рамка
+cast["necro.R.A.sweep"] = function(c)
+	local p = PAL.necro
+	Fx.slash({ cf = c.cf, r = c.r * 0.72, r1 = c.r, y = 0, from = 85, to = -75, tilt = 7, width = 4.4, color = p.slash, core = p.core, dust = p.dust, colors = p.chips, chip = 0.6, life = 0.55, grow = 0.12, spots = 8 })
+	Fx.arc({ cf = c.cf, r = c.r, r1 = c.r + 1.6, y = -0.6, from = 80, to = -80, tilt = 7, width = 0.7, color = p.edge, life = 0.6, delay = 0.04, thin = true })
+	Fx.smoke(Fx.ground(c.cf * Vector3.new(0, 0, -c.r * 0.7)), rgb(168, 152, 124), 6, 5, 9)
+end
+
+-- Пламя гаснет: души уходят вверх, исполин оседает в землю
+cast["necro.R.A.end"] = function(c)
+	local p = PAL.necro
+	Fx.swirl({ cf = Fx.plane(c.center, c.r), r = c.r, color = p.main, life = 1.7, speed = 160, alpha = 0.85 })
+	Fx.ring({ center = c.center, r = c.r, r1 = 1, width = 0.9, color = p.edge, life = 1.2, delay = 0.3 })
+	Fx.debris({ center = c.center, r = c.r * 0.7, count = 12, color = BONE, up = 0.5 })
+	for i = 1, Fx.n(7) do
+		local a = i * 0.9
+		Fx.ribbon({ p0 = up(around(c.center, a, 2), 5), p1 = up(around(c.center, a + 0.6, 3.4), 8), p2 = up(around(c.center, a + 1.4, 2.4), 12), p3 = up(around(c.center, a + 2, 1), 17), width = 0.6, color = i % 2 == 0 and p.edge or p.main, core = p.core, life = 1.3, delay = 0.2 + i * 0.07, draw = 0.55 })
+	end
+end
+
 function Show.has(tag)
 	return cast[tag] ~= nil
 end

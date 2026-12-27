@@ -203,6 +203,34 @@ do -- Танец теней: тень летит от прошлого мест�
 	end })
 	CUES["rogue.R.A"] = cues
 end
+do -- Костяной исполин
+	local D = Demos.GIANT
+	local stand, z = D.stand, D.z
+	local spot = G(D.x, z)
+	local function crack(at, x, dz, r, n)
+		return { at, function()
+			Show.play("necro.R.A.crack", { center = G(x, dz), r = r, n = n })
+		end }
+	end
+	local cues = { { 0.55, function()
+		Show.play("necro.R.A", { center = spot, r = 7, dur = 2.6 })
+	end }, crack(D.rise + 0.16, D.x + 1.5, z + 1.7, 1.8, 8), crack(D.rise + 0.34, D.x + 1.5, z - 1.7, 1.8, 8),
+		crack(D.rise + 0.62, D.x + 2.6, z + 3.8, 2, 6), crack(D.rise + 0.78, D.x + 2.6, z - 3.8, 2, 6), crack(D.rise + 0.95, D.x, z, 4.2, 14), crack(D.rise + 1.3, D.x, z, 3.6, 8),
+		{ D.rise + 2.02, function()
+			Show.play("necro.R.A.roar", { at = V3(D.x + 0.6, 8.4, z) })
+		end }, { D.slam + 0.88, function()
+			Show.play("necro.R.A.slam", { center = G(stand + 5.6, z), r = 7 })
+		end }, { D.sweep + 0.70, function()
+			Show.play("necro.R.A.sweep", { cf = CFrame.lookAt(V3(stand, 4, z), V3(stand + 5, 4, z)), r = 8.4 })
+		end }, { D.sink + 0.7, function()
+			Show.play("necro.R.A.end", { center = G(stand, z), r = 6 })
+		end }, crack(D.sink + 1.15, stand + 1.5, z, 4, 10), crack(D.sink + 1.6, stand, z, 3.4, 8) }
+	for i = 0, 2 do
+		local at = D.walk + 0.05 + i * 0.5
+		table.insert(cues, crack(at, D.x + (at - D.walk) * D.speed + 2.2, z + (i % 2 == 0 and -2 or 2), 1.6, 3))
+	end
+	CUES["necro.R.A"] = cues
+end
 -- копии бьют и стреляют вслед за магом, каждая со своего места
 local function cloneAt(i)
 	local c = now().clones[i]
@@ -367,6 +395,9 @@ for _, name in ipairs(all) do
 		end
 		for _, c in ipairs(s.clones or {}) do
 			print("CL " .. n3(c.x) .. " " .. n3(c.z) .. " " .. n3(c.a) .. (c.ago and " " .. math.floor(c.ago * OUT + 0.5) or ""))
+		end
+		for _, q in ipairs(s.giant or {}) do
+			print("GIANT " .. q[1] .. " " .. n3(q[2]) .. " " .. n3(q[3]) .. " " .. n3(q[4]) .. " " .. n3(q[5]))
 		end
 		for i, w in ipairs(s.foes) do
 			wolf(i, pack[i], w, 1 / OUT / 2)

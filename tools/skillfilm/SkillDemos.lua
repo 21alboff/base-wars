@@ -940,6 +940,53 @@ S["necro.W.C"] = { time = 4.6, wide = 24, play = function(t, s)
 	say(s, t, 3.3, 8, 3.6, 0, "удар", WHITE)
 end }
 
+-- Костяной исполин: встаёт из земли рядом с героем, идёт к волкам, бьёт кулаками, сметает взмахом и уходит в землю.
+-- s.giant — { движение, секунда в нём, вес, x, z } и то же для движения, из которого он переходит
+local GIANT = { x = -3.4, z = -1.6, rise = 0.75, walk = 3.55, slam = 5.15, sweep = 6.95, sink = 8.75, speed = 4.6 }
+GIANT.stand = GIANT.x + (GIANT.slam - GIANT.walk) * GIANT.speed
+SkillDemos.GIANT = GIANT
+local HERD = { { 9.4, -3.6 }, { 11.6, -0.8 }, { 9.8, 1.6 }, { 13.2, -3.2 }, { 12.8, 2.2 } }
+SkillDemos.HERD = HERD
+function GIANT.at(t)
+	return lerp(GIANT.x, GIANT.stand, part(t, GIANT.walk, GIANT.slam))
+end
+S["necro.R.A"] = { time = 10.9, wide = 30, play = function(t, s)
+	local G = GIANT
+	s.hero.x, s.hero.z = -9.4, 2.6
+	cast(s, t, 0.4, "necro", "R", "A")
+	local list = { { "Rise", G.rise }, { "Walk", G.walk }, { "Slam", G.slam }, { "Idle", G.slam + 1.7 }, { "Sweep", G.sweep }, { "Idle", G.sweep + 1.6 }, { "Sink", G.sink } }
+	s.giant = {}
+	for i, c in ipairs(list) do
+		local after = list[i + 1] and list[i + 1][2] or 99
+		if t >= c[2] and t < after + 0.18 then
+			local a = (i == 1 and 1 or part(t, c[2], c[2] + 0.18)) * (1 - part(t, after, after + 0.18))
+			table.insert(s.giant, { c[1], t - c[2], a, G.at(t), G.z })
+		end
+	end
+	local smash, swing = G.slam + 0.88, G.sweep + 0.8
+	for i, c in ipairs(HERD) do
+		-- волки бросаются на исполина, а не на героя
+		local f = foe(s, c[1], c[2])
+		f.x += 9 * (1 - soft(part(t, 2.6 + i * 0.12, 5 + i * 0.1)))
+		f.x -= 1.1 * part(t, 6.4, 7.2)
+		if i ~= 1 and i ~= 3 then
+			lunge(f, t, 6.75 + i * 0.07, 1.2)
+		end
+		hurt(f, t, smash, i <= 3 and 1 or 0.4)
+		f.y += (i <= 3 and 1.6 or 0.8) * sin(pi * part(t, smash, smash + 0.45))
+		if i == 1 then
+			die(f, t, smash + 0.25)
+		else
+			local k = part(t, swing + i * 0.02, swing + 0.6)
+			hurt(f, t, swing + i * 0.02, 1.2)
+			f.x += 3.4 * out(k)
+			f.z += (i - 3.5) * 1.1 * out(k)
+			f.y += 2.6 * sin(pi * k)
+			die(f, t, swing + 0.15)
+		end
+	end
+end }
+
 S["necro.E.A"] = { time = 3.6, wide = 20, play = function(t, s)
 	local p = PAL.necro
 	s.hero.x = -2.4

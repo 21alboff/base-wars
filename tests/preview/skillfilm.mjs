@@ -14,8 +14,8 @@ let page = film.slice(film.indexOf("`<!doctype") + 1, film.indexOf("</script>`;"
 const swap = (a, b) => { if (!page.includes(a)) throw Error("в attackfilm.mjs нет: " + a); page = page.replace(a, () => b); };
 swap("function hero(n,a,cls){", "function blockHero(n,a,cls){");
 swap("window.stage=", "window.oldStage=");
-swap("else hero(w[0],w.slice(1).map(Number),cls)}", "else if(w[0]=='TONE')tone(w);else if(w[0]=='CL')clones.push(w);else if(w[0]=='HIDE')hidden=true;else if(w[0]=='S')labels.push(w);else body[w[0]]=w.slice(1).map(Number)}hero(cls);stagePart(extra);");
-swap("window.draw=(lines,cls)=>{", "window.draw=(lines,cls,extra)=>{const body={};labels=[];clones=[];hidden=false;");
+swap("else hero(w[0],w.slice(1).map(Number),cls)}", "else if(w[0]=='TONE')tone(w);else if(w[0]=='CL')clones.push(w);else if(w[0]=='HIDE')hidden=true;else if(w[0]=='GIANT')giants.push(w);else if(w[0]=='S')labels.push(w);else body[w[0]]=w.slice(1).map(Number)}hero(cls);giant();stagePart(extra);");
+swap("window.draw=(lines,cls)=>{", "window.draw=(lines,cls,extra)=>{const body={};labels=[];clones=[];giants=[];hidden=false;");
 swap("return r.domElement.toDataURL('image/jpeg',.93)", "return caption()");
 swap("window.ready=true;", `
 S.remove(SK);
@@ -95,10 +95,20 @@ function tone(w){const h=HERD[w[1]];if(!h)return;const M=h.m.material,hit=+w[2],
 const BN={};for(const n of BONES)BN[n]=(await load('/model/'+n)).scene;
 for(const n in BN){const g=BN[n],G=[];g.updateMatrixWorld(true);const b=new T.Box3().setFromObject(g),c=b.getCenter(V()),z=b.getSize(V());g.traverse(o=>{if(!o.isMesh)return;const q=o.geometry.clone();q.applyMatrix4(o.matrixWorld);q.translate(-c.x,-c.y,-c.z);q.scale(1/z.x,1/z.y,1/z.z);q.rotateY(Math.PI);o.material.metalness=0;G.push([q,o.material])});BN[n]=G}
 function stagePart(f){for(const p of f.parts){const L=BN[p.s];if(!L)continue;const c=p.m;const M=new T.Matrix4().set(c[3],c[4],c[5],c[0],c[6],c[7],c[8],c[1],c[9],c[10],c[11],c[2],0,0,0,1).scale(V(...p.z));for(const[g,m]of L){const o=keep(new T.Mesh(g,m));o.matrixAutoUpdate=false;o.matrix.copy(M);o.castShadow=o.receiveShadow=true}}}
+// Костяной исполин (строки GIANT: движение, секунда, вес, x, z): модель со скелетом и движениями из Blender
+let giants=[],GI=null;
+if(GIANT){const g=await load('/giant.glb');GI={g:g.scene,mix:new T.AnimationMixer(g.scene),a:{}};g.scene.scale.setScalar(13/12);g.scene.rotation.y=Math.PI/2;
+ g.scene.traverse(o=>{if(!o.isMesh)return;o.castShadow=o.receiveShadow=true;o.frustumCulled=false;const M=o.material;M.metalness=0;M.roughness=.8;M.side=T.DoubleSide;M.color.set(0xeef3ff);
+  M.onBeforeCompile=s=>{s.fragmentShader=s.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\\nfloat vi=clamp((min(diffuseColor.r,diffuseColor.b)-diffuseColor.g)*4.,0.,1.)*step(.35,diffuseColor.b);totalEmissiveRadiance+=diffuseColor.rgb*vi*.55;')}});
+ for(const c of g.animations){const a=GI.mix.clipAction(c);a.setLoop(c.name=='Walk'||c.name=='Idle'?T.LoopRepeat:T.LoopOnce);a.clampWhenFinished=true;a.play();a.setEffectiveWeight(0);GI.a[c.name]=a}
+ GI.l=new T.PointLight(0xb050ff,0,16,1.6);S.add(g.scene,GI.l)}
+function giant(){if(!GI)return;GI.g.visible=giants.length>0;GI.l.intensity=0;if(!giants.length)return;for(const n in GI.a){GI.a[n].enabled=true;GI.a[n].paused=true;GI.a[n].setEffectiveWeight(0)}
+ for(const w of giants){const a=GI.a[w[1]],D=a.getClip().duration;a.time=w[1]=='Walk'||w[1]=='Idle'?+w[2]%D:Math.min(+w[2],D-1e-3);a.setEffectiveWeight(a.getEffectiveWeight()+ +w[3])}
+ GI.g.position.set(+giants[0][4],0,+giants[0][5]);GI.mix.update(0);GI.g.updateMatrixWorld(true);const b=GI.g.getObjectByName('Chest');b.getWorldPosition(GI.l.position);GI.l.position.x+=2.6;GI.l.position.y+=1;GI.l.intensity=GI.l.position.y>1?20:0}
 // подписи поверх кадра
 const flat=document.createElement('canvas');flat.width=W;flat.height=H;const g2=flat.getContext('2d');
 let labels=[];function caption(){g2.drawImage(r.domElement,0,0);const k=W/341;for(const w of labels){const p=V(...v(w[1])).project(cam),t=w.slice(5).join(' ');g2.globalAlpha=+w[4];g2.font='900 '+Math.round(16*k*w[2])+'px Montserrat,"DejaVu Sans",sans-serif';g2.textAlign='center';g2.textBaseline='middle';g2.lineJoin='round';g2.lineWidth=4*k;g2.strokeStyle='#14121c';const m=g2.measureText(t).width/2+5*k,x=Math.min(W-m,Math.max(m,(p.x+1)/2*W)),y=Math.max(14*k,(1-p.y)/2*H);g2.strokeText(t,x,y);g2.fillStyle='rgb('+w[3]+')';g2.fillText(t,x,y)}g2.globalAlpha=1;return flat.toDataURL('image/jpeg',.93)}
-window.shoot=(p,a,k,zoom,lift,side=0,up=0)=>{a=[a[0],a[1]+lift,a[2]];const d=V(...p).sub(V(...a)).multiplyScalar(zoom),y=-.2+side+.07*Math.sin(k*6.2832);d.y+=up;d.applyAxisAngle(V(0,1,0),y);p=[a[0]+d.x,a[1]+d.y+.5+.35*Math.cos(k*6.2832),a[2]+d.z];cam.fov=34;cam.updateProjectionMatrix();sun.position.set(-9,22,13);sun.target.position.set(...a);sun.target.updateMatrixWorld();view(p,a)};
+window.shoot=(p,a,k,zoom,lift,side=0,up=0,dx=0)=>{p=[p[0]+dx,p[1],p[2]];a=[a[0]+dx,a[1],a[2]];a=[a[0],a[1]+lift,a[2]];const d=V(...p).sub(V(...a)).multiplyScalar(zoom),y=-.2+side+.07*Math.sin(k*6.2832);d.y+=up;d.applyAxisAngle(V(0,1,0),y);p=[a[0]+d.x,a[1]+d.y+.5+.35*Math.cos(k*6.2832),a[2]+d.z];cam.fov=34;cam.updateProjectionMatrix();sun.position.set(-9,22,13);sun.target.position.set(...a);sun.target.updateMatrixWorld();view(p,a)};
 window.ready=true;`);
 swap("hero(cls);", "hero(cls,body);");
 const shapes = {};
@@ -106,9 +116,9 @@ for (const m of readFileSync(join(root, "src/shared/WeaponShapes.lua"), "utf8").
 const stage = {};
 for (const f of JSON.parse(readFileSync(dump + ".json", "utf8"))) (stage[f.id] ??= [])[f.f] = f;
 const bones = [...new Set(Object.values(stage).flat().flatMap((f) => f.parts.map((p) => p.s)).filter((n) => n.startsWith("Necro_")))];
-page = page.replace('import * as T from "three";', `import * as T from "three";const SHAPE=${JSON.stringify(shapes)},BONES=${JSON.stringify(bones)};`) + "</script>";
+page = page.replace('import * as T from "three";', `import * as T from "three";const SHAPE=${JSON.stringify(shapes)},BONES=${JSON.stringify(bones)},GIANT=${/^GIANT /m.test(readFileSync(dump, "utf8"))};`) + "</script>";
 
-const files = (u) => u === "/beast.glb" ? join(models, "creeps/Creep_Wolf/model.glb") : u.startsWith("/three/") ? join(THREE_DIR, u.slice(7)) : u.startsWith("/beasts/") ? join(models, "creeps", u.slice(8))
+const files = (u) => u === "/giant.glb" ? process.env.GIANT : u === "/beast.glb" ? join(models, "creeps/Creep_Wolf/model.glb") : u.startsWith("/three/") ? join(THREE_DIR, u.slice(7)) : u.startsWith("/beasts/") ? join(models, "creeps", u.slice(8))
   : u.startsWith("/fx/") ? join(models, u) : u.startsWith("/map/") ? join(models, u) : u.startsWith("/hero/") ? join(heroes, u.slice(6))
   : u.startsWith("/model/") ? ["bones", "weapons", "creeps"].map((d) => join(models, d, u.slice(7), "model.glb")).find(existsSync) || "" : join(tex, u.slice(5));
 const server = createServer((q, s) => {
@@ -134,7 +144,7 @@ tab.on("pageerror", (e) => console.log("ошибка:", e.message));
 await tab.goto("http://127.0.0.1:" + server.address().port + "/");
 await tab.waitForFunction("window.ready", null, { timeout: 60000 });
 // у мага высокий посох и шляпа, у затмения солнце над головой: отходим и смотрим выше. Копии видны только сзади и сверху
-const frame = (n) => n.startsWith("mage.W.C") ? [1.22, 1.6] : n === "mage.R.A" ? [1.36, 0.2, -0.62, 6.5] : n === "mage.R.B" ? [1.3, 0.6, -0.25, 5] : n === "rogue.R.A" ? [1.1, 0, -0.2, 6] : n.includes("mage") ? [1.02, 0.6] : n === "rogue.Q.A" ? [1.02, 0] : [0.94, 0];
+const frame = (n) => n.startsWith("mage.W.C") ? [1.22, 1.6] : n === "mage.R.A" ? [1.36, 0.2, -0.62, 6.5] : n === "mage.R.B" ? [1.3, 0.6, -0.25, 5] : n === "rogue.R.A" ? [1.1, 0, -0.2, 6] : n === "necro.R.A" ? [1.2, 2.7, 0.8, 2.5, 2.4] : n.includes("mage") ? [1.02, 0.6] : n === "rogue.Q.A" ? [1.02, 0] : [0.94, 0];
 const every = +(process.env.EVERY || 1);
 for (const c of clips) {
   const cls = c.name.startsWith("strike.") ? c.name.slice(7) : c.name.split(".")[0];
