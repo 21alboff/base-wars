@@ -446,6 +446,18 @@ local function showCount()
 end
 player:GetAttributeChangedSignal("Shards"):Connect(showCount)
 showCount()
+-- Описания валют и вещей: наведение на компьютере, касание на телефоне
+local HintTip = require(script.Parent:WaitForChild("HintTip"))
+local function half(name, key, about)
+	local f = make("Frame", { Name = name, BackgroundTransparency = 1, BorderSizePixel = 0 }, purse)
+	f:SetAttribute("ThemeRole", "deco")
+	HintTip.attach(f, function()
+		return about .. ": " .. (player:GetAttribute(key) or 0), key == "Shards" and "Куски реликвий падают за зачистку лагерей. Гоблин у алтаря меняет их на зелья и вещи."
+			or "Золото в кармане. Его дают звери в лагерях. Отнесите его в казну у алтаря на своей базе: от него растёт уровень армии."
+	end)
+	return f
+end
+local relicHalf, goldHalf = half("RelicHint", "Shards", "Реликвии"), half("GoldHint", "Pocket", "Золото")
 -- Слоты вещей гоблина: сколько герой может носить (Config.Goblin.maxItems); нажатие открывает лавку с описаниями
 local itemSlots = {}
 for i = 1, GC.maxItems do
@@ -461,6 +473,13 @@ for i = 1, GC.maxItems do
 	local pic = Theme.picture(b, "ItemPicture", nil, 38, UDim2.fromScale(0.5, 0.5), { AnchorPoint = Vector2.new(0.5, 0.5) })
 	pic.Visible = false
 	itemSlots[i] = { button = b, edge = edge, picture = pic }
+	HintTip.attach(b, function()
+		local item = itemSlots[i].item
+		if item then
+			return item.name, item.note
+		end
+		return "Место для вещи", "Вещи продаёт гоблин у алтаря за куски реликвий."
+	end, { mouse = true })
 end
 local function showSlots()
 	local n = 0
@@ -468,10 +487,12 @@ local function showSlots()
 		if not item.stack and player:GetAttribute("Item_" .. item.id) and n < #itemSlots then
 			n += 1
 			Theme.setPicture(itemSlots[n].picture, "item_" .. item.id)
+			itemSlots[n].item = item
 		end
 	end
 	for i, s in ipairs(itemSlots) do
 		s.picture.Visible = i <= n
+		s.item = i <= n and s.item or nil
 		s.button.BackgroundTransparency = i <= n and 0.45 or 0.65
 		s.edge.Transparency = i <= n and 0.6 or 0.85
 	end
@@ -500,14 +521,15 @@ local function placeRow()
 		openText.Position, openText.Size = UDim2.fromOffset(44, 0), UDim2.new(1, -48, 1, 0)
 	end
 	purse.Position, purse.Size = UDim2.fromOffset(row.x + row.w - w, row.y), UDim2.fromOffset(w, row.h)
-	local side = phone and 18 or 30
-	local half = phone and 0.5 or 1 -- на телефоне две строки: реликвии и золото
-	goldIcon.Visible, goldCount.Visible, purseLine.Visible = phone, phone, phone
-	goldIcon.Position, goldIcon.Size = UDim2.new(0, 3, 0.73, 0), UDim2.fromOffset(18, 18)
-	goldCount.Position, goldCount.Size = UDim2.new(0, 21, 0.5, 0), UDim2.new(1, -23, 0.46, 0)
-	relicIcon.Position, relicIcon.Size = UDim2.new(0, phone and 3 or 8, phone and 0.27 or 0.5, 0), UDim2.fromOffset(side, side)
-	local left = relicIcon.Position.X.Offset + side
-	relicCount.Position, relicCount.Size = UDim2.new(0, left, phone and 0.04 or 0, 0), UDim2.new(1, -left - 2, half, 0)
+	local side = phone and 16 or 30 -- на телефоне две строки: реликвии и золото, у черты по 5 пикселей воздуха
+	goldIcon.Visible, goldCount.Visible, purseLine.Visible, goldHalf.Visible = phone, phone, phone, phone
+	relicHalf.Size = UDim2.fromScale(1, phone and 0.5 or 1)
+	goldHalf.Position, goldHalf.Size = UDim2.fromScale(0, 0.5), UDim2.fromScale(1, 0.5)
+	goldIcon.Position, goldIcon.Size = UDim2.new(0, 6, 1, -12), UDim2.fromOffset(side, side)
+	goldCount.Position, goldCount.Size = UDim2.new(0, 23, 1, -20), UDim2.new(1, -25, 0, 16)
+	relicIcon.Position, relicIcon.Size = phone and UDim2.fromOffset(6, 12) or UDim2.new(0, 8, 0.5, 0), UDim2.fromOffset(side, side)
+	local left = relicIcon.Position.X.Offset + side + (phone and 1 or 0)
+	relicCount.Position, relicCount.Size = UDim2.fromOffset(left, phone and 4 or 0), phone and UDim2.new(1, -left - 2, 0, 16) or UDim2.new(1, -left - 2, 1, 0)
 	relicCount.TextSize = phone and 13 or 18
 	for i, s in ipairs(itemSlots) do
 		s.button.Visible = slots ~= nil

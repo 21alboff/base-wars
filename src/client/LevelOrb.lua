@@ -2,7 +2,8 @@
 -- Круг уровня героя (выбор ilias 27.12.2026, вариант «Дуга»): тёмный полупрозрачный круг, вокруг него тонкая дуга опыта
 -- с разрывом внизу, в центре уровень. В разрыве белая метка «стрелка вверх и число»: столько прокачек ждёт. Есть что
 -- прокачать — круг мягко светится и ждёт нажатия. Рисует и создаёт SkillsUI. Опыт считает XpShow: сюда же летят
--- шарики за убитых существ (LevelUpFX, на конец дуги — M.tip).
+-- шарики за убитых существ (LevelUpFX, на конец дуги — M.tip). Такой же круг, только золотой, у уровня армии на телефоне
+-- (DraftUI). Пора повышать — круг мигает сам, отдельной плашки с приглашением нет (просьба ilias).
 
 local ArcBar = require(script.Parent:WaitForChild("ArcBar"))
 
@@ -33,18 +34,21 @@ local function round(o)
 	return o
 end
 
-function LevelOrb.new(gui, Theme)
+-- o: name — имя кнопки, color — цвет вдоль дуги, glow — цвет света
+function LevelOrb.new(gui, Theme, o)
+	o = o or {}
+	local glow = o.glow or ArcBar.COOL[2]
 	local M = {}
 	local orb = make("TextButton", {
-		Name = "Level", -- это имя знают LevelUpFX, обучение и проверки
+		Name = o.name or "Level", -- это имя знают LevelUpFX, обучение и проверки
 		Text = "", AutoButtonColor = false, BackgroundTransparency = 1, ZIndex = Z,
 	}, gui)
 	round(orb)
 	M.frame = orb
 	-- мягкий свет за кругом: только когда есть что прокачать или вот-вот новый уровень
-	local halo = make("ImageLabel", { Name = "Halo", BackgroundTransparency = 1, Image = GLOW, ImageColor3 = ArcBar.COOL[2], ImageTransparency = 1, Size = UDim2.fromScale(2, 2), ZIndex = Z - 1 }, orb)
+	local halo = make("ImageLabel", { Name = "Halo", BackgroundTransparency = 1, Image = GLOW, ImageColor3 = glow, ImageTransparency = 1, Size = UDim2.fromScale(2, 2), ZIndex = Z - 1 }, orb)
 	local core = round(make("Frame", { Name = "Core", BackgroundColor3 = DARK, BackgroundTransparency = 0.55, Size = UDim2.fromScale(0.86, 0.86), ZIndex = Z }, orb))
-	local arc = ArcBar.new(orb, { name = "Fill", z = Z + 1, parts = 44, color = ArcBar.cool, track = 0.8, dot = true })
+	local arc = ArcBar.new(orb, { name = "Fill", z = Z + 1, parts = 44, color = o.color or ArcBar.cool, track = 0.8, dot = true })
 	-- тонкое кольцо расходится от круга, пока он ждёт нажатия
 	local wave = round(make("Frame", { Name = "Wave", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = Z - 1 }, orb))
 	local waveStroke = make("UIStroke", { Color = WHITE, Thickness = 1.5, Transparency = 1 }, wave)
@@ -69,7 +73,7 @@ function LevelOrb.new(gui, Theme)
 		make("Frame", { Name = "Arrow" .. i, BackgroundColor3 = DARK, Position = UDim2.new(0, 12 + bar[1], 0.5, bar[2]), Size = UDim2.fromOffset(bar[3], bar[4]), Rotation = bar[5], ZIndex = Z + 5 }, badge)
 	end
 	local badgeText = make("TextLabel", { Name = "Points", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 18, 0.5, 0), Font = Enum.Font.GothamBlack, TextColor3 = DARK,
-		TextSize = 13, Text = "", ZIndex = Z + 5 }, badge)
+		TextSize = 13, TextStrokeTransparency = 1, Text = "", ZIndex = Z + 5 }, badge)
 	if Theme.Fonts and Theme.Fonts.Bold then
 		badgeText.FontFace = Theme.Fonts.Bold
 	end
@@ -94,9 +98,11 @@ function LevelOrb.new(gui, Theme)
 	function M.step(now, s)
 		arc.set(s.fill, s.lead)
 		local ready = s.count > 0
-		local pulse = 0.5 + 0.5 * math.sin(now * 3)
-		halo.ImageTransparency = math.min(ready and 0.55 + 0.3 * pulse or 1, 1 - 0.7 * s.beat)
-		core.BackgroundTransparency = 0.55 - 0.15 * s.beat
+		local pulse = 0.5 + 0.5 * math.sin(now * 5)
+		halo.ImageTransparency = math.min(ready and 0.75 - 0.5 * pulse or 1, 1 - 0.7 * s.beat)
+		local blink = ready and not s.lit and pulse or 0
+		core.BackgroundColor3 = DARK:Lerp(glow, 0.55 * blink)
+		core.BackgroundTransparency = 0.55 - 0.15 * s.beat - 0.25 * blink
 		number.Position = UDim2.fromScale(0.5, hovered and 0.44 or 0.5)
 		xp.Visible = hovered
 		local out = now * 0.6 % 1
