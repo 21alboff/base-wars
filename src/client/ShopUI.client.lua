@@ -35,7 +35,6 @@ end
 
 local UiFit = require(script.Parent:WaitForChild("UiFit"))
 local ArcBar = require(script.Parent:WaitForChild("ArcBar"))
-local LineIcon = require(script.Parent:WaitForChild("LineIcon"))
 local Theme = require(script.Parent:WaitForChild("Theme")) -- рисованные иконки (Theme.Icons)
 -- Открытая лавка лежит поверх кнопок боя («Удар», зелье, умения, Рог, плашка хода): в Studio на телефоне они стояли
 -- на ней и мешали покупать. Только выбор армии (BattleUI 2) выше лавки: у него идёт срок.
@@ -131,7 +130,7 @@ local shardsText = make("TextLabel", {
 	TextXAlignment = Enum.TextXAlignment.Left,
 	Text = "",
 }, panel)
-LineIcon.relic(panel, 38, 2).Position = UDim2.fromOffset(34, 31)
+Theme.picture(panel, "Goblin", "goblin", 46, UDim2.fromOffset(9, 8)) -- лицо хозяина лавки (просьба ilias)
 local closeButton = make("TextButton", {
 	Name = "Close",
 	Size = UDim2.fromOffset(48, 44), -- под палец
@@ -210,8 +209,7 @@ for i, item in ipairs(GC.items) do
 		ZIndex = 3,
 	}, b)
 	local buyEdge = glass(buy)
-	local relic, dimRelic = LineIcon.relic(buy, 26, 4)
-	relic.Position = UDim2.new(0.5, item.price < 10 and -18 or -22, 0.5, 0)
+	local relic = Theme.picture(buy, "RelicIcon", "relic", 28, UDim2.new(0.5, item.price < 10 and -18 or -22, 0.5, 0), { AnchorPoint = Vector2.new(0.5, 0.5), ZIndex = 4 })
 	buy.MouseButton1Click:Connect(function()
 		if not ignoreTap() and rows[i].canBuy then
 			ShopEvent:FireServer(item.id)
@@ -227,7 +225,7 @@ for i, item in ipairs(GC.items) do
 		ZIndex = 3,
 	}, b)
 	local wishEdge = glass(wish)
-	local _, dimList = LineIcon.list(wish, 24, 4)
+	local listIcon = Theme.picture(wish, "ListIcon", "list", 28, UDim2.fromScale(0.5, 0.5), { AnchorPoint = Vector2.new(0.5, 0.5), ZIndex = 4 })
 	wish.MouseButton1Click:Connect(function()
 		if not ignoreTap() and rows[i].canWish then
 			ShopEvent:FireServer("wish:" .. item.id)
@@ -260,7 +258,7 @@ for i, item in ipairs(GC.items) do
 		end)
 	end
 	rows[i] = { index = i, frame = b, name = name, buy = buy, item = item, sell = sell, wish = wish,
-		buyEdge = buyEdge, wishEdge = wishEdge, relic = relic, dimRelic = dimRelic, dimList = dimList }
+		buyEdge = buyEdge, wishEdge = wishEdge, relic = relic, listIcon = listIcon }
 end
 
 local function stashed(item) -- куплено и лежит на базе
@@ -358,10 +356,10 @@ local function refresh()
 		r.buy.BackgroundTransparency = r.canBuy and 0.2 or 0.5
 		r.buy.AutoButtonColor = r.canBuy
 		r.relic.Visible = word == nil
-		r.dimRelic(r.canBuy and 0 or 1)
+		r.relic.ImageTransparency = r.canBuy and 0 or 0.55
 		r.buyEdge.Color, r.buyEdge.Transparency = r.canBuy and MINT or Color3.new(1, 1, 1), r.canBuy and 0.15 or 0.8
 		-- отмеченный в списке светится, остальные приглушены
-		r.dimList(listed and 0 or r.canWish and 0.35 or 1)
+		r.listIcon.ImageTransparency = listed and 0 or r.canWish and 0.25 or 0.7
 		r.wish.BackgroundTransparency = listed and 0.15 or 0.5
 		r.wish.AutoButtonColor = r.canWish
 		r.wishEdge.Color, r.wishEdge.Transparency = listed and ArcBar.COOL[2] or Color3.new(1, 1, 1), listed and 0 or 0.8
@@ -628,18 +626,19 @@ local function placeRow()
 				s.picture.Size = UDim2.fromOffset(38, 38)
 				s.button.Visible = true
 			else
-				-- телефон: купленные вещи справа от реликвий, два ряда по две; пустых мест нет
-				local side = (row.h - 4) / 2
-				local x = row.x + row.w + gap
-				local screen = UiFit.area(rowGui).X
-				if x + 2 * side + 4 > screen - 4 then -- справа нет места: в одну строку под реликвиями, левее кнопки зелья
-					local right = math.min(row.x + row.w, screen + UiFit.touchLayout(rowGui).HeroPotion.x - 6)
-					s.button.Position = UDim2.fromOffset(right - i * (side + 4) + 4, row.y + row.h + 4)
-				else
-					s.button.Position = UDim2.fromOffset(x + ((i - 1) % 2) * (side + 4), row.y + math.floor((i - 1) / 2) * (side + 4))
+				-- телефон: купленные вещи одним рядом внизу по центру (просьба ilias), между кругом армии и способностями;
+				-- пустых мест нет, поэтому ряд ставится по числу вещей
+				local side, step = 36, 41
+				local screen = UiFit.area(rowGui)
+				local count = 0
+				for _, other in ipairs(itemSlots) do
+					count += other.item and 1 or 0
 				end
+				local wide = count * step - (step - side)
+				local x = math.min((screen.X - wide) / 2, screen.X + UiFit.wheelLeft(rowGui) - 8 - wide)
+				s.button.Position = UDim2.fromOffset(math.floor(x) + (i - 1) * step, screen.Y - side - 8)
 				s.button.Size, s.picture.Size = UDim2.fromOffset(side, side), UDim2.fromOffset(side - 3, side - 3)
-				s.button.Visible = s.item ~= nil
+				s.button.Visible = s.item ~= nil and player:GetAttribute("Gunner") == nil -- у пушки внизу её подсказка
 			end
 		end
 	end

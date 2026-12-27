@@ -44,7 +44,7 @@ MODULES = {
     "Rooms": "src/server/Rooms.lua",
     "DraftUI": "src/client/DraftUI.client.lua",
     "ArcBar": "src/client/ArcBar.lua",
-    "LineIcon": "src/client/LineIcon.lua",
+    "Glass": "src/client/Glass.lua",
     "LevelOrb": "src/client/LevelOrb.lua",
     "HintTip": "src/client/HintTip.lua",
     "ShopList": "src/shared/ShopList.lua",

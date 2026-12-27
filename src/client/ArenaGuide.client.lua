@@ -13,6 +13,7 @@ local ArenaRules = require(Shared:WaitForChild("ArenaRules"))
 local Rules = require(Shared:WaitForChild("TrialRules"))
 local LiteMode = require(script.Parent:WaitForChild("LiteMode"))
 local UiFit = require(script.Parent:WaitForChild("UiFit"))
+local Glass = require(script.Parent:WaitForChild("Glass"))
 
 local player = Players.LocalPlayer
 local StateEvent = ReplicatedStorage:WaitForChild("TrialRemotes"):WaitForChild("State")
@@ -44,34 +45,32 @@ local gui = make("ScreenGui", { Name = "ArenaGuide", ResetOnSpawn = false, Displ
 	ZIndexBehavior = Enum.ZIndexBehavior.Sibling, Enabled = false }, player:WaitForChild("PlayerGui"))
 
 local goalFrame = make("Frame", { Name = "Goal", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -12),
-	Size = UDim2.new(0, 440, 0, 54), BackgroundColor3 = DARK, BackgroundTransparency = 0.2 }, gui)
-make("UICorner", { CornerRadius = UDim.new(0, 10) }, goalFrame)
-make("UIStroke", { Color = rgb(235, 190, 90), Thickness = 2, Transparency = 0.2 }, goalFrame)
+	Size = UDim2.new(0, 440, 0, 54) }, gui)
+Glass.panel(goalFrame, 16, 0.35)
 local goalText = make("TextLabel", { Name = "Text", BackgroundTransparency = 1, Position = UDim2.new(0, 12, 0, 4), Size = UDim2.new(1, -24, 1, -8),
 	Font = Enum.Font.GothamBold, TextSize = 16, TextWrapped = true, TextColor3 = CREAM, Text = "" }, goalFrame)
 
 local INTRO_W, INTRO_H = 430, 218
 local card = make("Frame", { Name = "Intro", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.45),
-	Size = UDim2.new(0, INTRO_W, 0, INTRO_H), BackgroundColor3 = DARK, BackgroundTransparency = 0, Visible = false }, gui)
-make("UICorner", { CornerRadius = UDim.new(0, 14) }, card)
-make("UIStroke", { Color = rgb(235, 190, 90), Thickness = 2 }, card)
+	Size = UDim2.new(0, INTRO_W, 0, INTRO_H), Visible = false }, gui)
+Glass.panel(card, 18, 0) -- глухая: под ней панель оружия
 make("TextLabel", { Name = "Title", BackgroundTransparency = 1, Position = UDim2.new(0, 14, 0, 10), Size = UDim2.new(1, -28, 0, 24),
-	Font = Enum.Font.GothamBlack, TextSize = 19, TextColor3 = GOLD, Text = "Арена гладиаторов" }, card)
+	Font = Enum.Font.GothamBlack, TextSize = 19, TextColor3 = Glass.TEXT, Text = "Арена гладиаторов" }, card)
 for i, line in ipairs({
 	"Станьте на платформу в арке I и победите волка",
 	"Бейте свой манекен: оружие растёт и бьёт сильнее",
 	"Победа открывает следующую арку. Всего их тринадцать",
 }) do
 	local y = 42 + (i - 1) * 38
-	local dot = make("TextLabel", { Name = "Number" .. i, Position = UDim2.new(0, 14, 0, y + 3), Size = UDim2.new(0, 28, 0, 28), BackgroundColor3 = rgb(190, 120, 40),
+	local dot = make("TextLabel", { Name = "Number" .. i, Position = UDim2.new(0, 14, 0, y + 3), Size = UDim2.new(0, 28, 0, 28), BackgroundColor3 = Glass.BLUE, BackgroundTransparency = 0.75,
 		Font = Enum.Font.GothamBlack, TextSize = 16, TextColor3 = CREAM, Text = tostring(i) }, card)
 	make("UICorner", { CornerRadius = UDim.new(1, 0) }, dot)
 	make("TextLabel", { Name = "Line" .. i, BackgroundTransparency = 1, Position = UDim2.new(0, 52, 0, y), Size = UDim2.new(1, -66, 0, 34), Font = Enum.Font.GothamBold,
 		TextSize = 15, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = CREAM, Text = line }, card)
 end
-local okButton = make("TextButton", { Name = "Ok", Position = UDim2.new(0, 14, 1, -56), Size = UDim2.new(1, -28, 0, 44), BackgroundColor3 = rgb(60, 120, 60),
+local okButton = make("TextButton", { Name = "Ok", Position = UDim2.new(0, 14, 1, -56), Size = UDim2.new(1, -28, 0, 44),
 	Font = Enum.Font.GothamBold, TextSize = 17, TextColor3 = CREAM, Text = "Понятно", AutoButtonColor = true }, card)
-make("UICorner", { CornerRadius = UDim.new(0, 8) }, okButton)
+Glass.button(okButton, "go")
 
 local function shownNow()
 	return state ~= nil and state.inside == true and not state.arena and not player:GetAttribute("BossIntro")
