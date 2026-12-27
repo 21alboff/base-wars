@@ -534,7 +534,7 @@ function Heroes.buildGoblin(side)
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = "GoblinShop"
 	prompt.ActionText = "Лавка"
-	prompt.ObjectText = "Гоблин: снаряжение за куски реликвии"
+	prompt.ObjectText = "Гоблин: снаряжение за реликвии"
 	prompt.HoldDuration = 0
 	prompt.MaxActivationDistance = GC.radius
 	prompt.RequiresLineOfSight = false
@@ -656,7 +656,7 @@ function Heroes.buy(player, id)
 	end
 	local shards = player:GetAttribute("Shards") or 0
 	if shards < item.price then
-		return "не хватает кусков реликвии"
+		return "не хватает реликвий"
 	end
 	if item.class and item.class ~= (player:GetAttribute("HeroClass") or Config.HeroClasses.order[1]) then
 		return "это предмет другого класса"

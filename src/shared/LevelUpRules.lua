@@ -89,8 +89,8 @@ function LevelUpRules.new(Config, HeroLevels)
 		return lite and math.ceil(count / 2) or count
 	end
 
-	-- Что открылось за эти уровни: способность, новый меч (или nil)
-	function M.news(old, new)
+	-- Что открылось за эти уровни: способность, новое оружие (или nil)
+	function M.news(old, new, class)
 		local list = {}
 		for _, o in ipairs({ { "W", "вторая способность" }, { "E", "пассивная способность" } }) do
 			local at = HC.ranks[o[1]][1]
@@ -100,7 +100,7 @@ function LevelUpRules.new(Config, HeroLevels)
 		end
 		local before, after = Levels.sword(old), Levels.sword(new)
 		if before ~= after then
-			table.insert(list, after.name)
+			table.insert(list, Levels.weaponName(new, class))
 		end
 		return #list > 0 and table.concat(list, ", ") or nil
 	end
@@ -117,7 +117,7 @@ function LevelUpRules.new(Config, HeroLevels)
 		return {
 			damage = math.floor((Levels.swordDamage(new) - Levels.swordDamage(old)) * mult + 0.5),
 			hp = Levels.maxHp(new, class) - Levels.maxHp(old, class),
-			news = M.news(old, new),
+			news = M.news(old, new, class),
 		}
 	end
 

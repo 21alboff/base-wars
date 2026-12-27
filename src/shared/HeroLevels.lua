@@ -54,6 +54,11 @@ function HeroLevels.new(Config)
 		return best, idx
 	end
 
+	-- Имя оружия на экране: у мага посох, у Лиходея кинжал (отчёт dot 370)
+	function M.weaponName(level, class)
+		return M.sword(level).kind .. " " .. (HC[class] and HC[class].weaponWord or "меч")
+	end
+
 	-- Ранг навыка slot ("Q","W","E","R") на уровне героя: 0 — ещё закрыт
 	function M.rank(slot, level)
 		local r = 0

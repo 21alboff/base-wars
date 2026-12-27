@@ -922,7 +922,7 @@ local function pressOrb()
 		return
 	end
 	local _, _, _, cur, need = XpShow.bar()
-	tell(Levels.sword(level()).name .. "\n" .. (cur and string.format("До уровня %d: %d опыта", level() + 1, need - cur) or "Наивысший уровень"), 3)
+	tell(Levels.weaponName(level(), player:GetAttribute("HeroClass")) .. "\n" .. (cur and string.format("До уровня %d: %d опыта", level() + 1, need - cur) or "Наивысший уровень"), 3)
 end
 openLit = function(slot)
 	if lit and targetOf(slot) and not window.frame.Visible then
@@ -1056,7 +1056,7 @@ make("TextLabel", {
 	TextSize = 17,
 	TextXAlignment = Enum.TextXAlignment.Left,
 	TextColor3 = Color3.new(1, 1, 1),
-	Text = "Класс героя: умения работают против мобов в лесу",
+	Text = "Класс героя: умения бьют зверей и солдат",
 }, classFrame)
 local closeButton = make("TextButton", {
 	Name = "Close",
