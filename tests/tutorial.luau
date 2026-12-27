@@ -220,6 +220,16 @@ do
 	check(T.tip(snapOf({ lootIdle = 90, camp = false }), {}) == nil, "лагеря зачищены — в лес не зовём")
 	local rest = snapOf({ lootIdle = 5, camp = false, cannon = true })
 	check(T.tip(rest, {}) == "cannon" and T.tip(rest, { cannon = true }) == nil, "звери отдыхают — к пушке, один раз за ход")
+	rest.next = 3
+	check(T.tip(rest, {}) == "next" and T.tip(rest, { next = true }) == "cannon", "голем по силам — к нему, не пошёл — к пушке")
+	check(T.tipHolds("next", rest), "совет про лагерь держится, пока лагерь жив")
+	rest.next = nil
+	check(not T.tipHolds("next", rest), "лагерь победили — совет гаснет")
+	for level = 3, #Config.Creeps.levels do
+		check(T.place(Config, 1, "camp" .. level) ~= nil, "есть место лагеря " .. level)
+		local t = T.pocketText("next", true, { camp = level, name = Config.Creeps.levels[level].name })
+		check(utf8.len(t) <= 64, "совет про лагерь на телефоне в две строки: " .. t)
+	end
 	check(T.tipHolds("cannon", rest) and not T.tipHolds("cannon", snapOf({ cannon = true })), "звери вернулись — совет про пушку гаснет")
 	check(T.tip(snapOf({ lootIdle = 90, matches = T.TIP_MATCHES }), {}) == nil, "опытному игроку советов нет")
 	local s = snapOf({ lootIdle = 90 })
@@ -231,9 +241,9 @@ do
 	check(not T.tipHolds("small", snapOf({})) and not T.tipHolds("forest", snapOf({ pocket = 1 })) and not T.tipHolds("horn", snapOf({})),
 		"сделал — совет гаснет")
 end
-for _, kind in ipairs({ "ready", "heavy", "forest", "small", "cannon", "horn" }) do
+for _, kind in ipairs({ "ready", "heavy", "forest", "small", "next", "cannon", "horn" }) do
 	for _, touchMode in ipairs({ false, true }) do
-		local t = T.pocketText(kind, touchMode, { gold = 45, level = 3 })
+		local t = T.pocketText(kind, touchMode, { gold = 45, level = 3, camp = 3, name = "Каменный голем" })
 		check(not string.find(t, "{", 1, true), "в напоминании подставлены числа")
 		check(utf8.len(t) <= 110, "напоминание короткое: " .. kind)
 		if touchMode then

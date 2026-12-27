@@ -168,6 +168,10 @@ M.POCKET = {
 		pad = "Сдайте золото в казну, даже если его мало: у алтаря зажмите Y",
 		touch = "Сдайте золото в казну, даже если его мало",
 	},
+	next = {
+		pc = "Здесь звери отдыхают. Вам по силам лагерь {camp}: {name}",
+		touch = "Здесь звери отдыхают. Вам по силам лагерь {camp}: {name}",
+	},
 	cannon = {
 		pc = "Звери отдыхают до следующего хода. Пока помогайте армии с пушки",
 		touch = "Звери отдыхают до следующего хода. Помогайте армии с пушки",
@@ -199,16 +203,16 @@ end
 -- Советы первых боёв (отчёт dot 285: против живого соперника новичок не знал про лес, взнос и Рог).
 M.TIP_MATCHES = 3 -- столько первых законченных матчей показываем советы
 M.TIP_TIME = 12 -- секунд на экране
-M.TIP_CANNON_TIME = 25 -- совет про пушку висит дольше: до неё надо добежать по стрелке
-M.TIP_CANNON_AFTER = 5 -- секунд без добычи, когда звери по силам уже побеждены
+M.TIP_WALK_TIME = 25 -- советы «к пушке» и «к лагерю по силам» висят дольше: туда надо добежать по стрелке
+M.TIP_WALK_AFTER = 5 -- секунд без добычи, когда волки и кабаны побеждены
 M.TIP_FOREST_AFTER = 45 -- секунд без добычи при пустом кармане
 M.TIP_SMALL_AFTER = 20 -- секунд золото лежит в кармане, а игрок в этом матче ещё ничего не сдал
 
--- Какой совет пора начать: "horn", "small", "forest", "cannon" или nil. shown[вид] = true — в этом матче уже был
--- (совет про пушку — в этом ходу: звери отдыхают каждый ход, сбрасывает клиент).
+-- Какой совет пора начать: "horn", "small", "forest", "next", "cannon" или nil. shown[вид] = true — в этом матче уже был
+-- ("next" и "cannon" — в этом ходу: звери отдыхают каждый ход, сбрасывает клиент).
 -- snap: matches (законченных матчей; nil — профиль не пришёл), horn (Рог открыт и готов), pocket, gave (сдал за матч),
 --   pocketIdle (секунд золото лежит в кармане), lootIdle (секунд без добычи), camp (есть незачищенный лагерь рядом с базой),
---   cannon (цела пушка, герой не за ней, и до голема, третьего лагеря, он ещё не дорос)
+--   next (цифра живого лагеря от 3 и выше, который герою по силам), cannon (есть целая пушка); за пушкой оба пусты
 function M.tip(snap, shown)
 	if not snap.matches or snap.matches >= M.TIP_MATCHES then
 		return nil
@@ -223,7 +227,12 @@ function M.tip(snap, shown)
 		return small and not shown.small and "small" or nil
 	end
 	if not snap.camp then
-		return snap.cannon and (snap.lootIdle or 0) >= M.TIP_CANNON_AFTER and not shown.cannon and "cannon" or nil
+		if (snap.lootIdle or 0) < M.TIP_WALK_AFTER then
+			return nil
+		elseif snap.next and not shown.next then
+			return "next" -- не пошёл за время совета — следующим зовём к пушке (отчёт dot 360)
+		end
+		return snap.cannon and not shown.cannon and "cannon" or nil
 	end
 	return (snap.lootIdle or 0) >= M.TIP_FOREST_AFTER and not shown.forest and "forest" or nil
 end
@@ -234,6 +243,8 @@ function M.tipHolds(kind, snap)
 		return snap.horn == true
 	elseif kind == "small" then
 		return (snap.pocket or 0) > 0
+	elseif kind == "next" then
+		return (snap.pocket or 0) <= 0 and not snap.camp and snap.next ~= nil
 	elseif kind == "cannon" then
 		return (snap.pocket or 0) <= 0 and not snap.camp and snap.cannon == true
 	end
@@ -368,7 +379,7 @@ end
 function M.place(config, side, name, lane, laneZ, slot)
 	local f = side == 1 and 1 or -1
 	local altarX = -f * (config.Map.CitadelX - config.Hero.altarForward)
-	local campLevel = name == "camp1" and 1 or (name == "camp2" and 2) or nil
+	local campLevel = tonumber(string.match(name, "^camp(%d)$"))
 	if campLevel then
 		for _, def in ipairs(config.Creeps.camps) do
 			if def.level == campLevel then

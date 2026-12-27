@@ -10222,8 +10222,10 @@ if SCENARIO == "ui" then
 					old.Name = "CreepsOld"
 				end
 				folder.Name, folder.Parent = "Creeps", workspace
-				for level = 1, 2 do
+				local golem = nil
+				for level = 1, 3 do
 					local marker, bill = Instance.new("Part"), Instance.new("BillboardGui")
+					golem = bill
 					marker.Name, marker.Position = "CampMarker", Vector3.new(0, 3, 900)
 					marker:SetAttribute("CampSide", 1)
 					marker:SetAttribute("CampLevel", level)
@@ -10246,6 +10248,18 @@ if SCENARIO == "ui" then
 				if shown(banner) then
 					bad("первый бой: к пушке зовут второй раз за ход")
 				end
+				-- герой дорос до голема, голем жив: новый ход зовёт к нему, а победили и его — к пушке
+				golem.Enabled = true
+				localPlayer:SetAttribute("HeroLevel", 3)
+				State:__fire({ phase = "battle", vsBot = false, gave = 0, votes = 0, turn = 2, side = 1, timeLeft = 30, wave = 1, waves = 4,
+					myHp = 1000, myMaxHp = 1000, enemyHp = 1000, enemyMaxHp = 1000, message = "",
+					myTowers = { 1, 1, 1 }, enemyTowers = { 1, 1, 1 }, army = { level = 1, power = 1, treasury = 0, nextPrice = 200 } })
+				pass(1)
+				says("лагерь 3", "camp3")
+				golem.Enabled = false
+				pass(1)
+				says("армии с пушки")
+				pass(30)
 				localPlayer:SetAttribute("HeroLevel", level)
 				folder:Destroy()
 				if old then

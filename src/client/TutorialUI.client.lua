@@ -471,7 +471,7 @@ local depositSeenAt = -math.huge -- когда карман опустел у с
 local pocketSince = os.clock() -- с какого момента золото лежит в кармане несданным
 local lootAt = os.clock() -- когда в карман последний раз пришла добыча (или начался бой)
 local tip, tipLeft, tipsShown = nil, 0, {} -- совет первых боёв на экране, сколько ему осталось, что уже было за матч
-local tipCannonTurn = nil -- ход, в котором был совет про пушку
+local tipTurn = nil -- ход, к которому относятся советы «к пушке» и «к лагерю по силам»
 local lessonMatch = nil -- номер матча, в котором идёт урок
 local tipMatch = nil -- номер матча, к которому относится tipsShown
 local campHintsShown = {} -- [вид лагеря] = true: подсказка уже была в этой сессии
@@ -501,6 +501,23 @@ local function campCleared(level)
 		end
 	end
 	return false -- метка не подгружена: считаем, что лагерь на месте
+end
+
+-- Самый слабый живой лагерь от голема и выше, который герою уже по силам (совет цифры над лагерем). Дальний лагерь
+-- телефон мог не подгрузить: тогда неизвестно, жив ли он, и не зовём
+local function strongCamp()
+	local folder = workspace:FindFirstChild("Creeps")
+	local hero, best = player:GetAttribute("HeroLevel") or 1, nil
+	for _, m in ipairs(folder and folder:GetChildren() or {}) do
+		local level = m.Name == "CampMarker" and m:GetAttribute("CampSide") == mySide() and m:GetAttribute("CampLevel")
+		if level and level >= 3 and Config.Creeps.levels[level].rec <= hero and level < (best or math.huge) then
+			local bill = m:FindFirstChildOfClass("BillboardGui")
+			if bill and bill.Enabled then
+				best = level
+			end
+		end
+	end
+	return best
 end
 
 local function snapshot()
@@ -566,7 +583,7 @@ anchor.CanTouch = false
 anchor.Transparency = 1
 anchor.Size = Vector3.new(1, 1, 1)
 local CAMP_LIFT = (74 / 2 + 64 / 2 + 6) / 64 -- половина надписи лагеря, половина стрелки и зазор, в высотах стрелки
-local ANCHOR_HEIGHT = { camp1 = 16, camp2 = 16, treasury = 3, goblin = 3, cannon = 4 }
+local ANCHOR_HEIGHT = { treasury = 3, goblin = 3, cannon = 4 }
 
 local function placedAnchor(name)
 	-- у пушки — ближняя к герою из двух башен линии
@@ -590,7 +607,7 @@ local function placedAnchor(name)
 	if not x then
 		return nil
 	end
-	local pos = Vector3.new(x, Geo.walkHeight(x, z) + (ANCHOR_HEIGHT[name] or 3), z)
+	local pos = Vector3.new(x, Geo.walkHeight(x, z) + (ANCHOR_HEIGHT[name] or string.sub(name, 1, 4) == "camp" and 16 or 3), z)
 	if anchor.Position ~= pos then
 		anchor.Position = pos
 	end
@@ -1229,11 +1246,11 @@ local function tipFrame(now, free, busy)
 		pocketIdle = now - pocketSince,
 		lootIdle = now - lootAt,
 		camp = not (campCleared(1) and campCleared(2)),
-		cannon = weakestLane() ~= nil and player:GetAttribute("Gunner") == nil
-			and (player:GetAttribute("HeroLevel") or 1) < Config.Creeps.levels[3].rec,
+		next = player:GetAttribute("Gunner") == nil and strongCamp() or nil,
+		cannon = weakestLane() ~= nil and player:GetAttribute("Gunner") == nil,
 	}
-	if tipCannonTurn ~= state.turn then
-		tipCannonTurn, tipsShown.cannon = state.turn, nil -- звери отдыхают каждый ход: и совет раз в ход
+	if tipTurn ~= state.turn then
+		tipTurn, tipsShown.next, tipsShown.cannon = state.turn, nil, nil -- звери отдыхают каждый ход: и советы раз в ход
 	end
 	if tip then
 		if not busy or tip == "horn" then
@@ -1245,7 +1262,7 @@ local function tipFrame(now, free, busy)
 	end
 	local new = T.tip(snap, tipsShown)
 	if new == "horn" or new and not tip and not busy then -- Рог важнее: он открывается, когда пали внешние башни
-		tip, tipLeft = new, new == "cannon" and T.TIP_CANNON_TIME or T.TIP_TIME
+		tip, tipLeft = new, (new == "cannon" or new == "next") and T.TIP_WALK_TIME or T.TIP_TIME
 		tipsShown[new] = true
 	end
 	if busy and tip ~= "horn" then
@@ -1402,13 +1419,18 @@ RunService.RenderStepped:Connect(function()
 		pocketStroke.Transparency = 0.4
 	end
 	if nudge then
+		local strong = nudge == "next" and strongCamp() or nil
 		pocketBanner.Text = T.pocketText(nudge, touch, {
+			camp = strong,
+			name = strong and Config.Creeps.levels[strong].name,
 			gold = player:GetAttribute("Pocket") or 0,
 			level = (state.army.level or 1) + 1,
 		}, pad)
 		pocketStroke.Transparency = nudge == "ready" and (0.1 + 0.5 * math.abs(math.sin(now * 3))) or 0.4
 		if nudge == "forest" then
 			worldName = worldName or "campEasy"
+		elseif nudge == "next" then
+			worldName = worldName or "camp" .. (strong or 3)
 		elseif nudge == "cannon" then
 			worldName = worldName or "cannon"
 		elseif nudge == "horn" then
