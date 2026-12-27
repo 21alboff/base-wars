@@ -19,4 +19,8 @@ return {
 	base_Pirates = 0,
 	stone = 0,
 	elixir = 0,
+	-- наборы (Economy.Sets): номера вписывать только после ответа ilias о составе и ценах
+	set_arena = 0,
+	set_base = 0,
+	set_all = 0,
 }

@@ -518,6 +518,56 @@ end
 ------------------------------------------------------------------
 -- Покупки за Robux
 ------------------------------------------------------------------
+-- Наборы: постоянный состав, только за Robux, случайного внутри нет. part.key — ключ обычного товара.
+-- mode: для Арены, для базы или для всех режимов. Уровней оружия тут нет, и силы в матчах набор не даёт.
+-- Состав и цены ещё выбирает ilias: пока номер набора в ShopProducts 0, вкладки «Наборы» в лавке нет.
+------------------------------------------------------------------
+Economy.SetModes = { { id = "weapon", name = "Только для Арены" }, { id = "base", name = "Только для базы" }, { id = "all", name = "Для всех режимов" } }
+Economy.Sets = {
+	{ id = "set_arena", mode = "weapon", name = "Набор гладиатора", robux = 199, parts = { { key = "dummy2" }, { key = "dummy4" }, { key = "stone", n = 5 } } },
+	{ id = "set_base", mode = "base", name = "Набор хозяина", robux = 249, parts = { { key = "sawmill2" }, { key = "quarry2" }, { key = "storage2" } } },
+	{ id = "set_all", mode = "all", name = "Набор покорителя", robux = 499, parts = { { key = "power2" }, { key = "base_Midnight" } } },
+}
+
+-- Что показать в лавке: parts = { { key, name, n, item } }, full — цена тех же товаров по отдельности,
+-- owned — всё постоянное уже есть, locked — есть часть: второй раз за неё платить не предлагаем.
+function Economy.setView(data, set)
+	local v = { id = set.id, name = set.name, robux = set.robux, full = 0, parts = {} }
+	local have, lasting = 0, 0
+	local fresh = {}
+	for _, p in ipairs(Economy.robuxList()) do
+		fresh[p.key] = p
+	end
+	for _, part in ipairs(set.parts) do
+		local good, n = fresh[part.key], part.n or 1
+		v.full += good.robux * n
+		local owned = Economy.hasPaid(data, part.key)
+		if owned ~= nil then
+			lasting += 1
+			have += owned and 1 or 0
+		end
+		table.insert(v.parts, { key = part.key, name = good.name, n = n, owned = owned == true })
+	end
+	v.owned = lasting > 0 and have == lasting
+	v.locked = have > 0 and not v.owned and "Часть набора у вас уже есть" or nil
+	return v
+end
+
+-- Есть ли у игрока купленное навсегда; nil — товар расходуется (камень, эликсир)
+function Economy.hasPaid(data, key)
+	local mult = tonumber(string.match(key, "^dummy(%d+)$"))
+	local storage = tonumber(string.match(key, "^storage(%d+)$"))
+	if mult then
+		return data.trials.dummy >= (table.find(TrialRules.DummyMults, mult) or math.huge)
+	elseif storage then
+		return data.shop.storage >= storage
+	elseif key == "stone" or key == "elixir" then
+		return nil
+	end
+	return byId[key].state(data).owned == true
+end
+
+------------------------------------------------------------------
 -- Все ключи товаров, которые можно продавать за Robux: { key, name, robux } по порядку.
 -- По этому списку создаются товары в кабинете (Shared.ShopProducts).
 function Economy.robuxList()
@@ -549,6 +599,16 @@ function Economy.grantPaid(data, key, now)
 		local n = math.max(1, math.ceil(robux / Economy.STONE_ROBUX))
 		data.trials.stones += n
 		return true, string.format("Это у вас уже было, вместо покупки: точильных камней %d", n)
+	end
+	for _, set in ipairs(Economy.Sets) do
+		if set.id == key then
+			for _, part in ipairs(set.parts) do
+				for _ = 1, part.n or 1 do
+					Economy.grantPaid(data, part.key, now)
+				end
+			end
+			return true, set.name
+		end
 	end
 	local mult = tonumber(string.match(key, "^dummy(%d+)$"))
 	local dummyRank = mult and table.find(TrialRules.DummyMults, mult)

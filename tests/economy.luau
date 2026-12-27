@@ -166,6 +166,22 @@ for _, p in ipairs(Economy.robuxList()) do
 		check(a.currencies.seals == 0 and a.trials.stones == math.ceil(p.robux / 25) and string.find(text, "вместо") ~= nil, "повтор даёт камни, а не печати: " .. p.key)
 	end
 end
+-- Наборы: дешевле, чем по отдельности, выдают весь состав, печатей и уровней оружия внутри нет
+for _, set in ipairs(Economy.Sets) do
+	listed[set.id] = true
+	check(Products[set.id] ~= nil, "нет места для номера: " .. set.id)
+	local a = player()
+	local view = Economy.setView(a, set)
+	check(set.robux < view.full and not view.owned and not view.locked, "набор выгоднее: " .. set.id)
+	check(Economy.grantPaid(a, set.id, NOW) and a.currencies.seals == 0 and a.trials.weapon == 1, "набор выдан: " .. set.id)
+	check(Economy.setView(a, set).owned, "второй раз не продаётся: " .. set.id)
+	for _, part in ipairs(set.parts) do
+		check(Economy.hasPaid(a, part.key) ~= false, "в наборе не выдано " .. part.key)
+	end
+	local b = player()
+	Economy.grantPaid(b, set.parts[1].key, NOW)
+	check(Economy.setView(b, set).locked ~= nil, "за уже купленное второй раз не платят: " .. set.id)
+end
 local numbers = {}
 for key, id in pairs(Products) do
 	check(id == 0 or not numbers[id], "номер товара повторяется: " .. key)
