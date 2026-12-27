@@ -150,8 +150,12 @@ function UiFit.phoneTop(gui)
 	-- полоса урока: справа от мини-карты под плашкой с числами, карта и числа остаются видны (снимок из Studio);
 	-- на самом узком экране места рядом нет, тогда под картой
 	local cardX = buff.x + buff.size + 6
+	-- очки трёх шкал армии, наши и врага (ArmyScore): строка под картой и полосой силы
+	local scores = { x = 8, y = 6 + mapH + 2 + 8 + 3, w = mapW, h = 22 }
 	local card = { x = cardX, y = buff.y, w = math.min(300, skillLeft - cardX - 8) }
 	if card.w < 200 then
+		-- очки тогда на освободившемся месте справа от карты: иначе полоса урока спустится к герою
+		scores.x, scores.y, scores.w = cardX, buff.y + 5, math.clamp(card.w, 120, mapW)
 		card = { x = 8, y = 6 + mapH + 2 + 8 + 4, w = math.clamp(skillLeft - 16, 180, 300) }
 	end
 	return {
@@ -164,6 +168,7 @@ function UiFit.phoneTop(gui)
 		headerOpen = { x = 8, y = 4, w = math.max(200, skillLeft - 8 - 8) },
 		buff = buff,
 		strip = { x = 8, y = 6 + mapH + 2, w = mapW, h = 8 },
+		scores = scores,
 		header = { x = headerX, y = 6, h = 30 }, -- ширину даёт содержимое (DraftUI)
 		notice = { w = math.min(440, a.X - headerX - 8) }, -- сообщение боя: пять секунд на месте плашки, до двух строк
 		card = card,
@@ -331,13 +336,13 @@ function UiFit.bannerPlace(gui, big, skillsLeft)
 		local w, h = math.min(big and 560 or 360, math.max(a.X - 640, 240)), big and 96 or 44
 		return a.X / 2, math.max(math.floor(a.Y * (big and 0.3 or 0.2) - h / 2), under + 4), w, h, math.min(big and 1.8 or 1.3, a.X / w)
 	end
-	local strip = UiFit.phoneTop(gui).strip
+	local strip, scores = UiFit.phoneTop(gui).strip, UiFit.phoneTop(gui).scores
 	local inset = gui.IgnoreGuiInset and game:GetService("GuiService"):GetGuiInset().Y or 0
 	local col = UiFit.skillColumn(gui)
 	local right = (skillsLeft or a.X + col.right - col.side) - 10
 	local w, h = math.min(big and 320 or 240, right - 4), big and 52 or 28
 	local x = math.min(a.X / 2, right - w / 2)
-	return x, math.max(under, strip.y + strip.h + inset) + 4, w, h, math.clamp(2 * (math.min(x, right - x) - 2) / w, 1, 1.5)
+	return x, math.max(under, math.max(strip.y + strip.h, scores.y + scores.h) + inset) + 4, w, h, math.clamp(2 * (math.min(x, right - x) - 2) / w, 1, 1.5)
 end
 
 function UiFit.scaleTo(frame, value)

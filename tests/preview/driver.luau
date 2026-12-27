@@ -9267,6 +9267,31 @@ if SCENARIO == "ui" then
 				localPlayer:SetAttribute("Skill_Q", hadQ)
 				localPlayer:SetAttribute("MatchSide", hadSide)
 			end
+			-- очки трёх шкал, свои и врага, видны весь бой (просьба ilias)
+			do
+				State:__fire({ phase = "battle", turn = 4, side = 1, timeLeft = 30, wave = 2, waves = 4,
+					myHp = 900, myMaxHp = 1000, enemyHp = 800, enemyMaxHp = 1000, message = "", enemyArmyLevel = 5, enemyPickLine = "3313",
+					myTowers = { 1, 0.5, 0 }, enemyTowers = { 1, 1, 0.2 }, army = { level = 4, pickLine = "112", power = 1.1, treasury = 40, nextPrice = 120 } })
+				local mine, enemy, row = find("BattleUI", "ScoreMine"), find("BattleUI", "ScoreEnemy"), find("BattleUI", "ScoreRow")
+				local got = {}
+				for i = 1, 3 do
+					for k, box in ipairs({ mine, enemy }) do
+						local value = compact and row:FindFirstChild((k == 1 and "Mine" or "Enemy") .. i) or box:FindFirstChild("Points" .. i)
+						table.insert(got, shown(value) and value.Text or "?")
+					end
+				end
+				if table.concat(got) ~= "211003" then
+					bad("очки армий на экране: " .. table.concat(got) .. " вместо 211003")
+				end
+				for _, box in ipairs(compact and { row } or { mine, enemy }) do
+					inside(box, "очки армий")
+					for _, l in ipairs(box:GetChildren()) do
+						if l.ClassName == "TextLabel" then
+							textFits(l, "очки армий")
+						end
+					end
+				end
+			end
 			-- берсерк отмечен весь ход: словом у номера хода, на телефоне в свёрнутой плашке красным временем
 			do
 				local header = find("BattleUI", "Header")
@@ -9348,7 +9373,7 @@ if SCENARIO == "ui" then
 						bad(string.format("не влезает «%s» в %d", o.Text, o.Size.X.Offset))
 					end
 				end
-				local rows = { { strip, "полоска ожидания" }, { find("BattleUI", "Header"), "верхняя плашка" }, { find("BattleUI", "TurnCircle"), "кружок хода" }, { find("BattleUI", "NewsLine"), "новость боя" }, { find("BattleMap", "Field"), "карта" },
+				local rows = { { strip, "полоска ожидания" }, { find("BattleUI", "Header"), "верхняя плашка" }, { find("BattleUI", "TurnCircle"), "кружок хода" }, { find("BattleUI", "ScoreMine"), "очки своей армии" }, { find("BattleUI", "ScoreEnemy"), "очки армии врага" }, { find("BattleUI", "ScoreRow"), "очки армий" }, { find("BattleUI", "NewsLine"), "новость боя" }, { find("BattleMap", "Field"), "карта" },
 					{ find("SkillsUI", "Slot_Q"), "умение Q" }, { find("SkillsUI", "Slot_W"), "умение W" } }
 				apart(rows)
 			end
@@ -9506,7 +9531,7 @@ if SCENARIO == "ui" then
 			leaveFits(leave)
 		end
 		local hud = {
-			{ find("BattleUI", "Header"), "плашка хода" }, { find("BattleUI", "TurnCircle"), "кружок хода" }, { find("BattleUI", "NewsLine"), "новость боя" }, { find("BattleUI", "ArmyPanel"), "панель армии" },
+			{ find("BattleUI", "Header"), "плашка хода" }, { find("BattleUI", "TurnCircle"), "кружок хода" }, { find("BattleUI", "ScoreMine"), "очки своей армии" }, { find("BattleUI", "ScoreEnemy"), "очки армии врага" }, { find("BattleUI", "ScoreRow"), "очки армий" }, { find("BattleUI", "NewsLine"), "новость боя" }, { find("BattleUI", "ArmyPanel"), "панель армии" },
 			{ find("SkillsUI", "Skills"), "умения" }, { find("SkillsUI", "Level"), "шар уровня" },
 			{ find("SkillsUI", "Mana"), "полоса маны" },
 			{ find("SkillsUI", "Health"), "полоса здоровья" },
@@ -9529,7 +9554,7 @@ if SCENARIO == "ui" then
 				bad("за пушкой нет мини-карты или касание её не открывает")
 			end
 			inside(map, "мини-карта за пушкой")
-			apart({ mapParts[1], { find("LaneDefenseUI", "Stand"), "«Встать»" }, { find("LaneDefenseUI", "CannonLabel"), "надпись пушки" }, { find("BattleUI", "Header"), "плашка хода" }, { find("BattleUI", "TurnCircle"), "кружок хода" }, { find("BattleUI", "NewsLine"), "новость боя" } })
+			apart({ mapParts[1], { find("LaneDefenseUI", "Stand"), "«Встать»" }, { find("LaneDefenseUI", "CannonLabel"), "надпись пушки" }, { find("BattleUI", "Header"), "плашка хода" }, { find("BattleUI", "TurnCircle"), "кружок хода" }, { find("BattleUI", "ScoreMine"), "очки своей армии" }, { find("BattleUI", "ScoreEnemy"), "очки армии врага" }, { find("BattleUI", "ScoreRow"), "очки армий" }, { find("BattleUI", "NewsLine"), "новость боя" } })
 		end
 		-- компьютер и планшет: большой верхней плашки нет, только кружок хода и новость, которая сама пропадает (ilias)
 		if not compact then
@@ -9557,7 +9582,7 @@ if SCENARIO == "ui" then
 				inside(circle, "кружок хода")
 				inside(line, "новость боя")
 				textFits(line, "новость боя")
-				apart({ { circle, "кружок хода" }, { line, "новость боя" }, { find("BattleMap", "PowerStrip"), "полоса силы армий" }, { find("BattleMap", "MiniMap"), "мини-карта" } })
+				apart({ { circle, "кружок хода" }, { find("BattleUI", "ScoreMine"), "очки своей армии" }, { find("BattleUI", "ScoreEnemy"), "очки армии врага" }, { line, "новость боя" }, { find("BattleMap", "PowerStrip"), "полоса силы армий" }, { find("BattleMap", "MiniMap"), "мини-карта" } })
 				ahead += 9
 				beat:__fire(0)
 				if shown(line) then
@@ -10134,7 +10159,7 @@ if SCENARIO == "ui" then
 				boss.AnchorPoint = Vector2.new(x and 0 or 0.5, 0)
 				boss.Position = x and UDim2.fromOffset(x, y) or UDim2.new(0.5, 0, 0, y)
 				boss.Size = UDim2.fromOffset(w or 360, 41)
-				local rows = { { hint, "подсказка лагеря" }, { boss, "строка вожака" }, { find("BattleUI", "Header"), "верхняя плашка" }, { find("BattleUI", "TurnCircle"), "кружок хода" }, { find("BattleUI", "NewsLine"), "новость боя" },
+				local rows = { { hint, "подсказка лагеря" }, { boss, "строка вожака" }, { find("BattleUI", "Header"), "верхняя плашка" }, { find("BattleUI", "TurnCircle"), "кружок хода" }, { find("BattleUI", "ScoreMine"), "очки своей армии" }, { find("BattleUI", "ScoreEnemy"), "очки армии врага" }, { find("BattleUI", "ScoreRow"), "очки армий" }, { find("BattleUI", "NewsLine"), "новость боя" },
 					{ find("SkillsUI", "Slot_Q"), "умение Q" }, { find("SkillsUI", "Slot_W"), "умение W" } }
 				if shown(find("TutorialUI", "TutorialStrip")) then
 					table.insert(rows, { find("TutorialUI", "TutorialStrip"), "полоса обучения" })
@@ -10158,7 +10183,7 @@ if SCENARIO == "ui" then
 			matchState()
 		end
 		do
-			local rows = { { find("BattleUI", "Header"), "верхняя плашка" }, { find("BattleUI", "TurnCircle"), "кружок хода" }, { find("BattleUI", "NewsLine"), "новость боя" }, { find("SkillsUI", "Slot_Q"), "умение Q" }, { find("SkillsUI", "Slot_W"), "умение W" } }
+			local rows = { { find("BattleUI", "Header"), "верхняя плашка" }, { find("BattleUI", "TurnCircle"), "кружок хода" }, { find("BattleUI", "ScoreMine"), "очки своей армии" }, { find("BattleUI", "ScoreEnemy"), "очки армии врага" }, { find("BattleUI", "ScoreRow"), "очки армий" }, { find("BattleUI", "NewsLine"), "новость боя" }, { find("SkillsUI", "Slot_Q"), "умение Q" }, { find("SkillsUI", "Slot_W"), "умение W" } }
 			armyBanners(rows)
 			matchState()
 		end
@@ -10579,7 +10604,7 @@ if SCENARIO == "ui" then
 				end
 				inside(banner, "совет первого боя")
 				textFits(banner, "совет первого боя")
-				local rows = { { banner, "совет первого боя" }, { find("BattleUI", "Header"), "верхняя плашка" }, { find("BattleUI", "TurnCircle"), "кружок хода" }, { find("BattleUI", "NewsLine"), "новость боя" },
+				local rows = { { banner, "совет первого боя" }, { find("BattleUI", "Header"), "верхняя плашка" }, { find("BattleUI", "TurnCircle"), "кружок хода" }, { find("BattleUI", "ScoreMine"), "очки своей армии" }, { find("BattleUI", "ScoreEnemy"), "очки армии врага" }, { find("BattleUI", "ScoreRow"), "очки армий" }, { find("BattleUI", "NewsLine"), "новость боя" },
 					{ find("SkillsUI", "Slot_Q"), "умение Q" }, { find("SkillsUI", "Slot_W"), "умение W" } }
 				if shown(horn) then
 					table.insert(rows, { horn, "иконка Рога" })
