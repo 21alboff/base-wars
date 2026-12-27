@@ -7306,7 +7306,7 @@ if SCENARIO == "ui" then
 		return f
 	end
 	folder("Shared", RS)
-	local battle = folder("BattleRemotes", RS, { "State", "ArmyChoice", "NewMatch", "ChooseRace", "Lobby", "LeaveCannon", "Intel", "Horn" })
+	local battle = folder("BattleRemotes", RS, { "State", "ArmyChoice", "NewMatch", "ChooseRace", "Lobby", "LeaveCannon", "Intel", "Horn", "Fx" })
 	folder("HeroRemotes", RS, { "Skill", "ChooseClass", "Shop" })
 	folder("HomeBaseRemotes", RS, { "Request" })
 	folder("TutorialRemotes", RS, { "Tutorial" })
@@ -7505,6 +7505,7 @@ if SCENARIO == "ui" then
 	require("LiteMode")
 	require("DraftUI")
 	require("SkillsUI")
+	require("GameFX")
 	require("ShopUI")
 	require("LaneDefenseUI")
 	require("HornUI")
@@ -9825,6 +9826,52 @@ if SCENARIO == "ui" then
 			matchState()
 		end
 
+		-- крупные надписи «АРМИЯ · 8 УРОВЕНЬ» и «Армия врага: 8 уровень» не закрывают мини-карту, плашку и строки под ней
+		local function armyBanners(rows)
+			local Fit, rs = require("UiFit"), game:GetService("RunService")
+			table.insert(rows, { find("BattleMap", "MiniMap"), "мини-карта" })
+			local function army(mine, theirs)
+				State:__fire({ phase = "battle", matchId = 78, turn = 2, maxTurns = 7, side = 1, timeLeft = 30, wave = 1, waves = 4,
+					myHp = 900, myMaxHp = 1000, enemyHp = 800, enemyMaxHp = 1000, message = "Армия врага: 8 уровень. Урон по зданиям: теперь 5. В бой идут гиганты!",
+					myTowers = { 1, 0.5, 0 }, enemyTowers = { 1, 1, 0.2 }, enemyArmyLevel = theirs,
+					army = { level = mine, pickLine = string.rep("1", mine - 1), power = 1.1, treasury = 40, nextPrice = 120 } })
+			end
+			for name, to in pairs({ ArmyUp = { 8, 7 }, EnemyArmy = { 7, 8 } }) do
+				local was = task.delay
+				task.delay = function(t, f, ...)
+					if t == 0 then
+						f(...)
+					end
+				end
+				army(7, 7)
+				for _, old in ipairs(pg.GameFX:GetChildren()) do -- надписи прошлых проверок: task.delay здесь не идёт, сами не гаснут
+					old:Destroy()
+				end
+				army(to[1], to[2])
+				task.delay = was
+				rs.RenderStepped:__fire(1 / 30)
+				local big = pg.GameFX:FindFirstChild(name)
+				if not big then
+					bad("нет надписи " .. name)
+				else
+					inside(big, name)
+					local grow = big:FindFirstChildOfClass("UIScale")
+					grow.Scale = 1
+					for _, r in ipairs(rows) do
+						apart({ { big, name }, r })
+					end
+					grow.Scale = select(5, Fit.bannerPlace(pg.GameFX, name == "ArmyUp"))
+					inside(big, name .. " на вылете")
+					for _, r in ipairs(rows) do -- треть секунды крупная надпись может задеть карту компьютера, строки сверху и кнопки — нет
+						if r[2] ~= "мини-карта" or Fit.compact(pg.GameFX) then
+							apart({ { big, name .. " на вылете" }, r })
+						end
+					end
+					big:Destroy()
+				end
+				rs.RenderStepped:__fire(1 / 30)
+			end
+		end
 		-- Лагерь рядом: подсказка лагеря и строка вожака стоят под верхней плашкой, друг на друга и на кнопки не ложатся
 		do
 			local Fit, rs = require("UiFit"), game:GetService("RunService")
@@ -9892,6 +9939,7 @@ if SCENARIO == "ui" then
 				apart(rows)
 				local _, hy, _, hh = rect(hint)
 				print(string.format("-- %d×%d: строка вожака y %d, подсказка лагеря до y %d", sz[1], sz[2], y, hy + hh))
+				armyBanners(rows)
 			end
 			boss:Destroy()
 			Fit.setSlot("boss", nil)
@@ -9903,6 +9951,11 @@ if SCENARIO == "ui" then
 			localPlayer:SetAttribute("TutorialDone", true)
 			lobbyState()
 			rs.RenderStepped:__fire(1 / 30)
+			matchState()
+		end
+		do
+			local rows = { { find("BattleUI", "Header"), "верхняя плашка" }, { find("SkillsUI", "Slot_Q"), "умение Q" }, { find("SkillsUI", "Slot_W"), "умение W" } }
+			armyBanners(rows)
 			matchState()
 		end
 

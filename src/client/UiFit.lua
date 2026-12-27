@@ -320,6 +320,26 @@ function UiFit.slotPlace(gui, name)
 	return y, card and card.x + inset.X or nil, card and card.w or nil
 end
 
+-- Место крупной надписи на экране эффектов (GameFX: уровень своей армии — big, армия врага — нет). Она встаёт под верхней
+-- плашкой, её строками и мини-картой телефона, а на телефоне ещё и левее столбика умений: раньше закрывала их
+-- (снимок со сборки b559c3d). skillsLeft — левый край умений на этом экране, если известен.
+-- Возвращает середину по X, верх, ширину, высоту и во сколько раз крупнее надпись может вылететь.
+function UiFit.bannerPlace(gui, big, skillsLeft)
+	local a, under = areaOf(gui), (UiFit.slotPlace(gui))
+	if not UiFit.compact(gui) then
+		-- справа внизу карта шириной 300: в узком окне надпись уже, чтобы не лечь на неё
+		local w, h = math.min(big and 560 or 360, math.max(a.X - 640, 240)), big and 96 or 44
+		return a.X / 2, math.max(math.floor(a.Y * (big and 0.3 or 0.2) - h / 2), under + 4), w, h, math.min(big and 1.8 or 1.3, a.X / w)
+	end
+	local strip = UiFit.phoneTop(gui).strip
+	local inset = gui.IgnoreGuiInset and game:GetService("GuiService"):GetGuiInset().Y or 0
+	local col = UiFit.skillColumn(gui)
+	local right = (skillsLeft or a.X + col.right - col.side) - 10
+	local w, h = math.min(big and 320 or 240, right - 4), big and 52 or 28
+	local x = math.min(a.X / 2, right - w / 2)
+	return x, math.max(under, strip.y + strip.h + inset) + 4, w, h, math.clamp(2 * (math.min(x, right - x) - 2) / w, 1, 1.5)
+end
+
 function UiFit.scaleTo(frame, value)
 	scaleOf(frame).Scale = value
 end
