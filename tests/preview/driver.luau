@@ -8807,27 +8807,26 @@ if SCENARIO == "ui" then
 						end
 					end
 				end
-				-- бугристая земля, местами на семь стадов выше расчётной: ни одна стрелка не уходит под неё
-				local function hill(p)
-					local at = origin:PointToObjectSpace(p)
-					return 14.5 + require("HomeQuest").floor(require("HomeWorlds").get("Kingdom"), at.X, at.Z) + 2.5 * math.sin(p.X / 5) + 2 * math.sin(p.Z / 4)
+				-- пунктир идёт по прямой от героя до цели
+				heartbeat:__fire(0.01)
+				local trail = workspace.HomeQuestMarks:FindFirstChild("Trail")
+				local near, last, count = math.huge, math.huge, 0
+				local target = workspace.HomeQuestMarks:FindFirstChildWhichIsA("BasePart") -- точка «Сюда» в пяти стадах над целью
+				for _, p in ipairs(workspace.HomeQuestMarks:GetChildren()) do
+					target = p:FindFirstChild("Here") and p or target
 				end
-				rawset(workspace, "Raycast", function(_, from, way)
-					local y = hill(from)
-					return y <= from.Y and y >= from.Y + way.Y and { Position = Vector3.new(from.X, y, from.Z) } or nil
-				end)
-				root.CFrame *= CFrame.new(0, 0, 12)
-				heartbeat:__fire(1)
-				heartbeat:__fire(0.01) -- стрелки встают на новую дорожку на следующем кадре
-				rawset(workspace, "Raycast", nil)
-				local marks = workspace:FindFirstChild("HomeQuestMarks")
-				if not marks or #marks:GetChildren() < 10 then
-					bad("нет стрелок на земле на шаге " .. c[1])
-				end
-				for _, p in ipairs(marks and marks:GetChildren() or {}) do
-					if p:IsA("BasePart") and p.Size.Z == 2.6 and p.Position.Y < hill(p.Position) then
-						bad(string.format("стрелка под землёй на %.1f на шаге %s", hill(p.Position) - p.Position.Y, c[1]))
+				local to = target and target.Position - Vector3.new(0, 5, 0) or root.Position
+				for _, p in ipairs(trail and trail:GetChildren() or {}) do
+					if p:IsA("BasePart") then
+						local a, b = (p.Position - root.Position).Magnitude, (p.Position - to).Magnitude
+						count, near, last = count + 1, math.min(near, a), math.min(last, b)
+						if a + b > (to - root.Position).Magnitude + 0.1 then
+							bad("штрих пунктира в стороне от прямой на шаге " .. c[1])
+						end
 					end
+				end
+				if count < 3 or near > 14 or last > 12 then
+					bad(string.format("пунктир не доходит на шаге %s: штрихов %d, от героя %.0f, до цели %.0f", c[1], count, near, last))
 				end
 			end
 			-- временный прогресс: вместо задания просьба подождать, без стрелок и расстояния
@@ -8845,7 +8844,7 @@ if SCENARIO == "ui" then
 				end
 				local marks = workspace:FindFirstChild("HomeQuestMarks")
 				if marks and #marks:GetChildren() > 0 then
-					bad("на временном прогрессе осталась дорожка")
+					bad("на временном прогрессе остался пунктир")
 				end
 			end
 			quest("done", 2, nil, 3)
