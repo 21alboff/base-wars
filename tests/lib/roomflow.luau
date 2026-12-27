@@ -1811,7 +1811,12 @@ SCENARIOS["анигмус"] = function()
 	end, 3) == 0 and a:GetAttribute("DrainUntil") == nil)
 	a:SetAttribute("Gunner", nil)
 	rest(10.5)
-	check("взрыв в конце сам", loss(function() end, 3) > 0 and not Skills.inForm(a))
+	local boomed = loss(function() end)
+	for _ = 1, 28 do -- волк после взрыва может сразу вылечиться до полного: берём наибольшую потерю
+		wait_(0.1)
+		boomed = math.max(boomed, 1e6 - c.hum.Health)
+	end
+	check("взрыв в конце сам", boomed > 0 and not Skills.inForm(a))
 	rest(80)
 	use("R")(c.root.Position)
 	hum().Health = 0

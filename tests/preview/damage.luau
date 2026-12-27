@@ -312,21 +312,21 @@ check(#numbers() == 0, "уклон стал цифрой")
 hurt(60)
 local jumped = false
 pass(0.05, 1 / 60, function()
-	jumped = jumped or string.find(health:FindFirstChildOfClass("TextLabel").Text, "60 / 120") ~= nil
+	jumped = jumped or health.Value.Text == "60"
 end)
 check(not jumped, "числа здоровья прыгнули")
 pass(0.1)
 check(only("удар по себе").TextColor3 == Numbers.COLORS.hurt, "удар по себе не красный")
 pass(1.5)
-check(string.find(health:FindFirstChildOfClass("TextLabel").Text, "60 / 120", 1, true) ~= nil, "числа здоровья: " .. health:FindFirstChildOfClass("TextLabel").Text)
-check(not health.Chunk.Visible and health.Punch.Scale == 1, "полоска не вернулась на место")
+check(health.Value.Text == "60", "число здоровья: " .. health.Value.Text)
+check(not health.Line.Chunk.Visible and health.Punch.Scale == 1, "полоска не вернулась на место")
 local home = health.Position
 -- лечение: цифра одна, искры есть и гаснут; новый уровень лечением не считается
 heroHum.Health += 40
 local sparks = 0
 pass(0.4, 1 / 30, function()
 	local n = 0
-	for _, d in ipairs(health:GetChildren()) do
+	for _, d in ipairs(health.Line:GetChildren()) do
 		n += d.Name == "Spark" and d.Visible and 1 or 0
 	end
 	sparks = math.max(sparks, n)
@@ -340,10 +340,10 @@ pass(0.5)
 check(#numbers() == 0, "новый уровень показан как лечение")
 -- предел вырос: полоска и числа сразу верные
 do
-	local text = health:FindFirstChildOfClass("TextLabel")
 	local was = heroHum.MaxHealth
 	heroHum.MaxHealth = was * 2
-	check(string.find(text.Text, string.format("%d / %d", heroHum.Health, was * 2), 1, true) ~= nil, "новый предел здоровья: " .. text.Text)
+	local shown = health.Line.Now.Size.X.Scale -- предела на экране нет, он виден длиной полоски
+	check(health.Value.Text == tostring(math.ceil(heroHum.Health)) and math.abs(shown - heroHum.Health / (was * 2)) < 0.01, "новый предел здоровья: " .. health.Value.Text .. ", полоска " .. shown)
 	heroHum.MaxHealth = was
 	pass(0.6)
 end
