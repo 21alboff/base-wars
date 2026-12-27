@@ -10885,7 +10885,8 @@ if SCENARIO == "ui" then
 				localPlayer:SetAttribute("MatchSide", 1)
 				local timed = false
 				for _, d in ipairs(window:GetDescendants()) do
-					timed = timed or d.ClassName == "TextLabel" and string.find(d.Text, "осталось 10 с", 1, true) ~= nil
+					local left = d.ClassName == "TextLabel" and tonumber(string.match(d.Text, "осталось (%d+) с"))
+					timed = timed or left and left >= 7 and left <= 10 -- часы настоящие: на занятой машине окно открывается дольше секунды
 				end
 				if not timed then
 					bad(cls .. ": в окне первой способности нет её срока")
