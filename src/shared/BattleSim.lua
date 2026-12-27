@@ -912,6 +912,7 @@ function BattleSim.new(Config)
 				local z = Sim.laneZ(lane, x) + (col - 0.5) * 3.6
 				local u = spawnUnit(m, side, it.class, it.rank, lane, x, z, false, mult, siege, it.look)
 				u.fresh = it.fresh
+				u.wave = true -- вышел с волной, а не ополченец и не защитник Рога (ArmyAdvice.arrived)
 				if it.banner then
 					u.banner = true
 					table.insert(m.banners, u)

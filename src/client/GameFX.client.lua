@@ -21,7 +21,6 @@ local Debris = game:GetService("Debris")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
-local Advice = require(Shared:WaitForChild("ArmyAdvice")).new(Config, require(Shared:WaitForChild("Army")).new(Config))
 local UiFit = require(script.Parent:WaitForChild("UiFit"))
 local remotes = ReplicatedStorage:WaitForChild("BattleRemotes")
 local FxEvent = remotes:WaitForChild("Fx")
@@ -501,8 +500,12 @@ local function skillsLeft()
 	return slot and slot.AbsoluteSize.X > 0 and slot.AbsolutePosition.X + (skills.IgnoreGuiInset and 0 or GuiService:GetGuiInset().X) or nil
 end
 
--- Надпись по центру сверху: вылетает крупной, держится и тает
+-- Надпись по центру сверху: вылетает крупной, держится и тает. Она одна: новая убирает прежнюю (два уровня подряд)
+local dropBanner = nil
 local function banner(title, sub, color, hold, big)
+	if dropBanner then
+		dropBanner()
+	end
 	local holder = Instance.new("Frame")
 	holder.BackgroundTransparency = 1
 	holder.Name = big and "ArmyUp" or "EnemyArmy"
@@ -532,7 +535,16 @@ local function banner(title, sub, color, hold, big)
 			holder.Position = UDim2.fromOffset(x, top)
 		end
 	end)
+	local function drop()
+		follow:Disconnect()
+		holder:Destroy()
+	end
+	dropBanner = drop
 	task.delay(hold, function()
+		if dropBanner ~= drop then
+			return -- её уже сменила другая
+		end
+		dropBanner = nil
 		follow:Disconnect()
 		local info = TweenInfo.new(0.5)
 		for _, l in ipairs({ t, s }) do
@@ -592,16 +604,14 @@ local function optionName(level, pick)
 	return opt and opt.name
 end
 
-local function celebrateArmy(level, pickName, arrival)
+local function celebrateArmy(level, pickName)
 	flashScreen(Color3.fromRGB(255, 214, 110), 0.45)
 	local perLevel = Config.Army and Config.Army.perLevel
 	local parts = {}
-	if arrival then
-		table.insert(parts, (string.gsub(arrival, "[%.!]$", "")))
-	elseif perLevel then
+	if perLevel then
 		table.insert(parts, string.format("+%d%% силы", math.floor(perLevel * 100 + 0.5)))
 	end
-	if pickName and not (arrival and select(3, UiFit.bannerPlace(gui, true)) < 400) then -- в узкой надписи новые бойцы важнее: решение игрок только что выбрал сам
+	if pickName then
 		table.insert(parts, "решение: " .. pickName)
 	end
 	banner("АРМИЯ · " .. level .. " УРОВЕНЬ", table.concat(parts, " · "), GOLD, 2.2, true)
@@ -628,7 +638,20 @@ local function warnEnemyArmy(level)
 end
 
 local matchId, myLevel, enemyLevel = nil, nil, nil
-local lastVote = nil -- { level, index }: за какое решение игрок голосовал в последнем окне выбора
+-- Надпись об армии врага ждёт, пока догорит праздник своей: ownUntil — до какого времени он идёт
+local ownUntil, enemyWaits = 0, nil
+local function showEnemyArmy(ticket)
+	if ticket ~= enemyWaits then
+		return -- матч кончился или сменился
+	end
+	local left = ownUntil - os.clock()
+	if left > 0 then
+		task.delay(left, showEnemyArmy, ticket)
+		return
+	end
+	enemyWaits = nil
+	warnEnemyArmy(enemyLevel)
+end
 StateEvent.OnClientEvent:Connect(function(s)
 	if type(s) ~= "table" then
 		return
@@ -639,31 +662,26 @@ StateEvent.OnClientEvent:Connect(function(s)
 		myLevel = s.army and s.army.level
 		enemyLevel = s.enemyArmyLevel
 		counterSum = 0
+		ownUntil, enemyWaits = 0, nil
 		return
 	end
 	local a = s.army
-	if a and type(a.choice) == "table" and a.choice.myVote then
-		lastVote = { level = a.choice.level, index = a.choice.myVote }
-	end
-	local celebrated = false
 	if a and type(a.level) == "number" then
 		if myLevel and a.level > myLevel then
-			celebrated = true
-			-- выбор армии приходит как picks[уровень]; если таблица не доехала, берём свой голос из окна выбора
-			local picks = type(a.picks) == "table" and a.picks or {}
-			local pick = picks[a.level] or picks[tostring(a.level)]
-			if not pick and lastVote and lastVote.level == a.level then
-				pick = lastVote.index
-			end
-			local arrival = type(a.pickLine) == "string" and Advice.arrival(Advice.stateOf(a.level, a.pickLine), myLevel) or nil
-			celebrateArmy(a.level, optionName(a.level, pick), arrival)
+			ownUntil = os.clock() + 2.6
+			-- решение берём из строки выборов: таблица picks доходит не всегда, а свой голос в споре мог проиграть (отчёт dot 374)
+			local pick = type(a.pickLine) == "string" and tonumber(string.sub(a.pickLine, a.level - 1, a.level - 1)) or nil
+			celebrateArmy(a.level, optionName(a.level, pick))
 		end
 		myLevel = a.level
 	end
 	if type(s.enemyArmyLevel) == "number" then
 		if enemyLevel and s.enemyArmyLevel > enemyLevel then
-			-- свой праздник важнее: если обе армии выросли в одном обновлении, врага покажем после него
-			task.delay(celebrated and 2.6 or 0, warnEnemyArmy, s.enemyArmyLevel)
+			enemyLevel = s.enemyArmyLevel
+			if not enemyWaits then -- уже ждёт: покажет самый свежий уровень
+				enemyWaits = {}
+				showEnemyArmy(enemyWaits)
+			end
 		end
 		enemyLevel = s.enemyArmyLevel
 	end
