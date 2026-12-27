@@ -1379,6 +1379,7 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 			local c = Creeps.get(m)
 			local d = flat(c.root.Position - root.Position)
 			if not seen[m] and (d.Magnitude < 2 or look:Dot(d.Unit) > -0.2)
+				and math.abs(c.root.Position.Y - root.Position.Y) <= H.reachHeight
 				and Sight.clear(root.Position, c.root.Position, { character, m }, player:GetAttribute("MatchSide")) then
 				table.insert(extra, { m, sword.cleave.mult })
 			end
@@ -1390,6 +1391,7 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 			local d = flat(c.root.Position - root.Position)
 			local along = d:Dot(look)
 			if not seen[m] and along > 0 and along <= sword.wave.length + 1 and (d - look * along).Magnitude <= sword.wave.width
+				and math.abs(c.root.Position.Y - root.Position.Y) <= H.reachHeight
 				and Sight.clear(root.Position, c.root.Position, { character, m }, player:GetAttribute("MatchSide")) then
 				table.insert(extra, { m, sword.wave.mult })
 			end

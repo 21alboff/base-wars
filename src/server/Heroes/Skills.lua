@@ -77,7 +77,17 @@ function Skills.setSoldiers(provider)
 	soldiers = provider
 end
 
-local function near(player, position, radius)
+local function getT(model)
+	return Creeps.get(model) or (soldiers and soldiers.get(model)) or nil
+end
+
+-- На одной ли высоте с точкой: предел перепада для урона способностей и предметов (Config.Hero.skillHeight)
+local function levelWith(position, target)
+	return math.abs(target.Y - position.Y) <= Config.Hero.skillHeight
+end
+
+-- anyHeight — без предела по высоте: рывок сам спускает героя, а скелеты идут к цели ногами
+local function near(player, position, radius, anyHeight)
 	local list = Creeps.inRadius(position, radius)
 	local side = player and player:GetAttribute("MatchSide")
 	if soldiers and side then
@@ -85,11 +95,17 @@ local function near(player, position, radius)
 			table.insert(list, model)
 		end
 	end
-	return list
-end
-
-local function getT(model)
-	return Creeps.get(model) or (soldiers and soldiers.get(model)) or nil
+	if anyHeight then
+		return list
+	end
+	local level = {}
+	for _, model in ipairs(list) do
+		local c = getT(model)
+		if c and levelWith(position, c.root.Position) then
+			table.insert(level, model)
+		end
+	end
+	return level
 end
 
 local function dmgT(model, amount, player, dir, knock, sprint, opts)
@@ -360,9 +376,9 @@ local function castMult(player)
 end
 
 -- Существа на отрезке от from в направлении dir длиной len и шириной width
-local function inLine(player, from, dir, len, width)
+local function inLine(player, from, dir, len, width, anyHeight)
 	local list = {}
-	for _, model in ipairs(near(player, from + dir * (len / 2), len / 2 + width)) do
+	for _, model in ipairs(near(player, from + dir * (len / 2), len / 2 + width, anyHeight)) do
 		local c = getT(model)
 		local d = flat(c.root.Position - from)
 		local along = d:Dot(dir)
@@ -589,7 +605,7 @@ Cast.rogue = {
 				return noRoom(player, root, "нет места для рывка")
 			end
 			-- бьёт по тому пути, который и правда пролетел: рывок могли укоротить (отчёт dot 136)
-			local victims = inLine(player, from, look, math.max(1, flat(landing - from).Magnitude), sk.width)
+			local victims = inLine(player, from, look, math.max(1, flat(landing - from).Magnitude), sk.width, true)
 			tagFx(boltFx(from, landing, Color3.fromRGB(140, 240, 140), 0.25), "rogue.Q.A", player)
 			player.Character:PivotTo(CFrame.lookAt(landing, landing + look))
 			deps.stopPush(player)
@@ -1113,7 +1129,8 @@ RunService.Heartbeat:Connect(function(dt)
 				local c = getT(tether.model)
 				local _, _, root = charParts(player)
 				-- отошёл дальше запаса — нить рвётся: лечиться издалека нельзя (отчёт dot 166)
-				if t > tether.untilT or not c or not root or flat(c.root.Position - root.Position).Magnitude > tether.reach then
+				if t > tether.untilT or not c or not root or flat(c.root.Position - root.Position).Magnitude > tether.reach
+					or not levelWith(root.Position, c.root.Position) then
 					s.tether = nil
 				elseif t >= tether.next then
 					tether.next = t + 0.5
@@ -1219,7 +1236,7 @@ RunService.Heartbeat:Connect(function(dt)
 			model:Destroy()
 		else
 			local best, bestD = nil, math.huge
-			for _, m in ipairs(near(sm.owner, sm.root.Position, 35)) do
+			for _, m in ipairs(near(sm.owner, sm.root.Position, 35, true)) do
 				local d = (getT(m).root.Position - sm.root.Position).Magnitude
 				if d < bestD then
 					best, bestD = m, d
