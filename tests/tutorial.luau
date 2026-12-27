@@ -56,6 +56,13 @@ check(Config.Creeps.levels[1].gold < price, "одного лагеря на ур
 local growText = T.text("grow", true, { treasury = 12, price = price, camp = 2 })
 check(not string.find(growText, "{", 1, true), "в «Ещё лагерь» подставлены числа")
 
+for _, first in ipairs(T.FIRST) do
+	check(utf8.len(T.text("fight", true, { first = first })) <= 75, "«Бейте зверей» на телефоне коротко: " .. first)
+end
+for _, help in pairs(T.HELP) do
+	check(utf8.len(T.text("regrow", true, { help = help })) <= 75, "«Звери вернутся» на телефоне коротко: " .. help)
+end
+
 -- Подстановки в передышке
 local pauseText = T.text("pause", false, { turn = 1, pause = Config.Army.pause })
 check(not string.find(pauseText, "{", 1, true), "в передышке подставлены все числа")
@@ -151,6 +158,22 @@ check(T.pick(snap, done) == "regrow", "оба лагеря пусты — ждё
 snap.carry = true
 check(T.pick(snap, done) == "carry", "лагеря пусты, но золота хватает — в казну")
 snap.campsEmpty, snap.carry = nil, nil
+-- Отчёт dot 357: зверей победили без новичка, доля золота 0, золото дала башня
+do
+	local function at(d, t)
+		local s = { phase = "battle", level = 1, shards = 0, pocket = 0 }
+		for k, v in pairs(t) do
+			s[k] = v
+		end
+		return T.pick(s, d)
+	end
+	local go, hit, paid = { intro = true }, { intro = true, move = true, fight = true }, { intro = true, move = true, fight = true, deposit = true, skill = true }
+	check(at(go, { campsEmpty = true }) == "regrow", "лагеря пусты с самого начала — не на пустую поляну")
+	check(at(go, { carry = true, pocket = 15 }) == "carry", "золота башни хватает — к казне")
+	check(at(hit, {}) == "grow" and at(hit, { campsEmpty = true }) == "regrow", "лагерь засчитан без золота — не в казну")
+	check(at(hit, { pocket = 5 }) == "deposit" and at(hit, { paying = true }) == "deposit", "есть что сдать — в казну")
+	check(at(paid, { campsEmpty = true, pocket = 5 }) == "deposit", "звери побеждены, золото на руках — сначала казна")
+end
 snap.carry = true
 check(T.pick(snap, done) == "carry", "золота в кармане хватает на уровень: к казне, а не в лишний лагерь")
 snap.choiceOpen = true
@@ -195,6 +218,9 @@ do
 	check(T.tip(snapOf({ lootIdle = 45 }), {}) == "forest", "совет: 45 секунд без добычи — в лес")
 	check(T.tip(snapOf({ lootIdle = 90 }), { forest = true }) == nil, "совет про лес один раз за матч")
 	check(T.tip(snapOf({ lootIdle = 90, camp = false }), {}) == nil, "лагеря зачищены — в лес не зовём")
+	local rest = snapOf({ lootIdle = 5, camp = false, cannon = true })
+	check(T.tip(rest, {}) == "cannon" and T.tip(rest, { cannon = true }) == nil, "звери отдыхают — к пушке, один раз за ход")
+	check(T.tipHolds("cannon", rest) and not T.tipHolds("cannon", snapOf({ cannon = true })), "звери вернулись — совет про пушку гаснет")
 	check(T.tip(snapOf({ lootIdle = 90, matches = T.TIP_MATCHES }), {}) == nil, "опытному игроку советов нет")
 	local s = snapOf({ lootIdle = 90 })
 	s.matches = nil
@@ -205,7 +231,7 @@ do
 	check(not T.tipHolds("small", snapOf({})) and not T.tipHolds("forest", snapOf({ pocket = 1 })) and not T.tipHolds("horn", snapOf({})),
 		"сделал — совет гаснет")
 end
-for _, kind in ipairs({ "ready", "heavy", "forest", "small", "horn" }) do
+for _, kind in ipairs({ "ready", "heavy", "forest", "small", "cannon", "horn" }) do
 	for _, touchMode in ipairs({ false, true }) do
 		local t = T.pocketText(kind, touchMode, { gold = 45, level = 3 })
 		check(not string.find(t, "{", 1, true), "в напоминании подставлены числа")

@@ -471,6 +471,8 @@ local depositSeenAt = -math.huge -- когда карман опустел у с
 local pocketSince = os.clock() -- с какого момента золото лежит в кармане несданным
 local lootAt = os.clock() -- когда в карман последний раз пришла добыча (или начался бой)
 local tip, tipLeft, tipsShown = nil, 0, {} -- совет первых боёв на экране, сколько ему осталось, что уже было за матч
+local tipCannonTurn = nil -- ход, в котором был совет про пушку
+local lessonMatch = nil -- номер матча, в котором идёт урок
 local tipMatch = nil -- номер матча, к которому относится tipsShown
 local campHintsShown = {} -- [вид лагеря] = true: подсказка уже была в этой сессии
 
@@ -518,6 +520,7 @@ local function snapshot()
 		carry = a ~= nil and (T.pocketNudge(player:GetAttribute("Pocket") or 0, a.treasury, a.nextPrice, 0) == "ready"
 			or current == "carry" and os.clock() - depositSeenAt < 2),
 		pocket = player:GetAttribute("Pocket") or 0,
+		paying = player:GetAttribute("Depositing") ~= nil or os.clock() - depositSeenAt < 2,
 		campsEmpty = campCleared(1) and campCleared(2),
 		choiceOpen = state ~= nil and state.army ~= nil and state.army.choice ~= nil,
 		towerHurt = towerHurt,
@@ -602,12 +605,19 @@ local function nextCamp()
 	return campCleared(2) and 1 or 2
 end
 
+-- Первый лагерь новичка и совет «Победите зверей»: волки, а если их уже победили — кабаны
+local function easyCamp()
+	return campCleared(1) and 2 or 1
+end
+
 -- Все цели считаются по карте: на телефоне дальняя часть мира может быть ещё не подгружена
 local function worldTarget(name)
 	if name == "campNext" then
 		name = "camp" .. nextCamp()
-	elseif name == "campEasy" then -- совет «Победите зверей»: волки, а если они зачищены — кабаны
-		name = campCleared(1) and "camp2" or "camp1"
+	elseif name == "campEasy" then
+		name = "camp" .. easyCamp()
+	elseif name == "cannon" and player:GetAttribute("Gunner") ~= nil then
+		return nil -- уже за пушкой
 	end
 	return placedAnchor(name)
 end
@@ -743,7 +753,9 @@ local function stepVars()
 	return {
 		treasury = a and a.treasury or 0,
 		price = a and a.nextPrice or "?",
-		camp = nextCamp(),
+		camp = (current == "move" or current == "fight") and easyCamp() or nextCamp(),
+		first = T.FIRST[easyCamp()],
+		help = weakestLane() and T.HELP.cannon or T.HELP.tower,
 		turn = state and state.turn or 1,
 		pause = Config.Army.pause,
 	}
@@ -1000,7 +1012,12 @@ StateEvent.OnClientEvent:Connect(function(s)
 		-- начался матч: обучение, если игрок просил или ещё не проходил
 		-- Урок только против бота: в первом бою с живым игроком новичку остаются подсказки над лагерями
 		if s.vsBot and (requested or s.lesson or player:GetAttribute("TutorialDone") == false) then
-			startCoach()
+			if s.matchId ~= nil and s.matchId == lessonMatch then
+				active = not skipped -- вернулся в тот же бой: урок с того же места, пропущенный молчит (отчёт dot 357)
+			else
+				startCoach()
+				lessonMatch = s.matchId
+			end
 		end
 		requested = false
 	elseif not nowIn and wasIn then
@@ -1011,8 +1028,8 @@ StateEvent.OnClientEvent:Connect(function(s)
 		stop()
 	end
 	if active then
-		if current == "grow" or current == "carry" then
-			refreshCard() -- в тексте живые числа казны
+		if current == "grow" or current == "carry" or current == "move" or current == "fight" or current == "regrow" then
+			refreshCard() -- в тексте живые числа казны и номер лагеря
 		end
 		-- «Ещё лагерь» сделан, когда казна набрала на уровень: открылся выбор или уровень уже вырос
 		if s.army and (s.army.choice or (s.army.level or 1) >= 2) then
@@ -1130,7 +1147,7 @@ end
 local function coachFrame(now, root)
 	-- Шаг «Бегите в лес» засчитан у лагеря 1 уровня
 	if root and not done.move then
-		local x, z = T.place(Config, mySide(), "camp1")
+		local x, z = T.place(Config, mySide(), "camp" .. easyCamp())
 		if x and Vector2.new(x - root.Position.X, z - root.Position.Z).Magnitude < REACH_CAMP then
 			markDone("move")
 		end
@@ -1212,7 +1229,12 @@ local function tipFrame(now, free, busy)
 		pocketIdle = now - pocketSince,
 		lootIdle = now - lootAt,
 		camp = not (campCleared(1) and campCleared(2)),
+		cannon = weakestLane() ~= nil and player:GetAttribute("Gunner") == nil
+			and (player:GetAttribute("HeroLevel") or 1) < Config.Creeps.levels[3].rec,
 	}
+	if tipCannonTurn ~= state.turn then
+		tipCannonTurn, tipsShown.cannon = state.turn, nil -- звери отдыхают каждый ход: и совет раз в ход
+	end
 	if tip then
 		if not busy or tip == "horn" then
 			tipLeft -= dt
@@ -1223,7 +1245,7 @@ local function tipFrame(now, free, busy)
 	end
 	local new = T.tip(snap, tipsShown)
 	if new == "horn" or new and not tip and not busy then -- Рог важнее: он открывается, когда пали внешние башни
-		tip, tipLeft = new, T.TIP_TIME
+		tip, tipLeft = new, new == "cannon" and T.TIP_CANNON_TIME or T.TIP_TIME
 		tipsShown[new] = true
 	end
 	if busy and tip ~= "horn" then
@@ -1387,6 +1409,8 @@ RunService.RenderStepped:Connect(function()
 		pocketStroke.Transparency = nudge == "ready" and (0.1 + 0.5 * math.abs(math.sin(now * 3))) or 0.4
 		if nudge == "forest" then
 			worldName = worldName or "campEasy"
+		elseif nudge == "cannon" then
+			worldName = worldName or "cannon"
 		elseif nudge == "horn" then
 			screenName = screenName or "horn"
 		elseif nudge == "small" then
