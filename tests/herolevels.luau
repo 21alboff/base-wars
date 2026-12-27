@@ -52,7 +52,9 @@ check(Levels.byRank(7, 3) == 7, "одно число от ранга не зав
 for _, id in ipairs(HC.order) do
 	local c = HC[id]
 	check(c.name and c.stat and c.bonus and c.color, id .. ": название, характеристика, бонус, цвет")
-	check(c.R == nil, id .. ": ультимейта нет")
+	for v, sk in pairs(c.R or {}) do -- ультимейт пока не у всех классов
+		check(sk.name and sk.note and #sk.cooldown == #HC.ranks.R and Levels.skillCost(id, "R") == 0, id .. ".R." .. v .. ": имя, описание, перезарядка, без маны и душ")
+	end
 	local want = { Q = { "A", "B" }, W = { "A", "B", "C" }, E = { "A", "B", "C" } }
 	for slot, vs in pairs(want) do
 		check(c[slot] ~= nil, id .. ": есть " .. slot)

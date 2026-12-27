@@ -1517,6 +1517,115 @@ SCENARIOS["чем платит каждый класс"] = function()
 	check("у мага мана прежняя", a:GetAttribute("MaxMana") == 247)
 end
 
+-- Ультимейт мага «Призыв копий»: три копии бьют цель героя и повторяют способности, каждая с 35% его урона
+SCENARIOS["призыв копий"] = function()
+	startServer("lobby")
+	local a = enter(1)
+	advance(5)
+	local Creeps, Skills = require("Creeps"), require("Skills")
+	local R = Config.HeroClasses.mage.R.A
+	local wolf = nil
+	for _, m in ipairs(Creeps.inRadius(Vector3.zero, 1e4)) do
+		if not Creeps.get(m).spec.stoneSkin then
+			wolf = m
+			break
+		end
+	end
+	local c = Creeps.get(wolf)
+	local events = remotes.Parent:FindFirstChild("HeroRemotes")
+	local function send(remote, ...)
+		for _, f in ipairs(remote.OnServerEvent.handlers) do
+			task.spawn(f, a, ...)
+		end
+	end
+	local function wait_(seconds)
+		for _ = 1, seconds * 10 do
+			advance(0.1)
+			fire(game:GetService("RunService").Heartbeat, 0.1)
+		end
+	end
+	a:SetAttribute("HeroClass", "mage")
+	Skills.reset(a)
+	-- урон одного действия: сила каждого попадания по волку по порядку
+	local function blows(act)
+		local hum = a.Character:FindFirstChildOfClass("Humanoid")
+		hum.MaxHealth, hum.Health = 1e6, 1e6
+		c.hum.MaxHealth, c.hum.Health = 1e6, 1e6
+		a:SetAttribute("Mana", nil)
+		local at = c.root.Position
+		a.Character.PrimaryPart.CFrame = CFrame.lookAt(at + Vector3.new(0, 0, 8), at)
+		local from = #__FIRED + 1
+		act(at)
+		wait_(0.6)
+		local list = {}
+		for i = from, #__FIRED do
+			local f = __FIRED[i]
+			if f.remote == "Hit" and f.data.target == wolf and f.data.attacker == a and (f.data.amount or 0) > 0 then
+				table.insert(list, f.data.amount)
+			end
+		end
+		return list
+	end
+	local function strike()
+		return blows(function()
+			send(events.Attack, "light", { wolf }, { look = { x = 0, z = -1 } })
+		end)
+	end
+	local function skill(slot)
+		return blows(function(at)
+			send(events.Skill, "use", slot, at)
+		end)
+	end
+	local function quarter(list, what)
+		local ok = #list == 4
+		for i = 2, #list do
+			ok = ok and math.abs(list[i] - list[1] * R.share) <= 1
+		end
+		check(what .. ": удар героя и три по 35% (" .. table.concat(list, ", ") .. ")", ok)
+	end
+	a:SetAttribute("HeroLevel", 5)
+	send(events.Skill, "pick", "R", "A")
+	check("до 6 уровня ультимейта нет", a:GetAttribute("Skill_R") == nil)
+	a:SetAttribute("HeroLevel", 6)
+	wait_(0.5)
+	send(events.Skill, "use", "R", c.root.Position)
+	check("без выбора ультимейт не берётся сам", a:GetAttribute("Skill_R") == nil and a:GetAttribute("ClonesUntil") == nil)
+	wait_(0.5)
+	send(events.Skill, "pick", "R", "C")
+	check("чужого варианта нет", a:GetAttribute("Skill_R") == nil)
+	wait_(0.5)
+	send(events.Skill, "pick", "R", "A")
+	send(events.Skill, "pick", "Q", "A")
+	a:SetAttribute("Skill_Q", "A")
+	a:SetAttribute("Skill_W", "A")
+	check("на 6 уровне ультимейт выбран", a:GetAttribute("Skill_R") == "A")
+	check("без копий удар один", #strike() == 1)
+	wait_(5)
+	local mana = Skills.mana(a)
+	send(events.Skill, "use", "R", c.root.Position)
+	local untilT = a:GetAttribute("ClonesUntil")
+	check("копии вышли, мана цела", untilT ~= nil and a:GetAttribute("CD_R") ~= nil and Skills.mana(a) >= mana)
+	quarter(strike(), "удар посоха")
+	quarter(skill("W"), "Искажение реальности")
+	a:SetAttribute("Skill_W", "B")
+	wait_(10)
+	quarter(skill("W"), "Астральная стрела")
+	wait_(10)
+	check("через 20 с копий нет", a:GetAttribute("ClonesUntil") == nil and #strike() == 1)
+	send(events.Skill, "use", "R", c.root.Position)
+	check("второй раз только через 90 с", a:GetAttribute("ClonesUntil") == nil)
+	wait_(75)
+	send(events.Skill, "use", "R", c.root.Position)
+	check("перезарядка прошла", a:GetAttribute("ClonesUntil") ~= nil)
+	a.Character:FindFirstChildOfClass("Humanoid").Health = 0
+	wait_(0.3)
+	check("герой погиб, копии ушли", a:GetAttribute("ClonesUntil") == nil)
+	a:SetAttribute("HeroClass", "rogue")
+	Skills.reset(a)
+	Skills.pick(a, "R", "A")
+	check("у класса без ультимейта выбирать нечего", a:GetAttribute("Skill_R") == nil)
+end
+
 SCENARIOS["двое новичков: второй не ждёт чужой учебный бой"] = function()
 	startServer("lobby")
 	local a, b, c = enter(1), enter(2), enter(3)

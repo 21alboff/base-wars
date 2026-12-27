@@ -9503,7 +9503,7 @@ if SCENARIO == "ui" then
 			rawset(hornEvent, "FireServer", keepFire)
 		end
 		-- все иконки способностей круглые
-		for _, b in ipairs({ hornButton, find("SkillsUI", "Slot_Q"), find("SkillsUI", "Slot_W"), find("SkillsUI", "Slot_E"), find("SkillsUI", "PassiveBuff") }) do
+		for _, b in ipairs({ hornButton, find("SkillsUI", "Slot_Q"), find("SkillsUI", "Slot_W"), find("SkillsUI", "Slot_R"), find("SkillsUI", "Slot_E"), find("SkillsUI", "PassiveBuff") }) do
 			local c = b:FindFirstChildOfClass("UICorner")
 			if not c or c.CornerRadius.Scale < 0.5 or b.Size.X.Offset ~= b.Size.Y.Offset then
 				bad("иконка способности не круглая: " .. b.Name)
@@ -9918,7 +9918,33 @@ if SCENARIO == "ui" then
 			end
 			table.insert(hud, { find("SkillsUI", "Slot_Q"), "умение Q" })
 			table.insert(hud, { find("SkillsUI", "Slot_W"), "умение W" })
+			-- ультимейт на сенсорном экране появляется с 6 уровня и ни на что не ложится
+			local levelWas, classWas = localPlayer:GetAttribute("HeroLevel"), localPlayer:GetAttribute("HeroClass")
+			local ult = find("SkillsUI", "Slot_R")
+			localPlayer:SetAttribute("HeroClass", "mage")
+			localPlayer:SetAttribute("HeroLevel", 5)
+			if shown(ult) then
+				bad("ультимейт виден до 6 уровня")
+			end
+			localPlayer:SetAttribute("HeroLevel", 6)
+			if not shown(ult) then
+				bad("на 6 уровне ультимейта не видно")
+			end
+			inside(ult, "ультимейт")
+			finger(ult, "ультимейт", 48)
+			-- кнопка стоит ровно на отведённом ей месте: наложения с соседями проверяет рамка HeroUlt в casButtons
+			for _, b in ipairs(casButtons) do
+				if b[2] == "ультимейт" then
+					local ax, ay, aw = rect(ult)
+					local bx, by, bw = rect(b[1])
+					if math.abs(ax - bx) > 1 or math.abs(ay - by) > 1 or math.abs(aw - bw) > 1 then
+						bad(string.format("ультимейт не на своём месте: %d,%d %d вместо %d,%d %d", ax, ay, aw, bx, by, bw))
+					end
+				end
+			end
 			apart(hud)
+			localPlayer:SetAttribute("HeroClass", classWas)
+			localPlayer:SetAttribute("HeroLevel", levelWas)
 			if compact then
 				finger(find("LaneDefenseUI", "Stand"), "«Встать»", 48)
 			end

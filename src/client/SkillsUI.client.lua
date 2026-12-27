@@ -391,14 +391,25 @@ local function layoutSlotIcon(ui, hasIcon, chosen)
 	else
 		ui.icon.Position = UDim2.fromOffset((side - s) / 2, (side - s) / 2)
 		ui.name.Visible = true
-		ui.name.Size = UDim2.fromOffset(SLOT_W, 28)
-		ui.name.Position = UDim2.fromOffset((side - SLOT_W) / 2, side + 6)
+		local step = SLOT_W + SLOT_GAP
+		ui.name.Size = UDim2.fromOffset(step, 28)
+		ui.name.Position = UDim2.fromOffset((side - step) / 2, side + 6)
 	end
 	ui.icon.ImageTransparency = chosen and 0 or 0.25
 end
 -- Пока картинка не загрузилась, название видно: иначе на телефоне пустая кнопка (отчёт dot 162)
 local function pictureReady(img, key)
 	return Theme.setPicture(img, key) and img.IsLoaded ~= false
+end
+
+-- Название под кнопкой: самое длинное слово целиком в строке («Неупокоенный» иначе рвался пополам)
+local function writeName(ui, text)
+	local longest = 1
+	for word in string.gmatch(text, "%S+") do
+		longest = math.max(longest, utf8.len(word) or #word)
+	end
+	ui.name.Text = text
+	ui.name.TextSize = math.min(12, math.floor((SLOT_W + SLOT_GAP) / (longest * 0.62)))
 end
 
 local function hasSlot(slot)
@@ -432,7 +443,7 @@ local function refreshSlots()
 			ui.stroke.Color = Color3.fromRGB(255, 220, 120)
 		else
 			layoutSlotIcon(ui, pictureReady(ui.icon, skillIcon(className(), slot, v)), true)
-			ui.name.Text = sk.name
+			writeName(ui, sk.name)
 			ui.name.TextColor3 = Color3.new(1, 1, 1)
 			local stock = player:GetAttribute("Stock_" .. slot)
 			ui.rank.Text = stock and ("×" .. stock) or ""
@@ -834,9 +845,7 @@ local function showLit()
 	end
 	for _, t in ipairs(targets) do
 		-- на телефоне значок пассивной прячется, пока герой за пушкой: тогда и она светится кружком над шаром
-		-- у ультимейта на телефоне своей кнопки пока нет, он тоже светится там
 		local lost = t.slot == "E" and iconMode and passiveUp and not passiveUp.button.Parent.Visible
-			or t.slot == "R" and not slotUi.R.button.Visible
 		if (not t.slot or lost) and n < 3 then
 			n += 1
 			heroUps[n].key = t.key
@@ -1393,13 +1402,22 @@ slotShape = function(icon)
 		if hasSlot(slot) then
 			table.insert(row, slot)
 		end
-		slotUi[slot].button.Visible = hasSlot(slot) and not (icon and (slot == "E" or slot == "R"))
+		-- на телефоне место тесное: ультимейт появляется, когда откроется
+		slotUi[slot].button.Visible = hasSlot(slot) and not (icon and (slot == "E" or slot == "R" and Levels.rank("R", level()) <= 0))
 	end
 	local left = (BAR_W - #row * SLOT_W - (#row - 1) * SLOT_GAP) / 2 -- у класса без ультимейта ряд короче, стоит по центру
 	for i, slot in ipairs(row) do
 		local ui = slotUi[slot]
 		ui.button.Size = UDim2.fromOffset(side, side)
-		ui.button.Position = icon and UDim2.fromOffset(0, (i - 1) * (side + gap)) or UDim2.fromOffset(left + (i - 1) * (SLOT_W + SLOT_GAP) + (SLOT_W - side) / 2, 0)
+		if icon and slot == "R" then
+			-- над «Ударом», в стороне от столбика Q и W: место считает UiFit от угла экрана, а кнопка лежит в панели умений
+			local col = UiFit.skillColumn(gui)
+			local x, y, size = UiFit.ultButton(gui)
+			ui.button.Size = UDim2.fromOffset(size, size)
+			ui.button.Position = UDim2.fromOffset(x - (col.right - col.side), y - (col.bottom - col.height))
+		else
+			ui.button.Position = icon and UDim2.fromOffset(0, (i - 1) * (side + gap)) or UDim2.fromOffset(left + (i - 1) * (SLOT_W + SLOT_GAP) + (SLOT_W - side) / 2, 0)
+		end
 		ui.sub.Visible = not icon
 		ui.key.Text = icon and "" or (HC.keys[slot] or "") -- на телефоне клавиш нет, жмут саму кнопку
 		ui.key.Visible = ui.key.Text ~= "" -- у пассивного E клавиши нет

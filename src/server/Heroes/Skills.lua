@@ -702,19 +702,25 @@ Cast.mage = {
 		else
 			local dir = flat(aim - root.Position)
 			dir = dir.Magnitude > 0.1 and dir.Unit or flat(root.CFrame.LookVector).Unit
-			local function arrow(from, tag, hit)
+			local function arrow(from, dir, tag, hit)
 				-- луч на вид кончается у стены, как и его урон
 				tagFx(boltFx(from, Sight.shotEnd(from, from + dir * sk.length, { player.Character }, player:GetAttribute("MatchSide")), Color3.fromRGB(170, 200, 255), 0.4), tag, player)
 				for _, model in ipairs(inLine(player, from, dir, sk.length, sk.width)) do
 					hit(model)
 				end
 			end
-			arrow(root.Position, "mage.W.B", function(model)
+			local focus, focusD = aim, math.huge -- куда целят копии: в первого, кого задел герой, иначе в точку прицела
+			arrow(root.Position, dir, "mage.W.B", function(model)
+				local at = getT(model).root.Position
+				local d = flat(at - root.Position).Magnitude
+				if d < focusD then
+					focus, focusD = at, d
+				end
 				hitCreep(player, model, hits, root.Position, "weak", mult)
 			end)
-			-- стрела копии летит рядом со стрелой героя, в ту же сторону
 			eachClone(player, function(from, share)
-				arrow(from, "mage.W.B.clone", function(model)
+				local d = flat(focus - from)
+				arrow(from, d.Magnitude > 3 and d.Unit or dir, "mage.W.B.clone", function(model)
 					echoHit(player, model, hits, from, resonance * share, "W")
 				end)
 			end)
