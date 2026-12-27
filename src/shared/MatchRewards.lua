@@ -226,6 +226,12 @@ function MatchRewards.worldLook(data)
 	}
 end
 
+-- Цена закрытого предмета в печатях; nil — он даётся за матчи или уже по очереди пути (знамёна)
+function MatchRewards.priceOf(c)
+	local item = byId[c.track]
+	return item and item.price or nil
+end
+
 -- Как получить предмет коллекции, который ещё закрыт: короткая подсказка
 function MatchRewards.howToGet(data, c)
 	if c.track == "banner" then
@@ -316,7 +322,7 @@ function MatchRewards.goalText(data, now)
 		text = ("За следующий матч: %s.\n"):format(free.name) -- бесплатная ближе, чем накопить печати (отчёт dot 358)
 	elseif item then
 		local lack = item.price - (data.currencies.seals or 0)
-		text = lack <= 0 and ("Можно взять в «Коллекции»: %s.\n"):format(item.name)
+		text = lack <= 0 and ("Можно взять в «Инвентаре»: %s.\n"):format(item.name)
 			or ("До награды %d %s: %s.\n"):format(lack, plural(lack, "печать", "печати", "печатей"), item.name)
 	end
 	text ..= g.firstToday and ("Сегодня: +%d печатей за первый матч."):format(MatchRewards.FIRST_OF_DAY)

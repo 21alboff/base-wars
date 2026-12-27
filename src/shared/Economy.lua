@@ -306,8 +306,6 @@ end
 Economy.Sections = {
 	{ id = "weapon", name = "Арена" },
 	{ id = "base", name = "База" },
-	{ id = "looks", name = "Облики" },
-	{ id = "boost", name = "Бусты" },
 }
 
 -- Цены лестниц: [уровень] = печати, Robux
@@ -410,19 +408,19 @@ for _, race in ipairs(Races.Order) do
 end
 
 item({
-	id = "looks", section = "looks",
+	id = "looks", section = "base",
 	state = function(data)
 		local n = MatchRewards.nextPaid(data)
 		if not n then
 			return { name = "Путь наград", note = "Все облики пути собраны", owned = true }
 		end
-		return { key = "looks_" .. n.id, name = n.name, note = "Следующая награда пути. Только внешний вид", price = n.price }
+		return { key = "looks_" .. n.id, name = n.name, note = "Следующая награда пути, только внешний вид. Надеть можно в инвентаре", price = n.price }
 	end,
 	-- выдача и списание у пути наград свои: Economy.buy зовёт MatchRewards.claim
 })
 
 item({
-	id = "stone", section = "boost",
+	id = "stone", section = "weapon",
 	state = function(data)
 		return { key = "stone", name = "Точильный камень", price = 100, robux = Economy.STONE_ROBUX,
 			note = string.format("Урон по манекену засчитывается вдвойне, %d минут с первого удара. В запасе: %d",
@@ -434,7 +432,7 @@ item({
 	end,
 })
 item({
-	id = "elixir", section = "boost",
+	id = "elixir", section = "weapon",
 	state = function(data)
 		return { key = "elixir", name = "Эликсир спокойствия", price = 40, robux = 15,
 			note = string.format("+%d секунд до ярости босса. Выпивается сам против нового босса. В запасе: %d",

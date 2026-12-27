@@ -1,5 +1,6 @@
 -- LocalScript "LobbyShopUI" -> StarterPlayerScripts.Client
--- Окно лавки гоблина в лобби: разделы «Арена», «База», «Облики», «Бусты» и предложение дня.
+-- Окно лавки гоблина в лобби: разделы «Арена» и «База», предложение дня. Цены — число и печать.
+-- Облики и бусты, которые уже есть у игрока, лежат в «Инвентаре» (CollectionUI).
 -- Товары и цены считает Shared.Economy по копии профиля, покупает сервер (LobbyShopServer).
 -- Открывается кнопкой у прилавка (ProximityPrompt "MerchantShop", его ставит Visuals/LobbyCastle).
 -- Окно помещается на телефон 640×360.
@@ -16,6 +17,7 @@ local Products = require(Shared:WaitForChild("ShopProducts"))
 local UiFit = require(script.Parent:WaitForChild("UiFit"))
 local OneWindow = require(script.Parent:WaitForChild("OneWindow"))
 local Theme = require(script.Parent:WaitForChild("Theme")) -- рисованные иконки (Theme.Icons)
+local SealPrice = require(script.Parent:WaitForChild("SealPrice"))
 local ProfileClient = require(script.Parent:WaitForChild("ProfileClient"))
 local RequestEvent = ReplicatedStorage:WaitForChild("LobbyShopRemotes"):WaitForChild("Request")
 
@@ -87,7 +89,10 @@ end
 
 local shopTitle = text(window, { Name = "Title", Text = "Лавка гоблина", Size = UDim2.fromOffset(200, 26), Position = UDim2.fromOffset(PAD + 52, 8), TextSize = 20, TextColor3 = GOLD })
 Theme.picture(window, "TitleIcon", "goblin", 46, UDim2.fromOffset(PAD - 2, 9))
-local subtitle = text(window, { Name = "Balance", Size = UDim2.fromOffset(W - 2 * PAD - 108, 20), Position = UDim2.fromOffset(PAD + 52, 36),
+local sealIcon = Theme.picture(window, "SealIcon", "seal", 22, UDim2.fromOffset(PAD + 52, 34))
+local balanceText = text(window, { Name = "Balance", Size = UDim2.fromOffset(200, 22), Position = UDim2.fromOffset(PAD + 78, 34), TextSize = 16 })
+-- ответ сервера и подсказки: вместо остатка печатей
+local subtitle = text(window, { Name = "Note", Size = UDim2.fromOffset(W - 2 * PAD - 108, 20), Position = UDim2.fromOffset(PAD + 52, 36), Visible = false,
 	Font = Enum.Font.GothamMedium, TextSize = 14, TextColor3 = MUTED })
 local closeButton = button(window, "Close", UDim2.fromOffset(48, 48), UDim2.fromOffset(W - PAD - 48, 6), Color3.fromRGB(110, 60, 60))
 closeButton.Text = "X"
@@ -96,7 +101,7 @@ UiFit.keepCorner(closeButton, window, 44)
 
 -- Разделы. «Предложение дня» стоит первой строкой в своём разделе и помечено на его кнопке.
 local section = Economy.Sections[1].id
-local TAB_ICON = { weapon = "sword", base = "castle", looks = "trophy", boost = "potion" }
+local TAB_ICON = { weapon = "sword", base = "castle" }
 local tabs = {}
 local TAB_GAP = 6
 local TAB_W = (W - 2 * PAD - TAB_GAP * (#Economy.Sections - 1)) / #Economy.Sections
@@ -216,6 +221,7 @@ for _, it in ipairs(Economy.Items) do
 	local right = W - 2 * PAD - 10 - 8
 	row.buy = button(frame, "Buy", UDim2.fromOffset(BUTTON_W, 50), UDim2.fromOffset(right - BUTTON_W, 15), GREEN)
 	row.robux = button(frame, "Robux", UDim2.fromOffset(BUTTON_W, 50), UDim2.fromOffset(right - 2 * BUTTON_W - 6, 15), BLUE)
+	row.price = SealPrice.new(row.buy, { text = 18, icon = 26 })
 	row.buy.Activated:Connect(function()
 		local v, profile = row.view, ProfileClient.profile
 		if not v or not profile or v.owned or v.locked then
@@ -237,14 +243,10 @@ for _, it in ipairs(Economy.Items) do
 	end)
 	rows[it.id] = row
 end
--- В «Обликах» вторая строка ведёт в коллекцию: там видно всё открытое и его можно надеть
-local openCollection = button(list, "OpenCollection", UDim2.fromOffset(W - 2 * PAD - 10, 48), UDim2.fromOffset(0, ROW_H + ROW_GAP), BLUE)
-openCollection.Text = "Открыть коллекцию"
-openCollection.Visible = false
-
 -- В «Базе» последней строкой обмен монет всех замков
 local exchangeButton = button(list, "Exchange", UDim2.fromOffset(W - 2 * PAD - 10, 48), UDim2.new(), GREY)
 exchangeButton.Visible = false
+local exchangePrice = SealPrice.new(exchangeButton, { text = 14, icon = 24 })
 local exchangeSeals = 0
 exchangeButton.Activated:Connect(function()
 	if exchangeSeals > 0 then
@@ -252,7 +254,7 @@ exchangeButton.Activated:Connect(function()
 	end
 end)
 
--- В «Бустах» последней строкой тестовый режим. Его видит только тот, кому он разрешён (TestModeServer)
+-- В «Арене» последней строкой тестовый режим: он нужен для проверки боссов. Его видит только тот, кому он разрешён (TestModeServer)
 local testRow = make("Frame", { Name = "TestMode", Size = UDim2.fromOffset(W - 2 * PAD - 10, ROW_H), BackgroundColor3 = Color3.fromRGB(58, 44, 74),
 	BorderSizePixel = 0, Visible = false }, list)
 make("UICorner", { CornerRadius = UDim.new(0, 8) }, testRow)
@@ -287,12 +289,15 @@ end)
 refresh = function()
 	local profile = ProfileClient.profile
 	if not profile then
-		subtitle.Text = "Профиль ещё загружается…"
+		subtitle.Text, subtitle.Visible = "Профиль ещё загружается…", true
+		sealIcon.Visible, balanceText.Visible = false, false
 		return
 	end
 	local now = math.floor(workspace:GetServerTimeNow())
 	local seals = profile.currencies.seals
-	subtitle.Text = note or string.format(ProfileClient.test and "Тестовый режим · печатей: %d" or "У вас печатей: %d", seals)
+	subtitle.Text, subtitle.Visible = note or "", note ~= nil
+	sealIcon.Visible, balanceText.Visible = note == nil, note == nil
+	balanceText.Text = seals .. (ProfileClient.test and " · тестовый режим" or "")
 	local dealSection = nil
 	local shown = {}
 	for _, it in ipairs(Economy.Items) do
@@ -309,7 +314,8 @@ refresh = function()
 			row.name.TextColor3 = v.full and GOLD or Color3.new(1, 1, 1)
 			row.note.Text = v.locked or v.note
 			local can = not v.owned and not v.locked
-			row.buy.Text = v.owned and "Есть" or v.full and string.format("%d\nвместо %d", v.price, v.full) or string.format("%d\nпечатей", v.price)
+			row.price.set(v.owned and "Есть" or tostring(v.price), not v.owned and v.full and "было " .. v.full or nil, v.owned)
+			row.price.dim(not v.owned and not (can and seals >= v.price))
 			row.buy.BackgroundColor3 = can and seals >= v.price and GREEN or GREY
 			row.buy.AutoButtonColor = can
 			-- в тестовом режиме Robux не берём: оплата ушла бы настоящему прогрессу, а здесь её не видно
@@ -327,23 +333,22 @@ refresh = function()
 	for i, row in ipairs(shown) do
 		row.frame.Position = UDim2.fromOffset(0, (i - 1) * (ROW_H + ROW_GAP))
 	end
-	openCollection.Visible = section == "looks"
 	exchangeButton.Visible = section == "base"
 	if section == "base" then
 		local offer = Economy.exchangeOffer(profile, now)
 		exchangeSeals = offer.seals
 		exchangeButton.Position = UDim2.fromOffset(0, #shown * (ROW_H + ROW_GAP))
 		exchangeButton.BackgroundColor3 = offer.seals > 0 and GREEN or GREY
-		exchangeButton.Text = offer.locked and Economy.EXCHANGE_LOCKED
-			or offer.left == 0 and "Обмен монет: на сегодня всё"
-			or offer.seals > 0 and string.format("Обменять %d монет замков на %d печатей", offer.seals * Economy.COINS_PER_SEAL, offer.seals)
-			or string.format("Обмен монет замков: %d монет за 1 печать", Economy.COINS_PER_SEAL)
+		local free = not offer.locked and offer.left > 0
+		exchangePrice.set(offer.locked and Economy.EXCHANGE_LOCKED or offer.left == 0 and "Обмен монет: на сегодня всё"
+			or offer.seals > 0 and string.format("Обменять %d монет замков на %d", offer.seals * Economy.COINS_PER_SEAL, offer.seals)
+			or string.format("Обмен: %d монет замков за 1", Economy.COINS_PER_SEAL), nil, not free)
 	end
-	testRow.Visible = section == "boost" and player:GetAttribute("TestAllowed") == true
+	testRow.Visible = section == "weapon" and player:GetAttribute("TestAllowed") == true
 	testRow.Position = UDim2.fromOffset(0, #shown * (ROW_H + ROW_GAP))
 	testSwitch.Text = ProfileClient.test and "Выключить" or "Включить"
 	testSwitch.BackgroundColor3 = ProfileClient.test and Color3.fromRGB(110, 60, 60) or GREEN
-	list.CanvasSize = UDim2.fromOffset(0, (#shown + (testRow.Visible and 1 or 0)) * (ROW_H + ROW_GAP) + ((section == "looks" or section == "base") and 48 or 0))
+	list.CanvasSize = UDim2.fromOffset(0, (#shown + (testRow.Visible and 1 or 0)) * (ROW_H + ROW_GAP) + (section == "base" and 48 or 0))
 	for id, tab in pairs(tabs) do
 		tab.button:SetAttribute("Selected", id == section or nil) -- тема красит выбранную вкладку целиком
 		tab.button.BackgroundColor3 = id == section and Color3.fromRGB(150, 112, 40) or GREY
@@ -365,13 +370,6 @@ local function open()
 	gui.Enabled = true
 end
 
-openCollection.Activated:Connect(function()
-	local collection = player.PlayerGui:FindFirstChild("Collection")
-	if collection then
-		close()
-		collection.Open:Fire()
-	end
-end)
 ProximityPromptService.PromptTriggered:Connect(function(prompt, who)
 	if prompt.Name == "MerchantShop" and (who == nil or who == player) then
 		shopTitle.Text = player:GetAttribute("InTrials") and "Лавка огра" or "Лавка гоблина" -- товары у них одни
