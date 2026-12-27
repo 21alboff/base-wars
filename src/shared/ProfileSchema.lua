@@ -9,7 +9,7 @@
 
 local Schema = {}
 
-Schema.VERSION = 6
+Schema.VERSION = 7
 
 -- Валюта одна: печати. Сила в матчах не продаётся: оружие и бусты из лавки (Shared.Economy) работают только на Арене.
 Schema.Currencies = {
@@ -306,11 +306,28 @@ Schema.Migrations[5] = function(data)
 	return data
 end
 
+-- 6 -> 7: после минотавра девятой аркой встал паладин тьмы, прежние IX–XIII стали X–XIV. Рекорды переезжают вместе с
+-- боссами. Кому был открыт ходячий город, тому он открыт и в арке X.
+Schema.Migrations[6] = function(data)
+	local t = type(data.trials) == "table" and data.trials or {}
+	data.trials = t
+	if type(t.best) == "table" then
+		for hall = 13, 9, -1 do
+			t.best[tostring(hall + 1)], t.best[tostring(hall)] = t.best[tostring(hall)], nil
+		end
+	end
+	local reached = tonumber(t.reached)
+	if reached and reached >= 9 then
+		t.reached = reached + 1
+	end
+	return data
+end
+
 -- Уровень оружия, ступень манекена и вид — целые числа. Испорченное значение приводим к целому, а не теряем:
 -- по дробной ступени не находится множитель манекена.
 -- Верхние границы (как в TrialRules, это проверяет tests/profile.luau) не трогают профиль более новой версии игры.
 Schema.MAX_WEAPON, Schema.MAX_DUMMY = 10, 6
-Schema.MAX_ARENA = 13 -- арок на Арене
+Schema.MAX_ARENA = 14 -- арок на Арене
 
 -- Рекорды и дальняя открытая арка (отчёт dot 310): строка вместо времени роняла табличку и выдачу награды.
 -- Негодный рекорд убираем. Негодный номер арки восстанавливаем по самому дальнему рекорду.

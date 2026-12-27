@@ -134,7 +134,16 @@ TrialRules.Levels = {
 		slow = "Бейте минотавра, пока рог застрял в стене.",
 	},
 	{
-		name = "Ходячий город", weapon = 7, time = 120, work = 1.15, seals = 60, repeatSeals = 10, boss = true,
+		-- решение ilias 27.12.2026: павший рыцарь света между минотавром и городом. Босса делает тред «Сделать босса «Паладин тьмы»»
+		name = "Паладин тьмы", weapon = 7, time = 95, work = 1.12, seals = 58, repeatSeals = 10, boss = true, soon = true,
+		pack = { { "Paladin", 0, 8 } },
+		skin = { class = "Spear", variant = "fallen", name = "Павший рыцарь" },
+		tip = "Метка вспыхнула: сразу уходите вбок. После удара бейте.",
+		fell = "Уходите, как только метка вспыхнула.",
+		slow = "Бейте паладина сразу после его удара.",
+	},
+	{
+		name = "Ходячий город", weapon = 7, time = 120, work = 1.15, seals = 60, repeatSeals = 11, boss = true,
 		pack = { { "City", 0, 8 } },
 		skin = { class = "Cavalry", variant = "city", name = "Дозор города" },
 		tip = "Город взлетел: бить его бесполезно, уходите из красных кругов, туда падают ракеты. Бейте, когда он опустится.",
@@ -142,7 +151,7 @@ TrialRules.Levels = {
 		slow = "Бейте город сразу, как он опустится.",
 	},
 	{
-		name = "Два секача", weapon = 7, time = 85, work = 1.4, seals = 65, repeatSeals = 11,
+		name = "Два секача", weapon = 7, time = 85, work = 1.4, seals = 65, repeatSeals = 12,
 		pack = { { "Boar", -7, 8 }, { "Boar", 7, 8 } },
 		skin = { class = "Archer", variant = "tusk", name = "Кабаний клык" },
 		tip = "Кабаны бегут вместе или друг за другом. Уйдите с обеих красных полос и бейте того, кто оглушён.",
@@ -150,7 +159,7 @@ TrialRules.Levels = {
 		slow = "Бейте кабана, который только что промахнулся.",
 	},
 	{
-		name = "Совет вожаков", weapon = 8, spread = 0.5, time = 90, work = 1.32, seals = 72, repeatSeals = 12,
+		name = "Совет вожаков", weapon = 8, spread = 0.5, time = 90, work = 1.32, seals = 72, repeatSeals = 13,
 		pack = { { "WolfLeader", -5, 8 }, { "WolfLeader", 5, 8 }, { "Wolf", -9, 4 }, { "Wolf", 9, 4 } },
 		skin = { class = "Cavalry", variant = "packleader", name = "Вожак стаи" },
 		tip = "Держите всю стаю с одной стороны и сначала уберите вожаков.",
@@ -158,7 +167,7 @@ TrialRules.Levels = {
 		slow = "Сначала победите обоих крупных вожаков.",
 	},
 	{
-		name = "Голем и его стая", weapon = 9, spread = 0.5, time = 95, work = 1.5, seals = 85, repeatSeals = 13,
+		name = "Голем и его стая", weapon = 9, spread = 0.5, time = 95, work = 1.5, seals = 85, repeatSeals = 14,
 		pack = { { "Golem", 0, 10 }, { "Wolf", -8, 4 }, { "Wolf", 8, 4 } },
 		skin = { class = "Spear", variant = "stone", name = "Каменный" },
 		tip = "Сначала волки, потом голем. После удара о землю он открыт.",
@@ -166,7 +175,7 @@ TrialRules.Levels = {
 		slow = "Бейте голема сразу после удара о землю.",
 	},
 	{
-		name = "Король троллей", weapon = 10, time = 100, work = 1.08, seals = 100, repeatSeals = 14, boss = true,
+		name = "Король троллей", weapon = 10, time = 100, work = 1.08, seals = 100, repeatSeals = 15, boss = true,
 		pack = { { "TrollKing", 0, 8 }, { "Boar", 0, 14 } },
 		skin = { class = "Siege", variant = "troll", name = "Гроза мостов" },
 		tip = "Увидели полосу, бегите вбок сразу. При широком замахе уходите королю за спину.",

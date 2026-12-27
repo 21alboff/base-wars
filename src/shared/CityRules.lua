@@ -1,5 +1,5 @@
 -- ModuleScript "CityRules" -> ReplicatedStorage.Shared
--- Бой с ходячим городом, арка IX: выбор приёма и форма опасных зон. Без Roblox-сервисов, проверяет tests/cityfight.py.
+-- Бой с ходячим городом, арка X: выбор приёма и форма опасных зон. Без Roblox-сервисов, проверяет tests/cityfight.py.
 -- Числа урона и темпа — в TrialRules.Monsters.City, поведение на сервере — Server.Trials.City, картинка — CityFx.
 --
 --   кулак    — красный круг, потом кулак вязнет в песке: время бить;
