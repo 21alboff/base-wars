@@ -89,7 +89,7 @@ function ArmyChoice.new(gui, deps)
 	for i = 1, 3 do
 		local box = make("Frame", { Name = "Scale" .. i, BackgroundColor3 = Color3.fromRGB(38, 40, 56), BorderSizePixel = 0, ZIndex = 11 }, panel)
 		make("UICorner", { CornerRadius = UDim.new(0, 8) }, box)
-		local sc = { box = box, name = label(box, 13, { Name = "ScaleName" }), rows = {} }
+		local sc = { box = box, icon = Theme.picture(box, "ScaleIcon", nil, 18, UDim2.fromOffset(8, 2), { ZIndex = 13 }), name = label(box, 13, { Name = "ScaleName" }), rows = {} }
 		for k, who in ipairs({ "Мы", "Враг" }) do
 			local back = make("Frame", { Name = "Bar" .. k, BackgroundColor3 = Color3.fromRGB(20, 21, 30), BorderSizePixel = 0, ZIndex = 12 }, box)
 			back:SetAttribute("ThemeRole", "deco")
@@ -180,7 +180,7 @@ function ArmyChoice.new(gui, deps)
 		local cw = (W - 2 * pad - 2 * gap) / 3
 		for i, s in ipairs(scales) do
 			place(s.box, pad + (i - 1) * (cw + gap), scaleY, cw, 54)
-			place(s.name, 10, 2, cw - 20, 18)
+			place(s.name, 30, 2, cw - 40, 18)
 			for k, r in ipairs(s.rows) do
 				local y = 4 + k * 16
 				place(r.who, 10, y, 36, 15)
@@ -215,6 +215,7 @@ function ArmyChoice.new(gui, deps)
 		for i, s in ipairs(scales) do
 			local v = view.scales[i]
 			s.name.Text = v.name
+			Theme.setPicture(s.icon, v.icon) -- те же иконки весь бой стоят у очков на экране (ArmyScore)
 			s.name.TextColor3 = COLORS[v.key]
 			for k, n in ipairs({ v.mine, v.theirs }) do
 				s.rows[k].points.Text = tostring(n)
