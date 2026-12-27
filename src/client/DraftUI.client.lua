@@ -887,13 +887,13 @@ local noticeText, noticeUntil = "", -math.huge
 -- и полоски существ вблизи (снимок из Studio). Мышь на плашке раскрывает сообщение снова.
 local MESSAGE_TIME = 8
 local messageUntil, messageShown = -math.huge, false
--- Часы новостей. На телефоне окно решения по армии закрывает строку сообщений: пока оно открыто, часы стоят,
+-- Часы новостей. На телефоне окна решения по армии и способности закрывают строку сообщений: пока они открыты, часы стоят,
 -- и новость дочитывают после него (проверка в Studio, сборка 7c7a508).
 local newsPaused, pausedAt = 0, nil
 local function newsClock()
 	local now = os.clock()
 	-- лавка гоблина закрывает сообщения и на телефоне, и на компьютере (отчёт dot 376)
-	local hidden = compact and choicePanel.Visible or player:GetAttribute("ShopOpen") == true
+	local hidden = compact and (choicePanel.Visible or player:GetAttribute("SkillWindow") == true) or player:GetAttribute("ShopOpen") == true
 	if hidden and not pausedAt then
 		pausedAt = now
 	elseif not hidden and pausedAt then
