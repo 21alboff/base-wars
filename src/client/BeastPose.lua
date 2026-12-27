@@ -260,6 +260,8 @@ local ROAR = track({
 })
 Beast.ROAR_LEN = ROAR.len
 
+local SHOVED = 0.24 -- столько после удара зверя несёт толчок: лапы скользят, а не шагают
+
 Beast.GORE_AT = 0.04 -- клыки идут вверх через столько после конца разбега
 
 ------------------------------------------------------------------
@@ -306,6 +308,7 @@ function Beast.move(st, cf, dt)
 		end
 	end
 	dt = max(dt, 1e-3)
+	st.dt = dt
 
 	-- скорость и разворот в осях зверя, сглаженные: сервер двигает его рывками
 	local d = cf:VectorToObjectSpace(cf.Position - g.was.Position) / dt
@@ -326,7 +329,7 @@ function Beast.move(st, cf, dt)
 	local forward = -g.v.Z / s
 	local speed = g.v.Magnitude / s + abs(g.yaw) * 0.9
 	-- замахивается или бьёт: шаг не примешивается к удару, лапы переступают на свои места. Вместе они скручивали волка
-	local moving = not st.leap and not st.still and speed > (g.moving and 0.5 or 0.9)
+	local moving = not st.leap and not st.still and not st.shoved and speed > (g.moving and 0.5 or 0.9)
 	g.moving = moving
 	g.go += ((moving and clamp(speed / 2.5, 0.35, 1) or 0) - g.go) * min(1, dt * (st.dashing and 30 or st.still and 16 or 9))
 	local lib, pace = st.boar and Clips.boar or Clips.wolf, st.boar and PACE.boar or PACE.wolf
@@ -354,6 +357,9 @@ function Beast.move(st, cf, dt)
 	local ph = st.phase % 1
 	local own = keyed and 1 or fast -- клипы из Blender: лапа идёт точно по ключам
 	local catch = 26 + 64 * own -- за сколько лапа догоняет клип: на бегу отставание смазывало опору
+	-- после толчка или прыжка лапы входят в шаг постепенно, а не прыгают на своё место в круге
+	g.loose = (st.leap or st.shoved or st.still) and 0 or (g.loose or 1) + dt
+	catch = 12 + (catch - 12) * smooth(g.loose / 0.25)
 	local dir = g.v.Magnitude > 0.3 * s and g.v.Unit or V3(0, 0, -1) -- куда идёт: лапы шагают в эту сторону, хоть боком
 
 	local air = 0
@@ -378,7 +384,7 @@ function Beast.move(st, cf, dt)
 			p.off = at.Magnitude > 0.6 * s and at.Unit * 0.6 * s or at -- за скользящим телом стопа едет, а не вытягивается
 		end
 		local y, tuck, hock = 0, 0, 0
-		if st.leap then
+		if st.leap or st.shoved then -- в прыжке и отброшенный ударом: лапы едут вместе с телом
 			p.plant, p.from, p.t, p.off = nil, nil, nil, p.off * (1 - min(1, dt * 20))
 		elseif moving then
 			local front = string.sub(n, 1, 1) == "F"
@@ -501,10 +507,12 @@ function Beast.move(st, cf, dt)
 		g[ear][4] -= (0.15 * trot + 0.55 * fast) * go
 	end
 	-- поворот: голова первой, спина дугой, корпус ложится внутрь; хвост уходит следом
-	local yaw = clamp(g.yaw, -5, 5)
+	-- герой бегает вокруг — разворот то влево, то вправо: спина гнётся следом плавно, а не щёлкает из стороны в сторону
+	g.curve = (g.curve or 0) + (clamp(g.yaw, -5, 5) - (g.curve or 0)) * min(1, dt * (st.boar and 60 or 7))
+	local yaw = g.curve
 	B[6] += clamp(yaw * forward * 0.006, -0.24, 0.24)
-	C[5] += clamp(yaw * 0.11, -0.30, 0.30)
-	U[5] -= clamp(yaw * 0.09, -0.26, 0.26)
+	C[5] += clamp(yaw * 0.09, -0.22, 0.22)
+	U[5] -= clamp(yaw * 0.07, -0.18, 0.18)
 	H[5] += clamp(yaw * 0.16, -0.45, 0.45)
 	T[5] -= clamp(yaw * 0.14, -0.6, 0.6)
 	g.lag = (g.lag or 0) + (yaw - (g.lag or 0)) * min(1, dt * 4)
@@ -555,7 +563,11 @@ function Beast.pose(st, now, srv, dt, want, yaw)
 	st.quick = dash
 	local hAt = attr(m, "HurtAt")
 	if hAt and st.hurtAt ~= hAt then
-		st.hurtAt, st.hurts = hAt, (st.hurts or 0) + 1
+		-- серия ударов: зверь корчится в ту же сторону и слабее, а поза переходит из прошлой, не щёлкает
+		local again = st.hurtAt and hAt - st.hurtAt < 1
+		st.hurtWas, st.hurtWasK = again and st.hurtAt or nil, st.hurtK
+		st.hurtK = again and 0.5 or 1
+		st.hurtAt, st.hurts = hAt, (st.hurts or 0) + (again and 0 or 1)
 	end
 	local sore = hAt and srv - hAt or 9
 	local pain = not dash and sore >= 0 and sore < HURT.len and st.boar and 1 - smooth((sore - 0.3) / 0.28) or 0
@@ -564,6 +576,7 @@ function Beast.pose(st, now, srv, dt, want, yaw)
 		pain = 1 - smooth((sore - 0.4) / 0.2)
 	end
 	st.leap, st.still = false, false
+	st.shoved = sore >= 0 and sore < SHOVED and not dash
 
 	-- Стоя: дышит грудью, переносит вес с лапы на лапу, виляет хвостом, подёргивает ушами
 	local breath = sin(now * (rage and 4 or 1.9) + st.seed)
@@ -726,10 +739,20 @@ function Beast.pose(st, now, srv, dt, want, yaw)
 	end
 
 	if hurt and sore >= 0 and sore < hurt.len then
-		act(hurt, sore / hurt.len, 1 - 0.5 * min(1, run), st.hurts % 2 == 0, want, s) -- на бегу только сбивается с шага
+		local w, was = 1 - 0.5 * min(1, run), st.hurtWas and srv - st.hurtWas or 9 -- на бегу только сбивается с шага
+		local k = was < hurt.len and smooth(sore / 0.12) or 1
+		act(hurt, sore / hurt.len, w * st.hurtK * k, st.hurts % 2 == 0, want, s)
+		if k < 1 then
+			act(hurt, was / hurt.len, w * (st.hurtWasK or 1) * (1 - k), st.hurts % 2 == 0, want, s)
+		end
 		st.quick = true
 	elseif pain > 0 then
-		play(HURT, sore, pain * 0.8, st.hurts % 2 == 0, want, s)
+		local was = st.hurtWas and srv - st.hurtWas or 9
+		local k = was < HURT.len and smooth(sore / 0.12) or 1
+		play(HURT, sore, pain * 0.8 * st.hurtK * k, st.hurts % 2 == 0, want, s)
+		if k < 1 then
+			play(HURT, was, 0.8 * (st.hurtWasK or 1) * (1 - k), st.hurts % 2 == 0, want, s)
+		end
 		st.quick = sore < 0.3
 	end
 
@@ -809,6 +832,29 @@ local function lean(y, z)
 end
 local function wrap(a)
 	return (a + pi) % (2 * pi) - pi
+end
+
+-- Угол около ±180° перескакивал на другой знак, упор сустава бросало в другую сторону, и лапа за кадр выворачивалась на
+-- 160°: берём тот же угол со стороны прошлого кадра
+local function near(st, key, a)
+	local was = st.bent and st.bent[key]
+	if was and abs(was) < 4 then
+		a = was + wrap(a - was)
+	end
+	st.bent = st.bent or {}
+	st.bent[key] = a
+	return a
+end
+-- И за кадр сустав поворачивается не дальше живого: быстрее FAST рад/с лапы не машут и в галопе
+local FAST = 42
+local function eased(st, key, a)
+	local was = st.turned and st.turned[key]
+	if was and st.dt and st.dt < 0.05 then
+		a = was + clamp(a - was, -FAST * st.dt, FAST * st.dt)
+	end
+	st.turned = st.turned or {}
+	st.turned[key] = a
+	return a
 end
 
 -- Нижние точки груди и брюха в покое
@@ -1018,7 +1064,7 @@ function Beast.solve(st, body, slope, ground, set)
 			local ky, kz = -cos(thigh) * a, -sin(thigh) * a
 			local shin = lean(-cos(to2) * reach - ky, -sin(to2) * reach - kz)
 			local r2, r3 = wrap(shin - lean(kb.Y, kb.Z)), wrap(low - lean(kc.Y, kc.Z))
-			local bend, up = wrap(r3 - r2), 0
+			local bend, up = near(st, "Hock" .. n, wrap(r3 - r2)), 0
 			-- Сколько гнётся запястье или скакательный сустав. Под весом лапа ниже локтя прямая, а скакательный чуть
 			-- прямее, чем в покое: приседает зверь плечом и коленом. Поднятая лапа складывается свободно
 			local high = under and to.Y - (foot.Y + under - math.tan(slope) * (to.Z - foot.Z)) or max(0, p[2]) -- земли не знаем (заставка матча): судим по самой позе
@@ -1048,15 +1094,15 @@ function Beast.solve(st, body, slope, ground, set)
 			end
 			st.thigh[n] = r1
 			-- стопа на земле лежит по склону, в воздухе свисает и подгибается
-			local toe = clamp((slope - r3 - pitch) * (1 - 0.65 * air) + p[5], -1.4, 1.4)
+			local toe = clamp(near(st, "Paw" .. n, wrap(slope - r3 - pitch)) * (1 - 0.65 * air) + p[5], -1.4, 1.4)
 			if under then -- пальцы свисают круче, чем стопа поднята: иначе уходят в пол
 				up = clamp(up + 0.42 * s * max(0, -sin(toe + r3 + pitch - slope)) - high, up, 0.4 * s)
 			end
-			local own = side * CFrame.new(0, up - cos(to2) * slide, -sin(to2) * slide) * CFrame.Angles(r1, 0, 0)
+			local own = side * CFrame.new(0, up - cos(to2) * slide, -sin(to2) * slide) * CFrame.Angles(eased(st, "a" .. n, r1), 0, 0)
 			set("Leg" .. n, own, frameOf("Leg" .. n, g * CFrame.new(hip) * own * CFrame.new(-hip)))
-			set("Shin" .. n, CFrame.Angles(wrap(r2 - r1), 0, 0))
-			set("Hock" .. n, CFrame.Angles(bend, 0, 0))
-			set("Paw" .. n, CFrame.Angles(toe, 0, 0))
+			set("Shin" .. n, CFrame.Angles(eased(st, "b" .. n, near(st, "Shin" .. n, wrap(r2 - r1))), 0, 0))
+			set("Hock" .. n, CFrame.Angles(eased(st, "c" .. n, bend), 0, 0))
+			set("Paw" .. n, CFrame.Angles(eased(st, "d" .. n, toe), 0, 0))
 		else
 			local own = side * CFrame.new(V3(0, -cos(aim), -sin(aim)) * clamp(far - math.sqrt(d0.Y ^ 2 + d0.Z ^ 2), -1.1 * s, 0.4 * s))
 				* CFrame.Angles(wrap(aim - lean(d0.Y, d0.Z)), 0, 0)

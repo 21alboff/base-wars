@@ -313,6 +313,8 @@ local LEASH = 3 -- и вместе с самим броском тело там 
 local AWAY = 10 -- быстрее этого после укуса уже убегает, а не пятится
 local AIM_AT, AIM_IN = 0.12, 0.25 -- за столько до укуса уже смотрит на героя и столько к нему доворачивает
 local FACE_LOCK = 0.26 -- в самом броске не доворачивает
+local SORE = 0.4 -- столько после удара не меняет направление
+local WOLF_TURN, WOLF_TURN_RUN = 9, 13 -- рад/с на месте и на бегу: быстрее волк разворачивался за 0,15 с, и лапы с хвостом дёргались
 local function wrapped(a)
 	return (a + math.pi) % (2 * math.pi) - math.pi
 end
@@ -388,9 +390,15 @@ local function face(st, srv, dt)
 			-- пасти. Видимый прыжок дотягивается до героя, не дальше REACH: мимо — так и видно, что мимо
 			local len = attr(st.model, "WindupLen") or 1
 			local bites = since < 0.3 or wAt and srv - wAt > len - 0.12
-			st.reachTo = bites and clamp(far - REACH_FROM * st.scale, 0, st.floorY and REACH or REACH_CAMP) or 0
+			-- с прошлого броска картинка могла ещё не вернуться к корню: вместе не дальше REACH
+			local most = st.floorY and max(0, REACH - (st.slip and st.slip.Magnitude or 0)) or REACH_CAMP
+			st.reachTo = bites and clamp(far - REACH_FROM * st.scale, 0, most) or 0
+			local sore = srv - (attr(st.model, "HurtAt") or 0)
 			if since < FACE_LOCK and st.yaw then
 				want = st.yaw
+			elseif sore >= 0 and sore < SORE and st.yaw then
+				-- отброшен ударом: ход сейчас не его, по нему не разворачивается. Иначе в серии ударов его крутило туда-сюда
+				want, turn = math.abs(wrapped(to - st.yaw)) < 1.6 and to or st.yaw, 5
 			elseif since < 0.78 and not (st.gait and st.gait.v.Magnitude > AWAY * st.scale) or wAt and st.speed < 6 * st.scale then
 				want, turn = backward(st, to) or to, 13 -- доворачивается перебором лап, а не рывком
 			else -- стоя и крадучись смотрит на героя; чем быстрее идёт, тем больше корпус по ходу: боком и задом не бегает
@@ -430,20 +438,31 @@ local function face(st, srv, dt)
 			turn = 7 -- герой далеко: бежит, куда идёт, а не задом
 		end
 	end
+	if not st.giant and not st.boar then
+		turn = min(turn, WOLF_TURN + (WOLF_TURN_RUN - WOLF_TURN) * clamp(st.speed / st.scale / 6 - 1, 0, 1))
+	end
 	if st.boar and attr(st.model, "WindupAt") then
 		turn = 5.5 -- тяжёлый: полный разворот укладывается в замах
 	end
 	if st.reachTo == 0 and (st.reach or 0) > 0.05 and st.yaw then
 		land(st)
 	end
-	if not st.yaw or st.dashing or dt > 0.2 then
+	local rams = st.dashing and srv < (attr(st.model, "DashUntil") or 0)
+	if st.dashing and not rams then
+		turn = 7 -- таран кончился, тело ещё летит: сервер уже разворачивает корень, а картинка крутилась за ним волчком
+	end
+	if not st.yaw or rams or dt > 0.2 then
 		st.yaw, st.spin = want, 0
 	else
 		-- пружина без перелёта, шагами не длиннее 1/60: на слабом устройстве не раскачивается
 		local n = math.ceil(dt * 60)
 		for _ = 1, n do
 			local h = dt / n
-			st.spin += (wrapped(want - st.yaw) * stiff * stiff - 2 * stiff * st.spin) * h
+			local off = wrapped(want - st.yaw)
+			if not st.giant and abs(off) > 2 and off * st.spin < 0 and abs(st.spin) > 3 then
+				off += st.spin > 0 and 2 * math.pi or -2 * math.pi -- начал разворот в одну сторону — в ней и заканчивает
+			end
+			st.spin += (off * stiff * stiff - 2 * stiff * st.spin) * h
 			st.spin = clamp(st.spin, -turn, turn)
 			st.yaw += st.spin * h
 		end
@@ -964,7 +983,7 @@ local function apply(st, now, dt, dead, far)
 		body *= CFrame.Angles(st.pitch, 0, st.roll)
 	end
 	body *= CFrame.Angles(b[4], b[5], b[6])
-	local bend = Punch.bend(st.model, st.view, st.hip + st.size.Y / 2, now)
+	local bend = st.giant and Punch.bend(st.model, st.view, st.hip + st.size.Y / 2, now)
 	if bend then
 		body = bend * body
 	end
@@ -973,6 +992,15 @@ local function apply(st, now, dt, dead, far)
 		turn = turn.Rotation
 	end
 	if not st.giant then
+		-- удар сдвигает зверя целиком, вместе с лапами, а тело только чуть кренит
+		local by, axis, angle = Punch.shove(st.model, st.view, now)
+		local k = min(1, dt * 30)
+		st.shove = (st.shove or Vector3.zero):Lerp(by or Vector3.zero, k)
+		st.heel = (st.heel or Vector3.zero):Lerp(by and axis * angle or Vector3.zero, k)
+		if not dead and st.heel.Magnitude > 1e-3 then
+			body = CFrame.fromAxisAngle(st.heel.Unit, st.heel.Magnitude) * body
+		end
+		turn *= CFrame.new(st.shove)
 		local function under(leg)
 			-- лучи падают у сустава каркаса, а стопа стоит чуть в стороне: на склоне это другая высота
 			local foot, joint = Beast.skeleton(st.boar).at["Paw" .. leg].Z, string.sub(leg, 1, 1) == "F" and -1.325 or 1.075
