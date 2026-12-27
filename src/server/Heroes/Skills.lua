@@ -267,7 +267,7 @@ function Skills.modifyOutgoing(player, model, amount, fromPos)
 	return amount, lucky
 end
 
-local hitCreep -- ниже
+local hitCreep, blast -- ниже
 
 -- Сила способности растёт только с её рангом (решение ilias: уровень героя качает здоровье и
 -- обычную атаку, а способности — только их прокачка). База — удар меча на том уровне, где
@@ -292,7 +292,7 @@ function Skills.afterSwordHit(player, model, dealt, first)
 		if c and s.swordHits % e.every == 0 then
 			ringFx(c.root.Position, e.radius, Color3.fromRGB(150, 160, 255), 0.35)
 			for _, m in ipairs(near(player, c.root.Position, e.radius)) do
-				hitCreep(player, m, e.hits, c.root.Position, nil)
+				blast(player, m, e.hits, c.root.Position, nil)
 			end
 		end
 	end
@@ -314,7 +314,8 @@ end
 
 -- Урон навыком по одному существу: сила класса, предметы, карточка «Мощь», резонанс, пассивы.
 -- slot — какая способность бьёт ("Q"/"W"), nil — предмет или пассивка. Возвращает нанесённый урон.
-function hitCreep(player, model, hits, fromPos, knock, mult, slot)
+-- hero — где стоит герой, если fromPos не его место (см. blast)
+function hitCreep(player, model, hits, fromPos, knock, mult, slot, hero)
 	local cls = classOf(player)
 	local s = stOf(player)
 	slot = slot or s.slotNow
@@ -341,7 +342,7 @@ function hitCreep(player, model, hits, fromPos, knock, mult, slot)
 		return 0
 	end
 	-- способность не бьёт сквозь стены и закрытые ворота (взрыв, луч, рывок — от точки, откуда идёт удар)
-	if fromPos and not Sight.clear(fromPos, c.root.Position, { model, player.Character }, player:GetAttribute("MatchSide")) then
+	if fromPos and not Sight.clear(fromPos, c.root.Position, { model, player.Character }, player:GetAttribute("MatchSide"), nil, hero) then
 		return 0
 	end
 	local lucky
@@ -363,6 +364,13 @@ function hitCreep(player, model, hits, fromPos, knock, mult, slot)
 		end
 	end
 	return dealt
+end
+
+-- Взрыв в стороне от героя: свои ворота для него открыты, только если герой сам у ворот. Иначе взрыв, поставленный
+-- к закрытой створке, доставал врага за ней (отчёт dot 349)
+function blast(player, model, hits, center, knock, mult, slot)
+	local _, _, root = charParts(player)
+	return hitCreep(player, model, hits, center, knock, mult, slot, root and root.Position)
 end
 
 -- Резонанс мага: каждый третий навык сильнее
@@ -466,7 +474,7 @@ local function spawnSkeleton(owner, position, duration, hits)
 		if boom and owner.Parent then
 			ringFx(root.Position, 6, Color3.fromRGB(225, 220, 200), 0.4)
 			for _, m in ipairs(near(owner, root.Position, 6)) do
-				hitCreep(owner, m, boom, root.Position, "weak", 1, "W")
+				blast(owner, m, boom, root.Position, "weak", 1, "W")
 			end
 		end
 	end)
@@ -572,7 +580,7 @@ Cast.mage = {
 			local center = Sight.reach(root.Position, root.Position + d, { player.Character }, player:GetAttribute("MatchSide"), 1)
 			tagFx(ringFx(center, sk.radius, Color3.fromRGB(150, 120, 255), 0.7), "mage.W.A", player)
 			for _, model in ipairs(near(player, center, sk.radius)) do
-				if hitCreep(player, model, hits, center, nil, mult) > 0 then
+				if blast(player, model, hits, center, nil, mult) > 0 then
 					Creeps.slow(model, 1 - sk.slow, sk.slowTime * (u.slowTime or 1))
 				end
 			end
@@ -1244,7 +1252,9 @@ RunService.Heartbeat:Connect(function(dt)
 			end
 			if best then
 				local c = getT(best)
-				if bestD <= 4.5 and Sight.clear(sm.root.Position, c.root.Position, { best, model }, sm.owner:GetAttribute("MatchSide")) then
+				local _, _, ownerRoot = charParts(sm.owner)
+				if bestD <= 4.5 and Sight.clear(sm.root.Position, c.root.Position, { best, model }, sm.owner:GetAttribute("MatchSide"), nil,
+					ownerRoot and ownerRoot.Position) then
 					sm.hum:MoveTo(sm.root.Position)
 					if t >= sm.nextHit then
 						sm.nextHit = t + 1

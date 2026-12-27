@@ -846,6 +846,31 @@ SCENARIOS["четвёртый опоздал"] = function()
 	check("стоит на поле", math.abs(d.Character.PrimaryPart.Position.X) < 400)
 end
 
+-- Отчёт dot 353: окно без срока висело посреди боя
+SCENARIOS["опоздал: способность со своим сроком"] = function()
+	startServer("room")
+	local data = ticket("team", { { 1, 2 }, { 3, 4 } })
+	for _, id in ipairs({ 1, 3 }) do
+		enter(id, { data = data })
+	end
+	check("идёт выбор", until_(function() return workspace:GetAttribute("ClassPickUntil") ~= nil end, 90))
+	advance(2)
+	local c = enter(2, { data = data })
+	advance(1)
+	check("вошёл посреди выбора: класс на выбор", c:GetAttribute("MatchSide") == 1 and c:GetAttribute("ClassOpen") == true)
+	check("бой начался в срок", until_(function() return workspace:GetAttribute("ClassPickUntil") == nil end, Config.HeroClasses.pickTime + 1))
+	advance(1)
+	check("срок пошёл", c:GetAttribute("ClassOpen") == nil and c:GetAttribute("SkillPickUntil") ~= nil and c:GetAttribute("Skill_Q") == nil)
+	advance(Config.HeroClasses.skillTime + 1)
+	check("не нажал: первый вариант", c:GetAttribute("Skill_Q") == "A")
+	local d = enter(4, { data = data })
+	advance(6)
+	check("вошёл в бой: класс закрыт, срок идёт", d:GetAttribute("MatchSide") == 2 and d:GetAttribute("ClassOpen") == nil
+		and d:GetAttribute("SkillPickUntil") ~= nil and d:GetAttribute("Skill_Q") == nil)
+	advance(Config.HeroClasses.skillTime + 1)
+	check("и ему выбрали сами", d:GetAttribute("Skill_Q") == "A")
+end
+
 SCENARIOS["вошёл, пока строится карта"] = function()
 	local build = Modes.ARRIVE_TIMEOUT + 30
 	startServer("room", build)

@@ -957,13 +957,14 @@ function BattleSim.new(Config)
 		return list
 	end
 
-	-- Третий удар серии героя отталкивает группу солдат
+	-- Третий удар серии героя отталкивает группу солдат. x, z — видимое место задетого, и соседей ищем по видимому:
+	-- в проёме ворот оно отличается от боевого (отчёт dot 349)
 	function Sim.pushUnits(m, side, x, z, radius, dirX, dirZ, dist)
 		local len = math.sqrt(dirX * dirX + dirZ * dirZ)
 		if len < 0.001 then
 			return
 		end
-		for _, u in ipairs(Sim.unitsNear(m, side, x, z, radius)) do
+		for _, u in ipairs(Sim.unitsNear(m, side, x, z, radius, true)) do
 			-- толчок упирается в стену: если по пути закрытая стена, боец остаётся на своей стороне
 			local nx, nz = u.x + dirX / len * dist, u.z + dirZ / len * dist
 			if u.throughGate then -- в проёме толчок не вбивает бойца в косяк: вбок не дальше края проёма (отчёт dot 337)

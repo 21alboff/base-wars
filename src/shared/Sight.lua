@@ -46,19 +46,26 @@ local function passable(part, side, from)
 end
 
 -- Цель стоит внутри ствола дерева: существа ходят сквозь стволы (server/TreeTrunks), и ствол вокруг самой цели
--- её не прячет. Ствол — вертикальный цилиндр, его толщина в Size.Y
+-- её не прячет. Ствол — вертикальный цилиндр, его толщина в Size.Y; фонарь, указатель и святилище — коробки,
+-- у них Size.Y высота, а толщина в X и Z: раньше высота шла за толщину, и они не укрывали никого рядом (отчёт dot 349)
+local TRUNK_GAP = 0.6
 local function trunkAround(part, target)
 	if part.CollisionGroup ~= "TreeTrunks" then
 		return false
 	end
+	if part.Shape ~= Enum.PartType.Cylinder then
+		local at = part.CFrame:PointToObjectSpace(target)
+		return math.abs(at.X) <= part.Size.X / 2 + TRUNK_GAP and math.abs(at.Z) <= part.Size.Z / 2 + TRUNK_GAP
+	end
 	local dx, dz = target.X - part.Position.X, target.Z - part.Position.Z
-	return math.sqrt(dx * dx + dz * dz) <= part.Size.Y / 2 + 0.6
+	return math.sqrt(dx * dx + dz * dz) <= part.Size.Y / 2 + TRUNK_GAP
 end
 
 -- Первая преграда на отрезке a→b: точка попадания или nil, если путь свободен.
 -- slack — земля и пол ближе этого к b не в счёт (по умолчанию 1,5: на них стоит сама цель); dry — вода не преграда;
--- target — в b стоит цель удара: ствол дерева, в котором она оказалась, не в счёт
-local function firstWall(a, b, ignore, side, slack, dry, target)
+-- target — в b стоит цель удара: ствол дерева, в котором она оказалась, не в счёт;
+-- hero — где стоит герой, если луч идёт не от него: свои ворота поднимает он, а не точка взрыва
+local function firstWall(a, b, ignore, side, slack, dry, target, hero)
 	local dir = b - a
 	if dir.Magnitude < 0.5 then
 		return nil
@@ -89,7 +96,7 @@ local function firstWall(a, b, ignore, side, slack, dry, target)
 			return nil
 		end
 		last = hit.Position
-		if hit.Instance:IsA("Terrain") or not (passable(hit.Instance, side, a) or (target and trunkAround(hit.Instance, b))) then
+		if hit.Instance:IsA("Terrain") or not (passable(hit.Instance, side, hero or a) or (target and trunkAround(hit.Instance, b))) then
 			return hit.Position
 		end
 		table.insert(skip, hit.Instance)
@@ -100,16 +107,17 @@ end
 -- Видно ли цель: from и to — центры героя и цели. ignore — модели, которые луч не замечает.
 -- side — сторона героя в матче (его ворота не преграда).
 -- path = true — проверяем путь, а не удар по цели: ствол дерева в конце пути тоже преграда.
-function Sight.clear(from, to, ignore, side, path)
+-- hero — где стоит герой, если бьёт не он сам, а взрыв или скелет в точке from (отчёт dot 349).
+function Sight.clear(from, to, ignore, side, path, hero)
 	if not from or not to then
 		return true
 	end
-	local wall = firstWall(from + LIFT, to + LIFT, ignore, side, nil, nil, not path)
+	local wall = firstWall(from + LIFT, to + LIFT, ignore, side, nil, nil, not path, hero)
 	if not wall then
 		return true
 	end
 	-- земля между ними: может быть просто склон, смотрим выше
-	return firstWall(from + RELIFT, to + RELIFT, ignore, side, nil, nil, not path) == nil
+	return firstWall(from + RELIFT, to + RELIFT, ignore, side, nil, nil, not path, hero) == nil
 end
 
 -- Докуда можно рывком пройти от from к to: до первой преграды минус запас. Возвращает точку на линии from→to.

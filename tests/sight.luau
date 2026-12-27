@@ -62,7 +62,7 @@ end
 -- движок для модуля
 local Vector3 = { new = vec }
 local RaycastParams = { new = function() return {} end }
-local Enum = { RaycastFilterType = { Exclude = 1 } }
+local Enum = { RaycastFilterType = { Exclude = 1 }, PartType = { Cylinder = "Cylinder" } }
 local workspace = workspaceStub
 local game = { GetService = function()
 	return { GetPlayers = function() return {} end, IsClient = function() return false end }
@@ -116,7 +116,14 @@ check(Sight.muzzle(me, vec(3, 6, 0), {}, 1).X == 0, "навершие за ст�
 local function trunk(x)
 	world()
 	local b = box(vec(x - 1, 0, -1), vec(x + 1, 11, 1))
-	b.CollisionGroup, b.Position, b.Size = "TreeTrunks", vec(x, 5, 0), vec(11, 2, 2)
+	b.CollisionGroup, b.Position, b.Size, b.Shape = "TreeTrunks", vec(x, 5, 0), vec(11, 2, 2), Enum.PartType.Cylinder
+end
+-- Фонарь: коробка 0,7×9,5×0,7
+local function lamp(x)
+	world()
+	local b = box(vec(x - 0.35, 0, -0.35), vec(x + 0.35, 9.5, 0.35))
+	b.CollisionGroup, b.Position, b.Size, b.Shape = "TreeTrunks", vec(x, 4.75, 0), vec(0.7, 9.5, 0.7), "Block"
+	b.CFrame = { PointToObjectSpace = function(_, p) return p - b.Position end }
 end
 trunk(10)
 check(Sight.shotAt(me, foe, {}, 1) == nil and not Sight.clear(me, foe, {}, 1), "за деревом можно укрыться")
@@ -127,6 +134,10 @@ check(Sight.shotAt(me, foe, {}, 1) ~= nil and Sight.clear(me, foe, {}, 1), "су
 check(not Sight.clear(me, foe, {}, nil, true), "кабан в рывке врезается в ствол")
 trunk(17)
 check(Sight.shotAt(me, foe, {}, 1) == nil, "вплотную за стволом цель закрыта")
+lamp(17)
+check(Sight.shotAt(me, foe, {}, 1) == nil, "за фонарём в 3 стадах цель закрыта: его высота не толщина")
+lamp(20)
+check(Sight.shotAt(me, foe, {}, 1) ~= nil, "существо внутри фонаря достать можно")
 
 -- Свои ворота
 local gate = { Name = "Gate", a = { Side = 1, ClosedCFrame = { Position = vec(10, 5, 0) } } }
@@ -144,6 +155,9 @@ attrs.GatesLocked = true
 check(Sight.shotAt(me, foe, {}, 1) == nil, "в передышку и свои ворота закрыты")
 gateWorld()
 check(Sight.shotAt(vec(-20, 3, 0), foe, {}, 1) == nil, "издалека свои ворота опущены")
+local boom = vec(7, 3, 0)
+check(Sight.clear(boom, foe, {}, 1, nil, me), "взрыв у ворот, герой рядом: створка поднята")
+check(not Sight.clear(boom, foe, {}, 1, nil, vec(-20, 3, 0)), "взрыв у ворот, герой далеко: створка закрыта")
 gateWorld()
 for x = 6, 14 do
 	local p = Sight.landing(vec(-8, 3, 0), vec(x, 3, 0), {})

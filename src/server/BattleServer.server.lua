@@ -1317,22 +1317,24 @@ local function playMatch(m)
 			end
 			-- Выбор класса и первой способности до первой волны (отчёт dot 65): не дольше classPickTime,
 			-- раньше, если все выбрали. В учебном матче класс не спрашиваем.
-			local heroes = matchHeroes(m)
+			-- Список героев каждый раз свежий: опоздавший, вошедший посреди выбора, выбирает вместе со всеми (отчёт dot 353)
 			if m.botDifficulty ~= "tutorial" then
-				Heroes.openClassPick(heroes)
+				Heroes.openClassPick(matchHeroes(m))
+				m.heroPick = "open"
 			end
 			setArenaWait(m, nil) -- после ClassOpen: сначала окно класса, способность за ним. И для вошедших во время заставки
 			if m.botDifficulty ~= "tutorial" then
 				local until_ = workspace:GetServerTimeNow() + Config.HeroClasses.pickTime
 				workspace:SetAttribute("ClassPickUntil", until_)
 				local deadline = os.clock() + Config.HeroClasses.pickTime
-				while os.clock() < deadline and not m.aborted and Heroes.classPickPending(heroes) do
+				while os.clock() < deadline and not m.aborted and Heroes.classPickPending(matchHeroes(m)) do
 					task.wait(0.25)
 				end
 				workspace:SetAttribute("ClassPickUntil", nil)
 			end
 			-- в учебном матче первую способность выбирают по подсказке урока, сами
-			Heroes.closeClassPick(heroes, m.botDifficulty ~= "tutorial")
+			Heroes.closeClassPick(matchHeroes(m), m.botDifficulty ~= "tutorial")
+			m.heroPick = m.heroPick and "done"
 		end
 		for side = 1, 2 do
 			Sim.refillMilitia(m, side)
@@ -2619,7 +2621,8 @@ Heroes.setSoldiers({
 		m.lastPush = m.lastPush or {}
 		if push and dir and os.clock() - (m.lastPush[player] or -1) > 0.2 then
 			m.lastPush[player] = os.clock()
-			Sim.pushUnits(m, e.side, e.x, e.z, LDC.push.radius, dir.X, dir.Z, LDC.push.dist)
+			local x, z = Sim.viewPoint(e)
+			Sim.pushUnits(m, e.side, x, z, LDC.push.radius, dir.X, dir.Z, LDC.push.dist)
 		end
 		return dealt
 	end,
@@ -2904,6 +2907,21 @@ joinLate = function(m, player, side)
 	Heroes.resetGold({ player }, true)
 	if m.built then
 		Heroes.sendToAltar(player)
+	end
+	-- Опоздал к выбору героя: успел в него — выбирает со всеми, нет — класс из лобби, а на способность свои 10 секунд
+	-- и тот же автоматический выбор. Раньше окно без срока висело посреди боя (отчёт dot 353)
+	if m.heroPick == "open" then
+		Heroes.openClassPick({ player })
+	elseif m.heroPick == "done" then
+		task.spawn(function()
+			local waitUntil = os.clock() + 15
+			while player:GetAttribute("Teleporting") and os.clock() < waitUntil do
+				task.wait(0.25) -- мир ещё грузится: срок пойдёт, когда герой встанет на поле
+			end
+			if player.Parent == Players and player:GetAttribute("MatchId") == m.id and m.phase ~= "ended" then
+				Heroes.closeClassPick({ player }, true)
+			end
+		end)
 	end
 	if m.messages then
 		m.messages[side] = player.DisplayName .. " дошёл до матча и сменил бота."
