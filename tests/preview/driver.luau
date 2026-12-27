@@ -11532,7 +11532,7 @@ if SCENARIO == "ui" then
 				if shown(find("SkillsUI", "Up_W")) then
 					bad(cls .. ": новый уровень сам зажёг способности")
 				end
-				if not shown(find("SkillsUI", "Level").Count) then
+				if not find("SkillsUI", "Level"):GetAttribute("Ready") then
 					bad(cls .. ": есть что прокачать, а круг уровня об этом не говорит")
 				end
 				if shown(window) then
@@ -12889,7 +12889,7 @@ if SCENARIO == "levelup" then
 				seen.title, seen.damage, seen.hp = c.Title.Text, c.Damage.Text, c.Health.Text
 			end
 			check(not pick.Visible and not up.Visible, "новый уровень открыл окно сам")
-			if skills:FindFirstChild("Level").Count.Visible then
+			if skills:FindFirstChild("Level"):GetAttribute("Ready") then
 				pickAt = pickAt or t
 				check(c == nil, "шар зовёт к прокачке до конца праздника")
 			end
