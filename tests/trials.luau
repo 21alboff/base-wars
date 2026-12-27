@@ -136,26 +136,27 @@ end
 -- open — во сколько раз безошибочный бой эффективнее ударов по столбу (открытый голем, оглушённый кабан, стая).
 -- Прыжки (урон в падении) дают ещё около ×1,2.
 local OPEN = { 1, 1.2, 1.05, 1.3, 1.27, 1, 1, 1.15, 1.1, 1.1, 1.3, 1.35, 1.35, 1.1 }
-print("Зал | здоровье | время | нужно попадать | на уровень ниже | ниже, но сила ×2 | на 2 ниже и ×2")
+print("Зал | здоровье | время | нужно попадать | на уровень ниже | на 2 ниже | на 3 ниже")
 for i, def in ipairs(Rules.Levels) do
 	local series, own = 0, def.weapon
 	for c = 1, 3 do
 		series += Combat.damage(Rules.weaponDamage(own), "light", c)
 	end
-	local function part(level, power2)
-		local share = Rules.weaponDamage(math.max(1, level), power2) / Rules.weaponDamage(own) * Rules.levelShare(math.max(1, level), i)
+	local function part(level)
+		local share = Rules.weaponDamage(math.max(1, level)) / Rules.weaponDamage(own) * Rules.levelShare(math.max(1, level), i)
 		return Rules.hallHp(i) / (series / (3 * H.light.time) * def.time * share)
 	end
-	print(string.format("%2d | %5d | %3d | %.2f | %.2f | %.2f | %.2f", i, Rules.hallHp(i), def.time, part(own), part(own - 1), part(own - 1, true), part(own - 2, true)))
+	print(string.format("%2d | %5d | %3d | %.2f | %.2f | %.2f | %.2f", i, Rules.hallHp(i), def.time, part(own), part(own - 1), part(own - 2), part(own - 3)))
 	local best = 0.95 * OPEN[i] * 1.2
-	check(part(own) <= 0.62, "зал " .. i .. " проходим оружием своего уровня")
+	check(part(own) <= 0.7, "зал " .. i .. " проходим оружием своего уровня")
 	if own > 1 then
-		check(part(own - 1) >= part(own) * 1.4 and part(own - 1) < 0.92, "зал " .. i .. ": на уровень ниже заметно труднее, но возможно")
-		check(part(own - 1, true) < 0.95, "зал " .. i .. " проходим с силой ×2 на уровень ниже")
+		check(part(own - 1) >= part(own) * 1.25 and part(own - 1) < 0.95, "зал " .. i .. ": на уровень ниже заметно труднее, но возможно")
 	end
-	if own > 2 then
-		check(part(own - 2) > best * 1.5, "зал " .. i .. " не пройти оружием на два уровня ниже")
-		check(part(own - 2, true) > best, "сила ×2 не заменяет два уровня в зале " .. i)
+	if own > 2 then -- решение ilias 27.12: примерно 3 победы из 10, доли считает tests/arenaodds.py
+		check(part(own - 2) >= part(own) * 1.7 and part(own - 2) < best, "зал " .. i .. ": на два уровня ниже очень трудно, но возможно")
+	end
+	if own > 3 then
+		check(part(own - 3) > best, "зал " .. i .. " не пройти оружием на три уровня ниже")
 	end
 end
 

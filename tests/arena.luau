@@ -39,13 +39,15 @@ check(Rules.power(fighter(3), 5) < Rules.power(fighter(5), 5), "оружие н�
 -- Босс выше уровнем бьёт больнее, чем больше разница, тем сильнее (просьба ilias 27.12)
 for hall = 1, #Trials.Levels do
 	local own = Trials.hallWeapon(hall)
-	check(Rules.blow(16, own, hall, 120) == 16 and Rules.blow(16, 10, hall, 120) == 16 and Rules.hurtText(own, hall) == nil, "арка " .. hall .. ": своим уровнем урон прежний")
+	local plain = 16 * (Trials.Levels[hall].might or 1) -- удар с поправкой арки
+	check(Rules.blow(16, own, hall, 120) == plain and Rules.blow(16, 10, hall, 120) == plain and Rules.hurtText(own, hall) == nil, "арка " .. hall .. ": своим уровнем урон без прибавки")
 	for weapon = 2, own do
 		check(Rules.hurt(weapon - 1, hall) >= Rules.hurt(weapon, hall) * 1.49, "арка " .. hall .. ": ниже уровень, больнее удар")
 	end
 	check(Rules.blow(30, 1, hall, 120) <= 90, "целый герой от одного удара не падает")
 end
-check(Rules.blow(16, 4, 6, 120) == 36 and Rules.blow(100, 1, 13, 120) == 100, "Стив против 4 уровня бьёт в 2,25 раза больнее")
+local steve = 16 * Trials.Levels[6].might
+check(math.abs(Rules.blow(16, 4, 6, 120) - steve * 2.25) < 1e-6 and Rules.blow(100, 1, 13, 120) == 100 * Trials.Levels[13].might, "Стив против 4 уровня бьёт в 2,25 раза больнее")
 check(string.find(Rules.hurtText(4, 6), "2,3 раза", 1, true) or string.find(Rules.hurtText(4, 6), "2,2 раза", 1, true), "предупреждение")
 
 -- Награда: стоявший в стороне её не получает
