@@ -601,7 +601,7 @@ local function questTask(data, base, step)
 end
 
 local function goalText(g)
-	if not g.plot then
+	if g.full then
 		return string.format("Склад полон: соберите %d монет", g.stored)
 	elseif g.kind == "collect" then
 		return string.format("%s: %d из %d монет. Соберите доход +%d", g.plot.name, g.coins, g.price, g.stored)
@@ -621,7 +621,7 @@ local function goalTask(data, base)
 		return nil
 	end
 	local t = { title = string.format("Построено зданий: %d из %d", g.done, g.all), done = g.plot and math.min(1, g.coins / g.price) or 1, text = goalText(g) }
-	if g.kind == "collect" then
+	if g.full or g.kind == "collect" then -- полный склад дохода не копит: сначала к нему, даже если на здание хватает
 		t.mark, t.at, t.model = "Соберите доход", base:GetAttribute("SawmillAt"), "Work_sawmill"
 		return t
 	end
@@ -657,6 +657,7 @@ end
 local function lobbyTask(race, step)
 	local info = HomeQuest.Steps[step]
 	return {
+		key = race .. " " .. step, -- на разных островах один и тот же шаг называется одинаково
 		title = string.format("Шаг %d из %d · %s", info.n, HomeQuest.COUNT, info.title), done = (info.n - 1) / HomeQuest.COUNT,
 		text = (ISLANDS[race] or info.title) .. (step == "talk" and ": возьмите квест у управляющего" or ": вас отвезёт управляющий"),
 	}
