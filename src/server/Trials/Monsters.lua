@@ -14,6 +14,7 @@
 --   огр      — приёмы тростью, хватает и кусает того, кто не отходит, издалека бросает трость (Server/OgreFight).
 
 local CollectionService = game:GetService("CollectionService")
+local Debris = game:GetService("Debris")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local ServerStorage = game:GetService("ServerStorage")
@@ -1232,6 +1233,16 @@ function ogreFight(m)
 				m.telegraph.CFrame += Vector3.new(at.X - m.telegraph.Position.X, 0, at.Z - m.telegraph.Position.Z)
 				m.telegraph.Transparency = locked and 0.15 or 0.45
 			end
+		end,
+		flash = function()
+			local glow = Instance.new("Highlight")
+			glow.Name = "LockGlow"
+			glow.FillColor, glow.FillTransparency = Color3.fromRGB(255, 120, 70), 0.4
+			glow.OutlineColor = Color3.fromRGB(255, 235, 200)
+			glow.DepthMode = Enum.HighlightDepthMode.Occluded
+			glow.Adornee = m.model
+			glow.Parent = m.model
+			Debris:AddItem(glow, 0.3)
 		end,
 		take = function()
 			local circle = m.telegraph

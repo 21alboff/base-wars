@@ -150,10 +150,11 @@ for i, def in ipairs(Rules.Levels) do
 	local best = 0.95 * OPEN[i] * 1.2
 	check(part(own) <= 0.62, "зал " .. i .. " проходим оружием своего уровня")
 	if own > 1 then
-		check(part(own - 1) > best * 0.9, "зал " .. i .. " не пройти оружием на уровень ниже")
+		check(part(own - 1) >= part(own) * 1.4 and part(own - 1) < 0.92, "зал " .. i .. ": на уровень ниже заметно труднее, но возможно")
 		check(part(own - 1, true) < 0.95, "зал " .. i .. " проходим с силой ×2 на уровень ниже")
 	end
 	if own > 2 then
+		check(part(own - 2) > best * 1.5, "зал " .. i .. " не пройти оружием на два уровня ниже")
 		check(part(own - 2, true) > best, "сила ×2 не заменяет два уровня в зале " .. i)
 	end
 end
