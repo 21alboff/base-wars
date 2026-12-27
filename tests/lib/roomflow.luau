@@ -762,6 +762,7 @@ SCENARIOS["способности только в матче"] = function()
 		send("pick", "Q", "B")
 		send("use", "Q", at)
 		check("в матче щит держит удар", Skills.absorb(a, 1) < 1)
+		local broken = a:GetAttribute("ShieldBroken") or 0
 		send("pick", "R", ult[1])
 		send("use", "R", at)
 		check("ультимейт работает: " .. ult[2], a:GetAttribute(ult[2]) ~= nil)
@@ -769,6 +770,7 @@ SCENARIOS["способности только в матче"] = function()
 		advance(0.3)
 		check("матч кончился: щита, " .. ult[2] .. " и способностей нет", Skills.absorb(a, 30) == 30 and a:GetAttribute(ult[2]) == nil
 			and a:GetAttribute("Skill_Q") == nil and a:GetAttribute("Skill_R") == nil)
+		check("оболочка щита погасла вместе с ним", (a:GetAttribute("ShieldBroken") or 0) > broken)
 	end
 end
 
@@ -1887,6 +1889,14 @@ SCENARIOS["ультимейты мага видят другие"] = function()
 		clean += m:FindFirstChild("Head") and not m:FindFirstChild("Jacket") and 1 or 0
 	end
 	check("слоёной одежды на копиях нет, тело на месте", clean == 3)
+	local shown, cam = workspace:FindFirstChild("SkillClones"), workspace.CurrentCamera
+	local near = cam.CFrame
+	cam.CFrame = near + Vector3.new(0, 0, 300)
+	live(1)
+	check("маг далеко: копии не застыли, а исчезли", #shown:GetChildren() == 0)
+	cam.CFrame = near
+	live(1)
+	check("маг снова рядом: копии вернулись", #shown:GetChildren() == 3)
 	a:SetAttribute("BeamUntil", workspace:GetServerTimeNow() + 0.6)
 	live(0.3)
 	check("чужой луч виден", played["mage.R.B.beam"] == 1)
