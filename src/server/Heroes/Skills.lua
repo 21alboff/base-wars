@@ -455,11 +455,11 @@ local function cloneBolt(from, points, big)
 end
 
 -- Достаёт ли заряд копии до цели: дальность посоха, прибавка на место копии сбоку от героя и на его бег за время delay.
--- Без этого после Скачка или переноса копии били цель через полкарты (отчёт dot 383)
+-- Без этого после Скачка или переноса копии били цель через полкарты (отчёт dot 383) или с большой высоты (отчёт dot 398)
 local function cloneReaches(player, from, at)
 	local _, _, root = charParts(player)
 	local reach = HC.mage.weapon.reach + (player:GetAttribute("ReachBonus") or 0) + 8
-	return root ~= nil and flat(at - from).Magnitude <= reach + flat(root.Position - from).Magnitude
+	return root ~= nil and levelWith(from, at) and flat(at - from).Magnitude <= reach + flat(root.Position - from).Magnitude
 end
 
 -- Удар копии способностью: доля урона героя, без отскока цели и без «Оттока»
@@ -847,6 +847,16 @@ local function useForm(player, slot, root)
 	end
 end
 
+-- Обрывает Выкачивание. Перенос зовёт сразу: в уже загруженном месте он кончается раньше, чем formTick увидит отметку
+-- Teleporting (отчёт dot 398)
+function Skills.stopDrain(player)
+	local s = state[player]
+	if s and s.form and s.form.drain then
+		s.form.drain = nil
+		player:SetAttribute("DrainUntil", nil)
+	end
+end
+
 local function formTick(player, s, t)
 	local form = s.form
 	local _, hum, root = charParts(player)
@@ -856,8 +866,7 @@ local function formTick(player, s, t)
 	end
 	-- сел за пушку, переносится или схвачен: руки заняты, Выкачивание обрывается (отчёт dot 386)
 	if form.drain and (player:GetAttribute("Gunner") ~= nil or player:GetAttribute("Teleporting") or player:GetAttribute("Held")) then
-		form.drain = nil
-		player:SetAttribute("DrainUntil", nil)
+		Skills.stopDrain(player)
 	end
 	local drain, W, R = form.drain, form.sk.form.W, form.sk.form.R
 	if drain and t >= drain.next then

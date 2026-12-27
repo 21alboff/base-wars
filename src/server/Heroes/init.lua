@@ -1092,6 +1092,7 @@ function Heroes.teleport(player, cf, stillValid)
 	local seq = (teleportSeq[player] or 0) + 1
 	teleportSeq[player] = seq
 	OgreFight.letGo(player)
+	Skills.stopDrain(player)
 	if Heroes.onTeleport then
 		Heroes.onTeleport(player) -- сидел за пушкой: сначала встаёт (снимается якорь)
 	end
