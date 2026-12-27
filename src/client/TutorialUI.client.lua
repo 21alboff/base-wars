@@ -1383,7 +1383,7 @@ RunService.RenderStepped:Connect(function()
 	-- Напоминание про карман: в любом матче. Пока карточка обучения сама зовёт в казну, молчим.
 	local nudge = nil
 	-- Пока открыт выбор бойца, полоса не нужна: окно выбора стоит на том же месте.
-	if inMatch() and not choosing and current ~= "deposit" and current ~= "carry" and state and state.army and not state.army.choice
+	if inMatch() and not choosing and not skillWindowOpen() and current ~= "deposit" and current ~= "carry" and state and state.army and not state.army.choice
 		and player:GetAttribute("Depositing") == nil then
 		local a = state.army
 		nudge = T.pocketNudge(player:GetAttribute("Pocket") or 0, a.treasury, a.nextPrice, now - pocketSince)
