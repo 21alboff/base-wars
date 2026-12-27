@@ -10501,6 +10501,29 @@ if SCENARIO == "ui" then
 				if not shown(find("TutorialUI", "CampHint")) then
 					bad("урок, шаг fight: нет подсказки лагеря")
 				end
+				-- мельком прошёл мимо голема: про него ещё скажем, про волков прочитали — больше нет
+				pass(2)
+				local text = find("TutorialUI", "CampHint")
+				local golem = marker:Clone()
+				golem.Position = Vector3.new(cx + 40, 3, cz)
+				golem:SetAttribute("CampKind", "golem")
+				golem.Parent = folder
+				hrp.Position = Vector3.new(cx + 40, 3, cz)
+				pass(1)
+				if text.Text ~= T.CAMP_HINTS.golem then
+					bad("подсказка лагеря не сменилась у голема")
+				end
+				hrp.Position = Vector3.new(cx, 3, cz + 100)
+				golem:SetAttribute("CampKind", "boars")
+				hrp.Position = Vector3.new(cx + 40, 3, cz)
+				pass(1)
+				golem:SetAttribute("CampKind", "golem")
+				pass(1)
+				if text.Text ~= T.CAMP_HINTS.golem or not shown(text) then
+					bad("подсказку голема не прочитали, а второй раз она не пришла")
+				end
+				golem:Destroy()
+				hrp.Position = Vector3.new(cx, 3, cz)
 				pass(12)
 				step("fight", "camp1")
 				local _, _, _, high = rect(find("TutorialUI", "TutorialStrip"))
@@ -10576,9 +10599,6 @@ if SCENARIO == "ui" then
 				set(2, false)
 				step("regrow")
 				atCannon("урок, шаг regrow")
-				localPlayer:SetAttribute("Gunner", 1)
-				step("regrow", false) -- уже за пушкой
-				localPlayer:SetAttribute("Gunner", nil)
 				localPlayer:SetAttribute("Pocket", 1)
 				step("deposit", "treasury") -- золото на руках: сначала казна
 				localPlayer:SetAttribute("Pocket", 0)
@@ -10613,6 +10633,14 @@ if SCENARIO == "ui" then
 				end
 				prompts1[1].ActionText, prompts1[2].ActionText = "Занято", "Занято"
 				step("fortify", false)
+				prompts1[2].ActionText = "Подняться к пушке"
+				say("battle", { 0.45, 0.2, 0.2 }) -- половины прочности нет, а пушка стоит
+				step("defense")
+				local _, z = T.place(Cfg, 1, "cannon", 1, require("BattleSim").new(Cfg).laneZ, 2)
+				if not pointer.Enabled or math.abs(pointer.Adornee.Position.Z - z) > 1 then
+					bad("урок, шаг defense: стрелка не ведёт к последней пушке побитой линии")
+				end
+				arena:ClearAllChildren()
 				say("battle", { 0.4, 0.4, 0.4 })
 				step("fortify", false)
 				arena:Destroy()
@@ -10629,7 +10657,10 @@ if SCENARIO == "ui" then
 			end
 			say("battle", { 0.8, 1, 1 })
 			step("defense")
-			pressPrompt("Cannon")
+			pressPrompt("Cannon") -- сервер отказал: место занял напарник
+			step("defense")
+			localPlayer:SetAttribute("Gunner", 1)
+			localPlayer:SetAttribute("Gunner", nil)
 			say("pause")
 			step("pause", false)
 			say("battle")
@@ -10646,10 +10677,13 @@ if SCENARIO == "ui" then
 				hrp.Position = Vector3.new(gx, 3, gz)
 				pass(40)
 				step("strong", "camp3")
-				hrp.Position = Vector3.new(cx, 3, cz + 400)
+				hrp.Position = Vector3.new(cx, 3, cz) -- стоит у пустых волков, до голема 42 стада
 				pass(30)
 				step("regrow")
 				atCannon("урок, голем по силам, но не пошёл")
+				localPlayer:SetAttribute("Gunner", 1)
+				step("regrow", false) -- уже за пушкой
+				localPlayer:SetAttribute("Gunner", nil)
 				clean()
 				hrp.Position = Vector3.new(cx, 3, cz)
 			end

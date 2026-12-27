@@ -539,7 +539,7 @@ end
 
 -- Свободная целая пушка: линия, где башни просели сильнее всего, и ближняя к герою из двух башен. nil — нет ни одной.
 -- Пушка работает, пока цела её внешняя башня. Прочность линии — сумма четырёх башен равной силы,
--- поэтому больше половины значит, что хотя бы одна внешняя башня стоит (T.cannonLaneAlive).
+-- поэтому больше половины значит, что хотя бы одна внешняя башня стоит (T.cannonLaneAlive): это для неподгруженных.
 local function freeCannon()
 	if not state or not state.myTowers then
 		return nil
@@ -548,8 +548,9 @@ local function freeCannon()
 	local lane, slot, worst = nil, nil, math.huge
 	for l = 1, 3 do
 		local t = state.myTowers[l]
-		if T.cannonLaneAlive(t) and t < worst then
-			local models = { cannonModel(l, 1), cannonModel(l, 2) }
+		local models = { cannonModel(l, 1), cannonModel(l, 2) }
+		-- подгруженной пушке верим и на побитой линии: пала башня — её модель сервер убирает вместе с пушкой
+		if t and t < worst and (T.cannonLaneAlive(t) or models[1] or models[2]) then
 			local near, best = math.huge, nil
 			for s = 1, 2 do
 				-- подгружена только одна из двух: вторая башня уже пала
@@ -570,14 +571,15 @@ local function freeCannon()
 	return lane, slot
 end
 
--- Герой у лагеря этой цифры
+-- Герой в самом лагере этой цифры. Не CAMP_HINT_RADIUS: от волков до голема 42 стада, и герой у пустых волков
+-- считался бы бьющимся с големом (отчёт dot 382)
 local function atCamp(level)
 	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 	if not level or not root then
 		return false
 	end
 	local x, z = T.place(Config, mySide(), "camp" .. level)
-	return x ~= nil and Vector2.new(x - root.Position.X, z - root.Position.Z).Magnitude < CAMP_HINT_RADIUS
+	return x ~= nil and Vector2.new(x - root.Position.X, z - root.Position.Z).Magnitude < REACH_CAMP
 end
 
 local function snapshot()
@@ -1035,7 +1037,18 @@ ProximityPromptService.PromptTriggered:Connect(function(prompt, who)
 	end
 	if prompt.Name == "GoblinShop" then
 		markDone("shop")
-	elseif prompt.Name == "Cannon" or prompt.Name == "Fortify" then
+	elseif prompt.Name == "Fortify" then
+		-- укрепил — сервер гасит кнопку на время отката; отказал (далеко, рано) — кнопка горит
+		task.delay(1, function()
+			if not prompt.Enabled then
+				markDone("defense")
+			end
+		end)
+	end
+end)
+-- Пушка засчитана, когда сервер посадил за неё: место мог на миг раньше занять напарник (отчёт dot 382)
+player:GetAttributeChangedSignal("Gunner"):Connect(function()
+	if player:GetAttribute("Gunner") ~= nil then
 		markDone("defense")
 	end
 end)
@@ -1135,12 +1148,24 @@ make("UIStroke", { Color = YELLOW, Thickness = 2, ApplyStrokeMode = Enum.ApplySt
 make("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8) }, hintLabel)
 local HINT_H = 44 -- две строки текста, на узком телефоне три
 local hintUntil = 0
-local function campHint(text)
-	hintLabel.Text = text
+local hintKind, hintSeen, hintAt = nil, 0, 0 -- чей лагерь на экране, сколько секунд его видно, прошлый кадр
+local CAMP_HINT_READ = 2 -- столько видели — подсказка показана; сменилась раньше — придёт ещё раз (отчёт dot 382)
+local function campHint(kind)
+	hintLabel.Text = T.CAMP_HINTS[kind]
+	hintKind, hintSeen = kind, 0
 	hintUntil = os.clock() + CAMP_HINT_TIME
 end
 local function hintFrame(now, hidden)
 	hintLabel.Visible = now < hintUntil and not hidden
+	if hintLabel.Visible and hintKind then
+		hintSeen += math.min(now - hintAt, 1)
+		if hintSeen >= CAMP_HINT_READ then
+			campHintsShown[hintKind] = true
+		end
+	elseif now >= hintUntil then
+		hintKind = nil
+	end
+	hintAt = now
 	UiFitTop.setSlot("hint", hintLabel.Visible and HINT_H or nil)
 	if hintLabel.Visible then
 		local y, x, w = UiFitTop.slotPlace(gui, "hint")
@@ -1169,9 +1194,8 @@ local function checkCamps(root)
 			end
 		end
 	end
-	if best and not campHintsShown[best] and T.CAMP_HINTS[best] then
-		campHintsShown[best] = true
-		campHint(T.CAMP_HINTS[best])
+	if best and best ~= hintKind and not campHintsShown[best] and T.CAMP_HINTS[best] then
+		campHint(best)
 	end
 end
 
