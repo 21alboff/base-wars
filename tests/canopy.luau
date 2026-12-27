@@ -27,4 +27,12 @@ assert(Rules.hideBox(mill, v(20, -6, 20), v(20, -13, -10)) == 0, "мельниц
 assert(Rules.hideBox(mill, v(0, -6, 34), v(0, -13, 20)) == 0, "мельница позади героя целая")
 assert(Rules.hideBox(mill, v(0, -6, -20), v(0, -13, -33)) == 0, "мельница за спиной камеры целая")
 assert(Rules.hideBox(v(4, 8, 3), v(0, 12, 14), v(0, -1, -30)) == 0 and Rules.hideBox(v(4, 8, 3), v(0, 3, 14), v(0, -1, -30)) > 0, "поверх камня видно, сквозь камень нет")
+
+-- исполин 11,6 × 13,4 × 6,4: камера внутри, у самой туши и в стороне
+local giant = v(11.6, 13.4, 6.4)
+assert(Rules.inBox(giant, v(0, 3, 0), Rules.UnitIn) and Rules.inBox(giant, v(0, 3, 4), Rules.UnitIn), "камера в исполине")
+assert(not Rules.inBox(giant, v(0, 3, 5), Rules.UnitIn) and Rules.inBox(giant, v(0, 3, 5), Rules.UnitOut), "на границе не мигает")
+assert(not Rules.inBox(giant, v(0, 3, 12), Rules.UnitOut), "боец рядом с камерой целый")
+assert(Rules.limb("Midnight_Cavalry_3", "RightHand", 10) > Rules.limb("Midnight_Cavalry_3", "LeftHand", 10), "молот больше кисти")
+assert(Rules.limb("Temple_Cavalry_3", "RightHand", 10) == Rules.Limb * 10 and Rules.limb(nil, "Head", 10) == Rules.Limb * 10, "обычная рука")
 print("кроны и постройки: бой виден")

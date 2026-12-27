@@ -14,6 +14,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Grounding = require(Shared:WaitForChild("Grounding"))
 local GroundRigs = require(Shared:WaitForChild("GroundRigs"))
+local CanopyRules = require(Shared:WaitForChild("CanopyRules"))
 local SoundBank = require(Shared:WaitForChild("SoundBank"))
 local SoundLoader = require(Shared:WaitForChild("SoundLoader"))
 local Geo = require(Shared:WaitForChild("MapGeo")).new(Config)
@@ -345,9 +346,16 @@ local hideDetail -- объявлена ниже, нужна collectJoints
 local function collectJoints(st)
 	st.joints = {}
 	st.ammo = {}
+	st.skins, st.solid = {}, {} -- видимые детали и те из них, внутри которых может оказаться камера (не древко и не полотнище)
 	local bones = nil
 	local root = st.model.PrimaryPart
 	for _, d in ipairs(st.model:GetDescendants()) do
+		if d:IsA("BasePart") and d.Transparency < 1 then
+			table.insert(st.skins, d)
+			if math.min(d.Size.X, d.Size.Y, d.Size.Z) > 0.6 then
+				table.insert(st.solid, d)
+			end
+		end
 		if d:IsA("Weld") and string.sub(d.Name, 1, 2) == "J_" then
 			if not baseC0[d] then
 				baseC0[d] = d.C0
@@ -473,6 +481,7 @@ hideDetail = function(st, hidden)
 		end
 	end
 	st.ammoHidden = nil -- стрела и ядро выставятся заново по ходу перезарядки
+	st.view, st.viewIn = 0, false
 end
 
 local function setFar(st, far)
@@ -570,6 +579,44 @@ local function setAmmoHidden(st, hidden)
 	st.ammoHidden = hidden
 	for _, p in ipairs(st.ammo) do
 		p.LocalTransparencyModifier = hidden and 1 or 0
+	end
+end
+
+-- Попала ли камера в самого бойца: в коробку модели (она идёт за телом) или в руку, которая из коробки вышла
+local function cameraInside(st, eye)
+	local margin = st.viewIn and CanopyRules.UnitOut or CanopyRules.UnitIn
+	for _, p in ipairs(st.solid) do
+		if CanopyRules.inBox(p.Size, p.CFrame:PointToObjectSpace(eye), margin) then
+			return true
+		end
+	end
+	local height = st.model:GetAttribute("Top")
+	for name, bone in pairs(height and st.bones or {}) do
+		if (bone.TransformedWorldCFrame.Position - eye).Magnitude < CanopyRules.limb(st.kind, name, height) + margin then
+			return true
+		end
+	end
+	return false
+end
+
+-- Боец, внутри которого камера, тает только у этого игрока: изнутри модель закрывала экран рваными кусками.
+-- ghost — на сколько он уже растаял сам (гибель призрака).
+local function clearView(st, eye, dist, dt, ghost)
+	local reach = 1.2 * (st.model:GetAttribute("Top") or st.model.PrimaryPart.Size.Magnitude) + 4
+	st.viewIn = dist < reach and cameraInside(st, eye)
+	local was = st.view or 0
+	if was == 0 and not st.viewIn then
+		return
+	end
+	local step = CanopyRules.UnitFade * dt
+	st.view = was + math.clamp((st.viewIn and 1 or 0) - was, -step, step)
+	for _, p in ipairs(st.skins) do
+		p.LocalTransparencyModifier = math.max(st.view, ghost)
+	end
+	if st.ammoHidden then
+		for _, p in ipairs(st.ammo) do
+			p.LocalTransparencyModifier = 1
+		end
 	end
 end
 
@@ -891,8 +938,10 @@ local function updateUnits(dt, now)
 				applyPose(st, pose)
 				st.posed = true
 				-- призрак при гибели тает
+				local ghost = 0
 				if dying and not st.popped and st.kind == "Midnight_Archer" then
 					local k = math.clamp(a.die / Animator.DeathTime, 0, 1)
+					ghost = k
 					for _, p in ipairs(st.model:GetDescendants()) do
 						if p:IsA("BasePart") then
 							p.LocalTransparencyModifier = k
@@ -902,6 +951,9 @@ local function updateUnits(dt, now)
 				-- стрела на тетиве и ядро в ковше пропадают на время перезарядки
 				if RELOAD[cls] and not st.popped then
 					setAmmoHidden(st, a.atk ~= nil and a.atk < RELOAD[cls])
+				end
+				if not st.popped then
+					clearView(st, camPos, dist, dt, ghost)
 				end
 			elseif st.posed then
 				-- далеко от камеры: возвращаем позу покоя и больше не трогаем
