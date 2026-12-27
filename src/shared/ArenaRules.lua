@@ -61,6 +61,7 @@ end
 -- видно, что босс сильнее, но целый герой от одного удара не падает.
 ArenaRules.HURT_CAP = 0.75
 function ArenaRules.blow(amount, weapon, hall, maxHealth)
+	amount *= TrialRules.Levels[hall].might or 1
 	return math.max(amount, math.min(amount * ArenaRules.hurt(weapon, hall), maxHealth * ArenaRules.HURT_CAP))
 end
 

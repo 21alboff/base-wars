@@ -8,7 +8,7 @@
 --     Уровни не продаются и за боссов не даются. В лавке огра есть лучшие манекены: их урон засчитывается ×2, ×4 и так далее.
 --   * Вид оружия в руке игрок выбирает в оружейной из открытых (trials.look), на урон он не влияет.
 --   * В каждом зале существа, их надо победить до ярости (энрейджа): когда время вышло, босс убивает одним ударом.
---     Оружие ниже нужного залу бьёт вдвое слабее за каждый недостающий уровень, поэтому до ярости не успеть.
+--     Если оружию не хватает больше двух уровней до нужного залу, оно бьёт вдвое слабее за каждый лишний: до ярости не успеть.
 --   * Первая победа открывает облик бойца выбранной расы и даёт печати, повторная немного печатей, с пределом на день.
 --   * Оружие работает только на Арене. В матчах все равны.
 -- Данные игрока лежат в профиле (ProfileSchema): trials.
@@ -35,8 +35,10 @@ TrialRules.Weapons = {
 TrialRules.MaxWeapon = #TrialRules.Weapons
 TrialRules.BASE_DAMAGE = 10 -- урон обычного удара оружием 1 уровня
 TrialRules.DAMAGE_GROWTH = 1.35 -- во столько раз сильнее каждый следующий уровень
-TrialRules.UNDER_LEVEL = 0.5 -- доля урона за каждый уровень, которого оружию не хватает до зала, если не хватает двух и больше
-TrialRules.UNDER_ONE = 0.9 -- не хватает одного: победить трудно, но можно (отзыв ilias 27.12, доля подобрана)
+-- Решение ilias 27.12.2026: босса на 2 уровня выше умелый игрок побеждает примерно в 3 боях из 10, и со своим боссом надо постараться.
+-- Поэтому слабое оружие до двух уровней не штрафуем: трудно от урона босса (ArenaRules.hurt) и от времени. Дальше стена
+TrialRules.UNDER_FREE = 2 -- столько недостающих уровней оружие бьёт в полную силу
+TrialRules.UNDER_LEVEL = 0.5 -- доля урона за каждый следующий
 TrialRules.SIDE_SHARE = 1 / 3 -- один взмах задел нескольких: первый получает всё, остальные эту долю
 
 -- Прокачка: весь урон по манекену идёт в счёт, лучший манекен умножает его. За боссов оружие не растёт.
@@ -56,6 +58,7 @@ TrialRules.ENRAGE_DELAY = 1.5
 -- pack: { вид, сдвиг по ширине зала, сдвиг вглубь от середины }.
 -- time: секунд до ярости. work: поправка здоровья зала на приёмы (открытый голем, оглушённый кабан, удар по стае).
 -- Здоровье существ считается из времени и урона оружия нужного уровня: hallHp.
+-- might: во сколько раз удары существ зала сильнее их damage. might и work подобраны пробными боями (ArenaRules.blow).
 -- weapon: оружие какого уровня нужно (TrialRules.hallWeapon).
 -- soon: босса ещё делают, арка занимает своё место, но закрыта и в очереди пропускается. Босс готов — убрать пометку.
 -- skin: облик, который открывает первая победа: класс бойца и вариант; id в профиле "<раса>.<класс>.<вариант>".
@@ -72,7 +75,7 @@ TrialRules.Levels = {
 		slow = "Бейте волка, пока он стоит после укуса.",
 	},
 	{
-		name = "Могильщик", weapon = 2, time = 55, work = 1.1, seals = 15, repeatSeals = 3, boss = true,
+		name = "Могильщик", weapon = 2, time = 55, might = 0.9, work = 1.15, seals = 15, repeatSeals = 3, boss = true,
 		pack = { { "Gravedigger", 0, 8 } },
 		skin = { class = "Cavalry", variant = "graveyard", name = "Ночной дозор" },
 		tip = "Красная метка идёт за вами. Вспыхнула: сразу шаг вбок или прочь из круга. После удара бейте.",
@@ -80,7 +83,7 @@ TrialRules.Levels = {
 		slow = "Бейте могильщика, пока он поднимает лопату с песка.",
 	},
 	{
-		name = "Пара волков", weapon = 3, time = 55, work = 1.2, seals = 20, repeatSeals = 4,
+		name = "Пара волков", weapon = 3, time = 55, might = 1.5, work = 1.28, seals = 20, repeatSeals = 4,
 		pack = { { "Wolf", -6, 6 }, { "Wolf", 6, 6 } },
 		skin = { class = "Archer", variant = "wolfhide", name = "Волчья шкура" },
 		tip = "Не стойте между волками. Держите обоих с одной стороны.",
@@ -94,7 +97,7 @@ TrialRules.Levels = {
 	--   tip = "Красная полоса на полу: кабан побежит по ней. Шаг в сторону, и он оглушён. Бейте тогда.",
 	--   fell = "Отойдите вбок за край красной полосы.", slow = "Бейте кабана сразу после его промаха." },
 	{
-		name = "Вожак и стая", weapon = 4, spread = 0.5, time = 60, work = 1.25, seals = 25, repeatSeals = 5,
+		name = "Вожак и стая", weapon = 4, spread = 0.5, time = 60, might = 1.6, work = 1.65, seals = 25, repeatSeals = 5,
 		pack = { { "WolfLeader", 0, 8 }, { "Wolf", -7, 4 }, { "Wolf", 7, 4 } },
 		skin = { class = "Spear", variant = "packleader", name = "Вожак стаи" },
 		tip = "Пока вожак жив, стая кусает больнее. Пробейтесь к вожаку первым.",
@@ -102,7 +105,7 @@ TrialRules.Levels = {
 		slow = "Сначала победите крупного вожака.",
 	},
 	{
-		name = "Каменный голем", weapon = 5, time = 70, work = 1.5, seals = 35, repeatSeals = 6,
+		name = "Каменный голем", weapon = 5, time = 70, might = 1.2, work = 1.65, seals = 35, repeatSeals = 6,
 		pack = { { "Golem", 0, 8 } },
 		skin = { class = "Siege", variant = "stone", name = "Каменный" },
 		tip = "Красный круг: голем бьёт о землю. Выйдите из круга, потом бейте: после удара он получает двойной урон.",
@@ -110,7 +113,7 @@ TrialRules.Levels = {
 		slow = "Бейте голема сразу после удара о землю.",
 	},
 	{
-		name = "Стив", weapon = 6, time = 80, work = 1.0, seals = 45, repeatSeals = 7, boss = true,
+		name = "Стив", weapon = 6, time = 80, might = 0.58, work = 0.83, seals = 45, repeatSeals = 7, boss = true,
 		pack = { { "Troll", 0, 8 } },
 		skin = { class = "Cavalry", variant = "troll", name = "Гроза мостов" },
 		tip = "Стив вспыхнул: сразу отбегайте. Поймал — жмите часто, чтобы вырваться. Бросил трость — самое время бить.",
@@ -118,7 +121,7 @@ TrialRules.Levels = {
 		slow = "Бейте Стива без долгих пауз.",
 	},
 	{
-		name = "Паровой громила", weapon = 6, time = 85, work = 1.05, seals = 50, repeatSeals = 8, boss = true,
+		name = "Паровой громила", weapon = 6, time = 85, might = 1.5, work = 1.2, seals = 50, repeatSeals = 8, boss = true,
 		pack = { { "Robot", 0, 8 } },
 		skin = { class = "Siege", variant = "copper", name = "Медный котёл" },
 		tip = "Глаза сузились: сейчас ударит. От пилы и пара уходите за спину, волну молота перепрыгивайте. Перегрелся: бейте!",
@@ -126,7 +129,7 @@ TrialRules.Levels = {
 		slow = "После трёх ударов робот перегревается: бейте его тогда.",
 	},
 	{
-		name = "Минотавр", weapon = 7, time = 90, work = 1.1, seals = 55, repeatSeals = 9, boss = true,
+		name = "Минотавр", weapon = 7, time = 90, might = 0.67, work = 0.92, seals = 55, repeatSeals = 9, boss = true,
 		pack = { { "Minotaur", 0, 8 } },
 		skin = { class = "Archer", variant = "labyrinth", name = "Страж лабиринта" },
 		tip = "Уйдите с красной полосы: рог застрянет в стене, тогда бейте. От взмаха за спину, трещины обходите.",
@@ -135,7 +138,7 @@ TrialRules.Levels = {
 	},
 	{
 		-- решение ilias 27.12.2026: павший рыцарь света между минотавром и городом. Босса делает тред «Сделать босса «Паладин тьмы»»
-		name = "Паладин тьмы", weapon = 7, time = 95, work = 1.12, seals = 58, repeatSeals = 10, boss = true, soon = true,
+		name = "Паладин тьмы", weapon = 7, time = 95, work = 1, seals = 58, repeatSeals = 10, boss = true, soon = true,
 		pack = { { "Paladin", 0, 8 } },
 		skin = { class = "Spear", variant = "fallen", name = "Павший рыцарь" },
 		tip = "Метка вспыхнула: сразу уходите вбок. После удара бейте.",
@@ -143,7 +146,7 @@ TrialRules.Levels = {
 		slow = "Бейте паладина сразу после его удара.",
 	},
 	{
-		name = "Ходячий город", weapon = 7, time = 120, work = 1.15, seals = 60, repeatSeals = 11, boss = true,
+		name = "Ходячий город", weapon = 7, time = 120, might = 1.2, work = 1.05, seals = 60, repeatSeals = 11, boss = true,
 		pack = { { "City", 0, 8 } },
 		skin = { class = "Cavalry", variant = "city", name = "Дозор города" },
 		tip = "Город взлетел: бить его бесполезно, уходите из красных кругов, туда падают ракеты. Бейте, когда он опустится.",
@@ -151,7 +154,7 @@ TrialRules.Levels = {
 		slow = "Бейте город сразу, как он опустится.",
 	},
 	{
-		name = "Два секача", weapon = 7, time = 85, work = 1.4, seals = 65, repeatSeals = 12,
+		name = "Два секача", weapon = 7, time = 85, might = 1.85, work = 1.26, seals = 65, repeatSeals = 12,
 		pack = { { "Boar", -7, 8 }, { "Boar", 7, 8 } },
 		skin = { class = "Archer", variant = "tusk", name = "Кабаний клык" },
 		tip = "Кабаны бегут вместе или друг за другом. Уйдите с обеих красных полос и бейте того, кто оглушён.",
@@ -159,7 +162,7 @@ TrialRules.Levels = {
 		slow = "Бейте кабана, который только что промахнулся.",
 	},
 	{
-		name = "Совет вожаков", weapon = 8, spread = 0.5, time = 90, work = 1.32, seals = 72, repeatSeals = 13,
+		name = "Совет вожаков", weapon = 8, spread = 0.5, time = 90, might = 1.65, work = 1.52, seals = 72, repeatSeals = 13,
 		pack = { { "WolfLeader", -5, 8 }, { "WolfLeader", 5, 8 }, { "Wolf", -9, 4 }, { "Wolf", 9, 4 } },
 		skin = { class = "Cavalry", variant = "packleader", name = "Вожак стаи" },
 		tip = "Держите всю стаю с одной стороны и сначала уберите вожаков.",
@@ -167,7 +170,7 @@ TrialRules.Levels = {
 		slow = "Сначала победите обоих крупных вожаков.",
 	},
 	{
-		name = "Голем и его стая", weapon = 9, spread = 0.5, time = 95, work = 1.5, seals = 85, repeatSeals = 14,
+		name = "Голем и его стая", weapon = 9, spread = 0.5, time = 95, might = 1.2, work = 1.62, seals = 85, repeatSeals = 14,
 		pack = { { "Golem", 0, 10 }, { "Wolf", -8, 4 }, { "Wolf", 8, 4 } },
 		skin = { class = "Spear", variant = "stone", name = "Каменный" },
 		tip = "Сначала волки, потом голем. После удара о землю он открыт.",
@@ -175,7 +178,7 @@ TrialRules.Levels = {
 		slow = "Бейте голема сразу после удара о землю.",
 	},
 	{
-		name = "Король троллей", weapon = 10, time = 100, work = 1.08, seals = 100, repeatSeals = 15, boss = true,
+		name = "Король троллей", weapon = 10, time = 100, might = 0.9, work = 0.82, seals = 100, repeatSeals = 15, boss = true,
 		pack = { { "TrollKing", 0, 8 }, { "Boar", 0, 14 } },
 		skin = { class = "Siege", variant = "troll", name = "Гроза мостов" },
 		tip = "Увидели полосу, бегите вбок сразу. При широком замахе уходите королю за спину.",
@@ -266,7 +269,7 @@ end
 -- Доля урона в зале hall оружием уровня level: ниже нужного бьёт слабее
 function TrialRules.levelShare(level, hall)
 	local gap = math.max(0, TrialRules.hallWeapon(hall) - weaponLevel(level))
-	return gap == 1 and TrialRules.UNDER_ONE or TrialRules.UNDER_LEVEL ^ gap
+	return TrialRules.UNDER_LEVEL ^ math.max(0, gap - TrialRules.UNDER_FREE)
 end
 
 -- Здоровье всех существ зала вместе. Рассчитано так, чтобы с нужным залу оружием хватило попадать 40% времени
