@@ -432,6 +432,10 @@ local relicCount = make("TextLabel", {
 local goldIcon = Theme.picture(purse, "GoldIcon", "pouch", 18)
 goldIcon.AnchorPoint = Vector2.new(0, 0.5)
 local goldCount = make("TextLabel", { Name = "GoldCount", BackgroundTransparency = 1, Font = Enum.Font.GothamBold, TextColor3 = Color3.fromRGB(255, 224, 138), TextSize = 13, Text = "0" }, purse)
+-- тонкая черта между реликвиями и золотом (просьба ilias 27.12.2026)
+local purseLine = make("Frame", { Name = "PurseLine", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, -14, 0, 1),
+	BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.7, BorderSizePixel = 0 }, purse)
+purseLine:SetAttribute("ThemeRole", "deco")
 local function showGold()
 	goldCount.Text = tostring(player:GetAttribute("Pocket") or 0)
 end
@@ -498,7 +502,7 @@ local function placeRow()
 	purse.Position, purse.Size = UDim2.fromOffset(row.x + row.w - w, row.y), UDim2.fromOffset(w, row.h)
 	local side = phone and 18 or 30
 	local half = phone and 0.5 or 1 -- на телефоне две строки: реликвии и золото
-	goldIcon.Visible, goldCount.Visible = phone, phone
+	goldIcon.Visible, goldCount.Visible, purseLine.Visible = phone, phone, phone
 	goldIcon.Position, goldIcon.Size = UDim2.new(0, 3, 0.73, 0), UDim2.fromOffset(18, 18)
 	goldCount.Position, goldCount.Size = UDim2.new(0, 21, 0.5, 0), UDim2.new(1, -23, 0.46, 0)
 	relicIcon.Position, relicIcon.Size = UDim2.new(0, phone and 3 or 8, phone and 0.27 or 0.5, 0), UDim2.fromOffset(side, side)

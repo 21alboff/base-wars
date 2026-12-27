@@ -303,6 +303,7 @@ local function onPrompt(prompt, player)
 		local F = LD().fortify
 		deps.Sim.fortify(m, tower, F.duration)
 		fortReady[tower] = now + F.cooldown
+		player:SetAttribute("Fortified", (player:GetAttribute("Fortified") or 0) + 1) -- личный ответ для урока (TutorialUI)
 		prompt.Enabled = false
 		task.delay(F.cooldown, function()
 			if prompt.Parent then

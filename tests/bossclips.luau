@@ -389,7 +389,7 @@ do
 	local holder = Instance.new("Model")
 	local pup = { actor = Clips.actor("gravedigger", bones), height = 5.5, holder = holder, ground = CFrame.new(), away = 0 }
 	local shout = T.roar[1] + (T.roar[2] - T.roar[1]) * 0.36
-	local taped, high, last, jumps, glowed, slid = 0, 0, nil, 0, nil, 0
+	local high, last, jumps, glowed, slid, chewed, spat = 0, nil, 0, nil, 0, 0, nil
 	for f = 0, math.floor((T.length - T.walk[1]) * 60) do
 		local t = T.walk[1] + f / 60
 		__NOW = t
@@ -399,9 +399,9 @@ do
 		check(speed > -1e-6, "пятится")
 		if speed > 7 then -- только на склейке планов
 			jumps += 1
-			check(math.abs(t - T.walk[1] - act.entry[2][1]) < 0.05, string.format("скачок не на склейке: %.2f с", t - T.walk[1]))
-		elseif a < 0.9 and f > 1 then
-			slid = math.max(slid, math.abs(speed / style.pace - 1.07))
+			check(math.abs(t - T.act[1]) < 0.05, string.format("скачок не на склейке: %.2f с", t - T.walk[1]))
+		elseif a < 1 and f > 1 then
+			slid = math.max(slid, speed)
 		end
 		last, pup.away, pup.ground = away, away, CFrame.new(0, 0, away)
 		local at, _, roles = Acts.at(act, t - T.act[1], T.act[2] - T.act[1], true)
@@ -411,7 +411,7 @@ do
 			table.insert(order, pup.shown)
 		end
 		local kit, clip = pup.kit, t - T.act[1]
-		if clip > 0.05 and clip < 4.9 then
+		if clip > 0.05 and clip < 6.3 then
 			check(math.abs(pup.shownAt - clip) < 0.03, string.format("клип сбился на %.2f с: %.2f", clip, pup.shownAt))
 		end
 		if not kit then
@@ -420,24 +420,26 @@ do
 		elseif f <= 2 then
 			check(kit.light.Brightness < 0.1 and kit.eyes[1].Transparency > 0.9, "свет до выхода")
 		end
-		glowed = glowed or kit.light.Brightness > 0.5 and away
-		if away < 49 then
+		glowed = glowed or kit.light.Brightness > 0.5 and t
+		if t > T.gate[2] then
 			check(kit.lamp.CFrame.Y > 0 and kit.light.Brightness > 0.5, string.format("фонарь не горит на %.2f с", clip))
 			check((kit.lamp.CFrame.Position - pup.ground.Position).Magnitude < 12, "фонарь улетел")
 		end
-		taped += kit.tape.Transparency == 0 and 1 / 60 or 0
-		if kit.tape.Transparency == 0 then
-			check(kit.tape.Size.Z < 6 and kit.tape.CFrame.Y > 3, "лента не в руках")
+		local jaw = pup.actor.now.Jaw
+		chewed = math.max(chewed, jaw and jaw.Position.Magnitude or 0)
+		if clip > 1.7 and clip < 2.1 and drawn.chunks > 0 then
+			spat = spat or clip
 		end
 		high = math.max(high, kit.flame.CFrame.Y)
 	end
-	check(jumps == 1 and slid < 0.02 and last == 0, string.format("шаг: склеек %d, скольжение %.2f, остаток %.1f", jumps, slid, last))
-	check(glowed and glowed > 49, "огонёк загорелся не в глубине хода")
+	check(jumps == 1 and math.abs(slid - 4.8) < 0.05 and last == 0, string.format("шаг: склеек %d, быстрее всего %.2f, остаток %.1f", jumps, slid, last))
+	check(glowed and glowed > T.gate[1] and glowed < T.gate[2], "фонарь загорелся не за открывающимися створками")
+	check(chewed > 0.08 and spat and math.abs(spat - 1.83) < 0.05, string.format("слюна: челюсть %.2f, плевок %s", chewed, tostring(spat)))
 	local want = Bosses.timing(true, 2)
-	check(want.gate[2] <= want.walk[1], "створки ещё закрыты, а он уже идёт")
-	check(table.concat(order, " ") == "Idle Walk GraveMeasure Idle RaiseBones" or table.concat(order, " ") == "Idle Walk GraveMeasure RaiseBones", "порядок показа: " .. table.concat(order, " "))
-	check(math.abs(taped - 1.36) < 0.1 and high > 9 and high < 10.5, string.format("лента %.2f с, свеча на %.1f", taped, high))
-	check(drawn.chunks >= 6 and drawn.puffs > 20, "земля не летит")
+	check(want.gate[2] <= want.walk[1] + 2.2, "створки ещё закрыты, а он уже идёт")
+	check(table.concat(order, " ") == "Idle Walk GraveSpit RaiseBones", "порядок показа: " .. table.concat(order, " "))
+	check(high > 9 and high < 10.5, string.format("свеча на %.1f", high))
+	check(drawn.chunks >= 4 and drawn.puffs > 20, "земля не летит")
 	check(pup.shown == style.idle, "к бою не вернулся в стойку")
 	print("показ могильщика: " .. table.concat(order, " "))
 

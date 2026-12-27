@@ -762,6 +762,7 @@ SCENARIOS["способности только в матче"] = function()
 		send("pick", "Q", "B")
 		send("use", "Q", at)
 		check("в матче щит держит удар", Skills.absorb(a, 1) < 1)
+		local broken = a:GetAttribute("ShieldBroken") or 0
 		send("pick", "R", ult[1])
 		send("use", "R", at)
 		check("ультимейт работает: " .. ult[2], a:GetAttribute(ult[2]) ~= nil)
@@ -769,6 +770,7 @@ SCENARIOS["способности только в матче"] = function()
 		advance(0.3)
 		check("матч кончился: щита, " .. ult[2] .. " и способностей нет", Skills.absorb(a, 30) == 30 and a:GetAttribute(ult[2]) == nil
 			and a:GetAttribute("Skill_Q") == nil and a:GetAttribute("Skill_R") == nil)
+		check("оболочка щита погасла вместе с ним", (a:GetAttribute("ShieldBroken") or 0) > broken)
 	end
 end
 
@@ -906,6 +908,26 @@ SCENARIOS["вышел из матча с вещами"] = function()
 	check("скелеты убраны", gone == a)
 	check("бот продолжает его героем", BotHero.has(side, slot) and BotHero.brain(side, slot).xp >= xp)
 	check("у оставшегося вещи на месте", b:GetAttribute("Potions") == 1)
+end
+
+-- Отчёт dot 390: бой упал с ошибкой, а герой ушёл с уровнем и предметами
+SCENARIOS["бой упал: вещи матча не остаются"] = function()
+	startServer("room")
+	local a = enter(1, { data = ticket("bot", { { 1 }, {} }, { difficulty = "hard" }) })
+	check("бой идёт", until_(function() return playing() and not workspace:GetAttribute("ClassPickUntil") end, 90))
+	advance(15)
+	require("Heroes").addXp(a, 400)
+	local item = Config.Goblin.items[1]
+	a:SetAttribute("Item_" .. item.id, true)
+	a:SetAttribute("Potions", 2)
+	a:SetAttribute("Pocket", 7)
+	check("герой вырос", a:GetAttribute("HeroLevel") > 1)
+	require("LaneDefense").tick = function()
+		error("сбой")
+	end
+	check("матч прерван", until_(function() return a:GetAttribute("MatchSide") == nil end, 60))
+	check("вещей нет", a:GetAttribute("Item_" .. item.id) == nil and (a:GetAttribute("Potions") or 0) == 0 and (a:GetAttribute("Pocket") or 0) == 0)
+	check("уровень первый", a:GetAttribute("HeroLevel") == 1)
 end
 
 SCENARIOS["ещё раз: после учебного не предлагаем"] = function()
@@ -1887,6 +1909,14 @@ SCENARIOS["ультимейты мага видят другие"] = function()
 		clean += m:FindFirstChild("Head") and not m:FindFirstChild("Jacket") and 1 or 0
 	end
 	check("слоёной одежды на копиях нет, тело на месте", clean == 3)
+	local shown, cam = workspace:FindFirstChild("SkillClones"), workspace.CurrentCamera
+	local near = cam.CFrame
+	cam.CFrame = near + Vector3.new(0, 0, 300)
+	live(1)
+	check("маг далеко: копии не застыли, а исчезли", #shown:GetChildren() == 0)
+	cam.CFrame = near
+	live(1)
+	check("маг снова рядом: копии вернулись", #shown:GetChildren() == 3)
 	a:SetAttribute("BeamUntil", workspace:GetServerTimeNow() + 0.6)
 	live(0.3)
 	check("чужой луч виден", played["mage.R.B.beam"] == 1)

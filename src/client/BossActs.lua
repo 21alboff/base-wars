@@ -240,14 +240,17 @@ local function shotAt(shots, now, calm)
 	end
 	return shot, calm and 1 or smooth((now - shot[1]) / (shot[2] - shot[1]))
 end
+local function fovOf(shot, a)
+	return shot.fov + ((shot.fovTo or shot.fov) - shot.fov) * a
+end
 -- Планы до сценки (act.entry), пока босс идёт: now — секунды от выхода, away — сколько стадов ему осталось
 function Acts.entry(act, now, stage, k, away, calm)
 	local shot, a = shotAt(act.entry, now, calm)
-	local from = shot.follow and stage * CFrame.new(0, 0, calm and 0 or away) or stage
-	local function put(p)
-		return from * Vector3.new(p[1] * k, p[2] * k, p[3] * k)
+	local function put(p, ahead)
+		return stage * Vector3.new(p[1] * k, p[2] * k, p[3] * k + ahead)
 	end
-	return put(shot.eye):Lerp(put(shot.to), a), put(shot.look):Lerp(put(shot.lookTo or shot.look), a), shot.fov, shot.wide
+	local ahead = shot.follow and away or 0
+	return put(shot.eye, 0):Lerp(put(shot.to, 0), a), put(shot.look, ahead):Lerp(put(shot.lookTo or shot.look, ahead), a), fovOf(shot, a), shot.wide
 end
 function Acts.camera(act, now, stage, k, xs, calm) -- calm: камера не едет, только меняются планы
 	local part
@@ -258,7 +261,7 @@ function Acts.camera(act, now, stage, k, xs, calm) -- calm: камера не е
 	local function put(p)
 		return stage * Vector3.new(p[1] * (mid or k), p[2] * k, p[3] * k)
 	end
-	return put(shot.eye):Lerp(put(shot.to), a), put(shot.look):Lerp(put(shot.lookTo or shot.look), a), shot.fov, shot.wide
+	return put(shot.eye):Lerp(put(shot.to), a), put(shot.look):Lerp(put(shot.lookTo or shot.look), a), fovOf(shot, a), shot.wide
 end
 
 ------------------------------------------------------------------
@@ -993,26 +996,29 @@ Acts.Looks = {
 			{ 2.75, 4.0, eye = { 3, 1.5, -13 }, to = { 2, 1.7, -11.6 }, look = { 0, 6.4, 0 }, fov = 60 },
 		},
 	},
-	-- Могильщик (просьбы ilias 25 и 27.12: мрак с первой секунды, свет только от фонаря, выходит из дверей): в чёрном проёме
-	-- загорается холодный огонёк, он бредёт из глубины хода; крупно фонарь, потом лицо. Дошёл — отряхивает плащ, втыкает лопату,
-	-- вешает на неё фонарь и зажигает свечу на цилиндре. Под именем снимает мерку с героя. Клип GraveMeasure идёт 1:1 со временем,
-	-- свет и комья — GravediggerFx. Планы — как в ролике (tripo/skripty/mog_gate.py)
+	-- Могильщик, по раскадровке ilias (27.12): двери крупно; низ дверей, они открываются, видны его ноги; он медленно идёт, а
+	-- камера поднимается от сапог до лица; встал — крупно лицо, гоняет слюну и плюёт, как ковбой перед дуэлью. Под именем втыкает
+	-- лопату и светит на героя фонарём. Клип GraveSpit идёт 1:1 со временем, свет, плевок и комья — GravediggerFx. Планы — как в
+	-- ролике (tripo/skripty/mog_gate.py)
 	gravedigger = {
-		short = { 0, 2.3 },
-		-- планы до сценки, секунды от выхода; follow — в рамке идущего
+		short = { 0.9, 3.2 },
+		-- планы до сценки, секунды от выхода; follow — камера стоит у порога, а смотрит на идущего
 		entry = {
-			{ -1.2, 3.2, eye = { -4.2, 2.5, -12.2 }, to = { -3, 2.7, -1 }, look = { 0, 7.8, 44 }, lookTo = { 0, 6, 44 }, fov = 36, wide = 1.7 },
-			{ 3.2, 4.8, follow = true, eye = { -4.6, 1.9, -9.5 }, to = { -3.6, 2.6, -9 }, look = { -1.3, 3.6, -1.2 }, lookTo = { -0.9, 4.4, -1.2 }, fov = 36, wide = 1.7 },
-			{ 4.8, 5.7, follow = true, eye = { -3.6, 2.6, -9 }, to = { -1.8, 5.6, -9 }, look = { -0.9, 4.4, -1.2 }, lookTo = { -0.2, 7.2, -1.2 }, fov = 36, wide = 1.7 },
-			{ 5.7, 6.2, follow = true, eye = { -1.8, 5.6, -9 }, to = { -0.9, 6, -10 }, look = { -0.2, 7.2, -1.2 }, lookTo = { -0.1, 7.1, -1.2 }, fov = 36, wide = 1.7 },
-			{ 6.2, 7, follow = true, eye = { -0.9, 6, -10 }, to = { 3.47, 6.7, -20.9 }, look = { -0.1, 7.1, -1.2 }, lookTo = { 0, 4.5, -1.2 }, fov = 36, wide = 1.7 },
+			{ -1.2, 0.45, eye = { -2.6, 6.3, 25.2 }, to = { -1.8, 6.5, 27 }, look = { -0.2, 8.3, 44 }, lookTo = { -0.2, 8, 44 }, fov = 36, wide = 1.7 },
+			{ 0.45, 2.5, follow = true, eye = { -0.7, 0.9, 29.6 }, to = { -0.7, 0.9, 30.4 }, look = { 0, 1.75, -1.2 }, fov = 15.5, wide = 1.7 },
+			{ 2.5, 5.5, follow = true, eye = { -0.7, 0.9, 30.4 }, to = { -1.5, 6.8, 29.4 }, look = { 0, 1.75, -1.2 }, lookTo = { 0, 7.35, -1.2 }, fov = 15.5, fovTo = 27, wide = 1.7 },
+			{ 5.5, 6.2, follow = true, eye = { -1.5, 6.8, 29.4 }, to = { -1.5, 6.8, 29.4 }, look = { 0, 7.35, -1.2 }, fov = 27, wide = 1.7 },
 		},
-		roles = { { channels = {}, clips = { { 0, "GraveMeasure", 0, 1, 0.2 } },
-			cues = { { 0.1, "sigh" }, { 1.02, "thump" }, { 1.65, "clink" }, { 2.22, "snap" } } } },
+		roles = { { channels = {}, clips = { { 0, "GraveSpit", 0, 1, 0.2 } },
+			cues = { { 0.78, "chew" }, { 1.38, "hawk" }, { 1.82, "spit" }, { 2.42, "splat" } } } },
 		shots = {
-			{ 0, 1.4, eye = { 3.47, 6.7, -20.9 }, to = { -1.2, 7.2, -21.15 }, look = { 0, 4.5, -1.2 }, lookTo = { 0.2, 4.6, -1.2 }, fov = 36, wide = 1.7 },
-			{ 1.4, 1.9, eye = { -1.2, 7.2, -21.15 }, to = { -1.61, 8.4, -12.03 }, look = { 0.2, 4.6, -1.2 }, lookTo = { 0.3, 7.4, -1.2 }, fov = 36, wide = 1.7 },
-			{ 1.9, 2.6, eye = { -1.61, 8.4, -12.03 }, to = { -1.43, 8, -12.09 }, look = { 0.3, 7.4, -1.2 }, lookTo = { 0.1, 7.2, -1.2 }, fov = 36, wide = 1.7 },
+			{ 0, 1.42, eye = { -1, 6.9, -7.6 }, to = { -0.8, 6.9, -7.4 }, look = { 0, 7.6, -1.2 }, fov = 27, fovTo = 25, wide = 1.7 },
+			{ 1.42, 1.65, eye = { -0.8, 6.9, -7.4 }, to = { -0.8, 6.9, -7.4 }, look = { 0, 7.6, -1.2 }, lookTo = { 0, 7.85, -1.2 }, fov = 25, wide = 1.7 },
+			{ 1.65, 1.85, eye = { -0.8, 6.9, -7.4 }, to = { -0.8, 6.9, -7.3 }, look = { 0, 7.85, -1.2 }, lookTo = { -0.47, 7.15, -1.2 }, fov = 25, fovTo = 24, wide = 1.7 },
+			{ 1.85, 2.1, eye = { -0.8, 6.9, -7.3 }, to = { -0.8, 6.9, -7.3 }, look = { -0.47, 7.15, -1.2 }, fov = 24, wide = 1.7 },
+			{ 2.1, 2.7, eye = { -0.8, 6.9, -7.3 }, to = { -0.8, 6.9, -7.3 }, look = { -0.47, 7.15, -1.2 }, lookTo = { 0, 7.6, -1.2 }, fov = 24, wide = 1.7 },
+			{ 2.7, 3.2, eye = { -0.8, 6.9, -7.3 }, to = { -0.8, 6.9, -7.3 }, look = { 0, 7.6, -1.2 }, fov = 24, wide = 1.7 },
+			{ 3.2, 3.4, eye = { 4.9, 4.6, -22 }, to = { 4.9, 4.6, -22 }, look = { 5.2, 6.2, 0 }, fov = 44, wide = 1.7 },
 		},
 	},
 }
@@ -1068,12 +1074,12 @@ namedClips("robot", 7, { { 0, 8 }, { 3.5, 15 }, { 4, 16 } }, {
 table.insert(Acts.Looks.robot.named.shots, 1, { 0, 1, eye = { 0.9, 6.6, -11.5 }, to = { 0.3, 6.8, -9.6 }, look = { 0, 6.5, -2 }, fov = 42 })
 Acts.Looks.robot.named.shots[2][1] = 1
 
--- Меряет героя лентой под похоронный марш: мерка снята, лента щёлкает, забирает лопату и фонарь
-namedClips("gravedigger", 2, { { 0, 8.75 }, { 2.6, 12 } }, {
+-- Вбил лопату, выносит фонарь и разглядывает героя, потом забирает лопату
+namedClips("gravedigger", 2, { { 0, 7.75 }, { 3.4, 12 } }, {
 	rows = { 12.5 }, step = 0.25, sag = 15.2, at = { 12.6, 8.4, 1.5 }, height = 1.5, tilt = 3,
 	shot = { { 4.9, 4.6, -22 }, { 5.2, 4.4, -20.8 }, { 5.2, 6.2, 0 }, 44 },
-	clips = { { 0, "GraveMeasure", 2.6, 1, 0 }, { 2.4, "Idle", 0, 1, 0.35 } },
-	cues = { { 0.05, "snap" }, { 1.34, "clink" }, { 1.75, "thump" } },
+	clips = { { 0, "GraveSpit", 3.4, 1, 0 }, { 3, "Idle", 0, 1, 0.35 } },
+	cues = { { 0.02, "thump" }, { 0.65, "clink" }, { 2.1, "clink" } },
 	sway = function()
 		return {}
 	end,

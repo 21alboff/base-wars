@@ -812,6 +812,9 @@ local function duel(name, title, length, plan)
 	print("PEAK " .. name .. " укусов " .. bites .. " ударов героя " .. cuts)
 	HERO_AT = nil
 	rawset(Players, "GetPlayers", playersWas)
+	for _, q in ipairs(later) do -- иначе толчок последнего удара остаётся на существе и уносит его в следующем бою
+		q[2]()
+	end
 	task.delay = delayWas
 	folder:Destroy()
 	Creep.arena(nil)

@@ -1416,6 +1416,9 @@ end
 -- живёт до конца матча. Из лобби и прошлого матча она не переносится: окна выбора там нет, а нажатие Q в лобби или на
 -- Арене молча закрепляло первый вариант, и окно в матче уже не открывалось. Поэтому её нет и в описании комнаты (Modes).
 function Skills.reset(player, keepFirst)
+	if state[player] and state[player].shield then
+		player:SetAttribute("ShieldBroken", (player:GetAttribute("ShieldBroken") or 0) + 1) -- защиты больше нет: кокон гаснет у всех
+	end
 	state[player] = nil
 	keepFirst = keepFirst and firstMatch[player] ~= nil and firstMatch[player] == player:GetAttribute("MatchId")
 	for _, slot in ipairs({ "Q", "W", "E", "R" }) do

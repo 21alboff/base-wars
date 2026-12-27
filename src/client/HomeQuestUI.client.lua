@@ -490,32 +490,48 @@ make("TextLabel", {
 	TextColor3 = Color3.fromRGB(255, 208, 60), TextStrokeColor3 = Color3.fromRGB(70, 36, 0), TextStrokeTransparency = 0, Text = "!",
 }, bang)
 
--- Пунктир по воздуху от героя прямо к цели (ilias, 27 декабря 2026): штрихи бегут к цели, сквозь стены просвечивают
+-- Пунктир по воздуху от героя прямо к цели (ilias, 27 декабря 2026): полоски со скруглёнными концами бегут к цели,
+-- по ним волной идёт золотистый блеск, сквозь стены они просвечивают
 local trail = make("Model", { Name = "Trail" }, nil)
 make("Highlight", {
-	Name = "Through", FillColor = GOLD, FillTransparency = 0.45, OutlineTransparency = 1, DepthMode = Enum.HighlightDepthMode.AlwaysOnTop,
+	Name = "Through", FillColor = GOLD, FillTransparency = 0.65, OutlineTransparency = 1, DepthMode = Enum.HighlightDepthMode.AlwaysOnTop,
 }, trail)
-local dashes = {}
+local SHINE = Color3.fromRGB(255, 246, 200)
+local AMBER = Color3.fromRGB(255, 184, 48)
+local ROUND = 70 -- дальше скругление не разглядеть, шарики на концах не нужны
+local dashes = {} -- { полоска, шарик ближе к герою, шарик ближе к цели }
 for i = 1, HomeQuest.DASHES do
-	dashes[i] = ghost(Vector3.new(0.4, 0.4, 2.9), GOLD)
+	dashes[i] = { ghost(Vector3.new(3, 0.3, 0.3), GOLD), ghost(Vector3.new(0.3, 0.3, 0.3), GOLD), ghost(Vector3.new(0.3, 0.3, 0.3), GOLD) }
+	dashes[i][1].Shape = Enum.PartType.Cylinder
+	dashes[i][2].Shape, dashes[i][3].Shape = Enum.PartType.Ball, Enum.PartType.Ball
 end
--- to — цель в мире. resize — заново подобрать размер штрихов: дальние толще, иначе с телефона их не видно
+-- to — цель в мире. resize — заново подобрать размер полосок: дальние толще, иначе с телефона их не видно
 local function moveTrail(from, to, resize)
 	local length = (to - from).Magnitude
-	local step, first = HomeQuest.dashes(length, os.clock())
-	local look = CFrame.lookAt(to, from)
-	for i, p in ipairs(dashes) do
-		local back = first + (i - 1) * step -- сколько от штриха до цели
+	local now = os.clock()
+	local step, first = HomeQuest.dashes(length, now)
+	local look = CFrame.lookAt(to, from) * CFrame.Angles(0, math.rad(90), 0) -- ось X цилиндра вдоль линии, к герою
+	local long = step * 0.5
+	for i, d in ipairs(dashes) do
+		local back = first + (i - 1) * step -- сколько от середины полоски до цели
 		local ahead = length - back
-		local on = back >= 2 and ahead >= 4 -- не закрываем ни цель, ни героя
+		local on = back >= 2 and ahead >= 7 -- не закрываем ни цель, ни героя
 		if on then
-			p.CFrame = look * CFrame.new(0, 0, -back)
-			if resize or not p.Parent then
-				local thick = math.clamp(0.3 + ahead * 0.006, 0.35, 1.6)
-				p.Size = Vector3.new(thick, thick, step * 0.45)
+			local color = AMBER:Lerp(SHINE, HomeQuest.shine(ahead, now))
+			for k, p in ipairs(d) do
+				if k == 1 or ahead < ROUND then
+					if resize or not p.Parent then
+						local thick = math.clamp(0.26 + ahead * 0.005, 0.3, 1.4)
+						p.Size = Vector3.new(k == 1 and long or thick, thick, thick)
+					end
+					p.CFrame = look * CFrame.new(back + (k == 1 and 0 or k == 2 and long / 2 or -long / 2), 0, 0)
+					p.Color = color
+				end
 			end
 		end
-		p.Parent = on and trail or nil
+		d[1].Parent = on and trail or nil
+		d[2].Parent = on and ahead < ROUND and trail or nil
+		d[3].Parent = d[2].Parent
 	end
 	trail.Parent = world
 end

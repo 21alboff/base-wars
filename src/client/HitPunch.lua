@@ -154,6 +154,17 @@ function Punch.curve(age)
 	return push, math.sin(x * math.pi)
 end
 
+-- Для зверя: сдвиг по земле в осях cf, ось и угол наклона. Лапы едут вместе с телом (CreepLife): когда тело улетало
+-- от стоящих лап, волка корёжило от каждого удара. nil — тело спокойно
+function Punch.shove(model, cf, now)
+	local j = jolts[model]
+	if not j or now - j.t >= FREEZE + FLY then
+		return nil
+	end
+	local push = Punch.curve(now - j.t)
+	return cf:VectorToObjectSpace(j.dir * push * j.power), cf:VectorToObjectSpace(Vector3.yAxis:Cross(j.dir)), push * 0.14 * math.min(j.power, 1.4)
+end
+
 -- Сдвиг модели в осях её корня cf; h — высота корня над ступнями, наклон идёт вокруг ступней. nil — тело спокойно.
 function Punch.bend(model, cf, h, now)
 	local j = jolts[model]

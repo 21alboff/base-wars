@@ -195,8 +195,8 @@ TrialRules.Monsters = {
 	-- могильщик, робот и минотавр дерутся по-своему: Server.Trials.Gravedigger (зоны в GravediggerRules), Server.Trials.Robot (числа зон в RobotRules) и Server.Trials.Minotaur (MinotaurRules)
 	Gravedigger = { name = "Могильщик", look = "gravedigger", hp = 330, damage = 15, cooldown = 1.1, speed = 9.5, weight = 0.8,
 		scale = 1, behavior = "gravedigger", knock = "medium", slapMult = 1.3, throwMult = 0.6, pitMult = 0.5,
-		windups = { slap = 1.3, throw = 1.6, pit = 1.75 } },
-	Bones = { name = "Скелет", look = "bones", hp = 20, damage = 6, cooldown = 1.6, windup = 1.35, range = 4.5, speed = 12,
+		windups = { slap = 1.1, throw = 1.35, pit = 1.4 } },
+	Bones = { name = "Скелет", look = "bones", hp = 20, damage = 6, cooldown = 1.6, windup = 1.15, range = 4.5, speed = 12,
 		weight = 0, scale = 1, behavior = "bones", knock = "weak" },
 	Robot = { name = "Паровой громила", look = "robot", hp = 1700, damage = 26, cooldown = 1.5, speed = 9, weight = 0.9,
 		scale = 1, behavior = "robot", knock = "medium", stunnedMult = 1.4, slamMult = 1.2, waveMult = 0.7, jetMult = 0.85, splashMult = 0.7, poolMult = 0.2,
@@ -230,6 +230,22 @@ end
 function TrialRules.weaponDamage(level, power2)
 	local d = math.floor(TrialRules.BASE_DAMAGE * TrialRules.DAMAGE_GROWTH ^ (weaponLevel(level) - 1) + 0.5)
 	return power2 and d * 2 or d
+end
+
+-- Где герой окажется через t секунд, если побежит так же. bx, bz — босс, hx, hz — герой, vx, vz — его скорость.
+-- Считаем вокруг босса: кто кружит, того упреждение по прямой не догоняло
+function TrialRules.ahead(bx, bz, hx, hz, vx, vz, t)
+	local dx, dz = hx - bx, hz - bz
+	local r = math.sqrt(dx * dx + dz * dz)
+	if r < 1 then
+		return hx + vx * t, hz + vz * t
+	end
+	dx, dz = dx / r, dz / r
+	local away, side = vx * dx + vz * dz, vz * dx - vx * dz
+	local a = math.clamp(side * t / math.max(r, 4), -1.4, 1.4)
+	local far = math.max(1, r + away * t)
+	local c, s = math.cos(a), math.sin(a)
+	return bx + (dx * c - dz * s) * far, bz + (dz * c + dx * s) * far
 end
 
 -- Оружие какого уровня нужно залу

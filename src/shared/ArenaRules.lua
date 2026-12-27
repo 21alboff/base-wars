@@ -50,6 +50,30 @@ function ArenaRules.bossScale(n)
 	return { hp = 1 + 0.6 * (n - 1), damage = 1 + 0.1 * (n - 1), tempo = 1 / (1 + 0.12 * (n - 1)) }
 end
 
+-- Во сколько раз больнее босс бьёт героя, чьё оружие ниже уровня арки (просьба ilias 27.12: разницу в уровне должно быть
+-- видно по урону). За каждый недостающий уровень ×1,5. Считается для каждого бойца отдельно.
+ArenaRules.OVER_HURT = 1.5
+function ArenaRules.hurt(weapon, hall)
+	return ArenaRules.OVER_HURT ^ math.max(0, TrialRules.hallWeapon(hall) - math.max(1, weapon or 1))
+end
+
+-- Урон одного удара по герою. Усиленный разницей удар снимает не больше HURT_CAP полного здоровья: с первого же раза
+-- видно, что босс сильнее, но целый герой от одного удара не падает.
+ArenaRules.HURT_CAP = 0.75
+function ArenaRules.blow(amount, weapon, hall, maxHealth)
+	return math.max(amount, math.min(amount * ArenaRules.hurt(weapon, hall), maxHealth * ArenaRules.HURT_CAP))
+end
+
+-- Строка для игрока или nil, если уровня хватает
+function ArenaRules.hurtText(weapon, hall)
+	local k = ArenaRules.hurt(weapon, hall)
+	if k <= 1 then
+		return nil
+	end
+	local times = k < 10 and string.gsub(string.format("%.1f раза", k), "%.", ",") or string.format("%.0f раз", k)
+	return "Босс бьёт вас в " .. times .. " больнее"
+end
+
 -- Заслужил ли награду: dealt — его урон, total — урон всей группы из n бойцов
 function ArenaRules.earned(dealt, total, n)
 	return n <= 1 or dealt >= total / n * ArenaRules.MIN_SHARE

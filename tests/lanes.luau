@@ -51,6 +51,36 @@ do
 	Sim.pushUnit(m, a, -1, 0, LD.push.dist)
 	check(math.abs(a.x - (x0 - LD.push.dist)) < 1e-6, "волна толкает одного бойца своим направлением")
 
+	-- Толчок не ставит бойца внутрь стоящей башни, с какой стороны ни бей (отчёт dot 392)
+	local tower
+	for _, b in ipairs(m.buildings) do
+		tower = tower or b.btype == "Tower" and b.lane == a.lane and b
+	end
+	local ax, az = a.x, a.z
+	local function inTower()
+		return math.abs(a.x - tower.x) < tower.hx + a.hx - 1e-6 and math.abs(a.z - tower.z) < tower.hz + a.hz - 1e-6
+	end
+	local deep, stuck = 0, 0
+	for i = 0, 35 do
+		local dx, dz = math.cos(math.rad(i * 10)), math.sin(math.rad(i * 10))
+		for _, far in ipairs({ 1, 2, 3 }) do
+			local r = (tower.hx + a.hx) * 1.45 + far
+			a.x, a.z = tower.x + dx * r, tower.z + dz * r
+			Sim.pushUnit(m, a, -dx, -dz, r) -- прямо в середину
+			deep += inTower() and 1 or 0
+		end
+		a.x, a.z = tower.x + dx * 0.5, tower.z + dz * 0.5
+		local sx = a.x
+		Sim.pushUnit(m, a, dx, dz, 2) -- уже внутри: наружу толкать можно
+		stuck += math.abs(a.x - sx) < 1e-6 and math.abs(dx) > 0.1 and 1 or 0
+	end
+	check(deep == 0, "толчок ставит бойца внутрь башни: " .. deep)
+	check(stuck == 0, "изнутри башни толчок не выпускает: " .. stuck)
+	tower.hp, a.x, a.z = 0, tower.x + 12, tower.z
+	Sim.pushUnit(m, a, -1, 0, 12)
+	check(inTower(), "упавшая башня толчку не мешает")
+	tower.hp, a.x, a.z = tower.maxHp, ax, az
+
 	-- Пушка: бьёт по самой плотной группе, урон по кругу
 	local c = group[1]
 	local target = Sim.cannonTarget(m, 1, c.x - 20, c.z, LD.cannon.range, LD.cannon.radius)

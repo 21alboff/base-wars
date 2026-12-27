@@ -1,5 +1,5 @@
 -- ModuleScript "GravediggerFx" -> StarterPlayerScripts.Client
--- Могильщик у игрока: холодный свет фонаря, горящие глаза, свеча на цилиндре, комья земли, край ямы, мерная лента на выходе.
+-- Могильщик у игрока: холодный свет фонаря, горящие глаза, свеча на цилиндре, комья земли, край ямы, плевок на выходе.
 -- Только картинка: зоны и урон считает Server.Trials.Gravedigger, формулы общие (Shared.GravediggerRules), время — его
 -- атрибуты WindupAt, StrikeAt, PitAt, FellAt, RoarAt. Зовёт BossStyles.gravedigger (also) в бою и на выходе (BossPuppet).
 --
@@ -22,7 +22,6 @@ local RANGE, BRIGHT = 30, 3.2 -- свет фонаря
 -- Точки в позе покоя, от пола под боссом: перед −Z, правый бок +X
 local LAMP, FLAME = Vector3.new(-1.28, 1.75, -0.1), Vector3.new(0.3, 9.6, -1.02)
 local EYES = { Vector3.new(-0.21, 8.76, -1.2), Vector3.new(0.27, 8.76, -1.2) }
-local FISTS = { HandR = Vector3.new(1.3, 3.1, -0.35), HandL = Vector3.new(-1.3, 3.1, -0.35) }
 local BLADE = Vector3.new(1.3, 3.4, -4.2)
 
 ------------------------------------------------------------------
@@ -59,7 +58,7 @@ end
 local function build(holder)
 	local kit = { folder = Instance.new("Model") }
 	kit.folder.Name = "GraveLights"
-	local ball, block = Enum.PartType.Ball, Enum.PartType.Block
+	local ball = Enum.PartType.Ball
 	kit.lamp = piece(kit.folder, ball, Vector3.one * 0.62, COLD, true)
 	kit.lampHalo = halo(kit.lamp, 5.5, COLD)
 	kit.light = Instance.new("PointLight")
@@ -69,7 +68,6 @@ local function build(holder)
 	kit.flame = piece(kit.folder, ball, Vector3.one * 0.26, WARM, true)
 	kit.flameHalo = halo(kit.flame, 1.5, WARM)
 	kit.eyes = { piece(kit.folder, ball, Vector3.one * 0.2, EYE, true), piece(kit.folder, ball, Vector3.one * 0.2, EYE, true) }
-	kit.tape = piece(kit.folder, block, Vector3.one * 0.1, rgb(236, 196, 74))
 	kit.folder.Parent = holder
 	return kit
 end
@@ -96,7 +94,7 @@ local function set(part, pos, alpha)
 	part.Transparency = 1 - alpha
 end
 
--- lit — огонь в фонаре, candle — свеча, eyes — глаза: 0..1; tape — натянута ли лента
+-- lit — огонь в фонаре, candle — свеча, eyes — глаза: 0..1
 local function glow(kit, frame, srv, floor, o)
 	local lamp = frame("Lamp") * LAMP
 	local under = lamp.Y < floor
@@ -112,12 +110,6 @@ local function glow(kit, frame, srv, floor, o)
 		local p = frame("Head") * EYES[i]
 		set(eye, p, p.Y > floor and o.eyes or 0)
 	end
-	if o.tape then
-		local a, b = frame("HandR") * FISTS.HandR, frame("HandL") * FISTS.HandL
-		kit.tape.Size = Vector3.new(0.05, 0.26, math.max(0.1, (a - b).Magnitude))
-		kit.tape.CFrame = CFrame.lookAt((a + b) / 2, b)
-	end
-	kit.tape.Transparency = o.tape and 0 or 1
 end
 
 ------------------------------------------------------------------
@@ -160,18 +152,19 @@ local function sound(name, p, pitch, volume)
 end
 
 ------------------------------------------------------------------
--- Выход: бредёт из темноты за воротами, потом сценка клипа GraveMeasure
+-- Выход: стоит в темноте за воротами, медленно идёт, потом сценка клипа GraveSpit
 ------------------------------------------------------------------
-local LAMP_ON = { 53.5, 50 } -- фонарь разгорается в глубине хода: сколько стадов осталось до места
-local CANDLE = 2.22
-local SHAKE, PLANT, TAPE = { 0.16, 0.65 }, 1.02, { 2.58, 3.94 }
+local LAMP_ON = { 0.016, 0.2 } -- доли выхода: свет фонаря прибывает, пока расходятся створки
+local SPIT, PLANT = 1.83, 3.4
+local MOUTH = Vector3.new(0, 8.3, -1.38) -- у кости Jaw
+local WET = { rgb(214, 228, 218), rgb(186, 206, 200) }
 
 local function ease(a, b, t)
 	local k = math.clamp((t - a) / (b - a), 0, 1)
 	return k * k * (3 - 2 * k)
 end
 
-local function stage(st, srv)
+local function stage(st, srv, frame)
 	local at, t, away = st.ground, st.shownAt, st.away or 0
 	if srv >= (st.mistAt or 0) then -- туман стелется по песку
 		st.mistAt = srv + 0.35
@@ -179,22 +172,26 @@ local function stage(st, srv)
 		Fx.puffs({ at = at * Vector3.new(math.cos(a) * r, 0.7, math.sin(a) * r), color = rgb(120, 140, 170), count = 1, size = 7, speed = 1.5, alpha = 0.22, life = 1.6, rise = 0.2 })
 	end
 	if away > 0 then
-		return 1 - ease(LAMP_ON[2], LAMP_ON[1], away), 0, false
-	elseif st.shown ~= "GraveMeasure" then
-		return 1, 1, false
+		return ease(LAMP_ON[1], LAMP_ON[2], st.a or 1)
+	elseif st.shown ~= "GraveSpit" then
+		return 1
 	end
 	local before = st.stageAt or 0
 	st.stageAt = t
-	if t >= SHAKE[1] and t < SHAKE[2] and srv >= (st.puffAt or 0) then -- отряхивает плащ
-		st.puffAt = srv + 0.09
-		local p = at * Vector3.new(Fx.rand(-1.4, 1.4), Fx.rand(3.5, 7.5), Fx.rand(-0.4, 0.8))
-		Fx.puffs({ at = p, color = DIRT, count = 3, size = 1.6, speed = 5, alpha = 0.55 })
-		Fx.chunks({ center = p, floor = at.Y, count = 2, size = 0.25, speed = 6, up = 2, colors = SOIL })
+	if before < SPIT and t >= SPIT then -- плевок: летит вбок и вниз, мимо камеры
+		local from = frame("Jaw") * MOUTH
+		local dir = at:VectorToWorldSpace(Vector3.new(-0.6, 0, -0.8))
+		for i = 0, 2 do
+			Fx.after(i * 0.03, function()
+				Fx.chunks({ center = from, floor = at.Y, count = 3, r = 0.12, size = 0.19 - i * 0.04, speed = 8 - i, up = 1, dir = dir, colors = WET })
+			end)
+		end
+		Fx.puffs({ at = from + dir * 0.4, color = WET[1], count = 2, size = 0.5, speed = 3, alpha = 0.5, life = 0.25 })
 	end
 	if before < PLANT and t >= PLANT then
 		dig(at * Vector3.new(2.05, 0, -2.35), 8, 0.9)
 	end
-	return 1, ease(CANDLE, CANDLE + 0.15, t), t >= TAPE[1] and t < TAPE[2]
+	return 1
 end
 
 ------------------------------------------------------------------
@@ -217,8 +214,8 @@ function GravediggerFx.also(st, srv)
 	end
 	local frame = frames(st, at)
 	if not model then
-		local lit, candle, tape = stage(st, srv)
-		glow(st.kit, frame, srv, at.Y, { lit = lit, candle = candle, eyes = lit, tape = tape })
+		local lit = stage(st, srv, frame)
+		glow(st.kit, frame, srv, at.Y, { lit = lit, candle = lit, eyes = lit })
 		return
 	end
 

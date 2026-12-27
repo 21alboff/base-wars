@@ -5046,7 +5046,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 					boards[cell:GetAttribute("Hall")] = cell.Board.Sign.Text.Text
 				end
 			end
-			check("доска: четвёртая арка открыта, пятая закрыта", string.find(boards[4], "платформу") ~= nil and string.find(boards[5], "победите в арке IV") ~= nil)
+			check("доска: четвёртая арка открыта, пятая закрыта", string.find(boards[4], "Босс бьёт вас в 3,4 раза больнее", 1, true) ~= nil and string.find(boards[5], "победите в арке IV") ~= nil)
 			check("свет подземелья", require("LightDirector").current() == "Hypogeum")
 			local w = pg.TrialUI.Platform
 			check("закрытая арка: окно объясняет, кнопок нет", w.Visible and not w.Start.Visible and string.find(w.Wait.Text, "арки IV") ~= nil)
@@ -5179,6 +5179,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 				m.Parent = nil
 			end
 		end
+		local heard = false
 		local lost, socket, stump = nil, nil, nil -- «b»: одна кость босса с клипами приезжает только к 11-й секунде
 		if short == "b" then
 			lost = beasts()[1]:FindFirstChild("HD"):FindFirstChildWhichIsA("Bone", true)
@@ -5190,6 +5191,18 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 				stump = workspace.TrialBossFX:FindFirstChild("BossPuppet")
 				check("без одной кости босс всё равно на выходе", stump ~= nil)
 				lost.Parent, lost = socket, nil
+			end
+			if not heard and clock - started >= 2 and short ~= "n" and short ~= "k" and short ~= "p" and short ~= "o" then
+				heard = true -- отзыв ilias 27.12: с первой секунды показа музыка босса, а не лобби
+				local entry, T = require("SoundBank").Music[Bosses.Own[hall].music], Bosses.timing(last("State").run.intro.full, hall)
+				local audio = game:GetService("SoundService").GameAudio
+				local theme = audio:FindFirstChild("Music_" .. Bosses.Own[hall].music)
+				local gate = T.music and T.walk[1] or T.length - entry.fight
+				local want = gate > 0 and entry.loop.Max - gate or entry.from - gate
+				check(string.format("музыка босса идёт с начала показа: %.2f, надо %.2f", theme.TimePosition, want), theme.TimePosition > want - 0.3 and theme.TimePosition < want + 1) -- опоздавший клиент вступает позже по часам
+				for _, s in ipairs(audio:GetChildren()) do
+					check("вместе с темой босса не играет " .. s.Name, string.sub(s.Name, 1, 6) ~= "Music_" or s == theme or not s.IsPlaying)
+				end
 			end
 			if short == "n" or short == "k" then
 				local own = Bosses.timing(true, hall)
@@ -5758,9 +5771,8 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 				check(name .. "есть своя музыка с кругом для боя", theme and theme.id > 0 and theme.loop)
 				check(name .. "музыка боя вступает ровно в конце показа", math.abs(theme.fight - (T.length - T.walk[1])) < 0.01)
 				check(name .. "круг — после начала боя и не короче 20 секунд", theme.loop.Min > theme.from + theme.fight and theme.loop.Max > theme.loop.Min + 20)
-				-- могильщик играет уже по дороге от ворот (BossActs, entry): у места ему хватает двух с половиной
 				check(name .. "и сценка, и крупный план дольше трёх секунд", T.walk[2] == T.act[1]
-					and T.title >= (level == 2 and 2.5 or 3) and T.act[1] + T.title < T.act[2] - 3)
+					and T.title >= 3 and T.act[1] + T.title < T.act[2] - 3)
 				check(name .. "рёв после сценки и до конца показа", T.act[2] < T.roar[1] and T.roar[2] <= T.length + 0.001)
 				for _, at in ipairs(T.steps) do
 					check(name .. "удары ногой между сценкой и рёвом", at - 0.4 >= T.act[2] - 0.2 and at < T.roar[1] + 0.1)
@@ -10419,7 +10431,8 @@ if SCENARIO == "ui" then
 			for _, l in ipairs(kids[1] and kids[1]:GetChildren() or {}) do
 				said ..= l.ClassName == "TextLabel" and l.Text .. "|" or ""
 			end
-			if #kids ~= 1 or not string.find(said, "9 УРОВЕНЬ", 1, true) or not string.find(said, "Решение: Последний рубеж", 1, true) or string.find(said, "%", 1, true) then
+			if #kids ~= 1 or not string.find(said, Fit.compact(pg.GameFX) and "Армия: 9 уровень · Последний рубеж" or "9 УРОВЕНЬ", 1, true)
+				or not string.find(said, Fit.compact(pg.GameFX) and "Последний рубеж" or "Решение: Последний рубеж", 1, true) or string.find(said, "%", 1, true) then
 				bad("два уровня армии подряд: надписей " .. #kids .. ", " .. said)
 			end
 			for _, old in ipairs(kids) do
@@ -10514,6 +10527,33 @@ if SCENARIO == "ui" then
 			matchState()
 		end
 
+		-- Метки трёх лагерей своей стороны. Возвращает set (set(1, false) — волков победили) и уборку
+		local function campMarkers()
+			local creeps = workspace:FindFirstChild("Creeps")
+			if creeps then
+				creeps.Name = "CreepsOld"
+			end
+			local folder, bills = Instance.new("Folder"), {}
+			folder.Name, folder.Parent = "Creeps", workspace
+			for level = 1, 3 do
+				local marker = Instance.new("Part")
+				marker.Name, marker.Position = "CampMarker", Vector3.new(0, 3, 900)
+				marker:SetAttribute("CampSide", 1)
+				marker:SetAttribute("CampLevel", level)
+				marker.Parent = folder
+				bills[level] = Instance.new("BillboardGui")
+				bills[level].Enabled, bills[level].Parent = true, marker
+			end
+			return function(level, alive)
+				bills[level].Enabled = alive
+			end, function()
+				folder:Destroy()
+				if creeps then
+					creeps.Name = "Creeps"
+				end
+			end
+		end
+
 		-- Весь урок по шагам настоящим обработчиком кадра: на каждом шаге свой текст, а стрелка стоит над своей целью
 		do
 			local rs, prompts = game:GetService("RunService"), game:GetService("ProximityPromptService")
@@ -10572,32 +10612,6 @@ if SCENARIO == "ui" then
 					end
 				elseif at == false and pointer.Enabled then
 					bad("урок, шаг " .. id .. ": лишняя стрелка")
-				end
-			end
-			-- метки лагерей 1 и 2; set(1, false) — волков победили. Возвращает set и уборку
-			local function camps12()
-				local creeps = workspace:FindFirstChild("Creeps")
-				if creeps then
-					creeps.Name = "CreepsOld"
-				end
-				local folder, bills = Instance.new("Folder"), {}
-				folder.Name, folder.Parent = "Creeps", workspace
-				for level = 1, 3 do
-					local marker = Instance.new("Part")
-					marker.Name, marker.Position = "CampMarker", Vector3.new(0, 3, 900)
-					marker:SetAttribute("CampSide", 1)
-					marker:SetAttribute("CampLevel", level)
-					marker.Parent = folder
-					bills[level] = Instance.new("BillboardGui")
-					bills[level].Enabled, bills[level].Parent = true, marker
-				end
-				return function(level, alive)
-					bills[level].Enabled = alive
-				end, function()
-					folder:Destroy()
-					if creeps then
-						creeps.Name = "Creeps"
-					end
 				end
 			end
 			local function atCannon(where)
@@ -10675,7 +10689,7 @@ if SCENARIO == "ui" then
 				golem:SetAttribute("CampKind", "golem")
 				golem.Parent = folder
 				hrp.Position = Vector3.new(cx + 40, 3, cz)
-				pass(1)
+				pass(3) -- в подсказке голема две фразы: за три секунды не прочесть
 				if text.Text ~= T.CAMP_HINTS.golem then
 					bad("подсказка лагеря не сменилась у голема")
 				end
@@ -10702,7 +10716,7 @@ if SCENARIO == "ui" then
 				end
 			end
 			do -- волков победили без новичка: к кабанам, победили и их — к пушке; золота башни хватает — к казне
-				local set, clean = camps12()
+				local set, clean = campMarkers()
 				set(1, false)
 				step("fight", "camp2")
 				set(2, false)
@@ -10760,7 +10774,7 @@ if SCENARIO == "ui" then
 			localPlayer:SetAttribute("CD_Q", 1)
 			step("grow", "camp2")
 			do -- оба лагеря побеждены: не на пустую поляну, а к пушке; звери вернулись — ведём снова
-				local set, clean = camps12()
+				local set, clean = campMarkers()
 				set(1, false)
 				set(2, false)
 				step("regrow")
@@ -10825,8 +10839,12 @@ if SCENARIO == "ui" then
 			step("defense")
 			pressPrompt("Cannon") -- сервер отказал: место занял напарник
 			step("defense")
-			localPlayer:SetAttribute("Gunner", 1)
-			localPlayer:SetAttribute("Gunner", nil)
+			if touch then
+				localPlayer:SetAttribute("Gunner", 1)
+				localPlayer:SetAttribute("Gunner", nil)
+			else
+				localPlayer:SetAttribute("Fortified", (localPlayer:GetAttribute("Fortified") or 0) + 1)
+			end
 			say("pause")
 			step("pause", false)
 			say("battle")
@@ -10834,7 +10852,7 @@ if SCENARIO == "ui" then
 			step("skillF", false)
 			localPlayer:SetAttribute("CD_W", 1)
 			do -- герою третьего уровня: к живому голему, через 25 секунд к пушке; бьётся с ним — не отзываем
-				local set, clean = camps12()
+				local set, clean = campMarkers()
 				set(1, false)
 				set(2, false)
 				localPlayer:SetAttribute("HeroLevel", 3)
@@ -11162,9 +11180,42 @@ if SCENARIO == "ui" then
 			pass(1)
 			says("зверей в лесу", "camp1")
 			pass(40)
+			if shown(banner) then
+				bad("первый бой: ход только начался, а в лес не ждут")
+			end
+			pass(6)
 			says("Помогите армии")
 			if not pointer.Enabled then
 				bad("первый бой: в лес не пошёл, а стрелки к пушке нет")
+			end
+			do -- волков и кабанов победили, с новым ходом они вернулись: снова в лес, и только потом к пушке
+				local set, clean = campMarkers()
+				begin(0, 904)
+				set(3, false)
+				pass(47)
+				says("зверей в лесу", "camp1")
+				set(1, false)
+				set(2, false)
+				pass(60)
+				local function turn2(name)
+					State:__fire({ phase = name, matchId = 904, vsBot = false, gave = 0, votes = 0, turn = 2, side = 1, timeLeft = 30, wave = 1, waves = 4,
+						myHp = 1000, myMaxHp = 1000, enemyHp = 1000, enemyMaxHp = 1000, message = "",
+						myTowers = { 1, 1, 1 }, enemyTowers = { 1, 1, 1 }, army = { level = 1, power = 1, treasury = 0, nextPrice = 200 } })
+				end
+				turn2("pause")
+				pass(10)
+				set(1, true)
+				set(2, true)
+				turn2("battle")
+				pass(6)
+				says("зверей в лесу", "camp1")
+				pass(20)
+				if shown(banner) then
+					bad("звери вернулись: к пушке зовут, не дав дойти до леса")
+				end
+				pass(26)
+				says("Помогите армии")
+				clean()
 			end
 			begin(3)
 			pass(60)

@@ -40,7 +40,7 @@ function Puppet.step(st, style, info, onStep)
 			onStep(s[2], s[3], s[4])
 		end)
 	end
-	st.shown, st.shownAt = name, t
+	st.shown, st.shownAt, st.a = name, t, info.a
 	st.actor:play(1, name, t, fade)
 	if info.role and info.role.faces and info.a >= 1 and name ~= style.roar then -- лицо сценки: role.faces, как role.clips
 		st.actor:play(2, Puppet.scene(info.role.faces, info.t))

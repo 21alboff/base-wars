@@ -85,6 +85,7 @@ function LevelOrb.new(gui, Theme)
 	function M.size(d)
 		orb.Size = UDim2.fromOffset(d, d)
 		number.TextSize = math.floor(d * 0.46)
+		badge.Position = UDim2.new(0.5, 0, 1, d < 60 and -1 or -7) -- на маленьком круге метка ниже, чтобы не лечь на цифру
 		arc.size(d, math.max(3, math.floor(d * 0.04 + 0.5)))
 	end
 
