@@ -133,6 +133,8 @@ end
 local TAN = math.tan(math.rad(Map.CELL_STEP / 2))
 
 local function buildCell(parent, at, hall)
+	local STEP = Map.cellStep(hall)
+	local TAN, k = math.tan(math.rad(STEP / 2)), hall == 1 and 1 or Map.SQUEEZE
 	local function polar(r, y, x)
 		return at * Map.at(hall, r) * CFrame.new(x or 0, y or 0, 0)
 	end
@@ -140,8 +142,8 @@ local function buildCell(parent, at, hall)
 	model.Name = "Cell"
 	model:SetAttribute("Hall", hall)
 	model.Parent = parent
-	-- передняя стена с аркой 12 × 12,2: выше начинается свод галереи
-	local W, H, OPEN = 12, 6.2, 12.2
+	-- передняя стена с аркой 12 × 12,2 (в галерее чуть уже): выше начинается свод галереи
+	local W, H, OPEN = 12 * k, 6.2, 12.2
 	local width = 2 * Map.RING_IN * TAN + 0.6
 	local side = (width - W) / 2
 	for _, s in ipairs({ -1, 1 }) do
@@ -158,7 +160,7 @@ local function buildCell(parent, at, hall)
 	Build.torch(model, polar(Map.RING_IN, 6.6, hall == 1 and -8.75 or -11.4) * CFrame.new(0, 0, -1), hall % 2 == 1 and "keep" or true)
 	for _, s in ipairs(hall == 1 and { -1, 1 } or {}) do -- у арок галереи боковые стены общие, эта комната стоит отдельно
 		part(model, "Wall", v3(2, TOP, Map.RING_IN - Map.CELL_BACK + 1),
-			polar((Map.RING_IN + Map.CELL_BACK) / 2, TOP / 2, s * ((Map.RING_IN + Map.CELL_BACK) / 2 * TAN + 0.5)) * CFrame.Angles(0, -s * math.rad(Map.CELL_STEP / 2), 0), C.stone, M.Cobblestone)
+			polar((Map.RING_IN + Map.CELL_BACK) / 2, TOP / 2, s * ((Map.RING_IN + Map.CELL_BACK) / 2 * TAN + 0.5)) * CFrame.Angles(0, -s * math.rad(STEP / 2), 0), C.stone, M.Cobblestone)
 	end
 	-- задняя стена
 	part(model, "Wall", v3(2 * Map.CELL_BACK * TAN + 1, TOP, 2), polar(Map.CELL_BACK - 1, TOP / 2), C.dark, M.Cobblestone)
@@ -174,20 +176,20 @@ local function buildCell(parent, at, hall)
 	-- платформа на цепях, над ней люк, из него дневной свет арены
 	local P = Map.PAD
 	-- вровень с полом и без столкновений: герой с низкими ногами упирается даже в ступеньку 0,5
-	local pad = trim(model, "Pad", v3(P, 0.5, P), at * Map.pad(hall) * CFrame.new(0, -0.13, 0), C.wood, M.WoodPlanks)
+	local pad = trim(model, "Pad", v3(P * k, 0.5, P), at * Map.pad(hall) * CFrame.new(0, -0.13, 0), C.wood, M.WoodPlanks)
 	pad:SetAttribute("Hall", hall)
-	trim(model, "PadGlow", v3(P + 1, 0.24, P + 1), at * Map.pad(hall) * CFrame.new(0, -0.035, 0), C.gold, M.Neon)
+	trim(model, "PadGlow", v3((P + 1) * k, 0.24, P + 1), at * Map.pad(hall) * CFrame.new(0, -0.035, 0), C.gold, M.Neon)
 	for _, x in ipairs({ -1, 1 }) do
-		trim(model, "PadIron", v3(0.7, 0.2, P), at * Map.pad(hall) * CFrame.new(x * 3.2, 0.06, 0), C.iron, M.Metal)
+		trim(model, "PadIron", v3(0.7, 0.2, P), at * Map.pad(hall) * CFrame.new(x * 3.2 * k, 0.06, 0), C.iron, M.Metal)
 		for _, z in ipairs({ -1, 1 }) do
-			round(model, "Chain", 0.35, TOP, at * Map.pad(hall) * CFrame.new(x * (P / 2 - 0.4), TOP / 2, z * (P / 2 - 0.4)), C.iron, M.Metal)
+			round(model, "Chain", 0.35, TOP, at * Map.pad(hall) * CFrame.new(x * (P / 2 - 0.4) * k, TOP / 2, z * (P / 2 - 0.4)), C.iron, M.Metal)
 		end
 	end
 	local hatch = trim(model, "Hatch", v3(P, 0.3, P), at * Map.pad(hall) * CFrame.new(0, TOP - 0.1, 0), rgb(255, 226, 170), M.Neon)
 	Build.light(hatch, rgb(255, 214, 150), 22, 1.4)
 	-- факелы в комнате: на боковых стенах, наклонённых к середине
 	for _, s in ipairs({ -1, 1 }) do
-		local wall = polar(74, 7.5, s * (74 * TAN - 1)) * CFrame.Angles(0, s * (math.pi / 2 - math.rad(Map.CELL_STEP / 2)), 0)
+		local wall = polar(74, 7.5, s * (74 * TAN - 1)) * CFrame.Angles(0, s * (math.pi / 2 - math.rad(STEP / 2)), 0)
 		Build.torch(model, wall, s == 1 and "keep" or nil)
 	end
 	return pad
@@ -259,7 +261,7 @@ function Hypogeum.build(origin, parent)
 	local near, open = gap.z + gap.half, gap.z - gap.half
 	wall("Wall", v3(-w, 0, z0 - 1), v3(w, 0, z0 - 1))
 	local corner = Map.RING_IN / math.cos(math.rad(Map.CELL_STEP / 2)) * math.sin(math.rad(45))
-	local first = Map.RING_IN * TAN -- посреди северной стены арка первого уровня, её стену ставит buildCell
+	local first = Map.RING_IN * math.tan(math.rad(Map.cellStep(1) / 2)) -- посреди северной стены арка первого уровня, её стену ставит buildCell
 	for _, s in ipairs({ -1, 1 }) do
 		wall("Wall", v3(s * first, 0, z1 + 1), v3(s * corner, 0, z1 + 1))
 	end

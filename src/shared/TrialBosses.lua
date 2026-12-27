@@ -61,11 +61,11 @@ TrialBosses.Own[6].gate = { 5.0, 6.15 } -- носилки длинные: ств
 TrialBosses.Own[6].throne = true
 score(7, "BossRobot", 120, 8, 16, 24, {}, 26, 28) -- заводная ярмарка: шарманка, туба и лязг железа
 score(8, "BossMaze", 120, 6, 16, 24, {}, 26, 28) -- минотавр: греческий танец
-score(9, "BossCity", 90, 11, 17, 22, {}, 24, 28) -- ходячий город: марш шагов, часы на башне, орган
-score(10, "BossBoars", 150, 8, 20, 32, {}, 34, 36) -- балканская медь
-score(11, "BossCouncil", 132, 6, 18, 27, {}, 30, 33) -- вальс «семьи»
-score(12, "BossFunk", 112, 6, 14, 24, { 25 }, 26, 28) -- фанк
-score(13, "BossKing", 108, 6, 14, 22, { 23, 24.5 }, 26, 28) -- коронация: клавесин, фанфары и джаз
+score(10, "BossCity", 90, 11, 17, 22, {}, 24, 28) -- ходячий город: марш шагов, часы на башне, орган
+score(11, "BossBoars", 150, 8, 20, 32, {}, 34, 36) -- балканская медь
+score(12, "BossCouncil", 132, 6, 18, 27, {}, 30, 33) -- вальс «семьи»
+score(13, "BossFunk", 112, 6, 14, 24, { 25 }, 26, 28) -- фанк
+score(14, "BossKing", 108, 6, 14, 22, { 23, 24.5 }, 26, 28) -- коронация: клавесин, фанфары и джаз
 for _, own in pairs(TrialBosses.Own) do
 	for name, v in pairs(TrialBosses.Full) do
 		if own[name] == nil then
@@ -90,6 +90,7 @@ TrialBosses.Titles = {
 	"Щёголь со старого моста",
 	"Четыре руки и ни одной доброй",
 	"Хозяин лабиринта",
+	"Когда-то он клялся свету",
 	"Под его куполом живёт целый город",
 	"Два тарана вместо одного",
 	"Вожаки, которые не делят добычу",
@@ -107,6 +108,7 @@ TrialBosses.English = {
 	{ "Steve", "Dandy of the old bridge" },
 	{ "Steam Bruiser", "Four arms, none of them kind" },
 	{ "Minotaur", "Master of the Labyrinth" },
+	{ "Dark Paladin", "Once he swore an oath to the light" },
 	{ "Walking City", "A whole town lives under its dome" },
 	{ "Two Tuskers", "Two rams instead of one" },
 	{ "Wolf Council", "Leaders who never share the kill" },
@@ -116,7 +118,7 @@ TrialBosses.English = {
 
 -- С этими боссами камера в бою выше на столько стадов: голова высокого босса вплотную пряталась под полосой здоровья
 -- Без подъёма спина героя закрывает волка целиком: игрок не видел ни замаха, ни укуса
-TrialBosses.CameraLift = { 2, 2.5, 2, 2, 2, 2.5, 2.5, 3, 3, 2, 2, 2, 3 }
+TrialBosses.CameraLift = { 2, 2.5, 2, 2, 2, 2.5, 2.5, 3, 2.5, 3, 2, 2, 2, 3 }
 
 -- Голос: имя звука в SoundBank и высота
 TrialBosses.Voice = {

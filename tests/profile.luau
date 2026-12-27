@@ -49,12 +49,19 @@ check(Schema.migrate({ version = 2, trials = { weapon = 3, weaponXp = 99999 } })
 local v3 = Schema.migrate({ version = 3, trials = { weapon = 1, weaponXp = 2500 } }).trials
 check(v3.weaponWork == 2500 and v3.weaponXp == 0, "урон в своём поле, старая сборка прочтёт ноль")
 local moved = Schema.migrate({ version = 4, trials = { reached = 9, best = { ["6"] = 60, ["7"] = 70, ["8"] = 80 } } }).trials
-check(moved.reached == 12 and moved.best["6"] == 60 and moved.best["10"] == 70 and moved.best["11"] == 80 and moved.best["7"] == nil and moved.best["8"] == nil,
-	"рекорды переехали вместе с боссами: VII–X стали X–XIII")
+check(moved.reached == 13 and moved.best["6"] == 60 and moved.best["11"] == 70 and moved.best["12"] == 80 and moved.best["7"] == nil and moved.best["8"] == nil,
+	"рекорды переехали вместе с боссами: прежние VII–X теперь XI–XIV")
 moved = Schema.migrate({ version = 4, trials = { reached = 10, best = { ["10"] = 99 } } }).trials
-check(moved.reached == 13 and moved.best["13"] == 99, "король остался последним")
+check(moved.reached == 14 and moved.best["14"] == 99, "король остался последним")
 moved = Schema.migrate({ version = 4, trials = { reached = 9, best = { [7] = 70, ["8"] = 80, [8] = 75 } } }).trials
-check(moved.best["10"] == 70 and moved.best["11"] == 75 and moved.best["7"] == nil and moved.best[7] == nil, "рекорд с числовым ключом едет вместе с боссом")
+check(moved.best["11"] == 70 and moved.best["12"] == 75 and moved.best["7"] == nil and moved.best[7] == nil, "рекорд с числовым ключом едет вместе с боссом")
+-- 6 -> 7: девятой аркой встал паладин тьмы
+moved = Schema.migrate({ version = 6, trials = { reached = 13, best = { ["8"] = 80, ["9"] = 90, ["12"] = 120, ["13"] = 130 } } }).trials
+check(moved.reached == 14 and moved.best["8"] == 80 and moved.best["9"] == nil and moved.best["10"] == 90 and moved.best["13"] == 120 and moved.best["14"] == 130, "рекорды города и дальше сдвинулись на арку")
+moved = Schema.migrate({ version = 6, trials = { reached = 9, best = { ["8"] = 80 } } }).trials
+check(moved.reached == 10 and Rules.canStart(moved, 10) and not Rules.canStart(moved, 9), "ходячий город остался открыт, паладин ещё не готов")
+moved = Schema.migrate({ version = 6, trials = { reached = 8, best = { ["7"] = 70 } } }).trials
+check(moved.reached == 8 and Rules.nextHall(8) == 10, "после минотавра пока сразу город")
 moved = Schema.migrate({ version = 5, trials = { reached = 5, best = { ["1"] = 10, ["2"] = 20, ["3"] = 30, ["4"] = 40 } } }).trials
 check(moved.reached == 5 and moved.best["1"] == 10 and moved.best["2"] == nil and moved.best["3"] == 20 and moved.best["4"] == 40,
 	"рекорд пары волков переехал в арку III, у могильщика рекорда ещё нет")

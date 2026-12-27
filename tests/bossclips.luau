@@ -696,7 +696,7 @@ do
 
 	-- выход: темно, окна загораются от шагов, маяк и удар возвращают свет; к бою он в стойке
 	local Puppet, Bosses, Acts = require("BossPuppet"), require("Bosses"), require("BossActs")
-	local T, act = Bosses.Own[9], Acts.Looks.city
+	local T, act = Bosses.Own[10], Acts.Looks.city
 	local bones = {}
 	for name in pairs(Clips.names("city")) do
 		bones[name] = { {}, CFrame.identity, CFrame.identity }

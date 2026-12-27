@@ -311,14 +311,16 @@ local function hallRoom(root, at)
 end
 
 -- Комната уровня: стены, решётка, пол с вырезом под платформу, цепи. cf — рамка Map.cell
-local function cell(root, cf)
-	put(root, "Cell_Room", cf)
-	put(root, "Cell_Bars", cf)
-	put(root, "Cell_Floor", cf * P(0, 0, FLOOR_AT))
-	put(root, "Cell_Pad", cf * P(0, Map.PAD_AT, -0.42)) -- вровень с полом, над ним только заклёпки и кольца
+-- k — во сколько раз сузить под шаг галереи
+local function cell(root, cf, k)
+	local narrow = v3(k, 1, 1)
+	put(root, "Cell_Room", cf, narrow)
+	put(root, "Cell_Bars", cf, narrow)
+	put(root, "Cell_Floor", cf * P(0, 0, FLOOR_AT), narrow)
+	put(root, "Cell_Pad", cf * P(0, Map.PAD_AT, -0.42), narrow) -- вровень с полом, над ним только заклёпки и кольца
 	for _, x in ipairs({ -5.5, 5.5 }) do
 		for _, y in ipairs({ 70, 81 }) do
-			put(root, "ChainLong", cf * P(x, y, 17.4))
+			put(root, "ChainLong", cf * P(x * k, y, 17.4))
 		end
 	end
 end
@@ -327,12 +329,13 @@ end
 local function segment(root, at, i)
 	local cf = at * CFrame.Angles(0, -math.rad(Map.slotAngle(i)), 0)
 	local joint = cf * CFrame.Angles(0, -math.rad(Map.CELL_STEP / 2), 0)
-	put(root, "Ring_Out", cf)
-	put(root, "Ring_Vault", cf)
-	put(root, "Ring_Floor", cf * P(0, 0, FLOOR_AT))
-	put(root, "Ring_Front", cf)
+	local narrow = v3(Map.SQUEEZE, 1, 1)
+	put(root, "Ring_Out", cf, narrow)
+	put(root, "Ring_Vault", cf, narrow)
+	put(root, "Ring_Floor", cf * P(0, 0, FLOOR_AT), narrow)
+	put(root, "Ring_Front", cf, narrow)
 	if i < Map.SLOTS then
-		put(root, "Ring_Rib", cf)
+		put(root, "Ring_Rib", cf * CFrame.Angles(0, math.rad((Map.MESH_STEP - Map.CELL_STEP) / 2), 0)) -- в модели ребро стоит на стыке через MESH_STEP / 2
 		torch(root, joint * P(0, 98.9, 6.6, 180), i % 2 == 0 and { 24, 1.7 })
 	end
 	torch(root, cf * P(-11.4, 84.05, 6.4), { 24, 1.8, i % 3 == 1 })
@@ -504,7 +507,7 @@ function ArenaHD.hall(hub)
 		segment(root, at, i)
 	end
 	for hall = 1, Map.CELLS do
-		cell(root, at * Map.cell(hall))
+		cell(root, at * Map.cell(hall), hall == 1 and 1 or Map.SQUEEZE)
 	end
 	for _, s in ipairs({ -1, 1 }) do -- первая арка освещена ярче всех: к ней идёт новичок
 		torch(root, at * Map.cell(1) * P(s * 8.75, 84.85, 6.8), { 26, 2.6, s > 0 })

@@ -4898,7 +4898,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			lights += 1
 		end
 	end
-	check("в подземелье не больше 1100 деталей (" .. nParts .. ")", nParts <= 1100) -- было 1000, когда арок было десять
+	check("в подземелье не больше 1200 деталей (" .. nParts .. ")", nParts <= 1200) -- было 1000, когда арок было десять
 	check("спящие боссы не больше 280 деталей (" .. nSleep .. ")", nSleep <= 280)
 	check("источников света не больше 60 (" .. lights .. ")", lights <= 60)
 	do -- спящие стоят во всех клетках, по одному на каждое существо
@@ -4932,7 +4932,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		for _, m in ipairs(c:GetChildren()) do
 			spots += m.Name == "Spot" and 1 or 0
 		end
-		check("мест бойцов 12, арок 13", spots == 12 and #Map.Spots == 12 and Map.CELLS == #Rules.Levels)
+		check("мест бойцов 12, арок 14", spots == 12 and #Map.Spots == 12 and Map.CELLS == #Rules.Levels)
 		check("первая арка прямо в главной комнате, остальные по порядку налево", (Map.at(1, Map.RING_IN).Position - Vector3.new(0, 0, Map.HALL.z1)).Magnitude < 0.01
 			and Map.pad(2).Position.X > 60 and Map.pad(Map.CELLS).Position.X < -60)
 		check("портал в лобби напротив лавки огра", Map.EXIT.Position.X > 55 and Map.SELLER.Position.X < -45 and math.abs(Map.EXIT.Position.Z - Map.SELLER.Position.Z) < 8
@@ -5220,7 +5220,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 				check("мест нет: строка не зовёт к своему манекену", string.find(g.Goal.Text.Text, "Манекены заняты") ~= nil)
 				tell({ weapon = 2, reached = 2, best = { 30 }, pad = { hall = 2, members = {} } })
 				check("на платформе подсказки молчат", not g.Goal.Visible and arrows() == 0)
-				tell({ weapon = 10, reached = 13, best = { 30, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 30 } })
+				tell({ weapon = 10, reached = 14, best = { 30, 1, 1, 1, 1, 1, 1, 1, false, 1, 1, 1, 1, 30 } })
 				check("всё пройдено: цели нет", not g.Goal.Visible and arrows() == 0)
 				tell({ weapon = 2, reached = 2, best = { 30 }, outdated = true })
 				check("профиль новее сервера: просим перезайти сразу, дорожки нет", g.Goal.Visible and string.find(g.Goal.Text.Text, "Зайдите в игру заново") ~= nil
@@ -5887,7 +5887,10 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 		check("бой начат: босс 1, таймер " .. Rules.Levels[1].time .. " с", run ~= nil and run.level == 1 and run.endsAt > 0)
 		do -- музыка, сценка и бой каждого босса сходятся по времени: доли — в TrialBosses.Own, дорожки — в SoundBank
 			local Bank = require("SoundBank")
-			for level = 1, #Rules.Levels do
+			for level, def in ipairs(Rules.Levels) do
+				if def.soon then -- босса ещё делают
+					continue
+				end
 				local T, name = Bosses.Own[level], "показ " .. level .. ": "
 				check(name .. "есть своё время", T ~= nil)
 				local theme = Bank.Music[T.music]
