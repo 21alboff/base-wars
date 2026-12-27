@@ -417,7 +417,14 @@ local function hasSlot(slot)
 end
 local slotShape -- места кнопок в ряду, ниже
 
+-- «Анигмус»: пока маг в облике, на кнопках Q, F и R способности сгустка
+local function formNow()
+	local untilT = player:GetAttribute("FormUntil")
+	return untilT and untilT > workspace:GetServerTimeNow() and HC.mage.R.B.form or nil
+end
+
 local function refreshSlots()
+	local form = formNow()
 	slotShape(iconMode)
 	local color = rgb(HC[className()].color)
 	for _, slot in ipairs(SLOTS) do
@@ -426,7 +433,13 @@ local function refreshSlots()
 		end
 		local ui = slotUi[slot]
 		local sk, r, v = slotInfo(slot)
-		if r <= 0 then
+		if form and form[slot] then
+			layoutSlotIcon(ui, pictureReady(ui.icon, skillIcon("mage", "form", slot)), true)
+			writeName(ui, form[slot].name)
+			ui.name.TextColor3 = Color3.new(1, 1, 1)
+			ui.rank.Text = ""
+			ui.stroke.Color = Color3.fromRGB(235, 130, 255)
+		elseif r <= 0 then
 			local locked = Theme.setPicture(ui.icon, "lock")
 			layoutSlotIcon(ui, locked, false)
 			ui.name.Text = locked and (iconMode and "с " .. HC.unlock[slot] .. " ур." or "с " .. HC.unlock[slot] .. " уровня")
@@ -452,6 +465,9 @@ local function refreshSlots()
 		ui.rank.Visible = ui.rank.Text ~= ""
 		local cost = sk and slot ~= "E" and Levels.costText(className(), slot) or nil
 		-- номер способности виден по клавише в углу, под картинкой важнее цена
+		if form and form[slot] then
+			cost = nil
+		end
 		ui.sub.Text = cost or SLOT_TITLE[slot]
 		ui.sub.Visible = not iconMode and sk ~= nil -- пока не выбрана, под картинкой и так «выберите вариант»
 	end
@@ -463,8 +479,18 @@ end
 -- Перезарядка: сервер пишет в CD_<слот> момент, когда навык снова готов (серверное время)
 RunService.RenderStepped:Connect(function()
 	local now = workspace:GetServerTimeNow()
+	local form = formNow()
 	for _, slot in ipairs(SLOTS) do
 		local ui = slotUi[slot]
+		if form and form[slot] then
+			local ready = player:GetAttribute("CD_Form" .. slot)
+			if ready and ready > now then
+				ui.dial.wait(ready, now, form[slot].cooldown)
+			else
+				ui.dial.set(0)
+			end
+			continue
+		end
 		local readyAt = player:GetAttribute("CD_" .. slot)
 		local left = readyAt and readyAt - now or 0
 		local stock = player:GetAttribute("Stock_" .. slot)
@@ -1597,7 +1623,7 @@ local function refreshAll()
 	refreshClass()
 end
 
-for _, attr in ipairs({ "LobbyPanel", "XP", "HeroLevel", "HeroClass", "MatchSide", "ArenaWait", "Skill_Q", "Skill_W", "Skill_E", "Skill_R", "Cards", "Upgrades", "Stock_Q", "Stock_W", "ClassOpen", "LessonSkill" }) do
+for _, attr in ipairs({ "LobbyPanel", "XP", "HeroLevel", "HeroClass", "MatchSide", "ArenaWait", "Skill_Q", "Skill_W", "Skill_E", "Skill_R", "Cards", "Upgrades", "Stock_Q", "Stock_W", "ClassOpen", "LessonSkill", "FormUntil" }) do
 	player:GetAttributeChangedSignal(attr):Connect(refreshAll)
 end
 -- сервер ответил на выбор: можно брать следующее

@@ -420,8 +420,8 @@ local strikes = {}
 local function startStrike(a, index, late)
 	local class = classOf(a) or "mage"
 	local base = Poses.strikeOf(class, index)
-	if not base or a.down or a.travel then
-		return
+	if not base or a.down or a.travel or a.character:GetAttribute("FormHidden") then
+		return -- «Анигмус»: тела нет, вместо взмаха луч (FormShow)
 	end
 	if a.skill and not a.skill.strike and os.clock() - a.start < Poses.settle(a.skill) then
 		return
@@ -847,7 +847,7 @@ local function onSkillPart(obj)
 	end
 	local a = heroAt(obj:GetAttribute("FxOwner"))
 	local size, cf, pos = obj.Size, obj.CFrame, obj.Position
-	local c = { center = Fx.ground(pos), r = size.Y / 2, dur = obj:GetAttribute("FxTime") or 1, from = obj:GetAttribute("FxFrom") }
+	local c = { center = Fx.ground(pos), r = size.Y / 2, dur = obj:GetAttribute("FxTime") or 1, from = obj:GetAttribute("FxFrom"), power = obj:GetAttribute("FxPower") }
 	if obj.Name == "BoneWall" then
 		local half = cf.RightVector * (size.X / 2)
 		c.from, c.to = Fx.ground(pos - half), Fx.ground(pos + half)

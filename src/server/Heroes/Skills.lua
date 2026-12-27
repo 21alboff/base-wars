@@ -13,6 +13,8 @@
 --   MarkUntil       — до какого времени сервера держится Чёрная метка
 --   HasteUntil      — до какого времени сервера герой бежит быстрее (карточка «Охота»)
 --   ClonesUntil     — до какого времени сервера рядом бегут копии мага (рисует клиент, CloneShow)
+--   FormUntil       — до какого времени сервера герой в облике «Анигмус» (рисует клиент, FormShow), FormEnergy — запас 0..1
+--   BeamUntil, DrainUntil — до какого времени сервера бьёт луч и тянутся нити облика; CD_FormQ/W — его перезарядки
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -728,11 +730,156 @@ Cast.mage = {
 		return true
 	end,
 	R = function(player, sk, rank, v, root, aim)
+		if v == "B" then
+			return Cast.mage.form(player, sk, root)
+		end
 		stOf(player).clones = { sk = sk, untilT = now() + sk.duration }
 		player:SetAttribute("ClonesUntil", workspace:GetServerTimeNow() + sk.duration)
 		return true
 	end,
+	form = function(player, sk, root)
+		local ends = workspace:GetServerTimeNow() + sk.duration
+		stOf(player).form = { sk = sk, start = now(), untilT = now() + sk.duration, energy = 0, cd = {} }
+		player:SetAttribute("FormEnergy", 0)
+		player:SetAttribute("FormUntil", ends)
+		player:SetAttribute("HasteMult", sk.speed)
+		player:SetAttribute("HasteUntil", ends)
+		deps.stopPush(player)
+		return true
+	end,
 }
+
+------------------------------------------------------------------
+-- Анигмус: облик мага со своими способностями. Урон считается от удара посоха, поэтому растёт с уровнем героя.
+------------------------------------------------------------------
+local function charge(player, form, amount)
+	form.energy = math.min(1, form.energy + amount)
+	player:SetAttribute("FormEnergy", form.energy)
+end
+
+local function endForm(player)
+	local s = stOf(player)
+	s.form = nil
+	for _, name in ipairs({ "FormUntil", "FormEnergy", "BeamUntil", "DrainUntil", "CD_FormQ", "CD_FormW", "HasteUntil", "HasteMult" }) do
+		player:SetAttribute(name, nil)
+	end
+end
+
+function Skills.inForm(player)
+	local s = state[player]
+	return s ~= nil and s.form ~= nil
+end
+
+-- Удар в облике — луч сквозь всех на прямой. true — удар забрал облик, посох не бьёт
+function Skills.beam(player, root, look)
+	local form = stOf(player).form
+	if not form then
+		return false
+	end
+	if form.burstAt then
+		return true -- герой уже сжимается перед взрывом
+	end
+	local beam = form.sk.form.beam
+	player:SetAttribute("BeamUntil", workspace:GetServerTimeNow() + Config.Hero.light.time + 0.2)
+	for _, model in ipairs(inLine(player, root.Position, look, beam.length, beam.width)) do
+		if hitCreep(player, model, beam.hits, root.Position) > 0 then
+			charge(player, form, beam.energy)
+		end
+	end
+	return true
+end
+
+-- Сжатие: всех рядом рывком тянет к герою, через delay он взрывается (formTick)
+local function collapse(player, form, root)
+	local R = form.sk.form.R
+	form.burstAt = now() + R.delay
+	form.drain = nil
+	player:SetAttribute("BeamUntil", nil)
+	player:SetAttribute("DrainUntil", nil)
+	tagFx(ringFx(root.Position, R.radius, classColor(player), R.delay), "mage.R.B.pull", player, { FxTime = R.delay })
+	local ignore, side = player.Character, player:GetAttribute("MatchSide")
+	for _, model in ipairs(near(player, root.Position, R.radius)) do
+		local at = getT(model).root.Position
+		local d = flat(root.Position - at)
+		if d.Magnitude > 2 and Sight.clear(root.Position, at, { model, ignore }, side) then
+			dmgT(model, R.pull * deps.swordHit(player) * (HC.mage.skillMult or 1), player, d.Unit, d.Magnitude > 7 and "strong" or "medium", false, { skill = true })
+		end
+	end
+end
+
+local function useForm(player, slot, root)
+	local form = stOf(player).form
+	local sk = form.sk.form[slot]
+	local t = now()
+	if form.burstAt then
+		return
+	end
+	if slot == "R" then
+		if t >= form.start + sk.after then
+			collapse(player, form, root)
+		end
+		return
+	end
+	if t < (form.cd[slot] or 0) then
+		return
+	end
+	local cd = sk.cooldown * (player:GetAttribute("CdMult") or 1)
+	form.cd[slot] = t + cd
+	player:SetAttribute("CD_Form" .. slot, workspace:GetServerTimeNow() + cd)
+	if slot == "Q" then
+		tagFx(ringFx(root.Position, sk.radius, classColor(player), 0.5), "mage.R.B.nova", player)
+		for _, model in ipairs(near(player, root.Position, sk.radius)) do
+			if hitCreep(player, model, sk.hits, root.Position, "strong") > 0 then
+				charge(player, form, sk.energy)
+			end
+		end
+	else
+		form.drain = { untilT = t + sk.duration, next = t }
+		player:SetAttribute("DrainUntil", workspace:GetServerTimeNow() + sk.duration)
+	end
+end
+
+local function formTick(player, s, t)
+	local form = s.form
+	local _, hum, root = charParts(player)
+	if not root then
+		endForm(player) -- погиб: облик гаснет без взрыва
+		return
+	end
+	local drain, W, R = form.drain, form.sk.form.W, form.sk.form.R
+	if drain and t >= drain.next then
+		drain.next += W.every
+		local dealt, drawn = 0, 0
+		for _, model in ipairs(near(player, root.Position, W.radius)) do
+			local at = getT(model).root.Position
+			local got = hitCreep(player, model, W.hits, root.Position)
+			if got > 0 then
+				dealt += got
+				charge(player, form, W.energy)
+				if drawn < 8 then
+					drawn += 1
+					tagFx(boltFx(at, root.Position, classColor(player), 0.5), "mage.R.B.drain", player)
+				end
+			end
+		end
+		deps.heal(player, math.min(dealt * W.heal, hum.MaxHealth * W.healMax))
+	end
+	if drain and drain.next >= drain.untilT then
+		form.drain = nil
+	end
+	if form.burstAt then
+		if t >= form.burstAt then
+			local power = form.energy
+			tagFx(ringFx(root.Position, R.radius, classColor(player), 0.6), "mage.R.B.boom", player, { FxPower = power })
+			for _, model in ipairs(near(player, root.Position, R.radius)) do
+				hitCreep(player, model, R.hits[1] + (R.hits[2] - R.hits[1]) * power, root.Position, "strong")
+			end
+			endForm(player)
+		end
+	elseif t >= form.untilT - R.delay then
+		collapse(player, form, root) -- время вышло: облик всегда кончается взрывом
+	end
+end
 
 Cast.rogue = {
 	Q = function(player, sk, rank, v, root, aim)
@@ -1052,6 +1199,10 @@ function Skills.use(player, slot, aim)
 		return
 	end
 	local s = stOf(player)
+	if s.form then
+		useForm(player, slot, root)
+		return
+	end
 	if refill(player, slot) <= 0 then
 		return
 	end
@@ -1108,7 +1259,7 @@ function Skills.use(player, slot, aim)
 		end
 		s.lastCast = now()
 		for _, it in ipairs(itemsOf(player)) do
-			if it.castHaste then
+			if it.castHaste and not s.form then -- у облика своя скорость
 				player:SetAttribute("HasteMult", 1 + it.castHaste.mult)
 				player:SetAttribute("HasteUntil", workspace:GetServerTimeNow() + it.castHaste.time)
 			end
@@ -1142,6 +1293,9 @@ end
 -- Щит мага поглощает урон. Возвращает, сколько урона осталось.
 function Skills.absorb(player, amount)
 	local s = state[player]
+	if s and s.form then
+		amount *= 1 - s.form.sk.reduce
+	end
 	if not s or not s.shield or now() > (s.shieldUntil or 0) then
 		return amount
 	end
@@ -1264,6 +1418,8 @@ function Skills.reset(player, keepFirst)
 	player:SetAttribute("MarkUntil", nil)
 	player:SetAttribute("HasteMult", nil)
 	player:SetAttribute("ClonesUntil", nil)
+	endForm(player)
+	state[player] = nil
 	Skills.dismiss(player)
 end
 
@@ -1322,6 +1478,9 @@ RunService.Heartbeat:Connect(function(dt)
 					end
 					deps.heal(player, dealt)
 				end
+			end
+			if s.form then
+				formTick(player, s, t)
 			end
 			-- копии мага: срок вышел или герой погиб
 			if s.clones and (t >= s.clones.untilT or not charParts(player)) then

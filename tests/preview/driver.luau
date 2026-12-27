@@ -9921,6 +9921,13 @@ if SCENARIO == "ui" then
 			-- ультимейт на сенсорном экране появляется с 6 уровня и ни на что не ложится
 			local levelWas, classWas = localPlayer:GetAttribute("HeroLevel"), localPlayer:GetAttribute("HeroClass")
 			local ult = find("SkillsUI", "Slot_R")
+			local function formLabel(slot) -- название способности: единственная надпись кнопки без кружка-подложки
+				for _, d in ipairs(find("SkillsUI", "Slot_" .. slot):GetChildren()) do
+					if d:IsA("TextLabel") and d.BackgroundTransparency == 1 and d.TextWrapped then
+						return d
+					end
+				end
+			end
 			localPlayer:SetAttribute("HeroClass", "mage")
 			localPlayer:SetAttribute("HeroLevel", 5)
 			if shown(ult) then
@@ -9943,6 +9950,24 @@ if SCENARIO == "ui" then
 				end
 			end
 			apart(hud)
+			-- «Анигмус»: пока маг в облике, на кнопках способности сгустка, потом снова его собственные
+			local form = require("Config").HeroClasses.mage.R.B.form
+			local own = {}
+			for _, slot in ipairs({ "Q", "W", "R" }) do
+				own[slot] = formLabel(slot).Text
+			end
+			localPlayer:SetAttribute("FormUntil", workspace:GetServerTimeNow() + 10)
+			for slot in pairs(own) do
+				if formLabel(slot).Text ~= form[slot].name then
+					bad("в облике на кнопке " .. slot .. " написано «" .. formLabel(slot).Text .. "»")
+				end
+			end
+			localPlayer:SetAttribute("FormUntil", nil)
+			for slot, was in pairs(own) do
+				if formLabel(slot).Text ~= was then
+					bad("после облика кнопка " .. slot .. " не вернулась")
+				end
+			end
 			localPlayer:SetAttribute("HeroClass", classWas)
 			localPlayer:SetAttribute("HeroLevel", levelWas)
 			if compact then

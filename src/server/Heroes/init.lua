@@ -1084,14 +1084,17 @@ function Heroes.damageHero(victim, amount, source, fromPos, opts)
 	local frontal = Combat.inFront(look.X, look.Z, toAttacker.X, toAttacker.Z)
 	amount *= 1 - (victim:GetAttribute("Armor") or 0) -- броня из лавки гоблина
 	local damage, held, stun = Combat.applyBlock(amount, opts.kind or "light", st.blocking, frontal)
-	if opts.stun and opts.stun > stun then
+	local free = Skills.inForm(victim) -- «Анигмус»: сгусток энергии не оглушить и не сбить с места
+	if free then
+		stun = 0
+	elseif opts.stun and opts.stun > stun then
 		stun = opts.stun -- рёв тролля: оглушает и сквозь блок
 	end
 	if stun > 0 then
 		st.blocking = false
 		st.stunUntil = now + stun
 	end
-	damage = Skills.absorb(victim, damage) -- щит мага
+	damage = Skills.absorb(victim, damage) -- щит мага и облик «Анигмус»
 	if damage > 0 then
 		if damage >= hum.Health and Skills.preventDeath(victim) then
 			damage = math.max(0, hum.Health - 1) -- Неупокоенный: смертельный удар оставляет живым
@@ -1102,7 +1105,7 @@ function Heroes.damageHero(victim, amount, source, fromPos, opts)
 	local label = held and "block" or (amount > 0 and (opts.label or opts.kind or "light") or "push")
 	broadcastHit(opts.attackerPlayer, character, root.Position, damage, label)
 
-	if opts.knock ~= "none" and now >= st.knockImmuneUntil then -- "none" — лужа под ногами: больно, но не толкает
+	if not free and opts.knock ~= "none" and now >= st.knockImmuneUntil then -- "none" — лужа под ногами: больно, но не толкает
 		local side, up = Combat.knockSpeed(opts.knock or "weak", opts.sprint, 0, held)
 		local cls = classOf(victim:GetAttribute("HeroClass"))
 		if cls and cls.knockMult then
@@ -1248,6 +1251,10 @@ AttackEvent.OnServerEvent:Connect(function(player, kind, targets, flags)
 	local knock = Combat.knockKind(kind, combo)
 	local lookX, lookZ = Combat.facing(flags.look, root.CFrame.LookVector.X, root.CFrame.LookVector.Z)
 	local look = Vector3.new(lookX, 0, lookZ)
+
+	if Skills.beam(player, root, look) then
+		return -- «Анигмус»: вместо посоха луч
+	end
 
 	-- Оружие класса: у мага посох бьёт зарядом издалека, у остальных меч вплотную
 	local weapon = Heroes.weapon(player)

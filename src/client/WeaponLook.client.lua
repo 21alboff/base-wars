@@ -474,6 +474,10 @@ end)
 -- Серверное оружие видно, только пока его детали непрозрачны: у пушки и в Испытаниях сервер
 -- ставит им Transparency = 1, и тогда прячем и нашу модель
 local function serverShown(d)
+	local body = d.model.Parent
+	if body and body:GetAttribute("FormHidden") then
+		return false -- «Анигмус»: вместо тела сгусток энергии (FormShow)
+	end
 	for _, o in ipairs(d.originals) do
 		if o.Parent and o.Transparency < 0.99 then
 			return true
@@ -638,8 +642,9 @@ RunService:BindToRenderStep("WeaponLook", Enum.RenderPriority.Last.Value, functi
 			local shown = not far and serverShown(d)
 			setShown(d, shown)
 			-- серверное оружие прячем у себя каждый кадр: камера Roblox может вернуть ему видимость
+			local gone = shown or model.Parent:GetAttribute("FormHidden") ~= nil
 			for _, o in ipairs(d.originals) do
-				o.LocalTransparencyModifier = shown and 1 or 0
+				o.LocalTransparencyModifier = gone and 1 or 0
 			end
 			if shown then
 				if checkPaint then

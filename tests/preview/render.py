@@ -53,6 +53,7 @@ MODULES = {
     "SkillPoses": "src/shared/SkillPoses.lua",
     "HeroClones": "src/shared/HeroClones.lua",
     "CloneShow": "src/client/CloneShow.client.lua",
+    "FormShow": "src/client/FormShow.client.lua",
     "ArmyChoice": "src/client/ArmyChoice.lua",
     "ArmyScore": "src/client/ArmyScore.lua",
     "CardStage": "src/client/CardStage.lua",
