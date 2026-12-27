@@ -4751,7 +4751,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 	local Bosses = require("TrialBosses")
 	if SCENARIO == "trialintro" then
 		-- Выход босса целиком: сервер и настоящий клиентский скрипт вместе, кадр в заданную секунду
-		local hall, second, short = string.match(RACE or "5:4.2", "(%d+):([%d%.]+)([sdmglcnkeob]?)h?") -- o: в миг начала показа у игрока нет героя, d и m: через секунду гибель или матч, g: группа, l: второе существо доехало позже, c: «Уменьшение движения», n: музыка скачалась только на 10-й секунде, k: то же, но показ пропущен на 3-й, e: Roblox на английском и картинка имени не скачалась, b: одна кость босса приехала только к 11-й секунде (снимать позже, с «h»)
+		local hall, second, short = string.match(RACE or "5:4.2", "(%d+):([%d%.]+)([sdmglcnkeobp]?)h?") -- p: погиб до показа, o: в миг начала показа у игрока нет героя, d и m: через секунду гибель или матч, g: группа, l: второе существо доехало позже, c: «Уменьшение движения», n: музыка скачалась только на 10-й секунде, k: то же, но показ пропущен на 3-й, e: Roblox на английском и картинка имени не скачалась, b: одна кость босса приехала только к 11-й секунде (снимать позже, с «h»)
 		hall, second = tonumber(hall), tonumber(second)
 		PlayersService.LocalPlayer = A
 		workspace.CurrentCamera = Instance.new("Camera")
@@ -5051,6 +5051,20 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			deliver()
 			check("героя ещё нет: камеру показ не берёт", A:GetAttribute("BossIntro") == nil and not pg.TrialBoss.Skip.Visible)
 			A.Character = body
+		elseif short == "p" then -- погиб до первого сообщения о показе, товарищи живы
+			local hp = hum.Health
+			hum.Health = 0
+			deliver()
+			RunService.RenderStepped:__fire(1 / 30)
+			check("погиб до показа: камеру показ не берёт", A:GetAttribute("BossIntro") == nil and not pg.TrialBoss.Skip.Visible)
+			local state = table.clone(last("State"))
+			state.run = table.clone(state.run)
+			state.run.group = { { id = A.UserId, name = "Аня", alive = false }, { id = 7, name = "Боря", alive = true } }
+			hum.Health = hp
+			State.OnClientEvent:__fire(state)
+			RunService.RenderStepped:__fire(1 / 30)
+			check("возродился, показ ещё идёт: камера свободна", A:GetAttribute("BossIntro") == nil and not pg.TrialBoss.Skip.Visible)
+			State.OnClientEvent:__fire(last("State"))
 		end
 		deliver()
 		-- в бою существ двигает CreepLife лагерей: находит их по метке TrialCreep
@@ -5143,7 +5157,7 @@ if SCENARIO == "trials" or SCENARIO == "trialintro" then
 			RunService.RenderStepped:__fire(1 / 30)
 			check("спокойный показ: камера не едет", second < act[1] + 0.5 or second > act[2] - 0.5 or (workspace.CurrentCamera.CFrame.Position - was.Position).Magnitude < 0.001)
 		end
-		if second > (short == "s" and 4.4 or 13) and short ~= "l" and short ~= "c" and short ~= "n" and short ~= "k" then
+		if second > Bosses.timing(short ~= "s", hall).length + 0.3 and short ~= "l" and short ~= "c" and short ~= "n" and short ~= "k" then
 			for _, m in ipairs(c:GetChildren()) do
 				local neck = m:GetAttribute("TrialMonster") and m:FindFirstChild("Head"):FindFirstChild("Head")
 				check("в бою существо оживает: " .. m.Name, not m:GetAttribute("TrialMonster") or Bosses.byClips(m:GetAttribute("Look")) -- боссов с клипами ведёт BossLife, их проверяет tests/bossclips.py

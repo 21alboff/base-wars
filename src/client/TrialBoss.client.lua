@@ -663,8 +663,14 @@ local function startFilm(s)
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 	local camera = workspace.CurrentCamera
-	if not root or not camera or player:GetAttribute("MatchSide") then
+	local hum = character and character:FindFirstChildOfClass("Humanoid")
+	if not root or not camera or player:GetAttribute("MatchSide") or hum and hum.Health <= 0 then
 		return
+	end
+	for _, m in ipairs(run and run.group or s.run.group) do
+		if m.id == player.UserId and not m.alive then
+			return -- погиб ещё до показа, товарищи бьются без него: камеру не забираем и после возрождения
+		end
 	end
 	s.film, s.root = true, root
 	-- место на платформе берём из правил, а не от героя: его перенос мог ещё не доехать с сервера
@@ -686,7 +692,6 @@ local function startFilm(s)
 		table.insert(s.links, player:GetAttributeChangedSignal(name):Connect(finishShow))
 	end
 	table.insert(s.links, player.CharacterAdded:Connect(finishShow))
-	local hum = character:FindFirstChildOfClass("Humanoid")
 	if hum then
 		table.insert(s.links, hum.Died:Connect(finishShow))
 	end
