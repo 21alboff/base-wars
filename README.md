@@ -118,8 +118,8 @@ src/shared/NecroShapes.lua         — размеры их частей (пиш�
 src/server/WeaponModels.server.lua — раздаёт игрокам загруженные модели оружия
 src/shared/HeroCombat.lua          — правила боя героя: урон, серия, тычок, блок (их же проверяет tests/hero.luau)
 src/server/Heroes/                 — герой на сервере: меч, проверка ударов, алтарь, казна, лавка гоблина, награды; Creeps.lua — кэмпы и их существа
-src/client/ShopUI.client.lua       — окно лавки гоблина
-src/client/HornUI.client.lua       — Рог последнего рубежа: круглая иконка, откат
+src/client/ShopUI.client.lua       — окно лавки гоблина; кнопка «Магазин», число реликвий и слоты вещей под мини-картой (место — UiFit.miniMap)
+src/client/HornUI.client.lua       — Рог последнего рубежа: круглая иконка, откат; рядом зелье (компьютер), место — UiFit.besideSkills
 src/client/CooldownDial.lua        — откат на круглых иконках: затемнение снимается по часовой стрелке, цифры в середине
 src/shared/ProfileSchema.lua       — что хранится в профиле игрока между заходами, значения по умолчанию, перевод старых профилей
 src/server/Profiles/               — сохранение прогресса: загрузка, автосохранение, выдача покупок; SessionStore.lua — DataStore с замком сессии
