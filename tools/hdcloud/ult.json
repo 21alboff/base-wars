@@ -1,0 +1,7 @@
+{
+ "comment": "Модели ультимейтов: Костяной исполин и Арумагус. Готовят tools/effects/ult_models.py и boss_clips.py model",
+ "items": [
+  {"name": "Ult_BoneGiant"},
+  {"name": "Ult_Arumagus"}
+ ]
+}

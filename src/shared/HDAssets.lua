@@ -653,4 +653,6 @@ return {
 	["Weapon_Longsword_Core"] = { id = 84083433367464 },
 	["Weapon_Longsword_Grip"] = { id = 88959090886882 },
 	["Weapon_Longsword_Guard"] = { id = 91568177320428 },
+	["Ult_Arumagus"] = { id = 119261047258757 },
+	["Ult_BoneGiant"] = { id = 73911897021634 },
 }
